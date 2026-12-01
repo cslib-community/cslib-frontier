@@ -96,7 +96,7 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
       (compFeistelCoordsProg (mkCompParams U V w N, (u.val, h_q))) = ((b, q), m) :=
     clientResult_compFeistelCoordsProg U V w N u.val h_q s
   have hfix_eq : (Memory.spec 0).clientResult s_fix
-      (queryWithHashProg U V (ghostW w) N ((0, u.val), h_q)) =
+      (queryWithHashProg U V (ghostW w) N ⟨0, u.val, h_q⟩) =
       (Memory.spec 0).clientResult s_fix
         (queryBodyProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (((0, b), q), m)) := by
     simp only [queryWithHashProg, queryWithHashGenProg, succinct_param_simps,
@@ -205,7 +205,7 @@ private theorem insertWithHashProg_clientState_hit (U V w₀ n_max u v h_q : ℕ
     (hst : (Memory.spec 0).clientState s_fix
       (searchBucketProg U V w₀ n_max (hashSpace U w₀ n_max) (((0, b), q), m)) = s_fix)
     (hfound : res_sb.1.1 = 1) :
-    (Memory.spec 0).clientState s_fix (insertWithHashProg U V w₀ n_max (((0, u), v), h_q)) =
+    (Memory.spec 0).clientState s_fix (insertWithHashProg U V w₀ n_max ⟨0, u, v, h_q⟩) =
       (Memory.spec 0).clientState s_fix
         (writeValProg U V w₀ n_max (hashSpace U w₀ n_max) ((0, res_sb.2), v)) := by
   simp only [insertWithHashProg, insertWithHashGenProg, succinct_param_simps,
@@ -226,7 +226,7 @@ private theorem insertWithHashProg_clientState_miss (U V w₀ n_max u v h_q : �
       (searchBucketProg U V w₀ n_max (hashSpace U w₀ n_max) (((0, b), q), m))).1.1 ≠ 1)
     (htot : totalSlots n_max (gmAt 0 U V w₀ n_max (hashSpace U w₀ n_max) s_fix.mem) < n_max)
     (hb : b < numBuckets n_max) :
-    (Memory.spec 0).clientState s_fix (insertWithHashProg U V w₀ n_max (((0, u), v), h_q)) =
+    (Memory.spec 0).clientState s_fix (insertWithHashProg U V w₀ n_max ⟨0, u, v, h_q⟩) =
       (Memory.spec 0).clientState
         ((Memory.spec 0).clientState s_fix
           (pushBackSlotProg U V w₀ n_max (hashSpace U w₀ n_max) (((0, b), q), v)))
@@ -291,7 +291,7 @@ theorem compInsertHit_dict_spec {metaBase itemBase U V w N m_items : ℕ}
   have hins_fix := insertWithHashProg_dict_spec (w := ghostW w) hwf hg_env θ hinv u v
     ⟨Or.inr (hf_iff.mp hfound), hv⟩
   set s_fix' := (Memory.spec 0).clientState s_fix
-    (insertWithHashProg U V (ghostW w) N (((0, u.val), v), h_q))
+    (insertWithHashProg U V (ghostW w) N ⟨0, u.val, v, h_q⟩)
   have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState s_fix
       (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, res_sb.2), v)) :=
     insertWithHashProg_clientState_hit U V (ghostW w) N u.val v h_q s_fix b q m
@@ -372,7 +372,7 @@ theorem compInsertMiss_dict_spec {metaBase itemBase U V w N m_cap : ℕ}
     ⟨Or.inl (hinv.htot ▸ htot_fix), hv⟩
   set h_q := hValOfSeed U N θ q
   set s_fix' := (Memory.spec 0).clientState s_fix
-    (insertWithHashProg U V (ghostW w) N (((0, u.val), v), h_q))
+    (insertWithHashProg U V (ghostW w) N ⟨0, u.val, v, h_q⟩)
   have hbc_eq : bCount N (compGmAt metaBase U w N s_grown.mem) b =
       bCount N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b :=
     hmem_grown ▸ hcpl.gm_eq ▸ rfl

@@ -284,7 +284,7 @@ theorem GapExactThreeLin_npHard {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε)
   let β := Fin k → A × A
   let γ := Fin k → A
   have hLC_npHard : PromiseProblem.NPHard
-      (Graph.encoding (encPi (encPi (encPair encBool (encPi encBool)))))
+      (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
       (GapLabelCover β γ 1 η) := by
     refine (GapLabelCover_npHard_pow (by positivity : 0 < k)).mono (fun _ hg => hg) fun g hg => ?_
     have hk : (k : ℝ) / 21 = n := by push_cast [k]; ring
@@ -307,7 +307,7 @@ theorem GapExactThreeLin_npHard {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε)
   let y₀ : γ := fun _ => (false, fun _ => false)
   let T : Tables β γ m := Tables.ofFintype m y₀
   have hT : T.Valid := Tables.valid_ofFintype m y₀
-  refine hLC_npHard.trans ⟨reduce T, isPolyTime_reduce T (encPi (encPair encBool (encPi encBool))),
+  refine hLC_npHard.trans ⟨reduce T, isPolyTime_reduce T (encPi (encProd encBool (encPi encBool))),
     fun g hg => ?_, fun g hg => ?_⟩
   · rw [mem_yes_GapExactThreeLin]
     refine ⟨scopes_reduce hT g, ?_⟩

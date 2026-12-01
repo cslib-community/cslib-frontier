@@ -936,7 +936,7 @@ theorem computableInPolyTime_reduceEquation :
       unfold toggleMonomial; split_ifs
       · exact (length_encList_sublist eM List.filter_sublist).trans (Nat.le_add_right _ _)
       · simp only [eEq, eM, encList_append, encList_cons, encList_nil, List.append_nil,
-          List.length_append, length_frame] at hmem ⊢; omega)
+          List.length_append, length_delimit] at hmem ⊢; omega)
 
 /-- Mod-2 equation symmetric difference `xorEquation` is polynomial-time. -/
 @[fun_prop]
@@ -1088,14 +1088,14 @@ theorem length_enc_reduceEquation_le (l : List (List ℕ)) :
     | cons m ms ih =>
       intro acc
       have hstep : (eEq (toggleMonomial acc m)).length ≤
-          (eEq acc).length + (frame (eM m)).length := by
+          (eEq acc).length + (delimit (eM m)).length := by
         unfold toggleMonomial; split_ifs
         · exact (length_encList_sublist eM List.filter_sublist).trans (Nat.le_add_right _ _)
         · simp only [eEq, encList_append, encList_cons, encList_nil, List.append_nil,
             List.length_append, le_rfl]
       calc (eEq ((m :: ms).foldl toggleMonomial acc)).length
           ≤ (eEq (toggleMonomial acc m)).length + (eEq ms).length := ih _
-        _ ≤ (eEq acc).length + (frame (eM m)).length + (eEq ms).length := by gcongr
+        _ ≤ (eEq acc).length + (delimit (eM m)).length + (eEq ms).length := by gcongr
         _ = (eEq acc).length + (eEq (m :: ms)).length := by
             simp only [eEq, encList_cons, List.length_append]; omega
   simpa only [reduceEquation, eEq, encList_nil, List.length_nil, Nat.zero_add] using hred l []

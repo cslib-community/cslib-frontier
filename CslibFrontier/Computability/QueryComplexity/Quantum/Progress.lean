@@ -27,8 +27,7 @@ For any finite set `R` of input pairs and nonnegative pair weights
 `CslibFrontier.Computability.QueryComplexity.Quantum.ValueAdversary` directly to phase-oracle
 algorithms (`weightedProgress_zero`, `weightedProgress_zero_sub_le`, and
 `Cslib.Quantum.one_sub_mul_sum_le_of_sq_le`), used by the spectral sensitivity bound
-(`CslibFrontier.Computability.QueryComplexity.Quantum.Adversary`) and weighted adversary schemes
-(`CslibFrontier.Computability.QueryComplexity.Quantum.WeightedAdversary`).
+(`CslibFrontier.Computability.QueryComplexity.Quantum.Adversary`).
 
 ## Main definitions
 

@@ -796,30 +796,14 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
         (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := by
   rw [optMakespan_unitIdenticalGame, mul_one]
   by_cases hm24 : 24 ≤ m
-  · -- Large `m ≥ 24`: choose maximal `k ≥ 2` with `3 * 2^k * k! ≤ m`.
+  · -- Large `m ≥ 24`: choose `k ≥ 2` with `3 * 2^k * k! ≤ m < 3 * 2^(k+1) * (k+1)!`.
     let f : ℕ → ℕ := fun k => 3 * 2 ^ k * k.factorial
-    have hS_ne : ((range (m + 1)).filter fun k => 2 ≤ k ∧ f k ≤ m).Nonempty := by
-      refine ⟨2, mem_filter.mpr ⟨mem_range.mpr (by omega), le_rfl, ?_⟩⟩
-      norm_num [f, Nat.factorial]
-      omega
-    obtain ⟨k, hk_mem, hk_max⟩ :=
-      exists_max_image ((range (m + 1)).filter fun k => 2 ≤ k ∧ f k ≤ m) id hS_ne
-    obtain ⟨_, hk2, hfk_le⟩ := mem_filter.mp hk_mem
-    have hm_lt_next : m < f (k + 1) := by
-      by_contra hle
-      push Not at hle
-      have hk1_lt : k + 1 < m + 1 := by
-        have hlin : k + 1 < 2 ^ (k + 1) := Nat.lt_two_pow_self
-        have h1 : 2 ^ (k + 1) ≤ f (k + 1) := by
-          have hfac : 1 ≤ (k + 1).factorial := Nat.factorial_pos (k + 1)
-          dsimp only [f]
-          nlinarith
-        omega
-      have hk1_mem : k + 1 ∈ (range (m + 1)).filter fun r => 2 ≤ r ∧ f r ≤ m :=
-        mem_filter.mpr ⟨mem_range.mpr hk1_lt, by omega, hle⟩
-      have := hk_max (k + 1) hk1_mem
-      dsimp only [id_eq] at this
-      omega
+    have hf_ge (k : ℕ) : k ≤ f k :=
+      Nat.lt_two_pow_self.le.trans
+        (by dsimp only [f]; nlinarith [k.factorial_pos, Nat.one_le_two_pow (n := k)])
+    obtain ⟨k, hk2, hfk_le, hm_lt_next⟩ :=
+      (Filter.tendsto_atTop_mono hf_ge Filter.tendsto_id).exists_le_lt_succ
+        (show f 2 ≤ m by norm_num [f, Nat.factorial]; omega)
     have hk_real : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk2
     have hexp1 : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
     have hexp_lt_m : Real.exp (k : ℝ) < (m : ℝ) := by

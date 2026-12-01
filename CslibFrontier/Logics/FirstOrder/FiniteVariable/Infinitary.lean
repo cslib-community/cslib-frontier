@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import Mathlib.Logic.Small.Basic
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
+import Mathlib.Basic.Countable.Small
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
 
@@ -54,19 +56,20 @@ their derived connectives, semantics, free variables, congruence, finite quantif
 
 ## Main results
 
-* `Cslib.Logic.FO.PebbleWins.realize_infinitaryFormula_iff`,
-  `Cslib.Logic.FO.IsPebbleBackAndForth.realize_infinitaryFormula_iff`,
-  `Cslib.Logic.FO.PebbleWinsForever.realize_infinitaryFormula_iff`: winning positions and
-  back-and-forth invariants of the `k`-pebble game preserve `L^k_{∞ω}` formulas (including formulas
-  of unbounded quantifier depth).
+* `Cslib.Logic.FO.QuantGameComplete`: one-step completeness criterion for generalized-quantifier
+  pebble games against `InfinitaryGenFormula`, instantiated for `ExistentialQuant` (arbitrary
+  structures) and `CountingQuant` (finite structures).
+* `Cslib.Logic.FO.GenPebbleWins.realize_infinitaryGenFormula_iff`,
+  `Cslib.Logic.FO.IsGenPebbleBackAndForth.realize_infinitaryGenFormula_iff`,
+  `Cslib.Logic.FO.GenPebbleWinsForever.realize_infinitaryGenFormula_iff`,
+  `Cslib.Logic.FO.genPebbleWins_iff_forall_infinitaryGenFormula_rankLE`,
+  `Cslib.Logic.FO.genPebbleWinsForever_iff_forall_infinitaryGenFormula`: unified bounded-rank and
+  infinite pebble-game characterizations of `InfinitaryGenFormula Q L k`.
 * `Cslib.Logic.FO.pebbleWins_iff_forall_infinitaryFormula_rankLE`,
   `Cslib.Logic.FO.exists_isPebbleBackAndForth_iff_forall_infinitaryFormula`,
   `Cslib.Logic.FO.pebbleWinsForever_iff_forall_infinitaryFormula`: pebble-game characterizations of
   `L^k_{∞ω}` over arbitrary languages and structures.
-* `Cslib.Logic.FO.BijPebbleWins.realize_infinitaryCountingFormula_iff`,
-  `Cslib.Logic.FO.IsBijPebbleBackAndForth.realize_infinitaryCountingFormula_iff`,
-  `Cslib.Logic.FO.BijPebbleWinsForever.realize_infinitaryCountingFormula_iff`,
-  `Cslib.Logic.FO.bijPebbleWins_iff_forall_infinitaryCountingFormula_rankLE`,
+* `Cslib.Logic.FO.bijPebbleWins_iff_forall_infinitaryCountingFormula_rankLE`,
   `Cslib.Logic.FO.bijPebbleWinsForever_iff_forall_infinitaryCountingFormula`: bijective pebble-game
   characterizations of `C^k_{∞ω}`.
 * `Cslib.Logic.FO.forall_realize_infinitaryFormula_iff_forall_realize`,
@@ -684,20 +687,70 @@ section PebbleCharacterization
 variable {L : Language.{u, v}} {M : Type w₁} {N : Type w₂}
   [L.Structure M] [L.Structure N] {k : ℕ}
 
-/-- Generic bounded-rank game preservation for `InfinitaryGenFormula`. -/
-private theorem realize_iff_of_rank_step {Q : Type}
-    [Quantifier Q M] [Quantifier Q N]
-    (R : ℕ → Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop)
-    (h0 : ∀ {n S a b}, R n S a b → PartialIsoOn L S a b)
-    (hquant : ∀ {n S a b} (q : Q) (i : Fin k) (pM : M → Prop) (pN : N → Prop),
-      R (n + 1) S a b →
-      (∀ {c d}, R n (insert i S) (Function.update a i c) (Function.update b i d) →
-        (pM c ↔ pN d)) →
-      (Quantifier.eval q pM ↔ Quantifier.eval q pN))
-    {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : R n S a b)
-    {φ : InfinitaryGenFormula.{w, u, v} Q L k}
-    (hr : φ.QuantifierRankLE n) (hS : φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b := by
-  induction φ generalizing n S a b with
+/-! #### Generalized infinitary soundness and completeness -/
+
+/-- One-step completeness of the `Q`-pebble game against infinitary formulas: whenever an
+equivalence relation `E` on `ULift M ⊕ ULift N` has the property that every equivalence class
+satisfies the same `Q`-quantifiers on the `M`-side and the `N`-side, Duplicator has a winning
+`Q`-step matching `E`-equivalent elements. -/
+class QuantGameComplete (Q : Type) (M : Type w₁) (N : Type w₂)
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N] : Prop where
+  /-- An equivalence relation whose classes agree on all `q : Q` induces a winning `Q`-step. -/
+  step_of_equiv_rel :
+    ∀ (E : Setoid (ULift.{w₂} M ⊕ ULift.{w₁} N)),
+      (∀ (q : Q) (x : ULift.{w₂} M ⊕ ULift.{w₁} N),
+        Quantifier.eval q (fun c : M => E.r (.inl ⟨c⟩) x) ↔
+          Quantifier.eval q (fun d : N => E.r (.inr ⟨d⟩) x)) →
+      QuantGameStep.Step (Q := Q) fun c d => E.r (.inl ⟨c⟩) (.inr ⟨d⟩)
+
+instance : QuantGameComplete ExistentialQuant M N where
+  step_of_equiv_rel E hE :=
+    ⟨fun c =>
+      let ⟨d, hd⟩ := (hE .ex (.inl ⟨c⟩)).1 ⟨c, E.refl _⟩
+      ⟨d, E.symm hd⟩,
+     fun d => (hE .ex (.inr ⟨d⟩)).2 ⟨d, E.refl _⟩⟩
+
+instance [Finite M] [Finite N] : QuantGameComplete CountingQuant M N where
+  step_of_equiv_rel E hE := by
+    let qM : M → Quotient E := fun c => Quotient.mk E (.inl ⟨c⟩)
+    let qN : N → Quotient E := fun d => Quotient.mk E (.inr ⟨d⟩)
+    suffices hex : ∃ f : M ≃ N, ∀ c, qN (f c) = qM c by
+      obtain ⟨f, hf⟩ := hex
+      exact ⟨f, fun c => Quotient.exact (hf c).symm⟩
+    rw [Equiv.exists_apply_eq_iff_card_fiber_eq]
+    intro q
+    refine Quotient.inductionOn q fun x => ?_
+    have hcard : {c : M | E.r (.inl ⟨c⟩) x}.ncard = {d : N | E.r (.inr ⟨d⟩) x}.ncard := by
+      have hle : ∀ m : ℕ, m ≤ {c : M | E.r (.inl ⟨c⟩) x}.ncard ↔
+          m ≤ {d : N | E.r (.inr ⟨d⟩) x}.ncard := fun m => by
+        simpa only [CountingQuant.eval_atLeast, ← (Set.toFinite _).cast_ncard_eq, Nat.cast_le]
+          using hE (.atLeast m) x
+      exact le_antisymm ((hle _).1 le_rfl) ((hle _).2 le_rfl)
+    have hsetM : {c : M | qM c = Quotient.mk E x} = {c : M | E.r (.inl ⟨c⟩) x} :=
+      Set.ext fun _ => Quotient.eq (r := E)
+    have hsetN : {d : N | qN d = Quotient.mk E x} = {d : N | E.r (.inr ⟨d⟩) x} :=
+      Set.ext fun _ => Quotient.eq (r := E)
+    change Nat.card ({c : M | qM c = Quotient.mk E x} : Set M) =
+      Nat.card ({d : N | qN d = Quotient.mk E x} : Set N)
+    rw [hsetM, hsetN, Nat.card_coe_set_eq, Nat.card_coe_set_eq, hcard]
+
+/-- Unified structural induction for preserving `InfinitaryGenFormula` across a rank-indexed
+game family `R : ι → Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop`. -/
+private theorem realize_infinitaryGenFormula_iff_of_family {Q : Type} {ι : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N]
+    (R : ι → Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop)
+    (Rank : InfinitaryGenFormula.{w, u, v} Q L k → ι → Prop)
+    (hnot : ∀ {φ r}, Rank φ.not r → Rank φ r)
+    (hiSup : ∀ {κ : Type w} {f : κ → InfinitaryGenFormula.{w, u, v} Q L k} {r},
+      Rank (.iSup f) r → ∀ idx, Rank (f idx) r)
+    (h0 : ∀ {r S a b}, R r S a b → PartialIsoOn L S a b)
+    (hstep : ∀ {r S a b q i φ}, R r S a b → Rank (.quant q i φ) r →
+      ∃ r', Rank φ r' ∧ QuantGameStep.Step (Q := Q) fun c d =>
+        R r' (insert i S) (Function.update a i c) (Function.update b i d))
+    {r : ι} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : R r S a b)
+    {φ : InfinitaryGenFormula.{w, u, v} Q L k} (hr : Rank φ r) (hS : φ.freeVars ⊆ S) :
+    φ.Realize a ↔ φ.Realize b := by
+  induction φ generalizing r S a b with
   | equal i j =>
     simp only [InfinitaryGenFormula.freeVars_equal, Set.insert_subset_iff,
       Set.singleton_subset_iff] at hS
@@ -706,96 +759,57 @@ private theorem realize_iff_of_rank_step {Q : Type}
     simp only [InfinitaryGenFormula.freeVars_rel, Set.range_subset_iff] at hS
     exact (h0 h).relMap_iff R' f hS
   | not φ ih =>
-    exact not_congr (ih h hr hS)
-  | iSup f ih =>
-    simp only [InfinitaryGenFormula.quantifierRankLE_iSup] at hr
-    simp only [InfinitaryGenFormula.freeVars_iSup, Set.iUnion_subset_iff] at hS
-    exact exists_congr fun idx => ih idx h (hr idx) (hS idx)
-  | quant q i φ ih =>
-    cases n with
-    | zero => exact False.elim hr
-    | succ n =>
-      simp only [InfinitaryGenFormula.quantifierRankLE_quant_succ] at hr
-      rw [InfinitaryGenFormula.freeVars_quant, Set.sdiff_subset_iff, Set.singleton_union] at hS
-      rw [InfinitaryGenFormula.realize_quant, InfinitaryGenFormula.realize_quant]
-      exact hquant q i _ _ h fun hc => ih hc hr hS
-
-/-- Generic back-and-forth invariant preservation for `InfinitaryGenFormula` (including unbounded
-quantifier depth). -/
-private theorem realize_iff_of_invariant {Q : Type}
-    [Quantifier Q M] [Quantifier Q N]
-    (I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop)
-    (h0 : ∀ {S a b}, I S a b → PartialIsoOn L S a b)
-    (hquant : ∀ {S a b} (q : Q) (i : Fin k) (pM : M → Prop) (pN : N → Prop),
-      I S a b →
-      (∀ {c d}, I (insert i S) (Function.update a i c) (Function.update b i d) →
-        (pM c ↔ pN d)) →
-      (Quantifier.eval q pM ↔ Quantifier.eval q pN))
-    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (hSab : I S a b)
-    {φ : InfinitaryGenFormula.{w, u, v} Q L k} (hS : φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b := by
-  induction φ generalizing S a b with
-  | equal i j =>
-    simp only [InfinitaryGenFormula.freeVars_equal, Set.insert_subset_iff,
-      Set.singleton_subset_iff] at hS
-    exact (h0 hSab).eq_iff i hS.1 j hS.2
-  | rel R' f =>
-    simp only [InfinitaryGenFormula.freeVars_rel, Set.range_subset_iff] at hS
-    exact (h0 hSab).relMap_iff R' f hS
-  | not φ ih =>
-    exact not_congr (ih hSab hS)
+    exact not_congr (ih h (hnot hr) hS)
   | iSup f ih =>
     simp only [InfinitaryGenFormula.freeVars_iSup, Set.iUnion_subset_iff] at hS
-    exact exists_congr fun idx => ih idx hSab (hS idx)
+    exact exists_congr fun idx => ih idx h (hiSup hr idx) (hS idx)
   | quant q i φ ih =>
+    obtain ⟨r', hr', hs⟩ := hstep h hr
     rw [InfinitaryGenFormula.freeVars_quant, Set.sdiff_subset_iff, Set.singleton_union] at hS
     rw [InfinitaryGenFormula.realize_quant, InfinitaryGenFormula.realize_quant]
-    exact hquant q i _ _ hSab fun hc => ih hc hS
+    exact QuantGameStep.eval_iff_of_step q hs fun hc => ih hc hr' hS
 
-/-- **Pebble games and `L^k_{∞ω}`, easy direction (finite rounds).** A winning position of the
-`n`-round `k`-pebble game preserves every `L^k_{∞ω}` formula of quantifier rank at most `n` whose
-free variables lie in `S`, regardless of vocabulary size, structure cardinality, or disjunction
-universe `w`. -/
-theorem PebbleWins.realize_infinitaryFormula_iff {n : ℕ} {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N} (h : PebbleWins L n S a b) {φ : InfinitaryFormula.{w, u, v} L k}
+/-- **Generalized pebble games and `InfinitaryGenFormula`, easy direction (finite rounds).** A
+winning position of the `n`-round `Q`-pebble game preserves every `InfinitaryGenFormula Q L k` of
+quantifier rank at most `n` whose free variables lie in `S`. -/
+theorem GenPebbleWins.realize_infinitaryGenFormula_iff {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N]
+    {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (h : GenPebbleWins Q L n S a b) {φ : InfinitaryGenFormula.{w, u, v} Q L k}
     (hr : φ.QuantifierRankLE n) (hS : φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  realize_iff_of_rank_step (PebbleWins L) PebbleWins.partialIsoOn
-    (fun q i _ _ hstep ih => by
-      cases q
-      simp only [ExistentialQuant.eval_ex]
-      exact ⟨fun ⟨c, hc⟩ => let ⟨d, hd⟩ := hstep.forth i c; ⟨d, (ih hd).1 hc⟩,
-        fun ⟨d, hd⟩ => let ⟨c, hc⟩ := hstep.back i d; ⟨c, (ih hc).2 hd⟩⟩)
+  realize_infinitaryGenFormula_iff_of_family (GenPebbleWins Q L)
+    InfinitaryGenFormula.QuantifierRankLE id (fun hr => hr) GenPebbleWins.partialIsoOn
+    (fun {r _ _ _ _ _ _} h' hr' => by
+      cases r with
+      | zero => exact False.elim hr'
+      | succ r => exact ⟨r, hr', h'.step _⟩)
     h hr hS
 
-/-- **Back-and-forth invariants and `L^k_{∞ω}`.** Any position in a `k`-pebble back-and-forth
-invariant preserves every `L^k_{∞ω}` formula whose free variables lie in `S`, regardless of
-structure cardinality or unbounded quantifier depth across infinite disjunctions. -/
-theorem IsPebbleBackAndForth.realize_infinitaryFormula_iff
-    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsPebbleBackAndForth L I)
+/-- **Generalized back-and-forth invariants and `InfinitaryGenFormula`.** Any position in a
+`Q`-pebble back-and-forth invariant preserves every `InfinitaryGenFormula Q L k` whose free
+variables lie in `S`, including formulas of unbounded quantifier depth. -/
+theorem IsGenPebbleBackAndForth.realize_infinitaryGenFormula_iff {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N]
+    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsGenPebbleBackAndForth Q L I)
     {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (hSab : I S a b)
-    {φ : InfinitaryFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
+    {φ : InfinitaryGenFormula.{w, u, v} Q L k} (hS : φ.freeVars ⊆ S) :
     φ.Realize a ↔ φ.Realize b :=
-  realize_iff_of_invariant I hI.partialIsoOn
-    (fun q i _ _ hstep ih => by
-      cases q
-      simp only [ExistentialQuant.eval_ex]
-      exact ⟨fun ⟨c, hc⟩ => let ⟨d, hd⟩ := hI.forth hstep i c; ⟨d, (ih hd).1 hc⟩,
-        fun ⟨d, hd⟩ => let ⟨c, hc⟩ := hI.back hstep i d; ⟨c, (ih hc).2 hd⟩⟩)
-    hSab hS
+  realize_infinitaryGenFormula_iff_of_family (ι := Unit) (r := ()) (fun _ => I) (fun _ _ => True)
+    (fun _ => trivial) (fun _ _ => trivial) (fun h => hI.partialIsoOn h)
+    (fun h _ => ⟨(), trivial, hI.step h _⟩) hSab trivial hS
 
-/-- **Infinite pebble games and `L^k_{∞ω}`, easy direction.** On arbitrary structures, a winning
-position of the infinite `k`-pebble game preserves every `L^k_{∞ω}` formula whose free variables
-lie in `S`, including formulas of unbounded quantifier depth. -/
-theorem PebbleWinsForever.realize_infinitaryFormula_iff {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N} (h : PebbleWinsForever L S a b)
-    {φ : InfinitaryFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
+/-- **Infinite generalized pebble games and `InfinitaryGenFormula`, easy direction.** -/
+theorem GenPebbleWinsForever.realize_infinitaryGenFormula_iff {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N]
+    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : GenPebbleWinsForever Q L S a b)
+    {φ : InfinitaryGenFormula.{w, u, v} Q L k} (hS : φ.freeVars ⊆ S) :
     φ.Realize a ↔ φ.Realize b :=
-  let ⟨_, hI, hSab⟩ := pebbleWinsForever_iff_exists_isPebbleBackAndForth.1 h
-  hI.realize_infinitaryFormula_iff hSab hS
+  let ⟨_, hI, hSab⟩ := genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth.1 h
+  hI.realize_infinitaryGenFormula_iff hSab hS
 
-private theorem partialIsoOn_of_forall_infinitaryFormula {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N}
-    (h : ∀ φ : InfinitaryFormula.{w, u, v} L k, φ.QuantifierRankLE 0 → φ.freeVars ⊆ S →
+private theorem partialIsoOn_of_forall_infinitaryGenFormula {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (h : ∀ φ : InfinitaryGenFormula.{w, u, v} Q L k, φ.QuantifierRankLE 0 → φ.freeVars ⊆ S →
       (φ.Realize a ↔ φ.Realize b)) : PartialIsoOn L S a b := by
   refine ⟨fun i hi j hj => ?_, fun R f hf => ?_⟩
   · exact h (.equal i j) trivial
@@ -804,73 +818,121 @@ private theorem partialIsoOn_of_forall_infinitaryFormula {S : Set (Fin k)} {a : 
   · exact h (.rel R f) trivial
       (by simp only [InfinitaryGenFormula.freeVars_rel, Set.range_subset_iff]; exact hf)
 
-/-- Shared witness-existence step by `iInf`-separation for both bounded-rank and unbounded
-pebble-game completeness directions, in both forth and back orientations. -/
-private theorem exists_step_of_forall_sep {M' N' : Type*} [L.Structure M'] [L.Structure N']
-    {ι : Type w} (e : N' ≃ ι)
-    {P : InfinitaryFormula.{w, u, v} L k → Prop}
+/-- Shared infinitary Scott-isolation step: for any formula predicate `P` closed under negation
+and `Type w`-indexed conjunctions whose single-quantifier lift sits in `Pnext`, agreement on
+`Pnext`-formulas yields a winning `Q`-step into `P`-equivalence on `insert i S`. -/
+private theorem step_of_forall_infinitaryGenFormula {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N] [QuantGameComplete Q M N]
+    [Small.{w} M] [Small.{w} N]
+    {P : InfinitaryGenFormula.{w, u, v} Q L k → Prop}
     (hnot : ∀ {ψ}, P ψ → P ψ.not)
-    (hiInf : ∀ {f : ι → InfinitaryFormula.{w, u, v} L k}, (∀ idx, P (f idx)) → P (.iInf f))
-    {S : Set (Fin k)} {a : Fin k → M'} {b : Fin k → N'} (i : Fin k) (c : M')
-    {Goal : N' → Prop}
-    (hstep : ∀ d : N',
-      (∀ ψ : InfinitaryFormula.{w, u, v} L k, P ψ → ψ.freeVars ⊆ insert i S →
-        (ψ.Realize (Function.update a i c) ↔ ψ.Realize (Function.update b i d))) → Goal d)
-    (hex : ∀ ψ : InfinitaryFormula.{w, u, v} L k, P ψ → (InfinitaryGenFormula.ex i ψ).freeVars ⊆ S →
-      ((InfinitaryGenFormula.ex i ψ).Realize a → (InfinitaryGenFormula.ex i ψ).Realize b)) :
-    ∃ d : N', Goal d := by
+    (hiInf : ∀ {ι : Type w} {f : ι → InfinitaryGenFormula.{w, u, v} Q L k},
+      (∀ idx, P (f idx)) → P (.iInf f))
+    {Pnext : InfinitaryGenFormula.{w, u, v} Q L k → Prop}
+    (hquant : ∀ {ψ} (q : Q) (i : Fin k), P ψ → Pnext (.quant q i ψ))
+    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (i : Fin k)
+    (h : ∀ φ : InfinitaryGenFormula.{w, u, v} Q L k, Pnext φ → φ.freeVars ⊆ S →
+      (φ.Realize a ↔ φ.Realize b)) :
+    QuantGameStep.Step (Q := Q) fun c d =>
+      ∀ ψ : InfinitaryGenFormula.{w, u, v} Q L k, P ψ → ψ.freeVars ⊆ insert i S →
+        (ψ.Realize (Function.update a i c) ↔ ψ.Realize (Function.update b i d)) := by
   classical
-  by_contra hno
-  simp only [not_exists] at hno
-  have hsep : ∀ d : N', ∃ ψ : InfinitaryFormula.{w, u, v} L k,
-      P ψ ∧ ψ.freeVars ⊆ insert i S ∧
-        ψ.Realize (Function.update a i c) ∧ ¬ψ.Realize (Function.update b i d) := by
-    intro d
-    have hd : ¬∀ ψ : InfinitaryFormula.{w, u, v} L k,
-        P ψ → ψ.freeVars ⊆ insert i S →
-          (ψ.Realize (Function.update a i c) ↔ ψ.Realize (Function.update b i d)) :=
-      fun hall => hno d (hstep d hall)
-    simp only [not_forall] at hd
-    obtain ⟨ψ, hP, hS', hiff⟩ := hd
-    by_cases hψ : ψ.Realize (Function.update a i c)
-    · exact ⟨ψ, hP, hS', hψ, fun hb => hiff ⟨fun _ => hb, fun _ => hψ⟩⟩
-    · exact ⟨ψ.not, hnot hP, hS', hψ, fun hnb => hiff ⟨fun ha => absurd ha hψ,
-        fun hb => absurd hb hnb⟩⟩
-  choose ψ hP hS' ha hb using hsep
-  let Ψ : InfinitaryFormula.{w, u, v} L k := .iInf fun idx : ι => ψ (e.symm idx)
-  have hΨP : P Ψ := hiInf fun idx => hP (e.symm idx)
-  have hΨS : (InfinitaryGenFormula.ex i Ψ).freeVars ⊆ S := by
-    rw [InfinitaryGenFormula.freeVars_ex, Set.sdiff_subset_iff, Set.singleton_union,
-      InfinitaryGenFormula.freeVars_iInf, Set.iUnion_subset_iff]
-    exact fun idx => hS' (e.symm idx)
-  have hΦa : (InfinitaryGenFormula.ex i Ψ).Realize a :=
-    ⟨c, (InfinitaryGenFormula.realize_iInf _ _).2 fun idx => ha (e.symm idx)⟩
-  obtain ⟨d, hd⟩ := hex Ψ hΨP hΨS hΦa
-  have hd' := (InfinitaryGenFormula.realize_iInf _ _).1 hd (e d)
-  rw [e.symm_apply_apply] at hd'
-  exact hb d hd'
+  let evalSum : ULift.{w₂} M ⊕ ULift.{w₁} N → InfinitaryGenFormula.{w, u, v} Q L k → Prop :=
+    fun z ψ => match z with
+      | .inl c => ψ.Realize (Function.update a i c.down)
+      | .inr d => ψ.Realize (Function.update b i d.down)
+  have evalSum_not : ∀ z ψ, evalSum z ψ.not ↔ ¬evalSum z ψ := by
+    rintro (_ | _) _ <;> exact InfinitaryGenFormula.realize_not _ _
+  have evalSum_iInf : ∀ z {ι : Type w} (f : ι → InfinitaryGenFormula.{w, u, v} Q L k),
+      evalSum z (.iInf f) ↔ ∀ idx, evalSum z (f idx) := by
+    rintro (_ | _) _ _ <;> exact InfinitaryGenFormula.realize_iInf _ _
+  let E : Setoid (ULift.{w₂} M ⊕ ULift.{w₁} N) := {
+    r x y := ∀ ψ : InfinitaryGenFormula.{w, u, v} Q L k, P ψ → ψ.freeVars ⊆ insert i S →
+      (evalSum x ψ ↔ evalSum y ψ)
+    iseqv := ⟨fun _ _ _ _ => Iff.rfl, fun hxy ψ hP hS' => (hxy ψ hP hS').symm,
+      fun hxy hyz ψ hP hS' => (hxy ψ hP hS').trans (hyz ψ hP hS')⟩
+  }
+  refine QuantGameComplete.step_of_equiv_rel (Q := Q) E fun q x => ?_
+  let Bad := {y : ULift.{w₂} M ⊕ ULift.{w₁} N // ¬E.r x y}
+  have hsep : ∀ y : Bad, ∃ ψ : InfinitaryGenFormula.{w, u, v} Q L k,
+      P ψ ∧ ψ.freeVars ⊆ insert i S ∧ evalSum x ψ ∧ ¬evalSum y.val ψ := by
+    rintro ⟨z, hz⟩
+    change ¬∀ ψ : InfinitaryGenFormula.{w, u, v} Q L k, P ψ → ψ.freeVars ⊆ insert i S →
+      (evalSum x ψ ↔ evalSum z ψ) at hz
+    simp only [not_forall] at hz
+    obtain ⟨ψ, hP, hS', hiff⟩ := hz
+    by_cases hψ : evalSum x ψ
+    · exact ⟨ψ, hP, hS', hψ, fun hzψ => hiff (iff_of_true hψ hzψ)⟩
+    · exact ⟨ψ.not, hnot hP, hS', (evalSum_not x ψ).2 hψ,
+        fun hzψ => hiff (iff_of_false hψ ((evalSum_not z ψ).1 hzψ))⟩
+  choose ψ hP hS' hx_sat hnot_sat using hsep
+  let e : Shrink.{w} Bad ≃ Bad := (equivShrink Bad).symm
+  let Φ : InfinitaryGenFormula.{w, u, v} Q L k := .iInf fun idx => ψ (e idx)
+  have hΦP : P Φ := hiInf fun idx => hP (e idx)
+  have hΦS : Φ.freeVars ⊆ insert i S := by
+    rw [InfinitaryGenFormula.freeVars_iInf, Set.iUnion_subset_iff]
+    exact fun idx => hS' (e idx)
+  have hΦx : evalSum x Φ := (evalSum_iInf x _).2 fun idx => hx_sat (e idx)
+  have hΦ_iff : ∀ z, evalSum z Φ ↔ E.r z x := fun z =>
+    ⟨fun hΦz => by_contra fun hnz => by
+      let y : Bad := ⟨z, fun hxz => hnz (E.symm hxz)⟩
+      exact hnot_sat y (by simpa only [e.apply_symm_apply] using
+        (evalSum_iInf z _).1 hΦz (e.symm y)),
+     fun hzx => (hzx Φ hΦP hΦS).2 hΦx⟩
+  have hqS : (InfinitaryGenFormula.quant q i Φ).freeVars ⊆ S := by
+    rwa [InfinitaryGenFormula.freeVars_quant, Set.sdiff_subset_iff, Set.singleton_union]
+  have hqiff := h (.quant q i Φ) (hquant q i hΦP) hqS
+  rw [InfinitaryGenFormula.realize_quant, InfinitaryGenFormula.realize_quant] at hqiff
+  exact (Quantifier.eval_congr q fun c => (hΦ_iff (.inl ⟨c⟩)).symm).trans <|
+    hqiff.trans (Quantifier.eval_congr q fun d => hΦ_iff (.inr ⟨d⟩))
 
-/-- **Pebble games and `L^k_{∞ω}`, hard direction (finite rounds, arbitrary structures).** Over
-any language `L` and arbitrary structures `M : Type w₁` and `N : Type w₂`, agreement on all
-`L^k_{∞ω}` formulas at index universe `max w₁ w₂` of quantifier rank at most `n` with free
-variables in `S` implies that Duplicator wins the `n`-round `k`-pebble game from `(S, a, b)`. -/
-theorem pebbleWins_of_forall_infinitaryFormula_rankLE {n : ℕ} {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N}
-    (h : ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) : PebbleWins L n S a b := by
+/-- **Generalized pebble-game characterization of bounded-rank `InfinitaryGenFormula`.** -/
+theorem genPebbleWins_iff_forall_infinitaryGenFormula_rankLE {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N] [QuantGameComplete Q M N]
+    [Small.{w} M] [Small.{w} N] {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
+    GenPebbleWins Q L n S a b ↔
+      ∀ φ : InfinitaryGenFormula.{w, u, v} Q L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
+        (φ.Realize a ↔ φ.Realize b) := by
+  refine ⟨fun h _ hr hS => h.realize_infinitaryGenFormula_iff hr hS, fun h => ?_⟩
   induction n generalizing S a b with
   | zero =>
-    exact pebbleWins_zero.2 (partialIsoOn_of_forall_infinitaryFormula h)
+    exact genPebbleWins_zero.2 (partialIsoOn_of_forall_infinitaryGenFormula h)
   | succ n ih =>
-    refine pebbleWins_succ.2 ⟨partialIsoOn_of_forall_infinitaryFormula fun φ hr hS =>
-        h φ (hr.mono (Nat.zero_le _)) hS, fun i c => ?_, fun i d => ?_⟩
-    · exact exists_step_of_forall_sep (P := fun ψ => ψ.QuantifierRankLE n) Equiv.ulift.symm
-        id (fun hP => (InfinitaryGenFormula.quantifierRankLE_iInf _ _).2 hP) i c
-        (fun _ hall => ih hall) (fun ψ hP hS' => (h (.ex i ψ) hP hS').1)
-    · exact exists_step_of_forall_sep (P := fun ψ => ψ.QuantifierRankLE n) Equiv.ulift.symm
-        id (fun hP => (InfinitaryGenFormula.quantifierRankLE_iInf _ _).2 hP) i d
-        (fun _ hall => ih fun ψ hr hS' => (hall ψ hr hS').symm)
-        (fun ψ hP hS' => (h (.ex i ψ) hP hS').2)
+    refine genPebbleWins_succ.2 ⟨partialIsoOn_of_forall_infinitaryGenFormula fun φ hr hS =>
+        h φ (hr.mono (Nat.zero_le _)) hS, fun i => ?_⟩
+    exact QuantGameStep.step_mono (fun _ _ => ih) <|
+      step_of_forall_infinitaryGenFormula (P := fun ψ => ψ.QuantifierRankLE n)
+        (Pnext := fun φ => φ.QuantifierRankLE (n + 1)) id
+        (fun hP => (InfinitaryGenFormula.quantifierRankLE_iInf _ _).2 hP)
+        (fun _ _ hP => hP) i h
+
+/-- **Back-and-forth characterization of `InfinitaryGenFormula Q L k`.** -/
+private theorem exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N] [QuantGameComplete Q M N]
+    [Small.{w} M] [Small.{w} N] {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
+    (∃ I, IsGenPebbleBackAndForth Q L I ∧ I S a b) ↔
+      ∀ φ : InfinitaryGenFormula.{w, u, v} Q L k, φ.freeVars ⊆ S →
+        (φ.Realize a ↔ φ.Realize b) := by
+  refine ⟨fun ⟨_, hI, hSab⟩ _ hS => hI.realize_infinitaryGenFormula_iff hSab hS, fun h => ?_⟩
+  let I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop := fun T x y =>
+    ∀ φ : InfinitaryGenFormula.{w, u, v} Q L k, φ.freeVars ⊆ T → (φ.Realize x ↔ φ.Realize y)
+  refine ⟨I, ⟨fun hT => partialIsoOn_of_forall_infinitaryGenFormula fun φ _ hS => hT φ hS,
+    fun hT i => ?_⟩, h⟩
+  exact QuantGameStep.step_mono (fun _ _ hall φ hS' => hall φ trivial hS') <|
+    step_of_forall_infinitaryGenFormula (P := fun _ => True) (Pnext := fun _ => True)
+      id (fun _ => trivial) (fun _ _ _ => trivial) i fun φ _ hS => hT φ hS
+
+/-- **Generalized pebble-game characterization of `InfinitaryGenFormula Q L k`.** -/
+theorem genPebbleWinsForever_iff_forall_infinitaryGenFormula {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N] [QuantGameComplete Q M N]
+    [Small.{w} M] [Small.{w} N] {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
+    GenPebbleWinsForever Q L S a b ↔
+      ∀ φ : InfinitaryGenFormula.{w, u, v} Q L k, φ.freeVars ⊆ S →
+        (φ.Realize a ↔ φ.Realize b) :=
+  genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth.trans
+    exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula
+
+/-! #### Specializations to `L^k_{∞ω}` (`PebbleWins`) -/
 
 /-- **Pebble-game characterization of bounded-rank `L^k_{∞ω}`** ([Libkin2004], Theorem 11.5(a)).
 Over any language and arbitrary structures, Duplicator wins the `n`-round `k`-pebble game from
@@ -881,26 +943,9 @@ theorem pebbleWins_iff_forall_infinitaryFormula_rankLE {n : ℕ} {S : Set (Fin k
     PebbleWins L n S a b ↔
       ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
         (φ.Realize a ↔ φ.Realize b) :=
-  ⟨fun h _ hr hS => h.realize_infinitaryFormula_iff hr hS,
-    pebbleWins_of_forall_infinitaryFormula_rankLE⟩
-
-/-- Agreement on all `L^k_{∞ω}` formulas at index universe `max w₁ w₂` forms a `k`-pebble
-back-and-forth invariant on arbitrary structures. -/
-theorem exists_isPebbleBackAndForth_of_forall_infinitaryFormula {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N}
-    (h : ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) :
-    ∃ I, IsPebbleBackAndForth L I ∧ I S a b := by
-  let I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop := fun T x y =>
-    ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.freeVars ⊆ T → (φ.Realize x ↔ φ.Realize y)
-  refine ⟨I, ⟨fun hT => partialIsoOn_of_forall_infinitaryFormula (fun φ _ hS => hT φ hS),
-    fun hT i c => ?_, fun hT i d => ?_⟩, h⟩
-  · exact exists_step_of_forall_sep (P := fun _ => True) Equiv.ulift.symm
-      id (fun _ => trivial) i c
-      (fun _ hall φ hS' => hall φ trivial hS') (fun ψ _ hS' => (hT (.ex i ψ) hS').1)
-  · exact exists_step_of_forall_sep (P := fun _ => True) Equiv.ulift.symm
-      id (fun _ => trivial) i d
-      (fun _ hall φ hS' => (hall φ trivial hS').symm) (fun ψ _ hS' => (hT (.ex i ψ) hS').2)
+  have := small_max.{w₂} M
+  have := small_max.{w₁} N
+  genPebbleWins_iff_forall_infinitaryGenFormula_rankLE
 
 /-- **Back-and-forth characterization of `L^k_{∞ω}` on arbitrary structures** ([Libkin2004],
 Theorem 11.5(b)). Over any language and arbitrary (possibly infinite) structures `M : Type w₁` and
@@ -912,18 +957,9 @@ theorem exists_isPebbleBackAndForth_iff_forall_infinitaryFormula {S : Set (Fin k
     (∃ I, IsPebbleBackAndForth L I ∧ I S a b) ↔
       ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.freeVars ⊆ S →
         (φ.Realize a ↔ φ.Realize b) :=
-  ⟨fun ⟨_, hI, hSab⟩ _ hS => hI.realize_infinitaryFormula_iff hSab hS,
-    exists_isPebbleBackAndForth_of_forall_infinitaryFormula⟩
-
-/-- **Infinite pebble games and `L^k_{∞ω}`, hard direction (arbitrary structures).** Agreement on
-all `L^k_{∞ω}` formulas at index universe `max w₁ w₂` implies that Duplicator wins the infinite
-`k`-pebble game. -/
-theorem pebbleWinsForever_of_forall_infinitaryFormula {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N}
-    (h : ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) : PebbleWinsForever L S a b := by
-  obtain ⟨_, hI, hSab⟩ := exists_isPebbleBackAndForth_of_forall_infinitaryFormula h
-  exact hI.pebbleWinsForever hSab
+  have := small_max.{w₂} M
+  have := small_max.{w₁} N
+  exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula
 
 /-- **Pebble-game characterization of `L^k_{∞ω}` on arbitrary structures** ([Libkin2004],
 Theorem 11.5(b)). Over any vocabulary `L` (even infinite) and arbitrary (possibly infinite)
@@ -935,188 +971,11 @@ theorem pebbleWinsForever_iff_forall_infinitaryFormula {S : Set (Fin k)}
     PebbleWinsForever L S a b ↔
       ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.freeVars ⊆ S →
         (φ.Realize a ↔ φ.Realize b) :=
-  pebbleWinsForever_iff_exists_isPebbleBackAndForth.trans
-    exists_isPebbleBackAndForth_iff_forall_infinitaryFormula
+  have := small_max.{w₂} M
+  have := small_max.{w₁} N
+  genPebbleWinsForever_iff_forall_infinitaryGenFormula
 
-/-! ### Bijective pebble-game characterizations of `C^k_{∞ω}` -/
-
-/-- **Bijective pebble games and `C^k_{∞ω}`, easy direction (finite rounds).** A winning position
-of the `n`-round bijective `k`-pebble game preserves every `C^k_{∞ω}` formula of quantifier rank at
-most `n` whose free variables lie in `S`, with no finiteness assumptions. -/
-theorem BijPebbleWins.realize_infinitaryCountingFormula_iff {n : ℕ} {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N} (h : BijPebbleWins L n S a b)
-    {φ : InfinitaryCountingFormula.{w, u, v} L k} (hr : φ.QuantifierRankLE n)
-    (hS : φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  realize_iff_of_rank_step (BijPebbleWins L) BijPebbleWins.partialIsoOn
-    (fun q i _ _ hstep ih =>
-      let ⟨f, hf⟩ := hstep.move i
-      CountingQuant.eval_iff_of_equiv q f fun c => ih (hf c))
-    h hr hS
-
-/-- **Bijective back-and-forth invariants and `C^k_{∞ω}`.** Any position in a bijective
-`k`-pebble back-and-forth invariant preserves every `C^k_{∞ω}` formula whose free variables lie in
-`S`, even of unbounded quantifier depth and with no finiteness assumptions. -/
-theorem IsBijPebbleBackAndForth.realize_infinitaryCountingFormula_iff
-    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsBijPebbleBackAndForth L I)
-    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (hSab : I S a b)
-    {φ : InfinitaryCountingFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b :=
-  realize_iff_of_invariant I hI.partialIsoOn
-    (fun q i _ _ hstep ih =>
-      let ⟨f, hf⟩ := hI.move hstep i
-      CountingQuant.eval_iff_of_equiv q f fun c => ih (hf c))
-    hSab hS
-
-/-- **Infinite bijective pebble games and `C^k_{∞ω}`, easy direction.** On arbitrary structures, a
-winning position of the infinite bijective `k`-pebble game preserves every `C^k_{∞ω}` formula whose
-free variables lie in `S`, even of unbounded quantifier depth. -/
-theorem BijPebbleWinsForever.realize_infinitaryCountingFormula_iff {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N} (h : BijPebbleWinsForever L S a b)
-    {φ : InfinitaryCountingFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b :=
-  let ⟨_, hI, hSab⟩ := bijPebbleWinsForever_iff_exists_isBijPebbleBackAndForth.1 h
-  hI.realize_infinitaryCountingFormula_iff hSab hS
-
-private def bijSumRel (L : Language.{u, v}) {M : Type w₁} {N : Type w₂}
-    [L.Structure M] [L.Structure N] {k : ℕ} (n : ℕ) (S : Set (Fin k))
-    (a : Fin k → M) (b : Fin k → N) (i : Fin k) : M ⊕ N → M ⊕ N → Prop
-  | .inl c, .inl c' => BijPebbleWins L n (insert i S) (Function.update a i c)
-      (Function.update a i c')
-  | .inl c, .inr d => BijPebbleWins L n (insert i S) (Function.update a i c)
-      (Function.update b i d)
-  | .inr d, .inl c => BijPebbleWins L n (insert i S) (Function.update b i d)
-      (Function.update a i c)
-  | .inr d, .inr d' => BijPebbleWins L n (insert i S) (Function.update b i d)
-      (Function.update b i d')
-
-private def bijSumSetoid (L : Language.{u, v}) {M : Type w₁} {N : Type w₂}
-    [L.Structure M] [L.Structure N] {k : ℕ} (n : ℕ) (S : Set (Fin k))
-    (a : Fin k → M) (b : Fin k → N) (i : Fin k) : Setoid (M ⊕ N) where
-  r := bijSumRel L n S a b i
-  iseqv := {
-    refl := by rintro (_ | _) <;> exact BijPebbleWins.refl _ _ _
-    symm := by rintro (_ | _) (_ | _) h <;> exact h.symm
-    trans := by rintro (_ | _) (_ | _) (_ | _) h₁ h₂ <;> exact h₁.trans h₂
-  }
-
-/-- Agreement on quantifier-free `C^k_{∞ω}` formulas gives a partial isomorphism, through the
-embedding of `L^k_{∞ω}` formulas. -/
-private theorem partialIsoOn_of_forall_infinitaryCountingFormula {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N}
-    (h : ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.QuantifierRankLE 0 →
-      φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b)) : PartialIsoOn L S a b :=
-  partialIsoOn_of_forall_infinitaryFormula fun φ hr hS => by
-    simpa only [InfinitaryFormula.realize_toCounting] using
-      h φ.toCounting ((InfinitaryFormula.quantifierRankLE_toCounting φ 0).2 hr)
-        (InfinitaryFormula.freeVars_toCounting φ ▸ hS)
-
-private theorem bijPebbleWins_of_forall_same_univ (L : Language.{u, v}) {k : ℕ} {n : ℕ}
-    {M' N' : Type w₁} [L.Structure M'] [L.Structure N'] [Finite M'] [Finite N']
-    {S : Set (Fin k)} {a : Fin k → M'} {b : Fin k → N'}
-    (h : ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) : BijPebbleWins L n S a b := by
-  classical
-  induction n generalizing M' N' S a b with
-  | zero =>
-    exact bijPebbleWins_zero.2 (partialIsoOn_of_forall_infinitaryCountingFormula h)
-  | succ n ih =>
-    have h0 : PartialIsoOn L S a b := partialIsoOn_of_forall_infinitaryCountingFormula
-      fun φ hr hS => h φ (hr.mono (Nat.zero_le _)) hS
-    refine bijPebbleWins_succ.2 ⟨h0, fun i => ?_⟩
-    let sX := bijSumSetoid L n S a b i
-    let qM : M' → Quotient sX := fun c => Quotient.mk sX (.inl c)
-    let qN : N' → Quotient sX := fun d => Quotient.mk sX (.inr d)
-    suffices hex : ∃ f : M' ≃ N', ∀ c, qN (f c) = qM c by
-      obtain ⟨f, hf⟩ := hex
-      exact ⟨f, fun c => Quotient.exact (hf c).symm⟩
-    rw [Equiv.exists_apply_eq_iff_card_fiber_eq]
-    intro q
-    refine Quotient.inductionOn q fun x => ?_
-    let evalSum : M' ⊕ N' → InfinitaryCountingFormula.{w, u, v} L k → Prop := fun z ψ =>
-      match z with
-      | .inl c => ψ.Realize (Function.update a i c)
-      | .inr d => ψ.Realize (Function.update b i d)
-    have evalSum_not : ∀ z ψ, evalSum z ψ.not ↔ ¬evalSum z ψ := by
-      rintro (_ | _) _ <;> exact InfinitaryGenFormula.realize_not _ _
-    have evalSum_iInf : ∀ z {ι : Type w} (f : ι → InfinitaryCountingFormula.{w, u, v} L k),
-        evalSum z (.iInf f) ↔ ∀ idx, evalSum z (f idx) := by
-      rintro (_ | _) _ _ <;> exact InfinitaryGenFormula.realize_iInf _ _
-    have hbij_iff : ∀ z₁ z₂ : M' ⊕ N', bijSumRel L n S a b i z₁ z₂ ↔
-        ∀ ψ : InfinitaryCountingFormula.{w, u, v} L k, ψ.QuantifierRankLE n →
-          ψ.freeVars ⊆ insert i S → (evalSum z₁ ψ ↔ evalSum z₂ ψ) := by
-      rintro (c₁ | d₁) (c₂ | d₂) <;>
-        exact ⟨fun hb ψ hr hS' => hb.realize_infinitaryCountingFormula_iff hr hS', ih⟩
-    let Bad := {y : M' ⊕ N' // ¬bijSumRel L n S a b i x y}
-    have hsep : ∀ y : Bad, ∃ ψ : InfinitaryCountingFormula.{w, u, v} L k,
-        ψ.QuantifierRankLE n ∧ ψ.freeVars ⊆ insert i S ∧
-          evalSum x ψ ∧ ¬evalSum y.val ψ := by
-      rintro ⟨z, hz⟩
-      have hnot := mt (hbij_iff x z).2 hz
-      simp only [not_forall] at hnot
-      obtain ⟨ψ, hr, hS', hiff⟩ := hnot
-      by_cases hψ : evalSum x ψ
-      · exact ⟨ψ, hr, hS', hψ, fun h₂ => hiff (iff_of_true hψ h₂)⟩
-      · exact ⟨ψ.not, hr, hS', (evalSum_not x ψ).2 hψ,
-          fun h₂ => hiff (iff_of_false hψ ((evalSum_not z ψ).1 h₂))⟩
-    choose ψ hr hS' hx_sat hnot using hsep
-    let _ : Fintype Bad := Fintype.ofFinite Bad
-    let e : Bad ≃ Fin (Fintype.card Bad) := Fintype.equivFin Bad
-    let Φ : InfinitaryCountingFormula.{w, u, v} L k :=
-      .iInf fun idx : ULift.{w} (Fin (Fintype.card Bad)) => ψ (e.symm idx.down)
-    have hΦr : Φ.QuantifierRankLE n :=
-      (InfinitaryGenFormula.quantifierRankLE_iInf _ _).2 fun idx => hr _
-    have hΦS : Φ.freeVars ⊆ insert i S := by
-      rw [InfinitaryGenFormula.freeVars_iInf, Set.iUnion_subset_iff]
-      exact fun idx => hS' _
-    have hΦx : evalSum x Φ := (evalSum_iInf x _).2 fun idx => hx_sat _
-    have hΦ_iff : ∀ z : M' ⊕ N', evalSum z Φ ↔ bijSumRel L n S a b i z x := fun z =>
-      ⟨fun hΦz => by_contra fun hnb => by
-        let y : Bad := ⟨z, fun hb => hnb (sX.symm hb)⟩
-        exact hnot y (by simpa only [e.symm_apply_apply] using (evalSum_iInf z _).1 hΦz ⟨e y⟩),
-      fun hb => ((hbij_iff z x).1 hb Φ hΦr hΦS).2 hΦx⟩
-    have hsetM : {c : M' | Φ.Realize (Function.update a i c)} =
-        {c : M' | qM c = Quotient.mk sX x} :=
-      Set.ext fun c => (hΦ_iff (.inl c)).trans (Quotient.eq (r := sX)).symm
-    have hsetN : {d : N' | Φ.Realize (Function.update b i d)} =
-        {d : N' | qN d = Quotient.mk sX x} :=
-      Set.ext fun d => (hΦ_iff (.inr d)).trans (Quotient.eq (r := sX)).symm
-    let m := {c : M' | qM c = Quotient.mk sX x}.ncard
-    let Ψ : InfinitaryCountingFormula.{w, u, v} L k := InfinitaryCountingFormula.exactly m i Φ
-    have hΨr : Ψ.QuantifierRankLE (n + 1) := by
-      simpa only [Ψ, InfinitaryCountingFormula.quantifierRankLE_exactly_succ] using hΦr
-    have hΨS : Ψ.freeVars ⊆ S := by
-      rwa [InfinitaryCountingFormula.freeVars_exactly, Set.sdiff_subset_iff, Set.singleton_union]
-    have hΨa : Ψ.Realize a := by
-      rw [InfinitaryCountingFormula.realize_exactly_iff_ncard, hsetM]
-    have hΨb : Ψ.Realize b := (h Ψ hΨr hΨS).1 hΨa
-    rw [InfinitaryCountingFormula.realize_exactly_iff_ncard, hsetN] at hΨb
-    change Nat.card ({c : M' | qM c = Quotient.mk sX x} : Set M') =
-      Nat.card ({d : N' | qN d = Quotient.mk sX x} : Set N')
-    rw [Nat.card_coe_set_eq, Nat.card_coe_set_eq, hΨb]
-
-/-- **Bijective pebble games and `C^k_{∞ω}`, hard direction on finite structures.** Over any
-language `L` (even with infinitely many relation symbols) and finite structures `M` and `N`,
-agreement on `C^k_{∞ω}` formulas of quantifier rank at most `n` with free variables in `S` implies
-that Duplicator wins the `n`-round bijective `k`-pebble game from `(S, a, b)`. -/
-theorem bijPebbleWins_of_forall_infinitaryCountingFormula_rankLE [Finite M] [Finite N] {n : ℕ}
-    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) : BijPebbleWins L n S a b := by
-  let _ : L.Structure (ULift.{w₂} M) := @Equiv.inducedStructure L M (ULift.{w₂} M) _
-    Equiv.ulift.symm
-  let _ : L.Structure (ULift.{w₁} N) := @Equiv.inducedStructure L N (ULift.{w₁} N) _
-    Equiv.ulift.symm
-  let eM : M ≃[L] ULift.{w₂} M := @Equiv.inducedStructureEquiv L M (ULift.{w₂} M) _
-    Equiv.ulift.symm
-  let eN : N ≃[L] ULift.{w₁} N := @Equiv.inducedStructureEquiv L N (ULift.{w₁} N) _
-    Equiv.ulift.symm
-  have hM : BijPebbleWins L n S a (eM ∘ a) := eM.bijPebbleWins n S a
-  have hN : BijPebbleWins L n S (eN ∘ b) b := (eN.bijPebbleWins n S b).symm
-  have hMN : BijPebbleWins L n S (eM ∘ a) (eN ∘ b) :=
-    bijPebbleWins_of_forall_same_univ.{w} L fun φ hr hS =>
-      (hM.symm.realize_infinitaryCountingFormula_iff hr hS).trans
-        ((h φ hr hS).trans (hN.symm.realize_infinitaryCountingFormula_iff hr hS))
-  exact (hM.trans hMN).trans hN
+/-! #### Specializations to `C^k_{∞ω}` (`BijPebbleWins`) -/
 
 /-- **Bijective pebble-game characterization of bounded-rank `C^k_{∞ω}`** on finite structures,
 for any vocabulary `L` and any index universe `w`. -/
@@ -1125,8 +984,7 @@ theorem bijPebbleWins_iff_forall_infinitaryCountingFormula_rankLE [Finite M] [Fi
     BijPebbleWins L n S a b ↔
       ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
         (φ.Realize a ↔ φ.Realize b) :=
-  ⟨fun h _ hr hS => h.realize_infinitaryCountingFormula_iff hr hS,
-    bijPebbleWins_of_forall_infinitaryCountingFormula_rankLE⟩
+  genPebbleWins_iff_forall_infinitaryGenFormula_rankLE
 
 /-- **Bijective pebble-game characterization of `C^k_{∞ω}`** on finite structures, for any
 vocabulary `L` and any index universe `w`. -/
@@ -1134,12 +992,25 @@ theorem bijPebbleWinsForever_iff_forall_infinitaryCountingFormula [Finite M] [Fi
     {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
     BijPebbleWinsForever L S a b ↔
       ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.freeVars ⊆ S →
-        (φ.Realize a ↔ φ.Realize b) := by
-  refine ⟨fun h φ hS => h.realize_infinitaryCountingFormula_iff hS, fun h => ?_⟩
-  rw [bijPebbleWinsForever_iff_forall_bijPebbleWins]
-  exact fun n => bijPebbleWins_of_forall_infinitaryCountingFormula_rankLE.{w} fun φ _ hS => h φ hS
+        (φ.Realize a ↔ φ.Realize b) :=
+  genPebbleWinsForever_iff_forall_infinitaryGenFormula
 
 /-! ### Finite-model collapse (`L^k_{∞ω} ≡ FO^k` and `C^k_{∞ω} ≡ C^k`) -/
+
+/-- Whenever equivalence in finitary `GenFormula Q L k` already implies winning the infinite
+`Q`-pebble game, infinitary `InfinitaryGenFormula Q L k` equivalence (at any index universe `w`)
+collapses to finitary `GenFormula Q L k` equivalence. -/
+private theorem forall_realize_infinitaryGenFormula_iff_forall_realize {Q : Type}
+    [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N]
+    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (hfin : GenPebbleWinsForever Q L S a b ↔
+      ∀ φ : GenFormula Q L k, ↑φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b)) :
+    (∀ φ : InfinitaryGenFormula.{w, u, v} Q L k, φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b)) ↔
+      ∀ φ : GenFormula Q L k, ↑φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b) := by
+  refine ⟨fun h φ hS => ?_, fun h φ hS => (hfin.2 h).realize_infinitaryGenFormula_iff hS⟩
+  simpa only [GenFormula.realize_toInfinitary] using
+    h (φ.toInfinitary : InfinitaryGenFormula.{w, u, v} Q L k)
+      (by rwa [GenFormula.freeVars_toInfinitary])
 
 /-- **Finite-model collapse of `L^k_{∞ω}` equivalence to `FO^k` equivalence** ([Libkin2004],
 Proposition 11.8). Over a finite relational vocabulary and finite structures, two positions agree
@@ -1148,14 +1019,8 @@ only if they agree on all finitary `FO^k` formulas. -/
 theorem forall_realize_infinitaryFormula_iff_forall_realize [Finite (Σ l, L.Relations l)]
     [Finite M] [Finite N] {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
     (∀ φ : InfinitaryFormula.{w, u, v} L k, φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b)) ↔
-      ∀ φ : Formula L k, ↑φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b) := by
-  rw [← pebbleWinsForever_iff_forall_realize_iff]
-  refine ⟨fun h => ?_, fun h φ hS => h.realize_infinitaryFormula_iff hS⟩
-  rw [pebbleWinsForever_iff_forall_realize_iff]
-  intro φ hS
-  have hInf := h (φ.toInfinitary : InfinitaryFormula.{w, u, v} L k)
-    (by rwa [GenFormula.freeVars_toInfinitary])
-  simpa only [GenFormula.realize_toInfinitary] using hInf
+      ∀ φ : Formula L k, ↑φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b) :=
+  forall_realize_infinitaryGenFormula_iff_forall_realize pebbleWinsForever_iff_forall_realize_iff
 
 /-- **Finite-model collapse of `C^k_{∞ω}` equivalence to `C^k` equivalence.** Over a finite
 relational vocabulary and finite structures, two positions agree on all `C^k_{∞ω}` formulas (at any
@@ -1164,9 +1029,8 @@ theorem forall_realize_infinitaryCountingFormula_iff_forall_realize [Finite (Σ 
     [Finite M] [Finite N] {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
     (∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.freeVars ⊆ S →
       (φ.Realize a ↔ φ.Realize b)) ↔
-      ∀ φ : CountingFormula L k, ↑φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b) := by
-  rw [← bijPebbleWinsForever_iff_forall_infinitaryCountingFormula.{w},
-    bijPebbleWinsForever_iff_forall_realize_iff]
+      ∀ φ : CountingFormula L k, ↑φ.freeVars ⊆ S → (φ.Realize a ↔ φ.Realize b) :=
+  forall_realize_infinitaryGenFormula_iff_forall_realize bijPebbleWinsForever_iff_forall_realize_iff
 
 end PebbleCharacterization
 
@@ -1389,8 +1253,8 @@ theorem isPebbleBackAndForth_of_isEmpty_relations {L : Language.{u, v}}
     {k : ℕ} (hM : (k : ℕ∞) ≤ (Set.univ : Set M).encard)
     (hN : (k : ℕ∞) ≤ (Set.univ : Set N).encard) :
     IsPebbleBackAndForth L (PartialIsoOn L (M := M) (N := N) (k := k)) := by
-  refine ⟨fun h => h, fun h i c => forth_partialIsoOn_of_isEmpty_relations hN h i c,
-    fun h i d => ?_⟩
+  refine ⟨fun h => h, fun h i =>
+    ⟨fun c => forth_partialIsoOn_of_isEmpty_relations hN h i c, fun d => ?_⟩⟩
   obtain ⟨c, hc⟩ := forth_partialIsoOn_of_isEmpty_relations hM h.symm i d
   exact ⟨c, hc.symm⟩
 
@@ -1408,7 +1272,8 @@ theorem pebbleWinsForever_fin_succ (k : ℕ) (a : Fin k → Fin (k + 1)) (b : Fi
   have h2 : (k : ℕ∞) ≤ (Set.univ : Set (Fin (k + 2))).encard := by
     rw [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin, Nat.cast_le]
     omega
-  exact (isPebbleBackAndForth_of_isEmpty_relations h1 h2).pebbleWinsForever (partialIsoOn_empty a b)
+  exact (isPebbleBackAndForth_of_isEmpty_relations h1 h2).genPebbleWinsForever
+    (partialIsoOn_empty a b)
 
 /-- **`EVEN` is not definable in `L^k_{∞ω}` for any `k : ℕ`.** Unlike `C^1_{∞ω}`
 (`realize_evenCardInfinitary`), no closed `L^k_{∞ω}` formula over the empty language separates
@@ -1428,7 +1293,7 @@ theorem not_exists_infinitaryFormula_even_card (k : ℕ) :
       (letI : Language.empty.Structure (Fin (k + 2)) := Language.emptyStructure; φ.Realize b) := by
     let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 1)))
     let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 2)))
-    exact hwin.realize_infinitaryFormula_iff (by rw [hfree])
+    exact hwin.realize_infinitaryGenFormula_iff (by rw [hfree])
   rw [hφ k a, hφ (k + 1) b] at heq
   rw [Nat.even_add_one (n := k + 1)] at heq
   exact iff_not_self heq

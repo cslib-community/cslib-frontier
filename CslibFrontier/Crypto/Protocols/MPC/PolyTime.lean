@@ -131,7 +131,7 @@ theorem exists_perfectSemiHonestPrivate_ot14_of_polyTime {α : Type} {enc : α �
     (hcoins : ComputableInPolyTime coins enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits) :
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits) :
     ∃ C : (a : α) → Circuit Boolean.signature (m * n a + coins a) (m * k a),
       ComputableInPolyTime (fun a => (C a).code) enc Boolean.encCode ∧
       (∀ a (xr : Fin (m * n a + coins a) → Bool) (j : Fin (m * k a)),

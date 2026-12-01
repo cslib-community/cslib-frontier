@@ -28,8 +28,9 @@ family $\mathcal{D}$.
 ## Main definitions
 
 * `Cslib.MachineLearning.StatisticalQuery.pmfL2Norm`, `avgAbsDiff`,
-  `discNorm`: $L^2(D)$-normalized discrimination norm $\kappa_2(\mathcal{D}, D)$
-  (built on `pmfExpect` from `VStatValid.lean`).
+  `discNorm`: $L^2(D)$-normalized discrimination norm $\kappa_2(\mathcal{D}, D) \in
+  \mathbb{R}_{\ge 0}^\infty$ (built on `pmfExpect` from `VStatValid.lean`; takes value `⊤`
+  whenever some distribution in $\mathcal{D}$ puts positive mass outside `D.support`).
 * `Cslib.MachineLearning.StatisticalQuery.HasStatDimAtLeast`, `statDim`: distributional
   statistical dimension in `ℕ∞`.
 * `Cslib.MachineLearning.StatisticalQuery.mvstatProb`, `MVStatValid`, `IsValidMVStatOracle`:
@@ -40,7 +41,7 @@ family $\mathcal{D}$.
 
 ## Main results
 
-* `Cslib.MachineLearning.StatisticalQuery.discNorm_le_iff`,
+* `Cslib.MachineLearning.StatisticalQuery.discNorm_eq_top_iff`,
   `le_statDim_of_hasStatDimAtLeast`, `hasStatDimAtLeast_of_le_statDim`: characterization of
   discrimination norm and statistical dimension.
 * `Cslib.MachineLearning.StatisticalQuery.mvstat_query_lower_bound_of_statDim`:
@@ -122,15 +123,10 @@ theorem lt_avgAbsDiff_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} (h𝒟
   lt_div_iff₀ (Nat.cast_pos.mpr h𝒟.card_pos)
 
 /-- The discrimination norm $\kappa_2(\mathcal{D}, D) = \sup_{\|h\|_D = 1}
-\mathbb{E}_{D' \sim \mathcal{D}}[|\mathbb{E}_{D'}[h] - \mathbb{E}_D[h]|]$. -/
-noncomputable def discNorm {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X) : ℝ :=
-  sSup {v : ℝ | ∃ h : X → ℝ, pmfL2Norm D h = 1 ∧ v = avgAbsDiff 𝒟 D h}
-
-/-- Every PMF on a finite type admits a query function of unit $L^2(D)$-norm (the constant `1`). -/
-theorem discNorm_set_nonempty {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X) :
-    {v : ℝ | ∃ h : X → ℝ, pmfL2Norm D h = 1 ∧ v = avgAbsDiff 𝒟 D h}.Nonempty := by
-  refine ⟨avgAbsDiff 𝒟 D (fun _ ↦ 1), fun _ ↦ 1, ?_, rfl⟩
-  simp [pmfL2Norm, pmfExpect_const]
+\mathbb{E}_{D' \sim \mathcal{D}}[|\mathbb{E}_{D'}[h] - \mathbb{E}_D[h]|]$, valued in `ℝ≥0∞` so
+that any distribution in `𝒟` with positive mass outside `D.support` yields `⊤`. -/
+noncomputable def discNorm {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X) : ℝ≥0∞ :=
+  ⨆ (h : X → ℝ) (_ : pmfL2Norm D h = 1), ENNReal.ofReal (avgAbsDiff 𝒟 D h)
 
 /-- Cauchy–Schwarz bound for a single distribution `D'` whose support lies in `D.support`. -/
 theorem abs_pmfExpect_sub_le_of_support {X : Type*} [Fintype X] {D D' : PMF X}
@@ -175,45 +171,100 @@ theorem abs_pmfExpect_sub_le_of_support {X : Type*} [Fintype X] {D D' : PMF X}
   rw [hsum_eq, pmfL2Norm, ← ha2, ← hb2, ← Real.sqrt_mul (Finset.sum_nonneg fun _ _ ↦ sq_nonneg _)]
   exact Real.abs_le_sqrt hcs
 
-/-- When every distribution in `𝒟` is supported inside `D.support`, the discrimination-norm set is
-bounded above. -/
-theorem discNorm_set_bddAbove {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} {D : PMF X}
-    (hsupp : ∀ D' ∈ 𝒟, D'.support ⊆ D.support) :
-    BddAbove {v : ℝ | ∃ h : X → ℝ, pmfL2Norm D h = 1 ∧ v = avgAbsDiff 𝒟 D h} := by
-  let B : ℝ := (∑ D' ∈ 𝒟, Real.sqrt (∑ x : X,
-    if D x = 0 then 0 else ((D' x).toReal - (D x).toReal) ^ 2 / (D x).toReal)) / (𝒟.card : ℝ)
-  refine ⟨B, ?_⟩
-  rintro v ⟨h, hh, rfl⟩
-  unfold avgAbsDiff
-  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
-  refine Finset.sum_le_sum fun D' hD' ↦ ?_
-  have hle := abs_pmfExpect_sub_le_of_support (hsupp D' hD') h
-  simpa [hh] using hle
+/-- Upper bound on `ENNReal.ofReal (avgAbsDiff 𝒟 D h)` by `discNorm 𝒟 D` for any
+unit-$L^2(D)$ query function. -/
+theorem ofReal_avgAbsDiff_le_discNorm {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X)
+    {h : X → ℝ} (hh : pmfL2Norm D h = 1) :
+    ENNReal.ofReal (avgAbsDiff 𝒟 D h) ≤ discNorm 𝒟 D :=
+  le_iSup₂ (f := fun (h : X → ℝ) (_ : pmfL2Norm D h = 1) ↦ ENNReal.ofReal (avgAbsDiff 𝒟 D h)) h hh
 
-/-- Characterization of `discNorm 𝒟 D ≤ κ` when `𝒟` is supported inside `D.support`. -/
-theorem discNorm_le_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} {D : PMF X}
-    (hsupp : ∀ D' ∈ 𝒟, D'.support ⊆ D.support) {κ : ℝ} :
-    discNorm 𝒟 D ≤ κ ↔ ∀ h : X → ℝ, pmfL2Norm D h = 1 → avgAbsDiff 𝒟 D h ≤ κ := by
-  rw [discNorm, csSup_le_iff (discNorm_set_bddAbove hsupp) (discNorm_set_nonempty 𝒟 D)]
+/-- Characterization of `discNorm 𝒟 D ≤ ENNReal.ofReal κ` for `0 ≤ κ`, without requiring an
+external support-inclusion hypothesis. -/
+theorem discNorm_le_ofReal_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} {D : PMF X}
+    {κ : ℝ} (hκ : 0 ≤ κ) :
+    discNorm 𝒟 D ≤ ENNReal.ofReal κ ↔
+      ∀ h : X → ℝ, pmfL2Norm D h = 1 → avgAbsDiff 𝒟 D h ≤ κ := by
+  simp only [discNorm, iSup₂_le_iff, ENNReal.ofReal_le_ofReal_iff hκ]
+
+/-- `discNorm 𝒟 D = ⊤` if and only if some distribution in `𝒟` puts positive mass outside
+`D.support`. -/
+theorem discNorm_eq_top_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} {D : PMF X} :
+    discNorm 𝒟 D = ⊤ ↔ ∃ D' ∈ 𝒟, ¬ D'.support ⊆ D.support := by
   constructor
-  · exact fun hb h hh ↦ hb _ ⟨h, hh, rfl⟩
-  · rintro hb _ ⟨h, hh, rfl⟩; exact hb h hh
+  · intro htop
+    by_contra hnone
+    push Not at hnone
+    let B : ℝ := (∑ D' ∈ 𝒟, Real.sqrt (∑ x : X,
+      if D x = 0 then 0 else ((D' x).toReal - (D x).toReal) ^ 2 / (D x).toReal)) / (𝒟.card : ℝ)
+    have hB0 : 0 ≤ B := div_nonneg (Finset.sum_nonneg fun _ _ ↦ Real.sqrt_nonneg _)
+      (Nat.cast_nonneg _)
+    have hle : discNorm 𝒟 D ≤ ENNReal.ofReal B := by
+      rw [discNorm_le_ofReal_iff hB0]
+      intro h hh
+      unfold avgAbsDiff
+      refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+      refine Finset.sum_le_sum fun D' hD' ↦ ?_
+      simpa [hh] using abs_pmfExpect_sub_le_of_support (hnone D' hD') h
+    rw [htop] at hle
+    exact ENNReal.ofReal_ne_top (top_le_iff.mp hle)
+  · rintro ⟨D', hD', hnot⟩
+    classical
+    obtain ⟨x₀, hx₀D', hx₀D⟩ := Set.not_subset.mp hnot
+    have hDx₀ : D x₀ = 0 := (PMF.apply_eq_zero_iff D x₀).mpr hx₀D
+    have hD'pos : 0 < (D' x₀).toReal :=
+      ENNReal.toReal_pos ((PMF.mem_support_iff D' x₀).mp hx₀D') (D'.apply_ne_top x₀)
+    have hcard : (0 : ℝ) < (𝒟.card : ℝ) := Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨D', hD'⟩)
+    refine ENNReal.eq_top_of_forall_nnreal_le fun r ↦ ?_
+    let t : ℝ := 1 + (r : ℝ) * (𝒟.card : ℝ) / (D' x₀).toReal
+    let h : X → ℝ := fun x ↦ if x = x₀ then t else 1
+    have hh : pmfL2Norm D h = 1 := by
+      rw [pmfL2Norm_eq_one_iff]
+      calc pmfExpect D (fun x ↦ h x ^ 2)
+          = pmfExpect D (fun _ ↦ 1) := Finset.sum_congr rfl fun x _ ↦ by
+              by_cases hx : x = x₀ <;> simp [h, hx, hDx₀]
+        _ = 1 := pmfExpect_const D 1
+    have hED : pmfExpect D h = 1 := by
+      calc pmfExpect D h
+          = pmfExpect D (fun _ ↦ 1) := Finset.sum_congr rfl fun x _ ↦ by
+              by_cases hx : x = x₀ <;> simp [h, hx, hDx₀]
+        _ = 1 := pmfExpect_const D 1
+    have hdiff : pmfExpect D' h - pmfExpect D h = (r : ℝ) * (𝒟.card : ℝ) := by
+      rw [hED, ← pmfExpect_const D' 1, ← pmfExpect_sub, pmfExpect,
+        Finset.sum_eq_single x₀ (fun x _ hx ↦ by simp [h, hx]) (by simp)]
+      simp only [h, ↓reduceIte, t, add_sub_cancel_left]
+      exact mul_div_cancel₀ _ hD'pos.ne'
+    have havg : (r : ℝ) ≤ avgAbsDiff 𝒟 D h := by
+      have hsingle : |pmfExpect D' h - pmfExpect D h| ≤
+          ∑ P ∈ 𝒟, |pmfExpect P h - pmfExpect D h| :=
+        Finset.single_le_sum (f := fun P ↦ |pmfExpect P h - pmfExpect D h|)
+          (fun _ _ ↦ abs_nonneg _) hD'
+      have habs : |pmfExpect D' h - pmfExpect D h| = (r : ℝ) * (𝒟.card : ℝ) := by
+        rw [hdiff, abs_of_nonneg (by positivity)]
+      rw [avgAbsDiff, le_div_iff₀ hcard, ← habs]
+      exact hsingle
+    calc (r : ℝ≥0∞)
+        = ENNReal.ofReal (r : ℝ) := ENNReal.ofReal_coe_nnreal.symm
+      _ ≤ ENNReal.ofReal (avgAbsDiff 𝒟 D h) := ENNReal.ofReal_le_ofReal havg
+      _ ≤ discNorm 𝒟 D := ofReal_avgAbsDiff_le_discNorm 𝒟 D hh
 
-/-- Upper bound on `avgAbsDiff` by `discNorm` for any unit-$L^2(D)$ query function. -/
-theorem avgAbsDiff_le_discNorm {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} {D : PMF X}
-    (hsupp : ∀ D' ∈ 𝒟, D'.support ⊆ D.support) {h : X → ℝ} (hh : pmfL2Norm D h = 1) :
-    avgAbsDiff 𝒟 D h ≤ discNorm 𝒟 D :=
-  le_csSup (discNorm_set_bddAbove hsupp) ⟨h, hh, rfl⟩
+private theorem support_subset_of_discNorm_le_ofReal {X : Type*} [Fintype X]
+    {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} (h : discNorm 𝒟₀ D ≤ ENNReal.ofReal κ) :
+    ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support := fun D' hD' ↦ by
+  by_contra hnot
+  have htop := discNorm_eq_top_iff.mpr ⟨D', hD', hnot⟩
+  rw [htop] at h
+  exact ENNReal.ofReal_ne_top (top_le_iff.mp h)
 
-/-- Witness predicate for statistical dimension at least `d`: there exists a nonempty finite subset
-$\mathcal{D}_D \subseteq \mathcal{D}$ such that every nonempty $\mathcal{D}' \subseteq
-\mathcal{D}_D$ with $|\mathcal{D}'| \ge |\mathcal{D}_D| / d$ satisfies
-$\kappa_2(\mathcal{D}', D) \le \kappa$. -/
+/-- Witness predicate for statistical dimension at least `d`: `0 ≤ κ`, `1 ≤ d`, and there exists a
+nonempty finite subset $\mathcal{D}_0 \subseteq \mathcal{D}$ such that every nonempty
+$\mathcal{D}' \subseteq \mathcal{D}_0$ with $|\mathcal{D}'| \ge |\mathcal{D}_0| / d$ satisfies
+$\kappa_2(\mathcal{D}', D) \le \kappa$ (which in particular forces every $D' \in \mathcal{D}_0$
+to satisfy $D'.\mathrm{support} \subseteq D.\mathrm{support}$). -/
 @[expose] def HasStatDimAtLeast {X : Type*} [Fintype X] (𝒟 : Set (PMF X)) (D : PMF X) (κ : ℝ)
     (d : ℕ) : Prop :=
-  1 ≤ d ∧ ∃ 𝒟₀ : Finset (PMF X), (𝒟₀ : Set (PMF X)) ⊆ 𝒟 ∧ 𝒟₀.Nonempty ∧
+  0 ≤ κ ∧ 1 ≤ d ∧ ∃ 𝒟₀ : Finset (PMF X), (𝒟₀ : Set (PMF X)) ⊆ 𝒟 ∧ 𝒟₀.Nonempty ∧
     ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
-      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ κ
+      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ
 
 /-- Statistical dimension $\mathrm{SDN}(\mathcal{B}(\mathcal{D}, D), \kappa) \in \mathbb{N}_\infty$
 (in `ℕ∞`, so unbounded cases yield `⊤` rather than truncating to `0`). -/
@@ -230,8 +281,8 @@ theorem le_statDim_of_hasStatDimAtLeast {X : Type*} [Fintype X] {𝒟 : Set (PMF
 theorem HasStatDimAtLeast.mono {X : Type*} [Fintype X] {𝒟 : Set (PMF X)} {D : PMF X}
     {κ : ℝ} {d₁ d₂ : ℕ} (h : HasStatDimAtLeast 𝒟 D κ d₂) (hd1 : 1 ≤ d₁) (hle : d₁ ≤ d₂) :
     HasStatDimAtLeast 𝒟 D κ d₁ :=
-  let ⟨_, 𝒟₀, hsub, hne, hdisc⟩ := h
-  ⟨hd1, 𝒟₀, hsub, hne, fun 𝒟' h𝒟' h𝒟'ne hcard ↦ hdisc 𝒟' h𝒟' h𝒟'ne <|
+  let ⟨hκ, _, 𝒟₀, hsub, hne, hdisc⟩ := h
+  ⟨hκ, hd1, 𝒟₀, hsub, hne, fun 𝒟' h𝒟' h𝒟'ne hcard ↦ hdisc 𝒟' h𝒟' h𝒟'ne <|
     (div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
       (by exact_mod_cast hle)).trans hcard⟩
 
@@ -383,10 +434,9 @@ private noncomputable def queryBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀
 
 private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
-    (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
-    (hsupp : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support)
+    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
-      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ κ)
+      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ)
     (h : X → Fin L) (ℓ : Fin L) :
     ((binBadSet 𝒟₀ D κ h ℓ).card : ℝ) < (𝒟₀.card : ℝ) / (d : ℝ) := by
   by_contra hge
@@ -420,7 +470,7 @@ private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     rw [hprob_eq, mul_inv_cancel₀ hp_pos.ne']
   have hdisc := hsd (binBadSet 𝒟₀ D κ h ℓ) hBsub hBne hge
   have havg_le : avgAbsDiff (binBadSet 𝒟₀ D κ h ℓ) D g ≤ κ :=
-    (avgAbsDiff_le_discNorm (fun D' hD' ↦ hsupp D' (hBsub hD')) hgnorm).trans hdisc
+    (discNorm_le_ofReal_iff hκ).mp hdisc g hgnorm
   have hexp_diff (D' : PMF X) :
       pmfExpect D' g - pmfExpect D g =
         (mvstatProb L D' h {ℓ} - mvstatProb L D h {ℓ}) / Real.sqrt (mvstatProb L D h {ℓ}) := by
@@ -444,10 +494,9 @@ private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
 
 private theorem card_queryBadSet_le {X : Type*} [Fintype X] {L : ℕ}
     {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
-    (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
-    (hsupp : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support)
+    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
-      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ κ)
+      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ)
     (h : X → Fin L) :
     ((queryBadSet 𝒟₀ D κ h).card : ℝ) ≤ (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
   classical
@@ -456,7 +505,7 @@ private theorem card_queryBadSet_le {X : Type*} [Fintype X] {L : ℕ}
   calc ((queryBadSet 𝒟₀ D κ h).card : ℝ)
       ≤ ∑ ℓ : Fin L, ((binBadSet 𝒟₀ D κ h ℓ).card : ℝ) := by exact_mod_cast hcard
     _ ≤ ∑ _ℓ : Fin L, (𝒟₀.card : ℝ) / (d : ℝ) :=
-        Finset.sum_le_sum fun ℓ _ ↦ (card_binBadSet_lt hd1 h𝒟₀ne hsupp hsd h ℓ).le
+        Finset.sum_le_sum fun ℓ _ ↦ (card_binBadSet_lt hκ hd1 h𝒟₀ne hsd h ℓ).le
     _ = (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
 
@@ -632,10 +681,9 @@ private noncomputable def DetMVStatAlg.refBadSet {X : Type*} [Fintype X] [Decida
 
 private theorem DetMVStatAlg.card_refBadSet_le {X : Type*} [Fintype X] [DecidableEq (PMF X)]
     {L : ℕ} {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
-    (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
-    (hsupp : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support)
+    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
-      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ κ) :
+      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ) :
     ∀ {q : ℕ} (alg : DetMVStatAlg X L q),
       ((alg.refBadSet 𝒟₀ D κ).card : ℝ) ≤ (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))
   | 0, .decide _ => by simp [DetMVStatAlg.refBadSet]
@@ -646,8 +694,8 @@ private theorem DetMVStatAlg.card_refBadSet_le {X : Type*} [Fintype X] [Decidabl
         (queryBadSet 𝒟₀ D κ h).card +
           ((next (fun ℓ ↦ mvstatProb L D h {ℓ})).refBadSet 𝒟₀ D κ).card :=
       Finset.card_union_le _ _
-    have h1 := card_queryBadSet_le hd1 h𝒟₀ne hsupp hsd h
-    have h2 := DetMVStatAlg.card_refBadSet_le hd1 h𝒟₀ne hsupp hsd
+    have h1 := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
+    have h2 := DetMVStatAlg.card_refBadSet_le hκ hd1 h𝒟₀ne hsd
       (next (fun ℓ ↦ mvstatProb L D h {ℓ}))
     have hcast : ((queryBadSet 𝒟₀ D κ h ∪
           (next (fun ℓ ↦ mvstatProb L D h {ℓ})).refBadSet 𝒟₀ D κ).card : ℝ) ≤
@@ -673,13 +721,12 @@ private theorem DetMVStatAlg.run_eq_ref_of_notMem_refBadSet {X : Type*} [Fintype
       (next (fun ℓ ↦ mvstatProb L D h {ℓ})) hnot.2
 
 /-- **Distributional `MVSTAT` query lower bound from statistical dimension**:
-if $\mathrm{SDN}(\mathcal{B}(\mathcal{D}, D), \kappa) \ge d$ (witnessed by `HasStatDimAtLeast`
-with support inside $D.\mathrm{support}$), $L \ge 1$, and $\kappa > 0$, then any randomized
-$q$-query algorithm accessing `MVSTAT(1 / (12 κ² L), L)` that distinguishes $D$ from $\mathcal{D}$
-with success probability at least $2/3$ requires $q \ge d / (3 L)$. -/
+if $\mathrm{SDN}(\mathcal{B}(\mathcal{D}, D), \kappa) \ge d$ (witnessed by `HasStatDimAtLeast`),
+$L \ge 1$, and $\kappa > 0$, then any randomized $q$-query algorithm accessing
+`MVSTAT(1 / (12 κ² L), L)` that distinguishes $D$ from $\mathcal{D}$ with success probability at
+least $2/3$ requires $q \ge d / (3 L)$. -/
 theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ}
     {𝒟 : Set (PMF X)} {D : PMF X} {κ : ℝ} (hκ : 0 < κ) (hL : 1 ≤ L)
-    (hsupp : ∀ D' ∈ 𝒟, D'.support ⊆ D.support)
     (hsd : HasStatDimAtLeast 𝒟 D κ d)
     {Ω : Type*} [Fintype Ω] (μ : PMF Ω) (A : Ω → DetMVStatAlg X L q)
     (href : ∀ O, IsValidMVStatOracle (1 / (12 * κ ^ 2 * (L : ℝ))) L D O →
@@ -688,8 +735,10 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
       (2 / 3 : ℝ) ≤ ∑ ω : Ω, if (A ω).run O = true then (μ ω).toReal else 0) :
     (d : ℝ) / (3 * (L : ℝ)) ≤ (q : ℝ) := by
   classical
-  obtain ⟨hd1, 𝒟₀, h𝒟₀sub, h𝒟₀ne, h𝒟₀bound⟩ := hsd
-  have hsupp0 : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support := fun D' hD' ↦ hsupp D' (h𝒟₀sub hD')
+  obtain ⟨hκ0, hd1, 𝒟₀, h𝒟₀sub, h𝒟₀ne, h𝒟₀bound⟩ := hsd
+  have hsupp0 : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support :=
+    support_subset_of_discNorm_le_ofReal <|
+      h𝒟₀bound 𝒟₀ Finset.Subset.rfl h𝒟₀ne (div_le_self (Nat.cast_nonneg _) (by exact_mod_cast hd1))
   let t : ℝ := 1 / (12 * κ ^ 2 * (L : ℝ))
   let O_ref : (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ) :=
     fun h _ ℓ ↦ mvstatProb L D h {ℓ}
@@ -770,7 +819,7 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
       calc ∑ ω : Ω, (μ ω).toReal * (((A ω).refBadSet 𝒟₀ D κ).card : ℝ)
           ≤ ∑ ω : Ω, (μ ω).toReal * ((q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) :=
             Finset.sum_le_sum fun ω _ ↦ mul_le_mul_of_nonneg_left
-              (DetMVStatAlg.card_refBadSet_le hd1 h𝒟₀ne hsupp0 h𝒟₀bound (A ω))
+              (DetMVStatAlg.card_refBadSet_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω))
               ENNReal.toReal_nonneg
         _ = (∑ ω : Ω, (μ ω).toReal) * ((q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) := by
             rw [← Finset.sum_mul]
@@ -1073,10 +1122,9 @@ private theorem DetOneMStatAlg.transcriptProb_eq_of_not_hitsBad {X : Type*} [Fin
 bad query is at most $m L / d$. -/
 private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [DecidableEq (PMF X)]
     {L : ℕ} {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
-    (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
-    (hsupp : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support)
+    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
-      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ κ) :
+      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ) :
     ∀ {m : ℕ} (alg : DetOneMStatAlg X L m),
       (∑ D' ∈ 𝒟₀, ∑ y : Fin m → Fin L,
         if alg.hitsBad 𝒟₀ D D' κ y = true then
@@ -1149,7 +1197,7 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
       have hcard_le : ((𝒟₀ ∩ queryBadSet 𝒟₀ D κ h).card : ℝ) ≤
           ((queryBadSet 𝒟₀ D κ h).card : ℝ) := by
         exact_mod_cast Finset.card_le_card Finset.inter_subset_right
-      have hqb := card_queryBadSet_le hd1 h𝒟₀ne hsupp hsd h
+      have hqb := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
       have hmul : (L : ℝ) / (d : ℝ) * (𝒟₀.card : ℝ) = (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
         ring
       linarith
@@ -1173,7 +1221,7 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
             refine Finset.sum_congr rfl fun ℓ _ ↦ by rw [← Finset.mul_sum, mul_div_assoc]
         _ ≤ ∑ ℓ : Fin L, mvstatProb L D h {ℓ} * ((m : ℝ) * (L : ℝ) / (d : ℝ)) :=
             Finset.sum_le_sum fun ℓ _ ↦ mul_le_mul_of_nonneg_left
-              (DetOneMStatAlg.avg_hitsBad_prob_le hd1 h𝒟₀ne hsupp hsd (next ℓ))
+              (DetOneMStatAlg.avg_hitsBad_prob_le hκ hd1 h𝒟₀ne hsd (next ℓ))
               (mvstatProb_nonneg L D h {ℓ})
         _ = (m : ℝ) * (L : ℝ) / (d : ℝ) := by
             rw [← Finset.sum_mul, sum_mvstatProb_singleton, one_mul]
@@ -1204,14 +1252,16 @@ $$\frac{1}{|\mathcal{D}_0|} \sum_{D' \in \mathcal{D}_0}
   \le \frac{m L}{d} + 2\sqrt{m L \kappa^2}.$$ -/
 private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L m : ℕ}
     {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
-    (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
-    (hsupp : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support)
+    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
-      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ κ)
+      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ)
     (alg : DetOneMStatAlg X L m) :
     (∑ D' ∈ 𝒟₀, |alg.acceptProb D' - alg.acceptProb D|) / (𝒟₀.card : ℝ) ≤
       (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
   classical
+  have hsupp : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support :=
+    support_subset_of_discNorm_le_ofReal <|
+      hsd 𝒟₀ Finset.Subset.rfl h𝒟₀ne (div_le_self (Nat.cast_nonneg _) (by exact_mod_cast hd1))
   have hD0pos : (0 : ℝ) < (𝒟₀.card : ℝ) := Nat.cast_pos.mpr h𝒟₀ne.card_pos
   have hacc_bounds (P : PMF X) : 0 ≤ alg.acceptProb P ∧ alg.acceptProb P ≤ 1 := by
     rw [DetOneMStatAlg.acceptProb_eq_sum_transcriptProb]
@@ -1369,7 +1419,7 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
           rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, add_div,
             mul_div_cancel_left₀ _ hD0pos.ne']
       _ ≤ (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) :=
-          add_le_add (DetOneMStatAlg.avg_hitsBad_prob_le hd1 h𝒟₀ne hsupp hsd alg) le_rfl
+          add_le_add (DetOneMStatAlg.avg_hitsBad_prob_le hκ hd1 h𝒟₀ne hsd alg) le_rfl
   · -- When `(1 / 2) * L * κ² > 1` and `m ≥ 1`, `2 * √(m * L * κ²) > 2 > 1 ≥ |acc D' - acc D|`.
     have hm1 : (1 : ℝ) ≤ (m : ℝ) := by
       have : 1 ≤ m := Nat.pos_of_ne_zero hm0
@@ -1392,27 +1442,25 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
     linarith
 
 /-- **Distributional `1-MSTAT(L)` query lower bound from statistical dimension**:
-if $\mathrm{SDN}(\mathcal{B}(\mathcal{D}, D), \kappa) \ge d$ (with support inside
-$D.\mathrm{support}$), $L \ge 1$, and $\kappa > 0$, then any randomized $m$-query `1-MSTAT(L)`
-algorithm distinguishing $D$ from $\mathcal{D}$ with success probability at least $2/3$ satisfies
-$m \cdot L \ge \min(d, 1/\kappa^2) / 144$. -/
+if $\mathrm{SDN}(\mathcal{B}(\mathcal{D}, D), \kappa) \ge d$ and $\kappa > 0$, then any
+randomized $m$-query `1-MSTAT(L)` algorithm distinguishing $D$ from $\mathcal{D}$ with success
+probability at least $2/3$ satisfies $m \cdot L \ge \min(d, 1/\kappa^2) / 144$. -/
 theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : ℕ}
-    {𝒟 : Set (PMF X)} {D : PMF X} {κ : ℝ} (hκ : 0 < κ) (hL : 1 ≤ L)
-    (hsupp : ∀ D' ∈ 𝒟, D'.support ⊆ D.support)
+    {𝒟 : Set (PMF X)} {D : PMF X} {κ : ℝ} (hκ : 0 < κ)
     (hsd : HasStatDimAtLeast 𝒟 D κ d)
     {Ω : Type*} [Fintype Ω] (μ : PMF Ω) (A : Ω → DetOneMStatAlg X L m)
     (href : (2 / 3 : ℝ) ≤ ∑ ω : Ω, (μ ω).toReal * (1 - (A ω).acceptProb D))
     (hplanted : ∀ D' ∈ 𝒟, (2 / 3 : ℝ) ≤ ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D') :
     min (d : ℝ) (1 / κ ^ 2) / 144 ≤ (m : ℝ) * (L : ℝ) := by
-  obtain ⟨hd1, 𝒟₀, h𝒟₀sub, h𝒟₀ne, h𝒟₀bound⟩ := hsd
-  have hsupp0 : ∀ D' ∈ 𝒟₀, D'.support ⊆ D.support := fun D' hD' ↦ hsupp D' (h𝒟₀sub hD')
+  obtain ⟨hκ0, hd1, 𝒟₀, h𝒟₀sub, h𝒟₀ne, h𝒟₀bound⟩ := hsd
   have hD0pos : (0 : ℝ) < (𝒟₀.card : ℝ) := Nat.cast_pos.mpr h𝒟₀ne.card_pos
   have hdpos : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hLpos : (0 : ℝ) < (L : ℝ) := Nat.cast_pos.mpr (by omega)
   have href_acc : ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D ≤ 1 / 3 := by
     have hsum1 : ∑ ω : Ω, (μ ω).toReal * (1 - (A ω).acceptProb D) =
         1 - ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D := by
-      simp_rw [mul_sub, mul_one, Finset.sum_sub_distrib, Cslib.Probability.PMF.sum_toReal μ]
+      change pmfExpect μ (fun ω => 1 - (A ω).acceptProb D) =
+        1 - pmfExpect μ (fun ω => (A ω).acceptProb D)
+      rw [pmfExpect_sub, pmfExpect_const]
     linarith
   have havg_ge : (2 / 3 : ℝ) ≤
       (∑ D' ∈ 𝒟₀, ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D') / (𝒟₀.card : ℝ) := by
@@ -1453,7 +1501,7 @@ theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : �
         _ ≤ ∑ ω : Ω, (μ ω).toReal *
               ((m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2)) :=
             Finset.sum_le_sum fun ω _ ↦ mul_le_mul_of_nonneg_left
-              (DetOneMStatAlg.avg_acceptProb_sub_le hd1 h𝒟₀ne hsupp0 h𝒟₀bound (A ω))
+              (DetOneMStatAlg.avg_acceptProb_sub_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω))
               ENNReal.toReal_nonneg
         _ = (m : ℝ) * (L : ℝ) / (d : ℝ) + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
             rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal μ, one_mul]

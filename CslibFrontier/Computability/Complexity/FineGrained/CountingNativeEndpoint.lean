@@ -386,11 +386,11 @@ private theorem prefix_leaf_bounds (k : ℕ) (g : LeafInput → ℕ) (x : FullIn
     (hx : validDeclaredInput k x.2.1 x.2.2 = true) (i : ℕ)
     (hactive : let p := (x.1, x.2.1)
       let st := (step (thresholdBase k p) (width k) (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (thresholdBase k p)) (width k)
-        (st.2.1.headD []) = true) :
+      st.stack.isEmpty = false ∧ isSparse (countingThreshold (thresholdBase k p)) (width k)
+        (st.stack.headD []) = true) :
     let p := (x.1, x.2.1)
     let ψ := ((step (thresholdBase k p) (width k) (fun ψ => g (p, ψ)))^[i]
-      (init k x.2.2)).2.1.headD []
+      (init k x.2.2)).stack.headD []
     ψ.length ≤ leafOccBound k x.2.1 * x.2.1 + 1 ∧
       (encLeafInput (p, ψ)).length ≤ leafSize k x := by
   have hb := (iterate_step_prefix_bounds
@@ -528,7 +528,7 @@ private theorem exists_declared_contract_of_leaf (k : ℕ) (g : LeafInput → �
     (fun x hx i _ ha => by
       obtain ⟨hclause, hlen⟩ := prefix_leaf_bounds k g x hx i ha
       let ψ := ((step (thresholdBase k (x.1, x.2.1)) (width k)
-        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).2.1.headD []
+        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).stack.headD []
       have ht := htime ((x.1, x.2.1), ψ) hclause
       have hlenr : ((encLeafInput ((x.1, x.2.1), ψ)).length : ℝ) + 1 ≤
           (leafSize k x : ℝ) + 1 := by
@@ -544,7 +544,7 @@ private theorem exists_declared_contract_of_leaf (k : ℕ) (g : LeafInput → �
     (fun x hx i _ ha => by
       have hlen := (prefix_leaf_bounds k g x hx i ha).2
       exact (hspace ((x.1, x.2.1), ((step (thresholdBase k (x.1, x.2.1)) (width k)
-        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).2.1.headD [])).trans
+        (fun ψ => g ((x.1, x.2.1), ψ)))^[i] (init k x.2.2)).stack.headD [])).trans
         (Nat.mul_le_mul_left Cₛ
         (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dₛ)))
   obtain ⟨d, _, hp⟩ := computableInPolyTime_prepare.exists_degree

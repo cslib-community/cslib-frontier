@@ -85,12 +85,12 @@ private def unitNum : Unit ↪ ℕ := ⟨fun _ => 0, fun _ _ _ => rfl⟩
 diagonal with any clock `J ≥ 1` answers `!b`, so its problem is neither empty nor everything. -/
 example (b : Bool) (J : ℕ → ℕ) (hJ : ∀ n, 1 ≤ J n) (pad : List Bool)
     (hpad : 2 ^ (eDesc (desc unitNum eBit (answer b))).length ≤ pad.length) :
-    timeDiagonal J (frame (eDesc (desc unitNum eBit (answer b))) ++ pad) = !b := by
-  have hshort : Diagonal.shortDesc (frame (eDesc (desc unitNum eBit (answer b))) ++ pad) := by
-    rw [Diagonal.shortDesc, unframe_frame_append, List.length_append, length_frame]
+    timeDiagonal J (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad) = !b := by
+  have hshort : Diagonal.shortDesc (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad) := by
+    rw [Diagonal.shortDesc, undelimit_delimit_append, List.length_append, length_delimit]
     exact decide_eq_true (by omega)
-  obtain ⟨hhalt, hout⟩ := runFrom_answer b (frame (eDesc (desc unitNum eBit (answer b))) ++ pad)
-    (hJ (frame (eDesc (desc unitNum eBit (answer b))) ++ pad).length)
+  obtain ⟨hhalt, hout⟩ := runFrom_answer b (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad)
+    (hJ (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad).length)
   simp only [timeDiagonal, hshort, ↓reduceIte]
   exact clockedDiagonal_desc unitNum (answer b) pad J hhalt hout
 

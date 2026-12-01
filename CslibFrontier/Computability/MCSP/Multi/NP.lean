@@ -371,7 +371,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
   have hinner : ComputableInPolyTime
       (fun q : (γ × List Bool) × (List Bool × ℕ) =>
         evalOutput q.1.2 (gates q.1.1) q.2.2 == MCSP.tableValue q.2.1 q.1.2)
-      (encPair (encPair encIn encBits) (encPair encBits encNat)) encBool :=
+      (encProd (encProd encIn encBits) (encProd encBits encNat)) encBool :=
     (computableInPolyTime_evalOutput (fst _ _).snd' (hgates.comp (fst _ _).fst')
       (snd _ _).snd').beq (MCSP.computableInPolyTime_tableValue.comp
         ((snd _ _).fst'.prod (fst _ _).snd'))
@@ -379,7 +379,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
       (fun p : γ × List Bool => ((BitString.listRows (m p.1) (2 ^ testArity (n p.1) (m p.1))
         (bits p.1)).zip (outs p.1)).all fun r => evalOutput p.2 (gates p.1) r.2 ==
           MCSP.tableValue r.1 p.2)
-      (encPair encIn encBits) encBool :=
+      (encProd encIn encBits) encBool :=
     allWithInput (hpairs.comp (fst encIn encBits)) hinner
   unfold accepts
   exact bool_and' (bool_and' hcode hbound) (allWithInput henum houter)
@@ -392,52 +392,52 @@ private theorem computableInPolyTime_fields :
 
 /-- The verifier over the basis with constants is polynomial-time. -/
 theorem computableInPolyTime_booleanVerifier :
-    ComputableInPolyTime booleanVerifier (encPair encInstance encBits) encBool := by
+    ComputableInPolyTime booleanVerifier (encProd encInstance encBits) encBool := by
   have hf := computableInPolyTime_fields.comp (fst encInstance encBits)
   have hn : ComputableInPolyTime (fun p : Instance × List Bool => p.1.arity)
-      (encPair encInstance encBits) encUnary := hf.fst'
+      (encProd encInstance encBits) encUnary := hf.fst'
   have hm : ComputableInPolyTime (fun p : Instance × List Bool => p.1.outputs)
-      (encPair encInstance encBits) encUnary := hf.snd'.fst'
+      (encProd encInstance encBits) encUnary := hf.snd'.fst'
   have hs : ComputableInPolyTime (fun p : Instance × List Bool => p.1.threshold)
-      (encPair encInstance encBits) encUnary := hf.snd'.snd'.fst'
+      (encProd encInstance encBits) encUnary := hf.snd'.snd'.fst'
   have hbits : ComputableInPolyTime (fun p : Instance × List Bool => p.1.tableBits)
-      (encPair encInstance encBits) encBits := hf.snd'.snd'.snd'
+      (encProd encInstance encBits) encBits := hf.snd'.snd'.snd'
   have hw := snd encInstance encBits
   have hread := computableInPolyTime_readCertificate hn hs hw
   have hdrop : ComputableInPolyTime
       (fun p : Instance × List Bool => p.2.drop (certLength p.1.arity p.1.threshold))
-      (encPair encInstance encBits) encBits :=
+      (encProd encInstance encBits) encBits :=
     bitsDropWithInput hw (by unfold certLength; fun_prop)
   have houts : ComputableInPolyTime
       (fun p : Instance × List Bool => readOutputs p.1.arity p.1.outputs p.1.threshold p.2)
-      (encPair encInstance encBits) (encList encNat) := by
+      (encProd encInstance encBits) (encList encNat) := by
     unfold readOutputs
     exact mapWithInput (bitsRowsWithInput hm (unary_add' hn hs) hdrop)
       (unary_to_binary.comp (bitsCountWithInput (snd _ _) (const true)))
   refine computableInPolyTime_accepts hn hm hbits hread.fst' houts
     (size := fun L => L * L) (by fun_prop) fun p => ?_
   rcases Nat.eq_zero_or_pos p.1.outputs with h | h
-  · have : 3 ≤ (encPair encInstance encBits p).length := by
+  · have : 3 ≤ (encProd encInstance encBits p).length := by
       enc_len [encInstance_apply]
     simp only [testArity, h, Nat.zero_min, Nat.mul_zero, pow_zero, Nat.one_mul]
     nlinarith
   · rw [testArity_of_pos h]
-    have hT : 2 ^ p.1.arity ≤ (encPair encInstance encBits p).length := by
-      have : p.1.outputs * 2 ^ p.1.arity ≤ (encPair encInstance encBits p).length := by
+    have hT : 2 ^ p.1.arity ≤ (encProd encInstance encBits p).length := by
+      have : p.1.outputs * 2 ^ p.1.arity ≤ (encProd encInstance encBits p).length := by
         enc_len [encInstance_apply, Instance.length_tableBits]
       exact (Nat.le_mul_of_pos_left _ h).trans this
-    have hn' : 2 * p.1.arity + 1 ≤ (encPair encInstance encBits p).length := by
+    have hn' : 2 * p.1.arity + 1 ≤ (encProd encInstance encBits p).length := by
       enc_len [encInstance_apply]
     exact Nat.mul_le_mul hT hn'
 
 /-- The verifier over the constant-free basis is polynomial-time. -/
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encInstance encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encInstance encBits) encBool := by
   have hf := computableInPolyTime_fields.comp (fst encInstance encBits)
   have hread := computableInPolyTime_readCertificate (hf.fst') (hf.snd'.snd'.fst')
     (snd encInstance encBits)
   have hnc : ComputableInPolyTime (fun q : (Instance × List Bool) × (Op × List ℕ) => nonConst q.2.1)
-      (encPair (encPair encInstance encBits) encGate) encBool :=
+      (encProd (encProd encInstance encBits) encGate) encBool :=
     (of_finite (encIn := encOp) (encOut := encBool) nonConst).comp (snd _ _).fst'
   unfold verifier
   exact bool_and' computableInPolyTime_booleanVerifier (allWithInput hread.fst' hnc)

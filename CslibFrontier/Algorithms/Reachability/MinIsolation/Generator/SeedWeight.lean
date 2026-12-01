@@ -221,7 +221,7 @@ private def enter (loc : Located Context) : Located ScanState :=
   ⟨loc.offset, ⟨loc.inner, 0, 0, false⟩⟩
 
 private def locate (x : Input) : Located Context :=
-  ⟨(frame (encContext x.context)).length, x.context⟩
+  ⟨(delimit (encContext x.context)).length, x.context⟩
 
 /-- Start the weight pass at the first seed cell, with the context in its initial registers. -/
 def load (x : Input) : Located (SeedDigits.State Context) :=

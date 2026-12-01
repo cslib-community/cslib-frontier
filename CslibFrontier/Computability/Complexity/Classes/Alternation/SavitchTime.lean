@@ -81,7 +81,7 @@ noncomputable def midpointLeaf (ntm : MultiTapeNTM k Bool State) (w : ℕ) (inpu
 /-- The encoding of an initial view is the framed input, then a word fixed by the initial state. -/
 private theorem encFiniteCfg_init (q : State) (input : List Bool) :
     encFiniteCfg (FiniteCfg.init (k := k) q input) =
-      frame input ++ encPair (encFinite (Option State))
+      delimit input ++ encPair (encFinite (Option State))
         (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits))
         (some q, 1, fun _ : Fin k => Cslib.Turing.BiTape.nil, []) := by
   simp only [encFiniteCfg_apply, FiniteCfg.init, Fin.val_one, encPair_apply, encBits_apply]
@@ -128,7 +128,7 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
   have hones : ComputableInO (fun p : P => List.replicate p.1 true) E encBits N N :=
     (ComputableInO.fst encUnary _).of_enc_eq fun _ => rfl
   -- the encoding of the initial view, and the code of the initial view
-  have hview := (hinput.frame'.bitsAppend' (ComputableInO.const (encIn := E) (encMid := encBits)
+  have hview := (hinput.delimit'.bitsAppend' (ComputableInO.const (encIn := E) (encMid := encBits)
     (encPair (encFinite (Option State))
       (encPair encUnary (encPair (encPi (encBiTape encBool)) encBits))
       (some ntm.q₀, 1, fun _ : Fin k => Cslib.Turing.BiTape.nil, [])))).of_enc_eq (encC := encBits)
@@ -142,7 +142,7 @@ theorem computableInO_midpointLeaf (ntm : MultiTapeNTM k Bool State) :
       List.replicate (2 * (p.1 - (encFiniteCfg (ntm.initView (k := k) p.2.1)).length)) false)
     fun p => (map_drop_append_drop _ _).symm
   have hcode := (((ComputableInO.const (encIn := E) (encMid := encBits) [false]).bitsAppend'
-    (hview.frame'.bitsAppend' hzeros)).of_enc_eq (encC := encBits)
+    (hview.delimit'.bitsAppend' hzeros)).of_enc_eq (encC := encBits)
     (g := fun p : P => viewCode p.1 (ntm.initView p.2.1))
     fun _ => rfl).mono (T' := N) (S' := N) 12
     (fun p => by simp only [hN]; omega) fun p => by simp only [hN]; omega

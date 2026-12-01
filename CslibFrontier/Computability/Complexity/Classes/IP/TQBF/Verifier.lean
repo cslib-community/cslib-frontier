@@ -416,7 +416,7 @@ private theorem length_encPt_map_le (xs : List ℕ) (f : ℕ → ℕ) {q : ℕ} 
   induction xs with
   | nil => simp
   | cons x xs ih =>
-    simp only [List.map_cons, encList_cons, List.length_append, length_frame, encPair_apply,
+    simp only [List.map_cons, encList_cons, List.length_append, length_delimit, encPair_apply,
       encUnary_apply, List.length_replicate, Nat.add_mul] at ih ⊢
     have := hf x
     nlinarith

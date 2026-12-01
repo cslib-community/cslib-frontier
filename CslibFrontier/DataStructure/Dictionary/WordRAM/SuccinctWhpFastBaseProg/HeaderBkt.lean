@@ -55,71 +55,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
-/-- From `s`, `p` leaves the state unchanged, returns `r`, issues exactly `C` memory operations,
-and is valid below frontier `F`. -/
-private structure ReadSpec {α : Type} (w F : ℕ) (s : Memory.State) (p : Memory.Prog α) (r : α)
-    (C : ℕ) : Prop where
-  state : (Memory.spec 0).clientState s p = s
-  result : (Memory.spec 0).clientResult s p = r
-  cost : memoryCost p s = C
-  valid : ValidProg w F s p
-
-private theorem ReadSpec.of {α : Type} {w F C : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    {r r' : α} (h : (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r ∧
-      memoryCost p s = C ∧ ValidProg w F s p) (hr : r = r') : ReadSpec w F s p r' C :=
-  ⟨h.1, hr ▸ h.2.1, h.2.2.1, h.2.2.2⟩
-
-private theorem ReadSpec.toAnd {α : Type} {w F C C' : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {r r' : α} (h : ReadSpec w F s p r C) (hr : r = r') (hC : C = C') :
-    (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r' ∧
-      memoryCost p s = C' ∧ ValidProg w F s p :=
-  ⟨h.state, hr ▸ h.result, hC ▸ h.cost, h.valid⟩
-
-private theorem ReadSpec.toAnd_le {α : Type} {w F C C' : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {r r' : α} (h : ReadSpec w F s p r C) (hr : r = r') (hC : C ≤ C') :
-    (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r' ∧
-      memoryCost p s ≤ C' ∧ ValidProg w F s p :=
-  ⟨h.state, hr ▸ h.result, h.cost ▸ hC, h.valid⟩
-
-private theorem ReadSpec.pure {α : Type} {w F : ℕ} {s : Memory.State} (a : α) :
-    ReadSpec w F s (pure a) a 0 :=
-  ⟨rfl, rfl, rfl, validProg_pure a⟩
-
-/-- Peel a read-only prefix `m` off `m >>= k`. -/
-private theorem ReadSpec.bind_eq {α β : Type} {w F C : ℕ} {s : Memory.State}
-    {m : Memory.Prog α} {a : α} (hm : ReadSpec w F s m a C) (k : α → Memory.Prog β) :
-    (Memory.spec 0).clientState s (m >>= k) = (Memory.spec 0).clientState s (k a) ∧
-    (Memory.spec 0).clientResult s (m >>= k) = (Memory.spec 0).clientResult s (k a) ∧
-    memoryCost (m >>= k) s = C + memoryCost (k a) s ∧
-    (ValidProg w F s (k a) → ValidProg w F s (m >>= k)) :=
-  ⟨by rw [clientState_bind, hm.state, hm.result], by rw [clientResult_bind, hm.state, hm.result],
-    by rw [memoryCost_bind', hm.state, hm.result, hm.cost],
-    fun h => validProg_bind hm.valid (by rw [hm.state, hm.result]; exact h)⟩
-
-private theorem ReadSpec.bind {α β : Type} {w F C₁ C₂ : ℕ} {s : Memory.State}
-    {m : Memory.Prog α} {k : α → Memory.Prog β} {a : α} {b : β}
-    (hm : ReadSpec w F s m a C₁) (hk : ReadSpec w F s (k a) b C₂) :
-    ReadSpec w F s (m >>= k) b (C₁ + C₂) :=
-  have h := hm.bind_eq k
-  ⟨h.1.trans hk.state, h.2.1.trans hk.result, h.2.2.1.trans (congrArg _ hk.cost),
-    h.2.2.2 hk.valid⟩
-
-private theorem ReadSpec.ite {α : Type} {w F C : ℕ} {s : Memory.State} {c : Prop}
-    [Decidable c] {p₁ p₂ : Memory.Prog α} {r₁ r₂ : α}
-    (h₁ : ReadSpec w F s p₁ r₁ C) (h₂ : ReadSpec w F s p₂ r₂ C) :
-    ReadSpec w F s (if c then p₁ else p₂) (if c then r₁ else r₂) C := by
-  split_ifs <;> assumption
-
-private theorem ReadSpec.if_pos {α : Type} {w F C : ℕ} {s : Memory.State} {c : Prop}
-    [Decidable c] {p₁ p₂ : Memory.Prog α} {r : α} (hc : c) (h : ReadSpec w F s p₁ r C) :
-    ReadSpec w F s (if c then p₁ else p₂) r C := by
-  rwa [ite_eq_left hc]
-
-private theorem ReadSpec.if_neg {α : Type} {w F C : ℕ} {s : Memory.State} {c : Prop}
-    [Decidable c] {p₁ p₂ : Memory.Prog α} {r : α} (hc : ¬c) (h : ReadSpec w F s p₂ r C) :
-    ReadSpec w F s (if c then p₁ else p₂) r C := by
-  rwa [ite_eq_right hc]
-
 /-! ## Section 1: Header Word Accessors -/
 
 /-- Read header word `mem[base + hdrOff]` (`hdrOff < 32`). -/
@@ -614,7 +549,7 @@ theorem pushDirtyBucketGenProg_fastStep {c U V w n_max base b : ℕ}
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
   obtain ⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
     hqv0, hloc0, hbmeta0, hbptr0, hpool0, _, _, _, hdirty0⟩ := id hrep
-  have hR := ReadSpec.of (readHdrProg_large_spec c U V w n_max
+  have hR := ExactReadSpec.ofResult (readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrDirtyCount) (s := s) (by decide)) hm6
   set idxW := 3 * qEpochWhp n_max + fs.dirtyCount
   have hidxW : idxW < 6 * qEpochWhp n_max + 6 := by omega
@@ -805,26 +740,26 @@ theorem readRebActiveBGenProg_spec {c U V w n_max base b : ℕ} {fs : FastState}
   have hth := henv.2.2.2.1
   obtain ⟨_, _, _, _, _, hm4, _, hm6, hm7, hm8, _, _, hm11, _⟩ := id hrep
   have hR {off v : ℕ} (hoff : off < 32) (hv : s.mem (base + off) = v) :=
-    ReadSpec.of (readHdrProg_large_spec c U V w n_max
+    ExactReadSpec.ofResult (readHdrProg_large_spec c U V w n_max
       (base := base) (s := s) hoff) hv
   dsimp only
   unfold readRebActiveBGenProg
   simp only [wp_large_sMax hth, pure_bind]
   by_cases hs2 : fs.rebStage = 2
   · by_cases hdi : fs.dirtyIdx < fs.dirtyCount
-    · have hdb_r := ReadSpec.of (readDirtyBucketGenProg_spec henv hdi hrep (s := s)) rfl
+    · have hdb_r := ExactReadSpec.of (readDirtyBucketGenProg_spec henv hdi hrep (s := s))
       by_cases hdb : fs.dirtyBuckets fs.dirtyIdx = b
-      · exact ReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_pos hs2 <|
+      · exact ExactReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_pos hs2 <|
           (hR (by decide) hm7).bind <| (hR (by decide) hm6).bind <| .if_pos hdi <|
           hdb_r.bind <| .if_pos hdb <| (hR (by decide) hm8).bind <| (hR (by decide) hm11).bind <|
           .ite (.ite (.pure 1) (.pure 0)) (.pure 0)) (by simp [hs2, hdi, hdb, ite_and]) le_rfl
-      · exact ReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_pos hs2 <|
+      · exact ExactReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_pos hs2 <|
           (hR (by decide) hm7).bind <| (hR (by decide) hm6).bind <| .if_pos hdi <|
           hdb_r.bind <| .if_neg hdb <| .pure 0) (by simp [hdb]) (by omega)
-    · exact ReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_pos hs2 <|
+    · exact ExactReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_pos hs2 <|
         (hR (by decide) hm7).bind <| (hR (by decide) hm6).bind <| .if_neg hdi <| .pure 0)
         (by simp [hdi]) (by omega)
-  · exact ReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_neg hs2 <| .pure 0)
+  · exact ExactReadSpec.toAnd_le ((hR (by decide) hm4).bind <| .if_neg hs2 <| .pure 0)
       (by simp [hs2]) (by omega)
 
 /-- Read `fs.oldEp = 1 - fs.curEp` from `mem[base + hdrCurEp]`. -/
@@ -862,8 +797,9 @@ theorem readOldEpProg_spec {w F base : ℕ} {fs : FastState} {s : Memory.State}
     ValidProg w F s prog := by
   unfold readOldEpProg
   simp only [pure_bind]
-  exact ReadSpec.toAnd ((ReadSpec.of (readHdrProg_spec (w := w) ha (s := s)) hm2).bind <|
-    .ite (.pure 1) (.pure 0)) (by rcases hce_or with h | h <;> simp [FastState.oldEp, h]) rfl
+  have hread := ExactReadSpec.ofResult (readHdrProg_spec (w := w) ha (s := s)) hm2
+  exact ExactReadSpec.toAnd (hread.bind <| .ite (.pure 1) (.pure 0))
+    (by rcases hce_or with h | h <;> simp [FastState.oldEp, h]) rfl
 
 /-- Read `(bktSalt b, liveSliceIdx b)` for bucket `b` (`d = ((cp, base), b)`). -/
 @[irreducible] def readLiveSaltIdxGenProg :
@@ -923,10 +859,11 @@ theorem readLiveSaltIdxGenProg_spec {c U V w n_max base b : ℕ}
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   unfold readLiveSaltIdxGenProg
   simp only [pure_bind]
-  exact ReadSpec.toAnd
-    ((ReadSpec.of (readBktFieldGenProg_spec henv hb (by decide : 1 < 10) hrep (s := s)) rfl).bind <|
-      (ReadSpec.of (readBktFieldGenProg_spec henv hb (by decide : 2 < 10) hrep (s := s))
-        rfl).bind <| .pure _) rfl rfl
+  have hsalt := ExactReadSpec.of
+    (readBktFieldGenProg_spec henv hb (by decide : 1 < 10) hrep (s := s))
+  have hrole := ExactReadSpec.of
+    (readBktFieldGenProg_spec henv hb (by decide : 2 < 10) hrep (s := s))
+  exact ExactReadSpec.toAnd (hsalt.bind <| hrole.bind <| .pure _) rfl rfl
 
 theorem fpOfSaltOpt_lt (c U n_max salt kv : ℕ) (θ₂ : FpSeed c U n_max) :
     (if hs : salt < sMaxWhp c n_max then
