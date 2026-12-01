@@ -612,10 +612,12 @@ class SplitLakeRestoreTests(unittest.TestCase):
                          "steps.packages-cache.outputs.cache-hit != 'true'",
                          "steps.build.outcome == 'success'"):
             self.assertIn(required, driver["if"])
-        # The save runs exactly when the driver step ran, whether or not the link succeeded.
+        # The save needs the link to have succeeded. The driver step tolerates a failure, so its
+        # `conclusion` is a success either way and only its `outcome` tells the two apart.
         self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && "
                          "steps.build.outcome == 'success' && "
-                         "steps.lint-driver.conclusion == 'success' }}")
+                         "steps.lint-driver.outcome == 'success' }}")
+        self.assertNotIn("steps.lint-driver.conclusion", self.text)
         for step in (driver, save):
             self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
