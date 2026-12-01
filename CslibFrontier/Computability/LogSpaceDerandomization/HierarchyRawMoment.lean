@@ -87,7 +87,7 @@ theorem selectedRequest_row_support {k : ℕ}
         (fun _ : Fin J => FrameChannel P 4 1)).symm (p.2, p.1))) (maximum σ)
       (((Equiv.piSplitAt r.terminal.role (fun _ : Fin J => FrameChannel P 4 1)) σ).2,
         ((Equiv.piSplitAt r.terminal.role (fun _ : Fin J => FrameChannel P 4 1)) σ).1)
-      x hK HP.θ_pos.le
+      x hK
       (fun d hd => HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero
         (le_antisymm (by simpa [max_eq_right (sub_nonpos.mpr hd)] using HP.Q_le d)
           (HP.Q_nonneg d)))

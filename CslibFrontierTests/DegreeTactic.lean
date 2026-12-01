@@ -21,7 +21,7 @@ def bumpOr (o : Option ℕ) (l : List ℕ) : List ℕ :=
 
 -- `degree [bumpOr]` unfolds `bumpOr`, rewrites the `match` to `Option.elim`, and composes.
 example : ComputableInDegree (fun p : Option ℕ × List ℕ => bumpOr p.1 p.2)
-    (encPair (encOption encUnary) (encList encUnary)) (encList encUnary) 1 1 := by
+    (encProd (encOption encUnary) (encList encUnary)) (encList encUnary) 1 1 := by
   degree [bumpOr]
 
 -- General-degree `Option.elim` when a branch has higher cost degree (`d = 2, e = 1`).
@@ -31,7 +31,7 @@ def addOr (o : Option ℕ) (n : ℕ) : ℕ :=
   | some m => m + n
 
 example : ComputableInDegree (fun p : Option ℕ × ℕ => addOr p.1 p.2)
-    (encPair (encOption encNat) encNat) encNat 2 1 := by
+    (encProd (encOption encNat) encNat) encNat 2 1 := by
   have hadd := computableInDegree_add
   degree [addOr]
 
@@ -43,7 +43,7 @@ example : ComputableInDegree (fun l : List ℕ => (l.head?).getD 0)
 -- `Option.toList` without an inhabitant of the element type.
 example {α : Type} (enc : α ↪ List Bool) :
     ComputableInDegree (fun p : List α × Option α => p.1 ++ p.2.toList)
-      (encPair (encList enc) (encOption enc)) (encList enc) 1 1 := by
+      (encProd (encList enc) (encOption enc)) (encList enc) 1 1 := by
   degree
 
 -- Unapplied tuple-matching definition, local `let`, binary `+ 1`, and framed list append.
@@ -51,7 +51,7 @@ def stepState : (ℕ × List ℕ) → (ℕ × List ℕ)
   | (addr, acc) => (addr + 1, acc ++ [addr])
 
 example : ComputableInDegree stepState
-    (encPair encNat (encList encNat)) (encPair encNat (encList encNat)) 2 1 := by
+    (encProd encNat (encList encNat)) (encProd encNat (encList encNat)) 2 1 := by
   let localStep := stepState
   change ComputableInDegree localStep _ _ 2 1
   degree [localStep, stepState]
@@ -60,7 +60,7 @@ example : ComputableInDegree stepState
 def stepGuard (p : ℕ × Bool) : ℕ :=
   if decide (p.1 = 0) then 0 else p.1 + cond (!p.2) 1 0
 
-example : ComputableInDegree stepGuard (encPair encUnary encBool) encUnary 1 1 := by
+example : ComputableInDegree stepGuard (encProd encUnary encBool) encUnary 1 1 := by
   degree [stepGuard]
 
 -- Unknown identifiers in `degree [...]` fail immediately.

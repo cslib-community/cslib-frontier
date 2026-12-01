@@ -111,14 +111,14 @@ private theorem length_halfStep_le (p k o : ℕ) (x : List ℕ) (j : ℕ) :
 
 /-- The encoding of the states of `halfStep`. -/
 private abbrev encHalf : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ × ℕ ↪ List Bool :=
-  encPair (encPair encNat3 (encList encNat)) (encPair encNat encNat)
+  encProd (encProd encNat3 (encList encNat)) (encProd encNat encNat)
 
 private theorem halfStep_inSpace :
     ComputableInSpace halfStep encHalf encHalf fun s => (encHalf s).length + 1 := by
   have hl : (fun s => (encHalf s).length) ≼ fun s => (encHalf s).length + 1 :=
     .of_le fun _ => by omega
-  have hpar := (fst (encPair encNat3 (encList encNat)) (encPair encNat encNat)).weaken hl
-  have hja := (snd (encPair encNat3 (encList encNat)) (encPair encNat encNat)).weaken hl
+  have hpar := (fst (encProd encNat3 (encList encNat)) (encProd encNat encNat)).weaken hl
+  have hja := (snd (encProd encNat3 (encList encNat)) (encProd encNat encNat)).weaken hl
   have hpko := fst' hpar
   have hx := snd' hpar
   have hp := fst' hpko
@@ -130,7 +130,7 @@ private theorem halfStep_inSpace :
   have hoj := budget_comp_lin natAdd linear_succ (budget_prod ho hj)
   have hbit := budget_comp natTestBit (budget_prod hk hoj) (.of_le_linear 64 64 fun s => by
     have := length_encNat_add_le_add s.1.1.2.2 s.2.1
-    simp only [length_encPair] at this ⊢; omega)
+    simp only [length_encProd] at this ⊢; omega)
   have hxj := budget_getD hx hj
   have hc := budget_comp_linear chi_inSpace (budget_prod (budget_prod hp hxj) hbit)
   have hm := budget_comp_linear mulMod_inSpace (budget_prod hp (budget_prod ha hc))
@@ -138,7 +138,7 @@ private theorem halfStep_inSpace :
 
 /-- The encoding of the arguments of half of a weight. -/
 private abbrev encHalfIn : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair encNat3 (encList encNat)) encNat
+  encProd (encProd encNat3 (encList encNat)) encNat
 
 /-- **Half of a weight**, from `(((p, k, o), x), n)`. -/
 private theorem half_inSpace :
@@ -147,8 +147,8 @@ private theorem half_inSpace :
       encHalfIn encNat fun h => 256 * ((encHalfIn h).length + h.2 + 1) := by
   have hl : (fun h => (encHalfIn h).length) ≼ fun h => 64 * ((encHalfIn h).length + h.2 + 1) :=
     .of_le fun _ => by omega
-  have hpar := (fst (encPair encNat3 (encList encNat)) encNat).weaken hl
-  have hn := (snd (encPair encNat3 (encList encNat)) encNat).weaken hl
+  have hpar := (fst (encProd encNat3 (encList encNat)) encNat).weaken hl
+  have hn := (snd (encProd encNat3 (encList encNat)) encNat).weaken hl
   have hp := fst' (fst' hpar)
   have hone := budget_comp_lin natMod (linear_mul _)
     (budget_prod (budget_const (encB := encNat) 1) hp)
@@ -170,7 +170,7 @@ private theorem half_inSpace :
 
 /-- The encoding of the arguments of a weight. -/
 abbrev encWeightIn : (ℕ × ℕ × ℕ) × List ℕ × List ℕ ↪ List Bool :=
-  encPair encNat3 (encPair (encList encNat) (encList encNat))
+  encProd encNat3 (encProd (encList encNat) (encList encNat))
 
 /-- **The weight**, `weight p ℓ k x y` from `((p, ℓ, k), x, y)`. -/
 theorem weight_inSpace :
@@ -182,8 +182,8 @@ theorem weight_inSpace :
     .of_le fun _ => by omega
   have hℓle : (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ => w.1.2.1) ≼
       fun w => 64 * ((encWeightIn w).length + w.1.2.1 + 1) := .of_le fun _ => by omega
-  have hpkl := (fst encNat3 (encPair (encList encNat) (encList encNat))).weaken hl
-  have hxy := (snd encNat3 (encPair (encList encNat) (encList encNat))).weaken hl
+  have hpkl := (fst encNat3 (encProd (encList encNat) (encList encNat))).weaken hl
+  have hxy := (snd encNat3 (encProd (encList encNat) (encList encNat))).weaken hl
   have hp := fst' hpkl
   have hℓ := fst' (snd' hpkl)
   have hk := snd' (snd' hpkl)

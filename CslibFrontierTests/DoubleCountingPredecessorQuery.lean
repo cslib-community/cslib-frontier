@@ -185,17 +185,17 @@ private theorem reader_state_bound (w : List Bool) (p : State) (hp : p.context.s
     simpa using hbits
   have casesI : i = 0 ∨ i = 1 := by omega
   rcases casesI with rfl | rfl
-  · simp only [QueryMachine.runFrom_zero, start, encRead_apply, encReadFields, length_encPair,
+  · simp only [QueryMachine.runFrom_zero, start, encRead_apply, encReadFields, length_encProd,
       encOption_none, encBool_apply, List.length_singleton, List.length_nil]
     omega
   · change (encRead ⟨(start p).index, w[(start p).index]?, true⟩).length ≤ 13
     cases hw : w[(start p).index]? with
     | none =>
-      simp only [start, encRead_apply, encReadFields, length_encPair, encOption_none,
+      simp only [start, encRead_apply, encReadFields, length_encProd, encOption_none,
         encBool_apply, List.length_singleton, List.length_nil]
       omega
     | some b =>
-      simp only [start, encRead_apply, encReadFields, length_encPair, encOption_some,
+      simp only [start, encRead_apply, encReadFields, length_encProd, encOption_some,
         encBool_apply, List.length_cons, List.length_nil]
       omega
 

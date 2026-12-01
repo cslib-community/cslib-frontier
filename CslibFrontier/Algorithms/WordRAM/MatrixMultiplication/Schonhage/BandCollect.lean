@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 ## Main results
 
 * `BandPreparation.catalogue_block_le`: each band has one disjoint catalogue block.
+* `BandPreparation.tile_blocks_le`: the two blocks one tile reads, at its loaded pointers.
 * `BandPreparation.exec_collectBand`: the real native encoder-output copy, including
   every address calculation and the unchanged copy kernel's instruction count.
 -/
@@ -35,6 +36,14 @@ theorem catalogue_block_le {L m N β : ℕ} (side : Bool) (hβ : β < numBands L
   unfold catalogueAddress memoryEnd
   cases side <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_add, Nat.add_zero]
   all_goals nlinarith only [hβ, ht]
+
+/-- The left block of row band `β` and the right block of column band `γ`, at the pointers a
+tile loads, lie in the catalogue allocation. -/
+theorem tile_blocks_le {L m N β γ : ℕ} (hβ : β < numBands L m N) (hγ : γ < numBands L m N) :
+    catalogueBase L m N + β * 10 ^ L + 10 ^ L ≤ memoryEnd L m N ∧
+      catalogueBase L m N + (numBands L m N + γ) * 10 ^ L + 10 ^ L ≤ memoryEnd L m N := by
+  simpa only [catalogueAddress, Bool.false_eq_true, ↓reduceIte, Nat.zero_add, Nat.add_zero] using
+    And.intro (catalogue_block_le false hβ) (catalogue_block_le true hγ)
 
 /-- No band output is placed in the protected snapshot, tables or native workspace. -/
 theorem catalogue_le_address (L m N β : ℕ) (side : Bool) :

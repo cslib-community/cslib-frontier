@@ -156,7 +156,8 @@ private theorem flatEdges_eq_append (inst : SparseInstance) (u : Fin inst.m) :
     List.drop_eq_getElem_cons hu]
   simp [List.flatMap_append]
 
-private theorem length_take_flatEdges (inst : SparseInstance) (u : ℕ) :
+/-- The neighbour words of the first `u` left vertices number `inst.offset u`. -/
+theorem length_take_flatEdges (inst : SparseInstance) (u : ℕ) :
     (((List.finRange inst.m).take u).flatMap (fun i => (inst.adj i).map Fin.val)).length =
       inst.offset u := by
   simp [offset, List.length_flatMap]

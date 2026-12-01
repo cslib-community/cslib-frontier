@@ -39,8 +39,9 @@ after the size constant. A single polynomial saving would not suffice
 
 **This is a step, not the cited result.** The theorems assume a `LinearReduction` for every
 language in `NTIME (2 ^ n)`, which is the construction a faithful proof must supply. The reduction
-itself, from the succinct tableau, is the remaining part of
-[#1539](https://github.com/cslib-community/cslib-frontier/issues/1539) (Corollary C.1).
+itself is built from the succinct tableau in `AlgorithmsToLowerBounds.nonempty_linearReduction`,
+which gives the hypothesis-free `Cslib.Complexity.exists_mem_ENP_forall_not_mem_SIZE_linear`
+([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539), Corollary C.1).
 
 ## Main results
 
@@ -137,19 +138,19 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
   have hsmall : ∀ x, x ∈ H → ∃ W : Circuit signature (R.variableBits x) 1, W.size ≤ s x ∧
       (SuccinctVerifier.toCNF (R.decoder x)).eval (fun y => W.eval interpretation y 0) = true := by
     intro x hx
-    have h1 := hwit ((frame x).length + R.variableBits x)
+    have h1 := hwit ((delimit x).length + R.variableBits x)
     obtain ⟨Cf, hCf, hCfsize⟩ := complexity_le_iff.mp h1
-    refine ⟨prefixCircuit (frame x) Cf, ?_, ?_⟩
+    refine ⟨prefixCircuit (delimit x) Cf, ?_, ?_⟩
     · rw [size_prefixCircuit, hs_def]
-      have hCfsize' : Cf.size ≤ C * ((frame x).length + R.variableBits x) + C := hCfsize
-      have hfl : (frame x).length = 2 * x.length + 1 := length_frame x
-      have e1 : C * ((frame x).length + R.variableBits x) =
+      have hCfsize' : Cf.size ≤ C * ((delimit x).length + R.variableBits x) + C := hCfsize
+      have hfl : (delimit x).length = 2 * x.length + 1 := length_delimit x
+      have e1 : C * ((delimit x).length + R.variableBits x) =
           C * (2 * x.length + 1 + R.variableBits x) := by rw [hfl]
       omega
     · have hsat := SAT.eval_witnessBit (R.expand_mem_SAT hx)
       rw [R.expand_eq_relabel, CNF.eval_relabel] at hsat
       rw [← R.expand_eq_relabel] at hsat
-      have hW : (fun y => (prefixCircuit (frame x) Cf).eval interpretation y 0) =
+      have hW : (fun y => (prefixCircuit (delimit x) Cf).eval interpretation y 0) =
           (fun v => SAT.witnessBit (R.expand x, v)) ∘ (Fin.val ∘ Cslib.BitString.equivFin _) := by
         funext y
         exact R.eval_prefixCircuit_witnessLanguage x Cf hCf y
@@ -253,9 +254,10 @@ end LinearReduction
 /-- **A step, not the cited result: `E ^ NP ⊄ SIZE (O (n))` given linear-size reductions.** If every
 language in `NTIME (2 ^ n)` has a `LinearReduction`, then one language in `E ^ NP` has, for every
 `C`, no circuits of size `C * n + C`: it is the witness language of a reduction of a language
-outside `NTIME (2 ^ n / (n + 1) ^ k)`, fixed before `C`. Constructing the reductions from the
-succinct tableau, which removes the hypothesis, is the remaining part of
-[#1539](https://github.com/cslib-community/cslib-frontier/issues/1539). -/
+outside `NTIME (2 ^ n / (n + 1) ^ k)`, fixed before `C`. The reductions are constructed from the
+succinct tableau in `AlgorithmsToLowerBounds.nonempty_linearReduction`, which removes the
+hypothesis: `Cslib.Complexity.exists_mem_ENP_forall_not_mem_SIZE_linear`
+([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539), Corollary C.1). -/
 theorem exists_mem_ENP_forall_not_mem_SIZE_of_linearReduction
     (hred : ∀ H ∈ NTIME encBits (fun n => 2 ^ n), Nonempty (LinearReduction H)) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits ∧

@@ -562,13 +562,13 @@ example :
       ComputableInLogSpace F.dim encBool encNat ∧
       ComputableInLogSpace F.startNat encBool encNat ∧
       ComputableInLogSpace (fun (b, u) => F.acceptBool b u)
-        (encPair encBool encNat) encBool ∧
+        (encProd encBool encNat) encBool ∧
       ComputableInLogSpace (fun (b, u, p) => F.outCount b u p)
-        (encPair encBool (encPair encNat encNat)) encNat ∧
+        (encProd encBool (encProd encNat encNat)) encNat ∧
       ComputableInLogSpace (fun (b, u, p) => F.outPortNat b u p)
-        (encPair encBool (encPair encNat encNat)) (encOption (encPair encNat encNat)) ∧
+        (encProd encBool (encProd encNat encNat)) (encOption (encProd encNat encNat)) ∧
       ComputableInLogSpace (fun (b, v, q) => F.inPortNat b v q)
-        (encPair encBool (encPair encNat encNat)) (encOption (encPair encNat encNat)) := by
+        (encProd encBool (encProd encNat encNat)) (encOption (encProd encNat encNat)) := by
   obtain ⟨F, hF⟩ := exists_pairedTimeLayerFamily_of_mem_RL trueSet_mem_RL
   refine ⟨F, F.dIn_pos, F.dim_pos true, (hF true).1 rfl,
     (hF false).2 (by simp [trueSet]),

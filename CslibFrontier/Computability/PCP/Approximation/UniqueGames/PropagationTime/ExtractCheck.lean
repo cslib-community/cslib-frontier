@@ -203,7 +203,7 @@ theorem checkCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
           simp only [List.getElem_map, List.getElem_range]
         have hc_mem : z.mem (4 + j * (L + 2) + ((σ e.src).val + 2)) =
             (e.constraint (σ e.src)).val := by
-          rw [hzMem, add_comm (σ e.src).val 2, ← add_assoc]
+          rw [hzMem]
           simpa only [Fin.eta] using hinp.edge_val j hj (σ e.src).val hsrc_ltL
         have : Fits w (j * (L + 2)) := hw.of_le (by omega)
         have : Fits w (4 + j * (L + 2)) := hw.of_le (by omega)
