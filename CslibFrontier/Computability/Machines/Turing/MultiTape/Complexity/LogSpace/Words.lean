@@ -308,7 +308,7 @@ theorem listToBits : ComputableInLogSpace (fun l : List Bool => l) (encList encB
     | nil => rfl
     | cons b l ih =>
       change _ = framePayloadsT.run false _ at ih ⊢
-      rw [encList_cons, framePayloadsT_run_frame, ← ih]
+      rw [encList_cons, framePayloadsT_run_delimit, ← ih]
       rfl
 
 /-- Reading the head of a framed list with a default value `d` in logarithmic space. -/
