@@ -43,14 +43,10 @@ theorem source_mixed_pair (s t : Fin J) (hst : t ≠ s) (Ls Lt : ℕ)
     (fun A : FrameChannel P 4 1 => frameRetains P 4 Ls A a)
     (fun A : FrameChannel P 4 1 => frameRetains P 4 Lt A b ∧ frameRetains P 4 (side P k) A w)
   have hj := independent s t hst Ls Lt a b
-  have hp := mixed_pair_density t H hk Lt hLt hwb
-  have hc := dens_filter_pi_eval t (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 Lt A b ∧ frameRetains P 4 (side P k) A w)
-  have hd := dens_filter_pi_eval t (fun A : FrameChannel P 4 1 => frameRetains P 4 Lt A b)
   have hp' : (dens {A : FrameChannel P 4 1 |
       frameRetains P 4 Lt A b ∧ frameRetains P 4 (side P k) A w} : ℝ) ≤
       32 * rate k * dens {A : FrameChannel P 4 1 | frameRetains P 4 Lt A b} := by
-    simpa only [hc, hd, and_comm] using hp
+    simpa only [and_comm] using frame_pair_density H hk Lt hLt hwb
   suffices h : (dens {σ : Environment P J | frameRetains P 4 Ls (σ s) a ∧
       frameRetains P 4 Lt (σ t) b ∧ frameRetains P 4 (side P k) (σ t) w} : ℝ) ≤
       32 * rate k * dens {σ : Environment P J | frameRetains P 4 Ls (σ s) a ∧ frameRetains P 4 Lt

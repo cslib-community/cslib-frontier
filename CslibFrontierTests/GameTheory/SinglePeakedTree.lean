@@ -197,14 +197,15 @@ example :
     (isStrategyProof_surjective_anonymous_iff_threeLeafScheme unitStar_isTree f₂).mpr
       ⟨threeCapScheme, rfl⟩
   have hPO : f₂.IsParetoOptimal :=
-    (hII.1.surjective_iff_isParetoOptimal unitStar_isTree).mp hII.2.1
-  have hPeaks : f₂.IsPeaksOnly := hII.1.isPeaksOnly_of_surjective unitStar_isTree hII.2.1
+    (Rule.IsStrategyProof.surjective_iff_isParetoOptimal unitStar_isTree hII.1).mp hII.2.1
+  have hPeaks : f₂.IsPeaksOnly :=
+    Rule.IsStrategyProof.isPeaksOnly_of_surjective unitStar_isTree hII.1 hII.2.1
   refine ⟨ofThreeLeafScheme_isGroupStrategyProof unitStar_isTree singleLegScheme,
     ofThreeLeafScheme_isGroupStrategyProof unitStar_isTree threeCapScheme,
     hII, hPO,
-    hII.1.isClosed_optionSet unitStar_isTree P_asym 0,
-    hII.1.isConvex_optionSet unitStar_isTree hII.2.1 P_asym 0,
-    hII.1.apply_eq_gate_optionSet unitStar_isTree hII.2.1 P_asym 0,
+    Rule.IsStrategyProof.isClosed_optionSet unitStar_isTree hII.1 P_asym 0,
+    Rule.IsStrategyProof.isConvex_optionSet unitStar_isTree hII.1 hII.2.1 P_asym 0,
+    Rule.IsStrategyProof.apply_eq_gate_optionSet unitStar_isTree hII.1 hII.2.1 P_asym 0,
     hPeaks P_asym P_sym fun i => by fin_cases i <;> simp [P_asym, P_sym, preferLeg0]⟩
 
 /-- Separation between general ordinal `TreeEMVS`
@@ -247,6 +248,7 @@ example :
         unitStar_isTree dict0).mpr hex).2.2,
     hconst_gsp, hconst_not_surj,
     fun hPO => hconst_not_surj
-      ((hconst_gsp.isStrategyProof.surjective_iff_isParetoOptimal unitStar_isTree).mpr hPO)⟩
+      ((Rule.IsStrategyProof.surjective_iff_isParetoOptimal unitStar_isTree
+        hconst_gsp.isStrategyProof).mpr hPO)⟩
 
 end CslibFrontierTests.GameTheory.SinglePeakedTree

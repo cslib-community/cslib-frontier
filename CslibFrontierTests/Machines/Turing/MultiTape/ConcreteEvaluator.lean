@@ -50,7 +50,7 @@ example : observe ((ConcreteEvaluator.machine control code).runFrom [true] initi
 example : (ConcreteEvaluator.machine control code).halted
     ((ConcreteEvaluator.machine control code).runFrom [true] initial 2) = true := by decide
 
-example : RawController.Output.decode ((13, 1, 17, 13, 0), [18, 18] ++ List.replicate 24 17) =
+example : RawController.Output.decode ⟨⟨13, 1, 17, 13, 0⟩, [18, 18] ++ List.replicate 24 17⟩ =
     [true, true] ++ List.replicate 11 false := by decide
 
 end CslibFrontierTests.ConcreteEvaluator

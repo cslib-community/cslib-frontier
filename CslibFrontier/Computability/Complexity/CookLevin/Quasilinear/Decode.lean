@@ -86,6 +86,22 @@ noncomputable def machineData (ntm : MultiTapeNTM k Bool State) : MachineData :=
 def layoutOf (k : ℕ) (State : Type) [Fintype State] (κ n : ℕ) : Layout :=
   ⟨k, stWidth State, n, κ⟩
 
+/-- The layout of an input has the length of the input. -/
+@[simp] theorem layoutOf_n {κ n : ℕ} : (layoutOf k State κ n).n = n := rfl
+
+/-- The layout of a machine has its number of work tapes. -/
+@[simp] theorem layoutOf_k {κ n : ℕ} : (layoutOf k State κ n).k = k := rfl
+
+/-- The layout of a machine has the width of its state code. -/
+@[simp] theorem layoutOf_S {κ n : ℕ} : (layoutOf k State κ n).S = stWidth State := rfl
+
+/-- The width of the finite part of `layoutOf` is that of a finite part. -/
+@[simp] theorem layoutOf_C {κ n : ℕ} : (layoutOf k State κ n).C = ctrlWidth k State := rfl
+
+/-- The offset of a work tape in the layout of a machine. -/
+@[simp] theorem layoutOf_offTape {κ n : ℕ} (j : ℕ) :
+    (layoutOf k State κ n).offTape j = tapeOff State j := rfl
+
 /-! ### Arithmetic of the layout -/
 
 namespace Layout

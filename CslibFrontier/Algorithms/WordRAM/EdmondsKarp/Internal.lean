@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 import CslibFrontier.Foundations.Data.List.RowMajor
+public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
 
@@ -72,43 +73,22 @@ be at most `2 * B`. -/
 
 /-- Innermost step of the search (`d = (((c, layer), u), v)`): reach `v` from `u` at distance
 `layer + 1` when `v` is unreached and `(u, v)` has residual capacity. -/
-@[expose] def bfsInnerStep (d : ((Ctx × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let (((c, layer), u), v) := d
-  let dv ← Memory.read (distAddr c v)
-  let rc ← readResCap ((c, u), v)
-  if dv = c.n ∧ 0 < rc then
-    Memory.write (distAddr c v) (layer + 1)
-    Memory.write (predAddr c v) u
-    pure (v + 1)
-  else
-    pure (v + 1)
+@[expose] def bfsInnerStep (d : ((Ctx × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
+  ResidualBfs.visitNeighbor Ctx.n distAddr predAddr readResCap d
 
 /-- Middle step of the search (`d = ((c, layer), u)`): expand `u` if it lies in layer `layer`. -/
-@[expose] def bfsMidStep (d : (Ctx × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let ((c, layer), u) := d
-  let du ← Memory.read (distAddr c u)
-  if du = layer then
-    let _ ← iterate bfsInnerStep ((c, layer), u) c.n 0
-    pure (u + 1)
-  else
-    pure (u + 1)
+@[expose] def bfsMidStep (d : (Ctx × ℕ) × ℕ) : Memory.Prog ℕ :=
+  ResidualBfs.visitVertex Ctx.n distAddr bfsInnerStep d
 
 /-- One layer of the search (`d = (c, layer)`). -/
-@[expose] def bfsLayerStep (d : Ctx × ℕ) : Memory.Prog ℕ := do
-  let (c, layer) := d
-  let _ ← Memory.read 0
-  let _ ← iterate bfsMidStep (c, layer) c.n 0
-  pure (layer + 1)
+@[expose] def bfsLayerStep (d : Ctx × ℕ) : Memory.Prog ℕ :=
+  ResidualBfs.visitLayer Ctx.n bfsMidStep d
 
 /-- Layered breadth-first search from `s` (`d = (c, s)`) on the residual graph of the stored
 flow. -/
-@[expose] def bfsProg (d : Ctx × ℕ) : Memory.Prog Unit := do
-  let (c, s) := d
-  fillRange ((distAddr c 0, c.n), c.n)
-  Memory.write (distAddr c s) 0
-  Memory.write (predAddr c s) s
-  let _ ← iterate bfsLayerStep c (c.n - 1) 0
-  pure ()
+@[expose] def bfsProg (d : Ctx × ℕ) : Memory.Prog Unit :=
+  ResidualBfs.search Ctx.n distAddr predAddr
+    bfsLayerStep d
 
 /-- One step of the bottleneck walk (`d = (c, (cur, δ))`): move to the parent `p` of `cur` and
 take the minimum of `δ` and the residual capacity of `(p, cur)`. -/
@@ -182,13 +162,13 @@ vertices when `u` is reached. -/
 
 theorem clientResult_bfsInnerStep (d : ((Ctx × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsInnerStep d) = d.2 + 1 := by
-  unfold bfsInnerStep
+  unfold bfsInnerStep ResidualBfs.visitNeighbor
   rw [clientResult_bind_read, clientResult_bind]
   split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
 
 theorem clientResult_bfsMidStep (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsMidStep d) = d.2 + 1 := by
-  unfold bfsMidStep
+  unfold bfsMidStep ResidualBfs.visitVertex
   rw [clientResult_bind_read]
   split_ifs <;> simp only [clientResult_bind, clientResult_pure]
 
@@ -224,7 +204,7 @@ private theorem bfsInnerStep_realizes :
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => CtxFits w d.1.1.1 ∧ d.1.1.2 < d.1.1.1.n ∧ d.1.2 < d.1.1.1.n ∧
         d.2 < d.1.1.1.n) (fun _ _ => 0) := by
-  unfold bfsInnerStep
+  unfold bfsInnerStep ResidualBfs.visitNeighbor
   realize [readResCap_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hl, hu, hv⟩ := h
@@ -234,7 +214,7 @@ private theorem bfsMidStep_realizes :
     Realizes .exact bfsMidStep (WordEncoding.encode (α := (Ctx × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => CtxFits w d.1.1 ∧ d.1.2 < d.1.1.n ∧ d.2 < d.1.1.n) (fun _ _ => 0) := by
-  unfold bfsMidStep
+  unfold bfsMidStep ResidualBfs.visitVertex
   realize [bfsInnerStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hl, hu⟩ := h
@@ -249,7 +229,7 @@ private theorem bfsLayerStep_realizes :
     Realizes .exact bfsLayerStep (WordEncoding.encode (α := Ctx × ℕ))
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => CtxFits w d.1 ∧ d.2 < d.1.n) (fun _ _ => 0) := by
-  unfold bfsLayerStep
+  unfold bfsLayerStep ResidualBfs.visitLayer
   realize [bfsMidStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hl⟩ := h
@@ -264,8 +244,8 @@ private theorem bfsProg_realizes :
     Realizes .exact bfsProg (WordEncoding.encode (α := Ctx × ℕ))
       (WordEncoding.encode (α := Unit))
       (fun w d _ => CtxFits w d.1 ∧ d.2 < d.1.n) (fun _ _ => 0) := by
-  unfold bfsProg
-  realize [fillRange_realizes, bfsLayerStep_realizes]
+  unfold bfsProg ResidualBfs.search
+  realize [realizes_fillConstProg_of_fits, bfsLayerStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs⟩ := h
     try ek_side
@@ -273,7 +253,7 @@ private theorem bfsProg_realizes :
     (fun _ _ _ _ => ?_) (Nat.zero_add _)
   dsimp only at *
   refine ⟨⟨⟨hlay, hws, hwb⟩, by omega⟩, ?_⟩
-  simp only [bfsLayerStep, client_simps]; omega
+  simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps]; omega
 
 private theorem bnStep_realizes :
     Realizes .exact bnStep (WordEncoding.encode (α := Ctx × (ℕ × ℕ)))
@@ -368,7 +348,7 @@ theorem preservesAt_bfsProg {a : ℕ} {d : Ctx × ℕ} (hs : d.2 < d.1.n)
     (ha : a < distAddr d.1 0 ∨ predAddr d.1 d.1.n ≤ a) : PreservesAt a (bfsProg d) := by
   obtain ⟨c, src⟩ := d
   dsimp only at hs ha
-  refine preservesAt_bind (fun s => (fillRange_spec _ _ _ s).2 _ (by ek_omega)) fun _ =>
+  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _
@@ -408,7 +388,7 @@ private theorem bfsInnerStep_rel (d : ((Ctx × ℕ) × ℕ) × ℕ) (t : Memory.
     DistRel d.1.1.1 d.1.1.2 t ((Memory.spec 0).clientState t (bfsInnerStep d)) := by
   rcases d with ⟨⟨⟨c, layer⟩, u⟩, v⟩
   intro x hx
-  dsimp only [bfsInnerStep]
+  dsimp only [bfsInnerStep, ResidualBfs.visitNeighbor]
   rw [clientState_bind_read, clientState_bind, readResCap_state]
   split_ifs with hc
   · rw [clientState_bind_write, clientState_bind_write, clientState_pure]
@@ -430,7 +410,7 @@ private theorem bfsInner_iterate_rel (c : Ctx) (layer u : ℕ)
 theorem bfsMidStep_rel (c : Ctx) (layer u : ℕ)
     (t : Memory.State) :
     DistRel c layer t ((Memory.spec 0).clientState t (bfsMidStep ((c, layer), u))) := by
-  dsimp only [bfsMidStep]
+  dsimp only [bfsMidStep, ResidualBfs.visitVertex]
   rw [clientState_bind_read]
   split_ifs
   · rw [clientState_bind, clientState_pure]

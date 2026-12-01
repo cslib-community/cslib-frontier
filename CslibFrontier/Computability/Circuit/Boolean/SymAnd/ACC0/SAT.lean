@@ -824,7 +824,7 @@ private theorem length_encList_streamAnyEval_le (r : SymOutParam × List ℕ) :
     cases p.eval z
     · simp only [Bool.false_eq_true, ↓reduceIte, encList_nil, List.length_nil, zero_add]
       omega
-    · simp only [↓reduceIte, encList_cons, encList_nil, List.append_nil, length_frame,
+    · simp only [↓reduceIte, encList_cons, encList_nil, List.append_nil, length_delimit,
         encBool_apply, List.length_singleton]
       omega
 
@@ -842,7 +842,7 @@ private theorem encList_isEmpty_eq (l : List Bool) :
     rw [encList_cons]
     simp only [List.isEmpty_append, List.isEmpty_cons, Bool.and_eq_false_iff]
     left
-    exact List.isEmpty_eq_false_iff.2 (frame_ne_nil _)
+    exact List.isEmpty_eq_false_iff.2 (delimit_ne_nil _)
 
 private theorem streamAnyEval_isEmpty (r : SymOutParam × List ℕ) :
     (streamAnyEval r).isEmpty = !r.2.any r.1.eval := by

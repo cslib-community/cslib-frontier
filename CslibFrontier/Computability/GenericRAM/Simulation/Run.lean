@@ -450,8 +450,8 @@ def constRegsCertificate (enc : M.Encoding) {initRegFn : α → M.Value}
     | succ r =>
       have hone : ComputableInO (fun v : M.Value => fun _ : Unit => v)
           enc.value (encPi enc.value) (fun v => (enc.value v).length)
-          (fun v => (enc.value v).length) := .of_linear (.of_frame fun v => by
-            change frame (enc.value v) ++ [] = frame (enc.value v)
+          (fun v => (enc.value v).length) := .of_linear (.of_delimit fun v => by
+            change delimit (enc.value v) ++ [] = delimit (enc.value v)
             exact List.append_nil _)
       have hgather := ComputableInO.pi_gather enc.value (fun _ : Fin (r + 1) => ())
       have h := (hgather.comp_linear hone).comp_linear initReg.computes

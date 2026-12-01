@@ -41,17 +41,13 @@ variable {n : ℕ}
 /-- The dot product of the dense row of a set `T` of names below `N` with an assignment is the sum
 of the assignment over `T`. -/
 theorem dot_toDenseRow {N : ℕ} {T : Finset ℕ} (hT : ∀ i ∈ T, i < N) (c : Bool) (w : ℕ → Bool) :
-    dot (toDenseRow N T c).coeffs ((List.range N).map w) = ∑ i ∈ T, w i := by
-  change dot ((List.range N).map fun i => decide (i ∈ T)) ((List.range N).map w) = _
-  have key : ∀ l : List ℕ, dot (l.map fun i => decide (i ∈ T)) (l.map w) =
-      (l.map fun i => if i ∈ T then w i else 0).sum := fun l => by
-    induction l with
-    | nil => rfl
-    | cons a l ih =>
-      simp only [List.map_cons, dot, ih, List.sum_cons]
-      by_cases ha : a ∈ T <;>
-        simp only [ha, decide_true, decide_false, ite_true, ite_false] <;> cases w a <;> rfl
-  rw [key, show ((List.range N).map fun i => if i ∈ T then w i else 0).sum =
+    listDot (toDenseRow N T c).coeffs ((List.range N).map w) = ∑ i ∈ T, w i := by
+  change listDot ((List.range N).map fun i => decide (i ∈ T)) ((List.range N).map w) = _
+  rw [listDot_map]
+  have hprod : (fun i => decide (i ∈ T) * w i) = fun i => if i ∈ T then w i else 0 := by
+    funext i
+    by_cases hi : i ∈ T <;> simp [hi, Bool.mul_eq_and, Bool.zero_eq_false]
+  rw [hprod, show ((List.range N).map fun i => if i ∈ T then w i else 0).sum =
     ∑ i ∈ Finset.range N, if i ∈ T then w i else 0 from rfl, ← Finset.sum_filter,
     Finset.filter_mem_eq_inter, Finset.inter_eq_right.2 fun i hi => Finset.mem_range.2 (hT i hi)]
 
@@ -69,7 +65,7 @@ private theorem width_auxSystem (S : State n) (a : ℕ) (val : ℕ → Bool) :
 
 private theorem dot_toDenseRow_varBound {S : State n} {T : Finset ℕ} (hT : T ⊆ S.params ∪ S.aux)
     (c : Bool) (v : ℕ → Bool) :
-    dot (toDenseRow (varBound S) T c).coeffs ((List.range (varBound S)).map v) =
+    listDot (toDenseRow (varBound S) T c).coeffs ((List.range (varBound S)).map v) =
       ∑ i ∈ T, v i :=
   dot_toDenseRow (fun _ hi => Nat.lt_succ_of_le (Finset.le_sup (f := id) (hT hi))) c v
 

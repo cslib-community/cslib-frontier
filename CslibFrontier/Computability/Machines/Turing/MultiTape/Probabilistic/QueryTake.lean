@@ -262,19 +262,19 @@ theorem run_copyReply (x : List Bool)
     refine Prod.ext ?_ rfl
     tm_step [config, ch', List.append_assoc, getElem?_toList_append_drop_take]
 
-/-- Scanning `frame rem` in state `.marker` appends `rem` to channel `op`'s query buffer and
+/-- Scanning `delimit rem` in state `.marker` appends `rem` to channel `op`'s query buffer and
 submits the accumulated query in `2 * rem.length + 2` steps, entering `.copyReply`. -/
-theorem run_frame (x : List Bool)
+theorem run_delimit (x : List Bool)
     (oracle : Operation × List Bool → StateT OracleState PMF (List Bool))
     (rem : List Bool) :
-    ∀ (pre suf : List Bool) (h : x = pre ++ frame rem ++ suf)
+    ∀ (pre suf : List Bool) (h : x = pre ++ delimit rem ++ suf)
       (out : List Bool) (ch : Operation → Channel Bool) (s : OracleState),
       ProbOracleComp.runWith oracle
         ((queryTakeCore op).runOracleConfigFrom (2 * rem.length + 2)
           (config x (some .marker) pre.length (by subst h; simp) out ch)) s =
         (oracle (op, (ch op).queryBuffer ++ rem) s).map
           (fun (answer, s') =>
-            (config x (some .copyReply) (pre.length + (frame rem).length)
+            (config x (some .copyReply) (pre.length + (delimit rem).length)
               (by subst h; simp) out (Function.update ch op ⟨[], answer, 0⟩), s')) := by
   induction rem with
   | nil =>
@@ -303,14 +303,14 @@ theorem run_frame (x : List Bool)
     have hlt₁ : pre.length < x.length := by subst h; simp
     have hsym₁ : (config x (some .marker) pre.length hlt₁.le out ch).tapes.inputSymbol =
         some true :=
-      inputSymbol_config_append (by simpa [frame_cons, List.append_assoc] using h)
+      inputSymbol_config_append (by simpa [delimit_cons, List.append_assoc] using h)
         (some .marker) out ch
     have hlt₂ : pre.length + 1 < x.length := by subst h; simp
     have hsym₂ : (config x (some .bit) (pre.length + 1) hlt₂.le out ch).tapes.inputSymbol =
         some b :=
       inputSymbol_config_append
-        (show x = (pre ++ [true]) ++ b :: (frame rem ++ suf) by
-          simpa [frame_cons, List.append_assoc] using h)
+        (show x = (pre ++ [true]) ++ b :: (delimit rem ++ suf) by
+          simpa [delimit_cons, List.append_assoc] using h)
         (some .bit) out ch (by simp)
     let ch' := Function.update ch op
       { ch op with queryBuffer := (ch op).queryBuffer ++ [b] }
@@ -321,8 +321,8 @@ theorem run_frame (x : List Bool)
       (funext fun other => by
         by_cases heq : other = op <;> simp [Config.step, config, ch', heq])
     have h2 : 2 * (b :: rem).length + 2 = (2 * rem.length + 2) + 1 + 1 := by simp; lia
-    have hsplit : pre ++ frame (b :: rem) ++ suf = (pre ++ [true, b]) ++ frame rem ++ suf := by
-      simp [frame_cons, List.append_assoc]
+    have hsplit : pre ++ delimit (b :: rem) ++ suf = (pre ++ [true, b]) ++ delimit rem ++ suf := by
+      simp [delimit_cons, List.append_assoc]
     rw [h2,
       run_interpret_runOracleConfigFrom_succ_step (queryTakeCore op) oracle
         ((2 * rem.length + 2) + 1)
@@ -341,7 +341,7 @@ theorem run_frame (x : List Bool)
       · refine Cfg.ext_zero_tapes rfl ?_ rfl
         apply Fin.ext
         simp only [config, List.length_append, List.length_cons, List.length_nil, zero_add,
-          Nat.reduceAdd, length_frame, frame_cons, Nat.add_right_cancel_iff]
+          Nat.reduceAdd, length_delimit, delimit_cons, Nat.add_right_cancel_iff]
         lia
       · funext other
         by_cases heq : other = op <;> simp [config, ch', heq]
@@ -356,7 +356,7 @@ theorem computesTidily_queryTakePTM (op : Operation) (q : List Bool) (limit : �
       (4 * q.length + 2 * limit + 6)
       (List.take limit <$> ProbOracleComp.query (op, q)) := by
   let x := encPair encBits encUnary (q, limit)
-  have hx : x = frame q ++ List.replicate limit true := by
+  have hx : x = delimit q ++ List.replicate limit true := by
     simp [x, encPair_apply, encBits_apply, encUnary_apply]
   have hxlen : x.length = 2 * q.length + 1 + limit := by simp [hx]
   let t₁ := 2 * q.length + 2
@@ -370,7 +370,7 @@ theorem computesTidily_queryTakePTM (op : Operation) (q : List Bool) (limit : �
     refine Config.ext ?_ rfl
     rw [htapes]
     exact Cfg.ext_zero_tapes rfl rfl rfl
-  -- Combine `run_frame` and `run_copyReply` for `queryTakeCore op`
+  -- Combine `run_delimit` and `run_copyReply` for `queryTakeCore op`
   have hcore :
       ProbOracleComp.runWith oracle ((queryTakeCore op).runOracleConfigFrom tCore cfg₀) s =
       (oracle (op, q) s).map
@@ -379,7 +379,7 @@ theorem computesTidily_queryTakePTM (op : Operation) (q : List Bool) (limit : �
             (Function.update cfg.channels op ⟨[], answer, (limit : ℤ)⟩), s')) := by
     dsimp only [tCore, runOracleConfigFrom, runConfigFrom]
     rw [MultiTapeMachine.runConfigFrom_add, ProbOracleComp.runWith_bind]
-    have hframe := QueryTakeCore.run_frame op x oracle q [] (List.replicate limit true)
+    have hframe := QueryTakeCore.run_delimit op x oracle q [] (List.replicate limit true)
       (by simp [hx]) out₀ cfg.channels s
     dsimp only [runOracleConfigFrom, runConfigFrom] at hframe
     simp only [List.length_nil, Nat.zero_add, hbuf op, List.nil_append] at hframe
@@ -387,7 +387,7 @@ theorem computesTidily_queryTakePTM (op : Operation) (q : List Bool) (limit : �
     refine (PMF.bind_congr_on_support _ _ _ ?_).trans rfl
     rintro ⟨answer, s₁⟩ _
     dsimp only [Function.comp_def, t₂]
-    have hcopy := QueryTakeCore.run_copyReply op x oracle limit (frame q) hx 0 answer out₀
+    have hcopy := QueryTakeCore.run_copyReply op x oracle limit (delimit q) hx 0 answer out₀
       (Function.update cfg.channels op ⟨[], answer, 0⟩) (by simp) s₁
     dsimp only [runOracleConfigFrom, runConfigFrom] at hcopy
     simpa only [List.drop_zero, Nat.cast_zero, zero_add, Function.update_idem] using hcopy

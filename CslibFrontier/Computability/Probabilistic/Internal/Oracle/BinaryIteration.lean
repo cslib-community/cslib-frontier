@@ -345,7 +345,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
         OracleComp.mem_supportWith_map_iff.mp (ProbOracleComp.mem_support_of_mem oracle hnext)
       have hsupp := (ProbOracleComp.support_sample (step a state)).subset hfinal
       refine ⟨⟨final, by rw [Nat.sub_sub], hpreserve a n state hn hstate final hsupp⟩, ?_⟩
-      simp only [encode, encPair_apply, frame, ne_eq]
+      simp only [encode, encPair_apply, delimit, ne_eq]
       cases encNat (count a - (n + 1)) <;> simp
     have hlast : ∀ w, inv (count a) w → bodyM.ComputesTidily w (roundTime a) (pure []) := by
       rintro _ ⟨state, rfl, hstate⟩

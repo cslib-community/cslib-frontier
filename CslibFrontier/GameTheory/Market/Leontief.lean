@@ -275,6 +275,18 @@ theorem mem_demandSet_leontiefUtility_iff {f p : G → ℝ} {m : ℝ} {b : G →
     have hUb : U ≤ leontiefUtility f b := (le_leontiefUtility_iff hpos).2 hge
     exact ⟨hb_feas, fun b' hb' => (hbound b' hb').trans hUb⟩
 
+/-- At an optimal Leontief bundle `b ∈ demandSet (leontiefUtility f) p m`, every good `g` is held at
+least in proportion `(m / expenditure p f) * f g`. -/
+private theorem mul_le_of_mem_demandSet_leontiefUtility {f p : G → ℝ} {m : ℝ} {b : G → ℝ}
+    (hf : ∀ g, 0 ≤ f g) (hpos : ∃ g : G, 0 < f g) (hp : ∀ g, 0 ≤ p g)
+    (hm : 0 ≤ m) (hcost : 0 < expenditure p f)
+    (hb : b ∈ demandSet (leontiefUtility f) p m) (g : G) :
+    (m / expenditure p f) * f g ≤ b g := by
+  obtain ⟨hb_feas, hge⟩ := (mem_demandSet_leontiefUtility_iff hf hpos hp hm hcost).1 hb
+  rcases (hf g).eq_or_lt with hfg | hfg
+  · rw [← hfg, mul_zero]; exact hb_feas.1 g
+  · exact hge g hfg
+
 /-- At any optimal Leontief bundle `b ∈ demandSet (leontiefUtility f) p m`, every positively priced
 good `0 < p g` is purchased in exact proportion `b g = (m / expenditure p f) * f g` (in particular,
 undesired positively priced goods with `f g = 0` have `b g = 0`). -/
@@ -283,29 +295,16 @@ theorem eq_proportion_of_mem_demandSet_leontiefUtility {f p : G → ℝ} {m : �
     (hm : 0 ≤ m) (hcost : 0 < expenditure p f)
     (hb : b ∈ demandSet (leontiefUtility f) p m) {g : G} (hpg : 0 < p g) :
     b g = (m / expenditure p f) * f g := by
-  obtain ⟨hb_feas, hge⟩ := (mem_demandSet_leontiefUtility_iff hf hpos hp hm hcost).1 hb
   set U : ℝ := m / expenditure p f
-  have hU_nn : 0 ≤ U := div_nonneg hm hcost.le
-  have hge_all : ∀ k : G, U * f k ≤ b k := fun k => by
-    rcases (hf k).eq_or_lt with hfk0 | hfk
-    · rw [← hfk0, mul_zero]; exact hb_feas.1 k
-    · exact hge k hfk
-  have hdiff_nn : ∀ k ∈ (univ : Finset G), 0 ≤ p k * (b k - U * f k) := fun k _ =>
-    mul_nonneg (hp k) (sub_nonneg.2 (hge_all k))
-  have hsum_le0 : ∑ k : G, p k * (b k - U * f k) ≤ 0 := by
-    have hexp_eq : ∑ k : G, p k * (b k - U * f k) = expenditure p b - m := by
-      simp only [mul_sub, sum_sub_distrib]
-      have h1 : ∑ k : G, p k * b k = expenditure p b := (expenditure_eq_sum p b).symm
-      have h2 : ∑ k : G, p k * (U * f k) = m := by
-        calc ∑ k : G, p k * (U * f k)
-            = U * expenditure p f := by
-                rw [expenditure_eq_sum, mul_sum]; exact sum_congr rfl fun k _ => by ring
-          _ = m := div_mul_cancel₀ m hcost.ne'
-      rw [h1, h2]
-    rw [hexp_eq]
-    linarith [hb_feas.2]
-  have hsum0 : ∑ k : G, p k * (b k - U * f k) = 0 :=
-    le_antisymm hsum_le0 (sum_nonneg hdiff_nn)
+  have hdiff_nn : ∀ k ∈ (univ : Finset G), 0 ≤ p k * (b k - U * f k) := fun k _ => mul_nonneg
+    (hp k) (sub_nonneg.2 (mul_le_of_mem_demandSet_leontiefUtility hf hpos hp hm hcost hb k))
+  -- The surplus spending `∑ k, p k * (b k - U * f k) = expenditure p b - m` is nonpositive.
+  have hsum0 : ∑ k : G, p k * (b k - U * f k) = 0 := by
+    refine le_antisymm ?_ (sum_nonneg hdiff_nn)
+    have hexp : ∑ k : G, p k * (b k - U * f k) = expenditure p b - expenditure p (U • f) := by
+      simp only [expenditure_eq_sum, mul_sub, sum_sub_distrib, Pi.smul_apply, smul_eq_mul]
+    rw [hexp, expenditure_smul_right, div_mul_cancel₀ m hcost.ne']
+    linarith [(mem_demandSet.1 hb).1.2]
   have hg0 := (sum_eq_zero_iff_of_nonneg hdiff_nn).1 hsum0 g (mem_univ g)
   exact sub_eq_zero.1 ((mul_eq_zero.1 hg0).resolve_left hpg.ne')
 
@@ -343,76 +342,71 @@ noncomputable def toExchangeMarket : ExchangeMarket I G where
 
 end LeontiefExchangeMarket
 
-/-- Existence and uniqueness of the stationary probability vector of a strictly positive
-column-stochastic matrix (`∀ i j, 0 < K i j` and `∀ j, ∑ i, K i j = 1`), via
-`Matrix.exists_vecMul_eq_self_of_mem_rowStochastic` on `Kᵀ` and strict `ℓ₁` triangle inequality. -/
-private theorem existsUnique_stationary_of_pos_colStochastic {T : Type*} [Fintype T] [Nonempty T]
-    {K : Matrix T T ℝ} (hpos : ∀ i j : T, 0 < K i j) (hcol : ∀ j : T, ∑ i : T, K i j = 1) :
+/-- Existence and uniqueness of the stationary probability vector of a nonnegative matrix `K` that
+is strictly positive on `s × s`, vanishes on the rows outside `s`, and has unit column sums on `s`
+(a column-stochastic matrix with a single closed, aperiodic class `s`): existence via
+`Matrix.exists_vecMul_eq_self_of_mem_rowStochastic`, uniqueness via strict `ℓ₁` contraction. -/
+private theorem existsUnique_stationary_of_pos_on {T : Type*} [Fintype T] {K : Matrix T T ℝ}
+    {s : T → Prop} (hs : ∃ i, s i) (hnn : ∀ i j, 0 ≤ K i j) (hpos : ∀ i j, s i → s j → 0 < K i j)
+    (hzero : ∀ i j, ¬ s i → K i j = 0) (hcol : ∀ j, s j → ∑ i : T, K i j = 1) :
     ∃! v : T → ℝ, (∀ i, 0 ≤ v i) ∧ (∑ i : T, v i = 1) ∧ K *ᵥ v = v := by
   classical
-  have hKT : Kᵀ ∈ rowStochastic ℝ T :=
-    mem_rowStochastic_iff_sum.2
-      ⟨fun i j => (hpos j i).le, fun j => by simpa only [transpose_apply] using hcol j⟩
-  obtain ⟨v₀, hv₀_nn, hv₀_sum, hv₀_vecMul⟩ :=
-    Matrix.exists_vecMul_eq_self_of_mem_rowStochastic hKT
-  have hv₀_fix : K *ᵥ v₀ = v₀ := by rwa [← vecMul_transpose]
-  refine ⟨v₀, ⟨hv₀_nn, hv₀_sum, hv₀_fix⟩, ?_⟩
-  -- Uniqueness via strict `ℓ₁` triangle inequality on `w = v - v₀`.
-  rintro v ⟨hv0, hv1, hv_fix⟩
+  obtain ⟨j₀, hj₀⟩ := hs
+  have : Nonempty T := ⟨j₀⟩
+  -- Existence: redirecting the columns outside `s` to column `j₀` makes `K` column-stochastic.
+  let K' : Matrix T T ℝ := of fun i j => K i (if s j then j else j₀)
+  have hK' : K'ᵀ ∈ rowStochastic ℝ T := mem_rowStochastic_iff_sum.2 ⟨fun i j => hnn _ _, fun j => by
+    by_cases hj : s j <;> simp [K', hj, hcol, hj₀]⟩
+  obtain ⟨v₀, hv₀_nn, hv₀_sum, hv₀⟩ := exists_vecMul_eq_self_of_mem_rowStochastic hK'
+  rw [vecMul_transpose] at hv₀
+  have hv₀_off : ∀ i, ¬ s i → v₀ i = 0 := fun i hi => by
+    rw [← congrFun hv₀ i]; simp [K', mulVec, dotProduct, hzero i _ hi]
+  have hv₀_fix : K *ᵥ v₀ = v₀ := by
+    conv_rhs => rw [← hv₀]
+    ext i
+    exact sum_congr rfl fun j _ => by by_cases hj : s j <;> simp [K', hj, hv₀_off]
+  refine ⟨v₀, ⟨hv₀_nn, hv₀_sum, hv₀_fix⟩, fun v ⟨_, hv_sum, hv_fix⟩ => ?_⟩
+  -- Uniqueness: `w = v - v₀` is a fixed point vanishing off `s` that changes sign unless `w = 0`.
   by_contra hne
-  let w : T → ℝ := fun i => v i - v₀ i
-  have hw_fix : K *ᵥ w = w := by
-    have : w = v - v₀ := rfl
-    rw [this, mulVec_sub, hv_fix, hv₀_fix]
-  have hw_sum0 : ∑ i : T, w i = 0 := by
-    simp only [w, sum_sub_distrib, hv1, hv₀_sum, sub_self]
-  have hw_ne0 : ∃ j, w j ≠ 0 := by
-    obtain ⟨j, hj⟩ := Function.ne_iff.1 hne
-    exact ⟨j, sub_ne_zero.2 hj⟩
-  have hex_pos : ∃ j₁ : T, 0 < w j₁ := by
-    by_contra hno
-    push Not at hno
-    obtain ⟨j, hj⟩ := hw_ne0
-    have hlt : ∑ i : T, w i < 0 := by
-      have := sum_lt_sum (s := univ) (f := w) (g := fun _ => (0 : ℝ))
-        (fun i _ => hno i) ⟨j, mem_univ j, lt_of_le_of_ne (hno j) hj⟩
-      simpa only [sum_const_zero] using this
-    linarith
-  have hex_neg : ∃ j₂ : T, w j₂ < 0 := by
-    by_contra hno
-    push Not at hno
-    obtain ⟨j, hj⟩ := hw_ne0
-    have hgt : 0 < ∑ i : T, w i := by
-      have := sum_lt_sum (s := univ) (f := fun _ => (0 : ℝ)) (g := w)
-        (fun i _ => hno i) ⟨j, mem_univ j, lt_of_le_of_ne (hno j) (Ne.symm hj)⟩
-      simpa only [sum_const_zero] using this
-    linarith
-  obtain ⟨j₁, hj₁⟩ := hex_pos
-  obtain ⟨j₂, hj₂⟩ := hex_neg
-  have hstrict_i : ∀ i : T, |w i| < ∑ j : T, K i j * |w j| := fun i => by
-    have hwi : w i = ∑ j : T, K i j * w j := (congrFun hw_fix i).symm
-    rw [hwi]
-    have hpos_term : 0 < K i j₁ * w j₁ := mul_pos (hpos i j₁) hj₁
-    have hneg_term : K i j₂ * w j₂ < 0 := mul_neg_of_pos_of_neg (hpos i j₂) hj₂
-    have hlt_abs : |∑ j : T, K i j * w j| < ∑ j : T, |K i j * w j| := by
-      rw [abs_lt]
-      refine ⟨?_, ?_⟩
-      · have hle : ∑ j : T, -(K i j * w j) < ∑ j : T, |K i j * w j| :=
-          sum_lt_sum (fun j _ => neg_le_abs _)
-            ⟨j₁, mem_univ j₁, by rw [abs_of_pos hpos_term]; linarith⟩
-        rw [sum_neg_distrib] at hle
-        linarith
-      · exact sum_lt_sum (fun j _ => le_abs_self _)
-          ⟨j₂, mem_univ j₂, by rw [abs_of_neg hneg_term]; linarith⟩
-    refine hlt_abs.trans_eq (sum_congr rfl fun j _ => ?_)
-    rw [abs_mul, abs_of_pos (hpos i j)]
-  have hsum_lt : ∑ i : T, |w i| < ∑ i : T, ∑ j : T, K i j * |w j| :=
-    sum_lt_sum (fun i _ => (hstrict_i i).le) ⟨Classical.arbitrary T, mem_univ _, hstrict_i _⟩
-  have hsum_eq : ∑ i : T, ∑ j : T, K i j * |w j| = ∑ j : T, |w j| := by
+  set w : T → ℝ := v - v₀
+  have hw_fix : K *ᵥ w = w := by rw [mulVec_sub, hv_fix, hv₀_fix]
+  have hw_off : ∀ i, ¬ s i → w i = 0 := fun i hi => by
+    rw [← congrFun hw_fix i]; simp [mulVec, dotProduct, hzero i _ hi]
+  have hw_sum : ∑ i : T, w i = 0 := by simp [w, sum_sub_distrib, hv_sum, hv₀_sum]
+  have hw_ne : ∃ i ∈ univ, w i ≠ 0 := by
+    obtain ⟨i, hi⟩ := Function.ne_iff.1 hne
+    exact ⟨i, mem_univ i, sub_ne_zero.2 hi⟩
+  obtain ⟨j₁, -, hj₁⟩ := exists_pos_of_sum_zero_of_exists_nonzero w hw_sum hw_ne
+  obtain ⟨j₂, -, hj₂⟩ := exists_pos_of_sum_zero_of_exists_nonzero (s := univ) (-w)
+    (by simp only [Pi.neg_apply, sum_neg_distrib, hw_sum, neg_zero]) (by simpa using hw_ne)
+  have hs : ∀ j, w j ≠ 0 → s j := fun j hj => by_contra fun h => hj (hw_off j h)
+  have hs₁ := hs j₁ hj₁.ne'
+  have hs₂ := hs j₂ (by simp only [Pi.neg_apply, neg_pos] at hj₂; exact hj₂.ne)
+  simp only [Pi.neg_apply, neg_pos] at hj₂
+  -- On `s`, `|w i| < ∑ j, K i j * |w j|` since the terms at `j₁` and `j₂` have opposite signs.
+  have hlt : ∀ i, s i → |w i| < ∑ j : T, K i j * |w j| := fun i hi => by
+    rw [← congrFun hw_fix i, abs_lt]
+    simp only [mulVec, dotProduct]
+    rw [← sum_neg_distrib]
+    refine ⟨sum_lt_sum (fun j _ => ?_) ⟨j₁, mem_univ _, ?_⟩,
+      sum_lt_sum (fun j _ => ?_) ⟨j₂, mem_univ _, ?_⟩⟩
+    · nlinarith [neg_abs_le (w j), hnn i j]
+    · nlinarith [abs_of_pos hj₁, hpos i j₁ hi hs₁]
+    · exact mul_le_mul_of_nonneg_left (le_abs_self _) (hnn i j)
+    · nlinarith [abs_of_neg hj₂, hpos i j₂ hi hs₂]
+  have hcolw : ∑ i : T, ∑ j : T, K i j * |w j| = ∑ j : T, |w j| := by
     rw [sum_comm]
-    calc ∑ j : T, ∑ i : T, K i j * |w j|
-        = ∑ j : T, (∑ i : T, K i j) * |w j| := sum_congr rfl fun j _ => (sum_mul _ _ _).symm
-      _ = ∑ j : T, |w j| := sum_congr rfl fun j _ => by rw [hcol j, one_mul]
+    refine sum_congr rfl fun j _ => ?_
+    by_cases hj : s j
+    · rw [← sum_mul, hcol j hj, one_mul]
+    · simp [hw_off j hj]
+  have : ∑ i : T, |w i| < ∑ i : T, ∑ j : T, K i j * |w j| :=
+    sum_lt_sum (fun i _ => by
+      by_cases hi : s i
+      · exact (hlt i hi).le
+      · rw [hw_off i hi, abs_zero]
+        exact sum_nonneg fun j _ => mul_nonneg (hnn i j) (abs_nonneg _))
+      ⟨j₁, mem_univ _, hlt j₁ hs₁⟩
   linarith
 
 /-! ### §6.5.2 Bimatrix-to-Leontief exchange economy correspondence -/
@@ -510,166 +504,91 @@ omit [Fintype M] [Fintype N] in
     ∃ X : (M ⊕ N) → (M ⊕ N) → ℝ,
       (bimatrixLeontiefMarket G hA hB).toExchangeMarket.IsCompetitiveEquilibrium X π
 
-/-- Structural characterization of equilibrium price vectors `π` of `bimatrixLeontiefMarket`:
-defining `U i = π (inl i) / (B *ᵥ q) i` and `V j = π (inr j) / (p ᵥ* A) j` where `p = π ∘ inl` and
-`q = π ∘ inr`, both sides have strictly positive total price (`∑ p = ∑ q`), `(A *ᵥ V) i ≤ 1` with
-equality when `p i > 0`, and `(U ᵥ* B) j ≤ 1` with equality when `q j > 0`. -/
-private theorem bimatrixLeontiefMarket_equilibrium_equations [Nonempty M] [Nonempty N]
-    {G : BimatrixGame M N} {hA : ∀ i j, 0 < G.A i j} {hB : ∀ i j, 0 < G.B i j}
-    {X : (M ⊕ N) → (M ⊕ N) → ℝ} {π : M ⊕ N → ℝ}
-    (heq : (bimatrixLeontiefMarket G hA hB).toExchangeMarket.IsCompetitiveEquilibrium X π) :
-    let p : M → ℝ := π ∘ Sum.inl
-    let q : N → ℝ := π ∘ Sum.inr
-    let U : M → ℝ := fun i => p i / (G.B *ᵥ q) i
-    let V : N → ℝ := fun j => q j / (p ᵥ* G.A) j
-    (∀ i, 0 ≤ p i) ∧ (∀ j, 0 ≤ q j) ∧
-    (0 < ∑ i : M, p i) ∧ (0 < ∑ j : N, q j) ∧
-    (∀ i, 0 < (G.B *ᵥ q) i) ∧ (∀ j, 0 < (p ᵥ* G.A) j) ∧
-    (∀ i, (G.A *ᵥ V) i ≤ 1) ∧ (∀ i, 0 < p i → (G.A *ᵥ V) i = 1) ∧
-    (∀ j, (U ᵥ* G.B) j ≤ 1) ∧ (∀ j, 0 < q j → (U ᵥ* G.B) j = 1) ∧
-    (∑ i : M, p i = ∑ j : N, q j) := by
-  intro p q U V
+omit [Fintype M] [Fintype N] in
+/-- Every trader of `bimatrixLeontiefMarket` desires some good. -/
+private theorem bimatrixLeontiefMarket_exists_proportion_pos [Nonempty M] [Nonempty N]
+    (G : BimatrixGame M N) (hA : ∀ i j, 0 < G.A i j) (hB : ∀ i j, 0 < G.B i j) :
+    ∀ t, ∃ g, 0 < (bimatrixLeontiefMarket G hA hB).proportion t g
+  | Sum.inl i => ⟨Sum.inr (Classical.arbitrary N), hB i _⟩
+  | Sum.inr j => ⟨Sum.inl (Classical.arbitrary M), hA _ j⟩
+
+/-- Demand for good `inl i` when every trader `t` buys `W t` units of utility. -/
+private theorem bimatrixLeontiefMarket_sum_proportion_inl (G : BimatrixGame M N)
+    (hA : ∀ i j, 0 < G.A i j) (hB : ∀ i j, 0 < G.B i j) (W : M ⊕ N → ℝ) (i : M) :
+    ∑ t, W t * (bimatrixLeontiefMarket G hA hB).proportion t (Sum.inl i) =
+      (G.A *ᵥ (W ∘ Sum.inr)) i := by
+  simp [Fintype.sum_sum_type, mulVec, dotProduct, mul_comm]
+
+/-- Demand for good `inr j` when every trader `t` buys `W t` units of utility. -/
+private theorem bimatrixLeontiefMarket_sum_proportion_inr (G : BimatrixGame M N)
+    (hA : ∀ i j, 0 < G.A i j) (hB : ∀ i j, 0 < G.B i j) (W : M ⊕ N → ℝ) (j : N) :
+    ∑ t, W t * (bimatrixLeontiefMarket G hA hB).proportion t (Sum.inr j) =
+      ((W ∘ Sum.inl) ᵥ* G.B) j := by
+  simp [Fintype.sum_sum_type, vecMul, dotProduct]
+
+/-- **Characterization of equilibrium price vectors** `π` of `bimatrixLeontiefMarket`: writing
+`p = π ∘ inl`, `q = π ∘ inr`, `U i = p i / (B *ᵥ q) i` and `V j = q j / (p ᵥ* A) j` for the traders'
+utility levels, `π` supports a competitive equilibrium iff `π ≥ 0`, all unit-utility costs are
+positive, `(A *ᵥ V) i ≤ 1` with equality when `p i > 0`, and `(U ᵥ* B) j ≤ 1` with equality when
+`q j > 0`. The equilibrium allocation is `X t = W t • proportion t` at utility levels `W`. -/
+private theorem bimatrixLeontiefMarket_exists_isCompetitiveEquilibrium_iff
+    [Nonempty M] [Nonempty N] {G : BimatrixGame M N} {hA : ∀ i j, 0 < G.A i j}
+    {hB : ∀ i j, 0 < G.B i j} {π : M ⊕ N → ℝ} :
+    (∃ X, (bimatrixLeontiefMarket G hA hB).toExchangeMarket.IsCompetitiveEquilibrium X π) ↔
+      let p : M → ℝ := π ∘ Sum.inl
+      let q : N → ℝ := π ∘ Sum.inr
+      let U : M → ℝ := fun i => p i / (G.B *ᵥ q) i
+      let V : N → ℝ := fun j => q j / (p ᵥ* G.A) j
+      (∀ g, 0 ≤ π g) ∧ (∀ i, 0 < (G.B *ᵥ q) i) ∧ (∀ j, 0 < (p ᵥ* G.A) j) ∧
+        (∀ i, (G.A *ᵥ V) i ≤ 1 ∧ (0 < p i → (G.A *ᵥ V) i = 1)) ∧
+        (∀ j, (U ᵥ* G.B) j ≤ 1 ∧ (0 < q j → (U ᵥ* G.B) j = 1)) := by
   set E := bimatrixLeontiefMarket G hA hB
-  have hp_nn : ∀ i, 0 ≤ p i := fun i => heq.1 (Sum.inl i)
-  have hq_nn : ∀ j, 0 ≤ q j := fun j => heq.1 (Sum.inr j)
-  have hpos_inl : ∀ i : M, ∃ g : M ⊕ N, 0 < E.proportion (Sum.inl i) g := fun i =>
-    ⟨Sum.inr (Classical.arbitrary N), hB i _⟩
-  have hpos_inr : ∀ j : N, ∃ g : M ⊕ N, 0 < E.proportion (Sum.inr j) g := fun j =>
-    ⟨Sum.inl (Classical.arbitrary M), hA _ j⟩
-  have hcost_pos : ∀ t : M ⊕ N, (∃ g : M ⊕ N, 0 < E.proportion t g) →
-      0 < expenditure π (E.proportion t) := fun t hpos_t => by
-    have hnn : 0 ≤ expenditure π (E.proportion t) :=
-      expenditure_nonneg heq.1 (E.proportion_nonneg t)
-    have hne : expenditure π (E.proportion t) ≠ 0 := fun h0 => by
-      have hdem := heq.2.1 t
-      rw [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility,
-        bimatrixLeontiefMarket_income] at hdem
-      rw [demandSet_leontiefUtility_eq_empty_of_cost_zero (E.proportion_nonneg t)
-        hpos_t (heq.1 t) h0] at hdem
-      exact hdem
-    exact lt_of_le_of_ne hnn (Ne.symm hne)
-  have hcost_inl_pos : ∀ i : M, 0 < (G.B *ᵥ q) i := fun i => by
-    have hlt := hcost_pos (Sum.inl i) (hpos_inl i)
-    rwa [bimatrixLeontiefMarket_cost_inl] at hlt
-  have hcost_inr_pos : ∀ j : N, 0 < (p ᵥ* G.A) j := fun j => by
-    have hlt := hcost_pos (Sum.inr j) (hpos_inr j)
-    rwa [bimatrixLeontiefMarket_cost_inr] at hlt
-  have hp_sum_pos : 0 < ∑ i : M, p i := by
-    by_contra hnot
-    have hp0 : ∀ i, p i = 0 := fun i =>
-      (sum_eq_zero_iff_of_nonneg fun k _ => hp_nn k).1
-        (le_antisymm (not_lt.1 hnot) (sum_nonneg fun k _ => hp_nn k)) i (mem_univ i)
-    have h0 : (p ᵥ* G.A) (Classical.arbitrary N) = 0 := by
-      simp [vecMul, dotProduct, hp0]
-    linarith [hcost_inr_pos (Classical.arbitrary N)]
-  have hq_sum_pos : 0 < ∑ j : N, q j := by
-    by_contra hnot
-    have hq0 : ∀ j, q j = 0 := fun j =>
-      (sum_eq_zero_iff_of_nonneg fun k _ => hq_nn k).1
-        (le_antisymm (not_lt.1 hnot) (sum_nonneg fun k _ => hq_nn k)) j (mem_univ j)
-    have h0 : (G.B *ᵥ q) (Classical.arbitrary M) = 0 := by
-      simp [mulVec, dotProduct, hq0]
-    linarith [hcost_inl_pos (Classical.arbitrary M)]
-  have hdem_inl : ∀ i : M, X (Sum.inl i) ∈
-      demandSet (leontiefUtility (E.proportion (Sum.inl i))) π (p i) := fun i => by
-    have h := heq.2.1 (Sum.inl i)
-    rwa [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility,
-      bimatrixLeontiefMarket_income] at h
-  have hdem_inr : ∀ j : N, X (Sum.inr j) ∈
-      demandSet (leontiefUtility (E.proportion (Sum.inr j))) π (q j) := fun j => by
-    have h := heq.2.1 (Sum.inr j)
-    rwa [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility,
-      bimatrixLeontiefMarket_income] at h
-  have hX_nn : ∀ t g, 0 ≤ X t g := fun t g =>
-    (Market.mem_demandSet.1 ((ExchangeMarket.mem_demandSet _).1 (heq.2.1 t))).1.1 g
-  have hAV_le : ∀ i : M, (G.A *ᵥ V) i ≤ 1 := fun i => by
-    calc (G.A *ᵥ V) i
-        = ∑ j : N, V j * G.A i j := by
-            simp only [mulVec, dotProduct]; exact sum_congr rfl fun j _ => mul_comm _ _
-      _ ≤ ∑ j : N, X (Sum.inr j) (Sum.inl i) := sum_le_sum fun j _ => by
-            have h := ((mem_demandSet_leontiefUtility_iff (E.proportion_nonneg (Sum.inr j))
-              (hpos_inr j) heq.1 (hq_nn j)
-              (by rw [bimatrixLeontiefMarket_cost_inr]; exact hcost_inr_pos j)).1
-              (hdem_inr j)).2 (Sum.inl i) (hA i j)
-            dsimp only [E, V] at h ⊢
-            rw [bimatrixLeontiefMarket_cost_inr] at h
-            exact h
-      _ ≤ ∑ t : M ⊕ N, X t (Sum.inl i) := by
-            rw [Fintype.sum_sum_type]
-            exact le_add_of_nonneg_left (sum_nonneg fun k _ => hX_nn (Sum.inl k) (Sum.inl i))
-      _ ≤ 1 := by
-            have hclr := heq.2.2.1 (Sum.inl i)
-            rw [ExchangeMarket.excessDemand_eq, bimatrixLeontiefMarket_totalSupply,
-              sub_nonpos] at hclr
-            exact hclr
-  have hAV_eq : ∀ i : M, 0 < p i → (G.A *ᵥ V) i = 1 := fun i hpi => by
-    have hclr := heq.sum_eq_totalSupply_of_price_pos (g := Sum.inl i) hpi
-    rw [bimatrixLeontiefMarket_totalSupply, Fintype.sum_sum_type] at hclr
-    have h1 : ∀ k : M, X (Sum.inl k) (Sum.inl i) = 0 := fun k => by
-      have h := eq_proportion_of_mem_demandSet_leontiefUtility (E.proportion_nonneg (Sum.inl k))
-        (hpos_inl k) heq.1 (hp_nn k)
-        (by rw [bimatrixLeontiefMarket_cost_inl]; exact hcost_inl_pos k) (hdem_inl k) hpi
-      simpa only [E, bimatrixLeontiefMarket, mul_zero] using h
-    have h2 : ∀ j : N, X (Sum.inr j) (Sum.inl i) = V j * G.A i j := fun j => by
-      have h := eq_proportion_of_mem_demandSet_leontiefUtility (E.proportion_nonneg (Sum.inr j))
-        (hpos_inr j) heq.1 (hq_nn j)
-        (by rw [bimatrixLeontiefMarket_cost_inr]; exact hcost_inr_pos j) (hdem_inr j) hpi
-      dsimp only [E, V] at h ⊢
-      rw [bimatrixLeontiefMarket_cost_inr] at h
-      exact h
-    rw [sum_eq_zero fun k _ => h1 k, zero_add, sum_congr rfl fun j _ => h2 j] at hclr
-    simpa only [mulVec, dotProduct, mul_comm (G.A i _)] using hclr
-  have hUB_le : ∀ j : N, (U ᵥ* G.B) j ≤ 1 := fun j => by
-    calc (U ᵥ* G.B) j
-        = ∑ i : M, U i * G.B i j := rfl
-      _ ≤ ∑ i : M, X (Sum.inl i) (Sum.inr j) := sum_le_sum fun i _ => by
-            have h := ((mem_demandSet_leontiefUtility_iff (E.proportion_nonneg (Sum.inl i))
-              (hpos_inl i) heq.1 (hp_nn i)
-              (by rw [bimatrixLeontiefMarket_cost_inl]; exact hcost_inl_pos i)).1
-              (hdem_inl i)).2 (Sum.inr j) (hB i j)
-            dsimp only [E, U] at h ⊢
-            rw [bimatrixLeontiefMarket_cost_inl] at h
-            exact h
-      _ ≤ ∑ t : M ⊕ N, X t (Sum.inr j) := by
-            rw [Fintype.sum_sum_type]
-            exact le_add_of_nonneg_right (sum_nonneg fun k _ => hX_nn (Sum.inr k) (Sum.inr j))
-      _ ≤ 1 := by
-            have hclr := heq.2.2.1 (Sum.inr j)
-            rw [ExchangeMarket.excessDemand_eq, bimatrixLeontiefMarket_totalSupply,
-              sub_nonpos] at hclr
-            exact hclr
-  have hUB_eq : ∀ j : N, 0 < q j → (U ᵥ* G.B) j = 1 := fun j hqj => by
-    have hclr := heq.sum_eq_totalSupply_of_price_pos (g := Sum.inr j) hqj
-    rw [bimatrixLeontiefMarket_totalSupply, Fintype.sum_sum_type] at hclr
-    have h1 : ∀ i : M, X (Sum.inl i) (Sum.inr j) = U i * G.B i j := fun i => by
-      have h := eq_proportion_of_mem_demandSet_leontiefUtility (E.proportion_nonneg (Sum.inl i))
-        (hpos_inl i) heq.1 (hp_nn i)
-        (by rw [bimatrixLeontiefMarket_cost_inl]; exact hcost_inl_pos i) (hdem_inl i) hqj
-      dsimp only [E, U] at h ⊢
-      rw [bimatrixLeontiefMarket_cost_inl] at h
-      exact h
-    have h2 : ∀ k : N, X (Sum.inr k) (Sum.inr j) = 0 := fun k => by
-      have h := eq_proportion_of_mem_demandSet_leontiefUtility (E.proportion_nonneg (Sum.inr k))
-        (hpos_inr k) heq.1 (hq_nn k)
-        (by rw [bimatrixLeontiefMarket_cost_inr]; exact hcost_inr_pos k) (hdem_inr k) hqj
-      simpa only [E, bimatrixLeontiefMarket, mul_zero] using h
-    rw [sum_eq_zero fun k _ => h2 k, add_zero, sum_congr rfl fun i _ => h1 i] at hclr
-    exact hclr
-  have hsum_pq : ∑ i : M, p i = ∑ j : N, q j := by
-    have hp_eq : ∀ i : M, p i = U i * (G.B *ᵥ q) i := fun i =>
-      (div_mul_cancel₀ (p i) (hcost_inl_pos i).ne').symm
-    calc ∑ i : M, p i
-        = ∑ i : M, U i * (G.B *ᵥ q) i := sum_congr rfl fun i _ => hp_eq i
-      _ = ∑ j : N, (U ᵥ* G.B) j * q j := by
-            simp only [mulVec, vecMul, dotProduct, mul_sum, sum_mul]
-            rw [sum_comm]
-            exact sum_congr rfl fun j _ => sum_congr rfl fun i _ => by ring
-      _ = ∑ j : N, q j := sum_congr rfl fun j _ => by
-            rcases (hq_nn j).eq_or_lt with hq0 | hqpos
-            · simp [← hq0]
-            · rw [hUB_eq j hqpos, one_mul]
-  exact ⟨hp_nn, hq_nn, hp_sum_pos, hq_sum_pos, hcost_inl_pos, hcost_inr_pos,
-    hAV_le, hAV_eq, hUB_le, hUB_eq, hsum_pq⟩
+  -- Uniformly in the trader `t`, with cost `c t` and utility level `W t = π t / c t`.
+  set c : M ⊕ N → ℝ := fun t => expenditure π (E.proportion t) with hc_def
+  set W : M ⊕ N → ℝ := fun t => π t / c t with hW_def
+  have hpos := bimatrixLeontiefMarket_exists_proportion_pos G hA hB
+  have hdem : ∀ b t, b ∈ E.toExchangeMarket.demandSet π t ↔
+      b ∈ demandSet (leontiefUtility (E.proportion t)) π (π t) := fun b t => by
+    rw [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility, bimatrixLeontiefMarket_income]
+  have hexcess : ∀ (X : M ⊕ N → M ⊕ N → ℝ) g,
+      E.toExchangeMarket.excessDemand X g = ∑ t, X t g - 1 := fun X g => by
+    rw [ExchangeMarket.excessDemand_eq, bimatrixLeontiefMarket_totalSupply]
+  have key : (∃ X, E.toExchangeMarket.IsCompetitiveEquilibrium X π) ↔
+      (∀ g, 0 ≤ π g) ∧ (∀ t, 0 < c t) ∧
+        ∀ g, ∑ t, W t * E.proportion t g ≤ 1 ∧ (0 < π g → ∑ t, W t * E.proportion t g = 1) := by
+    constructor
+    · rintro ⟨X, hπ, hX, hle, hcomp⟩
+      have hc : ∀ t, 0 < c t := fun t =>
+        (expenditure_nonneg hπ (E.proportion_nonneg t)).lt_of_ne' fun h0 => by
+          simpa [demandSet_leontiefUtility_eq_empty_of_cost_zero (E.proportion_nonneg t) (hpos t)
+            (hπ t) h0] using (hdem _ _).1 (hX t)
+      have hXdem := fun t => (hdem _ _).1 (hX t)
+      refine ⟨hπ, hc, fun g => ⟨?_, fun hg => ?_⟩⟩
+      · calc ∑ t, W t * E.proportion t g ≤ ∑ t, X t g := sum_le_sum fun t _ =>
+              mul_le_of_mem_demandSet_leontiefUtility (E.proportion_nonneg t) (hpos t) hπ (hπ t)
+                (hc t) (hXdem t) g
+          _ ≤ 1 := by linarith [hexcess X g, hle g]
+      · have h1 := (mul_eq_zero.1 (hcomp g)).resolve_left hg.ne'
+        rw [hexcess, sub_eq_zero] at h1
+        rw [← h1]
+        exact sum_congr rfl fun t _ => (eq_proportion_of_mem_demandSet_leontiefUtility
+          (E.proportion_nonneg t) (hpos t) hπ (hπ t) (hc t) (hXdem t) hg).symm
+    · rintro ⟨hπ, hc, hW⟩
+      refine ⟨fun t => W t • E.proportion t, hπ, fun t => (hdem _ _).2 ?_, fun g => ?_, fun g => ?_⟩
+      · rw [mem_demandSet_leontiefUtility_iff (E.proportion_nonneg t) (hpos t) hπ (hπ t) (hc t)]
+        refine ⟨⟨fun g => mul_nonneg (div_nonneg (hπ t) (hc t).le) (E.proportion_nonneg t g), ?_⟩,
+          fun g _ => le_rfl⟩
+        rw [expenditure_smul_right, div_mul_cancel₀ _ (hc t).ne']
+      · simp only [hexcess, Pi.smul_apply, smul_eq_mul]; linarith [(hW g).1]
+      · simp only [hexcess, Pi.smul_apply, smul_eq_mul]
+        rcases (hπ g).eq_or_lt with h | h
+        · rw [← h, zero_mul]
+        · rw [(hW g).2 h, sub_self, mul_zero]
+  rw [key]
+  simp only [E, Sum.forall, hW_def, hc_def, bimatrixLeontiefMarket_sum_proportion_inl,
+    bimatrixLeontiefMarket_sum_proportion_inr, bimatrixLeontiefMarket_cost_inl,
+    bimatrixLeontiefMarket_cost_inr, Function.comp_def, forall_and]
+  tauto
 
 /-- Explicit mixed-strategy profile extracted from an equilibrium price vector `π` of
 `bimatrixLeontiefMarket`: normalize the Leontief equilibrium utility profiles
@@ -688,41 +607,51 @@ theorem bimatrixLeontiefMarket_isNash_of_equilibriumPrice [Nonempty M] [Nonempty
     {X : (M ⊕ N) → (M ⊕ N) → ℝ} {π : M ⊕ N → ℝ}
     (heq : (bimatrixLeontiefMarket G hA hB).toExchangeMarket.IsCompetitiveEquilibrium X π) :
     G.IsNash (bimatrixLeontiefToStrategy G π).1 (bimatrixLeontiefToStrategy G π).2 := by
-  obtain ⟨hp_nn, hq_nn, hp_sum_pos, hq_sum_pos, hcost_inl, hcost_inr,
-    hAV_le, hAV_eq, hUB_le, hUB_eq, _⟩ := bimatrixLeontiefMarket_equilibrium_equations heq
+  obtain ⟨hπ, hcost_inl, hcost_inr, hAV, hUB⟩ :=
+    bimatrixLeontiefMarket_exists_isCompetitiveEquilibrium_iff.1 ⟨X, heq⟩
   set p : M → ℝ := π ∘ Sum.inl
   set q : N → ℝ := π ∘ Sum.inr
   set U : M → ℝ := fun i => p i / (G.B *ᵥ q) i
   set V : N → ℝ := fun j => q j / (p ᵥ* G.A) j
-  have hU_nn : ∀ i, 0 ≤ U i := fun i => div_nonneg (hp_nn i) (hcost_inl i).le
-  have hV_nn : ∀ j, 0 ≤ V j := fun j => div_nonneg (hq_nn j) (hcost_inr j).le
-  have hU_pos : 0 < ∑ i : M, U i := by
-    obtain ⟨i₀, -, hi₀⟩ := Finset.exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ)) (g := p)
-      (by simpa only [sum_const_zero] using hp_sum_pos)
-    exact (sum_pos_iff_of_nonneg fun i _ => hU_nn i).2 ⟨i₀, mem_univ i₀, div_pos hi₀ (hcost_inl i₀)⟩
-  have hV_pos : 0 < ∑ j : N, V j := by
-    obtain ⟨j₀, -, hj₀⟩ := Finset.exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ)) (g := q)
-      (by simpa only [sum_const_zero] using hq_sum_pos)
-    exact (sum_pos_iff_of_nonneg fun j _ => hV_nn j).2 ⟨j₀, mem_univ j₀, div_pos hj₀ (hcost_inr j₀)⟩
-  have hU_ne : U ≠ 0 := fun h0 => by simp [h0] at hU_pos
-  have hV_ne : V ≠ 0 := fun h0 => by simp [h0] at hV_pos
-  have hx_ms : IsMixedStrategy ((∑ i : M, U i)⁻¹ • U) := isMixedStrategy_inv_sum_smul hU_nn hU_ne
-  have hy_ms : IsMixedStrategy ((∑ j : N, V j)⁻¹ • V) := isMixedStrategy_inv_sum_smul hV_nn hV_ne
+  have hU_nn : ∀ i, 0 ≤ U i := fun i => div_nonneg (hπ _) (hcost_inl i).le
+  have hV_nn : ∀ j, 0 ≤ V j := fun j => div_nonneg (hπ _) (hcost_inr j).le
+  -- `U = 0` would force `p = 0`, hence a zero cost `p ᵥ* A`; symmetrically for `V`.
+  have hU_ne : U ≠ 0 := fun h => (hcost_inr (Classical.arbitrary N)).ne' <| by
+    have hp0 (i : M) : p i = 0 := (div_eq_zero_iff.1 (congrFun h i)).resolve_right (hcost_inl i).ne'
+    simp [vecMul, dotProduct, hp0]
+  have hV_ne : V ≠ 0 := fun h => (hcost_inl (Classical.arbitrary M)).ne' <| by
+    have hq0 (j : N) : q j = 0 := (div_eq_zero_iff.1 (congrFun h j)).resolve_right (hcost_inr j).ne'
+    simp [mulVec, dotProduct, hq0]
+  have hU_inv : 0 ≤ (∑ i : M, U i)⁻¹ := inv_nonneg.2 (sum_nonneg fun i _ => hU_nn i)
+  have hV_inv : 0 ≤ (∑ j : N, V j)⁻¹ := inv_nonneg.2 (sum_nonneg fun j _ => hV_nn j)
   rw [BimatrixGame.isNash_iff, BimatrixGame.isBestResponse₁_iff, BimatrixGame.isBestResponse₂_iff]
-  refine ⟨⟨hx_ms, fun i hi => BimatrixGame.isPureBestResponse₁_iff.2 fun i' => ?_⟩,
-    ⟨hy_ms, fun j hj => BimatrixGame.isPureBestResponse₂_iff.2 fun j' => ?_⟩⟩
-  · have hUi : 0 < U i := pos_of_mul_pos_right hi (inv_pos.2 hU_pos).le
-    have hpi : 0 < p i := (div_pos_iff_of_pos_right (hcost_inl i)).1 hUi
+  refine ⟨⟨isMixedStrategy_inv_sum_smul hU_nn hU_ne,
+      fun i hi => BimatrixGame.isPureBestResponse₁_iff.2 fun i' => ?_⟩,
+    ⟨isMixedStrategy_inv_sum_smul hV_nn hV_ne,
+      fun j hj => BimatrixGame.isPureBestResponse₂_iff.2 fun j' => ?_⟩⟩
+  · have hpi : 0 < p i :=
+      (div_pos_iff_of_pos_right (hcost_inl i)).1 (pos_of_mul_pos_right hi hU_inv)
     change (G.A *ᵥ ((∑ j : N, V j)⁻¹ • V)) i' ≤ (G.A *ᵥ ((∑ j : N, V j)⁻¹ • V)) i
     simp only [mulVec_smul, Pi.smul_apply, smul_eq_mul]
-    rw [hAV_eq i hpi]
-    exact mul_le_mul_of_nonneg_left (hAV_le i') (inv_pos.2 hV_pos).le
-  · have hVj : 0 < V j := pos_of_mul_pos_right hj (inv_pos.2 hV_pos).le
-    have hqj : 0 < q j := (div_pos_iff_of_pos_right (hcost_inr j)).1 hVj
+    rw [(hAV i).2 hpi]
+    exact mul_le_mul_of_nonneg_left (hAV i').1 hV_inv
+  · have hqj : 0 < q j :=
+      (div_pos_iff_of_pos_right (hcost_inr j)).1 (pos_of_mul_pos_right hj hV_inv)
     change (((∑ i : M, U i)⁻¹ • U) ᵥ* G.B) j' ≤ (((∑ i : M, U i)⁻¹ • U) ᵥ* G.B) j
     simp only [smul_vecMul, Pi.smul_apply, smul_eq_mul]
-    rw [hUB_eq j hqj]
-    exact mul_le_mul_of_nonneg_left (hUB_le j') (inv_pos.2 hU_pos).le
+    rw [(hUB j).2 hqj]
+    exact mul_le_mul_of_nonneg_left (hUB j').1 hU_inv
+
+/-- If `x = (∑ i, u i)⁻¹ • u` is a mixed strategy and `(u ᵥ* C) j = 1` on the support of a mixed
+strategy `y`, then `u = (y ⬝ᵥ (x ᵥ* C))⁻¹ • x`: the scale of `u` is the inverse of the expected
+payoff `y ⬝ᵥ (x ᵥ* C)`. -/
+private theorem eq_inv_dotProduct_smul_of_inv_sum_smul_eq {M N : Type*} [Fintype M] [Fintype N]
+    {C : Matrix M N ℝ} {u x : M → ℝ} {y : N → ℝ} (hx : (∑ i, u i)⁻¹ • u = x)
+    (hx_ms : IsMixedStrategy x) (hy : IsMixedStrategy y) (h1 : ∀ j, 0 < y j → (u ᵥ* C) j = 1) :
+    u = (y ⬝ᵥ (x ᵥ* C))⁻¹ • x := by
+  have ha : ∑ i, u i ≠ 0 := fun h => hx_ms.ne_zero (by rw [← hx, h, _root_.inv_zero, zero_smul])
+  rw [← hx, smul_vecMul, dotProduct_smul, hy.dotProduct_eq_of_forall_pos h1, smul_eq_mul, mul_one,
+    inv_inv, smul_smul, mul_inv_cancel₀ ha, one_smul]
 
 /-- **Bimatrix Nash equilibrium → Unique normalized market equilibrium price**
 ([CodenottiVaradarajan2007], Section 6.5.2, p. 152): every mixed Nash equilibrium `(x, y)` of a
@@ -735,412 +664,152 @@ theorem bimatrixLeontiefMarket_existsUnique_equilibriumPrice_of_isNash [Nonempty
     ∃! π : M ⊕ N → ℝ,
       IsBimatrixLeontiefEquilibriumPrice G hA hB π ∧
         bimatrixLeontiefToStrategy G π = (x, y) := by
-  classical
   obtain ⟨hbr1, hbr2⟩ := BimatrixGame.isNash_iff.1 hnash
   have hx_ms : IsMixedStrategy x := hbr1.isMixedStrategy
   have hy_ms : IsMixedStrategy y := hbr2.isMixedStrategy
-  set v₁ : ℝ := G.payoff₁ x y
-  set v₂ : ℝ := G.payoff₂ x y
-  have hv₁ : 0 < v₁ := G.payoff₁_pos hA hx_ms hy_ms
-  have hv₂ : 0 < v₂ := G.payoff₂_pos hB hx_ms hy_ms
-  let U : M → ℝ := v₂⁻¹ • x
-  let V : N → ℝ := v₁⁻¹ • y
-  have hU_nn : ∀ i, 0 ≤ U i := fun i => mul_nonneg (inv_pos.2 hv₂).le (hx_ms.nonneg i)
-  have hV_nn : ∀ j, 0 ≤ V j := fun j => mul_nonneg (inv_pos.2 hv₁).le (hy_ms.nonneg j)
-  have hAV_le : ∀ i, (G.A *ᵥ V) i ≤ 1 := fun i => by
+  have hv₁ : 0 < G.payoff₁ x y := G.payoff₁_pos hA hx_ms hy_ms
+  have hv₂ : 0 < G.payoff₂ x y := G.payoff₂_pos hB hx_ms hy_ms
+  -- The equilibrium utility levels are the payoff-scaled strategies `U = v₂⁻¹ • x`, `V = v₁⁻¹ • y`.
+  set U : M → ℝ := (G.payoff₂ x y)⁻¹ • x with hU_def
+  set V : N → ℝ := (G.payoff₁ x y)⁻¹ • y with hV_def
+  have hU_pos (i : M) : 0 < U i ↔ 0 < x i := smul_pos_iff_of_pos_left (inv_pos.2 hv₂)
+  have hV_pos (j : N) : 0 < V j ↔ 0 < y j := smul_pos_iff_of_pos_left (inv_pos.2 hv₁)
+  have hU_nn (i : M) : 0 ≤ U i := smul_nonneg (inv_pos.2 hv₂).le (hx_ms.nonneg i)
+  have hV_nn (j : N) : 0 ≤ V j := smul_nonneg (inv_pos.2 hv₁).le (hy_ms.nonneg j)
+  have hAV (i : M) : (G.A *ᵥ V) i ≤ 1 ∧ (0 < x i → (G.A *ᵥ V) i = 1) := by
     simp only [V, mulVec_smul, Pi.smul_apply, smul_eq_mul]
-    exact (inv_mul_le_iff₀ hv₁).2 (by simpa only [mul_one] using hbr1.le_payoff₁ i)
-  have hAV_eq : ∀ i, 0 < x i → (G.A *ᵥ V) i = 1 := fun i hi => by
-    simp only [V, mulVec_smul, Pi.smul_apply, smul_eq_mul]
-    rw [← hbr1.payoff₁_eq_of_pos hi]
-    exact inv_mul_cancel₀ hv₁.ne'
-  have hUB_le : ∀ j, (U ᵥ* G.B) j ≤ 1 := fun j => by
+    refine ⟨(inv_mul_le_iff₀ hv₁).2 (by simpa only [mul_one] using hbr1.le_payoff₁ i), fun hi => ?_⟩
+    rw [← hbr1.payoff₁_eq_of_pos hi, inv_mul_cancel₀ hv₁.ne']
+  have hUB (j : N) : (U ᵥ* G.B) j ≤ 1 ∧ (0 < y j → (U ᵥ* G.B) j = 1) := by
     simp only [U, smul_vecMul, Pi.smul_apply, smul_eq_mul]
-    exact (inv_mul_le_iff₀ hv₂).2 (by simpa only [mul_one] using hbr2.le_payoff₂ j)
-  have hUB_eq : ∀ j, 0 < y j → (U ᵥ* G.B) j = 1 := fun j hj => by
-    simp only [U, smul_vecMul, Pi.smul_apply, smul_eq_mul]
-    rw [← hbr2.payoff₂_eq_of_pos hj]
-    exact inv_mul_cancel₀ hv₂.ne'
-  -- Restrict to the nonempty supports `S = {i | 0 < x i}` and `T = {j | 0 < y j}`.
-  let S : Finset M := univ.filter fun i => 0 < x i
-  let T : Finset N := univ.filter fun j => 0 < y j
-  have hS_ne : S.Nonempty := by
-    obtain ⟨i, hi⟩ := hx_ms.exists_pos
-    exact ⟨i, mem_filter.2 ⟨mem_univ i, hi⟩⟩
-  have hT_ne : T.Nonempty := by
-    obtain ⟨j, hj⟩ := hy_ms.exists_pos
-    exact ⟨j, mem_filter.2 ⟨mem_univ j, hj⟩⟩
-  have : Nonempty S := hS_ne.coe_sort
-  have : Nonempty T := hT_ne.coe_sort
-  -- Define strictly positive column-stochastic matrices `P : Matrix S T ℝ`, `Q : Matrix T S ℝ`.
-  let P : Matrix S T ℝ := Matrix.of fun i j => U i.val * G.B i.val j.val
-  let Q : Matrix T S ℝ := Matrix.of fun j i => V j.val * G.A i.val j.val
-  have hP_pos : ∀ i j, 0 < P i j := fun i j =>
-    mul_pos (mul_pos (inv_pos.2 hv₂) (mem_filter.1 i.property).2) (hB i.val j.val)
-  have hQ_pos : ∀ j i, 0 < Q j i := fun j i =>
-    mul_pos (mul_pos (inv_pos.2 hv₁) (mem_filter.1 j.property).2) (hA i.val j.val)
-  have hP_col : ∀ j : T, ∑ i : S, P i j = 1 := fun j => by
-    calc ∑ i : S, U i.val * G.B i.val j.val
-        = ∑ i ∈ S, U i * G.B i j.val := sum_coe_sort S fun i => U i * G.B i j.val
-      _ = ∑ i : M, U i * G.B i j.val := sum_subset (subset_univ S) fun i _ hi => by
-            have hx0 : x i = 0 := le_antisymm (not_lt.1 fun h => hi (mem_filter.2 ⟨mem_univ i, h⟩))
-              (hx_ms.nonneg i)
-            simp [U, hx0]
-      _ = (U ᵥ* G.B) j.val := rfl
-      _ = 1 := hUB_eq j.val (mem_filter.1 j.property).2
-  have hQ_col : ∀ i : S, ∑ j : T, Q j i = 1 := fun i => by
-    calc ∑ j : T, V j.val * G.A i.val j.val
-        = ∑ j ∈ T, V j * G.A i.val j := sum_coe_sort T fun j => V j * G.A i.val j
-      _ = ∑ j : N, V j * G.A i.val j := sum_subset (subset_univ T) fun j _ hj => by
-            have hy0 : y j = 0 := le_antisymm (not_lt.1 fun h => hj (mem_filter.2 ⟨mem_univ j, h⟩))
-              (hy_ms.nonneg j)
-            simp [V, hy0]
-      _ = (G.A *ᵥ V) i.val := by
-            simp only [mulVec, dotProduct]; exact sum_congr rfl fun j _ => mul_comm _ _
-      _ = 1 := hAV_eq i.val (mem_filter.1 i.property).2
-  let K : Matrix T T ℝ := Q * P
-  have hK_pos : ∀ j₁ j₂ : T, 0 < K j₁ j₂ := fun j₁ j₂ =>
-    sum_pos (fun i _ => mul_pos (hQ_pos j₁ i) (hP_pos i j₂)) univ_nonempty
-  have hK_col : ∀ j₂ : T, ∑ j₁ : T, K j₁ j₂ = 1 := fun j₂ => by
-    have hent : ∀ j₁ : T, K j₁ j₂ = ∑ i : S, Q j₁ i * P i j₂ := fun j₁ => Matrix.mul_apply
-    simp_rw [hent]
-    rw [sum_comm]
-    calc ∑ i : S, ∑ j₁ : T, Q j₁ i * P i j₂
-        = ∑ i : S, (∑ j₁ : T, Q j₁ i) * P i j₂ := sum_congr rfl fun i _ => (sum_mul _ _ _).symm
-      _ = ∑ i : S, P i j₂ := sum_congr rfl fun i _ => by rw [hQ_col i, one_mul]
-      _ = 1 := hP_col j₂
-  obtain ⟨qT, ⟨hqT_nn, hqT_sum, hqT_fix⟩, hqT_uniq⟩ :=
-    existsUnique_stationary_of_pos_colStochastic hK_pos hK_col
-  -- Construct normalized prices `p, q` with `∑ p = ∑ q = 1/2`.
-  let pS : S → ℝ := P *ᵥ qT
-  have hpS_nn : ∀ i : S, 0 ≤ pS i := fun i =>
-    sum_nonneg fun j _ => mul_nonneg (hP_pos i j).le (hqT_nn j)
-  have hpS_sum : ∑ i : S, pS i = 1 := by
-    simp only [pS, mulVec, dotProduct]
-    rw [sum_comm]
-    calc ∑ j : T, ∑ i : S, P i j * qT j
-        = ∑ j : T, (∑ i : S, P i j) * qT j := sum_congr rfl fun j _ => (sum_mul _ _ _).symm
-      _ = ∑ j : T, qT j := sum_congr rfl fun j _ => by rw [hP_col j, one_mul]
-      _ = 1 := hqT_sum
-  have hQpS : Q *ᵥ pS = qT := by
-    dsimp only [pS]
-    rw [mulVec_mulVec]
-    exact hqT_fix
-  let p : M → ℝ := fun i => if h : i ∈ S then (1 / 2) * pS ⟨i, h⟩ else 0
-  let q : N → ℝ := fun j => if h : j ∈ T then (1 / 2) * qT ⟨j, h⟩ else 0
-  let π : M ⊕ N → ℝ := Sum.elim p q
-  have hp_nn : ∀ i, 0 ≤ p i := fun i => by
-    dsimp only [p]; split_ifs with h
-    · exact mul_nonneg (by norm_num) (hpS_nn ⟨i, h⟩)
-    · exact le_rfl
-  have hq_nn : ∀ j, 0 ≤ q j := fun j => by
-    dsimp only [q]; split_ifs with h
-    · exact mul_nonneg (by norm_num) (hqT_nn ⟨j, h⟩)
-    · exact le_rfl
-  have hsum_p : ∑ i : M, p i = 1 / 2 := by
-    calc ∑ i : M, p i = ∑ i ∈ S, p i :=
-            (sum_subset (subset_univ S) fun i _ hi => by simp [p, hi]).symm
-      _ = ∑ i : S, (1 / 2) * pS i := by
-            rw [← sum_coe_sort S p]; exact sum_congr rfl fun i _ => by simp [p, i.property]
-      _ = 1 / 2 := by rw [← mul_sum, hpS_sum, mul_one]
-  have hsum_q : ∑ j : N, q j = 1 / 2 := by
-    calc ∑ j : N, q j = ∑ j ∈ T, q j :=
-            (sum_subset (subset_univ T) fun j _ hj => by simp [q, hj]).symm
-      _ = ∑ j : T, (1 / 2) * qT j := by
-            rw [← sum_coe_sort T q]; exact sum_congr rfl fun j _ => by simp [q, j.property]
-      _ = 1 / 2 := by rw [← mul_sum, hqT_sum, mul_one]
-  have hπ_sum : ∑ g : M ⊕ N, π g = 1 := by
-    rw [Fintype.sum_sum_type]
-    simp only [π, Sum.elim_inl, Sum.elim_inr, hsum_p, hsum_q]
-    norm_num
-  have hcost_inl_pos : ∀ i : M, 0 < (G.B *ᵥ q) i := fun i => by
-    have hq_pos : ∃ j : N, 0 < q j := by
-      obtain ⟨j, -, hj⟩ := Finset.exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ)) (g := q)
-        (by rw [sum_const_zero, hsum_q]; norm_num)
-      exact ⟨j, hj⟩
-    obtain ⟨j₀, hj₀⟩ := hq_pos
-    exact (sum_pos_iff_of_nonneg fun j _ => mul_nonneg (hB i j).le (hq_nn j)).2
-      ⟨j₀, mem_univ j₀, mul_pos (hB i j₀) hj₀⟩
-  have hcost_inr_pos : ∀ j : N, 0 < (p ᵥ* G.A) j := fun j => by
-    have hp_pos : ∃ i : M, 0 < p i := by
-      obtain ⟨i, -, hi⟩ := Finset.exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ)) (g := p)
-        (by rw [sum_const_zero, hsum_p]; norm_num)
-      exact ⟨i, hi⟩
-    obtain ⟨i₀, hi₀⟩ := hp_pos
-    exact (sum_pos_iff_of_nonneg fun i _ => mul_nonneg (hp_nn i) (hA i j).le).2
-      ⟨i₀, mem_univ i₀, mul_pos hi₀ (hA i₀ j)⟩
-  have hp_eq_U : ∀ i : M, p i = U i * (G.B *ᵥ q) i := fun i => by
-    by_cases hi : i ∈ S
-    · simp only [p, hi, ↓reduceDIte, pS, mulVec, dotProduct]
-      calc (1 / 2 : ℝ) * ∑ j : T, P ⟨i, hi⟩ j * qT j
-          = ∑ j : T, U i * G.B i j.val * ((1 / 2 : ℝ) * qT j) := by
-              rw [mul_sum]
-              exact sum_congr rfl fun j _ => by dsimp only [P, Matrix.of_apply]; ring
-        _ = ∑ j ∈ T, U i * G.B i j * q j := by
-              rw [← sum_coe_sort T fun j => U i * G.B i j * q j]
-              exact sum_congr rfl fun j _ => by simp [q, j.property]
-        _ = ∑ j : N, U i * G.B i j * q j := sum_subset (subset_univ T) fun j _ hj => by
-              simp [q, hj]
-        _ = U i * ∑ j : N, G.B i j * q j := by
-              rw [mul_sum]; exact sum_congr rfl fun j _ => by ring
-    · have hx0 : x i = 0 := le_antisymm (not_lt.1 fun h => hi (mem_filter.2 ⟨mem_univ i, h⟩))
-        (hx_ms.nonneg i)
-      simp [p, hi, U, hx0]
-  have hq_eq_V : ∀ j : N, q j = V j * (p ᵥ* G.A) j := fun j => by
-    by_cases hj : j ∈ T
-    · have hqj_eq := congrFun hQpS ⟨j, hj⟩
-      simp only [q, hj, ↓reduceDIte, ← hqj_eq, mulVec, dotProduct]
-      calc (1 / 2 : ℝ) * ∑ i : S, Q ⟨j, hj⟩ i * pS i
-          = ∑ i : S, V j * ((1 / 2 : ℝ) * pS i * G.A i.val j) := by
-              rw [mul_sum]
-              exact sum_congr rfl fun i _ => by dsimp only [Q, Matrix.of_apply]; ring
-        _ = ∑ i ∈ S, V j * (p i * G.A i j) := by
-              rw [← sum_coe_sort S fun i => V j * (p i * G.A i j)]
-              exact sum_congr rfl fun i _ => by simp [p, i.property]
-        _ = ∑ i : M, V j * (p i * G.A i j) := sum_subset (subset_univ S) fun i _ hi => by
-              simp [p, hi]
-        _ = V j * ∑ i : M, p i * G.A i j := (mul_sum _ _ _).symm
-    · have hy0 : y j = 0 := le_antisymm (not_lt.1 fun h => hj (mem_filter.2 ⟨mem_univ j, h⟩))
-        (hy_ms.nonneg j)
-      simp [q, hj, V, hy0]
-  -- Explicit competitive equilibrium allocation `X`.
-  set E := bimatrixLeontiefMarket G hA hB
-  let X : (M ⊕ N) → (M ⊕ N) → ℝ := fun t g => Sum.elim U V t * E.proportion t g
-  have hEq : E.toExchangeMarket.IsCompetitiveEquilibrium X π := by
-    have hπ_nn : ∀ g, 0 ≤ π g := fun g => by
-      cases g with | inl i => exact hp_nn i | inr j => exact hq_nn j
-    refine ⟨hπ_nn, fun t => ?_, fun g => ?_, fun g => ?_⟩
-    · cases t with
-      | inl i =>
-        rw [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility, bimatrixLeontiefMarket_income]
-        dsimp only [π, Sum.elim_inl]
-        have hcost : 0 < expenditure π (E.proportion (Sum.inl i)) := by
-          rw [bimatrixLeontiefMarket_cost_inl]; exact hcost_inl_pos i
-        rw [mem_demandSet_leontiefUtility_iff (E.proportion_nonneg (Sum.inl i))
-          ⟨Sum.inr (Classical.arbitrary N), hB i _⟩ hπ_nn (hp_nn i) hcost]
-        have hUi_eq : p i / expenditure π (E.proportion (Sum.inl i)) = U i := by
-          rw [bimatrixLeontiefMarket_cost_inl]
-          exact (div_eq_iff (hcost_inl_pos i).ne').2 (hp_eq_U i)
-        refine ⟨⟨fun g => mul_nonneg (hU_nn i) (E.proportion_nonneg (Sum.inl i) g), ?_⟩,
-          fun g _ => by simp only [X, Sum.elim_inl, hUi_eq]; exact le_rfl⟩
-        have hX_eq : X (Sum.inl i) = U i • E.proportion (Sum.inl i) := rfl
-        rw [hX_eq, expenditure_smul_right, bimatrixLeontiefMarket_cost_inl]
-        exact (hp_eq_U i).ge
-      | inr j =>
-        rw [ExchangeMarket.mem_demandSet, E.toExchangeMarket_utility, bimatrixLeontiefMarket_income]
-        dsimp only [π, Sum.elim_inr]
-        have hcost : 0 < expenditure π (E.proportion (Sum.inr j)) := by
-          rw [bimatrixLeontiefMarket_cost_inr]; exact hcost_inr_pos j
-        rw [mem_demandSet_leontiefUtility_iff (E.proportion_nonneg (Sum.inr j))
-          ⟨Sum.inl (Classical.arbitrary M), hA _ j⟩ hπ_nn (hq_nn j) hcost]
-        have hVj_eq : q j / expenditure π (E.proportion (Sum.inr j)) = V j := by
-          rw [bimatrixLeontiefMarket_cost_inr]
-          exact (div_eq_iff (hcost_inr_pos j).ne').2 (hq_eq_V j)
-        refine ⟨⟨fun g => mul_nonneg (hV_nn j) (E.proportion_nonneg (Sum.inr j) g), ?_⟩,
-          fun g _ => by simp only [X, Sum.elim_inr, hVj_eq]; exact le_rfl⟩
-        have hX_eq : X (Sum.inr j) = V j • E.proportion (Sum.inr j) := rfl
-        rw [hX_eq, expenditure_smul_right, bimatrixLeontiefMarket_cost_inr]
-        exact (hq_eq_V j).ge
-    · rw [ExchangeMarket.excessDemand_eq, bimatrixLeontiefMarket_totalSupply, sub_nonpos,
-        Fintype.sum_sum_type]
-      cases g with
-      | inl i =>
-        simp only [X, Sum.elim_inr, E, bimatrixLeontiefMarket, mul_zero,
-          sum_const_zero, zero_add]
-        simpa only [mulVec, dotProduct, mul_comm (G.A i _)] using hAV_le i
-      | inr j =>
-        simp only [X, Sum.elim_inl, E, bimatrixLeontiefMarket, mul_zero,
-          sum_const_zero, add_zero]
-        exact hUB_le j
-    · rw [ExchangeMarket.excessDemand_eq, bimatrixLeontiefMarket_totalSupply, Fintype.sum_sum_type]
-      cases g with
-      | inl i =>
-        simp only [π, Sum.elim_inl, X, Sum.elim_inr, E, bimatrixLeontiefMarket, mul_zero,
-          sum_const_zero, zero_add]
-        rcases (hp_nn i).eq_or_lt with hp0 | hp_pos
-        · rw [← hp0, zero_mul]
-        · have hiS : i ∈ S := by
-            by_contra hi
-            simp [p, hi] at hp_pos
-          have hsum_eq : ∑ j : N, V j * G.A i j = 1 := by
-            simpa only [mulVec, dotProduct, mul_comm (G.A i _)] using
-              hAV_eq i (mem_filter.1 hiS).2
-          rw [hsum_eq, sub_self, mul_zero]
-      | inr j =>
-        simp only [π, Sum.elim_inr, X, Sum.elim_inl, E, bimatrixLeontiefMarket, mul_zero,
-          sum_const_zero, add_zero]
-        rcases (hq_nn j).eq_or_lt with hq0 | hq_pos
-        · rw [← hq0, zero_mul]
-        · have hjT : j ∈ T := by
-            by_contra hj
-            simp [q, hj] at hq_pos
-          have hsum_eq : ∑ i : M, U i * G.B i j = 1 := hUB_eq j (mem_filter.1 hjT).2
-          rw [hsum_eq, sub_self, mul_zero]
+    refine ⟨(inv_mul_le_iff₀ hv₂).2 (by simpa only [mul_one] using hbr2.le_payoff₂ j), fun hj => ?_⟩
+    rw [← hbr2.payoff₂_eq_of_pos hj, inv_mul_cancel₀ hv₂.ne']
+  -- Equilibrium prices are the fixed points `p = P *ᵥ q`, `q = Q *ᵥ p`, so `q` is a stationary
+  -- vector of the matrix `Q * P`, which is strictly positive on the support of `y`.
+  let P : Matrix M N ℝ := of fun i j => U i * G.B i j
+  let Q : Matrix N M ℝ := of fun j i => V j * G.A i j
+  have hP (q : N → ℝ) (i : M) : (P *ᵥ q) i = U i * (G.B *ᵥ q) i := by
+    simp only [P, mulVec, dotProduct, of_apply, mul_sum, mul_assoc]
+  have hQ (p : M → ℝ) (j : N) : (Q *ᵥ p) j = V j * (p ᵥ* G.A) j := by
+    simp only [Q, mulVec, vecMul, dotProduct, of_apply, mul_sum]
+    exact sum_congr rfl fun i _ => by ring
+  have hQP_nn (j j' : N) (i : M) : 0 ≤ Q j i * P i j' :=
+    mul_nonneg (mul_nonneg (hV_nn j) (hA i j).le) (mul_nonneg (hU_nn i) (hB i j').le)
+  obtain ⟨i₀, hi₀⟩ := hx_ms.exists_pos
+  obtain ⟨q₀, ⟨hq₀_nn, hq₀_sum, hq₀_fix⟩, hq₀_uniq⟩ :=
+    existsUnique_stationary_of_pos_on (K := Q * P) (s := fun j => 0 < y j) hy_ms.exists_pos
+      (fun j j' => sum_nonneg fun i _ => hQP_nn j j' i)
+      (fun j j' hj _ => sum_pos' (fun i _ => hQP_nn j j' i)
+        ⟨i₀, mem_univ _, mul_pos (mul_pos ((hV_pos j).2 hj) (hA i₀ j))
+          (mul_pos ((hU_pos i₀).2 hi₀) (hB i₀ j'))⟩)
+      (fun j j' hj => sum_eq_zero fun i _ => by
+        simp [Q, V, (not_lt.1 hj).antisymm (hy_ms.nonneg j)])
+      (fun j' hj' => by
+        rw [← (hUB j').2 hj']
+        simp only [Matrix.mul_apply, vecMul, dotProduct]
+        rw [sum_comm]
+        refine sum_congr rfl fun i _ => ?_
+        rw [← sum_mul]
+        rcases (hx_ms.nonneg i).eq_or_lt with h | h
+        · simp [P, U, ← h]
+        · have hQi : ∑ j, Q j i = 1 := by
+            simpa [Q, mulVec, dotProduct, mul_comm] using (hAV i).2 h
+          simp [hQi, P])
+  have hq₀_ms : IsMixedStrategy q₀ := isMixedStrategy_iff.2 ⟨hq₀_nn, hq₀_sum⟩
+  have hPQ_fix : Q *ᵥ (P *ᵥ q₀) = q₀ := by rw [mulVec_mulVec, hq₀_fix]
+  -- Existence: normalize `π₀ = (P *ᵥ q₀, q₀)` to `π = a • π₀`.
+  set π₀ : M ⊕ N → ℝ := Sum.elim (P *ᵥ q₀) q₀
+  have hπ₀_nn : ∀ g, 0 ≤ π₀ g
+    | Sum.inl i => by
+      change 0 ≤ (P *ᵥ q₀) i
+      rw [hP]
+      exact mul_nonneg (hU_nn i) (sum_nonneg fun j _ => mul_nonneg (hB i j).le (hq₀_nn j))
+    | Sum.inr j => hq₀_nn j
+  obtain ⟨j₀, hj₀⟩ := hq₀_ms.exists_pos
+  have ha : 0 < (∑ g, π₀ g)⁻¹ :=
+    inv_pos.2 (sum_pos' (fun g _ => hπ₀_nn g) ⟨Sum.inr j₀, mem_univ _, hj₀⟩)
+  set a : ℝ := (∑ g, π₀ g)⁻¹
+  set π : M ⊕ N → ℝ := a • π₀
+  have hπ_ms : IsMixedStrategy π := isMixedStrategy_inv_sum_smul hπ₀_nn
+    fun h => hq₀_ms.ne_zero (funext fun j => congrFun h (Sum.inr j))
+  set p : M → ℝ := π ∘ Sum.inl
+  set q : N → ℝ := π ∘ Sum.inr
+  have hp : p = P *ᵥ q := by
+    change a • (P *ᵥ q₀) = P *ᵥ (a • q₀); rw [mulVec_smul]
+  have hq : q = Q *ᵥ p := by
+    change a • q₀ = Q *ᵥ (a • (P *ᵥ q₀)); rw [mulVec_smul, hPQ_fix]
+  have hcost_inl (i : M) : 0 < (G.B *ᵥ q) i := by
+    change 0 < (G.B *ᵥ (a • q₀)) i
+    rw [mulVec_smul, Pi.smul_apply, smul_eq_mul, mulVec, dotProduct_comm]
+    exact mul_pos ha (hq₀_ms.dotProduct_pos (hB i))
+  have hpi₀ : 0 < p i₀ := by rw [hp, hP]; exact mul_pos ((hU_pos i₀).2 hi₀) (hcost_inl i₀)
+  have hcost_inr (j : N) : 0 < (p ᵥ* G.A) j :=
+    sum_pos' (fun i _ => mul_nonneg (hπ_ms.nonneg _) (hA i j).le)
+      ⟨i₀, mem_univ _, mul_pos hpi₀ (hA i₀ j)⟩
+  have hUπ : (fun i => p i / (G.B *ᵥ q) i) = U := funext fun i => by
+    rw [div_eq_iff (hcost_inl i).ne', hp]; exact hP q i
+  have hVπ : (fun j => q j / (p ᵥ* G.A) j) = V := funext fun j => by
+    rw [div_eq_iff (hcost_inr j).ne', hq]; exact hQ p j
+  have hAVπ (i : M) : (G.A *ᵥ V) i ≤ 1 ∧ (0 < p i → (G.A *ᵥ V) i = 1) :=
+    ⟨(hAV i).1, fun h => (hAV i).2 <| (hU_pos i).1 <|
+      pos_of_mul_pos_left (by rwa [← hP, ← hp]) (hcost_inl i).le⟩
+  have hUBπ (j : N) : (U ᵥ* G.B) j ≤ 1 ∧ (0 < q j → (U ᵥ* G.B) j = 1) :=
+    ⟨(hUB j).1, fun h => (hUB j).2 <| (hV_pos j).1 <|
+      pos_of_mul_pos_left (by rwa [← hQ, ← hq]) (hcost_inr j).le⟩
+  rw [← hUπ] at hUBπ
+  rw [← hVπ] at hAVπ
+  have hEq := (bimatrixLeontiefMarket_exists_isCompetitiveEquilibrium_iff (hA := hA) (hB := hB)).2
+    ⟨hπ_ms.nonneg, hcost_inl, hcost_inr, hAVπ, hUBπ⟩
   have hproj : bimatrixLeontiefToStrategy G π = (x, y) := by
-    dsimp only [bimatrixLeontiefToStrategy]
-    have hU_eq : (fun i : M => π (Sum.inl i) / (G.B *ᵥ (π ∘ Sum.inr)) i) = U := funext fun i =>
-      (div_eq_iff (hcost_inl_pos i).ne').2 (hp_eq_U i)
-    have hV_eq : (fun j : N => π (Sum.inr j) / ((π ∘ Sum.inl) ᵥ* G.A) j) = V := funext fun j =>
-      (div_eq_iff (hcost_inr_pos j).ne').2 (hq_eq_V j)
-    rw [hU_eq, hV_eq]
-    have hsumU : ∑ i : M, U i = v₂⁻¹ := by
-      simp only [U, Pi.smul_apply, smul_eq_mul, ← mul_sum, hx_ms.sum_eq_one, mul_one]
-    have hsumV : ∑ j : N, V j = v₁⁻¹ := by
-      simp only [V, Pi.smul_apply, smul_eq_mul, ← mul_sum, hy_ms.sum_eq_one, mul_one]
-    rw [hsumU, hsumV, inv_inv, inv_inv]
-    exact Prod.ext
-      (funext fun i => by simp only [U, Pi.smul_apply, smul_eq_mul, mul_inv_cancel_left₀ hv₂.ne'])
-      (funext fun j => by simp only [V, Pi.smul_apply, smul_eq_mul, mul_inv_cancel_left₀ hv₁.ne'])
-  refine ⟨π, ⟨⟨hπ_sum, ⟨X, hEq⟩⟩, hproj⟩, ?_⟩
-  -- Uniqueness: any other normalized equilibrium price `π'` projecting to `(x, y)` must equal `π`.
-  rintro π' ⟨⟨hπ'_sum, ⟨X', hEq'⟩⟩, hproj'⟩
-  obtain ⟨hp'_nn, hq'_nn, _, _, hcost'_inl, hcost'_inr, _, hAV'_eq, _, hUB'_eq, hsum'_pq⟩ :=
-    bimatrixLeontiefMarket_equilibrium_equations hEq'
+    change ((∑ i, (fun i => p i / (G.B *ᵥ q) i) i)⁻¹ • (fun i => p i / (G.B *ᵥ q) i),
+      (∑ j, (fun j => q j / (p ᵥ* G.A) j) j)⁻¹ • (fun j => q j / (p ᵥ* G.A) j)) = (x, y)
+    rw [hUπ, hVπ, hU_def, hV_def]
+    simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum, hx_ms.sum_eq_one, hy_ms.sum_eq_one,
+      mul_one, inv_inv, smul_smul, mul_inv_cancel₀ hv₁.ne', mul_inv_cancel₀ hv₂.ne', one_smul]
+  refine ⟨π, ⟨⟨hπ_ms.sum_eq_one, hEq⟩, hproj⟩, ?_⟩
+  -- Uniqueness: another such `π'` has the same utility levels `U, V`, so `q'` is a multiple of
+  -- the stationary vector `q₀` and `π'` a multiple of `π₀`.
+  rintro π' ⟨⟨hπ'_sum, hEq'⟩, hproj'⟩
+  obtain ⟨hπ', hc'_inl, hc'_inr, hAV', hUB'⟩ :=
+    bimatrixLeontiefMarket_exists_isCompetitiveEquilibrium_iff.1 hEq'
   set p' : M → ℝ := π' ∘ Sum.inl
   set q' : N → ℝ := π' ∘ Sum.inr
   set U' : M → ℝ := fun i => p' i / (G.B *ᵥ q') i
   set V' : N → ℝ := fun j => q' j / (p' ᵥ* G.A) j
-  have hsum_p'_half : ∑ i : M, p' i = 1 / 2 := by
-    rw [Fintype.sum_sum_type] at hπ'_sum
-    change (∑ i : M, p' i) + (∑ j : N, q' j) = 1 at hπ'_sum
-    linarith
-  have hsum_q'_half : ∑ j : N, q' j = 1 / 2 := by linarith
-  have hx_eq : (∑ i : M, U' i)⁻¹ • U' = x := congrArg Prod.fst hproj'
-  have hy_eq : (∑ j : N, V' j)⁻¹ • V' = y := congrArg Prod.snd hproj'
-  -- Verify `U' = U` and `V' = V`.
-  have hU'_nn : ∀ i, 0 ≤ U' i := fun i => div_nonneg (hp'_nn i) (hcost'_inl i).le
-  have hV'_nn : ∀ j, 0 ≤ V' j := fun j => div_nonneg (hq'_nn j) (hcost'_inr j).le
-  have hU'_sum_pos : 0 < ∑ i : M, U' i := by
-    by_contra h0
-    have hU'0 : ∀ i, U' i = 0 := fun i =>
-      (sum_eq_zero_iff_of_nonneg fun k _ => hU'_nn k).1
-        (le_antisymm (not_lt.1 h0) (sum_nonneg fun k _ => hU'_nn k)) i (mem_univ i)
-    have : x = 0 := by rw [← hx_eq]; ext i; simp [hU'0 i]
-    exact hx_ms.ne_zero this
-  have hV'_sum_pos : 0 < ∑ j : N, V' j := by
-    by_contra h0
-    have hV'0 : ∀ j, V' j = 0 := fun j =>
-      (sum_eq_zero_iff_of_nonneg fun k _ => hV'_nn k).1
-        (le_antisymm (not_lt.1 h0) (sum_nonneg fun k _ => hV'_nn k)) j (mem_univ j)
-    have : y = 0 := by rw [← hy_eq]; ext j; simp [hV'0 j]
-    exact hy_ms.ne_zero this
-  have hU'_eq_U : U' = U := by
-    have hv₂_eq : v₂ = (∑ i : M, U' i)⁻¹ := by
-      have hdot : y ⬝ᵥ (U' ᵥ* G.B) = 1 := by
-        calc y ⬝ᵥ (U' ᵥ* G.B)
-            = ∑ j : N, y j * (U' ᵥ* G.B) j := rfl
-          _ = ∑ j : N, y j := sum_congr rfl fun j _ => by
-                rcases (hy_ms.nonneg j).eq_or_lt with hy0 | hy_pos
-                · simp [← hy0]
-                · have hV'j : 0 < V' j := by
-                    have := congrFun hy_eq j
-                    simp only [Pi.smul_apply, smul_eq_mul] at this
-                    rw [← this] at hy_pos
-                    exact pos_of_mul_pos_right hy_pos (inv_pos.2 hV'_sum_pos).le
-                  have hq'j : 0 < q' j := (div_pos_iff_of_pos_right (hcost'_inr j)).1 hV'j
-                  rw [hUB'_eq j hq'j, mul_one]
-          _ = 1 := hy_ms.sum_eq_one
-      dsimp only [v₂]
-      rw [G.payoff₂_eq_dotProduct, ← hx_eq, smul_vecMul, dotProduct_smul, smul_eq_mul, hdot,
-        mul_one]
-    ext i
-    have h1 := congrFun hx_eq i
-    simp only [Pi.smul_apply, smul_eq_mul] at h1
-    dsimp only [U]
-    simp only [Pi.smul_apply, smul_eq_mul, hv₂_eq, inv_inv, ← h1]
-    field_simp [hU'_sum_pos.ne']
-  have hV'_eq_V : V' = V := by
-    have hv₁_eq : v₁ = (∑ j : N, V' j)⁻¹ := by
-      have hdot : x ⬝ᵥ (G.A *ᵥ V') = 1 := by
-        calc x ⬝ᵥ (G.A *ᵥ V')
-            = ∑ i : M, x i * (G.A *ᵥ V') i := rfl
-          _ = ∑ i : M, x i := sum_congr rfl fun i _ => by
-                rcases (hx_ms.nonneg i).eq_or_lt with hx0 | hx_pos
-                · simp [← hx0]
-                · have hU'i : 0 < U' i := by
-                    have := congrFun hx_eq i
-                    simp only [Pi.smul_apply, smul_eq_mul] at this
-                    rw [← this] at hx_pos
-                    exact pos_of_mul_pos_right hx_pos (inv_pos.2 hU'_sum_pos).le
-                  have hp'i : 0 < p' i := (div_pos_iff_of_pos_right (hcost'_inl i)).1 hU'i
-                  rw [hAV'_eq i hp'i, mul_one]
-          _ = 1 := hx_ms.sum_eq_one
-      dsimp only [v₁]
-      rw [G.payoff₁_eq_dotProduct, ← hy_eq, mulVec_smul, dotProduct_smul, smul_eq_mul, hdot,
-        mul_one]
-    ext j
-    have h1 := congrFun hy_eq j
-    simp only [Pi.smul_apply, smul_eq_mul] at h1
-    dsimp only [V]
-    simp only [Pi.smul_apply, smul_eq_mul, hv₁_eq, inv_inv, ← h1]
-    field_simp [hV'_sum_pos.ne']
-  -- Deduce `p' i = 0` off `S`, `q' j = 0` off `T`, and `2 • q'|_T` is stationary for `K = Q * P`.
-  have hp'_eq : ∀ i, p' i = U i * (G.B *ᵥ q') i := fun i => by
-    rw [← hU'_eq_U]
-    exact (div_mul_cancel₀ (p' i) (hcost'_inl i).ne').symm
-  have hq'_eq : ∀ j, q' j = V j * (p' ᵥ* G.A) j := fun j => by
-    rw [← hV'_eq_V]
-    exact (div_mul_cancel₀ (q' j) (hcost'_inr j).ne').symm
-  have hp'_zero_off : ∀ i, i ∉ S → p' i = 0 := fun i hi => by
-    have hx0 : x i = 0 := le_antisymm (not_lt.1 fun h => hi (mem_filter.2 ⟨mem_univ i, h⟩))
-      (hx_ms.nonneg i)
-    simp [hp'_eq i, U, hx0]
-  have hq'_zero_off : ∀ j, j ∉ T → q' j = 0 := fun j hj => by
-    have hy0 : y j = 0 := le_antisymm (not_lt.1 fun h => hj (mem_filter.2 ⟨mem_univ j, h⟩))
-      (hy_ms.nonneg j)
-    simp [hq'_eq j, V, hy0]
-  let qT' : T → ℝ := fun j => 2 * q' j.val
-  have hqT'_nn : ∀ j : T, 0 ≤ qT' j := fun j => mul_nonneg (by norm_num) (hq'_nn j.val)
-  have hqT'_sum : ∑ j : T, qT' j = 1 := by
-    calc ∑ j : T, 2 * q' j.val = 2 * ∑ j ∈ T, q' j := by
-            rw [← mul_sum, sum_coe_sort T q']
-      _ = 2 * ∑ j : N, q' j := by
-            rw [sum_subset (subset_univ T) fun j _ hj => hq'_zero_off j hj]
-      _ = 1 := by rw [hsum_q'_half]; norm_num
-  have hpS'_eq : ∀ i : S, (P *ᵥ qT') i = 2 * p' i.val := fun i => by
-    rw [hp'_eq i.val]
-    simp only [mulVec, dotProduct, P, Matrix.of_apply, qT']
-    calc ∑ j : T, U i.val * G.B i.val j.val * (2 * q' j.val)
-        = 2 * (U i.val * ∑ j ∈ T, G.B i.val j * q' j) := by
-            rw [mul_sum, mul_sum, ← sum_coe_sort T fun j => 2 * (U i.val * (G.B i.val j * q' j))]
-            exact sum_congr rfl fun j _ => by ring
-      _ = 2 * (U i.val * ∑ j : N, G.B i.val j * q' j) := by
-            congr 2
-            exact sum_subset (subset_univ T) fun j _ hj => by simp [hq'_zero_off j hj]
-  have hqT'_fix : K *ᵥ qT' = qT' := by
-    have hK_mul : K *ᵥ qT' = Q *ᵥ (P *ᵥ qT') := (mulVec_mulVec qT' Q P).symm
-    rw [hK_mul]
-    ext j
-    change ∑ i : S, Q j i * (P *ᵥ qT') i = qT' j
-    rw [sum_congr rfl fun i _ => by rw [hpS'_eq i]]
-    dsimp only [Q, Matrix.of_apply, qT']
-    rw [hq'_eq j.val]
-    calc ∑ i : S, V j.val * G.A i.val j.val * (2 * p' i.val)
-        = 2 * (V j.val * ∑ i ∈ S, p' i * G.A i j.val) := by
-            rw [mul_sum, mul_sum, ← sum_coe_sort S fun i => 2 * (V j.val * (p' i * G.A i j.val))]
-            exact sum_congr rfl fun i _ => by ring
-      _ = 2 * (V j.val * ∑ i : M, p' i * G.A i j.val) := by
-            congr 2
-            exact sum_subset (subset_univ S) fun i _ hi => by simp [hp'_zero_off i hi]
-  have hqT'_eq_qT : qT' = qT := hqT_uniq qT' ⟨hqT'_nn, hqT'_sum, hqT'_fix⟩
-  funext g
-  cases g with
-  | inl i =>
-    change p' i = p i
-    by_cases hi : i ∈ S
-    · simp only [p, hi, ↓reduceDIte, pS]
-      have h1 := hpS'_eq ⟨i, hi⟩
-      rw [hqT'_eq_qT] at h1
-      linarith
-    · simp [p, hi, hp'_zero_off i hi]
-  | inr j =>
-    change q' j = q j
-    by_cases hj : j ∈ T
-    · simp only [q, hj, ↓reduceDIte]
-      have h1 := congrFun hqT'_eq_qT ⟨j, hj⟩
-      dsimp only [qT'] at h1
-      linarith
-    · simp [q, hj, hq'_zero_off j hj]
+  have hx_eq : (∑ i, U' i)⁻¹ • U' = x := congrArg Prod.fst hproj'
+  have hy_eq : (∑ j, V' j)⁻¹ • V' = y := congrArg Prod.snd hproj'
+  have hU'_eq : U' = U := by
+    rw [eq_inv_dotProduct_smul_of_inv_sum_smul_eq (C := G.B) hx_eq hx_ms hy_ms fun j hj =>
+      (hUB' j).2 ?_, ← BimatrixGame.payoff₂_eq_dotProduct]
+    rw [← hy_eq] at hj
+    exact (div_pos_iff_of_pos_right (hc'_inr j)).1 (pos_of_mul_pos_right hj
+      (inv_nonneg.2 (sum_nonneg fun j _ => div_nonneg (hπ' _) (hc'_inr j).le)))
+  have hV'_eq : V' = V := by
+    have h := eq_inv_dotProduct_smul_of_inv_sum_smul_eq (C := G.Aᵀ) hy_eq hy_ms hx_ms fun i hi => by
+      rw [vecMul_transpose]
+      refine (hAV' i).2 ?_
+      rw [← hx_eq] at hi
+      exact (div_pos_iff_of_pos_right (hc'_inl i)).1 (pos_of_mul_pos_right hi
+        (inv_nonneg.2 (sum_nonneg fun i _ => div_nonneg (hπ' _) (hc'_inl i).le)))
+    rwa [vecMul_transpose, ← BimatrixGame.payoff₁_eq_dotProduct] at h
+  have hp' : p' = P *ᵥ q' := funext fun i => by
+    rw [hP, ← hU'_eq]; exact (div_mul_cancel₀ _ (hc'_inl i).ne').symm
+  have hq' : q' = Q *ᵥ p' := funext fun j => by
+    rw [hQ, ← hV'_eq]; exact (div_mul_cancel₀ _ (hc'_inr j).ne').symm
+  have hq'_ms : IsMixedStrategy ((∑ j, q' j)⁻¹ • q') :=
+    isMixedStrategy_inv_sum_smul (fun j => hπ' _) fun h => (hc'_inl i₀).ne' (by simp [h])
+  set b : ℝ := ∑ j, q' j
+  have hb : b ≠ 0 := fun h => hq'_ms.ne_zero (by rw [h, _root_.inv_zero, zero_smul])
+  have hq'_eq : q' = b • q₀ := by
+    rw [← hq₀_uniq _ ⟨hq'_ms.nonneg, hq'_ms.sum_eq_one, by
+      rw [mulVec_smul, ← mulVec_mulVec, ← hp', ← hq']⟩, smul_smul, mul_inv_cancel₀ hb, one_smul]
+  have hπ'_eq : π' = b • π₀ := by
+    ext (i | j)
+    · change p' i = b * (P *ᵥ q₀) i
+      rw [hp', hq'_eq, mulVec_smul]; rfl
+    · exact congrFun hq'_eq j
+  exact IsMixedStrategy.eq_of_smul_eq_smul (c := a) (c' := b)
+    (isMixedStrategy_iff.2 ⟨hπ', hπ'_sum⟩) hπ_ms ha.ne' (by rw [hπ'_eq, smul_comm])
 
 /-- **One-to-one correspondence between bimatrix Nash equilibria and normalized Leontief market
 equilibrium prices** ([CodenottiVaradarajan2007], Section 6.5.2, p. 152;

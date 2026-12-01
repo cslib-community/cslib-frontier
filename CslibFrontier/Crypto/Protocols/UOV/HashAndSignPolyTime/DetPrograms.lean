@@ -432,7 +432,7 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
           obtain ⟨yxWord, ⟨raw, _, rfl⟩, rfl⟩ := hres
           obtain ⟨h1, h2⟩ := hyxBound raw
           simp only [stateEnc, entryEnc, decodeWordPSReplyList, length_encPair, encList_cons,
-            List.length_append, length_frame, encBits_apply] at h1 h2 ⊢
+            List.length_append, length_delimit, encBits_apply] at h1 h2 ⊢
           omega
       | false =>
         simp only [wordDetPSHandler, hop, Bool.false_eq_true, ↓reduceIte] at hres
@@ -442,7 +442,7 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hres
           subst hres
           simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-            length_frame, encBits_apply]
+            length_delimit, encBits_apply]
           omega
         | none =>
           simp only [hlu, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
@@ -452,7 +452,7 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
           obtain ⟨yxWord, ⟨raw, _, rfl⟩, rfl⟩ := hres
           obtain ⟨h1, h2⟩ := hyxBound raw
           simp only [stateEnc, entryEnc, decodeWordPSReplyList, length_encPair, encList_cons,
-            List.length_append, length_frame, encBits_apply] at h1 h2 ⊢
+            List.length_append, length_delimit, encBits_apply] at h1 h2 ⊢
           omega)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
     unfold savedCoinBudget
@@ -781,7 +781,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             · simp only [hj, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
               subst hres
               simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-                length_frame, encBits_apply, encOption_none, encOption_some, encBool_apply,
+                length_delimit, encBits_apply, encOption_none, encOption_some, encBool_apply,
                 encUnary_apply, List.length_replicate, List.length_cons, List.length_nil,
                 DetTargetCaller.yStarWord, DetPSOneState.cache, DetPSOneState.signed,
                 DetPSOneState.hCount]
@@ -792,7 +792,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
               obtain ⟨hylen, hoptLen⟩ :=
                 wordSampleSimPair_support_len_bound sys sc sd hsLen n pk hyx
               simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-                length_frame, encBits_apply, encOption_some, encBool_apply, encUnary_apply,
+                length_delimit, encBits_apply, encOption_some, encBool_apply, encUnary_apply,
                 List.length_replicate, List.length_cons, List.length_nil, DetPSOneState.cache,
                 DetPSOneState.signed, DetPSOneState.hCount] at hoptLen ⊢
               omega
@@ -804,7 +804,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
               ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
             subst hres
             simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-              length_frame, encBits_apply, DetPSOneState.cache, DetPSOneState.signed,
+              length_delimit, encBits_apply, DetPSOneState.cache, DetPSOneState.signed,
               DetPSOneState.hCount]
             omega
           | none =>
@@ -815,7 +815,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             obtain ⟨hylen, hoptLen⟩ :=
               wordSampleSimPair_support_len_bound sys sc sd hsLen n pk hyx
             simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-              length_frame, encBits_apply, encOption_none, encBool_apply, List.length_cons,
+              length_delimit, encBits_apply, encOption_none, encBool_apply, List.length_cons,
               List.length_nil, DetPSOneState.cache, DetPSOneState.signed,
               DetPSOneState.hCount] at hoptLen ⊢
             omega)
@@ -1187,7 +1187,7 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
           · simp only [hj, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
             subst hres
             simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-              length_frame, encBits_apply, encOption_none, encBool_apply, encUnary_apply,
+              length_delimit, encBits_apply, encOption_none, encBool_apply, encUnary_apply,
               List.length_replicate, List.length_cons, List.length_nil, DetTargetCaller.yStarWord,
               DetInvState.cache, DetInvState.hCount]
             omega
@@ -1197,7 +1197,7 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
             obtain ⟨hylen, hoptLen⟩ :=
               wordSampleSimPair_support_len_bound sys sc sd hsLen n pk hyx
             simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-              length_frame, encBits_apply, encBool_apply, encUnary_apply,
+              length_delimit, encBits_apply, encBool_apply, encUnary_apply,
               List.length_replicate, List.length_cons, List.length_nil, DetInvState.cache,
               DetInvState.hCount] at hoptLen ⊢
             omega
@@ -1218,7 +1218,7 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
           obtain ⟨hylen, hoptLen⟩ :=
             wordSampleSimPair_support_len_bound sys sc sd hsLen n pk hyx
           simp only [stateEnc, entryEnc, length_encPair, encList_cons, List.length_append,
-            length_frame, encBits_apply, encBool_apply, List.length_cons, List.length_nil,
+            length_delimit, encBits_apply, encBool_apply, List.length_cons, List.length_nil,
             DetInvState.cache, DetInvState.hCount] at hoptLen ⊢
           omega)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by

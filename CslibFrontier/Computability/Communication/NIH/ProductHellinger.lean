@@ -8,47 +8,31 @@ module
 -- upstream: candidate
 public import Cslib.Probability.PMF
 public import CslibFrontier.Computability.Communication.NIH.Protocol
-public import CslibFrontier.Computability.RandomizedCost
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.JensenShannon
-public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.Product
-public import Mathlib.Data.ENat.Lattice
-public import Mathlib.Data.Finset.Card
-import CslibFrontier.Foundations.Data.ENat.IInf
-import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.Conditioning
-import CslibFrontier.Probability.Entropy
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Multi-party number-in-hand protocols and product-input transcript Hellinger inequality
+# Product-input transcript Hellinger inequality for NIH protocols
 
-This module formalizes deterministic and public-coin multi-party number-in-hand (NIH)
-communication protocols together with a structural-induction product-input transcript inequality
-in squared Hellinger and Jensen–Shannon divergence (a key tool for multi-party `AND` and
-disjointness information-cost lower bounds, following the Hellinger cut-and-paste / direct-sum
+This module proves a structural-induction product-input transcript inequality in squared Hellinger
+and Jensen–Shannon divergence for deterministic multiparty number-in-hand (NIH) protocols
+(`Cslib.Communication.ViewProtocol` under `NIH.view`), a key tool for multi-party `AND` and
+disjointness information-cost lower bounds (following the Hellinger cut-and-paste / direct-sum
 framework of Bar-Yossef, Jayram, Kumar, and Sivakumar, 2004, and Jayram, 2009):
 
-- Deterministic multi-party NIH protocol trees (`NIHProtocol`), leaf rectangles
-  (`NIHProtocol.leaf`, `NIHProtocol.leafSide`, `NIHProtocol.leaf_eq_iff`), sequential
-  composition (`NIHProtocol.bind`, `NIHProtocol.runAll`), and public-coin NIH protocols
-  (`NIHPublicCoin`) instantiating `Cslib.RandomizedCost` for Yao's averaging principle and
-  majority error amplification.
-- Product-input transcript inequalities for arbitrary deterministic NIH protocols and two families
-  of product marginals (`sq_hellingerSq_div_forty_le_sum_hellingerSq`,
-  `sq_hellingerSq_div_eighty_le_sum_jensenShannon`): toggling all `k` players simultaneously
-  forces the sum of single-coordinate transcript divergences to be at least
-  `(hellingerSq μ₀ μ₁)² / 40` (and `/ 80` for Jensen–Shannon divergence, via
+* `sq_hellingerSq_div_forty_le_sum_hellingerSq`,
+  `sq_hellingerSq_div_eighty_le_sum_jensenShannon`: toggling all `k` players simultaneously forces
+  the sum of single-coordinate transcript divergences to be at least `(hellingerSq μ₀ μ₁)² / 40`
+  (and `/ 80` for Jensen–Shannon divergence, via
   `Cslib.Probability.PMF.half_hellingerSq_le_jensenShannon`). Neither theorem assumes a specific
   correctness predicate for `AND` or derives a communication-cost bound directly.
 -/
@@ -60,331 +44,19 @@ namespace Cslib.Communication.NIH
 open Cslib Cslib.Probability Cslib.Probability.PMF Finset
 open scoped ENNReal
 
-/-! ## Multi-party number-in-hand communication protocols -/
-
-universe u v w
-
-namespace NIHProtocol
-
-variable {ι : Type u} {X : ι → Type v} {Z Z' : Type w}
-
-/-- Number of leaves of an NIH protocol tree. Exposed so `Fin p.leafCount` reduces structurally. -/
-@[expose] def leafCount : NIHProtocol X Z → ℕ
-  | output _ => 1
-  | speak _ _ p₀ p₁ => p₀.leafCount + p₁.leafCount
-
-/-- The leaf index reached on input `x`, ordered left-to-right. -/
-def leaf : (p : NIHProtocol X Z) → (∀ j, X j) → Fin p.leafCount
-  | output _, _ => ⟨0, Nat.one_pos⟩
-  | speak j send p₀ p₁, x =>
-    cond (send (x j)) (Fin.natAdd p₀.leafCount (p₁.leaf x))
-      (Fin.castAdd p₁.leafCount (p₀.leaf x))
-
-/-- Output label attached to each leaf. -/
-def leafOutput : (p : NIHProtocol X Z) → Fin p.leafCount → Z
-  | output z => fun _ ↦ z
-  | speak _ _ p₀ p₁ => Fin.append p₀.leafOutput p₁.leafOutput
-
-/-- The `j`-th player's side of the combinatorial rectangle corresponding to leaf `ℓ`. -/
-def leafSide [DecidableEq ι] : (p : NIHProtocol X Z) → Fin p.leafCount → (j : ι) → Set (X j)
-  | output _ => fun _ _ ↦ Set.univ
-  | speak r send p₀ p₁ =>
-    Fin.append
-      (fun ℓ j ↦ (if h : j = r then {a | send (h ▸ a) = false} else Set.univ) ∩ p₀.leafSide ℓ j)
-      (fun ℓ j ↦ (if h : j = r then {a | send (h ▸ a) = true} else Set.univ) ∩ p₁.leafSide ℓ j)
-
-@[simp] theorem leafCount_output (z : Z) : (output z : NIHProtocol X Z).leafCount = 1 := rfl
-
-@[simp] theorem leafCount_speak (j : ι) (send : X j → Bool) (p₀ p₁ : NIHProtocol X Z) :
-    (speak j send p₀ p₁).leafCount = p₀.leafCount + p₁.leafCount := rfl
-
-@[simp] theorem leaf_output (z : Z) (x : ∀ j, X j) :
-    (output z : NIHProtocol X Z).leaf x = ⟨0, Nat.one_pos⟩ := by rw [leaf]
-
-@[simp] theorem leaf_speak (j : ι) (send : X j → Bool) (p₀ p₁ : NIHProtocol X Z)
-    (x : ∀ i, X i) :
-    (speak j send p₀ p₁).leaf x =
-      cond (send (x j)) (Fin.natAdd p₀.leafCount (p₁.leaf x))
-        (Fin.castAdd p₁.leafCount (p₀.leaf x)) := by
-  rw [leaf]
-  cases send (x j) <;> rfl
-
-@[simp] theorem leafOutput_output (z : Z) (ℓ : Fin (output z : NIHProtocol X Z).leafCount) :
-    (output z : NIHProtocol X Z).leafOutput ℓ = z := by rw [leafOutput]
-
-@[simp] theorem leafOutput_speak_castAdd (j : ι) (send : X j → Bool) (p₀ p₁ : NIHProtocol X Z)
-    (ℓ : Fin p₀.leafCount) :
-    (speak j send p₀ p₁).leafOutput (Fin.castAdd p₁.leafCount ℓ) = p₀.leafOutput ℓ :=
-  Fin.append_left _ _ ℓ
-
-@[simp] theorem leafOutput_speak_natAdd (j : ι) (send : X j → Bool) (p₀ p₁ : NIHProtocol X Z)
-    (ℓ : Fin p₁.leafCount) :
-    (speak j send p₀ p₁).leafOutput (Fin.natAdd p₀.leafCount ℓ) = p₁.leafOutput ℓ :=
-  Fin.append_right _ _ ℓ
-
-/-- Every NIH protocol has at least one leaf. -/
-theorem leafCount_pos (p : NIHProtocol X Z) : 0 < p.leafCount := by
-  induction p with
-  | output _ => exact Nat.one_pos
-  | speak _ _ _ _ ih₀ _ => exact Nat.add_pos_left ih₀ _
-
-/-- An NIH protocol of depth `d` has at most `2 ^ d` leaves. -/
-theorem leafCount_le_two_pow_depth (p : NIHProtocol X Z) : p.leafCount ≤ 2 ^ p.depth := by
-  induction p with
-  | output _ => simp
-  | speak _ _ _ _ ih₀ ih₁ => exact Nat.add_le_two_pow_max_succ ih₀ ih₁
-
-/-- An input reaches leaf `ℓ` if and only if every player's component lies in `leafSide ℓ`. -/
-theorem leaf_eq_iff [DecidableEq ι] {p : NIHProtocol X Z} {x : ∀ j, X j}
-    {ℓ : Fin p.leafCount} :
-    p.leaf x = ℓ ↔ ∀ j, x j ∈ p.leafSide ℓ j := by
-  induction p with
-  | output _ =>
-    simp only [leaf, leafSide, Set.mem_univ, implies_true, iff_true]
-    exact Subsingleton.elim (α := Fin 1) _ _
-  | speak r send p₀ p₁ ih₀ ih₁ =>
-    refine Fin.addCases (fun i ↦ ?_) (fun i ↦ ?_) ℓ
-    · have hside : (speak r send p₀ p₁).leafSide (Fin.castAdd p₁.leafCount i) =
-          fun j ↦ (if h : j = r then {a | send (h ▸ a) = false} else Set.univ) ∩
-            p₀.leafSide i j := Fin.append_left _ _ i
-      rw [hside]
-      cases h : send (x r)
-      · rw [leaf_speak, h, Bool.cond_false]
-        refine ⟨fun heq j ↦ ⟨?_, (ih₀.mp (Fin.castAdd_injective _ _ heq)) j⟩,
-          fun hall ↦ congrArg (Fin.castAdd p₁.leafCount) (ih₀.mpr fun j ↦ (hall j).2)⟩
-        split_ifs with hj
-        · subst hj; simpa using h
-        · trivial
-      · rw [leaf_speak, h, Bool.cond_true]
-        have hne : Fin.natAdd p₀.leafCount (p₁.leaf x) ≠ Fin.castAdd p₁.leafCount i :=
-          fun heq ↦ by
-            have hv := congrArg Fin.val heq
-            simp only [Fin.val_natAdd, Fin.val_castAdd] at hv
-            omega
-        refine ⟨fun heq ↦ (hne heq).elim, fun hall ↦ ?_⟩
-        have hr : send (x r) = false := by
-          have := (hall r).1
-          simpa using this
-        rw [h] at hr
-        exact False.elim (Bool.noConfusion hr)
-    · have hside : (speak r send p₀ p₁).leafSide (Fin.natAdd p₀.leafCount i) =
-          fun j ↦ (if h : j = r then {a | send (h ▸ a) = true} else Set.univ) ∩
-            p₁.leafSide i j := Fin.append_right _ _ i
-      rw [hside]
-      cases h : send (x r)
-      · rw [leaf_speak, h, Bool.cond_false]
-        have hne : Fin.castAdd p₁.leafCount (p₀.leaf x) ≠ Fin.natAdd p₀.leafCount i :=
-          fun heq ↦ by
-            have hv := congrArg Fin.val heq
-            simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
-            omega
-        refine ⟨fun heq ↦ (hne heq).elim, fun hall ↦ ?_⟩
-        have hr : send (x r) = true := by
-          have := (hall r).1
-          simpa using this
-        rw [h] at hr
-        exact False.elim (Bool.noConfusion hr)
-      · rw [leaf_speak, h, Bool.cond_true]
-        refine ⟨fun heq j ↦ ⟨?_, (ih₁.mp (Fin.natAdd_injective _ _ heq)) j⟩,
-          fun hall ↦ congrArg (Fin.natAdd p₀.leafCount) (ih₁.mpr fun j ↦ (hall j).2)⟩
-        split_ifs with hj
-        · subst hj; simpa using h
-        · trivial
-
-/-- The output of `p` on `x` is the label of the leaf `p.leaf x`. -/
-theorem run_eq_leafOutput_leaf (p : NIHProtocol X Z) (x : ∀ j, X j) :
-    p.run x = p.leafOutput (p.leaf x) := by
-  induction p with
-  | output _ => rfl
-  | speak j send p₀ p₁ ih₀ ih₁ =>
-    cases h : send (x j) <;> simp [h, ih₀, ih₁]
-
-/-- Every leaf rectangle is monochromatic under `p.run`. -/
-theorem run_eq_leafOutput [DecidableEq ι] {p : NIHProtocol X Z} {x : ∀ j, X j}
-    {ℓ : Fin p.leafCount} (hx : ∀ j, x j ∈ p.leafSide ℓ j) :
-    p.run x = p.leafOutput ℓ := by
-  rw [run_eq_leafOutput_leaf, leaf_eq_iff.mpr hx]
-
-/-- Sequential composition of NIH protocols. -/
-def bind : NIHProtocol X Z → (Z → NIHProtocol X Z') → NIHProtocol X Z'
-  | output z, cont => cont z
-  | speak j send p₀ p₁, cont => speak j send (p₀.bind cont) (p₁.bind cont)
-
-/-- Run `m` NIH protocols sequentially and combine their outputs via `combine`. -/
-def runAll : {m : ℕ} → (Fin m → NIHProtocol X Z) → ((Fin m → Z) → Z') → NIHProtocol X Z'
-  | 0, _, combine => output (combine Fin.elim0)
-  | _ + 1, ps, combine =>
-    (ps 0).bind fun z₀ ↦ runAll (fun t ↦ ps t.succ) fun rest ↦ combine (Fin.cons z₀ rest)
-
-theorem run_bind (p : NIHProtocol X Z) (cont : Z → NIHProtocol X Z') (x : ∀ j, X j) :
-    (p.bind cont).run x = (cont (p.run x)).run x := by
-  induction p with
-  | output z => rfl
-  | speak j send p₀ p₁ ih₀ ih₁ =>
-    cases h : send (x j) <;> simp [bind, h, ih₀, ih₁]
-
-theorem depth_bind_le (p : NIHProtocol X Z) (cont : Z → NIHProtocol X Z') {d : ℕ}
-    (hd : ∀ z, (cont z).depth ≤ d) :
-    (p.bind cont).depth ≤ p.depth + d := by
-  induction p with
-  | output z => simpa [bind] using hd z
-  | speak j send p₀ p₁ ih₀ ih₁ =>
-    simp only [bind, depth_speak]
-    omega
-
-/-- Running `runAll ps combine` evaluates each protocol on `x` and applies `combine`. -/
-theorem run_runAll : ∀ {m : ℕ} (ps : Fin m → NIHProtocol X Z) (combine : (Fin m → Z) → Z')
-    (x : ∀ j, X j), (runAll ps combine).run x = combine fun t ↦ (ps t).run x
-  | 0, _, combine, _ => congrArg combine (Subsingleton.elim _ _)
-  | _ + 1, ps, combine, x => by
-    simp only [runAll, run_bind, run_runAll]
-    congr 1
-    funext t
-    refine Fin.cases rfl (fun _ ↦ rfl) t
-
-/-- The depth of `runAll ps combine` is at most the sum of the component depths. -/
-theorem depth_runAll_le : ∀ {m : ℕ} (ps : Fin m → NIHProtocol X Z) (combine : (Fin m → Z) → Z'),
-    (runAll ps combine).depth ≤ ∑ t, (ps t).depth
-  | 0, _, _ => by simp [runAll]
-  | _ + 1, ps, combine => by
-    rw [Fin.sum_univ_succ]
-    exact depth_bind_le (ps 0) _ fun z₀ ↦ depth_runAll_le (fun t ↦ ps t.succ) _
-
-/-- If every protocol in `ps` has depth at most `d`, then `runAll ps combine` has depth at most
-`m * d`. -/
-theorem depth_runAll_le_mul {m d : ℕ} {ps : Fin m → NIHProtocol X Z}
-    (combine : (Fin m → Z) → Z') (h : ∀ t, (ps t).depth ≤ d) :
-    (runAll ps combine).depth ≤ m * d :=
-  (depth_runAll_le ps combine).trans <|
-    calc ∑ t, (ps t).depth ≤ ∑ _ : Fin m, d := Finset.sum_le_sum fun t _ ↦ h t
-      _ = m * d := by simp
-
-/-- A deterministic NIH protocol solves relation `R` on promise set `A`. -/
-def Solves (p : NIHProtocol X Z) (R : (∀ j, X j) → Z → Prop) (A : Set (∀ j, X j)) : Prop :=
-  ∀ x ∈ A, R x (p.run x)
-
-theorem solves_iff {p : NIHProtocol X Z} {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)} :
-    p.Solves R A ↔ ∀ x ∈ A, R x (p.run x) := by rw [Solves]
-
-theorem solves_apply {p : NIHProtocol X Z} {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)}
-    (hp : p.Solves R A) {x : ∀ j, X j} (hx : x ∈ A) : R x (p.run x) :=
-  solves_iff.mp hp x hx
-
-/-- Deterministic NIH communication complexity of relation `R` on promise set `A`. -/
-noncomputable def ecomplexity (R : (∀ j, X j) → Z → Prop) (A : Set (∀ j, X j)) : ℕ∞ :=
-  ⨅ p : {p : NIHProtocol X Z // p.Solves R A}, (p.val.depth : ℕ∞)
-
-/-- Lower bounds on NIH deterministic communication complexity reduce to bounding the depth
-of every solving protocol. -/
-theorem le_ecomplexity_iff {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)} {d : ℕ∞} :
-    d ≤ ecomplexity R A ↔ ∀ p : NIHProtocol X Z, p.Solves R A → d ≤ p.depth :=
-  ENat.le_iInf_subtype_natCast_iff
-
-/-- Deterministic NIH protocols as a `Cslib.RandomizedCost` model. -/
-def randomizedCost (X : ι → Type v) (Z : Type w) :
-    RandomizedCost (NIHProtocol X Z) (∀ j, X j) Z where
-  eval := NIHProtocol.run
-  cost := NIHProtocol.depth
-
-/-- Distributional error of a deterministic NIH protocol on input distribution `ν`. -/
-noncomputable def distributionalError (p : NIHProtocol X Z) (ν : PMF (∀ j, X j))
-    (R : (∀ j, X j) → Z → Prop) : ℝ :=
-  (randomizedCost X Z).distributionalError p ν R
-
-theorem distributionalError_eq (p : NIHProtocol X Z) (ν : PMF (∀ j, X j))
-    (R : (∀ j, X j) → Z → Prop) :
-    p.distributionalError ν R = (ν.toOuterMeasure {x | ¬R x (p.run x)}).toReal := by
-  rw [distributionalError, RandomizedCost.distributionalError, randomizedCost,
-    Probability.PMF.errorProb]
-
-/-- Distributional NIH communication complexity under input distribution `ν`. -/
-noncomputable def distributionalComplexity (ε : ℝ) (R : (∀ j, X j) → Z → Prop)
-    (ν : PMF (∀ j, X j)) : ℕ∞ :=
-  (randomizedCost X Z).distributionalComplexity ε R ν
-
-theorem le_distributionalComplexity_iff {ε : ℝ} {R : (∀ j, X j) → Z → Prop}
-    {ν : PMF (∀ j, X j)} {d : ℕ∞} :
-    d ≤ distributionalComplexity ε R ν ↔
-      ∀ p : NIHProtocol X Z, p.distributionalError ν R ≤ ε → d ≤ p.depth :=
-  RandomizedCost.le_distributionalComplexity_iff
-
-end NIHProtocol
-
-/-- A public-coin randomized NIH protocol is a distribution over deterministic NIH protocols. -/
-abbrev NIHPublicCoin {ι : Type u} (X : ι → Type v) (Z : Type w) : Type (max u v w) :=
-  PMF (NIHProtocol X Z)
-
-namespace NIHPublicCoin
-
-variable {ι : Type u} {X : ι → Type v} {Z : Type w}
-
-/-- Worst-case communication depth of a public-coin NIH protocol. -/
-noncomputable def depth (μ : NIHPublicCoin X Z) : ℕ∞ :=
-  Probability.PMF.maxCost NIHProtocol.depth μ
-
-/-- Per-input error probability of a public-coin NIH protocol. -/
-noncomputable def errorProb (μ : NIHPublicCoin X Z) (R : (∀ j, X j) → Z → Prop)
-    (x : ∀ j, X j) : ℝ :=
-  (NIHProtocol.randomizedCost X Z).errorProb μ R x
-
-/-- A public-coin NIH protocol solves `R` on promise set `A` with error at most `ε`. -/
-def Solves (μ : NIHPublicCoin X Z) (ε : ℝ) (R : (∀ j, X j) → Z → Prop)
-    (A : Set (∀ j, X j)) : Prop :=
-  (NIHProtocol.randomizedCost X Z).Solves μ ε R A
-
-/-- Public-coin randomized NIH communication complexity of `R` on promise set `A` with error `ε`. -/
-noncomputable def ecomplexity (ε : ℝ) (R : (∀ j, X j) → Z → Prop) (A : Set (∀ j, X j)) : ℕ∞ :=
-  (NIHProtocol.randomizedCost X Z).ecomplexity ε R A
-
-/-- Yao's averaging principle for public-coin NIH protocols: distributional complexity under any
-distribution supported on `A` lower-bounds public-coin communication complexity on `A`. -/
-theorem distributionalComplexity_le_ecomplexity {ε : ℝ} {R : (∀ j, X j) → Z → Prop}
-    {A : Set (∀ j, X j)} {ν : PMF (∀ j, X j)} (hν : ∀ x ∈ ν.support, x ∈ A) :
-    NIHProtocol.distributionalComplexity ε R ν ≤ ecomplexity ε R A :=
-  RandomizedCost.distributionalComplexity_le_ecomplexity hν
-
-/-- Majority error amplification for Boolean public-coin NIH protocols: reducing error `ε ≤ 1 / 2`
-to `(4 * ε * (1 - ε)) ^ r` multiplies complexity by at most `2 * r`. -/
-theorem ecomplexity_le_two_mul_mul {ε : ℝ} {f : (∀ j, X j) → Bool} {A : Set (∀ j, X j)}
-    (hε : ε ≤ 1 / 2) (r : ℕ) :
-    ecomplexity ((4 * ε * (1 - ε)) ^ r) (fun x b ↦ f x = b) A ≤
-      2 * r * ecomplexity ε (fun x b ↦ f x = b) A :=
-  @RandomizedCost.ecomplexity_le_two_mul_mul _ _ (NIHProtocol.randomizedCost X Bool)
-    NIHProtocol.runAll f A ε NIHProtocol.run_runAll
-    (fun h ↦ NIHProtocol.depth_runAll_le_mul _ h)
-    ⟨.output true, @NIHProtocol.depth_output _ X Bool true⟩ hε r
-
-/-- Error monotonicity: larger error budget cannot increase public-coin NIH complexity. -/
-theorem ecomplexity_anti {ε ε' : ℝ} {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)}
-    (hε : ε ≤ ε') :
-    ecomplexity ε' R A ≤ ecomplexity ε R A :=
-  RandomizedCost.ecomplexity_anti hε
-
-/-- Any deterministic NIH protocol solving `R` on `A` gives an upper bound on `ecomplexity ε` for
-any `0 ≤ ε`. -/
-theorem ecomplexity_le_depth_of_solves {p : NIHProtocol X Z} {ε : ℝ}
-    {R : (∀ j, X j) → Z → Prop} {A : Set (∀ j, X j)} (hp : p.Solves R A) (hε : 0 ≤ ε) :
-    ecomplexity ε R A ≤ p.depth := by
-  have hsol : (NIHProtocol.randomizedCost X Z).Solves (PMF.pure p) ε R A :=
-    RandomizedCost.solves_pure (fun x hx ↦ NIHProtocol.solves_apply hp hx) hε
-  exact (RandomizedCost.ecomplexity_le_maxCost hsol).trans (by
-    rw [Probability.PMF.maxCost_pure]; rfl)
-
-end NIHPublicCoin
-
 section MultiPartyHellinger
 
 variable {k : ℕ} {X : Fin k → Type*} [∀ j, Finite (X j)] {Z : Type*}
 
 /-- Leaf distribution of an NIH protocol `p` when players hold independent inputs drawn from
 `ν : ∀ j, PMF (X j)`. -/
-noncomputable def NIHProtocol.leafDist (p : NIHProtocol X Z) (ν : ∀ j, PMF (X j)) :
+noncomputable def leafDist (p : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) :
     PMF (Fin p.leafCount) :=
-  (Cslib.Probability.PMF.pi ν).map p.leaf
+  (Cslib.Probability.PMF.pi ν).map (p.leaf view)
 
-theorem NIHProtocol.leafDist_eq (p : NIHProtocol X Z) (ν : ∀ j, PMF (X j)) :
-    p.leafDist ν = (Cslib.Probability.PMF.pi ν).map p.leaf := by
-  rw [NIHProtocol.leafDist]
+theorem leafDist_eq (p : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) :
+    leafDist p ν = (Cslib.Probability.PMF.pi ν).map (p.leaf view) := by
+  rw [leafDist]
 
 /-- Conditioning a finite PMF `μ` on a Boolean event `send a = b` (returning `μ` when the event
 has zero probability). -/
@@ -458,22 +130,25 @@ private theorem pi_apply_eq_branch_mul_cond (ν : ∀ j, PMF (X j)) (s : Fin k)
     rw [← mul_assoc, ← hc, zero_mul]
 
 private theorem leafDist_speak_branch (s : Fin k) (send : X s → Bool)
-    (p₀ p₁ : NIHProtocol X Z) (ν : ∀ j, PMF (X j))
-    (b : Bool) (pb : NIHProtocol X Z)
+    (p₀ p₁ : ViewProtocol X Z) (ν : ∀ j, PMF (X j))
+    (b : Bool) (pb : ViewProtocol X Z)
     (inj : Fin pb.leafCount → Fin (p₀.leafCount + p₁.leafCount))
     (hinj : ∀ (x : ∀ j, X j) (ℓ : Fin pb.leafCount),
-      inj ℓ = (NIHProtocol.speak s send p₀ p₁).leaf x ↔ send (x s) = b ∧ pb.leaf x = ℓ)
+      inj ℓ = ViewProtocol.leaf view (.speak s send p₀ p₁) x ↔
+        send (x s) = b ∧ pb.leaf view x = ℓ)
     (ℓ : Fin pb.leafCount) :
-    ((NIHProtocol.speak s send p₀ p₁).leafDist ν (inj ℓ)).toReal =
+    (leafDist (.speak s send p₀ p₁) ν (inj ℓ)).toReal =
       branchProb (ν s) send b *
-        (pb.leafDist (Function.update ν s (condBool (ν s) send b)) ℓ).toReal := by
+        (leafDist pb (Function.update ν s (condBool (ν s) send b)) ℓ).toReal := by
   classical
   have : ∀ j, Fintype (X j) := fun j ↦ Fintype.ofFinite (X j)
-  have hlhs : ((NIHProtocol.speak s send p₀ p₁).leafDist ν (inj ℓ)).toReal =
+  have hlhs : (leafDist (.speak s send p₀ p₁) ν (inj ℓ)).toReal =
       ∑ x : ∀ j, X j,
-        if send (x s) = b ∧ pb.leaf x = ℓ then (Cslib.Probability.PMF.pi ν x).toReal else 0 := by
-    let ℓ' : Fin (NIHProtocol.speak s send p₀ p₁).leafCount := inj ℓ
-    change (PMF.map (NIHProtocol.speak s send p₀ p₁).leaf
+        if send (x s) = b ∧ pb.leaf view x = ℓ then
+          (Cslib.Probability.PMF.pi ν x).toReal
+        else 0 := by
+    let ℓ' : Fin (ViewProtocol.speak s send p₀ p₁).leafCount := inj ℓ
+    change (PMF.map (ViewProtocol.leaf view (.speak s send p₀ p₁))
       (Cslib.Probability.PMF.pi ν) ℓ').toReal = _
     rw [PMF.map_apply, tsum_fintype,
       ENNReal.toReal_sum (fun x _ ↦ by
@@ -481,28 +156,28 @@ private theorem leafDist_speak_branch (s : Fin k) (send : X s → Bool)
         · exact PMF.apply_ne_top _ _
         · exact ENNReal.zero_ne_top)]
     refine Finset.sum_congr rfl fun x _ ↦ ?_
-    change (if inj ℓ = (NIHProtocol.speak s send p₀ p₁).leaf x then
+    change (if inj ℓ = ViewProtocol.leaf view (.speak s send p₀ p₁) x then
         Cslib.Probability.PMF.pi ν x else 0).toReal = _
-    by_cases h : send (x s) = b ∧ pb.leaf x = ℓ
+    by_cases h : send (x s) = b ∧ pb.leaf view x = ℓ
     · rw [ite_eq_left ((hinj x ℓ).mpr h), ite_eq_left h]
     · rw [ite_eq_right (mt (hinj x ℓ).mp h), ite_eq_right h, ENNReal.toReal_zero]
-  have hrhs : (pb.leafDist (Function.update ν s (condBool (ν s) send b)) ℓ).toReal =
+  have hrhs : (leafDist pb (Function.update ν s (condBool (ν s) send b)) ℓ).toReal =
       ∑ x : ∀ j, X j,
-        if pb.leaf x = ℓ then
+        if pb.leaf view x = ℓ then
           (Cslib.Probability.PMF.pi (Function.update ν s (condBool (ν s) send b)) x).toReal
         else 0 := by
-    rw [NIHProtocol.leafDist, PMF.map_apply, tsum_fintype,
+    rw [leafDist, PMF.map_apply, tsum_fintype,
       ENNReal.toReal_sum (fun x _ ↦ by
         split_ifs
         · exact PMF.apply_ne_top _ _
         · exact ENNReal.zero_ne_top)]
     refine Finset.sum_congr rfl fun x _ ↦ ?_
-    by_cases hleaf : pb.leaf x = ℓ
+    by_cases hleaf : pb.leaf view x = ℓ
     · subst hleaf; simp
     · simp [hleaf, Ne.symm hleaf]
   rw [hlhs, hrhs, Finset.mul_sum]
   refine Finset.sum_congr rfl fun x _ ↦ ?_
-  by_cases hleaf : pb.leaf x = ℓ
+  by_cases hleaf : pb.leaf view x = ℓ
   · simp only [hleaf, and_true, ↓reduceIte]
     exact pi_apply_eq_branch_mul_cond ν s send b x
   · simp [hleaf]
@@ -510,29 +185,33 @@ private theorem leafDist_speak_branch (s : Fin k) (send : X s → Bool)
 /-- Leaf mass at a `speak` node splits cleanly across the left (`castAdd`) and right (`natAdd`)
 children by weighting with `branchProb (ν s) send false / true`. -/
 private theorem leafDist_speak_castAdd (s : Fin k) (send : X s → Bool)
-    (p₀ p₁ : NIHProtocol X Z) (ν : ∀ j, PMF (X j)) (ℓ : Fin p₀.leafCount) :
-    ((NIHProtocol.speak s send p₀ p₁).leafDist ν (Fin.castAdd p₁.leafCount ℓ)).toReal =
+    (p₀ p₁ : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) (ℓ : Fin p₀.leafCount) :
+    (leafDist (.speak s send p₀ p₁) ν
+        (Fin.castAdd p₁.leafCount ℓ)).toReal =
       branchProb (ν s) send false *
-        (p₀.leafDist (Function.update ν s (condBool (ν s) send false)) ℓ).toReal :=
+        (leafDist p₀ (Function.update ν s (condBool (ν s) send false)) ℓ).toReal :=
   leafDist_speak_branch s send p₀ p₁ ν false p₀ (Fin.castAdd p₁.leafCount) (fun x ℓ ↦ by
-    rw [NIHProtocol.leaf_speak]
+    rw [ViewProtocol.leaf_speak, view_apply]
     cases h : send (x s)
     · simp only [Bool.cond_false, Fin.castAdd_inj, true_and, eq_comm]
-    · have hne : Fin.castAdd p₁.leafCount ℓ ≠ Fin.natAdd p₀.leafCount (p₁.leaf x) := fun heq ↦ by
-        have hv := congrArg Fin.val heq
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
-        omega
+    · have hne : Fin.castAdd p₁.leafCount ℓ ≠ Fin.natAdd p₀.leafCount (p₁.leaf view x) :=
+        fun heq ↦ by
+          have hv := congrArg Fin.val heq
+          simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
+          omega
       simp [hne]) ℓ
 
 private theorem leafDist_speak_natAdd (s : Fin k) (send : X s → Bool)
-    (p₀ p₁ : NIHProtocol X Z) (ν : ∀ j, PMF (X j)) (ℓ : Fin p₁.leafCount) :
-    ((NIHProtocol.speak s send p₀ p₁).leafDist ν (Fin.natAdd p₀.leafCount ℓ)).toReal =
+    (p₀ p₁ : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) (ℓ : Fin p₁.leafCount) :
+    (leafDist (.speak s send p₀ p₁) ν
+        (Fin.natAdd p₀.leafCount ℓ)).toReal =
       branchProb (ν s) send true *
-        (p₁.leafDist (Function.update ν s (condBool (ν s) send true)) ℓ).toReal :=
+        (leafDist p₁ (Function.update ν s (condBool (ν s) send true)) ℓ).toReal :=
   leafDist_speak_branch s send p₀ p₁ ν true p₁ (Fin.natAdd p₀.leafCount) (fun x ℓ ↦ by
-    rw [NIHProtocol.leaf_speak]
+    rw [ViewProtocol.leaf_speak, view_apply]
     cases h : send (x s)
-    · have hne : Fin.natAdd p₀.leafCount ℓ ≠ Fin.castAdd p₁.leafCount (p₀.leaf x) := fun heq ↦ by
+    · have hne : Fin.natAdd p₀.leafCount ℓ ≠ Fin.castAdd p₁.leafCount (p₀.leaf view x) :=
+        fun heq ↦ by
         have hv := congrArg Fin.val heq
         simp only [Fin.val_natAdd, Fin.val_castAdd] at hv
         omega
@@ -541,55 +220,49 @@ private theorem leafDist_speak_natAdd (s : Fin k) (send : X s → Bool)
 
 /-- Bhattacharyya coefficient of `leafDist` splits across the two children of a `speak` node. -/
 private theorem bhattacharyya_leafDist_speak (s : Fin k) (send : X s → Bool)
-    (p₀ p₁ : NIHProtocol X Z) (μ ν : ∀ j, PMF (X j)) :
-    bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist μ)
-        ((NIHProtocol.speak s send p₀ p₁).leafDist ν) =
+    (p₀ p₁ : ViewProtocol X Z) (μ ν : ∀ j, PMF (X j)) :
+    bhattacharyya (leafDist (.speak s send p₀ p₁) μ)
+        (leafDist (.speak s send p₀ p₁) ν) =
       Real.sqrt (branchProb (μ s) send false * branchProb (ν s) send false) *
-        bhattacharyya (p₀.leafDist (Function.update μ s (condBool (μ s) send false)))
-          (p₀.leafDist (Function.update ν s (condBool (ν s) send false))) +
+        bhattacharyya (leafDist p₀ (Function.update μ s (condBool (μ s) send false)))
+          (leafDist p₀ (Function.update ν s (condBool (ν s) send false))) +
       Real.sqrt (branchProb (μ s) send true * branchProb (ν s) send true) *
-        bhattacharyya (p₁.leafDist (Function.update μ s (condBool (μ s) send true)))
-          (p₁.leafDist (Function.update ν s (condBool (ν s) send true))) := by
+        bhattacharyya (leafDist p₁ (Function.update μ s (condBool (μ s) send true)))
+          (leafDist p₁ (Function.update ν s (condBool (ν s) send true))) := by
   rw [bhattacharyya_eq_sum]
   have hsplit :
-      (∑ a : Fin (NIHProtocol.speak s send p₀ p₁).leafCount,
-          Real.sqrt ((((NIHProtocol.speak s send p₀ p₁).leafDist μ) a).toReal *
-            (((NIHProtocol.speak s send p₀ p₁).leafDist ν) a).toReal)) =
+      (∑ a : Fin (ViewProtocol.speak s send p₀ p₁).leafCount,
+          Real.sqrt (((leafDist (.speak s send p₀ p₁) μ) a).toReal *
+            ((leafDist (.speak s send p₀ p₁) ν) a).toReal)) =
         (∑ ℓ : Fin p₀.leafCount,
-          Real.sqrt ((((NIHProtocol.speak s send p₀ p₁).leafDist μ)
+          Real.sqrt (((leafDist (.speak s send p₀ p₁) μ)
               (Fin.castAdd p₁.leafCount ℓ)).toReal *
-            (((NIHProtocol.speak s send p₀ p₁).leafDist ν)
+            ((leafDist (.speak s send p₀ p₁) ν)
               (Fin.castAdd p₁.leafCount ℓ)).toReal)) +
         (∑ ℓ : Fin p₁.leafCount,
-          Real.sqrt ((((NIHProtocol.speak s send p₀ p₁).leafDist μ)
+          Real.sqrt (((leafDist (.speak s send p₀ p₁) μ)
               (Fin.natAdd p₀.leafCount ℓ)).toReal *
-            (((NIHProtocol.speak s send p₀ p₁).leafDist ν)
+            ((leafDist (.speak s send p₀ p₁) ν)
               (Fin.natAdd p₀.leafCount ℓ)).toReal)) :=
     Fin.sum_univ_add (f := fun a : Fin (p₀.leafCount + p₁.leafCount) ↦
-      Real.sqrt ((((NIHProtocol.speak s send p₀ p₁).leafDist μ) a).toReal *
-        (((NIHProtocol.speak s send p₀ p₁).leafDist ν) a).toReal))
+      Real.sqrt (((leafDist (.speak s send p₀ p₁) μ) a).toReal *
+        ((leafDist (.speak s send p₀ p₁) ν) a).toReal))
   rw [hsplit, bhattacharyya_eq_sum, bhattacharyya_eq_sum, Finset.mul_sum, Finset.mul_sum]
+  have hterm (b : Bool) (pb : ViewProtocol X Z) (ℓ : Fin pb.leafCount) :
+      Real.sqrt ((branchProb (μ s) send b *
+          (leafDist pb (Function.update μ s (condBool (μ s) send b)) ℓ).toReal) *
+        (branchProb (ν s) send b *
+          (leafDist pb (Function.update ν s (condBool (ν s) send b)) ℓ).toReal)) =
+      Real.sqrt (branchProb (μ s) send b * branchProb (ν s) send b) *
+        Real.sqrt ((leafDist pb (Function.update μ s (condBool (μ s) send b)) ℓ).toReal *
+          (leafDist pb (Function.update ν s (condBool (ν s) send b)) ℓ).toReal) := by
+    rw [mul_mul_mul_comm]
+    exact Real.sqrt_mul (mul_nonneg (branchProb_nonneg _ _ _) (branchProb_nonneg _ _ _)) _
   congr 1
-  · refine Finset.sum_congr rfl fun ℓ _ ↦ ?_
-    rw [leafDist_speak_castAdd, leafDist_speak_castAdd]
-    rw [show branchProb (μ s) send false *
-          (p₀.leafDist (Function.update μ s (condBool (μ s) send false)) ℓ).toReal *
-          (branchProb (ν s) send false *
-          (p₀.leafDist (Function.update ν s (condBool (ν s) send false)) ℓ).toReal) =
-        (branchProb (μ s) send false * branchProb (ν s) send false) *
-          ((p₀.leafDist (Function.update μ s (condBool (μ s) send false)) ℓ).toReal *
-          (p₀.leafDist (Function.update ν s (condBool (ν s) send false)) ℓ).toReal) by ring]
-    exact Real.sqrt_mul (mul_nonneg (branchProb_nonneg _ _ _) (branchProb_nonneg _ _ _)) _
-  · refine Finset.sum_congr rfl fun ℓ _ ↦ ?_
-    rw [leafDist_speak_natAdd, leafDist_speak_natAdd]
-    rw [show branchProb (μ s) send true *
-          (p₁.leafDist (Function.update μ s (condBool (μ s) send true)) ℓ).toReal *
-          (branchProb (ν s) send true *
-          (p₁.leafDist (Function.update ν s (condBool (ν s) send true)) ℓ).toReal) =
-        (branchProb (μ s) send true * branchProb (ν s) send true) *
-          ((p₁.leafDist (Function.update μ s (condBool (μ s) send true)) ℓ).toReal *
-          (p₁.leafDist (Function.update ν s (condBool (ν s) send true)) ℓ).toReal) by ring]
-    exact Real.sqrt_mul (mul_nonneg (branchProb_nonneg _ _ _) (branchProb_nonneg _ _ _)) _
+  · exact Finset.sum_congr rfl fun ℓ _ ↦ by
+      rw [leafDist_speak_castAdd, leafDist_speak_castAdd]; exact hterm false p₀ ℓ
+  · exact Finset.sum_congr rfl fun ℓ _ ↦ by
+      rw [leafDist_speak_natAdd, leafDist_speak_natAdd]; exact hterm true p₁ ℓ
 
 /-- Weighted product probabilities at a node:
 `P₀ = ∏ w₀`, `P₁ = ∏ w₁`, and `P_r = w₁ r * ∏_{j ≠ r} w₀`. -/
@@ -647,10 +320,10 @@ private noncomputable def nodeH (w₀ w₁ : Fin k → ℝ) : ℝ :=
   ∑ r : Fin k, ((prodW w₀ + prodAt w₀ w₁ r) / 2 - Real.sqrt (prodW w₀ * prodAt w₀ w₁ r))
 
 /-- Subtree Hellinger accumulation `∑ r, √(P₀ P_r) * h²(μ_{e₀}, μ_{e_r})`. -/
-private noncomputable def treeH (p : NIHProtocol X Z) (w₀ w₁ : Fin k → ℝ)
+private noncomputable def treeH (p : ViewProtocol X Z) (w₀ w₁ : Fin k → ℝ)
     (ν₀ ν₁ : ∀ j, PMF (X j)) : ℝ :=
   ∑ r : Fin k, Real.sqrt (prodW w₀ * prodAt w₀ w₁ r) *
-    (1 - bhattacharyya (p.leafDist ν₀) (p.leafDist (Function.update ν₀ r (ν₁ r))))
+    (1 - bhattacharyya (leafDist p ν₀) (leafDist p (Function.update ν₀ r (ν₁ r))))
 
 private theorem nodeH_nonneg {w₀ w₁ : Fin k → ℝ} (h₀ : ∀ j, 0 ≤ w₀ j) (h₁ : ∀ j, 0 ≤ w₁ j) :
     0 ≤ nodeH w₀ w₁ := by
@@ -661,7 +334,7 @@ private theorem nodeH_nonneg {w₀ w₁ : Fin k → ℝ} (h₀ : ∀ j, 0 ≤ w�
   nlinarith [sq_nonneg (Real.sqrt (prodW w₀) - Real.sqrt (prodAt w₀ w₁ r)),
     Real.sq_sqrt ha, Real.sq_sqrt hb]
 
-private theorem treeH_nonneg (p : NIHProtocol X Z) (w₀ w₁ : Fin k → ℝ)
+private theorem treeH_nonneg (p : ViewProtocol X Z) (w₀ w₁ : Fin k → ℝ)
     (ν₀ ν₁ : ∀ j, PMF (X j)) :
     0 ≤ treeH p w₀ w₁ ν₀ ν₁ :=
   Finset.sum_nonneg fun _r _ ↦
@@ -671,33 +344,33 @@ private theorem treeH_nonneg (p : NIHProtocol X Z) (w₀ w₁ : Fin k → ℝ)
 weights `w₀, w₁` and threshold `M ≥ 1`:
 `√(P₀ P₁) · h²(μ_0, μ_1) ≤ P₁ / M + 8 M · nodeH(w₀, w₁) + 10 M · treeH(p, w₀, w₁, ν₀, ν₁)`. -/
 private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
-    ∀ (p : NIHProtocol X Z) (w₀ w₁ : Fin k → ℝ) (_h₀ : ∀ j, 0 ≤ w₀ j) (_h₁ : ∀ j, 0 ≤ w₁ j)
+    ∀ (p : ViewProtocol X Z) (w₀ w₁ : Fin k → ℝ) (_h₀ : ∀ j, 0 ≤ w₀ j) (_h₁ : ∀ j, 0 ≤ w₁ j)
       (ν₀ ν₁ : ∀ j, PMF (X j)),
       Real.sqrt (prodW w₀ * prodW w₁) *
-          (1 - bhattacharyya (p.leafDist ν₀) (p.leafDist ν₁)) ≤
+          (1 - bhattacharyya (leafDist p ν₀) (leafDist p ν₁)) ≤
         prodW w₁ / M + 8 * M * nodeH w₀ w₁ + 10 * M * treeH p w₀ w₁ ν₀ ν₁
   | .output z, w₀, w₁, h₀, h₁, ν₀, ν₁ => by
-    have hleaf : (.output z : NIHProtocol X Z).leafDist ν₀ = PMF.pure ⟨0, Nat.one_pos⟩ ∧
-        (.output z : NIHProtocol X Z).leafDist ν₁ = PMF.pure ⟨0, Nat.one_pos⟩ := by
+    have hleaf : leafDist (.output z : ViewProtocol X Z) ν₀ = PMF.pure ⟨0, Nat.one_pos⟩ ∧
+        leafDist (.output z : ViewProtocol X Z) ν₁ = PMF.pure ⟨0, Nat.one_pos⟩ := by
       constructor <;>
-      · unfold NIHProtocol.leafDist
-        rw [show (NIHProtocol.output z : NIHProtocol X Z).leaf = fun _ ↦ ⟨0, Nat.one_pos⟩ from
-          funext fun _ ↦ NIHProtocol.leaf_output z _]
+      · unfold leafDist
+        rw [show ViewProtocol.leaf view (.output z : ViewProtocol X Z) =
+              fun _ ↦ ⟨0, Nat.one_pos⟩ from funext fun _ ↦ ViewProtocol.leaf_output view z _]
         exact PMF.map_const _ _
     rw [hleaf.1, hleaf.2, bhattacharyya_self, sub_self, mul_zero]
     have h1 := prodW_nonneg h₁
     have h2 := nodeH_nonneg h₀ h₁
     have h3 := treeH_nonneg (.output z) w₀ w₁ ν₀ ν₁
     positivity
-  | .speak s send p₀ p₁, w₀, w₁, h₀, h₁, ν₀, ν₁ => by
+  | .speak s send (p₀ : ViewProtocol X Z) (p₁ : ViewProtocol X Z), w₀, w₁, h₀, h₁, ν₀, ν₁ => by
     set P₀ := prodW w₀
     set P₁ := prodW w₁
     have hP₀ : 0 ≤ P₀ := prodW_nonneg h₀
     have hP₁ : 0 ≤ P₁ := prodW_nonneg h₁
-    have hbc_le1 : bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
-        ((NIHProtocol.speak s send p₀ p₁).leafDist ν₁) ≤ 1 := bhattacharyya_le_one _ _
-    have hbc_nn : 0 ≤ bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
-        ((NIHProtocol.speak s send p₀ p₁).leafDist ν₁) := bhattacharyya_nonneg _ _
+    have hbc_le1 : bhattacharyya (leafDist (.speak s send p₀ p₁) ν₀)
+        (leafDist (.speak s send p₀ p₁) ν₁) ≤ 1 := bhattacharyya_le_one _ _
+    have hbc_nn : 0 ≤ bhattacharyya (leafDist (.speak s send p₀ p₁) ν₀)
+        (leafDist (.speak s send p₀ p₁) ν₁) := bhattacharyya_nonneg _ _
     have hnodeH : 0 ≤ nodeH w₀ w₁ := nodeH_nonneg h₀ h₁
     have htreeH : 0 ≤ treeH (.speak s send p₀ p₁) w₀ w₁ ν₀ ν₁ :=
       treeH_nonneg _ w₀ w₁ ν₀ ν₁
@@ -715,8 +388,8 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
           nlinarith only [hS1, hP₁]
         nlinarith only [h1, hP₁, hM, Real.sqrt_nonneg (P₀ * P₁)]
       have hlhs : Real.sqrt (P₀ * P₁) *
-          (1 - bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
-            ((NIHProtocol.speak s send p₀ p₁).leafDist ν₁)) ≤ Real.sqrt (P₀ * P₁) := by
+          (1 - bhattacharyya (leafDist (.speak s send p₀ p₁) ν₀)
+            (leafDist (.speak s send p₀ p₁) ν₁)) ≤ Real.sqrt (P₀ * P₁) := by
         nlinarith only [hbc_nn, Real.sqrt_nonneg (P₀ * P₁)]
       nlinarith only [hsq, hlhs, hM, hnodeH, htreeH]
     push Not at hS1
@@ -768,8 +441,8 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
         have hMP₀_nn : 0 ≤ M * P₀ := mul_nonneg (by linarith only [hM]) hP₀
         nlinarith only [h1, hMP₀_nn, Real.sqrt_nonneg (P₀ * P₁)]
       have hlhs : Real.sqrt (P₀ * P₁) *
-          (1 - bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
-            ((NIHProtocol.speak s send p₀ p₁).leafDist ν₁)) ≤ Real.sqrt (P₀ * P₁) := by
+          (1 - bhattacharyya (leafDist (.speak s send p₀ p₁) ν₀)
+            (leafDist (.speak s send p₀ p₁) ν₁)) ≤ Real.sqrt (P₀ * P₁) := by
         nlinarith only [hbc_nn, Real.sqrt_nonneg (P₀ * P₁)]
       have hdiv_nn : 0 ≤ P₁ / M := by positivity
       nlinarith only [hMP₀, hnode_ge, hlhs, hdiv_nn, hM, htreeH]
@@ -831,13 +504,13 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
     -- Splitting `√(P₀ P₁) * (1 - BC(0, 1))`.
     have hroot_01 :
         Real.sqrt (P₀ * P₁) *
-            (1 - bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
-              ((NIHProtocol.speak s send p₀ p₁).leafDist ν₁)) =
+            (1 - bhattacharyya (leafDist (.speak s send p₀ p₁) ν₀)
+              (leafDist (.speak s send p₀ p₁) ν₁)) =
           Real.sqrt (P₀ * P₁) * η +
             Real.sqrt (prodW w₀L * prodW w₁L) *
-              (1 - bhattacharyya (p₀.leafDist ν₀L) (p₀.leafDist ν₁L)) +
+              (1 - bhattacharyya (leafDist p₀ ν₀L) (leafDist p₀ ν₁L)) +
             Real.sqrt (prodW w₀R * prodW w₁R) *
-              (1 - bhattacharyya (p₁.leafDist ν₀R) (p₁.leafDist ν₁R)) := by
+              (1 - bhattacharyya (leafDist p₁ ν₀R) (leafDist p₁ ν₁R)) := by
       rw [bhattacharyya_leafDist_speak s send p₀ p₁ ν₀ ν₁, hP₀L, hP₀R, hP₁L, hP₁R]
       have hL : Real.sqrt (P₀ * a₀ * (P₁ * b₀)) = Real.sqrt (P₀ * P₁) * Real.sqrt (a₀ * b₀) := by
         rw [show P₀ * a₀ * (P₁ * b₀) = (P₀ * P₁) * (a₀ * b₀) by ring]
@@ -907,22 +580,22 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
       simp_rw [hterm]
       rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ s, ite_eq_left (Finset.mem_univ s)]
     have htree_split :
-        treeH (NIHProtocol.speak s send p₀ p₁) w₀ w₁ ν₀ ν₁ =
+        treeH (ViewProtocol.speak s send p₀ p₁ : ViewProtocol X Z) w₀ w₁ ν₀ ν₁ =
           ΔH + treeH p₀ w₀L w₁L ν₀L ν₁L + treeH p₁ w₀R w₁R ν₀R ν₁R := by
       classical
       unfold treeH
       rw [add_assoc, ← Finset.sum_add_distrib]
       have hterm (r : Fin k) :
           Real.sqrt (P₀ * prodAt w₀ w₁ r) *
-              (1 - bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
-                ((NIHProtocol.speak s send p₀ p₁).leafDist (Function.update ν₀ r (ν₁ r)))) =
+              (1 - bhattacharyya (leafDist (.speak s send p₀ p₁) ν₀)
+                (leafDist (.speak s send p₀ p₁) (Function.update ν₀ r (ν₁ r)))) =
             (if r = s then ΔH else 0) +
               (Real.sqrt (prodW w₀L * prodAt w₀L w₁L r) *
-                  (1 - bhattacharyya (p₀.leafDist ν₀L)
-                    (p₀.leafDist (Function.update ν₀L r (ν₁L r)))) +
+                  (1 - bhattacharyya (leafDist p₀ ν₀L)
+                    (leafDist p₀ (Function.update ν₀L r (ν₁L r)))) +
                 Real.sqrt (prodW w₀R * prodAt w₀R w₁R r) *
-                  (1 - bhattacharyya (p₁.leafDist ν₀R)
-                    (p₁.leafDist (Function.update ν₀R r (ν₁R r))))) := by
+                  (1 - bhattacharyya (leafDist p₁ ν₀R)
+                    (leafDist p₁ (Function.update ν₀R r (ν₁R r))))) := by
         rw [bhattacharyya_leafDist_speak s send p₀ p₁ ν₀ (Function.update ν₀ r (ν₁ r))]
         by_cases hrs : r = s
         · obtain ⟨hL, hR⟩ := hsqrt_self r hrs
@@ -949,28 +622,28 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
           rw [huL, huR, Real.sqrt_mul_self ha₀, Real.sqrt_mul_self ha₁]
           have hsum_bc :
               Real.sqrt (P₀ * prodAt w₀ w₁ r) *
-                  (1 - (a₀ * bhattacharyya (p₀.leafDist ν₀L)
-                      (p₀.leafDist (Function.update ν₀L r (ν₁L r))) +
-                    a₁ * bhattacharyya (p₁.leafDist ν₀R)
-                      (p₁.leafDist (Function.update ν₀R r (ν₁R r))))) =
+                  (1 - (a₀ * bhattacharyya (leafDist p₀ ν₀L)
+                      (leafDist p₀ (Function.update ν₀L r (ν₁L r))) +
+                    a₁ * bhattacharyya (leafDist p₁ ν₀R)
+                      (leafDist p₁ (Function.update ν₀R r (ν₁R r))))) =
                 Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₀ *
-                  (1 - bhattacharyya (p₀.leafDist ν₀L)
-                    (p₀.leafDist (Function.update ν₀L r (ν₁L r)))) +
+                  (1 - bhattacharyya (leafDist p₀ ν₀L)
+                    (leafDist p₀ (Function.update ν₀L r (ν₁L r)))) +
                 Real.sqrt (P₀ * prodAt w₀ w₁ r) * a₁ *
-                  (1 - bhattacharyya (p₁.leafDist ν₀R)
-                    (p₁.leafDist (Function.update ν₀R r (ν₁R r)))) := by
+                  (1 - bhattacharyya (leafDist p₁ ν₀R)
+                    (leafDist p₁ (Function.update ν₀R r (ν₁R r)))) := by
             have h1 : a₀ + a₁ = 1 := ha_sum
             calc
               _ = Real.sqrt (P₀ * prodAt w₀ w₁ r) *
-                    (a₀ + a₁ - (a₀ * bhattacharyya (p₀.leafDist ν₀L)
-                        (p₀.leafDist (Function.update ν₀L r (ν₁L r))) +
-                      a₁ * bhattacharyya (p₁.leafDist ν₀R)
-                        (p₁.leafDist (Function.update ν₀R r (ν₁R r))))) := by rw [h1]
+                    (a₀ + a₁ - (a₀ * bhattacharyya (leafDist p₀ ν₀L)
+                        (leafDist p₀ (Function.update ν₀L r (ν₁L r))) +
+                      a₁ * bhattacharyya (leafDist p₁ ν₀R)
+                        (leafDist p₁ (Function.update ν₀R r (ν₁R r))))) := by rw [h1]
               _ = _ := by ring
           exact hsum_bc
       change (∑ r : Fin k, Real.sqrt (P₀ * prodAt w₀ w₁ r) *
-          (1 - bhattacharyya ((NIHProtocol.speak s send p₀ p₁).leafDist ν₀)
-            ((NIHProtocol.speak s send p₀ p₁).leafDist (Function.update ν₀ r (ν₁ r))))) = _
+          (1 - bhattacharyya (leafDist (.speak s send p₀ p₁) ν₀)
+            (leafDist (.speak s send p₀ p₁) (Function.update ν₀ r (ν₁ r))))) = _
       simp_rw [hterm]
       rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ s, ite_eq_left (Finset.mem_univ s)]
     -- Compare one-step increment: `√(P₀ P₁) ≤ 2 M * √(P₀ * P_s)` since `¬S1` and `¬S2`.
@@ -1021,11 +694,11 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
 /-- **Stopping-time Hellinger bound (parameterized form)**: for any `M ≥ 1` and any deterministic
 `k`-party NIH protocol `p` with independent input distributions `ν₀, ν₁`,
 `hellingerSq μ_0 μ_1 ≤ 1 / M + 10 * M * ∑ j, hellingerSq μ_0 μ_j`. -/
-theorem hellingerSq_all_le_inv_add_sum (p : NIHProtocol X Z) (ν₀ ν₁ : ∀ j : Fin k, PMF (X j))
+theorem hellingerSq_all_le_inv_add_sum (p : ViewProtocol X Z) (ν₀ ν₁ : ∀ j : Fin k, PMF (X j))
     {M : ℝ} (hM : 1 ≤ M) :
-    hellingerSq (p.leafDist ν₀) (p.leafDist ν₁) ≤
-      1 / M + 10 * M * ∑ j : Fin k, hellingerSq (p.leafDist ν₀)
-        (p.leafDist (Function.update ν₀ j (ν₁ j))) := by
+    hellingerSq (leafDist p ν₀) (leafDist p ν₁) ≤
+      1 / M + 10 * M * ∑ j : Fin k, hellingerSq (leafDist p ν₀)
+        (leafDist p (Function.update ν₀ j (ν₁ j))) := by
   have h := stopping_hellinger_aux M hM p (fun _ ↦ 1) (fun _ ↦ 1)
     (fun _ ↦ zero_le_one) (fun _ ↦ zero_le_one) ν₀ ν₁
   have hP0 : prodW (fun _ : Fin k ↦ (1 : ℝ)) = 1 := by simp [prodW]
@@ -1034,19 +707,19 @@ theorem hellingerSq_all_le_inv_add_sum (p : NIHProtocol X Z) (ν₀ ν₁ : ∀ 
   have hnode : nodeH (fun _ : Fin k ↦ (1 : ℝ)) (fun _ ↦ 1) = 0 := by
     simp [nodeH, hP0, hPat]
   have htree : treeH p (fun _ : Fin k ↦ 1) (fun _ ↦ 1) ν₀ ν₁ =
-      ∑ r : Fin k, hellingerSq (p.leafDist ν₀) (p.leafDist (Function.update ν₀ r (ν₁ r))) := by
+      ∑ r : Fin k, hellingerSq (leafDist p ν₀) (leafDist p (Function.update ν₀ r (ν₁ r))) := by
     simp [treeH, hP0, hPat, hellingerSq_eq_one_sub_bhattacharyya]
   simpa [hP0, hnode, htree, hellingerSq_eq_one_sub_bhattacharyya] using h
 
 /-- **Product-input transcript Hellinger inequality** (a tool for multi-party `AND` lower
 bounds): for any deterministic `k`-party NIH protocol `p` and two families of product marginals
 `ν₀, ν₁`, `(hellingerSq μ_0 μ_1)^2 / 40 ≤ ∑ j, hellingerSq μ_0 μ_j`. -/
-theorem sq_hellingerSq_div_forty_le_sum_hellingerSq (p : NIHProtocol X Z)
+theorem sq_hellingerSq_div_forty_le_sum_hellingerSq (p : ViewProtocol X Z)
     (ν₀ ν₁ : ∀ j : Fin k, PMF (X j)) :
-    hellingerSq (p.leafDist ν₀) (p.leafDist ν₁) ^ 2 / 40 ≤
-      ∑ j : Fin k, hellingerSq (p.leafDist ν₀) (p.leafDist (Function.update ν₀ j (ν₁ j))) := by
-  set h := hellingerSq (p.leafDist ν₀) (p.leafDist ν₁)
-  set S := ∑ j : Fin k, hellingerSq (p.leafDist ν₀) (p.leafDist (Function.update ν₀ j (ν₁ j)))
+    hellingerSq (leafDist p ν₀) (leafDist p ν₁) ^ 2 / 40 ≤
+      ∑ j : Fin k, hellingerSq (leafDist p ν₀) (leafDist p (Function.update ν₀ j (ν₁ j))) := by
+  set h := hellingerSq (leafDist p ν₀) (leafDist p ν₁)
+  set S := ∑ j : Fin k, hellingerSq (leafDist p ν₀) (leafDist p (Function.update ν₀ j (ν₁ j)))
   have hh0 : 0 ≤ h := hellingerSq_nonneg _ _
   have hh1 : h ≤ 1 := hellingerSq_le_one _ _
   have hS0 : 0 ≤ S := Finset.sum_nonneg fun _ _ ↦ hellingerSq_nonneg _ _
@@ -1067,14 +740,14 @@ theorem sq_hellingerSq_div_forty_le_sum_hellingerSq (p : NIHProtocol X Z)
 bounds): combining `sq_hellingerSq_div_forty_le_sum_hellingerSq` with
 `half_hellingerSq_le_jensenShannon` gives
 `(hellingerSq μ_0 μ_1)^2 / 80 ≤ ∑ j, jensenShannon μ_0 μ_j`. -/
-theorem sq_hellingerSq_div_eighty_le_sum_jensenShannon (p : NIHProtocol X Z)
+theorem sq_hellingerSq_div_eighty_le_sum_jensenShannon (p : ViewProtocol X Z)
     (ν₀ ν₁ : ∀ j : Fin k, PMF (X j)) :
-    hellingerSq (p.leafDist ν₀) (p.leafDist ν₁) ^ 2 / 80 ≤
-      ∑ j : Fin k, jensenShannon (p.leafDist ν₀) (p.leafDist (Function.update ν₀ j (ν₁ j))) := by
+    hellingerSq (leafDist p ν₀) (leafDist p ν₁) ^ 2 / 80 ≤
+      ∑ j : Fin k, jensenShannon (leafDist p ν₀) (leafDist p (Function.update ν₀ j (ν₁ j))) := by
   have h1 := sq_hellingerSq_div_forty_le_sum_hellingerSq p ν₀ ν₁
-  have h2 : (∑ j : Fin k, hellingerSq (p.leafDist ν₀)
-        (p.leafDist (Function.update ν₀ j (ν₁ j)))) / 2 ≤
-      ∑ j : Fin k, jensenShannon (p.leafDist ν₀) (p.leafDist (Function.update ν₀ j (ν₁ j))) := by
+  have h2 : (∑ j : Fin k, hellingerSq (leafDist p ν₀)
+        (leafDist p (Function.update ν₀ j (ν₁ j)))) / 2 ≤
+      ∑ j : Fin k, jensenShannon (leafDist p ν₀) (leafDist p (Function.update ν₀ j (ν₁ j))) := by
     rw [Finset.sum_div]
     exact Finset.sum_le_sum fun j _ ↦ half_hellingerSq_le_jensenShannon _ _
   linarith

@@ -96,7 +96,7 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   classical
   let width (a : α) := i * p.eval (enc a).length
   let time (a : α) := c * (2 * (enc a).length + 2 * width a + 2) ^ d
-  let tab (a : α) := CookLevin.tableau tm (frame (enc a)) (2 * width a) (time a)
+  let tab (a : α) := CookLevin.tableau tm (delimit (enc a)) (2 * width a) (time a)
   let f (a : α) := instanceOfTableau (tab a) (width a) (2 * p.eval (enc a).length) i r
   have hn : ComputableInPolyTime (fun a : α => p.eval (enc a).length) enc encUnary :=
     (unary_eval p).comp (encoding_length enc)
@@ -148,7 +148,7 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   have hbase : (baseFormula (tab a) (width a)).eval σ = W (a, z) := by
     rw [Bool.eq_iff_iff, eval_baseFormula]
     change (∃ τ, CookLevin.certWord τ (2 * width a) = z ∧ (tab a).eval τ = true) ↔ _
-    rw [← hz, show tab a = CookLevin.tableau tm (frame (enc a)) z.length (time a) by rw [hz],
+    rw [← hz, show tab a = CookLevin.tableau tm (delimit (enc a)) z.length (time a) by rw [hz],
       CookLevin.exists_eval_tableau_iff,
       show time a = c * (2 * (enc a).length + 2 * width a + 1 + 1) ^ d from rfl, hrun.2]
     simpa only [encBool_apply, List.cons.injEq, and_true] using and_iff_right hrun.1

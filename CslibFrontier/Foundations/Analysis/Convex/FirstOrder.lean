@@ -51,6 +51,8 @@ These are the forms of convexity and strong convexity assumed by online convex o
 * `hasDerivWithinAt_nonpos_of_eventually_le`, `eventually_add_mul_nonneg_nhdsGE`,
   `eventually_add_mul_le_nhdsGE`: first-order right-derivative optimality and feasible boundary-ray
   helpers on `[0, ∞)` (used for KKT multiplier extraction on polyhedral domains).
+* `ConcaveOn.isMaxOn_Ici_iff`: a concave function on `[0, ∞)` is maximized at `x` iff its
+  derivative there is nonpositive, and zero when `x > 0`.
 
 ## References
 
@@ -271,6 +273,28 @@ theorem hasDerivWithinAt_nonpos_of_eventually_le {φ : ℝ → ℝ} {d : ℝ}
     rw [slope_def_field, sub_zero]
     exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.2 ht) (mem_Ioi.1 hpos).le
   exact le_of_tendsto hlim hle
+
+/-- **First-order optimality on `[0, ∞)`**: if `φ` is concave on `[0, ∞)` with derivative `d`
+within `[0, ∞)` at `x ≥ 0`, then `x` maximizes `φ` on `[0, ∞)` iff `d ≤ 0`, with `d = 0` when
+`x > 0` (complementary slackness). -/
+theorem ConcaveOn.isMaxOn_Ici_iff {φ : ℝ → ℝ} {x d : ℝ} (hφ : ConcaveOn ℝ (Ici 0) φ)
+    (hx : 0 ≤ x) (hd : HasDerivWithinAt φ d (Ici 0) x) :
+    IsMaxOn φ (Ici 0) x ↔ d ≤ 0 ∧ (0 < x → d = 0) := by
+  refine ⟨fun hmax => ⟨?_, fun hx0 => ?_⟩, fun ⟨hle, heq⟩ => isMaxOn_iff.2 fun t ht => ?_⟩
+  · have hlim : Tendsto (slope φ x) (𝓝[>] x) (𝓝 d) := by
+      simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.2 le_rfl)] using
+        hasDerivWithinAt_iff_tendsto_slope.1 (hd.mono (Ioi_subset_Ici hx))
+    refine le_of_tendsto hlim ?_
+    filter_upwards [self_mem_nhdsWithin] with y (hy : x < y)
+    rw [slope_def_field]
+    exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.2 (hmax (hx.trans hy.le)))
+      (sub_nonneg.2 hy.le)
+  · exact (hmax.isLocalMaxOn.isLocalMax (Ici_mem_nhds hx0)).hasDerivAt_eq_zero
+      (hd.hasDerivAt (Ici_mem_nhds hx0))
+  · have h := hφ.le_add_mul_of_hasDerivWithinAt hx ht hd
+    rcases hx.eq_or_lt with rfl | hx0
+    · nlinarith [mem_Ici.1 ht]
+    · rwa [heq hx0, zero_mul, add_zero] at h
 
 /-- If `a ≥ 0` and any boundary point `a = 0` moves inward (`b ≥ 0`), then `0 ≤ a + t * b` holds
 eventually as `t → 0⁺`. -/

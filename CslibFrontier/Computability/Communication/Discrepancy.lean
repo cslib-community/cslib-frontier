@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Communication.Rectangle
+public import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Probability.PMF.Event
@@ -106,6 +107,20 @@ theorem exists_abs_sum_eq_discrepancy (ν : PMF (X × Y)) (f : X → Y → Bool)
 theorem discrepancy_nonneg : 0 ≤ discrepancy ν f :=
   (abs_nonneg _).trans (abs_sum_le_discrepancy ν f ∅ ∅)
 
+/-- Two-party rectangle discrepancy agrees with `ViewProtocol.discrepancy` under `twoPartyView`. -/
+theorem discrepancy_eq_viewProtocol [Fintype X] [Fintype Y] (ν : PMF (X × Y))
+    (f : X → Y → Bool) :
+    discrepancy ν f = ViewProtocol.discrepancy twoPartyView ν (fun q => f q.1 q.2) := by
+  classical
+  refine le_antisymm ?_ ?_
+  · obtain ⟨A, B, hAB⟩ := exists_abs_sum_eq_discrepancy ν f
+    rw [← hAB, sum_rect_eq_sum_viewCylinder_twoPartyView A B
+      fun q => (ν q).toReal * signVal (f q.1 q.2)]
+    exact ViewProtocol.abs_sum_le_discrepancy twoPartyView ν (fun q => f q.1 q.2) _
+  · obtain ⟨φ, hφ⟩ := ViewProtocol.exists_abs_sum_eq_discrepancy twoPartyView ν (fun q => f q.1 q.2)
+    rw [← hφ, sum_viewCylinder_twoPartyView φ fun q => (ν q).toReal * signVal (f q.1 q.2)]
+    exact abs_sum_le_discrepancy ν f _ _
+
 end Finite
 
 /-! ### The discrepancy bound -/
@@ -188,12 +203,9 @@ theorem sum_mul_signVal_eq [Fintype X] [Fintype Y] (p : Protocol X Y Bool) (ν :
     (f : X → Y → Bool) :
     ∑ x, ∑ y, (ν (x, y)).toReal * signVal (f x y) * signVal (p.run x y) =
       1 - 2 * p.distributionalError ν (fun x y b => f x y = b) := by
-  classical
-  rw [distributionalError, PMF.errorProb_eq_sum, ← PMF.sum_toReal ν, mul_sum,
-    ← sum_sub_distrib, ← Fintype.sum_prod_type']
-  refine sum_congr rfl fun q _ => ?_
-  rw [mul_assoc, signVal_mul_signVal]
-  split_ifs <;> ring
+  rw [← Fintype.sum_prod_type', ← p.distributionalError_toViewProtocol ν (fun x y b => f x y = b),
+    ← p.toViewProtocol.sum_mul_signVal_eq twoPartyView ν (fun q => f q.1 q.2)]
+  exact sum_congr rfl fun q _ => by simp only [Protocol.run_toViewProtocol]
 
 /-- **The discrepancy bound** for deterministic protocols: a protocol erring with probability at
 most `1 / 2 - γ` on inputs drawn from `ν` has `2 γ ≤ 2 ^ depth · disc_ν(f)`. -/
@@ -202,13 +214,9 @@ theorem two_mul_le_two_pow_mul_discrepancy [Finite X] [Finite Y] (p : Protocol X
     2 * γ ≤ 2 ^ p.depth * discrepancy ν f := by
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
-  have h := p.abs_sum_mul_signVal_le ν f
-  rw [p.sum_mul_signVal_eq] at h
-  have hleaves : (p.leafCount : ℝ) ≤ 2 ^ p.depth := mod_cast p.leafCount_le_two_pow_depth
-  calc 2 * γ ≤ |1 - 2 * p.distributionalError ν (fun x y b => f x y = b)| :=
-        le_trans (by linarith) (le_abs_self _)
-    _ ≤ p.leafCount * discrepancy ν f := h
-    _ ≤ 2 ^ p.depth * discrepancy ν f := mul_le_mul_of_nonneg_right hleaves discrepancy_nonneg
+  rw [discrepancy_eq_viewProtocol, ← p.depth_toViewProtocol]
+  exact p.toViewProtocol.two_mul_le_two_pow_mul_discrepancy
+    (by rwa [p.distributionalError_toViewProtocol ν (fun x y b => f x y = b)])
 
 end Protocol
 
