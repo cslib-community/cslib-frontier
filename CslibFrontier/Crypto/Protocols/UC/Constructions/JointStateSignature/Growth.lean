@@ -208,7 +208,7 @@ private theorem length_verdict_table_le (e : SigState) (pk msg sig : List Bool) 
   have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   cases hl : lookupVerify e.verifyTable pk msg sig <;>
     simp only [SigState.verdict, hl] <;> split_ifs <;>
-    simp only [encList_cons, List.length_append, length_frame, encSigVerifyTriple,
+    simp only [encList_cons, List.length_append, length_delimit, encSigVerifyTriple,
       length_encPair, hbits, hb] <;>
     omega
 
@@ -237,7 +237,7 @@ private theorem length_enc_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
       simp only [fsigOnBackdoor, hp, backSize]
       split_ifs <;>
         simp only [hp, encOption_some, encOption_none, encList_cons, List.length_append,
-          length_frame, length_encPair, List.length_cons, List.length_nil, hbits] <;>
+          length_delimit, length_encPair, List.length_cons, List.length_nil, hbits] <;>
         omega
   · change (jucSigSimCodec.enc e).length ≤ _
     omega
