@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Computability.WordRewrite
-public import Mathlib.Computability.Language
+public import Cslib.Foundations.Relation.RelatesInSteps
+public import Mathlib.Computability.ContextFreeGrammar
+import Cslib.Foundations.Relation.Preserves
 
 /-!
 # Growing context-sensitive grammars
@@ -19,11 +21,41 @@ appears on a right-hand side, so the exception is confined to the first rewrite.
 language consists of the terminal words derivable from the start symbol.
 
 This is the growing-grammar model of [Dahlhaus and Warmuth][DahlhausWarmuth1986], with the
-start-rule convention of [Buntrock and Otto][BuntrockOtto1998].
+start-rule convention of [Buntrock and Otto][BuntrockOtto1998]. The nonterminal alphabet and
+the rule list are finite. The terminal type `T` is arbitrary, which generalizes the sources'
+finite terminal alphabet: a grammar mentions only the finitely many terminals in its rules.
 
-The [checked examples]
-(https://github.com/cslib-community/cslib-frontier/blob/76f5dc9d64/CslibFrontierTests/GrowingGrammar.lean)
-exercise the start-rule exception and a derivation with a strictly growing non-start rule.
+Only the definitions and the derivation invariants below are provided. Polynomial-time
+membership, the result of [Dahlhaus and Warmuth][DahlhausWarmuth1986], is not proved here;
+coverage of this class is tracked in cslib-frontier #6641.
+
+## Main definitions
+
+* `Cslib.GrowingGrammar`: a growing context-sensitive grammar over a terminal type `T`.
+* `Cslib.GrowingGrammar.Produces`: one-step substring rewriting by the grammar's rules.
+* `Cslib.GrowingGrammar.language`: the terminal language derivable from the start symbol.
+* `Cslib.GCSL`: the class of growing context-sensitive languages over `T`.
+
+## Main results
+
+* `Cslib.GrowingGrammar.initial_notMem_of_first_produces`,
+  `Cslib.GrowingGrammar.initial_notMem_of_produces`,
+  `Cslib.GrowingGrammar.initial_notMem_of_reflTransGen`: the start symbol disappears on the
+  first rewrite and never reappears along a derivation.
+* `Cslib.GrowingGrammar.length_lt_of_produces`,
+  `Cslib.GrowingGrammar.length_add_le_of_relatesInSteps`: once the start symbol is gone, each
+  step strictly increases word length, so a `k`-step derivation adds at least `k` symbols.
+* `Cslib.GrowingGrammar.steps_le_max_one_length`,
+  `Cslib.GrowingGrammar.mem_language_iff_relatesWithinSteps`: every derivation from the start
+  symbol to `v` has at most `max 1 v.length` steps, so membership in `G.language` is equivalent
+  to derivability within `max 1 w.length` steps.
+
+## References
+
+* [E. Dahlhaus and M. K. Warmuth, *Membership for Growing Context-Sensitive Grammars Is
+  Polynomial*][DahlhausWarmuth1986]
+* [G. Buntrock and F. Otto, *Growing Context-Sensitive Languages and Church–Rosser
+  Languages*][BuntrockOtto1998]
 -/
 
 public section
@@ -91,6 +123,54 @@ theorem length_lt_of_produces {u v : List (Symbol T G.NT)}
   have hg := G.grows d hd hne
   simp only [List.length_append]
   omega
+
+/-- Derivations preserve the absence of the start symbol. -/
+theorem initial_notMem_of_reflTransGen {u v : List (Symbol T G.NT)}
+    (h : Relation.ReflTransGen G.Produces u v) (hu : Symbol.nonterminal G.initial ∉ u) :
+    Symbol.nonterminal G.initial ∉ v :=
+  (Relation.preserves_reflTransGen_iff (r := G.Produces)
+    (P := (Symbol.nonterminal G.initial ∉ ·))).mpr (fun _ _ => G.initial_notMem_of_produces) h hu
+
+/-- A `k`-step derivation from a start-free word increases word length by at least `k`. -/
+theorem length_add_le_of_relatesInSteps {u v : List (Symbol T G.NT)} {k : ℕ}
+    (h : Relation.RelatesInSteps G.Produces u v k) (hu : Symbol.nonterminal G.initial ∉ u) :
+    u.length + k ≤ v.length := by
+  induction h with
+  | refl => exact Nat.le_refl _
+  | tail _ _ _ hprev hstep ih =>
+    have hno := G.initial_notMem_of_reflTransGen hprev.reflTransGen hu
+    have hlt := G.length_lt_of_produces hstep hno
+    omega
+
+/-- A derivation from the start symbol to `v` has at most `max 1 v.length` steps: the first
+step removes the start symbol, and every later step rewrites a nonempty word and strictly
+increases its length. -/
+theorem steps_le_max_one_length {v : List (Symbol T G.NT)} {k : ℕ}
+    (h : Relation.RelatesInSteps G.Produces [Symbol.nonterminal G.initial] v k) :
+    k ≤ max 1 v.length := by
+  match k with
+  | 0 => exact Nat.zero_le _
+  | 1 => exact Nat.le_max_left _ _
+  | m + 2 =>
+    obtain ⟨u₁, h₁, hrest⟩ := h.succ'
+    have hu₁ := G.initial_notMem_of_first_produces h₁
+    obtain ⟨u₂, h₂, -⟩ := hrest.succ'
+    obtain ⟨p, d, s, hd, rfl, -⟩ := h₂
+    obtain ⟨_, hn⟩ := G.hasNonterminal d hd
+    have hpos := List.length_pos_of_mem hn
+    have hle := G.length_add_le_of_relatesInSteps hrest hu₁
+    simp only [List.length_append] at hle
+    omega
+
+/-- A word belongs to `G.language` if and only if it is derivable from the start symbol in at
+most `max 1 w.length` steps. -/
+theorem mem_language_iff_relatesWithinSteps {w : List T} :
+    w ∈ G.language ↔
+      Relation.RelatesWithinSteps G.Produces [Symbol.nonterminal G.initial]
+        (w.map Symbol.terminal) (max 1 w.length) := by
+  refine ⟨fun hw => ?_, fun ⟨_, _, hk⟩ => hk.reflTransGen⟩
+  obtain ⟨k, hk⟩ := hw.relatesInSteps
+  exact ⟨k, by simpa only [List.length_map] using G.steps_le_max_one_length hk, hk⟩
 
 end GrowingGrammar
 
