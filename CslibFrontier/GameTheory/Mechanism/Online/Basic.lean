@@ -251,12 +251,6 @@ private abbrev mkAgent {τ : Type*} [Preorder τ] (q : Window τ) (v : ℝ) (hv 
     AgentType τ :=
   ⟨OrderDual.ofDual q.val.1, q.val.2, v, q.property, hv⟩
 
-private theorem mkAgent_windowOf {τ : Type*} [Preorder τ] (θ : AgentType τ) :
-    mkAgent (windowOf θ) θ.value θ.value_nonneg = θ := rfl
-
-private theorem windowOf_mkAgent {τ : Type*} [Preorder τ] (q : Window τ) (v : ℝ) (hv : 0 ≤ v) :
-    windowOf (mkAgent q v hv) = q := rfl
-
 private def servedAt (π : Policy ι τ) (θ : ι → AgentType τ) (i : ι) (q : Window τ) (v : ℝ) :
     Prop :=
   ∃ hv : 0 ≤ v, (π.alloc (Function.update θ i (mkAgent q v hv)) i).isSome
@@ -400,36 +394,40 @@ private noncomputable def Mechanism.payAt (M : Mechanism ι τ)
     (θ : ι → AgentType τ) (i : ι) (q : Policy.Window τ) (v : ℝ) : ℝ :=
   if hv : 0 ≤ v then M.payment (Function.update θ i (Policy.mkAgent q v hv)) i else 0
 
-private theorem Mechanism.utility_eq_cv (M : Mechanism ι τ)
-    (θ : ι → AgentType τ) (i : ι) {θ_true θ_rep : AgentType τ}
-    (hmis : θ_true.IsValidMisreport θ_rep) :
-    M.utility i θ_true (Function.update θ i θ_rep) =
+private theorem Mechanism.utility_eq_cv (M : Mechanism ι τ) (θ : ι → AgentType τ) (i : ι)
+    {q_true q_rep : Policy.Window τ} {v_true v_rep : ℝ}
+    (hvt : 0 ≤ v_true) (hvr : 0 ≤ v_rep) (hq : q_rep ≤ q_true) :
+    M.utility i (Policy.mkAgent q_true v_true hvt)
+        (Function.update θ i (Policy.mkAgent q_rep v_rep hvr)) =
       CriticalValue.utility (Policy.servedAt M.policy θ i) (M.payAt θ i)
-        (Policy.windowOf θ_true) θ_true.value (Policy.windowOf θ_rep) θ_rep.value := by
-  have hle : Policy.windowOf θ_rep ≤ Policy.windowOf θ_true := hmis
-  simp only [Mechanism.utility, CriticalValue.utility, Mechanism.payAt, θ_rep.value_nonneg,
-    ↓reduceDIte, Policy.servedAt, Policy.mkAgent_windowOf, hle, and_true, exists_true_left]
-  cases h : M.policy.alloc (Function.update θ i θ_rep) i with
+        q_true v_true q_rep v_rep := by
+  simp only [Mechanism.utility, CriticalValue.utility, Mechanism.payAt, hvr, ↓reduceDIte,
+    Policy.servedAt, hq, and_true, exists_true_left]
+  cases h : M.policy.alloc (Function.update θ i (Policy.mkAgent q_rep v_rep hvr)) i with
   | none => simp
   | some t =>
-    have hin : θ_true.InWindow t := AgentType.InWindow.of_isValidMisreport hmis
-      (by simpa only [Function.update_self] using
-        M.policy.alloc_in_window (Function.update θ i θ_rep) i t h)
+    have hmis : (Policy.mkAgent q_true v_true hvt).IsValidMisreport
+        (Policy.mkAgent q_rep v_rep hvr) := hq
+    have hin : (Policy.mkAgent q_true v_true hvt).InWindow t :=
+      AgentType.InWindow.of_isValidMisreport hmis <| by
+        simpa only [Function.update_self] using
+          M.policy.alloc_in_window (Function.update θ i (Policy.mkAgent q_rep v_rep hvr)) i t h
     simp [AgentType.realizedValue_some_of_inWindow hin]
 
-private theorem Policy.criticalMechanism_payAt_eq (π : Policy ι τ)
+private theorem Mechanism.IsLoserZero.cv {M : Mechanism ι τ} (hlz : M.IsLoserZero)
     (θ : ι → AgentType τ) (i : ι) :
-    π.criticalMechanism.payAt θ i = CriticalValue.criticalPay (Policy.servedAt π θ i) := by
-  ext q v
-  by_cases hv : 0 ≤ v
-  · simp only [Mechanism.payAt, hv, ↓reduceDIte, criticalMechanism, criticalPayment,
-      CriticalValue.criticalPay, Policy.servedAt, exists_true_left]
-    split_ifs with hwin
-    · simp only [Function.update_self]
-      rw [criticalValue_update, criticalValue_eq_ecriticalVal]
-      exact CriticalValue.ecriticalVal_toReal (Policy.servedAt π θ i) q
-    · rfl
-  · simp [Mechanism.payAt, hv, CriticalValue.criticalPay, Policy.servedAt]
+    CriticalValue.IsLoserZero (Policy.servedAt M.policy θ i) (M.payAt θ i) := fun _ _ hv hlose => by
+  simp only [payAt, hv, ↓reduceDIte]
+  exact hlz i _ (Option.not_isSome_iff_eq_none.mp fun h => hlose ⟨hv, h⟩)
+
+private theorem Policy.criticalMechanism_hasCriticalPay (π : Policy ι τ)
+    (θ : ι → AgentType τ) (i : ι) :
+    CriticalValue.HasCriticalPay (Policy.servedAt π θ i) (π.criticalMechanism.payAt θ i) := by
+  rintro q v hv ⟨_, hwin⟩
+  simp only [Mechanism.payAt, hv, ↓reduceDIte, criticalMechanism, criticalPayment, hwin, ↓reduceIte,
+    Function.update_self]
+  rw [criticalValue_update, criticalValue_eq_ecriticalVal]
+  exact CriticalValue.ecriticalVal_toReal (Policy.servedAt π θ i) q
 
 end CriticalValueBridge
 
@@ -457,22 +455,26 @@ theorem criticalMechanism_isLoserZero (π : Policy ι τ) : π.criticalMechanism
 /-- The critical-value mechanism of any deterministic online policy is individually rational
 ([Parkes2007], Theorem 16.13, IR part, locator not verified against primary PDF). -/
 theorem criticalMechanism_isIR (π : Policy ι τ) : π.criticalMechanism.IsIR := fun i θ => by
-  have hu := Mechanism.utility_eq_cv π.criticalMechanism θ i (AgentType.isValidMisreport_refl (θ i))
-  rw [Function.update_eq_self, π.criticalMechanism_payAt_eq θ i] at hu
-  exact hu ▸ CriticalValue.isIR_criticalPay (π.servedAt θ i) (windowOf (θ i)) (θ i).value_nonneg
+  have hu : π.criticalMechanism.utility i (θ i) (Function.update θ i (θ i)) = _ :=
+    Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf (θ i))
+      (q_rep := windowOf (θ i)) (θ i).value_nonneg (θ i).value_nonneg le_rfl
+  rw [Function.update_eq_self] at hu
+  exact hu ▸ CriticalValue.isIR_of_hasCriticalPay (π.criticalMechanism_isLoserZero.cv θ i)
+    (π.criticalMechanism_hasCriticalPay θ i) (windowOf (θ i)) (θ i).value_nonneg
 
 /-- Any monotone deterministic online policy paired with critical-value payments is DSIC under
 no-early-arrival and no-late-departure misreports ([Parkes2007], Theorem 16.13, locator not
 verified against primary PDF). -/
 theorem criticalMechanism_isDSIC {π : Policy ι τ} (hmono : π.IsMonotone) :
     π.criticalMechanism.IsDSIC := fun i θ θ_true hmis => by
-  have hu₁ := Mechanism.utility_eq_cv π.criticalMechanism θ i hmis
-  have hu₂ := Mechanism.utility_eq_cv π.criticalMechanism θ i
-    (AgentType.isValidMisreport_refl θ_true)
-  rw [Function.update_eq_self, π.criticalMechanism_payAt_eq θ i] at hu₁
-  rw [π.criticalMechanism_payAt_eq θ i] at hu₂
-  exact hu₁ ▸ hu₂ ▸ CriticalValue.isDSIC_criticalPay (hmono.cv θ i)
-    (windowOf θ_true) (windowOf (θ i)) θ_true.value_nonneg (θ i).value_nonneg hmis
+  conv_lhs => rw [← Function.update_eq_self i θ]
+  exact (Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf θ_true)
+    (q_rep := windowOf (θ i)) θ_true.value_nonneg (θ i).value_nonneg hmis).trans_le <|
+    (CriticalValue.isDSIC_of_isMonotone (hmono.cv θ i)
+      (π.criticalMechanism_isLoserZero.cv θ i) (π.criticalMechanism_hasCriticalPay θ i)
+      (windowOf θ_true) (windowOf (θ i)) θ_true.value_nonneg (θ i).value_nonneg hmis).trans_eq
+    (Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf θ_true)
+      (q_rep := windowOf θ_true) θ_true.value_nonneg θ_true.value_nonneg le_rfl).symm
 
 /-- A *monotonic-late* deterministic online policy (`IsMonotone` and `IsLateAllocating`,
 allocating winners at their reported departure) paired with critical-value payments is DSIC even
@@ -506,32 +508,19 @@ variable {ι τ : Type*} [Preorder τ] [DecidableEq ι]
 
 private theorem IsDSIC.cv {M : Mechanism ι τ} (hdsic : M.IsDSIC)
     (θ : ι → AgentType τ) (i : ι) :
-    CriticalValue.IsDSIC (Policy.servedAt M.policy θ i) (M.payAt θ i) := by
-  intro q_true q_rep v_true v_rep hvt hvr hq
-  let θ_true : AgentType τ := Policy.mkAgent q_true v_true hvt
-  let θ_rep : AgentType τ := Policy.mkAgent q_rep v_rep hvr
-  have hmis : θ_true.IsValidMisreport θ_rep := hq
-  have h1 := M.utility_eq_cv θ i hmis
-  have h2 := M.utility_eq_cv θ i (AgentType.isValidMisreport_refl θ_true)
-  rw [Policy.windowOf_mkAgent, Policy.windowOf_mkAgent] at h1
-  rw [Policy.windowOf_mkAgent] at h2
-  rw [← h1, ← h2]
-  simpa only [Function.update_idem] using
-    hdsic i (Function.update θ i θ_rep) θ_true (by simpa only [Function.update_self] using hmis)
+    CriticalValue.IsDSIC (Policy.servedAt M.policy θ i) (M.payAt θ i) :=
+  fun q_true q_rep v_true v_rep hvt hvr hq => by
+    have hmis : (Policy.mkAgent q_true v_true hvt).IsValidMisreport
+        (Policy.mkAgent q_rep v_rep hvr) := hq
+    rw [← M.utility_eq_cv θ i hvt hvr hq, ← M.utility_eq_cv θ i hvt hvt le_rfl]
+    simpa only [Function.update_idem] using
+      hdsic i (Function.update θ i (Policy.mkAgent q_rep v_rep hvr))
+        (Policy.mkAgent q_true v_true hvt) (by simpa only [Function.update_self] using hmis)
 
 private theorem IsIR.cv {M : Mechanism ι τ} (hir : M.IsIR) (θ : ι → AgentType τ) (i : ι) :
     CriticalValue.IsIR (Policy.servedAt M.policy θ i) (M.payAt θ i) := fun q v hv => by
-  let θ' : AgentType τ := Policy.mkAgent q v hv
-  have h1 := M.utility_eq_cv θ i (AgentType.isValidMisreport_refl θ')
-  rw [Policy.windowOf_mkAgent] at h1
-  rw [← h1]
-  simpa only [Function.update_self] using hir i (Function.update θ i θ')
-
-private theorem IsLoserZero.cv {M : Mechanism ι τ} (hlz : M.IsLoserZero)
-    (θ : ι → AgentType τ) (i : ι) :
-    CriticalValue.IsLoserZero (Policy.servedAt M.policy θ i) (M.payAt θ i) := fun _ _ hv hlose => by
-  simp only [payAt, hv, ↓reduceDIte]
-  exact hlz i _ (Option.not_isSome_iff_eq_none.mp fun h => hlose ⟨hv, h⟩)
+  rw [← M.utility_eq_cv θ i hv hv le_rfl]
+  simpa only [Function.update_self] using hir i (Function.update θ i (Policy.mkAgent q v hv))
 
 /-- Necessity of online monotonicity: any deterministic online mechanism that is DSIC (under
 no-early-arrival and no-late-departure misreports), individually rational, and charges unallocated
@@ -553,12 +542,14 @@ theorem IsDSIC.payment_eq_criticalPayment {M : Mechanism ι τ} (hdsic : M.IsDSI
   | none => simp [hlz i θ h, Policy.criticalPayment, h]
   | some t =>
     have hwin : Policy.servedAt M.policy θ i (Policy.windowOf (θ i)) (θ i).value :=
-      ⟨(θ i).value_nonneg, by simp [Policy.mkAgent_windowOf, Function.update_eq_self, h]⟩
+      ⟨(θ i).value_nonneg, by
+        change (M.policy.alloc (Function.update θ i (θ i)) i).isSome; simp [h]⟩
     have hcp := CriticalValue.hasCriticalPay_of_isDSIC (hdsic.cv θ i) (hir.cv θ i)
       (fun _ _ hv => by simp only [payAt, hv, ↓reduceDIte]; exact hnpt i _) (hlz.cv θ i)
       (Policy.windowOf (θ i)) (θ i).value_nonneg hwin
-    simp only [payAt, (θ i).value_nonneg, ↓reduceDIte, Policy.mkAgent_windowOf,
-      Function.update_eq_self] at hcp
+    simp only [payAt, (θ i).value_nonneg, ↓reduceDIte] at hcp
+    change M.payment (Function.update θ i (θ i)) i = _ at hcp
+    rw [Function.update_eq_self] at hcp
     simp only [Policy.criticalPayment, h, Option.isSome_some, ↓reduceIte,
       Policy.criticalValue_eq_ecriticalVal, CriticalValue.ecriticalVal_toReal]
     exact hcp

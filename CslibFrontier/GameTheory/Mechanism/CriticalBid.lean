@@ -98,14 +98,10 @@ private abbrev servedAt (x : (ι → ℝ) → ι → ℝ) (b : ι → ℝ) (i : 
 
 private theorem isMonotone_servedAt {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x)
     (hbin : IsBinary x) {b : ι → ℝ} (hb : 0 ≤ b) (i : ι) :
-    CriticalValue.IsMonotone (servedAt x b i) := by
-  intro _ _ v₁ v₂ hv₁ _ hlt hwin
-  have hv₂ : 0 ≤ v₂ := hv₁.trans hlt.le
-  have hmono : x (Function.update b i v₁) i ≤ x (Function.update b i v₂) i :=
-    hx i b hb hv₁ hv₂ hlt.le
-  refine (hbin _ (update_nonneg hb i hv₂) i).resolve_left fun h0 => ?_
-  rw [hwin, h0] at hmono
-  exact not_le_of_gt zero_lt_one hmono
+    CriticalValue.IsMonotone (servedAt x b i) := fun _ _ _ _ hv₁ _ hlt hwin =>
+  (hbin _ (update_nonneg hb i (hv₁.trans hlt.le)) i).resolve_left fun h0 =>
+    not_le_of_gt zero_lt_one <|
+      hwin.symm.trans_le <| (hx i b hb hv₁ (hv₁.trans hlt.le) hlt.le).trans_eq h0
 
 private theorem utility_critBidMechanism_eq {x : (ι → ℝ) → ι → ℝ} (hbin : IsBinary x)
     {b : ι → ℝ} (hb : 0 ≤ b) (i : ι) {v z : ℝ} (hz : 0 ≤ z) :
@@ -114,9 +110,8 @@ private theorem utility_critBidMechanism_eq {x : (ι → ℝ) → ι → ℝ} (h
         () v () z := by
   simp only [Mechanism.utility, criticalBidMechanism, criticalBid_update,
     CriticalValue.utility, CriticalValue.criticalPay, servedAt, le_refl, and_true]
-  rcases hbin _ (update_nonneg hb i hz) i with h0 | h1
-  · simp [h0]
-  · simp [h1]; rfl
+  rcases hbin _ (update_nonneg hb i hz) i with h | h <;> simp [h]
+  rfl
 
 theorem criticalBid_nonneg (x : (ι → ℝ) → ι → ℝ) (b : ι → ℝ) (i : ι) :
     0 ≤ criticalBid x b i :=
@@ -131,8 +126,9 @@ theorem criticalBid_le {x : (ι → ℝ) → ι → ℝ} {b : ι → ℝ} {i : �
 wins. -/
 theorem eq_one_of_criticalBid_lt {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x) (hbin : IsBinary x)
     {b : ι → ℝ} (hb : 0 ≤ b) {i : ι} {w z : ℝ} (hw : 0 ≤ w)
-    (hwin : x (Function.update b i w) i = 1) (_hz : 0 ≤ z) (hlt : criticalBid x b i < z) :
+    (hwin : x (Function.update b i w) i = 1) (hz : 0 ≤ z) (hlt : criticalBid x b i < z) :
     x (Function.update b i z) i = 1 :=
+  have _ := hz
   CriticalValue.served_of_criticalVal_lt (isMonotone_servedAt hx hbin hb i) (q := ()) hw hwin hlt
 
 /-- The critical-bid mechanism of a monotone 0-1 allocation rule is DSIC. A bidder who wins by
@@ -154,12 +150,11 @@ theorem criticalBidMechanism_isIR {x : (ι → ℝ) → ι → ℝ} (hbin : IsBi
 /-- In the critical-bid mechanism a zero bid pays zero. -/
 theorem criticalBidMechanism_isNormalized {x : (ι → ℝ) → ι → ℝ} (hbin : IsBinary x) :
     (criticalBidMechanism x).IsNormalized := fun i b hb => by
-  have hz := CriticalValue.criticalPay_zero (servedAt x b i) ()
   simp only [criticalBidMechanism, criticalBid_update]
-  simp only [CriticalValue.criticalPay, servedAt] at hz
   rcases hbin _ (update_nonneg hb i le_rfl) i with h0 | h1
   · simp [h0]
-  · rw [h1, mul_one]; simp only [h1, ↓reduceIte] at hz; exact hz
+  · rw [h1, mul_one]
+    exact le_antisymm (criticalBid_le le_rfl h1) (criticalBid_nonneg x b i)
 
 /-- For a monotone 0-1 allocation rule, Myerson's payment is the critical bid of a winner and `0`
 for a loser ([Roughgarden2013CS364A], Lecture 4, §1.3), by uniqueness in Myerson's Lemma. -/

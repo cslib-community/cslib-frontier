@@ -47,18 +47,15 @@ unconditionally, and coincide via `ENNReal.ofReal` whenever `q` can win.
 
 ## Main results
 
-* `criticalVal_nonneg`, `criticalVal_le`, `criticalVal_eq_of_threshold`, `ecriticalVal_le`,
-  `ecriticalVal_eq_ofReal`, `ecriticalVal_toReal`, `ecriticalVal_eq_of_threshold`: core threshold
-  properties and the bridge between `ℝ` and `ℝ≥0∞`.
-* `served_of_ecriticalVal_lt`, `served_of_criticalVal_lt`, `ecriticalVal_antitone`,
-  `criticalVal_antitone`: threshold crossing and antitonicity in the qualifying parameter `q`.
-* `isNPT_of_hasCriticalPay`, `isIR_of_hasCriticalPay`, `pay_zero_eq_zero_of_hasCriticalPay`,
-  `isDSIC_of_isMonotone`, `isFullDSIC_of_isMonotone`: sufficiency of monotonicity and critical-value
-  payments (and specializations `isIR_criticalPay`, `isDSIC_criticalPay`, `criticalPay_zero`).
+* `criticalVal_nonneg`, `criticalVal_le`, `criticalVal_eq_of_threshold`, `ecriticalVal_toReal`,
+  `ecriticalVal_eq_of_threshold`: core threshold properties and the `ℝ≥0∞` → `ℝ` bridge.
+* `served_of_ecriticalVal_lt`, `served_of_criticalVal_lt`, `ecriticalVal_antitone`: threshold
+  crossing and antitonicity in the qualifying parameter `q`.
+* `isNPT_of_hasCriticalPay`, `isIR_of_hasCriticalPay`, `isDSIC_of_isMonotone`,
+  `isFullDSIC_of_isMonotone`, `isIR_criticalPay`, `isDSIC_criticalPay`: sufficiency of monotonicity
+  and critical-value payments.
 * `isMonotone_of_isDSIC`, `isMonotone_of_isFullDSIC`, `hasCriticalPay_of_isDSIC`: necessity of
   monotonicity and uniqueness of critical-value payments.
-* `isDSIC_and_isIR_and_isNPT_iff`, `isFullDSIC_and_isIR_and_isNPT_iff`: full two-way
-  characterizations of 0-1 critical-value truthfulness.
 
 ## References
 
@@ -114,14 +111,12 @@ theorem criticalVal_eq_of_threshold {served : Q → ℝ → Prop} {q : Q} {t : �
       fun z hz => ⟨ht.trans hz.le, hlt z hz⟩)
     (le_csInf ⟨t + 1, by linarith, hlt _ (by linarith)⟩ fun z hz => hle z hz.1 hz.2)
 
-/-- Any nonnegative winning value upper-bounds the extended critical value. -/
-theorem ecriticalVal_le {served : Q → ℝ → Prop} {q : Q} {v : ℝ} (hv : 0 ≤ v) (h : served q v) :
-    ecriticalVal served q ≤ ENNReal.ofReal v :=
+private theorem ecriticalVal_le {served : Q → ℝ → Prop} {q : Q} {v : ℝ} (hv : 0 ≤ v)
+    (h : served q v) : ecriticalVal served q ≤ ENNReal.ofReal v :=
   sInf_le ⟨v, hv, rfl, h⟩
 
-/-- Whenever `q` wins at some nonnegative value, its extended critical value equals
-`ENNReal.ofReal (criticalVal served q)`. -/
-theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q} (hne : ∃ v, 0 ≤ v ∧ served q v) :
+private theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q}
+    (hne : ∃ v, 0 ≤ v ∧ served q v) :
     ecriticalVal served q = ENNReal.ofReal (criticalVal served q) := by
   apply le_antisymm
   · refine ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
@@ -188,10 +183,8 @@ theorem ecriticalVal_antitone {served : Q → ℝ → Prop} (hmono : IsMonotone 
   simpa only [ENNReal.ofReal_add hr ε.coe_nonneg, ENNReal.ofReal_coe_nnreal] using
     ecriticalVal_le hrε (hmono hr hq (lt_add_of_pos_right r (NNReal.coe_pos.mpr hε)) hwin)
 
-/-- For a monotone allocation curve, moving to a more favorable qualifying parameter `q₁ ≤ q₂`
-cannot increase the real critical value whenever `q₁` can win at some nonnegative value. -/
-theorem criticalVal_antitone {served : Q → ℝ → Prop} (hmono : IsMonotone served) {q₁ q₂ : Q}
-    (hq : q₁ ≤ q₂) {v₁ : ℝ} (hv₁ : 0 ≤ v₁) (hwin : served q₁ v₁) :
+private theorem criticalVal_antitone {served : Q → ℝ → Prop} (hmono : IsMonotone served)
+    {q₁ q₂ : Q} (hq : q₁ ≤ q₂) {v₁ : ℝ} (hv₁ : 0 ≤ v₁) (hwin : served q₁ v₁) :
     criticalVal served q₂ ≤ criticalVal served q₁ := by
   rw [← ecriticalVal_toReal, ← ecriticalVal_toReal]
   exact ENNReal.toReal_mono (ecriticalVal_eq_ofReal ⟨v₁, hv₁, hwin⟩ ▸ ENNReal.ofReal_ne_top)
@@ -218,12 +211,10 @@ open Classical in
 @[expose] def IsNPT (pay : Q → ℝ → ℝ) : Prop :=
   ∀ q ⦃v : ℝ⦄, 0 ≤ v → 0 ≤ pay q v
 
-/-- The canonical critical-value payment charges losers `0`. -/
-theorem isLoserZero_criticalPay (served : Q → ℝ → Prop) :
+private theorem isLoserZero_criticalPay (served : Q → ℝ → Prop) :
     IsLoserZero served (criticalPay served) := fun _ _ _ h => ite_eq_right h
 
-/-- The canonical critical-value payment charges winners their critical value. -/
-theorem hasCriticalPay_criticalPay (served : Q → ℝ → Prop) :
+private theorem hasCriticalPay_criticalPay (served : Q → ℝ → Prop) :
     HasCriticalPay served (criticalPay served) := fun _ _ _ h => ite_eq_left h
 
 /-- Charging losers `0` and winners their critical value gives nonnegative payments. -/
@@ -233,20 +224,6 @@ theorem isNPT_of_hasCriticalPay {served : Q → ℝ → Prop} {pay : Q → ℝ �
   by_cases h : served q v
   · rw [hcrit q hv h]; exact criticalVal_nonneg served q
   · rw [hlz q hv h]
-
-/-- Under critical-value payments with zero loser payments, a zero value report pays `0`. -/
-theorem pay_zero_eq_zero_of_hasCriticalPay {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
-    (hlz : IsLoserZero served pay) (hcrit : HasCriticalPay served pay) (q : Q) :
-    pay q 0 = 0 := by
-  by_cases h : served q 0
-  · rw [hcrit q le_rfl h]
-    exact le_antisymm (criticalVal_le le_rfl h) (criticalVal_nonneg served q)
-  · exact hlz q le_rfl h
-
-/-- The canonical critical-value payment charges `0` at a zero value report. -/
-theorem criticalPay_zero (served : Q → ℝ → Prop) (q : Q) : criticalPay served q 0 = 0 :=
-  pay_zero_eq_zero_of_hasCriticalPay (isLoserZero_criticalPay served)
-    (hasCriticalPay_criticalPay served) q
 
 section Characterization
 
@@ -384,30 +361,6 @@ theorem hasCriticalPay_of_isDSIC {served : Q → ℝ → Prop} {pay : Q → ℝ 
     simp only [utility, hwin, hlose, le_refl, and_self, false_and, ↓reduceIte,
       hlz q hpe hlose] at hds
     linarith
-
-/-- Full characterization of valid-misreport DSIC, IR, and NPT mechanisms with zero loser
-payments. -/
-theorem isDSIC_and_isIR_and_isNPT_iff {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
-    (hlz : IsLoserZero served pay) :
-    (IsDSIC served pay ∧ IsIR served pay ∧ IsNPT pay) ↔
-      (IsMonotone served ∧ HasCriticalPay served pay) :=
-  ⟨fun ⟨hdsic, hir, hnpt⟩ =>
-    ⟨isMonotone_of_isDSIC hdsic hir hlz, hasCriticalPay_of_isDSIC hdsic hir hnpt hlz⟩,
-   fun ⟨hmono, hcrit⟩ =>
-    ⟨isDSIC_of_isMonotone hmono hlz hcrit, isIR_of_hasCriticalPay hlz hcrit,
-      isNPT_of_hasCriticalPay hlz hcrit⟩⟩
-
-/-- Full characterization of arbitrary-misreport DSIC, IR, and NPT mechanisms with zero loser
-payments. -/
-theorem isFullDSIC_and_isIR_and_isNPT_iff {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
-    (hlz : IsLoserZero served pay) :
-    (IsFullDSIC served pay ∧ IsIR served pay ∧ IsNPT pay) ↔
-      (IsMonotone served ∧ HasCriticalPay served pay) :=
-  ⟨fun ⟨hdsic, hir, hnpt⟩ =>
-    ⟨isMonotone_of_isFullDSIC hdsic hlz, hasCriticalPay_of_isDSIC hdsic.isDSIC hir hnpt hlz⟩,
-   fun ⟨hmono, hcrit⟩ =>
-    ⟨isFullDSIC_of_isMonotone hmono hlz hcrit, isIR_of_hasCriticalPay hlz hcrit,
-      isNPT_of_hasCriticalPay hlz hcrit⟩⟩
 
 end Characterization
 
