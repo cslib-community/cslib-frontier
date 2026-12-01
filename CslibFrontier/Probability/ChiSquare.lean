@@ -134,9 +134,6 @@ theorem echiSquare_eq_tsum (p q : PMF α) :
     echiSquare p q = ∑' a, ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a := by
   rfl
 
-theorem chiSquare_eq_toReal (p q : PMF α) : chiSquare p q = (echiSquare p q).toReal := by
-  rfl
-
 @[simp]
 theorem echiSquare_self (p : PMF α) : echiSquare p p = 0 := by
   simp [echiSquare]
@@ -520,7 +517,8 @@ theorem toReal_klDiv_le_log_one_add_chiSquare [Finite α] [MeasurableSpace α]
 private theorem ofReal_two_mul_hellingerSq_le_echiSquare (p q : PMF α) :
     ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q :=
   echiSquare_eq_efDiv p q ▸
-    ofReal_two_mul_hellingerSq_le_efDiv (fun _ => two_mul_hellingerSqGen_le_chiSquareGen) p q
+    ofReal_two_mul_hellingerSq_le_efDiv
+      (fun _ ht => (two_mul_hellingerSqGen_le_klFun ht).trans (klFun_le_chiSquareGen ht)) p q
 
 /-- Unconditional extended KL-to-`χ²` bound via `efDiv_mono_gen`:
 `klDiv p.toMeasure q.toMeasure ≤ echiSquare p q`. -/

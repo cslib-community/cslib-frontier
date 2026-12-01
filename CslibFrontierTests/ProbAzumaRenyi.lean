@@ -311,11 +311,11 @@ private theorem renyiDiv_bernoulli_exact_and_off_support :
   have hdiv : renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) =
       ENNReal.ofReal (Real.log (7 / 3)) := by
     have h73 : (7 / 3 : ℝ≥0∞) ≠ ⊤ := ENNReal.div_ne_top (by norm_num) (by norm_num)
-    rw [renyiDiv_of_ne_top one_lt_two (hmom.trans_ne h73), hmom]
+    rw [renyiDiv_of_ne_top (hmom.trans_ne h73), hmom]
     have htr : ((7 / 3 : ℝ≥0∞)).toReal = 7 / 3 := by norm_num
     rw [htr, show (2 : ℝ) - 1 = 1 by norm_num, div_one]
   have htop : renyiDiv 2 (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
-    rw [renyiDiv_eq_top_iff one_lt_two, renyiMoment, tsum_fintype, Fintype.sum_bool,
+    rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool,
       show (2 : ℝ) - 1 = 1 by norm_num]
     simp
   exact ⟨hmom, hdiv, htop⟩
@@ -360,12 +360,12 @@ example :
           Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
         ennreal_to_real <;> norm_num
     apply le_antisymm
-    · have hm := renyiDiv_map_le two_pos (coin threeQuarterProb) (coin quarterProb) Bool.not
+    · have hm := renyiDiv_map_le one_lt_two (coin threeQuarterProb) (coin quarterProb) Bool.not
       rwa [← hswap, ← hswap2, hbase] at hm
-    · have hm := renyiDiv_map_le two_pos (coin quarterProb) (coin threeQuarterProb) Bool.not
+    · have hm := renyiDiv_map_le one_lt_two (coin quarterProb) (coin threeQuarterProb) Bool.not
       rwa [← hswap2, ← hswap, hbase] at hm
   have hlog_nn : 0 ≤ Real.log (7 / 3) := Real.log_nonneg (by norm_num)
-  refine ⟨fun K => (renyiDiv_bind_le two_pos _ _ K).trans_eq hbase, ?_, ?_, ?_⟩
+  refine ⟨fun K => (renyiDiv_bind_le one_lt_two _ _ K).trans_eq hbase, ?_, ?_, ?_⟩
   · change renyiDiv 2 ((coin threeQuarterProb).map (Function.const Bool (0 : ℕ)))
       ((coin quarterProb).map (Function.const Bool (0 : ℕ))) = 0
     rw [_root_.PMF.map_const, _root_.PMF.map_const, renyiDiv_self]
@@ -388,9 +388,10 @@ example :
     have hd : ENNReal.ofReal (1 / 2 : ℝ) = 1 / 2 := by ennreal_to_real
     rwa [hc, hd] at hhs
 
-/- Boundary checks: `RenyiDifferentiallyPrivate` requires finite orders `1 < α` (matching Mironov's
-definition), rejects negative budgets `ε < 0` even on a constant point-mass mechanism
-(`renyiDiv_self = 0`), and rejects `PMF.pure` on adjacent distinct inputs at every order `1 < α`. -/
+/- Boundary checks: `RenyiDifferentiallyPrivate` rejects orders `α ≤ 1` (in particular `α = 1`,
+where the finite-order ratio formula on `PMF.pure` would otherwise collapse to `0`), rejects
+negative budgets `ε < 0` even on a constant point-mass mechanism (`renyiDiv_self = 0`), and rejects
+`PMF.pure` on adjacent distinct inputs at every order `1 < α`. -/
 example {α : ℝ} (hα : α ≤ 1) (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure α ε :=
   fun h => not_lt_of_ge hα h.1
@@ -407,7 +408,7 @@ example (ε : ℝ) :
   refine ⟨fun h => lt_irrefl 1 h.1, fun α hα h => ?_⟩
   have hle := h.2.2 (x := true) (y := false) trivial
   have htop : renyiDiv α (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
-    rw [renyiDiv_eq_top_iff hα, renyiMoment, tsum_fintype, Fintype.sum_bool]
+    rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
     simp [ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
   rw [htop, top_le_iff] at hle
   exact ENNReal.ofReal_ne_top hle

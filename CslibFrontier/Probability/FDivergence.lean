@@ -49,7 +49,8 @@ arbitrary types `X` with no `[Fintype X]` or `[MeasurableSpace X]` assumptions.
   `recTop · u` at `v = 0`.
 * `Cslib.Probability.PMF.efDiv`: extended `ℝ≥0∞`-valued Csiszár `f`-divergence on `PMF X`.
 * Canonical generators: `tvGen`, `hockeyStickGen`, `chiSquareGen`, `hellingerSqGen`,
-  `jensenShannonGen`, `renyiSubOneGen` (with `InformationTheory.klFun` for KL divergence).
+  `jensenShannonGen` (with `InformationTheory.klFun` for KL divergence and `t ↦ t ^ α` for
+  `1 ≤ α` Rényi moments).
 
 ## Main results
 
@@ -652,31 +653,6 @@ order-`α > 1` Rényi moments through `efDiv`. -/
 theorem isFDivGen_rpow {α : ℝ} (hα : 1 ≤ α) : IsFDivGen (fun t => t ^ α) ⊤ :=
   IsFDivGen.of_recTop_eq_top (convexOn_rpow hα) (fun _ ht => Real.rpow_nonneg ht α)
 
-/-- Normalized sub-unit Rényi generator `f_α(t) = α · t + (1 - α) - t ^ α` for `0 < α < 1`,
-with recession slope `ENNReal.ofReal α`. -/
-@[expose] noncomputable def renyiSubOneGen (α t : ℝ) : ℝ := α * t + (1 - α) - t ^ α
-
-theorem renyiSubOneGen_nonneg {α t : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (ht : 0 ≤ t) :
-    0 ≤ renyiSubOneGen α t := by
-  simp only [renyiSubOneGen]
-  have hgm := Real.geom_mean_le_arith_mean2_weighted hα0 (sub_nonneg.mpr hα1) ht zero_le_one
-    (add_sub_cancel α 1)
-  simpa only [Real.one_rpow, mul_one] using sub_nonneg.mpr hgm
-
-theorem isFDivGen_renyiSubOneGen {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) :
-    IsFDivGen (renyiSubOneGen α) (ENNReal.ofReal α) := by
-  refine IsFDivGen.of_sub_le hα0 ?_ (fun _ ht => renyiSubOneGen_nonneg hα0 hα1 ht)
-    fun t h ht hh => ?_
-  · have hconc := Real.concaveOn_rpow hα0 hα1
-    refine ⟨convex_Ici 0, fun x hx y hy a b ha hb hab => ?_⟩
-    simp only [renyiSubOneGen, smul_eq_mul]
-    have h2 := hconc.2 hx hy ha hb hab
-    simp only [smul_eq_mul] at h2
-    nlinarith
-  · simp only [renyiSubOneGen]
-    have hrpow : t ^ α ≤ (t + h) ^ α := Real.rpow_le_rpow ht (by linarith) hα0
-    linarith
-
 /-! ### Pointwise generator comparisons -/
 
 /-- Pointwise Hellinger-to-TV bound: `(√t - 1)² / 2 ≤ |t - 1| / 2` for `t ≥ 0`. -/
@@ -710,11 +686,6 @@ theorem klFun_le_chiSquareGen {t : ℝ} (ht : 0 ≤ t) :
   rcases ht.eq_or_lt with rfl | hpos
   · simp
   · nlinarith [Real.log_le_sub_one_of_pos hpos]
-
-/-- Pointwise Hellinger-to-`χ²` bound: `2 * hellingerSqGen t ≤ chiSquareGen t` for `t ≥ 0`. -/
-theorem two_mul_hellingerSqGen_le_chiSquareGen {t : ℝ} (ht : 0 ≤ t) :
-    2 * hellingerSqGen t ≤ chiSquareGen t :=
-  (two_mul_hellingerSqGen_le_klFun ht).trans (klFun_le_chiSquareGen ht)
 
 /-- Pointwise Hellinger-to-Jensen–Shannon bound:
 `hellingerSqGen t / 2 ≤ jensenShannonGen t` for `t ≥ 0`. -/

@@ -5,25 +5,22 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests for Csiszár f-divergences and full-spectrum Rényi divergence)
+-- upstream: local-only (tests for Csiszár f-divergences)
 
 import CslibFrontier.Probability.FDivergence
-import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.JensenShannon
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Renyi
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
-# Csiszár `f`-divergence and full-spectrum Rényi divergence tests
+# Csiszár `f`-divergence boundary tests
 
 Concrete checked witnesses exercising:
 * disjoint point masses (`p = δ_true`, `q = δ_false`) evaluating `efDivTerm` directly on the
   off-support boundary for finite vs infinite `recTop` (`jensenShannonGen` and `klFun`);
 * partial off-support boundaries (`Bernoulli(1/2)` vs `δ_false`) across finite-`recTop` and
-  infinite-`recTop` divergences (`tvGen`, `chiSquareGen`, `renyiDiv` at `1/2, 1, 2`, `maxDiv`);
-* exact finite `maxDiv` evaluation (`maxDiv p q = ENNReal.ofReal (Real.log 4)`) on
-  `Bernoulli(1/5)` vs `Bernoulli(4/5)`.
+  infinite-`recTop` divergences (`tvGen`, `chiSquareGen`, `klFun`, and `renyiDiv 2`).
 -/
 
 set_option linter.privateModule false
@@ -73,17 +70,15 @@ example :
   exact ⟨hjs_ef, hjs, hkl⟩
 
 /-- Partial off-support boundary (`p = Bernoulli(1/2)`, `q = δ_false`): `true` has `p true = 1/2`
-and `q true = 0` while `false` is shared. Finite-`recTop` divergences and `D_{1/2}` remain finite,
-whereas `D_1` (KL), `D_2` (`χ²`), and `D_∞` (`maxDiv`) are `⊤`. -/
+and `q true = 0` while `false` is shared. Finite-`recTop` total variation remains finite (`1/2`),
+whereas infinite-`recTop` `χ²`, KL, and `renyiDiv 2` evaluate to `⊤`. -/
 example :
     let p := coinRat 1 2 (by decide) (by decide)
     let q := PMF.pure false
     efDiv tvGen (1 / 2) p q = 1 / 2 ∧
       efDiv chiSquareGen ⊤ p q = ⊤ ∧
-      renyiDiv (1 / 2) p q = ENNReal.ofReal (-2 * Real.log (Real.sqrt (1 / 2))) ∧
-      renyiDiv 1 p q = ⊤ ∧
-      renyiDiv 2 p q = ⊤ ∧
-      maxDiv p q = ⊤ := by
+      efDiv InformationTheory.klFun ⊤ p q = ⊤ ∧
+      renyiDiv 2 p q = ⊤ := by
   intro p q
   have hpt : (p true).toReal = 1 / 2 := by rw [coinRat_apply_true]; norm_num
   have hpf : (p false).toReal = 1 / 2 := by rw [coinRat_apply_false]; norm_num
@@ -101,56 +96,13 @@ example :
   have hchi : efDiv chiSquareGen ⊤ p q = ⊤ := by
     rw [efDiv_eq_tsum, tsum_fintype, Fintype.sum_bool]
     simp [q, hpt_ne0]
-  have hbc : bhattacharyya p q = Real.sqrt (1 / 2) := by
-    rw [bhattacharyya_pure_right, hpf]
-  have hr_half : renyiDiv (1 / 2) p q = ENNReal.ofReal (-2 * Real.log (Real.sqrt (1 / 2))) := by
-    rw [renyiDiv_half (by rw [hbc]; positivity), hbc]
-  have hr_one : renyiDiv 1 p q = ⊤ := by
-    rw [renyiDiv_one, efDiv_eq_tsum, tsum_fintype, Fintype.sum_bool]
+  have hkl : efDiv InformationTheory.klFun ⊤ p q = ⊤ := by
+    rw [efDiv_eq_tsum, tsum_fintype, Fintype.sum_bool]
     simp [q, hpt_ne0]
   have hr_two : renyiDiv 2 p q = ⊤ := by
-    rw [renyiDiv_eq_top_iff one_lt_two, renyiMoment_two, echiSquare_eq_efDiv, hchi, add_top]
-  have hmax : maxDiv p q = ⊤ := by
-    rw [maxDiv_eq_top_iff]
-    refine top_unique ?_
-    refine le_trans ?_ (le_iSup (fun x => p x / q x) true)
-    simp [q, ENNReal.div_zero hpt_ne0]
-  exact ⟨htv, hchi, hr_half, hr_one, hr_two, hmax⟩
-
-/-- Exact finite max-divergence witness on `Bernoulli(1/5)` vs `Bernoulli(4/5)`: the maximum
-likelihood ratio is `4` (attained at `false`), giving `maxDiv p q = ENNReal.ofReal (Real.log 4)`. -/
-example :
-    maxDiv (coinRat 1 5 (by decide) (by decide)) (coinRat 4 5 (by decide) (by decide)) =
-      ENNReal.ofReal (Real.log 4) := by
-  set p := coinRat 1 5 (by decide) (by decide)
-  set q := coinRat 4 5 (by decide) (by decide)
-  have hpf : (p false).toReal = 4 / 5 := by rw [coinRat_apply_false]; norm_num
-  have hqf : (q false).toReal = 1 / 5 := by rw [coinRat_apply_false]; norm_num
-  have hpt : (p true).toReal = 1 / 5 := by rw [coinRat_apply_true]; norm_num
-  have hqt : (q true).toReal = 4 / 5 := by rw [coinRat_apply_true]; norm_num
-  have hle : maxDiv p q ≤ ENNReal.ofReal (Real.log 4) := by
-    rw [maxDiv_le_ofReal_iff (Real.log_nonneg (by norm_num)), Real.exp_log (by norm_num)]
-    intro b
-    have hpb := p.apply_ne_top b
-    have hqb := q.apply_ne_top b
-    cases b <;> (ennreal_to_real; linarith)
-  refine le_antisymm hle ?_
-  by_contra hlt
-  push Not at hlt
-  have hfin : maxDiv p q ≠ ⊤ := ne_top_of_lt hlt
-  have hle_self := (maxDiv_le_ofReal_iff ENNReal.toReal_nonneg p q).mp
-    (ENNReal.ofReal_toReal hfin).ge false
-  have hlt_real : (maxDiv p q).toReal < Real.log 4 := by
-    rw [← ENNReal.ofReal_toReal hfin] at hlt
-    exact (ENNReal.ofReal_lt_ofReal_iff (Real.log_pos (by norm_num))).mp hlt
-  have hexp_lt : Real.exp (maxDiv p q).toReal < 4 := by
-    calc Real.exp (maxDiv p q).toReal < Real.exp (Real.log 4) := Real.exp_lt_exp.mpr hlt_real
-      _ = 4 := Real.exp_log (by norm_num)
-  have hpf_top := p.apply_ne_top false
-  have hqf_top := q.apply_ne_top false
-  have hreal_le : (p false).toReal ≤ Real.exp (maxDiv p q).toReal * (q false).toReal := by
-    ennreal_to_real using hle_self
-  rw [hpf, hqf] at hreal_le
-  linarith
+    rw [renyiDiv_eq_top_iff, renyiMoment_eq_efDiv one_lt_two, efDiv_eq_tsum, tsum_fintype,
+      Fintype.sum_bool]
+    simp [q, hpt_ne0]
+  exact ⟨htv, hchi, hkl, hr_two⟩
 
 end
