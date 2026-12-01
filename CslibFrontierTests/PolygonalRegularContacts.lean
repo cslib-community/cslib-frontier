@@ -171,10 +171,22 @@ example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
       exact fun c => he e b c h)
   exact ⟨A, hsimple, hreg, heven 0 1 (by decide) (.inr ⟨false, true, rfl, rfl⟩)⟩
 
+private abbrev diamond : Cslib.Complexity.Graph :=
+  ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
+
 -- Of two components and a direct terminal edge, only the selected component is retained.
+example : diamond.separatorSideEdges 0 1 {2} = {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
+
+-- The edge into vertex 2 belongs to exactly one actual separator side.
 example :
-    let J : Cslib.Complexity.Graph := ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
-    J.separatorSideEdges 0 1 {2} = {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
+    let v : {w : ℕ // w ≠ 0} := ⟨1, by decide⟩
+    ∃! C, (⟨0, by decide⟩ : Fin diamond.edges.length) ∈
+      diamond.separatorSideEdges 0 1 (diamond.separatorComponentVertices 0 v C) := by
+  intro v
+  have hG : ∀ w ∈ diamond.incidenceVertices, w ∈ diamond.vertices := by decide
+  rcases separatorSideEdges_partition v hG ⟨0, by decide⟩ with h | h
+  · exact ((by decide : ¬(2 = 0 ∨ 2 = 1)) (h.1 true)).elim
+  · exact h
 
 private theorem star_two_opposite (w : ℕ) :
     Function.Injective fun d : {d : Dart (starGraph 2) // d.vertex = w} =>

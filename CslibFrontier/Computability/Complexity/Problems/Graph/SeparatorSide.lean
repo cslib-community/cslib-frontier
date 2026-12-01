@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Dart
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.Finset.Sort
 
 /-!
@@ -17,6 +20,8 @@ import Mathlib.Data.Finset.Sort
 The side specified by an interior vertex set retains the declared interior and terminal
 vertices. It takes all listed edges within this set that touch the interior, preserving
 their occurrence order and end tags. Direct edges between the terminals are separate pieces.
+When the interior is a whole component after deleting the terminals, every occurrence
+with a nonterminal endpoint belongs to exactly one such side.
 -/
 
 public section
@@ -93,5 +98,152 @@ theorem separatorSide_endpoints_declared (G : Graph) (u v : ℕ) (S : Finset ℕ
   rcases (by simpa using hw : w = _ ∨ w = _) with rfl | rfl
   · exact hend i false
   · exact hend i true
+
+open Classical in
+/-- The declared labels belonging to a component after deleting two terminals. -/
+@[expose] noncomputable def separatorComponentVertices (G : Graph) (u : ℕ)
+    (v : {w : ℕ // w ≠ u})
+    (C : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent) :
+    Finset ℕ :=
+  G.vertices.toFinset.filter (fun w => w ∈ Subtype.val '' (Subtype.val '' C.supp))
+
+/-- Membership in the finite interior records both declaration and component membership. -/
+theorem mem_separatorComponentVertices {G : Graph} {u : ℕ} (v : {w : ℕ // w ≠ u})
+    (C : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent) (w : ℕ) :
+    w ∈ G.separatorComponentVertices u v C ↔
+      w ∈ G.vertices ∧ w ∈ Subtype.val '' (Subtype.val '' C.supp) := by
+  classical
+  simp [separatorComponentVertices]
+
+/-- The side of a separating component contains exactly the occurrences touching its interior. -/
+theorem mem_separatorSideEdges_component {G : Graph} {u : ℕ} (v : {w : ℕ // w ≠ u})
+    (C : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent)
+    (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (e : Fin G.edges.length) :
+    let S := G.separatorComponentVertices u v C
+    e ∈ G.separatorSideEdges u v.val S ↔
+      Dart.vertex (e, false) ∈ S ∨ Dart.vertex (e, true) ∈ S := by
+  intro S
+  rw [mem_separatorSideEdges]
+  refine ⟨And.left, fun h => ⟨h, ?_⟩⟩
+  have opposite (tag : Bool) (ht : Dart.vertex (G := G) (e, tag) ∈ S) :
+      Dart.vertex (G := G) (e, !tag) ∈ S ∨
+        Dart.vertex (G := G) (e, !tag) = u ∨ Dart.vertex (G := G) (e, !tag) = v.val := by
+    let d : Dart G := (e, tag)
+    change d.reverse.vertex ∈ S ∨ d.reverse.vertex = u ∨ d.reverse.vertex = v.val
+    by_cases hu : d.reverse.vertex = u
+    · exact Or.inr (Or.inl hu)
+    by_cases hv : d.reverse.vertex = v.val
+    · exact Or.inr (Or.inr hv)
+    rcases ((mem_separatorComponentVertices v C _).mp ht).2 with ⟨y, ⟨x, hx, rfl⟩, hxval⟩
+    let z : {w : {w : ℕ // w ≠ u} // w ≠ v} :=
+      ⟨⟨d.reverse.vertex, hu⟩, fun he => hv (congrArg Subtype.val he)⟩
+    have hz : z ∈ C.supp := by
+      by_cases he : d.vertex = d.reverse.vertex
+      · have h : x = z := Subtype.ext (Subtype.ext (hxval.trans he))
+        exact h ▸ hx
+      · have hadj := d.adj_vertex_reverse he
+        rw [← hxval] at hadj
+        exact (C.mem_supp_congr_adj (v := x) (w := z) hadj).mp hx
+    exact Or.inl ((mem_separatorComponentVertices v C _).mpr
+      ⟨RotationSystem.vertex_mem hG d.reverse, ⟨z.val, ⟨z, hz, rfl⟩, rfl⟩⟩)
+  intro tag
+  rcases h with h | h <;> cases tag
+  · exact Or.inl h
+  · exact opposite false h
+  · exact opposite true h
+  · exact Or.inl h
+
+/-- An indexed edge with a nonterminal endpoint belongs to exactly one separator side.
+Edges with both endpoints at the terminals are excluded from every side. -/
+theorem separatorSideEdges_partition {G : Graph} {u : ℕ} (v : {w : ℕ // w ≠ u})
+    (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (e : Fin G.edges.length) :
+    ((∀ b : Bool, Dart.vertex (e, b) = u ∨ Dart.vertex (e, b) = v.val) ∧
+      ∀ C, e ∉ G.separatorSideEdges u v.val (G.separatorComponentVertices u v C)) ∨
+    ∃! C, e ∈ G.separatorSideEdges u v.val (G.separatorComponentVertices u v C) := by
+  let K := (G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}
+  by_cases ht : ∀ b : Bool, Dart.vertex (e, b) = u ∨ Dart.vertex (e, b) = v.val
+  · left
+    refine ⟨ht, fun C he => ?_⟩
+    obtain ⟨b, hb⟩ : ∃ b : Bool, Dart.vertex (G := G) (e, b) ∈
+        G.separatorComponentVertices u v C :=
+      ((mem_separatorSideEdges_component v C hG e).mp he).elim
+        (fun h => ⟨false, h⟩) (fun h => ⟨true, h⟩)
+    obtain ⟨_, ⟨x, _, rfl⟩, hx⟩ := ((mem_separatorComponentVertices v C _).mp hb).2
+    exact (ht b).elim (fun h => x.val.property (hx.trans h))
+      (fun h => x.property (Subtype.ext (hx.trans h)))
+  · right
+    push Not at ht
+    obtain ⟨b, hu, hv⟩ := ht
+    let x : {w : {w : ℕ // w ≠ u} // w ≠ v} :=
+      ⟨⟨Dart.vertex (e, b), hu⟩, fun h => hv (congrArg Subtype.val h)⟩
+    let C := K.connectedComponentMk x
+    refine ⟨C, ?_, ?_⟩
+    · have hx : Dart.vertex (G := G) (e, b) ∈ G.separatorComponentVertices u v C :=
+        (mem_separatorComponentVertices v C _).mpr
+          ⟨RotationSystem.vertex_mem hG (e, b), ⟨x.val, ⟨x, rfl, rfl⟩, rfl⟩⟩
+      apply (mem_separatorSideEdges_component v C hG e).mpr
+      cases b
+      · exact Or.inl hx
+      · exact Or.inr hx
+    · intro E he
+      have hx := (((mem_separatorSideEdges G u v.val _ e).mp he).2 b).resolve_right
+        (fun h => h.elim hu hv)
+      obtain ⟨_, ⟨y, hy, rfl⟩, hyval⟩ := ((mem_separatorComponentVertices v E _).mp hx).2
+      have hyx : y = x := Subtype.ext (Subtype.ext hyval)
+      exact ((E.mem_supp_iff x).mp (hyx ▸ hy)).symm
+
+/-- Two-connectivity on declared vertices provides paths between surviving declared
+vertices in the ambient graph with one label deleted. -/
+theorem reachable_delete_of_isVertexConnected {G : Graph}
+    (hconn : G.induced.IsVertexConnected 2)
+    {u v x : ℕ} (hu : u ∈ G.vertices) (hv : v ∈ G.vertices) (hx : x ∈ G.vertices)
+    (hu' : u ≠ x) (hv' : v ≠ x) :
+    (G.toSimpleGraph.induce {w | w ≠ x}).Reachable ⟨u, hu'⟩ ⟨v, hv'⟩ := by
+  let x' : {w // w ∈ G.vertices} := ⟨x, hx⟩
+  let X : Set {w // w ∈ G.vertices} := {x'}
+  let H := G.toSimpleGraph.induce {w | w ≠ x}
+  let f : G.induced.induce Xᶜ →g H :=
+    ⟨fun w => ⟨w.val.val, fun h => w.property (show w.val = x' from Subtype.ext h)⟩,
+      fun h => h⟩
+  have hu'' : (⟨u, hu⟩ : {w // w ∈ G.vertices}) ∈ Xᶜ :=
+    fun h => hu' (congrArg Subtype.val h)
+  have hv'' : (⟨v, hv⟩ : {w // w ∈ G.vertices}) ∈ Xᶜ :=
+    fun h => hv' (congrArg Subtype.val h)
+  exact ((hconn.2 X (by simp [X])).preconnected ⟨⟨u, _⟩, hu''⟩ ⟨⟨v, _⟩, hv''⟩).map f
+
+/-- Every component of the graph with two declared terminals removed that contains a
+declared vertex receives an actual indexed dart from each terminal. -/
+theorem Dart.exists_into_separating_component {G : Graph}
+    (hconn : G.induced.IsVertexConnected 2)
+    {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
+    (C : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent)
+    (hC : ∃ x ∈ C.supp, x.val.val ∈ G.vertices) :
+    ∃ a b : Dart G, a.vertex = u ∧ b.vertex = v.val ∧
+      a.reverse.vertex ∈ Subtype.val '' (Subtype.val '' C.supp) ∧
+      b.reverse.vertex ∈ Subtype.val '' (Subtype.val '' C.supp) := by
+  obtain ⟨x, hx, hxG⟩ := hC
+  let K := (G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}
+  have hxv : x.val.val ≠ v.val := fun h => x.property (Subtype.ext h)
+  have hvReach : (G.toSimpleGraph.induce {w | w ≠ u}).Reachable v x.val :=
+    reachable_delete_of_isVertexConnected hconn hv hxG hu v.property x.val.property
+  obtain ⟨p, hp, hr⟩ := hvReach.exists_adj_reachable_after_delete x.property
+  obtain ⟨b, hb, hb'⟩ := Dart.exists_of_adj (show G.toSimpleGraph.Adj v.val p.val.val from hp)
+  have hpC : p ∈ C.supp :=
+    (SimpleGraph.ConnectedComponent.eq.mpr hr).trans hx
+  let u' : {w : ℕ // w ≠ v.val} := ⟨u, v.property.symm⟩
+  let x' : {w : ℕ // w ≠ v.val} := ⟨x.val.val, hxv⟩
+  have huReach : (G.toSimpleGraph.induce {w | w ≠ v.val}).Reachable u' x' :=
+    reachable_delete_of_isVertexConnected hconn hu hxG hv v.property.symm hxv
+  have hx' : x' ≠ u' := fun h => x.val.property (congrArg Subtype.val h)
+  obtain ⟨q, hq, hqr⟩ := huReach.exists_adj_reachable_after_delete hx'
+  obtain ⟨a, ha, ha'⟩ := Dart.exists_of_adj (show G.toSimpleGraph.Adj u q.val.val from hq)
+  let flip : ((G.toSimpleGraph.induce {w | w ≠ v.val}).induce {w | w ≠ u'}) →g K :=
+    ⟨fun z => ⟨⟨z.val.val, fun h => z.property (Subtype.ext h)⟩,
+        fun h => z.val.property (congrArg Subtype.val h)⟩, fun h => h⟩
+  have hqC : flip q ∈ C.supp := by
+    have hmap : K.Reachable (flip q) x := hqr.map flip
+    exact (SimpleGraph.ConnectedComponent.eq.mpr hmap).trans hx
+  exact ⟨a, b, ha, hb, ⟨(flip q).val, ⟨flip q, hqC, rfl⟩, ha'.symm⟩,
+    ⟨p.val, ⟨p, hpC, rfl⟩, hb'.symm⟩⟩
 
 end Cslib.Complexity.Graph

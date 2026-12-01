@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SeparatorSide
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
 # Smaller polygonal drawings at a separating pair
@@ -298,5 +299,58 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
       change (↑((A.route e.succ).germ tag).arg : Real.Angle) =
         ↑((D.route (edges e)).germ tag).arg
       rw [hroute]
+
+/-- Construct the smaller drawing for one actual component, using a path through a
+different component containing a declared vertex to supply the marker. -/
+theorem HasRegularContacts.exists_smaller_separatorComponent {G : Graph} {D : PolygonalDrawing G}
+    (hD : D.HasRegularContacts) {marked : ℕ → Prop} (heven : D.EvenCrossings marked)
+    (hsimple : ∀ e, (D.route e).IsSimple)
+    (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
+    (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices)
+    (hopposite : ∀ w, Function.Injective fun d : {d : Dart G // d.vertex = w} =>
+      d.val.reverse.vertex)
+    (hconn : G.induced.IsVertexConnected 2)
+    {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
+    (C E : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent)
+    (hCE : C ≠ E) (hE : ∃ x ∈ E.supp, x.val.val ∈ G.vertices) :
+    let S := G.separatorComponentVertices u v C
+    ∃ a b : Dart G, a.vertex = u ∧ b.vertex = v.val ∧
+      a.reverse.vertex ∈ Subtype.val '' (Subtype.val '' E.supp) ∧
+      b.reverse.vertex ∈ Subtype.val '' (Subtype.val '' E.supp) ∧
+      Nonempty (SeparatorSideDrawing D marked a b S) := by
+  intro S
+  obtain ⟨a, b, ha, hb, haE, hbE⟩ := Dart.exists_into_separating_component hconn v hu hv E hE
+  let K := (G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}
+  let projection : K →g G.toSimpleGraph := ⟨fun w => w.val.val, fun h => h⟩
+  let T := projection '' E.supp
+  have hTproj : T = Subtype.val '' (Subtype.val '' E.supp) := by
+    rw [Set.image_image]
+    rfl
+  have havoid (F : K.ConnectedComponent) :
+      u ∉ Subtype.val '' (Subtype.val '' F.supp) ∧
+        v.val ∉ Subtype.val '' (Subtype.val '' F.supp) :=
+    ⟨fun ⟨w, _, he⟩ => w.property he, fun ⟨_, ⟨w, _, rfl⟩, he⟩ =>
+      w.property (Subtype.ext he)⟩
+  have haT : a.reverse.vertex ∈ T := hTproj.symm ▸ haE
+  have hbT : b.reverse.vertex ∈ T := hTproj.symm ▸ hbE
+  have hT : a.vertex ∉ T ∧ b.vertex ∉ T := by
+    rw [ha, hb, hTproj]
+    exact havoid E
+  have hS : a.vertex ∉ S ∧ b.vertex ∉ S := by
+    rw [ha, hb]
+    exact ⟨fun h => (havoid C).1 ((mem_separatorComponentVertices v C _).mp h).2,
+      fun h => (havoid C).2 ((mem_separatorComponentVertices v C _).mp h).2⟩
+  have hdisj : Disjoint (S : Set ℕ) T := by
+    apply Set.disjoint_left.mpr
+    rintro w hw ⟨q, hq, rfl⟩
+    obtain ⟨_, ⟨p, hp, rfl⟩, hpq⟩ := ((mem_separatorComponentVertices v C _).mp hw).2
+    have h : p = q := Subtype.ext (Subtype.ext hpq)
+    exact Set.disjoint_left.mp
+      (SimpleGraph.pairwise_disjoint_supp_connectedComponent K hCE) (h ▸ hp) hq
+  have hab : a.vertex ≠ b.vertex := by rw [ha, hb]; exact v.property.symm
+  have hreach := E.reachable_induce_image projection haT hbT
+  exact ⟨a, b, ha, hb, haE, hbE,
+    hD.exists_smaller_separatorSide heven hsimple hvertices hG hopposite a b hab S
+      hS hT hdisj haT hbT hreach⟩
 
 end Cslib.Complexity.Graph.PolygonalDrawing
