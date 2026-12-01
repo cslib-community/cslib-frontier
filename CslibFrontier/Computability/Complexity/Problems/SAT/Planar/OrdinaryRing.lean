@@ -11,10 +11,6 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationCycle
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
-import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.SplitIfs
 
 /-!
 # An eight-port ordinary signal ring
@@ -27,12 +23,13 @@ The sixteen incidence routes are straight and have total Manhattan length 800.
 ## Main definitions
 
 * `Variable`, `cyclicOrder`, `formula`: the fixed implication ring.
-* `variablePosition`, `clausePositions`, `incidenceRoutes`: its explicit drawing.
+* `variablePosition`, `clausePositions`, `incidenceRoutes`, `geometry`: its explicit drawing.
 
 ## Main results
 
 * `eval_formula_iff`, `eval_constant`: all ports carry one freely chosen bit.
 * `internal_occurrences`: exactly two internal literal occurrences per port.
+* `geometry_check`: shared `SAT.LocalGeometry.Check` certificate for the ring and accesses.
 
 ## References
 
@@ -236,11 +233,11 @@ theorem clause_bounds : ∀ p ∈ clausePositions,
 theorem core_support_interior {e : ℕ × Variable × Route} (he : e ∈ incidenceRoutes)
     {p : ℝ × ℝ} (hp : p ∈ support e.2.2) :
     0 < p.1 ∧ p.1 < 240 ∧ 0 < p.2 ∧ p.2 < 240 := by
-  suffices p ∈ openCell 120 (0, 0) by simpa [openCell] using this
-  refine support_subset_openCell (fun q hq => ?_) hp
-  have := core_bounds e he q hq
-  norm_num [openCell, realPoint]
-  norm_cast; omega
+  have h := support_subset_openCell (r := 120) (c := (0, 0)) (fun q hq => by
+    have ⟨h1, h2, h3, h4⟩ := core_bounds e he q hq
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> exact Int.cast_lt.mpr (by omega)) hp
+  simpa only [openCell, Set.mem_ofPred_eq, show (2 * (120 : ℤ) * 0 : ℤ) = 0 from rfl,
+    show (2 * (120 : ℤ) * (0 + 1) : ℤ) = 240 from rfl, Int.cast_zero, Int.cast_ofNat] using h
 
 /-- Finite certificate of all permitted contacts between distinct incidences. -/
 theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes, e ≠ f →

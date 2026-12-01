@@ -26,11 +26,13 @@ an access route. An external clause uses this access and the terminal's remainin
 
 * `Cslib.Logic.PL.CNF.PairedCrossover.clausePosition`: indexed positions of clause vertices.
 * `Cslib.Logic.PL.CNF.PairedCrossover.commonEndpoints`: permitted contacts of incidence routes.
+* `Cslib.Logic.PL.CNF.PairedCrossover.geometry`: the same drawing as a shared `SAT.LocalGeometry`.
 
 ## Main results
 
 * `Cslib.Logic.PL.CNF.PairedCrossover.incidenceRoutes_cover`: exact ordinary CNF literal incidences.
 * `Cslib.Logic.PL.CNF.PairedCrossover.routes_contact_check`: finite permitted-contact certificate.
+* `Cslib.Logic.PL.CNF.PairedCrossover.geometry_check`: shared `SAT.LocalGeometry.Check` certificate.
 * `Cslib.Logic.PL.CNF.PairedCrossover.access_contact_check`: finite access isolation certificate.
 
 ## References
@@ -213,7 +215,9 @@ theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 78,
 
 /-- Complete local certificate, assembled from the checks on the original route labels. -/
 theorem geometry_check : LocalGeometry.Check geometry :=
-  LocalGeometry.check_of_labelled (labels := variableList) rfl rfl mem_variableList
+  LocalGeometry.check_of_labelled (labels := variableList) (routes := incidenceRoutes)
+    (clause := Prod.fst) (label := fun (_, v, _) => v) (route := fun (_, _, r) => r)
+    rfl rfl mem_variableList
     variablePositions_nodup clausePositions_nodup variablePosition_not_mem_clauses
     incidenceEndpoints_nodup rfl rfl local_checked routes_contact_check
     variable_avoidance_check clause_avoidance_check (by decide +kernel)

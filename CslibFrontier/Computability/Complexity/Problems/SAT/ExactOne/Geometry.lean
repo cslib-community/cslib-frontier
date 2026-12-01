@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryData
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Nodup
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Continuous geometry certificates for exact-one gadgets
@@ -29,8 +26,6 @@ Figures 3.4–3.5 and Lemma 3.6]. The orthogonal certificates are original.
 public section
 
 namespace Cslib.Complexity.SAT.ExactOne
-
-open Orthogonal
 
 /-- Complete finite certificate for the parsimonious disjunction replacement. -/
 theorem disjunctionGeometry_check : LocalGeometry.Check disjunctionGeometry := by

@@ -35,6 +35,7 @@ that an incidence route avoids a nonincident vertex.
 * `Cslib.Orthogonal.disjoint_support_of_routeBoxDisjoint`: disjoint route boxes have disjoint
   continuous supports.
 * `Cslib.Orthogonal.routeContactCheck_comm`: the check is invariant under exchanging the routes.
+* `Cslib.Orthogonal.routeContactCheck_of_ordered`: an ordered scan suffices for symmetric contacts.
 * `Cslib.Orthogonal.routeContactCheck_sound`: the corresponding certificate for route supports.
 * `Cslib.Orthogonal.disjoint_support_of_routeContactCheck`: an empty contact list proves
   disjointness.

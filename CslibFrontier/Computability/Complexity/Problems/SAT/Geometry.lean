@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Local incidence drawing certificates
@@ -46,7 +45,7 @@ instance (r : Route) : Decidable (SimpleCheck r) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 /-- A route that passes the consecutive-bend check also passes the shared endpoint check. -/
-theorem simpleCheck_of_consecutiveContact {r : Route} (hnodup : r.Nodup)
+private theorem simpleCheck_of_consecutiveContact {r : Route} (hnodup : r.Nodup)
     (h : ∀ a ∈ r.consecutivePairs, ∀ b ∈ r.consecutivePairs, a ≠ b →
       segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true) : SimpleCheck r := by
   refine ⟨hnodup, fun a ha b hb hne => ?_⟩
@@ -149,39 +148,36 @@ theorem check_of_rows {g : LocalGeometry}
 
 /-- Assemble an indexed drawing certificate from the corresponding checks on the original
 route labels. The vertex index records each label's position in the exhaustive label list. -/
-theorem check_of_labelled {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
+theorem check_of_labelled {ι α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
     {g : LocalGeometry}
-    {labels : List α} {position : α → Point} {routes : List (ℕ × α × Route)}
+    {labels : List α} {position : α → Point} {routes : List ι}
+    {clause : ι → ℕ} {label : ι → α} {route : ι → Route}
     (hmap : g.incidenceRoutes =
-      routes.map fun (clause, label, route) => (clause, labels.idxOf label, route))
+      routes.map fun e => (clause e, labels.idxOf (label e), route e))
     (hlabels : g.variablePositions = labels.map position) (hcomplete : ∀ v, v ∈ labels)
     (hvars : (labels.map position).Nodup) (hclauses : g.clausePositions.Nodup)
     (hdisjoint : ∀ v, position v ∉ g.clausePositions)
-    (hincidences : (routes.map fun (clause, label, _) => (clause, label)).Nodup)
+    (hincidences : (routes.map fun e => (clause e, label e)).Nodup)
     (hterminals : g.accessRoutes.length = g.terminalVariables.length)
     (hports : g.accessRoutes.length = g.boundaryPorts.length)
     (hlocal : ∀ e ∈ routes,
-      let (clause, label, route) := e
-      (clause < g.clausePositions.length ∧ route.head? = some (g.clausePosition clause) ∧
-        route.getLast? = some (position label)) ∧
-      IsOrthogonal route ∧
-      (∀ p ∈ route, 20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧
+      (clause e < g.clausePositions.length ∧
+        (route e).head? = some (g.clausePosition (clause e)) ∧
+        (route e).getLast? = some (position (label e))) ∧
+      IsOrthogonal (route e) ∧
+      (∀ p ∈ route e, 20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧
         20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20) ∧
-      route.Nodup ∧
-      ∀ a ∈ route.consecutivePairs, ∀ b ∈ route.consecutivePairs, a ≠ b →
+      (route e).Nodup ∧
+      ∀ a ∈ (route e).consecutivePairs, ∀ b ∈ (route e).consecutivePairs, a ≠ b →
         segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true)
     (hcontact : ∀ e ∈ routes, ∀ f ∈ routes, e ≠ f →
-      let (clause, label, route) := e
-      let (otherClause, otherLabel, otherRoute) := f
-      routeContactCheck ((if clause = otherClause then [g.clausePosition clause] else []) ++
-        (if label = otherLabel then [position label] else [])) route otherRoute = true)
+      routeContactCheck ((if clause e = clause f then [g.clausePosition (clause e)] else []) ++
+        (if label e = label f then [position (label e)] else [])) (route e) (route f) = true)
     (havoidVars : ∀ e ∈ routes,
-      let (_, label, route) := e
-      ∀ v, v ≠ label → routeContactCheck [] route [position v] = true)
+      ∀ v, v ≠ label e → routeContactCheck [] (route e) [position v] = true)
     (havoidClauses : ∀ e ∈ routes,
-      let (clause, _, route) := e
-      ∀ i : Fin g.clausePositions.length, i.val ≠ clause →
-        routeContactCheck [] route [g.clausePosition i] = true)
+      ∀ i : Fin g.clausePositions.length, i.val ≠ clause e →
+        routeContactCheck [] (route e) [g.clausePosition i] = true)
     (haccesses : AccessCheck g) : Check g := by
   have hlen : g.variablePositions.length = labels.length := by rw [hlabels, List.length_map]
   have hpos (v : α) : g.variablePosition (labels.idxOf v) = position v := by
@@ -203,21 +199,21 @@ theorem check_of_labelled {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
     rw [hmap] at he
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp he
     obtain ⟨⟨hclause, hhead, hlast⟩, horthogonal, hbounds, hnodup, hsimple⟩ := hlocal r hr
-    have hindex := hlen.symm ▸ List.idxOf_lt_length_of_mem (hcomplete r.2.1)
-    refine ⟨⟨hclause, hindex, hhead, (hpos r.2.1).symm ▸ hlast, horthogonal,
+    have hindex := hlen.symm ▸ List.idxOf_lt_length_of_mem (hcomplete (label r))
+    refine ⟨⟨hclause, hindex, hhead, (hpos (label r)).symm ▸ hlast, horthogonal,
       simpleCheck_of_consecutiveContact hnodup hsimple, hbounds⟩, ?_, ?_, havoidClauses r hr⟩
     · intro f hf hne
       rw [hmap] at hf
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hf
-      have hne' : r ≠ s := fun h => hne (congrArg (fun a : ℕ × α × Route =>
-        (a.1, labels.idxOf a.2.1, a.2.2)) h)
+      have hne' : r ≠ s := fun h => hne (congrArg (fun a =>
+        (clause a, labels.idxOf (label a), route a)) h)
       simpa only [commonEndpoints, LocalIncidence.clauseIndex, LocalIncidence.variableIndex,
         LocalIncidence.route, hinj.eq_iff, hpos] using hcontact r hr s hs hne'
     · intro i hi
       have hil : i.val < labels.length := hlen ▸ i.isLt
       let v := labels[i.val]'hil
       have hvi : labels.idxOf v = i.val := (List.Nodup.of_map _ hvars).idxOf_getElem i.val hil
-      have hne : v ≠ r.2.1 := fun h => hi (hvi.symm.trans (congrArg labels.idxOf h))
+      have hne : v ≠ label r := fun h => hi (hvi.symm.trans (congrArg labels.idxOf h))
       rw [← hvi, hpos]
       exact havoidVars r hr v hne
 
