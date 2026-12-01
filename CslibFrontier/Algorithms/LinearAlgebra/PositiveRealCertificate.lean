@@ -200,10 +200,7 @@ variable {n m : ℕ} (w : GainWitness) (G : RatLTI n m m)
 
 /-- `z = v* χ(i ω) H(i ω) v = Σᵢ conj vᵢ Σⱼ num_ij(i ω) vⱼ`, exactly in `ℚ(i)`. -/
 @[expose] def portValue : QuadraticAlgebra ℚ (-1) 0 :=
-  ((List.finRange m).map fun i : Fin m =>
-    star (⟨w.re.getD i 0, w.im.getD i 0⟩ : QuadraticAlgebra ℚ (-1) 0) *
-      ((List.finRange m).map fun j : Fin m =>
-        evalImag (G.numCoeffs i j) w.ω * ⟨w.re.getD j 0, w.im.getD j 0⟩).sum).sum
+  ((List.finRange m).map fun i : Fin m => star (w.entry i) * w.response G i).sum
 
 /-- **The passivity witness check**: `i ω I - A` is invertible (`RatLTI.pointOk` on the whole
 axis) and `Re (z conj χ(i ω)) < 0` for `z = v* χ(i ω) H(i ω) v`, i.e. `Re (v* H(i ω) v) < 0`. -/
@@ -215,8 +212,7 @@ variable {w G}
 
 private theorem portValue_eq :
     w.portValue G = ∑ i : Fin m, star (w.entry i) * w.response G i := by
-  simp only [response, Fin.sum_univ_def]
-  rfl
+  rw [portValue, Fin.sum_univ_def]
 
 /-- **An accepted passivity witness has negative power.** If the kernel accepts `w` for `G`, then
 `i ω I - A` is invertible and `Re (v* H(i ω) v) < 0` for the witness phasor `v`. -/
