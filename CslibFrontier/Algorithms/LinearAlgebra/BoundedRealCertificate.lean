@@ -65,8 +65,13 @@ supplied by an untrusted tool (for instance a singular vector of `H(i ω)`); no 
 ## Scope
 
 Only the dense checker is used; the sparse `LDLᵀ` checkers would apply to the same recomputed
-rows. The Kalman–Yakubovich–Popov converse (an accepted certificate exists whenever `A` is
-Hurwitz and `‖H‖∞ < γ`) is not formalized; see `CslibFrontier.Foundations.Analysis.ODE.BoundedReal`.
+rows. The frequency-domain conclusions are on the imaginary axis `s = i ω`, `ω` real (see
+`CslibFrontier.Foundations.Analysis.ODE.BoundedReal` for how this relates to the supremum over
+`Re s > 0`). The Kalman–Yakubovich–Popov converse, the existence of a real symmetric storage
+matrix `P` satisfying the LMI whenever `A` is Hurwitz and the gain bound holds, is not
+formalized. Completeness of this rational checker would also require the existence of accepted
+rational witness data (a rational `P`, its `LDLᵀ` witnesses and the Lyapunov certificate), which
+is not proved either.
 
 ## Main definitions
 
@@ -346,17 +351,11 @@ theorem sq_norm_transferFunction_mulVec (h : G.pointOk ⟨0, none⟩ w.ω = true
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
       ‖WithLp.toLp 2 (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m)‖ ^ 2 =
         (w.outNormSq G : ℝ) / (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℝ) := by
-  simp only [RatLTI.pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨hc, -⟩, hQ⟩ := h
+  obtain ⟨hc, -, hχ, -, hU⟩ := G.pointOk_sound h
+  refine ⟨hU, ?_⟩
+  have hχQ := G.normSq_aeval_charCoeffs w.ω
   set ω' : ℝ := (w.ω : ℝ)
-  have hQ' : aeval (ω' ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
-    rw [RatLTI.aeval_sq_ratCast]; exact_mod_cast hQ
-  refine ⟨(G.gainDen_ne_zero_iff hc ω').1 hQ', ?_⟩
   set χ := aeval ((ω' : ℂ) * I) (ofCoeffList G.charCoeffs)
-  have hχQ : normSq χ = (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℝ) := by
-    rw [normSq_aeval, ← RatLTI.aeval_sq_ratCast]; rfl
-  have hχ : χ ≠ 0 := fun h0 => hQ (by
-    have := hχQ; rw [h0, map_zero] at this; exact_mod_cast this.symm)
   have hnum : ∀ (i : Fin p) (j : Fin m), aeval ((ω' : ℂ) * I) (ofCoeffList (G.numCoeffs i j)) =
       (((w.numAt G i j).1 : ℝ) : ℂ) + (((w.numAt G i j).2 : ℝ) : ℂ) * I := by
     intro i j
@@ -385,15 +384,6 @@ theorem sq_norm_transferFunction_mulVec (h : G.pointOk ⟨0, none⟩ w.ω = true
   rw [hW, Complex.sq_norm, normSq_div, hχQ, normSq_add_mul_I]
   ring
 
-/-- The denominator `Q(ω²) = |χ(i ω)|²` is positive at an accepted point. -/
-private theorem evalAt_gainDen_pos {ω : ℚ} (h : G.pointOk ⟨0, none⟩ ω = true) :
-    0 < Cslib.RealRoot.evalAt G.gainDen (ω * ω) := by
-  simp only [RatLTI.pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  have h0 := G.gainDen_eq_normSq_det h.1.1 (ω : ℝ)
-  rw [RatLTI.aeval_sq_ratCast] at h0
-  have h1 : (0 : ℝ) ≤ (Cslib.RealRoot.evalAt G.gainDen (ω * ω) : ℚ) := h0 ▸ normSq_nonneg _
-  exact lt_of_le_of_ne (by exact_mod_cast h1) (Ne.symm h.2)
-
 /-- **An accepted witness violates the gain bound.** If the kernel accepts `w` for `G` and `γ²`,
 then `i ω I - A` is invertible and `γ² ‖v‖² < ‖H(i ω) v‖²` for the witness phasor `v`. -/
 theorem lt_sq_norm_transferFunction_mulVec {γsq : ℚ} (h : w.check G γsq = true) :
@@ -405,7 +395,7 @@ theorem lt_sq_norm_transferFunction_mulVec {γsq : ℚ} (h : w.check G γsq = tr
   obtain ⟨hU, he⟩ := sq_norm_transferFunction_mulVec h.1
   refine ⟨hU, ?_⟩
   have hQ : (0 : ℝ) < (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℚ) := by
-    exact_mod_cast evalAt_gainDen_pos h.1
+    exact_mod_cast (G.pointOk_sound h.1).2.2.2.1
   have h2 : ((γsq * (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) * w.inNormSq m) : ℚ) : ℝ) <
       (w.outNormSq G : ℝ) := by exact_mod_cast h.2
   push_cast at h2
@@ -419,11 +409,8 @@ theorem lt_sq_norm_transferFunction {γsq : ℚ} (h : w.check G γsq = true) :
     (γsq : ℝ) < ‖G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I)‖ ^ 2 := by
   obtain ⟨-, hlt⟩ := lt_sq_norm_transferFunction_mulVec h
   set H := G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I)
-  have hle : ‖WithLp.toLp 2 (H *ᵥ w.vec m)‖ ≤ ‖H‖ * ‖WithLp.toLp 2 (w.vec m)‖ := by
-    rw [l2_opNorm_def]
-    simpa [toLpLin_apply] using
-      ((toEuclideanLin (𝕜 := ℂ)).trans LinearMap.toContinuousLinearMap H).le_opNorm
-        (WithLp.toLp 2 (w.vec m))
+  have hle : ‖WithLp.toLp 2 (H *ᵥ w.vec m)‖ ≤ ‖H‖ * ‖WithLp.toLp 2 (w.vec m)‖ :=
+    H.l2_opNorm_mulVec (WithLp.toLp 2 (w.vec m))
   have hv : 0 < ‖WithLp.toLp 2 (w.vec m)‖ := by
     rcases (norm_nonneg (WithLp.toLp 2 (w.vec m))).lt_or_eq with h0 | h0
     · exact h0
@@ -482,7 +469,7 @@ theorem check_single_of_gainLeVerdict {i : Fin p} {j : Fin m} {B : FreqBand} {γ
       ‖(G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I))ᵀ j k‖ ^ 2)
       (fun _ _ => sq_nonneg _) (Finset.mem_univ i)
   have hQ : (0 : ℝ) < (Cslib.RealRoot.evalAt G.gainDen (ω * ω) : ℚ) := by
-    exact_mod_cast evalAt_gainDen_pos hp'
+    exact_mod_cast (G.pointOk_sound hp').2.2.2.1
   have hlt := hbad'.trans_le (hij ▸ hcol)
   rw [he, lt_div_iff₀ hQ] at hlt
   have hv' : (single ω j).inNormSq m = 1 := by exact_mod_cast hv
