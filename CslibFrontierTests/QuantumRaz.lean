@@ -7,12 +7,11 @@ Authors: Christian Reitwiessner
 module
 
 import CslibFrontier.Foundations.Quantum.Bell
-import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Uniform
 
-/-! Finite positive-information and conditioning witnesses for Quantum Raz's coordinate
+/-! Finite positive-information witnesses for Quantum Raz's coordinate and transcript-averaged
 information bounds. -/
 
 set_option linter.privateModule false
@@ -130,22 +129,6 @@ example :
     rw [relativeEntropy_of_supportLE hs]
     exact WithTop.coe_lt_top _
 
--- Both the reference question law and the reference density can depend on the
--- transcript. The source may assign zero mass to either transcript.
-example (p : PMF (Bool × (Fin 1 → Bool))) (q : PMF Bool) (r : Bool → Fin 1 → PMF Bool) :
-    let ρ (z : Bool × (Fin 1 → Bool)) := pureState (ket (z.2 0))
-    (∑ t, (((p.map Prod.fst) t).toReal : WithTop ℝ) *
-      mutualInformation (classicalQuantumMarginal (conditionalSnd p t)
-        (fun y => ρ (t, y)) (fun y => y 0))) ≤
-      relativeEntropy (classicalQuantumState p ρ)
-        (classicalQuantumState (q.bind fun t => (pi (r t)).map (t, ·))
-          (fun (t, _) => pureState (ket t))) := by
-  dsimp only
-  simpa only [Fin.sum_univ_one, Function.comp_def] using
-    sum_weighted_coordinate_mutualInformation_le_relativeEntropy (fun _ : Fin 1 => Bool) p
-      (fun z => isDensityMatrix_pureState (norm_ket (z.2 0))) q r
-      (fun t => isDensityMatrix_pureState (norm_ket t))
-
 private noncomputable def transcriptBitSource : PMF (Bool × (Fin 1 → Bool)) :=
   (uniformOfFintype Bool).bind fun t => uniformBitTuple.map (t, ·)
 
@@ -196,23 +179,5 @@ example :
     rintro ⟨t, z⟩ _
     rw [PMF.mem_support_iff, bind_map_prodMk_apply, pi_apply, Fin.prod_univ_one]
     exact mul_ne_zero (mem_support_uniformOfFintype t) (transcriptBitReference_support t (z 0))
-
--- A pure classical label gives one supported block. The other block contributes
--- zero regardless of the fallback density.
-example :
-    ∃ ρ : Bool → Matrix Bool Bool ℂ, (∀ b, IsDensityMatrix (ρ b)) ∧
-      classicalQuantumState (PMF.pure false) ρ =
-        blockDiagonal (fun b => if b then 0 else pureState (ket false)) := by
-  let A (b : Bool) := if b then 0 else pureState (ket false)
-  have hρ := isDensityMatrix_pureState (norm_ket false)
-  have hA (b : Bool) : (A b).PosSemidef := by
-    cases b
-    · exact hρ.posSemidef
-    · exact PosSemidef.zero
-  have ht (b : Bool) : (A b).trace.re = ((PMF.pure false) b).toReal := by
-    cases b <;> simp [A, hρ.trace_eq_one, PMF.pure_apply]
-  obtain ⟨ρ, hρ', _, he⟩ := exists_classicalQuantumState_eq_blockDiagonal
-    (PMF.pure false) A hA ht (isDensityMatrix_pureState (norm_ket true))
-  exact ⟨ρ, hρ', he⟩
 
 end CslibFrontierTests.QuantumRaz

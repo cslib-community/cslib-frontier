@@ -93,8 +93,7 @@ private theorem head_information_add_tail_divergence_le
     exact mutualInformation_classicalQuantumState_partialTraceRight_le μ hA
   have htail : partialTraceRight (classicalQuantumState μ A) =
       classicalQuantumMarginal p ρ Prod.snd := trace_conditional_tail p ρ
-  rw [show (fun _ : X × Y => σ) = (fun _ : X => σ) ∘ Prod.fst from rfl,
-    relativeEntropy_classicalQuantumState_prod_eq_grouped p hρ q (fun _ => r) (fun _ => hσ)]
+  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p hρ q (fun _ => r) (fun _ => hσ)]
   change _ ≤ relativeEntropy (classicalQuantumState μ A) (classicalQuantumState q (fun _ => B))
   have h := mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const
     μ q hA (isDensityMatrix_classicalQuantumState r (fun _ => hσ))
@@ -191,7 +190,8 @@ theorem sum_weighted_coordinate_mutualInformation_le_relativeEntropy {n : ℕ}
         (classicalQuantumState (q.bind fun x => (pi (r x)).map (x, ·)) (σ ∘ Prod.fst)) := by
   let : MeasurableSpace X := ⊤
   let : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
-  rw [relativeEntropy_classicalQuantumState_prod p hρ q (fun x => pi (r x)) hσ]
+  rw [relativeEntropy_classicalQuantumState_prod p hρ q (fun x => pi (r x))
+    (σ := σ ∘ Prod.fst) (fun z => hσ z.1)]
   refine le_trans (sum_le_sum fun x _ => ?_) (le_add_of_nonneg_left ?_)
   · have h := sum_mutualInformation_classicalQuantumMarginal_le_relativeEntropy
       W (conditionalSnd p x) (fun y => hρ (x, y)) (r x) (hσ x)
