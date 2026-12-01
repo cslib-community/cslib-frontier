@@ -697,9 +697,11 @@ theorem peakLiveEntries_le [Semiring R] [DecidableEq V] {d : ℕ} (hd : 0 < d)
             st hst
   have hinit : ∀ f ∈ init.live, f.entries.size ≤ B := fun f hf =>
     (each_mem_le_maxTableEntries f hf).trans (le_max_left E (d ^ W))
-  exact List.foldl_max_le (by simpa only [List.length_map, Nat.nsmul_eq_mul] using
-    List.sum_le_length_nsmul (init.live.map fun f => f.entries.size) B
-      (List.forall_mem_map.mpr hinit))
+  have hsum : (init.live.map fun f => f.entries.size).sum ≤ init.live.length * B := by
+    simpa only [List.length_map, Nat.nsmul_eq_mul] using
+      List.sum_le_length_nsmul (init.live.map fun f => f.entries.size) B
+        (List.forall_mem_map.mpr hinit)
+  exact List.foldl_max_le hsum
     (List.forall_mem_map.mpr (hgen order init le_rfl hinit
       (fun _ hst => mem_traceOrder_out_le d order init hst)))
 

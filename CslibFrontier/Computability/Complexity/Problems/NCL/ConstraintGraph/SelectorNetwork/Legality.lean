@@ -127,7 +127,7 @@ private theorem inflow_character (s : Edge C R → Bool) (c : C) :
       (N.incident c).countP (fun e => s (.inr e)) := by
     rw [List.sum_map_ite]
     simp only [List.map_const', List.sum_replicate, smul_eq_mul, Nat.mul_zero, add_zero]
-    exact by rw [List.countP_eq_length_filter, List.length_filter_eq_sum]
+    simp only [List.countP_eq_length_filter, List.length_filter_eq_sum, incident]
   rw [hsc, hbr]
 
 /-- Selecting a character forces every incident branch toward it. -/
