@@ -144,14 +144,6 @@ private theorem segWords_split {cs : List (List ℕ)} {lo hi : ℕ} (h : lo + 2 
   rw [show lo + (hi - lo) / 2 - lo = (hi - lo) / 2 by omega]
   omega
 
-private theorem length_toChunks_le {B : ℕ} (hB : 0 < B) (xs : List ℕ) :
-    (xs.toChunks B).length ≤ xs.length := by
-  have := List.length_le_sum_of_one_le ((xs.toChunks B).map List.length) (by
-    simp only [List.mem_map]
-    rintro _ ⟨c, hc, rfl⟩
-    exact (List.length_pos_and_le_of_mem_toChunks hB hc).1)
-  simpa [← List.length_flatten] using this
-
 private theorem room_split {cap lo hi : ℕ} {ts : List Task} (h : lo + 2 ≤ hi)
     (hr : Room cap (.build lo hi :: ts)) :
     Room cap
@@ -931,7 +923,7 @@ private theorem step_spec {w B I A T V cap total F : ℕ} {xs : List ℕ} {x₀ 
     ∃ y ts' vs' F' c, ExecWithin w ofListStep x y c ∧
       c + 2 + time (xs.toChunks B) ts' = time (xs.toChunks B) (t :: ts) ∧
       Inv xs B I A T V cap total x₀ y ts' vs' F' := by
-  have hkn := length_toChunks_le hB xs
+  have hkn := List.length_toChunks_le hB xs
   have hwt : 1 ≤ weight t := by cases t <;> simp [weight]
   have hroom := hI.room.1
   obtain ⟨x₁, h₁, top₁, ts₁, lo₁, hi₁, m₁, r₁⟩ := taskPop_spec (w := w) (ts := ts) (v := t)
@@ -1020,7 +1012,7 @@ private theorem build_spec {w I A T V cap B : ℕ} {xs : List ℕ} {x : Data 29}
       ∀ b, b < A ∨ A + xs.length + 7 * (xs.toChunks B).length + 2 ≤ b ∧ b < T ∨
         T + cap * 2 ≤ b ∧ b < V ∨ V + cap ≤ b → y.mem b = x.mem b := by
   have hsw := segWords_all hB hne
-  have hkn := length_toChunks_le hB xs
+  have hkn := List.length_toChunks_le hB xs
   set k := (xs.toChunks B).length with hk
   have hkpos : 0 < k := by
     rw [hk, List.length_toChunks hB]
@@ -1104,7 +1096,7 @@ theorem ofListCode_spec {w I A T V cap B : ℕ} {xs : List ℕ} {x : Data 29} (h
     have hkpos : 0 < k := by
       rw [hk, List.length_toChunks hB]
       exact Nat.div_pos (by have := List.length_pos_iff.2 hne; omega) hB
-    have hkn : k ≤ xs.length := length_toChunks_le hB xs
+    have hkn : k ≤ xs.length := List.length_toChunks_le hB xs
     have hkdef : xs.length / B + (if 0 < xs.length % B then 1 else 0) = k := by
       rw [chunks_eq hB, hk, List.length_toChunks hB]
     have hdiv : xs.length / B ≤ xs.length := Nat.div_le_self _ _
@@ -1141,7 +1133,7 @@ theorem ofListCode_linear_spec {w I A T V cap B : ℕ} {xs : List ℕ} {x : Data
       Encodes (y.regs rF) y.mem (y.regs rRoot) (ofList B xs) ∧
       ∀ b, b < A ∨ A + 8 * xs.length + 2 ≤ b ∧ b < T ∨ T + cap * 2 ≤ b ∧ b < V ∨ V + cap ≤ b →
         y.mem b = x.mem b := by
-  have hk := length_toChunks_le hB xs
+  have hk := List.length_toChunks_le hB xs
   have hc := Nat.clog_mono_right 2 hk
   obtain ⟨y, hy, hFy, he, hfr⟩ := ofListCode_spec hB hIA (by omega) (by omega) hTV hfit hin hI hn
     hb hF hT hV
