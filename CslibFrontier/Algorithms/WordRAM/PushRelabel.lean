@@ -2121,7 +2121,7 @@ private theorem dischargeCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst
         have hpot_step : curPotential (defaultAdj inst.n) s' + 1 =
             curPotential (defaultAdj inst.n) s :=
           curPotential_advance_step (defaultAdj inst.n) hus hut hcur_cons
-        have hpot_d' := curPotential_discharge_le hadj (norm := id) (fun _ => rfl) u hs'
+        have hpot_d' := (discharge_spec hadj (norm := id) (fun _ => rfl) u hs').curPotential_le
         refine ⟨z, 26, hbr, ⟨hzc, hzpos.trans hy₁_pos, hzu,
           fun a ha => (hzmem a (by have := u.isLt; omega)).trans (hy₁_mem ▸ hytop a ha),
           s', k + 1, bRel, hs', hzca, hzex.trans hy₁_exr, hzhu.trans hy₁_hu,

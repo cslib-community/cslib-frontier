@@ -59,10 +59,10 @@ combinatorial operation/potential bounds, not machine running times.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.discharge_spec`,
-  `curPotential_discharge_le`: pure specification of `discharge`, proving preservation of `CAInv`,
-  validity of the `PushRelabel` run, inactivity of `u`, at most one nonsaturating push, admissible
-  arc invariants for `relabeled = false` and `relabeled = true`, and monotonicity of `curPotential`.
+* `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.discharge_spec`: pure specification of
+  `discharge`, proving preservation of `CAInv`, validity of the `PushRelabel` run, inactivity of
+  `u`, at most one nonsaturating push, admissible arc invariants for `relabeled = false` and
+  `relabeled = true`, and monotonicity of `curPotential`.
 * `Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront.curPotential_init`,
   `curPotential_init_le_of_nodup`, `curPotential_init_exactAdj_le`, `rtfMeasure_init`,
   `rtfMeasure_init_le`, `rtfLoop_step`: pure potential bounds (`2 |V| ∑_{u ≠ s, t} |adj u|`,
@@ -753,13 +753,6 @@ theorem discharge_spec {adj : V → List V} (hadj : IsAdjacency N adj)
     DischargeSpec adj u s (discharge adj norm u s) :=
   dischargeLoop_spec hadj hnorm u (dischargeFuel adj u) s hs
     (dischargeMeasure_le_fuel hs.curInv (Fintype.card_pos_iff.mpr ⟨u⟩))
-
-/-- Discharging any vertex `u` from a `CAInv` state does not increase `curPotential`. -/
-theorem curPotential_discharge_le {adj : V → List V} (hadj : IsAdjacency N adj)
-    {norm : CAState N → CAState N} (hnorm : ∀ s, norm s = s) (u : V) {s : CAState N}
-    (hs : CAInv adj s) :
-    curPotential adj (discharge adj norm u s).ca ≤ curPotential adj s :=
-  (discharge_spec hadj hnorm u hs).curPotential_le
 
 omit [DecidableEq V] in
 private theorem dischargeFuel_pos (adj : V → List V) (u : V) : 0 < dischargeFuel adj u := by
