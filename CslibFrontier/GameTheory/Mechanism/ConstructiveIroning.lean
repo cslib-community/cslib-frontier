@@ -1943,12 +1943,6 @@ private theorem sum_ironedVirtualValue_Ici (k : Fin (m + 1)) :
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_succ, Fin.val_rev, Fin.le_def]
   omega
 
-private theorem rev_succ_eq (i : Fin m) : Fin.rev i.succ = (Fin.rev i).castSucc := by
-  ext; simp only [Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
-
-private theorem rev_castSucc_eq (i : Fin m) : Fin.rev i.castSucc = (Fin.rev i).succ := by
-  ext; simp only [Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
-
 private theorem upperTailProb_succ_sub_castSucc (s : Fin (m + 1)) :
     D.upperTailProb s.succ - D.upperTailProb s.castSucc = D.prob (Fin.rev s) := by
   rw [D.upperTailProb_succ s, add_sub_cancel_left]
@@ -1958,7 +1952,7 @@ private theorem ironedVirtualValue_castSucc_eq (i : Fin m) :
       (D.discreteRevenueEnvelope (Fin.rev i).succ.succ -
         D.discreteRevenueEnvelope (Fin.rev i).succ.castSucc) /
       (D.upperTailProb (Fin.rev i).succ.succ - D.upperTailProb (Fin.rev i).succ.castSucc) := by
-  rw [ironedVirtualValue, rev_castSucc_eq, D.upperTailProb_succ_sub_castSucc, ← rev_castSucc_eq,
+  rw [ironedVirtualValue, Fin.rev_castSucc, D.upperTailProb_succ_sub_castSucc, ← Fin.rev_castSucc,
     Fin.rev_rev]
 
 private theorem ironedVirtualValue_succ_eq (i : Fin m) :
@@ -1968,7 +1962,7 @@ private theorem ironedVirtualValue_succ_eq (i : Fin m) :
       (D.upperTailProb (Fin.rev i).succ.castSucc -
         D.upperTailProb (Fin.rev i).castSucc.castSucc) := by
   have hmid : (Fin.rev i).castSucc.succ = (Fin.rev i).succ.castSucc := by ext; simp
-  rw [ironedVirtualValue, rev_succ_eq, ← hmid, D.upperTailProb_succ_sub_castSucc, ← rev_succ_eq,
+  rw [ironedVirtualValue, Fin.rev_succ, ← hmid, D.upperTailProb_succ_sub_castSucc, ← Fin.rev_succ,
     Fin.rev_rev]
 
 /-- **Constructive discrete Myerson ironing theorem** ([Myerson1981]; [HartlineKarlin2007],
@@ -1996,7 +1990,7 @@ theorem isDiscreteIronedVirtualValue_ironedVirtualValue :
   eq_of_lt i hlt := by
     have hmid : (Fin.rev i).castSucc.succ = (Fin.rev i).succ.castSucc := by ext; simp
     rw [D.sum_ironedVirtualValue_Ici i.succ, ← D.upperTailVirtualSurplus_rev_succ i.succ,
-      rev_succ_eq, hmid] at hlt
+      Fin.rev_succ, hmid] at hlt
     rw [D.ironedVirtualValue_castSucc_eq, D.ironedVirtualValue_succ_eq]
     exact D.discreteRevenueEnvelope_eq_chord_of_lt (Fin.rev i) hlt
 
@@ -2142,9 +2136,9 @@ theorem IsDiscreteIronedVirtualValue.eq_ironedVirtualValue {m : ℕ} {D : Discre
     have ht_mid : sStar = t.succ.castSucc := by ext; simp [t]; omega
     set i : Fin m := Fin.rev t
     have hrev_succ : Fin.rev i.succ = t.castSucc := by
-      rw [DiscretePrior.rev_succ_eq i, Fin.rev_rev]
+      rw [Fin.rev_succ, Fin.rev_rev]
     have hrev_cast : Fin.rev i.castSucc = t.succ := by
-      rw [DiscretePrior.rev_castSucc_eq i, Fin.rev_rev]
+      rw [Fin.rev_castSucc, Fin.rev_rev]
     have hlt_tail : ∑ j with i.succ ≤ j, D.prob j * D.virtualValue j <
         ∑ j with i.succ ≤ j, D.prob j * φBar j := by
       have hmid_eq : (Fin.rev i.succ).succ = sStar := by
