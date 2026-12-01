@@ -11,7 +11,7 @@ import CslibFrontier.DataStructure.Rope.WordRAM.Get
 /-!
 # Rope lookup on the word RAM
 
-`getCode` runs on a height-two rope stored at concrete addresses. An in-range lookup that turns
+`getCode` runs on a height-two rope stored at concrete addresses. A successful lookup that turns
 right at every node takes exactly the proved bound `14 * height + 14`. An index past the end and
 the empty rope report a miss. A stale cached length is followed, as `Rope.get?` follows it.
 -/

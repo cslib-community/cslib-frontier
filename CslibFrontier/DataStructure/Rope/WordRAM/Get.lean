@@ -23,7 +23,7 @@ with the left child's length word, and reads the element at the leaf. Memory is 
 Each internal node on the path costs at most `14` instructions and the rest at most `14`, so a
 lookup takes at most `14 * structuralHeight + 14` instructions on every raw rope. The program reads
 only the length words, so its result agrees with `Rope.get?` without any well-formedness. The bound
-is attained by an in-range lookup that turns right at every node. On a well-formed rope the
+is attained by a successful lookup that turns right at every node. On a well-formed rope the
 structural height is the cached height, and `Rope.height_le_two_mul_log` gives
 `28 * Nat.log 2 length + 14`. Writing the rope into memory and loading the root address and the
 index into their registers are not charged. `Cslib.WordRAM.Exec.executes` turns the structured
@@ -32,8 +32,9 @@ execution into a halting run of `getCode.program GetReg.rVal`, with one more ins
 ## Main definitions
 
 * `Rope.WordRAM.getCode`: lookup over `Basis.standard` with ten registers. The root address is in
-  `rCur` and the index in `rIdx`. On exit `rFound` is `1` if the index is in range and `0`
-  otherwise, and `rVal` holds the element or `0`.
+  `rCur` and the index in `rIdx`. On exit `rFound` is `1` if `Rope.get?` returns `some` and `0`
+  otherwise, and `rVal` holds the element or `0`. On a rope with stale caches this need not agree
+  with a range check against the root's cached length.
 
 ## Main results
 
@@ -53,7 +54,7 @@ namespace GetReg
 @[expose] def rCur : Fin 10 := 0
 /-- Index into the current record; the queried index on entry. -/
 @[expose] def rIdx : Fin 10 := 1
-/-- `1` when the index is in range, `0` otherwise. -/
+/-- `1` when `Rope.get?` returns `some`, `0` otherwise. -/
 @[expose] def rFound : Fin 10 := 2
 /-- The element found, or `0`. -/
 @[expose] def rVal : Fin 10 := 3
