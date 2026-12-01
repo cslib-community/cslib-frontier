@@ -148,18 +148,18 @@ private theorem wire_notMem_rows (j : Fin C.size) (w : Wire G C.size) (p : Bool)
 /-! ### The computation of a guess -/
 
 /-- The value of every wire on the guesses `g`. -/
-abbrev val (g : Fin G → Bool) : Wire G C.size → Bool :=
+private abbrev val (g : Fin G → Bool) : Wire G C.size → Bool :=
   C.program.trace fullInterpretation g
 
 /-- The row indicators of the computation on `g`: the row of a function gate given by the values
 of its arguments; no row for a constant. -/
-@[expose] def isRow (g : Fin G → Bool) (j : Fin C.size) (r : Fin 2 → Bool) : Bool :=
+private def isRow (g : Fin G → Bool) (j : Fin C.size) (r : Fin 2 → Bool) : Bool :=
   match C.program.lines j with
   | ⟨.fn _, ws⟩ => decide (r = fun a : Fin 2 => val C g (ws a))
   | ⟨.con _, _⟩ => false
 
 /-- **The computation on the guesses `g`**: the values of the wires and the row indicators. -/
-@[expose] def enc (g : Fin G → Bool) : Var C → Bool
+def enc (g : Fin G → Bool) : Var C → Bool
   | .inl w => val C g w
   | .inr (j, r) => isRow C g j r
 
@@ -225,7 +225,7 @@ private theorem tc_gate_enc (g : Fin G → Bool) (j : Fin C.size) (k : GKind) :
 
 /-- **The computation of a guess satisfies the formula exactly when the guess is accepted.** -/
 theorem sat_enc_iff (g : Fin G → Bool) :
-    (formula C).Sat (enc C g) ↔ val C g (C.outputs 0) = true := by
+    (formula C).Sat (enc C g) ↔ C.eval fullInterpretation g 0 = true := by
   constructor
   · intro h
     have := h (.inr ())
@@ -237,8 +237,9 @@ theorem sat_enc_iff (g : Fin G → Bool) :
     rcases c with ⟨j, k⟩ | _
     · exact tc_gate_enc C g j k
     · change tc (enc C g) {(.inl (C.outputs 0), true)} = 1
+      have h' : val C g (C.outputs 0) = true := h
       rw [tc_singleton]
-      simp [enc, h]
+      simp [enc, h']
 
 /-- The row selected under a satisfying assignment. -/
 private theorem exists_row {z : Var C → Bool} (hz : (formula C).Sat z) (j : Fin C.size)

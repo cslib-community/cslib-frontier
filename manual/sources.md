@@ -5135,7 +5135,7 @@ Accompanying Lean file at revision `7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a`: h
 ## openai-metric-ports26
 
 OpenAI.
-*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 4.1 and Theorem 4.2, and *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, Definition 11.1.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.4 (Section 3.3.1), Lemma 4.1 and Theorem 4.2, and *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, Definition 11.1.
 AI-authored, unrefereed preprints dated 24 November 2026.
 Bibliography keys `OpenAI2026HamiltonianPermanent` and `OpenAI2026EuclideanSpectrum`.
 The [graph obstruction](../CslibFrontier/Probability/MarkovChain/PortObstruction.lean) smooths a walk by barycentric averaging, realizes it with a finite set of labels and replaces each vertex by a copy of the candidate graph.
@@ -5144,6 +5144,7 @@ This gives the explicit integer bound `n < (8d)^(2 ⌈7000(1+b)⌉)` on the orde
 It is not the predicate of Section 2.2, whose class is defined with spectral points additive on direct sums (Section 2.1): library ports give the paper's ports, but failure of the library test does not give the paper's no-ports case, and that comparison, like the paper's fact that the class depends only on the characteristic, is not formalized.
 [SparseCompleteness.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness.lean) and [SparseCompleteness/](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness/Gadget.lean) prove the Hamiltonian-cycle step toward Lemma 3.4 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* for Boolean circuits of fan-in two, with each weight on exactly one arc: exactly-one clauses with one indicator per row of each gate, and the paper's graph of bidirectional variable paths with gaps detouring through shared clause vertices and connectors in cyclic order, whose Hamiltonian cycles are the satisfying assignments; the weights sit on the output wires' paths rather than on private copies, and the degree bound (long-clause splitting), the disjoint endpoints of the weighted arcs, the permanent part and the polynomial-time construction are not proved.
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
+[Sparse completeness projections](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gadgets.tex#L12-L20).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
 
 <a id="openai-random-insertion26"></a>

@@ -29,18 +29,17 @@ Every arc has weight `1` except the forward arcs of weights, and missing arcs ha
 (`Cslib.Circuits.SparseCompleteness.Spec.matrix`).
 
 A satisfying assignment, with exactly one true literal per clause, determines a Hamiltonian cycle
-that visits each clause from its true occurrence (`Cslib.Circuits.SparseCompleteness.Spec.cyc`,
-`Cslib.Circuits.SparseCompleteness.Spec.cyc_isCycleOn`), with the product of the weights of the true
-variables as weight (`Cslib.Circuits.SparseCompleteness.Spec.prod_matrix_cyc`). Conversely, as in
-the paper, an inner vertex has two neighbours and no Hamiltonian cycle through at least three
-vertices returns along an arc, so it passes every inner vertex in one direction; across an item
-the direction is kept; and a clause vertex is visited once, from the one occurrence whose literal
-holds (`Cslib.Circuits.SparseCompleteness.Spec.eq_cyc`). So the Hamiltonian cycle sum of the graph
-is the value of the formula (`Cslib.Circuits.SparseCompleteness.Spec.hamiltonianCycleSum_matrix`).
+that visits each clause from its true occurrence, with the product of the weights of the true
+variables as weight. Conversely, as in the paper, an inner vertex has two neighbours and no
+Hamiltonian cycle through at least three vertices returns along an arc, so it passes every inner
+vertex in one direction; across an item the direction is kept; and a clause vertex is visited once,
+from the one occurrence whose literal holds. So the Hamiltonian cycle sum of the graph is the value
+of the formula (`Cslib.Circuits.SparseCompleteness.Spec.hamiltonianCycleSum_matrix`).
 
-The paper also bounds the degrees by three, splitting long clauses with running sums; that is not
-needed here and not done. Each path has three vertices per item and three more, so the graph has
-`∑ (3 items + 3) + k + n` vertices (`Cslib.Circuits.SparseCompleteness.Spec.card_vtx`).
+The paper also bounds the degrees by three, splitting long clauses with running sums. The
+Hamiltonian cycle sum does not need it, and it is not done here; it remains open under #8623.
+Each path has three vertices per item and three more, so the graph has `∑ (3 items + 3) + k + n`
+vertices (`Cslib.Circuits.SparseCompleteness.Spec.card_vtx`).
 
 ## Main definitions
 
@@ -222,7 +221,7 @@ replaced by `u → c → v`. A weight item is an ordinary edge. Connector `x` jo
 /-! ### The cycle of a satisfying assignment -/
 
 /-- The successor of each vertex on the cycle of `z`. -/
-@[expose] noncomputable def next (z : Fin S.n → Bool) : S.Vtx → S.Vtx
+private noncomputable def next (z : Fin S.n → Bool) : S.Vtx → S.Vtx
   | .path x .start => if z x then .path x (.inner 0) else .conn x
   | .path x .stop => if z x then .conn x else .path x (.inner (Fin.last _))
   | .path x (.inner t) =>
@@ -249,7 +248,7 @@ replaced by `u → c → v`. A weight item is an ordinary edge. Connector `x` jo
       .path (finRotate _ x) (if z (finRotate _ x) then .start else .stop)
 
 /-- The predecessor of each vertex on the cycle of `z`. -/
-@[expose] noncomputable def prev (z : Fin S.n → Bool) : S.Vtx → S.Vtx
+private noncomputable def prev (z : Fin S.n → Bool) : S.Vtx → S.Vtx
   | .path x .start => if z x then .conn ((finRotate _).symm x) else .path x (.inner 0)
   | .path x .stop => if z x then .path x (.inner (Fin.last _)) else .conn ((finRotate _).symm x)
   | .path x (.inner t) =>
@@ -311,7 +310,7 @@ private theorem prev_clause (hz : S.Sat z) {c : Fin S.k} {x : Fin S.n} {t : Fin 
   simp only [prev]
   rw [dite_eq_left_of_eq_true (eq_true he), hc]
 
-theorem prev_next (hz : S.Sat z) (w : S.Vtx) : prev z (next z w) = w := by
+private theorem prev_next (hz : S.Sat z) (w : S.Vtx) : prev z (next z w) = w := by
   rcases w with ⟨x, v⟩ | c | x
   · rcases v with _ | t | t | t | _
     · cases hx : z x <;> simp [next, prev, hx]
@@ -347,7 +346,7 @@ theorem prev_next (hz : S.Sat z) (w : S.Vtx) : prev z (next z w) = w := by
   · cases hx : z (finRotate _ x) <;>
       simp only [next, prev, hx, Bool.false_eq_true, ite_true, ite_false, Equiv.symm_apply_apply]
 
-theorem next_prev (hz : S.Sat z) (w : S.Vtx) : next z (prev z w) = w := by
+private theorem next_prev (hz : S.Sat z) (w : S.Vtx) : next z (prev z w) = w := by
   rcases w with ⟨x, v⟩ | c | x
   · rcases v with _ | t | t | t | _
     · cases hx : z x
@@ -391,13 +390,13 @@ theorem next_prev (hz : S.Sat z) (w : S.Vtx) : next z (prev z w) = w := by
   · cases hx : z x <;> simp only [next, prev, hx, Bool.false_eq_true, ite_true, ite_false]
 
 /-- The cycle of a satisfying assignment, as a permutation of the vertices. -/
-@[expose] noncomputable def cyc (hz : S.Sat z) : Perm S.Vtx where
+private noncomputable def cyc (hz : S.Sat z) : Perm S.Vtx where
   toFun := next z
   invFun := prev z
   left_inv := prev_next hz
   right_inv := next_prev hz
 
-@[simp] theorem cyc_apply (hz : S.Sat z) (w : S.Vtx) : cyc hz w = next z w :=
+@[simp] private theorem cyc_apply (hz : S.Sat z) (w : S.Vtx) : cyc hz w = next z w :=
   rfl
 
 /-- Under a satisfying assignment every clause has an occurrence whose literal holds. -/
@@ -412,7 +411,7 @@ private theorem next_u {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items x)} (h : S.
   cases hx : z x <;> simp [next, hx, show S.item x t = .gap c (z x) from hi]
 
 /-- The cycle of a satisfying assignment uses only arcs of the graph. -/
-theorem adj_next (hz : S.Sat z) (w : S.Vtx) : Adj w (next z w) := by
+private theorem adj_next (hz : S.Sat z) (w : S.Vtx) : Adj w (next z w) := by
   rcases w with ⟨x, v⟩ | c | x
   · rcases v with _ | t | t | t | _
     · cases hx : z x <;> simp [Adj, next, hx]
@@ -532,7 +531,7 @@ private theorem reach_conn_all (x y : Fin S.n) : (cyc hz).SameCycle (.conn x) (.
   simpa using key (y - x).val
 
 /-- **The cycle of a satisfying assignment is Hamiltonian.** -/
-theorem cyc_isCycleOn : (cyc hz).IsCycleOn Set.univ := by
+private theorem cyc_isCycleOn : (cyc hz).IsCycleOn Set.univ := by
   refine ⟨Set.bijOn_univ.2 (Equiv.bijective _), fun a _ b _ => ?_⟩
   -- Every vertex is on the cycle through the connectors.
   have hall (x : Fin S.n) (w : S.Vtx) : (cyc hz).SameCycle (.conn x) w := by
@@ -557,10 +556,10 @@ end Reach
 /-! ### Every Hamiltonian cycle of the graph is the cycle of a satisfying assignment -/
 
 /-- The left neighbour of an inner vertex. -/
-abbrev PV.lnb {m : ℕ} (t : Fin (m + 1)) : PV m := Fin.cases .start (fun s => .right s) t
+private abbrev PV.lnb {m : ℕ} (t : Fin (m + 1)) : PV m := Fin.cases .start (fun s => .right s) t
 
 /-- The right neighbour of an inner vertex. -/
-abbrev PV.rnb {m : ℕ} (t : Fin (m + 1)) : PV m := Fin.lastCases .stop (fun s => .left s) t
+private abbrev PV.rnb {m : ℕ} (t : Fin (m + 1)) : PV m := Fin.lastCases .stop (fun s => .left s) t
 
 private theorem PV.lnb_cases {m : ℕ} (t : Fin (m + 1)) :
     PV.lnb t = .start ∨ ∃ s, PV.lnb t = .right s := by
@@ -575,8 +574,8 @@ private theorem PV.lnb_ne_rnb {m : ℕ} (t : Fin (m + 1)) : PV.lnb t ≠ PV.rnb 
   rcases PV.lnb_cases t with h1 | ⟨s, h1⟩ <;> rcases PV.rnb_cases t with h2 | ⟨s', h2⟩ <;>
     rw [h1, h2] at h <;> cases h
 
-@[simp] private theorem PV.lnb_zero {m : ℕ} : PV.lnb (0 : Fin (m + 1)) = .start := rfl
-@[simp] private theorem PV.lnb_succ {m : ℕ} (t : Fin m) : PV.lnb t.succ = .right t := by
+@[local simp] private theorem PV.lnb_zero {m : ℕ} : PV.lnb (0 : Fin (m + 1)) = .start := rfl
+@[local simp] private theorem PV.lnb_succ {m : ℕ} (t : Fin m) : PV.lnb t.succ = .right t := by
   simp [PV.lnb]
 private theorem PV.rnb_last {m : ℕ} : PV.rnb (Fin.last m) = .stop := by simp [PV.rnb]
 private theorem PV.rnb_castSucc {m : ℕ} (t : Fin m) : PV.rnb t.castSucc = .left t := by
@@ -592,29 +591,17 @@ section Converse
 variable {σ : Perm S.Vtx} (hσ : σ.IsCycleOn Set.univ) (hadj : ∀ w, Adj w (σ w))
 include hσ
 
-/-- A Hamiltonian cycle through at least three vertices has no `2`-cycle. -/
+/-- A Hamiltonian cycle through at least three vertices has no `2`-cycle: the graph has a path,
+so at least three vertices, and only a multiple of their number returns a vertex to itself. -/
 private theorem no_two (x : Fin S.n) (a : S.Vtx) : σ (σ a) ≠ a := by
   intro h2
-  have hmem (y : S.Vtx) : y = a ∨ y = σ a := by
-    obtain ⟨i, rfl⟩ := (hσ.2 (Set.mem_univ a) (Set.mem_univ y)).exists_nat_pow_eq
-    induction i with
-    | zero => simp
-    | succ i ih =>
-      rw [pow_succ', Perm.mul_apply]
-      rcases ih with h | h
-      · exact .inr (by rw [h])
-      · exact .inl (by rw [h, h2])
-  rcases hmem (.path x .start) with rfl | h1
-  · rcases hmem (.path x (.inner 0)) with h | h
-    · cases h
-    · rcases hmem (.path x .stop) with h' | h'
-      · cases h'
-      · rw [← h] at h'; cases h'
-  · rcases hmem (.path x (.inner 0)) with h | h
-    · rcases hmem (.path x .stop) with h' | h'
-      · rw [← h] at h'; cases h'
-      · rw [← h1] at h'; cases h'
-    · rw [← h1] at h; cases h
+  have hσ' : σ.IsCycleOn ((univ : Finset S.Vtx) : Set S.Vtx) := by rwa [Finset.coe_univ]
+  have hdvd := (hσ'.pow_apply_eq (mem_univ a) (n := 2)).1 (by rwa [sq, Perm.mul_apply])
+  have hx : 3 * S.items x + 3 ≤ ∑ y, (3 * S.items y + 3) :=
+    Finset.single_le_sum (f := fun y => 3 * S.items y + 3) (fun _ _ => Nat.zero_le _) (mem_univ x)
+  have := Nat.le_of_dvd two_pos hdvd
+  rw [card_univ, card_vtx] at this
+  omega
 
 omit hσ in
 private theorem adj_inner_iff {x : Fin S.n} {t : Fin (S.items x + 1)} {b : S.Vtx} :
@@ -872,7 +859,7 @@ private theorem fwd_iff_zero (x : Fin S.n) (t : Fin (S.items x + 1)) :
 
 open Classical in
 /-- The assignment read off a cycle: a variable is true when its path is traversed forward. -/
-@[expose] noncomputable def dirOf (σ : Perm S.Vtx) (x : Fin S.n) : Bool :=
+private noncomputable def dirOf (σ : Perm S.Vtx) (x : Fin S.n) : Bool :=
   decide (σ (.path x (.inner 0)) = .path x (PV.rnb 0))
 
 private theorem dirOf_iff (x : Fin S.n) (t : Fin (S.items x + 1)) :
@@ -995,7 +982,7 @@ private theorem clause_to_v {x : Fin S.n} {t : Fin (S.items x)} {c : Fin S.k} {p
     exact absurd (σ.injective (h.trans this.symm)) (by simp)
 
 /-- **The directions of a Hamiltonian cycle satisfy the formula.** -/
-theorem sat_dirOf : S.Sat (dirOf σ) := by
+private theorem sat_dirOf : S.Sat (dirOf σ) := by
   intro c
   -- The clause is entered from the `u` end of a true occurrence.
   obtain ⟨x, t, hxt⟩ := adj_to_clause (adj_symm_apply hadj (.clause c))
@@ -1017,7 +1004,7 @@ theorem sat_dirOf : S.Sat (dirOf σ) := by
   cases hy : dirOf σ y <;> cases hx : dirOf σ x <;> simp only [hy, hx] at heq <;> cases heq <;> rfl
 
 /-- **Every Hamiltonian cycle of the graph is the cycle of its directions.** -/
-theorem eq_cyc : σ = cyc (sat_dirOf hσ hadj) := by
+private theorem eq_cyc : σ = cyc (sat_dirOf hσ hadj) := by
   ext w
   rw [cyc_apply]
   rcases w with ⟨x, v⟩ | c | x
@@ -1038,7 +1025,7 @@ variable {R : Type*} [CommSemiring R] (w : Fin S.W → R)
 
 /-- The weight of an arc: `w j` on the forward arc of the weight item `j`, `1` on every other
 arc. -/
-@[expose] def arcWeight : S.Vtx → S.Vtx → R
+private def arcWeight : S.Vtx → S.Vtx → R
   | .path x (.left t), b =>
       match S.item x t with
       | .weight j => if b = .path x (.right t) then w j else 1
@@ -1047,7 +1034,7 @@ arc. -/
 
 open Classical in
 /-- **The arc-weighted adjacency matrix** of the graph of the formula. -/
-@[expose] noncomputable def matrix : Matrix S.Vtx S.Vtx R :=
+noncomputable def matrix : Matrix S.Vtx S.Vtx R :=
   fun a b => if Adj a b then arcWeight w a b else 0
 
 /-- The left ends of the items. -/
@@ -1083,7 +1070,7 @@ private theorem arcWeight_next (z : Fin S.n → Bool) (a : S.Vtx) :
     · rfl
 
 /-- **The weight of the cycle of a satisfying assignment** is the product of its factors. -/
-theorem prod_matrix_cyc {z : Fin S.n → Bool} (hz : S.Sat z) :
+private theorem prod_matrix_cyc {z : Fin S.n → Bool} (hz : S.Sat z) :
     ∏ a, S.matrix w a (cyc hz a) = ∏ x, ∏ t, S.factor w z x t := by
   classical
   have h1 (a : S.Vtx) : S.matrix w a (cyc hz a) =
@@ -1126,25 +1113,16 @@ cycles that use only arcs of the graph are the cycles of the satisfying assignme
 the product of its factors as weight. -/
 theorem hamiltonianCycleSum_matrix : (S.matrix w).hamiltonianCycleSum = S.value w := by
   classical
+  -- A cycle with nonzero weight uses only arcs.
+  have hadj (σ : Perm S.Vtx) (hne : ∏ a, S.matrix w a (σ a) ≠ 0) (a : S.Vtx) : Adj a (σ a) := by
+    by_contra h
+    exact hne (Finset.prod_eq_zero (mem_univ a) (by simp [matrix, h]))
   unfold Matrix.hamiltonianCycleSum value
   refine Finset.sum_bij_ne_zero (fun σ _ _ => dirOf σ) ?_ ?_ ?_ ?_
-  · -- A cycle with nonzero weight uses only arcs.
-    intro σ hσ hne
-    have hσ' : σ.IsCycleOn Set.univ := by simpa using hσ
-    have hadj : ∀ w, Adj w (σ w) := fun a => by
-      by_contra h
-      exact hne (Finset.prod_eq_zero (mem_univ a) (by simp [matrix, h]))
-    simpa using sat_dirOf hσ' hadj
+  · intro σ hσ hne
+    simpa using sat_dirOf (by simpa using hσ) (hadj σ hne)
   · intro σ hσ hne σ' hσ' hne' h
-    have hadj : ∀ w, Adj w (σ w) := fun a => by
-      by_contra h
-      exact hne (Finset.prod_eq_zero (mem_univ a) (by simp [matrix, h]))
-    have hadj' : ∀ w, Adj w (σ' w) := fun a => by
-      by_contra h
-      exact hne' (Finset.prod_eq_zero (mem_univ a) (by simp [matrix, h]))
-    have e1 := eq_cyc (by simpa using hσ) hadj
-    have e2 := eq_cyc (by simpa using hσ') hadj'
-    rw [e1, e2]
+    rw [eq_cyc (by simpa using hσ) (hadj σ hne), eq_cyc (by simpa using hσ') (hadj σ' hne')]
     ext a
     simp only [cyc_apply, h]
   · intro z hz hne
@@ -1152,11 +1130,7 @@ theorem hamiltonianCycleSum_matrix : (S.matrix w).hamiltonianCycleSum = S.value 
     refine ⟨cyc hz', by simpa using cyc_isCycleOn hz', ?_, dirOf_cyc hz'⟩
     rwa [prod_matrix_cyc]
   · intro σ hσ hne
-    have hadj : ∀ w, Adj w (σ w) := fun a => by
-      by_contra h
-      exact hne (Finset.prod_eq_zero (mem_univ a) (by simp [matrix, h]))
-    have e := eq_cyc (by simpa using hσ) hadj
-    conv_lhs => rw [e]
+    conv_lhs => rw [eq_cyc (by simpa using hσ) (hadj σ hne)]
     exact prod_matrix_cyc w _
 
 end Sum
