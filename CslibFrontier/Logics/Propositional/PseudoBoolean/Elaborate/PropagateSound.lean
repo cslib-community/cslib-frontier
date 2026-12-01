@@ -672,6 +672,33 @@ private theorem sum_posTerms (ts : List (ℕ × Literal ℕ)) (p : ℕ × Litera
     · have : t.1 = 0 := by omega
       by_cases hp : p t <;> simp [hp, ih, this]
 
+private theorem mem_scodes {lits coeffs : Array ℕ} {r : CRec} {p : ℕ × ℕ}
+    (hp : p ∈ stored lits coeffs r) : p.2 ∈ scodes lits r := by
+  unfold stored at hp
+  obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hp
+  exact List.mem_map.2 ⟨k, hk, rfl⟩
+
+/-- The coefficients of a constraint on a literal are those its stored terms put on the code. -/
+private theorem sum_lit {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr}
+    (hrep : Rep vars lits coeffs r pc) (hcl : r.clause = false) (hv : vars.toList.Nodup)
+    {ℓ : ℕ} (hℓ : ℓ < 2 * vars.size) :
+    ((pc.terms.filter (·.2 == dec vars ℓ)).map (·.1)).sum =
+      (((stored lits coeffs r).filter (·.2 == ℓ)).map (·.1)).sum := by
+  rw [sum_posTerms, ← posTerms,
+    ← (((hrep.terms hcl).filter (·.2 == dec vars ℓ)).map (·.1)).sum_nat, List.filter_map,
+    List.map_map]
+  have hf : (stored lits coeffs r).filter
+      ((fun t => t.2 == dec vars ℓ) ∘ fun p => (p.1, dec vars p.2)) =
+      (stored lits coeffs r).filter (·.2 == ℓ) := List.filter_congr fun p hp => by
+    have hp2 : p.2 < 2 * vars.size := hrep.lt _ (mem_scodes hp)
+    simp only [Function.comp_apply]
+    by_cases he : p.2 = ℓ
+    · simp [he]
+    · have : dec vars p.2 ≠ dec vars ℓ := fun h => he (dec_inj hv hp2 hℓ h)
+      simp [he, this]
+  rw [hf]
+  simp [Function.comp_def]
+
 /-- The trail entry at `q` is not among the entries before it. -/
 private theorem not_mem_take {n : ℕ} {a : Asg} (h : AsgOk n a) {q : ℕ}
     (hq : q < a.trail.size) : a.trail[q] ∉ a.trail.toList.take q := by
@@ -698,23 +725,8 @@ private theorem slack_succ {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBCon
     rw [dec_mem_tlits hv ha.trail_lt htq]; exact not_mem_take ha hq
   rw [htl, slack_append_singleton hm]
   congr 2
-  rw [sum_posTerms]
-  change (((posTerms pc).filter _).map _).sum = _
-  have hp := (hrep.terms hcl).symm
-  rw [((hp.filter _).map _).sum_nat, List.filter_map, List.map_map]
-  have hf : a.trail[q]! ^^^ 1 < 2 * vars.size := by
-    rw [getElem!_pos a.trail q hq]; exact xor_one_lt.2 htq
-  congr 2
-  refine List.filter_congr fun p hp' => ?_
-  have hp2 : p.2 < 2 * vars.size := by
-    refine hrep.lt _ ?_
-    simp only [stored, List.mem_map, List.mem_range] at hp'
-    obtain ⟨k, hk, rfl⟩ := hp'
-    simp only [scodes, List.mem_map, List.mem_range]; exact ⟨k, hk, rfl⟩
-  have hL : Std.Sat.Literal.negate (dec vars a.trail[q]) = dec vars (a.trail[q]! ^^^ 1) := by
-    rw [dec_xor, getElem!_pos a.trail q hq]
-  simp only [Function.comp, hL, beq_eq_beq]
-  exact ⟨dec_inj hv hp2 hf, fun h => by rw [h]⟩
+  rw [getElem!_pos a.trail q hq, ← dec_xor]
+  exact sum_lit hrep hcl hv (xor_one_lt.2 htq)
 
 private theorem take_set_set (os : Array ℕ) (j c w : ℕ) (hj : j + 1 < os.size) :
     ((os.set! j c).set! (j + 1) w).toList.take (j + 2) = os.toList.take j ++ [c, w] := by
@@ -2076,42 +2088,6 @@ private theorem restore (os : Array ℕ) : ∀ (m k : ℕ) (sl : Array ℤ), os.
     · refine ⟨rfl, fun c _ => ?_⟩
       rw [pairsL_short (by simp; omega)]
       simp
-
-private theorem mem_scodes {lits coeffs : Array ℕ} {r : CRec} {p : ℕ × ℕ}
-    (hp : p ∈ stored lits coeffs r) : p.2 ∈ scodes lits r := by
-  unfold stored at hp
-  obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hp
-  exact List.mem_map.2 ⟨k, hk, rfl⟩
-
-/-- The coefficients of a constraint on a literal are those its stored terms put on the code. -/
-private theorem sum_lit {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr}
-    (hrep : Rep vars lits coeffs r pc) (hcl : r.clause = false) (hv : vars.toList.Nodup)
-    {ℓ : ℕ} (hℓ : ℓ < 2 * vars.size) :
-    ((pc.terms.filter (·.2 == dec vars ℓ)).map (·.1)).sum =
-      (((stored lits coeffs r).filter (·.2 == ℓ)).map (·.1)).sum := by
-  have h0 : ∀ ts : List (ℕ × Literal ℕ), ((ts.filter (·.2 == dec vars ℓ)).map (·.1)).sum =
-      (((ts.filter (0 < ·.1)).filter (·.2 == dec vars ℓ)).map (·.1)).sum := by
-    intro ts
-    induction ts with
-    | nil => rfl
-    | cons t ts ih =>
-      by_cases h1 : 0 < t.1
-      · by_cases h2 : (t.2 == dec vars ℓ) = true <;> simp [h1, h2, ih]
-      · have h3 : t.1 = 0 := by omega
-        by_cases h2 : (t.2 == dec vars ℓ) = true <;> simp [h2, ih, h3]
-  rw [h0, ← posTerms, ← (((hrep.terms hcl).filter (·.2 == dec vars ℓ)).map (·.1)).sum_nat,
-    List.filter_map, List.map_map]
-  have hf : (stored lits coeffs r).filter
-      ((fun t => t.2 == dec vars ℓ) ∘ fun p => (p.1, dec vars p.2)) =
-      (stored lits coeffs r).filter (·.2 == ℓ) := List.filter_congr fun p hp => by
-    have hp2 : p.2 < 2 * vars.size := hrep.lt _ (mem_scodes hp)
-    simp only [Function.comp_apply]
-    by_cases he : p.2 = ℓ
-    · simp [he]
-    · have : dec vars p.2 ≠ dec vars ℓ := fun h => he (dec_inj hv hp2 hℓ h)
-      simp [he, this]
-  rw [hf]
-  simp [Function.comp_def]
 
 private theorem VP_step {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G) {i : ℕ}
     (hi : i < s.asg.trail.size) {v : ByteArray} (hv : VP s v (i + 1)) :
