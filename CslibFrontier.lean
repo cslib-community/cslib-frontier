@@ -7222,6 +7222,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 public import CslibFrontier.Foundations.Data.MvPolynomial.InitialMonomial
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Time
 public import CslibFrontier.Computability.Streaming.Frequency
+public import CslibFrontier.Algorithms.LinearAlgebra.FreeResponseCertificate
 public import CslibFrontier.Algorithms.Lean.TrimmedYates
 public import CslibFrontier.Foundations.Data.BitString.Parity.SubsetSum
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Model
