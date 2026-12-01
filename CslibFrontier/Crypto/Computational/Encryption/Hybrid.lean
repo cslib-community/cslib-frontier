@@ -12,13 +12,12 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PPT
 
 /-!
 # KEM–DEM hybrid public-key encryption
@@ -41,8 +40,8 @@ normalized interfaces `demGameOn`, `demGame`, and `DEMOneTimeINDCPAOf` specializ
 Attack Game 2.1's equal-length rule on bit words.
 
 Combining `encaps` with `encryptSym` produces the hybrid public-key encryption scheme
-`hybridEncrypt encaps encryptSym` (`hybridDecrypt decaps decryptSym`, Exercise 11.9(a)). If the
-KEM satisfies `KEMINDCPA` and the DEM is one-time IND-CPA secure, then
+`hybridEncrypt encaps encryptSym` (`hybridDecrypt ctSpace decaps decryptSym`, Exercise 11.9(a)). If
+the KEM satisfies `KEMINDCPA` and the DEM is one-time IND-CPA secure, then
 `hybridEncrypt encaps encryptSym` is IND-CPA secure: `KEMINDCPA.hybrid_indcpa` for unrestricted
 challenge pairs, and `KEMINDCPA.hybrid_indcpaOn` under an admissibility predicate that ignores the
 public key, such as the equal-length rule. This is a corrected form of Exercise 11.9(b), not the
@@ -71,9 +70,11 @@ representation conventions:
   many or negligibly probable length deviations remain compatible with `KEMINDCPA`, whereas
   non-negligible length deviations are detectable (as in `not_kemINDCPA_leaking`).
 * Decapsulation and symmetric decryption return `Option`, with `none` denoting rejection.
-  `hybridDecrypt` first checks canonical ciphertext-pair framing and propagates either failure;
+  `hybridDecrypt ctSpace decaps decryptSym` first checks canonical ciphertext-pair framing and KEM
+  ciphertext-space membership `ctSpace n (undelimit ct)`, and propagates either component failure;
   accepted empty keys/messages remain distinct from rejection. `hybridDecrypt_hybridEncrypt`
-  states exact recovery as `some msg` on supported ciphertexts under component correctness.
+  states exact recovery as `some msg` on supported ciphertexts under component correctness and
+  KEM ciphertext-space membership.
 * In `kemRealGame` and `kemIdealGame`, the KEM distinguisher receives the public key `pk`
   explicitly alongside `(k, ctKem)` (encoded as `(pk, (k, ctKem))`). Exercise 11.9 (p. 460) has the
   challenger send only `(k_b, c_kem)`. Giving `pk` makes `KEMINDCPA` a stronger assumption than the
@@ -121,7 +122,9 @@ representation conventions:
   `Cslib.Crypto.Encryption.isPPTOn_demKeyGame`,
   `Cslib.Crypto.Encryption.isPPTOn_hybridEncrypt`,
   `Cslib.Crypto.Encryption.computableInPolyTime_hybridDecrypt`: polynomial-time certificates.
-* `Cslib.Crypto.Encryption.hybridDecrypt_of_not_canonical`: malformed encodings are rejected.
+* `Cslib.Crypto.Encryption.hybridDecrypt_of_not_canonical`,
+  `Cslib.Crypto.Encryption.hybridDecrypt_of_ctSpace_eq_false`: malformed encodings and
+  out-of-space KEM components are rejected.
 * `Cslib.Crypto.Encryption.hybridDecrypt_encPair`,
   `Cslib.Crypto.Encryption.hybridDecrypt_hybridEncrypt`: exact decryption correctness
   (Exercise 11.9(a)).
@@ -232,16 +235,7 @@ theorem isPPTOn_kemRealGame {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) :
     IsPPTOn input encBool (fun a => kemRealGame keyGen encaps distinguisher (n a)) := by
-  let E1 := encPair input (encPair encBits encBits)
-  let hp1 := ComputableInPolyTime.fst input (encPair encBits encBits)
-  let hp2 := ComputableInPolyTime.snd input (encPair encBits encBits)
-  let hq1 := ComputableInPolyTime.fst E1 (encPair encBits encBits)
-  let hq2 := ComputableInPolyTime.snd E1 (encPair encBits encBits)
-  exact (hkeyGen.preprocess hn).bind_with
-    ((hencaps.preprocess ((hn.comp' hp1).prod hp2.fst')).bind_with
-      (hdist.on.preprocess
-        ((hn.comp' (hp1.comp' hq1)).prod
-          (((hp2.fst'.comp' hq1).prod hq2).encoding_comp))))
+  ppt [kemRealGame, kemRealGameWith]
 
 /-- The ideal KEM IND-CPA experiment is uniform strict PPT when key generation, encapsulation, and
 the distinguisher have native certificates and `keyLen` is computable in polynomial time
@@ -258,22 +252,7 @@ theorem isPPTOn_kemIdealGame {keyLen : ℕ → ℕ}
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) :
     IsPPTOn input encBool (fun a => kemIdealGame keyLen keyGen encaps distinguisher (n a)) := by
-  let E1 := encPair input (encPair encBits encBits)
-  let E2 := encPair E1 (encPair encBits encBits)
-  let hp1 := ComputableInPolyTime.fst input (encPair encBits encBits)
-  let hp2 := ComputableInPolyTime.snd input (encPair encBits encBits)
-  let hq1 := ComputableInPolyTime.fst E1 (encPair encBits encBits)
-  let hq2 := ComputableInPolyTime.snd E1 (encPair encBits encBits)
-  let hr1 := ComputableInPolyTime.fst E2 encBits
-  let hr2 := ComputableInPolyTime.snd E2 encBits
-  have hn2 := hn.comp' (hp1.comp' hq1)
-  exact (hkeyGen.preprocess hn).bind_with
-    ((hencaps.preprocess ((hn.comp' hp1).prod hp2.fst')).bind_with
-      ((hkeyLen.comp' hn2).sampleList.bind_with
-        (hdist.on.preprocess
-          ((hn2.comp' hr1).prod
-            (((hp2.fst'.comp' (hq1.comp' hr1)).prod
-              (hr2.prod (hq2.snd'.comp' hr1))).encoding_comp)))))
+  ppt [kemIdealGame, kemIdealGameWith, kemRealGameWith]
 
 /-- IND-CPA security for a Key Encapsulation Mechanism with the public key given to the
 distinguisher: every uniform strict PPT distinguisher has negligible advantage between
@@ -367,8 +346,8 @@ theorem eval_demKeyGame_restrict {Msg : Type} (valid : ℕ → List Bool → Msg
     (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) :
     ProbComp.eval (demKeyGame keyLen encryptSym (adversary.restrict valid) bit n) =
       ProbComp.eval (demKeyGameOn valid keyLen encryptSym adversary bit n) := by
-  simp only [demKeyGame, demKeyGameOn, AdversaryOf.restrict, ↓reduceIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, apply_ite ProbComp.eval]
+  simp only [demKeyGame, demKeyGameOn, AdversaryOf.restrict, ↓reduceIte, apply_ite ProbComp.eval,
+    pmf_norm]
   congr 1 with k : 1
   congr 1 with choice : 1
   cases valid n [] choice.1.1 choice.1.2 <;>
@@ -401,28 +380,7 @@ theorem isPPTOn_demKeyGameOn {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hbit : ComputableInPolyTime bit input encBool) :
     IsPPTOn input encBool
       (fun a => demKeyGameOn valid keyLen encryptSym adversary (bit a) (n a)) := by
-  let E1 := encPair input encBits
-  let EChoice := encPair (encPair encMsg encMsg) encBits
-  let E2 := encPair E1 EChoice
-  let hp1 := ComputableInPolyTime.fst input encBits
-  let hp2 := ComputableInPolyTime.snd input encBits
-  let hq1 := ComputableInPolyTime.fst E1 EChoice
-  let hq2 := ComputableInPolyTime.snd E1 EChoice
-  let hr1 := ComputableInPolyTime.fst E2 encBits
-  let hr2 := ComputableInPolyTime.snd E2 encBits
-  have ha2 := hp1.comp' hq1
-  have hn2 := hn.comp' ha2
-  exact (hkeyLen.comp' hn).sampleList.bind_with
-    ((hadversary.choose.on.preprocess ((hn.comp' hp1).prod (.const []))).bind_with
-      (IsPPTOn.cond
-        (hvalid.comp' (hn2.prod ((ComputableInPolyTime.const []).prod hq2.fst')))
-        ((hencrypt.preprocess
-          (hn2.prod
-            ((hp2.comp' hq1).prod
-              ((hbit.comp' ha2).ite hq2.fst'.snd' hq2.fst'.fst')))).bind_with
-          (hadversary.guess.preprocess
-            ((hn2.comp' hr1).prod ((hq2.snd'.comp' hr1).prod hr2))))
-        (ComputableInPolyTime.const false).isPPTOn))
+  ppt [demKeyGameOn]
 
 /-- The unrestricted one-time symmetric experiment `demKeyGame keyLen` has a strict polynomial
 clock when `keyLen` is computable in polynomial time and symmetric encryption and both adversary
@@ -595,14 +553,17 @@ def hybridEncrypt {Msg : Type} (encaps : ℕ → List Bool → ProbComp (List Bo
   return encPair encBits encBits (encapsulated.2, ctDem)
 
 /-- Deterministic KEM–DEM hybrid decryption ([BonehShoup2023], Exercises 11.9 and 12.5).
-Reject noncanonical ciphertext-pair encodings, decapsulate the KEM component, and decrypt the DEM
-component. Either component may reject with `none`; accepted empty keys/messages are preserved. -/
-def hybridDecrypt {Msg : Type} (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+Reject noncanonical ciphertext-pair encodings and KEM components outside `ctSpace`, decapsulate the
+KEM component, and decrypt the DEM component. Either component may reject with `none`; accepted
+empty keys/messages are preserved. -/
+def hybridDecrypt {Msg : Type} (ctSpace : ℕ → List Bool → Bool)
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decryptSym : ℕ → List Bool → List Bool → Option Msg)
     (n : ℕ) (sk ct : List Bool) : Option Msg :=
-  if encPair encBits encBits (unframe ct, dropFrame ct) == ct then do
-    let k ← decaps n sk (unframe ct)
-    decryptSym n k (dropFrame ct)
+  if encPair encBits encBits (undelimit ct, dropDelimited ct) == ct &&
+      ctSpace n (undelimit ct) then do
+    let k ← decaps n sk (undelimit ct)
+    decryptSym n k (dropDelimited ct)
   else
     none
 
@@ -616,25 +577,18 @@ theorem isPPTOn_hybridEncrypt {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg)) :
     IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => hybridEncrypt encaps encryptSym n pk msg) := by
-  let E0 := encPair encUnary (encPair encBits encMsg)
-  let E1 := encPair E0 (encPair encBits encBits)
-  let hp1 := ComputableInPolyTime.fst encUnary (encPair encBits encMsg)
-  let hp2 := ComputableInPolyTime.snd encUnary (encPair encBits encMsg)
-  let hq1 := ComputableInPolyTime.fst E0 (encPair encBits encBits)
-  let hq2 := ComputableInPolyTime.snd E0 (encPair encBits encBits)
-  let hr1 := ComputableInPolyTime.fst E1 encBits
-  let hr2 := ComputableInPolyTime.snd E1 encBits
-  exact (hencaps.preprocess (hp1.prod hp2.fst')).bind_with
-    ((hencryptSym.preprocess
-      ((hp1.comp' hq1).prod (hq2.fst'.prod (hp2.snd'.comp' hq1)))).bind_with
-      (((hq2.snd'.comp' hr1).prod hr2).encoding_comp.isPPTOn))
+  ppt [hybridEncrypt]
 
-/-- Hybrid decryption is computable in polynomial time when decapsulation and symmetric decryption
-are computable in polynomial time. -/
+/-- Hybrid decryption is computable in polynomial time when the KEM ciphertext-space test,
+decapsulation, and symmetric decryption are computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_hybridDecrypt {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {ctSpace : ℕ → List Bool → Bool}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     {decryptSym : ℕ → List Bool → List Bool → Option Msg}
+    (hctSpace : ComputableInPolyTime
+      (fun ⟨n, ctKem⟩ => ctSpace n ctKem)
+      (encPair encUnary encBits) encBool)
     (hdecaps : ComputableInPolyTime
       (fun ⟨n, sk, ctKem⟩ => decaps n sk ctKem)
       (encKeyedInput encBits) (encOption encBits))
@@ -642,75 +596,88 @@ theorem computableInPolyTime_hybridDecrypt {Msg : Type} {encMsg : Msg ↪ List B
       (fun ⟨n, k, ctDem⟩ => decryptSym n k ctDem)
       (encKeyedInput encBits) (encOption encMsg)) :
     ComputableInPolyTime
-      (fun ⟨n, sk, ct⟩ => hybridDecrypt decaps decryptSym n sk ct)
+      (fun ⟨n, sk, ct⟩ => hybridDecrypt ctSpace decaps decryptSym n sk ct)
       (encKeyedInput encBits) (encOption encMsg) := by
-  let I := encPair encUnary (encPair encBits encBits)
-  have hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-  have hrest := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
-  have hsk := hrest.fst'
-  have hct := hrest.snd'
-  have hkem := ComputableInPolyTime.unframe.comp hct
-  have hdem := ComputableInPolyTime.dropFrame.comp hct
-  have hcanonical := ComputableInPolyTime.beq (encB := encBits)
-    (hkem.prod hdem).encoding_comp hct
-  have hkey := hdecaps.comp (hn.prod (hsk.prod hkem))
-  have hinput := ComputableInPolyTime.fst I encBits
-  have hvalue := ComputableInPolyTime.snd I encBits
-  have hbody := hdecryptSym.comp
-    ((hn.comp hinput).prod (hvalue.prod (hdem.comp hinput)))
-  have hrun := hkey.optionElimWithInput
-    (body := fun (p : ℕ × List Bool × List Bool) k => decryptSym p.1 k (dropFrame p.2.2))
-    (encC := encOption encMsg) (ComputableInPolyTime.const none) hbody
+  have hspace : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => ctSpace p.1 (undelimit p.2.2))
+      (encKeyedInput encBits) encBool :=
+    hctSpace.comp (show ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => (p.1, undelimit p.2.2))
+      (encKeyedInput encBits) (encPair encUnary encBits) by polytime)
   have hbind : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => do
-        let k ← decaps p.1 p.2.1 (unframe p.2.2)
-        decryptSym p.1 k (dropFrame p.2.2)) I (encOption encMsg) := by
-    convert hrun using 1
-    funext p
-    dsimp only [Function.comp_def]
-    cases decaps p.1 p.2.1 (unframe p.2.2) <;> rfl
-  exact ComputableInPolyTime.ite hcanonical hbind (ComputableInPolyTime.const none)
+      (fun p : ℕ × List Bool × List Bool =>
+        (decaps p.1 p.2.1 (undelimit p.2.2)).elim none
+          (fun k => decryptSym p.1 k (dropDelimited p.2.2)))
+      (encKeyedInput encBits) (encOption encMsg) :=
+    ComputableInPolyTime.optionElimWithInput (encB := encBits) (by polytime) (.const none)
+      (by polytime)
+  refine (ComputableInPolyTime.ite
+    (c := fun p => encPair encBits encBits (undelimit p.2.2, dropDelimited p.2.2) == p.2.2 &&
+      ctSpace p.1 (undelimit p.2.2))
+    (by polytime) hbind (.const none)).of_enc_eq fun ⟨n, sk, ct⟩ => ?_
+  simp only [hybridDecrypt]
+  cases decaps n sk (undelimit ct) <;> rfl
 
 /-- Malformed ciphertext-pair encodings are rejected before either component is used. -/
 theorem hybridDecrypt_of_not_canonical {Msg : Type}
+    (ctSpace : ℕ → List Bool → Bool)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decryptSym : ℕ → List Bool → List Bool → Option Msg)
     (n : ℕ) (sk ct : List Bool)
-    (hct : encPair encBits encBits (unframe ct, dropFrame ct) ≠ ct) :
-    hybridDecrypt decaps decryptSym n sk ct = none := by
-  simp only [hybridDecrypt, beq_iff_eq, ite_eq_right hct]
+    (hct : encPair encBits encBits (undelimit ct, dropDelimited ct) ≠ ct) :
+    hybridDecrypt ctSpace decaps decryptSym n sk ct = none := by
+  simp only [hybridDecrypt, beq_false_of_ne hct, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
-/-- Decryption of a canonical pair decapsulates its KEM component and propagates any rejection
-before invoking symmetric decryption on the DEM component. -/
+/-- Ciphertexts whose KEM projection lies outside `ctSpace` are rejected without decapsulating. -/
+theorem hybridDecrypt_of_ctSpace_eq_false {Msg : Type}
+    (ctSpace : ℕ → List Bool → Bool)
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+    (decryptSym : ℕ → List Bool → List Bool → Option Msg)
+    (n : ℕ) (sk ct : List Bool)
+    (hct : ctSpace n (undelimit ct) = false) :
+    hybridDecrypt ctSpace decaps decryptSym n sk ct = none := by
+  simp only [hybridDecrypt, hct, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- Decryption of a canonical pair checks KEM ciphertext-space membership, decapsulates its KEM
+component, and propagates any rejection before invoking symmetric decryption on the DEM
+component. -/
 theorem hybridDecrypt_encPair {Msg : Type}
+    (ctSpace : ℕ → List Bool → Bool)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decryptSym : ℕ → List Bool → List Bool → Option Msg)
     (n : ℕ) (sk ctKem ctDem : List Bool) :
-    hybridDecrypt decaps decryptSym n sk (encPair encBits encBits (ctKem, ctDem)) = (do
-      let k ← decaps n sk ctKem
-      decryptSym n k ctDem) := by
-  simp [hybridDecrypt, encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append]
+    hybridDecrypt ctSpace decaps decryptSym n sk (encPair encBits encBits (ctKem, ctDem)) =
+      if ctSpace n ctKem then do
+        let k ← decaps n sk ctKem
+        decryptSym n k ctDem
+      else
+        none := by
+  simp [hybridDecrypt, encPair_apply, encBits_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append]
 
-/-- **Hybrid decryption correctness**: supported encapsulations decapsulate to `some k`, and
-supported symmetric ciphertexts decrypt to `some msg`. Then every supported hybrid ciphertext
-decrypts to `some msg`, including the empty-key and empty-message cases. -/
+/-- **Hybrid decryption correctness**: supported encapsulations lie in `ctSpace` and decapsulate to
+`some k`, and supported symmetric ciphertexts decrypt to `some msg`. Then every supported hybrid
+ciphertext decrypts to `some msg`, including the empty-key and empty-message cases. -/
 theorem hybridDecrypt_hybridEncrypt {Msg : Type}
+    {ctSpace : ℕ → List Bool → Bool}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     {encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decryptSym : ℕ → List Bool → List Bool → Option Msg}
     {n : ℕ} {pk sk ct : List Bool} {msg : Msg}
+    (hctSpace : ∀ k ctKem, (k, ctKem) ∈ (ProbComp.eval (encaps n pk)).support →
+      ctSpace n ctKem = true)
     (hkem : ∀ k ctKem, (k, ctKem) ∈ (ProbComp.eval (encaps n pk)).support →
       decaps n sk ctKem = some k)
     (hdem : ∀ k ctDem, (∃ ctKem, (k, ctKem) ∈ (ProbComp.eval (encaps n pk)).support) →
       ctDem ∈ (ProbComp.eval (encryptSym n k msg)).support →
       decryptSym n k ctDem = some msg)
     (hct : ct ∈ (ProbComp.eval (hybridEncrypt encaps encryptSym n pk msg)).support) :
-    hybridDecrypt decaps decryptSym n sk ct = some msg := by
+    hybridDecrypt ctSpace decaps decryptSym n sk ct = some msg := by
   simp only [hybridEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
   rcases hct with ⟨⟨k, ctKem⟩, hkc, ctDem, hdemSupp, rfl⟩
-  rw [hybridDecrypt_encPair, hkem k ctKem hkc]
+  rw [hybridDecrypt_encPair, ite_eq_left (hctSpace k ctKem hkc), hkem k ctKem hkc]
   exact hdem k ctDem ⟨ctKem, hkc⟩ hdemSupp
 
 /-! ### Reductions and Asymptotic Security for the Corrected Exercise 11.9(b) -/
@@ -723,10 +690,10 @@ run `adversary.guess` on `(ctKem, ctDem)`. -/
 def hybridToKEMDistinguisher {Msg : Type}
     (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
     (adversary : AdversaryOf Msg) (bit : Bool) : Distinguisher := fun n challenge => do
-  let pk := unframe challenge
-  let rest := dropFrame challenge
-  let k := unframe rest
-  let ctKem := dropFrame rest
+  let pk := undelimit challenge
+  let rest := dropDelimited challenge
+  let k := undelimit rest
+  let ctKem := dropDelimited rest
   let choice ← adversary.choose n pk
   let ctDem ← encryptSym n k
     (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
@@ -739,10 +706,10 @@ selected message under `k`, run `adversary.guess`, and return `guess ^^ bit`. -/
 noncomputable def hybridToKEMHiddenBitDistinguisher {Msg : Type}
     (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
     (adversary : AdversaryOf Msg) : Distinguisher := fun n challenge => do
-  let pk := unframe challenge
-  let rest := dropFrame challenge
-  let k := unframe rest
-  let ctKem := dropFrame rest
+  let pk := undelimit challenge
+  let rest := dropDelimited challenge
+  let k := undelimit rest
+  let ctKem := dropDelimited rest
   let choice ← adversary.choose n pk
   let bit ← ProbComp.uniform Bool
   let ctDem ← encryptSym n k
@@ -764,7 +731,7 @@ def hybridToDEMAdversary {Msg : Type} (keyGen : ℕ → ProbComp (List Bool × L
     let encapsulated ← encaps n keys.1
     return (choice.1, encPair encBits encBits (encapsulated.2, choice.2))
   guess n state ctDem :=
-    adversary.guess n (dropFrame state) (encPair encBits encBits (unframe state, ctDem))
+    adversary.guess n (dropDelimited state) (encPair encBits encBits (undelimit state, ctDem))
 
 /-- `hybridToKEMDistinguisher` is uniform strict PPT whenever symmetric encryption and the hybrid
 adversary are. -/
@@ -774,28 +741,7 @@ theorem isPPT_hybridToKEMDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
     (hadversary : AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     IsPPT encBool (hybridToKEMDistinguisher encryptSym adversary bit) := by
-  let E0 := encPair encUnary encBits
-  let EChoice := encPair (encPair encMsg encMsg) encBits
-  let E1 := encPair E0 EChoice
-  let hp1 := ComputableInPolyTime.fst encUnary encBits
-  let hp2 := ComputableInPolyTime.snd encUnary encBits
-  let hq1 := ComputableInPolyTime.fst E0 EChoice
-  let hq2 := ComputableInPolyTime.snd E0 EChoice
-  let hr1 := ComputableInPolyTime.fst E1 encBits
-  let hr2 := ComputableInPolyTime.snd E1 encBits
-  have hrest := ComputableInPolyTime.dropFrame.comp' hp2
-  exact (hadversary.choose.on.preprocess
-    (hp1.prod (ComputableInPolyTime.unframe.comp' hp2))).bind_with
-    ((hencryptSym.preprocess
-      ((hp1.comp' hq1).prod
-        ((ComputableInPolyTime.unframe.comp' (hrest.comp' hq1)).prod
-          ((ComputableInPolyTime.const (encOut := encBool) bit).ite
-            hq2.fst'.snd' hq2.fst'.fst')))).bind_with
-      (hadversary.guess.preprocess
-        ((hp1.comp' (hq1.comp' hr1)).prod
-          ((hq2.snd'.comp' hr1).prod
-            (((ComputableInPolyTime.dropFrame.comp' (hrest.comp' (hq1.comp' hr1))).prod
-              hr2).encoding_comp)))))
+  ppt [hybridToKEMDistinguisher]
 
 /-- `hybridToKEMHiddenBitDistinguisher` is uniform strict PPT whenever symmetric encryption and the
 hybrid adversary are. -/
@@ -805,38 +751,7 @@ theorem isPPT_hybridToKEMHiddenBitDistinguisher {Msg : Type} {encMsg : Msg ↪ L
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg))
     (hadversary : AdversaryOf.IsPPT encMsg adversary) :
     IsPPT encBool (hybridToKEMHiddenBitDistinguisher encryptSym adversary) := by
-  let E0 := encPair encUnary encBits
-  let EChoice := encPair (encPair encMsg encMsg) encBits
-  let E1 := encPair E0 EChoice
-  let E2 := encPair E1 encBool
-  let E3 := encPair E2 encBits
-  let hp1 := ComputableInPolyTime.fst encUnary encBits
-  let hp2 := ComputableInPolyTime.snd encUnary encBits
-  let hq1 := ComputableInPolyTime.fst E0 EChoice
-  let hq2 := ComputableInPolyTime.snd E0 EChoice
-  let hr1 := ComputableInPolyTime.fst E1 encBool
-  let hr2 := ComputableInPolyTime.snd E1 encBool
-  let hs1 := ComputableInPolyTime.fst E2 encBits
-  let hs2 := ComputableInPolyTime.snd E2 encBits
-  let ht1 := ComputableInPolyTime.fst E3 encBool
-  let ht2 := ComputableInPolyTime.snd E3 encBool
-  have hrest := ComputableInPolyTime.dropFrame.comp' hp2
-  have h0_2 := hq1.comp' hr1
-  have h0_3 := h0_2.comp' hs1
-  exact (hadversary.choose.on.preprocess
-    (hp1.prod (ComputableInPolyTime.unframe.comp' hp2))).bind_with
-    ((isPPTOn_uniform_bool E1).bind_with
-      ((hencryptSym.preprocess
-        ((hp1.comp' h0_2).prod
-          ((ComputableInPolyTime.unframe.comp' (hrest.comp' h0_2)).prod
-            (hr2.ite (hq2.fst'.snd'.comp' hr1) (hq2.fst'.fst'.comp' hr1))))).bind_with
-        ((hadversary.guess.preprocess
-          ((hp1.comp' h0_3).prod
-            ((hq2.snd'.comp' (hr1.comp' hs1)).prod
-              (((ComputableInPolyTime.dropFrame.comp' (hrest.comp' h0_3)).prod
-                hs2).encoding_comp)))).bind_with
-          ((ComputableInPolyTime.bool_xor.comp'
-            (ht2.prod (hr2.comp' (hs1.comp' ht1)))).isPPTOn))))
+  ppt [hybridToKEMHiddenBitDistinguisher]
 
 /-- `hybridToDEMAdversary` is an admissible uniform strict PPT `Encryption.AdversaryOf Msg` whenever
 key generation, encapsulation, and the hybrid adversary are. -/
@@ -848,29 +763,8 @@ theorem isPPT_hybridToDEMAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
       (fun p => encaps p.1 p.2))
     (hadversary : AdversaryOf.IsPPT encMsg adversary) :
-    AdversaryOf.IsPPT encMsg (hybridToDEMAdversary keyGen encaps adversary) := by
-  let E0 := encPair encUnary encBits
-  let E1 := encPair E0 (encPair encBits encBits)
-  let EChoice := encPair (encPair encMsg encMsg) encBits
-  let E2 := encPair E1 EChoice
-  let hp1 := ComputableInPolyTime.fst encUnary encBits
-  let hq1 := ComputableInPolyTime.fst E0 (encPair encBits encBits)
-  let hq2 := ComputableInPolyTime.snd E0 (encPair encBits encBits)
-  let hr1 := ComputableInPolyTime.fst E1 EChoice
-  let hr2 := ComputableInPolyTime.snd E1 EChoice
-  let hs1 := ComputableInPolyTime.fst E2 (encPair encBits encBits)
-  let hs2 := ComputableInPolyTime.snd E2 (encPair encBits encBits)
-  let hg1 := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-  let hg2 := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
-  refine ⟨(hkeyGen.preprocess hp1).bind_with
-    ((hadversary.choose.on.preprocess ((hp1.comp' hq1).prod hq2.fst')).bind_with
-      ((hencaps.preprocess (((hp1.comp' hq1).comp' hr1).prod (hq2.fst'.comp' hr1))).bind_with
-        (((hr2.fst'.comp' hs1).prod
-          ((hs2.snd'.prod (hr2.snd'.comp' hs1)).encoding_comp)).isPPTOn))),
-    hadversary.guess.preprocess
-      (hg1.prod
-        ((ComputableInPolyTime.dropFrame.comp' hg2.fst').prod
-          (((ComputableInPolyTime.unframe.comp' hg2.fst').prod hg2.snd').encoding_comp)))⟩
+    AdversaryOf.IsPPT encMsg (hybridToDEMAdversary keyGen encaps adversary) :=
+  ⟨by ppt [hybridToDEMAdversary], by ppt [hybridToDEMAdversary]⟩
 
 /-! ### The word-level hybrid as an instance of the typed hybrid
 
@@ -925,9 +819,8 @@ theorem eval_game_hybridEncrypt (decaps : ℕ → List Bool → List Bool → Op
   cases bit <;>
     simp only [game, gameOn, PKE.cpaExperiment, KEM.hybrid, wordKEM, wordCipher,
       AdversaryOf.toHybridTwoStage, AdversaryOf.toTwoStage, hybridEncrypt, ↓reduceIte,
-      Bool.false_eq_true, eval_lrExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_map, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-      Prod.fst_swap, Prod.snd_swap, MessagePair.select_false, MessagePair.select_true]
+      Bool.false_eq_true, eval_lrExperiment, Prod.fst_swap, Prod.snd_swap, MessagePair.select_false,
+      MessagePair.select_true, pmf_norm]
 
 /-- The real KEM experiment of a word-level distinguisher is the typed KEM experiment with the
 encapsulated key, for any typed distinguisher with the same output distribution on the framed
@@ -942,8 +835,7 @@ theorem eval_kemRealGame_eq_cpaExperiment
     ProbComp.eval (kemRealGame keyGen encaps distinguisher n) =
       ProbComp.eval ((wordKEM keyGen encaps decaps n).cpaExperiment sampleKey D false) := by
   simp only [kemRealGame, kemRealGameWith, KEM.cpaExperiment, wordKEM, Bool.false_eq_true,
-    ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.bind_map,
-    PMF.pure_bind, Function.comp_def, Prod.fst_swap, Prod.snd_swap, hD]
+    ↓reduceIte, Prod.fst_swap, Prod.snd_swap, hD, pmf_norm]
 
 /-- The ideal KEM experiment of a word-level distinguisher is the typed KEM experiment with a
 uniform `keyLen n`-bit key, for any typed distinguisher with the same output distribution on the
@@ -958,8 +850,7 @@ theorem eval_kemIdealGame_eq_cpaExperiment (keyLen : ℕ → ℕ)
       ProbComp.eval ((wordKEM keyGen encaps decaps n).cpaExperiment
         (BitString.sampleList (keyLen n)) D true) := by
   simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith, KEM.cpaExperiment, wordKEM,
-    ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def,
-    Prod.fst_swap, hD]
+    ↓reduceIte, Prod.fst_swap, hD, pmf_norm]
 
 /-- On a framed challenge, `hybridToKEMDistinguisher` is the typed distinguisher
 `KEM.hybridDistinguisher` of `wordCipher` and `adversary.toHybridTwoStage n`. -/
@@ -973,10 +864,8 @@ theorem eval_hybridToKEMDistinguisher_encKEMChallenge
   cases bit <;>
     simp only [hybridToKEMDistinguisher, KEM.hybridDistinguisher, wordCipher,
       AdversaryOf.toHybridTwoStage, AdversaryOf.toTwoStage, encPair_apply, encBits_apply,
-      unframe_frame_append, dropFrame_frame_append, ↓reduceIte, Bool.false_eq_true,
-      eval_lrExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.bind_map,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def, MessagePair.select_false,
-      MessagePair.select_true]
+      undelimit_delimit_append, dropDelimited_delimit_append, ↓reduceIte, Bool.false_eq_true,
+      eval_lrExperiment, MessagePair.select_false, MessagePair.select_true, pmf_norm]
 
 /-- On a framed challenge, `hybridToKEMHiddenBitDistinguisher` has the output distribution of the
 typed distinguisher `KEM.hybridHiddenBitDistinguisher` of `wordCipher` and
@@ -990,10 +879,9 @@ theorem eval_hybridToKEMHiddenBitDistinguisher_encKEMChallenge
         (fun _ _ => true) (adversary.toHybridTwoStage n) ⟨pk, ct, key⟩) := by
   simp only [hybridToKEMHiddenBitDistinguisher, KEM.hybridHiddenBitDistinguisher,
     KEM.hybridDistinguisher, wordCipher, AdversaryOf.toHybridTwoStage, AdversaryOf.toTwoStage,
-    encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, ↓reduceIte,
-    eval_lrExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-    MessagePair.select, Bool.cond_eq_ite]
+    encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+    ↓reduceIte, eval_lrExperiment, ProbComp.eval_uniform, MessagePair.select, Bool.cond_eq_ite,
+    pmf_norm]
   pmf_swap
 
 /-- The one-time experiment of `hybridToDEMAdversary` is the typed one-time experiment of the
@@ -1012,10 +900,9 @@ theorem eval_demKeyGame_eq_oneTimeExperiment (keyLen : ℕ → ℕ)
     simp only [demKeyGame, demKeyGameOn, Cipher.oneTimeExperiment, hybridToDEMAdversary,
       KEM.hybridCipherAdversary, wordKEM, wordCipher, AdversaryOf.toHybridTwoStage,
       AdversaryOf.toTwoStage, ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
-      encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, ↓reduceIte,
-      Bool.false_eq_true, eval_lrExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_map, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-      Prod.fst_swap, MessagePair.select_false, MessagePair.select_true]
+      encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+      ↓reduceIte, Bool.false_eq_true, eval_lrExperiment, Prod.fst_swap, MessagePair.select_false,
+      MessagePair.select_true, pmf_norm]
 
 end WordHybrid
 
@@ -1150,11 +1037,9 @@ theorem eval_demKeyGame_hybridToDEMAdversary_restrict {Msg : Type} (keyLen : ℕ
         (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) bit n) =
       ProbComp.eval (demKeyGameOn valid keyLen encryptSym
         (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) bit n) := by
-  simp only [demKeyGame, demKeyGameOn, hybridToDEMAdversary, AdversaryOf.restrict,
-    ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-    apply_ite ProbComp.eval, encPair_apply, encBits_apply, unframe_frame_append,
-    dropFrame_frame_append]
+  simp only [demKeyGame, demKeyGameOn, hybridToDEMAdversary, AdversaryOf.restrict, ChoiceOut.msgs,
+    ChoiceOut.msg₀, ChoiceOut.msg₁, ↓reduceIte, apply_ite ProbComp.eval, encPair_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, pmf_norm]
   congr 1 with k : 1
   congr 1 with keys : 1
   congr 1 with choice : 1
@@ -1222,23 +1107,19 @@ theorem otpDecrypt_otpEncrypt (n : ℕ) (k : List Bool) (bit : Bool) :
 /-- One-time pad encryption is uniform strict PPT. -/
 @[fun_prop]
 theorem isPPTOn_otpEncrypt :
-    IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, bit⟩ => otpEncrypt n k bit) :=
-  let hp2 := ComputableInPolyTime.snd encUnary (encPair encBits encBool)
-  (ComputableInPolyTime.bitsCons
-    (ComputableInPolyTime.bool_xor.comp'
-      (((ComputableInPolyTime.headD false).comp' hp2.fst').prod hp2.snd'))
-    (.const [])).isPPTOn
+    IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, bit⟩ => otpEncrypt n k bit) := by
+  change IsPPTOn _ _ (fun p : ℕ × List Bool × Bool => otpEncrypt p.1 p.2.1 p.2.2)
+  ppt [otpEncrypt]
 
 /-- One-time pad decryption is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_otpDecrypt :
     ComputableInPolyTime
       (fun ⟨n, k, ct⟩ => otpDecrypt n k ct)
-      (encKeyedInput encBits) encBool :=
-  let hp2 := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
-  ComputableInPolyTime.bool_xor.comp'
-    (((ComputableInPolyTime.headD false).comp' hp2.fst').prod
-      ((ComputableInPolyTime.headD false).comp' hp2.snd'))
+      (encKeyedInput encBits) encBool := by
+  change ComputableInPolyTime
+    (fun p : ℕ × List Bool × List Bool => otpDecrypt p.1 p.2.1 p.2.2) _ _
+  polytime [otpDecrypt]
 
 /-- For `1 ≤ n`, a uniform `n`-bit key masks the challenge bit perfectly in `demGame otpEncrypt`,
 so the `false` and `true` experiment distributions are identical. -/
@@ -1246,11 +1127,9 @@ theorem eval_demGame_otpEncrypt_false_eq_true {n : ℕ} (hn : 1 ≤ n) (adversar
     ProbComp.eval (demGame otpEncrypt adversary false n) =
       ProbComp.eval (demGame otpEncrypt adversary true n) := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
-  simp only [demGame, demGameOn, demKeyGameOn, otpEncrypt,
-    ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, BitString.uniformList_succ, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def, PMF.pure_bind, List.headD_cons, Bool.false_eq_true, ↓reduceIte]
+  simp only [demGame, demGameOn, demKeyGameOn, otpEncrypt, ChoiceOut.msgs, ChoiceOut.msg₀,
+    ChoiceOut.msg₁, BitString.eval_sampleList, BitString.uniformList_succ, List.headD_cons,
+    Bool.false_eq_true, ↓reduceIte, pmf_norm]
   rw [PMF.bind_comm]
   conv_rhs => rw [PMF.bind_comm]
   congr 1 with tail : 1
@@ -1310,10 +1189,9 @@ time in unary. -/
 @[fun_prop]
 theorem isPPTOn_otpKeyWordEncrypt {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsPPTOn (encKeyedInput encBits) encBits (fun p => otpKeyWordEncrypt keyLen p.1 p.2.1 p.2.2) :=
-  let hp1 := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-  let hp2 := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
-  ((hkeyLen.comp' hp1).bitsXorWithInput (hp2.fst'.cons' (hp2.snd'.cons' (.const [])))).isPPTOn
+    IsPPTOn (encKeyedInput encBits) encBits
+      (fun p => otpKeyWordEncrypt keyLen p.1 p.2.1 p.2.2) := by
+  ppt [otpKeyWordEncrypt]
 
 /-- `otpKeyWordDecrypt keyLen` is computable in polynomial time whenever `keyLen` is computable in
 polynomial time in unary. -/
@@ -1323,10 +1201,8 @@ theorem computableInPolyTime_otpKeyWordDecrypt {keyLen : ℕ → ℕ}
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool =>
         otpKeyWordDecrypt keyLen p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) encBits :=
-  let hp1 := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-  let hp2 := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
-  (hkeyLen.comp' hp1).bitsXorWithInput (hp2.fst'.cons' (hp2.snd'.cons' (.const [])))
+      (encKeyedInput encBits) encBits := by
+  polytime [otpKeyWordDecrypt]
 
 /-- A uniform `keyLen n`-bit key masks any challenge word perfectly in
 `demKeyGame keyLen (otpKeyWordEncrypt keyLen)`, so the `false` and `true` experiment distributions

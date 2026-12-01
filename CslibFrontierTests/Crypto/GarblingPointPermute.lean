@@ -121,7 +121,10 @@ example (g : Scheme.Garbled) :
 theorem xorFamily_polyTime :
     ComputableInPolyTime (fun p : List Bool × List Bool => xorFamily p.1 p.2)
       (encPair encBits encBits) encBits := by
-  polytime [xorFamily]
+  have hp := ComputableInPolyTime.id' (encIn := encPair encBits encBits)
+  exact ComputableInPolyTime.bitsZipWithInput xor
+    (hp.fst'.bitsAppend hp.fst')
+    ((hp.snd'.bitsAppend hp.snd').bitsAppend hp.snd')
 
 /-- **The efficiency certificate bounds the garbled AND gate.** The certificate for `Gb` in
 `scheme_isEfficient` bounds the word of `Gb(1^k, f, r)` by a polynomial of the word of
@@ -171,10 +174,10 @@ def simCoins : List Bool := List.ofFn fun i : Fin 28 => decide (i.val % 3 = 1)
 /-- The simulated view at `k = 2` for the output `[y]` and the AND gate's topology on the coins
 `r`. -/
 def simView (r : List Bool) (y : Bool) : PrvView :=
-  PointPermute.simViewWord xorFamily 2 [y] (phiTopo.phi validAndGate).1 r
+  PointPermute.simViewWord xorFamily 2 [y] (phiTopo.phi validAndGate).val r
 
 /-- The coins have the length that the simulator samples. -/
-example : simCoins.length = PointPermute.simCoinLen 2 validAndGate.1.n validAndGate.1.q := by
+example : simCoins.length = PointPermute.simCoinLen 2 validAndGate.val.n validAndGate.val.q := by
   decide
 
 /-- A simulated view has the lengths of the real view: a garbled function as long as the 49 bits of

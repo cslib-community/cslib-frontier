@@ -46,14 +46,14 @@ is a root of the supplied monic binary polynomial. -/
 theorem isMulTable_powerMulTable {F : Type*} [Field F] [Algebra (ZMod 2) F]
     {l : List Bool} {q : ℕ} (hlen : l.length = q) (α : F)
     (hα : (polyOfBits (l ++ [true])).aeval α = 0)
-    (b : Module.Basis (Fin q) (ZMod 2) F) (hb : ∀ i : Fin q, b i = α ^ i.1) :
+    (b : Module.Basis (Fin q) (ZMod 2) F) (hb : ∀ i : Fin q, b i = α ^ i.val) :
     IsMulTable b (powerMulTable (l ++ [true])) := by
   have hglen : (l ++ [true]).length - 1 = q := by simp [hlen]
   refine ⟨by simp [powerMulTable, hlen], fun u v => ?_⟩
   have hentry : tableEntry (powerMulTable (l ++ [true])) u v =
       (powerTable (l ++ [true])).getD (u + v) [] := by
     simp only [tableEntry, powerMulTable, hglen]
-    rw [List.getD_map_range _ [] u.2, List.getD_map_range _ [] v.2]
+    rw [List.getD_map_range _ [] u.isLt, List.getD_map_range _ [] v.isLt]
   have huv : (u : ℕ) + v < 2 * l.length := by omega
   rw [hb u, hb v, ← pow_add, pow_eq_sum_powerTable l hα huv,
     fieldOfBits, ofBits, hentry, hlen, Finset.sum_range]
@@ -71,7 +71,7 @@ theorem polyOfBits_modulusBits {w : ℕ} (hw : w ≠ 0) :
   rw [modulusBits, polyOfBits_bits, polyOfCode_leastIrreducibleCode hw le_rfl]
 
 /-- The coefficient list of the modulus has length `w + 1` and ends with a one. -/
-private theorem exists_modulusBits_eq {w : ℕ} (hw : w ≠ 0) :
+theorem exists_modulusBits_eq {w : ℕ} (hw : w ≠ 0) :
     ∃ l : List Bool, modulusBits w = l ++ [true] ∧ l.length = w := by
   have hne : leastIrreducibleCode (2 ^ (w + 1)) w ≠ 0 := by
     intro h
@@ -83,6 +83,11 @@ private theorem exists_modulusBits_eq {w : ℕ} (hw : w ≠ 0) :
   have := natDegree_polyOfBits_append_true l
   rw [← hl, ← modulusBits, polyOfBits_modulusBits hw, natDegree_leastIrreducible hw] at this
   exact this.symm
+
+/-- The binary modulus word includes the monic coefficient at index `w`. -/
+theorem length_modulusBits {w : ℕ} (hw : w ≠ 0) : (modulusBits w).length = w + 1 := by
+  obtain ⟨l, hl, hlen⟩ := exists_modulusBits_eq hw
+  rw [hl, List.length_append, List.length_singleton, hlen]
 
 /-- The basis of the explicit binary field used by the program. -/
 local notation "𝔅" => BinaryField.basis
@@ -105,6 +110,11 @@ theorem fieldOfBits_basis (hw : w ≠ 0) (a : List Bool) :
     fieldOfBits (BinaryField.basis hw) a =
       (BinaryField.equivBits hw).symm fun j => a.getD j false := by
   rw [fieldOfBits, ofBits, BinaryField.equivBits_symm_apply]
+
+/-- The element with the bits of `v` as coordinates. -/
+theorem fieldOfBits_ofFn (hw : w ≠ 0) (v : BitString w) :
+    fieldOfBits (BinaryField.basis hw) (List.ofFn v) = (equivBits hw).symm v := by
+  simp [fieldOfBits_basis]
 
 /-- The bits of the element with given coordinates. -/
 theorem equivBits_fieldOfBits (hw : w ≠ 0) (a : List Bool) (j : Fin w) :

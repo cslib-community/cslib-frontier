@@ -783,6 +783,59 @@ class CheckHygieneCLITests(unittest.TestCase):
         self.assertIn(f"ERROR: {cited}:1: docstring cites `BussHay1991`", result.stderr)
         self.assertNotIn("Sipser2013", result.stderr)
 
+    def test_parallel_and_sequential_jobs_produce_identical_errors(self) -> None:
+        files = []
+        for idx in range(260):
+            p = self.root / "CslibFrontier" / f"M{idx:03d}.lean"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if idx == 12:
+                p.write_text("module\n-- upstream: candidate\ntheorem a : True := by sorry\n",
+                             encoding="utf-8")
+            elif idx == 200:
+                p.write_text("module\n-- upstream: candidate\n/-! [bad](Missing.html) -/\n",
+                             encoding="utf-8")
+            else:
+                p.write_text("module\n-- upstream: candidate\ntheorem ok : True := trivial\n",
+                             encoding="utf-8")
+            files.append(p)
+        seq = check_hygiene.check_paths(files, check_simp=True, root=self.root, jobs=1)
+        par = check_hygiene.check_paths(files, check_simp=True, root=self.root, jobs=2)
+        self.assertEqual(par, seq)
+        self.assertEqual(len(seq), 2)
+
+
+class AgentsSizeTests(unittest.TestCase):
+    def test_agents_md_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "AGENTS.md"
+            path.write_bytes(b"x" * check_hygiene.AGENTS_MAX_BYTES)
+            self.assertEqual(check_hygiene.check_agents_size(path), [])
+            path.write_bytes(b"x" * (check_hygiene.AGENTS_MAX_BYTES + 1))
+            self.assertIn("exceeds", check_hygiene.check_agents_size(path)[0])
+        self.assertEqual(check_hygiene.check_agents_size(), [])
+
+    def test_agents_md_limit_normalizes_crlf_checkouts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "AGENTS.md"
+            # Exactly AGENTS_MAX_BYTES in LF across 512 lines, but 33,280 raw bytes with CRLF.
+            lf_at_limit = (b"a" * 63 + b"\n") * (check_hygiene.AGENTS_MAX_BYTES // 64)
+            self.assertEqual(len(lf_at_limit), check_hygiene.AGENTS_MAX_BYTES)
+            crlf_at_limit = lf_at_limit.replace(b"\n", b"\r\n")
+            self.assertGreater(len(crlf_at_limit), check_hygiene.AGENTS_MAX_BYTES)
+            path.write_bytes(crlf_at_limit)
+            self.assertEqual(check_hygiene.check_agents_size(path), [])
+
+            # One byte past the LF limit still fails under CRLF.
+            path.write_bytes(crlf_at_limit + b"x")
+            self.assertIn("exceeds", check_hygiene.check_agents_size(path)[0])
+
+            # A CRLF checkout of the repository's own AGENTS.md also passes; the synthetic
+            # fixture above pins the `len(crlf) > AGENTS_MAX_BYTES >= len(lf)` boundary so
+            # future shortening of AGENTS.md never breaks this test.
+            repo_lf = (check_hygiene.ROOT / "AGENTS.md").read_bytes().replace(b"\r\n", b"\n")
+            path.write_bytes(repo_lf.replace(b"\n", b"\r\n"))
+            self.assertEqual(check_hygiene.check_agents_size(path), [])
+
 
 if __name__ == "__main__":
     unittest.main()

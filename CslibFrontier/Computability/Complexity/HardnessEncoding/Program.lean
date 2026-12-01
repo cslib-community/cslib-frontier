@@ -164,18 +164,13 @@ private theorem embed_eq_fieldOfBits (hw : w ≠ 0) {b : ℕ} (hbw : b ≤ w) (a
   · exact (List.getD_ofFn_of_lt a hj false).symm
   · exact (List.getD_eq_default _ _ (by simp; omega)).symm
 
-/-- The element with the bits of `v` as coordinates. -/
-theorem fieldOfBits_ofFn (hw : w ≠ 0) (v : BitString w) :
-    fieldOfBits (𝔅 hw) (List.ofFn v) = (BinaryField.equivBits hw).symm v := by
-  simp [fieldOfBits_basis]
-
 /-- The numerator of a Lagrange basis polynomial: the product of `t - a'` over the other nodes. -/
 private theorem fieldOfBits_lagrangeNum (hw : w ≠ 0) {b : ℕ} (hbw : b ≤ w) (a : BitString b)
     (t : List Bool) :
     fieldOfBits (𝔅 hw) (lagrangeNum (fieldTable w) w (BitString.enumList b) (List.ofFn a) t) =
       ∏ a' ∈ univ.erase a, (fieldOfBits (𝔅 hw) t - BinaryField.embed hw hbw a') := by
   classical
-  rw [lagrangeNum, BitString.enumList, List.foldl_map]
+  rw [lagrangeNum, BitString.enumList_eq_map_ofFn, List.foldl_map]
   simp only [List.ofFn_inj]
   rw [fieldOfBits_foldl_ite (isMulTable_fieldTable hw) (· = a), fieldOfBits_one, one_mul,
     ← List.prod_toFinset _ ((BitString.nodup_enum b).filter _)]
@@ -227,7 +222,7 @@ theorem fieldOfBits_ldeVal (hw : 2 ≤ w) {M b : ℕ} (hbw : b ≤ w) {L : Langu
   set e := BinaryField.embed hw0 hbw
   set x : Fin M → BinaryField w := fun i => fieldOfBits (𝔅 hw0) (xs.getD i [])
   rw [ldeVal, fieldOfBits_listXor, List.map_map,
-    show BitString.enumList (M * b) = (BitString.enum (M * b)).map List.ofFn from rfl,
+    BitString.enumList_eq_map_ofFn (M * b),
     List.filter_map, List.map_map]
   have hfilter : ((fun z : List Bool => gL (z.take (M * b))) ∘ List.ofFn) =
       fun z : BitString (M * b) => gL (List.ofFn z) := by
@@ -256,7 +251,7 @@ private theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
   apply congrArg (BinaryField.equivBits hw).symm
   funext j
   rw [BitString.block_apply, hY, Fin.val_castAdd, finProdFinEquiv_apply_val,
-    List.getD_take_drop y (i * w) j.2 false]
+    List.getD_take_drop y (i * w) j.isLt false]
   congr 1
   ring
 
@@ -295,7 +290,7 @@ theorem encodedProgram_eq {L : Language Bool} {gL : List Bool → Bool}
   have hw0 : 4 * blockLength M y.length ≠ 0 := by omega
   have hle := encodedLength_le M y.length
   have hY : ∀ k, (fun i : Fin y.length => y[i]) (Fin.castLE hle k) = y.getD k false := fun k =>
-    (List.getD_eq_getElem y false (by have := k.2; omega)).symm
+    (List.getD_eq_getElem y false (by have := k.isLt; omega)).symm
   have hlen : (ldeVal (fieldTable (4 * blockLength M y.length)) (4 * blockLength M y.length)
       (blockLength M y.length) M (BitString.enumList (blockLength M y.length))
       ((BitString.enumList (M * blockLength M y.length)).filter
@@ -310,6 +305,6 @@ theorem encodedProgram_eq {L : Language Bool} {gL : List Bool → Bool}
   apply congrArg (BinaryField.equivBits hw0)
   apply congrArg (truthTableExtension _ _)
   funext i
-  rw [List.getD_map_range _ [] i.2, fieldOfBits_drop_take hw0 hY]
+  rw [List.getD_map_range _ [] i.isLt, fieldOfBits_drop_take hw0 hY]
 
 end Cslib.HardnessEncoding
