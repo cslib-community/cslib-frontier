@@ -138,8 +138,8 @@ variable {X : Type u} {Y : Type v} {Z : Type w}
     (R : X → Y → Z → Prop) :
     p.toViewProtocol.distributionalError twoPartyView ν (fun q z => R q.1 q.2 z) =
       p.distributionalError ν R := by
-  simp only [ViewProtocol.distributionalError, RandomizedCost.distributionalError,
-    ViewProtocol.randomizedCost, distributionalError, PMF.errorProb, run_toViewProtocol]
+  simp only [ViewProtocol.distributionalError_eq, distributionalError, PMF.errorProb,
+    run_toViewProtocol]
 
 end Protocol
 

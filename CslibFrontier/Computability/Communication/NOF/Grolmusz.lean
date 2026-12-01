@@ -203,8 +203,8 @@ variable {k n B : ℕ}
 theorem run_grolmusz (blk : Fin n → Fin B) (hblk : ∀ b, #(univ.filter (blk · = b)) < 2 ^ k) :
     (Protocol.grolmusz (k := k) blk).run = gip := by
   funext x
-  simp only [Protocol.grolmusz, Protocol.run_sendBits, Protocol.run_sendEach,
-    Protocol.run_output, Equiv.symm_apply_apply]
+  simp only [Protocol.grolmusz, ViewProtocol.run_sendBits, ViewProtocol.run_sendEach,
+    ViewProtocol.run_output, Equiv.symm_apply_apply]
   simp only [chainBit, gip, view_apply]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun r _ => ?_
@@ -233,7 +233,7 @@ product of `n`-bit strings with `k (B + 1)` bits. -/
 theorem ecomplexityFun_gip_le_of_block (blk : Fin n → Fin B)
     (hblk : ∀ b, #(univ.filter (blk · = b)) < 2 ^ k) :
     Protocol.ecomplexityFun (gip : (Fin (k + 1) → BitString n) → Bool) ≤ (k * (B + 1) : ℕ) :=
-  Protocol.ecomplexityFun_le_iff.mpr ⟨_, run_grolmusz blk hblk, depth_grolmusz_le blk⟩
+  ViewProtocol.ecomplexityFun_le_iff.mpr ⟨_, run_grolmusz blk hblk, depth_grolmusz_le blk⟩
 
 /-- **Grolmusz's upper bound** [Grolmusz1994]: if `n ≤ B (2 ^ k - 1)`, then `k + 1` players
 compute the generalized inner product of `n`-bit strings with `k (B + 1)` bits. The blocks are

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Edward Lockhart
 -/
 
 module
@@ -137,7 +137,7 @@ view cylinder. -/
 theorem isViewCylinder_leaf {Z : Type w} (view : ∀ i, Ω → V i) (p : ViewProtocol V Z)
     (ℓ : Fin p.leafCount) : IsViewCylinder view {ω | p.leaf view ω = ℓ} := by
   classical
-  exact ⟨p.leafSide ℓ, Set.ext fun _ => p.leaf_eq_iff view⟩
+  exact ⟨p.leafSide ℓ, Set.ext fun _ => p.leaf_eq_iff⟩
 
 end Cylinders
 
@@ -321,15 +321,15 @@ theorem sum_mul_signVal_eq (view : ∀ i, Ω → V i) (p : ViewProtocol V Bool) 
     ∑ ω, (ν ω).toReal * signVal (f ω) * signVal (p.run view ω) =
       1 - 2 * p.distributionalError view ν (fun ω b => f ω = b) := by
   classical
-  rw [distributionalError, RandomizedCost.distributionalError, randomizedCost,
-    PMF.errorProb_eq_sum, ← PMF.sum_toReal ν, mul_sum, ← sum_sub_distrib]
+  rw [distributionalError_eq, PMF.errorProb_eq_sum, ← PMF.sum_toReal ν, mul_sum,
+    ← sum_sub_distrib]
   refine sum_congr rfl fun ω _ => ?_
   rw [mul_assoc, signVal_mul_signVal]
   by_cases h : f ω = p.run view ω <;> simp only [h, ite_true, ite_false] <;> ring
 
 /-- **Unified discrepancy bound for deterministic protocols**: a protocol erring with probability
 at most `1 / 2 - γ` on inputs drawn from `ν` satisfies `2 γ ≤ 2 ^ depth · disc_ν(f)`. -/
-theorem two_mul_le_two_pow_mul_discrepancy (view : ∀ i, Ω → V i) (p : ViewProtocol V Bool)
+theorem two_mul_le_two_pow_mul_discrepancy {view : ∀ i, Ω → V i} (p : ViewProtocol V Bool)
     {ν : PMF Ω} {f : Ω → Bool} {γ : ℝ}
     (hp : p.distributionalError view ν (fun ω b => f ω = b) ≤ 1 / 2 - γ) :
     2 * γ ≤ 2 ^ p.depth * discrepancy view ν f := by
@@ -341,19 +341,18 @@ theorem two_mul_le_two_pow_mul_discrepancy (view : ∀ i, Ω → V i) (p : ViewP
 
 /-- **Unified discrepancy bound for exact protocols**: a protocol computing `f` satisfies
 `1 ≤ 2 ^ depth · disc_ν(f)`. -/
-theorem one_le_two_pow_mul_discrepancy (view : ∀ i, Ω → V i) {p : ViewProtocol V Bool}
+theorem one_le_two_pow_mul_discrepancy {view : ∀ i, Ω → V i} {p : ViewProtocol V Bool}
     {f : Ω → Bool} (hp : p.run view = f) (ν : PMF Ω) :
     1 ≤ 2 ^ p.depth * discrepancy view ν f := by
-  have := p.two_mul_le_two_pow_mul_discrepancy view (ν := ν) (f := f) (γ := 1 / 2)
-    (by simp [distributionalError, RandomizedCost.distributionalError, randomizedCost,
-      PMF.errorProb, hp])
+  have := p.two_mul_le_two_pow_mul_discrepancy (view := view) (ν := ν) (f := f) (γ := 1 / 2)
+    (by simp [distributionalError_eq, PMF.errorProb, hp])
   linarith
 
-theorem one_le_two_pow_mul_discrepancy_of_ecomplexityFun_le (view : ∀ i, Ω → V i)
+theorem one_le_two_pow_mul_discrepancy_of_ecomplexityFun_le {view : ∀ i, Ω → V i}
     {f : Ω → Bool} {c : ℕ} (h : ecomplexityFun view f ≤ c) (ν : PMF Ω) :
     1 ≤ 2 ^ c * discrepancy view ν f := by
   obtain ⟨p, hp, hc⟩ := ecomplexityFun_le_iff.mp h
-  exact (one_le_two_pow_mul_discrepancy view hp ν).trans
+  exact (one_le_two_pow_mul_discrepancy hp ν).trans
     (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hc) discrepancy_nonneg)
 
 namespace PublicCoin
@@ -361,22 +360,22 @@ namespace PublicCoin
 /-- **Unified discrepancy bound for public-coin protocols**: a public-coin protocol of support
 depth at most `c` computing `f` with error at most `1 / 2 - γ` on every input satisfies
 `2 γ ≤ 2 ^ c · disc_ν(f)` for every distribution `ν`. -/
-theorem Solves.two_mul_le_two_pow_mul_discrepancy (view : ∀ i, Ω → V i) {μ : PublicCoin V Bool}
+theorem Solves.two_mul_le_two_pow_mul_discrepancy {view : ∀ i, Ω → V i} {μ : PublicCoin V Bool}
     {f : Ω → Bool} {γ : ℝ} {c : ℕ}
     (hμ : μ.Solves view (1 / 2 - γ) (fun ω b => f ω = b) Set.univ) (hc : μ.depth ≤ c)
     (ν : PMF Ω) : 2 * γ ≤ 2 ^ c * discrepancy view ν f := by
   obtain ⟨p, hp, herr⟩ := hμ.exists_distributionalError_le ν fun _ _ => trivial
   have hd : p.depth ≤ c := by exact_mod_cast (depth_le_depth hp).trans hc
-  exact (p.two_mul_le_two_pow_mul_discrepancy view herr).trans
+  exact (p.two_mul_le_two_pow_mul_discrepancy herr).trans
     (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hd) discrepancy_nonneg)
 
 /-- **Unified discrepancy bound on public-coin complexity**: if `f` has public-coin communication
 complexity at most `c` with error `1 / 2 - γ`, then `2 γ ≤ 2 ^ c · disc_ν(f)` for every `ν`. -/
-theorem two_mul_le_two_pow_mul_discrepancy (view : ∀ i, Ω → V i) {f : Ω → Bool} {γ : ℝ} {c : ℕ}
+theorem two_mul_le_two_pow_mul_discrepancy {view : ∀ i, Ω → V i} {f : Ω → Bool} {γ : ℝ} {c : ℕ}
     (h : ecomplexityFun view (1 / 2 - γ) f ≤ c) (ν : PMF Ω) :
     2 * γ ≤ 2 ^ c * discrepancy view ν f := by
   obtain ⟨μ, hμ, hc⟩ := ecomplexity_le_iff.mp h
-  exact hμ.two_mul_le_two_pow_mul_discrepancy view hc ν
+  exact hμ.two_mul_le_two_pow_mul_discrepancy hc ν
 
 end PublicCoin
 
@@ -436,8 +435,9 @@ theorem discrepancy_method {ι : Type u} {V : ι → Type v} {Ω : Type r}
     detAdv view D₁ D₀ p ≤
       (1 / 2 : ℝ) * ∑ ℓ : Fin p.leafCount,
         |(D₁.toOuterMeasure {ω | p.leaf view ω = ℓ}).toReal -
-          (D₀.toOuterMeasure {ω | p.leaf view ω = ℓ}).toReal| :=
-  discrepancy_of_partition D₁ D₀ (p.leaf view) p.leafOutput (p.run view)
+          (D₀.toOuterMeasure {ω | p.leaf view ω = ℓ}).toReal| := by
+  rw [detAdv_eq]
+  exact discrepancy_of_partition D₁ D₀ (p.leaf view) p.leafOutput (p.run view)
     (p.run_eq_leafOutput_leaf view)
 
 end PartitionDiscrepancy
@@ -502,8 +502,8 @@ private theorem toReal_eq_le_add_distributionalError (view : ∀ i, Ω → V i) 
       (∑ ω : Ω, if p.run view ω = z ∧ f ω = z then (ν ω).toReal else 0) +
         p.distributionalError view ν (fun ω b => f ω = b) := by
   classical
-  simp only [distributionalError, RandomizedCost.distributionalError, randomizedCost,
-    PMF.errorProb_eq_sum, PMF.toOuterMeasure_apply_toReal, Set.mem_ofPred_eq, ← sum_add_distrib]
+  simp only [distributionalError_eq, PMF.errorProb_eq_sum, PMF.toOuterMeasure_apply_toReal,
+    Set.mem_ofPred_eq, ← sum_add_distrib]
   refine sum_le_sum fun ω _ => ?_
   split_ifs <;> simp_all
 
@@ -525,7 +525,7 @@ theorem mul_sub_distributionalError_le [Nonempty ι] (h : Corrupted view ν f z 
         univ.filter (fun ω => ω ∈ viewCylinder view φ) := by
       ext ω
       simp only [mem_filter, mem_univ, true_and, mem_viewCylinder, φ, decide_eq_true_eq]
-      exact p.leaf_eq_iff view
+      exact p.leaf_eq_iff
     rw [hfilt]
     have hφ := h φ
     simp only [w, sum_sub_distrib, ← mul_sum]
@@ -536,7 +536,7 @@ theorem mul_sub_distributionalError_le [Nonempty ι] (h : Corrupted view ν f z 
     · exact_mod_cast (card_le_univ _).trans (by simpa using p.leafCount_le_two_pow_depth)
   set E := p.distributionalError view ν (fun ω b => f ω = b)
   have hE : E = ∑ ω : Ω, if f ω = p.run view ω then 0 else (ν ω).toReal := by
-    simp only [E, distributionalError, RandomizedCost.distributionalError, randomizedCost]
+    simp only [E, distributionalError_eq]
     exact PMF.errorProb_eq_sum _ ν p
   have hw : ∑ ω with p.run view ω = z, w ω =
       α * (∑ ω : Ω, if p.run view ω = z ∧ f ω = z then (ν ω).toReal else 0) -

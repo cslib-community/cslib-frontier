@@ -4,25 +4,31 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Communication.NIH.Protocol
 import CslibFrontier.Computability.Communication.NOF.TwoParty
-import CslibFrontier.Computability.Communication.ViewProtocol.Discrepancy
+public import CslibFrontier.Computability.Communication.ViewProtocol.Discrepancy
 import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Event
+import Mathlib.Tactic.Linarith
 
 /-!
 Regression tests for `Cslib.Communication.ViewProtocol` across four distinct observation maps:
 
-1. **Number-in-hand (NIH)** (`NIH.view`): leaf rectangle decomposition, `discrepancy_method`,
-   Yao averaging (`exists_det_protocol_adv_ge`), and majority amplification.
+1. **Number-in-hand (NIH)** (`NIH.view`): leaf rectangle decomposition, `NIH.discrepancy_method`,
+   and Yao averaging (`ViewProtocol.exists_det_protocol_adv_ge`).
 2. **Number-on-forehead (NOF)** (`NOF.view`): unified `ViewProtocol` execution, `leaf_eq_iff`,
-   `isViewCylinder_leaf`, and `two_mul_le_two_pow_mul_discrepancy`.
+   `isViewCylinder_leaf`, and `one_le_two_pow_mul_discrepancy`.
 3. **Two-party bridge** (`TwoPartyView` / `Protocol.viewProtocolEquiv`): round-trip equivalence,
    cost/semantics preservation, and `discrepancy_eq_viewProtocol`.
 4. **Custom hypergraph / subset view** (`pathView` on 4 bits with 3 players observing overlapping
    pairs `{0,1}`, `{1,2}`, `{2,3}` — neither NIH nor NOF): positive and negative `IsViewCylinder`
-   witnesses, exact protocol upper and lower bounds, `discrepancy_method`, and a non-vacuous
-   `ViewProtocol.Corrupted` instance exercising `Corrupted.mul_sub_distributionalError_le`.
+   witnesses, exact protocol upper and lower bounds, and a sharp non-trivial `(1, 1 / 4)`
+   `ViewProtocol.Corrupted` witness (`δ = 1 / 4 < 1 / 2`) exercising
+   `Corrupted.mul_sub_distributionalError_le` and `Corrupted.mul_sub_le_of_ecomplexityFun_le`.
 -/
 
 open Cslib Cslib.Communication Finset Probability
@@ -34,32 +40,32 @@ namespace ViewProtocolTests
 section NIHTests
 
 /-- Three-player NIH protocol computing `x 0 ^^ x 1 ^^ x 2` via `ViewProtocol.sendEach`. -/
-private def nihXor3 : NIH.NIHProtocol (fun _ : Fin 3 => Bool) Bool :=
+private def nihXor3 : ViewProtocol (fun _ : Fin 3 => Bool) Bool :=
   ViewProtocol.sendEach 3 id (fun _ b => b) fun bits => .output (bits 0 ^^ bits 1 ^^ bits 2)
 
-example : nihXor3.run ![true, false, true] = false := rfl
-example : nihXor3.run ![true, true, true] = true := rfl
+example : nihXor3.run NIH.view ![true, false, true] = false := rfl
+example : nihXor3.run NIH.view ![true, true, true] = true := rfl
 
 example : nihXor3.depth ≤ 3 :=
   (ViewProtocol.depth_sendEach_le (d := 0) fun _ => le_rfl).trans (by decide)
 
 example : nihXor3.leafCount = 8 := rfl
 
-/-- Leaf rectangle membership matches `NIHProtocol.leaf_eq_iff`. -/
-example (x : Fin 3 → Bool) : ∀ i, x i ∈ nihXor3.leafSide (nihXor3.leaf x) i :=
-  NIH.NIHProtocol.leaf_eq_iff.mp rfl
+/-- Leaf rectangle membership matches `ViewProtocol.leaf_eq_iff`. -/
+example (x : Fin 3 → Bool) : ∀ i, x i ∈ nihXor3.leafSide (nihXor3.leaf NIH.view x) i :=
+  nihXor3.leaf_eq_iff.mp rfl
 
-/-- `NIH.discrepancy_method` and `NIH.exists_det_protocol_adv_ge` instantiate cleanly on
+/-- `NIH.discrepancy_method` and `ViewProtocol.exists_det_protocol_adv_ge` instantiate cleanly on
 distributions over `Fin 3 → Bool`. -/
-example (D₁ D₀ : PMF (Fin 3 → Bool)) (μ : NIH.NIHPublicCoin (fun _ : Fin 3 => Bool) Bool)
+example (D₁ D₀ : PMF (Fin 3 → Bool)) (μ : ViewProtocol.PublicCoin (fun _ : Fin 3 => Bool) Bool)
     (hcost : μ.depth ≤ (3 : ℕ)) :
-    ∃ p : NIH.NIHProtocol (fun _ : Fin 3 => Bool) Bool,
+    ∃ p : ViewProtocol (fun _ : Fin 3 => Bool) Bool,
       p.depth ≤ 3 ∧
-        NIH.randAdv D₁ D₀ μ ≤
+        ViewProtocol.randAdv NIH.view D₁ D₀ μ ≤
           (1 / 2 : ℝ) * ∑ ℓ : Fin p.leafCount,
             |(D₁.toOuterMeasure {x | ∀ i, x i ∈ p.leafSide ℓ i}).toReal -
               (D₀.toOuterMeasure {x | ∀ i, x i ∈ p.leafSide ℓ i}).toReal| := by
-  obtain ⟨p, hp, hadv⟩ := NIH.exists_det_protocol_adv_ge D₁ D₀ μ hcost
+  obtain ⟨p, hp, hadv⟩ := ViewProtocol.exists_det_protocol_adv_ge NIH.view D₁ D₀ μ hcost
   exact ⟨p, hp, hadv.trans (NIH.discrepancy_method D₁ D₀ p)⟩
 
 end NIHTests
@@ -81,8 +87,8 @@ example (l : Fin nofEq12.leafCount) :
   ViewProtocol.isViewCylinder_leaf NOF.view nofEq12 l
 
 example (ν : PMF (Fin 3 → Bool)) :
-    1 ≤ 2 ^ nofEq12.depth * ViewProtocol.discrepancy NOF.view ν nofEq12.run :=
-  ViewProtocol.one_le_two_pow_mul_discrepancy NOF.view rfl ν
+    1 ≤ 2 ^ nofEq12.depth * NOF.discrepancy ν nofEq12.run :=
+  ViewProtocol.one_le_two_pow_mul_discrepancy (p := nofEq12) rfl ν
 
 end NOFTests
 
@@ -119,7 +125,7 @@ section HypergraphTests
 /-- Three players observe overlapping 2-element subsets of a 4-bit input `ω : Fin 4 → Bool`:
 player `0` sees `(ω 0, ω 1)`, player `1` sees `(ω 1, ω 2)`, player `2` sees `(ω 2, ω 3)`.
 This observation model is neither NIH (views overlap) nor NOF (each player misses two bits). -/
-private def pathView (i : Fin 3) (ω : Fin 4 → Bool) : Bool × Bool :=
+public def pathView (i : Fin 3) (ω : Fin 4 → Bool) : Bool × Bool :=
   match i with
   | ⟨0, _⟩ => (ω 0, ω 1)
   | ⟨1, _⟩ => (ω 1, ω 2)
@@ -146,7 +152,7 @@ example : ViewProtocol.ecomplexityFun pathView (fun ω => ω 0 ^^ ω 1 ^^ ω 2 ^
 /-- Leaf cylinder membership holds for `pathParity` via `ViewProtocol.leaf_eq_iff`. -/
 example (ω : Fin 4 → Bool) :
     ∀ i, pathView i ω ∈ pathParity.leafSide (pathParity.leaf pathView ω) i :=
-  (ViewProtocol.leaf_eq_iff pathView).mp rfl
+  pathParity.leaf_eq_iff.mp rfl
 
 /-- Positive `IsViewCylinder` witness for `pathView`: `{ω | ω 0 = ω 1 ∧ ω 2 = ω 3}` is a view
 cylinder since player `0` tests `ω 0 == ω 1` and player `2` tests `ω 2 == ω 3`. -/
@@ -181,8 +187,7 @@ example : ¬ViewProtocol.IsViewCylinder pathView {ω : Fin 4 → Bool | ω 0 = �
     · exact h0000 2
   exact absurd ((mem ![true, false, false, false]).mpr h1000) (by decide)
 
-/-- Non-trivial lower bound on `pathView`: `ω 0 ^^ ω 3` requires at least 2 bits, because after a
-single bit from any player, no single player sees both `ω 0` and `ω 3` (even 0 bits fails). -/
+/-- Non-trivial lower bound on `pathView`: `ω 0 ^^ ω 3` requires at least 1 bit. -/
 example : 1 ≤ ViewProtocol.ecomplexityFun pathView (fun ω => ω 0 ^^ ω 3) := by
   refine ViewProtocol.le_ecomplexityFun_iff.mpr fun p hp => ?_
   cases p with
@@ -193,33 +198,110 @@ example : 1 ≤ ViewProtocol.ecomplexityFun pathView (fun ω => ω 0 ^^ ω 3) :=
     exact absurd (h0.symm.trans h1) (by decide)
   | speak _ _ _ _ => simp
 
-/-- Non-vacuous `ViewProtocol.Corrupted` witness on `pathView`: under the uniform distribution,
-any Boolean function is `(0, 0)`-corrupted on `true` (and `(α, 1)`-corrupted for `α = 1`), and
-`Corrupted.mul_sub_distributionalError_le` applies directly to `pathParity`. -/
+/-- Signed parity imbalance on a fixed `(ω 1, ω 2)` fiber of a `pathView` cylinder: at most `1`
+across all `(ω 0, ω 3) ∈ Bool × Bool`. -/
+private def pathFiberImbalance (a₀ a₁ m c₀ c₁ b₁ b₂ : Bool) : ℤ :=
+  ∑ b₀ : Bool, ∑ b₃ : Bool,
+    if (cond b₀ a₁ a₀) && m && (cond b₃ c₁ c₀) then
+      if (b₀ ^^ b₁ ^^ b₂ ^^ b₃) = true then 1 else -1
+    else 0
+
+private theorem pathFiberImbalance_le_one :
+    ∀ a₀ a₁ m c₀ c₁ b₁ b₂ : Bool, pathFiberImbalance a₀ a₁ m c₀ c₁ b₁ b₂ ≤ 1 := by
+  decide
+
+private def splitFin4Equiv : (Bool × Bool) × (Bool × Bool) ≃ (Fin 4 → Bool) where
+  toFun pq := ![pq.2.1, pq.1.1, pq.1.2, pq.2.2]
+  invFun ω := ((ω 1, ω 2), (ω 0, ω 3))
+  left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
+  right_inv ω := funext fun i => by fin_cases i <;> rfl
+
+/-- Sharp non-trivial `ViewProtocol.Corrupted` witness on `pathView`: under the uniform
+distribution, 4-bit parity is `(1, 1 / 4)`-corrupted on `true` (`δ = 1 / 4 < 1 / 2`), which
+exercises `Corrupted.mul_sub_distributionalError_le` on `pathParity` and rules out any zero-bit
+zero-error public-coin protocol via `Corrupted.mul_sub_le_of_ecomplexityFun_le`. -/
 example :
     let ν := PMF.uniformOfFintype (Fin 4 → Bool)
     let f : (Fin 4 → Bool) → Bool := fun ω => ω 0 ^^ ω 1 ^^ ω 2 ^^ ω 3
-    ViewProtocol.Corrupted pathView ν f true 1 1 ∧
+    ViewProtocol.Corrupted pathView ν f true 1 (1 / 4) ∧
       1 * ((ν.toOuterMeasure {ω | f ω = true}).toReal -
           pathParity.distributionalError pathView ν (fun ω b => f ω = b)) ≤
         pathParity.distributionalError pathView ν (fun ω b => f ω = b) +
-          2 ^ pathParity.depth * 1 := by
+          2 ^ pathParity.depth * (1 / 4) ∧
+      ¬ViewProtocol.PublicCoin.ecomplexityFun pathView 0 f ≤ (0 : ℕ) := by
   intro ν f
-  have hcorr : ViewProtocol.Corrupted pathView ν f true 1 1 := fun φ => by
-    have hle1 : ∑ ω with ω ∈ ViewProtocol.viewCylinder pathView φ,
-        (if f ω = true then (ν ω).toReal else 0) ≤ 1 :=
-      calc ∑ ω with ω ∈ ViewProtocol.viewCylinder pathView φ,
-              (if f ω = true then (ν ω).toReal else 0)
-          ≤ ∑ ω : Fin 4 → Bool, (ν ω).toReal := by
-            rw [sum_filter]
-            refine sum_le_sum fun ω _ => ?_
-            split_ifs <;> simp [ENNReal.toReal_nonneg]
-        _ = 1 := PMF.sum_toReal ν
-    have hnn : 0 ≤ ∑ ω with ω ∈ ViewProtocol.viewCylinder pathView φ,
-        (if f ω = true then 0 else (ν ω).toReal) :=
-      sum_nonneg fun _ _ => by split_ifs <;> simp [ENNReal.toReal_nonneg]
+  have hν_val (ω : Fin 4 → Bool) : (ν ω).toReal = (16 : ℝ)⁻¹ := by
+    simp [ν, PMF.uniformOfFintype_apply]
+  have hcorr : ViewProtocol.Corrupted pathView ν f true 1 (1 / 4) := by
+    intro φ
+    have hdiff :
+        (∑ ω with ω ∈ ViewProtocol.viewCylinder pathView φ,
+            if f ω = true then (ν ω).toReal else 0) -
+          (∑ ω with ω ∈ ViewProtocol.viewCylinder pathView φ,
+            if f ω = true then 0 else (ν ω).toReal) ≤ 1 / 4 := by
+      have hterm :
+          (∑ ω with ω ∈ ViewProtocol.viewCylinder pathView φ,
+              if f ω = true then (ν ω).toReal else 0) -
+            (∑ ω with ω ∈ ViewProtocol.viewCylinder pathView φ,
+              if f ω = true then 0 else (ν ω).toReal) =
+            (16 : ℝ)⁻¹ * ∑ ω : Fin 4 → Bool,
+              if ω ∈ ViewProtocol.viewCylinder pathView φ then
+                if f ω = true then (1 : ℝ) else -1
+              else 0 := by
+        simp only [sum_filter, ← sum_sub_distrib, mul_sum, hν_val]
+        refine sum_congr rfl fun ω _ => ?_
+        by_cases hmem : ω ∈ ViewProtocol.viewCylinder pathView φ <;>
+          by_cases hf : f ω = true <;> simp [hmem, hf]
+      rw [hterm]
+      have hsum_le :
+          (∑ ω : Fin 4 → Bool,
+            if ω ∈ ViewProtocol.viewCylinder pathView φ then
+              if f ω = true then (1 : ℝ) else -1
+            else 0) ≤ 4 := by
+        rw [← Fintype.sum_equiv splitFin4Equiv _ _ fun _ => rfl, Fintype.sum_prod_type]
+        calc ∑ p : Bool × Bool, ∑ q : Bool × Bool,
+                (if splitFin4Equiv (p, q) ∈ ViewProtocol.viewCylinder pathView φ then
+                  if f (splitFin4Equiv (p, q)) = true then (1 : ℝ) else -1
+                else 0)
+            ≤ ∑ _p : Bool × Bool, (1 : ℝ) := by
+              refine sum_le_sum fun ⟨b₁, b₂⟩ _ => ?_
+              have hcast :
+                  (∑ q : Bool × Bool,
+                    if splitFin4Equiv ((b₁, b₂), q) ∈ ViewProtocol.viewCylinder pathView φ then
+                      if f (splitFin4Equiv ((b₁, b₂), q)) = true then (1 : ℝ) else -1
+                    else 0) =
+                  (pathFiberImbalance (φ 0 (false, b₁)) (φ 0 (true, b₁)) (φ 1 (b₁, b₂))
+                    (φ 2 (b₂, false)) (φ 2 (b₂, true)) b₁ b₂ : ℝ) := by
+                rw [Fintype.sum_prod_type, pathFiberImbalance]
+                push_cast
+                refine sum_congr rfl fun b₀ _ => sum_congr rfl fun b₃ _ => ?_
+                have hmem :
+                    splitFin4Equiv ((b₁, b₂), (b₀, b₃)) ∈ ViewProtocol.viewCylinder pathView φ ↔
+                      ((cond b₀ (φ 0 (true, b₁)) (φ 0 (false, b₁)) && φ 1 (b₁, b₂) &&
+                        cond b₃ (φ 2 (b₂, true)) (φ 2 (b₂, false))) = true) := by
+                  simp only [ViewProtocol.mem_viewCylinder, Fin.forall_fin_succ,
+                    Fin.isValue, IsEmpty.forall_iff, and_true, pathView, splitFin4Equiv,
+                    Equiv.coe_fn_mk, Matrix.cons_val_zero, Matrix.cons_val_one,
+                    Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons,
+                    Bool.and_eq_true]
+                  cases b₀ <;> cases b₃ <;> simp [and_assoc]
+                have hf_eq : f (splitFin4Equiv ((b₁, b₂), (b₀, b₃))) = (b₀ ^^ b₁ ^^ b₂ ^^ b₃) :=
+                  rfl
+                rw [hf_eq, if_congr hmem rfl rfl]
+              rw [hcast]
+              exact_mod_cast pathFiberImbalance_le_one ..
+          _ = 4 := by norm_num
+      linarith
     linarith
-  exact ⟨hcorr, hcorr.mul_sub_distributionalError_le zero_le_one pathParity⟩
+  refine ⟨hcorr, hcorr.mul_sub_distributionalError_le zero_le_one pathParity, fun h0 => ?_⟩
+  have hbound := hcorr.mul_sub_le_of_ecomplexityFun_le zero_le_one h0
+  have hmass : (ν.toOuterMeasure {ω | f ω = true}).toReal = 1 / 2 := by
+    rw [Probability.PMF.toOuterMeasure_apply_toReal]
+    have hcount : (#(univ.filter fun ω : Fin 4 → Bool => f ω = true) : ℕ) = 8 := by decide
+    simp only [Set.mem_ofPred_eq, hν_val, ← sum_filter, sum_const, nsmul_eq_mul, hcount]
+    norm_num
+  rw [hmass] at hbound
+  norm_num at hbound
 
 /-- Boundary witness with `IsEmpty ι`: every protocol has 1 leaf and constant functions have
 discrepancy `1`. -/

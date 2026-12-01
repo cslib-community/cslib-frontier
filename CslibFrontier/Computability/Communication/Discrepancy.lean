@@ -215,7 +215,7 @@ theorem two_mul_le_two_pow_mul_discrepancy [Finite X] [Finite Y] (p : Protocol X
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
   rw [discrepancy_eq_viewProtocol, ← p.depth_toViewProtocol]
-  exact p.toViewProtocol.two_mul_le_two_pow_mul_discrepancy twoPartyView
+  exact p.toViewProtocol.two_mul_le_two_pow_mul_discrepancy
     (by rwa [p.distributionalError_toViewProtocol ν (fun x y b => f x y = b)])
 
 end Protocol

@@ -169,7 +169,7 @@ theorem discrepancy_xorProduct_fourth_pow_le [Nonempty Λ] (f : (Fin 2 → Λ) �
   have h := discrepancy_xorProduct_pow_le (κ := κ) f
   norm_num only [Fintype.card_fin] at h
   have hnonneg : 0 ≤ cubeExpectation f :=
-    (pow_nonneg discrepancy_nonneg _).trans (discrepancy_uniformOfFintype_pow_le f)
+    (pow_nonneg ViewProtocol.discrepancy_nonneg _).trans (discrepancy_uniformOfFintype_pow_le f)
   exact h.trans (pow_le_pow_left₀ hnonneg (cubeExpectation_fin_two_le f) _)
 
 end Cslib.Communication.NOF

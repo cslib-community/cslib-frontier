@@ -70,6 +70,13 @@ variable [DecidableEq Z] {ν : PMF (X × Y)} {f : X → Y → Z} {z : Z} {α δ 
 theorem nonneg (h : Corrupted ν f z α δ) : 0 ≤ δ := by
   simpa using h ∅ ∅
 
+private theorem toViewProtocol [Fintype X] [Fintype Y] (h : Corrupted ν f z α δ) :
+    ViewProtocol.Corrupted twoPartyView ν (fun q => f q.1 q.2) z α δ := fun φ => by
+  rw [sum_viewCylinder_twoPartyView φ fun q => if f q.1 q.2 = z then (ν q).toReal else 0,
+    sum_viewCylinder_twoPartyView φ fun q => if f q.1 q.2 = z then 0 else (ν q).toReal]
+  exact h (univ.filter fun x => φ false (ULift.up x) = true)
+    (univ.filter fun y => φ true (ULift.up y) = true)
+
 variable [Finite X] [Finite Y]
 
 /-- **The corruption bound** for deterministic protocols: if `f` is `(α, δ)`-corrupted on `z` under
@@ -82,12 +89,7 @@ theorem mul_sub_distributionalError_le (h : Corrupted ν f z α δ) (hα : 0 ≤
       p.distributionalError ν (fun x y b => f x y = b) + 2 ^ p.depth * δ := by
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
-  have hV : ViewProtocol.Corrupted twoPartyView ν (fun q => f q.1 q.2) z α δ := fun φ => by
-    rw [sum_viewCylinder_twoPartyView φ fun q => if f q.1 q.2 = z then (ν q).toReal else 0,
-      sum_viewCylinder_twoPartyView φ fun q => if f q.1 q.2 = z then 0 else (ν q).toReal]
-    exact h (univ.filter fun x => φ false (ULift.up x) = true)
-      (univ.filter fun y => φ true (ULift.up y) = true)
-  have hbound := hV.mul_sub_distributionalError_le hα p.toViewProtocol
+  have hbound := h.toViewProtocol.mul_sub_distributionalError_le hα p.toViewProtocol
   rwa [p.distributionalError_toViewProtocol ν (fun x y b => f x y = b),
     p.depth_toViewProtocol] at hbound
 
@@ -98,13 +100,14 @@ theorem mul_sub_le_of_distributionalComplexity_le (h : Corrupted ν f z α δ) (
     {ε : ℝ} {c : ℕ}
     (hc : Protocol.distributionalComplexity ε (fun x y b => f x y = b) ν ≤ c) :
     α * ((ν.toOuterMeasure {q | f q.1 q.2 = z}).toReal - ε) ≤ ε + 2 ^ c * δ := by
+  have := Fintype.ofFinite X
+  have := Fintype.ofFinite Y
   obtain ⟨p, hp, hd⟩ := Protocol.distributionalComplexity_le_iff.mp hc
-  have hpow : (2 : ℝ) ^ p.depth * δ ≤ 2 ^ c * δ :=
-    mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hd) h.nonneg
-  have := h.mul_sub_distributionalError_le hα p
-  have := mul_le_mul_of_nonneg_left (sub_le_sub_left hp
-    (ν.toOuterMeasure {q | f q.1 q.2 = z}).toReal) hα
-  linarith
+  exact h.toViewProtocol.mul_sub_le_of_distributionalComplexity_le hα <|
+    ViewProtocol.distributionalComplexity_le_iff.mpr
+      ⟨p.toViewProtocol,
+        by rwa [p.distributionalError_toViewProtocol ν (fun x y b => f x y = b)],
+        by simpa using hd⟩
 
 /-- **The corruption bound** on public-coin complexity: if `f` is `(α, δ)`-corrupted on `z` under
 `ν`, with `α ≥ 0`, then a public-coin protocol computing `f` with error `ε` and sending at most `c`

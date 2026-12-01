@@ -136,10 +136,11 @@ theorem ecomplexityFun_le_twoParty (f : (∀ i, X i) → Z) :
       Communication.Protocol.ecomplexityFun fun (a : X 0) (b : X 1) =>
         f ((piFinTwoEquiv X).symm (a, b)) := by
   refine Communication.Protocol.le_ecomplexityFun_iff.mpr fun p hp => ?_
-  refine (ecomplexityFun_le_depth (p := ofTwoParty p) (funext fun x => ?_)).trans_eq
+  refine (ViewProtocol.ecomplexityFun_le_depth (p := ofTwoParty p) (funext fun x => ?_)).trans_eq
     (by rw [depth_ofTwoParty])
-  rw [run_ofTwoParty, hp]
-  exact congrArg f ((piFinTwoEquiv X).symm_apply_apply x)
+  exact (run_ofTwoParty p x).trans <| by
+    rw [hp]
+    exact congrArg f ((piFinTwoEquiv X).symm_apply_apply x)
 
 end Protocol
 

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Edward Lockhart
 -/
 
 module
@@ -246,7 +246,7 @@ theorem leafCount_le_two_pow_depth (p : ViewProtocol V Z) : p.leafCount ≤ 2 ^ 
 
 /-- Two inputs reach the same leaf below a node iff the speaker sends the same bit on both and they
 reach the same leaf of the branch taken. -/
-theorem leaf_speak_eq_iff (view : ∀ i, Ω → V i) {i : ι} {send : V i → Bool}
+private theorem leaf_speak_eq_iff (view : ∀ i, Ω → V i) {i : ι} {send : V i → Bool}
     {p₀ p₁ : ViewProtocol V Z} {ω₁ ω₂ : Ω} :
     (speak i send p₀ p₁).leaf view ω₁ = (speak i send p₀ p₁).leaf view ω₂ ↔
       (send (view i ω₁) = true ∧ send (view i ω₂) = true ∧ p₁.leaf view ω₁ = p₁.leaf view ω₂) ∨
@@ -257,7 +257,7 @@ theorem leaf_speak_eq_iff (view : ∀ i, Ω → V i) {i : ι} {send : V i → Bo
 
 /-- **Leaf cylinder-intersection decomposition**: an input `ω` reaches leaf `ℓ` if and only if
 every player's view `view j ω` lies in `p.leafSide ℓ j`. -/
-theorem leaf_eq_iff [DecidableEq ι] (view : ∀ i, Ω → V i) {p : ViewProtocol V Z} {ω : Ω}
+theorem leaf_eq_iff [DecidableEq ι] {view : ∀ i, Ω → V i} {p : ViewProtocol V Z} {ω : Ω}
     {ℓ : Fin p.leafCount} :
     p.leaf view ω = ℓ ↔ ∀ j, view j ω ∈ p.leafSide ℓ j := by
   induction p with
@@ -320,20 +320,20 @@ theorem run_eq_leafOutput_leaf (view : ∀ i, Ω → V i) (p : ViewProtocol V Z)
     cases h : send (view i ω) <;> simp [h, ih₀, ih₁]
 
 /-- Every leaf cylinder is monochromatic under `p.run view`. -/
-theorem run_eq_leafOutput [DecidableEq ι] (view : ∀ i, Ω → V i) {p : ViewProtocol V Z} {ω : Ω}
+theorem run_eq_leafOutput [DecidableEq ι] {view : ∀ i, Ω → V i} {p : ViewProtocol V Z} {ω : Ω}
     {ℓ : Fin p.leafCount} (hω : ∀ j, view j ω ∈ p.leafSide ℓ j) :
     p.run view ω = p.leafOutput ℓ := by
-  rw [run_eq_leafOutput_leaf, (leaf_eq_iff view).mpr hω]
+  rw [run_eq_leafOutput_leaf, leaf_eq_iff.mpr hω]
 
 /-- **The output is a function of the leaf.** -/
-theorem run_eq_of_leaf_eq (view : ∀ i, Ω → V i) (p : ViewProtocol V Z) {ω₁ ω₂ : Ω}
+theorem run_eq_of_leaf_eq {view : ∀ i, Ω → V i} (p : ViewProtocol V Z) {ω₁ ω₂ : Ω}
     (h : p.leaf view ω₁ = p.leaf view ω₂) : p.run view ω₁ = p.run view ω₂ := by
   rw [run_eq_leafOutput_leaf, run_eq_leafOutput_leaf, h]
 
 /-- **The star lemma**: if for every player `i` some witness `y i` with the same view as `q`
 (`view i (y i) = view i q`) reaches the same leaf as every other `y j`, then `q` reaches that leaf
 too. -/
-theorem leaf_eq_of_view_eq (view : ∀ i, Ω → V i) (p : ViewProtocol V Z) {q : Ω} {y : ι → Ω}
+theorem leaf_eq_of_view_eq {view : ∀ i, Ω → V i} (p : ViewProtocol V Z) {q : Ω} {y : ι → Ω}
     (hview : ∀ i, view i (y i) = view i q)
     (hleaf : ∀ i j, p.leaf view (y i) = p.leaf view (y j)) (i : ι) :
     p.leaf view q = p.leaf view (y i) := by
@@ -516,31 +516,18 @@ variable {ι : Type u} {V : ι → Type v} {Z : Type w} {Ω : Type r}
     (A : Set Ω) : Prop :=
   ∀ ω ∈ A, R ω (p.run view ω)
 
-variable {view : ∀ i, Ω → V i} {p : ViewProtocol V Z} {R R' : Ω → Z → Prop} {A A' : Set Ω}
+variable {view : ∀ i, Ω → V i} {p : ViewProtocol V Z} {R : Ω → Z → Prop} {A A' : Set Ω}
 
 theorem Solves.mono (h : p.Solves view R A) (hA : A' ⊆ A) : p.Solves view R A' :=
   fun ω hω => h ω (hA hω)
 
-theorem Solves.of_imp (h : p.Solves view R A) (hR : ∀ ω z, R ω z → R' ω z) :
-    p.Solves view R' A :=
-  fun ω hω => hR _ _ (h ω hω)
-
 /-- Deterministic communication complexity of relation `R` on promise set `A` under `view`. -/
-@[expose] noncomputable def ecomplexity (view : ∀ i, Ω → V i) (R : Ω → Z → Prop)
+noncomputable def ecomplexity (view : ∀ i, Ω → V i) (R : Ω → Z → Prop)
     (A : Set Ω) : ℕ∞ :=
   (randomizedCost view Z).detComplexity R A
 
 theorem ecomplexity_le_depth (hp : p.Solves view R A) : ecomplexity view R A ≤ p.depth :=
   ENat.iInf_subtype_natCast_le hp
-
-theorem ecomplexity_ne_top_iff :
-    ecomplexity view R A ≠ ⊤ ↔ ∃ p : ViewProtocol V Z, p.Solves view R A :=
-  ENat.iInf_subtype_natCast_ne_top_iff
-
-/-- When some protocol solves `R` on `A`, the least depth is attained. -/
-theorem exists_solves_depth_eq_ecomplexity (h : ∃ p : ViewProtocol V Z, p.Solves view R A) :
-    ∃ p : ViewProtocol V Z, p.Solves view R A ∧ (p.depth : ℕ∞) = ecomplexity view R A :=
-  ENat.exists_eq_iInf_subtype_natCast h
 
 theorem ecomplexity_le_iff {k : ℕ} :
     ecomplexity view R A ≤ k ↔ ∃ p : ViewProtocol V Z, p.Solves view R A ∧ p.depth ≤ k :=
@@ -554,12 +541,12 @@ theorem ecomplexity_mono (hA : A' ⊆ A) : ecomplexity view R A' ≤ ecomplexity
   ENat.iInf_subtype_natCast_mono fun _ hp ω hω => hp ω (hA hω)
 
 /-- Deterministic communication complexity of computing `f : Ω → Z` on all inputs under `view`. -/
-@[expose] noncomputable def ecomplexityFun (view : ∀ i, Ω → V i) (f : Ω → Z) : ℕ∞ :=
+noncomputable abbrev ecomplexityFun (view : ∀ i, Ω → V i) (f : Ω → Z) : ℕ∞ :=
   ecomplexity view (fun ω z => f ω = z) Set.univ
 
 variable {f : Ω → Z}
 
-theorem solves_univ_iff : p.Solves view (fun ω z => f ω = z) Set.univ ↔ p.run view = f :=
+private theorem solves_univ_iff : p.Solves view (fun ω z => f ω = z) Set.univ ↔ p.run view = f :=
   ⟨fun h => funext fun ω => (h ω trivial).symm, fun h ω _ => by rw [h]⟩
 
 theorem ecomplexityFun_le_depth (hp : p.run view = f) : ecomplexityFun view f ≤ p.depth :=
@@ -574,12 +561,18 @@ theorem le_ecomplexityFun_iff {k : ℕ∞} :
   ENat.le_iInf_subtype_natCast_iff_of_iff fun _ => solves_univ_iff
 
 /-- Probability that deterministic protocol `p` errs against `R` on an input drawn from `ν`. -/
-@[expose] noncomputable def distributionalError (view : ∀ i, Ω → V i) (p : ViewProtocol V Z)
+noncomputable def distributionalError (view : ∀ i, Ω → V i) (p : ViewProtocol V Z)
     (ν : PMF Ω) (R : Ω → Z → Prop) : ℝ :=
   (randomizedCost view Z).distributionalError p ν R
 
+theorem distributionalError_eq (view : ∀ i, Ω → V i) (p : ViewProtocol V Z)
+    (ν : PMF Ω) (R : Ω → Z → Prop) :
+    p.distributionalError view ν R =
+      PMF.errorProb (fun ω (p : ViewProtocol V Z) => R ω (p.run view ω)) ν p := by
+  rfl
+
 /-- Distributional communication complexity of `R` under `ν` with error budget `ε`. -/
-@[expose] noncomputable def distributionalComplexity (view : ∀ i, Ω → V i) (ε : ℝ)
+noncomputable def distributionalComplexity (view : ∀ i, Ω → V i) (ε : ℝ)
     (R : Ω → Z → Prop) (ν : PMF Ω) : ℕ∞ :=
   (randomizedCost view Z).distributionalComplexity ε R ν
 
@@ -611,27 +604,27 @@ abbrev PublicCoin {ι : Type u} (V : ι → Type v) (Z : Type w) : Type (max u v
 namespace PublicCoin
 
 /-- Worst-case communication depth across the support of a public-coin protocol. -/
-@[expose] noncomputable def depth (μ : PublicCoin V Z) : ℕ∞ :=
+noncomputable def depth (μ : PublicCoin V Z) : ℕ∞ :=
   PMF.maxCost ViewProtocol.depth μ
 
 /-- Per-input error probability of a public-coin protocol against `R` under `view`. -/
-@[expose] noncomputable def errorProb (view : ∀ i, Ω → V i) (μ : PublicCoin V Z)
+noncomputable def errorProb (view : ∀ i, Ω → V i) (μ : PublicCoin V Z)
     (R : Ω → Z → Prop) (ω : Ω) : ℝ :=
   (randomizedCost view Z).errorProb μ R ω
 
 /-- A public-coin protocol solves `R` on `A` with error at most `ε` under `view`. -/
-@[expose] def Solves (view : ∀ i, Ω → V i) (μ : PublicCoin V Z) (ε : ℝ) (R : Ω → Z → Prop)
+def Solves (view : ∀ i, Ω → V i) (μ : PublicCoin V Z) (ε : ℝ) (R : Ω → Z → Prop)
     (A : Set Ω) : Prop :=
   (randomizedCost view Z).Solves μ ε R A
 
 /-- Public-coin communication complexity of `R` on `A` with error `ε` under `view`. -/
-@[expose] noncomputable def ecomplexity (view : ∀ i, Ω → V i) (ε : ℝ) (R : Ω → Z → Prop)
+noncomputable def ecomplexity (view : ∀ i, Ω → V i) (ε : ℝ) (R : Ω → Z → Prop)
     (A : Set Ω) : ℕ∞ :=
   (randomizedCost view Z).ecomplexity ε R A
 
 /-- Public-coin communication complexity of computing `f : Ω → Z` with error `ε` under `view`. -/
-@[expose] noncomputable def ecomplexityFun (view : ∀ i, Ω → V i) (ε : ℝ) (f : Ω → Z) : ℕ∞ :=
-  (randomizedCost view Z).ecomplexityFun ε f
+noncomputable abbrev ecomplexityFun (view : ∀ i, Ω → V i) (ε : ℝ) (f : Ω → Z) : ℕ∞ :=
+  ecomplexity view ε (fun ω z => f ω = z) Set.univ
 
 variable {μ : PublicCoin V Z} {ω : Ω}
 
@@ -654,6 +647,9 @@ open Classical in
 theorem errorProb_pure (view : ∀ i, Ω → V i) (p : ViewProtocol V Z) (R : Ω → Z → Prop) (ω : Ω) :
     errorProb view (PMF.pure p) R ω = if R ω (p.run view ω) then 0 else 1 :=
   (randomizedCost view Z).errorProb_pure p R ω
+
+theorem solves_iff : μ.Solves view ε R A ↔ ∀ ω ∈ A, μ.errorProb view R ω ≤ ε := by
+  rfl
 
 theorem Solves.mono (h : μ.Solves view ε R A) (hε : ε ≤ ε') (hA : A' ⊆ A) :
     μ.Solves view ε' R A' :=
@@ -694,10 +690,6 @@ theorem ecomplexity_le_protocol (hε : 0 ≤ ε) :
     ecomplexity view ε R A ≤ ViewProtocol.ecomplexity view R A :=
   RandomizedCost.ecomplexity_le_detComplexity hε
 
-theorem ecomplexityFun_le_protocol (hε : 0 ≤ ε) :
-    ecomplexityFun view ε f ≤ ViewProtocol.ecomplexityFun view f :=
-  ecomplexity_le_protocol hε
-
 theorem distributionalComplexity_le_ecomplexity (hν : ∀ ω ∈ ν.support, ω ∈ A) :
     ViewProtocol.distributionalComplexity view ε R ν ≤ ecomplexity view ε R A :=
   RandomizedCost.distributionalComplexity_le_ecomplexity hν
@@ -709,13 +701,6 @@ theorem ecomplexity_le_of_forall_distributionalComplexity_le [Finite A] [Nonempt
     ecomplexity view ε R A ≤ c :=
   RandomizedCost.ecomplexity_le_of_forall_distributionalComplexity_le
     ⟨.output (Classical.arbitrary Z), Nat.zero_le c⟩ h
-
-theorem ecomplexity_le_iff_forall_distributionalComplexity_le [Finite A] [Nonempty Z] {c : ℕ} :
-    ecomplexity view ε R A ≤ c ↔
-      ∀ ν : PMF Ω, (∀ ω ∈ ν.support, ω ∈ A) →
-        ViewProtocol.distributionalComplexity view ε R ν ≤ c :=
-  RandomizedCost.ecomplexity_le_iff_forall_distributionalComplexity_le
-    ⟨.output (Classical.arbitrary Z), Nat.zero_le c⟩
 
 /-- **Yao's minimax principle** for view-indexed communication protocols on a finite promise set
 `A` with nonempty output type `Z`. -/
@@ -736,7 +721,7 @@ theorem ecomplexityFun_eq_iSup_distributionalComplexity [Finite Ω] [Nonempty Z]
 /-! ### Majority error amplification -/
 
 /-- Strict majority of `2 r` independent runs of a Boolean public-coin protocol `μ`. -/
-@[expose] noncomputable def amplify (μ : PublicCoin V Bool) (r : ℕ) : PublicCoin V Bool :=
+noncomputable def amplify (μ : PublicCoin V Bool) (r : ℕ) : PublicCoin V Bool :=
   (PMF.iid μ (2 * r)).map fun ps => ViewProtocol.runAll ps (BitString.strictMajorityOn Finset.univ)
 
 theorem depth_amplify_le {μ : PublicCoin V Bool} {c : ℕ} (hμ : μ.depth ≤ c) (r : ℕ) :
@@ -760,30 +745,24 @@ theorem ecomplexity_le_two_mul_mul {f : Ω → Bool} (hε : ε ≤ 1 / 2) (r : �
     (fun ps g ω => ViewProtocol.run_runAll view ps g ω)
     ViewProtocol.depth_runAll_le ⟨.output true, rfl⟩ hε r
 
-theorem ecomplexityFun_le_two_mul_mul {f : Ω → Bool} (hε : ε ≤ 1 / 2) (r : ℕ) :
-    ecomplexityFun view ((4 * ε * (1 - ε)) ^ r) f ≤ 2 * r * ecomplexityFun view ε f :=
-  RandomizedCost.ecomplexityFun_le_two_mul_mul (C := randomizedCost view Bool)
-    (fun ps g ω => ViewProtocol.run_runAll view ps g ω)
-    ViewProtocol.depth_runAll_le ⟨.output true, rfl⟩ hε r
-
-theorem ecomplexityFun_le_two_mul_mul_one_third {f : Ω → Bool} (r : ℕ) :
-    ecomplexityFun view ((8 / 9) ^ r) f ≤ 2 * r * ecomplexityFun view (1 / 3) f :=
-  RandomizedCost.ecomplexityFun_le_two_mul_mul_one_third (C := randomizedCost view Bool)
-    (fun ps g ω => ViewProtocol.run_runAll view ps g ω)
-    ViewProtocol.depth_runAll_le ⟨.output true, rfl⟩ r
-
 end PublicCoin
 
 /-! ### Distinguishing advantage between two input distributions -/
 
 /-- Distributional distinguishing advantage of a deterministic protocol between `D₁` and `D₀`. -/
-@[expose] noncomputable def detAdv (view : ∀ i, Ω → V i) (D₁ D₀ : PMF Ω)
+noncomputable def detAdv (view : ∀ i, Ω → V i) (D₁ D₀ : PMF Ω)
     (p : ViewProtocol V Bool) : ℝ :=
   |(D₁.toOuterMeasure {ω | p.run view ω = true}).toReal -
     (D₀.toOuterMeasure {ω | p.run view ω = true}).toReal|
 
+theorem detAdv_eq (view : ∀ i, Ω → V i) (D₁ D₀ : PMF Ω) (p : ViewProtocol V Bool) :
+    detAdv view D₁ D₀ p =
+      |(D₁.toOuterMeasure {ω | p.run view ω = true}).toReal -
+        (D₀.toOuterMeasure {ω | p.run view ω = true}).toReal| := by
+  rfl
+
 /-- Distributional distinguishing advantage of a public-coin protocol between `D₁` and `D₀`. -/
-@[expose] noncomputable def randAdv (view : ∀ i, Ω → V i) (D₁ D₀ : PMF Ω)
+noncomputable def randAdv (view : ∀ i, Ω → V i) (D₁ D₀ : PMF Ω)
     (μ : PublicCoin V Bool) : ℝ :=
   |((μ.bind fun p => D₁.map (p.run view)).toOuterMeasure {true}).toReal -
     ((μ.bind fun p => D₀.map (p.run view)).toOuterMeasure {true}).toReal|
