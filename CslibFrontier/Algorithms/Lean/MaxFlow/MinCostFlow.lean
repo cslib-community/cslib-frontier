@@ -453,12 +453,23 @@ section PotentialSufficiency
 
 variable {V : Type*} {W : Type*} [Fintype V] {M : CostNetwork V W}
 
-private theorem sum_balance_smul_potential [AddCommGroup W] (f : M.Flow) (π : V → W) :
+/-- Flow conservation identity against vertex potentials:
+`∑ u, ∑ v, f u v • (π u - π v) = ∑ u, M.balance u • π u`. -/
+theorem sum_balance_smul_potential [AddCommGroup W] (f : M.Flow) (π : V → W) :
     (∑ u : V, ∑ v : V, f u v • (π u - π v)) = ∑ u : V, M.balance u • π u := by
   simp only [← natCast_zsmul, smul_sub, Finset.sum_sub_distrib]
   rw [Finset.sum_comm (f := fun u v => (f u v : ℤ) • π v), ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun u _ => ?_
   rw [← Finset.sum_smul, ← Finset.sum_smul, ← sub_smul, f.balance_eq u]
+
+/-- Flow conservation across a vertex set `S`: the flow out of `S` minus the flow into `S` is the
+sum of the balances on `S`. -/
+theorem Flow.sum_cut_sub_sum_cut [DecidableEq V] (f : M.Flow) (S : Finset V) :
+    (∑ u ∈ S, ∑ v ∈ Sᶜ, (f u v : ℤ)) - (∑ u ∈ S, ∑ v ∈ Sᶜ, (f v u : ℤ)) =
+      ∑ u ∈ S, M.balance u := by
+  simp only [← f.balance_eq, Finset.sum_sub_distrib, ← Finset.sum_add_sum_compl S,
+    Finset.sum_add_distrib]
+  rw [Finset.sum_comm (s := S) (t := S), add_sub_add_left_eq_sub]
 
 /-- **Complementary slackness implies minimum cost** ([Klein1967], [Schrijver2003], Chapter 12,
 locator not re-verified against primary PDF): any feasible flow admitting potentials `π` with
