@@ -6,9 +6,11 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateAnswer
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 
 /-!
 # Tests for min-isolation of proof trees in layered semi-unbounded circuits
@@ -266,17 +268,23 @@ example :
 open Classical in
 example :
     LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => some [3])
-      [⟨6, rfl⟩] ⟨0, 0⟩ = some ⟨1, 4⟩ := by
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = some ⟨1, 4, some 4⟩ := by
   have h : replayAtLayerGate (C := exCircuit) (k := 2) (fun _ => 1) ⟨6, rfl⟩ [3] = some 4 :=
     pt6Via3.replay_choices_of_layer (fun _ => 1)
-  simp only [LayerChoices.scan, h]
+  simp only [LayerChoices.scan, scanWeights, h, Option.map_some]
   rfl
+
+-- A skipped target has no recorded weight.
+open Classical in
+example :
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => none)
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = some ⟨0, 0, none⟩ := rfl
 
 -- A selected gate whose certificate is missing fails the scan.
 open Classical in
 example :
     LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 0) (fun _ => some [])
-      [⟨6, rfl⟩] ⟨0, 0⟩ = none := by
+      ⟨6, rfl⟩ [⟨6, rfl⟩] ⟨0, 0, none⟩ = none := by
   simp only [LayerChoices.scan]
   rfl
 
@@ -285,6 +293,24 @@ private instance : DecidableRel exCircuit.orChild := fun
   | ⟨8, _⟩, c => inferInstanceAs (Decidable (c = 7))
   | ⟨0, _⟩, _ | ⟨1, _⟩, _ | ⟨2, _⟩, _ | ⟨3, _⟩, _ | ⟨4, _⟩, _ | ⟨5, _⟩, _ |
     ⟨7, _⟩, _ => inferInstanceAs (Decidable False)
+
+open Cslib.BitString in
+-- The stored OR query validates both IDs and returns the child's reversed push word.
+example :
+    exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 3) =
+      some (finWord (3 : Fin 9)).reverse ∧
+    exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 2) = none ∧
+    exCircuit.replayOrWords ([], finWord (N := 9) 3) = none ∧
+    exCircuit.replayOrWords (finWord (N := 9) 6, [true, true, true, true]) = none := by decide
+
+open Cslib.BitString in
+-- AND frames preserve left and right order. A malformed word reads as a false leaf.
+example : exCircuit.replayGateKind (finWord (N := 9) 3) =
+      .and (.binary (finWord (0 : Fin 9)).reverse (finWord (1 : Fin 9)).reverse) ∧
+    exCircuit.replayGateKind [] = .leaf false := by
+  refine ⟨?_, rfl⟩
+  rw [replayGateKind_binaryWord]
+  rfl
 
 -- The online replay chooses one OR child and visits the remaining gates deterministically.
 example :
@@ -304,6 +330,18 @@ example : Cslib.BitString.decodeFinWord (N := 5) [false, false] = none := rfl
 example :
     exCircuit.replayStackVisit none (pendingGateBits (N := 9) [3, 4]) =
       some (pendingGateBits (N := 9) [0, 1, 4]) := rfl
+
+-- With unit gate weights, the shorter child tree uniquely minimizes the next layer.
+example :
+    exCircuit.checkNextLayer (k := 1) (fun _ => 1)
+      (fun c => if c = 3 then some 3 else if c = 4 then some 2 else none)
+      (List.finRange 9) [⟨6, rfl⟩] = some ⟨1, 3, none⟩ := rfl
+
+-- With zero gate weights, both true children minimize the OR tree and the scan rejects.
+example :
+    exCircuit.checkNextLayer (k := 1) (fun _ => 0)
+      (fun c => if c = 3 ∨ c = 4 then some 0 else none)
+      (List.finRange 9) [⟨6, rfl⟩] = none := rfl
 
 -- The Justesen family isolates `exCircuit` with explicit seed-length and magnitude bounds.
 example :
@@ -448,5 +486,57 @@ private theorem x1OrX2NormalForm_inNormalForm : x1OrX2NormalForm.InNormalForm wh
 example :
     ∃ seed, x1OrX2NormalForm.IsMinIsolating (x1OrX2NormalForm.generatedGateWeight seed) :=
   x1OrX2NormalForm.exists_generatedGateWeight_isMinIsolating x1OrX2NormalForm_inNormalForm
+
+open Turing Turing.MultiTapeTM in
+-- The buffered answer has different left and right payloads. The decoder delivers both
+-- in order while preserving the source and the physical input cursor.
+example :
+    let kind := GateKind.and (.binary [true, false] [false, true])
+    let idTapes := Function.Embedding.refl (Fin 7)
+    let input := [true]
+    let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
+    let tm := decodeGateAnswer idTapes
+    let final := tm.runFrom (wordsCfgAt input 1 (some tm.q₀) ws [])
+      (30 * (encGateKind encBits kind).length + 80)
+    final.Halted ∧ final.inputPos = 1 ∧
+      final.workTapes 3 = tapeOfList [true, false] ∧
+      final.workTapes 4 = tapeOfList [false, true] ∧
+      final.workTapes 5 = tapeOfList (encGateKind encBits kind) := by
+  let kind := GateKind.and (.binary [true, false] [false, true])
+  let e := Function.Embedding.refl (Fin 7)
+  let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
+  have hblank (i : Fin 5) : ws (e (i.castAdd 2)) = [] := by
+    fin_cases i <;> rfl
+  have h := transformsWordsAt_decodeGateAnswer e kind [true] 1 ws rfl rfl hblank
+  obtain ⟨pos, _, _, hrun, ⟨_, hpos, rfl, rfl⟩, _⟩ :=
+    h [true] (1 : Fin (1 + 2)) ws [] ⟨rfl, rfl, rfl⟩
+  have hp : pos = 1 := Fin.ext hpos
+  rw [hp, List.append_nil] at hrun
+  dsimp only
+  rw [hrun]
+  refine ⟨rfl, rfl, ?_, ?_, ?_⟩
+  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 3)
+  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 4)
+  · apply congrArg tapeOfList
+    exact decodedGateAnswerWords_of_outside e kind ws (fun i h => by
+      have he := congrArg Fin.val h
+      change 5 = i.val at he
+      omega)
+
+-- Two occurrences of the same child both contribute to a binary AND proof tree.
+example : andMinimumWeight 1 (fun (_ : Unit) => some 3) (.binary () ()) = some 7 := rfl
+
+example :
+    andMinimumWeight 1 (fun b : Bool => if b then some 3 else none) (.binary true false) =
+      none := rfl
+
+-- False children never count, including when the least finite weight is zero.
+example : ([none, none] : List (Option ℕ)).foldl OrMinimum.step none = none := rfl
+
+example :
+    [some 4, some 4, none, some 0].foldl OrMinimum.step none = some ⟨0, false⟩ := rfl
+
+example :
+    [some 0, none, some 2, some 0].foldl OrMinimum.step none = some ⟨0, true⟩ := rfl
 
 end CslibFrontierTests.SemiUnboundedMinIsolation
