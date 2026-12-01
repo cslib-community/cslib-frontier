@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
 public import Mathlib.Data.ZMod.Basic
@@ -180,7 +180,7 @@ example :
     let I : Finset (Fin 3) := {0}
     ProbComp.eval
         (idealJoint (rss3MulFunctionality (ZMod 7)) I (rss3MulSetupSim (ZMod 7) I)
-          (fun _ => (shareA7, shareB7))) =
+          (fun i => ⟨partyHold shareA7 i, partyHold shareB7 i⟩)) =
       (ProbComp.eval (rss3ZeroSetup (ZMod 7) (shareA7, shareB7))).bind
         ((rss3MulProtocol (ZMod 7)).realJoint noOracleWorld I) :=
   perfectSemiHonestPrivateLeWithSetup_rss3Mul (ZMod 7) {0} (by decide) shareA7 shareB7
@@ -191,7 +191,7 @@ example :
     let I : Finset (Fin 3) := {1}
     ProbComp.eval
         (idealJoint (rss3MulFunctionality (ZMod 8)) I (rss3MulSetupSim (ZMod 8) I)
-          (fun _ => (shareA8, shareC8))) =
+          (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i⟩)) =
       (ProbComp.eval (rss3ZeroSetup (ZMod 8) (shareA8, shareC8))).bind
         ((rss3MulProtocol (ZMod 8)).realJoint noOracleWorld I) :=
   perfectSemiHonestPrivateLeWithSetup_rss3Mul (ZMod 8) {1} (by decide) shareA8 shareC8
@@ -200,7 +200,7 @@ example :
     let I : Finset (Fin 3) := {2}
     ProbComp.eval
         (idealJoint (rss3MulFunctionality (ZMod 8)) I (rss3MulSetupSim (ZMod 8) I)
-          (fun _ => (shareA8, shareC8))) =
+          (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i⟩)) =
       (ProbComp.eval (rss3ZeroSetup (ZMod 8) (shareA8, shareC8))).bind
         ((rss3MulProtocol (ZMod 8)).realJoint noOracleWorld I) :=
   perfectSemiHonestPrivateLeWithSetup_rss3Mul (ZMod 8) {2} (by decide) shareA8 shareC8
@@ -209,7 +209,7 @@ example :
     let I : Finset (Fin 3) := ∅
     ProbComp.eval
         (idealJoint (rss3MulFunctionality (ZMod 8)) I (rss3MulSetupSim (ZMod 8) I)
-          (fun _ => (shareA8, shareC8))) =
+          (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i⟩)) =
       (ProbComp.eval (rss3ZeroSetup (ZMod 8) (shareA8, shareC8))).bind
         ((rss3MulProtocol (ZMod 8)).realJoint noOracleWorld I) :=
   perfectSemiHonestPrivateLeWithSetup_rss3Mul (ZMod 8) ∅ (by decide) shareA8 shareC8
