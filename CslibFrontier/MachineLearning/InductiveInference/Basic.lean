@@ -30,7 +30,9 @@ and its union.
 ## Main definitions
 
 * `Cslib.MachineLearning.InductiveInference.Text`: an ω-sequence of presentations, `none` being
-  a pause; `Text.content` is the set of strings it presents.
+  a pause; `Cslib.MachineLearning.InductiveInference.content` and
+  `Cslib.MachineLearning.InductiveInference.Text.content` are the sets of strings occurring in a
+  finite prefix and in a text.
 * `Cslib.MachineLearning.InductiveInference.Learner`: a map from finite sequences of
   presentations to conjectured languages.
 * `Cslib.MachineLearning.InductiveInference.Identifies`,
@@ -99,17 +101,17 @@ abbrev Learner (α : Type*) := List (Option α) → Set α
 
 /-- `φ` **identifies** `L` **in the limit** when on every text for `L` its conjectures are
 eventually `L`. -/
-def Identifies (φ : Learner α) (L : Set α) : Prop :=
+@[expose] def Identifies (φ : Learner α) (L : Set α) : Prop :=
   ∀ t : Text α, t.content = L → ∀ᶠ n in atTop, φ (t.take n) = L
 
 /-- A class of languages is **identifiable in the limit** (from text) when one learner identifies
 each of its languages. -/
-def Identifiable (𝓛 : Set (Set α)) : Prop :=
+@[expose] def Identifiable (𝓛 : Set (Set α)) : Prop :=
   ∃ φ : Learner α, ∀ L ∈ 𝓛, Identifies φ L
 
 /-- `T` is a **telltale** of `L` in `𝓛`: a finite subset of `L` that no language of `𝓛` properly
 inside `L` contains. Once `T` has been presented, conjecturing `L` cannot overgeneralize. -/
-def IsTelltale (𝓛 : Set (Set α)) (L T : Set α) : Prop :=
+@[expose] def IsTelltale (𝓛 : Set (Set α)) (L T : Set α) : Prop :=
   T.Finite ∧ T ⊆ L ∧ ∀ L' ∈ 𝓛, T ⊆ L' → ¬L' ⊂ L
 
 /-! ### Content -/
@@ -119,11 +121,11 @@ theorem content_finite (σ : List (Option α)) : (content σ).Finite :=
 
 @[simp] theorem mem_content {σ : List (Option α)} {x : α} : x ∈ content σ ↔ some x ∈ σ := Iff.rfl
 
-@[simp] theorem content_nil : content ([] : List (Option α)) = ∅ := by simp [content]
+@[simp] theorem content_nil : content ([] : List (Option α)) = ∅ := by ext; simp
 
 @[simp] theorem content_append (σ τ : List (Option α)) :
     content (σ ++ τ) = content σ ∪ content τ := by
-  ext; simp [content]
+  ext; simp
 
 namespace Text
 
@@ -161,10 +163,6 @@ theorem content_append (σ : List (Option α)) (t : Text α) :
       exact ⟨k, by rw [ωSequence.get_append_left _ _ _ hk, hkx]⟩
     · exact ⟨σ.length + m, by rw [ωSequence.get_append_right, hm]⟩
 
-theorem take_append (σ : List (Option α)) (t : Text α) (m : ℕ) :
-    (σ ++ω t).take (σ.length + m) = σ ++ t.take m :=
-  (ωSequence.append_take _ _ _).symm
-
 /-- Every language over a countable set of strings has a text. -/
 theorem exists_content_eq [Countable α] (L : Set α) : ∃ t : Text α, t.content = L := by
   rcases L.eq_empty_or_nonempty with rfl | hL
@@ -201,7 +199,7 @@ theorem exists_frequently {L : Set α} {P : List (Option α) → Prop} {e : Text
     ∃ t : Text α, t.content = L ∧ ∃ᶠ n in atTop, P (t.take n) := by
   have hext : ∀ (n : ℕ) (σ : {σ : List (Option α) // InductiveInference.content σ ⊆ L}),
       ∃ σ' : {σ : List (Option α) // InductiveInference.content σ ⊆ L},
-        σ.1 ++ [e n] <+: σ'.1 ∧ P σ'.1 := fun n ⟨σ, hσ⟩ ↦ by
+        σ.val ++ [e n] <+: σ'.val ∧ P σ'.val := fun n ⟨σ, hσ⟩ ↦ by
     have hstep : InductiveInference.content (σ ++ [e n]) ⊆ L := by
       rw [InductiveInference.content_append]
       refine union_subset hσ fun x hx ↦ ?_
@@ -213,29 +211,30 @@ theorem exists_frequently {L : Set α} {P : List (Option α) → Prop} {e : Text
   choose next hnext hPnext using hext
   let σ : ℕ → {σ : List (Option α) // InductiveInference.content σ ⊆ L} :=
     fun n ↦ Nat.rec ⟨[], by simp⟩ (fun k s ↦ next k s) n
-  have hstep : ∀ n, (σ n).1 ++ [e n] <+: (σ (n + 1)).1 := fun n ↦ hnext n (σ n)
-  have hpre : ∀ n, (σ n).1 <+: (σ (n + 1)).1 := fun n ↦
+  have hstep : ∀ n, (σ n).val ++ [e n] <+: (σ (n + 1)).val := fun n ↦ hnext n (σ n)
+  have hpre : ∀ n, (σ n).val <+: (σ (n + 1)).val := fun n ↦
     (List.prefix_append _ _).trans (hstep n)
-  have hlen : ∀ n, n ≤ (σ n).1.length := fun n ↦ by
+  have hlen : ∀ n, n ≤ (σ n).val.length := fun n ↦ by
     induction n with
     | zero => exact Nat.zero_le _
     | succ k ih =>
       have := (hstep k).length_le
       simp only [List.length_append, List.length_singleton] at this
       omega
-  obtain ⟨t, ht⟩ := exists_take_eq (fun n ↦ (σ n).1) hpre hlen
+  obtain ⟨t, ht⟩ := exists_take_eq (fun n ↦ (σ n).val) hpre hlen
   refine ⟨t, Set.Subset.antisymm (fun x ⟨k, hk⟩ ↦ ?_) fun x hx ↦ ?_, ?_⟩
-  · have hk' : k < (σ (k + 1)).1.length := hlen (k + 1)
-    refine (σ (k + 1)).2 ?_
+  · have hk' : k < (σ (k + 1)).val.length := hlen (k + 1)
+    refine (σ (k + 1)).property ?_
     have := ωSequence.getElem?_take (s := t) hk'
     rw [ht (k + 1), hk] at this
     exact InductiveInference.mem_content.mpr (List.mem_of_getElem? this)
   · rw [← he] at hx
     obtain ⟨n, hn⟩ := hx
-    have hmem : some x ∈ (σ (n + 1)).1 := (hstep n).subset (by simp [hn])
+    have hmem : some x ∈ (σ (n + 1)).val := (hstep n).subset (by simp [hn])
     rw [← ht (n + 1)] at hmem
     exact content_take_subset t _ (InductiveInference.mem_content.mpr hmem)
-  · refine frequently_atTop.mpr fun N ↦ ⟨(σ (N + 1)).1.length, (by have := hlen (N + 1); omega), ?_⟩
+  · refine frequently_atTop.mpr fun N ↦
+      ⟨(σ (N + 1)).val.length, by have := hlen (N + 1); omega, ?_⟩
     rw [ht (N + 1)]
     exact hPnext N (σ N)
 
@@ -264,7 +263,7 @@ theorem exists_isTelltale [Countable α] {𝓛 : Set (Set α)} {φ : Learner α}
     obtain ⟨n, hφn, hn⟩ := ((hφ L' hL' _ htext).and (eventually_ge_atTop σ.length)).exists
     obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
     refine ⟨t'.take m, (Text.content_take_subset t' m).trans (ht' ▸ hssub.subset), ?_⟩
-    rw [← Text.take_append, hφn]
+    rw [ωSequence.append_take, hφn]
     exact hssub.ne
   exact hfreq (hφ L hL t ht |>.mono fun _ h hne ↦ hne h)
 
@@ -320,8 +319,8 @@ theorem identifiable_iff [Countable α] {𝓛 : Set (Set α)} :
 /-- Every finite class is identifiable. -/
 theorem identifiable_of_finite {𝓛 : Set (Set α)} (h : 𝓛.Finite) : Identifiable 𝓛 := by
   refine identifiable_of_isTelltale h.countable fun L _ ↦ ?_
-  have hx : ∀ L' : {L' // L' ∈ 𝓛 ∧ L' ⊂ L}, ∃ x, x ∈ L ∧ x ∉ L'.1 :=
-    fun L' ↦ exists_of_ssubset L'.2.2
+  have hx : ∀ L' : {L' // L' ∈ 𝓛 ∧ L' ⊂ L}, ∃ x, x ∈ L ∧ x ∉ L'.val :=
+    fun L' ↦ exists_of_ssubset L'.property.2
   choose x hxL hxL' using hx
   have : Finite {L' // L' ∈ 𝓛 ∧ L' ⊂ L} :=
     (h.subset fun _ hL' ↦ hL'.1 : {L' | L' ∈ 𝓛 ∧ L' ⊂ L}.Finite).to_subtype
