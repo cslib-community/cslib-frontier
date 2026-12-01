@@ -219,6 +219,8 @@ jobs:
       # requests) or `all` (pull requests and merge groups). Such a job restores `.lake/packages`
       # alone, then the build handoff, and downloads the whole `.lake` snapshot only when either
       # misses (scripts/cache/README.md). Pushes to `main` and manual runs never take this order.
+      # Neither does a job whose handoff step cannot run (a pull request that does not target
+      # `main`, or one with handoffs disabled), which would only download the packages twice.
       # `.lake/packages` (the dependencies and their build outputs) changes only with the toolchain
       # or the manifest, so its entry has no commit in its key and `main` saves it once per pins.
       # A miss or a failure of this optional step leaves the snapshot restore below to run as
@@ -227,7 +229,9 @@ jobs:
         id: packages-cache
         if: >-
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
-          (github.event_name == 'pull_request' &&
+          vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
+          (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+             vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1' &&
              (vars.SPLIT_LAKE_RESTORE == 'pr' || vars.SPLIT_LAKE_RESTORE == 'all') ||
            github.event_name == 'merge_group' && vars.SPLIT_LAKE_RESTORE == 'all')
         continue-on-error: true
@@ -633,7 +637,9 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
       # Saved once per toolchain and manifest: the lookup above found no entry for these pins. The
-      # dependencies are complete once the library build has succeeded. Optional, like the lookup.
+      # library build completes the dependencies' modules, and `lake lint`, which runs before this
+      # step, links Batteries' `runLinter`, the lint driver; an entry saved after a lint that failed
+      # earlier lacks it, and its readers link it again. Optional, like the lookup.
       - name: Save .lake/packages to the Actions cache
         if: >-
           ${{ !cancelled() &&

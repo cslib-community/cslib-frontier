@@ -526,10 +526,23 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step["continue-on-error"], "true")
         condition = step["if"]
         for required in ("vars.DISABLE_CACHE_RESTORE != 'true'", "vars.DISABLE_CACHE_RESTORE != '1'",
-                         "github.event_name == 'pull_request' &&",
                          "(vars.SPLIT_LAKE_RESTORE == 'pr' || vars.SPLIT_LAKE_RESTORE == 'all')",
                          "github.event_name == 'merge_group' && vars.SPLIT_LAKE_RESTORE == 'all'"):
             self.assertIn(required, condition)
+        # A job whose handoff step cannot run would restore the packages and then the whole
+        # snapshot, so the step requires what `ancestor-handoff` and `pr-handoff` require.
+        ancestor = self.step("Restore nearest ancestor merge-group build outputs")["if"]
+        pr = self.step("Restore PR base merge-group build outputs")["if"]
+        for guard in ("vars.DISABLE_BUILD_HANDOFF != 'true'", "vars.DISABLE_BUILD_HANDOFF != '1'"):
+            for handoff in (ancestor, pr):
+                self.assertIn(guard, handoff)
+            self.assertIn(guard, condition.split("(github.event_name", 1)[0])
+        pull_request = condition.split("(github.event_name == 'pull_request' &&", 1)[1].split(
+            "github.event_name == 'merge_group'", 1)[0]
+        for guard in ("github.base_ref == 'main'", "vars.DISABLE_PR_BUILD_HANDOFF != 'true'",
+                      "vars.DISABLE_PR_BUILD_HANDOFF != '1'"):
+            self.assertIn(guard, pr)
+            self.assertIn(guard, pull_request)
         self.assertNotIn("push", condition)
         self.assertIn("path: ./.lake/packages", step["with"])
         self.assertIn(f"key: {self.PACKAGES_KEY}", step["with"])

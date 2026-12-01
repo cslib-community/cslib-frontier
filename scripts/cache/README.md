@@ -251,6 +251,9 @@ snapshot only when the handoff did not install a build. When the packages entry 
 after a change of pins, or its restore fails, the job restores the snapshot first, as without the
 variable. Delete the variable (`gh variable delete SPLIT_LAKE_RESTORE`) to return every job to
 that order without a commit. Pushes to `main` and manual runs never read the packages entry.
+Jobs whose handoff step cannot run keep the snapshot-first order as well, since they would
+download the packages twice: pull requests that do not target `main`, every job while
+`DISABLE_BUILD_HANDOFF` is set, and pull requests while `DISABLE_PR_BUILD_HANDOFF` is set.
 `DISABLE_CACHE_RESTORE` disables these steps too, and `CACHE_RECOVERY_GENERATION` is part of the
 key.
 
