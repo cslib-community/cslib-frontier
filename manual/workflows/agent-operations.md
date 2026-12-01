@@ -101,6 +101,12 @@ not block. Free-text holds cannot be parsed, so comments since the newest approv
 that say "hold" or "holding" outside a record are listed as an advisory to read before relying
 on the enqueue. These refusals are a backstop, not the reviewer's check of the discussion.
 
+For a PR that changes modules under `CslibFrontier/`, the approval must also lead to a
+[review record](../../policy/review.md#review-record): an `**APPROVE**` at the head with
+`Scope: whole` and all five answers, or with `Scope: delta from <sha>` or `Scope: restack of <sha>`
+naming a head whose verdict does. Verdicts posted before 2026-12-07 are exempt. When a restack keeps
+an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
+
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
 
@@ -230,17 +236,23 @@ For new records, retain the initial objective, task/session identities, parent-c
 When using the hierarchy first-noise/payment and completed-preparation clients, keep
 structural `Request HP.k` fixed and supply `HP.k_pos` where positivity is required.
 Statistical precision indexes estimates and walk lengths independently; specializing
-structure to precision does not identify a fixed recursive hierarchy. See the
-[probabilistic workflow](probabilistic-workflows.md) for the quantitative contracts.
+structure to precision does not identify a fixed recursive hierarchy. See
+[FirstSignal](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstSignal.lean),
+[FirstPayment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstPayment.lean)
+and [SecondSignal](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/SecondSignal.lean)
+for the quantitative contracts.
 
 For genuine signed-stage review, inspect the actual normalized index and final structural
 dispatch, inherited-terminal usage containment, and the single negative request in
 `canonical_residual_bins_mean`. Finite cover/horizon hypotheses remain acceptance limits.
-The [probabilistic workflow](probabilistic-workflows.md) separates this proved stage mean
-from estimated-child induction and native resource objectives.
+[HierarchySignedMean](../../CslibFrontier/Computability/LogSpaceDerandomization/HierarchySignedMean.lean)
+separates this proved stage mean from estimated-child induction and native resource
+objectives.
 
-For estimated-child review, inspect `estimated_residual_bins_mean_error` and the actual
-first-mean client linked from the [probabilistic workflow](probabilistic-workflows.md).
+For estimated-child review, inspect `estimated_residual_bins_mean_error` in
+[HierarchyEstimatedMean](../../CslibFrontier/Computability/LogSpaceDerandomization/HierarchyEstimatedMean.lean)
+and the first-mean bridge in
+[FirstMeanError](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstMeanError.lean).
 Check true-input bounded/canonical routing agreement, the estimated-left/canonical-right
 product split, literal importance/midpoint factors and once-negative error accounting.
 Finite absolute propagation does not discharge recursive relative budgets or the second
