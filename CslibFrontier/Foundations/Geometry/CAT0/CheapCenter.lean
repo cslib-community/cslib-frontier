@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.Convexity
+public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
+import CslibFrontier.Foundations.Geometry.CAT0.Convexity
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -68,22 +69,22 @@ theorem mem_cheapSet {p₀ : Y} {ρ s : ℝ} {T : κ → ι → Y → Y} {i : ι
     w ∈ cheapSet p₀ ρ s T i ↔ dist w p₀ ≤ ρ ∧ ∀ r, dist w (T r i w) ≤ s := by
   simp [cheapSet]
 
-theorem isClosed_cheapSet (p₀ : Y) (ρ s : ℝ) {T : κ → ι → Y → Y} (hT : ∀ r i, Isometry (T r i))
-    (i : ι) : IsClosed (cheapSet p₀ ρ s T i) :=
+theorem isClosed_cheapSet (p₀ : Y) (ρ s : ℝ) {T : κ → ι → Y → Y} {i : ι}
+    (hT : ∀ r, Continuous (T r i)) : IsClosed (cheapSet p₀ ρ s T i) :=
   isClosed_closedBall.inter <| isClosed_iInter fun r =>
-    isClosed_le (continuous_id.dist (hT r i).continuous) continuous_const
+    isClosed_le (continuous_id.dist (hT r)) continuous_const
 
-theorem midConvex_cheapSet [CompleteCAT0Space Y] (p₀ : Y) (ρ s : ℝ) {T : κ → ι → Y → Y}
-    (hT : ∀ r i, Isometry (T r i)) (i : ι) : MidConvex (cheapSet p₀ ρ s T i) :=
+theorem midConvex_cheapSet [CompleteCAT0Space Y] (p₀ : Y) (ρ s : ℝ) {T : κ → ι → Y → Y} {i : ι}
+    (hT : ∀ r, Isometry (T r i)) : MidConvex (cheapSet p₀ ρ s T i) :=
   (midConvex_closedBall p₀ ρ).inter (MidConvex.iInter fun r => midConvex_setOf_dist_apply_le
-    (hT r i) s)
+    (hT r) s)
 
 /-- **A center for the cheap sets.** If the isometries spread every point of the ball by a mean
 square at least `κ₀²` and every cheap set is nonempty, some point `o` of the ball is the barycenter
 of its nearest points `v_i` on the cheap sets, with the projection inequality, and
 `κ₀ - s ≤ 2 √(mean_i |o v_i|²)`. -/
 theorem exists_cheapCenter [CompleteCAT0Space Y] [Fintype ι] [Fintype κ] [Nonempty ι] [Nonempty κ]
-    (p₀ : Y) (ρ s κ₀ : ℝ) (hs : 0 ≤ s) (T : κ → ι → Y → Y) (hT : ∀ r i, Isometry (T r i))
+    (p₀ : Y) (ρ s κ₀ : ℝ) (T : κ → ι → Y → Y) (hT : ∀ r i, Isometry (T r i))
     (hne : ∀ i, (cheapSet p₀ ρ s T i).Nonempty)
     (hspread : ∀ w ∈ closedBall p₀ ρ,
       κ₀ ^ 2 * (Fintype.card κ * Fintype.card ι) ≤ ∑ r, ∑ i, dist w (T r i w) ^ 2) :
@@ -92,13 +93,15 @@ theorem exists_cheapCenter [CompleteCAT0Space Y] [Fintype ι] [Fintype κ] [None
       (∀ i, ∀ q ∈ cheapSet p₀ ρ s T i, dist o (v i) ^ 2 + dist (v i) q ^ 2 ≤ dist o q ^ 2) ∧
       κ₀ - s ≤ 2 * √((∑ i, dist o (v i) ^ 2) / Fintype.card ι) := by
   set K := cheapSet p₀ ρ s T
-  have hKc := isClosed_cheapSet p₀ ρ s hT
-  have hKconv := midConvex_cheapSet p₀ ρ s hT
+  have hKc (i : ι) : IsClosed (K i) := isClosed_cheapSet p₀ ρ s fun r => (hT r i).continuous
+  have hKconv (i : ι) : MidConvex (K i) := midConvex_cheapSet p₀ ρ s fun r => hT r i
   set n : ℝ := (Fintype.card ι : ℝ) with hn
   have hn0 : 0 < n := by rw [hn]; exact_mod_cast Fintype.card_pos
   set R : ℝ := (Fintype.card κ : ℝ) with hR
   have hR0 : 0 < R := by rw [hR]; exact_mod_cast Fintype.card_pos
   obtain ⟨i₀⟩ := ‹Nonempty ι›
+  obtain ⟨r₀⟩ := ‹Nonempty κ›
+  have hs : 0 ≤ s := dist_nonneg.trans ((mem_cheapSet.1 (hne i₀).some_mem).2 r₀)
   have hBne : (closedBall p₀ ρ).Nonempty := ⟨_, ((hne i₀).some_mem).1⟩
   have : Nonempty Y := ⟨p₀⟩
   -- `o` minimizes the sum of the squared distances to the cheap sets on the ball.
