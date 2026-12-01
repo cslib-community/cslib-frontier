@@ -140,16 +140,18 @@ theorem cotPrecomp_zmod7_privacy (I : Finset (Fin 2))
 theorem unmasked_choice_leaks :
     let c₀ : Fin 2 → Bool := fun _ => false
     let c₁ : Fin 2 → Bool := fun _ => true
-    let unmaskedChoice : (Fin 2 → Bool) → (Fin 2 → Bool) := fun c => c
-    unmaskedChoice c₀ ≠ unmaskedChoice c₁ := by
+    let zeroMask : Fin 2 → Bool := fun _ => false
+    otPrecompMaskChoice c₀ zeroMask ≠ otPrecompMaskChoice c₁ zeroMask := by
   decide
 
 theorem unpadded_payload_leaks_unchosen_message :
     let c : Fin 1 → Bool := fun _ => false
+    let d : Fin 1 → Bool := fun _ => false
+    let zeroPad : Fin 1 → Bool → ZMod 7 := fun _ _ => 0
     let m₀ : Fin 1 → Bool → ZMod 7 := fun _ bit => if bit then 1 else 5
     let m₁ : Fin 1 → Bool → ZMod 7 := fun _ bit => if bit then 4 else 5
-    let unpaddedPayload : (Fin 1 → Bool → ZMod 7) → (Fin 1 → Bool → ZMod 7) := fun m => m
-    m₀ 0 (c 0) = m₁ 0 (c 0) ∧ unpaddedPayload m₀ ≠ unpaddedPayload m₁ := by
+    m₀ 0 (c 0) = m₁ 0 (c 0) ∧
+      otPrecompMaskPayload m₀ zeroPad d ≠ otPrecompMaskPayload m₁ zeroPad d := by
   decide
 
 end CslibFrontierTests.Crypto.MPCOTPrecomputation

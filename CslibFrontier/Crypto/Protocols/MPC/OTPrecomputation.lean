@@ -21,11 +21,11 @@ oblivious transfer (`batchOTFunctionality` from `CslibFrontier.Crypto.Protocols.
 [Goldreich2004], Section 7.3.2, Eq. 7.20, p. 640) and chosen correlated oblivious transfer to
 single-use random correlations:
 
-1. **Ideal Random Oblivious Transfer (`randomOTSpec`, `randomOTSampler`, `randomOTWorld`,
-   `randomOTFunctionality`):** samples uniform sender pairs `r : Fin k → Bool → R` and uniform
-   receiver choice bits `b : Fin k → Bool`, giving `r` to slot `0` and `(b, fun j => r j (b j))` to
-   slot `1`, with exact marginal uniformity theorems (`eval_randomOTSampler_slot0`,
-   `eval_randomOTSampler_slot1`, `eval_randomOTSampler_slot1_with_unchosen`).
+1. **Ideal Random Oblivious Transfer (`randomOTSpec`, `randomOTSampler`, `randomOTWorld`):**
+   samples uniform sender pairs `r : Fin k → Bool → R` and uniform receiver choice bits
+   `b : Fin k → Bool`, giving `r` to slot `0` and `(b, fun j => r j (b j))` to slot `1`, with exact
+   marginal uniformity theorems (`eval_randomOTSampler_slot0`, `eval_randomOTSampler_slot1`,
+   `eval_randomOTSampler_slot1_with_unchosen`).
 2. **Beaver Random-OT to Chosen-OT Protocol (`otPrecompSchedule`, `otPrecompProtocol`,
    `otPrecompSim`, `perfectSemiHonestPrivate_otPrecomp`):** reduces `batchOTFunctionality k R` over
    any finite additive commutative group `R` to one call to `randomOTSpec k R` plus two online
@@ -82,11 +82,6 @@ noncomputable def randomOTSampler (k : ℕ) (R : Type) [Fintype R] [Nonempty R] 
 noncomputable def randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     MultiOracleWorld (randomOTSpec k R) :=
   fun _ _ => randomOTSampler k R
-
-/-- `randomOTSpec k R` as a two-party functionality. -/
-noncomputable def randomOTFunctionality (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
-    Functionality 2 ((randomOTSpec k R).Query ()) ((randomOTSpec k R).Answer ()) :=
-  fun _ => randomOTSampler k R
 
 private theorem eval_randomOTSampler_eq_map (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     ProbComp.eval (randomOTSampler k R) =
@@ -175,7 +170,7 @@ def otPrecompRecover {k : ℕ} {R : Type} [AddCommGroup R]
 
 /-- Key Boolean cancellation identity for Beaver's OT precomputation:
 `xor x (xor x y) = y`. -/
-theorem xor_cancel_left (x y : Bool) : xor x (xor x y) = y := by
+private theorem xor_cancel_left (x y : Bool) : xor x (xor x y) = y := by
   cases x <;> cases y <;> rfl
 
 /-- Exact algebraic correctness of Beaver's online un-masking step. -/
