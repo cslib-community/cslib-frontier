@@ -335,14 +335,7 @@ private theorem exists_homogenize (D : ℕ) : ∀ {g : ℕ} (p : Program (arithS
         (Line.mk op ws : Line (arithSignature K) n g).inputSupport p.wireSupport := by
       intro i
       cases op with
-      | add =>
-        induction i using Fin.lastCases with
-        | last => simp only [feed, Fin.lastCases_last, hz0, Finset.empty_subset]
-        | cast i =>
-          simp only [feed, Fin.lastCases_castSucc]
-          exact (hsub _ _).trans (Finset.subset_biUnion_of_mem (fun a => p.wireSupport (ws a))
-            (Finset.mem_univ _))
-      | mul =>
+      | add | mul =>
         induction i using Fin.lastCases with
         | last => simp only [feed, Fin.lastCases_last, hz0, Finset.empty_subset]
         | cast i =>

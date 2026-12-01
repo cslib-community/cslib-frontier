@@ -282,15 +282,8 @@ theorem Program.decomposesOver_append_iff {j : ℕ} (p : Program σ k g) (feed :
 /-- A decomposable program decomposes over input supports that are pairwise disjoint. -/
 theorem Program.IsDecomposableAt.decomposesOver {q : Program σ k g} {product : σ.Op → Prop}
     (hq : q.IsDecomposableAt product) {S : Fin k → Finset (Fin n)}
-    (hS : Pairwise fun a b => Disjoint (S a) (S b)) : q.DecomposesOver product S := by
-  intro j hj a b hab
-  rw [Finset.disjoint_biUnion_left]
-  intro x hx
-  rw [Finset.disjoint_biUnion_right]
-  intro y hy
-  refine hS fun hxy => ?_
-  subst hxy
-  exact Finset.disjoint_left.1 (hq j hj hab) hx hy
+    (hS : Pairwise fun a b => Disjoint (S a) (S b)) : q.DecomposesOver product S :=
+  fun _ hj _ _ hab => hq.disjoint_scope hS hj hab
 
 /-- One gate decomposes over `S` when, if it is of the given kind, its distinct arguments have
 disjoint supports. -/
