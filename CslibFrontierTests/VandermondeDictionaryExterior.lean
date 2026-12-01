@@ -28,7 +28,7 @@ abbrev evenBlocks : Fin (2 * 2) → Fin 2 → Bool := fun l e => decide ((l.val 
 
 -- The four pairs across the sites are inversions, but every block is even: no parity inversion.
 example : (copyInversions evenBlocks).card = 4 ∧
-    (parityInversions (siteParity evenBlocks)).card = 0 := by
+    (copyInversions (siteParity evenBlocks)).card = 0 := by
   decide
 
 /-- One slot of each site instead: column `2` (site `1`) in copy `0`, column `0` (site `0`) in
@@ -38,7 +38,7 @@ abbrev oddBlocks : Fin (2 * 2) → Fin 2 → Bool := fun l e =>
 
 -- One inversion across the sites, between two odd blocks: one parity inversion.
 example : (copyInversions oddBlocks).card = 1 ∧
-    (parityInversions (siteParity oddBlocks)).card = 1 := by
+    (copyInversions (siteParity oddBlocks)).card = 1 := by
   decide
 
 /-- Both slots of site `0`: slot `1` in copy `0` and slot `0` in copy `1`. -/
@@ -47,7 +47,7 @@ abbrev sameSite : Fin (2 * 2) → Fin 2 → Bool := fun l e =>
 
 -- The inversion is within the site: it counts for the site's own word, not as a parity inversion.
 example : (copyInversions sameSite).card = 1 ∧ (copyInversions (siteWord sameSite 0)).card = 1 ∧
-    (parityInversions (siteParity sameSite)).card = 0 := by
+    (copyInversions (siteParity sameSite)).card = 0 := by
   decide
 
 -- With one copy the exterior form is the minor table.

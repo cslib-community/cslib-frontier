@@ -101,18 +101,19 @@ noncomputable def exteriorValue (P : PricedSpace K X) (C : Matrix (Fin k) (Fin n
 the entry `σ(π) = (-1) ^ #(parity inversions of π)`. -/
 private def paritySign (K : Type) [Field K] (d h : ℕ) : PartyTensor K (Fin d) where
   Index _ := Fin h → Bool
-  entry π := (-1) ^ (parityInversions π).card
+  entry π := (-1) ^ (copyInversions π).card
 
 /-! ### Site by site -/
 
-/-- The slot `(i, j)` is at the site `i`. -/
-theorem siteOf_slotCol (i : Fin d) (j : Fin a) : siteOf (slotCol i j) = i := by
-  simp [siteOf, slotCol]
+/-- The slot `(i, j)`, the column `finProdFinEquiv (i, j)`, is at the site `i`. -/
+@[simp] theorem siteOf_finProdFinEquiv (i : Fin d) (j : Fin a) :
+    siteOf (finProdFinEquiv (i, j)) = i := by
+  simp [siteOf]
 
 /-- The word of the slots of one site, from a choice of words for the columns at that site. -/
 private def localWord {h : ℕ} (i : Fin d) (x : ∀ _ : {l : Fin (d * a) // siteOf l = i},
     Fin h → Bool) (j : Fin a) : Fin h → Bool :=
-  x ⟨slotCol i j, siteOf_slotCol i j⟩
+  x ⟨finProdFinEquiv (i, j), siteOf_finProdFinEquiv i j⟩
 
 /-- The parity word of a site: the parities of the numbers of occupied slots in the copies. -/
 private def localParity {h : ℕ} (i : Fin d) (x : ∀ _ : {l : Fin (d * a) // siteOf l = i},

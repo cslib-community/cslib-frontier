@@ -61,12 +61,6 @@ private theorem CostBoundedStep.of_readOnly {α : Type} {w F C : ℕ} {s : Memor
       memoryCost p s ≤ C ∧ ValidProg w F s p) : CostBoundedStep w F s p s r C :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩
 
-private theorem CostBoundedStep.readOnly {α : Type} {w F C : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {r : α} (h : CostBoundedStep w F s p s r C) :
-    (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r ∧
-      memoryCost p s ≤ C ∧ ValidProg w F s p :=
-  ⟨h.clientState_eq, h.clientResult_eq, h.memoryCost_le, h.validProg⟩
-
 private theorem CostBoundedStep.weaken {α : Type} {w F C C' : ℕ} {s s' : Memory.State}
     {p : Memory.Prog α} {r r' : α} (h : CostBoundedStep w F s p s' r C)
     (hr : r = r') (hC : C ≤ C') : CostBoundedStep w F s p s' r' C' :=
@@ -649,10 +643,10 @@ theorem fastFindLocBqGenProg_spec {c U V w n_max base : ℕ}
     exact ⟨oldMap, hv_old⟩
   obtain ⟨liveMap, hv_live, _⟩ := hv.live_valid b hb
   have hins := liveInsCount_le_eight hv.toCore hb (hv.overmars_valid b hb)
-  refine CostBoundedStep.readOnly ?_
   unfold fastFindLocBqGenProg
   simp only [pure_bind, mkWhpParams_fst]
-  refine .weaken ((CostBoundedStep.of (mkHashRtGenProg_spec hth s)).bind <| hrk.bind <| hce.bind <|
+  refine CostBoundedStep.toSpec
+    ((CostBoundedStep.of (mkHashRtGenProg_spec hth s)).bind <| hrk.bind <| hce.bind <|
     (probeBufCandGenProg_spec henv hv.curEp_or hrep hv_cur hb hcnt_le hbp_v).bind <|
     .ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _)) <|
     (probeOldBufCandGenProg_spec henv hrep hv.curEp_or hbo_fn hb hcnt_le hbp_v).bind <|
@@ -756,7 +750,7 @@ theorem fastQueryGenProg_spec {c U V w n_max base : ℕ}
     (feistelSplitRtProg_spec (u_val := u.val) henv hseed (s := s))
   have hfl := CostBoundedStep.of_readOnly (fastFindLocBqGenProg_spec henv hseed hrep hv u (s := s))
   have hspec := hv.fastFindLoc_spec u
-  refine CostBoundedStep.readOnly ?_
+  refine CostBoundedStep.toSpec ?_ rfl le_rfl
   unfold fastQueryGenProg fastQuery
   simp only [pure_bind, mkWhpParams_fst]
   cases hfind : fastFindLoc c U n_max θ fs u with
