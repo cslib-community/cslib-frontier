@@ -70,7 +70,8 @@ and the call itself, on `F ∪ D`.
 What the correctness argument of §3.3 (Claims 3.5–3.6, Lemma 3.7, pp. 17–18) uses of the spokes:
 
 * `Cslib.Query.Certificate.spoke_batch_le`: spokes are never removed and only get lighter;
-* `Cslib.Query.Certificate.spoke_batch_eq_or_mem_declared`: a new spoke is a declared edge;
+* `Cslib.Query.Certificate.spoke_batch_eq_or_mem_declared`: a new spoke is a declared edge, for
+  every oracle;
 * `Cslib.Query.Certificate.State.Invariant.batch`: the invariant of the state is preserved: in
   particular a spoke of `v` has ends `v` and `π v ∈ P ∪ P'`, and every spoke is supported by the
   new forest.
@@ -289,18 +290,29 @@ end Lift
 
 section Select
 
+/-- Vertices outside the list select nothing, for every oracle. -/
+private theorem selectAll_of_notMem (o : {ι : Type} → LEQuery E ι → ι)
+    (test : E → FreeM (LEQuery E) Bool) (ends : E → Sym2 V) (k : ℕ) (B : Finset E)
+    (L : List V) (R : Finset E) {u : V} (hu : u ∉ L) :
+    (selectAll test ends k B L R).eval o u = ⟨[], []⟩ := by
+  induction L generalizing R with
+  | nil => simp [selectAll]
+  | cons v vs ih =>
+    simp only [selectAll, FreeM.eval_bind, FreeM.eval_pure]
+    rw [Function.update_of_ne (by rintro rfl; exact hu List.mem_cons_self)]
+    exact ih _ fun h => hu (List.mem_cons_of_mem _ h)
+
 variable {W : Type} [LinearOrder W] {w : E → W} {adm : E → Prop} [DecidablePred adm]
   {test : E → FreeM (LEQuery E) Bool}
 
-/-- The run of `selectAll`: vertices outside the list select nothing; a vertex of the list runs
-quota selection on its edges outside a set of earlier failures; and the failures are disjoint
-from `R`, at distinct vertices, and each reported once. -/
+/-- The run of `selectAll`: a vertex of the list runs quota selection on its edges outside a set
+of earlier failures; and the failures are disjoint from `R`, at distinct vertices, and each
+reported once. -/
 private theorem selectAll_spec (hw : Function.Injective w)
     (htest : ∀ e, (test e).eval (LEQuery.keyOracle w) = decide (adm e))
     (ends : E → Sym2 V) (k : ℕ) (B : Finset E) (L : List V) (hL : L.Nodup) (R : Finset E) :
     let sel := (selectAll test ends k B L R).eval (LEQuery.keyOracle w)
     let U := L.toFinset.biUnion fun u => (sel u).failed.toFinset
-    (∀ v ∉ L, sel v = ⟨[], []⟩) ∧
     (∀ v ∈ L, ∃ Rv ⊆ R ∪ U, sel v = (quotaSelect (fun e => otherEnd v (ends e)) k
         (incident ends B v \ Rv).toList).eval (CmpTestQuery.oracleOf w adm)) ∧
     Disjoint R U ∧
@@ -317,7 +329,7 @@ private theorem selectAll_spec (hw : Function.Injective w)
     have hsel : sel = Function.update rest v s := by
       simp only [sel, selectAll, FreeM.eval_bind, FreeM.eval_pure, eval_liftM_runTests htest, s,
         rest]
-    obtain ⟨h1, h2, h3, h4⟩ := ih hvs (R ∪ s.failed.toFinset)
+    obtain ⟨h2, h3, h4⟩ := ih hvs (R ∪ s.failed.toFinset)
     have hrest : ∀ u ∈ vs, sel u = rest u := fun u hu => by
       rw [hsel, Function.update_of_ne (by rintro rfl; exact hv hu)]
     have hsv : sel v = s := by rw [hsel, Function.update_self]
@@ -330,9 +342,7 @@ private theorem selectAll_spec (hw : Function.Injective w)
     have hU : U = s.failed.toFinset ∪ U' := by
       simp only [U, List.toFinset_cons, biUnion_insert, hsv]
       exact congrArg _ (biUnion_congr rfl fun u hu => by rw [hrest u (List.mem_toFinset.1 hu)])
-    refine ⟨fun u hu => ?_, fun u hu => ?_, ?_, ?_⟩
-    · rw [hsel, Function.update_of_ne (by rintro rfl; exact hu List.mem_cons_self)]
-      exact h1 u fun h => hu (List.mem_cons_of_mem _ h)
+    refine ⟨fun u hu => ?_, ?_, ?_⟩
     · rcases List.mem_cons.1 hu with rfl | hu
       · exact ⟨R, subset_union_left, hsv⟩
       · obtain ⟨Ru, hRu, hu'⟩ := h2 u hu
@@ -681,13 +691,63 @@ theorem card_newPortals_batch_mul_le (o : {ι : Type} → LEQuery E ι → ι) :
   simp only [eval_batch, portalsOf]
   exact (portalCover_spec _ _ _).2
 
+private theorem selOf_of_notMem {o : {ι : Type} → LEQuery E ι → ι} {v : V}
+    (hv : v ∉ active st.ends B st.vertices) :
+    selOf test r st B o v = ⟨[], []⟩ :=
+  selectAll_of_notMem o test st.ends (r ^ 2) B _ ∅ (by simpa using hv)
+
+private theorem mem_declOf {o : {ι : Type} → LEQuery E ι → ι} {v : V} {c : E}
+    (hc : c ∈ (selOf test r st B o v).selected) :
+    c ∈ declOf test r st B o := by
+  by_cases hv : v ∈ active st.ends B st.vertices
+  · exact mem_biUnion.2 ⟨v, hv, List.mem_toFinset.2 hc⟩
+  · rw [selOf_of_notMem hv] at hc; simp at hc
+
+private theorem candidate_some {ends : E → Sym2 V} {P' : Finset V} {sel : V → QuotaSelection E}
+    {v : V} {c : E} (h : candidate ends r P' sel v = some c) :
+    c ∈ (sel v).selected ∧ otherEnd v (ends c) ∈ P' := by
+  unfold candidate at h
+  split at h
+  · exact ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
+  · simp at h
+
+/-- A spoke after the batch is the old spoke or a declared edge, at a vertex of the instance. -/
+private theorem spokesOf_cases {o : {ι : Type} → LEQuery E ι → ι} {v : V} {s : E}
+    (h : spokesOf test r st B o v = some s) :
+    st.spoke v = some s ∨ (v ∈ st.vertices ∧
+      candidate st.ends r (portalsOf test r st B o) (selOf test r st B o) v = some s) := by
+  simp only [spokesOf, eval_updateSpokes, mem_toList] at h
+  split at h
+  · next hv =>
+    rcases hc : candidate st.ends r (portalsOf test r st B o) (selOf test r st B o) v with _ | c
+    · rw [hc] at h; exact Or.inl h
+    · rcases hs : st.spoke v with _ | s₀
+      · rw [hc, hs] at h; simp only [offerSpoke, FreeM.eval_pure] at h
+        exact Or.inr ⟨hv, h ▸ rfl⟩
+      · rw [hc, hs] at h
+        simp only [offerSpoke, FreeM.eval_bind, LEQuery.eval_ask] at h
+        by_cases ho : o (LEQuery.le c s₀) = true
+        · simp only [ho, ↓reduceIte, FreeM.eval_pure] at h; exact Or.inr ⟨hv, h⟩
+        · simp only [ho, Bool.false_eq_true, ↓reduceIte, FreeM.eval_pure] at h; exact Or.inl h
+  · exact Or.inl h
+
+/-- **New spokes are declared edges** (Claim 3.6, p. 17: "spokes can only arise from declared
+edges `D`"). A spoke after the batch is the old spoke of the vertex or a declared edge, for every
+oracle. -/
+theorem spoke_batch_eq_or_mem_declared {o : {ι : Type} → LEQuery E ι → ι} {v : V} {s : E}
+    (hs : ((batch test msfSub r st B).eval o).state.spoke v = some s) :
+    st.spoke v = some s ∨ s ∈ ((batch test msfSub r st B).eval o).declared := by
+  simp only [eval_batch] at hs ⊢
+  rcases spokesOf_cases hs with h | ⟨-, h⟩
+  · exact Or.inl h
+  · exact Or.inr (mem_declOf (candidate_some h).1)
+
 /-! ### With the oracle of the weights -/
 
 private theorem sel_spec (hw : Function.Injective w)
     (htest : ∀ e, (test e).eval (LEQuery.keyOracle w) = decide (adm e)) (r : ℕ)
     (st : State V E) (B : Finset E) :
     (∀ v, SelFacts st.ends B (r ^ 2) adm v (selOf test r st B (LEQuery.keyOracle w) v)) ∧
-    (∀ v ∉ active st.ends B st.vertices, selOf test r st B (LEQuery.keyOracle w) v = ⟨[], []⟩) ∧
     (∀ v ∈ active st.ends B st.vertices, ∃ Rv ⊆ rejOf test r st B (LEQuery.keyOracle w),
       selOf test r st B (LEQuery.keyOracle w) v =
         (quotaSelect (fun e => otherEnd v (st.ends e)) (r ^ 2)
@@ -695,26 +755,17 @@ private theorem sel_spec (hw : Function.Injective w)
     ∀ cf : E → ℕ, ∑ v ∈ active st.ends B st.vertices,
       ((selOf test r st B (LEQuery.keyOracle w) v).failed.map cf).sum =
         ∑ e ∈ rejOf test r st B (LEQuery.keyOracle w), cf e := by
-  obtain ⟨h1, h2, -, h4⟩ := selectAll_spec (adm := adm) hw htest st.ends (r ^ 2) B
+  obtain ⟨h2, -, h4⟩ := selectAll_spec (adm := adm) hw htest st.ends (r ^ 2) B
     (active st.ends B st.vertices).toList (nodup_toList _) ∅
-  simp only [toList_toFinset, empty_union, mem_toList] at h1 h2 h4
-  refine ⟨fun v => ?_, h1, h2, h4⟩
+  simp only [toList_toFinset, empty_union, mem_toList] at h2 h4
+  refine ⟨fun v => ?_, h2, h4⟩
   by_cases hv : v ∈ active st.ends B st.vertices
   · obtain ⟨Rv, -, hRv⟩ := h2 v hv
     simp only [selOf]
     rw [hRv]
     exact selFacts_quotaSelect hw _ _ _ _ _
-  · simp only [selOf]
-    rw [h1 v hv]
+  · rw [selOf_of_notMem hv]
     exact selFacts_empty _ _ _ _
-
-private theorem mem_declOf {o : {ι : Type} → LEQuery E ι → ι} {v : V} {c : E}
-    (hc : c ∈ (selOf test r st B o v).selected)
-    (hne : ∀ v ∉ active st.ends B st.vertices, selOf test r st B o v = ⟨[], []⟩) :
-    c ∈ declOf test r st B o := by
-  by_cases hv : v ∈ active st.ends B st.vertices
-  · exact mem_biUnion.2 ⟨v, hv, List.mem_toFinset.2 hc⟩
-  · rw [hne v hv] at hc; simp at hc
 
 /-- The declared edges are edges of the batch. -/
 theorem declared_subset_batch (hw : Function.Injective w)
@@ -779,7 +830,7 @@ theorem exists_end_card_lt_of_mem_declared_batch (hw : Function.Injective w)
     ∃ v ∈ st.ends c, ∀ T ⊆ B,
       (∀ f ∈ T, adm f ∧ v ∈ st.ends f ∧ ¬(st.ends f).IsDiag ∧ w f < w c) →
       Set.InjOn (fun f => otherEnd v (st.ends f)) ↑T → #T < r ^ 2 := by
-  obtain ⟨hf, -, hq, -⟩ := sel_spec hw htest r st B
+  obtain ⟨hf, hq, -⟩ := sel_spec hw htest r st B
   simp only [eval_batch, declOf] at hc
   obtain ⟨v, hvA, hcv⟩ := mem_biUnion.1 hc
   have hcv := List.mem_toFinset.1 hcv
@@ -816,34 +867,6 @@ theorem exists_end_card_lt_of_mem_declared_batch (hw : Function.Injective w)
     simp only
     rw [← (hρ f hf').2.1, ← (hρ f' hf'').2.1, h]
 
-private theorem candidate_some {ends : E → Sym2 V} {P' : Finset V} {sel : V → QuotaSelection E}
-    {v : V} {c : E} (h : candidate ends r P' sel v = some c) :
-    c ∈ (sel v).selected ∧ otherEnd v (ends c) ∈ P' := by
-  unfold candidate at h
-  split at h
-  · exact ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
-  · simp at h
-
-/-- A spoke after the batch is the old spoke or a declared edge, at a vertex of the instance. -/
-private theorem spokesOf_cases {o : {ι : Type} → LEQuery E ι → ι} {v : V} {s : E}
-    (h : spokesOf test r st B o v = some s) :
-    st.spoke v = some s ∨ (v ∈ st.vertices ∧
-      candidate st.ends r (portalsOf test r st B o) (selOf test r st B o) v = some s) := by
-  simp only [spokesOf, eval_updateSpokes, mem_toList] at h
-  split at h
-  · next hv =>
-    rcases hc : candidate st.ends r (portalsOf test r st B o) (selOf test r st B o) v with _ | c
-    · rw [hc] at h; exact Or.inl h
-    · rcases hs : st.spoke v with _ | s₀
-      · rw [hc, hs] at h; simp only [offerSpoke, FreeM.eval_pure] at h
-        exact Or.inr ⟨hv, h ▸ rfl⟩
-      · rw [hc, hs] at h
-        simp only [offerSpoke, FreeM.eval_bind, LEQuery.eval_ask] at h
-        by_cases ho : o (LEQuery.le c s₀) = true
-        · simp only [ho, ↓reduceIte, FreeM.eval_pure] at h; exact Or.inr ⟨hv, h⟩
-        · simp only [ho, Bool.false_eq_true, ↓reduceIte, FreeM.eval_pure] at h; exact Or.inl h
-  · exact Or.inl h
-
 /-- **Spokes are never removed and only get lighter** (used in Lemma 3.7, p. 18: "`p(e')` can only
 decrease"). -/
 theorem spoke_batch_le {v : V} {s : E} (hs : st.spoke v = some s) :
@@ -853,18 +876,6 @@ theorem spoke_batch_le {v : V} {s : E} (hs : st.spoke v = some s) :
   split
   · exact (offerSpoke_spec _ _).1 s hs
   · exact ⟨s, hs, le_rfl⟩
-
-/-- **New spokes are declared edges** (Claim 3.6, p. 17: "spokes can only arise from declared
-edges `D`"). A spoke after the batch is the old spoke of the vertex or a declared edge. -/
-theorem spoke_batch_eq_or_mem_declared (hw : Function.Injective w)
-    (htest : ∀ e, (test e).eval (LEQuery.keyOracle w) = decide (adm e)) {v : V} {s : E}
-    (hs : ((batch test msfSub r st B).eval (LEQuery.keyOracle w)).state.spoke v = some s) :
-    st.spoke v = some s ∨ s ∈ ((batch test msfSub r st B).eval (LEQuery.keyOracle w)).declared := by
-  obtain ⟨-, hne, -⟩ := sel_spec hw htest r st B
-  simp only [eval_batch] at hs ⊢
-  rcases spokesOf_cases hs with h | ⟨-, h⟩
-  · exact Or.inl h
-  · exact Or.inr (mem_declOf (candidate_some h).1 hne)
 
 /-- The neighbours reached by selected edges are vertices of the instance. -/
 private theorem reached_subset (hw : Function.Injective w)
@@ -887,7 +898,7 @@ private theorem endpoint_guarantee (hw : Function.Injective w)
     (hne : x ≠ y) :
     (∃ c ∈ declOf test r st B (LEQuery.keyOracle w), st.ends c = s(x, y) ∧ w c ≤ w e) ∨
       ∃ s', spokesOf test r st B (LEQuery.keyOracle w) x = some s' ∧ w s' ≤ w e := by
-  obtain ⟨hf, hempty, hq, -⟩ := sel_spec hw htest r st B
+  obtain ⟨hf, hq, -⟩ := sel_spec hw htest r st B
   set sel := selOf test r st B (LEQuery.keyOracle w)
   have hxX : x ∈ st.vertices := hB e he x (by rw [hxy]; exact Sym2.mem_mk_left _ _)
   have hdiag : ¬(st.ends e).IsDiag := by rw [hxy, Sym2.mk_isDiag_iff]; exact hne
@@ -908,7 +919,7 @@ private theorem endpoint_guarantee (hw : Function.Injective w)
     (mk_otherEnd (mem_incident.1 ((hf x).selected c hc).1).2.1).symm
   by_cases hc : ∃ c ∈ (sel x).selected, otherEnd x (st.ends c) = y
   · obtain ⟨c, hc, hcy⟩ := hc
-    refine Or.inl ⟨c, mem_declOf hc hempty, by rw [hends c hc, hcy], g1 c hc (hcy.trans hge.symm)⟩
+    refine Or.inl ⟨c, mem_declOf hc, by rw [hends c hc, hcy], g1 c hc (hcy.trans hge.symm)⟩
   · push Not at hc
     obtain ⟨hlen, hlt⟩ := g2 fun c hc' h => hc c hc' (h.trans hge)
     -- `x` reached `k` neighbours
@@ -1022,8 +1033,7 @@ theorem State.Invariant.batch (h : st.Invariant w adm) (hw : Function.Injective 
     rw [supported_msf_iff w]
     rcases spokesOf_cases hs with h' | ⟨-, hc⟩
     · exact (h.spoke_supported v s h').mono fun f hf' => mem_union_left _ hf'
-    · obtain ⟨-, hne, -⟩ := sel_spec hw htest r st B
-      exact supported_of_mem w (mem_union_right _ (mem_declOf (candidate_some hc).1 hne))
+    · exact supported_of_mem w (mem_union_right _ (mem_declOf (candidate_some hc).1))
 
 /-- **Comparisons of the batch**, a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
 (the accounting after the paper's Lemma 3.3, §3.2, p. 16). Let each test cost at most `cs`
@@ -1057,7 +1067,7 @@ theorem countQueries_batch_le (hw : Function.Injective w)
     (nodup_toList _) ∅
   simp only [toList_toFinset] at hsel
   rw [sum_add_distrib, sum_add_distrib, ← mul_sum, ← mul_sum, ← mul_sum] at hsel
-  obtain ⟨-, -, -, hrej⟩ := sel_spec hw htest r st B
+  obtain ⟨-, -, hrej⟩ := sel_spec hw htest r st B
   change _ ≤ _ + _ + ∑ v ∈ A, ((selOf test r st B (LEQuery.keyOracle w) v).failed.map cf).sum
     at hsel
   rw [hrej cf] at hsel

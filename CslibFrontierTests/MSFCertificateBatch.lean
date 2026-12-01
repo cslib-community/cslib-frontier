@@ -215,7 +215,7 @@ theorem spokes : ∃ su sv, res.state.spoke 0 = some su ∧ res.state.spoke 1 = 
 /-- The spoke of an end of edge `2` is a declared edge at that end other than `2`. -/
 theorem spoke_eq {v : Fin 4} {s e : Fin 3} (hs : res.state.spoke v = some s)
     (hother : ∀ f : Fin 3, v ∈ ends f → f = e ∨ f = 2) : s = e := by
-  rcases spoke_batch_eq_or_mem_declared hw htest hs with h | h
+  rcases spoke_batch_eq_or_mem_declared hs with h | h
   · simp [st] at h
   · rcases hother s (by simpa [st] using hinv.mem_ends_spoke v s hs) with h' | rfl
     · exact h'
