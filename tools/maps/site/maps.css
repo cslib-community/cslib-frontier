@@ -54,7 +54,8 @@ body {
 }
 a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
-code, .mono { font: 12.8px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code, .mono { font: 12.8px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 
 /* Header & dual navigation (site links + domain maps) */
