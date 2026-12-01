@@ -44,13 +44,13 @@ example {α γ : Type} {element : α ↪ List Bool} {input : γ ↪ List Bool}
     {list : γ → List α} {test : γ → α → Bool}
     (hlist : ComputableInPolyTime list input (encList element))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
-      (encPair input element) encBool) :
+      (encProd input element) encBool) :
     ComputableInPolyTime (fun x => (list x).all (test x)) input encBool := by
   fun_prop
 
 example (test : ℕ → ℕ → Bool)
     (htest : ComputableInPolyTime (fun p : ℕ × ℕ => test p.1 p.2)
-      (encPair encUnary encUnary) encBool) :
+      (encProd encUnary encUnary) encBool) :
     ComputableInPolyTime (fun n => (List.range n).all (test n)) encUnary encBool := by
   fun_prop
 
@@ -109,7 +109,7 @@ example :
       (fun word : List Bool => if word.isEmpty then [] else word.tail.reverse)
       encBits encBits ∧
     ComputableInPolyTime (fun p : ℕ × List ℕ => (p.1 :: p.2).reverse ++ p.2)
-      (encPair encUnary (encList encUnary)) (encList encUnary) :=
+      (encProd encUnary (encList encUnary)) (encList encUnary) :=
   ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩
 
 example :

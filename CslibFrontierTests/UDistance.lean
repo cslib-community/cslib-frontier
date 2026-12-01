@@ -16,7 +16,7 @@ open Cslib.Complexity Turing.MultiTapeTM
 -- The record encoding keeps the undirected graph framed and the bound binary, the layout of
 -- bounded directed connectivity on the directed graph.
 example (I : UDistanceInstance) :
-    encUDistance I = frame (encUSTCON I.graph) ++ encNat I.bound := rfl
+    encUDistance I = delimit (encUSTCON I.graph) ++ encNat I.bound := rfl
 
 example (I : UDistanceInstance) : encBoundedSTCON I.toBoundedSTCON = encUDistance I := rfl
 

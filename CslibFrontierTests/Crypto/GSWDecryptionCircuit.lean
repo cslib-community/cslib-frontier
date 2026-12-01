@@ -31,7 +31,7 @@ example : ComputableInPolyTime
 example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List (List (Op × List ℕ) × List ℕ) =>
       sumPairsCode p.1.1 p.1.2 p.2)
-    (encPair (encPair encNat encUnary) (encList encCode)) encCode :=
+    (encProd (encProd encNat encUnary) (encList encCode)) encCode :=
   computableInPolyTime_sumPairsCode
     ((ComputableInPolyTime.fst encNat encUnary).comp
       (ComputableInPolyTime.fst _ _))

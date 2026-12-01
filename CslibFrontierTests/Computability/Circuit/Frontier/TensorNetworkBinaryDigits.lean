@@ -46,7 +46,7 @@ example (G : ExplicitTensorNetwork ℕ) :
   evalCoeffList_truncContraction_binaryTableBound G
 
 example : ComputableInPolyTime (fun q : List ℕ × List Bool => binaryEntry q.1 q.2)
-    (encPair (encList encNat) encBits) (encList encNat) := binaryEntry_polyTime
+    (encProd (encList encNat) encBits) (encList encNat) := binaryEntry_polyTime
 
 example : ComputableInPolyTime binaryTableBound (DescribedNetwork.encDescribed (encList encNat))
     encUnary := binaryTableBound_polyTime

@@ -60,6 +60,6 @@ example : prefixCode [false, true] 0 ([], [0, 1, 0]) =
 -- Input counts use binary encodings; the certificate does not enumerate all input wires.
 example : ComputableInPolyTime
     (fun p : (List Bool × ℕ) × (List (Op × List ℕ) × List ℕ) => prefixCode p.1.1 p.1.2 p.2)
-    (encPair (encPair encBits encNat) encCode) encCode := by fun_prop
+    (encProd (encProd encBits encNat) encCode) encCode := by fun_prop
 
 end CslibFrontierTests.CodeSubstitution

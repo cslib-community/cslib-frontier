@@ -1,6 +1,6 @@
 # Prove deterministic resource bounds
 
-Use plain `Turing.MultiTapeTM.ComputableInPolyTime` for public polynomial-time claims. Its definition supplies a finite native machine with independently polynomially bounded time and workspace, measured against encoded input length. Each Lean block is a **contextual excerpt** from the current source, requiring its linked original file; these are not newly compiled standalone examples. The excerpts are by Samuel Schlesinger, under the source repository's Apache 2.0 license. [cslib-frontier][complexitylib]
+Use plain `Turing.MultiTapeTM.ComputableInPolyTime` for public polynomial-time claims. Its definition supplies a finite native machine with independently polynomially bounded time and workspace, measured against encoded input length. Build or destructure a certificate with `⟨t, s, ht, hs, h⟩`. For a certificate `hf`, the field `hf.exists_bounds` gives the underlying existential. To rewrite a goal in those terms, use `Turing.MultiTapeTM.computableInPolyTime_def`. Each Lean block is a **contextual excerpt** from the current source, requiring its linked original file; these are not newly compiled standalone examples. The excerpts are by Samuel Schlesinger, under the source repository's Apache 2.0 license. [cslib-frontier][complexitylib]
 
 ## Compose a certified function
 
@@ -15,9 +15,9 @@ The input obligation in this excerpt is a polynomial-time certificate for `routi
 <!-- excerpt: deterministic-compose -->
 ```lean
 example (routine : ℕ × ℕ → ℕ)
-    (hroutine : ComputableInPolyTime routine (encPair encNat encNat) encNat) :
+    (hroutine : ComputableInPolyTime routine (encProd encNat encNat) encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => routine (p.2, p.1))
-      (encPair encNat encNat) encNat := by polytime
+      (encProd encNat encNat) encNat := by polytime
 ```
 
 Prove certificates for opaque subroutines, then let `fun_prop` compose registered rules or use `polytime` for the richer certificate search. For an explicit `ComputableInDegree … 1 1` contract, import `CslibFrontier.Tactic.Degree` and use `degree`; the [degree workflow](../design-and-assurance/automation.md#preserve-explicit-polynomial-degrees) gives the complete checked client and its limits.
@@ -322,7 +322,7 @@ Start with a logspace certificate for the callback; the client composes it with 
 /-- A supplied logspace certificate composes with the registered rules. -/
 example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
     ComputableInLogSpace (fun p : List Bool × List Bool => [f (p.1 ++ p.2), f p.2])
-      (encPair encBits encBits) (encList encBool) := by
+      (encProd encBits encBits) (encList encBool) := by
   fun_prop
 ```
 

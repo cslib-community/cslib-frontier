@@ -21,7 +21,7 @@ private def edge : STCONInstance where
 
 -- The generated record encoding keeps the matrix graph framed and the bound binary.
 example (I : BoundedSTCONInstance) :
-    encBoundedSTCON I = frame (encSTCON I.graph) ++ encNat I.bound := rfl
+    encBoundedSTCON I = delimit (encSTCON I.graph) ++ encNat I.bound := rfl
 
 example : (⟨edge, 1⟩ : BoundedSTCONInstance) ∈ BoundedSTCON := by
   exact Relation.RelatesWithinSteps.single (by rfl)
