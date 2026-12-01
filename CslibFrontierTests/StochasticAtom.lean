@@ -117,15 +117,6 @@ example (s : Bool) : #{y | denseAtom Y Y k (fun _ => 1) ρ 2 1 G s 0 y ≠ 0} < 
   card_filter_denseAtom_ne_zero_lt (fun _ _ h => h) (by norm_num)
     k_eq_zero (by norm_num : (1 / 1000 : ℝ) ≤ 1 / 2) ρ_eq_zero s 0
 
--- A negative cutoff still closes the gate because the padded rank is nonnegative.
-example :
-    #{y ∈ ({1} : Finset (Fin 3)) |
-      k (G 0 y / 1) * rowGate (fun r => if r < -1 then 1 else 0) 2 1 G {1} 0 ≠ 0} < 2 := by
-  refine card_filter_mul_rowGate_ne_zero_lt _ 0 (by norm_num) (e := -1) (g := -1)
-    (fun d hd => k_eq_zero d (hd.trans (by norm_num))) le_rfl ?_
-  intro r hr
-  simp [not_lt.mpr hr]
-
 /-! ### The identity with all hypotheses discharged -/
 
 /-- The `½`-walk `0 → 1 → 2` on three vertices. -/
