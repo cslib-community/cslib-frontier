@@ -12,11 +12,14 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
-# The exponential bound for the incidence-graph 2-CNF in every characteristic
+# The exponential bound for the incidence-graph 2-CNF from the bounds of its two cases
 
-Theorem 1 of the manuscript of #8623 [Anonymous, Theorem 1][Anonymous2026MonotoneCNF] holds in every
-characteristic. In a characteristic without ports, its proof bounds the dictionaries of small
-factors that a syntactically multilinear circuit provides for every Vandermonde minor table
+This file does not prove Theorem 1 of the manuscript of #8623
+[Anonymous, Theorem 1][Anonymous2026MonotoneCNF]. It proves the last step of its proof in every
+characteristic: the `2 ^ (N ^ δ)` bound follows from the bound of the ports case
+(`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or from the bound of the no-ports case, both taken as
+hypotheses. In a characteristic without ports, the proof of Theorem 1 bounds the dictionaries of
+small factors that a syntactically multilinear circuit provides for every Vandermonde minor table
 [Anonymous, Section 9][Anonymous2026MonotoneCNF]; here that bound is
 `Cslib.Circuits.NoPortsDictionaryBound`, proved from the sources of
 `Cslib.Circuits.DictionarySources` by `Cslib.Circuits.noPortsDictionaryBound_of_dictionarySources`.
@@ -30,17 +33,15 @@ The exponent is not optimized: the manuscript chooses `d ≈ n / (2 a)` and gets
 `log s = Ω(N ^ (α / (6 + 3 α)))`.
 
 This is not Theorem 1: the bounds of the two cases are steps of its proof taken as hypotheses (see
-`Cslib.Circuits.IncidenceCNF.PortsHCBound` and `Cslib.Circuits.DictionarySources`), and the case
-split on ports is left to the layer that proves them.
+`Cslib.Circuits.IncidenceCNF.PortsHCBound` and `Cslib.Circuits.DictionarySources`), whose proofs
+remain open under #8623, and the case split on ports is left to the layer that proves them.
 
 ## Main results
 
-* `Cslib.Circuits.IncidenceCNF.exists_log_le_of_noPortsDictionaryBound`: the no-ports case,
-  `log s = Ω(n ^ γ)`.
 * `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bounds`: the `2 ^ (N ^ δ)` bound from the
-  ports bound or the dictionary bound.
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_isDeterministicDecomposable_of_bounds`: for
-  deterministic decomposable circuits (Corollary 2), in every characteristic.
+  ports bound or the dictionary bound (a step of Theorem 1, not Theorem 1).
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_isDeterministicDecomposable_of_bounds`: the
+  same step for deterministic decomposable circuits (a step of Corollary 2, not Corollary 2).
 
 ## References
 
@@ -80,6 +81,15 @@ private theorem sqrt_log_two_mul_le {x : ℝ} (hx : 1 ≤ x) : √(log (2 * x)) 
   have hy0 : 0 ≤ log (2 * x) := by rw [hy]; linarith [log_pos (by norm_num : (1 : ℝ) < 2)]
   rw [Real.sqrt_le_left (by linarith)]
   nlinarith
+
+/-- `log (x a) ≤ 2 log x` for `0 < a ≤ x`. -/
+private theorem log_mul_le_two_mul_log {x a : ℝ} (ha : 0 < a) (hax : a ≤ x) :
+    log (x * a) ≤ 2 * log x := by
+  have hx0 : 0 < x := ha.trans_le hax
+  have h : log (x * a) ≤ log (x * x) :=
+    log_le_log (by positivity) (mul_le_mul_of_nonneg_left hax hx0.le)
+  rw [log_mul hx0.ne' hx0.ne'] at h
+  linarith
 
 /-- **The comparison fails for small circuits.** For `α, c > 0` and every large `x`: if
 `x ^ (α / 2) ≤ a ≤ x`, `0 ≤ σ < x ^ (α / 3)`, `0 ≤ Q ≤ 3 σ` and
@@ -167,11 +177,7 @@ private theorem eventually_lt_bound {α c : ℝ} (hα : 0 < α) (hc : 0 < c) :
   have hT2 : Q * ((1 + x / a) * log (x * a) ^ 2) ≤ c * x * a / 4 := by
     have hxa1 : 1 ≤ x * a := by nlinarith
     have hla0 : 0 ≤ log (x * a) := log_nonneg hxa1
-    have hla : log (x * a) ≤ 2 * log x := by
-      have h : log (x * a) ≤ log (x * x) :=
-        log_le_log (by positivity) (mul_le_mul_of_nonneg_left hax hx0.le)
-      rw [log_mul hx0.ne' hx0.ne'] at h
-      linarith
+    have hla : log (x * a) ≤ 2 * log x := log_mul_le_two_mul_log ha0 hax
     have hf1 : 1 + x / a ≤ 2 * (x / a) := by linarith
     have hf2 : log (x * a) ^ 2 ≤ 4 * log x ^ 2 := by
       have := pow_le_pow_left₀ hla0 hla 2
@@ -320,7 +326,7 @@ variable {F K : Type} [Field F] [Field K] [Algebra F K]
 field `K`: for some `γ, κ > 0` and every large `n`, every syntactically multilinear circuit over a
 subfield `F` of `K` with `s` gates computing the multilinear representative of the 2-CNF on `n`
 vertices has `κ n ^ γ log 2 ≤ log (27 n² (s + 1))`, so `log s = Ω(n ^ γ)`. -/
-theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBound K) :
+private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBound K) :
     ∃ γ : ℝ, 0 < γ ∧ ∃ κ : ℝ, 0 < κ ∧ ∀ᶠ n : ℕ in atTop,
       ∀ A : Circuit (arithSignature F) (n + n.choose 2) 1, A.IsSyntacticallyMultilinear →
         A.ComputesMultilinear (fn n) →
@@ -448,18 +454,15 @@ theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBound K) :
   have hUσ : log U = σ := rfl
   -- `Q = log (2 d D) ≤ 3 σ` and `log₂ D ≤ 4 x ^ (α / 3)`.
   have hxn1 : x ≤ n := le_of_le_sqrt_div hrn2 (by linarith) hxn'
+  have h400 : 400 * log (x * a) ≤ a := by
+    have := log_mul_le_two_mul_log (by exact_mod_cast ha0) hax
+    simp only [pow_one] at hlogx
+    linarith
   rcases Nat.eq_zero_or_pos D with hD0 | hDpos
   · -- Without labels there is no product, and the bound fails.
     exfalso
-    have h := hbd a t D L (even_two_mul _) (even_two_mul _) ha0 had
-      (by
-        have : log (x * a) ≤ 2 * log x := by
-          have h1 : log (x * a) ≤ log (x * x) :=
-            log_le_log (by positivity) (mul_le_mul_of_nonneg_left hax hx0.le)
-          rw [log_mul hx0.ne' hx0.ne'] at h1
-          linarith
-        simp only [pow_one] at hlogx
-        linarith) ht1 (by rw [hD0, Nat.cast_zero, Real.logb_zero]; positivity) hrep
+    have h := hbd a t D L (even_two_mul _) (even_two_mul _) ha0 had h400 ht1
+      (by rw [hD0, Nat.cast_zero, Real.logb_zero]; positivity) hrep
     rw [hD0] at h
     simp only [Nat.cast_zero, mul_zero, log_zero, zero_mul] at h
     have : 0 < c * x * a := by positivity
@@ -512,15 +515,7 @@ theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBound K) :
     have e : 4 * x * a / x ^ α * σ = 4 * x * a * σ / x ^ α := by ring
     linarith
   -- The two bounds contradict each other.
-  have hbound := hbd a t D L (even_two_mul _) (even_two_mul _) ha0 had
-    (by
-      have : log (x * a) ≤ 2 * log x := by
-        have h1 : log (x * a) ≤ log (x * x) :=
-          log_le_log (by positivity) (mul_le_mul_of_nonneg_left hax hx0.le)
-        rw [log_mul hx0.ne' hx0.ne'] at h1
-        linarith
-      simp only [pow_one] at hlogx
-      linarith) ht1 hlogb hrep
+  have hbound := hbd a t D L (even_two_mul _) (even_two_mul _) ha0 had h400 ht1 hlogb hrep
   have hlt' := hcore a σ (log (2 * x * D)) (log (2 * L)) ha1 hax hσ0 hlt hQ0 hQ hℓ
   linarith
 
@@ -547,10 +542,13 @@ theorem exists_rpow_le_size_of_bounds (F K : Type) [Field F] [Field K] [Algebra 
       (by linarith : 2 * (γ / 4) < γ)] with n h1 h2 A hA hf
     exact h2 A.size (h1 A hA hf)
 
-/-- **Deterministic decomposable circuits in every characteristic**
-[Anonymous, Corollary 2][Anonymous2026MonotoneCNF], from either bound over an infinite field `K`:
-for some `δ > 0` and every large `n`, a deterministic decomposable circuit computing the 2-CNF on
-`N = n + n (n - 1) / 2` bits has at least `2 ^ (N ^ δ) / 4` gates. -/
+/-- **Deterministic decomposable circuits, from either case bound.** This is not Corollary 2 of
+[Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K` of any characteristic,
+the Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the
+dictionary bound of the no-ports case (`Cslib.Circuits.NoPortsDictionaryBound`), steps of the proof
+of Theorem 1 whose proofs remain open under #8623. From either, for some `δ > 0` and every large
+`n`, a Boolean deterministic decomposable circuit computing the 2-CNF on `N = n + n (n - 1) / 2`
+bits has at least `2 ^ (N ^ δ) / 4` gates. -/
 theorem exists_rpow_le_size_of_isDeterministicDecomposable_of_bounds (K : Type) [Field K]
     [Infinite K] (h : PortsHCBound K ∨ NoPortsDictionaryBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ c : Circuit Boolean.signature (n + n.choose 2) 1,
