@@ -109,7 +109,7 @@ theorem initEntries_eq_foldl (input : List ℕ) :
   simp [initEntries, foldl_initStep]
 
 private theorem length_encList_zipIdx_le (l : List ℕ) (k : ℕ) :
-    (encList (encPair encNat encNat) ((l.zipIdx k).map fun e => (e.2 + 1, e.1))).length ≤
+    (encList (encProd encNat encNat) ((l.zipIdx k).map fun e => (e.2 + 1, e.1))).length ≤
       2 * (encList encNat l).length + l.length * (4 * (k + l.length) + 3) := by
   induction l generalizing k with
   | nil => simp
@@ -117,19 +117,19 @@ private theorem length_encList_zipIdx_le (l : List ℕ) (k : ℕ) :
     have h1 := length_encNat_le_self (k + 1)
     have h2 := ih (k + 1)
     simp only [List.zipIdx_cons, List.map_cons, length_encList, List.sum_cons,
-      List.length_cons, length_encPair] at h2 ⊢
+      List.length_cons, length_encProd] at h2 ⊢
     nlinarith
 
 /-- The counted fold is cubic, with quadratic output. -/
 theorem initFold_degree :
     ComputableInDegree (fun l : List ℕ => l.foldl initStep (0, [])) (encList encNat)
-      (encPair encNat (encList (encPair encNat encNat))) 3 2 := by
+      (encProd encNat (encList (encProd encNat encNat))) 3 2 := by
   have hstep : ComputableInDegree (fun p : (ℕ × List (ℕ × ℕ)) × ℕ => initStep p.1 p.2)
-      (encPair (encPair encNat (encList (encPair encNat encNat))) encNat)
-      (encPair encNat (encList (encPair encNat encNat))) 1 1 := by
+      (encProd (encProd encNat (encList (encProd encNat encNat))) encNat)
+      (encProd encNat (encList (encProd encNat encNat))) 1 1 := by
     degree [initStep]
   have h := foldl' (encA := encNat) (encL := encList encNat)
-    (encB := encPair encNat (encList (encPair encNat encNat)))
+    (encB := encProd encNat (encList (encProd encNat encNat)))
     (list := fun l => l) (init := fun _ => ((0 : ℕ), ([] : List (ℕ × ℕ)))) (step := initStep)
     (of_eq fun _ => rfl) (const _) hstep
     (B := fun l => 8 * ((encList encNat l).length + 1) ^ 2) ⟨8, fun _ => le_rfl⟩
@@ -140,7 +140,7 @@ theorem initFold_degree :
       have hti : (l.take i).length ≤ l.length := List.length_take_le' i l
       have hz := length_encList_zipIdx_le (l.take i) 0
       have hn := length_encNat_le_self (0 + (l.take i).length)
-      simp only [List.nil_append, length_encPair] at hz ⊢
+      simp only [List.nil_append, length_encProd] at hz ⊢
       nlinarith)
   exact h.mono
 
@@ -150,7 +150,7 @@ theorem initMemory_degree :
   have hfold := initFold_degree
   have h : ComputableInDegree
       (fun l : List ℕ => (0, (l.foldl initStep (0, [])).1) :: (l.foldl initStep (0, [])).2)
-      (encList encNat) (encList (encPair encNat encNat)) 3 2 := by
+      (encList encNat) (encList (encProd encNat encNat)) 3 2 := by
     degree
   refine h.of_enc_eq fun l => ?_
   simp only [SparseMemory.encoding_apply, entries_initMemory, initEntries_eq_foldl]
@@ -270,7 +270,7 @@ theorem Program.ComputesInTime.computableInO_of_width
       NativeCertificate.const_time, NativeCertificate.const_space, NativeCertificate.comp_time,
       NativeCertificate.comp_space, initMemoryCertificate, Finset.sum_const, Finset.card_univ,
       Fintype.card_fin, smul_eq_mul, FiniteState.runInputEncoding, FiniteState.inputEncoding,
-      length_encPair, Basis.encoding, encUnary_apply, List.length_replicate, Function.comp_apply,
+      length_encProd, Basis.encoding, encUnary_apply, List.length_replicate, Function.comp_apply,
       ← hR, ← hK] at hencS ⊢
     linarith [Nat.mul_le_mul_left (steps a + 1) (Nat.add_le_add hXD hsq),
       Nat.mul_le_mul_left KL hPQ, hKT (Tw a), hKT (Te a), hKT (Ts a), hKT (Sw a), hKT (Se a),
@@ -316,7 +316,7 @@ theorem bitsToNats_degree :
     ComputableInDegree (fun l : List Bool => l.map Bool.toNat) encBits (encList encNat) 2 1 := by
   have htoNat : ComputableInDegree Bool.toNat encBool encNat 1 0 := of_finite Bool.toNat
   have hstep : ComputableInDegree (fun p : List ℕ × Bool => p.1 ++ [p.2.toNat])
-      (encPair (encList encNat) encBool) (encList encNat) 1 1 := by
+      (encProd (encList encNat) encBool) (encList encNat) 1 1 := by
     degree
   have h := foldl' (encA := encBool) (encL := encBits) (encB := encList encNat)
     (list := fun l => l) (init := fun _ => ([] : List ℕ))
