@@ -584,13 +584,15 @@ omit [DecidableEq α] in
 variable {g w adm}
 
 omit [DecidableEq α] [DecidableEq γ] [DecidablePred adm] in
-private theorem IsGroupRepresentative.eq (hw : Function.Injective w) {xs : List α} {x y : α}
+/-- With distinct weights, each group has at most one representative. -/
+theorem IsGroupRepresentative.eq (hw : Function.Injective w) {xs : List α} {x y : α}
     (hx : IsGroupRepresentative g w adm xs x) (hy : IsGroupRepresentative g w adm xs y)
     (hg : g x = g y) : x = y :=
   hw (le_antisymm (hx.2.2 y hy.1 hy.2.1 hg.symm) (hy.2.2 x hx.1 hx.2.1 hg))
 
 omit [DecidableEq α] [DecidableEq γ] [DecidablePred adm] in
-private theorem exists_isGroupRepresentative {xs : List α} {x : α} (hx : x ∈ xs) (ha : adm x) :
+/-- Every admissible item's group has a representative, and it is no heavier than the item. -/
+theorem exists_isGroupRepresentative {xs : List α} {x : α} (hx : x ∈ xs) (ha : adm x) :
     ∃ r, IsGroupRepresentative g w adm xs r ∧ g r = g x ∧ w r ≤ w x := by
   classical
   obtain ⟨r, hr, hmin⟩ :=
@@ -602,8 +604,8 @@ private theorem exists_isGroupRepresentative {xs : List α} {x : α} (hx : x ∈
     hmin x ⟨hx, ha, rfl⟩⟩
 
 omit [DecidableEq α] [DecidableEq γ] [DecidablePred adm] in
-/-- Representatives of `s` and of a sublist `t` agree on `t` when `t` keeps every admissible item
-of `s` lighter than one of its items in the same group. -/
+/-- For a list `t` of items of `s` that keeps every admissible item of `s` lighter than one of its
+items in the same group, an item of `t` represents its group in `s` exactly when it does in `t`. -/
 private theorem IsGroupRepresentative.iff_of_closed {s t : List α} (hts : ∀ y ∈ t, y ∈ s)
     (hcl : ∀ x ∈ t, ∀ y ∈ s, adm y → g y = g x → w y < w x → y ∈ t) {x : α} (hx : x ∈ t) :
     IsGroupRepresentative g w adm s x ↔ IsGroupRepresentative g w adm t x :=
