@@ -146,19 +146,6 @@ private def setup : Code .standard 16 := ram[
 
 /-! ### The fixed registers -/
 
-private theorem taskPush_spec {w T cap : ℕ} {ts : List (CopyTask)} {v : CopyTask} {x : Data 16}
-    (fields : Fin 2 → Fin 16) (hcur : ∀ i, fields i ≠ rCursor)
-    (hfields : ∀ i, x.regs (fields i) = taskSpec.toWords v i) (hT : x.regs rStack = T)
-    (htop : x.regs rTop = ts.length) (htwo : x.regs rTwo = 2) (hone : x.regs rOne = 1)
-    (hs : WordStack.Holds taskSpec T ts x.mem) (hcap : ts.length < cap)
-    (hfit : Fits w (T + cap * 2)) :
-    ∃ y, ExecWithin w (WordStack.push rStack rTop rCursor rTwo rOne fields) x y 6 ∧
-      y.regs rTop = ts.length + 1 ∧ WordStack.Holds taskSpec T (v :: ts) y.mem ∧
-      (∀ b, b < T ∨ T + cap * 2 ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rTop → i ≠ rCursor → y.regs i = x.regs i :=
-  WordStack.push_within taskSpec rStack rTop rCursor rTwo rOne fields ts v x (by decide)
-    (by decide) (by decide) hcur hT htop htwo hone hfields hs hcap hfit
-
 private theorem fetch_spec {w T cap a p F : ℕ} {rest : List (CopyTask)} {x : Data 16}
     (hfit : Fits w (T + cap * 2)) (hcap : rest.length < cap)
     (hs : WordStack.Holds taskSpec T (⟨a, p⟩ :: rest) x.mem) (hT : x.regs rStack = T)
@@ -227,9 +214,10 @@ private theorem nodeCode_spec {w T cap a F : ℕ} {rest : List (CopyTask)} {x : 
   have ha4 : a + 4 ≠ F + 2 := by omega
   unfold nodeCode
   wram_exec [hcur, htwo, hF, fa, fF, f4, ha4]
-  wram_call (taskPush_spec (w := w) (cap := cap) (v := ⟨x.mem (a + 4), F + 4⟩) (ts := rest)
-    (x := _) ![rVal, rSlot] (by decide) (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl)
+  wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
+    ![rVal, rSlot] rest ⟨x.mem (a + 4), F + 4⟩ _ (by decide) (by decide) (by decide) (by decide)
     (by wram_simp [hT]) (by wram_simp [htop]) (by wram_simp [htwo]) (by wram_simp [hone])
+    (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl)
     (hs.frame fun b hb _ => by wram_simp [show b ≠ F + 2 by omega]) (by omega) hfit)
     with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
   have t₁ : y₁.regs rTmp = a + 4 := by regs_frame
@@ -238,10 +226,11 @@ private theorem nodeCode_spec {w T cap a F : ℕ} {rest : List (CopyTask)} {x : 
   have m₁ : y₁.mem (a + 3) = x.mem (a + 3) := by
     rw [hm₁ _ (.inl (by omega))]; wram_simp [show a + 3 ≠ F + 2 by omega]
   wram_exec [t₁, l₁, o₁, m₁, show a + 4 - 1 = a + 3 by omega, show F + 4 - 1 = F + 3 by omega]
-  wram_call (taskPush_spec (w := w) (cap := cap) (v := ⟨x.mem (a + 3), F + 3⟩)
-    (ts := ⟨x.mem (a + 4), F + 4⟩ :: rest) (x := _) ![rVal, rSlot] (by decide)
-    (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl) (by wram_simp *)
-    (by wram_simp [htop₁]; rfl) (by wram_simp *) (by wram_simp [o₁]) hs₁ (by simp; omega) hfit)
+  wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
+    ![rVal, rSlot] (⟨x.mem (a + 4), F + 4⟩ :: rest) ⟨x.mem (a + 3), F + 3⟩ _ (by decide)
+    (by decide) (by decide) (by decide) (by wram_simp *) (by wram_simp [htop₁]; rfl)
+    (by wram_simp *) (by wram_simp [o₁]) (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl)
+    hs₁ (by simp; omega) hfit)
     with y₂ ⟨htop₂, hs₂, hm₂, hr₂⟩
   have hF₂ : y₂.regs rFree = F := by regs_frame
   wram_exec [hF₂, f5, fF]
@@ -265,10 +254,10 @@ private theorem setup_spec {w T cap a A : ℕ} {x : Data 16} (hfit : Fits w (T +
   have f0 : Fits w 0 := hfit.of_le (by omega)
   unfold setup
   wram_exec [hF, f1, f2, fA, f0]
-  wram_call (taskPush_spec (w := w) (cap := cap) (v := ⟨a, A⟩) (ts := []) (x := _)
-    ![rCur, rSlot] (by decide)
-    (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> first | rfl | exact hcur)
-    (by wram_simp [hT]) (by wram_simp; rfl) (by wram_simp) (by wram_simp) trivial
+  wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
+    ![rCur, rSlot] [] ⟨a, A⟩ _ (by decide) (by decide) (by decide) (by decide)
+    (by wram_simp [hT]) (by wram_simp; rfl) (by wram_simp) (by wram_simp)
+    (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> first | rfl | exact hcur) trivial
     (by simp; omega) hfit) with y ⟨htop, hs, hm, hr⟩
   exact ⟨by omega, by simpa using htop, hs, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, by regs_frame, fun m hm' => hm m hm'⟩

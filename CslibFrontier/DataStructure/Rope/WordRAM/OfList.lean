@@ -334,32 +334,6 @@ private def taskSpec : RecordSpec Task 2 where
     | .build lo hi => ![lo, hi]
     | .combine => ![0, 0]
 
-private theorem taskPush_spec {w T cap : ℕ} {ts : List Task} {v : Task} {x : Data 29}
-    (fields : Fin 2 → Fin 29) (hcur : ∀ i, fields i ≠ rCursor)
-    (hfields : ∀ i, x.regs (fields i) = taskSpec.toWords v i) (hT : x.regs rTasks = T)
-    (htop : x.regs rTTop = ts.length) (htwo : x.regs rTwo = 2) (hone : x.regs rOne = 1)
-    (hs : WordStack.Holds taskSpec T ts x.mem) (hcap : ts.length < cap)
-    (hfit : Fits w (T + cap * 2)) :
-    ∃ y, ExecWithin w (WordStack.push rTasks rTTop rCursor rTwo rOne fields) x y 6 ∧
-      y.regs rTTop = ts.length + 1 ∧ WordStack.Holds taskSpec T (v :: ts) y.mem ∧
-      (∀ b, b < T ∨ T + cap * 2 ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rTTop → i ≠ rCursor → y.regs i = x.regs i :=
-  WordStack.push_within taskSpec rTasks rTTop rCursor rTwo rOne fields ts v x (by decide)
-    (by decide) (by decide) hcur hT htop htwo hone hfields hs hcap hfit
-
-private theorem valPush_spec {w V cap a : ℕ} {vs : List ℕ} {x : Data 29}
-    (f : Fin 29) (hcur : f ≠ rCursor) (hf : x.regs f = a) (hV : x.regs rVals = V)
-    (htop : x.regs rVTop = vs.length) (hone : x.regs rOne = 1)
-    (hs : WordStack.Holds wordSpec V vs x.mem) (hcap : vs.length < cap)
-    (hfit : Fits w (V + cap * 1)) :
-    ∃ y, ExecWithin w (WordStack.push rVals rVTop rCursor rOne rOne ![f]) x y 4 ∧
-      y.regs rVTop = vs.length + 1 ∧ WordStack.Holds wordSpec V (a :: vs) y.mem ∧
-      (∀ b, b < V ∨ V + cap * 1 ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rVTop → i ≠ rCursor → y.regs i = x.regs i :=
-  WordStack.push_within wordSpec rVals rVTop rCursor rOne rOne ![f] vs a x (by decide)
-    (by decide) (by decide) (by simpa using hcur) hV htop hone hone (by simpa using hf) hs hcap
-    hfit
-
 private theorem taskPop_spec {w T : ℕ} {ts : List Task} {v : Task} {x : Data 29}
     (hT : x.regs rTasks = T) (htop : x.regs rTTop = ts.length + 1) (htwo : x.regs rTwo = 2)
     (hone : x.regs rOne = 1) (hs : WordStack.Holds taskSpec T (v :: ts) x.mem)
@@ -426,9 +400,10 @@ private theorem leafTail_spec {w s d l F V cap : ℕ} {vs : List ℕ} {x : Data 
     rw [hr₁ _ (by intro j hj; revert hj; fin_cases j <;> decide)]; exact hF
   have T₁ : y₁.regs rVTop = vs.length := by
     rw [hr₁ _ (by intro j hj; revert hj; fin_cases j <;> decide)]; exact htop
-  wram_call (valPush_spec (w := w) (cap := cap) rF (by decide) F₁
-    ((k₁ rVals (by simp [Kept])).trans hV) T₁ ((k₁ rOne (by simp [Kept])).trans hone) hst₁ hcap
-    (by simpa using hfit))
+  wram_call (WordStack.push_within (w := w) (cap := cap) wordSpec rVals rVTop rCursor rOne rOne
+    ![rF] vs F y₁ (by decide) (by decide) (by decide) (by decide)
+    ((k₁ rVals (by simp [Kept])).trans hV) T₁ ((k₁ rOne (by simp [Kept])).trans hone)
+    ((k₁ rOne (by simp [Kept])).trans hone) (by simpa using F₁) hst₁ hcap (by simpa using hfit))
     with y₂ ⟨htop₂, hst₂, hfr₂, hr₂⟩
   have d₂ : y₂.regs rDst = d := by regs_frame
   have l₂ : y₂.regs rLen = l := by regs_frame
@@ -512,23 +487,24 @@ private theorem split_spec {w T cap lo hi : ℕ} {ts : List Task} {x : Data 29}
   have fm : Fits w m := hhif.of_le (by omega)
   have f2 : Fits w ((hi - lo) / 2) := hhif.of_le (by omega)
   wram_exec [split, htmp, htwo, hlo]
-  wram_call (taskPush_spec (w := w) (cap := cap) (ts := ts) (v := .combine) (x := _)
-    ![rZero, rZero] (by decide) (by intro i; fin_cases i <;> (wram_simp; simp [hzero, taskSpec]))
-    (by wram_simp [hT])
-    (by wram_simp [htop]) (by wram_simp [htwo]) (by wram_simp [hone])
-    (by simpa using hs) (by omega) hfit) with y₁ ⟨htop₁, hs₁, hfr₁, hr₁⟩
+  wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rTasks rTTop rCursor rTwo rOne
+    ![rZero, rZero] ts .combine _ (by decide) (by decide) (by decide) (by decide)
+    (by wram_simp [hT]) (by wram_simp [htop]) (by wram_simp [htwo]) (by wram_simp [hone])
+    (by intro i; fin_cases i <;> (wram_simp; simp [hzero, taskSpec])) (by simpa using hs)
+    (by omega) hfit) with y₁ ⟨htop₁, hs₁, hfr₁, hr₁⟩
   have m₁ : y₁.regs rMid = m := by rw [hr₁ _ (by decide) (by decide)]; wram_simp; exact hm.symm
   have hi₁ : y₁.regs rHi = hi := by regs_frame
-  obtain ⟨y₂, hy₂, htop₂, hs₂, hfr₂, hr₂⟩ := taskPush_spec (w := w) (cap := cap)
-    (ts := .combine :: ts) (v := .build m hi) ![rMid, rHi] (by decide)
-    (by intro i; fin_cases i <;> simp [m₁, hi₁, taskSpec]) (by regs_frame) htop₁ (by regs_frame)
-    (by regs_frame) hs₁ (by simp; omega) hfit
+  obtain ⟨y₂, hy₂, htop₂, hs₂, hfr₂, hr₂⟩ := WordStack.push_within (w := w) (cap := cap) taskSpec
+    rTasks rTTop rCursor rTwo rOne ![rMid, rHi] (.combine :: ts) (.build m hi) y₁ (by decide)
+    (by decide) (by decide) (by decide) (by regs_frame) htop₁ (by regs_frame) (by regs_frame)
+    (by intro i; fin_cases i <;> simp [m₁, hi₁, taskSpec]) hs₁ (by simp; omega) hfit
   have m₂ : y₂.regs rMid = m := (hr₂ rMid (by decide) (by decide)).trans m₁
   have lo₂ : y₂.regs rLo = lo := by regs_frame
-  obtain ⟨y₃, hy₃, htop₃, hs₃, hfr₃, hr₃⟩ := taskPush_spec (w := w) (cap := cap)
-    (ts := .build m hi :: .combine :: ts) (v := .build lo m) ![rLo, rMid] (by decide)
-    (by intro i; fin_cases i <;> simp [m₂, lo₂, taskSpec]) (by regs_frame) htop₂ (by regs_frame)
-    (by regs_frame) hs₂ (by simp; omega) hfit
+  obtain ⟨y₃, hy₃, htop₃, hs₃, hfr₃, hr₃⟩ := WordStack.push_within (w := w) (cap := cap) taskSpec
+    rTasks rTTop rCursor rTwo rOne ![rLo, rMid] (.build m hi :: .combine :: ts) (.build lo m) y₂
+    (by decide) (by decide) (by decide) (by decide) (by regs_frame) htop₂ (by regs_frame)
+    (by regs_frame) (by intro i; fin_cases i <;> simp [m₂, lo₂, taskSpec]) hs₂ (by simp; omega)
+    hfit
   refine WP.of_execWithin (hy₂.seq hy₃) ⟨by omega, by rw [htop₃]; simp, hs₃,
     fun b hb => by rw [hfr₃ b hb, hfr₂ b hb, hfr₁ b hb]; wram_simp, by regs_frame⟩
 
@@ -574,15 +550,19 @@ private theorem writeNode_spec {w F V cap len h al ar : ℕ} {vs : List ℕ} {x 
   have f4 : Fits w (F + 1 + 1 + 1 + 1) := hfit.of_le (by omega)
   have f5 : Fits w (F + 1 + 1 + 1 + 1 + 1) := hfit.of_le (by omega)
   wram_exec [writeNode, hF, hone, hlen, hh, hL, hR, htwo]
-  wram_call (valPush_spec (w := w) (cap := cap) (vs := vs) (a := F) (x := _) rF (by decide)
-    (by wram_simp [hF]) (by wram_simp [hV]) (by wram_simp [htop]) (by wram_simp [hone])
+  have push : ∀ x' : Data 29, x'.regs rVals = V → x'.regs rVTop = vs.length →
+      x'.regs rOne = 1 → x'.regs rF = F → WordStack.Holds wordSpec V vs x'.mem → _ :=
+    fun x' h₁ h₂ h₃ h₄ h₅ => WordStack.push_within (w := w) (cap := cap) wordSpec rVals rVTop
+      rCursor rOne rOne ![rF] vs F x' (by decide) (by decide) (by decide) (by decide) h₁ h₂ h₃ h₃
+      (by intro i; fin_cases i; simpa using h₄) h₅ hcap (by simpa using hfit)
+  wram_call (push _ (by wram_simp [hV]) (by wram_simp [htop]) (by wram_simp [hone])
+    (by wram_simp [hF])
     (hs.keep (reads := Set.Ici V) (fun b hb => by
       simp only [Set.mem_Ici] at hb
       simp only [Data.set_mem, Data.write_mem, Function.update_apply]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega), ite_eq_right (by omega)]) (fun b hb => by
-        simp at hb ⊢; omega))
-    hcap (by simpa using hfit)) with y ⟨htop', hs', hfr, hr⟩
+        simp at hb ⊢; omega))) with y ⟨htop', hs', hfr, hr⟩
   have hrr : ∀ i, i ≠ rTmp → i ≠ rVTop → i ≠ rCursor → y.regs i = x.regs i := fun i h₁ h₂ h₃ => by
     rw [hr i h₂ h₃]; simp [Data.set_regs, Data.write_regs, Function.update_of_ne h₁]
   have mm : ∀ b, b < V → y.mem b = (if b = F + 4 then ar else if b = F + 3 then al else
@@ -998,10 +978,10 @@ private theorem build_spec {w I A T V cap B : ℕ} {xs : List ℕ} {x : Data 29}
   have l₀ : (x.set rLo 0).regs rLo = 0 := by wram_simp
   have h₀ : (x.set rLo 0).regs rHi = k := by wram_simp [hhi]
   wram_exec [build, f0]
-  wram_call (taskPush_spec (w := w) (T := T) (cap := cap) (ts := []) (v := .build 0 k)
-    (x := x.set rLo 0) ![rLo, rHi] (by decide)
-    (by intro i; fin_cases i <;> simp [taskSpec, l₀, h₀]) (by wram_simp [hT])
-    (by wram_simp [httop, List.length_nil]) (by wram_simp [htwo]) (by wram_simp [hone]) trivial
+  wram_call (WordStack.push_within (w := w) (baseAddr := T) (cap := cap) taskSpec rTasks rTTop
+    rCursor rTwo rOne ![rLo, rHi] [] (.build 0 k) (x.set rLo 0) (by decide) (by decide) (by decide)
+    (by decide) (by wram_simp [hT]) (by wram_simp [httop, List.length_nil]) (by wram_simp [htwo])
+    (by wram_simp [hone]) (by intro i; fin_cases i <;> simp [taskSpec, l₀, h₀]) trivial
     (by simp at hcap ⊢; omega) (hfit.of_le (by omega))) with y₁ ⟨top₁, s₁, fr₁, r₁⟩
   have hInv : Inv xs B I A T V cap (segWords (xs.toChunks B) 0 k) x y₁ [.build 0 k] [] A := {
     params := ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
