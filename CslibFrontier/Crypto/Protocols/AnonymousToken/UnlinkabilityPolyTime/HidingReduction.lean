@@ -398,7 +398,7 @@ private theorem isPPTOn_chalPauseStepBody (preRounds : ℕ → ℕ)
       dsimp only [E2, E1, E0]; fun_prop
     have hidx := ComputableInPolyTime.unary_add'
       (ComputableInPolyTime.unary_add' (.const 2) (hpreRounds.comp hn2)) hj2
-    exact ComputableInPolyTime.unary_eq' hidx hcut2
+    exact ComputableInPolyTime.unary_decide_eq hidx hcut2
   have hchalRes : ComputableInPolyTime
       (fun r : ((WordSimChalArgs × WordSimChalState) × List Bool) × List Bool =>
         let cs := r.1.1.2
@@ -1072,7 +1072,7 @@ private theorem isPPTOn_prePauseStepBody
       (fun r : ((WordSimPreArgs × WordSimPreState) × List Bool) × List Bool =>
         decide (2 + r.1.1.2.i = r.1.1.1.cutoff)) E2 encBool := by
     dsimp only [E2, E1, E0]
-    exact ComputableInPolyTime.unary_eq'
+    exact ComputableInPolyTime.unary_decide_eq
       (ComputableInPolyTime.unary_add' (.const 2) (by fun_prop)) (by fun_prop)
   have hpreRes : ComputableInPolyTime
       (fun r : ((WordSimPreArgs × WordSimPreState) × List Bool) × List Bool =>
@@ -2003,7 +2003,7 @@ private theorem isPPTOn_runPauseWord
       (fun r : (WordRunPauseArgs × List Bool) × List Bool => decide (0 = r.1.1.pauseSlot))
       E2 encBool := by
     dsimp only [E2, E1, E0]
-    exact ComputableInPolyTime.unary_eq' (.const 0) (by fun_prop)
+    exact ComputableInPolyTime.unary_decide_eq (.const 0) (by fun_prop)
   have hdec2 : ComputableInPolyTime
       (fun r : (WordRunPauseArgs × List Bool) × List Bool => initOutputDecoder.decode r.1.2)
       E2 encInitOutput :=
@@ -2081,7 +2081,7 @@ private theorem isPPTOn_runPauseWord
       (fun u : ((((WordRunPauseArgs × List Bool) × List Bool) × List Bool) × List Bool) ×
           List Bool => decide (1 = u.1.1.1.1.1.pauseSlot)) E5 encBool := by
     dsimp only [E5, E4, E3, E2, E1, E0]
-    exact ComputableInPolyTime.unary_eq' (.const 1) (by fun_prop)
+    exact ComputableInPolyTime.unary_decide_eq (.const 1) (by fun_prop)
   have hdec5 : ComputableInPolyTime
       (fun u : ((((WordRunPauseArgs × List Bool) × List Bool) × List Bool) × List Bool) ×
           List Bool => initOutputDecoder.decode u.1.1.1.1.2) E5 encInitOutput :=

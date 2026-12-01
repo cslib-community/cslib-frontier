@@ -110,7 +110,7 @@ private theorem runFrom_answer (b : Bool) (x : List Bool) :
 private def unitNum : Unit ↪ ℕ := ⟨fun _ => 0, fun _ _ _ => rfl⟩
 
 /-- An index of the machine answering `false`. -/
-private noncomputable def iFalse : ℕ := index (frame (eDesc (desc unitNum eBit (answer false))))
+private noncomputable def iFalse : ℕ := index (delimit (eDesc (desc unitNum eBit (answer false))))
 
 private theorem run_iFalse (w : List Bool) {t : ℕ} (ht : 1 ≤ t) :
     runIndexed iFalse w t = ([eBit false], true) := by

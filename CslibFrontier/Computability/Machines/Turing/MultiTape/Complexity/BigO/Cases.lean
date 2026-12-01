@@ -38,12 +38,12 @@ variable {π α β ε : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool
 /-- A function whose encoded value is obtained from the encoded input by keeping its leading frame
 and dropping `k` symbols after it, in linear time. -/
 private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → π × α} (k : ℕ)
-    (hh : ∀ s, ∃ u, encS s = frame (encP (h s).1) ++ u ∧ encA (h s).2 = u.drop k) :
+    (hh : ∀ s, ∃ u, encS s = delimit (encP (h s).1) ++ u ∧ encA (h s).2 = u.drop k) :
     ComputableInO h encS (encPair encP encA) (fun s => (encS s).length)
       (fun s => (encS s).length) := by
   have hlen : ∀ s, (encP (h s).1).length + (encA (h s).2).length ≤ (encS s).length := fun s => by
     obtain ⟨u, hs, hu⟩ := hh s
-    rw [hs, hu, List.length_append, length_frame, List.length_drop]
+    rw [hs, hu, List.length_append, length_delimit, List.length_drop]
     omega
   have h₁ : ComputableInO (fun s => (h s).1) encS (encDelimited encP)
       (fun s => (encS s).length) (fun s => (encS s).length) := by
@@ -52,7 +52,7 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
       of_linear (.of_undelimit fun s => by
         obtain ⟨u, hs, -⟩ := hh s
         rw [hs, undelimit_delimit_append])
-    refine ((of_linear (.of_frame (f := fun x : π => x) (encIn := encP)
+    refine ((of_linear (.of_delimit (f := fun x : π => x) (encIn := encP)
       (encMid := encDelimited encP) fun _ => rfl)).comp hu).mono 2 (fun s => ?_) (fun s => ?_) <;>
     · have := hlen s
       omega

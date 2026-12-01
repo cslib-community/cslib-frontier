@@ -23,8 +23,9 @@ model and no geometric, native-computation or recognition claim.
 
 * `Cslib.Complexity.CSP.polygon_component_vertex_count`: exact variable/constraint split.
 * `Cslib.Complexity.CSP.polygon_component_edge_count`: preserves indexed edge counts.
-* `Cslib.Complexity.CSP.polygon_component_face_card`: complete component face counts.
-* `Cslib.Complexity.CSP.numericalGenusZero_polygon_iff`: componentwise Euler equivalence.
+* `Cslib.Complexity.CSP.polygon_component_face_card_of_equiv`: complete component face counts.
+* `Cslib.Complexity.CSP.numericalGenusZero_of_polygon_of_face_card`:
+  backward Euler transport from componentwise face counts.
 -/
 
 public section
@@ -91,20 +92,6 @@ theorem polygon_component_face_card_of_equiv {α : Type*}
       rw [Nat.card_congr (Equiv.subtypeSum (p := Q)), Nat.card_sum]
     _ = _ := rfl
 
-/-- In a component rooted at a dense variable, polygon faces are exactly its constraint
-positions together with its original incidence faces. All face orbits are counted. -/
-theorem polygon_component_face_card (r : Graph.RotationSystem (incidenceGraph F))
-    (hOrder : RespectsArgumentOrder r)
-    (hPos : ∀ i : Fin F.length, 0 < F[i.val].scope.length) (root : ℕ) (hr : root < F.numVars) :
-    Nat.card {f : (polygonRotation r).Face // ∃ d : Graph.Dart (polygonGraph F),
-      SameComponent (polygonGraph F) root d.vertex ∧ Quotient.mk _ d = f} =
-    Nat.card {i : Fin F.length // SameComponent (incidenceGraph F) root (F.numVars + i.val)} +
-      Nat.card {f : r.Face // ∃ d : Graph.Dart (incidenceGraph F),
-        SameComponent (incidenceGraph F) root d.vertex ∧ Quotient.mk _ d = f} :=
-  polygon_component_face_card_of_equiv r root hr (polygonFaceEquiv r hOrder hPos) id
-    (fun o => ⟨o.1, polygonFaceEquiv_black r hOrder hPos o, rfl⟩)
-    (polygonFaceEquiv_white r hOrder hPos)
-
 open Classical in
 /-- The incidence component has the polygon's variable vertices plus its indexed positive
 constraint vertices. Vertex names are counted once, while constraint positions stay distinct. -/
@@ -162,7 +149,7 @@ private theorem component_euler_iff (r : Graph.RotationSystem (incidenceGraph F)
   have hE := polygon_component_edge_count root hr
   omega
 
-/-- Backward numerical Euler transport from componentwise face counts on dense variables. -/
+/-- Forward numerical Euler transport from componentwise face counts on dense variables. -/
 theorem numericalGenusZero_polygon_of_face_card
     (r : Graph.RotationSystem (incidenceGraph F))
     (hF : ∀ root < F.numVars,
@@ -179,40 +166,40 @@ theorem numericalGenusZero_polygon_of_face_card
   rw [ite_eq_left ⟨incidenceDart o false, (vertex_incidenceDart o false).trans ho⟩] at hi
   exact (component_euler_iff r hdense (hF root hdense)).mpr hi
 
-/-- Replacing every positive ordered incidence star by its actual occurrence-indexed polygon
-preserves the existing componentwise numerical genus-zero predicate in both directions.
-This includes disconnected and empty instances. It asserts no geometric realization. -/
-theorem numericalGenusZero_polygon_iff (r : Graph.RotationSystem (incidenceGraph F))
-    (hOrder : RespectsArgumentOrder r)
-    (hPos : ∀ i : Fin F.length, 0 < F[i.val].scope.length) :
-    (polygonRotation r).NumericalGenusZero ↔ r.NumericalGenusZero := by
+/-- A genus-zero polygon rotation transports back along the componentwise face counts.
+Every nonisolated incidence component has a dart from which to recover a variable root. -/
+theorem numericalGenusZero_of_polygon_of_face_card
+    (r : Graph.RotationSystem (incidenceGraph F))
+    (hF : ∀ root < F.numVars,
+      Nat.card (ComponentFace (polygonRotation r) root) =
+        Nat.card {i : Fin F.length // SameComponent (incidenceGraph F) root (F.numVars + i.val)} +
+          Nat.card (ComponentFace r root))
+    (hgenus : (polygonRotation r).NumericalGenusZero) : r.NumericalGenusZero := by
   classical
-  refine ⟨fun hP root hr => ?_,
-    numericalGenusZero_polygon_of_face_card r (polygon_component_face_card r hOrder hPos)⟩
-  have ⟨o, hdart, hc⟩ : ∃ o : F.Occurrence,
-      (∃ d : Graph.Dart (incidenceGraph F), d.vertex = root) ∧
-        SameComponent (incidenceGraph F) root (F.distinctVars.idxOf o.var) := by
-    by_cases hv : root < F.numVars
-    · obtain ⟨o, ho⟩ := exists_occurrence_dense root hv
-      refine ⟨o, ⟨incidenceDart o false, (vertex_incidenceDart o false).trans ho⟩, ?_⟩
-      rw [← ho]
-      exact .refl (by simpa [vertex_incidenceDart] using
-        Graph.RotationSystem.vertex_mem (incidenceVertices_declared F) (incidenceDart o false))
-    · rw [incidenceGraph_vertices, List.mem_range] at hr
-      let o : F.Occurrence := ⟨⟨root - F.numVars, by omega⟩, ⟨0, hPos _⟩⟩
-      have ho : (incidenceDart o true).vertex = root := by simp [vertex_incidenceDart, o]; omega
-      have hrev := Graph.RotationSystem.sameComponent_reverse
-        (incidenceVertices_declared F) (incidenceDart o false)
-      change SameComponent _ (incidenceDart o false).vertex (incidenceDart o true).vertex at hrev
-      exact ⟨o, ⟨incidenceDart o true, ho⟩, by simpa [vertex_incidenceDart, ho] using hrev.symm⟩
-  rw [ite_eq_left hdart]
-  have hp := hP (F.distinctVars.idxOf o.var) (List.mem_range.mpr (idxOf_var_lt_numVars o))
-  rw [ite_eq_left ⟨polygonDart o false, vertex_polygonDart o false⟩] at hp
-  have hi := (component_euler_iff r (idxOf_var_lt_numVars o)
-    (polygon_component_face_card r hOrder hPos _ (idxOf_var_lt_numVars o))).mp hp
-  have hrel (v : ℕ) : SameComponent (incidenceGraph F) root v ↔
-      SameComponent (incidenceGraph F) (F.distinctVars.idxOf o.var) v :=
-    ⟨hc.symm.trans, hc.trans⟩
-  simpa only [hrel] using hi
+  intro root hr
+  by_cases hdart : ∃ d : Graph.Dart (incidenceGraph F), d.vertex = root
+  · obtain ⟨d, hd⟩ := hdart
+    obtain ⟨o, ho⟩ := exists_incidenceDart d
+    have hv : F.distinctVars.idxOf o.var < F.numVars := idxOf_var_lt_numVars o
+    have hc : SameComponent (incidenceGraph F) root (F.distinctVars.idxOf o.var) := by
+      rw [← hd, ← ho]
+      cases d.2 with
+      | false =>
+        rw [vertex_incidenceDart, ite_eq_right Bool.false_ne_true]
+        exact .refl (by rw [incidenceGraph_vertices, List.mem_range]; omega)
+      | true =>
+        have hrev := Graph.RotationSystem.sameComponent_reverse
+          (incidenceVertices_declared F) (incidenceDart o false)
+        change SameComponent _ (incidenceDart o false).vertex (incidenceDart o true).vertex at hrev
+        simpa only [vertex_incidenceDart, Bool.false_eq_true, ↓reduceIte] using hrev.symm
+    rw [ite_eq_left ⟨d, hd⟩]
+    have hp := hgenus (F.distinctVars.idxOf o.var) (List.mem_range.mpr hv)
+    rw [ite_eq_left ⟨polygonDart o false, vertex_polygonDart o false⟩] at hp
+    have hi := (component_euler_iff r hv (hF _ hv)).mp hp
+    have hrel (v : ℕ) : SameComponent (incidenceGraph F) root v ↔
+        SameComponent (incidenceGraph F) (F.distinctVars.idxOf o.var) v :=
+      ⟨hc.symm.trans, hc.trans⟩
+    simpa only [hrel] using hi
+  · rw [ite_eq_right hdart]
 
 end Cslib.Complexity.CSP

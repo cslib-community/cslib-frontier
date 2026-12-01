@@ -60,13 +60,13 @@ private theorem memoryCost_bfsProg_le (d : ℕ × ℕ) (s : Memory.State) :
   dsimp only
   let M := splitCount n
   have hM : M = 2 * (n + 1) := by dsimp only [M, splitCount]; omega
-  dsimp only [bfsProg]
+  dsimp only [bfsProg, ResidualBfs.search]
   have hlayer : ∀ l t, memoryCost (bfsLayerStep ((n, m), l)) t ≤ 9 * M * M := fun l t => by
-    dsimp only [bfsLayerStep]
+    dsimp only [bfsLayerStep, ResidualBfs.visitLayer]
     have hmid : ∀ u t', memoryCost (bfsMidStep (((n, m), l), u)) t' ≤ 8 * M := fun u t' => by
-      dsimp only [bfsMidStep]
+      dsimp only [bfsMidStep, ResidualBfs.visitVertex]
       have hinn : ∀ v t4, memoryCost (bfsInnerStep ((((n, m), l), u), v)) t4 ≤ 7 := fun v t4 => by
-        dsimp only [bfsInnerStep]
+        dsimp only [bfsInnerStep, ResidualBfs.visitNeighbor]
         exact le_trans (memoryCost_bind_le (memoryCost_read _ t4).le fun _ t5 =>
           memoryCost_bind_le (memoryCost_readResCap_le (((n, m), u), v) t5) fun _ t6 =>
             memoryCost_ite_le
@@ -81,13 +81,12 @@ private theorem memoryCost_bfsProg_le (d : ℕ × ℕ) (s : Memory.State) :
     exact le_trans (memoryCost_bind_le (memoryCost_read 0 t).le fun _ t' =>
       memoryCost_bind_le (memoryCost_iterate_le_of bfsMidStep (8 * M) ((n, m), l) hmid M 0 t')
         fun _ t'' => (memoryCost_pure _ t'').le) (by nlinarith [hM])
-  refine le_trans (memoryCost_bind_le (memoryCost_fillRange_le ((distBase n, M), M) s) fun _ t1 =>
+  refine le_trans (memoryCost_bind_le (memoryCost_fillConstProg_le (distBase n) M M s) fun _ t1 =>
     memoryCost_bind_le (memoryCost_write _ _ t1).le fun _ t2 =>
       memoryCost_bind_le (memoryCost_write _ _ t2).le fun _ t3 =>
         memoryCost_bind_le (memoryCost_iterate_le_of bfsLayerStep (9 * M * M) (n,
           m) hlayer (M - 1) 0 t3)
           fun _ t4 => (memoryCost_pure () t4).le) ?_
-  dsimp only
   have hp1 : n + 1 ≤ (n + 1) ^ 3 := Nat.le_self_pow (by decide) _
   have hmul : 9 * M * M * (M - 1) ≤ 72 * (n + 1) ^ 3 :=
     (Nat.mul_le_mul_left _ (Nat.sub_le M 1)).trans_eq (by rw [hM]; ring)
@@ -135,8 +134,8 @@ private theorem memoryCost_minSepProg_le (d : ℕ × ℕ) (s : Memory.State) :
       memoryCost_bind_le (memoryCost_read _ t5).le fun _ t6 =>
         memoryCost_bind_le (memoryCost_read _ t6).le fun _ t7 =>
           memoryCost_ite_le (le_refl 1) (le_refl 1)) (by decide)
-  refine le_trans (memoryCost_bind_le (memoryCost_fillRange_le ((flowBase n, 0),
-    M * M) s) fun _ t1 =>
+  refine le_trans (memoryCost_bind_le (memoryCost_fillConstProg_le (flowBase n) 0 (M * M) s)
+    fun _ t1 =>
     memoryCost_bind_le (memoryCost_iterate_le_of augRoundStep (91 * (n + 1) ^ 3) (n, m) haug n 0 t1)
       fun _ t2 =>
         memoryCost_bind_le (memoryCost_bfsProg_le (n, m) t2) fun _ t3 =>
@@ -161,10 +160,9 @@ private theorem memoryCost_leafProg_le {d : ((ℕ × ℕ) × ℕ) × ℕ} (hL : 
       exact le_trans (memoryCost_bind_le (memoryCost_read _ t2).le fun _ t3 =>
         memoryCost_bind_le (memoryCost_read _ t3).le fun _ t4 =>
           memoryCost_ite_le (le_refl 1) (Nat.zero_le _)) (by decide)
-    exact le_trans (memoryCost_bind_le (memoryCost_fillRange_le ((guessBase n, 0), n) t) fun _ t1 =>
+    exact le_trans (memoryCost_bind_le (memoryCost_fillConstProg_le (guessBase n) 0 n t) fun _ t1 =>
       memoryCost_bind_le (memoryCost_iterate_le_of unpackStep 3 n hstep L 0 t1)
-        fun _ t2 => (memoryCost_pure () t2).le)
-      (by dsimp only; omega)
+        fun _ t2 => (memoryCost_pure () t2).le) (by omega)
   have hchk (t : Memory.State) : memoryCost (checkProperProg ((n, m), L)) t ≤ 6 * (n + 1) ^ 2 := by
     unfold checkProperProg
     have hout : ∀ iok t3, memoryCost (properOuterStep (((n, m), L), iok)) t3 ≤ 3 * L + 2 :=
@@ -205,10 +203,10 @@ private theorem memoryCost_leafProg_le {d : ((ℕ × ℕ) × ℕ) × ℕ} (hL : 
             memoryCost_ite_le (memoryCost_bind_le (memoryCost_iterate_le_of termInnerStep 4
               ((n, m), (v, cv)) (hinn cv) L 0 t7) fun _ t8 => (memoryCost_pure _ t8).le)
               (Nat.zero_le _)) (by omega)
-    exact le_trans (memoryCost_bind_le (memoryCost_fillRange_le ((keepBase n, 0), n) t) fun _ t1 =>
-      memoryCost_bind_le (memoryCost_fillRange_le ((flipBase n, 0), n) t1) fun _ t2 =>
+    exact le_trans (memoryCost_bind_le (memoryCost_fillConstProg_le (keepBase n) 0 n t) fun _ t1 =>
+      memoryCost_bind_le (memoryCost_fillConstProg_le (flipBase n) 0 n t1) fun _ t2 =>
         memoryCost_bind_le (memoryCost_iterate_le_of termOuterStep (4 * L + 2) ((n, m), L) hout n 0
-          t2) fun _ t3 => (memoryCost_pure () t3).le) (by dsimp only; nlinarith [hL])
+          t2) fun _ t3 => (memoryCost_pure () t3).le) (by nlinarith [hL])
   have hcdel (t : Memory.State) : memoryCost (countDelProg (n, L)) t ≤ 2 * (n + 1) := by
     unfold countDelProg
     have hstep : ∀ jc t2, memoryCost (countDelStep (n, jc)) t2 ≤ 1 := fun jc t2 => by
@@ -285,11 +283,10 @@ theorem memoryCost_compressProg_le {d : ((ℕ × ℕ) × ℕ) × ℕ}
     dsimp only; omega
   unfold compressProg
   dsimp only
-  refine le_trans (memoryCost_bind_le (memoryCost_fillRange_le ((digitBase n, 0), L) s) fun _ t1 =>
+  refine le_trans (memoryCost_bind_le (memoryCost_fillConstProg_le (digitBase n) 0 L s) fun _ t1 =>
     memoryCost_bind_le (memoryCost_boundedWhile_le_of (fun _ (st : ℕ × ℕ) => st.1 = 0) guessStep
       (214 * (n + 1) ^ 4) (((n, k), m), L) hguess (3 ^ L) (0, 0) t1)
       fun _ t2 => (memoryCost_pure _ t2).le) ?_
-  dsimp only
   nlinarith [hL]
 
 end Cslib.Algorithms.WordRAM.OddCycleTransversal

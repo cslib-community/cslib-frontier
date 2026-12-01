@@ -61,20 +61,20 @@ private theorem count_selector (width index : ℕ) : (selector width index).coun
   simp [selector, hz]
 
 private def bitPrefix {α : Type} (enc : α ↪ List Bool) (m : α → ℕ) (a : α) (j : ℕ) :
-    List Bool := frame (enc a) ++ frame (selector (m a) j)
+    List Bool := delimit (enc a) ++ delimit (selector (m a) j)
 
 private theorem length_bitPrefix {α : Type} (enc : α ↪ List Bool) (m : α → ℕ)
     (a : α) {j : ℕ} (hj : j ≤ m a) :
     (bitPrefix enc m a j).length = 2 * (enc a).length + 2 * m a + 2 := by
-  simp only [bitPrefix, List.length_append, length_frame, length_selector hj]
+  simp only [bitPrefix, List.length_append, length_delimit, length_selector hj]
   omega
 
 private theorem polytime_bitPrefix {α : Type} {enc : α ↪ List Bool} {m : α → ℕ}
     (hm : ComputableInPolyTime m enc encUnary) :
     ComputableInPolyTime (fun p : α × ℕ => bitPrefix enc m p.1 p.2)
       (encPair enc encUnary) encBits := by
-  have hframe : ComputableInPolyTime Turing.MultiTapeTM.frame encBits encBits :=
-    ComputableInPolyTime.frame
+  have hframe : ComputableInPolyTime Cslib.Encoding.delimit encBits encBits :=
+    ComputableInPolyTime.delimit
   have ha : ComputableInPolyTime (fun p : α × ℕ => p.1)
       (encPair enc encUnary) enc := ComputableInPolyTime.fst enc encUnary
   have hj := ComputableInPolyTime.snd enc encUnary

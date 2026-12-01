@@ -28,8 +28,8 @@ example : ComputableInO (fun l : List ℕ => if l.isEmpty then [] else l.headD 0
   · cases l with
     | nil => simp
     | cons a l =>
-      simp only [encList_cons, List.length_append, length_frame, List.isEmpty_cons, List.headD_cons,
-        List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encPair]
+      simp only [encList_cons, List.length_append, length_delimit, List.isEmpty_cons,
+        List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encPair]
       omega
 
 /-- Connectives and a test against a constant of a finite type, within the bounds of the pair. -/
@@ -62,11 +62,11 @@ example : ComputableInO (fun p : List Empty × Option Empty => p.1 ++ p.2.toList
       (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
   .mono (by fun_prop) 2 (fun _ => by omega) fun _ => by omega
 
-/-- `frame'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble
+/-- `delimit'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble
 bit-string and unary-length pipelines within linear bounds. -/
 example : ComputableInO
     (fun p : List Bool × List Bool =>
-      (frame (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
+      (delimit (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
     (encPair encBits encBits) (encPair encBits encUnary)
     (fun p => (encPair encBits encBits p).length)
     fun p => (encPair encBits encBits p).length :=

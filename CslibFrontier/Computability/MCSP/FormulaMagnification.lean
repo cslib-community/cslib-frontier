@@ -270,18 +270,18 @@ def constWord (N : ℕ) (w : List Bool) : List (Formula signature N) :=
     evalWord (constWord N w) T = w := by
   simp only [evalWord, constWord, List.map_map, Function.comp_def, Formula.eval_const, List.map_id']
 
-/-- Lift `Turing.MultiTapeTM.frame` to a list of De Morgan formulas: each formula `F` becomes
+/-- Lift `Cslib.Encoding.delimit` to a list of De Morgan formulas: each formula `F` becomes
 `[Formula.const true, F]`, terminated by `[Formula.const false]`. -/
 def frameWord {N : ℕ} (fs : List (Formula signature N)) : List (Formula signature N) :=
   fs.flatMap (fun F => [Formula.const true, F]) ++ [Formula.const false]
 
 @[simp] theorem evalWord_frameWord {N : ℕ} (fs : List (Formula signature N)) (T : BitString N) :
-    evalWord (frameWord fs) T = frame (evalWord fs T) := by
+    evalWord (frameWord fs) T = delimit (evalWord fs T) := by
   induction fs with
   | nil => rfl
   | cons F fs ih =>
     have hcons : frameWord (F :: fs) = Formula.const true :: F :: frameWord fs := rfl
-    rw [hcons, evalWord_cons, evalWord_cons, Formula.eval_const, ih, evalWord_cons, frame_cons]
+    rw [hcons, evalWord_cons, evalWord_cons, Formula.eval_const, ih, evalWord_cons, delimit_cons]
 
 /-- Lift `Turing.MultiTapeTM.encPair` to two lists of De Morgan formulas. -/
 def pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N)) : List (Formula signature N) :=
@@ -289,7 +289,7 @@ def pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N)) : List (Formul
 
 @[simp] theorem evalWord_pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N))
     (T : BitString N) :
-    evalWord (pairWord fs₁ fs₂) T = frame (evalWord fs₁ T) ++ evalWord fs₂ T := by
+    evalWord (pairWord fs₁ fs₂) T = delimit (evalWord fs₁ T) ++ evalWord fs₂ T := by
   simp only [pairWord, evalWord_append, evalWord_frameWord]
 
 /-- The formula word on `2 ^ n` variables encoding a single sample `(List.ofFn y, f y)` where

@@ -44,7 +44,7 @@ reductions (`Cslib.Complexity.NPHard`), several structural collapses and class s
    for every language in `NP`, and in particular every tally/sparse language in `NP`), so they
    formalize the full-`NPHard` specialization of Theorem 4.1. For any problem `A ∈ NEXP`, a
    problem `Bpad ∈ NP` decides `A` on exponentially padded instances
-   (`Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`), and the `NP`-hardness
+   (`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`), and the `NP`-hardness
    reduction `R` (applied only to `Bpad`) maps padded instances `z (enc a)` of length
    `2 ^ poly(|enc a|)` to `MCSP` instances `R (z (enc a))`. Reading the
    `(R (z (enc a))).table` bit at position `y` defines a problem in `EXP` on pairs `(enc a, y)`,
@@ -119,7 +119,7 @@ open Filter _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean
 
 /-! ### Pair decoding and lifting `EXP ⊆ P/poly` to pairs of bitstrings -/
 
-/-- Decode an encoded pair of bitstrings `frame u ++ v` into `(undelimit w, dropDelimited w)`. -/
+/-- Decode an encoded pair of bitstrings `delimit u ++ v` into `(undelimit w, dropDelimited w)`. -/
 private def decodePair (w : List Bool) : List Bool × List Bool :=
   (undelimit w, dropDelimited w)
 
@@ -341,7 +341,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean MCSP
 This theorem assumes full `NPHard MCSP.encInstance MCSP` (which implies the hypothesis for every
 language in `NP`, and in particular every tally/sparse language in `NP`; the proof applies `hHard`
 only to the padded language `Bpad ∈ NP` given by
-`Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`), and shows that if
+`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`), and shows that if
 `EXP encBits ⊆ PPolyOn encBits` then `NEXP enc ⊆ EXP enc` for every encoding `enc` of
 instances. -/
 theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
@@ -350,7 +350,7 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     NEXP enc ⊆ EXP enc := by
   intro A hA
   obtain ⟨k, hk⟩ := mem_NEXP_iff.mp hA
-  obtain ⟨Bpad, hBpad, hABpad⟩ := exists_mem_NP_frame_append_mem_iff_of_mem_NTIME hk
+  obtain ⟨Bpad, hBpad, hABpad⟩ := exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME hk
   obtain ⟨R, hR, hR_iff⟩ := hHard encBits Bpad hBpad
   let f (n : ℕ) : ℕ := n ^ (k + 1) + 1
   have hf : ComputableInPolyTime f encUnary encUnary := by
@@ -358,7 +358,7 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     fun_prop
   have hnf (n : ℕ) : n ≤ f n :=
     (Nat.le_self_pow (by omega) n).trans (Nat.le_succ _)
-  let z (x : List Bool) : List Bool := frame x ++ List.replicate (2 ^ f x.length) true
+  let z (x : List Bool) : List Bool := delimit x ++ List.replicate (2 ^ f x.length) true
   have hR_pair : ComputableInPolyTime
       (fun w : List Bool => (List.ofFn (R w).table, (R w).threshold))
       encBits (encPair encBits encNat) :=
@@ -395,7 +395,7 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     have hn_le : n + 1 ≤ 2 ^ f n :=
       (Nat.lt_two_pow_self (n := n)).trans_le (Nat.pow_le_pow_right (by norm_num) (hnf n))
     have hzx_len : (z x).length + 1 ≤ 2 ^ (f n + 2) := by
-      simp only [z, List.length_append, length_frame, List.length_replicate, pow_add]
+      simp only [z, List.length_append, length_delimit, List.length_replicate, pow_add]
       change 2 * n + 1 + 2 ^ f n + 1 ≤ 2 ^ f n * 4
       omega
     have hpow_le : 2 ^ (R (z x)).arity ≤ 2 ^ m_bound n := by
@@ -408,10 +408,10 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     exact (Nat.pow_le_pow_iff_right (by norm_num : 1 < 2)).mp hpow_le
   have hcomp_le (x : List Bool) :
       complexity interpretation (single (R (z x)).function) ≤ s_bound x.length := by
-    let a_frame : Fin (frame x).length → Bool := fun j => (frame x)[j]
-    have ha_frame : List.ofFn a_frame = frame x := List.ofFn_getElem
+    let a_frame : Fin (delimit x).length → Bool := fun j => (delimit x)[j]
+    have ha_frame : List.ofFn a_frame = delimit x := List.ofFn_getElem
     have hslice : (R (z x)).function =
-        fun y => M.slice ((frame x).length + (R (z x)).arity)
+        fun y => M.slice ((delimit x).length + (R (z x)).arity)
           (substitute (prependInputs a_frame) y) := by
       funext y
       have hMx := hM (x, List.ofFn y)
@@ -422,8 +422,8 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     have hc : complexity interpretation (single (R (z x)).function) ≤
         complexity interpretation (single (M.slice (2 * x.length + 1 + (R (z x)).arity))) + 2 := by
       have hc₀ := complexity_substitute_le (prependInputs a_frame)
-        (M.slice ((frame x).length + (R (z x)).arity))
-      rwa [← hslice, length_frame] at hc₀
+        (M.slice ((delimit x).length + (R (z x)).arity))
+      rwa [← hslice, length_delimit] at hc₀
     have hm_le := harity x
     calc complexity interpretation (single (R (z x)).function)
         ≤ complexity interpretation

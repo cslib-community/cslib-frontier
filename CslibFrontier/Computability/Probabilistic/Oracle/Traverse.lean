@@ -85,10 +85,10 @@ theorem IsOraclePPTOn.mapM_with_of_bounded_output {item : Item ↪ List Bool}
       hstep hpoly fun a state next hnext => ?_
     obtain ⟨result, hresult, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
     have htailLen : (encList item state.1.tail).length ≤ (encList item state.1).length :=
-      ((List.tail_sublist state.1).flatMap (frame ∘ item)).length_le
+      ((List.tail_sublist state.1).flatMap (delimit ∘ item)).length_le
     have hlen := houtput a (state.1.headD fallback) result hresult
     simp only [stateEncoding, length_encPair, encList_append, encList_cons, encList_nil,
-      List.append_nil, List.length_append, length_frame]
+      List.append_nil, List.length_append, length_delimit]
     omega
   simpa only [iterate_mapMStep, List.nil_append, id_map'] using
     hloop.map (.snd (encList item) (encList output))

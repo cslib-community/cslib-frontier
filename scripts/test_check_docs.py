@@ -740,6 +740,90 @@ class CheckOutputTests(unittest.TestCase):
             check_docs.check_output()
         self.assertEqual(self.page(measure).read_text(), expected)
 
+    def test_trim_keeps_linked_dependency_pages_absent_from_the_published_site(self):
+        # Mathlib split `Mathlib.GroupTheory.Perm.Support` after our pin (#9847): the pinned
+        # build still has the module, but the published site no longer does.
+        support = "Mathlib.GroupTheory.Perm.Support"
+        helper = "Mathlib.GroupTheory.Perm.Helper"
+        for module in (support, helper, "Mathlib.Data.List", "Mathlib.Unlinked"):
+            self.index["modules"][module] = {"importedBy": ["CslibFrontier.Current"]}
+        for name, module in (("Equiv.Perm.support", support), ("Equiv.Perm.removed", support),
+                             ("List.map", "Mathlib.Data.List")):
+            self.index["declarations"][name] = {
+                "docLink": f"./{module.replace('.', '/')}.html#{name}", "kind": "def",
+            }
+        self.write(
+            self.page(support),
+            '<div id="Equiv.Perm.support"></div><div id="Equiv.Perm.removed"></div>'
+            '<a href="../../.././Mathlib/Data/List.html#List.map">published</a> '
+            '<a href="../../.././Mathlib/GroupTheory/Perm/Helper.html">also unpublished</a> '
+            '<code><a href="../../.././Mathlib/NoSuchFile.html">Mathlib/NoSuchFile.lean</a></code>',
+        )
+        self.write(self.page(helper), '<a href="./Support.html">back</a>')
+        self.write(self.page("Mathlib.Data.List"), '<div id="List.map"></div>')
+        self.write(self.page("Mathlib.Unlinked"), "unpublished, but nothing links to it")
+        self.published_index = {
+            "modules": {
+                "Mathlib.Data.List": {},
+                "Mathlib.GroupTheory.Perm.Support.Finset.Basic": {},
+            },
+            "declarations": {
+                "List.map": {"docLink": "./Mathlib/Data/List.html#List.map"},
+                "Equiv.Perm.support": {
+                    "docLink": (
+                        "./Mathlib/GroupTheory/Perm/Support/Finset/Basic.html#Equiv.Perm.support"
+                    ),
+                },
+            },
+        }
+        anchors = self.page("CslibFrontier.Current").read_text()
+        self.write(
+            self.page("CslibFrontier.Current"),
+            anchors
+            + '<a href=".././Mathlib/GroupTheory/Perm/Support.html">import</a> '
+            '<a href=".././Mathlib/GroupTheory/Perm/Support.html#Equiv.Perm.support">moved</a> '
+            '<a href=".././Mathlib/GroupTheory/Perm/Support.html?q=1#Equiv.Perm.removed">removed</a> '
+            f'<a href="{check_docs.API_DOCS_URL}Mathlib/GroupTheory/Perm/Support.html">absolute</a>',
+        )
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            check_docs.trim_output()
+            check_docs.check_output()
+
+        self.assertIn(
+            "Kept 2 dependency pages that the published Mathlib documentation lacks: "
+            "Mathlib/GroupTheory/Perm/Helper.html, Mathlib/GroupTheory/Perm/Support.html",
+            output.getvalue(),
+        )
+        self.assertFalse(self.page("Mathlib.Data.List").exists())
+        self.assertFalse(self.page("Mathlib.Unlinked").exists())
+        expected_current = (
+            anchors
+            + '<a href="../Mathlib/GroupTheory/Perm/Support.html">import</a> '
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/GroupTheory/Perm/Support/Finset/Basic.html'
+            '#Equiv.Perm.support">moved</a> '
+            '<a href="../Mathlib/GroupTheory/Perm/Support.html?q=1#Equiv.Perm.removed">removed</a> '
+            '<a href="../Mathlib/GroupTheory/Perm/Support.html">absolute</a>'
+        )
+        expected_support = (
+            '<div id="Equiv.Perm.support"></div><div id="Equiv.Perm.removed"></div>'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Data/List.html#List.map">published</a> '
+            '<a href="Helper.html">also unpublished</a> '
+            '<code>Mathlib/NoSuchFile.lean</code>'
+        )
+        self.assertEqual(self.page("CslibFrontier.Current").read_text(), expected_current)
+        self.assertEqual(self.page(support).read_text(), expected_support)
+        self.assertEqual(self.page(helper).read_text(), '<a href="Support.html">back</a>')
+
+        # Re-trimming an already-trimmed tree keeps the retained pages and their links.
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+            check_docs.check_output()
+        self.assertEqual(self.page("CslibFrontier.Current").read_text(), expected_current)
+        self.assertEqual(self.page(support).read_text(), expected_support)
+
     def test_trim_rejects_unimported_mathlib_missing_module_or_invalid_anchor(self):
         self.published_index = {
             "modules": {
@@ -1048,6 +1132,7 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertIn("instances-for-list-KeptType", compacted)
         self.assertNotIn("mathjax", compacted)
         self.assertIn("const SITE_ROOT=\"../../\";", compacted)
+        self.assertIn("form.action='../../search.html';", compacted)
 
         math_out = (self.docs / "CslibFrontier/A/Math.html").read_text()
         self.assertIn("mathjax-config.js", math_out)
@@ -1066,6 +1151,23 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             check_docs.trim_output()
         self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
         self.assertEqual((self.docs / "style.css").read_text(), css_once)
+
+    def test_compact_docgen_page_preserves_parent_dirs_in_search_form_action(self):
+        cases = (
+            ("api.html", "./", "./"),
+            ("CslibFrontier/A.html", "../", "../"),
+            ("CslibFrontier/A.html", ".././", "../"),
+            ("CslibFrontier/A/B/C.html", "../../../", "../../../"),
+            ("CslibFrontier/A/B/C.html", "../../.././", "../../../"),
+        )
+        for rel_page, raw_prefix, expected_prefix in cases:
+            raw = (
+                f'<button id="search_button" '
+                f"onclick=\"javascript: form.action='{raw_prefix}search.html';\">Search</button>"
+            )
+            once = check_docs.compact_docgen_page(rel_page, raw)
+            self.assertIn(f"form.action='{expected_prefix}search.html';", once, (rel_page, raw_prefix))
+            self.assertEqual(check_docs.compact_docgen_page(rel_page, once), once)
 
     def test_unbalanced_spans_fall_back_safely_and_trim_only_skips_check_output(self):
         raw = '<div><span class="fn">x</span></span></div>'

@@ -66,7 +66,7 @@ theorem eraseDupsByWithInput {γ α : Type} {encIn : γ ↪ List Bool} {encA : �
         split
         · omega
         · simp only [encList_append, encList_cons, encList_nil, List.append_nil,
-            List.length_append, length_frame]
+            List.length_append, length_delimit]
           omega⟩
   simpa only [← List.eraseDupsBy_eq_foldl] using hfold
 

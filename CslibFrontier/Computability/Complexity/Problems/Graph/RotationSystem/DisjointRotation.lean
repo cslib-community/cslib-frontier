@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGraph
+public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbitJoin
 import CslibFrontier.Foundations.GroupTheory.Perm.SumCycles
@@ -67,6 +68,26 @@ theorem rotate_disjointUnion {G H : Graph} (r : RotationSystem G) (s : RotationS
       disjointDartEquiv G H (Sum.map r.rotate s.rotate d) := by
   simp only [disjointUnion, Equiv.permCongr_apply, Equiv.symm_apply_apply,
     Equiv.sumCongr_apply]
+
+/-- The clockwise tail of a left dart is carried into the left block of the disjoint union. -/
+theorem sourceTail_disjointUnion_inl {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)
+    (d : Dart G) :
+    (r.disjointUnion s).sourceTail (disjointDartEquiv G H (.inl d)) =
+      (r.sourceTail d).map (fun e => disjointDartEquiv G H (.inl e)) := by
+  let e : Dart G ↪ Dart (G.disjointUnion H) :=
+    Function.Embedding.inl.trans (disjointDartEquiv G H).toEmbedding
+  exact r.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e
+    (fun x => (rotate_disjointUnion r s (.inl x)).symm) d
+
+/-- The clockwise tail of a right dart is carried into the right block of the disjoint union. -/
+theorem sourceTail_disjointUnion_inr {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)
+    (d : Dart H) :
+    (r.disjointUnion s).sourceTail (disjointDartEquiv G H (.inr d)) =
+      (s.sourceTail d).map (fun e => disjointDartEquiv G H (.inr e)) := by
+  let e : Dart H ↪ Dart (G.disjointUnion H) :=
+    Function.Embedding.inr.trans (disjointDartEquiv G H).toEmbedding
+  exact s.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e
+    (fun x => (rotate_disjointUnion r s (.inr x)).symm) d
 
 /-- The corresponding inverse-rotation face successor has the same source-block chirality. -/
 theorem faceNext_disjointUnion {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)

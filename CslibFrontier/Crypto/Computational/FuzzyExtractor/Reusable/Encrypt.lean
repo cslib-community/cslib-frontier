@@ -1246,7 +1246,7 @@ private theorem length_leakWordOf_le (m n l w t k : ℕ) (word : List Bool) (coi
     (r : Fin l → Bool) (request : List Bool) :
     (leakWordOf m n l w t k word coins (List.ofFn r) request).length ≤
       4 * (m * w) + 4 * (l * (n * w)) + 2 * (l * w) + l + 5 := by
-  simp only [leakWordOf, encPair_apply, List.length_append, length_frame, encBits_apply,
+  simp only [leakWordOf, encPair_apply, List.length_append, length_delimit, encBits_apply,
     replyWordOf, matrixRowsWord, cipherRowsWord, List.length_flatMap, BitString.length_lowBits,
     List.length_ofFn, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
   exact le_of_eq (by ring)

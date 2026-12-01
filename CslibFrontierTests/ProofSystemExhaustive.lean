@@ -46,14 +46,14 @@ noncomputable abbrev firstTrueSystem : ProofSystem (encPair encBool encBool) Fir
     (a₀ := (true, true)) rfl
 
 /-- Acceptance: the framed member `(true, false)` with `2 ^ 0` padding bits proves itself. -/
-example : firstTrueSystem (frame (encPair encBool encBool (true, false)) ++ [false]) =
+example : firstTrueSystem (delimit (encPair encBool encBool (true, false)) ++ [false]) =
     (true, false) := by
-  simpa using ProofSystem.exhaustive_frame_append_replicate (.pair .bool .bool)
+  simpa using ProofSystem.exhaustive_delimit_append_replicate (.pair .bool .bool)
     polyTime_firstTrue_verifier isVerifier_compl_firstTrue (a₀ := (true, true)) rfl
     (a := (true, false)) rfl
 
 /-- Fallback: the framed non-member `(false, false)` proves the default member `(true, true)`. -/
-example : firstTrueSystem (frame (encPair encBool encBool (false, false)) ++ [false]) =
+example : firstTrueSystem (delimit (encPair encBool encBool (false, false)) ++ [false]) =
     (true, true) :=
   ProofSystem.exhaustive_eq_of_notMem _ _ _ _ (by
     rw [ProofSystem.verifierInstance, undelimit_delimit_append, Decoder.decode_enc]

@@ -9,7 +9,9 @@ module
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CrossingParityColors
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
 import Mathlib.Data.Fin.VecNotation
@@ -112,6 +114,14 @@ private theorem crossingParity_of_embedding {K : Graph} {D : PolygonalDrawing K}
     (fun he => hne (congrArg Sigma.fst he).symm) w hw
     (openSegment_subset_segment ℝ _ _ hzt)
 
+private theorem rotation_genus_zero : rotation.NumericalGenusZero := by
+  have hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by decide
+  have check := RotationCertificate.verifyRotation_ofRotation rotation hG
+  have he : RotationCertificate.verifyEuler G (RotationCertificate.ofRotation rotation) =
+      true := by decide +kernel
+  rw [← RotationCertificate.decode_ofRotation rotation hG]
+  exact (RotationCertificate.verifyEuler_eq_true_iff check).mp he
+
 -- In an actual regular embedding, the subdivided arm has its own rank interval when
 -- the rotation is cut at the first direct edge.
 example : ∃ D : PolygonalDrawing G, D.HasRegularContacts ∧ D.Realizes rotation ∧
@@ -122,13 +132,8 @@ example : ∃ D : PolygonalDrawing G, D.HasRegularContacts ∧ D.Realizes rotati
           rotation.rotationDistance b₀ d ≤ rotation.rotationDistance b₀ b) := by
   classical
   have hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by decide
-  have genus : rotation.NumericalGenusZero := by
-    have check := RotationCertificate.verifyRotation_ofRotation rotation hG
-    have he : RotationCertificate.verifyEuler G (RotationCertificate.ofRotation rotation) =
-        true := by decide +kernel
-    rw [← RotationCertificate.decode_ofRotation rotation hG]
-    exact (RotationCertificate.verifyEuler_eq_true_iff check).mp he
-  obtain ⟨D, hD, hR⟩ := rotation.exists_polygonalDrawing hG genus
+  obtain ⟨D, hD, hR⟩ :=
+    rotation.exists_polygonalDrawing hG rotation_genus_zero
   have hreg := hD.hasRegularContacts (fun d => RotationSystem.vertex_mem hG d) (by decide)
   refine ⟨D, hreg, hR, ?_, ?_⟩
   · apply hreg.inverse_rotate_iff_not_inverse_rotate_of_three_paths hD.simple hR hG arms
@@ -181,9 +186,156 @@ private def spurArms (k : Fin 3) (i : Fin (armLength k + 1)) : Dart withSpurs :=
   ⟨Fin.castLE (by decide) (arms k i).1, (arms k i).2⟩
 
 private abbrev one : {w : ℕ // w ≠ 0} := ⟨1, by decide⟩
-private abbrev awayPair := (withSpurs.toSimpleGraph.induce {w | w ≠ 0}).induce {w | w ≠ one}
-private abbrev two : {w : {x : ℕ // x ≠ 0} // w ≠ one} := ⟨⟨2, by decide⟩, by decide⟩
+private abbrev awayPair := withSpurs.toSimpleGraph.induce {w | w ≠ 0 ∧ w ≠ 1}
+private abbrev two : {w : ℕ // w ≠ 0 ∧ w ≠ 1} := ⟨2, by decide⟩
 private abbrev armComponent := awayPair.connectedComponentMk two
+
+private theorem two_connected_of_three_pairwise_adjacent (J : Graph)
+    (hsize : J.vertices.toFinset.card = 3)
+    (hadj : ∀ u v : {w // w ∈ J.vertices}, u ≠ v → J.induced.Adj u v) :
+    J.induced.IsVertexConnected 2 := by
+  have complete : J.induced = SimpleGraph.completeGraph {w // w ∈ J.vertices} := by
+    ext u v
+    exact ⟨fun h => h.ne, hadj u v⟩
+  rw [complete]
+  have hn : (2 : ℕ∞) < ENat.card {w // w ∈ J.vertices} := by
+    rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype,
+      hsize]
+    decide
+  refine ⟨hn, fun X hX => ?_⟩
+  have : Nonempty ↥(Xᶜ) :=
+    (Set.ne_empty_iff_nonempty.mp fun h =>
+      lt_irrefl _ ((Set.encard_univ _ ▸ Set.compl_empty_iff.mp h ▸ hX).trans hn)).to_subtype
+  rw [SimpleGraph.induce_top]
+  exact ⟨SimpleGraph.preconnected_top⟩
+
+private theorem two_connected : G.induced.IsVertexConnected 2 :=
+  two_connected_of_three_pairwise_adjacent G (by decide) (by decide +kernel)
+
+-- The subdivided arm also forms an interval at terminal 1, cut at a direct edge.
+example :
+    let K := G.toSimpleGraph.induce {w | w ≠ 0 ∧ w ≠ 1}
+    let C := K.connectedComponentMk two
+    let edges := G.separatorSideEdges 0 1 (G.separatorComponentVertices 0 1 C)
+    ∃ a b : Dart G, a.vertex = 1 ∧ b.vertex = 1 ∧ a.1 ∈ edges ∧ b.1 ∈ edges ∧
+      ∀ d : Dart G, d.vertex = 1 → (d.1 ∈ edges ↔
+        rotation.rotationDistance b₁ a ≤ rotation.rotationDistance b₁ d ∧
+          rotation.rotationDistance b₁ d ≤ rotation.rotationDistance b₁ b) := by
+  intro K C edges
+  have hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by decide
+  obtain ⟨D, hD, hR⟩ := rotation.exists_polygonalDrawing hG rotation_genus_zero
+  have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
+  have heven : D.EvenCrossings (· = 1) := fun _ _ hne _ => crossingParity_of_embedding hD hne
+  have houtside : b₁.1 ∉ edges := by
+    intro he
+    rcases (mem_separatorSideEdges_component C hG b₁.1).mp he with h | h
+    · obtain ⟨x, _, hx⟩ := ((mem_separatorComponentVertices C _).mp h).2
+      exact x.property.1 hx
+    · obtain ⟨x, _, hx⟩ := ((mem_separatorComponentVertices C _).mp h).2
+      exact x.property.2 hx
+  have hinside : a₁.1 ∈ edges := by
+    apply (mem_separatorSideEdges_component C hG a₁.1).mpr
+    left
+    exact (mem_separatorComponentVertices C _).mpr ⟨by decide, ⟨two, rfl, rfl⟩⟩
+  exact hreg.exists_separatorSide_rank_interval hD.simple hR hD.vertices_injective hG heven
+    two_connected (by decide) (by decide) (by decide) (Or.inr rfl) rfl C b₁ a₁ rfl rfl
+    houtside hinside
+
+private abbrev parallelSideGraph : Graph :=
+  ⟨[0, 1, 2], [(0, 2), (2, 1), (0, 1), (0, 1), (2, 1)]⟩
+
+private abbrev parallelSideCertificate : RotationCertificate :=
+  ⟨[4, 2, 8, 7, 6, 9, 0, 5, 1, 3]⟩
+
+private theorem parallel_side_rotation_check :
+    RotationCertificate.verifyRotation parallelSideGraph parallelSideCertificate = true := by
+  decide
+
+private noncomputable def parallelSideRotation : RotationSystem parallelSideGraph :=
+  RotationCertificate.decode _ _ parallel_side_rotation_check
+
+private abbrev parallelSideDrawingGraph : Graph := ⟨[0, 1, 2], [(0, 1), (2, 1), (2, 1)]⟩
+
+-- Both parallel darts survive in the lifted list, with the original order cut at
+-- a different outside dart.
+example :
+    let o : Dart parallelSideGraph := (3, true)
+    let K := parallelSideGraph.toSimpleGraph.induce {w | w ≠ 0 ∧ w ≠ 1}
+    let C := K.connectedComponentMk two
+    let edges := parallelSideGraph.separatorSideEdges 0 1
+      (parallelSideGraph.separatorComponentVertices 0 1 C)
+    ∃ (A : PolygonalDrawing parallelSideDrawingGraph) (s : RotationSystem parallelSideDrawingGraph)
+      (lift : Dart parallelSideDrawingGraph ↪ Dart parallelSideGraph),
+      A.Realizes s ∧ lift (1, true) = (1, true) ∧ lift (2, true) = (4, true) ∧
+        (s.sourceTail (0, true)).map lift =
+          (parallelSideRotation.sourceTail o).filter
+            (fun d => decide (d.1 ∈ edges)) := by
+  intro o K C edges
+  have hG : ∀ v ∈ parallelSideGraph.incidenceVertices, v ∈ parallelSideGraph.vertices := by decide
+  have hplanar : parallelSideRotation.NumericalGenusZero :=
+    (RotationCertificate.verifyEuler_eq_true_iff parallel_side_rotation_check).mp (by decide)
+  obtain ⟨D, hD, hR⟩ := parallelSideRotation.exists_polygonalDrawing hG hplanar
+  have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
+  have heven : D.EvenCrossings (· = 1) := fun _ _ hne _ => crossingParity_of_embedding hD hne
+  have hconn : parallelSideGraph.induced.IsVertexConnected 2 :=
+    two_connected_of_three_pairwise_adjacent parallelSideGraph (by decide) (by decide +kernel)
+  let S := parallelSideGraph.separatorComponentVertices 0 1 C
+  have hzero : (0 : ℕ) ∉ S := by
+    intro h
+    obtain ⟨a, _, ha⟩ := ((mem_separatorComponentVertices C _).mp h).2
+    exact a.property.1 ha
+  have hone : (1 : ℕ) ∉ S := by
+    intro h
+    obtain ⟨a, _, ha⟩ := ((mem_separatorComponentVertices C _).mp h).2
+    exact a.property.2 ha
+  have outside (e : Fin parallelSideGraph.edges.length)
+      (ha : Dart.vertex (G := parallelSideGraph) (e, false) = 0)
+      (hb : Dart.vertex (G := parallelSideGraph) (e, true) = 1) : e ∉ edges := by
+    intro h
+    rcases (mem_separatorSideEdges_component C hG e).mp h with h | h
+    · exact hzero (ha ▸ h)
+    · exact hone (hb ▸ h)
+  have htwo : (2 : ℕ) ∈ S :=
+    (mem_separatorComponentVertices C _).mpr
+      ⟨by decide, ⟨two, rfl, rfl⟩⟩
+  have inside (e : Fin parallelSideGraph.edges.length)
+      (ha : Dart.vertex (G := parallelSideGraph) (e, false) = 2) : e ∈ edges :=
+    (mem_separatorSideEdges_component C hG e).mpr (.inl (ha.symm ▸ htwo))
+  let index : Fin parallelSideDrawingGraph.edges.length ↪ Fin parallelSideGraph.edges.length :=
+    ⟨![2, 1, 4], by decide⟩
+  let lift : Dart parallelSideDrawingGraph ↪ Dart parallelSideGraph :=
+    index.prodMap (Function.Embedding.refl Bool)
+  have hend : ∀ i b, Dart.vertex (G := parallelSideGraph) (index i, b) =
+      Dart.vertex (G := parallelSideDrawingGraph) (i, b) := by decide
+  let A := D.subdrawing index id hend
+  have hdir (d : Dart parallelSideDrawingGraph) : A.direction d = D.direction (lift d) := rfl
+  have hinj (a b : Dart parallelSideDrawingGraph) (hv : a.vertex = b.vertex)
+      (h : A.direction a = A.direction b) : a = b :=
+    lift.injective (hD.directions_injective _ _ ((hend a.1 a.2).trans
+      (hv.trans (hend b.1 b.2).symm)) ((hdir a).symm.trans (h.trans (hdir b))))
+  let s := A.rotationOfDirections hinj
+  have hA : A.Realizes s := A.realizes_rotationOfDirections
+    (fun d => hD.germ_ne_zero (lift d)) hinj
+  refine ⟨A, s, lift, hA, rfl, rfl, ?_⟩
+  apply hreg.separatorSide_tail_eq hD.simple hR hD.vertices_injective hG heven hconn
+    one (by decide) (by decide) C hA lift (fun d => ⟨hend d.1 d.2, hdir d⟩)
+    (0, true) o (Or.inr rfl) rfl rfl (outside 3 rfl rfl)
+  intro d
+  have originalDarts : ∀ a : Dart parallelSideGraph, a.vertex = 1 →
+      a = (1, true) ∨ a = (2, true) ∨ a = (3, true) ∨ a = (4, true) := by decide
+  have smallerDarts : ∀ a : Dart parallelSideDrawingGraph, a.vertex = 1 → a ≠ (0, true) →
+      a = (1, true) ∨ a = (2, true) := by decide
+  constructor
+  · rintro ⟨hd, hm⟩
+    rcases originalDarts d hd with rfl | rfl | rfl | rfl
+    · exact ⟨(1, true), rfl, by decide, rfl⟩
+    · exact (outside 2 rfl rfl hm).elim
+    · exact (outside 3 rfl rfl hm).elim
+    · exact ⟨(2, true), rfl, by decide, rfl⟩
+  · rintro ⟨a, ha, hne, rfl⟩
+    rcases smallerDarts a ha hne with rfl | rfl
+    · exact ⟨rfl, inside 1 rfl⟩
+    · exact ⟨rfl, inside 4 rfl⟩
 
 private def spurComponents (k : Fin 3) : Option awayPair.ConnectedComponent :=
   if k = 0 then some armComponent else none
@@ -217,15 +369,14 @@ example :
   have heven : D.EvenCrossings (fun w => w = 0 ∨ w = 1) :=
     fun _ _ hne _ => crossingParity_of_embedding hD hne
   apply hreg.mergeSort_eq_reverse_of_separating_components hD.simple hR hG heven
-    one (Or.inl rfl) (Or.inr rfl) first last (by decide) (by decide) (by decide)
+    (by decide) (Or.inl rfl) (Or.inr rfl) first last (by decide) (by decide) (by decide)
     spurComponents _ _ 0 [1, 2] (by decide)
   · intro i j C hi hj
     have eqZero {k : Fin 3} (h : spurComponents k = some C) : k = 0 := by
       by_contra hne
       simp [spurComponents, hne] at h
     exact (eqZero hi).trans (eqZero hj).symm
-  · have hin : (2 : ℕ) ∈ Subtype.val '' (Subtype.val '' armComponent.supp) :=
-      ⟨two.val, ⟨two, rfl, rfl⟩, rfl⟩
+  · have hin : (2 : ℕ) ∈ Subtype.val '' armComponent.supp := ⟨two, rfl, rfl⟩
     intro k
     fin_cases k
     · exact ⟨hin, hin⟩

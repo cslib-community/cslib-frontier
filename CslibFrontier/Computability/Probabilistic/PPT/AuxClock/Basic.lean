@@ -31,8 +31,8 @@ variable {Operation α β : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {output : β ↪ List Bool}
 
 /-- **Closed uniform strict PPT clocked in the primary input.** One finite fair-coin machine runs
-on the pair encoding `encPair input encBits (a, z) = frame (input a) ++ z`, clocked by a polynomial
-`c * ((input a).length + 1) ^ d` in the primary input length `(input a).length` alone. -/
+on the pair encoding `encPair input encBits (a, z) = delimit (input a) ++ z`, clocked by a
+polynomial `c * ((input a).length + 1) ^ d` in the primary input length `(input a).length` alone. -/
 def IsPPTWithAux {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
     (program : α → List Bool → ProbComp β) : Prop :=
   ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : Turing.MultiTapePTM k Bool State)
@@ -41,7 +41,7 @@ def IsPPTWithAux {α β : Type} (input : α ↪ List Bool) (output : β ↪ List
         (encPair input encBits (a, z)))
 
 /-- **Oracle uniform strict PPT clocked in the primary input.** One finite oracle fair-coin machine
-runs on `encPair input encBits (a, z) = frame (input a) ++ z`, clocked by a polynomial
+runs on `encPair input encBits (a, z) = delimit (input a) ++ z`, clocked by a polynomial
 `c * ((input a).length + 1) ^ d` in `(input a).length` alone, preserving the full joint output and
 external oracle state for every stateful handler. -/
 def IsOraclePPTWithAux {Operation α β : Type} [DecidableEq Operation]

@@ -1080,7 +1080,7 @@ theorem computableInPolyTime_cramerShoupDecryptOpt
 
 /-- The secret key word of `cramerShoupKeyGenProb`: the framed hash key, then the exponents. -/
 private theorem encPair_encCramerShoupSK (hk : List Bool) (sk : CramerShoupSK ℕ) :
-    encPair encBits encCramerShoupSK (hk, sk) = frame hk ++ encCramerShoupSK sk :=
+    encPair encBits encCramerShoupSK (hk, sk) = delimit hk ++ encCramerShoupSK sk :=
   rfl
 
 /-- `cca2ADPhase1Oracle` for `cramerShoupADDecryptOpt` on a generated secret key word agrees with
