@@ -258,14 +258,14 @@ end MignotteParams
   (s : ZMod (params.modulus i))
 
 private def liftSharesToNat {n : ℕ} (m : Fin n → ℕ) (T : Finset (Fin n))
-    (σ : (i : T) → ZMod (m i.1)) (i : Fin n) : ℕ :=
+    (σ : (i : T) → ZMod (m i.val)) (i : Fin n) : ℕ :=
   open scoped Classical in
   if h : i ∈ T then (σ ⟨i, h⟩).val else 0
 
 private theorem chineseRemainderOfFinset_unique {n : ℕ} {m : Fin n → ℕ}
     (hmCop : Pairwise (Nat.Coprime on m)) (T : Finset (Fin n))
-    (hmPos : ∀ i, 0 < m i) (s : ℕ) (σ : (i : T) → ZMod (m i.1))
-    (hs : s < ∏ i ∈ T, m i) (hmod : ∀ i : T, s ≡ (σ i).val [MOD m i.1]) :
+    (hmPos : ∀ i, 0 < m i) (s : ℕ) (σ : (i : T) → ZMod (m i.val))
+    (hs : s < ∏ i ∈ T, m i) (hmod : ∀ i : T, s ≡ (σ i).val [MOD m i.val]) :
     (Nat.chineseRemainderOfFinset (liftSharesToNat m T σ) m T
       (fun i _ => (hmPos i).ne') (hmCop.set_pairwise _)).val = s := by
   classical
@@ -287,23 +287,23 @@ private theorem chineseRemainderOfFinset_unique {n : ℕ} {m : Fin n → ℕ}
       have hcrt' := crt.prop i hiT
       simp only [liftSharesToNat, hiT, dite_true] at hcrt'
       exact hs'.trans hcrt'.symm
-    have hlMod := (Nat.modEq_list_map_prod_iff hlCop).2 hsub
+    have hlMod := (Nat.modEq_list_map_prod_iff hlCop).mpr hsub
     rw [hprod] at hlMod
     exact hlMod
   exact (hmodEq.eq_of_lt_of_lt hs hltCrt).symm
 
 /-- Reconstruct a secret from coalition `T`'s Mignotte shares via CRT. -/
 noncomputable def mignotteReconstruct {n : ℕ} (params : MignotteParams n)
-    (T : Finset (Fin n)) (σ : (i : T) → ZMod (params.modulus i.1)) : ℕ :=
+    (T : Finset (Fin n)) (σ : (i : T) → ZMod (params.modulus i.val)) : ℕ :=
   (Nat.chineseRemainderOfFinset (liftSharesToNat params.modulus T σ) params.modulus T
     (fun i _ => (params.modulus_pos i).ne') (params.modulus_coprime.set_pairwise _)).val
 
 /-- For any coalition `T` whose modulus product exceeds `s`, `mignotteReconstruct` recovers `s`. -/
 theorem mignotteReconstruct_eq_of_lt {n : ℕ} (params : MignotteParams n)
     (T : Finset (Fin n)) (s : ℕ) (hs : s < ∏ i ∈ T, params.modulus i) :
-    mignotteReconstruct params T (fun i => mignotteShare params s i.1) = s := by
+    mignotteReconstruct params T (fun i => mignotteShare params s i.val) = s := by
   refine chineseRemainderOfFinset_unique params.modulus_coprime T params.modulus_pos s
-    (fun i => mignotteShare params s i.1) hs fun i => ?_
+    (fun i => mignotteShare params s i.val) hs fun i => ?_
   simp [mignotteShare, ZMod.val_natCast, Nat.ModEq]
 
 /-- **Mignotte CRT Reconstruction**: any authorized coalition `T` (`params.threshold ≤ T.card`)
@@ -311,7 +311,7 @@ uniquely reconstructs any secret `s < params.botProd`. -/
 theorem mignotteReconstruct_mignotteShare {n : ℕ} (params : MignotteParams n)
     (T : Finset (Fin n)) (hT : params.threshold ≤ T.card)
     (s : ℕ) (hs : s < params.botProd) :
-    mignotteReconstruct params T (fun i => mignotteShare params s i.1) = s := by
+    mignotteReconstruct params T (fun i => mignotteShare params s i.val) = s := by
   have hprod : params.botProd ≤ ∏ i ∈ T, params.modulus i :=
     botProd_le_prod params.modulus_pos params.modulus_strictMono params.threshold_le hT
   exact mignotteReconstruct_eq_of_lt params T s (lt_of_lt_of_le hs hprod)
@@ -420,14 +420,14 @@ theorem asmuthBloomLift_lt_botProd {n : ℕ} (params : AsmuthBloomParams n)
 uniform randomness `α : Fin params.liftBound`. -/
 noncomputable def asmuthBloomShareDist {n : ℕ} (params : AsmuthBloomParams n)
     (U : Finset (Fin n)) (s : ZMod params.secretMod) :
-    PMF ((i : U) → ZMod (params.modulus i.1)) :=
+    PMF ((i : U) → ZMod (params.modulus i.val)) :=
   (PMF.uniformOfFintype (Fin params.liftBound)).map
-    (fun α i => asmuthBloomShare params s α i.1)
+    (fun α i => asmuthBloomShare params s α i.val)
 
 /-- Reconstruct a secret modulo `params.secretMod` from coalition `T`'s Asmuth–Bloom shares via
 CRT. -/
 noncomputable def asmuthBloomReconstruct {n : ℕ} (params : AsmuthBloomParams n)
-    (T : Finset (Fin n)) (σ : (i : T) → ZMod (params.modulus i.1)) :
+    (T : Finset (Fin n)) (σ : (i : T) → ZMod (params.modulus i.val)) :
     ZMod params.secretMod :=
   ((Nat.chineseRemainderOfFinset (liftSharesToNat params.modulus T σ) params.modulus T
     (fun i _ => (params.modulus_pos i).ne')
@@ -437,10 +437,10 @@ noncomputable def asmuthBloomReconstruct {n : ℕ} (params : AsmuthBloomParams n
 `(y : ZMod params.secretMod)`. -/
 theorem asmuthBloomReconstruct_of_lt {n : ℕ} (params : AsmuthBloomParams n)
     (T : Finset (Fin n)) (y : ℕ) (hy : y < ∏ i ∈ T, params.modulus i) :
-    asmuthBloomReconstruct params T (fun i => (y : ZMod (params.modulus i.1))) =
+    asmuthBloomReconstruct params T (fun i => (y : ZMod (params.modulus i.val))) =
       (y : ZMod params.secretMod) := by
   have hcrt := chineseRemainderOfFinset_unique params.modulus_coprime T params.modulus_pos y
-    (fun i => (y : ZMod (params.modulus i.1))) hy fun i => by
+    (fun i => (y : ZMod (params.modulus i.val))) hy fun i => by
       simp [ZMod.val_natCast, Nat.ModEq]
   rw [asmuthBloomReconstruct, hcrt]
 
@@ -449,7 +449,7 @@ deterministically reconstructs `s`. -/
 theorem asmuthBloomReconstruct_asmuthBloomShare {n : ℕ} (params : AsmuthBloomParams n)
     (T : Finset (Fin n)) (hT : params.threshold ≤ T.card)
     (s : ZMod params.secretMod) (α : Fin params.liftBound) :
-    asmuthBloomReconstruct params T (fun i => asmuthBloomShare params s α i.1) = s := by
+    asmuthBloomReconstruct params T (fun i => asmuthBloomShare params s α i.val) = s := by
   have hprod : params.botProd ≤ ∏ i ∈ T, params.modulus i :=
     botProd_le_prod params.modulus_pos params.modulus_strictMono params.threshold_le hT
   have hlt := lt_of_lt_of_le (asmuthBloomLift_lt_botProd params s α) hprod
@@ -464,12 +464,12 @@ theorem asmuthBloomReconstruct_add_of_lt {n : ℕ} (params : AsmuthBloomParams n
     (hlt : asmuthBloomLift params s₁ α₁ + asmuthBloomLift params s₂ α₂ <
       ∏ i ∈ T, params.modulus i) :
     asmuthBloomReconstruct params T
-        (fun i => asmuthBloomShare params s₁ α₁ i.1 + asmuthBloomShare params s₂ α₂ i.1) =
+        (fun i => asmuthBloomShare params s₁ α₁ i.val + asmuthBloomShare params s₂ α₂ i.val) =
       s₁ + s₂ := by
   have hcongr :
-      (fun i : T => asmuthBloomShare params s₁ α₁ i.1 + asmuthBloomShare params s₂ α₂ i.1) =
+      (fun i : T => asmuthBloomShare params s₁ α₁ i.val + asmuthBloomShare params s₂ α₂ i.val) =
         fun i : T => ((asmuthBloomLift params s₁ α₁ + asmuthBloomLift params s₂ α₂ : ℕ) :
-          ZMod (params.modulus i.1)) := by
+          ZMod (params.modulus i.val)) := by
     ext i
     simp [asmuthBloomShare, Nat.cast_add]
   rw [hcongr, asmuthBloomReconstruct_of_lt params T _ hlt, Nat.cast_add,
@@ -482,7 +482,7 @@ theorem asmuthBloomReconstruct_add {n : ℕ} (params : AsmuthBloomParams n)
     (s₁ s₂ : ZMod params.secretMod) (α₁ α₂ : Fin params.liftBound)
     (hlt : asmuthBloomLift params s₁ α₁ + asmuthBloomLift params s₂ α₂ < params.botProd) :
     asmuthBloomReconstruct params T
-        (fun i => asmuthBloomShare params s₁ α₁ i.1 + asmuthBloomShare params s₂ α₂ i.1) =
+        (fun i => asmuthBloomShare params s₁ α₁ i.val + asmuthBloomShare params s₂ α₂ i.val) =
       s₁ + s₂ :=
   asmuthBloomReconstruct_add_of_lt params T s₁ s₂ α₁ α₂
     (lt_of_lt_of_le hlt
@@ -579,7 +579,7 @@ private theorem filter_card_residueMap_eq {A M p : ℕ} [NeZero M]
         simpa using h.symm
       · rintro ⟨k', rfl, rfl⟩
         exact (Equiv.ofBijective _ (residueMap_bijective hcop s)).apply_symm_apply z
-    rw [heq, Finset.card_image_of_injective _ (fun a b h => (Prod.mk.inj h).1), Finset.card_univ,
+    rw [heq, Finset.card_image_of_injective _ (fun a b h => (Prod.mk.inj h).left), Finset.card_univ,
       Fintype.card_fin]
   have hright :
       #{t : Fin r | residueMap M p s (e (Sum.inr t)).val = z} =
@@ -591,7 +591,7 @@ private theorem filter_card_residueMap_eq {A M p : ℕ} [NeZero M]
       residueMap_tail_inj hcop s
     by_cases hz : z ∈ tailSet
     · simp only [hz, ite_true]
-      rcases Finset.mem_image.1 hz with ⟨t₀, _, ht₀⟩
+      rcases Finset.mem_image.mp hz with ⟨t₀, _, ht₀⟩
       rw [Finset.card_eq_one]
       refine ⟨t₀, ?_⟩
       ext t
@@ -603,7 +603,7 @@ private theorem filter_card_residueMap_eq {A M p : ℕ} [NeZero M]
         exact ht₀
     · simp only [hz, ite_false, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
       intro t _ h
-      exact hz (Finset.mem_image.2 ⟨t, Finset.mem_univ t, h⟩)
+      exact hz (Finset.mem_image.mpr ⟨t, Finset.mem_univ t, h⟩)
   rw [hleft, hright]
 
 private theorem dist_residueDist_le_min {A M p : ℕ} [NeZero A] [NeZero M]
@@ -654,10 +654,10 @@ private theorem dist_residueDist_le_min {A M p : ℕ} [NeZero A] [NeZero M]
     rw [hp_toReal s₁ T₁ rfl z, hp_toReal s₂ T₂ rfl z]
     by_cases hz₁ : z ∈ T₁ <;> by_cases hz₂ : z ∈ T₂
     · simp [Finset.mem_symmDiff, hz₁, hz₂]
-    · have hmem : z ∈ symmDiff T₁ T₂ := Finset.mem_symmDiff.2 (Or.inl ⟨hz₁, hz₂⟩)
+    · have hmem : z ∈ symmDiff T₁ T₂ := Finset.mem_symmDiff.mpr (Or.inl ⟨hz₁, hz₂⟩)
       simp only [hmem, hz₁, hz₂, ite_true, ite_false, add_zero]
       rw [← sub_div, add_sub_cancel_left, abs_div, abs_one, abs_of_pos hApos]
-    · have hmem : z ∈ symmDiff T₁ T₂ := Finset.mem_symmDiff.2 (Or.inr ⟨hz₂, hz₁⟩)
+    · have hmem : z ∈ symmDiff T₁ T₂ := Finset.mem_symmDiff.mpr (Or.inr ⟨hz₂, hz₁⟩)
       simp only [hmem, hz₁, hz₂, ite_true, ite_false, add_zero]
       rw [← sub_div, sub_add_cancel_left, neg_div, abs_neg, abs_div, abs_one, abs_of_pos hApos]
     · simp [Finset.mem_symmDiff, hz₁, hz₂]
@@ -713,8 +713,8 @@ theorem asmuthBloom_dist_le_min {n : ℕ} (params : AsmuthBloomParams n) (U : Fi
   have hMpos : 0 < M_U := Finset.prod_pos fun i _ => params.modulus_pos i
   have : NeZero M_U := ⟨hMpos.ne'⟩
   have hcop : Nat.Coprime params.secretMod M_U :=
-    Nat.coprime_prod_right_iff.2 fun i _ => params.secretMod_coprime i
-  let post : ZMod M_U → ((i : U) → ZMod (params.modulus i.1)) :=
+    Nat.coprime_prod_right_iff.mpr fun i _ => params.secretMod_coprime i
+  let post : ZMod M_U → ((i : U) → ZMod (params.modulus i.val)) :=
     fun z i => ZMod.cast z
   have hfactor (s : ZMod params.secretMod) :
       asmuthBloomShareDist params U s =
@@ -726,7 +726,7 @@ theorem asmuthBloom_dist_le_min {n : ℕ} (params : AsmuthBloomParams n) (U : Fi
     funext α
     ext i
     simp only [Function.comp_apply, post, residueMap, asmuthBloomShare, asmuthBloomLift]
-    exact (ZMod.cast_natCast (Finset.dvd_prod_of_mem _ i.2) _).symm
+    exact (ZMod.cast_natCast (Finset.dvd_prod_of_mem _ i.property) _).symm
   rw [hfactor s₁, hfactor s₂]
   exact (Cslib.Probability.PMF.dist_map_le _ _ post).trans
     (dist_residueDist_le_min hcop s₁.val s₂.val)
@@ -753,7 +753,7 @@ theorem asmuthBloomShareDist_eq_of_dvd {n : ℕ} (params : AsmuthBloomParams n) 
   dsimp only at hle
   rw [hmod] at hle
   simp only [Nat.cast_zero, zero_div] at hle
-  exact dist_eq_zero.1 (le_antisymm hle dist_nonneg)
+  exact dist_eq_zero.mp (le_antisymm hle dist_nonneg)
 
 /-- When `(params.liftBound % M_U) ≤ 1`, the statistical distance between any two secrets on `U` is
 at most `1 / params.liftBound`. -/

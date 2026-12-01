@@ -55,11 +55,11 @@ open scoped Cslib.Probability.PMF
 theorem mignotte23_bounds : mignotte23.topProd = 11 ∧ mignotte23.botProd = 35 := by decide
 
 theorem mignotte23_reconstruct_01 :
-    mignotteReconstruct mignotte23 {0, 1} (fun i => mignotteShare mignotte23 23 i.1) = 23 :=
+    mignotteReconstruct mignotte23 {0, 1} (fun i => mignotteShare mignotte23 23 i.val) = 23 :=
   mignotteReconstruct_mignotteShare mignotte23 {0, 1} (by decide) 23 (by decide)
 
 theorem mignotte23_reconstruct_12 :
-    mignotteReconstruct mignotte23 {1, 2} (fun i => mignotteShare mignotte23 34 i.1) = 34 :=
+    mignotteReconstruct mignotte23 {1, 2} (fun i => mignotteShare mignotte23 34 i.val) = 34 :=
   mignotteReconstruct_mignotteShare mignotte23 {1, 2} (by decide) 34 (by decide)
 
 /-! ### `(2, 3)` Asmuth–Bloom (`p = 3`, `m = [5, 7, 11]`) -/
@@ -84,14 +84,14 @@ theorem ab23_params : ab23.topProd = 11 ∧ ab23.botProd = 35 ∧ ab23.liftBound
   decide
 
 theorem ab23_reconstruct_02 (s : ZMod ab23.secretMod) (α : Fin ab23.liftBound) :
-    asmuthBloomReconstruct ab23 {0, 2} (fun i => asmuthBloomShare ab23 s α i.1) = s :=
+    asmuthBloomReconstruct ab23 {0, 2} (fun i => asmuthBloomShare ab23 s α i.val) = s :=
   asmuthBloomReconstruct_asmuthBloomShare ab23 {0, 2} (by decide) s α
 
 theorem ab23_additive_hom :
     let α₁ : Fin ab23.liftBound := ⟨3, by decide⟩
     let α₂ : Fin ab23.liftBound := ⟨4, by decide⟩
     asmuthBloomReconstruct ab23 {0, 1}
-        (fun i => asmuthBloomShare ab23 1 α₁ i.1 + asmuthBloomShare ab23 2 α₂ i.1) =
+        (fun i => asmuthBloomShare ab23 1 α₁ i.val + asmuthBloomShare ab23 2 α₂ i.val) =
       (0 : ZMod ab23.secretMod) := by
   have hsum :
       asmuthBloomLift ab23 1 ⟨3, by decide⟩ + asmuthBloomLift ab23 2 ⟨4, by decide⟩ <
@@ -149,7 +149,7 @@ theorem ab34_params : ab34.topProd = 323 ∧ ab34.botProd = 2431 ∧ ab34.liftBo
   decide
 
 theorem ab34_reconstruct_123 (s : ZMod ab34.secretMod) (α : Fin ab34.liftBound) :
-    asmuthBloomReconstruct ab34 {1, 2, 3} (fun i => asmuthBloomShare ab34 s α i.1) = s :=
+    asmuthBloomReconstruct ab34 {1, 2, 3} (fun i => asmuthBloomShare ab34 s α i.val) = s :=
   asmuthBloomReconstruct_asmuthBloomShare ab34 {1, 2, 3} (by decide) s α
 
 theorem ab34_privacy_pair23_le (s₁ s₂ : ZMod ab34.secretMod) :
@@ -166,7 +166,8 @@ theorem ab34_privacy_pair23_le (s₁ s₂ : ZMod ab34.secretMod) :
     decide
   have hA : ab34.liftBound = 810 := by decide
   rw [hmin, hA] at h1
-  exact ⟨by exact_mod_cast h1, (asmuthBloom_dist_le_half_of_lt ab34 {2, 3} (by decide) s₁ s₂).2⟩
+  exact ⟨by exact_mod_cast h1,
+    (asmuthBloom_dist_le_half_of_lt ab34 {2, 3} (by decide) s₁ s₂).right⟩
 
 /-! ### Negative witnesses -/
 
@@ -181,8 +182,8 @@ theorem mignotte23_single_share_leaks :
 theorem mignotte23_under_threshold_ambiguous :
     (11 < 12 ∧ 12 < mignotte23.botProd) ∧
       (11 < 17 ∧ 17 < mignotte23.botProd) ∧
-      (fun i : ({0} : Finset (Fin 3)) => mignotteShare mignotte23 12 i.1) =
-        fun i : ({0} : Finset (Fin 3)) => mignotteShare mignotte23 17 i.1 := by
+      (fun i : ({0} : Finset (Fin 3)) => mignotteShare mignotte23 12 i.val) =
+        fun i : ({0} : Finset (Fin 3)) => mignotteShare mignotte23 17 i.val := by
   refine ⟨by decide, by decide, ?_⟩
   ext ⟨i, hi⟩
   have hi0 : i = 0 := by simpa using hi
@@ -194,9 +195,9 @@ theorem mignotte23_under_threshold_ambiguous :
 (`α = 1`). -/
 theorem ab23_under_threshold_ambiguous :
     (fun i : ({0} : Finset (Fin 3)) =>
-        asmuthBloomShare ab23 0 ⟨0, by decide⟩ i.1) =
+        asmuthBloomShare ab23 0 ⟨0, by decide⟩ i.val) =
       fun i : ({0} : Finset (Fin 3)) =>
-        asmuthBloomShare ab23 2 ⟨1, by decide⟩ i.1 := by
+        asmuthBloomShare ab23 2 ⟨1, by decide⟩ i.val := by
   ext ⟨i, hi⟩
   have hi0 : i = 0 := by simpa using hi
   subst hi0
