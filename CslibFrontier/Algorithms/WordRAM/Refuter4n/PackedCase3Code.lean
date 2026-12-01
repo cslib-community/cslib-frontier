@@ -369,12 +369,7 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
     exec_pairLookupCode (b := b) (N := N) (E := E) (n := n) (k := P.pairs.length)
       c3Found x hb hN hE hn hv hpN rfl h4 h8 haddr hI hpar
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₃.regs i = x.regs i :=
-    fun i hi hL => r₃ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
+    pairLookup_frame (by decide) r₃
   have hI₃ : Stored ⟨b, N, E, n⟩ P x₃.mem := by rw [m₃]; exact hI
   have hkeep : ∀ (y : Data 32), y.mem = x₃.mem →
       (∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = x.regs i) →
@@ -407,10 +402,7 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
     b₃ hpN hw (haddr.of_le (by omega)) hI₃
     hP.gateRows_length hP.eqnRows_length hgates heq
   have K₄ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₄.regs i = x.regs i :=
-    fun i hi hL => (r₄ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₃ i hi hL)
+    fun i hi hL => (childrenCode_frame (by decide) r₄ i hi hL).trans (K₃ i hi hL)
   obtain ⟨x₅, e₅, m₅, d₅, r₅⟩ : ∃ y, ExecWithin w (ram[ dC ← Reg.argN + Reg.numE ] :
       Code .standard 32) x₄ y 1 ∧ y.mem = x₄.mem ∧ y.regs dC = N + E ∧
       ∀ i : Fin 32, i ≠ dC → y.regs i = x₄.regs i := by
@@ -520,11 +512,7 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
       haddrL (by rw [m₆]; exact hI₅) hP
     dsimp only [Layout.pairAddr, Nat.add_zero] at e₇ I₇ f₇
     have K₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₇.regs i = x.regs i :=
-      fun i hi hL => (r₇ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₆ i hi hL)
+      fun i hi hL => (restrictCode_frame (by decide) r₇ i hi hL).trans (K₆ i hi hL)
     have ht₇ : x₇.regs Reg.tmp₁ = N + e :=
       (r₇ Reg.tmp₁ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans t₆
@@ -541,13 +529,7 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
           (!((pairCand p Q).fstBias ^^ (pairCand p Q).sndBias)).toNat) (.inr e) := by
       simp only [pApplyStep, pPartnersShareChild, hpf, hLp, pPartnersShareChildStep]
     have Ky : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = x.regs i :=
-      fun i hi hL => (ry i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₇ i hi hL)
+      fun i hi hL => (deleteConstraintCode_frame (by decide) ry i hi hL).trans (K₇ i hi hL)
     refine ⟨y, (hpre (ExecWithin.branch_neg hc₁ (ExecWithin.branch_neg hc₂ (e₆.seq
       (e₇.seq ey))))).mono ?_, by rw [hpd]; exact Iy,
       (Ky Reg.base (by decide) (by decide)).trans hb,
