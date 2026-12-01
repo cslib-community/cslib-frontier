@@ -97,8 +97,8 @@ theorem tailMatrix_mem (x y : ZMod P) :
     tailMatrix B n τ x y ∈ Set.Icc 0 (entryCap HP * rate n) := by
   have hn := (rate_pos n).le
   have hcap := one_le_entryCap HP
-  have h0 := (HierarchyBase.stage_bounds h.size_le
-    (Nat.le_succ_of_le h.le_exponent)g.fits).1
+  have h0 := (HierarchyBase.stage_bounds hg.fits.size_le
+    (Nat.le_succ_of_le hg.fits.le_exponent)).1
   have hsmall (x y : ZMod P) := (binTail_mem (h0 x y) n one_mem).1
   have hrate : rate n ≤ entryCap HP * rate n := le_mul_of_one_le_left hn hcap
   have hown (hb : τ.kind ≠ .bin) : tailMatrix B n τ x y ∈ Set.Icc 0 (entryCap HP * rate n) := by
@@ -296,8 +296,8 @@ theorem abs_account_le (hd : 2 * entryCap HP ≤ 16 ^ d) (E : ℕ → Estimates 
         split_ifs at hneg <;> simp at hneg
     have hmat : τ.matrix B x y = B.resid P τ.stage x y := by simp only [RowTask.matrix, hj]
     have hdom := resid_dominates (B := B) hg.fits x y
-    obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h.size_le
-      (Nat.le_succ_of_le h.le_exponent)g.fits
+    obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds hg.fits.size_le
+      (Nat.le_succ_of_le hg.fits.le_exponent)
     have hE0 := (isCorrectionSeq_corrE (B := B) hg.fits).nonneg HP.k
     have hEC : 0 ≤ (B.corrE P τ.stage HP.k * B.stage P τ.stage) x y :=
       sum_nonneg fun z _ => mul_nonneg (hE0 x z) (h0 z y)

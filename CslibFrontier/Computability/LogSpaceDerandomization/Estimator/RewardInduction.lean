@@ -180,7 +180,7 @@ private theorem vertexNormPow_symbol_le {u : ℝ} (hu : 0 ≤ u) (i : Fin (HP.m 
         refine (pow_le_pow_left₀ (abs_nonneg _) (hg σ x) 4).trans (le_of_eq ?_)
         split_ifs <;> simp
     _ = _ := (sum_filter _ _).symm
-    _ ≤ _ := sum_parent_le i t k ss σ _ fun _ => by positivity
+    _ ≤ _ := sum_parent_le i t k ss σ (fun x => |f σ x| ^ 4) fun _ => by positivity
 
 omit [Fact P.Prime] in
 /-- The weight of a copy is Lipschitz in the maximum of the detectors. -/

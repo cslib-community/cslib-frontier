@@ -285,8 +285,8 @@ private theorem resid_zero {l : ℕ} (h : B.Fits Hz l) {x y : ZMod P}
 private theorem sum_stage (x y : ZMod P) : ∑ k ∈ range (n + 1),
     binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage x y) +
       binTail n (fun _ => 1) (B.stage P τ.stage x y) = B.stage P τ.stage x y := by
-  have h := sum_binFn HP ((HierarchyBase.stage_bounds h.size_le
-    (Nat.le_succ_of_le h.le_exponent)g.fits).1 x y)
+  have h := sum_binFn HP ((HierarchyBase.stage_bounds hg.fits.size_le
+    (Nat.le_succ_of_le hg.fits.le_exponent)).1 x y)
     (stage_le_cap hg.fits x y) n fun _ => 1
   rw [mul_one] at h
   exact h

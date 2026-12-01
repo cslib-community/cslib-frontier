@@ -178,8 +178,8 @@ private theorem linePaid_exact {k : ℕ} (hk : k ∈ binRange p.roof p.pad τ.st
   · subst h0
     have hone : 1 ≤ allowance p.A 0 (τ.rank - 1) k τ.frame.u :=
       one_le_allowance (by unfold Open; omega)
-    have hst := (HierarchyBase.stage_bounds h.size_le
-      (Nat.le_succ_of_le h.le_exponent)g.fits)
+    have hst := (HierarchyBase.stage_bounds hg.fits.size_le
+      (Nat.le_succ_of_le hg.fits.le_exponent))
     have hmass (x : ZMod P) : ∑ y, binFn HP k (fun _ => 1) (B.stage P τ.stage x y / rate k) ≤
         1 / rate k := by
       rw [le_div_iff₀ (rate_pos k), sum_mul]
