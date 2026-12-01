@@ -400,11 +400,10 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.eufCma_linearHashNonceMAC
     (linearHashNonceMAC msgLen family hmsgLen hprf.polyTime).EUFCMA :=
   (hprf.sufCma_linearHashNonceMAC hmsgLen).eufCma
 
-/-- Asymptotic counter SUF-CMA security of `linearHashNonceMAC`, after [BonehShoup2023], Section 7.5
-and the remark after Theorem 7.10 (p. 274), a step and not a cited result: the Boolean-matrix
-linear hash instance of `PseudorandomFunction.counterSufCma_carterWegmanNonceMAC_of_statisticalDUF`,
-whose only assumption is that `family` is a `PseudorandomFunction`; the hash is a statistical DUF,
-as `PseudorandomFunction.sufCma_linearHashNonceMAC` explains. -/
+/-- Counter SUF-CMA for `linearHashNonceMAC` follows from its SUF-CMA security and the
+generic counter-nonce reduction. The hash is a statistical DUF, as
+`PseudorandomFunction.sufCma_linearHashNonceMAC` explains. See the remark after
+[BonehShoup2023], Theorem 7.10 (p. 274). -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.counterSufCma_linearHashNonceMAC
     {msgLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family)

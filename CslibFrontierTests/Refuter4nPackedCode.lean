@@ -7,10 +7,10 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSwapAuxCode
 -- `import all`: runs the private `pairFilterCode` (the filter of the pair records) on its own
 import all CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSwapAuxCode
 
 /-!
 # Tests for the Word-RAM code of the packed state of the `4n - 9d` refuter
@@ -51,11 +51,13 @@ also run with a set parameter bit but no record. Module client `example`s decode
 compute the constant of `pFindAffineRep` from `exec_evalAuxCode` through `pEvaluateAux_eq_N`, read
 the representation of `findAffineRep` off `findAffineRepCode` and apply `exec_rowLitCode` on the
 image. The step programs (`pDeleteEqnCode`, `deleteConstraintCode`, `deleteDeadGateCode`,
-`moveAffineStepCode`, `pUnitDeleteCode`) are run on the image for every equation name, child code,
-gate name and parameter and compared with `pDeleteEqn`, `pDeleteConstraint` and `pApplyStep`; module
-clients perform `.deleteConstantGate J`, `.deleteShortEqn e`, `.moveAffine J` and
-`.deleteUnitParam x e` from `Rep` and chain two steps through `CodeOK`. Module client
-`example`s apply
+`moveAffineStepCode`, `pUnitDeleteCode`, `pairCreationCode`, `degeneratePairCode`,
+`pairInSystemCode`, `partnersShareChildCode`, `swapAuxInCode`) are run on the image for every
+equation name, child code, gate name and parameter and compared with `pDeleteEqn`,
+`pDeleteConstraint` and `pApplyStep`; module clients perform `.deleteConstantGate J`,
+`.deleteShortEqn e`, `.moveAffine J` and `.deleteUnitParam x e` from `Rep` (two steps also chained
+through `CodeOK`), `.pairCreation G`, `.degeneratePair p` and `.pairInSystem p` from `CodeOK`, and
+Cases 2, 3 and 4 and `.swapAuxIn G` from `Rep`. Module client `example`s apply
 `exec_substPass`, the execution theorems of the word primitives, `exec_gatePass`, the word lemmas of
 `Stored`, the execution theorems of the state operations at any layout (`exec_dropTrivialEqnCode`,
 `exec_dropEqnCode`, `exec_deleteGateCode`, `exec_deleteEqnCode`, `exec_addPairCode`,
@@ -331,17 +333,29 @@ def opRegs (v la ln e p q : ℕ) (i : Fin 32) : ℕ :=
   else if i = Reg.pairSnd then q else if i = Reg.passWord then 0b10110 else if i = Reg.argQ then p
   else 400 + i.val
 
+/-- The four registers of the layout `b = 10`, `N = 4`, `E = 3`, `n = 2`, which the step programs
+keep; their other registers from `14` on are scratch. -/
+def layoutRegs : List (Fin 32) := [Reg.base, Reg.argN, Reg.numE, Reg.numIn]
+
+/-- Run `code` with fuel `f` from the registers `regs` on the image of `P` at `b = 10` (with
+`N = 4`, `E = 3`, `n = 2`) and check the image of `P'`, at most `T` instructions, every register
+from `14` on that `changed` does not allow, and every cell below `70` that `touched` does not
+allow. The state operations and step programs below are all checked through it. -/
+def okRun (code : Code .standard 32) (f : ℕ) (regs : Fin 32 → ℕ) (P : PackedState) (T : ℕ)
+    (P' : PackedState) (changed : Fin 32 → Bool) (touched : ℕ → Bool) : Bool :=
+  let x : Data 32 := ⟨regs, imageMem 10 4 3 2 P⟩
+  match code.eval 16 f x with
+  | some (y, t) =>
+    t ≤ T && isImage 10 4 3 2 P' y.mem &&
+      (List.finRange 32).all (fun i => i.val < 14 || changed i || y.regs i == x.regs i) &&
+      (List.range 70).all fun c => touched c || y.mem c == x.mem c
+  | none => false
+
 /-- Run a state operation on the image of `P` and check the image of `P'`, the instruction count,
 the registers from `14` on outside `changed`, and every cell that `touched` does not allow. -/
 def okOp (P : PackedState) (code : Code .standard 32) (T : ℕ) (P' : PackedState)
     (changed : List (Fin 32)) (touched : ℕ → Bool) (v la ln e p q : ℕ) : Bool :=
-  let x : Data 32 := ⟨opRegs v la ln e p q, imageMem 10 4 3 2 P⟩
-  match code.eval 16 5 x with
-  | some (y, t) =>
-    t ≤ T && isImage 10 4 3 2 P' y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || changed.contains i || y.regs i == x.regs i) &&
-      (List.range 70).all fun c => touched c || y.mem c == x.mem c
-  | none => false
+  okRun code 5 (opRegs v la ln e p q) P T P' changed.contains touched
 
 -- the masks are at `[10, 15)`, the gate table at `[15, 27)`, the equation table at `[27, 30)`,
 -- the parameter rows at `[30, 32)` and the one pair record at `[32, 34)`
@@ -734,13 +748,8 @@ instruction count, the registers from `14` on outside `changed`, and every cell 
 from the end `30` of the equation table on. -/
 def okStep (P : PackedState) (code : Code .standard 32) (T : ℕ) (P' : PackedState)
     (changed : List (Fin 32)) (v e K : ℕ) : Bool :=
-  let x : Data 32 := ⟨fun i => if i = Reg.tmp₁ then K else opRegs v 0 0 e 0 0 i,
-    imageMem 10 4 3 2 P⟩
-  match code.eval 16 50 x with
-  | some (y, t) => t ≤ T && isImage 10 4 3 2 P' y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || changed.contains i || y.regs i == x.regs i) &&
-      (List.range 70).all fun c => (10 ≤ c && c < 30) || y.mem c == x.mem c
-  | none => false
+  okRun code 50 (fun i => if i = Reg.tmp₁ then K else opRegs v 0 0 e 0 0 i) P T P'
+    changed.contains fun c => 10 ≤ c && c < 30
 
 /-- The registers that `pDeleteEqnCode` may change. -/
 def chEqn : List (Fin 32) := [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.argA,
@@ -786,15 +795,10 @@ the image of `pApplyStep 4 3 P (.deleteUnitParam x e)`, the instruction count, t
 `14` on outside the changed ones, and every cell below `b = 10` or from the end `48` of the
 scratch window of the oracle on. -/
 def okUnit (P : PackedState) (x e : ℕ) : Bool :=
-  let x₀ : Data 32 := ⟨opRegs x 0 0 e 0 0, imageMem 10 4 3 2 P⟩
-  match pUnitDeleteCode.eval 16 50 x₀ with
-  | some (y, t) => t ≤ pUnitDeleteTime 4 3 2 &&
-      isImage 10 4 3 2 (pApplyStep 4 3 P (.deleteUnitParam x e)) y.mem &&
-      (List.finRange 32).all (fun i => i.val < 14 || [Reg.passBase, Reg.passLen, Reg.passWord,
-        Reg.argQ, Reg.argA, Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁, Reg.tmp₂].contains i ||
-        y.regs i == x₀.regs i) &&
-      (List.range 70).all fun c => (10 ≤ c && c < 48) || y.mem c == x₀.mem c
-  | none => false
+  okRun pUnitDeleteCode 50 (opRegs x 0 0 e 0 0) P (pUnitDeleteTime 4 3 2)
+    (pApplyStep 4 3 P (.deleteUnitParam x e))
+    [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argQ, Reg.argA, Reg.argB, Reg.argC, Reg.argD,
+      Reg.tmp₁, Reg.tmp₂].contains fun c => 10 ≤ c && c < 48
 
 -- `(D4)` for every parameter and equation name, on `P₀` and on `P₃` with every auxiliary mask
 #guard (List.range 4).all fun x => (List.range 3).all fun e =>
@@ -802,6 +806,140 @@ def okUnit (P : PackedState) (x e : ℕ) : Bool :=
 -- a hit (the auxiliary name `2` of `P₃` follows parameter `0`) and a miss both occur
 #guard pApplyStep 4 3 P₃ (.deleteUnitParam 0 0) ≠ P₃ &&
   pApplyStep 4 3 P₃ (.deleteUnitParam 1 0) = P₃
+
+/-- Run `pairCreationCode` for the gate `G` on the image of `P` and check the image of
+`pApplyStep 4 3 P (.pairCreation G)`, the instruction count, the registers from `14` on outside the
+changed ones, and every cell below `b = 10` or from the end `34 + 2 k` of the new pair record on,
+`k` the number of pair records of `P`. -/
+def okPC (P : PackedState) (G : ℕ) : Bool :=
+  okRun pairCreationCode 50 (opRegs G 0 0 0 0 0) P (pairCreationTime 4 3)
+    (pApplyStep 4 3 P (.pairCreation G))
+    [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.pairFst, Reg.pairSnd, Reg.argA,
+      Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁, Reg.tmp₂].contains
+    fun c => 10 ≤ c && c < 34 + 2 * P.pairs.length
+
+-- pair creation for every gate name and gate mask, with one and with four pair records
+#guard (List.range 16).all fun m => (List.range 4).all fun G =>
+  okPC { P₀ with gates := m } G && okPC { P₂ with gates := m } G
+-- a constant right argument (gate `0` with right code `1`) leaves the state unchanged
+#guard okPC { P₀ with gates := 15, gateRows := [⟨8, 5, 1⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] } 0 &&
+  pApplyStep 4 3 { P₀ with gates := 15, gateRows := [⟨8, 5, 1⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] }
+    (.pairCreation 0) = { P₀ with gates := 15, gateRows := [⟨8, 5, 1⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩,
+      ⟨1, 3, 3⟩] }
+-- a creation (gate `1` of arguments `0`, `1`, read by gate `3`), a constant argument (gate `2`)
+-- and no reader (gate `1` with gate `3` dead) all occur
+#guard pApplyStep 4 3 { P₀ with gates := 15 } (.pairCreation 1) ≠ { P₀ with gates := 15 } &&
+  pApplyStep 4 3 { P₀ with gates := 15 } (.pairCreation 2) = { P₀ with gates := 15 } &&
+  pApplyStep 4 3 { P₀ with gates := 7 } (.pairCreation 1) = { P₀ with gates := 7 }
+
+/-- Run `degeneratePairCode` for the parameter `p` on the image of `P` and check the image of
+`pApplyStep 4 3 P (.degeneratePair p)`, the instruction count, the registers from `14` on outside
+the changed ones, and every cell below `b = 10` or from the end `32 + 2 k` of the pair records
+on. -/
+def okDP (P : PackedState) (p : ℕ) : Bool :=
+  okRun degeneratePairCode 50 (opRegs p 0 0 0 0 0) P (degeneratePairTime 4 3 2 P.pairs.length)
+    (pApplyStep 4 3 P (.degeneratePair p))
+    [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.eqnIdx, Reg.pairFst, Reg.pairSnd,
+      Reg.argA, Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁, Reg.tmp₂].contains
+    fun c => 10 ≤ c && c < 32 + 2 * P.pairs.length
+
+/-- `P₀` with every name a parameter, so its pair record `(4, 7)` pairs `2` (bias `0`) with `3`
+(bias `1`). -/
+def P₆ : PackedState := { P₀ with params := 0b1111 }
+
+-- Case 2 for every parameter and gate mask: with the one pair, with no alive equation, and with
+-- four pair records
+#guard (List.range 16).all fun m => (List.range 4).all fun p =>
+  okDP { P₆ with gates := m } p && okDP { P₆ with gates := m, eqnRows := [0, 0, 0] } p &&
+    okDP { P₂ with params := 0b1111, gates := m } p && okDP { P₀ with gates := m } p
+-- no pair, no child (the partner is fixed), one child (no change) and two children all occur,
+-- with `p` first (`2`) and second (`3`) in its pair
+#guard pApplyStep 4 3 P₀ (.degeneratePair 2) = P₀ &&
+  pApplyStep 4 3 { P₆ with gates := 0, eqnRows := [0, 0, 0] } (.degeneratePair 2) ≠
+    { P₆ with gates := 0, eqnRows := [0, 0, 0] } &&
+  pApplyStep 4 3 { P₆ with gates := 0 } (.degeneratePair 2) = { P₆ with gates := 0 } &&
+  pApplyStep 4 3 { P₆ with gates := 1 } (.degeneratePair 2) ≠ { P₆ with gates := 1 } &&
+  pApplyStep 4 3 { P₆ with gates := 5 } (.degeneratePair 3) ≠ { P₆ with gates := 5 }
+
+/-- Run `pairInSystemCode` for the parameter `p` on the image of `P` and check the image of
+`pApplyStep 4 3 P (.pairInSystem p)`, the instruction count, the registers `Reg.base`,
+`Reg.argN`, `Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from the end `48` of the
+scratch window of the oracle on. -/
+def okPIS (P : PackedState) (p : ℕ) : Bool :=
+  okRun pairInSystemCode 50 (opRegs p 0 0 0 0 0) P (pairInSystemTime 4 3 2 P.pairs.length)
+    (pApplyStep 4 3 P (.pairInSystem p)) (!layoutRegs.contains ·) fun c => 10 ≤ c && c < 48
+
+-- Case 4 for every parameter and gate mask, with one pair, with four pair records, and with no
+-- pair
+#guard (List.range 16).all fun m => (List.range 4).all fun p =>
+  okPIS { P₆ with gates := m } p && okPIS { P₂ with params := 0b1111, gates := m } p &&
+    okPIS { P₀ with gates := m } p
+-- the unit deletion is reached (gate `2` is the first child of the partner `3`, the equation `1`
+-- the first child of `2`), and the gate-first case leaves the state unchanged
+#guard pApplyStep 4 3 { P₆ with gates := 4 } (.pairInSystem 2) ≠ { P₆ with gates := 4 } &&
+  pApplyStep 4 3 { P₆ with gates := 5 } (.pairInSystem 2) = { P₆ with gates := 5 }
+
+/-- Run `partnersShareChildCode` for the parameter `p` on the image of `P` and check the image of
+`pApplyStep 4 3 P (.partnersShareChild p)`, the instruction count, the registers `Reg.base`,
+`Reg.argN`, `Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from the end `32 + 2 k` of
+the pair records on. -/
+def okPSC (P : PackedState) (p : ℕ) : Bool :=
+  okRun partnersShareChildCode 50 (opRegs p 0 0 0 0 0) P
+    (partnersShareChildTime 4 3 2 P.pairs.length) (pApplyStep 4 3 P (.partnersShareChild p))
+    (!layoutRegs.contains ·) fun c => 10 ≤ c && c < 32 + 2 * P.pairs.length
+
+-- Case 3 for every parameter and gate mask, with one pair, with four pair records, and with no
+-- pair; and for every truth table of gate `0` (which reads both members `3` and `2` of the pair)
+#guard (List.range 16).all fun m => (List.range 4).all fun p =>
+  okPSC { P₆ with gates := m } p && okPSC { P₂ with params := 0b1111, gates := m } p &&
+    okPSC { P₀ with gates := m } p
+#guard (List.range 16).all fun t => [2, 3].all fun p =>
+  okPSC { P₆ with gates := 1, gateRows := [⟨t, 5, 4⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] } p
+-- both the equation child (gate `0` dead) and the gate child (every truth table) change the state
+#guard pApplyStep 4 3 { P₆ with gates := 0 } (.partnersShareChild 2) ≠ { P₆ with gates := 0 } &&
+  (List.range 16).all fun t => pApplyStep 4 3
+    { P₆ with gates := 1, gateRows := [⟨t, 5, 4⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] }
+    (.partnersShareChild 2) ≠
+    { P₆ with gates := 1, gateRows := [⟨t, 5, 4⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] }
+-- the three outcomes of `pPartnersShareChildStep` (first member fixed, second member fixed,
+-- first member rerouted) each occur for some truth table of gate `0`
+#guard match pFindPair 4 2 P₆ with
+  | some pr => [(List.range 16).any (fun t => rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias false ==
+        rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias true),
+      (List.range 16).any (fun t => rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias false !=
+        rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias true &&
+        rowPhi ⟨t, 5, 4⟩ pr.fst false pr.sndBias == rowPhi ⟨t, 5, 4⟩ pr.fst true pr.sndBias),
+      (List.range 16).any (fun t => rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias false !=
+        rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias true &&
+        rowPhi ⟨t, 5, 4⟩ pr.fst false pr.sndBias != rowPhi ⟨t, 5, 4⟩ pr.fst true pr.sndBias)].all id
+  | none => false
+
+/-- Run `swapAuxInCode` for the gate `G` on the image of `P` and check the image of
+`pApplyStep 4 3 P (.swapAuxIn G)`, the instruction count, the registers `Reg.base`, `Reg.argN`,
+`Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from the end `48` of the scratch window
+of the oracle on. -/
+def okSAI (P : PackedState) (G : ℕ) : Bool :=
+  okRun swapAuxInCode 50 (opRegs G 0 0 0 0 0) P (swapAuxInTime 4 3 2)
+    (pApplyStep 4 3 P (.swapAuxIn G)) (!layoutRegs.contains ·) fun c => 10 ≤ c && c < 48
+
+-- `.swapAuxIn G` for every gate name and auxiliary mask, on `P₀` and `P₃` (whose equation
+-- `x₀ + x₂ = 0` gives the auxiliary name `2` a nonzero representation)
+#guard (List.range 16).all fun m => (List.range 4).all fun G =>
+  okSAI { P₀ with aux := m } G && okSAI { P₃ with aux := m } G
+-- the exchange occurs at gate `0` of `P₃` (the auxiliary name `2` with the parameter `0`), and
+-- the code performs it
+#guard okSAI P₃ 0 && pApplyStep 4 3 P₃ (.swapAuxIn 0) ≠ P₃ &&
+  (pApplyStep 4 3 P₃ (.swapAuxIn 0)).gates = P₃.gates
+-- the paired-mask loop with no record and with four records
+#guard (List.range 4).all fun G => [4, 15].all fun m =>
+  okSAI { P₃ with aux := m, pairs := [] } G &&
+    okSAI { P₂ with aux := m, eqnRows := [0b100101, 0b101100, 0] } G
+-- the deletion branch (`clearBit mask b = 0`) is reached in these sweeps, and the code performs it
+#guard [P₀, P₃].any fun P => (List.range 16).any fun m => (List.range 4).any fun G =>
+  match pAuxArgs { P with aux := m } (P.gateRows.getD G ⟨0, 0, 0⟩) with
+  | some (a, b) => clearBit (pFindAffineRep 4 3 a { P with aux := m }).2 b == 0 &&
+    okSAI { P with aux := m } G
+  | none => false
 
 /-- Module client: the first child of `p` from the children search, decoded back with
 `childOfCode`, is the head of `pGetChildren` when `p` has a child. -/
@@ -982,6 +1120,110 @@ example {n w b N E x e : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperse
   obtain ⟨y, hy, hI', -, -⟩ :=
     exec_pUnitDeleteCode (L := ⟨b, N, E, n⟩) y₀ hb hN hE hn hx he hxN heE hw haddr hI
     (hR.codeOK hS) (hR.length_pairs_le hS)
+  exact ⟨y, hy, hI'⟩
+
+/-- Run `pairLookupCode` with the marker `Reg.argC ← 77` as the found branch, for the parameter `p`
+on the image of `P`: the marker is set exactly when `pFindPair 4 p P` is a pair, `Reg.argB` holds
+`p`, on a hit `Reg.tmp₂` is the candidate `Q` with `pFindPair 4 p P = some (pairCand p Q)` and
+`Reg.pairFst`, `Reg.pairSnd` hold its record, and the memory is unchanged. -/
+def okLookup (P : PackedState) (p : ℕ) : Bool :=
+  let x₀ : Data 32 := ⟨opRegs p 0 0 0 0 0, imageMem 10 4 3 2 P⟩
+  match (pairLookupCode (.op (.const Reg.argC 77))).eval 16 50 x₀ with
+  | some (y, t) => t ≤ 8 * 4 * (12 * P.pairs.length + 32) + 46 && y.regs Reg.argB == p &&
+      (y.regs Reg.argC == 77) == (pFindPair 4 p P).isSome &&
+      (match pFindPair 4 p P with
+        | some c => c == pairCand p (y.regs Reg.tmp₂) &&
+            y.regs Reg.pairFst == (pairCode c).1 && y.regs Reg.pairSnd == (pairCode c).2
+        | none => true) &&
+      (List.range 70).all fun c => y.mem c == x₀.mem c
+  | none => false
+
+-- the lookup with a marker branch, on a hit and on a miss
+#guard (List.range 16).all fun m => (List.range 4).all fun p =>
+  okLookup { P₀ with params := m } p && okLookup { P₂ with params := m } p
+#guard (pFindPair 4 2 P₆).isSome && (pFindPair 4 2 P₀).isNone
+
+/-- Module client: the step `.degeneratePair p` on the image, the bounds of the packed state from
+`CodeOK`. -/
+example {w b N E n p : ℕ} {P : PackedState} (x : Data 32) (hP : CodeOK N E n P)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hv : x.regs Reg.passVar = p) (hp : p < N) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (h8 : Fits w (8 * N + 1))
+    (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y, ExecWithin w degeneratePairCode x y (degeneratePairTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.degeneratePair p)) y.mem := by
+  obtain ⟨y, hy, hI', -, -⟩ :=
+    exec_degeneratePairCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8 haddr hI hP
+  exact ⟨y, hy, hI'⟩
+
+/-- Module client: the step `.pairInSystem p` on the image, the bounds of the packed state from
+`CodeOK` and at most `N` pair records. -/
+example {w b N E n p : ℕ} {P : PackedState} (x : Data 32) (hP : CodeOK N E n P)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hv : x.regs Reg.passVar = p) (hp : p < N) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (h8 : Fits w (8 * N + 1))
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
+    (hk : P.pairs.length ≤ N) :
+    ∃ y, ExecWithin w pairInSystemCode x y (pairInSystemTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.pairInSystem p)) y.mem := by
+  obtain ⟨y, hy, hI', -⟩ :=
+    exec_pairInSystemCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8 haddr hI hP hk
+  exact ⟨y, hy, hI'⟩
+
+/-- Module client: the step `.pairCreation G` on the image, the bounds of the packed state from
+`CodeOK`. -/
+example {w b N E n G : ℕ} {P : PackedState} (x : Data 32) (hP : CodeOK N E n P)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hv : x.regs Reg.passVar = G) (hG : G < N) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y, ExecWithin w pairCreationCode x y (pairCreationTime N E) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.pairCreation G)) y.mem := by
+  obtain ⟨y, hy, hI', -, -⟩ :=
+    exec_pairCreationCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hG h4 hw haddr hI hP
+  exact ⟨y, hy, hI'⟩
+
+/-- Module client: Cases 2, 3 and 4 of a valid represented state on the memory image, the bounds
+of the packed state from `Rep.codeOK` and `Rep.length_pairs_le`. -/
+example {n w b N E p : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hv : x.regs Reg.passVar = p) (hp : p < N) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (h8 : Fits w (8 * N + 1))
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    (∃ y, ExecWithin w degeneratePairCode x y (degeneratePairTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.degeneratePair p)) y.mem) ∧
+    (∃ y, ExecWithin w pairInSystemCode x y (pairInSystemTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.pairInSystem p)) y.mem) ∧
+    (∃ y, ExecWithin w partnersShareChildCode x y
+      (partnersShareChildTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.partnersShareChild p)) y.mem) := by
+  have hk := hR.length_pairs_le hS
+  have hP := hR.codeOK hS
+  obtain ⟨y₁, h₁, I₁, -⟩ :=
+    exec_degeneratePairCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8
+      (haddr.of_le (by dsimp only [Layout.pairAddr, Layout.top]; omega)) hI hP
+  obtain ⟨y₂, h₂, I₂, -⟩ :=
+    exec_pairInSystemCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8 haddr hI hP hk
+  obtain ⟨y₃, h₃, I₃, -⟩ :=
+    exec_partnersShareChildCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8
+      (haddr.of_le (by dsimp only [Layout.pairAddr, Layout.top]; omega)) hI hP
+  exact ⟨⟨y₁, h₁, I₁⟩, ⟨y₂, h₂, I₂⟩, ⟨y₃, h₃, I₃⟩⟩
+
+/-- Module client: the step `.swapAuxIn G` of a valid represented state on the memory image. -/
+example {n w b N E G : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hv : x.regs Reg.passVar = G) (hG : G < N) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * N + E + N + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y, ExecWithin w swapAuxInCode x y (swapAuxInTime N E n) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.swapAuxIn G)) y.mem := by
+  obtain ⟨y, hy, hI', -⟩ :=
+    exec_swapAuxInCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hG h4 hw haddr hI
+      (hR.codeOK hS) (hR.length_pairs_le hS)
   exact ⟨y, hy, hI'⟩
 
 /-- Module client: the literal of a row given by its three words. -/

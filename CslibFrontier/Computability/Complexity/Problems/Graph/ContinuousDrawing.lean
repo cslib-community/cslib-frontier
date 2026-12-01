@@ -177,6 +177,36 @@ private theorem exists_disjoint_vertex_disks (h : D.IsEmbedding)
   · intro v hv
     exact Set.disjoint_left.mpr fun _ hz hk => hsub v hv hz (Or.inr hk)
 
+/-- Small disjoint vertex disks meet only the declared center vertex and the
+first or last third of the incident edges and avoid a prescribed closed set. -/
+theorem IsEmbedding.exists_vertex_disks_avoiding_other_arcs {D : ContinuousDrawing G}
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {K : Set ℂ} (hK : IsClosed K) (hKvertex : ∀ v ∈ G.vertices, D.vertex v ∉ K) :
+    ∃ radius : ℕ → ℝ, (∀ v ∈ G.vertices, 0 < radius v) ∧
+      (∀ v ∈ G.vertices, ∀ w ∈ G.vertices, v ≠ w →
+        Disjoint (Metric.closedBall (D.vertex v) (radius v))
+          (Metric.closedBall (D.vertex w) (radius w))) ∧
+      (∀ v ∈ G.vertices, Disjoint (Metric.closedBall (D.vertex v) (radius v)) K) ∧
+      ∀ v ∈ G.vertices, ∀ e t, t ∈ Icc (0 : ℝ) 1 →
+        (D.route e).extend t ∈ Metric.closedBall (D.vertex v) (radius v) →
+        (G.edgeEndpoint e false = v ∧ t < 1 / 3) ∨
+          (G.edgeEndpoint e true = v ∧ 2 / 3 < t) := by
+  obtain ⟨radius, hpos, hdisj, hwindow, hclear⟩ := D.exists_disjoint_vertex_disks h
+    (fun _ => 1 / 3) (fun _ => ⟨by norm_num, le_rfl⟩) hG (fun _ => K) (fun _ => hK) hKvertex
+  refine ⟨radius, hpos, hdisj, hclear, fun v hv e t ht hb => ?_⟩
+  by_contra! hbad
+  have hw : t ∈ cutWindow (fun _ => 1 / 3) v e := by
+    unfold cutWindow
+    constructor
+    · split
+      · exact hbad.1 ‹_›
+      · exact ht.1
+    · split
+      · have ht' := hbad.2 ‹_›
+        linarith
+      · exact ht.2
+  exact (hwindow v hv e t hw).not_ge (Metric.mem_closedBall.mp hb)
+
 /-- All edges of a continuous embedding can be trimmed simultaneously at disjoint round
 vertex disks. Prescribed positive windows of at most a third of each path bound where
 the cuts are made. The open trimmed paths stay outside every disk. The disks
@@ -302,6 +332,12 @@ theorem DiskCuts.trimmedTime_lt {D : ContinuousDrawing G} (cuts : D.DiskCuts)
 private theorem DiskCuts.trimmedTimes_subset {D : ContinuousDrawing G} (cuts : D.DiskCuts)
     (e : Fin G.edges.length) : Icc (cuts.start e) (cuts.finish e) ⊆ Ioo 0 1 :=
   fun _ ht => ⟨(cuts.start_mem e).1.trans_le ht.1, ht.2.trans_lt (cuts.finish_mem e).2⟩
+
+/-- Every point of a trimmed edge is in the original drawing's support. -/
+theorem DiskCuts.trimmed_subset_support {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (e : Fin G.edges.length) : cuts.trimmed e ⊆ D.support := by
+  rintro z ⟨t, ht, rfl⟩
+  exact Or.inr (mem_iUnion.mpr ⟨e, t, Ioo_subset_Icc_self (cuts.trimmedTimes_subset e ht), rfl⟩)
 
 /-- Traverse the trimmed arc from its first boundary contact to its second. -/
 @[expose] noncomputable def DiskCuts.trimmedPath {D : ContinuousDrawing G} (cuts : D.DiskCuts)
@@ -430,6 +466,33 @@ private theorem DiskCuts.contact_of_trimmed_mem_disk {D : ContinuousDrawing G} (
   · subst t
     exact ⟨(e, true), rfl, sameDisk (e, true) rfl, rfl⟩
   exact (cuts.outside e t ⟨hstart, hfinish⟩ v hv hdisk).elim
+
+open RotationSystem in
+/-- In a closed vertex disk, the cut support consists of the vertex and its
+incident radial segments. The retained middle arcs meet it at their contacts. -/
+theorem DiskCuts.mem_support_iff_in_disk {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {v : ℕ} (hv : v ∈ G.vertices) {z : ℂ}
+    (hz : z ∈ Metric.closedBall (D.vertex v) (cuts.radius v)) :
+    z ∈ cuts.support ↔ z = D.vertex v ∨ ∃ d : G.Dart, d.vertex = v ∧ z ∈ cuts.radialSegment d := by
+  have in_same_disk {w : ℕ} (hw : w ∈ G.vertices)
+      (hzw : z ∈ Metric.closedBall (D.vertex w) (cuts.radius w)) : w = v := by
+    by_contra hne
+    exact Set.disjoint_left.mp (cuts.disks_disjoint w hw v hv hne) hzw hz
+  refine ⟨?_, ?_⟩
+  · rintro ((hvertex | htrimmed) | hradial)
+    · obtain ⟨w, hw, rfl⟩ := hvertex
+      have he := in_same_disk hw (Metric.mem_closedBall_self (cuts.radius_pos w hw).le)
+      exact Or.inl (congrArg D.vertex he)
+    · obtain ⟨e, he⟩ := mem_iUnion.mp htrimmed
+      obtain ⟨d, _, hd, rfl⟩ := cuts.contact_of_trimmed_mem_disk hG hv he hz
+      exact Or.inr ⟨d, hd, right_mem_segment ℝ _ _⟩
+    · obtain ⟨d, hd⟩ := mem_iUnion.mp hradial
+      exact Or.inr ⟨d, in_same_disk (vertex_mem hG d)
+        (cuts.radialSegment_subset_disk d (vertex_mem hG d) hd), hd⟩
+  · rintro (rfl | ⟨d, _, hd⟩)
+    · exact Or.inl (Or.inl ⟨v, hv, rfl⟩)
+    · exact Or.inr (mem_iUnion.mpr ⟨d, hd⟩)
 
 private theorem DiskCuts.trimmed_disjoint_inner_disk {D : ContinuousDrawing G} (cuts : D.DiskCuts)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (e : Fin G.edges.length)

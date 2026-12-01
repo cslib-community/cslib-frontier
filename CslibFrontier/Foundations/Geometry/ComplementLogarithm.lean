@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Topology.Connected.PathConnected
+public import Mathlib.Topology.Homotopy.Contractible
 import CslibFrontier.Foundations.Analysis.Kakutani
+import CslibFrontier.Foundations.Topology.RelativeComponents
 import Mathlib.Analysis.Complex.CoveringMap
 import Mathlib.Analysis.Complex.Tietze
 import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
-import Mathlib.Topology.Connected.LocallyPathConnected
 import Mathlib.Topology.Homotopy.Lifting
 
 /-!
@@ -27,8 +28,12 @@ complement gives a logarithm of the ratio by lifting through the complex
 exponential. Conversely, a logarithm extends off the compact set. If the points
 were separated, exponentiating the extension inside a bounded component would
 remove a zero of a map that agrees with the identity outside a bounded set.
+Contracting a compact set gives the logarithm needed to connect any two points
+in its complement.
 This criterion also transports complement connections along a homotopy from
 the inclusion of the compact set to a homeomorphism onto its replacement.
+A fixed compact obstacle can be carried along in the homotopy. Taking a
+sphere as the obstacle preserves joins confined to its open ball.
 -/
 
 public section
@@ -106,9 +111,9 @@ private theorem exists_joinedIn_sphere_of_unbounded_component
   obtain ⟨w, hwK, hw⟩ := hK.isPreconnected.intermediate_value hxK hyK
     (continuous_id.dist continuous_const).continuousOn
       (show r ∈ Icc (dist x c) (dist y c) from ⟨hr, hyr.le⟩)
-  have hpaths := hU.connectedComponentIn.isConnected_iff_isPathConnected.mp hK
   exact ⟨w, mem_sphere.mpr hw,
-    (hpaths.joinedIn x hxK w hwK).mono (connectedComponentIn_subset _ _)⟩
+    (hU.joinedIn_iff_connectedComponentIn_eq hx (connectedComponentIn_subset _ _ hwK)).mpr
+      (connectedComponentIn_eq hwK)⟩
 
 private theorem isBounded_component_or_of_not_joinedIn_compl {A : Set ℂ}
     (hA : IsCompact A) {a b : ℂ} (ha : a ∉ A) (hb : b ∉ A) (h : ¬ JoinedIn Aᶜ a b) :
@@ -176,9 +181,8 @@ theorem joinedIn_compl_iff_exists_log_ratio {A : Set ℂ} (hA : IsCompact A)
   by_contra h
   have hsep {x y : ℂ} (hx : x ∉ A) (hxy : ¬ JoinedIn Aᶜ x y) :
       y ∉ connectedComponentIn Aᶜ x := fun hy =>
-    hxy (((hA.isClosed.isOpen_compl.connectedComponentIn.isConnected_iff_isPathConnected.mp
-      (isConnected_connectedComponentIn_iff.mpr hx)).joinedIn x
-        (mem_connectedComponentIn hx) y hy).mono (connectedComponentIn_subset _ _))
+    hxy ((hA.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+      hx (connectedComponentIn_subset _ _ hy)).mpr (connectedComponentIn_eq hy))
   rcases isBounded_component_or_of_not_joinedIn_compl hA ha hb h with hk | hk
   · exact not_exists_log_of_bounded_component hA.isClosed ha hb hk (hsep ha h) g hg
   · refine not_exists_log_of_bounded_component hA.isClosed hb ha hk (hsep hb (h ∘ JoinedIn.symm))
@@ -196,6 +200,33 @@ private theorem exists_log_ratio_at_one {X : Type*} [TopologicalSpace X]
       (fun z => sub_ne_zero.mpr (hb z))⟩
   exact exists_log_at_one_of_exists_log_at_zero ratio
     (fun z => div_ne_zero (sub_ne_zero.mpr (ha z)) (sub_ne_zero.mpr (hb z))) g hg
+
+/-- A compact contractible subset of the complex plane has path-connected complement. -/
+theorem isPathConnected_compl_of_compact_contractible {A : Set ℂ}
+    (hA : IsCompact A) [ContractibleSpace ↥A] : IsPathConnected Aᶜ := by
+  have hproper : A ≠ univ :=
+    fun h => NormedSpace.unbounded_univ ℝ ℂ (h ▸ hA.isBounded)
+  refine isPathConnected_iff.mpr ⟨ssubset_univ_iff_nonempty_compl.mp
+    (ssubset_of_subset_of_ne (subset_univ A) hproper), fun a ha b hb => ?_⟩
+  obtain ⟨z₀, ⟨H⟩⟩ := id_nullhomotopic ↥A
+  let F : C(unitInterval × ↥A, ℂ) :=
+    ⟨fun p => (H.symm p : ℂ), continuous_subtypeVal.comp H.symm.continuous⟩
+  let g : C(↥A, ℂ) := ContinuousMap.const _
+    (Complex.log (((z₀ : ℂ) - a) / ((z₀ : ℂ) - b)))
+  have hne (z : ↥A) (x : ℂ) (hx : x ∉ A) : (z : ℂ) ≠ x := fun he => hx (he ▸ z.property)
+  obtain ⟨g', hg'⟩ := exists_log_ratio_at_one F
+    (fun p => hne (H.symm p) a ha) (fun p => hne (H.symm p) b hb) g (by
+      intro z
+      change Complex.exp (g z) =
+        ((H.symm (0, z) : ℂ) - a) / ((H.symm (0, z) : ℂ) - b)
+      rw [H.symm.apply_zero]
+      exact Complex.exp_log (div_ne_zero (sub_ne_zero.mpr (hne z₀ a ha))
+        (sub_ne_zero.mpr (hne z₀ b hb))))
+  refine (joinedIn_compl_iff_exists_log_ratio hA ha hb).mpr ⟨g', fun z => ?_⟩
+  have he := hg' z
+  change Complex.exp (g' z) =
+    ((H.symm (1, z) : ℂ) - a) / ((H.symm (1, z) : ℂ) - b) at he
+  rwa [H.symm.apply_one] at he
 
 /-- A homotopy from the inclusion of a compact plane set to a homeomorphism onto
 another one preserves whether any two points avoided throughout are joined in
@@ -236,5 +267,122 @@ theorem joinedIn_compl_iff_of_homotopy_homeomorph {A B : Set ℂ} (hA : IsCompac
     change Complex.exp (g' z) =
       (F (unitInterval.symm 1, z) - a) / (F (unitInterval.symm 1, z) - b) at hz
     rwa [unitInterval.symm_one, h0] at hz
+
+/-- Complement joins are preserved in the presence of a fixed compact obstacle.
+The homotopy fixes points of the support on the obstacle and keeps the other
+points off it. The two query points must also be avoided throughout. -/
+theorem joinedIn_compl_union_iff_of_homotopy_homeomorph {A B K : Set ℂ}
+    (hA : IsCompact A) (hK : IsCompact K)
+    (E : ↥A ≃ₜ ↥B) (F : C(unitInterval × ↥A, ℂ))
+    (h0 : ∀ z : ↥A, F (0, z) = z) (h1 : ∀ z : ↥A, F (1, z) = (E z).val)
+    (hKmove : ∀ s (z : ↥A), F (s, z) = z ∨ (z.val ∉ K ∧ F (s, z) ∉ K))
+    {a b : ℂ} (haK : a ∉ K) (hbK : b ∉ K)
+    (ha : ∀ p, F p ≠ a) (hb : ∀ p, F p ≠ b) :
+    JoinedIn (A ∪ K)ᶜ a b ↔ JoinedIn (B ∪ K)ᶜ a b := by
+  classical
+  let U := ↥(A ∪ K)
+  let g (p : unitInterval × U) : ℂ :=
+    if h : p.2.val ∈ A then F (p.1, ⟨p.2.val, h⟩) else p.2.val
+  have hgA (s : unitInterval) (z : U) (hz : z.val ∈ A) :
+      g (s, z) = F (s, ⟨z.val, hz⟩) := dite_eq_left hz
+  have hgK (s : unitInterval) (z : U) (hz : z.val ∈ K) : g (s, z) = z := by
+    by_cases h : z.val ∈ A
+    · rw [hgA s z h]
+      exact (hKmove s ⟨z.val, h⟩).resolve_right (fun hm => hm.1 hz)
+    · exact dite_eq_right h
+  let P : Set (unitInterval × U) := {p | p.2.val ∈ A}
+  let Q : Set (unitInterval × U) := {p | p.2.val ∈ K}
+  have hval : Continuous (fun p : unitInterval × U => p.2.val) :=
+    continuous_subtypeVal.comp continuous_snd
+  have hgP : ContinuousOn g P := by
+    rw [continuousOn_iff_continuous_domRestrict]
+    let f (p : ↥P) : unitInterval × ↥A := (p.val.1, ⟨p.val.2.val, p.property⟩)
+    have hf : Continuous f := (continuous_fst.comp continuous_subtypeVal).prodMk
+      ((hval.comp continuous_subtypeVal).subtype_mk _)
+    exact (F.continuous.comp hf).congr (fun p => (hgA p.val.1 p.val.2 p.property).symm)
+  have hgQ : ContinuousOn g Q := hval.continuousOn.congr (fun p hp => hgK p.1 p.2 hp)
+  have hcover : P ∪ Q = univ := eq_univ_of_forall fun p => p.2.property
+  have hg : Continuous g := continuousOn_univ.mp (hcover ▸
+    hgP.union_of_isClosed hgQ (hA.isClosed.preimage hval) (hK.isClosed.preimage hval))
+  have htarget (z : U) : g (1, z) ∈ B ∪ K := by
+    rcases z.property with hz | hz
+    · rw [hgA 1 z hz, h1]
+      exact Or.inl (E ⟨z.val, hz⟩).property
+    · rw [hgK 1 z hz]
+      exact Or.inr hz
+  let e (z : U) : ↥(B ∪ K) := ⟨g (1, z), htarget z⟩
+  have heA (z : U) (hz : z.val ∈ A) : (e z).val = (E ⟨z.val, hz⟩).val :=
+    (hgA 1 z hz).trans (h1 _)
+  have hefix (z : U) (hz : z.val ∈ K) : (e z).val = z := hgK 1 z hz
+  have heK (z : U) (hz : (e z).val ∈ K) : (e z).val = z := by
+    rcases z.property with hA' | hK'
+    · rw [heA z hA'] at hz ⊢
+      rcases hKmove 1 ⟨z.val, hA'⟩ with h | h
+      · exact (h1 _).symm.trans h
+      · exact (h.2 ((h1 _) ▸ hz)).elim
+    · exact hefix z hK'
+  have hinj : Function.Injective e := by
+    intro x y hxy
+    have h := congrArg Subtype.val hxy
+    by_cases hk : (e x).val ∈ K
+    · exact Subtype.ext ((heK x hk).symm.trans (h.trans (heK y (h ▸ hk))))
+    · have hx : x.val ∈ A := x.property.resolve_right (fun hx => hk ((hefix x hx).symm ▸ hx))
+      have hy : y.val ∈ A := y.property.resolve_right
+        (fun hy => hk (h.symm ▸ ((hefix y hy).symm ▸ hy)))
+      rw [heA x hx, heA y hy] at h
+      exact Subtype.ext (congrArg (fun z : ↥A => z.val) (E.injective (Subtype.ext h)))
+  have hsurj : Function.Surjective e := by
+    intro y
+    rcases y.property with hy | hy
+    · let z := E.symm ⟨y.val, hy⟩
+      refine ⟨⟨z.val, Or.inl z.property⟩, Subtype.ext ?_⟩
+      exact (heA _ z.property).trans (congrArg Subtype.val (E.apply_symm_apply _))
+    · exact ⟨⟨y.val, Or.inr hy⟩, Subtype.ext (hgK 1 _ hy)⟩
+  let : CompactSpace U := isCompact_iff_compactSpace.mp (hA.union hK)
+  let e' := Equiv.ofBijective e ⟨hinj, hsurj⟩
+  have he' : Continuous e' := (hg.comp (continuous_const.prodMk continuous_id)).subtype_mk _
+  have hg0 (z : U) : g (0, z) = z := by
+    rcases z.property with hz | hz
+    · exact (hgA 0 z hz).trans (h0 _)
+    · exact hgK 0 z hz
+  have havoid {x : ℂ} (hxK : x ∉ K) (hx : ∀ p, F p ≠ x) (p) : g p ≠ x := by
+    rcases p with ⟨s, z⟩
+    rcases z.property with hz | hz
+    · rw [hgA s z hz]
+      exact hx _
+    · rw [hgK s z hz]
+      exact fun h => hxK (h ▸ hz)
+  exact joinedIn_compl_iff_of_homotopy_homeomorph (hA.union hK)
+    (he'.homeoOfEquivCompactToT2) ⟨g, hg⟩ hg0 (fun _ => rfl) (havoid haK ha) (havoid hbK hb)
+
+private theorem joinedIn_ball_sdiff_iff {A : Set ℂ} {c x y : ℂ} {R : ℝ}
+    (hx : x ∈ Metric.ball c R) :
+    JoinedIn (Metric.ball c R \ A) x y ↔ JoinedIn (A ∪ Metric.sphere c R)ᶜ x y := by
+  refine ⟨fun h => h.mono (fun z hz hm => ?_), fun h => ⟨h.somePath, fun t => ?_⟩⟩
+  · rcases hm with hm | hm
+    · exact hz.2 hm
+    · exact (Metric.mem_ball.mp hz.1).ne (Metric.mem_sphere.mp hm)
+  refine ⟨Metric.mem_ball.mpr (lt_of_not_ge fun ht => ?_), fun ht => h.somePath_mem t (Or.inl ht)⟩
+  have hp := isPreconnected_range h.somePath.continuous
+  obtain ⟨z, ⟨s, rfl⟩, hz⟩ := hp.intermediate_value
+    (⟨0, h.somePath.source⟩ : x ∈ range h.somePath) (mem_range_self t)
+    (continuous_id.dist continuous_const).continuousOn ⟨(Metric.mem_ball.mp hx).le, ht⟩
+  exact h.somePath_mem s (Or.inr (Metric.mem_sphere.mpr hz))
+
+/-- If the support moves without crossing or changing the boundary sphere,
+the homotopy also preserves complement joins within the ball. -/
+theorem joinedIn_ball_sdiff_iff_of_homotopy_homeomorph {A B : Set ℂ}
+    (hA : IsCompact A) (E : ↥A ≃ₜ ↥B) (F : C(unitInterval × ↥A, ℂ))
+    (h0 : ∀ z : ↥A, F (0, z) = z) (h1 : ∀ z : ↥A, F (1, z) = (E z).val)
+    {c a b : ℂ} {R : ℝ}
+    (hfixed : ∀ t (z : ↥A), F (t, z) = z ∨ z.val ∉ sphere c R ∧ F (t, z) ∉ sphere c R)
+    (ha : a ∈ ball c R) (hb : b ∈ ball c R)
+    (haF : ∀ p, F p ≠ a) (hbF : ∀ p, F p ≠ b) :
+    JoinedIn (ball c R \ A) a b ↔ JoinedIn (ball c R \ B) a b := by
+  have hs {z : ℂ} (hz : z ∈ ball c R) : z ∉ sphere c R :=
+    fun hm => (mem_ball.mp hz).ne (mem_sphere.mp hm)
+  exact (joinedIn_ball_sdiff_iff ha).trans
+    ((joinedIn_compl_union_iff_of_homotopy_homeomorph hA (isCompact_sphere c R)
+      E F h0 h1 hfixed (hs ha) (hs hb) haF hbF).trans (joinedIn_ball_sdiff_iff ha).symm)
 
 end Cslib
