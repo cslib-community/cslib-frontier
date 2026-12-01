@@ -32,14 +32,17 @@ processing inequalities `I(U; N_ρ(X)) ≤ I(U; E_{ρ²}(X))` and
 ## Provenance and Source Correspondence
 
 * `conditionalEntropy_le_binEntropy_error`: Boolean specialization of Fano's inequality
-  (`PMF.conditionalEntropy_le_binEntropy_add_mul_logb`, Cover and Thomas §2.10).
+  (`PMF.conditionalEntropy_le_binEntropy_add_mul_logb`, [CoverThomas2006], §2.10).
 * `two_mul_mapError_le_conditionalEntropy`: Hellman–Raviv (1970) MAP error-entropy bound
   `2 P_e(MAP) ≤ H(B | A)` on binary hidden values.
-* `mutualInfo_noisyVecChannel_le_erasureVecChannel` /
-  `conditionalEntropy_erasureVecChannel_le_noisyVecChannel`: heterogeneous per-coordinate
-  extension (`ρ : Fin k → [0, 1]`) of the Polyanskiy–Wu (2017, §3–4) / Samorodnitsky (2016,
-  Theorem 1.1) homogeneous BSC-vs-BEC comparison proved in `BinaryChannel.lean`, allowing an
-  arbitrary finite-bit input law `μ` and Boolean `g : (Fin k → Bool) → Bool`.
+* `mutualInfo_noisyVecChannel_le_erasureVecChannel`: specializes [PolyanskiyWu2017], §6.2,
+  Theorem 20 (equation 72) — which allows arbitrary joint input laws and coordinate-specific
+  retention probabilities — to binary symmetric channels with correlation `ρ i` and erasure
+  channels with retention probability `(ρ i)^2`.
+* `conditionalEntropy_erasureVecChannel_le_noisyVecChannel`: arbitrary-`μ` conditional-entropy
+  consequence of the product-channel bound above (compare [Samorodnitsky2016], Theorem 1.7 and
+  Corollary 1.10, for the noisy-function inequality and its uniform-input Boolean
+  mutual-information consequence).
 -/
 
 public section
@@ -309,7 +312,7 @@ private lemma cond_vec_Y'_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
   have hbase (u : υ) (x0 : Bool) :
       (cond.map fun t => (t.1, t.2.1 0)) (u, x0) =
         (∑ x' : Fin k → Bool, μ (u, Fin.cons x0 x') * noisyVecChannel k ρ' hρ' x' y') / marg := by
-    rw [cond_map_eval C (fun t => Fin.tail t.2.2.1) y' hy']
+    rw [map_conditionalSnd_map_prodMk_apply C (fun t => Fin.tail t.2.2.1) hy']
     refine congrArg (· / marg) ?_
     calc (∑ t, if Fin.tail t.2.2.1 = y' ∧ (t.1, t.2.1 0) = (u, x0) then C t else 0)
         = ∑ u₁ : υ, ∑ x : Fin (k + 1) → Bool, ∑ y : Fin (k + 1) → Bool,
@@ -381,7 +384,8 @@ private lemma cond_vec_Y'_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
             · intro hx0; exact absurd (Finset.mem_univ _) hx0
   constructor
   · ext ⟨u, y0⟩
-    rw [cond_map_eval C (fun t => Fin.tail t.2.2.1) y' hy', PMF.bind_apply, tsum_fintype]
+    rw [map_conditionalSnd_map_prodMk_apply C (fun t => Fin.tail t.2.2.1) hy',
+      PMF.bind_apply, tsum_fintype]
     conv_rhs => rw [Fintype.sum_prod_type]
     have hrhs : (∑ u₁ : υ, ∑ x0 : Bool, (cond.map fun t => (t.1, t.2.1 0)) (u₁, x0) *
         ((noisyBitChannel (ρ 0) (hρ 0) x0).map (u₁, ·)) (u, y0)) =
@@ -455,7 +459,8 @@ private lemma cond_vec_Y'_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
               refine Finset.sum_eq_zero fun q' _ => by simp [hy₁]
             · intro hy0m; exact absurd (Finset.mem_univ _) hy0m
   · ext ⟨u, z0⟩
-    rw [cond_map_eval C (fun t => Fin.tail t.2.2.1) y' hy', PMF.bind_apply, tsum_fintype]
+    rw [map_conditionalSnd_map_prodMk_apply C (fun t => Fin.tail t.2.2.1) hy',
+      PMF.bind_apply, tsum_fintype]
     conv_rhs => rw [Fintype.sum_prod_type]
     have hrhs : (∑ u₁ : υ, ∑ x0 : Bool, (cond.map fun t => (t.1, t.2.1 0)) (u₁, x0) *
         ((erasureBitChannel ((ρ 0) ^ 2) (hρ2 0) x0).map (u₁, ·)) (u, z0)) =
@@ -581,7 +586,7 @@ private lemma cond_vec_Z0_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
       (cond.map fun t => (t.1, Fin.tail t.2.1)) (u, x') =
         (∑ x0 : Bool, μ (u, Fin.cons x0 x') * erasureBitChannel ((ρ 0) ^ 2) (hρ2 0) x0 z0) /
           marg := by
-    rw [cond_map_eval C (fun t => t.2.2.2 0) z0 hz0]
+    rw [map_conditionalSnd_map_prodMk_apply C (fun t => t.2.2.2 0) hz0]
     refine congrArg (· / marg) ?_
     calc (∑ t, if t.2.2.2 0 = z0 ∧ (t.1, Fin.tail t.2.1) = (u, x') then C t else 0)
         = ∑ u₁ : υ, ∑ x : Fin (k + 1) → Bool, ∑ y : Fin (k + 1) → Bool,
@@ -649,7 +654,8 @@ private lemma cond_vec_Z0_law {υ : Type*} [Finite υ] (k : ℕ) (ρ : Fin (k + 
             · intro hx'm; exact absurd (Finset.mem_univ _) hx'm
   ext ⟨u, x', y', z'⟩
   change _ = (coupledVecChannels k ρ' hρ' (cond.map fun t => (t.1, Fin.tail t.2.1))) (u, x', y', z')
-  rw [coupledVecChannels_apply k ρ' hρ', hbase, cond_map_eval C (fun t => t.2.2.2 0) z0 hz0]
+  rw [coupledVecChannels_apply k ρ' hρ', hbase,
+    map_conditionalSnd_map_prodMk_apply C (fun t => t.2.2.2 0) hz0]
   simp only [div_eq_mul_inv, mul_right_comm _ marg⁻¹]
   refine congrArg (· * marg⁻¹) ?_
   calc (∑ t, if t.2.2.2 0 = z0 ∧ (t.1, Fin.tail t.2.1, Fin.tail t.2.2.1, Fin.tail t.2.2.2) =
@@ -857,38 +863,9 @@ theorem conditionalEntropy_erasureVecChannel_le_noisyVecChannel (k : ℕ) (ρ : 
     let jointY := μ.bind fun x => (noisyVecChannel k ρ hρ x).map (·, g x)
     conditionalEntropy jointZ ≤ conditionalEntropy jointY := by
   intro jointZ jointY
-  let ν : PMF (Bool × (Fin k → Bool)) := μ.map fun x => (g x, x)
-  have hsdpi := mutualInfo_noisyVecChannel_le_erasureVecChannel k ρ hρ ν
-  have hswap_Y : (ν.bind fun ux => (noisyVecChannel k ρ hρ ux.2).map (ux.1, ·)).map Prod.swap =
-      jointY := by
-    dsimp [jointY, ν]; rw [PMF.bind_map, PMF.map_bind]
-    exact bind_congr_on_support μ _ _ fun x _ => by simp only [Function.comp_def, PMF.map_comp]; rfl
-  have hswap_Z :
-      (ν.bind fun ux =>
-        (erasureVecChannel k (fun i => (ρ i) ^ 2) (vecSq_mem_unit hρ) ux.2).map
-          (ux.1, ·)).map Prod.swap = jointZ := by
-    dsimp [jointZ, ν]; rw [PMF.bind_map, PMF.map_bind]
-    exact bind_congr_on_support μ _ _ fun x _ => by simp only [Function.comp_def, PMF.map_comp]; rfl
-  have hf_Y : jointY.map Prod.snd = μ.map g := by
-    have hc : ∀ x, ((noisyVecChannel k ρ hρ x).map (·, g x)).map Prod.snd = PMF.pure (g x) :=
-      fun x => by rw [PMF.map_comp]; exact PMF.map_const _ _
-    dsimp [jointY]; rw [PMF.map_bind]; simp_rw [hc]; rfl
-  have hf_Z : jointZ.map Prod.snd = μ.map g := by
-    have hc : ∀ x, ((erasureVecChannel k (fun i => (ρ i) ^ 2) (vecSq_mem_unit hρ) x).map
-        (·, g x)).map Prod.snd = PMF.pure (g x) := fun x => by
-      rw [PMF.map_comp]; exact PMF.map_const _ _
-    dsimp [jointZ]; rw [PMF.map_bind]; simp_rw [hc]; rfl
-  have hY_eq : mutualInfo (ν.bind fun ux => (noisyVecChannel k ρ hρ ux.2).map (ux.1, ·)) =
-      entropy (μ.map g) - conditionalEntropy jointY := by
-    rw [← PMF.mutualInfo_map_swap, hswap_Y, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
-      hf_Y]
-  have hZ_eq :
-      mutualInfo (ν.bind fun ux =>
-        (erasureVecChannel k (fun i => (ρ i) ^ 2) (vecSq_mem_unit hρ) ux.2).map (ux.1, ·)) =
-        entropy (μ.map g) - conditionalEntropy jointZ := by
-    rw [← PMF.mutualInfo_map_swap, hswap_Z, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
-      hf_Z]
-  rw [hY_eq, hZ_eq] at hsdpi
+  have hsdpi := mutualInfo_noisyVecChannel_le_erasureVecChannel k ρ hρ (μ.map fun x => (g x, x))
+  rw [mutualInfo_bind_map_eq_entropy_sub_conditionalEntropy,
+    mutualInfo_bind_map_eq_entropy_sub_conditionalEntropy] at hsdpi
   linarith
 
 end HeterogeneousSDPI
