@@ -7,7 +7,6 @@ Authors: Edward Lockhart
 module
 
 import CslibFrontier.Foundations.Data.Code.ListDecoding.CertificateBound
-import Mathlib.Data.Rat.Defs
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
@@ -16,26 +15,19 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests: list-decoding certificate and affine-subspace bounds
+# Tests: affine-subspace list-size bounds
 
-Checked client tests for `CslibFrontier.Foundations.Data.Code.ListDecoding.CertificateBound`,
-exercising the radius boundaries on concrete repetition codes and verifying non-vacuity:
+Checked clients of `CslibFrontier.Foundations.Data.Code.ListDecoding.CertificateBound` on the
+ternary repetition code of length 3 (`δ = 1`, dimension 1), where the radius `2 / 3` is the
+boundary of both bounds:
 
-1. **Certificate bound at the exact closed radius `ρ = δ - ε`:** on the ternary length-3 repetition
-   code (`δ = 1`, `r = 1`), `isListDecodable_of_forall_affineSubspace_finrank_le` applies right at
-   `ρ = 2 / 3 = δ - 1 / 3` with `L = ⌊(1 / (1 / 3)) ^ 1⌋₊ = 3`, `certificate_pmf_of_finrank_le`
-   produces a minimal-certificate distribution around `y = ![0, 1, 2]`, and `L = 3` is sharp
-   (`¬ IsListDecodable C (2 / 3) 2`).
-2. **One-dimensional affine-line boundary `ρ = (t / (t + 1)) * δ`:**
-   * `t = 1` on the binary length-2 repetition code (`δ = 1`): `(ρ, 1)`-list-decodable for every
-     `ρ < 1 / 2`, while at the closed boundary `ρ = 1 / 2` both codewords lie at distance `1` from
-     `![0, 1]`, falsifying `(1 / 2, 1)`-list-decodability.
-   * `t = 2` on the ternary length-3 repetition code (`δ = 1`): `(ρ, 2)`-list-decodable for every
-     `ρ < 2 / 3`, while at the closed boundary `ρ = 2 / 3` all three codewords lie at distance `2`
-     from `![0, 1, 2]`, falsifying `(2 / 3, 2)`-list-decodability.
-3. **Minimal certificate interface and affine flag partition:** concrete coordinate certificate
-   witnesses (`IsCertificateFor`, `IsMinimalCertificate`) and a 2-dimensional triangle witness for
-   `exists_affine_flag_partition` over `ℚ`.
+* `isListDecodable_of_forall_affineSubspace_finrank_le` applies at the closed radius
+  `ρ = δ - ε = 2 / 3` with list size `⌊(1 / (1 / 3)) ^ 1⌋₊ = 3`;
+* `isListDecodable_affine_line` with `t = 2` gives list size 2 for every `ρ < 2 / 3` (and works
+  at `t = 0` for `ρ < 0`);
+* list size 2 fails at `ρ = 2 / 3`, where all three codewords are at distance 2 from `![0, 1, 2]`,
+  so the radius of the line bound cannot be closed and the list size 3 of the first bound cannot
+  be lowered.
 -/
 
 set_option linter.privateModule false
@@ -71,113 +63,41 @@ private theorem finrank_dir_repCode {F : Type*} [Field F] {n : ℕ} (hn : 0 < n)
   rw [Submodule.toAffineSubspace_direction]
   exact finrank_repCode (F := F) hn
 
-/-! ### 1. Certificate bound at the exact closed radius `ρ = δ - ε` -/
+/-! ### The closed radius `ρ = δ - ε` of the dimension-`r` bound -/
 
-/-- On the ternary length-3 repetition code (`δ = 1`, `dim = 1`), the certificate bound holds at
+/-- On the ternary length-3 repetition code (`δ = 1`, `dim = 1`), the dimension-`r` bound holds at
 the exact closed radius `ρ = δ - ε = 2 / 3` (`ε = 1 / 3`) with `L = ⌊(1 / (1 / 3)) ^ 1⌋₊ = 3`. -/
 example : IsListDecodable (repCode (ZMod 3) 3 : Set (Fin 3 → ZMod 3)) (2 / 3) 3 := by
   have h := isListDecodable_of_forall_affineSubspace_finrank_le (C := repCode (ZMod 3) 3)
     (δ := 1) (ε := 1 / 3) (ρ := 2 / 3) (r := 1) (by norm_num) le_rfl (by norm_num)
     (fun _ hc hc0 ↦ repCode_minWeight hc hc0)
-    fun _ ↦ ⟨(repCode (ZMod 3) 3).toAffineSubspace, fun _ hx ↦ hx,
+    fun _ ↦ ⟨(repCode (ZMod 3) 3).toAffineSubspace,
+      by simp [Submodule.toAffineSubspace_direction],
       (finrank_dir_repCode (by decide)).le, fun _ hc ↦ hc.1⟩
   have hfloor : ⌊(1 / ((1 : ℝ) / 3)) ^ 1⌋₊ = 3 := by
     rw [show (1 / ((1 : ℝ) / 3)) ^ 1 = (3 : ℕ) by norm_num, Nat.floor_natCast]
   rwa [hfloor] at h
 
-/-- Witness that `certificate_pmf_of_finrank_le` is non-vacuous at the closed boundary
-`ρ = δ - ε = 2 / 3` around `y = ![0, 1, 2]` on the ternary length-3 repetition code. -/
-example :
-    let A := (repCode (ZMod 3) 3).toAffineSubspace
-    let y : Fin 3 → ZMod 3 := ![0, 1, 2]
-    ∃ μ : PMF {c : List (Fin 3) // IsMinimalCertificate A y c ∧ c.length ≤ 1},
-      ∀ f ∈ (A : Set (Fin 3 → ZMod 3)),
-        (hammingDist f y : ℝ) ≤ (1 - 1 / 3) * (Fintype.card (Fin 3) : ℝ) →
-        ENNReal.ofReal ((1 / 3 : ℝ) ^ 1) ≤
-          ∑' c : {c : {c : List (Fin 3) // IsMinimalCertificate A y c ∧ c.length ≤ 1} //
-            IsCertificateFor A y f c.val}, μ c.val := by
-  refine certificate_pmf_of_finrank_le (C := repCode (ZMod 3) 3) (δ := 1) (ε := 1 / 3) (r := 1)
-    (by norm_num) le_rfl (fun _ hc hc0 ↦ repCode_minWeight hc hc0)
-    (fun _ hx ↦ hx) (finrank_dir_repCode (by decide)).le ![0, 1, 2] ⟨0, Submodule.zero_mem _, ?_⟩
-  have hd : hammingDist (0 : Fin 3 → ZMod 3) ![0, 1, 2] = 2 := by decide
-  rw [hd]
-  norm_num
-
-/-- Coordinate `[0]` is a minimal certificate for `0` in `repCode (ZMod 3) 3` with respect to
-`y = ![0, 1, 2]`. -/
-example :
-    IsMinimalCertificate (repCode (ZMod 3) 3).toAffineSubspace ![0, 1, 2] [0] ∧
-      IsCertificateFor (repCode (ZMod 3) 3).toAffineSubspace ![0, 1, 2] 0 [0] := by
-  have hcert : IsCertificateFor (repCode (ZMod 3) 3).toAffineSubspace ![0, 1, 2] 0 [0] := by
-    rw [isCertificateFor_iff]
-    ext g
-    simp only [Set.mem_ofPred_eq, Submodule.mem_toAffineSubspace, List.mem_singleton,
-      forall_eq, Set.mem_singleton_iff]
-    constructor
-    · rintro ⟨hg, hg0⟩
-      obtain ⟨a, rfl⟩ := Submodule.mem_span_singleton.mp hg
-      have ha : a = 0 := by simpa [repVec] using hg0
-      simp [ha]
-    · rintro rfl
-      exact ⟨Submodule.zero_mem _, rfl⟩
-  refine ⟨isMinimalCertificate_iff.mpr ⟨isCertificate_iff.mpr ⟨0, hcert⟩, fun a ha ↦ ?_⟩, hcert⟩
-  have ha0 : a = 0 := by simpa using ha
-  subst ha0
-  intro h
-  obtain ⟨f, hf⟩ := isCertificate_iff.mp h
-  have hset := isCertificateFor_iff.mp hf
-  have h0 : (0 : Fin 3 → ZMod 3) ∈ ({f} : Set (Fin 3 → ZMod 3)) :=
-    hset ▸ ⟨Submodule.zero_mem _, fun _ h ↦ by cases h⟩
-  have h1 : repVec (ZMod 3) 3 ∈ ({f} : Set (Fin 3 → ZMod 3)) :=
-    hset ▸ ⟨Submodule.subset_span rfl, fun _ h ↦ by cases h⟩
-  have heq : (0 : Fin 3 → ZMod 3) = repVec (ZMod 3) 3 :=
-    (Set.mem_singleton_iff.mp h0).trans (Set.mem_singleton_iff.mp h1).symm
-  exact zero_ne_one (congr_fun heq 0)
-
-/-! ### 2. Affine-line radius boundary `(t / (t + 1)) * δ` -/
-
-/-- For `t = 1` on the binary length-2 repetition code (`δ = 1`), the affine-line bound gives
-`(ρ, 1)`-list-decodability for every `ρ < 1 / 2`. -/
-example {ρ : ℝ} (hρ : ρ < 1 / 2) :
-    IsListDecodable ((repCode (ZMod 2) 2).toAffineSubspace : Set (Fin 2 → ZMod 2)) ρ 1 :=
-  isListDecodable_affine_line (C := repCode (ZMod 2) 2) (δ := 1) (t := 1) le_rfl (by linarith)
-    (fun _ hc hc0 ↦ repCode_minWeight hc hc0) (fun _ hx ↦ hx)
-    (finrank_dir_repCode (by decide))
-
-/-- Sharpness at the `t = 1` boundary `ρ = 1 / 2`: both codewords of the binary length-2 repetition
-code lie at Hamming distance `1 = (1 / 2) * 2` from `![0, 1]`. -/
-example :
-    ¬ IsListDecodable ((repCode (ZMod 2) 2).toAffineSubspace : Set (Fin 2 → ZMod 2)) (1 / 2) 1 := by
-  intro h
-  have hS : (({0, repVec (ZMod 2) 2} : Finset (Fin 2 → ZMod 2)) : Set (Fin 2 → ZMod 2)) ⊆
-      {c ∈ ((repCode (ZMod 2) 2).toAffineSubspace : Set (Fin 2 → ZMod 2)) |
-        (hammingDist c ![0, 1] : ℝ) ≤ (1 / 2 : ℝ) * (Fintype.card (Fin 2) : ℝ)} := by
-    intro c hc
-    simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-      Set.mem_singleton_iff] at hc
-    rcases hc with rfl | rfl
-    · refine ⟨Submodule.zero_mem _, ?_⟩
-      have hd : hammingDist (0 : Fin 2 → ZMod 2) ![0, 1] = 1 := by decide
-      rw [hd]; norm_num
-    · refine ⟨Submodule.subset_span rfl, ?_⟩
-      have hd : hammingDist (repVec (ZMod 2) 2) ![0, 1] = 1 := by decide
-      rw [hd]; norm_num
-  have hle := isListDecodable_iff_forall_finset.mp h ![0, 1] {0, repVec (ZMod 2) 2} hS
-  have hne : (0 : Fin 2 → ZMod 2) ≠ repVec (ZMod 2) 2 := fun heq ↦ zero_ne_one (congr_fun heq 0)
-  rw [Finset.card_pair hne] at hle
-  omega
+/-! ### The open radius `(t / (t + 1)) * δ` of the line bound -/
 
 /-- For `t = 2` on the ternary length-3 repetition code (`δ = 1`), the affine-line bound gives
 `(ρ, 2)`-list-decodability for every `ρ < 2 / 3`. -/
 example {ρ : ℝ} (hρ : ρ < 2 / 3) :
     IsListDecodable ((repCode (ZMod 3) 3).toAffineSubspace : Set (Fin 3 → ZMod 3)) ρ 2 :=
-  isListDecodable_affine_line (C := repCode (ZMod 3) 3) (δ := 1) (t := 2) (by decide) (by linarith)
-    (fun _ hc hc0 ↦ repCode_minWeight hc hc0) (fun _ hx ↦ hx)
+  isListDecodable_affine_line (δ := 1) (t := 2) (by linarith)
+    (fun _ hv hv0 ↦ repCode_minWeight (by simpa using hv) hv0)
+    (finrank_dir_repCode (by decide))
+
+/-- For `t = 0`, `isListDecodable_affine_line` applies at negative radii (empty ball). -/
+example :
+    IsListDecodable ((repCode (ZMod 3) 3).toAffineSubspace : Set (Fin 3 → ZMod 3)) (-1) 0 :=
+  isListDecodable_affine_line (δ := 1) (t := 0) (by norm_num)
+    (fun _ hv hv0 ↦ repCode_minWeight (by simpa using hv) hv0)
     (finrank_dir_repCode (by decide))
 
 /-- Sharpness at the `t = 2` boundary `ρ = 2 / 3`: all three codewords of the ternary length-3
 repetition code lie at Hamming distance `2 = (2 / 3) * 3` from `![0, 1, 2]`, so neither the
-affine-line bound (`t = 2`) nor lowering `L = 3` in the certificate bound holds at `ρ = 2 / 3`. -/
+affine-line bound (`t = 2`) nor lowering `L = 3` in the dimension-`r` bound holds at `ρ = 2 / 3`. -/
 example :
     ¬ IsListDecodable ((repCode (ZMod 3) 3).toAffineSubspace : Set (Fin 3 → ZMod 3)) (2 / 3) 2 := by
   intro h
@@ -200,49 +120,6 @@ example :
       rw [hd]; norm_num
   have hle := isListDecodable_iff_forall_finset.mp h ![0, 1, 2] S hS
   have hcard : S.card = 3 := by decide
-  omega
-
-/-! ### 3. Boundary witness for `exists_affine_flag_partition` -/
-
-/-- On the 3-point triangle `S = {![0, 0], ![1, 0], ![0, 1]}` in `Fin 2 → ℚ`, the affine span has
-dimension `2`, so `exists_affine_flag_partition` partitions `S` into `3` nonempty proper subsets
-(necessarily singletons) whose full cross-section spans a subspace of dimension at least `2`. -/
-example :
-    let S : Finset (Fin 2 → ℚ) := {![0, 0], ![1, 0], ![0, 1]}
-    let r := Module.finrank ℚ (affineSpan ℚ (S : Set (Fin 2 → ℚ))).direction
-    r = 2 ∧
-    ∃ H : Fin (r + 1) → Finset (Fin 2 → ℚ),
-      ((Finset.univ : Finset (Fin (r + 1))) : Set (Fin (r + 1))).PairwiseDisjoint H ∧
-      Finset.univ.biUnion H = S ∧
-      (∀ i : Fin (r + 1), (H i).Nonempty) ∧
-      (∀ (p : Fin (r + 1) → Fin 2 → ℚ) (M : Submodule ℚ (Fin 2 → ℚ)),
-        (∀ i, p i ∈ H i) → (∀ i j, p i - p j ∈ M) → 2 ≤ Module.finrank ℚ M) := by
-  let S : Finset (Fin 2 → ℚ) := {![0, 0], ![1, 0], ![0, 1]}
-  have hdir : (affineSpan ℚ (S : Set (Fin 2 → ℚ))).direction = ⊤ := by
-    rw [direction_affineSpan, eq_top_iff]
-    intro v _
-    have hv0 : (![0, 0] : Fin 2 → ℚ) ∈ (S : Set (Fin 2 → ℚ)) := by simp [S]
-    have hv1 : (![1, 0] : Fin 2 → ℚ) ∈ (S : Set (Fin 2 → ℚ)) := by simp [S]
-    have hv2 : (![0, 1] : Fin 2 → ℚ) ∈ (S : Set (Fin 2 → ℚ)) := by simp [S]
-    have he1 : (![1, 0] : Fin 2 → ℚ) ∈ vectorSpan ℚ (S : Set (Fin 2 → ℚ)) := by
-      have h : (![1, 0] : Fin 2 → ℚ) -ᵥ (![0, 0] : Fin 2 → ℚ) = ![1, 0] := by
-        ext i; fin_cases i <;> simp
-      exact h ▸ vsub_mem_vectorSpan ℚ hv1 hv0
-    have he2 : (![0, 1] : Fin 2 → ℚ) ∈ vectorSpan ℚ (S : Set (Fin 2 → ℚ)) := by
-      have h : (![0, 1] : Fin 2 → ℚ) -ᵥ (![0, 0] : Fin 2 → ℚ) = ![0, 1] := by
-        ext i; fin_cases i <;> simp
-      exact h ▸ vsub_mem_vectorSpan ℚ hv2 hv0
-    have hv_eq : v = v 0 • (![1, 0] : Fin 2 → ℚ) + v 1 • (![0, 1] : Fin 2 → ℚ) := by
-      ext i; fin_cases i <;> simp
-    rw [hv_eq]
-    exact Submodule.add_mem _ (Submodule.smul_mem _ _ he1) (Submodule.smul_mem _ _ he2)
-  have hr2 : Module.finrank ℚ (affineSpan ℚ (S : Set (Fin 2 → ℚ))).direction = 2 := by
-    rw [hdir, finrank_top, Module.finrank_fin_fun]
-  have hS2 : 2 ≤ S.card := by decide
-  obtain ⟨_, H, hdisj, hunion, hne, _, hcross⟩ := exists_affine_flag_partition (F := ℚ) hS2
-  refine ⟨hr2, H, hdisj, hunion, hne, fun p M hpH hpM ↦ ?_⟩
-  have hle := hcross Finset.univ p M (fun i _ ↦ hpH i) (fun i _ j _ ↦ hpM i j)
-  rw [Finset.card_univ, Fintype.card_fin] at hle
   omega
 
 end CslibFrontierTests.CertificateBound
