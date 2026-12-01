@@ -116,7 +116,7 @@ private theorem zmod11_tail_eval (r : PackedRandomness params11) (x : ZMod 11) :
   rw [show (params11.paddingDim : WithBot ℕ) = (1 : ℕ) from
     congrArg Nat.cast params11_paddingDim] at hlt
   have hdeg : (Shamir.Polynomial.tailPolynomial (F := ZMod 11) params11.paddingDim r).degree ≤ 0 :=
-    Nat.WithBot.lt_one_iff_le_zero.1 hlt
+    Nat.WithBot.lt_one_iff_le_zero.mp hlt
   have hc : (Shamir.Polynomial.tailPolynomial (F := ZMod 11) params11.paddingDim r).coeff 0 =
       r ⟨0, by decide⟩ :=
     Shamir.Polynomial.tailPolynomial_coeff params11.paddingDim r ⟨0, by decide⟩

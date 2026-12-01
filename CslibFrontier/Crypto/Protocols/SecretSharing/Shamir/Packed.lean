@@ -263,7 +263,7 @@ theorem vanishSecrets_eval_partyPoint_ne_zero (params : PackedParams F SecretIdx
   rw [vanishSecrets, _root_.Polynomial.eval_prod, Finset.prod_ne_zero_iff]
   intro j _
   simp only [_root_.Polynomial.eval_sub, _root_.Polynomial.eval_X, _root_.Polynomial.eval_C]
-  exact sub_ne_zero.2 (params.disjoint_points j i).symm
+  exact sub_ne_zero.mpr (params.disjoint_points j i).symm
 
 theorem vanishSecrets_ne_zero (params : PackedParams F SecretIdx Party) :
     vanishSecrets params ≠ 0 := by
@@ -311,8 +311,8 @@ theorem degree_packPoly_lt (params : PackedParams F SecretIdx Party)
             params.paddingDim := by
         have hd := Polynomial.tailPolynomial_degree_lt (F := F) params.paddingDim r
         rw [_root_.Polynomial.degree_eq_natDegree htail] at hd
-        exact Nat.cast_lt.1 hd
-      refine Nat.cast_lt.2 ((_root_.Polynomial.natDegree_mul_le).trans_lt ?_)
+        exact Nat.cast_lt.mp hd
+      refine Nat.cast_lt.mpr ((_root_.Polynomial.natDegree_mul_le).trans_lt ?_)
       rw [vanishSecrets_natDegree]
       have hcard := params.card_secretIdx_le_degree_succ
       dsimp [PackedParams.paddingDim] at htailLt ⊢
@@ -326,7 +326,7 @@ theorem natDegree_packPoly_le (params : PackedParams F SecretIdx Party)
   · simp [h0]
   · have hd := degree_packPoly_lt params r secrets
     rw [_root_.Polynomial.degree_eq_natDegree h0] at hd
-    exact Nat.lt_succ_iff.1 (Nat.cast_lt.1 hd)
+    exact Nat.lt_succ_iff.mp (Nat.cast_lt.mp hd)
 
 /-- Packed Shamir share held by party `i`. -/
 @[expose] noncomputable def packShare (params : PackedParams F SecretIdx Party)
@@ -528,7 +528,7 @@ theorem degree_packPoly_mul_lt (params : PackedParams F SecretIdx Party)
   · rw [h0, _root_.Polynomial.degree_zero]
     exact WithBot.bot_lt_coe _
   · rw [_root_.Polynomial.degree_eq_natDegree h0]
-    refine Nat.cast_lt.2 ((_root_.Polynomial.natDegree_mul_le).trans_lt ?_)
+    refine Nat.cast_lt.mpr ((_root_.Polynomial.natDegree_mul_le).trans_lt ?_)
     have h1 := natDegree_packPoly_le params r₁ s₁
     have h2 := natDegree_packPoly_le params r₂ s₂
     omega
@@ -620,7 +620,7 @@ noncomputable def packInterpRandomness (params : PackedParams F SecretIdx Party)
     (secrets : SecretIdx → F) (σ : T → F) : PackedRandomness params :=
   _root_.Polynomial.degreeLTEquiv F params.paddingDim
     ⟨packInterpTailPolynomial params T secrets σ,
-      _root_.Polynomial.mem_degreeLT.2
+      _root_.Polynomial.mem_degreeLT.mpr
         (packInterpTailPolynomial_degree_lt params T hT secrets σ)⟩
 
 private theorem tailPolynomial_packInterpRandomness (params : PackedParams F SecretIdx Party)
@@ -715,7 +715,7 @@ theorem packShare_not_uniform_of_threshold_lt [Fintype F]
     fun y => by rw [heq]; exact PMF.mem_support_uniformOfFintype y
   have hsurj : Function.Surjective f := by
     intro y
-    obtain ⟨r, _, hr⟩ := (PMF.mem_support_map_iff f _ y).1 (hmem y)
+    obtain ⟨r, _, hr⟩ := (PMF.mem_support_map_iff f _ y).mp (hmem y)
     exact ⟨r, hr⟩
   have hle : Fintype.card (U → F) ≤ Fintype.card (PackedRandomness params) :=
     Fintype.card_le_of_surjective f hsurj
@@ -751,8 +751,8 @@ theorem eval_packPoly_eq_sum_eval_basis_mixed [DecidableEq SecretIdx] [Decidable
       Disjoint (S_sec.map Function.Embedding.inl) (S_pty.map Function.Embedding.inr) := by
     rw [Finset.disjoint_left]
     intro a ha hb
-    rcases Finset.mem_map.1 ha with ⟨j, _, rfl⟩
-    rcases Finset.mem_map.1 hb with ⟨i, _, h⟩
+    rcases Finset.mem_map.mp ha with ⟨j, _, rfl⟩
+    rcases Finset.mem_map.mp hb with ⟨i, _, h⟩
     cases h
   have hMcard : params.degree + 1 ≤ M.card := by
     dsimp [M]
