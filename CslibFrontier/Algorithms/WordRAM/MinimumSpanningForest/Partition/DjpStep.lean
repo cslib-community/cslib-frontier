@@ -680,22 +680,6 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
       by linarith, fun p hp => .inl ⟨p.2, hp, le_rfl⟩, fun h0 hne => absurd ⟨h0, hne⟩ hcond,
       fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
 
-/-- Position `p` of vertex `u`'s CSR adjacency slice holds a half-edge of `u`: its edge index is
-in range and that edge joins `u` to the stored neighbor. -/
-private theorem csr_slice_entry {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
-    {mem : ℕ → ℕ} (hcsr : HoldsUndirCSR offBase adjBase es mem) (u : Fin n) {p : ℕ}
-    (hp₁ : mem (offBase + u.val) ≤ p) (hp₂ : p < mem (offBase + u.val + 1)) :
-    ∃ hlt : mem (adjBase + 2 * p + 1) < es.length,
-      (es[mem (adjBase + 2 * p + 1)].u = u ∧
-        es[mem (adjBase + 2 * p + 1)].v.val = mem (adjBase + 2 * p)) ∨
-      (es[mem (adjBase + 2 * p + 1)].v = u ∧
-        es[mem (adjBase + 2 * p + 1)].u.val = mem (adjBase + 2 * p)) := by
-  obtain ⟨i, hi, hends⟩ := (hcsr.mem_slice_iff u (mem (adjBase + 2 * p))
-    (mem (adjBase + 2 * p + 1))).mp <| List.mem_map.mpr
-    ⟨p - mem (offBase + u.val), List.mem_range.mpr (by omega), by
-      dsimp only; rw [Nat.add_sub_cancel' hp₁]⟩
-  rw [← hi]; exact ⟨i.isLt, hends⟩
-
 /-- Distinct positions of vertex `u`'s CSR adjacency slice in a loopless multigraph hold distinct
 edge indices. -/
 private theorem csr_slice_edgeId_inj {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
@@ -852,10 +836,11 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
     rintro t ht ⟨roots, created⟩ st s W
     have hj₁ : startJ ≤ j₀ + t := by omega
     have hj₂ : j₀ + t < endJ := by omega
-    obtain ⟨he_lt, hends⟩ := csr_slice_entry hcsr₀ u hj₁ hj₂
+    obtain ⟨i, x, hx, hi, hends⟩ := hcsr₀.slot u hj₁ hj₂
     set nb := s₀.mem (L.adjBase + 2 * (j₀ + t))
     set e := s₀.mem (L.adjBase + 2 * (j₀ + t) + 1)
-    have hnb_lt : nb < n := by rcases hends with ⟨-, h⟩ | ⟨-, h⟩ <;> exact h ▸ Fin.isLt _
+    have he_lt : e < L.es.length := hi ▸ i.isLt
+    have hnb_lt : nb < n := hx ▸ x.isLt
     have hagree := L.agree_outside_inSHPool hib₀ hnb₀ W.hmod
     have hadj0 : s.mem (L.adjBase + 2 * st.idx) = nb := by
       rw [W.hidx]; exact hagree.1 _ (by have := L.hadj_it; omega)
@@ -908,14 +893,14 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
         · obtain ⟨it₀, hit₀, heid₀⟩ := List.mem_map.mp hmem₀
           obtain ⟨c₀, hc₀⟩ := mem_forestItems_iff.mp hit₀
           obtain ⟨e₀, he₀_id, he₀_imp⟩ := hno_dup₀ (it₀, c₀) hc₀
-          obtain rfl : e₀ = ⟨e, he_lt⟩ := Fin.ext (he₀_id.symm.trans (heid₀.trans heid'))
+          obtain rfl : e₀ = i := Fin.ext (he₀_id.symm.trans (heid₀.trans (heid'.trans hi)))
           obtain ⟨nb', hnb', hcid⟩ := he₀_imp (hends.imp And.left And.left)
           have hnb_eq : nb = nb'.val := by
             rcases hends with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rcases hnb' with ⟨h3, h4⟩ | ⟨h3, h4⟩
-            · rw [← h2, h4]
-            · exact absurd (h1.trans h3.symm) (hsimp ⟨e, he_lt⟩)
-            · exact absurd (h3.trans h1.symm) (hsimp ⟨e, he_lt⟩)
-            · rw [← h2, h4]
+            · rw [hx, ← h2, h4]
+            · exact absurd (h1.trans h3.symm) (hsimp _)
+            · exact absurd (h3.trans h1.symm) (hsimp _)
+            · rw [hx, ← h2, h4]
           exact hcond.2 (hnb_eq ▸ hcid)
         · have := csr_slice_edgeId_inj hcsr₀ hsimp u ht'₁ (by omega) hj₁ hj₂
             (ht'_eq.trans heid')
@@ -1053,26 +1038,22 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
     rcases hent_it p hp with hc₀ | ⟨t, ht1, ht2, eIdx, hnb_lt, h1, h2, h3, h4, h5, h6⟩
     · exact .inl hc₀
     · refine .inr ⟨eIdx, h2, h3, h4, h5, ?_⟩
-      obtain ⟨_, hends⟩ := csr_slice_entry hcsr₀ u (p := t) (by omega) (by omega)
-      simp only [h1, Fin.getElem_fin] at hends ⊢
-      rcases hends with ⟨hu, hv⟩ | ⟨hv, hu⟩
-      · exact .inl ⟨hu, by rw [hv]; exact h6⟩
-      · exact .inr ⟨hv, by rw [hu]; exact h6⟩
+      obtain ⟨i, x, hx, hi, hends⟩ := hcsr₀.slot u (p := t) (by omega) (by omega)
+      obtain rfl : i = eIdx := Fin.ext (hi.symm.trans h1)
+      rw [hx] at h6
+      rcases hends with ⟨hu, rfl⟩ | ⟨hv, rfl⟩
+      exacts [.inl ⟨hu, h6⟩, .inr ⟨hv, h6⟩]
   · intro eIdx he_st hinc
     obtain ⟨nb, hends, hnb_ne⟩ : ∃ nb : Fin n,
-        ((L.es[eIdx].u = u ∧ L.es[eIdx].v.val = nb.val) ∨
-          (L.es[eIdx].v = u ∧ L.es[eIdx].u.val = nb.val)) ∧
+        ((L.es[eIdx].u = u ∧ L.es[eIdx].v = nb) ∨ (L.es[eIdx].v = u ∧ L.es[eIdx].u = nb)) ∧
         s₀.mem (L.bufBase + n + nb.val) ≠ cid := by
       rcases hinc with ⟨hu, h⟩ | ⟨hv, h⟩
-      · exact ⟨_, .inl ⟨hu, rfl⟩, h⟩
-      · exact ⟨_, .inr ⟨hv, rfl⟩, h⟩
-    obtain ⟨q, hq, hpair⟩ :=
-      List.mem_map.mp ((hcsr₀.mem_slice_iff u nb.val eIdx.val).mpr ⟨eIdx, rfl, hends⟩)
-    simp only [List.mem_range, Prod.mk.injEq] at hq hpair
-    obtain ⟨p, hp, hp1, hlt, hp2, hp3⟩ := hcov_it (startJ + q) (by omega) (by omega)
-      (by rw [hpair.2]; exact he_st) (by rw [hpair.1]; exact hnb_ne)
-    exact ⟨p, hp, hp1.trans hpair.2, hp2.trans (congrArg IndexedEdge.weight
-      (getElem_congr_idx hpair.2)), hp3⟩
+      exacts [⟨_, .inl ⟨hu, rfl⟩, h⟩, ⟨_, .inr ⟨hv, rfl⟩, h⟩]
+    obtain ⟨q, hq₁, hq₂, hqnb, hqe⟩ := hcsr₀.exists_slot u nb eIdx hends
+    obtain ⟨p, hp, hp1, hlt, hp2, hp3⟩ := hcov_it q hq₁ (by omega) (by rw [hqe]; exact he_st)
+      (by rw [hqnb]; exact hnb_ne)
+    exact ⟨p, hp, hp1.trans hqe, hp2.trans (congrArg IndexedEdge.weight
+      (getElem_congr_idx hqe)), hp3⟩
 
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest
