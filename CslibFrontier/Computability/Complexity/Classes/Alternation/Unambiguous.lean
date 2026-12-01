@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Alternation
 public import CslibFrontier.Computability.Complexity.Classes.P
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 
 /-!
@@ -66,77 +67,44 @@ A separate halting condition is needed to guarantee that the clock includes the 
 
 /-! ### Complementing an alternating machine -/
 
-/-- Track whether the original output tape is `[]` (`none`), `[true]` (`some true`), or any other
-word (`some false`). -/
-private def outTag : List Bool → Option Bool
-  | [] => none
-  | [true] => some true
-  | _ => some false
-
-/-- The tag of an output word after one more optional symbol is emitted
-(`outTag_append`). -/
-private def updateOutTag : Option Bool → Option Bool → Option Bool
-  | s, none => s
-  | none, some true => some true
-  | _, some _ => some false
-
-private theorem outTag_append (l : List Bool) (o : Option Bool) :
-    outTag (l ++ o.toList) = updateOutTag (outTag l) o := by
-  cases o with
-  | none => simp [updateOutTag]
-  | some b =>
-    cases l with
-    | nil => cases b <;> rfl
-    | cons x xs =>
-      cases xs with
-      | nil => cases x <;> cases b <;> rfl
-      | cons y ys => simp [outTag, updateOutTag]
-
-private theorem outTag_eq_some_true_iff (l : List Bool) :
-    outTag l = some true ↔ l = [true] := by
-  cases l with
-  | nil => simp [outTag]
-  | cons x xs =>
-    cases xs with
-    | nil => cases x <;> simp [outTag]
-    | cons y ys => simp [outTag]
+open MultiTapeNTM.ChoiceTable (OutputTrack)
 
 /-- The complement's action for an action of the original machine: the same tape moves, with the
 output withheld while running and the opposite verdict emitted on halting. -/
-private def complementAction {k : ℕ} {State : Type} (s : Option Bool)
-    (act : Turing.Action k Bool State) : Turing.Action k Bool (State × Option Bool) where
+private def complementAction {k : ℕ} {State : Type} (track : OutputTrack)
+    (act : Turing.Action k Bool State) : Turing.Action k Bool (State × OutputTrack) where
   inputTape := act.inputTape
   workTapes := act.workTapes
   output := match act.state with
     | some _ => none
-    | none => if updateOutTag s act.output = some true then none else some true
-  state := act.state.map fun q' => (q', updateOutTag s act.output)
+    | none => if track.emit act.output = .accept then none else some true
+  state := act.state.map fun q' => (q', track.emit act.output)
 
 /-- Flip existential and universal states and negate the halted `[true]` acceptance condition by
 tracking whether the simulated output word equals `[true]` in the finite control. -/
 private def complement {k : ℕ} {State : Type} (M : MultiTapeATM k Bool State) :
-    MultiTapeATM k Bool (State × Option Bool) where
+    MultiTapeATM k Bool (State × OutputTrack) where
   toPTM :=
-    { initial := (M.toPTM.initial, none)
-      tr := fun ⟨q, s⟩ symbol work _ b =>
-        .step (complementAction s (M.action q symbol work b)) Empty.elim Empty.elim }
+    { initial := (M.toPTM.initial, .empty)
+      tr := fun ⟨q, track⟩ symbol work _ b =>
+        .step (complementAction track (M.action q symbol work b)) Empty.elim Empty.elim }
   universal := fun ⟨q, _⟩ => !M.universal q
 
 /-- The simulation relation between a configuration of a machine and one of its complement: the
-tapes agree, and the complement either runs in the same state with the output tag in its control,
+tapes agree, and the complement either runs in the same state with the output track in its control,
 or has halted with the opposite verdict. -/
 private structure ComplementRel {k : ℕ} {State : Type} {input : List Bool}
-    (c : Cfg k Bool State input) (c' : Cfg k Bool (State × Option Bool) input) : Prop where
+    (c : Cfg k Bool State input) (c' : Cfg k Bool (State × OutputTrack) input) : Prop where
   inputPos : c'.inputPos = c.inputPos
   workTapes : c'.workTapes = c.workTapes
   workTapePos : c'.workTapePos = c.workTapePos
   state : match c.state with
     | none => c'.state = none ∧ (c'.output = [true] ↔ c.output ≠ [true])
-    | some q => c'.state = some (q, outTag c.output) ∧ c'.output = []
+    | some q => c'.state = some (q, OutputTrack.ofWord c.output) ∧ c'.output = []
 
 /-- At a halted configuration the complement has halted with the opposite verdict. -/
 private theorem ComplementRel.of_halted {k : ℕ} {State : Type} {input : List Bool}
-    {c : Cfg k Bool State input} {c' : Cfg k Bool (State × Option Bool) input}
+    {c : Cfg k Bool State input} {c' : Cfg k Bool (State × OutputTrack) input}
     (h : ComplementRel c c') (hcs : c.state = none) :
     c'.state = none ∧ (c'.output = [true] ↔ c.output ≠ [true]) := by
   have hst := h.state
@@ -146,9 +114,9 @@ private theorem ComplementRel.of_halted {k : ℕ} {State : Type} {input : List B
 /-- At a running configuration the complement runs in the same state, remembers the output so
 far in its control, and has emitted nothing. -/
 private theorem ComplementRel.of_state {k : ℕ} {State : Type} {input : List Bool}
-    {c : Cfg k Bool State input} {c' : Cfg k Bool (State × Option Bool) input}
+    {c : Cfg k Bool State input} {c' : Cfg k Bool (State × OutputTrack) input}
     (h : ComplementRel c c') {q : State} (hcs : c.state = some q) :
-    c'.state = some (q, outTag c.output) ∧ c'.output = [] := by
+    c'.state = some (q, OutputTrack.ofWord c.output) ∧ c'.output = [] := by
   have hst := h.state
   rw [hcs] at hst
   exact hst
@@ -160,7 +128,7 @@ private theorem complementRel_init {k : ℕ} {State : Type} (M : MultiTapeATM k 
 
 private theorem complementRel_next {k : ℕ} {State : Type} (M : MultiTapeATM k Bool State)
     {input : List Bool} {c : Cfg k Bool State input}
-    {c' : Cfg k Bool (State × Option Bool) input} (h : ComplementRel c c') (b : Bool) :
+    {c' : Cfg k Bool (State × OutputTrack) input} (h : ComplementRel c c') (b : Bool) :
     ComplementRel (M.next b c) (M.complement.next b c') := by
   rcases hcs : c.state with _ | q
   · rw [M.next_of_halted hcs, M.complement.next_of_halted (h.of_halted hcs).1]
@@ -173,7 +141,7 @@ private theorem complementRel_next {k : ℕ} {State : Type} (M : MultiTapeATM k 
       simp only [Cfg.workTapeSymbols, h.workTapes, h.workTapePos]
     rw [M.next_of_state hcs, M.complement.next_of_state hst.1, hin, hws]
     change ComplementRel ((M.action q c.inputSymbol c.workTapeSymbols b).apply c)
-      ((complementAction (outTag c.output)
+      ((complementAction (OutputTrack.ofWord c.output)
         (M.action q c.inputSymbol c.workTapeSymbols b)).apply c')
     set act := M.action q c.inputSymbol c.workTapeSymbols b
     refine ⟨by simp [Action.apply, complementAction, h.inputPos],
@@ -181,14 +149,14 @@ private theorem complementRel_next {k : ℕ} {State : Type} (M : MultiTapeATM k 
       by funext i; simp [Action.apply, complementAction, h.workTapePos], ?_⟩
     rcases hact : act.state with _ | q'
     · simp only [Action.apply, complementAction, hact, Option.map_none, hst.2, List.nil_append,
-        true_and, ← outTag_append, outTag_eq_some_true_iff]
+        true_and, ← OutputTrack.ofWord_append, OutputTrack.ofWord_eq_accept_iff]
       split_ifs with hout <;> simp [hout]
     · simp only [Action.apply, complementAction, hact, Option.map_some, hst.2, List.nil_append,
-        Option.toList_none, outTag_append, and_self]
+        Option.toList_none, OutputTrack.ofWord_append, and_self]
 
 private theorem complementRel_stepCoins {k : ℕ} {State : Type} (M : MultiTapeATM k Bool State)
     {input : List Bool} (coins : List Bool) {c : Cfg k Bool State input}
-    {c' : Cfg k Bool (State × Option Bool) input} (h : ComplementRel c c') :
+    {c' : Cfg k Bool (State × OutputTrack) input} (h : ComplementRel c c') :
     ComplementRel (M.toPTM.stepCoins coins c) (M.complement.toPTM.stepCoins coins c') := by
   induction coins generalizing c c' with
   | nil => exact h
@@ -205,7 +173,7 @@ private theorem runsInTime_complement {k : ℕ} {State : Type} (M : MultiTapeATM
 
 private theorem acceptsWithin_complement_iff {k : ℕ} {State : Type} (M : MultiTapeATM k Bool State)
     {input : List Bool} {n : ℕ} {c : Cfg k Bool State input}
-    {c' : Cfg k Bool (State × Option Bool) input} (hrel : ComplementRel c c')
+    {c' : Cfg k Bool (State × OutputTrack) input} (hrel : ComplementRel c c')
     (hhalt : ∀ coins : List Bool, coins.length = n → (M.toPTM.stepCoins coins c).state = none) :
     M.complement.AcceptsWithin n c' ↔ ¬ M.AcceptsWithin n c := by
   induction n generalizing c c' with
@@ -237,7 +205,7 @@ private theorem acceptsWithin_complement_iff {k : ℕ} {State : Type} (M : Multi
 
 private theorem unambiguousWithin_complement_iff {k : ℕ} {State : Type}
     (M : MultiTapeATM k Bool State) {input : List Bool} {n : ℕ} {c : Cfg k Bool State input}
-    {c' : Cfg k Bool (State × Option Bool) input} (hrel : ComplementRel c c')
+    {c' : Cfg k Bool (State × OutputTrack) input} (hrel : ComplementRel c c')
     (hhalt : ∀ coins : List Bool, coins.length = n → (M.toPTM.stepCoins coins c).state = none) :
     M.complement.UnambiguousWithin n c' ↔ M.UnambiguousWithin n c := by
   induction n generalizing c c' with
@@ -257,7 +225,7 @@ private theorem unambiguousWithin_complement_iff {k : ℕ} {State : Type}
           M.complement.UnambiguousWithin n (M.complement.next b c') ↔
             M.UnambiguousWithin n (M.next b c) := fun b =>
         ih (complementRel_next M hrel b) (hsub b)
-      have huniv : M.complement.universal (q, outTag c.output) = !M.universal q := rfl
+      have huniv : M.complement.universal (q, OutputTrack.ofWord c.output) = !M.universal q := rfl
       simp only [UnambiguousWithin, hcs, hst.1, huniv, hacc, hunamb]
       cases M.universal q <;>
         simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte] <;>
@@ -413,7 +381,8 @@ theorem P_subset_UAP : P enc ⊆ UAP enc := by
 
 private theorem compl_mem_UAP (hA : A ∈ UAP enc) : Aᶜ ∈ UAP enc := by
   obtain ⟨t, ht, k, State, hfinite, M, hM, hunamb⟩ := hA
-  refine ⟨t, ht, k, State × Option Bool, inferInstance, M.complement, fun a => ?_, fun a => ?_⟩
+  refine ⟨t, ht, k, State × MultiTapeNTM.ChoiceTable.OutputTrack, inferInstance, M.complement,
+    fun a => ?_, fun a => ?_⟩
   · have hrun : M.complement.toPTM.toNTM.RunsInTime (enc a) (t a) :=
       MultiTapeATM.runsInTime_complement M (hM a).1
     refine ⟨hrun, ?_⟩

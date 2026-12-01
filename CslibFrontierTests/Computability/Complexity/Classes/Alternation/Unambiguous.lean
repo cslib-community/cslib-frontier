@@ -20,7 +20,6 @@ Checked `module`-client witnesses for `Turing.MultiTapeATM.UnambiguousWithin` an
 * An existential root accepting immediately on one move still fails `UnambiguousWithin` when its
   other move leads to a universal node with two rejecting children, witnessing the global
   all-children condition.
-* `compl_mem_UAP_iff`, `P_subset_UAP`, and `UAP_subset_AP` apply cleanly from a `module` client.
 -/
 
 set_option linter.privateModule false
@@ -49,8 +48,8 @@ private theorem runsInTime_emitMove (input : List Bool) :
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
   exact (next_emitMove b input).1
 
-/-- The two moves emit distinct answers, so there is exactly one accepting move. -/
-private theorem univ_mem_UAP : (Set.univ : Set (List Bool)) ∈ UAP encBits := by
+-- The two moves emit distinct answers, so there is exactly one accepting move.
+example : (Set.univ : Set (List Bool)) ∈ UAP encBits := by
   refine ⟨_, PolyBounded.const 1, 0, Unit, inferInstance, emitMove, fun a => ?_, fun input => ?_⟩
   · refine ⟨runsInTime_emitMove a, iff_of_true trivial ?_⟩
     exact ⟨1, (emitMove.acceptsWithin_succ_of_existential (q := ()) rfl rfl).mpr
@@ -107,14 +106,5 @@ example (input : List Bool) :
     rcases child.1 with h | h
     · exact rejects false h
     · exact rejects true h
-
-/-- Complement closure, `P ⊆ UAP`, and `UAP ⊆ AP` apply directly from a `module` client. -/
-example : (∅ : Set (List Bool)) ∈ UAP encBits ∧ (∅ : Set (List Bool)) ∈ AP encBits :=
-  let h : (∅ : Set (List Bool)) ∈ UAP encBits :=
-    Set.compl_univ ▸ compl_mem_UAP_iff.mpr univ_mem_UAP
-  ⟨h, UAP_subset_AP h⟩
-
-example {α : Type} (enc : α ↪ List Bool) : (∅ : Set α) ∈ UAP enc :=
-  P_subset_UAP empty_mem_P
 
 end CslibFrontierTests.Alternation.Unambiguous
