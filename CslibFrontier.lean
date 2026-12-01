@@ -4062,6 +4062,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalLoop
 public import CslibFrontier.Computability.Circuit.Boolean.Advice.Hierarchy
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerMarginals
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Detection
+public import CslibFrontier.Computability.MCSP.PolynomialBarrier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayGateCorrect
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerTally
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit.Oracle
