@@ -11,10 +11,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Hop1
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventBind
 
 /-!
 # Corrupt-Prover Indistinguishability Proofs for UC Sigma Zero-Knowledge
@@ -22,11 +24,13 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 Internal proof module for `CslibFrontier/Crypto/Protocols/UC/Constructions/SigmaZK.lean`
 proving the two corrupt-prover cases (`0 ∈ C`):
 
+## Main results
+
 * `Cslib.Crypto.Protocols.UC.SigmaZKInternal.advantage_sigmaZK_C01`: both parties corrupted
   (`C = {0, 1}`), exact `0` advantage.
 * `Cslib.Crypto.Protocols.UC.SigmaZKInternal.advantage_sigmaZK_C0`: corrupted prover with honest
   verifier (`C = {0}`), advantage at most `α κ` via lazy-challenge sampling (`MidC0State`),
-  `IdenticalUntilBad`, 2-special soundness, and `oneShotBad_le`.
+  `IdenticalUntilBad`, 2-special soundness, and a private one-shot bad-event bound.
 -/
 
 open Cslib.Crypto.Protocols.UC
@@ -87,6 +91,88 @@ theorem advantage_sigmaZK_C01 [DecidableRel cfg.rel] [DecidableEq X] [DecidableE
   rw [heq, Game.advantage_self]
 
 end
+
+/-! ### Private one-shot bad-event helpers -/
+
+private theorem toOuterMeasure_subsingleton_le {α : Type} (μ : PMF α) {S : Set α}
+    (hsub : S.Subsingleton) {c : ℝ≥0∞} (hμ : ∀ a, μ a ≤ c) : μ.toOuterMeasure S ≤ c := by
+  rcases hsub.eq_empty_or_singleton with rfl | ⟨a, rfl⟩
+  · rw [show μ.toOuterMeasure ∅ = 0 from μ.toOuterMeasure.empty]; exact zero_le
+  · simpa only [PMF.toOuterMeasure_apply_singleton] using hμ a
+
+private theorem oneShotBad_aux {Query : Type} {spec : Query → Type} {S α : Type}
+    (step : (q : Query) → S → PMF (spec q × (S × Bool))) (good : S → Prop) (armed : S → Bool)
+    (ε : ℝ≥0∞)
+    (hstep : ∀ q s, good s →
+      (∀ y ∈ (step q s).support,
+        let (_, (s', b)) := y
+        b = false ∧ good s' ∧ (armed s' = true → armed s = true)) ∨
+      (armed s = true ∧
+        (∀ y ∈ (step q s).support,
+          let (_, (s', b)) := y
+          b = false → good s' ∧ armed s' = false) ∧
+        (step q s).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤ ε))
+    (prog : ProbOracleComp spec α) (s : S) (b : Bool) (hs : b = false → good s) :
+    (ProbOracleComp.runWith (OracleComp.withBadFlag step) prog (s, b)).toOuterMeasure
+      {x | OracleComp.FlagBad x.2} ≤
+      if b then 1 else if armed s then ε else 0 := by
+  induction prog using ProbOracleComp.induction generalizing s b with
+  | pure _ => cases b <;> simp [OracleComp.FlagBad]
+  | sample_bind n cont ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map]
+    exact Cslib.Probability.PMF.toOuterMeasure_bind_le _ _ _ fun i => ih i s b hs
+  | query_bind q cont ih =>
+    cases b with
+    | true => exact Cslib.Probability.PMF.toOuterMeasure_le_one _ _
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query, OracleComp.withBadFlag_false]
+      rcases hstep q s (hs rfl) with hsafe | ⟨harm, hdisarm, hbad⟩
+      · have h := Cslib.Probability.PMF.toOuterMeasure_bind_le_add (step q s)
+          (fun x => ProbOracleComp.runWith (OracleComp.withBadFlag step) (cont x.1) x.2)
+          ∅ {y | OracleComp.FlagBad y.2} (if armed s then ε else 0) fun ⟨a, s', bf⟩ hmem _ => by
+            obtain ⟨rfl, hgs', hmon⟩ := hsafe (a, (s', bf)) hmem
+            refine (ih a s' false (fun _ => hgs')).trans ?_
+            cases h1 : armed s' <;> cases h2 : armed s <;> simp_all
+        simpa using h
+      · simp only [harm, ↓reduceIte]
+        have h := Cslib.Probability.PMF.toOuterMeasure_bind_le_add (step q s)
+          (fun x => ProbOracleComp.runWith (OracleComp.withBadFlag step) (cont x.1) x.2)
+          {y | OracleComp.FlagBad y.2} {y | OracleComp.FlagBad y.2} 0
+          fun ⟨a, s', bf⟩ hmem hnb => by
+            cases bf
+            · obtain ⟨hgs', hna⟩ := hdisarm (a, (s', false)) hmem rfl
+              simpa [hna] using ih a s' false (fun _ => hgs')
+            · exact (hnb rfl).elim
+        rw [add_zero] at h
+        exact h.trans hbad
+
+private theorem oneShotBad_le {Query : Type} {spec : Query → Type} {S α : Type}
+    (step : (q : Query) → S → PMF (spec q × (S × Bool))) (good : S → Prop) (armed : S → Bool)
+    (ε : ℝ≥0∞)
+    (hstep : ∀ q s, good s →
+      (∀ y ∈ (step q s).support,
+        let (_, (s', b)) := y
+        b = false ∧ good s' ∧ (armed s' = true → armed s = true)) ∨
+      (armed s = true ∧
+        (∀ y ∈ (step q s).support,
+          let (_, (s', b)) := y
+          b = false → good s' ∧ armed s' = false) ∧
+        (step q s).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤ ε))
+    (prog : ProbOracleComp spec α) (s : S) (hs : good s) :
+    (ProbOracleComp.runWith (OracleComp.withBadFlag step) prog (s, false)).toOuterMeasure
+      {x | OracleComp.FlagBad x.2} ≤ if armed s then ε else 0 :=
+  oneShotBad_aux step good armed ε hstep prog s false (fun _ => hs)
+
+private theorem pureSafeStep {α S : Type} {good : S → Prop} {armed : S → Bool}
+    {a : α} {s s' : S} (hs' : good s') (harm : armed s' = true → armed s = true) :
+    ∀ y ∈ (PMF.pure (a, (s', false))).support,
+      let (_, (s'', b)) := y
+      b = false ∧ good s'' ∧ (armed s'' = true → armed s = true) := by
+  intro y hy
+  rw [PMF.mem_support_pure_iff] at hy
+  subst hy
+  exact ⟨rfl, hs', harm⟩
 
 /-! ### Case 4: Corrupted prover (`C = {0}`, 3 hops via `MidC0`, error `≤ α κ`) -/
 
@@ -240,7 +326,7 @@ private theorem runWith_midC0_dispatch {S : Type} (κ : ℕ) (isIdeal : Bool)
       midC0Relate] using hfst
   · intro q s
     rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
-    · rcases fin2_eq i with rfl | rfl
+    · fin_cases i
       · cases s <;> simp [midC0Step, midC0Relate, hInl, PMF.map, Function.comp_def]
       · cases inp with
         | prove _ _ =>
@@ -263,7 +349,7 @@ private theorem runWith_midC0_dispatch {S : Type} (κ : ℕ) (isIdeal : Bool)
           Function.comp_def]
       | deliverResp z =>
         cases s <;> simp [midC0Step, midC0Relate, hOuter, PMF.map, Function.comp_def]
-    · rcases fin2_eq i with rfl | rfl
+    · fin_cases i
       · cases cx <;> cases s <;>
           simp [midC0Step, midC0Relate, hRouted, ValComState.stepRouted, h0, ValComState.stepInput,
             ValComState.receiverView, PMF.map, Function.comp_def]
@@ -293,7 +379,7 @@ private theorem runWith_midC0_real [DecidableRel cfg.rel] [DecidableEq X] [Decid
   refine runWith_midC0_dispatch cfg κ false (realStep cfg κ {0}) (midC0WrapReal cfg κ)
     ?_ (fun _ _ _ => rfl) ?_ (fun _ _ _ => rfl) prog
   · intro i inp v fc
-    rcases fin2_eq i with rfl | rfl
+    fin_cases i
     · simp [realStep, midC0WrapReal, h0]
     · cases inp <;> [simp [realStep, midC0WrapReal, h1]; cases v with
         | done ox => cases ox <;> simp [realStep, midC0WrapReal, h1]
@@ -312,7 +398,7 @@ private theorem runWith_midC0_ideal [DecidableRel cfg.rel] [DecidableEq X] [Deci
   refine runWith_midC0_dispatch cfg κ true (idealStep cfg simComp κ {0}) (midC0WrapIdeal cfg)
     ?_ (fun _ _ _ => rfl) ?_ (fun _ _ _ => rfl) prog
   · intro i inp v fc
-    rcases fin2_eq i with rfl | rfl
+    fin_cases i
     · simp [idealStep, midC0WrapIdeal, h0]
     · cases inp with
       | prove _ _ => simp [idealStep, midC0WrapIdeal, h1]
@@ -363,7 +449,7 @@ private theorem midC0FlagStep_map_fst (κ : ℕ) (isIdeal : Bool) (q : ExecQ W X
       midC0Step cfg κ isIdeal q s := by
   have hmapid : ∀ {α : Type} (μ : PMF α), μ.map (fun x => x) = μ := PMF.map_id
   rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
-  · rcases fin2_eq i with rfl | rfl
+  · fin_cases i
     · simp [midC0FlagStep, PMF.map_comp, Function.comp_def, hmapid]
     · cases inp with
       | prove _ _ =>
@@ -393,8 +479,10 @@ public section
 
 /-- Dummy-adversary distinguishing bound for corrupted prover (`C = {0}`): error at most `α κ`. -/
 theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
-    [DecidableEq Z] {simComp : ℕ → X → E → ProbComp (T × Z)} {pCom pCh pSim : Polynomial ℕ}
-    {δ α : ℕ → ℝ≥0} (hsec : SigmaZKSecurity cfg simComp pCom pCh pSim δ α) (κ : ℕ)
+    [DecidableEq Z] {simComp : ℕ → X → E → ProbComp (T × Z)} {α : ℕ → ℝ≥0} (κ : ℕ)
+    (hsound : ∃ extract : X → T → E → Z → E → Z → W,
+      (cfg.proto κ).SpecialSoundness cfg.rel extract)
+    (hatom : ∀ e, (cfg.sampleChallenge κ).eval e ≤ (α κ : ℝ≥0∞))
     (Env : Environment 2 (ZKInput X W) (ZKOutput X)
       (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
       (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)))
@@ -413,7 +501,7 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
     apply ProbOracleComp.identicalUntilBad_withBadFlag
     intro q s a s'
     rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
-    · rcases fin2_eq i with rfl | rfl
+    · fin_cases i
       · simp [midC0FlagStep, midC0Step]
       · cases inp with
         | prove _ _ => simp [midC0FlagStep, midC0Step]
@@ -438,58 +526,46 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
     · intro q s hs
       rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | (⟨i, cx⟩ | bq)))
       · left
-        rcases fin2_eq i with rfl | rfl
-        · simp only [midC0FlagStep, midC0Step, Fin.reduceEq, ↓reduceIte, PMF.pure_map,
-            PMF.mem_support_pure_iff]
-          rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-          subst h2; subst hb; exact ⟨rfl, hs, id⟩
-        · cases inp with
+        fin_cases i
+        · simp only [Fin.zero_eta, Fin.isValue, midC0FlagStep, midC0Step, Fin.reduceEq, ↓reduceIte,
+            PMF.pure_map]
+          exact pureSafeStep hs id
+        · simp only [Fin.mk_one, Fin.isValue]
+          cases inp with
           | prove _ _ =>
-            simp only [midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map,
-              PMF.mem_support_pure_iff]
-            rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-            subst h2; subst hb; exact ⟨rfl, hs, id⟩
+            simp only [midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map]
+            exact pureSafeStep hs id
           | query =>
             cases s with
             | idle | pending _ | opened _ _ _ _ _ =>
-              simp only [midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map,
-                PMF.mem_support_pure_iff]
-              rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-              subst h2; subst hb; exact ⟨rfl, hs, id⟩
-            | done e ox recDel opDel =>
+              simp only [midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map]
+              exact pureSafeStep hs id
+            | done _ ox _ _ =>
               cases ox with
               | none =>
-                simp only [midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map,
-                  PMF.mem_support_pure_iff]
-                rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-                subst h2; subst hb; exact ⟨rfl, hs, id⟩
+                simp only [midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map]
+                exact pureSafeStep hs id
               | some x =>
                 have hex : ∃ w, cfg.rel w x := hs
-                simp only [midC0FlagStep, hex, not_true_eq_false, decide_false,
-                  PMF.mem_support_pure_iff]
-                rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-                subst h2; subst hb; exact ⟨rfl, hs, id⟩
+                simp only [midC0FlagStep, hex, not_true_eq_false, decide_false]
+                exact pureSafeStep hs id
       · left
-        simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-        rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-        subst h2; subst hb; exact ⟨rfl, hs, id⟩
+        simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+        exact pureSafeStep hs id
       · cases oq with
         | initChallenge =>
           left
           cases s with
           | idle =>
-            simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-            rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-            subst h2; subst hb; exact ⟨rfl, trivial, fun _ => rfl⟩
+            simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+            exact pureSafeStep trivial fun _ => rfl
           | pending _ | opened _ _ _ _ _ | done _ _ _ _ =>
-            simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-            rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-            subst h2; subst hb; exact ⟨rfl, hs, id⟩
+            simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+            exact pureSafeStep hs id
         | readCommit | readResp =>
           left
-          simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-          rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-          subst h2; subst hb; exact ⟨rfl, hs, id⟩
+          simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+          exact pureSafeStep hs id
         | deliverCommit x t =>
           cases s with
           | pending recDel =>
@@ -516,31 +592,26 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
                   {y | OracleComp.FlagBad y.2} = S := by
                 ext e; simp [S, OracleComp.FlagBad]
               rw [hpre]
-              apply toOuterMeasure_subsingleton_le (cfg.sampleChallenge κ).eval _
-                (hsec.challenge_atom κ)
+              apply toOuterMeasure_subsingleton_le (cfg.sampleChallenge κ).eval _ hatom
               intro e₁ he₁ e₂ he₂
               by_contra hne
-              obtain ⟨extract, hsound⟩ := hsec.sound κ
+              obtain ⟨extract, hss⟩ := hsound
               obtain ⟨z₁, hz₁⟩ := he₁.2
               obtain ⟨z₂, hz₂⟩ := he₂.2
-              exact he₁.1 (hsound.exists_witness hne hz₁ hz₂)
+              exact he₁.1 (hss.exists_witness hne hz₁ hz₂)
           | idle | opened _ _ _ _ _ | done _ _ _ _ =>
             left
-            simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-            rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-            subst h2; subst hb; exact ⟨rfl, hs, id⟩
+            simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+            exact pureSafeStep hs id
         | deliverResp z =>
           left
           cases s with
           | idle | pending _ | done _ _ _ _ =>
-            simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-            rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-            subst h2; subst hb; exact ⟨rfl, hs, id⟩
+            simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+            exact pureSafeStep hs id
           | opened e x t recDel opDel =>
-            simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-            rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-            subst h2; subst hb
-            refine ⟨rfl, ?_, fun h => (Bool.false_ne_true h).elim⟩
+            simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+            refine pureSafeStep ?_ fun h => (Bool.false_ne_true h).elim
             by_cases hvf : (cfg.proto κ).verify x t e z = true
             · simp only [hvf, ↓reduceIte, goodC0]
               rcases hs with hex | hno
@@ -548,28 +619,22 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
               · exact (hno ⟨z, hvf⟩).elim
             · simp [hvf, goodC0]
       · left
-        rcases fin2_eq i with rfl | rfl
+        fin_cases i
         · cases cx <;> cases s <;>
-            (simp only [midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map,
-              PMF.mem_support_pure_iff];
-             rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb;
-             subst h2; subst hb; exact ⟨rfl, hs, id⟩)
-        · simp only [midC0FlagStep, midC0Step, Fin.reduceEq, ↓reduceIte, PMF.pure_map,
-            PMF.mem_support_pure_iff]
-          rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-          subst h2; subst hb; exact ⟨rfl, hs, id⟩
+            (simp only [Fin.zero_eta, Fin.isValue, midC0FlagStep, midC0Step, ↓reduceIte,
+               PMF.pure_map];
+             exact pureSafeStep hs id)
+        · simp only [Fin.mk_one, Fin.isValue, midC0FlagStep, midC0Step, Fin.reduceEq, ↓reduceIte,
+            PMF.pure_map]
+          exact pureSafeStep hs id
       · left
-        cases bq <;>
-          (cases s with
-          | idle | pending _ | opened _ _ _ _ _ =>
-            simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff]
-            rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb
-            subst h2; subst hb; exact ⟨rfl, hs, id⟩
-          | done _ ox _ _ =>
-            cases ox <;>
-              (simp only [midC0FlagStep, midC0Step, PMF.pure_map, PMF.mem_support_pure_iff];
-               rintro ⟨a, ⟨s', b⟩⟩ h; injection h with _ h2; injection h2 with h2 hb;
-               subst h2; subst hb; exact ⟨rfl, hs, id⟩))
+        cases bq <;> cases s with
+        | idle | pending _ | opened _ _ _ _ _ =>
+          simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+          exact pureSafeStep hs id
+        | done _ ox _ _ =>
+          cases ox <;>
+            (simp only [midC0FlagStep, midC0Step, PMF.pure_map]; exact pureSafeStep hs id)
   have hcloseFlag := hiub.closeTo_run (Env κ z) (.idle, false) |>.mono hbad
   have hcloseFst := hcloseFlag.map Prod.fst
   have hmarg (isIdeal : Bool) :

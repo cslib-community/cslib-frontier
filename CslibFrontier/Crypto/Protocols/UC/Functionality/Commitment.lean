@@ -43,9 +43,8 @@ commit and opening messages sent by honest committer `0`.
   `ValComState.receiverView`, `ValComState.backdoorView`, `ValComState.applyOpen`,
   `ValComState.applyDeliverCommit`, `ValComState.applyDeliverOpen`, `ValComState.stepInput`,
   `ValComState.stepBackdoor`, and `ValComState.stepRouted`.
-* `Cslib.Crypto.Protocols.UC.fcomVal`, `Cslib.Crypto.Protocols.UC.FcomValAdversary`: the
-  value-typed two-party ideal commitment functionality parameterized by `sender : Fin 2` and value
-  type `E`, and its adversaries/simulators.
+* `Cslib.Crypto.Protocols.UC.fcomVal`: the value-typed two-party ideal commitment functionality
+  parameterized by `sender : Fin 2` and value type `E`.
 * `Cslib.Crypto.Protocols.UC.CommitmentInput`,
   `Cslib.Crypto.Protocols.UC.CommitmentOutput`,
   `Cslib.Crypto.Protocols.UC.CommitmentState`,
@@ -61,11 +60,10 @@ commit and opening messages sent by honest committer `0`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.fcomVal_isBounded`, `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.corruptRouter_fcomVal_isBounded`,
-  `Cslib.Crypto.Protocols.UC.fcom_isBounded`, `Cslib.Crypto.Protocols.UC.fcom_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.corruptRouter_fcom_isBounded`,
+* `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme.toProtocol_polyBounded`: call-budget bounds.
+* `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
+  subsets of `Fin 2`.
 
 ## References
 
@@ -245,7 +243,7 @@ def fcomVal (sender : Fin 2) (E : Type) :
   onBackdoor q s := pure (s.stepBackdoor q)
 
 /-- `fcomVal` is purely deterministic and makes zero oracle calls per activation. -/
-theorem fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ) (C : Finset (Fin 2)) :
+private theorem fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ) (C : Finset (Fin 2)) :
     ((fcomVal sender E).toProtocol κ C).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ 0
@@ -257,7 +255,8 @@ theorem fcomVal_polyBounded (sender : Fin 2) (E : Type) :
   exact fcomVal_isBounded sender E κ C
 
 /-- Routing corruptions around `fcomVal` still makes zero oracle calls per activation. -/
-theorem corruptRouter_fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ) (C : Finset (Fin 2)) :
+private theorem corruptRouter_fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ)
+    (C : Finset (Fin 2)) :
     (corruptRouter C ((fcomVal sender E).toProtocol κ C)).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
@@ -278,10 +277,13 @@ theorem corruptRouter_fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ) (
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((fcomVal_isBounded sender E κ C).2 (.inr q) s)
 
-/-- Adversaries (and simulators) facing `fcomVal sender E`. -/
-abbrev FcomValAdversary (E AdvQ AdvR : Type) : Type 1 :=
-  ExecAdversary 2 (ValComInput E) (ValComOutput E) CommitmentBackdoor (Option (ValComOutput E))
-    AdvQ AdvR
+/-- Exhaustive 4-way case split on static corruption subsets of `Fin 2`. -/
+theorem finset_fin2_cases (C : Finset (Fin 2)) : C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
+  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C
+  · right; right; right; ext i; fin_cases i <;> simp [h0, h1]
+  · right; left; ext i; fin_cases i <;> simp [h0, h1]
+  · right; right; left; ext i; fin_cases i <;> simp [h0, h1]
+  · left; ext i; fin_cases i <;> simp [h0, h1]
 
 /-- Party inputs to the two-party bit-commitment functionality `fcom` (`ValComInput Bool`). -/
 abbrev CommitmentInput : Type := ValComInput Bool
@@ -316,7 +318,8 @@ theorem corruptRouter_fcom_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
 /-- Adversaries (and simulators) facing `fcom`: environment queries `AdvQ` with replies `AdvR`,
 and access to the party ports and backdoor of `fcom` on the network side. -/
 abbrev FcomAdversary (AdvQ AdvR : Type) : Type 1 :=
-  FcomValAdversary Bool AdvQ AdvR
+  ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor (Option CommitmentOutput)
+    AdvQ AdvR
 
 /-! ### Plain-model two-party commitment schemes and UC protocol compilation -/
 

@@ -39,7 +39,6 @@ cryptography tracking issues: #8377, #5293).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.sigmaZKHybrid_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.sigmaZKProtocol_polyBounded`,
   `Cslib.Crypto.Protocols.UC.sigmaZKSim_polyBounded`.
 
 ## References
@@ -71,23 +70,18 @@ structure SigmaZKParams (W X T E Z : Type) : Type 1 where
   /-- Honest verifier's `ProbComp` challenge sampler. -/
   sampleChallenge : ℕ → ProbComp E
 
-/-- Standard component hypotheses on `cfg` and a challenge-conditioned simulator `simComp` for
-UC emulation against `fzkMembership cfg.rel`: `ProbComp` realization, polynomial call budgets,
-2-special soundness, statistical special HVZK within `δ κ`, and challenge max-atom bound `α κ`.
-Honest completeness is intentionally omitted here because weak pull-based emulation does not
-require it (`sigmaZKSim` runs `(proto κ).verify` explicitly and may withhold `deliver`); honest-run
-completeness is proved separately in `SigmaZK.lean` (`eval_exec_sigmaZKHonestEnv`). -/
+/-- Component security hypotheses on `cfg` and a challenge-conditioned simulator `simComp` for
+UC emulation against `fzkMembership cfg.rel`: `ProbComp` realization, 2-special soundness,
+statistical special HVZK within `δ κ`, and challenge max-atom bound `α κ`. Call-budget hypotheses
+are passed separately only where polynomial-boundedness is needed (`sigmaZKHybrid_polyBounded`,
+`sigmaZKSim_polyBounded`, `realizesWithin_sigmaZK`, `realizes_sigmaZK`). Honest completeness is
+intentionally omitted here because weak pull-based emulation does not require it (`sigmaZKSim` runs
+`(proto κ).verify` explicitly and may withhold `deliver`); honest-run completeness is proved
+separately in `SigmaZK.lean` (`eval_exec_sigmaZKHonestEnv`). -/
 structure SigmaZKSecurity {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
-    (simComp : ℕ → X → E → ProbComp (T × Z))
-    (pCom pCh pSim : Polynomial ℕ) (δ α : ℕ → ℝ≥0) : Prop where
+    (simComp : ℕ → X → E → ProbComp (T × Z)) (δ α : ℕ → ℝ≥0) : Prop where
   /-- `sampleCommit κ` realizes the `PMF` commitment distribution of `proto κ`. -/
   commit_realized : ∀ κ, (cfg.proto κ).CommitRealizedBy (cfg.sampleCommit κ)
-  /-- Call budget of the prover's commitment sampler over all inputs. -/
-  commit_bounded : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded (pCom.eval κ)
-  /-- Call budget of the verifier's challenge sampler. -/
-  challenge_bounded : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded (pCh.eval κ)
-  /-- Call budget of the challenge-conditioned HVZK simulator over all inputs. -/
-  sim_bounded : ∀ κ x e, (simComp κ x e).IsQueryBounded (pSim.eval κ)
   /-- 2-special soundness of `proto κ` for `cfg.rel`. -/
   sound : ∀ κ, ∃ extract : X → T → E → Z → E → Z → W,
     (cfg.proto κ).SpecialSoundness cfg.rel extract
@@ -357,17 +351,6 @@ theorem sigmaZKHybrid_polyBounded [DecidableRel cfg.rel] [DecidableEq X] [Decida
           refine ((ensureProverResp_isQueryBounded cfg κ p).bind (m := 0) fun mp => ?_).mono
             (by omega)
           split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
-
-/-- Call budget of the composed protocol `sigmaZKProtocol cfg`. -/
-theorem sigmaZKProtocol_polyBounded [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
-    [DecidableEq Z] {pCom pCh : Polynomial ℕ}
-    (hCom : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded (pCom.eval κ))
-    (hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded (pCh.eval κ)) :
-    (sigmaZKProtocol cfg).PolyBounded (pCom + pCh + 3) := by
-  have h := compose_polyBounded (sigmaZKHybrid_polyBounded cfg hCom hCh) (fcomVal_polyBounded 1 E)
-  intro κ C
-  exact (h κ C).mono (by simp only [Polynomial.eval_add, Polynomial.eval_mul,
-    Polynomial.eval_zero, Polynomial.eval_one, Polynomial.eval_ofNat]; omega)
 
 end Protocol
 

@@ -8,22 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
-public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Map
 
 /-!
-# Shared Commitment Invariants, One-Shot Bounds, and Hop 1 Normalization
+# Shared Hop 1 Normalization for UC Sigma Zero-Knowledge
 
 Internal proof machinery for `CslibFrontier/Crypto/Protocols/UC/Constructions/SigmaZK.lean`:
 
-* Protocol-independent one-shot bounds on `ProbOracleComp.runWith`: subsingleton outer-measure cap
-  `toOuterMeasure_subsingleton_le`, one-shot approximate state simulation
-  `closeTo_runWith_oneShot`, and query-count-independent bad-event bound `oneShotBad_le`.
-* Consistency invariant `fcomValid` on `ValComState`, preserved by `ValComState.stepInput`,
-  `ValComState.stepRouted`, and `ValComState.applyOpen` (with private
-  `fcomRecDel`/`fcomChallenge` plumbing).
 * Shared Hop 1 (`Real → RealNorm`, exact `0` error): pre-commits the Sigma response using the
   committed challenge stored inside `fcomVal`, yielding `runWith_real_eq_realNorm`.
 
@@ -31,221 +24,28 @@ Internal proof machinery for `CslibFrontier/Crypto/Protocols/UC/Constructions/Si
 
 * `Cslib.Crypto.Protocols.UC.SigmaZKInternal.ZKProverNormState`,
   `Cslib.Crypto.Protocols.UC.SigmaZKInternal.RealNormState`,
+  `Cslib.Crypto.Protocols.UC.SigmaZKInternal.ensureProverCommitNormPMF`,
+  `Cslib.Crypto.Protocols.UC.SigmaZKInternal.ensureProverRespNormVal`,
   `Cslib.Crypto.Protocols.UC.SigmaZKInternal.realNormStep`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.SigmaZKInternal.closeTo_runWith_oneShot`,
-  `Cslib.Crypto.Protocols.UC.SigmaZKInternal.oneShotBad_le`,
-  `Cslib.Crypto.Protocols.UC.SigmaZKInternal.runWith_real_eq_realNorm`.
+* `Cslib.Crypto.Protocols.UC.SigmaZKInternal.runWith_real_eq_realNorm`.
 -/
 
 open Cslib.Crypto.Protocols.UC
-open Cslib.Probability (CloseTo)
-open scoped ENNReal NNReal
 
 namespace Cslib.Crypto.Protocols.UC.SigmaZKInternal
 
 section Helpers
 
-/-! ### Protocol-independent one-shot bounds -/
+/-! ### Private commitment-state invariant -/
 
-private theorem pmf_toOuterMeasure_le_one {α : Type} (μ : PMF α) (S : Set α) :
-    μ.toOuterMeasure S ≤ 1 := by
-  calc μ.toOuterMeasure S ≤ μ.toOuterMeasure Set.univ := μ.toOuterMeasure.mono (Set.subset_univ S)
-    _ = 1 := by rw [PMF.toOuterMeasure_apply]; simp only [Set.indicator_univ, PMF.tsum_coe]
-
-private theorem oneShotBad_aux {Query : Type} {spec : Query → Type} {S α : Type}
-    (step : (q : Query) → S → PMF (spec q × (S × Bool))) (good : S → Prop) (armed : S → Bool)
-    (ε : ℝ≥0∞)
-    (hstep : ∀ q s, good s →
-      (∀ y ∈ (step q s).support,
-        let (_, (s', b)) := y
-        b = false ∧ good s' ∧ (armed s' = true → armed s = true)) ∨
-      (armed s = true ∧
-        (∀ y ∈ (step q s).support,
-          let (_, (s', b)) := y
-          b = false → good s' ∧ armed s' = false) ∧
-        (step q s).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤ ε))
-    (prog : ProbOracleComp spec α) (s : S) (b : Bool) (hs : b = false → good s) :
-    (ProbOracleComp.runWith (OracleComp.withBadFlag step) prog (s, b)).toOuterMeasure
-      {x | OracleComp.FlagBad x.2} ≤
-      if b then 1 else if armed s then ε else 0 := by
-  induction prog using ProbOracleComp.induction generalizing s b with
-  | pure a =>
-    simp only [ProbOracleComp.runWith_pure, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq,
-      OracleComp.FlagBad]
-    cases b with
-    | true => simp only [↓reduceIte, le_rfl]
-    | false => simp only [Bool.false_eq_true, ↓reduceIte, zero_le]
-  | sample_bind n cont ih =>
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map,
-      PMF.toOuterMeasure_bind_apply, Function.comp_apply]
-    calc ∑' i, (ProbComp.unifFin n).eval i *
-          (ProbOracleComp.runWith (OracleComp.withBadFlag step) (cont i) (s, b)).toOuterMeasure
-            {x | OracleComp.FlagBad x.2}
-        ≤ ∑' i, (ProbComp.unifFin n).eval i * (if b then 1 else if armed s then ε else 0) :=
-          tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (ih i s b hs) zero_le
-      _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  | query_bind q cont ih =>
-    cases b with
-    | true =>
-      simp only [↓reduceIte]
-      exact pmf_toOuterMeasure_le_one _ _
-    | false =>
-      have hmap : PMF.map (Prod.map id (Prod.map id (fun x : Bool => false || x))) (step q s) =
-          step q s := by
-        have hid : Prod.map (id : spec q → spec q)
-            (Prod.map (id : S → S) (fun x : Bool => false || x)) = id := by
-          ext ⟨_, _, _⟩ <;> rfl
-        rw [hid, PMF.map_id]
-      simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, OracleComp.withBadFlag, hmap,
-        PMF.toOuterMeasure_bind_apply]
-      have hgs := hs rfl
-      rcases hstep q s hgs with hsafe | ⟨harm, hdisarm, hbad⟩
-      · calc ∑' x, step q s x *
-              (ProbOracleComp.runWith (OracleComp.withBadFlag step) (cont x.1) x.2).toOuterMeasure
-                {y | OracleComp.FlagBad y.2}
-            ≤ ∑' x, step q s x * (if armed s then ε else 0) := by
-              refine tsum_le_tsum fun ⟨a, s', bf⟩ => ?_
-              by_cases hmem : (a, (s', bf)) ∈ (step q s).support
-              · obtain ⟨rfl, hgs', hmon⟩ := hsafe (a, (s', bf)) hmem
-                refine mul_le_mul_of_nonneg_left ?_ zero_le
-                refine (ih a s' false (fun _ => hgs')).trans ?_
-                simp only [Bool.false_eq_true, ↓reduceIte]
-                cases h1 : armed s' <;> cases h2 : armed s
-                · simp only [Bool.false_eq_true, ↓reduceIte, le_rfl]
-                · simp only [Bool.false_eq_true, ↓reduceIte, zero_le]
-                · exact (Bool.false_ne_true (h2 ▸ hmon h1)).elim
-                · simp only [↓reduceIte, le_rfl]
-              · simp only [PMF.mem_support_iff, not_not] at hmem
-                simp only [hmem, zero_mul, le_rfl]
-          _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      · simp only [harm, ↓reduceIte]
-        calc ∑' x, step q s x *
-              (ProbOracleComp.runWith (OracleComp.withBadFlag step) (cont x.1) x.2).toOuterMeasure
-                {y | OracleComp.FlagBad y.2}
-            ≤ ∑' x, Set.indicator {y : spec q × (S × Bool) | OracleComp.FlagBad y.2} (step q s) x :=
-              by
-                refine tsum_le_tsum fun ⟨a, s', bf⟩ => ?_
-                by_cases hmem : (a, (s', bf)) ∈ (step q s).support
-                · cases bf with
-                  | true =>
-                    simp only [Set.indicator_of_mem, Set.mem_ofPred_eq, OracleComp.FlagBad]
-                    exact mul_le_of_le_one_right zero_le (pmf_toOuterMeasure_le_one _ _)
-                  | false =>
-                    obtain ⟨hgs', hna⟩ := hdisarm (a, (s', false)) hmem rfl
-                    have hle := ih a s' false (fun _ => hgs')
-                    simp only [Bool.false_eq_true, ↓reduceIte, hna] at hle
-                    rw [nonpos_iff_eq_zero.mp hle, mul_zero]
-                    exact zero_le
-                · simp only [PMF.mem_support_iff, not_not] at hmem
-                  rw [hmem, zero_mul]
-                  exact zero_le
-          _ = (step q s).toOuterMeasure {y | OracleComp.FlagBad y.2} :=
-            (PMF.toOuterMeasure_apply _ _).symm
-          _ ≤ ε := hbad
-
-public section
-
-/-- Outer-measure bound on any subsingleton event under a point-mass cap, without `[Fintype α]`. -/
-theorem toOuterMeasure_subsingleton_le {α : Type} (μ : PMF α) {S : Set α}
-    (hsub : S.Subsingleton) {c : ℝ≥0∞} (hμ : ∀ a, μ a ≤ c) : μ.toOuterMeasure S ≤ c := by
-  rcases hsub.eq_empty_or_singleton with rfl | ⟨a, rfl⟩
-  · rw [show μ.toOuterMeasure ∅ = 0 from μ.toOuterMeasure.empty]; exact zero_le
-  · simpa only [PMF.toOuterMeasure_apply_singleton] using hμ a
-
-/-- One-shot approximate state simulation: if at most one step transitions `spent : false → true`
-within `CloseTo _ _ ε`, and every other step is exact, then the whole run is within `ε`. -/
-theorem closeTo_runWith_oneShot {Query : Type} {spec : Query → Type}
-    {S₁ S₂ α : Type} (o₁ : (q : Query) → S₁ → PMF (spec q × S₁))
-    (o₂ : (q : Query) → S₂ → PMF (spec q × S₂)) (rep : S₁ → S₂) (inv : S₁ → Prop)
-    (spent : S₁ → Bool) (ε : ℝ≥0∞)
-    (hpres : ∀ q s, inv s → ∀ y ∈ (o₁ q s).support, inv y.2)
-    (hmono : ∀ q s, inv s → spent s = true → ∀ y ∈ (o₁ q s).support, spent y.2 = true)
-    (hspent : ∀ q s, inv s → spent s = true → (o₁ q s).map (Prod.map id rep) = o₂ q (rep s))
-    (hunspent : ∀ q s, inv s → spent s = false →
-      ((∀ y ∈ (o₁ q s).support, spent y.2 = false) ∧
-        (o₁ q s).map (Prod.map id rep) = o₂ q (rep s)) ∨
-      ((∀ y ∈ (o₁ q s).support, spent y.2 = true) ∧
-        CloseTo ((o₁ q s).map (Prod.map id rep)) (o₂ q (rep s)) ε))
-    (prog : ProbOracleComp spec α) (s : S₁) (hs : inv s) :
-    CloseTo ((ProbOracleComp.runWith o₁ prog s).map Prod.fst)
-      ((ProbOracleComp.runWith o₂ prog (rep s)).map Prod.fst)
-      (if spent s then 0 else ε) := by
-  induction prog using ProbOracleComp.induction generalizing s with
-  | pure a =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-    exact (CloseTo.refl (PMF.pure a)).mono zero_le
-  | sample_bind n cont ih =>
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map,
-      PMF.map_bind]
-    exact CloseTo.bind_right _ fun i _ => ih i s hs
-  | query_bind q cont ih =>
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-    cases hsp : spent s with
-    | true =>
-      simp only [↓reduceIte]
-      have hstep := hspent q s hs hsp
-      rw [← hstep, PMF.bind_map]
-      refine CloseTo.bind_right (o₁ q s) fun ⟨a, s'⟩ hmem => ?_
-      have hs' := hpres q s hs (a, s') hmem
-      have hsp' := hmono q s hs hsp (a, s') hmem
-      simpa only [Function.comp_apply, Prod.map_apply, id_eq, hsp', ↓reduceIte] using ih a s' hs'
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      rcases hunspent q s hs hsp with ⟨hkeep, heq⟩ | ⟨hflip, hcl⟩
-      · rw [← heq, PMF.bind_map]
-        refine CloseTo.bind_right (o₁ q s) fun ⟨a, s'⟩ hmem => ?_
-        have hs' := hpres q s hs (a, s') hmem
-        have hsp' := hkeep (a, s') hmem
-        simpa only [Function.comp_apply, Prod.map_apply, id_eq, hsp', Bool.false_eq_true,
-          ↓reduceIte] using ih a s' hs'
-      · have h1 : CloseTo ((o₁ q s).bind fun x =>
-            (ProbOracleComp.runWith o₁ (cont x.1) x.2).map Prod.fst)
-            ((o₁ q s).bind fun x =>
-              (ProbOracleComp.runWith o₂ (cont x.1) (rep x.2)).map Prod.fst) 0 := by
-          refine CloseTo.bind_right (o₁ q s) fun x hmem => ?_
-          have hs' := hpres q s hs x hmem
-          have hsp' := hflip x hmem
-          simpa only [hsp', ↓reduceIte] using ih x.1 x.2 hs'
-        have h2 : CloseTo (((o₁ q s).map (Prod.map id rep)).bind fun y =>
-            (ProbOracleComp.runWith o₂ (cont y.1) y.2).map Prod.fst)
-            ((o₂ q (rep s)).bind fun y =>
-              (ProbOracleComp.runWith o₂ (cont y.1) y.2).map Prod.fst) ε :=
-          hcl.bind_left _
-        rw [PMF.bind_map] at h2
-        simpa only [zero_add] using h1.trans h2
-
-/-- One-shot bad-event supermartingale bound on `withBadFlag` without query-count dependence. -/
-theorem oneShotBad_le {Query : Type} {spec : Query → Type} {S α : Type}
-    (step : (q : Query) → S → PMF (spec q × (S × Bool))) (good : S → Prop) (armed : S → Bool)
-    (ε : ℝ≥0∞)
-    (hstep : ∀ q s, good s →
-      (∀ y ∈ (step q s).support,
-        let (_, (s', b)) := y
-        b = false ∧ good s' ∧ (armed s' = true → armed s = true)) ∨
-      (armed s = true ∧
-        (∀ y ∈ (step q s).support,
-          let (_, (s', b)) := y
-          b = false → good s' ∧ armed s' = false) ∧
-        (step q s).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤ ε))
-    (prog : ProbOracleComp spec α) (s : S) (hs : good s) :
-    (ProbOracleComp.runWith (OracleComp.withBadFlag step) prog (s, false)).toOuterMeasure
-      {x | OracleComp.FlagBad x.2} ≤ if armed s then ε else 0 :=
-  oneShotBad_aux step good armed ε hstep prog s false (fun _ => hs)
-
-/-! ### Commitment-state invariants -/
-
-/-- Consistency invariant for `ValComState`: an open receipt is never delivered before the
-commitment is opened and the commit receipt is delivered. -/
-@[expose] def fcomValid {E : Type} : ValComState E → Prop
+private def fcomValid {E : Type} : ValComState E → Prop
   | .idle => True
   | .active _ ph => ph.openDelivered = true → ph.opened = true ∧ ph.recDelivered = true
 
-/-- `ValComState.applyOpen` preserves `fcomValid`. -/
-theorem fcomValid_applyOpen {E : Type} {fc : ValComState E} (h : fcomValid fc) :
+private theorem fcomValid_applyOpen {E : Type} {fc : ValComState E} (h : fcomValid fc) :
     fcomValid (ValComState.applyOpen fc) := by
   cases fc with
   | idle => trivial
@@ -253,8 +53,7 @@ theorem fcomValid_applyOpen {E : Type} {fc : ValComState E} (h : fcomValid fc) :
     simp only [ValComState.applyOpen, fcomValid] at h ⊢
     intro hop; exact ⟨trivial, (h hop).2⟩
 
-/-- `ValComState.stepInput` preserves `fcomValid`. -/
-theorem fcomValid_stepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
+private theorem fcomValid_stepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
     {fc : ValComState E} (h : fcomValid fc) :
     fcomValid (ValComState.stepInput sender i cx fc).2 := by
   dsimp only [ValComState.stepInput]
@@ -283,8 +82,7 @@ private theorem fcomValid_stepBackdoor {E : Type} (bq : CommitmentBackdoor)
         intro _; exact Bool.and_eq_true _ _ |>.mp hbo
       · simp only [hbo, Bool.false_eq_true, ↓reduceIte]; exact h
 
-/-- `ValComState.stepRouted` preserves `fcomValid`. -/
-theorem fcomValid_stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
+private theorem fcomValid_stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
     (rq : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor) {fc : ValComState E}
     (h : fcomValid fc) : fcomValid (ValComState.stepRouted sender C rq fc).2 := by
   rcases rq with ⟨i, cx⟩ | bq
@@ -294,21 +92,7 @@ theorem fcomValid_stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
     · exact h
   · exact fcomValid_stepBackdoor bq h
 
-/-- Exhaustive dichotomy for `Fin 2`. -/
-theorem fin2_eq (i : Fin 2) : i = 0 ∨ i = 1 := by
-  fin_cases i <;> simp
-
-/-- When `fzkMembership` has no stored statement and the simulator has no cached transcript,
-`simEnsureTranscriptPMF` is a no-op. -/
-theorem simEnsureTranscriptPMF_of_stmt_none {X T E Z : Type}
-    (simComp : ℕ → X → E → ProbComp (T × Z)) (κ : ℕ)
-    (ss : SigmaZKSimState X T E Z) (sf : ZKState X)
-    (htr : ss.simTranscript = none) (hs : sf.stmt = none) :
-    simEnsureTranscriptPMF simComp κ ss sf = PMF.pure (none, ss) := by
-  simp only [simEnsureTranscriptPMF, htr, hs]
-  cases ss.fcom with
-  | idle => rfl
-  | active _ ph => cases ph.recDelivered <;> simp
+public section
 
 /-! ### Shared Hop 1 (`Real → RealNorm`, exact `0` error for any `C` with `0 ∉ C`) -/
 

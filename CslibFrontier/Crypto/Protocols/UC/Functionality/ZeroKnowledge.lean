@@ -37,10 +37,8 @@ commit-challenge-first Sigma-protocol construction lives in
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.fzkMembership_isBounded`,
-  `Cslib.Crypto.Protocols.UC.fzkMembership_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.fzkMembership_soundness_invariant`,
-  `Cslib.Crypto.Protocols.UC.fzkMembership_onBackdoor_corruptProve_of_false`.
+* `Cslib.Crypto.Protocols.UC.fzkMembership_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.fzkMembership_soundness_invariant`.
 
 ## References
 
@@ -128,7 +126,8 @@ noncomputable def fzkMembership {W X : Type} (R : W → X → Prop) :
       if s.stmt.isSome then pure (none, { s with delivered := true }) else pure (none, s)
 
 /-- `fzkMembership R` makes zero oracle calls per activation. -/
-theorem fzkMembership_isBounded {W X : Type} (R : W → X → Prop) (κ : ℕ) (C : Finset (Fin 2)) :
+private theorem fzkMembership_isBounded {W X : Type} (R : W → X → Prop) (κ : ℕ)
+    (C : Finset (Fin 2)) :
     ((fzkMembership R).toProtocol κ C).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
   rcases q with ⟨i, inp⟩ | q <;>
@@ -183,14 +182,6 @@ theorem fzkMembership_soundness_invariant {W X : Type} (R : W → X → Prop)
         erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff,
           Prod.mk.injEq] at hmem
         rcases hmem with ⟨_, rfl⟩; exact hs
-
-/-- When prover `0` is honest (`s.corrupt0 = false`), `ZKBackdoor.corruptProve` leaves
-`fzkMembership`'s state unchanged. -/
-theorem fzkMembership_onBackdoor_corruptProve_of_false {W X : Type} (R : W → X → Prop)
-    (x : X) (s : ZKState X) (h0 : s.corrupt0 = false) :
-    ((fzkMembership R).onBackdoor (.corruptProve x)).run s = pure (none, s) := by
-  dsimp only [fzkMembership, StateT.run]
-  simp only [h0, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 /-- Adversaries (and simulators) facing `fzkMembership`. -/
 abbrev FzkMembershipAdversary (X W AdvQ AdvR : Type) : Type 1 :=

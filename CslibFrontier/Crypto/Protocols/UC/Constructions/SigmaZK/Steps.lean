@@ -18,7 +18,6 @@ Internal proof machinery for `CslibFrontier/Crypto/Protocols/UC/Constructions/Si
 
 * Closed-form PMF oracle kernels `realStep` and `idealStep` (against `fzkMembership`) together
   with the execution identities `exec_real_eq_runWith` and `exec_ideal_eq_runWith`.
-* Exhaustive 4-way static-corruption split `finset_fin2_cases`.
 
 ## Main definitions
 
@@ -37,20 +36,6 @@ namespace Cslib.Crypto.Protocols.UC.SigmaZKInternal
 
 open Cslib.Crypto.Protocols.UC
 open scoped NNReal ENNReal
-
-/-! ### Shared proof helpers -/
-
-section SharedLemmas
-
-/-- Exhaustive 4-way case split on static corruption subsets of `Fin 2`. -/
-theorem finset_fin2_cases (C : Finset (Fin 2)) : C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
-  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C
-  · right; right; right; ext i; fin_cases i <;> simp [h0, h1]
-  · right; left; ext i; fin_cases i <;> simp [h0, h1]
-  · right; right; left; ext i; fin_cases i <;> simp [h0, h1]
-  · left; ext i; fin_cases i <;> simp [h0, h1]
-
-end SharedLemmas
 
 /-! ### Compact oracle step lemmas for real and ideal executions -/
 
@@ -380,8 +365,9 @@ private theorem realOracle_outer [DecidableRel cfg.rel] [DecidableEq X] [Decidab
   rw [realOracle_inr_inr]
   dsimp only [hybridWrap]
   change (Machine.closeEval ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
-    (liftParty ((Sum.inl <$> (sigmaZKHybrid cfg κ C).handle (.inr oq)).run (p, v))) fc)).map
-    (fun x => (Sum.inr x.1.1, (x.1.2, x.2))) = _
+    (liftParty ((Sum.inl (β := RoutedNetR (ValComOutput E) (Option (ValComOutput E))) <$>
+      (sigmaZKHybrid cfg κ C).handle (.inr oq)).run (p, v))) fc)).map
+    (fun ((a, b), c) => (Sum.inr a, (b, c))) = _
   erw [StateT.run_map, liftParty_map, Machine.runFrom_map, Machine.closeEval_map, PMF.map_comp]
   rfl
 
@@ -527,11 +513,9 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
               rcases fc with _ | ⟨e', ⟨op, recDel, openDel⟩⟩
               · dsimp only [ValComState.receiverView]; erw [pure_bind]; exact PMF.pure_map _ _
               · cases openDel
-                · cases recDel
-                  · simp only [ValComState.receiverView, Bool.false_eq_true, ↓reduceIte]
-                    erw [pure_bind]; exact PMF.pure_map _ _
-                  · simp only [ValComState.receiverView, Bool.false_eq_true, ↓reduceIte]
-                    erw [pure_bind]; exact PMF.pure_map _ _
+                · cases recDel <;>
+                    (simp only [ValComState.receiverView, Bool.false_eq_true, ↓reduceIte];
+                      erw [pure_bind]; exact PMF.pure_map _ _)
                 · simp only [ValComState.receiverView, ↓reduceIte]
                   erw [pure_bind]
                   by_cases hz : some ((cfg.proto κ).respond w' x' st' e') = some z <;>
@@ -761,9 +745,8 @@ private theorem idealOracle_eq_idealStep [DecidableRel cfg.rel] [DecidableEq X] 
             erw [PMF.bind_map]
             refine congrArg (PMF.bind _) (funext fun ms => ?_)
             dsimp only [Function.comp]
-            by_cases hm : ms.1 = some (x, t)
-            · simp only [hm, ↓reduceIte]; exact PMF.pure_map _ _
-            · simp only [hm, ↓reduceIte]; exact PMF.pure_map _ _
+            by_cases hm : ms.1 = some (x, t) <;>
+              (simp only [hm, ↓reduceIte]; exact PMF.pure_map _ _)
     | readResp =>
       dsimp only [idealStep, sigmaZKSim, StateT.run]
       by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte] <;> exact PMF.pure_map _ _

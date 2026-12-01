@@ -600,13 +600,6 @@ private theorem fst_eq_span {Q α S₁ S₂ I : Type} {spec : Q → Type}
       (ProbOracleComp.runWith o₂ prog s₂).map Prod.fst := by
   choose step h1 h2 using h
   exact (fst_eq_sim r₁ hi₁ h1 prog).symm.trans (fst_eq_sim r₂ hi₂ h2 prog)
-private theorem finset_fin2_cases (C : Finset (Fin 2)) :
-    C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
-  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C
-  · right; right; right; ext i; induction i using fin2_ind <;> simp [h0, h1]
-  · right; left; ext i; induction i using fin2_ind <;> simp [h0, h1]
-  · right; right; left; ext i; induction i using fin2_ind <;> simp [h0, h1]
-  · left; ext i; induction i using fin2_ind <;> simp [h0, h1]
 
 local macro "sred" : tactic =>
   `(tactic| simp only [realStep_inl, realStep_inr_inl, realStep_net, realStep_sub_p, realStep_sub_b,
