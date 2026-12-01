@@ -1057,31 +1057,24 @@ private theorem exAnte_threshold_ge {n : ℕ} (μ : Fin n → PMF ℝ≥0) (i : 
     _ = _ := by rw [hJ_add, hJ_A (fun x => (x : ℝ≥0∞)), hJ_E, ← hprob]
 
 /-- Under independent draws, the expectation of `F t * G (t i)` factorises when `F` ignores
-coordinate `i`. -/
+coordinate `i`: the product form of `MatroidProphet.tsum_piFintype_decouple` for `piFin`. -/
 private theorem tsum_piFin_mul_indep {α : Type} {n : ℕ} (p : Fin n → PMF α) (i : Fin n)
     (F : (Fin n → α) → ℝ≥0∞) (G : α → ℝ≥0∞)
     (hF : ∀ t₁ t₂ : Fin n → α, (∀ j, j ≠ i → t₁ j = t₂ j) → F t₁ = F t₂) :
     ∑' t, piFin p t * (F t * G (t i)) = (∑' t, piFin p t * F t) * ∑' a, p i a * G a := by
-  classical
-  obtain ⟨a₀, -⟩ := (p i).support_nonempty
-  let e := (Equiv.funSplitAt i α).symm
-  let P : ({j // j ≠ i} → α) → ℝ≥0∞ := fun r => ∏ j : {j // j ≠ i}, p j (r j)
-  have hmass (a : α) (r) : piFin p (e (a, r)) = p i a * P r := by
-    rw [piFin_apply, Fintype.prod_eq_mul_prod_subtype_ne _ i]
-    simp only [e, P, Equiv.funSplitAt, Equiv.piSplitAt, Equiv.coe_fn_symm_mk, dite_true]
-    exact congrArg _ (Finset.prod_congr rfl fun j _ => by simp [j.property])
-  have hF' (a : α) (r) : F (e (a, r)) = F (e (a₀, r)) :=
-    hF _ _ fun j hj => by simp [e, Equiv.funSplitAt, Equiv.piSplitAt, hj]
-  have he (a : α) (r) : e (a, r) i = a := by simp [e, Equiv.funSplitAt, Equiv.piSplitAt]
-  have hsum (H : α → ℝ≥0∞) : ∑' t, piFin p t * (F t * H (t i)) =
-      ∑' a, p i a * H a * ∑' r, P r * F (e (a₀, r)) := by
-    rw [← e.tsum_eq, tsum_prod']
-    refine tsum_congr fun a => ?_
-    rw [← ENNReal.tsum_mul_left]
-    exact tsum_congr fun r => by rw [hmass, hF', he]; ring
-  have h1 := hsum fun _ => 1
-  simp only [mul_one] at h1
-  rw [hsum, h1, ENNReal.tsum_mul_right, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, mul_comm]
+  have hP : piFintype p = piFin p := by
+    rw [piFintype_eq_map_piFin p (Equiv.refl _)]
+    exact PMF.map_id _
+  have hmarg : ∑' t, piFin p t * G (t i) = ∑' a, p i a * G a := by
+    rw [← piFin_map_eval p i, tsum_map_mul]
+  have h := tsum_piFintype_decouple p i (fun t a => F t * G a) fun t _ z => by
+    rw [hF _ t fun j hj => Function.update_of_ne hj _ _]
+  simp only [hP] at h
+  rw [h, ← ENNReal.tsum_mul_right]
+  refine tsum_congr fun t => ?_
+  rw [← hmarg, mul_assoc]
+  simp only [← ENNReal.tsum_mul_left]
+  exact tsum_congr fun _ => by ring
 
 /-- Per-item acceptance configuration for the magician online algorithm. -/
 private structure ItemConfig (n k : ℕ) where

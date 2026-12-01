@@ -184,17 +184,6 @@ private theorem card_filter_perm_eq_two {n : ℕ} {i j : Fin n} (hij : i ≠ j)
   rw [Fintype.card_fin, hUcard] at hres
   convert hres
 
-private theorem card_filter_fin_lt (n s : ℕ) (hs : s ≤ n) :
-    (Finset.univ.filter fun p : Fin n => p.val < s).card = s := by
-  rw [Fin.card_filter_val_lt, min_eq_right hs]
-
-private theorem card_filter_fin_ge (n s : ℕ) (hs : s ≤ n) :
-    (Finset.univ.filter fun q : Fin n => s ≤ q.val).card = n - s := by
-  have hpart := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin n)))
-    (p := fun q : Fin n => q.val < s)
-  simp only [Finset.card_univ, Fintype.card_fin, card_filter_fin_lt n s hs, not_lt] at hpart
-  omega
-
 /-- For any two distinct elements `a ≠ b` and sample size `s ≤ |α|`, exactly
 `s * (|α| - s) * (|α| - 2)!` arrival orders place `a` in the sample and `b` after the sample. -/
 theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : ℕ}
@@ -245,8 +234,12 @@ theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : �
     simp only [Finset.mem_product, Finset.mem_filter, Finset.mem_univ, true_and, P, Q] at hpq
     have hpqne : p ≠ q := by rintro rfl; omega
     exact card_filter_perm_eq_two (e.injective.ne hab) hpqne
-  rw [Finset.sum_congr rfl hfib, Finset.sum_const, Finset.card_product, smul_eq_mul,
-    card_filter_fin_lt n s hs, card_filter_fin_ge n s hs]
+  have hP : P.card = s := by rw [Fin.card_filter_val_lt, min_eq_right hs]
+  have hQ : P.card + Q.card = n := by
+    simpa [P, Q, not_lt] using Finset.card_filter_add_card_filter_not
+      (s := (Finset.univ : Finset (Fin n))) (p := fun q : Fin n => q.val < s)
+  rw [Finset.sum_congr rfl hfib, Finset.sum_const, Finset.card_product, smul_eq_mul, hP,
+    show Q.card = n - s by omega]
 
 /-- Under a uniformly random arrival order of `n ≥ 2` elements, observing `s = (n + 1) / 2`
 elements puts any chosen `a` in the sample and any distinct `b` after the sample with probability
@@ -865,10 +858,7 @@ private theorem block_prob_max_eq_successProb (part : α → ι) (w : α → ℝ
           rw [← uniformOfFintype_map_equiv eτ, tsum_map_mul]
       _ = (uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
             {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π} := by
-          rw [PMF.toOuterMeasure_apply]
-          refine tsum_congr fun π => ?_
-          by_cases h : Secretary.Wins (cutoffRule (optimalCutoff m)) π <;>
-            simp [Set.indicator, h]
+          rw [toOuterMeasure_eq_tsum_mul_indicator]
   have hsum : ∑' σ : Fin (Fintype.card α) ≃ α,
       uniformOfFintype (Fin (Fintype.card α) ≃ α) σ *
         ((uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
