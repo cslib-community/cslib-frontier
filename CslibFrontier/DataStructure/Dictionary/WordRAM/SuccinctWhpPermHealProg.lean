@@ -2675,29 +2675,15 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   have hth := henv.2.2.2.1
   obtain ⟨_, _, _, _, _, _, _, _, hg_w⟩ := perm_bounds henv
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
+  obtain ⟨-, hfb_adj, -, hfb_mono⟩ := buildFbStart_spec (numBucketsWhp n_max) fs.bktCount
   set M := numBucketsWhp n_max
   set cf := capFrontWhp n_max
   set cb := capBackWhp n_max
   set fb := buildFbStart M fs.bktCount
   set prt := mkPermRt c U V w n_max base
   obtain ⟨hcsr, _⟩ := hv.fastToCsr_spec
-  have hfb_mono : ∀ x y, x ≤ y → y ≤ M → fb x ≤ fb y := by
-    intro x y hxy hy
-    induction y with
-    | zero =>
-      have hx0 : x = 0 := by omega
-      subst hx0
-      exact le_rfl
-    | succ y ihy =>
-      rcases Nat.eq_or_lt_of_le hxy with rfl | hlt
-      · exact le_rfl
-      · exact (ihy (Nat.le_of_lt_succ hlt) (by omega)).trans (hcsr.2.1 y (by omega))
   have hfb_le_n : ∀ x ≤ M, fb x ≤ n_max := fun x hx =>
     (hfb_mono x M hx le_rfl).trans hcsr.2.2.1
-  have hfb_adj : ∀ b < M, fb (b + 1) = fb b + fs.bktCount b := by
-    intro b hb
-    dsimp only [fb, buildFbStart]
-    simp [hb]
   obtain ⟨hmk_st, hmk_res, _, hmk_vp⟩ := mkPermRtGenProg_spec (c := c) (U := U) (V := V)
     (w := w) (n_max := n_max) (base := base) hth s
   have hfb_b : base + offFbStart c U V w n_max +
@@ -2755,22 +2741,8 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     rw [readPacked_congr (mem₂ := s.mem) hw (hidx := hi) (fun a ⟨ha1,
       ha2⟩ => hout_fb a (Or.inl (by omega)))]
     exact (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1 i hi).2
-  let act₀ : ℕ → Bool := fun p =>
-    if p < M * cf then
-      if 0 < cf then decide (p / cf < M ∧ p % cf < fs.bktCount (p / cf)) else false
-    else
-      let poolIdx := p - M * cf
-      if poolIdx < poolSizeWhp n_max ∧ 0 < cb then
-        let enc := fs.poolOwner poolIdx
-        decide (enc / cb < M ∧ cf + enc % cb < fs.bktCount (enc / cb) ∧
-          fs.backPtr (enc / cb) (enc % cb) = poolIdx)
-      else false
-  let dest : ℕ → ℕ := fun p =>
-    if p < M * cf then
-      if 0 < cf then fb (p / cf) + p % cf else 0
-    else
-      let poolIdx := p - M * cf
-      if 0 < cb then fb (fs.poolOwner poolIdx / cb) + cf + fs.poolOwner poolIdx % cb else 0
+  let act₀ := fastToCsrAct n_max fs
+  let dest := fastToCsrDest n_max fs
   have heval : ∀ x < n_max, ∀ s' : Memory.State,
       (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offLocState c U V w n_max ≤ a) →
         s'.mem a = s_fb.mem a) →
@@ -2815,8 +2787,9 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     unfold permEvalActDestProg
     dsimp only [M, cf, cb, prt, mkPermRt, prBase, prW, prNMax, prM, prCF, prCB,
       prFrontTotal, prPoolSize, prGBits, prOffBktMeta, prOffFbStart, prOffBackPtr,
-      prOffPoolOwner, act₀, dest]
-    simp only [pure_bind, ↓reduceIte]
+      prOffPoolOwner, act₀, dest, fastToCsrAct, fastToCsrDest]
+    simp only [pure_bind, ↓reduceIte,
+      show buildFbStart (numBucketsWhp n_max) fs.bktCount = fb from rfl]
     by_cases hft : x < numBucketsWhp n_max * capFrontWhp n_max
     · simp only [hft, ↓reduceIte]
       by_cases hcf : 0 < capFrontWhp n_max

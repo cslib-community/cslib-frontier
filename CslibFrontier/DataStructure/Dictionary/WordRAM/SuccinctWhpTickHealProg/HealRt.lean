@@ -31,8 +31,8 @@ across the parallel `csrToFastGenProg` phase modules.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.csrToFast_bounds_of_good`, `hl_bounds`:
-  backyard overflow and segment index bounds under `GoodSeedOnState` and `WhpLargeEnv`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.hl_bounds`: segment index bounds under
+  `WhpLargeEnv`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_mkHealRtGen`,
   `mkHealRtGenProg_spec`, `realizes_clampSub`, `clampSubProg_spec`: realization and exactness
   specifications for `mkHealRtGenProg` and `clampSubProg`.
@@ -44,8 +44,6 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
@@ -57,70 +55,6 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
-
-/-! ## Pure Capacity Bounds -/
-
-/-- Recurrence, summation, and monotonicity properties of `buildBackPrefix`. -/
-theorem backPrefix_spec (M cf : ℕ) (fbStart : ℕ → ℕ) :
-    let bp := buildBackPrefix M cf fbStart
-    bp 0 = 0 ∧
-    (∀ b < M, bp (b + 1) = bp b + ((fbStart (b + 1) - fbStart b) - cf)) ∧
-    (∀ k ≤ M, bp k = ∑ b ∈ range k, ((fbStart (b + 1) - fbStart b) - cf)) ∧
-    (∀ x y, x ≤ y → y ≤ M → bp x ≤ bp y) := by
-  have hadj : ∀ b < M,
-      buildBackPrefix M cf fbStart (b + 1) =
-        buildBackPrefix M cf fbStart b + ((fbStart (b + 1) - fbStart b) - cf) := fun b hb => by
-    dsimp only [buildBackPrefix]; simp only [hb, ↓reduceIte]
-  refine ⟨rfl, hadj, fun k hk => ?_, fbStart_mono_of_adj fun b hb => by
-    rw [hadj b hb]; exact Nat.le_add_right _ _⟩
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    have hk_lt : k < M := Nat.lt_of_succ_le hk
-    rw [Finset.sum_range_succ, ← ih hk_lt.le, hadj k hk_lt]
-
-/-- Under `GoodSeedOnState`, every bucket's backyard overflow fits within `capBackWhp n_max`, total
-bucket load fits within `totalLocalCoordsWhp n_max`, and total backyard occupancy fits within
-`poolSizeWhp n_max`. -/
-theorem csrToFast_bounds_of_good {c U V n_max : ℕ}
-    (hth : whpThreshold c ≤ n_max)
-    {θ : SeedWhp c U n_max} {csr : CsrState} {dict : Dictionary.State U}
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
-    (hgood : GoodSeedOnState c U n_max θ dict) :
-    let M := numBucketsWhp n_max
-    let cf := capFrontWhp n_max
-    let cb := capBackWhp n_max
-    let bp := buildBackPrefix M cf csr.fbStart
-    (∀ b < M,
-      (csr.fbStart (b + 1) - csr.fbStart b) - cf < cb ∧
-      csr.fbStart (b + 1) - csr.fbStart b ≤ totalLocalCoordsWhp n_max) ∧
-    bp M ≤ poolSizeWhp n_max := by
-  obtain ⟨hcard_b, hcard_dom⟩ := hcsr.bucket_and_dom_card
-  obtain ⟨_, _, hfbM_le, _, _, _⟩ := hcsr
-  obtain ⟨_, _, hbp_sum, _⟩ := backPrefix_spec (numBucketsWhp n_max) (capFrontWhp n_max)
-    csr.fbStart
-  let X_fin : Fin (numBucketsWhp n_max) → ℕ :=
-    fun b => csr.fbStart (b.val + 1) - csr.fbStart b.val
-  have hsum_X : ∑ b : Fin (numBucketsWhp n_max), X_fin b = csr.fbStart (numBucketsWhp n_max) := by
-    rw [← hcard_dom, card_eq_sum_card_fiberwise (t := univ)
-      (f := fun u => (⟨_, feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u.val⟩ :
-        Fin (numBucketsWhp n_max))) fun _ _ => mem_univ _]
-    exact Fintype.sum_congr _ _ fun b => by simp [X_fin, ← hcard_b b, Fin.ext_iff]
-  obtain ⟨hback_lt_cb, _, hpool_le⟩ := sum_sub_capFront_le_poolSize hth X_fin
-    (hsum_X.trans_le hfbM_le)
-    (fun b => by
-      have hb := (hgood.2.1 b).1
-      rwa [hcard_b b, hcard_dom, ← hsum_X] at hb)
-    (fun b => by
-      have hb := (hgood.2.1 b).2
-      rwa [hcard_b b, hcard_dom, ← hsum_X] at hb)
-  have hbpM_eq : buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart
-      (numBucketsWhp n_max) = ∑ b : Fin (numBucketsWhp n_max), (X_fin b - capFrontWhp n_max) := by
-    rw [hbp_sum (numBucketsWhp n_max) le_rfl, ← Fin.sum_univ_eq_sum_range]
-  refine ⟨fun b hb => ?_, hbpM_eq ▸ hpool_le⟩
-  have hcb := hback_lt_cb ⟨b, hb⟩
-  dsimp only [X_fin] at hcb
-  exact ⟨hcb, by unfold totalLocalCoordsWhp; omega⟩
 
 /-! ## `HealRt` 16-Word Runtime Bundle -/
 
