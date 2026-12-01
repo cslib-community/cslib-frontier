@@ -649,8 +649,9 @@ origin (MIT, GCS), with no fallback to the other:
 1. restores `.lake/packages` and Mathlib, deletes any root build, and runs
    `scripts/cache/get-missing.sh`, which then downloads a complete set of root outputs for the
    nearest published ancestor (Lean CI only tops up a restored build);
-2. builds what the restore left, with the targets of Lean CI's `lake build` step, within 30
-   minutes;
+2. checks out the restored revision, so that commits after it do not add to the build, and
+   builds what the restore left with the targets of Lean CI's `lake build` step, within 30
+   minutes (skipped when the origin restored nothing);
 3. deletes the root build's `.ltar` archives and runs `publish.py stage` with an empty
    `LAKE_CACHE_DIR`, so that staging packs every archive, as `main` would on each push without
    the archives its `.lake` snapshot carries over.
