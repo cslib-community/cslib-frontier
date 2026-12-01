@@ -21,6 +21,27 @@ This is a semantic interface to local gate access, not a free-oracle machine mod
 implementations must separately implement the encoded update and charge its running time.
 The rank in the correctness and termination theorems is proof data, not a table computed by
 the evaluator. It can be circuit depth rather than circuit size.
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.LocalValueGame.Decoder`,
+  `Cslib.Circuits.Boolean.LocalValueGame.Claim`: local gate access and a claimed wire value.
+* `Cslib.Circuits.Boolean.LocalValueGame.Decoder.eval`,
+  `Cslib.Circuits.Boolean.LocalValueGame.Decoder.Descends`: local gate equations and rank descent.
+* `Cslib.Circuits.Boolean.LocalValueGame.player`, `Cslib.Circuits.Boolean.LocalValueGame.next`,
+  `Cslib.Circuits.Boolean.LocalValueGame.position`, `Cslib.Circuits.Boolean.LocalValueGame.update`,
+  `Cslib.Circuits.Boolean.LocalValueGame.potential`: the word-game encoding of local value queries.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.LocalValueGame.Decoder.eval_eq_interpretation`: agreement with the
+  standard Boolean gate interpretation.
+* `Cslib.Circuits.Boolean.LocalValueGame.wins_position_iff`: the existential player wins exactly
+  the true bit claims.
+* `Cslib.Circuits.Boolean.LocalValueGame.ends_position`,
+  `Cslib.Circuits.Boolean.LocalValueGame.reach_position`,
+  `Cslib.Circuits.Boolean.LocalValueGame.length_position_le`: termination within rank, reachability
+  of encoded claims, and position length bound.
 -/
 
 public section
@@ -138,20 +159,20 @@ theorem position_eq_cons {c : Claim α} {u x : Bool} {r : List Bool}
     exact ⟨by intro b; simp, h.2.2.symm⟩
 
 /-- Every move from a nonconstant gate decreases the given rank. -/
-theorem rank_next_lt {rank : α → ℕ} (hd : D.Descends rank) (c : Claim α)
+private theorem rank_next_lt {rank : α → ℕ} (hd : D.Descends rank) (c : Claim α)
     (hc : ∀ b, D.op c.wire ≠ .const b) (b : Bool) :
     rank (next D c b).wire < rank c.wire := by
   have h := hd c.wire b
   cases ho : D.op c.wire <;> simp_all [next, Decoder.Descends]
 
 /-- A constant query is won precisely when the claimed bit agrees with the constant. -/
-theorem wins_position_const (c : Claim α) (b : Bool) (h : D.op c.wire = .const b) :
+private theorem wins_position_const (c : Claim α) (b : Bool) (h : D.op c.wire = .const b) :
     Wins (update D encC) (position D encC c) ↔ b = c.value := by
   simp only [position, h]
   cases b <;> cases c.value <;> simp [not_wins_nil, wins_singleton_iff]
 
 /-- At nonconstant gates the next claim is selected by the current player. -/
-theorem wins_position_nonconst (c : Claim α) (hc : ∀ b, D.op c.wire ≠ .const b) :
+private theorem wins_position_nonconst (c : Claim α) (hc : ∀ b, D.op c.wire ≠ .const b) :
     Wins (update D encC) (position D encC c) ↔
       if player D c then ∀ b, Wins (update D encC) (position D encC (next D c b))
       else ∃ b, Wins (update D encC) (position D encC (next D c b)) := by
@@ -165,13 +186,8 @@ theorem wins_position_nonconst (c : Claim α) (hc : ∀ b, D.op c.wire ≠ .cons
 theorem wins_position_iff {rank : α → ℕ} (hd : D.Descends rank) (value : α → Bool)
     (hv : ∀ a, value a = D.eval value a) (c : Claim α) :
     Wins (update D encC) (position D encC c) ↔ value c.wire = c.value := by
-  suffices h : ∀ n (c : Claim α), rank c.wire = n →
-      (Wins (update D encC) (position D encC c) ↔ value c.wire = c.value) from
-    h _ c rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro c hn
+  induction hn : rank c.wire using Nat.strong_induction_on generalizing c with
+  | _ n ih =>
     cases ho : D.op c.wire with
     | const b =>
       rw [wins_position_const c b ho, hv c.wire]
@@ -190,12 +206,8 @@ theorem wins_position_iff {rank : α → ℕ} (hd : D.Descends rank) (value : α
 /-- All branches terminate within the rank of the starting query. -/
 theorem ends_position {rank : α → ℕ} (hd : D.Descends rank) (c : Claim α) :
     Ends (update D encC) (rank c.wire) (position D encC c) := by
-  suffices h : ∀ n (c : Claim α), rank c.wire = n →
-      Ends (update D encC) n (position D encC c) from h _ c rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro c hn
+  induction hn : rank c.wire using Nat.strong_induction_on generalizing c with
+  | _ n ih =>
     cases ho : D.op c.wire with
     | const b =>
       simp only [position, ho]

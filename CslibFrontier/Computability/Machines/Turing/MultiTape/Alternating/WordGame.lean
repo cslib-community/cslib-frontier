@@ -47,8 +47,9 @@ exponential time to `APSPACE`.
 * `Turing.MultiTapeATM.WordGame.Reach`, `Turing.MultiTapeATM.WordGame.Wins`,
   `Turing.MultiTapeATM.WordGame.Ends`: reachable positions, won positions, and bounded plays.
 * `Turing.MultiTapeATM.wordGame`: the alternating machine playing a word game.
-* `Turing.MultiTapeATM.WordGame.PrepSpec`, `Turing.MultiTapeATM.WordGame.RoundSpec`: the
-  specifications of the preparing machine and of the round machine.
+* `Turing.MultiTapeATM.WordGame.PrepSpec`, `Turing.MultiTapeATM.WordGame.RoundSpec`,
+  `Turing.MultiTapeATM.WordGame.RoundComputes`: the specifications of the preparing machine and of
+  the round machine, including position- and move-dependent round halting.
 
 ## Main results
 
@@ -56,6 +57,8 @@ exponential time to `APSPACE`.
   `Turing.MultiTapeATM.WordGame.wins_true_cons_cons_iff`: won positions of each player.
 * `Turing.MultiTapeATM.runsInTime_wordGame_of_potential`: a decreasing potential pays for
   position- and move-dependent round times.
+* `Turing.MultiTapeATM.accepts_wordGame_iff_of_computes`: acceptance matches `WordGame.Wins`
+  whenever preparation and every reachable round halt with the specified words.
 * `Turing.MultiTapeATM.wordGame_spec`: the machine stays within the space of the preparation and of
   one round, accepts exactly when the existential player wins, and halts within a time linear in
   the length of the longest play.

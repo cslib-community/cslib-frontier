@@ -13,13 +13,27 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.
 /-!
 # Native multitape machines for local Boolean value queries
 
-This connects local Boolean semantics to the existing finite multitape alternating machine.
-Preparation and each local update have native tidy machine certificates. The bound charges the
-update clock, encoding lengths, and the tape copying and clearing required between rounds.
-Neither the decoder nor random access is provided for free. A potential is used only in the proof.
+This connects local Boolean semantics to the finite multitape alternating machine compiler
+(`Turing.MultiTapeATM.exists_wordGame`). Preparation and each local update carry plain
+`ComputableInTimeAndSpace` certificates. Each nonterminal move pays its update clock, encoded
+claim length, and control overhead from a proof-only potential; the resulting alternating machine
+runs within `C * (tI c + budget c.wire + 1)` steps for a uniform machine-dependent constant `C`.
+Neither the decoder nor random access is provided for free.
 
 The result is conditional on these implementation certificates and their branch charges. It does
 not supply a succinct arithmetic decoder or a tensor-contraction construction.
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.LocalValueGame.Move`,
+  `Cslib.Circuits.Boolean.LocalValueGame.encMove`: a typed local move and its unframed prefix
+  encoding matching `wordGame`.
+* `Cslib.Circuits.Boolean.LocalValueGame.step`: one decoded local update.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.LocalValueGame.exists_machine`: one finite multitape alternating
+  machine decides every encoded claim and obeys the charged potential time bound.
 -/
 
 public section
@@ -66,36 +80,37 @@ layout is required by `wordGame`; the fields are not encoded as a framed tuple. 
 @[expose] def step (m : Move α) : List Bool := position D encC (next D m.claim m.bit)
 
 /-- Native implementation of local value queries. Every nonterminal move pays its own machine
-clock, tape plumbing and successor potential. Constants are handled by the charged preparation
-or preceding update. The same finite machine handles all encoded claims. -/
+clock, encoded claim length, and control overhead from the potential. Constants are handled by the
+charged preparation or preceding update. The same finite machine handles all encoded claims, with
+a uniform machine-dependent constant `C`. -/
 theorem exists_machine {rank : α → ℕ} (hd : D.Descends rank) (value : α → Bool)
     (hv : ∀ a, value a = D.eval value a)
     {tI sI : Claim α → ℕ} {tF sF : Move α → ℕ}
-    (hI : ComputableTidilyInTimeAndSpace (position D encC) encC encBits tI sI)
-    (hF : ComputableTidilyInTimeAndSpace (step D encC) (encMove encC) encBits tF sF)
+    (hI : ComputableInTimeAndSpace (position D encC) encC encBits tI sI)
+    (hF : ComputableInTimeAndSpace (step D encC) (encMove encC) encBits tF sF)
     (budget : α → ℕ)
     (hcost : ∀ (c : Claim α) (u b : Bool), (∀ v, D.op c.wire ≠ .const v) →
-      tF ⟨u, b, c⟩ + 3 * (encMove encC ⟨u, b, c⟩).length +
-        7 * (step D encC ⟨u, b, c⟩).length + 26 + budget (next D c b).wire ≤ budget c.wire) :
-    ∃ (k : ℕ) (State : Type) (_ : Finite State) (atm : MultiTapeATM k Bool State),
+      tF ⟨u, b, c⟩ + (encC c).length + 1 + budget (next D c b).wire ≤ budget c.wire) :
+    ∃ (C k : ℕ) (State : Type) (_ : Finite State) (atm : MultiTapeATM k Bool State),
       ∀ c, (atm.Accepts (encC c) ↔ value c.wire = c.value) ∧
-        atm.toPTM.toNTM.RunsInTime (encC c)
-          (tI c + (position D encC c).length + budget c.wire + 4) := by
-  obtain ⟨k, State, hfin, atm, h⟩ := exists_wordGame_of_tidy hI hF
-    (fun _ => potential encC budget) (by
+        atm.toPTM.toNTM.RunsInTime (encC c) (C * (tI c + budget c.wire + 1)) := by
+  obtain ⟨C, k, State, hfin, atm, h⟩ := exists_wordGame hI hF
+    (fun _ w => 3 * potential encC budget w) (by
       intro c₀ u x r b hr
       obtain ⟨c, he, _⟩ := reach_position hd hr
       obtain ⟨hc, henc⟩ := position_eq_cons he.symm
       subst r
-      refine ⟨⟨u, b, c⟩, rfl, ?_, ?_⟩
-      · exact (update_cons c u b).symm
-      · rw [potential_cons]
-        have hp := potential_position_le (D := D) (encC := encC) budget (next D c b)
-        have ht := hcost c u b hc
-        change _ + potential encC budget (position D encC (next D c b)) ≤ _
-        omega)
-  refine ⟨k, State, hfin, atm, fun c => ⟨?_, ?_⟩⟩
+      refine ⟨⟨u, b, c⟩, rfl, (update_cons c u b).symm, ?_⟩
+      rw [potential_cons, length_encMove]
+      have hp := potential_position_le (D := D) (encC := encC) budget (next D c b)
+      have ht := hcost c u b hc
+      change _ + 3 * potential encC budget (position D encC (next D c b)) ≤ _
+      dsimp only
+      omega)
+  refine ⟨3 * C, k, State, hfin, atm, fun c => ⟨?_, ?_⟩⟩
   · exact (h c).1.trans (wins_position_iff hd value hv c)
-  · exact (h c).2.mono (by have := potential_position_le (D := D) (encC := encC) budget c; omega)
+  · exact (h c).2.mono (by
+      have := potential_position_le (D := D) (encC := encC) budget c
+      nlinarith)
 
 end Cslib.Circuits.Boolean.LocalValueGame

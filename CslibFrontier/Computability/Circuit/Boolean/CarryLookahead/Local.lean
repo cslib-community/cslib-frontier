@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 
 /-!
 # Local decoding of carry-lookahead cells
@@ -26,6 +25,30 @@ The initial carry cells have the same local interface.
 
 This does not yet decode a flattened gate number of the complete adder or give a local interface
 for its finishing XORs. Cross-layer routing and the alternating evaluator are separate obligations.
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.CarryLookahead.cell`,
+  `Cslib.Circuits.Boolean.CarryLookahead.cellCode`,
+  `Cslib.Circuits.Boolean.CarryLookahead.cellGate`: one doubling-layer cell, its local code, and
+  one gate lookup from binary coordinates.
+* `Cslib.Circuits.Boolean.CarryLookahead.initialCellCode`: local decoding of one initial carry
+  cell.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.CarryLookahead.cellCode_eq`,
+  `Cslib.Circuits.Boolean.CarryLookahead.eval_cell`,
+  `Cslib.Circuits.Boolean.CarryLookahead.cellGate_eq`: agreement with `CarryLookahead.step` and
+  its typed scalar cells.
+* `Cslib.Circuits.Boolean.CarryLookahead.cellCode_polyTime`,
+  `Cslib.Circuits.Boolean.CarryLookahead.cellGate_polyTime`,
+  `Cslib.Circuits.Boolean.CarryLookahead.initialCellCode_polyTime`: polynomial-time decoding in
+  binary coordinates.
+* `Cslib.Circuits.Boolean.CarryLookahead.length_cellCode_le`,
+  `Cslib.Circuits.Boolean.CarryLookahead.initialCellCode_eq`,
+  `Cslib.Circuits.Boolean.CarryLookahead.length_initialCellCode`: constant gate counts and initial
+  cell agreement.
 -/
 
 @[expose] public section
