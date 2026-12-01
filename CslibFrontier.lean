@@ -11619,6 +11619,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.DeterministicSpace
 public import CslibFrontier.DataStructure.SplayTree.AccessLemma
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.LinearSize
 public import CslibFrontier.Computability.Pebbling.BinaryTree
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Factorial
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionMatching
