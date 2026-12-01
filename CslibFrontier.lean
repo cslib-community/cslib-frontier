@@ -6406,6 +6406,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shami
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 public import CslibFrontier.Crypto.Protocols.SelectiveFailure
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort
