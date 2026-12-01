@@ -125,18 +125,13 @@ theorem binFn_mem (k : ℕ) {route : ℝ → ℝ} (hr : ∀ w, route w ∈ Set.I
 
 /-- The weight of the copies of symbol `j` of an entry of stage `l`. -/
 @[expose] noncomputable def copyRoute (l : ℕ) (j : Fin (HP.m + 1)) (w : ℝ) : ℝ :=
-  copyFraction (fun t => HP.χ (t / rate l)) HP.m w j
-
-theorem copyRoute_eq (l : ℕ) (j : Fin (HP.m + 1)) (w : ℝ) :
-    copyRoute HP l j w = copyFraction (HP.copyCutoff (rate l)) HP.m w j := by
-  have h : HP.copyCutoff (rate l) = fun t => HP.χ (t / rate l) :=
-    funext fun t => HP.copyCutoff_apply (rate l) t
-  rw [copyRoute, h]
+  copyFraction (HP.copyCutoff (rate l)) HP.m w j
 
 theorem copyRoute_mem (l : ℕ) (j : Fin (HP.m + 1)) (w : ℝ) :
-    copyRoute HP l j w ∈ Set.Icc 0 1 :=
-  ⟨copyFraction_nonneg (χ := fun t => HP.χ (t / rate l)) (HP.χ_nonneg _) (HP.χ_le_one _) j,
-    copyFraction_le_one (χ := fun t => HP.χ (t / rate l)) (HP.χ_nonneg _) (HP.χ_le_one _) j⟩
+    copyRoute HP l j w ∈ Set.Icc 0 1 := by
+  have h : HP.copyCutoff (rate l) w = HP.χ (w / rate l) := HP.copyCutoff_apply (rate l) w
+  exact ⟨copyFraction_nonneg (h.symm ▸ HP.χ_nonneg _) (h.symm ▸ HP.χ_le_one _) j,
+    copyFraction_le_one (h.symm ▸ HP.χ_nonneg _) (h.symm ▸ HP.χ_le_one _) j⟩
 
 /-- **The bins are row functions with one set of constants**, for the bins of the copies of stage
 `l` and the exponents `k` with `l ≤ k + pad`, and for the plain bins. -/
@@ -180,9 +175,14 @@ theorem exists_bin_rowFunction {ζ : ℝ} (hζ : 0 < ζ) (pad : ℕ) : ∃ L : �
     ⟨h.flat_pos, h.flat_lt, h.margin, h.entry_le, h.nonneg, h.entry_zero, h.gate_zero, h.gate_flat,
       h.saturates, fun x v q x' v' q' => (h.root_dist x v q x' v' q').trans
         (mul_le_mul_of_nonneg_right hLL (by positivity)), h.root_le⟩
-  refine ⟨max L₁ L₂, fun l k j hl => hweak
-    (hL₁ rate (rate l) k j (rate_pos l) rate_pos rate_succ ?_) (le_max_left _ _),
-    fun k => hweak (hplain k) (le_max_right _ _)⟩
+  refine ⟨max L₁ L₂, fun l k j hl => ?_, fun k => hweak (hplain k) (le_max_right _ _)⟩
+  have hcut : HP.copyCutoff (rate l) = fun t => HP.χ (t / rate l) :=
+    funext fun t => HP.copyCutoff_apply (rate l) t
+  have hroute : copyRoute HP l j = fun w =>
+      copyFraction (fun t => HP.χ (t / rate l)) HP.m w j :=
+    funext fun w => by rw [copyRoute, hcut]
+  rw [hroute]
+  refine hweak (hL₁ rate (rate l) k j (rate_pos l) rate_pos rate_succ ?_) (le_max_left _ _)
   rw [rate_eq_source_grid, rate_eq_source_grid]
   calc (16 : ℝ)⁻¹ ^ k = 16 ^ pad * 16⁻¹ ^ (k + pad) := by
         rw [pow_add, mul_left_comm, ← mul_pow]
