@@ -197,6 +197,21 @@ class IndexTests(unittest.TestCase):
         self.assertIn('href="../CslibFrontier/AllFields.html#Cslib.Circuits.Arithmetic.VP_ssubset_VNP"', page)
         self.assertIn('class="known"', page)
         self.assertIn('id="zoo-data"', page)
+        # Never place a `<nav>` inside `<main>` (doc-gen4 `style.css` captures bare `nav` as fixed
+        # viewport-tall overlay), link standalone API docs to `../api.html`, hide crossnav under
+        # the shared shell, reserve sidebar space on desktop, and isolate sticky matrix headers.
+        main_body = page.split("<main ", 1)[1].split("</main>", 1)[0]
+        self.assertNotIn("<nav", main_body)
+        self.assertIn('<div class="zoo-crossnav" role="navigation"', main_body)
+        self.assertIn('href="../api.html">API docs</a>', main_body)
+        self.assertIn('html[data-csf-surface="docgen"] .zoo-crossnav{display:none}', page)
+        self.assertIn("@media screen and (min-width:1001px){", page)
+        self.assertIn("body>nav.nav{left:1ex;width:var(--zoo-nav-w);max-width:none}", page)
+        self.assertIn("main.class-inclusions{margin-left:calc(var(--zoo-nav-w) + 2em);", page)
+        self.assertIn(".grid-scroll{position:relative;z-index:0;isolation:isolate;", page)
+        self.assertIn(".grid tbody th{position:sticky;left:0;z-index:1;", page)
+        self.assertIn(".grid thead th{position:sticky;top:0;z-index:2}", page)
+        self.assertIn(".grid thead th:first-child{left:0;z-index:3;", page)
         # The library cannot prove what the literature layer calls open.
         index["declarations"]["Cslib.NP_subset_P"] = theorem("M", "Cslib.NP_subset_P")
         with self.assertRaisesRegex(ValueError, "NP vs P"):

@@ -98,26 +98,30 @@
     }
 
     const maxCols = Math.max(1, ...byRank.map((r) => r.length));
-    const W = Math.max(680, maxCols * 155 + 140);
-    const rowGap = maxRank >= 10 ? 50 : 58;
-    const padY = 30;
+    const nonDirectSeps = separations.filter(
+      (sp) => !edges.some((e) => e.from === sp.low && e.to === sp.high)
+    );
+    const padX = Math.max(82, 42 + nonDirectSeps.length * 16);
+    const W = Math.max(760, maxCols * 165 + padX * 2);
+    const rowGap = maxRank >= 10 ? 48 : 56;
+    const padY = 28;
     const H = maxRank * rowGap + padY * 2;
     const coords = {};
     const memberToCluster = {};
 
     byRank.forEach((row, r) => {
       const y = H - padY - r * rowGap; // bottom = smallest rank, top = largest rank
-      const usable = W - 130;
+      const usable = W - padX * 2;
       row.forEach((c, i) => {
         const label = c.members.join(" = ");
         const w = Math.max(62, label.length * 7.6 + 22);
-        const x = 65 + ((i + 0.5) / row.length) * usable;
-        coords[c.id] = { x, y, w, h: 26, label, cluster: c };
+        const x = padX + ((i + 0.5) / row.length) * usable;
+        coords[c.id] = { x, y, w, h: 26, label, cluster: c, rowIdx: i, rowLen: row.length };
         c.members.forEach((m) => { memberToCluster[m] = c.id; });
       });
     });
 
-    let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px" xmlns="http://www.w3.org/2000/svg">`;
     svg += `<defs>
       <marker id="arr-solid-${tab.id}" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6" markerHeight="5" orient="auto">
         <path d="M0,0 L10,4 L0,8 z" fill="#1b8a5a"/></marker>
@@ -127,18 +131,27 @@
         <path d="M0,0 L10,4 L0,8 z" fill="#c93838"/></marker>
     </defs>`;
 
-    // Minimal proved strict separation arcs rendered softly along the right margin when non-adjacent.
-    separations.forEach((sp, idx) => {
+    // Minimal proved strict separation arcs routed into distinct left/right margin lanes.
+    let leftLane = 0;
+    let rightLane = 0;
+    nonDirectSeps.forEach((sp) => {
       const a = coords[sp.low], b = coords[sp.high];
       if (!a || !b) return;
-      const directCover = edges.some((e) => e.from === sp.low && e.to === sp.high);
-      if (directCover) return;
-      const bow = W - 26 - (idx % 3) * 14;
-      const d = `M${(a.x + a.w / 2).toFixed(1)},${a.y.toFixed(1)} ` +
-        `C${bow},${a.y.toFixed(1)} ${bow},${b.y.toFixed(1)} ${(b.x + b.w / 2).toFixed(1)},${b.y.toFixed(1)}`;
+      const leftBlocked = a.rowIdx + b.rowIdx;
+      const rightBlocked = (a.rowLen - 1 - a.rowIdx) + (b.rowLen - 1 - b.rowIdx);
+      const useLeft = leftBlocked < rightBlocked || (leftBlocked === rightBlocked && a.x + b.x < W);
+      const laneStep = 16;
+      const bow = useLeft
+        ? Math.max(12, 22 + leftLane++ * laneStep)
+        : Math.min(W - 12, W - 22 - rightLane++ * laneStep);
+      const x1 = useLeft ? a.x - a.w / 2 : a.x + a.w / 2;
+      const x2 = useLeft ? b.x - b.w / 2 : b.x + b.w / 2;
+      const d = `M${x1.toFixed(1)},${a.y.toFixed(1)} ` +
+        `C${bow.toFixed(1)},${a.y.toFixed(1)} ${bow.toFixed(1)},${b.y.toFixed(1)} ${x2.toFixed(1)},${b.y.toFixed(1)}`;
       svg += `<path class="h-edge h-sep" data-from="${esc(sp.high)}" data-to="${esc(sp.low)}" ` +
         `data-u="${esc(sp.low)}" data-v="${esc(sp.high)}" d="${d}" fill="none" ` +
-        `stroke="#c93838" stroke-width="1.6" stroke-dasharray="3,3" opacity="0.72">` +
+        `stroke="#c93838" stroke-width="1.6" stroke-dasharray="3,3" opacity="0.78" ` +
+        `marker-end="url(#arr-sep-${tab.id})">` +
         `<title>${esc(sp.low)} ⊊ ${esc(sp.high)} (proved strict separation — click for proof)</title></path>`;
     });
 
@@ -179,6 +192,8 @@
       svg += `<g class="h-node" tabindex="0" role="button" data-cluster="${esc(c.id)}" ` +
         `data-primary="${esc(c.members[0])}" aria-label="${esc(p.label)}">` +
         `<title>${esc(titleText)}</title>` +
+        `<rect x="${(p.x - p.w / 2).toFixed(1)}" y="${(p.y - p.h / 2).toFixed(1)}" ` +
+        `width="${p.w.toFixed(1)}" height="${p.h}" rx="7" fill="var(--body-bg)"/>` +
         `<rect x="${(p.x - p.w / 2).toFixed(1)}" y="${(p.y - p.h / 2).toFixed(1)}" ` +
         `width="${p.w.toFixed(1)}" height="${p.h}" rx="7" fill="${col}" fill-opacity="0.16" ` +
         `stroke="${col}" stroke-width="1.6"${eqDash}/>` +
@@ -371,10 +386,21 @@
     const declHtml = c.href
       ? `<a href="${esc(c.href)}"><code>${esc(c.decl)}</code></a>`
       : c.decl ? `<code>${esc(c.decl)}</code>` : "";
+    const famCol = FAMILY_COLOR[c.family] || "#2a78d6";
+    const h = has(hasseIndex, tabId) ? hasseIndex[tabId] : null;
+    const cid = h ? h.memberToCluster[cls] : null;
+    const cluster = h && cid ? h.clusters.find((cl) => cl.id === cid) : null;
+    const peers = cluster ? cluster.members.filter((m) => m !== cls) : [];
     let body = `<div class="zoo-drawer-head"><h3>${esc(cls)}</h3>` +
       `<button type="button" class="zoo-drawer-close" aria-label="Close drawer">✕</button></div>` +
-      `<div class="zoo-badge proved">${esc(c.familyLabel)}</div>` +
+      `<div class="zoo-badge zoo-badge-fam" style="--fam-col:${esc(famCol)}">${esc(c.familyLabel)}</div>` +
       `<p class="zoo-sub">${esc(c.desc)}</p>` +
+      (peers.length
+        ? `<p class="zoo-sub"><strong>Equal in cluster (${cluster.eqProved ? "proved" : "literature"}):</strong> ` +
+          peers.map((m) =>
+            `<a href="#tab=${encodeURIComponent(tabId)}&cls=${encodeURIComponent(m)}" data-jump-cls="${esc(m)}">${esc(m)}</a>`
+          ).join(", ") + `</p>`
+        : "") +
       (declHtml ? `<p class="zoo-sub">API declaration: ${declHtml}</p>` : "") +
       (c.coClosed ? `<p class="zoo-sub">Complement: <strong>co-closed</strong> (${esc(c.coClosed)})</p>` : "") +
       (c.complement ? `<p class="zoo-sub">Complement class: <strong>${esc(c.complement)}</strong></p>` : "");
@@ -385,7 +411,9 @@
     const unformUp = c.up.filter((x) => !c.provedUp.includes(x));
     if (unformUp.length) {
       body += `<p class="zoo-sub"><strong>Unformalized supersets (✓):</strong> ` +
-        unformUp.map((x) => `<a href="#" data-jump="${esc(cls)}:${esc(x)}">${esc(x)}</a>`).join(", ") + `</p>`;
+        unformUp.map((x) =>
+          `<a href="#tab=${encodeURIComponent(tabId)}&cell=${encodeURIComponent(cls + ":" + x)}" data-jump="${esc(cls)}:${esc(x)}">${esc(x)}</a>`
+        ).join(", ") + `</p>`;
     }
     if (c.sepFrom.length) {
       body += `<p class="zoo-sub"><strong>Proved separations (✗/✗*):</strong> ${c.sepFrom.map(esc).join(", ")}</p>`;
@@ -398,6 +426,12 @@
         ev.preventDefault();
         const [ja, jb] = link.dataset.jump.split(":");
         selectCell(tabId, ja, jb);
+      });
+    });
+    drawer.querySelectorAll("[data-jump-cls]").forEach((link) => {
+      link.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        selectClass(tabId, link.dataset.jumpCls, true);
       });
     });
   }
@@ -501,6 +535,8 @@
       state.cell = "";
       state.cls = "";
       if (drawer) drawer.hidden = true;
+      document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
+      Object.keys(TABS).forEach(clearCone);
       setTab(btn.dataset.tabBtn);
       writeHash();
     });
