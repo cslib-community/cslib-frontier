@@ -34,11 +34,11 @@ clauses, `t = repetitionCount φ` variable repetitions):
   (`s_e`, `f_j^2`, and that `a_j^2` chord), so literal 2's variable occurs uniquely in `φ` and can
   be flipped independently to satisfy clause `j`.
 
-**Remaining gap (`roadmap/complexity.md`).** Completing Theorem 2 requires defining the encoded
-circle-graph `[1, 2]`-domination decision problem, certifying `ComputableInPolyTime` for the
-encoded reduction from `EUThreeSAT`, and proving `NP` membership and `NP`-completeness; this
-remaining work is tracked in `roadmap/complexity.md` under *Circle-graph `[1, 2]`-domination
-NP-completeness*.
+**Scope and model boundary.** This module formalizes only the combinatorial reduction correctness
+step (after §3, Lemmas 12–13, pp. 21–22) on `CNF ℕ` and `Graph`, not Theorem 2 (`NP`-completeness)
+itself. It makes no claim about bit-string encodings, Turing-machine `ComputableInPolyTime`, or
+`NP` membership; the separate encoded Theorem 2 direction is recorded in `roadmap/complexity.md`
+under *Circle-graph `[1, 2]`-domination NP-completeness*.
 
 ## Main results
 
@@ -297,12 +297,6 @@ private theorem claw_centers_mem {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
       have hEq := (claw_adj_iff hφ hidx hnext hb (by omega) hq5 hu).mp hadj.symm
       simpa [show q ≠ 1 by omega, m] using hEq)
 
-private theorem list_range_split {n k : ℕ} (hk : k < n) :
-    List.range n = List.range k ++ k :: (List.range n).drop (k + 1) := by
-  conv_lhs => rw [← List.take_append_drop k (List.range n)]
-  rw [List.take_range, min_eq_left (le_of_lt hk), List.drop_eq_getElem_cons (by simp [hk]),
-    List.getElem_range]
-
 private theorem nextOcc_max_prev_eq {φ : CNF ℕ} {target : ℕ} (htarget : target < 3 * φ.length)
     (hSne : ((Finset.range target).filter fun p ↦
       (literalAt φ p).1 = (literalAt φ target).1).Nonempty) :
@@ -312,20 +306,16 @@ private theorem nextOcc_max_prev_eq {φ : CNF ℕ} {target : ℕ} (htarget : tar
   have hpm := Finset.max'_mem S hSne
   simp only [S, Finset.mem_filter, Finset.mem_range] at hpm
   unfold nextOcc
-  rw [List.find?_eq_some_iff_append]
+  rw [List.find?_range_eq_some]
   refine ⟨by simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨hpm.1, hpm.2.symm⟩,
-    List.range target, (List.range (3 * φ.length)).drop (target + 1),
-    list_range_split htarget, ?_⟩
-  intro mid hmid
-  simp only [List.mem_range] at hmid
+    List.mem_range.mpr htarget, fun mid hmid ↦ ?_⟩
   rw [Bool.not_eq_true', Bool.and_eq_false_iff]
   simp only [decide_eq_false_iff_not, not_lt]
   by_cases hle : mid ≤ S.max' hSne
   · exact Or.inl hle
   · right; intro heq
-    have : mid ∈ S :=
-      Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hmid, heq.trans hpm.2⟩
-    have := Finset.le_max' S mid this
+    have := Finset.le_max' S mid
+      (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hmid, heq.trans hpm.2⟩)
     omega
 
 private theorem allFalse_forces_a1 {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
@@ -380,8 +370,8 @@ private theorem allFalse_forces_a1 {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct
 [Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (after §3, Lemma 12, pp. 21–22),
 not Theorem 2 (`NP`-completeness) itself: if `φ` is a satisfiable exact-three distinct-variable
 formula, then `reductionGraph φ` admits a `[1, 2]`-dominating set of size *exactly*
-`reductionBound φ = 7 * φ.length + 2 * repetitionCount φ`. Polynomial-time computability of the
-encoded reduction map and `NP` membership remain open (tracked in `roadmap/complexity.md`). -/
+`reductionBound φ = 7 * φ.length + 2 * repetitionCount φ`. Combinatorial model only; makes no
+claim about encodings, polynomial-time computability, or `NP` membership. -/
 theorem sat_imp_dom {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) (hsat : φ.Satisfiable) :
     ∃ D : Finset ℕ, IsOneTwoDominatingSet (reductionGraph φ) D ∧
       D.card = reductionBound φ := by
@@ -951,11 +941,9 @@ private theorem dom_base_assignment {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinc
         cases σ₀ (literalAt φ idx).1 <;> cases (literalAt φ prev).2 <;> decide
     · push Not at hearlier
       have hfirst : firstOcc x = some idx := by
-        unfold firstOcc
-        rw [List.find?_eq_some_iff_append]
-        refine ⟨by simp [x], List.range idx, (List.range (3 * m)).drop (idx + 1),
-          list_range_split hidx, ?_⟩
-        intro mid hmid; simp only [List.mem_range] at hmid; simp [hearlier mid hmid]
+        simp only [firstOcc, List.find?_range_eq_some, List.mem_range, Bool.not_eq_true',
+          decide_eq_true_eq, decide_eq_false_iff_not]
+        exact ⟨rfl, hidx, hearlier⟩
       dsimp only [σ₀]; rw [hfirst]; dsimp only
       cases chosenTrue D idx <;> cases (literalAt φ idx).2 <;> simp
 
@@ -1097,8 +1085,8 @@ private theorem dom_allFalse_isolated {φ : CNF ℕ} (hφ : φ.IsExactThreeDisti
 [Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (after §3, Lemma 13, p. 22), not
 Theorem 2 (`NP`-completeness) itself: if `reductionGraph φ` admits a `[1, 2]`-dominating set of
 size at most `reductionBound φ = 7 * φ.length + 2 * repetitionCount φ`, then `φ` is satisfiable.
-Polynomial-time computability of the encoded reduction map and `NP` membership remain open
-(tracked in `roadmap/complexity.md`). -/
+Combinatorial model only; makes no claim about encodings, polynomial-time computability, or `NP`
+membership. -/
 theorem dom_imp_sat {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {D : Finset ℕ}
     (hD : IsOneTwoDominatingSet (reductionGraph φ) D)
     (hD_card : D.card ≤ reductionBound φ) :

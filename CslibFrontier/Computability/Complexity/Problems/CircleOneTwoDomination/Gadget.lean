@@ -29,11 +29,11 @@ repetitions) to a circle graph `reductionGraph φ` and target size
 Its companion `CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs`
 proves the two combinatorial correctness directions (after §3, Lemmas 12–13).
 
-**Remaining gap (`roadmap/complexity.md`).** Completing Theorem 2 requires defining the encoded
-circle-graph `[1, 2]`-domination decision problem, certifying `ComputableInPolyTime` for the
-encoded reduction from `EUThreeSAT`, and proving `NP` membership and `NP`-completeness; this
-remaining work is tracked in `roadmap/complexity.md` under *Circle-graph `[1, 2]`-domination
-NP-completeness*.
+**Scope and model boundary.** This module formalizes the combinatorial circle-graph gadget
+construction and realization (§3, pp. 18–21, Figs. 10–13) on `CNF ℕ` and `Graph`, not Theorem 2
+(`NP`-completeness) itself. It makes no claim about bit-string encodings, Turing-machine
+`ComputableInPolyTime`, or `NP` membership; the separate encoded Theorem 2 direction is recorded
+in `roadmap/complexity.md` under *Circle-graph `[1, 2]`-domination NP-completeness*.
 
 ## Source mapping (§3, pp. 18–21)
 
@@ -472,28 +472,11 @@ theorem nextOcc_spec {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {idx idx' : 
     idx / 3 < idx' / 3 ∧
     (∀ mid, idx < mid → mid < idx' → (literalAt φ mid).1 ≠ (literalAt φ idx).1) := by
   unfold nextOcc at h
-  have hmem := List.mem_of_find?_eq_some h
-  have hpred := List.find?_some h
+  obtain ⟨hpred, hmem, hlt_none⟩ := List.find?_range_eq_some.mp h
   simp only [List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hmem hpred
   have hfirst : ∀ mid, idx < mid → mid < idx' → (literalAt φ mid).1 ≠ (literalAt φ idx).1 := by
     intro mid h1 h2 heq
-    obtain ⟨_, xs, ys, hsplit, hnone⟩ := List.find?_eq_some_iff_append.mp h
-    have hlen_xs : xs.length = idx' := by
-      have hidx_eq : (List.range (3 * φ.length))[xs.length]'(by
-          rw [hsplit]; simp) = idx' := by
-        simp [hsplit]
-      rw [List.getElem_range] at hidx_eq
-      exact hidx_eq
-    have hmid_mem : mid ∈ xs := by
-      have hget : (List.range (3 * φ.length))[mid]'(by simp; omega) = mid := List.getElem_range _
-      rw [← hget]
-      have hlt_xs : mid < xs.length := by omega
-      have : (xs ++ idx' :: ys)[mid]'(by simp; omega) = xs[mid]'hlt_xs :=
-        List.getElem_append_left hlt_xs
-      have hsplit_get : (List.range (3 * φ.length))[mid]'(by simp; omega) = xs[mid]'hlt_xs := by
-        simpa [hsplit] using this
-      rw [hsplit_get]; exact List.getElem_mem hlt_xs
-    have hbf := hnone mid hmid_mem
+    have hbf := hlt_none mid h2
     simp [h1, heq] at hbf
   have hclause_lt : idx / 3 < idx' / 3 := by
     have hle : idx / 3 ≤ idx' / 3 := Nat.div_le_div_right hpred.1.le
@@ -805,10 +788,10 @@ private theorem reductionGraph_isCircleChordPlacement {φ : CNF ℕ} (hφ : φ.I
   rw [Graph.induced_adj, reductionGraph_adj_iff u.property v.property (Subtype.coe_ne_coe.mpr huv)]
 
 /-- Intermediate step toward Theorem 2 of
-[Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (§3, pp. 18–21), not Theorem 2
-(`NP`-completeness) itself: for every `IsExactThreeDistinct` formula `φ`, the reduction graph
-`reductionGraph φ` is a circle graph. Remaining work for Theorem 2 is tracked in
-`roadmap/complexity.md`. -/
+[Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (§3, pp. 18–21, Figs. 10–13), not
+Theorem 2 (`NP`-completeness) itself: for every `IsExactThreeDistinct` formula `φ`, the reduction
+graph `reductionGraph φ` is a circle graph. Combinatorial model only; makes no claim about
+encodings, running time, or `NP` membership. -/
 theorem reductionGraph_isCircleChordGraph {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) :
     IsCircleChordGraph (reductionGraph φ).induced :=
   ⟨128 * φ.length, fun v ↦ chordL φ v.val, fun v ↦ chordR φ v.val,
