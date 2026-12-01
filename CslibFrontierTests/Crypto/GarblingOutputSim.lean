@@ -4,37 +4,48 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Primitives.Garbling.OutputSimulatable
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Tests and boundary separations for output simulatability and token-checked decoding
+# Tests and boundary separations for output-simulatable garbling and token-checked decoding
 
-This suite checks both `PointPermute` token-checked decoding vs unauthenticated `decodeWord` and
-a self-contained 1-gate garbling scheme `tokenGateScheme` constructed via
-`Scheme.withTokenDecoding`:
+This ordinary `module` test suite checks both `PointPermute` token-checked decoding vs
+unauthenticated `decodeWord`, Boneh–Shoup Definition 23.4 (`Scheme.OutputSimulatable`), and
+concrete boundary separations:
 
-* `PointPermute.scheme (fun _ _ => [])` fails `aut` with advantage `1` (`PointPermute.flipForger`)
-  and fails `OutSimSecure` (`PointPermute.not_outSimSecure`), while wrapping it with
-  `PointPermute.withTokenDecoding` preserves `IsValid`, `WellTyped`, and `IsEfficient` and
-  rejects the flipped output forgery (`decode_withTokenDecoding_flip_eq_none`).
-* `tokenGateScheme` satisfies unconditional `Aut` (`autAdvantage ≤ 2^(-(k+1))`), perfect `ObvSim`
-  (`obvSimAdvantage = 0`), universal output simulatability (`OutSimSecureUniversal`, via
-  `outSimSecureUniversal_of_obvSim_and_aut`), and universal privacy (`PrvSimSecureUniversal`, via
-  `prvSimSecureUniversal_of_outSimSecureUniversal_and_decSim`), whereas its parity-decoded sibling
-  `baseGateScheme` shares the exact same `(F, X)` distribution (`obv.sim = 0`) yet fails `aut`
-  with advantage `1`.
-* `leakyDecTokenScheme` separates `OutSimSecureUniversal` from `PrvSimSecure`: prepending the
-  secret gate bit to `decInfo` preserves `ObvSim`, `Aut`, and `OutSimSecureUniversal`, while
-  breaking `PrvSimSecure`.
+* `PointPermute.scheme emptyFamily` fails `aut` with advantage `1` (`PointPermute.flipForger`,
+  `PointPermute.not_autSecure`) and fails `Scheme.OutputSimulatable`
+  (`PointPermute.not_outputSimulatable`), while wrapping it with `PointPermute.outputTokenSpec`
+  preserves `IsValid`, `WellTyped`, and `IsEfficient`, satisfies `Scheme.OutputSimulatable`, and
+  rejects the concrete flipped output forgery (`pointPermute_concrete_flip_separation`).
+* `tokenGateScheme` (built via `Scheme.withTokenDecoding`) satisfies `Scheme.OutputSimulatable`,
+  unconditional `AutSecure` (`autAdvantage ≤ 2^(-(k+1))`), and perfect `ObvSimSecureUniversal`
+  (`obvSimAdvantage = 0`), whereas its parity-decoded sibling `baseGateScheme` shares the exact
+  same oblivious view (`ObvSimSecureUniversal`, via `obvSimAdvantage_withTokenDecoding`) yet fails
+  both `aut` (advantage `1`) and `Scheme.OutputSimulatable`.
+* `transparentScheme` satisfies `Scheme.OutputSimulatable` yet fails `ObvSimSecure`.
+* `colorTagGateScheme` exercises `Scheme.withTokenDecoding` with a non-identity `tag` (storing only
+  each output token's colour bit): it satisfies `OutputTokenSpec.Sound`, `IsValid`, `WellTyped`,
+  `IsEfficient`, and `ObvSimSecureUniversal`, yet fails `Scheme.OutputSimulatable`.
+* `leakyDecTokenScheme` satisfies `Scheme.OutputSimulatable`, `ObvSimSecureUniversal`, and
+  `AutSecure`, yet fails `PrvSimSecure`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.GarblingOutputSim
 
@@ -54,9 +65,13 @@ theorem pointPermute_flip_aut_one (k : ℕ) :
     autAdvantage (PointPermute.scheme emptyFamily) k (PointPermute.flipForger emptyFamily) = 1 :=
   PointPermute.autAdvantage_flipForger emptyFamily k
 
-theorem pointPermute_not_outSim :
-    ¬ (PointPermute.scheme emptyFamily).OutSimSecure phiTopo encValidCircuit encValidTopo :=
-  PointPermute.not_outSimSecure emptyFamily_polyTime phiTopo
+theorem pointPermute_not_autSecure :
+    ¬ (PointPermute.scheme emptyFamily).AutSecure encValidCircuit :=
+  PointPermute.not_autSecure emptyFamily_polyTime
+
+theorem pointPermute_not_outputSimulatable :
+    ¬ (PointPermute.scheme emptyFamily).OutputSimulatable :=
+  PointPermute.not_outputSimulatable emptyFamily
 
 theorem pointPermute_withTokenDecoding_valid :
     ((PointPermute.scheme emptyFamily).withTokenDecoding
@@ -73,8 +88,14 @@ theorem pointPermute_withTokenDecoding_efficient :
       (PointPermute.outputTokenSpec emptyFamily)).IsEfficient encValidCircuit :=
   PointPermute.withTokenDecoding_isEfficient emptyFamily_polyTime
 
+theorem pointPermute_withTokenDecoding_outputSimulatable :
+    ((PointPermute.scheme emptyFamily).withTokenDecoding
+      (PointPermute.outputTokenSpec emptyFamily)).OutputSimulatable :=
+  PointPermute.withTokenDecoding_outputSimulatable emptyFamily
+
 /-- Concrete run at `k = 1` on `oneGateCircuit` with all-false coins (`length = 15`), showing
-`decodeWord` accepts the flipped forgery while `withTokenDecoding` rejects it. -/
+`decodeWord` accepts the flipped forgery while `withTokenDecoding` decodes the honest evaluation
+and rejects the flipped forgery. -/
 theorem pointPermute_concrete_flip_separation :
     let coins : List Bool := List.replicate 15 false
     let G0 := PointPermute.scheme emptyFamily
@@ -86,9 +107,9 @@ theorem pointPermute_concrete_flip_separation :
       G1.decode g1.decInfo Y = some (G1.ev PointPermute.oneGateCircuit [false, false]) ∧
       G1.decode g1.decInfo (Y.map (!·)) = none := by
   intro coins G0 G1 g0 g1 Y
-  have hn : PointPermute.oneGateCircuit.1.n = 2 := rfl
-  have hm : PointPermute.oneGateCircuit.1.m = 1 := rfl
-  have hq : PointPermute.oneGateCircuit.1.q = 1 := rfl
+  have hn : PointPermute.oneGateCircuit.val.n = 2 := rfl
+  have hm : PointPermute.oneGateCircuit.val.m = 1 := rfl
+  have hq : PointPermute.oneGateCircuit.val.q = 1 := rfl
   have hc : coins.length = G0.coinLen 1 2 1 1 := by simp [G0, PointPermute.scheme, coins]
   have hc1 : coins.length = G0.coinLen 1 (G0.inLen PointPermute.oneGateCircuit)
       (G0.outLen PointPermute.oneGateCircuit) (G0.size PointPermute.oneGateCircuit) := by
@@ -96,11 +117,11 @@ theorem pointPermute_concrete_flip_separation :
   have hx1 : ([false, false] : List Bool).length = G0.inLen PointPermute.oneGateCircuit := by
     simp [G0, PointPermute.scheme, hn]
   have hev := (PointPermute.outputTokenSpec_id_sound emptyFamily).eval_eq_activeTokens
-    1 PointPermute.oneGateCircuit coins hc1 [false, false] hx1
+    1 Nat.zero_lt_one PointPermute.oneGateCircuit coins hc1 [false, false] hx1
   have hlen_ev : (G0.ev PointPermute.oneGateCircuit [false, false]).length = 1 := by
     simp [G0, PointPermute.scheme,
-      ConventionalCircuit.length_evalCirc PointPermute.oneGateCircuit.1 [false, false]
-        PointPermute.oneGateCircuit.2.m_le_q, hm]
+      ConventionalCircuit.length_evalCirc PointPermute.oneGateCircuit.val [false, false]
+        PointPermute.oneGateCircuit.property.m_le_q, hm]
   obtain ⟨b, hb_eq⟩ := List.length_eq_one_iff.mp hlen_ev
   have hzip_tok : Y = PointPermute.labelOf 1 3 coins 2
       (if b then !(PointPermute.permOf coins 2) else PointPermute.permOf coins 2) := by
@@ -110,8 +131,10 @@ theorem pointPermute_concrete_flip_separation :
     rw [hYeq, hev, hb_eq]
     simp only [PointPermute.outputTokenSpec, PointPermute.scheme]
     rw [List.ofFn_congr hm]
-    simp [List.ofFn_succ, List.ofFn_zero, hn, hm, hq]
-    cases b <;> simp
+    simp only [List.ofFn_succ, List.ofFn_zero, hn, hm, hq, Nat.reduceAdd, Nat.reduceSub,
+      List.zip_cons_cons, List.zip_nil_right, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil]
+    cases b <;> rfl
   have hkey_false : ∀ col : Bool, (PointPermute.keyOf 1 3 coins 2 col).getD 0 false = false := by
     intro col
     rw [PointPermute.keyOf, BitString.getD_listRow (by omega)]
@@ -164,7 +187,8 @@ theorem pointPermute_concrete_flip_separation :
         Option.getD_some] at hget0
       simp [hget0]
     dsimp only [Y, g0, G0, PointPermute.scheme, Scheme.gb, Scheme.encode] at hY0
-    refine PointPermute.decode_withTokenDecoding_flip_eq_none emptyFamily hc ⟨?_, ?_⟩
+    refine PointPermute.decode_withTokenDecoding_flip_eq_none emptyFamily Nat.zero_lt_one hc
+      ⟨?_, ?_⟩
     · intro heq
       have h0 := congrArg (fun l => l.getD 0 false) heq
       simp only [hn, hm, hq, Nat.add_zero, Nat.reduceAdd, Nat.reduceSub] at h0
@@ -184,10 +208,6 @@ def unitSideInfo : SideInfo Bool Unit where
   inLen _ := 1
   outLen _ := 1
   size _ := 1
-
-private theorem unitSideInfo_phi_polyTime :
-    ComputableInPolyTime unitSideInfo.phi encBool encUnit :=
-  ComputableInPolyTime.const ()
 
 private def baseGateCoinLen (k : ℕ) : ℕ := 2 + 4 * (k + 1)
 
@@ -386,7 +406,7 @@ private theorem coinOutKey_polyTime {γ : Type} {enc : γ ↪ List Bool}
 
 private theorem baseGate_polyTime : baseGateScheme.IsEfficient encBool := by
   have hk0 : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.1)
-      (encSchemeCoinsArg Bool encBool) encUnary := by fun_prop
+      (encPair encUnary (encPair encBool encBits)) encUnary := by fun_prop
   have hperm0 : ∀ {γ : Type} {enc : γ ↪ List Bool} (c : γ → List Bool),
       ComputableInPolyTime c enc encBits →
       ComputableInPolyTime (fun a => coinInPerm (c a)) enc encBool := by
@@ -410,7 +430,7 @@ private theorem baseGate_polyTime : baseGateScheme.IsEfficient encBool := by
         (ComputableInPolyTime.unary_mul' (.const 4)
           (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 1)))
     exact hcoin.of_enc_eq fun _ => rfl
-  · let E := encSchemeCoinsArg Bool encBool
+  · let E := encPair encUnary (encPair encBool encBits)
     have hb : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.2.1) E encBool := by
       fun_prop
     have hc : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.2.2) E encBits := by
@@ -489,31 +509,24 @@ def tokenGateSpec : OutputTokenSpec Bool baseGateScheme where
   tag _ := id
 
 theorem tokenGateSpec_sound : tokenGateSpec.Sound where
-  length_tokens _ _ _ _ := rfl
-  tokenLen_pos _ _ _ := by simp [tokenGateSpec]
-  token_lengths k _ coins _ p hp := by
+  length_tokens _ _ _ _ _ := rfl
+  tokenLen_pos _ _ _ _ := by simp [tokenGateSpec]
+  token_lengths k _ _ coins _ p hp := by
     simp only [tokenGateSpec, List.mem_singleton] at hp
     subst hp
     exact ⟨length_outLabel _ _ _, length_outLabel _ _ _⟩
-  tag_distinct k _ coins _ p hp := by
+  tag_distinct k _ _ coins _ p hp := by
     simp only [tokenGateSpec, List.mem_singleton] at hp
     subst hp
     exact outLabel_perm_ne_not k coins (coinOutPerm coins)
-  eval_eq_activeTokens k f coins _ x hx := by
+  eval_eq_activeTokens k _ f coins _ x hx := by
     have hev := eval_baseGate_eq k f coins x hx
     simp only [baseGateScheme, tokenGateSpec] at hev ⊢
     rw [hev]
     cases hbit : x.headD false ^^ f <;> simp
-  decInfo_length_eq k f f' coins coins' _ _ _ _ _ := by
-    let L := k + 2
-    have hl0 : (outLabel k coins (coinOutPerm coins)).length = L := length_outLabel _ _ _
-    have hl1 : (outLabel k coins (!(coinOutPerm coins))).length = L := length_outLabel _ _ _
-    have hl0' : (outLabel k coins' (coinOutPerm coins')).length = L := length_outLabel _ _ _
-    have hl1' : (outLabel k coins' (!(coinOutPerm coins'))).length = L := length_outLabel _ _ _
-    simp only [tokenDecInfo, tokenGateSpec, encTokenDecInfo, encPair, encList, List.map_cons,
-      List.map_nil]
-    simp [hl0, hl1, hl0', hl1']
-  nonDegenerate _ _ _ _ _ _ _ _ := ⟨rfl, rfl⟩
+  decInfo_length_eq k _ f f' coins coins' _ _ _ _ _ := by
+    simp [tokenDecInfo, tokenGateSpec, encTokenDecInfo, length_outLabel]
+  nonDegenerate _ _ _ _ _ _ _ _ _ := ⟨rfl, rfl⟩
 
 /-- The token-checked 1-gate scheme `baseGateScheme.withTokenDecoding tokenGateSpec`. -/
 def tokenGateScheme : Scheme Bool := baseGateScheme.withTokenDecoding tokenGateSpec
@@ -524,24 +537,20 @@ theorem tokenGateScheme_isValid : tokenGateScheme.IsValid :=
 theorem tokenGateScheme_wellTyped : tokenGateScheme.WellTyped :=
   baseGateScheme_wellTyped.withTokenDecoding tokenGateSpec_sound
 
-theorem tokenGateScheme_isEfficient : tokenGateScheme.IsEfficient encBool := by
-  refine baseGate_polyTime.withTokenDecoding
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 2)) ?_
-    (ComputableInPolyTime.snd _ _)
-  have hk : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.1)
-      (encSchemeCoinsArg Bool encBool) encUnary :=
+private theorem tokenGateSpec_tokens_polyTime :
+    ComputableInPolyTime (fun (k, f, coins) => tokenGateSpec.tokens k f coins)
+      (encPair encUnary (encPair encBool encBits)) (encList (encPair encBits encBits)) := by
+  let E := encPair encUnary (encPair encBool encBits)
+  have hk : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.1) E encUnary :=
     ComputableInPolyTime.fst encUnary (encPair encBool encBits)
-  have hc : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.2.2)
-      (encSchemeCoinsArg Bool encBool) encBits :=
+  have hc : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.2.2) E encBits :=
     (ComputableInPolyTime.snd encBool encBits).comp
       (ComputableInPolyTime.snd encUnary (encPair encBool encBits))
-  have hp1 : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => coinOutPerm p.2.2)
-      (encSchemeCoinsArg Bool encBool) encBool :=
+  have hp1 : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => coinOutPerm p.2.2) E encBool :=
     ComputableInPolyTime.bitsGetDWithInput hc (.const 1) false
   have houtLab : ∀ (col : (ℕ × Bool × List Bool) → Bool),
-      ComputableInPolyTime col (encSchemeCoinsArg Bool encBool) encBool →
-      ComputableInPolyTime (fun p => outLabel p.1 p.2.2 (col p))
-        (encSchemeCoinsArg Bool encBool) encBits :=
+      ComputableInPolyTime col E encBool →
+      ComputableInPolyTime (fun p => outLabel p.1 p.2.2 (col p)) E encBits :=
     fun col hcol => ComputableInPolyTime.bitsAppend (coinOutKey_polyTime hk hc hcol)
       (ComputableInPolyTime.bitsCons hcol (.const []))
   have hp := (houtLab _ hp1).prod (houtLab _ (ComputableInPolyTime.bool_not.comp hp1))
@@ -550,6 +559,14 @@ theorem tokenGateScheme_isEfficient : tokenGateScheme.IsEfficient encBool := by
   convert hcons using 1
   funext ⟨_, _, _⟩
   rfl
+
+theorem tokenGateScheme_isEfficient : tokenGateScheme.IsEfficient encBool :=
+  baseGate_polyTime.withTokenDecoding
+    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 2))
+    tokenGateSpec_tokens_polyTime (ComputableInPolyTime.snd _ _)
+
+theorem tokenGateScheme_outputSimulatable : tokenGateScheme.OutputSimulatable :=
+  outputSimulatable_withTokenDecoding rfl tokenGateSpec_sound
 
 /-- Parity-decoded `baseGateScheme` fails `aut` unconditionally with advantage `1`: flipping the
 evaluated output word produces a valid forgery under `parityDecode`. -/
@@ -587,6 +604,24 @@ theorem baseGateScheme_flip_aut_one (k : ℕ) :
       omega
     simp [baseGateScheme, parityDecode, hne_empty, bne_iff_ne.mpr hne]
   simp [autAdvantage, Experiment.succProbability, Game.succProbability, hexp]
+
+/-- Parity-decoded `baseGateScheme` is NOT output-simulatable: `decInfo` is a single permutation
+bit, whereas `evalGarbled` returns the `(k + 2)`-bit `outLabel` whose key varies independently. -/
+theorem baseGateScheme_not_outputSimulatable : ¬ baseGateScheme.OutputSimulatable := by
+  rintro ⟨reverse, -, hrev⟩
+  let c₀ : List Bool := List.replicate 10 false
+  let c₁ : List Bool := List.replicate 2 false ++ List.replicate 8 true
+  have hc₀ : c₀.length = baseGateScheme.coinLen 1 1 1 1 := rfl
+  have hc₁ : c₁.length = baseGateScheme.coinLen 1 1 1 1 := rfl
+  have h0 := hrev 1 Nat.zero_lt_one false [false] rfl (baseGateScheme.gb 1 false c₀)
+    (baseGateScheme.mem_support_eval_garble_iff.mpr ⟨c₀, hc₀, rfl⟩)
+  have h1 := hrev 1 Nat.zero_lt_one false [false] rfl (baseGateScheme.gb 1 false c₁)
+    (baseGateScheme.mem_support_eval_garble_iff.mpr ⟨c₁, hc₁, rfl⟩)
+  have heq := h0.trans h1.symm
+  simp only [baseGateScheme] at heq
+  rw [eval_baseGate_eq 1 false c₀ [false] rfl, eval_baseGate_eq 1 false c₁ [false] rfl] at heq
+  have hbit := congrArg (fun l => l.getD 0 false) heq
+  simp [outLabel, coinOutKey, coinOutPerm, BitString.listRow, c₀, c₁] at hbit
 
 /-! ### Coin tuple equivalence for `tokenGateScheme` security proofs -/
 
@@ -754,34 +789,6 @@ private def otpMaskInactiveEquiv (k : ℕ) (b x : Bool) : GateCoins k ≃ GateCo
     dsimp only
     by_cases h : x ^^ p <;> simp [h, add_assoc]
 
-private theorem eval_sampleList_gateCoins (k : ℕ) :
-    ProbComp.eval (BitString.sampleList (baseGateCoinLen k)) =
-      (PMF.uniformOfFintype (GateCoins k)).map (fun c => List.ofFn (packCoins k c)) := by
-  rw [BitString.eval_sampleList, BitString.uniformList,
-    ← PMF.uniformOfFintype_map_equiv (gateCoinsEquiv k), PMF.map_comp]
-  rfl
-
-private theorem zipWith_xor_ofFn {n : ℕ} (a b : BitString n) :
-    List.zipWith xor (List.ofFn a) (List.ofFn b) = List.ofFn (a + b) := by
-  apply List.ext_getElem (by simp)
-  intro i hi1 hi2
-  simp [Pi.add_apply, Bool.add_eq_xor]
-
-private theorem zipWith_xor_append {a1 a2 b1 b2 : List Bool} (ha : a1.length = b1.length) :
-    List.zipWith xor (a1 ++ a2) (b1 ++ b2) = List.zipWith xor a1 b1 ++ List.zipWith xor a2 b2 := by
-  induction a1 generalizing b1 with
-  | nil =>
-    simp only [List.length_nil] at ha
-    have hb : b1 = [] := List.eq_nil_iff_length_eq_zero.mpr ha.symm
-    subst hb; rfl
-  | cons x xs ih =>
-    cases b1 with
-    | nil => simp at ha
-    | cons y ys =>
-      simp only [List.cons_append, List.zipWith_cons_cons]
-      congr 1
-      exact ih (by simpa using ha)
-
 private def gateSplitOut {k : ℕ} (b x0 p q_out : Bool)
     (K0 K1 T_act T_inact : BitString (k + 1)) : GateCoins k :=
   (p, q_out, K0, K1,
@@ -842,9 +849,9 @@ private theorem obvView_otpMask_split_indep (k : ℕ) (b x0 p q_out : Bool)
             ((if colIn then !p else p) ^^ b ^^ q_out)) := by
       intro colIn
       simp only [inLabel, outLabel, coinInKey_pack, coinOutKey_pack]
-      rw [zipWith_xor_append (by simp), zipWith_xor_append (by simp)]
+      rw [List.zipWith_append (by simp), List.zipWith_append (by simp)]
       congr 1
-      rw [zipWith_xor_ofFn, zipWith_xor_ofFn]
+      rw [← BitString.ofFn_add, ← BitString.ofFn_add]
       congr 1
       funext i
       by_cases hact : colIn = (x0 ^^ p)
@@ -942,9 +949,9 @@ private theorem obvView_otpMask_split_indep (k : ℕ) (b x0 p q_out : Bool)
   dsimp only [g1, g2, tokenGateScheme, Scheme.withTokenDecoding, baseGateScheme]
   exact congrArg₂ ObvView.mk hfn_eq henc_eq
 
-/-- Unconditional **authenticity** of `tokenGateScheme`: for every security parameter `k` and
+/-- Unconditional **authenticity** of `tokenGateScheme`: for every security parameter `k > 0` and
 every adversary `A`, `autAdvantage tokenGateScheme k A ≤ 2^(-(k + 1))`. -/
-theorem tokenGateScheme_autAdvantage_le (k : ℕ) {σ : Type} (A : AutAdversary Bool σ) :
+theorem tokenGateScheme_autAdvantage_le {k : ℕ} (hk : 0 < k) {σ : Type} (A : AutAdversary Bool σ) :
     autAdvantage tokenGateScheme k A ≤ ((2 : ℝ≥0) ^ (k + 1))⁻¹ := by
   rw [autAdvantage, autExperiment]
   refine Experiment.succProbability_bind_le_of_support _ _ fun ⟨q, st⟩ _ => ?_
@@ -967,7 +974,6 @@ theorem tokenGateScheme_autAdvantage_le (k : ℕ) {σ : Type} (A : AutAdversary 
     rw [Experiment.succProbability]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure]
     rw [hgarb, PMF.bind_map]
-    -- Split `GateCoins k` into `(p, q, K0, K1, T_act, T_inact)` so `(F, X)` ignores `T_inact`
     let viewOf (c : GateCoins k) : ObvView :=
       let g := tokenGateScheme.gb k b (List.ofFn (packCoins k (equiv c)))
       ⟨g.fn, tokenGateScheme.encode g.encInfo q.input⟩
@@ -1049,14 +1055,13 @@ theorem tokenGateScheme_autAdvantage_le (k : ℕ) {σ : Type} (A : AutAdversary 
           rw [← hv_eq T_inact] at hev_ne
           simpa [coins', viewOf, tokenGateScheme, Scheme.withTokenDecoding] using hev_ne
         have hwit := decode_withTokenDecoding_forgery_witness baseGateScheme_wellTyped
-          tokenGateSpec_sound hc' hx1 hev_ne' hy'
+          tokenGateSpec_sound hk hc' hx1 hev_ne' hy'
         obtain ⟨o, ho_ne, ho_tag⟩ := hwit
         dsimp only [baseGateScheme, tokenGateSpec] at o ho_ne ho_tag
         have ho0 : o = 0 := Fin.eq_zero o
         subst ho0
-        have hev_eq := eval_baseGate_eq k b coins' q.input hx1
         have hrow_eq : BitString.listRow (k + 2) 0 forged = forged := by
-          obtain ⟨_, h0, hpos⟩ := (decode_withTokenDecoding_eq_some_iff tokenGateSpec_sound hc'
+          obtain ⟨_, _, hpos⟩ := (decode_withTokenDecoding_eq_some_iff tokenGateSpec_sound hk hc'
             forged y').mp hy'
           obtain ⟨hf_len, _⟩ := hpos (by simp [baseGateScheme])
           simp [BitString.listRow, baseGateScheme, tokenGateSpec, hf_len]
@@ -1100,7 +1105,6 @@ theorem tokenGateScheme_autAdvantage_le (k : ℕ) {σ : Type} (A : AutAdversary 
               simp [otpMaskInactiveEquiv, gateSplitOut]
           rw [hT_eq, BitString.ofList_ofFn]
         exact hne_T (hkey_T.symm.trans hkey_take.symm)
-    -- Now bound success probability by `(Fintype.card (BitString (k + 1)))⁻¹ = (2^(k + 1))⁻¹`
     have hle_single : Game.succProbability ((PMF.uniformOfFintype (BitString (k + 1))).bind
         fun T_inact => PMF.pure ((forged != tokenGateScheme.evalGarbled v.fn v.input) &&
           (tokenGateScheme.decode (tokenGateScheme.gb k b (List.ofFn (packCoins k
@@ -1117,6 +1121,13 @@ theorem tokenGateScheme_autAdvantage_le (k : ℕ) {σ : Type} (A : AutAdversary 
   · simp only [hlen, ↓reduceIte]
     simp [Experiment.succProbability, Game.succProbability]
 
+/-- Asymptotic authenticity (`Scheme.AutSecure`) of `tokenGateScheme`. -/
+theorem tokenGateScheme_autSecure : tokenGateScheme.AutSecure encBool := by
+  intro σ encσ A _
+  refine negligible_of_eventually_le (negligible_inv_two_pow_of_le (fun k => Nat.le_succ k)) ?_
+  filter_upwards [Filter.eventually_gt_atTop 0] with k hk
+  simpa [one_div] using tokenGateScheme_autAdvantage_le hk (A k)
+
 /-- Uniform strict PPT obliviousness simulator for `baseGateScheme` / `tokenGateScheme`:
 samples uniform `(c0, c1)` and three uniform `(k + 1)`-bit strings for `X`, `row₀`, `row₁`. -/
 noncomputable def tokenGateObvSim (k : ℕ) (_ : Unit) : ProbComp ObvView := do
@@ -1128,12 +1139,12 @@ noncomputable def tokenGateObvSim (k : ℕ) (_ : Unit) : ProbComp ObvView := do
   pure ⟨(kR0 ++ [c1]) ++ (kR1 ++ [c1]), kX ++ [c0]⟩
 
 private theorem tokenGateObvSim_isPPT :
-    IsPPTOn (encObvSimIn Unit encUnit) OutSim.encObvView
+    IsPPTOn (encPair encUnary encUnit) encObvView
       (fun (k, φ) => tokenGateObvSim k φ) := by
   unfold tokenGateObvSim
-  have hbool : IsPPTOn (encObvSimIn Unit encUnit) encBool (fun _ => ProbComp.uniform Bool) :=
+  have hbool : IsPPTOn (encPair encUnary encUnit) encBool (fun _ => ProbComp.uniform Bool) :=
     Probability.isPPTOn_uniform_bool _
-  have hkeys : IsPPTOn (encObvSimIn Unit encUnit) encBits
+  have hkeys : IsPPTOn (encPair encUnary encUnit) encBits
       (fun (k, _) => BitString.sampleList (k + 1)) := by
     refine Probability.isPPTOn_sampleList.preprocess ?_
     exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 1)
@@ -1147,7 +1158,7 @@ private theorem tokenGateObvSim_isPPT :
     (ComputableInPolyTime.fst _ _ |>.comp (ComputableInPolyTime.fst _ _ |>.comp
       (ComputableInPolyTime.fst _ _))))).bind_with ?_
   refine ComputableInPolyTime.isPPTOn ?_
-  let EG := encPair (encPair (encPair (encPair (encPair (encObvSimIn Unit encUnit) encBool)
+  let EG := encPair (encPair (encPair (encPair (encPair (encPair encUnary encUnit) encBool)
     encBool) encBits) encBits) encBits
   have hc0 : ComputableInPolyTime (fun p => p.1.1.1.1.2) EG encBool := by fun_prop
   have hc1 : ComputableInPolyTime (fun p => p.1.1.1.2) EG encBool := by fun_prop
@@ -1259,10 +1270,10 @@ theorem eval_obvView_tokenGateScheme (k : ℕ) (q : Query Bool) (hx : q.input.le
             coinOutPerm (List.ofFn (packCoins k c)))) =
           List.ofFn kR0 ++ [c1] := by
         simp only [inLabel, outLabel, coinInKey_pack, coinOutKey_pack, hpin, hpout]
-        rw [zipWith_xor_append (by simp)]
+        rw [List.zipWith_append (by simp)]
         have hcol1 : ((c0 ^^ x0) ^^ b ^^ (c1 ^^ (c0 ^^ x0) ^^ b)) = c1 := by
           cases c0 <;> cases x0 <;> cases b <;> cases c1 <;> rfl
-        rw [hcol1, zipWith_xor_ofFn]
+        rw [hcol1, ← BitString.ofFn_add]
         refine congrArg₂ (· ++ ·) (congrArg List.ofFn (funext fun i => ?_)) ?_
         · cases c1 <;> cases c0 <;>
             (simp only [c, viewEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, Bool.false_eq_true,
@@ -1273,10 +1284,10 @@ theorem eval_obvView_tokenGateScheme (k : ℕ) (q : Query Bool) (hx : q.input.le
             coinOutPerm (List.ofFn (packCoins k c)))) =
           List.ofFn kR1 ++ [c1] := by
         simp only [inLabel, outLabel, coinInKey_pack, coinOutKey_pack, hpin, hpout]
-        rw [zipWith_xor_append (by simp)]
+        rw [List.zipWith_append (by simp)]
         have hcol1 : (!(c0 ^^ x0) ^^ b ^^ (c1 ^^ (c0 ^^ x0) ^^ b)) = !c1 := by
           cases c0 <;> cases x0 <;> cases b <;> cases c1 <;> rfl
-        rw [hcol1, zipWith_xor_ofFn]
+        rw [hcol1, ← BitString.ofFn_add]
         refine congrArg₂ (· ++ ·) (congrArg List.ofFn (funext fun i => ?_)) ?_
         · cases c1 <;> cases c0 <;>
             (simp only [c, viewEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, Bool.false_eq_true,
@@ -1342,254 +1353,215 @@ theorem obvSimAdvantage_tokenGateScheme_eq_zero (k : ℕ) {σ : Type} (B : ObvSi
     · simp [hlen]
   rw [obvSimAdvantage, Experiment.advantage, hexp, Game.advantage_self]
 
-/-- **Universal output simulatability** of `tokenGateScheme`, proved via
-`outSimSecureUniversal_of_obvSim_and_aut`. -/
-theorem tokenGateScheme_outSimSecureUniversal :
-    tokenGateScheme.OutSimSecureUniversal unitSideInfo encBool encUnit := by
-  refine outSimSecureUniversal_of_obvSim_and_aut tokenGateScheme_isValid.correct
-    tokenGateScheme_isEfficient ?_ ?_
-  · refine ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun σ encσ B hB => ?_⟩
+theorem tokenGateScheme_obvSimSecureUniversal :
+    tokenGateScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
+  ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun _ _ B _ => by
     simp only [obvSimAdvantage_tokenGateScheme_eq_zero]
-    exact negligible_zero
-  · intro σ encσ A hA
-    refine negligible_of_le (negligible_inv_two_pow_of_le (fun k => Nat.le_succ k)) fun k => ?_
-    simpa [one_div] using tokenGateScheme_autAdvantage_le k (A k)
+    exact negligible_zero⟩
 
-private def tokenGateDecBody (k : ℕ) (view : ObvView) (y T_inact : List Bool) : List Bool :=
-  let Y := baseGateEval view.fn view.input
-  let tokInact := T_inact ++ [!(Y.getD (Y.length - 1) false)]
-  tokenDecInfo k (k + 2) [if y.headD false then (tokInact, Y) else (Y, tokInact)]
+theorem baseGateScheme_obvSimSecureUniversal :
+    baseGateScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
+  ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun _ _ B _ => by
+    have h0 : ∀ k, obvSimAdvantage baseGateScheme unitSideInfo k (tokenGateObvSim k) (B k) = 0 :=
+      fun k => (obvSimAdvantage_withTokenDecoding baseGateScheme tokenGateSpec unitSideInfo k
+        (tokenGateObvSim k) (B k)).symm.trans (obvSimAdvantage_tokenGateScheme_eq_zero k (B k))
+    simp only [h0]
+    exact negligible_zero⟩
 
-/-- Uniform strict PPT decoding-information simulator for `tokenGateScheme`: evaluates
-`Y = baseGateEval view.fn view.input`, samples a uniform `(k + 1)`-bit inactive output key, and
-packs `(Y, T_inact ++ [!col(Y)])` ordered by `y.headD false`. -/
-noncomputable def tokenGateDecSim (k : ℕ) (_ : Unit) (view : ObvView) (y : List Bool) :
-    ProbComp (List Bool) := do
-  let T_inact ← BitString.sampleList (k + 1)
-  pure (tokenGateDecBody k view y T_inact)
+/-! ## Boundary separations for `Scheme.OutputSimulatable` and non-identity `tag` -/
 
-private theorem tokenGateDecBody_polyTime :
-    ComputableInPolyTime
-      (fun p : (ℕ × Unit × ObvView × List Bool) × List Bool =>
-        tokenGateDecBody p.1.1 p.1.2.2.1 p.1.2.2.2 p.2)
-      (encPair (encDecSimIn Unit encUnit) encBits) encBits := by
-  let E := encPair (encDecSimIn Unit encUnit) encBits
-  have hk : ComputableInPolyTime (fun p : (ℕ × Unit × ObvView × List Bool) × List Bool => p.1.1)
-      E encUnary := by fun_prop
-  have hT : ComputableInPolyTime (fun p : (ℕ × Unit × ObvView × List Bool) × List Bool => p.2)
-      E encBits := by fun_prop
-  have hvfn : ComputableInPolyTime
-      (fun p : (ℕ × Unit × ObvView × List Bool) × List Bool => p.1.2.2.1.fn) E encBits :=
-    OutSim.encObvView_fn_polyTime
-      ((ComputableInPolyTime.fst OutSim.encObvView encBits).comp (by fun_prop))
-  have hvin : ComputableInPolyTime
-      (fun p : (ℕ × Unit × ObvView × List Bool) × List Bool => p.1.2.2.1.input) E encBits :=
-    OutSim.encObvView_input_polyTime
-      ((ComputableInPolyTime.fst OutSim.encObvView encBits).comp (by fun_prop))
-  have hY : ComputableInPolyTime
-      (fun p : (ℕ × Unit × ObvView × List Bool) × List Bool =>
-        baseGateEval p.1.2.2.1.fn p.1.2.2.1.input) E encBits :=
-    baseGate_polyTime.evalGarbled.comp (hvfn.prod hvin)
-  have hybit : ComputableInPolyTime
-      (fun p : (ℕ × Unit × ObvView × List Bool) × List Bool => p.1.2.2.2.headD false)
-      E encBool :=
-    (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp (by fun_prop)
-  have hc := ComputableInPolyTime.bitsGetDWithInput hY
-    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.length_bits_comp hY) (.const 1)) false
-  have htok := ComputableInPolyTime.bitsAppend hT
-    (ComputableInPolyTime.bitsCons (ComputableInPolyTime.bool_not.comp hc) (.const []))
-  have hpair := hybit.ite (htok.prod hY) (hY.prod htok)
-  have hlist := (ComputableInPolyTime.cons (encPair encBits encBits)).comp
-    (hpair.prod (.const ([] : List (List Bool × List Bool))))
-  have hw := ComputableInPolyTime.unary_add' hk (.const 2)
-  exact (hk.prod (hw.prod hlist)).of_enc_eq fun _ => rfl
+/-- A trivial 1-bit identity scheme whose garbled input `X` is `x` itself: it is unconditionally
+output-simulatable (`reverse _ y := y`), yet fails `ObvSimSecure`. -/
+def transparentScheme : Scheme Bool where
+  inLen _ := 1
+  outLen _ := 1
+  size _ := 1
+  ev _ x := x
+  coinLen _ _ _ _ := 0
+  gb _ _ _ := ⟨[], [], []⟩
+  encode _ x := x
+  evalGarbled _ X := X
+  decode _ Y := some Y
 
-private theorem tokenGateDecSim_isPPT :
-    IsPPTOn (encDecSimIn Unit encUnit) encBits
-      (fun (k, φ, view, y) => tokenGateDecSim k φ view y) := by
-  unfold tokenGateDecSim
-  have hk : ComputableInPolyTime (fun p : ℕ × Unit × ObvView × List Bool => p.1)
-      (encDecSimIn Unit encUnit) encUnary :=
-    ComputableInPolyTime.fst encUnary (encPair encUnit (encPair OutSim.encObvView encBits))
-  have hkeys : IsPPTOn (encDecSimIn Unit encUnit) encBits
-      (fun p => BitString.sampleList (p.1 + 1)) :=
-    Probability.isPPTOn_sampleList.preprocess (ComputableInPolyTime.unary_add' hk (.const 1))
-  exact hkeys.bind_with tokenGateDecBody_polyTime.isPPTOn
+theorem transparentScheme_outputSimulatable : transparentScheme.OutputSimulatable :=
+  ⟨fun _ y => y, ComputableInPolyTime.snd encBits encBits, fun _ _ _ _ _ _ _ => rfl⟩
 
-/-- Exact zero decoding-simulation advantage for `tokenGateScheme` against `tokenGateDecSim`. -/
-theorem decSimAdvantage_tokenGateScheme_eq_zero (k : ℕ) {σ : Type} (B : PrvSimAdversary Bool σ) :
-    decSimAdvantage tokenGateScheme unitSideInfo k (tokenGateDecSim k) B = 0 := by
-  have hexp : ProbComp.eval (decSimExperiment tokenGateScheme unitSideInfo k (tokenGateDecSim k) B
-      true) =
-      ProbComp.eval (decSimExperiment tokenGateScheme unitSideInfo k (tokenGateDecSim k) B
-        false) := by
-    simp only [decSimExperiment, ProbComp.eval_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨q, st⟩ _ => ?_
-    by_cases hlen : q.input.length = tokenGateScheme.inLen q.fn
-    · simp only [hlen, ↓reduceIte]
-      have hx1 : q.input.length = 1 := hlen
-      let x0 := q.input.headD false
-      let b := q.fn
-      let equiv := otpMaskInactiveEquiv k b x0
-      have hreal : ProbComp.eval (tokenGateScheme.prvView k q) =
-          (PMF.uniformOfFintype (GateCoins k)).map fun c =>
-            let g := tokenGateScheme.gb k b (List.ofFn (packCoins k (equiv c)))
-            ⟨g.fn, tokenGateScheme.encode g.encInfo q.input, g.decInfo⟩ := by
-        have hcoins : tokenGateScheme.coins k q.fn = baseGateCoinLen k := rfl
-        rw [Scheme.prvView, ProbComp.eval_bind, Scheme.eval_garble, hcoins, BitString.uniformList,
-          PMF.bind_map]
-        conv_lhs =>
-          rw [← PMF.uniformOfFintype_map_equiv (gateCoinsEquiv k), PMF.bind_map,
-            ← PMF.uniformOfFintype_map_equiv equiv, PMF.bind_map]
-        simp only [ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-        rfl
-      have hsim : (ProbComp.eval (tokenGateScheme.obvView k q)).bind (fun view =>
-            (ProbComp.eval (tokenGateDecSim k () view (tokenGateScheme.ev b q.input))).map
-              fun d => (⟨view.fn, view.input, d⟩ : PrvView)) =
-          (PMF.uniformOfFintype (GateCoins k)).map fun c =>
-            let g := tokenGateScheme.gb k b (List.ofFn (packCoins k (equiv c)))
-            ⟨g.fn, tokenGateScheme.encode g.encInfo q.input, g.decInfo⟩ := by
-        let splitOut := @gateSplitOut k b x0
-        let splitEquiv := gateSplitEquiv k b x0
-        have hcoins : tokenGateScheme.coins k q.fn = baseGateCoinLen k := rfl
-        conv_rhs =>
-          rw [← PMF.uniformOfFintype_map_equiv splitEquiv, ← PMF.uniformOfFintype_prod]
-          simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-        rw [Scheme.obvView, ProbComp.eval_bind, Scheme.eval_garble, hcoins, BitString.uniformList,
-          PMF.bind_map]
-        simp only [tokenGateDecSim, tokenGateDecBody, ProbComp.eval_bind, ProbComp.eval_pure,
-          BitString.eval_sampleList, BitString.uniformList, PMF.bind_map]
-        conv_lhs =>
-          rw [← PMF.uniformOfFintype_map_equiv (gateCoinsEquiv k), PMF.bind_map,
-            ← PMF.uniformOfFintype_map_equiv equiv, PMF.bind_map,
-            ← PMF.uniformOfFintype_map_equiv splitEquiv, PMF.bind_map, ← PMF.uniformOfFintype_prod]
-          simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-        refine PMF.bind_congr_on_support _ _ _ fun pre _ => ?_
-        rcases pre with ⟨p, q_out, K0, K1, T_act⟩
-        have hview_const : ∀ T1 T2 : BitString (k + 1),
-            (let g := tokenGateScheme.gb k q.fn (List.ofFn ((gateCoinsEquiv k)
-              (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T1)))))
-             ObvView.mk g.fn (tokenGateScheme.encode g.encInfo q.input)) =
-            (let g := tokenGateScheme.gb k q.fn (List.ofFn ((gateCoinsEquiv k)
-              (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T2)))))
-             ObvView.mk g.fn (tokenGateScheme.encode g.encInfo q.input)) :=
-          fun T1 T2 =>
-            obvView_otpMask_split_indep k b x0 p q_out K0 K1 T_act T1 T2 q.input rfl
-        have hfn_const : ∀ T1 T2 : BitString (k + 1),
-            (tokenGateScheme.gb k q.fn (List.ofFn ((gateCoinsEquiv k)
-              (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T1)))))).fn =
-            (tokenGateScheme.gb k q.fn (List.ofFn ((gateCoinsEquiv k)
-              (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T2)))))).fn :=
-          fun T1 T2 => congrArg ObvView.fn (hview_const T1 T2)
-        have hin_const : ∀ T1 T2 : BitString (k + 1),
-            tokenGateScheme.encode (tokenGateScheme.gb k q.fn (List.ofFn ((gateCoinsEquiv k)
-              (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T1)))))).encInfo q.input =
-            tokenGateScheme.encode (tokenGateScheme.gb k q.fn (List.ofFn ((gateCoinsEquiv k)
-              (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T2)))))).encInfo q.input :=
-          fun T1 T2 => congrArg ObvView.input (hview_const T1 T2)
-        conv_lhs =>
-          arg 2; ext T_unused
-          simp only [hfn_const T_unused (0 : BitString (k + 1)),
-            hin_const T_unused (0 : BitString (k + 1))]
-        rw [PMF.bind_const]
-        refine PMF.bind_congr_on_support _ _ _ fun T_inact _ => ?_
-        rw [hfn_const (0 : BitString (k + 1)) T_inact,
-          hin_const (0 : BitString (k + 1)) T_inact]
-        let coins' := List.ofFn (packCoins k (equiv (splitOut p q_out K0 K1 T_act T_inact)))
-        have hev := eval_baseGate_eq k b coins' q.input hx1
-        have hperm_out : coinOutPerm coins' = q_out := by
-          rw [coinOutPerm_pack]
-          dsimp [equiv, otpMaskInactiveEquiv, splitOut, gateSplitOut]
-          split_ifs <;> rfl
-        have hcol : (outLabel k coins' ((x0 ^^ b) ^^ q_out)).getD
-            ((outLabel k coins' ((x0 ^^ b) ^^ q_out)).length - 1) false = ((x0 ^^ b) ^^ q_out) := by
-          have hlen_o : (outLabel k coins' ((x0 ^^ b) ^^ q_out)).length - 1 =
-              (coinOutKey k coins' ((x0 ^^ b) ^^ q_out)).length := by
-            rw [length_outLabel, coinOutKey, BitString.length_listRow]; omega
-          rw [hlen_o, outLabel, List.getD_eq_getElem?_getD,
-            List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero,
-            Option.getD_some]
-        have hT_inact : coinOutKey k coins' (!((x0 ^^ b) ^^ q_out)) = List.ofFn T_inact := by
-          rw [coinOutKey_pack]
-          dsimp [equiv, otpMaskInactiveEquiv, splitOut, gateSplitOut]
-          cases x0 ^^ p <;> cases (x0 ^^ b) ^^ q_out <;> simp
-        have hT_act : coinOutKey k coins' ((x0 ^^ b) ^^ q_out) = List.ofFn T_act := by
-          rw [coinOutKey_pack]
-          dsimp [equiv, otpMaskInactiveEquiv, splitOut, gateSplitOut]
-          cases x0 ^^ p <;> cases (x0 ^^ b) ^^ q_out <;> simp
-        have hcoin_eq1 : List.ofFn
-            ((gateCoinsEquiv k) (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T_inact)))) =
-            coins' := rfl
-        have hcoin_eq2 : List.ofFn
-            (packCoins k (equiv (splitEquiv ((p, q_out, K0, K1, T_act), T_inact)))) =
-            coins' := rfl
-        have hb_eq : q.fn = b := rfl
-        rw [hcoin_eq1, hcoin_eq2, hb_eq]
-        refine congrArg PMF.pure (congrArg (PrvView.mk _ _) ?_)
-        have hx0_eq : q.input.headD false = x0 := rfl
-        have heq_pair : (if x0 ^^ b then (List.ofFn T_inact ++ [!((x0 ^^ b) ^^ q_out)],
-              outLabel k coins' ((x0 ^^ b) ^^ q_out))
-            else (outLabel k coins' ((x0 ^^ b) ^^ q_out),
-              List.ofFn T_inact ++ [!((x0 ^^ b) ^^ q_out)])) =
-            (outLabel k coins' q_out, outLabel k coins' (!q_out)) := by
-          cases hxb : x0 ^^ b <;> cases hq : q_out
-          · have h1 : coinOutKey k coins' false = List.ofFn T_act := by
-              simpa [hxb, hq] using hT_act
-            have h2 : coinOutKey k coins' true = List.ofFn T_inact := by
-              simpa [hxb, hq] using hT_inact
-            simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_xor, Bool.not_false, outLabel,
-              h1, h2]
-          · have h1 : coinOutKey k coins' true = List.ofFn T_act := by
-              simpa [hxb, hq] using hT_act
-            have h2 : coinOutKey k coins' false = List.ofFn T_inact := by
-              simpa [hxb, hq] using hT_inact
-            simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_xor, Bool.not_true, outLabel,
-              h1, h2]
-          · have h1 : coinOutKey k coins' true = List.ofFn T_act := by
-              simpa [hxb, hq] using hT_act
-            have h2 : coinOutKey k coins' false = List.ofFn T_inact := by
-              simpa [hxb, hq] using hT_inact
-            simp only [↓reduceIte, Bool.true_xor, Bool.not_false, Bool.not_true, outLabel, h1, h2]
-          · have h1 : coinOutKey k coins' false = List.ofFn T_act := by
-              simpa [hxb, hq] using hT_act
-            have h2 : coinOutKey k coins' true = List.ofFn T_inact := by
-              simpa [hxb, hq] using hT_inact
-            simp only [↓reduceIte, Bool.true_xor, Bool.not_true, Bool.not_false, outLabel, h1, h2]
-        simp only [tokenGateScheme, Scheme.withTokenDecoding, baseGateScheme, tokenGateSpec, hev,
-          hx0_eq, hcol, hperm_out, List.headD_cons, List.map_cons, List.map_nil, id_eq, heq_pair]
-      have hsim' : (ProbComp.eval (tokenGateScheme.obvView k q)).bind (fun view =>
-          (ProbComp.eval (tokenGateDecSim k () view (tokenGateScheme.ev b q.input))).bind fun d =>
-            ProbComp.eval (B.guess st (some ⟨view.fn, view.input, d⟩))) =
-          ((ProbComp.eval (tokenGateScheme.obvView k q)).bind fun view =>
-            (ProbComp.eval (tokenGateDecSim k () view (tokenGateScheme.ev b q.input))).map
-              fun d => (⟨view.fn, view.input, d⟩ : PrvView)).bind
-            fun view => ProbComp.eval (B.guess st (some view)) := by
-        simp [PMF.map, Function.comp_def, PMF.bind_bind]
-      simp only [ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte, unitSideInfo]
-      change (ProbComp.eval (tokenGateScheme.prvView k q)).bind
-          (fun view => ProbComp.eval (B.guess st (some view))) =
-        (ProbComp.eval (tokenGateScheme.obvView k q)).bind fun view =>
-          (ProbComp.eval (tokenGateDecSim k () view (tokenGateScheme.ev b q.input))).bind fun d =>
-            ProbComp.eval (B.guess st (some ⟨view.fn, view.input, d⟩))
-      rw [hreal, hsim', hsim, PMF.bind_map]
-    · simp [hlen]
-  rw [decSimAdvantage, Experiment.advantage, hexp, Game.advantage_self]
+theorem transparentScheme_not_obvSimSecure :
+    ¬ transparentScheme.ObvSimSecure unitSideInfo encBool encUnit := by
+  intro hobv
+  let B : ℕ → ObvSimAdversary Bool Bool := fun _ =>
+    { choose _ := do
+        let b ← ProbComp.uniform Bool
+        pure (⟨false, [b]⟩, b)
+      guess b mview :=
+        pure (match mview with
+        | none => false
+        | some view => view.input.headD false == b) }
+  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encOption encObvView) encBool
+      encBool B := by
+    refine ⟨?_, ?_⟩
+    · refine (Probability.isPPTOn_uniform_bool _).bind_with ?_
+      refine ComputableInPolyTime.isPPTOn ?_
+      have hb : ComputableInPolyTime (fun p : (ℕ × Unit) × Bool => p.2)
+          (encPair (encPair encUnary encUnit) encBool) encBool :=
+        ComputableInPolyTime.snd _ _
+      have hq : ComputableInPolyTime
+          (fun p : (ℕ × Unit) × Bool => (⟨false, [p.2]⟩ : Query Bool))
+          (encPair (encPair encUnary encUnit) encBool) (encQuery Bool encBool) :=
+        ((ComputableInPolyTime.const false).prod
+          (ComputableInPolyTime.bitsCons hb (.const []))).of_enc_eq fun _ => rfl
+      exact hq.prod hb
+    · refine ComputableInPolyTime.isPPTOn ?_
+      let EI := encPair encUnary (encPair encBool (encOption encObvView))
+      have hb : ComputableInPolyTime (fun p : ℕ × Bool × Option ObvView => p.2.1) EI encBool := by
+        fun_prop
+      have hmv : ComputableInPolyTime (fun p : ℕ × Bool × Option ObvView => p.2.2) EI
+          (encOption encObvView) := by fun_prop
+      have hsome : ComputableInPolyTime
+          (fun p : (ℕ × Bool × Option ObvView) × ObvView => p.2.input.headD false == p.1.2.1)
+          (encPair EI encObvView) encBool := by
+        have hin := encObvView_input_polyTime (ComputableInPolyTime.snd EI encObvView)
+        have hhd := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hin
+        have hbm := hb.comp (ComputableInPolyTime.fst EI encObvView)
+        convert ComputableInPolyTime.decide_eq' hhd hbm using 1
+        funext p
+        exact Bool.beq_eq_decide_eq _ _
+      convert ComputableInPolyTime.optionElimWithInput
+        (body := fun p (v : ObvView) => v.input.headD false == p.2.1) hmv (.const false) hsome
+        using 1
+      funext ⟨_, (_, mv)⟩
+      cases mv <;> rfl
+  obtain ⟨S, _, hneg⟩ := hobv Bool encBool B hBPPT
+  have hadv : ∀ k, obvSimAdvantage transparentScheme unitSideInfo k (S k) (B k) = 1 / 2 := by
+    intro k
+    have htrue :
+        ProbComp.eval (obvSimExperiment transparentScheme unitSideInfo k (S k) (B k) true) =
+        PMF.pure true := by
+      simp only [obvSimExperiment, B, Scheme.obvView, Scheme.garble, transparentScheme,
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+      rw [← PMF.bind_const (PMF.uniformOfFintype Bool) (PMF.pure true)]
+      refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
+      have hlen1 : ([b] : List Bool).length = 1 := rfl
+      simp only [hlen1, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+        BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
+      rw [← PMF.bind_const (BitString.uniformList 0) (PMF.pure true)]
+      exact PMF.bind_congr_on_support _ _ _ fun _ _ => by simp
+    have hfalse :
+        ProbComp.eval (obvSimExperiment transparentScheme unitSideInfo k (S k) (B k) false) =
+        PMF.uniformOfFintype Bool := by
+      simp only [obvSimExperiment, B, transparentScheme, unitSideInfo, ProbComp.eval_bind,
+        ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+      have hlen1 : ∀ a : Bool, ([a] : List Bool).length = 1 := fun _ => rfl
+      simp only [hlen1, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure]
+      have hlhs : ((PMF.uniformOfFintype Bool).bind fun a =>
+          (ProbComp.eval (S k ())).bind fun view => PMF.pure (view.input.headD false == a)) =
+          ((PMF.uniformOfFintype Bool).bind fun a =>
+            ((ProbComp.eval (S k ())).map fun view => view.input.headD false).map (· == a)) := by
+        congr 1 with a : 1
+        simp [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+      exact hlhs.trans (Game.uniform_bool_bind_map_beq_const _)
+    rw [obvSimAdvantage, Experiment.advantage, htrue, hfalse, Game.advantage_comm,
+      Game.advantage_pure_true_left, Game.failProbability, PMF.uniformOfFintype_apply,
+      Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    norm_num
+  exact not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num) (by simpa [hadv] using hneg)
 
-/-- **Universal privacy (`PrvSimSecureUniversal`)** of `tokenGateScheme`, deduced from
-`tokenGateScheme_outSimSecureUniversal` and `decSimAdvantage_tokenGateScheme_eq_zero` via
-`prvSimSecureUniversal_of_outSimSecureUniversal_and_decSim`. -/
-theorem tokenGateScheme_prvSimSecureUniversal :
-    tokenGateScheme.PrvSimSecureUniversal unitSideInfo encBool encUnit := by
-  refine prvSimSecureUniversal_of_outSimSecureUniversal_and_decSim unitSideInfo_phi_polyTime
-    tokenGateScheme_isEfficient.ev tokenGateScheme_outSimSecureUniversal tokenGateDecSim
-    tokenGateDecSim_isPPT fun σ encσ B hB => ?_
-  simp only [decSimAdvantage_tokenGateScheme_eq_zero]
-  exact negligible_zero
+/-- Non-identity `OutputTokenSpec` on `baseGateScheme` whose `tag` retains only the output colour
+bit `[tok.getD (k + 1) false]`: still sound, valid, well typed, efficient, and oblivious, yet not
+output-simulatable because `decInfo` discards the `(k + 1)`-bit wire keys. -/
+def colorTagGateSpec : OutputTokenSpec Bool baseGateScheme where
+  tokenLen k _ := k + 2
+  tokens k _ coins :=
+    [(outLabel k coins (coinOutPerm coins), outLabel k coins (!(coinOutPerm coins)))]
+  tag k tok := [tok.getD (k + 1) false]
 
-/-! ## Boundary separation: `OutSimSecureUniversal` does NOT imply `PrvSimSecure` -/
+theorem colorTagGateSpec_sound : colorTagGateSpec.Sound where
+  length_tokens _ _ _ _ _ := rfl
+  tokenLen_pos _ _ _ _ := by simp [colorTagGateSpec]
+  token_lengths k _ _ coins _ p hp := by
+    simp only [colorTagGateSpec, List.mem_singleton] at hp
+    subst hp
+    exact ⟨length_outLabel _ _ _, length_outLabel _ _ _⟩
+  tag_distinct k _ _ coins _ p hp := by
+    simp only [colorTagGateSpec, List.mem_singleton] at hp
+    subst hp
+    have hget : ∀ c : Bool, (outLabel k coins c).getD (k + 1) false = c := fun c => by
+      have hlen : (coinOutKey k coins c).length = k + 1 := by simp [coinOutKey]
+      rw [outLabel, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hlen,
+        Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+    simp only [colorTagGateSpec, hget]
+    cases coinOutPerm coins <;> decide
+  eval_eq_activeTokens k _ f coins _ x hx := by
+    have hev := eval_baseGate_eq k f coins x hx
+    simp only [baseGateScheme, colorTagGateSpec] at hev ⊢
+    rw [hev]
+    cases hbit : x.headD false ^^ f <;> simp
+  decInfo_length_eq k _ f f' coins coins' _ _ _ _ _ := by
+    simp [tokenDecInfo, colorTagGateSpec, encTokenDecInfo]
+  nonDegenerate _ _ _ _ _ _ _ _ _ := ⟨rfl, rfl⟩
+
+/-- `baseGateScheme.withTokenDecoding colorTagGateSpec`, exercising a non-identity `tag`. -/
+def colorTagGateScheme : Scheme Bool := baseGateScheme.withTokenDecoding colorTagGateSpec
+
+theorem colorTagGateScheme_isValid : colorTagGateScheme.IsValid :=
+  baseGateScheme_isValid.withTokenDecoding baseGateScheme_wellTyped colorTagGateSpec_sound
+
+theorem colorTagGateScheme_wellTyped : colorTagGateScheme.WellTyped :=
+  baseGateScheme_wellTyped.withTokenDecoding colorTagGateSpec_sound
+
+theorem colorTagGateScheme_isEfficient : colorTagGateScheme.IsEfficient encBool := by
+  refine baseGate_polyTime.withTokenDecoding
+    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 2))
+    tokenGateSpec_tokens_polyTime ?_
+  have hk : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) (encPair encUnary encBits)
+      encUnary := by fun_prop
+  have htok : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) (encPair encUnary encBits)
+      encBits := by fun_prop
+  exact ComputableInPolyTime.bitsCons
+    (ComputableInPolyTime.bitsGetDWithInput htok
+      (ComputableInPolyTime.unary_add' hk (.const 1)) false)
+    (.const [])
+
+theorem colorTagGateScheme_obvSimSecureUniversal :
+    colorTagGateScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
+  ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun _ _ B _ => by
+    have h0 : ∀ k, obvSimAdvantage colorTagGateScheme unitSideInfo k (tokenGateObvSim k) (B k) =
+        0 := fun k => by
+      rw [colorTagGateScheme, obvSimAdvantage_withTokenDecoding]
+      exact (obvSimAdvantage_withTokenDecoding baseGateScheme tokenGateSpec unitSideInfo k
+        (tokenGateObvSim k) (B k)).symm.trans (obvSimAdvantage_tokenGateScheme_eq_zero k (B k))
+    simp only [h0]
+    exact negligible_zero⟩
+
+theorem colorTagGateScheme_not_outputSimulatable : ¬ colorTagGateScheme.OutputSimulatable := by
+  rintro ⟨reverse, -, hrev⟩
+  let c₀ : List Bool := List.replicate 10 false
+  let c₁ : List Bool := List.replicate 2 false ++ List.replicate 8 true
+  have hc₀ : c₀.length = colorTagGateScheme.coinLen 1 1 1 1 := rfl
+  have hc₁ : c₁.length = colorTagGateScheme.coinLen 1 1 1 1 := rfl
+  have h0 := hrev 1 Nat.zero_lt_one false [false] rfl (colorTagGateScheme.gb 1 false c₀)
+    (colorTagGateScheme.mem_support_eval_garble_iff.mpr ⟨c₀, hc₀, rfl⟩)
+  have h1 := hrev 1 Nat.zero_lt_one false [false] rfl (colorTagGateScheme.gb 1 false c₁)
+    (colorTagGateScheme.mem_support_eval_garble_iff.mpr ⟨c₁, hc₁, rfl⟩)
+  have hdec : (colorTagGateScheme.gb 1 false c₀).decInfo =
+      (colorTagGateScheme.gb 1 false c₁).decInfo := by
+    have hget : ∀ (coins : List Bool) (col : Bool),
+        (outLabel 1 coins col).getD 2 false = col := fun coins col => by
+      have hlen : (coinOutKey 1 coins col).length = 2 := by simp [coinOutKey]
+      rw [outLabel, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hlen,
+        Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+    simp only [colorTagGateScheme, Scheme.withTokenDecoding, colorTagGateSpec, List.map_cons,
+      List.map_nil, hget]
+    rfl
+  have heq := h0.trans (hdec ▸ h1.symm)
+  simp only [colorTagGateScheme, Scheme.withTokenDecoding, baseGateScheme] at heq
+  rw [eval_baseGate_eq 1 false c₀ [false] rfl, eval_baseGate_eq 1 false c₁ [false] rfl] at heq
+  have hbit := congrArg (fun l => l.getD 0 false) heq
+  simp [outLabel, coinOutKey, coinOutPerm, BitString.listRow, c₀, c₁] at hbit
 
 /-- Variant of `tokenGateScheme` that prepends the secret gate bit `b : Bool` to `decInfo` and
-ignores that leading bit during `decode`. -/
+ignores that leading bit during `decode`: satisfies `OutputSimulatable`, `ObvSimSecureUniversal`,
+and `AutSecure`, yet fails `PrvSimSecure`. -/
 def leakyDecTokenScheme : Scheme Bool where
   inLen := tokenGateScheme.inLen
   outLen := tokenGateScheme.outLen
@@ -1603,30 +1575,49 @@ def leakyDecTokenScheme : Scheme Bool where
   evalGarbled := tokenGateScheme.evalGarbled
   decode d Y := tokenGateScheme.decode d.tail Y
 
-theorem leakyDecTokenScheme_outSimSecureUniversal :
-    leakyDecTokenScheme.OutSimSecureUniversal unitSideInfo encBool encUnit := by
-  have heq : ∀ k (S : ObvSimulator Unit) {σ₁ σ₂ : Type} (A : OutSimAdversary Bool σ₁ σ₂),
-      outSimAdvantage leakyDecTokenScheme unitSideInfo k S A =
-        outSimAdvantage tokenGateScheme unitSideInfo k S A := by
-    intro k S σ₁ σ₂ A
+theorem leakyDecTokenScheme_outputSimulatable : leakyDecTokenScheme.OutputSimulatable := by
+  obtain ⟨reverse, hpt, hrev⟩ := tokenGateScheme_outputSimulatable
+  refine ⟨fun d y => reverse d.tail y, ?_, fun k hk f x hx g hg => ?_⟩
+  · have hd : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.tail)
+        (encPair encBits encBits) encBits := by
+      have hdrop := ComputableInPolyTime.bitsDropWithInput
+        (ComputableInPolyTime.fst encBits encBits) (.const 1)
+      convert hdrop using 1
+      funext ⟨d, _⟩
+      cases d <;> rfl
+    exact hpt.comp (hd.prod (ComputableInPolyTime.snd encBits encBits))
+  · obtain ⟨coins, hc, rfl⟩ := leakyDecTokenScheme.mem_support_eval_garble_iff.mp hg
+    exact hrev k hk f x hx (tokenGateScheme.gb k f coins)
+      (tokenGateScheme.mem_support_eval_garble_iff.mpr ⟨coins, hc, rfl⟩)
+
+theorem leakyDecTokenScheme_obvSimSecureUniversal :
+    leakyDecTokenScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
+  ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun _ _ B _ => by
+    have heq : ∀ k, obvSimAdvantage leakyDecTokenScheme unitSideInfo k (tokenGateObvSim k) (B k) =
+        obvSimAdvantage tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) := fun k => by
+      have hv : ∀ q, leakyDecTokenScheme.obvView k q = tokenGateScheme.obvView k q := fun q => by
+        simp [Scheme.obvView, Scheme.garble, leakyDecTokenScheme, Scheme.coins]
+      simp only [obvSimAdvantage, obvSimExperiment, hv]
+      rfl
+    simp only [heq, obvSimAdvantage_tokenGateScheme_eq_zero]
+    exact negligible_zero⟩
+
+theorem leakyDecTokenScheme_autSecure : leakyDecTokenScheme.AutSecure encBool := by
+  intro σ encσ A hA
+  have heq : ∀ k, autAdvantage leakyDecTokenScheme k (A k) =
+      autAdvantage tokenGateScheme k (A k) := fun k => by
     have htrue :
-        ProbComp.eval (outSimExperiment leakyDecTokenScheme unitSideInfo k S A true) =
-        ProbComp.eval (outSimExperiment tokenGateScheme unitSideInfo k S A true) := by
-      simp only [outSimExperiment, ↓reduceIte, ProbComp.eval_bind]
+        ProbComp.eval (autExperiment leakyDecTokenScheme k (A k)) =
+        ProbComp.eval (autExperiment tokenGateScheme k (A k)) := by
+      simp only [autExperiment, ProbComp.eval_bind]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨q, st⟩ _ => ?_
       by_cases hlen : q.input.length = tokenGateScheme.inLen q.fn
       · simp only [leakyDecTokenScheme, hlen, ↓reduceIte, Scheme.garble, Scheme.coins,
           ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
         rfl
       · simp [leakyDecTokenScheme, hlen]
-    have hfalse :
-        ProbComp.eval (outSimExperiment leakyDecTokenScheme unitSideInfo k S A false) =
-        ProbComp.eval (outSimExperiment tokenGateScheme unitSideInfo k S A false) := rfl
-    rw [outSimAdvantage, Experiment.advantage, htrue, hfalse]
-    rfl
-  obtain ⟨S, hS, hneg⟩ := tokenGateScheme_outSimSecureUniversal
-  refine ⟨S, hS, fun σ₁ σ₂ encσ₁ encσ₂ A hA => ?_⟩
-  simpa only [heq] using hneg σ₁ σ₂ encσ₁ encσ₂ A hA
+    rw [autAdvantage, autAdvantage, Experiment.succProbability, Experiment.succProbability, htrue]
+  simpa only [heq] using tokenGateScheme_autSecure σ encσ A hA
 
 /-- `leakyDecTokenScheme` is NOT `PrvSimSecure`: choosing a uniform gate `b ← Bool` and input
 `[b]` fixes `ev b [b] = [false]` in both worlds while `decInfo.headD false = b` reveals `b`
@@ -1648,55 +1639,30 @@ theorem leakyDecTokenScheme_not_prvSimSecure :
     · refine (Probability.isPPTOn_uniform_bool _).bind_with ?_
       refine ComputableInPolyTime.isPPTOn ?_
       have hb : ComputableInPolyTime (fun p : (ℕ × Unit) × Bool => p.2)
-          (encPair encUnaryUnit encBool) encBool :=
-        ComputableInPolyTime.snd encUnaryUnit encBool
+          (encPair (encPair encUnary encUnit) encBool) encBool :=
+        ComputableInPolyTime.snd _ _
       have hq : ComputableInPolyTime (fun p : (ℕ × Unit) × Bool => (⟨p.2, [p.2]⟩ : Query Bool))
-          (encPair encUnaryUnit encBool) (encQuery Bool encBool) :=
+          (encPair (encPair encUnary encUnit) encBool) (encQuery Bool encBool) :=
         (hb.prod (ComputableInPolyTime.bitsCons hb (.const []))).of_enc_eq fun _ => rfl
       exact hq.prod hb
     · refine ComputableInPolyTime.isPPTOn ?_
-      have hb : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.1)
-          (encPair encUnary (encPair encBool (encOption encPrvView))) encBool :=
-        (ComputableInPolyTime.fst encBool (encOption encPrvView)).comp
-          (ComputableInPolyTime.snd encUnary (encPair encBool (encOption encPrvView)))
-      have hmv : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.2)
-          (encPair encUnary (encPair encBool (encOption encPrvView))) (encOption encPrvView) :=
-        (ComputableInPolyTime.snd encBool (encOption encPrvView)).comp
-          (ComputableInPolyTime.snd encUnary (encPair encBool (encOption encPrvView)))
-      have hnone : ComputableInPolyTime (fun _ : ℕ × Bool × Option PrvView => false)
-          (encPair encUnary (encPair encBool (encOption encPrvView))) encBool :=
-        .const false
+      let EI := encPair encUnary (encPair encBool (encOption encPrvView))
+      have hb : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.1) EI encBool := by
+        fun_prop
+      have hmv : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.2) EI
+          (encOption encPrvView) := by fun_prop
       have hsome : ComputableInPolyTime
           (fun p : (ℕ × Bool × Option PrvView) × PrvView => p.2.decInfo.headD false == p.1.2.1)
-          (encPair (encPair encUnary (encPair encBool (encOption encPrvView))) encPrvView)
-          encBool := by
-        have hv : ComputableInPolyTime
-            (fun p : (ℕ × Bool × Option PrvView) × PrvView => p.2)
-            (encPair (encPair encUnary (encPair encBool (encOption encPrvView))) encPrvView)
-            encPrvView :=
-          ComputableInPolyTime.snd
-            (encPair encUnary (encPair encBool (encOption encPrvView))) encPrvView
-        have hd : ComputableInPolyTime
-            (fun p : (ℕ × Bool × Option PrvView) × PrvView => p.2.decInfo)
-            (encPair (encPair encUnary (encPair encBool (encOption encPrvView))) encPrvView)
-            encBits :=
-          ((ComputableInPolyTime.snd encBits encBits).comp
-            (ComputableInPolyTime.snd encBits (encPair encBits encBits))).comp
-            (hv.of_enc_eq fun _ => rfl)
-        have hhd : ComputableInPolyTime
-            (fun p : (ℕ × Bool × Option PrvView) × PrvView => p.2.decInfo.headD false)
-            (encPair (encPair encUnary (encPair encBool (encOption encPrvView))) encPrvView)
-            encBool :=
-          (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hd
-        have hbm : ComputableInPolyTime
-            (fun p : (ℕ × Bool × Option PrvView) × PrvView => p.1.2.1)
-            (encPair (encPair encUnary (encPair encBool (encOption encPrvView))) encPrvView)
-            encBool :=
-          hb.comp (ComputableInPolyTime.fst
-            (encPair encUnary (encPair encBool (encOption encPrvView))) encPrvView)
+          (encPair EI encPrvView) encBool := by
+        have hd := encPrvView_decInfo_polyTime (ComputableInPolyTime.snd EI encPrvView)
+        have hhd := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hd
+        have hbm := hb.comp (ComputableInPolyTime.fst EI encPrvView)
         convert ComputableInPolyTime.decide_eq' hhd hbm using 1
+        funext p
+        exact Bool.beq_eq_decide_eq _ _
       convert ComputableInPolyTime.optionElimWithInput
-        (body := fun p (v : PrvView) => v.decInfo.headD false == p.2.1) hmv hnone hsome using 1
+        (body := fun p (v : PrvView) => v.decInfo.headD false == p.2.1) hmv (.const false) hsome
+        using 1
       funext ⟨_, (_, mv)⟩
       cases mv <;> rfl
   obtain ⟨S, _, hneg⟩ := hprv Bool encBool B hBPPT
