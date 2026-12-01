@@ -12,14 +12,13 @@ public import Mathlib.Algebra.Group.ForwardDiff
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Complex.Basic
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.Basic
-import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
@@ -391,18 +390,8 @@ private theorem conj_expect {ι : Type*} [Fintype ι] (g : ι → ℂ) :
 /-- Cauchy–Schwarz for averages: `‖𝔼 z‖² ≤ 𝔼 ‖z‖²`. -/
 private theorem norm_expect_sq_le {ι : Type*} [Fintype ι] [Nonempty ι] (z : ι → ℂ) :
     ‖𝔼 i, z i‖ ^ 2 ≤ 𝔼 i, ‖z i‖ ^ 2 := by
-  have hcs := Finset.expect_mul_sq_le_sq_mul_sq Finset.univ (fun i => ‖z i‖) 1
-  simp only [Pi.one_apply, mul_one, one_pow, Fintype.expect_const] at hcs
-  exact (pow_le_pow_left₀ (norm_nonneg _) (RCLike.norm_expect_le (K := ℝ)) 2).trans hcs
-
-/-- Jensen's inequality for powers of averages of nonnegative reals. -/
-private theorem pow_expect_le_expect_pow {ι : Type*} [Fintype ι] [Nonempty ι] {g : ι → ℝ}
-    (hg : ∀ i, 0 ≤ g i) (n : ℕ) : (𝔼 i, g i) ^ n ≤ 𝔼 i, g i ^ n := by
-  rcases n with _ | n
-  · simp
-  rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, div_pow,
-    pow_succ (Fintype.card ι : ℝ), ← div_div, div_le_div_iff_of_pos_right (by positivity)]
-  exact pow_sum_div_card_le_sum_pow (fun i _ => hg i) n
+  exact (pow_le_pow_left₀ (norm_nonneg _) (RCLike.norm_expect_le (K := ℝ)) 2).trans
+    (Finset.sq_expect_le_expect_sq _ _)
 
 /-- Monotonicity of Gowers uniformity norms: `‖f‖_{U^d} ≤ ‖f‖_{U^{d+1}}` for every `d ≥ 0`. -/
 theorem gowersNorm_le_succ {V : Type*} [AddCommGroup V] [Fintype V]
@@ -672,7 +661,7 @@ private theorem norm_linearFormExpectationC_fin_le {p ℓ : ℕ} [Fact p.Prime] 
     refine le_of_pow_le_pow_left₀ (pow_ne_zero (k + 2) two_ne_zero) (gowersNorm_nonneg _ _) ?_
     rw [← hrhs, pow_succ' 2 (k + 1), pow_mul]
     exact (pow_le_pow_left₀ (by positivity) hle _).trans
-      (pow_expect_le_expect_pow (fun _ => gowersNorm_nonneg _ _) _)
+      (Finset.pow_two_pow_expect_le_expect_pow_two_pow _ _ _)
 
 /-- Generalized von Neumann inequality for pairwise non-proportional linear forms
 ([Hatami, Hatami, and Lovett, §3.3, Lemma 3.14 and the singleton-partition observation immediately
