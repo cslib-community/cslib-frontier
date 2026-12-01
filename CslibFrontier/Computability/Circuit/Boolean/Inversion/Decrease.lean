@@ -32,17 +32,20 @@ increasing chains. All maxima are attained and are at most the number of input c
 ## Main results
 
 * `Cslib.Circuits.Boolean.isDescentRank_decreaseTo`: the canonical descent rank.
-* `Cslib.Circuits.Boolean.exists_chain_decrease`: attainment of the maximum chain decrease.
-* `Cslib.Circuits.Boolean.exists_strict_chain_decrease`: the same maximum on a nonempty,
-  strictly increasing chain, matching Markov's chain convention.
+* `Cslib.Circuits.Boolean.exists_strict_chain_decrease`: attainment of the maximum decrease
+  on a nonempty, strictly increasing chain, matching [Jukna2012, §10.2].
 * `Cslib.Circuits.Boolean.decrease_le_numInputs`: the input-dimension bound.
 * `Cslib.Circuits.Boolean.decrease_eq_zero_iff`: zero decrease characterizes monotonicity.
 
 ## References
 
-* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963],
-  §3, printed pp. 477–478, for the decrease of a system. The canonical rank uses maximal
-  decreases below an input; Markov's Lemma 5.1 uses the dual rank above an input.
+* [Stasys Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012],
+  §10.2, Theorem 10.5 and Remark 10.6, printed pp. 289–290 (`bool-V7.pdf` pp. 283–284, PDF
+  pp. 290–291), for the chain decrease of a Boolean operator. The canonical rank `decreaseTo`
+  uses maximal decreases on chains below an input, dual to the upward chains starting at an
+  input in [Jukna2012, §10.2, Lemma 10.8].
+* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963]
+  (original multi-output theorem; internal locators not verified at the Russian source).
 -/
 
 public section
@@ -58,7 +61,7 @@ open scoped Classical in
   | _ => 0
 
 /-- Concatenating two chains preserves all decreases internal to either chain. -/
-theorem chainDecrease_append_le (target : X → β) (xs ys : List X) :
+private theorem chainDecrease_append_le (target : X → β) (xs ys : List X) :
     chainDecrease target xs + chainDecrease target ys ≤ chainDecrease target (xs ++ ys) := by
   classical
   induction xs with
@@ -105,8 +108,8 @@ private theorem chainDecrease_destutter'_aux {Y : Type*} [PartialOrder Y] [Decid
         simpa only [chainDecrease, ite_eq_left (le_refl (target x)), Nat.zero_add] using hi.2 p
 
 /-- Removing repeated inputs from an increasing chain preserves its decrease count. -/
-theorem chainDecrease_destutter {Y : Type*} [PartialOrder Y] [DecidableLT Y] (target : Y → β)
-    (xs : List Y) (hchain : xs.IsChain (· ≤ ·)) :
+private theorem chainDecrease_destutter {Y : Type*} [PartialOrder Y] [DecidableLT Y]
+    (target : Y → β) (xs : List Y) (hchain : xs.IsChain (· ≤ ·)) :
     chainDecrease target (xs.destutter (· < ·)) = chainDecrease target xs := by
   classical
   cases xs with
@@ -136,7 +139,7 @@ private theorem chainDecrease_add_le_of_descentRank
       omega
 
 /-- A bounded descent rank bounds the number of decreases on every increasing source chain. -/
-theorem IsDescentRank.chainDecrease_le {sources : X → α} {target : X → β}
+private theorem IsDescentRank.chainDecrease_le {sources : X → α} {target : X → β}
     {rank : X → ℕ} (hrank : IsDescentRank sources target rank) {xs : List X} {b : ℕ}
     (hchain : xs.IsChain (fun x y => sources x ≤ sources y))
     (hbound : ∀ z ∈ xs, rank z ≤ b) : chainDecrease target xs ≤ b := by
@@ -175,7 +178,7 @@ private theorem decreaseTo_set_bddAbove (target : BitString n → β) (x : BitSt
     (fun y hy => BitString.monotone_weight (hbelow y hy))
 
 /-- The maximum decrease below an input is bounded by its Hamming weight. -/
-theorem decreaseTo_le_weight (target : BitString n → β) (x : BitString n) :
+private theorem decreaseTo_le_weight (target : BitString n → β) (x : BitString n) :
     decreaseTo target x ≤ BitString.weight x := by
   apply csSup_le (decreaseTo_set_nonempty target x)
   rintro d ⟨xs, hchain, hbelow, rfl⟩
@@ -183,7 +186,7 @@ theorem decreaseTo_le_weight (target : BitString n → β) (x : BitString n) :
     (fun y hy => BitString.monotone_weight (hbelow y hy))
 
 /-- Enlarging the upper endpoint can only add admissible chains. -/
-theorem monotone_decreaseTo (target : BitString n → β) : Monotone (decreaseTo target) := by
+private theorem monotone_decreaseTo (target : BitString n → β) : Monotone (decreaseTo target) := by
   intro x y hxy
   apply csSup_le (decreaseTo_set_nonempty target x)
   rintro d ⟨xs, hchain, hbelow, heq⟩
@@ -231,14 +234,15 @@ theorem decreaseTo_le_decrease (target : BitString n → β) (x : BitString n) :
     decreaseTo target x ≤ decrease target := monotone_decreaseTo target le_top
 
 /-- The maximum in the definition of decrease is attained by an increasing input chain. -/
-theorem exists_chain_decrease (target : BitString n → β) :
+private theorem exists_chain_decrease (target : BitString n → β) :
     ∃ xs : List (BitString n), xs.IsChain (· ≤ ·) ∧ chainDecrease target xs = decrease target := by
   obtain ⟨xs, hchain, _, hcount⟩ := Nat.sSup_mem
     (decreaseTo_set_nonempty target ⊤) (decreaseTo_set_bddAbove target ⊤)
   exact ⟨xs, hchain, hcount⟩
 
 /-- The maximum decrease is already attained on a nonempty strictly increasing chain.
-This identifies the list-based definition with Markov's original chain convention. -/
+This identifies the list-based definition with the strict-chain convention of
+[Jukna2012, §10.2]. -/
 theorem exists_strict_chain_decrease (target : BitString n → β) :
     ∃ xs : List (BitString n), xs ≠ [] ∧ xs.IsChain (· < ·) ∧
       chainDecrease target xs = decrease target := by

@@ -19,8 +19,8 @@ weight for the native circuit syntax, so sharing and multiple outputs have their
 A descent rank increases weakly when the supplied inputs increase, and increases strictly
 whenever the target fails to increase. The rank is the invariant used in both directions of
 Markov's inversion theorem: a circuit with `k` negations has a rank below `2 ^ k`, and such a
-rank permits synthesis with `k` negations. These are the two rank arguments behind
-[Markov1963, Theorem 4.1 and Lemmas 5.1–5.2].
+rank permits synthesis with `k` negations ([Jukna2012, §10.2, Theorem 10.5 and Remark 10.6];
+originally [Markov1963] for multi-output systems).
 
 ## Main definitions
 
@@ -30,8 +30,11 @@ rank permits synthesis with `k` negations. These are the two rank arguments behi
 
 ## References
 
-* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963],
-  Theorem 4.1 and Lemmas 5.1–5.2, printed pp. 478–479.
+* [Stasys Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012],
+  §10.2, Theorem 10.5 and Remark 10.6, printed pp. 289–290 (with the p. 290 erratum);
+  `bool-V7.pdf` pp. 283–284 (PDF pp. 290–291).
+* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963]
+  (original multi-output theorem; internal locators not verified at the Russian source).
 -/
 
 public section

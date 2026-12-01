@@ -17,9 +17,10 @@ import CslibFrontier.Computability.Circuit.Monotone.Basic
 
 A circuit over the De Morgan basis with `k` NOT gates admits a natural-valued descent rank below
 `2 ^ k`: increasing the inputs cannot decrease the rank, and equal ranks force the entire
-output vector to increase. This is the circuit invariant in the lower-bound direction of
-Markov's inversion theorem [Markov, Lemma 5.2][Markov1963]. The rank-to-chain conversion and
-matching synthesis yield the exact minimum in the companion Markov module.
+output vector to increase. This gives the lower-bound direction `d(F) < 2 ^ I(F)` of Markov's
+inversion theorem ([Jukna2012, §10.2, Theorem 10.5, Remark 10.6 and Lemma 10.7]; originally
+[Markov1963]). The rank-to-chain conversion and matching synthesis yield the exact minimum in
+the companion Markov module.
 
 The proof tracks all input and gate values, so a shared subcircuit is charged only once.
 An AND, OR or constant gate keeps the rank. Appending a NOT gate replaces `r` by `2 r + b`,
@@ -33,8 +34,11 @@ thus the new NOT output also agrees. Distinct old ranks remain ordered after the
 
 ## References
 
-* [A. Markov, *On the inversion complexity of a system of Boolean functions*][Markov1963],
-  Lemma 5.2, pages 478–479.
+* [Stasys Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012],
+  §10.2, Theorem 10.5, Remark 10.6 and Lemma 10.7, printed pp. 289–290; `bool-V7.pdf`
+  pp. 283–284 (PDF pp. 290–291).
+* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963]
+  (original multi-output theorem; internal locators not verified at the Russian source).
 -/
 
 public section

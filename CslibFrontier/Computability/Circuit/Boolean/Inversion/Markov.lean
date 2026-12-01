@@ -19,23 +19,29 @@ For a system `target : BitString n → BitString m`, the least number of NOT gat
 `Nat.clog 2 (decrease target + 1)`. Here `decrease` is the maximum number of adjacent output
 drops along an increasing input chain, and `Nat.clog` is the ceiling logarithm.
 
-This is [Markov1963, Theorem 4.1]. Markov writes the answer as `D(Des(target))`, where `D(r)`
-is the least natural number `k` such that `r < 2 ^ k`. The exact budget characterization
-`exists_computes_negationCost_le_iff` uses that form directly. The equality
+This is Markov's inversion-complexity theorem for multi-output Boolean operators
+([Jukna2012, §10.2, Theorem 10.5 and Remark 10.6], printed pp. 289–290, with the p. 290 erratum
+correcting `d(f) = 2^{I(f)} - 1` to `I(f) = ⌈log₂(d(f) + 1)⌉`; originally [Markov1963]). The
+exact budget characterization `exists_computes_negationCost_le_iff` states that a circuit with
+at most `k` NOT gates exists iff `decrease target < 2 ^ k`. The equality
 `ecomplexityFrom_negationCost_eq_clog` expresses the minimum using the existing weighted
 native-circuit complexity API, and `exists_computes_negationCost_eq_clog` attains it.
 
 The circuits are the native finite acyclic circuits over AND, OR, NOT and constants, with
-unrestricted sharing and any finite number of outputs. Only NOT gates have nonzero cost.
-Markov counts distinct negative subformulas in systems of AND/OR/NOT/constant formulas, using
-the conventions of his 1957 paper retained in [Markov1963, §2]. Identical negative subformulas
-can therefore be shared. The formal theorem uses native shared circuits. The upper proof
-synthesizes monotone functions using AND, OR and constants without additional negations. The chain
-maximum is attained on a nonempty strictly increasing chain (`exists_strict_chain_decrease`),
-matching the source convention. The statements also cover zero inputs and zero outputs.
+unrestricted gate sharing and any finite number of outputs. Only NOT gates have nonzero cost
+(`negationCost`). Relative to [Jukna2012, §10.2] (shared circuits over `{∧, ∨, ¬}` counting NOT
+gates `I(F)`), `Boolean.signature` also includes free `.const b` gates and the theorem covers
+zero inputs (`n = 0`) and zero outputs (`m = 0`): for `I(F) = 0`, free constants realize
+constant monotone functions with `0` negations (matching `d(F) = 0 ↔ I(F) = 0`), while for
+`n ≥ 1` and `I(F) ≥ 1` constants are derivable from a negated input. The upper proof synthesizes
+monotone functions using AND, OR and constants without additional negations. The chain maximum
+is attained on a nonempty strictly increasing chain (`exists_strict_chain_decrease`), matching
+the strict-chain convention of [Jukna2012, §10.2].
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.decrease_lt_two_pow_negationCost`: a circuit with `k` negations has
+  decrease strictly less than `2 ^ k` ([Jukna2012, §10.2, Lemma 10.7 and Remark 10.6]).
 * `Cslib.Circuits.Boolean.exists_computes_negationCost_le_iff`: a circuit with at most `k`
   negations exists exactly when the system's decrease is less than `2 ^ k`.
 * `Cslib.Circuits.Boolean.ecomplexityFrom_negationCost_eq_clog`: the exact minimum number
@@ -47,8 +53,12 @@ matching the source convention. The statements also cover zero inputs and zero o
 
 ## References
 
-* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963],
-  Theorem 4.1, printed p. 478; definitions in §3, pp. 477–478, and proof in §5, pp. 478–479.
+* [Stasys Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012],
+  §10.2, Theorem 10.5 and Remark 10.6 (printed pp. 289–290, with the p. 290 erratum;
+  `bool-V7.pdf` pp. 283–284, PDF pp. 290–291), and Lemmas 10.7–10.8 (`bool-V7.pdf` pp. 284–287,
+  PDF pp. 291–294).
+* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963]
+  (original multi-output theorem; internal locators not verified at the Russian source).
 -/
 
 public section
@@ -58,7 +68,7 @@ namespace Cslib.Circuits.Boolean
 variable {n m : ℕ}
 
 /-- A circuit with `k` negations has fewer than `2 ^ k` decreases along every increasing
-input chain. -/
+input chain. See [Jukna2012, §10.2, Lemma 10.7 and Remark 10.6]. -/
 theorem decrease_lt_two_pow_negationCost (c : Circuit signature n m) :
     decrease (c.eval interpretation) < 2 ^ c.program.cost negationCost := by
   obtain ⟨rank, hrank, hbound⟩ := exists_descentRank_lt_two_pow_negationCost c
@@ -69,7 +79,8 @@ theorem decrease_lt_two_pow_negationCost (c : Circuit signature n m) :
 
 /-- **Markov's inversion theorem, budget form**: exactly the systems with fewer than
 `2 ^ k` chain decreases can be computed using at most `k` negations.
-See [Markov1963, Theorem 4.1]. -/
+See [Jukna2012, §10.2, Theorem 10.5 and Remark 10.6] (with the p. 290 erratum) and
+[Markov1963]. -/
 theorem exists_computes_negationCost_le_iff (target : BitString n → BitString m) (k : ℕ) :
     (∃ c : Circuit signature n m,
       c.Computes interpretation target ∧ c.program.cost negationCost ≤ k) ↔
@@ -87,7 +98,8 @@ theorem exists_computes_negationCost_le_iff (target : BitString n → BitString 
 /-- **Markov's inversion theorem, exact complexity form**: the minimum weighted cost on
 the native Boolean circuit syntax is `⌈log₂ (decrease target + 1)⌉`.
 This uses the existing `ecomplexityFrom` minimum, with the identity source family.
-See [Markov1963, Theorem 4.1]. -/
+See [Jukna2012, §10.2, Theorem 10.5 and Remark 10.6] (with the p. 290 erratum) and
+[Markov1963]. -/
 theorem ecomplexityFrom_negationCost_eq_clog (target : BitString n → BitString m) :
     ecomplexityFrom interpretation negationCost target id =
       (Nat.clog 2 (decrease target + 1) : ℕ∞) := by

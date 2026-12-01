@@ -24,8 +24,9 @@ Comparable augmented inputs lie in the same half, and subtracting the half's off
 rank below `2 ^ (k - 1)`. Induction supplies the remaining circuit. At rank zero, a monotone
 extension of the partial target is synthesized in the existing monotone basis.
 
-This is the synthesis direction of [Markov1963, Theorem 4.1]. A descent rank is an invariant
-supplied to this lemma; the companion chain theorem constructs it from the target itself.
+This is the synthesis direction of Markov's inversion theorem ([Jukna2012, §10.2, Theorem 10.5,
+Remark 10.6 and Lemma 10.8]; originally [Markov1963]). A descent rank is an invariant supplied
+to this lemma; the companion chain theorem constructs it from the target itself.
 
 ## Main results
 
@@ -34,9 +35,13 @@ supplied to this lemma; the companion chain theorem constructs it from the targe
 
 ## References
 
-* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963],
-  Theorem 4.1 and Lemma 5.1, printed p. 478. The supplied-source induction here peels the
-  highest rank bit instead of writing all threshold and binary-digit functions at once.
+* [Stasys Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012],
+  §10.2, Theorem 10.5, Remark 10.6 and Lemma 10.8, printed pp. 289–293 (with the p. 290
+  erratum); `bool-V7.pdf` pp. 283–287 (PDF pp. 290–294). The supplied-source induction here
+  peels the highest bit of the descent rank, adapting the halving induction directly to
+  multi-output operators.
+* [A. A. Markov, *On the Inversion Complexity of a System of Boolean Functions*][Markov1963]
+  (original multi-output theorem; internal locators not verified at the Russian source).
 -/
 
 public section
