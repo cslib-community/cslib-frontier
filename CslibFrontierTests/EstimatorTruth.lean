@@ -58,8 +58,19 @@ example : (base HP).stage 3 0 0 1 = 1 ∧ (base HP).stage 3 0 0 2 = 0 := by
     rw [pow_zero, mul_one]
     decide
 
-example {J : ℕ} (F : RowFrame 3 J) :
-    NarrowLaw F 4 4 (fun _ _ => 0) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+private def frame : RowFrame 3 2 where
+  source := 0
+  terminal := 1
+  ne := by decide
+  u := 0
+  a := 0
+  t := 0
+  usage_le := le_rfl
+  ss := []
+  st := []
+
+example :
+    NarrowLaw frame 4 4 (fun _ _ => 0) (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
       (fun _ => 0) 0 0 where
   φh _ _ := rfl
   ρ0 _ := zero_le_one

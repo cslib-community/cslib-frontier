@@ -28,6 +28,7 @@ a weight of the parent of the source. The symbols move to the suffixes of the ma
 ## Main results
 
 * `retainedMask_parent`: the mask of a vertex by its parent.
+* `sum_parent_le`: the nonnegative sum comparison on one fixed-symbol fibre.
 * `rootDistPow_copyTable_le`: the error of a copy.
 * `conditionalTableMean_copyTable`: the mean of a copy with a deterministic weight.
 
