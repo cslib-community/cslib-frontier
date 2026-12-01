@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Data.List.Nodup
 
 /-!
 # Pure-List Two-Phase Garsia–Wachs Algorithm (Milestone Step Toward `#9320`)
@@ -1638,31 +1639,19 @@ private theorem graftRightmost_spec {β : Type*} [AddCommMonoid β] (t : CodeTre
   | branch l r _ ihr =>
     obtain ⟨hr_l, hr_d, hr_wt, hr_wpl⟩ := ihr
     have h1r := r.one_le_length_leaves
+    have hlen_br : (CodeTree.branch l r).leaves.length = l.leaves.length + r.leaves.length := by
+      rw [CodeTree.leaves_branch, List.length_append]
+    have hsub :
+        (CodeTree.branch l r).leaves.length - 1 - l.leaves.length = r.leaves.length - 1 := by
+      omega
     have hd_eq : (depths (.branch l r))[(CodeTree.branch l r).leaves.length - 1]'(by
           rw [length_depths]; have := (CodeTree.branch l r).one_le_length_leaves; omega) =
         (depths r)[r.leaves.length - 1]'(by rw [length_depths]; omega) + 1 := by
-      have hlen_l : ((depths l).map (· + 1)).length = l.leaves.length := by
-        rw [List.length_map, length_depths]
-      have hq : (depths (.branch l r))[(CodeTree.branch l r).leaves.length - 1]? =
-          some ((depths r)[r.leaves.length - 1]'(by rw [length_depths]; omega) + 1) := by
-        rw [depths_branch, CodeTree.leaves_branch, List.length_append,
-          List.getElem?_append_right (by rw [hlen_l]; omega), hlen_l,
-          List.getElem?_eq_getElem (by rw [List.length_map, length_depths]; omega),
-          List.getElem_map]
-        congr 3; omega
-      rw [List.getElem?_eq_getElem (by rw [length_depths]; simp; omega)] at hq
-      exact Option.some.inj hq
+      rw [getElem_depths_branch_right l r (by omega) (by omega)]; simp only [hsub]
     have hx_eq : (CodeTree.branch l r).leaves[(CodeTree.branch l r).leaves.length - 1]'(by
           have := (CodeTree.branch l r).one_le_length_leaves; omega) =
         r.leaves[r.leaves.length - 1]'(by omega) := by
-      have hq : (CodeTree.branch l r).leaves[(CodeTree.branch l r).leaves.length - 1]? =
-          some (r.leaves[r.leaves.length - 1]'(by omega)) := by
-        rw [CodeTree.leaves_branch, List.length_append,
-          List.getElem?_append_right (by omega),
-          List.getElem?_eq_getElem (by omega)]
-        congr 2; omega
-      rw [List.getElem?_eq_getElem (by simp; omega)] at hq
-      exact Option.some.inj hq
+      rw [getElem_leaves_branch_right l r (by omega) (by omega)]; simp only [hsub]
     refine ⟨by simp [graftRightmost, hr_l], ?_, by simp [graftRightmost, hr_wt, add_assoc], ?_⟩
     · rw [hd_eq, graftRightmost, depths_branch, depths_branch, hr_d, List.map_append,
         List.map_cons, List.map_cons, List.map_nil]
@@ -4086,29 +4075,6 @@ private theorem exists_lift_of_optimal {β : Type*}
 
 /-! ## Main optimality induction and public headlines -/
 
-private theorem nodup_flatten_map {α γ : Type*} {L : List α} {f : α → List γ}
-    (hL : L.Nodup) (hf : ∀ x ∈ L, (f x).Nodup)
-    (hdisj : ∀ x ∈ L, ∀ y ∈ L, x ≠ y → ∀ z, z ∈ f x → z ∉ f y) :
-    (L.map f).flatten.Nodup := by
-  induction L with
-  | nil => simp
-  | cons a as ih =>
-    simp only [List.nodup_cons] at hL
-    simp only [List.map_cons, List.flatten_cons, List.nodup_append]
-    refine ⟨hf a List.mem_cons_self,
-      ih hL.2 (fun x hx => hf x (List.mem_cons_of_mem _ hx))
-        (fun x hx y hy hne =>
-          hdisj x (List.mem_cons_of_mem _ hx) y (List.mem_cons_of_mem _ hy) hne),
-      ?_⟩
-    intro z hza z' hz_as hEq
-    subst hEq
-    rw [List.mem_flatten] at hz_as
-    obtain ⟨ys, hys, hz_ys⟩ := hz_as
-    rw [List.mem_map] at hys
-    obtain ⟨b, hb, rfl⟩ := hys
-    have hne : a ≠ b := fun h => hL.1 (h ▸ hb)
-    exact hdisj a List.mem_cons_self b (List.mem_cons_of_mem _ hb) hne z hza hz_ys
-
 private theorem mem_leaves_iff_exists_leafDepths {α : Type*} {t : CodeTree α} {a : α} :
     a ∈ t.leaves ↔ ∃ d, (a, d) ∈ t.leafDepths := by
   rw [← CodeTree.map_fst_leafDepths t, List.mem_map]
@@ -4396,18 +4362,18 @@ private theorem gwPhase1_optimal_weights {β : Type*}
         dsimp only [t₁]
         rw [substTree, CodeTree.leaves_join, CodeTree.leaves_map, List.map_map]; rfl
       have ht₁_nd : t₁.leaves.Nodup := by
-        rw [ht₁_leaves]
-        refine nodup_flatten_map ht₁'_nd ?_ ?_
+        rw [ht₁_leaves, ← List.flatMap_def]
+        refine List.nodup_flatMap.mpr ⟨?_, ?_⟩
         · intro i _
           simp only [φ]
           split_ifs <;> simp
-        · intro i hi j hj hne z hzi hzj
-          have hi_lt : i < ws'.length := (ht₁'_mem i).mp hi
-          have hj_lt : j < ws'.length := (ht₁'_mem j).mp hj
-          simp only [φ] at hzi hzj
-          split_ifs at hzi <;> split_ifs at hzj <;>
-            simp only [CodeTree.leaves_leaf, CodeTree.leaves_branch, List.mem_singleton,
-              List.mem_append] at hzi hzj <;> omega
+        · exact ht₁'_nd.imp_of_mem fun {i j} hi hj hne z hzi hzj => by
+            have hi_lt : i < ws'.length := (ht₁'_mem i).mp hi
+            have hj_lt : j < ws'.length := (ht₁'_mem j).mp hj
+            simp only [φ] at hzi hzj
+            split_ifs at hzi <;> split_ifs at hzj <;>
+              simp only [CodeTree.leaves_leaf, CodeTree.leaves_branch, List.mem_singleton,
+                List.mem_append] at hzi hzj <;> omega
       have ht₁_mem : ∀ j, j ∈ t₁.leaves ↔ j < ws.length := by
         intro j
         rw [ht₁_leaves, List.mem_flatten]

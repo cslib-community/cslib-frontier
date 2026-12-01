@@ -28,7 +28,7 @@ This module provides:
    for every nonempty leaf sequence (`exists_isAlphabeticOptimal`).
 3. **Strict separation from unconstrained Huffman coding**
    (`exists_huffman_strictly_lt_alphabetic`): on weights `[1, 2, 1]`, the optimal unconstrained
-   Huffman tree achieves `weightedPathLength = 6`, strictly smaller than `7` attained by every
+   Huffman tree achieves `weightedPathLength ≤ 6`, strictly smaller than `7` attained by every
    alphabetic tree on `[0, 1, 2]`.
 4. **Phase 2 linear-step alphabetic reconstruction from leaf depths** (`buildFromDepths`): a
    stack-based left-to-right merge algorithm that reconstructs the unique alphabetic `CodeTree`
@@ -59,7 +59,7 @@ This module provides:
 * `Cslib.Algorithms.Lean.Huffman.exists_isAlphabeticOptimal`: existence of an optimal alphabetic
   `CodeTree` for every nonempty leaf sequence.
 * `Cslib.Algorithms.Lean.Huffman.exists_huffman_strictly_lt_alphabetic`: strict separation between
-  unconstrained Huffman coding (`6`) and optimal alphabetic coding (`7`) on weights `[1, 2, 1]`.
+  unconstrained Huffman coding (`≤ 6`) and optimal alphabetic coding (`7`) on weights `[1, 2, 1]`.
 * `Cslib.Algorithms.Lean.Huffman.buildFromDepths_eq_some_iff`: `buildFromDepths ds = some t` if and
   only if `t.leafDepths = ds`.
 * `Cslib.Algorithms.Lean.Huffman.buildFromDepths_steps_eq`: exact linear `2 * ds.length - 1`
