@@ -4524,6 +4524,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Schedule
 public import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+public import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 public import CslibFrontier.Algorithms.Lean.SuffixArray.Search
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVector
 public import CslibFrontier.Algorithms.PlantedClique.IntegerPower

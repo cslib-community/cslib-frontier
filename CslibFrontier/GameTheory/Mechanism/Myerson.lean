@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -45,11 +46,9 @@ constant on `[0, b]`.
 
 ## Main results
 
-* `SingleParameter.intervalIntegral_bounds_of_monotoneOn`: elementary rectangle bounds
-  `(b − a) x(a) ≤ ∫_a^b x ≤ (b − a) x(b)` for a function monotone on `[a, b]`.
 * `SingleParameter.IsTruthfulOn.utility_sub_utility_eq_integral`,
-  `SingleParameter.isTruthfulOn_of_utility_sub_eq_integral`: one-dimensional envelope / payment
-  identity and its converse on arbitrary intervals `[a, b] ⊆ s`.
+  `SingleParameter.isTruthfulOn_of_utility_sub_utility_eq_integral`: one-dimensional envelope /
+  payment identity and its converse on arbitrary intervals `[a, b] ⊆ s`.
 * `SingleParameter.Mechanism.IsDSIC.payment_eq`: the payment identity: every DSIC payment rule is
   `pᵢ(b) = pᵢ(0, b₋ᵢ) + myersonPayment x b i` on nonnegative bid profiles.
 * `SingleParameter.myerson_isDSIC`: monotone allocation rules are DSIC with Myerson's payments.
@@ -126,17 +125,6 @@ theorem eq_of_abs_sub_le_mul_sub {φ f : ℝ → ℝ} {a b : ℝ} (hab : a ≤ b
     ge_of_tendsto (tendsto_const_div_atTop_nhds_zero_nat _)
       (eventually_atTop.2 ⟨1, fun N hN => key N hN⟩)
 
-/-- For `x` monotone on `[a, b]` with `a ≤ b`, `(b − a) x(a) ≤ ∫_a^b x ≤ (b − a) x(b)`. -/
-theorem intervalIntegral_bounds_of_monotoneOn {x : ℝ → ℝ} {a b : ℝ} (hab : a ≤ b)
-    (hx : MonotoneOn x (Set.Icc a b)) :
-    (b - a) * x a ≤ ∫ t in a..b, x t ∧ ∫ t in a..b, x t ≤ (b - a) * x b := by
-  have hint : IntervalIntegrable x volume a b := (Set.uIcc_of_le hab ▸ hx).intervalIntegrable
-  refine ⟨?_, ?_⟩
-  · simpa only [intervalIntegral.integral_const, smul_eq_mul] using
-      integral_mono_on hab intervalIntegrable_const hint fun t ht => hx ⟨le_rfl, hab⟩ ht ht.1
-  · simpa only [intervalIntegral.integral_const, smul_eq_mul] using
-      integral_mono_on hab hint intervalIntegrable_const fun t ht => hx ht ⟨hab, le_rfl⟩ ht.2
-
 /-- **One-dimensional envelope / payment identity on a closed interval `[a, b] ⊆ s`**:
 if `(X, P)` is incentive compatible on `s` and `[a, b] ⊆ s`, then the truthful utility difference
 satisfies `(b * X b - P b) - (a * X a - P a) = ∫ t in a..b, X t`. -/
@@ -149,8 +137,7 @@ theorem IsTruthfulOn.utility_sub_utility_eq_integral {X P : ℝ → ℝ} {s : Se
     refine eq_of_abs_sub_le_mul_sub (f := X) hab fun z y haz hzy hyb => ?_
     have h1 := hT y (hs ⟨haz.trans hzy, hyb⟩) z (hs ⟨haz, hzy.trans hyb⟩)
     have h2 := hT z (hs ⟨haz, hzy.trans hyb⟩) y (hs ⟨haz.trans hzy, hyb⟩)
-    obtain ⟨hI1, hI2⟩ := intervalIntegral_bounds_of_monotoneOn hzy
-      (hX.mono (Set.Icc_subset_Icc haz hyb))
+    obtain ⟨hI1, hI2⟩ := (hX.mono (Set.Icc_subset_Icc haz hyb)).intervalIntegral_bounds hzy
     have hsplit : ∫ t in a..y, X t = (∫ t in a..z, X t) + ∫ t in z..y, X t :=
       (integral_add_adjacent_intervals
         (Set.uIcc_of_le haz ▸ hX.mono
@@ -166,15 +153,15 @@ theorem IsTruthfulOn.utility_sub_utility_eq_integral {X P : ℝ → ℝ} {s : Se
 /-- **One-dimensional sufficiency**: if `X` is monotone on an order-connected set `s` and the
 truthful utility difference equals `∫ t in a..b, X t` on every `[a, b] ⊆ s`, then `(X, P)` is
 incentive compatible on `s`. -/
-theorem isTruthfulOn_of_utility_sub_eq_integral {X P : ℝ → ℝ} {s : Set ℝ}
+theorem isTruthfulOn_of_utility_sub_utility_eq_integral {X P : ℝ → ℝ} {s : Set ℝ}
     (hX : MonotoneOn X s) (hs : s.OrdConnected)
     (hU : ∀ a ∈ s, ∀ b ∈ s, a ≤ b → (b * X b - P b) - (a * X a - P a) = ∫ t in a..b, X t) :
     IsTruthfulOn X P s := by
   intro v hv w hw
   rcases le_total w v with hwv | hvw
-  · have h1 := (intervalIntegral_bounds_of_monotoneOn hwv (hX.mono (hs.out hw hv))).1
+  · have h1 := ((hX.mono (hs.out hw hv)).intervalIntegral_bounds hwv).1
     linarith [hU w hw v hv hwv]
-  · have h2 := (intervalIntegral_bounds_of_monotoneOn hvw (hX.mono (hs.out hv hw))).2
+  · have h2 := ((hX.mono (hs.out hv hw)).intervalIntegral_bounds hvw).2
     linarith [hU v hv w hw hvw]
 
 /-! ### Myerson's Lemma -/
@@ -195,7 +182,7 @@ picture" of Lecture 3, Figure 2, for arbitrary monotone rules. -/
 theorem myerson_isDSIC {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x) : (myerson x).IsDSIC := by
   intro i b v hb hv
   have hX := hx i b hb
-  have hT := isTruthfulOn_of_utility_sub_eq_integral
+  have hT := isTruthfulOn_of_utility_sub_utility_eq_integral
     (P := fun z => myersonPayment x (Function.update b i z) i) hX Set.ordConnected_Ici
     fun a ha c hc hac => by
       have hsplit := integral_add_adjacent_intervals (μ := volume)
@@ -245,8 +232,8 @@ theorem myerson_isIR {x : (ι → ℝ) → ι → ℝ} (hx0 : ∀ b, 0 ≤ b →
 ([Roughgarden2013CS364A], Lecture 3, (1)). -/
 theorem myersonPayment_nonneg {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x) {b : ι → ℝ}
     (hb : 0 ≤ b) (i : ι) : 0 ≤ myersonPayment x b i := by
-  have h2 := (intervalIntegral_bounds_of_monotoneOn (a := 0) (hb i)
-    ((hx i b hb).mono fun _ ht => ht.1)).2
+  have h2 := (((hx i b hb).mono (Set.ordConnected_Ici.out le_rfl (hb i))).intervalIntegral_bounds
+    (hb i)).2
   rw [Function.update_eq_self, sub_zero] at h2
   simp only [myersonPayment]
   linarith
@@ -256,8 +243,8 @@ theorem myersonPayment_nonneg {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone
 theorem myersonPayment_le {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x) {b : ι → ℝ}
     (hb : 0 ≤ b) (i : ι) (hx0 : 0 ≤ x (Function.update b i 0) i) :
     myersonPayment x b i ≤ b i * x b i := by
-  have h1 := (intervalIntegral_bounds_of_monotoneOn (a := 0) (hb i)
-    ((hx i b hb).mono fun _ ht => ht.1)).1
+  have h1 := (((hx i b hb).mono (Set.ordConnected_Ici.out le_rfl (hb i))).intervalIntegral_bounds
+    (hb i)).1
   simp only [myersonPayment, sub_zero] at h1 ⊢
   linarith [mul_nonneg (hb i) hx0]
 

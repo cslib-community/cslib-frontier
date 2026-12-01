@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Probability.ConditionalProbability
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
@@ -524,8 +525,7 @@ theorem equilibriumBid_bounds {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : 
   have hnonneg : 0 ≤ ∫ z in (0 : ℝ)..v, μ.real (Iic z) ^ (n - 1) :=
     intervalIntegral.integral_nonneg hv.1 fun _ _ => pow_nonneg measureReal_nonneg _
   have hle : ∫ z in (0 : ℝ)..v, μ.real (Iic z) ^ (n - 1) ≤ v * μ.real (Iic v) ^ (n - 1) := by
-    simpa only [sub_zero] using
-      (intervalIntegral_bounds_of_monotoneOn hv.1 (hGmono.monotoneOn _)).2
+    simpa only [sub_zero] using ((hGmono.monotoneOn _).intervalIntegral_bounds hv.1).2
   unfold equilibriumBid
   exact ⟨sub_nonneg.2 ((div_le_iff₀ hGpos).2 hle), sub_le_self _ (div_nonneg hnonneg hGpos.le)⟩
 
@@ -546,10 +546,9 @@ private theorem equilibriumBid_pos {μ : Measure ℝ} [IsProbabilityMeasure μ] 
       (hasValueDensity_strictMonoOn_measureReal_Iic hμ hhalf_mem ⟨hv.1.le, hv.2⟩
         (by linarith [hv.1]))
       measureReal_nonneg (Nat.sub_ne_zero_of_lt hn)
-  have h1 := (intervalIntegral_bounds_of_monotoneOn (by linarith [hv.1] : (0 : ℝ) ≤ v / 2)
-    (hGmono.monotoneOn _)).2
-  have h2 := (intervalIntegral_bounds_of_monotoneOn (by linarith [hv.1] : v / 2 ≤ v)
-    (hGmono.monotoneOn _)).2
+  have h1 :=
+    ((hGmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : (0 : ℝ) ≤ v / 2)).2
+  have h2 := ((hGmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : v / 2 ≤ v)).2
   have hsplit := intervalIntegral.integral_add_adjacent_intervals
     (a := (0 : ℝ)) (b := v / 2) (c := v)
     (hGmono.intervalIntegrable (μ := volume)) (hGmono.intervalIntegrable (μ := volume))
@@ -582,12 +581,11 @@ theorem strictMonoOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ]
       (hGmono.intervalIntegrable (μ := volume)) (hGmono.intervalIntegrable (μ := volume))
     have h1 : 0 ≤ ∫ z in (0 : ℝ)..u / 2, μ.real (Iic z) ^ (n - 1) :=
       intervalIntegral.integral_nonneg (by linarith) fun _ _ => pow_nonneg measureReal_nonneg _
-    have h2 := (intervalIntegral_bounds_of_monotoneOn (by linarith : u / 2 ≤ u)
-      (hGmono.monotoneOn _)).1
+    have h2 := ((hGmono.monotoneOn _).intervalIntegral_bounds (by linarith : u / 2 ≤ u)).1
     have hpos : 0 < (u / 2) * μ.real (Iic (u / 2)) ^ (n - 1) :=
       mul_pos (by linarith) (pow_pos (hasValueDensity_measureReal_Iic_pos hμ (by linarith)) _)
     linarith
-  have hIuv := (intervalIntegral_bounds_of_monotoneOn huv.le (hGmono.monotoneOn _)).2
+  have hIuv := ((hGmono.monotoneOn _).intervalIntegral_bounds huv.le).2
   have hsplit := intervalIntegral.integral_add_adjacent_intervals
     (a := (0 : ℝ)) (b := u) (c := v)
     (hGmono.intervalIntegrable (μ := volume)) (hGmono.intervalIntegrable (μ := volume))

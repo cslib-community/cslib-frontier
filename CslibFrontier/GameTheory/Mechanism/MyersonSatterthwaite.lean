@@ -34,8 +34,8 @@ incentive-compatible (`IsBIC`), interim individually rational (`IsInterimIR`), e
 (`IsExPostEfficient`) bilateral trade mechanism can be ex-ante weakly budget-balanced
 (`IsExAnteBudgetBalanced`, i.e., `E[p_b − p_s] ≥ 0`).
 
-The proof uses Myerson's interim revenue-equivalence identity on arbitrary intervals `[a, b]`
-(derived from `SingleParameter.IsTruthfulOn.payment_eq` by translation) together with Fubini's
+The proof uses Myerson's one-dimensional utility identity on arbitrary intervals `[a, b]`
+(`SingleParameter.IsTruthfulOn.utility_sub_utility_eq_integral`) together with Fubini's
 theorem on the upper/lower tails and the layer-cake identity for expected gains from trade:
 for any atomless distributions supported on `[a_b, b_b]` and `[a_s, b_s]` with
 `max a_b a_s ≤ min b_b b_s`, every BIC, ex-post efficient mechanism satisfies the exact identity

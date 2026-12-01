@@ -128,7 +128,7 @@ payment identity is incentive compatible on `[0, h]`. -/
 theorem isTruthfulOn_of_payment_eq {X P : ℝ → ℝ} {h : ℝ} (hX : MonotoneOn X (Icc 0 h))
     (hP : ∀ v ∈ Icc 0 h, P v = P 0 + (v * X v - ∫ z in (0 : ℝ)..v, X z)) :
     IsTruthfulOn X P (Icc 0 h) :=
-  isTruthfulOn_of_utility_sub_eq_integral hX ordConnected_Icc fun a ha b hb hab => by
+  isTruthfulOn_of_utility_sub_utility_eq_integral hX ordConnected_Icc fun a ha b hb hab => by
     have hsplit := intervalIntegral.integral_add_adjacent_intervals (μ := volume)
       (uIcc_of_le ha.1 ▸ hX.mono (Icc_subset_Icc_right ha.2)).intervalIntegrable
       (uIcc_of_le hab ▸ hX.mono (Icc_subset_Icc ha.1 hb.2)).intervalIntegrable

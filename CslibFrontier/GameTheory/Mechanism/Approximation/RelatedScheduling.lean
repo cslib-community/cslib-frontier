@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Set
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.GameTheory.Mechanism.Myerson
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 import Mathlib.Tactic.FieldSimp
@@ -179,7 +180,7 @@ theorem archerTardosMechanism_isDSIC [DecidableEq ι] {q : (ι → ℝ) → ι �
     (hq : IsAntitoneWork q) (hint : HasIntegrableTail q) :
     (archerTardosMechanism q).IsDSIC := by
   intro c hc i v hv
-  have hT := SingleParameter.isTruthfulOn_of_utility_sub_eq_integral
+  have hT := SingleParameter.isTruthfulOn_of_utility_sub_utility_eq_integral
     (X := fun x => -q (Function.update c i x) i)
     (P := fun x => -archerTardosPayment q (Function.update c i x) i)
     (hq c hc i).neg Set.ordConnected_Ioi fun a ha b _ hab => by
@@ -245,12 +246,10 @@ private theorem tendsto_mul_zero_of_antitoneOn_integrableOn {f : ℝ → ℝ} {a
   · filter_upwards [eventually_ge_atTop (2 * a)] with b hb
     have hb2 : 0 < b / 2 := by linarith
     have hab2 : a ≤ b / 2 := by linarith
-    have hIoc : (b - b / 2) * f b ≤ ∫ x in Set.Ioc (b / 2) b, f x := by
-      have hbd := (SingleParameter.intervalIntegral_bounds_of_monotoneOn (by linarith : b / 2 ≤ b)
-        (hf.neg.mono fun _ hx => hb2.trans_le hx.1)).2
-      simp only [intervalIntegral.integral_of_le (by linarith : b / 2 ≤ b),
-        MeasureTheory.integral_neg] at hbd
-      linarith
+    have hIoc :=
+      ((hf.mono (Set.ordConnected_Ioi.out hb2 (by linarith : (0 : ℝ) < b))).intervalIntegral_bounds
+        (by linarith : b / 2 ≤ b)).1
+    rw [intervalIntegral.integral_of_le (by linarith : b / 2 ≤ b)] at hIoc
     have hsub : ∫ x in Set.Ioc (b / 2) b, f x ≤ ∫ x in Set.Ioi (b / 2), f x :=
       setIntegral_mono_set (hint.mono_set (Set.Ioi_subset_Ioi hab2))
         (ae_restrict_of_forall_mem measurableSet_Ioi fun x hx => hnonneg x (hb2.trans hx))
