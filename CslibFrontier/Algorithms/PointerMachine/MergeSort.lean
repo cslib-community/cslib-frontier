@@ -339,14 +339,17 @@ private theorem exec_scan [LinearOrder M.Value] (lt : M.Test)
     refine Program.WP.loopUntil_iter (by simp [pm_simps, hqb, hn]) ?_
     pm_exec [scanBody, compareHeads, clear, move, readNext, htail, hqb,
       State.deref_of_ptr htail, State.deref_of_ptr hqb,
-      getElem?_of_lt hseg.1, getElem?_of_lt hseg.2.2.1, hcmp, decide_eq_true_eq]
-    · refine Program.WP.loopUntil_exit (by simp [pm_simps, hn]) ?_
+      getElem?_of_lt hseg.1, getElem?_of_lt hseg.2.2.1,
+      hcmp, decide_eq_true_eq, Fin.isValue, Fin.reduceEq]
+    · rename_i ht
+      refine Program.WP.loopUntil_exit (by simp [pm_simps, hn]) ?_
       refine ⟨⟨[], b :: rest, rfl, by simp, by simpa [pm_simps, htq] using htail,
         by simpa [pm_simps] using hp, fun i j hi hj => ?_⟩, by simp⟩
       cases Option.some.inj hi
       cases Option.some.inj hj
       exact ht
-    · have hnext : next x b = rest.head? := hseg.2.2.2.1.trans (front_null rest)
+    · rename_i ht
+      have hnext : next x b = rest.head? := hseg.2.2.2.1.trans (front_null rest)
       refine (ih _ b (by simpa [pm_simps] using hseg.2.2)
         (by simp [pm_simps, htp, htq]) (by simp [pm_simps, hnext])
         (by simp [pm_simps, hnext]) (by simp [pm_simps, htn.symm, hn])).mono
@@ -457,21 +460,16 @@ private structure MergeResult [LinearOrder M.Value]
   tail_eq : y.ptr tail = (pre ++ mergedList x xs ys).getLast?
   frame : HeapFrame x y (pre ++ xs ++ ys)
 
-private theorem split_exec {I : Program.InstructionSet} {c d : Program.Code I.Op I.Test}
-    {x y : I.Data} {T : ℕ} (he : Program.Exec I (c ▷ d) x y T) :
-    ∃ z m n, Program.Exec I c x z m ∧ Program.Exec I d z y n ∧ m + n = T := by
-  cases he with
-  | seq h₁ h₂ => exact ⟨_, _, _, h₁, h₂, rfl⟩
-
 private theorem wp_mergeRuns_step {lt : M.Test} {x : SortState M} {Q : SortState M → ℕ → Prop}
     (hLeft : x.ptr left ≠ x.ptr nil) (hRight : x.ptr right ≠ x.ptr nil)
     (h : WP (emitLeast lt appendRun) x fun z m =>
       WP (mergeRuns lt) z fun y n => Q y (n + m + 4)) :
     WP (mergeRuns lt) x Q := by
   obtain ⟨z, m, hm, y, n, hn, hq⟩ := h
-  obtain ⟨v, a, b, hLoop, hEnd, rfl⟩ := split_exec hn
-  exact ⟨y, _, .seq (.loopUntil_iter hLeft (.branch_neg hRight hm) hLoop) hEnd,
-    by convert hq using 1; omega⟩
+  match hn with
+  | .seq hLoop hEnd =>
+    exact ⟨y, _, .seq (.loopUntil_iter hLeft (.branch_neg hRight hm) hLoop) hEnd,
+      by convert hq using 1; omega⟩
 
 private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
     (hcmp : ∀ a b, M.evalTest lt a b = decide (a < b))
@@ -557,8 +555,9 @@ private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
         pm_exec [emitLeast, compareHeads, emit, takeHead, appendRun, writeNext, move, readNext,
           s.leftHead, s.rightHead, State.deref_of_ptr s.leftHead, State.deref_of_ptr s.rightHead,
           htail, getElem?_of_lt s.chainLeft.1, getElem?_of_lt s.chainRight.1,
-          hcmp, decide_eq_true_eq, List.head?_cons]
-        · have hperm : (pre ++ (a :: as) ++ b :: bs).Perm (pre ++ [b] ++ (a :: as) ++ bs) := by
+          hcmp, decide_eq_true_eq, List.head?_cons, Fin.isValue, Fin.reduceEq]
+        · rename_i ht
+          have hperm : (pre ++ (a :: as) ++ b :: bs).Perm (pre ++ [b] ++ (a :: as) ++ bs) := by
             simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
               using (List.perm_middle (a := b) (l₁ := a :: as) (l₂ := bs)).append_left pre
           refine finish ?_ ?_ (fun hf => ?_) hperm ?_ (by simp at hn ⊢; omega) (by simp)
@@ -584,7 +583,8 @@ private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
               by simpa [pm_simps] using s.nil_eq⟩
           · rw [mergedList_cons_cons, ite_eq_left ht]
             simp
-        · have hperm : (pre ++ (a :: as) ++ b :: bs).Perm (pre ++ [a] ++ as ++ b :: bs) := by
+        · rename_i ht
+          have hperm : (pre ++ (a :: as) ++ b :: bs).Perm (pre ++ [a] ++ as ++ b :: bs) := by
             simpa only [List.append_assoc, List.singleton_append] using List.Perm.refl _
           refine finish ?_ ?_ (fun hf => ?_) hperm ?_ (by simp at hn ⊢; omega) (by simp)
           · intro k hk; simp only [List.length_cons] at hn hk; omega
@@ -652,10 +652,12 @@ private theorem exec_finishPair [LinearOrder M.Value] (lt : M.Test)
         by simpa only [List.nil_append, List.singleton_append, hlist] using hout.tail_eq,
         (HeapFrame.of_heap (written := []) hz).trans hout.frame (by simp) fun i hi => by
           simpa only [List.nil_append] using hperm.mem_iff.mpr (by simpa using hi)⟩
-    pm_exec [finishPair, emitLeast, compareHeads, emit, takeHead, startOutput, move, readNext,
-      ha, hb, State.deref_of_ptr ha, State.deref_of_ptr hb,
-      getElem?_of_lt hleft.1, getElem?_of_lt hright.1, hcmp, decide_eq_true_eq]
-    · refine finish (by omega) rfl (by simp [pm_simps])
+    pm_exec [finishPair, ↓reduceIte, emitLeast, compareHeads, emit, takeHead, startOutput, move,
+      readNext, ha, hb, State.deref_of_ptr ha, State.deref_of_ptr hb,
+      getElem?_of_lt hleft.1, getElem?_of_lt hright.1,
+      hcmp, decide_eq_true_eq, Fin.isValue, Fin.reduceEq]
+    · rename_i ht
+      refine finish (by omega) rfl (by simp [pm_simps])
         ⟨List.perm_middle.nodup_iff.mp hnd, by simp, ⟨front bs none, hright.1, hright.2.1, trivial⟩,
           segment_heap hleft rfl, segment_heap hright.2.2 rfl, by simp [pm_simps],
           by simpa [pm_simps] using ha, by simpa [pm_simps] using hright.2.1.trans (front_null bs),
@@ -665,7 +667,8 @@ private theorem exec_finishPair [LinearOrder M.Value] (lt : M.Test)
         List.perm_middle ?_ (by simp; omega) (by simp)
       rw [mergedList_cons_cons, ite_eq_left ht]
       rfl
-    · refine finish (by omega) rfl (by simp [pm_simps])
+    · rename_i ht
+      refine finish (by omega) rfl (by simp [pm_simps])
         ⟨hnd, by simp, ⟨front as none, hleft.1, hleft.2.1, trivial⟩,
           segment_heap hleft.2.2 rfl, segment_heap hright rfl, by simp [pm_simps],
           by simpa [pm_simps] using hleft.2.1.trans (front_null as), by simpa [pm_simps] using hb,
@@ -675,7 +678,7 @@ private theorem exec_finishPair [LinearOrder M.Value] (lt : M.Test)
       rw [mergedList_cons_cons, ite_eq_right ht]
       rfl
   | false =>
-    pm_exec [finishPair]
+    pm_exec [finishPair, ↓reduceIte, Bool.false_eq_true]
     have hne : pre ≠ [] := fun h => by simp [h] at hfirst
     obtain ⟨y, he, hout⟩ := exec_mergeRuns lt hcmp x pre (a :: as) (b :: bs)
       ⟨hnd, hne, ⟨none, hpre⟩, hleft, hright, htail hne, ha, hb, fun _ => hta, fun _ => htb, hnil⟩
@@ -698,7 +701,7 @@ private theorem exec_singleRun [LinearOrder M.Value] (first : Bool)
   | true =>
     have hp := hfirst.mp rfl
     subst pre
-    pm_exec [startOutput, move]
+    pm_exec [↓reduceIte, startOutput, move]
     refine ⟨by omega,
       (by simpa [pm_simps, mergedList, List.merge_right] using hchain),
       (by simpa [pm_simps, mergedList, List.merge_right] using hleft),
@@ -708,7 +711,7 @@ private theorem exec_singleRun [LinearOrder M.Value] (first : Bool)
     have hne : pre ≠ [] := fun h => by simp [h] at hfirst
     obtain ⟨a, ha⟩ := getLast_some hne
     have ht : x.ptr tail = some a := (htail hne).trans ha
-    pm_exec [appendRun, writeNext, move, ht]
+    pm_exec [↓reduceIte, Bool.false_eq_true, appendRun, writeNext, move, ht]
     have hheap : ((x.modify tail fun n =>
         { n with ptr := Function.update n.ptr 0 (x.ptr left) }).setPtr tail (x.ptr leftLast)).heap =
         x.heap.modify a fun n =>
@@ -936,8 +939,9 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
       y.ptr nil = none :=
     (run.ptr_keep [left, leftLast, right, rightLast, pending, probe, merged, result, tail, last]
       (by cases first <;> pm_frame) (by decide)).trans s.nil_eq
-  pm_exec [move, lcut.pending_eq, hnil]
-  · have hs : lcut.suffix = [] := List.head?_eq_none_iff.mp ht
+  pm_exec [move, lcut.pending_eq, hnil, Fin.isValue, Fin.reduceEq]
+  · rename_i ht
+    have hs : lcut.suffix = [] := List.head?_eq_none_iff.mp ht
     rw [hs, List.head?_nil]
     obtain ⟨y, he, out⟩ := exec_singleRun first (u.setPtr right none) pre lcut.run s.first_eq
       (List.nodup_append.mp hnd).1 (segment_heap hpre rfl)
@@ -964,7 +968,8 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
     have hlen := List.length_pos_iff.mpr lcut.nonempty
     simp only [hs, ↓reduceIte, Bool.false_eq_true] at *
     omega
-  · obtain ⟨b, bs, hs⟩ := List.exists_cons_of_ne_nil (mt List.head?_eq_none_iff.mpr ht)
+  · rename_i ht
+    obtain ⟨b, bs, hs⟩ := List.exists_cons_of_ne_nil (mt List.head?_eq_none_iff.mpr ht)
     rw [hs, List.head?_cons]
     obtain ⟨w, rcut, hrCut⟩ := exec_cutRun lt hcmp rightLast (by decide) (by decide) (by decide)
       ((u.setPtr right (some b)).setPtr merged (some b)) b bs

@@ -37,6 +37,7 @@ public section
 namespace Cslib.DataStructure.AVLTree.PointerMachine.Structured
 
 open Cslib.PointerMachine SearchTree.PointerMachine
+open Cslib.Program (ExecWithin.seq ExecWithin.branch_pos ExecWithin.branch_neg)
 
 variable {M : Model} {extra regs : ℕ}
 
@@ -102,14 +103,6 @@ theorem _root_.Cslib.DataStructure.AVLTree.PointerMachine.Rebuilt.of_start
     top := h.top.trans top
     frame := fun z hz => (h.frame z hz).trans (by rw [heap]) }
 
-private theorem loadChild_eq {x : State M (layout extra (regs + 1))} {right : Bool}
-    {label : Label M extra} {child sibling : BinaryTree (Label M extra)} {parent : Pointer}
-    {r : Fin 7} (rep : Represents x.heap parent (nodeAt right label child sibling))
-    (cur : x.ptr 0 = some label.address) :
-    (x.deref 0).elim x (fun n => x.setPtr r (n.ptr (childField right))) =
-      x.setPtr r (root child) := by
-  cases right <;> simp [State.deref, cur, rep.1, record, childField]
-
 /-- Rebuilding the child on a side and reconnecting it rebuilds the node, in ten more
 instructions. -/
 private theorem inChild_correct (right : Bool) (body : Code M (layout extra (regs + 1)))
@@ -128,11 +121,10 @@ private theorem inChild_correct (right : Bool) (body : Code M (layout extra (reg
       AddressesDistinct (nodeAt right label new sibling) ∧
       u.ptr 0 = some label.address ∧ u.ptr 1 = s.ptr 1 ∧
       ∀ z, z ∉ addresses (nodeAt right label old sibling) → u.heap[z]? = s.heap[z]? := by
-  apply WP.exists_execWithin
   obtain ⟨hl, -, -⟩ := (represents_nodeAt_iff ..).mp rep
   obtain ⟨-, -, no, -, dis⟩ := (nodeAt_distinct_iff ..).mp distinct
-  pm_exec [inChild, loadChild_eq rep cursor, hroot]
-  refine WP.of_execWithin bodyExec fun _ _ => ?_
+  have nav : (Op.loadPtr 0 (childField right) 0).effect s = s.setPtr 0 (some o) := by
+    cases right <;> simp [pm_simps, State.deref, cursor, hl, record, childField, hroot]
   rcases new with _ | ⟨nl, c, d⟩
   · exact (nonempty rfl).elim
   have tcur : t.ptr 0 = some nl.address := built.cursor
@@ -142,8 +134,6 @@ private theorem inChild_correct (right : Bool) (body : Code M (layout extra (reg
   obtain ⟨u, fld, connected, fields, oldLink, heap, -, ptr⟩ :=
     SearchTree.PointerMachine.Structured.reconnect_child t _ _ label.address read rfl
       ((built.frame _ no).trans hl) (by cases right <;> simp [record, saved, hroot])
-  pm_exec
-  refine WP.of_execWithin connected fun _ _ => ?_
   have fieldEq : fld = childField right := by
     have siblingNe : root sibling ≠ some o := fun e =>
       Finset.disjoint_left.mp dis (root_mem_addresses hroot) (root_mem_addresses e)
@@ -155,14 +145,16 @@ private theorem inChild_correct (right : Bool) (body : Code M (layout extra (reg
   rw [fieldEq, tcur] at heap
   have repU : Represents u.heap parent (nodeAt right label (.node nl c d) sibling) :=
     heap ▸ semantic.1
-  have ucur : u.ptr 0 = some nl.address :=
-    (ptr 0 (by simp [layout]) (by simp [layout]) (by simp [layout])).trans tcur
-  have unl := ((represents_nodeAt_iff ..).mp repU).2.1.1
-  pm_exec [State.deref_of_ptr ucur, unl, record]
-  refine ⟨by omega, repU, semantic.2.1, by simp [pm_simps],
-    by simpa [pm_simps, ptr 1 (by simp [layout]) (by simp [layout]) (by simp [layout])] using
-      built.top,
-    fun z hz => by rw [heap]; exact semantic.2.2 z hz⟩
+  have back : (Op.loadPtr 0 2 0).effect u = u.setPtr 0 (some label.address) := by
+    have ucur : u.ptr 0 = some nl.address :=
+      (ptr 0 (by simp [layout]) (by simp [layout]) (by simp [layout])).trans tcur
+    simp [pm_simps, State.deref, ucur, ((represents_nodeAt_iff ..).mp repU).2.1.1, record]
+  refine ⟨_, (ExecWithin.seq (ExecWithin.op_eq nav) (ExecWithin.seq bodyExec
+    (ExecWithin.seq connected (ExecWithin.op_eq back)))).mono (by omega), repU, semantic.2.1,
+    by simp, ?_, fun z hz => ?_⟩
+  · simpa [ptr 1 (by simp [layout]) (by simp [layout]) (by simp [layout])] using built.top
+  · rw [State.heap_setPtr, heap]
+    exact semantic.2.2 z hz
 
 /-- A double rotation: promote the inner grandchild twice. -/
 private theorem double_correct (right : Bool) (zero maxSucc : M.Op) (encode : ℕ → M.Value)
@@ -211,9 +203,9 @@ private theorem double_correct (right : Bool) (zero maxSucc : M.Op) (encode : �
   have inside : addresses (nodeAt right pv' (nodeAt (!right) child' q outer) p) =
       addresses (nodeAt right child outer (nodeAt (!right) pv p q)) :=
     view'.symm ▸ built₁.footprint
-  refine ⟨t, _, (Program.ExecWithin.seq run₂ run₃).mono (by omega), ⟨built₃.rep, ?_,
-    built₃.distinct, ?_, built₃.cursor, built₃.saved.trans (curv.trans cursor.symm),
-    built₃.top.trans topv, fun z hz => ?_⟩⟩
+  refine ⟨t, _, (ExecWithin.seq run₂ run₃).mono (by omega), ⟨built₃.rep, ?_, built₃.distinct, ?_,
+    built₃.cursor, built₃.saved.trans (curv.trans cursor.symm), built₃.top.trans topv,
+    fun z hz => ?_⟩⟩
   · rw [rotateAt_nodeSide, mkNodeAt_eq_nodeSide (!right) (pv.data 0) P, nodeSide_not,
       rotateAt_nodeSide, ← pk]
     exact built₃.matched
@@ -241,7 +233,6 @@ private theorem heavy_correct (right : Bool) (zero maxSucc : M.Op) (le : M.Test)
     ∃ t tree, ExecWithin (heavyCase right zero maxSucc le field) s t 75 ∧
       Rebuilt encode field s t parent (nodeAt right label child sibling) tree
         (balanceAt right (label.data 0) C S) := by
-  refine WP.exists_of (c := heavyCase right zero maxSucc le field) (x := s) ?_
   obtain ⟨ch, outer, inner, rfl⟩ : ∃ ch outer inner, child = nodeAt right ch outer inner := by
     cases child with
     | nil => cases C <;> simp_all [Matches]
@@ -249,35 +240,36 @@ private theorem heavy_correct (right : Bool) (zero maxSucc : M.Op) (le : M.Test)
   obtain ⟨h, O, N, rfl, -, mo, mn⟩ := matches_nodeAt mc
   obtain ⟨ho, hn⟩ := hc.of_nodeSide
   rw [balanceAt_heavy right (label.data 0) (ch.data 0) h O N S (by cases right <;> exact heavy)]
-  obtain ⟨-, hchild, -⟩ := (represents_nodeAt_iff ..).mp rep
-  pm_exec [heavyCase, loadChild_eq rep cursor, root_nodeAt]
+  obtain ⟨hl, hchild, -⟩ := (represents_nodeAt_iff ..).mp rep
+  have nav : (Op.loadPtr 3 (childField right) 0).effect s = s.setPtr 3 (some ch.address) := by
+    cases right <;> simp [pm_simps, State.deref, cursor, hl, record, childField]
   obtain ⟨q, read, qheap, d1, d2, -, qptr⟩ :=
     SearchTree.PointerMachine.Structured.readHeights_exec zero (encode 0) zero_spec field 3
       (by decide) (s.setPtr 3 (some ch.address)) ch (if right then inner else outer)
       (if right then outer else inner) (some label.address) (by cases right <;> exact hchild)
       (by simp)
-  refine WP.of_execWithin read fun _ _ => ?_
   have qcur : q.ptr 0 = some label.address := (qptr 0 (by simp [layout])).trans (by simp [cursor])
   have qtop : q.ptr 1 = s.ptr 1 := (qptr 1 (by simp [layout])).trans (by simp)
   have qrep : Represents q.heap parent
       (nodeAt right label (nodeAt right ch outer inner) sibling) := qheap ▸ rep
-  have holds : M.evalTest le (q.data (if right then 1 else 2)) (q.data (if right then 2 else 1)) =
-      decide (N.cachedHeight ≤ O.cachedHeight) := by
+  have holds : Test.Holds q (Test.data le (if right then 1 else 2) (if right then 2 else 1)) ↔
+      N.cachedHeight ≤ O.cachedHeight := by
+    change M.evalTest le _ _ = true ↔ _
     cases right <;> simp [d1, d2, mo.heightValue, mn.heightValue, le_spec]
-  refine Program.WP.branch (fun ht => ?_) (fun ht => ?_)
-  · have hle : N.cachedHeight ≤ O.cachedHeight := by simpa [pm_simps, holds] using ht
-    obtain ⟨t, x', y', run, -, -, built⟩ := rotate_correct right zero maxSucc encode zero_spec
+  by_cases hle : N.cachedHeight ≤ O.cachedHeight
+  · obtain ⟨t, x', y', run, -, -, built⟩ := rotate_correct right zero maxSucc encode zero_spec
       max_spec field notKey q ch label outer inner sibling O N S parent qrep distinct mo mn ms
       ho hn hs qcur
-    refine WP.of_execWithin run fun _ _ full =>
-      ⟨nodeAt right x' outer (nodeAt right y' inner sibling), full.mono (by omega), ?_⟩
+    refine ⟨t, nodeAt right x' outer (nodeAt right y' inner sibling),
+      (ExecWithin.seq (ExecWithin.op_eq nav) (ExecWithin.seq read
+      (ExecWithin.branch_pos (holds.mpr hle) run))).mono (by omega), ?_⟩
     simp only [hle, ↓reduceIte, rotateAt_nodeSide]
     exact built.of_start qheap (qcur.trans cursor.symm) qtop
-  · have hle : ¬N.cachedHeight ≤ O.cachedHeight := by simpa [pm_simps, holds] using ht
-    obtain ⟨t, tree, run, built⟩ := double_correct right zero maxSucc encode zero_spec max_spec
+  · obtain ⟨t, tree, run, built⟩ := double_correct right zero maxSucc encode zero_spec max_spec
       field notKey q label ch outer inner sibling O N S parent qrep distinct mo mn ms ho hn hs
       (by rintro rfl; simp at hle) qcur
-    refine WP.of_execWithin run fun _ _ full => ⟨tree, full.mono (by omega), ?_⟩
+    refine ⟨t, tree, (ExecWithin.seq (ExecWithin.op_eq nav) (ExecWithin.seq read
+      (ExecWithin.branch_neg (mt holds.mp hle) run))).mono (by omega), ?_⟩
     simp only [hle, ↓reduceIte]
     exact built.of_start qheap (qcur.trans cursor.symm) qtop
 
@@ -361,52 +353,56 @@ theorem balance_correct (zero maxSucc : M.Op) (heavy le : M.Test) (encode : ℕ 
       (∀ z, z ∉ addresses (.node label l r) → t.heap[z]? = s.heap[z]?) ∧
       (∀ (z : ℕ) (f : Fin (extra + 1)), f ≠ field →
         (t.heap[z]?).map (fun n => n.data f) = (s.heap[z]?).map (fun n => n.data f)) := by
-  obtain ⟨t, total, tree, built⟩ :
-      ∃ t, ExecWithin (balance zero maxSucc heavy le field) s t 85 ∧
-        ∃ tree, Rebuilt encode field s t parent (.node label l r) tree
-          (AVLTree.balance (label.data 0) A B) := by
-    apply WP.exists_execWithin
-    pm_exec [balance]
-    obtain ⟨q, read, qheap, d1, d2, -, qptr⟩ :=
-      SearchTree.PointerMachine.Structured.readHeights_exec zero (encode 0) zero_spec field 0
-        (by decide) (s.setPtr 6 (s.ptr 0)) label l r parent rep (by simpa using cursor)
-    refine WP.of_execWithin read fun _ _ => ?_
-    have qcur : q.ptr 0 = some label.address := (qptr 0 (by simp [layout])).trans (by simp [cursor])
-    have qtop : q.ptr 1 = s.ptr 1 := (qptr 1 (by simp [layout])).trans (by simp)
-    have q6 : q.ptr 6 = q.ptr 0 :=
-      ((qptr 6 (by simp [layout])).trans (by simp [cursor])).trans qcur.symm
-    have qrep : Represents q.heap parent (.node label l r) := qheap ▸ rep
-    have testL : M.evalTest heavy (q.data 1) (q.data 2) =
-        decide (B.cachedHeight + 1 < A.cachedHeight) := by
-      rw [d1, d2, ml.heightValue, mr.heightValue, heavy_spec]
-    have testR : M.evalTest heavy (q.data 2) (q.data 1) =
-        decide (A.cachedHeight + 1 < B.cachedHeight) := by
-      rw [d1, d2, ml.heightValue, mr.heightValue, heavy_spec]
-    have ofQ {t tree} (b : Rebuilt encode field q t parent (.node label l r) tree
-        (AVLTree.balance (label.data 0) A B)) :=
-      b.of_start (s := s) qheap (qcur.trans cursor.symm) qtop
+  obtain ⟨q, read, qheap, d1, d2, -, qptr⟩ :=
+    SearchTree.PointerMachine.Structured.readHeights_exec zero (encode 0) zero_spec field 0
+      (by decide) (s.setPtr 6 (s.ptr 0)) label l r parent rep (by simpa using cursor)
+  have qcur : q.ptr 0 = some label.address := (qptr 0 (by simp [layout])).trans (by simp [cursor])
+  have qtop : q.ptr 1 = s.ptr 1 := (qptr 1 (by simp [layout])).trans (by simp)
+  have q6 : q.ptr 6 = q.ptr 0 :=
+    ((qptr 6 (by simp [layout])).trans (by simp [cursor])).trans qcur.symm
+  have qrep : Represents q.heap parent (.node label l r) := qheap ▸ rep
+  have testL : M.evalTest heavy (q.data 1) (q.data 2) =
+      decide (B.cachedHeight + 1 < A.cachedHeight) := by
+    rw [d1, d2, ml.heightValue, mr.heightValue, heavy_spec]
+  have testR : M.evalTest heavy (q.data 2) (q.data 1) =
+      decide (A.cachedHeight + 1 < B.cachedHeight) := by
+    rw [d1, d2, ml.heightValue, mr.heightValue, heavy_spec]
+  have core : ∃ t tree,
+      ExecWithin (.branch (.data heavy 1 2) (heavyCase false zero maxSucc le field)
+        (.branch (.data heavy 2 1) (heavyCase true zero maxSucc le field)
+          (SearchTree.PointerMachine.Structured.recomputeHeight zero maxSucc field))) q t 78 ∧
+      Rebuilt encode field q t parent (.node label l r) tree
+        (AVLTree.balance (label.data 0) A B) := by
     by_cases hL : B.cachedHeight + 1 < A.cachedHeight
-    · pm_exec [testL, hL]
-      obtain ⟨t, tree, run, built⟩ := heavy_correct false zero maxSucc le encode zero_spec
+    · obtain ⟨t, tree, run, built⟩ := heavy_correct false zero maxSucc le encode zero_spec
         max_spec le_spec field notKey q label l r A B parent qrep distinct ml mr hl hr hL qcur
-      exact WP.of_execWithin run fun _ _ => ⟨by omega, tree, ofQ built⟩
-    · by_cases hR : A.cachedHeight + 1 < B.cachedHeight
-      · pm_exec [testL, testR, hL, hR]
-        obtain ⟨t, tree, run, built⟩ := heavy_correct true zero maxSucc le encode zero_spec
+      exact ⟨t, tree, (ExecWithin.branch_pos (t := Test.data heavy 1 2)
+        (testL.trans (decide_eq_true hL)) run).mono (by omega), built⟩
+    · have notL : ¬(Test.data heavy 1 2 : Test M (layout extra (regs + 1))).Holds q :=
+        fun holds => hL (of_decide_eq_true (testL.symm.trans holds))
+      by_cases hR : A.cachedHeight + 1 < B.cachedHeight
+      · obtain ⟨t, tree, run, built⟩ := heavy_correct true zero maxSucc le encode zero_spec
           max_spec le_spec field notKey q label r l B A parent qrep distinct mr ml hr hl hR qcur
-        exact WP.of_execWithin run fun _ _ => ⟨by omega, tree, ofQ built⟩
-      · pm_exec [testL, testR, hL, hR]
+        exact ⟨t, tree, (ExecWithin.branch_neg notL (ExecWithin.branch_pos
+          (t := Test.data heavy 2 1) (testR.trans (decide_eq_true hR)) run)).mono (by omega),
+          built⟩
+      · have notR : ¬(Test.data heavy 2 1 : Test M (layout extra (regs + 1))).Holds q :=
+          fun holds => hR (of_decide_eq_true (testR.symm.trans holds))
         obtain ⟨t, run, heap, rt, mt, dt, -⟩ := recomputeHeight_mkNode zero maxSucc encode
           zero_spec max_spec field notKey q label l r A B parent qrep distinct ml mr hl hr qcur
         have keep {r : Fin 7} (hr : r ≠ 2) : t.ptr r = q.ptr r :=
           run.ptr_keep [2] (by pm_frame) (by simp [hr])
-        exact WP.of_execWithin run fun _ _ => ⟨by omega, _, ofQ ⟨rt,
-          by simpa [AVLTree.balance, hL, hR] using mt, dt, rfl,
-          (keep (r := 0) (by decide)).trans qcur, (keep (r := 6) (by decide)).trans q6,
-          keep (r := 1) (by decide), fun z hz => by
-            rw [heap]
-            exact List.getElem?_modify_ne _ _ fun e =>
-              hz ((mem_addresses_iff ..).mpr ⟨.one, label, rfl, e⟩)⟩⟩
+        refine ⟨t, _, (ExecWithin.branch_neg notL (ExecWithin.branch_neg notR run)).mono
+          (by omega), ⟨rt, ?_, dt, rfl, (keep (r := 0) (by decide)).trans qcur,
+          (keep (r := 6) (by decide)).trans q6, keep (r := 1) (by decide), fun z hz => ?_⟩⟩
+        · simpa [AVLTree.balance, hL, hR] using mt
+        · rw [heap]
+          exact List.getElem?_modify_ne _ _ fun e =>
+            hz ((mem_addresses_iff ..).mpr ⟨.one, label, rfl, e⟩)
+  obtain ⟨t, tree, run, built⟩ := core
+  have total : ExecWithin (balance zero maxSucc heavy le field) s t 85 :=
+    (ExecWithin.seq (ExecWithin.op_eq rfl) (ExecWithin.seq read run)).mono (by omega)
+  have built := built.of_start qheap (qcur.trans cursor.symm) qtop
   have size := balance_keepsSize (regs := regs) zero maxSucc heavy le field
   refine ⟨t, tree, total, built.rep, built.matched, built.distinct, built.footprint, ?_,
     built.cursor, built.top, built.saved, total.length_eq size,

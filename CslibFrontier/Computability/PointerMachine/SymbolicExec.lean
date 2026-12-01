@@ -156,7 +156,6 @@ attribute [pm_simps] State.ptr_setPtr State.data_setPtr State.heap_setPtr State.
   State.deref_setPtr_of_ne State.deref_setPtr_some State.deref_setPtr_none
   State.ptr_modify State.data_modify Option.elim_some Option.elim_none
   Function.update_self Function.update_of_ne ne_eq not_false_eq_true not_true_eq_false
-  Bool.false_eq_true Bool.true_eq_false
 
 /-! ## Frames read off the program text -/
 
@@ -418,10 +417,8 @@ scoped syntax (name := pmExec) "pm_exec" (" [" Lean.Parser.Tactic.simpArg,* "]")
 
 scoped macro_rules
   | `(tactic| pm_exec) => `(tactic| pm_exec [])
-  | `(tactic| pm_exec [$args,*]) => do
-    let ht := Lean.mkIdent `ht
-    `(tactic|
-      (try simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, $args,*]
+  | `(tactic| pm_exec [$args,*]) => `(tactic|
+      (try simp only [$args,*]
        repeat' first
         | with_reducible refine Cslib.Program.WP.seq ?_
         | (with_reducible refine Cslib.PointerMachine.WP.op ?_
@@ -432,8 +429,7 @@ scoped macro_rules
            · simp [pm_simps, $args,*])
         | (with_reducible apply Cslib.Program.WP.branch_neg
            · simp [pm_simps, $args,*])
-        | (with_reducible refine Cslib.Program.WP.branch (fun $ht => ?_) (fun $ht => ?_)
-           all_goals try simp only [pm_simps, ↓reduceIte, Fin.isValue, Fin.reduceEq,
-             $args,*] at $ht:ident)))
+        | (with_reducible refine Cslib.Program.WP.branch (fun ht => ?_) (fun ht => ?_)
+           all_goals try simp only [pm_simps, $args,*] at ht)))
 
 end Cslib.PointerMachine

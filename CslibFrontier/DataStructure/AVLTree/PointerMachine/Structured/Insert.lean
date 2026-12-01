@@ -37,6 +37,7 @@ public section
 namespace Cslib.DataStructure.AVLTree.PointerMachine.Structured
 
 open Cslib.PointerMachine SearchTree.PointerMachine
+open Cslib.Program (ExecWithin.seq)
 
 variable {M : Model} {extra regs : ℕ}
 
@@ -215,19 +216,14 @@ private theorem ancestorStep_correct (zero maxSucc : M.Op) (heavy le : M.Test)
         Matches encode field tree (AVLTree.balance (label.data 0) L R) ∧
         AddressesDistinct (plug cs tree) ∧ addresses tree = addresses (.node label l r) ∧
         t.ptr 0 = contextParent cs ∧ t.ptr 1 = root (plug cs tree) := by
-  apply WP.exists_execWithin
-  pm_exec [ancestorStep]
   obtain ⟨b, tree, eb, rb, mb, db, ab, nonempty, cb, rootB, saved, -, -, frameB, -⟩ :=
     balance_correct zero maxSucc heavy le encode
       zero_spec max_spec heavy_spec le_spec field notKey s label l r L R (contextParent cs)
       ((represents_plug_iff ..).mp rep).1 (distinct.focus) ml mr hl hr cursor
-  refine WP.of_execWithin eb fun _ _ => ?_
-  pm_exec
   obtain ⟨c, ec, resultC⟩ := SearchTree.PointerMachine.Structured.reconnect_context s.heap b cs
     (.node label l r) tree rep distinct rb db ab frameB (by simp)
     (by intro eq; simp [eq, root] at nonempty) cb (saved.trans cursor)
     (rootB.trans rootReg)
-  refine WP.of_execWithin ec fun _ _ => ?_
   cases tree with
   | nil => simp [root] at nonempty
   | node a left right =>
@@ -235,7 +231,7 @@ private theorem ancestorStep_correct (zero maxSucc : M.Op) (heavy le : M.Test)
     obtain ⟨d, ed, heapD, -, cursorD, ptrD⟩ :=
       SearchTree.PointerMachine.Structured.ascend_correct c cs a left right rc
         (resultC.cursor.trans cb)
-    exact WP.of_execWithin ed fun _ _ => ⟨by omega, .node a left right,
+    exact ⟨d, (ExecWithin.seq eb (ExecWithin.seq ec ed)).mono (by omega), .node a left right,
       by simpa only [heapD] using resultC.rep, mb, resultC.distinct, ab, cursorD,
       (ptrD 1 (by simp [layout])).trans resultC.root⟩
 
@@ -397,8 +393,6 @@ private theorem missing_correct [LinearOrder M.Value]
     ∃ t tree, ExecWithin (missing zero maxSucc lt heavy le field source) s t
         (97 * cs.length + extra + 15) ∧
       InsertResult encode field source s t (plug cs .nil) tree original := by
-  refine WP.exists_of (c := missing zero maxSucc lt heavy le field source) (x := s) ?_
-  pm_exec [missing]
   obtain ⟨vacant, chosen⟩ := path.vacant lt compare s cs rep parent rootReg
   let label : Label M extra := ⟨s.heap.length,
     fun f => if f = field then encode 1 else if f = 0 then s.data 0 else s.data (source f)⟩
@@ -407,14 +401,11 @@ private theorem missing_correct [LinearOrder M.Value]
   obtain ⟨a, ea, heapA, leafA, matchA, sizeA, cursorA, rootA, dataA, _⟩ :=
     createLeaf_correct zero maxSucc lt encode zero_spec max_spec
       field notKey source safe s vacant
-  refine WP.of_execWithin ea fun _ _ => ?_
-  pm_exec
   have graft := graftLeaf s.heap cs label side rep distinct rfl
     (by rcases cs with _ | ⟨_ | _, _⟩ <;> trivial)
   obtain ⟨b, eb, heapB, dataB, cursorB, ptrB⟩ :=
     SearchTree.PointerMachine.Structured.ascend_correct a cs label .nil .nil
       (by simpa only [parent] using leafA) cursorA
-  refine WP.of_execWithin eb fun _ _ => ?_
   obtain ⟨c, tree, ec, repC, matchC, distinctC, addressesC, cursorC,
       rootC, sizeC, dataC, payloadC⟩ :=
     rebalance_correct zero maxSucc heavy le encode zero_spec max_spec heavy_spec le_spec
@@ -422,10 +413,12 @@ private theorem missing_correct [LinearOrder M.Value]
       matched valid trivial valid_nil matchA path b
       (heapB ▸ heapA ▸ parent ▸ graft.1) graft.2.1 cursorB
       (by rw [ptrB 1 (by simp [layout]), rootA, parent, rootReg, graft.2.2.2])
-  refine WP.of_execWithin ec fun _ _ exec => ?_
   have size : c.heap.length = s.heap.length + 1 :=
     sizeC.trans ((congrArg List.length heapB).trans sizeA)
-  refine ⟨tree, exec.mono (by omega), ⟨repC, matchC, distinctC, rootC, ⟨by omega, by omega⟩, ?_,
+  have exec : ExecWithin (missing zero maxSucc lt heavy le field source) s c
+      (97 * cs.length + extra + 15) :=
+    (ExecWithin.seq ea (ExecWithin.seq eb ec)).mono (by omega)
+  refine ⟨c, tree, exec, ⟨repC, matchC, distinctC, rootC, ⟨by omega, by omega⟩, ?_,
     fun i h1 h2 => exec.data_keep [1, 2]
       (missing_dataDests zero maxSucc lt heavy le field source) (by simp [h1, h2]), ?_,
     fun _ f hf => by simp [payloadC _ f hf, heapB, leafA.1, record, hf]⟩⟩
