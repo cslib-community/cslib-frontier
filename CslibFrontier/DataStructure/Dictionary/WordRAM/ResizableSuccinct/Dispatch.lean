@@ -422,45 +422,19 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
     compInsertMiss_dict_spec (s := ⟨x₃.mem, x₃.frontier⟩) henv_grown rfl hinv₃ hcpl₃
       (htot₃.symm ▸ hn_lt_N) (by rw [htot₃]) u v hv_lt_V hhit
   set d_app := ((((mkCompParams U V w N, (base, base + offCompItems U w N)), (b, m)), (u.val, v)))
-  have hx₈_unch : ∀ {c : Fin 88}, c.val < 32 →
-      c ≠ 1 → c ≠ 7 → c ≠ 8 → c ≠ 9 → c ≠ 10 → c ≠ 11 → c ≠ 12 →
-      x₈.regs (eReg c) = x₅.regs (eReg c) := fun {c} hc h1 h7 h8' h9 h10 h11 h12 => by
-    simp only [x₈, x₇, growZeroPost, RData.set_regs,
-      Function.update_of_ne (eReg_ne h1), Function.update_of_ne (eReg_ne h9),
-      Function.update_of_ne (eReg_ne h10), Function.update_of_ne (eReg_ne h8'),
-      Function.update_of_ne (eReg_ne h12), Function.update_of_ne (eReg_ne h11)]
-    exact hx₆_pres (eReg c) (eReg_ne h1) (eReg_lt_88 c) (eReg_ne h7)
   have hx₈_cp : ∀ i : Fin 36, x₈.regs (cpReg i) = mkCompParams U V w N i := fun i => by
-    simp only [x₈, x₇, growZeroPost, RData.set_regs,
-      Function.update_of_ne (cpReg_ne_eReg (c := 1) i (by decide)),
-      Function.update_of_ne (cpReg_ne_eReg (c := 9) i (by decide)),
-      Function.update_of_ne (cpReg_ne_eReg (c := 10) i (by decide)),
-      Function.update_of_ne (cpReg_ne_eReg (c := 8) i (by decide)),
-      Function.update_of_ne (cpReg_ne_eReg (c := 12) i (by decide)),
-      Function.update_of_ne (cpReg_ne_eReg (c := 11) i (by decide))]
-    exact (hx₆_pres (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)
-      (cpReg_ne_eReg i (by decide))).trans (hx₅_cp i)
-  have hx₈_base : x₈.regs rBase = base :=
-    (hx₈_unch (c := 0) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans hx₅_base
-  have hx₈_cnt : x₈.regs rCnt = n :=
-    (hx₈_unch (c := 13) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans hx₅_cnt
-  have hx₈_item : x₈.regs rItemBase = base + offCompItems U w N :=
-    (hx₈_unch (c := 14) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans hx₅_item
-  have hx₈_b : x₈.regs rBucket = b :=
-    (hx₈_unch (c := 23) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans hx₅_b
-  have hx₈_m : x₈.regs rMicro = m :=
-    (hx₈_unch (c := 24) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans hx₅_m
-  have hx₈_u : x₈.regs rArgU = u.val :=
-    (hx₈_unch (c := 3) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans hx₅_u
-  have hx₈_v : x₈.regs rArgV = v :=
-    (hx₈_unch (c := 4) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans hx₅_v
+    simp [x₈, x₇, growZeroPost, RData.set, cpReg_ne_eReg, cpReg_lt_88, hx₆_pres, hx₅_cp,
+      -val_cpReg]
+  have hx₈_base : x₈.regs rBase = base := by
+    simp [x₈, x₇, growZeroPost, RData.set, hx₆_pres, hx₅_base]
+  have hx₈_cnt : x₈.regs rCnt = n := by simp [x₈, x₇, growZeroPost, RData.set, hx₆_pres, hx₅_cnt]
+  have hx₈_item : x₈.regs rItemBase = base + offCompItems U w N := by
+    simp [x₈, x₇, growZeroPost, RData.set, hx₆_pres, hx₅_item]
+  have hx₈_b : x₈.regs rBucket = b := by simp [x₈, x₇, growZeroPost, RData.set, hx₆_pres, hx₅_b]
+  have hx₈_m : x₈.regs rMicro = m := by simp [x₈, x₇, growZeroPost, RData.set, hx₆_pres, hx₅_m]
+  have hx₈_u : x₈.regs rArgU = u.val := by
+    simp [x₈, x₇, growZeroPost, RData.set, hx₆_pres, hx₅_u]
+  have hx₈_v : x₈.regs rArgV = v := by simp [x₈, x₇, growZeroPost, RData.set, hx₆_pres, hx₅_v]
   have hin_app : x₈.regs ∘ srcInsAppend = WordEncoding.encode d_app :=
     (regs_pairSrc
       (regs_pairSrc
@@ -489,10 +463,8 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
   have hs9_eq : (⟨x₉.mem, x₉.frontier⟩ : Memory.State) =
       (Memory.spec 0).clientState s_grown (compInsertAppendNewGenProg d_app) :=
     Memory.State.ext hx₉m_app (by rw [hx₉_ff, hfr_app.frontier_eq])
-  have hx₉_base : x₉.regs rBase = base :=
-    (hframe_app rBase (eReg_ne (by decide)) (tmpInsAppend_ne_reg (eReg_lt_88 _))).trans hx₈_base
-  have hx₉_cnt : x₉.regs rCnt = n :=
-    (hframe_app rCnt (eReg_ne (by decide)) (tmpInsAppend_ne_reg (eReg_lt_88 _))).trans hx₈_cnt
+  have hx₉_base : x₉.regs rBase = base := by simp [hframe_app, tmpInsAppend_ne_reg, hx₈_base]
+  have hx₉_cnt : x₉.regs rCnt = n := by simp [hframe_app, tmpInsAppend_ne_reg, hx₈_cnt]
   have hfit_n1 : Fits w (n + 1) :=
     lt_of_le_of_lt (by have := henv₃.le_U; omega : n + 1 ≤ U) henv₃.lt_pow_U
   set x₁₀ := x₉.set rOne 1
@@ -591,9 +563,7 @@ private theorem inEpochQueryCode_active_exec {U V w N n n_init base L_peak : ℕ
   set x₂ := x₁.set rZero 0
   have hex_z := RDemonicExec.const (B := .exact) (d := rZero) (x := x₁) hL (fits_zero w)
   have hx₂b : x₂.Bounded w := hx₁b.set (fits_zero w)
-  have hcond_neg : ¬(Cond.eq rCnt rZero).Holds x₂.toData := by
-    change x₂.regs rCnt ≠ x₂.regs rZero
-    simp [x₂, hx₁_cnt, hn.ne']
+  have hcond_neg : ¬(Cond.eq rCnt rZero).Holds x₂.toData := by simp [x₂, hx₁_cnt, hn.ne']
   have hx₂_base : x₂.regs rBase = base := by
     simp [x₂, x₁, RData.set, hbase]
   have hx₂_cnt : x₂.regs rCnt = n := by
@@ -617,18 +587,11 @@ private theorem inEpochQueryCode_active_exec {U V w N n n_init base L_peak : ℕ
     compQueryWithHashGenProg_dict_spec henv₄ hfit_off hinv₄ hcpl₄ htot₄.le u
   set h_q := hValOfSeed U N θ (keyQuotient (bucketBits N) u.val)
   set d_q := ((mkCompParams U V w N, (base, base + offCompItems U w N)), (u.val, h_q))
-  have hx₄_base : x₄.regs rBase = base :=
-    (hx₄_pres rBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₃_base
-  have hx₄_item : x₄.regs rItemBase = base + offCompItems U w N :=
-    (hx₄_pres rItemBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₃_item
-  have hx₄_u : x₄.regs rArgU = u.val :=
-    (hx₄_pres rArgU (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans (hx₃_u.trans hx₂_u)
-  have hx₄_cp : ∀ i : Fin 36, x₄.regs (cpReg i) = mkCompParams U V w N i := fun i =>
-    (hx₄_pres (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)
-      (cpReg_ne_eReg i (by decide)) (cpReg_ne_eReg i (by decide))).trans (hx₃_cp i)
+  have hx₄_base : x₄.regs rBase = base := by simp [hx₄_pres, hx₃_base]
+  have hx₄_item : x₄.regs rItemBase = base + offCompItems U w N := by simp [hx₄_pres, hx₃_item]
+  have hx₄_u : x₄.regs rArgU = u.val := by simp [hx₄_pres, hx₃_u, hx₂_u]
+  have hx₄_cp : ∀ i : Fin 36, x₄.regs (cpReg i) = mkCompParams U V w N i := fun i => by
+    simp [cpReg_ne_eReg, cpReg_lt_88, hx₄_pres, hx₃_cp, -val_cpReg]
   have hin_q : x₄.regs ∘ srcKeyHashOp = WordEncoding.encode d_q :=
     (regs_pairSrc
       (regs_pairSrc (regs_cp_eq hx₄_cp)
@@ -652,9 +615,7 @@ private theorem inEpochQueryCode_active_exec {U V w N n n_init base L_peak : ℕ
     decode_query_optionWords u (s_abs u) y.regs
       (by have h0 := hout_q 0; rw [tmpQuery_out_0] at h0; exact h0)
       (by have h1 := hout_q 1; rw [tmpQuery_out_1] at h1; exact h1)
-  have hy_base : y.regs rBase = base :=
-    (hframe_q rBase (eReg_ne (by decide))
-      (tmpQuery_ne_reg (eReg_lt_88 _) (eReg_ne (by decide)) (eReg_ne (by decide)))).trans hx₄_base
+  have hy_base : y.regs rBase = base := by simp [hframe_q, tmpQuery_ne_reg, hx₄_base]
   have hex_tot : RDemonicExec w L_peak inEpochQueryCode x _ (· = y) :=
     hex_ld.seq_eq (hex_z.seq_eq
       (RDemonicExec.branch_neg hcond_neg (hex_ctx.seq_eq (hex_kh.seq_eq hex_q))))
@@ -753,24 +714,13 @@ private theorem inEpochInsertCode_active_exec {U V w N n n_init base L_peak : �
   set res_sb := (Memory.spec 0).clientResult s_fix₃
     (searchBucketProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (((0, b), q), m))
   set d_sr := ((mkCompParams U V w N, (base, base + offCompItems U w N)), (u.val, h_q))
-  have hx₃_base : x₃.regs rBase = base :=
-    (hx₃_pres rBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₂_base
-  have hx₃_cnt : x₃.regs rCnt = n :=
-    (hx₃_pres rCnt (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₂_cnt
-  have hx₃_item : x₃.regs rItemBase = base + offCompItems U w N :=
-    (hx₃_pres rItemBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₂_item
-  have hx₃_u : x₃.regs rArgU = u.val :=
-    (hx₃_pres rArgU (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans (hx₂_u.trans hx₁_u)
-  have hx₃_v : x₃.regs rArgV = v :=
-    (hx₃_pres rArgV (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans (hx₂_v.trans hx₁_v)
-  have hx₃_cp : ∀ i : Fin 36, x₃.regs (cpReg i) = mkCompParams U V w N i := fun i =>
-    (hx₃_pres (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)
-      (cpReg_ne_eReg i (by decide)) (cpReg_ne_eReg i (by decide))).trans (hx₂_cp i)
+  have hx₃_base : x₃.regs rBase = base := by simp [hx₃_pres, hx₂_base]
+  have hx₃_cnt : x₃.regs rCnt = n := by simp [hx₃_pres, hx₂_cnt]
+  have hx₃_item : x₃.regs rItemBase = base + offCompItems U w N := by simp [hx₃_pres, hx₂_item]
+  have hx₃_u : x₃.regs rArgU = u.val := by simp [hx₃_pres, hx₂_u, hx₁_u]
+  have hx₃_v : x₃.regs rArgV = v := by simp [hx₃_pres, hx₂_v, hx₁_v]
+  have hx₃_cp : ∀ i : Fin 36, x₃.regs (cpReg i) = mkCompParams U V w N i := fun i => by
+    simp [cpReg_ne_eReg, cpReg_lt_88, hx₃_pres, hx₂_cp, -val_cpReg]
   have hin_sr : x₃.regs ∘ srcKeyHashOp = WordEncoding.encode d_sr :=
     (regs_pairSrc
       (regs_pairSrc (regs_cp_eq hx₃_cp)
@@ -823,31 +773,14 @@ private theorem inEpochInsertCode_active_exec {U V w N n n_init base L_peak : �
     simp [x₅, RData.set, hx₄_fr]
   have hms₅ : memoryState rFr x₅.toData = ⟨x₃.mem, x₃.frontier⟩ :=
     Memory.State.ext hx₄m (hx₅_fr.trans hx₄f)
-  have hx₅_base : x₅.regs rBase = base := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rBase ≠ rOne)]
-    exact (hx₄_pres rBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₃_base
-  have hx₅_cnt : x₅.regs rCnt = n := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rOne)]
-    exact (hx₄_pres rCnt (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₃_cnt
+  have hx₅_base : x₅.regs rBase = base := by simp [x₅, RData.set, hx₄_pres, hx₃_base]
+  have hx₅_cnt : x₅.regs rCnt = n := by simp [x₅, RData.set, hx₄_pres, hx₃_cnt]
   have hx₅_item : x₅.regs rItemBase = base + offCompItems U w N := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rItemBase ≠ rOne)]
-    exact (hx₄_pres rItemBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₃_item
-  have hx₅_u : x₅.regs rArgU = u.val := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rArgU ≠ rOne)]
-    exact (hx₄_pres rArgU (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₃_u
-  have hx₅_v : x₅.regs rArgV = v := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rArgV ≠ rOne)]
-    exact (hx₄_pres rArgV (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₃_v
+    simp [x₅, RData.set, hx₄_pres, hx₃_item]
+  have hx₅_u : x₅.regs rArgU = u.val := by simp [x₅, RData.set, hx₄_pres, hx₃_u]
+  have hx₅_v : x₅.regs rArgV = v := by simp [x₅, RData.set, hx₄_pres, hx₃_v]
   have hx₅_cp : ∀ i : Fin 36, x₅.regs (cpReg i) = mkCompParams U V w N i := fun i => by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (cpReg_ne_eReg (c := 12) i (by decide))]
-    exact (hx₄_pres (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)
-      (cpReg_ne_eReg i (by decide)) (cpReg_ne_eReg i (by decide))
-      (cpReg_ne_eReg i (by decide)) (cpReg_ne_eReg i (by decide))).trans (hx₃_cp i)
+    simp [x₅, RData.set, cpReg_ne_eReg, cpReg_lt_88, hx₄_pres, hx₃_cp, -val_cpReg]
   have hcost_sr_mul :
       inEpochFactor *
           (memoryCost (compInsertSearchWithHashGenProg d_sr) (memoryState rFr x₃.toData) + 1) ≤
@@ -875,9 +808,7 @@ private theorem inEpochInsertCode_active_exec {U V w N n n_init base L_peak : �
       rw [Dictionary.dom_insert s_abs u v,
         Finset.insert_eq_of_mem (Dictionary.mem_dom_iff_isSome.mpr hsome), hsplit.card_eq]
     have hcond_pos : (Cond.eq rFound rOne).Holds x₅.toData := by
-      change x₅.regs rFound = x₅.regs rOne
-      simp [x₅, RData.set,
-        hx₄_found, hhit]
+      simp [x₅, RData.set, hx₄_found, hhit]
     obtain ⟨hpre_wv, hfr_wv, hgm_wv, hcost_wv, s_fix', hinv', hcpl'⟩ :=
       compInsertHit_dict_spec henv₃ hfit_off hinv₃ hcpl₃ htot₃.le u v hv_lt_V hhit
     set d_wv := (((mkCompParams U V w N, (base, base + offCompItems U w N)), res_sb.2), v)
@@ -922,8 +853,7 @@ private theorem inEpochInsertCode_active_exec {U V w N n n_init base L_peak : �
       have hym_gm : compGmAt base U w N y.mem = compGmAt base U w N x₃.mem := by
         rw [hym_wv]; exact hgm_wv
       rw [hym_gm]; exact htot₃
-    have hy_base : y.regs rBase = base :=
-      (hframe_wv rBase (eReg_ne (by decide)) (tmpWriteVal_ne_reg (eReg_lt_88 _))).trans hx₅_base
+    have hy_base : y.regs rBase = base := by simp [hframe_wv, tmpWriteVal_ne_reg, hx₅_base]
     have hpot_eq : inEpochPotential U w N base y = inEpochPotential U w N base x := by
       unfold inEpochPotential
       rw [hym_wv, hgm_wv, hgm_x₃]
@@ -958,9 +888,7 @@ private theorem inEpochInsertCode_active_exec {U V w N n n_init base L_peak : �
       · exact absurd hn0 (Nat.succ_ne_zero n)
       · exact hn1N
     have hcond_neg : ¬(Cond.eq rFound rOne).Holds x₅.toData := by
-      change x₅.regs rFound ≠ x₅.regs rOne
-      simp [x₅, RData.set,
-        hx₄_found, hhit]
+      simp [x₅, RData.set, hx₄_found, hhit]
     have hpeak_eq : inEpochPeakWords V w N n s_abs (.insert u v) =
         compactedEpochWords U V w N (n + 1) := by
       unfold inEpochPeakWords
@@ -1076,19 +1004,9 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
     change x₁₀.frontier - x₁₀.regs rK = _
     rw [hx₁₀_k, hfr_sub_Δ]
   have hx₁₁_base : x₁₁.regs rBase = base := by
-    simp only [x₁₁, shrinkPost,
-      Function.update_of_ne (eReg_ne (by decide) : rBase ≠ rIdx),
-      Function.update_of_ne (eReg_ne (by decide) : rBase ≠ rOne),
-      Function.update_of_ne (eReg_ne (by decide) : rBase ≠ rZero)]
-    exact (hframe_sd rBase (eReg_ne (by decide))
-      (tmpShrinkDelta_ne_reg (eReg_lt_88 _) (eReg_ne (by decide)))).trans hx₉_base
+    simp [x₁₁, shrinkPost, hframe_sd, tmpShrinkDelta_ne_reg, hx₉_base]
   have hx₁₁_cnt : x₁₁.regs rCnt = n := by
-    simp only [x₁₁, shrinkPost,
-      Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rIdx),
-      Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rOne),
-      Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rZero)]
-    exact (hframe_sd rCnt (eReg_ne (by decide))
-      (tmpShrinkDelta_ne_reg (eReg_lt_88 _) (eReg_ne (by decide)))).trans hx₉_cnt
+    simp [x₁₁, shrinkPost, hframe_sd, tmpShrinkDelta_ne_reg, hx₉_cnt]
   have hL_sh : x₁₁.frontier ≤ L_peak := by
     rw [hx₁₁_ff]
     exact (Nat.add_le_add_left (compactedEpochWords_mono (by omega : n' ≤ n)) base).trans hL
@@ -1245,9 +1163,7 @@ private theorem inEpochDeleteCode_active_exec {U V w N n n_init base L_peak : �
   set x₂ := x₁.set rZero 0
   have hex_z := RDemonicExec.const (B := .exact) (d := rZero) (x := x₁) hL (fits_zero w)
   have hx₂b : x₂.Bounded w := hx₁b.set (fits_zero w)
-  have hcond_neg0 : ¬(Cond.eq rCnt rZero).Holds x₂.toData := by
-    change x₂.regs rCnt ≠ x₂.regs rZero
-    simp [x₂, hx₁_cnt, hn.ne']
+  have hcond_neg0 : ¬(Cond.eq rCnt rZero).Holds x₂.toData := by simp [x₂, hx₁_cnt, hn.ne']
   have hx₂_base : x₂.regs rBase = base := by
     simp [x₂, x₁, RData.set, hbase]
   have hx₂_cnt : x₂.regs rCnt = n := by
@@ -1281,40 +1197,21 @@ private theorem inEpochDeleteCode_active_exec {U V w N n n_init base L_peak : �
       hq_last0_lt, _, _, _, _⟩ :=
     compDeleteWithHashGenProg_dict_spec (s_mid := ⟨x₄.mem, x₄.frontier⟩)
       henv₄ hfit_off hinv₄ hcpl₄ htot₄.le rfl (fun _ _ => rfl) u
-  have hx₅_base : x₅.regs rBase = base := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rBase ≠ rHq)]
-    exact (hx₄_pres rBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₃_base
-  have hx₅_cnt : x₅.regs rCnt = n := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rHq)]
-    exact (hx₄_pres rCnt (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₃_cnt
+  have hx₅_base : x₅.regs rBase = base := by simp [x₅, RData.set, hx₄_pres, hx₃_base]
+  have hx₅_cnt : x₅.regs rCnt = n := by simp [x₅, RData.set, hx₄_pres, hx₃_cnt]
   have hx₅_item : x₅.regs rItemBase = base + offCompItems U w N := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rItemBase ≠ rHq)]
-    exact (hx₄_pres rItemBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₃_item
+    simp [x₅, RData.set, hx₄_pres, hx₃_item]
   have hx₅_hash : x₅.regs rHashBase = base + epochHdrWords := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rHashBase ≠ rHq)]
-    exact (hx₄_pres rHashBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₃_hash
+    simp [x₅, RData.set, hx₄_pres, hx₃_hash]
   have hx₅_scr : x₅.regs rScratchBase = base + offScratch := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rScratchBase ≠ rHq)]
-    exact (hx₄_pres rScratchBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans hx₃_scr
-  have hx₅_u : x₅.regs rArgU = u.val := by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rArgU ≠ rHq)]
-    exact (hx₄_pres rArgU (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-      (eReg_ne (by decide))).trans (hx₃_u.trans hx₂_u)
+    simp [x₅, RData.set, hx₄_pres, hx₃_scr]
+  have hx₅_u : x₅.regs rArgU = u.val := by simp [x₅, RData.set, hx₄_pres, hx₃_u, hx₂_u]
   have hx₅_hq : x₅.regs rHq = h_q := by simp [x₅, RData.set, hx₄_hout]
   have hx₅_hp : ∀ i : Fin 19, x₅.regs (hpReg i) =
       mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i := fun i => by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (hpReg_ne_eReg (c := 19) i (by decide))]
-    exact (hx₄_pres (hpReg i) (hpReg_ne_eReg i (by decide)) (hpReg_lt_88 i)
-      (hpReg_ne_eReg i (by decide)) (hpReg_ne_eReg i (by decide))).trans (hx₃_hp i)
+    simp [x₅, RData.set, hpReg_ne_eReg, hpReg_lt_88, hx₄_pres, hx₃_hp, -val_hpReg]
   have hx₅_cp : ∀ i : Fin 36, x₅.regs (cpReg i) = mkCompParams U V w N i := fun i => by
-    simp only [x₅, RData.set_regs, Function.update_of_ne (cpReg_ne_eReg (c := 19) i (by decide))]
-    exact (hx₄_pres (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)
-      (cpReg_ne_eReg i (by decide)) (cpReg_ne_eReg i (by decide))).trans (hx₃_cp i)
+    simp [x₅, RData.set, cpReg_ne_eReg, cpReg_lt_88, hx₄_pres, hx₃_cp, -val_cpReg]
   have hin_prep : x₅.regs ∘ srcDelPrep = WordEncoding.encode d_prep :=
     (regs_pairSrc
       (regs_pairSrc (regs_cp_eq hx₅_cp)
@@ -1363,15 +1260,8 @@ private theorem inEpochDeleteCode_active_exec {U V w N n n_init base L_peak : �
   obtain ⟨x₇, hex_h2, hx₇b, hx₇f, hx₇_fr, hx₇_hout, hsplit₇, hx₇_out_mem, hx₇_pres⟩ :=
     runEvalHashAtQuot hx₆b hn hev hx₆_ff ((hx₆_ff.trans hfr.symm).le.trans hL)
       (by rw [hx₆m, hx₆_ff, ← hx₄_ff]; exact hsplit₄) hx₆_fr
-      ((hx₆_pres rHashBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-        (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₅_hash)
-      ((hx₆_pres rScratchBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-        (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₅_scr)
-      hx₆_quot
-      (fun i => (hx₆_pres (hpReg i) (hpReg_ne_eReg i (by decide)) (hpReg_lt_88 i)
-        (hpReg_ne_eReg i (by decide)) (hpReg_ne_eReg i (by decide))
-        (hpReg_ne_eReg i (by decide)) (hpReg_ne_eReg i (by decide))).trans (hx₅_hp i))
-      hq_last0_lt
+      (by simp [hx₆_pres, hx₅_hash]) (by simp [hx₆_pres, hx₅_scr]) hx₆_quot
+      (fun i => by simp [hpReg_ne_eReg, hpReg_lt_88, hx₆_pres, hx₅_hp, -val_hpReg]) hq_last0_lt
   have hx₇_ff : x₇.frontier = base + compactedEpochWords U V w N n := hx₇f.trans hx₆_ff
   have hms₇ : memoryState rFr x₇.toData = ⟨x₇.mem, x₇.frontier⟩ :=
     Memory.State.ext rfl hx₇_fr
@@ -1394,38 +1284,17 @@ private theorem inEpochDeleteCode_active_exec {U V w N n n_init base L_peak : �
   set h_q_last := hValOfSeed U N θ q_last
   set d_fin := ((((mkCompParams U V w N, (base, base + offCompItems U w N)), (u.val, h_q)),
     ((found, j_del), phys_del)), h_q_last)
-  have hx₇_base : x₇.regs rBase = base :=
-    (hx₇_pres rBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans
-      ((hx₆_pres rBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-        (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₅_base)
-  have hx₇_cnt : x₇.regs rCnt = n :=
-    (hx₇_pres rCnt (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans
-      ((hx₆_pres rCnt (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-        (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₅_cnt)
-  have hx₇_item : x₇.regs rItemBase = base + offCompItems U w N :=
-    (hx₇_pres rItemBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans
-      ((hx₆_pres rItemBase (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-        (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₅_item)
-  have hx₇_u : x₇.regs rArgU = u.val :=
-    (hx₇_pres rArgU (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans
-      ((hx₆_pres rArgU (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-        (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₅_u)
-  have hx₇_hq : x₇.regs rHq = h_q :=
-    (hx₇_pres rHq (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans
-      ((hx₆_pres rHq (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))
-        (eReg_ne (by decide)) (eReg_ne (by decide)) (eReg_ne (by decide))).trans hx₅_hq)
-  have hx₇_found : x₇.regs rFound = found :=
-    (hx₇_pres rFound (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans hx₆_found
-  have hx₇_jdel : x₇.regs rJDel = j_del :=
-    (hx₇_pres rJDel (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans hx₆_jdel
-  have hx₇_phys : x₇.regs rPhys = phys_del :=
-    (hx₇_pres rPhys (eReg_ne (by decide)) (eReg_lt_88 _) (eReg_ne (by decide))).trans hx₆_phys
-  have hx₇_cp : ∀ i : Fin 36, x₇.regs (cpReg i) = mkCompParams U V w N i := fun i =>
-    (hx₇_pres (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)
-      (cpReg_ne_eReg i (by decide))).trans
-      ((hx₆_pres (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)
-        (cpReg_ne_eReg i (by decide)) (cpReg_ne_eReg i (by decide))
-        (cpReg_ne_eReg i (by decide)) (cpReg_ne_eReg i (by decide))).trans (hx₅_cp i))
+  have hx₇_base : x₇.regs rBase = base := by simp [hx₇_pres, hx₆_pres, hx₅_base]
+  have hx₇_cnt : x₇.regs rCnt = n := by simp [hx₇_pres, hx₆_pres, hx₅_cnt]
+  have hx₇_item : x₇.regs rItemBase = base + offCompItems U w N := by
+    simp [hx₇_pres, hx₆_pres, hx₅_item]
+  have hx₇_u : x₇.regs rArgU = u.val := by simp [hx₇_pres, hx₆_pres, hx₅_u]
+  have hx₇_hq : x₇.regs rHq = h_q := by simp [hx₇_pres, hx₆_pres, hx₅_hq]
+  have hx₇_found : x₇.regs rFound = found := by simp [hx₇_pres, hx₆_found]
+  have hx₇_jdel : x₇.regs rJDel = j_del := by simp [hx₇_pres, hx₆_jdel]
+  have hx₇_phys : x₇.regs rPhys = phys_del := by simp [hx₇_pres, hx₆_phys]
+  have hx₇_cp : ∀ i : Fin 36, x₇.regs (cpReg i) = mkCompParams U V w N i := fun i => by
+    simp [cpReg_ne_eReg, cpReg_lt_88, hx₇_pres, hx₆_pres, hx₅_cp, -val_cpReg]
   have hin_fin : x₇.regs ∘ srcDelFin = WordEncoding.encode d_fin :=
     (regs_pairSrc
       (regs_pairSrc
@@ -1475,18 +1344,10 @@ private theorem inEpochDeleteCode_active_exec {U V w N n n_init base L_peak : �
   have hx₉_ff : x₉.frontier = base + compactedEpochWords U V w N n := hx₈_ff
   have hx₉_fr : x₉.regs rFr = x₉.frontier := by
     simp [x₉, RData.set, hx₈_fr]
-  have hx₉_base : x₉.regs rBase = base := by
-    simp only [x₉, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rBase ≠ rOne)]
-    exact (hx₈_unch rBase (eReg_ne (by decide)) (eReg_lt_88 _)).trans hx₇_base
-  have hx₉_cnt : x₉.regs rCnt = n := by
-    simp only [x₉, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rOne)]
-    exact (hx₈_unch rCnt (eReg_ne (by decide)) (eReg_lt_88 _)).trans hx₇_cnt
-  have hx₉_found : x₉.regs rFound = found := by
-    simp only [x₉, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rFound ≠ rOne)]
-    exact (hx₈_unch rFound (eReg_ne (by decide)) (eReg_lt_88 _)).trans hx₇_found
+  have hx₉_base : x₉.regs rBase = base := by simp [x₉, RData.set, hx₈_unch, hx₇_base]
+  have hx₉_cnt : x₉.regs rCnt = n := by simp [x₉, RData.set, hx₈_unch, hx₇_cnt]
   have hx₉_cp : ∀ i : Fin 36, x₉.regs (cpReg i) = mkCompParams U V w N i := fun i => by
-    simp only [x₉, RData.set_regs, Function.update_of_ne (cpReg_ne_eReg (c := 12) i (by decide))]
-    exact (hx₈_unch (cpReg i) (cpReg_ne_eReg i (by decide)) (cpReg_lt_88 i)).trans (hx₇_cp i)
+    simp [x₉, RData.set, cpReg_ne_eReg, cpReg_lt_88, hx₈_unch, hx₇_cp, -val_cpReg]
   have hgm_x₄ : compGmAt base U w N x₄.mem = compGmAt base U w N x.mem := by
     rw [compGmAt_eq_of_scratch_mod henv₄.pos_w hx₄_out_mem, hx₃m]; rfl
   have hcost_del_mul :
@@ -1548,9 +1409,7 @@ private theorem inEpochDeleteCode_active_exec {U V w N n n_init base L_peak : �
         (show EpochValid U n' N from hval.2)).2.1
       lia
     have hcond_pos : (Cond.eq rFound rOne).Holds x₉.toData := by
-      change x₉.regs rFound = x₉.regs rOne
-      rw [hx₉_found, hhit]
-      simp [x₉, RData.set]
+      simp [x₉, RData.set, hx₈_unch, hx₇_found, hhit]
     obtain ⟨y, steps_h, hex_hit, hyb, hy_ff, hsplit_y, hy_base, hbelow_y, hpot_y, hsteps_h⟩ :=
       inEpochDeleteHitTailCode_exec hx₉b hn hn'_pos hn'_eq rfl hvals' hev
         henv₄.pos_w henv₄.le_U henv₄.lt_pow_U henv₄.le_pow_V hfit1 hfit6
@@ -1574,9 +1433,7 @@ private theorem inEpochDeleteCode_active_exec {U V w N n n_init base L_peak : �
       · simp [Function.update_of_ne hku]
     have hn'_eq : n' = n := by dsimp only [n']; rw [hs_abs'_eq, hsplit.card_eq]
     have hcond_neg : ¬(Cond.eq rFound rOne).Holds x₉.toData := by
-      change x₉.regs rFound ≠ x₉.regs rOne
-      rw [hx₉_found]
-      simp [x₉, RData.set, hhit]
+      simp [x₉, RData.set, hx₈_unch, hx₇_found, hhit]
     set y := x₉.set rZero (x₉.regs rZero)
     have hex_nop := RDemonicExec.copy (B := .exact) (w := w) (d := rZero) (s := rZero) (x := x₉)
       ((hx₉_ff.trans hfr.symm).le.trans hL)
@@ -1655,9 +1512,7 @@ theorem inEpochOpCode_active_demonicExec {U V w N n n_init base : ℕ}
   cases o with
   | query u =>
     obtain ⟨htag, hu_reg⟩ := harg
-    have hc0 : (Cond.eq rTag rZero).Holds x₁.toData := by
-      change x₁.regs rTag = x₁.regs rZero
-      simp [x₁, RData.set, htag]
+    have hc0 : (Cond.eq rTag rZero).Holds x₁.toData := by simp [x₁, RData.set, htag]
     have hx₁_u : x₁.regs rArgU = u.val := by
       simp [x₁, RData.set, hu_reg]
     obtain ⟨y, st, hex_q, hdec, hyb, hyf, hsplit_y, hy_base, hbelow, hcost⟩ :=
@@ -1669,12 +1524,8 @@ theorem inEpochOpCode_active_demonicExec {U V w N n n_init base : ℕ}
       by dsimp only [opKey]; unfold inEpochBaseCharge at hcost ⊢; omega⟩
   | insert u v =>
     obtain ⟨htag, hu_reg, hv_reg⟩ := harg
-    have hnc0 : ¬(Cond.eq rTag rZero).Holds x₁.toData := by
-      change x₁.regs rTag ≠ x₁.regs rZero
-      simp [x₁, RData.set, htag]
-    have hc1 : (Cond.eq rTag rOne).Holds x₁.toData := by
-      change x₁.regs rTag = x₁.regs rOne
-      simp [x₁, RData.set, htag]
+    have hnc0 : ¬(Cond.eq rTag rZero).Holds x₁.toData := by simp [x₁, RData.set, htag]
+    have hc1 : (Cond.eq rTag rOne).Holds x₁.toData := by simp [x₁, RData.set, htag]
     have hx₁_u : x₁.regs rArgU = u.val := by
       simp [x₁, RData.set, hu_reg]
     have hx₁_v : x₁.regs rArgV = v := by
@@ -1689,12 +1540,8 @@ theorem inEpochOpCode_active_demonicExec {U V w N n n_init base : ℕ}
       by dsimp only [opKey]; unfold inEpochBaseCharge at hcost ⊢; omega⟩
   | delete u =>
     obtain ⟨htag, hu_reg⟩ := harg
-    have hnc0 : ¬(Cond.eq rTag rZero).Holds x₁.toData := by
-      change x₁.regs rTag ≠ x₁.regs rZero
-      simp [x₁, RData.set, htag]
-    have hnc1 : ¬(Cond.eq rTag rOne).Holds x₁.toData := by
-      change x₁.regs rTag ≠ x₁.regs rOne
-      simp [x₁, RData.set, htag]
+    have hnc0 : ¬(Cond.eq rTag rZero).Holds x₁.toData := by simp [x₁, RData.set, htag]
+    have hnc1 : ¬(Cond.eq rTag rOne).Holds x₁.toData := by simp [x₁, RData.set, htag]
     have hx₁_u : x₁.regs rArgU = u.val := by
       simp [x₁, RData.set, hu_reg]
     obtain ⟨y, st, hex_d, hdec, hyb, hyf, hsplit_y, hy_base, hbelow, hcost⟩ :=
@@ -1752,9 +1599,7 @@ theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
     cases o with
     | query u =>
       obtain ⟨htag, _⟩ := harg
-      have hc0 : (Cond.eq rTag rZero).Holds x₁.toData := by
-        change x₁.regs rTag = x₁.regs rZero
-        simp [x₁, RData.set, htag]
+      have hc0 : (Cond.eq rTag rZero).Holds x₁.toData := by simp [x₁, RData.set, htag]
       obtain ⟨hex_ld, hx₂b⟩ := loadAtOffCode_exec (rAddr := rBase) (rDst := rCnt) (rTmp := rCur)
         hx₁b hL (eReg_ne (by decide)) hx₁_base hfit6
         (by simp only [x₁, RData.set_frontier, hrep.frontier_eq]; omega)
@@ -1762,7 +1607,6 @@ theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
       set x₃ := x₂.set rZero 0
       have hex_z := RDemonicExec.const (B := .exact) (d := rZero) (x := x₂) hL (fits_zero w)
       have hc_cnt : (Cond.eq rCnt rZero).Holds x₃.toData := by
-        change x₃.regs rCnt = x₃.regs rZero
         simp [x₃, x₂, x₁, RData.set, hrep.root_hdr.hdr_n]
       set y := (x₃.set rOutTag 0).set rOutVal 0
       have hex_out :=
@@ -1789,12 +1633,8 @@ theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
       rcases hev' with ⟨hn0, _⟩ | ⟨_, hnN, _, _⟩ <;> omega
     | delete u =>
       obtain ⟨htag, _⟩ := harg
-      have hnc0 : ¬(Cond.eq rTag rZero).Holds x₁.toData := by
-        change x₁.regs rTag ≠ x₁.regs rZero
-        simp [x₁, RData.set, htag]
-      have hnc1 : ¬(Cond.eq rTag rOne).Holds x₁.toData := by
-        change x₁.regs rTag ≠ x₁.regs rOne
-        simp [x₁, RData.set, htag]
+      have hnc0 : ¬(Cond.eq rTag rZero).Holds x₁.toData := by simp [x₁, RData.set, htag]
+      have hnc1 : ¬(Cond.eq rTag rOne).Holds x₁.toData := by simp [x₁, RData.set, htag]
       obtain ⟨hex_ld, hx₂b⟩ := loadAtOffCode_exec (rAddr := rBase) (rDst := rCnt) (rTmp := rCur)
         hx₁b hL (eReg_ne (by decide)) hx₁_base hfit6
         (by simp only [x₁, RData.set_frontier, hrep.frontier_eq]; omega)
@@ -1802,7 +1642,6 @@ theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
       set x₃ := x₂.set rZero 0
       have hex_z := RDemonicExec.const (B := .exact) (d := rZero) (x := x₂) hL (fits_zero w)
       have hc_cnt : (Cond.eq rCnt rZero).Holds x₃.toData := by
-        change x₃.regs rCnt = x₃.regs rZero
         simp [x₃, x₂, x₁, RData.set, hrep.root_hdr.hdr_n]
       set y := x₃.set rZero (x₃.regs rZero)
       have hex_nop := RDemonicExec.copy (B := .exact) (w := w) (d := rZero) (s := rZero)
