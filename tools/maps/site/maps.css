@@ -54,7 +54,8 @@ body {
 }
 a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
-code, .mono { font: 12.8px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code, .mono { font: 12.8px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 
 /* Header & dual navigation (site links + domain maps) */
@@ -120,8 +121,9 @@ h3 { font-size: 16px; margin: 0 0 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
-  background: var(--surface); color: var(--ink2); border-radius: 999px; padding: 3px 10px;
-  font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
+  background: var(--surface); color: var(--ink2); border-radius: 14px; padding: 3px 10px;
+  font: inherit; font-size: 13px; cursor: pointer; max-width: 100%; overflow-wrap: anywhere;
+  text-align: left;
 }
 .chip:hover { color: var(--ink); background: var(--hover); text-decoration: none; }
 .chip[aria-pressed="true"] { color: var(--ink); border-color: var(--ink2); background: var(--hover); font-weight: 600; }
@@ -139,14 +141,14 @@ input[type="search"] { flex: 1; min-width: min(220px, 100%); }
 /* Status pills */
 .pill {
   display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px;
-  border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; color: var(--ink2);
-  background: var(--plane);
+  border-radius: 12px; border: 1px solid var(--line); max-width: 100%; overflow-wrap: anywhere;
+  color: var(--ink2); background: var(--plane);
 }
 .pill.good { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); color: var(--ink); }
 .pill.warn { border-color: color-mix(in srgb, var(--warning) 55%, var(--line)); color: var(--ink); }
 .pill.crit { border-color: color-mix(in srgb, var(--critical) 55%, var(--line)); color: var(--ink); }
 .pill.accent { border-color: color-mix(in srgb, var(--s1) 50%, var(--line)); color: var(--ink); }
-.pill .dot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+.pill .dot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; flex: none; }
 
 /* Two-pane master/detail explorer */
 .explorer { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -194,7 +196,7 @@ tbody tr[aria-selected="true"] { background: var(--hover); box-shadow: inset 3px
 
 .cli-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 11px; }
 .bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 12px; }
-.bp-card { display: flex; flex-direction: column; gap: 6px; }
+.bp-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .bp-card p { margin: 0; font-size: 13.2px; color: var(--ink2); }
 .bp-foot { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; }
 

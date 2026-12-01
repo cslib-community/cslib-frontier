@@ -109,14 +109,6 @@ structure DiskCuts where
   outside : ∀ e t, t ∈ Ioo (start e) (finish e) → ∀ v ∈ G.vertices,
     (D.route e).extend t ∉ Metric.closedBall (D.vertex v) (radius v)
 
-private theorem exists_first_level_after {f : ℝ → ℝ} (hf : Continuous f) {a b r : ℝ}
-    (hab : a ≤ b) (ha : r < f a) (hb : f b ≤ r) :
-    ∃ t ∈ Ioc a b, f t = r ∧ ∀ u ∈ Ico a t, r < f u := by
-  obtain ⟨t, ht, he, hafter⟩ := (hf.comp continuous_neg).exists_last_level_before
-    (neg_le_neg hab) (by simpa using hb) (by simpa using ha)
-  exact ⟨-t, ⟨by linarith [ht.2], by linarith [ht.1]⟩, by simpa using he, fun u hu => by
-    simpa using hafter (-u) ⟨by linarith [hu.2], neg_le_neg hu.1⟩⟩
-
 private noncomputable def cutWindow (δ : Fin G.edges.length → ℝ) (v : ℕ)
     (e : Fin G.edges.length) : Set ℝ :=
   Icc (if G.edgeEndpoint e false = v then δ e else 0)
@@ -246,7 +238,7 @@ theorem IsEmbedding.exists_diskCuts_within {D : ContinuousDrawing G} (h : D.IsEm
       dist ((D.route e).extend s) (D.vertex (last e)) = radius (last e) ∧
       ∀ t ∈ Ico (1 - δ e) s, radius (last e) < dist ((D.route e).extend t) (D.vertex (last e)) := by
     obtain ⟨s, hs, he, hout⟩ :=
-      exists_first_level_after ((D.route e).continuous_extend.dist continuous_const)
+      ((D.route e).continuous_extend.dist continuous_const).exists_first_level_after
       (by linarith [hδlow e] : 1 - δ e ≤ 1)
       (hmiddle e _ ⟨by linarith [hδhigh e], le_rfl⟩ _ (hlast e))
       (by simpa only [Path.extend_one, last, dist_self] using (hpos _ (hlast e)).le)

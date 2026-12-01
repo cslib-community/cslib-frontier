@@ -144,16 +144,9 @@ private theorem listBackwardArcs_sup {V : Type*} [DecidableEq V]
 private theorem isMatched_sup_singleArc_of_ne {V : Type*}
     {M : _root_.Digraph V} {u v x : V} (hxu : x ≠ u) (hxv : x ≠ v) :
     MorseDigraph.IsMatched (M ⊔ singleArc u v) x ↔ MorseDigraph.IsMatched M x := by
-  simp only [MorseDigraph.isMatched_iff, Digraph.sup_adj, singleArc_adj]
-  constructor
-  · rintro (⟨w, hw | ⟨rfl, rfl⟩⟩ | ⟨z, hz | ⟨rfl, rfl⟩⟩)
-    · exact Or.inl ⟨w, hw⟩
-    · exact (hxu rfl).elim
-    · exact Or.inr ⟨z, hz⟩
-    · exact (hxv rfl).elim
-  · rintro (⟨w, hw⟩ | ⟨z, hz⟩)
-    · exact Or.inl ⟨w, Or.inl hw⟩
-    · exact Or.inr ⟨z, Or.inl hz⟩
+  refine MorseDigraph.isMatched_sup.trans (or_iff_left ?_)
+  rintro (⟨w, hw⟩ | ⟨z, hz⟩)
+  exacts [hxu hw.1, hxv hz.2]
 
 private theorem listBackwardArcs_sublist_eq {V : Type*} [DecidableEq V]
     {t : EdgeNiceTree V} (ht : DigraphValid t) {π₁ π₂ : List V}
@@ -227,18 +220,10 @@ private theorem rfmoCost_join_eq {V : Type*} [DecidableEq V] (ω : V → ℝ)
       (z : V), z ∈ t₁.subtreeVerts \ t₁.bag →
       (MorseDigraph.IsUnmatched (M₁ ⊔ M₂) z ↔ MorseDigraph.IsUnmatched M₁ z) := by
     intro t₁ t₂ ht₂ hd M₁ M₂ hM₂ z hz
-    have hz_not : z ∉ t₂.subtreeVerts := Finset.disjoint_left.mp hd hz
-    simp only [MorseDigraph.isUnmatched_iff_not_isMatched, MorseDigraph.isMatched_iff,
-      Digraph.sup_adj]
-    refine not_congr ⟨?_, ?_⟩
-    · rintro (⟨w, hw₁ | hw₂⟩ | ⟨w, hw₁ | hw₂⟩)
-      · exact Or.inl ⟨w, hw₁⟩
-      · exact (hz_not (ht₂.adj_mem_subtreeVerts (hM₂ hw₂)).1).elim
-      · exact Or.inr ⟨w, hw₁⟩
-      · exact (hz_not (ht₂.adj_mem_subtreeVerts (hM₂ hw₂)).2.1).elim
-    · rintro (⟨w, hw⟩ | ⟨w, hw⟩)
-      · exact Or.inl ⟨w, Or.inl hw⟩
-      · exact Or.inr ⟨w, Or.inl hw⟩
+    refine not_congr (MorseDigraph.isMatched_sup.trans (or_iff_left fun hm => ?_))
+    obtain ⟨a, b, hab, rfl | rfl⟩ := MorseDigraph.isMatched_iff_exists_adj.mp hm
+    exacts [Finset.disjoint_left.mp hd hz (ht₂.adj_mem_subtreeVerts (hM₂ hab)).1,
+      Finset.disjoint_left.mp hd hz (ht₂.adj_mem_subtreeVerts (hM₂ hab)).2.1]
   simp only [rfmoCost_eq_sum, hsdiff_union, Finset.filter_union, hback_sup]
   rw [Finset.sum_union (hsdiff_disj.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _))]
   congr 1
@@ -246,10 +231,7 @@ private theorem rfmoCost_join_eq {V : Type*} [DecidableEq V] (ω : V → ℝ)
     exact (hside hr hdisj (M₂ := listBackwardArcs (processedGraph r) π_r)
       (fun _ _ h => h.1) z hz).symm
   · refine Finset.sum_congr (Finset.filter_congr fun z hz => ?_) fun _ _ => rfl
-    have hcomm : listBackwardArcs (processedGraph l) π_l ⊔ listBackwardArcs (processedGraph r) π_r =
-        listBackwardArcs (processedGraph r) π_r ⊔ listBackwardArcs (processedGraph l) π_l :=
-      sup_comm _ _
-    rw [hcomm]
+    rw [sup_comm]
     exact (hside hl hdisj_R (M₂ := listBackwardArcs (processedGraph l) π_l)
       (fun _ _ h => h.1) z hz).symm
 
@@ -479,27 +461,24 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
         have hmatch_s : MorseDigraph.IsArcMatching (processedGraph c)
             (listBackwardArcs (processedGraph c) π) :=
           isArcMatching_of_le hmatch_t (fun _ _ h => h.1) (fun _ _ h => Or.inl h)
-        have hu_unm : ¬ MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) u := by
-          rintro (⟨w, hw⟩ | ⟨z, hz⟩)
-          · have hveq : w = v := hmatch_t.out_unique (Or.inl hw) (Or.inr ⟨rfl, rfl⟩)
-            exact hnot_adj (hveq ▸ hw.1)
-          · exact hmatch_t.no_consecutive (Or.inl hz) (Or.inr ⟨rfl, rfl⟩)
-        have hv_unm : ¬ MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) v := by
-          rintro (⟨w, hw⟩ | ⟨z, hz⟩)
-          · exact hmatch_t.no_consecutive (Or.inr ⟨rfl, rfl⟩) (Or.inl hw)
-          · have hueq : z = u := hmatch_t.in_unique (Or.inl hz) (Or.inr ⟨rfl, rfl⟩)
-            exact hnot_adj (hueq ▸ hz.1)
+        -- An arc of the child at `u` or `v` would coincide with the new arc `(u, v)`.
+        have hunm : ∀ x, (x = u ∨ x = v) →
+            ¬ MorseDigraph.IsMatched (listBackwardArcs (processedGraph c) π) x := by
+          intro x hx hm
+          obtain ⟨a, b, hab, hxab⟩ := MorseDigraph.isMatched_iff_exists_adj.mp hm
+          obtain ⟨rfl, rfl⟩ := hmatch_t.eq_of_adj (Or.inl hab) (Or.inr ⟨rfl, rfl⟩) hxab hx
+          exact hnot_adj hab.1
         have hcons_s : IsConsistentRFMO c.subtreeVerts (processedGraph c) c.bag g
             ((U.erase u).erase v) π := by
           refine ⟨⟨hvo, hmatch_s⟩, hfil, fun x hx => ?_⟩
           by_cases hxu : x = u
           · subst hxu
             simp only [Finset.mem_erase, ne_eq, not_true_eq_false, false_and, and_false, false_iff]
-            exact hu_unm
+            exact hunm _ (Or.inl rfl)
           by_cases hxv : x = v
           · subst hxv
             simp only [Finset.mem_erase, ne_eq, not_true_eq_false, false_and, false_iff]
-            exact hv_unm
+            exact hunm _ (Or.inr rfl)
           have hxU_iff : x ∈ (U.erase u).erase v ↔ x ∈ U := by simp [hxu, hxv]
           rw [hxU_iff, hmask_t x hx]
           exact isMatched_sup_singleArc_of_ne hxu hxv
@@ -518,26 +497,14 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
             ((processedGraph c) ⊔ singleArc u v) c.bag g U π := by
           refine ⟨⟨hvo, ?_⟩, hfil, fun x hx => ?_⟩
           · rw [hback_add hvo hfil]
-            refine
-              { le := sup_le (hmatch_s.le.trans le_sup_left) le_sup_right
-                out_unique := fun a b₁ b₂ h₁ h₂ => ?_
-                in_unique := fun a₁ a₂ b h₁ h₂ => ?_
-                no_consecutive := fun a b d h₁ h₂ => ?_ }
-            · rcases h₁ with h₁' | ⟨h₁a, h₁b⟩ <;> rcases h₂ with h₂' | ⟨h₂a, h₂b⟩
-              · exact hmatch_s.out_unique h₁' h₂'
-              · subst h₂a h₂b; exact (hu_unm (Or.inl ⟨b₁, h₁'⟩)).elim
-              · subst h₁a h₁b; exact (hu_unm (Or.inl ⟨b₂, h₂'⟩)).elim
-              · exact h₁b.trans h₂b.symm
-            · rcases h₁ with h₁' | ⟨h₁a, h₁b⟩ <;> rcases h₂ with h₂' | ⟨h₂a, h₂b⟩
-              · exact hmatch_s.in_unique h₁' h₂'
-              · subst h₂a h₂b; exact (hv_unm (Or.inr ⟨a₁, h₁'⟩)).elim
-              · subst h₁a h₁b; exact (hv_unm (Or.inr ⟨a₂, h₂'⟩)).elim
-              · exact h₁a.trans h₂a.symm
-            · rcases h₁ with h₁' | ⟨rfl, rfl⟩ <;> rcases h₂ with h₂' | ⟨heq, rfl⟩
-              · exact hmatch_s.no_consecutive h₁' h₂'
-              · subst heq; exact hu_unm (Or.inr ⟨a, h₁'⟩)
-              · exact hv_unm (Or.inl ⟨d, h₂'⟩)
-              · exact hne_uv heq.symm
+            have hsingle : MorseDigraph.IsArcMatching (singleArc u v) (singleArc u v) :=
+              .of_eq_of_adj le_rfl (fun _ h => hne_uv (h.1.symm.trans h.2))
+                fun _ _ _ _ _ h₁ h₂ _ _ => ⟨h₁.1.trans h₂.1.symm, h₁.2.trans h₂.2.symm⟩
+            refine hmatch_s.sup hsingle fun a b c d x hab hcd hx₁ hx₂ => ?_
+            obtain ⟨rfl, rfl⟩ := hcd
+            have hm := MorseDigraph.isMatched_iff_exists_adj.mpr ⟨a, b, hab, hx₁⟩
+            rcases hx₂ with rfl | rfl
+            exacts [(hu_unm hm).elim, (hv_unm hm).elim]
           · rw [hback_add hvo hfil]
             by_cases hxu : x = u
             · subst hxu
@@ -707,6 +674,52 @@ private theorem dpTable_eq_rfmoOpt_forget (ω : V → ℝ) (v : V) (c : EdgeNice
       refine (rfmoOpt_le_of_consistent hcons_p).trans ?_
       rw [hcost]
 
+/-- Membership in `bagInternalMatched G X g`, read off any order `π` restricting to `g` on `X`:
+`x` is an endpoint of a backward arc of `G` inside `X`. -/
+private theorem mem_bagInternalMatched_iff {G : _root_.Digraph V} {X : Finset V} {g π : List V}
+    (hg : IsVertexOrder X g) (hnd : π.Nodup) (hfil : π.filter (· ∈ X) = g) {x : V}
+    (hx : x ∈ X) :
+    x ∈ bagInternalMatched G X g ↔
+      ∃ a ∈ X, ∃ b ∈ X, (listBackwardArcs G π).Adj a b ∧ (x = a ∨ x = b) := by
+  have hlt : ∀ a ∈ X, ∀ b ∈ X, g.idxOf b < g.idxOf a ↔ π.idxOf b < π.idxOf a :=
+    fun a ha b hb => sublist_idxOf_lt_iff (hfil ▸ List.filter_sublist) hnd
+      ((hg.2 b).mpr hb) ((hg.2 a).mpr ha)
+  simp only [bagInternalMatched, Finset.mem_filter, hx, true_and, listBackwardArcs_adj]
+  constructor
+  · rintro ⟨y, hy, ⟨h, hyx⟩ | ⟨h, hxy⟩⟩
+    exacts [⟨x, hx, y, hy, ⟨h, (hlt x hx y hy).mp hyx⟩, Or.inl rfl⟩,
+      ⟨y, hy, x, hx, ⟨h, (hlt y hy x hx).mp hxy⟩, Or.inr rfl⟩]
+  · rintro ⟨a, ha, b, hb, ⟨h, hab⟩, rfl | rfl⟩
+    exacts [⟨b, hb, Or.inl ⟨h, (hlt _ ha b hb).mpr hab⟩⟩,
+      ⟨a, ha, Or.inr ⟨h, (hlt a ha _ hb).mpr hab⟩⟩]
+
+/-- Restricting an order `π` whose backward arcs form an arc matching of `G ≥ processedGraph s` to
+the subtree of `s` gives a consistent R-FMO order on `s` with the same backward arcs of
+`processedGraph s`. -/
+private theorem isConsistentRFMO_filter {s : EdgeNiceTree V} (hs : DigraphValid s)
+    {W : Finset V} {G : _root_.Digraph V} {g π : List V} {U : Finset V}
+    (hvo : IsVertexOrder W π) (hW : s.subtreeVerts ⊆ W) (hle : processedGraph s ≤ G)
+    (hmatch : MorseDigraph.IsArcMatching G (listBackwardArcs G π))
+    (hfil : π.filter (· ∈ s.bag) = g)
+    (hU : ∀ x ∈ s.bag,
+      x ∈ U ↔ MorseDigraph.IsMatched (listBackwardArcs (processedGraph s) π) x) :
+    IsConsistentRFMO s.subtreeVerts (processedGraph s) s.bag g U
+        (π.filter (· ∈ s.subtreeVerts)) ∧
+      listBackwardArcs (processedGraph s) (π.filter (· ∈ s.subtreeVerts)) =
+        listBackwardArcs (processedGraph s) π := by
+  have hvo_s : IsVertexOrder s.subtreeVerts (π.filter (· ∈ s.subtreeVerts)) := by
+    refine ⟨hvo.1.filter _, fun x => ?_⟩
+    rw [List.mem_filter, hvo.2, decide_eq_true_eq]
+    exact ⟨And.right, fun hx => ⟨hW hx, hx⟩⟩
+  have hback := listBackwardArcs_sublist_eq hs List.filter_sublist hvo.1 hvo_s
+  refine ⟨⟨⟨hvo_s, hback ▸ isArcMatching_of_le hmatch (fun _ _ h => h.1)
+    fun _ _ h => ⟨hle h.1, h.2⟩⟩, ?_, hback ▸ hU⟩, hback⟩
+  rw [List.filter_filter, ← hfil]
+  refine List.filter_congr fun x _ => ?_
+  by_cases hx : x ∈ s.bag
+  · simp [hx, s.bag_subset_subtreeVerts hx]
+  · simp [hx]
+
 private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
     (ht : DigraphValid (.join l r))
     (ihL : ∀ {g : List V}, IsVertexOrder l.bag g → ∀ {U : Finset V}, U ⊆ l.bag →
@@ -721,21 +734,18 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
         (EdgeNiceTree.join l r).bag g U := by
   classical
   obtain ⟨hbag_eq, hdisj, hbag_edges, hl_val, hr_val⟩ := ht
+  rw [EdgeNiceTree.bag] at hg hU
   simp only [dpTable, dpJoin, EdgeNiceTree.subtreeVerts,
     processedGraph_join, EdgeNiceTree.bag]
   set MI := bagInternalMatched (processedGraph l) l.bag g
-  have hMI_mem : ∀ {π : List V} (hnd : π.Nodup) (hfil : π.filter (· ∈ l.bag) = g)
-      {x : V} (hx : x ∈ l.bag),
-      x ∈ MI ↔ ∃ y ∈ l.bag,
-        (listBackwardArcs (processedGraph l) π).Adj x y ∨
-        (listBackwardArcs (processedGraph l) π).Adj y x := by
-    intro π hnd hfil x hx
-    have hsub : g.Sublist π := hfil ▸ List.filter_sublist
-    simp only [MI, bagInternalMatched, Finset.mem_filter, hx, true_and, listBackwardArcs_adj]
-    refine exists_congr fun y => and_congr_right fun hy => ?_
-    have hxg : x ∈ g := (hg.2 x).mpr hx
-    have hyg : y ∈ g := (hg.2 y).mpr hy
-    rw [sublist_idxOf_lt_iff hsub hnd hyg hxg, sublist_idxOf_lt_iff hsub hnd hxg hyg]
+  have hMI : ∀ {π : List V}, π.Nodup → π.filter (· ∈ l.bag) = g → ∀ {x : V}, x ∈ l.bag →
+      (x ∈ MI ↔ ∃ a ∈ l.bag, ∃ b ∈ l.bag,
+        (listBackwardArcs (processedGraph l) π).Adj a b ∧ (x = a ∨ x = b)) :=
+    fun hnd hfil _ hx => mem_bagInternalMatched_iff hg hnd hfil hx
+  -- A vertex of both subtrees lies in the common bag.
+  have hin : ∀ y ∈ r.subtreeVerts, y ∈ l.subtreeVerts → y ∈ l.bag := fun y hyR hyL => by
+    by_contra hy
+    exact Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hyL, hy⟩) hyR
   by_cases hMI_sub : MI ⊆ U
   · simp only [hMI_sub, ↓reduceIte]
     have hrew : ((U \ MI).powerset).inf (fun A =>
@@ -753,149 +763,57 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
       rw [ihL hg hUL, ihR (hbag_eq ▸ hg) hUR]
     rw [hrew]
     apply le_antisymm
-    · refine le_rfmoOpt_iff.mpr fun π_t hπ_t => ?_
+    · -- Completeness: split an optimal order on the join into its two children.
+      refine le_rfmoOpt_iff.mpr fun π_t hπ_t => ?_
       obtain ⟨⟨hvo_t, hmatch_t⟩, hfil_t, hmask_t⟩ := hπ_t
-      let π_l := π_t.filter (· ∈ l.subtreeVerts)
-      let π_r := π_t.filter (· ∈ r.subtreeVerts)
-      have hvo_l : IsVertexOrder l.subtreeVerts π_l := by
-        refine ⟨hvo_t.1.filter _, fun x => ?_⟩
-        rw [List.mem_filter, hvo_t.2, Finset.mem_union, decide_eq_true_eq]
-        exact ⟨fun h => h.2, fun hx => ⟨Or.inl hx, hx⟩⟩
-      have hvo_r : IsVertexOrder r.subtreeVerts π_r := by
-        refine ⟨hvo_t.1.filter _, fun x => ?_⟩
-        rw [List.mem_filter, hvo_t.2, Finset.mem_union, decide_eq_true_eq]
-        exact ⟨fun h => h.2, fun hx => ⟨Or.inr hx, hx⟩⟩
-      have hback_l_eq : listBackwardArcs (processedGraph l) π_l =
-          listBackwardArcs (processedGraph l) π_t :=
-        listBackwardArcs_sublist_eq hl_val List.filter_sublist hvo_t.1 hvo_l
-      have hback_r_eq : listBackwardArcs (processedGraph r) π_r =
-          listBackwardArcs (processedGraph r) π_t :=
-        listBackwardArcs_sublist_eq hr_val List.filter_sublist hvo_t.1 hvo_r
-      have hback_l : ∀ a b, (listBackwardArcs (processedGraph l) π_l).Adj a b ↔
-          (listBackwardArcs (processedGraph l) π_t).Adj a b := fun a b => by
-        rw [hback_l_eq]
-      have hback_r : ∀ a b, (listBackwardArcs (processedGraph r) π_r).Adj a b ↔
-          (listBackwardArcs (processedGraph r) π_t).Adj a b := fun a b => by
-        rw [hback_r_eq]
-      have hfil_l : π_l.filter (· ∈ l.bag) = g := by
-        dsimp only [π_l]
-        rw [List.filter_filter, ← hfil_t]
-        refine List.filter_congr fun x _ => ?_
-        by_cases hx : x ∈ l.bag
-        · simp [hx, l.bag_subset_subtreeVerts hx]
-        · simp [hx]
-      have hfil_r : π_r.filter (· ∈ r.bag) = g := by
-        dsimp only [π_r]
-        rw [List.filter_filter, ← hbag_eq, ← hfil_t]
-        refine List.filter_congr fun x _ => ?_
-        by_cases hx : x ∈ l.bag
-        · have hxR : x ∈ r.subtreeVerts := r.bag_subset_subtreeVerts (hbag_eq ▸ hx)
-          simp [hx, hxR]
-        · simp [hx]
-      have hsub_l : listBackwardArcs (processedGraph l) π_l ≤
-          listBackwardArcs ((processedGraph l) ⊔ (processedGraph r)) π_t :=
-        fun a b h => ⟨Or.inl ((hback_l a b).mp h).1, ((hback_l a b).mp h).2⟩
-      have hsub_r : listBackwardArcs (processedGraph r) π_r ≤
-          listBackwardArcs ((processedGraph l) ⊔ (processedGraph r)) π_t :=
-        fun a b h => ⟨Or.inr ((hback_r a b).mp h).1, ((hback_r a b).mp h).2⟩
-      have hmatch_l : MorseDigraph.IsArcMatching (processedGraph l)
-          (listBackwardArcs (processedGraph l) π_l) :=
-        isArcMatching_of_le hmatch_t (fun _ _ h => h.1) hsub_l
-      have hmatch_r : MorseDigraph.IsArcMatching (processedGraph r)
-          (listBackwardArcs (processedGraph r) π_r) :=
-        isArcMatching_of_le hmatch_t (fun _ _ h => h.1) hsub_r
-      let U_l := l.bag.filter fun x =>
-        MorseDigraph.IsMatched (listBackwardArcs (processedGraph l) π_l) x
-      let A := U_l \ MI
-      have hA_sub : A ⊆ U \ MI := by
+      simp only [listBackwardArcs_sup, MorseDigraph.isMatched_sup] at hmask_t
+      set M_l := listBackwardArcs (processedGraph l) π_t
+      set M_r := listBackwardArcs (processedGraph r) π_t
+      have hMI_l : ∀ x ∈ MI, MorseDigraph.IsMatched M_l x := fun x hx => by
+        obtain ⟨a, _, b, _, h, hxab⟩ :=
+          (hMI hvo_t.1 hfil_t (bagInternalMatched_subset _ _ _ hx)).mp hx
+        exact MorseDigraph.isMatched_iff_exists_adj.mpr ⟨a, b, h, hxab⟩
+      have hMI_r : ∀ x ∈ MI, MorseDigraph.IsMatched M_r x := fun x hx => by
+        obtain ⟨a, ha, b, hb, h, hxab⟩ :=
+          (hMI hvo_t.1 hfil_t (bagInternalMatched_subset _ _ _ hx)).mp hx
+        exact MorseDigraph.isMatched_iff_exists_adj.mpr
+          ⟨a, b, ⟨(hbag_edges a ha b hb).mp h.1, h.2⟩, hxab⟩
+      -- A bag vertex matched on both sides is matched by one arc inside the bag.
+      have hboth : ∀ x ∈ l.bag, MorseDigraph.IsMatched M_l x → MorseDigraph.IsMatched M_r x →
+          x ∈ MI := by
+        intro x hx hl hr
+        obtain ⟨a, b, hab, hxab⟩ := MorseDigraph.isMatched_iff_exists_adj.mp hl
+        obtain ⟨c, d, hcd, hxcd⟩ := MorseDigraph.isMatched_iff_exists_adj.mp hr
+        obtain ⟨rfl, rfl⟩ :=
+          hmatch_t.eq_of_adj ⟨Or.inl hab.1, hab.2⟩ ⟨Or.inr hcd.1, hcd.2⟩ hxab hxcd
+        obtain ⟨haL, hbL, _⟩ := hl_val.adj_mem_subtreeVerts hab.1
+        obtain ⟨haR, hbR, _⟩ := hr_val.adj_mem_subtreeVerts hcd.1
+        exact (hMI hvo_t.1 hfil_t hx).mpr ⟨a, hin a haR haL, b, hin b hbR hbL, hab, hxab⟩
+      let A := (U \ MI).filter (MorseDigraph.IsMatched M_l)
+      have hU_l : ∀ x ∈ l.bag, x ∈ MI ∪ A ↔ MorseDigraph.IsMatched M_l x := by
         intro x hx
-        obtain ⟨hxUl, hxnotMI⟩ := Finset.mem_sdiff.mp hx
-        obtain ⟨hxbag, hxmat_l⟩ := Finset.mem_filter.mp hxUl
-        refine Finset.mem_sdiff.mpr ⟨(hmask_t x hxbag).mpr ?_, hxnotMI⟩
-        rcases hxmat_l with ⟨y, hxy⟩ | ⟨y, hyx⟩
-        · exact Or.inl ⟨y, hsub_l hxy⟩
-        · exact Or.inr ⟨y, hsub_l hyx⟩
-      have hMI_sub_Ul : MI ⊆ U_l := by
-        intro x hxMI
-        have hxbag : x ∈ l.bag := bagInternalMatched_subset _ _ _ hxMI
-        obtain ⟨y, _, hxy | hyx⟩ := (hMI_mem hvo_t.1 hfil_t hxbag).mp hxMI
-        · exact Finset.mem_filter.mpr ⟨hxbag, Or.inl ⟨y, (hback_l x y).mpr hxy⟩⟩
-        · exact Finset.mem_filter.mpr ⟨hxbag, Or.inr ⟨y, (hback_l y x).mpr hyx⟩⟩
-      have hUl_eq : MI ∪ A = U_l := Finset.union_sdiff_of_subset hMI_sub_Ul
-      have hUr_iff : ∀ x ∈ r.bag, x ∈ MI ∪ ((U \ MI) \ A) ↔
-          MorseDigraph.IsMatched (listBackwardArcs (processedGraph r) π_r) x := by
-        intro x hxRbag
-        have hxbag : x ∈ l.bag := hbag_eq.symm ▸ hxRbag
-        by_cases hxMI : x ∈ MI
-        · simp only [Finset.mem_union, hxMI, true_or, true_iff]
-          obtain ⟨y, hybag, hxy | hyx⟩ := (hMI_mem hvo_t.1 hfil_t hxbag).mp hxMI
-          · exact Or.inl ⟨y, (hback_r x y).mpr ⟨(hbag_edges x hxbag y hybag).mp hxy.1, hxy.2⟩⟩
-          · exact Or.inr ⟨y, (hback_r y x).mpr ⟨(hbag_edges y hybag x hxbag).mp hyx.1, hyx.2⟩⟩
-        · simp only [Finset.mem_union, hxMI, false_or, Finset.mem_sdiff, A, U_l,
-            Finset.mem_filter, hxbag, true_and, not_false_eq_true, and_true]
-          constructor
-          · rintro ⟨hxU, hnot_l⟩
-            have hxmat_t := (hmask_t x hxbag).mp hxU
-            rcases hxmat_t with ⟨y, ⟨hyL | hyR, hlt⟩⟩ | ⟨y, ⟨hyL | hyR, hlt⟩⟩
-            · exact (hnot_l (Or.inl ⟨y, (hback_l x y).mpr ⟨hyL, hlt⟩⟩)).elim
-            · exact Or.inl ⟨y, (hback_r x y).mpr ⟨hyR, hlt⟩⟩
-            · exact (hnot_l (Or.inr ⟨y, (hback_l y x).mpr ⟨hyL, hlt⟩⟩)).elim
-            · exact Or.inr ⟨y, (hback_r y x).mpr ⟨hyR, hlt⟩⟩
-          · intro hxmat_r
-            have hxmat_t : MorseDigraph.IsMatched
-                (listBackwardArcs ((processedGraph l) ⊔ (processedGraph r)) π_t) x := by
-              rcases hxmat_r with ⟨y, hxy⟩ | ⟨y, hyx⟩
-              · exact Or.inl ⟨y, hsub_r hxy⟩
-              · exact Or.inr ⟨y, hsub_r hyx⟩
-            refine ⟨(hmask_t x hxbag).mpr hxmat_t, fun hxmat_l => ?_⟩
-            have hnot_bag_l : ∀ y, (listBackwardArcs (processedGraph l) π_l).Adj x y ∨
-                (listBackwardArcs (processedGraph l) π_l).Adj y x → y ∈ l.subtreeVerts \ l.bag := by
-              rintro y (hxy | hyx)
-              · have hyW := (hl_val.adj_mem_subtreeVerts hxy.1).2.1
-                exact Finset.mem_sdiff.mpr ⟨hyW, fun hyb =>
-                  hxMI ((hMI_mem hvo_t.1 hfil_t hxbag).mpr
-                    ⟨y, hyb, Or.inl ((hback_l x y).mp hxy)⟩)⟩
-              · have hyW := (hl_val.adj_mem_subtreeVerts hyx.1).1
-                exact Finset.mem_sdiff.mpr ⟨hyW, fun hyb =>
-                  hxMI ((hMI_mem hvo_t.1 hfil_t hxbag).mpr
-                    ⟨y, hyb, Or.inr ((hback_l y x).mp hyx)⟩)⟩
-            have hmem_r : ∀ y, (listBackwardArcs (processedGraph r) π_r).Adj x y ∨
-                (listBackwardArcs (processedGraph r) π_r).Adj y x → y ∈ r.subtreeVerts := by
-              rintro y (hxy | hyx)
-              · exact (hr_val.adj_mem_subtreeVerts hxy.1).2.1
-              · exact (hr_val.adj_mem_subtreeVerts hyx.1).1
-            rcases hxmat_l with ⟨y₁, hy₁⟩ | ⟨y₁, hy₁⟩ <;>
-              rcases hxmat_r with ⟨y₂, hy₂⟩ | ⟨y₂, hy₂⟩
-            · have heq := hmatch_t.out_unique (hsub_l hy₁) (hsub_r hy₂)
-              exact Finset.disjoint_left.mp hdisj (hnot_bag_l y₁ (Or.inl hy₁))
-                (heq ▸ hmem_r y₂ (Or.inl hy₂))
-            · exact hmatch_t.no_consecutive (hsub_r hy₂) (hsub_l hy₁)
-            · exact hmatch_t.no_consecutive (hsub_l hy₁) (hsub_r hy₂)
-            · have heq := hmatch_t.in_unique (hsub_l hy₁) (hsub_r hy₂)
-              exact Finset.disjoint_left.mp hdisj (hnot_bag_l y₁ (Or.inr hy₁))
-                (heq ▸ hmem_r y₂ (Or.inr hy₂))
-      have hcons_l : IsConsistentRFMO l.subtreeVerts (processedGraph l) l.bag g (MI ∪ A) π_l := by
-        refine ⟨⟨hvo_l, hmatch_l⟩, hfil_l, fun x hx => ?_⟩
-        rw [hUl_eq]
-        simp [U_l, hx]
-      have hcons_r : IsConsistentRFMO r.subtreeVerts (processedGraph r) r.bag g
-          (MI ∪ ((U \ MI) \ A)) π_r :=
-        ⟨⟨hvo_r, hmatch_r⟩, hfil_r, hUr_iff⟩
-      have hcost_sum : rfmoCost ω l.subtreeVerts l.bag (processedGraph l) π_l +
-          rfmoCost ω r.subtreeVerts r.bag (processedGraph r) π_r =
-          rfmoCost ω (l.subtreeVerts ∪ r.subtreeVerts) l.bag
-            ((processedGraph l) ⊔ (processedGraph r)) π_t :=
-        rfmoCost_join_eq ω hl_val hr_val hbag_eq hdisj hback_l_eq hback_r_eq
+        have := hmask_t x hx
+        have := hMI_l x
+        simp only [A, Finset.mem_union, Finset.mem_filter, Finset.mem_sdiff]
+        grind
+      have hU_r : ∀ x ∈ r.bag, x ∈ MI ∪ ((U \ MI) \ A) ↔ MorseDigraph.IsMatched M_r x := by
+        intro x hx
+        rw [← hbag_eq] at hx
+        have := hmask_t x hx
+        have := hMI_r x
+        have := hboth x hx
+        simp only [A, Finset.mem_union, Finset.mem_filter, Finset.mem_sdiff]
+        grind
+      obtain ⟨hcons_l, hback_l⟩ := isConsistentRFMO_filter hl_val hvo_t
+        Finset.subset_union_left le_sup_left hmatch_t hfil_t hU_l
+      obtain ⟨hcons_r, hback_r⟩ := isConsistentRFMO_filter hr_val hvo_t
+        Finset.subset_union_right le_sup_right hmatch_t (hbag_eq ▸ hfil_t) hU_r
+      have hA_sub : A ⊆ U \ MI := Finset.filter_subset _ _
       refine (Finset.inf_le (Finset.mem_powerset.mpr hA_sub)).trans ?_
-      have h1 : rfmoOpt l.subtreeVerts (processedGraph l) ω l.bag g (MI ∪ A) ≤
-          (rfmoCost ω l.subtreeVerts l.bag (processedGraph l) π_l : WithTop ℝ) :=
-        rfmoOpt_le_of_consistent hcons_l
-      have h2 : rfmoOpt r.subtreeVerts (processedGraph r) ω r.bag g (MI ∪ ((U \ MI) \ A)) ≤
-          (rfmoCost ω r.subtreeVerts r.bag (processedGraph r) π_r : WithTop ℝ) :=
-        rfmoOpt_le_of_consistent hcons_r
-      refine (add_le_add h1 h2).trans ?_
-      rw [← WithTop.coe_add, hcost_sum]
-    · -- Soundness
+      refine (add_le_add (rfmoOpt_le_of_consistent hcons_l)
+        (rfmoOpt_le_of_consistent hcons_r)).trans ?_
+      rw [← WithTop.coe_add, rfmoCost_join_eq ω hl_val hr_val hbag_eq hdisj hback_l hback_r]
+    · -- Soundness: merge optimal orders of the two children along the bag.
       refine Finset.le_inf fun A hA => ?_
       have hA_sub : A ⊆ U \ MI := Finset.mem_powerset.mp hA
       by_cases htopL : rfmoOpt l.subtreeVerts (processedGraph l) ω l.bag g (MI ∪ A) = ⊤
@@ -908,156 +826,53 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
       rw [hmin_l, hmin_r]
       obtain ⟨⟨hvo_l, hmatch_l⟩, hfil_l, hmask_l⟩ := hcons_l
       obtain ⟨⟨hvo_r, hmatch_r⟩, hfil_r, hmask_r⟩ := hcons_r
-      have hfil_r' : π_r.filter (· ∈ l.bag) = g := hbag_eq ▸ hfil_r
-      rw [EdgeNiceTree.bag] at hg
       obtain ⟨hvo_t, hsub_l, hsub_r, hfil_t⟩ :=
-        mergeAlongBoundary_props hdisj hg hvo_l hvo_r hfil_l hfil_r'
-      let π_t := mergeAlongBoundary l.bag g π_l π_r
-      have hback_l : listBackwardArcs (processedGraph l) π_t =
-          listBackwardArcs (processedGraph l) π_l :=
-        (listBackwardArcs_sublist_eq hl_val hsub_l hvo_t.1 hvo_l).symm
-      have hback_r : listBackwardArcs (processedGraph r) π_t =
-          listBackwardArcs (processedGraph r) π_r :=
-        (listBackwardArcs_sublist_eq hr_val hsub_r hvo_t.1 hvo_r).symm
-      have hback_t : listBackwardArcs ((processedGraph l) ⊔ (processedGraph r)) π_t =
-          listBackwardArcs (processedGraph l) π_l ⊔ listBackwardArcs (processedGraph r) π_r := by
-        rw [listBackwardArcs_sup, hback_l, hback_r]
-      have hboth_bag : ∀ a ∈ l.bag, ∀ b ∈ l.bag,
-          (listBackwardArcs (processedGraph l) π_l).Adj a b ↔
-            (listBackwardArcs (processedGraph r) π_r).Adj a b := by
-        intro a ha b hb
-        rw [← hback_l, ← hback_r]
-        simp only [listBackwardArcs_adj]
-        exact and_congr_left' (hbag_edges a ha b hb)
-      have hmatch_t : MorseDigraph.IsArcMatching ((processedGraph l) ⊔ (processedGraph r))
-          (listBackwardArcs ((processedGraph l) ⊔ (processedGraph r)) π_t) := by
-        rw [hback_t]
-        have hcross_eq : ∀ {a₁ b₁ a₂ b₂ : V},
-            (listBackwardArcs (processedGraph l) π_l).Adj a₁ b₁ →
-            (listBackwardArcs (processedGraph r) π_r).Adj a₂ b₂ →
-            (a₁ = a₂ ∨ a₁ = b₂ ∨ b₁ = a₂ ∨ b₁ = b₂) →
-            a₁ = a₂ ∧ b₁ = b₂ := by
-          intro a₁ b₁ a₂ b₂ h₁ h₂ hshare
-          obtain ⟨ha₁W, hb₁W, _⟩ := hl_val.adj_mem_subtreeVerts h₁.1
-          obtain ⟨ha₂W, hb₂W, _⟩ := hr_val.adj_mem_subtreeVerts h₂.1
-          have hmem_bag_of_both : ∀ x, x ∈ l.subtreeVerts → x ∈ r.subtreeVerts → x ∈ l.bag := by
-            intro x hxL hxR
-            by_contra hxnot
-            exact Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hxL, hxnot⟩) hxR
-          obtain ⟨x, hx_eq₁, hx_eq₂, hx_bag⟩ :
-              ∃ x, (x = a₁ ∨ x = b₁) ∧ (x = a₂ ∨ x = b₂) ∧ x ∈ l.bag := by
-            rcases hshare with rfl | rfl | rfl | rfl
-            · exact ⟨a₁, Or.inl rfl, Or.inl rfl, hmem_bag_of_both a₁ ha₁W ha₂W⟩
-            · exact ⟨a₁, Or.inl rfl, Or.inr rfl, hmem_bag_of_both a₁ ha₁W hb₂W⟩
-            · exact ⟨b₁, Or.inr rfl, Or.inl rfl, hmem_bag_of_both b₁ hb₁W ha₂W⟩
-            · exact ⟨b₁, Or.inr rfl, Or.inr rfl, hmem_bag_of_both b₁ hb₁W hb₂W⟩
-          have hxmat_l :
-              MorseDigraph.IsMatched (listBackwardArcs (processedGraph l) π_l) x := by
-            rcases hx_eq₁ with rfl | rfl
-            · exact Or.inl ⟨b₁, h₁⟩
-            · exact Or.inr ⟨a₁, h₁⟩
-          have hxmat_r :
-              MorseDigraph.IsMatched (listBackwardArcs (processedGraph r) π_r) x := by
-            rcases hx_eq₂ with rfl | rfl
-            · exact Or.inl ⟨b₂, h₂⟩
-            · exact Or.inr ⟨a₂, h₂⟩
-          have hx_in_MI : x ∈ MI := by
-            by_contra hxnotMI
-            have hx_MA : x ∈ MI ∪ A := (hmask_l x hx_bag).mpr hxmat_l
-            have hx_A : x ∈ A := (Finset.mem_union.mp hx_MA).resolve_left hxnotMI
-            have hx_MB : x ∈ MI ∪ ((U \ MI) \ A) :=
-              (hmask_r x (hbag_eq ▸ hx_bag)).mpr hxmat_r
-            have hx_sdiff : x ∈ (U \ MI) \ A :=
-              (Finset.mem_union.mp hx_MB).resolve_left hxnotMI
-            exact (Finset.mem_sdiff.mp hx_sdiff).2 hx_A
-          obtain ⟨y, hy_bag, hxy_t | hyx_t⟩ := (hMI_mem hvo_t.1 hfil_t hx_bag).mp hx_in_MI
-          · have hxy_l : (listBackwardArcs (processedGraph l) π_l).Adj x y := by
-              rw [← hback_l]; exact hxy_t
-            have hxy_r : (listBackwardArcs (processedGraph r) π_r).Adj x y :=
-              (hboth_bag x hx_bag y hy_bag).mp hxy_l
-            have heq₁ : a₁ = x ∧ b₁ = y := by
-              rcases hx_eq₁ with rfl | rfl
-              · exact ⟨rfl, hmatch_l.out_unique h₁ hxy_l⟩
-              · exact (hmatch_l.no_consecutive h₁ hxy_l).elim
-            have heq₂ : a₂ = x ∧ b₂ = y := by
-              rcases hx_eq₂ with rfl | rfl
-              · exact ⟨rfl, hmatch_r.out_unique h₂ hxy_r⟩
-              · exact (hmatch_r.no_consecutive h₂ hxy_r).elim
-            exact ⟨heq₁.1.trans heq₂.1.symm, heq₁.2.trans heq₂.2.symm⟩
-          · have hyx_l : (listBackwardArcs (processedGraph l) π_l).Adj y x := by
-              rw [← hback_l]; exact hyx_t
-            have hyx_r : (listBackwardArcs (processedGraph r) π_r).Adj y x :=
-              (hboth_bag y hy_bag x hx_bag).mp hyx_l
-            have heq₁ : a₁ = y ∧ b₁ = x := by
-              rcases hx_eq₁ with rfl | rfl
-              · exact (hmatch_l.no_consecutive hyx_l h₁).elim
-              · exact ⟨hmatch_l.in_unique h₁ hyx_l, rfl⟩
-            have heq₂ : a₂ = y ∧ b₂ = x := by
-              rcases hx_eq₂ with rfl | rfl
-              · exact (hmatch_r.no_consecutive hyx_r h₂).elim
-              · exact ⟨hmatch_r.in_unique h₂ hyx_r, rfl⟩
-            exact ⟨heq₁.1.trans heq₂.1.symm, heq₁.2.trans heq₂.2.symm⟩
-        refine
-          { le := sup_le (hmatch_l.le.trans le_sup_left) (hmatch_r.le.trans le_sup_right)
-            out_unique := fun a b₁ b₂ h₁ h₂ => ?_
-            in_unique := fun a₁ a₂ b h₁ h₂ => ?_
-            no_consecutive := fun a b d h₁ h₂ => ?_ }
-        · rcases h₁ with h₁ | h₁ <;> rcases h₂ with h₂ | h₂
-          · exact hmatch_l.out_unique h₁ h₂
-          · exact (hcross_eq h₁ h₂ (Or.inl rfl)).2
-          · exact (hcross_eq h₂ h₁ (Or.inl rfl)).2.symm
-          · exact hmatch_r.out_unique h₁ h₂
-        · rcases h₁ with h₁ | h₁ <;> rcases h₂ with h₂ | h₂
-          · exact hmatch_l.in_unique h₁ h₂
-          · exact (hcross_eq h₁ h₂ (Or.inr (Or.inr (Or.inr rfl)))).1
-          · exact (hcross_eq h₂ h₁ (Or.inr (Or.inr (Or.inr rfl)))).1.symm
-          · exact hmatch_r.in_unique h₁ h₂
-        · rcases h₁ with h₁ | h₁ <;> rcases h₂ with h₂ | h₂
-          · exact hmatch_l.no_consecutive h₁ h₂
-          · have heq := hcross_eq h₁ h₂ (Or.inr (Or.inr (Or.inl rfl)))
-            exact hmatch_l.isLoopless a (heq.1 ▸ h₁)
-          · have heq := hcross_eq h₂ h₁ (Or.inr (Or.inl rfl))
-            exact hmatch_r.isLoopless b (heq.1 ▸ h₁)
-          · exact hmatch_r.no_consecutive h₁ h₂
+        mergeAlongBoundary_props hdisj hg hvo_l hvo_r hfil_l (hbag_eq ▸ hfil_r)
+      set π_t := mergeAlongBoundary l.bag g π_l π_r
+      have hback_l := listBackwardArcs_sublist_eq hl_val hsub_l hvo_t.1 hvo_l
+      have hback_r := listBackwardArcs_sublist_eq hr_val hsub_r hvo_t.1 hvo_r
+      rw [hback_l] at hmatch_l hmask_l
+      rw [hback_r] at hmatch_r hmask_r
+      -- Arcs of the two sides sharing an endpoint `x` are the bag arc matching `x ∈ MI`.
+      have hcross : ∀ ⦃a b c d x : V⦄, (listBackwardArcs (processedGraph l) π_t).Adj a b →
+          (listBackwardArcs (processedGraph r) π_t).Adj c d → (x = a ∨ x = b) →
+          (x = c ∨ x = d) → a = c ∧ b = d := by
+        intro a b c d x hab hcd hx₁ hx₂
+        obtain ⟨haL, hbL, _⟩ := hl_val.adj_mem_subtreeVerts hab.1
+        obtain ⟨hcR, hdR, _⟩ := hr_val.adj_mem_subtreeVerts hcd.1
+        have hx : x ∈ l.bag := hin x (by rcases hx₂ with rfl | rfl <;> assumption)
+          (by rcases hx₁ with rfl | rfl <;> assumption)
+        have hxMI : x ∈ MI := by
+          have h₁ := (hmask_l x hx).mpr
+            (MorseDigraph.isMatched_iff_exists_adj.mpr ⟨a, b, hab, hx₁⟩)
+          have h₂ := (hmask_r x (hbag_eq ▸ hx)).mpr
+            (MorseDigraph.isMatched_iff_exists_adj.mpr ⟨c, d, hcd, hx₂⟩)
+          simp only [Finset.mem_union, Finset.mem_sdiff] at h₁ h₂
+          grind
+        obtain ⟨p, hp, q, hq, hpq, hxpq⟩ := (hMI hvo_t.1 hfil_t hx).mp hxMI
+        obtain ⟨rfl, rfl⟩ := hmatch_l.eq_of_adj hab hpq hx₁ hxpq
+        exact (hmatch_r.eq_of_adj hcd ⟨(hbag_edges a hp b hq).mp hpq.1, hpq.2⟩ hx₂
+          hxpq).imp Eq.symm Eq.symm
       have hcons_t : IsConsistentRFMO (l.subtreeVerts ∪ r.subtreeVerts)
           ((processedGraph l) ⊔ (processedGraph r)) l.bag g U π_t := by
-        refine ⟨⟨hvo_t, hmatch_t⟩, hfil_t, fun x hx => ?_⟩
-        rw [hback_t]
-        have hmat_sup : MorseDigraph.IsMatched
-            (listBackwardArcs (processedGraph l) π_l ⊔ listBackwardArcs (processedGraph r) π_r) x ↔
-            MorseDigraph.IsMatched (listBackwardArcs (processedGraph l) π_l) x ∨
-            MorseDigraph.IsMatched (listBackwardArcs (processedGraph r) π_r) x := by
-          simp only [MorseDigraph.isMatched_iff, Digraph.sup_adj, exists_or]
-          tauto
-        rw [hmat_sup, ← hmask_l x hx, ← hmask_r x (hbag_eq ▸ hx)]
-        by_cases hxMI : x ∈ MI
-        · simp [hxMI, hMI_sub hxMI]
-        · constructor
-          · intro hxU
-            have hx_sdiff : x ∈ U \ MI := Finset.mem_sdiff.mpr ⟨hxU, hxMI⟩
-            by_cases hxA : x ∈ A
-            · exact Or.inl (Finset.mem_union_right _ hxA)
-            · exact Or.inr (Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hx_sdiff, hxA⟩))
-          · rintro (hxL | hxR)
-            · exact (Finset.mem_sdiff.mp (hA_sub ((Finset.mem_union.mp hxL).resolve_left hxMI))).1
-            · exact (Finset.mem_sdiff.mp
-                (Finset.mem_sdiff.mp ((Finset.mem_union.mp hxR).resolve_left hxMI)).1).1
-      have hcost_sum : rfmoCost ω (l.subtreeVerts ∪ r.subtreeVerts) l.bag
-          ((processedGraph l) ⊔ (processedGraph r)) π_t =
-          rfmoCost ω l.subtreeVerts l.bag (processedGraph l) π_l +
-          rfmoCost ω r.subtreeVerts r.bag (processedGraph r) π_r :=
-        (rfmoCost_join_eq ω hl_val hr_val hbag_eq hdisj hback_l.symm hback_r.symm).symm
+        rw [IsConsistentRFMO, IsSubgraphFMO, listBackwardArcs_sup]
+        refine ⟨⟨hvo_t, hmatch_l.sup hmatch_r hcross⟩, hfil_t, fun x hx => ?_⟩
+        rw [MorseDigraph.isMatched_sup, ← hmask_l x hx,
+          ← hmask_r x (hbag_eq ▸ hx)]
+        have : x ∈ A → x ∈ U ∧ x ∉ MI := fun h => Finset.mem_sdiff.mp (hA_sub h)
+        have : x ∈ MI → x ∈ U := fun h => hMI_sub h
+        simp only [Finset.mem_union, Finset.mem_sdiff]
+        grind
       refine (rfmoOpt_le_of_consistent hcons_t).trans ?_
-      rw [← WithTop.coe_add, hcost_sum]
+      rw [← WithTop.coe_add, rfmoCost_join_eq ω hl_val hr_val hbag_eq hdisj hback_l hback_r]
   · simp only [hMI_sub, ↓reduceIte]
-    refine (rfmoOpt_eq_top_of_forall_not_consistent fun π_t hπ_t => ?_).symm
+    refine (rfmoOpt_eq_top_of_forall_not_consistent fun π_t hπ_t =>
+      hMI_sub fun x hxMI => ?_).symm
     obtain ⟨⟨hvo_t, _⟩, hfil_t, hmask_t⟩ := hπ_t
-    apply hMI_sub
-    intro x hxMI
-    have hxbag : x ∈ l.bag := bagInternalMatched_subset _ _ _ hxMI
-    obtain ⟨y, _, hxy | hyx⟩ := (hMI_mem hvo_t.1 hfil_t hxbag).mp hxMI
-    · exact (hmask_t x hxbag).mpr (Or.inl ⟨y, Or.inl hxy.1, hxy.2⟩)
-    · exact (hmask_t x hxbag).mpr (Or.inr ⟨y, Or.inl hyx.1, hyx.2⟩)
+    have hx := bagInternalMatched_subset _ _ _ hxMI
+    obtain ⟨a, _, b, _, h, hxab⟩ := (hMI hvo_t.1 hfil_t hx).mp hxMI
+    exact (hmask_t x hx).mpr
+      (MorseDigraph.isMatched_iff_exists_adj.mpr ⟨a, b, ⟨Or.inl h.1, h.2⟩, hxab⟩)
 
 /-- **Main DP Invariant**: for every valid `SimpleGraph.EdgeNiceTree` `t`, every bag ordering `g`
 of `t.bag`, and every subset `U ⊆ t.bag`, the dynamic programming table value `dpTable ω t g U`

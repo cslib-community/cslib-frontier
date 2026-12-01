@@ -419,7 +419,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]; rfl
   have hinv0 : inv { cache := [], recState := .waiting, extracted := none } := fun _ h => by cases h
   exact (c0_runWith_map_fst false outBits κ (Z κ z) _).trans
-    (runWith_map_fst_of_invariant
+    (ProbOracleComp.runWith_map_fst_of_invariant
       (fun q s => (c0Step false outBits κ q s).map (Prod.map id Prod.fst))
       (fun q st => Machine.closeEval (((execMachine fcom.toProtocol
         (roCommitSim saltBits outBits) κ {0}).handle q).run st)) rep inv hpres hstep (Z κ z)
