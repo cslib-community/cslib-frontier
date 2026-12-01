@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.JensenShannon
 public import CslibFrontier.Probability.Product
 import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
@@ -176,23 +177,14 @@ private theorem childν_update (s : Fin k) (send : X s → Bool) (ν₀ ν₁ : 
   · simp only [childν, Function.update_of_ne h, Function.update_of_ne h.symm,
       Function.update_comm h.symm]
 
-/-- One-bit Bhattacharyya gap `1 - ∑_b √(Pr_μ[send = b] Pr_ν[send = b])` of a message `send`. -/
-private noncomputable def bitGap {α : Type*} (μ ν : PMF α) (send : α → Bool) : ℝ :=
-  1 - Real.sqrt (branchProb μ send false * branchProb ν send false) -
-    Real.sqrt (branchProb μ send true * branchProb ν send true)
-
-private theorem bitGap_self {α : Type*} (μ : PMF α) (send : α → Bool) : bitGap μ μ send = 0 := by
-  rw [bitGap, Real.sqrt_mul_self (branchProb_nonneg _ _ _),
-    Real.sqrt_mul_self (branchProb_nonneg _ _ _), ← branchProb_false_add_true μ send]
-  ring
-
-private theorem bitGap_nonneg {α : Type*} (μ ν : PMF α) (send : α → Bool) :
-    0 ≤ bitGap μ ν send := by
-  unfold bitGap
-  linarith [sqrt_mul_le_add_div_two (branchProb_nonneg μ send false)
-      (branchProb_nonneg ν send false),
-    sqrt_mul_le_add_div_two (branchProb_nonneg μ send true) (branchProb_nonneg ν send true),
-    branchProb_false_add_true μ send, branchProb_false_add_true ν send]
+/-- The squared Hellinger distance between the laws of a one-bit message `send`, expanded over
+its two values: `1 - ∑_b √(Pr_μ[send = b] Pr_ν[send = b])`. -/
+private theorem hellingerSq_map_bool {α : Type*} (μ ν : PMF α) (send : α → Bool) :
+    hellingerSq (μ.map send) (ν.map send) =
+      1 - Real.sqrt (branchProb μ send false * branchProb ν send false) -
+        Real.sqrt (branchProb μ send true * branchProb ν send true) := by
+  rw [hellingerSq_eq_one_sub_bhattacharyya, bhattacharyya_eq_sum, Fintype.sum_bool]
+  simp only [branchProb]; ring
 
 private theorem sqrt_mul_mul_mul {P Q : ℝ} (hP : 0 ≤ P) (hQ : 0 ≤ Q) (x y : ℝ) :
     Real.sqrt (P * x * (Q * y)) = Real.sqrt (P * Q) * Real.sqrt (x * y) := by
@@ -217,20 +209,21 @@ private theorem bhattacharyya_leafDist_speak (s : Fin k) (send : X s → Bool)
   · rw [leafDist_speak_natAdd, leafDist_speak_natAdd]
     exact sqrt_mul_mul_mul (branchProb_nonneg _ _ _) (branchProb_nonneg _ _ _) _ _
 
-/-- One `speak` step of a weighted Bhattacharyya gap: the root gap splits into the one-bit gap of
-the speaker's message plus the two children's weighted gaps. -/
+/-- One `speak` step of a weighted Bhattacharyya gap: the root gap splits into the squared
+Hellinger distance between the speaker's message laws plus the two children's weighted gaps. -/
 private theorem sqrt_mul_one_sub_bhattacharyya_speak (s : Fin k) (send : X s → Bool)
     (p₀ p₁ : ViewProtocol X Z) (μ ν : ∀ j, PMF (X j)) {P Q : ℝ} (hP : 0 ≤ P) (hQ : 0 ≤ Q) :
     Real.sqrt (P * Q) *
         (1 - bhattacharyya (leafDist (.speak s send p₀ p₁) μ) (leafDist (.speak s send p₀ p₁) ν)) =
-      Real.sqrt (P * Q) * bitGap (μ s) (ν s) send +
+      Real.sqrt (P * Q) * hellingerSq ((μ s).map send) ((ν s).map send) +
         Real.sqrt (P * branchProb (μ s) send false * (Q * branchProb (ν s) send false)) *
           (1 - bhattacharyya (leafDist p₀ (childν s send μ false))
             (leafDist p₀ (childν s send ν false))) +
         Real.sqrt (P * branchProb (μ s) send true * (Q * branchProb (ν s) send true)) *
           (1 - bhattacharyya (leafDist p₁ (childν s send μ true))
             (leafDist p₁ (childν s send ν true))) := by
-  rw [bhattacharyya_leafDist_speak, bitGap, sqrt_mul_mul_mul hP hQ, sqrt_mul_mul_mul hP hQ]
+  rw [bhattacharyya_leafDist_speak, hellingerSq_map_bool, sqrt_mul_mul_mul hP hQ,
+    sqrt_mul_mul_mul hP hQ]
   ring
 
 /-- `P_r = w₁ r * ∏_{j ≠ r} w₀`: the product of `w₀` with coordinate `r` taken from `w₁`. -/
@@ -275,7 +268,7 @@ private theorem prodAt_childW (s : Fin k) (send : X s → Bool) (w₀ w₁ : Fin
 private noncomputable def nodeTerm (x y : ℝ) : ℝ := (x + y) / 2 - Real.sqrt (x * y)
 
 private theorem nodeTerm_nonneg {x y : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) : 0 ≤ nodeTerm x y :=
-  sub_nonneg.2 (sqrt_mul_le_add_div_two hx hy)
+  sub_nonneg.2 (Real.sqrt_mul_le_add_div_two hx hy)
 
 private theorem div_eight_le_nodeTerm {x y : ℝ} (hy : 0 ≤ y) (h : 4 * y ≤ x) :
     x / 8 ≤ nodeTerm x y := by
@@ -286,13 +279,14 @@ private theorem div_eight_le_nodeTerm {x y : ℝ} (hy : 0 ≤ y) (h : 4 * y ≤ 
   nlinarith [Real.sq_sqrt hx, Real.sq_sqrt hy, Real.sqrt_nonneg y]
 
 /-- Splitting both arguments of `nodeTerm` along the two branches of a message adds the weighted
-one-bit gap. -/
+squared Hellinger distance between the message laws. -/
 private theorem nodeTerm_branch {α : Type*} (μ ν : PMF α) (send : α → Bool) {P Q : ℝ}
     (hP : 0 ≤ P) (hQ : 0 ≤ Q) :
     nodeTerm (P * branchProb μ send false) (Q * branchProb ν send false) +
         nodeTerm (P * branchProb μ send true) (Q * branchProb ν send true) =
-      nodeTerm P Q + Real.sqrt (P * Q) * bitGap μ ν send := by
-  rw [nodeTerm, nodeTerm, nodeTerm, bitGap, sqrt_mul_mul_mul hP hQ, sqrt_mul_mul_mul hP hQ]
+      nodeTerm P Q + Real.sqrt (P * Q) * hellingerSq (μ.map send) (ν.map send) := by
+  rw [nodeTerm, nodeTerm, nodeTerm, hellingerSq_map_bool, sqrt_mul_mul_mul hP hQ,
+    sqrt_mul_mul_mul hP hQ]
   linear_combination (P / 2) * branchProb_false_add_true μ send +
     (Q / 2) * branchProb_false_add_true ν send
 
@@ -319,22 +313,24 @@ private theorem treeH_nonneg (p : ViewProtocol X Z) (w₀ w₁ : Fin k → ℝ)
 omit [∀ j, Finite (X j)] in
 /-- Swapping in player `r`'s alternative marginal changes the speaker's message law only for
 `r = s`. -/
-private theorem sum_sqrt_mul_bitGap (s : Fin k) (send : X s → Bool) (w₀ w₁ : Fin k → ℝ)
+private theorem sum_sqrt_mul_hellingerSq_map (s : Fin k) (send : X s → Bool) (w₀ w₁ : Fin k → ℝ)
     (ν₀ ν₁ : ∀ j, PMF (X j)) :
     ∑ r : Fin k, Real.sqrt (prodW w₀ * prodAt w₀ w₁ r) *
-        bitGap (ν₀ s) (Function.update ν₀ r (ν₁ r) s) send =
-      Real.sqrt (prodW w₀ * prodAt w₀ w₁ s) * bitGap (ν₀ s) (ν₁ s) send := by
+        hellingerSq ((ν₀ s).map send) ((Function.update ν₀ r (ν₁ r) s).map send) =
+      Real.sqrt (prodW w₀ * prodAt w₀ w₁ s) *
+        hellingerSq ((ν₀ s).map send) ((ν₁ s).map send) := by
   rw [Finset.sum_eq_single_of_mem s (Finset.mem_univ s) fun r _ hr ↦ by
-    rw [Function.update_of_ne hr.symm, bitGap_self, mul_zero], Function.update_self]
+    rw [Function.update_of_ne hr.symm, hellingerSq_self, mul_zero], Function.update_self]
 
 omit [∀ j, Finite (X j)] in
 private theorem nodeH_childW (s : Fin k) (send : X s → Bool) {w₀ w₁ : Fin k → ℝ}
     (h₀ : ∀ j, 0 ≤ w₀ j) (h₁ : ∀ j, 0 ≤ w₁ j) (ν₀ ν₁ : ∀ j, PMF (X j)) :
     nodeH (childW s send w₀ ν₀ false) (childW s send w₁ ν₁ false) +
         nodeH (childW s send w₀ ν₀ true) (childW s send w₁ ν₁ true) =
-      nodeH w₀ w₁ + Real.sqrt (prodW w₀ * prodAt w₀ w₁ s) * bitGap (ν₀ s) (ν₁ s) send := by
+      nodeH w₀ w₁ + Real.sqrt (prodW w₀ * prodAt w₀ w₁ s) *
+        hellingerSq ((ν₀ s).map send) ((ν₁ s).map send) := by
   unfold nodeH
-  rw [← Finset.sum_add_distrib, ← sum_sqrt_mul_bitGap s send w₀ w₁ ν₀ ν₁,
+  rw [← Finset.sum_add_distrib, ← sum_sqrt_mul_hellingerSq_map s send w₀ w₁ ν₀ ν₁,
     ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun r _ ↦ ?_
   simp only [prodW_childW, prodAt_childW]
@@ -343,13 +339,14 @@ private theorem nodeH_childW (s : Fin k) (send : X s → Bool) {w₀ w₁ : Fin 
 private theorem treeH_speak (s : Fin k) (send : X s → Bool) (p₀ p₁ : ViewProtocol X Z)
     {w₀ w₁ : Fin k → ℝ} (h₀ : ∀ j, 0 ≤ w₀ j) (h₁ : ∀ j, 0 ≤ w₁ j) (ν₀ ν₁ : ∀ j, PMF (X j)) :
     treeH (.speak s send p₀ p₁) w₀ w₁ ν₀ ν₁ =
-      Real.sqrt (prodW w₀ * prodAt w₀ w₁ s) * bitGap (ν₀ s) (ν₁ s) send +
+      Real.sqrt (prodW w₀ * prodAt w₀ w₁ s) *
+          hellingerSq ((ν₀ s).map send) ((ν₁ s).map send) +
         treeH p₀ (childW s send w₀ ν₀ false) (childW s send w₁ ν₁ false)
           (childν s send ν₀ false) (childν s send ν₁ false) +
         treeH p₁ (childW s send w₀ ν₀ true) (childW s send w₁ ν₁ true)
           (childν s send ν₀ true) (childν s send ν₁ true) := by
   unfold treeH
-  rw [← sum_sqrt_mul_bitGap s send w₀ w₁ ν₀ ν₁, ← Finset.sum_add_distrib,
+  rw [← sum_sqrt_mul_hellingerSq_map s send w₀ w₁ ν₀ ν₁, ← Finset.sum_add_distrib,
     ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun r _ ↦ ?_
   simp only [prodW_childW, prodAt_childW, childν_update]
@@ -408,27 +405,26 @@ private theorem stopping_hellinger_aux (M : ℝ) (hM : 1 ≤ M) :
       linarith [mul_le_mul_of_nonneg_left hnode_ge (zero_le_one.trans hM)]
     -- Non-stopped internal node: recurse on both children `p₀` and `p₁`.
     push Not at hS2
-    have hQs : prodW w₀ < 4 * prodAt w₀ w₁ s := by
-      have hpos : 0 < prodW w₀ := by nlinarith [sq_nonneg M]
-      rw [prodW_eq_mul_erase w₀ s] at hpos ⊢
-      rw [prodAt, prodW_update, ← mul_assoc]
-      exact mul_lt_mul_of_pos_right (hS2 s) (pos_of_mul_pos_right hpos (h₀ s))
+    have hQs : prodW w₀ ≤ 4 * prodAt w₀ w₁ s := by
+      rw [prodAt, prodW_update, prodW_eq_mul_erase w₀ s, ← mul_assoc]
+      exact mul_le_mul_of_nonneg_right (hS2 s).le (Finset.prod_nonneg fun j _ ↦ h₀ j)
     -- One-step comparison: `√(P₀ P₁) ≤ 2 M * √(P₀ P_s)` since neither stopping rule fired.
     have hcoeff : Real.sqrt (prodW w₀ * prodW w₁) ≤
         2 * M * Real.sqrt (prodW w₀ * prodAt w₀ w₁ s) :=
       Real.sqrt_le_iff.2 ⟨by positivity, by
         rw [mul_pow, Real.sq_sqrt (mul_nonneg hP₀ (prodAt_nonneg h₀ h₁ s))]
         nlinarith [mul_le_mul_of_nonneg_left hS1.le hP₀,
-          mul_le_mul_of_nonneg_left hQs.le (by positivity : 0 ≤ M ^ 2 * prodW w₀)]⟩
+          mul_le_mul_of_nonneg_left hQs (by positivity : 0 ≤ M ^ 2 * prodW w₀)]⟩
     have ih₀ := stopping_hellinger_aux M hM p₀ _ _ (childW_nonneg s send h₀ ν₀ false)
       (childW_nonneg s send h₁ ν₁ false) (childν s send ν₀ false) (childν s send ν₁ false)
     have ih₁ := stopping_hellinger_aux M hM p₁ _ _ (childW_nonneg s send h₀ ν₀ true)
       (childW_nonneg s send h₁ ν₁ true) (childν s send ν₀ true) (childν s send ν₁ true)
     simp only [prodW_childW] at ih₀ ih₁
-    -- The root gap is `√(P₀ P₁) · bitGap` plus the children's gaps; passing to the children adds
-    -- `Δ = √(P₀ P_s) · bitGap` to `nodeH` and removes it from `treeH`, and `2 M + 8 M ≤ 10 M`.
+    -- With `g = h²` of the speaker's message laws, the root gap is `√(P₀ P₁) · g` plus the
+    -- children's gaps; passing to the children adds `Δ = √(P₀ P_s) · g` to `nodeH` and removes it
+    -- from `treeH`, and `2 M + 8 M ≤ 10 M`.
     rw [sqrt_mul_one_sub_bhattacharyya_speak s send p₀ p₁ ν₀ ν₁ hP₀ hP₁]
-    linear_combination ih₀ + ih₁ + mul_le_mul_of_nonneg_right hcoeff (bitGap_nonneg _ _ send) +
+    linear_combination ih₀ + ih₁ + mul_le_mul_of_nonneg_right hcoeff (hellingerSq_nonneg _ _) +
       8 * M * nodeH_childW s send h₀ h₁ ν₀ ν₁ - 10 * M * treeH_speak s send p₀ p₁ h₀ h₁ ν₀ ν₁ +
       (prodW w₁ / M) * branchProb_false_add_true (ν₁ s) send
 
