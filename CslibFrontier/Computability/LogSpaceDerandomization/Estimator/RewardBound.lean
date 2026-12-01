@@ -276,7 +276,7 @@ theorem seqField_prime (B : HierarchyBase HP) (P L : ℕ) [hP : Fact P.Prime] (l
 
 open Classical in
 /-- The channels of all stages. -/
-theorem seq_channels {B : HierarchyBase HP} {P L : ℕ} [Fact P.Prime] {Hz : Horizon P}
+theorem seq_channels {B : HierarchyBase HP} {P L : ℕ} {Hz : Horizon P}
     (hL : B.Fits Hz L) [∀ l, Fact (seqField B P L l).Prime] (l : ℕ) :
     RetentionChannels (seqMask B (seqField B P L) l) (seqMask B (seqField B P L) l)
       ((16 : ℝ)⁻¹ ^ l) (((side (seqField B P L l) l : ℕ) / (seqField B P L l) : ℝ) ^ 4)

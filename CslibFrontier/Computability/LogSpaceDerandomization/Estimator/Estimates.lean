@@ -173,7 +173,7 @@ inductive LineIx (S : Type)
   | .bin, 0 => insert .tail (K.image .exact)
   | .bin, _ + 1 => insert .tail
       ((K ×ˢ (univ : Finset (Fin (HP.m + 1) × Fin (HP.m + 1)))).image
-        fun q => .copy q.1 q.2.1 q.2.2)
+        fun ⟨k, i, j⟩ => .copy k i j)
   | .copyBin _, _ => insert .neg (insert .tail (K.image .direct ∪ K.image .product))
   | _, _ => insert .tail (K.image .direct ∪ if τ.leftKind.isSome then K.image .product else ∅)
 
