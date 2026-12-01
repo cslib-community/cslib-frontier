@@ -5991,7 +5991,7 @@ Cited alongside [ma94](#ma94) and [papai00](#papai00) (`Svensson1999`) for non-b
 
 Maxim Sviridenko.
 "A Note on Maximizing a Submodular Set Function Subject to a Knapsack Constraint."
-*Operations Research Letters* 32(1), 41–43, 2004. https://doi.org/10.1016/S0167-6377(03)00063-4 . Bibliographic metadata checked via bibliographic/search records on 2026-12-01 UTC; the journal text was not inspected on disk, so no internal theorem or section locator is claimed.
+*Operations Research Letters* 32(1), 41–43, 2004. https://doi.org/10.1016/S0167-6377(03)00062-2 . Bibliographic metadata checked via bibliographic/search records on 2026-12-01 UTC; the journal text was not inspected on disk, so no internal theorem or section locator is claimed.
 Cited (`Sviridenko2004`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/KnapsackGreedy.lean) for partial enumeration (size `≤ 3` seeds) + filtered density greedy (`1 - 1/e` approximation).
 
 <a id="talagrand2010small"></a>

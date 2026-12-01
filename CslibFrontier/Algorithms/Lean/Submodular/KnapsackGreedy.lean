@@ -902,11 +902,11 @@ private theorem modularSum_densityGreedyLoop_le (f : Finset α → β) (w : α �
 
 private theorem scanTripleSeeds_spec (f : Finset α → β) (w : α → β) (B : β) (u : List α)
     {best : Finset α} {bestVal : β} (hbest_sub : best ⊆ u.toFinset)
-    (hbest_feas : modularSum w best ≤ B) (hval : bestVal = f best)
+    (hval : bestVal = f best)
     {Ss : List (Finset α)} (hSs_sub : ∀ S₀ ∈ Ss, S₀ ⊆ u.toFinset)
     (hSs_feas : ∀ S₀ ∈ Ss, modularSum w S₀ ≤ B) :
     (scanTripleSeeds f w B u best bestVal Ss).1 ⊆ u.toFinset ∧
-    modularSum w (scanTripleSeeds f w B u best bestVal Ss).1 ≤ B ∧
+    (modularSum w best ≤ B → modularSum w (scanTripleSeeds f w B u best bestVal Ss).1 ≤ B) ∧
     (scanTripleSeeds f w B u best bestVal Ss).2 = f (scanTripleSeeds f w B u best bestVal Ss).1 ∧
     bestVal ≤ (scanTripleSeeds f w B u best bestVal Ss).2 ∧
     ∀ S₀ ∈ Ss,
@@ -915,7 +915,7 @@ private theorem scanTripleSeeds_spec (f : Finset α → β) (w : α → β) (B :
       f (densityGreedyLoop f w B filt.length S₀ (f S₀) (modularSum w S₀) filt).1 ≤
         (scanTripleSeeds f w B u best bestVal Ss).2 := by
   induction Ss generalizing best bestVal with
-  | nil => exact ⟨hbest_sub, hbest_feas, hval, le_rfl, fun _ h => by cases h⟩
+  | nil => exact ⟨hbest_sub, id, hval, le_rfl, fun _ h => by cases h⟩
   | cons S₀ Ss ih =>
     have hS₀_sub : S₀ ⊆ u.toFinset := hSs_sub S₀ List.mem_cons_self
     have hS₀_feas : modularSum w S₀ ≤ B := hSs_feas S₀ List.mem_cons_self
@@ -941,12 +941,12 @@ private theorem scanTripleSeeds_spec (f : Finset α → β) (w : α → β) (B :
     rw [scanTripleSeeds]
     dsimp only
     split_ifs with hlt
-    · obtain ⟨h1, h2, h3, h4, h5⟩ := ih hp_sub_u hp_feas hp_val hSs_sub' hSs_feas'
-      refine ⟨h1, h2, h3, hlt.le.trans h4, fun S hS => ?_⟩
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := ih hp_sub_u hp_val hSs_sub' hSs_feas'
+      refine ⟨h1, fun _ => h2 hp_feas, h3, hlt.le.trans h4, fun S hS => ?_⟩
       rcases List.mem_cons.mp hS with rfl | hS'
       · exact hp_val ▸ h4
       · exact h5 S hS'
-    · obtain ⟨h1, h2, h3, h4, h5⟩ := ih hbest_sub hbest_feas hval hSs_sub' hSs_feas'
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := ih hbest_sub hval hSs_sub' hSs_feas'
       refine ⟨h1, h2, h3, h4, fun S hS => ?_⟩
       rcases List.mem_cons.mp hS with rfl | hS'
       · exact (hp_val ▸ not_lt.mp hlt).trans h4
@@ -954,12 +954,12 @@ private theorem scanTripleSeeds_spec (f : Finset α → β) (w : α → β) (B :
 
 /-- Shared specification of `sviridenkoGreedy` covering feasibility, `≤ 2`-element subsets, and
 size-`3` greedy extensions. -/
-private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) {B : β} (hB : 0 ≤ B)
+private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) (B : β)
     (xs : List α) :
     let u := xs.eraseDups
     let out := sviridenkoGreedy f w B xs
     out ⊆ xs.toFinset ∧
-    modularSum w out ≤ B ∧
+    (0 ≤ B → modularSum w out ≤ B) ∧
     (∀ S : Finset α, S ⊆ xs.toFinset → S.card ≤ 2 → modularSum w S ≤ B → f S ≤ f out) ∧
     (∀ S₀ : Finset α, S₀ ⊆ xs.toFinset → S₀.card = 3 → modularSum w S₀ ≤ B →
       let cand := (u.filter (· ∉ S₀)).filter (fun x => modularSum w S₀ + w x ≤ B)
@@ -976,7 +976,7 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) {B 
   split_ifs with hempty
   · obtain ⟨hsmall_e, htriples_e⟩ := Bool.and_eq_true_iff.mp hempty
     rw [List.isEmpty_iff] at hsmall_e htriples_e
-    refine ⟨Finset.empty_subset _, by simpa [modularSum] using hB, ?_, ?_⟩
+    refine ⟨Finset.empty_subset _, fun hB => by simpa [modularSum] using hB, ?_, ?_⟩
     · intro S hS_sub hS_card hS_feas
       rcases Nat.le_succ_iff.mp hS_card with hle1 | h2
       · rcases Nat.le_succ_iff.mp hle1 with h0 | h1
@@ -999,14 +999,15 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) {B 
       · rw [heq]; exact Finset.empty_subset _
       · exact (List.mem_append.mp (List.mem_filter.mp hmem).1).elim
           subset_of_mem_subsetsOfCard subset_of_mem_subsetsOfCard
-    have hb1_feas : modularSum w (scanBestSet f ∅ (f ∅) small).1 ≤ B := by
+    have hb1_feas : 0 ≤ B → modularSum w (scanBestSet f ∅ (f ∅) small).1 ≤ B := by
+      intro hB
       rcases List.mem_cons.mp hb1_mem with heq | hmem
       · rw [heq, modularSum_empty]; exact hB
       · exact of_decide_eq_true (List.mem_filter.mp hmem).2
-    obtain ⟨h1, h2, h3, h4, h5⟩ := scanTripleSeeds_spec f w B u hb1_sub hb1_feas hb1_val
+    obtain ⟨h1, h2, h3, h4, h5⟩ := scanTripleSeeds_spec f w B u hb1_sub hb1_val
       (fun S₀ hS₀ => subset_of_mem_subsetsOfCard (List.mem_filter.mp hS₀).1)
       (fun S₀ hS₀ => of_decide_eq_true (List.mem_filter.mp hS₀).2)
-    refine ⟨(hu_sub _).mpr h1, h2, ?_, ?_⟩
+    refine ⟨(hu_sub _).mpr h1, fun hB => h2 (hb1_feas hB), ?_, ?_⟩
     · intro S hS_sub hS_card hS_feas
       rw [← h3]
       refine (hb1_max S ?_).trans h4
@@ -1071,14 +1072,14 @@ theorem modularSum_knapsackGreedy_le (f : Finset α → β) (w : α → β) {B :
         simpa using (List.mem_filter.mp hm).2
 
 /-- The output of `sviridenkoGreedy` is a subset of the ground list `xs`. -/
-theorem sviridenkoGreedy_subset_toFinset (f : Finset α → β) (w : α → β) {B : β} (hB : 0 ≤ B)
-    (xs : List α) : sviridenkoGreedy f w B xs ⊆ xs.toFinset :=
-  (sviridenkoGreedy_spec f w hB xs).1
+theorem sviridenkoGreedy_subset_toFinset (f : Finset α → β) (w : α → β) (B : β) (xs : List α) :
+    sviridenkoGreedy f w B xs ⊆ xs.toFinset :=
+  (sviridenkoGreedy_spec f w B xs).1
 
 /-- The output of `sviridenkoGreedy` satisfies the knapsack budget `modularSum w S ≤ B`. -/
 theorem modularSum_sviridenkoGreedy_le (f : Finset α → β) (w : α → β) {B : β} (hB : 0 ≤ B)
     (xs : List α) : modularSum w (sviridenkoGreedy f w B xs) ≤ B :=
-  (sviridenkoGreedy_spec f w hB xs).2.1
+  (sviridenkoGreedy_spec f w B xs).2.1 hB
 
 end Feasibility
 
@@ -1364,9 +1365,8 @@ theorem one_sub_exp_neg_one_mul_le_sviridenkoGreedy
     (1 - Real.exp (-1)) * f OPT ≤ f (sviridenkoGreedy f w B xs) := by
   have hOPT_nn : 0 ≤ f OPT := nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT
   have hw_opt : ∀ x ∈ OPT, 0 < w x := fun x hx => hw x (List.mem_toFinset.mp (hOPT_sub hx))
-  have hB : 0 ≤ B := (Finset.sum_nonneg fun x hx => (hw_opt x hx).le).trans hOPT_feas
   have hcoef : 1 - Real.exp (-1) ≤ 1 := by linarith [Real.exp_pos (-1)]
-  obtain ⟨_, _, hsmall, htriples⟩ := sviridenkoGreedy_spec f w hB xs
+  obtain ⟨_, _, hsmall, htriples⟩ := sviridenkoGreedy_spec f w B xs
   by_cases hcard : OPT.card ≤ 2
   · have hOPT_le := hsmall OPT hOPT_sub hcard hOPT_feas
     nlinarith
@@ -1485,7 +1485,7 @@ theorem exists_sviridenkoGreedy_beats_knapsackGreedy :
     linarith
   have hsvir : f (sviridenkoGreedy f w 20 [0, 1, 2]) = 20 := by
     have hge : 20 ≤ f (sviridenkoGreedy f w 20 [0, 1, 2]) := by
-      have h := (sviridenkoGreedy_spec f w (B := 20) (by norm_num) [0, 1, 2]).2.2.1
+      have h := (sviridenkoGreedy_spec f w 20 [0, 1, 2]).2.2.1
         {1, 2} (by decide) (by decide) hw_opt
       rwa [hf_opt] at h
     have hle : f (sviridenkoGreedy f w 20 [0, 1, 2]) ≤ 20 := by
