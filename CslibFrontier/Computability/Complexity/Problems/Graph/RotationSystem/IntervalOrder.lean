@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntersectionParity
+public import Mathlib.GroupTheory.Perm.List
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.List.FinRange
 import Mathlib.Dynamics.PeriodicPts.Lemmas
@@ -425,6 +426,43 @@ theorem sourceTail_eq_map_of_semiconj {H : Graph} (s : RotationSystem H)
   rw [s.map_range_eq_cons_sourceTail (e o) id, r.map_range_eq_cons_sourceTail o e,
     List.map_id] at hword
   exact (List.cons.inj hword).2
+
+/-- Reading a vertex cycle through an injective map gives a repetition-free word
+with the same clockwise successor at each dart. -/
+theorem formPerm_map_sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G)
+    {α : Type*} [DecidableEq α] (read : Dart G → α)
+    (hinj : Set.InjOn read {d | d.vertex = o.vertex}) :
+    (read o :: (r.sourceTail o).map read).Nodup ∧
+      ∀ d : Dart G, d.vertex = o.vertex →
+        (read o :: (r.sourceTail o).map read).formPerm (read d) = read (r.rotate d) := by
+  let period := Function.minimalPeriod r.rotate o
+  let orbit := (List.range period).map (fun k => r.rotate^[k] o)
+  have horbit : orbit = o :: r.sourceTail o := by
+    simpa only [id_eq, List.map_id] using r.map_range_eq_cons_sourceTail o id
+  have hmem (d : Dart G) : d ∈ orbit ↔ d.vertex = o.vertex := by
+    rw [horbit, List.mem_cons, r.mem_sourceTail_iff]
+    exact ⟨fun h => h.elim (congrArg Dart.vertex) And.left,
+      fun h => (eq_or_ne d o).elim Or.inl (fun hn => Or.inr ⟨h, hn⟩)⟩
+  let readAt (k : ℕ) := read (r.rotate^[k] o)
+  let word := (List.range period).map readAt
+  have hword : word = read o :: (r.sourceTail o).map read := by
+    exact r.map_range_eq_cons_sourceTail o read
+  have hn : word.Nodup := List.nodup_range.map_on fun i hi j hj he => by
+    have vertex (k : ℕ) (hk : k ∈ List.range period) : (r.rotate^[k] o).vertex = o.vertex :=
+      (hmem _).mp (List.mem_map.mpr ⟨k, hk, rfl⟩)
+    exact (Function.iterate_eq_iterate_iff_of_lt_minimalPeriod
+      (List.mem_range.mp hi) (List.mem_range.mp hj)).mp (hinj (vertex i hi) (vertex j hj) he)
+  rw [← hword]
+  refine ⟨hn, fun d hd => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ((hmem d).mpr hd)
+  have get (j : ℕ) (hj : j < word.length) : word[j] = readAt j := by
+    simp only [word, List.getElem_map, List.getElem_range]
+  have hi' : i < word.length := by
+    simpa only [word, List.length_map, List.length_range] using List.mem_range.mp hi
+  change word.formPerm (readAt i) = _
+  rw [← get i hi', List.formPerm_apply_getElem word hn i hi', get]
+  simp only [word, List.length_map, List.length_range, readAt, period,
+    Function.iterate_mod_minimalPeriod_eq, Function.iterate_succ_apply']
 
 /-- A strict interval based at its rank origin compares the two terminal ranks. -/
 theorem mem_rotationInterval_iff_lt_distance (a b c : Dart G)
