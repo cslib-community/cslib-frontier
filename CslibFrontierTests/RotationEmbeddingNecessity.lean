@@ -6,7 +6,9 @@ Authors: Erik Demaine, OpenAI
 
 module
 
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Correctness
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.EmbeddingNecessity
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexPlacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexTransport
@@ -301,9 +303,11 @@ private theorem small_embedding (k : Fin 4) :
   · exact small_embedding_012 2
   · exact small_embedding_3
 
-example (k : Fin 4) : query (smallInput k) = true :=
-  query_eq_true_of_positioned_frozen_embedding (small_valid k) _ (small_embedding k)
-    (fun _ _ => rfl) (fun _ _ => rfl)
+-- The converse recovers the original prescribed rotation across subdivision and contraction.
+example (k : Fin 4) : Feasible (smallInput k) :=
+  ((query_eq_true_iff_feasible _).mp
+    (query_eq_true_of_positioned_frozen_embedding (small_valid k) _ (small_embedding k)
+      (fun _ _ => rfl) (fun _ _ => rfl))).2
 
 -- Both frozen ends of the original loop and its declared isolated point survive.
 example : ((subdivide (smallInput 0))[0]).frozen = true ∧
@@ -428,6 +432,10 @@ example :
   exact ⟨D, hD, hpos 2 (by decide +kernel), hpos 3 (by decide +kernel), E, hE, hV⟩
 
 private def fixedLoop : FixedRotationInput := ⟨⟨[0], [(0, 0)]⟩, [some [0, 1]]⟩
+
+-- Recovery returns the original indexed ends after contracting the subdivision.
+example : (recover fixedLoop).map RotationCertificate.successor = some [1, 0] := by
+  decide +kernel
 
 private def loopMoves : Moves (frame fixedLoop) :=
   fun e v => decide (e.val = 1 ∧ v.val = 0)
