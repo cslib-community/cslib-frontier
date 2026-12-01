@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.DataStructure.Rope.Balance
 public import CslibFrontier.DataStructure.Rope.WordRAM.Encoding
-import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.Copy
+import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
@@ -18,16 +20,17 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 # Rope traversal on the word RAM
 
 `toListCode` writes `Rope.toList` of a rope stored in memory, as described in
-`Rope.WordRAM.Encoding`, to an output block. It keeps the pending subtrees on an explicit stack.
-A node pushes its right child and then its left child. A leaf copies its elements to the output in
-one pass, so every element is copied once, not once per level.
+`Rope.WordRAM.Encoding`, to an output block. It keeps the pending subtrees on a
+`Cslib.WordRAM.WordStack` of one-word entries. A node pushes its right child and then its left
+child. A leaf copies its elements to the output with `Cslib.WordRAM.ArrayCopy`, so every element is
+copied once, not once per level.
 
-Each node costs `15` instructions, each leaf at most `15` plus `6` per element, and the setup and
-exit `6`. On any encoded rope the bound is `15 * records + 6 * length + 6`, where `records` counts
-the constructors. A subtree at stack position `j` has structural height at most `H - j`, for `H`
-the structural height of the root, so the stack never holds more than `H + 1` addresses. On a
-well-formed rope there are fewer internal nodes than leaves and at most `length` leaves, which
-gives `36 * length + 21`. Writing the rope into memory and loading the three address registers
+Each node costs `21` instructions, each leaf at most `21` plus `7` per element, and the setup and
+exit `11`. On any encoded rope the bound is `21 * records + 7 * length + 11`, where `records`
+counts the constructors. A subtree at stack position `j` has structural height at most `H - j`,
+for `H` the structural height of the root, so the stack never holds more than `H + 1` addresses.
+On a well-formed rope there are fewer internal nodes than leaves and at most `length` leaves, which
+gives `49 * length + 32`. Writing the rope into memory and loading the three address registers
 are not charged.
 
 The records lie below `L`, the stack occupies `[S, S + H + 1)` and the output `[O, O + length)`,
@@ -36,15 +39,15 @@ with `L ≤ S` and `S + H + 1 ≤ O`. Only the stack and the output are written.
 ## Main definitions
 
 * `Rope.WordRAM.records`: the number of records of a rope, one per constructor.
-* `Rope.WordRAM.toListCode`: traversal over `Basis.standard` with twelve registers. The root
+* `Rope.WordRAM.toListCode`: traversal over `Basis.standard` with fifteen registers. The root
   address is in `rCur`, the stack base in `rStack` and the output address in `rOut`.
 
 ## Main results
 
 * `Rope.WordRAM.toListCode_spec`: on any encoded rope, the output block holds `t.toList` after at
-  most `15 * records t + 6 * length + 6` instructions, and memory outside the stack and the output
-  is unchanged.
-* `Rope.WordRAM.toListCode_linear_spec`: on a well-formed rope, at most `36 * length + 21`
+  most `21 * records t + 7 * length + 11` instructions, and memory outside the stack and the
+  output is unchanged.
+* `Rope.WordRAM.toListCode_linear_spec`: on a well-formed rope, at most `49 * length + 32`
   instructions.
 -/
 
@@ -56,142 +59,155 @@ open Cslib.WordRAM
 
 namespace ToListReg
 /-- The record being processed; the root on entry. -/
-@[expose] def rCur : Fin 12 := 0
+@[expose] def rCur : Fin 15 := 0
 /-- The next output address; the start of the output block on entry. -/
-@[expose] def rOut : Fin 12 := 1
+@[expose] def rOut : Fin 15 := 1
 /-- The base of the scratch stack. -/
-@[expose] def rStack : Fin 12 := 2
-/-- The next free stack slot. -/
-private def rSp : Fin 12 := 3
+@[expose] def rStack : Fin 15 := 2
+/-- The number of addresses on the stack. -/
+private def rTop : Fin 15 := 3
 /-- Scratch: a tag. -/
-private def rTag : Fin 12 := 4
+private def rTag : Fin 15 := 4
 /-- Scratch: an address. -/
-private def rTmp : Fin 12 := 5
+private def rTmp : Fin 15 := 5
 /-- Scratch: a length. -/
-private def rLen : Fin 12 := 6
+private def rLen : Fin 15 := 6
 /-- The constant `1`. -/
-private def rOne : Fin 12 := 7
-/-- Scratch: the next element to copy. -/
-private def rSrc : Fin 12 := 8
-/-- Scratch: the end of the leaf being copied. -/
-private def rEnd : Fin 12 := 9
+private def rOne : Fin 15 := 7
+/-- Scratch: the first element of the leaf being copied. -/
+private def rSrc : Fin 15 := 8
+/-- Scratch: the copy index. -/
+private def rIdx : Fin 15 := 9
 /-- Scratch: a word in transit. -/
-private def rVal : Fin 12 := 10
+private def rVal : Fin 15 := 10
+/-- Scratch: the stack cursor. -/
+private def rCursor : Fin 15 := 11
+/-- The constant `1`, the width of a stack entry. -/
+private def rWidth : Fin 15 := 12
+/-- The constant `0`. -/
+private def rZero : Fin 15 := 13
+/-- Scratch: `ArrayCopy`'s constant `1`. -/
+private def rCopyOne : Fin 15 := 14
 end ToListReg
 
 open ToListReg
 
-private def copyLoop : Code .standard 12 := ram[
-  while rSrc < rEnd do [
-    rVal ← *rSrc;
-    *rOut ← rVal;
-    rSrc ← rSrc + rOne;
-    rOut ← rOut + rOne ] ]
+/-- `ArrayCopy`'s seven registers, in order: source, destination, length, index, address, value
+and the constant `1`. -/
+private def copyBank : Fin 7 → Fin 15 := ![rSrc, rOut, rLen, rIdx, rTmp, rVal, rCopyOne]
 
-private def copyLeaf : Code .standard 12 := ram[
+private theorem copyBank_injective : copyBank.Injective := by decide
+
+private def copyLeaf : Code .standard 15 := ram[
   rTmp ← rCur + rOne;
   rLen ← *rTmp;
   rSrc ← rTmp + rOne;
-  rEnd ← rSrc + rLen;
-  ⟪copyLoop⟫ ]
+  ⟪ArrayCopy.program.rename copyBank⟫;
+  rOut ← rOut + rLen ]
 
-private def pushChildren : Code .standard 12 := ram[
+private def pushChildren : Code .standard 15 := ram[
   rTmp ← #4;
   rTmp ← rCur + rTmp;
   rVal ← *rTmp;
-  *rSp ← rVal;
-  rSp ← rSp + rOne;
+  ⟪WordStack.push rStack rTop rCursor rWidth rOne ![rVal]⟫;
   rTmp ← rTmp - rOne;
   rVal ← *rTmp;
-  *rSp ← rVal;
-  rSp ← rSp + rOne ]
+  ⟪WordStack.push rStack rTop rCursor rWidth rOne ![rVal]⟫ ]
 
-private def toListStep : Code .standard 12 := ram[
-  rSp ← rSp - rOne;
-  rCur ← *rSp;
+private def dispatch : Code .standard 15 := ram[
   rTag ← *rCur;
   if rOne < rTag then [ ⟪pushChildren⟫ ] else [
     if rTag = rOne then [ ⟪copyLeaf⟫ ] else [ rTmp ← #0 ] ] ]
 
-private def toListLoop : Code .standard 12 := ram[ while rStack < rSp do [ ⟪toListStep⟫ ] ]
+private def toListStep : Code .standard 15 :=
+  .seq (WordStack.pop rStack rTop rCursor rWidth rOne ![rCur]) dispatch
+
+private def toListLoop : Code .standard 15 := ram[ while rZero < rTop do [ ⟪toListStep⟫ ] ]
 
 /-- Write `Rope.toList` of the rope at `rCur` to the block at `rOut`, using a stack at `rStack`. -/
-def toListCode : Code .standard 12 := ram[
+def toListCode : Code .standard 15 := ram[
+  rZero ← #0;
   rOne ← #1;
-  rSp ← rStack;
-  *rSp ← rCur;
-  rSp ← rSp + rOne;
+  rWidth ← #1;
+  rTop ← #0;
+  rVal ← rCur;
+  ⟪WordStack.push rStack rTop rCursor rWidth rOne ![rVal]⟫;
   ⟪toListLoop⟫ ]
 
-private theorem copyLoop_spec {w L a p : ℕ} {xs : List ℕ} {x : Data 12} (hL : Fits w L)
-    (hp : L ≤ p) (hfit : Fits w (p + xs.length)) (he : Encodes L x.mem a (.leaf xs))
-    (hsrc : x.regs rSrc = a + 2) (hend : x.regs rEnd = a + 2 + xs.length)
-    (hout : x.regs rOut = p) (hone : x.regs rOne = 1) :
-    ∃ y, ExecWithin w copyLoop x y (6 * xs.length + 2) ∧ y.regs rOut = p + xs.length ∧
-      (∀ q (hq : q < xs.length), y.mem (p + q) = xs[q]) ∧
-      (∀ b, b < p ∨ p + xs.length ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rSrc → i ≠ rOut → i ≠ rVal → y.regs i = x.regs i := by
-  obtain ⟨hle, -, -, hxs⟩ := he
-  let P : ℕ → Data 12 → Prop := fun j y =>
-    a + 2 ≤ j ∧ y.regs rEnd = a + 2 + xs.length ∧ y.regs rOut = p + (j - (a + 2)) ∧
-      (∀ q (hq : q < xs.length), q < j - (a + 2) → y.mem (p + q) = xs[q]) ∧
-      (∀ b, b < p ∨ p + (j - (a + 2)) ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rSrc → i ≠ rOut → i ≠ rVal → y.regs i = x.regs i
-  obtain ⟨y, hy, ⟨-, -, hout', hw, hfr, hregs⟩, -⟩ :=
-    ExecWithin.loop_count (index := rSrc) (limit := rEnd) (T := 4) (body := ram[
-      rVal ← *rSrc; *rOut ← rVal; rSrc ← rSrc + rOne; rOut ← rOut + rOne ]) P
-      (N := a + 2 + xs.length) (fun _ h => h.2.1) (by
-        intro y ⟨h2, hE, hO, hw, hfr, hregs⟩ hlt
-        have hone' : y.regs rOne = 1 := (hregs rOne (by decide) (by decide) (by decide)).trans hone
-        set j := y.regs rSrc with hj
-        have hsrcL : j < L := by omega
-        have hread : y.mem j = xs[j - (a + 2)]'(by omega) := by
-          have := hxs (j - (a + 2)) (by omega)
-          rw [show a + 2 + (j - (a + 2)) = j by omega] at this
-          rw [hfr j (.inl (by omega)), this]
-        have f1 : Fits w (j + 1) := hL.of_le (by omega)
-        have f2 : Fits w (p + (j - (a + 2)) + 1) := hfit.of_le (by omega)
-        wram_exec [← hj, hO, hone', hread]
-        refine ⟨⟨by omega, by wram_simp [hE], by wram_simp; omega, ?_, ?_, ?_⟩, by wram_simp⟩
-        · intro q hq hq'
-          simp only [Data.set_mem, Data.write_mem, Function.update_apply]
-          split_ifs with h
-          · congr 1; omega
-          · exact hw q hq (by omega)
-        · intro b hb
-          simp only [Data.set_mem, Data.write_mem, Function.update_apply]
-          rw [ite_eq_right (by omega)]
-          exact hfr b (by omega)
-        · intro i h₁ h₂ h₃
-          simp only [Data.set_regs, Data.write_regs, Function.update_apply, h₁, h₂, h₃,
-            ite_false]
-          exact hregs i h₁ h₂ h₃)
-      (by omega) ⟨by omega, hend, by simp [hout, hsrc], fun q _ h => by rw [hsrc] at h; omega,
-        fun _ _ => rfl, fun _ _ _ _ => rfl⟩
-  refine ⟨y, ?_, ?_, ?_, ?_, hregs⟩
-  · simpa [copyLoop, hsrc, Nat.mul_comm] using hy
-  · simpa using hout'
-  · intro q hq; exact hw q hq (by omega)
-  · intro b hb; exact hfr b (by omega)
-
-private theorem copyLeaf_spec {w L a p : ℕ} {xs : List ℕ} {x : Data 12} (hL : Fits w L)
+private theorem copyLeaf_spec {w L a p : ℕ} {xs : List ℕ} {x : Data 15} (hL : Fits w L)
     (hp : L ≤ p) (hfit : Fits w (p + xs.length)) (he : Encodes L x.mem a (.leaf xs))
     (hcur : x.regs rCur = a) (hout : x.regs rOut = p) (hone : x.regs rOne = 1) :
-    ∃ y, ExecWithin w copyLeaf x y (6 * xs.length + 6) ∧ y.regs rOut = p + xs.length ∧
+    ∃ y, ExecWithin w copyLeaf x y (7 * xs.length + 8) ∧ y.regs rOut = p + xs.length ∧
       (∀ q (hq : q < xs.length), y.mem (p + q) = xs[q]) ∧
       (∀ b, b < p ∨ p + xs.length ≤ b → y.mem b = x.mem b) ∧
-      y.regs rOne = 1 ∧ y.regs rStack = x.regs rStack ∧ y.regs rSp = x.regs rSp := by
-  have he' := he
-  obtain ⟨hle, -, h1, -⟩ := he'
+      ∀ i, i ≠ rTmp → i ≠ rLen → i ≠ rSrc → i ≠ rIdx → i ≠ rVal → i ≠ rOut → i ≠ rCopyOne →
+        y.regs i = x.regs i := by
+  obtain ⟨hle, -, h1, hxs⟩ := he
+  have f1 : Fits w 1 := hL.of_le (by omega)
   have fa1 : Fits w (a + 1) := hL.of_le (by omega)
   have fa2 : Fits w (a + 1 + 1) := hL.of_le (by omega)
-  have fa3 : Fits w (a + 1 + 1 + xs.length) := hL.of_le (by omega)
-  wram_exec [copyLeaf, hcur, hone, h1]
-  wram_call (copyLoop_spec hL hp hfit (x := _) (by wram_simp; exact he)
-    (by wram_simp) (by wram_simp) (by wram_simp [hout]) (by wram_simp [hone]))
-    with y ⟨hout', hw, hfr, hregs⟩
-  refine ⟨by omega, hout', hw, fun b hb => by rw [hfr b hb]; rfl, ?_, ?_, ?_⟩ <;>
-    rw [hregs _ (by decide) (by decide) (by decide)] <;> wram_simp [hone]
+  set x₁ := ((x.set rTmp (a + 1)).set rLen xs.length).set rSrc (a + 1 + 1) with hx₁
+  have hsrc : (x₁.comap copyBank).regs ArrayCopy.src = a + 2 := by
+    change x₁.regs rSrc = _; rw [hx₁]; wram_simp
+  have hdst : (x₁.comap copyBank).regs ArrayCopy.dst = p := by
+    change x₁.regs rOut = _; rw [hx₁]; wram_simp [hout]
+  have hlen : (x₁.comap copyBank).regs ArrayCopy.len = xs.length := by
+    change x₁.regs rLen = _; rw [hx₁]; wram_simp
+  obtain ⟨y, hy, ⟨hmem, -, hdst', hlen'⟩, hfr⟩ := ExecWithin.rename_post copyBank_injective
+    (ArrayCopy.exec (w := w) (x₁.comap copyBank) f1
+      (by rw [hsrc, hlen]; exact hL.of_le (by omega))
+      (by rw [hdst, hlen]; exact hfit) (by rw [hsrc, hlen, hdst]; omega))
+  rw [hlen] at hy
+  have hyl : y.regs rLen = xs.length := hlen'.trans hlen
+  change y.mem = ArrayCopy.copyPrefix x₁.mem _ _ _ at hmem
+  rw [hsrc, hdst, hlen] at hmem
+  have hout' : y.regs rOut = p := hdst'.trans hdst
+  have fo : Fits w (p + xs.length) := hfit
+  unfold copyLeaf
+  wram_exec [hcur, hone, h1]
+  refine WP.of_execWithin hy ?_
+  wram_exec [hout', hyl]
+  refine ⟨by wram_simp, fun q hq => ?_, fun b hb => ?_, fun i h₁ h₂ h₃ h₄ h₅ h₆ h₇ => ?_⟩
+  · change y.mem (p + q) = _
+    rw [hmem, ArrayCopy.copyPrefix_read hq, hx₁]
+    exact hxs q hq
+  · change y.mem b = _
+    rw [hmem, ArrayCopy.copyPrefix_outside (by omega), hx₁]
+    rfl
+  · have hbank : ∀ j, copyBank j ≠ i := by
+      intro j hj; subst hj; fin_cases j <;> simp_all [copyBank]
+    rw [Data.set_regs, Function.update_of_ne h₆, hfr i hbank, hx₁]
+    simp only [Data.set_regs, Function.update_of_ne h₁, Function.update_of_ne h₂,
+      Function.update_of_ne h₃]
+
+/-- Pushing `rVal` onto the one-word stack at `rStack` with `rTop` entries. -/
+private theorem push_spec {w S n : ℕ} {x : Data 15} (hS : x.regs rStack = S)
+    (htop : x.regs rTop = n) (hwidth : x.regs rWidth = 1) (hone : x.regs rOne = 1)
+    (hfit : Fits w (S + n + 1)) :
+    ∃ y, ExecWithin w (WordStack.push rStack rTop rCursor rWidth rOne ![rVal]) x y 4 ∧
+      y.regs rTop = n + 1 ∧ y.mem = Function.update x.mem (S + n) (x.regs rVal) ∧
+      ∀ i, i ≠ rTop → i ≠ rCursor → y.regs i = x.regs i := by
+  obtain ⟨y, hy, htop', hmem, -, hregs⟩ := WordStack.pushWords_exec (k := 1) (w := w)
+    rStack rTop rCursor rWidth rOne ![rVal] x (by decide) (by decide) (by decide)
+    (by intro i; fin_cases i; decide) hS htop hwidth hone (by simpa [Nat.add_assoc] using hfit)
+  refine ⟨y, hy.within, htop', by rw [hmem]; simp [writeWords_succ], fun i h₁ h₂ => hregs i ?_⟩
+  simp only [WordStack.PushLocal]; tauto
+
+/-- Popping the top of the one-word stack at `rStack` into `rCur`. -/
+private theorem pop_spec {w S n : ℕ} {x : Data 15} (hS : x.regs rStack = S)
+    (htop : x.regs rTop = n + 1) (hwidth : x.regs rWidth = 1) (hone : x.regs rOne = 1)
+    (hfit : Fits w (S + n)) :
+    ∃ y, ExecWithin w (WordStack.pop rStack rTop rCursor rWidth rOne ![rCur]) x y 4 ∧
+      y.regs rTop = n ∧ y.mem = x.mem ∧ y.regs rCur = x.mem (S + n) ∧
+      ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rCur → y.regs i = x.regs i := by
+  obtain ⟨y, hy, htop', hmem, hf, hregs⟩ := WordStack.popWords_exec (k := 1) (w := w)
+    rStack rTop rCursor rWidth rOne ![rCur] x (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by intro i; fin_cases i; decide) (by intro i; fin_cases i; decide)
+    (by intro i; fin_cases i; decide) (by intro i j _; fin_cases i; fin_cases j; rfl) hS htop
+    hwidth hone (by simpa using hfit)
+  refine ⟨y, hy.within, htop', hmem, by simpa using hf 0, fun i h₁ h₂ h₃ => hregs i ?_⟩
+  simp only [WordStack.PopLocal, LoadRecordLocal, not_or, not_exists]
+  exact ⟨h₁, h₂, fun j => by fin_cases j; simpa using h₃⟩
 
 /-- The number of records of a rope, one per constructor. -/
 @[expose] def records : Rope ℕ → ℕ
@@ -199,10 +215,12 @@ private theorem copyLeaf_spec {w L a p : ℕ} {xs : List ℕ} {x : Data 12} (hL 
   | .node _ _ l r => records l + records r + 1
 
 /-- The state of the traversal: the stack holds the pending subtrees `st`, bottom first, and
-`done` has been written to the output. The stack pointer is tracked separately. -/
-private structure Inv (L S O H n : ℕ) (x₀ x : Data 12) (st : List (ℕ × Rope ℕ))
+`done` has been written to the output. The stack height `rTop` is tracked separately. -/
+private structure Inv (L S O H n : ℕ) (x₀ x : Data 15) (st : List (ℕ × Rope ℕ))
     (done : List ℕ) : Prop where
   one : x.regs rOne = 1
+  width : x.regs rWidth = 1
+  zero : x.regs rZero = 0
   stack : x.regs rStack = S
   out : x.regs rOut = O + done.length
   enc : ∀ p ∈ st, Encodes L x₀.mem p.1 p.2
@@ -212,11 +230,11 @@ private structure Inv (L S O H n : ℕ) (x₀ x : Data 12) (st : List (ℕ × Ro
   frame : ∀ b, b < S ∨ S + H + 1 ≤ b ∧ b < O ∨ O + n ≤ b → x.mem b = x₀.mem b
   total : done.length + (st.map fun p => p.2.toList.length).sum = n
 
-private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} {x₀ x : Data 12}
+private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} {x₀ x : Data 15}
     {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
     (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x (st ++ [(a, .node m h₀ l r)]) done)
-    (hsp : x.regs rSp = S + st.length) (hcur : x.regs rCur = a) :
-    ∃ y, ExecWithin w pushChildren x y 9 ∧ y.regs rSp = S + st.length + 2 ∧
+    (htop : x.regs rTop = st.length) (hcur : x.regs rCur = a) :
+    ∃ y, ExecWithin w pushChildren x y 13 ∧ y.regs rTop = st.length + 2 ∧
       Inv L S O H n x₀ y (st ++ [(x₀.mem (a + 4), r), (x₀.mem (a + 3), l)]) done := by
   have he : Encodes L x₀.mem a (.node m h₀ l r) := hI.enc (a, .node m h₀ l r) (by simp)
   obtain ⟨hle, -, -, -, hl, hr⟩ := he
@@ -226,14 +244,42 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
   have hfr := hI.frame
   have f4 : Fits w 4 := hfit.of_le (by omega)
   have fa4 : Fits w (a + 4) := hfit.of_le (by omega)
-  have fs1 : Fits w (S + st.length + 1) := hfit.of_le (by omega)
-  have fs2 : Fits w (S + st.length + 1 + 1) := hfit.of_le (by omega)
   have m3 : x.mem (a + 3) = x₀.mem (a + 3) := hfr _ (.inl (by omega))
   have m4 : x.mem (a + 4) = x₀.mem (a + 4) := hfr _ (.inl (by omega))
-  wram_exec [pushChildren, hcur, hsp, hI.one, m4, show a + 4 - 1 = a + 3 by omega, m3]
-  have hlen := hI.slots
-  refine ⟨by wram_simp, by wram_simp [hI.one], by wram_simp [hI.stack],
-    by wram_simp [hI.out], ?_, ?_, ?_, ?_, ?_, ?_⟩
+  wram_exec [pushChildren, hcur, hI.one, m4]
+  wram_call (push_spec (w := w) (S := S) (n := st.length) (x := _) (by wram_simp [hI.stack])
+    (by wram_simp [htop]) (by wram_simp [hI.width]) (by wram_simp [hI.one])
+    (hfit.of_le (by omega))) with y₁ ⟨htop₁, hmem₁, hr₁⟩
+  have t₁ : y₁.regs rTmp = a + 4 := by rw [hr₁ _ (by decide) (by decide)]; wram_simp
+  have o₁ : y₁.regs rOne = 1 := by rw [hr₁ _ (by decide) (by decide)]; wram_simp [hI.one]
+  have s₁ : y₁.regs rStack = S := by rw [hr₁ _ (by decide) (by decide)]; wram_simp [hI.stack]
+  have w₁ : y₁.regs rWidth = 1 := by rw [hr₁ _ (by decide) (by decide)]; wram_simp [hI.width]
+  have m₁ : y₁.mem (a + 3) = x₀.mem (a + 3) := by
+    rw [hmem₁, Function.update_of_ne (by omega)]; exact m3
+  wram_exec [t₁, o₁, show a + 4 - 1 = a + 3 by omega, m₁]
+  wram_call (push_spec (w := w) (S := S) (n := st.length + 1) (x := _)
+    (by wram_simp [s₁]) (by wram_simp [htop₁]) (by wram_simp [w₁]) (by wram_simp [o₁])
+    (hfit.of_le (by omega))) with y₂ ⟨htop₂, hmem₂, hr₂⟩
+  have hm : ∀ b, y₂.mem b = if b = S + (st.length + 1) then x₀.mem (a + 3) else
+      if b = S + st.length then x₀.mem (a + 4) else x.mem b := by
+    intro b
+    rw [hmem₂]
+    simp only [Data.set_mem, Function.update_apply]
+    rw [hmem₁]
+    simp only [Data.set_mem, Data.set_regs, Function.update_apply, ite_true]
+  have reg : ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rTmp → i ≠ rVal → y₂.regs i = x.regs i := by
+    intro i h₁ h₂ h₃ h₄
+    rw [hr₂ i h₁ h₂]
+    simp only [Data.set_regs, Function.update_of_ne h₃, Function.update_of_ne h₄]
+    rw [hr₁ i h₁ h₂]
+    simp only [Data.set_regs, Function.update_of_ne h₃, Function.update_of_ne h₄]
+  refine ⟨by omega, htop₂,
+    by rw [reg rOne (by decide) (by decide) (by decide) (by decide)]; exact hI.one,
+    by rw [reg rWidth (by decide) (by decide) (by decide) (by decide)]; exact hI.width,
+    by rw [reg rZero (by decide) (by decide) (by decide) (by decide)]; exact hI.zero,
+    by rw [reg rStack (by decide) (by decide) (by decide) (by decide)]; exact hI.stack,
+    by rw [reg rOut (by decide) (by decide) (by decide) (by decide)]; exact hI.out,
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro p hp
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with hp | rfl | rfl
@@ -241,7 +287,7 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
     · exact hr
     · exact hl
   · intro j hj
-    simp only [Data.set_mem, Data.write_mem, Function.update_apply]
+    rw [hm]
     simp only [List.length_append, List.length_cons, List.length_nil] at hj
     by_cases h1 : j < st.length
     · rw [ite_eq_right (by omega), ite_eq_right (by omega), hI.slots j (by simp; omega),
@@ -252,8 +298,7 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
         simp [List.getElem_append_right (show st.length ≤ j by omega),
           show j - st.length = 1 by omega]
   · intro q hq
-    simp only [Data.set_mem, Data.write_mem, Function.update_apply]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+    rw [hm, ite_eq_right (by omega), ite_eq_right (by omega)]
     exact hI.written q hq
   · intro j hj
     simp only [List.length_append, List.length_cons, List.length_nil] at hj
@@ -266,22 +311,24 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
           show j - st.length = 1 by omega]
         omega
   · intro b hb
-    simp only [Data.set_mem, Data.write_mem, Function.update_apply]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+    rw [hm, ite_eq_right (by omega), ite_eq_right (by omega)]
     exact hI.frame b hb
   · have := hI.total
     simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons,
       List.sum_nil, toList_node, List.length_append] at this ⊢
     omega
 
-private theorem Inv.set {L S O H n : ℕ} {x₀ x : Data 12} {st : List (ℕ × Rope ℕ)}
-    {done : List ℕ} (hI : Inv L S O H n x₀ x st done) (r : Fin 12) (v : ℕ)
-    (h₁ : r ≠ rOne := by decide) (h₂ : r ≠ rStack := by decide) (h₃ : r ≠ rOut := by decide) :
-    Inv L S O H n x₀ (x.set r v) st done :=
-  ⟨by simp [Data.set_regs, Function.update_of_ne h₁.symm, hI.one],
-    by simp [Data.set_regs, Function.update_of_ne h₂.symm, hI.stack],
-    by simp [Data.set_regs, Function.update_of_ne h₃.symm, hI.out],
-    hI.enc, hI.slots, hI.written, hI.depth, hI.frame, hI.total⟩
+private theorem Inv.congr {L S O H n : ℕ} {x₀ x y : Data 15} {st : List (ℕ × Rope ℕ)}
+    {done : List ℕ} (hI : Inv L S O H n x₀ x st done) (hm : y.mem = x.mem)
+    (hr : ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rCur → i ≠ rTag → i ≠ rTmp → y.regs i = x.regs i) :
+    Inv L S O H n x₀ y st done :=
+  ⟨by rw [hr _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hI.one,
+    by rw [hr _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hI.width,
+    by rw [hr _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hI.zero,
+    by rw [hr _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hI.stack,
+    by rw [hr _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hI.out,
+    hI.enc, by rw [hm]; exact hI.slots, by rw [hm]; exact hI.written, hI.depth,
+    by rw [hm]; exact hI.frame, hI.total⟩
 
 /-- The elements still to be written for the pending subtrees `st`, top first. -/
 private def pending (st : List (ℕ × Rope ℕ)) : List ℕ :=
@@ -290,32 +337,29 @@ private def pending (st : List (ℕ × Rope ℕ)) : List ℕ :=
 /-- The number of records of the pending subtrees. -/
 private def pendingRecords (st : List (ℕ × Rope ℕ)) : ℕ := (st.map fun p => records p.2).sum
 
-private theorem toListStep_spec {w L S O H n a : ℕ} {t : Rope ℕ} {x₀ x : Data 12}
+private theorem dispatch_spec {w L S O H n a : ℕ} {t : Rope ℕ} {x₀ x : Data 15}
     {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
     (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x (st ++ [(a, t)]) done)
-    (hsp : x.regs rSp = S + st.length + 1) :
-    ∃ y st' done', ExecWithin w toListStep x y (13 + 6 * (done'.length - done.length)) ∧
-      y.regs rSp = S + st'.length ∧ Inv L S O H n x₀ y st' done' ∧
+    (htop : x.regs rTop = st.length) (hcur : x.regs rCur = a) :
+    ∃ y st' done', ExecWithin w dispatch x y (15 + 7 * (done'.length - done.length)) ∧
+      y.regs rTop = st'.length ∧ Inv L S O H n x₀ y st' done' ∧
       pendingRecords st' + 1 = pendingRecords (st ++ [(a, t)]) ∧
       done' ++ pending st' = done ++ pending (st ++ [(a, t)]) ∧ done.length ≤ done'.length := by
   have he : Encodes L x₀.mem a t := hI.enc (a, t) (by simp)
-  have hslot : x.mem (S + st.length) = a := by
-    rw [hI.slots st.length (by simp)]; simp
   have m0 : x.mem a = x₀.mem a := hI.frame _ (.inl (by have := he.le; omega))
-  have f1 : Fits w (S + st.length) := hfit.of_le (by
-    have := hI.depth st.length (by simp); omega)
-  have hpop : S + st.length + 1 - 1 = S + st.length := by omega
+  have hsetI : ∀ v, Inv L S O H n x₀ (x.set rTag v) (st ++ [(a, t)]) done := fun v =>
+    hI.congr rfl fun i _ _ _ h _ => by simp [Data.set_regs, Function.update_of_ne h]
   match t, he with
   | .node m h₀ l r, he =>
     have h0 : x₀.mem a = 2 := he.2.1
-    obtain ⟨y, hy, hsp', hI'⟩ : ∃ y, ExecWithin w toListStep x y 13 ∧
-        y.regs rSp = S + st.length + 2 ∧
+    obtain ⟨y, hy, htop', hI'⟩ : ∃ y, ExecWithin w dispatch x y 15 ∧
+        y.regs rTop = st.length + 2 ∧
         Inv L S O H n x₀ y (st ++ [(x₀.mem (a + 4), r), (x₀.mem (a + 3), l)]) done := by
-      wram_exec [toListStep, hsp, hI.one, hpop, hslot, m0, h0]
-      obtain ⟨y, hy, hsp', hI'⟩ := pushChildren_spec hLS hSO hfit
-        (((hI.set rSp (S + st.length)).set rCur a).set rTag 2) (by wram_simp) (by wram_simp)
-      exact WP.of_execWithin hy ⟨by omega, hsp', hI'⟩
-    refine ⟨y, _, done, by simpa using hy, by simp [hsp']; omega, hI', ?_, ?_, le_rfl⟩
+      wram_exec [dispatch, hcur, hI.one, m0, h0]
+      obtain ⟨y, hy, htop', hI'⟩ := pushChildren_spec hLS hSO hfit (hsetI 2)
+        (by wram_simp [htop]) (by wram_simp [hcur])
+      exact WP.of_execWithin hy ⟨by omega, htop', hI'⟩
+    refine ⟨y, _, done, by simpa using hy, by simp [htop'], hI', ?_, ?_, le_rfl⟩
     · simp [pendingRecords, records]; omega
     · simp [pending]
   | .leaf xs, he =>
@@ -326,22 +370,34 @@ private theorem toListStep_spec {w L S O H n a : ℕ} {t : Rope ℕ} {x₀ x : D
     have hfr := hI.frame
     have he' : Encodes L x.mem a (.leaf xs) :=
       he.congr fun b hb => (hfr b (.inl (by omega))).symm
-    obtain ⟨y, hy, hout, hw, hcf, hone, hst, hsp'⟩ : ∃ y, ExecWithin w toListStep x y
-        (6 * xs.length + 12) ∧ y.regs rOut = O + done.length + xs.length ∧
+    obtain ⟨y, hy, hout, hw, hcf, hregs⟩ : ∃ y, ExecWithin w dispatch x y
+        (7 * xs.length + 12) ∧ y.regs rOut = O + done.length + xs.length ∧
         (∀ q (hq : q < xs.length), y.mem (O + done.length + q) = xs[q]) ∧
         (∀ b, b < O + done.length ∨ O + done.length + xs.length ≤ b → y.mem b = x.mem b) ∧
-        y.regs rOne = 1 ∧ y.regs rStack = S ∧ y.regs rSp = S + st.length := by
-      wram_exec [toListStep, hsp, hI.one, hpop, hslot, m0, h0]
-      obtain ⟨y, hy, hout, hw, hcf, hone, hst, hsp'⟩ := copyLeaf_spec (p := O + done.length)
-        (x := ((x.set rSp (S + st.length)).set rCur a).set rTag 1)
-        (hfit.of_le (by omega)) (by omega) (hfit.of_le (by omega)) he' (by wram_simp)
-        (by wram_simp [hI.out]) (by wram_simp [hI.one])
-      exact WP.of_execWithin hy ⟨by omega, hout, hw, hcf, hone,
-        by rw [hst]; wram_simp [hI.stack], by rw [hsp']; wram_simp⟩
-    refine ⟨y, st, done ++ xs, hy.mono (by simp; omega), hsp', ?_, ?_, ?_, by simp⟩
+        ∀ i, i ≠ rTmp → i ≠ rLen → i ≠ rSrc → i ≠ rIdx → i ≠ rVal → i ≠ rOut →
+          i ≠ rCopyOne → i ≠ rTag → y.regs i = x.regs i := by
+      wram_exec [dispatch, hcur, hI.one, m0, h0]
+      obtain ⟨y, hy, hout, hw, hcf, hregs⟩ := copyLeaf_spec (p := O + done.length)
+        (x := x.set rTag 1) (hfit.of_le (by omega)) (by omega) (hfit.of_le (by omega)) he'
+        (by wram_simp [hcur]) (by wram_simp [hI.out]) (by wram_simp [hI.one])
+      exact WP.of_execWithin hy ⟨by omega, hout, hw, hcf, fun i h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ => by
+        rw [hregs i h₁ h₂ h₃ h₄ h₅ h₆ h₇]; simp [Data.set_regs, Function.update_of_ne h₈]⟩
+    have rr : ∀ i, i ≠ rTmp → i ≠ rLen → i ≠ rSrc → i ≠ rIdx → i ≠ rVal → i ≠ rOut →
+        i ≠ rCopyOne → i ≠ rTag → y.regs i = x.regs i := hregs
+    refine ⟨y, st, done ++ xs, hy.mono (by simp; omega),
+      by rw [rr rTop (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide) (by decide), htop], ?_, ?_, ?_, by simp⟩
     · have hdep : st.length ≤ H := by have := hI.depth st.length (by simp); omega
-      refine ⟨hone, hst, by rw [hout]; simp; omega,
+      refine ⟨?_, ?_, ?_, ?_, by rw [hout]; simp; omega,
         fun p hp => hI.enc p (List.mem_append_left _ hp), ?_, ?_, ?_, ?_, by simp; omega⟩
+      · rw [rr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide)]; exact hI.one
+      · rw [rr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide)]; exact hI.width
+      · rw [rr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide)]; exact hI.zero
+      · rw [rr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide)]; exact hI.stack
       · intro j hj
         rw [hcf _ (.inl (by omega)), hI.slots j (by simp; omega), List.getElem_append_left hj]
       · intro q hq
@@ -360,72 +416,99 @@ private theorem toListStep_spec {w L S O H n a : ℕ} {t : Rope ℕ} {x₀ x : D
     · simp [pending]
   | .empty, he =>
     have h0 : x₀.mem a = 0 := he.2.1
-    refine ⟨((((x.set rSp (S + st.length)).set rCur a).set rTag 0).set rTmp 0), st, done, ?_,
-      by wram_simp, ?_, by simp [pendingRecords, records], by simp [pending], le_rfl⟩
-    · wram_exec [toListStep, hsp, hI.one, hpop, hslot, m0, h0]
-    · have hI' := (((hI.set rSp (S + st.length)).set rCur a).set rTag 0).set rTmp 0
-      exact ⟨hI'.one, hI'.stack, hI'.out, fun p hp => hI.enc p (List.mem_append_left _ hp),
+    refine ⟨(x.set rTag 0).set rTmp 0, st, done, ?_, by wram_simp [htop], ?_,
+      by simp [pendingRecords, records], by simp [pending], le_rfl⟩
+    · wram_exec [dispatch, hcur, hI.one, m0, h0]
+    · have hI' : Inv L S O H n x₀ ((x.set rTag 0).set rTmp 0) (st ++ [(a, .empty)]) done :=
+        hI.congr rfl fun i _ _ _ h₁ h₂ => by
+          simp [Data.set_regs, Function.update_of_ne h₁, Function.update_of_ne h₂]
+      exact ⟨hI'.one, hI'.width, hI'.zero, hI'.stack, hI'.out,
+        fun p hp => hI.enc p (List.mem_append_left _ hp),
         fun j hj => by rw [hI'.slots j (by simp; omega), List.getElem_append_left hj],
         hI'.written, fun j hj => by
           have := hI.depth j (by simp; omega)
           rwa [List.getElem_append_left hj] at this,
         hI'.frame, by have := hI.total; simp at this ⊢; omega⟩
 
-private theorem toListLoop_spec {w L S O H n : ℕ} {x₀ : Data 12} (hLS : L ≤ S)
+private theorem toListStep_spec {w L S O H n a : ℕ} {t : Rope ℕ} {x₀ x : Data 15}
+    {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
+    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x (st ++ [(a, t)]) done)
+    (htop : x.regs rTop = st.length + 1) :
+    ∃ y st' done', ExecWithin w toListStep x y (19 + 7 * (done'.length - done.length)) ∧
+      y.regs rTop = st'.length ∧ Inv L S O H n x₀ y st' done' ∧
+      pendingRecords st' + 1 = pendingRecords (st ++ [(a, t)]) ∧
+      done' ++ pending st' = done ++ pending (st ++ [(a, t)]) ∧ done.length ≤ done'.length := by
+  have hdep := hI.depth st.length (by simp)
+  obtain ⟨y₀, hpop, htop₀, hmem₀, hcur₀, hr₀⟩ := pop_spec (w := w) (S := S) (n := st.length)
+    hI.stack htop hI.width hI.one (hfit.of_le (by omega))
+  have hslot : x.mem (S + st.length) = a := by rw [hI.slots st.length (by simp)]; simp
+  obtain ⟨y, st', done', hy, rest⟩ := dispatch_spec hLS hSO hfit
+    (hI.congr hmem₀ fun i h₁ h₂ h₃ _ _ => hr₀ i h₁ h₂ h₃) htop₀ (hcur₀.trans hslot)
+  exact ⟨y, st', done', (hpop.seq hy).mono (by omega), rest⟩
+
+private theorem toListLoop_spec {w L S O H n : ℕ} {x₀ : Data 15} (hLS : L ≤ S)
     (hSO : S + H + 1 ≤ O) (hfit : Fits w (O + n)) (st : List (ℕ × Rope ℕ)) (done : List ℕ)
-    (x : Data 12) (hI : Inv L S O H n x₀ x st done) (hsp : x.regs rSp = S + st.length) :
-    ∃ y, ExecWithin w toListLoop x y (15 * pendingRecords st + 6 * (n - done.length) + 2) ∧
+    (x : Data 15) (hI : Inv L S O H n x₀ x st done) (htop : x.regs rTop = st.length) :
+    ∃ y, ExecWithin w toListLoop x y (21 * pendingRecords st + 7 * (n - done.length) + 2) ∧
       Inv L S O H n x₀ y [] (done ++ pending st) := by
   induction h : pendingRecords st using Nat.strong_induction_on generalizing st done x with
   | _ R ih =>
     obtain rfl | ⟨init, ⟨a, t⟩, rfl⟩ := st.eq_nil_or_concat'
     · refine ⟨x, (ExecWithin.loop_exit ?_).mono (by omega), by simpa [pending] using hI⟩
-      simp [Cond.holds_lt, hI.stack, hsp]
-    · obtain ⟨y, st', done', hy, hsp', hI', hrec, hpend, hle⟩ :=
-        toListStep_spec hLS hSO hfit hI (by simp at hsp; omega)
-      obtain ⟨z, hz, hIz⟩ := ih _ (by omega) st' done' y hI' hsp' rfl
+      simp [Cond.holds_lt, hI.zero, htop]
+    · obtain ⟨y, st', done', hy, htop', hI', hrec, hpend, hle⟩ :=
+        toListStep_spec hLS hSO hfit hI (by simp at htop; omega)
+      obtain ⟨z, hz, hIz⟩ := ih _ (by omega) st' done' y hI' htop' rfl
       have htot := hI'.total
-      have hcond : (Cond.lt rStack rSp).Holds x := by
-        simp [Cond.holds_lt, hI.stack, hsp]
+      have hcond : (Cond.lt rZero rTop).Holds x := by
+        simp [Cond.holds_lt, hI.zero, htop]
       refine ⟨z, (hy.loop_iter hcond hz).mono (by omega), ?_⟩
       rwa [hpend] at hIz
 
 /-- On any encoded rope, `toListCode` writes `t.toList` to the output block within
-`15 * records t + 6 * length + 6` instructions. It changes memory only in the output block and in
-a stack of `structuralHeight + 1` words. -/
-theorem toListCode_spec {w L S O a : ℕ} {t : Rope ℕ} {x : Data 12} (hLS : L ≤ S)
+`21 * records t + 7 * length + 11` instructions. It changes memory only in the output block and
+in a stack of `structuralHeight + 1` words. -/
+theorem toListCode_spec {w L S O a : ℕ} {t : Rope ℕ} {x : Data 15} (hLS : L ≤ S)
     (hSO : S + t.structuralHeight + 1 ≤ O) (hfit : Fits w (O + t.toList.length))
     (he : Encodes L x.mem a t) (hcur : x.regs rCur = a) (hstack : x.regs rStack = S)
     (hout : x.regs rOut = O) :
-    ∃ y, ExecWithin w toListCode x y (15 * records t + 6 * t.toList.length + 6) ∧
+    ∃ y, ExecWithin w toListCode x y (21 * records t + 7 * t.toList.length + 11) ∧
       y.regs rOut = O + t.toList.length ∧
       (∀ q (hq : q < t.toList.length), y.mem (O + q) = t.toList[q]) ∧
       ∀ b, b < S ∨ S + t.structuralHeight + 1 ≤ b ∧ b < O ∨ O + t.toList.length ≤ b →
         y.mem b = x.mem b := by
+  have f0 : Fits w 0 := hfit.of_le (by omega)
   have f1 : Fits w 1 := hfit.of_le (by omega)
-  have fS : Fits w (S + 1) := hfit.of_le (by omega)
-  have hI : Inv L S O t.structuralHeight t.toList.length x
-      ((((x.set rOne 1).set rSp S).write S a).set rSp (S + 1)) [(a, t)] [] := by
-    refine ⟨by wram_simp, by wram_simp [hstack], by wram_simp [hout]; simp, by simpa using he, ?_,
-      by simp, by simp, ?_, by simp⟩
+  unfold toListCode
+  wram_exec [hcur, f0, f1]
+  wram_call (push_spec (w := w) (S := S) (n := 0) (x := _) (by wram_simp [hstack])
+    (by wram_simp) (by wram_simp) (by wram_simp) (hfit.of_le (by omega)))
+    with y₁ ⟨htop₁, hmem₁, hr₁⟩
+  have reg : ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rZero → i ≠ rOne → i ≠ rWidth → i ≠ rVal →
+      y₁.regs i = x.regs i := fun i h₁ h₂ h₃ h₄ h₅ h₆ => by
+    rw [hr₁ i h₁ h₂]
+    simp [Data.set_regs, Function.update_of_ne h₁, Function.update_of_ne h₃,
+      Function.update_of_ne h₄, Function.update_of_ne h₅, Function.update_of_ne h₆]
+  have hI : Inv L S O t.structuralHeight t.toList.length x y₁ [(a, t)] [] := by
+    refine ⟨by rw [hr₁ _ (by decide) (by decide)]; wram_simp,
+      by rw [hr₁ _ (by decide) (by decide)]; wram_simp,
+      by rw [hr₁ _ (by decide) (by decide)]; wram_simp,
+      by rw [reg _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+         exact hstack,
+      by rw [reg _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+         simpa using hout,
+      by simpa using he, ?_, by simp, by simp, ?_, by simp⟩
     · intro j hj
       simp only [List.length_cons, List.length_nil] at hj
       obtain rfl : j = 0 := by omega
-      simp [Data.set_mem, Data.write_mem]
+      rw [hmem₁]; wram_simp [hcur]; simp
     · intro b hb
-      simp only [Data.set_mem, Data.write_mem, Function.update_apply]
-      rw [ite_eq_right (by omega)]
-  obtain ⟨y, hy, hIy⟩ := toListLoop_spec hLS hSO hfit [(a, t)] [] _ hI (by wram_simp; simp)
+      rw [hmem₁, Data.set_mem, Function.update_of_ne (by omega)]; rfl
+  wram_call (toListLoop_spec hLS hSO hfit [(a, t)] [] y₁ hI (by simpa using htop₁))
+    with y hIy
   have hp : pending [(a, t)] = t.toList := by simp [pending]
   simp only [List.nil_append, hp] at hIy
-  refine ⟨y, ?_, hIy.out, hIy.written, hIy.frame⟩
-  have hexec : ExecWithin w toListCode x y
-      (4 + (15 * pendingRecords [(a, t)] + 6 * (t.toList.length - 0) + 2)) := by
-    unfold toListCode
-    apply WP.execWithin
-    wram_exec [hstack, hcur, f1, fS]
-    exact WP.of_execWithin hy ⟨by omega, rfl⟩
-  exact hexec.mono (by simp [pendingRecords]; omega)
+  refine ⟨by simp [pendingRecords], hIy.out, hIy.written, hIy.frame⟩
 
 private theorem records_add_one_le {B : ℕ} :
     ∀ {t : Rope ℕ}, Chunked B t → t.isEmpty = false → records t + 1 ≤ 2 * t.leaves ∧ 1 ≤ t.leaves
@@ -437,12 +520,12 @@ private theorem records_add_one_le {B : ℕ} :
     simp only [records, leaves]
     omega
 
-/-- On a well-formed rope, `toListCode` takes at most `36 * length + 21` instructions. -/
-theorem toListCode_linear_spec {w L S O a B : ℕ} {t : Rope ℕ} {x : Data 12} (hLS : L ≤ S)
+/-- On a well-formed rope, `toListCode` takes at most `49 * length + 32` instructions. -/
+theorem toListCode_linear_spec {w L S O a B : ℕ} {t : Rope ℕ} {x : Data 15} (hLS : L ≤ S)
     (hSO : S + t.height + 1 ≤ O) (hfit : Fits w (O + t.length)) (hw : IsWF B t)
     (he : Encodes L x.mem a t) (hcur : x.regs rCur = a) (hstack : x.regs rStack = S)
     (hout : x.regs rOut = O) :
-    ∃ y, ExecWithin w toListCode x y (36 * t.length + 21) ∧
+    ∃ y, ExecWithin w toListCode x y (49 * t.length + 32) ∧
       y.regs rOut = O + t.length ∧
       (∀ q (hq : q < t.toList.length), y.mem (O + q) = t.toList[q]) ∧
       ∀ b, b < S ∨ S + t.height + 1 ≤ b ∧ b < O ∨ O + t.length ≤ b → y.mem b = x.mem b := by

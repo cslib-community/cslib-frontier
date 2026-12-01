@@ -17,7 +17,7 @@ right at every node takes exactly the proved bound `14 * height + 14`. An index 
 the empty rope report a miss. A stale cached length is followed, as `Rope.get?` follows it.
 
 `toListCode` writes the same rope's elements in order, with a stack of three words, and stays
-within `15 * records + 6 * length + 6`. A stale cached length does not affect the traversal.
+within `21 * records + 7 * length + 11`. A stale cached length does not affect the traversal.
 -/
 
 set_option linter.hashCommand false
@@ -77,18 +77,18 @@ example : stale.get? 1 = some 12 ∧ stale.toList[1]? = some 11 := by decide
 
 /-! ### Traversal -/
 
-private def traversal (mem : List ℕ) : Data 12 :=
-  ⟨![0, 40, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0], fun a => mem.getD a 0⟩
+private def traversal (mem : List ℕ) : Data 15 :=
+  ⟨![0, 40, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], fun a => mem.getD a 0⟩
 
--- Five records and five elements: `108` instructions against the bound `15 * 5 + 6 * 5 + 6`.
+-- Five records and five elements: `142` instructions against the bound `21 * 5 + 7 * 5 + 11`.
 #guard match toListCode.eval 8 20 (traversal sampleMem) with
   | some (y, t) => (List.range 5).map (fun q => y.mem (40 + q)) == sample.toList &&
-      y.regs ToListReg.rOut == 45 && t == 108 && records sample = 5
+      y.regs ToListReg.rOut == 45 && t == 142 && records sample = 5
   | none => false
 
 -- The stack stays within `structuralHeight + 1 = 3` words below the output.
 #guard match toListCode.eval 8 20 (traversal sampleMem) with
-  | some (y, _) => y.mem 33 == 0 && (List.range 30).all fun b => y.mem b == sampleMem.getD b 0
+  | some (y, _) => y.mem 32 == 0 && (List.range 30).all fun b => y.mem b == sampleMem.getD b 0
   | none => false
 
 -- The stale length cache is not read: all three elements are written in order.
@@ -98,7 +98,7 @@ private def traversal (mem : List ℕ) : Data 12 :=
 
 -- The empty rope writes nothing.
 #guard match toListCode.eval 8 20 (traversal [0, 0]) with
-  | some (y, t) => y.regs ToListReg.rOut == 40 && t == 16
+  | some (y, t) => y.regs ToListReg.rOut == 40 && t == 23
   | none => false
 
 end CslibFrontierTests.RopeWordRAM
