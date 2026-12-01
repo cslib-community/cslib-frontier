@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
+import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Languages.Slice
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Computability.Circuit.Boolean.Simps
@@ -107,6 +108,11 @@ variable {φ} [φ.Preserves interpretation I]
 theorem depth_constCircuit_le (b : Bool) : (constCircuit (n := n) φ b).depth ≤ 1 := by
   cases b <;> simp [constCircuit]
 
+/-- A constant gate has fan-in `0`, hence at most every `r`. -/
+theorem fanInAtMost_constCircuit (b : Bool) (r : ℕ) :
+    (constCircuit (n := n) φ b).FanInAtMost r := by
+  cases b <;> simp [constCircuit]
+
 /-- Evaluating `notCircuit φ C` negates the output of `C`. -/
 @[simp] theorem eval_notCircuit (C : Circuit σ n 1) (x : BitString n) (j : Fin 1) :
     (notCircuit φ C).eval I x j = !C.eval I x 0 := by
@@ -121,6 +127,11 @@ theorem depth_constCircuit_le (b : Bool) : (constCircuit (n := n) φ b).depth �
 @[circuit_bound]
 theorem depth_notCircuit_le (C : Circuit σ n 1) : (notCircuit φ C).depth ≤ C.depth + 1 := by
   circuit_bound [notCircuit]
+
+/-- A negation gate preserves any fan-in bound `r ≥ 1`. -/
+theorem fanInAtMost_notCircuit {r : ℕ} {C : Circuit σ n 1} (hC : C.FanInAtMost r) (hr : 1 ≤ r) :
+    (notCircuit φ C).FanInAtMost r :=
+  ((Circuit.fanInAtMost_mapOp _ _).2 ((Circuit.fanInAtMost_oneGate _ _ _).2 hr)).comp hC
 
 /-- The gate of `binCircuit φ op h C D` applied to the outputs of `C` and `D`. -/
 theorem eval_binCircuit (op : Op) (h : op.arity = 2) (C D : Circuit σ n 1) (x : BitString n)
@@ -157,6 +168,13 @@ of `C` and `D`. -/
 theorem depth_binCircuit_le (op : Op) (h : op.arity = 2) (C D : Circuit σ n 1) :
     (binCircuit φ op h C D).depth ≤ max C.depth D.depth + 1 := by
   circuit_bound [binCircuit]
+
+/-- A binary gate preserves any fan-in bound `r ≥ 2`. -/
+theorem fanInAtMost_binCircuit (op : Op) (h : op.arity = 2) {r : ℕ} {C D : Circuit σ n 1}
+    (hC : C.FanInAtMost r) (hD : D.FanInAtMost r) (hr : 2 ≤ r) :
+    (binCircuit φ op h C D).FanInAtMost r :=
+  ((Circuit.fanInAtMost_mapOp _ _).2
+    ((Circuit.fanInAtMost_oneGate _ _ _).2 (show op.arity ≤ r from h ▸ hr))).comp (hC.append hD)
 
 /-- The projection circuit evaluates `substitute ρ`. -/
 theorem eval_substituteCircuit {N : ℕ} (ρ : Fin N → Fin n ⊕ Bool) (x : BitString n) :
