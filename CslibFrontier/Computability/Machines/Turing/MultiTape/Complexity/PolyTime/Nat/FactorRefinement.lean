@@ -36,10 +36,11 @@ algorithms on binary-encoded natural numbers:
    integers `≥ 2` that multiplicatively generates all input integers `≥ 2` (the basis elements
    themselves may be composite). Following Bach, Driscoll, and Shallit [BachDriscollShallit1993],
    *Factor refinement* (Journal of Algorithms 15(2), 199–222, 1993), each non-coprime pair
-   `(u, v)` is split via `g = gcd(u, v)` into `[u / g, g, v / g]`. Whereas Bach–Driscoll–Shallit
-   achieve an $O((\log n)^2)$ refinement schedule via structured pair selection, this executable
-   variant runs `refineStep` for the simpler bit-sum stopping bound `listBitSum xs = ∑ x, x.size`,
-   which suffices for a polynomial-time certificate via the product-halving invariant.
+   `(u, v)` is split via `g = gcd(u, v)` into `[u / g, g, v / g]`. In the published algorithm,
+   refining an integer `m` takes $O((\log m)^2)$ bit operations in the naive arithmetic model.
+   Separately, this Lean formalization certifies polynomial-time computability for a bounded loop
+   that runs `refineStep` for at most `listBitSum xs = ∑ x, x.size` iterations, using the
+   product-halving invariant.
 2. **Repeated-division multiplicity** (`natValuation`, `multiplicity`): computes Mathlib's
    `multiplicity m a` via bounded repeated division (`natValuationStep`), proving unconditional
    agreement `natValuation_eq_multiplicity` (including `a = 0` and `m < 2`), certifying

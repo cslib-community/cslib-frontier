@@ -471,7 +471,7 @@ In [TransversalSecretary.lean](../CslibFrontier/Probability/OptimalStopping/Tran
 
 Eric Bach, James Driscoll and Jeffrey Shallit.
 "Factor Refinement."
-*Journal of Algorithms* 15(2), 199–222, 1993. https://doi.org/10.1006/jagm.1993.1038 . Cited by [FactorRefinement.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/FactorRefinement.lean) for pairwise coprime basis refinement via `gcd` splitting; the Lean development uses the simpler total bit-sum stopping bound `listBitSum xs` for its polynomial-time certificate rather than the paper's $O((\log n)^2)$ refinement schedule, and produces pairwise coprime basis elements `≥ 2` (possibly composite) generating the input multiplicatively.
+*Journal of Algorithms* 15(2), 199–222, 1993. https://doi.org/10.1006/jagm.1993.1038 . Cited by [FactorRefinement.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/FactorRefinement.lean) for pairwise coprime basis refinement via `gcd` splitting; the paper bounds refining an integer `m` by $O((\log m)^2)$ bit operations in the naive arithmetic model. Separately, the Lean development proves a polynomial-time certificate for a bounded loop of at most `listBitSum xs` iterations that produces pairwise coprime basis elements `≥ 2` (possibly composite) generating the input multiplicatively.
 
 <a id="baloghbekesidosaepsteinlevin18"></a>
 ## baloghbekesidosaepsteinlevin18
