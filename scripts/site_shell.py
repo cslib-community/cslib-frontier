@@ -1297,20 +1297,40 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     try {
       const fdoc = frame.contentDocument;
       if (!fdoc || !fdoc.documentElement) return;
-      if (fdoc.documentElement.getAttribute("data-theme") !== theme) {
-        fdoc.documentElement.setAttribute("data-theme", theme);
+      if (theme === "light" || theme === "dark") {
+        if (fdoc.documentElement.getAttribute("data-theme") !== theme) {
+          fdoc.documentElement.setAttribute("data-theme", theme);
+        }
+      } else if (theme === "system" && fdoc.documentElement.hasAttribute("data-theme")) {
+        fdoc.documentElement.removeAttribute("data-theme");
       }
       const radio = fdoc.querySelector('#color-theme-switcher input[value="' + theme + '"]');
       if (radio && !radio.checked) radio.checked = true;
     } catch (_) {}
   }
 
-  function applyTheme(theme, persist) {
+  let themeObserver = null;
+
+  function setDocTheme(theme) {
     if (theme === "light" || theme === "dark") {
       if (docEl.getAttribute("data-theme") !== theme) {
         docEl.setAttribute("data-theme", theme);
+        if (themeObserver && typeof themeObserver.takeRecords === "function") {
+          themeObserver.takeRecords();
+        }
       }
-      persistTheme(theme);
+    } else if (docEl.hasAttribute("data-theme")) {
+      docEl.removeAttribute("data-theme");
+      if (themeObserver && typeof themeObserver.takeRecords === "function") {
+        themeObserver.takeRecords();
+      }
+    }
+  }
+
+  function applyTheme(theme, persist) {
+    if (theme === "light" || theme === "dark") {
+      setDocTheme(theme);
+      if (persist) persistTheme(theme);
       syncNavFrame(theme);
       if (persist) {
         document.dispatchEvent(new Event("themechange"));
@@ -1329,8 +1349,12 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
   }
 
   const saved = readSavedTheme();
-  if (saved) applyTheme(saved, false);
-  else updateThemeLabel();
+  if (saved) {
+    persistTheme(saved);
+    applyTheme(saved, false);
+  } else {
+    updateThemeLabel();
+  }
 
   document.addEventListener("click", (ev) => {
     const t = ev.target && ev.target.closest && ev.target.closest("[data-csf-toggle-theme]");
@@ -1356,7 +1380,7 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
   });
 
   if (typeof MutationObserver === "function") {
-    new MutationObserver(() => {
+    themeObserver = new MutationObserver(() => {
       const cur = docEl.getAttribute("data-theme");
       if (cur !== "light" && cur !== "dark") {
         updateThemeLabel();
@@ -1364,25 +1388,40 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       }
       try {
         if (docEl.getAttribute("data-csf-surface") === "docgen" && localStorage.getItem("theme") === "system") {
-          localStorage.removeItem("viz-theme");
+          if (localStorage.getItem("viz-theme") !== null) localStorage.removeItem("viz-theme");
         } else {
           persistTheme(cur);
         }
       } catch (_) {}
       updateThemeLabel();
-    }).observe(docEl, { attributes: true, attributeFilter: ["data-theme"] });
+    });
+    themeObserver.observe(docEl, { attributes: true, attributeFilter: ["data-theme"] });
   }
 
   window.addEventListener("storage", (ev) => {
     if (ev.key !== "viz-theme" && ev.key !== "theme") return;
-    if (ev.newValue === "light" || ev.newValue === "dark") {
-      applyTheme(ev.newValue, false);
-    } else if (ev.key === "theme" && ev.newValue === "system") {
-      try { localStorage.removeItem("viz-theme"); } catch (_) {}
-      if (docEl.getAttribute("data-csf-surface") !== "docgen") {
-        docEl.removeAttribute("data-theme");
-      }
+    let live = null;
+    try {
+      live = localStorage.getItem(ev.key);
+    } catch (_) {
+      return;
+    }
+    // Drop stale queued events so rapid cross-tab toggles cannot revert or oscillate.
+    if (ev.newValue !== live) return;
+    if (live === "light" || live === "dark") {
+      applyTheme(live, false);
+    } else if (ev.key === "theme" && live === "system") {
+      setDocTheme(null);
+      syncNavFrame("system");
       updateThemeLabel();
+    } else if (live === null) {
+      const fallback = readSavedTheme();
+      if (fallback) applyTheme(fallback, false);
+      else {
+        setDocTheme(null);
+        syncNavFrame("system");
+        updateThemeLabel();
+      }
     }
   });
 
@@ -1497,11 +1536,7 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) closePalette(); });
     inputEl.addEventListener("input", () => { activeIdx = 0; renderHits(); });
     inputEl.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape") {
-        ev.preventDefault();
-        ev.stopPropagation();
-        closePalette();
-      } else if (ev.key === "ArrowDown") {
+      if (ev.key === "ArrowDown") {
         ev.preventDefault();
         if (shownItems.length) { activeIdx = (activeIdx + 1) % shownItems.length; updateActive(); }
       } else if (ev.key === "ArrowUp") {
@@ -3443,12 +3478,15 @@ def render_homepage(
             "search.html",
         )
     if int(metrics["results_count"]):  # type: ignore[arg-type]
-        aud_denom = int(metrics.get("audited_formalizable") or metrics["audited_total"])  # type: ignore[arg-type]
+        aud_form = int(metrics.get("audited_formalizable") or 0)  # type: ignore[arg-type]
+        aud_tot = int(metrics["audited_total"])  # type: ignore[arg-type]
         aud_cov = int(metrics["audited_covered"])  # type: ignore[arg-type]
-        sub = (
-            f"{fmt_int(aud_cov)}/{fmt_int(aud_denom)} formalizable textbook items covered"
-            if aud_denom else "Linked to sources and dependency cones"
-        )
+        if aud_form:
+            sub = f"{fmt_int(aud_cov)}/{fmt_int(aud_form)} formalizable textbook items covered"
+        elif aud_tot:
+            sub = f"{fmt_int(aud_cov)}/{fmt_int(aud_tot)} textbook audit items covered"
+        else:
+            sub = "Linked to sources and dependency cones"
         add_metric(
             fmt_int(int(metrics["results_count"])),  # type: ignore[arg-type]
             "Registered cited results",
