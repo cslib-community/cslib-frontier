@@ -120,48 +120,38 @@ theorem IsEmbedding.exists_subdivide_edges (h : D.IsEmbedding)
       rcases f with ⟨f, j⟩
       change e = f at he
       subst f
+      intro hmeet
+      have hsame : time (e, i) t = time (e, j) u :=
+        Subtype.ext (h.simple e (hinner (e, i) t ht) (hinner (e, j) u hu) hmeet)
       cases i <;> cases j
-      · exact (hef rfl).elim
-      · exact fun htf => ((hbounds (e, false) t ht).2.trans
-          (hbounds (e, true) u hu).1).ne
-            (Subtype.ext (h.simple e (hinner (e, false) t ht) (hinner (e, true) u hu) htf))
-      · exact fun htf => ((hbounds (e, false) u hu).2.trans
-          (hbounds (e, true) t ht).1).ne
-            (Subtype.ext (h.simple e (hinner (e, false) u hu) (hinner (e, true) t ht) htf.symm))
-      · exact (hef rfl).elim
+      · exact hef rfl
+      · exact ((hbounds (e, false) t ht).2.trans (hbounds (e, true) u hu).1).ne hsame
+      · exact ((hbounds (e, false) u hu).2.trans (hbounds (e, true) t ht).1).ne hsame.symm
+      · exact hef rfl
     · exact h.edge_contacts e.1 f.1 he _ _ (hinner e t ht) (hinner f u hu)
   obtain ⟨H, P, vi, ei, hP, hdecl, hverts, hends, hx', hp', hsupport⟩ :=
     exists_numbered_embedding x ends p hx (fun e _ ht _ hu => hs e _ _ ht hu) hvertex hedge
   refine ⟨H, P, vi, ei, hP, hdecl, hverts, fun e b c => hends (e, b) c,
     fun v => hx' (.inl v), fun e => hx' (.inr e), fun e b t => (hp' (e, b) t).trans (hp _ _), ?_⟩
-  rw [hsupport]
-  ext z
-  constructor
-  · rintro (⟨v, rfl⟩ | hz)
-    · rcases v with v | e
-      · exact Or.inl ⟨v.val, v.property, rfl⟩
-      · exact Or.inr (mem_iUnion.mpr ⟨e, m e, (m e).property,
-          (D.route e).extend_apply (m e).property⟩)
-    · obtain ⟨e, t, rfl⟩ := mem_iUnion.mp hz
-      exact Or.inr (mem_iUnion.mpr ⟨e.1, time e t, (time e t).property,
-        ((D.route e.1).extend_apply (time e t).property).trans (hp e t).symm⟩)
-  · rintro (⟨v, hv, rfl⟩ | hz)
-    · exact Or.inl ⟨.inl ⟨v, hv⟩, rfl⟩
-    · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hz
-      let u : unitInterval := ⟨t, ht⟩
-      have hsplit : u ∈ Icc (0 : unitInterval) (m e) ∪ Icc (m e) 1 := by
-        rw [Icc_union_Icc_eq_Icc (show (0 : unitInterval) ≤ m e from bot_le)
-          (show m e ≤ (1 : unitInterval) from le_top)]
-        exact ⟨bot_le, le_top⟩
-      have hrew (b' : Bool) (hs : u ∈ Icc (a (e, b')) (b (e, b'))) :
-          D.route e u ∈ range (p (e, b')) := by
-        change D.route e u ∈ range (((D.route e).subpath (a (e, b')) (b (e, b'))).cast _ _)
-        rw [Path.cast_coe, Path.range_subpath_of_le _ _ _ (hparam (e, b')).le]
-        exact mem_image_of_mem _ hs
-      apply Or.inr
-      rw [(D.route e).extend_apply ht]
-      rcases hsplit with hl | hr
-      · exact mem_iUnion.mpr ⟨(e, false), hrew false hl⟩
-      · exact mem_iUnion.mpr ⟨(e, true), hrew true hr⟩
+  have hpiece (e : E) : range (p e) = D.route e.1 '' Icc (a e) (b e) := by
+    change range (((D.route e.1).subpath (a e) (b e)).cast _ _) = _
+    rw [Path.cast_coe, Path.range_subpath_of_le _ _ _ (hparam e).le]
+  have hpieces (e : Fin G.edges.length) :
+      (⋃ tag : Bool, range (p (e, tag))) = range (D.route e) := by
+    have hsplit : range (p (e, true)) ∪ range (p (e, false)) =
+        ⋃ tag : Bool, range (p (e, tag)) :=
+      union_eq_iUnion.trans (iUnion_congr (fun tag => by cases tag <;> rfl))
+    rw [← hsplit, hpiece, hpiece, union_comm, ← image_union]
+    change D.route e '' (Icc 0 (m e) ∪ Icc (m e) 1) = _
+    rw [Icc_union_Icc_eq_Icc (show (0 : unitInterval) ≤ m e from bot_le)
+      (show m e ≤ (1 : unitInterval) from le_top)]
+    simp only [show Icc (0 : unitInterval) 1 = univ from Icc_bot_top, image_univ]
+  have hmarkRange : range (fun e => D.route e (m e)) ⊆ ⋃ e, range (D.route e) := by
+    rintro _ ⟨e, rfl⟩
+    exact mem_iUnion.mpr ⟨e, mem_range_self (m e)⟩
+  rw [hsupport, D.support_eq_union_ranges, iUnion_prod', iUnion_congr hpieces]
+  unfold x
+  rw [Sum.elim_range, union_assoc, union_eq_right.mpr hmarkRange, image_eq_range]
+  rfl
 
 end Cslib.Complexity.Graph.ContinuousDrawing
