@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Hold a pull-request or merge-group Lean build while `main` builds its first `.lake` snapshot.
+"""Hold a pull-request or merge-group Lean build while `main` builds its first cache on new pins.
+
+The snapshot it waits for is the `.lake/packages` entry of the Actions cache, which `main` saves
+after its first successful build on a toolchain and manifest and keeps until they change; the
+root-build entry would not do, since each push deletes it shortly before saving its successor.
 
 After a change of `lean-toolchain` or `lake-manifest.json`, no snapshot matches until the first
 `main` build on the new pins has saved one, and a build that starts before then compiles
