@@ -76,8 +76,10 @@ The positive-real lemma is an equivalence. In the form of [BoydElGhaouiFeronBala
 §2.7.2, LMI (2.35), pp. 25–26 (with `A` stable and `(A, B, C)` minimal), `P ≻ 0` with `M ⪯ 0` is
 feasible iff the system is passive, iff `H` is positive-real (`H(s) + H(s)* ⪰ 0` for `Re s > 0`).
 Only the soundness direction is proved here, for the possibly singular `P ⪰ 0`, without
-minimality, and on the imaginary axis (see above), so a failed search for `P` refutes nothing; a refutation is a frequency and a phasor
-with `Re (v* H(i ω) v) < 0`.
+minimality, and on the imaginary axis (see above), so a failed search for `P` refutes nothing; a
+refutation is a frequency and a phasor with `Re (v* H(i ω) v) < 0`. The converse (under
+positive realness, a real symmetric storage matrix `P` satisfying the LMI exists) is known but not
+formalized.
 
 ## References
 
