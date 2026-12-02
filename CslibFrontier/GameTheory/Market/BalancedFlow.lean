@@ -462,18 +462,25 @@ theorem source_minCut_bipCap_iff [DecidableEq I] [DecidableEq G]
   (∀ i ∈ B, ∑ g ∈ A, f g i ≤ b i)
 
 omit [Fintype I] [Fintype G] in
+/-- A bipartite flow vanishes outside its active support. -/
+theorem IsBipFlow.eq_zero_of_not_support {A : Finset G} {B : Finset I} {a : G → ℝ}
+    {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) {g : G} {i : I}
+    (h : ¬ (g ∈ A ∧ i ∈ B ∧ E g i)) : f g i = 0 :=
+  le_antisymm (not_lt.1 fun hpos => h (hf.2.1 g i hpos)) (hf.1 g i)
+
+omit [Fintype I] [Fintype G] in
 /-- A bipartite flow vanishes on goods outside its active set. -/
 private theorem IsBipFlow.eq_zero_of_notMem_goods {A : Finset G} {B : Finset I} {a : G → ℝ}
     {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) {g : G}
     (hg : g ∉ A) (i : I) : f g i = 0 :=
-  le_antisymm (not_lt.1 fun h => hg (hf.2.1 g i h).1) (hf.1 g i)
+  hf.eq_zero_of_not_support fun h => hg h.1
 
 omit [Fintype I] [Fintype G] in
 /-- A bipartite flow vanishes on buyers outside its active set. -/
 private theorem IsBipFlow.eq_zero_of_notMem_buyers {A : Finset G} {B : Finset I} {a : G → ℝ}
     {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) (g : G) {i : I}
     (hi : i ∉ B) : f g i = 0 :=
-  le_antisymm (not_lt.1 fun h => hi (hf.2.1 g i h).2.1) (hf.1 g i)
+  hf.eq_zero_of_not_support fun h => hi h.2.1
 
 omit [Fintype I] [Fintype G] in
 /-- The money a buyer receives from any superset of the active goods is what it receives from them.
@@ -553,8 +560,6 @@ theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
     (hf : IsBipFlow A B a b E f) :
     IsFeasibleRealFlow (bipCap A B a b E) .source .sink (toRealFlow f) := by
   classical
-  have hf0 : ∀ g i, ¬ (g ∈ A ∧ i ∈ B ∧ E g i) → f g i = 0 := fun g i h =>
-    le_antisymm (not_lt.1 fun hpos => h (hf.2.1 g i hpos)) (hf.1 g i)
   have hsumG (g : G) : ∑ i : I, f g i = if g ∈ A then ∑ i ∈ B, f g i else 0 := by
     split_ifs with hgA
     exacts [hf.sum_buyers_of_subset (Finset.subset_univ B) g,
@@ -582,7 +587,7 @@ theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
         have hb_nn : 0 ≤ ∑ i' ∈ B, b i' := Finset.sum_nonneg hb
         unfold bigM
         linarith
-      · exact (hf0 g i h).le
+      · exact (hf.eq_zero_of_not_support h).le
     · rename_i i
       rw [hsumB]; split_ifs with hiB
       · exact hf.2.2.2 i hiB
@@ -2155,8 +2160,8 @@ private theorem batch_restrict {a : G → ℝ} {b : I → ℝ} {E : G → I → 
               symm
               refine Finset.sum_subset (fun i hi => mem_batchBuyers.2 ⟨P, hP, hi⟩) fun i _ hiP => ?_
               simp only [falt, hgP', hiP, and_false, ↓reduceIte]
-              refine le_antisymm (not_lt.1 fun hpos => hiP ?_) (hfAll.1 g i)
-              exact ((batchEdge_iff_of_mem_goods hdisj hP hgP' i).1 (hfAll.2.1 g i hpos).2.2).1
+              exact hfAll.eq_zero_of_not_support fun h =>
+                hiP ((batchEdge_iff_of_mem_goods hdisj hP hgP' i).1 h.2.2).1
             rw [h1]
             exact Finset.sum_congr rfl fun i hi => by simp [falt, hgP', hi]
           rw [hsum]
@@ -2171,8 +2176,8 @@ private theorem batch_restrict {a : G → ℝ} {b : I → ℝ} {E : G → I → 
               symm
               refine Finset.sum_subset (fun g hg => mem_batchGoods.2 ⟨P, hP, hg⟩) fun g _ hgP => ?_
               simp only [falt, hgP, false_and, ↓reduceIte]
-              refine le_antisymm (not_lt.1 fun hpos => hgP ?_) (hfAll.1 g i)
-              exact ((batchEdge_iff_of_mem_buyers hdisj hP g hiP').1 (hfAll.2.1 g i hpos).2.2).1
+              exact hfAll.eq_zero_of_not_support fun h =>
+                hgP ((batchEdge_iff_of_mem_buyers hdisj hP g hiP').1 h.2.2).1
             rw [h1]
             exact Finset.sum_congr rfl fun g hg => by simp [falt, hg, hiP']
           rw [hsum, batchReducedCap_eq_of_mem hdisj hP hiP']
@@ -2224,9 +2229,8 @@ private theorem batch_restrict {a : G → ℝ} {b : I → ℝ} {E : G → I → 
     by_cases hi : i ∈ P.buyers
     · simp [fP, hg, hi]
     · simp only [fP, hg, hi, and_false, ↓reduceIte]
-      symm
-      refine le_antisymm (not_lt.1 fun hpos => hi ?_) (hfAll.1 g i)
-      exact ((batchEdge_iff_of_mem_goods hdisj hP hg i).1 (hfAll.2.1 g i hpos).2.2).1
+      exact (hfAll.eq_zero_of_not_support fun h =>
+        hi ((batchEdge_iff_of_mem_goods hdisj hP hg i).1 h.2.2).1).symm
   have hFP_sink (i : I) (hi : i ∈ P.buyers) :
       toRealFlow fP (.buyer i, .sink) = F (.buyer i, .sink) := by
     rw [toRealFlow, hFsink i]
@@ -2234,9 +2238,8 @@ private theorem batch_restrict {a : G → ℝ} {b : I → ℝ} {E : G → I → 
     by_cases hg : g ∈ P.goods
     · simp [fP, hg, hi]
     · simp only [fP, hg, hi, false_and, ↓reduceIte]
-      symm
-      refine le_antisymm (not_lt.1 fun hpos => hg ?_) (hfAll.1 g i)
-      exact ((batchEdge_iff_of_mem_buyers hdisj hP g hi).1 (hfAll.2.1 g i hpos).2.2).1
+      exact (hfAll.eq_zero_of_not_support fun h =>
+        hg ((batchEdge_iff_of_mem_buyers hdisj hP g hi).1 h.2.2).1).symm
   have hreach_iff : ∀ v : FlowVertex I G, inP v →
       (Relation.ReflTransGen (Residual (batchCap a b E ps) F) v .sink ↔
         Relation.ReflTransGen (Residual WP (toRealFlow fP)) v .sink) := by

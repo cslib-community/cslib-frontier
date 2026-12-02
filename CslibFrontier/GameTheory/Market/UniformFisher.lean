@@ -699,16 +699,13 @@ theorem maxFlow_tightSet_spec {M : UniformFisherMarket I G}
   have hTStar_sub : TStar ⊆ B := M.nbr_subset B SStar
   have hsatG : ∀ g ∈ A, ∑ i ∈ B, f g i = xStar * M.supply g :=
     maxFlow_sat_goods hx0 hfeas hF hFmax
-  have hzero_S_out : ∀ g ∈ SStar, ∀ i ∈ B, i ∉ TStar → f g i = 0 := by
-    intro g hgS i hiB hiNot
-    refine le_antisymm (not_lt.1 fun hpos => hiNot ?_) (hf_bip.1 g i)
-    exact mem_nbr.2 ⟨hiB, g, hgS, (hf_bip.2.1 g i hpos).2.2⟩
   have hsum_ST : ∑ i ∈ TStar, ∑ g ∈ SStar, f g i = M.budgetSum TStar := by
     calc
       ∑ i ∈ TStar, ∑ g ∈ SStar, f g i = ∑ g ∈ SStar, ∑ i ∈ TStar, f g i := Finset.sum_comm
       _ = ∑ g ∈ SStar, ∑ i ∈ B, f g i :=
         Finset.sum_congr rfl fun g hgS =>
-          Finset.sum_subset hTStar_sub fun i hiB hiNot => hzero_S_out g hgS i hiB hiNot
+          Finset.sum_subset hTStar_sub fun i hiB hiNot =>
+            hf_bip.eq_zero_of_not_support fun h => hiNot (mem_nbr.2 ⟨hiB, g, hgS, h.2.2⟩)
       _ = xStar * M.supplySum SStar := by
         rw [supplySum, Finset.mul_sum]
         exact Finset.sum_congr rfl fun g hgS => hsatG g (hSStar_sub hgS)
@@ -1274,14 +1271,12 @@ private theorem uniformFisherLoop_spec {M : UniformFisherMarket I G}
     have hnotB' : ∀ i ∉ B \ TStar, i ∉ TStar → i ∉ B := fun i h hT hB =>
       h (Finset.mem_sdiff.2 ⟨hB, hT⟩)
     -- the flow vanishes off its support, so it stays inside `S* × T*` on `S*` and on `T*`
-    have hf0 {g : G} {i : I} (h : ¬(g ∈ A ∧ i ∈ B ∧ M.desires i g)) : f g i = 0 :=
-      le_antisymm (not_lt.1 fun hp => h (hf_bip.2.1 g i hp)) (hf_bip.1 g i)
     have hfS : ∀ g ∈ SStar, ∀ i ∉ TStar, f g i = 0 := fun g hg i hi =>
-      hf0 fun ⟨_, hiB, hd⟩ => hi (mem_nbr.2 ⟨hiB, g, hg, hd⟩)
+      hf_bip.eq_zero_of_not_support fun ⟨_, hiB, hd⟩ => hi (mem_nbr.2 ⟨hiB, g, hg, hd⟩)
     have hfT : ∀ i ∈ TStar, ∀ g ∉ SStar, f g i = 0 := fun i hi g hg => by
       by_cases hgA : g ∈ A
       · exact hcross g (Finset.mem_sdiff.2 ⟨hgA, hg⟩) i hi
-      · exact hf0 fun h => hgA h.1
+      · exact hf_bip.eq_zero_of_not_support fun h => hgA h.1
     have hold : ∀ i g, ¬(g ∈ SStar ∧ i ∈ TStar) → alloc' i g = alloc i g :=
       fun _ _ h => ite_eq_right h
     have hnew : ∀ i g, g ∈ SStar ∨ i ∈ TStar → alloc' i g = f g i / xStar := by
@@ -1325,8 +1320,8 @@ private theorem uniformFisherLoop_spec {M : UniformFisherMarket I G}
         by_cases hgS : g ∈ SStar
         · simp_rw [hnew _ g (.inl hgS)]
           rw [← Finset.sum_div, ← Finset.sum_subset (Finset.subset_univ B)
-            fun i _ hi => hf0 fun h => hi h.2.1, hsatG g (hSStar_sub hgS),
-            mul_div_cancel_left₀ _ hxStar_pos.ne']
+            fun i _ hi => hf_bip.eq_zero_of_not_support fun h => hi h.2.1,
+            hsatG g (hSStar_sub hgS), mul_div_cancel_left₀ _ hxStar_pos.ne']
         · simp_rw [hold _ g fun h => hgS h.1]
           exact hinv.settled_good g (hnotA' g hg hgS)
       · intro i hi
