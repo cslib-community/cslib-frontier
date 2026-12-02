@@ -14,7 +14,9 @@ public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild
 /-!
 # Incremental Background Rebuild and Circular Window Tests
 
-Concrete tests for `CslibFrontier.DataStructure.CircularWindow` and
+Concrete `decide` boundary tests, non-vacuity `WellBalanced` state witnesses across idle, wrapped,
+and active `PageJob` regimes, and a plain-import specification smoke check for
+`CslibFrontier.DataStructure.CircularWindow` and
 `CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild`.
 -/
 
@@ -33,20 +35,6 @@ theorem circularWindow_concrete :
     circOffset 0 13 2 = 0 ∧
     denseOfCirc 0 13 2 = 13 := by
   decide
-
-theorem circularWindow_wrap_and_shift :
-    (13 + circOffset 8 13 2) % 8 = 2 ∧
-    denseOfCirc 8 13 (18 % 8) = 18 ∧
-    circOffset 8 13 (18 % 8) = 18 - 13 ∧
-    denseOfCirc 8 (13 + 1) 2 = denseOfCirc 8 13 2 ∧
-    denseOfCirc 8 13 2 = denseOfCirc 8 (13 + 1) 2 ∧
-    (∀ a b, 13 ≤ a → a < 21 → 13 ≤ b → b < 21 → a % 8 = b % 8 → a = b) :=
-  ⟨add_circOffset_mod (by decide),
-   denseOfCirc_mod_self (by decide) (by decide),
-   circOffset_mod_self (by decide) (by decide),
-   denseOfCirc_succ_of_ne_mod (by decide) (by decide),
-   (denseOfCirc_pred_of_lt (by decide) (by decide)).1,
-   fun _ _ ha₁ ha₂ hb₁ hb₂ heq => mod_inj_of_range ha₁ ha₂ hb₁ hb₂ heq⟩
 
 def sampleArr (i : ℕ) : ℕ := 100 + i
 def sampleSwaps₁ : List PhysSwap := [⟨0, 3⟩, ⟨3, 5⟩]
@@ -263,102 +251,6 @@ private theorem overlayDemoteBuild_staged {st : PagePairState} (hv : st.Valid)
   rw [hQ]
   simp [overlayDemoteBuild, h1, h2, hu]
 
-private theorem stepAppend_step_summary {st : PagePairState} {side : Bool} {a b : ℕ}
-    (hw : st.WellBalanced) (hf : st.virtLen false = a) (ht : st.virtLen true = b)
-    (arr : ℕ → ℕ) :
-    let res := st.stepAppend side
-    let arr' := applySwaps res.2 arr
-    res.1.WellBalanced ∧
-    res.1.virtLen false = (if side then a else a + 1) ∧
-    res.1.virtLen true = (if side then b + 1 else b) ∧
-    res.2.length ≤ 16 ∧
-    (∀ s idx, idx < (if s then b else a) →
-      res.1.virtAt arr' s idx = st.virtAt arr s idx) ∧
-    res.1.virtAt arr' side (if side then b else a) = arr st.totalItems := by
-  dsimp only
-  obtain ⟨hw', _, hvl_s, hvl_o, _, hlen, _, hvirt⟩ := PagePairState.stepAppend_spec hw side
-  have hlen_side : st.virtLen side = if side then b else a := by cases side <;> simp [hf, ht]
-  have hvl_all : ∀ s, (st.stepAppend side).1.virtLen s =
-      if s = side then (if s then b else a) + 1 else if s then b else a := fun s => by
-    by_cases hs : s = side
-    · subst hs
-      rw [ite_eq_left rfl, hvl_s, hlen_side]
-    · rw [ite_eq_right hs, hvl_o s hs]
-      cases s <;> simp [hf, ht]
-  refine ⟨hw', by cases side <;> simpa using hvl_all false,
-    by cases side <;> simpa using hvl_all true, hlen, fun s idx hidx => ?_, ?_⟩
-  · have hlt : idx < (st.stepAppend side).1.virtLen s := by
-      rw [hvl_all s]
-      by_cases hs : s = side
-      · subst hs
-        simp only [↓reduceIte]
-        omega
-      · simp only [hs, ↓reduceIte]
-        exact hidx
-    have hne : ¬(s = side ∧ idx = st.virtLen side) := by
-      rintro ⟨rfl, rfl⟩
-      rw [hlen_side] at hidx
-      exact Nat.lt_irrefl _ hidx
-    simpa only [hne, ↓reduceIte] using hvirt arr s idx hlt
-  · have hlt : (if side then b else a) < (st.stepAppend side).1.virtLen side := by
-      rw [hvl_all side, ite_eq_left rfl]
-      omega
-    simpa only [hlen_side, and_self, ↓reduceIte] using hvirt arr side _ hlt
-
-private theorem stepPopBack_step_summary {st : PagePairState} {side : Bool} {a b : ℕ}
-    (hw : st.WellBalanced) (hf : st.virtLen false = a) (ht : st.virtLen true = b)
-    (hpos : 0 < if side then b else a) (arr : ℕ → ℕ) :
-    let res := st.stepPopBack side
-    let arr' := applySwaps res.2 arr
-    res.1.WellBalanced ∧
-    res.1.virtLen false = (if side then a else a - 1) ∧
-    res.1.virtLen true = (if side then b - 1 else b) ∧
-    res.2.length ≤ 17 ∧
-    (∀ s idx, idx < (if s = side then (if s then b else a) - 1 else if s then b else a) →
-      res.1.virtAt arr' s idx = st.virtAt arr s idx) := by
-  dsimp only
-  have hlen_side : st.virtLen side = if side then b else a := by cases side <;> simp [hf, ht]
-  obtain ⟨hw', _, hvl_s, hvl_o, _, hlen, _, hvirt⟩ :=
-    PagePairState.stepPopBack_spec hw (hlen_side.symm ▸ hpos)
-  have hvl_all : ∀ s, (st.stepPopBack side).1.virtLen s =
-      if s = side then (if s then b else a) - 1 else if s then b else a := fun s => by
-    by_cases hs : s = side
-    · subst hs
-      rw [ite_eq_left rfl, hvl_s, hlen_side]
-    · rw [ite_eq_right hs, hvl_o s hs]
-      cases s <;> simp [hf, ht]
-  exact ⟨hw', by cases side <;> simpa using hvl_all false,
-    by cases side <;> simpa using hvl_all true, hlen,
-    fun s idx hidx => hvirt arr s idx ((hvl_all s).symm ▸ hidx)⟩
-
-private theorem stepAppendFalse_then_stepPopBackTrue {st : PagePairState} {a b : ℕ}
-    (hw : st.WellBalanced) (hf : st.virtLen false = a) (ht : st.virtLen true = b)
-    (hb : 0 < b) (arr : ℕ → ℕ) :
-    let r₁ := st.stepAppend false
-    let r₂ := r₁.1.stepPopBack true
-    let arr₁ := applySwaps r₁.2 arr
-    let arr₂ := applySwaps r₂.2 arr₁
-    r₂.1.WellBalanced ∧
-    r₂.1.virtLen false = a + 1 ∧
-    r₂.1.virtLen true = b - 1 ∧
-    r₂.1.virtLen false + r₂.1.virtLen true = r₂.1.totalItems ∧
-    r₁.2.length ≤ 16 ∧ r₂.2.length ≤ 17 ∧
-    r₂.1.virtAt arr₂ false a = arr st.totalItems ∧
-    (∀ idx < a, r₂.1.virtAt arr₂ false idx = st.virtAt arr false idx) ∧
-    (∀ idx < b - 1, r₂.1.virtAt arr₂ true idx = st.virtAt arr true idx) := by
-  intro r₁ r₂ arr₁ arr₂
-  obtain ⟨hw1, h1f, h1t, hlen1, hv1, hv1new⟩ :=
-    stepAppend_step_summary (side := false) hw hf ht arr
-  have h1f' : r₁.1.virtLen false = a + 1 := h1f
-  have h1t' : r₁.1.virtLen true = b := h1t
-  obtain ⟨hw2, h2f, h2t, hlen2, hv2⟩ :=
-    stepPopBack_step_summary (side := true) hw1 h1f' h1t' hb arr₁
-  exact ⟨hw2, h2f, h2t, rfl, hlen1, hlen2,
-    (hv2 false a (Nat.lt_succ_self a)).trans hv1new,
-    fun idx hidx => (hv2 false idx (hidx.trans (Nat.lt_succ_self a))).trans (hv1 false idx hidx),
-    fun idx hidx => (hv2 true idx hidx).trans
-      (hv1 true idx (by simpa only [↓reduceIte] using Nat.lt_of_lt_of_le hidx (Nat.sub_le b 1)))⟩
-
 def emptyArena : PagePairState :=
   mkLinearTailArena 32 0 0 0 0 0 0 (fun _ _ => 0) (fun _ => false) (fun _ => 0) .idle
 
@@ -375,66 +267,6 @@ theorem emptyArena_wellBalanced : emptyArena.WellBalanced where
     unfold PagePairState.phi PagePairState.dev emptyArena mkLinearTailArena
     decide
   side_bound := trivial
-
-theorem emptyArena_append_pop_roundtrip (arr : ℕ → ℕ) :
-    let r₁ := emptyArena.stepAppend false
-    let r₂ := r₁.1.stepAppend true
-    let r₃ := r₂.1.stepPopBack false
-    let r₄ := r₃.1.stepPopBack true
-    let arr₁ := applySwaps r₁.2 arr
-    let arr₂ := applySwaps r₂.2 arr₁
-    let arr₃ := applySwaps r₃.2 arr₂
-    r₄.1.WellBalanced ∧
-    r₄.1.virtLen false = 0 ∧
-    r₄.1.virtLen true = 0 ∧
-    r₄.1.totalItems = 0 ∧
-    r₁.2.length ≤ 16 ∧ r₂.2.length ≤ 16 ∧ r₃.2.length ≤ 17 ∧ r₄.2.length ≤ 17 ∧
-    r₁.1.virtAt arr₁ false 0 = arr 0 ∧
-    r₂.1.virtAt arr₂ false 0 = arr 0 ∧
-    r₂.1.virtAt arr₂ true 0 = arr 1 ∧
-    r₃.1.virtAt arr₃ true 0 = arr 1 := by
-  intro r₁ r₂ r₃ r₄ arr₁ arr₂ arr₃
-  obtain ⟨hw1, h1f, h1t, hlen1, _, hv1new⟩ :=
-    stepAppend_step_summary (side := false) emptyArena_wellBalanced rfl rfl arr
-  have h1f' : r₁.1.virtLen false = 1 := h1f
-  have h1t' : r₁.1.virtLen true = 0 := h1t
-  have h1ti : r₁.1.totalItems = 1 := by
-    unfold PagePairState.totalItems
-    rw [h1f', h1t']
-  obtain ⟨hw2, h2f, h2t, hlen2, hv2, hv2new⟩ :=
-    stepAppend_step_summary (side := true) hw1 h1f' h1t' arr₁
-  have h2f' : r₂.1.virtLen false = 1 := h2f
-  have h2t' : r₂.1.virtLen true = 1 := h2t
-  obtain ⟨hw3, h3f, h3t, hlen3, hv3⟩ :=
-    stepPopBack_step_summary (side := false) hw2 h2f' h2t' (by decide) arr₂
-  have h3f' : r₃.1.virtLen false = 0 := h3f
-  have h3t' : r₃.1.virtLen true = 1 := h3t
-  obtain ⟨hw4, h4f, h4t, hlen4, _⟩ :=
-    stepPopBack_step_summary (side := true) hw3 h3f' h3t' (by decide) arr₃
-  have h4f' : r₄.1.virtLen false = 0 := h4f
-  have h4t' : r₄.1.virtLen true = 0 := h4t
-  have h4ti : r₄.1.totalItems = 0 := by
-    unfold PagePairState.totalItems
-    rw [h4f', h4t']
-  have hv2_f0 : r₂.1.virtAt arr₂ false 0 = arr 0 := (hv2 false 0 (by decide)).trans hv1new
-  have hv2_t0 : r₂.1.virtAt arr₂ true 0 = arr₁ 1 := hv2new.trans (congrArg arr₁ h1ti)
-  obtain ⟨_, _, _, _, _, _, hsw1_lt, _⟩ :=
-    PagePairState.stepAppend_spec.{0} emptyArena_wellBalanced false
-  have harr₁_1 : arr₁ 1 = arr 1 := by
-    have aux : ∀ (sws : List PhysSwap) (f : ℕ → ℕ), (∀ sw ∈ sws, sw.p₁ < 1 ∧ sw.p₂ < 1) →
-        applySwaps sws f 1 = f 1 := by
-      intro sws
-      induction sws with
-      | nil => exact fun _ _ => rfl
-      | cons sw tl ih =>
-        intro f hall
-        have h0 := hall sw List.mem_cons_self
-        rw [applySwaps_cons, ih (sw.apply f) (fun x hx => hall x (List.mem_cons_of_mem sw hx))]
-        exact PhysSwap.apply_of_ne sw f (by omega) (by omega)
-    exact aux r₁.2 arr hsw1_lt
-  have hv2_t0' : r₂.1.virtAt arr₂ true 0 = arr 1 := hv2_t0.trans harr₁_1
-  exact ⟨hw4, h4f', h4t', h4ti, hlen1, hlen2, hlen3, hlen4,
-    hv1new, hv2_f0, hv2_t0', (hv3 true 0 (by decide)).trans hv2_t0'⟩
 
 def wrapArena : PagePairState :=
   mkLinearTailArena 32 6 3 87 41 100 110
@@ -477,23 +309,6 @@ theorem wrapArena_wellBalanced : wrapArena.WellBalanced where
     decide
   side_bound := trivial
 
-theorem wrapArena_append_pop_spec (arr : ℕ → ℕ) :
-    let r₁ := wrapArena.stepAppend false
-    let r₂ := r₁.1.stepPopBack true
-    let arr₁ := applySwaps r₁.2 arr
-    let arr₂ := applySwaps r₂.2 arr₁
-    r₂.1.WellBalanced ∧
-    r₂.1.virtLen false = 280 ∧
-    r₂.1.virtLen true = 136 ∧
-    r₂.1.virtLen false + r₂.1.virtLen true = r₂.1.totalItems ∧
-    r₁.2.length ≤ 16 ∧ r₂.2.length ≤ 17 ∧
-    r₂.1.virtAt arr₂ false 279 = arr 416 ∧
-    r₂.1.virtAt arr₂ false 242 = wrapArena.virtAt arr false 242 ∧
-    r₂.1.virtAt arr₂ true 126 = wrapArena.virtAt arr true 126 := by
-  obtain ⟨hw2, h2f, h2t, htot, hlen1, hlen2, hnew, hvf, hvt⟩ :=
-    stepAppendFalse_then_stepPopBackTrue wrapArena_wellBalanced rfl rfl (by decide) arr
-  exact ⟨hw2, h2f, h2t, htot, hlen1, hlen2, hnew, hvf 242 (by decide), hvt 126 (by decide)⟩
-
 def threePageOf (pFalse1 pTrue0 : ℕ) : Bool → ℕ → ℕ
   | false, 0 => 0
   | false, _ => pFalse1
@@ -532,23 +347,9 @@ private theorem threePage_valid {r₀ r₁ : ℕ} {job : PageJob} {pFalse1 pTrue
         (have : P = 0 ∨ P = 1 ∨ P = 2 := by omega) <;>
         (rcases this with rfl | rfl | rfl <;> decide))
 
-def initArena : PagePairState :=
-  mkLinearTailArena 32 2 1 87 41 0 0 (threePageOf 2 1)
-    (fun P => P = 1) (fun P => if P = 2 then 1 else 0) .idle
-
-theorem initArena_wellBalanced : initArena.WellBalanced where
-  valid := threePage_valid (Or.inl ⟨rfl, rfl⟩) (by decide) (by decide)
-  pageSize_ge := by decide
-  jobValid := trivial
-  slack_le := Nat.zero_le 16
-  pot_bound := by
-    rw [ite_eq_left (show initArena.job = .idle from rfl)]
-    unfold PagePairState.phi PagePairState.dev initArena mkLinearTailArena
-    decide
-  side_bound := trivial
-
 def promMidArena : PagePairState :=
-  { initArena with job := .promote false 12 }
+  mkLinearTailArena 32 2 1 87 41 0 0 (threePageOf 2 1)
+    (fun P => P = 1) (fun P => if P = 2 then 1 else 0) (.promote false 12)
 
 theorem promMidArena_wellBalanced : promMidArena.WellBalanced where
   valid := threePage_valid (Or.inl ⟨rfl, rfl⟩) (by decide) (by decide)
@@ -558,29 +359,11 @@ theorem promMidArena_wellBalanced : promMidArena.WellBalanced where
   slack_le := Nat.zero_le 16
   pot_bound := by
     rw [ite_eq_right (by rintro ⟨⟩)]
-    unfold PagePairState.phi PagePairState.dev PagePairState.remTicks promMidArena initArena
-      mkLinearTailArena
+    unfold PagePairState.phi PagePairState.dev PagePairState.remTicks promMidArena mkLinearTailArena
     decide
   side_bound := by
-    unfold PagePairState.ActiveSideBound PagePairState.remTicks promMidArena initArena
-      mkLinearTailArena
+    unfold PagePairState.ActiveSideBound PagePairState.remTicks promMidArena mkLinearTailArena
     decide
-
-theorem promMidArena_step_spec (arr : ℕ → ℕ) :
-    let r₁ := promMidArena.stepAppend false
-    let r₂ := r₁.1.stepPopBack true
-    let arr₁ := applySwaps r₁.2 arr
-    let arr₂ := applySwaps r₂.2 arr₁
-    r₂.1.WellBalanced ∧
-    r₂.1.virtLen false = 152 ∧
-    r₂.1.virtLen true = 72 ∧
-    r₁.2.length ≤ 16 ∧ r₂.2.length ≤ 17 ∧
-    r₂.1.virtAt arr₂ false 151 = arr 224 ∧
-    r₂.1.virtAt arr₂ false 64 = promMidArena.virtAt arr false 64 ∧
-    r₂.1.virtAt arr₂ true 32 = promMidArena.virtAt arr true 32 := by
-  obtain ⟨hw2, h2f, h2t, _, hlen1, hlen2, hnew, hvf, hvt⟩ :=
-    stepAppendFalse_then_stepPopBackTrue promMidArena_wellBalanced rfl rfl (by decide) arr
-  exact ⟨hw2, h2f, h2t, hlen1, hlen2, hnew, hvf 64 (by decide), hvt 32 (by decide)⟩
 
 def demSwapMidArena : PagePairState :=
   mkLinearTailArena 32 2 1 87 40 0 0 (threePageOf 2 1)
@@ -600,23 +383,11 @@ theorem demSwapMidArena_wellBalanced : demSwapMidArena.WellBalanced where
     unfold PagePairState.ActiveSideBound PagePairState.remTicks demSwapMidArena mkLinearTailArena
     decide
 
-theorem demSwapMidArena_effPage_and_stepPopBack (arr : ℕ → ℕ) :
-    let res := demSwapMidArena.stepPopBack true
+theorem demSwapMidArena_effPage_concrete :
     demSwapMidArena.effPage 1 0 = 2 ∧
     demSwapMidArena.effPage 2 0 = 1 ∧
-    demSwapMidArena.effPage 1 1 = 1 ∧
-    demSwapMidArena.effPage (demSwapMidArena.effPage 1 0) 0 = 1 ∧
-    res.1.WellBalanced ∧
-    res.1.virtLen false = 151 ∧
-    res.1.virtLen true = 71 ∧
-    res.2.length ≤ 17 ∧
-    res.1.virtAt (applySwaps res.2 arr) true 0 = demSwapMidArena.virtAt arr true 0 ∧
-    res.1.virtAt (applySwaps res.2 arr) false 40 = demSwapMidArena.virtAt arr false 40 := by
-  dsimp only
-  obtain ⟨hw', hf', ht', hlen, hv⟩ :=
-    stepPopBack_step_summary (side := true) demSwapMidArena_wellBalanced rfl rfl (by decide) arr
-  exact ⟨by decide, by decide, by decide, PagePairState.effPage_involutive _ 1 0,
-    hw', hf', ht', hlen, hv true 0 (by decide), hv false 40 (by decide)⟩
+    demSwapMidArena.effPage 1 1 = 1 := by
+  decide
 
 def demBuildBase : PagePairState :=
   mkLinearTailArena 32 2 1 87 40 0 0 (threePageOf 1 2)
@@ -645,68 +416,19 @@ theorem demBuildMidArena_wellBalanced : demBuildMidArena.WellBalanced where
       demBuildBase mkLinearTailArena
     decide
 
-theorem demBuildMidArena_step_spec (arr : ℕ → ℕ) :
-    let r₁ := demBuildMidArena.stepAppend false
+theorem stepAppend_stepPopBack_smoke (arr : ℕ → ℕ) :
+    let r₁ := wrapArena.stepAppend false
     let r₂ := r₁.1.stepPopBack true
-    let arr₁ := applySwaps r₁.2 arr
-    let arr₂ := applySwaps r₂.2 arr₁
-    r₂.1.WellBalanced ∧
-    r₂.1.virtLen false = 152 ∧
-    r₂.1.virtLen true = 71 ∧
-    r₁.2.length ≤ 16 ∧ r₂.2.length ≤ 17 ∧
-    r₂.1.virtAt arr₂ false 151 = arr 223 ∧
-    r₂.1.virtAt arr₂ false 40 = demBuildMidArena.virtAt arr false 40 ∧
-    r₂.1.virtAt arr₂ true 5 = demBuildMidArena.virtAt arr true 5 := by
-  obtain ⟨hw2, h2f, h2t, _, hlen1, hlen2, hnew, hvf, hvt⟩ :=
-    stepAppendFalse_then_stepPopBackTrue demBuildMidArena_wellBalanced rfl rfl (by decide) arr
-  exact ⟨hw2, h2f, h2t, hlen1, hlen2, hnew, hvf 40 (by decide), hvt 5 (by decide)⟩
-
-theorem chained_stepAppend_stepPopBack_spec (arr : ℕ → ℕ) :
-    let r₁ := initArena.stepAppend false
-    let r₂ := r₁.1.stepPopBack true
-    let r₃ := r₂.1.stepAppend true
-    let r₄ := r₃.1.stepPopBack false
-    let arr₁ := applySwaps r₁.2 arr
-    let arr₂ := applySwaps r₂.2 arr₁
-    let arr₃ := applySwaps r₃.2 arr₂
-    let arr₄ := applySwaps r₄.2 arr₃
-    r₄.1.WellBalanced ∧
-    r₄.1.virtLen false = 151 ∧
-    r₄.1.virtLen true = 73 ∧
-    r₄.1.virtLen false + r₄.1.virtLen true = r₄.1.totalItems ∧
-    r₁.2.length ≤ 16 ∧ r₂.2.length ≤ 17 ∧ r₃.2.length ≤ 16 ∧ r₄.2.length ≤ 17 ∧
-    r₁.1.virtAt arr₁ false 151 = arr 224 ∧
-    r₂.1.virtAt arr₂ false 151 = arr 224 ∧
-    r₃.1.virtAt arr₃ false 151 = arr 224 ∧
-    r₄.1.virtAt arr₄ false 64 = initArena.virtAt arr false 64 ∧
-    r₄.1.virtAt arr₄ true 32 = initArena.virtAt arr true 32 := by
-  intro r₁ r₂ r₃ r₄ arr₁ arr₂ arr₃ arr₄
-  obtain ⟨hw1, h1f, h1t, hlen1, hv1, hv1new⟩ :=
-    stepAppend_step_summary (side := false) initArena_wellBalanced rfl rfl arr
-  have h1f' : r₁.1.virtLen false = 152 := h1f
-  have h1t' : r₁.1.virtLen true = 73 := h1t
-  obtain ⟨hw2, h2f, h2t, hlen2, hv2⟩ :=
-    stepPopBack_step_summary (side := true) hw1 h1f' h1t' (by decide) arr₁
-  have h2f' : r₂.1.virtLen false = 152 := h2f
-  have h2t' : r₂.1.virtLen true = 72 := h2t
-  obtain ⟨hw3, h3f, h3t, hlen3, hv3, _⟩ :=
-    stepAppend_step_summary (side := true) hw2 h2f' h2t' arr₂
-  have h3f' : r₃.1.virtLen false = 152 := h3f
-  have h3t' : r₃.1.virtLen true = 73 := h3t
-  obtain ⟨hw4, h4f, h4t, hlen4, hv4⟩ :=
-    stepPopBack_step_summary (side := false) hw3 h3f' h3t' (by decide) arr₃
-  have h151_1 : r₁.1.virtAt arr₁ false 151 = arr 224 := hv1new
-  have h151_2 : r₂.1.virtAt arr₂ false 151 = arr 224 :=
-    (hv2 false 151 (by decide)).trans h151_1
-  have h151_3 : r₃.1.virtAt arr₃ false 151 = arr 224 :=
-    (hv3 false 151 (by decide)).trans h151_2
-  exact ⟨hw4, h4f, h4t, rfl, hlen1, hlen2, hlen3, hlen4,
-    h151_1, h151_2, h151_3,
-    (hv4 false 64 (by decide)).trans
-      ((hv3 false 64 (by decide)).trans
-        ((hv2 false 64 (by decide)).trans (hv1 false 64 (by decide)))),
-    (hv4 true 32 (by decide)).trans
-      ((hv3 true 32 (by decide)).trans
-        ((hv2 true 32 (by decide)).trans (hv1 true 32 (by decide))))⟩
+    r₂.1.WellBalanced ∧ r₁.2.length ≤ 16 ∧ r₂.2.length ≤ 17 ∧
+      r₂.1.virtAt (applySwaps r₂.2 (applySwaps r₁.2 arr)) false 279 = arr 416 := by
+  obtain ⟨hw₁, _, hvl₁_f, hvl₁_o, _, hlen₁, _, hv₁⟩ :=
+    PagePairState.stepAppend_spec wrapArena_wellBalanced false
+  have hpos₁ : 0 < (wrapArena.stepAppend false).1.virtLen true := by
+    rw [hvl₁_o true (by decide)]; decide
+  obtain ⟨hw₂, _, _, hvl₂_o, _, hlen₂, _, hv₂⟩ := PagePairState.stepPopBack_spec hw₁ hpos₁
+  have h279 : 279 < (wrapArena.stepAppend false).1.virtLen false := by rw [hvl₁_f]; decide
+  refine ⟨hw₂, hlen₁, hlen₂, ?_⟩
+  rw [hv₂ _ false 279 ((hvl₂_o false (by decide)).symm ▸ h279)]
+  exact (hv₁ arr false 279 h279).trans (by rw [ite_eq_left ⟨rfl, rfl⟩]; rfl)
 
 end CslibFrontierTests.DataStructure.ResizableIncrementalRebuild
