@@ -387,8 +387,7 @@ private theorem zeroOnePriceLoop_spec {M : LinearFisherMarket I G}
         have hN' : M.buyerNeighborhood pCur' S =
             M.buyerNeighborhood pCur' (S ∩ SStar) ∪ M.buyerNeighborhood pCur' (S \ SStar) := by
           conv_lhs => rw [← (Finset.union_comm _ _).trans (Finset.sdiff_union_inter S SStar)]
-          ext i
-          simp only [mem_buyerNeighborhood, Finset.mem_union, or_and_right, exists_or]
+          exact bipNbr_union _ _ (S ∩ SStar) (S \ SStar)
         calc M.goodValue p' S
             = M.goodValue p' (S ∩ SStar) + M.goodValue p' (S \ SStar) :=
               (Finset.sum_inter_add_sum_sdiff S SStar _).symm
