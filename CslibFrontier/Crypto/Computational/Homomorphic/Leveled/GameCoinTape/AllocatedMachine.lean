@@ -34,7 +34,7 @@ structure ModLeveledAllocatedTape (i D C qK qE qCh qGu : ℕ → ℕ) where
 
 /-- The sampler's framed metadata followed by the unmodified coin bits. The security parameter
 is recoverable from the primitive parameters in the frame. -/
-def encModLeveledAllocatedTape (i D C qK qE qCh qGu : ℕ → ℕ) :
+@[expose] def encModLeveledAllocatedTape (i D C qK qE qCh qGu : ℕ → ℕ) :
     ModLeveledAllocatedTape i D C qK qE qCh qGu ↪ List Bool :=
   (⟨fun a => ((ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu a.n).1, a.tape), by
     rintro ⟨n, w, hw⟩ ⟨n', w', hw'⟩ h

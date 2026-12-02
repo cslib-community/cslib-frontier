@@ -502,15 +502,20 @@ public theorem computableInO_publicKeyGameCoins
     (bit : Bool) :
     let input := encProd (encProd encUnary encPublicKey)
       (encProd encUnary (encProd encUnary encBits))
-    let chooseArg := fun p => ((p.1.1, encPublicKey p.1.2), p.2.2.2.take p.2.1)
+    let chooseArg := fun ((n, artifact), qCh, _, tape) =>
+      ((n, encPublicKey artifact), tape.take qCh)
     let choice := fun p => evaluateChoose (chooseArg p).1 (chooseArg p).2
-    let encryptArg := fun p => ((p.1.1, p.1.2.1.getD 0 [],
-      if bit then (choice p).1.2 else (choice p).1.1), (p.2.2.2.drop p.2.1).take p.2.2.1)
+    let encryptArg := fun p =>
+      let ((n, pks, _), qCh, qE, tape) := p
+      ((n, pks.getD 0 [], if bit then Encryption.ChoiceOut.msg₁ (choice p)
+        else Encryption.ChoiceOut.msg₀ (choice p)), (tape.drop qCh).take qE)
     let ciphertext := fun p => evaluateEncrypt (encryptArg p).1 (encryptArg p).2
-    let guessArg := fun p => ((p.1.1, (choice p).2, false :: ciphertext p),
-      (p.2.2.2.drop p.2.1).drop p.2.2.1)
-    ComputableInO (fun p => publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess
-      bit p.2.1 p.2.2.1 p.1 p.2.2.2) input encBool
+    let guessArg := fun p =>
+      let ((n, _), qCh, qE, tape) := p
+      ((n, (choice p).2, false :: ciphertext p), (tape.drop qCh).drop qE)
+    ComputableInO (fun (instanceArg, qCh, qE, tape) =>
+      publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess bit qCh qE instanceArg tape)
+      input encBool
       (fun p => (input p).length + TC (chooseArg p) + TE (encryptArg p) + TG (guessArg p))
       (fun p => (input p).length + SC (chooseArg p) + SE (encryptArg p) + SG (guessArg p)) := by
   let encA := encProd encUnary encPublicKey
@@ -581,8 +586,9 @@ public theorem computableInO_publicKeyGameCoins
       (fun p => (encProd (encProd input encC) encBits p).length) := by
     apply hgarg.mono 6 <;> intro p <;> omega
   have hfinish := hguess.comp (hgarg'.comp_linear hjoint)
-  apply hfinish.mono 4 <;> intro p <;>
-    dsimp only [Function.comp_apply, id_eq, publicKeyGameCoins, input, encA, encB] <;> omega
+  apply hfinish.mono 4 <;> rintro ⟨⟨n, pks, links⟩, qCh, qE, tape⟩ <;>
+    dsimp only [Function.comp_apply, id_eq, publicKeyGameCoins, Encryption.ChoiceOut.msg₀,
+      Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs, input, encA, encB] <;> omega
 
 private theorem spliceBits_time_bound
     {α : Type} {input : α ↪ List Bool} {n width before : α → ℕ}

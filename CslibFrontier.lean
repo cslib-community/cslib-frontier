@@ -1796,6 +1796,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Conn
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.EmitCorrectness
 public import CslibFrontier.Algorithms.Lean.EditDistance.Grid
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ActiveCall
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Refutation
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
@@ -6542,6 +6543,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence
 public import CslibFrontier.Probability.BernsteinUniform
 public import CslibFrontier.Foundations.Geometry.Polygonal.Translation
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ReplayBounds
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne.Basic
 public import CslibFrontier.Foundations.Combinatorics.BinaryTreeCover
 public import CslibFrontier.Foundations.Data.Finset.KthLargest
@@ -7319,6 +7321,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnW
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.MidpointTerm
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Execution
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.GuessBounds
 public import CslibFrontier.Computability.BranchingProgram.ReadOnceParity
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Security
 public import CslibFrontier.Foundations.Data.Code.Interleaved
@@ -10634,6 +10637,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.BinaryWeightedC
 public import CslibFrontier.Foundations.Data.Nat.LogRpow
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Block
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceScalar
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.Crypto.Primitives.Hash.ExtendableOutput
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors

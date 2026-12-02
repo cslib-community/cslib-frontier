@@ -109,7 +109,8 @@ theorem ModLeveledGameParameters.computableInO_replay
     let target := fun p => evalK (keyArg p).1 (keyArg p).2
     let rem := fun p : ModLeveledGameParameters × List Bool => p.2.drop p.1.primitive.keyCoins
     let choiceArg := fun p => (p.1, (target p).1, (rem p).take p.1.choiceBudget)
-    let chosen := fun p => p.1.choose evalK evalE evalCh (choiceArg p).2.1 (choiceArg p).2.2
+    let chosen := fun p => p.1.choose evalK evalE evalCh (target p).1
+      ((rem p).take p.1.choiceBudget)
     let rest := fun p => (rem p).drop p.1.choiceBudget
     let encArg := fun p => ((p.1.primitive.n, (target p).1,
       if world then Encryption.ChoiceOut.msg₁ (chosen p) else Encryption.ChoiceOut.msg₀ (chosen p)),

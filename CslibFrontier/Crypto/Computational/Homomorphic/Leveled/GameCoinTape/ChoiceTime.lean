@@ -223,33 +223,41 @@ namespace ModLeveledGameParameters
 /-- External choice arguments, including the raw common payload. -/
 abbrev ChoiceInput := ModLeveledGameParameters × List Bool × List Bool
 
+/-- Public key of the target from the outer base game. -/
+abbrev ChoiceInput.targetKey : ChoiceInput → List Bool := Prod.fst ∘ Prod.snd
+
+/-- Raw choice tape selected from the complete game input. -/
+abbrev ChoiceInput.tape : ChoiceInput → List Bool := Prod.snd ∘ Prod.snd
+
 /-- Read three contiguous width-sized blocks. On short tapes the cuts retain their raw length. -/
 @[expose] def selectorInput (x : ChoiceInput) : ModLeveledSelectorInput :=
   let i := x.1.primitive.indexCoins
-  let t := x.2.2
+  let t := ChoiceInput.tape x
   (x.1.primitive, t.take i, (t.drop i).take i, ((t.drop i).drop i).take i)
 
 /-- Original modular selector, including the two zero-range fallback cases and rejection. -/
 @[expose] def selectorTag (x : ModLeveledSelectorInput) : Bool × Bool :=
-  let D := x.1.depth
-  let C := x.1.capacity
+  let (m, hopBits, reverseBits, bitBits) := x
+  let D := m.depth
+  let C := m.capacity
   if 0 < D ∧ 0 < C then
-    let hop := min 3 (BitString.binaryValue x.2.1 % 3)
+    let hop := min 3 (BitString.binaryValue hopBits % 3)
     if hop = 0 then (false, false) else if hop = 1 then (false, true)
-    else if min D (BitString.binaryValue x.2.2.1 % D) = 0 then
-      if min C (BitString.binaryValue x.2.2.2 % C) = 0 then (true, false) else (true, true)
+    else if min D (BitString.binaryValue reverseBits % D) = 0 then
+      if min C (BitString.binaryValue bitBits % C) = 0 then (true, false) else (true, true)
     else (true, true)
   else (true, false)
 
 /-- The link receives two selector blocks and the allocated primitive key-generation prefix. -/
 @[expose] def linkJob (x : ChoiceInput) : ModLeveledChoiceJob :=
   let m := x.1.primitive
-  ⟨m, x.2.1, (x.2.2.drop m.indexCoins).take (2 * m.indexCoins + m.depth * m.keyCoins)⟩
+  ⟨m, ChoiceInput.targetKey x, ((ChoiceInput.tape x).drop m.indexCoins).take
+    (2 * m.indexCoins + m.depth * m.keyCoins)⟩
 
 /-- The zero-link branch uses the common payload following all three selector blocks. -/
 @[expose] def zeroInput (x : ChoiceInput) : ChoiceInput :=
   let i := x.1.primitive.indexCoins
-  (x.1, x.2.1, ((x.2.2.drop i).drop i).drop i)
+  (x.1, ChoiceInput.targetKey x, (((ChoiceInput.tape x).drop i).drop i).drop i)
 
 private theorem selectorTag_poly : ComputableInPolyTime selectorTag encModLeveledSelectorInput
     (encProd encBool encBool) := by
@@ -318,7 +326,8 @@ private theorem choose_eq_dispatch
       if tag.1 then (if tag.2 then rejectLeveledChoice else tagLeveledChoice true false zero)
       else (if tag.2 then tagLeveledChoice false true (swapLeveledChoice link)
         else tagLeveledChoice false false link) := by
-  dsimp only [choose, modLeveledChooseCoins, selectorInput, selectorTag, zeroInput, linkJob]
+  dsimp only [choose, modLeveledChooseCoins, selectorInput, selectorTag, zeroInput, linkJob,
+    ChoiceInput.targetKey, ChoiceInput.tape, Function.comp_apply]
   have hf : 3 * x.1.primitive.indexCoins =
       x.1.primitive.indexCoins + (x.1.primitive.indexCoins + x.1.primitive.indexCoins) := by omega
   rw [hf]
@@ -386,14 +395,16 @@ theorem exists_choose_dispatch_bound :
   · have h := hwle x
     by_cases h₁ : (selectorTag (selectorInput x)).1 = true <;>
       by_cases h₂ : (selectorTag (selectorInput x)).2 = true <;>
-      dsimp only [Function.comp_apply, choiceBranchCost, P, selectorInput, linkJob, zeroInput,
+      dsimp only [Function.comp_apply, ChoiceInput.targetKey, ChoiceInput.tape, choiceBranchCost,
+        P, selectorInput, linkJob, zeroInput,
         encModLeveledChoiceReplay] at h h₁ h₂ ⊢ <;>
       simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ <;>
       simp only [h₁, h₂, Bool.false_eq_true, ite_true, ite_false] <;> omega
   · have h := hwle x
     by_cases h₁ : (selectorTag (selectorInput x)).1 = true <;>
       by_cases h₂ : (selectorTag (selectorInput x)).2 = true <;>
-      dsimp only [Function.comp_apply, choiceBranchCost, P, selectorInput, linkJob, zeroInput,
+      dsimp only [Function.comp_apply, ChoiceInput.targetKey, ChoiceInput.tape, choiceBranchCost,
+        P, selectorInput, linkJob, zeroInput,
         encModLeveledChoiceReplay] at h h₁ h₂ ⊢ <;>
       simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ <;>
       simp only [h₁, h₂, Bool.false_eq_true, ite_true, ite_false] <;> omega

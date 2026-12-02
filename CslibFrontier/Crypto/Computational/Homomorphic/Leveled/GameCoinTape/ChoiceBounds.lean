@@ -67,9 +67,9 @@ The size presented to the polynomial overhead depends only on the displayed prim
 theorem linkJob_bounds_of_allocated
     (x : ChoiceInput) (K L : ℕ) (evalK : ℕ → List Bool → List Bool × List Bool)
     (H : ℕ × List Bool → ℕ) (R : ℕ)
-    (hD : 0 < x.1.primitive.depth) (hpk : x.2.1.length ≤ K)
+    (hD : 0 < x.1.primitive.depth) (hpk : (ChoiceInput.targetKey x).length ≤ K)
     (hlen : 3 * x.1.primitive.indexCoins + x.1.primitive.depth * x.1.primitive.keyCoins ≤
-      x.2.2.length)
+      (ChoiceInput.tape x).length)
     (hkey : ∀ seed : List Bool, seed.length = x.1.primitive.keyCoins →
       (evalK x.1.primitive.n seed).1.length ≤ K ∧
       (evalK x.1.primitive.n seed).2.length ≤ x.1.primitive.capacity ∧
@@ -85,8 +85,10 @@ theorem linkJob_bounds_of_allocated
   let j := linkJob x
   let s := m.resourceSize K L
   have hseed : j.seed.length = 2*m.indexCoins + m.depth*m.keyCoins := by
-    dsimp only [j, linkJob, m]
+    dsimp only [j, linkJob, m, ChoiceInput.tape, Function.comp_apply]
     simp only [List.length_take, List.length_drop]
+    change 3 * x.1.primitive.indexCoins + x.1.primitive.depth * x.1.primitive.keyCoins ≤
+      x.2.2.length at hlen
     omega
   have hw (w) (hw : w ∈ j.linkSeeds) : w.length = m.keyCoins :=
     ModLeveledChoiceJob.length_of_mem_linkSeeds hD hseed.ge hw
@@ -110,7 +112,8 @@ theorem linkJob_bounds_of_allocated
   rw [hseed, pow_two]
   have hs : s+1 ≤ (s+1)*(s+1) := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
   simp only [length_encProd, encBits_apply] at hK
-  dsimp only [j, m, s, ModLeveledPrimitiveParameters.resourceSize] at *
+  dsimp only [j, m, s, ModLeveledPrimitiveParameters.resourceSize, ChoiceInput.targetKey,
+    ChoiceInput.tape, Function.comp_apply] at *
   omega
 
 /-- Branchwise native costs of the original choice. With `time = false` each key or encryption
@@ -126,10 +129,11 @@ routine contributes its peak workspace, independently of the number of rows. -/
       (if time then j.linkSeeds.length + 1 else 1) * listMax (fun t => K (j.primitive.n, t))
         j.linkSeeds
   let z := fun a : ChoiceInput =>
-    let j := a.1.zeroChoiceJob a.2.1 a.2.2
+    let (_, pk, tape) := a
+    let j := a.1.zeroChoiceJob pk tape
     let keys := j.zeroKeys evalK
     let overhead := (encModLeveledChoiceReplay a).length + R (j.zeroSize evalK evalE)
-    let arg := a.1.zeroChoiceArg evalK evalE a.2.1 a.2.2
+    let arg := a.1.zeroChoiceArg evalK evalE pk tape
     overhead + (if time then (j.primitive.depth + 1) * j.zeroKeyMax K +
       (j.primitive.depth + 1) * (j.zeroWidth keys + 1) * j.zeroLinkMax keys E + A arg
       else max (j.zeroKeyMax K) (max (j.zeroLinkMax keys E) (A arg)))
