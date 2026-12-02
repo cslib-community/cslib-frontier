@@ -3620,6 +3620,16 @@ Scientific Report AFCRL-65-758, Air Force Cambridge Research Laboratory, Bedford
 Bibliographic metadata was checked against secondary sources on 2026-11-08; the report was not inspected.
 It is cited, with [Younger 1967](#younger67), as an original source of the CYK algorithm.
 
+<a id="katona1968"></a>
+## katona1968
+
+Gyula O. H. Katona.
+"A Theorem of Finite Sets."
+In Paul Erdős and Gyula Katona, eds., *Theory of Graphs (Proceedings of the Colloquium Held at Tihany, Hungary, September 1966)*, Academic Press, New York, pp. 187–207, 1968.
+Library bibliography key `Katona1968`.
+Inspected the 21-page published PDF hosted at MTA REAL (https://real.mtak.hu/21121/1/paper_7.pdf, SHA-256 `196c87cac4631c09c2afd92c97feaf02da0619c432602a2b0ab5abe9dee85e34`) on 2026-12-01 UTC for §2 ("The main result"): Lemma 1 (p. 187, unique cascade representation) and Theorem 1 (p. 189, exact minimum lower-shadow cardinality `min |c(𝒜)| = F_l(n)` for `n` distinct `l`-subsets of an `h`-element set with `h ≥ 1`, `1 ≤ l ≤ h`, `1 ≤ n ≤ C(h, l)`).
+[SetFamily/KruskalKatonaDensity.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/KruskalKatonaDensity.lean) proves the strictly weaker real-exponent slice-density corollary on `Cslib.BitString n` (stated in [odonnellwimmer2013](#odonnellwimmer2013), §1.2, p. 3 and footnote 5); Mathlib's `Finset.kruskal_katona` already formalizes the exact cascade form.
+
 <a id="katzlindell20"></a>
 ## katzlindell20
 
@@ -5055,6 +5065,16 @@ Exercise 2.50's value `17/18` is checked in the module's test file.
 [CondorcetLimits](../CslibFrontier/Foundations/BooleanAnalysis/CondorcetLimits.lean) proves Guilbaud's Formula from Theorem 2.56 and Theorem 2.45 along `n = 2m + 1`, and Theorem 2.57 from Proposition 2.58 and Corollary 2.59.
 Full book coverage audit checked firsthand on 2026-11-29 UTC against the arXiv PDF https://arxiv.org/pdf/2105.10386v1.pdf (419 pages, SHA-256 `624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6`, where printed page numbers coincide with PDF page numbers across Chapters 1–11, pp. 19–388): [odonnell-2014.md](../results/odonnell-2014.md) accounts for all 523 numbered body items, 78 unnumbered named results, and 440 end-of-chapter exercises (1,041 items total; 827 formalizable, 214 non-reusable with per-item rationales; 281 covered including 4 source-corrected items, 175 partial, 371 not located, linking all 96 registered `ODonnell2014` entries).
 
+<a id="odonnellwimmer2013"></a>
+## odonnellwimmer2013
+
+Ryan O'Donnell and Karl Wimmer.
+"KKL, Kruskal–Katona, and Monotone Nets."
+*SIAM Journal on Computing* 42(6), 2375–2399, 2013. https://doi.org/10.1137/100787325 ; CMU preprint dated August 15, 2009 at https://www.cs.cmu.edu/~odonnell/papers/kkl-kk.pdf (SHA-256 `e3b2f3328b5cd49ae9087729580dc387f5e975612e897da6388be12da33ecca6`).
+Library bibliography key `ODonnellWimmer2013`.
+Inspected the CMU preprint PDF on 2026-12-01 UTC for §1.2 ("The Kruskal-Katona Theorem", p. 3): the "Kruskal-Katona Corollary" (credited there to Bollobás and Thomason 1987) states `μ_{k+1}(∂^u A) ≥ μ_k(A)^{1 - 1/(n - k)} ≥ μ_k(A) + μ_k(A) ln(1 / μ_k(A)) / (n - k)` for `A ⊆ ([n] choose k)`, and footnote 5 on p. 3 states the dual lower-shadow inequality `μ_{k-1}(∂ A) ≥ μ_k(A)^{1 - 1/k}`.
+[SetFamily/KruskalKatonaDensity.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/KruskalKatonaDensity.lean) proves the sharp real-exponent bounds (`kruskalKatona_lower_sharp` for `2 ≤ k ≤ n`, `kruskalKatona_upper_sharp` for `k + 2 ≤ n`, excluding the exponent-0 endpoints `k = 1` and `k = n - 1` where `0 ^ 0 = 1` in Lean on `A = ∅`) and the additive-logarithmic upper-shadow bound (`kruskalKatona_upper_add_log` for all `k < n`, including `k = n - 1`); the paper's robust Kruskal–Katona theorem (Theorem 1.3) and monotone-net application are not formalized here.
+
 <a id="oliveirapichsanthanam2019"></a>
 ## oliveirapichsanthanam2019
 
@@ -5679,6 +5699,16 @@ A university-hosted PDF of the book (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b
 Aviad Rubinstein, Jack Z. Wang and S. Matthew Weinberg.
 "Optimal Single-Choice Prophet Inequalities from Samples."
 *11th Innovations in Theoretical Computer Science Conference (ITCS 2020)*, LIPIcs 151, 60:1–60:10, 2020. https://doi.org/10.4230/LIPIcs.ITCS.2020.60 ; cited from https://arxiv.org/pdf/1911.07945v2 (11 pp., SHA-256 `abd52c22bd65f4748fbc1f45430a689008892b1cb172eab1ee59ceeef7c5baaf`), inspected on 2026-11-24 for §1 (Definition 1 and Theorem 1, p. 1), §2 ("Continuous vs. Discrete Distributions" uniform tie-breaking reduction, p. 2), and §3 (Observation 3, Propositions 4 and 5, and Proof of Theorem 1, pp. 3–4).
+
+<a id="ruszinko1994"></a>
+## ruszinko1994
+
+Miklós Ruszinkó.
+"On the Upper Bound of the Size of the $r$-Cover-Free Families."
+*Journal of Combinatorial Theory, Series A* 66(2), 302–310, 1994. https://doi.org/10.1016/0097-3165(94)90067-1 ; open-access published PDF hosted at MTA REAL (https://real.mtak.hu/8000/1/On%20the%20upper%20bound%20of%20the%20size%20of%20the%20r-cover-free%20families.pdf, 9 pp., SHA-256 `3191ad5afba282f369c3e44899269e3bd6d0dce8e16c2c2de20db2a6c1cdd8e7`).
+Library bibliography key `Ruszinko1994`.
+Inspected the REAL MTA published PDF on 2026-12-01 UTC: §2 (p. 303) defines `r`-cover-free families (without a `|F| ≥ r + 1` requirement) and `T(r, n)`, and eq. (2) (p. 304) quotes D'yachkov–Rykov's upper bound as `log T(r, n) / n ≤ c₃ · log r / r²` for some absolute constant `c₃` and any `n`; §3, Lemma 3.3 (p. 307) gives the set-compression peeling step; and §3, Theorem 3.1, eq. (6) (p. 307; proof pp. 307–308; "for `n` sufficiently large" in Abstract, p. 302 and §2, p. 303) proves `log₂ T(r, n) / n ≤ 8 log₂ r / r²`.
+[SetFamily/CoverFree.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/CoverFree.lean) proves a library-original non-asymptotic explicit-constant bound `(1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S|` (`log₂ |F| / |S| ≤ 64 log₂ r / r²`) for all finite `S`, `2 ≤ r`, and `r ^ 2 ≤ |F|` (`coverFree_groundSet_lower`, where `IsRCoverFree` includes an added `r + 1 ≤ |F|` non-degeneracy guard), together with the singleton boundary counterexample showing `r + 1 ≤ |F|` does not suffice (`coverFree_boundary_counterexample`); it does not formalize Theorem 3.1's `8×` tighter asymptotic constant `8 log₂ r / r²`.
 
 <a id="saglam27"></a>
 ## saglam27

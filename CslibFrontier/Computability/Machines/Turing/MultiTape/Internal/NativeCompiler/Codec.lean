@@ -271,23 +271,23 @@ theorem unaryListT_run (word : List Bool) :
 @[expose] def first {Alpha : Type u} {Beta : Type v}
     (encFirst : Alpha ↪ List Bool)
     (encSecond : Beta ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encFirst encSecond) encFirst := by
+    NativeCompiler Prod.fst (encProd encFirst encSecond) encFirst := by
   letI : Fintype FrameState := inferInstance
   exact ofTransducer (readFrameT true) frameStateEncoding fun input => by
-    change (readFrameT true).run .marker (encPair encFirst encSecond input) = encFirst input.1
+    change (readFrameT true).run .marker (encProd encFirst encSecond input) = encFirst input.1
     rw [readFrameT_run_true]
-    exact undelimit_encPair encFirst encSecond input.1 input.2
+    exact undelimit_encProd encFirst encSecond input.1 input.2
 
 /-- The second projection of the standard framed pair encoding, using the frame parser directly. -/
 @[expose] def second {Alpha : Type u} {Beta : Type v}
     (encFirst : Alpha ↪ List Bool)
     (encSecond : Beta ↪ List Bool) :
-    NativeCompiler Prod.snd (encPair encFirst encSecond) encSecond := by
+    NativeCompiler Prod.snd (encProd encFirst encSecond) encSecond := by
   letI : Fintype FrameState := inferInstance
   exact ofTransducer (readFrameT false) frameStateEncoding fun input => by
-    change (readFrameT false).run .marker (encPair encFirst encSecond input) = encSecond input.2
+    change (readFrameT false).run .marker (encProd encFirst encSecond input) = encSecond input.2
     rw [readFrameT_run_false]
-    exact dropDelimited_encPair encFirst encSecond input.1 input.2
+    exact dropDelimited_encProd encFirst encSecond input.1 input.2
 
 /-- Total unary decoder: every input symbol contributes one unary output symbol. -/
 @[expose] def unaryDecoder :
@@ -393,7 +393,7 @@ clock and workspace expose both the kernel bound and the exact normal-form overh
     (enc : Alpha ↪ List Bool) :
     NativeCompiler
       (fun input : List Alpha × ℕ => if keep then input.1.take input.2 else input.1.drop input.2)
-      (encPair (encList enc) encUnary) (encList enc) := by
+      (encProd (encList enc) encUnary) (encList enc) := by
   let clearCount := (List.finRange 1).length
   let CompilerState :=
     ((Option TakeDropUnary.State ⊕ ClearListState clearCount) ⊕ RewindState)
@@ -409,7 +409,7 @@ clock and workspace expose both the kernel bound and the exact normal-form overh
         (clearListStateEncoding clearCount))
       rewindStateEncoding
     time := fun input =>
-      2 * (3 * (encPair (encList enc) encUnary input).length + 2) +
+      2 * (3 * (encProd (encList enc) encUnary input).length + 2) +
         3 * (input.2 + 2) + 2 * 1 + 4
     workspace := fun input =>
       2 * (input.2 + 2) + 2 * 1 * (3 * (input.2 + 2) + 2 * 1 + 3)
@@ -420,20 +420,20 @@ clock and workspace expose both the kernel bound and the exact normal-form overh
         MultiTapeMachine.ComputesInTimeAndSpace.computesTidily_tidy
           (machine := TakeDropUnary.toMachine keep) (m₀ := false) (m₁ := true)
           (by decide) h
-      simpa only [TakeDropUnary.toTM, encPair_apply, encUnary_apply,
+      simpa only [TakeDropUnary.toTM, encProd_apply, encUnary_apply,
         TakeDropUnary.stream_encList] using htidy
   }
 
 /-- Retained linear-time prefix of an encoded list at a unary count. -/
 @[expose] def takeUnary {Alpha : Type*} (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : List Alpha × ℕ => input.1.take input.2)
-      (encPair (encList enc) encUnary) (encList enc) :=
+      (encProd (encList enc) encUnary) (encList enc) :=
   takeDropUnary true enc
 
 /-- Retained linear-time suffix of an encoded list at a unary count. -/
 @[expose] def dropUnary {Alpha : Type*} (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : List Alpha × ℕ => input.1.drop input.2)
-      (encPair (encList enc) encUnary) (encList enc) :=
+      (encProd (encList enc) encUnary) (encList enc) :=
   takeDropUnary false enc
 
 end Turing.MultiTapeTM.Internal.NativeCompiler

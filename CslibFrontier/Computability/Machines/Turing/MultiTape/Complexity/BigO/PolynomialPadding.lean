@@ -170,7 +170,7 @@ theorem computableInO_polynomialPaddingGuard (k : ℕ) :
       encBits encBool (fun x => (x.length + 1) ^ 2) (fun x => x.length + 1) := by
   have hp : ComputableInPolyTime
       (fun p : ℕ × ℕ => decide ((p.1 + 1) ^ k ≤ p.2))
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
     ComputableInPolyTime.binary_le'
       (ComputableInPolyTime.binary_pow' (by fun_prop) (.const k))
       (.snd encNat encNat)

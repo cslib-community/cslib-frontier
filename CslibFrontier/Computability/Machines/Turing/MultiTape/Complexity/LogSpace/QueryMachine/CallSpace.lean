@@ -32,7 +32,7 @@ variable {σ τ : Type} (M : QueryMachine σ) (N : QueryMachine τ)
 /-- The encoding of the states of `M.withCalls N request resume`: one tag bit, then either a
 caller state (`.inl s`) or a suspended caller paired with the callee state (`.inr (s, t)`), with
 the caller framed. -/
-abbrev encWithCalls : σ ⊕ (σ × τ) ↪ List Bool := encSum encS (encPair encS encT)
+abbrev encWithCalls : σ ⊕ (σ × τ) ↪ List Bool := encSum encS (encProd encS encT)
 
 /-- A caller state pays only its payload and the sum tag. -/
 theorem withCalls_encoding_inl_length (s : σ) :
@@ -42,7 +42,7 @@ theorem withCalls_encoding_inl_length (s : σ) :
 theorem withCalls_encoding_inr_length (s : σ) (t : τ) :
     (encWithCalls encS encT (.inr (s, t))).length =
       2 * (encS s).length + (encT t).length + 2 := by
-  simp only [encSum_inr, List.length_cons, length_encPair]
+  simp only [encSum_inr, List.length_cons, length_encProd]
   omega
 
 /-- The composite halt test uses only the caller's halt test. -/
@@ -52,7 +52,7 @@ theorem withCalls_halted_inSpace
       (encWithCalls encS encT) encBool
       (fun s => (encWithCalls encS encT s).length) := by
   exact (sumElim hhalted
-    (budget_const (encIn := encPair encS encT) false)).of_enc_eq
+    (budget_const (encIn := encProd encS encT) false)).of_enc_eq
       fun s => by cases s <;> rfl
 
 /-- Only the caller contributes the final output word. -/
@@ -62,7 +62,7 @@ theorem withCalls_finish_inSpace
       (encWithCalls encS encT) encBits
       (fun s => (encWithCalls encS encT s).length) := by
   exact (sumElim hfinish
-    (budget_const (encIn := encPair encS encT) [])).of_enc_eq
+    (budget_const (encIn := encProd encS encT) [])).of_enc_eq
       fun s => by cases s <;> rfl
 
 /-- A call queries the original input through its active machine, without copying that input. -/
@@ -78,7 +78,7 @@ theorem withCalls_query_inSpace
       (fun s => (encS s).length) := of_inO ComputableInDegree.id'.inO_one
   have hleft := budget_comp_linear
     (optionElimSnd hqueryM
-      (budget_const (encIn := encPair encS encT) (encB := encNat) 0))
+      (budget_const (encIn := encProd encS encT) (encB := encNat) 0))
     (budget_prod hid hrequest)
   have hright := budget_comp_linear hqueryN (snd encS encT)
   refine (sumElim hleft hright).of_enc_eq ?_
@@ -95,16 +95,16 @@ theorem withCalls_emit_inSpace
     ComputableInSpace (M.withCalls N request resume).emit
       (encStateRead (encWithCalls encS encT)) encBits
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
-  let encSB := encPair encS (encOption encBool)
+  let encSB := encProd encS (encOption encBool)
   have hid : ComputableInSpace (fun p : σ × Option Bool => p) encSB encSB
       (fun p => (encSB p).length) := of_inO ComputableInDegree.id'.inO_one
   have hreq := budget_comp_linear hrequest (fst encS (encOption encBool))
   have hleft := budget_comp_linear
     (optionElimSnd hemit
-      (budget_const (encIn := encPair encSB encT) (encB := encBits) []))
+      (budget_const (encIn := encProd encSB encT) (encB := encBits) []))
     (budget_prod hid hreq)
   refine (sumElimFst hleft
-    (budget_const (encIn := encPair (encPair encS encT) (encOption encBool))
+    (budget_const (encIn := encProd (encProd encS encT) (encOption encBool))
       (encB := encBits) [])).of_enc_eq ?_
   rintro ⟨s | ⟨s, t⟩, b⟩
   · cases h : request s <;> simp [withCalls, h]
@@ -120,12 +120,12 @@ theorem withCalls_next_inSpace
     (hrequest : ComputableInSpace request encS (encOption encT)
       fun s => (encS s).length)
     (hresume : ComputableInSpace (fun p : σ × τ => resume p.1 p.2)
-      (encPair encS encT) encS fun p => (encPair encS encT p).length) :
+      (encProd encS encT) encS fun p => (encProd encS encT p).length) :
     ComputableInSpace (M.withCalls N request resume).next
       (encStateRead (encWithCalls encS encT)) (encWithCalls encS encT)
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
-  let encSB := encPair encS (encOption encBool)
-  let encST := encPair encS encT
+  let encSB := encProd encS (encOption encBool)
+  let encST := encProd encS encT
   have hinl := of_inO (ComputableInO.inl encS encST)
   have hinr := of_inO (ComputableInO.inr encS encST)
   have hid : ComputableInSpace (fun p : σ × Option Bool => p) encSB encSB

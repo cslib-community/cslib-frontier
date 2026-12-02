@@ -89,7 +89,7 @@ part of every statement: whether a problem is in {name}`P` can depend on it, as 
 numbers written in unary rather than binary.
 
 Encodings are built from a few combinators: {name}`encBool` and {name}`encNat` (binary) for
-atoms, {name}`encPair` and {name}`encList` for pairs and lists, and {name}`encBits` for bit
+atoms, {name}`encProd` and {name}`encList` for pairs and lists, and {name}`encBits` for bit
 strings, which encode themselves. Encodings are ordinary functions, so you can look at them:
 
 ```lean (name := encNatFive)
@@ -100,7 +100,7 @@ strings, which encode themselves. Encodings are ordinary functions, so you can l
 ```
 
 ```lean (name := encPairEx)
-#eval encPair encNat encBool (5, true)
+#eval encProd encNat encBool (5, true)
 ```
 ```leanOutput encPairEx
 [true, true, true, false, true, true, false, true]
@@ -112,7 +112,7 @@ variables numbered by natural numbers is {name}`SAT`, encoded by {name}`encCNF`:
 ```lean
 example : SAT = {φ : Cslib.Logic.PL.CNF ℕ | φ.Satisfiable} := rfl
 
-example : encCNF = encList (encList (encPair encNat encBool)) := rfl
+example : encCNF = encList (encList (encProd encNat encBool)) := rfl
 ```
 
 A graph is a list of vertices and a list of edges ({name}`Graph`), encoded by {name}`encGraph`.
@@ -134,7 +134,7 @@ You rarely build machines. Closure rules for the usual operations are registered
 
 ```lean
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2 + 1)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   fun_prop
 
 example : ComputableInPolyTime (fun l : List ℕ => l.map (· + 1))
@@ -148,12 +148,12 @@ certificates. Membership tests and their negations are certified too:
 
 ```lean
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.filter (· ≤ p.2))
-    (encPair (encList encNat) encNat) (encList encNat) := by
+    (encProd (encList encNat) encNat) (encList encNat) := by
   polytime
 
 example : ComputableInPolyTime
     (fun p : List ℕ × List ℕ => p.1.filter fun x => x ∉ p.2)
-    (encPair (encList encNat) (encList encNat)) (encList encNat) := by
+    (encProd (encList encNat) (encList encNat)) (encList encNat) := by
   polytime
 ```
 
@@ -181,7 +181,7 @@ computable in polynomial time on the encoded pair ({name}`mem_NP`):
 ```lean
 example {α : Type} (enc : α ↪ List Bool) (A : Set α) :
     A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsVerifier enc p V A :=
   mem_NP
 ```
@@ -201,7 +201,7 @@ from `encA` to `encB`, satisfies `a ∈ A ↔ f a ∈ B`. A reduction is built a
 cost and its correctness.
 
 ```lean
-example : PolyTimeReducible (encPair encNat encNat) encNat
+example : PolyTimeReducible (encProd encNat encNat) encNat
     {p : ℕ × ℕ | p.1 ≤ p.2} {0} :=
   ⟨fun p => p.1 - p.2, by fun_prop,
     fun p => by simp [Nat.sub_eq_zero_iff_le]⟩
@@ -562,7 +562,7 @@ give membership in {name}`NP`:
 
 ```lean
 example : ComputableInPolyTime Clique.verifier
-    (encPair encCliqueInstance encBits) encBool := by
+    (encProd encCliqueInstance encBits) encBool := by
   fun_prop
 
 example : Clique ∈ NP encCliqueInstance :=

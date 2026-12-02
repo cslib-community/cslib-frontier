@@ -27,7 +27,7 @@ computable whenever equality of keys is decided via an injective encoding `encK`
 theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
     (encK : K ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : K × List (K × V) => p.2.lookup p.1)
-      (encPair encK (encList (encPair encK encV))) (encOption encV) := by
+      (encProd encK (encList (encProd encK encV))) (encOption encV) := by
   have heq : (fun p : K × List (K × V) => p.2.lookup p.1) =
       fun p : K × List (K × V) => (p.2.find? fun e => e.1 == p.1).map Prod.snd := by
     funext ⟨k, l⟩
@@ -42,7 +42,7 @@ theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
         simp [List.lookup, List.find?, hb1, hb2, ih]
   rw [heq]
   have hbeq : ComputableInPolyTime (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1)
-      (encPair (encPair encK (encList (encPair encK encV))) (encPair encK encV)) encBool := by
+      (encProd (encProd encK (encList (encProd encK encV))) (encProd encK encV)) encBool := by
     have hfun : (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1) =
         fun p => decide (encK p.2.1 = encK p.1.1) := by
       funext p
@@ -51,7 +51,7 @@ theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
     exact decide_eq' (encoding_comp ((fst _ _).comp (snd _ _)))
       (encoding_comp ((fst _ _).comp (fst _ _)))
   have hfind := findWithInput (test := fun x e => e.1 == x.1)
-    (snd encK (encList (encPair encK encV))) hbeq
+    (snd encK (encList (encProd encK encV))) hbeq
   fun_prop
 
 end Turing.MultiTapeTM.ComputableInPolyTime
