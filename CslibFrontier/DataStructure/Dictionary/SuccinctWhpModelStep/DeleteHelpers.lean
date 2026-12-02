@@ -111,7 +111,7 @@ private theorem sliceMapRel_of_some_iff {f : ℕ → ℕ} {P : ℕ → Prop} {X 
   exact hall loc hlt hp heq
 
 /-- A `SliceMapRel` map is a partial inverse of `f`, so `f` is injective on indexed coordinates. -/
-theorem sliceMapRel_inj {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
+private theorem sliceMapRel_inj {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
     (hrel : SliceMapRel f P X m) {l₁ l₂ : ℕ} (hl₁ : l₁ < X) (hl₂ : l₂ < X)
     (hp₁ : P l₁) (hp₂ : P l₂) (heq : f l₁ = f l₂) : l₁ = l₂ :=
   Option.some_injective _ <|
