@@ -31,7 +31,8 @@ def not_found(command) -> subprocess.CalledProcessError:
 
 
 def permission(login: str, level: str | None) -> dict:
-    """A route answering the permission lookup for `login`; `None` for an account that is gone."""
+    """A route answering the permission lookup for `login`; `None` for an account that is gone
+    (the users endpoint then answers 404 too, like every unknown route)."""
     return {f"repos/{REPO}/collaborators/{login}/permission":
             not_found("gh") if level is None else {"permission": level, "role_name": level}}
 
@@ -177,10 +178,23 @@ class ClientTests(unittest.TestCase):
         accounts = ("owner-a", "fleet", "reader", "app[bot]", "gone")
         self.assertEqual([gh.can_write(login) for login in accounts],
                          [True, True, False, False, False])
-        self.assertEqual(gh.calls, 5)
+        # One lookup each, and one more to confirm that `gone` is no account at all.
+        self.assertEqual(gh.calls, 6)
+        self.assertEqual(gh._run.calls[-1][1], "users/gone")
         self.assertEqual([gh.can_write(login) for login in ("Fleet", "gone", "READER")],
                          [True, False, False])
-        self.assertEqual(gh.calls, 5)
+        self.assertEqual(gh.calls, 6)
+
+    def test_a_404_for_an_account_that_exists_is_an_error(self):
+        # GitHub also answers 404 to a token that may not read the permission. Unless the users
+        # endpoint confirms that the account is gone, its records must not be dropped.
+        unavailable = subprocess.CalledProcessError(1, "gh", stderr="gh: Bad Gateway (HTTP 502)")
+        for users_answer, status in (({"login": "x", "type": "User"}, 404), (unavailable, 502)):
+            gh = fake_github({**permission("x", None), "users/x": users_answer})
+            for _ in range(2):  # and the failure is not remembered as an answer
+                with self.subTest(status=status), self.assertRaises(gr.GitHubError) as caught:
+                    gh.can_write("x")
+                self.assertEqual(caught.exception.status, status)
 
     def test_an_unreadable_permission_is_an_error(self):
         forbidden = subprocess.CalledProcessError(

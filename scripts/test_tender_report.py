@@ -194,6 +194,13 @@ class TenderReportTests(unittest.TestCase):
         self.assertIn("HOLD by `maintainer`", blocked[45][0])
         self.assertEqual((report["restack"], report["expired_holds"], report["stale_claims"]),
                          ([], [], []))
+        # A permission that cannot be read stops the report: it must not drop the hold on #45.
+        unreadable = fake_github(routes(
+            [pr(45)], {45: cases[45]},
+            extra={**permission("SamuelSchlesinger", None),
+                   "users/SamuelSchlesinger": {"login": "SamuelSchlesinger"}}))
+        with self.assertRaisesRegex(gr.GitHubError, "HTTP 404"):
+            tr.build_report(unreadable, NOW, sleep=lambda s: None)
         # One permission lookup per account across the whole scan.
         lookups = [e for _, e, _ in gh._run.calls if "/collaborators/" in e]
         self.assertEqual(sorted(lookups), sorted(

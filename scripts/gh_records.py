@@ -162,12 +162,24 @@ class GitHub:
                               f"{fmt_time(reset)}, below the floor of {floor}; rerun later "
                               "or lower --min-remaining")
 
+    def _no_such_account(self, login: str) -> bool:
+        """Whether GitHub's users endpoint, which needs no permission, answers 404 for `login`."""
+        try:
+            self.get(f"users/{quote(login, safe='')}")
+        except GitHubError as error:
+            if error.status == 404:
+                return True
+            raise
+        return False
+
     def can_write(self, login: str) -> bool:
         """Whether the account `login` has write access to the repository; one GET per account.
 
         GitHub answers only a caller that has write access itself. An account that no longer
-        exists has none. Any other failure raises: reading it as "no" would silently drop that
-        account's holds and requests for changes.
+        exists has none. GitHub also answers 404 to a token that may not read the permission, so
+        a 404 means "no such account" only when the users endpoint confirms it. Any other failure
+        raises: reading it as "no" would silently drop that account's holds and requests for
+        changes.
         """
         key = login.lower()
         with self._lock:
@@ -178,7 +190,7 @@ class GitHub:
             answer = self.get(
                 f"repos/{self.repo}/collaborators/{quote(login, safe='')}/permission")
         except GitHubError as error:
-            if error.status != 404:
+            if error.status != 404 or not self._no_such_account(login):
                 raise
             allowed = False
         else:
