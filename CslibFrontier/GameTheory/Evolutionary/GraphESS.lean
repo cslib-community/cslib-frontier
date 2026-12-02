@@ -338,20 +338,6 @@ private theorem graphFitness_bounds_of_regular {n : ℕ} (F : BimatrixGame α α
     simpa only [hshareI, hshareM, ← hfit] using
       hwa.2 _ _ (F.payoff₁_pos hA hstr hs) (F.payoff₁_pos hA hstr ht) hη3
 
-/-- For `θ ≥ 0`, `⌊θ * n⌋₊ / n → θ` as `n → ∞`. -/
-private theorem tendsto_floor_mul_div_nat {θ : ℝ} (hθ : 0 ≤ θ) :
-    Tendsto (fun n : ℕ => (⌊θ * (n : ℝ)⌋₊ : ℝ) / (n : ℝ)) atTop (𝓝 θ) := by
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le'
-    (by simpa only [sub_zero] using
-      (tendsto_const_nhds (x := θ)).sub tendsto_one_div_atTop_nhds_zero_nat)
-    tendsto_const_nhds ?_ ?_
-  · filter_upwards [eventually_ge_atTop 1] with n hn
-    have hn_pos : (0 : ℝ) < n := by positivity
-    rw [le_div_iff₀ hn_pos, sub_mul, one_div_mul_cancel hn_pos.ne']
-    linarith [Nat.lt_floor_add_one (θ * (n : ℝ))]
-  · filter_upwards [eventually_ge_atTop 1] with n hn
-    exact (div_le_iff₀ (by positivity)).2 (Nat.floor_le (by positivity))
-
 /-- A mutant family with limiting density `θ ∈ (0, ε')` is `ε'`-linear. -/
 private theorem isEpsLinear_of_tendsto {ε' θ : ℝ} (hθ0 : 0 < θ) (hθε' : θ < ε')
     {M : ∀ n, Finset (Fin n)}
@@ -491,7 +477,8 @@ theorem isGraphESS_complete_iff (F : BimatrixGame α α) (s : α → ℝ) :
       have hM_card (n : ℕ) : #(M n) = ⌊θ * (n : ℝ)⌋₊ :=
         (Finset.exists_subset_card_eq (hsub n)).choose_spec.2
       have hM_lim : Tendsto (fun n : ℕ => (#(M n) : ℝ) / (n : ℝ)) atTop (𝓝 θ) := by
-        simpa only [hM_card] using tendsto_floor_mul_div_nat hθ0.le
+        simpa only [Function.comp_def, hM_card] using
+          (tendsto_nat_floor_mul_div_atTop hθ0.le).comp tendsto_natCast_atTop_atTop
       have hcon := hcontract M (isEpsLinear_of_tendsto hθ0 hθ_εt hM_lim)
       filter_upwards [hcon.eventually_lt hM_lim hθ0, eventually_ge_atTop 2] with n hlt_rat hn2
       have hn_pos : (0 : ℝ) < n := by positivity
@@ -505,7 +492,8 @@ theorem isGraphESS_complete_iff (F : BimatrixGame α α) (s : α → ℝ) :
       rwa [graphFitness_complete_diff F (M n) s t hiM hjM, hM_card] at hprod
     have hlin : ∀ θ, 0 < θ → θ < δ → 0 ≤ (1 - θ) * (a - c) + θ * (b - d) := by
       intro θ hθ0 hθδ
-      have hfl := tendsto_floor_mul_div_nat hθ0.le
+      have hfl : Tendsto (fun n : ℕ => (⌊θ * (n : ℝ)⌋₊ : ℝ) / (n : ℝ)) atTop (𝓝 θ) :=
+        (tendsto_nat_floor_mul_div_atTop hθ0.le).comp tendsto_natCast_atTop_atTop
       have hda : Tendsto (fun n : ℕ => (d - a) / (n : ℝ)) atTop (𝓝 0) :=
         tendsto_const_nhds.div_atTop tendsto_natCast_atTop_atTop
       have hlim : Tendsto (fun n : ℕ =>
@@ -668,10 +656,7 @@ private theorem ae_eventually_notMem_infinitePi_of_summable {p : ℕ → I}
     simp_rw [hmeas]
     rw [← ENNReal.ofReal_tsum_of_nonneg (fun _ => measureReal_nonneg) hsum]
     exact ENNReal.ofReal_ne_top
-  filter_upwards [MeasureTheory.ae_finite_setOfPred_mem htsum_ne_top] with G hfin
-  rcases hfin.bddAbove with ⟨N, hN⟩
-  filter_upwards [eventually_gt_atTop N] with n hn hmem
-  exact not_lt_of_ge (hN hmem) hn
+  exact MeasureTheory.ae_eventually_notMem htsum_ne_top
 
 /-- Specialization of `ae_eventually_notMem_infinitePi_of_summable` to exponential tails
 `K * exp (-(α * n))`. -/
@@ -1364,8 +1349,9 @@ theorem exists_game_adversarial_linear_mutant_beats_all_incumbent_neighbors :
   refine ⟨M, isEpsLinear_of_tendsto hθ0 hθ_lt ?_, ?_⟩
   · have hlim : Tendsto (fun n : ℕ => (⌊θ * (n : ℝ)⌋₊ : ℝ) / (n : ℝ) + 1 / (n : ℝ))
         atTop (𝓝 θ) := by
-      simpa only [add_zero] using
-        (tendsto_floor_mul_div_nat hθ0.le).add tendsto_one_div_atTop_nhds_zero_nat
+      simpa only [Function.comp_def, add_zero] using
+        ((tendsto_nat_floor_mul_div_atTop hθ0.le).comp tendsto_natCast_atTop_atTop).add
+          tendsto_one_div_atTop_nhds_zero_nat
     refine hlim.congr' ?_
     filter_upwards [hgood_n] with n ⟨hn0, hm, _⟩
     have hspec := (Finset.exists_subset_card_eq hm).choose_spec
