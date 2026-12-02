@@ -58,6 +58,8 @@ Expectations are `∑' i, seed i * f i` in `ℝ≥0∞` over an arbitrary seed l
 * `Cslib.Probability.IsUniversalHash.tsum_sum_card_filter_sq_le`: expected squared bucket sizes.
 * `Cslib.Probability.IsUniversalHash.toOuterMeasure_not_injOn_le`: union bound over pairs on
   non-injectivity.
+* `Cslib.Probability.IsUniversalHash.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le`: Markov
+  bound on `∑ b_j² > 4 |S|` whenever `|S| · ε ≤ 1`.
 * `Cslib.Probability.IsTwoUniversal.toOuterMeasure_not_injOn_le`: injectivity into `n²` cells.
 * `Cslib.Probability.IsTwoUniversal.tsum_sum_card_filter_sq_le`,
   `Cslib.Probability.IsTwoUniversal.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le`: linear
@@ -206,33 +208,43 @@ theorem IsTwoUniversal.toOuterMeasure_not_injOn_le [Fintype Y] {seed : PMF ι} {
     rw [Nat.choose_two_right, Nat.div_mul_cancel (Nat.even_mul_pred_self _).two_dvd]
     exact (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (sq S.card ▸ hS))
 
-/-- **Linear total secondary space** ([CLRS2009], Section 11.5): with a universal family into at
-least `n` values, the expected sum of squared bucket sizes is at most `2n - 1`. -/
-theorem IsTwoUniversal.tsum_sum_card_filter_sq_le [Fintype Y] {seed : PMF ι} {hash : ι → X → Y}
-    (hh : IsTwoUniversal seed hash) (S : Finset X) (hS : S.card ≤ Fintype.card Y) :
+/-- Expected squared bucket sizes under `|S| · ε ≤ 1`: at most `2 |S| - 1`. -/
+private theorem IsUniversalHash.tsum_sum_card_filter_sq_le_of_mul_le_one [Fintype Y]
+    {seed : PMF ι} {hash : ι → X → Y} {ε : ℝ≥0∞} (hh : IsUniversalHash seed hash ε)
+    (S : Finset X) (hε : (S.card : ℝ≥0∞) * ε ≤ 1) :
     ∑' i, seed i * ((∑ j, (S.filter fun x => hash i x = j).card ^ 2 : ℕ) : ℝ≥0∞) ≤
       (2 * S.card - 1 : ℕ) := by
   classical
-  refine (IsUniversalHash.tsum_sum_card_filter_sq_le hh S).trans ?_
-  have hle : ((S.card * (S.card - 1) : ℕ) : ℝ≥0∞) * (Fintype.card Y : ℝ≥0∞)⁻¹ ≤
-      (S.card - 1 : ℕ) := by
-    rw [← div_eq_mul_inv]
-    refine ENNReal.div_le_of_le_mul ?_
-    rw [mul_comm S.card]
-    exact_mod_cast Nat.mul_le_mul_left _ hS
-  calc (S.card : ℝ≥0∞) + ((S.card * (S.card - 1) : ℕ) : ℝ≥0∞) * (Fintype.card Y : ℝ≥0∞)⁻¹
+  refine (hh.tsum_sum_card_filter_sq_le S).trans ?_
+  have hle : ((S.card * (S.card - 1) : ℕ) : ℝ≥0∞) * ε ≤ (S.card - 1 : ℕ) := by
+    calc ((S.card * (S.card - 1) : ℕ) : ℝ≥0∞) * ε
+        = ((S.card - 1 : ℕ) : ℝ≥0∞) * ((S.card : ℝ≥0∞) * ε) := by
+            rw [Nat.cast_mul]; ring
+      _ ≤ ((S.card - 1 : ℕ) : ℝ≥0∞) * 1 := mul_le_mul_right hε _
+      _ = (S.card - 1 : ℕ) := mul_one _
+  calc (S.card : ℝ≥0∞) + ((S.card * (S.card - 1) : ℕ) : ℝ≥0∞) * ε
       ≤ (S.card : ℝ≥0∞) + (S.card - 1 : ℕ) := add_le_add le_rfl hle
     _ = (2 * S.card - 1 : ℕ) := by
         rw [← Nat.cast_add]
         exact congrArg Nat.cast (by omega)
 
-/-- **Markov bound for the top level** ([CLRS2009], Section 11.5): with a universal family into
-at least `n` values, the sum of squared bucket sizes exceeds `4n` with probability at most
-`1 / 2`. CLRS bounds the probability of `≥ 4n` by `< 1 / 2` for exactly `n` values; the top-level
-test of the construction accepts `≤ 4n`, so it needs the form stated here. -/
-theorem IsTwoUniversal.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le [Fintype Y]
-    {seed : PMF ι} {hash : ι → X → Y} (hh : IsTwoUniversal seed hash) (S : Finset X)
-    (hS : S.card ≤ Fintype.card Y) :
+/-- **Linear total secondary space** ([CLRS2009], Section 11.5): with a universal family into at
+least `n` values, the expected sum of squared bucket sizes is at most `2n - 1`. -/
+theorem IsTwoUniversal.tsum_sum_card_filter_sq_le [Fintype Y] {seed : PMF ι} {hash : ι → X → Y}
+    (hh : IsTwoUniversal seed hash) (S : Finset X) (hS : S.card ≤ Fintype.card Y) :
+    ∑' i, seed i * ((∑ j, (S.filter fun x => hash i x = j).card ^ 2 : ℕ) : ℝ≥0∞) ≤
+      (2 * S.card - 1 : ℕ) :=
+  IsUniversalHash.tsum_sum_card_filter_sq_le_of_mul_le_one hh S <| by
+    rw [← div_eq_mul_inv]
+    exact ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast hS)
+
+/-- **Markov bound for the top level** of an `ε`-universal family: whenever `|S| · ε ≤ 1`, the
+expected sum of squared bucket sizes is at most `2 |S| - 1`, so it exceeds `4 |S|` with probability
+at most `1 / 2`. Applies both to `IsTwoUniversal` families into `≥ |S|` buckets and to
+`2 / 2 ^ M`-universal multiply-shift families into `≥ 2 |S|` buckets. -/
+theorem IsUniversalHash.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le [Fintype Y]
+    {seed : PMF ι} {hash : ι → X → Y} {ε : ℝ≥0∞} (hh : IsUniversalHash seed hash ε)
+    (S : Finset X) (hε : (S.card : ℝ≥0∞) * ε ≤ 1) :
     seed.toOuterMeasure {i | 4 * S.card < ∑ j, (S.filter fun x => hash i x = j).card ^ 2} ≤
       2⁻¹ := by
   classical
@@ -242,7 +254,8 @@ theorem IsTwoUniversal.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le [Fintype
       (s₂ := {i | ((4 * S.card + 1 : ℕ) : ℝ≥0∞) ≤
         ((∑ j, (S.filter fun x => hash i x = j).card ^ 2 : ℕ) : ℝ≥0∞)})
       fun _ hi => (Nat.cast_le (α := ℝ≥0∞)).mpr hi) _).trans
-      ((PMF.mul_toOuterMeasure_le_tsum seed _ _).trans (hh.tsum_sum_card_filter_sq_le S hS))
+      ((PMF.mul_toOuterMeasure_le_tsum seed _ _).trans
+        (hh.tsum_sum_card_filter_sq_le_of_mul_le_one S hε))
   have hne0 : ((4 * S.card + 1 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   rw [ENNReal.le_inv_iff_mul_le, ← ENNReal.mul_le_mul_iff_right hne0 (ENNReal.natCast_ne_top _),
     mul_one]
@@ -251,6 +264,19 @@ theorem IsTwoUniversal.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le [Fintype
     _ ≤ 2 * (2 * S.card - 1 : ℕ) := by gcongr
     _ ≤ ((4 * S.card + 1 : ℕ) : ℝ≥0∞) := by
         exact_mod_cast show 2 * (2 * S.card - 1) ≤ 4 * S.card + 1 by omega
+
+/-- **Markov bound for the top level** ([CLRS2009], Section 11.5): with a universal family into
+at least `n` values, the sum of squared bucket sizes exceeds `4n` with probability at most
+`1 / 2`. CLRS bounds the probability of `≥ 4n` by `< 1 / 2` for exactly `n` values; the top-level
+test of the construction accepts `≤ 4n`, so it needs the form stated here. -/
+theorem IsTwoUniversal.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le [Fintype Y]
+    {seed : PMF ι} {hash : ι → X → Y} (hh : IsTwoUniversal seed hash) (S : Finset X)
+    (hS : S.card ≤ Fintype.card Y) :
+    seed.toOuterMeasure {i | 4 * S.card < ∑ j, (S.filter fun x => hash i x = j).card ^ 2} ≤
+      2⁻¹ :=
+  IsUniversalHash.toOuterMeasure_four_mul_lt_sum_card_filter_sq_le hh S <| by
+    rw [← div_eq_mul_inv]
+    exact ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast hS)
 
 omit [DecidableEq Y] in
 open Classical in

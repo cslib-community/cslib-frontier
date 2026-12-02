@@ -30,6 +30,10 @@ generalizes the disjoint case to events that overlap at most `Q` times.
   disjoint events add up to at most `1`.
 * `Cslib.Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le`: the union bound for
   real-valued probabilities of finitely many events.
+* `Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul`: uniform finite union bound for
+  real-valued probabilities of a covered event.
+* `Cslib.Probability.PMF.toOuterMeasure_toReal_le_add`: binary union bound for real-valued
+  probabilities of a covered event.
 * `Cslib.Probability.PMF.toOuterMeasure_exists_pair_le`: the union bound for a symmetric event
   indexed by distinct pairs from a finite set.
 * `Cslib.Probability.PMF.sum_toReal_indicator_le`: if every outcome satisfies at most `Q` of
@@ -73,6 +77,29 @@ theorem toOuterMeasure_toReal_biUnion_finset_le {ι : Type*} (p : PMF α) (J : F
   rw [← ENNReal.toReal_sum fun j _ => toOuterMeasure_ne_top p (B j)]
   exact ENNReal.toReal_mono (ENNReal.sum_ne_top.2 fun j _ => toOuterMeasure_ne_top p (B j))
     (MeasureTheory.measure_biUnion_finset_le J B)
+
+/-- **Uniform finite union bound** for real-valued probabilities: if every outcome in `E` belongs
+to some event `B i` (`i ∈ J`) and each `B i` has probability at most `c`, then
+`(p.toOuterMeasure E).toReal ≤ J.card * c`. -/
+theorem toOuterMeasure_toReal_le_card_mul {ι : Type*} (p : PMF α) (J : Finset ι)
+    (B : ι → Set α) {E : Set α} {c : ℝ} (hsub : ∀ x ∈ E, ∃ i ∈ J, x ∈ B i)
+    (hB : ∀ i ∈ J, (p.toOuterMeasure (B i)).toReal ≤ c) :
+    (p.toOuterMeasure E).toReal ≤ J.card * c :=
+  ((ENNReal.toReal_mono (toOuterMeasure_ne_top p _)
+    (p.toOuterMeasure.mono fun x hx =>
+      let ⟨_, hi, hxi⟩ := hsub x hx; Set.mem_biUnion hi hxi)).trans
+    (toOuterMeasure_toReal_biUnion_finset_le p J B)).trans <|
+    (Finset.sum_le_card_nsmul J _ c hB).trans_eq (nsmul_eq_mul _ _)
+
+/-- **Binary union bound** for real-valued probabilities: if `E` is covered by `s` and `t`, then
+`(p.toOuterMeasure E).toReal ≤ (p.toOuterMeasure s).toReal + (p.toOuterMeasure t).toReal`. -/
+theorem toOuterMeasure_toReal_le_add (p : PMF α) {E s t : Set α}
+    (hsub : ∀ x ∈ E, x ∈ s ∨ x ∈ t) :
+    (p.toOuterMeasure E).toReal ≤ (p.toOuterMeasure s).toReal + (p.toOuterMeasure t).toReal :=
+  (ENNReal.toReal_mono (toOuterMeasure_ne_top p _)
+    (p.toOuterMeasure.mono (s₁ := E) (s₂ := s ∪ t) hsub)).trans <|
+    ENNReal.toReal_le_add (MeasureTheory.measure_union_le s t)
+      (toOuterMeasure_ne_top p s) (toOuterMeasure_ne_top p t)
 
 /-- If a symmetric event has probability at most `ε` for each pair of distinct elements of
 `s`, it holds for some such pair with probability at most `(s.card.choose 2) * ε`. -/

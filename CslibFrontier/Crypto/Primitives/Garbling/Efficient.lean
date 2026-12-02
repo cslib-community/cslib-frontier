@@ -185,6 +185,33 @@ theorem circuitData_polyTime :
       encValidCircuit encCircuitData :=
   .of_eq fun _ => rfl
 
+/-- The input count `f.val.n` of a valid circuit is computed in polynomial time from its word. -/
+@[scoped fun_prop] theorem validCircuit_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
+    ComputableInPolyTime (fun x => (f x).val.n) encIn encUnary :=
+  circuitData_polyTime.fst'.comp hf
+
+/-- The output count `f.val.m` of a valid circuit is computed in polynomial time from its word. -/
+@[scoped fun_prop] theorem validCircuit_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
+    ComputableInPolyTime (fun x => (f x).val.m) encIn encUnary :=
+  circuitData_polyTime.snd'.fst'.comp hf
+
+/-- The gate list `f.val.gateList` of a valid circuit is computed in polynomial time from its
+word. -/
+@[scoped fun_prop] theorem validCircuit_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
+    ComputableInPolyTime (fun x => (f x).val.gateList) encIn
+      (encList (encProd encNat (encProd encNat encBits))) :=
+  circuitData_polyTime.snd'.snd'.comp hf
+
+/-- The gate count `f.val.q` of a valid circuit is computed in polynomial time from its word. -/
+@[scoped fun_prop] theorem validCircuit_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
+    ComputableInPolyTime (fun x => (f x).val.q) encIn encUnary := by
+  simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
+    (ComputableInPolyTime.length_list _).comp (validCircuit_gateList_polyTime hf)
+
 /-! ### Evaluating conventional circuits -/
 
 /-- The truth table of a gate read from its four bits, listed as in
@@ -229,24 +256,17 @@ theorem wires_polyTime :
     simp only [wires_eq_foldl _ _ le_rfl,
       List.take_of_length_le (show f.val.gateList.length ≤ f.val.q by simp)]
   rw [heq]
-  have hd := circuitData_polyTime.comp (ComputableInPolyTime.fst encValidCircuit encBits)
-  have := hd.fst'
   refine ComputableInPolyTime.foldl_of_bounded_growth
     (encL := encList (encProd encNat (encProd encNat encBits)))
     (encA := encProd encNat (encProd encNat encBits)) (growth := 1)
-    hd.snd'.snd' (by polytime) (by polytime [wireStep]) fun _ _ => by simp [wireStep]
+    (by polytime) (by polytime) (by polytime [wireStep]) fun _ _ => by simp [wireStep]
 
 /-- **The semantics** `evalCirc` of a valid circuit on an input, the semantics `ev` of the
 garbling schemes over conventional circuits, is computed in polynomial time. -/
 theorem evalCirc_polyTime :
     ComputableInPolyTime (fun (f, x) => f.val.evalCirc x) (encProd encValidCircuit encBits)
       encBits := by
-  have hd := circuitData_polyTime.comp (ComputableInPolyTime.fst encValidCircuit encBits)
   have := wires_polyTime
-  have := hd.fst'
-  have := hd.snd'.fst'
-  have hq := (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
-  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
   polytime [ConventionalCircuit.evalCirc]
 
 namespace Topo
@@ -301,12 +321,35 @@ theorem topoData_polyTime :
       encTopoData :=
   .of_eq fun _ => rfl
 
+/-- The input count `t.val.n` of a valid topology is computed in polynomial time from its word. -/
+@[scoped fun_prop] theorem validTopo_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
+    ComputableInPolyTime (fun x => (t x).val.n) encIn encUnary :=
+  topoData_polyTime.fst'.comp ht
+
+/-- The output count `t.val.m` of a valid topology is computed in polynomial time from its word. -/
+@[scoped fun_prop] theorem validTopo_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
+    ComputableInPolyTime (fun x => (t x).val.m) encIn encUnary :=
+  topoData_polyTime.snd'.fst'.comp ht
+
+/-- The gate list `t.val.gateList` of a valid topology is computed in polynomial time from its
+word. -/
+@[scoped fun_prop] theorem validTopo_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
+    ComputableInPolyTime (fun x => (t x).val.gateList) encIn (encList (encProd encNat encNat)) :=
+  topoData_polyTime.snd'.snd'.comp ht
+
+/-- The gate count `t.val.q` of a valid topology is computed in polynomial time from its word. -/
+@[scoped fun_prop] theorem validTopo_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
+    ComputableInPolyTime (fun x => (t x).val.q) encIn encUnary := by
+  simpa only [Function.comp_def, Topo.length_gateList] using
+    (ComputableInPolyTime.length_list _).comp (validTopo_gateList_polyTime ht)
+
 /-- The topology `Φ_topo(f)` of a valid circuit is computed in polynomial time from its word: drop
 the truth table of each gate. -/
 theorem phiTopo_polyTime : ComputableInPolyTime phiTopo.phi encValidCircuit encValidTopo := by
-  have := circuitData_polyTime.fst'
-  have := circuitData_polyTime.snd'.fst'
-  have := circuitData_polyTime.snd'.snd'
   refine (by polytime : ComputableInPolyTime (fun f : ValidCircuit =>
       (f.val.n, f.val.m, f.val.gateList.map fun t => (t.1, t.2.1))) encValidCircuit
       encTopoData).of_enc_eq fun f => ?_
