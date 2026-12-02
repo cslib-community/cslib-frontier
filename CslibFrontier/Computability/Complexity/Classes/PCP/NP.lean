@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import Mathlib.Data.List.GetD
 
 /-!
@@ -76,18 +74,13 @@ def tableVerifier (input : α × List Bool) : Bool :=
 
 variable {V} {enc : α ↪ List Bool} {c : ℕ}
 
-private theorem coins_unary (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    ComputableInPolyTime V.coins enc encUnary :=
-  .binary_to_unary_bounded hV.coins (by fun_prop) hcoins
-
 /-- Enumerating all `V.coins a`-bit random words is polynomial-time under a logarithmic coin
 bound. -/
 theorem isPolyTime_enumCoins (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime (fun a => BitString.enumList (V.coins a))
       enc (encList encBits) :=
-  ComputableInPolyTime.bitsEnumList_of_le_mul_log (coins_unary hV hcoins) hcoins
+  ComputableInPolyTime.bitsEnumList_of_le_mul_log hV.coins hcoins
 
 /-- The complete address table charges every enumerated word and binary address. -/
 theorem isPolyTime_queryTable (hV : V.PolyTime enc)

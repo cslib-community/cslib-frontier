@@ -221,75 +221,74 @@ decreasing_by
 
 /-! ## The scan -/
 
+/-- Specification of `scanTests g k xs` against `oracle` and failure cost `c`. -/
+private structure ScanSpec (oracle : {ι : Type} → CmpTestQuery α ι → ι) (g : α → γ)
+    (c : α → ℕ) (k : ℕ) (xs : List α) (P : List γ) (F : List α) : Prop where
+  countInl : SumQuery.countInl oracle (scanTests g k xs) = 0
+  passCost : (scanTests g k xs).cost oracle (CmpTestQuery.passWeight oracle) = P.length
+  failCost : (scanTests g k xs).cost oracle (CmpTestQuery.failCost oracle c) = (F.map c).sum
+  len_le : P.length ≤ k
+  nodup : P.Nodup
+  sublist : F.Sublist xs
+  passed : ∀ b ∈ P, ∃ x ∈ xs, oracle (.inr (.test x)) = true ∧ g x = b
+  failed : ∀ x ∈ F, oracle (.inr (.test x)) = false
+  exhaust : P.length < k → ∀ x ∈ xs, g x ∈ P ∨ x ∈ F
+
 omit [DecidableEq α] in
 private theorem scanTests_spec (oracle : {ι : Type} → CmpTestQuery α ι → ι) (g : α → γ)
-    (c : α → ℕ) (k : ℕ) (xs : List α) :
-    SumQuery.countInl oracle (scanTests g k xs) = 0 ∧
-    (scanTests g k xs).cost oracle (CmpTestQuery.passWeight oracle) =
-      ((scanTests g k xs).eval oracle).1.length ∧
-    (scanTests g k xs).cost oracle (CmpTestQuery.failCost oracle c) =
-      (((scanTests g k xs).eval oracle).2.map c).sum ∧
-    ((scanTests g k xs).eval oracle).1.length ≤ k ∧ ((scanTests g k xs).eval oracle).1.Nodup ∧
-    ((scanTests g k xs).eval oracle).2.Sublist xs ∧
-    (∀ c ∈ ((scanTests g k xs).eval oracle).1,
-      ∃ x ∈ xs, oracle (.inr (.test x)) = true ∧ g x = c) ∧
-    (∀ x ∈ ((scanTests g k xs).eval oracle).2, oracle (.inr (.test x)) = false) ∧
-    (((scanTests g k xs).eval oracle).1.length < k → ∀ x ∈ xs,
-      g x ∈ ((scanTests g k xs).eval oracle).1 ∨ x ∈ ((scanTests g k xs).eval oracle).2) := by
-  induction xs with
-  | nil => simp [scanTests, SumQuery.countInl]
+    (c : α → ℕ) (k : ℕ) (xs : List α) {P : List γ} {F : List α}
+    (h : (scanTests g k xs).eval oracle = (P, F)) :
+    ScanSpec oracle g c k xs P F := by
+  induction xs generalizing P F with
+  | nil =>
+    simp only [scanTests, FreeM.eval_pure, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl⟩
+    exact ⟨by simp [scanTests, SumQuery.countInl], by simp [scanTests], by simp [scanTests],
+      Nat.zero_le _, List.nodup_nil, .slnil, by simp, by simp, by simp⟩
   | cons x xs ih =>
-    rcases h : (scanTests g k xs).eval oracle with ⟨P, F⟩
-    rw [h] at ih
-    obtain ⟨ih1, ih2, ih3, ih4, ih5, ih6, ih7, ih8, ih9⟩ := ih
-    dsimp only at ih2 ih3 ih4 ih5 ih6 ih7 ih8 ih9
-    have mem7 : ∀ c ∈ P, ∃ z ∈ x :: xs, oracle (.inr (.test z)) = true ∧ g z = c :=
-      fun c hc => by
-        obtain ⟨z, hz, h1, h2⟩ := ih7 c hc
-        exact ⟨z, List.mem_cons_of_mem _ hz, h1, h2⟩
-    by_cases hstop : k ≤ P.length ∨ g x ∈ P
-    · simp only [scanTests, SumQuery.countInl_bind, FreeM.cost_bind, FreeM.eval_bind, h, hstop,
-        ite_true, SumQuery.countInl_pure, FreeM.cost_pure, FreeM.eval_pure, add_zero, ih1, ih2,
-        ih3]
-      refine ⟨trivial, trivial, trivial, ih4, ih5, ih6.cons x, mem7, ih8, fun hlt y hy => ?_⟩
-      rcases List.mem_cons.mp hy with rfl | hy
-      · rcases hstop with h' | h'
-        · omega
-        · exact Or.inl h'
-      · exact ih9 hlt y hy
-    · have hk : P.length < k := by omega
-      have hxP : g x ∉ P := by tauto
+    rcases hxs : (scanTests g k xs).eval oracle with ⟨P₀, F₀⟩
+    have ih := ih hxs
+    have mem7 : ∀ b ∈ P₀, ∃ z ∈ x :: xs, oracle (.inr (.test z)) = true ∧ g z = b :=
+      fun b hb => let ⟨z, hz, h1, h2⟩ := ih.passed b hb; ⟨z, List.mem_cons_of_mem _ hz, h1, h2⟩
+    simp only [scanTests, FreeM.eval_bind, hxs] at h
+    by_cases hstop : k ≤ P₀.length ∨ g x ∈ P₀
+    · simp only [hstop, ite_true, FreeM.eval_pure, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      refine ⟨?_, ?_, ?_, ih.len_le, ih.nodup, ih.sublist.cons x, mem7, ih.failed,
+        fun hlt y hy => ?_⟩
+      · simp [scanTests, SumQuery.countInl_bind, hxs, hstop, ih.countInl]
+      · simp [scanTests, FreeM.cost_bind, hxs, hstop, ih.passCost]
+      · simp [scanTests, FreeM.cost_bind, hxs, hstop, ih.failCost]
+      · rcases List.mem_cons.mp hy with rfl | hy
+        · exact hstop.elim (fun h' => by omega) Or.inl
+        · exact ih.exhaust hlt y hy
+    · have hk : P₀.length < k := by omega
+      have hxP : g x ∉ P₀ := fun h' => hstop (Or.inr h')
       rcases hb : oracle (.inr (.test x)) with _ | _
-      · simp only [scanTests, SumQuery.countInl_bind, FreeM.cost_bind, FreeM.eval_bind, h, hstop,
-          ite_false, SumQuery.countInl_liftInr, FreeM.cost_lift, FreeM.eval_lift, hb,
-          Bool.false_eq_true, SumQuery.countInl_pure, FreeM.cost_pure, FreeM.eval_pure, add_zero,
-          ih1, ih2, ih3, CmpTestQuery.passWeight, CmpTestQuery.failCost,
-          List.map_cons, List.sum_cons]
-        refine ⟨trivial, trivial, Nat.add_comm _ _, ih4, ih5, ih6.cons_cons x, mem7, ?_,
-          fun _ y hy => ?_⟩
-        · intro y hy
-          rcases List.mem_cons.mp hy with rfl | hy
-          · exact hb
-          · exact ih8 y hy
-        · rcases List.mem_cons.mp hy with rfl | hy
-          · exact Or.inr List.mem_cons_self
-          · exact (ih9 hk y hy).imp id (List.mem_cons_of_mem _)
-      · simp only [scanTests, SumQuery.countInl_bind, FreeM.cost_bind, FreeM.eval_bind, h, hstop,
-          ite_false, SumQuery.countInl_liftInr, FreeM.cost_lift, FreeM.eval_lift, hb,
-          SumQuery.countInl_pure, FreeM.cost_pure, FreeM.eval_pure, add_zero, ite_true,
-          ih1, ih2, ih3, CmpTestQuery.passWeight, CmpTestQuery.failCost, List.length_cons]
-        refine ⟨trivial, trivial, trivial, by omega, List.nodup_cons.mpr ⟨hxP, ih5⟩, ih6.cons x,
-          ?_, ih8,
-          fun _ y hy => ?_⟩
-        · intro c hc
-          rcases List.mem_cons.mp hc with rfl | hc
-          · exact ⟨x, List.mem_cons_self, hb, rfl⟩
-          · exact mem7 c hc
-        · rcases List.mem_cons.mp hy with rfl | hy
-          · exact Or.inl List.mem_cons_self
-          · rcases ih9 hk y hy with h' | h'
-            · exact Or.inl (List.mem_cons_of_mem _ h')
-            · exact Or.inr h'
+      · simp only [hstop, ite_false, FreeM.eval_bind, SumQuery.liftInr, FreeM.eval_lift, hb,
+          Bool.false_eq_true, FreeM.eval_pure, Prod.mk.injEq] at h
+        rcases h with ⟨rfl, rfl⟩
+        refine ⟨?_, ?_, ?_, ih.len_le, ih.nodup, ih.sublist.cons_cons x, mem7,
+          fun y hy => (List.mem_cons.mp hy).elim (fun h' => h' ▸ hb) (ih.failed y),
+          fun _ y hy => (List.mem_cons.mp hy).elim (fun h' => Or.inr (h' ▸ List.mem_cons_self))
+            fun hy => (ih.exhaust hk y hy).imp id (List.mem_cons_of_mem _)⟩
+        · simp [scanTests, SumQuery.countInl_bind, hxs, hstop, hb, ih.countInl]
+        · simp [scanTests, FreeM.cost_bind, hxs, hstop, hb, CmpTestQuery.passWeight, ih.passCost]
+        · simp [scanTests, FreeM.cost_bind, hxs, hstop, hb, CmpTestQuery.failCost, ih.failCost,
+            Nat.add_comm]
+      · simp only [hstop, ite_false, FreeM.eval_bind, SumQuery.liftInr, FreeM.eval_lift, hb,
+          ite_true, FreeM.eval_pure, Prod.mk.injEq] at h
+        rcases h with ⟨rfl, rfl⟩
+        refine ⟨?_, ?_, ?_, by simp; omega, List.nodup_cons.mpr ⟨hxP, ih.nodup⟩,
+          ih.sublist.cons x,
+          fun b hb' => (List.mem_cons.mp hb').elim (fun h' => ⟨x, List.mem_cons_self, hb, h'.symm⟩)
+            (mem7 b),
+          ih.failed,
+          fun _ y hy => (List.mem_cons.mp hy).elim (fun h' => Or.inl (h' ▸ List.mem_cons_self))
+            fun hy => (ih.exhaust hk y hy).imp (List.mem_cons_of_mem _) id⟩
+        · simp [scanTests, SumQuery.countInl_bind, hxs, hstop, hb, ih.countInl]
+        · simp [scanTests, FreeM.cost_bind, hxs, hstop, hb, CmpTestQuery.passWeight, ih.passCost]
+        · simp [scanTests, FreeM.cost_bind, hxs, hstop, hb, CmpTestQuery.failCost, ih.failCost]
 
 /-! ## The median split -/
 
@@ -299,12 +298,10 @@ private theorem medianSplit_countQueries_le (oracle : {ι : Type} → LEQuery α
   have h1 := select_countQueries_le oracle (xs.length / 2) xs
   simp only [medianSplit, FreeM.countQueries_bind]
   split
-  · simp only [FreeM.countQueries_pure]
-    omega
+  · simp only [FreeM.countQueries_pure]; omega
   · rename_i p _
     have h2 := partition3_countQueries_le oracle p xs
-    simp only [FreeM.countQueries_bind, FreeM.countQueries_pure]
-    omega
+    simp only [FreeM.countQueries_bind, FreeM.countQueries_pure]; omega
 
 omit [DecidableEq α] in
 /-- Against an oracle comparing by an injective weight, the median split of a nonempty list
@@ -321,47 +318,35 @@ private theorem eval_medianSplit {W : Type} [LinearOrder W] (w : α → W)
   have : Std.Total r := ⟨fun a b => le_total (w a) (w b)⟩
   have : IsTrans α r := ⟨fun _ _ _ => le_trans⟩
   have hlen : xs.length / 2 < xs.length := by
-    have := List.length_pos_iff.mpr hne
-    omega
+    have := List.length_pos_iff.mpr hne; omega
   obtain ⟨p, hp, hpos⟩ := select_isOrderStatistic r oracle horacle hlen
   have hpart := eval_partition3_of_total r oracle horacle p xs
   set L := xs.filter (fun x => ¬ r p x) with hL
   set H := xs.filter (fun x => r x p ∧ r p x) ++ xs.filter (fun x => ¬ r x p) with hH
-  have memL : ∀ x, x ∈ L ↔ x ∈ xs ∧ w x < w p := fun x => by
-    simp [hL, r]
+  have memL : ∀ x, x ∈ L ↔ x ∈ xs ∧ w x < w p := fun x => by simp [hL, r]
   have memH : ∀ x, x ∈ H ↔ x ∈ xs ∧ w p ≤ w x := fun x => by
-    simp only [hH, List.mem_append, List.mem_filter, decide_eq_true_eq, r]
-    constructor
-    · rintro (⟨h, _, h'⟩ | ⟨h, h'⟩)
-      · exact ⟨h, h'⟩
-      · exact ⟨h, (lt_of_not_ge h').le⟩
-    · rintro ⟨h, h'⟩
-      by_cases h'' : w x ≤ w p
-      · exact Or.inl ⟨h, h'', h'⟩
-      · exact Or.inr ⟨h, h''⟩
+    simp only [hH, List.mem_append, List.mem_filter, decide_eq_true_eq, r, not_le]
+    exact ⟨fun h => h.elim (fun ⟨h, _, h'⟩ => ⟨h, h'⟩) fun ⟨h, h'⟩ => ⟨h, h'.le⟩,
+      fun ⟨h, h'⟩ => (le_or_gt (w x) (w p)).imp (fun h'' => ⟨h, h'', h'⟩) fun h'' => ⟨h, h''⟩⟩
   have nodupL : L.Nodup := hxs.filter _
   have nodupH : H.Nodup := (hxs.filter _).append (hxs.filter _) fun a ha hb => by
     simp only [List.mem_filter, decide_eq_true_eq, r] at ha hb
     exact hb.2 ha.2.1
-  have hperm : (L ++ H).Perm xs := by
-    refine (List.perm_ext_iff_of_nodup (nodupL.append nodupH fun a ha hb =>
-      ((memH a).mp hb).2.not_gt ((memL a).mp ha).2) hxs).mpr fun x => ?_
-    rw [List.mem_append, memL, memH, ← and_or_left]
-    exact and_iff_left (lt_or_ge _ _)
-  have hsum : L.length + H.length = xs.length := by
-    rw [← List.length_append, hperm.length_eq]
+  have hperm : (L ++ H).Perm xs :=
+    (List.perm_ext_iff_of_nodup (nodupL.append nodupH fun a ha hb =>
+      ((memH a).mp hb).2.not_gt ((memL a).mp ha).2) hxs).mpr fun x => by
+      rw [List.mem_append, memL, memH, ← and_or_left]
+      exact and_iff_left (lt_or_ge _ _)
+  have hsum : L.length + H.length = xs.length := by rw [← List.length_append, hperm.length_eq]
   have hle : L.length ≤ xs.length / 2 := by
-    have := hpos.countP_lt_le
-    rwa [List.countP_eq_length_filter] at this
+    simpa only [List.countP_eq_length_filter] using hpos.countP_lt_le
   have hge : xs.length / 2 ≤ L.length := by
-    have h1 := hpos.lt_countP_le
-    rw [List.countP_eq_length_filter] at h1
-    have hsub : xs.filter (fun x => r x p) ⊆ p :: L := by
-      intro x hx
+    have h1 : xs.length / 2 < (xs.filter (fun x => r x p)).length := by
+      simpa only [List.countP_eq_length_filter] using hpos.lt_countP_le
+    have hsub : xs.filter (fun x => r x p) ⊆ p :: L := fun x hx => by
       simp only [List.mem_filter, decide_eq_true_eq, r] at hx
-      rcases eq_or_lt_of_le hx.2 with h | h
-      · exact List.mem_cons.mpr (Or.inl (hw h))
-      · exact List.mem_cons_of_mem _ ((memL x).mpr ⟨hx.1, h⟩)
+      exact (eq_or_lt_of_le hx.2).elim (fun h => List.mem_cons.mpr (Or.inl (hw h)))
+        fun h => List.mem_cons_of_mem _ ((memL x).mpr ⟨hx.1, h⟩)
     have := ((hxs.filter _).subperm hsub).length_le
     simp only [List.length_cons] at this
     omega
@@ -418,17 +403,14 @@ private theorem quotaSelect_cost (oracle : {ι : Type} → CmpTestQuery α ι �
   intro k xs hn
   subst hn
   by_cases hk : k = 0
-  · rw [quotaSelect.eq_def]
-    simp [hk, SumQuery.countInl]
+  · rw [quotaSelect.eq_def]; simp [hk, SumQuery.countInl]
   simp only [SumQuery.countInl]
   rcases xs with _ | ⟨x, _ | ⟨y, zs⟩⟩
+  · rw [quotaSelect]; simp [hk]
   · rw [quotaSelect]
-    simp [hk]
-  · rw [quotaSelect]
-    rcases hb : oracle (.inr (.test x)) with _ | _
-    · simp [hk, hb, SumQuery.weightInl, CmpTestQuery.passWeight, CmpTestQuery.failCost]
-    · simp [hk, hb, SumQuery.weightInl, CmpTestQuery.passWeight, CmpTestQuery.failCost]
-      omega
+    cases hb : oracle (.inr (.test x)) <;>
+      simp [hk, hb, SumQuery.weightInl, CmpTestQuery.passWeight, CmpTestQuery.failCost]
+    omega
   · rw [quotaSelect]
     simp only [hk, ite_false]
     have hlen : 2 ≤ (x :: y :: zs).length := by simp
@@ -437,123 +419,76 @@ private theorem quotaSelect_cost (oracle : {ι : Type} → CmpTestQuery α ι �
     have hmsC : (medianSplit xs).cost (fun q => oracle (.inl q))
         (fun q => (SumQuery.inl q : CmpTestQuery α _).weightInl) ≤ 34 * xs.length :=
       medianSplit_countQueries_le _ xs
-    have hmsP : (medianSplit xs).cost (fun q => oracle (.inl q))
-        (fun q => CmpTestQuery.passWeight oracle (.inl q)) = 0 := FreeM.cost_zero _ _
-    have hmsF : (medianSplit xs).cost (fun q => oracle (.inl q))
-        (fun q => CmpTestQuery.failCost oracle c (.inl q)) = 0 := FreeM.cost_zero _ _
-    rw [hmsP, hmsF, zero_add, zero_add]
+    simp only [CmpTestQuery.passWeight, CmpTestQuery.failCost, FreeM.cost_zero, zero_add]
     rcases hms : (medianSplit xs).eval (fun q => oracle (.inl q)) with _ | ⟨L, H⟩
     · simp only [FreeM.cost_pure, FreeM.eval_pure, add_zero]
-      refine ⟨by split_ifs <;> omega, Nat.zero_le _, by simp⟩
+      exact ⟨by split_ifs <;> omega, Nat.zero_le _, by simp⟩
     · simp only
       by_cases hguard : L.length ≤ xs.length / 2 ∧ H.length ≤ xs.length - xs.length / 2
       swap
       · simp only [hguard, ite_false, FreeM.cost_pure, FreeM.eval_pure, add_zero]
-        refine ⟨by split_ifs <;> omega, Nat.zero_le _, by simp⟩
+        exact ⟨by split_ifs <;> omega, Nat.zero_le _, by simp⟩
       simp only [hguard, ite_true, and_self, FreeM.cost_bind, FreeM.eval_bind]
-      obtain ⟨sc1, sc2, sc3, sc4, sc5, sc6, -, -, -⟩ := scanTests_spec oracle g c k L
       rcases hsc : (scanTests g k L).eval oracle with ⟨P, F⟩
-      rw [hsc] at sc2 sc3 sc4 sc5 sc6
+      have sc := scanTests_spec oracle g c k L hsc
+      have sc1 := sc.countInl
       simp only [SumQuery.countInl] at sc1
-      simp only [sc1, sc2, sc3]
-      dsimp only at sc4 sc5 sc6
-      set L' := L.filter (· ∉ F) with hL'
+      simp only [sc1, sc.passCost, sc.failCost]
+      set L' := L.filter (· ∉ F)
       have hL'len : L'.length ≤ xs.length / 2 := (List.length_filter_le _ _).trans hguard.1
       by_cases hkP : k ≤ P.length
       · simp only [hkP, ite_true, FreeM.cost_bind, FreeM.eval_bind, FreeM.cost_pure,
           FreeM.eval_pure, add_zero, zero_add, List.map_append, List.sum_append]
         obtain ⟨c1, c2, c3⟩ := ih L'.length (by omega) k L' rfl
         simp only [SumQuery.countInl] at c1
-        have hc : Nat.clog 2 L'.length + 1 ≤ Nat.clog 2 xs.length :=
-          clog_add_one_le hlen (by omega)
-        have := Nat.mul_le_mul_left k hc
-        refine ⟨?_, ?_, by omega⟩
-        · split_ifs at c1 ⊢ <;> omega
-        · rw [Nat.mul_add, Nat.mul_one]
-          omega
+        have := Nat.mul_le_mul_left k (clog_add_one_le hlen (by omega) :
+          Nat.clog 2 L'.length + 1 ≤ Nat.clog 2 xs.length)
+        have := sc.len_le
+        refine ⟨by split_ifs at c1 ⊢ <;> omega, by rw [Nat.mul_add, Nat.mul_one]; omega, by omega⟩
       · simp only [hkP, ite_false, FreeM.cost_bind, FreeM.eval_bind, FreeM.cost_pure,
           FreeM.eval_pure, add_zero, zero_add, List.map_append, List.sum_append, FreeM.cost_mapM,
           FreeM.eval_mapM]
-        set H' := H.filter (g · ∉ P) with hH'
+        set H' := H.filter (g · ∉ P)
         have hH'len : H'.length ≤ xs.length - xs.length / 2 :=
           (List.length_filter_le _ _).trans hguard.2
         obtain ⟨d1, d2, d3⟩ := ih H'.length (by omega) (k - P.length) H' rfl
         simp only [SumQuery.countInl] at d1
-        have hrec : ∀ c ∈ P, _ := fun c _ =>
-          ih (L'.filter (g · = c)).length
-            (by have := List.length_filter_le (fun x => decide (g x = c)) L'; omega) 1
-            (L'.filter (g · = c)) rfl
+        have hrec : ∀ b ∈ P, _ := fun b _ =>
+          ih (L'.filter (g · = b)).length
+            (by have := List.length_filter_le (fun x => decide (g x = b)) L'; omega) 1
+            (L'.filter (g · = b)) rfl
         refine ⟨?_, ?_, ?_⟩
         · have hsum : (P.map fun b => (quotaSelect g 1 (L'.filter (g · = b))).cost oracle
               SumQuery.weightInl).sum ≤ 102 * L'.length :=
             calc _ ≤ (P.map fun b => 102 * (L'.filter (g · = b)).length).sum :=
-                  List.sum_le_sum fun c hc => (hrec c hc).1
+                  List.sum_le_sum fun b hb => (hrec b hb).1
               _ = 102 * (P.map fun b => (L'.filter (g · = b)).length).sum :=
                   List.sum_map_mul_left _ _ _
-              _ ≤ 102 * L'.length := Nat.mul_le_mul_left _ (sum_length_filter_le g sc5 L')
+              _ ≤ 102 * L'.length := Nat.mul_le_mul_left _ (sum_length_filter_le g sc.nodup L')
           by_cases hk1 : k ≤ 1
           · obtain rfl : P = [] := List.length_eq_zero_iff.mp (by omega)
             simp only [List.map_nil, List.sum_nil, zero_add, List.length_nil,
-              Nat.sub_zero] at d1 ⊢
-            simp only [hk1, ite_true] at d1 ⊢
+              Nat.sub_zero, hk1, ite_true] at d1 ⊢
             omega
           · split_ifs at d1 ⊢ <;> omega
-        · have hc : ∀ l, l ≤ xs.length - xs.length / 2 →
-              Nat.clog 2 l + 1 ≤ Nat.clog 2 xs.length :=
-            fun l hl => clog_add_one_le hlen hl
-          have hsum : (P.map fun b => (quotaSelect g 1 (L'.filter (g · = b))).cost oracle
-              (CmpTestQuery.passWeight oracle)).sum ≤ P.length * Nat.clog 2 xs.length := by
-            have := List.sum_le_length_nsmul (P.map fun b => (quotaSelect g 1
-              (L'.filter (g · = b))).cost oracle (CmpTestQuery.passWeight oracle))
-              (Nat.clog 2 xs.length) (by
-                simp only [List.mem_map]
-                rintro _ ⟨c, hcP, rfl⟩
-                have h1 := (hrec c hcP).2.1
-                have h2 := hc (L'.filter (g · = c)).length (by
-                  have := List.length_filter_le (fun x => decide (g x = c)) L'
-                  omega)
-                omega)
-            simpa using this
-          have hH := Nat.mul_le_mul_left (k - P.length) (hc H'.length hH'len)
-          have hsplit : P.length * Nat.clog 2 xs.length + (k - P.length) * Nat.clog 2 xs.length =
-              k * Nat.clog 2 xs.length := by
-            rw [← Nat.add_mul, Nat.add_sub_cancel' sc4]
-          rw [Nat.mul_add, Nat.mul_one]
-          omega
         · have hsum : (P.map fun b => (quotaSelect g 1 (L'.filter (g · = b))).cost oracle
-              (CmpTestQuery.failCost oracle c)).sum = (P.map fun b => (((quotaSelect g 1
-                (L'.filter (g · = b))).eval oracle).failed.map c).sum).sum :=
-            congrArg List.sum (List.map_congr_left fun c hc => (hrec c hc).2.2)
+              (CmpTestQuery.passWeight oracle)).sum ≤ P.length * Nat.clog 2 xs.length :=
+            calc _ ≤ (P.map fun _ => Nat.clog 2 xs.length).sum := List.sum_le_sum fun b hbP => by
+                  have := (hrec b hbP).2.1
+                  have := List.length_filter_le (fun x => decide (g x = b)) L'
+                  have := clog_add_one_le hlen (l := (L'.filter (g · = b)).length) (by omega)
+                  omega
+              _ = P.length * Nat.clog 2 xs.length := by simp
+          have hH := Nat.mul_le_mul_left (k - P.length) (clog_add_one_le hlen hH'len)
+          have hsplit : P.length * Nat.clog 2 xs.length + (k - P.length) * Nat.clog 2 xs.length =
+              k * Nat.clog 2 xs.length := by rw [← Nat.add_mul, Nat.add_sub_cancel' sc.len_le]
+          rw [Nat.mul_add, Nat.mul_one]; omega
+        · have hsum := congrArg List.sum (List.map_congr_left fun b hb => (hrec b hb).2.2)
           simp only [List.flatMap_def, List.map_flatten, List.sum_flatten, List.map_map,
             Function.comp_def]
           omega
 
 /-! ## Correctness -/
-
-private theorem eval_quotaSelect_of_two_le (oracle : {ι : Type} → CmpTestQuery α ι → ι)
-    (g : α → γ) {k : ℕ} (hk : k ≠ 0) {xs : List α} (hlen : 2 ≤ xs.length) {L H : List α}
-    (hms : (medianSplit xs).eval (fun q => oracle (.inl q)) = some (L, H))
-    (hguard : L.length ≤ xs.length / 2 ∧ H.length ≤ xs.length - xs.length / 2) {P : List γ}
-    {F : List α} (hsc : (scanTests g k L).eval oracle = (P, F)) :
-    (quotaSelect g k xs).eval oracle =
-      if k ≤ P.length then
-        ⟨((quotaSelect g k (L.filter (· ∉ F))).eval oracle).selected,
-          F ++ ((quotaSelect g k (L.filter (· ∉ F))).eval oracle).failed⟩
-      else
-        ⟨(P.map fun c => (quotaSelect g 1 ((L.filter (· ∉ F)).filter (g · = c))).eval
-            oracle).flatMap (·.selected) ++
-          ((quotaSelect g (k - P.length) (H.filter (g · ∉ P))).eval oracle).selected,
-         F ++ (P.map fun c => (quotaSelect g 1 ((L.filter (· ∉ F)).filter (g · = c))).eval
-            oracle).flatMap (·.failed) ++
-          ((quotaSelect g (k - P.length) (H.filter (g · ∉ P))).eval oracle).failed⟩ := by
-  obtain ⟨a, b, t, rfl⟩ : ∃ a b t, xs = a :: b :: t := by
-    rcases xs with _ | ⟨a, _ | ⟨b, t⟩⟩
-    · simp at hlen
-    · simp at hlen
-    · exact ⟨a, b, t, rfl⟩
-  rw [quotaSelect]
-  simp only [hk, ite_false, FreeM.eval_bind, eval_liftInl, hms, hguard, and_self, ite_true, hsc]
-  split_ifs <;> simp [FreeM.eval_mapM]
 
 section Representatives
 
@@ -602,6 +537,17 @@ theorem exists_isGroupRepresentative {xs : List α} {x : α} (hx : x ∈ xs) (ha
   refine ⟨r, ⟨hr.1, hr.2.1, fun y hy hay hgy => hmin y ⟨hy, hay, hgy.trans hr.2.2⟩⟩,
     hr.2.2,
     hmin x ⟨hx, ha, rfl⟩⟩
+
+omit [DecidableEq α] [DecidableEq γ] [DecidablePred adm] in
+/-- Filtering a list by a predicate depending only on the group preserves group representatives in
+kept groups. -/
+private theorem IsGroupRepresentative.iff_filter_group {s : List α} {q : γ → Prop}
+    [DecidablePred q] {r : α} :
+    IsGroupRepresentative g w adm (s.filter fun x => decide (q (g x))) r ↔
+      q (g r) ∧ IsGroupRepresentative g w adm s r := by
+  simp only [IsGroupRepresentative, List.mem_filter, decide_eq_true_eq]
+  exact ⟨fun ⟨⟨hr, hq⟩, ha, hm⟩ => ⟨hq, hr, ha, fun y hy hay hgy => hm y ⟨hy, hgy ▸ hq⟩ hay hgy⟩,
+    fun ⟨hq, hr, ha, hm⟩ => ⟨⟨hr, hq⟩, ha, fun y hy => hm y hy.1⟩⟩
 
 omit [DecidableEq α] [DecidableEq γ] [DecidablePred adm] in
 /-- For a list `t` of items of `s` that keeps every admissible item of `s` lighter than one of its
@@ -722,19 +668,19 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
     · simp only [hk, ite_false, FreeM.eval_bind, SumQuery.liftInr, FreeM.eval_lift, htest, hx,
         decide_false, Bool.false_eq_true, ite_false, FreeM.eval_pure]
       exact spec_nil (Or.inr (by simp)) (List.nodup_singleton x) (by simp [hx])
-  · have hlen : 2 ≤ (x :: y :: zs).length := by simp
+  · rw [quotaSelect]
+    simp only [hk, ite_false]
+    have hlen : 2 ≤ (x :: y :: zs).length := by simp
     generalize x :: y :: zs = xs at *
     obtain ⟨p, L, H, hms, hLlen, hHlen, memL, memH, nodupL, nodupH⟩ :=
       eval_medianSplit w hw (fun q => oracle (.inl q)) hcmp hxs
         (List.ne_nil_of_length_pos (by omega))
-    obtain ⟨-, -, -, sc4, sc5, sc6, sc7, sc8, sc9⟩ := scanTests_spec oracle g (fun _ => 0) k L
     rcases hsc : (scanTests g k L).eval oracle with ⟨P, F⟩
-    rw [hsc] at sc4 sc5 sc6 sc7 sc8 sc9
-    dsimp only at sc4 sc5 sc6 sc7 sc8 sc9
-    rw [eval_quotaSelect_of_two_le oracle g hk hlen hms ⟨hLlen.le, hHlen.le⟩ hsc]
-    have hP : ∀ c ∈ P, ∃ x ∈ L, adm x ∧ g x = c := by simpa [htest] using sc7
-    have hF : ∀ x ∈ F, ¬ adm x := by simpa [htest] using sc8
-    have hFL : ∀ x ∈ F, x ∈ L := fun x hx => sc6.subset hx
+    have sc := scanTests_spec oracle g (fun _ => 0) k L hsc
+    simp only [FreeM.eval_bind, eval_liftInl, hms, hLlen.le, hHlen.le, and_self, ite_true, hsc]
+    have hP : ∀ c ∈ P, ∃ x ∈ L, adm x ∧ g x = c := by simpa [htest] using sc.passed
+    have hF : ∀ x ∈ F, ¬ adm x := by simpa [htest] using sc.failed
+    have hFL : ∀ x ∈ F, x ∈ L := fun x hx => sc.sublist.subset hx
     have Lxs : ∀ x ∈ L, x ∈ xs := fun x hx => ((memL x).mp hx).1
     have Hxs : ∀ x ∈ H, x ∈ xs := fun x hx => ((memH x).mp hx).1
     have hLH : ∀ x ∈ L, ∀ y ∈ H, w x < w y := fun x hx y hy =>
@@ -742,14 +688,13 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
     have hxsLH : ∀ x ∈ xs, x ∈ L ∨ x ∈ H := fun x hx =>
       (lt_or_ge (w x) (w p)).imp (fun h => (memL x).mpr ⟨hx, h⟩) fun h => (memH x).mpr ⟨hx, h⟩
     have hLnH : ∀ x ∈ L, x ∉ H := fun x hx hH => lt_irrefl _ (hLH x hx x hH)
-    set L' := L.filter (· ∉ F) with hL'
-    have memL' : ∀ x, x ∈ L' ↔ x ∈ L ∧ x ∉ F := fun x => by simp [hL']
+    set L' := L.filter (· ∉ F)
+    have memL' : ∀ x, x ∈ L' ↔ x ∈ L ∧ x ∉ F := fun x => by simp [L']
     have L'L : ∀ x ∈ L', x ∈ L := fun x hx => ((memL' x).mp hx).1
     have hL'len : L'.length ≤ L.length := List.length_filter_le _ _
     have L'xs : ∀ x ∈ L', x ∈ xs := fun x hx => Lxs x (L'L x hx)
     have admL' : ∀ x ∈ L, adm x → x ∈ L' := fun x hx ha =>
       (memL' x).mpr ⟨hx, fun hf => hF x hf ha⟩
-    -- `L'` keeps every admissible item at most as heavy as an item of `L`
     have downL : ∀ y ∈ xs, adm y → ∀ x ∈ L, w y ≤ w x → y ∈ L' := fun y hy ha x hx hle =>
       admL' y ((hxsLH y hy).resolve_right fun hyH => (hLH x hx y hyH).not_ge hle) ha
     have repL : ∀ x ∈ L', (IsGroupRepresentative g w adm xs x ↔
@@ -759,64 +704,53 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
     have repsL' : reps g w adm L' ⊆ reps g w adm xs := fun y hy =>
       mem_reps.mpr ((repL y (mem_reps.mp hy).1).mpr (mem_reps.mp hy))
     have rankL : ∀ r ∈ L', rank g w adm xs r = rank g w adm L' r := fun r hr => by
-      unfold rank
-      congr 1
+      refine congrArg Finset.card ?_
       ext y
       simp only [Finset.mem_filter, mem_reps]
       exact ⟨fun h => ⟨(repL y (downL y h.1.1 h.1.2.1 r (L'L r hr) h.2.le)).mp h.1, h.2⟩,
         fun h => ⟨(repL y h.1.1).mpr h.1, h.2⟩⟩
     by_cases hkP : k ≤ P.length
-    · simp only [hkP, ite_true]
+    · simp only [hkP, ite_true, FreeM.eval_bind, FreeM.eval_pure]
       have IH := ih L'.length (by omega) k L' rfl (nodupL.filter _)
       set S := ((quotaSelect g k L').eval oracle).selected
       have hkG : k ≤ (reps g w adm L').card := by
         rw [card_reps hw]
-        refine hkP.trans ((List.toFinset_card_of_nodup sc5).ge.trans
+        refine hkP.trans ((List.toFinset_card_of_nodup sc.nodup).ge.trans
           (Finset.card_le_card fun c hc => ?_))
         obtain ⟨x, hx, ha, rfl⟩ := hP c (List.mem_toFinset.mp hc)
         exact (mem_admissibleGroups g adm).mpr ⟨x, admL' x hx ha, ha, rfl⟩
-      have hlenS : S.length = k := by
-        rw [IH.length_selected, ← card_reps hw]
-        omega
+      have hlenS : S.length = k := by rw [IH.length_selected, ← card_reps hw]; omega
       have hSL : ∀ r ∈ S, r ∈ L := fun r hr => L'L r ((IH.mem_selected r).mp hr).1.1
       refine ⟨fun r => ?_, IH.nodup_selected, ?_, ?_, ?_, fun e he hef => ?_⟩
       · rw [IH.mem_selected r]
-        constructor
-        · rintro ⟨hr, hrk⟩
-          exact ⟨(repL r hr.1).mpr hr, by rwa [rankL r hr.1]⟩
-        · rintro ⟨hr, hrk⟩
-          rcases hxsLH r hr.1 with hrL | hrH
-          · have := admL' r hrL hr.2.1
-            exact ⟨(repL r this).mp hr, by rwa [← rankL r this]⟩
-          · refine absurd hrk (not_lt.mpr (hkG.trans (Finset.card_le_card fun y hy => ?_)))
-            exact Finset.mem_filter.mpr ⟨repsL' hy, hLH y (L'L y (mem_reps.mp hy).1) r hrH⟩
+        refine ⟨fun ⟨hr, hrk⟩ => ⟨(repL r hr.1).mpr hr, by rwa [rankL r hr.1]⟩,
+          fun ⟨hr, hrk⟩ => (hxsLH r hr.1).elim (fun hrL =>
+            let h := admL' r hrL hr.2.1; ⟨(repL r h).mp hr, by rwa [← rankL r h]⟩)
+            fun hrH => absurd hrk (not_lt.mpr (hkG.trans (Finset.card_le_card fun y hy =>
+              Finset.mem_filter.mpr ⟨repsL' hy, hLH y (L'L y (mem_reps.mp hy).1) r hrH⟩)))⟩
       · rw [hlenS, ← card_reps hw]
         exact (min_eq_left (hkG.trans (Finset.card_le_card repsL'))).symm
-      · exact (sc6.nodup nodupL).append IH.nodup_failed fun a ha hb =>
+      · exact (sc.sublist.nodup nodupL).append IH.nodup_failed fun a ha hb =>
           ((memL' a).mp (IH.failed a hb).1).2 ha
       · exact List.forall_mem_append.mpr ⟨fun z hz => ⟨Lxs z (hFL z hz), hF z hz⟩,
           fun z hz => ⟨L'xs z (IH.failed z hz).1, (IH.failed z hz).2⟩⟩
       · simp only [List.mem_append, not_or] at hef
-        rcases hxsLH e he with heL | heH
-        · exact IH.guarantee e ((memL' e).mpr ⟨heL, hef.1⟩) hef.2
-        · exact ⟨fun r hr _ => (hLH r (hSL r hr) e heH).le,
+        exact (hxsLH e he).elim (fun heL => IH.guarantee e ((memL' e).mpr ⟨heL, hef.1⟩) hef.2)
+          fun heH => ⟨fun r hr _ => (hLH r (hSL r hr) e heH).le,
             fun _ => ⟨hlenS, fun r hr => hLH r (hSL r hr) e heH⟩⟩
-    · simp only [hkP, ite_false]
+    · simp only [hkP, ite_false, FreeM.eval_bind, FreeM.eval_mapM, FreeM.eval_pure]
       have hPk : P.length < k := by omega
       have hexh : ∀ x ∈ L, adm x → g x ∈ P := fun x hx ha =>
-        (sc9 hPk x hx).resolve_right fun hf => hF x hf ha
-      set H' := H.filter (g · ∉ P) with hH'
-      have memH' : ∀ x, x ∈ H' ↔ x ∈ H ∧ g x ∉ P := fun x => by simp [hH']
+        (sc.exhaust hPk x hx).resolve_right fun hf => hF x hf ha
+      set H' := H.filter (g · ∉ P)
+      have memH' : ∀ x, x ∈ H' ↔ x ∈ H ∧ g x ∉ P := fun x => by simp [H']
       have H'H : ∀ x ∈ H', x ∈ H := fun x hx => ((memH' x).mp hx).1
       have hH'len : H'.length ≤ H.length := List.length_filter_le _ _
-      set f := fun c => (quotaSelect g 1 (L'.filter (g · = c))).eval oracle with hf
-      set rH := (quotaSelect g (k - P.length) H').eval oracle with hrH
-      have memLc : ∀ c x, x ∈ L'.filter (g · = c) ↔ x ∈ L' ∧ g x = c := fun c x => by
-        simp
+      set f := fun c => (quotaSelect g 1 (L'.filter (g · = c))).eval oracle
+      set rH := (quotaSelect g (k - P.length) H').eval oracle
       have IHc : ∀ c ∈ P, Spec (g := g) (w := w) (adm := adm) 1 (L'.filter (g · = c)) (f c) :=
-        fun c _ => ih _ (by
-          have := List.length_filter_le (fun x => decide (g x = c)) L'
-          omega) 1 _ rfl ((nodupL.filter _).filter _)
+        fun c _ => ih _ (by have := List.length_filter_le (fun x => decide (g x = c)) L'; omega)
+          1 _ rfl ((nodupL.filter _).filter _)
       have IHH : Spec (g := g) (w := w) (adm := adm) (k - P.length) H' rH :=
         ih H'.length (by omega) _ H' rfl (nodupH.filter _)
       have repH : ∀ x ∈ H', (IsGroupRepresentative g w adm xs x ↔
@@ -824,36 +758,24 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
         IsGroupRepresentative.iff_of_closed (fun x hx => Hxs x (H'H x hx))
           fun x hx y hy ha (hg : g y = g x) _ => (memH' y).mpr ⟨(hxsLH y hy).resolve_left fun hyL =>
             ((memH' x).mp hx).2 (hg ▸ hexh y hyL ha), hg ▸ ((memH' x).mp hx).2⟩
-      -- a representative in `H` lies in a group with no admissible item in `L`
       have toH' : ∀ x ∈ H, IsGroupRepresentative g w adm xs x → x ∈ H' := fun x hx h =>
         (memH' x).mpr ⟨hx, fun hgP => by
           obtain ⟨z, hz, haz, hgz⟩ := hP _ hgP
           exact (h.2.2 z (Lxs z hz) haz hgz).not_gt (hLH z hz x hx)⟩
       have hsplit : reps g w adm xs = reps g w adm L' ∪ reps g w adm H' := by
-        ext y
-        simp only [Finset.mem_union, mem_reps]
-        constructor
-        · intro h
-          rcases hxsLH y h.1 with hyL | hyH
-          · exact Or.inl ((repL y (admL' y hyL h.2.1)).mp h)
-          · exact Or.inr ((repH y (toH' y hyH h)).mp h)
-        · rintro (h | h)
-          · exact (repL y h.1).mpr h
-          · exact (repH y h.1).mpr h
+        ext y; simp only [Finset.mem_union, mem_reps]
+        exact ⟨fun h => (hxsLH y h.1).imp (fun hyL => (repL y (admL' y hyL h.2.1)).mp h)
+          fun hyH => (repH y (toH' y hyH h)).mp h,
+          fun h => h.elim (fun h => (repL y h.1).mpr h) fun h => (repH y h.1).mpr h⟩
       have hdisj : Disjoint (reps g w adm L') (reps g w adm H') :=
         Finset.disjoint_left.mpr fun y h1 h2 =>
           hLnH y (L'L y (mem_reps.mp h1).1) (H'H y (mem_reps.mp h2).1)
       have hGL' : admissibleGroups g adm L' = P.toFinset := by
-        ext c
-        rw [mem_admissibleGroups, List.mem_toFinset]
-        constructor
-        · rintro ⟨x, hx, ha, rfl⟩
-          exact hexh x (L'L x hx) ha
-        · intro hc
-          obtain ⟨x, hx, ha, rfl⟩ := hP c hc
-          exact ⟨x, admL' x hx ha, ha, rfl⟩
+        ext c; rw [mem_admissibleGroups, List.mem_toFinset]
+        exact ⟨fun ⟨x, hx, ha, hgx⟩ => hgx ▸ hexh x (L'L x hx) ha,
+          fun hc => let ⟨x, hx, ha, hgx⟩ := hP c hc; ⟨x, admL' x hx ha, ha, hgx⟩⟩
       have hrepsL' : (reps g w adm L').card = P.length := by
-        rw [card_reps hw, hGL', List.toFinset_card_of_nodup sc5]
+        rw [card_reps hw, hGL', List.toFinset_card_of_nodup sc.nodup]
       have rankH : ∀ r ∈ H, rank g w adm xs r = P.length + rank g w adm H' r := fun r hr => by
         rw [rank, hsplit, Finset.filter_union, Finset.card_union_of_disjoint
           (hdisj.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _)),
@@ -862,85 +784,65 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
       have hGxs : (admissibleGroups g adm xs).card =
           P.length + (admissibleGroups g adm H').card := by
         rw [← card_reps hw, hsplit, Finset.card_union_of_disjoint hdisj, hrepsL', card_reps hw]
-      -- the quota-one searches select the representatives in `L`
       have selc : ∀ c ∈ P, ∀ r, r ∈ (f c).selected ↔
-          r ∈ L' ∧ g r = c ∧ IsGroupRepresentative g w adm xs r := by
-        intro c hc r
-        have rep : ∀ x ∈ L'.filter (g · = c), (IsGroupRepresentative g w adm xs x ↔
-            IsGroupRepresentative g w adm (L'.filter (g · = c)) x) := fun _ =>
-          IsGroupRepresentative.iff_of_closed (fun y hy => L'xs y ((memLc c y).mp hy).1)
-            fun x hx y hy ha hg hlt => (memLc c y).mpr ⟨downL y hy ha x
-              (L'L x ((memLc c x).mp hx).1) hlt.le, hg.trans ((memLc c x).mp hx).2⟩
+          r ∈ L' ∧ g r = c ∧ IsGroupRepresentative g w adm xs r := fun c hc r => by
         rw [(IHc c hc).mem_selected r]
-        constructor
-        · rintro ⟨h, -⟩
-          exact ⟨((memLc c r).mp h.1).1, ((memLc c r).mp h.1).2, (rep r h.1).mpr h⟩
-        · rintro ⟨h1, h2, h⟩
-          have hr := (rep r ((memLc c r).mpr ⟨h1, h2⟩)).mp h
-          rw [rank_eq_zero hw hr fun y hy => ((memLc c y).mp hy).2.trans h2.symm]
-          exact ⟨hr, Nat.one_pos⟩
-      have failc : ∀ c ∈ P, ∀ x ∈ (f c).failed, x ∈ L' ∧ g x = c ∧ ¬ adm x := fun c hc x hx =>
-        ⟨((memLc c x).mp ((IHc c hc).failed x hx).1).1,
-          ((memLc c x).mp ((IHc c hc).failed x hx).1).2, ((IHc c hc).failed x hx).2⟩
+        have hiff := IsGroupRepresentative.iff_filter_group (g := g) (w := w) (adm := adm)
+          (s := L') (q := (· = c)) (r := r)
+        refine ⟨fun ⟨h, _⟩ => let ⟨hgr, hr⟩ := hiff.mp h; ⟨hr.1, hgr, (repL r hr.1).mpr hr⟩,
+          fun ⟨hrL', hgr, hr⟩ => ?_⟩
+        have hr' := hiff.mpr ⟨hgr, (repL r hrL').mp hr⟩
+        exact ⟨hr', by rw [rank_eq_zero hw hr' (by simp [hgr])]; omega⟩
+      have failc : ∀ c ∈ P, ∀ x ∈ (f c).failed, x ∈ L' ∧ g x = c ∧ ¬ adm x := fun c hc x hx => by
+        have h := (IHc c hc).failed x hx
+        have h' : x ∈ L' ∧ g x = c := by simpa only [List.mem_filter, decide_eq_true_eq] using h.1
+        exact ⟨h'.1, h'.2, h.2⟩
       have memPf : ∀ (sel : QuotaSelection α → List α) r,
           r ∈ (P.map f).flatMap sel ↔ ∃ c ∈ P, r ∈ sel (f c) := fun sel r => by
         simp [List.mem_flatMap]
       have nodupPf : ∀ (sel : QuotaSelection α → List α),
           (∀ c ∈ P, (sel (f c)).Nodup ∧ ∀ x ∈ sel (f c), g x = c) →
-          ((P.map f).flatMap sel).Nodup := by
-        intro sel h
+          ((P.map f).flatMap sel).Nodup := fun sel h => by
         rw [List.flatMap_map]
-        refine List.nodup_flatMap.mpr ⟨fun c hc => (h c hc).1,
-          sc5.pairwise_of_forall_ne fun a ha b hb hab x hxa hxb => hab ?_⟩
-        exact ((h a ha).2 x hxa).symm.trans ((h b hb).2 x hxb)
+        exact List.nodup_flatMap.mpr ⟨fun c hc => (h c hc).1,
+          sc.nodup.pairwise_of_forall_ne fun a ha b hb hab x hxa hxb =>
+            hab (((h a ha).2 x hxa).symm.trans ((h b hb).2 x hxb))⟩
       set SL := (P.map f).flatMap (·.selected)
       set X := (P.map f).flatMap (·.failed)
       have memSL : ∀ r, r ∈ SL ↔ r ∈ L' ∧ IsGroupRepresentative g w adm xs r := fun r => by
         rw [memPf]
-        constructor
-        · rintro ⟨c, hc, h⟩
-          obtain ⟨h1, -, h3⟩ := (selc c hc r).mp h
-          exact ⟨h1, h3⟩
-        · rintro ⟨h1, h2⟩
-          have hgP := hexh r (L'L r h1) h2.2.1
-          exact ⟨g r, hgP, (selc _ hgP r).mpr ⟨h1, rfl, h2⟩⟩
+        exact ⟨fun ⟨c, hc, h⟩ => let ⟨h1, _, h3⟩ := (selc c hc r).mp h; ⟨h1, h3⟩,
+          fun ⟨h1, h2⟩ => let hgP := hexh r (L'L r h1) h2.2.1;
+            ⟨g r, hgP, (selc _ hgP r).mpr ⟨h1, rfl, h2⟩⟩⟩
       have SLL : ∀ r ∈ SL, r ∈ L := fun r hr => L'L r ((memSL r).mp hr).1
       have nodupSL : SL.Nodup := nodupPf (·.selected) fun c hc =>
         ⟨(IHc c hc).nodup_selected, fun x hx => ((selc c hc x).mp hx).2.1⟩
       have hlenSL : SL.length = P.length := by
         rw [← List.toFinset_card_of_nodup nodupSL, ← hrepsL']
-        congr 1
-        ext r
-        rw [List.mem_toFinset, memSL, mem_reps]
+        refine congrArg Finset.card ?_
+        ext r; rw [List.mem_toFinset, memSL, mem_reps]
         exact ⟨fun h => (repL r h.1).mp h.2, fun h => ⟨h.1, (repL r h.1).mpr h⟩⟩
-      have Xsub : ∀ x ∈ X, x ∈ L' ∧ ¬ adm x := fun x hx => by
-        obtain ⟨c, hc, h⟩ := (memPf _ x).mp hx
-        exact ⟨(failc c hc x h).1, (failc c hc x h).2.2⟩
+      have Xsub : ∀ x ∈ X, x ∈ L' ∧ ¬ adm x := fun x hx =>
+        let ⟨c, hc, h⟩ := (memPf _ x).mp hx; ⟨(failc c hc x h).1, (failc c hc x h).2.2⟩
       have selH : ∀ r ∈ rH.selected, r ∈ H' := fun r hr => ((IHH.mem_selected r).mp hr).1.1
       refine ⟨fun r => ?_, ?_, ?_, ?_, ?_, fun e he hef => ?_⟩
       · rw [List.mem_append, memSL, IHH.mem_selected r]
-        constructor
-        · rintro (⟨hr, hrep⟩ | ⟨hrep, hrk⟩)
-          · refine ⟨hrep, ?_⟩
+        refine ⟨fun h => h.elim
+          (fun ⟨hr, hrep⟩ => ⟨hrep, by
             rw [rankL r hr]
-            exact (Finset.card_le_card (Finset.filter_subset _ _)).trans_lt (hrepsL' ▸ hPk)
-          · refine ⟨(repH r hrep.1).mpr hrep, ?_⟩
-            rw [rankH r (H'H r hrep.1)]
-            omega
-        · rintro ⟨hrep, hrk⟩
-          rcases hxsLH r hrep.1 with hrL | hrH
-          · exact Or.inl ⟨admL' r hrL hrep.2.1, hrep⟩
-          · rw [rankH r hrH] at hrk
-            exact Or.inr ⟨(repH r (toH' r hrH hrep)).mp hrep, by omega⟩
+            exact (Finset.card_le_card (Finset.filter_subset _ _)).trans_lt (hrepsL' ▸ hPk)⟩)
+          (fun ⟨hrep, hrk⟩ => ⟨(repH r hrep.1).mpr hrep, by rw [rankH r (H'H r hrep.1)]; omega⟩),
+          fun ⟨hrep, hrk⟩ => (hxsLH r hrep.1).imp (fun hrL => ⟨admL' r hrL hrep.2.1, hrep⟩)
+            fun hrH => by
+              rw [rankH r hrH] at hrk; exact ⟨(repH r (toH' r hrH hrep)).mp hrep, by omega⟩⟩
       · exact nodupSL.append IHH.nodup_selected fun a ha hb =>
           hLnH a (SLL a ha) (H'H a (selH a hb))
-      · rw [List.length_append, hlenSL, IHH.length_selected, hGxs]
-        omega
-      · refine ((sc6.nodup nodupL).append (nodupPf (·.failed) fun c hc =>
+      · rw [List.length_append, hlenSL, IHH.length_selected, hGxs]; omega
+      · refine ((sc.sublist.nodup nodupL).append (nodupPf (·.failed) fun c hc =>
           ⟨(IHc c hc).nodup_failed, fun x hx => (failc c hc x hx).2.1⟩) fun a ha hb =>
-            ((memL' a).mp (Xsub a hb).1).2 ha).append IHH.nodup_failed fun a ha hb => ?_
-        exact hLnH a ((List.mem_append.mp ha).elim (hFL a) fun h => L'L a (Xsub a h).1)
-          (H'H a (IHH.failed a hb).1)
+            ((memL' a).mp (Xsub a hb).1).2 ha).append IHH.nodup_failed fun a ha hb =>
+          hLnH a ((List.mem_append.mp ha).elim (hFL a) fun h => L'L a (Xsub a h).1)
+            (H'H a (IHH.failed a hb).1)
       · exact List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr
           ⟨fun z hz => ⟨Lxs z (hFL z hz), hF z hz⟩, fun z hz => ⟨L'xs z (Xsub z hz).1,
             (Xsub z hz).2⟩⟩, fun z hz => ⟨Hxs z (H'H z (IHH.failed z hz).1), (IHH.failed z hz).2⟩⟩
@@ -948,31 +850,34 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
         obtain ⟨⟨heF, heX⟩, heY⟩ := hef
         simp only [List.forall_mem_append]
         by_cases hgP : g e ∈ P
-        · -- the group of `e` has a selected item in `L`
-          obtain ⟨x, hx, ha, hgx⟩ := hP _ hgP
+        · obtain ⟨x, hx, ha, hgx⟩ := hP _ hgP
           obtain ⟨r₀, hr₀, hgr₀, hle⟩ :=
             exists_isGroupRepresentative (g := g) (w := w) (Lxs x hx) ha
           refine ⟨⟨fun r hr hgr => ?_, fun r hr hgr =>
             (((memH' r).mp (selH r hr)).2 (hgr ▸ hgP)).elim⟩, fun h => absurd (hgr₀.trans hgx)
               (h.1 r₀ ((memSL r₀).mpr ⟨downL r₀ hr₀.1 hr₀.2.1 x hx hle, hr₀⟩))⟩
-          rcases hxsLH e he with heL | heH
-          · obtain ⟨hrL', hrep⟩ := (memSL r).mp hr
-            exact ((IHc _ hgP).guarantee e ((memLc _ e).mpr ⟨(memL' e).mpr ⟨heL, heF⟩, rfl⟩)
+          exact (hxsLH e he).elim (fun heL =>
+            let ⟨hrL', hrep⟩ := (memSL r).mp hr
+            ((IHc _ hgP).guarantee e (List.mem_filter.mpr ⟨(memL' e).mpr ⟨heL, heF⟩, by simp⟩)
               fun h => heX ((memPf _ e).mpr ⟨_, hgP, h⟩)).1 r
-                ((selc _ hgP r).mpr ⟨hrL', hgr, hrep⟩) hgr
-          · exact (hLH r (SLL r hr) e heH).le
+                ((selc _ hgP r).mpr ⟨hrL', hgr, hrep⟩) hgr)
+            fun heH => (hLH r (SLL r hr) e heH).le
         · have heH : e ∈ H := (hxsLH e he).resolve_left fun heL =>
-            (sc9 hPk e heL).elim hgP heF
+            (sc.exhaust hPk e heL).elim hgP heF
           obtain ⟨IHa, IHb⟩ := IHH.guarantee e ((memH' e).mpr ⟨heH, hgP⟩) heY
           refine ⟨⟨fun r hr hgr => (hgP (hgr ▸ hexh r (SLL r hr) ((memSL r).mp hr).2.2.1)).elim,
-            IHa⟩, fun h => ?_⟩
-          obtain ⟨hlenH, hltH⟩ := IHb h.2
-          exact ⟨by rw [List.length_append, hlenSL, hlenH]; omega,
-            fun r hr => hLH r (SLL r hr) e heH, hltH⟩
+            IHa⟩, fun h => let ⟨hlenH, hltH⟩ := IHb h.2;
+              ⟨by rw [List.length_append, hlenSL, hlenH]; omega,
+                fun r hr => hLH r (SLL r hr) e heH, hltH⟩⟩
 
 /-! ## Main results -/
 
 variable (g) {k : ℕ} {xs : List α}
+
+private theorem quotaSelect_spec_oracleOf (hw : Function.Injective w) (hxs : xs.Nodup) :
+    Spec (g := g) (w := w) (adm := adm) k xs
+      ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)) :=
+  quotaSelect_spec hw _ (fun _ _ => rfl) (fun _ => rfl) _ k xs rfl hxs
 
 /-- **Quota selection is correct**, a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
 (the paper's Lemma 3.3, §3.2, p. 16). Against comparisons by an injective weight `w` and tests by
@@ -983,25 +888,25 @@ theorem mem_selected_quotaSelect (hw : Function.Injective w) (hxs : xs.Nodup) (r
       IsGroupRepresentative g w adm xs r ∧
         (xs.toFinset.filter fun y => IsGroupRepresentative g w adm xs y ∧ w y < w r).card < k := by
   rw [rank_eq]
-  exact (quotaSelect_spec hw _ (fun _ _ => rfl) (fun _ => rfl) _ k xs rfl hxs).mem_selected r
+  exact (quotaSelect_spec_oracleOf g hw hxs).mem_selected r
 
 /-- Quota selection selects no item twice. -/
 theorem nodup_selected_quotaSelect (hw : Function.Injective w) (hxs : xs.Nodup) :
     ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).selected.Nodup :=
-  (quotaSelect_spec hw _ (fun _ _ => rfl) (fun _ => rfl) _ k xs rfl hxs).nodup_selected
+  (quotaSelect_spec_oracleOf g hw hxs).nodup_selected
 
 /-- Quota selection selects `min k c` items, where `c` is the number of groups with an admissible
 item. -/
 theorem length_selected_quotaSelect (hw : Function.Injective w) (hxs : xs.Nodup) :
     ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).selected.length =
       min k (admissibleGroups g adm xs).card :=
-  (quotaSelect_spec hw _ (fun _ _ => rfl) (fun _ => rfl) _ k xs rfl hxs).length_selected
+  (quotaSelect_spec_oracleOf g hw hxs).length_selected
 
 /-- The items reported as failed are distinct inadmissible items of the input. -/
 theorem failed_quotaSelect (hw : Function.Injective w) (hxs : xs.Nodup) :
     ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).failed.Nodup ∧
       ∀ x ∈ ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).failed, x ∈ xs ∧ ¬ adm x :=
-  let h := quotaSelect_spec hw _ (fun _ _ => rfl) (fun _ => rfl) _ k xs rfl hxs
+  let h := quotaSelect_spec_oracleOf g hw hxs
   ⟨h.nodup_failed, h.failed⟩
 
 /-- **The guarantee of quota selection used by the batch procedure** ([KhannaPuttermanSong2026],
@@ -1018,7 +923,7 @@ theorem quotaSelect_guarantee (hw : Function.Injective w) (hxs : xs.Nodup) {e : 
       ((∀ r ∈ ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).selected, g r ≠ g e) →
         ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).selected.length = k ∧
           ∀ r ∈ ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).selected, w r < w e) :=
-  (quotaSelect_spec hw _ (fun _ _ => rfl) (fun _ => rfl) _ k xs rfl hxs).guarantee e he hef
+  (quotaSelect_spec_oracleOf g hw hxs).guarantee e he hef
 
 end Representatives
 

@@ -30,7 +30,7 @@ open MultiTapeTM ComputableInSpace
 abbrev State := ℕ × Bool
 
 /-- Binary index followed by the stopping flag. -/
-abbrev encState : State ↪ List Bool := encPair encNat encBool
+abbrev encState : State ↪ List Bool := encProd encNat encBool
 
 /-- Scan the original input, retaining only a binary counter. No word is emitted. -/
 @[expose] def machine : QueryMachine State where
@@ -80,7 +80,7 @@ theorem counter_le (w : List Bool) (t : ℕ) : (machine.run w t).1 ≤ w.length 
 theorem length_run_le (w : List Bool) (t : ℕ) :
     (encState (machine.run w t)).length ≤ 2 * (Nat.log2 w.length + 1) + 2 := by
   have hn := length_encNat_le_log2 (counter_le w t)
-  simp only [encState, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encState, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- The original-input query is the stored binary counter. -/
@@ -92,8 +92,8 @@ theorem halted_inSpace : ComputableInSpace machine.halted encState encBool
     (fun s => (encState s).length) := snd encNat encBool
 
 /-- Silent emission has constant native space. -/
-theorem emit_inSpace : ComputableInSpace machine.emit (encPair encState (encOption encBool))
-    encBits (fun p => (encPair encState (encOption encBool) p).length) :=
+theorem emit_inSpace : ComputableInSpace machine.emit (encProd encState (encOption encBool))
+    encBits (fun p => (encProd encState (encOption encBool) p).length) :=
   budget_const []
 
 /-- Silent final output has constant native space; callers read the returned counter. -/
@@ -101,8 +101,8 @@ theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
     (fun s => (encState s).length) := budget_const []
 
 /-- The native update only increments the binary index or sets the stopping flag. -/
-theorem next_inSpace : ComputableInSpace machine.next (encPair encState (encOption encBool))
-    encState (fun p => (encPair encState (encOption encBool) p).length) := by
+theorem next_inSpace : ComputableInSpace machine.next (encProd encState (encOption encBool))
+    encState (fun p => (encProd encState (encOption encBool) p).length) := by
   have hn := (fst encState (encOption encBool)).fst'
   have hbit := snd encState (encOption encBool)
   have hs : ComputableInSpace (Option.isSome : Option Bool → Bool)

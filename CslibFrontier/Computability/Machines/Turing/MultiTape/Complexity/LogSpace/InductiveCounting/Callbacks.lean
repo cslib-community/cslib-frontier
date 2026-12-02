@@ -45,7 +45,7 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 private theorem runtimeData_budget {s : α → Runtime}
     (hs : ComputableInSpace s enc encRuntime S) :
     ComputableInSpace (fun a => ((s a).length, (s a).radix, (s a).checked, (s a).counting))
-      enc (encPair encNat (encPair encNat (encPair encBool (encOption encState)))) S :=
+      enc (encProd encNat (encProd encNat (encProd encBool (encOption encState)))) S :=
   hs.of_enc_eq fun _ => rfl
 
 /-- Read the binary input-length field from the runtime encoding. -/
@@ -252,10 +252,10 @@ theorem query_inSpace :
 theorem next_inSpace (ntm : MultiTapeNTM k Bool State) :
     ComputableInSpace
       (fun p : Runtime × Option Bool × Bool => runtimeNext ntm p.1 p.2.1 p.2.2)
-      (encPair encRuntime (encPair (encOption encBool) encBool)) encRuntime
-      (fun p => (encPair encRuntime (encPair (encOption encBool) encBool) p).length) := by
-  have hs := fst encRuntime (encPair (encOption encBool) encBool)
-  have hrest := snd encRuntime (encPair (encOption encBool) encBool)
+      (encProd encRuntime (encProd (encOption encBool) encBool)) encRuntime
+      (fun p => (encProd encRuntime (encProd (encOption encBool) encBool) p).length) := by
+  have hs := fst encRuntime (encProd (encOption encBool) encBool)
+  have hrest := snd encRuntime (encProd (encOption encBool) encBool)
   exact runtimeNext_budget ntm hs hrest.fst' hrest.snd'
 
 /-- Native linear workspace for full runtime halt detection. -/

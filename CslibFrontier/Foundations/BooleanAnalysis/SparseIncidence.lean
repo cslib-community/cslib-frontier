@@ -84,6 +84,16 @@ indicator of `T` (`Cslib.BitString.monomialSum_indicator`). -/
 @[expose] noncomputable def parityCoeff (ℓ : ℕ) (P : Finset (Finset ι)) (S : Finset ι) : ℤ[X] :=
   subsetMobius (fun T => parityFactor ℓ (#{M ∈ P | M ⊆ T} : ℤ)) S
 
+/-- Renaming the variables along an injection preserves the incidence coefficient. -/
+theorem parityCoeff_image {ι' : Type*} [DecidableEq ι'] {e : ι → ι'} (he : Function.Injective e)
+    (ℓ : ℕ) (P : Finset (Finset ι)) (S : Finset ι) :
+    parityCoeff ℓ (P.image (image e)) (S.image e) = parityCoeff ℓ P S := by
+  rw [parityCoeff, parityCoeff, subsetMobius, subsetMobius, powerset_image,
+    sum_image (image_injective he).injOn]
+  refine sum_congr rfl fun T _ => ?_
+  simp [filter_image, image_subset_image_iff he, card_image_of_injective _ he,
+    card_image_of_injective _ (image_injective he)]
+
 /-- **The integer lift at an indicator** counts the monomials inside the set. -/
 theorem monomialSum_indicator (R : Type*) [CommRing R] (P : Finset (Finset ι)) (T : Finset ι) :
     monomialSum R P (fun v => decide (v ∈ T)) = (#{M ∈ P | M ⊆ T} : R) := by

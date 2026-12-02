@@ -370,7 +370,6 @@ private theorem CommonDenomBound.of_bitBound {B : ℕ} {l : List ℚ} (hB : HasC
     CommonDenomBound (lcmDens l) (2 ^ ((l.length + 1) * B)) l := fun q hq => by
   let D := lcmDens l
   have hdvd : q.den ∣ D := dvd_lcmDens hq
-  have hD_le : D ≤ 2 ^ (l.length * B) := lcmDens_le_of_bitBound hB
   refine ⟨q.num * ((D / q.den : ℕ) : ℤ), ?_, ?_⟩
   · have hqden0 : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
     have hD0 : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by have := one_le_lcmDens l; omega)
@@ -381,11 +380,7 @@ private theorem CommonDenomBound.of_bitBound {B : ℕ} {l : List ℚ} (hB : HasC
         = (q.num : ℚ) / (q.den : ℚ) * (((D / q.den : ℕ) : ℚ) * (q.den : ℚ)) := by
             rw [Rat.num_div_den, hmul]
       _ = (q.num : ℚ) * ((D / q.den : ℕ) : ℚ) := by field_simp
-  · rw [Int.natAbs_mul, Int.natAbs_natCast]
-    calc q.num.natAbs * (D / q.den)
-        ≤ 2 ^ B * 2 ^ (l.length * B) :=
-          Nat.mul_le_mul (hB q hq).1 ((Nat.div_le_self _ _).trans hD_le)
-      _ = 2 ^ ((l.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
+  · exact natAbs_le_of_mem_clearDenomsList hB (List.mem_map_of_mem hq)
 
 private theorem CommonDenomBound.hasCoeffBitBound {D M K : ℕ} {l : List ℚ}
     (hD1 : 1 ≤ D) (hDK : D ≤ 2 ^ K) (hMK : M ≤ 2 ^ K) (h : CommonDenomBound D M l) :

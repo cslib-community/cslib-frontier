@@ -1215,7 +1215,7 @@ theorem clockedOutPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
     ComputableInSpace
       (fun x => clockedOutPortWithSymbols machine D d (n x) (a x) (p x) (symOut x)
         (List.ofFn fun i => inSymAt i x))
-      enc (encOption (encPair encNat encNat)) S := by
+      enc (encOption (encProd encNat encNat)) S := by
   obtain ⟨hB, hN, hcond, hu, hvOpt⟩ := clockedOutTarget_budget machine D d hn ha hp hsymOut
   have hvVal := budget_optionGetD 0 hvOpt
   have hinList := coinInSourcesWithSymbols_ofFn_budget machine inSymAt hB hn hvVal hinSym
@@ -1223,7 +1223,7 @@ theorem clockedOutPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
     hinList hu
   have hbVal := budget_natAdd (budget_natMul (budget_natSucc (budget_natDiv ha hN)) hN) hvVal
   have hnone : ComputableInSpace (fun _ : α => (none : Option (ℕ × ℕ)))
-      enc (encOption (encPair encNat encNat)) S := budget_const none
+      enc (encOption (encProd encNat encNat)) S := budget_const none
   refine (budget_ite hcond (budget_ite (budget_optionIsSome hvOpt)
     (budget_optionSome (budget_prod hbVal hqIdx)) hnone) hnone).of_enc_eq fun x => ?_
   clear * -
@@ -1243,7 +1243,7 @@ theorem clockedInPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
     ComputableInSpace
       (fun x => clockedInPortWithSymbols machine D d (n x) (b x) (q x)
         (List.ofFn fun i => inSymAt i x) (symPred x))
-      enc (encOption (encPair encNat encNat)) S := by
+      enc (encOption (encProd encNat encNat)) S := by
   have hB := radix_budget D hn
   have hN := vertexBound_budget (k := k) hB
   have hM := clockedVertexBound_budget (k := k) D d hn
@@ -1259,7 +1259,7 @@ theorem clockedInPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
   have hpIdx := idxOf_budget 2 (fun _ => length_coinOutTargetsWithSymbol_le ..) houtList hv
   have haVal := budget_natAdd (budget_natMul (budget_natPred (budget_natDiv hb hN)) hN) huVal
   have hnone : ComputableInSpace (fun _ : α => (none : Option (ℕ × ℕ)))
-      enc (encOption (encPair encNat encNat)) S := budget_const none
+      enc (encOption (encProd encNat encNat)) S := budget_const none
   refine (budget_ite hcond (budget_ite (budget_optionIsSome huOpt)
     (budget_optionSome (budget_prod haVal hpIdx)) hnone) hnone).of_enc_eq fun x => ?_
   clear * -

@@ -142,13 +142,6 @@ private theorem dtMaskOfFinset_msf_cast {r0 e₁ e₂ : ℕ} (he : e₁ = e₂)
   have hp : (Equiv.refl (Fin e₁)).symm.trans (p.trans (Equiv.refl (Fin e₁))) = p := by ext x; rfl
   dsimp only; rw [hσ, hp]
 
-private theorem framedTriple_with_modifies {α : Type} {w : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {c : ℕ} {S : Set ℕ} {Q : α → Memory.State → Prop}
-    (h : Memory.FramedTriple w s p c S Q) :
-    Memory.FramedTriple w s p c S fun a s' => Memory.Modifies S s s' ∧ Q a s' :=
-  have hr := framedTriple_iff_realization.mp h
-  framedTriple_iff_realization.mpr ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.1, hr.2.2.2⟩
-
 private theorem framedTriple_above_frontier_to_empty {α : Type} {w : ℕ} {s : Memory.State}
     {p : Memory.Prog α} {c : ℕ} {Q : α → Memory.State → Prop}
     (h : Memory.FramedTriple w s p c {a | s.frontier ≤ a} Q) :
@@ -593,13 +586,13 @@ private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr cod
   let dig (k : ℕ) := (code / e ^ k) % e
   let prefOk (k : ℕ) := ∀ j₁ < k, ∀ j₂ < k, j₁ ≠ j₂ → dig j₁ ≠ dig j₂
   let inv (k : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop := st.1 = k ∧ t.frontier = s.frontier ∧
-    Memory.WellFormed w t ∧ Memory.Modifies S s t ∧
-    (∀ d < e, t.mem (seenArr + d) = 1 ↔ ∃ j < k, dig j = d) ∧
+    Memory.WellFormed w t ∧ (∀ d < e, t.mem (seenArr + d) = 1 ↔ ∃ j < k, dig j = d) ∧
     (∀ d < e, t.mem (seenArr + d) = 0 ∨ t.mem (seenArr + d) = 1) ∧
     (st.2 ≠ 0 ↔ prefOk k) ∧ (prefOk k → ∀ j < k, t.mem (orderArr + dig j) = j)
-  have hstep : ∀ k < e, ∀ st t, inv k st t → dtDecodePermStepSafe w (env, st) t ∧
+  have hstep : ∀ k < e, ∀ st t, inv k st t → Memory.Modifies S s t →
+      dtDecodePermStepSafe w (env, st) t ∧
       Memory.FramedTriple w t (dtDecodePermStep (env, st)) 5 S (inv (k + 1)) := by
-    intro k hk ⟨sidx, sacc⟩ t ⟨hidx, htfr, hwt, htmod, hseen_iff, hseen_01, hacc_iff, hord_k⟩
+    intro k hk ⟨sidx, sacc⟩ t ⟨hidx, htfr, hwt, hseen_iff, hseen_01, hacc_iff, hord_k⟩ htmod
     dsimp only at hidx; subst sidx
     have hpow_k : t.mem (powEArr + k) = e ^ k := (htmod.mem_eq_of_not_mem (by omega) (by
       simp only [S, Set.mem_union, Set.mem_Ico]
@@ -609,7 +602,7 @@ private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr cod
     have hdk_lt : dig k < e := Nat.mod_lt _ he1
     have htri_raw : Memory.FramedTriple w t (dtDecodePermStep (env, (k, sacc))) 5 S fun a' t' =>
         a' = (if t.mem (seenArr + dig k) = 1 then (k + 1, 0) else (k + 1, sacc)) ∧
-        t'.frontier = s.frontier ∧ (∀ a < t.frontier, a ∉ S → t'.mem a = t.mem a) ∧
+        t'.frontier = s.frontier ∧
         t'.mem = Function.update (Function.update (Function.update t.mem (rankArr + k) (dig k))
           (orderArr + dig k) k) (seenArr + dig k) 1 := by
       dsimp only [dtDecodePermStep, env]; dsimp only [dig] at hdk_lt
@@ -619,11 +612,10 @@ private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr cod
         (Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) (he_fit.of_le (by omega))
           (.inl (.inr ⟨by omega, by omega⟩)) (Memory.FramedTriple.write_bind_of_mem
             (by dsimp only; omega) (by fits) (.inr ⟨by omega, by omega⟩) ?_)))
-      split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, htfr, fun a _ haS => by
-        simp only [S, Set.mem_union, Set.mem_Ico] at haS; update_simp, rfl⟩
+      split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, htfr, rfl⟩
     have htri : Memory.FramedTriple w t (dtDecodePermStep (env, (k, sacc))) 5 S (inv (k + 1)) := by
-      refine (htri_raw.wellFormed hwt).mono le_rfl fun a' t' ⟨⟨hres, ht'fr, ht'mod, ht'mem⟩,
-          hwf'⟩ => ?_
+      refine (htri_raw.wellFormed hwt).mono le_rfl
+        fun a' t' ⟨⟨hres, ht'fr, ht'mem⟩, hwf'⟩ => ?_
       have hmem_s : ∀ d < e, t'.mem (seenArr + d) = if d = dig k then 1 else t.mem (seenArr + d) :=
         fun d hd => by
           rw [ht'mem]; by_cases hdd : d = dig k <;> simp only [hdd, ↓reduceIte]
@@ -631,8 +623,7 @@ private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr cod
           · rw [Function.update_of_ne (by omega), Function.update_of_ne
                 (by rcases ho_s with h | h <;> omega),
               Function.update_of_ne (by rcases hr_s with h | h <;> omega)]
-      refine ⟨by rw [hres]; split_ifs <;> rfl, ht'fr, hwf', htmod.trans ⟨by omega, ht'mod⟩,
-        fun d hd => by
+      refine ⟨by rw [hres]; split_ifs <;> rfl, ht'fr, hwf', fun d hd => by
           rw [hmem_s d hd]; by_cases hdd : d = dig k
           · simp only [hdd, ↓reduceIte, true_iff]; exact ⟨k, by omega, rfl⟩
           · simp only [hdd, ↓reduceIte, hseen_iff d hd]
@@ -663,17 +654,12 @@ private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr cod
         · rw [show j = k by omega, Function.update_of_ne (by rcases ho_s with h | h <;> omega),
             Function.update_self]
     exact htri.safe_and fun hv => ⟨h2, he1, he_fit.of_le (by dsimp only; omega), hpow_nz, hv⟩
-  obtain ⟨hsafe, hv, hc, hmod, _, hfr, hwf', _, _, _, hacc, hord⟩ := iterate_potential_spec
-    dtDecodePermStep dtDecodePermStepSafe w env 5 e inv (fun _ _ _ => 0) S
-    (fun k hk a s ha => let ⟨hs', ht'⟩ := hstep k hk a s ha
-      let ⟨hv', hc', hm', hi'⟩ := framedTriple_iff_realization.mp ht'
-      ⟨hs', hv', by omega, hm', hi'⟩) (0, 1) s ⟨rfl, rfl, hwf, Memory.Modifies.refl S s,
-      fun d hd => ⟨fun h => by rw [hseen0 d hd] at h; omega, fun ⟨_, hj, _⟩ => by omega⟩,
-      fun d hd => .inl (hseen0 d hd), by simp [prefOk], fun _ _ hj => by omega⟩
-  refine ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, (by
-      rw [Nat.add_zero, Nat.zero_add] at hc
-      exact hc.trans (Nat.mul_le_mul_right e (by decide))),
-    hmod, hfr, hwf', hacc, fun hcp rk hrk => by
+  obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (a₀ := (0, 1)) (Q := inv e) inv
+    ⟨rfl, rfl, hwf, fun d hd => ⟨fun h => by rw [hseen0 d hd] at h; omega,
+      fun ⟨_, hj, _⟩ => by omega⟩, fun d hd => .inl (hseen0 d hd), by simp [prefOk],
+      fun _ _ hj => by omega⟩ hstep fun _ _ h _ => h
+  refine ⟨hsafe, hloop.mono (by omega) fun _ _ ⟨_, hfr, hwf', _, _, hacc, hord⟩ =>
+    ⟨hfr, hwf', hacc, fun hcp rk hrk => by
     have hdig : dig ((permOfCode he1 code hcp).symm ⟨rk, hrk⟩).val = rk := by
       simpa only [permOfCode_apply_val] using
         congrArg Fin.val ((permOfCode he1 code hcp).apply_symm_apply ⟨rk, hrk⟩)
@@ -767,7 +753,7 @@ private theorem dtPermAns_loop_spec {w baseFront mask e permAns : ℕ}
   let ends : Fin e → Sym2 (Fin env.r0) := fun i => endsOfMask env.r0 mask (σ i)
   let C_step := 2 + 7 * e + env.r0 + e * (5 + 2 * env.r0)
   let invCore (k st : ℕ) (t : Memory.State) : Prop := st = k ∧ t.frontier = s.frontier ∧
-    Memory.Modifies S s t ∧ ∀ code < k, ∀ (_ : code < e ^ e),
+    ∀ code < k, ∀ (_ : code < e ^ e),
       (t.mem (permAns + code) = 0 ↔ ¬CodeIsPerm e code) ∧ ∀ hcp : CodeIsPerm e code,
         let p' := σ.symm.trans ((permOfCode (by omega : 1 ≤ e) code hcp).trans σ)
         t.mem (permAns + code) =
@@ -780,9 +766,10 @@ private theorem dtPermAns_loop_spec {w baseFront mask e permAns : ℕ}
       Set.Ico env.bufC.seenArr (env.bufC.seenArr + e)) ⊆ S_work := fun a ha => by
     simp only [S_work, Set.mem_union, Set.mem_Ico] at ha ⊢; omega
   have hkr_sub_w : Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ⊆ S_work := fun _ => .inr
-  have hstep : ∀ k < e ^ e, ∀ st t, inv k st t → dtPermAnsStepSafe w ((env, e, permAns), st) t ∧
+  have hstep : ∀ k < e ^ e, ∀ st t, inv k st t → Memory.Modifies S s t →
+      dtPermAnsStepSafe w ((env, e, permAns), st) t ∧
       Memory.FramedTriple w t (dtPermAnsStep ((env, e, permAns), st)) C_step S (inv (k + 1)) := by
-    intro k hk st t ⟨⟨hidx, htfr, htmod, hprev⟩, hwt⟩; subst st
+    intro k hk st t ⟨⟨hidx, htfr, hprev⟩, hwt⟩ htmod; subst st
     have hpow_t : ∀ j ≤ e, t.mem (env.bufC.powEArr + j) = e ^ j := fun j hj =>
       (htmod.mem_eq_of_not_mem (by omega)
         (by simp only [S, S_work, Set.mem_union, Set.mem_Ico]; omega)).trans (hpow j hj)
@@ -824,10 +811,7 @@ private theorem dtPermAns_loop_spec {w baseFront mask e permAns : ℕ}
           (inv (k + 1)) := fun val u hu_fr hu_wf hu_mod hval_fit hk_val =>
       Memory.FramedTriple.wellFormed hu_wf (Memory.FramedTriple.write_bind_of_mem
         (by rw [hu_fr]; omega) hval_fit (.inr ⟨by omega, by omega⟩) (Memory.FramedTriple.pure
-          ⟨rfl, hu_fr, htmod.trans ((hu_mod.mono Set.subset_union_left).trans
-            ⟨by dsimp only; omega, fun a _ h => by
-              simp only [S_work, Set.mem_union, Set.mem_Ico] at h; dsimp only; update_simp⟩),
-          fun code _ hc2 => if hck : code < k then by
+          ⟨rfl, hu_fr, fun code _ hc2 => if hck : code < k then by
             have := hu_mod.mem_eq_of_not_mem (a := permAns + code) (by rw [htfr]; omega)
               (by simp only [S_work, Set.mem_union, Set.mem_Ico]; omega)
             dsimp only; rw [Function.update_of_ne (by omega), this]; exact hprev code hck hc2
@@ -901,15 +885,10 @@ private theorem dtPermAns_loop_spec {w baseFront mask e permAns : ℕ}
           fun _ _ => framedTriple_bind_client hdec_tri (hdec_sub_w.trans Set.subset_union_left)
             Set.Subset.rfl le_rfl fun _ _ => hbr_safe_tri.2))
         (by dsimp only [C_step]; omega) fun _ _ h => h⟩
-  obtain ⟨hsafe, hv, hc, hmod, hpost⟩ := iterate_potential_spec dtPermAnsStep dtPermAnsStepSafe w
-    (env, e, permAns) C_step (e ^ e) inv (fun _ _ _ => 0) S
-    (fun k hk a s ha => let ⟨hs', ht'⟩ := hstep k hk a s ha
-      let ⟨hv', hc', hm', hi'⟩ := framedTriple_iff_realization.mp ht'
-      ⟨hs', hv', by omega, hm', hi'⟩)
-    0 s ⟨⟨rfl, rfl, Memory.Modifies.refl S s, fun _ hc => absurd hc (Nat.not_lt_zero _)⟩, hwf⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, by
-      dsimp only [C_step] at hc; rw [Nat.add_zero, Nat.zero_add, Nat.mul_comm] at hc; exact hc,
-    hmod, hpost.1.1, hpost.1.2.1, hpost.2, fun code hc => hpost.1.2.2.2 code hc hc⟩⟩
+  obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (a₀ := 0) (Q := inv (e ^ e)) inv
+    ⟨⟨rfl, rfl, fun _ hc => absurd hc (Nat.not_lt_zero _)⟩, hwf⟩ hstep fun _ _ h _ => h
+  exact ⟨hsafe, hloop.mono (Nat.mul_comm _ _).le fun _ _ hpost =>
+    ⟨hpost.1.1, hpost.1.2.1, hpost.2, fun code hc => hpost.1.2.2 code hc hc⟩⟩
 
 private def dtTryDepthStep (x : DTDepthEnv × DTDepthState) : Memory.Prog DTDepthState := do
   let pow2d := 1 <<< x.2.d
@@ -1633,11 +1612,11 @@ private theorem dtPrecompMain_loop_spec {w baseFront : ℕ} {env : DTPrecompEnv}
       t.mem (env.bufA.r0PairB + pk) = ((allPairs env.r0)[pk]'(length_allPairs _ ▸ hpk)).2.val) ∧
     (∀ m < k, DTMaskEntryValid env.r0 env.bufA.tableBase m (optDepth (endsOfMask env.r0 m)) t ∧
       env.bufA.tableBase + m < env.bufA.edgeU ∧ s0.frontier ≤ t.mem (env.bufA.tableBase + m))
-  have hstep : ∀ k < env.numMasks, ∀ st t, inv k st t →
+  have hstep : ∀ k < env.numMasks, ∀ st t, inv k st t → Memory.Modifies S s0 t →
       dtProcessMaskStepSafe w (env, st) t ∧
       Memory.FramedTriple w t (dtProcessMaskStep (env, st)) (2 ^ (2 ^ (2 * env.r0 ^ 4 + 11))) S
         (inv (k + 1)) := by
-    intro k hk st t ⟨hst_eq, ht_ge, ht_le, hwt, hpairs_t, hprev_m⟩; subst st
+    intro k hk st t ⟨hst_eq, ht_ge, ht_le, hwt, hpairs_t, hprev_m⟩ _; subst st
     have hfit_step : Fits w (t.frontier + 2 ^ (2 ^ (2 * env.r0 ^ 4 + 5))) := hfit.of_le (by
       have := Nat.mul_le_mul_right (2 ^ (2 ^ (2 * env.r0 ^ 4 + 5)))
         (by omega : k + 1 ≤ env.numMasks)
@@ -1646,9 +1625,9 @@ private theorem dtPrecompMain_loop_spec {w baseFront : ℕ} {env : DTPrecompEnv}
       (mask := k) h2 hwt hlay (hbf_le ▸ ht_ge) hk hfit_nm hfit_cost hfit_step hpairs_t
     let St := {a | (env.bufA.edgeU ≤ a ∧ a < baseFront) ∨
       a = env.bufA.tableBase + k ∨ t.frontier ≤ a}
-    refine ⟨hpm_safe, ((framedTriple_with_modifies hpm_tri).frame_mono fun a ha => by
-      simp only [S, Set.mem_ofPred_eq] at ha ⊢; rcases ha with ⟨_, _⟩ | rfl | _ <;> omega).mono
-      le_rfl fun a' t' ⟨hpm_mod, hpm_res, hpm_fr_ge, hpm_fr_le, hpm_wf, hpm_val, hpm_ptr⟩ => ?_⟩
+    refine ⟨hpm_safe, hpm_tri.weaken (fun a ha => by
+      simp only [S, Set.mem_ofPred_eq] at ha ⊢; rcases ha with ⟨_, _⟩ | rfl | _ <;> omega)
+      fun a' t' ⟨hpm_res, hpm_fr_ge, hpm_fr_le, hpm_wf, hpm_val, hpm_ptr⟩ hpm_mod => ?_⟩
     have ht'_pres : ∀ a < t.frontier, a ∉ St → t'.mem a = t.mem a :=
       fun a ha haS => hpm_mod.mem_eq_of_not_mem ha haS
     refine ⟨hpm_res, ht_ge.trans hpm_fr_ge, by rw [Nat.add_mul, Nat.one_mul]; omega, hpm_wf,
@@ -1667,14 +1646,10 @@ private theorem dtPrecompMain_loop_spec {w baseFront : ℕ} {env : DTPrecompEnv}
         else by
           have hme : m = k := by omega
           subst hme; exact ⟨hpm_val, by omega, ht_ge.trans hpm_ptr⟩⟩
-  obtain ⟨hpm_safe, hv, hc, hmod, ie⟩ := iterate_potential_spec dtProcessMaskStep
-    dtProcessMaskStepSafe w env (2 ^ (2 ^ (2 * env.r0 ^ 4 + 11))) env.numMasks inv
-    (fun _ _ _ => 0) S (fun k hk a s ha => let ⟨hs', ht'⟩ := hstep k hk a s ha
-      let ⟨hv', hc', hm', hi'⟩ := framedTriple_iff_realization.mp ht'
-      ⟨hs', hv', by omega, hm', hi'⟩) 0 s0
-    ⟨rfl, le_rfl, by simp, hwf0, hpairs0, fun _ hm => absurd hm (Nat.not_lt_zero _)⟩
-  refine ⟨hpm_safe, framedTriple_iff_realization.mpr ⟨hv, by
-      simpa only [Nat.add_zero, Nat.zero_add, Nat.mul_comm] using hc, hmod, ie.2.2.2.1,
+  obtain ⟨hpm_safe, hloop⟩ := Memory.FramedTriple.iterate (a₀ := 0) (Q := inv env.numMasks) inv
+    ⟨rfl, le_rfl, by simp, hwf0, hpairs0, fun _ hm => absurd hm (Nat.not_lt_zero _)⟩ hstep
+    fun _ _ h _ => h
+  refine ⟨hpm_safe, hloop.mono (Nat.mul_comm _ _).le fun _ _ ie => ⟨ie.2.2.2.1,
     ie.2.2.1.trans hfr_add, (holdsDTTable_iff _ _ _).mpr fun mask hm => by
       obtain ⟨he_v, hd_v, hp_v, hT, _⟩ := (ie.2.2.2.2.2 mask (by rw [hnm, hmaxE]; exact hm)).1
       dsimp only; rw [hd_v]; exact ⟨he_v, rfl, hp_v, hT⟩,
