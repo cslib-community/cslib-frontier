@@ -93,9 +93,8 @@ This module eliminates both sources of per-proof boilerplate:
   residual-budget coupling for `ProbOracleComp.runWith` (without `¬good` absorption).
 * `Cslib.ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant`: zero-measure invariant
   discharge for `ProbOracleComp.runWith`.
-* `Cslib.ProbOracleComp.IsCostBounded.measure_runWith_le`,
-  `Cslib.ProbOracleComp.IsCostBounded.run_interpret`: lifting `OracleComp.IsCostBounded` state
-  measures and stateful handler composition across private uniform sampling.
+* `Cslib.ProbOracleComp.IsCostBounded.measure_runWith_le`: lifting state measures across
+  private uniform sampling.
 
 ## References
 
@@ -729,25 +728,5 @@ theorem IsCostBounded.measure_runWith_le {cost : Query → ℕ} {program : ProbO
     have heq : st' = st := Cslib.Probability.PMF.snd_eq_of_mem_support_lift (z := (res, st')) hx
     simp [heq]
   | inr q => exact hstep q st res st' hx
-
-/-- A `ProbOracleComp` with external cost budget `n`, run through a stateful `ProbOracleComp`
-handler whose call `q` has target cost at most `cost q`, has target cost at most `n` (private
-coin draws via `StateT.lift (sample (ProbComp.unifFin m))` cost zero). -/
-theorem IsCostBounded.run_interpret {Query' : Type} {spec' : Query' → Type} {σ : Type}
-    {cost : Query → ℕ} {cost' : Query' → ℕ}
-    {handler : (q : Query) → StateT σ (ProbOracleComp spec') (spec q)}
-    (hhandler : ∀ q s,
-      IsCostBounded (Sum.elim (fun _ => 0) cost') ((handler q).run s) (cost q))
-    {program : ProbOracleComp spec α} {n : ℕ}
-    (h : IsCostBounded (Sum.elim (fun _ => 0) cost) program n) (s : σ) :
-    IsCostBounded (Sum.elim (fun _ => 0) cost')
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (sample (ProbComp.unifFin m))) handler)
-        program).run s) n := by
-  refine OracleComp.IsCostBounded.run_interpret (fun q st => ?_) h s
-  rcases q with m | q
-  · simpa [OracleComp.sumHandler, StateT.run_lift] using
-      (isCostBounded_sample cost' (ProbComp.unifFin m)).bind fun a => .pure (a, st) 0
-  · exact hhandler q st
 
 end Cslib.ProbOracleComp
