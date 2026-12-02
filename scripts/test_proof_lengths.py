@@ -344,6 +344,146 @@ class ProofLengthsTests(unittest.TestCase):
             finally:
                 pl.ROOT = old_root
 
+    def _init_temp_repo(self, tmp: str) -> tuple[pathlib.Path, object]:
+        repo = pathlib.Path(tmp)
+        env = {
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+            "PATH": os.environ.get("PATH", ""),
+        }
+
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=repo, env=env, text=True).strip()
+
+        git("init", "-q")
+        (repo / "CslibFrontier").mkdir()
+        return repo, git
+
+    def test_warn_over_and_limit_cli_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            target = repo / "CslibFrontier" / "Sample.lean"
+            target.write_text("theorem small : True := by\n  trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            target.write_text(
+                "theorem small : True := by\n  trivial\n"
+                "theorem mid : True := by\n" + "  trivial\n" * 65,
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "update")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                for args in (
+                    ["--top", "5"],
+                    ["--path", "CslibFrontier/Sample.lean", "--top", "5"],
+                    ["--file-totals", c1],
+                ):
+                    with self.subTest(valid_args=args):
+                        buf = io.StringIO()
+                        with contextlib.redirect_stdout(buf):
+                            pl.main(args)
+                        self.assertTrue(buf.getvalue())
+
+                for bad_args, pattern in (
+                    (["--warn-over", "200"], "--warn-over and --limit require --base"),
+                    (["--limit", "5"], "--warn-over and --limit require --base"),
+                    (["--top", "5", "--warn-over", "200"], "--warn-over and --limit require --base"),
+                    (["--base", c1, "--warn-over", "59"], "--warn-over must be 0 or >= 60"),
+                    (["--base", c1, "--warn-over", "-1"], "--warn-over must be 0 or >= 60"),
+                    (["--base", c1, "--limit", "-1"], "--limit must be non-negative"),
+                ):
+                    with self.subTest(bad_args=bad_args):
+                        err = io.StringIO()
+                        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                            pl.main(bad_args)
+                        self.assertEqual(ctx.exception.code, 2)
+                        self.assertIn(pattern, err.getvalue())
+            finally:
+                pl.ROOT = old_root
+
+    def test_report_changes_warn_over_tier_and_github_annotations(self) -> None:
+        def proof(name: str, lines: int) -> str:
+            return f"theorem {name} : True := by\n" + "  trivial\n" * lines + "\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            big = repo / "CslibFrontier" / "Big.lean"
+            other = repo / "CslibFrontier" / "Other.lean"
+            big.write_text(proof("legacy_big", 600) + proof("keep", 10), encoding="utf-8")
+            other.write_text(proof("small", 5), encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            big.write_text(
+                proof("legacy_big", 10)
+                + proof("huge_one", 210)
+                + proof("huge_two", 220)
+                + proof("mid_proof", 80),
+                encoding="utf-8",
+            )
+            other.write_text(proof("small", 5) + proof("mid_other", 70), encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "refactor-and-add")
+            c2 = git("rev-parse", "HEAD")
+
+            summary_path = repo / "step_summary.md"
+            old_root = pl.ROOT
+            old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2, "--github", "--limit", "1"])
+                out = buf.getvalue()
+                self.assertIn("### Compression-pass target (> 200 lines, advisory)", out)
+                self.assertIn("2 added or lengthened proofs over 200 lines", out)
+                self.assertIn("`huge_two` (CslibFrontier/Big.lean:", out)
+                self.assertIn("`huge_one` (CslibFrontier/Big.lean:", out)
+                self.assertIn("[file proof lines: 610 -> 520, -90]", out)
+                self.assertIn("### Long-proof notice (advisory)", out)
+                self.assertIn("4 added or lengthened proofs over 60 lines", out)
+
+                warnings = [line for line in out.splitlines() if line.startswith("::warning ")]
+                self.assertEqual(len(warnings), 1)
+                self.assertIn("file=CslibFrontier/Big.lean", warnings[0])
+                self.assertIn("`huge_two` has 220 proof-body lines (> 200)", warnings[0])
+
+                summary = summary_path.read_text(encoding="utf-8")
+                self.assertIn("### Compression-pass target (> 200 lines, advisory)", summary)
+                self.assertIn("### Long-proof notice (advisory)", summary)
+                self.assertNotIn("::warning", summary)
+
+                buf_zero_limit = io.StringIO()
+                with contextlib.redirect_stdout(buf_zero_limit):
+                    pl.main(["--base", c1, "--ref", c2, "--github", "--limit", "0"])
+                self.assertIn("### Compression-pass target (> 200 lines, advisory)",
+                              buf_zero_limit.getvalue())
+                self.assertNotIn("::warning", buf_zero_limit.getvalue())
+
+                buf_disabled = io.StringIO()
+                with contextlib.redirect_stdout(buf_disabled):
+                    pl.main(["--base", c1, "--ref", c2, "--github", "--warn-over", "0"])
+                disabled_out = buf_disabled.getvalue()
+                self.assertNotIn("### Compression-pass target", disabled_out)
+                self.assertNotIn("::warning", disabled_out)
+                self.assertIn("4 added or lengthened proofs over 60 lines", disabled_out)
+            finally:
+                pl.ROOT = old_root
+                if old_summary is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
 
 if __name__ == "__main__":
     unittest.main()
