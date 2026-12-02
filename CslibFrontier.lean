@@ -7063,6 +7063,7 @@ public import CslibFrontier.Algorithms.Online.BipartiteMatching.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ExtractionSchedule
 public import CslibFrontier.Foundations.NumberTheory.CRTCircle
 public import CslibFrontier.Computability.Complexity.Problems.SATUNSAT
+public import CslibFrontier.Computability.Communication.PointerChasing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunk
 public import CslibFrontier.Foundations.Analysis.SpecificLimits.DescFactorial
 public import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
@@ -8727,6 +8728,7 @@ public import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerEncoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCosts
+public import CslibFrontier.Computability.Communication.Protocol.AlternatingRounds
 public import CslibFrontier.Crypto.Computational.Nonuniform.Advice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
