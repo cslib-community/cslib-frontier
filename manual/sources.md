@@ -2741,6 +2741,18 @@ The article is behind a publisher paywall, so its text was not consulted, and no
 The library attributes the linear degree lower bound for Tseitin parity systems on expanders to this paper.
 The precise statement used is that of [barak-steurer16](#barak-steurer16), lecture "Higher-degree integrality gaps", Lemma 24.
 
+<a id="grigoriev01-knapsack"></a>
+## grigoriev01-knapsack
+
+Dima Grigoriev.
+*Complexity of Positivstellensatz Proofs for the Knapsack*.
+*Computational Complexity* 10(2), 139–154, 2001. https://doi.org/10.1007/s00037-001-8192-0 ; author's HAL copy https://hal.science/hal-03047197v1 (PDF https://hal.science/hal-03047197/document ).
+Bibliographic metadata checked against the Crossref record on 2026-12-02 UTC; theorem statements and identities checked directly against the HAL PDF (18 pp., SHA-256 `1ad01b8927d88dfe33a256a707df8cf1f2f4e63c83d3afbaf88cb613fa67d3e6`) on 2026-12-02 UTC.
+Definition 0.5 (pp. 3–4) defines static Positivstellensatz (`PS_>`) refutations; equation (0.7) (p. 4) introduces the unit-weight `0/1` knapsack system `X₁² - X₁ = 0, …, Xₙ² - Xₙ = 0`, `X₁ + … + Xₙ - r = 0` (represented in the library by `[Algebraic.subsetSumPoly (fun _ => 1) r] ++ Algebraic.boolAxioms ι F`).
+On p. 5, Grigoriev gives explicit degree-2 `PS_>` refutations for `r < 0` and `r > n`, states Theorem (i) (for `k < r < n - k` with `k ∈ ℕ`, every `PS_>` refutation has degree at least `2k + 4` when `0 ≤ k ≤ (n - 3)/2` and at least `n + 1` when `k ≥ (n - 2)/2`, equivalently no refutation of degree at most `min n (2k + 3)`), and notes in Remark 0.8 (p. 5) the stairs-form degree bound `min{δ(r), n + 1}` with `δ(r) = 2` outside `[0, n]` and `δ(r) = 2k + 4` on `(k, k + 1)` and `(n - k - 1, n - k)` (`0 ≤ k < n / 2`).
+In [SumOfSquares/Knapsack.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Knapsack.lean), `SOS.knapsackPseudoExpectation` and `SOS.not_refutableInDegree_subsetSumPoly_one` formalize Theorem (i) over any strictly ordered field `F` (generalizing the source's `ℝ`) through Grigoriev's permutation-symmetric pseudo-expectation and Johnson-scheme harmonic decomposition; `SOS.refutableInDegree_two_subsetSumPoly_one_of_lt_zero`, `SOS.refutableInDegree_two_subsetSumPoly_one_of_card_lt`, `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`, and `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` establish the matching degree-2, degree-`2k + 4`, and degree-`n + 1` upper bounds and exact thresholds for every non-integer `r`.
+Part (ii) of the theorem (dynamic Positivstellensatz calculus `PC_>`) is not formalized here.
+
 <a id="grigorievhirschpasechnik02"></a>
 ## grigorievhirschpasechnik02
 
