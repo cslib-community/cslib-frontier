@@ -45,6 +45,8 @@ reductions. The comparison with the textbook domains and the CMAC instance are t
 
 * `toOuterMeasure_prefixCompatible_cachedIdealQueries_le`: bound the probability of an encoding
   conflict among the valid messages cached by an ideal PRF.
+* `exists_prefixFreeReductions_randomizedPrecomposition`: the concrete advantage bound with
+  certified prefix-free reductions.
 * `randomizedPrecomposition_indistinguishable`: asymptotic PRF security for randomized
   precomposition in the strict oracle-PPT word model.
 -/
@@ -926,42 +928,56 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
     exact ⟨a, ha, b, hb, fun h => hne (Subtype.ext (hea.symm.trans (h.trans heb))),
       by simpa only [hea, heb] using hprefix⟩
 
-/-- Concrete advantage bound for the independently keyed word composition. The two terms
-from the target PRF are the guarded output advantage and the conflict monitor advantage. -/
-private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (List Bool))
-    (valid targetValid : ℕ → List Bool → Bool)
-    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
-    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n Q : ℕ) (ε : ℝ≥0)
-    (hencode : IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
-      (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε : ℝ≥0∞))
-    (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
+/-- The concrete word-model bound of [BonehShoup2023], v0.6, Theorem 6.9, equation (6.22),
+with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded output and conflict
+distinguishers are strict oracle-PPT and prefix-free, and the same programs work at every level
+and query cap. The seed and the uniform PRF key are sampled independently. -/
+theorem exists_prefixFreeReductions_randomizedPrecomposition
+    {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
+    {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
+    {F : List Bool → List Bool → List Bool} {ε : ℕ → ℝ≥0}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (heval : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2) (encKeyedInput encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hencode : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε n : ℝ≥0∞))
+    (htarget : ∀ n key, key ∈ (ProbComp.eval (seed n)).support →
       ∀ q, valid n q = true → targetValid n (encode n key q) = true)
     (hwidth : ∀ k q, targetValid k.length q = true → (F k q).length = outLen k.length)
-    (hQ : (A n []).IsQueryBounded Q) :
-    let B := guardedReduction seed valid encode outLen A
-    let C := guardedConflictDistinguisher seed valid encode outLen A
-    Game.advantage
-      (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
-      (ProbComp.eval (prfIdealGameOn valid outLen A n)) ≤
-    Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
-        (ProbComp.eval (prfIdealGameOn targetValid outLen B n)) +
-      Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
-        (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) + (Q.choose 2 : ℝ≥0) * ε := by
-  intro B C
+    {A : OracleDistinguisher} (hA : IsOraclePPT (Operation := Unit) encBool A) :
+    ∃ B C : OracleDistinguisher, IsPrefixFreeOraclePPT targetValid outLen B ∧
+      IsPrefixFreeOraclePPT targetValid outLen C ∧
+      ∀ n Q, (A n []).IsQueryBounded Q →
+        Game.advantage
+          (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
+          (ProbComp.eval (prfIdealGameOn valid outLen A n)) ≤
+          Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
+              (ProbComp.eval (prfIdealGameOn targetValid outLen B n)) +
+            Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
+              (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) +
+            (Q.choose 2 : ℝ≥0) * ε n := by
+  let B := guardedReduction seed valid encode outLen A
+  let C := guardedConflictDistinguisher seed valid encode outLen A
+  refine ⟨B, C, isPrefixFreeOraclePPT_guardedReductionWith (finish := fun _ _ => Prod.fst)
+    hseed hvalid heval houtLen (by fun_prop) hA targetValid outLen,
+    isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid heval houtLen hA
+      targetValid outLen, ?_⟩
+  intro n Q hQ
   have hreal := advantage_real_guardedReduction_le seed valid targetValid encode outLen F A n
-    htarget hwidth
+    (htarget n) hwidth
   have hideal :
       Game.succProbability (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) ≤
-        (Q.choose 2 : ℝ≥0) * ε := by
+        (Q.choose 2 : ℝ≥0) * ε n := by
     apply ENNReal.coe_le_coe.mp
     rw [Game.coe_succProbability_ennreal, ENNReal.coe_mul, ENNReal.coe_natCast]
-    exact ideal_guardedConflictDistinguisher_le seed valid targetValid encode outLen A n Q ε
-      hencode htarget hQ
+    exact ideal_guardedConflictDistinguisher_le seed valid targetValid encode outLen A n Q (ε n)
+      (hencode n) (htarget n) hQ
   have hconflict := Game.advantage_triangle
     (ProbComp.eval (prfRealGameOn targetValid F C n))
     (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) (PMF.pure false)
   simp only [Game.advantage_pure_false] at hconflict
-  rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n htarget]
+  rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n (htarget n)]
   have htriangle := Game.advantage_triangle
     (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
     (ProbComp.eval (prfRealGameOn targetValid F B n))
@@ -999,12 +1015,8 @@ theorem randomizedPrecomposition_indistinguishable
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
   intro A hA
-  have hB : IsPrefixFreeOraclePPT targetValid outLen
-      (guardedReduction seed valid encode outLen A) :=
-    isPrefixFreeOraclePPT_guardedReductionWith (finish := fun _ _ => Prod.fst)
-      hseed hvalid heval houtLen (by fun_prop) hA targetValid outLen
-  have hC := isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid heval houtLen hA
-    targetValid outLen
+  obtain ⟨B, C, hB, hC, hbound⟩ := exists_prefixFreeReductions_randomizedPrecomposition
+    hseed hvalid heval houtLen hencode htarget hF.length_eq hA
   obtain ⟨c, d, hbudget⟩ := hA.query_bounds
   let Q (n : ℕ) := c * (n + 2) ^ d
   have hQpoly : PolynomiallyBounded Q := by
@@ -1012,9 +1024,7 @@ theorem randomizedPrecomposition_indistinguishable
     fun_prop
   have herror : Negligible (fun n => (Q n).choose 2 * ε n) := by
     simpa only [mul_comm] using hε.mul_polynomiallyBounded hQpoly.choose_two
-  refine negligible_of_le (((hF.secure _ hB).add (hF.secure _ hC)).add herror) fun n => ?_
-  exact advantage_randomizedPrecomposition_le seed valid targetValid encode outLen F A n (Q n)
-    (ε n) (hencode n) (htarget n) hF.length_eq (by simpa only [Q, List.length_nil, Nat.add_zero]
-      using (hbudget n []).1)
+  refine negligible_of_le (((hF.secure B hB).add (hF.secure C hC)).add herror) fun n => ?_
+  exact hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero] using (hbudget n []).1)
 
 end Cslib.Crypto.PRF
