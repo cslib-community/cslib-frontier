@@ -132,8 +132,6 @@ theorem code_eq_code (n w : ℕ) : code n w = (circuit n w).code := by
 theorem computableInPolyTime_code :
     ComputableInPolyTime (fun p : ℕ × ℕ => code p.1 p.2)
       (encProd encUnary encUnary) encCode := by
-  have _ := Modular.computableInPolyTime_innerProduct
-  have _ := Modular.computableInPolyTime_subtract
   have _ : ComputableInPolyTime (fun p : ℕ × ℕ => rowCode p.1 p.2)
       (encProd encUnary encUnary) encCode :=
     (const []).prod (mapWithInput (range.comp (snd _ _)) (unary_to_binary.comp (by fun_prop)))

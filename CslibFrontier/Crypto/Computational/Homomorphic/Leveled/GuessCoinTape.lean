@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecuri
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.CoinTape
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 
 /-!

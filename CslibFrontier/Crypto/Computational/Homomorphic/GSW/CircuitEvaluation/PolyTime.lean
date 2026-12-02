@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -75,9 +73,6 @@ theorem computableInPolyTime_evaluateNode {wires : α → List (List Bool)}
     (hnode : ComputableInPolyTime node input Layered.encNode) :
     ComputableInPolyTime (fun a => evaluateNode (n a) (w a) (wires a) (node a))
       input encBits := by
-  have _ : ComputableInPolyTime (fun a => (node a).code) input
-      (encProd (encProd encBool encBool) (encProd encNat encNat)) :=
-    Layered.computableInPolyTime_nodeCode.comp hnode
   refine (show ComputableInPolyTime (fun a =>
       if (node a).code.1.1 then
         if (node a).code.1.2 then
@@ -122,7 +117,6 @@ theorem computableInPolyTime_evaluateLayers {wires : α → List (List Bool)}
     (encList (encList Layered.encNode) (layers a)).length * (2 * ((n a + 1) * w a) ^ 2 + 1)
   have hpoly : PolyBounded (fun a => (input a).length) growth :=
     (show ComputableInPolyTime growth input encUnary by
-      have _ := (encoding_length (encList (encList Layered.encNode))).comp hlayers
       dsimp only [growth]
       fun_prop).polyBounded_length.mono fun _ => by simp [encUnary_apply]
   unfold evaluateLayers

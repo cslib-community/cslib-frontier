@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.CoinTape
-import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
