@@ -66,11 +66,11 @@ namespace State
 
 /-- Reuse the standard Boolean, unary, and list encodings. -/
 def encoding : State ↪ List Bool :=
-  ⟨fun state => encPair encBool (encPair encUnary (encList encBits))
+  ⟨fun state => encProd encBool (encProd encUnary (encList encBits))
     (state.stopped, state.threshold, state.predictors), by
     intro left right h
-    have hfields := (encPair encBool
-      (encPair encUnary (encList encBits))).injective h
+    have hfields := (encProd encBool
+      (encProd encUnary (encList encBits))).injective h
     cases left
     cases right
     simpa using hfields⟩
@@ -158,7 +158,7 @@ private theorem isPolyTime_fields
     (hstate : ComputableInPolyTime state input encoding) :
     ComputableInPolyTime
       (fun a => ((state a).stopped, (state a).threshold, (state a).predictors))
-      input (encPair encBool (encPair encUnary (encList encBits))) :=
+      input (encProd encBool (encProd encUnary (encList encBits))) :=
   hstate.of_enc_eq (fun _ => rfl)
 
 /-- Efficient field values construct an efficient state. -/
@@ -194,7 +194,7 @@ theorem isPolyTime_predictors (hstate : ComputableInPolyTime state input encodin
 theorem isPolyTime_votes {evaluate : List Bool → List Bool → Bool}
     {observation : α → List Bool}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
+      (encProd encBits encBits) encBool)
     (hstate : ComputableInPolyTime state input encoding)
     (hobservation : ComputableInPolyTime observation input encBits) :
     ComputableInPolyTime (fun a => (state a).votes evaluate (observation a))
@@ -245,13 +245,13 @@ namespace Parameters
 
 /-- Store all five resource parameters in unary using the shared product encoding. -/
 def encoding : Parameters ↪ List Bool :=
-  ⟨fun params => encPair encUnary (encPair encUnary
-      (encPair encUnary (encPair encUnary encUnary)))
+  ⟨fun params => encProd encUnary (encProd encUnary
+      (encProd encUnary (encProd encUnary encUnary)))
     (params.confidence, params.densityNumerator, params.densityBound,
       params.rateBound, params.codeBound), by
     intro left right h
-    have hfields := (encPair encUnary (encPair encUnary
-      (encPair encUnary (encPair encUnary encUnary)))).injective h
+    have hfields := (encProd encUnary (encProd encUnary
+      (encProd encUnary (encProd encUnary encUnary)))).injective h
     cases left
     cases right
     simpa using hfields⟩
@@ -265,8 +265,8 @@ private theorem isPolyTime_fields
     ComputableInPolyTime (fun a =>
       ((params a).confidence, (params a).densityNumerator, (params a).densityBound,
         (params a).rateBound, (params a).codeBound))
-      input (encPair encUnary
-        (encPair encUnary (encPair encUnary (encPair encUnary encUnary)))) :=
+      input (encProd encUnary
+        (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) :=
   hparams.of_enc_eq (fun _ => rfl)
 
 /-- Computing the five fields suffices to construct the encoded parameter record. -/
@@ -342,10 +342,10 @@ theorem isPPTOn_withVotes {α : Type} {input : α ↪ List Bool}
     {evaluate : List Bool → List Bool → Bool}
     {source : α → ProbComp (List Bool × Bool)} {state : α → State}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
     (hstate : ComputableInPolyTime state input State.encoding) :
-    IsPPTOn input (encPair encBits encBool)
+    IsPPTOn input (encProd encBits encBool)
       (fun a => withVotes evaluate (source a) (state a)) := by
   unfold withVotes
   ppt
@@ -406,12 +406,12 @@ theorem isPPTOn_round {α : Type} {input : α ↪ List Bool} {evaluate : List Bo
     {source : α → ProbComp (List Bool × Bool)} {learn : α → State → ProbComp (List Bool)}
     {params : α → Parameters}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
-    (hlearn : IsPPTOn (encPair input State.encoding) encBits
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
+    (hlearn : IsPPTOn (encProd input State.encoding) encBits
       (fun pair => learn pair.1 pair.2))
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
-    IsPPTOn (encPair input State.encoding) State.encoding
+    IsPPTOn (encProd input State.encoding) State.encoding
       (fun pair => round evaluate (source pair.1) (learn pair.1) (params pair.1) pair.2) := by
   unfold round Parameters.majorityPrecision Parameters.shiftPrecision
     Parameters.denominator Parameters.inverseRate
@@ -425,9 +425,9 @@ theorem isPPTOn_run {α : Type} {input : α ↪ List Bool} {evaluate : List Bool
     {source : α → ProbComp (List Bool × Bool)} {learn : α → State → ProbComp (List Bool)}
     {params : α → Parameters}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
-    (hlearn : IsPPTOn (encPair input State.encoding) encBits
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
+    (hlearn : IsPPTOn (encProd input State.encoding) encBits
       (fun pair => learn pair.1 pair.2))
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
     IsPPTOn input State.encoding (fun a => run evaluate (source a) (learn a) (params a)) := by

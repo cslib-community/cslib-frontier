@@ -64,7 +64,7 @@ Computational soundness, against cheating provers that choose `x` after seeing t
 `CslibFrontier.Crypto.Computational.Kilian.NP`.
 
 **Differences from [BarakGoldreich2001], Construction 3.4.** The tree is the one of
-`CslibFrontier.Crypto.Computational.MerkleTree` (hashed leaves, `encPair` pairing, sibling-only
+`CslibFrontier.Crypto.Computational.MerkleTree` (hashed leaves, `encProd` pairing, sibling-only
 openings), not Barak and Goldreich's tree over raw proof bits (see the module documentation of
 `CslibFrontier.Crypto.Computational.MerkleTree.Binding`). The prover commits to a compact table of
 polynomial length, which suffices for NP, rather than to an oracle of superpolynomial length.
@@ -311,7 +311,7 @@ variable {enc : α ↪ List Bool} {c : ℕ} {γ : Type} {encIn : γ ↪ List Boo
 
 private theorem computableInPolyTime_kilianCheck
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     {k : γ → List Bool} {x : γ → α} {root ρ : γ → List Bool}
@@ -328,12 +328,12 @@ private theorem computableInPolyTime_kilianCheck
   have hdepth : ComputableInPolyTime (fun g => kilianDepth V (x g)) encIn encUnary :=
     (ComputableInPolyTime.unary_clog_const 2).comp
       ((ComputableInPolyTime.length_list encNat).comp htable)
-  have hfst := ComputableInPolyTime.fst encIn (encPair encNat encKilianOpening)
-  have hsnd := ComputableInPolyTime.snd encIn (encPair encNat encKilianOpening)
+  have hfst := ComputableInPolyTime.fst encIn (encProd encNat encKilianOpening)
+  have hsnd := ComputableInPolyTime.snd encIn (encProd encNat encKilianOpening)
   have hopening := (ComputableInPolyTime.snd encNat encKilianOpening).comp hsnd
   have hpos : ComputableInPolyTime
       (fun p : γ × ℕ × MerkleOpening Bool => kilianPosition V (x p.1) p.2.1)
-      (encPair encIn (encPair encNat encKilianOpening)) encUnary :=
+      (encProd encIn (encProd encNat encKilianOpening)) encUnary :=
     ComputableInPolyTime.idxOfWithInput (htable.comp hfst)
       ((ComputableInPolyTime.fst encNat encKilianOpening).comp hsnd)
   have hverify := (computableInPolyTime_merkleVerify hH hlen).comp
@@ -360,7 +360,7 @@ charged for their length. -/
 @[program_certificate]
 theorem computableInPolyTime_kilianVerify
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime
@@ -371,7 +371,7 @@ theorem computableInPolyTime_kilianVerify
   have hresponse : ComputableInPolyTime (fun v : KilianView α => v.response) (encKilianView enc)
       encKilianResponse := by fun_prop
   have hρa := ComputableInPolyTime.snd (encKilianView enc)
-    (encPair encBits (encList encKilianOpening))
+    (encProd encBits (encList encKilianOpening))
   have hcheck := computableInPolyTime_kilianCheck hH hlen hV hcoins
     (k := fun p => p.1.key) (x := fun p => p.1.stmt) (root := fun p => p.1.root)
     (by fun_prop) (by fun_prop) (by fun_prop)
@@ -394,7 +394,7 @@ upper bound `inBound (param view)` on the encoded views in a subclass `P`, the m
 polynomially bounded functions of `param view` on every view satisfying `P`. -/
 theorem computableInTimeAndSpace_kilianVerify_of_bound
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (P : KilianView α → Prop) (param : KilianView α → ℕ) (inBound : ℕ → ℕ)
@@ -459,7 +459,7 @@ time in the key, the statement and the witness table. -/
 @[program_certificate]
 theorem computableInPolyTime_kilianCommit
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime (fun p : KilianProverInput α => kilianCommit H V p.key p.stmt p.table)
@@ -472,7 +472,7 @@ theorem computableInPolyTime_kilianCommit
 
 private theorem computableInPolyTime_kilianOpen
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     {k : γ → List Bool} {x : γ → α} {table ρ : γ → List Bool}
@@ -485,7 +485,7 @@ private theorem computableInPolyTime_kilianOpen
   have hfst := ComputableInPolyTime.fst encIn encNat
   have hnormal := computableInPolyTime_kilianTable hV hcoins (hx.comp hfst) (htable.comp hfst)
   have hpos : ComputableInPolyTime (fun p : γ × ℕ => kilianPosition V (x p.1) p.2)
-      (encPair encIn encNat) encUnary :=
+      (encProd encIn encNat) encUnary :=
     ComputableInPolyTime.idxOfWithInput
       ((PCPVerifier.isPolyTime_queryTable hV hcoins).comp (hx.comp hfst))
       (ComputableInPolyTime.snd encIn encNat)
@@ -500,29 +500,29 @@ the key, the statement, the witness table and the random strings. -/
 @[program_certificate]
 theorem computableInPolyTime_kilianRespond
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime
       (fun p : KilianProverInput α × List (List Bool) =>
         kilianRespond H V p.1.key p.1.stmt p.1.table p.2)
-      (encPair (encKilianProverInput enc) (encList encBits)) encKilianResponse := by
+      (encProd (encKilianProverInput enc) (encList encBits)) encKilianResponse := by
   have hinput := (ComputableInPolyTime.fst (encKilianProverInput enc) (encList encBits)).comp
-    (ComputableInPolyTime.fst (encPair (encKilianProverInput enc) (encList encBits)) encBits)
+    (ComputableInPolyTime.fst (encProd (encKilianProverInput enc) (encList encBits)) encBits)
   exact ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.snd (encKilianProverInput enc) (encList encBits))
     (computableInPolyTime_kilianOpen hH hlen hV hcoins
       (encKilianProverInput_key_polyTime enc hinput)
       (encKilianProverInput_stmt_polyTime enc hinput)
       (encKilianProverInput_table_polyTime enc hinput)
-      (ComputableInPolyTime.snd (encPair (encKilianProverInput enc) (encList encBits)) encBits))
+      (ComputableInPolyTime.snd (encProd (encKilianProverInput enc) (encList encBits)) encBits))
 
 /-- **Sampling the challenges is efficient**: drawing `n` random strings of `V.coins x` bits is
 strict PPT in the unary security parameter and the statement, for a polynomial-time PCP verifier
 with `O(log n)` random bits. -/
 theorem isPPTOn_kilianChallenges (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    IsPPTOn (encPair encUnary enc) (encList encBits)
+    IsPPTOn (encProd encUnary enc) (encList encBits)
       (fun p : ℕ × α => kilianChallenges V p.1 p.2) :=
   IsPPTOn.replicate
     (((ComputableInPolyTime.binary_to_unary_bounded hV.coins (by fun_prop) hcoins).comp

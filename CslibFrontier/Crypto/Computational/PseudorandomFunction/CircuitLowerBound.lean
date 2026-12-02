@@ -525,9 +525,9 @@ def isolatedVarDistinguisher : OracleDistinguisher :=
 
 private theorem computableInPolyTime_isoQueries :
     ComputableInPolyTime (fun p : ℕ × List Bool => isoQueries p.1)
-      (encPair encUnary encBits) (encList encBits) := by
-  let E0 := encPair encUnary encBits
-  let E1 := encPair E0 encUnary
+      (encProd encUnary encBits) (encList encBits) := by
+  let E0 := encProd encUnary encBits
+  let E1 := encProd E0 encUnary
   let hn0 := ComputableInPolyTime.fst encUnary encBits
   let hn1 := (ComputableInPolyTime.fst E0 encUnary).fst'
   let hp2 := ComputableInPolyTime.fst E1 encUnary
@@ -539,7 +539,7 @@ private theorem computableInPolyTime_isoQueries :
 
 private theorem computableInPolyTime_rowEq2 :
     ComputableInPolyTime (fun p : List Bool × ℕ => rowEq2 p.1 p.2)
-      (encPair encBits encUnary) encBool :=
+      (encProd encBits encUnary) encBool :=
   let hrow := ComputableInPolyTime.bitsRowWithInput (.const 2)
     (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.fst encBits encUnary)
   (ComputableInPolyTime.bitsGetDWithInput hrow (.const 0) false).beq
@@ -547,12 +547,12 @@ private theorem computableInPolyTime_rowEq2 :
 
 private theorem computableInPolyTime_checkIsoAnswers :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => checkIsoAnswers p.1.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
-  let E0 := encPair (encPair encUnary encBits) encBits
+      (encProd (encProd encUnary encBits) encBits) encBool := by
+  let E0 := encProd (encProd encUnary encBits) encBits
   let hp1 := ComputableInPolyTime.fst E0 encUnary
   let hn1 := hp1.fst'.fst'
   exact ComputableInPolyTime.anyWithInput
-    (ComputableInPolyTime.fst (encPair encUnary encBits) encBits).fst'.unary_range'
+    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.unary_range'
     (ComputableInPolyTime.allWithEncoding computableInPolyTime_rowEq2
       (ComputableInPolyTime.bitsRowWithInput
         ((ComputableInPolyTime.const 2).unary_mul' hn1)
@@ -755,10 +755,10 @@ def criticalPathDistinguisher : OracleDistinguisher :=
 
 private theorem computableInPolyTime_critQueries :
     ComputableInPolyTime (fun p : ℕ × List Bool => critQueries p.1)
-      (encPair encUnary encBits) (encList encBits) := by
-  let E0 := encPair encUnary encBits
-  let E1 := encPair E0 encUnary
-  let E2 := encPair E1 encUnary
+      (encProd encUnary encBits) (encList encBits) := by
+  let E0 := encProd encUnary encBits
+  let E1 := encProd E0 encUnary
+  let E2 := encProd E1 encUnary
   let hp3 := ComputableInPolyTime.fst E2 encUnary
   have hs (bx by_ : Bool) := spliceTwo_poly hp3.fst'.fst'.fst' hp3.fst'.snd' hp3.snd'
     (ComputableInPolyTime.snd E2 encUnary) bx by_
@@ -777,11 +777,11 @@ private theorem computableInPolyTime_rowQuadTest (f : QuadBool → Bool) :
            (BitString.listRow 4 p.2 p.1).getD 1 false,
            (BitString.listRow 4 p.2 p.1).getD 2 false,
            (BitString.listRow 4 p.2 p.1).getD 3 false))
-      (encPair encBits encUnary) encBool := by
+      (encProd encBits encUnary) encBool := by
   have hrow := ComputableInPolyTime.bitsRowWithInput (.const 4)
     (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.fst encBits encUnary)
   have h := (ComputableInPolyTime.of_finite
-    (encIn := encPair encBool (encPair encBool (encPair encBool encBool)))
+    (encIn := encProd encBool (encProd encBool (encProd encBool encBool)))
     (encOut := encBool) f).comp'
     ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 0) false).prod
       ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 1) false).prod
@@ -791,9 +791,9 @@ private theorem computableInPolyTime_rowQuadTest (f : QuadBool → Bool) :
 
 private theorem computableInPolyTime_checkCritAnswers :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => checkCritAnswers p.1.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
-  let E0 := encPair (encPair encUnary encBits) encBits
-  let E1 := encPair E0 encUnary
+      (encProd (encProd encUnary encBits) encBits) encBool := by
+  let E0 := encProd (encProd encUnary encBits) encBits
+  let E1 := encProd E0 encUnary
   let hp2 := ComputableInPolyTime.fst E1 encUnary
   let hn2 := hp2.fst'.fst'.fst'
   let hy2 := ComputableInPolyTime.snd E1 encUnary
@@ -801,7 +801,7 @@ private theorem computableInPolyTime_checkCritAnswers :
   have hrxy2 := ComputableInPolyTime.bitsRowWithInput h4n2 hy2
     (ComputableInPolyTime.bitsRowWithInput (hn2.unary_mul' h4n2) hp2.snd' hp2.fst'.snd')
   have hbody := (ComputableInPolyTime.of_finite
-    (encIn := encPair encBool (encPair encBool encBool))
+    (encIn := encProd encBool (encProd encBool encBool))
     (encOut := encBool)
     (fun b : Bool × Bool × Bool => b.1 && (b.2.1 || b.2.2))).comp'
     ((hp2.snd'.unary_lt' hy2).prod
@@ -812,7 +812,7 @@ private theorem computableInPolyTime_checkCritAnswers :
           (computableInPolyTime_rowQuadTest fun q => !isXor4 q.1 q.2.1 q.2.2.1 q.2.2.2)
           hrxy2 hn2.unary_range')))
   exact ComputableInPolyTime.anyWithInput
-    (ComputableInPolyTime.fst (encPair encUnary encBits) encBits).fst'.unary_range'
+    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.unary_range'
     (ComputableInPolyTime.anyWithInput
       (ComputableInPolyTime.fst E0 encUnary).fst'.fst'.unary_range' hbody)
 
