@@ -258,21 +258,25 @@ namespace Cslib.Reachability
 /-- One level of the midpoint game on the state `(u, v, moves)`. -/
 def midpointStep (w : ℕ) (s : List Bool × List Bool × List Bool) :
     List Bool × List Bool × List Bool :=
-  if s.2.2.getD (2 * w + 1) false then (midpointMoves w s.2.2, s.2.1, s.2.2.drop (2 * w + 2))
-  else (s.1, midpointMoves w s.2.2, s.2.2.drop (2 * w + 2))
+  let ⟨u, v, moves⟩ := s
+  if moves.getD (2 * w + 1) false then (midpointMoves w moves, v, moves.drop (2 * w + 2))
+  else (u, midpointMoves w moves, moves.drop (2 * w + 2))
 
 variable {edge : List Bool → List Bool → Bool} {w : ℕ}
 
 /-- The midpoint game is a loop of its levels. -/
 theorem midpointGame_eq_iterate (i : ℕ) (u v z : List Bool) :
     midpointGame edge w i u v z =
-      reach edge w 0 ((midpointStep w)^[i] (u, v, z)).1 ((midpointStep w)^[i] (u, v, z)).2.1 := by
+      let ⟨u', v', _⟩ := (midpointStep w)^[i] (u, v, z)
+      reach edge w 0 u' v' := by
   induction i generalizing u v z with
   | zero => rfl
   | succ i ih =>
-    rw [Function.iterate_succ_apply]
-    unfold midpointGame midpointStep
-    split <;> exact ih ..
+    rw [Function.iterate_succ_apply, show midpointStep w (u, v, z) =
+      if z.getD (2 * w + 1) false then (midpointMoves w z, v, z.drop (2 * w + 2))
+      else (u, midpointMoves w z, z.drop (2 * w + 2)) from rfl]
+    unfold midpointGame
+    split_ifs <;> exact ih ..
 
 open _root_.Turing _root_.Turing.MultiTapeTM
 
@@ -353,8 +357,9 @@ theorem computableInPolyTime_savitchVerifier :
   have hloop := ComputableInPolyTime.iterateWith_of_bounded_growth hw hw hinit
     computableInPolyTime_midpointStep
     (growth := fun x => 2 * ntm.viewCodeWidth c d (enc x.1))
-    (ComputableInPolyTime.polyBounded (by fun_prop)) fun x s => by
+    (ComputableInPolyTime.polyBounded (by fun_prop)) fun x ⟨u, v, moves⟩ => by
       unfold midpointStep
+      dsimp only
       split <;> simp only [length_encProd, encBits_apply, List.length_drop,
         length_midpointMoves] <;> omega
   have hfst := ComputableInPolyTime.fst encBits (encProd encBits encBits)
