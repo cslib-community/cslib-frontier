@@ -4438,6 +4438,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification
 public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DegreePieceSeparation
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.CommonEnvelope
+public import CslibFrontier.Crypto.Protocols.FROST
 public import CslibFrontier.Logics.RealArithmetic.ModularEvaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
