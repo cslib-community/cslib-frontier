@@ -305,7 +305,7 @@ theorem retainedMachine_length_run_le (encK : κ ↪ List Bool) (encCallee : τ 
   rw [NondeterministicQueryMachine.run, retainedMachine_replay]
   let tally := withRuntimeWalk edge start verdict clock initialWalk context ctx
   change (encRetainedState encK encCallee ⟨context, tally.run input bits⟩).length ≤ _
-  simp only [encRetainedState_apply, encRetainedStateFields, length_encPair, retainedStateBound]
+  simp only [encRetainedState_apply, encRetainedStateFields, length_encProd, retainedStateBound]
   exact Nat.add_le_add_left h (2 * (encK context).length + 1)
 
 section RetainedSpace
@@ -351,10 +351,10 @@ theorem retainedReply_inSpace :
   space [retainedReply]
 
 private theorem enterRuntimeWalk_inSpace :
-    let encIn := encPair encK encRegisters
+    let encIn := encProd encK encRegisters
     ComputableInSpace (fun p : κ × Registers => enterRuntimeWalk edge start verdict clock p.1 p.2)
       encIn (Runtime.encState encK encCallee) (fun p => (encIn p).length) := by
-  let encIn := encPair encK encRegisters
+  let encIn := encProd encK encRegisters
   let dimension (p : κ × Registers) :=
     if 0 < p.2.context.size then p.2.context.size else 1
   have hdpos (p : κ × Registers) : 0 < dimension p := by
@@ -394,7 +394,7 @@ theorem retainedMachine_next_inSpace (ctx : Context)
       (fun p => (QueryMachine.encStateRead encCallee p).length))
     (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
     (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     ComputableInSpace (retainedMachine edge start verdict clock initialWalk context ctx).next
       encStep E (fun p => (encStep p).length) := by
   have hstep := next_withParameter_inSpace encK (Runtime.encState encK encCallee)
@@ -407,8 +407,8 @@ theorem retainedMachine_next_inSpace (ctx : Context)
     (Runtime.remainingFuel_inSpace encK encCallee)
   have hp : ComputableInSpace
       (fun p : RetainedState κ τ × Option Bool × Bool => (p.1.tally, p.1.walkContext, p.2))
-      (encPair E encReadChoice) (encPair T (encPair encK encReadChoice))
-      (fun p => (encPair E encReadChoice p).length) := by space
+      (encProd E encReadChoice) (encProd T (encProd encK encReadChoice))
+      (fun p => (encProd E encReadChoice p).length) := by space
   exact (encRetainedState_mk_budget encK encCallee
     (x0 := fun p : RetainedState κ τ × Option Bool × Bool => p.1.walkContext) (by space)
     (budget_comp_linear hstep hp)).of_enc_eq fun _ => rfl

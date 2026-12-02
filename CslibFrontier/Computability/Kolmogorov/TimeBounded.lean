@@ -228,7 +228,7 @@ theorem computableInPolyTime_universalTMRunFor :
 /-- `universalTMRunFor` is computable in Mathlib's sense (`Computable₂`). -/
 theorem computable_universalTMRunFor : Computable₂ universalTMRunFor :=
   computableInPolyTime_universalTMRunFor.isComputable.computable_option_bits
-    (computable_encPair Computable.id computable_encUnary)
+    (computable_encProd Computable.id computable_encUnary)
 
 private def universalTMEval (p : List Bool) : Part (List Bool) :=
   Nat.rfindOpt (universalTMRunFor p)

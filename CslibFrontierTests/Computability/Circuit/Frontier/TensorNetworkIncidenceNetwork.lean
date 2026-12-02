@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceBlockIndex
 
 /-!
 # Tests for the incidence network of Lemma D.2
@@ -69,6 +70,10 @@ example : G.2.IsRowsFirstBipartite G.1 := isRowsFirstBipartite_network
 example : (network 4 4 2 2 6 3 sys [1, 1, 0, 1]).2.vertices.length = 13 := by
   rw [length_vertices_network]
   decide
+
+-- A zero-width middle block leaves the following two-bit rank at its little-endian value.
+example : [0, 1, 2].map (wireIndex (fun b => [1, 0, 2].getD b 0) [true, false, true]) =
+    [1, 0, 2] := by decide
 
 /-! ### The bounds are not vacuous -/
 

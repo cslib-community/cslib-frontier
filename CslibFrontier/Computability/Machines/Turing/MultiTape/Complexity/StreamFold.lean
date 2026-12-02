@@ -34,10 +34,10 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
     {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encB : β ↪ List Bool}
     {encIn : γ ↪ List Bool}
     (init : γ → σ) (elems : γ → List α)
-    (hL : ∀ x, encIn x = encPair encS (encList encA) (init x, elems x))
+    (hL : ∀ x, encIn x = encProd encS (encList encA) (init x, elems x))
     {next : σ × α → σ} {emit : σ × α → List β} {g : γ → List β}
-    (hnext : ComputableInPolyTime next (encPair encS encA) encS)
-    (hemit : ComputableInPolyTime emit (encPair encS encA) (encList encB))
+    (hnext : ComputableInPolyTime next (encProd encS encA) encS)
+    (hemit : ComputableInPolyTime emit (encProd encS encA) (encList encB))
     (hg : ∀ x, encList encB (g x) =
       streamEmit next (fun p => encList encB (emit p)) (init x) (elems x))
     {lMax : γ → ℕ}
@@ -53,18 +53,18 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
   let d := max dn de + 1
   let K := 3 ^ d * (cn + ce + 1) + 4
   have hstep_pow : ∀ x j (hj : j < (elems x).length),
-      cn * ((encPair encS encA (streamState (init x) next (elems x) j, (elems x)[j])).length +
+      cn * ((encProd encS encA (streamState (init x) next (elems x) j, (elems x)[j])).length +
           1) ^ dn ≤ cn * (3 ^ d * (lMax x + 1) ^ d) ∧
-        ce * ((encPair encS encA (streamState (init x) next (elems x) j, (elems x)[j])).length +
+        ce * ((encProd encS encA (streamState (init x) next (elems x) j, (elems x)[j])).length +
             1) ^ de ≤ ce * (3 ^ d * (lMax x + 1) ^ d) := by
     intro x j hj
     have hs0 := hS x j hj.le
     have ha := hA x j hj
-    have hlen_p : (encPair encS encA (streamState (init x) next (elems x) j,
+    have hlen_p : (encProd encS encA (streamState (init x) next (elems x) j,
         (elems x)[j])).length + 1 ≤ 3 * (lMax x + 1) := by
-      simp only [length_encPair]; omega
+      simp only [length_encProd]; omega
     have hpow_le : ∀ {e : ℕ}, e ≤ d →
-        ((encPair encS encA (streamState (init x) next (elems x) j,
+        ((encProd encS encA (streamState (init x) next (elems x) j,
           (elems x)[j])).length + 1) ^ e ≤ 3 ^ d * (lMax x + 1) ^ d := by
       intro e he
       exact (Nat.pow_le_pow_left hlen_p e).trans
@@ -76,7 +76,7 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
     frameValueReader (fun a => delimit (encA a)) (fun a => delimit_ne_nil (encA a))
     (fun a rest => read_frameValueReader (encA a) rest)
     init elems
-    (fun x => by rw [hL x, encPair_apply]; rfl)
+    (fun x => by rw [hL x, encProd_apply]; rfl)
     ⟨_, _, inferInstance, tmn, htn⟩ ⟨_, _, inferInstance, tme, hte⟩
     hf.computableTidilyInTimeAndSpace
     (fun x => by simp [hg x, encUnit_apply])

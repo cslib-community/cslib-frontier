@@ -29,6 +29,8 @@ import Mathlib.Combinatorics.Enumerative.DoubleCounting
   `f` takes at most as many values on `s` as `g`.
 * `Set.encard_lt_coe_iff_finite_ncard_lt`: `encard` and `ncard` agree below a natural number
   (`Set.encard_le_coe_iff_finite_ncard_le`).
+* `Set.encard_le_coe_iff_forall_finset`: `s.encard ≤ k` iff every finite subset of `s` has
+  cardinality at most `k`.
 * `Set.finite_setOf_le_ncard_fiber`, `Set.mul_ncard_setOf_le_ncard_fiber_le`: a finite set has
   finitely many fibers with at least `n ≠ 0` elements, and at most `s.ncard / n` of them.
 -/
@@ -65,6 +67,22 @@ theorem encard_lt_coe_iff_finite_ncard_lt {s : Set α} {k : ℕ} :
     exact ⟨hs, by exact_mod_cast h⟩
   · rw [← hs.cast_ncard_eq]
     exact_mod_cast h
+
+/-- A set has at most `k` elements, counted with `encard`, iff every finite subset has cardinality
+at most `k`. -/
+theorem encard_le_coe_iff_forall_finset {s : Set α} {k : ℕ} :
+    s.encard ≤ k ↔ ∀ t : Finset α, (t : Set α) ⊆ s → t.card ≤ k := by
+  refine ⟨fun h t ht => ?_, fun h => ?_⟩
+  · simpa only [encard_coe_eq_coe_finsetCard, Nat.cast_le] using (encard_le_encard ht).trans h
+  · classical
+    by_contra! hlt
+    obtain ⟨t, hts, ht⟩ := exists_subset_encard_eq (k := ((k + 1 : ℕ) : ℕ∞))
+      (by simpa only [Nat.cast_add, Nat.cast_one] using Order.add_one_le_of_lt hlt)
+    have htFin : t.Finite := finite_of_encard_eq_coe ht
+    have hcard : htFin.toFinset.card = k + 1 := by
+      rw [← Nat.cast_inj (R := ℕ∞), ← encard_coe_eq_coe_finsetCard, Finite.coe_toFinset, ht]
+    have := h htFin.toFinset (by simpa using hts)
+    omega
 
 /-- A finite set that `f` maps into the finset `t` is the disjoint union of its fibers over
 `t`. -/

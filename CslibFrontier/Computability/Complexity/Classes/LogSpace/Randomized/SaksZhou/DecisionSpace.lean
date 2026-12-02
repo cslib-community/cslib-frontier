@@ -56,7 +56,7 @@ private abbrev seedBudget (p : ℕ × List Bool) :=
 
 private theorem log_seed_le (p : ℕ × List Bool) :
     Nat.log2 (encSeedWord p).length ≤ seedBudget p :=
-  (log2_length_encPair_le encNat encBits p).trans (by
+  (log2_length_encProd_le encNat encBits p).trans (by
     have := log2_le_saksZhouSpace p.2.length
     simp only [seedBudget, encBits_apply]
     omega)
@@ -66,7 +66,7 @@ private abbrev columnBudget (q : ℕ × (ℕ × List Bool)) :=
 
 private theorem log_column_le (q : ℕ × (ℕ × List Bool)) :
     Nat.log2 (encProd encNat encSeedWord q).length ≤ columnBudget q :=
-  (log2_length_encPair_le encNat encSeedWord q).trans (by
+  (log2_length_encProd_le encNat encSeedWord q).trans (by
     have := log_seed_le q.2
     simp only [columnBudget]
     omega)

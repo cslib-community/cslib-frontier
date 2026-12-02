@@ -86,7 +86,7 @@ enc_structure encState : State where
   context : encContext, cursor : encNat, count : encNat, memberPhase : encBool, rejected : encBool
 
 /-- A framed caller followed by an optional Boolean return value. -/
-abbrev encAdvance := encPair encState (encOption encBool)
+abbrev encAdvance := encProd encState (encOption encBool)
 
 /-- Start before the first adjacency query. -/
 @[expose] def initial (ctx : Context) : State := ⟨ctx, 0, 0, false, false⟩
@@ -234,7 +234,7 @@ theorem length_encState_le {q : State} (hq : Bounded q) :
       4 * (Nat.log2 q.context.size + 1) + 7 := by
   have hc := length_encNat_le_log2 (hq.1.trans hq.2)
   have hi := length_encNat_le_log2 hq.2
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply,
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
     List.length_singleton]
   omega
 
@@ -253,7 +253,7 @@ theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => adv
         ⟨p.1.context, p.1.cursor + 1, if p.2 then p.1.count + 1 else p.1.count, false, p.1.rejected⟩
       else if p.2 then ⟨p.1.context, p.1.cursor, p.1.count, true, p.1.rejected⟩
       else ⟨p.1.context, p.1.cursor + 1, p.1.count, false, p.1.rejected⟩)
-      (encPair encState encBool) encState (fun p => (encPair encState encBool p).length) := by
+      (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
     space
   refine (optionElimSnd hnone hsome).of_enc_eq fun ⟨q, reply⟩ => ?_
   cases reply with
@@ -277,7 +277,7 @@ private theorem request_inSpace {τ : Type} (encT : τ ↪ List Bool) (start : S
 private theorem resume_inSpace {τ : Type} (encT : τ ↪ List Bool) (answer : τ → Option Bool)
     (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length)) :
     ComputableInSpace (fun p : State × τ => resume answer p.1 p.2)
-      (encPair encState encT) encState (fun p => (encPair encState encT p).length) := by
+      (encProd encState encT) encState (fun p => (encProd encState encT p).length) := by
   have := advance_inSpace
   space [resume]
 

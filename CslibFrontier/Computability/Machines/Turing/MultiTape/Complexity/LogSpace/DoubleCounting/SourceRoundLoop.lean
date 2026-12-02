@@ -87,11 +87,11 @@ The missing, bad-radius, and decided branches supply their linear-space certific
 theorem verdictElimSnd_inSpace {π ε : Type} {encP : π ↪ List Bool} {encE : ε ↪ List Bool}
     {missing : π → ε} {bad : π × ℕ → ε} {decided : π × Bool → ε}
     (hmissing : ComputableInSpace missing encP encE (fun p => (encP p).length))
-    (hbad : ComputableInSpace bad (encPair encP encNat) encE
-      (fun p => (encPair encP encNat p).length))
-    (hdecided : ComputableInSpace decided (encPair encP encBool) encE
-      (fun p => (encPair encP encBool p).length)) :
-    let E := encPair encP (encOption encVerdict)
+    (hbad : ComputableInSpace bad (encProd encP encNat) encE
+      (fun p => (encProd encP encNat p).length))
+    (hdecided : ComputableInSpace decided (encProd encP encBool) encE
+      (fun p => (encProd encP encBool p).length)) :
+    let E := encProd encP (encOption encVerdict)
     ComputableInSpace (fun p : π × Option ControllerVerdict =>
       match p.2 with
       | none => missing p.1
@@ -99,7 +99,7 @@ theorem verdictElimSnd_inSpace {π ε : Type} {encP : π ↪ List Bool} {encE : 
       | some (.decided answer) => decided (p.1, answer))
       E encE (fun p => (E p).length) := by
   have hsome := (sumElimSnd hbad hdecided).of_encIn_eq
-    (encIn' := encPair encP encVerdict)
+    (encIn' := encProd encP encVerdict)
     (fun p : π × ControllerVerdict => (p.1, verdictView p.2)) (fun _ => rfl)
   exact (optionElimSnd hmissing hsome).of_enc_eq fun
     | (_, none) | (_, some (.bad _)) | (_, some (.decided _)) => rfl
@@ -111,8 +111,8 @@ abbrev State (κ ρ μ : Type) :=
 /-- Encode the suspended registers with the active callback state. -/
 def encState {κ ρ μ : Type} (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bool)
     (encMember : μ ↪ List Bool) : State κ ρ μ ↪ List Bool :=
-  encSum (encSum (encPair (encRegisters encContext) encRound)
-    (encPair (encRegisters encContext) encMember)) (encOption encVerdict)
+  encSum (encSum (encProd (encRegisters encContext) encRound)
+    (encProd (encRegisters encContext) encMember)) (encOption encVerdict)
 
 /-- Enter a supplied round, or reject if no round fuel remains. -/
 @[expose] def enterRound (roundStart : Registers κ → ρ) (r : Registers κ) : State κ ρ μ :=
@@ -657,12 +657,12 @@ theorem length_run_le (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bo
   · obtain ⟨hr, _, _, bits, rfl⟩ := h
     have hc := hround r hr bits
     have hg := hreg r hr
-    simp only [encState, encSum_inl, List.length_cons, length_encPair]
+    simp only [encState, encSum_inl, List.length_cons, length_encProd]
     omega
   · obtain ⟨hr, bits, rfl⟩ := h
     have hc := hmember r hr bits
     have hg := hreg r hr
-    simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encPair]
+    simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encProd]
     omega
   · simp [encState, encOption]
   · cases verdict with
@@ -683,13 +683,13 @@ section Native
 encContext`, framed, followed by the unframed `encRound`. -/
 private abbrev encRoundFrame (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bool) :
     Registers κ × ρ ↪ List Bool :=
-  encPair (encRegisters encContext) encRound
+  encProd (encRegisters encContext) encRound
 
 /-- Suspended controller registers paired with the active membership callback state: `encRegisters
 encContext`, framed, followed by the unframed `encMember`. -/
 private abbrev encMemberFrame (encContext : κ ↪ List Bool) (encMember : μ ↪ List Bool) :
     Registers κ × μ ↪ List Bool :=
-  encPair (encRegisters encContext) encMember
+  encProd (encRegisters encContext) encMember
 
 variable (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bool) (encMember : μ ↪ List Bool)
 
@@ -716,14 +716,14 @@ private theorem returnRound_inSpace (roundStart : Registers κ → ρ)
       (fun r => (encRegisters encContext r).length)) :
     ComputableInSpace (fun p : Registers κ × Option RoundUpdate =>
       returnRound roundStart memberStart p.1 p.2)
-      (encPair (encRegisters encContext) (encOption encRoundUpdate))
+      (encProd (encRegisters encContext) (encOption encRoundUpdate))
       (encState encContext encRound encMember)
-      (fun p => (encPair (encRegisters encContext) (encOption encRoundUpdate) p).length) := by
+      (fun p => (encProd (encRegisters encContext) (encOption encRoundUpdate) p).length) := by
   have hsome : ComputableInSpace
       (fun p : Registers κ × RoundUpdate => returnRound roundStart memberStart p.1 (some p.2))
-      (encPair (encRegisters encContext) encRoundUpdate)
+      (encProd (encRegisters encContext) encRoundUpdate)
       (encState encContext encRound encMember)
-      (fun p => (encPair (encRegisters encContext) encRoundUpdate p).length) := by
+      (fun p => (encProd (encRegisters encContext) encRoundUpdate p).length) := by
     have := enterRound_inSpace encContext encRound encMember roundStart hr
     have hbad : ComputableInSpace ControllerVerdict.bad encNat encVerdict
         (fun v => (encNat v).length) :=
@@ -772,13 +772,13 @@ theorem next_inSpace
     (hroundHalt : ComputableInSpace round.halted encRound encBool (fun s => (encRound s).length))
     (hmemberHalt : ComputableInSpace member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hroundNext : ComputableInSpace round.next (encPair encRound encReadChoice) encRound
-      (fun p => (encPair encRound encReadChoice p).length))
-    (hmemberNext : ComputableInSpace member.next (encPair encMember encReadChoice) encMember
-      (fun p => (encPair encMember encReadChoice p).length)) :
-    ComputableInSpace (M).next (encPair (encState encContext encRound encMember) encReadChoice)
+    (hroundNext : ComputableInSpace round.next (encProd encRound encReadChoice) encRound
+      (fun p => (encProd encRound encReadChoice p).length))
+    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+      (fun p => (encProd encMember encReadChoice p).length)) :
+    ComputableInSpace (M).next (encProd (encState encContext encRound encMember) encReadChoice)
       (encState encContext encRound encMember)
-      (fun p => (encPair (encState encContext encRound encMember) encReadChoice p).length) := by
+      (fun p => (encProd (encState encContext encRound encMember) encReadChoice p).length) := by
   refine of_enc_eq (encB := encState encContext encRound encMember) (sumElimFst (sumElimFst
     (f := fun p : (Registers κ × ρ) × Option Bool × Bool =>
       if round.halted p.1.2 then
@@ -795,7 +795,7 @@ theorem next_inSpace
     (g := fun p : Option ControllerVerdict × Option Bool × Bool => (.inr p.1 : State κ ρ μ))
     ?_) ?_
   · have := budget_comp_linear
-      (encIn := encPair (encRoundFrame encContext encRound) encReadChoice)
+      (encIn := encProd (encRoundFrame encContext encRound) encReadChoice)
       (f := fun p : (Registers κ × ρ) × Option Bool × Bool => (p.1.1, roundReply p.1.2))
       (returnRound_inSpace encContext encRound encMember _ _ hroundStart hmemberStart) (by space)
     space [encState]
@@ -826,11 +826,11 @@ theorem parts_inSpace
     (hroundHalt : ComputableInSpace round.halted encRound encBool (fun s => (encRound s).length))
     (hmemberHalt : ComputableInSpace member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hroundNext : ComputableInSpace round.next (encPair encRound encReadChoice) encRound
-      (fun p => (encPair encRound encReadChoice p).length))
-    (hmemberNext : ComputableInSpace member.next (encPair encMember encReadChoice) encMember
-      (fun p => (encPair encMember encReadChoice p).length)) :
-    let encStep := encPair (encState encContext encRound encMember) encReadChoice
+    (hroundNext : ComputableInSpace round.next (encProd encRound encReadChoice) encRound
+      (fun p => (encProd encRound encReadChoice p).length))
+    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+      (fun p => (encProd encMember encReadChoice p).length)) :
+    let encStep := encProd (encState encContext encRound encMember) encReadChoice
     ComputableInSpace (M).query (encState encContext encRound encMember) encNat
       (fun s => (encState encContext encRound encMember s).length) ∧
       ComputableInSpace (M).next encStep (encState encContext encRound encMember)
@@ -868,10 +868,10 @@ theorem exists_routines {α : Type} (enc : α ↪ List Bool) (S : α → ℕ)
     (hroundHalt : ComputableInSpace round.halted encRound encBool (fun s => (encRound s).length))
     (hmemberHalt : ComputableInSpace member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hroundNext : ComputableInSpace round.next (encPair encRound encReadChoice) encRound
-      (fun p => (encPair encRound encReadChoice p).length))
-    (hmemberNext : ComputableInSpace member.next (encPair encMember encReadChoice) encMember
-      (fun p => (encPair encMember encReadChoice p).length))
+    (hroundNext : ComputableInSpace round.next (encProd encRound encReadChoice) encRound
+      (fun p => (encProd encRound encReadChoice p).length))
+    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+      (fun p => (encProd encMember encReadChoice p).length))
     (hstates : ∃ c, ∀ a bits,
       (encState encContext encRound encMember
         ((machine (registers a) round roundStart roundReply

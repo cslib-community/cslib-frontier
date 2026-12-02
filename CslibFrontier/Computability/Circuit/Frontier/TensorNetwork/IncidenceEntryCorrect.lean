@@ -172,18 +172,21 @@ private theorem pairInc_coords {J g h : ℕ} {sys : List (List (List ℕ))} {p :
   obtain ⟨v, h, rfl⟩ := List.mem_map.mp hv
   exact ⟨by simpa using List.snd_lt_of_mem_zipIdx hq, by simpa using (List.mem_filter.mp h).2⟩
 
+/-- Each test position and variable appears at most once in its incidence block. -/
+theorem nodup_pairInc (J g h : ℕ) (sys : List (List (List ℕ))) : (pairInc J sys g h).Nodup := by
+  unfold pairInc
+  apply List.nodup_flatMap_zipIdx_map (f := fun i =>
+    (equationVars (sys.getD i [])).filter (· % J = h))
+  intro i _
+  exact List.Nodup.filter _ (nodup_sortDedup _)
+
 private theorem rowBlocks_nodup (J g : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) :
     ((rowBlocks J sys d g).flatMap Prod.fst).Nodup := by
   rw [rowBlocks, List.flatMap_map]
   apply List.nodup_flatMap.mpr
   constructor
   · intro h _
-    change (pairInc J sys g h).Nodup
-    unfold pairInc
-    apply List.nodup_flatMap_zipIdx_map (f := fun i =>
-      (equationVars (sys.getD i [])).filter (· % J = h))
-    intro i _
-    exact List.Nodup.filter _ (nodup_sortDedup _)
+    exact nodup_pairInc _ _ _ _
   · apply List.nodup_range.imp_of_mem
     intro h i _ _ hne
     exact List.disjoint_left.mpr fun p hp hq =>
