@@ -38,15 +38,23 @@ theorem vertex_incidenceDart_eq_iff {Rel V : Type} [DecidableEq V] {F : CSP Rel 
   · exact List.idxOf_inj (CSP.mem_distinctVars.mpr o.var_mem)
   all_goals omega
 
-/-- A dart at a constraint endpoint comes from an occurrence of that same constraint. -/
+/-- A dart at a constraint vertex comes from an argument of that row. The row may be nullary,
+in which case there is no dart at its vertex. -/
 theorem exists_constraint_incidenceDart {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
-    (o : F.Occurrence) (d : Graph.Dart (incidenceGraph F))
-    (hd : d.vertex = (incidenceDart o true).vertex) :
-    ∃ p : F.Occurrence, o.1 = p.1 ∧ incidenceDart p true = d := by
+    (i : Fin F.length) (d : Graph.Dart (incidenceGraph F)) (hd : d.vertex = F.numVars + i.val) :
+    ∃ p : F.Occurrence, i = p.1 ∧ incidenceDart p true = d := by
   obtain ⟨p, hp⟩ := exists_incidenceDart d
   have hvertex := (congrArg Graph.Dart.vertex hp).trans hd
-  have hf := (vertex_incidenceDart_eq_iff p o d.2 true).mp hvertex
-  have he : p.1 = o.1 := by simpa only [hf.1, ite_true] using hf.2
-  exact ⟨p, he.symm, by simpa only [hf.1] using hp⟩
+  rw [vertex_incidenceDart] at hvertex
+  cases hs : d.2 with
+  | false =>
+    have hb := incidenceGraph_bipartite (List.getElem_mem (incidenceEdgeIndex_lt p))
+    rw [getElem_incidenceEdgeIndex] at hb
+    simp only [hs, Bool.false_eq_true, ite_false] at hvertex
+    have hlt : F.distinctVars.idxOf p.var < F.numVars := hb.1
+    omega
+  | true =>
+    simp only [hs, ite_true] at hvertex
+    exact ⟨p, Fin.ext (Nat.add_left_cancel hvertex.symm), by simpa only [hs] using hp⟩
 
 end Cslib.Complexity.CSP
