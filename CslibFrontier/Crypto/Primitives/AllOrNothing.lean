@@ -9,65 +9,71 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Independence
-public import CslibFrontier.Probability.Uniform
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Uniform
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.Ring
 
 /-!
-# Information-Theoretic All-or-Nothing Transforms
+# Information-Theoretic Linear All-or-Nothing Transforms: Intermediate Algebraic Core
 
-This module formalizes unconditional linear all-or-nothing transforms (AONTs) introduced by Rivest
-(FSE 1997) and characterized combinatorially and linearly by Stinson (Designs, Codes and
-Cryptography, 2001).
+This module provides an intermediate algebraic and exact-`PMF` core for unconditional linear
+all-or-nothing transforms (AONTs), inspired by Rivest (FSE 1997) and Stinson (*Designs, Codes
+and Cryptography*, 2001). It is framed as a self-contained algebraic and distributional development
+pending primary-source verification and bibliography/result registration.
 
-Two complementary models over a commutative ring or field `F` are developed:
+Two complementary models over a commutative ring or finite field `F` are formalized:
 
 1. **Randomized linear `(k, r)`-AONT:** an invertible `(k + r) × (k + r)` matrix `M` maps `k`
    message blocks `m : Fin k → F` and `r` auxiliary randomness blocks `rVec : Fin r → F` to
    `transform M m rVec = M *ᵥ Fin.append m rVec`. Full output access inverts bijectively via
-   `invertWith` (for an explicit inverse matrix) or `invert` (via `M⁻¹`). For any observed output
-   index set `O : Finset (Fin (k + r))`, whenever the randomness submatrix
-   `M.submatrix Subtype.val (Fin.natAdd k)` has surjective `mulVec`—in particular when `O` is
-   covered by `r` rows whose `r × r` randomness submatrix has unit determinant—the observed output
-   distribution `observedDist M O m` under uniform `rVec` equals `PMF.uniformOfFintype (O → F)`,
-   independent of `m` (`observedDist_eq_uniform`,
+   `invertWith` (for an explicit inverse matrix) or `invert` (via `M⁻¹` and supporting interface
+   lemma `invert_transform`). For any observed output index set `O : Finset (Fin (k + r))`,
+   whenever the randomness submatrix `M.submatrix Subtype.val (Fin.natAdd k)` has surjective
+   `mulVec`—in particular when `O` is covered by `r` rows whose `r × r` randomness submatrix has
+   unit determinant—the observed output distribution `observedDist M O m` under uniform `rVec`
+   equals `PMF.uniformOfFintype (O → F)`, independent of `m` (`observedDist_eq_uniform`,
    `observedDist_eq_uniform_of_exists_unit_submatrix`).
-2. **Unkeyed linear `1`-AONT (Stinson criterion):** for an invertible `s × s` matrix `M` over a
-   finite field `F` applied to uniform input `x : Fin s → F`, input coordinate `x i` is uniform
-   and statistically independent of the `s - 1` outputs `puncture j₀ (M *ᵥ x)` omitting coordinate
-   `j₀` (expressed via `Cslib.Probability.PMF.IndepUniform` from
-   `CslibFrontier/Probability/PMF/Independence.lean`) if and only if `M⁻¹ i j₀ ≠ 0`
+2. **Unkeyed invertible linear `1`-AONT:** a square `s × s` matrix `M` over a finite field `F`
+   satisfies `IsLinearOneAONT M` when `IsUnit M.det` and, under uniform input `x : Fin s → F`,
+   every input coordinate `x i` is uniform and statistically independent of the `s - 1` outputs
+   `puncture j₀ (M *ᵥ x)` omitting coordinate `j₀` (via `Cslib.Probability.PMF.IndepUniform` from
+   `CslibFrontier/Probability/PMF/Independence.lean`). For an invertible `M`, coordinate `x i`
+   is uniform and independent of `puncture j₀ (M *ᵥ x)` if and only if `M⁻¹ i j₀ ≠ 0`
    (`indepUniform_puncture_coord_iff`). When `M⁻¹ i j₀ = 0`, `recoverCoord` deterministically
-   recovers `x i` from the `s - 1` remaining outputs (`recoverCoord_puncture_eq`). Thus `M` is a
-   linear `1`-AONT (`IsLinearOneAONT M`) if and only if every entry of `M⁻¹` is nonzero
+   recovers `x i` from the `s - 1` remaining outputs (`recoverCoord_puncture_eq`). Thus
+   `IsLinearOneAONT M` holds if and only if `IsUnit M.det` and every entry of `M⁻¹` is nonzero
    (`isLinearOneAONT_iff`).
 
-Two explicit matrix families instantiate these theorems:
+Two algebraic matrix families instantiate these results:
 
-* **Stinson `(J - I)` family (`stinsonMatrix`):** for `0 < s` and `(s : F) - 1 ≠ 0`, `J - I` is
-  invertible with explicit inverse `stinsonInv F s = ((s : F) - 1)⁻¹ • J - I`, and satisfies
-  `IsLinearOneAONT (stinsonMatrix F s)` if and only if `(s : F) - 2 ≠ 0`
-  (`isLinearOneAONT_stinsonMatrix_iff`). When `(s : F) - 2 = 0` (for example `s = 2`, or `s = 5`
-  over `ZMod 3`), the diagonal entries of the inverse vanish and omitting output `j₀` leaks `x j₀`.
-  For `s = 0`, `IsLinearOneAONT (stinsonMatrix F 0)` holds vacuously over every field since `Fin 0`
-  is empty.
-* **Reversed-Vandermonde `(k, r)`-AONT (`revVandermonde`):** reusing `Matrix.vandermonde` and
-  `Matrix.det_vandermonde_ne_zero_iff` with reversed columns, any injective sequence of evaluation
-  points `α : Fin (k + r) → F` (requiring only `|F| ≥ k + r`, allowing `0` as an evaluation point)
-  yields an invertible matrix (`isUnit_det_revVandermonde`) whose observed distribution on every
-  subset `O` with `O.card ≤ r` is exactly `PMF.uniformOfFintype (O → F)`
+* **Off-diagonal-ones `(J - I)` family (`offDiagOnes`):** `offDiagOnes F s = J - I` is the
+  `s × s` matrix with `0` on the diagonal and `1` off the diagonal, paired with the explicit
+  inverse candidate `offDiagOnesInv F s = ((s : F) - 1)⁻¹ • J - I` (supported by interface
+  lemmas `isUnit_det_offDiagOnes` and `offDiagOnes_inv_eq`). For `0 < s`, `IsLinearOneAONT
+  (offDiagOnes F s)` holds if and only if `(s : F) - 1 ≠ 0` and `(s : F) - 2 ≠ 0`
+  (`isLinearOneAONT_offDiagOnes_iff`): when `(s : F) - 1 = 0`, `offDiagOnes F s` is singular, and
+  when `(s : F) - 1 ≠ 0` yet `(s : F) - 2 = 0` (for example `s = 2`, or `s = 5` over `ZMod 3`),
+  the diagonal entries of `offDiagOnesInv F s` vanish and omitting output `j₀` leaks `x j₀`. For
+  `s = 0`, `IsLinearOneAONT (offDiagOnes F 0)` holds vacuously over every field.
+* **Column-reversed Vandermonde `(k, r)`-AONT (`revVandermonde`):** reusing `Matrix.vandermonde`
+  and `Matrix.det_vandermonde_ne_zero_iff` with reversed columns, any injective sequence of
+  evaluation points `α : Fin (k + r) → F` (requiring only `|F| ≥ k + r`, allowing `0` as an
+  evaluation point) yields an invertible matrix (`isUnit_det_revVandermonde`) whose observed
+  distribution on every subset `O` with `O.card ≤ r` is exactly `PMF.uniformOfFintype (O → F)`
   (`revVandermonde_observedDist_eq_uniform`).
 
 ## Scope
 
-This module treats unconditional information-theoretic linear AONTs over algebraic rings and
-fields; computational AONTs (such as Rivest's OAEP/package transform backed by a block cipher or
-random oracle), adaptive corruption models, nonlinear `t`-AONTs beyond `t = 1` without explicit
-randomness blocks, and strict-PPT bitstring encodings are out of scope. For monotone-span-program
-linear secret sharing over general access structures, see
+This module develops an intermediate algebraic and exact-`PMF` core over rings and finite fields,
+rather than finalized primary-source literature specifications or registered results. Computational
+AONTs (such as block-cipher or random-oracle package transforms), adaptive corruption models,
+nonlinear `t`-AONTs beyond `t = 1` without explicit randomness blocks, and strict-PPT bitstring
+encodings are out of scope. Interface wrappers `invert_transform`, `isUnit_det_offDiagOnes`, and
+`offDiagOnes_inv_eq` are included as supporting lemmas alongside the main theorems below. For
+monotone-span-program linear secret sharing over general access structures, see
 `CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Linear.lean`. Uniform pushforward
 lemmas are reused from `CslibFrontier/Probability/Uniform.lean`.
 
@@ -85,10 +91,10 @@ lemmas are reused from `CslibFrontier/Probability/Uniform.lean`.
 * `Cslib.Crypto.Primitives.AllOrNothing.puncture`: output vector omitting a single coordinate `j₀`.
 * `Cslib.Crypto.Primitives.AllOrNothing.recoverCoord`: deterministic linear coordinate extractor
   from the `s - 1` outputs omitting `j₀`.
-* `Cslib.Crypto.Primitives.AllOrNothing.IsLinearOneAONT`: semantic `1`-AONT secrecy predicate via
-  `Cslib.Probability.PMF.IndepUniform`.
-* `Cslib.Crypto.Primitives.AllOrNothing.stinsonMatrix`: the `s × s` matrix `J - I`.
-* `Cslib.Crypto.Primitives.AllOrNothing.stinsonInv`: explicit inverse `((s : F) - 1)⁻¹ • J - I`.
+* `Cslib.Crypto.Primitives.AllOrNothing.IsLinearOneAONT`: invertible semantic `1`-AONT secrecy
+  predicate via `IsUnit M.det` and `Cslib.Probability.PMF.IndepUniform`.
+* `Cslib.Crypto.Primitives.AllOrNothing.offDiagOnes`: the `s × s` matrix `J - I`.
+* `Cslib.Crypto.Primitives.AllOrNothing.offDiagOnesInv`: explicit inverse `((s : F) - 1)⁻¹ • J - I`.
 * `Cslib.Crypto.Primitives.AllOrNothing.revVandermonde`: column-reversed Vandermonde matrix built
   from `Matrix.vandermonde`.
 
@@ -97,8 +103,7 @@ lemmas are reused from `CslibFrontier/Probability/Uniform.lean`.
 * `Cslib.Crypto.Primitives.AllOrNothing.invertWith_transform`,
   `Cslib.Crypto.Primitives.AllOrNothing.transform_invertWith`: round-trip correctness for an
   explicit inverse matrix.
-* `Cslib.Crypto.Primitives.AllOrNothing.invert_transform`,
-  `Cslib.Crypto.Primitives.AllOrNothing.transform_bijective`: invertibility and bijectivity when
+* `Cslib.Crypto.Primitives.AllOrNothing.transform_bijective`: bijectivity of `transform` when
   `IsUnit M.det`.
 * `Cslib.Crypto.Primitives.AllOrNothing.observedDist_eq_uniform`,
   `Cslib.Crypto.Primitives.AllOrNothing.observedDist_eq_uniform_of_exists_unit_submatrix`:
@@ -106,19 +111,17 @@ lemmas are reused from `CslibFrontier/Probability/Uniform.lean`.
 * `Cslib.Crypto.Primitives.AllOrNothing.recoverCoord_puncture_eq`: deterministic leakage of `x i`
   when `MInv i j₀ = 0`.
 * `Cslib.Crypto.Primitives.AllOrNothing.map_puncture_coord_eq_uniform`: joint uniformity of
-  `(puncture j₀ (M *ᵥ x), x i)` when `M⁻¹ i j₀ ≠ 0`.
+  `(puncture j₀ (M *ᵥ x), x i)` when `IsUnit M.det` and `M⁻¹ i j₀ ≠ 0`.
 * `Cslib.Crypto.Primitives.AllOrNothing.indepUniform_puncture_coord_iff`,
-  `Cslib.Crypto.Primitives.AllOrNothing.isLinearOneAONT_iff`: Stinson's exact nonzero-inverse
-  characterization of linear `1`-AONTs.
-* `Cslib.Crypto.Primitives.AllOrNothing.stinsonInv_mul_stinsonMatrix`,
-  `Cslib.Crypto.Primitives.AllOrNothing.stinsonMatrix_mul_stinsonInv`,
-  `Cslib.Crypto.Primitives.AllOrNothing.isUnit_det_stinsonMatrix`,
-  `Cslib.Crypto.Primitives.AllOrNothing.stinsonMatrix_inv_eq`,
-  `Cslib.Crypto.Primitives.AllOrNothing.isLinearOneAONT_stinsonMatrix_iff`: invertibility and exact
-  `1`-AONT characterization of the Stinson `(J - I)` family.
+  `Cslib.Crypto.Primitives.AllOrNothing.isLinearOneAONT_iff`: exact-`PMF` nonzero-inverse
+  characterizations of `IsLinearOneAONT`.
+* `Cslib.Crypto.Primitives.AllOrNothing.offDiagOnesInv_mul_offDiagOnes`,
+  `Cslib.Crypto.Primitives.AllOrNothing.offDiagOnes_mul_offDiagOnesInv`,
+  `Cslib.Crypto.Primitives.AllOrNothing.isLinearOneAONT_offDiagOnes_iff`: two-sided inverse
+  identities and exact `1`-AONT characterization of the `J - I` matrix family.
 * `Cslib.Crypto.Primitives.AllOrNothing.isUnit_det_revVandermonde`,
   `Cslib.Crypto.Primitives.AllOrNothing.revVandermonde_observedDist_eq_uniform`: invertibility and
-  exact `r`-block secrecy of the reversed-Vandermonde `(k, r)`-AONT family.
+  exact `r`-block secrecy of the column-reversed Vandermonde `(k, r)`-AONT family.
 
 ## References
 
@@ -277,13 +280,15 @@ section LinearOneAONT
     (MInv : Matrix (Fin s) (Fin s) F) (i j₀ : Fin s) (v : {j : Fin s // j ≠ j₀} → F) : F :=
   ∑ j : {j : Fin s // j ≠ j₀}, MInv i j.val * v j
 
-/-- Semantic linear `1`-AONT secrecy: under a uniform input `x : Fin s → F`, every single input
-coordinate `x i` is uniform and statistically independent of the `s - 1` outputs omitting any
-single coordinate `j₀`. -/
+/-- Invertible semantic linear `1`-AONT property: `M` is invertible (`IsUnit M.det`) and, under
+uniform input `x : Fin s → F`, every input coordinate `x i` is uniform and statistically
+independent of the `s - 1` outputs omitting any single coordinate `j₀`. -/
 @[expose] def IsLinearOneAONT {F : Type*} [Field F] [Fintype F] {s : ℕ}
     (M : Matrix (Fin s) (Fin s) F) : Prop :=
-  ∀ i j₀ : Fin s,
-    IndepUniform (PMF.uniformOfFintype (Fin s → F)) (fun x => puncture j₀ (M *ᵥ x)) (fun x => x i)
+  IsUnit M.det ∧
+    ∀ i j₀ : Fin s,
+      IndepUniform (PMF.uniformOfFintype (Fin s → F))
+        (fun x => puncture j₀ (M *ᵥ x)) (fun x => x i)
 
 private theorem mulVec_apply_eq_recoverCoord_add {F : Type*} [Semiring F] {s : ℕ}
     (A : Matrix (Fin s) (Fin s) F) (i j₀ : Fin s) (y : Fin s → F) :
@@ -344,17 +349,6 @@ private noncomputable def punctureCoordEquiv {F : Type*} [Field F] {s : ℕ}
         simp only [↓reduceDIte]
         rw [mul_inv_cancel_left₀ hinv, add_sub_cancel]
 
-private noncomputable def mulVecEquiv {F : Type*} [CommRing F] {s : ℕ}
-    {M : Matrix (Fin s) (Fin s) F} (hdet : IsUnit M.det) : (Fin s → F) ≃ (Fin s → F) where
-  toFun x := M *ᵥ x
-  invFun y := M⁻¹ *ᵥ y
-  left_inv x := by
-    dsimp only
-    rw [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul M hdet, Matrix.one_mulVec]
-  right_inv y := by
-    dsimp only
-    rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv M hdet, Matrix.one_mulVec]
-
 /-- When `IsUnit M.det` and `M⁻¹ i j₀ ≠ 0`, the joint law of `(puncture j₀ (M *ᵥ x), x i)` under
 uniform `x : Fin s → F` is exact `PMF.uniformOfFintype`. -/
 theorem map_puncture_coord_eq_uniform {F : Type*} [Field F] [Fintype F] {s : ℕ}
@@ -364,63 +358,61 @@ theorem map_puncture_coord_eq_uniform {F : Type*} [Field F] [Fintype F] {s : ℕ
       PMF.uniformOfFintype (({j : Fin s // j ≠ j₀} → F) × F) :=
   uniformOfFintype_map_equiv (punctureCoordEquiv hdet hinv)
 
-/-- **Stinson's coordinate `1`-AONT criterion**: for an invertible `s × s` matrix `M` over a finite
-field `F`, input coordinate `x i` is uniform and independent of the `s - 1` outputs omitting `j₀`
-if and only if `M⁻¹ i j₀ ≠ 0`. -/
+/-- Intermediate exact-`PMF` coordinate `1`-AONT criterion: for an invertible `s × s` matrix `M`
+over a finite field `F`, input coordinate `x i` is uniform and independent of the `s - 1` outputs
+omitting `j₀` if and only if `M⁻¹ i j₀ ≠ 0`. -/
 theorem indepUniform_puncture_coord_iff {F : Type*} [Field F] [Fintype F] {s : ℕ}
     {M : Matrix (Fin s) (Fin s) F} (hdet : IsUnit M.det) (i j₀ : Fin s) :
     IndepUniform (PMF.uniformOfFintype (Fin s → F))
       (fun x => puncture j₀ (M *ᵥ x)) (fun x => x i) ↔ M⁻¹ i j₀ ≠ 0 := by
   constructor
   · intro hind hzero
-    have hev := congrArg (fun p => p (0, (1 : F))) hind.map_pair_eq
-    have hlhs : (PMF.uniformOfFintype (Fin s → F)).map
-        (fun x => (puncture j₀ (M *ᵥ x), x i)) (0, (1 : F)) = 0 := by
-      rw [PMF.map_apply, tsum_eq_zero_iff]
-      intro x
-      by_cases hx : (0, (1 : F)) = (puncture j₀ (M *ᵥ x), x i)
-      · obtain ⟨hp, hxi⟩ := Prod.mk.inj hx
-        have hrec := recoverCoord_puncture_eq (Matrix.nonsing_inv_mul M hdet) hzero x
-        simp only [← hp, recoverCoord, Pi.zero_apply, mul_zero, Finset.sum_const_zero] at hrec
-        exact absurd (hrec.trans hxi.symm) zero_ne_one
-      · simp only [hx, ↓reduceIte]
     have hmem : ((0 : {j : Fin s // j ≠ j₀} → F), (1 : F)) ∈
-        (((PMF.uniformOfFintype (Fin s → F)).map (fun x => puncture j₀ (M *ᵥ x))).bind
-          (fun v => (PMF.uniformOfFintype F).map (v, ·))).support := by
-      rw [PMF.mem_support_bind_iff]
+        (PMF.map (fun x => (puncture j₀ (M *ᵥ x), x i))
+          (PMF.uniformOfFintype (Fin s → F))).support := by
+      rw [hind.map_pair_eq, PMF.mem_support_bind_iff]
       refine ⟨0, ?_, ?_⟩
       · rw [PMF.mem_support_map_iff]
         exact ⟨0, PMF.mem_support_uniformOfFintype 0, by funext j; simp [puncture]⟩
       · rw [PMF.mem_support_map_iff]
         exact ⟨1, PMF.mem_support_uniformOfFintype 1, rfl⟩
-    exact hmem (hev.symm.trans hlhs)
+    rw [PMF.mem_support_map_iff] at hmem
+    obtain ⟨x, _, hx⟩ := hmem
+    obtain ⟨hp, hxi⟩ := Prod.mk.inj hx
+    have hrec := recoverCoord_puncture_eq (Matrix.nonsing_inv_mul M hdet) hzero x
+    simp only [hp, recoverCoord, Pi.zero_apply, mul_zero, Finset.sum_const_zero] at hrec
+    exact zero_ne_one (hrec.trans hxi)
   · intro hinv
     refine ⟨?_⟩
     have hmarg : (PMF.uniformOfFintype (Fin s → F)).map (fun x => puncture j₀ (M *ᵥ x)) =
         PMF.uniformOfFintype ({j : Fin s // j ≠ j₀} → F) := by
-      have hcomp : (fun x => puncture j₀ (M *ᵥ x)) =
-          (fun y : Fin s → F => y ∘ Subtype.val) ∘ mulVecEquiv hdet := rfl
-      rw [hcomp, ← PMF.map_comp, uniformOfFintype_map_equiv (mulVecEquiv hdet),
-        uniformOfFintype_map_comp Subtype.val_injective]
+      rw [← uniformOfFintype_prod_map_fst (α := {j : Fin s // j ≠ j₀} → F) (β := F),
+        ← map_puncture_coord_eq_uniform hdet hinv, PMF.map_comp]
+      rfl
     rw [map_puncture_coord_eq_uniform hdet hinv, hmarg, uniformOfFintype_prod]
 
-/-- **Stinson's linear `1`-AONT theorem**: an invertible `s × s` matrix `M` over a finite field `F`
-is a linear `1`-AONT if and only if every entry of `M⁻¹` is nonzero. -/
+/-- Intermediate exact-`PMF` characterization of `IsLinearOneAONT`: an `s × s` matrix `M` over a
+finite field `F` is an invertible linear `1`-AONT if and only if `IsUnit M.det` and every entry
+of `M⁻¹` is nonzero. -/
 theorem isLinearOneAONT_iff {F : Type*} [Field F] [Fintype F] {s : ℕ}
-    {M : Matrix (Fin s) (Fin s) F} (hdet : IsUnit M.det) :
-    IsLinearOneAONT M ↔ ∀ i j₀ : Fin s, M⁻¹ i j₀ ≠ 0 := by
-  simp only [IsLinearOneAONT, indepUniform_puncture_coord_iff hdet]
+    (M : Matrix (Fin s) (Fin s) F) :
+    IsLinearOneAONT M ↔ IsUnit M.det ∧ ∀ i j₀ : Fin s, M⁻¹ i j₀ ≠ 0 := by
+  constructor
+  · rintro ⟨hdet, hind⟩
+    exact ⟨hdet, fun i j₀ => (indepUniform_puncture_coord_iff hdet i j₀).mp (hind i j₀)⟩
+  · rintro ⟨hdet, hnz⟩
+    exact ⟨hdet, fun i j₀ => (indepUniform_puncture_coord_iff hdet i j₀).mpr (hnz i j₀)⟩
 
 end LinearOneAONT
 
-section StinsonFamily
+section OffDiagOnesFamily
 
-/-- Stinson's `s × s` matrix `J - I`, with `0` on the diagonal and `1` off the diagonal. -/
-@[expose] def stinsonMatrix (F : Type*) [Ring F] (s : ℕ) : Matrix (Fin s) (Fin s) F :=
+/-- Standard `s × s` matrix `J - I`, with `0` on the diagonal and `1` off the diagonal. -/
+@[expose] def offDiagOnes (F : Type*) [Ring F] (s : ℕ) : Matrix (Fin s) (Fin s) F :=
   Matrix.of (fun _ _ => (1 : F)) - 1
 
-/-- Explicit inverse `((s : F) - 1)⁻¹ • J - I` of `stinsonMatrix F s` when `(s : F) - 1 ≠ 0`. -/
-@[expose] def stinsonInv (F : Type*) [Field F] (s : ℕ) : Matrix (Fin s) (Fin s) F :=
+/-- Explicit inverse `((s : F) - 1)⁻¹ • J - I` of `offDiagOnes F s` when `(s : F) - 1 ≠ 0`. -/
+@[expose] def offDiagOnesInv (F : Type*) [Field F] (s : ℕ) : Matrix (Fin s) (Fin s) F :=
   ((s : F) - 1)⁻¹ • Matrix.of (fun _ _ => (1 : F)) - 1
 
 private theorem allOnes_mul_allOnes (F : Type*) [Semiring F] (s : ℕ) :
@@ -430,11 +422,11 @@ private theorem allOnes_mul_allOnes (F : Type*) [Semiring F] (s : ℕ) :
   simp only [Matrix.mul_apply, Matrix.of_apply, mul_one, Finset.sum_const, Finset.card_univ,
     Fintype.card_fin, nsmul_eq_mul, Matrix.smul_apply, smul_eq_mul]
 
-/-- Left inverse identity `stinsonInv F s * stinsonMatrix F s = 1` whenever `(s : F) - 1 ≠ 0`. -/
-theorem stinsonInv_mul_stinsonMatrix {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
-    stinsonInv F s * stinsonMatrix F s = 1 := by
-  rw [stinsonInv, stinsonMatrix, sub_mul, mul_sub, mul_sub, Matrix.smul_mul, allOnes_mul_allOnes,
-    smul_smul, Matrix.mul_one, Matrix.one_mul, Matrix.one_mul]
+/-- Left inverse identity `offDiagOnesInv F s * offDiagOnes F s = 1` whenever `(s : F) - 1 ≠ 0`. -/
+theorem offDiagOnesInv_mul_offDiagOnes {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
+    offDiagOnesInv F s * offDiagOnes F s = 1 := by
+  rw [offDiagOnesInv, offDiagOnes, sub_mul, mul_sub, mul_sub, Matrix.smul_mul,
+    allOnes_mul_allOnes, smul_smul, Matrix.mul_one, Matrix.one_mul, Matrix.one_mul]
   ext i j
   simp only [Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul, mul_one]
   have hcoeff : ((s : F) - 1)⁻¹ * (s : F) - ((s : F) - 1)⁻¹ - 1 = 0 := by
@@ -447,58 +439,61 @@ theorem stinsonInv_mul_stinsonMatrix {F : Type*} [Field F] {s : ℕ} (hs1 : (s :
           (1 : Matrix (Fin s) (Fin s) F) i j := by ring
     _ = (1 : Matrix (Fin s) (Fin s) F) i j := by rw [hcoeff, zero_add]
 
-/-- Right inverse identity `stinsonMatrix F s * stinsonInv F s = 1` whenever `(s : F) - 1 ≠ 0`. -/
-theorem stinsonMatrix_mul_stinsonInv {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
-    stinsonMatrix F s * stinsonInv F s = 1 := by
-  have hcomm : stinsonMatrix F s * stinsonInv F s = stinsonInv F s * stinsonMatrix F s := by
-    simp only [stinsonMatrix, stinsonInv, sub_mul, mul_sub, Matrix.mul_smul, Matrix.smul_mul,
-      Matrix.mul_one, Matrix.one_mul]
-    abel
-  exact hcomm.trans (stinsonInv_mul_stinsonMatrix hs1)
+/-- Right inverse identity `offDiagOnes F s * offDiagOnesInv F s = 1` whenever `(s : F) - 1 ≠ 0`. -/
+theorem offDiagOnes_mul_offDiagOnesInv {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
+    offDiagOnes F s * offDiagOnesInv F s = 1 :=
+  mul_eq_one_comm.mp (offDiagOnesInv_mul_offDiagOnes hs1)
 
-/-- `stinsonMatrix F s` is invertible whenever `(s : F) - 1 ≠ 0`. -/
-theorem isUnit_det_stinsonMatrix {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
-    IsUnit (stinsonMatrix F s).det :=
-  Matrix.isUnit_det_of_left_inverse (stinsonInv_mul_stinsonMatrix hs1)
+/-- `offDiagOnes F s` is invertible whenever `(s : F) - 1 ≠ 0`. -/
+theorem isUnit_det_offDiagOnes {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
+    IsUnit (offDiagOnes F s).det :=
+  Matrix.isUnit_det_of_left_inverse (offDiagOnesInv_mul_offDiagOnes hs1)
 
-/-- The matrix inverse `(stinsonMatrix F s)⁻¹` equals `stinsonInv F s` when `(s : F) - 1 ≠ 0`. -/
-theorem stinsonMatrix_inv_eq {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
-    (stinsonMatrix F s)⁻¹ = stinsonInv F s :=
-  Matrix.inv_eq_right_inv (stinsonMatrix_mul_stinsonInv hs1)
+/-- The matrix inverse `(offDiagOnes F s)⁻¹` equals `offDiagOnesInv F s` when `(s : F) - 1 ≠ 0`. -/
+theorem offDiagOnes_inv_eq {F : Type*} [Field F] {s : ℕ} (hs1 : (s : F) - 1 ≠ 0) :
+    (offDiagOnes F s)⁻¹ = offDiagOnesInv F s :=
+  Matrix.inv_eq_right_inv (offDiagOnes_mul_offDiagOnesInv hs1)
 
-/-- Exact `1`-AONT characterization for Stinson's `(J - I)` family: for `0 < s` and
-`(s : F) - 1 ≠ 0`, `stinsonMatrix F s` is a linear `1`-AONT if and only if `(s : F) - 2 ≠ 0`. -/
-theorem isLinearOneAONT_stinsonMatrix_iff {F : Type*} [Field F] [Fintype F] {s : ℕ}
-    (hs : 0 < s) (hs1 : (s : F) - 1 ≠ 0) :
-    IsLinearOneAONT (stinsonMatrix F s) ↔ (s : F) - 2 ≠ 0 := by
+/-- Exact `1`-AONT characterization for the `J - I` matrix family: for `0 < s`,
+`offDiagOnes F s` satisfies `IsLinearOneAONT` if and only if `(s : F) - 1 ≠ 0` and
+`(s : F) - 2 ≠ 0`. -/
+theorem isLinearOneAONT_offDiagOnes_iff {F : Type*} [Field F] [Fintype F] {s : ℕ} (hs : 0 < s) :
+    IsLinearOneAONT (offDiagOnes F s) ↔ (s : F) - 1 ≠ 0 ∧ (s : F) - 2 ≠ 0 := by
   have hdiag : ((s : F) - 1)⁻¹ - 1 ≠ 0 ↔ (s : F) - 2 ≠ 0 := by
-    have hmul : ((s : F) - 1) * (((s : F) - 1)⁻¹ - 1) = -((s : F) - 2) := by
-      rw [mul_sub, mul_inv_cancel₀ hs1, mul_one]
-      ring
-    constructor
-    · intro h h2
-      have hz := mul_ne_zero hs1 h
-      rw [hmul, h2, neg_zero] at hz
-      exact hz rfl
-    · intro h2 h
-      rw [h, mul_zero] at hmul
-      exact h2 (neg_eq_zero.mp hmul.symm)
-  rw [isLinearOneAONT_iff (isUnit_det_stinsonMatrix hs1), stinsonMatrix_inv_eq hs1]
+    refine not_congr ?_
+    rw [sub_eq_zero, inv_eq_one, ← sub_eq_zero (a := (s : F) - 1) (b := 1)]
+    have hsub : (s : F) - 1 - 1 = (s : F) - 2 := by ring
+    rw [hsub]
   constructor
-  · intro hall
+  · intro h
+    have ⟨hdet, _⟩ := h
+    have hs1 : (s : F) - 1 ≠ 0 := by
+      intro h1
+      have hmul0 : offDiagOnes F s *ᵥ (fun _ => (1 : F)) = 0 := by
+        rw [offDiagOnes, Matrix.sub_mulVec, Matrix.one_mulVec]
+        ext i
+        simp only [Matrix.mulVec, dotProduct, Matrix.of_apply, mul_one, Finset.sum_const,
+          Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Pi.zero_apply, Pi.sub_apply]
+        simpa using h1
+      have hzero := Matrix.eq_zero_of_mulVec_eq_zero hdet.ne_zero hmul0
+      exact one_ne_zero (congrFun hzero ⟨0, hs⟩)
+    obtain ⟨_, hall⟩ := (isLinearOneAONT_iff (offDiagOnes F s)).mp h
     have h0 := hall ⟨0, hs⟩ ⟨0, hs⟩
-    simp only [stinsonInv, Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul,
+    rw [offDiagOnes_inv_eq hs1] at h0
+    simp only [offDiagOnesInv, Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul,
       mul_one, Matrix.one_apply_eq] at h0
-    exact hdiag.mp h0
-  · intro h2 i j
+    exact ⟨hs1, hdiag.mp h0⟩
+  · rintro ⟨hs1, hs2⟩
+    rw [isLinearOneAONT_iff (offDiagOnes F s), offDiagOnes_inv_eq hs1]
+    refine ⟨isUnit_det_offDiagOnes hs1, fun i j => ?_⟩
     by_cases hij : i = j
     · subst hij
-      simpa only [stinsonInv, Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul,
-        mul_one, Matrix.one_apply_eq] using hdiag.mpr h2
-    · simpa only [stinsonInv, Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul,
+      simpa only [offDiagOnesInv, Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul,
+        mul_one, Matrix.one_apply_eq] using hdiag.mpr hs2
+    · simpa only [offDiagOnesInv, Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul,
         mul_one, Matrix.one_apply_ne hij, sub_zero] using inv_ne_zero hs1
 
-end StinsonFamily
+end OffDiagOnesFamily
 
 section VandermondeFamily
 
