@@ -200,9 +200,9 @@ theorem ModLeveledGameParameters.replayCost_congr_of_replies
 /-- Every allocated key seed occurs as the first call on a full game tape. The key-size
 bounds can therefore be recovered from the transcript bounds alone. -/
 theorem ModLeveledGameParameters.key_bounds_of_outputs
-    {i D C qK qE qCh qGu K L V : ℕ → ℕ}
+    {i D C qK qE qCh qGu K L V : ℕ → ℕ} {world : Bool}
     (h : ∀ a : ModLeveledAllocatedTape i D C qK qE qCh qGu,
-      ∀ c ∈ replayCalls evalK evalE evalCh false (ModLeveledAllocatedTape.toReplay a),
+      ∀ c ∈ replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a),
         GameCall.outputBound evalK evalE evalCh (K a.n) (C a.n) (L a.n) (V a.n) c)
     (n : ℕ) (seed : List Bool) (hlen : seed.length = qK n) :
     (evalK n seed).1.length ≤ K n ∧ (evalK n seed).2.length ≤ C n := by
@@ -213,7 +213,7 @@ theorem ModLeveledGameParameters.key_bounds_of_outputs
     ⟨n, tape, by simp [tape, sampleInput, modLeveledGameCoinBudget, tail, hlen]⟩
   have ht : tape.take (qK n) = seed := by simp [tape, ← hlen]
   have hk : GameCall.key (n, tape.take (qK n)) ∈
-      replayCalls evalK evalE evalCh false (ModLeveledAllocatedTape.toReplay a) :=
+      replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a) :=
     List.mem_cons_self
   exact h a _ (ht ▸ hk)
 

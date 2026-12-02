@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
-public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingLaw
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingGame
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.AllocatedMachine
 
 /-! # Finite machines for the modular leveled game at its component clocks
@@ -149,7 +149,8 @@ theorem exists_modLeveledGameMachine_of_bounded_domains :
     i D C qK qE qCh qGu world n (K n) (keyLaw n) h.keys h.encrypt h.choose (guessLaw n)
 
 /-- A single paid preparer and two finite replay machines realize the original modular game
-at native time and workspace ceilings over the actual callback arguments of either world.
+at native time and workspace ceilings over actual callback arguments in each world. Its
+component sampler identities and output-size bounds also concern only reached calls.
 The workspace claim covers every prefix of preparation, sampling and replay. -/
 theorem exists_modLeveledGameMachine_of_component_clocks :
     ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧
@@ -176,12 +177,14 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
       ∀ call ∈ replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a),
       GameCall.outputBound evalK evalE evalCh (K a.n) (C a.n) (L a.n) (V a.n) call) →
     (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
-      ∀ call ∈ replayCalls evalK evalE evalCh world (prepare (m a.n) (qCh a.n) (qGu a.n), a.tape),
+      ∀ call ∈ replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a),
       GameCall.charge TK TE TC TG call ≤
         GameCall.ceiling (tK a.n) (tE a.n) (tCh a.n) (tGu a.n) call ∧
       GameCall.charge SK SE SC SG call ≤
         GameCall.ceiling (sK a.n) (sE a.n) (sCh a.n) (sGu a.n) call) →
-    (∀ call, GameCall.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu call) →
+    (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
+      ∀ call ∈ replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a),
+      GameCall.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu call) →
     ∃ (cp kp : ℕ) (P : Type) (_ : Finite P) (preparer : MultiTapeTM kp Bool P),
       (∀ n, preparer.ComputesInTimeAndSpace (encUnary n)
         (encModLeveledSamplerInput (sampleInput i D C qK qE qCh qGu n))
@@ -213,15 +216,8 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
     outputs clocks
   apply exists_paid_of_run prep hr
   intro world n
-  have keyLaw := sampler (.key (n, []))
-  have keySize := key_bounds_of_outputs evalK (outputs false) n
-  apply eval_game_eq_map_of_sampler_laws E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu
-    world n keyLaw _ (fun pk b => sampler (.encrypt ((n, pk, b), [])))
-    (fun artifact => sampler (.choose ((n, encPublicKey artifact), [])))
-    (fun state ct => sampler (.guess ((n, state, ct), [])))
-  intro k hk
-  rw [show ProbComp.eval (E.keyGen n) = _ from keyLaw] at hk
-  obtain ⟨seed, hs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk
-  exact (keySize seed (BitString.mem_support_uniformList_iff.mp hs)).2
+  apply eval_game_eq_map_of_participating E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu
+    world n (fun seed hs => (key_bounds_of_outputs evalK (outputs world) n seed hs).2)
+  exact fun tape ht => sampler world ⟨n, tape, ht⟩
 
 end Cslib.Crypto.Homomorphic.Leveled

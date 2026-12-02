@@ -3664,6 +3664,7 @@ public import CslibFrontier.Computability.MCSP.MultiNPHard.Window
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.CompilePolyTime
 public import CslibFrontier.Logics.FirstOrder.Raw.Levels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingGame
 public import CslibFrontier.Probability.PMF.UniformExtend
 public import CslibFrontier.Algorithms.Lean.StableMatching.RothImpossibility
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Cascade

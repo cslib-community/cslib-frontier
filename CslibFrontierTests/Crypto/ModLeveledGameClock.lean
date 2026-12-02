@@ -174,7 +174,19 @@ private def alternateScheme (extra : List Bool) : Scheme :=
   { scheme with encrypt := fun n pk b => pure (alternateEncrypt extra (n, pk, b) []) }
 
 private def alternateAdversary (extra : List Bool) : Encryption.Adversary :=
-  { adv with choose := fun n pk => pure (alternateChoose extra (n, pk) []) }
+  { choose := fun n pk => pure (alternateChoose extra (n, pk) [])
+    guess := fun n state ct => pure (if ct.headD true then !(guess (n, state, ct) [])
+      else guess (n, state, ct) []) }
+
+-- The original guess deliberately disagrees with its fair evaluator on the absent tag.
+example (n : ℕ) (extra : List Bool) :
+    ¬ GameCall.samplerLaw (alternateScheme extra) (alternateAdversary extra) key
+      (alternateEncrypt extra) (alternateChoose extra) guess emptyBudget emptyBudget
+      emptyBudget emptyBudget (.guess ((n, [], [true]), [])) := by
+  intro h
+  have atTrue := congrArg (fun μ : PMF Bool => μ true) h
+  simp [alternateAdversary, emptyBudget, BitString.uniformList_zero, guess, PMF.pure_apply]
+    at atTrue
 
 private theorem alternateEncP (extra : List Bool) :
     ComputableInPolyTime (fun x => alternateEncrypt extra x.1 x.2) encBitEncryptionSeed
@@ -210,6 +222,18 @@ private theorem zeroTrace (extra : List Bool) (n : ℕ) (world : Bool) :
       [.key (n, []), .choose ((n, saved), []), .encrypt ((n, [false], world), []),
         .guess ((n, [], [false, world]), [])] := by
   cases world <;> rfl
+
+private theorem zeroTrace_allocated (extra : List Bool) (world : Bool)
+    (a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget
+      emptyBudget emptyBudget) :
+    replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+      (ModLeveledAllocatedTape.toReplay a) =
+      [.key (a.n, []), .choose ((a.n, saved), []), .encrypt ((a.n, [false], world), []),
+        .guess ((a.n, [], [false, world]), [])] := by
+  have hz : a.tape.length = 0 := a.length_eq
+  change replayCalls _ _ _ _ (prepare _ _ _, a.tape) = _
+  rw [List.length_eq_zero_iff.mp hz]
+  exact zeroTrace extra a.n world
 
 private def rowClock {α : Type} (enc : α ↪ List Bool) (d : ℕ) (v : α) : ℕ :=
   ((enc v).length + 1)^d
@@ -273,11 +297,21 @@ example (extra : List Bool) :
     simp only [List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl | rfl <;>
       first | exact ⟨le_rfl, le_rfl⟩ | exact le_rfl | trivial
-  have sampler (c : GameCall) : GameCall.samplerLaw (alternateScheme extra)
-      (alternateAdversary extra) key (alternateEncrypt extra) (alternateChoose extra) guess
-      emptyBudget emptyBudget emptyBudget emptyBudget c := by
-    cases c <;> simp [GameCall.samplerLaw, alternateScheme, alternateAdversary,
-      scheme, adv, emptyBudget, BitString.uniformList_zero]
+  have sampler (world : Bool) (a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
+      emptyBudget emptyBudget emptyBudget emptyBudget) (c : GameCall)
+      (h : c ∈ replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+        (ModLeveledAllocatedTape.toReplay a)) :
+      GameCall.samplerLaw (alternateScheme extra) (alternateAdversary extra) key
+        (alternateEncrypt extra) (alternateChoose extra) guess emptyBudget emptyBudget
+        emptyBudget emptyBudget c := by
+    have hz : a.tape.length = 0 := a.length_eq
+    change c ∈ replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+      (prepare ⟨a.n, 0, 0, 0, 0, 0⟩ 0 0, a.tape) at h
+    rw [List.length_eq_zero_iff.mp hz, zeroTrace] at h
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl <;>
+      simp [GameCall.samplerLaw, alternateScheme, alternateAdversary, scheme, emptyBudget,
+        BitString.uniformList_zero]
   have clocks (world : Bool) (a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
       emptyBudget emptyBudget emptyBudget emptyBudget) (call : GameCall)
       (h : call ∈ replayCalls key (alternateEncrypt extra) (alternateChoose extra) world

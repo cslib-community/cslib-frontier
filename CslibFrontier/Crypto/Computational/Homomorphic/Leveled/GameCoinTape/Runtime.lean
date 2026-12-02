@@ -232,7 +232,7 @@ private theorem exists_bounded_model (m : ModLeveledPrimitiveParameters) (qCh K 
     | choose a => exact Prod.ext rfl (List.take_of_length_le h).symm
 
 /-- Native time and independent workspace of the original modular game. At each allocated tape
-the scalar ceilings need only hold on the actual component inputs of that execution. The
+the output lengths and component resource ceilings need only hold on its executed calls. The
 preprocessing polynomial precedes all callbacks, resource functions and adversary bounds. -/
 theorem exists_modLeveledGame_replay_bound :
     ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧
@@ -257,7 +257,7 @@ theorem exists_modLeveledGame_replay_bound :
       ∀ call ∈ replayCalls evalK evalE evalCh world (toReplay a),
       GameCall.outputBound evalK evalE evalCh (K a.n) (C a.n) (L a.n) (V a.n) call) →
     (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
-      ∀ call ∈ replayCalls evalK evalE evalCh world (prepare (m a.n) (qCh a.n) (qGu a.n), a.tape),
+      ∀ call ∈ replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a),
       GameCall.charge TK TE TC TG call ≤
         GameCall.ceiling (tK a.n) (tE a.n) (tCh a.n) (tGu a.n) call ∧
       GameCall.charge SK SE SC SG call ≤
@@ -290,7 +290,7 @@ theorem exists_modLeveledGame_replay_bound :
     let capped := fun c => min (original c) (GameCall.ceiling k e ch gu c)
     have same := replayCost_congr_of_mem evalK evalE evalCh (r := original) (s := capped)
       P Q R U W time world (toReplay a) (fun c h => (Nat.min_eq_left (hc c h)).symm)
-    have keySize := key_bounds_of_outputs evalK (outputs false) a.n
+    have keySize := key_bounds_of_outputs evalK (outputs world) a.n
     obtain ⟨E, adv, enc, choose, keyLaw, laws, replies⟩ :=
       exists_bounded_model (m a.n) (qCh a.n) (K a.n) (L a.n) (V a.n) evalK evalE evalCh keySize
     have observed := replayCost_congr_of_replies evalK P Q R U W time world (toReplay a) capped
