@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBo
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.GCongr
@@ -64,35 +64,6 @@ namespace Cslib.Complexity.AlgorithmsToLowerBounds
 
 open Cslib Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
   Cslib.Logic.PL Filter
-
-/-- **The envelope.** For polynomially bounded `p` and `B`, and constants `c0, e, k`, eventually
-`p n + (c0 * (2 ^ ((n + 1) / 4 + 1) * (B n + 1) ^ e) + c0) ≤ 2 ^ n / (n + 1) ^ k`. -/
-private theorem eventually_envelope_le {p B : ℕ → ℕ} (hp : PolynomiallyBounded p)
-    (hB : PolynomiallyBounded B) (c0 e k : ℕ) :
-    ∀ᶠ n : ℕ in atTop,
-      p n + (c0 * (2 ^ ((n + 1) / 4 + 1) * (B n + 1) ^ e) + c0) ≤ 2 ^ n / (n + 1) ^ k := by
-  have hr : PolynomiallyBounded fun n => (p n + c0 + 2 * c0 * (B n + 1) ^ e) * (n + 1) ^ k := by
-    fun_prop
-  obtain ⟨P, d, hP⟩ := polynomiallyBounded_iff_le.1 hr
-  filter_upwards [Nat.eventually_mul_add_one_pow_le_pow_div (P + 1) d 2 (b := 2) one_lt_two
-    (by norm_num)] with n hn
-  rw [Nat.le_div_iff_mul_le (Nat.pow_pos (Nat.succ_pos n))]
-  have h2 : 0 < 2 ^ ((n + 1) / 4) := Nat.two_pow_pos _
-  have e1 : p n * (n + 1) ^ k ≤ 2 ^ ((n + 1) / 4) * (p n * (n + 1) ^ k) :=
-    Nat.le_mul_of_pos_left _ h2
-  have e2 : c0 * (n + 1) ^ k ≤ 2 ^ ((n + 1) / 4) * (c0 * (n + 1) ^ k) :=
-    Nat.le_mul_of_pos_left _ h2
-  calc (p n + (c0 * (2 ^ ((n + 1) / 4 + 1) * (B n + 1) ^ e) + c0)) * (n + 1) ^ k
-      ≤ 2 ^ ((n + 1) / 4) *
-          ((p n + c0 + 2 * c0 * (B n + 1) ^ e) * (n + 1) ^ k) := by
-        rw [pow_succ]
-        nlinarith [e1, e2]
-    _ ≤ 2 ^ ((n + 1) / 4) * 2 ^ (n / 2) := by
-        gcongr
-        exact (hP n).trans (hn.trans' (Nat.mul_le_mul_right _ (Nat.le_succ P)))
-    _ ≤ 2 ^ n := by
-        rw [← pow_add]
-        exact Nat.pow_le_pow_right (by norm_num) (by omega)
 
 /-- **A total decider with time in the number of gates.** For every `δ > 0` one machine decides
 `CircuitSAT` on every circuit, within time `c * (2 ^ (δ * size) * (|enc| + 1) ^ e) + c`. -/
@@ -228,9 +199,16 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
     hq hr hs R.decoder_polyTime hsatO hspec ht
   rw [hHeq] at hNTIME
   refine NTIME_mono_of_eventually_le ?_ hNTIME
-  filter_upwards [eventually_envelope_le hp hBenc c0 e k] with n hn
+  have henv := PolynomiallyBounded.eventually_add_two_pow_half_mul_le_div_pow
+    (p := fun n => p n + c0) (q := fun n => c0 * (Benc n + 1) ^ e) (by fun_prop) (by fun_prop) k
+  filter_upwards [henv, eventually_ge_atTop 5] with n hn hlarge
   rw [ht_def]
-  exact hn
+  apply le_trans _ hn
+  have hpow : 2 ^ ((n + 1) / 4 + 1) ≤ 2 ^ (n / 2) :=
+    Nat.pow_le_pow_right (by decide) (by omega)
+  simpa only [Nat.add_assoc, Nat.add_left_comm, Nat.add_comm, Nat.mul_assoc, Nat.mul_left_comm,
+    Nat.mul_comm] using Nat.add_le_add_left (Nat.mul_le_mul_left (c0 * (Benc n + 1) ^ e) hpow)
+      (p n + c0)
 
 end LinearReduction
 

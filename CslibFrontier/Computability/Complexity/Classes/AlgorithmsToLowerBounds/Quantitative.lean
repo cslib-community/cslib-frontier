@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog.Budget
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -103,22 +103,6 @@ private theorem exists_witness_budget {H : Set (List Bool)} (R : LinearReduction
       nlinarith
     exact (Finset.le_sup (f := f) (Finset.mem_range.2 hmT)).trans (Nat.le_add_left _ _)
 
-private theorem eventually_half_exp_envelope {p E : ℕ → ℕ}
-    (hp : PolynomiallyBounded p) (hE : PolynomiallyBounded E) (e k : ℕ) :
-    ∀ᶠ n : ℕ in atTop, p n + 2 ^ (n / 2) * (E n + 1) ^ e ≤ 2 ^ n / (n + 1) ^ k := by
-  have hpoly : PolynomiallyBounded fun n => (p n + (E n + 1) ^ e) * (n + 1) ^ k := by
-    fun_prop
-  obtain ⟨C, a, hC⟩ := polynomiallyBounded_iff_le.1 hpoly
-  filter_upwards [Nat.eventually_mul_add_one_pow_le_pow_div C a 2 one_lt_two (by decide)] with n hn
-  rw [Nat.le_div_iff_mul_le (Nat.pow_pos (Nat.succ_pos n))]
-  have hpos := Nat.le_mul_of_pos_left (p n) (Nat.two_pow_pos (n / 2))
-  calc
-    _ ≤ 2 ^ (n / 2) * ((p n + (E n + 1) ^ e) * (n + 1) ^ k) := by
-      rw [← Nat.mul_assoc, Nat.mul_add]
-      exact Nat.mul_le_mul_right _ (Nat.add_le_add_right hpos _)
-    _ ≤ 2 ^ (n / 2) * 2 ^ (n / 2) := Nat.mul_le_mul_left _ ((hC n).trans hn)
-    _ ≤ 2 ^ n := by rw [← pow_add]; exact Nat.pow_le_pow_right (by decide) (by omega)
-
 private theorem witnessLanguage_frequently_hard {H : Set (List Bool)} (R : LinearReduction H)
     {k : ℕ} (hH : H ∉ NTIME encBits (fun n => 2 ^ n / (n + 1) ^ k)) :
     ∃ a : ℝ, 0 < a ∧ ∃ᶠ m : ℕ in atTop, a * (m * Real.sqrt (Real.logb 2 m)) <
@@ -182,7 +166,9 @@ private theorem witnessLanguage_frequently_hard {H : Set (List Bool)} (R : Linea
     R.addressBits_polyTime R.variableBits_polyTime hs R.decoder_polyTime hdec hspec ht
   rw [heq] at hmem
   apply hH (NTIME_mono_of_eventually_le _ hmem)
-  filter_upwards [eventually_ge_atTop N, eventually_half_exp_envelope hp hE e k] with n hn hbound
+  have henv := hp.eventually_add_two_pow_half_mul_le_div_pow
+    (q := fun n => (E n + 1) ^ e) (by fun_prop) k
+  filter_upwards [eventually_ge_atTop N, henv] with n hn hbound
   simpa only [t, max_eq_left hn] using hbound
 
 end Cslib.Complexity.AlgorithmsToLowerBounds

@@ -92,7 +92,7 @@ theorem exists_polynomiallyBounded_length_encCircuit (m : ℕ) {q g : ℕ → �
   refine ⟨fun n => 2 * q n + 1 +
     (2 * g n * (23 + 8 * (q n + g n)) + 1 + m * (2 * (q n + g n) + 1)), by fun_prop, ?_⟩
   intro n c hq' hg'
-  rw [encCircuit_apply, length_encPair]
+  rw [encCircuit_apply, length_encProd]
   simp only [encUnary_apply, List.length_replicate]
   exact (Nat.add_le_add_left (length_encCode_le c.2) _).trans (by gcongr)
 
