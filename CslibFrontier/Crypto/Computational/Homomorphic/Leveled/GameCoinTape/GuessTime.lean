@@ -156,6 +156,104 @@ theorem encryptionMax_le_iff {F : (ℕ × List Bool × Bool) × List Bool → �
 @[expose] def keyWidth (j : ModLinkGuessJob) : ℕ :=
   listMax (fun k => k.2.length) (keys (Scheme.linkStateDecoder.decode j.saved))
 
+open Probability
+
+/-- On either supported encrypted-link world the reconstructed keys are bounded by genuine
+key-generation support. The selected secret bit bounds the split traversal. -/
+theorem supported_link_context (E : Scheme) (coins depth capacity : ℕ → ℕ)
+    (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
+    (j : ModLinkGuessJob) (pkBound : ℕ) (target : List Bool × List Bool)
+    (choice : (Bool × Bool) × List Bool)
+    (hsaved : j.saved = choice.2)
+    (hchoice : choice ∈ (ProbComp.eval ((E.modLinkAdversary coins depth capacity test).choose
+      j.primitive.n target.1)).support)
+    (htarget : target ∈ (ProbComp.eval (E.keyGen j.primitive.n)).support)
+    (hkeys : ∀ key ∈ (ProbComp.eval (E.keyGen j.primitive.n)).support,
+      key.1.length ≤ pkBound ∧ key.2.length ≤ capacity j.primitive.n)
+    (henabled : (Scheme.linkStateDecoder.decode j.saved).1 = true) :
+    let ctx := Scheme.linkStateDecoder.decode j.saved
+    let D := depth j.primitive.n
+    let C := capacity j.primitive.n
+    ctx.2.1.length + ctx.2.2.2.2.1.length + 1 = D ∧
+      ctx.2.2.2.2.2 < ctx.2.2.1.2.length ∧
+      j.saved.length ≤ Scheme.linkStateLengthBound D C pkBound ∧
+      (∀ k ∈ keys ctx, k.1.length ≤ pkBound ∧ k.2.length ≤ C) ∧
+      j.keyWidth ≤ C ∧ countBound ctx j.keyWidth ≤ 8 * (D * C + 1) := by
+  rcases E.modLinkAdversary_choose_support coins depth capacity test j.primitive.n target.1
+      choice hchoice with rfl | ⟨before, pred, after, cut, hlen, hknown, hcap, hcut, rfl⟩
+  · simp [hsaved, Scheme.rejectLinkChoice] at henabled
+  simp only [hsaved, Scheme.linkStateDecoder_decode_active]
+  have known k (hk : k ∈ before ++ pred :: after) := hkeys k (hknown k hk)
+  have hpred := known pred (by simp)
+  have bound (k) (hk : k ∈ keys (true, before, pred, target.1, after, cut)) :
+      k.1.length ≤ pkBound ∧ k.2.length ≤ capacity j.primitive.n := by
+    simp only [keys, List.mem_append, List.mem_cons] at hk
+    rcases hk with h | rfl | rfl | h
+    · exact known _ (by simp [h])
+    · exact hpred
+    · exact ⟨(hkeys _ htarget).1, by simpa [replacement] using hpred.2⟩
+    · exact known _ (by simp [h])
+  have hw : j.keyWidth ≤ capacity j.primitive.n := by
+    unfold keyWidth
+    rw [hsaved]
+    simp only [Scheme.linkStateDecoder_decode_active]
+    exact listMax_le fun k hk => (bound k hk).2
+  refine ⟨hlen, hcut, Scheme.length_activeLinkState_le _ _ _ _ _ _ _ _ hlen.le
+    (fun k hk => known k (by simp [hk])) hpred (hkeys _ htarget).1
+    (fun k hk => known k (by simp [hk])) hcap.le, bound, hw, ?_⟩
+  have hd : 1 ≤ depth j.primitive.n := by omega
+  have hc : 1 ≤ capacity j.primitive.n := by omega
+  have hprod := Nat.mul_le_mul (show before.length + after.length + 2 ≤ depth j.primitive.n + 1
+    by omega) (Nat.succ_le_succ hw)
+  have hdc := Nat.mul_le_mul_left (depth j.primitive.n) hc
+  have hcd := Nat.mul_le_mul_right (capacity j.primitive.n) hd
+  simp only [countBound, List.length_drop]
+  nlinarith only [hprod, hdc, hcd, hcap, hpred.2, Nat.sub_le pred.2.length (cut + 1)]
+
+/-- On the exact splice prefix the replayed artifact comes from the actual splice distribution.
+In particular both its encoding and its first public key satisfy the bounds required by the
+two adaptive callback stages. -/
+theorem artifact_size_of_exact_seed (E : Scheme)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (j : ModLinkGuessJob) (pkBound ctBound : ℕ)
+    (hkeys : ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved),
+      k.1.length ≤ pkBound ∧ k.2.length ≤ j.primitive.capacity)
+    (hcut : (Scheme.linkStateDecoder.decode j.saved).2.2.2.2.2 <
+      (Scheme.linkStateDecoder.decode j.saved).2.2.1.2.length)
+    (hdepth : (Scheme.linkStateDecoder.decode j.saved).2.1.length +
+      (Scheme.linkStateDecoder.decode j.saved).2.2.2.2.1.length + 1 = j.primitive.depth)
+    (hcipher : j.challenge.length ≤ ctBound)
+    (hseed : j.seed.length = (j.primitive.depth * j.primitive.capacity - 1) * j.primitive.encCoins)
+    (hencrypt : ∀ pk, pk.length ≤ pkBound → ∀ bit,
+      ProbComp.eval (E.encrypt j.primitive.n pk bit) =
+        (BitString.uniformList j.primitive.encCoins).map (evalE (j.primitive.n, pk, bit)) ∧
+      ∀ ct ∈ (ProbComp.eval (E.encrypt j.primitive.n pk bit)).support, ct.length ≤ ctBound) :
+    (encPublicKey (j.artifact evalE)).length ≤
+        publicKeyLengthBound j.primitive.depth j.primitive.capacity pkBound ctBound ∧
+      ((j.artifact evalE).1.getD 0 []).length ≤ pkBound := by
+  let ctx := Scheme.linkStateDecoder.decode j.saved
+  have law := E.eval_spliceEncryptedKeyLink_eq_map_coins evalE j.primitive.n j.primitive.encCoins
+    j.primitive.capacity ctx.2.1 ctx.2.2.1 (replacement ctx) ctx.2.2.2.2.1 ctx.2.2.2.2.2
+    j.challenge hcut (fun k hk => (hkeys k hk).2) (fun k hk b => (hencrypt _ (hkeys k hk).1 b).1)
+  have hmem : (j.artifact evalE).2 ∈ (ProbComp.eval (E.spliceEncryptedKeyLink j.primitive.n
+      ctx.2.1 ctx.2.2.1 (replacement ctx) ctx.2.2.2.2.1 ctx.2.2.2.2.2 j.challenge)).support := by
+    rw [law, PMF.mem_support_map_iff]
+    exact ⟨j.seed, BitString.mem_support_uniformList_iff.mpr (by simpa only [ctx, hdepth] using hseed),
+      rfl⟩
+  constructor
+  · rw [← hdepth]
+    exact length_encPublicKey_support_splice_le hcut hkeys
+      (fun k hk b => (hencrypt _ (hkeys k hk).1 b).2) hcipher hmem
+  · change (((keys ctx).map Prod.fst).getD 0 []).length ≤ pkBound
+    have hkeys' : ∀ k ∈ keys ctx, k.1.length ≤ pkBound ∧ k.2.length ≤ j.primitive.capacity := hkeys
+    cases hbefore : ctx.2.1 with
+    | nil =>
+      have h := (hkeys' ctx.2.2.1 (by simp [keys, hbefore])).1
+      simpa [keys, hbefore] using h
+    | cons k ks =>
+      have h := (hkeys' k (by simp [keys, hbefore])).1
+      simpa [keys, hbefore] using h
+
 end ModLinkGuessJob
 
 /-- Raw input of the original tagged guessing stage. -/
