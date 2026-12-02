@@ -44,7 +44,8 @@ separators also accepted, or `Supersedes: <reason>` when the `**REQUEST_CHANGES*
 ` by <id>`).
 `--reviewer ID` exempts your own claim.
 A record or verdict counts only when the GitHub account that posted it has write access to the
-repository (one permission lookup for each account in the discussion). An id in a record is a
+repository (one permission lookup for each account in the discussion; a lookup that cannot be
+read stops the run). An id in a record is a
 label that anyone can type, so other accounts' lines hold, release, claim, approve and block
 nothing; they are printed as an advisory. While the only `**APPROVE**` at the head is one of
 them, it refuses, since whoever is queueing may be relying on it.
@@ -548,19 +549,28 @@ def gh_rest_items(endpoint: str) -> list:
     return [item for page in pages for item in page]
 
 
+def _no_such_account(login: str) -> bool:
+    """Whether GitHub's users endpoint, which needs no permission, answers 404 for `login`."""
+    result = subprocess.run(["gh", "api", f"users/{quote(login, safe='')}"],
+                            capture_output=True, text=True)
+    return result.returncode != 0 and "(HTTP 404)" in (result.stderr or result.stdout)
+
+
 def has_write_access(owner: str, name: str, login: str) -> bool:
     """Whether GitHub reports that the account `login` can push to the repository.
 
     GitHub answers only a caller that has write access itself, which queueing needs anyway. An
-    account that no longer exists has none. Any other failure is an error: reading it as "no"
-    would silently drop that account's holds and requests for changes.
+    account that no longer exists has none. GitHub also answers 404 to a token that may not read
+    the permission, so a 404 means "no such account" only when the users endpoint confirms it.
+    Any other failure is an error: reading it as "no" would silently drop that account's holds
+    and requests for changes.
     """
     result = subprocess.run(
         ["gh", "api", f"repos/{owner}/{name}/collaborators/{quote(login, safe='')}/permission"],
         capture_output=True, text=True)
     if result.returncode != 0:
         message = result.stderr.strip() or result.stdout.strip()
-        if "(HTTP 404)" in message:
+        if "(HTTP 404)" in message and _no_such_account(login):
             return False
         raise GhError(f"cannot read the repository permission of `{login}`: {message}")
     try:
