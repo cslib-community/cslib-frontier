@@ -65,9 +65,8 @@ establishes its verifier runtime, completeness, and soundness:
 
 * **Polynomial-time word verifier runtime** (`UniformGKRFamily.isOraclePPTOn_verifier`,
   `UniformGKRFamily.exists_computesOracleInTimeOn_verifier`): `F.verifier` is realized by a
-  strict oracle PPT multi-tape Turing machine running in time polynomial in
-  `|encI ι| + log p + |input| log p + |claimedOutput| log p` — independent of the internal layer
-  widths `2 ^ width i` and total circuit size `S` whenever `|encI ι| = O(d + log S)`.
+  strict oracle PPT multi-tape Turing machine running in time polynomial in the full
+  `encInstance` length, including the family index and the actual bit lengths of the table entries.
   (Note: `F.verifier` uses `F.uniform.depth_polyTime`, `F.uniform.width_polyTime`, and
   `F.wiringMLE`.) No `TimeM` charges are used; the runtime bound comes from the native multi-tape
   Turing machine semantics (`IsOraclePPTOn` / `ComputesOracleInTimeOn`).
@@ -710,15 +709,6 @@ private lemma evalTableMLEMod_size_le {p k : ℕ} {vals r : List ℕ} :
   · have hlt := evalTableMLEMod_lt hp k vals r
     exact (Nat.size_le_size hlt.le).trans (Nat.le_succ _)
 
-private lemma length_encNatList_of_forall_size {xs : List ℕ} {B : ℕ}
-    (hxs : ∀ v ∈ xs, (encNat v).length ≤ B) :
-    (encNatList xs).length ≤ xs.length * (2 * B + 1) := by
-  rw [length_encList]
-  calc (xs.map fun a => 2 * (encNat a).length + 1).sum
-      ≤ (xs.map fun _ => 2 * B + 1).sum :=
-        List.sum_le_sum fun a ha => by have := hxs a ha; omega
-    _ = xs.length * (2 * B + 1) := by simp
-
 private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
     ∃ cW dW : ℕ, ∀ (ι : I) (i : ℕ), i ≤ (C ι).depth →
@@ -1018,7 +1008,7 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
         (encInstance_modulus_length_le I encI p.1.1).trans hInstLen
       have hStLen : (encLayerState p.2).length ≤ (encOuter p).length :=
         length_le_encProd_right _ _ p
-      have hchLen := length_encNatList_of_forall_size hsc.2.1
+      have hchLen := length_encList_le encNat sc.challenges hsc.2.1
       have hj' : j ≤ 2 * (cK * ((encOuter p).length + 1) ^ dK) :=
         hj.trans (Nat.mul_le_mul_left 2 (hK p))
       rw [hsc.1] at hchLen
@@ -1183,7 +1173,7 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
         omega
       have hptLen : (encNatList st.point).length ≤
           (cW * ((encA a).length + 1) ^ dW + (encA a).length) * (2 * ((encA a).length + 1) + 1) :=
-        (length_encNatList_of_forall_size hst.2.2.1).trans
+        (length_encList_le encNat st.point hst.2.2.1).trans
           (Nat.mul_le_mul_right (2 * ((encA a).length + 1) + 1) hwLe)
       have hremLen : (encUnary st.remaining).length ≤ cD * ((encA a).length + 1) ^ dD := by
         simpa [encUnary_apply] using hdLe
@@ -1260,23 +1250,7 @@ private theorem verifierWithLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
               pair.1.1.input final.point = final.value % pair.1.1.modulus)) :
             WordOracleComp Unit Bool))
         (hFinal.isOraclePPTOn (Operation := Unit)))
-  have hBody : IsOraclePPTOn (encInstance I encI) encBool
-      (fun inst => do
-        let r ← ProbOracleComp.sample (OracleComp.replicate
-          ((C inst.index).width (C inst.index).depth)
-          (sampleModNat (coinBits inst.modulus (challengeCount (C inst.index)))
-            inst.modulus))
-        let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
-        let init : LayerState :=
-          ⟨(C inst.index).depth, r, evalTableMLEMod inst.modulus
-            ((C inst.index).width (C inst.index).depth) inst.claimedOutput r, true⟩
-        let final ← OracleComp.iterate (C inst.index).depth
-          (layerExecWith C check inst (coinBits inst.modulus (challengeCount (C inst.index)))) init
-        return final.ok && decide
-          (evalTableMLEMod inst.modulus ((C inst.index).width 0) inst.input final.point =
-            final.value % inst.modulus)) :=
-    hSampleVec.bind_with hTail
-  exact IsOraclePPTOn.cond hCond hBody
+  exact IsOraclePPTOn.cond hCond (hSampleVec.bind_with hTail)
     (ComputableInPolyTime.isOraclePPTOn (f := fun _ : Instance I => false) (const false))
 
 /-- A uniform Boolean wiring family admits a per-line checker for which the entire GKR
@@ -1299,8 +1273,8 @@ theorem exists_isOraclePPTOn_verifierWithLineCheck {I : Type} {encI : I ↪ List
 [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3; see also
 [Thaler, §4.6][Thaler2022] — locator not re-verified against primary PDF): `F.verifier` is realized
 by a strict oracle PPT multi-tape Turing machine relative to `encInstance I encI`, running in time
-polynomial in `|encI ι| + log p + |input| log p + |claimedOutput| log p` using `F.uniform` for
-`depth`/`width` and `F.wiringMLE` for `ãdd_i`/`m̃ult_i`. -/
+polynomial in the full `encInstance` length, including the bit lengths of the supplied table
+entries, using `F.uniform` for `depth`/`width` and `F.wiringMLE` for the two wiring extensions. -/
 theorem UniformGKRFamily.isOraclePPTOn_verifier {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
     IsOraclePPTOn (encInstance I encI) encBool F.verifier :=

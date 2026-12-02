@@ -151,8 +151,8 @@ variable [Fintype F] [DecidableEq F] (C : LayeredCircuit) (i : ℕ)
 
 /-- The combination the verifier checks against the last sumcheck claim:
 `ãdd_i(z, y, w) (u + v) + m̃ult_i(z, y, w) u v`. -/
-noncomputable def combine (z : Fin (C.width (i + 1)) → F) (y w : Fin (C.width i) → F) (u v : F) :
-    F :=
+noncomputable def combine {F : Type} [CommRing F] (z : Fin (C.width (i + 1)) → F)
+    (y w : Fin (C.width i) → F) (u v : F) : F :=
   eval (Sum.elim z (Sum.elim y w)) (multilinearExtension (C.addPred (R := F) i)) * (u + v) +
     eval (Sum.elim z (Sum.elim y w)) (multilinearExtension (C.multPred (R := F) i)) * (u * v)
 

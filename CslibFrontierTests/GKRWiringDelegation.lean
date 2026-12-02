@@ -66,7 +66,7 @@ example : ¬ (⟨(), 2 ^ 64, 7, [2], [3], [4], 0, 0, 0⟩ : LineEquation Unit).C
 example (v : ℕ) :
     (⟨(), 0, 7, [2], [3], [4], v, 0, 0⟩ : LineEquation Unit).Correct gates ↔
       (v : ZMod 7) = 0 := by
-  simp [LineEquation.Correct, gates]
+  simp [LineEquation.Correct, LayeredCircuit.combine, gates]
 
 /-- info: 'Cslib.Interactive.GKR.exists_delegatedLineVerifier' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/

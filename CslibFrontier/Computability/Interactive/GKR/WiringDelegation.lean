@@ -52,13 +52,19 @@ def wiringValueLanguage {I : Type} (C : I → LayeredCircuit) : Set (WiringMLEQu
 
 variable {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
 
+/-- The wiring enumerator uses polynomial work space for each log-space wiring program. -/
+theorem computableInPolySpace_evalWiringByEnumeration (hu : LayeredCircuit.IsLogSpaceUniform encI C)
+    {wiring : WiringQuery I → Bool}
+    (hw : ComputableInLogSpace wiring (encWiringQuery I encI) encBool) :
+    ComputableInPolySpace (evalWiringByEnumeration C wiring) (encWiringMLEQuery I encI) encNat := by
+  obtain ⟨P, hp, c, hM, hl⟩ := computableInO_evalWiringByEnumeration hu hw
+  exact ComputableInPolySpace.of_inSpace (.of_polynomiallyBounded _ hp) ⟨_, c, hM, hl⟩
+
 /-- Uniformity alone puts the value graph in polynomial space in the encoded claim. -/
 theorem wiringValueLanguage_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
     wiringValueLanguage C ∈ PSPACE (encProd (encWiringMLEQuery I encI) encNat) := by
   obtain ⟨wiring, hw, hc⟩ := hu.wiring
-  obtain ⟨P, hp, c, hM, hl⟩ := computableInO_evalWiringByEnumeration hu hw
-  have hs : ComputableInPolySpace (evalWiringByEnumeration C wiring) (encWiringMLEQuery I encI)
-      encNat := ComputableInPolySpace.of_inSpace (.of_polynomiallyBounded _ hp) ⟨_, c, hM, hl⟩
+  have hs := computableInPolySpace_evalWiringByEnumeration hu hw
   let encQ := encWiringMLEQuery I encI
   have hq := ComputableInPolyTime.fst encQ encNat
   have hval := ComputableInPolyTime.snd encQ encNat

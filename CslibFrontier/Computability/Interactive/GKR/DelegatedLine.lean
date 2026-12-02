@@ -83,13 +83,10 @@ private def LineEquation.wiring {I : Type} (q : LineEquation I) (g : Gate) (laye
 @[expose] def LineEquation.Correct {I : Type} (q : LineEquation I)
     (C : I → LayeredCircuit) : Prop :=
   let L := C q.index
-  let ev (g : Gate) := eval (Sum.elim (vecOfList q.modulus (L.width (q.layer + 1)) q.point)
-      (Sum.elim (vecOfList q.modulus (L.width q.layer) q.left)
-        (vecOfList q.modulus (L.width q.layer) q.right)))
-      (multilinearExtension (L.wiringPred (R := ZMod q.modulus) g q.layer))
   q.layer < L.depth ∧ 0 < q.modulus ∧ (q.claim : ZMod q.modulus) =
-    ev .add * (q.atZero + q.atOne : ZMod q.modulus) +
-      ev .mul * (q.atZero * q.atOne : ZMod q.modulus)
+    L.combine q.layer (vecOfList q.modulus (L.width (q.layer + 1)) q.point)
+      (vecOfList q.modulus (L.width q.layer) q.left) (vecOfList q.modulus (L.width q.layer) q.right)
+      q.atZero q.atOne
 
 /-- Extract the scalar equality in the line step from the actual sumcheck transcript and
 the prover's line polynomial. -/
@@ -145,9 +142,7 @@ private theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform e
     {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI) := by
   open ComputableInPolyTime in
   obtain ⟨wiring, hw, hc⟩ := hu.wiring
-  obtain ⟨P, hp, c, hM, hl⟩ := computableInO_evalWiringByEnumeration hu hw
-  have hs : ComputableInPolySpace (evalWiringByEnumeration C wiring) (encWiringMLEQuery I encI)
-      encNat := ComputableInPolySpace.of_inSpace (.of_polynomiallyBounded _ hp) ⟨_, c, hM, hl⟩
+  have hs := computableInPolySpace_evalWiringByEnumeration hu hw
   have hi := encLineEquation_layer_polyTime I encI id'
   have hidx := encLineEquation_index_polyTime I encI id'
   have hmod := encLineEquation_modulus_polyTime I encI id'
