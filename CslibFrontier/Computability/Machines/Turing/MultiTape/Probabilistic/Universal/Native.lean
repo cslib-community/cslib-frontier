@@ -51,30 +51,16 @@ open Turing.MultiTapeTM.Internal
 /-- Compose a compiler emitting a framed pair with the retained first projection. -/
 noncomputable def pairFst {α β γ : Type*} {f : α → β × γ}
     {encIn : α ↪ List Bool} {encLeft : β ↪ List Bool} {encRight : γ ↪ List Bool}
-    (compiler : NativeCompiler f encIn (encPair encLeft encRight)) :
+    (compiler : NativeCompiler f encIn (encProd encLeft encRight)) :
     NativeCompiler (fun x => (f x).1) encIn encLeft :=
   (NativeCompiler.first encLeft encRight).comp compiler
 
 /-- Compose a compiler emitting a framed pair with the retained second projection. -/
 noncomputable def pairSnd {α β γ : Type*} {f : α → β × γ}
     {encIn : α ↪ List Bool} {encLeft : β ↪ List Bool} {encRight : γ ↪ List Bool}
-    (compiler : NativeCompiler f encIn (encPair encLeft encRight)) :
+    (compiler : NativeCompiler f encIn (encProd encLeft encRight)) :
     NativeCompiler (fun x => (f x).2) encIn encRight :=
   (NativeCompiler.second encLeft encRight).comp compiler
-
-/-- Project the first field of a structure whose encoding matches a framed pair. -/
-noncomputable def structFst {α β γ : Type*} {encIn : α ↪ List Bool}
-    {encLeft : β ↪ List Bool} {encRight : γ ↪ List Bool}
-    (toPair : α → β × γ) (henc : ∀ x, encIn x = encPair encLeft encRight (toPair x)) :
-    NativeCompiler (fun x => (toPair x).1) encIn encLeft :=
-  (NativeCompiler.first encLeft encRight).ofInputEq toPair henc
-
-/-- Project the remaining fields of a structure whose encoding matches a framed pair. -/
-noncomputable def structSnd {α β γ : Type*} {encIn : α ↪ List Bool}
-    {encLeft : β ↪ List Bool} {encRight : γ ↪ List Bool}
-    (toPair : α → β × γ) (henc : ∀ x, encIn x = encPair encLeft encRight (toPair x)) :
-    NativeCompiler (fun x => (toPair x).2) encIn encRight :=
-  (NativeCompiler.second encLeft encRight).ofInputEq toPair henc
 
 /-- Prefix one raw constructor tag bit to the encoded output of a retained compiler. -/
 private noncomputable def prefixEncodedBit {α β : Type*} {f : α → β}
@@ -129,12 +115,12 @@ abbrev eCommandAtLookupInput :
 
 /-- Retained projection of the declared work-tape count. -/
 noncomputable def Desc.tapesCompiler : NativeCompiler Desc.tapes eDesc encUnary :=
-  structFst (encRight := eDescTail₄)
+  (NativeCompiler.first encUnary eDescTail₄).ofInputEq (encIn := eDesc)
     (fun d : Desc => (d.tapes, d.states, d.operations, d.q₀, d.table)) fun _ => rfl
 
 /-- Retained projection of the description tail after the tape count. -/
 private noncomputable def Desc.tail₄Compiler :=
-  structSnd (encIn := eDesc) (encLeft := encUnary) (encRight := eDescTail₄)
+  (NativeCompiler.second encUnary eDescTail₄).ofInputEq (encIn := eDesc)
     (fun d : Desc => (d.tapes, d.states, d.operations, d.q₀, d.table)) fun _ => rfl
 
 /-- Retained projection of the declared user-state count. -/
@@ -157,13 +143,13 @@ noncomputable def Desc.tableCompiler :
 /-- Retained projection of the nested optional control. -/
 noncomputable opaque ICfg.controlCompiler :
     NativeCompiler ICfg.control eICfg (encOption (encOption encUnary)) :=
-  structFst (encRight := eICfgTail₄)
+  (NativeCompiler.first (encOption (encOption encUnary)) eICfgTail₄).ofInputEq (encIn := eICfg)
     (fun cfg : ICfg => (cfg.control, cfg.inputPos, cfg.workTapes, cfg.output, cfg.channels))
     fun _ => rfl
 
 /-- Retained projection of the first-order configuration tail after control. -/
 private noncomputable def ICfg.tail₄Compiler :=
-  structSnd (encIn := eICfg) (encLeft := encOption (encOption encUnary)) (encRight := eICfgTail₄)
+  (NativeCompiler.second (encOption (encOption encUnary)) eICfgTail₄).ofInputEq (encIn := eICfg)
     (fun cfg : ICfg => (cfg.control, cfg.inputPos, cfg.workTapes, cfg.output, cfg.channels))
     fun _ => rfl
 
@@ -189,13 +175,14 @@ private noncomputable def ICfg.channelsCompiler :
 /-- Retained projection of a channel's pending query. -/
 private noncomputable def Channel.queryCompiler :
     NativeCompiler Channel.query eChannel (encList encUnary) :=
-  structFst (encRight := encPair (encList encUnary) Turing.MultiTapeTM.encIntUnary)
+  (NativeCompiler.first (encList encUnary)
+    (encPair (encList encUnary) Turing.MultiTapeTM.encIntUnary)).ofInputEq (encIn := eChannel)
     (fun channel : Channel => (channel.query, channel.answer, channel.answerPos)) fun _ => rfl
 
 /-- Retained projection of installed answer storage and its signed head position. -/
 private noncomputable def Channel.tailCompiler :=
-  structSnd (encIn := eChannel) (encLeft := encList encUnary)
-    (encRight := encPair (encList encUnary) Turing.MultiTapeTM.encIntUnary)
+  (NativeCompiler.second (encList encUnary)
+    (encPair (encList encUnary) Turing.MultiTapeTM.encIntUnary)).ofInputEq (encIn := eChannel)
     (fun channel : Channel => (channel.query, channel.answer, channel.answerPos)) fun _ => rfl
 
 /-- Retained projection of installed answer storage. -/
@@ -538,9 +525,9 @@ private noncomputable def Branches.getCompiler :
       (encPair eBranches encBool) eAct := by
   let branches := NativeCompiler.first eBranches encBool
   let coin := NativeCompiler.second eBranches encBool
-  let falseBranch := structFst (encIn := eBranches) (encLeft := eAct) (encRight := eAct)
+  let falseBranch := (NativeCompiler.first eAct eAct).ofInputEq (encIn := eBranches)
     (fun b : Branches => (b.falseBranch, b.trueBranch)) fun _ => rfl
-  let trueBranch := structSnd (encIn := eBranches) (encLeft := eAct) (encRight := eAct)
+  let trueBranch := (NativeCompiler.second eAct eAct).ofInputEq (encIn := eBranches)
     (fun b : Branches => (b.falseBranch, b.trueBranch)) fun _ => rfl
   refine (NativeCompiler.ite (NativeCompiler.boolToTest.comp coin)
     (trueBranch.comp branches) (falseBranch.comp branches)).ofOutputEq ?_

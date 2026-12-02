@@ -165,12 +165,10 @@ private def loopFields (state : LoopState) :=
   (state.desc, state.input, state.fuel, state.replyBits, state.remaining, state.cfg)
 
 private noncomputable def tail1Compiler :=
-  structSnd (encIn := eLoopState) (encLeft := eDesc) (encRight := eLoopTail1) loopFields
-    fun _ => rfl
+  (NativeCompiler.second eDesc eLoopTail1).ofInputEq (encIn := eLoopState) loopFields fun _ => rfl
 
 private noncomputable def descCompiler : NativeCompiler LoopState.desc eLoopState eDesc :=
-  structFst (encIn := eLoopState) (encLeft := eDesc) (encRight := eLoopTail1) loopFields
-    fun _ => rfl
+  (NativeCompiler.first eDesc eLoopTail1).ofInputEq (encIn := eLoopState) loopFields fun _ => rfl
 
 private noncomputable def inputCompiler :
     NativeCompiler LoopState.input eLoopState (encList encUnary) :=
@@ -199,9 +197,10 @@ noncomputable def initialCompiler (r : ℕ) :
   let runFields (input : RunInput) : Desc × (ℕ × (List ℕ × ℕ)) :=
     (input.desc, input.fuel, input.input, input.replyBits)
   let desc : NativeCompiler RunInput.desc eRunInput eDesc :=
-    structFst (encRight := eRunParameters) runFields fun _ => rfl
-  let params := structSnd (encIn := eRunInput) (encLeft := eDesc)
-    (encRight := eRunParameters) runFields fun _ => rfl
+    (NativeCompiler.first eDesc eRunParameters).ofInputEq (encIn := eRunInput) runFields
+      fun _ => rfl
+  let params := (NativeCompiler.second eDesc eRunParameters).ofInputEq (encIn := eRunInput)
+    runFields fun _ => rfl
   let fuel := pairFst params
   let inputAndBits := pairSnd params
   let operations := Desc.operationsCompiler.comp desc
@@ -422,8 +421,9 @@ private noncomputable def localAdvanceCompiler (r : ℕ) :
 
 private noncomputable def queryPayloadTailCompiler (r : ℕ) (fallback : Fin r)
     (encState : S ↪ List Bool) :=
-  (structSnd (encIn := eRetainedQueryPayload r) (encLeft := eOperation r)
-    (encRight := encPair (encList encUnary) (encPair encUnary eICfg))
+  ((NativeCompiler.second (eOperation r)
+    (encPair (encList encUnary) (encPair encUnary eICfg))).ofInputEq
+    (encIn := eRetainedQueryPayload r)
     (fun p : RetainedQueryPayload r => (p.operation, p.request, p.next, p.pending))
     fun _ => rfl).comp (retainedCommandQueryPayloadCompiler r fallback encState)
 
@@ -434,8 +434,9 @@ noncomputable opaque queryOperationCompiler (r : ℕ) (fallback : Fin r)
       (fun input : RetainedCommandInput r S =>
         (retainedCommandQueryPayload r fallback input).operation)
       (eRetainedCommandInput r encState) (eOperation r) :=
-  (structFst (encIn := eRetainedQueryPayload r) (encLeft := eOperation r)
-    (encRight := encPair (encList encUnary) (encPair encUnary eICfg))
+  ((NativeCompiler.first (eOperation r)
+    (encPair (encList encUnary) (encPair encUnary eICfg))).ofInputEq
+    (encIn := eRetainedQueryPayload r)
     (fun p : RetainedQueryPayload r => (p.operation, p.request, p.next, p.pending))
     fun _ => rfl).comp (retainedCommandQueryPayloadCompiler r fallback encState)
 
@@ -557,7 +558,7 @@ private noncomputable def queryPostArtifact (r : ℕ) (fallback : Fin r) :=
   NativeOracleProgram.ofCompiler (r := r) (queryPostCompiler r fallback)
 
 /-- Phasewise maximum of an online accounting over a finite list of candidate states. -/
-noncomputable def maxOnlineOver {α β : Type*} (accounting : OnlineAccounting β)
+def maxOnlineOver {α β : Type*} (accounting : OnlineAccounting β)
     (candidates : α → List β) : OnlineAccounting α where
   time := fun phase input => listMax (accounting.time phase) (candidates input)
 
@@ -821,7 +822,7 @@ private noncomputable def sequenceCapturedPure {r : ℕ} {Alpha Middle Beta : Ty
     {f : Alpha → Middle}
     (first : NativeOracleProgram r (fun input => pure (f input)) encIn encMiddle)
     {secondProgram : Alpha × Middle → WordOracleComp (Fin r) Beta}
-    (second : NativeOracleProgram r secondProgram (encPair encIn encMiddle) encOut) :
+    (second : NativeOracleProgram r secondProgram (encProd encIn encMiddle) encOut) :
     NativeOracleProgram r
       (NativeOracleProgram.capturedProgram (fun input => pure (f input)) secondProgram)
       encIn encOut :=
@@ -1063,7 +1064,7 @@ noncomputable def bodyWithQueryBranch [Inhabited S] (r : ℕ)
 
 /-- Finite overapproximation of one-round outcomes of `bodyProgramWithQueryBranch`, given a finite
 overapproximation `querySuccessors` for the query branch. -/
-noncomputable def bodySuccessors (r : ℕ) (source : S → LoopState) (update : S × ICfg → S)
+def bodySuccessors (r : ℕ) (source : S → LoopState) (update : S × ICfg → S)
     (querySuccessors : S → Fin r → List ℕ → ℕ → ICfg → List (Option S)) :
     Option S → List (Option S)
   | none => [none]

@@ -171,11 +171,12 @@ private def queryFields (input : QueryInput r HandlerState) :=
 private noncomputable def sourceCompiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler (fun input : QueryInput r HandlerState => input.source)
       (eQueryInput r encHandlerState) eLoopState :=
-  structFst (encRight := eQueryTail₁ r encHandlerState) queryFields fun _ => rfl
+  (NativeCompiler.first eLoopState (eQueryTail₁ r encHandlerState)).ofInputEq
+    (encIn := eQueryInput r encHandlerState) queryFields fun _ => rfl
 
 private noncomputable def tail₁Compiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
-  structSnd (encIn := eQueryInput r encHandlerState) (encLeft := eLoopState)
-    (encRight := eQueryTail₁ r encHandlerState) queryFields fun _ => rfl
+  (NativeCompiler.second eLoopState (eQueryTail₁ r encHandlerState)).ofInputEq
+    (encIn := eQueryInput r encHandlerState) queryFields fun _ => rfl
 
 private noncomputable def operationCompiler (r : ℕ) (encHandlerState : HandlerState ↪ List Bool) :=
   pairFst (tail₁Compiler r encHandlerState)
@@ -247,8 +248,8 @@ private noncomputable def installReplyCompiler (r : ℕ)
   let fuel := (ClassifiedCompiler.inPhase .controller fuelCompiler).comp source
   let resultFields (res : HandlerResult HandlerState) := (res.reply, res.state)
   let reply := ClassifiedCompiler.inPhase .replyCopy
-    ((structFst (encIn := eHandlerResult encHandlerState) (encLeft := encBits)
-      (encRight := encHandlerState) resultFields fun _ => rfl).comp
+    (((NativeCompiler.first encBits encHandlerState).ofInputEq
+      (encIn := eHandlerResult encHandlerState) resultFields fun _ => rfl).comp
       (postResultCompiler r encHandlerState))
   let replyBits := (ClassifiedCompiler.inPhase .replyCopy replyBitsCompiler).comp source
   let retained := (ClassifiedCompiler.inPhase .replyCopy NativeCompiler.takeBits).comp
@@ -263,8 +264,8 @@ private noncomputable def installReplyCompiler (r : ℕ)
   let advanced := (ClassifiedCompiler.inPhase .controller advanceCompiler).comp
     (source.pair received)
   let state := ClassifiedCompiler.inPhase .controller
-    ((structSnd (encIn := eHandlerResult encHandlerState) (encLeft := encBits)
-      (encRight := encHandlerState) resultFields fun _ => rfl).comp
+    (((NativeCompiler.second encBits encHandlerState).ofInputEq
+      (encIn := eHandlerResult encHandlerState) resultFields fun _ => rfl).comp
       (postResultCompiler r encHandlerState))
   let present := (ClassifiedCompiler.inPhase .controller
     (NativeCompiler.optionSome (encPair eLoopState encHandlerState))).comp (advanced.pair state)
@@ -594,14 +595,14 @@ private def retainedFields (s : RetainedState HandlerState) := (s.source, s.hand
 private noncomputable opaque retainedHandlerStateCompiler
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler RetainedState.handlerState (eRetainedState encHandlerState) encHandlerState :=
-  structSnd (encIn := eRetainedState encHandlerState) (encLeft := eLoopState) retainedFields
-    fun _ => rfl
+  (NativeCompiler.second eLoopState encHandlerState).ofInputEq
+    (encIn := eRetainedState encHandlerState) retainedFields fun _ => rfl
 
 private noncomputable opaque retainedSourceCompiler
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler RetainedState.source (eRetainedState encHandlerState) eLoopState :=
-  structFst (encIn := eRetainedState encHandlerState) (encRight := encHandlerState) retainedFields
-    fun _ => rfl
+  (NativeCompiler.first eLoopState encHandlerState).ofInputEq
+    (encIn := eRetainedState encHandlerState) retainedFields fun _ => rfl
 
 private noncomputable def localUpdateCompiler
     (encHandlerState : HandlerState ↪ List Bool) :
@@ -939,10 +940,10 @@ noncomputable def initialHandlerStateCompiler (r : ℕ)
     NativeCompiler (initialHandlerState r)
       (eHandlerRunInput encHandlerState) (eQueryResult encHandlerState) := by
   let runFields (i : HandlerRunInput HandlerState) := (i.source, i.handlerState)
-  let sourceInput := structFst (encIn := eHandlerRunInput encHandlerState) (encLeft := eRunInput)
-    (encRight := encHandlerState) runFields fun _ => rfl
-  let state := structSnd (encIn := eHandlerRunInput encHandlerState) (encLeft := eRunInput)
-    (encRight := encHandlerState) runFields fun _ => rfl
+  let sourceInput := (NativeCompiler.first eRunInput encHandlerState).ofInputEq
+    (encIn := eHandlerRunInput encHandlerState) runFields fun _ => rfl
+  let state := (NativeCompiler.second eRunInput encHandlerState).ofInputEq
+    (encIn := eHandlerRunInput encHandlerState) runFields fun _ => rfl
   let retainedSource := (NativeCompiler.optionGetD default eLoopState).comp
     ((initialCompiler r).comp sourceInput)
   let retained : NativeCompiler
