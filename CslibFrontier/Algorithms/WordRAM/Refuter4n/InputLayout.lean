@@ -39,7 +39,10 @@ word, so the program reads each field with one load. It is separate from the bit
 The words determine the circuit (`encode_injective`).
 `LineWords` has the shape of the gate row `GateRow` of the packed state but other contents (wire
 numbers and the constant tags `16 + c`, not argument codes), so it is a separate record. At an
-admitted width every input word fits (`inputFits_encode`).
+admitted width every input word fits (`inputFits_encode`). For clients that read the input, the line
+words of a program are `progWords` (one `lineWords` per line), and `init_encode_lines` reads them
+and the output wire in the initial data; supporting lemmas, not results: `lineWords_fn`,
+`lineWords_con`, `progWords_gate`, `length_progWords`, `mem_progWords`.
 
 **Decoding.** `initCode` decodes the lines in one pass in program order, as the one-pass
 gate-table builder of `SemiCircuit.ofCircuitBinary`: line `j` reads the literal codes
@@ -77,6 +80,8 @@ statements.
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.LineWords`, `codeWords`, `encode`: the input layout.
+* `Cslib.Algorithms.WordRAM.Refuter4n.progWords`, `lineWords`: the line words of a program and of
+  a line.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Layout` (`rowAddr`, `eqnAddr`, `phiAddr`, `pairAddr`,
   `top`), `Stored`, `layout`, `workEnd`: the memory image of a packed state.
 * `Cslib.Algorithms.WordRAM.Refuter4n.FitsWidth`: the admitted widths.
@@ -123,7 +128,7 @@ numbers): `[n, s]`, the three words `codeWords` of each line, the number of the 
   n :: C.size :: (C.code.1.map codeWords).flatMap (fun t => [t.tag, t.left, t.right]) ++ C.code.2
 
 /-- The line words of a program in program order. -/
-private def progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) : List LineWords :=
+@[expose] def progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) : List LineWords :=
   p.code.map codeWords
 
 private theorem encode_eq (C : Circuit (fullSignature 2 Bool) n 1) :
@@ -131,20 +136,23 @@ private theorem encode_eq (C : Circuit (fullSignature 2 Bool) n 1) :
       [(C.outputs 0).toNat] := rfl
 
 /-- The words of one line. -/
-private def lineWords {g : ℕ} (line : Line (fullSignature 2 Bool) n g) : LineWords :=
+@[expose] def lineWords {g : ℕ} (line : Line (fullSignature 2 Bool) n g) : LineWords :=
   codeWords line.code
 
-private theorem lineWords_fn {g : ℕ} (op : (Fin 2 → Bool) → Bool)
+/-- The words of a line `.fn op`: its truth table and the numbers of its two wires. -/
+theorem lineWords_fn {g : ℕ} (op : (Fin 2 → Bool) → Bool)
     (w : Fin ((fullSignature 2 Bool).Arity (.fn op)) → Wire n g) :
     lineWords (⟨.fn op, w⟩ : Line (fullSignature 2 Bool) n g) =
       ⟨ttOf fun a b => op ![a, b], (w ⟨0, by simp [fullSignature]⟩).toNat,
         (w ⟨1, by simp [fullSignature]⟩).toNat⟩ := rfl
 
-private theorem lineWords_con {g : ℕ} (c : Bool)
+/-- The words of a constant line `.con c`: the tag `16 + c` and operand words `0`. -/
+theorem lineWords_con {g : ℕ} (c : Bool)
     (w : Fin ((fullSignature 2 Bool).Arity (.con c)) → Wire n g) :
     lineWords (⟨.con c, w⟩ : Line (fullSignature 2 Bool) n g) = ⟨16 + c.toNat, 0, 0⟩ := rfl
 
-private theorem progWords_gate {g : ℕ} (p : Program (fullSignature 2 Bool) n g)
+/-- The line words of a program with one more line. -/
+theorem progWords_gate {g : ℕ} (p : Program (fullSignature 2 Bool) n g)
     (line : Line (fullSignature 2 Bool) n g) :
     progWords (p.gate line) = progWords p ++ [lineWords line] := by
   simp [progWords, lineWords]
@@ -444,7 +452,8 @@ private theorem maskOf_gates (C : Circuit (fullSignature 2 Bool) n 1) :
 private theorem maskOf_range (k : ℕ) : maskOf (Finset.range k) = 2 ^ k - 1 := by
   rw [maskOf, Nat.geomSum_eq le_rfl, Nat.add_one_sub_one, Nat.div_one]
 
-private theorem mem_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) (t : LineWords)
+/-- Every line word of a program has a tag below `18` and wire numbers at most `n + g`. -/
+theorem mem_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) (t : LineWords)
     (ht : t ∈ progWords p) : t.tag < 18 ∧ t.left ≤ n + g ∧ t.right ≤ n + g := by
   obtain ⟨hl, hok⟩ := progWords_ok p
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ht
@@ -455,6 +464,26 @@ private theorem mem_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g)
     exact ⟨h1, by omega, by omega⟩
   · have := h3 (by omega)
     exact ⟨h1, by omega, by omega⟩
+
+/-- A program with `g` lines has `g` line words. -/
+theorem length_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) :
+    (progWords p).length = g :=
+  (progWords_ok p).1
+
+/-- **The lines of the input in memory.** In the initial data of the input `encode C`: the three
+words of line `j` from cell `3 + 3 j`, and the number of the output wire after the lines. -/
+theorem init_encode_lines (C : Circuit (fullSignature 2 Bool) n 1) :
+    (∀ j < C.size,
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).tag ∧
+        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j + 1) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).left ∧
+        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j + 2) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).right) ∧
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * C.size) =
+        (C.outputs 0).toNat := by
+  obtain ⟨-, -, hl, ho, -⟩ := init_encode C
+  exact ⟨fun j hj => ⟨hl j hj 0 (by decide), hl j hj 1 (by decide), hl j hj 2 (by decide)⟩, ho⟩
 
 /-! ### Faithfulness of the input layout -/
 
