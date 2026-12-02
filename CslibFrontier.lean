@@ -2618,6 +2618,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Exec
 public import CslibFrontier.Foundations.Combinatorics.SeparatingCoordinates
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.AssociatedData
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkAdmissible
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole
 public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
