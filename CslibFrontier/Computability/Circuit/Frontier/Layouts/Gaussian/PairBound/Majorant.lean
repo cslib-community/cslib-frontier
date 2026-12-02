@@ -2130,17 +2130,15 @@ private theorem boxMid_mem_and_rad {lo hi : Int} {x : ℝ} (h : MemI x ⟨lo, hi
     unfold boxMid
     simpa only [Int.cast_ofNat] using
       memI_divInt (k := 2) (by norm_num) (memI_const (lo + hi))
-  have hle_i : lo ≤ hi := valI_strictMono.le_iff_le.mp (h.1.trans h.2)
   have habs : |x - boxMid lo hi| ≤ valI (hi - lo) / (2 : Int) := by
     rw [abs_le]
     unfold MemI valI at h
     unfold boxMid valI
     push_cast; constructor <;> linarith [h.1, h.2]
-  have hcdiv_nn : 0 ≤ Cert.cdiv (hi - lo) 2 := by
-    unfold Cert.cdiv; simp only [bindInt_eq]
-    change 0 ≤ Int.ediv (hi - lo + 2 - 1) 2
-    exact Int.ediv_nonneg (by omega) (by norm_num)
-  exact ⟨hm, habs.trans (valI_le_cdiv (hi - lo) 2 (by norm_num)), hcdiv_nn⟩
+  have hrad := habs.trans (valI_le_cdiv (hi - lo) 2 (by norm_num))
+  refine ⟨hm, hrad, valI_strictMono.le_iff_le.mp ?_⟩
+  rw [valI_zero]
+  exact (abs_nonneg _).trans hrad
 
 private structure PlanarS3Valid (u : Fin 4 → E) (b : Cert.BoxI) (s3 : Cert.PlanarS3) : Prop where
   haM : MemI (boxMid b.a0 b.a1) s3.aM
@@ -2294,19 +2292,17 @@ private theorem ival_mid_rad {x : ℝ} {v : Cert.Ival} (h : MemI x v) :
     |x - valI ((v.lo + v.hi) / 2)| ≤ valI (Cert.cdiv (v.hi - v.lo) 2) ∧
     0 ≤ Cert.cdiv (v.hi - v.lo) 2 := by
   have hle_i : v.lo ≤ v.hi := valI_strictMono.le_iff_le.mp (h.1.trans h.2)
-  unfold Cert.cdiv
-  simp only [bindInt_eq]
-  change |x - valI ((v.lo + v.hi) / 2)| ≤ valI ((v.hi - v.lo + 2 - 1) / 2) ∧
-    0 ≤ (v.hi - v.lo + 2 - 1) / 2
-  have h1 : (v.lo + v.hi) / 2 - (v.hi - v.lo + 2 - 1) / 2 ≤ v.lo := by omega
-  have h2 : v.hi ≤ (v.lo + v.hi) / 2 + (v.hi - v.lo + 2 - 1) / 2 := by omega
-  have h1r := valI_mono h1
-  have h2r := valI_mono h2
-  refine ⟨abs_le.mpr ?_, Int.ediv_nonneg (by omega) (by norm_num)⟩
-  unfold MemI valI at h
-  unfold valI at h1r h2r ⊢
-  push_cast at h1r h2r ⊢
-  constructor <;> linarith [h.1, h.2]
+  let mid := (v.lo + v.hi) / 2
+  let rad := Cert.cdiv (v.hi - v.lo) 2
+  have hr : rad = -((-(v.hi - v.lo)) / 2) := rfl
+  have hlo : mid - rad ≤ v.lo := by dsimp only [mid]; omega
+  have hhi : v.hi ≤ mid + rad := by dsimp only [mid]; omega
+  have hl := (valI_mono hlo).trans h.1
+  have hu := h.2.trans (valI_mono hhi)
+  rw [valI_sub] at hl
+  rw [valI_add] at hu
+  change |x - valI mid| ≤ valI rad ∧ 0 ≤ rad
+  exact ⟨abs_le.mpr ⟨by linarith, by linarith⟩, by omega⟩
 
 private structure PlanarModelValid (u : Fin 4 → E) (b : Cert.BoxI) (st : Cert.PlanarStep)
     (md : Cert.PlanarModel) : Prop where
