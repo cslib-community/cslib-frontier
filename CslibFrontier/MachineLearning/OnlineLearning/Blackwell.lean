@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.Probability.Minimax
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -328,17 +329,6 @@ is forceable by some mixed row strategy `p ∈ Δ(I)` against all pure column ac
   ∀ (w : E) (c : ℝ), (∀ s ∈ S, ⟪w, s⟫ ≤ c) →
     ∃ p : I → ℝ, (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1 ∧ ∀ j, ⟪w, expectedPayoff m p j⟫ ≤ c
 
-/-- The closed simplex `{p : I → ℝ | (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1}` is compact. -/
-private theorem isCompact_probSimplex :
-    IsCompact {p : I → ℝ | (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1} := by
-  refine (isCompact_univ_pi fun _ => isCompact_Icc (a := (0 : ℝ)) (b := 1)).of_isClosed_subset
-    ?_ fun p ⟨hp0, hp1⟩ i _ =>
-      ⟨hp0 i, hp1 ▸ Finset.single_le_sum (fun k _ => hp0 k) (mem_univ i)⟩
-  have h1 : IsClosed {p : I → ℝ | ∀ i, 0 ≤ p i} := by
-    simpa only [Set.ofPred_forall] using
-      isClosed_iInter fun i => isClosed_le continuous_const (continuous_apply i)
-  exact h1.inter (isClosed_eq (by fun_prop) continuous_const)
-
 /-- The attainable payoff set `C_q = {m(p, q) | p ∈ Δ(I)}` is nonempty, convex, and compact. -/
 private theorem attainable_compact_convex [Nonempty I] (m : I → J → E) (q : J → ℝ) :
     let C : Set E := (fun p : I → ℝ => bilinearPayoff m p q) ''
@@ -358,7 +348,7 @@ private theorem attainable_compact_convex [Nonempty I] (m : I → J → E) (q : 
   have hcont : Continuous (fun p : I → ℝ => bilinearPayoff m p q) := by
     simp only [bilinearPayoff_eq_sum_row]
     fun_prop
-  refine ⟨hsim_ne.image _, ?_, isCompact_probSimplex.image hcont⟩
+  refine ⟨hsim_ne.image _, ?_, isCompact_nonneg_sum_eq_one.image hcont⟩
   rintro _ ⟨p, hp, rfl⟩ _ ⟨p', hp', rfl⟩ a b ha hb hab
   refine ⟨a • p + b • p', hsim_cvx hp hp' ha hb hab, ?_⟩
   simp only [bilinearPayoff_eq_sum_row, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_smul,

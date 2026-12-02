@@ -67,7 +67,7 @@ the grouped power onto the words of weight `w p` (`PartyTensor.sector`,
 * `Cslib.PartyTensor.PricedSpace.price_le_card_log`: a nonzero tensor at points within distance
   one of a single point costs at most the logarithms of its local dimensions.
 * `Cslib.PartyTensor.PricedSpace.le_weightedPrice`: each nonzero sector bounds the weighted price
-  from below.
+  from below; `PricedSpace.weightedPrice_ne_bot`: so does each nonzero entry.
 
 ## References
 
@@ -247,6 +247,18 @@ theorem le_weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Inde
     (hh : 1 ≤ h) (w : I → ℝ) {x} (hx : (t.sector wt h w).entry x ≠ 0) :
     (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal) ≤ P.weightedPrice z t wt :=
   le_iSup_of_le h <| le_iSup_of_le hh <| le_iSup_of_le w <| le_iSup_of_le ⟨x, hx⟩ le_rfl
+
+/-- A tensor with a nonzero entry has a weighted price above `⊥`: its sector of `h = 1` at the
+weights of that entry is nonzero. -/
+theorem weightedPrice_ne_bot (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ)
+    {x : ∀ p, t.Index p} (hx : t.entry x ≠ 0) : P.weightedPrice z t wt ≠ ⊥ := by
+  have hs : (t.sector wt 1 fun p => wt p (x p)).entry (fun p _ => x p) = t.entry x := by
+    simp only [sector, withEntry_entry, Fin.sum_univ_one, implies_true, ↓reduceIte]
+    change ∏ _k : Fin 1, t.entry (fun p => x p) = t.entry x
+    simp
+  have hle := P.le_weightedPrice z t wt le_rfl (fun p => wt p (x p)) (x := fun p _ => x p)
+    (by rwa [hs])
+  exact ne_bot_of_le_ne_bot (EReal.coe_ne_bot _) hle
 
 end PricedSpace
 

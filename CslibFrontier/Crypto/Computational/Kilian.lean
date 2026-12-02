@@ -53,10 +53,11 @@ completeness. The tables accepted by
 `V.tableVerifier` are exactly the witnesses of `PCP_log_subset_NP`, so for a PCP verifier for `L`
 this is the NP relation of `L` on which the prover is efficient.
 
-**Efficiency.** The verifier's decision (`computableInPolyTime_kilianVerify`) and the honest
-prover's two messages (`computableInPolyTime_kilianCommit`, `computableInPolyTime_kilianRespond`)
-have plain polynomial-time certificates, and sampling the verifier's challenges is strict PPT
-(`isPPTOn_kilianChallenges`), for a polynomial-time `V` with `O(log n)` random bits and a
+**Efficiency.** Sampling the verifier's challenges is strict PPT (`isPPTOn_kilianChallenges`) for
+any polynomial-time `V` (since `V.PolyTime` bounds `V.coins` in unary). The verifier's decision
+(`computableInPolyTime_kilianVerify`) and the honest prover's two messages
+(`computableInPolyTime_kilianCommit`, `computableInPolyTime_kilianRespond`) have plain
+polynomial-time certificates for a polynomial-time `V` with `O(log n)` random bits and a
 polynomial-time `H` with `n`-bit digests.
 
 Computational soundness, against cheating provers that choose `x` after seeing the key, is in
@@ -518,15 +519,12 @@ theorem computableInPolyTime_kilianRespond
       (ComputableInPolyTime.snd (encProd (encKilianProverInput enc) (encList encBits)) encBits))
 
 /-- **Sampling the challenges is efficient**: drawing `n` random strings of `V.coins x` bits is
-strict PPT in the unary security parameter and the statement, for a polynomial-time PCP verifier
-with `O(log n)` random bits. -/
-theorem isPPTOn_kilianChallenges (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
+strict PPT in the unary security parameter and the statement, for a polynomial-time PCP verifier. -/
+theorem isPPTOn_kilianChallenges (hV : V.PolyTime enc) :
     IsPPTOn (encProd encUnary enc) (encList encBits)
       (fun p : ℕ × α => kilianChallenges V p.1 p.2) :=
   IsPPTOn.replicate
-    (((ComputableInPolyTime.binary_to_unary_bounded hV.coins (by fun_prop) hcoins).comp
-      (ComputableInPolyTime.snd encUnary enc)).sampleList)
+    ((hV.coins.comp (ComputableInPolyTime.snd encUnary enc)).sampleList)
     (ComputableInPolyTime.fst encUnary enc)
 
 end Efficiency

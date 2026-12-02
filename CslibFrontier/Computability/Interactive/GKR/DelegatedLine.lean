@@ -198,7 +198,8 @@ private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I →
     · simp [hm]
   · simp [hi]
 
-private theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
+/-- The line predicate of a family with unary depth and log-space wiring is in PSPACE. -/
+theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
     {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI) := by
   open ComputableInPolyTime in
   obtain ⟨wiring, hw, hc⟩ := hu.wiring
@@ -240,20 +241,28 @@ theorem lineEquation_mem_PSPACE_of_unaryWiring {C : ℕ → LayeredCircuit}
     (binary_min' (hdepth.comp (encLineEquation_index_polyTime ℕ encNat id'))
       (encLineEquation_layer_polyTime ℕ encNat id'))
 
-/-- For any uniform circuit family a strict polynomial-time verifier checks a GKR line equation.
-The per-layer error is at most `1 / (100 * max 1 depth)`. -/
-theorem exists_delegatedLineVerifier (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
-    ∃ V : LineEquation I → WordOracleComp Unit Bool,
+/-- The amplified line verifier and a deterministic honest responder with a polynomial-time
+computable bound on its word lengths. Each reply depends only on the public equation and the
+current request. -/
+theorem exists_statelessLineVerifier
+    (hd : ComputableInPolyTime (fun i => (C i).depth) encI encNat)
+    (hline : {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI)) :
+    ∃ (V : LineEquation I → WordOracleComp Unit Bool)
+        (answer : LineEquation I → List Bool → List Bool)
+        (limit : LineEquation I → ℕ),
       IsOraclePPTOn (encLineEquation I encI) encBool V ∧
-      (∀ q, q.Correct C → ∃ P, acceptProb (V q) P = 1) ∧
+      ComputableInPolyTime limit (encLineEquation I encI) encUnary ∧
+      (∀ q msg, (answer q msg).length ≤ limit q) ∧
+      (∀ q, q.Correct C → acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1) ∧
       ∀ q, ¬ q.Correct C → ∀ P, acceptProb (V q) P ≤
         (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹ := by
   open ComputableInPolyTime in
-  have hdepth := hu.depth_polyTime.comp (encLineEquation_index_polyTime I encI id')
-  have hk := unary_add' (const 5) (binary_size.comp (unary_to_binary.comp hdepth))
-  obtain ⟨V, hV, hcomplete, hsound⟩ := exists_isInteractiveProof_one_pow_of_mem_PSPACE _
-    (lineEquation_mem_PSPACE hu) hk
-  refine ⟨V, hV, hcomplete, fun q hq P => (hsound q hq P).trans ?_⟩
+  have hdepth := hd.comp (encLineEquation_index_polyTime I encI id')
+  have hk := unary_add' (const 5) (binary_size.comp hdepth)
+  obtain ⟨V, answer, lim, hV, hl, hb, hcomplete, hsound⟩ :=
+    exists_statelessInteractiveProof_one_pow_of_mem_PSPACE _
+    hline hk
+  refine ⟨V, answer, lim, hV, hl, hb, hcomplete, fun q hq P => (hsound q hq P).trans ?_⟩
   let d := (C q.index).depth
   have hmax : max 1 d ≤ 2 ^ d.size := max_le Nat.one_le_two_pow (Nat.lt_size_self d).le
   have hnum : 100 * max 1 d ≤ 3 ^ (5 + d.size) := by
@@ -262,5 +271,17 @@ theorem exists_delegatedLineVerifier (hu : LayeredCircuit.IsLogSpaceUniform encI
   change (1 / 3 : ℝ≥0∞) ^ (5 + d.size) ≤ (100 * max 1 d : ℝ≥0∞)⁻¹
   rw [one_div, ← ENNReal.inv_pow, ENNReal.inv_le_inv]
   exact_mod_cast hnum
+
+/-- For any uniform circuit family a strict polynomial-time verifier checks a GKR line equation.
+The per-layer error is at most `1 / (100 * max 1 depth)`. -/
+theorem exists_delegatedLineVerifier (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
+    ∃ V : LineEquation I → WordOracleComp Unit Bool,
+      IsOraclePPTOn (encLineEquation I encI) encBool V ∧
+      (∀ q, q.Correct C → ∃ P, acceptProb (V q) P = 1) ∧
+      ∀ q, ¬ q.Correct C → ∀ P, acceptProb (V q) P ≤
+        (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹ := by
+  obtain ⟨V, answer, _, hV, _, _, hc, hs⟩ := exists_statelessLineVerifier
+    (ComputableInPolyTime.unary_to_binary.comp hu.depth_polyTime) (lineEquation_mem_PSPACE hu)
+  exact ⟨V, hV, fun q hq => ⟨Prover.stateless fun r => answer q r.2, hc q hq⟩, hs⟩
 
 end Cslib.Interactive.GKR
