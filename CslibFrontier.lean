@@ -1839,6 +1839,7 @@ public import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 public import CslibFrontier.Foundations.Data.Nat.Fields
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
+public import CslibFrontier.Probability.MarkovChain.CodedEntropy
 public import CslibFrontier.Foundations.RelationAlgebra.AtomTable
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
