@@ -10451,6 +10451,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certific
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing.FiveWise
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutData
+public import CslibFrontier.Crypto.Protocols.HMQV
 public import CslibFrontier.Computability.Complexity.FineGrained.Padding
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.CoinTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FiniteCases
