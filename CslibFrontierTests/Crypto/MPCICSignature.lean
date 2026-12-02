@@ -11,14 +11,14 @@ import CslibFrontier.Crypto.Protocols.MPC.ICSignature
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for Rabin–Ben-Or Information-Checking Signatures
+# Tests for Information-Checking Signature Games
 
 Non-redundant finite witnesses exercising `Cslib.Crypto.Protocols.MPC.ICSignature`:
 
 1. **`ZMod 7` single-vector witnesses:**
-   - Honest `Verify` completeness (`decide`) and exact single-line forgery dichotomy
-     (`eval_icForgeFieldGame_eq`, `eval_icForgeUnitsGame_eq`: `1 / 7` vs `0` when `mask' = mask`,
-     and `1 / 6` over `(ZMod 7)ˣ` with unique matching key `b = 5`).
+   - Honest `Verify` completeness (`decide`) and exact single-line unit-key forgery dichotomy
+     (`eval_icForgeUnitsGame_eq`: `1 / 6` over `(ZMod 7)ˣ` with unique matching key `b = 5`, vs.
+     `0` when `mask' = mask`).
 2. **`ZMod 17` dishonest-dealer detection:**
    - Dishonest-dealer check where `(3, 5)` vs `(4, 1)` passes at the unique root `d = 15` and is
      caught with real probability `16 / 17`, while honest inputs pass with probability `1`.
@@ -35,11 +35,11 @@ open scoped ENNReal
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 
-/-! ### 1. `ZMod 7`: completeness and unforgeability dichotomy -/
+/-! ### 1. `ZMod 7`: completeness and unit-key unforgeability dichotomy -/
 
 /-- Over `ZMod 7`, honest `(3, 5)` verifies against `(2, 6)`, whereas the forged signature
-`(1, 4)` collides with `(3, 5)` at the unique key `b = 5`, yields exact field-forgery probability
-`1 / 7`, unit-forgery probability `1 / 6`, and probability `0` when keeping `mask' = 5`. -/
+`(1, 4)` collides with `(3, 5)` at the unique unit key `b = 5` and yields exact unit-key forgery
+probability `1 / 6`, while keeping `mask' = 5` yields probability `0`. -/
 theorem ic_single_zmod7_witness :
     let sig : Signature 7 := ⟨3, 5⟩
     let chk : CheckVec 7 := ⟨2, 3 + 5 * 2⟩
@@ -48,17 +48,14 @@ theorem ic_single_zmod7_witness :
     chk.Verify sig ∧
       (⟨5, 3 + 5 * 5⟩ : CheckVec 7).Verify forgedDiffMask ∧
       ¬ chk.Verify forgedDiffMask ∧
-      (ProbComp.eval (icForgeFieldGame 7 sig forgedDiffMask)) true = (7 : ℝ≥0∞)⁻¹ ∧
-      (ProbComp.eval (icForgeFieldGame 7 sig forgedSameMask)) true = 0 ∧
-      (ProbComp.eval (icForgeUnitsGame 7 sig forgedDiffMask)) true = (6 : ℝ≥0∞)⁻¹ := by
-  refine ⟨by decide, by decide, by decide, ?_, ?_, ?_⟩
-  · rw [eval_icForgeFieldGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 4⟩) (by decide)]
-    simp only [show ((4 : ZMod 7) = 5 ↔ False) by decide, ↓reduceIte, Nat.cast_ofNat]
-  · simpa only [↓reduceIte] using
-      eval_icForgeFieldGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 5⟩) (by decide)
+      (ProbComp.eval (icForgeUnitsGame 7 sig forgedDiffMask)) true = (6 : ℝ≥0∞)⁻¹ ∧
+      (ProbComp.eval (icForgeUnitsGame 7 sig forgedSameMask)) true = 0 := by
+  refine ⟨by decide, by decide, by decide, ?_, ?_⟩
   · rw [eval_icForgeUnitsGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 4⟩) (by decide)]
     simp only [show ((4 : ZMod 7) = 5 ↔ False) by decide, ↓reduceIte]
     norm_num
+  · simpa only [↓reduceIte] using
+      eval_icForgeUnitsGame_eq (q := 7) (sig := ⟨3, 5⟩) (sig' := ⟨1, 5⟩) (by decide)
 
 /-! ### 2. `ZMod 17`: dishonest-dealer detection -/
 

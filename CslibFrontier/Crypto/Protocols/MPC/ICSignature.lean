@@ -18,30 +18,31 @@ import CslibFrontier.Tactic.PMFSwap
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
-# Rabin–Ben-Or Information-Checking Signatures
+# Information-Checking Signature Games: standalone intermediate building block
 
-This module formalizes Rabin–Ben-Or (1989) three-party `(D, I, R)` information-checking signatures
-(also called pseudosignatures) over prime fields `ZMod q` (toward `#5829`):
+This module formalizes standalone information-theoretic three-party `(D, I, R)`
+information-checking (IC) signature `ProbComp` games over prime fields `ZMod q` (after Rabin and
+Ben-Or, STOC 1989; intermediate building block toward `#5829`):
 
-1. **Single-vector IC-signatures (`Signature`, `CheckVec`, `CheckVec.Verify`, `icGen`):**
+1. **Single-vector unit-key IC-signatures (`Signature`, `CheckVec`, `CheckVec.Verify`, `icGen`):**
    Dealer `D` shares `(s, y)` (`Signature q`) with intermediary `I` and `(b, c = s + y * b)`
    (`CheckVec q`) with receiver `R`, where `b ∈ (ZMod q)ˣ` is uniform nonzero (`icGen`).
    - **Completeness (`eval_icGen_verify`):** honest `I` passes `R`'s check with probability `1`.
    - **Privacy / Zero-knowledge (`eval_icGen_view_eq`, `icGen_receiverView_indep`):** for uniform
      `y : ZMod q` and uniform `b : (ZMod q)ˣ`, `R`'s view `(b.val, s + y * b.val)` is uniformly
      distributed over `(ZMod q)ˣ × ZMod q`, independent of `s`.
-   - **Exact unforgeability (`eval_icForgeFieldGame_eq`, `eval_icForgeUnitsGame_eq`):** given
-     `(s, y)` and any forged `(s', y')` with `s' ≠ s`, `R` accepts with exact probability
-     `if y' = y then 0 else q⁻¹` over uniform `b : ZMod q` (so `≤ 1 / q`), and
-     `if y' = y then 0 else (q - 1)⁻¹` over uniform `b : (ZMod q)ˣ` (so `≤ 1 / (q - 1)`).
-2. **`k`-fold batch IC-signatures (`BatchSignature`, `BatchVerify`, `icBatchGen`):**
-   Parallel repetition with `k` independent masks `y : Fin k → ZMod q` and keys `b` boosts adaptive
-   unforgeability against arbitrary `adv : BatchSignature q k → ProbComp (BatchSignature q k)`
-   to `≤ 1 / q ^ k` over `ZMod q` (`eval_icBatchForgeFieldAdvGame_le`) and `≤ 1 / (q - 1) ^ k`
-   over `(ZMod q)ˣ` (`eval_icBatchForgeUnitsAdvGame_le`), while preserving completeness and exact
-   privacy.
-3. **Dealer-to-Intermediary consistency check (`dealerCheckAccept`, `dealerCheckGame`):**
-   To certify consistency between `I`'s `(s, y)` and `R`'s `(b, c)` without leaking `s` or `b`, `D`
+   - **Exact unit-key unforgeability (`eval_icForgeUnitsGame_eq`):** given `(s, y)` and any forged
+     `(s', y')` with `s' ≠ s`, `R` accepts with exact probability `if y' = y then 0 else (q - 1)⁻¹`
+     over uniform `b : (ZMod q)ˣ`.
+2. **`k`-fold batch unit-key IC-signatures (`BatchSignature`, `BatchVerify`, `icBatchGen`):**
+   Parallel repetition with `k` independent masks `y : Fin k → ZMod q` and unit keys
+   `b : Fin k → (ZMod q)ˣ` bounds adaptive unforgeability against arbitrary
+   `adv : BatchSignature q k → ProbComp (BatchSignature q k)` by `≤ ((q - 1) ^ k)⁻¹` in `ℝ≥0∞`
+   (`eval_icBatchForgeUnitsAdvGame_le`) and `≤ 1 / (q - 1) ^ k` in `ℝ`
+   (`probability_icBatchForgeUnitsAdvGame_le`), while preserving completeness and exact privacy.
+3. **Single-auxiliary-pair linear-combination dealer check (`dealerCheckAccept`,
+   `dealerCheckGame`):**
+   To check consistency between `I`'s `(s, y)` and `R`'s `(b, c)` without leaking `s` or `b`, `D`
    provides an auxiliary pair `(s₀, y₀)` to `I` and tag `c₀` to `R`, `I` picks uniform `d : ZMod q`,
    and `R` checks `(s₀ + d * s) + (y₀ + d * y) * b = c₀ + d * c`. Honest executions always pass
    (`eval_dealerCheckGame_honest`), `R`'s transcript `(c₀, d, (s₁, y₁))` reveals nothing about
@@ -50,21 +51,55 @@ This module formalizes Rabin–Ben-Or (1989) three-party `(D, I, R)` information
    catches a cheating dealer with exact probability `1 - 1 / q`
    (`probability_dealerCheckGame_caught`).
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.ICSignature.Signature`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.CheckVec`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.CheckVec.Verify`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icGen`: single-vector IC-signature types, verification,
+  and honest generation.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.icForgeUnitsGame`: single-vector unit-key forging game.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.BatchSignature`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.BatchVerify`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icBatchGen`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icBatchForgeUnitsAdvGame`: `k`-fold batch unit-key
+  IC-signatures and adaptive forging game.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckAccept`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckGame`: single-auxiliary-pair
+  linear-combination dealer consistency check and game.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.ICSignature.eval_icGen_verify`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.eval_icGen_view_eq`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icGen_receiverView_indep`: single-vector completeness and
+  receiver privacy.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.eval_icForgeUnitsGame_eq`: exact single-vector unit-key
+  forging probability.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.eval_icBatchGen_verify`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icBatchGen_receiverView_indep`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.eval_icBatchForgeUnitsAdvGame_le`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.probability_icBatchForgeUnitsAdvGame_le`: `k`-fold batch
+  completeness, receiver privacy, and adaptive unforgeability bounds.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.eval_dealerCheckGame_honest`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.eval_dealerCheckTranscript_eq`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.eval_dealerCheckGame_cheat_eq`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.probability_dealerCheckGame_caught`: single-auxiliary-pair
+  dealer-check completeness, zero-knowledge, and dishonest-dealer detection probability.
+
 ## Scope
 
 This module models standalone information-theoretic `(D, I, R)` `ProbComp` games over prime fields
-`ZMod q` (tracking `#5829`) rather than multi-round authenticated-channel executions or UC
-realization. `RabinBenOr1989` is not yet in `references.bib`, and exact section or protocol
-locators in STOC 1989 were not verified against a PDF scan. `icBatchGen` samples `k` independent
-keys in `(ZMod q)ˣ`, whereas `icForgeFieldGame` and `icBatchForgeFieldAdvGame` also formalize keys
-in `ZMod q` for the textbook `1 / q` / `1 / q ^ k` contrast. Section 3 models a
-single-auxiliary-pair linear-combination dealer consistency check
+`ZMod q` (tracking `#5829`) rather than multi-round authenticated-channel executions, adaptive
+sign/check oracle compositions, or UC realization. Single- and batch-vector key generation and
+forging games restrict verification keys to nonzero units `(ZMod q)ˣ`, matching `icGen` and
+`icBatchGen`. Section 3 models a single-auxiliary-pair linear-combination dealer consistency check
 `(s₀ + d * s) + (y₀ + d * y) * b = c₀ + d * c` rather than cut-and-choose check vectors.
 
 ## References
 
 * T. Rabin, M. Ben-Or, *Verifiable Secret Sharing and Multiparty Protocols with Honest Majority*,
-  STOC 1989, pp. 73–85.
+  STOC 1989 (background motivation for `(D, I, R)` information-checking signatures).
 -/
 
 public section
@@ -122,8 +157,8 @@ theorem eval_icGen_verify (q : ℕ) [NeZero q] (s : ZMod q) :
   simp only [icGen, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure, hdec, PMF.bind_const, PMF.pure_apply, ↓reduceIte]
 
-/-- Helper distribution characterization of `R`'s view `(b.val, s + y * b.val)` in `icGen q s` as
-a uniform key `b ← (ZMod q)ˣ` paired with an independent uniform tag `c ← ZMod q`. -/
+/-- Distribution characterization of `R`'s view `(b.val, s + y * b.val)` in `icGen q s` as a
+uniform key `b ← (ZMod q)ˣ` paired with an independent uniform tag `c ← ZMod q`. -/
 theorem eval_icGen_view_eq {q : ℕ} [Fact (Nat.Prime q)] (s : ZMod q) :
     (ProbComp.eval (icGen q s)).map Prod.snd =
       (PMF.uniformOfFintype (ZMod q)ˣ).bind fun b =>
@@ -150,12 +185,6 @@ theorem eval_icGen_view_eq {q : ℕ} [Fact (Nat.Prime q)] (s : ZMod q) :
 theorem icGen_receiverView_indep {q : ℕ} [Fact (Nat.Prime q)] (s₁ s₂ : ZMod q) :
     (ProbComp.eval (icGen q s₁)).map Prod.snd = (ProbComp.eval (icGen q s₂)).map Prod.snd := by
   rw [eval_icGen_view_eq s₁, eval_icGen_view_eq s₂]
-
-/-- Forging game against `I` with a uniform field key `b ← $ᵗ ZMod q`. -/
-noncomputable def icForgeFieldGame (q : ℕ) [NeZero q] (sig sig' : Signature q) :
-    ProbComp Bool := do
-  let b ← $ᵗ ZMod q
-  return decide (sig'.val ≠ sig.val ∧ (⟨b, sig.val + sig.mask * b⟩ : CheckVec q).Verify sig')
 
 /-- Forging game against `I` with a uniform unit key `b ← $ᵗ (ZMod q)ˣ`. -/
 noncomputable def icForgeUnitsGame (q : ℕ) [NeZero q] (sig sig' : Signature q) :
@@ -190,37 +219,6 @@ private theorem probability_le_one_div_of_eval_le {α : ProbComp Bool} {m : ℕ}
   rw [one_div, ← ENNReal.toReal_natCast, ← ENNReal.toReal_inv]
   exact ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hm)) h
 
-/-- **Exact Unforgeability / Non-repudiation (field key `b : ZMod q`)**: for prime `q` and any
-forged `sig'` with `sig'.val ≠ sig.val`, `icForgeFieldGame` accepts with exact probability `0` when
-`sig'.mask = sig.mask` and `q⁻¹` when `sig'.mask ≠ sig.mask`. -/
-theorem eval_icForgeFieldGame_eq {q : ℕ} [Fact (Nat.Prime q)] {sig sig' : Signature q}
-    (hs : sig'.val ≠ sig.val) :
-    (ProbComp.eval (icForgeFieldGame q sig sig')) true =
-      if sig'.mask = sig.mask then 0 else (q : ℝ≥0∞)⁻¹ := by
-  simp only [icForgeFieldGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  by_cases hy : sig'.mask = sig.mask
-  · simp only [hy, ↓reduceIte, forge_decide_false hs hy, PMF.bind_const, PMF.pure_apply,
-      Bool.true_eq_false]
-  · simp only [hy, ↓reduceIte, forge_decide_eq hs hy,
-      Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
-
-/-- Unforgeability bound `≤ q⁻¹` in `ℝ≥0∞` (and `≤ 1 / q` in `ℝ`) over `ZMod q`. -/
-theorem eval_icForgeFieldGame_le {q : ℕ} [Fact (Nat.Prime q)] (sig sig' : Signature q) :
-    (ProbComp.eval (icForgeFieldGame q sig sig')) true ≤ (q : ℝ≥0∞)⁻¹ := by
-  by_cases hs : sig'.val = sig.val
-  · simp [icForgeFieldGame, hs]
-  · rw [eval_icForgeFieldGame_eq hs]
-    split_ifs
-    · exact zero_le
-    · exact le_rfl
-
-/-- Real-valued `≤ 1 / q` unforgeability bound over `ZMod q`. -/
-theorem probability_icForgeFieldGame_le {q : ℕ} [Fact (Nat.Prime q)]
-    (sig sig' : Signature q) :
-    Pr[icForgeFieldGame q sig sig'] ≤ 1 / (q : ℝ) :=
-  probability_le_one_div_of_eval_le (Fact.out : Nat.Prime q).pos.ne'
-    (eval_icForgeFieldGame_le sig sig')
-
 /-- **Exact Unforgeability / Non-repudiation (unit key `b : (ZMod q)ˣ`)**: for prime `q` and any
 forged `sig'` with `sig'.val ≠ sig.val`, `icForgeUnitsGame` accepts with exact probability `0` when
 `sig'.mask = sig.mask` and `(q - 1)⁻¹` when `sig'.mask ≠ sig.mask`. -/
@@ -244,23 +242,6 @@ theorem eval_icForgeUnitsGame_eq {q : ℕ} [Fact (Nat.Prime q)] {sig sig' : Sign
       exact decide_eq_decide.mpr (@Units.val_inj (ZMod q) _ b₀ b)
     simp only [hiff, Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true,
       ZMod.card_units]
-
-/-- Unit-key unforgeability bound `≤ (q - 1)⁻¹` in `ℝ≥0∞`. -/
-theorem eval_icForgeUnitsGame_le {q : ℕ} [Fact (Nat.Prime q)] (sig sig' : Signature q) :
-    (ProbComp.eval (icForgeUnitsGame q sig sig')) true ≤ ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-  by_cases hs : sig'.val = sig.val
-  · simp [icForgeUnitsGame, hs]
-  · rw [eval_icForgeUnitsGame_eq hs]
-    split_ifs
-    · exact zero_le
-    · exact le_rfl
-
-/-- Real-valued unit-key unforgeability bound `≤ 1 / (q - 1)`. -/
-theorem probability_icForgeUnitsGame_le {q : ℕ} [Fact (Nat.Prime q)]
-    (sig sig' : Signature q) :
-    Pr[icForgeUnitsGame q sig sig'] ≤ 1 / ((q - 1 : ℕ) : ℝ) :=
-  probability_le_one_div_of_eval_le (Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime q).one_lt)
-    (eval_icForgeUnitsGame_le sig sig')
 
 /-! ### 2. `k`-fold batch IC-signatures and adaptive soundness amplification -/
 
@@ -323,17 +304,6 @@ theorem icBatchGen_receiverView_indep {q k : ℕ} [Fact (Nat.Prime q)] (s₁ s�
     rfl
   rw [hview s₁, hview s₂]
 
-/-- Adaptive `k`-fold forging game against `adv : BatchSignature q k → ProbComp _`
-over uniform field keys `b : Fin k → ZMod q`. -/
-noncomputable def icBatchForgeFieldAdvGame (q k : ℕ) [NeZero q] (s : ZMod q)
-    (adv : BatchSignature q k → ProbComp (BatchSignature q k)) : ProbComp Bool := do
-  let masks ← $ᵗ (Fin k → ZMod q)
-  let sig : BatchSignature q k := ⟨s, masks⟩
-  let sig' ← adv sig
-  let b ← $ᵗ (Fin k → ZMod q)
-  let checks : Fin k → CheckVec q := fun j => ⟨b j, sig.val + sig.masks j * b j⟩
-  return decide (sig'.val ≠ sig.val ∧ BatchVerify sig' checks)
-
 /-- Adaptive `k`-fold forging game against `adv` over uniform unit keys
 `b : Fin k → (ZMod q)ˣ`. -/
 noncomputable def icBatchForgeUnitsAdvGame (q k : ℕ) [NeZero q] (s : ZMod q)
@@ -360,29 +330,6 @@ private theorem batch_forging_subsingleton {q k : ℕ} [Fact (Nat.Prime q)]
     rw [h0, zero_mul] at e1
     exact sub_ne_zero.mpr hs.symm e1.symm
   exact mul_left_cancel₀ hm (e1.trans e2.symm)
-
-/-- **`k`-fold adaptive unforgeability (`b : Fin k → ZMod q`)**: any adaptive adversary succeeds
-with probability at most `(q ^ k)⁻¹` in `ℝ≥0∞`. -/
-theorem eval_icBatchForgeFieldAdvGame_le {q k : ℕ} [Fact (Nat.Prime q)] (s : ZMod q)
-    (adv : BatchSignature q k → ProbComp (BatchSignature q k)) :
-    (ProbComp.eval (icBatchForgeFieldAdvGame q k s adv)) true ≤ ((q ^ k : ℕ) : ℝ≥0∞)⁻¹ := by
-  unfold icBatchForgeFieldAdvGame
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  apply Cslib.Probability.PMF.bind_apply_le_on_support
-  intro masks _
-  apply Cslib.Probability.PMF.bind_apply_le_on_support
-  intro sig' _
-  rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
-  have hsub := @batch_forging_subsingleton q k _ ⟨s, masks⟩ sig'
-  have hle := Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton hsub
-  simpa only [Fintype.card_fun, Fintype.card_fin, ZMod.card] using hle
-
-/-- Real-valued `k`-fold adaptive unforgeability bound `≤ 1 / q ^ k` over `ZMod q`. -/
-theorem probability_icBatchForgeFieldAdvGame_le {q k : ℕ} [Fact (Nat.Prime q)]
-    (s : ZMod q) (adv : BatchSignature q k → ProbComp (BatchSignature q k)) :
-    Pr[icBatchForgeFieldAdvGame q k s adv] ≤ 1 / ((q ^ k : ℕ) : ℝ) :=
-  probability_le_one_div_of_eval_le (pow_ne_zero k (Fact.out : Nat.Prime q).pos.ne')
-    (eval_icBatchForgeFieldAdvGame_le s adv)
 
 /-- **`k`-fold adaptive unforgeability (`b : Fin k → (ZMod q)ˣ`)**: any adaptive adversary succeeds
 with probability at most `((q - 1) ^ k)⁻¹` in `ℝ≥0∞`. -/
@@ -419,8 +366,9 @@ theorem probability_icBatchForgeUnitsAdvGame_le {q k : ℕ} [Fact (Nat.Prime q)]
 
 /-! ### 3. Dealer-to-Intermediary consistency check (honest `I, R`, corrupt `D`) -/
 
-/-- Receiver acceptance predicate in the Rabin–Ben-Or dealer consistency check: on primary
-`(sig, check)`, auxiliary signature `aux`, auxiliary tag `auxTag`, and challenge `d`, checks
+/-- Receiver acceptance predicate in the single-auxiliary-pair linear-combination dealer
+consistency check: on primary `(sig, check)`, auxiliary signature `aux`, auxiliary tag `auxTag`,
+and challenge `d`, checks
 `(aux.val + d * sig.val) + (aux.mask + d * sig.mask) * check.key = auxTag + d * check.tag`. -/
 @[expose] def dealerCheckAccept {q : ℕ} (sig aux : Signature q) (check : CheckVec q)
     (auxTag d : ZMod q) : Bool :=
