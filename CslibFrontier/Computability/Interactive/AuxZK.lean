@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Interactive.Efficient
 public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Game.CloseTo
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -33,30 +31,23 @@ directions from the zero-knowledge roadmap:
      (`Reduction.HVZK.auxHVZK`, `Reduction.PerfectHVZK.perfectAuxHVZK`), and conversely
      instantiating at any `z₀ : Aux` recovers `HVZK` / `PerfectHVZK`.
    * `VerifierStrategy`, `runAgainst`, `Reduction.viewOf`, `Reduction.UnboundedAuxZK`: statistical
-     full-message malicious-verifier auxiliary-input zero knowledge in the plain model, with
-     unbounded verifiers and an unbounded simulator (`Reduction.UnboundedAuxZK.auxHVZK` specializes
-     to `honestVerifierStrategy`).
-   * `StageQueryBounded`, `IOPVerifierStrategyAux`, `IOPVerifierStrategy`,
-     `IOPVerifierStrategy.IsQueryBounded`, `runAgainstIOP`, `Reduction.iopViewOf`,
-     `Reduction.UnboundedIOPAuxZK`: persistent-oracle `OracleInterface`-respecting IOP
-     malicious-verifier strategies and total-`q`-query IOP auxiliary-input zero knowledge
-     ([BenSassonChiesaSpooner2016], Definition 2.4).
-   * `ViewSimulatorRealizedBy`, `AuxSimulatorRealizedBy`, `Reduction.EfficientAuxHVZK`,
-     `Reduction.EfficientAuxZKFor`: uniform strict-PPT realization of honest-verifier and
-     malicious-verifier auxiliary-input simulator families up to statistical error `δ`
-     (`Reduction.EfficientHVZK.efficientAuxHVZK`, `Reduction.EfficientAuxZKFor.efficientAuxHVZK`).
-   * `Reduction.ComputationalHVZK`, `Reduction.ComputationalAuxHVZK`,
-     `Reduction.ComputationalAuxZKFor`: computational honest-verifier and malicious-verifier
-     auxiliary-input zero knowledge ([Goldreich2001], §4.3.3, Definition 4.3.10, with strict-PPT
-     simulators) over polynomially bounded families against uniform strict-PPT auxiliary-input
-     distinguishers (`Encoding.encDistinguisherInput`), with statistical-to-computational and
-     honest-verifier bridges
+     malicious-verifier auxiliary-input zero knowledge in the plain model, with unbounded
+     verifiers and an unbounded simulator, where a strategy tree of the verifier's role adaptively
+     chooses challenges and outputs an arbitrary view. It is not the computational definition of
+     [Goldreich2001], whose verifiers and simulators are efficient. Embedding the honest
+     verifier's challenge samplers (`honestVerifierStrategy`) proves that `Reduction.UnboundedAuxZK`
+     implies `Reduction.AuxHVZK` (`Reduction.UnboundedAuxZK.auxHVZK`).
+   * `AuxSimulatorRealizedBy`, `Reduction.EfficientAuxHVZK`: uniform strict-PPT realization of an
+     auxiliary-input simulator family over encoded statements and auxiliary inputs up to
+     statistical error `δ`, with `Reduction.EfficientHVZK.efficientAuxHVZK` lifting any
+     `EfficientHVZK` certificate.
+   * `Reduction.ComputationalHVZK`, `Reduction.ComputationalAuxHVZK`: computational
+     honest-verifier zero knowledge over polynomially bounded families against uniform strict-PPT
+     auxiliary-input distinguishers, with unconditional statistical-to-computational bridges
      (`AuxSimulatorRealizedBy.computationalAuxHVZK`,
      `Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK`,
-     `Reduction.EfficientAuxZKFor.exists_computationalAuxZKFor`,
-     `Reduction.ComputationalAuxZKFor.computationalAuxHVZK`,
-     `Reduction.EfficientHVZK.exists_computationalHVZK_zero`, and
-     `Reduction.ComputationalHVZK.computationalAuxHVZK`).
+     `Reduction.EfficientHVZK.exists_computationalHVZK_zero`) and the lifting theorem
+     `Reduction.ComputationalHVZK.computationalAuxHVZK`.
 2. **Product (AND) composition of interactive reductions** (`Verifier.seqProd`,
    `Reduction.seqProd`) over `s₁ ++ s₂` for product relations `relProd` (alongside the disjunctive
    relation `relDisj`):
@@ -78,16 +69,9 @@ directions from the zero-knowledge roadmap:
 * `Cslib.Interactive.VerifierStrategy`, `Cslib.Interactive.runAgainst`,
   `Cslib.Interactive.Reduction.viewOf`, `Cslib.Interactive.Reduction.UnboundedAuxZK`,
   `Cslib.Interactive.honestVerifierStrategy`.
-* `Cslib.Interactive.StageQueryBounded`, `Cslib.Interactive.IOPVerifierStrategyAux`,
-  `Cslib.Interactive.IOPVerifierStrategy`, `Cslib.Interactive.IOPVerifierStrategy.IsQueryBounded`,
-  `Cslib.Interactive.runAgainstIOPAux`, `Cslib.Interactive.runAgainstIOP`,
-  `Cslib.Interactive.Reduction.iopViewOf`, `Cslib.Interactive.Reduction.UnboundedIOPAuxZK`.
-* `Cslib.Interactive.Encoding.encStatementAux`, `Cslib.Interactive.Encoding.encDistinguisherInput`,
-  `Cslib.Interactive.ViewSimulatorRealizedBy`, `Cslib.Interactive.AuxSimulatorRealizedBy`,
+* `Cslib.Interactive.Encoding.encStatementAux`, `Cslib.Interactive.AuxSimulatorRealizedBy`,
   `Cslib.Interactive.Reduction.EfficientAuxHVZK`, `Cslib.Interactive.Reduction.ComputationalHVZK`,
-  `Cslib.Interactive.Reduction.ComputationalAuxHVZK`,
-  `Cslib.Interactive.Reduction.EfficientAuxZKFor`,
-  `Cslib.Interactive.Reduction.ComputationalAuxZKFor`.
+  `Cslib.Interactive.Reduction.ComputationalAuxHVZK`.
 * `Cslib.Interactive.relProd`, `Cslib.Interactive.relDisj`,
   `Cslib.Interactive.Verifier.liftFirst`, `Cslib.Interactive.Verifier.liftSecond`,
   `Cslib.Interactive.Verifier.seqProd`, `Cslib.Interactive.Reduction.liftFirst`,
@@ -101,12 +85,9 @@ directions from the zero-knowledge roadmap:
   `Cslib.Interactive.Reduction.PerfectHVZK.perfectAuxHVZK`,
   `Cslib.Interactive.Reduction.UnboundedAuxZK.auxHVZK`,
   `Cslib.Interactive.Reduction.EfficientHVZK.efficientAuxHVZK`,
-  `Cslib.Interactive.Reduction.EfficientAuxZKFor.efficientAuxHVZK`,
   `Cslib.Interactive.Reduction.ComputationalHVZK.computationalAuxHVZK`,
-  `Cslib.Interactive.Reduction.ComputationalAuxZKFor.computationalAuxHVZK`,
   `Cslib.Interactive.AuxSimulatorRealizedBy.computationalAuxHVZK`,
   `Cslib.Interactive.Reduction.EfficientAuxHVZK.exists_computationalAuxHVZK`,
-  `Cslib.Interactive.Reduction.EfficientAuxZKFor.exists_computationalAuxZKFor`,
   `Cslib.Interactive.Reduction.EfficientHVZK.exists_computationalHVZK_zero`.
 * `Cslib.Interactive.Reduction.Complete.seqProd`,
   `Cslib.Interactive.Verifier.Sound.seqProd`,
@@ -303,14 +284,13 @@ noncomputable def Reduction.viewOf
     let (_, _, view) ← runAgainst s p v
     return view
 
-/-- **Statistical full-message malicious-verifier auxiliary-input zero knowledge, with an unbounded
-simulator and verifier**, in the plain model: for every malicious verifier `Vstar`, every valid
-`(x, w)` in `relIn`, and every auxiliary input `z : Aux`, the simulator `Sim Vstar x z` reproduces
-`Vstar`'s view within statistical distance `ε x z`. Neither `Vstar` nor `Sim` is required to be
-efficient, and `VerifierStrategy` reads prover messages in full rather than through their
-`OracleInterface`s; see `Reduction.UnboundedIOPAuxZK` for the `OracleInterface`-respecting IOP
-variant and `Reduction.EfficientAuxZKFor` / `Reduction.ComputationalAuxZKFor` for the efficient
-and computational [Goldreich2001, §4.3.3, Definition 4.3.10] variants. -/
+/-- **Statistical malicious-verifier auxiliary-input zero knowledge, with an unbounded simulator
+and verifier**, in the plain model: for every malicious verifier `Vstar`, every valid `(x, w)` in
+`relIn`, and every auxiliary input `z : Aux`, the simulator `Sim Vstar x z` reproduces `Vstar`'s
+view within statistical distance `ε x z`. Neither `Vstar` nor `Sim` is required to be efficient,
+and closeness is statistical, so this is not the computational auxiliary-input definition of
+[Goldreich2001], §4.3.3, Definition 4.3.10, whose verifiers and simulators are efficient. An
+efficient variant is not formalized. -/
 def Reduction.UnboundedAuxZK
     (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
     (relIn : StmtIn → WitIn → Prop)
@@ -432,121 +412,7 @@ theorem Reduction.UnboundedAuxZK.auxHVZK
   rw [← R.viewOf_honestVerifierStrategy x w z]
   exact h _ x w z hxw
 
-/-! ### Oracle-interface-respecting malicious-verifier zero knowledge for IOPs -/
-
-/-- Path-wise remaining-query budget across a single `ProbOracleComp seen γ` stage: on every branch
-making `k` external queries and returning `x : γ`, `k ≤ q` and `rem x (q - k)` holds. -/
-inductive StageQueryBounded {ι : Type} {seen : OracleSpec ι} {γ : Type}
-    (rem : γ → ℕ → Prop) : ProbOracleComp seen γ → ℕ → Prop
-  /-- Returning `x` uses no external query in this stage, leaving all `q` queries for `rem x q`. -/
-  | pure (x : γ) (q : ℕ) (hrem : rem x q) :
-      StageQueryBounded rem (pure x) q
-  /-- A private uniform coin draw is free and preserves the budget `q` on every branch. -/
-  | sample_bind (n : ℕ) (cont : Fin (n + 1) → ProbOracleComp seen γ) (q : ℕ)
-      (hcont : ∀ i, StageQueryBounded rem (cont i) q) :
-      StageQueryBounded rem (OracleComp.query (Sum.inl n) >>= cont) q
-  /-- An external oracle query consumes `1` from `q + 1`, leaving `q` for the continuation. -/
-  | query_bind (idx : ι) (cont : seen idx → ProbOracleComp seen γ) (q : ℕ)
-      (hcont : ∀ ans, StageQueryBounded rem (cont ans) q) :
-      StageQueryBounded rem (OracleComp.query (Sum.inr idx) >>= cont) (q + 1)
-
-/-- An IOP malicious-verifier strategy over remaining rounds `s`, given persistent oracle access to
-all already-received prover messages `seen : OracleSpec ι`, ending with an output view `α`
-[BenSassonChiesaSpooner2016, Definition 2.4]:
-* at `[]`, the verifier may query all received prover message oracles (`ProbOracleComp seen α`)
-  before producing its view;
-* at `.prover _ I :: s`, `seen ⊕ₒ I.Response` appends `I`, retaining oracle access to every
-  earlier prover message across all subsequent rounds and at `[]`;
-* at `.verifier C :: s`, the verifier may query `seen` (`ProbOracleComp seen`) when choosing its
-  challenge `c : C` and continuation. -/
-@[reducible] def IOPVerifierStrategyAux :
-    {ι : Type} → OracleSpec ι → Spec → Type → Type
-  | _, seen, [], α => ProbOracleComp seen α
-  | _, seen, .prover _ I :: s, α => IOPVerifierStrategyAux (seen ⊕ₒ I.Response) s α
-  | _, seen, .verifier C :: s, α => ProbOracleComp seen (C × IOPVerifierStrategyAux seen s α)
-
-/-- An IOP malicious-verifier strategy from the start of `s` (before any prover message has been
-sent). -/
-abbrev IOPVerifierStrategy (s : Spec) (α : Type) : Type :=
-  IOPVerifierStrategyAux OracleSpec.empty s α
-
-/-- Every execution path of an `IOPVerifierStrategyAux` makes at most `q` **total** external oracle
-queries across all rounds combined [BenSassonChiesaSpooner2016, Definition 2.4]. -/
-def IOPVerifierStrategyAux.IsQueryBounded :
-    ∀ {ι : Type} {seen : OracleSpec ι} (s : Spec) {α : Type},
-      IOPVerifierStrategyAux seen s α → ℕ → Prop
-  | _, _, [], _, v, q => ProbOracleComp.IsQueryBounded v q
-  | _, _, .prover _ _ :: s, _, v, q => IOPVerifierStrategyAux.IsQueryBounded s v q
-  | _, _, .verifier _ :: s, _, v, q =>
-      StageQueryBounded (fun cv q' => IOPVerifierStrategyAux.IsQueryBounded s cv.2 q') v q
-
-/-- Total path-wise query budget `q` across the entire execution of an `IOPVerifierStrategy`. -/
-abbrev IOPVerifierStrategy.IsQueryBounded {s : Spec} {α : Type}
-    (v : IOPVerifierStrategy s α) (q : ℕ) : Prop :=
-  IOPVerifierStrategyAux.IsQueryBounded s v q
-
-/-- Run a plain-model prover strategy against `IOPVerifierStrategyAux`, accumulating each prover
-message's `I.answer msg` into `oracle` so all received prover messages remain queryable throughout
-later rounds and at `[]`. -/
-def runAgainstIOPAux {α β : Type} :
-    ∀ {ι : Type} {seen : OracleSpec ι}, ((q : ι) → seen q) → (s : Spec) →
-      ProverStrategy (ProbOracleComp OracleSpec.empty) s α →
-      IOPVerifierStrategyAux seen s β →
-      ProbOracleComp OracleSpec.empty (Transcript s × α × β)
-  | _, _, oracle, [], a, v => do
-    let b ← ProbOracleComp.sample (v.run fun q => pure (oracle q))
-    return ((), a, b)
-  | _, seen, oracle, .prover M I :: s, p, v => do
-    let p : ProbOracleComp OracleSpec.empty
-      (M × ProverStrategy (ProbOracleComp OracleSpec.empty) s α) := p
-    let (msg, p') ← p
-    let r ← runAgainstIOPAux (seen := seen ⊕ₒ I.Response)
-      (fun | .inl q => oracle q | .inr q => I.answer msg q) s p' v
-    return ((msg, r.1), r.2)
-  | _, seen, oracle, .verifier C :: s, p, v => do
-    let p : C → ProbOracleComp OracleSpec.empty
-      (ProverStrategy (ProbOracleComp OracleSpec.empty) s α) := p
-    let (c, v') ← ProbOracleComp.sample (v.run fun q => pure (oracle q))
-    let p' ← p c
-    let r ← runAgainstIOPAux (seen := seen) oracle s p' v'
-    return ((c, r.1), r.2)
-
-/-- Run a plain-model prover strategy against an `IOPVerifierStrategy` (`Empty` initial oracle). -/
-def runAgainstIOP {α β : Type} (s : Spec)
-    (p : ProverStrategy (ProbOracleComp OracleSpec.empty) s α)
-    (v : IOPVerifierStrategy s β) :
-    ProbOracleComp OracleSpec.empty (Transcript s × α × β) :=
-  runAgainstIOPAux (seen := OracleSpec.empty) (fun q => q.elim) s p v
-
-/-- The law of an `OracleInterface`-respecting IOP malicious verifier's view after interacting with
-the honest prover of `R` on `(x, w)` and auxiliary input `z : Aux`. -/
-noncomputable def Reduction.iopViewOf
-    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
-    (Vstar : StmtIn → Aux → ProbComp (IOPVerifierStrategy s View))
-    (x : StmtIn) (w : WitIn) (z : Aux) : PMF View :=
-  plainLaw do
-    let p ← R.prover x w
-    let v ← ProbOracleComp.sample (Vstar x z)
-    let (_, _, view) ← runAgainstIOP s p v
-    return view
-
-/-- **Statistical `q`-query IOP malicious-verifier auxiliary-input zero knowledge** (with unbounded
-simulator) in the plain model [BenSassonChiesaSpooner2016, Definition 2.4]: for every IOP verifier
-strategy `Vstar` making at most `q` **total** queries across the execution, every valid `(x, w)` in
-`relIn`, and every auxiliary input `z : Aux`, `Sim Vstar x z` reproduces `R.iopViewOf Vstar x w z`
-within statistical distance `ε x z`. -/
-def Reduction.UnboundedIOPAuxZK
-    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
-    (relIn : StmtIn → WitIn → Prop) (q : ℕ)
-    (Sim : (StmtIn → Aux → ProbComp (IOPVerifierStrategy s View)) →
-      StmtIn → Aux → ProbComp View)
-    (ε : StmtIn → Aux → ℝ≥0∞) : Prop :=
-  ∀ Vstar x w z,
-    (∀ v ∈ (Vstar x z).support, IOPVerifierStrategy.IsQueryBounded v q) →
-    relIn x w →
-    CloseTo (R.iopViewOf Vstar x w z) (ProbComp.eval (Sim Vstar x z)) (ε x z)
-
-/-! ### Efficient and computational auxiliary-input HVZK and malicious-verifier ZK -/
+/-! ### Efficient and computational auxiliary-input HVZK -/
 
 section Indexed
 
@@ -554,35 +420,20 @@ variable {I : Type} {sI : I → Spec} {StmtI WitI StmtOutI WitOutI AuxI : I → 
 
 /-- Family index, encoded statement and auxiliary input word `(i, x, z)`: the index under
 `enc.index`, then `x` and `z` as bit words (`enc.index` and `x` framed, `z` unframed). An
-auxiliary-input simulator reads this triple; a transcript or view distinguisher reads it after the
-unary parameter via `enc.encDistinguisherInput`. -/
+auxiliary-input simulator reads this triple; a transcript distinguisher reads it after the unary
+parameter, paired with an encoded transcript, with an auxiliary input word in the `z` slot. -/
 abbrev Encoding.encStatementAux (enc : Encoding I sI StmtI) :
     I × List Bool × List Bool ↪ List Bool :=
   encProd enc.index (encProd encBits encBits)
 
-/-- Distinguisher input `((n, i, x, z), v)`: the unary security parameter `1^n` paired with
-`enc.encStatementAux`, then paired with the encoded transcript or malicious-verifier view `v`. -/
-abbrev Encoding.encDistinguisherInput (enc : Encoding I sI StmtI) :
-    (ℕ × I × List Bool × List Bool) × List Bool ↪ List Bool :=
-  encProd (encProd encUnary enc.encStatementAux) encBits
-
-/-- The program `program` realizes the auxiliary-input view or transcript simulator family `Sim` on
-encodings up to statistical distance `δ`: on `(i, enc.statement i x, encAux i z)`, its output is
-within `δ i` of the encoded output sampled by `Sim i x z`. -/
-def ViewSimulatorRealizedBy {ViewI : I → Type}
-    (enc : Encoding I sI StmtI) (encAux : ∀ i, AuxI i ↪ List Bool)
-    (encView : ∀ i, ViewI i ↪ List Bool)
-    (Sim : ∀ i, StmtI i → AuxI i → ProbComp (ViewI i))
-    (program : I × List Bool × List Bool → ProbComp (List Bool)) (δ : I → ℝ≥0∞) : Prop :=
-  ∀ i x z, CloseTo ((ProbComp.eval (Sim i x z)).map (encView i))
-    (ProbComp.eval (program (i, enc.statement i x, encAux i z))) (δ i)
-
-/-- Specialization of `ViewSimulatorRealizedBy` to honest-verifier transcript encodings
-`enc.transcript`. -/
-abbrev AuxSimulatorRealizedBy (enc : Encoding I sI StmtI) (encAux : ∀ i, AuxI i ↪ List Bool)
+/-- The program `program` realizes the auxiliary-input simulator family `Sim` on encodings up to
+statistical distance `δ`: on `(i, enc.statement i x, encAux i z)`, its output is within `δ i` of
+the encoded transcript sampled by `Sim i x z`. -/
+def AuxSimulatorRealizedBy (enc : Encoding I sI StmtI) (encAux : ∀ i, AuxI i ↪ List Bool)
     (Sim : ∀ i, StmtI i → AuxI i → ProbComp (Transcript (sI i)))
     (program : I × List Bool × List Bool → ProbComp (List Bool)) (δ : I → ℝ≥0∞) : Prop :=
-  ViewSimulatorRealizedBy enc encAux enc.transcript Sim program δ
+  ∀ i x z, CloseTo ((ProbComp.eval (Sim i x z)).map (enc.transcript i))
+    (ProbComp.eval (program (i, enc.statement i x, encAux i z))) (δ i)
 
 /-- A program realizing an `AuxHVZK` simulator up to `δ` is `ε i + δ i`-close to the honest encoded
 transcript for every valid `(x, w)` and auxiliary input `z`. -/
@@ -667,8 +518,9 @@ structure Reduction.ComputationalHVZK
       PolynomiallyBounded (fun n => (z n).length) →
       (∀ n, rel (idx n) (x n) (w n)) →
       ∀ D : ℕ → I → List Bool → List Bool → List Bool → ProbComp Bool,
-        IsPPTOn enc.encDistinguisherInput encBool
-          (fun ⟨⟨n, i, xw, zw⟩, τw⟩ => D n i xw zw τw) →
+        IsPPTOn
+          (encProd (encProd encUnary enc.encStatementAux) encBits)
+          encBool (fun ⟨⟨n, i, xw, zw⟩, τw⟩ => D n i xw zw τw) →
         Negligible (fun n => Game.advantage
           ((((R (idx n)).honestTranscript (x n) (w n)).map (enc.transcript (idx n))).bind
             fun τw => ProbComp.eval (D n (idx n) (enc.statement (idx n) (x n)) (z n) τw))
@@ -698,8 +550,9 @@ structure Reduction.ComputationalAuxHVZK
       PolynomiallyBounded (fun n => (encAux (idx n) (z n)).length) →
       (∀ n, rel (idx n) (x n) (w n)) →
       ∀ D : ℕ → I → List Bool → List Bool → List Bool → ProbComp Bool,
-        IsPPTOn enc.encDistinguisherInput encBool
-          (fun ⟨⟨n, i, xw, zw⟩, τw⟩ => D n i xw zw τw) →
+        IsPPTOn
+          (encProd (encProd encUnary enc.encStatementAux) encBits)
+          encBool (fun ⟨⟨n, i, xw, zw⟩, τw⟩ => D n i xw zw τw) →
         Negligible (fun n => Game.advantage
           ((((R (idx n)).honestTranscript (x n) (w n)).map (enc.transcript (idx n))).bind
             fun τw =>
@@ -774,128 +627,6 @@ theorem Reduction.EfficientHVZK.exists_computationalHVZK_zero
   refine ⟨program, hppt, fun idx x w _ _ _ _ hrel _ _ =>
     negligible_of_le negligible_zero fun n => Game.advantage_bind_le_of_closeTo ?_ _⟩
   simpa using hreal.closeTo_run h.hvzk (hrel n)
-
-section MaliciousIndexed
-
-variable {ViewI : I → Type}
-
-/-- **Efficient statistical auxiliary-input zero knowledge against a fixed malicious verifier
-family `Vstar`** ([Goldreich2001], §4.3.3, Definition 4.3.10, statistical strict-PPT variant):
-`Sim i x z` simulates `(R i).viewOf (Vstar i) x w z` within `ε i` on valid `(x, w)`, and one
-uniform **strict** PPT program (without `⊥` abort, matching `Reduction.EfficientHVZK` and
-`Reduction.EfficientAuxHVZK`, whereas Goldreich permits expected PPT or `≤ 1 / 2` abort) realizes
-`Sim` on encoded inputs up to `δ i`. Quantify externally over all PPT `Vstar` to require uniform
-simulation across a class of verifiers. -/
-structure Reduction.EfficientAuxZKFor
-    (R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
-      (WitOutI i))
-    (rel : ∀ i, StmtI i → WitI i → Prop) (enc : Encoding I sI StmtI)
-    (encAux : ∀ i, AuxI i ↪ List Bool) (encView : ∀ i, ViewI i ↪ List Bool)
-    (Vstar : ∀ i, StmtI i → AuxI i →
-      ProbOracleComp OracleSpec.empty
-        (VerifierStrategy (ProbOracleComp OracleSpec.empty) (sI i) (ViewI i)))
-    (Sim : ∀ i, StmtI i → AuxI i → ProbComp (ViewI i)) (ε δ : I → ℝ≥0∞) : Prop where
-  /-- `Sim i` simulates `Vstar i`'s view within statistical distance `ε i` at every index. -/
-  viewClose : ∀ i x w z, rel i x w →
-    CloseTo ((R i).viewOf (Vstar i) x w z) (ProbComp.eval (Sim i x z)) (ε i)
-  /-- One uniform strict PPT program realizes `Sim` on encoded inputs up to `δ`. -/
-  realized : ∃ program,
-    IsPPTOn enc.encStatementAux encBits program ∧
-      ViewSimulatorRealizedBy enc encAux encView Sim program δ
-
-/-- Specializing `Reduction.EfficientAuxZKFor` to `honestVerifierStrategy` yields
-`Reduction.EfficientAuxHVZK`. -/
-theorem Reduction.EfficientAuxZKFor.efficientAuxHVZK
-    {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
-      (WitOutI i)}
-    {rel : ∀ i, StmtI i → WitI i → Prop} {enc : Encoding I sI StmtI}
-    {encAux : ∀ i, AuxI i ↪ List Bool}
-    {Sim : ∀ i, StmtI i → AuxI i → ProbComp (Transcript (sI i))} {ε δ : I → ℝ≥0∞}
-    (h : Reduction.EfficientAuxZKFor R rel enc encAux enc.transcript
-      (fun i _ _ => pure (honestVerifierStrategy (sI i) (R i).verifier.samplers)) Sim ε δ) :
-    Reduction.EfficientAuxHVZK R rel enc encAux Sim ε δ where
-  auxHVZK i x w z hxw := by
-    rw [← (R i).viewOf_honestVerifierStrategy x w z]
-    exact h.viewClose i x w z hxw
-  realized := h.realized
-
-/-- **Computational auxiliary-input zero knowledge against a fixed malicious verifier family
-`Vstar`** ([Goldreich2001], §4.3.3, Definition 4.3.10, strict-PPT simulator variant): one uniform
-**strict** PPT simulator `program` (without `⊥` abort, matching `Reduction.ComputationalAuxHVZK`,
-whereas Goldreich permits expected PPT or `≤ 1 / 2` abort) on
-`(i, enc.statement i x, encAux i z)` produces encoded views that are computationally
-indistinguishable from `Vstar`'s real encoded views across all polynomially bounded valid families
-`(i n, x n, w n, z n)` against every uniform strict PPT auxiliary-input distinguisher. -/
-structure Reduction.ComputationalAuxZKFor
-    (R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
-      (WitOutI i))
-    (rel : ∀ i, StmtI i → WitI i → Prop) (enc : Encoding I sI StmtI)
-    (encAux : ∀ i, AuxI i ↪ List Bool) (encView : ∀ i, ViewI i ↪ List Bool)
-    (Vstar : ∀ i, StmtI i → AuxI i →
-      ProbOracleComp OracleSpec.empty
-        (VerifierStrategy (ProbOracleComp OracleSpec.empty) (sI i) (ViewI i)))
-    (program : I × List Bool × List Bool → ProbComp (List Bool)) : Prop where
-  /-- The simulator program is uniform strict PPT in `(i, enc.statement i x, encAux i z)`. -/
-  ppt : IsPPTOn enc.encStatementAux encBits program
-  /-- Real and simulated encoded views have negligible distinguishing advantage across all
-  polynomially bounded valid families and auxiliary inputs. -/
-  indistinguishable :
-    ∀ (idx : ℕ → I) (x : ∀ n, StmtI (idx n)) (w : ∀ n, WitI (idx n)) (z : ∀ n, AuxI (idx n)),
-      PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
-      PolynomiallyBounded (fun n => (enc.statement (idx n) (x n)).length) →
-      PolynomiallyBounded (fun n => (encAux (idx n) (z n)).length) →
-      (∀ n, rel (idx n) (x n) (w n)) →
-      ∀ D : ℕ → I → List Bool → List Bool → List Bool → ProbComp Bool,
-        IsPPTOn enc.encDistinguisherInput encBool
-          (fun ⟨⟨n, i, xw, zw⟩, vw⟩ => D n i xw zw vw) →
-        Negligible (fun n => Game.advantage
-          ((((R (idx n)).viewOf (Vstar (idx n)) (x n) (w n) (z n)).map (encView (idx n))).bind
-            fun vw =>
-              ProbComp.eval (D n (idx n) (enc.statement (idx n) (x n)) (encAux (idx n) (z n)) vw))
-          ((ProbComp.eval (program (idx n, enc.statement (idx n) (x n), encAux (idx n) (z n)))).bind
-            fun vw =>
-              ProbComp.eval (D n (idx n) (enc.statement (idx n) (x n)) (encAux (idx n) (z n)) vw)))
-
-/-- Specializing `Reduction.ComputationalAuxZKFor` to `honestVerifierStrategy` yields
-`Reduction.ComputationalAuxHVZK`. -/
-theorem Reduction.ComputationalAuxZKFor.computationalAuxHVZK
-    {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
-      (WitOutI i)}
-    {rel : ∀ i, StmtI i → WitI i → Prop} {enc : Encoding I sI StmtI}
-    {encAux : ∀ i, AuxI i ↪ List Bool}
-    {program : I × List Bool × List Bool → ProbComp (List Bool)}
-    (h : Reduction.ComputationalAuxZKFor R rel enc encAux enc.transcript
-      (fun i _ _ => pure (honestVerifierStrategy (sI i) (R i).verifier.samplers)) program) :
-    Reduction.ComputationalAuxHVZK R rel enc encAux program where
-  ppt := h.ppt
-  indistinguishable idx x w z hidx hx hz hrel D hD := by
-    simpa only [Reduction.viewOf_honestVerifierStrategy] using
-      h.indistinguishable idx x w z hidx hx hz hrel D hD
-
-/-- Statistical `Reduction.EfficientAuxZKFor` with negligible total error `ε + δ` implies
-`Reduction.ComputationalAuxZKFor`. -/
-theorem Reduction.EfficientAuxZKFor.exists_computationalAuxZKFor
-    {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (sI i) (StmtI i) (WitI i) (StmtOutI i)
-      (WitOutI i)}
-    {rel : ∀ i, StmtI i → WitI i → Prop} {enc : Encoding I sI StmtI}
-    {encAux : ∀ i, AuxI i ↪ List Bool} {encView : ∀ i, ViewI i ↪ List Bool}
-    {Vstar : ∀ i, StmtI i → AuxI i →
-      ProbOracleComp OracleSpec.empty
-        (VerifierStrategy (ProbOracleComp OracleSpec.empty) (sI i) (ViewI i))}
-    {Sim : ∀ i, StmtI i → AuxI i → ProbComp (ViewI i)} {ε δ : I → ℝ≥0∞}
-    (h : Reduction.EfficientAuxZKFor R rel enc encAux encView Vstar Sim ε δ)
-    {η : I → ℝ≥0} (hη : ∀ i, ε i + δ i ≤ η i)
-    (hnegl : ∀ idx : ℕ → I, PolynomiallyBounded (fun n => (enc.index (idx n)).length) →
-      Negligible (fun n => η (idx n))) :
-    ∃ program, Reduction.ComputationalAuxZKFor R rel enc encAux encView Vstar program := by
-  obtain ⟨program, hppt, hreal⟩ := h.realized
-  refine ⟨program, hppt, fun idx x w z hidx _ _ hrel _ _ =>
-    negligible_of_le (hnegl idx hidx) fun n =>
-      Game.advantage_bind_le_of_closeTo ?_ _⟩
-  exact (((h.viewClose (idx n) (x n) (w n) (z n) (hrel n)).map (encView (idx n))).trans
-    (hreal (idx n) (x n) (z n))).mono (hη (idx n))
-
-end MaliciousIndexed
 
 end Indexed
 
