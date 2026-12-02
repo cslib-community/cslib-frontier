@@ -416,6 +416,9 @@ theorem mr07_singleCall_succProb_ge {m β : ℕ} (κ c : ℕ)
       rw [div_le_div_iff₀ (by positivity) (by norm_num)]
       have hbm : (1 : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 := by cast_nlinarith only [hβ, hm]
       nlinarith
+    have hmne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hβne : (β : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hκne : ((κ + 1 : ℝ) ^ c) ≠ 0 := by positivity
     have hmeps_le : (m : ℝ) * ε / (2 * (1 - ε)) ≤ 1 / (200 * K) := by
       have h1 : (m : ℝ) * ε / (2 * (1 - ε)) ≤ (m : ℝ) * ε := by
         rw [div_le_iff₀ (by linarith)]
@@ -423,18 +426,12 @@ theorem mr07_singleCall_succProb_ge {m β : ℕ} (κ c : ℕ)
         nlinarith
       have h2 : (m : ℝ) * ε = 1 / (200 * K) := by
         dsimp only [ε, mr07Eps, K]
-        have hmne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-        have hβne : (β : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-        have hκne : ((κ + 1 : ℝ) ^ c) ≠ 0 := by positivity
         field_simp [hmne, hβne, hκne]
         ring
       linarith
     have hadv_div : 1 / K ≤ adv / (2 * (β : ℝ) * (m : ℝ)) := by
       have heq : 1 / K = (1 / ((κ + 1 : ℝ) ^ c)) / (2 * (β : ℝ) * (m : ℝ)) := by
         dsimp only [K]
-        have hmne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-        have hβne : (β : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-        have hκne : ((κ + 1 : ℝ) ^ c) ≠ 0 := by positivity
         field_simp [hmne, hβne, hκne]
       rw [heq]
       exact div_le_div_of_nonneg_right hadv (by positivity)

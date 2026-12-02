@@ -261,10 +261,10 @@ theorem cA_bounds (x : List Bool) : (cA num den x : ℝ) ≤ aR num den x * 2 ^ 
     aR num den x * 2 ^ x.length < cA num den x + 1 := by
   have hQ := cQ_pos hden x
   have hQ' : (0 : ℝ) < cQ den x := Nat.cast_pos.mpr hQ
+  have hlt : ((cP num den x * 2 ^ x.length : ℕ) : ℝ) < cA num den x * cQ den x + cQ den x :=
+    mod_cast Nat.lt_div_mul_add hQ
   rw [aR_mul_eq hden, le_div_iff₀ hQ', div_lt_iff₀ hQ']
-  exact ⟨mod_cast Nat.div_mul_le_self _ _,
-    by cast_linarith [show cP num den x * 2 ^ x.length < cA num den x * cQ den x + cQ den x from
-      Nat.lt_div_mul_add hQ]⟩
+  exact ⟨mod_cast Nat.div_mul_le_self _ _, by linarith⟩
 
 omit hcdf in
 /-- `B < b 2^n ≤ B + 1` for a heavy word. -/
