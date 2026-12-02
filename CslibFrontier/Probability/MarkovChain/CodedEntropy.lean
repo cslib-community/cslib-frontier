@@ -110,25 +110,6 @@ theorem pathLaw_snoc [Finite V] (ρ : PMF V) (K : V → PMF V) (n : ℕ) (y : Fi
     simp [this]
   · simp
 
-omit [Fintype V] in
-/-- Averaging a function of an image under a law is averaging over the image law. -/
-theorem sum_toReal_comp {W : Type*} [Fintype V] [Fintype W] (μ : PMF V) (f : V → W)
-    (g : W → ℝ) : ∑ x, (μ x).toReal * g (f x) = ∑ w, ((μ.map f) w).toReal * g w := by
-  classical
-  have hmap (w : W) : ((μ.map f) w).toReal = ∑ x, if w = f x then (μ x).toReal else 0 := by
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum fun x _ => by
-      split_ifs <;> simp [PMF.apply_ne_top]]
-    exact Finset.sum_congr rfl fun x _ => by split_ifs <;> simp
-  simp only [hmap, Finset.sum_mul, ite_mul, zero_mul]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun x _ => by simp
-
-/-- The total of a law is one. -/
-theorem sum_toReal_pmf (μ : PMF V) : ∑ x, (μ x).toReal = 1 := by
-  have h := PMF.tsum_coe μ
-  rw [tsum_fintype] at h
-  rw [← ENNReal.toReal_sum fun x _ => PMF.apply_ne_top μ x, h, ENNReal.toReal_one]
-
 /-- **Step charges along a stationary path**: the mean of `∑ₖ f(y_k, y_{k+1})` over the first
 `n` steps is `n` times the mean of `f` over one step. -/
 theorem sum_pathLaw_sum_step (ρ : PMF V) (K : V → PMF V) (hK : ρ.bind K = ρ) (f : V → V → ℝ)
@@ -155,14 +136,14 @@ theorem sum_pathLaw_sum_step (ρ : PMF V) (K : V → PMF V) (hK : ρ.bind K = ρ
         ∑ k : Fin n, f (y k.castSucc) (y k.succ) =
         ∑ y, (pathLaw ρ K n y).toReal * ∑ k : Fin n, f (y k.castSucc) (y k.succ) := by
       refine Finset.sum_congr rfl fun y _ => ?_
-      rw [← Finset.sum_mul, ← Finset.mul_sum, sum_toReal_pmf, mul_one]
+      rw [← Finset.sum_mul, ← Finset.mul_sum, sum_toReal, mul_one]
     have h2 : ∑ v, ∑ y, (pathLaw ρ K n y).toReal * (K (y (Fin.last n)) v).toReal *
         f (y (Fin.last n)) v = ∑ u, (ρ u).toReal * ∑ v, (K u v).toReal * f u v := by
       rw [Finset.sum_comm]
-      have := sum_toReal_comp (pathLaw ρ K n) (fun y => y (Fin.last n))
+      have := sum_map_mul (pathLaw ρ K n) (fun y => y (Fin.last n))
         (fun u => ∑ v, (K u v).toReal * f u v)
       rw [pathLaw_map_last ρ K hK n] at this
-      rw [← this]
+      rw [this]
       exact Finset.sum_congr rfl fun y _ => by rw [Finset.mul_sum]; simp only [mul_assoc]
     rw [h1, h2, ih]
     push_cast
@@ -341,7 +322,7 @@ theorem blockEntropy_le_of_tracker [Fintype Z] {Lab : Type*} [Finite Lab] (ρ : 
     simp only [w, Q, hl, ↓reduceIte]
     exact mul_pos (by positivity) (Finset.prod_pos fun k _ => (hq k).1)
   have h2 := entropy_le_of_kraft _ w hw0 hw1 hsupp
-  rw [← sum_toReal_comp μ (fun y => (tr y, fun i => lab (y i))) (fun p => -logb 2 (w p))] at h2
+  rw [sum_map_mul μ (fun y => (tr y, fun i => lab (y i))) (fun p => -logb 2 (w p))] at h2
   -- the description length of each path
   have hlen (y : Fin (n + 1) → V) : (μ y).toReal * -logb 2 (w (tr y, fun i => lab (y i))) ≤
       (μ y).toReal * (logb 2 (Fintype.card Z) +
@@ -367,7 +348,7 @@ theorem blockEntropy_le_of_tracker [Fintype Z] {Lab : Type*} [Finite Lab] (ρ : 
     _ ≤ ∑ y, (μ y).toReal * (logb 2 (Fintype.card Z) +
           ∑ k : Fin n, B (y k.castSucc) (y k.succ)) := Finset.sum_le_sum fun y _ => hlen y
     _ = _ := by
-      simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal_pmf, one_mul]
+      simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul]
       rw [sum_pathLaw_sum_step ρ K hK B n]
 
 end Cslib.Probability.MarkovChain
