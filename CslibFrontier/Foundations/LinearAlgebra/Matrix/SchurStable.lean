@@ -13,8 +13,12 @@ public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.Normed.Algebra.Spectrum
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.LinearAlgebra.Matrix.Integer
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Module
+import Mathlib.Topology.Instances.Matrix
+import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Schur-stable matrices and the Stein inequality
@@ -44,6 +48,11 @@ exponentially stable exactly when `Φ` is Schur stable. This module proves the q
   convex (`Matrix.posSemidef_stein_of_mem_convexHull`), so checking the vertices of a polytope
   suffices. For an indefinite `P` the same holds on a segment `[Φ₀, Φ₁]` with
   `(Φ₀ - Φ₁)ᵀ * P * (Φ₀ - Φ₁) ⪰ 0` (`Matrix.posSemidef_stein_of_mem_segment`).
+* **Jury conditions.** A Schur-stable `Φ` has `det (1 + Φ) > 0` and `det (1 - Φ) > 0`, the
+  conditions `(-1) ^ n D (-1) > 0` and `D (1) > 0` on its characteristic polynomial
+  (`Matrix.IsSchurStable.det_one_add_pos`, `Matrix.IsSchurStable.det_one_sub_pos`), and a `2 × 2`
+  matrix is Schur stable exactly when `|det Φ| < 1` and `|tr Φ| < 1 + det Φ`
+  (`Matrix.isSchurStable_fin_two_iff`).
 * **Instability.** If `P` is indefinite, `x₀ᵀ P x₀ < 0` and `μ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then
   `-(Φ ^ k x₀)ᵀ P (Φ ^ k x₀) ≥ μ ^ (2 k) (-(x₀ᵀ P x₀))`, so
   `‖Φ ^ k x₀‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) μ ^ k` (`Matrix.sqrt_mul_pow_le_norm_pow_mulVec`), and for
@@ -82,6 +91,8 @@ and decay to `0`, while the energy bound keeps `‖(μ⁻¹ Φ) ^ k x₀‖` awa
   `Matrix.IsSchurStable.exists_posDef_stein_of_map_ratCast`,
   `Matrix.IsSchurStable.exists_norm_le_pow`, `Matrix.IsSchurStable.spectralRadius_lt_one`
 * `Matrix.posSemidef_stein_of_mem_segment`, `Matrix.posSemidef_stein_of_mem_convexHull`
+* `Matrix.IsSchurStable.det_one_add_pos`, `Matrix.IsSchurStable.det_one_sub_pos`,
+  `Matrix.isSchurStable_fin_two_iff`
 * `Matrix.sqrt_mul_pow_le_norm_pow_mulVec`,
   `Matrix.exists_mem_spectrum_le_norm_of_posSemidef_stein`,
   `Matrix.not_isSchurStable_of_posSemidef_stein`
@@ -347,24 +358,27 @@ private theorem map_nonsing_inv {K L : Type*} [Field K] [Field L] (f : K →+* L
     ext
     simp
 
+/-- A real eigenvector gives a point of the complex spectrum. -/
+private theorem ofReal_mem_spectrum_of_mulVec_eq {Φ : Matrix n n ℝ} {v : n → ℝ} {c : ℝ}
+    (hv0 : v ≠ 0) (hv : Φ *ᵥ v = c • v) : (c : ℂ) ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)) := by
+  refine mem_spectrum_iff_exists_mulVec.2 ⟨fun i => (v i : ℂ), fun h0 => hv0 (funext fun i => by
+    simpa using congrFun h0 i), funext fun i => ?_⟩
+  have e := congrArg (fun r : ℝ => (r : ℂ)) (congrFun hv i)
+  simp only [mulVec, dotProduct, Pi.smul_apply, smul_eq_mul, Complex.ofReal_sum,
+    Complex.ofReal_mul] at e
+  simpa only [mulVec, dotProduct, map_apply, Complex.coe_algebraMap, Pi.smul_apply,
+    smul_eq_mul] using e
+
 /-- `-1` is not an eigenvalue of a Schur-stable matrix, so `Φ + 1` is invertible. -/
 theorem IsSchurStable.isUnit_det_add_one {Φ : Matrix n n ℝ} (h : Φ.IsSchurStable) :
     IsUnit (Φ + 1).det := by
   rw [isUnit_iff_ne_zero]
   intro h0
   obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.2 h0
-  have hv' : Φ *ᵥ v = -v := by
+  have hv' : Φ *ᵥ v = (-1 : ℝ) • v := by
+    rw [neg_one_smul]
     rwa [add_mulVec, one_mulVec, add_eq_zero_iff_eq_neg] at hv
-  have hm : (-1 : ℂ) ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)) := by
-    refine mem_spectrum_iff_exists_mulVec.2 ⟨fun i => (v i : ℂ), fun h0 => hv0 (funext fun i => by
-      simpa using congrFun h0 i), funext fun i => ?_⟩
-    have e := congrArg (fun r : ℝ => (r : ℂ)) (congrFun hv' i)
-    simp only [mulVec, dotProduct, Pi.neg_apply, Complex.ofReal_sum, Complex.ofReal_mul,
-      Complex.ofReal_neg] at e
-    simp only [mulVec, dotProduct, map_apply, Complex.coe_algebraMap, Pi.smul_apply, smul_eq_mul,
-      e]
-    ring
-  simpa using h _ hm
+  simpa using h _ (ofReal_mem_spectrum_of_mulVec_eq hv0 hv')
 
 /-- **The Cayley transform of a Schur-stable matrix is Hurwitz.** If `Φ` is Schur stable, then
 `(Φ - 1) * (Φ + 1)⁻¹` is Hurwitz: an eigenvalue `λ` of it gives the eigenvalue
@@ -633,5 +647,123 @@ theorem not_isSchurStable_of_posSemidef_stein {Φ P : Matrix n n ℝ} {μ : ℝ}
     ¬Φ.IsSchurStable := fun hS => by
   obtain ⟨ν, hν, hle⟩ := exists_mem_spectrum_le_norm_of_posSemidef_stein (by linarith) h hx₀
   linarith [hS ν hν]
+
+/-! ### Necessary conditions and the `2 × 2` criterion -/
+
+/-- The negative of a Schur-stable matrix is Schur stable. -/
+theorem IsSchurStable.neg {Φ : Matrix n n ℝ} (h : Φ.IsSchurStable) : (-Φ).IsSchurStable := by
+  intro μ hμ
+  have hm : -μ ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)) := by
+    rw [Matrix.map_neg _ (map_neg _), ← spectrum.neg_eq] at hμ
+    simpa using hμ
+  simpa using h _ hm
+
+/-- **The Jury condition at `z = -1`.** A Schur-stable real matrix has `det (1 + Φ) > 0`: on
+`t ∈ [0, 1]`, `det (1 + t Φ)` starts at `1` and cannot vanish, since a zero would make `-1 / t`,
+of modulus at least `1`, an eigenvalue. For the characteristic polynomial
+`D (z) = det (z - Φ)` of an `n × n` matrix this is `(-1) ^ n D (-1) > 0`. -/
+theorem IsSchurStable.det_one_add_pos {Φ : Matrix n n ℝ} (h : Φ.IsSchurStable) :
+    0 < (1 + Φ).det := by
+  have key : ∀ t ∈ Icc (0 : ℝ) 1, (1 + t • Φ).det ≠ 0 := by
+    intro t ht h0
+    rcases eq_or_lt_of_le ht.1 with rfl | htpos
+    · simp at h0
+    obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.2 h0
+    rw [add_mulVec, one_mulVec, smul_mulVec, add_eq_zero_iff_eq_neg] at hv
+    have h1 : t • (Φ *ᵥ v) = -v := neg_eq_iff_eq_neg.mp hv.symm
+    have hv' : Φ *ᵥ v = (-t⁻¹) • v := by
+      rw [neg_smul, ← smul_neg, ← h1, smul_smul, inv_mul_cancel₀ htpos.ne', one_smul]
+    have hm := h _ (ofReal_mem_spectrum_of_mulVec_eq hv0 hv')
+    rw [Complex.norm_real, Real.norm_eq_abs, abs_neg, abs_inv, abs_of_pos htpos,
+      inv_lt_one₀ htpos] at hm
+    linarith [ht.2]
+  by_contra! hle
+  have hcont : ContinuousOn (fun t : ℝ => (1 + t • Φ).det) (Icc 0 1) :=
+    (continuous_const.add (continuous_id.smul continuous_const)).matrix_det.continuousOn
+  obtain ⟨t, ht, hz⟩ := intermediate_value_Icc' zero_le_one hcont
+    (show (0 : ℝ) ∈ Icc ((1 + (1 : ℝ) • Φ).det) ((1 + (0 : ℝ) • Φ).det) by
+      simp only [one_smul, zero_smul, add_zero, det_one]
+      exact ⟨hle, zero_le_one⟩)
+  exact key t ht hz
+
+/-- **The Jury condition at `z = 1`.** A Schur-stable real matrix has `det (1 - Φ) > 0`, that is
+`D (1) > 0` for its characteristic polynomial `D (z) = det (z - Φ)`. -/
+theorem IsSchurStable.det_one_sub_pos {Φ : Matrix n n ℝ} (h : Φ.IsSchurStable) :
+    0 < (1 - Φ).det := by
+  simpa [sub_eq_add_neg] using h.neg.det_one_add_pos
+
+/-- The complex spectrum of a real `2 × 2` matrix is the set of roots of
+`μ ^ 2 - tr M μ + det M`. -/
+private theorem mem_spectrum_fin_two_iff (M : Matrix (Fin 2) (Fin 2) ℝ) (μ : ℂ) :
+    μ ∈ spectrum ℂ (M.map (algebraMap ℝ ℂ)) ↔ μ ^ 2 - (M.trace : ℂ) * μ + (M.det : ℂ) = 0 := by
+  rw [mem_spectrum_iff_isRoot_charpoly, charpoly_fin_two]
+  simp only [Polynomial.IsRoot.def, Polynomial.eval_add, Polynomial.eval_sub, Polynomial.eval_mul,
+    Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_C, trace_fin_two, det_fin_two,
+    map_apply, Complex.coe_algebraMap, Complex.ofReal_add, Complex.ofReal_sub, Complex.ofReal_mul]
+
+/-- **The Jury criterion for `2 × 2` matrices.** A real `2 × 2` matrix is Schur stable exactly
+when `|det M| < 1` and `|tr M| < 1 + det M`. -/
+theorem isSchurStable_fin_two_iff (M : Matrix (Fin 2) (Fin 2) ℝ) :
+    M.IsSchurStable ↔ |M.det| < 1 ∧ |M.trace| < 1 + M.det := by
+  set t := M.trace
+  set d := M.det
+  -- the two roots `r₁, r₂` and the factorization of the characteristic polynomial
+  have hfac : ∀ r₁ r₂ : ℂ, r₁ + r₂ = t → r₁ * r₂ = d →
+      (M.IsSchurStable ↔ ‖r₁‖ < 1 ∧ ‖r₂‖ < 1) := by
+    intro r₁ r₂ hs hp
+    have hroots : ∀ μ, μ ∈ spectrum ℂ (M.map (algebraMap ℝ ℂ)) ↔ μ = r₁ ∨ μ = r₂ := by
+      intro μ
+      rw [mem_spectrum_fin_two_iff, ← hs, ← hp,
+        show μ ^ 2 - (r₁ + r₂) * μ + r₁ * r₂ = (μ - r₁) * (μ - r₂) by ring, mul_eq_zero,
+        sub_eq_zero, sub_eq_zero]
+    refine ⟨fun h => ⟨h _ ((hroots _).2 (Or.inl rfl)), h _ ((hroots _).2 (Or.inr rfl))⟩,
+      fun ⟨h₁, h₂⟩ μ hμ => ?_⟩
+    rcases (hroots μ).1 hμ with rfl | rfl
+    exacts [h₁, h₂]
+  by_cases hΔ : 0 ≤ t ^ 2 - 4 * d
+  · set s := Real.sqrt (t ^ 2 - 4 * d)
+    have hs0 : 0 ≤ s := Real.sqrt_nonneg _
+    have hss : s ^ 2 = t ^ 2 - 4 * d := Real.sq_sqrt hΔ
+    have hssC : (s : ℂ) ^ 2 = (t : ℂ) ^ 2 - 4 * (d : ℂ) := by exact_mod_cast hss
+    rw [hfac (((t + s) / 2 : ℝ) : ℂ) (((t - s) / 2 : ℝ) : ℂ) (by push_cast; ring)
+      (by push_cast; linear_combination (-(1 : ℂ) / 4) * hssC),
+      Complex.norm_real, Complex.norm_real, Real.norm_eq_abs, Real.norm_eq_abs, abs_lt, abs_lt,
+      abs_lt, abs_lt]
+    constructor
+    · rintro ⟨⟨h1, h2⟩, h3, h4⟩
+      have e : d = (t + s) / 2 * ((t - s) / 2) := by nlinarith
+      have p1 := mul_pos (sub_pos.2 h2) (sub_pos.2 h4)
+      have p2 := mul_pos (neg_lt_iff_pos_add.1 h1) (neg_lt_iff_pos_add.1 h3)
+      have p3 := mul_pos (sub_pos.2 h2) (neg_lt_iff_pos_add.1 h3)
+      have p4 := mul_pos (neg_lt_iff_pos_add.1 h1) (sub_pos.2 h4)
+      refine ⟨⟨?_, ?_⟩, ?_, ?_⟩ <;> nlinarith
+    · rintro ⟨⟨h1, h2⟩, h3, h4⟩
+      have h5 : 0 < (2 - t - s) * (2 - t + s) := by nlinarith
+      have h6 : 0 < (2 + t - s) * (2 + t + s) := by nlinarith
+      have h7 : 0 < 2 - t + s := by linarith
+      have h8 : 0 < 2 + t + s := by linarith
+      have h9 : 0 < 2 - t - s := by nlinarith
+      have h10 : 0 < 2 + t - s := by nlinarith
+      refine ⟨⟨?_, ?_⟩, ?_, ?_⟩ <;> linarith
+  · rw [not_le] at hΔ
+    set s := Real.sqrt (4 * d - t ^ 2)
+    have hss : s ^ 2 = 4 * d - t ^ 2 := Real.sq_sqrt (by linarith)
+    have hssC : (s : ℂ) ^ 2 = 4 * (d : ℂ) - (t : ℂ) ^ 2 := by exact_mod_cast hss
+    have hn : ∀ σ : ℝ, σ ^ 2 = s ^ 2 →
+        ‖((t / 2 : ℝ) : ℂ) + ((σ / 2 : ℝ) : ℂ) * Complex.I‖ ^ 2 = d := by
+      intro σ hσ
+      rw [Complex.sq_norm, Complex.normSq_add_mul_I]
+      nlinarith
+    rw [hfac (((t / 2 : ℝ) : ℂ) + ((s / 2 : ℝ) : ℂ) * Complex.I)
+      (((t / 2 : ℝ) : ℂ) + ((-s / 2 : ℝ) : ℂ) * Complex.I) (by push_cast; ring)
+      (by push_cast; linear_combination (-((s : ℂ) / 2) ^ 2) * Complex.I_sq + (1 / 4) * hssC)]
+    have hd : 0 < d := by nlinarith
+    rw [← sq_lt_one_iff₀ (norm_nonneg _), ← sq_lt_one_iff₀ (norm_nonneg _), hn s rfl,
+      hn (-s) (by ring), abs_lt, abs_lt]
+    constructor
+    · rintro ⟨h, -⟩
+      refine ⟨⟨by linarith, h⟩, by nlinarith [sq_nonneg (1 - d)], by nlinarith [sq_nonneg (1 - d)]⟩
+    · rintro ⟨⟨-, h⟩, -⟩
+      exact ⟨h, h⟩
 
 end Matrix
