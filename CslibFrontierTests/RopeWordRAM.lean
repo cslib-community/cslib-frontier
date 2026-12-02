@@ -6,12 +6,13 @@ Authors: Paulo Matos
 
 -- upstream: local-only (tests)
 
+import CslibFrontier.DataStructure.Rope.WordRAM.Fold
 import CslibFrontier.DataStructure.Rope.WordRAM.Get
 import CslibFrontier.DataStructure.Rope.WordRAM.OfList
 import CslibFrontier.DataStructure.Rope.WordRAM.ToList
 
 /-!
-# Rope lookup, traversal and construction on the word RAM
+# Rope lookup, traversal, construction and folds on the word RAM
 
 `getCode` runs on a height-two rope stored at concrete addresses. A successful lookup that turns
 right at every node takes exactly the proved bound `14 * height + 14`. An index past the end and
@@ -23,6 +24,11 @@ within `21 * records + 7 * length + 10`. A stale cached length does not affect t
 `ofListCode` builds ropes from input blocks within `7 * n + 113 * k + 17` instructions, and
 `toListCode` reads the elements back. The records end at `A + n + 7 * k - 5`, the input is
 unchanged, and both stacks stay within `2 * ⌈log₂ k⌉ + 1` entries.
+
+`foldlCode` and `foldrCode` fold the same rope with three steps whose contracts are proved here:
+the maximum in a register, a step that keeps the element, and the maximum in a memory word. The
+second step shows the order of the visits. The fold contracts are also applied to the stored
+rope.
 -/
 
 set_option linter.hashCommand false
@@ -146,6 +152,114 @@ private def roundTrip (xs : List ℕ) (y : Data 29) (S O : ℕ) : Bool :=
 #guard match ofListCode.eval 16 100 (construction [] 3 10 60 80) with
   | some (y, t) => t == 17 && y.regs OfListReg.rRoot == 10 && y.regs OfListReg.rF == 12 &&
       y.mem 10 == 0 && y.mem 11 == 0
+  | none => false
+
+/-! ### Folds -/
+
+/-- Keep the larger of the state in register `0` and the element. -/
+private def maxStep : Step 2 where
+  code := .branch (.lt 0 1) (.op (.copy 0 1)) (.op (.copy 0 0))
+  arg := 1
+
+private theorem maxStep_spec (w : ℕ) :
+    maxStep.Spec w max (Step.InReg 0 (Fits w)) (Fits w) 3 0 0 :=
+  .of_reg (by decide) (fun x b a _ _ h0 h1 => by
+    dsimp only [maxStep] at h1 ⊢
+    by_cases h : b < a
+    · wram_exec [h0, h1, h]
+      exact ⟨by simp [max_eq_right h.le], fun _ _ => rfl⟩
+    · wram_exec [h0, h1, h]
+      exact ⟨by simp [max_eq_left (not_lt.mp h)], fun _ _ => rfl⟩)
+    fun _ _ hb ha => max_lt hb ha
+
+/-- Replace the state in register `0` with the element. -/
+private def lastStep : Step 2 where
+  code := .op (.copy 0 1)
+  arg := 1
+
+private theorem lastStep_spec (w : ℕ) :
+    lastStep.Spec w (fun _ a => a) (Step.InReg 0 fun _ => True) (fun _ => True) 1 0 0 :=
+  .of_reg (by decide) (fun x b a _ _ _ h1 => by
+    dsimp only [lastStep] at h1 ⊢
+    wram_exec [h1]
+    exact ⟨rfl, fun _ _ => rfl⟩) fun _ _ _ _ => trivial
+
+/-- Keep the larger of the word at address `50` and the element, in that word. -/
+private def memMaxStep : Step 3 where
+  code := .seq (.op (.const 1 50)) <| .seq (.op (.load 2 1)) <|
+    .branch (.lt 2 0) (.op (.store 1 0)) (.op (.copy 2 2))
+  arg := 0
+
+/-- The state of `memMaxStep` is the word at address `50`. -/
+private def InCell (w b : ℕ) (x : Data 3) : Prop := x.mem 50 = b ∧ Fits w b
+
+private theorem memMaxStep_spec {w : ℕ} (h50 : Fits w 50) :
+    memMaxStep.Spec w max (InCell w) (Fits w) 5 50 1 where
+  exec x b a hb ha h0 := by
+    obtain ⟨hm, hb⟩ := hb
+    dsimp only [memMaxStep] at h0 ⊢
+    by_cases h : b < a
+    · wram_exec [hm, h0, h, h50]
+      exact ⟨⟨by simp [max_eq_right h.le], max_lt hb ha⟩,
+        fun m hm' => by
+          simp only [Data.write]; exact Function.update_of_ne (by omega) _ _⟩
+    · wram_exec [hm, h0, h, h50]
+      exact ⟨⟨by simp [max_eq_left (not_lt.mp h), hm], max_lt hb ha⟩, fun _ _ => rfl⟩
+  congr _ _ _ hb _ hm := ⟨(hm 50 le_rfl (by omega)).trans hb.1, hb.2⟩
+
+/-- The root of `sample` at `0`, the stack at `30`, the buffer at `40` and the value `z` in the
+first register of the step's bank. -/
+private def folding {r : ℕ} (z : ℕ) : Data (17 + r) :=
+  ⟨fun i => if i = 1 then 40 else if i = 2 then 30 else if i = 17 then z else 0,
+    fun a => sampleMem.getD a 0⟩
+
+-- The contract applies to `sample`: the maximum within `21 * 5 + 14 * 5 + 15` instructions.
+example : ∃ y, ExecWithin 8 (foldlCode maxStep) (folding 0) y 190 ∧
+    y.regs (FoldReg.bank 0) = 14 := by
+  obtain ⟨y, hy, hres, -⟩ := foldlCode_spec (maxStep_spec 8) (L := 21) (S₀ := 30) (O := 40)
+    (a := 0) (t := sample) (z := 0) (x := folding 0) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by simp only [sample, Encodes, sampleMem, folding]; decide)
+    (by decide) rfl rfl rfl ⟨rfl, by decide⟩
+  exact ⟨y, hy, hres.1.trans (by decide)⟩
+
+-- A step that keeps its state in memory: the word at `50` ends as the maximum, within
+-- `21 * 5 + 16 * 5 + 15` instructions.
+example : ∃ y, ExecWithin 8 (foldrCode memMaxStep) (folding 0) y 200 ∧ y.mem 50 = 14 := by
+  obtain ⟨y, hy, hres, -⟩ := foldrCode_spec (memMaxStep_spec (w := 8) (by decide)) (L := 21)
+    (S₀ := 30) (O := 40) (a := 0) (t := sample) (z := 0) (x := folding 0) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by simp only [sample, Encodes, sampleMem, folding]; decide)
+    (by decide) rfl rfl rfl ⟨rfl, by decide⟩
+  exact ⟨y, hy, hres.1.trans (by decide)⟩
+
+-- The run takes `176` instructions: the step takes the cheaper branch at every new maximum.
+#guard match (foldlCode maxStep).eval 8 40 (folding 0) with
+  | some (y, t) => y.regs (FoldReg.bank 0) == 14 && t == 176
+  | none => false
+
+-- From the right, only the first element is a new maximum: `180` instructions.
+#guard match (foldrCode maxStep).eval 8 40 (folding 0) with
+  | some (y, t) => y.regs (FoldReg.bank 0) == 14 && t == 180
+  | none => false
+
+-- `foldlCode` visits the elements from left to right and `foldrCode` from right to left. The
+-- bound is `21 * 5 + 12 * 5 + 15 = 180`.
+#guard match (foldlCode lastStep).eval 8 40 (folding 7) with
+  | some (y, t) => y.regs (FoldReg.bank 0) == 14 && t == 171
+  | none => false
+
+#guard match (foldrCode lastStep).eval 8 40 (folding 7) with
+  | some (y, t) => y.regs (FoldReg.bank 0) == 10 && t == 171
+  | none => false
+
+-- The step's memory: the word at `50` ends as the maximum, and the rope's records are unchanged.
+#guard match (foldlCode memMaxStep).eval 8 40 (folding 0) with
+  | some (y, _) => y.mem 50 == 14 && (List.range 30).all fun b => y.mem b == sampleMem.getD b 0
+  | none => false
+
+-- The empty rope leaves the state alone, within the bound `21 * 1 + 15`.
+#guard match (foldlCode maxStep).eval 8 40
+    ⟨(folding 7).regs, fun a => [0, 0].getD a 0⟩ with
+  | some (y, t) => y.regs (FoldReg.bank 0) == 7 && t == 27
   | none => false
 
 end CslibFrontierTests.RopeWordRAM

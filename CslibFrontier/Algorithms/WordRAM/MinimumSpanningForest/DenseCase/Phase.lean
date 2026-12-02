@@ -243,7 +243,7 @@ theorem realizes_ftPhaseProg : Realizes .exact
 
 /-- The cells a phase may change: the Fibonacci heap block, the auxiliary block and the reserved
 slice of the selection buffer. -/
-private abbrev ftWorkSet (n selLen0 : ℕ) (ctx : FTCtx) : Set ℕ :=
+@[region_simps] private def ftWorkSet (n selLen0 : ℕ) (ctx : FTCtx) : Set ℕ :=
   Set.Ico ctx.fhBase (ctx.fhBase + (9 * n + 5)) ∪ Set.Ico ctx.auxBase (ctx.auxBase + 5 * n) ∪
     Set.Ico (ctx.selBufBase + selLen0) (ctx.selBufBase + selLen0 + n)
 

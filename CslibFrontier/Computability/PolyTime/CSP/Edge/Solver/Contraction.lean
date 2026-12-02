@@ -11,13 +11,10 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
 import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Transport
 import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -150,55 +147,47 @@ theorem flatten_referenceRows {F : CSP Table ℕ} (f : OccurrenceLabeling F Bool
   exact (Solver.materialize_labels G rs hlen hw).symm
 
 attribute [local fun_prop] EdgeAugmenting.poly_zipIdx EdgeAugmenting.poly_readWith
+  computableInPolyTime_tableContract computableInPolyTime_tableProject
 
+@[local fun_prop]
 private theorem poly_rows : ComputableInPolyTime rows EdgeForest.encInput
     (encList (encList encBool)) := by
-  polytime [rows]
+  fun_prop [rows]
 
-private theorem poly_max : ComputableInPolyTime
-    (fun p : ℕ × ℕ => max p.1 p.2) (encProd encNat encNat) encNat := by
-  simp only [max_def]
-  fun_prop
-
+@[local fun_prop]
 private theorem poly_maxList : ComputableInPolyTime (fun xs : List ℕ => xs.foldl max 0)
     (encList encNat) encNat := by
-  apply ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encNat) (encL := encList encNat) (encB := encNat)
-    (growth := fun xs => (encList encNat xs).length)
-    (ComputableInPolyTime.const 0)
-  · refine ⟨(ComputableInPolyTime.id' (encIn := encList encNat)), ?_,
-      inferInstance, inferInstance⟩
-    exact (poly_max.comp ((ComputableInPolyTime.fst _ _).snd'.prod
-      (ComputableInPolyTime.snd _ _)))
-  · refine ⟨PolyBounded.self, ?_⟩
-    intro xs state value hv
-    have hb := length_le_encList_of_mem encNat hv
-    rcases le_total state value with h | h
-    · rw [max_eq_right h]
-      omega
-    · rw [max_eq_left h]
-      omega
+  have hmax : ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => max p.1.2 p.2)
+      (encProd (encProd (encList encNat) encNat) encNat) encNat := by
+    simp only [max_def]
+    fun_prop
+  refine ComputableInPolyTime.foldlWithInput_of_bounded_growth (encA := encNat)
+    (encL := encList encNat) (growth := fun xs => (encList encNat xs).length)
+    (by fun_prop) ⟨.id', hmax, inferInstance, inferInstance⟩ ⟨PolyBounded.self, ?_⟩
+  intro xs state value hv
+  have hb := length_le_encList_of_mem encNat hv
+  rcases le_total state value with h | h <;> [rw [max_eq_right h]; rw [max_eq_left h]] <;> omega
 
-attribute [local fun_prop] poly_maxList poly_rows
-
-private theorem poly_rowsWith {α : Type} {e : α ↪ List Bool} {input : α → EdgeForest.Input}
-    (hi : ComputableInPolyTime input e EdgeForest.encInput) :
-    ComputableInPolyTime (fun a => rows (input a)) e (encList (encList encBool)) :=
-  poly_rows.comp hi
-
+@[local fun_prop]
 private theorem poly_rowReadWith {α : Type} {e : α ↪ List Bool}
     {input : α → EdgeForest.Input} {index : α → ℕ}
     (hi : ComputableInPolyTime input e EdgeForest.encInput)
     (hj : ComputableInPolyTime index e encUnary) :
     ComputableInPolyTime (fun a => (rows (input a)).getD (index a) []) e (encList encBool) :=
-  ComputableInPolyTime.listGetDWithInput (poly_rowsWith hi) hj []
+  ComputableInPolyTime.listGetDWithInput (poly_rows.comp hi) hj []
 
-attribute [local fun_prop] poly_rowsWith poly_rowReadWith
-
+@[local fun_prop]
 private theorem poly_freshBase : ComputableInPolyTime freshBase
     (encCSP encTable encNat) encNat := by
-  unfold freshBase
-  fun_prop
+  fun_prop [freshBase]
+
+/-- Native composition on actual lists with binary names and positions. -/
+@[scoped fun_prop] theorem computableInPolyTime_nameReadWith {α : Type} {e : α ↪ List Bool}
+    {scope : α → List ℕ} {index : α → ℕ}
+    (hs : ComputableInPolyTime scope e (encList encNat))
+    (hi : ComputableInPolyTime index e encNat) :
+    ComputableInPolyTime (fun a => (scope a).getD (index a) 0) e encNat :=
+  ComputableInPolyTime.listGetD_binary 0 hs hi
 
 private theorem poly_positions : ComputableInPolyTime
     (fun p : List ℕ × List ℕ => Blossom.positions p.1 p.2)
@@ -206,147 +195,74 @@ private theorem poly_positions : ComputableInPolyTime
   have hrange := ComputableInPolyTime.range.reencodeList ComputableInPolyTime.unary_to_binary
   unfold Blossom.positions
   simp only [List.contains_eq_mem]
-  apply ComputableInPolyTime.filterWithInput (hrange.comp (by fun_prop))
-  have hl := ComputableInPolyTime.listGetD_binary (encA := encNat) 0
-    (show ComputableInPolyTime
-      (fun p : (List ℕ × List ℕ) × ℕ => p.1.2)
-      (encProd (encProd (encList encNat) (encList encNat)) encNat) (encList encNat)
-      from by fun_prop)
-    (ComputableInPolyTime.snd _ _)
-  fun_prop
+  exact ComputableInPolyTime.filterWithInput (hrange.comp (by fun_prop)) (by fun_prop)
 
 /-- Native composition on actual lists with binary names and positions. -/
-theorem computableInPolyTime_positionsWith {α : Type} {e : α ↪ List Bool}
+@[scoped fun_prop] theorem computableInPolyTime_positionsWith {α : Type} {e : α ↪ List Bool}
     {vs scope : α → List ℕ}
     (hv : ComputableInPolyTime vs e (encList encNat))
     (hs : ComputableInPolyTime scope e (encList encNat)) :
     ComputableInPolyTime (fun x => Blossom.positions (vs x) (scope x)) e
       (encList encNat) := poly_positions.comp (hv.prod hs)
 
-private theorem poly_freshWith {α : Type} {e : α ↪ List Bool} {F : α → CSP Table ℕ}
-    (hF : ComputableInPolyTime F e (encCSP encTable encNat)) :
-    ComputableInPolyTime (fun x => freshBase (F x)) e encNat := poly_freshBase.comp hF
-
-attribute [local fun_prop] computableInPolyTime_positionsWith poly_freshWith
-  EdgeAugmenting.poly_zipIdx
-
 /-- Native composition on actual lists with binary names and positions. -/
-theorem computableInPolyTime_nameReadWith {α : Type} {e : α ↪ List Bool}
-    {scope : α → List ℕ} {index : α → ℕ}
-    (hs : ComputableInPolyTime scope e (encList encNat))
-    (hi : ComputableInPolyTime index e encNat) :
-    ComputableInPolyTime (fun a => (scope a).getD (index a) 0) e encNat :=
-  (ComputableInPolyTime.listGetD_binary 0 hs hi)
-
-/-- Native composition on actual lists with binary names and positions. -/
-theorem computableInPolyTime_outsideWith {α : Type} {e : α ↪ List Bool}
+@[scoped fun_prop] theorem computableInPolyTime_outsideWith {α : Type} {e : α ↪ List Bool}
     {width : α → ℕ} {positions : α → List ℕ}
     (hw : ComputableInPolyTime width e encUnary)
     (hp : ComputableInPolyTime positions e (encList encNat)) :
     ComputableInPolyTime (fun a => Table.outsidePositions (width a) (positions a)) e
       (encList encNat) := computableInPolyTime_tableOutsidePositions.comp (hw.prod hp)
 
-private theorem poly_tableContractWith {α : Type} {e : α ↪ List Bool}
-    {table : α → Table} {row : α → List Bool} {positions : α → List ℕ}
-    (ht : ComputableInPolyTime table e encTable)
-    (hr : ComputableInPolyTime row e (encList encBool))
-    (hp : ComputableInPolyTime positions e (encList encNat)) :
-    ComputableInPolyTime (fun a => (table a).contract (row a) (positions a)) e encTable := by
-  simpa only [Function.comp_def] using
-    computableInPolyTime_tableContract.comp (ht.prod (hr.prod hp))
-
-private theorem poly_projectWith {α : Type} {e : α ↪ List Bool}
-    {row : α → List Bool} {positions : α → List ℕ}
-    (hr : ComputableInPolyTime row e (encList encBool))
-    (hp : ComputableInPolyTime positions e (encList encNat)) :
-    ComputableInPolyTime (fun a => Table.project (row a) (positions a)) e
-      (encList encBool) := computableInPolyTime_tableProject.comp (hr.prod hp)
-
-attribute [local fun_prop] computableInPolyTime_nameReadWith computableInPolyTime_outsideWith
-  poly_tableContractWith
-  poly_projectWith
-
 /-- Framed original body followed by the framed list of selected original binary names. -/
 abbrev encConnectorArgs := encProd (encCSP encTable encNat) (encList encNat)
 
 /-- Fresh binary connector names are computed by bounded scans of actual scopes. -/
-theorem computableInPolyTime_connectors : ComputableInPolyTime
+@[scoped fun_prop] theorem computableInPolyTime_connectors : ComputableInPolyTime
     (fun p : CSP Table ℕ × List ℕ => connectors p.1 p.2) encConnectorArgs (encList encNat) := by
   unfold connectors
-  have hi : ComputableInPolyTime
-      (fun p : (CSP Table ℕ × List ℕ) × (Constraint Table ℕ × ℕ) => p.2.2)
-      (encProd encConnectorArgs (encProd (encConstraint encTable encNat) encUnary)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hs : ComputableInPolyTime
-      (fun p : (CSP Table ℕ × List ℕ) × (Constraint Table ℕ × ℕ) => freshBase p.1.1 + p.2.2)
-      (encProd encConnectorArgs (encProd (encConstraint encTable encNat) encUnary)) encNat :=
-    (ComputableInPolyTime.binary_add'
-      (show ComputableInPolyTime
-        (fun p : (CSP Table ℕ × List ℕ) × (Constraint Table ℕ × ℕ) => freshBase p.1.1)
-        (encProd encConnectorArgs (encProd (encConstraint encTable encNat) encUnary))
-        encNat from by fun_prop) hi)
-  apply ComputableInPolyTime.mapWithInput
-    (show ComputableInPolyTime (fun p : CSP Table ℕ × List ℕ =>
-      p.1.zipIdx.filter fun (c, _) => !(Blossom.positions p.2 c.scope).isEmpty)
-      encConnectorArgs (encList (encProd (encConstraint encTable encNat) encUnary))
-      from by fun_prop)
-  exact hs
+  exact ComputableInPolyTime.mapWithInput (by fun_prop)
+    (ComputableInPolyTime.binary_add' (by fun_prop)
+      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
 
 /-- Compose connector construction with computed finite inputs, charging their full encodings. -/
-theorem computableInPolyTime_connectorsWith {α : Type} {e : α ↪ List Bool}
+@[scoped fun_prop] theorem computableInPolyTime_connectorsWith {α : Type} {e : α ↪ List Bool}
     {F : α → CSP Table ℕ} {vs : α → List ℕ}
     (hF : ComputableInPolyTime F e (encCSP encTable encNat))
     (hv : ComputableInPolyTime vs e (encList encNat)) :
     ComputableInPolyTime (fun a => connectors (F a) (vs a)) e (encList encNat) :=
   computableInPolyTime_connectors.comp (hF.prod hv)
 
-attribute [local fun_prop] computableInPolyTime_connectorsWith
-
-/-- Original input and selected names are framed, then the current constraint and its unary
-position are framed. The stored relation's declared arity and scope names remain binary. -/
-private abbrev encConstraintArgs := encProd
-  (encProd EdgeForest.encInput (encList encNat))
-  (encProd (encConstraint encTable encNat) encUnary)
-
+@[local fun_prop]
 private theorem poly_constraint : ComputableInPolyTime
-    (fun p : (EdgeForest.Input × List ℕ) × (Constraint Table ℕ × ℕ) =>
-      constraint p.1.1 p.1.2 p.2.1 p.2.2) encConstraintArgs
-      (encConstraint encTable encNat) := by
+    (fun p : EdgeForest.Input × List ℕ × Constraint Table ℕ × ℕ =>
+      constraint p.1 p.2.1 p.2.2.1 p.2.2.2)
+    (encProd EdgeForest.encInput (encProd (encList encNat)
+      (encProd (encConstraint encTable encNat) encUnary)))
+    (encConstraint encTable encNat) := by
   have hi : ComputableInPolyTime
-      (fun p : (EdgeForest.Input × List ℕ) × (Constraint Table ℕ × ℕ) => p.2.2)
-      encConstraintArgs encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  unfold constraint
-  exact ComputableInPolyTime.ite' (by fun_prop) (by fun_prop)
-    (encConstraint_mk_polyTime (by fun_prop) (by fun_prop))
+      (fun p : EdgeForest.Input × List ℕ × Constraint Table ℕ × ℕ => p.2.2.2)
+      (encProd EdgeForest.encInput (encProd (encList encNat)
+        (encProd (encConstraint encTable encNat) encUnary)))
+      encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+  fun_prop [constraint]
 
 /-- Whole-instance contraction is ordinary native polynomial-time on all raw inputs.
 The certificate scans actual rows and scopes and includes binary fresh-name arithmetic. -/
-theorem computableInPolyTime_contract : ComputableInPolyTime
+@[scoped fun_prop] theorem computableInPolyTime_contract : ComputableInPolyTime
     (fun p : EdgeForest.Input × List ℕ => contract p.1 p.2)
     (encProd EdgeForest.encInput (encList encNat)) (encCSP encTable encNat) := by
-  have hc := poly_constraint
   have hex := computableInPolyTime_tableExactlyOne
-  polytime [contract]
-
-private theorem poly_referenceRow : ComputableInPolyTime
-    (fun p : (EdgeForest.Input × List ℕ) × (Constraint Table ℕ × ℕ) =>
-      let row := (rows p.1.1).getD p.2.2 []
-      let ps := Blossom.positions p.1.2 p.2.1.scope
-      if ps.isEmpty then row else
-        Table.project row (Table.outsidePositions p.2.1.scope.length ps) ++ [false])
-    encConstraintArgs (encList encBool) := by
-  polytime
+  fun_prop [contract]
 
 /-- The honest reference rows are native polynomial-time, including all row/list framing. -/
-theorem computableInPolyTime_referenceRows : ComputableInPolyTime
+@[scoped fun_prop] theorem computableInPolyTime_referenceRows : ComputableInPolyTime
     (fun p : EdgeForest.Input × List ℕ => referenceRows p.1 p.2)
     (encProd EdgeForest.encInput (encList encNat)) (encList (encList encBool)) := by
-  have hr := poly_referenceRow
   have hhot := computableInPolyTime_tableOneHot
-  polytime [referenceRows]
+  fun_prop [referenceRows]
 
 /-- Compose the native finite operation with computed inputs, charging their full encodings. -/
-theorem computableInPolyTime_contractWith {α : Type} {e : α ↪ List Bool}
+@[scoped fun_prop] theorem computableInPolyTime_contractWith {α : Type} {e : α ↪ List Bool}
     {input : α → EdgeForest.Input} {vs : α → List ℕ}
     (hi : ComputableInPolyTime input e EdgeForest.encInput)
     (hv : ComputableInPolyTime vs e (encList encNat)) :
@@ -355,7 +271,7 @@ theorem computableInPolyTime_contractWith {α : Type} {e : α ↪ List Bool}
   simpa only [Function.comp_def] using computableInPolyTime_contract.comp (hi.prod hv)
 
 /-- Compose honest reference-row construction with computed finite inputs. -/
-theorem computableInPolyTime_referenceRowsWith {α : Type} {e : α ↪ List Bool}
+@[scoped fun_prop] theorem computableInPolyTime_referenceRowsWith {α : Type} {e : α ↪ List Bool}
     {input : α → EdgeForest.Input} {vs : α → List ℕ}
     (hi : ComputableInPolyTime input e EdgeForest.encInput)
     (hv : ComputableInPolyTime vs e (encList encNat)) :
