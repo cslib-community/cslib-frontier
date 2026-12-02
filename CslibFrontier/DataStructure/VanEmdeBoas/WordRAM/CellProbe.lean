@@ -111,18 +111,6 @@ theorem mkInitData_spec {d w base : ℕ} (ha : Fits w (base + span d + 4 * (d + 
   · fin_cases j
     simp +decide [mkInitData, subroutineCode]
 
-private theorem totalCost_const {D : StateTransitionSpec}
-    {f : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn f]
-    {charge : D.State → D.Op → ℕ} {c : ℕ} (hc : ∀ s o, charge s o = c)
-    (s : D.State) (ops : List D.Op) :
-    D.totalCost charge s ops = ops.length * c := by
-  induction ops generalizing s with
-  | nil => simp [StateTransitionSpec.totalCost]
-  | cons o rest ih =>
-    simp only [StateTransitionSpec.totalCost_cons, hc, ih, List.length_cons, Nat.add_mul,
-      Nat.one_mul]
-    omega
-
 /-! ## Six-operation `spec d w` deterministic cell-probe realization -/
 
 /-- Deterministic cell-probe scheme and certified `CellProbe.StateTransitionImpl` realizing the
@@ -163,9 +151,10 @@ theorem cellProbe_seq_spec {d w base : ℕ} (ha : Fits w (base + span d + 4 * (d
     ((cellProbe ha).1.runSeq ops).1 = ((spec d w).run (∅ : Finset ℕ) ops).2 ∧
       (cellProbe ha).1.seqProbes ops ≤ ops.length * (76 * (d + 1) + 29) := by
   obtain ⟨htr, _, hpr⟩ := (cellProbe ha).2.val.runSeq_ofFn ops hv
-  refine ⟨htr, (Nat.le_of_add_right_le hpr).trans_eq ?_⟩
-  rw [(cellProbe ha).2.property.1, Nat.zero_add,
-    totalCost_const (cellProbe ha).2.property.2]
+  refine ⟨htr, (Nat.le_of_add_right_le hpr).trans ?_⟩
+  rw [(cellProbe ha).2.property.1, Nat.zero_add]
+  exact (spec d w).totalCost_le_length_mul _ _
+    (fun s o _ => ((cellProbe ha).2.property.2 s o).le) hv
 
 /-- The `spec d w` multi-operation cell-probe bound written directly via `universeSize d`. -/
 theorem cellProbe_seqProbes_log {d w base : ℕ} (ha : Fits w (base + span d + 4 * (d + 1)))
@@ -186,9 +175,10 @@ theorem cellProbe_client_spec {d w base : ℕ} (ha : Fits w (base + span d + 4 *
       DataStructure.total DataStructure.CellProbe.OperationTrace.probes traces ≤
         ((spec d w).clientHistory (∅ : Finset ℕ) p).length * (76 * (d + 1) + 29) := by
   obtain ⟨m', traces, he, hr, hpr⟩ := (cellProbe ha).2.val.run_client_amortized p hv
-  refine ⟨m', traces, he, hr, (Nat.le_of_add_right_le hpr).trans_eq ?_⟩
-  rw [(cellProbe ha).2.property.1, Nat.zero_add,
-    totalCost_const (cellProbe ha).2.property.2]
+  refine ⟨m', traces, he, hr, (Nat.le_of_add_right_le hpr).trans ?_⟩
+  rw [(cellProbe ha).2.property.1, Nat.zero_add]
+  exact (spec d w).totalCost_le_length_mul _ _
+    (fun s o _ => ((cellProbe ha).2.property.2 s o).le) hv
 
 /-- Fresh-memory initialization tree for `cellProbe ha`: starting from all-zero cell memory,
 `simInit` produces `(cellProbe ha).1.init` in at most `8 * span d + 28 * d + 47` cell probes. -/
@@ -246,13 +236,6 @@ noncomputable def orderedSetCellProbeWide {d w base : ℕ}
     rw [hcharge, persistentRegCount_subroutineCode]
     rfl⟩⟩
 
-private theorem orderedSet_validHistory {d : ℕ} (s : Finset (Fin (universeSize d)))
-    (ops : List (OrderedSet.Op (Fin (universeSize d)))) :
-    (OrderedSet.spec (Fin (universeSize d))).ValidHistory s ops := by
-  induction ops generalizing s with
-  | nil => trivial
-  | cons o rest ih => exact ⟨trivial, ih _⟩
-
 /-- Multi-operation transcript correctness and `O(d + 1)` worst-case cell-probe bound for
 `orderedSetCellProbe ha` on any sequence of `OrderedSet.Op (Fin (universeSize d))` operations. -/
 theorem orderedSetCellProbe_seq_spec {d w base : ℕ}
@@ -261,11 +244,13 @@ theorem orderedSetCellProbe_seq_spec {d w base : ℕ}
     ((orderedSetCellProbe ha).1.runSeq ops).1 =
         ((OrderedSet.spec (Fin (universeSize d))).run ∅ ops).2 ∧
       (orderedSetCellProbe ha).1.seqProbes ops ≤ ops.length * (76 * (d + 1) + 29) := by
-  obtain ⟨htr, _, hpr⟩ :=
-    (orderedSetCellProbe ha).2.val.runSeq_ofFn ops (orderedSet_validHistory ∅ ops)
-  refine ⟨htr, (Nat.le_of_add_right_le hpr).trans_eq ?_⟩
-  rw [(orderedSetCellProbe ha).2.property.1, Nat.zero_add,
-    totalCost_const (orderedSetCellProbe ha).2.property.2]
+  have hv := (OrderedSet.spec (Fin (universeSize d))).validHistory_of_forall_valid
+    (fun _ _ => trivial) ∅ ops
+  obtain ⟨htr, _, hpr⟩ := (orderedSetCellProbe ha).2.val.runSeq_ofFn ops hv
+  refine ⟨htr, (Nat.le_of_add_right_le hpr).trans ?_⟩
+  rw [(orderedSetCellProbe ha).2.property.1, Nat.zero_add]
+  exact (OrderedSet.spec (Fin (universeSize d))).totalCost_le_length_mul _ _
+    (fun s o _ => ((orderedSetCellProbe ha).2.property.2 s o).le) hv
 
 /-- The `OrderedSet.spec (Fin (universeSize d))` multi-operation cell-probe bound written directly
 in terms of `universeSize d`. -/
@@ -292,11 +277,14 @@ theorem orderedSetCellProbe_client_spec {d w base : ℕ}
       DataStructure.total DataStructure.CellProbe.OperationTrace.probes traces ≤
         ((OrderedSet.spec (Fin (universeSize d))).clientHistory ∅ p).length *
           (76 * (d + 1) + 29) := by
+  have hv := (OrderedSet.spec (Fin (universeSize d))).validHistory_of_forall_valid
+    (fun _ _ => trivial) ∅ ((OrderedSet.spec (Fin (universeSize d))).clientHistory ∅ p)
   obtain ⟨m', traces, he, hr, hpr⟩ :=
-    (orderedSetCellProbe ha).2.val.run_client_amortized p (orderedSet_validHistory ∅ _)
-  refine ⟨m', traces, he, hr, (Nat.le_of_add_right_le hpr).trans_eq ?_⟩
-  rw [(orderedSetCellProbe ha).2.property.1, Nat.zero_add,
-    totalCost_const (orderedSetCellProbe ha).2.property.2]
+    (orderedSetCellProbe ha).2.val.run_client_amortized p hv
+  refine ⟨m', traces, he, hr, (Nat.le_of_add_right_le hpr).trans ?_⟩
+  rw [(orderedSetCellProbe ha).2.property.1, Nat.zero_add]
+  exact (OrderedSet.spec (Fin (universeSize d))).totalCost_le_length_mul _ _
+    (fun s o _ => ((orderedSetCellProbe ha).2.property.2 s o).le) hv
 
 /-- Fresh-memory initialization tree for `orderedSetCellProbe ha`: starting from all-zero cell
 memory, `simInit` produces `(orderedSetCellProbe ha).1.init` in at most

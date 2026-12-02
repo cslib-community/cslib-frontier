@@ -63,12 +63,11 @@ including canonical recoding and `halt`), i.e., `O(log log U)` since `universeSi
 * `successor_dispatch_spec`, `successor_call`, `successor_executes`,
   `successor_executes_generic`, `successor_executes_log`: native strict successor in
   `65 * (d + 1) + 22` instructions.
-* `erase_dispatch_spec`, `erase_call`, `erase_executes`, `erase_executes_log`: native
-  single-recursion deletion in `76 * (d + 1) + 24` instructions.
-* `predecessor_dispatch_spec`, `predecessor_call`, `predecessor_executes`,
-  `predecessor_executes_log`: native strict predecessor in `67 * (d + 1) + 26` instructions.
-* `minimum_dispatch_spec`, `minimum_call`, `minimum_executes`: `O(1)` cached minimum in `29`
+* `erase_dispatch_spec`, `erase_call`: native single-recursion deletion in `76 * (d + 1) + 24`
   instructions.
+* `predecessor_dispatch_spec`, `predecessor_call`: native strict predecessor in
+  `67 * (d + 1) + 26` instructions.
+* `minimum_dispatch_spec`, `minimum_call`: `O(1)` cached minimum in `29` instructions.
 * `instruction_bound`, `instruction_bound_log`, `client_spec`, `run_initialized`: adaptive
   history execution and combined initialization-plus-client certificates in `76 * (d + 1) + 27`
   instructions per operation.
@@ -395,36 +394,6 @@ theorem erase_call {d w base stackBase₀ key : ℕ} {tree : Tree d} {s : Data 3
       (erase_dispatch_spec ht hr hstk_lo hstk_fit hroot hstk harg htag)
   exact ⟨z, n, hn, he, hb, hrep, hroot'.trans hroot, hstk'.trans hstk, hsp, hout, hframe⟩
 
-/-- Actual flat bounded-word deletion execution, including its final halt, in `76 * (d + 1) + 24`
-instructions. -/
-theorem erase_executes {d w base stackBase₀ key : ℕ} {tree : Tree d} {s : Data 32}
-    (hs : s.Bounded w) (ht : tree.Valid) (hr : Rep tree base s.mem)
-    (hstk_lo : base + span d ≤ stackBase₀) (hstk_fit : Fits w (stackBase₀ + d))
-    (hroot : s.regs root = base) (hstk : s.regs stackBase = stackBase₀)
-    (harg : s.regs arg = key) (htag : s.regs tag = 3) :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 76 * (d + 1) + 24 ∧
-      Cslib.WordRAM.Executes w (program.program out) ⟨0, s⟩ 0 n ∧
-      Rep (tree.erase key) base z.mem ∧
-      (∀ a, (a < base ∨ base + span d ≤ a) →
-        (a < stackBase₀ ∨ stackBase₀ + d ≤ a) → z.mem a = s.mem a) := by
-  obtain ⟨z, n, hn, he, _, hrep, _, _, _, hout, hframe⟩ :=
-    erase_call hs ht hr hstk_lo hstk_fit hroot hstk harg htag
-  exact ⟨z, n + 1, hn, hout ▸ he.executes out, hrep, hframe⟩
-
-/-- The charged native deletion bound written directly in terms of the universe size. -/
-theorem erase_executes_log {d w base stackBase₀ key : ℕ} {tree : Tree d} {s : Data 32}
-    (hs : s.Bounded w) (ht : tree.Valid) (hr : Rep tree base s.mem)
-    (hstk_lo : base + span d ≤ stackBase₀) (hstk_fit : Fits w (stackBase₀ + d))
-    (hroot : s.regs root = base) (hstk : s.regs stackBase = stackBase₀)
-    (harg : s.regs arg = key) (htag : s.regs tag = 3) :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 76 * (Nat.log 2 (Nat.log 2 (universeSize d)) + 1) + 24 ∧
-      Cslib.WordRAM.Executes w (program.program out) ⟨0, s⟩ 0 n ∧
-      Rep (tree.erase key) base z.mem ∧
-      (∀ a, (a < base ∨ base + span d ≤ a) →
-        (a < stackBase₀ ∨ stackBase₀ + d ≤ a) → z.mem a = s.mem a) := by
-  simpa only [log_log_universeSize] using
-    erase_executes hs ht hr hstk_lo hstk_fit hroot hstk harg htag
-
 /-! ## Complete native strict-predecessor calls (`tag = 4`) -/
 
 /-- A complete strict-predecessor dispatch (`tag = 4`), including setup, descent, and stack unwind
@@ -457,42 +426,13 @@ theorem predecessor_call {d w base stackBase₀ query : ℕ} {tree : Tree d} {s 
     ∃ z n, n + 1 ≤ 67 * (d + 1) + 26 ∧ WordRAM.Exec w program s z n ∧
       z.Bounded w ∧ Rep tree base z.mem ∧
       z.regs root = base ∧ z.regs stackBase = stackBase₀ ∧ z.regs sp = stackBase₀ ∧
+      z.regs found = (if (tree.predecessor query).isSome then 1 else 0) ∧
       (if z.regs found = 0 then none else some (z.regs out)) = tree.predecessor query ∧
       (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
-  obtain ⟨z, n, hn, he, hb, hroot', hstk', _, hans, hrep, hsp, hframe⟩ :=
+  obtain ⟨z, n, hn, he, hb, hroot', hstk', hfound, hans, hrep, hsp, hframe⟩ :=
     program_call_of_execWithin hs
       (predecessor_dispatch_spec ht hr hstk_lo hstk_fit hroot hstk harg htag)
-  exact ⟨z, n, hn, he, hb, hrep, hroot'.trans hroot, hstk'.trans hstk, hsp, hans, hframe⟩
-
-/-- Actual flat bounded-word strict-predecessor execution, including its final halt, in
-`67 * (d + 1) + 26` instructions. -/
-theorem predecessor_executes {d w base stackBase₀ query : ℕ} {tree : Tree d} {s : Data 32}
-    (hs : s.Bounded w) (ht : tree.Valid) (hr : Rep tree base s.mem)
-    (hstk_lo : base + span d ≤ stackBase₀) (hstk_fit : Fits w (stackBase₀ + 4 * d))
-    (hroot : s.regs root = base) (hstk : s.regs stackBase = stackBase₀)
-    (harg : s.regs arg = query) (htag : s.regs tag = 4) :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 67 * (d + 1) + 26 ∧
-      Cslib.WordRAM.Executes w (program.program out) ⟨0, s⟩ (z.regs out) n ∧
-      (if z.regs found = 0 then none else some (z.regs out)) = tree.predecessor query ∧
-      Rep tree base z.mem ∧
-      (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
-  obtain ⟨z, n, hn, he, _, hrep, _, _, _, hans, hframe⟩ :=
-    predecessor_call hs ht hr hstk_lo hstk_fit hroot hstk harg htag
-  exact ⟨z, n + 1, hn, he.executes out, hans, hrep, hframe⟩
-
-/-- The charged native strict-predecessor bound written directly in terms of the universe size. -/
-theorem predecessor_executes_log {d w base stackBase₀ query : ℕ} {tree : Tree d} {s : Data 32}
-    (hs : s.Bounded w) (ht : tree.Valid) (hr : Rep tree base s.mem)
-    (hstk_lo : base + span d ≤ stackBase₀) (hstk_fit : Fits w (stackBase₀ + 4 * d))
-    (hroot : s.regs root = base) (hstk : s.regs stackBase = stackBase₀)
-    (harg : s.regs arg = query) (htag : s.regs tag = 4) :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 67 * (Nat.log 2 (Nat.log 2 (universeSize d)) + 1) + 26 ∧
-      Cslib.WordRAM.Executes w (program.program out) ⟨0, s⟩ (z.regs out) n ∧
-      (if z.regs found = 0 then none else some (z.regs out)) = tree.predecessor query ∧
-      Rep tree base z.mem ∧
-      (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
-  simpa only [log_log_universeSize] using
-    predecessor_executes hs ht hr hstk_lo hstk_fit hroot hstk harg htag
+  exact ⟨z, n, hn, he, hb, hrep, hroot'.trans hroot, hstk'.trans hstk, hsp, hfound, hans, hframe⟩
 
 /-! ## Complete native cached-minimum calls (`tag = 5`) -/
 
@@ -525,24 +465,14 @@ theorem minimum_call {d w base : ℕ} {tree : Tree d} {s : Data 32}
     (hs : s.Bounded w) (hr : Rep tree base s.mem) (ha : Fits w (base + span d))
     (hroot : s.regs root = base) (htag : s.regs tag = 5) :
     ∃ z n, n + 1 ≤ 29 ∧ WordRAM.Exec w program s z n ∧
-      z.Bounded w ∧ Rep tree base z.mem ∧ z.regs root = base ∧
+      z.Bounded w ∧ Rep tree base z.mem ∧
+      z.regs root = base ∧ z.regs stackBase = s.regs stackBase ∧
+      z.regs found = (if tree.minimum.isSome then 1 else 0) ∧
       (if z.regs found = 0 then none else some (z.regs out)) = tree.minimum ∧
       z.mem = s.mem := by
-  obtain ⟨z, n, hn, he, hb, hroot', _, _, hans, hmem⟩ :=
+  obtain ⟨z, n, hn, he, hb, hroot', hstk', hfound, hans, hmem⟩ :=
     program_call_of_execWithin hs (minimum_dispatch_spec hr ha hroot htag)
-  exact ⟨z, n, hn, he, hb, hmem ▸ hr, hroot'.trans hroot, hans, hmem⟩
-
-/-- Actual flat bounded-word cached-minimum execution, including its final halt, in `29`
-instructions. -/
-theorem minimum_executes {d w base : ℕ} {tree : Tree d} {s : Data 32}
-    (hs : s.Bounded w) (hr : Rep tree base s.mem) (ha : Fits w (base + span d))
-    (hroot : s.regs root = base) (htag : s.regs tag = 5) :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 29 ∧
-      Cslib.WordRAM.Executes w (program.program out) ⟨0, s⟩ (z.regs out) n ∧
-      (if z.regs found = 0 then none else some (z.regs out)) = tree.minimum ∧
-      z.mem = s.mem := by
-  obtain ⟨z, n, hn, he, _, _, _, hans, hmem⟩ := minimum_call hs hr ha hroot htag
-  exact ⟨z, n + 1, hn, he.executes out, hans, hmem⟩
+  exact ⟨z, n, hn, he, hb, hmem ▸ hr, hroot'.trans hroot, hstk', hfound, hans, hmem⟩
 
 /-! ## Relocatable `SubroutineCode` packaging `initProgram` and `program` -/
 
@@ -647,7 +577,7 @@ private theorem incCur_subroutineCode_eval {w : ℕ} {x : Data 32}
 /-! ## Six-operation `Finset ℕ` specification and `WordRAM.StateTransitionImpl` -/
 
 /-- `Tree.minimum` on a valid tree computes `OrderedSet.least t.elements`. -/
-theorem minimum_eq_least {d : ℕ} {t : Tree d} (ht : t.Valid) :
+private theorem minimum_eq_least {d : ℕ} {t : Tree d} (ht : t.Valid) :
     t.minimum = OrderedSet.least t.elements := by
   apply OrderedSet.LeastResult.eq_least
   cases hb : t.bounds with
@@ -793,6 +723,15 @@ private theorem decode_option_nat {regs : Fin 32 → ℕ} {r : Option ℕ}
   dsimp only [ResultType.decode, Function.comp_apply, nativeResultBank]
   cases r <;> simp_all
 
+private theorem decode_of_map_cast {α β : Type} {h : β = α} {x : Option α} {a : β}
+    (hd : x.map (cast h.symm) = some a) : x = some (cast h a) := by
+  cases x with
+  | none => simp at hd
+  | some v =>
+    simp only [Option.map_some, Option.some.injEq] at hd
+    subst hd
+    simp
+
 /-- Unified six-operation execution theorem for `program`: from any `SetRep` state matching
 `argMatchOp o x.regs`, `program` executes in at most `76 * (d + 1) + 25` instructions, produces
 the canonical observation for `(spec d w).stepFn s o`, preserves `SetRep`, and leaves all memory
@@ -838,10 +777,10 @@ theorem program_step_spec {d w base stackBase₀ : ℕ} {s : Finset ℕ} {x : Da
       ⟨hyb, hr', hstk', t.erase k, Tree.valid_erase hvalid k, Tree.elements_erase hvalid k, hyr⟩,
       fun a ha_t ha_s => hfr a ha_t (by omega)⟩
   | minimum =>
-    obtain ⟨y, n, hn, he, hyb, hr', hstk', hfound, hans, hmem⟩ :=
-      program_call_of_execWithin hx.bounded (minimum_dispatch_spec hrep ha hx.root_eq harg)
+    obtain ⟨y, n, hn, he, hyb, hyr, hr', hstk', hfound, hans, hmem⟩ :=
+      minimum_call hx.bounded hrep ha hx.root_eq harg
     refine ⟨y, n, by omega, he, ?_,
-      ⟨hyb, hr'.trans hx.root_eq, hstk'.trans hx.stackBase_eq, t, hvalid, rfl, hmem ▸ hrep⟩,
+      ⟨hyb, hr', hstk'.trans hx.stackBase_eq, t, hvalid, rfl, hyr⟩,
       fun a _ _ => congrFun hmem a⟩
     dsimp only [decodeOp, nativeResultType, spec]
     rw [← minimum_eq_least hvalid, decode_option_nat hfound hans]; rfl
@@ -856,12 +795,10 @@ theorem program_step_spec {d w base stackBase₀ : ℕ} {s : Finset ℕ} {x : Da
     dsimp only [decodeOp, nativeResultType, spec]
     rw [← successor_eq_least hvalid q, decode_option_nat hfound hans]; rfl
   | predecessor q =>
-    obtain ⟨y, n, hn, he, hyb, hr', hstk', hfound, hans, hyr, -, hfr⟩ :=
-      program_call_of_execWithin hx.bounded
-        (predecessor_dispatch_spec hvalid hrep hstk_lo hstk_fit
-          hx.root_eq hx.stackBase_eq harg.2 harg.1)
-    refine ⟨y, n, by omega, he, ?_,
-      ⟨hyb, hr'.trans hx.root_eq, hstk'.trans hx.stackBase_eq, t, hvalid, rfl, hyr⟩,
+    obtain ⟨y, n, hn, he, hyb, hyr, hr', hstk', -, hfound, hans, hfr⟩ :=
+      predecessor_call hx.bounded hvalid hrep hstk_lo hstk_fit
+        hx.root_eq hx.stackBase_eq harg.2 harg.1
+    refine ⟨y, n, by omega, he, ?_, ⟨hyb, hr', hstk', t, hvalid, rfl, hyr⟩,
       fun a _ ha_s => hfr a ha_s⟩
     dsimp only [decodeOp, nativeResultType, spec]
     rw [← Tree.predecessor_eq_predecessor_elements hvalid q, decode_option_nat hfound hans]; rfl
@@ -919,15 +856,7 @@ operation (`potential = 0`). -/
       (stateTransitionImpl ha).decode (stateTransitionImpl ha).rep
       (stateTransitionImpl ha).potential :=
   NativeResultRecoding.ofCanonical out nativeResultBank nativeResultType nativeResultType_eq
-    fun o a _ hd => by
-      dsimp only [stateTransitionImpl, Cslib.DataStructure.WordRAM.StateTransitionImpl.ofFn,
-        decodeOp] at hd
-      cases hdec : (nativeResultType o).decode (_ ∘ nativeResultBank) 0 with
-      | none => simp [hdec] at hd
-      | some v =>
-        simp only [hdec, Option.map_some, Option.some.injEq] at hd
-        subst hd
-        simp
+    fun _ _ _ hd => by exact decode_of_map_cast hd
 
 /-- The fixed standalone `DynamicProgram` for the six-operation specification `spec d w`,
 definitionally equal to `(stateTransitionImpl ha).toDynamicProgram (recoding ha)`. -/
@@ -1047,6 +976,8 @@ structure FinSetRep (d base stackBase₀ w : ℕ)
   | .minimum => .option (.fin (universeSize d))
   | .successor _ => .option (.fin (universeSize d))
 
+/-- The abstract return type of each `OrderedSet.Op (Fin (universeSize d))` coincides with the
+decoded value type of `orderedSetResultType d`. -/
 theorem orderedSetResultType_eq (d : ℕ) (o : OrderedSet.Op (Fin (universeSize d))) :
     OrderedSet.Op.Result o = (orderedSetResultType d o).Value := by
   cases o <;> rfl
@@ -1169,15 +1100,9 @@ private theorem orderedSet_step_spec {d w base : ℕ}
         nativeResultType, spec, OrderedSet.step, hmem] using hdec
     | insert _ | delete _ => rfl
     | minimum =>
-      have hdec' : (ResultType.option .nat).decode (y.regs ∘ nativeResultBank) 0 =
-          some ((OrderedSet.least s).map Fin.val) := by
-        rw [← least_map_finVal]
-        dsimp only [decodeOp, opOfOrderedSet, nativeResultType, spec] at hdec
-        cases hd : (ResultType.option .nat).decode (y.regs ∘ nativeResultBank) 0 with
-        | none => simp [hd] at hdec
-        | some v =>
-          simp only [hd, Option.map_some, Option.some.injEq] at hdec
-          exact congrArg some hdec
+      have hdec' := decode_of_map_cast (h := nativeResultType_eq _) hdec
+      dsimp only [opOfOrderedSet, nativeResultType, spec] at hdec'
+      rw [least_map_finVal] at hdec'
       dsimp only [decodeOrderedSetOp, orderedSetResultType, OrderedSet.step]
       rw [decode_option_fin_of_nat hdec']; rfl
     | successor q =>
@@ -1187,15 +1112,9 @@ private theorem orderedSet_step_spec {d w base : ℕ}
         simp only [Finset.mem_filter, Finset.mem_map, Fin.valEmbedding_apply]
         exact ⟨fun ⟨⟨a, ha, hza⟩, hlt⟩ => ⟨a, ⟨ha, Fin.lt_def.mpr (hza ▸ hlt)⟩, hza⟩,
           fun ⟨a, ⟨ha, hlt⟩, hza⟩ => ⟨⟨a, ha, hza⟩, hza ▸ Fin.lt_def.mp hlt⟩⟩
-      have hdec' : (ResultType.option .nat).decode (y.regs ∘ nativeResultBank) 0 =
-          some ((OrderedSet.least (s.filter (q < ·))).map Fin.val) := by
-        rw [← least_map_finVal, ← hfilt]
-        dsimp only [decodeOp, opOfOrderedSet, nativeResultType, spec] at hdec
-        cases hd : (ResultType.option .nat).decode (y.regs ∘ nativeResultBank) 0 with
-        | none => simp [hd] at hdec
-        | some v =>
-          simp only [hd, Option.map_some, Option.some.injEq] at hdec
-          exact congrArg some hdec
+      have hdec' := decode_of_map_cast (h := nativeResultType_eq _) hdec
+      dsimp only [opOfOrderedSet, nativeResultType, spec] at hdec'
+      rw [hfilt, least_map_finVal] at hdec'
       dsimp only [decodeOrderedSetOp, orderedSetResultType, OrderedSet.step]
       rw [decode_option_fin_of_nat hdec']; rfl
   · refine finSetRep_iff_setRep.mpr ?_
@@ -1276,15 +1195,7 @@ operation (`potential = 0`). -/
     NativeResultRecoding (OrderedSet.Op.Result (α := Fin (universeSize d))) .standard 32 w
       (orderedSetImpl ha).decode (orderedSetImpl ha).rep (orderedSetImpl ha).potential :=
   NativeResultRecoding.ofCanonical out nativeResultBank (orderedSetResultType d)
-    (orderedSetResultType_eq d) fun o a _ hd => by
-      dsimp only [orderedSetImpl, Cslib.DataStructure.WordRAM.StateTransitionImpl.ofFn,
-        decodeOrderedSetOp] at hd
-      cases hdec : (orderedSetResultType d o).decode (_ ∘ nativeResultBank) 0 with
-      | none => simp [hdec] at hd
-      | some v =>
-        simp only [hdec, Option.map_some, Option.some.injEq] at hd
-        subst hd
-        simp
+    (orderedSetResultType_eq d) fun _ _ _ hd => by exact decode_of_map_cast hd
 
 /-- Standalone `DynamicCertificate` for `OrderedSet.spec (Fin (universeSize d))`. -/
 @[expose] def orderedSetCertificate {d w base : ℕ} (ha : Fits w (base + span d + 4 * (d + 1))) :

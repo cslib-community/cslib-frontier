@@ -191,40 +191,43 @@ theorem fixture_successor_executes (query : ℕ) (hq : Fits 8 query) :
     (bounded_set (bounded_set (caller_bounded query hq) stackBase (by decide)) tag (by decide))
     fixture_valid fixture_represented (by decide) (by decide) rfl rfl rfl rfl
 
-/-- Non-vacuous instantiation of `predecessor_executes` on the fixture tree with hostile outside
+/-- Non-vacuous instantiation of `predecessor_call` on the fixture tree with hostile outside
 memory. -/
-theorem fixture_predecessor_executes (query : ℕ) (hq : Fits 8 query) :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 160 ∧
-      Executes 8 (program.program out)
-        ⟨0, ((caller query).set stackBase 28).set tag 4⟩ (z.regs out) n ∧
+theorem fixture_predecessor_call (query : ℕ) (hq : Fits 8 query) :
+    ∃ (z : Data 32) (n : ℕ), n + 1 ≤ 160 ∧
+      WordRAM.Exec 8 program (((caller query).set stackBase 28).set tag 4) z n ∧
+      z.Bounded 8 ∧ Rep fixtureTree 8 z.mem ∧
+      z.regs root = 8 ∧ z.regs stackBase = 28 ∧ z.regs sp = 28 ∧
+      z.regs found = (if (fixtureTree.predecessor query).isSome then 1 else 0) ∧
       (if z.regs found = 0 then none else some (z.regs out)) =
         fixtureTree.predecessor query ∧
-      Rep fixtureTree 8 z.mem ∧
       (∀ a, a < 28 ∨ 32 ≤ a → z.mem a = poisonedMemory a) :=
-  predecessor_executes (d := 1) (w := 8) (base := 8) (stackBase₀ := 28) (query := query)
+  predecessor_call (d := 1) (w := 8) (base := 8) (stackBase₀ := 28) (query := query)
     (bounded_set (bounded_set (caller_bounded query hq) stackBase (by decide)) tag (by decide))
     fixture_valid fixture_represented (by decide) (by decide) rfl rfl rfl rfl
 
-/-- Non-vacuous instantiation of `erase_executes` on the fixture tree with hostile outside memory.
--/
-theorem fixture_erase_executes (key : ℕ) (hk : Fits 8 key) :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 176 ∧
-      Executes 8 (program.program out)
-        ⟨0, ((caller key).set stackBase 28).set tag 3⟩ 0 n ∧
-      Rep (fixtureTree.erase key) 8 z.mem ∧
+/-- Non-vacuous instantiation of `erase_call` on the fixture tree with hostile outside memory. -/
+theorem fixture_erase_call (key : ℕ) (hk : Fits 8 key) :
+    ∃ (z : Data 32) (n : ℕ), n + 1 ≤ 176 ∧
+      WordRAM.Exec 8 program (((caller key).set stackBase 28).set tag 3) z n ∧
+      z.Bounded 8 ∧ Rep (fixtureTree.erase key) 8 z.mem ∧
+      z.regs root = 8 ∧ z.regs stackBase = 28 ∧ z.regs sp = 28 ∧
+      z.regs out = 0 ∧
       (∀ a, (a < 8 ∨ 28 ≤ a) → (a < 28 ∨ 29 ≤ a) → z.mem a = poisonedMemory a) :=
-  erase_executes (d := 1) (w := 8) (base := 8) (stackBase₀ := 28) (key := key)
+  erase_call (d := 1) (w := 8) (base := 8) (stackBase₀ := 28) (key := key)
     (bounded_set (bounded_set (caller_bounded key hk) stackBase (by decide)) tag (by decide))
     fixture_valid fixture_represented (by decide) (by decide) rfl rfl rfl rfl
 
-/-- Non-vacuous instantiation of `minimum_executes` on the fixture tree. -/
-theorem fixture_minimum_executes :
-    ∃ (z : Data 32) (n : ℕ), n ≤ 29 ∧
-      Executes 8 (program.program out)
-        ⟨0, (caller 0).set tag 5⟩ (z.regs out) n ∧
+/-- Non-vacuous instantiation of `minimum_call` on the fixture tree. -/
+theorem fixture_minimum_call :
+    ∃ (z : Data 32) (n : ℕ), n + 1 ≤ 29 ∧
+      WordRAM.Exec 8 program ((caller 0).set tag 5) z n ∧
+      z.Bounded 8 ∧ Rep fixtureTree 8 z.mem ∧
+      z.regs root = 8 ∧ z.regs stackBase = (caller 0).regs stackBase ∧
+      z.regs found = 1 ∧
       (if z.regs found = 0 then none else some (z.regs out)) = some 0 ∧
       z.mem = poisonedMemory :=
-  minimum_executes (d := 1) (w := 8) (base := 8)
+  minimum_call (d := 1) (w := 8) (base := 8)
     (bounded_set (caller_bounded 0 (by decide)) tag (by decide))
     fixture_represented (by decide) rfl rfl
 
@@ -433,16 +436,12 @@ theorem orderedSet_extractMin_wordRAM :
     init_call (d := 1) (w := 8) (base := 8) initStart_bounded ha rfl rfl
   have hx₀ : (orderedSetCertificate ha).rep ∅ x₀ :=
     ⟨hbdd, hr, hstk, Tree.empty 1, Tree.valid_empty 1, Tree.finElements_empty 1, hrep⟩
-  have hv_all : ∀ (s : Finset (Fin (universeSize 1)))
-      (ops : List (OrderedSet.Op (Fin (universeSize 1)))),
-      (OrderedSet.spec (Fin (universeSize 1))).ValidHistory s ops := by
-    intro s ops
-    induction ops generalizing s with
-    | nil => trivial
-    | cons _ _ ih => exact ⟨trivial, ih _⟩
+  have hv_all := (OrderedSet.spec (Fin (universeSize 1))).validHistory_of_forall_valid
+    (fun _ _ => trivial) ∅
+    ((OrderedSet.spec (Fin (universeSize 1))).clientHistory ∅ orderedSetExtractClient)
   obtain ⟨y, traces, he, _, hcost⟩ :=
     (orderedSetCertificate ha).run_client_const (orderedSet_instruction_bound ha)
-      orderedSetExtractClient hx₀ (hv_all ∅ _)
+      orderedSetExtractClient hx₀ hv_all
   have hres : (OrderedSet.spec (Fin (universeSize 1))).clientResult ∅ orderedSetExtractClient =
       some ⟨1, by decide⟩ := by
     decide

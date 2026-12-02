@@ -32,6 +32,8 @@ contiguous record layout is an engineering choice.
 
 ## Main results
 
+* `le_max_descent_safe`, `index_lt_span`: coordinate-splitting and key-packing bounds inside
+  `span (d + 1)`.
 * `rep_frame`: changing memory outside a represented interval preserves it.
 * `rep_writeBounds`, `rep_replace_cluster`, `rep_replace_summary`: local representation updates.
 
@@ -138,6 +140,14 @@ theorem member_descent_safe {d p m M x : ℕ} {s : Tree d}
       x % universeSize d < universeSize d ∧
       p + clusterOffset d (x / universeSize d) + span d ≤ p + span (d + 1) :=
   le_max_descent_safe ht hr hx.le
+
+/-- Packing a cluster index `i < universeSize d` with an in-cluster offset `y < universeSize d`
+stays strictly below `span (d + 1)`. -/
+theorem index_lt_span {d i y : ℕ} (hi : i < universeSize d) (hy : y < universeSize d) :
+    i * universeSize d + y < span (d + 1) := by
+  have hlt : i * universeSize d + y < universeSize (d + 1) := by
+    simpa only [Nat.add_zero, universeSize_succ] using Tree.index_lt_index (b := 0) hy hi
+  exact lt_of_lt_of_le hlt (universeSize_le_span (d + 1))
 
 /-- Every header word of a cluster reached through the maximum guard lies in its parent
 interval. This statement applies before reading that cluster, not only after it is represented. -/

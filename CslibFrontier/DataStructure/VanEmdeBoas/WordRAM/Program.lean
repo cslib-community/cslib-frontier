@@ -54,6 +54,8 @@ and predecessor check the cached bounds before computing a descendant address.
 
 * `program_size`: exact instruction count of the fixed dispatch before halt.
 * `program_not_readsWidth`: no instruction reads the selected word width.
+* `stack4_push_step`, `stack4_finish`: shared four-word-frame CPS push and base-case loop lemmas
+  for `successorPhase` and `predecessorPhase`.
 
 ## References
 
@@ -77,7 +79,8 @@ abbrev tag : Fin 32 := 0
 abbrev arg : Fin 32 := 1
 /-- Returned key or Boolean membership word. -/
 abbrev out : Fin 32 := 2
-/-- Presence flag distinguishing a successor from absence. -/
+/-- Canonical Boolean/presence flag (`0` or `1`) returned by `member`, `minimum`, `successor`,
+and `predecessor`. -/
 abbrev found : Fin 32 := 3
 /-- Persistent base address of the represented tree. -/
 abbrev root : Fin 32 := 4
@@ -442,6 +445,88 @@ theorem program_size : program.size = 443 := by decide
 
 /-- The dispatch never reads the selected word width. -/
 theorem program_not_readsWidth : ¬program.ReadsWidth := by decide
+
+/-- Generic four-word-frame CPS push step shared by `successorPhase` and `predecessorPhase`:
+composes one `descentBody` step pushing `(k, pay, qv, tv)` at `sp₀` with a child descent/unwind
+certificate at `sp₀ + 4` and a single-frame `unwindBody` pop back to `sp₀`. -/
+theorem stack4_push_step
+    {d w stackBase₀ sp₀ base query P X k pay qv tv bodyCost unwindCost : ℕ}
+    {descentBody unwindBody : Code .standard 32}
+    {Uchild U : (ℕ → ℕ) → Data 32 → Prop} {s : Data 32}
+    (hs : StackEntry stackBase₀ sp₀ base query s)
+    (hsp_le : stackBase₀ ≤ sp₀) (hfit : Fits w (sp₀ + 4 * (d + 1)))
+    (hstep : ∃ next, ExecWithin w descentBody s next bodyCost ∧
+      StackEntry stackBase₀ (sp₀ + 4) P X next ∧
+      (next.mem sp₀ = k ∧ next.mem (sp₀ + 1) = pay ∧
+        next.mem (sp₀ + 2) = qv ∧ next.mem (sp₀ + 3) = tv) ∧
+      (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a))
+    (hrec : ∀ {next : Data 32},
+      StackEntry stackBase₀ (sp₀ + 4) P X next →
+      (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a) →
+      Fits w (sp₀ + 4 + 4 * d) →
+      ∃ s₁ s₂, ExecWithin w (.loop (.lt zero runFlag) descentBody) next s₁
+          ((bodyCost + 2) * (d + 1) + 2) ∧
+        (∀ a, a < sp₀ + 4 ∨ sp₀ + 4 + 4 * d ≤ a → s₁.mem a = next.mem a) ∧
+        Uchild s₁.mem s₂ ∧
+        s₂.regs stackBase = stackBase₀ ∧ s₂.regs sp = sp₀ + 4 ∧
+        ∀ z T, ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₂ z T →
+          ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₁ z
+            ((unwindCost + 2) * d + T))
+    (hclose : ∀ s₁ s₂ : Data 32, Uchild s₁.mem s₂ →
+      s₁.mem sp₀ = k → s₁.mem (sp₀ + 1) = pay → s₁.mem (sp₀ + 2) = qv →
+      s₁.mem (sp₀ + 3) = tv → (∀ a < sp₀, s₁.mem a = s.mem a) →
+      ∃ s₃, ExecWithin w unwindBody s₂ s₃ unwindCost ∧ U s₁.mem s₃) :
+    ∃ s₁ s₃, ExecWithin w (.loop (.lt zero runFlag) descentBody) s s₁
+        ((bodyCost + 2) * (d + 1 + 1) + 2) ∧
+      (∀ a, a < sp₀ ∨ sp₀ + 4 * (d + 1) ≤ a → s₁.mem a = s.mem a) ∧
+      U s₁.mem s₃ ∧
+      ∀ z T, ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₃ z T →
+        ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₁ z
+          ((unwindCost + 2) * (d + 1) + T) := by
+  obtain ⟨next, he, hentry, ⟨hw0, hw1, hw2, hw3⟩, hnext_away⟩ := hstep
+  have hfit' : Fits w (sp₀ + 4 + 4 * d) := by
+    simpa only [Nat.mul_succ, ← Nat.add_assoc, Nat.add_right_comm sp₀ (4 * d) 4] using hfit
+  obtain ⟨s₁, s₂, hs₁, hframe₁, hs₂, hsb₂, hsp₂, hunwind₁⟩ := hrec hentry hnext_away hfit'
+  obtain ⟨s₃, hbody, hs₃⟩ := hclose s₁ s₂ hs₂
+    ((hframe₁ sp₀ (Or.inl (by omega))).trans hw0)
+    ((hframe₁ (sp₀ + 1) (Or.inl (by omega))).trans hw1)
+    ((hframe₁ (sp₀ + 2) (Or.inl (by omega))).trans hw2)
+    ((hframe₁ (sp₀ + 3) (Or.inl (by omega))).trans hw3)
+    (fun a ha => (hframe₁ a (Or.inl (by omega))).trans (hnext_away a (Or.inl ha)))
+  refine ⟨s₁, s₃,
+    (he.loop_iter (cond := .lt zero runFlag) ?_ hs₁).mono (by simp only [Nat.mul_succ]; omega),
+    fun a ha => ?_, hs₃, ?_⟩
+  · simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
+  · rcases ha with hlt | hge
+    · exact (hframe₁ a (Or.inl (by omega))).trans (hnext_away a (Or.inl hlt))
+    · exact (hframe₁ a (Or.inr (by omega))).trans (hnext_away a (Or.inr (by omega)))
+  · intro z T hcont
+    have hiter : ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₂ z (unwindCost + 2 + T) := by
+      refine (hbody.loop_iter (cond := .lt stackBase sp) ?_ hcont).mono (by omega)
+      simp only [Cond.holds_lt, hsb₂, hsp₂]; omega
+    exact (hunwind₁ z (unwindCost + 2 + T) hiter).mono (by rw [Nat.mul_succ]; omega)
+
+/-- Generic base-case termination lemma shared by `successorPhase` and `predecessorPhase` when
+`descentBody` clears `runFlag` in one pass without pushing any stack frames. -/
+theorem stack4_finish {d w stackBase₀ sp₀ base query bodyCost unwindCost : ℕ}
+    {descentBody unwindBody : Code .standard 32}
+    {U : (ℕ → ℕ) → Data 32 → Prop} {s : Data 32}
+    (hs : StackEntry stackBase₀ sp₀ base query s)
+    (hstep : ∃ s₁, ExecWithin w descentBody s s₁ bodyCost ∧
+      s₁.regs zero = 0 ∧ s₁.regs runFlag = 0 ∧ s₁.mem = s.mem ∧ U s.mem s₁) :
+    ∃ s₁ s₃, ExecWithin w (.loop (.lt zero runFlag) descentBody) s s₁
+        ((bodyCost + 2) * (d + 1) + 2) ∧
+      (∀ a, a < sp₀ ∨ sp₀ + 4 * d ≤ a → s₁.mem a = s.mem a) ∧
+      U s₁.mem s₃ ∧
+      ∀ z T, ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₃ z T →
+        ExecWithin w (.loop (.lt stackBase sp) unwindBody) s₁ z
+          ((unwindCost + 2) * d + T) := by
+  obtain ⟨s₁, he, hz, hk, hmem, hu⟩ := hstep
+  refine ⟨s₁, s₁,
+    (he.loop_once (cond := .lt zero runFlag) ?_ ?_).mono (by rw [Nat.mul_succ]; omega),
+    fun a _ => congrFun hmem a, hmem ▸ hu, fun _ _ hcont => hcont.mono (by omega)⟩
+  · simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
+  · simp [Cond.holds_lt, hz, hk]
 
 end Cslib.DataStructure.VanEmdeBoas.WordRAM
 
