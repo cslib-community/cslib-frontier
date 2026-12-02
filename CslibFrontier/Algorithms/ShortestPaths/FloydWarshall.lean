@@ -12,18 +12,12 @@ public import CslibFrontier.Algorithms.ShortestPaths.Power
 /-!
 # Correctness of Floyd–Warshall
 
-One round of Floyd–Warshall with pivot `k` replaces `D i j` by `min (D i j) (D i k + D k j)`,
-which over `MinTropical R` is `fwStep D k i j = D i j + D i k * D k j`. Starting from
-`withOneDiag W` and running a round for every vertex yields the shortest-distance matrix, for any
-order of the pivots and whenever `W` has no negative cycles.
-
-The proof keeps the invariant of CLRS Section 25.2: after the pivots in `S` have been processed,
-every entry is `0` or the weight of a walk, and lies below every walk without repeated vertices
-whose intermediate vertices all lie in `S`.
-
-## Main definitions
-
-* `Cslib.Algorithms.ShortestPaths.fwStep`: one Floyd–Warshall round.
+Specializes the generic idempotent-semiring Floyd–Warshall correctness theorem
+(`Cslib.Algorithms.ShortestPaths.foldl_fwStep_apply_eq_simpleWalkSum`) to `MinTropical R`. One
+round with pivot `k` (`fwStep D k i j = D i j + D i k * D k j`) replaces `D i j` by
+`min (D i j) (D i k + D k j)`. Starting from `withOneDiag W` and running a round for every vertex
+yields the shortest-distance matrix, for any order of the pivots and whenever `W` has no negative
+cycles.
 
 ## Main results
 
@@ -38,89 +32,10 @@ whose intermediate vertices all lie in `S`.
 
 public section
 
-open MinTropical
-
 namespace Cslib.Algorithms.ShortestPaths
 
 variable {R : Type*} [LinearOrderedAddCommMonoidWithTop R] {V : Type*}
-
-/-- One round of Floyd–Warshall with pivot `k`: `D' i j = min (D i j) (D i k + D k j)`. -/
-@[expose] def fwStep (D : Matrix V V (MinTropical R)) (k : V) : Matrix V V (MinTropical R) :=
-  fun i j => D i j + D i k * D k j
-
-/-- The Floyd–Warshall invariant for the set `S` of pivots processed so far. -/
-private structure FWInv (W : Matrix V V (MinTropical R)) (S : Set V)
-    (D : Matrix V V (MinTropical R)) : Prop where
-  sound : ∀ i j, D i j = 0 ∨ ∃ l : List V, l.getLastD i = j ∧ walkWeight W i l = D i j
-  complete : ∀ i (l : List V), (i :: l).Nodup → (∀ v ∈ l.dropLast, v ∈ S) →
-    D i (l.getLastD i) ≤ walkWeight W i l
-
-variable {W : Matrix V V (MinTropical R)}
-
-private theorem fwInv_withOneDiag [DecidableEq V] : FWInv W ∅ (withOneDiag W) where
-  sound i j := by
-    rcases eq_or_ne i j with rfl | h
-    · exact .inr ⟨[], rfl, by simp [withOneDiag]⟩
-    · exact .inr ⟨[j], rfl, by simp [withOneDiag, h]⟩
-  complete i l hnd hS := by
-    match l, hnd, hS with
-    | [], _, _ => simp [withOneDiag]
-    | [v], hnd, _ => simp [withOneDiag, mt List.mem_singleton.mpr (List.nodup_cons.mp hnd).1]
-    | v :: _ :: _, _, hS => exact absurd (hS v (by simp)) (Set.notMem_empty _)
-
-private theorem FWInv.step {S : Set V} {D : Matrix V V (MinTropical R)} (h : FWInv W S D)
-    (k : V) : FWInv W (insert k S) (fwStep D k) where
-  sound i j := by
-    rcases add_eq_or (D i j) (D i k * D k j) with he | he <;>
-      simp only [fwStep, he]
-    · exact h.sound i j
-    · rcases h.sound i k with h1 | ⟨l₁, hl₁, hw₁⟩
-      · left
-        rw [h1, zero_mul]
-      rcases h.sound k j with h2 | ⟨l₂, hl₂, hw₂⟩
-      · left
-        rw [h2, mul_zero]
-      right
-      refine ⟨l₁ ++ l₂, by rw [List.getLastD_append, hl₁, hl₂], ?_⟩
-      rw [walkWeight_append, hl₁, hw₁, hw₂]
-  complete i l hnd hS := by
-    by_cases hk : k ∈ l
-    · obtain ⟨s, u, rfl⟩ := List.append_of_mem hk
-      have hlast₁ : (s ++ [k]).getLastD i = k := by simp
-      have hnd₂ : (k :: u).Nodup := hnd.sublist (by simp)
-      have hS₁ : ∀ v ∈ (s ++ [k]).dropLast, v ∈ S := fun v hv => by
-        rw [List.dropLast_concat] at hv
-        have hvk : v ≠ k := fun he =>
-          (List.nodup_append.1 (List.nodup_cons.1 hnd).2).2.2 k (he ▸ hv) k List.mem_cons_self rfl
-        have hmem : v ∈ (s ++ k :: u).dropLast := by
-          rw [List.dropLast_append_of_ne_nil (List.cons_ne_nil _ _)]
-          exact List.mem_append_left _ hv
-        exact (Set.mem_insert_iff.1 (hS v hmem)).resolve_left hvk
-      have hS₂ : ∀ v ∈ u.dropLast, v ∈ S := fun v hv => by
-        have hvk : v ≠ k := fun he => (List.nodup_cons.1 hnd₂).1 (he ▸ List.dropLast_subset _ hv)
-        have hmem : v ∈ (s ++ k :: u).dropLast := by
-          rw [List.dropLast_append_of_ne_nil (List.cons_ne_nil _ _),
-            List.dropLast_cons_of_ne_nil (by rintro rfl; simp at hv)]
-          exact List.mem_append_right _ (List.mem_cons_of_mem _ hv)
-        exact (Set.mem_insert_iff.1 (hS v hmem)).resolve_left hvk
-      have h1 := hlast₁ ▸ h.complete i (s ++ [k]) (hnd.sublist (by simp)) hS₁
-      rw [List.append_cons, List.getLastD_append, hlast₁, walkWeight_append, hlast₁]
-      exact (add_le_right _ _).trans (mul_le_mul' h1 (h.complete k u hnd₂ hS₂))
-    · have hS' : ∀ v ∈ l.dropLast, v ∈ S := by
-        intro v hv
-        have hvk : v ≠ k := fun h' => hk (h' ▸ List.dropLast_subset _ hv)
-        simpa [hvk] using hS v hv
-      exact (add_le_left _ _).trans (h.complete i l hnd hS')
-
-private theorem FWInv.foldl {S : Set V} {D : Matrix V V (MinTropical R)} (h : FWInv W S D)
-    (ks : List V) : FWInv W (S ∪ {v | v ∈ ks}) (ks.foldl fwStep D) := by
-  induction ks generalizing S D with
-  | nil => simpa using h
-  | cons k ks ih =>
-    have e : S ∪ {v | v ∈ k :: ks} = insert k S ∪ {v | v ∈ ks} :=
-      Set.ext fun _ => by simp [or_left_comm, or_assoc]
-    rw [List.foldl_cons, e]
-    exact ih (h.step k)
+  {W : Matrix V V (MinTropical R)}
 
 /-- **Correctness of Floyd–Warshall.** If `W` has no negative cycles and the pivot list `ks`
 contains every vertex, then running Floyd–Warshall from `withOneDiag W` with the pivots `ks`
@@ -128,8 +43,10 @@ yields the shortest-distance matrix. -/
 theorem isShortestDistances_foldl_fwStep [DecidableEq V] (hW : NoNegCycle W) {ks : List V}
     (hks : ∀ v, v ∈ ks) :
     IsShortestDistances W (ks.foldl fwStep (withOneDiag W)) := by
-  have h := fwInv_withOneDiag.foldl (W := W) ks
-  exact isShortestDistances_of_sound_complete hW h.sound
-    (fun i l hnd => h.complete i l hnd (fun v _ => by simp [hks v]))
+  let : Fintype V := ⟨ks.toFinset, fun x => List.mem_toFinset.mpr (hks x)⟩
+  have heq : ks.foldl fwStep (withOneDiag W) = simpleWalkSum W := Matrix.ext fun i j =>
+    foldl_fwStep_apply_eq_simpleWalkSum (cycleAbsorbed_iff_noNegCycle.mpr hW) hks i j
+  rw [heq]
+  exact isShortestDistances_simpleWalkSum hW
 
 end Cslib.Algorithms.ShortestPaths

@@ -6,10 +6,11 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.BooleanSum
 import CslibFrontier.Foundations.Data.Matrix.Permanent
+import CslibFrontier.Foundations.Data.Matrix.Permanent.TwoEntrySelector
 import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Single-entry selector elimination clients
+# Single- and two-entry selector elimination clients
 
 The selector in `!![b, X₁; X₂, X₃]` is summed over `b = 0, 1`; it gives `2X₁X₂ + X₃`.
 On entries `3,5,7` this is `37`. Both the rational half and the half `2` in `ZMod 3` satisfy
@@ -76,5 +77,26 @@ example : ¬ ∃ half : ZMod 2, 2 * half = 1 := by
   have htwo : (2 : ZMod 2) = 0 := by decide
   rw [htwo, zero_mul] at hhalf
   exact zero_ne_one hhalf
+
+-- Simultaneous substitution on the diagonal sends b² + xy to 1 + 2xy.
+example : IsProjection (booleanSum 1 (projection
+    (![.inl 4, .inl 1, .inl 2, .inl 4] : Fin 4 → Fin 5 ⊕ ZMod 3)
+    (genericMatrix (ZMod 3) 2).permanent)) (genericMatrix (ZMod 3) 5).permanent := by
+  have h := isProjection_booleanSum_twoEntries_permanent (S := ZMod 3) (d := 2)
+    (0, 0) (1, 1) (by decide) 2 (by decide)
+  convert h using 4
+  funext k
+  fin_cases k <;> rfl
+
+-- Independent zero/one choices would double this answer for two entries in the same row.
+example : (Matrix.twoEntrySelector (!![0, 0; 3, 5] : Matrix (Fin 2) (Fin 2) ℚ)
+    (0, 0) (0, 1) (1 / 2)).permanent = 8 := by
+  rw [Matrix.permanent_twoEntrySelector]
+  have per (M : Matrix (Fin 2) (Fin 2) ℚ) : M.permanent = M 0 0 * M 1 1 + M 0 1 * M 1 0 := by
+    rw [Matrix.permanent_succ_row_zero, Fin.sum_univ_two, Matrix.permanent_unique,
+      Matrix.permanent_unique]
+    rfl
+  rw [per, per]
+  norm_num [Matrix.single_apply]
 
 end CslibFrontierTests.PermanentBooleanSum

@@ -40,24 +40,24 @@ variable {Operation α β : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {output : β ↪ List Bool}
 
 /-- Every `IsOraclePPTWithAux` program is a standard `IsOraclePPTOn` program on
-`encPair input encBits`: the machine recovers `(input a).length` by unframing the self-delimiting
-first component `frame (input a)` without reading `z`. -/
+`encProd input encBits`: the machine recovers `(input a).length` by unframing the self-delimiting
+first component `delimit (input a)` without reading `z`. -/
 theorem IsOraclePPTWithAux.isOraclePPTOn {program : α → List Bool → WordOracleComp Operation β}
     (h : IsOraclePPTWithAux input output program) :
-    IsOraclePPTOn (encPair input encBits) output (fun (a, z) => program a z) := by
+    IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z) := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, h⟩ := h
-  let clock (word : List Bool) : ℕ := c * ((unframe word).length + 1) ^ d
+  let clock (word : List Bool) : ℕ := c * ((undelimit word).length + 1) ^ d
   have hclock : ComputableInPolyTime clock encBits encUnary := by
     dsimp only [clock]
     fun_prop
-  have htidy : IsTidyOraclePPTOn (encPair input encBits) encBits
+  have htidy : IsTidyOraclePPTOn (encProd input encBits) encBits
       (fun (a, z) => output <$> program a z) := by
     refine ((IsTidyOraclePPTOn.runOracle_of_clock machine hclock).preprocess
       (ComputableInPolyTime.of_eq (encOut := encBits)
-        (f := encPair input encBits) fun _ => rfl)).congr fun (a, z) State oracle s => ?_
-    have hunframe : clock (encPair input encBits (a, z)) = c * ((input a).length + 1) ^ d := by
-      simp [clock, encPair_apply, unframe_frame_append]
-    rw [hunframe, ← h a z State oracle s]
+        (f := encProd input encBits) fun _ => rfl)).congr fun (a, z) State oracle s => ?_
+    have hundelimit : clock (encProd input encBits (a, z)) = c * ((input a).length + 1) ^ d := by
+      simp [clock, encProd_apply, undelimit_delimit_append]
+    rw [hundelimit, ← h a z State oracle s]
   exact IsOraclePPTOn.iff_encoded.mpr htidy.isOraclePPTOn
 
 /-- Closed `IsPPTWithAux` programs lift to `IsOraclePPTWithAux` with no external operations. -/
@@ -71,36 +71,36 @@ theorem IsPPTWithAux.isOraclePPTWithAux {program : α → List Bool → ProbComp
   rw [MultiTapePTM.run_interpret_runOracle_ofClosed, ← h a z, ← ProbOracleComp.sample_map,
     ProbOracleComp.runWith_sample, ProbComp.eval_map]
 
-/-- Every `IsPPTWithAux` program is a standard `IsPPTOn` program on `encPair input encBits`. -/
+/-- Every `IsPPTWithAux` program is a standard `IsPPTOn` program on `encProd input encBits`. -/
 theorem IsPPTWithAux.isPPTOn {program : α → List Bool → ProbComp β}
     (h : IsPPTWithAux input output program) :
-    IsPPTOn (encPair input encBits) output (fun (a, z) => program a z) :=
+    IsPPTOn (encProd input encBits) output (fun (a, z) => program a z) :=
   (h.isOraclePPTWithAux (Operation := Empty)).isOraclePPTOn.isPPTOn
 
 /-- Truncating the auxiliary input word `z` to a polynomial in the primary input length
-`(input a).length` is computable in plain polynomial time on `encPair input encBits`. -/
+`(input a).length` is computable in plain polynomial time on `encProd input encBits`. -/
 theorem computableInPolyTime_take_aux (input : α ↪ List Bool) (c d : ℕ) :
     ComputableInPolyTime
       (fun p : α × List Bool => (p.1, p.2.take (c * ((input p.1).length + 1) ^ d)))
-      (encPair input encBits) (encPair input encBits) := by
+      (encProd input encBits) (encProd input encBits) := by
   have hlen : ComputableInPolyTime (fun p : α × List Bool => (input p.1).length)
-      (encPair input encBits) encUnary :=
+      (encProd input encBits) encUnary :=
     (ComputableInPolyTime.encoding_length input).comp (.fst input encBits)
   fun_prop
 
 /-- Truncating the auxiliary input of a standard `IsPPTOn` program to a polynomial in the primary
 input length preserves `IsPPTOn`. -/
 theorem IsPPTOn.take_aux {program : α → List Bool → ProbComp β}
-    (h : IsPPTOn (encPair input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
-    IsPPTOn (encPair input encBits) output
+    (h : IsPPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
+    IsPPTOn (encProd input encBits) output
       (fun (a, z) => program a (z.take (c * ((input a).length + 1) ^ d))) :=
   h.preprocess (computableInPolyTime_take_aux input c d)
 
 /-- Truncating the auxiliary input of a standard `IsOraclePPTOn` program to a polynomial in the
 primary input length preserves `IsOraclePPTOn`. -/
 theorem IsOraclePPTOn.take_aux {program : α → List Bool → WordOracleComp Operation β}
-    (h : IsOraclePPTOn (encPair input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
-    IsOraclePPTOn (encPair input encBits) output
+    (h : IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
+    IsOraclePPTOn (encProd input encBits) output
       (fun (a, z) => program a (z.take (c * ((input a).length + 1) ^ d))) :=
   h.preprocess (computableInPolyTime_take_aux input c d)
 
@@ -121,17 +121,17 @@ private theorem RunsWords.of_runFrom {k : ℕ} {State : Type} {tm : MultiTapeTM 
     Set.mem_singleton_iff, forall_eq, true_and]
   exact hbuf
 
-private def unframePrefixCore : MultiTapeTM 0 Bool Bool :=
+private def undelimitPrefixCore : MultiTapeTM 0 Bool Bool :=
   ofTr false fun state inp _ =>
     match state, inp with
     | false, some true => ⟨1, Fin.elim0, none, some true⟩
     | true, some b => ⟨1, Fin.elim0, some b, some false⟩
     | _, _ => ⟨0, Fin.elim0, none, none⟩
 
-private noncomputable def unframePrefixTM : MultiTapeTM 0 Bool (Bool ⊕ RewindState) :=
-  unframePrefixCore.seq (MultiTapeTM.rewindInput Bool)
+private noncomputable def undelimitPrefixTM : MultiTapeTM 0 Bool (Bool ⊕ RewindState) :=
+  undelimitPrefixCore.seq (MultiTapeTM.rewindInput Bool)
 
-private def unframePrefixCfg (x : List Bool) (state : Option Bool) (idx : ℕ)
+private def undelimitPrefixCfg (x : List Bool) (state : Option Bool) (idx : ℕ)
     (hidx : idx ≤ x.length) (out : List Bool) : Cfg 0 Bool Bool x where
   state := state
   inputPos := ⟨idx + 1, by lia⟩
@@ -139,128 +139,128 @@ private def unframePrefixCfg (x : List Bool) (state : Option Bool) (idx : ℕ)
   workTapePos := Fin.elim0
   output := out
 
-private theorem runFrom_unframePrefixCore (x : List Bool) (rem : List Bool) :
-    ∀ (pre suf : List Bool) (h : x = pre ++ frame rem ++ suf) (out : List Bool),
-      unframePrefixCore.runFrom
-        (unframePrefixCfg x (some false) pre.length (by subst h; simp) out)
+private theorem runFrom_undelimitPrefixCore (x : List Bool) (rem : List Bool) :
+    ∀ (pre suf : List Bool) (h : x = pre ++ delimit rem ++ suf) (out : List Bool),
+      undelimitPrefixCore.runFrom
+        (undelimitPrefixCfg x (some false) pre.length (by subst h; simp) out)
         (2 * rem.length + 1) =
-      unframePrefixCfg x none (pre.length + 2 * rem.length)
-        (by subst h; simp [length_frame]; lia) (out ++ rem) := by
+      undelimitPrefixCfg x none (pre.length + 2 * rem.length)
+        (by subst h; simp [length_delimit]; lia) (out ++ rem) := by
   induction rem with
   | nil =>
     intro pre suf h out
     have hlt : pre.length < x.length := by subst h; simp
     have hget : x[pre.length]'hlt = false := by subst h; simp
-    let c₀ := unframePrefixCfg x (some false) pre.length hlt.le out
+    let c₀ := undelimitPrefixCfg x (some false) pre.length hlt.le out
     have hstate : c₀.state = some false := rfl
     have hsym : c₀.inputSymbol = some false := by
-      rw [inputSymbolInner pre.length (by simp [c₀, unframePrefixCfg]; lia) hlt]
+      rw [inputSymbolInner pre.length (by simp [c₀, undelimitPrefixCfg]; lia) hlt]
       exact congrArg some hget
-    change unframePrefixCore.runFrom c₀ 1 = _
+    change undelimitPrefixCore.runFrom c₀ 1 = _
     rw [runFrom_one, step_of_state hstate]
     refine Cfg.ext_zero_tapes ?_ ?_ ?_
-    · simp only [unframePrefixCore, tr_ofTr, hsym, Action.apply_state, unframePrefixCfg]
-    · simp only [unframePrefixCore, tr_ofTr, hsym, Action.apply_inputPos, moveInputPos_zero]
-      simp [c₀, unframePrefixCfg]
-    · simp only [unframePrefixCore, tr_ofTr, hsym, Action.apply_output, Option.toList_none]
-      simp [c₀, unframePrefixCfg]
+    · simp only [undelimitPrefixCore, tr_ofTr, hsym, Action.apply_state, undelimitPrefixCfg]
+    · simp only [undelimitPrefixCore, tr_ofTr, hsym, Action.apply_inputPos, moveInputPos_zero]
+      simp [c₀, undelimitPrefixCfg]
+    · simp only [undelimitPrefixCore, tr_ofTr, hsym, Action.apply_output, Option.toList_none]
+      simp [c₀, undelimitPrefixCfg]
   | cons b rem ih =>
     intro pre suf h out
     have hlt₁ : pre.length < x.length := by subst h; simp
     have hget₁ : x[pre.length]'hlt₁ = true := by subst h; simp
-    let c₀ := unframePrefixCfg x (some false) pre.length hlt₁.le out
+    let c₀ := undelimitPrefixCfg x (some false) pre.length hlt₁.le out
     have hstate₁ : c₀.state = some false := rfl
     have hsym₁ : c₀.inputSymbol = some true := by
-      rw [inputSymbolInner pre.length (by simp [c₀, unframePrefixCfg]; lia) hlt₁]
+      rw [inputSymbolInner pre.length (by simp [c₀, undelimitPrefixCfg]; lia) hlt₁]
       exact congrArg some hget₁
     have hlt₂ : pre.length + 1 < x.length := by subst h; simp
     have hget₂ : x[pre.length + 1]'hlt₂ = b := by subst h; simp [List.getElem_append_right]
-    let c₁ := unframePrefixCfg x (some true) (pre.length + 1) hlt₂.le out
+    let c₁ := undelimitPrefixCfg x (some true) (pre.length + 1) hlt₂.le out
     have hstate₂ : c₁.state = some true := rfl
     have hsym₂ : c₁.inputSymbol = some b := by
-      rw [inputSymbolInner (pre.length + 1) (by simp [c₁, unframePrefixCfg]; lia) hlt₂]
+      rw [inputSymbolInner (pre.length + 1) (by simp [c₁, undelimitPrefixCfg]; lia) hlt₂]
       exact congrArg some hget₂
-    have hstep₁ : unframePrefixCore.step c₀ = c₁ := by
+    have hstep₁ : undelimitPrefixCore.step c₀ = c₁ := by
       rw [step_of_state hstate₁]
       refine Cfg.ext_zero_tapes
-        (by simp only [unframePrefixCore, tr_ofTr, hsym₁, Action.apply_state, c₁,
-          unframePrefixCfg]) ?_
-        (by simp only [unframePrefixCore, tr_ofTr, hsym₁, Action.apply_output, Option.toList_none]
-            simp [c₀, c₁, unframePrefixCfg])
+        (by simp only [undelimitPrefixCore, tr_ofTr, hsym₁, Action.apply_state, c₁,
+          undelimitPrefixCfg]) ?_
+        (by simp only [undelimitPrefixCore, tr_ofTr, hsym₁, Action.apply_output, Option.toList_none]
+            simp [c₀, c₁, undelimitPrefixCfg])
       apply Fin.ext
-      simp only [unframePrefixCore, tr_ofTr, hsym₁, Action.apply_inputPos]
+      simp only [undelimitPrefixCore, tr_ofTr, hsym₁, Action.apply_inputPos]
       change (moveInputPos _ .pos).val = pre.length + 1 + 1
-      rw [moveInputPos_pos_of_ne_right _ (by simp [c₀, unframePrefixCfg]; lia)]
-      simp [c₀, unframePrefixCfg]
+      rw [moveInputPos_pos_of_ne_right _ (by simp [c₀, undelimitPrefixCfg]; lia)]
+      simp [c₀, undelimitPrefixCfg]
     have hlen₃ : (pre ++ [true, b]).length ≤ x.length := by
       have hlen := congrArg List.length h
-      simp only [List.length_append, frame_cons, List.length_cons, List.length_nil] at hlen ⊢
+      simp only [List.length_append, delimit_cons, List.length_cons, List.length_nil] at hlen ⊢
       lia
-    let c₂ := unframePrefixCfg x (some false) (pre ++ [true, b]).length hlen₃ (out ++ [b])
-    have hstep₂ : unframePrefixCore.step c₁ = c₂ := by
+    let c₂ := undelimitPrefixCfg x (some false) (pre ++ [true, b]).length hlen₃ (out ++ [b])
+    have hstep₂ : undelimitPrefixCore.step c₁ = c₂ := by
       rw [step_of_state hstate₂]
       refine Cfg.ext_zero_tapes
-        (by simp only [unframePrefixCore, tr_ofTr, hsym₂, Action.apply_state, c₂,
-          unframePrefixCfg]) ?_
-        (by simp only [unframePrefixCore, tr_ofTr, hsym₂, Action.apply_output, Option.toList_some]
-            simp [c₁, c₂, unframePrefixCfg])
+        (by simp only [undelimitPrefixCore, tr_ofTr, hsym₂, Action.apply_state, c₂,
+          undelimitPrefixCfg]) ?_
+        (by simp only [undelimitPrefixCore, tr_ofTr, hsym₂, Action.apply_output, Option.toList_some]
+            simp [c₁, c₂, undelimitPrefixCfg])
       apply Fin.ext
-      simp only [unframePrefixCore, tr_ofTr, hsym₂, Action.apply_inputPos]
+      simp only [undelimitPrefixCore, tr_ofTr, hsym₂, Action.apply_inputPos]
       change (moveInputPos _ .pos).val = (pre ++ [true, b]).length + 1
-      rw [moveInputPos_pos_of_ne_right _ (by simp [c₁, unframePrefixCfg]; lia)]
-      simp [c₁, unframePrefixCfg]
-    have hsplit : x = (pre ++ [true, b]) ++ frame rem ++ suf := by
+      rw [moveInputPos_pos_of_ne_right _ (by simp [c₁, undelimitPrefixCfg]; lia)]
+      simp [c₁, undelimitPrefixCfg]
+    have hsplit : x = (pre ++ [true, b]) ++ delimit rem ++ suf := by
       rw [h]
-      simp [frame_cons, List.append_assoc]
-    have h2 : unframePrefixCore.runFrom c₀ 2 = c₂ := by
+      simp [delimit_cons, List.append_assoc]
+    have h2 : undelimitPrefixCore.runFrom c₀ 2 = c₂ := by
       rw [MultiTapeTM.runFrom_succ, runFrom_one, hstep₁, hstep₂]
     have htot : 2 * (b :: rem).length + 1 = 2 + (2 * rem.length + 1) := by simp; lia
-    have hrun : unframePrefixCore.runFrom c₀ (2 * (b :: rem).length + 1) =
-        unframePrefixCore.runFrom c₂ (2 * rem.length + 1) := by
+    have hrun : undelimitPrefixCore.runFrom c₀ (2 * (b :: rem).length + 1) =
+        undelimitPrefixCore.runFrom c₂ (2 * rem.length + 1) := by
       rw [htot, MultiTapeTM.runFrom_add, h2]
-    rw [show unframePrefixCfg x (some false) pre.length _ out = c₀ from rfl,
+    rw [show undelimitPrefixCfg x (some false) pre.length _ out = c₀ from rfl,
       hrun, ih (pre ++ [true, b]) suf hsplit (out ++ [b])]
-    refine Cfg.ext_zero_tapes rfl ?_ (by simp [unframePrefixCfg, List.append_assoc])
+    refine Cfg.ext_zero_tapes rfl ?_ (by simp [undelimitPrefixCfg, List.append_assoc])
     apply Fin.ext
-    simp only [unframePrefixCfg, List.length_append, List.length_cons, List.length_nil]
+    simp only [undelimitPrefixCfg, List.length_append, List.length_cons, List.length_nil]
     lia
 
-private theorem computesTidily_unframePrefixTM (u z : List Bool) :
-    (ofDeterministic unframePrefixTM :
+private theorem computesTidily_undelimitPrefixTM (u z : List Bool) :
+    (ofDeterministic undelimitPrefixTM :
       MultiTapePTM 0 Bool (Bool ⊕ RewindState) Operation).ComputesTidily
-      (frame u ++ z) (4 * u.length + 3) (pure u) := by
+      (delimit u ++ z) (4 * u.length + 3) (pure u) := by
   intro out₀
   apply RunsWords.of_runFrom
-  have hcore := runFrom_unframePrefixCore (frame u ++ z) u [] z (by simp) out₀
-  have hinit : wordsCfg (frame u ++ z) (some unframePrefixCore.q₀) (fun _ => []) out₀ =
-      unframePrefixCfg (frame u ++ z) (some false) ([] : List Bool).length (by simp) out₀ :=
+  have hcore := runFrom_undelimitPrefixCore (delimit u ++ z) u [] z (by simp) out₀
+  have hinit : wordsCfg (delimit u ++ z) (some undelimitPrefixCore.q₀) (fun _ => []) out₀ =
+      undelimitPrefixCfg (delimit u ++ z) (some false) ([] : List Bool).length (by simp) out₀ :=
     Cfg.ext_zero_tapes rfl rfl rfl
-  have hlen : ([] : List Bool).length + 2 * u.length ≤ (frame u ++ z).length := by
-    simp only [List.length_nil, List.length_append, length_frame]
+  have hlen : ([] : List Bool).length + 2 * u.length ≤ (delimit u ++ z).length := by
+    simp only [List.length_nil, List.length_append, length_delimit]
     lia
-  have hcore' : unframePrefixCore.runFrom
-      (wordsCfg (frame u ++ z) (some unframePrefixCore.q₀) (fun _ => []) out₀)
+  have hcore' : undelimitPrefixCore.runFrom
+      (wordsCfg (delimit u ++ z) (some undelimitPrefixCore.q₀) (fun _ => []) out₀)
       (2 * u.length + 1) =
-      unframePrefixCfg (frame u ++ z) none (([] : List Bool).length + 2 * u.length)
+      undelimitPrefixCfg (delimit u ++ z) none (([] : List Bool).length + 2 * u.length)
         hlen (out₀ ++ u) := by
     rw [hinit]
     exact hcore
   have hrew :
       (MultiTapeTM.rewindInput Bool).runFrom
-        ((unframePrefixCfg (frame u ++ z) none (([] : List Bool).length + 2 * u.length)
+        ((undelimitPrefixCfg (delimit u ++ z) none (([] : List Bool).length + 2 * u.length)
           hlen (out₀ ++ u)).withState (some (MultiTapeTM.rewindInput Bool).q₀))
         (2 * u.length + 2) =
-      wordsCfg (frame u ++ z) none (fun _ => []) (out₀ ++ u) := by
+      wordsCfg (delimit u ++ z) none (fun _ => []) (out₀ ++ u) := by
     have htime : 2 * u.length + 2 =
         (⟨(([] : List Bool).length + 2 * u.length) + 1, by lia⟩ :
-          Fin ((frame u ++ z).length + 2)).val - 1 + 2 := by simp
+          Fin ((delimit u ++ z).length + 2)).val - 1 + 2 := by simp
     rw [htime]
     exact (MultiTapeTM.runFrom_rewindInput _ Fin.elim0 Fin.elim0 (out₀ ++ u)).trans
       (Cfg.ext_zero_tapes rfl rfl rfl)
   have hseq := runFrom_seq hcore' rfl hrew rfl
   have htot : 4 * u.length + 3 = (2 * u.length + 1) + (2 * u.length + 2) := by lia
   rw [htot]
-  exact (congrArg (fun c => unframePrefixTM.runFrom c _)
+  exact (congrArg (fun c => undelimitPrefixTM.runFrom c _)
     (Cfg.ext_zero_tapes rfl rfl rfl)).trans (hseq.trans (Cfg.ext_zero_tapes rfl rfl rfl))
 
 private def takeFromWorkCore : MultiTapeTM 1 Bool Unit :=
@@ -548,12 +548,12 @@ private theorem computesTidily_takePrefixPTM {k : ℕ} {State : Type}
   simpa only [List.nil_append] using hseq
 
 /-- **Upgrading prefix-truncated `IsOraclePPTOn` to `IsOraclePPTWithAux`.**
-If `program` is a standard `IsOraclePPTOn` program on `encPair input encBits`, then truncating its
+If `program` is a standard `IsOraclePPTOn` program on `encProd input encBits`, then truncating its
 auxiliary input word `z` to a polynomial `c * ((input a).length + 1) ^ d` in the primary input
 length `(input a).length` yields an `IsOraclePPTWithAux` program clocked in `a` alone. -/
 theorem IsOraclePPTOn.isOraclePPTWithAux_take
     {program : α → List Bool → WordOracleComp Operation β}
-    (h : IsOraclePPTOn (encPair input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
+    (h : IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
     IsOraclePPTWithAux input output
       (fun a z => program a (z.take (c * ((input a).length + 1) ^ d))) := by
   have hops := h.1
@@ -564,32 +564,32 @@ theorem IsOraclePPTOn.isOraclePPTWithAux_take
   obtain ⟨_, kL, ControlL, hfiniteL, tmLimit, cL, dL, htmLimit⟩ :=
     IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Operation) hlimit
   obtain ⟨_, kP, ControlP, hfiniteP, tmProg, cP, dP, htmProg⟩ := h.oraclePhase
-  let tmUnframe : MultiTapePTM 0 Bool (Bool ⊕ RewindState) Operation :=
-    ofDeterministic unframePrefixTM
-  let tmBudget := tmLimit.tidyComp tmUnframe true
+  let tmUndelimit : MultiTapePTM 0 Bool (Bool ⊕ RewindState) Operation :=
+    ofDeterministic undelimitPrefixTM
+  let tmBudget := tmLimit.tidyComp tmUndelimit true
   let tmTrunc := takePrefixPTM tmBudget
   let tmFull := tmProg.tidyComp tmTrunc true
-  let tUnframe (n : ℕ) : ℕ := 4 * n + 3
+  let tUndelimit (n : ℕ) : ℕ := 4 * n + 3
   let tLimit (n : ℕ) : ℕ := cL * (n + 1) ^ dL
-  let tBudget (n : ℕ) : ℕ := tUnframe n + tLimit n + 4 * n + 9
+  let tBudget (n : ℕ) : ℕ := tUndelimit n + tLimit n + 4 * n + 9
   let K (n : ℕ) : ℕ := 2 * n + 1 + c * (n + 1) ^ d
   let tTrunc (n : ℕ) : ℕ := tBudget n + 7 * K n + 10
   let tProg (n : ℕ) : ℕ := cP * (K n + 1) ^ dP
   let tFull (n : ℕ) : ℕ := tTrunc n + tProg n + 4 * K n + 9
   have hpoly : Cslib.PolynomiallyBounded tFull := by
-    dsimp only [tFull, tTrunc, tProg, tBudget, tUnframe, tLimit, K]
+    dsimp only [tFull, tTrunc, tProg, tBudget, tUndelimit, tLimit, K]
     fun_prop
   obtain ⟨cF, dF, hleF⟩ :=
     (PolyBounded.of_polynomiallyBounded (fun a : α => (input a).length) hpoly).exists_le
   refine ⟨hops, _, _, inferInstance, tmFull, cF, dF, fun a z State oracle s => ?_⟩
   let u := input a
   let n := u.length
-  let x := encPair input encBits (a, z)
-  have hx : x = frame u ++ z := rfl
-  have hunframe : tmUnframe.ComputesTidily x (tUnframe n) (pure u) :=
-    computesTidily_unframePrefixTM u z
+  let x := encProd input encBits (a, z)
+  have hx : x = delimit u ++ z := rfl
+  have hundelimit : tmUndelimit.ComputesTidily x (tUndelimit n) (pure u) :=
+    computesTidily_undelimitPrefixTM u z
   have hbudget : tmBudget.ComputesTidily x (tBudget n) (pure (List.replicate (K n) true)) := by
-    have hcomp := hunframe.comp_of_le (prog₂ := fun w => pure (encUnary (limitFn w)))
+    have hcomp := hundelimit.comp_of_le (prog₂ := fun w => pure (encUnary (limitFn w)))
       (t₂ := tLimit n) (l := n) true
       (fun OracleState oracle s w s' hw => by
         supp_cases hw [ProbOracleComp.runWith_pure] with ⟨rfl, rfl⟩
@@ -599,16 +599,17 @@ theorem IsOraclePPTOn.isOraclePPTWithAux_take
         simpa only [map_pure, encBits_apply, tLimit, n] using htmLimit u)
     simpa only [pure_bind, encUnary_apply, limitFn, K, n] using hcomp
   have htrunc : tmTrunc.ComputesTidily x (tTrunc n)
-      (pure (encPair input encBits (a, z.take (c * (n + 1) ^ d)))) := by
-    have htake : x.take (K n) = encPair input encBits (a, z.take (c * (n + 1) ^ d)) := by
-      have hlen_frame : (frame u).length = 2 * n + 1 := length_frame u
-      change (frame u ++ z).take (2 * n + 1 + c * (n + 1) ^ d) = frame u ++ z.take (c * (n + 1) ^ d)
+      (pure (encProd input encBits (a, z.take (c * (n + 1) ^ d)))) := by
+    have htake : x.take (K n) = encProd input encBits (a, z.take (c * (n + 1) ^ d)) := by
+      have hlen_frame : (delimit u).length = 2 * n + 1 := length_delimit u
+      change (delimit u ++ z).take (2 * n + 1 + c * (n + 1) ^ d) = delimit u ++
+        z.take (c * (n + 1) ^ d)
       rw [← hlen_frame, List.take_append]
       simp
     simpa only [htake] using computesTidily_takePrefixPTM hbudget
-  let wTrunc := encPair input encBits (a, z.take (c * (n + 1) ^ d))
+  let wTrunc := encProd input encBits (a, z.take (c * (n + 1) ^ d))
   have hwTrunc_len : wTrunc.length ≤ K n := by
-    simp only [wTrunc, encPair_apply, encBits_apply, List.length_append, length_frame, K, n]
+    simp only [wTrunc, encProd_apply, encBits_apply, List.length_append, length_delimit, K, n]
     have := List.length_take_le (c * (u.length + 1) ^ d) z
     lia
   have hfull : tmFull.ComputesTidily x (cF * (n + 1) ^ dF)
@@ -628,11 +629,11 @@ theorem IsOraclePPTOn.isOraclePPTWithAux_take
   exact (hfull.runOracle oracle s).symm
 
 /-- **Upgrading prefix-truncated `IsPPTOn` to `IsPPTWithAux`.**
-If `program` is a standard `IsPPTOn` program on `encPair input encBits`, then truncating its
+If `program` is a standard `IsPPTOn` program on `encProd input encBits`, then truncating its
 auxiliary input word `z` to a polynomial `c * ((input a).length + 1) ^ d` in `(input a).length`
 yields an `IsPPTWithAux` program clocked in `a` alone. -/
 theorem IsPPTOn.isPPTWithAux_take {program : α → List Bool → ProbComp β}
-    (h : IsPPTOn (encPair input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
+    (h : IsPPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
     IsPPTWithAux input output
       (fun a z => program a (z.take (c * ((input a).length + 1) ^ d))) := by
   have horacle :
@@ -691,7 +692,7 @@ theorem IsPPTWithAux.exists_eval_take {program : α → List Bool → ProbComp �
   obtain ⟨k, State, hfinite, machine, c, d, h⟩ := h
   refine ⟨c, d, fun a z {m} hm => PMF.map_injective output.injective ?_⟩
   rw [h a (z.take m), h a z]
-  simp only [encPair_apply, encBits, Function.Embedding.coe_refl, id]
+  simp only [encProd_apply, encBits, Function.Embedding.coe_refl, id]
   rw [machine.runClosed_append_take_of_le hm]
 
 /-- **Prefix truncation for `IsOraclePPTWithAux`.** An oracle program clocked in `a` produces the
@@ -712,7 +713,7 @@ theorem IsOraclePPTWithAux.exists_run_interpret_take
   have h₂ := h a z State oracle s
   simp only [ProbOracleComp.runWith_map] at h₁ h₂
   rw [h₁, h₂]
-  simp only [encPair_apply, encBits, Function.Embedding.coe_refl, id]
+  simp only [encProd_apply, encBits, Function.Embedding.coe_refl, id]
   rw [machine.runOracle_append_take_of_le hm]
 
 /-- Polynomial-time deterministic preprocessing of the primary input preserves `IsPPTWithAux`. -/
@@ -726,7 +727,7 @@ theorem IsPPTWithAux.preprocess {γ : Type} {middle : β ↪ List Bool} {out : �
       (fun a : α => c * ((middle (prepare a)).length + 1) ^ d) input encUnary := by
     fun_prop
   obtain ⟨C, D, hle⟩ := hbound.polyBounded.exists_le
-  have hppt : IsPPTOn (encPair input encBits) out (fun (a, z) => program (prepare a) z) :=
+  have hppt : IsPPTOn (encProd input encBits) out (fun (a, z) => program (prepare a) z) :=
     h.isPPTOn.preprocess (prepare := fun (a, z) => (prepare a, z)) (by fun_prop)
   exact (hppt.isPPTWithAux_take C D).congr fun a z => htake (prepare a) z (hle a)
 
@@ -742,7 +743,7 @@ theorem IsOraclePPTWithAux.preprocess {γ : Type} {middle : β ↪ List Bool} {o
       (fun a : α => c * ((middle (prepare a)).length + 1) ^ d) input encUnary := by
     fun_prop
   obtain ⟨C, D, hle⟩ := hbound.polyBounded.exists_le
-  have hppt : IsOraclePPTOn (encPair input encBits) out (fun (a, z) => program (prepare a) z) :=
+  have hppt : IsOraclePPTOn (encProd input encBits) out (fun (a, z) => program (prepare a) z) :=
     h.isOraclePPTOn.preprocess (prepare := fun (a, z) => (prepare a, z)) (by fun_prop)
   exact (hppt.isOraclePPTWithAux_take C D).congr fun a z State oracle s =>
     htake (prepare a) z (hle a) State oracle s

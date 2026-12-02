@@ -27,7 +27,7 @@ bijective `(k + 1)`-pebble game ([CaiFurerImmerman1992], Section 5, Theorem 5.2)
 * **Tuple equivalence (`k` free variables).** Placing a `k`-tuple `u : Fin k → V` on the first `k`
   pebbles `Set.range Fin.castSucc ⊆ Fin (k + 1)` leaves pebble `Fin.last k` as the auxiliary pebble
   used to scan vertices `v : V`. When all `k + 1` pebbles are placed (`Fin.snoc u v`), moving pebble
-  `i.castSucc` is related by `Equiv.swap i.castSucc (Fin.last k)` (`bijPebbleWins_comp_equiv_iff`)
+  `i.castSucc` is related by `Equiv.swap i.castSucc (Fin.last k)` (`genPebbleWins_comp_equiv_iff`)
   to moving `Fin.last k` from `Function.update u i v`. Consequently, Duplicator wins the `n`-round
   bijective `(k + 1)`-pebble game from `(Set.range Fin.castSucc, Fin.snoc u v₀, Fin.snoc w w₀)` if
   and only if `G.wlColoring n u = H.wlColoring n w` (`bijPebbleWins_graph_range_castSucc_iff`), with
@@ -173,8 +173,8 @@ theorem bijPebbleWins_graph_univ_snoc_iff (n : ℕ) (u : Fin k → V) (w : Fin k
   let := G.structure; let := H.structure
   induction n generalizing u w v z with
   | zero =>
-    rw [bijPebbleWins_zero, partialIsoOn_graph_univ_iff_tupleAtom, wlStepProfile_eq_iff,
-      wlColoring_zero, wlColoring_zero]
+    rw [BijPebbleWins, genPebbleWins_zero, partialIsoOn_graph_univ_iff_tupleAtom,
+      wlStepProfile_eq_iff, wlColoring_zero, wlColoring_zero]
     refine ⟨fun hatom => ⟨?_, hatom, fun i => ?_⟩, fun ⟨_, hatom, _⟩ => hatom⟩
     · exact (show G.tupleAtom u = H.tupleAtom w by
         simpa only [Fin.snoc_comp_castSucc] using tupleAtom_comp_eq hatom Fin.castSucc)
@@ -187,8 +187,8 @@ theorem bijPebbleWins_graph_univ_snoc_iff (n : ℕ) (u : Fin k → V) (w : Fin k
           (Function.update (Fin.snoc w z) i.castSucc d) ↔
         BijPebbleWins Language.graph n Set.univ (Fin.snoc (Function.update u i v) c)
           (Fin.snoc (Function.update w i z) d) := by
-      rw [← bijPebbleWins_comp_equiv_iff (Equiv.swap i.castSucc (Fin.last k)), Set.preimage_univ,
-        update_snoc_castSucc_comp_swap, update_snoc_castSucc_comp_swap]
+      rw [BijPebbleWins, ← genPebbleWins_comp_equiv_iff (Equiv.swap i.castSucc (Fin.last k)),
+        Set.preimage_univ, update_snoc_castSucc_comp_swap, update_snoc_castSucc_comp_swap]
     rw [bijPebbleWins_succ, partialIsoOn_graph_univ_iff_tupleAtom, Fin.forall_iff_castSucc]
     simp only [Set.insert_eq_of_mem (Set.mem_univ _), Fin.update_snoc_last, hreidx, ih,
       exists_equiv_stepProfile_iff v]
@@ -207,7 +207,7 @@ theorem bijPebbleWins_graph_range_castSucc_iff (n : ℕ) (u : Fin k → V) (w : 
   let := G.structure; let := H.structure
   induction n generalizing u w with
   | zero =>
-    simp only [bijPebbleWins_zero, partialIsoOn_graph_range_castSucc_iff_tupleAtom, wlColoring_zero]
+    simp only [genPebbleWins_zero, partialIsoOn_graph_range_castSucc_iff_tupleAtom, wlColoring_zero]
     rfl
   | succ n ih =>
     rw [bijPebbleWins_succ, partialIsoOn_graph_range_castSucc_iff_tupleAtom,
@@ -230,7 +230,7 @@ theorem bijPebbleWinsForever_graph_range_castSucc_iff {u : Fin k → V} {w : Fin
         (Fin.snoc u v₀) (Fin.snoc w w₀)) ↔
       ∀ n, G.wlColoring n u = H.wlColoring n w := by
   let := G.structure; let := H.structure
-  exact bijPebbleWinsForever_iff_forall_bijPebbleWins.trans
+  exact genPebbleWinsForever_iff_forall_genPebbleWins.trans
     (forall_congr' fun n => bijPebbleWins_graph_range_castSucc_iff n u w v₀ w₀)
 
 /-! ### Prefix placement and `k`-WL histograms -/
@@ -291,7 +291,7 @@ theorem bijPebbleWins_graph_empty_of_wlHistogram_eq {n : ℕ}
   have hcast := (bijPebbleWins_graph_range_castSucc_iff n u₀ w₀ (a 0) (b 0)).2 hw₀.symm
   let := G.structure
   let := H.structure
-  exact bijPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _)
+  exact genPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _)
     (hcast.of_subset (Set.empty_subset _))
 
 /-- If Duplicator wins `n + k` rounds of the bijective `(k + 1)`-pebble game from `∅`, then `G` and
@@ -310,7 +310,7 @@ theorem wlHistogram_eq_of_bijPebbleWins_graph_empty {n : ℕ} {a : Fin (k + 1) �
     | zero =>
       refine ⟨Equiv.ofUnique _ _, fun t => ?_⟩
       rw [Nat.sub_zero, prefixPebbles_zero]
-      exact bijPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _) h
+      exact genPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _) h
     | succ m ih =>
       obtain ⟨F, hF⟩ := ih (Nat.le_of_succ_le hm)
       have hmove : ∀ t : Fin m → V, ∃ f : V ≃ W, ∀ c : V,
@@ -319,7 +319,7 @@ theorem wlHistogram_eq_of_bijPebbleWins_graph_empty {n : ℕ} {a : Fin (k + 1) �
             (extendPrefix k (Fin.snoc (F t) (f c)) (b 0)) := fun t => by
         obtain ⟨f, hf⟩ := ((show n + (k - m) = n + (k - (m + 1)) + 1 by omega) ▸ hF t).move
           ⟨m, by omega⟩
-        exact ⟨f, fun c => bijPebbleWins_congr (eqOn_update_extendPrefix hm t (a 0) c)
+        exact ⟨f, fun c => genPebbleWins_congr (eqOn_update_extendPrefix hm t (a 0) c)
           (eqOn_update_extendPrefix hm (F t) (b 0) (f c)) (insert_prefixPebbles hm ▸ hf c)⟩
       choose g hg using hmove
       exact ⟨snocCongrEquiv F g, fun t' => by
@@ -341,7 +341,7 @@ theorem bijPebbleWinsForever_graph_empty_iff_wlHistogram_eq {a : Fin (k + 1) →
       BijPebbleWinsForever Language.graph ∅ a b) ↔
       ∀ n, G.wlHistogram k n = H.wlHistogram k n := by
   let := G.structure; let := H.structure
-  rw [bijPebbleWinsForever_iff_forall_bijPebbleWins]
+  rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins]
   exact ⟨fun h n => wlHistogram_eq_of_bijPebbleWins_graph_empty (h (n + k)),
     fun h n => bijPebbleWins_graph_empty_of_wlHistogram_eq (h n) a b⟩
 
@@ -403,7 +403,7 @@ theorem realize_countingFormula_le_one_iff_of_card_eq (h : Fintype.card V = Fint
     (letI := G.structure; φ.Realize a) ↔ (letI := H.structure; φ.Realize b) := by
   let := G.structure; let := H.structure
   have hwin : BijPebbleWins Language.graph 1 ∅ a b := bijPebbleWins_succ.2
-    ⟨partialIsoOn_empty a b, fun j => ⟨Fintype.equivOfCardEq h, fun c => bijPebbleWins_zero.2 <|
+    ⟨partialIsoOn_empty a b, fun j => ⟨Fintype.equivOfCardEq h, fun c => genPebbleWins_zero.2 <|
       partialIsoOn_graph_iff.2 fun x hx y hy => by
         simp only [Set.mem_insert_iff, Set.mem_empty_iff_false, or_false] at hx hy
         subst hx hy

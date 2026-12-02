@@ -32,7 +32,7 @@ def boundedPrefixMatch (p : List Bool × List Bool) : Bool :=
   decide (p.2.length ≤ p.1.length) && (p.2.take p.1.length == p.1)
 
 theorem polyTime_boundedPrefixMatch :
-    ComputableInPolyTime boundedPrefixMatch (encPair encBits encBits) encBool := by
+    ComputableInPolyTime boundedPrefixMatch (encProd encBits encBits) encBool := by
   unfold boundedPrefixMatch
   fun_prop
 
@@ -51,11 +51,11 @@ example :
       PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
       (∀ (a : List Bool) (N : ℕ),
         tm.ComputesInTimeAndSpace
-          (encPair encBits encBits (a, List.replicate N true))
+          (encProd encBits encBits (a, List.replicate N true))
           (encBool (boundedPrefixMatch (a, List.replicate N true)))
           (t a.length) (s a.length)) ∧
       tm.ComputesInTimeAndSpace
-        (encPair encBits encBits ([true, false], List.replicate 1000 true))
+        (encProd encBits encBits ([true, false], List.replicate 1000 true))
         (encBool false) (t 2) (s 2) := by
   obtain ⟨k, State, hfin, tm, t, s, ht, hs, hrun⟩ :=
     computableInTimeAndSpace_boundedPrefix

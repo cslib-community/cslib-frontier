@@ -14,7 +14,7 @@ public import Cslib.Computability.Encoding.Basic
 # Encodings of lists
 
 `encList enc` encodes a list as the concatenation of its framed elements
-(`Turing.MultiTapeTM.frame`), for any encoding `enc` of the elements. Lists of Booleans also have
+(`Cslib.Encoding.delimit`), for any encoding `enc` of the elements. Lists of Booleans also have
 the plain encoding `encBits`, the list itself, which is the concatenation of the elements encoded by
 `Cslib.Encoding.encBool`. Both have the capabilities of `Turing.MultiTapeTM.ListEncoding`.
 
@@ -24,8 +24,7 @@ the plain encoding `encBits`, the list itself, which is the concatenation of the
 * `Turing.MultiTapeTM.encBits`: lists of Booleans encoded as themselves.
 -/
 
-attribute [simp low] Cslib.Encoding.encList_nil Cslib.Encoding.encList_cons
-  Cslib.Encoding.length_encList
+attribute [simp low] Cslib.Encoding.length_encList
 
 namespace Turing.MultiTapeTM
 
@@ -33,21 +32,14 @@ universe u
 
 variable {α : Type u}
 
-export Cslib.Encoding (encList encList_append length_le_length_encList)
+export Cslib.Encoding (encList encList_nil encList_cons encList_append length_le_length_encList)
 
 variable {enc : α ↪ List Bool}
 
-@[simp, nolint simpNF]
-public lemma encList_nil : encList enc [] = [] := rfl
-
-@[simp, nolint simpNF]
-public lemma encList_cons (a : α) (l : List α) :
-    encList enc (a :: l) = frame (enc a) ++ encList enc l := rfl
-
 public instance : ListEncoding enc (encList enc) where
   headD d := .of_isEmpty_ite d (fun l hl => by cases l <;> simp_all)
-    (.of_unframe fun ⟨l, hl⟩ => by cases l <;> simp at hl ⊢)
-  tail := .of_dropFrame fun l => by cases l <;> simp
+    (.of_undelimit fun ⟨l, hl⟩ => by cases l <;> simp at hl ⊢)
+  tail := .of_dropDelimited fun l => by cases l <;> simp
   isEmpty := .of_isEmpty fun l => by cases l <;> simp
 
 /-- Lists of Booleans encoded as themselves. This is `Cslib.Encoding.encBits`, kept as a definition

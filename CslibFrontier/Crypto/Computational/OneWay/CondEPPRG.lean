@@ -1167,7 +1167,7 @@ private theorem computableInPolyTime_wordStepPredictor {α : Type} {encode : α 
     {pad h1 image h2 digest r_word pol_word z_tail coins query : α → List Bool}
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (hn : ComputableInPolyTime n encode encUnary)
     (hk : ComputableInPolyTime k encode encUnary)
     (hm1 : ComputableInPolyTime m1 encode encUnary)
@@ -1233,7 +1233,7 @@ private theorem isPPTOn_innerGuessInverter {α : Type} {encode : α ↪ List Boo
     (hg : ComputableInPolyTime g encBits encBits)
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (hn : ComputableInPolyTime n encode encUnary)
     (hk : ComputableInPolyTime k encode encUnary)
     (hr_val : ComputableInPolyTime r_val encode encUnary)
@@ -1278,7 +1278,7 @@ private theorem isPPTOn_stepAuxInverter {α : Type} {encode : α ↪ List Bool}
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (hk : ComputableInPolyTime k encode encUnary)
     (hr_val : ComputableInPolyTime r_val encode encUnary)
     (hn_offset : ComputableInPolyTime n_offset encode encUnary)
@@ -1306,7 +1306,7 @@ private theorem isPPT_condInverter {g : List Bool → List Bool} {imgLen : ℕ �
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (d γ_core γ c_eval d_eval deg : ℕ) :
     IsPPT encBits (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) := by
   unfold condInverter
@@ -2094,9 +2094,9 @@ private theorem dist_bool_le_of_xor_sub_le (P₁ P₂ : PMF Bool) (B : ℝ)
   rw [dist_bool, abs_sub_le_iff]
   exact ⟨hfalse, by linarith⟩
 
-private theorem length_encPair_le_condCoinBudget (c_eval d_eval γ n : ℕ) {w : List Bool}
+private theorem length_encProd_le_condCoinBudget (c_eval d_eval γ n : ℕ) {w : List Bool}
     (hw : w.length = n + γ * Nat.log 2 n) :
-    c_eval * ((encPair encUnary encBits (n, w)).length + 1) ^ d_eval ≤
+    c_eval * ((encProd encUnary encBits (n, w)).length + 1) ^ d_eval ≤
       condCoinBudget c_eval d_eval γ n := by
   unfold condCoinBudget
   apply Nat.mul_le_mul_left
@@ -2114,7 +2114,7 @@ private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLe
     (evaluate : (ℕ × List Bool) → List Bool → Bool)
     (adversary : Distinguisher)
     (hlaw : ∀ (a : ℕ × List Bool) length,
-      c_eval * ((encPair encUnary encBits a).length + 1) ^ d_eval ≤ length →
+      c_eval * ((encProd encUnary encBits a).length + 1) ^ d_eval ≤ length →
       ProbComp.eval (adversary a.1 a.2) = (BitString.uniformList length).map (evaluate a))
     {n k : ℕ}
     (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
@@ -2163,13 +2163,13 @@ private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLe
           (fullGen g imgLen d γ_core γ)).bind fun y => ProbComp.eval (adversary n y)) = P₁ := by
     simp only [P₁, PMF.bind_map, Function.comp_def]
     exact congrArg _ (funext fun x => hlaw _ coinLen
-      (length_encPair_le_condCoinBudget c_eval d_eval γ n
+      (length_encProd_le_condCoinBudget c_eval d_eval γ n
         ((length_fullGen _ _ _ _ _ _).trans (by rw [List.length_ofFn]))))
   have hideal : ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
         fun y => ProbComp.eval (adversary n y)) = P₂ := by
     simp only [P₂, BitString.uniformList, PMF.bind_map, Function.comp_def]
     exact congrArg _ (funext fun y => hlaw _ coinLen
-      (length_encPair_le_condCoinBudget c_eval d_eval γ n List.length_ofFn))
+      (length_encProd_le_condCoinBudget c_eval d_eval γ n List.length_ofFn))
   rw [hreal, hideal, Game.advantage_eq_nndist, coe_nndist]
   refine dist_bool_le_of_xor_sub_le P₁ P₂ _ fun pol => ?_
   have hP₁ : P₁.map (· ^^ pol) =
@@ -2375,7 +2375,7 @@ private theorem fullGen_condSeedSet_advantage_le
     (hdense : ∀ k, 2 ^ k ≤ (k + 1) * (S k).card)
     (evaluate : (ℕ × List Bool) → List Bool → Bool) (adversary : Distinguisher)
     (hlaw : ∀ (a : ℕ × List Bool) length,
-      c_eval * ((encPair encUnary encBits a).length + 1) ^ d_eval ≤ length →
+      c_eval * ((encProd encUnary encBits a).length + 1) ^ d_eval ≤ length →
       ProbComp.eval (adversary a.1 a.2) = (BitString.uniformList length).map (evaluate a))
     {n k : ℕ} (hk_eq : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
     (hn0 : coreSeedLen imgLen d γ_core 0 ≤ n)

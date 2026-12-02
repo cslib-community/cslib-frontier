@@ -1124,14 +1124,14 @@ private theorem nisanGameCode_pureZero_mem_SymGameIsESS_iff (G : Graph) {k : ℕ
 @[local fun_prop]
 private theorem computableInPolyTime_nisanRows :
     ComputableInPolyTime (fun p : Graph × ℕ => nisanRows p.1 p.2)
-      (encPair encGraph encNat) (encList (encList encRat)) := by
+      (encProd encGraph encNat) (encList (encList encRat)) := by
   unfold nisanRows nisanEntry
   fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_nisanGameCode :
     ComputableInPolyTime (fun p : Graph × ℕ => nisanGameCode p.1 p.2)
-      (encPair encGraph encNat) encBimatrix := by
+      (encProd encGraph encNat) encBimatrix := by
   unfold nisanGameCode
   exact encBimatrix_mk_polyTime computableInPolyTime_nisanRows computableInPolyTime_nisanRows
 
@@ -1271,35 +1271,35 @@ private theorem cliqueNum_addDisjointClique (G : Graph) (r : ℕ) :
 
 private theorem computableInPolyTime_addDisjointClique :
     ComputableInPolyTime (fun p : Graph × ℕ => addDisjointClique p.1 p.2)
-      (encPair encGraph encUnary) encGraph := by
+      (encProd encGraph encUnary) encGraph := by
   have h2bin : ComputableInPolyTime (fun v : ℕ => 2 * v) encNat encNat :=
     binary_mul' (const 2) id'
   have hodd : ComputableInPolyTime (fun i : ℕ => 2 * i + 1) encUnary encNat :=
     unary_to_binary.comp (unary_add' (unary_mul' (const 2) id') (const 1))
   have hGvs : ComputableInPolyTime (fun p : Graph × ℕ => p.1.distinctVertices.map fun v => 2 * v)
-      (encPair encGraph encUnary) (encList encNat) :=
+      (encProd encGraph encUnary) (encList encNat) :=
     (map h2bin).comp (Graph.computableInPolyTime_distinctVertices.comp (fst encGraph encUnary))
   have hKvs : ComputableInPolyTime (fun p : Graph × ℕ => (List.range p.2).map fun i => 2 * i + 1)
-      (encPair encGraph encUnary) (encList encNat) :=
+      (encProd encGraph encUnary) (encList encNat) :=
     (map hodd).comp (range.comp (snd encGraph encUnary))
   have hverts : ComputableInPolyTime (fun p : Graph × ℕ => (addDisjointClique p.1 p.2).vertices)
-      (encPair encGraph encUnary) (encList encNat) :=
+      (encProd encGraph encUnary) (encList encNat) :=
     (listAppend encNat).comp (hGvs.prod hKvs)
   have hGe : ComputableInPolyTime (fun p : Graph × ℕ => p.1.edges.map fun e => (2 * e.1, 2 * e.2))
-      (encPair encGraph encUnary) (encList (encPair encNat encNat)) :=
+      (encProd encGraph encUnary) (encList (encProd encNat encNat)) :=
     (map ((h2bin.comp (fst encNat encNat)).prod (h2bin.comp (snd encNat encNat)))).comp
       ((encGraph_edges_polyTime .id').comp (fst encGraph encUnary))
   have hKe_inner : ComputableInPolyTime
       (fun q : (Graph × ℕ) × ℕ =>
         ((List.range (Prod.snd q.1)).filter fun j => decide (q.2 ≠ j)).map fun j =>
           (2 * q.2 + 1, 2 * j + 1))
-      (encPair (encPair encGraph encUnary) encUnary) (encList (encPair encNat encNat)) := by
+      (encProd (encProd encGraph encUnary) encUnary) (encList (encProd encNat encNat)) := by
     have hr : ComputableInPolyTime (fun q : (Graph × ℕ) × ℕ => List.range (Prod.snd q.1))
-        (encPair (encPair encGraph encUnary) encUnary) (encList encUnary) :=
+        (encProd (encProd encGraph encUnary) encUnary) (encList encUnary) :=
       range.comp ((snd encGraph encUnary).comp (fst _ _))
     have hne : ComputableInPolyTime
         (fun s : ((Graph × ℕ) × ℕ) × ℕ => decide (Prod.snd s.1 ≠ s.2))
-        (encPair (encPair (encPair encGraph encUnary) encUnary) encUnary) encBool :=
+        (encProd (encProd (encProd encGraph encUnary) encUnary) encUnary) encBool :=
       (bool_not.comp (decide_eq' ((snd _ _).comp (fst _ _)) (snd _ _))).of_enc_eq fun s =>
         congrArg encBool (by simp)
     have hfilt := filterWithInput (test := fun (q : (Graph × ℕ) × ℕ) (j : ℕ) => decide (q.2 ≠ j))
@@ -1311,11 +1311,11 @@ private theorem computableInPolyTime_addDisjointClique :
         (List.range p.2).flatMap fun i =>
           ((List.range p.2).filter fun j => decide (i ≠ j)).map fun j =>
             (2 * i + 1, 2 * j + 1))
-      (encPair encGraph encUnary) (encList (encPair encNat encNat)) :=
+      (encProd encGraph encUnary) (encList (encProd encNat encNat)) :=
     flatMapWithInput (range.comp (snd encGraph encUnary)) hKe_inner
   have hedges : ComputableInPolyTime (fun p : Graph × ℕ => (addDisjointClique p.1 p.2).edges)
-      (encPair encGraph encUnary) (encList (encPair encNat encNat)) :=
-    (listAppend (encPair encNat encNat)).comp (hGe.prod hKe)
+      (encProd encGraph encUnary) (encList (encProd encNat encNat)) :=
+    (listAppend (encProd encNat encNat)).comp (hGe.prod hKe)
   exact encGraph_mk_polyTime hverts hedges
 
 /-! #### Reduction 1: `Clique ≤ₚ SymGameHasESS` (Theorem 29.8, NP-hardness) -/

@@ -27,7 +27,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
@@ -106,7 +105,7 @@ order matching from [PennockSami2007, §26.3.1, pp. 659–661]:
 
 public section
 
-open Finset Matrix Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
+open Finset Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
 open scoped List
 
 namespace Cslib.GameTheory.PredictionMarket
@@ -221,7 +220,7 @@ theorem exampleTwoEventOrders_mem_LogBoundedIndivisibleOrderMatching :
         (show (⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩ : CompoundOrder) ∈
             exampleTwoEventOrders by simp [exampleTwoEventOrders])
     have hord : 3 ≤ (encCompoundOrder ⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩).length := by
-      simp only [encCompoundOrder_apply, length_encPair]
+      simp only [encCompoundOrder_apply, length_encProd]
       omega
     omega
   simp only [LogBoundedEvents, hvars, pow_one, one_mul]
@@ -361,10 +360,10 @@ private theorem computableInPolyTime_commonDen :
     apply mapWithInput id'
     have hq : ComputableInPolyTime
         (fun p : List CompoundOrder × CompoundOrder => p.2.quantity.den)
-        (encPair encOrderList encCompoundOrder) encNat := by fun_prop
+        (encProd encOrderList encCompoundOrder) encNat := by fun_prop
     have hp : ComputableInPolyTime
         (fun p : List CompoundOrder × CompoundOrder => p.2.price.den)
-        (encPair encOrderList encCompoundOrder) encNat := by fun_prop
+        (encProd encOrderList encCompoundOrder) encNat := by fun_prop
     exact intBin_natCast.comp (binary_mul' hq hp)
   exact intBin_toNat.comp (intBin_prod.comp hmap)
 
@@ -405,16 +404,16 @@ private theorem computableInPolyTime_stateCount (C c : ℕ) :
 private theorem computableInPolyTime_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × ℕ => distinctState p.1.1 p.1.2 p.2)
-      (encPair (encPair encOrderList encNat) encNat) encBool := by
+      (encProd (encProd encOrderList encNat) encNat) encBool := by
   have hvars : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × ℕ => distinctOrderVars p.1.1)
-      (encPair (encPair encOrderList encNat) encNat) (encList encNat) := by fun_prop
+      (encProd (encProd encOrderList encNat) encNat) (encList encNat) := by fun_prop
   have hidx : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × ℕ => (distinctOrderVars p.1.1).idxOf p.2)
-      (encPair (encPair encOrderList encNat) encNat) encUnary :=
+      (encProd (encProd encOrderList encNat) encNat) encUnary :=
     idxOfWithInput hvars (snd _ _)
   have hs : ComputableInPolyTime (fun p : (List CompoundOrder × ℕ) × ℕ => p.1.2)
-      (encPair (encPair encOrderList encNat) encNat) encNat := by fun_prop
+      (encProd (encProd encOrderList encNat) encNat) encNat := by fun_prop
   exact (binary_testBit hs hidx).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
@@ -422,36 +421,36 @@ private theorem computableInPolyTime_intOrderPayoff_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
         intOrderPayoff p.2 (distinctState p.1.1 p.1.2))
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by
   have hassign : ComputableInPolyTime
       (fun q : ((List CompoundOrder × ℕ) × CompoundOrder) × ℕ =>
         distinctState q.1.1.1 q.1.1.2 q.2)
-      (encPair (encPair (encPair encOrderList encNat) encCompoundOrder) encNat) encBool :=
+      (encProd (encProd (encProd encOrderList encNat) encCompoundOrder) encNat) encBool :=
     computableInPolyTime_distinctState.comp
       (by fun_prop : ComputableInPolyTime
         (fun q : ((List CompoundOrder × ℕ) × CompoundOrder) × ℕ => (q.1.1, q.2))
-        (encPair (encPair (encPair encOrderList encNat) encCompoundOrder) encNat)
-        (encPair (encPair encOrderList encNat) encNat))
+        (encProd (encProd (encProd encOrderList encNat) encCompoundOrder) encNat)
+        (encProd (encProd encOrderList encNat) encNat))
   have heval (sel : CompoundOrder → CNF ℕ)
       (hsel : ComputableInPolyTime
         (fun p : (List CompoundOrder × ℕ) × CompoundOrder => sel p.2)
-        (encPair (encPair encOrderList encNat) encCompoundOrder) encCNF) :
+        (encProd (encProd encOrderList encNat) encCompoundOrder) encCNF) :
       ComputableInPolyTime
         (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
           (sel p.2).eval (distinctState p.1.1 p.1.2))
-        (encPair (encPair encOrderList encNat) encCompoundOrder) encBool :=
+        (encProd (encProd encOrderList encNat) encCompoundOrder) encBool :=
     CNF.computableInPolyTime_eval (encV := encNat) hsel hassign
   have heval_cond := heval CompoundOrder.condition (by fun_prop)
   have heval_event := heval CompoundOrder.event (by fun_prop)
   have hqnum : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder => p.2.quantity.num)
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
   have hpden : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder => (p.2.price.den : ℤ))
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
   have hpnum : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder => p.2.price.num)
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
   have hinner := intBin_mul' hqnum (intBin_sub' (ite' heval_event hpden (const 0)) hpnum)
   exact (ite' heval_cond hinner (const 0)).of_enc_eq fun _ => congrArg encIntBin (by
     simp only [intOrderPayoff])
@@ -460,43 +459,43 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_of_payoff {β : Type
     {encB : β ↪ List Bool} {assign : List CompoundOrder × β → ℕ → Bool}
     (hpay : ComputableInPolyTime
       (fun p : (List CompoundOrder × β) × CompoundOrder => intOrderPayoff p.2 (assign p.1))
-      (encPair (encPair encOrderList encB) encCompoundOrder) encIntBin) :
+      (encProd (encProd encOrderList encB) encCompoundOrder) encIntBin) :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × β =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (assign (p.1.1, p.2)))
-      (encPair (encPair encOrderList encBits) encB) encIntBin := by
+      (encProd (encProd encOrderList encBits) encB) encIntBin := by
   have hsel : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × β => maskSelect p.1.1 p.1.2)
-      (encPair (encPair encOrderList encBits) encB) encOrderList := by fun_prop
+      (encProd (encProd encOrderList encBits) encB) encOrderList := by fun_prop
   have hmap : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × β =>
         (maskSelect p.1.1 p.1.2).map fun o =>
           -(((commonDen p.1.1 / (o.quantity.den * o.price.den) : ℕ) : ℤ) *
             intOrderPayoff o (assign (p.1.1, p.2))))
-      (encPair (encPair encOrderList encBits) encB) (encList encIntBin) := by
+      (encProd (encProd encOrderList encBits) encB) (encList encIntBin) := by
     apply mapWithInput hsel
     have hD : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => commonDen q.1.1.1)
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encNat := by
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
       fun_prop
     have hq : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => q.2.quantity.den)
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encNat := by
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
       fun_prop
     have hp : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => q.2.price.den)
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encNat := by
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
       fun_prop
     have hquot : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder =>
           ((commonDen q.1.1.1 / (q.2.quantity.den * q.2.price.den) : ℕ) : ℤ))
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encIntBin :=
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encIntBin :=
       intBin_natCast.comp (binary_div' hD (binary_mul' hq hp))
     have harg : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder =>
           ((q.1.1.1, q.1.2), q.2))
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder)
-        (encPair (encPair encOrderList encB) encCompoundOrder) := by fun_prop
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder)
+        (encProd (encProd encOrderList encB) encCompoundOrder) := by fun_prop
     exact intBin_neg.comp (intBin_mul' hquot (hpay.comp harg))
   exact (intBin_sum.comp hmap).of_enc_eq fun _ => rfl
 
@@ -504,7 +503,7 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × ℕ =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (distinctState p.1.1 p.2))
-      (encPair (encPair encOrderList encBits) encNat) encIntBin :=
+      (encProd (encProd encOrderList encBits) encNat) encIntBin :=
   computableInPolyTime_scaledAuctioneerPayoff_of_payoff (assign := fun p => distinctState p.1 p.2)
     computableInPolyTime_intOrderPayoff_distinctState
 
@@ -512,7 +511,7 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_orderAssignment :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × List Bool =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (orderAssignment p.1.1 p.2))
-      (encPair (encPair encOrderList encBits) encBits) encIntBin :=
+      (encProd (encProd encOrderList encBits) encBits) encIntBin :=
   computableInPolyTime_scaledAuctioneerPayoff_of_payoff (assign := fun p => orderAssignment p.1 p.2)
     computableInPolyTime_intOrderPayoff
 
@@ -553,6 +552,45 @@ private def logBoundedDivisibleToLP (C c : ℕ) (O : List CompoundOrder) : List 
   else
     [⟨[], -1⟩]
 
+/-- Divisible matching with denominators cleared: writing `α_i = (q_i.den * p_i.den) * x_i` and
+normalising, `O` has a divisible match iff some `x ≥ 0` with `∑ i, x i ≥ 1` makes every
+integer-scaled trader payoff `∑ i, intOrderPayoff O[i] ω * x i` nonpositive. -/
+private theorem hasDivisibleMatch_iff_exists_intOrderPayoff (O : List CompoundOrder) :
+    HasDivisibleMatch O ↔ ∃ x : Fin O.length → ℝ, 1 ≤ ∑ i, x i ∧ (∀ i, 0 ≤ x i) ∧
+      ∀ ω : ℕ → Bool, ∑ i, (intOrderPayoff O[i] ω : ℝ) * x i ≤ 0 := by
+  let d (i : Fin O.length) : ℝ := (O[i].quantity.den : ℝ) * O[i].price.den
+  have hd (i : Fin O.length) : 1 ≤ d i := one_le_den_mul_den O[i]
+  have hd₀ (i : Fin O.length) : 0 < d i := zero_lt_one.trans_le (hd i)
+  -- Under `α = d * y` the auctioneer surplus is the negated integer-scaled trader payoff.
+  have hpay (y : Fin O.length → ℝ) (ω : ℕ → Bool) :
+      auctioneerPayoff O (fun i => d i * y i) ω = -∑ i, (intOrderPayoff O[i] ω : ℝ) * y i := by
+    simp only [auctioneerPayoff, intOrderPayoff_cast_eq, ← sum_neg_distrib]
+    exact sum_congr rfl fun i _ => by ring
+  constructor
+  · rintro ⟨α, hα, ⟨i₀, hi₀⟩, hαpay⟩
+    have hαβ : α = fun i => d i * (α i / d i) :=
+      funext fun i => (mul_div_cancel₀ _ (hd₀ i).ne').symm
+    have hβ (i) : 0 ≤ α i / d i := div_nonneg (hα i).1 (hd₀ i).le
+    have ht : 0 < ∑ i, α i / d i :=
+      sum_pos' (fun i _ => hβ i) ⟨i₀, mem_univ _, div_pos hi₀ (hd₀ i₀)⟩
+    refine ⟨fun i => α i / d i / ∑ j, α j / d j, by rw [← sum_div, div_self ht.ne'],
+      fun i => div_nonneg (hβ i) ht.le, fun ω => ?_⟩
+    have h := hαpay ω
+    rw [hαβ, hpay] at h
+    simp only [mul_div_assoc', ← sum_div] at h ⊢
+    exact div_nonpos_of_nonpos_of_nonneg (by linarith) ht.le
+  · rintro ⟨x, hsum, hx, hxpay⟩
+    have hT : 0 < ∑ i, d i * x i := zero_lt_one.trans_le
+      (hsum.trans (sum_le_sum fun i _ => le_mul_of_one_le_left (hx i) (hd i)))
+    rw [hasDivisibleMatch_iff_exists_unit_sum]
+    refine ⟨fun i => d i * (x i / ∑ j, d j * x j),
+      fun i => mul_nonneg (hd₀ i).le (div_nonneg (hx i) hT.le), ?_, fun ω => ?_⟩
+    · simp only [mul_div_assoc', ← sum_div]
+      exact div_self hT.ne'
+    · rw [hpay]
+      simp only [mul_div_assoc', ← sum_div]
+      exact neg_nonneg.2 (div_nonpos_of_nonpos_of_nonneg (hxpay ω) hT.le)
+
 private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOrder) :
     O ∈ LogBoundedDivisibleOrderMatching C c ↔ logBoundedDivisibleToLP C c O ∈ LPFeasibility := by
   by_cases hlog : LogBoundedEvents C c O
@@ -560,211 +598,26 @@ private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOr
     have hmin : min (stateBound C c O) (2 ^ (distinctOrderVars O).length) =
         2 ^ (distinctOrderVars O).length := min_eq_right hlog
     simp only [LogBoundedDivisibleOrderMatching, Set.mem_ofPred_eq, hlog, and_true,
-      logBoundedDivisibleToLP, hchk, ↓reduceIte, hmin]
-    set S := 2 ^ (distinctOrderVars O).length
-    set LP : List LinearInequality :=
-      ⟨List.replicate O.length (-1 : ℤ), -1⟩ ::
-        (((List.range O.length).map fun i =>
-            ⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩) ++
-          ((List.range S).map fun s => ⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩))
-    have hLP_len : ∀ row ∈ LP, row.coeffs.length ≤ O.length := by
-      intro row hrow
-      simp only [LP, List.mem_cons, List.mem_append, List.mem_map, List.mem_range] at hrow
-      rcases hrow with rfl | ⟨i, _, rfl⟩ | ⟨s, _, rfl⟩ <;> simp
-    have hLP_iff : ∀ x : ℕ → ℚ,
-        (∀ row ∈ LP, ∑ j ∈ range row.coeffs.length, (row.coeffs.getD j 0 : ℚ) * x j ≤ row.bound) ↔
-          (1 ≤ ∑ j ∈ range O.length, x j) ∧
-          (∀ i < O.length, 0 ≤ x i) ∧
-          (∀ s < S, ∑ j ∈ range O.length,
-            (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j ≤ 0) := by
-      intro x
-      simp only [LP, List.forall_mem_cons, List.forall_mem_append, List.forall_mem_map,
-        List.mem_range, List.length_replicate, List.length_map, List.length_range, Int.cast_neg,
-        Int.cast_one, Int.cast_zero]
-      have hsum_eq : ∑ j ∈ range O.length,
-          ((List.replicate O.length (-1 : ℤ)).getD j 0 : ℚ) * x j =
-          -(∑ j ∈ range O.length, x j) := by
-        rw [← Finset.sum_neg_distrib]
-        exact sum_congr rfl fun j hj => by simp [List.getD_eq_getElem?_getD, mem_range.mp hj]
-      have hunit_eq (i : ℕ) (hi : i < O.length) : ∑ j ∈ range O.length,
-          (((List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0).getD j 0 : ℚ) *
-            x j = -x i := by
-        rw [Finset.sum_eq_single i]
-        · simp [List.getD_eq_getElem?_getD, hi]
-        · intro j hj hji
-          simp [List.getD_eq_getElem?_getD, mem_range.mp hj, hji]
-        · intro hnot; exact absurd (mem_range.mpr hi) hnot
-      have hstate_eq (s : ℕ) : ∑ j ∈ range O.length,
-          ((O.map fun o => intOrderPayoff o (distinctState O s)).getD j 0 : ℚ) * x j =
-          ∑ j ∈ range O.length,
-            (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j :=
-        sum_congr rfl fun j hj => by simp [List.getD_eq_getElem?_getD, mem_range.mp hj]
-      constructor
-      · rintro ⟨hsum, hnn, hst⟩
-        refine ⟨by rw [hsum_eq] at hsum; linarith,
-          fun i hi => by have := hnn i hi; rw [hunit_eq i hi] at this; linarith,
-          fun s hs => by rw [← hstate_eq s]; exact hst s hs⟩
-      · rintro ⟨hsum, hnn, hst⟩
-        refine ⟨by rw [hsum_eq]; linarith,
-          fun i hi => by rw [hunit_eq i hi]; linarith [hnn i hi],
-          fun s hs => by rw [hstate_eq s]; exact hst s hs⟩
-    constructor
-    · intro hdiv
-      rw [DivisibleOrderMatching, Set.mem_ofPred_eq, hasDivisibleMatch_iff_exists_unit_sum] at hdiv
-      obtain ⟨α, hα_nn, hα_sum, hα_pay⟩ := hdiv
-      let d : Fin O.length → ℝ := fun i => (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ)
-      have hd_pos (i : Fin O.length) : 0 < d i :=
-        mul_pos (Nat.cast_pos.mpr O[i].quantity.pos) (Nat.cast_pos.mpr O[i].price.pos)
-      let β₀ : Fin O.length → ℝ := fun i => α i / d i
-      have hβ₀_nn (i : Fin O.length) : 0 ≤ β₀ i := div_nonneg (hα_nn i) (hd_pos i).le
-      have hβ₀_pos : 0 < ∑ i : Fin O.length, β₀ i := by
-        have hpos_ex : ∃ i₀ : Fin O.length, 0 < α i₀ := by
-          by_contra hall
-          push Not at hall
-          have h0 : ∑ i : Fin O.length, α i = 0 :=
-            Finset.sum_eq_zero fun i _ => le_antisymm (hall i) (hα_nn i)
-          linarith
-        obtain ⟨i₀, hi₀⟩ := hpos_ex
-        exact Finset.sum_pos' (fun i _ => hβ₀_nn i) ⟨i₀, mem_univ i₀, div_pos hi₀ (hd_pos i₀)⟩
-      let β : Fin O.length → ℝ := fun i => β₀ i / ∑ j : Fin O.length, β₀ j
-      have hβ_nn (i : Fin O.length) : 0 ≤ β i := div_nonneg (hβ₀_nn i) hβ₀_pos.le
-      have hβ_sum : ∑ i : Fin O.length, β i = 1 := by
-        simp only [β, ← Finset.sum_div, div_self hβ₀_pos.ne']
-      have hβ_real : (LPFeasibility.matrix LP O.length).map (Int.cast : ℤ → ℝ) *ᵥ β ≤
-          fun r => (LPFeasibility.rhs LP r : ℝ) := by
-        intro r
-        have hr_mem : LP[r.val] ∈ LP := List.getElem_mem r.isLt
-        simp only [LPFeasibility.matrix, LPFeasibility.rhs, mulVec, dotProduct, Matrix.map_apply,
-          Matrix.of_apply]
-        have hr_cases :
-            LP[r.val] = ⟨List.replicate O.length (-1 : ℤ), -1⟩ ∨
-            (∃ i < O.length,
-              LP[r.val] = ⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩) ∨
-            (∃ s < S, LP[r.val] = ⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩) := by
-          simp only [LP, List.mem_cons, List.mem_append, List.mem_map, List.mem_range] at hr_mem
-          rcases hr_mem with h | ⟨i, hi, h⟩ | ⟨s, hs, h⟩
-          · exact Or.inl h
-          · exact Or.inr (Or.inl ⟨i, hi, h.symm⟩)
-          · exact Or.inr (Or.inr ⟨s, hs, h.symm⟩)
-        rcases hr_cases with hrow | ⟨i, hi, hrow⟩ | ⟨s, _, hrow⟩
-        · rw [hrow]
-          have hsum_eq : ∑ j : Fin O.length,
-              (((List.replicate O.length (-1 : ℤ)).getD j.val 0 : ℤ) : ℝ) * β j =
-              -(∑ j : Fin O.length, β j) := by
-            rw [← Finset.sum_neg_distrib]
-            refine sum_congr rfl fun j _ => ?_
-            simp [List.getD_eq_getElem?_getD, j.isLt]
-          rw [hsum_eq, hβ_sum]
-          norm_num
-        · rw [hrow]
-          have hterm : ∑ j : Fin O.length,
-              ((((List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0).getD j.val 0 :
-                ℤ) : ℝ) * β j = -β ⟨i, hi⟩ := by
-            rw [Finset.sum_eq_single ⟨i, hi⟩]
-            · simp [List.getD_eq_getElem?_getD, hi]
-            · intro j _ hji
-              have hne : j.val ≠ i := fun h => hji (Fin.ext h)
-              simp [List.getD_eq_getElem?_getD, j.isLt, hne]
-            · intro h; exact absurd (mem_univ _) h
-          rw [hterm]
-          simpa using neg_nonpos.mpr (hβ_nn ⟨i, hi⟩)
-        · rw [hrow]
-          have hpay : ∑ j : Fin O.length,
-              (((O.map fun o => intOrderPayoff o (distinctState O s)).getD j.val 0 : ℤ) : ℝ) *
-                β j = -(auctioneerPayoff O α (distinctState O s)) / ∑ k, β₀ k := by
-            simp only [auctioneerPayoff, β, β₀, neg_div, ← Finset.sum_neg_distrib, Finset.sum_div]
-            refine sum_congr rfl fun j _ => ?_
-            simp only [List.getD_eq_getElem?_getD, List.getElem?_map,
-              List.getElem?_eq_getElem j.isLt, Option.map_some, Option.getD_some,
-              intOrderPayoff_cast_eq, Fin.getElem_fin]
-            have hdj : (O[j.val].quantity.den : ℝ) * (O[j.val].price.den : ℝ) ≠ 0 := by
-              have h := (hd_pos j).ne'
-              dsimp only [d] at h
-              simpa only [Fin.getElem_fin] using h
-            dsimp only [d]
-            simp only [Fin.getElem_fin]
-            field_simp [hdj, hβ₀_pos.ne']
-          rw [hpay]
-          simpa using div_nonpos_of_nonpos_of_nonneg
-            (neg_nonpos.mpr (hα_pay (distinctState O s))) hβ₀_pos.le
-      -- Extract a rational solution via `Matrix.exists_int_mulVec_le`.
-      let A := LPFeasibility.matrix LP O.length
-      let b := LPFeasibility.rhs LP
-      let B : ℕ :=
-        (Finset.univ.sup fun r : Fin LP.length =>
-          max (b r).natAbs (Finset.univ.sup fun j : Fin O.length => (A r j).natAbs))
-      have hA_le : ∀ r j, |A r j| ≤ (B : ℤ) := fun r j => by
-        rw [Int.abs_eq_natAbs]
-        exact_mod_cast (Finset.le_sup (f := fun j => (A r j).natAbs) (mem_univ j)).trans
-          ((le_max_right _ _).trans (Finset.le_sup (f := fun r =>
-            max (b r).natAbs (Finset.univ.sup fun j : Fin O.length => (A r j).natAbs))
-            (mem_univ r)))
-      have hb_le : ∀ r, |b r| ≤ (B : ℤ) := fun r => by
-        rw [Int.abs_eq_natAbs]
-        exact_mod_cast (le_max_left _ _).trans (Finset.le_sup (f := fun r =>
-          max (b r).natAbs (Finset.univ.sup fun j : Fin O.length => (A r j).natAbs)) (mem_univ r))
-      obtain ⟨denom, p, hdenom_pos, hAp, -, -⟩ :=
-        Matrix.exists_int_mulVec_le hA_le hb_le hβ_real
-      rw [LPFeasibility.mem_iff_exists_mulVec_le hLP_len]
-      refine ⟨fun j => (p j : ℚ) / (denom : ℚ), fun r => ?_⟩
-      have hdQ : (0 : ℚ) < (denom : ℚ) := by exact_mod_cast hdenom_pos
-      have hrow := hAp r
-      simp only [mulVec, dotProduct, Matrix.map_apply, Pi.smul_apply, smul_eq_mul] at hrow ⊢
-      have hmul_eq : (∑ j : Fin O.length, (A r j : ℚ) * ((p j : ℚ) / (denom : ℚ))) * (denom : ℚ) =
-          ((∑ j : Fin O.length, A r j * p j : ℤ) : ℚ) := by
-        rw [Finset.sum_mul]
-        push_cast
-        exact sum_congr rfl fun j _ => by rw [mul_assoc, div_mul_cancel₀ _ hdQ.ne']
-      have hle : ((∑ j : Fin O.length, A r j * p j : ℤ) : ℚ) ≤ (b r : ℚ) * (denom : ℚ) := by
-        rw [mul_comm]
-        exact_mod_cast hrow
-      exact le_of_mul_le_mul_right (hmul_eq ▸ hle) hdQ
-    · rintro ⟨x, hx⟩
-      obtain ⟨hsum, hnn, hst⟩ := (hLP_iff x).mp hx
-      let α' : Fin O.length → ℝ :=
-        fun i => ((O[i].quantity.den : ℝ) * (O[i].price.den : ℝ)) * (x i.val : ℝ)
-      have hα'_nn (i : Fin O.length) : 0 ≤ α' i :=
-        mul_nonneg (mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))
-          (by exact_mod_cast hnn i.val i.isLt)
-      have hα'_pos : 0 < ∑ i : Fin O.length, α' i := by
-        have hge : ∑ i : Fin O.length, (x i.val : ℝ) ≤ ∑ i : Fin O.length, α' i := by
-          refine Finset.sum_le_sum fun i _ => ?_
-          have h1 : (1 : ℝ) ≤ (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) := by
-            have hq : (1 : ℝ) ≤ O[i].quantity.den := by exact_mod_cast O[i].quantity.pos
-            have hp : (1 : ℝ) ≤ O[i].price.den := by exact_mod_cast O[i].price.pos
-            nlinarith
-          have hx_nn : (0 : ℝ) ≤ (x i.val : ℝ) := by exact_mod_cast hnn i.val i.isLt
-          dsimp only [α']
-          nlinarith
-        have hsumR : (1 : ℝ) ≤ ∑ i : Fin O.length, (x i.val : ℝ) := by
-          rw [Fin.sum_univ_eq_sum_range (fun j => (x j : ℝ))]
-          exact_mod_cast hsum
-        linarith
-      rw [DivisibleOrderMatching, Set.mem_ofPred_eq, hasDivisibleMatch_iff_exists_unit_sum]
-      refine ⟨fun i => α' i / ∑ j, α' j, fun i => div_nonneg (hα'_nn i) hα'_pos.le,
-        by rw [← Finset.sum_div, div_self hα'_pos.ne'], fun ω => ?_⟩
+      logBoundedDivisibleToLP, hchk, ↓reduceIte, hmin, DivisibleOrderMatching,
+      hasDivisibleMatch_iff_exists_intOrderPayoff]
+    rw [LPFeasibility.mem_iff_exists_forall_sum_le (K := ℝ) (n := O.length)
+      (by simp [or_imp, forall_and])]
+    refine exists_congr fun x => ?_
+    simp only [List.forall_mem_cons, List.forall_mem_append, List.forall_mem_map, List.mem_range,
+      List.getD_eq_getElem?_getD, List.length_replicate, List.length_map, List.length_range,
+      Fin.is_lt, getElem?_pos, Option.getD_some, List.getElem_replicate, List.getElem_map,
+      List.getElem_range, Fin.getElem_fin, Int.reduceNeg, Int.cast_neg, Int.cast_one, Int.cast_ite,
+      Int.cast_zero, ite_mul, neg_mul, one_mul, zero_mul, sum_neg_distrib, neg_le_neg_iff,
+      and_congr_right_iff]
+    refine fun _ => and_congr ?_ ⟨fun h s _ => h _, fun h ω => ?_⟩
+    · -- the unit rows `-x j ≤ 0`
+      rw [Fin.forall_iff]
+      refine forall₂_congr fun j hj => ?_
+      have hval (i : Fin O.length) : (i : ℕ) = j ↔ i = ⟨j, hj⟩ := (Fin.ext_iff (b := ⟨j, hj⟩)).symm
+      simp [hval]
+    · -- a state `ω` agrees on every order with one of the enumerated states `distinctState O s`
       obtain ⟨s, hs, hseq⟩ := exists_distinctState_eq_orderPayoff O ω
-      have hstR : ((∑ j ∈ range O.length,
-            (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j : ℚ) :
-          ℝ) ≤ 0 := by exact_mod_cast hst s hs
-      have hpay_eq : auctioneerPayoff O (fun i => α' i / ∑ j, α' j) ω =
-          -(((∑ j ∈ range O.length,
-              (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j : ℚ) :
-            ℝ)) / ∑ j, α' j := by
-        simp only [auctioneerPayoff, Rat.cast_sum, Rat.cast_mul, Rat.cast_intCast,
-          neg_div, ← Finset.sum_neg_distrib, Finset.sum_div]
-        rw [← Fin.sum_univ_eq_sum_range fun j =>
-          -((intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℝ) * (x j : ℝ) /
-            ∑ k, α' k)]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem i.isLt, Option.getD_some,
-          Fin.getElem_fin]
-        rw [← hseq O[i.val] (List.getElem_mem i.isLt), intOrderPayoff_cast_eq]
-        dsimp only [α']
-        simp only [Fin.getElem_fin]
-        ring
-      rw [hpay_eq]
-      exact div_nonneg (neg_nonneg.mpr hstR) hα'_pos.le
+      simpa only [intOrderPayoff_cast_eq, hseq _ (List.getElem_mem _)] using h s hs
   · have hchk : logBoundedCheck C c O = false :=
       Bool.eq_false_iff.mpr fun h => hlog ((logBoundedCheck_eq_true_iff C c O).mp h)
     simp only [LogBoundedDivisibleOrderMatching, Set.mem_ofPred_eq, hlog, and_false,
@@ -785,11 +638,11 @@ private theorem computableInPolyTime_logBoundedDivisibleToLP (C c : ℕ) :
     have hcoeffs : ComputableInPolyTime
         (fun p : List CompoundOrder × ℕ =>
           (List.range p.1.length).map fun j => if j = p.2 then (-1 : ℤ) else 0)
-        (encPair encOrderList encUnary) (encList encIntBin) := by
+        (encProd encOrderList encUnary) (encList encIntBin) := by
       apply mapWithInput (range.comp ((length_list encCompoundOrder).comp (fst _ _)))
       have heq : ComputableInPolyTime
           (fun q : (List CompoundOrder × ℕ) × ℕ => decide (q.2 = q.1.2))
-          (encPair (encPair encOrderList encUnary) encUnary) encBool := by fun_prop
+          (encProd (encProd encOrderList encUnary) encUnary) encBool := by fun_prop
       exact (ite' heq (const (encOut := encIntBin) (-1 : ℤ))
         (const (encOut := encIntBin) (0 : ℤ))).of_enc_eq fun _ => by simp
     exact encLinearInequality_mk_polyTime hcoeffs (const (encOut := encIntBin) (0 : ℤ))
@@ -808,18 +661,18 @@ private theorem computableInPolyTime_logBoundedDivisibleToLP (C c : ℕ) :
     have hcoeffs : ComputableInPolyTime
         (fun p : List CompoundOrder × ℕ =>
           p.1.map fun o => intOrderPayoff o (distinctState p.1 p.2))
-        (encPair encOrderList encUnary) (encList encIntBin) := by
+        (encProd encOrderList encUnary) (encList encIntBin) := by
       apply mapWithInput (fst _ _)
       have harg : ComputableInPolyTime
           (fun q : (List CompoundOrder × ℕ) × CompoundOrder => ((q.1.1, q.1.2), q.2))
-          (encPair (encPair encOrderList encUnary) encCompoundOrder)
-          (encPair (encPair encOrderList encNat) encCompoundOrder) := by
+          (encProd (encProd encOrderList encUnary) encCompoundOrder)
+          (encProd (encProd encOrderList encNat) encCompoundOrder) := by
         have h1 : ComputableInPolyTime
             (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.1)
-            (encPair (encPair encOrderList encUnary) encCompoundOrder) encOrderList := by fun_prop
+            (encProd (encProd encOrderList encUnary) encCompoundOrder) encOrderList := by fun_prop
         have h2 : ComputableInPolyTime
             (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.2)
-            (encPair (encPair encOrderList encUnary) encCompoundOrder) encNat :=
+            (encProd (encProd encOrderList encUnary) encCompoundOrder) encNat :=
           unary_to_binary.comp (by fun_prop)
         exact (h1.prod h2).prod (snd _ _)
       exact computableInPolyTime_intOrderPayoff_distinctState.comp harg
@@ -879,7 +732,7 @@ private def logBoundedIndivVerifier (C c : ℕ) : List CompoundOrder × List Boo
           decide (0 ≤ scaledAuctioneerPayoff O mask (distinctState O s))
 
 private theorem computableInPolyTime_logBoundedIndivVerifier (C c : ℕ) :
-    ComputableInPolyTime (logBoundedIndivVerifier C c) (encPair encOrderList encBits) encBool := by
+    ComputableInPolyTime (logBoundedIndivVerifier C c) (encProd encOrderList encBits) encBool := by
   have hdef : logBoundedIndivVerifier C c = fun x =>
       logBoundedCheck C c x.1 &&
         (List.range x.1.length).any (fun i => x.2.getD i false) &&
@@ -893,8 +746,8 @@ private theorem computableInPolyTime_logBoundedIndivVerifier (C c : ℕ) :
   · apply allWithInput (range.comp ((computableInPolyTime_stateCount C c).comp (fst _ _)))
     have harg : ComputableInPolyTime
         (fun q : (List CompoundOrder × List Bool) × ℕ => (q.1, q.2))
-        (encPair (encPair encOrderList encBits) encUnary)
-        (encPair (encPair encOrderList encBits) encNat) :=
+        (encProd (encProd encOrderList encBits) encUnary)
+        (encProd (encProd encOrderList encBits) encNat) :=
       (fst _ _).prod (unary_to_binary.comp (snd _ _))
     exact intBin_le' (const 0) (computableInPolyTime_scaledAuctioneerPayoff_distinctState.comp harg)
 
@@ -1229,18 +1082,18 @@ private def sigmaTwoVerifier (x : List CompoundOrder × List Bool) : Bool :=
     decide (0 ≤ scaledAuctioneerPayoff x.1 w₁ (orderAssignment x.1 w₂))
 
 private theorem computableInPolyTime_sigmaTwoVerifier :
-    ComputableInPolyTime sigmaTwoVerifier (encPair encOrderList encBits) encBool := by
+    ComputableInPolyTime sigmaTwoVerifier (encProd encOrderList encBits) encBool := by
   have hL : ComputableInPolyTime
       (fun x : List CompoundOrder × List Bool => (encOrderList x.1).length)
-      (encPair encOrderList encBits) encUnary :=
+      (encProd encOrderList encBits) encUnary :=
     (encoding_length encOrderList).comp (fst _ _)
   have hw₁ : ComputableInPolyTime
       (fun x : List CompoundOrder × List Bool => x.2.take (encOrderList x.1).length)
-      (encPair encOrderList encBits) encBits :=
+      (encProd encOrderList encBits) encBits :=
     bitsTakeWithInput (snd _ _) hL
   have hw₂ : ComputableInPolyTime
       (fun x : List CompoundOrder × List Bool => x.2.drop (encOrderList x.1).length)
-      (encPair encOrderList encBits) encBits :=
+      (encProd encOrderList encBits) encBits :=
     bitsDropWithInput (snd _ _) hL
   have hdef : sigmaTwoVerifier = fun x =>
       (List.range x.1.length).any (fun i => (x.2.take (encOrderList x.1).length).getD i false) &&
@@ -1831,17 +1684,17 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
 
 private theorem computableInPolyTime_sigmaTwoOrders :
     ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaTwoOrders p.1 p.2)
-      (encPair encUnary encCNF) encOrderList := by
+      (encProd encUnary encCNF) encOrderList := by
   have hM : ComputableInPolyTime
       (fun p : ℕ × CNF ℕ =>
         (⟨((3 ^ (p.1 + 1) - 5 : ℕ) : ℚ), 1 / 2, [[(modeVar, false)], [(signVar, true)]], []⟩ :
           CompoundOrder))
-      (encPair encUnary encCNF) encCompoundOrder := by
+      (encProd encUnary encCNF) encCompoundOrder := by
     have hpow : ComputableInPolyTime (fun p : ℕ × CNF ℕ => 3 ^ (p.1 + 1))
-        (encPair encUnary encCNF) encNat :=
+        (encProd encUnary encCNF) encNat :=
       binary_pow' (const 3) (unary_add.comp ((fst _ _).prod (const 1)))
     have hq : ComputableInPolyTime (fun p : ℕ × CNF ℕ => ((3 ^ (p.1 + 1) - 5 : ℕ) : ℚ))
-        (encPair encUnary encCNF) encRat :=
+        (encProd encUnary encCNF) encRat :=
       rat_natCast.comp (binary_sub' hpow (const 5))
     exact encCompoundOrder_mk_polyTime hq (const (1 / 2 : ℚ))
       (const [[(modeVar, false)], [(signVar, true)]]) (const [])
@@ -1849,16 +1702,16 @@ private theorem computableInPolyTime_sigmaTwoOrders :
       (fun p : ℕ × CNF ℕ =>
         (⟨2, 1 / 2, [(modeVar, true), (signVar, true)] :: p.2.map ((modeVar, false) :: ·), []⟩ :
           CompoundOrder))
-      (encPair encUnary encCNF) encCompoundOrder := by
+      (encProd encUnary encCNF) encCompoundOrder := by
     have hmap : ComputableInPolyTime
         (fun p : ℕ × CNF ℕ => p.2.map ((modeVar, false) :: ·))
-        (encPair encUnary encCNF) encCNF := by
+        (encProd encUnary encCNF) encCNF := by
       apply mapWithInput (snd _ _)
-      exact (ComputableInPolyTime.cons (encPair encNat encBool)).comp
+      exact (ComputableInPolyTime.cons (encProd encNat encBool)).comp
         ((const (modeVar, false)).prod (snd _ _))
     have hev : ComputableInPolyTime
         (fun p : ℕ × CNF ℕ => [(modeVar, true), (signVar, true)] :: p.2.map ((modeVar, false) :: ·))
-        (encPair encUnary encCNF) encCNF :=
+        (encProd encUnary encCNF) encCNF :=
       (ComputableInPolyTime.cons (encClause encNat)).comp
         ((const [(modeVar, true), (signVar, true)]).prod hmap)
     exact encCompoundOrder_mk_polyTime (const (2 : ℚ)) (const (1 / 2 : ℚ)) hev (const [])
@@ -1870,34 +1723,34 @@ private theorem computableInPolyTime_sigmaTwoOrders :
               CompoundOrder),
            ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
               [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩])
-      (encPair encUnary encCNF) encOrderList := by
+      (encProd encUnary encCNF) encOrderList := by
     apply flatMapWithInput (range.comp (fst _ _))
     have hqty : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ => -((2 * 3 ^ (q.2 + 1) : ℕ) : ℚ))
-        (encPair (encPair encUnary encCNF) encUnary) encRat :=
+        (encProd (encProd encUnary encCNF) encUnary) encRat :=
       rat_neg.comp (rat_natCast.comp
         (binary_mul' (const 2) (binary_pow' (const 3) (unary_add.comp ((snd _ _).prod (const 1))))))
     have hxvar : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ => Nat.pair 1 q.2)
-        (encPair (encPair encUnary encCNF) encUnary) encNat :=
+        (encProd (encProd encUnary encCNF) encUnary) encNat :=
       unary_to_binary.comp (unary_pair.comp ((const 1).prod (snd _ _)))
     have hmkPair (b : Bool) : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ =>
           (⟨-((2 * 3 ^ (q.2 + 1) : ℕ) : ℚ), 1 / 2,
               [[(modeVar, false), (Nat.pair 1 q.2, b)], [(modeVar, true), (signVar, true)]], []⟩ :
             CompoundOrder))
-        (encPair (encPair encUnary encCNF) encUnary) encCompoundOrder := by
+        (encProd (encProd encUnary encCNF) encUnary) encCompoundOrder := by
       have hcl : ComputableInPolyTime
           (fun q : (ℕ × CNF ℕ) × ℕ => ([(modeVar, false), (Nat.pair 1 q.2, b)] : Clause ℕ))
-          (encPair (encPair encUnary encCNF) encUnary) (encClause encNat) :=
-        (ComputableInPolyTime.cons (encPair encNat encBool)).comp
+          (encProd (encProd encUnary encCNF) encUnary) (encClause encNat) :=
+        (ComputableInPolyTime.cons (encProd encNat encBool)).comp
           ((const (modeVar, false)).prod
-            ((ComputableInPolyTime.cons (encPair encNat encBool)).comp
+            ((ComputableInPolyTime.cons (encProd encNat encBool)).comp
               ((hxvar.prod (const b)).prod (const []))))
       have hev : ComputableInPolyTime
           (fun q : (ℕ × CNF ℕ) × ℕ =>
             ([[(modeVar, false), (Nat.pair 1 q.2, b)], [(modeVar, true), (signVar, true)]] : CNF ℕ))
-          (encPair (encPair encUnary encCNF) encUnary) encCNF :=
+          (encProd (encProd encUnary encCNF) encUnary) encCNF :=
         (ComputableInPolyTime.cons (encClause encNat)).comp
           (hcl.prod (const [[(modeVar, true), (signVar, true)]]))
       exact encCompoundOrder_mk_polyTime hqty (const (1 / 2 : ℚ)) hev (const [])
@@ -1922,8 +1775,8 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
     trimUniformBlocks (List.replicate 2 p₀) (enc x.1).length (p.eval (enc x.1).length) x.2
   let W (x : α × List Bool) : Bool := !(V₀ (x.1, trim x))
   have hlen_x : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
-  have hW : ComputableInPolyTime W (encPair enc encBits) encBool :=
+      (encProd enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
+  have hW : ComputableInPolyTime W (encProd enc encBits) encBool :=
     bool_not.comp (hV₀.comp ((fst _ _).prod
       (computableInPolyTime_trimUniformBlocks (List.replicate 2 p₀) hlen_x
         ((unary_eval p).comp hlen_x) (snd _ _))))
@@ -1946,13 +1799,13 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
   let m (a : α) : ℕ := p.eval (enc a).length
   let time (a : α) : ℕ := c * (2 * (enc a).length + 2 * m a + 2) ^ d
   let tab (a : α) : CNF (CookLevin.Var k State) :=
-    CookLevin.tableau tm (frame (enc a)) (2 * m a) (time a)
+    CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)
   let φ (a : α) : CNF ℕ := CNF.relabel CookLevin.Var.index (tab a)
   let reduce (a : α) : List CompoundOrder := sigmaTwoOrders (m a) (φ a)
   have hm_poly : ComputableInPolyTime m enc encUnary :=
     (unary_eval p).comp (encoding_length enc)
   have htab_poly : ComputableInPolyTime tab enc
-      (encList (encList (encPair CookLevin.encVar encBool))) := by
+      (encList (encList (encProd CookLevin.encVar encBool))) := by
     have hc := CookLevin.computableInPolyTime_tableau tm
     have hframe := bitsFrame enc
     unfold tab time
@@ -1983,15 +1836,15 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
           CookLevin.certWord τ (2 * m a) = u ++ v ∧ (tab a).eval τ = true := by
     have hlen_z : (u ++ v).length = 2 * m a := by simp [hu', hv, two_mul]
     have hrun := (htm (a, u ++ v)).runFrom_initCfg
-    have hlen_enc : (encPair enc encBits (a, u ++ v)).length =
+    have hlen_enc : (encProd enc encBits (a, u ++ v)).length =
         2 * (enc a).length + 2 * m a + 1 := by
-      simp only [length_encPair, encBits_apply, hlen_z]; omega
-    rw [hlen_enc, encPair_apply, encBits_apply] at hrun
-    have htab_iff := CookLevin.exists_eval_tableau_iff (tm := tm) (u := frame (enc a))
+      simp only [length_encProd, encBits_apply, hlen_z]; omega
+    rw [hlen_enc, encProd_apply, encBits_apply] at hrun
+    have htab_iff := CookLevin.exists_eval_tableau_iff (tm := tm) (u := delimit (enc a))
       (T := time a) (z := u ++ v)
     change W (a, u ++ v) = true ↔
       ∃ τ, CookLevin.certWord τ (2 * m a) = u ++ v ∧
-        (CookLevin.tableau tm (frame (enc a)) (2 * m a) (time a)).eval τ = true
+        (CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)).eval τ = true
     rw [← hlen_z, htab_iff, show time a = c * (2 * (enc a).length + 2 * m a + 1 + 1) ^ d from rfl,
       hrun.2]
     simpa only [encBool_apply, List.cons.injEq, and_true] using (and_iff_right hrun.1).symm

@@ -247,7 +247,9 @@ end InnerProductGeometry
 theorem shortenRoundBound_zero_left (B : ℕ) : shortenRoundBound 0 B = 0 := by
   simp [shortenRoundBound]
 
-private theorem pow_shortenRoundBound_mul_lt_one {n B : ℕ} (hn : 0 < n) :
+/-- After `shortenRoundBound n B` contractions by `(13 / 16) ^ 2`, a potential of at most `B ^ n`
+drops below `1`. -/
+theorem pow_shortenRoundBound_mul_lt_one {n B : ℕ} (hn : 0 < n) :
     ((13 / 16 : ℝ) ^ 2) ^ (shortenRoundBound n B) * (B : ℝ) ^ n < 1 := by
   set L := Nat.log 2 B + 1
   have hBL : (B : ℝ) < (2 : ℝ) ^ L := by

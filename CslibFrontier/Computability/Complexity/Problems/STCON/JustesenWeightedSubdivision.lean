@@ -95,7 +95,7 @@ theorem length_configurationJustesenSubdivisionContext_le_log
   have hp := hP w
   have hf := hF w
   simp only [configurationJustesenSubdivisionContext, encJustesenSubdivisionContext_apply,
-    encJustesenSubdivisionContextFields, length_encPair, Nat.add_mul, Nat.mul_assoc]
+    encJustesenSubdivisionContextFields, length_encProd, Nat.add_mul, Nat.mul_assoc]
   omega
 
 private def seedWidth (ctx : JustesenSubdivisionContext) : ℕ :=
@@ -120,10 +120,10 @@ abbrev encJustesenSubdivisionState : JustesenSubdivisionState ↪ List Bool :=
 
 /-- Entering the callback uses linear workspace in the retained context and two binary IDs. -/
 theorem justesenSubdivisionEdgeStart_inSpace :
-    let enc := encPair encJustesenSubdivisionContext (encPair encNat encNat)
+    let enc := encProd encJustesenSubdivisionContext (encProd encNat encNat)
     ComputableInSpace justesenSubdivisionEdgeStart enc encJustesenSubdivisionState
       (fun p => (enc p).length) := by
-  let encIDs := encPair encNat encNat
+  let encIDs := encProd encNat encNat
   have hctx := fst encJustesenSubdivisionContext encIDs
   have hids := snd encJustesenSubdivisionContext encIDs
   exact (budget_comp_linear (flatCallbackStart_inSpace _ _)
@@ -160,12 +160,12 @@ theorem justesenWeightedSubdivisionCallback_parts_inSpace (ntm : MultiTapeNTM k 
     exact (Nat.sub_le _ _).trans ((encSeedSearchSize_seedLimit_length_le _).trans
       ((encSeedSearchParameters_search_length_le _).trans
         (encJustesenSubdivisionContext_parameters_length_le ctx)))
-  have hctxLabel := fst (encPair enc encNat) encNat
+  have hctxLabel := fst (encProd enc encNat) encNat
   have hbit := budget_comp_linear fieldContext_indexedBit_inSpace (budget_prod
     (budget_prod (encJustesenSubdivisionContext_field_budget
       (budget_comp_linear (fst enc encNat) hctxLabel))
       (budget_comp_linear (snd enc encNat) hctxLabel))
-    (snd (encPair enc encNat) encNat))
+    (snd (encProd enc encNat) encNat))
   exact weightedSubdivisionCallback_parts_inSpace ntm enc _ _ _ codeBit
     (encSeedSearchParameters_graph_budget hp) (encJustesenSubdivisionContext_rank_budget hid)
     (budget_natPred (budget_comp_linear natSize

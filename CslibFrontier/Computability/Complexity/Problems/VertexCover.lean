@@ -247,7 +247,7 @@ theorem mem_declaredEdges {G : Graph} {e : ℕ × ℕ} :
 @[local fun_prop]
 private theorem computableInPolyTime_isDeclaredEdge :
     ComputableInPolyTime (fun p : Graph × (ℕ × ℕ) => isDeclaredEdge p.1 p.2)
-      (encPair encGraph (encPair encNat encNat)) encBool := by
+      (encProd encGraph (encProd encNat encNat)) encBool := by
   unfold isDeclaredEdge encGraph
   fun_prop
 
@@ -324,7 +324,7 @@ theorem isCover_eq_true_iff {G : Graph} {C : List ℕ} :
 private theorem computableInPolyTime_isUncoveredEdge :
     ComputableInPolyTime
       (fun p : (Graph × List ℕ) × (ℕ × ℕ) => isUncoveredEdge p.1.1 p.1.2 p.2)
-      (encPair (encPair encGraph (encList encNat)) (encPair encNat encNat)) encBool := by
+      (encProd (encProd encGraph (encList encNat)) (encProd encNat encNat)) encBool := by
   unfold isUncoveredEdge
   fun_prop
 
@@ -332,14 +332,14 @@ private theorem computableInPolyTime_isUncoveredEdge :
 @[fun_prop]
 theorem computableInPolyTime_uncoveredEdges :
     ComputableInPolyTime (fun p : Graph × List ℕ => uncoveredEdges p.1 p.2)
-      (encPair encGraph (encList encNat)) encEdgeList := by
+      (encProd encGraph (encList encNat)) encEdgeList := by
   fun_prop [uncoveredEdges]
 
 /-- Testing whether `C` is a cover of `G` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_isCover :
     ComputableInPolyTime (fun p : Graph × List ℕ => isCover p.1 p.2)
-      (encPair encGraph (encList encNat)) encBool := by
+      (encProd encGraph (encList encNat)) encBool := by
   unfold isCover
   fun_prop
 
@@ -369,7 +369,7 @@ theorem isVerifier :
 /-- The `VertexCover` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encVertexCoverInstance encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encVertexCoverInstance encBits) encBool := by
   fun_prop [verifier]
 
 /-- `VertexCover` belongs to `NP`. -/

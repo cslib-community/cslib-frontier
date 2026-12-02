@@ -9,17 +9,9 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
-/-! # Clients of linear-time unary division and polynomial-time unary `Nat.nthRoot` -/
+/-! # Clients of polynomial-time unary `Nat.nthRoot` -/
 
 open Turing.MultiTapeTM
-
-/-- Linear-time unary division by `1` (minimum positive divisor boundary). -/
-example : ComputableInO (fun m : ℕ => m / 1) encUnary encUnary (fun m => m) (fun m => m) :=
-  computableInO_unary_div_const (by decide)
-
-/-- Linear-time unary division by `3`. -/
-example : ComputableInO (fun m : ℕ => m / 3) encUnary encUnary (fun m => m) (fun m => m) :=
-  computableInO_unary_div_const (by decide)
 
 /-- `fun_prop` finds `ComputableInPolyTime.unary_nthRoot'` for any fixed exponent `q`. -/
 example (q : ℕ) : ComputableInPolyTime (Nat.nthRoot q) encUnary encUnary := by
@@ -33,9 +25,9 @@ example : ComputableInPolyTime (fun n : ℕ => Nat.nthRoot 2 n) encUnary encUnar
 example : ComputableInPolyTime (fun n : ℕ => Nat.nthRoot 0 n) encUnary encUnary := by
   fun_prop
 
-/-- `fun_prop` certifies the two-argument unary `Nat.nthRoot` from `(encPair encUnary encUnary)`. -/
+/-- `fun_prop` certifies the two-argument unary `Nat.nthRoot` from `(encProd encUnary encUnary)`. -/
 example : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.nthRoot p.1 p.2)
-    (encPair encUnary encUnary) encUnary := by
+    (encProd encUnary encUnary) encUnary := by
   fun_prop
 
 /-- Composition with an abstract unary polynomial-time function. -/

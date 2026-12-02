@@ -206,7 +206,7 @@ private def bmMain (d : ℕ × ℕ) : Memory.Prog ℕ := do
   let r := d.2
   let nv := bmNodes m r
   let _ ← Memory.alloc (bmScratch m r)
-  fillRange ((bmMatBase m r, 0), nv * nv)
+  fillConstProg (bmMatBase m r) 0 (nv * nv)
   let _ ← iterate bmSrcStep (m, r) m 0
   let _ ← iterate bmSnkStep (m, r) r 0
   let _ ← iterate bmEdgeOuter (m, r) m 0
@@ -355,7 +355,8 @@ private theorem bmMain_realizes :
       (fun w d _ => Fits w (bmWorkspace d.1 d.2) ∧ Fits w (ekBound (2 + (d.1 + d.2)) 1))
       (fun _ _ => 0) := by
   unfold bmMain
-  realize [fillRange_realizes, bmSrcStep_realizes, bmSnkStep_realizes, bmEdgeOuter_realizes,
+  realize [realizes_fillConstProg_of_fits, bmSrcStep_realizes, bmSnkStep_realizes,
+    bmEdgeOuter_realizes,
     ekProg_realizes, bmCovRStep_realizes, bmCovLOuter_realizes]
   all_goals
     obtain ⟨hw, hwB⟩ := h
@@ -449,7 +450,7 @@ private theorem memoryCost_bmMain_le (m r : ℕ) (s : Memory.State) :
     unfold bmMain
     dsimp only
     refine memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t1 => ?_
-    refine memoryCost_bind_le (memoryCost_fillRange_le _ _ _ t1) fun _ t2 => ?_
+    refine memoryCost_bind_le (memoryCost_fillConstProg_le _ _ _ t1) fun _ t2 => ?_
     refine memoryCost_bind_le
       (by simpa [Nat.one_mul] using memoryCost_iterate_le_of bmSrcStep 1 (m, r) hsrc m 0 t2)
       fun _ t3 => ?_
@@ -494,11 +495,11 @@ private theorem validHistory_bmMain {w m r : ℕ} {st : Memory.State}
   have hs1 : BmReady w m r s1 :=
     ⟨wellFormed_clientState hwf halloc,
       by change bmWorkspace m r ≤ st.frontier + bmScratch m r; rw [hfr]; bm_omega⟩
-  have hfill := validHistory_fillRange (base := bmMatBase m r) (val := 0)
-    (len := bmNodes m r * bmNodes m r) hs1.1 (by have := hs1.2; bm_omega) (fits_zero w)
+  have hfill := validHistory_fillConstProg (base := bmMatBase m r) (val := 0)
+    (count := bmNodes m r * bmNodes m r) hs1.1 (by have := hs1.2; bm_omega) (fits_zero w)
   refine validHistory_bind_step hfill ?_
   set s2 := (Memory.spec 0).clientState s1
-    (fillRange ((bmMatBase m r, 0), bmNodes m r * bmNodes m r))
+    (fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r))
   have hs2 : BmReady w m r s2 := MonotoneMemInv.pres hs1 hfill
   have hsrc : (Memory.spec w).ValidHistory s2
       ((Memory.spec w).clientHistory s2 (iterate bmSrcStep (m, r) m 0)) := by
@@ -600,7 +601,7 @@ private theorem bipartiteFinEquiv_val {m r : ℕ} :
 private theorem bmBuild_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memory.State}
     (hG : ∀ u : Fin m, ∀ v : Fin r, st.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0) :
     let st1 := (Memory.spec 0).clientState st
-      (fillRange ((bmMatBase m r, 0), bmNodes m r * bmNodes m r))
+      (fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r))
     let st2 := (Memory.spec 0).clientState st1 (iterate bmSrcStep (m, r) m 0)
     let st3 := (Memory.spec 0).clientState st2 (iterate bmSnkStep (m, r) r 0)
     let st4 := (Memory.spec 0).clientState st3 (iterate bmEdgeOuter (m, r) m 0)
@@ -609,7 +610,7 @@ private theorem bmBuild_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Mem
         st4.mem (bmMatBase m r + x.val * bmNodes m r + y.val) =
           (bipartiteFinNetwork G).cap x y := by
   intro st1 st2 st3 st4
-  have h1 := fillRange_spec (bmMatBase m r) 0 (bmNodes m r * bmNodes m r) st
+  have h1 := fillConstProg_state (bmMatBase m r) 0 (bmNodes m r * bmNodes m r) st
   have hG1 : ∀ u : Fin m, ∀ v : Fin r,
       st1.mem (3 + u.val * r + v.val) = if G (u, v) then 1 else 0 := by
     intro u v
@@ -647,10 +648,9 @@ private theorem bmBuild_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Mem
     refine ⟨fun a' ha' => ?_, fun x y => ?_⟩
     · exact (Function.update_of_ne (by omega) _ _).trans (hlo a' ha')
     · have hc : bmMatBase m r + x.val * bmNodes m r + y.val = bmMatBase m r + a * bmNodes m r + b ↔
-          x.val = a ∧ y.val = b :=
-        ⟨fun h => (List.fin_mul_add_inj (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩)
-          (by dsimp only; omega)).imp (congrArg Fin.val) (congrArg Fin.val),
-          fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+          x.val = a ∧ y.val = b := by
+        simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
+          (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
       simp only [Function.update_apply, hc, hmat]
       exact hF x.val y.val x.isLt y.isLt
   have h2 := iterate_invariant_of bmSrcStep (m, r)
@@ -862,7 +862,7 @@ private theorem bmMain_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Memo
       (by simp)).trans (hG u v)
   obtain ⟨hG4, hmat4⟩ := bmBuild_spec G hG0
   set st1 := (Memory.spec 0).clientState st0
-    (fillRange ((bmMatBase m r, 0), bmNodes m r * bmNodes m r))
+    (fillConstProg (bmMatBase m r) 0 (bmNodes m r * bmNodes m r))
   set st2 := (Memory.spec 0).clientState st1 (iterate bmSrcStep (m, r) m 0)
   set st3 := (Memory.spec 0).clientState st2 (iterate bmSnkStep (m, r) r 0)
   set st4 := (Memory.spec 0).clientState st3 (iterate bmEdgeOuter (m, r) m 0)

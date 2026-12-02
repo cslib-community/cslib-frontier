@@ -240,12 +240,12 @@ private theorem guessingAdvantage_uniform_ite_fin {L D : ℕ} (games : Fin L →
 private theorem computableInPolyTime_length_take_lt {length : ℕ → ℕ}
     (hl : ComputableInPolyTime length encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.2.length < length p.1))
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   have h1 : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length)
-      (encPair encUnary encBits) encUnary :=
+      (encProd encUnary encBits) encUnary :=
     ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.snd encUnary encBits)
   have h2 : ComputableInPolyTime (fun p : ℕ × List Bool => length p.1)
-      (encPair encUnary encBits) encUnary :=
+      (encProd encUnary encBits) encUnary :=
     hl.comp (ComputableInPolyTime.fst encUnary encBits)
   exact ComputableInPolyTime.unary_lt.comp (h1.prod h2)
 
@@ -253,19 +253,19 @@ private theorem computableInPolyTime_suffixLen {length : ℕ → ℕ}
     (hl : ComputableInPolyTime length encUnary encUnary) :
     ComputableInPolyTime
       (fun q : (ℕ × List Bool) × Bool => length q.1.1 - (q.1.2.length + 1))
-      (encPair (encPair encUnary encBits) encBool) encUnary := by
+      (encProd (encProd encUnary encBits) encBool) encUnary := by
   have hfst : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => q.1)
-      (encPair (encPair encUnary encBits) encBool) (encPair encUnary encBits) :=
+      (encProd (encProd encUnary encBits) encBool) (encProd encUnary encBits) :=
     ComputableInPolyTime.fst _ _
   have hl1 : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => length q.1.1)
-      (encPair (encPair encUnary encBits) encBool) encUnary :=
+      (encProd (encProd encUnary encBits) encBool) encUnary :=
     hl.comp ((ComputableInPolyTime.fst encUnary encBits).comp hfst)
   have hpref : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => q.1.2.length)
-      (encPair (encPair encUnary encBits) encBool) encUnary :=
+      (encProd (encProd encUnary encBits) encBool) encUnary :=
     ComputableInPolyTime.length_bits_comp
       ((ComputableInPolyTime.snd encUnary encBits).comp hfst)
   have hplus1 : ComputableInPolyTime (fun q : (ℕ × List Bool) × Bool => q.1.2.length + 1)
-      (encPair (encPair encUnary encBits) encBool) encUnary :=
+      (encProd (encProd encUnary encBits) encBool) encUnary :=
     ComputableInPolyTime.unary_succ.comp hpref
   exact ComputableInPolyTime.unary_sub' hl1 hplus1
 
@@ -275,7 +275,7 @@ private theorem computableInPolyTime_decide_eq_getD {γ : Type} {encγ : γ ↪ 
     (hidx : ComputableInPolyTime idxOf encγ encUnary) :
     ComputableInPolyTime
       (fun r : γ × Bool => decide (r.2 = (wordOf r.1).getD (idxOf r.1) false))
-      (encPair encγ encBool) encBool :=
+      (encProd encγ encBool) encBool :=
   (ComputableInPolyTime.snd encγ encBool).decide_eq'
     (ComputableInPolyTime.bitsGetDWithInput
       (hword.comp (ComputableInPolyTime.fst encγ encBool))
@@ -332,48 +332,48 @@ theorem isPPT_wordNextBitPredictor {length : ℕ → ℕ} {adversary : Distingui
     (hl : ComputableInPolyTime length encUnary encUnary) (ha : IsPPT encBool adversary) :
     IsPPT encBool (wordNextBitPredictor length adversary) := by
   have hcond := computableInPolyTime_length_take_lt hl
-  have hcand : IsPPTOn (encPair encUnary encBits) encBool (fun _ => ProbComp.uniform Bool) :=
+  have hcand : IsPPTOn (encProd encUnary encBits) encBool (fun _ => ProbComp.uniform Bool) :=
     isPPTOn_uniform_bool _
-  have hsuf : IsPPTOn (encPair (encPair encUnary encBits) encBool) encBits
+  have hsuf : IsPPTOn (encProd (encProd encUnary encBits) encBool) encBits
       (fun q => BitString.sampleList (length q.1.1 - (q.1.2.length + 1))) :=
     isPPTOn_sampleList.preprocess (computableInPolyTime_suffixLen hl)
   have hword : ComputableInPolyTime
       (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.1.2 ++ r.1.2 :: r.2)
-      (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBits := by
+      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits := by
     have hpref : ComputableInPolyTime
         (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.1.2)
-        (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBits := by fun_prop
+        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits := by fun_prop
     have hc : ComputableInPolyTime
         (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.2)
-        (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBool := by fun_prop
+        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBool := by fun_prop
     have hs : ComputableInPolyTime
         (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.2)
-        (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBits := by fun_prop
+        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits := by fun_prop
     have hbitlist : ComputableInPolyTime
         (fun r : ((ℕ × List Bool) × Bool) × List Bool => [r.1.2])
-        (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBits :=
+        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits :=
       ComputableInPolyTime.bitsCons hc (ComputableInPolyTime.const [])
     exact ComputableInPolyTime.bitsAppend hpref (ComputableInPolyTime.bitsAppend hbitlist hs)
   have hn : ComputableInPolyTime
       (fun r : ((ℕ × List Bool) × Bool) × List Bool => r.1.1.1)
-      (encPair (encPair (encPair encUnary encBits) encBool) encBits) encUnary := by fun_prop
-  have hadv : IsPPTOn (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBool
+      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encUnary := by fun_prop
+  have hadv : IsPPTOn (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBool
       (fun r => adversary r.1.1.1 (r.1.1.2 ++ r.1.2 :: r.2)) :=
     ha.on.preprocess (hn.prod hword)
   have hret : ComputableInPolyTime
       (fun s : (((ℕ × List Bool) × Bool) × List Bool) × Bool =>
         if s.2 then s.1.1.2 else !s.1.1.2)
-      (encPair (encPair (encPair (encPair encUnary encBits) encBool) encBits) encBool) encBool := by
+      (encProd (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBool) encBool := by
     fun_prop
-  have hthen : IsPPTOn (encPair encUnary encBits) encBool (fun p => do
+  have hthen : IsPPTOn (encProd encUnary encBits) encBool (fun p => do
       let candidate ← ProbComp.uniform Bool
       let suffix ← BitString.sampleList (length p.1 - (p.2.length + 1))
       (fun accept => if accept then candidate else !candidate) <$>
         adversary p.1 (p.2 ++ candidate :: suffix)) :=
     hcand.bind_with (hsuf.bind_with (hadv.map_with hret))
-  have helse : IsPPTOn (encPair encUnary encBits) encBool (fun _ => ProbComp.uniform Bool) :=
+  have helse : IsPPTOn (encProd encUnary encBits) encBool (fun _ => ProbComp.uniform Bool) :=
     isPPTOn_uniform_bool _
-  change IsPPTOn (encPair encUnary encBits) encBool
+  change IsPPTOn (encProd encUnary encBits) encBool
     (fun p => wordNextBitPredictor length adversary p.1 p.2)
   simpa only [wordNextBitPredictor, bind_pure_comp] using IsPPTOn.ite hcond hthen helse
 
@@ -509,7 +509,7 @@ noncomputable def nextBitDistinguisher (length : ℕ → ℕ)
 
 private theorem isPPTOn_sampleDyadicIndex_fst {α : Type} {encα : α ↪ List Bool}
     {length : ℕ → ℕ} (hl : ComputableInPolyTime length encUnary encUnary) :
-    IsPPTOn (encPair encUnary encα) encUnary
+    IsPPTOn (encProd encUnary encα) encUnary
       (fun x : ℕ × α => ProbComp.sampleDyadicIndex (length x.1 - 1)) :=
   isPPTOn_sampleDyadicIndex
     (ComputableInPolyTime.unary_sub' (hl.comp (ComputableInPolyTime.fst _ _))
@@ -522,44 +522,44 @@ theorem isPPT_nextBitDistinguisher {length : ℕ → ℕ} {predictor : Distingui
     (hl : ComputableInPolyTime length encUnary encUnary) (hp : IsPPT encBool predictor) :
     IsPPT encBool (nextBitDistinguisher length predictor) := by
   have hpos : ComputableInPolyTime (fun p : ℕ × List Bool => decide (0 < length p.1))
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
     ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const 0)
       (hl.comp (ComputableInPolyTime.fst _ _))
   have hidx := isPPTOn_sampleDyadicIndex_fst (encα := encBits) hl
   have hcond : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => decide (q.2 < length q.1.1))
-      (encPair (encPair encUnary encBits) encUnary) encBool :=
+      (encProd (encProd encUnary encBits) encUnary) encBool :=
     ComputableInPolyTime.unary_lt' (ComputableInPolyTime.snd _ _)
       (hl.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))
   have htake : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => q.1.2.take q.2)
-      (encPair (encPair encUnary encBits) encUnary) encBits :=
+      (encProd (encProd encUnary encBits) encUnary) encBits :=
     ComputableInPolyTime.bitsTakeWithInput
       ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
       (ComputableInPolyTime.snd _ _)
   have hn : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => q.1.1)
-      (encPair (encPair encUnary encBits) encUnary) encUnary :=
+      (encProd (encProd encUnary encBits) encUnary) encUnary :=
     (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hpred : IsPPTOn (encPair (encPair encUnary encBits) encUnary) encBool
+  have hpred : IsPPTOn (encProd (encProd encUnary encBits) encUnary) encBool
       (fun q => predictor q.1.1 (q.1.2.take q.2)) :=
     hp.on.preprocess (hn.prod htake)
   have hret : ComputableInPolyTime
       (fun r : ((ℕ × List Bool) × ℕ) × Bool => decide (r.2 = r.1.1.2.getD r.1.2 false))
-      (encPair (encPair (encPair encUnary encBits) encUnary) encBool) encBool :=
+      (encProd (encProd (encProd encUnary encBits) encUnary) encBool) encBool :=
     computableInPolyTime_decide_eq_getD
       ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
       (ComputableInPolyTime.snd _ _)
-  have hguess : IsPPTOn (encPair (encPair encUnary encBits) encUnary) encBool
+  have hguess : IsPPTOn (encProd (encProd encUnary encBits) encUnary) encBool
       (fun q => if q.2 < length q.1.1 then
         (fun guess => decide (guess = q.1.2.getD q.2 false)) <$>
           predictor q.1.1 (q.1.2.take q.2)
       else ProbComp.uniform Bool) :=
     IsPPTOn.ite hcond (hpred.map_with hret) (isPPTOn_uniform_bool _)
-  have hthen : IsPPTOn (encPair encUnary encBits) encBool (fun p => do
+  have hthen : IsPPTOn (encProd encUnary encBits) encBool (fun p => do
       let i ← ProbComp.sampleDyadicIndex (length p.1 - 1)
       if i < length p.1 then
         (fun guess => decide (guess = p.2.getD i false)) <$> predictor p.1 (p.2.take i)
       else ProbComp.uniform Bool) :=
     hidx.bind_with hguess
-  change IsPPTOn (encPair encUnary encBits) encBool
+  change IsPPTOn (encProd encUnary encBits) encBool
     (fun p => nextBitDistinguisher length predictor p.1 p.2)
   simpa only [nextBitDistinguisher, bind_pure_comp] using
     IsPPTOn.ite hpos hthen (isPPTOn_uniform_bool _)
@@ -770,13 +770,13 @@ theorem isPPT_wordNextBitTwoStage {length : ℕ → ℕ} {adversary : Distinguis
       (wordNextBitTwoStage length adversary) where
   choose := by
     have hidx := isPPTOn_sampleDyadicIndex_fst (encα := encUnit) hl
-    have hret : ComputableInPolyTime (fun i : ℕ => (i, ())) encUnary (encPair encNat encUnit) :=
+    have hret : ComputableInPolyTime (fun i : ℕ => (i, ())) encUnary (encProd encNat encUnit) :=
       ComputableInPolyTime.unary_to_binary.prod (ComputableInPolyTime.const ())
     simpa only [wordNextBitTwoStage, bind_pure_comp] using hidx.map hret
   guess := by
     have hpred := isPPT_wordNextBitPredictor hl ha
     have hproj : ComputableInPolyTime (fun q : ℕ × (Unit × List Bool) => (q.1, q.2.2))
-        (encPair encUnary (encPair encUnit encBits)) (encPair encUnary encBits) := by fun_prop
+        (encProd encUnary (encProd encUnit encBits)) (encProd encUnary encBits) := by fun_prop
     exact hpred.on.preprocess hproj
 
 /-- Exact quantitative advantage of `wordNextBitTwoStage`: when `0 < length n`, its two-stage
@@ -838,26 +838,26 @@ theorem isPPT_twoStageNextBitDistinguisher {σ : Type} {encσ : σ ↪ List Bool
     (hl : ComputableInPolyTime length encUnary encUnary)
     (hA : TwoStage.IsPPT encUnit encNat encBits encBool encσ adversary) :
     IsPPT encBool (twoStageNextBitDistinguisher length adversary) := by
-  have hchoose : IsPPTOn (encPair encUnary encBits) (encPair encNat encσ)
+  have hchoose : IsPPTOn (encProd encUnary encBits) (encProd encNat encσ)
       (fun p => (adversary p.1).choose ()) :=
     hA.choose.preprocess ((ComputableInPolyTime.fst _ _).prod (ComputableInPolyTime.const ()))
   have hlen : ComputableInPolyTime (fun q : (ℕ × List Bool) × (ℕ × σ) => length q.1.1)
-      (encPair (encPair encUnary encBits) (encPair encNat encσ)) encUnary :=
+      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encUnary :=
     hl.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
   have hmin : ComputableInPolyTime (fun q : (ℕ × List Bool) × (ℕ × σ) => min (length q.1.1) q.2.1)
-      (encPair (encPair encUnary encBits) (encPair encNat encσ)) encUnary :=
+      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encUnary :=
     ComputableInPolyTime.binary_min_unary' hlen
       ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
   have hcond : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × (ℕ × σ) => decide (min (length q.1.1) q.2.1 < length q.1.1))
-      (encPair (encPair encUnary encBits) (encPair encNat encσ)) encBool :=
+      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool :=
     ComputableInPolyTime.unary_lt' hmin hlen
   have htake : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × (ℕ × σ) => q.1.2.take (min (length q.1.1) q.2.1))
-      (encPair (encPair encUnary encBits) (encPair encNat encσ)) encBits :=
+      (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBits :=
     ComputableInPolyTime.bitsTakeWithInput
       ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)) hmin
-  have hguess : IsPPTOn (encPair (encPair encUnary encBits) (encPair encNat encσ)) encBool
+  have hguess : IsPPTOn (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool
       (fun q => (adversary q.1.1).guess q.2.2 (q.1.2.take (min (length q.1.1) q.2.1))) :=
     hA.guess.preprocess
       (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
@@ -865,16 +865,16 @@ theorem isPPT_twoStageNextBitDistinguisher {σ : Type} {encσ : σ ↪ List Bool
   have hret : ComputableInPolyTime
       (fun r : ((ℕ × List Bool) × (ℕ × σ)) × Bool =>
         decide (r.2 = r.1.1.2.getD (min (length r.1.1.1) r.1.2.1) false))
-      (encPair (encPair (encPair encUnary encBits) (encPair encNat encσ)) encBool) encBool :=
+      (encProd (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool) encBool :=
     computableInPolyTime_decide_eq_getD
       ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)) hmin
-  have hbranch : IsPPTOn (encPair (encPair encUnary encBits) (encPair encNat encσ)) encBool
+  have hbranch : IsPPTOn (encProd (encProd encUnary encBits) (encProd encNat encσ)) encBool
       (fun q => if min (length q.1.1) q.2.1 < length q.1.1 then
         (fun guess => decide (guess = q.1.2.getD (min (length q.1.1) q.2.1) false)) <$>
           (adversary q.1.1).guess q.2.2 (q.1.2.take (min (length q.1.1) q.2.1))
       else ProbComp.uniform Bool) :=
     IsPPTOn.ite hcond (hguess.map_with hret) (isPPTOn_uniform_bool _)
-  change IsPPTOn (encPair encUnary encBits) encBool
+  change IsPPTOn (encProd encUnary encBits) encBool
     (fun p => twoStageNextBitDistinguisher length adversary p.1 p.2)
   simpa only [twoStageNextBitDistinguisher, bind_pure_comp] using hchoose.bind_with hbranch
 

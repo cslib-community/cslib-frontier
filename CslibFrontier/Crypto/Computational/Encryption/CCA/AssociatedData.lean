@@ -24,7 +24,7 @@ printed pp. 501–502][BonehShoup2023]) over an arbitrary message space `Msg`, a
 `cca2GameOn`, and `INDCCA2On` from `CslibFrontier.Crypto.Computational.Encryption.CCA`.
 
 In Phase 1 (`choose`), the adversary makes adaptive decryption queries `(ct, ad)` (encoded as
-`encPair encBits encBits (ct, ad)`) and outputs an `ADChoiceOut Msg AD` record holding the two
+`encProd encBits encBits (ct, ad)`) and outputs an `ADChoiceOut Msg AD` record holding the two
 challenge messages `msg₀` and `msg₁`, challenge associated data `ad`, and saved state word `state`.
 If `valid n pk msg₀ msg₁` holds, the challenger encrypts `if bit then msg₁ else msg₀` under `ad` to
 obtain `ct`, and runs Phase 2 (`guess`) against `cca2ADPhase2Oracle`, which rejects the exact
@@ -94,13 +94,13 @@ with `ad`, then framed and followed by `state`. -/
       invFun | (((msg₀, msg₁), ad), state) => ⟨msg₀, msg₁, ad, state⟩
       left_inv | ⟨_, _, _, _⟩ => rfl
       right_inv | (((_, _), _), _) => rfl }
-    (encPair (encPair (encPair encMsg encMsg) encAD) encBits)
+    (encProd (encProd (encProd encMsg encMsg) encAD) encBits)
 
 @[simp]
 theorem encADChoiceOut_apply {Msg AD : Type} (encMsg : Msg ↪ List Bool)
     (encAD : AD ↪ List Bool) (c : ADChoiceOut Msg AD) :
     encADChoiceOut encMsg encAD c =
-      encPair (encPair (encPair encMsg encMsg) encAD) encBits
+      encProd (encProd (encProd encMsg encMsg) encAD) encBits
         (((c.msg₀, c.msg₁), c.ad), c.state) := rfl
 
 section ADChoiceOutFields
@@ -111,7 +111,7 @@ variable {Msg AD γ : Type} {encMsg : Msg ↪ List Bool} {encAD : AD ↪ List Bo
 private theorem encADChoiceOut_fields_polyTime :
     ComputableInPolyTime (fun c : ADChoiceOut Msg AD => (((c.msg₀, c.msg₁), c.ad), c.state))
       (encADChoiceOut encMsg encAD)
-      (encPair (encPair (encPair encMsg encMsg) encAD) encBits) :=
+      (encProd (encProd (encProd encMsg encMsg) encAD) encBits) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 @[scoped fun_prop]
@@ -154,7 +154,7 @@ end ADChoiceOutFields
 (1CCA with associated data, [BonehShoup2023], Section 12.7, Definition 12.7, printed
 pp. 501–502) over message space `Msg` and associated-data space `AD`.
 Both stages have access to the single-channel decryption oracle (`Operation = Unit`), where each
-decryption query is a framed pair `encPair encBits encBits (ct, ad)`. -/
+decryption query is a framed pair `encProd encBits encBits (ct, ad)`. -/
 structure ADCCA2AdversaryOf (Msg AD : Type) where
   /-- Phase 1: given the unary security parameter `n` and encoded public key `pk`, make decryption
   queries, choose two challenge messages `msg₀` and `msg₁` together with challenge associated data
@@ -210,7 +210,7 @@ theorem ADCCA2AdversaryOf.IsPPT.query_bounds {Msg AD : Type} {encMsg : Msg ↪ L
     have hstate : choice.state.length ≤ (encADChoiceOut encMsg encAD choice).length := by
       simp only [encADChoiceOut_apply]
       enc_len
-    have hsize : (encPair encUnary encBits (n, pk)).length + 1 ≤
+    have hsize : (encProd encUnary encBits (n, pk)).length + 1 ≤
         2 * (n + pk.length + 2) := by
       enc_len
     have hpoly := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left hsize ds)
@@ -248,10 +248,10 @@ theorem CCA2AdversaryOf.IsPPT.toADUnit {Msg : Type} {encMsg : Msg ↪ List Bool}
     {adversary : CCA2AdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     adversary.toADUnit.IsPPT encMsg (encFinEnum Unit) where
   choose := (hA.choose.on.map (encADChoiceOut_mk_polyTime
-    (ComputableInPolyTime.fst (encPair encMsg encMsg) encBits).fst'
-    (ComputableInPolyTime.fst (encPair encMsg encMsg) encBits).snd'
+    (ComputableInPolyTime.fst (encProd encMsg encMsg) encBits).fst'
+    (ComputableInPolyTime.fst (encProd encMsg encMsg) encBits).snd'
     (.const ())
-    (ComputableInPolyTime.snd (encPair encMsg encMsg) encBits))).isOraclePPT
+    (ComputableInPolyTime.snd (encProd encMsg encMsg) encBits))).isOraclePPT
   guess := hA.guess
 
 /-- `CCA2AdversaryOf.toADUnit` preserves per-stage decryption-query bounds. -/
@@ -265,29 +265,29 @@ theorem CCA2AdversaryOf.IsQueryBounded.toADUnit {Msg : Type} {adversary : CCA2Ad
    hQ.2⟩
 
 /-- Phase 1 decryption oracle with associated data ([BonehShoup2023], Section 12.7,
-Definition 12.7, printed pp. 501–502): unpack `request.2` into ciphertext `unframe request.2` and
-associated data `dropFrame request.2`, and reply with
-`encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2))`. -/
+Definition 12.7, printed pp. 501–502): unpack `request.2` into ciphertext `undelimit request.2` and
+associated data `dropDelimited request.2`, and reply with
+`encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2))`. -/
 @[expose] def cca2ADPhase1Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → List Bool → Option Out)
     (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
     StateT Unit ProbComp (List Bool) :=
-  fun s => pure (encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2)), s)
+  fun s => pure (encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2)), s)
 
 /-- Phase 2 decryption oracle with associated data ([BonehShoup2023], Section 12.7,
-Definition 12.7, printed pp. 501–502): unpack `request.2` into `(unframe request.2,
-dropFrame request.2)`, reject the challenge pair `(ct, ad)` with `[]` (`encOption encOut none`),
+Definition 12.7, printed pp. 501–502): unpack `request.2` into `(undelimit request.2,
+dropDelimited request.2)`, reject the challenge pair `(ct, ad)` with `[]` (`encOption encOut none`),
 and answer all other queries with
-`encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2))`. -/
+`encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2))`. -/
 @[expose] def cca2ADPhase2Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → List Bool → Option Out)
     (n : ℕ) (sk ct ad : List Bool) (request : Unit × List Bool) :
     StateT Unit ProbComp (List Bool) :=
   fun s =>
-    if (unframe request.2 == ct) && (dropFrame request.2 == ad) then
+    if (undelimit request.2 == ct) && (dropDelimited request.2 == ad) then
       pure ([], s)
     else
-      pure (encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2)), s)
+      pure (encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2)), s)
 
 /-- Single-challenge 1CCA experiment with associated data ([BonehShoup2023], Section 12.7,
 Definition 12.7, printed pp. 501–502) and challenge-pair admissibility predicate

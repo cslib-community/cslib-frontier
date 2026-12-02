@@ -47,36 +47,36 @@ open Cslib.Crypto.AnonymousToken.Conservation Cslib.Probability Turing.MultiTape
 
 example (r : DraftIssueRequest (List Bool) (List Bool) (List Bool)) :
     encDraftIssueRequest r =
-      (encPair encNat (encPair encBits (encPair encBits encBits)))
+      (encProd encNat (encProd encBits (encProd encBits encBits)))
         (r.ticket, r.commitment, r.nullifier, r.opening) :=
   rfl
 
 example (s : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :
     encDraftSpendRequest s =
-      (encPair encBits (encPair encBits (encPair encNat
-        (encPair encBits (encPair encNat (encPair encBits
-          (encPair encNat (encPair encBits (encPair encBits
-            (encPair encNat encBits))))))))))
+      (encProd encBits (encProd encBits (encProd encNat
+        (encProd encBits (encProd encNat (encProd encBits
+          (encProd encNat (encProd encBits (encProd encBits
+            (encProd encNat encBits))))))))))
         (s.ctx, s.nullifier, s.debit, s.changeCommitment, s.oldCredit,
           s.oldOpening, s.oldRefund, s.signature, s.newNullifier, s.newCredit, s.newOpening) :=
   rfl
 
 example (a : IssueAgreement) :
-    encIssueAgreement a = encPair encNat encNat (a.ticket, a.amount) :=
+    encIssueAgreement a = encProd encNat encNat (a.ticket, a.amount) :=
   rfl
 
 example (r : SpendReply (List Bool)) :
-    encSpendReply r = encPair encNat encBits (r.refund, r.signature) :=
+    encSpendReply r = encProd encNat encBits (r.refund, r.signature) :=
   rfl
 
 example (t : AgreedTicket (List Bool)) :
-    encAgreedTicket t = encPair encBits encNat (t.ctx, t.amount) :=
+    encAgreedTicket t = encProd encBits encNat (t.ctx, t.amount) :=
   rfl
 
 example (st : IssuerState (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) ℕ) :
     encIssuerState encUnary st =
-      (encPair encUnary (encPair (encList encAgreedTicket)
-        (encPair (encList encNat) encRequestLog)))
+      (encProd encUnary (encProd (encList encAgreedTicket)
+        (encProd (encList encNat) encRequestLog)))
         (st.policyState, st.pending, st.consumed, st.accepted) :=
   rfl
 
@@ -130,13 +130,12 @@ example :
   refine ⟨?_, ?_⟩
   · intro ctx hint h
     have hlen : 2 ≤ (encDraftQuery (.agreeIssue ctx hint)).length := by
-      change 2 ≤ (encSum (encPair encBits encBits)
+      change 2 ≤ (encSum (encProd encBits encBits)
         (encSum encDraftIssueRequest encDraftSpendRequest) (.inl (ctx, hint))).length
       enc_len
     have : (encDraftQuery (.agreeIssue ctx hint)).length = 1 := congrArg List.length h
     omega
-  · simp [draftQueryDecoder, Decoder.map, Decoder.sum, Decoder.pair, Decoder.bits,
-      unframe, dropFrame]
+  · simp [draftQueryDecoder, Decoder.map, Decoder.sum, Decoder.pair, Decoder.bits]
     rfl
 
 /-! ### 2. Concrete signature schemes, hashes, stateless & stateful policies, and adversaries -/
@@ -173,7 +172,7 @@ private def constHash (_ _ : List Bool) : List Bool := []
 
 private theorem computableInPolyTime_constHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold constHash
   polytime
 
@@ -181,7 +180,7 @@ private def idHash (_ m : List Bool) : List Bool := m
 
 private theorem computableInPolyTime_idHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => idHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.snd _ _
 
 private theorem collisionResistant_idHash : CollisionResistant idHash := by
@@ -216,8 +215,8 @@ private theorem constPolicy_isPPT : constPolicy.IsPPT (fun _ _ => 0) where
     have hf : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool) × Bool =>
           ((some 1, p.2.2) : Option ℕ × Bool))
-        (encPair encParamInput (encPair (encPair encBits encBits) encBool))
-        (encPair (encOption encNat) encBool) :=
+        (encProd encParamInput (encProd (encProd encBits encBits) encBool))
+        (encProd (encOption encNat) encBool) :=
       (ComputableInPolyTime.const (encOut := encOption encNat) (some 1)).prod
         ((ComputableInPolyTime.snd _ _).snd')
     exact hf.isPPTOn
@@ -226,9 +225,9 @@ private theorem constPolicy_isPPT : constPolicy.IsPPT (fun _ _ => 0) where
     have hf : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool × ℕ × List Bool) × Bool =>
           ((some 0, p.2.2) : Option ℕ × Bool))
-        (encPair encParamInput (encPair (encPair encBits (encPair encBits (encPair encNat encBits)))
+        (encProd encParamInput (encProd (encProd encBits (encProd encBits (encProd encNat encBits)))
           encBool))
-        (encPair (encOption encNat) encBool) :=
+        (encProd (encOption encNat) encBool) :=
       (ComputableInPolyTime.const (encOut := encOption encNat) (some 0)).prod
         ((ComputableInPolyTime.snd _ _).snd')
     exact hf.isPPTOn
@@ -261,7 +260,7 @@ private theorem histPolicy_isPPT : histPolicy.IsPPT (fun _ x => x.length) where
     unfold histPolicy
     have hpost : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × Bool => (if p.2 then 1 else 0 : ℕ))
-        (encPair encParamInput encBool) encUnary :=
+        (encProd encParamInput encBool) encUnary :=
       (ComputableInPolyTime.ite (ComputableInPolyTime.snd encParamInput encBool)
         (ComputableInPolyTime.const (encOut := encUnary) 1)
         (ComputableInPolyTime.const (encOut := encUnary) 0)).of_enc_eq fun p => by
@@ -269,13 +268,13 @@ private theorem histPolicy_isPPT : histPolicy.IsPPT (fun _ x => x.length) where
     simpa only [bind_pure_comp] using (isPPTOn_uniform_bool encParamInput).map_with hpost
   agreeIssue := by
     unfold histPolicy
-    let E := encPair encParamInput (encPair (encPair encBits encBits) encUnary)
+    let E := encProd encParamInput (encProd (encProd encBits encBits) encUnary)
     have hctx : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool) × ℕ => p.2.1.1.length)
         E encUnary :=
       ComputableInPolyTime.length_bits.comp
         (((ComputableInPolyTime.snd encParamInput
-          (encPair (encPair encBits encBits) encUnary)).fst').fst')
+          (encProd (encProd encBits encBits) encUnary)).fst').fst')
     have hpst : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool) × ℕ => p.2.2)
         E encUnary :=
@@ -287,14 +286,14 @@ private theorem histPolicy_isPPT : histPolicy.IsPPT (fun _ x => x.length) where
     exact ((ComputableInPolyTime.const (encOut := encOption encNat) (some 2)).prod hsum).isPPTOn
   chooseRefund := by
     unfold histPolicy
-    let E := encPair encParamInput
-      (encPair (encPair encBits (encPair encBits (encPair encNat encBits))) encUnary)
+    let E := encProd encParamInput
+      (encProd (encProd encBits (encProd encBits (encProd encNat encBits))) encUnary)
     have hctx : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool × ℕ × List Bool) × ℕ => p.2.1.1.length)
         E encUnary :=
       ComputableInPolyTime.length_bits.comp
         (((ComputableInPolyTime.snd encParamInput
-          (encPair (encPair encBits (encPair encBits (encPair encNat encBits)))
+          (encProd (encProd encBits (encProd encBits (encProd encNat encBits)))
             encUnary)).fst').fst')
     have hpst : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool × ℕ × List Bool) × ℕ => p.2.2)
@@ -354,12 +353,12 @@ private def simpleDraftAdversary : WordDraftAdversary := fun _ _ => do
   return [true]
 
 private theorem isOraclePPT_simpleDraftAdversary : IsOraclePPT encBits simpleDraftAdversary := by
-  have hq1 : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq1 : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encDraftQuery (.agreeIssue [true] []))) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const _) (ComputableInPolyTime.const 0)
-  have hq2 : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) encBits
+  have hq2 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
       (fun _ : (ℕ × List Bool) × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encDraftQuery (.issue sampleIssueDraftReq))) :=
@@ -385,17 +384,17 @@ private def collidingDraftAdversary : WordDraftAdversary := fun _ _ => do
 
 private theorem isOraclePPT_collidingDraftAdversary :
     IsOraclePPT encBits collidingDraftAdversary := by
-  have hq1 : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq1 : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encDraftQuery (.agreeIssue [true] []))) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const _) (ComputableInPolyTime.const 0)
-  have hq2 : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) encBits
+  have hq2 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
       (fun _ : (ℕ × List Bool) × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encDraftQuery (.issue sampleIssueDraftReq))) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const _) (ComputableInPolyTime.const 0)
-  have hq3 : IsOraclePPTOn (encPair (encPair (encPair encUnary encBits) encBits) encBits) encBits
+  have hq3 : IsOraclePPTOn (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits
       (fun _ : ((ℕ × List Bool) × List Bool) × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encDraftQuery (.spend sampleSpendDraftReq))) :=

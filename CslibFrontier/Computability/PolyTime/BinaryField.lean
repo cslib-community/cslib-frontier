@@ -29,6 +29,10 @@ spaces; logarithmic degrees make the search polynomial in the latter constructio
 
 * `Cslib.BinaryField.computableInPolyTime_leastIrreducibleCode`: bounded modulus search.
 * `Cslib.BinaryField.computableInPolyTime_fieldMul`: coordinate multiplication.
+* `Cslib.BinaryField.computableInPolyTime_traceVector`: polynomial-time basis trace vector.
+* `Cslib.BinaryField.computableInPolyTime_fieldTable`: polynomial-time multiplication table when
+  `2 ^ k` is polynomially bounded.
+* `Cslib.BinaryField.powerWord_polyTime`: polynomial-time coordinate powering.
 -/
 
 @[expose] public section
@@ -43,7 +47,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 @[fun_prop]
 theorem computableInPolyTime_mulXMod :
     ComputableInPolyTime (fun p : List Bool × List Bool => mulXMod p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold mulXMod
   fun_prop
 
@@ -55,17 +59,17 @@ current power of `X` and the partial remainder, never exceeds the degree of the 
 @[fun_prop]
 theorem computableInPolyTime_modBits :
     ComputableInPolyTime (fun p : List Bool × List Bool => modBits p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   have hstep : ComputableInPolyTime
       (fun q : (List Bool × (List Bool × List Bool)) × Bool => modStep q.1.1 q.1.2 q.2)
-      (encPair (encPair encBits (encPair encBits encBits)) encBool)
-      (encPair encBits encBits) := by
+      (encProd (encProd encBits (encProd encBits encBits)) encBool)
+      (encProd encBits encBits) := by
     unfold modStep
     fun_prop
   have hinit : ComputableInPolyTime (fun p : List Bool × List Bool =>
       ((true :: List.replicate (p.1.length - 2) false).take (p.1.length - 1),
         List.replicate (p.1.length - 1) false))
-      (encPair encBits encBits) (encPair encBits encBits) := by
+      (encProd encBits encBits) (encProd encBits encBits) := by
     fun_prop
   have h := (foldlWith_spec (encA := encBool) (encL := encBits) (par := Prod.fst)
     (list := Prod.snd) (step := modStep) (fst encBits encBits) (snd encBits encBits) hinit hstep
@@ -78,7 +82,7 @@ theorem computableInPolyTime_modBits :
         omega
       · exact h.2)
     (size := fun p => 3 * p.1.length + 1) (.of_forall_le 3 1 fun p => by simp; omega)
-    (fun p consumed state _ h => by simp [encPair_apply]; omega)).1
+    (fun p consumed state _ h => by simp [encProd_apply]; omega)).1
   exact (snd encBits encBits).comp h
 
 /-- The binary digits of a unary natural. -/
@@ -99,7 +103,7 @@ theorem computableInPolyTime_isIrreducibleCode :
 @[fun_prop]
 theorem computableInPolyTime_leastIrreducibleCode :
     ComputableInPolyTime (fun q : ℕ × ℕ => leastIrreducibleCode q.1 q.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold leastIrreducibleCode
   fun_prop
 
@@ -129,7 +133,7 @@ theorem computableInPolyTime_tableEntry {α : Type} {input : α ↪ List Bool}
 `n ^ 2` table entries, `n` the number of rows. -/
 theorem computableInPolyTime_fieldMul : ComputableInPolyTime
     (fun p : List (List (List Bool)) × List Bool × List Bool => fieldMul p.1 p.2.1 p.2.2)
-    (encPair encTable (encPair encBits encBits)) encBits := by
+    (encProd encTable (encProd encBits encBits)) encBits := by
   unfold fieldMul
   fun_prop
 
@@ -153,5 +157,45 @@ theorem computableInPolyTime_powerMulTable :
     ComputableInPolyTime powerMulTable encBits encTable := by
   unfold powerMulTable
   fun_prop
+
+/-- The traces of the basis elements can be extracted in polynomial time from the
+coordinate multiplication table. -/
+@[fun_prop]
+theorem computableInPolyTime_traceVector {α : Type} {input : α ↪ List Bool}
+    {tab : α → List (List (List Bool))}
+    (htab : ComputableInPolyTime tab input encTable) :
+    ComputableInPolyTime (fun a => traceVector (tab a)) input encBits := by
+  unfold traceVector
+  fun_prop
+
+/-- Construct the binary-field multiplication table when the number of field elements
+is polynomially bounded in the encoded input length. -/
+theorem computableInPolyTime_fieldTable {α : Type} {input : α ↪ List Bool} {k : α → ℕ}
+    (hk : ComputableInPolyTime k input encUnary)
+    (hsize : PolyBounded (fun a => (input a).length) (fun a => 2 ^ k a)) :
+    ComputableInPolyTime (fun a => fieldTable (k a)) input encTable := by
+  have hq : ComputableInPolyTime (fun a => 2 ^ k a) input encUnary := by
+    simpa only [Function.comp_def, BitString.length_enumList] using
+      (length_list encBits).comp (bitsEnumList_of_polyBounded hk hsize)
+  have hbound : ComputableInPolyTime (fun a => 2 ^ (k a + 1)) input encUnary := by
+    simpa only [pow_succ, Function.comp_def] using unary_mul.comp (hq.prod (const 2))
+  have hmod := computableInPolyTime_bits_unary.comp
+    (computableInPolyTime_leastIrreducibleCode.comp (hbound.prod hk))
+  simpa only [fieldTable, modulusBits, Function.comp_def] using
+    computableInPolyTime_powerMulTable.comp hmod
+
+/-- Coordinate powering is polynomial-time in the unary exponent, input word and table. -/
+theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
+    {tab : α → List (List (List Bool))} {x : α → List Bool} {i : α → ℕ}
+    (htab : ComputableInPolyTime tab encIn encTable)
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun a => powerWord (tab a) (x a) (i a)) encIn encBits := by
+  unfold powerWord
+  refine iterateWithInput_of_bounded_growth hi (const [true]) ?_
+    ⟨((length_list (encList encBits)).comp htab).polyBounded, fun a z => ?_⟩
+  · exact computableInPolyTime_fieldMul' (htab.comp (fst _ _)) (snd _ _)
+      (hx.comp (fst _ _))
+  · simp [length_fieldMul]
 
 end Cslib.BinaryField

@@ -19,7 +19,7 @@ private def evalBits (bits : List Bool) (a b : Bool) : Bool :=
 
 private theorem isPolyTime_evalBits :
     ComputableInPolyTime (fun p : List Bool × Bool × Bool => evalBits p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBool encBool)) encBool := by
+      (encProd encBits (encProd encBool encBool)) encBool := by
   unfold evalBits
   polytime
 
@@ -71,7 +71,7 @@ example : (encPi (encPi encBool) (evalBits [true, false, true, true])).length = 
 -- Table lookup is itself certified for runtime table and both runtime symbols.
 example : ComputableInPolyTime
     (fun p : (Bool → Bool → Bool) × Bool × Bool => p.1 p.2.1 p.2.2)
-    (encPair (encPi (encPi encBool)) (encPair encBool encBool)) encBool := by
+    (encProd (encPi (encPi encBool)) (encProd encBool encBool)) encBool := by
   fun_prop
 
 end CslibFrontierTests.PCPEncodedConstraints

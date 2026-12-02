@@ -45,7 +45,7 @@ example : cascadeFamily (fun _ => 1) toggle [true, false] ([true] ++ [true, fals
 
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool => cascadeFamily (fun _ => 1) (fun key _ => key) p.1 p.2)
-    (encPair encBits encBits) encBits :=
+    (encProd encBits encBits) encBits :=
   computableInPolyTime_cascadeFamily (ComputableInPolyTime.const 1) (fun _ _ _ => rfl)
     (ComputableInPolyTime.fst encBits encBits)
 
@@ -423,7 +423,7 @@ example :
       (ProbComp.eval (prfRealGameOn valid (cascadeFamily (fun _ => 1) fun key _ => key) client 2))
       (ProbComp.eval (prfIdealGameOn valid id client 2)) = 0 := by
   dsimp only
-  let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_eq'
+  let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_decide_eq
     (.const 0)
   have hq : (pure true : WordOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
   obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise

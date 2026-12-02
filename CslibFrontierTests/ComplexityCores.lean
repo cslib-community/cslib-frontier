@@ -64,7 +64,7 @@ example : IsDecidable BiImmune.language encBits ∧
 /-- No machine decides the halting problem, so every set is one of its machine cores: the
 correspondence with complexity cores needs decidability. -/
 example (X : Set (List Bool × List Bool)) :
-    IsPolyTimeCore (encPair encBits encBits) haltingProblem X := by
+    IsPolyTimeCore (encProd encBits encBits) haltingProblem X := by
   refine isPolyTimeCore_iff.mpr fun k State _ tm htm => ?_
   exact absurd (isDecidable_iff_isComputable_indicator.mpr
     (isComputable_iff.mpr ⟨k, State, inferInstance, tm, htm⟩)) not_isDecidable_haltingProblem

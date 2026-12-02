@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -95,6 +96,19 @@ theorem writeBlock_apply_of_outside (tape : ℤ → Option Symbol) (start : ℤ)
     (values : ℤ → Option Symbol) (count : ℕ) :
     writeBlock tape start values count (start + count) = tape (start + count) :=
   writeBlock_apply_of_outside tape start values count (Or.inr le_rfl)
+
+/-- Overwriting an entire word with another word of the same length leaves the latter word
+on the tape. -/
+theorem writeBlock_tapeOfList (initial word : List Symbol) (hlen : initial.length = word.length) :
+    writeBlock (tapeOfList initial) 0 (fun j => word[j.toNat]?) word.length = tapeOfList word := by
+  funext z
+  by_cases hz : 0 ≤ z ∧ z < (word.length : ℤ)
+  · rw [writeBlock, ite_eq_left (by simpa only [zero_add] using hz), sub_zero]
+    rw [show z = (z.toNat : ℤ) by omega, tapeOfList_ofNat, Int.toNat_natCast]
+  · have hout : z < 0 ∨ (word.length : ℤ) ≤ z := by omega
+    rw [writeBlock_apply_of_outside _ _ _ _ (by simpa only [zero_add] using hout),
+      (tapeOfList_eq_none_iff _ _).mpr (by simpa only [hlen] using hout),
+      (tapeOfList_eq_none_iff _ _).mpr hout]
 
 private theorem writeBlock_succ (tape : ℤ → Option Symbol) (start : ℤ)
     (values : ℤ → Option Symbol) (count : ℕ) :

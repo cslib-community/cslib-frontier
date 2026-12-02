@@ -190,7 +190,7 @@ theorem computableInPolyTime_constsCode {a : α → ℕ} {z : α → List Bool}
     (hz : ComputableInPolyTime z enc (encList encBool)) :
     ComputableInPolyTime (fun w => constsCode (a w) (z w)) enc (Circuit.encCode encExtOp) := by
   have hf : ComputableInPolyTime (fun q : ℕ × Bool => if q.2 then q.1 + 1 else q.1)
-      (encPair encNat encBool) encNat := by
+      (encProd encNat encBool) encNat := by
     fun_prop
   exact (const [(ExtOp.ac (.or 0), []), (ExtOp.ac (.and 0), [])]).prod (mapWith hf ha hz)
 
@@ -207,7 +207,7 @@ theorem computableInPolyTime_evalTableCode {a : α → ℕ}
   have hblock : ComputableInPolyTime
       (fun p : α × List Bool =>
         Circuit.compCode (a p.1) (Gcode p.1) (withInputsCode (a p.1) (constsCode (a p.1) p.2)))
-      (encPair enc encBits) (Circuit.encCode encExtOp) := by
+      (encProd enc encBits) (Circuit.encCode encExtOp) := by
     have hfst := fst enc encBits
     have hb := (bits_encList_polyTime encBool).1.comp (snd enc encBits)
     exact Circuit.computableInPolyTime_compCode (hbin.comp hfst) (hG.comp hfst)

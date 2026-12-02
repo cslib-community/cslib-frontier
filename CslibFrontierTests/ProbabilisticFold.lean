@@ -37,7 +37,7 @@ theorem oracle_fold_isPPT : IsOraclePPTOn (Operation := Unit) (encList encBool) 
     (fun bits => bits.foldlM queryStep []) := by
   refine IsOraclePPTOn.foldlM_of_bounded_growth false (by fun_prop) (by fun_prop)
     ?_ (growth := 1) ?_
-  · have hquery : IsOraclePPTOn (Operation := Unit) (encPair encBits encBool) encBits
+  · have hquery : IsOraclePPTOn (Operation := Unit) (encProd encBits encBool) encBits
         (fun p => List.take 1 <$> ProbOracleComp.query ((), [p.2])) :=
       .query_take () (by fun_prop) (by fun_prop)
     exact hquery.map_with (f := fun (p : List Bool × Bool) reply => reply ++ p.1) (by fun_prop)
@@ -73,7 +73,7 @@ theorem adaptive_oracle_fold_isPPT : IsOraclePPTOn (Operation := Unit) (encList 
     (fun bits => bits.foldlM adaptiveQueryStep []) := by
   refine IsOraclePPTOn.foldlM_of_bounded_growth false (by fun_prop) (by fun_prop)
     ?_ (growth := 1) ?_
-  · have hquery : IsOraclePPTOn (Operation := Unit) (encPair encBits encBool) encBits
+  · have hquery : IsOraclePPTOn (Operation := Unit) (encProd encBits encBool) encBits
         (fun p => List.take 1 <$> ProbOracleComp.query ((), [p.1.headD false ^^ p.2])) :=
       .query_take () (by fun_prop) (by fun_prop)
     exact hquery.map_with (f := fun (p : List Bool × Bool) reply => reply ++ p.1) (by fun_prop)

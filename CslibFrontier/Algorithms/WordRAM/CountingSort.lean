@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Data.List.Pairwise
 
@@ -227,6 +229,15 @@ private theorem sum_filter_eq_length {α : Type*} (keyOf : α → ℕ) :
   rwa [countingSortPure, List.length_flatMap, ← List.sum_toFinset _ List.nodup_range,
     List.toFinset_range] at hlen
 
+/-- Scanning one more record appends it to the bucket of its own key and to no other. -/
+private theorem filter_take_succ {α : Type*} (keyOf : α → ℕ) {rows : List α} {k : ℕ}
+    (hk : k < rows.length) (v : ℕ) :
+    (rows.take (k + 1)).filter (fun r => decide (keyOf r = v)) =
+      (rows.take k).filter (fun r => decide (keyOf r = v)) ++
+        if keyOf rows[k] = v then [rows[k]] else [] := by
+  rw [List.take_add_one, List.getElem?_eq_getElem hk, Option.toList_some, List.filter_append]
+  by_cases h : keyOf rows[k] = v <;> simp [h]
+
 private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ}
     {rows : List (Fin stride → ℕ)} {s₀ : Memory.State}
     (hwf₀ : Memory.WellFormed w s₀)
@@ -249,98 +260,50 @@ private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ
         ∀ v < numKeys, s₁.mem (cntBase + v) =
           (rows.filter fun r => decide (keyOf r = v)).length := by
   intro keyOf
-  let S₁ : Set ℕ := Set.Ico cntBase (cntBase + numKeys)
-  let bucketLen (k v : ℕ) : ℕ :=
-    ((rows.take k).filter fun r => decide (keyOf r = v)).length
-  have hle_filter : ∀ k v, bucketLen k v ≤ (rows.filter fun r => decide (keyOf r = v)).length :=
-    fun k v => List.Sublist.length_le ((List.take_sublist k rows).filter _)
-  let inv₁ (k a : ℕ) (t : Memory.State) : Prop :=
-    k ≤ rows.length ∧
-    a = k ∧
-    t.frontier = s₀.frontier ∧
-    Memory.WellFormed w t ∧
-    (∀ x, x ∉ S₁ → t.mem x = s₀.mem x) ∧
-    ∀ v < numKeys, t.mem (cntBase + v) = bucketLen k v
-  have hstep₁ : ∀ k < rows.length, ∀ a t, inv₁ k a t →
-      csortCountStepSafe w ((inBase, stride, keyOff, cntBase), a) t ∧
-      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t
-        (csortCountStep ((inBase, stride, keyOff, cntBase), a))) ∧
-      let a' := (Memory.spec 0).clientResult t
-        (csortCountStep ((inBase, stride, keyOff, cntBase), a))
-      let t' := (Memory.spec 0).clientState t
-        (csortCountStep ((inBase, stride, keyOff, cntBase), a))
-      memoryCost (csortCountStep ((inBase, stride, keyOff, cntBase), a)) t + 0 ≤ 0 + 3 ∧
-      Memory.Modifies S₁ t t' ∧
-      inv₁ (k + 1) a' t' := by
-    intro k hk a t ⟨hk_le, ha, htfr, hwt, hframe, hcnt⟩
-    subst a
-    have hidx_lt : stride * k + keyOff < stride * rows.length := by
-      have hmul : stride * (k + 1) ≤ stride * rows.length := Nat.mul_le_mul_left stride hk
-      rw [Nat.mul_add, Nat.mul_one] at hmul
-      omega
-    have hin_mem : t.mem (inBase + stride * k + keyOff) = keyOf rows[k] := by
-      rw [hframe (inBase + stride * k + keyOff)
-        (by intro h; simp only [S₁, Set.mem_Ico] at h; omega)]
-      exact hxs₀ k hk ⟨keyOff, hkey⟩
-    let kv := keyOf rows[k]
-    have hkv_lt : kv < numKeys := hbound rows[k] (List.getElem_mem hk)
-    have htake : rows.take (k + 1) = rows.take k ++ [rows[k]] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem hk, Option.toList_some]
-    have hbl_succ : ∀ v, bucketLen (k + 1) v = bucketLen k v + if kv = v then 1 else 0 := by
-      intro v
-      dsimp only [bucketLen]
-      rw [htake, List.filter_append, List.length_append]
-      by_cases h : kv = v <;> simp [kv, h]
-    have hcnt_kv : t.mem (cntBase + kv) = bucketLen k kv := hcnt kv hkv_lt
-    have hfit_next : Fits w (t.mem (cntBase + kv) + 1) := by
-      have hle : bucketLen k kv + 1 ≤ bucketLen (k + 1) kv := by
-        have hs := hbl_succ kv
-        simp only [↓reduceIte] at hs
-        omega
-      have hlen : bucketLen (k + 1) kv ≤ rows.length :=
-        (hle_filter (k + 1) kv).trans (List.length_filter_le _ _)
-      exact hfit_cnt.of_le (by rw [hcnt_kv]; omega)
-    have hsafe : csortCountStepSafe w ((inBase, stride, keyOff, cntBase), k) t := by
-      dsimp only [csortCountStepSafe]
-      rw [hin_mem]
-      exact ⟨by rw [htfr]; omega, by rw [htfr]; omega, hfit_next, hfit_cnt.of_le hk⟩
-    have hft : Memory.FramedTriple w t
-        (csortCountStep ((inBase, stride, keyOff, cntBase), k)) 3 S₁
-        fun res t' => res = k + 1 ∧ t'.frontier = t.frontier ∧
-          t'.mem = Function.update t.mem (cntBase + kv) (t.mem (cntBase + kv) + 1) := by
-      dsimp only [csortCountStep]
-      refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_
-      rw [hin_mem]
-      refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_
-      refine Memory.FramedTriple.write_bind_of_mem (by rw [htfr]; omega) hfit_next
-        ⟨Nat.le_add_right _ _, by omega⟩ ?_
-      exact Memory.FramedTriple.pure ⟨rfl, rfl, rfl⟩
-    have hft_wf := hft.wellFormed hwt
-    rw [framedTriple_iff_realization] at hft_wf
-    obtain ⟨hvh, hcost, hmod, ⟨hres, htfr', hmem'⟩, hwt'⟩ := hft_wf
-    refine ⟨hsafe, hvh, by omega, hmod, hk, hres, htfr'.trans htfr, hwt', ?_, ?_⟩
-    · intro x hx
-      rw [hmem', Function.update_of_ne]
-      · exact hframe x hx
-      · intro he
-        apply hx
-        subst he
-        exact ⟨Nat.le_add_right _ _, by omega⟩
-    · intro v hv
-      rw [hmem', hbl_succ v]
-      by_cases hkv : kv = v
-      · rw [hkv, Function.update_self, ← hkv, hcnt_kv]; simp
-      · rw [Function.update_of_ne (by omega), hcnt v hv]; simp [hkv]
-  obtain ⟨hsafe₁, hv₁, hcost₁, hmod₁, _, _, htfr₁, hwt₁, _, hcnt₁⟩ :=
-    iterate_potential_spec csortCountStep csortCountStepSafe w
-      (inBase, stride, keyOff, cntBase) 3 rows.length inv₁ (fun _ _ _ => 0) S₁
-      hstep₁ 0 s₀
-      ⟨Nat.zero_le _, rfl, rfl, hwf₀, fun _ _ => rfl, fun v hv => by
-        simp only [bucketLen, List.take_zero, List.filter_nil, List.length_nil]
-        exact hzero₀ v hv⟩
-  refine ⟨hsafe₁, framedTriple_iff_realization.mpr ⟨hv₁, by simpa using hcost₁, hmod₁,
-    htfr₁, hwt₁, fun v hv => ?_⟩⟩
-  simpa only [bucketLen, List.take_of_length_le le_rfl] using hcnt₁ v hv
+  let bucket (k v : ℕ) := (rows.take k).filter fun r => decide (keyOf r = v)
+  refine Memory.FramedTriple.iterate (fun k a t => a = k ∧ t.frontier = s₀.frontier ∧
+      Memory.WellFormed w t ∧ ∀ v < numKeys, t.mem (cntBase + v) = (bucket k v).length)
+    ⟨rfl, rfl, hwf₀, fun v hv => by simpa [bucket] using hzero₀ v hv⟩
+    (fun k hk a t ⟨ha, htfr, hwt, hcnt⟩ hmod => ?_)
+    fun _ t ⟨_, htfr, hwt, hcnt⟩ _ => ⟨htfr, hwt, fun v hv => by
+      simpa only [bucket, List.take_of_length_le le_rfl] using hcnt v hv⟩
+  subst a
+  have hrow : stride * k + stride ≤ stride * rows.length := by stride_omega
+  have hkey_read : t.mem (inBase + stride * k + keyOff) = keyOf rows[k] := by
+    rw [hmod.mem_eq_of_not_mem (by omega) (by region_omega)]
+    exact hxs₀ k hk ⟨keyOff, hkey⟩
+  have hkv : keyOf rows[k] < numKeys := hbound _ (List.getElem_mem hk)
+  have hfit_next : Fits w (t.mem (cntBase + t.mem (inBase + stride * k + keyOff)) + 1) := by
+    have hle : (bucket (k + 1) (keyOf rows[k])).length ≤ rows.length :=
+      (List.length_filter_le _ _).trans (List.length_take_le' _ _)
+    simp only [bucket, filter_take_succ keyOf hk, ↓reduceIte, List.length_append,
+      List.length_singleton] at hle
+    rw [hkey_read, hcnt _ hkv]
+    exact hfit_cnt.of_le (by omega)
+  refine ⟨by
+    dsimp only [csortCountStepSafe]; exact ⟨by omega, by omega, hfit_next, hfit_cnt.of_le hk⟩, ?_⟩
+  dsimp only [csortCountStep]
+  framed_triple
+  refine ⟨rfl, htfr, hwt.step (o := .write _ _) ⟨by omega, hfit_next⟩, fun v hv => ?_⟩
+  rw [hkey_read]
+  simp only [bucket, filter_take_succ keyOf hk, List.length_append]
+  by_cases h : keyOf rows[k] = v
+  · simp [bucket, h, hcnt v hv]
+  · simp [bucket, h, Ne.symm h, hcnt v hv]
+
+/-- The concatenation of the record lists `f v` for `v < n` is stored at `base` when each `f v`
+is stored at its prefix offset `base + stride * ∑ u < v, (f u).length`. -/
+private theorem holdsRecords_flatMap_range {stride base : ℕ} {mem : ℕ → ℕ}
+    (f : ℕ → List (Fin stride → ℕ)) : ∀ n, (∀ v < n, HoldsRecords stride
+      (base + stride * ∑ u ∈ Finset.range v, (f u).length) (f v) mem) →
+    HoldsRecords stride base ((List.range n).flatMap f) mem
+  | 0, _ => HoldsRecords.nil _ _ _
+  | n + 1, h => by
+    have hlen : ((List.range n).flatMap f).length = ∑ u ∈ Finset.range n, (f u).length := by
+      clear h; induction n <;> simp [List.range_succ, Finset.sum_range_succ, *]
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, HoldsRecords.append_iff,
+      hlen]
+    exact ⟨holdsRecords_flatMap_range f n fun v hv => h v (by omega), h n (by omega)⟩
 
 private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBase : ℕ}
     {rows : List (Fin stride → ℕ)} {s₂ : Memory.State}
@@ -365,288 +328,102 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
         Memory.WellFormed w s₃ ∧
         HoldsRecords stride outBase (countingSortPure numKeys keyOf rows) s₃.mem := by
   intro keyOf
-  let k := rows.length
-  let S₃ : Set ℕ := Set.Ico cntBase (outBase + stride * k)
-  let bucketSize (v : ℕ) : ℕ := (rows.filter fun r => decide (keyOf r = v)).length
-  let bucketOff (v : ℕ) : ℕ := ∑ u ∈ Finset.range v, bucketSize u
-  let bucketLen (i v : ℕ) : ℕ :=
-    ((rows.take i).filter fun r => decide (keyOf r = v)).length
-  have hbo_zero : bucketOff 0 = 0 := rfl
-  have hbo_succ : ∀ v, bucketOff (v + 1) = bucketOff v + bucketSize v :=
-    fun v => Finset.sum_range_succ bucketSize v
-  have hbo_mono : ∀ {a b : ℕ}, a ≤ b → bucketOff a ≤ bucketOff b := fun hab => by
-    induction hab with
-    | refl => exact le_rfl
-    | @step b' _ ih => rw [hbo_succ]; omega
-  have hbo_full : bucketOff numKeys = k := sum_filter_eq_length keyOf numKeys rows hbound
-  have bucketLen_le : ∀ i v, bucketLen i v ≤ bucketSize v :=
-    fun i v => List.Sublist.length_le ((List.take_sublist i rows).filter _)
-  let inv₃ (i a : ℕ) (t : Memory.State) : Prop :=
-    i ≤ k ∧ a = i ∧ t.frontier = s₂.frontier ∧ Memory.WellFormed w t ∧
-    (∀ x < cntBase, t.mem x = s₂.mem x) ∧
-    (∀ v < numKeys, t.mem (cntBase + v) = bucketOff v + bucketLen i v) ∧
-    ∀ v < numKeys, ∀ j (hj : j < bucketLen i v),
-      let r := ((rows.take i).filter fun r => decide (keyOf r = v))[j]'hj
-      ∀ m : Fin stride, t.mem (outBase + stride * (bucketOff v + j) + m.val) = r m
-  have hstep₃ : ∀ i < k, ∀ a t, inv₃ i a t →
-      csortScatterStepSafe w ((inBase, stride, keyOff, cntBase, outBase), a) t ∧
-      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t
-        (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), a))) ∧
-      let a' := (Memory.spec 0).clientResult t
-        (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), a))
-      let t' := (Memory.spec 0).clientState t
-        (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), a))
-      memoryCost (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), a)) t + 0 ≤
-        0 + (2 * stride + 3) ∧
-      Memory.Modifies S₃ t t' ∧
-      inv₃ (i + 1) a' t' := by
-    intro i hi a t ⟨hi_le, ha, htfr, hwt, hbelow, hcnt, hslice⟩
-    subst a
-    have htri : HoldsRecords stride inBase rows t.mem :=
-      hxs₂.congr fun x _ hhi => hbelow x (lt_of_lt_of_le hhi hin_lt)
-    have hidx_lt : stride * i + keyOff < stride * k := by
-      have hmul : stride * (i + 1) ≤ stride * k := Nat.mul_le_mul_left stride hi
-      rw [Nat.mul_add, Nat.mul_one] at hmul
-      omega
-    have hslot_in_le : inBase + stride * i + stride ≤ inBase + stride * k := by
-      have hmul : stride * (i + 1) ≤ stride * k := Nat.mul_le_mul_left stride hi
-      rw [Nat.mul_add, Nat.mul_one] at hmul
-      omega
-    have hkey_read : t.mem (inBase + stride * i + keyOff) = keyOf rows[i] :=
-      htri i hi ⟨keyOff, hkey⟩
-    let kv := keyOf rows[i]
-    have hkv_lt : kv < numKeys := hbound rows[i] (List.getElem_mem hi)
-    have htake : rows.take (i + 1) = rows.take i ++ [rows[i]] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some]
-    have hfilt_succ : ∀ v, (rows.take (i + 1)).filter (fun r => decide (keyOf r = v)) =
-        (rows.take i).filter (fun r => decide (keyOf r = v)) ++
-          if kv = v then [rows[i]] else [] := fun v => by
-      rw [htake, List.filter_append]
-      by_cases h : kv = v <;> simp [kv, h]
-    have hbl_succ : ∀ v, bucketLen (i + 1) v = bucketLen i v + if kv = v then 1 else 0 := by
-      intro v
-      dsimp only [bucketLen]
-      rw [hfilt_succ v, List.length_append]
-      by_cases h : kv = v <;> simp [h]
-    have hpos_eq : t.mem (cntBase + kv) = bucketOff kv + bucketLen i kv := hcnt kv hkv_lt
-    have hbl_lt : bucketLen i kv < bucketSize kv := by
-      have hle := bucketLen_le (i + 1) kv
-      have hs := hbl_succ kv
-      simp only [↓reduceIte] at hs
-      omega
-    have hpos_lt : t.mem (cntBase + kv) < k := by
-      have hm := hbo_mono hkv_lt
-      rw [hbo_succ] at hm
-      omega
-    have hout_slot : outBase + stride * t.mem (cntBase + kv) + stride ≤ outBase + stride * k := by
-      have hmul : stride * (t.mem (cntBase + kv) + 1) ≤ stride * k :=
-        Nat.mul_le_mul_left stride hpos_lt
-      rw [Nat.mul_add, Nat.mul_one] at hmul
-      omega
-    let pos := t.mem (cntBase + kv)
-    have hpos_def : pos = t.mem (cntBase + kv) := rfl
-    have hpos_k : pos < rows.length := hpos_lt
-    have hout_pos : outBase + stride * pos + stride ≤ outBase + stride * rows.length := hout_slot
-    have hsafe : csortScatterStepSafe w ((inBase, stride, keyOff, cntBase, outBase), i) t := by
-      dsimp only [csortScatterStepSafe]
-      rw [hkey_read, ← hpos_def]
-      refine ⟨?_, hkey, ?_, hfit_cnt.of_le hpos_k, ?_,
-        hfit_cnt.of_le (by dsimp only [k] at hi; omega)⟩
-      · rw [htfr]; dsimp only [k] at hslot_in_le; omega
-      · rw [htfr]; omega
-      · rw [htfr]; omega
-    let tMid : Memory.State := ⟨Function.update t.mem (cntBase + kv) (pos + 1), t.frontier⟩
-    have hdisj_copy : (inBase + stride * i) + stride ≤ outBase + stride * pos ∨
-        (outBase + stride * pos) + stride ≤ inBase + stride * i :=
-      Or.inl (by dsimp only [k] at hslot_in_le; omega)
-    have hcopy_sub : Set.Ico (outBase + stride * pos) (outBase + stride * pos + stride) ⊆ S₃ := by
-      intro x ⟨hx1, hx2⟩
-      exact ⟨by omega, by dsimp only [S₃, k]; omega⟩
-    have hft_raw : Memory.FramedTriple w t
-        (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), i))
-        (2 * stride + 0 + 1 + 1 + 1) S₃
-        fun res t' =>
-          res = i + 1 ∧
-          t' = ⟨ArrayCopy.copyPrefix tMid.mem (inBase + stride * i)
-            (outBase + stride * pos) stride, tMid.frontier⟩ := by
-      dsimp only [csortScatterStep]
-      refine Memory.FramedTriple.read_bind (by rw [htfr]; dsimp only [k] at hidx_lt; omega) ?_
-      rw [hkey_read]
-      refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_
-      rw [← hpos_def]
-      refine Memory.FramedTriple.write_bind_of_mem (by rw [htfr]; omega) (hfit_cnt.of_le hpos_k)
-        ⟨Nat.le_add_right _ _, by omega⟩ ?_
-      have hmid_wf : Memory.WellFormed w tMid :=
-        hwt.step (o := .write (cntBase + kv) (pos + 1))
-          ⟨by rw [htfr]; omega, hfit_cnt.of_le hpos_k⟩
-      have hcopy := (Memory.FramedTriple.copy (w := w) (s := tMid)
-        (Q := fun _ t' => t' = ⟨ArrayCopy.copyPrefix tMid.mem (inBase + stride * i)
-          (outBase + stride * pos) stride, tMid.frontier⟩)
-        hdisj_copy
-        (by dsimp only [tMid]; rw [htfr]; dsimp only [k] at hslot_in_le; omega)
-        (by dsimp only [tMid]; rw [htfr]; omega)
-        (fun _ _ => hmid_wf.mem_fits _) rfl).frame_mono hcopy_sub
-      refine Memory.FramedTriple.bind_same (c₂ := 0)
-        (hcopy.mono le_rfl fun _ t' ht' => ?_)
-      exact Memory.FramedTriple.pure ⟨rfl, ht'⟩
-    have hft : Memory.FramedTriple w t
-        (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), i))
-        (2 * stride + 3) S₃
-        fun res t' =>
-          res = i + 1 ∧
-          t' = ⟨ArrayCopy.copyPrefix tMid.mem (inBase + stride * i)
-            (outBase + stride * pos) stride, tMid.frontier⟩ :=
-      Memory.FramedTriple.mono hft_raw (by omega) fun _ _ h => h
-    have hft_wf := hft.wellFormed hwt
-    rw [framedTriple_iff_realization] at hft_wf
-    obtain ⟨hvh, hcost, hmod, ⟨hres, ht'⟩, hwt'⟩ := hft_wf
-    refine ⟨hsafe, hvh, by omega, hmod, hi, hres, by rw [ht']; exact htfr, hwt', ?_, ?_, ?_⟩
-    · intro x hx
-      rw [hmod.mem_eq_of_not_mem (by rw [htfr]; omega)
-        (by intro h; simp only [S₃, Set.mem_Ico] at h; omega)]
-      exact hbelow x hx
-    · intro v hv
-      rw [ht']
-      have hnot_copy : cntBase + v ∉
-          Set.Ico (outBase + stride * pos) (outBase + stride * pos + stride) := by
-        simp only [Set.mem_Ico, not_and, not_lt]
-        intro hle; omega
-      change ArrayCopy.copyPrefix tMid.mem (inBase + stride * i) (outBase + stride * pos) stride
-          (cntBase + v) = bucketOff v + bucketLen (i + 1) v
-      rw [ArrayCopy.copyPrefix_outside hnot_copy]
-      dsimp only [tMid]
-      rw [hbl_succ v]
-      by_cases hkv : kv = v
-      · rw [hkv, Function.update_self, ← hkv]
-        dsimp only [pos]
-        rw [hpos_eq]
-        simp [Nat.add_assoc]
-      · rw [Function.update_of_ne (by omega), hcnt v hv]; simp [hkv]
-    · intro v hv j hj r m
-      have hj_le : j ≤ bucketLen i v := by
-        have hs := hbl_succ v
-        by_cases hkv : kv = v <;> simp only [hkv, ↓reduceIte] at hs <;> omega
-      by_cases hlast : kv = v ∧ j = bucketLen i v
-      · obtain ⟨rfl, hj_eq⟩ := hlast
-        have hfilt_kv : (rows.take (i + 1)).filter (fun r => decide (keyOf r = kv)) =
-            (rows.take i).filter (fun r => decide (keyOf r = kv)) ++ [rows[i]] := by
-          simpa only [↓reduceIte] using hfilt_succ kv
-        have hr_eq : r = rows[i] := by
-          have h1 : r = ((rows.take i).filter (fun r => decide (keyOf r = kv)) ++
-              [rows[i]])[j]'(by rw [← hfilt_kv]; exact hj) := getElem_congr_coll hfilt_kv
-          refine h1.trans ?_
-          rw [List.getElem_append_right (by dsimp only [bucketLen] at hj_eq; omega)]
-          simp [hj_eq, bucketLen]
-        rw [hr_eq, ht']
-        have hpos_j : pos = bucketOff kv + j := by rw [hj_eq]; exact hpos_eq
-        change ArrayCopy.copyPrefix tMid.mem (inBase + stride * i) (outBase + stride * pos) stride
-            (outBase + stride * (bucketOff kv + j) + m.val) = rows[i] m
-        rw [← hpos_j, ArrayCopy.copyPrefix_read m.isLt]
-        dsimp only [tMid]
-        rw [Function.update_of_ne (by dsimp only [k] at hslot_in_le; omega)]
-        exact htri i hi m
-      · have hj_lt : j < bucketLen i v := by
-          by_cases hkv : kv = v
-          · have : j ≠ bucketLen i v := fun he => hlast ⟨hkv, he⟩
-            omega
-          · have hs := hbl_succ v
-            simp only [hkv, ↓reduceIte, Nat.add_zero] at hs
-            omega
-        have hr_pref : r = ((rows.take i).filter (fun r => decide (keyOf r = v)))[j]'hj_lt := by
-          have h1 : r = ((rows.take i).filter (fun r => decide (keyOf r = v)) ++
-              if kv = v then [rows[i]] else [])[j]'(by rw [← hfilt_succ v]; exact hj) :=
-            getElem_congr_coll (hfilt_succ v)
-          exact h1.trans (List.getElem_append_left hj_lt)
-        rw [hr_pref, ht']
-        have hne_slot : bucketOff v + j ≠ pos := by
-          dsimp only [pos]; rw [hpos_eq]
-          rcases Nat.lt_trichotomy v kv with hlt | rfl | hlt
-          · have hm := hbo_mono hlt
-            rw [hbo_succ] at hm
-            have := bucketLen_le i v
-            omega
-          · omega
-          · have hm := hbo_mono hlt
-            rw [hbo_succ] at hm
-            omega
-        have hslot_alloc : (Block.slot outBase stride (bucketOff v + j)).Allocated tMid := by
-          have hidx_k : bucketOff v + j < k := by
-            have hm := hbo_mono hv
-            rw [hbo_succ] at hm
-            have := bucketLen_le i v
-            omega
-          exact Block.slot_allocated_of_lt (by dsimp only [tMid]; rw [htfr]; exact hout_lt) hidx_k
-        have hmod_copy : Memory.Modifies
-            (Set.Ico (Block.slot outBase stride pos).base
-              ((Block.slot outBase stride pos).base + stride))
-            tMid
-            ⟨ArrayCopy.copyPrefix tMid.mem (inBase + stride * i) (outBase + stride * pos) stride,
-              tMid.frontier⟩ := by
-          refine ⟨le_rfl, fun x _ hx => ?_⟩
-          exact ArrayCopy.copyPrefix_outside hx
-        have hkeep := Block.slot_mem_eq_of_modifies_other hslot_alloc hne_slot hmod_copy
-          (outBase + stride * (bucketOff v + j) + m.val)
-          (Block.owns_add m.isLt)
-        dsimp only at hkeep ⊢
-        rw [hkeep]
-        dsimp only [tMid]
-        rw [Function.update_of_ne (by omega)]
-        exact hslice v hv j hj_lt m
-  obtain ⟨hsafe₃, hv₃, hcost₃, hmod₃, _, _, htfr₃, hwt₃, _, _, hslice₃⟩ :=
-    iterate_potential_spec csortScatterStep csortScatterStepSafe w
-      (inBase, stride, keyOff, cntBase, outBase) (2 * stride + 3) k inv₃ (fun _ _ _ => 0) S₃
-      hstep₃ 0 s₂
-      ⟨Nat.zero_le k, rfl, rfl, hwf₂, fun _ _ => rfl,
-        fun v hv => by
-          simp only [bucketLen, List.take_zero, List.filter_nil, List.length_nil, Nat.add_zero]
-          exact hcnt₂ v hv,
-        fun v hv j hj => by simp [bucketLen] at hj⟩
-  refine ⟨hsafe₃, framedTriple_iff_realization.mpr ⟨hv₃, by simpa using hcost₃, hmod₃,
-    htfr₃, hwt₃, ?_⟩⟩
-  have hpref_flat : ∀ b ≤ numKeys,
-      let pref := (List.range b).flatMap fun v => rows.filter (fun r => decide (keyOf r = v))
-      pref.length = bucketOff b ∧
-      ∀ idx (hidx : idx < pref.length) (m : Fin stride),
-        ((Memory.spec 0).clientState s₂
-          (iterate csortScatterStep (inBase, stride, keyOff, cntBase, outBase) k 0)).mem
-            (outBase + stride * idx + m.val) = pref[idx] m := by
-    intro b hb
-    induction b with
-    | zero => exact ⟨hbo_zero.symm, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    | succ b ih =>
-      obtain ⟨hlen_ih, hmem_ih⟩ := ih (Nat.le_of_succ_le hb)
-      let prefB := (List.range b).flatMap fun v => rows.filter (fun r => decide (keyOf r = v))
-      let buckB := rows.filter fun r => decide (keyOf r = b)
-      have hflat : (List.range (b + 1)).flatMap
-          (fun v => rows.filter fun r => decide (keyOf r = v)) = prefB ++ buckB := by
-        rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-      have hlen_succ : (prefB ++ buckB).length = bucketOff (b + 1) := by
-        rw [List.length_append, hlen_ih, hbo_succ]
-      refine ⟨by rw [hflat]; exact hlen_succ, fun idx hidx m => ?_⟩
-      have hidx' : idx < (prefB ++ buckB).length := by rw [← hflat]; exact hidx
-      have hrow_congr : ((List.range (b + 1)).flatMap
-          (fun v => rows.filter fun r => decide (keyOf r = v)))[idx]'hidx =
-          (prefB ++ buckB)[idx]'hidx' := getElem_congr_coll hflat
-      rw [hrow_congr]
-      by_cases hlt : idx < prefB.length
-      · rw [List.getElem_append_left hlt]
-        exact hmem_ih idx hlt m
-      · have hj_lt : idx - prefB.length < buckB.length := by
-          rw [List.length_append] at hidx'; omega
-        have hj_lt' : idx - prefB.length < bucketLen k b := by
-          simpa only [bucketLen, k, List.take_of_length_le le_rfl] using hj_lt
-        have hslice_b := hslice₃ b hb (idx - prefB.length) hj_lt' m
-        have hidx_eq : bucketOff b + (idx - prefB.length) = idx := by
-          dsimp only [prefB] at hlen_ih hlt ⊢
-          rw [← hlen_ih]
-          omega
-        have hbuck_eq : buckB[idx - prefB.length]'hj_lt =
-            ((rows.take k).filter fun r => decide (keyOf r = b))[idx - prefB.length]'hj_lt' :=
-          getElem_congr_coll (by simp [buckB, k, List.take_of_length_le le_rfl])
-        rw [List.getElem_append_right (Nat.le_of_not_lt hlt), hbuck_eq]
-        rw [hidx_eq] at hslice_b
-        exact hslice_b
-  exact (hpref_flat numKeys le_rfl).2
+  let S₃ : Set ℕ := Set.Ico cntBase (outBase + stride * rows.length)
+  -- `bucket i v`: the records of key `v` among the first `i`, placed at `bucketOff v` onwards.
+  let bucket (i v : ℕ) := (rows.take i).filter fun r => decide (keyOf r = v)
+  let bucketOff (v : ℕ) : ℕ :=
+    ∑ u ∈ Finset.range v, (rows.filter fun r => decide (keyOf r = u)).length
+  have hlen_le (i v : ℕ) : (bucket i v).length ≤ (bucket rows.length v).length := by
+    simpa only [bucket, List.take_of_length_le le_rfl] using
+      ((List.take_sublist i rows).filter _).length_le
+  have hgap {u v : ℕ} (huv : u < v) :
+      bucketOff u + (bucket rows.length u).length ≤ bucketOff v := by
+    simpa only [bucket, List.take_of_length_le le_rfl, Finset.sum_range_succ] using
+      Finset.sum_le_sum_of_subset (f := fun u => (rows.filter fun r => decide (keyOf r = u)).length)
+        (Finset.range_mono (show u + 1 ≤ v from huv))
+  have hbo_full : bucketOff numKeys = rows.length := sum_filter_eq_length keyOf numKeys rows hbound
+  refine Memory.FramedTriple.iterate (fun i a t => a = i ∧ t.frontier = s₂.frontier ∧
+      Memory.WellFormed w t ∧ ∀ v < numKeys,
+        t.mem (cntBase + v) = bucketOff v + (bucket i v).length ∧
+        HoldsRecords stride (outBase + stride * bucketOff v) (bucket i v) t.mem)
+    ⟨rfl, rfl, hwf₂, fun v hv => ⟨by simpa [bucket] using hcnt₂ v hv, by
+      simpa only [bucket, List.take_zero, List.filter_nil] using HoldsRecords.nil _ _ _⟩⟩
+    (fun i hi a t ⟨ha, htfr, hwt, hinv⟩ hmod => ?_)
+    fun _ t ⟨_, htfr, hwt, hinv⟩ _ => ⟨htfr, hwt, holdsRecords_flatMap_range _ _ fun v hv => by
+      simpa only [bucket, List.take_of_length_le le_rfl] using (hinv v hv).2⟩
+  subst a
+  have htri : HoldsRecords stride inBase rows t.mem :=
+    hxs₂.congr fun x _ hx => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
+  have hkey_read : t.mem (inBase + stride * i + keyOff) = keyOf rows[i] := htri i hi ⟨keyOff, hkey⟩
+  set kv := keyOf rows[i]
+  have hkv : kv < numKeys := hbound _ (List.getElem_mem hi)
+  have hbucket (v : ℕ) : bucket (i + 1) v = bucket i v ++ if kv = v then [rows[i]] else [] :=
+    filter_take_succ keyOf hi v
+  obtain ⟨hpos, hplaced⟩ := hinv kv hkv
+  set pos := t.mem (cntBase + kv) with hpos_def
+  have hlen_lt : (bucket i kv).length < (bucket rows.length kv).length := by
+    have := hlen_le (i + 1) kv
+    simp only [hbucket, ↓reduceIte, List.length_append, List.length_singleton] at this
+    omega
+  have hpos_lt : pos < rows.length := by have := hgap hkv; omega
+  have hin_slot : stride * i + stride ≤ stride * rows.length := by stride_omega
+  have hout_slot : stride * pos + stride ≤ stride * rows.length := by stride_omega
+  let mid : ℕ → ℕ := Function.update t.mem (cntBase + kv) (pos + 1)
+  have hmid_wf : Memory.WellFormed w ⟨mid, t.frontier⟩ :=
+    hwt.step (o := .write (cntBase + kv) (pos + 1)) ⟨by omega, hfit_cnt.of_le hpos_lt⟩
+  have hstep : Memory.FramedTriple w t
+      (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), i))
+      (2 * stride + 0 + 1 + 1 + 1) S₃ fun res t' => res = i + 1 ∧
+        t' = ⟨ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride,
+          t.frontier⟩ := by
+    dsimp only [csortScatterStep]
+    refine Memory.FramedTriple.read_bind (by omega) ?_
+    rw [hkey_read]
+    refine Memory.FramedTriple.read_bind (by omega) ?_
+    rw [← hpos_def]
+    refine Memory.FramedTriple.write_bind_of_mem (by omega) (hfit_cnt.of_le hpos_lt)
+      (by region_omega) ?_
+    refine Memory.FramedTriple.bind_same (c₂ := 0) (Memory.FramedTriple.frame_mono
+      (Memory.FramedTriple.copy (src := inBase + stride * i) (dst := outBase + stride * pos)
+        (n := stride) (Or.inl (by omega)) (by dsimp only; omega) (by dsimp only; omega)
+        (fun _ _ => hmid_wf.mem_fits _) ?_) (by region_omega))
+    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  refine ⟨?_, (hstep.wellFormed hwt).mono (by omega) fun res t' ⟨⟨hres, ht'⟩, hwt'⟩ => ?_⟩
+  · dsimp only [csortScatterStepSafe]
+    rw [hkey_read, ← hpos_def]
+    exact ⟨by omega, hkey, by omega, hfit_cnt.of_le hpos_lt, by omega, hfit_cnt.of_le hi⟩
+  subst ht'
+  -- The step changes the count of `kv` and the output slot `pos`, and nothing else.
+  have hfar (x : ℕ) (hx : x < outBase + stride * pos ∨ outBase + stride * pos + stride ≤ x)
+      (hne : x ≠ cntBase + kv) :
+      ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride x =
+        t.mem x := by
+    rw [ArrayCopy.copyPrefix_outside (by omega)]
+    exact Function.update_of_ne hne _ _
+  refine ⟨hres, htfr, hwt', fun v hv => ?_⟩
+  obtain ⟨hcv, hrecv⟩ := hinv v hv
+  rw [hbucket v]
+  rcases eq_or_ne v kv with rfl | hvk
+  · simp only [↓reduceIte, List.length_append, List.length_singleton]
+    have hmul : stride * pos = stride * bucketOff kv + stride * (bucket i kv).length := by
+      rw [hpos, Nat.mul_add]
+    refine ⟨?_, HoldsRecords.append_iff.2 ⟨hplaced.congr fun x _ _ => hfar x (by omega) (by omega),
+      HoldsRecords.singleton fun j => ?_⟩⟩
+    · rw [ArrayCopy.copyPrefix_outside (by omega)]
+      exact (Function.update_self ..).trans (by omega)
+    · rw [show outBase + stride * bucketOff kv + stride * (bucket i kv).length + j.val =
+        outBase + stride * pos + j.val by omega, ArrayCopy.copyPrefix_read j.isLt]
+      exact (Function.update_of_ne (by omega) _ _).trans (htri i hi j)
+  · simp only [hvk.symm, ↓reduceIte, List.append_nil]
+    refine ⟨by rw [hfar _ (by omega) (by omega), hcv], hrecv.congr fun x _ _ => ?_⟩
+    refine hfar x ?_ (by omega)
+    rcases Nat.lt_or_gt_of_ne hvk with hlt | hlt
+    · have := Nat.mul_le_mul_left stride (show bucketOff v + (bucket i v).length ≤ pos by
+        have := hlen_le i v; have := hgap hlt; omega)
+      rw [Nat.mul_add] at this; omega
+    · have := Nat.mul_le_mul_left stride (show pos + 1 ≤ bucketOff v by
+        have := hgap hlt; omega)
+      rw [Nat.mul_succ] at this; omega
 
 private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
     {rows : List (Fin stride → ℕ)} {s : Memory.State}
@@ -680,99 +457,41 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
         Memory.WellFormed w s' ∧
         HoldsRecords stride out.base (countingSortPure numKeys keyOf rows) s'.mem := by
   intro keyOf cntBase outBase fEnd s₀ s₁ s₂
-  have hstride_ge : 1 ≤ stride := Nat.succ_le_of_lt (lt_of_le_of_lt (Nat.zero_le _) hkey)
   have hfit_cnt : Fits w rows.length :=
-    hfit.of_le (le_trans (Nat.le_mul_of_pos_left rows.length hstride_ge) (by omega))
-  have hfit_num : Fits w numKeys := hfit.of_le (by omega)
+    hfit.of_le ((Nat.le_mul_of_pos_left _ (by omega : 0 < stride)).trans (by omega))
   have hfit₁ : Fits w (s.frontier + numKeys) := hfit.of_le (by omega)
-  have hwf_a : Memory.WellFormed w ⟨clear s.mem cntBase numKeys, cntBase + numKeys⟩ :=
-    hwf.step (o := .alloc numKeys) hfit₁
   have hwf₀ : Memory.WellFormed w s₀ :=
-    hwf_a.step (o := .allocDirty (stride * rows.length))
-      (by simpa [fEnd, outBase, cntBase] using hfit)
+    (hwf.step (o := .alloc numKeys) hfit₁).step (o := .allocDirty (stride * rows.length)) hfit
   have hxs₀ : HoldsRecords stride inBase rows s₀.mem :=
     hxs.congr fun x _ hhi =>
       clear_of_not_owns (fun howns => by simp only [Block.Owns, cntBase] at howns; omega)
   have hzero₀ : ∀ v < numKeys, s₀.mem (cntBase + v) = 0 :=
     fun v hv => clear_of_owns (Block.owns_add (b := ⟨cntBase, numKeys⟩) hv)
-  obtain ⟨hsafe₁, hft₁⟩ := countingSort_pass1 hwf₀ (by dsimp only [s₀, fEnd, outBase]; omega)
-    (by dsimp only [s₀, fEnd, outBase]; omega) hin hxs₀ hzero₀ hkey hbound hfit_cnt
-  have hft₁' := hft₁
-  rw [framedTriple_iff_realization] at hft₁'
-  obtain ⟨hv₁, hcost₁, hmod₁, hs₁_fr, hwf₁, hcnt₁⟩ := hft₁'
-  have hsum_eq : ∑ v ∈ Finset.range numKeys, s₁.mem (cntBase + v) = rows.length := by
-    rw [Finset.sum_congr rfl fun v hv => hcnt₁ v (Finset.mem_range.mp hv)]
-    exact sum_filter_eq_length keyOf numKeys rows hbound
+  obtain ⟨hsafe₁, hft₁⟩ := countingSort_pass1 hwf₀ (by region_omega) (by region_omega) hin hxs₀
+    hzero₀ hkey hbound hfit_cnt
+  obtain ⟨-, -, hmod₁, hs₁_fr, hwf₁, hcnt₁⟩ := framedTriple_iff_realization.mp hft₁
   have hfit_sum : Fits w (∑ v ∈ Finset.range numKeys, s₁.mem (cntBase + v)) := by
-    rw [hsum_eq]; exact hfit_cnt
-  have hft₂ := prefixSumProg_spec hwf₁ hfit_num
-    (by rw [hs₁_fr]; dsimp only [s₀, fEnd, outBase]; omega) hfit_sum
-  have hft₂' := hft₂
-  rw [framedTriple_iff_realization] at hft₂'
-  obtain ⟨hv₂, hcost₂, hmod₂, _, hs₂_fr, hwf₂, hcnt₂⟩ := hft₂'
+    rwa [Finset.sum_congr rfl fun v hv => hcnt₁ v (Finset.mem_range.mp hv),
+      sum_filter_eq_length keyOf numKeys rows hbound]
+  have hft₂ := prefixSumProg_spec hwf₁ (hfit.of_le (by omega)) (by region_omega) hfit_sum
+  obtain ⟨-, -, hmod₂, -, hs₂_fr, hwf₂, hcnt₂⟩ := framedTriple_iff_realization.mp hft₂
   have hxs₂ : HoldsRecords stride inBase rows s₂.mem :=
-    hxs₀.congr fun x _ hhi =>
-      (hmod₂.mem_eq_of_not_mem (by rw [hs₁_fr]; dsimp only [s₀, fEnd, outBase]; omega)
-        (by intro h; simp only [Set.mem_Ico] at h; omega)).trans
-        (hmod₁.mem_eq_of_not_mem (by dsimp only [s₀, fEnd, outBase]; omega)
-          (by intro h; simp only [Set.mem_Ico] at h; omega))
+    hxs₀.congr fun x _ hhi => (hmod₂.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans
+      (hmod₁.mem_eq_of_not_mem (by region_omega) (by region_omega))
   obtain ⟨hsafe₃, hft₃⟩ := countingSort_pass3 hwf₂ hxs₂ hin le_rfl
     (by rw [hs₂_fr, hs₁_fr]) hkey hbound
     (fun v hv => (hcnt₂ v hv).trans
       (Finset.sum_congr rfl fun u hu => hcnt₁ u (lt_trans (Finset.mem_range.mp hu) hv)))
     hfit_cnt
-  refine ⟨hsafe₁, by rw [hs₁_fr]; dsimp only [s₀, fEnd, outBase]; omega, hfit_sum, hsafe₃, ?_⟩
-  let S : Set ℕ := Set.Ico cntBase fEnd
-  have hsub₁ : Set.Ico cntBase (cntBase + numKeys) ⊆ S := fun x ⟨h1, h2⟩ =>
-    ⟨h1, by dsimp only [fEnd, outBase]; omega⟩
-  have hft_body : Memory.FramedTriple w s
-      (countingSortProg ⟨numKeys, rows.length, stride, keyOff, inBase⟩)
-      (2 * (stride * rows.length) + 6 * rows.length + 3 * numKeys + 2) S
-      fun out s' =>
-        out = ⟨s.frontier + numKeys, stride * rows.length⟩ ∧
-        out.Allocated s' ∧
-        s'.frontier = s.frontier + numKeys + stride * rows.length ∧
-        Memory.WellFormed w s' ∧
-        HoldsRecords stride out.base (countingSortPure numKeys keyOf rows) s'.mem := by
-    have hft_inner : Memory.FramedTriple w s
-        (countingSortProg ⟨numKeys, rows.length, stride, keyOff, inBase⟩)
-        ((3 * rows.length + (2 * numKeys + ((2 * stride + 3) * rows.length + 0))) + 1 +
-          (numKeys + 1))
-        S
-        fun out s' =>
-          out = ⟨s.frontier + numKeys, stride * rows.length⟩ ∧
-          out.Allocated s' ∧
-          s'.frontier = s.frontier + numKeys + stride * rows.length ∧
-          Memory.WellFormed w s' ∧
-          HoldsRecords stride out.base (countingSortPure numKeys keyOf rows) s'.mem := by
-      dsimp only [countingSortProg]
-      refine Memory.FramedTriple.allocBlock_bind hfit₁ ?_
-      refine Memory.FramedTriple.allocBlockDirty_bind
-        (by change Fits w (cntBase + numKeys + stride * rows.length)
-            simpa [Nat.add_assoc] using hfit) ?_
-      have hbody₁ : Memory.FramedTriple w s₀
-          (iterate csortCountStep (inBase, stride, keyOff, cntBase) rows.length 0)
-          (3 * rows.length) S fun _ t => t = s₁ :=
-        framedTriple_iff_realization.mpr ⟨hv₁, hcost₁, hmod₁.mono hsub₁, rfl⟩
-      have hbody₂ : Memory.FramedTriple w s₁
-          (prefixSumProg cntBase numKeys) (2 * numKeys) S fun _ t => t = s₂ :=
-        framedTriple_iff_realization.mpr ⟨hv₂, hcost₂, hmod₂.mono hsub₁, rfl⟩
-      have hbody₃ := hft₃.frame_mono (fun x
-          (hx : x ∈ Set.Ico cntBase (outBase + stride * rows.length)) => (hx : x ∈ S))
-      refine Memory.FramedTriple.bind_same (hbody₁.mono le_rfl fun _ t₁ ht₁ => ?_)
-      subst ht₁
-      refine Memory.FramedTriple.bind_same (hbody₂.mono le_rfl fun _ t₂ ht₂ => ?_)
-      subst ht₂
-      refine Memory.FramedTriple.bind_same
-        (hbody₃.mono le_rfl fun _ t₃ ⟨ht₃_fr, hwt₃, hrows₃⟩ => ?_)
-      have ht₃_end : t₃.frontier = fEnd := by rw [ht₃_fr, hs₂_fr, hs₁_fr]
-      refine Memory.FramedTriple.pure ⟨rfl, ?_, ?_, hwt₃, hrows₃⟩
-      · change outBase + stride * rows.length ≤ t₃.frontier
-        rw [ht₃_end]
-      · rw [ht₃_end]
-    exact Memory.FramedTriple.mono hft_inner (by rw [Nat.add_mul, Nat.mul_assoc]; omega)
-      fun _ _ h => h
-  exact hft_body.frame_empty_of_ge_frontier fun _ ha => ha.1
+  refine ⟨hsafe₁, by region_omega, hfit_sum, hsafe₃,
+    Memory.FramedTriple.frame_empty_of_ge_frontier (S := Set.Ico cntBase fEnd) ?_ fun _ ha => ha.1⟩
+  obtain ⟨-, -, -, hs₃_fr, hwf₃, hrows₃⟩ := framedTriple_iff_realization.mp hft₃
+  rw [hs₂_fr, hs₁_fr] at hs₃_fr
+  have hft₃' := hft₃.mono (c' := 2 * (stride * rows.length) + 3 * rows.length)
+    (by rw [Nat.add_mul, Nat.mul_assoc]) fun _ _ h => h
+  dsimp only [countingSortProg]
+  framed_triple
+  exact ⟨rfl, hs₃_fr.ge, hs₃_fr, hwf₃, hrows₃⟩
 
 /-- Framed specification for `countingSortProg`: stably sorts `rows` by key field `keyOff`
 into a freshly allocated block `out = ⟨s.frontier + numKeys, stride * rows.length⟩`, preserves all

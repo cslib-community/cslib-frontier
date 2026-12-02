@@ -61,12 +61,12 @@ def leakingEncaps (_ : ℕ) (pk : List Bool) : ProbComp (List Bool × List Bool)
 /-- Deterministic decapsulation returning the encapsulation ciphertext directly. -/
 def leakingDecaps (_ : ℕ) (_ ctKem : List Bool) : Option (List Bool) := some ctKem
 
-theorem toyKeyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) toyKeyGen := by
+theorem toyKeyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) toyKeyGen := by
   unfold toyKeyGen
   ppt
 
 theorem leakingEncaps_ppt :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => leakingEncaps p.1 p.2) := by
   unfold leakingEncaps
   ppt
@@ -74,25 +74,25 @@ theorem leakingEncaps_ppt :
 theorem leakingDecaps_polyTime :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => leakingDecaps p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
   unfold leakingDecaps
   fun_prop
 
 /-- A uniform KEM distinguisher testing whether the encapsulated key equals the encapsulation
 ciphertext `ctKem`. -/
 def eqKemDistinguisher : Distinguisher := fun _ challenge =>
-  let rest := dropFrame challenge
-  let k := unframe rest
-  let ctKem := dropFrame rest
+  let rest := dropDelimited challenge
+  let k := undelimit rest
+  let ctKem := dropDelimited rest
   pure (decide (k = ctKem))
 
 theorem eqKemDistinguisher_ppt : IsPPT encBool eqKemDistinguisher := by
   have hk : ComputableInPolyTime
-      (fun challenge : List Bool => unframe (dropFrame challenge)) encBits encBits :=
-    ComputableInPolyTime.unframe.comp ComputableInPolyTime.dropFrame
+      (fun challenge : List Bool => undelimit (dropDelimited challenge)) encBits encBits :=
+    ComputableInPolyTime.undelimit.comp ComputableInPolyTime.dropDelimited
   have hct : ComputableInPolyTime
-      (fun challenge : List Bool => dropFrame (dropFrame challenge)) encBits encBits :=
-    ComputableInPolyTime.dropFrame.comp ComputableInPolyTime.dropFrame
+      (fun challenge : List Bool => dropDelimited (dropDelimited challenge)) encBits encBits :=
+    ComputableInPolyTime.dropDelimited.comp ComputableInPolyTime.dropDelimited
   unfold eqKemDistinguisher
   exact (hk.decide_eq' hct).isPPTOn.preprocess (ComputableInPolyTime.snd encUnary encBits)
 
@@ -101,13 +101,13 @@ theorem eqKemDistinguisher_ppt : IsPPT encBool eqKemDistinguisher := by
 
 -- Canonical pair equality is exactly component equality; reuse the embedding's injectivity.
 example (k₀ k₁ c₀ c₁ : List Bool) :
-    encPair encBits encBits (k₀, c₀) = encPair encBits encBits (k₁, c₁) ↔
+    encProd encBits encBits (k₀, c₀) = encProd encBits encBits (k₁, c₁) ↔
       k₀ = k₁ ∧ c₀ = c₁ := by
-  simp only [(encPair encBits encBits).injective.eq_iff, Prod.mk.injEq]
+  simp only [(encProd encBits encBits).injective.eq_iff, Prod.mk.injEq]
 
 -- Total frame projections alone admit noncanonical aliases, including a nonempty first component.
-example : unframe [true, true] = unframe [true, true, false] ∧
-    dropFrame [true, true] = dropFrame [true, true, false] ∧
+example : undelimit [true, true] = undelimit [true, true, false] ∧
+    dropDelimited [true, true] = dropDelimited [true, true, false] ∧
     ([true, true] : List Bool) ≠ [true, true, false] := by decide
 
 example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some [])
@@ -140,9 +140,9 @@ example :
       fun _ _ ct => if ct.headD false then some [true] else some []
     rawDecaps 0 [] [true] = some [true] ∧
     hybridDecrypt ctSpace rawDecaps (fun _ k _ => some k)
-      0 [] (encPair encBits encBits ([true], [])) = none ∧
+      0 [] (encProd encBits encBits ([true], [])) = none ∧
     hybridDecrypt ctSpace rawDecaps (fun _ k _ => some k)
-      0 [] (encPair encBits encBits ([false], [])) = some [] := by
+      0 [] (encProd encBits encBits ([false], [])) = some [] := by
   decide
 
 example (n : ℕ) (sk ct : List Bool) :
@@ -177,7 +177,7 @@ example (adversary : Adversary) (hadversary : adversary.IsPPT) (bit : Bool) :
     IsPPTOn encUnary encBool (demGame otpEncrypt adversary bit) :=
   isPPTOn_demGame isPPTOn_otpEncrypt hadversary (by fun_prop) (by fun_prop)
 
-example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+example : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => hybridEncrypt leakingEncaps otpEncrypt p.1 p.2.1 p.2.2) :=
   isPPTOn_hybridEncrypt leakingEncaps_ppt isPPTOn_otpEncrypt
 
@@ -185,7 +185,7 @@ example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool =>
       hybridDecrypt (fun _ _ => true) leakingDecaps
         (fun n k ct => some (otpDecrypt n k ct)) p.1 p.2.1 p.2.2)
-    (encPair encUnary (encPair encBits encBits)) (encOption encBool) :=
+    (encProd encUnary (encProd encBits encBits)) (encOption encBool) :=
   computableInPolyTime_hybridDecrypt (ComputableInPolyTime.const true) leakingDecaps_polyTime
     ((ComputableInPolyTime.optionSome encBool).comp computableInPolyTime_otpDecrypt)
 
@@ -209,8 +209,8 @@ example (n : ℕ) (pk sk ct : List Bool) (bit : Bool)
 /-- Concrete round-trip evaluation of `hybridDecrypt` on an encoded `(ctKem, ctDem)` pair. -/
 example (bit : Bool) :
     hybridDecrypt (fun _ _ => true) leakingDecaps (fun n k ct => some (otpDecrypt n k ct)) 4 []
-      (encPair encBits encBits ([true, false], [true ^^ bit])) = some bit := by
-  rw [hybridDecrypt_encPair]
+      (encProd encBits encBits ([true, false], [true ^^ bit])) = some bit := by
+  rw [hybridDecrypt_encProd]
   simp [leakingDecaps, otpDecrypt]
 
 /-- In `kemRealGame`, `eqKemDistinguisher` always outputs `true` on `leakingEncaps`. -/
@@ -218,8 +218,8 @@ theorem eval_kemRealGame_leaking (n : ℕ) :
     ProbComp.eval (kemRealGame toyKeyGen leakingEncaps eqKemDistinguisher n) =
       PMF.pure true := by
   simp only [kemRealGame, kemRealGameWith,
-    toyKeyGen, leakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    toyKeyGen, leakingEncaps, eqKemDistinguisher, encProd_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind,
     decide_true, PMF.bind_const]
 
@@ -229,8 +229,8 @@ theorem eval_kemIdealGame_leaking (n : ℕ) :
     ProbComp.eval (kemIdealGame (fun n => n) toyKeyGen leakingEncaps eqKemDistinguisher n) =
       PMF.pure false := by
   simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith,
-    toyKeyGen, leakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    toyKeyGen, leakingEncaps, eqKemDistinguisher, encProd_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
   trans (BitString.uniformList n).bind (fun _ => PMF.pure false)
   · refine PMF.bind_congr_on_support _ _ _ fun pk hpk => ?_
@@ -266,7 +266,7 @@ def sameLengthLeakingEncaps (_ : ℕ) (pk : List Bool) : ProbComp (List Bool × 
   pure (pk, pk)
 
 theorem sameLengthLeakingEncaps_ppt :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => sameLengthLeakingEncaps p.1 p.2) := by
   unfold sameLengthLeakingEncaps
   ppt
@@ -297,8 +297,8 @@ theorem eval_kemRealGame_sameLengthLeaking (n : ℕ) :
           eqKemDistinguisher n) =
       PMF.pure true := by
   simp only [kemRealGame, kemRealGameWith,
-    toyKeyGen, sameLengthLeakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    toyKeyGen, sameLengthLeakingEncaps, eqKemDistinguisher, encProd_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind,
     decide_true, PMF.bind_const]
 
@@ -309,8 +309,8 @@ theorem eval_kemIdealGame_sameLengthLeaking_true (n : ℕ) :
           eqKemDistinguisher n) true =
       (2 ^ n)⁻¹ := by
   simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith,
-    toyKeyGen, sameLengthLeakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    toyKeyGen, sameLengthLeakingEncaps, eqKemDistinguisher, encProd_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
   rw [PMF.bind_apply]
   calc
@@ -425,14 +425,14 @@ noncomputable def idealEncaps (keyLen : ℕ → ℕ) (n : ℕ) (_ : List Bool) :
 
 theorem idealEncaps_ppt {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => idealEncaps keyLen p.1 p.2) := by
-  have hk : IsPPTOn (encPair encUnary encBits) encBits
+  have hk : IsPPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => BitString.sampleList (keyLen p.1)) :=
     (hkeyLen.comp' (ComputableInPolyTime.fst _ _)).sampleList
   have hret : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => (p.2, ([] : List Bool)))
-      (encPair (encPair encUnary encBits) encBits) (encPair encBits encBits) :=
+      (encProd (encProd encUnary encBits) encBits) (encProd encBits encBits) :=
     (ComputableInPolyTime.snd _ _).prod (ComputableInPolyTime.const [])
   unfold idealEncaps
   exact hk.bind_with hret.isPPTOn
@@ -496,7 +496,7 @@ example : IsPPTOn encUnary encBool
     eqKemDistinguisher_ppt (by fun_prop)
 
 /-- Honest hybrid encryption remains native strict PPT at the doubled key length. -/
-example : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+example : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
     (fun p => hybridEncrypt (idealEncaps (fun n => 2 * n)) (otpKeyWordEncrypt (fun n => 2 * n))
       p.1 p.2.1 p.2.2) :=
   isPPTOn_hybridEncrypt (idealEncaps_ppt (by fun_prop))
@@ -580,7 +580,7 @@ theorem lengthAdversary_isPPT : lengthAdversary.IsPPT where
   choose := (ComputableInPolyTime.const _).isPPTOn
   guess := by
     have hct : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2)
-        (encPair encUnary (encPair encBits encBits)) encBits := by fun_prop
+        (encProd encUnary (encProd encBits encBits)) encBits := by fun_prop
     exact (ComputableInPolyTime.decide_eq' (encB := encBits) hct
       (ComputableInPolyTime.const [false])).isPPTOn
 

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.Vector
-import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
 # Lazy initialization equivalence for parallel SSP packages
@@ -35,14 +34,14 @@ the UC ideal-functionality, execution, or joint-state modules.
 
 ## Proof strategy
 
-`RandomOracle.pi_bind_eq_map_fst_of_complete_eq` equates eager upfront sampling with lazy caching
-over a finite-domain family of `PMF`s. Because each `(M j).init : ProbComp (M j).State` has
-arbitrary state type `(M j).State` rather than a `Finite` instance, we restrict each initializer to
-its finite support subtype `EvalSupport (M j).init` and convert `OracleComp.pi` via
-`Probability.PMF.pi_fin_succ_dep`, separating the once-sampled initial-state cache from the mutable
-per-session execution state. For arbitrary `[DecidableEq SID]`, `allocMachine` assigns each newly
-queried `sid : SID` sequentially to slots `0, ..., b - 1` of `Fin (b + 1)`, reducing homogeneous
-`parFinLazy` to `Fin (b + 1)` before invoking `run_parFinLazy_eq_parFin`.
+`run_parFinLazy_eq_parFin` is a single state simulation
+(`ProbOracleComp.runWith_simulation`): a lazy state corresponds to the eager states obtained by
+sampling a complete table of initial states and overriding it on the initialized sessions. An
+activation of an initialized session commutes with that sampling, and a first touch is absorbed by
+resampling the touched coordinate of the table (`ProbComp.eval_bind_pi_update`), so no finiteness
+of the session state types is needed. For arbitrary `[DecidableEq SID]`, `allocMachine` assigns
+each newly queried `sid : SID` sequentially to slots `0, ..., b - 1` of `Fin (b + 1)`, reducing
+homogeneous `parFinLazy` to `Fin (b + 1)` before invoking `run_parFinLazy_eq_parFin`.
 
 ## Main definitions
 
@@ -164,6 +163,28 @@ theorem touchedSessions_transcript_card_le {SID : Type} [DecidableEq SID]
   ((List.toFinset_card_le _).trans (List.length_filterMap_le _ t)).trans
     (hprog.length_transcript_le oracle hmem)
 
+/-- An activation of `parFinLazy M` on session `sid` takes the current state of `sid`, sampling
+`(M sid).init` on first touch, runs the activation of `M sid` from it, and stores the result. -/
+private theorem parFinLazy_handle_run {SID : Type} [DecidableEq SID] {ιE : Type} {E : ιE → Type}
+    (M : SID → Machine OracleSpec.empty E) (sid : SID) (e : ιE)
+    (s : (sid : SID) → Option (M sid).State) :
+    ((parFinLazy M).handle (sid, e)).run s = (do
+      let st ← (s sid).elim (ProbOracleComp.sample (M sid).init) pure
+      let x ← (M sid).handle e st
+      pure (x.1, Function.update s sid (some x.2))) := by
+  dsimp only [parFinLazy, StateT.run]; cases s sid <;> rfl
+
+/-- An activation of `parFinLazy M` on session `sid` changes only the state of `sid`. -/
+private theorem exists_update_of_mem_support_parFinLazy_handle {SID : Type} [DecidableEq SID]
+    {ιE : Type} {E : ιE → Type} (M : SID → Machine OracleSpec.empty E) (sid : SID) (e : ιE)
+    (s : (sid : SID) → Option (M sid).State) {r : E e} {s₁ : (sid : SID) → Option (M sid).State}
+    (h : (r, s₁) ∈ (Machine.closeEval (((parFinLazy M).handle (sid, e)).run s)).support) :
+    ∃ st', s₁ = Function.update s sid (some st') := by
+  rw [parFinLazy_handle_run] at h
+  obtain ⟨_, _, h⟩ := Machine.mem_support_closeEval_bind.mp h
+  obtain ⟨_, _, h⟩ := Machine.mem_support_closeEval_bind.mp h
+  exact ⟨_, (Prod.ext_iff.mp (Machine.mem_support_closeEval_pure.mp h)).2⟩
+
 /-- Along any supported run of `parFinLazy M` on a program making at most `b` external calls
 (counting private coin samples at cost `0`), at most `b` new sessions become initialized
 (`some`). -/
@@ -195,30 +216,9 @@ theorem mem_support_parFinLazy_touched_card_le {SID : Type} [DecidableEq SID]
       rcases Machine.mem_support_closeEval_bind.mp hmem with ⟨⟨r, s₁⟩, hs₁, hrest⟩
       have hupd : ∀ x, x ∉ insert sid S₀ → s₁ x = none := by
         intro x hx
-        have hxsid : x ≠ sid := fun h => hx (h ▸ Finset.mem_insert_self sid S₀)
-        have hxS₀ : x ∉ S₀ := fun h => hx (Finset.mem_insert_of_mem h)
-        dsimp only [parFinLazy] at s₀ s₁ hs₁
-        have hfinish : ∀ st : (M sid).State,
-            (r, s₁) ∈ (Machine.closeEval
-              (((M sid).handle e).run st >>= fun x =>
-                pure (x.1, Function.update s₀ sid (some x.2)))).support →
-            s₁ x = none := by
-          intro st hst
-          erw [Machine.mem_support_closeEval_bind] at hst
-          rcases hst with ⟨⟨r', st'⟩, _, hst⟩
-          erw [Machine.mem_support_closeEval_pure, Prod.mk.injEq] at hst
-          rcases hst with ⟨_, rfl⟩
-          rw [Function.update_of_ne hxsid]
-          exact hS₀ x hxS₀
-        cases hs0 : s₀ sid with
-        | none =>
-          simp only [hs0, StateT.run] at hs₁
-          erw [Machine.mem_support_closeEval_bind] at hs₁
-          rcases hs₁ with ⟨st, _, hs₁⟩
-          exact hfinish st hs₁
-        | some st =>
-          simp only [hs0, StateT.run, pure_bind] at hs₁
-          exact hfinish st hs₁
+        obtain ⟨_, rfl⟩ := exists_update_of_mem_support_parFinLazy_handle M sid e s₀ hs₁
+        rw [Finset.mem_insert, not_or] at hx
+        exact (Function.update_of_ne hx.1 _ _).trans (hS₀ x hx.2)
       obtain ⟨S, hsub, hcard, hS⟩ := ih r (insert sid S₀) s₁ hupd hrest
       refine ⟨S, (Finset.subset_insert sid S₀).trans hsub, ?_, hS⟩
       have hle : (insert sid S₀).card ≤ S₀.card + 1 := Finset.card_insert_le sid S₀
@@ -241,321 +241,60 @@ theorem mem_support_parFinLazy_init_touched_card_le {SID : Type} [DecidableEq SI
   by_contra hnot
   simp [hnone sid hnot] at hsome
 
-section LazyBridge
-
-open Probability
-
-private theorem support_finite_probComp {α : Type} (p : ProbComp α) : p.support.Finite := by
-  induction p using OracleComp.induction with
-  | pure a => simp [OracleComp.support]
-  | query_bind k cont ih =>
-    rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
-    simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
-
-private def EvalSupport {α : Type} (p : ProbComp α) : Type :=
-  { a : α // a ∈ p.eval.support }
-
-private instance {α : Type} (p : ProbComp α) : Finite (EvalSupport p) :=
-  (ProbComp.support_eval p ▸ support_finite_probComp p).to_subtype
-
-private noncomputable def evalSupportPMF {α : Type} (p : ProbComp α) : PMF (EvalSupport p) :=
-  ⟨fun x => p.eval x.val, by
-    have hind : Set.indicator p.eval.support (fun a => p.eval a) = fun a => p.eval a := by
-      funext a
-      by_cases ha : a ∈ p.eval.support
-      · simp [Set.indicator_of_mem ha]
-      · simp only [Set.indicator_of_notMem ha]
-        rw [PMF.mem_support_iff, not_not] at ha
-        exact ha.symm
-    exact hasSum_subtype_iff_indicator.mpr (hind ▸ p.eval.property)⟩
-
-private theorem evalSupportPMF_map_val {α : Type} (p : ProbComp α) :
-    (evalSupportPMF p).map Subtype.val = p.eval := by
-  ext a
-  erw [PMF.map_apply]
-  by_cases ha : a ∈ p.eval.support
-  · rw [tsum_eq_single ⟨a, ha⟩]
-    · simp only [evalSupportPMF, ↓reduceIte]
-      rfl
-    · exact fun x hx => ite_eq_right fun hval => hx (Subtype.ext hval.symm)
-  · have hzero : p.eval a = 0 := by simpa [PMF.mem_support_iff] using ha
-    simp only [evalSupportPMF]
-    erw [hzero]
-    rw [tsum_eq_zero_iff.mpr]
-    exact fun x => ite_eq_right fun (hval : a = x.val) => ha (hval ▸ x.property)
-
-/-- Variant of `ProbComp.eval_pi` without `[∀ j, Finite (α j)]`: restricts each `p j` to its
-finite support subtype `EvalSupport (p j)` so `Probability.PMF.pi` applies to arbitrary state
-types `α j`. Uses `Probability.PMF.pi_fin_succ_dep` in the step case. -/
-private theorem eval_pi_eq_pi_evalSupportPMF :
-    ∀ {m : ℕ} {α : Fin m → Type} (p : (j : Fin m) → ProbComp (α j)),
-      ProbComp.eval (OracleComp.pi p) =
-        (Probability.PMF.pi fun j => evalSupportPMF (p j)).map (fun t j => (t j).val)
-  | 0, α, p => by
-    ext r
-    have hr : r = fun j => j.elim0 := funext fun j => j.elim0
-    subst hr
-    simp only [OracleComp.pi_zero, ProbComp.eval_pure, PMF.map_apply, Probability.PMF.pi_apply,
-      Fin.prod_univ_zero]
-    rw [tsum_eq_single (fun j => Fin.elim0 j)]
-    · simp only [PMF.pure_apply, ↓reduceIte]
-      split_ifs with h
-      · rfl
-      · exact absurd (funext fun j => j.elim0) h
-    · intro b hb
-      exact absurd (funext fun j => Fin.elim0 j) hb
-  | m + 1, α, p => by
-    rw [Probability.PMF.pi_fin_succ_dep, PMF.map_bind, OracleComp.pi_succ, ProbComp.eval_bind]
-    simp_rw [ProbComp.eval_map, eval_pi_eq_pi_evalSupportPMF (fun j => p j.succ)]
-    rw [← evalSupportPMF_map_val (p 0)]
-    erw [PMF.bind_map]
-    refine congrArg (evalSupportPMF (p 0)).bind (funext fun x₀ => ?_)
-    simp only [Function.comp_def, PMF.map_comp]
-    congr 1 with rest : 1
-    funext j
-    cases j using Fin.cases <;> rfl
-
 /-- Lazy first-touch initialization agrees in distribution with eager `SSP.parFin` initialization
-for any adaptive client `program`, via `RandomOracle.pi_bind_eq_map_fst_of_complete_eq`. -/
+for any adaptive client `program`. A lazy state `s` corresponds to the eager states obtained by
+sampling a full table `t` of initial states and keeping `s j` wherever session `j` is initialized;
+first touches are absorbed by resampling one coordinate of the table
+(`ProbComp.eval_bind_pi_update`). -/
 theorem run_parFinLazy_eq_parFin {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
     (M : Fin m → Machine OracleSpec.empty E) (program : ProbOracleComp (sessionSpec m E) α) :
     ((parFinLazy M).run program).eval = ((parFin M).run program).eval := by
-  let InitSup := fun j : Fin m => EvalSupport (M j).init
-  let initPMF : ∀ j : Fin m, PMF (InitSup j) := fun j => evalSupportPMF (M j).init
-  let StateL := ((j : Fin m) → Option (M j).State) × RandomOracle.Cache InitSup
-  let StateE := ((j : Fin m) → (M j).State) × ((j : Fin m) → InitSup j)
-  let InvL : StateL → Prop := fun s => ∀ j, (s.1 j).isSome ↔ (s.2 j).isSome
-  let oracleL : (q : ℕ ⊕ (Fin m × ιE)) →
-      StateT StateL PMF (probOracleSpec (sessionSpec m E) q)
-    | .inl k, s => (ProbComp.unifFin k).eval.map (·, s)
-    | .inr (j, e), (cur, cache) =>
-      match cur j, cache j with
-      | some st, some _ =>
-          ((Machine.closeProgram (((M j).handle e).run st)).eval).map fun (r, st') =>
-            (r, (Function.update cur j (some st'), cache))
-      | _, _ =>
-          (initPMF j).bind fun x₀ =>
-            ((Machine.closeProgram (((M j).handle e).run x₀.val)).eval).map fun (r, st') =>
-              (r, (Function.update cur j (some st'), Function.update cache j (some x₀)))
-  let oracleE : (q : ℕ ⊕ (Fin m × ιE)) →
-      StateT StateE PMF (probOracleSpec (sessionSpec m E) q)
-    | .inl k, s => (ProbComp.unifFin k).eval.map (·, s)
-    | .inr (j, e), (curE, table) =>
-        ((Machine.closeProgram (((M j).handle e).run (curE j))).eval).map fun (r, st') =>
-          (r, (Function.update curE j st', table))
-  let oracleEClean : (q : ℕ ⊕ (Fin m × ιE)) →
-      StateT ((j : Fin m) → (M j).State) PMF (probOracleSpec (sessionSpec m E) q) :=
-    fun q s => (Machine.closeProgram ((parFin M).handler q s)).eval
-  let oracleLClean : (q : ℕ ⊕ (Fin m × ιE)) →
-      StateT ((j : Fin m) → Option (M j).State) PMF (probOracleSpec (sessionSpec m E) q) :=
-    fun q s => (Machine.closeProgram ((parFinLazy M).handler q s)).eval
-  let relate : StateL → PMF StateE := fun (cur, cache) =>
-    (RandomOracle.complete initPMF cache).map fun table =>
-      (fun j => (cur j).getD (table j).val, table)
-  have hInv : ∀ q (s : StateL), InvL s →
-      ∀ a (s' : StateL), (a, s') ∈ (oracleL q s).support → InvL s' := by
-    rintro (k | ⟨j, e⟩) ⟨cur, cache⟩ hs a ⟨cur', cache'⟩ hmem
-    · simp only [oracleL, PMF.mem_support_map_iff] at hmem
-      obtain ⟨_, _, ⟨⟩⟩ := hmem
-      exact hs
-    · cases hcur : cur j with
-      | some st =>
-        have hcache : (cache j).isSome := (hs j).mp (by simp [hcur])
-        obtain ⟨x₀, hx₀⟩ := Option.isSome_iff_exists.mp hcache
-        simp only [oracleL, hcur, hx₀, PMF.mem_support_map_iff] at hmem
-        obtain ⟨⟨r, st'⟩, _, ⟨⟩⟩ := hmem
-        intro i
-        by_cases hi : i = j
-        · subst hi; simp [hx₀]
-        · simpa [Function.update_of_ne hi] using hs i
-      | none =>
-        have hcache : cache j = none :=
-          Option.not_isSome_iff_eq_none.mp (by simpa [hcur] using hs j)
-        simp only [oracleL, hcur, hcache, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-        obtain ⟨x₀, _, ⟨r, st'⟩, _, ⟨⟩⟩ := hmem
-        intro i
-        by_cases hi : i = j
-        · subst hi; simp
-        · simpa [Function.update_of_ne hi] using hs i
-  have hStep : ∀ q (s : StateL), InvL s →
-      (oracleL q s).bind (fun (a, s') => (relate s').map (a, ·)) =
-        (relate s).bind (oracleE q) := by
-    rintro (k | ⟨j, e⟩) ⟨cur, cache⟩ hs
-    · simp only [oracleL, oracleE, relate, PMF.bind_map, PMF.map_comp, Function.comp_def]
-      simp_rw [← PMF.bind_pure_comp]
+  let fill (s : (j : Fin m) → Option (M j).State) (t : (j : Fin m) → (M j).State) :
+      (j : Fin m) → (M j).State :=
+    fun j => (s j).getD (t j)
+  let relate (s : (j : Fin m) → Option (M j).State) : PMF ((j : Fin m) → (M j).State) :=
+    (ProbComp.eval (OracleComp.pi fun j => (M j).init)).map (fill s)
+  have hfill (s : (j : Fin m) → Option (M j).State) (t : (j : Fin m) → (M j).State) (j : Fin m)
+      (st : (M j).State) :
+      fill (Function.update s j (some st)) t = Function.update (fill s t) j st :=
+    funext fun i => Function.apply_update (fun i (o : Option (M i).State) => o.getD (t i)) s j _ i
+  let eager (q : Fin m × ιE) (t : (j : Fin m) → (M j).State) :
+      PMF (sessionSpec m E q × ((j : Fin m) → (M j).State)) :=
+    (Machine.closeEval ((M q.1).handle q.2 (t q.1))).map fun x => (x.1, Function.update t q.1 x.2)
+  have hStep : ∀ (q : Fin m × ιE) (s : (j : Fin m) → Option (M j).State),
+      (Machine.closeEval (((parFinLazy M).handle q).run s)).bind
+        (fun (a, s') => (relate s').map (a, ·)) = (relate s).bind (eager q) := by
+    rintro ⟨j, e⟩ s
+    simp only [relate, eager, parFinLazy_handle_run, Machine.closeEval_bind,
+      Machine.closeEval_pure, ← PMF.bind_pure_comp, Function.comp_def]
+    simp only [PMF.bind_bind, PMF.pure_bind, hfill]
+    cases hs : s j with
+    | some st =>
+      -- An initialized session: the activation commutes with sampling the table.
+      have hst (t : (j : Fin m) → (M j).State) : fill s t j = st := by simp [fill, hs]
+      simp only [Option.elim_some, Machine.closeEval_pure, PMF.pure_bind, hst]
       exact PMF.bind_comm _ _ _
-    · cases hcur : cur j with
-      | some st =>
-        have hcache : (cache j).isSome := (hs j).mp (by simp [hcur])
-        obtain ⟨x₀, hx₀⟩ := Option.isSome_iff_exists.mp hcache
-        simp only [oracleL, oracleE, relate, hcur, hx₀, Option.getD_some, PMF.bind_map,
-          PMF.map_comp, Function.comp_def]
-        simp_rw [← PMF.bind_pure_comp]
-        rw [PMF.bind_comm]
-        refine congrArg (RandomOracle.complete initPMF cache).bind (funext fun table => ?_)
-        refine congrArg _ (funext fun ⟨r, st'⟩ => ?_)
-        refine congrArg (PMF.pure ·) (Prod.ext rfl (Prod.ext (funext fun i => ?_) rfl))
-        by_cases hi : i = j
-        · subst hi; simp
-        · simp [Function.update_of_ne hi]
-      | none =>
-        have hcache : cache j = none :=
-          Option.not_isSome_iff_eq_none.mp (by simpa [hcur] using hs j)
-        simp only [oracleL, oracleE, relate, hcur, hcache, PMF.bind_bind, PMF.bind_map,
-          PMF.map_comp, Function.comp_def]
-        have hcomm (x₀ : InitSup j) :
-            ((Machine.closeProgram (((M j).handle e).run x₀.val)).eval.bind fun p =>
-              (RandomOracle.complete initPMF (Function.update cache j (some x₀))).map fun table =>
-                (p.1, (fun i => (Function.update cur j (some p.2) i).getD (table i).val, table))) =
-            (RandomOracle.complete initPMF (Function.update cache j (some x₀))).bind fun table =>
-              (Machine.closeProgram (((M j).handle e).run x₀.val)).eval.map fun p =>
-                (p.1, (Function.update (fun i => (cur i).getD (table i).val) j p.2, table)) := by
-          simp_rw [← PMF.bind_pure_comp]
-          rw [PMF.bind_comm]
-          refine congrArg _ (funext fun table => congrArg _ (funext fun ⟨r, st'⟩ => ?_))
-          refine congrArg PMF.pure (Prod.ext rfl (Prod.ext (funext fun i => ?_) rfl))
-          by_cases hi : i = j
-          · subst hi; simp
-          · simp [Function.update_of_ne hi]
-        refine (congrArg (initPMF j).bind (funext fun x₀ => hcomm x₀)).trans ?_
-        have hpair :
-            ((initPMF j).bind fun x₀ =>
-              (RandomOracle.complete initPMF (Function.update cache j (some x₀))).bind fun table =>
-                (Machine.closeProgram (((M j).handle e).run x₀.val)).eval.map fun p =>
-                  (p.1, (Function.update (fun i => (cur i).getD (table i).val) j p.2, table))) =
-            ((initPMF j).bind fun x₀ =>
-              (RandomOracle.complete initPMF (Function.update cache j (some x₀))).map
-                (x₀, ·)).bind fun p =>
-              (Machine.closeProgram (((M j).handle e).run p.1.val)).eval.map fun q =>
-                (q.1, (Function.update (fun i => (cur i).getD (p.2 i).val) j q.2, p.2)) := by
-          simp only [PMF.bind_bind]
-          refine congrArg (initPMF j).bind (funext fun x₀ => ?_)
-          erw [PMF.bind_map]
-          rfl
-        rw [hpair]
-        have hans := RandomOracle.answer_complete initPMF cache j
-        rw [RandomOracle.answer_of_none initPMF cache j hcache] at hans
-        simp only [PMF.monad_bind_eq_bind] at hans
-        erw [PMF.bind_map] at hans
-        simp only [Function.comp_def] at hans
-        rw [hans]
-        erw [PMF.bind_map]
-        refine congrArg (RandomOracle.complete initPMF cache).bind (funext fun table => ?_)
-        simp only [Option.getD_none, Function.comp_def]
-  have hSim := OracleComp.run_interpret_simulation_of_invariant oracleL oracleE relate InvL
-    hInv hStep program (fun _ => none, fun _ => none) (fun _ => by simp)
-  have hComplete :
-      (((OracleComp.interpret oracleL program).run (fun _ => none, fun _ => none)).map
-          (fun x => (x.1, x.2.2))).bind (fun (result, cache') =>
-            (RandomOracle.complete initPMF cache').map (result, ·)) =
-        (RandomOracle.complete initPMF (fun _ => none)).bind fun table =>
-          (((OracleComp.interpret oracleEClean program).run (fun j => (table j).val)).map
-            Prod.fst).map (·, table) := by
-    have hproj := congrArg (PMF.map fun x : α × StateE => (x.1, x.2.2)) hSim
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hproj
-    have hL :
-        (((OracleComp.interpret oracleL program).run (fun _ => none, fun _ => none)).bind
-            fun x => (relate x.2).map fun y => (x.1, y.2)) =
-          (((OracleComp.interpret oracleL program).run (fun _ => none, fun _ => none)).map
-              (fun x => (x.1, x.2.2))).bind fun (result, cache') =>
-            (RandomOracle.complete initPMF cache').map (result, ·) := by
-      rw [PMF.bind_map]
-      refine congrArg _ (funext fun ⟨a, ⟨cur', cache'⟩⟩ => ?_)
-      simp [relate, PMF.map_comp, Function.comp_def]
-    have hEclean : ∀ (table : ∀ j, InitSup j) (curE : ∀ j, (M j).State),
-        ((OracleComp.interpret oracleE program).run (curE, table)).map (fun x => (x.1, x.2.2)) =
-          (((OracleComp.interpret oracleEClean program).run curE).map Prod.fst).map (·, table) := by
-      intro table curE
-      have hmap := OracleComp.run_interpret_map_state oracleE oracleEClean Prod.fst
-        (by
-          rintro (k | ⟨j, e⟩) ⟨curE', t'⟩
-          · simp [oracleE, oracleEClean, parFin, Machine.handler, StateT.lift,
-              Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_map,
-              PMF.map_comp, Function.comp_def]
-          · simp only [oracleE, oracleEClean, parFin, Machine.handler,
-              Machine.closeProgram_map, ProbComp.eval_map, PMF.map_comp]
-            congr 1 with ⟨r, st'⟩ : 1) program (curE, table)
-      have hconst : ∀ x ∈ ((OracleComp.interpret oracleE program).run (curE, table)).support,
-          x.2.2 = table := by
-        intro x hx
-        exact OracleComp.run_interpret_invariant oracleE (fun s => s.2 = table)
-          (by
-            rintro (k | ⟨j, e⟩) ⟨c, t⟩ ht a ⟨c', t'⟩ hmem
-            · simp only [oracleE, PMF.mem_support_map_iff] at hmem
-              obtain ⟨_, _, ⟨⟩⟩ := hmem
-              exact ht
-            · simp only [oracleE, PMF.mem_support_map_iff] at hmem
-              obtain ⟨⟨r, st'⟩, _, ⟨⟩⟩ := hmem
-              exact ht)
-          program (curE, table) rfl x.1 x.2 hx
-      calc
-        ((OracleComp.interpret oracleE program).run (curE, table)).map (fun x => (x.1, x.2.2))
-            = ((OracleComp.interpret oracleE program).run (curE, table)).map
-                (fun x => (x.1, table)) := by
-              refine Probability.PMF.map_congr_on_support _ _ _ fun x hx => ?_
-              rw [hconst x hx]
-        _ = (((OracleComp.interpret oracleE program).run (curE, table)).map
-              (fun (a, s') => (a, s'.1))).map (fun x => (x.1, table)) := by
-              simp [PMF.map_comp, Function.comp_def]
-        _ = _ := by
-              rw [hmap, PMF.map_comp]
-              simp [Function.comp_def]
-    rw [← hL, hproj]
-    simp only [relate, PMF.bind_map, Function.comp_def]
-    refine congrArg _ (funext fun table => ?_)
-    exact hEclean table (fun j => (table j).val)
-  have hPi := RandomOracle.pi_bind_eq_map_fst_of_complete_eq initPMF hComplete
-  have hLazyClean :
-      (((OracleComp.interpret oracleL program).run (fun _ => none, fun _ => none)).map
-          (fun x => (x.1, x.2.2))).map Prod.fst =
-        ((OracleComp.interpret oracleLClean program).run (fun _ => none)).map Prod.fst := by
-    have hmap := OracleComp.run_interpret_map_state_of_invariant oracleL oracleLClean Prod.fst
-      InvL hInv (by
-        rintro (k | ⟨j, e⟩) ⟨cur, cache⟩ hs
-        · simp [oracleL, oracleLClean, parFinLazy, Machine.handler, StateT.lift,
-            Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_map,
-            PMF.map_comp, Function.comp_def]
-        · cases hcur : cur j with
-          | some st =>
-            have hcache : (cache j).isSome := (hs j).mp (by simp [hcur])
-            obtain ⟨x₀, hx₀⟩ := Option.isSome_iff_exists.mp hcache
-            simp only [oracleL, oracleLClean, parFinLazy, Machine.handler, sumHandler, hcur, hx₀,
-              StateT.run, pure_bind, Machine.closeProgram_bind, Machine.closeProgram_pure,
-              ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-              Function.comp_def, ← PMF.bind_pure_comp]
-          | none =>
-            have hcache : cache j = none :=
-              Option.not_isSome_iff_eq_none.mp (by simpa [hcur] using hs j)
-            simp only [oracleL, oracleLClean, parFinLazy, Machine.handler, sumHandler, hcur, hcache,
-              StateT.run, Machine.closeProgram_bind, Machine.closeProgram_sample,
-              Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-            conv_rhs => rw [← evalSupportPMF_map_val (M j).init]
-            erw [PMF.bind_map]
-            simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, ← PMF.bind_pure_comp]
-            rfl)
-      program (fun _ => none, fun _ => none) (fun _ => by simp)
-    have hfst := congrArg (PMF.map Prod.fst) hmap
-    simpa [PMF.map_comp, Function.comp_def] using hfst
-  have hParFin : ((parFin M).run program).eval =
-      (Probability.PMF.pi initPMF).bind fun table =>
-        ((OracleComp.interpret oracleEClean program).run
-          (fun j => (table j).val)).map Prod.fst := by
-    rw [eval_run (parFin M) program]
-    change (ProbComp.eval (OracleComp.pi fun j => (M j).init)).bind _ = _
-    rw [eval_pi_eq_pi_evalSupportPMF]
-    erw [PMF.bind_map]
-    rfl
-  have hParFinLazy : ((parFinLazy M).run program).eval =
-      ((OracleComp.interpret oracleLClean program).run (fun _ => none)).map Prod.fst := by
-    rw [eval_run (parFinLazy M) program]
-    simp only [parFinLazy, ProbComp.eval_pure, PMF.pure_bind, oracleLClean]
-    rfl
-  rw [hParFinLazy, hParFin]
-  simp only [PMF.monad_bind_eq_bind] at hPi
-  rw [hPi]
-  exact hLazyClean.symm
-
-end LazyBridge
+    | none =>
+      -- A first touch: the fresh initial state becomes coordinate `j` of a resampled table.
+      have hupd (t : (j : Fin m) → (M j).State) (x : (M j).State) :
+          fill s (Function.update t j x) = Function.update (fill s t) j ((s j).getD x) :=
+        funext fun i => Function.apply_update (fun i (o : (M i).State) => (s i).getD o) t j x i
+      conv_rhs => rw [← ProbComp.eval_bind_pi_update _ j]
+      simp only [Option.elim_none, Machine.closeEval_sample, PMF.bind_bind, PMF.pure_bind, hupd, hs,
+        Option.getD_none, Function.update_self, Function.update_idem, ← PMF.bind_pure_comp,
+        Function.comp_def]
+      refine congrArg _ (funext fun x => ?_)
+      exact PMF.bind_comm _ _ _
+  have heager : (fun q t => Machine.closeEval (((parFin M).handle q).run t)) = eager :=
+    funext fun _ => funext fun _ => Machine.closeEval_map _ _
+  rw [eval_run_eq_runWith_of_pure_init (parFinLazy M) (fun _ => none) (ProbComp.eval_pure _),
+    eval_run_eq_runWith, heager]
+  have hfst := congrArg (PMF.map Prod.fst)
+    (ProbOracleComp.runWith_simulation _ eager relate hStep program (fun _ => none))
+  simp only [relate, fill, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map,
+    Option.getD_none] at hfst
+  refine Eq.trans ?_ hfst
+  exact (congrArg (PMF.bind _) (funext fun x : α × _ => PMF.map_const _ x.1)).symm
 
 /-! ### Finite first-touch allocator and lazy-vs-eager equivalence -/
 
@@ -718,23 +457,6 @@ private theorem allocInv_insert_fresh {SID : Type} [DecidableEq SID] {ιE : Type
     rw [Function.update_of_ne hne_idx]
     exact hinv.tail_none i hi (by omega)
 
-private theorem parFinLazy_handle_none {I : Type} [DecidableEq I] {ιE : Type} {E : ιE → Type}
-    (M₀ : Machine OracleSpec.empty E) (i : I) (e : ιE) (s : I → Option M₀.State)
-    (hs : s i = none) :
-    ((parFinLazy fun _ : I => M₀).handle (i, e)).run s = (do
-      let st ← ProbOracleComp.sample M₀.init
-      let __x ← M₀.handle e st
-      pure (__x.1, Function.update s i (some __x.2))) := by
-  dsimp only [parFinLazy, StateT.run]; rw [hs]
-
-private theorem parFinLazy_handle_some {I : Type} [DecidableEq I] {ιE : Type} {E : ιE → Type}
-    (M₀ : Machine OracleSpec.empty E) (i : I) (e : ιE) (s : I → Option M₀.State)
-    (st : M₀.State) (hs : s i = some st) :
-    ((parFinLazy fun _ : I => M₀).handle (i, e)).run s = (do
-      let __x ← M₀.handle e st
-      pure (__x.1, Function.update s i (some __x.2))) := by
-  dsimp only [parFinLazy, StateT.run]; rw [hs]; simp only [pure_bind]
-
 private theorem closeEval_runFrom_parFinLazy_eq_alloc {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} (M₀ : Machine OracleSpec.empty E) (m : ℕ) {γ : Type}
     {prog : ProbOracleComp (dynSessionSpec SID E) γ} {b : ℕ}
@@ -777,9 +499,8 @@ private theorem closeEval_runFrom_parFinLazy_eq_alloc {SID : Type} [DecidableEq 
         erw [Machine.runFrom_bind, Machine.runFrom_query]
         erw [map_bind, ← bind_pure_comp]
         rfl
-      have hNoneStep : ∀ (j : Fin (m + 1)) (seen' : List SID),
-          allocSlot m seen sid = (j, seen') →
-          sDyn sid = none → sFin j = none →
+      have hStep : ∀ (j : Fin (m + 1)) (seen' : List SID),
+          allocSlot m seen sid = (j, seen') → sFin j = sDyn sid →
           (∀ st', AllocInv M₀ m seen' (Function.update sDyn sid (some st'))
             (Function.update sFin j (some st'))) →
           seen'.length + n ≤ m →
@@ -789,9 +510,10 @@ private theorem closeEval_runFrom_parFinLazy_eq_alloc {SID : Type} [DecidableEq 
             ((((allocMachine SID m E).comp (parFinLazy fun _ => M₀)).handle (sid, e)).run
               (seen, sFin) >>= fun x =>
                 ((allocMachine SID m E).comp (parFinLazy fun _ => M₀)).runFrom (cont x.1) x.2)) :=
-        fun j seen' halloc hsD hsF hinv' hrem' => by
+        fun j seen' halloc hj hinv' hrem' => by
           erw [hslot j seen' halloc]
-          rw [parFinLazy_handle_none M₀ sid e sDyn hsD, parFinLazy_handle_none M₀ j e sFin hsF]
+          rw [parFinLazy_handle_run, parFinLazy_handle_run]
+          erw [hj]
           conv_lhs => erw [map_bind, bind_assoc, Machine.closeEval_bind]
           conv_rhs => erw [map_bind, bind_map_left, bind_assoc, Machine.closeEval_bind]
           refine congrArg _ (funext fun st => ?_)
@@ -804,35 +526,18 @@ private theorem closeEval_runFrom_parFinLazy_eq_alloc {SID : Type} [DecidableEq 
       | some k =>
         obtain ⟨hk, hget, _⟩ := List.idxOf?_eq_some_iff.mp hfind
         have hklt : k < m + 1 := Nat.lt_of_lt_of_le hk (hinv.len_le.trans (Nat.le_succ m))
-        let j : Fin (m + 1) := ⟨k, hklt⟩
-        have halloc : allocSlot m seen sid = (j, seen) := by
-          simp [allocSlot, hfind, hklt, j]
-        have heq : sFin j = sDyn sid := hget ▸ hinv.agree k hk
-        cases hs : sDyn sid with
-        | none =>
-          exact hNoneStep j seen halloc hs (heq.trans hs)
-            (fun st' => by rw [← hget]; exact allocInv_update_existing hinv hk st') (by omega)
-        | some st =>
-          erw [hslot j seen halloc]
-          rw [parFinLazy_handle_some M₀ sid e sDyn st hs,
-            parFinLazy_handle_some M₀ j e sFin st (heq.trans hs)]
-          conv_lhs => simp only [bind_assoc, pure_bind]; erw [map_bind, Machine.closeEval_bind]
-          conv_rhs =>
-            erw [map_bind, bind_map_left]
-            simp only [bind_assoc, pure_bind]
-            erw [Machine.closeEval_bind]
-          refine congrArg _ (funext fun ⟨r, st'⟩ => ?_)
-          exact ih r seen (Function.update sDyn sid (some st')) (Function.update sFin j (some st'))
-            (by rw [← hget]; exact allocInv_update_existing hinv hk st') (by omega)
+        have halloc : allocSlot m seen sid = (⟨k, hklt⟩, seen) := by simp [allocSlot, hfind, hklt]
+        exact hStep _ seen halloc (hget ▸ hinv.agree k hk)
+          (fun st' => by rw [← hget]; exact allocInv_update_existing hinv hk st') (by omega)
       | none =>
         have hnot : sid ∉ seen := List.idxOf?_eq_none_iff.mp hfind
         have hlt : seen.length < m := by omega
-        let j : Fin (m + 1) := ⟨seen.length, Nat.lt_succ_of_lt hlt⟩
-        have halloc : allocSlot m seen sid = (j, seen ++ [sid]) := by
-          simp [allocSlot, hfind, hlt, j]
-        exact hNoneStep j (seen ++ [sid]) halloc
-          (hinv.unseen_none sid hnot)
-          (hinv.tail_none seen.length (Nat.lt_succ_of_lt hlt) le_rfl)
+        have halloc : allocSlot m seen sid =
+            (⟨seen.length, Nat.lt_succ_of_lt hlt⟩, seen ++ [sid]) := by
+          simp [allocSlot, hfind, hlt]
+        exact hStep _ (seen ++ [sid]) halloc
+          ((hinv.tail_none seen.length (Nat.lt_succ_of_lt hlt) le_rfl).trans
+            (hinv.unseen_none sid hnot).symm)
           (fun st' => allocInv_insert_fresh hinv hnot hlt st') (by simp; omega)
 
 /-- **Lazy-vs-eager finite reindexing equivalence:** running `parFinLazy (fun _ => M₀)` on any

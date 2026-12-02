@@ -57,7 +57,7 @@ and suppose that every language in `P` has P-uniform circuits of size `c (n + 1)
   assumption it has circuits `E p` of size `d (p + 1) ^ k`.
 * For large `p` and `n = (p + 1) ^ (3 * κ)`, the advice built from `E p` makes `dec` compute `C n`
   (`dec_eq_eval`), and is short enough to be written at the start of an input of length `n`
-  (`length_frame_advice_le`). On that input `C n` disagrees with itself.
+  (`length_delimit_advice_le`). On that input `C n` disagrees with itself.
 
 The two languages play different parts, and the proof does not say which of them is the hard one.
 
@@ -126,7 +126,7 @@ private def dec (κ : ℕ) (a : Advice) (x : List Bool) : Bool :=
   evalOutput x go.1 go.2
 
 /-- The advice written at the start of an input. -/
-private def adviceOf (x : List Bool) : Advice := decAdvice.decode (unframe x)
+private def adviceOf (x : List Bool) : Advice := decAdvice.decode (undelimit x)
 
 /-- **The diagonal language**: the inputs that the decoder rejects under their own advice. -/
 private def diag (κ : ℕ) : Language Bool := {x | dec κ (adviceOf x) x = false}
@@ -134,7 +134,7 @@ private def diag (κ : ℕ) : Language Bool := {x | dec κ (adviceOf x) x = fals
 /-! ### Polynomial time -/
 
 private theorem polyTime_adviceOf : ComputableInPolyTime adviceOf encBits encAdvice :=
-  decAdvice.computableInPolyTime.comp ComputableInPolyTime.unframe
+  decAdvice.computableInPolyTime.comp ComputableInPolyTime.undelimit
 
 private theorem polyTime_cap (κ : ℕ) :
     ComputableInPolyTime (fun x : List Bool => cap κ x.length) encBits encUnary := by
@@ -154,18 +154,18 @@ private theorem polyTime_count (κ : ℕ) :
 
 private theorem polyTime_ask :
     ComputableInPolyTime (fun q : List Bool × ℕ => ask (adviceOf q.1) q.2)
-      (encPair encBits encNat) encBool := by
+      (encProd encBits encNat) encBool := by
   have ha : ComputableInPolyTime (fun q : List Bool × ℕ => adviceOf q.1)
-      (encPair encBits encNat) encAdvice :=
+      (encProd encBits encNat) encAdvice :=
     polyTime_adviceOf.comp (ComputableInPolyTime.fst encBits encNat)
   have hp : ComputableInPolyTime (fun q : List Bool × ℕ => (adviceOf q.1).width)
-      (encPair encBits encNat) encUnary := by fun_prop
+      (encProd encBits encNat) encUnary := by fun_prop
   have hi : ComputableInPolyTime (fun q : List Bool × ℕ => q.2)
-      (encPair encBits encNat) encNat := ComputableInPolyTime.snd encBits encNat
+      (encProd encBits encNat) encNat := ComputableInPolyTime.snd encBits encNat
   have hgates : ComputableInPolyTime (fun q : List Bool × ℕ => (adviceOf q.1).gates)
-      (encPair encBits encNat) (encList encGate) := by fun_prop
+      (encProd encBits encNat) (encList encGate) := by fun_prop
   have hout : ComputableInPolyTime (fun q : List Bool × ℕ => (adviceOf q.1).output)
-      (encPair encBits encNat) encNat := by fun_prop
+      (encProd encBits encNat) encNat := by fun_prop
   exact computableInPolyTime_evalOutput (binaryWord_polyTime hp hi) hgates hout
 
 private theorem polyTime_expand (κ : ℕ) :
@@ -178,7 +178,7 @@ private theorem polyTime_dec (κ : ℕ) :
     ComputableInPolyTime (fun x : List Bool => dec κ (adviceOf x) x) encBits encBool := by
   have hgo : ComputableInPolyTime
       (fun x : List Bool => decGatesOutput.decode (expand κ (adviceOf x) x.length))
-      encBits (encPair (encList encGate) encNat) :=
+      encBits (encProd (encList encGate) encNat) :=
     decGatesOutput.computableInPolyTime.comp (polyTime_expand κ)
   have hgates : ComputableInPolyTime
       (fun x : List Bool => (decGatesOutput.decode (expand κ (adviceOf x) x.length)).1)
@@ -335,10 +335,10 @@ private theorem eventually_cap_lt_two_pow (κ : ℕ) : ∀ᶠ p in atTop, cap κ
 
 /-- **Room for the advice.** The framed advice built from a circuit `E` on `p` inputs of size
 `d (p + 1) ^ k` and a length below `2 ^ p` fits in `bigN κ p` bits, for large `p`. -/
-private theorem length_frame_advice_le {p d k κ len : ℕ} (hk : k ≤ κ) (hκ : 1 ≤ κ)
+private theorem length_delimit_advice_le {p d k κ len : ℕ} (hk : k ≤ κ) (hκ : 1 ≤ κ)
     (E : Circuit signature p 1) (hE : E.size ≤ d * (p + 1) ^ k) (hlen : len < 2 ^ p)
     (hp : 9 + 248 * (d + 1) * (d + 3) ≤ p + 1) :
-    (frame (encAdvice (adviceFor len E))).length ≤ bigN κ p := by
+    (delimit (encAdvice (adviceFor len E))).length ≤ bigN κ p := by
   have hw := length_word_le_pow hk hκ E hE
   have hsize : (encNat len).length ≤ p := by
     rw [encNat_apply, Nat.size_eq_bits_len]
@@ -351,7 +351,7 @@ private theorem length_frame_advice_le {p d k κ len : ℕ} (hk : k ≤ κ) (hκ
     unfold bigN
     calc (p + 1) * ((p + 1) ^ κ) ^ 2 = (p + 1) ^ (2 * κ + 1) := by ring
       _ ≤ (p + 1) ^ (3 * κ) := Nat.pow_le_pow_right (by omega) (by omega)
-  rw [length_frame, hlenA]
+  rw [length_delimit, hlenA]
   refine le_trans ?_ hpow
   generalize (p + 1) ^ κ = B at hw hA1 ⊢
   generalize (gatesOutputWord E).length = W at hw ⊢
@@ -407,16 +407,16 @@ theorem exists_mem_P_notMem_PUniformSIZE (k : ℕ) :
     length_word_le_cap hk hκ _ hCsize (by omega)
   have hwlt : (gatesOutputWord (C (bigN (k + 1) p))).length < 2 ^ p := lt_of_le_of_lt hwcap hcapp
   -- The input: the framed advice, padded to length `bigN (k + 1) p`.
-  have hroom := length_frame_advice_le hk hκ (E p) hEsize hwlt (by omega)
+  have hroom := length_delimit_advice_le hk hκ (E p) hEsize hwlt (by omega)
   obtain ⟨x, hx⟩ := exists_ofFn_eq (n := bigN (k + 1) p)
-    (frame (encAdvice (adviceFor (gatesOutputWord (C (bigN (k + 1) p))).length (E p))) ++
+    (delimit (encAdvice (adviceFor (gatesOutputWord (C (bigN (k + 1) p))).length (E p))) ++
       List.replicate (bigN (k + 1) p -
-        (frame (encAdvice (adviceFor (gatesOutputWord (C (bigN (k + 1) p))).length
+        (delimit (encAdvice (adviceFor (gatesOutputWord (C (bigN (k + 1) p))).length
           (E p)))).length) false)
     (by rw [List.length_append, List.length_replicate]; omega)
   have hadv : adviceOf (List.ofFn x) =
       adviceFor (gatesOutputWord (C (bigN (k + 1) p))).length (E p) := by
-    rw [adviceOf, hx, unframe_frame_append, decAdvice.decode_enc]
+    rw [adviceOf, hx, undelimit_delimit_append, decAdvice.decode_enc]
   -- `C` decides the diagonal language at this length, and disagrees with itself.
   have hmem : List.ofFn x ∈ diag (k + 1) ↔
       (C (bigN (k + 1) p)).eval interpretation x 0 = false := by

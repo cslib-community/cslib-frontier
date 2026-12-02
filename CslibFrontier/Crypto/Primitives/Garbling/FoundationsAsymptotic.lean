@@ -135,7 +135,7 @@ strict PPT on `(1^k, φ)`, whose `obv.sim` advantage against `B` is negligible. 
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → ObvSimAdversary Fn σ),
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encObvView) encBool encσ B →
       ∃ S : ℕ → ObvSimulator Λ,
-        IsPPTOn (encPair encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
+        IsPPTOn (encProd encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
         Negligible fun k => obvSimAdvantage G Φ k (S k) (B k)
 
 /-- **Simulation obliviousness with one simulator for every adversary**, with side information
@@ -151,7 +151,7 @@ from `ObvIndSecure` (`Scheme.ObvIndSecure.obvSimSecureUniversal`). -/
 @[expose] def Scheme.ObvSimSecureUniversal (G : Scheme Fn) (Φ : SideInfo Fn Λ)
     (encFn : Fn ↪ List Bool) (encΛ : Λ ↪ List Bool) : Prop :=
   ∃ S : ℕ → ObvSimulator Λ,
-    IsPPTOn (encPair encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
+    IsPPTOn (encProd encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
       ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → ObvSimAdversary Fn σ),
         TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encObvView) encBool encσ B →
           Negligible fun k => obvSimAdvantage G Φ k (S k) (B k)
@@ -180,11 +180,11 @@ parameter. -/
 `(1^k, f)` whenever `G` is efficient. -/
 theorem Scheme.isPPTOn_garble {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) :
-    IsPPTOn (encPair encUnary encFn) encGarbled (fun p : ℕ × Fn => G.garble p.1 p.2) := by
-  have h1 := ComputableInPolyTime.fst (encPair encUnary encFn) encBits
-  have h2 := ComputableInPolyTime.snd (encPair encUnary encFn) encBits
+    IsPPTOn (encProd encUnary encFn) encGarbled (fun p : ℕ × Fn => G.garble p.1 p.2) := by
+  have h1 := ComputableInPolyTime.fst (encProd encUnary encFn) encBits
+  have h2 := ComputableInPolyTime.snd (encProd encUnary encFn) encBits
   have hgb : ComputableInPolyTime (fun p : (ℕ × Fn) × List Bool => G.gb p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encFn) encBits) encGarbled :=
+      (encProd (encProd encUnary encFn) encBits) encGarbled :=
     heff.gb.comp (h1.fst'.prod (h1.snd'.prod h2))
   exact (IsPPTOn.of_seeded heff.coins hgb).congr fun ⟨k, f⟩ => by
     simp only [Scheme.garble, bind_pure_comp]
@@ -195,17 +195,17 @@ post-processing is polynomial-time computable. -/
 private theorem Scheme.isPPTOn_garble_post {V : Type} {encV : V ↪ List Bool} {G : Scheme Fn}
     {encFn : Fn ↪ List Bool} (heff : G.IsEfficient encFn) {post : Scheme.Garbled → List Bool → V}
     (hpost : ComputableInPolyTime (fun p : Scheme.Garbled × List Bool => post p.1 p.2)
-      (encPair encGarbled encBits) encV) :
-    IsPPTOn (encPair encUnary (encQuery Fn encFn)) encV (fun p : ℕ × Query Fn => do
+      (encProd encGarbled encBits) encV) :
+    IsPPTOn (encProd encUnary (encQuery Fn encFn)) encV (fun p : ℕ × Query Fn => do
       let g ← G.garble p.1 p.2.fn
       return post g (G.encode g.encInfo p.2.input)) := by
   have hprep : ComputableInPolyTime (fun p : ℕ × Query Fn => (p.1, p.2.fn))
-      (encPair encUnary (encQuery Fn encFn)) (encPair encUnary encFn) :=
+      (encProd encUnary (encQuery Fn encFn)) (encProd encUnary encFn) :=
     (ComputableInPolyTime.fst encUnary (encQuery Fn encFn)).prod
       (encQuery_fn_polyTime Fn encFn (ComputableInPolyTime.snd encUnary (encQuery Fn encFn)))
   have hgarb := (isPPTOn_garble heff).preprocess hprep
-  have hfst := ComputableInPolyTime.fst (encPair encUnary (encQuery Fn encFn)) encGarbled
-  have hsnd := ComputableInPolyTime.snd (encPair encUnary (encQuery Fn encFn)) encGarbled
+  have hfst := ComputableInPolyTime.fst (encProd encUnary (encQuery Fn encFn)) encGarbled
+  have hsnd := ComputableInPolyTime.snd (encProd encUnary (encQuery Fn encFn)) encGarbled
   have henc := heff.encode.comp
     ((encGarbled_encInfo_polyTime hsnd).prod (encQuery_input_polyTime Fn encFn hfst.snd'))
   exact hgarb.map_pair (hpost.comp (hsnd.prod henc))
@@ -214,7 +214,7 @@ private theorem Scheme.isPPTOn_garble_post {V : Type} {encV : V ↪ List Bool} {
 uniform strict PPT on `(1^k, q)` whenever `G` is efficient. -/
 theorem Scheme.isPPTOn_prvView {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) :
-    IsPPTOn (encPair encUnary (encQuery Fn encFn)) encPrvView
+    IsPPTOn (encProd encUnary (encQuery Fn encFn)) encPrvView
       (fun p : ℕ × Query Fn => G.prvView p.1 p.2) := by
   have hg := ComputableInPolyTime.fst encGarbled encBits
   exact isPPTOn_garble_post heff (post := fun g x => (⟨g.fn, x, g.decInfo⟩ : PrvView))
@@ -225,7 +225,7 @@ theorem Scheme.isPPTOn_prvView {G : Scheme Fn} {encFn : Fn ↪ List Bool}
 is uniform strict PPT on `(1^k, q)` whenever `G` is efficient. -/
 theorem Scheme.isPPTOn_obvView {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) :
-    IsPPTOn (encPair encUnary (encQuery Fn encFn)) encObvView
+    IsPPTOn (encProd encUnary (encQuery Fn encFn)) encObvView
       (fun p : ℕ × Query Fn => G.obvView p.1 p.2) :=
   isPPTOn_garble_post heff (post := fun g x => (⟨g.fn, x⟩ : ObvView))
     (encObvView_mk_polyTime (encGarbled_fn_polyTime (ComputableInPolyTime.fst encGarbled encBits))
@@ -292,9 +292,9 @@ private theorem isPPT_indToSim {V : Type} {encV : V ↪ List Bool} {encFn : Fn �
             let guess ← (A k).guess s.state (if valid s.pair then view else none)
             pure (guess == s.bit) }) where
   choose := by
-    let E₀ := encPair (encPair encUnary encUnit)
-      (encPair (encMessagePair (encQuery Fn encFn)) encσ)
-    let E := encPair E₀ encBool
+    let E₀ := encProd (encProd encUnary encUnit)
+      (encProd (encMessagePair (encQuery Fn encFn)) encσ)
+    let E := encProd E₀ encBool
     have hpair : ComputableInPolyTime
         (fun p : ((ℕ × Unit) × (MessagePair (Query Fn) × σ)) × Bool => p.1.2.1)
         E (encMessagePair (encQuery Fn encFn)) :=
@@ -317,13 +317,13 @@ private theorem isPPT_indToSim {V : Type} {encV : V ↪ List Bool} {encFn : Fn �
     exact (hA.choose.bind_pair ((isPPTOn_uniform_bool E₀).map_pair (hq.prod hstate))).congr
       fun x => by simp only [bind_pure_comp]
   guess := by
-    let E := encPair encUnary (encPair (encIndToSimState Fn σ encFn encσ) (encOption encV))
+    let E := encProd encUnary (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))
     have hk := ComputableInPolyTime.fst encUnary
-      (encPair (encIndToSimState Fn σ encFn encσ) (encOption encV))
+      (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))
     have hs := (ComputableInPolyTime.snd encUnary
-      (encPair (encIndToSimState Fn σ encFn encσ) (encOption encV))).fst'
+      (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))).fst'
     have hview := (ComputableInPolyTime.snd encUnary
-      (encPair (encIndToSimState Fn σ encFn encσ) (encOption encV))).snd'
+      (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))).snd'
     have hst := encIndToSimState_state_polyTime Fn σ encFn encσ hs
     have hcond := hvalid.comp (encIndToSimState_pair_polyTime Fn σ encFn encσ hs)
     have harg := ComputableInPolyTime.ite_decide hcond hview (ComputableInPolyTime.const none)
@@ -364,12 +364,12 @@ theorem isPPTOn_prvSimFromInverter {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     {encΛ : Λ ↪ List Bool} {M : Λ → List Bool → Query Fn}
     (heff : G.IsEfficient encFn)
     (hM : ComputableInPolyTime (fun p : Λ × List Bool => M p.1 p.2)
-      (encPair encΛ encBits) (encQuery Fn encFn)) :
-    IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+      (encProd encΛ encBits) (encQuery Fn encFn)) :
+    IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun (k, y, φ) => prvSimFromInverter G k M y φ) := by
-  have hk := ComputableInPolyTime.fst encUnary (encPair encBits encΛ)
-  have hy := (ComputableInPolyTime.snd encUnary (encPair encBits encΛ)).fst'
-  have hphi := (ComputableInPolyTime.snd encUnary (encPair encBits encΛ)).snd'
+  have hk := ComputableInPolyTime.fst encUnary (encProd encBits encΛ)
+  have hy := (ComputableInPolyTime.snd encUnary (encProd encBits encΛ)).fst'
+  have hphi := (ComputableInPolyTime.snd encUnary (encProd encBits encΛ)).snd'
   have hprep := hk.prod (hM.comp (hphi.prod hy))
   exact (Scheme.isPPTOn_prvView heff).preprocess hprep
 
@@ -380,16 +380,16 @@ theorem isPPT_prvSimToInd {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ 
     {B : ℕ → PrvSimAdversary Fn σ}
     (heff : G.IsEfficient encFn) (hphi : ComputableInPolyTime Φ.phi encFn encΛ)
     (hM : ComputableInPolyTime (fun p : Λ × List Bool => M p.1 p.2)
-      (encPair encΛ encBits) (encQuery Fn encFn))
+      (encProd encΛ encBits) (encQuery Fn encFn))
     (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B) :
     TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encPrvView) encBool
       encσ (fun k => prvSimToInd G Φ M (B k)) where
   choose := by
-    let E := encPair (encPair encUnary encUnit) (encPair (encQuery Fn encFn) encσ)
-    have hq := (ComputableInPolyTime.snd (encPair encUnary encUnit)
-      (encPair (encQuery Fn encFn) encσ)).fst'
-    have hst := (ComputableInPolyTime.snd (encPair encUnary encUnit)
-      (encPair (encQuery Fn encFn) encσ)).snd'
+    let E := encProd (encProd encUnary encUnit) (encProd (encQuery Fn encFn) encσ)
+    have hq := (ComputableInPolyTime.snd (encProd encUnary encUnit)
+      (encProd (encQuery Fn encFn) encσ)).fst'
+    have hst := (ComputableInPolyTime.snd (encProd encUnary encUnit)
+      (encProd (encQuery Fn encFn) encσ)).snd'
     have hfn := encQuery_fn_polyTime Fn encFn hq
     have hx := encQuery_input_polyTime Fn encFn hq
     have hM' := hM.comp ((hphi.comp hfn).prod (heff.ev.comp (hfn.prod hx)))
@@ -412,7 +412,7 @@ polynomial-time `Φ`-inverter `M` is uniform strict PPT on `(1^k, φ)` when `G` 
 theorem isPPTOn_obvSimFromInverter {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     {encΛ : Λ ↪ List Bool} {M : Λ → Fn}
     (heff : G.IsEfficient encFn) (hM : ComputableInPolyTime M encΛ encFn) :
-    IsPPTOn (encPair encUnary encΛ) encObvView
+    IsPPTOn (encProd encUnary encΛ) encObvView
       (fun (k, φ) => obvSimFromInverter G k M φ) := by
   have hprep := (ComputableInPolyTime.fst encUnary encΛ).prod
     ((obvInverterQuery_polyTime heff hM).comp (ComputableInPolyTime.snd encUnary encΛ))
@@ -429,10 +429,10 @@ theorem isPPT_obvSimToInd {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ 
     TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encObvView) encBool
       encσ (fun k => obvSimToInd G Φ M (B k)) where
   choose := by
-    have hq := (ComputableInPolyTime.snd (encPair encUnary encUnit)
-      (encPair (encQuery Fn encFn) encσ)).fst'
-    have hst := (ComputableInPolyTime.snd (encPair encUnary encUnit)
-      (encPair (encQuery Fn encFn) encσ)).snd'
+    have hq := (ComputableInPolyTime.snd (encProd encUnary encUnit)
+      (encProd (encQuery Fn encFn) encσ)).fst'
+    have hst := (ComputableInPolyTime.snd (encProd encUnary encUnit)
+      (encProd (encQuery Fn encFn) encσ)).snd'
     have hfn := encQuery_fn_polyTime Fn encFn hq
     have hinv := (obvInverterQuery_polyTime heff hM).comp (hphi.comp hfn)
     have hpost := (encMessagePair_mk_polyTime hinv hq).prod hst
@@ -471,7 +471,7 @@ theorem Scheme.PrvIndSecure.prvSimSecureUniversal [DecidableEq Λ] {G : Scheme F
     (hphi : ComputableInPolyTime Φ.phi encFn encΛ) {M : Λ → List Bool → Query Fn}
     (hInv : Φ.IsEvInverter G M)
     (hM : ComputableInPolyTime (fun p : Λ × List Bool => M p.1 p.2)
-      (encPair encΛ encBits) (encQuery Fn encFn))
+      (encProd encΛ encBits) (encQuery Fn encFn))
     (hsec : G.PrvIndSecure Φ encFn) : G.PrvSimSecureUniversal Φ encFn encΛ := by
   refine ⟨fun k => prvSimFromInverter G k M, isPPTOn_prvSimFromInverter heff hM,
     fun σ encσ B hB => ?_⟩
@@ -489,7 +489,7 @@ theorem Scheme.PrvIndSecure.prvSimSecure [DecidableEq Λ] {G : Scheme Fn} {Φ : 
     (hphi : ComputableInPolyTime Φ.phi encFn encΛ) {M : Λ → List Bool → Query Fn}
     (hInv : Φ.IsEvInverter G M)
     (hM : ComputableInPolyTime (fun p : Λ × List Bool => M p.1 p.2)
-      (encPair encΛ encBits) (encQuery Fn encFn))
+      (encProd encΛ encBits) (encQuery Fn encFn))
     (hsec : G.PrvIndSecure Φ encFn) : G.PrvSimSecure Φ encFn encΛ :=
   (hsec.prvSimSecureUniversal hCompat heff hphi hInv hM).prvSimSecure
 

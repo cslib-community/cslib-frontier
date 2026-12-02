@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.List.GetD
 
 /-!
@@ -70,6 +71,15 @@ theorem eq_or_eq_reverse_of_edge_eq {G : Graph} {d e : Dart G} (h : d.1 = e.1) :
   rcases e with ⟨j, c⟩
   cases h
   exact (Bool.eq_or_eq_not b c).imp (Prod.ext rfl) (Prod.ext rfl)
+
+/-- If no dart at `v` belongs to a loop, its edge index determines it. -/
+theorem edge_injective_on_vertex {G : Graph} {v : ℕ}
+    (hloop : ∀ d : Dart G, d.vertex = v → d.reverse.vertex ≠ d.vertex) :
+    Function.Injective fun d : {d : Dart G // d.vertex = v} => d.val.1 := by
+  intro a b hab
+  rcases eq_or_eq_reverse_of_edge_eq hab with h | h
+  · exact Subtype.ext h
+  · exact (hloop b.val b.property ((h ▸ a.property).trans b.property.symm)).elim
 
 /-- Join two prescribed outgoing darts at vertices outside `S` using a path in the graph
 induced on `S`. The first dart is traversed forward and the last backward. The listed edges
@@ -156,6 +166,33 @@ theorem exists_of_sameComponent {G : Graph} (d : Dart G) (v : ℕ)
   obtain ⟨e, he, -⟩ := exists_of_adj hw
   exact ⟨e, he⟩
 
+/-- A vertex reachable from `v` and distinct from it lies in the component of some
+neighbor of `v` after deleting `v`. The neighbor is given by an actual indexed dart. -/
+theorem exists_of_reachable_away {G : Graph} {v x : ℕ} (hx : x ≠ v)
+    (h : G.toSimpleGraph.Reachable v x) :
+    ∃ (d : Dart G), d.vertex = v ∧ ∃ hd : d.reverse.vertex ≠ v,
+      (G.toSimpleGraph.induce {u | u ≠ v}).Reachable ⟨d.reverse.vertex, hd⟩ ⟨x, hx⟩ := by
+  obtain ⟨w, hw, hreach⟩ := h.exists_adj_reachable_after_delete hx
+  obtain ⟨d, hd, hend⟩ := exists_of_adj hw
+  have haway : d.reverse.vertex ≠ v := hend.symm ▸ w.property
+  have hstart : (⟨d.reverse.vertex, haway⟩ : {a : ℕ // a ≠ v}) = w :=
+    Subtype.ext hend
+  exact ⟨d, hd, haway, hstart.symm ▸ hreach⟩
+
 end Dart
+
+/-- A map that separates distinct face orbits within every component is injective
+when all declared vertices are connected. -/
+theorem RotationSystem.injective_faceMap_of_preconnected {G : Graph} {r : RotationSystem G}
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (hconn : G.induced.Preconnected)
+    {α : Type*} {f : r.Face → α}
+    (hsep : ∀ d e, RotationCertificate.SameComponent G d.vertex e.vertex →
+      f (Quotient.mk _ d) = f (Quotient.mk _ e) → r.faceNext.SameCycle d e) :
+    Function.Injective f := by
+  intro A B
+  refine Quotient.inductionOn₂ A B fun d e hab => ?_
+  have hd := RotationSystem.vertex_mem hG d
+  have he := RotationSystem.vertex_mem hG e
+  exact Quotient.sound (hsep d e ⟨hd, he, hconn ⟨_, hd⟩ ⟨_, he⟩⟩ hab)
 
 end Cslib.Complexity.Graph

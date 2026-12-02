@@ -960,13 +960,13 @@ theorem DDH.cramerShoupMsgIdealINDCCA2
     {Msg AD : Type} {encMsg : Msg ↪ List Bool} {encAD : AD ↪ List Bool}
     {encodeMsg : F.Desc × Msg → List Bool}
     {encodeAD : F.Desc × AD → List Bool}
-    (hencMsg : ComputableInPolyTime encodeMsg (encPair F.encDesc encMsg) encBits)
-    (hencAD : ComputableInPolyTime encodeAD (encPair F.encDesc encAD) encBits)
+    (hencMsg : ComputableInPolyTime encodeMsg (encProd F.encDesc encMsg) encBits)
+    (hencAD : ComputableInPolyTime encodeAD (encProd F.encDesc encAD) encBits)
     {setup : ℕ → PMF F.Desc}
     {H : F.Desc × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hAD : ∀ p, hasAD = true ∨ encodeAD p = [])
     (hDDH : F.DDH setup)
@@ -1038,8 +1038,8 @@ theorem DDH.cramerShoupADGroupIdealINDCCA2
     {setup : ℕ → PMF F.Desc}
     {H : F.Desc × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH setup)
     (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
@@ -1068,8 +1068,8 @@ theorem DDH.cramerShoupGroupIdealINDCCA2
     {setup : ℕ → PMF F.Desc}
     {H : F.Desc × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH setup)
     (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
@@ -1083,7 +1083,7 @@ theorem DDH.cramerShoupGroupIdealINDCCA2
   fun adversary hA =>
     hDDH.cramerShoupMsgIdealINDCCA2 false (encodeAD := fun _ : F.Desc × Unit => [])
       (ComputableInPolyTime.snd F.encDesc encBits)
-      (.const (encIn := encPair F.encDesc encUnit) [])
+      (.const (encIn := encProd F.encDesc encUnit) [])
       hH hisElem hmem (fun _ => .inr rfl) hCR hm0 hm hinv hdesc adversary.toADUnit hA.toADUnit
 
 /-! ### `Encryption.cca2ADGameOn`, `Encryption.INDCCA2ADOn`, `Encryption.cca2GameOn`, and
@@ -1239,7 +1239,7 @@ private theorem cramerShoupCCA2InnerSK_false_eq
               isElem (d, choice.msg₁)) = true then do
             let b ← F.sampleExp n d
             let ct := F.encodeCramerShoupEncrypt H d
-              (decodeCramerShoupPublicKeyWords (dropFrame pk))
+              (decodeCramerShoupPublicKeyWords (dropDelimited pk))
               (if bit then choice.msg₁ else choice.msg₀)
               (encodeAD (d, choice.ad)) b
             let (guessBit, _) ← (OracleComp.interpret
@@ -1261,7 +1261,8 @@ private theorem cramerShoupCCA2InnerSK_false_eq
   refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
   by_cases h : (isElem (d, choice.msg₀) && isElem (d, choice.msg₁)) = true
   · simp only [pmf_norm, h, ↓reduceIte, Bool.false_eq_true,
-      F.decodeCramerShoupPublicKeyWords_dropFrame_encodeCramerShoupPublicKey, cramerShoupCCA2InnerB]
+      F.decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey,
+        cramerShoupCCA2InnerB]
     refine congrArg _ (funext fun b => ?_)
     rw [F.encodeCramerShoupEncrypt_skNatOfZMod,
       F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d sk]
@@ -1282,8 +1283,8 @@ private theorem exists_length_encDesc_withKeySetup_le {d : ℕ → F.Desc} {keyL
   have p₂ : keyLen n ≤ c₂ * (n + 1) ^ (k₁ + k₂) :=
     Nat.le_trans (by simpa only [encUnary_apply, List.length_replicate] using h₂ n)
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_add_left _ _)))
-  change (encPair F.encDesc encBits p).length ≤ _
-  rw [length_encPair, encBits_apply, (PMF.mem_support_pure_iff _ _).mp hd', hk]
+  change (encProd F.encDesc encBits p).length ≤ _
+  rw [length_encProd, encBits_apply, (PMF.mem_support_pure_iff _ _).mp hd', hk]
   nlinarith [Nat.one_le_pow (k₁ + k₂) (n + 1) (Nat.succ_pos n)]
 
 private theorem order_withKeySetup_ge {d : ℕ → F.Desc} {keyLen : ℕ → ℕ} {m : ℕ → ℕ}
@@ -1384,8 +1385,8 @@ theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {H : F.withKey.Desc × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
@@ -1474,8 +1475,8 @@ theorem DDH.indcca2On_cramerShoup
     {H : F.withKey.Desc × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
@@ -1511,8 +1512,8 @@ theorem DDH.indcca2MultiOn_cramerShoup
     {H : F.withKey.Desc × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))

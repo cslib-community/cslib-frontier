@@ -57,7 +57,7 @@ an out-of-domain nonce, or a repeated nonce sets `ok := false` independently of 
 `NonceCipher.INDCPA` defines asymptotic uniform chosen-plaintext security at `D = Unit` over bit
 words (`List Bool`), adapting `IsOraclePPT encBool` distinguishers through the fixed canonical
 word codec `NonceCipher.unitCPACodec`, which encodes `(pair, (), nonce)` as
-`frame pair.msg₀ ++ frame pair.msg₁ ++ nonce` and encodes optional ciphertext replies via
+`delimit pair.msg₀ ++ delimit pair.msg₁ ++ nonce` and encodes optional ciphertext replies via
 `encOption encBits`. Fixing the codec avoids free codec parameters whose padding could make runtime
 budgets vacuous.
 
@@ -176,18 +176,18 @@ end Typed
 
 /-! ### Canonical word codec and asymptotic CPA security -/
 
-/-- Parse one framed prefix `frame w` from `v`, returning `some (w, u)` when `frame w ++ u = v`
+/-- Parse one framed prefix `delimit w` from `v`, returning `some (w, u)` when `delimit w ++ u = v`
 and `none` when `v` does not begin with a complete frame. -/
 @[expose]
 def decodeFramed (v : List Bool) : Option (List Bool × List Bool) :=
-  let w := unframe v
-  let u := dropFrame v
-  if frame w ++ u == v then some (w, u) else none
+  let w := undelimit v
+  let u := dropDelimited v
+  if delimit w ++ u == v then some (w, u) else none
 
-/-- `decodeFramed` succeeds with `(w, u)` if and only if `frame w ++ u = v`. -/
+/-- `decodeFramed` succeeds with `(w, u)` if and only if `delimit w ++ u = v`. -/
 @[simp]
 theorem decodeFramed_eq_some_iff (v w u : List Bool) :
-    decodeFramed v = some (w, u) ↔ frame w ++ u = v := by
+    decodeFramed v = some (w, u) ↔ delimit w ++ u = v := by
   simp only [decodeFramed, Option.ite_none_right_eq_some, beq_iff_eq]
   refine ⟨?_, ?_⟩
   · rintro ⟨hv, rfl, rfl⟩
@@ -197,15 +197,15 @@ theorem decodeFramed_eq_some_iff (v w u : List Bool) :
 
 /-- Canonical parameter-free word codec for `D = Unit` nonce-based CPA queries:
 encodes `(pair, (), nonce)` on the single word channel as
-`frame pair.msg₀ ++ frame pair.msg₁ ++ nonce`, decodes two framed message prefixes followed by the
-raw `nonce` suffix via `decodeFramed`, and encodes `Option (List Bool)` replies with
+`delimit pair.msg₀ ++ delimit pair.msg₁ ++ nonce`, decodes two framed message prefixes followed by
+the raw `nonce` suffix via `decodeFramed`, and encodes `Option (List Bool)` replies with
 `encOption encBits` (`none ↦ []`, `some ct ↦ true :: ct`). -/
 @[expose]
 def unitCPACodec :
     OracleCodec Unit (MessagePair (List Bool) × Unit × List Bool)
       (fun _ => Option (List Bool)) where
   encodeQuery
-    | (pair, _, nonce) => ((), frame pair.msg₀ ++ frame pair.msg₁ ++ nonce)
+    | (pair, _, nonce) => ((), delimit pair.msg₀ ++ delimit pair.msg₁ ++ nonce)
   decodeQuery request :=
     match decodeFramed request.2 with
     | some (m₀, rest) =>
@@ -231,9 +231,10 @@ def unitCPACodec :
           rw [decodeFramed_eq_some_iff] at h₁ h₂
           simp [← h₁, ← h₂, List.append_assoc]
     · rintro ⟨_, rfl⟩
-      have h₁ : decodeFramed (frame m₀ ++ (frame m₁ ++ nonce)) = some (m₀, frame m₁ ++ nonce) := by
+      have h₁ : decodeFramed (delimit m₀ ++ (delimit m₁ ++ nonce)) =
+        some (m₀, delimit m₁ ++ nonce) := by
         rw [decodeFramed_eq_some_iff]
-      have h₂ : decodeFramed (frame m₁ ++ nonce) = some (m₁, nonce) := by
+      have h₂ : decodeFramed (delimit m₁ ++ nonce) = some (m₁, nonce) := by
         rw [decodeFramed_eq_some_iff]
       simp [List.append_assoc, h₁, h₂]
   encodeReply _ := encOption encBits

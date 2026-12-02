@@ -240,9 +240,9 @@ noncomputable def savedCoinAdversary {k : ℕ} {Control : Type}
   run tape := fun ⟨pk, ct, key⟩ =>
     if (Encryption.encKEMChallenge (pk, List.ofFn key, ct.val)).length ≤ keyC * (n + 1) ^ keyD then
       Decoder.bool.decode <$> machine.runCoins (P.typedQuery keyLen n)
-        (tape.take (c * ((encPair encUnary encBits
+        (tape.take (c * ((encProd encUnary encBits
           (n, Encryption.encKEMChallenge (pk, List.ofFn key, ct.val))).length + 1) ^ d))
-        (encPair encUnary encBits (n, Encryption.encKEMChallenge (pk, List.ofFn key, ct.val)))
+        (encProd encUnary encBits (n, Encryption.encKEMChallenge (pk, List.ofFn key, ct.val)))
     else pure false
 
 /-! ### Represented executions -/
@@ -887,16 +887,16 @@ private noncomputable def challengeWords (P : WordPKE) (keyLen : ℕ → ℕ) (n
 
 private theorem isPPTOn_challengeWords (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsPPTOn encUnary (encPair encBits encUnit) (challengeWords P keyLen) := by
+    IsPPTOn encUnary (encProd encBits encUnit) (challengeWords P keyLen) := by
   -- On `(1ⁿ, pk)`: encrypt a uniform message of length `msgLen n`.
-  have hc : IsPPTOn (encPair encUnary encBits) encBits (fun x : ℕ × List Bool => do
+  have hc : IsPPTOn (encProd encUnary encBits) encBits (fun x : ℕ × List Bool => do
       let m ← BitString.sampleList (P.msgLen x.1)
       P.encrypt x.1 x.2 m) :=
     (hP.msgLen.comp (ComputableInPolyTime.fst _ _)).sampleList.bind_with
       (hP.isPPTOn_encrypt.preprocess
         (prepare := fun y : (ℕ × List Bool) × List Bool => (y.1.1, y.1.2, y.2)) (by fun_prop))
   -- On `((1ⁿ, pk), c)`: draw a uniform key and write the challenge word.
-  have hk : IsPPTOn (encPair (encPair encUnary encBits) encBits) (encPair encBits encUnit)
+  have hk : IsPPTOn (encProd (encProd encUnary encBits) encBits) (encProd encBits encUnit)
       (fun y : (ℕ × List Bool) × List Bool =>
         (fun k => (Encryption.encKEMChallenge (y.1.2, k, y.2), ())) <$>
           BitString.sampleList (keyLen y.1.1)) :=

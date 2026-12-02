@@ -125,8 +125,8 @@ theorem isTotalSearch_sinkOfLineRel {n : α → ℕ} {P S : α × List Bool → 
 theorem sinkOfLineRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     {P S : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits) :
     sinkOfLineRel n P S ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
   exact ⟨⟨p, fun a _ h => h.1 ▸ hp a⟩,
@@ -138,8 +138,8 @@ theorem sinkOfLineRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
 theorem sinkOfLineRel_mem_TFNP {enc : α ↪ List Bool} {n : α → ℕ}
     {P S : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
     (hS_len : PreservesWidth n S) : sinkOfLineRel n P S ∈ TFNP enc :=
   ⟨sinkOfLineRel_mem_FNP hn hP hS, isTotalSearch_sinkOfLineRel hS_len⟩
 
@@ -152,8 +152,8 @@ search-reducible to finding a sink of a uniform polynomial-time directed path fa
 def PPADS (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ (n : α → ℕ) (P S : α × List Bool → List Bool),
     ComputableInPolyTime n enc encUnary ∧
-    ComputableInPolyTime P (encPair enc encBits) encBits ∧
-    ComputableInPolyTime S (encPair enc encBits) encBits ∧
+    ComputableInPolyTime P (encProd enc encBits) encBits ∧
+    ComputableInPolyTime S (encProd enc encBits) encBits ∧
     PreservesWidth n P ∧ PreservesWidth n S ∧
     SearchReducible enc enc R (sinkOfLineRel n P S)}
 
@@ -163,8 +163,8 @@ variable {enc : α ↪ List Bool} {encB : β ↪ List Bool} {R : α → List Boo
 theorem mem_PPADS : R ∈ PPADS enc ↔ R ∈ FNP enc ∧
     ∃ (n : α → ℕ) (P S : α × List Bool → List Bool),
       ComputableInPolyTime n enc encUnary ∧
-      ComputableInPolyTime P (encPair enc encBits) encBits ∧
-      ComputableInPolyTime S (encPair enc encBits) encBits ∧
+      ComputableInPolyTime P (encProd enc encBits) encBits ∧
+      ComputableInPolyTime S (encProd enc encBits) encBits ∧
       PreservesWidth n P ∧ PreservesWidth n S ∧
       SearchReducible enc enc R (sinkOfLineRel n P S) :=
   Iff.rfl
@@ -172,8 +172,8 @@ theorem mem_PPADS : R ∈ PPADS enc ↔ R ∈ FNP enc ∧
 /-- Every uniform polynomial-time sink-of-line family is in `PPADS`. -/
 theorem sinkOfLineRel_mem_PPADS {n : α → ℕ} {P S : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
     (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) : sinkOfLineRel n P S ∈ PPADS enc :=
   mem_PPADS.mpr ⟨sinkOfLineRel_mem_FNP hn hP hS, n, P, S, hn, hP, hS, hP_len, hS_len, .refl _ _⟩
 
@@ -206,7 +206,7 @@ follows active outgoing edges and fixes every other vertex, reduces sink-of-line
 theorem PPADS_subset_PPP : PPADS enc ⊆ PPP enc := by
   intro R hR'
   obtain ⟨hR, n, P, S, hn, hP, hS, -, hS_len, hred⟩ := mem_PPADS.mp hR'
-  have hF : ComputableInPolyTime (ppadToPppMap n P S) (encPair enc encBits) encBits := by
+  have hF : ComputableInPolyTime (ppadToPppMap n P S) (encProd enc encBits) encBits := by
     unfold ppadToPppMap
     fun_prop
   have hlen : PreservesWidth n (ppadToPppMap n P S) := fun a _ => length_ppadToPppMap (hS_len a)

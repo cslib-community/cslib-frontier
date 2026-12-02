@@ -95,12 +95,12 @@ private theorem checkTraversal_polyTime :
         decide (q.1.1.location = tunnel.source) &&
           (decide (q.1.2.location = tunnel.target) &&
             decide (q.1.2.bits = q.1.1.bits.set q.2.2 (!q.1.1.bits.getD q.2.2 false))))
-      (encPair (encPair encState encState) (encPair encDoor encUnary)) encBool := by
+      (encProd (encProd encState encState) (encProd encDoor encUnary)) encBool := by
   have hlist := ComputableInPolyTime.bitsToList.comp
     (by fun_prop : ComputableInPolyTime (fun q : (State × State) × (Door × ℕ) => q.1.1.bits)
-      (encPair (encPair encState encState) (encPair encDoor encUnary)) encBits)
+      (encProd (encProd encState encState) (encProd encDoor encUnary)) encBits)
   have hi : ComputableInPolyTime (fun q : (State × State) × (Door × ℕ) => q.2.2)
-      (encPair (encPair encState encState) (encPair encDoor encUnary)) encUnary := by fun_prop
+      (encProd (encProd encState encState) (encProd encDoor encUnary)) encUnary := by fun_prop
   have hbit := ComputableInPolyTime.listGetDWithInput hlist hi false
   have hraw := ComputableInPolyTime.listToBits.comp
     (ComputableInPolyTime.listSetWithInput encBool hlist hi
@@ -122,8 +122,8 @@ private theorem checkTraversal_polyTime :
   have htest := checkTraversal_polyTime.comp
     (by fun_prop : ComputableInPolyTime
       (fun p : α × (Door × ℕ) => ((s p.1, t p.1), p.2))
-      (encPair input (encPair encDoor encUnary))
-      (encPair (encPair encState encState) (encPair encDoor encUnary)))
+      (encProd input (encProd encDoor encUnary))
+      (encProd (encProd encState encState) (encProd encDoor encUnary)))
   have hany := ComputableInPolyTime.anyWithEncoding htest
     (by fun_prop : ComputableInPolyTime (fun a : α => a) input input)
     ((ComputableInPolyTime.zipIdx encDoor).comp hd)

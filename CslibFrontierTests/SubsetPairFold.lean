@@ -79,18 +79,18 @@ example : ComputableInPolyTime
 
 example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × ℕ => let d := unrankSubsetPair p.1.1 p.1.2 p.2; d.1.zipWith Bool.xor d.2.1)
-    (encPair encParams encNat) encBits := by
+    (encProd encParams encNat) encBits := by
   have hunr : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => unrankSubsetPair p.1.1 p.1.2 p.2)
-      (encPair encParams encNat) encDecodedPair := by fun_prop
+      (encProd encParams encNat) encDecodedPair := by fun_prop
   exact ComputableInPolyTime.bitsZipWithInput Bool.xor
-    ((ComputableInPolyTime.fst encBits (encPair encBits encBool)).comp hunr)
+    ((ComputableInPolyTime.fst encBits (encProd encBits encBool)).comp hunr)
     ((ComputableInPolyTime.fst encBits encBool).comp
-      ((ComputableInPolyTime.snd encBits (encPair encBits encBool)).comp hunr))
+      ((ComputableInPolyTime.snd encBits (encProd encBits encBool)).comp hunr))
 
 -- 7. Concrete `SubsetPairFold.computableInO` and polynomial live-workspace instantiation.
 private noncomputable def parityCallbackCert :
     NativeCertificate (fun p : DecodedPair × Bool => Bool.xor p.1.2.2 p.2)
-      (encPair encDecodedPair encBool) encBool :=
+      (encProd encDecodedPair encBool) encBool :=
   NativeCertificate.ofPolyTime (by unfold encDecodedPair; fun_prop)
 
 example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
@@ -103,9 +103,9 @@ example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
   obtain ⟨ct, dt, hct⟩ := hcb_poly.1.exists_le; obtain ⟨cs, ds, hcs⟩ := hcb_poly.2.exists_le
   let boundIn (p : ℕ × ℕ) : ℕ := 8 * p.1 + 8
   have hlen_in : ∀ (p : ℕ × ℕ) (j : ℕ) (acc : Bool),
-      (encPair encDecodedPair encBool (unrankSubsetPair p.1 p.2 j, acc)).length ≤ boundIn p := by
+      (encProd encDecodedPair encBool (unrankSubsetPair p.1 p.2 j, acc)).length ≤ boundIn p := by
     intro p j acc
-    simp only [encDecodedPair, length_encPair, encBits_apply, length_fst_unrankSubsetPair,
+    simp only [encDecodedPair, length_encProd, encBits_apply, length_fst_unrankSubsetPair,
       length_snd_unrankSubsetPair, encBool_apply, List.length_singleton, boundIn]; omega
   refine ⟨_, _, SubsetPairFold.computableInO cn cq ci parityCallbackCert
     (fun p => ct * (boundIn p + 1) ^ dt) (fun p => cs * (boundIn p + 1) ^ ds) (fun _ => 1)
@@ -116,7 +116,7 @@ example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
     (fun _ _ _ => by simp [encBool_apply]), ?_⟩
   have hp1 : PolyBounded (fun p : ℕ × ℕ => (encParams p).length) Prod.fst :=
     PolyBounded.self.mono fun p => by
-      simp only [encParams, length_encPair, encUnary_apply, List.length_replicate]; omega
+      simp only [encParams, length_encProd, encUnary_apply, List.length_replicate]; omega
   have hboundIn : PolyBounded (fun p : ℕ × ℕ => (encParams p).length) boundIn :=
     ((PolyBounded.const 8).mul hp1).add (.const 8)
   exact SubsetPairFold.polyBounded_space_of_polyBounded cn cq ci

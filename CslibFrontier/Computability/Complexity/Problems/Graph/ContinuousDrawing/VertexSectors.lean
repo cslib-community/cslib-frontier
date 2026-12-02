@@ -47,12 +47,49 @@ theorem eq_contact_of_mem_sphere_of_direction_eq (cuts : D.DiskCuts) (d : G.Dart
   rw [dist_eq_norm, dist_eq_norm] at hd
   exact sub_left_inj.mp (Complex.ext_norm_arg hd (Complex.arg_coe_angle_eq_iff.mp hθ))
 
+/-- An original complement point on a cut circle misses every incident ray. -/
+theorem direction_ne_of_mem_sphere_of_notMem_support (cuts : D.DiskCuts) {v : ℕ} {z : ℂ}
+    (hz : z ∈ Metric.sphere (D.vertex v) (cuts.radius v)) (hfree : z ∉ D.support)
+    (d : G.Dart) (hd : d.vertex = v) : ((z - D.vertex v).arg : Real.Angle) ≠ cuts.direction d := by
+  have hcontact (d : G.Dart) : cuts.contact d ∈ D.support := by
+    obtain ⟨e, side⟩ := d
+    apply cuts.trimmed_subset_support e
+    rw [← cuts.range_trimmedPath]
+    cases side
+    · exact ⟨0, (cuts.trimmedPath e).source⟩
+    · exact ⟨1, (cuts.trimmedPath e).target⟩
+  intro he
+  have hs : z ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) :=
+    by simpa only [hd] using hz
+  exact hfree ((cuts.eq_contact_of_mem_sphere_of_direction_eq d hs
+    (by simpa only [hd] using he)).symm ▸ hcontact d)
+
+/-- Distinct darts at a vertex of an embedding have distinct disk-contact directions. -/
+theorem directions_injective (cuts : D.DiskCuts) (hD : D.IsEmbedding) {a b : G.Dart}
+    (hv : a.vertex = b.vertex) (hθ : cuts.direction a = cuts.direction b) : a = b := by
+  have hs : cuts.contact a ∈ Metric.sphere (D.vertex b.vertex) (cuts.radius b.vertex) :=
+    hv ▸ cuts.contact_mem_sphere a
+  have hdir : ((cuts.contact a - D.vertex b.vertex).arg : Real.Angle) = cuts.direction b := by
+    simpa only [← hv, direction] using hθ
+  exact cuts.contact_injective hD (cuts.eq_contact_of_mem_sphere_of_direction_eq b hs hdir)
+
 /-- An angle lies in the open sector immediately clockwise of the given dart.
 At a leaf the sector consists of every direction other than the outgoing ray. -/
 @[expose] def InVertexSector (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
     (θ : Real.Angle) : Prop :=
   if r.rotate d = d then θ ≠ cuts.direction d
   else sbtw (cuts.direction (r.rotate d)) θ (cuts.direction d)
+
+/-- A path from the vertex of a dart enters a component of the complement through the
+dart's sector at its last contact with the vertex circle. -/
+@[expose] def AccessesFace (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
+    (face : Set ℂ) : Prop :=
+  ∃ (x : ℂ) (p : Path (D.vertex d.vertex) x),
+    (∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) ∧
+    (∃ t : unitInterval, p t ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) ∧
+      (∀ u : unitInterval, t < u → cuts.radius d.vertex < dist (p u) (D.vertex d.vertex)) ∧
+      cuts.InVertexSector r d ((p t - D.vertex d.vertex).arg : Real.Angle)) ∧
+    face = connectedComponentIn D.supportᶜ x
 
 /-- Every direction away from the incident rays belongs to exactly one
 open sector at a vertex with an outgoing dart. -/
@@ -77,15 +114,7 @@ theorem existsUnique_vertexSector (cuts : D.DiskCuts)
     intro d e he
     have ha : cuts.direction d.val = cuts.direction e.val :=
       (hLangle d).symm.trans ((congrArg (fun s : ℝ => (s : Real.Angle)) he).trans (hLangle e))
-    have hv : d.val.vertex = e.val.vertex := d.property.trans e.property.symm
-    have hs : cuts.contact d.val ∈ Metric.sphere (D.vertex e.val.vertex)
-        (cuts.radius e.val.vertex) := by
-      simpa only [d.property, e.property] using cuts.contact_mem_sphere d.val
-    have hdir : ((cuts.contact d.val - D.vertex e.val.vertex).arg : Real.Angle) =
-        cuts.direction e.val := by
-      simpa only [direction, ← hv] using ha
-    exact Subtype.ext (cuts.contact_injective hD
-      (cuts.eq_contact_of_mem_sphere_of_direction_eq e.val hs hdir))
+    exact Subtype.ext (cuts.directions_injective hD (d.property.trans e.property.symm) ha)
   have hV : (Finset.univ : Finset V).Nonempty := ⟨⟨a, rfl⟩, Finset.mem_univ _⟩
   obtain ⟨lo, _, hlo⟩ := Finset.exists_min_image Finset.univ L hV
   obtain ⟨hi, _, hhi⟩ := Finset.exists_max_image Finset.univ L hV
@@ -143,6 +172,55 @@ theorem existsUnique_vertexSector (cuts : D.DiskCuts)
         (Ne.symm hfixed)).1 rfl lo.val (lo.property.trans hd.1.symm) (fun h => hne h.symm) hne'
           hinter)
 
+/-- An incoming and outgoing dart form a counterclockwise facial turn when
+they share their turn vertex and the gap from the reversed incoming ray to
+the outgoing ray contains no other incident ray. At a leaf the walk reverses
+the incoming dart and the gap makes a full turn. -/
+@[expose] def IsCounterclockwiseTurn (cuts : D.DiskCuts) (a b : G.Dart) : Prop :=
+  a.reverse.vertex = b.vertex ∧
+    if a.reverse = b then ∀ c : G.Dart, c.vertex = b.vertex → c = b
+    else ∀ c : G.Dart, c.vertex = b.vertex →
+      ¬ sbtw (cuts.direction a.reverse) (cuts.direction c) (cuts.direction b)
+
+/-- The face successor is exactly the geometric counterclockwise turn. -/
+theorem faceNext_eq_iff_counterclockwiseTurn (cuts : D.DiskCuts)
+    {r : RotationSystem G} (hR : cuts.ClockwiseOrder r) (a b : G.Dart) :
+    r.faceNext a = b ↔ cuts.IsCounterclockwiseTurn a b := by
+  have hstep : r.faceNext a = b ↔ r.rotate b = a.reverse := by
+    change r.rotate.symm a.reverse = b ↔ r.rotate b = a.reverse
+    exact r.rotate.symm_apply_eq.trans eq_comm
+  rw [hstep, IsCounterclockwiseTurn]
+  by_cases hleaf : a.reverse = b
+  · rw [ite_eq_left hleaf]
+    constructor
+    · intro hrot
+      have hfixed := hrot.trans hleaf
+      exact ⟨congrArg Dart.vertex hleaf, fun c hc =>
+        (((r.sameCycle_iff b c).2 hc.symm).eq_of_left hfixed).symm⟩
+    · rintro ⟨_, hall⟩
+      exact (hall (r.rotate b) (r.vertex_rotate b)).trans hleaf.symm
+  · rw [ite_eq_right hleaf]
+    have hgap (hvertex : a.reverse.vertex = b.vertex) :
+        r.rotate b = a.reverse ↔ ∀ c : G.Dart, c.vertex = b.vertex →
+          ¬ sbtw (cuts.direction a.reverse) (cuts.direction c) (cuts.direction b) := by
+      have hstep' := r.rotate_eq_iff_no_intermediate b a.reverse hvertex.symm (Ne.symm hleaf)
+      have hbetween (c : G.Dart) (hc : c.vertex = b.vertex)
+          (hcb : c ≠ b) (hca : c ≠ a.reverse) :=
+        hR b c a.reverse hc.symm (hc.trans hvertex.symm) hcb.symm hca (Ne.symm hleaf)
+      constructor
+      · intro hrot c hc hangle
+        have hcb : c ≠ b := fun he => sbtw_irrefl_right (he ▸ hangle)
+        have hca : c ≠ a.reverse := fun he => sbtw_irrefl_left (he ▸ hangle)
+        exact hstep'.1 hrot c hc hcb hca ((hbetween c hc hcb hca).1 hangle)
+      · intro hangle
+        exact hstep'.2 fun c hc hcb hca hm => hangle c hc ((hbetween c hc hcb hca).2 hm)
+    constructor
+    · intro hrot
+      have hv := (congrArg Dart.vertex hrot).symm.trans (r.vertex_rotate b)
+      exact ⟨hv, (hgap hv).mp hrot⟩
+    · rintro ⟨hv, h⟩
+      exact (hgap hv).mpr h
+
 /-- The oriented face successor crosses the empty angular gap from the reversed
 incoming ray to the outgoing ray. A turn at a leaf has one ray and a full turn
 of complement directions. -/
@@ -156,35 +234,33 @@ theorem faceNext_eq_and_inVertexSector_iff (cuts : D.DiskCuts)
         sbtw (cuts.direction a.reverse) θ (cuts.direction b) ∧
           ∀ c : G.Dart, c.vertex = b.vertex →
             ¬ sbtw (cuts.direction a.reverse) (cuts.direction c) (cuts.direction b) := by
-  have hstep : r.faceNext a = b ↔ r.rotate b = a.reverse := by
-    change r.rotate.symm a.reverse = b ↔ r.rotate b = a.reverse
-    exact r.rotate.symm_apply_eq.trans eq_comm
-  rw [hstep]
+  have hturn := cuts.faceNext_eq_iff_counterclockwiseTurn hR a b
+  have hsector (h : r.faceNext a = b) :
+      cuts.InVertexSector r b θ ↔
+        if a.reverse = b then θ ≠ cuts.direction b
+        else sbtw (cuts.direction a.reverse) θ (cuts.direction b) := by
+    have hrot : r.rotate b = a.reverse := by
+      have hh : r.rotate.symm a.reverse = b := h
+      exact (r.rotate.symm_apply_eq.mp hh).symm
+    rw [InVertexSector, hrot]
   by_cases hleaf : a.reverse = b
   · rw [ite_eq_left hleaf]
     constructor
-    · rintro ⟨hrot, hsector⟩
-      have hfixed := hrot.trans hleaf
-      rw [InVertexSector, ite_eq_left hfixed] at hsector
-      exact ⟨fun c hc => (((r.sameCycle_iff b c).2 hc.symm).eq_of_left hfixed).symm, hsector⟩
-    · rintro ⟨hall, hangle⟩
-      have hfixed := hall (r.rotate b) (r.vertex_rotate b)
-      exact ⟨hfixed.trans hleaf.symm, by rwa [InVertexSector, ite_eq_left hfixed]⟩
+    · rintro ⟨h, hs⟩
+      have hgap := (hturn.mp h).2
+      rw [ite_eq_left hleaf] at hgap
+      exact ⟨hgap, by simpa only [ite_eq_left hleaf] using (hsector h).mp hs⟩
+    · rintro ⟨hgap, hs⟩
+      have h := hturn.mpr ⟨hvertex, by rwa [ite_eq_left hleaf]⟩
+      exact ⟨h, (hsector h).mpr (by rwa [ite_eq_left hleaf])⟩
   · rw [ite_eq_right hleaf]
-    have hstep' := r.rotate_eq_iff_no_intermediate b a.reverse hvertex.symm (Ne.symm hleaf)
-    have hbetween (c : G.Dart) (hc : c.vertex = b.vertex) (hcb : c ≠ b) (hca : c ≠ a.reverse) :=
-      hR b c a.reverse hc.symm (hc.trans hvertex.symm) hcb.symm hca (Ne.symm hleaf)
     constructor
-    · rintro ⟨hrot, hsector⟩
-      have hmove : r.rotate b ≠ b := fun he => hleaf (hrot.symm.trans he)
-      rw [InVertexSector, ite_eq_right hmove, hrot] at hsector
-      refine ⟨hsector, fun c hc hangle => ?_⟩
-      have hcb : c ≠ b := fun he => sbtw_irrefl_right (he ▸ hangle)
-      have hca : c ≠ a.reverse := fun he => sbtw_irrefl_left (he ▸ hangle)
-      exact hstep'.1 hrot c hc hcb hca ((hbetween c hc hcb hca).1 hangle)
-    · rintro ⟨hangle, hgap⟩
-      have hrot := hstep'.2 fun c hc hcb hca hm => hgap c hc ((hbetween c hc hcb hca).2 hm)
-      have hmove : r.rotate b ≠ b := fun he => hleaf (hrot.symm.trans he)
-      exact ⟨hrot, by rwa [InVertexSector, ite_eq_right hmove, hrot]⟩
+    · rintro ⟨h, hs⟩
+      have hgap := (hturn.mp h).2
+      rw [ite_eq_right hleaf] at hgap
+      exact ⟨by simpa only [ite_eq_right hleaf] using (hsector h).mp hs, hgap⟩
+    · rintro ⟨hs, hgap⟩
+      have h := hturn.mpr ⟨hvertex, by rwa [ite_eq_right hleaf]⟩
+      exact ⟨h, (hsector h).mpr (by rwa [ite_eq_right hleaf])⟩
 
 end Cslib.Complexity.Graph.ContinuousDrawing.DiskCuts

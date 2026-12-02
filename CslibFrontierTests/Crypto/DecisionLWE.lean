@@ -31,7 +31,7 @@ example : publicMatrix toyA toyS toyE = !![3, 3; 1, 1] := by decide
 -- Encoded words are unchanged: a distinguisher machine reads the framed unary security parameter
 -- followed by the binary word of `[b | A]`, which is what `realEnsemble` samples.
 example (n m w : ℕ → ℕ) (x : Input n m w) :
-    encInput n m w x = encPair encUnary encBits
+    encInput n m w x = encProd encUnary encBits
       (x.secParam, Matrix.toBinary (augmentedMatrix x.matrix x.target)) := rfl
 
 -- A distinguisher that ignores its input has no advantage in the fixed-instance experiments.

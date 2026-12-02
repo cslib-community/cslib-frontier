@@ -108,7 +108,7 @@ private theorem computableInPolyTime_names (budget : ℕ) :
 @[local fun_prop]
 private theorem computableInPolyTime_compactVertex :
     ComputableInPolyTime (fun p : List ℕ × Vertex ℕ => p.2.map (fun e => p.1.idxOf e))
-      (encPair (encList encUnary) (encVertex encUnary)) (encVertex encNat) := by
+      (encProd (encList encUnary) (encVertex encUnary)) (encVertex encNat) := by
   apply Vertex.computableInPolyTime_mapWithInput (by fun_prop)
   simpa only [Function.comp_def] using ComputableInPolyTime.unary_to_binary.comp
     (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))

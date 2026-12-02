@@ -325,20 +325,20 @@ private theorem computableInPolyTime_guardKSAT (k : ℕ) :
 
 private theorem computableInPolyTime_firstUnsatClauseBits :
     ComputableInPolyTime (fun p : CNF ℕ × List Bool => firstUnsatClauseBits p.1 p.2)
-      (encPair (encCNFOver encUnary) encBits) (encClause encUnary) := by
+      (encProd (encCNFOver encUnary) encBits) (encClause encUnary) := by
   unfold firstUnsatClauseBits bitsAssign
   fun_prop
 
 private theorem computableInPolyTime_flipBitAt :
     ComputableInPolyTime (fun p : List Bool × ℕ => flipBitAt p.1 p.2)
-      (encPair encBits encUnary) encBits := by
+      (encProd encBits encUnary) encBits := by
   unfold flipBitAt
   exact ComputableInPolyTime.listToBits.comp (by fun_prop)
 
 private theorem isPPTOn_walkStepBits :
-    IsPPTOn (encPair (encPair (encCNFOver encUnary) encUnary) encBits) encBits
+    IsPPTOn (encProd (encProd (encCNFOver encUnary) encUnary) encBits) encBits
       (fun p : (CNF ℕ × ℕ) × List Bool => walkStepBits p.1.1 p.1.2 p.2) := by
-  let InEnc := encPair (encPair (encCNFOver encUnary) encUnary) encBits
+  let InEnc := encProd (encProd (encCNFOver encUnary) encUnary) encBits
   have hc : ComputableInPolyTime
       (fun p : (CNF ℕ × ℕ) × List Bool => firstUnsatClauseBits p.1.1 p.2)
       InEnc (encClause encUnary) :=
@@ -347,7 +347,7 @@ private theorem isPPTOn_walkStepBits :
         (ComputableInPolyTime.snd _ _))
   have hempty : ComputableInPolyTime
       (fun p : (CNF ℕ × ℕ) × List Bool => (firstUnsatClauseBits p.1.1 p.2).isEmpty)
-      InEnc encBool := (ComputableInPolyTime.listIsEmpty' (encPair encUnary encBool)).comp hc
+      InEnc encBool := (ComputableInPolyTime.listIsEmpty' (encProd encUnary encBool)).comp hc
   have hw : ComputableInPolyTime (fun p : (CNF ℕ × ℕ) × List Bool => p.1.2) InEnc encUnary := by
     fun_prop
   have hclen_unary : ComputableInPolyTime
@@ -361,7 +361,7 @@ private theorem isPPTOn_walkStepBits :
       (fun q : ((CNF ℕ × ℕ) × List Bool) × ℕ =>
         let c := firstUnsatClauseBits q.1.1.1 q.1.2
         flipBitAt q.1.2 (c.getD (min c.length q.2) (0, false)).1)
-      (encPair InEnc encNat) encBits := by
+      (encProd InEnc encNat) encBits := by
     have hv := (ComputableInPolyTime.fst encUnary encBool).comp
       (ComputableInPolyTime.listGetDWithInput (hc.comp (ComputableInPolyTime.fst _ _))
         (ComputableInPolyTime.binary_min_unary'
@@ -386,14 +386,14 @@ private theorem length_eq_of_mem_support_walkStepBits {ψ : CNF ℕ} {w : ℕ} {
 
 private theorem isPPTOn_iterateBitsOfStep {P : Type} (encP : P ↪ List Bool)
     {stepFn : P → List Bool → ProbComp (List Bool)}
-    (hstepFn : IsPPTOn (encPair encP encBits) encBits (fun q => stepFn q.1 q.2))
+    (hstepFn : IsPPTOn (encProd encP encBits) encBits (fun q => stepFn q.1 q.2))
     (hlen_eq : ∀ p bits next, next ∈ (ProbComp.eval (stepFn p bits)).support →
       next.length = bits.length) :
-    IsPPTOn (encPair (encPair encP encUnary) encBits) encBits
+    IsPPTOn (encProd (encProd encP encUnary) encBits) encBits
       (fun x : (P × ℕ) × List Bool => OracleComp.iterate x.1.2 (stepFn x.1.1) x.2) := by
-  let encIn := encPair (encPair encP encUnary) encBits
+  let encIn := encProd (encProd encP encUnary) encBits
   have hparam : ComputableInPolyTime (fun q : ((P × ℕ) × List Bool) × List Bool => (q.1.1.1, q.2))
-      (encPair encIn encBits) (encPair encP encBits) := by
+      (encProd encIn encBits) (encProd encP encBits) := by
     fun_prop
   exact (IsPPTOn.iterateWith_spec
     (input := encIn) (stateEncoding := encBits)
@@ -405,14 +405,14 @@ private theorem isPPTOn_iterateBitsOfStep {P : Type} (encP : P ↪ List Bool)
     (size := fun x => (encIn x).length) PolyBounded.self
     (fun x _ bits _ hlen => by
       change bits.length ≤ (encIn x).length
-      rw [hlen, length_encPair]; exact Nat.le_add_left _ _)).1
+      rw [hlen, length_encProd]; exact Nat.le_add_left _ _)).1
 
 private theorem isPPTOn_walkLoopPair (k : ℕ) :
-    IsPPTOn (encPair encCNF encBits) encBits
+    IsPPTOn (encProd encCNF encBits) encBits
       (fun p : CNF ℕ × List Bool =>
         OracleComp.iterate (3 * p.1.numVars)
           (walkStepBits p.1.denseRelabel (2 * p.1.numVars + k + 3)) p.2) := by
-  have hgen := isPPTOn_iterateBitsOfStep (encPair (encCNFOver encUnary) encUnary)
+  have hgen := isPPTOn_iterateBitsOfStep (encProd (encCNFOver encUnary) encUnary)
     (stepFn := fun pw : CNF ℕ × ℕ => walkStepBits pw.1 pw.2)
     isPPTOn_walkStepBits (fun _ _ _ hnext => length_eq_of_mem_support_walkStepBits hnext)
   have hn : ComputableInPolyTime (CNF.numVars (V := ℕ)) encCNF encUnary :=
@@ -430,7 +430,7 @@ private theorem isPPTOn_walkLoopPair (k : ℕ) :
 private theorem computableInPolyTime_evalDensePair :
     ComputableInPolyTime
       (fun q : CNF ℕ × List Bool => CNF.eval (bitsAssign q.2) q.1.denseRelabel)
-      (encPair encCNF encBits) encBool :=
+      (encProd encCNF encBits) encBool :=
   CNF.computableInPolyTime_eval
     ((CNF.computableInPolyTime_denseRelabel_unary encNat).comp (ComputableInPolyTime.fst _ _))
     (ComputableInPolyTime.bitsGetDWithInput

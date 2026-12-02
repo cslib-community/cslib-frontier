@@ -78,7 +78,7 @@ theorem length_encCode_le {n m : ℕ} (c : Circuit signature n m) :
   have houtputs : (encList encNat c.code.2).length ≤ m * (2 * (n + c.size) + 1) := by
     simpa [Circuit.code] using length_encList_encNat_wires_le (L := n + c.size) c.outputs
       fun j => (length_encNat_le_self _).trans (Wire.toNat_lt (c.outputs j)).le
-  simp only [encCode, length_encPair]
+  simp only [encCode, length_encProd]
   nlinarith
 
 end Cslib.Circuits.Boolean

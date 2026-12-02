@@ -97,7 +97,7 @@ example :
 /-- The equality of words, as an edge test with a trivial parameter, in the calculus. -/
 private theorem exists_inO_eq : ∃ T S, ComputableInO
     (fun q : Unit × List Bool × List Bool => decide (q.2.1 = q.2.2))
-    (encPair encUnit (encPair encBits encBits)) encBool T S :=
+    (encProd encUnit (encProd encBits encBits)) encBool T S :=
   ⟨_, _, ComputableInO.eqWords.comp (ComputableInO.snd encUnit _)⟩
 
 -- A round of the walk with the equality of words as edge test.
