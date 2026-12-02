@@ -21,7 +21,7 @@ after an index-dependent map `code i`. Then `encSigma encI enc ⟨i, b⟩` is th
 pair `(i, code i b)` under `encProd encI e` (`encSigma_eq_encProd`), so the polynomial-time
 certificates for pairs apply to its view as a pair
 (`Turing.MultiTapeTM.ComputableInPolyTime.sigmaView`). Conversely, a plain pair is a dependent
-pair with a constant family (`encProd_eq_encSigma`).
+pair with a constant family (`Cslib.Encoding.encProd_eq_encSigma`, in cslib).
 
 The encoding itself is `Cslib.Encoding.encSigma`; this module adds the length bounds and the view
 as a plain pair that machines use.
@@ -34,7 +34,6 @@ as a plain pair that machines use.
 
 * `Turing.MultiTapeTM.encSigma_eq_encProd`: a uniform family encodes a dependent pair as the plain
   pair of its index and code.
-* `Turing.MultiTapeTM.encProd_eq_encSigma`: a plain pair is a dependent pair with a constant family.
 -/
 
 attribute [simp low] Cslib.Encoding.encSigma_apply
@@ -68,10 +67,5 @@ public theorem encSigma_eq_encProd {γ : Type w} (e : γ ↪ List Bool) (code : 
     (h : ∀ i b, enc i b = e (code i b)) (x : Σ i, β i) :
     encSigma encI enc x = encProd encI e (x.1, code x.1 x.2) := by
   simp [h]
-
-/-- A plain pair is a dependent pair with a constant family of encodings. -/
-public theorem encProd_eq_encSigma {γ : Type v} (encI : ι ↪ List Bool) (e : γ ↪ List Bool)
-    (p : ι × γ) : encProd encI e p = encSigma encI (fun _ => e) ⟨p.1, p.2⟩ :=
-  rfl
 
 end Turing.MultiTapeTM
