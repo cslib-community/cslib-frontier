@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.PauliEPR
 import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
 import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import Mathlib.LinearAlgebra.Matrix.Bilinear
 
 /-!
@@ -60,14 +61,6 @@ private theorem isometry_kronecker {I K L M : Type*} [Fintype L] [Fintype M]
     {V : Matrix L I ℂ} {W : Matrix M K ℂ} (hV : Vᴴ * V = 1) (hW : Wᴴ * W = 1) :
     (V ⊗ₖ W)ᴴ * (V ⊗ₖ W) = 1 := by
   simp only [conjTranspose_kronecker, ← mul_kronecker_mul, hV, hW, one_kronecker_one]
-
-private theorem sub_kronecker {I J K L : Type*} (A B : Matrix I J ℂ) (C : Matrix K L ℂ) :
-    (A - B) ⊗ₖ C = A ⊗ₖ C - B ⊗ₖ C :=
-  Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => sub_mul ..
-
-private theorem kronecker_sub {I J K L : Type*} (A : Matrix I J ℂ) (B C : Matrix K L ℂ) :
-    A ⊗ₖ (B - C) = A ⊗ₖ B - A ⊗ₖ C :=
-  Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => mul_sub ..
 
 private theorem squared_disagreement_after_local_isometries
     {I K L M : Type*} [Fintype I] [DecidableEq I] [Fintype K] [DecidableEq K]

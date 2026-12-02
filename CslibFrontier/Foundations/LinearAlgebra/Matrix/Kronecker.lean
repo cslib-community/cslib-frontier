@@ -15,6 +15,10 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 /-!
 # The rank of a Kronecker product, and its action on vectors
 
+Over a non-unital, non-associative ring, the Kronecker product distributes over matrix subtraction
+on both sides (`Matrix.sub_kronecker`, `Matrix.kronecker_sub`), matching Mathlib's
+`Matrix.add_kronecker` and `Matrix.kronecker_add`.
+
 Over a commutative semiring, a Kronecker product acts on vectors indexed by pairs factor by factor:
 `(A ⊗ₖ B) v` is computed by applying `A` to the first index and `B` to the second
 (`Matrix.kronecker_mulVec_mul` for a product vector `v (i, k) = x i * y k`). With an identity
@@ -46,6 +50,22 @@ public section
 namespace Matrix
 
 open Kronecker
+
+section Sub
+
+variable {R : Type*} {l m n p : Type*}
+
+/-- Distributivity of the Kronecker product over subtraction on the left. -/
+theorem sub_kronecker [NonUnitalNonAssocRing R] (A₁ A₂ : Matrix l m R) (B : Matrix n p R) :
+    (A₁ - A₂) ⊗ₖ B = A₁ ⊗ₖ B - A₂ ⊗ₖ B :=
+  Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => sub_mul ..
+
+/-- Distributivity of the Kronecker product over subtraction on the right. -/
+theorem kronecker_sub [NonUnitalNonAssocRing R] (A : Matrix l m R) (B₁ B₂ : Matrix n p R) :
+    A ⊗ₖ (B₁ - B₂) = A ⊗ₖ B₁ - A ⊗ₖ B₂ :=
+  Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => mul_sub ..
+
+end Sub
 
 section MulVec
 
