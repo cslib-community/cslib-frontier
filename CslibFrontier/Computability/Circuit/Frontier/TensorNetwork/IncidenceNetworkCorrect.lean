@@ -76,8 +76,8 @@ theorem incidenceCount_eq_rootCount (k K n : ℕ) (hn : 1 ≤ n) (sys : List (Li
     · exact fun _ _ => ⟨_, rfl⟩
     · exact hcoeff
   have hrec := emod_sum_eq_commonZeroCount_of_modEq Q (fun _ => Subset.rfl)
-    (fun i _ hM => card_le_of_mem_toFinsetEquation (hvars _ (sys.get_mem i))
-      (hk _ (sys.get_mem i)) hM) (by simp : Fintype.card (Fin n) < n + 1)
+    (fun i _ hM => card_le_of_mem_toFinsetEquation (hk _ (sys.get_mem i)) hM)
+    (by simp : Fintype.card (Fin n) < n + 1)
     (by simpa using hK) q.coeff (fun _ _ => Int.ModEq.refl _)
   have hltz : (incidenceCount (K, n, sys) : ℤ) < 2 ^ (n + 1) := by
     exact_mod_cast incidenceCount_lt K n sys

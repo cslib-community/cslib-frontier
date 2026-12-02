@@ -98,13 +98,13 @@ theorem image_toFinsetEquation_val {n : ℕ} {eq : List (List ℕ)}
 /-- A list-length degree bound on every monomial bounds the cardinality of every finite
 monomial in the lifted equation. -/
 theorem card_le_of_mem_toFinsetEquation {n k : ℕ} {eq : List (List ℕ)}
-    (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) (hk : ∀ m ∈ eq, m.length ≤ k)
-    {M : Finset (Fin n)} (hM : M ∈ toFinsetEquation n eq) : M.card ≤ k := by
-  have him := Finset.mem_image_of_mem (Finset.image Fin.val) hM
-  rw [image_toFinsetEquation_val hvars, List.mem_toFinset, List.mem_map] at him
-  obtain ⟨m, hm, he⟩ := him
-  rw [← Finset.card_image_of_injective M Fin.val_injective, ← he]
-  exact (List.toFinset_card_le m).trans (hk m hm)
+    (hk : ∀ m ∈ eq, m.length ≤ k) {M : Finset (Fin n)} (hM : M ∈ toFinsetEquation n eq) :
+    M.card ≤ k := by
+  obtain ⟨m, hm, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hM)
+  have hcard := Finset.card_le_card_of_injOn (s := {i : Fin n | i.val ∈ m}) (t := m.toFinset)
+    Fin.val (fun _ hi => List.mem_toFinset.mpr (Finset.mem_filter.mp hi).2)
+    Fin.val_injective.injOn
+  exact (hcard.trans (List.toFinset_card_le m)).trans (hk m hm)
 
 open Finset in
 /-- A finite variable belongs to the semantic scope exactly when a sparse monomial lists it. -/
@@ -147,31 +147,12 @@ private theorem monomialSum_toFinsetEquation {n : ℕ} {eq : List (List ℕ)}
     (heq : IsCanonicalEquation eq) (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) (σ : BitString n) :
     monomialSum (ZMod 2) (toFinsetEquation n eq) σ =
       bitVal (ZMod 2) (evalMonomialList eq (extendAssignment σ)) := by
-  let f (m : List ℕ) : Finset (Fin n) := Finset.univ.filter fun i : Fin n => (i : ℕ) ∈ m
-  have hmem_of {m₁ m₂ : List ℕ} (hm₁ : m₁ ∈ eq) (hf : f m₁ = f m₂) {v : ℕ} (hv : v ∈ m₁) :
-      v ∈ m₂ := by
-    have h : (⟨v, hvars m₁ hm₁ v hv⟩ : Fin n) ∈ f m₂ :=
-      hf ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩
-    exact (Finset.mem_filter.mp h).2
-  have hnd_f : (eq.map f).Nodup := heq.1.map_on fun m₁ hm₁ m₂ hm₂ hf =>
-    (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) (by
-      ext v; simp only [List.mem_toFinset]; exact ⟨hmem_of hm₁ hf, hmem_of hm₂ hf.symm⟩)
-  have hnd_s := heq.nodup_map_toFinset
-  rw [monomialSum, toFinsetEquation, List.sum_toFinset _ hnd_f,
-    bitVal_evalMonomialList_eq_sum_monomial heq, List.sum_toFinset _ hnd_s,
-    List.map_map, List.map_map]
-  refine congrArg List.sum (List.map_congr_left fun m hm => ?_)
-  simp only [Function.comp_apply, monomial_apply]
-  have hiff : (∀ i ∈ f m, σ i = true) ↔ (∀ v ∈ m.toFinset, extendAssignment σ v = true) :=
-    ⟨fun h v hv => by
-      have hvm := List.mem_toFinset.mp hv
-      have hvn := hvars m hm v hvm
-      simpa only [extendAssignment, hvn, ↓reduceDIte] using
-        h ⟨v, hvn⟩ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvm⟩),
-    fun h i hi => by
-      simpa only [extendAssignment_coe] using
-        h i (List.mem_toFinset.mpr (Finset.mem_filter.mp hi).2)⟩
-  simp only [hiff]
+  rw [monomialSum, bitVal_evalMonomialList_eq_sum_monomial heq, ← image_toFinsetEquation_val hvars,
+    Finset.sum_image (Finset.image_injective Fin.val_injective).injOn]
+  apply Finset.sum_congr rfl
+  intro S _
+  simp only [monomial_apply, Finset.forall_mem_image, extendAssignment_coe]
+  split_ifs <;> rfl
 
 /-- **Specification bridge to `SparseEquations.commonZeroCount`**: for any canonical sparse `𝔽₂`
 system `sys` on `< n` variables, `rootCount n sys` agrees with `Cslib.BitString.commonZeroCount`. -/

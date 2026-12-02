@@ -40,15 +40,15 @@ disappeared: the cardinalities of the chosen sets determine it. -/
 theorem truncNatHom_sum_indexedNetwork_eq_sum_subsets (K n : ℕ) (sys : List (List (List ℕ)))
     (hcan : ∀ eq ∈ sys, Cslib.Complexity.IsCanonicalEquation eq) :
     let J := Nat.ceilQuarter n
-    let T := fun b : Fin (J * J) => (pairInc J sys (b.val / J) (b.val % J)).toFinset
     truncNatHom (n + 1) (n + 1) (∑ i ∈ range (arrayCount K n),
       let (_, _, _, G) := indexedNetwork K n sys i
       G.polyContraction incEntry) =
-    ∑ S ∈ Fintype.piFinset (fun b => (T b).powerset) with ∑ b, #(S b) ≤ K,
+    ∑ S ∈ Fintype.piFinset (fun b => (blockScope J sys b).powerset) with ∑ b, #(S b) ≤ K,
       blockChoiceWeight (n + 1) (n + 1) J n sys S := by
-  intro J T
+  intro J
   rw [sum_polyContraction_indexedNetwork, map_sum, ← sum_degreeArrays_eq_sum_subsets]
-  have hcard (b : Fin (J * J)) : #(T b) = (pairInc J sys (b.val / J) (b.val % J)).length :=
+  have hcard (b : Fin (J * J)) :
+      #(blockScope J sys b) = (pairInc J sys (b.val / J) (b.val % J)).length :=
     List.toFinset_card_of_nodup (nodup_pairInc ..)
   simp only [hcard]
   refine sum_congr rfl fun d hd => ?_
@@ -60,8 +60,8 @@ theorem truncNatHom_sum_indexedNetwork_eq_sum_subsets (K n : ℕ) (sys : List (L
     simp only [live, decide_eq_true_eq, hsum, a, List.sum_ofFn]
     exact (mem_filter.mp hd).2.1
   rw [lemmaNetwork, truncNatHom_polyContraction_network_eq_sum_blockSubsets _ _ _ _ _ _ _ _ hl hcan]
-  let e (b : Fin (J * J)) : ↥((T b).powersetCard (a.getD b.val 0)) ≃
-      ↥((T b).powersetCard (d b)) := Equiv.subtypeEquivRight fun _ => by rw [ha]
+  let e (b : Fin (J * J)) : ↥((blockScope J sys b).powersetCard (a.getD b.val 0)) ≃
+      ↥((blockScope J sys b).powersetCard (d b)) := Equiv.subtypeEquivRight fun _ => by rw [ha]
   exact Fintype.sum_equiv (Equiv.piCongrRight e) _ _ fun _ => rfl
 
 end Cslib.Circuits.Frontier.IncidenceNetwork

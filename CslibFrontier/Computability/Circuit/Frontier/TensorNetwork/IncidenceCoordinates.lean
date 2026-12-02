@@ -68,18 +68,6 @@ theorem mem_pairInc_iff {J : ℕ} (sys : List (List (List ℕ))) (g h : Fin J) (
     · exact List.mem_map.mpr ⟨p.2, List.mem_filter.mpr
         ⟨by simpa [i, t, List.getD_eq_getElem _ _ i.isLt] using hv, decide_eq_true hh⟩, rfl⟩
 
-/-- The scope of a flattened block, expressed in the local test coordinates of its descriptor. -/
-@[expose] def blockScope (J : ℕ) (sys : List (List (List ℕ))) (b : Fin (J * J)) :
-    Finset (ℕ × ℕ) := (pairInc J sys (b.val / J) (b.val % J)).toFinset
-
-theorem blockScope_pair {J : ℕ} (sys : List (List (List ℕ))) (g h : Fin J) :
-    blockScope J sys (finProdFinEquiv (g, h)) = (pairInc J sys g h).toFinset := by
-  exact congrArg (fun b : Block => b.1.toFinset) (incidenceBlock_pair sys [] g h)
-
-/-- For a subset of each incidence block, the union of the pairs seen by a row group. -/
-@[expose] def rowSelection {J : ℕ} (S : Fin (J * J) → Finset (ℕ × ℕ)) (g : Fin J) :
-    Finset (ℕ × ℕ) := univ.biUnion fun h : Fin J => S (finProdFinEquiv (g, h))
-
 /-- Read the variables selected for each original equation from its row and local position. -/
 noncomputable def equationSelection {J : ℕ} (hJ : 0 < J) (sys : List (List (List ℕ)))
     (S : Fin (J * J) → Finset (ℕ × ℕ)) (i : Fin sys.length) : Finset ℕ :=
@@ -248,7 +236,6 @@ theorem blockChoiceWeight_eq_equationWeight {J : ℕ} (hJ : 0 < J) (P ℓ n : �
       rw [List.getD_eq_getElem _ _ (by simp), List.getElem_map]
       exact List.getD_eq_get _ _ i
     rw [he]
-    rfl
   · rw [← (Equiv.ofBijective _ (bijective_residueIndex hJ n)).prod_comp, Fintype.prod_sigma]
     refine prod_congr rfl fun h _ => ?_
     let vars := List.residueClass J n h
@@ -307,38 +294,25 @@ theorem sum_equationWeight_eq_incidenceSum (P ℓ n K : ℕ) (sys : List (List (
   have hv (i : Fin sys.length) := hvars (sys.get i) (List.get_mem sys i)
   have hscope (i) : (equationScope (Q i)).image Fin.val = (equationVars (sys.get i)).toFinset :=
     image_equationScope_toFinsetEquation (hv i)
-  have hcard (S : Fin sys.length → Finset (Fin n)) : ∑ i, #(lift S i) = ∑ i, #(S i) :=
-    sum_congr rfl fun i _ => card_image_of_injective _ Fin.val_injective
-  rw [incidenceSum, map_sum]
+  have hinj : Function.Injective lift := fun S T h => funext fun i =>
+    image_injective Fin.val_injective (congrFun h i)
+  simp_rw [← hscope, powerset_image]
+  rw [Fintype.piFinset_image, filter_image]
+  change (∑ U ∈ ((Fintype.piFinset fun i => (equationScope (Q i)).powerset).filter
+    (fun S => ∑ i, #(lift S i) ≤ K)).image lift, _) = _
+  rw [sum_image hinj.injOn, incidenceSum, map_sum]
+  simp only [lift, card_image_of_injective _ Fin.val_injective]
   symm
-  refine sum_bij (fun S _ => lift S) ?_ ?_ ?_ ?_
-  · intro S h
-    obtain ⟨hm, hk⟩ := mem_filter.mp h
-    refine mem_filter.mpr ⟨Fintype.mem_piFinset.mpr fun i => mem_powerset.mpr ?_,
-      (hcard S).le.trans hk⟩
-    rw [← hscope]
-    exact image_mono Fin.val (mem_powerset.mp (Fintype.mem_piFinset.mp hm i))
-  · exact fun S _ T _ he => funext fun i => image_injective Fin.val_injective (congrFun he i)
-  · intro U h
-    obtain ⟨hm, hk⟩ := mem_filter.mp h
-    have hs (i) : ∃ S ∈ (equationScope (Q i)).powerset, S.image Fin.val = U i := by
-      refine image_surjOn_powerset ?_
-      rw [hscope]
-      exact Fintype.mem_piFinset.mp hm i
-    choose S hS he using hs
-    have he' : lift S = U := funext he
-    exact ⟨S, mem_filter.mpr ⟨Fintype.mem_piFinset.mpr hS,
-      (hcard S).symm.le.trans (he' ▸ hk)⟩, he'⟩
-  · intro S _
-    rw [equationWeight, map_mul, map_incidenceWeight]
-    congr 1
-    · congr 1
-      refine prod_congr rfl fun i _ => ?_
-      rw [← image_toFinsetEquation_val (hv i)]
-      exact (parityCoeff_image Fin.val_injective ℓ (Q i) (S i)).symm
-    · unfold incidenceWeight
-      refine prod_congr rfl fun v _ => ?_
-      simp only [lift, mem_image, Fin.val_inj, exists_eq_right]
-      split_ifs <;> rfl
+  refine sum_congr rfl fun S _ => ?_
+  rw [equationWeight, map_mul, map_incidenceWeight]
+  congr 1
+  · congr 1
+    refine prod_congr rfl fun i _ => ?_
+    rw [← image_toFinsetEquation_val (hv i)]
+    exact (parityCoeff_image Fin.val_injective ℓ (Q i) (S i)).symm
+  · unfold incidenceWeight
+    refine prod_congr rfl fun v _ => ?_
+    simp only [mem_image, Fin.val_inj, exists_eq_right]
+    split_ifs <;> rfl
 
 end Cslib.Circuits.Frontier.IncidenceNetwork
