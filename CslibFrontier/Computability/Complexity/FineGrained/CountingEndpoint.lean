@@ -231,9 +231,8 @@ theorem satExponent_eq_zero_of_decidableInSubexpTime {k : ℕ}
 
 /-- Subexponential-time decidability of 3-SAT refutes the Exponential Time Hypothesis (`¬ETH`). -/
 theorem not_ETH_of_decidableInSubexpTime
-    (h : DecidableInSubexpTime (KSAT 3) encCNF CNF.numVars) : ¬ETH := by
-  rw [ETH_iff_satExponent_pos, satExponent_eq_zero_of_decidableInSubexpTime h]
-  exact lt_irrefl 0
+    (h : DecidableInSubexpTime (KSAT 3) encCNF CNF.numVars) : ¬ETH :=
+  fun hETH => hETH h
 
 /-- Subexponential-time decidability of `k`-SAT for all `k` refutes the Strong Exponential Time
 Hypothesis (`¬SETH`). -/

@@ -105,7 +105,8 @@ theorem satExponent_mono : Monotone satExponent := fun _ k' hk =>
 /-- **The exponential time hypothesis in terms of the exponent**: `ETH ↔ 0 < s_3`
 [ImpagliazzoPaturi2001]. -/
 theorem ETH_iff_satExponent_pos : ETH ↔ 0 < satExponent 3 :=
-  (rateExponent_pos_iff (fun _ _ hle h => h.mono hle) (KSAT_decidableInExpTime_one 3)).symm
+  ETH_iff_exists_not_decidableInExpTime.trans
+    (rateExponent_pos_iff (fun _ _ hle h => h.mono hle) (KSAT_decidableInExpTime_one 3)).symm
 
 /-- **The strong exponential time hypothesis in terms of the exponents**: `SETH ↔ s_k → 1`
 [ImpagliazzoPaturi2001]. -/
