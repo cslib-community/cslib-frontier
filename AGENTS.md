@@ -233,6 +233,7 @@ A verdict opens with `**APPROVE** at <sha> by <id>` or `**REQUEST_CHANGES** at <
 (` by <id>` is optional only on single-reviewer accounts); split requests use the latter. First post
 `CLAIM review head=<sha> by=<id> until=<time>` (at most 45 min, renewable once, ended by verdict or `CLAIM-RELEASED`)
 and re-read claims to yield to an earlier one. Holds use `HOLD owner=<id> until=<time> reason=<text>`.
+Only lines from accounts with write access count.
 Do not queue during a hold, another's claim, failed checks, or an uncleared `**REQUEST_CHANGES**` at
 the head (re-read before `**APPROVE**`; cross-reviewer override needs `Supersedes: <id> — <reason>`).
 Coordinators sweep expired holds and heads 12h without a verdict

@@ -41,7 +41,7 @@ abbrev State (k : ℕ) (Q : Type) := Context k × Config k Q
 
 /-- Binary origins and a fixed finite family of direction tags. -/
 @[expose] noncomputable def encContext : Context k ↪ List Bool :=
-  encPair encNat (encPair encNat (encPi (encFinite SignType)))
+  encProd encNat (encProd encNat (encPi (encFinite SignType)))
 
 /-- Silent replay with a checked motion tag and exact serialized local output. The fixed
 initial state is a template; callers separately compute actual `runFrom` starting states. -/
@@ -60,7 +60,7 @@ variable [Finite Q]
 
 /-- Explicit binary replay storage, with the retained scheduling fields charged once. -/
 @[expose] noncomputable def encState : State k Q ↪ List Bool :=
-  encPair encContext encConfig
+  encProd encContext encConfig
 
 /-- The original-input query is delegated to the active replay configuration. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -70,8 +70,8 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- One replay step retains its context and charges the full current runtime storage. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) := by
+    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
+      (fun a => (encProd encState (encOption encBool) a).length) := by
   have hs := fst (encState (k := k) (Q := Q)) (encOption encBool)
   have hcontext := hs.fst'
   have hq := hs.snd'
@@ -82,8 +82,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- The gate remains silent until its final serialized result. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
+      (fun a => (encProd encState (encOption encBool) a).length) :=
   budget_const []
 
 /-- Stopping depends on the actual replay duration counter. -/

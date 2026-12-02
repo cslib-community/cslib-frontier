@@ -150,8 +150,9 @@ theorem mem_treeSide_parent_iff {ι : Type*} {G : SimpleGraph ι} (hT : G.IsTree
 contained in `hT.treeSide v (hT.parent r v)`. -/
 theorem UpstreamNeighbors.treeSide_subset {ι : Type*} {G : SimpleGraph ι} {hT : G.IsTree}
     {r v : ι} (hv : v ≠ r) (c : UpstreamNeighbors hT r v) :
-    hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) := fun _ hw =>
-  (mem_treeSide_parent_iff hT hv).mpr (Or.inr ⟨c, hw⟩)
+    hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) :=
+  let ⟨hadj, hne⟩ := (upstream_neighbor_iff hT r hv).mpr c.property
+  (hT.treeSide_ssubset_of_adj (hT.adj_parent r hv) hadj hne).subset
 
 /-- Every non-root vertex `z ≠ r` lies in the subtree `hT.treeSide c.1 r` of some upstream
 neighbor `c` of the root `r`. -/

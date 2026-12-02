@@ -604,7 +604,7 @@ theorem isPPT_kilianBindingAdversary (hV : V.PolyTime enc)
   have hcommit := hP.commit.on
   have hanswer : IsPPTOn (encProd encUnary (encProd encBits (encList encBits))) encKilianResponse
       (fun p : ℕ × List Bool × List (List Bool) => P.answer p.1 p.2.1 p.2.2) := hP.answer
-  have hchal := isPPTOn_kilianChallenges hV hcoins
+  have hchal := isPPTOn_kilianChallenges hV
   have hopen := computableInPolyTime_kilianOpenings hV
   have hout := computableInPolyTime_kilianBindingOutput hV hcoins
   -- The encodings of the growing context.

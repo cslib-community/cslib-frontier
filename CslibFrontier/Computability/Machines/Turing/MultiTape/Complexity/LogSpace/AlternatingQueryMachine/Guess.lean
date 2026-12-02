@@ -64,7 +64,7 @@ def guess : NondeterministicQueryMachine (σ × Option Bool) where
 /-- The encoding of the states of the guessing machine: the framed state of `M`, then the phase as a
 framed option bit. -/
 abbrev encGuessState {σ : Type} (encS : σ ↪ List Bool) : σ × Option Bool ↪ List Bool :=
-  encPair encS (encOption encBool)
+  encProd encS (encOption encBool)
 
 @[simp]
 theorem guess_halted (s : σ) (o : Option Bool) :
@@ -184,11 +184,11 @@ theorem guess_accept_inSpace
 /-- The step of the guessing machine, from a state, a read and a choice, within linear space in
 the encoded state, read and choice: a guess checked by `M.universal`, or a move of `M`. -/
 theorem guess_next_inSpace
-    (hnext : ComputableInSpace M.next (encPair encS encReadChoice) encS
-      fun p => (encPair encS encReadChoice p).length)
+    (hnext : ComputableInSpace M.next (encProd encS encReadChoice) encS
+      fun p => (encProd encS encReadChoice p).length)
     (huniversal : ComputableInSpace M.universal encS encBool fun s => (encS s).length) :
-    ComputableInSpace M.guess.next (encPair (encGuessState encS) encReadChoice)
-      (encGuessState encS) fun p => (encPair (encGuessState encS) encReadChoice p).length := by
+    ComputableInSpace M.guess.next (encProd (encGuessState encS) encReadChoice)
+      (encGuessState encS) fun p => (encProd (encGuessState encS) encReadChoice p).length := by
   have hp := fst (encGuessState encS) encReadChoice
   have hrc := snd (encGuessState encS) encReadChoice
   have hs := fst' hp

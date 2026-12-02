@@ -165,132 +165,132 @@ private theorem topSubs_ok : SubTreeAll Certified2 topSubs :=
   ⟨midCert_1_5,
   midCert_7_6⟩⟩⟩⟩⟩⟩
 
-private def topProg : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 2 89999000))
-  (.seq (.step .clamp)
-  (.step (.split 2 84998500))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 3 5000500)))
-  (.seq (.step .clamp)
-  (.step (.split 4 5000500)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 0 97140000)))
-  (.seq (.step .clamp)
-  (.step (.split 1 97140000))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 2 82498250)))
-  (.seq (.step (.subbox 0))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 3 2500250))
-  (.seq (.step .clamp)
-  (.step (.split 4 2500250))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 0 95710000)))
-  (.seq (.step (.subbox 1))
-  (.step (.subbox 2)))))
-  (.seq (.seq (.seq (.step (.subbox 3))
-  (.step (.subbox 4)))
-  (.seq (.step (.subbox 5))
-  (.step (.subbox 6))))
-  (.seq (.seq (.step (.subbox 7))
-  (.step (.subbox 8)))
-  (.seq (.step .clamp)
-  (.step (.split 5 (-2830936))))))))
-  (.seq (.seq (.seq (.seq (.step (.subbox 9))
-  (.seq (.step .clamp)
-  (.step (.split 0 97140000))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 1 97140000)))
-  (.seq (.step .clamp)
-  (.step (.split 3 5000500)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 5000500)))
-  (.seq (.step .clamp)
-  (.step (.split 2 87498750))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 4 2500250)))
-  (.seq (.step .clamp)
-  (.step (.split 0 95710000))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 1 95710000))
-  (.step (.subbox 10))))
-  (.seq (.seq (.step (.subbox 11))
-  (.step (.subbox 12)))
-  (.seq (.step .clamp)
-  (.step (.split 3 2500250)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 1 95710000)))
-  (.seq (.step .clamp)
-  (.step (.split 0 95710000))))
-  (.seq (.seq (.step (.subbox 13))
-  (.step (.subbox 14)))
-  (.seq (.step (.subbox 15))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 0 95710000))
-  (.seq (.step (.subbox 16))
-  (.step (.subbox 17))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 4 2500250)))
-  (.seq (.step (.subbox 18))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.split 3 2500250))
-  (.step .clamp))
-  (.seq (.step (.split 1 95710000))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 0 95710000))
-  (.step .clamp))
-  (.seq (.step (.split 5 (-194308)))
-  (.step (.subbox 19))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 2 88748874))
-  (.step (.subbox 20))))
-  (.seq (.seq (.step (.subbox 21))
-  (.step (.subbox 22)))
-  (.seq (.step (.subbox 23))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.split 0 95710000))
-  (.step .clamp))
-  (.seq (.step (.split 1 95710000))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 5 (-378908)))
-  (.step (.subbox 24)))
-  (.seq (.step .clamp)
-  (.step (.split 2 88748874)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 3750374))
-  (.step (.subbox 25))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 3 3750374)))
-  (.seq (.step (.subbox 26))
-  (.step (.subbox 27)))))
-  (.seq (.seq (.seq (.step (.subbox 28))
-  (.step (.subbox 29)))
-  (.seq (.step (.subbox 30))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 2 87498750))
-  (.step (.subbox 31)))
-  (.seq (.step (.subbox 32))
-  (.step (.subbox 33))))))
-  (.seq (.seq (.seq (.seq (.step (.subbox 34))
-  (.step (.subbox 35)))
-  (.seq (.step (.split 2 94999500))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 5 (-3570500)))
-  (.step (.subbox 36)))
-  (.seq (.step (.split 0 97140000))
-  (.step (.split 1 97140000)))))
-  (.seq (.seq (.seq (.step (.split 3 5000500))
-  (.step (.split 4 5000500)))
-  (.seq (.step (.subbox 37))
-  (.step (.subbox 38))))
-  (.seq (.seq (.step (.subbox 39))
-  (.step (.subbox 40)))
-  (.seq (.step (.subbox 41))
-  (.step (.subbox 42))))))))
+private def topCertificate : Certificate :=
+  .split 2 89999000
+    (.clamp
+      (.split 2 84998500
+        (.clamp
+          (.split 3 5000500
+            (.clamp
+              (.split 4 5000500
+                (.clamp
+                  (.split 0 97140000
+                    (.clamp
+                      (.split 1 97140000
+                        (.clamp
+                          (.split 2 82498250
+                            (.subbox 0)
+                            (.clamp
+                              (.split 3 2500250
+                                (.clamp
+                                  (.split 4 2500250
+                                    (.clamp
+                                      (.split 0 95710000
+                                        (.subbox 1)
+                                        (.subbox 2)))
+                                    (.subbox 3)))
+                                (.subbox 4)))))
+                        (.subbox 5)))
+                    (.subbox 6)))
+                (.subbox 7)))
+            (.subbox 8)))
+        (.clamp
+          (.split 5 (-2830936)
+            (.subbox 9)
+            (.clamp
+              (.split 0 97140000
+                (.clamp
+                  (.split 1 97140000
+                    (.clamp
+                      (.split 3 5000500
+                        (.clamp
+                          (.split 4 5000500
+                            (.clamp
+                              (.split 2 87498750
+                                (.clamp
+                                  (.split 4 2500250
+                                    (.clamp
+                                      (.split 0 95710000
+                                        (.clamp
+                                          (.split 1 95710000
+                                            (.subbox 10)
+                                            (.subbox 11)))
+                                        (.subbox 12)))
+                                    (.clamp
+                                      (.split 3 2500250
+                                        (.clamp
+                                          (.split 1 95710000
+                                            (.clamp
+                                              (.split 0 95710000
+                                                (.subbox 13)
+                                                (.subbox 14)))
+                                            (.subbox 15)))
+                                        (.clamp
+                                          (.split 0 95710000
+                                            (.subbox 16)
+                                            (.subbox 17)))))))
+                                (.clamp
+                                  (.split 4 2500250
+                                    (.subbox 18)
+                                    (.clamp
+                                      (.split 3 2500250
+                                        (.clamp
+                                          (.split 1 95710000
+                                            (.clamp
+                                              (.split 0 95710000
+                                                (.clamp
+                                                  (.split 5 (-194308)
+                                                    (.subbox 19)
+                                                    (.clamp
+                                                      (.split 2 88748874
+                                                        (.subbox 20)
+                                                        (.subbox 21)))))
+                                                (.subbox 22)))
+                                            (.subbox 23)))
+                                        (.clamp
+                                          (.split 0 95710000
+                                            (.clamp
+                                              (.split 1 95710000
+                                                (.clamp
+                                                  (.split 5 (-378908)
+                                                    (.subbox 24)
+                                                    (.clamp
+                                                      (.split 2 88748874
+                                                        (.clamp
+                                                          (.split 4 3750374
+                                                            (.subbox 25)
+                                                            (.clamp
+                                                              (.split 3 3750374
+                                                                (.subbox 26)
+                                                                (.subbox 27)))))
+                                                        (.subbox 28)))))
+                                                (.subbox 29)))
+                                            (.subbox 30)))))))))
+                            (.clamp
+                              (.split 2 87498750
+                                (.subbox 31)
+                                (.subbox 32)))))
+                        (.subbox 33)))
+                    (.subbox 34)))
+                (.subbox 35)))))))
+    (.split 2 94999500
+      (.clamp
+        (.split 5 (-3570500)
+          (.subbox 36)
+          (.split 0 97140000
+            (.split 1 97140000
+              (.split 3 5000500
+                (.split 4 5000500
+                  (.subbox 37)
+                  (.subbox 38))
+                (.subbox 39))
+              (.subbox 40))
+            (.subbox 41))))
+      (.subbox 42))
 
 theorem rootBoxI_certified :
-    ∃ (subs : SubTree) (p : Prog),
+    ∃ (subs : SubTree) (p : Certificate),
       SubTreeAll Certified2 subs ∧ checkBox subs p rootBoxI = true :=
-  ⟨topSubs, topProg, topSubs_ok, by decide⟩
+  ⟨topSubs, topCertificate, topSubs_ok, by decide⟩
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert

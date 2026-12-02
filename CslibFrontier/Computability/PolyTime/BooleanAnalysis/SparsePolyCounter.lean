@@ -388,31 +388,19 @@ theorem countSystemExhaustive_eq_rootCount (n : ℕ) (sys : List (List (List ℕ
         HeavyBranchFold.extendAssignment, dite_eq_right hv]
   rw [hfun]
 
-theorem scopeWidthOn_eq_length_equationVars {n : ℕ} {eq : List (List ℕ)}
-    (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) : scopeWidthOn n eq = (equationVars eq).length := by
-  rw [scopeWidthOn, List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup (List.nodup_range.filter _),
-    equationVars, ← List.toFinset_card_of_nodup (nodup_sortDedup _), toFinset_sortDedup]
-  congr 1; ext v
-  simp only [List.mem_toFinset, List.mem_filter, List.mem_range, List.any_eq_true,
-    decide_eq_true_eq, List.mem_flatten]
-  exact ⟨fun ⟨_, m, hm, hvm⟩ => ⟨m, hm, hvm⟩, fun ⟨m, hm, hvm⟩ => ⟨hvars m hm v hvm, m, hm, hvm⟩⟩
-
-private theorem mem_equationScope_toFinsetEquation {n : ℕ} {eq : List (List ℕ)} {v : Fin n} :
-    v ∈ equationScope (HeavyBranchFold.toFinsetEquation n eq) ↔
-      (eq.any fun m => decide ((v : ℕ) ∈ m)) = true := by
-  simp only [equationScope, HeavyBranchFold.toFinsetEquation, mem_biUnion, List.mem_toFinset,
-    List.mem_map, List.any_eq_true, decide_eq_true_eq]
-  exact ⟨fun ⟨_, ⟨m, hm, rfl⟩, hvm⟩ => ⟨m, hm, (mem_filter.mp hvm).2⟩,
-    fun ⟨m, hm, hvm⟩ => ⟨univ.filter fun i : Fin n => (i : ℕ) ∈ m, ⟨m, hm, rfl⟩,
-      mem_filter.mpr ⟨mem_univ _, hvm⟩⟩⟩
-
 theorem card_equationScope_toFinsetEquation (n : ℕ) (eq : List (List ℕ)) :
     #(equationScope (HeavyBranchFold.toFinsetEquation n eq)) = scopeWidthOn n eq := by
   rw [scopeWidthOn, List.countP_range_eq_card_filter]
   congr 1
   ext v
-  simp only [mem_filter, mem_univ, true_and, mem_equationScope_toFinsetEquation]
+  simp only [mem_filter, mem_univ, true_and, HeavyBranchFold.mem_equationScope_toFinsetEquation]
+
+theorem scopeWidthOn_eq_length_equationVars {n : ℕ} {eq : List (List ℕ)}
+    (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) : scopeWidthOn n eq = (equationVars eq).length := by
+  have hnd : (equationVars eq).Nodup := nodup_sortDedup _
+  rw [← card_equationScope_toFinsetEquation, ← List.toFinset_card_of_nodup hnd,
+    ← HeavyBranchFold.image_equationScope_toFinsetEquation hvars, card_image_of_injective _
+      Fin.val_injective]
 
 theorem length_mem_le_sysMaxDegree {sys : List (List (List ℕ))} {eq : List (List ℕ)}
     (heq : eq ∈ sys) {m : List ℕ} (hm : m ∈ eq) : m.length ≤ sysMaxDegree sys :=
@@ -442,7 +430,8 @@ private theorem varIncidence_toFinsetEquation_eq_varDegree (n' : ℕ) (eqs' : Li
       (fun i : Fin eqs'.length => equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])) v =
       varDegree (v : ℕ) eqs' := by
   simp only [varIncidence, varDegree, List.countP_eq_card_filter_getElem,
-    decide_eq_true_eq, mem_equationScope_toFinsetEquation, List.any_eq_true, mem_equationVars]
+    decide_eq_true_eq, HeavyBranchFold.mem_equationScope_toFinsetEquation, List.any_eq_true,
+    mem_equationVars]
 
 theorem sum_card_branchNeutralScope (n' : ℕ) (eqs' : List (List (List ℕ))) :
     (∑ f : Fin eqs'.length ⊕ Fin n', #(branchNeutralScope n' eqs' f)) =
@@ -529,14 +518,8 @@ theorem emod_ediv_design_eq_rootCount_of_checkBranchFeasible {N₀_branch n' ℓ
   have hk : ∀ i ∈ (univ : Finset (Fin eqs'.length)),
       ∀ M ∈ HeavyBranchFold.toFinsetEquation n' eqs'[i], #M ≤ sysMaxDegree eqs' := by
     intro i _ M hM
-    simp only [HeavyBranchFold.toFinsetEquation, List.mem_toFinset, List.mem_map] at hM
-    obtain ⟨m, hm, rfl⟩ := hM
-    have hsub : (univ.filter fun j : Fin n' => (j : ℕ) ∈ m).map ⟨Fin.val, Fin.val_injective⟩ ⊆
-        m.toFinset := fun u hu => by
-      simp only [mem_map, mem_filter, mem_univ, true_and, Function.Embedding.coeFn_mk] at hu
-      obtain ⟨j, hj, rfl⟩ := hu; exact List.mem_toFinset.mpr hj
-    exact (card_map _).symm.trans_le ((card_le_card hsub).trans
-      ((List.toFinset_card_le m).trans (length_mem_le_sysMaxDegree (List.getElem_mem i.isLt) hm)))
+    exact HeavyBranchFold.card_le_of_mem_toFinsetEquation
+      (fun _ hm => length_mem_le_sysMaxDegree (List.getElem_mem i.isLt) hm) hM
   have hrec := emod_ediv_eval_zero_clearedParityTruncatedSum_design_eq_commonZeroCount D Sum.inl
     univ (fun i : Fin eqs'.length => HeavyBranchFold.toFinsetEquation n' eqs'[i]) hℓ hk
   simp only [card_univ, Fintype.card_fin] at hrec
