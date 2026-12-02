@@ -123,7 +123,7 @@ theorem exists_groupInc_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀,
   set c' := c + 1
   set B := (16 * (c' ^ 4 + 1)) ^ 10
   obtain ⟨L₀, hL₀⟩ := Filter.eventually_atTop.mp
-    (Nat.eventually_mul_add_one_pow_le_pow_div B (40 * c') 2 one_lt_two (by norm_num))
+    (Nat.eventually_mul_add_one_pow_le_pow B (40 * c) one_lt_two)
   refine ⟨2 ^ (L₀ + 2) + 5, fun n hn => ?_⟩
   set lam := Nat.clog 2 n with hlam
   set nu := Nat.clog 2 lam with hnu
@@ -149,15 +149,9 @@ theorem exists_groupInc_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀,
     linarith [Nat.one_le_pow 3 n hn1, Nat.zero_le (c' ^ 4 * n ^ 3)]
   -- `B λ ^ (40 c) ≤ n`.
   have hB : B * lam ^ (40 * c) ≤ n := by
-    have h1 : B * lam ^ (40 * c) ≤ B * (lam + 1) ^ (40 * c') :=
-      Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left (Nat.le_succ _) _).trans
-        (Nat.pow_le_pow_right (by omega) (by omega)))
-    have h2 := hL₀ lam (by omega)
-    have h3 : 2 ^ (lam / 2) ≤ 2 ^ (lam - 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h4 : 2 ^ (lam - 1) < n := by
-      have := Nat.pow_pred_clog_lt_self 2 (show 1 < n by omega)
-      rwa [Nat.pred_eq_sub_one] at this
-    omega
+    have h := hL₀ (lam - 1) (by omega)
+    rw [Nat.sub_add_cancel (by omega : 1 ≤ lam)] at h
+    exact h.trans (Nat.pow_pred_clog_lt_self 2 (show 1 < n by omega)).le
   have hns36 : n ^ 36 ≤ sizeParam n ^ 36 := Nat.pow_le_pow_left hns _
   calc (((a + 1) * lam ^ c) ^ 10) ^ 4 = ((a + 1) ^ 4) ^ 10 * lam ^ (40 * c) := by ring
     _ ≤ (16 * (c' ^ 4 + 1) * n ^ 3) ^ 10 * lam ^ (40 * c) := by gcongr

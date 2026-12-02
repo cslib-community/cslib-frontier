@@ -28,31 +28,16 @@ namespace Cslib.Circuits.Frontier.IncidenceNetwork
 open Cslib.Complexity Turing.MultiTapeTM
 
 private theorem descInc_le {P ℓ J K s n : ℕ} {sys : List (List (List ℕ))} {d : List ℕ}
-    (hJ : 0 < J) {S : ℕ} (hS : ∀ eq ∈ sys, (equationVars eq).length ≤ S)
-    {v : List ℕ × Desc} (hv : v ∈ (network P ℓ J K s n sys d).2.vertices) :
-    descInc v.2 ≤ (sys.length / J + 1) * S := by
-  change v ∈ rows P ℓ J K s sys d ++ cols P J K s n sys d at hv
-  rcases List.mem_append.mp hv with hv | hv
-  · rcases List.mem_append.mp hv with hv | hv
-    · by_cases hl : live J K d
-      · rw [ite_eq_left hl] at hv
-        obtain ⟨g, _, rfl⟩ := List.mem_map.mp hv
-        simpa only [rowVertex, descInc, rowInc, rowBlocks, List.map_map,
-          Function.comp_def, List.sum_map_range_eq_sum_range] using
-          sum_length_pairInc_row_le hJ g hS
-      · rw [ite_eq_right hl] at hv
-        obtain rfl := List.mem_singleton.mp hv
-        exact Nat.zero_le _
-    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
-      exact Nat.zero_le _
-  · rcases List.mem_append.mp hv with hv | hv
-    · by_cases hl : live J K d
-      · rw [ite_eq_left hl] at hv
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
-        exact Nat.zero_le _
-      · simp [ite_eq_right hl] at hv
-    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
-      exact Nat.zero_le _
+    (hJ : 0 < J) {S : ℕ} (hS : ∀ eq ∈ sys, (equationVars eq).length ≤ S) :
+    ∀ v ∈ (network P ℓ J K s n sys d).2.vertices, descInc v.2 ≤ (sys.length / J + 1) * S := by
+  by_cases hl : live J K d
+  · simp only [network, rows, cols, ite_eq_left hl, List.forall_mem_append, List.forall_mem_map,
+      List.mem_range, rowVertex, rowBlocks, colVertex, padRow, padCol, descInc, rowInc,
+      List.map_map, Function.comp_def, List.sum_map_range_eq_sum_range, Nat.zero_le, implies_true,
+      and_true]
+    exact fun g _ => sum_length_pairInc_row_le hJ g hS
+  · simp [network, rows, cols, hl, deadRow,
+      padRow, padCol, descInc]
 
 /-- At `s = n ν`, the machine evaluating the entries of every network built on a reduced sparse
 branch satisfies the complete admissibility contract for truncated contraction. The admissibility
@@ -89,7 +74,7 @@ theorem exists_truncEntryAdmissible (c : ℕ) : ∃ C n₀ : ℕ, ∀ n ≥ n₀
         gcongr <;> omega
   have hexp : descInc v.2 ≤ C * ceilNineTenths s := by
     have hJ := Nat.ceilQuarter_pos (n := n) (by omega)
-    have hvinc := descInc_le hJ hS hv
+    have hvinc := descInc_le hJ hS v hv
     refine hvinc.trans ((Nat.mul_le_mul_right _ (Nat.add_le_add_right
       (Nat.div_le_div_right (hsys.trans ?_)) 1)).trans ((hgroup n (by omega)).trans ?_))
     · exact Nat.mul_le_mul_right _ (Nat.le_succ c)
