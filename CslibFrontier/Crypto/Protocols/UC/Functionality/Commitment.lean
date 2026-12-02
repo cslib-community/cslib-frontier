@@ -63,8 +63,9 @@ commit and opening messages sent by honest committer `0`.
 * `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme.toProtocol_polyBounded`: call-budget bounds.
 * `Cslib.Crypto.Protocols.UC.CommitmentBackdoor.equivOptionBool`,
-  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`: bijective payload equivalence and
-  finiteness witness for `CommitmentBackdoor`.
+  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`,
+  `Cslib.Crypto.Protocols.UC.instFiniteCommitmentPhase`: bijective payload equivalence and
+  finiteness witnesses for `CommitmentBackdoor` and `CommitmentPhase`.
 * `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
   subsets of `Fin 2`.
 
