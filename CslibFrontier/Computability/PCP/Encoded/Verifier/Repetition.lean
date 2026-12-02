@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Encoded.Verifier.Soundness
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Independent repetitions of the encoded edge verifier
@@ -118,21 +118,16 @@ theorem polyTime_repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width
       (encEvalInput enc alphabet) encBool) :
     (repeatedEdgeVerifier width repeats decode eval).PolyTime (encoding enc) := by
   have h := polyTime_edgeVerifier width decode heval
-  have hclog : ComputableInPolyTime (fun g : Graph C => (edgeVerifier width decode eval).coins g)
-      (encoding enc) encUnary :=
-    (ComputableInPolyTime.unary_clog_const 2).comp
-      ((ComputableInPolyTime.length_list (Edge.encoding enc)).comp (isPolyTime_edges .id'))
   constructor
   case coins =>
-    exact ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const repeats).prod hclog))
+    exact ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const repeats).prod h.coins)
   case queries =>
     exact ComputableInPolyTime.flatMapWithInput
       (.const (encOut := encList encUnary) (List.range repeats))
       (h.queries.comp
         (((ComputableInPolyTime.fst _ _).fst').prod
           (ComputableInPolyTime.bitsRowWithInput
-            (hclog.comp ((ComputableInPolyTime.fst _ _).fst'))
+            (h.coins.comp ((ComputableInPolyTime.fst _ _).fst'))
             (.snd _ _) ((ComputableInPolyTime.fst _ _).snd'))))
   case verdict =>
     exact ComputableInPolyTime.allWithInput
@@ -140,7 +135,7 @@ theorem polyTime_repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width
       (h.verdict.comp
         ((((ComputableInPolyTime.fst _ _).fst'.fst').prod
           (ComputableInPolyTime.bitsRowWithInput
-            (hclog.comp ((ComputableInPolyTime.fst _ _).fst'.fst'))
+            (h.coins.comp ((ComputableInPolyTime.fst _ _).fst'.fst'))
             (.snd _ _) ((ComputableInPolyTime.fst _ _).fst'.snd'))).prod
           (ComputableInPolyTime.bitsRowWithInput
             (.const (2 * width)) (.snd _ _) ((ComputableInPolyTime.fst _ _).snd'))))

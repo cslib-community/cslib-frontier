@@ -63,7 +63,7 @@ theorem load_inSpace : ComputableInSpace load encInput (encLocated State encStat
 theorem drop_payload (x : Input) : (encInput x).drop (load x).offset = x.payload := by
   have hoff : (load x).offset = (delimit (encContext x.context)).length := by simp [load]
   rw [hoff]
-  simp [encInput_apply, encInputFields, encPair_apply, encBits_apply]
+  simp [encInput_apply, encInputFields, encProd_apply, encBits_apply]
 
 /-- One fixed predecessor executor. Its dummy initial context is unused by `runFrom`:
 `entry` supplies the runtime context as data. -/
@@ -94,7 +94,7 @@ private theorem entry_inSpace {τ : Type} (encT : τ ↪ List Bool) :
   have hi := QueryMachine.encLocated_inner_budget State encState load_inSpace
   exact encLocated_mk_budget _ _
     (QueryMachine.encLocated_offset_budget State encState load_inSpace)
-    (budget_comp_linear (of_inO (ComputableInO.inl encState (encPair encState encT))) hi)
+    (budget_comp_linear (of_inO (ComputableInO.inl encState (encProd encState encT))) hi)
 
 /-- Compile a predecessor count with context in the framed input and supplied native callees.
 The callback semantics and callee state bounds are measured on the original payload. The native

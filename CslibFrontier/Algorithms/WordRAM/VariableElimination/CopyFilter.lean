@@ -44,26 +44,20 @@ structure CopyArgs where
   /-- Field `len` of `CopyArgs`. -/
   len : ℕ
 
-/-- Product equivalence encoding `CopyArgs` as words. -/
-@[expose] def CopyArgs.equiv : CopyArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.src, a.dst), a.len)
-  invFun := fun ((src, dst), len) => ⟨src, dst, len⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `CopyArgs`. -/
+word_enc_structure encCopyArgs : CopyArgs where
+  src : wordWords, dst : wordWords, len : wordWords
 
-instance : WordEncoding CopyArgs := .ofEquiv CopyArgs.equiv
+instance : WordEncoding CopyArgs := ⟨3, encCopyArgs⟩
 
 private structure CopyState where
   src : ℕ
   dst : ℕ
 
-private def CopyState.equiv : CopyState ≃ ℕ × ℕ where
-  toFun s := (s.src, s.dst)
-  invFun := fun (src, dst) => ⟨src, dst⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encCopyState : CopyState where
+  src : wordWords, dst : wordWords
 
-private instance : WordEncoding CopyState := .ofEquiv CopyState.equiv
+private instance : WordEncoding CopyState := ⟨2, encCopyState⟩
 
 private def copyWordsStep (env : Unit × CopyState) : Memory.Prog CopyState := do
   let v ← Memory.read env.2.src
@@ -136,13 +130,10 @@ private structure FilterState where
   dst : ℕ
   count : ℕ
 
-private def FilterState.equiv : FilterState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.src, s.dst), s.count)
-  invFun := fun ((src, dst), count) => ⟨src, dst, count⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encFilterState : FilterState where
+  src : wordWords, dst : wordWords, count : wordWords
 
-private instance : WordEncoding FilterState := .ofEquiv FilterState.equiv
+private instance : WordEncoding FilterState := ⟨3, encFilterState⟩
 
 private def filterNeStep (env : ℕ × FilterState) : Memory.Prog FilterState := do
   let v ← Memory.read env.2.src

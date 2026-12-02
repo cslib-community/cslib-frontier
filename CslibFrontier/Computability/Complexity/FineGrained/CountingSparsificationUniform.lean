@@ -13,10 +13,10 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
 /-!
@@ -57,48 +57,12 @@ open Sparsify (rounds length_encNat_rounds)
 
 variable {P : Type} {encP : P ↪ List Bool}
 
-private theorem input_formula_size :
-    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => (encCNF x.2).length) :=
-  PolyBounded.self.mono fun x => length_le_encProd_right encP encCNF x
-
-private theorem input_context_size :
-    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => (encP x.1).length) :=
-  PolyBounded.self.mono fun x => length_le_encProd_left encP encCNF x
-
-private theorem input_numVars :
-    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => x.2.numVars) :=
-  input_formula_size.mono fun x => x.2.numVars_le_length_vars.trans (SAT.length_vars_le x.2)
-
-private theorem stateBound_runtime_polyBounded (K : ℕ) {D : P → ℕ}
-    (hD : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => D x.1)) :
-    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => stateBound K (D x.1) x.2) := by
-  have hstack := ((hD.mul input_numVars).add (.const 1)).mul
-    (((PolyBounded.const 2).mul (nodeBound_polyBounded K input_formula_size hD)).add (.const 1))
-  exact (((PolyBounded.const 4).mul input_numVars).add
-    ((PolyBounded.const 4).mul hstack)).add (.const 10)
-
-private theorem contextStateBound_polyBounded (K : ℕ) {D : P → ℕ}
-    (hD : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => D x.1)) :
-    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => 2 * (encP x.1).length + 1 + stateBound K (D x.1) x.2) :=
-  (((PolyBounded.const 2).mul input_context_size).add (.const 1)).add
-    (stateBound_runtime_polyBounded K hD)
-
 private theorem computableInPolyTime_init_uniform (k : ℕ) :
     ComputableInPolyTime (fun x : P × CNF ℕ => (x.1, init k x.2))
       (encProd encP encCNF) (encProd encP encState) := by
-  have hinit : ComputableInPolyTime (init k) encCNF encState := by
-    have hnorm := computableInPolyTime_countingNormalize encNat
-    unfold init root encCNF
-    fun_prop
-  exact (ComputableInPolyTime.fst encP encCNF).prod
-    (hinit.comp (ComputableInPolyTime.snd encP encCNF))
+  have := computableInPolyTime_countingNormalize encNat
+  unfold init root encCNF
+  fun_prop
 
 private theorem div_min_succ (m b : ℕ) : m / min (m + 1) b = m / b := by
   by_cases h : b ≤ m + 1
@@ -112,22 +76,11 @@ theorem computableInPolyTime_roundsWith {BOf : P → ℕ}
     (hB : ComputableInPolyTime BOf encP encNat) :
     ComputableInPolyTime (fun x : P × CNF ℕ => rounds (BOf x.1) x.2)
       (encProd encP encCNF) encNat := by
-  have hpow := ComputableInPolyTime.binary_two_pow.comp
-    (show ComputableInPolyTime
-      (fun x : P × CNF ℕ => x.2.distinctVars.length /
-        min (x.2.distinctVars.length + 1) (BOf x.1) + 2)
-      (encProd encP encCNF) encUnary by fun_prop)
-  convert hpow using 1
-  funext x
-  simp only [Function.comp_apply, rounds, div_min_succ]
-
-private theorem rounds_length_polyBounded (BOf : P → ℕ) :
-    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
-      (fun x => (encNat (rounds (BOf x.1) x.2)).length) := by
-  refine (input_numVars.add (.const 3)).mono fun x => ?_
-  rw [length_encNat_rounds]
-  have := Nat.div_le_self x.2.numVars (BOf x.1)
-  omega
+  have heq : (fun x : P × CNF ℕ => rounds (BOf x.1) x.2) =
+      fun x => 2 ^ (x.2.distinctVars.length / min (x.2.distinctVars.length + 1) (BOf x.1) + 2) :=
+    funext fun x => by simp only [rounds, div_min_succ]
+  rw [heq]
+  polytime
 
 private theorem length_context_iterate_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
     (hM : 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : 2 ≤ MOf p) (hkK : k ≤ K)
@@ -151,12 +104,10 @@ private theorem computableInPolyTime_finish {NOf : P → ℕ}
     (hN : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (fun x : P × State => x.2.acc <<< (NOf x.1 - x.2.numVars))
       (encProd encP encState) encNat := by
-  have hNu := hN.comp (ComputableInPolyTime.fst encP encState)
-  have hmul : ComputableInPolyTime
+  simpa only [Nat.shiftLeft_eq] using
+    (by polytime : ComputableInPolyTime
       (fun x : P × State => x.2.acc * 2 ^ (NOf x.1 - x.2.numVars))
-      (encProd encP encState) encNat := by
-    fun_prop
-  simpa only [Nat.shiftLeft_eq] using hmul
+      (encProd encP encState) encNat)
 
 /-- Normalize one total declared-count leaf implementation. The intermediate declared count is
 charged explicitly in both resource bounds; semantic correctness still requires the support and
@@ -171,11 +122,7 @@ theorem exists_computableInO_normalizeDeclaredLeaf {NOf : P → ℕ}
   have hpost : ComputableInPolyTime
       (fun x : (P × CNF ℕ) × ℕ => x.2 >>> (NOf x.1.1 - x.1.2.distinctVars.length))
       (encProd (encProd encP encCNF) encNat) encNat := by
-    have hsub : ComputableInPolyTime
-        (fun x : (P × CNF ℕ) × ℕ => NOf x.1.1 - x.1.2.distinctVars.length)
-        (encProd (encProd encP encCNF) encNat) encUnary := by fun_prop
-    exact ComputableInPolyTime.binary_shiftRight.comp
-      ((ComputableInPolyTime.snd _ _).prod (ComputableInPolyTime.unary_to_binary.comp hsub))
+    polytime
   obtain ⟨d, hd⟩ := polyTime_inO hpost
   have hc := hd.comp ((ComputableInO.of_eq (f := id) (encIn := encProd encP encCNF)
     fun _ => rfl).prod hh)
@@ -351,15 +298,12 @@ private theorem declared_resources_of_step
   let W (x : P × CNF ℕ) := (L x + 1) ^ dc + I x + A x + B x +
     (clock x + 1) ^ 2 + clock x + F x + L x + 1
   have hW : PolyBounded L W := by
-    have hL : PolyBounded L (fun x => L x + 1) := PolyBounded.self.add (.const 1)
-    have hBs : PolyBounded L B := contextStateBound_polyBounded K hD
-    have hclk : PolyBounded L clock := rounds_length_polyBounded BOf
-    have hA := (PolyBounded.const 2).mul
-      (PolyBounded.pow (((PolyBounded.const 2).mul hBs).add (.const 1)) d)
-    exact ((((((((PolyBounded.pow hL dc).add
-      ((PolyBounded.pow hL dn).add (PolyBounded.pow hL di))).add hA).add hBs).add
-      (PolyBounded.pow (hclk.add (.const 1)) 2)).add hclk).add
-      (PolyBounded.pow (hBs.add (.const 1)) df)).add PolyBounded.self).add (.const 1)
+    have hnum (x : P × CNF ℕ) : x.2.numVars ≤ (encCNF x.2).length :=
+      x.2.numVars_le_length_vars.trans (SAT.length_vars_le x.2)
+    have hnode := nodeBound_polyBounded K (φ := Prod.snd) (by growth_poly) hD
+    have hclk := (computableInPolyTime_roundsWith hB).polyBounded_length
+    dsimp only [W, I, A, B, F, clock, stateBound]
+    growth_poly [hnode, hnum, hclk]
   have htime (x : P × CNF ℕ) :
       (L x + 1) ^ dc +
         (if validDeclaredInput k (NOf x.1) x.2 then Tloop x + F x else L x) ≤
@@ -585,7 +529,6 @@ theorem exists_computableInO_searchDeclaredWith {C : Type} {encC : C ↪ List Bo
     (fun x hx i hi => ht (toFull x) hx i hi)
     (fun x hx i hi => hs (toFull x) hx i hi)
   obtain ⟨a, d, hcert⟩ := declared_resources_input hcore
-  exact ⟨a, d, hcert, fun hQ =>
-    ((PolyBounded.const a).mul ((PolyBounded.self.add (.const 1)).pow d)).add hQ⟩
+  exact ⟨a, d, hcert, fun hQ => by growth_poly⟩
 
 end Cslib.Complexity.CountingSparsify

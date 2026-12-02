@@ -32,7 +32,7 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 @[expose] def valid (k : ℕ) (a : ℕ × ℕ) : Bool := decide (remaining k a = 0)
 
 /-- Both the schedule counter and horizon are explicitly stored binary naturals. -/
-abbrev encArgs : (ℕ × ℕ) ↪ List Bool := encPair encNat encNat
+abbrev encArgs : (ℕ × ℕ) ↪ List Bool := encProd encNat encNat
 
 /-- The streamed suffix has the exact division semantics, without computing this power. -/
 theorem remaining_eq_div (k σ q : ℕ) :
@@ -81,7 +81,7 @@ theorem remaining_inSpace (k : ℕ) :
       (ScheduleRead.iterate_fst_le k 0 0 a.1 j)
     have hn := length_encNat_mono
       ((ScheduleRead.iterate_snd_le k 0 0 a.1 j).trans hj)
-    simp only [ScheduleRead.encState, length_encPair]
+    simp only [ScheduleRead.encState, length_encProd]
     omega
   have hrun := budget_iterate (snd encNat encNat) hinit
     (ScheduleRead.step_inSpace k 0 0) hstates (.refl _)

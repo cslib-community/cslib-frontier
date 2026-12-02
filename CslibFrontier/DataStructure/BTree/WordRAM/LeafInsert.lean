@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Single-Node Leaf, Value-Overwrite, and Singleton-Root Subprograms
@@ -78,96 +79,32 @@ theorem leafInsertCode_spec {w base capNodes t u m slot k v : ℕ} {x : Data 20}
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem ∧
       y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rZero = x.regs rZero ∧
       y.regs rActive = 0 := by
-  obtain ⟨au, hau_def⟩ : ∃ au, nodeAddr base t u = au := ⟨_, rfl⟩
-  have hsrc_au : x.regs rSrc = au + 2 := hau_def ▸ hsrc
-  have hau_le : au + 6 * t ≤ base + arenaWords t capNodes :=
-    hau_def ▸ nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
-  have hf_ms : Fits w (m - slot) := hfit.of_le (by omega)
-  let x₁ := (x.set rDst m).set rLim (m - slot)
-  have hp1 : ExecWithin w leafInsertPre1 x x₁ 2 := by
-    dsimp only [x₁]
-    wram_exec [leafInsertPre1, hnk, hslot_reg, hf_ms]
-  obtain ⟨x₂, hs1, hb₂, hmem₂, hreg₂⟩ :=
-    shiftLoop_spec (arrBase := au + 2) (upper := m) (count := m - slot)
-      (hp1.bounded hbdd) ho hsrc_au rfl rfl (by omega) (hfit.of_le (by omega))
-  have hsrc₂ : x₂.regs rSrc = au + 2 := (hreg₂ rSrc (by decide)).trans hsrc_au
-  have hdst₂ : x₂.regs rDst = m := hreg₂ rDst (by decide)
-  have hlim₂ : x₂.regs rLim = m - slot := hreg₂ rLim (by decide)
-  have ho₂ : x₂.regs rOne = 1 := (hreg₂ rOne (by decide)).trans ho
-  have hd₂ : x₂.regs rDeg = t := (hreg₂ rDeg (by decide)).trans hdeg
+  set au := nodeAddr base t u
+  have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hav_eq : au + 2 + t + t - 1 = au + (2 * t + 1) := by omega
-  let x₃ := ((x₂.set rSrc (au + 2 + t)).set rSrc (au + 2 + t + t)).set rSrc (au + (2 * t + 1))
-  have hp2 : ExecWithin w leafInsertPre2 x₂ x₃ 3 := by
-    unfold leafInsertPre2; dsimp only [x₃]
-    have hf1 : Fits w (au + 2 + t) := hfit.of_le (by omega)
-    have hf2 : Fits w (au + 2 + t + t) := hfit.of_le (by omega)
-    have hf3 : Fits w (au + (2 * t + 1)) := hfit.of_le (by omega)
-    wram_exec [ho₂, hd₂, hsrc₂, hav_eq, hf1, hf2, hf3]
-  obtain ⟨x₄, hs2, hb₄, hmem₄, hreg₄⟩ :=
-    shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot)
-      (hp2.bounded hb₂) ho₂ rfl hdst₂ hlim₂ (by omega) (hfit.of_le (by omega))
-  have hsrc₄ : x₄.regs rSrc = au + (2 * t + 1) := hreg₄ rSrc (by decide)
-  have ho₄ : x₄.regs rOne = 1 := (hreg₄ rOne (by decide)).trans ho₂
-  have hd₄ : x₄.regs rDeg = t := (hreg₄ rDeg (by decide)).trans hd₂
-  have hb₄_reg : x₄.regs rBase = base :=
-    (hreg₄ rBase (by decide)).trans ((hreg₂ rBase (by decide)).trans hbase)
-  have hz₄ : x₄.regs rZero = x.regs rZero :=
-    (hreg₄ rZero (by decide)).trans (hreg₂ rZero (by decide))
-  have hk₄ : x₄.regs rKey = k :=
-    (hreg₄ rKey (by decide)).trans ((hreg₂ rKey (by decide)).trans hkey)
-  have hv₄ : x₄.regs rVal = v :=
-    (hreg₄ rVal (by decide)).trans ((hreg₂ rVal (by decide)).trans hval)
-  have hnk₄ : x₄.regs rNumK = m :=
-    (hreg₄ rNumK (by decide)).trans ((hreg₂ rNumK (by decide)).trans hnk)
-  have hsl₄ : x₄.regs rSlot = slot :=
-    (hreg₄ rSlot (by decide)).trans ((hreg₂ rSlot (by decide)).trans hslot_reg)
   have hak_back : au + (2 * t + 1) - t - t + 1 = au + 2 := by omega
   have hau1_back : au + 2 - 1 = au + 1 := by omega
-  have hf_vs : Fits w (au + (2 * t + 1) + slot) := hfit.of_le (by omega)
-  have hf_sub1 : Fits w (au + (2 * t + 1) - t) := hfit.of_le (by omega)
-  have hf_sub2 : Fits w (au + (2 * t + 1) - t - t) := hfit.of_le (by omega)
-  have hf_sub21 : Fits w (au + (2 * t + 1) - t - t + 1) := hfit.of_le (by omega)
-  have hf_au2 : Fits w (au + 2) := hfit.of_le (by omega)
-  have hf_ks : Fits w (au + 2 + slot) := hfit.of_le (by omega)
-  have hf_au2m1 : Fits w (au + 2 - 1) := hfit.of_le (by omega)
-  have hf_au1 : Fits w (au + 1) := hfit.of_le (by omega)
-  have hf_m1 : Fits w (m + 1) := hfit.of_le (by omega)
-  have hf0 : Fits w 0 := hfit.of_le (Nat.zero_le _)
-  simp only [x₁, Data.set_mem] at hmem₂
-  simp only [x₃, Data.set_mem] at hmem₄
-  obtain ⟨y, hp3, hymem, hb_y, hd_y, hz_y, hact_y⟩ :
-      ∃ y, ExecWithin w leafInsertPost x₄ y 11 ∧
-        y.mem = memInsertLeaf base t u m slot k v x.mem ∧
-        y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rZero = x.regs rZero ∧
-        y.regs rActive = 0 := by
-    unfold leafInsertPost
-    apply WP.exists_execWithin
-    wram_exec [ho₄, hd₄, hsrc₄, hk₄, hv₄, hnk₄, hsl₄, hak_back, hau1_back,
-      hf_vs, hf_sub1, hf_sub2, hf_sub21, hf_au2, hf_ks, hf_au2m1, hf_au1, hf_m1, hf0]
-    wram_simp [hb₄_reg, hd₄, hz₄]
-    simp only [memInsertLeaf, hau_def, ← hmem₂, ← hmem₄]
-    funext a
-    by_cases h1 : a = au + 1
-    · subst h1; simp only [Function.update_self]
-    · rw [Function.update_of_ne h1, Function.update_of_ne h1]
-      by_cases h2 : a = au + (2 * t + 1) + slot
-      · subst h2
-        rw [Function.update_self, Function.update_of_ne (by omega), Function.update_self]
-      · rw [Function.update_of_ne h2]
-        by_cases h3 : a = au + 2 + slot
-        · subst h3; rw [Function.update_self, Function.update_self]
-        · rw [Function.update_of_ne h3, Function.update_of_ne h2, Function.update_of_ne h3]
-  have hfull : ExecWithin w leafInsertCode x y (36 * t + 22) :=
-    (hp1.seq (hs1.seq (hp2.seq (hs2.seq hp3)))).mono (by omega)
-  have hmod : Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
-    intro addr hnot
-    rw [hymem]
-    have hb_lo := base_lt_nodeAddr base t u 0
-    apply memInsertLeaf_outside ht hm_le hslot
-    by_contra h_in; apply hnot
-    simp only [Block.mem_footprint, Block.Owns, nodeStride, hau_def] at h_in ⊢
-    omega
-  exact ⟨y, hfull, hfull.bounded hbdd, hymem, hmod, hb_y, hd_y, hz_y, hact_y⟩
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
+  wram_exec * [leafInsertCode, leafInsertPre1]
+  wram_call (shiftLoop_spec (arrBase := au + 2) (upper := m) (count := m - slot))
+    with x₂ ⟨hb₂, hmem₂, hreg₂⟩
+  case hbdd => wram_bounded <;> fits
+  simp only [Data.set_mem] at hmem₂
+  wram_exec * [leafInsertPre2, hav_eq]
+  wram_call (shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot))
+    with x₄ ⟨hb₄, hmem₄, hreg₄⟩
+  case hbdd => wram_bounded <;> fits
+  simp only [Data.set_mem] at hmem₄
+  wram_exec * [leafInsertPost, hak_back, hau1_back]
+  refine fun hb => ⟨by omega, hb, mem_and_modifies ?_
+    (fun a ha => memInsertLeaf_outside ht hm_le hslot x.mem a
+      (outside_node_of_not_mem_arena hu_cap ha))
+    (by wram_simp *)⟩
+  dsimp only [memInsertLeaf, au]
+  wram_simp [hmem₄, hmem₂]
+  rw [Function.update_comm
+    (by omega : nodeAddr base t u + (2 * t + 1) + slot ≠ nodeAddr base t u + 2 + slot)]
 
 /-- Overwrite value slot `rSlot` of node `rCur` with `rVal` and stop the descent loop. -/
 @[expose] def overwriteValCode : Code .standard 20 := ram[
@@ -198,44 +135,16 @@ theorem overwriteValCode_spec {w base capNodes t u slot v : ℕ} {x : Data 20}
       y.regs rBase = base ∧
       y.regs rDeg = t ∧
       y.regs rActive = 0 := by
-  obtain ⟨au, hau_def⟩ : ∃ au, nodeAddr base t u = au := ⟨_, rfl⟩
-  have hau_le : au + 6 * t ≤ base + arenaWords t capNodes :=
-    hau_def ▸ nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
-  have hna_u : base + u * (6 * t) + 1 + 1 = au := by
-    rw [← hau_def]; simp only [nodeAddr, nodeStride]; omega
-  have h2t_u : au + t + t + 1 = au + (2 * t + 1) := by omega
-  have hf_umul : Fits w (u * (6 * t)) := hfit.of_le (by
-    rw [← hau_def] at hau_le; simp only [nodeAddr, nodeStride] at hau_le; omega)
-  have hf_ub0 : Fits w (base + u * (6 * t)) := hfit.of_le (by
-    rw [← hau_def] at hau_le; simp only [nodeAddr, nodeStride] at hau_le; omega)
-  have hf_ub1 : Fits w (base + u * (6 * t) + 1) := hfit.of_le (by
-    rw [← hau_def] at hau_le; simp only [nodeAddr, nodeStride] at hau_le; omega)
-  have hf_ub2 : Fits w (base + u * (6 * t) + 1 + 1) := hfit.of_le (by
-    rw [← hau_def] at hau_le; simp only [nodeAddr, nodeStride] at hau_le; omega)
-  have hf_au : Fits w au := hfit.of_le (by omega)
-  have hf_aut1 : Fits w (au + t) := hfit.of_le (by omega)
-  have hf_aut2 : Fits w (au + t + t) := hfit.of_le (by omega)
-  have hf_aut21 : Fits w (au + t + t + 1) := hfit.of_le (by omega)
-  have hf_au2t1 : Fits w (au + (2 * t + 1)) := hfit.of_le (by omega)
-  have hf_auvs : Fits w (au + (2 * t + 1) + slot) := hfit.of_le (by omega)
-  have hf0 : Fits w 0 := hfit.of_le (Nat.zero_le _)
-  obtain ⟨y, he, hymem, hz_y, hb_y, hd_y, hact_y⟩ :
-      ∃ y, ExecWithin w overwriteValCode x y 10 ∧
-        y.mem = memOverwriteVal base t u slot v x.mem ∧
-        y.regs rZero = x.regs rZero ∧ y.regs rBase = base ∧ y.regs rDeg = t ∧
-        y.regs rActive = 0 := by
-    unfold overwriteValCode
-    apply WP.exists_execWithin
-    wram_exec [ho, hbase, hdeg, hstride, hcur, hslot_reg, hval, hna_u, h2t_u,
-      hf_umul, hf_ub0, hf_ub1, hf_ub2, hf_au, hf_aut1, hf_aut2, hf_aut21, hf_au2t1, hf_auvs, hf0]
-    wram_simp [hbase, hdeg]
-    simp only [memOverwriteVal, hau_def]
-  have hmod : Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
-    rw [hymem]
-    have hb_lo : base + 1 < au := hau_def ▸ base_lt_nodeAddr base t u 0
-    exact Modifies.write_of_owns (n := arenaWords t capNodes)
-      ⟨by rw [hau_def]; omega, by rw [hau_def]; omega⟩ v
-  exact ⟨y, he, he.bounded hbdd, hymem, hmod, hz_y, hb_y, hd_y, hact_y⟩
+  have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
+  have hna := nodeAddr_eq_add base t u
+  have h2t : nodeAddr base t u + t + t + 1 = nodeAddr base t u + (2 * t + 1) := by omega
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
+  wram_exec * [overwriteValCode, hna, h2t]
+  refine fun hb => ⟨by omega, hb, by wram_simp [memOverwriteVal], ?_, by wram_simp *⟩
+  have hb_lo := base_lt_nodeAddr base t u 0
+  wram_simp
+  exact Modifies.write_of_owns (n := arenaWords t capNodes) ⟨by omega, by omega⟩ v
 
 /-- Allocate node `0` as a singleton leaf root `(rKey, rVal)` when `cnt = 0` (`memInitSingle`). -/
 def initSingleCode : Code .standard 20 := ram[
@@ -267,44 +176,20 @@ theorem initSingleCode_spec {w base capNodes t k v : ℕ} {x : Data 20}
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem ∧
       y.regs rBase = base ∧
       y.regs rDeg = t := by
-  obtain ⟨a0, ha0_def⟩ : ∃ a0, nodeAddr base t 0 = a0 := ⟨_, rfl⟩
-  have ha0_eq : base + 1 + 1 = a0 := by rw [← ha0_def]; simp only [nodeAddr]; omega
-  have ha0_le : a0 + 6 * t ≤ base + arenaWords t capNodes :=
-    ha0_def ▸ nodeAddr_add_le_arena (base := base) (u := 0) (by omega : 0 < capNodes)
-      (o := 6 * t) le_rfl
-  have h2t1_eq : a0 + t + t + 1 = a0 + (2 * t + 1) := by omega
-  have ha02_eq : a0 + 1 + 1 = a0 + 2 := by omega
-  have hf_b1 : Fits w (base + 1) := hfit.of_le (by simp only [arenaWords]; omega)
-  have hf_b11 : Fits w (base + 1 + 1) := hfit.of_le (by simp only [arenaWords]; omega)
-  have hf_a0 : Fits w a0 := hfit.of_le (by omega)
-  have hf_a01 : Fits w (a0 + 1) := hfit.of_le (by omega)
-  have hf_a011 : Fits w (a0 + 1 + 1) := hfit.of_le (by omega)
-  have hf_a02 : Fits w (a0 + 2) := hfit.of_le (by omega)
-  have hf_a0t : Fits w (a0 + t) := hfit.of_le (by omega)
-  have hf_a02t : Fits w (a0 + t + t) := hfit.of_le (by omega)
-  have hf_a02t10 : Fits w (a0 + t + t + 1) := hfit.of_le (by omega)
-  have hf_a02t1 : Fits w (a0 + (2 * t + 1)) := hfit.of_le (by omega)
-  obtain ⟨y, he, hymem, hb_y, hd_y⟩ :
-      ∃ y, ExecWithin w initSingleCode x y 14 ∧
-        y.mem = memInitSingle base t k v x.mem ∧
-        y.regs rBase = base ∧ y.regs rDeg = t := by
-    unfold initSingleCode
-    apply WP.exists_execWithin
-    wram_exec [hz, ho, hbase, hdeg, hkey, hval, ha0_eq, h2t1_eq, ha02_eq,
-      hf_b1, hf_b11, hf_a0, hf_a01, hf_a011, hf_a02, hf_a0t, hf_a02t, hf_a02t10, hf_a02t1]
-    wram_simp [hbase, hdeg]
-    simp only [memInitSingle, ha0_def]
-  have hmod : Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
-    intro addr hnot
-    rw [hymem]
-    dsimp only [memInitSingle]
-    rw [ha0_def]
-    have hb_lo : base + 1 < a0 := ha0_def ▸ base_lt_nodeAddr base t 0 0
-    repeat rw [Function.update_of_ne (by
-      intro heq; apply hnot
-      simp only [Block.mem_footprint, Block.Owns] at heq ha0_le ⊢
-      omega)]
-  exact ⟨y, he, he.bounded hbdd, hymem, hmod, hb_y, hd_y⟩
+  have ha0_eq : base + 1 + 1 = nodeAddr base t 0 := by simp only [nodeAddr]; omega
+  have hb_lo := base_lt_nodeAddr base t 0 0
+  have ha0_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := 0) (by omega)
+    (o := 6 * t) le_rfl
+  have h2t1 : nodeAddr base t 0 + t + t + 1 = nodeAddr base t 0 + (2 * t + 1) := by omega
+  have ha02 : nodeAddr base t 0 + 1 + 1 = nodeAddr base t 0 + 2 := by omega
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
+  wram_exec * [initSingleCode, ha0_eq, h2t1, ha02]
+  refine fun hb => ⟨by omega, hb, by wram_simp [memInitSingle], ?_, by wram_simp *⟩
+  intro addr hnot
+  simp only [Data.set_mem, Data.write_mem]
+  repeat rw [Function.update_of_ne fun heq => hnot <| by
+    simp only [Block.mem_footprint, Block.Owns] at heq ha0_le ⊢; omega]
 
 theorem not_readsWidth_leafInsertCode : ¬leafInsertCode.ReadsWidth := by
   simp [leafInsertCode, leafInsertPre1, leafInsertPre2, leafInsertPost,

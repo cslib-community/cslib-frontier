@@ -9,14 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Asymptotic garbling security notions and BHR12 Propositions 2 and 3
@@ -181,34 +175,7 @@ parameter. -/
 theorem Scheme.isPPTOn_garble {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) :
     IsPPTOn (encProd encUnary encFn) encGarbled (fun p : ℕ × Fn => G.garble p.1 p.2) := by
-  have h1 := ComputableInPolyTime.fst (encProd encUnary encFn) encBits
-  have h2 := ComputableInPolyTime.snd (encProd encUnary encFn) encBits
-  have hgb : ComputableInPolyTime (fun p : (ℕ × Fn) × List Bool => G.gb p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encFn) encBits) encGarbled :=
-    heff.gb.comp (h1.fst'.prod (h1.snd'.prod h2))
-  exact (IsPPTOn.of_seeded heff.coins hgb).congr fun ⟨k, f⟩ => by
-    simp only [Scheme.garble, bind_pure_comp]
-
-/-- Garbling `q.fn` and post-processing the garbled triple together with the garbled input
-`En(e, q.input)` is uniform strict PPT on `(1^k, q)` whenever `G` is efficient and the
-post-processing is polynomial-time computable. -/
-private theorem Scheme.isPPTOn_garble_post {V : Type} {encV : V ↪ List Bool} {G : Scheme Fn}
-    {encFn : Fn ↪ List Bool} (heff : G.IsEfficient encFn) {post : Scheme.Garbled → List Bool → V}
-    (hpost : ComputableInPolyTime (fun p : Scheme.Garbled × List Bool => post p.1 p.2)
-      (encProd encGarbled encBits) encV) :
-    IsPPTOn (encProd encUnary (encQuery Fn encFn)) encV (fun p : ℕ × Query Fn => do
-      let g ← G.garble p.1 p.2.fn
-      return post g (G.encode g.encInfo p.2.input)) := by
-  have hprep : ComputableInPolyTime (fun p : ℕ × Query Fn => (p.1, p.2.fn))
-      (encProd encUnary (encQuery Fn encFn)) (encProd encUnary encFn) :=
-    (ComputableInPolyTime.fst encUnary (encQuery Fn encFn)).prod
-      (encQuery_fn_polyTime Fn encFn (ComputableInPolyTime.snd encUnary (encQuery Fn encFn)))
-  have hgarb := (isPPTOn_garble heff).preprocess hprep
-  have hfst := ComputableInPolyTime.fst (encProd encUnary (encQuery Fn encFn)) encGarbled
-  have hsnd := ComputableInPolyTime.snd (encProd encUnary (encQuery Fn encFn)) encGarbled
-  have henc := heff.encode.comp
-    ((encGarbled_encInfo_polyTime hsnd).prod (encQuery_input_polyTime Fn encFn hfst.snd'))
-  exact hgarb.map_pair (hpost.comp (hsnd.prod henc))
+  ppt [Scheme.garble]
 
 /-- Library infrastructure (no cited result): sampling the real privacy view `G.prvView k q` is
 uniform strict PPT on `(1^k, q)` whenever `G` is efficient. -/
@@ -216,20 +183,17 @@ theorem Scheme.isPPTOn_prvView {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) :
     IsPPTOn (encProd encUnary (encQuery Fn encFn)) encPrvView
       (fun p : ℕ × Query Fn => G.prvView p.1 p.2) := by
-  have hg := ComputableInPolyTime.fst encGarbled encBits
-  exact isPPTOn_garble_post heff (post := fun g x => (⟨g.fn, x, g.decInfo⟩ : PrvView))
-    (encPrvView_mk_polyTime (encGarbled_fn_polyTime hg)
-      (ComputableInPolyTime.snd encGarbled encBits) (encGarbled_decInfo_polyTime hg))
+  have := isPPTOn_garble heff
+  ppt [Scheme.prvView]
 
 /-- Library infrastructure (no cited result): sampling the real obliviousness view `G.obvView k q`
 is uniform strict PPT on `(1^k, q)` whenever `G` is efficient. -/
 theorem Scheme.isPPTOn_obvView {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) :
     IsPPTOn (encProd encUnary (encQuery Fn encFn)) encObvView
-      (fun p : ℕ × Query Fn => G.obvView p.1 p.2) :=
-  isPPTOn_garble_post heff (post := fun g x => (⟨g.fn, x⟩ : ObvView))
-    (encObvView_mk_polyTime (encGarbled_fn_polyTime (ComputableInPolyTime.fst encGarbled encBits))
-      (ComputableInPolyTime.snd encGarbled encBits))
+      (fun p : ℕ × Query Fn => G.obvView p.1 p.2) := by
+  have := isPPTOn_garble heff
+  ppt [Scheme.obvView]
 
 /-! ## Strict-PPT efficiency witnesses for BHR12 reductions and simulators -/
 
@@ -240,18 +204,16 @@ private theorem obvIndValid_polyTime [DecidableEq Λ] {G : Scheme Fn} {Φ : Side
     (heff : G.IsEfficient encFn) (hphi : ComputableInPolyTime Φ.phi encFn encΛ) :
     ComputableInPolyTime (fun pair : MessagePair (Query Fn) => decide (obvIndValid G Φ pair))
       (encMessagePair (encQuery Fn encFn)) encBool := by
-  have hq₀ := encMessagePair_msg₀_polyTime
-    (ComputableInPolyTime.id' (encIn := encMessagePair (encQuery Fn encFn)))
-  have hq₁ := encMessagePair_msg₁_polyTime
-    (ComputableInPolyTime.id' (encIn := encMessagePair (encQuery Fn encFn)))
-  have hf₀ := encQuery_fn_polyTime Fn encFn hq₀
-  have h1 := (hphi.comp hf₀).decide_eq' (hphi.comp (encQuery_fn_polyTime Fn encFn hq₁))
-  have h2 := (ComputableInPolyTime.length_bits_comp
-    (encQuery_input_polyTime Fn encFn hq₀)).decide_eq' (heff.inLen.comp hf₀)
-  have h3 := (ComputableInPolyTime.length_bits_comp
-    (encQuery_input_polyTime Fn encFn hq₁)).decide_eq' (heff.inLen.comp hf₀)
-  exact (h1.decide_and (h2.decide_and h3)).of_enc_eq fun pair =>
-    congrArg encBool (by simp only [obvIndValid]; exact decide_eq_decide.mpr Iff.rfl)
+  let E := encMessagePair (encQuery Fn encFn)
+  have h1 := (by polytime : ComputableInPolyTime (fun p : MessagePair (Query Fn) => Φ.phi p.msg₀.fn)
+    E encΛ).decide_eq' (by polytime : ComputableInPolyTime (fun p => Φ.phi p.msg₁.fn) E encΛ)
+  have h2 := (by polytime : ComputableInPolyTime (fun p : MessagePair (Query Fn) =>
+    p.msg₀.input.length) E encUnary).decide_eq'
+      (by polytime : ComputableInPolyTime (fun p => G.inLen p.msg₀.fn) E encUnary)
+  have h3 := (by polytime : ComputableInPolyTime (fun p : MessagePair (Query Fn) =>
+    p.msg₁.input.length) E encUnary).decide_eq'
+      (by polytime : ComputableInPolyTime (fun p => G.inLen p.msg₀.fn) E encUnary)
+  polytime [obvIndValid]
 
 /-- The `prv.ind` validity of a pair, `obv.ind` validity and `ev(f₀, x₀) = ev(f₁, x₁)`, is decided
 in polynomial time. -/
@@ -260,17 +222,12 @@ private theorem prvIndValid_polyTime [DecidableEq Λ] {G : Scheme Fn} {Φ : Side
     (heff : G.IsEfficient encFn) (hphi : ComputableInPolyTime Φ.phi encFn encΛ) :
     ComputableInPolyTime (fun pair : MessagePair (Query Fn) => decide (prvIndValid G Φ pair))
       (encMessagePair (encQuery Fn encFn)) encBool := by
-  have hq₀ := encMessagePair_msg₀_polyTime
-    (ComputableInPolyTime.id' (encIn := encMessagePair (encQuery Fn encFn)))
-  have hq₁ := encMessagePair_msg₁_polyTime
-    (ComputableInPolyTime.id' (encIn := encMessagePair (encQuery Fn encFn)))
-  have hev₀ := heff.ev.comp
-    ((encQuery_fn_polyTime Fn encFn hq₀).prod (encQuery_input_polyTime Fn encFn hq₀))
-  have hev₁ := heff.ev.comp
-    ((encQuery_fn_polyTime Fn encFn hq₁).prod (encQuery_input_polyTime Fn encFn hq₁))
-  exact ((obvIndValid_polyTime heff hphi).decide_and (hev₀.decide_eq' hev₁)).of_enc_eq fun pair =>
-    congrArg encBool (by
-      simp only [prvIndValid, obvIndValid, and_assoc]; exact decide_eq_decide.mpr Iff.rfl)
+  let E := encMessagePair (encQuery Fn encFn)
+  have hev := (by polytime : ComputableInPolyTime (fun p : MessagePair (Query Fn) =>
+    G.ev p.msg₀.fn p.msg₀.input) E encBits).decide_eq'
+      (by polytime : ComputableInPolyTime (fun p => G.ev p.msg₁.fn p.msg₁.input) E encBits)
+  exact ((obvIndValid_polyTime heff hphi).decide_and hev).of_enc_eq fun pair =>
+    congrArg encBool (by simp only [prvIndValid, obvIndValid, and_assoc])
 
 /-- The reduction from an indistinguishability adversary `A` to a simulation adversary, with
 validity predicate `valid`, preserves uniform strict PPT when `valid` is decided in polynomial time.
@@ -291,47 +248,8 @@ private theorem isPPT_indToSim {V : Type} {encV : V ↪ List Bool} {encFn : Fn �
           guess := fun s view => do
             let guess ← (A k).guess s.state (if valid s.pair then view else none)
             pure (guess == s.bit) }) where
-  choose := by
-    let E₀ := encProd (encProd encUnary encUnit)
-      (encProd (encMessagePair (encQuery Fn encFn)) encσ)
-    let E := encProd E₀ encBool
-    have hpair : ComputableInPolyTime
-        (fun p : ((ℕ × Unit) × (MessagePair (Query Fn) × σ)) × Bool => p.1.2.1)
-        E (encMessagePair (encQuery Fn encFn)) :=
-      (ComputableInPolyTime.fst E₀ encBool).snd'.fst'
-    have hst : ComputableInPolyTime
-        (fun p : ((ℕ × Unit) × (MessagePair (Query Fn) × σ)) × Bool => p.1.2.2) E encσ :=
-      (ComputableInPolyTime.fst E₀ encBool).snd'.snd'
-    have hc : ComputableInPolyTime
-        (fun p : ((ℕ × Unit) × (MessagePair (Query Fn) × σ)) × Bool => p.2) E encBool :=
-      ComputableInPolyTime.snd E₀ encBool
-    have hm₀ := encMessagePair_msg₀_polyTime hpair
-    have hm₁ := encMessagePair_msg₁_polyTime hpair
-    have hsel : ComputableInPolyTime
-        (fun p : ((ℕ × Unit) × (MessagePair (Query Fn) × σ)) × Bool => p.1.2.1.select p.2)
-        E (encQuery Fn encFn) :=
-      (ComputableInPolyTime.ite hc hm₁ hm₀).of_enc_eq fun p => by
-        cases p.2 <;> rfl
-    have hq := ComputableInPolyTime.ite_decide (hvalid.comp hpair) hsel hm₀
-    have hstate := encIndToSimState_mk_polyTime Fn σ encFn encσ hst hc hpair
-    exact (hA.choose.bind_pair ((isPPTOn_uniform_bool E₀).map_pair (hq.prod hstate))).congr
-      fun x => by simp only [bind_pure_comp]
-  guess := by
-    let E := encProd encUnary (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))
-    have hk := ComputableInPolyTime.fst encUnary
-      (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))
-    have hs := (ComputableInPolyTime.snd encUnary
-      (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))).fst'
-    have hview := (ComputableInPolyTime.snd encUnary
-      (encProd (encIndToSimState Fn σ encFn encσ) (encOption encV))).snd'
-    have hst := encIndToSimState_state_polyTime Fn σ encFn encσ hs
-    have hcond := hvalid.comp (encIndToSimState_pair_polyTime Fn σ encFn encσ hs)
-    have harg := ComputableInPolyTime.ite_decide hcond hview (ComputableInPolyTime.const none)
-    have hbit := encIndToSimState_bit_polyTime Fn σ encFn encσ
-      (hs.comp (ComputableInPolyTime.fst E encBool))
-    have hpost := (ComputableInPolyTime.snd E encBool).beq hbit
-    exact ((hA.guess.preprocess (hk.prod (hst.prod harg))).map_pair hpost).congr
-      fun ⟨k, s, view⟩ => by simp only [bind_pure_comp, Function.comp_def]
+  choose := by ppt [MessagePair.select]
+  guess := by ppt
 
 /-- Library infrastructure (no cited result): `prvIndToSim` preserves uniform strict PPT when
 `G` is efficient and `Φ.phi` is polynomial-time computable. -/
@@ -367,11 +285,8 @@ theorem isPPTOn_prvSimFromInverter {G : Scheme Fn} {encFn : Fn ↪ List Bool}
       (encProd encΛ encBits) (encQuery Fn encFn)) :
     IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun (k, y, φ) => prvSimFromInverter G k M y φ) := by
-  have hk := ComputableInPolyTime.fst encUnary (encProd encBits encΛ)
-  have hy := (ComputableInPolyTime.snd encUnary (encProd encBits encΛ)).fst'
-  have hphi := (ComputableInPolyTime.snd encUnary (encProd encBits encΛ)).snd'
-  have hprep := hk.prod (hM.comp (hphi.prod hy))
-  exact (Scheme.isPPTOn_prvView heff).preprocess hprep
+  have := Scheme.isPPTOn_prvView heff
+  ppt [prvSimFromInverter]
 
 /-- Library infrastructure (no cited result): `prvSimToInd` preserves uniform strict PPT when `G`
 is efficient and `Φ.phi` and `M` are polynomial-time computable. -/
@@ -384,28 +299,8 @@ theorem isPPT_prvSimToInd {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ 
     (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool encσ B) :
     TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encPrvView) encBool
       encσ (fun k => prvSimToInd G Φ M (B k)) where
-  choose := by
-    let E := encProd (encProd encUnary encUnit) (encProd (encQuery Fn encFn) encσ)
-    have hq := (ComputableInPolyTime.snd (encProd encUnary encUnit)
-      (encProd (encQuery Fn encFn) encσ)).fst'
-    have hst := (ComputableInPolyTime.snd (encProd encUnary encUnit)
-      (encProd (encQuery Fn encFn) encσ)).snd'
-    have hfn := encQuery_fn_polyTime Fn encFn hq
-    have hx := encQuery_input_polyTime Fn encFn hq
-    have hM' := hM.comp ((hphi.comp hfn).prod (heff.ev.comp (hfn.prod hx)))
-    have hpost := (encMessagePair_mk_polyTime hM' hq).prod hst
-    exact (hB.choose.map_pair hpost).congr fun ⟨k, ⟨⟩⟩ => by
-      simp only [prvSimToInd, bind_pure_comp, Function.comp_def]
+  choose := by ppt [prvSimToInd]
   guess := hB.guess
-
-private theorem obvInverterQuery_polyTime {G : Scheme Fn} {encFn : Fn ↪ List Bool}
-    {encΛ : Λ ↪ List Bool} {M : Λ → Fn}
-    (heff : G.IsEfficient encFn) (hM : ComputableInPolyTime M encΛ encFn) :
-    ComputableInPolyTime (fun φ : Λ => obvInverterQuery G M φ) encΛ (encQuery Fn encFn) := by
-  have hzeros : ComputableInPolyTime (fun φ : Λ => List.replicate (G.inLen (M φ)) false) encΛ
-      encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp (heff.inLen.comp hM)
-  exact (encQuery_mk_polyTime Fn encFn hM hzeros).of_enc_eq fun _ => rfl
 
 /-- Library infrastructure (no cited result): the simulator `obvSimFromInverter` built from a
 polynomial-time `Φ`-inverter `M` is uniform strict PPT on `(1^k, φ)` when `G` is efficient. -/
@@ -414,9 +309,8 @@ theorem isPPTOn_obvSimFromInverter {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) (hM : ComputableInPolyTime M encΛ encFn) :
     IsPPTOn (encProd encUnary encΛ) encObvView
       (fun (k, φ) => obvSimFromInverter G k M φ) := by
-  have hprep := (ComputableInPolyTime.fst encUnary encΛ).prod
-    ((obvInverterQuery_polyTime heff hM).comp (ComputableInPolyTime.snd encUnary encΛ))
-  exact (Scheme.isPPTOn_obvView heff).preprocess hprep
+  have := Scheme.isPPTOn_obvView heff
+  ppt [obvSimFromInverter, obvInverterQuery]
 
 /-- Library infrastructure (no cited result): `obvSimToInd` preserves uniform strict PPT when `G`
 is efficient and `Φ.phi` and `M` are polynomial-time computable. -/
@@ -428,16 +322,7 @@ theorem isPPT_obvSimToInd {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ 
     (hB : TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encObvView) encBool encσ B) :
     TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encOption encObvView) encBool
       encσ (fun k => obvSimToInd G Φ M (B k)) where
-  choose := by
-    have hq := (ComputableInPolyTime.snd (encProd encUnary encUnit)
-      (encProd (encQuery Fn encFn) encσ)).fst'
-    have hst := (ComputableInPolyTime.snd (encProd encUnary encUnit)
-      (encProd (encQuery Fn encFn) encσ)).snd'
-    have hfn := encQuery_fn_polyTime Fn encFn hq
-    have hinv := (obvInverterQuery_polyTime heff hM).comp (hphi.comp hfn)
-    have hpost := (encMessagePair_mk_polyTime hinv hq).prod hst
-    exact (hB.choose.map_pair hpost).congr fun ⟨k, ⟨⟩⟩ => by
-      simp only [obvSimToInd, bind_pure_comp, Function.comp_def]
+  choose := by ppt [obvSimToInd, obvInverterQuery]
   guess := hB.guess
 
 /-! ## BHR12 Propositions 2 and 3 -/
@@ -453,10 +338,8 @@ theorem Scheme.PrvSimSecure.prvIndSecure [DecidableEq Λ] {G : Scheme Fn} {Φ : 
     (hsec : G.PrvSimSecure Φ encFn encΛ) : G.PrvIndSecure Φ encFn := by
   intro σ encσ A hA
   obtain ⟨S, _, hneg⟩ := hsec _ _ _ (isPPT_prvIndToSim heff hphi hA)
-  have htwo : Negligible fun k => 2 * prvSimAdvantage G Φ k (S k) (prvIndToSim G Φ (A k)) := by
-    simpa only [two_mul] using hneg.add_fun hneg
-  exact htwo.congr' (Filter.Eventually.of_forall fun k =>
-    (prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat k (S k) (A k)).symm)
+  negligible using fun k =>
+    (prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat k (S k) (A k)).le
 
 /-- **BHR12 Proposition 2 (`prv.ind → prv.sim` with a universal simulator)**
 ([BellareHoangRogaway2012], §4.2, pp. 13–14): for an efficient garbling scheme `G` with compatible
@@ -476,8 +359,8 @@ theorem Scheme.PrvIndSecure.prvSimSecureUniversal [DecidableEq Λ] {G : Scheme F
   refine ⟨fun k => prvSimFromInverter G k M, isPPTOn_prvSimFromInverter heff hM,
     fun σ encσ B hB => ?_⟩
   have hneg := hsec _ _ _ (isPPT_prvSimToInd heff hphi hM hB)
-  exact hneg.congr' (Filter.Eventually.of_forall fun k =>
-    (prvSimAdvantage_prvSimFromInverter_eq G Φ hCompat hInv k (B k)).symm)
+  negligible using fun k =>
+    (prvSimAdvantage_prvSimFromInverter_eq G Φ hCompat hInv k (B k)).le
 
 /-- **BHR12 Proposition 2 (`prv.ind → prv.sim`)** ([BellareHoangRogaway2012], §4.2, pp. 13–14):
 for an efficient garbling scheme `G` with compatible polynomial-time side information `Φ` and a
@@ -504,10 +387,8 @@ theorem Scheme.ObvSimSecure.obvIndSecure [DecidableEq Λ] {G : Scheme Fn} {Φ : 
     (hsec : G.ObvSimSecure Φ encFn encΛ) : G.ObvIndSecure Φ encFn := by
   intro σ encσ A hA
   obtain ⟨S, _, hneg⟩ := hsec _ _ _ (isPPT_obvIndToSim heff hphi hA)
-  have htwo : Negligible fun k => 2 * obvSimAdvantage G Φ k (S k) (obvIndToSim G Φ (A k)) := by
-    simpa only [two_mul] using hneg.add_fun hneg
-  exact htwo.congr' (Filter.Eventually.of_forall fun k =>
-    (obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim G Φ hCompat k (S k) (A k)).symm)
+  negligible using fun k =>
+    (obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim G Φ hCompat k (S k) (A k)).le
 
 /-- **BHR12 Proposition 3 (`obv.ind → obv.sim` with a universal simulator)**
 ([BellareHoangRogaway2012], §4.3, pp. 14–15): for an efficient garbling scheme `G` with compatible
@@ -525,8 +406,8 @@ theorem Scheme.ObvIndSecure.obvSimSecureUniversal [DecidableEq Λ] {G : Scheme F
   refine ⟨fun k => obvSimFromInverter G k M, isPPTOn_obvSimFromInverter heff hM,
     fun σ encσ B hB => ?_⟩
   have hneg := hsec _ _ _ (isPPT_obvSimToInd heff hphi hM hB)
-  exact hneg.congr' (Filter.Eventually.of_forall fun k =>
-    (obvSimAdvantage_obvSimFromInverter_eq G Φ hCompat hInv k (B k)).symm)
+  negligible using fun k =>
+    (obvSimAdvantage_obvSimFromInverter_eq G Φ hCompat hInv k (B k)).le
 
 /-- **BHR12 Proposition 3 (`obv.ind → obv.sim`)** ([BellareHoangRogaway2012], §4.3, pp. 14–15):
 for an efficient garbling scheme `G` with compatible polynomial-time side information `Φ` and a

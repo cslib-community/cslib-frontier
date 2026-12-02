@@ -91,7 +91,7 @@ private theorem unaryMin {a b : List Bool → ℕ}
       fun w => (w.length + 1) ^ 2 := by
   obtain ⟨c, hc⟩ := (ha.prod hb).length_le
   have h := ComputableInDegree.unary_min.inO.comp (ha.prod hb)
-  have hsq (w : List Bool) : ((encPair encUnary encUnary (a w, b w)).length + 1) ^ 2 ≤
+  have hsq (w : List Bool) : ((encProd encUnary encUnary (a w, b w)).length + 1) ^ 2 ≤
       ((2 * c + 1) * (w.length + 1)) ^ 2 := by
     have := hc w
     simp only [encBits_apply] at this
@@ -106,8 +106,8 @@ private theorem unaryMin {a b : List Bool → ℕ}
 /-- The fold over the cells lengthens its encoded state by at most four bits per bit read. -/
 private theorem length_foldl_stackStep_le (bits : List Bool)
     (state : Option Bool × StackTape Bool) :
-    (encPair (encOption encBool) (encStackTape encBool) (bits.foldl stackStep state)).length ≤
-      (encPair (encOption encBool) (encStackTape encBool) state).length + 4 * bits.length := by
+    (encProd (encOption encBool) (encStackTape encBool) (bits.foldl stackStep state)).length ≤
+      (encProd (encOption encBool) (encStackTape encBool) state).length + 4 * bits.length := by
   induction bits generalizing state with
   | nil => simp
   | cons bit bits ih =>
@@ -132,16 +132,16 @@ private theorem stackStep_eq (cell : Option Bool) (tape : StackTape Bool) (bit :
 /-- A step of the stack-tape fold is linear: it branches on its finite part. -/
 private theorem stackStepO : ComputableInO
     (fun p : (Option Bool × StackTape Bool) × Bool => stackStep p.1 p.2)
-    (encPair (encPair (encOption encBool) (encStackTape encBool)) encBool)
-    (encPair (encOption encBool) (encStackTape encBool))
-    (fun p => (encPair (encPair (encOption encBool) (encStackTape encBool)) encBool p).length)
-    fun p => (encPair (encPair (encOption encBool) (encStackTape encBool)) encBool p).length := by
-  have hid := id' (encMid := encPair (encPair (encOption encBool) (encStackTape encBool)) encBool)
+    (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool)
+    (encProd (encOption encBool) (encStackTape encBool))
+    (fun p => (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool p).length)
+    fun p => (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool p).length := by
+  have hid := id' (encMid := encProd (encProd (encOption encBool) (encStackTape encBool)) encBool)
   have hcell := fst' (fst' hid)
   have htape := snd' (fst' hid)
   have hbit := snd' hid
   have hlist : ComputableInO (fun p : (Option Bool × StackTape Bool) × Bool => p.1.2.toList)
-      (encPair (encPair (encOption encBool) (encStackTape encBool)) encBool)
+      (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool)
       (encList (encOption encBool)) _ _ := htape.of_enc_eq fun _ => rfl
   have hnew := hbit.ite hcell (const none)
   have hcons := cons'.comp_linear (hnew.prod hlist)
@@ -156,9 +156,9 @@ private theorem stackStepO : ComputableInO
     fun ⟨⟨cell, tape⟩, bit⟩ => by rw [stackStep_eq]; rfl
   refine h.mono 12 (fun p => ?_) fun p => ?_ <;>
   · have : (encList (encOption encBool) p.1.2.toList).length ≤
-        (encPair (encPair (encOption encBool) (encStackTape encBool)) encBool p).length := by
+        (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool p).length := by
       rcases p with ⟨⟨c, t⟩, b⟩
-      simp only [length_encPair, encStackTape_apply]
+      simp only [length_encProd, encStackTape_apply]
       omega
     split_ifs <;> omega
 
@@ -166,11 +166,11 @@ private theorem stackStepO : ComputableInO
 theorem decodeStackTape : ComputableInO MultiTapeTM.decodeStackTape encBits
     (encStackTape encBool) (fun w => (w.length + 1) ^ 2) fun w => w.length := by
   obtain ⟨c, hc⟩ := cellsReversed.length_le
-  set L := (encPair (encOption encBool) (encStackTape encBool) (none, .nil)).length with hL
+  set L := (encProd (encOption encBool) (encStackTape encBool) (none, .nil)).length with hL
   have hlen (w : List Bool) :
       (cellsTransducer.run cellsTransducer.q₀ w).reverse.length ≤ c * (w.length + 1) := by
     simpa only [encBits_apply] using hc w
-  have hstate (w : List Bool) (i : ℕ) : (encPair (encOption encBool) (encStackTape encBool)
+  have hstate (w : List Bool) (i : ℕ) : (encProd (encOption encBool) (encStackTape encBool)
       (((cellsTransducer.run cellsTransducer.q₀ w).reverse.take i).foldl stackStep
         (none, .nil))).length ≤ L + 4 * (c * (w.length + 1)) := by
     have := length_foldl_stackStep_le
@@ -185,11 +185,11 @@ theorem decodeStackTape : ComputableInO MultiTapeTM.decodeStackTape encBits
     (B := fun w => L + 4 * (c * (w.length + 1)))
     (fun w i _ => by
       have := hstate w i
-      simp only [length_encPair, encBool_apply, List.length_singleton] at this ⊢
+      simp only [length_encProd, encBool_apply, List.length_singleton] at this ⊢
       omega)
     (fun w i _ => by
       have := hstate w i
-      simp only [length_encPair, encBool_apply, List.length_singleton] at this ⊢
+      simp only [length_encProd, encBool_apply, List.length_singleton] at this ⊢
       omega)
     (fun w i _ => hstate w i)
   refine (snd' hfold).mono ((c + 1) * (3 * L + 3 + 13 * c) + 2) (fun w => ?_) fun w => ?_
@@ -286,7 +286,7 @@ theorem length_encFiniteCfg_decodeFiniteCfg_le : ∃ c, ∀ w : List Bool,
     ((undelimit w).length + 1)
   have h7 := Nat.mul_le_mul_left c (Nat.add_le_add_right h3 1)
   have h8 := Nat.sub_le (Nat.card (Option State)) 1
-  simp only [encFiniteCfg_apply, length_encPair, encBits_apply, encUnary_apply,
+  simp only [encFiniteCfg_apply, length_encProd, encBits_apply, encUnary_apply,
     List.length_replicate, MultiTapeTM.decodeFiniteCfg, encFinite_decodeState] at h2 ⊢
   nlinarith
 
