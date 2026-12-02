@@ -58,7 +58,7 @@ open CoordinateFingerprint (modulusBound)
 
 /-- The framed binary list, followed by an arbitrary padding suffix. -/
 abbrev encCoordinateFingerprintWord : (List ℕ × List Bool) ↪ List Bool :=
-  encPair (encList encNat) encBits
+  encProd (encList encNat) encBits
 
 private def entries (word : List Bool) : List ℕ :=
   ((Decoder.pair (Decoder.list Decoder.nat) Decoder.bits).decode word).1
@@ -220,11 +220,11 @@ theorem exists_coordinateFingerprintWitness {D n : ℕ} (f : Fin n → Coordinat
   have hlen : data.length = 3 * n := List.length_ofFn
   rw [hlen] at hlength
   have hword : entries word = data := by
-    rw [entries, show word = encPair (encList encNat) encBits (data, padding) from rfl,
+    rw [entries, show word = encProd (encList encNat) encBits (data, padding) from rfl,
       Decoder.decode_enc]
   refine ⟨word, ?_, ?_⟩
-  · change (encPair (encList encNat) encBits (data, padding)).length = width
-    rw [length_encPair]
+  · change (encProd (encList encNat) encBits (data, padding)).length = width
+    rw [length_encProd]
     change 2 * (encList encNat data).length + 1 + padding.length = width
     simp only [padding, List.length_replicate, width, coordinateFingerprintWitnessWidth]
     omega

@@ -353,13 +353,13 @@ variable {V}
 theorem polyTime_repeatAll (hV : V.PolyTime enc) (k : ℕ) :
     (V.repeatAll k).PolyTime enc := by
   have hwidth : ComputableInPolyTime (fun p : α × List Bool => V.repeatRowWidth p.1 p.2)
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     (ComputableInPolyTime.length_bits.comp
       (ComputableInPolyTime.snd enc encBits)).binary_min_unary'
       (hV.coins.comp (ComputableInPolyTime.fst enc encBits))
   have hqueries : ComputableInPolyTime (V.repeatQueries k)
-      (encPair enc encBits) (encList encNat) := by
-    have hp := ComputableInPolyTime.fst (encPair enc encBits) encUnary
+      (encProd enc encBits) (encList encNat) := by
+    have hp := ComputableInPolyTime.fst (encProd enc encBits) encUnary
     unfold repeatQueries
     exact ComputableInPolyTime.flatMapWithInput
       (.const (encOut := encList encUnary) (List.range k))
@@ -367,14 +367,14 @@ theorem polyTime_repeatAll (hV : V.PolyTime enc) (k : ℕ) :
         (.bitsRowWithInput (hwidth.comp hp) (.snd _ _) hp.snd')))
   refine { coins := ?_, queries := hqueries, verdict := ?_ }
   · exact (ComputableInPolyTime.const k).binary_mul' hV.coins
-  · have hp := ComputableInPolyTime.fst (encPair (encPair enc encBits) encBits) encUnary
-    have hi := ComputableInPolyTime.snd (encPair (encPair enc encBits) encBits) encUnary
+  · have hp := ComputableInPolyTime.fst (encProd (encProd enc encBits) encBits) encUnary
+    have hi := ComputableInPolyTime.snd (encProd (encProd enc encBits) encBits) encUnary
     have ha := hp.fst'.fst'
     have hρ := hp.fst'.snd'
     have hans := hp.snd'
     have hrow := ComputableInPolyTime.bitsRowWithInput (hwidth.comp hp.fst') hi hρ
     have hx := ComputableInPolyTime.fst
-      (encPair (encPair (encPair enc encBits) encBits) encUnary) encNat
+      (encProd (encProd (encProd enc encBits) encBits) encUnary) encNat
     have hmap := ComputableInPolyTime.mapToBitsWithInput
       (f := fun (x : ((α × List Bool) × List Bool) × ℕ) (addr : ℕ) =>
         x.1.2.getD ((V.repeatQueries k x.1.1).idxOf addr) false)
@@ -482,7 +482,7 @@ variable {V} {c : ℕ}
 /-- Counting accepted random words on a table is polynomial-time under a logarithmic coin bound. -/
 theorem isPolyTime_tableAcceptCount (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    ComputableInPolyTime V.tableAcceptCount (encPair enc encBits) encUnary :=
+    ComputableInPolyTime V.tableAcceptCount (encProd enc encBits) encUnary :=
   ComputableInPolyTime.countPWithInput
     ((V.isPolyTime_enumCoins hV hcoins).comp (ComputableInPolyTime.fst enc encBits))
     (V.isPolyTime_tableWordVerdict hV hcoins)
@@ -490,7 +490,7 @@ theorem isPolyTime_tableAcceptCount (hV : V.PolyTime enc)
 /-- Majority table verification is polynomial-time under a logarithmic coin bound. -/
 theorem isPolyTime_majorityTableVerifier (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    ComputableInPolyTime V.majorityTableVerifier (encPair enc encBits) encBool :=
+    ComputableInPolyTime V.majorityTableVerifier (encProd enc encBits) encBool :=
   (((ComputableInPolyTime.length_list encBits).comp
     ((V.isPolyTime_enumCoins hV hcoins).comp
       (ComputableInPolyTime.fst enc encBits))).unary_lt'

@@ -103,9 +103,9 @@ structure SchnorrImpersonator where
 
 /-- Both stages of an impersonator are uniform strict PPT in their whole inputs. -/
 def SchnorrImpersonator.IsPPT (A : F.SchnorrImpersonator) : Prop :=
-  IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) (encPair encBits encBits)
+  IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits)
       (fun input => A.commit input.1 input.2) ∧
-    IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun input => A.respond input.1 input.2)
 
 variable (F) in
@@ -262,7 +262,7 @@ theorem succProbability_schnorrDirectGame_le_ideal (setup : ℕ → PMF F.Desc) 
 length is computable in polynomial time. -/
 theorem isPPTOn_rewind {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary encUnary)
     {A : F.SchnorrImpersonator} (hA : A.IsPPT) :
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => A.rewind k input.1 input.2) := by
   unfold SchnorrImpersonator.rewind
   refine hA.1.bind_with ((ComputableInPolyTime.sampleList (by fun_prop)).bind_with

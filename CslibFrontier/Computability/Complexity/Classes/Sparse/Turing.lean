@@ -105,7 +105,7 @@ theorem PWithOracle_subset_PPolyOn (hS : S ∈ SPARSE encBits) (enc : α ↪ Lis
     (hF.comp (g := fun x : List (List Bool) × α => (x.2, x.1))
       ((ComputableInPolyTime.snd _ _).prod (.fst _ _)) :
       ComputableInPolyTime (fun x : List (List Bool) × α => F (x.2, x.1))
-        (encPair (encList encBits) enc) encBool)
+        (encProd (encList encBits) enc) encBool)
   obtain ⟨c, d, hadv⟩ := exists_length_encList_shortMembers_le hS
   let adv : ℕ → List Bool := fun n => encList encBits (shortMembers S (q.eval n))
   have hadvPoly : PolynomiallyBounded fun n => (adv n).length :=
@@ -115,7 +115,7 @@ theorem PWithOracle_subset_PPolyOn (hS : S ∈ SPARSE encBits) (enc : α ↪ Lis
     PPoly.of_advice hM adv hadvPoly (fun _ => Iff.rfl), fun a => ?_⟩
   change a ∈ L ↔ delimit (adv (enc a).length) ++ enc a ∈ M
   have hFM' := hFM (shortMembers S (q.eval (enc a).length), a)
-  rw [encPair_apply, Function.comp_apply] at hFM'
+  rw [encProd_apply, Function.comp_apply] at hFM'
   rw [hL a, ← hFM', hFS a _ fun w hw => by simp only [mem_shortMembers, hw, and_true]]
 
 /-- **A sparse Turing-hard set for `NP` collapses `PH` to `Σ₂`**: if `SAT` is decided in

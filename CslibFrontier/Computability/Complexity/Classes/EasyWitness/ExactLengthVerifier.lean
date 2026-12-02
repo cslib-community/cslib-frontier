@@ -61,7 +61,7 @@ structure ExactLengthVerifier where
   /-- The witness length is computable in polynomial time, in binary. -/
   witnessLen_polyTime : ComputableInPolyTime witnessLen encBits encNat
   /-- The verifier is computable within time `time` and space `space`. -/
-  verify_computableInO : ComputableInO verify (encPair encBits encBits) encBool time space
+  verify_computableInO : ComputableInO verify (encProd encBits encBits) encBool time space
 
 namespace ExactLengthVerifier
 
