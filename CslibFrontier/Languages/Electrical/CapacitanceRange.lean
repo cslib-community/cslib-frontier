@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.NetlistCertificate
+public import CslibFrontier.Languages.Electrical.SparseDecoupling
 import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
 import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Matrix.Nondegenerate
@@ -51,15 +51,13 @@ residual*
 
   `R (E₁₁) = -(Âᵀ Q E₁₁ + (Âᵀ Q E₁₁)ᵀ + 2 α E₁₁ᵀ Q E₁₁)`
 
-is positive definite (`Matrix.genLyapunovResidual`). Then `E₁₁` is invertible and `A = E₁₁⁻¹ Â`
-satisfies `Aᵀ P + P A + 2 α P = -R ⪯ 0` for `P = E₁₁ᵀ Q E₁₁ ≻ 0`
-(`Matrix.exists_norm_le_exp_of_genLyapunovResidual`). For a fixed `Q` the residual is concave
+is positive definite. Then `E₁₁` is invertible and `A = E₁₁⁻¹ Â` satisfies
+`Aᵀ P + P A + 2 α P = -R ⪯ 0` for `P = E₁₁ᵀ Q E₁₁ ≻ 0`. For a fixed `Q` the residual is concave
 in `E₁₁` along a line: `R (E₀ + c Δ)` is a combination of its values at `a` and `b` with
 nonnegative weights, plus `2 α (c - a) (b - c) Δᵀ Q Δ ⪰ 0`, so positivity at the two ends of
-`[a, b]` gives positivity on all of it (`Matrix.posDef_genLyapunovResidual_of_mem_Icc`). This
-is the generalized (descriptor) Lyapunov inequality in the reduced coordinates, with the
-Lyapunov matrix taken in the coordinates `E₁₁ x`, where it can be held fixed; the parameter is
-fixed but unknown (frozen), not varying in time.
+`[a, b]` gives positivity on all of it. This is the generalized (descriptor) Lyapunov inequality
+in the reduced coordinates, with the Lyapunov matrix taken in the coordinates `E₁₁ x`, where it
+can be held fixed; the parameter is fixed but unknown (frozen), not varying in time.
 
 ## The certificate
 
@@ -76,14 +74,11 @@ residuals of each interval is checked on factorizations that the kernel computes
   stamp of a capacitance, which the checker uses.
 * `Cslib.Electrical.Netlist.mnaWithCapacitance`,
   `Cslib.Electrical.Netlist.IsTrajectoryOnWithCapacitance`: a real capacitance.
-* `Matrix.genLyapunovResidual`.
 * `Cslib.Electrical.CapacitanceRangeCert`, `CapacitanceRangeCert.check`,
   `CapacitanceRangeCert.Guarantee`.
 
 ## Main results
 
-* `Matrix.posDef_genLyapunovResidual_of_mem_Icc`,
-  `Matrix.exists_norm_le_exp_of_genLyapunovResidual`.
 * `Cslib.Electrical.Netlist.isTrajectoryOn_setCapacitance_iff`: for a well-formed netlist, a
   capacitor, a rational capacitance `C > 0` and a time set with unique derivatives, the
   trajectories with the real capacitance `C` are those of the rebuilt netlist.
@@ -103,7 +98,7 @@ variable {n : Type*} [Fintype n]
 
 /-- The residual `-(Âᵀ Q E + (Âᵀ Q E)ᵀ + 2 α Eᵀ Q E)` of the generalized Lyapunov inequality of
 `E ẋ = Â x` for the energy `(E x)ᵀ Q (E x)` and the rate `α`. -/
-def genLyapunovResidual {R : Type*} [CommRing R] (Â Q E : Matrix n n R) (α : R) :
+private def genLyapunovResidual {R : Type*} [CommRing R] (Â Q E : Matrix n n R) (α : R) :
     Matrix n n R :=
   -(Âᵀ * Q * E + (Âᵀ * Q * E)ᵀ + (2 * α) • (Eᵀ * Q * E))
 
@@ -128,7 +123,7 @@ private theorem genLyapunovResidual_combination (Â Q E₀ Δ : Matrix n n ℝ) 
 /-- **The generalized Lyapunov inequality on a segment.** For a fixed `Q ⪰ 0` and `α ≥ 0`, if
 the residual is positive definite at `E₀ + a Δ` and at `E₀ + b Δ`, it is positive definite at
 `E₀ + c Δ` for every `c ∈ [a, b]`. -/
-theorem posDef_genLyapunovResidual_of_mem_Icc {Â Q E₀ Δ : Matrix n n ℝ} {α a b c : ℝ}
+private theorem posDef_genLyapunovResidual_of_mem_Icc {Â Q E₀ Δ : Matrix n n ℝ} {α a b c : ℝ}
     (hQ : Q.PosSemidef) (hα : 0 ≤ α) (hc : c ∈ Icc a b)
     (ha : (genLyapunovResidual Â Q (E₀ + a • Δ) α).PosDef)
     (hb : (genLyapunovResidual Â Q (E₀ + b • Δ) α).PosDef) :
@@ -156,7 +151,7 @@ variable [DecidableEq n]
 `-(Âᵀ Q E + (Âᵀ Q E)ᵀ + 2 α Eᵀ Q E)` is positive definite, then `E` is invertible, and every
 trajectory of `ẋ = E⁻¹ Â x` on `[0, ∞)` satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean
 norm, for a constant `M`: with `P = Eᵀ Q E ≻ 0`, `Aᵀ P + P A + 2 α P` is minus the residual. -/
-theorem exists_norm_le_exp_of_genLyapunovResidual {Â Q E : Matrix n n ℝ} {α : ℝ}
+private theorem exists_norm_le_exp_of_genLyapunovResidual {Â Q E : Matrix n n ℝ} {α : ℝ}
     (hQ : Q.PosDef) (hR : (genLyapunovResidual Â Q E α).PosDef) :
     IsUnit E.det ∧ ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ n,
       (toEuclideanCLM (𝕜 := ℝ) (E⁻¹ * Â)).IsTrajectoryOn x (Ici 0) →
@@ -461,7 +456,7 @@ private theorem exists_mem_of_coversIcc :
       · obtain ⟨r, hr, h'⟩ := exists_mem_of_coversIcc h hC.le hCb
         exact ⟨r, List.mem_cons_of_mem _ hr, h'⟩
 
-/-- The rows of `-(Âᵀ Q E + (Âᵀ Q E)ᵀ + 2 α Eᵀ Q E)` (`Matrix.genLyapunovResidual`) for the
+/-- The rows of the generalized Lyapunov residual `-(Âᵀ Q E + (Âᵀ Q E)ᵀ + 2 α Eᵀ Q E)` for the
 `n × n` matrices with rows `Â`, `Q` and `E`. -/
 @[expose] def genLyapunovResidualRows (n : ℕ) (Â Q E : List (List ℚ)) (α : ℚ) :
     List (List ℚ) :=
@@ -591,16 +586,14 @@ free response of the full netlist `c` with that capacitance decays to the operat
 rate `cert.α` (`CapacitanceRangeCert.Guarantee`). The proof decouples its modified nodal
 equations with the transforms of `cert.dec` (`SparseDecouplingCert.exists_decoupling_of_add`),
 finds an interval of the cover containing `C`, and applies the generalized Lyapunov inequality on
-that interval (`Matrix.posDef_genLyapunovResidual_of_mem_Icc`,
-`Matrix.exists_norm_le_exp_of_genLyapunovResidual`). -/
+that interval. -/
 theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
   unfold check at h
   split at h
   · exact absurd h Bool.false_ne_true
   rename_i C₀ hcap
-  simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.blt_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hc, hb⟩, hd⟩, hz⟩, h₁₂⟩, h₂₁⟩, h₂₂⟩, hE₁₁⟩, hΔ₁₁⟩, hα⟩, hlo⟩, hhi⟩, hcov⟩,
-    hps⟩ := h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.blt_eq, List.all_eq_true, and_assoc] at h
+  obtain ⟨hc, hb, hd, hz, h₁₂, h₂₁, h₂₂, hE₁₁, hΔ₁₁, hα, hlo, hhi, hcov, hps⟩ := h
   refine ⟨hc, hb, ⟨C₀, hcap⟩, hα, hlo, hhi, fun C hCl hCh => ?_⟩
   obtain ⟨p, hp, hpl, hph⟩ := exists_mem_of_coversIcc hcov hCl hCh
   have hpc := hps p hp
@@ -628,14 +621,13 @@ theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
       (hres (p.hi - C₀) (by rwa [neg_sub]))
   obtain ⟨hunit, M, hM⟩ := Matrix.exists_norm_le_exp_of_genLyapunovResidual hQ' hRC
   have hF : S.F = realOfSparse c.size c.size c.fSparse := Netlist.mna_F_eq
-  have hE₁₁' : realOfSparse k k (blk₁₁ k (cert.dec.bar c.eSparse)) = E₀ := by
-    change _ = realOfRows k k cert.E₁₁
+  have hblk {X Y} (h : eqSparse (sparseOfRows Y) X = true) :
+      realOfSparse k k X = realOfRows k k Y := by
     rw [← realOfSparse_sparseOfRows]
-    exact congrArg (Matrix.map · _) (ofSparse_eq_of_eqSparse hE₁₁).symm
-  have hΔ₁₁' : realOfSparse k k (blk₁₁ k (cert.dec.bar (c.capacitanceRows cert.branch))) = Δ := by
-    change _ = realOfRows k k cert.Δ₁₁
-    rw [← realOfSparse_sparseOfRows]
-    exact congrArg (Matrix.map · _) (ofSparse_eq_of_eqSparse hΔ₁₁).symm
+    exact congrArg (Matrix.map · _) (ofSparse_eq_of_eqSparse h).symm
+  have hE₁₁' : realOfSparse k k (blk₁₁ k (cert.dec.bar c.eSparse)) = E₀ := hblk hE₁₁
+  have hΔ₁₁' : realOfSparse k k (blk₁₁ k (cert.dec.bar (c.capacitanceRows cert.branch))) = Δ :=
+    hblk hΔ₁₁
   obtain ⟨D, hDA, hDQ⟩ := SparseDecouplingCert.exists_decoupling_of_add hd
     (Netlist.length_capacitanceRows hb) h₁₂ h₂₁ h₂₂ (Netlist.mnaWithCapacitance_E hcap) hF
     (by rw [hE₁₁', hΔ₁₁']; exact hunit)
@@ -643,11 +635,7 @@ theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
     rw [hDA, ← (SparseDecouplingCert.spec hd).hA, hE₁₁', hΔ₁₁']
   have heq : S.IsEquilibrium (realOfList c.size cert.z₀) :=
     isEquilibrium_of_isEquilibriumSparse (b := c.bList) hF rfl hz
-  have hM' : ∀ x : ℝ → EuclideanSpace ℝ (Fin k),
-      (toEuclideanCLM (𝕜 := ℝ) D.A).IsTrajectoryOn x (Ici 0) →
-        ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(cert.α * t)) * ‖x 0‖ := by
-    rw [hDA']; exact hM
-  obtain ⟨M', hM''⟩ := D.exists_norm_le_exp heq hM'
+  obtain ⟨M', hM''⟩ := D.exists_norm_le_exp heq (hDA' ▸ hM)
   refine ⟨?_, fun x₀ => ?_, M', fun φ i hφ t ht => hM'' _ hφ t ht⟩
   · simpa only [Netlist.IsTrajectoryOnWithCapacitance, Fin.append_castAdd_natAdd] using
       heq.isSolutionOn (Ici 0)
