@@ -621,7 +621,8 @@ structure ClampS3 where
             | none => some cs2.b
             | some cs3 => clampStep4 b1 cs2 cs3
 
-/-- Bisect box `b` along coordinate axis `d ∈ {0, .., 5}` at split point `m`. -/
+/-- Split `b` at `m` along axis `d`. Indices 0 through 4 select `a`, `b`, `r`, `o₁`, and `o₂`.
+Every index at least 5 selects `τ`. -/
 @[expose] def splitBox (b : BoxI) (d : Nat) (m : Int) : BoxI × BoxI :=
   match d with
   | 0 => ({ b with a1 := m }, { b with a0 := m })
@@ -993,7 +994,8 @@ structure PlanarModel where
   /-- Quadratic curvature upper bound of `cEx` in `(o1, o2)`. -/
   cExCurv : Ival
 
-/-- Verify the proposed expectation bound against interval enclosures of `|K₀₁|` and `K₀₀ K₁₁`. -/
+/-- Check the expectation bound using enclosures of `|K₀₁|` and `K₀₀ K₁₁`. The caller must
+supply a nonnegative `bound.upper`, a condition checked by `planarStage1a`. -/
 @[expose] def checkCexOk (bound : ExpectationBound) (absK01 kk : Ival) : Bool :=
   let one := ivConst certScale
   match bound with
