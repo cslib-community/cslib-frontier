@@ -22,47 +22,57 @@ import Mathlib.GroupTheory.OrderOfElement
 # Practical threshold RSA signatures via denominator clearing
 
 This module formalizes the fixed-group algebraic core of Victor Shoup's `2Δ`-scaled threshold RSA
-signature combination (Practical Threshold Signatures, EUROCRYPT 2000) together with the
-single-`Δ` integer denominator-clearing variant (following Rabin, A Simplified Approach to Threshold
-and Proactive RSA, CRYPTO 1998, and Shoup, EUROCRYPT 2000) over any commutative group `G` and
-concretely over `(ZMod N)ˣ`:
+signature combination ([Shoup2000Threshold]; Feb 23, 2000 preprint Section 3, pp. 7–9,
+Eqs. (1)–(6)) together with its unscaled single-`Δ` algebraic simplification (dropping the squaring
+factor `2` and the extra simulation factor `Δ` on partial shares from Protocol 1, Section 4,
+p. 10) over any commutative group `G` and concretely over `(ZMod N)ˣ`:
 
 1. **Integer denominator clearing (`lagrangeNum`, `lagrangeDenom`, `lagrangeInt`)**: for `n` parties
-   indexed `i : Fin n` with interpolation nodes `i.val + 1 : ℤ` and multiplier `Δ = (n! : ℤ)`,
-   the Lagrange denominator `∏ j ∈ S.erase i, ((j.val : ℤ) - (i.val : ℤ))` is nonzero
-   (`lagrangeDenom_ne_zero`) and divides `(n! : ℤ)` (`lagrangeDenom_dvd_delta`) by splitting into
-   `j < i` and `i < j` and bounding by `i! * (n - 1 - i)! ∣ (n - 1)! ∣ n!`. Hence
+   indexed `i : Fin n` with interpolation nodes `i.val + 1 : ℤ` and multiplier `Δ = (n! : ℤ)`
+   (Section 3, Eq. (2)), the Lagrange denominator `∏ j ∈ S.erase i, ((j.val : ℤ) - (i.val : ℤ))` is
+   nonzero (`lagrangeDenom_ne_zero`) and divides `(n! : ℤ)` (`lagrangeDenom_dvd_delta`) by
+   splitting into `j < i` and `i < j` and bounding by `i! * (n - 1 - i)! ∣ (n - 1)! ∣ n!`. Hence
    `lagrangeInt n S i` is an exact integer satisfying
    `∑ i ∈ S, lagrangeInt n S i * f.eval (i.val + 1) = n! * f.eval 0` for every integer
    polynomial `f : Polynomial ℤ` of degree `< S.card` (`sum_lagrangeInt_mul_eval`).
 2. **Threshold RSA partial signatures & combination (`combineSingleDelta`, `partialSigShoup`,
-   `combineShoup`)**: combining a threshold-sized set `S` of honest partial signatures `x ^ share`
-   or `partialSigShoup n x share := x ^ (2 * n! * share)` yields `x ^ (n! * f(0))`
-   (`combineSingleDelta_eq_zpow`) or `x ^ (4 * (n!)^2 * f(0))` (`combineShoup_eq_zpow`), which
-   reduce to `x ^ (n! * d)` and `x ^ (4 * (n!)^2 * d)` under modular secret sharing and order bounds
-   (`combineSingleDelta_eq_pow_secret`, `combineShoup_eq_pow_secret`), so raising to `e` produces
-   `x ^ n!` (`combineSingleDelta_pow_e`) or `x ^ (4 * (n!)^2)` (`combineShoup_pow_e`).
+   `combineShoup`)**: combining a threshold-sized coalition `S` of partial signatures
+   `partialSigShoup n x share := x ^ (2 * n! * share)` (Eq. (4) with unreduced integer share; Eq.
+   (5) with `2 * lagrangeInt` weights) yields `x ^ (4 * (n!)^2 * f(0))` (`combineShoup_eq_zpow`),
+   reducing under `x ^ (4 * m) = 1` and `f(0) ≡ d [ZMOD m]` to `x ^ (4 * (n!)^2 * d)`
+   (`combineShoup_eq_pow_secret`) and raising to `e` under `(x ^ 4) ^ (e * d) = x ^ 4` to
+   `x ^ (4 * (n!)^2)` (`combineShoup_pow_e`, Eq. (6)). The unscaled single-`Δ` algebraic
+   simplification satisfies analogous identities (`combineSingleDelta_eq_zpow`,
+   `combineSingleDelta_eq_pow_secret`, `combineSingleDelta_pow_e`).
 3. **Bézout signature extraction (`extractSig`)**: when `Nat.Coprime e c` (for instance, any prime
    `e > max 2 n` with `c = 4 * (n!) ^ 2`, proved in `coprime_four_mul_factorial_sq_of_prime`),
    Bézout coefficients `(Nat.gcdA c e, Nat.gcdB c e)` extract `y := w ^ gcdA c e * x ^ gcdB c e`
    satisfying `y ^ e = x` (`extractSig_pow_e`, proved via
-   `Commute.zpow_mul_zpow_zpow_eq_right`) and matching the single-party RSA signature `x ^ d`
-   (`extractSig_eq_pow_secret`), giving end-to-end correctness over `(ZMod N)ˣ` independent of
-   which coalition `S` signed (`thresholdRSA_shoup_zmodUnits`,
-   `thresholdRSA_singleDelta_zmodUnits`).
+   `Commute.zpow_mul_zpow_zpow_eq_right`), yielding valid threshold signing over `(ZMod N)ˣ` for
+   every `m` with `N.totient ∣ 4 * m` (`thresholdRSA_shoup_zmodUnits`, covering safe-prime
+   `4 * m = N.totient` with `m = p' * q'` even when `d` is even and `x ∉ Q_N`), and exact
+   equality with `x ^ d` whenever `e * d ≡ 1 [MOD N.totient]` (`extractSig_eq_pow_secret`,
+   `thresholdRSA_shoup_zmodUnits_eq_pow`, `thresholdRSA_singleDelta_zmodUnits`).
 
 ## Scope
 
-* Standalone fixed-group algebraic core for integer-cleared Lagrange interpolation, single-`Δ`
-  threshold combination, Shoup's `2Δ`-scaled combination, and Bézout `e`-th root extraction over
-  commutative groups `G` and `(ZMod N)ˣ`.
-* Shoup's exponent-reduction lemmas assume `x ^ (4 * m) = 1` (covering both Shoup's safe-prime
-  RSA setting `N = (2 * p' + 1) * (2 * q' + 1)` with `m = p' * q'` and full `(ZMod N)ˣ` with
-  `m = N.totient` via `ZMod.pow_totient`). Desmedt–Frankel (CRYPTO 1989) originally worked over
-  cyclotomic extensions rather than integer `n!`-clearing and is not modeled here.
-* Honest-dealer share verification (such as Chaum–Pedersen DLEQ share proofs), interactive
-  robustness, key generation, and computational RSA unforgeability are outside the scope of this
-  module.
+* Standalone fixed-group algebraic core for integer-cleared Lagrange interpolation, Shoup's
+  `2Δ`-scaled combination (Section 3, pp. 7–9, Eqs. (1)–(6)), its unscaled single-`Δ` algebraic
+  simplification, and Bézout `e`-th root extraction over commutative groups `G` and `(ZMod N)ˣ`.
+* *Concrete source-to-Lean deviations*:
+  - Partial signing takes unreduced integer evaluations `f.eval (i.val + 1)` directly rather than
+    Shoup Eq. (1)'s reduced shares `s_i = f(i) mod m`; under `x ^ (4 * m) = 1`, both yield the
+    same combined value `w` because `(4 * m) ∣ 4 * n! * m`.
+  - Over `(ZMod N)ˣ`, `thresholdRSA_shoup_zmodUnits` generalizes Shoup's safe-prime RSA setting
+    (`N = (2 * p' + 1) * (2 * q' + 1)`, `m = p' * q'`, `φ(N) = 4 * m`) to any `m` with
+    `N.totient ∣ 4 * m` (thus also covering `m = N.totient`), guaranteeing `y ^ e = x` even when
+    `d` is even and `x ^ (e * d) ≠ x`; equality `y = x ^ d` requires `e * d ≡ 1 [MOD N.totient]`
+    (`thresholdRSA_shoup_zmodUnits_eq_pow`).
+  - Desmedt–Frankel (CRYPTO 1989) originally worked over cyclotomic extensions rather than integer
+    `n!`-clearing and is not modeled here.
+  - Honest-dealer share verification (such as Chaum–Pedersen DLEQ share proofs), Shoup Protocol 2
+    (Section 5), interactive robustness, key generation, and computational RSA unforgeability are
+    outside the scope of this module.
 
 ## Main definitions
 
@@ -70,8 +80,8 @@ concretely over `(ZMod N)ˣ`:
   `Cslib.Crypto.Protocols.ThresholdRSA.lagrangeDenom`,
   `Cslib.Crypto.Protocols.ThresholdRSA.lagrangeInt`: integer-cleared Lagrange interpolation
   coefficients with multiplier `(n! : ℤ)`.
-* `Cslib.Crypto.Protocols.ThresholdRSA.combineSingleDelta`: single-`Δ` denominator-cleared
-  combination of partial signatures over a coalition `S`.
+* `Cslib.Crypto.Protocols.ThresholdRSA.combineSingleDelta`: unscaled single-`Δ`
+  denominator-cleared combination of partial signatures over a coalition `S`.
 * `Cslib.Crypto.Protocols.ThresholdRSA.partialSigShoup`,
   `Cslib.Crypto.Protocols.ThresholdRSA.combineShoup`: Shoup `2Δ`-scaled partial signing and
   combination.
@@ -93,13 +103,20 @@ concretely over `(ZMod N)ˣ`:
   `Cslib.Crypto.Protocols.ThresholdRSA.combineShoup_pow_e`: threshold combination identities and
   `e`-th power cancellation.
 * `Cslib.Crypto.Protocols.ThresholdRSA.extractSig_pow_e`,
-  `Cslib.Crypto.Protocols.ThresholdRSA.extractSig_eq_pow_secret`: Bézout extraction recovers the
-  exact standard RSA signature `x ^ d`.
+  `Cslib.Crypto.Protocols.ThresholdRSA.extractSig_eq_pow_secret`: Bézout `e`-th root extraction
+  and equality with `x ^ d` under `∀ y, y ^ (e * d) = y`.
 * `Cslib.Crypto.Protocols.ThresholdRSA.coprime_four_mul_factorial_sq_of_prime`: `Nat.Prime e`,
   `2 < e`, `n < e` ensures `Nat.Coprime e (4 * (n!) ^ 2)`.
 * `Cslib.Crypto.Protocols.ThresholdRSA.thresholdRSA_shoup_zmodUnits`,
+  `Cslib.Crypto.Protocols.ThresholdRSA.thresholdRSA_shoup_zmodUnits_eq_pow`,
   `Cslib.Crypto.Protocols.ThresholdRSA.thresholdRSA_singleDelta_zmodUnits`: end-to-end threshold
   RSA signing correctness over `(ZMod N)ˣ`.
+
+## References
+
+* [Victor Shoup, *Practical Threshold Signatures*, EUROCRYPT 2000, LNCS 1807,
+  pp. 207–220][Shoup2000Threshold], DOI `10.1007/3-540-45539-6_15` (preprint revision dated
+  Feb 23, 2000, IBM Research Report RZ 3121).
 -/
 
 public section
@@ -152,40 +169,31 @@ theorem lagrangeDenom_dvd_delta (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
     lagrangeDenom n S i ∣ (Nat.factorial n : ℤ) := by
   rw [← Int.natAbs_dvd_natAbs, Int.natAbs_natCast, lagrangeDenom, Int.natAbs_prod]
   rw [← Finset.prod_filter_mul_prod_filter_not (S.erase i) (fun j => j < i)]
-  have h1 : (∏ x ∈ (S.erase i).filter (· < i), ((x.val : ℤ) - (i.val : ℤ)).natAbs) =
-      ∏ x ∈ (S.erase i).filter (· < i), (i.val - x.val) := by
-    refine Finset.prod_congr rfl fun j hj => ?_
-    have hjVal : j.val < i.val := (Finset.mem_filter.mp hj).right
-    omega
-  have h2 : (∏ x ∈ (S.erase i).filter (fun j => ¬ j < i),
-        ((x.val : ℤ) - (i.val : ℤ)).natAbs) =
-      ∏ x ∈ (S.erase i).filter (fun j => ¬ j < i), (x.val - i.val) := by
-    refine Finset.prod_congr rfl fun j hj => ?_
-    have hge : i.val ≤ j.val := not_lt.mp (Finset.mem_filter.mp hj).right
-    omega
-  rw [h1, h2]
-  have hdvd1 : (∏ x ∈ (S.erase i).filter (· < i), (i.val - x.val)) ∣ Nat.factorial i.val := by
-    refine prod_dvd_factorial_of_injOn (fun j : Fin n => i.val - j.val) ?_ ?_
+  have hdvd1 :
+      (∏ j ∈ (S.erase i).filter (· < i), ((j.val : ℤ) - (i.val : ℤ)).natAbs) ∣
+        Nat.factorial i.val := by
+    refine prod_dvd_factorial_of_injOn (fun j : Fin n => ((j.val : ℤ) - (i.val : ℤ)).natAbs)
+      ?_ ?_
     · intro a ha b hb hab
       simp only [Finset.mem_coe, Finset.mem_filter] at ha hb
-      dsimp only at hab
       have ha' : a.val < i.val := ha.right
       have hb' : b.val < i.val := hb.right
-      exact Fin.ext (by omega)
+      exact Fin.ext (by dsimp only at hab; omega)
     · intro j hj
       have hj' : j.val < i.val := (Finset.mem_filter.mp hj).right
-      exact Finset.mem_Icc.mpr ⟨by omega, Nat.sub_le _ _⟩
-  have hdvd2 : (∏ x ∈ (S.erase i).filter (fun j => ¬ j < i), (x.val - i.val)) ∣
-      Nat.factorial (n - 1 - i.val) := by
-    refine prod_dvd_factorial_of_injOn (fun j : Fin n => j.val - i.val) ?_ ?_
+      exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
+  have hdvd2 :
+      (∏ j ∈ (S.erase i).filter (fun j => ¬ j < i), ((j.val : ℤ) - (i.val : ℤ)).natAbs) ∣
+        Nat.factorial (n - 1 - i.val) := by
+    refine prod_dvd_factorial_of_injOn (fun j : Fin n => ((j.val : ℤ) - (i.val : ℤ)).natAbs)
+      ?_ ?_
     · intro a ha b hb hab
       simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_erase] at ha hb
-      dsimp only at hab
       have hna : a.val ≠ i.val := fun h => ha.left.left (Fin.ext h)
       have hnb : b.val ≠ i.val := fun h => hb.left.left (Fin.ext h)
       have hga : i.val ≤ a.val := not_lt.mp ha.right
       have hgb : i.val ≤ b.val := not_lt.mp hb.right
-      exact Fin.ext (by omega)
+      exact Fin.ext (by dsimp only at hab; omega)
     · intro j hj
       simp only [Finset.mem_filter, Finset.mem_erase] at hj
       have hnj : j.val ≠ i.val := fun h => hj.left.left (Fin.ext h)
@@ -259,21 +267,24 @@ section Protocol
 
 variable {G : Type*} [CommGroup G]
 
-/-- Combine single-`Δ` partial signatures over coalition `S` with `lagrangeInt` weights:
+/-- Combine unscaled single-`Δ` partial signatures over coalition `S` with `lagrangeInt` weights:
 `∏ i ∈ S, sigs i ^ lagrangeInt n S i`. -/
 @[expose] def combineSingleDelta (n : ℕ) (S : Finset (Fin n)) (sigs : Fin n → G) : G :=
   ∏ i ∈ S, sigs i ^ lagrangeInt n S i
 
-/-- Shoup `2Δ`-scaled partial signature share `x ^ (2 * n! * share)` in `[CommGroup G]`. -/
+/-- Shoup `2Δ`-scaled partial signature share `x ^ (2 * n! * share)` in `[CommGroup G]`
+([Shoup2000Threshold], Feb 23, 2000 preprint Section 3, p. 8, Eq. (4)). -/
 @[expose] def partialSigShoup (n : ℕ) (x : G) (share : ℤ) : G :=
   x ^ (2 * (Nat.factorial n : ℤ) * share)
 
-/-- Shoup combination over coalition `S`: `∏ i ∈ S, sigs i ^ (2 * lagrangeInt n S i)`. -/
+/-- Shoup combination over coalition `S`: `∏ i ∈ S, sigs i ^ (2 * lagrangeInt n S i)`
+([Shoup2000Threshold], Feb 23, 2000 preprint Section 3, p. 9, Eq. (5)). -/
 @[expose] def combineShoup (n : ℕ) (S : Finset (Fin n)) (sigs : Fin n → G) : G :=
   ∏ i ∈ S, sigs i ^ (2 * lagrangeInt n S i)
 
 /-- Bézout extraction of the `e`-th root `y` satisfying `y ^ e = x` from `w ^ e = x ^ c` when
-`Nat.Coprime e c`: `w ^ (Nat.gcdA c e) * x ^ (Nat.gcdB c e)`. -/
+`Nat.Coprime e c`: `w ^ (Nat.gcdA c e) * x ^ (Nat.gcdB c e)` ([Shoup2000Threshold],
+Feb 23, 2000 preprint Section 3, p. 9). -/
 @[expose] def extractSig (e c : ℕ) (w x : G) : G :=
   w ^ Nat.gcdA c e * x ^ Nat.gcdB c e
 
@@ -358,15 +369,17 @@ theorem combineSingleDelta_pow_e {n m e d : ℕ} {S : Finset (Fin n)} {x : G} (h
     show Nat.factorial n * d * e = e * d * Nat.factorial n by ring, pow_mul, hed]
 
 /-- Raising `combineShoup` to `e` yields `x ^ (4 * (n!) ^ 2)` when `x ^ (4 * m) = 1` and
-`x ^ (e * d) = x`. -/
+`(x ^ 4) ^ (e * d) = x ^ 4` ([Shoup2000Threshold], Feb 23, 2000 preprint Section 3, p. 9,
+Eq. (6)), covering safe-prime `N = (2p' + 1)(2q' + 1)` with `m = p'q'` even when `d` is even and
+`x ^ (e * d) ≠ x`. -/
 theorem combineShoup_pow_e {n m e d : ℕ} {S : Finset (Fin n)} {x : G} (hx : x ^ (4 * m) = 1)
-    (hed : x ^ (e * d) = x) {f : Polynomial ℤ} (hf : f.degree < S.card)
+    (hed : (x ^ 4) ^ (e * d) = x ^ 4) {f : Polynomial ℤ} (hf : f.degree < S.card)
     (hsec : f.eval 0 ≡ (d : ℤ) [ZMOD m]) :
     (combineShoup n S (fun i => partialSigShoup n x (f.eval ((i.val : ℤ) + 1)))) ^ e =
       x ^ (4 * (Nat.factorial n) ^ 2) := by
   rw [combineShoup_eq_pow_secret hx hf hsec, ← pow_mul,
-    show 4 * (Nat.factorial n) ^ 2 * d * e = e * d * (4 * (Nat.factorial n) ^ 2) by ring,
-    pow_mul, hed]
+    show 4 * (Nat.factorial n) ^ 2 * d * e = 4 * (e * d) * (Nat.factorial n) ^ 2 by ring,
+    pow_mul, pow_mul x 4 (e * d), hed, ← pow_mul]
 
 /-- **Bézout root extraction**: if `w ^ e = x ^ c` and `Nat.Coprime e c`, then
 `(extractSig e c w x) ^ e = x`. -/
@@ -401,29 +414,50 @@ theorem coprime_four_mul_factorial_sq_of_prime {e n : ℕ} (he : Nat.Prime e)
     simpa using ((Nat.coprime_primes he Nat.prime_two).mpr (by omega)).pow_right 2
   exact h4.mul_right ((he.coprime_factorial_of_lt hle).pow_right 2)
 
-private theorem zmodUnits_pow_mul_eq_self {N e d : ℕ}
-    (hed : e * d ≡ 1 [MOD N.totient]) (y : (ZMod N)ˣ) :
+private theorem pow_mul_eq_self_of_pow_eq_one {G : Type*} [Group G] {m e d : ℕ}
+    (hed : e * d ≡ 1 [MOD m]) {y : G} (hy : y ^ m = 1) :
     y ^ (e * d) = y := by
-  simpa using pow_eq_pow_iff_modEq.mpr (hed.of_dvd (orderOf_dvd_of_pow_eq_one (ZMod.pow_totient y)))
+  simpa using pow_eq_pow_iff_modEq.mpr (hed.of_dvd (orderOf_dvd_of_pow_eq_one hy))
 
-/-- **End-to-end Shoup threshold RSA theorem over `(ZMod N)ˣ`**: for any threshold coalition
-`S : Finset (Fin n)` with `f.degree < S.card` and `f.eval 0 ≡ d [ZMOD N.totient]`, combining the
-Shoup partial signatures and applying `extractSig e (4 * (n!) ^ 2)` recovers the exact standard RSA
-signature `x ^ d` satisfying `y ^ e = x`. -/
-theorem thresholdRSA_shoup_zmodUnits {N n e d : ℕ}
-    (hed : e * d ≡ 1 [MOD N.totient]) (he : Nat.Coprime e (4 * (Nat.factorial n) ^ 2))
+/-- **End-to-end Shoup threshold RSA theorem over `(ZMod N)ˣ`**: for any `m : ℕ` with
+`N.totient ∣ 4 * m` (covering both safe-prime `4 * m = N.totient` with `m = p' * q'` and general
+`m = N.totient`), any threshold coalition `S : Finset (Fin n)` with `f.degree < S.card`,
+`e * d ≡ 1 [MOD m]`, `f.eval 0 ≡ d [ZMOD m]`, and `Nat.Coprime e (4 * (n!) ^ 2)`, Shoup
+combination and Bézout extraction produce a valid `e`-th root `y ^ e = x`. -/
+theorem thresholdRSA_shoup_zmodUnits {N m n e d : ℕ} (hm : N.totient ∣ 4 * m)
+    (hed : e * d ≡ 1 [MOD m]) (he : Nat.Coprime e (4 * (Nat.factorial n) ^ 2))
     {S : Finset (Fin n)} (x : (ZMod N)ˣ) {f : Polynomial ℤ} (hf : f.degree < S.card)
-    (hsec : f.eval 0 ≡ (d : ℤ) [ZMOD N.totient]) :
+    (hsec : f.eval 0 ≡ (d : ℤ) [ZMOD m]) :
     let w := combineShoup n S (fun i => partialSigShoup n x (f.eval ((i.val : ℤ) + 1)))
     let y := extractSig e (4 * (Nat.factorial n) ^ 2) w x
-    y ^ e = x ∧ y = x ^ d := by
-  have hx4 : x ^ (4 * N.totient) = 1 := by
-    rw [mul_comm, pow_mul, ZMod.pow_totient, one_pow]
+    y ^ e = x := by
+  rcases hm with ⟨k, hk⟩
+  have hx4m : x ^ (4 * m) = 1 := by
+    rw [hk, pow_mul, ZMod.pow_totient, one_pow]
+  have hx4 : (x ^ 4) ^ m = 1 := by
+    rwa [← pow_mul]
+  have hed4 : (x ^ 4) ^ (e * d) = x ^ 4 :=
+    pow_mul_eq_self_of_pow_eq_one hed hx4
   have hw : (combineShoup n S
       (fun i => partialSigShoup n x (f.eval ((i.val : ℤ) + 1)))) ^ e =
       x ^ (4 * (Nat.factorial n) ^ 2) :=
-    combineShoup_pow_e hx4 (zmodUnits_pow_mul_eq_self hed x) hf hsec
-  exact ⟨extractSig_pow_e hw he, extractSig_eq_pow_secret hw he (zmodUnits_pow_mul_eq_self hed)⟩
+    combineShoup_pow_e hx4m hed4 hf hsec
+  exact extractSig_pow_e hw he
+
+/-- **Exact standard-RSA equality for Shoup threshold RSA over `(ZMod N)ˣ`**: when the stronger
+congruence `e * d ≡ 1 [MOD N.totient]` holds alongside the parameters of
+`thresholdRSA_shoup_zmodUnits`, the extracted signature equals `x ^ d`. -/
+theorem thresholdRSA_shoup_zmodUnits_eq_pow {N m n e d : ℕ} (hm : N.totient ∣ 4 * m)
+    (hedm : e * d ≡ 1 [MOD m]) (hed : e * d ≡ 1 [MOD N.totient])
+    (he : Nat.Coprime e (4 * (Nat.factorial n) ^ 2)) {S : Finset (Fin n)} (x : (ZMod N)ˣ)
+    {f : Polynomial ℤ} (hf : f.degree < S.card) (hsec : f.eval 0 ≡ (d : ℤ) [ZMOD m]) :
+    let w := combineShoup n S (fun i => partialSigShoup n x (f.eval ((i.val : ℤ) + 1)))
+    extractSig e (4 * (Nat.factorial n) ^ 2) w x = x ^ d := by
+  intro w
+  set y := extractSig e (4 * (Nat.factorial n) ^ 2) w x
+  calc y = y ^ (e * d) := (pow_mul_eq_self_of_pow_eq_one hed (ZMod.pow_totient y)).symm
+    _ = (y ^ e) ^ d := pow_mul y e d
+    _ = x ^ d := by rw [thresholdRSA_shoup_zmodUnits hm hedm he x hf hsec]
 
 /-- **End-to-end single-`Δ` threshold RSA theorem over `(ZMod N)ˣ`**. -/
 theorem thresholdRSA_singleDelta_zmodUnits {N n e d : ℕ}
@@ -433,9 +467,11 @@ theorem thresholdRSA_singleDelta_zmodUnits {N n e d : ℕ}
     let w := combineSingleDelta n S (fun i => x ^ f.eval ((i.val : ℤ) + 1))
     let y := extractSig e (Nat.factorial n) w x
     y ^ e = x ∧ y = x ^ d := by
+  have hx : x ^ (e * d) = x := pow_mul_eq_self_of_pow_eq_one hed (ZMod.pow_totient x)
   have hw : (combineSingleDelta n S (fun i => x ^ f.eval ((i.val : ℤ) + 1))) ^ e =
       x ^ Nat.factorial n :=
-    combineSingleDelta_pow_e (ZMod.pow_totient x) (zmodUnits_pow_mul_eq_self hed x) hf hsec
-  exact ⟨extractSig_pow_e hw he, extractSig_eq_pow_secret hw he (zmodUnits_pow_mul_eq_self hed)⟩
+    combineSingleDelta_pow_e (ZMod.pow_totient x) hx hf hsec
+  exact ⟨extractSig_pow_e hw he, extractSig_eq_pow_secret hw he
+    (fun y => pow_mul_eq_self_of_pow_eq_one hed (ZMod.pow_totient y))⟩
 
 end Cslib.Crypto.Protocols.ThresholdRSA

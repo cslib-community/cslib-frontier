@@ -20,7 +20,9 @@ Executable `decide` and `decide +kernel` tests and boundary/negative witnesses f
    across all three `2`-subsets `{0, 1}`, `{0, 2}`, `{1, 2}`.
 2. `(ZMod 77)ˣ` (`φ(77) = 60`, `e = 7`, `d = 43`, `gcd(7, 144) = 1`) end-to-end test showing all
    three `2`-subsets recover `x ^ 43` passing `y ^ 7 = x` for both Shoup `2Δ`-scaled combination and
-   single-`Δ` denominator-cleared combination.
+   single-`Δ` denominator-cleared combination, plus the Shoup safe-prime setting (`m = 15`,
+   `φ(77) = 4 * m`, `e = 17`, even `d = 8`, `x = 3 ∉ Q_77`) where `y = 5` satisfies `y ^ 17 = x`
+   even though `x ^ (17 * 8) ≠ x` and `y ≠ x ^ 8`.
 3. Negative boundaries on `(ZMod 35)ˣ`: `e = 3` sharing factor `3` with `Δ = 6` breaks Bézout root
    extraction, a corrupted partial signature on `{0, 2}` breaks `w ^ 5 = x ^ 144` and extraction,
    and an under-threshold coalition `{0}` (`|S| = 1 < 2`) fails linear polynomial interpolation and
@@ -68,6 +70,24 @@ theorem zmod77_all_subsets_decide :
       z01 ^ 7 = x ∧ z01 = x ^ 43 ∧
       z02 = z01 ∧ z12 = z01 := by
   decide +kernel
+
+/-- Concrete safe-prime RSA `(ZMod 77)ˣ` witness (`N = 7 * 11`, `m = 3 * 5 = 15`, `φ(77) = 4 * 15`,
+`e = 17`, even `d = 8`, `17 * 8 ≡ 1 [MOD 15]`, `x = 3 ∉ Q_77`): Shoup combination and extraction
+across all three `2`-subsets produce `y = 5` with `y ^ 17 = 3`, even though `x ^ (17 * 8) ≠ x` and
+`y ≠ x ^ 8`. -/
+theorem zmod77_safe_prime_even_d_decide :
+    let x : (ZMod 77)ˣ := ⟨3, 26, by decide, by decide⟩
+    let share : Fin 3 → ℤ := fun i => 8 + 7 * ((i.val : ℤ) + 1)
+    let S01 : Finset (Fin 3) := {0, 1}
+    let S02 : Finset (Fin 3) := {0, 2}
+    let S12 : Finset (Fin 3) := {1, 2}
+    let y01 := extractSig 17 144 (combineShoup 3 S01 (fun i => partialSigShoup 3 x (share i))) x
+    let y02 := extractSig 17 144 (combineShoup 3 S02 (fun i => partialSigShoup 3 x (share i))) x
+    let y12 := extractSig 17 144 (combineShoup 3 S12 (fun i => partialSigShoup 3 x (share i))) x
+    y01.val = 5 ∧ y01 ^ 17 = x ∧
+      y02 = y01 ∧ y12 = y01 ∧
+      x ^ (17 * 8) ≠ x ∧ y01 ≠ x ^ 8 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-- Negative boundaries: (1) `e = 3` shares factor `3` with `Δ = 6` and breaks `extractSig`;
 (2) a corrupted partial signature on `{0, 2}` breaks `w ^ 5 = x ^ 144` and root extraction; and
