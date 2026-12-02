@@ -9379,6 +9379,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorList
 public import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
 public import CslibFrontier.GameTheory.SocialChoice.Ranking
+public import CslibFrontier.Crypto.Protocols.ShamirIBS
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Graph
 public import CslibFrontier.Probability.Product.Event
 public import CslibFrontier.Foundations.RingTheory.Derivation.Determinant
