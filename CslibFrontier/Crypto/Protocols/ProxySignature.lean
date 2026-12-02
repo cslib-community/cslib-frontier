@@ -13,11 +13,11 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 /-!
 # Warrant-based Schnorr proxy signatures: fixed-group algebraic core
 
-This module formalizes the fixed-group algebraic core of partial-delegation-by-warrant Schnorr
-proxy signatures (Mambo, Usuda, and Okamoto, ACM CCS 1996 and IEICE Transactions on Fundamentals
-1996; Kim, Park, and Won, ICICS 1997; Boldyreva, Palacio, and Warinschi, ACM CCS 2003) over an
-additive `ZMod q`-module `G`, reusing `Cslib.Crypto.Protocols.SigmaProtocol.schnorr` and
-`linearExtract` from `CslibFrontier/Crypto/Protocols/SigmaProtocol/Linear.lean`.
+This module formalizes the fixed-group algebraic core of the two-Schnorr Kim–Park–Won (ICICS 1997)
+partial-delegation-by-warrant proxy signature key-addition algebra (building on Mambo, Usuda, and
+Okamoto, ACM CCS 1996 and IEICE Transactions on Fundamentals 1996) over an additive `ZMod q`-module
+`G`, reusing `Cslib.Crypto.Protocols.SigmaProtocol.schnorr` and `linearExtract` from
+`CslibFrontier/Crypto/Protocols/SigmaProtocol/Linear.lean`.
 
 An original signer holding `(skO, pkO = skO • g)` delegates signing authority for a warrant `w : W`
 to a proxy signer holding `(skP, pkP = skP • g)` via a confidential `Delegation` tuple
@@ -58,8 +58,10 @@ rejection statements (no computational security claim):
   `Cslib.Crypto.Protocols.ProxySignature.verifyProxySig_sign`: proxy key consistency and honest
   delegation/signature completeness for any nonzero `q : ℕ` (`[NeZero q]`).
 * `Cslib.Crypto.Protocols.ProxySignature.verifyDelegation_hijack_eq_false`,
-  `Cslib.Crypto.Protocols.ProxySignature.verifyProxySig_hijack_eq_false`: cross-proxy hijacking
-  rejection (`[Fact q.Prime]`) whenever `pkO ≠ 0` and `Hw` distinguishes `pkE` from `pkP`.
+  `Cslib.Crypto.Protocols.ProxySignature.verifyProxySig_hijack_eq_false`: rejection
+  (`[Fact q.Prime]`) of forwarding a delegation `del` bound to `pkP`, or naively reusing `del` via
+  `sign` with `deriveProxySk skE del`, under a well-formed `(skE, pkE)` whenever `pkO ≠ 0` and `Hw`
+  distinguishes `pkE` from `pkP`.
 * `Cslib.Crypto.Protocols.ProxySignature.extractOriginalSk_smul_eq_pkO`,
   `Cslib.Crypto.Protocols.ProxySignature.extractOriginalSk_of_delegation_fork`: two-fork original
   secret-key extraction (`[Fact q.Prime]`).
@@ -71,16 +73,28 @@ rejection statements (no computational security claim):
 
 ## Scope
 
-Fixed-group algebraic completeness, key consistency, two-fork special soundness, and cross-proxy
-hijacking rejection over an additive `ZMod q`-module `G`. Binding `pkP` inside `Hw w pkP commitK`
-corresponds to the Kim–Park–Won (ICICS 1997) and Boldyreva–Palacio–Warinschi (ACM CCS 2003)
-Triple-Schnorr warrant-binding defense against rogue-key / cross-proxy hijacking attacks. Plain
-Schnorr fixed-challenge special HVZK is already proved by
+Fixed-group algebraic completeness, key consistency, two-fork special soundness, and rejection of
+naive delegation reuse over an additive `ZMod q`-module `G`. The formalized equations capture the
+two-Schnorr Kim–Park–Won (ICICS 1997) key-addition algebra with `pkP` bound inside
+`Hw w pkP commitK`—not Boldyreva, Palacio, and Warinschi's (ACM CCS 2003) Triple-Schnorr
+construction, which is cited below solely as historical context analyzing KPW's weaknesses and
+motivating stronger schemes. Plain Schnorr fixed-challenge special HVZK is already proved by
 `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_specialHVZK`.
 
+**Lack of proxy protection (original-signer `pkP`-cancellation attack):** Because `+ pkP` is
+unweighted in `proxyPubKey Hw pkO pkP w commitK = commitK + Hw w pkP commitK • pkO + pkP`, this
+two-Schnorr construction does **not** defend against rogue-key attacks or provide proxy
+protection against a dishonest original signer. Given only `skO` (`pkO = skO • g`) and any target
+`pkP` (without knowing `skP`), setting `commitK := k • g - pkP` and
+`skForge := k + Hw w pkP commitK * skO` yields
+`skForge • g = k • g + Hw w pkP commitK • pkO = proxyPubKey Hw pkO pkP w commitK`, so
+`⟨w, commitK, r • g, r + Hm w commitK m (r • g) * skForge⟩` passes `verifyProxySig` for any
+`w`, `m`, `Hw`, `Hm`, `k`, and `r`. Accordingly, `extractProxySignerSk_smul_eq_pkP` requires a
+valid delegation `del` satisfying `verifyDelegation g Hw pkO pkP del = true`.
+
 Computational discrete-logarithm security, adaptive ROM/EUF-CMA proxy-unforgeability games,
-warrant-semantics validation, and PPT encodings are out of scope. No section or page locators of
-the cited papers are claimed or verified here.
+warrant-semantics validation, and PPT encodings are out of scope. No section, theorem, or page
+locators of the cited papers are claimed.
 
 ## References
 
@@ -266,9 +280,10 @@ theorem verifyDelegation_hijack_eq_false {g : G} {Hw : W → G → G → ZMod q}
   · exact hhash (sub_eq_zero.mp hc)
   · exact hpkO hp
 
-/-- **Cross-proxy hijacking rejection (signing)**: an eavesdropper holding `(skE, pkE = skE • g)`
-and a valid delegation `del` issued for `pkP` fails `verifyProxySig` when signing under
-`(pkO, pkE)`, provided `pkO ≠ 0`, `Hw` distinguishes `pkE` from `pkP`, and `Hm` is nonzero. -/
+/-- **Cross-proxy hijacking rejection (signing)**: an eavesdropper holding a well-formed key pair
+`(skE, pkE = skE • g)` and a valid delegation `del` issued for `pkP` fails `verifyProxySig` under
+`(pkO, pkE)` when naively reusing `del` via `sign` with `deriveProxySk skE del`, provided
+`pkO ≠ 0`, `Hw` distinguishes `pkE` from `pkP`, and `Hm` is nonzero. -/
 theorem verifyProxySig_hijack_eq_false {g : G} {Hw : W → G → G → ZMod q}
     {Hm : W → G → M → G → ZMod q} {pkO pkP pkE : G} {skE : ZMod q} (hpkO : pkO ≠ 0)
     (hpkE : pkE = skE • g) {del : Delegation G W q}
