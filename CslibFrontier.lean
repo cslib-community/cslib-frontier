@@ -10144,6 +10144,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.MagicSquare
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Edwards
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.MembershipTally
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search
+public import CslibFrontier.Crypto.Computational.BBSPlusSig
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
@@ -12299,4 +12300,3 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.Crypto.Computational.BBSPlusSig
