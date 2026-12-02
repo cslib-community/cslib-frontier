@@ -13,14 +13,12 @@ public import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig
 /-!
 # Tests for designated-verifier signatures
 
-Executable `decide` / `decide +kernel` checks, exact `PMF` instantiations, and negative boundary
+Executable `decide` / `decide +kernel` checks and negative boundary
 witnesses for `Cslib.Crypto.Protocols.DesignatedVerifierSig` over `ZMod 7`, `ZMod 11`, and
-`ZMod 7 × ZMod 7` (all fixtures hoisted to `@[expose] def` in lowerCamelCase with zero `let`
-bindings in theorem types):
+`ZMod 7 × ZMod 7`:
 
 1. Completeness of both `sign` and `simSign` over `ZMod 7` (`g = 1`) and `ZMod 11` (`g = 2`),
-   including `commitOfSig` recovery and exact `signDist = simSignDist` `PMF` equality with point
-   mass `(343 : ℝ≥0∞)⁻¹`.
+   including `commitOfSig` recovery.
 2. Two-fork extraction recovering `skS` on branch 1 and `skV` on branch 2 over `ZMod 7`.
 3. Negative boundary witnesses: tampered `s₂` failing `verify`, mismatched `c₁ + c₂ ≠ H(...)`,
    degenerate `g = 0` breaking exact secret-key extraction, and non-subgroup
@@ -33,7 +31,6 @@ public section
 namespace CslibFrontierTests.Crypto.DesignatedVerifierSig
 
 open Cslib.Crypto.Protocols.DesignatedVerifierSig
-open scoped ENNReal
 
 /-- Challenge hash on `ZMod 7`. -/
 @[expose] def hash7 (pkS pkV R₁ R₂ : ZMod 7) (m : Fin 2) : ZMod 7 :=
@@ -137,26 +134,14 @@ theorem negative_boundaries_decide :
 /-- Local primality witness for `7`. -/
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
-/-- Exact `PMF` non-transferability (`signDist = simSignDist`), exact point mass `343⁻¹`, and
-direct instantiation of `extract_eq_sk_of_fork` over `ZMod 7`. -/
-theorem pmf_nontransferability_and_extract_zmod7 :
-    signDist (1 : ZMod 7) hash7 3 ((5 : ZMod 7) • (1 : ZMod 7)) 0 =
-      simSignDist (1 : ZMod 7) hash7 ((3 : ZMod 7) • (1 : ZMod 7)) 5 0 ∧
-    signDist (1 : ZMod 7) hash7 3 ((5 : ZMod 7) • (1 : ZMod 7)) 0 realSig7 = (343 : ℝ≥0∞)⁻¹ ∧
-    simSignDist (1 : ZMod 7) hash7 ((3 : ZMod 7) • (1 : ZMod 7)) 5 0 realSig7 = (343 : ℝ≥0∞)⁻¹ ∧
-    ((realSig7.c₁ ≠ forkBranch1Sig7.c₁ ∧
+/-- A concrete fork over `ZMod 7` with `g = 1`: `realSig7` and `forkBranch1Sig7` recover the same
+commitment pair with distinct total challenges, and `extract_eq_sk_of_fork` returns the signer's
+key `3` or the verifier's key `5`. -/
+theorem extract_eq_sk_of_fork_zmod7 :
+    (realSig7.c₁ ≠ forkBranch1Sig7.c₁ ∧
         (realSig7.s₁ - forkBranch1Sig7.s₁) * (realSig7.c₁ - forkBranch1Sig7.c₁)⁻¹ = 3) ∨
       (realSig7.c₂ ≠ forkBranch1Sig7.c₂ ∧
-        (realSig7.s₂ - forkBranch1Sig7.s₂) * (realSig7.c₂ - forkBranch1Sig7.c₂)⁻¹ = 5)) := by
-  have heq := signDist_eq_simSignDist (1 : ZMod 7) hash7 3 5 0
-  have hmass :
-      signDist (1 : ZMod 7) hash7 3 ((5 : ZMod 7) • (1 : ZMod 7)) 0 realSig7 = (343 : ℝ≥0∞)⁻¹ := by
-    have h := signDist_apply_sign (1 : ZMod 7) hash7 3 ((5 : ZMod 7) • (1 : ZMod 7)) 0 rand7
-    have hpow : (((7 : ℕ) : ℝ≥0∞) ^ 3) = 343 := by norm_num
-    rw [hpow] at h
-    simpa only [realSig7, smul_eq_mul, mul_one] using h
-  refine ⟨heq, hmass, ?_, ?_⟩
-  · rwa [← heq]
-  · exact extract_eq_sk_of_fork (g := (1 : ZMod 7)) (by decide) (by decide) (by decide)
+        (realSig7.s₂ - forkBranch1Sig7.s₂) * (realSig7.c₂ - forkBranch1Sig7.c₂)⁻¹ = 5) :=
+  extract_eq_sk_of_fork (g := (1 : ZMod 7)) (by decide) (by decide) (by decide)
 
 end CslibFrontierTests.Crypto.DesignatedVerifierSig

@@ -10,15 +10,25 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
-# Designated-verifier signatures (Jakobsson–Sako–Impagliazzo)
+# Designated-verifier signatures: a compact Schnorr OR-proof construction
 
-This module formalizes the compact Schnorr OR-proof **designated-verifier signature (DVS)** scheme
-of Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996) over an additive `ZMod q`-module `G` with
-generator `g : G` and explicit challenge function `H : G → G → G → G → M → ZMod q`.
+This module formalizes the compact four-scalar Fiat–Shamir Schnorr OR-proof formulation of a
+**designated-verifier signature (DVS)** over an additive `ZMod q`-module `G` with generator
+`g : G` and explicit challenge function `H : G → G → G → G → M → ZMod q`. It contains the
+definitions, completeness, unconditional perfect non-transferability
+(`signDist_eq_simSignDist`) and algebraic two-fork extraction. It does not prove unforgeability
+(EUF-CMA) or any other computational security property.
+
+Designated-verifier proofs were introduced by Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996),
+who build them from the OR-proofs of [CramerDamgardSchoenmakers1994] and give a non-interactive
+construction from trapdoor commitments. The construction formalized here is not that one: it is
+the standard compact formulation with signatures `(c₁, s₁, c₂, s₂)`, obtained from a Schnorr
+OR-proof by the Fiat–Shamir transform.
 
 ## Protocol overview
 
@@ -53,6 +63,7 @@ construction with commitment recovery and direct `H`-binding.
 * Two-fork extraction (`extract_sk_of_fork`, `extract_eq_sk_of_fork`) operates on two transcripts
   sharing `commitOfSig g pkS pkV` with distinct total challenges `sig.c₁ + sig.c₂ ≠ sig'.c₁ +
   sig'.c₂` over `[Fact q.Prime]`.
+* No section or theorem numbers of Jakobsson, Sako, and Impagliazzo (EUROCRYPT 1996) are cited.
 * Strong designated-verifier signatures (SDVS, hiding signatures from third parties via
   verifier-keyed verification), computational EUF-CMA unforgeability, random-oracle rewinding /
   forking lemmas, and PPT word-level encodings are outside the scope of this module.
@@ -61,9 +72,8 @@ construction with commitment recovery and direct `H`-binding.
 
 * `Cslib.Crypto.Protocols.DesignatedVerifierSig.DVSSig`: compact signature `(c₁, s₁, c₂, s₂)`.
 * `Cslib.Crypto.Protocols.DesignatedVerifierSig.CommitPair`: recovered commitment pair `(R₁, R₂)`.
-* `Cslib.Crypto.Protocols.DesignatedVerifierSig.Rand`,
-  `Cslib.Crypto.Protocols.DesignatedVerifierSig.randEquiv`: signing/simulation randomness
-  `(r, cSim, sSim)` and equivalence to `ZMod q × (ZMod q × ZMod q)`.
+* `Cslib.Crypto.Protocols.DesignatedVerifierSig.Rand`: signing/simulation randomness
+  `(r, cSim, sSim)`.
 * `Cslib.Crypto.Protocols.DesignatedVerifierSig.commitOfSig`,
   `Cslib.Crypto.Protocols.DesignatedVerifierSig.verify`: commitment recovery and verification
   predicate (with decidable instance).
@@ -160,7 +170,7 @@ instance instDecidableEqCommitPair {G : Type*} [DecidableEq G] : DecidableEq (Co
   sSim : ZMod q
 
 /-- Explicit equivalence between `Rand q` and `ZMod q × (ZMod q × ZMod q)`. -/
-@[expose] def randEquiv (q : ℕ) : Rand q ≃ ZMod q × (ZMod q × ZMod q) where
+private def randEquiv (q : ℕ) : Rand q ≃ ZMod q × (ZMod q × ZMod q) where
   toFun rand := (rand.r, (rand.cSim, rand.sSim))
   invFun
     | (r, (cSim, sSim)) => ⟨r, cSim, sSim⟩
@@ -169,7 +179,7 @@ instance instDecidableEqCommitPair {G : Type*} [DecidableEq G] : DecidableEq (Co
   right_inv
     | (_, (_, _)) => rfl
 
-instance instFintypeRand {q : ℕ} [NeZero q] : Fintype (Rand q) :=
+@[no_expose] instance instFintypeRand {q : ℕ} [NeZero q] : Fintype (Rand q) :=
   Fintype.ofEquiv (ZMod q × (ZMod q × ZMod q)) (randEquiv q).symm
 
 instance instNonemptyRand {q : ℕ} : Nonempty (Rand q) :=
@@ -349,17 +359,11 @@ theorem signDist_eq_simSignDist (g : G) (H : G → G → G → G → M → ZMod 
 theorem signDist_apply_sign (g : G) (H : G → G → G → G → M → ZMod q)
     (skS : ZMod q) (pkV : G) (m : M) (rand : Rand q) :
     signDist g H skS pkV m (sign g H skS pkV m rand) = ((q : ℝ≥0∞) ^ 3)⁻¹ := by
-  classical
-  rw [signDist, PMF.map_apply, tsum_eq_single rand]
-  · simp only [↓reduceIte, PMF.uniformOfFintype_apply]
-    have hcard : Fintype.card (Rand q) = q ^ 3 := by
-      rw [Fintype.card_congr (randEquiv q), Fintype.card_prod, Fintype.card_prod, ZMod.card]
-      ring
-    rw [hcard, Nat.cast_pow]
-  · intro r' hr'
-    have hne : sign g H skS pkV m rand ≠ sign g H skS pkV m r' :=
-      fun h => hr' (sign_injective g H skS pkV m h).symm
-    simp only [hne, ↓reduceIte]
+  have hcard : Fintype.card (Rand q) = q ^ 3 := by
+    rw [Fintype.card_congr (randEquiv q), Fintype.card_prod, Fintype.card_prod, ZMod.card]
+    ring
+  rw [signDist, Probability.PMF.map_apply_of_injective _ (sign_injective g H skS pkV m),
+    PMF.uniformOfFintype_apply, hcard, Nat.cast_pow]
 
 end NonTransferability
 
@@ -406,12 +410,9 @@ theorem extract_eq_sk_of_fork {g : G} (hg : g ≠ 0) {skS skV : ZMod q} {sig sig
     (hne : sig.c₁ + sig.c₂ ≠ sig'.c₁ + sig'.c₂) :
     (sig.c₁ ≠ sig'.c₁ ∧ (sig.s₁ - sig'.s₁) * (sig.c₁ - sig'.c₁)⁻¹ = skS) ∨
       (sig.c₂ ≠ sig'.c₂ ∧ (sig.s₂ - sig'.s₂) * (sig.c₂ - sig'.c₂)⁻¹ = skV) := by
-  have cancel_g : ∀ a b : ZMod q, a • g = b • g → a = b := fun a b hab => by
-    have hsub : (a - b) • g = 0 := by rw [sub_smul, hab, sub_self]
-    exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hg)
   rcases extract_sk_of_fork hcomm hne with ⟨hc₁, hw₁⟩ | ⟨hc₂, hw₂⟩
-  · exact Or.inl ⟨hc₁, cancel_g _ _ hw₁⟩
-  · exact Or.inr ⟨hc₂, cancel_g _ _ hw₂⟩
+  · exact Or.inl ⟨hc₁, smul_left_injective (ZMod q) hg hw₁⟩
+  · exact Or.inr ⟨hc₂, smul_left_injective (ZMod q) hg hw₂⟩
 
 end Extraction
 
