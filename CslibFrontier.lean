@@ -7246,6 +7246,7 @@ public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import CslibFrontier.Computability.Circuit.Clique
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
+public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SingleNodeExec
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceUniform
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Translational
 public import CslibFrontier.Algorithms.Lean.Matroid.Union
@@ -11401,6 +11402,7 @@ public import CslibFrontier.Tactic.PolyTime.Init
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Completeness
 public import CslibFrontier.Foundations.NumberTheory.Primality.Miller
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Chosen
+public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.RehashBounds
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation
 public import CslibFrontier.Computability.Circuit.Boolean.ModMajority
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
