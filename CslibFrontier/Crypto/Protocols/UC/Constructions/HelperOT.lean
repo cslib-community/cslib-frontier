@@ -971,7 +971,7 @@ private theorem closeEval_helperOT_bind_inl {M : Type} [AddCommGroup M] [Fintype
     k.bind (fun s₁ =>
       PMF.pure (if i ∈ C then (none, s₁) else helperOTPartyStep C i x s₁)) := by
   refine congrArg (PMF.bind k) (funext fun s₁ => ?_)
-  dsimp only [corruptRouter, helperOTProtocol, helperOTPartyStep]
+  dsimp only [corruptRouter, routeNet, helperOTProtocol, helperOTPartyStep]
   by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
   · simp only [StateT.run_pure, Machine.closeEval_pure]
   · dsimp only [StateT.run]
@@ -989,7 +989,7 @@ private theorem closeEval_helperOT_bind_inr_inl {M : Type} [AddCommGroup M] [Fin
         PMF.pure (Sum.inl (helperOTPartyStep C i x s₁).fst, (helperOTPartyStep C i x s₁).snd)
       else PMF.pure (.inl none, s₁)) := by
   refine congrArg (PMF.bind k) (funext fun s₁ => ?_)
-  dsimp only [corruptRouter, helperOTProtocol, helperOTPartyStep]
+  dsimp only [corruptRouter, routeNet, helperOTProtocol, helperOTPartyStep]
   by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
   · rw [StateT.run_map, Machine.closeEval_map]
     dsimp only [StateT.run]
@@ -1007,7 +1007,7 @@ private theorem closeEval_helperOT_bind_inr_inr {M : Type} [AddCommGroup M] [Fin
       PMF.pure (Sum.inr (α := Option (OTOutput M)) (helperOTNetStep C q s₁).fst,
         (helperOTNetStep C q s₁).snd)) := by
   refine congrArg (PMF.bind k) (funext fun s₁ => ?_)
-  dsimp only [corruptRouter, helperOTProtocol]
+  dsimp only [corruptRouter, routeNet, helperOTProtocol]
   rw [StateT.run_map, Machine.closeEval_map]
   dsimp only [StateT.run]
   rw [Machine.closeEval_pure, PMF.pure_map]
@@ -1017,7 +1017,7 @@ private theorem fot_corruptRouter_inl {M : Type}
     ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inl (i, x))).run s =
       if i ∈ C then pure (none, s)
       else (((fot M).toProtocol κ C).handle (.inl (i, x))).run s := by
-  dsimp only [corruptRouter, IdealFunctionality.toProtocol, fot]
+  dsimp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fot]
   by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
   rw [StateT.run_pure]
 
@@ -1028,7 +1028,7 @@ private theorem fot_corruptRouter_inr_inl {M : Type}
         (fun (r, s') => (Sum.inl (β := OTBackdoorReply) r, s')) <$>
           (((fot M).toProtocol κ C).handle (.inl (i, x))).run s
       else pure (.inl none, s) := by
-  dsimp only [corruptRouter, IdealFunctionality.toProtocol, fot]
+  dsimp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fot]
   by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
   · rw [StateT.run_map]
   · rw [StateT.run_pure]
@@ -1038,7 +1038,7 @@ private theorem fot_corruptRouter_inr_inr {M : Type}
     ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr (.inr q))).run s =
       (fun (r, s') => (Sum.inr (α := Option (OTOutput M)) r, s')) <$>
         (((fot M).toProtocol κ C).handle (.inr q)).run s := by
-  dsimp only [corruptRouter, IdealFunctionality.toProtocol, fot]
+  dsimp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fot]
   rw [StateT.run_map]
 
 private abbrev fotMachine (M : Type) (C : Finset (Fin 3)) (κ : ℕ) :
@@ -2738,7 +2738,7 @@ theorem realizes_helperOT_of_helperHonest (M : Type) [AddCommGroup M] [Fintype M
     exact hpb
   · have h5 : (4 : Polynomial ℕ) + 1 = 5 := by exact_mod_cast (rfl : 4 + 1 = 5)
     have h := simPolyBound_compSim (4 : Polynomial ℕ) pA
-    rw [h5] at h
+    rw [compSimPoly, h5] at h
     exact h
   · rw [advantage_compSim, advantage,
       eval_exec_helperOT_dummy_eq M C h2 (absorbAdversary C A Z) κ z]
@@ -2790,7 +2790,7 @@ private theorem eval_exec_real_corruptHelperEnv (M : Type) [AddCommGroup M] [Fin
     Machine.runFrom_query, Machine.closeProgram_bind,
     Machine.closeProgram_sample, Machine.closeProgram_map,
     ProbComp.eval_bind, ProbComp.eval_map]
-  dsimp only [corruptRouter, helperOTProtocol]
+  dsimp only [corruptRouter, routeNet, helperOTProtocol]
   simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
     StateT.run_map]
   dsimp only [helperOTNetStep, HelperOTState.effectiveToken, StateT.run]

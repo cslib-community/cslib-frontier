@@ -184,7 +184,8 @@ theorem honest_zmod7_exec_and_emulation (κ : ℕ) (z : List Bool) :
       (exec (helperOTProtocol (ZMod 7)) (dummyAdversary 3 _ _) ∅
         (honestOTEnv 2 5 b) κ z).eval = PMF.pure true := by
     rw [exec_dummyAdversary]
-    dsimp only [Machine.run, Machine.link, corruptRouter, helperOTProtocol, honestOTEnv]
+    dsimp only [Machine.run, Machine.link, corruptRouter, routeNet, helperOTProtocol,
+      honestOTEnv]
     simp only [Finset.notMem_empty, ↓reduceIte, Machine.closeProgram_bind,
       Machine.closeProgram_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
@@ -214,7 +215,8 @@ theorem pre_delivery_and_abort_zmod7 (κ : ℕ) (z : List Bool) :
         (abortEnv 2 5 true) κ z).eval = PMF.pure true := by
   constructor
   · rw [exec_dummyAdversary]
-    dsimp only [Machine.run, Machine.link, corruptRouter, helperOTProtocol, preDeliveryEnv]
+    dsimp only [Machine.run, Machine.link, corruptRouter, routeNet, helperOTProtocol,
+      preDeliveryEnv]
     simp only [Finset.notMem_empty, ↓reduceIte, Machine.closeProgram_bind,
       Machine.closeProgram_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
@@ -226,7 +228,7 @@ theorem pre_delivery_and_abort_zmod7 (κ : ℕ) (z : List Bool) :
       Machine.runFrom_pure, Machine.closeProgram_pure, ProbComp.eval_pure, PMF.bind_const,
       stateT_run_apply, stateT_map_apply]
   · rw [exec_dummyAdversary]
-    dsimp only [Machine.run, Machine.link, corruptRouter, helperOTProtocol, abortEnv]
+    dsimp only [Machine.run, Machine.link, corruptRouter, routeNet, helperOTProtocol, abortEnv]
     simp only [Finset.notMem_empty, ↓reduceIte, Machine.closeProgram_bind,
       Machine.closeProgram_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
@@ -242,7 +244,8 @@ private theorem corruptReceiver_zmod7 (κ : ℕ) (z : List Bool) :
     (exec (helperOTProtocol (ZMod 7)) (dummyAdversary 3 _ _) {1}
         (corruptReceiverEnv 2 5 true) κ z).eval = PMF.pure true := by
   rw [exec_dummyAdversary]
-  dsimp only [Machine.run, Machine.link, corruptRouter, helperOTProtocol, corruptReceiverEnv]
+  dsimp only [Machine.run, Machine.link, corruptRouter, routeNet, helperOTProtocol,
+    corruptReceiverEnv]
   simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, Machine.closeProgram_bind,
     Machine.closeProgram_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
@@ -263,7 +266,8 @@ private theorem corruptSender_zmod7 (κ : ℕ) (z : List Bool) :
     (exec (helperOTProtocol (ZMod 7)) (dummyAdversary 3 _ _) {0}
         (corruptSenderEnv 2 5 false) κ z).eval = PMF.pure true := by
   rw [exec_dummyAdversary]
-  dsimp only [Machine.run, Machine.link, corruptRouter, helperOTProtocol, corruptSenderEnv]
+  dsimp only [Machine.run, Machine.link, corruptRouter, routeNet, helperOTProtocol,
+    corruptSenderEnv]
   simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, Machine.closeProgram_bind,
     Machine.closeProgram_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
@@ -428,7 +432,7 @@ theorem corruptHelper_zmod2_witnesses (κ : ℕ) (z : List Bool) :
     simp only [Machine.run, Machine.link, corruptHelperEnv, Machine.runFrom_bind,
       Machine.runFrom_query, Machine.closeProgram_bind, Machine.closeProgram_sample,
       Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map]
-    dsimp only [corruptRouter, helperOTProtocol]
+    dsimp only [corruptRouter, routeNet, helperOTProtocol]
     simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
       StateT.run_map]
     dsimp only [helperOTNetStep, HelperOTState.effectiveToken, StateT.run]
