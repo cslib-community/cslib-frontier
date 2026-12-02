@@ -1262,28 +1262,6 @@ open Turing.MultiTapeTM
 attribute [local fun_prop] PointPermute.tweak_polyTime PointPermute.simLabel_polyTime
   keyHashWord_polyTime nonXorCount_polyTime isXorTable_polyTime xorFlags_polyTime
 
-@[local fun_prop] private theorem validCircuit_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.n) encIn encUnary :=
-  circuitData_polyTime.fst'.comp hf
-
-@[local fun_prop] private theorem validCircuit_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.m) encIn encUnary :=
-  circuitData_polyTime.snd'.fst'.comp hf
-
-@[local fun_prop] private theorem validCircuit_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.gateList) encIn
-      (encList (encProd encNat (encProd encNat encBits))) :=
-  circuitData_polyTime.snd'.snd'.comp hf
-
-@[local fun_prop] private theorem validCircuit_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.q) encIn encUnary := by
-  simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp (validCircuit_gateList_polyTime hf)
-
 @[local fun_prop] private theorem wires_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → ValidCircuit} {x : γ → List Bool}
     (hf : ComputableInPolyTime f encIn encValidCircuit)

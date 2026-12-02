@@ -516,27 +516,6 @@ private theorem simViewWord_eq_data (k : ℕ) (y : List Bool) (t : XorTopology)
 private abbrev encSimInput : (ℕ × List Bool × XorTopology) ↪ List Bool :=
   encProd encUnary (encProd encBits encXorTopology)
 
-@[local fun_prop] private theorem validTopo_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.n) encIn encUnary :=
-  topoData_polyTime.fst'.comp ht
-
-@[local fun_prop] private theorem validTopo_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.m) encIn encUnary :=
-  topoData_polyTime.snd'.fst'.comp ht
-
-@[local fun_prop] private theorem validTopo_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.gateList) encIn (encList (encProd encNat encNat)) :=
-  topoData_polyTime.snd'.snd'.comp ht
-
-@[local fun_prop] private theorem validTopo_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.q) encIn encUnary := by
-  simpa only [Function.comp_def, Topo.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp (validTopo_gateList_polyTime ht)
-
 attribute [local fun_prop] PointPermute.simLabel_polyTime keyHashWord_polyTime
   PointPermute.tweak_polyTime
 

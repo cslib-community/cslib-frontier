@@ -294,7 +294,7 @@ private theorem propagateWordStep_polyTime :
         propagateWordStep p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary encBits) (encList encBits))
         (encProd encNat (encProd encNat encBits))) (encList encBits) := by
-  polytime [propagateWordStep, baseWord, isXorTable, BitString.listRow]
+  polytime [propagateWordStep, baseWord, BitString.listRow]
 
 include hf in
 @[local fun_prop] private theorem evalUnmasked_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -350,28 +350,6 @@ private theorem evalWord_polyTime :
 
 private abbrev encGbInput : (ℕ × ValidCircuit × List Bool) ↪ List Bool :=
   encProd encUnary (encProd encValidCircuit encBits)
-
-@[local fun_prop] private theorem validCircuit_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.n) encIn encUnary :=
-  circuitData_polyTime.fst'.comp hf
-
-@[local fun_prop] private theorem validCircuit_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.m) encIn encUnary :=
-  circuitData_polyTime.snd'.fst'.comp hf
-
-@[local fun_prop] private theorem validCircuit_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.gateList) encIn
-      (encList (encProd encNat (encProd encNat encBits))) :=
-  circuitData_polyTime.snd'.snd'.comp hf
-
-@[local fun_prop] private theorem validCircuit_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.q) encIn encUnary := by
-  simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp (validCircuit_gateList_polyTime hf)
 
 @[local fun_prop] private theorem propagateWords_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {f : γ → ValidCircuit} {coins : γ → List Bool}
