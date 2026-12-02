@@ -248,23 +248,24 @@ theorem length_blockIndices (blocks : List Block) (bs : List Bool) :
       omega
   simpa [blockIndices] using h (bs, [])
 
-/-- A block selects at most its incidences. -/
-theorem length_selectBlock_le (b : Block) (ι : ℕ) : (selectBlock b ι).length ≤ b.1.length := by
-  rw [selectBlock, List.length_map]
-  exact (List.length_filter_le _ _).trans (by simp)
+/-- The subsets selected by the combination indices form a sublist of the original block
+incidences in block order. This holds even for invalid indices. -/
+theorem selected_sublist (blocks : List Block) (idx : List ℕ) :
+    (selected blocks idx).Sublist (blocks.flatMap Prod.fst) := by
+  induction blocks generalizing idx with
+  | nil => simp [selected]
+  | cons b bs ih =>
+    cases idx with
+    | nil => simp [selected]
+    | cons i idx =>
+      have h := (List.filter_sublist (l := b.1.zip (unrankCombination b.1.length b.2 i))
+        (p := Prod.snd)).map Prod.fst
+      rw [List.map_fst_zip (by simp [length_unrankCombination])] at h
+      exact h.append (ih idx)
 
 /-- The selected incidences are at most the incidences of the blocks. -/
 theorem length_selected_le (blocks : List Block) (idx : List ℕ) :
     (selected blocks idx).length ≤ (blocks.map fun b => b.1.length).sum := by
-  induction blocks generalizing idx with
-  | nil => simp [selected]
-  | cons b blocks ih =>
-    cases idx with
-    | nil => simp [selected]
-    | cons ι idx =>
-      have := ih idx
-      simp only [selected, List.zip_cons_cons, List.flatMap_cons, List.length_append,
-        List.map_cons, List.sum_cons] at this ⊢
-      exact Nat.add_le_add (length_selectBlock_le b ι) this
+  simpa [List.length_flatMap, Function.comp_def] using (selected_sublist blocks idx).length_le
 
 end Cslib.Circuits.Frontier.IncidenceNetwork

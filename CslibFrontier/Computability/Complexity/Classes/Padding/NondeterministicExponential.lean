@@ -81,12 +81,12 @@ theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk :
   have hpair := (ComputableInO.undelimit.comp (ComputableInO.fst encBits encBits)).prod
     (ComputableInO.snd encBits encBits)
   have hV' := (hguard.comp (ComputableInO.fst encBits encBits)).ite (hV.comp hpair)
-    (ComputableInO.const (encIn := encPair encBits encBits) (encMid := encBool) false)
+    (ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBool) false)
   obtain ⟨CQ, hCQ⟩ := Cslib.PolynomiallyBounded.exists_le_mul_two_pow
     (p := fun n => 14 * (n + 1) ^ 2) (by fun_prop)
   refine setOf_exists_mem_NTIME (ℓ := ℓ) (V := V') hℓ hV'
     (C := CQ + C₂ + 4 ^ (c + 1) + 4 * 2 ^ (c + 1)) fun x w hw => ?_
-  simp only [Function.comp_apply, encBits_apply, length_encPair] at hw ⊢
+  simp only [Function.comp_apply, encBits_apply, length_encProd] at hw ⊢
   set n := x.length with hn
   set m := (undelimit x).length with hm
   have hmn : m ≤ n := length_undelimit_le x

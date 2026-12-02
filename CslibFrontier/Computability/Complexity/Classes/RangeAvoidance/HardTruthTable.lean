@@ -642,56 +642,56 @@ private theorem computableInPolyTime_hardTruthTableThreshold :
 
 private theorem computableInPolyTime_wireBits :
     ComputableInPolyTime (fun p : ℕ × ℕ => wireBits p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold wireBits
   fun_prop
 
 private theorem computableInPolyTime_gateWidth :
     ComputableInPolyTime (fun p : ℕ × ℕ => gateWidth p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold gateWidth wireBits
   fun_prop
 
 private theorem computableInPolyTime_compactCodeLen :
     ComputableInPolyTime (fun p : ℕ × ℕ => compactCodeLen p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold compactCodeLen gateWidth wireBits
   fun_prop
 
 private theorem computableInPolyTime_decodeOp :
-    ComputableInPolyTime decodeOp (encPair encBool (encPair encBool encBool)) encOp :=
+    ComputableInPolyTime decodeOp (encProd encBool (encProd encBool encBool)) encOp :=
   of_finite decodeOp
 
 private theorem computableInPolyTime_gateInputs :
     ComputableInPolyTime (fun p : Op × (ℕ × ℕ) => gateInputs p.1 p.2.1 p.2.2)
-      (encPair encOp (encPair encNat encNat)) (encList encNat) := by
+      (encProd encOp (encProd encNat encNat)) (encList encNat) := by
   unfold gateInputs
   have hOpEq (op : Op) :
       ComputableInPolyTime (fun p : Op × (ℕ × ℕ) => p.1 == op)
-        (encPair encOp (encPair encNat encNat)) encBool :=
-    (of_finite fun x : Op => x == op).comp (fst encOp (encPair encNat encNat))
+        (encProd encOp (encProd encNat encNat)) encBool :=
+    (of_finite fun x : Op => x == op).comp (fst encOp (encProd encNat encNat))
   have ha : ComputableInPolyTime (fun p : Op × (ℕ × ℕ) => p.2.1)
-      (encPair encOp (encPair encNat encNat)) encNat :=
-    (fst encNat encNat).comp (snd encOp (encPair encNat encNat))
+      (encProd encOp (encProd encNat encNat)) encNat :=
+    (fst encNat encNat).comp (snd encOp (encProd encNat encNat))
   have hb : ComputableInPolyTime (fun p : Op × (ℕ × ℕ) => p.2.2)
-      (encPair encOp (encPair encNat encNat)) encNat :=
-    (snd encNat encNat).comp (snd encOp (encPair encNat encNat))
+      (encProd encOp (encProd encNat encNat)) encNat :=
+    (snd encNat encNat).comp (snd encOp (encProd encNat encNat))
   have h1 : ComputableInPolyTime (fun p : Op × (ℕ × ℕ) => [p.2.1])
-      (encPair encOp (encPair encNat encNat)) (encList encNat) := by
+      (encProd encOp (encProd encNat encNat)) (encList encNat) := by
     fun_prop
   have h2 : ComputableInPolyTime (fun p : Op × (ℕ × ℕ) => [p.2.1, p.2.2])
-      (encPair encOp (encPair encNat encNat)) (encList encNat) := by
+      (encProd encOp (encProd encNat encNat)) (encList encNat) := by
     fun_prop
   have hor : ComputableInPolyTime (fun p : Op × (ℕ × ℕ) => (p.1 == .and) || (p.1 == .or))
-      (encPair encOp (encPair encNat encNat)) encBool :=
-    (of_finite fun x : Op => (x == .and) || (x == .or)).comp (fst encOp (encPair encNat encNat))
+      (encProd encOp (encProd encNat encNat)) encBool :=
+    (of_finite fun x : Op => (x == .and) || (x == .or)).comp (fst encOp (encProd encNat encNat))
   exact (hOpEq .not).ite h1 (hor.ite h2 (const []))
 
 private theorem computableInPolyTime_decodeCompactGate :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × List Bool) × ℕ => decodeCompactGate p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary encUnary) encBits) encUnary) encGate := by
-  let encP := encPair (encPair (encPair encUnary encUnary) encBits) encUnary
+      (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encGate := by
+  let encP := encProd (encProd (encProd encUnary encUnary) encBits) encUnary
   have hn : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.1.1.1) encP encUnary := by
     fun_prop
   have hs : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.1.1.2) encP encUnary := by
@@ -749,15 +749,15 @@ private theorem computableInPolyTime_decodeCompactGate :
 
 private theorem computableInPolyTime_compactGates :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => compactGates p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encBits) (encList encGate) := by
+      (encProd (encProd encUnary encUnary) encBits) (encList encGate) := by
   unfold compactGates
   exact mapWithInput (range.comp ((snd encUnary encUnary).comp (fst _ _)))
     computableInPolyTime_decodeCompactGate
 
 private theorem computableInPolyTime_compactOutput :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => compactOutput p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encBits) encNat := by
-  let encP := encPair (encPair encUnary encUnary) encBits
+      (encProd (encProd encUnary encUnary) encBits) encNat := by
+  let encP := encProd (encProd encUnary encUnary) encBits
   have hn : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.1.1) encP encUnary := by
     fun_prop
   have hs : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.1.2) encP encUnary := by
@@ -780,30 +780,30 @@ private theorem computableInPolyTime_compactOutput :
 private theorem computableInPolyTime_compactTruthTable_raw :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => compactTruthTable p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits := by
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
   have hN : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.1.1)
-      (encPair (encPair encUnary encUnary) encBits) encUnary :=
-    (fst encUnary encUnary).comp (fst (encPair encUnary encUnary) encBits)
+      (encProd (encProd encUnary encUnary) encBits) encUnary :=
+    (fst encUnary encUnary).comp (fst (encProd encUnary encUnary) encBits)
   have hs : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.1.2)
-      (encPair (encPair encUnary encUnary) encBits) encUnary :=
-    (snd encUnary encUnary).comp (fst (encPair encUnary encUnary) encBits)
+      (encProd (encProd encUnary encUnary) encBits) encUnary :=
+    (snd encUnary encUnary).comp (fst (encProd encUnary encUnary) encBits)
   have hu : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits :=
-    snd (encPair encUnary encUnary) encBits
+      (encProd (encProd encUnary encUnary) encBits) encBits :=
+    snd (encProd encUnary encUnary) encBits
   have hn : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => Nat.clog 2 p.1.1)
-      (encPair (encPair encUnary encUnary) encBits) encUnary :=
+      (encProd (encProd encUnary encUnary) encBits) encUnary :=
     (unary_clog_const 2).comp hN
   have harg := (hn.prod hs).prod hu
   have hgates := computableInPolyTime_compactGates.comp harg
   have hout := computableInPolyTime_compactOutput.comp harg
   have heval : ComputableInPolyTime
       (fun r : List Bool × (List (Op × List ℕ) × ℕ) => evalOutput r.1 r.2.1 r.2.2)
-      (encPair encBits (encPair (encList encGate) encNat)) encBool :=
+      (encProd encBits (encProd (encList encGate) encNat)) encBool :=
     computableInPolyTime_evalOutput (fst encBits _)
       ((fst (encList encGate) encNat).comp (snd encBits _))
       ((snd (encList encGate) encNat).comp (snd encBits _))
-  have hfst := fst (encPair (encPair encUnary encUnary) encBits) encUnary
-  have hi := unary_to_binary.comp (snd (encPair (encPair encUnary encUnary) encBits) encUnary)
+  have hfst := fst (encProd (encProd encUnary encUnary) encBits) encUnary
+  have hi := unary_to_binary.comp (snd (encProd (encProd encUnary encUnary) encBits) encUnary)
   have hstep :=
     heval.comp ((bitsLow (hn.comp hfst) hi).prod ((hgates.comp hfst).prod (hout.comp hfst)))
   have hstep' : ComputableInPolyTime
@@ -811,7 +811,7 @@ private theorem computableInPolyTime_compactTruthTable_raw :
         evalOutput (lowBits (Nat.clog 2 q.1.1.1) q.2)
           (compactGates (Nat.clog 2 q.1.1.1) q.1.1.2 q.1.2)
           (compactOutput (Nat.clog 2 q.1.1.1) q.1.1.2 q.1.2))
-      (encPair (encPair (encPair encUnary encUnary) encBits) encUnary) encBool :=
+      (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encBool :=
     hstep.of_enc_eq fun _ => rfl
   have hmap := mapToBitsWithInput
     (f := fun (p : (ℕ × ℕ) × List Bool) (i : ℕ) =>
@@ -825,13 +825,13 @@ private theorem computableInPolyTime_compactTruthTable :
     ComputableInPolyTime
       (fun p : HardTruthTableInstance × List Bool =>
         compactTruthTable p.1.val (hardTruthTableThreshold p.1.val) p.2)
-      (encPair encHardTruthTable encBits) encBits := by
+      (encProd encHardTruthTable encBits) encBits := by
   have hN : ComputableInPolyTime (fun p : HardTruthTableInstance × List Bool => p.1.val)
-      (encPair encHardTruthTable encBits) encUnary :=
+      (encProd encHardTruthTable encBits) encUnary :=
     computableInPolyTime_HardTruthTableInstance_val.comp (fst encHardTruthTable encBits)
   have hs : ComputableInPolyTime
       (fun p : HardTruthTableInstance × List Bool => hardTruthTableThreshold p.1.val)
-      (encPair encHardTruthTable encBits) encUnary :=
+      (encProd encHardTruthTable encBits) encUnary :=
     computableInPolyTime_hardTruthTableThreshold.comp hN
   exact computableInPolyTime_compactTruthTable_raw.comp
     ((hN.prod hs).prod (snd encHardTruthTable encBits))

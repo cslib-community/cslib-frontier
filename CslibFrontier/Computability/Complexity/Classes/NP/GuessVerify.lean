@@ -59,7 +59,7 @@ machine whose nondeterministic machine decides the problem within the explicit p
 `c * ((enc a).length + 1) ^ d`. That machine is never stuck, so its branches
 actually halt within the bound. -/
 theorem IsVerifier.exists_decidesInTime
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (hA : IsVerifier enc p V A) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hA : IsVerifier enc p V A) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State) (c d : ℕ),
       machine.toNTM.DecidesInTime enc A (fun a => c * ((enc a).length + 1) ^ d) ∧
       ∀ input (cfg : Cfg k Bool State input), ∃ cfg', machine.toNTM.Step cfg cfg' := by

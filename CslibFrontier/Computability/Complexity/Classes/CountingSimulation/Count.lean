@@ -69,7 +69,7 @@ theorem exists_computableInTimeAndSpace_countWith
     (hTn : ∀ n, max n 2 ≤ T n) {k : ℕ} {State : Type} [Finite State]
     (M : MultiTapePTM k Bool State) {c : ℕ} (hc : 1 ≤ c)
     {β : Type} {encOut : β ↪ List Bool} {rule : ℕ × ℕ → β}
-    (hrule : ComputableInPolyTime rule (encPair encUnary encNat) encOut) :
+    (hrule : ComputableInPolyTime rule (encProd encUnary encNat) encOut) :
     ∃ C d : ℕ, ComputableInTimeAndSpace
       (fun a => rule (paddedTime (c * T (enc a).length),
         M.acceptCount (enc a) (paddedTime (c * T (enc a).length)))) enc encOut

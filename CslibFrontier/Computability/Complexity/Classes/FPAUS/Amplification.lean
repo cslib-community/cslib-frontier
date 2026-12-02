@@ -44,7 +44,7 @@ def SelfReducible.atWitnessPrecision (R : SelfReducible enc W)
 precision. There are at most `2 ^ R.len x` witnesses, and the common reference mass is the
 reciprocal of their number. -/
 theorem SelfReducible.isFPAUS_atWitnessPrecision (R : SelfReducible enc W)
-    (hppt : IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry S))
+    (hppt : IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry S))
     (hvalid : ∀ x q w, w ∉ W x → ProbComp.eval (S x q) (some w) = 0)
     (hclose : ∀ x q, CloseTo (ProbComp.eval (S x q)) (uniformWitness (W x))
       (ENNReal.ofReal ((1 / 2 : ℝ) ^ q))) :
@@ -53,7 +53,7 @@ theorem SelfReducible.isFPAUS_atWitnessPrecision (R : SelfReducible enc W)
   refine ⟨?_, fun x q => hvalid x _, ?_, ?_⟩
   · have hlen := R.len_polytime.comp (ComputableInPolyTime.fst enc encUnary)
     have h : ComputableInPolyTime (fun a : α × ℕ => (a.1, a.2 + 2 + R.len a.1))
-        (encPair enc encUnary) (encPair enc encUnary) := by fun_prop
+        (encProd enc encUnary) (encProd enc encUnary) := by fun_prop
     exact hppt.preprocess h
   · intro x q hW
     have h := (hclose x (q + 2 + R.len x)).abs_toReal_sub_le (by positivity) {none}
@@ -191,8 +191,8 @@ theorem IsFPAUS.closeTo_retrySampler (hS : IsFPAUS enc W S) (x : α) (q : ℕ) :
 
 /-- The bounded retry and its extra precision preserve strict polynomial running time. -/
 theorem IsFPAUS.isPPTOn_retrySampler (hS : IsFPAUS enc W S) :
-    IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry (retrySampler S)) := by
-  have hprec : ComputableInPolyTime (fun a : α × ℕ => a.2 + 2) (encPair enc encUnary) encUnary := by
+    IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry (retrySampler S)) := by
+  have hprec : ComputableInPolyTime (fun a : α × ℕ => a.2 + 2) (encProd enc encUnary) encUnary := by
     fun_prop
   have hp := hS.isPPTOn.preprocess ((ComputableInPolyTime.fst enc encUnary).prod hprec)
   have hj : ComputableInPolyTime (Option.join (α := List Bool)) (encOption (encOption encBits))
