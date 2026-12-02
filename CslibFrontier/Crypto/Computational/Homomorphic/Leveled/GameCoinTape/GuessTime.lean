@@ -396,6 +396,21 @@ theorem exists_dispatch_time_bound :
     simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ h₃ <;>
     simp only [h₁, h₂, h₃, Bool.false_eq_true, ite_false, ite_true] <;> omega
 
+/-- The three dependent callback arguments of the adaptive public-key test, in call order. -/
+@[expose] def withTestArgs {α : Type*}
+    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (bit : Bool) (p : ModLeveledGuessTestInput)
+    (use : ((ℕ × List Bool) × List Bool) → ((ℕ × List Bool × Bool) × List Bool) →
+      ((ℕ × List Bool × List Bool) × List Bool) → α) : α :=
+  let ((n, artifact), qCh, qE, tape) := p
+  let c := ((n, encPublicKey artifact), tape.take qCh)
+  let (messages, saved) := evalCh c.1 c.2
+  let rest := tape.drop qCh
+  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1), rest.take qE)
+  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop qE)
+  use c e g
+
 /-- Adaptive primitive, choice and guess clocks at the inputs actually evaluated in one
 public-key test. -/
 @[expose] def testCost (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
@@ -403,13 +418,8 @@ public-key test. -/
     (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (G : (ℕ × List Bool × List Bool) × List Bool → ℕ)
     (bit : Bool) (p : ModLeveledGuessTestInput) : ℕ :=
-  let ((n, artifact), qCh, qE, tape) := p
-  let c := ((n, encPublicKey artifact), tape.take qCh)
-  let (messages, saved) := evalCh c.1 c.2
-  let rest := tape.drop qCh
-  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1), rest.take qE)
-  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop qE)
-  (encModLeveledGuessTestInput p).length + C c + E e + G g
+  withTestArgs evalCh evalE bit p fun c e g =>
+    (encModLeveledGuessTestInput p).length + C c + E e + G g
 
 /-- Time pays for the traversal; workspace only stores the largest individual primitive call. -/
 @[expose] def artifactCost (time : Bool) (P : ℕ → ℕ)
