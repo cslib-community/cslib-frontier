@@ -380,12 +380,12 @@ abbrev FcomAdversary (AdvQ AdvR : Type) : Type 1 :=
 
 /-- Bijective payload representation of `CommitmentInput` as `Bool ⊕ Bool`,
 specializing `ValComInput.equivSum`. -/
-@[expose] abbrev CommitmentInput.equivSum : CommitmentInput ≃ Bool ⊕ Bool :=
+abbrev CommitmentInput.equivSum : CommitmentInput ≃ Bool ⊕ Bool :=
   ValComInput.equivSum
 
 /-- Bijective payload representation of `CommitmentOutput` as `Option Bool`,
 specializing `ValComOutput.equivOption`. -/
-@[expose] abbrev CommitmentOutput.equivOptionBool : CommitmentOutput ≃ Option Bool :=
+abbrev CommitmentOutput.equivOptionBool : CommitmentOutput ≃ Option Bool :=
   ValComOutput.equivOption
 
 /-- `CommitmentInput` is finite, witnessed by `ValComInput.equivSum`. -/
