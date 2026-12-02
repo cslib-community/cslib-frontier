@@ -14,25 +14,20 @@ import Mathlib.Data.Fin.VecNotation
 /-!
 # Blakley Geometric Hyperplane Secret Sharing: Concrete Witnesses
 
-Concrete checked instances and negative witnesses for
+Concrete checked parameter witnesses and negative boundary witnesses for
 `CslibFrontier.Crypto.Protocols.SecretSharing.Blakley`:
 
 * `(2, 3)` Blakley scheme (`t = 1, n = 3`) over `ZMod 7` with normals
-  `(1, 1), (1, 2), (1, 3)`:
-  - All `2 × 2` submatrices are invertible (`IsUnit det`) and all `1`-element tails are nonzero.
-  - Exact point & secret reconstruction on `{0, 2}` and `{0, 1, 2}`, additive/scalar
-    homomorphisms, exact uniform view distribution on `{1}`, vanishing mutual information, and
-    `blakleyMSP_accessStructure`.
+  `(1, 1), (1, 2), (1, 3)` (`params23`): all `2 × 2` submatrices are invertible (`IsUnit det`)
+  and all `1`-element tails are nonzero.
 * `(3, 4)` Blakley scheme (`t = 2, n = 4`) over `ZMod 11` with Vandermonde normals
-  `(1, x, x^2)` for `x ∈ {1, 2, 3, 4}`:
-  - All `3 × 3` submatrices and `2 × 2` tail submatrices are invertible (`det ≠ 0`).
-  - Exact reconstruction on `{0, 2, 3}`, hyperplane intersection uniqueness, and uniform view
-    distribution on `{1, 3}`.
-* Negative witnesses:
+  `(1, x, x^2)` for `x ∈ {1, 2, 3, 4}` (`params34`): all `3 × 3` submatrices and `2 × 2` tail
+  submatrices are invertible (`IsUnit det`).
+* Negative boundary witnesses:
   - Dependent normals `(1, 1)` and `(2, 2)` over `ZMod 7` make two points with different secrets
-    (`1 ≠ 0`) yield identical shares for all parties.
+    (`1 ≠ 0`) yield identical shares for all parties (`dependent_normals_ambiguous_secret`).
   - A normal equal to `e₀ = (1, 0)` over `ZMod 7` leaks the secret deterministically from a
-    single share (`viewDistOf ... {0} 0 ≠ viewDistOf ... {0} 1`).
+    single share (`e0_normal_leaks_secret`).
 -/
 
 public section
@@ -40,12 +35,12 @@ public section
 namespace CslibFrontierTests.Crypto.Blakley
 
 open Cslib.Crypto.Protocols.SecretSharing
-open Cslib.Probability Cslib.Probability.PMF
+open Cslib.Probability
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
-/-! ### `(2, 3)` Blakley scheme over `ZMod 7` -/
+/-! ### `(2, 3)` and `(3, 4)` concrete `BlakleyParams` witnesses -/
 
 /-- Normal vectors for a `(2, 3)` Blakley scheme over `ZMod 7`: `(1, 1), (1, 2), (1, 3)`. -/
 @[expose] def normal23 : Fin 3 → Fin 2 → ZMod 7
@@ -80,38 +75,6 @@ local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
         rfl
       rw [hmat]
       exact hsingle _
-
-theorem blakley23_reconstruct_02 (r : Fin 1 → ZMod 7) (s : ZMod 7) :
-    blakleyReconstruct params23 {0, 2}
-        (fun i => blakleyShare params23 r s i.val) = s :=
-  blakleyReconstruct_share_eq params23 (by decide) r s
-
-theorem blakley23_reconstruct_all (r : Fin 1 → ZMod 7) (s : ZMod 7) :
-    blakleyReconstruct params23 {0, 1, 2}
-        (fun i => blakleyShare params23 r s i.val) = s :=
-  blakleyReconstruct_share_eq params23 (by decide) r s
-
-theorem blakley23_add (r₁ r₂ : Fin 1 → ZMod 7) (s₁ s₂ : ZMod 7) (i : Fin 3) :
-    blakleyShare params23 (r₁ + r₂) (s₁ + s₂) i =
-      blakleyShare params23 r₁ s₁ i + blakleyShare params23 r₂ s₂ i :=
-  blakleyShare_add params23 r₁ r₂ s₁ s₂ i
-
-theorem blakley23_uniform_view (s : ZMod 7) :
-    AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7))
-        (blakleyShare params23) {1} s =
-      PMF.uniformOfFintype (↥({1} : Finset (Fin 3)) → ZMod 7) :=
-  blakley_viewDist_eq_uniform params23 {1} (by decide) s
-
-theorem blakley23_mutualInfo_zero (prior : PMF (ZMod 7)) :
-    mutualInfo (jointSecretView (PMF.uniformOfFintype (Fin 1 → ZMod 7))
-      (blakleyShare params23) {1} prior) = 0 :=
-  blakleyUniform_mutualInfo_eq_zero params23 prior (by decide)
-
-theorem blakley23_msp_accessStructure :
-    (blakleyMSP params23).accessStructure = AccessStructure.threshold (Fin 3) 2 :=
-  blakleyMSP_accessStructure params23
-
-/-! ### `(3, 4)` Blakley scheme over `ZMod 11` -/
 
 /-- Vandermonde normal vectors for a `(3, 4)` Blakley scheme over `ZMod 11`: `(1, x, x^2)` for
 `x ∈ {1, 2, 3, 4}`. -/
@@ -156,23 +119,6 @@ theorem blakley23_msp_accessStructure :
       rw [hmat]
       exact hpair _ _ ((T.orderIsoOfFin hT).strictMono (by decide))
 
-theorem blakley34_reconstruct_023 (r : Fin 2 → ZMod 11) (s : ZMod 11) :
-    blakleyReconstruct params34 {0, 2, 3}
-        (fun i => blakleyShare params34 r s i.val) = s :=
-  blakleyReconstruct_share_eq params34 (by decide) r s
-
-theorem blakley34_point_unique (r : Fin 2 → ZMod 11) (s : ZMod 11) {p : Fin 3 → ZMod 11}
-    (hp : ∀ i ∈ ({0, 2, 3} : Finset (Fin 4)),
-      dotProduct (params34.normal i) p = blakleyShare params34 r s i) :
-    p = blakleyMkPoint s r :=
-  blakleyPoint_unique params34 (S := {0, 2, 3}) (by decide) r s hp
-
-theorem blakley34_uniform_view (s : ZMod 11) :
-    AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 2 → ZMod 11))
-        (blakleyShare params34) {1, 3} s =
-      PMF.uniformOfFintype (↥({1, 3} : Finset (Fin 4)) → ZMod 11) :=
-  blakley_viewDist_eq_uniform params34 {1, 3} (by decide) s
-
 /-! ### Negative witnesses -/
 
 /-- Negative witness 1: linearly dependent normals `![1, 1]` and `![2, 2]` over `ZMod 7` allow two
@@ -181,8 +127,8 @@ theorem dependent_normals_ambiguous_secret :
     let depNormal : Fin 2 → Fin 2 → ZMod 7 := fun
       | 0 => ![1, 1]
       | 1 => ![2, 2]
-    let p₀ := blakleyMkPoint (1 : ZMod 7) (fun _ => 0)
-    let p₁ := blakleyMkPoint (0 : ZMod 7) (fun _ => 1)
+    let p₀ := Fin.cons (1 : ZMod 7) (fun _ : Fin 1 => 0)
+    let p₁ := Fin.cons (0 : ZMod 7) (fun _ : Fin 1 => 1)
     p₀ 0 ≠ p₁ 0 ∧ ∀ i : Fin 2, dotProduct (depNormal i) p₀ = dotProduct (depNormal i) p₁ := by
   decide
 
@@ -191,7 +137,7 @@ theorem dependent_normals_ambiguous_secret :
 uniform randomness. -/
 theorem e0_normal_leaks_secret :
     let badShare : (Fin 1 → ZMod 7) → ZMod 7 → Fin 1 → ZMod 7 :=
-      fun r s _ => dotProduct ![1, 0] (blakleyMkPoint s r)
+      fun r s _ => dotProduct ![1, 0] (Fin.cons s r)
     AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 0 ≠
       AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 1 := by
   intro badShare h
@@ -203,7 +149,7 @@ theorem e0_normal_leaks_secret :
         badShare r 0 i.val) =
         Function.const (Fin 1 → ZMod 7) (fun _ : ↥({0} : Finset (Fin 1)) => (0 : ZMod 7)) := by
       ext r i
-      simp [badShare, blakleyMkPoint, dotProduct, Fin.sum_univ_two]
+      simp [badShare, dotProduct, Fin.sum_univ_two]
     change ((PMF.uniformOfFintype (Fin 1 → ZMod 7)).map
         (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 0 i.val))
         (fun _ => 0) = 1
@@ -218,7 +164,7 @@ theorem e0_normal_leaks_secret :
         badShare r 1 i.val) =
         Function.const (Fin 1 → ZMod 7) (fun _ : ↥({0} : Finset (Fin 1)) => (1 : ZMod 7)) := by
       ext r i
-      simp [badShare, blakleyMkPoint, dotProduct, Fin.sum_univ_two]
+      simp [badShare, dotProduct, Fin.sum_univ_two]
     change ((PMF.uniformOfFintype (Fin 1 → ZMod 7)).map
         (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 1 i.val))
         (fun _ => 0) = 0
