@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.Spectrum
