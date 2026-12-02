@@ -320,10 +320,10 @@ def mapCode {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
   .seq (setup.rename own) (mapLoop s res)
 
 private theorem own_injective {r : ℕ} : (own : Fin 16 → Fin (16 + r)).Injective :=
-  fun i j h => by simpa [own, Fin.ext_iff] using h
+  Fin.castAdd_injective 16 r
 
 private theorem bank_injective {r : ℕ} : (bank : Fin r → Fin (16 + r)).Injective :=
-  fun i j h => by simpa [bank, Fin.ext_iff] using h
+  Fin.natAdd_injective r 16
 
 private theorem own_ne_bank {r : ℕ} (k : Fin 16) (j : Fin r) : own k ≠ bank j := fun h => by
   simp [own, bank, Fin.ext_iff] at h; omega
