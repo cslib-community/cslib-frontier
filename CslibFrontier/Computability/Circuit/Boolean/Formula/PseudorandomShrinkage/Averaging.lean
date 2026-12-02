@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomSh
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -19,9 +18,10 @@ import Mathlib.Tactic.Ring
 # Expected shrinkage under limited independence
 
 The fixed-free-count Subbotovskaya estimate yields a bound for independent restrictions by
-conditioning on the number of free positions and bounding its first two moments. The block
-decomposition extends this estimate to limited independence, following the proof strategy
-of [HiraharaSanthanam2017, Section 4.1]. The exponent here is `3/2`.
+conditioning on the number of free positions and bounding its first two moments. We apply the
+same estimate to ordinary blocks and to each cofactor of a unary block. The block decomposition
+then transfers the exponent-`3/2` estimate to limited independence, following the strategy of
+[HiraharaSanthanam2017, Section 4.1].
 
 ## Main results
 
@@ -121,27 +121,28 @@ private theorem expect_decode_fiber_eq {Y : Type*} [Fintype Y] [Nonempty Y]
   have hb : (Finset.univ.filter fun j : Fin n => j ∉ ρ.free) = ρ.freeᶜ := by ext j; simp
   simp only [hg, hb, Finset.prod_const, Finset.card_compl, Fintype.card_fin]
 
-private theorem sq_bound_le (x L t P : ℚ) (hL : 0 ≤ L) (ht : 0 ≤ t) (hP : 0 < P)
+private theorem sq_bound_le (x L t P : ℚ≥0) (hP : 0 < P)
     (hx : x ^ 2 ≤ L ^ 2 * t ^ 3) : x ≤ L * (P * t ^ 2 + t / P) := by
-  have heq : (P * t ^ 2 + t / P) ^ 2 = (P * t ^ 2 - t / P) ^ 2 + 4 * t ^ 3 := by
-    field_simp
-    ring
+  have hmid : 2 * (P * t ^ 2) * (t / P) = 2 * t ^ 3 := by
+    field_simp [hP.ne']
   have hb : t ^ 3 ≤ (P * t ^ 2 + t / P) ^ 2 := by
-    rw [heq]
-    nlinarith only [sq_nonneg (P * t ^ 2 - t / P), pow_nonneg ht 3]
+    rw [add_sq, hmid]
+    calc
+      _ ≤ 2 * t ^ 3 := by simpa only [one_mul] using
+        mul_le_mul_of_nonneg_right (by decide : (1 : ℚ≥0) ≤ 2) (by positivity : 0 ≤ t ^ 3)
+      _ ≤ (P * t ^ 2) ^ 2 + 2 * t ^ 3 := le_add_of_nonneg_left (by positivity)
+      _ ≤ _ := le_add_of_nonneg_right (by positivity)
   have hs : x ^ 2 ≤ (L * (P * t ^ 2 + t / P)) ^ 2 := by
     rw [mul_pow]
-    exact hx.trans (mul_le_mul_of_nonneg_left hb (sq_nonneg L))
+    exact hx.trans (mul_le_mul_of_nonneg_left hb (by positivity))
   exact le_of_not_gt fun h =>
     (not_lt_of_ge hs) (pow_lt_pow_left₀ h (by positivity) (by decide))
 
-private theorem sum_size_withFree_le (f : BooleanFunction (n + 1))
-    (hf : HasReadOnceFormula f) (hn : 0 < n) {P : ℚ≥0} (hP : 0 < P)
-    (k : ℕ) (hk : k ≤ n) :
-    (∑ ρ ∈ PartialAssignment.withFree (Fin n) k,
-      (readOnceFormulaSize (f ∘ (snocNone ρ).fill) : ℚ≥0)) ≤
+private theorem sum_size_withFree_le (f : BooleanFunction n) (hn : 0 < n)
+    {P : ℚ≥0} (hP : 0 < P) (k : ℕ) (hk : k ≤ n) :
+    (∑ ρ ∈ PartialAssignment.withFree (Fin n) k, (formulaSize (f ∘ ρ.fill) : ℚ≥0)) ≤
       #(PartialAssignment.withFree (Fin n) k) *
-        (1 + readOnceFormulaSize f * (P * ((k : ℚ≥0) / n) ^ 2 + ((k : ℚ≥0) / n) / P)) := by
+        (1 + formulaSize f * (P * ((k : ℚ≥0) / n) ^ 2 + ((k : ℚ≥0) / n) / P)) := by
   classical
   by_cases hk0 : k = 0
   · subst k
@@ -151,58 +152,40 @@ private theorem sum_size_withFree_le (f : BooleanFunction (n + 1))
       _ ≤ ∑ ρ ∈ PartialAssignment.withFree (Fin n) 0, (1 : ℚ≥0) := by
         apply Finset.sum_le_sum
         intro ρ hρ
-        exact_mod_cast readOnceFormulaSize_le_one_of_free_eq_zero f hf (ρ := ρ)
-          (PartialAssignment.mem_withFree.mp hρ)
+        have hfree := Finset.card_eq_zero.mp (PartialAssignment.mem_withFree.mp hρ)
+        have hdep := PartialAssignment.dependsOn_comp_fill_free f ρ
+        have he : f ∘ ρ.fill = fun _ => f (ρ.fill (fun _ => false)) :=
+          funext fun _ => hdep fun j hj => by simp [hfree] at hj
+        simp [he]
       _ = _ := by simp
   · let s := PartialAssignment.withFree (Fin n) k
-    let A : ℕ := ∑ ρ ∈ s, readOnceFormulaSize (f ∘ (snocNone ρ).fill)
-    let L := readOnceFormulaSize f
-    have hl : (snocNone (PartialAssignment.empty : PartialAssignment (Fin n))).fill = id := by
-      funext x j
-      refine Fin.lastCases ?_ ?_ j
-      · simp
-      · intro i
-        simp [PartialAssignment.fill, PartialAssignment.empty]
-    have hnat : (A - #s) ^ 2 * n ^ 3 ≤ L ^ 2 * k ^ 3 * #s ^ 2 := by
-      have hh := sum_extensions_readOnceFormulaSize_sub_sq_le f hf
-        (PartialAssignment.empty : PartialAssignment (Fin n)) (k := k)
-        (by omega) (by simpa using hk)
-      simp only [PartialAssignment.free_empty, Finset.card_univ, Fintype.card_fin, hl,
-        Function.comp_id] at hh
-      refine hh.trans ?_
-      gcongr
-      exact Nat.sub_le _ _
-    let t : ℚ := (k : ℚ) / n
-    let V : ℚ := (P : ℚ) * t ^ 2 + t / P
-    have hQ : (A : ℚ) ≤ (#s : ℚ) * (1 + (L : ℚ) * V) := by
-      by_cases h : #s ≤ A
-      · have hcast : ((A : ℚ) - #s) ^ 2 * (n : ℚ) ^ 3 ≤
-            (L : ℚ) ^ 2 * (k : ℚ) ^ 3 * (#s : ℚ) ^ 2 := by
-          rw [← Nat.cast_sub h]
-          exact_mod_cast hnat
-        have hnQ : 0 < (n : ℚ) := by exact_mod_cast hn
-        have hsq : ((A : ℚ) - #s) ^ 2 ≤ ((L : ℚ) * #s) ^ 2 * t ^ 3 := by
-          have hmul :
-              ((A : ℚ) - #s) ^ 2 * (n : ℚ) ^ 3 ≤ ((L : ℚ) * #s) ^ 2 * t ^ 3 * (n : ℚ) ^ 3 :=
-            hcast.trans_eq (by dsimp only [t]; field_simp)
-          exact (mul_le_mul_iff_left₀ (pow_pos hnQ 3)).mp hmul
-        have haux := sq_bound_le ((A : ℚ) - #s) ((L : ℚ) * #s) t P (by positivity)
-          (by dsimp only [t]; positivity) (by exact_mod_cast hP) hsq
-        change (A : ℚ) - #s ≤ ((L : ℚ) * #s) * V at haux
-        linarith [show (#s : ℚ) * (1 + (L : ℚ) * V) =
-          (#s : ℚ) + ((L : ℚ) * #s) * V by ring]
-      · have hge : (A : ℚ) ≤ (#s : ℚ) := by exact_mod_cast (Nat.le_of_not_ge h)
-        have hpos : 0 ≤ V := by
-          dsimp only [V, t]
-          positivity
-        exact hge.trans (by
-          nth_rw 1 [← mul_one (#s : ℚ)]
-          gcongr
-          exact le_add_of_nonneg_right (by positivity))
-    have hNN : (A : ℚ≥0) ≤ (#s : ℚ≥0) * (1 + (L : ℚ≥0) *
-        (P * ((k : ℚ≥0) / n) ^ 2 + ((k : ℚ≥0) / n) / P)) := by
-      exact_mod_cast hQ
-    simpa [A, s, L] using hNN
+    let A : ℕ := ∑ ρ ∈ s, formulaSize (f ∘ ρ.fill)
+    let L := formulaSize f
+    let t : ℚ≥0 := (k : ℚ≥0) / n
+    let V : ℚ≥0 := P * t ^ 2 + t / P
+    have hcast : ((A - #s : ℕ) : ℚ≥0) ^ 2 * (n : ℚ≥0) ^ 3 ≤
+        (L : ℚ≥0) ^ 2 * (k : ℚ≥0) ^ 3 * (#s : ℚ≥0) ^ 2 := by
+      exact_mod_cast (show (A - #s) ^ 2 * n ^ 3 ≤ L ^ 2 * k ^ 3 * #s ^ 2 by
+        simpa [A, s, L, Function.comp_def] using
+          sum_extensions_formulaSize_sub_card_sq_le f PartialAssignment.empty (k := k)
+            (by omega) (by simpa using hk))
+    have hnQ : 0 < (n : ℚ≥0) := by exact_mod_cast hn
+    have hsq : ((A - #s : ℕ) : ℚ≥0) ^ 2 ≤ ((L : ℚ≥0) * #s) ^ 2 * t ^ 3 := by
+      have hmul :
+          ((A - #s : ℕ) : ℚ≥0) ^ 2 * (n : ℚ≥0) ^ 3 ≤
+            ((L : ℚ≥0) * #s) ^ 2 * t ^ 3 * (n : ℚ≥0) ^ 3 :=
+        hcast.trans_eq (by dsimp only [t]; field_simp)
+      exact (mul_le_mul_iff_left₀ (pow_pos hnQ 3)).mp hmul
+    have haux : ((A - #s : ℕ) : ℚ≥0) ≤ ((L : ℚ≥0) * #s) * V :=
+      sq_bound_le _ _ _ _ hP hsq
+    have hsplit : (A : ℚ≥0) ≤ (#s : ℚ≥0) + ((A - #s : ℕ) : ℚ≥0) := by
+      exact_mod_cast (show A ≤ #s + (A - #s) by omega)
+    rw [← Nat.cast_sum]
+    change (A : ℚ≥0) ≤ (#s : ℚ≥0) * (1 + (L : ℚ≥0) * V)
+    calc
+      _ ≤ (#s : ℚ≥0) + ((A - #s : ℕ) : ℚ≥0) := hsplit
+      _ ≤ (#s : ℚ≥0) + ((L : ℚ≥0) * #s) * V := add_le_add le_rfl haux
+      _ = _ := by ring
 
 private theorem expect_freeCount_and_sq {Y : Type*} [Fintype Y] [Nonempty Y]
     (decode : Y → Option Bool) (p : ℚ≥0)
@@ -258,22 +241,22 @@ private theorem mean_moment_bound (P N : ℚ≥0) (hP : 0 < P) (hN : 0 < N) (hn 
     _ ≤ 2 / P ^ 3 + 1 / P ^ 3 := add_le_add le_rfl hrec
     _ = _ := by ring
 
-private theorem expect_readOnceFormulaSize_comp_independent_le
+private theorem expect_formulaSize_comp_independent_le
     {Y : Type*} [Fintype Y] [Nonempty Y] (decode : Y → Option Bool)
     {P q : ℚ≥0} (hP : 0 < P) (hn : P ^ 2 ≤ n)
     (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = (P ^ 2)⁻¹)
     (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
-    (f : BooleanFunction (n + 1)) (hf : HasReadOnceFormula f) :
+    (f : BooleanFunction n) :
     (𝔼 y : Fin n → Y,
-      (readOnceFormulaSize (f ∘ (snocNone (fun j => decode (y j))).fill) : ℚ≥0)) ≤
-      1 + readOnceFormulaSize f * (3 / P ^ 3) := by
+      (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (y j))) : ℚ≥0)) ≤
+      1 + formulaSize f * (3 / P ^ 3) := by
   let p := (P ^ 2)⁻¹
   have hnQ : 0 < (n : ℚ≥0) := (pow_pos hP 2).trans_le hn
   have hnN : 0 < n := by exact_mod_cast hnQ
   let draw (y : Fin n → Y) : PartialAssignment (Fin n) := fun j => decode (y j)
   let K (y : Fin n → Y) : ℚ≥0 := #(draw y).free
   let cost (ρ : PartialAssignment (Fin n)) : ℚ≥0 :=
-    readOnceFormulaSize (f ∘ (snocNone ρ).fill)
+    formulaSize (f ∘ ρ.fill)
   let V (t : ℚ≥0) := P * (t / n) ^ 2 + (t / n) / P
   have hw (ρ : PartialAssignment (Fin n)) :
       (𝔼 y, if draw y = ρ then (1 : ℚ≥0) else 0) = p ^ #ρ.free * q ^ (n - #ρ.free) :=
@@ -295,59 +278,10 @@ private theorem expect_readOnceFormulaSize_comp_independent_le
       _ ≤ _ := mean_moment_bound P n hP hnQ hn
   change (𝔼 y, cost (draw y)) ≤ _
   refine (expect_cost_le_of_sum_withFree_le draw cost (fun k => p ^ k * q ^ (n - k))
-    (fun k => 1 + readOnceFormulaSize f * V k) hw (sum_size_withFree_le f hf hnN hP)).trans ?_
-  change (𝔼 y : Fin n → Y, (1 + readOnceFormulaSize f * V (K y))) ≤ _
+    (fun k => 1 + formulaSize f * V k) hw (sum_size_withFree_le f hnN hP)).trans ?_
+  change (𝔼 y : Fin n → Y, (1 + formulaSize f * V (K y))) ≤ _
   rw [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect]
   gcongr
-
-private theorem readOnceFormulaSize_comp_init (f : BooleanFunction n) :
-    readOnceFormulaSize (f ∘ Fin.init) = formulaSize f := by
-  obtain ⟨F, hF, hFsize⟩ := exists_computes_leafSize_eq f
-  have hcomp : (Formula.liftNoStar F).Computes interpretation (f ∘ Fin.init) := fun x => by
-    simp [hF (Fin.init x)]
-  have hstar : (Formula.liftNoStar F).leafSizeIn {Fin.last n} ≤ 1 := by simp
-  refine le_antisymm ((readOnceFormulaSize_le hcomp hstar).trans_eq (by simp [hFsize])) ?_
-  obtain ⟨G, hG, _, hGsize⟩ :=
-    exists_readOnce_computes_leafSize_eq (show HasReadOnceFormula _ from ⟨_, hcomp, hstar⟩)
-  let inputs : Fin (n + 1) → Formula signature n :=
-    Fin.snoc (fun j => Formula.input j) (Formula.const false)
-  have heval (x : BitString n) :
-      (fun j => (inputs j).eval interpretation x) = Fin.snoc x false := by
-    funext j
-    refine Fin.lastCases ?_ ?_ j
-    · simp [inputs]
-    · intro i
-      simp [inputs]
-  have hcomp' : (G.bind inputs).Computes interpretation f := fun x => by
-    rw [Formula.eval_bind, heval, hG]
-    simp
-  have hleaves : (G.bind inputs).leafSize ≤ G.leafSize :=
-    Formula.leafSize_bind_le (fun j => by
-      refine Fin.lastCases ?_ ?_ j
-      · simp [inputs]
-      · intro i
-        simp [inputs]) G
-  exact ((formulaSize_le hcomp').trans hleaves).trans_eq hGsize
-
-private theorem expect_formulaSize_comp_independent_le
-    {Y : Type*} [Fintype Y] [Nonempty Y] (decode : Y → Option Bool)
-    {P q : ℚ≥0} (hP : 0 < P) (hn : P ^ 2 ≤ n)
-    (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = (P ^ 2)⁻¹)
-    (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
-    (f : BooleanFunction n) :
-    (𝔼 y : Fin n → Y,
-      (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (y j))) : ℚ≥0)) ≤
-      1 + formulaSize f * (3 / P ^ 3) := by
-  obtain ⟨F, hF, _⟩ := exists_computes_leafSize_eq f
-  have hcomp : (Formula.liftNoStar F).Computes interpretation (f ∘ Fin.init) := fun x => by
-    simp [hF (Fin.init x)]
-  have h := expect_readOnceFormulaSize_comp_independent_le decode hP hn hp hq
-    (f ∘ Fin.init) ⟨_, hcomp, by simp⟩
-  have ht (ρ : PartialAssignment (Fin n)) :
-      (f ∘ Fin.init) ∘ (snocNone ρ).fill = (f ∘ ρ.fill) ∘ Fin.init := by
-    funext x
-    simp [Function.comp_def, fill_snocNone]
-  simpa only [ht, readOnceFormulaSize_comp_init] using h
 
 private theorem BlockTree.expect_restrictedCost_le
     {Y : Type*} [Fintype Y] [Nonempty Y] (decode : Y → Option Bool)
@@ -356,52 +290,52 @@ private theorem BlockTree.expect_restrictedCost_le
     (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
     {d : ℕ} (T : BlockTree n) (hT : T.IsValid d) :
     (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0)) ≤
-      (3 / P ^ 3) * T.origLeaves + (1 + 3 / P ^ 3) * T.numBlocks := by
+      (6 / P ^ 3) * T.origLeaves + 2 * T.numBlocks := by
   let c : ℚ≥0 := 3 / P ^ 3
-  change _ ≤ c * T.origLeaves + (1 + c) * T.numBlocks
+  rw [show 6 / P ^ 3 = 2 * c by dsimp only [c]; ring]
+  have hcofactor (G : Formula signature n) :
+      (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘
+        PartialAssignment.fill (fun j => decode (y j))) : ℚ≥0)) ≤ 1 + G.leafSize * c := by
+    have h := expect_formulaSize_comp_independent_le decode hP hn hp hq (G.eval interpretation)
+    have hG : (formulaSize (G.eval interpretation) : ℚ≥0) ≤ G.leafSize := by
+      exact_mod_cast formulaSize_le (F := G) (fun _ => rfl)
+    exact h.trans (by change 1 + formulaSize (G.eval interpretation) * c ≤ _; gcongr)
   induction T with
   | leaf F =>
-    have h := expect_formulaSize_comp_independent_le decode hP hn hp hq (F.eval interpretation)
-    have hF : (formulaSize (F.eval interpretation) : ℚ≥0) ≤ F.leafSize := by
-      exact_mod_cast formulaSize_le (F := F) (fun _ => rfl)
     simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
       Nat.cast_one, mul_one]
-    exact h.trans (by
-      change 1 + formulaSize (F.eval interpretation) * c ≤ c * F.leafSize + (1 + c)
-      calc
-        _ ≤ 1 + F.leafSize * c := by gcongr
-        _ = c * F.leafSize + 1 := by ring
-        _ ≤ _ := add_le_add le_rfl (le_add_of_nonneg_right (by positivity)))
+    refine (hcofactor F).trans ?_
+    have htwo : c ≤ 2 * c := by
+      simpa only [one_mul] using mul_le_mul_of_nonneg_right (by decide : (1 : ℚ≥0) ≤ 2)
+        (by positivity : 0 ≤ c)
+    calc
+      _ ≤ 2 + (2 * c) * F.leafSize := by rw [mul_comm (2 * c)]; gcongr; norm_num
+      _ = _ := add_comm _ _
   | unary F t ih =>
-    obtain ⟨hStar, _, ht⟩ := hT
-    have hf : HasReadOnceFormula (F.eval interpretation) := ⟨F, fun _ => rfl, hStar⟩
-    have h := expect_readOnceFormulaSize_comp_independent_le decode hP hn hp hq _ hf
-    have hF : (readOnceFormulaSize (F.eval interpretation) : ℚ≥0) ≤ F.origLeafSize + 1 := by
-      have h' := (readOnceFormulaSize_le (F := F) (fun _ => rfl) hStar).trans
-        (show F.leafSize ≤ F.origLeafSize + 1 by rw [← F.origLeafSize_add_star]; gcongr)
-      exact_mod_cast h'
-    have h' := ih ht
     simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
       Nat.cast_add, Nat.cast_one, Finset.expect_add_distrib]
-    have hF' : 1 + readOnceFormulaSize (F.eval interpretation) * c ≤
-        1 + (F.origLeafSize + 1) * c := by gcongr
-    exact (add_le_add (h.trans hF') h').trans_eq (by ring)
+    have hF (b) := hcofactor (F.lastCofactor b)
+    simp only [Formula.leafSize_lastCofactor] at hF
+    exact (add_le_add (add_le_add (hF false) (hF true)) (ih hT.2.2)).trans_eq (by ring)
   | binary _ t₁ t₂ ih₁ ih₂ =>
     simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
       Nat.cast_add, Finset.expect_add_distrib]
     exact (add_le_add (ih₁ hT.1) (ih₂ hT.2)).trans_eq (by ring)
 
-/-- A limited-independence restriction with free rate `1 / P²` shrinks De Morgan formulas
-in expectation by at most `19 / P³`, up to an additive four leaves. -/
+/-- For limited-independence restrictions with free rate `p = 1 / P²`, the expected De Morgan
+formula size is at most `(19 / P³) * formulaSize f + 4`, with shrinkage exponent `3/2`. -/
 theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype Y]
     [DecidableEq Y] [Nonempty Y] {h : ι → Fin n → Y} {d : ℕ}
-    (hh : Probability.IsKWiseIndependentHash d h) (hd : 2 ≤ d) (decode : Y → Option Bool)
+    (hh : Probability.IsKWiseIndependentHash d h) (decode : Y → Option Bool)
     {P q : ℚ≥0} (hP : 1 ≤ P) (hn : P ^ 2 ≤ n) (hdP : P ^ 3 ≤ d)
     (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = (P ^ 2)⁻¹)
     (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
     (f : BooleanFunction n) :
     (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
       (19 / P ^ 3) * formulaSize f + 4 := by
+  have hc : (1 : ℚ≥0) ≤ P ^ 3 := by
+    simpa using pow_le_pow_left₀ (by decide : (0 : ℚ≥0) ≤ 1) hP 3
+  have hd : 1 ≤ d := by exact_mod_cast hc.trans hdP
   obtain ⟨F, hF, hsize⟩ := exists_computes_leafSize_eq f
   obtain ⟨T, ht, he, hl, hblocks⟩ := BlockTree.exists_blockTree_decomp hd F
   have heval : T.eval = f := funext fun x => (he x).trans (hF x)
@@ -417,8 +351,6 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
   let D : ℚ≥0 := d
   let B : ℚ≥0 := T.numBlocks
   have hD : 0 < D := by dsimp [D]; exact_mod_cast (show 0 < d by omega)
-  have hc : (1 : ℚ≥0) ≤ P ^ 3 := by
-    simpa using pow_le_pow_left₀ (by decide : (0 : ℚ≥0) ≤ 1) hP 3
   have hcount : D * B ≤ 4 * L + D := by
     rw [hsize] at hblocks
     dsimp only [D, B, L]
@@ -427,17 +359,11 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
     refine ((le_div_iff₀ hD).mpr (by simpa [mul_comm] using hcount)).trans ?_
     rw [add_div, div_self hD.ne']
     gcongr
-  have hcoef : 1 + 3 / P ^ 3 ≤ (4 : ℚ≥0) := by
-    have hdiv : 3 / P ^ 3 ≤ (3 : ℚ≥0) := by
-      apply (div_le_iff₀ ((by decide : (0 : ℚ≥0) < 1).trans_le hc)).mpr
-      simpa using mul_le_mul_of_nonneg_left hc (by decide : (0 : ℚ≥0) ≤ 3)
-    calc
-      _ ≤ (1 : ℚ≥0) + 3 := add_le_add le_rfl hdiv
-      _ = _ := by norm_num
   rw [hl, hsize]
-  change 3 / P ^ 3 * L + (1 + 3 / P ^ 3) * B ≤ _
+  change 6 / P ^ 3 * L + 2 * B ≤ _
   calc
-    _ ≤ 3 / P ^ 3 * L + 4 * (4 * L / P ^ 3 + 1) := by gcongr
-    _ = _ := by ring
+    _ ≤ 6 / P ^ 3 * L + 2 * (4 * L / P ^ 3 + 1) := by gcongr
+    _ = 14 / P ^ 3 * L + 2 := by ring
+    _ ≤ _ := by gcongr <;> norm_num
 
 end Cslib.Circuits.Boolean
