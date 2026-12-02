@@ -336,7 +336,7 @@ theorem le_re_mul_admittance {M : SeriesBank} {γ : ℚ} {p : Piece} (hp : M.pie
       = ∑ _j ∈ range (M.group g).1, ((p.hs.getD g 0 : ℚ) : ℝ) := by
         rw [sum_const, card_range, nsmul_eq_mul]; push_cast; ring
     _ ≤ _ := Finset.sum_le_sum fun j hj =>
-        (RLCBox.impedance_holds hvg hB (hm.2 g hg j (Finset.mem_range.1 hj)) h0
+        (RLCBox.impedance_holds hvg (hm.2 g hg j (Finset.mem_range.1 hj)) h0
           hω).le_re_mul_inv hpg
 
 /-- **The composed impedance bound of the bank**: if the band check accepts the pieces for
