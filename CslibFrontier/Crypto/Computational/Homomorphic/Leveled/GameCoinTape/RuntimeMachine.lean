@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingLaw
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.AllocatedMachine
 
 /-! # Finite machines for the modular leveled game at its component clocks
@@ -32,18 +33,16 @@ private theorem exists_paid_of_run
     {evalE : (ℕ × List Bool × Bool) → List Bool → List Bool}
     {evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
     {evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool}
-    {i D C qK qE qCh qGu K L V tp sp T S : ℕ → ℕ}
+    {i D C qK qE qCh qGu tp sp T S : ℕ → ℕ}
     (prep : ComputableInO (sampleInput i D C qK qE qCh qGu) encUnary
       encModLeveledSamplerInput tp sp)
     (hr : ∀ world, ComputableInO (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
       modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world a.n a.tape)
       (encModLeveledAllocatedTape i D C qK qE qCh qGu) encBool (fun a => T a.n) (fun a => S a.n))
-    (keyLaw : ∀ n, ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n))
-    (laws : ∀ n, ModLeveledGuessInput.ComponentLaws E adv ⟨n, i n, D n, C n, qK n, qE n⟩
-      (K n) (L n) (qCh n) (V n) evalCh evalE)
-    (guessLaw : ∀ n (state ct : List Bool), state.length ≤ V n → ct.length ≤ L n + 1 →
-      ProbComp.eval (adv.guess n state ct) =
-        (BitString.uniformList (qGu n)).map (evalGu (n, state, ct))) :
+    (law : ∀ world n, ProbComp.eval (Encryption.game E.keyGen E.encrypt
+      (modLeveledAdversary E i D C adv) world n) =
+      (BitString.uniformList (sampleInput i D C qK qE qCh qGu n).2).map
+        (modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world n)) :
     ∃ (cp kp : ℕ) (P : Type) (_ : Finite P) (preparer : MultiTapeTM kp Bool P),
       (∀ n, preparer.ComputesInTimeAndSpace (encUnary n)
         (encModLeveledSamplerInput (sampleInput i D C qK qE qCh qGu n))
@@ -65,12 +64,18 @@ private theorem exists_paid_of_run
   obtain ⟨cp, ⟨kp, P, hP, preparer, hprep⟩, _⟩ := prep
   refine ⟨cp, kp, P, hP, preparer, hprep, ?_⟩
   intro world
-  obtain ⟨cr, kr, R, hR, replay, run⟩ := exists_modLeveledGameMachine_of_allocated
-    (E := E) (adversary := adv) (T := T) (S := S) preparer world (hr world)
+  obtain ⟨cr, ⟨kr, R, hR, replay, hrun⟩, _⟩ := hr world
   refine ⟨cr, kr, R, hR, replay, ?_⟩
   intro n
-  have h := laws n
-  exact run n (K n) _ _ (hprep n) (keyLaw n) h.keys h.encrypt h.choose (guessLaw n)
+  let data := sampleInput i D C qK qE qCh qGu n
+  let f := modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world n
+  have h := comp_pairSampler_of_computesInTimeAndSpace preparer replay
+    (y := encModLeveledGameParameters data.1) (budget := data.2)
+    (tr := cr * (T n + 1)) (sr := cr * (S n + 1))
+    (f := fun tape => encBool (f tape)) (hprep n) (fun tape ht => hrun ⟨n, tape, ht⟩)
+  refine ⟨h.1, ?_, h.2.2⟩
+  rw [law world n, PMF.map_comp]
+  exact h.2.1
 
 /-- Uniform paid machine realization of the original modular game. One primitive polynomial
 works before choosing the evaluators, either world or the security parameter. The fixed
@@ -137,7 +142,11 @@ theorem exists_modLeveledGameMachine_of_bounded_domains :
   have hr := replayBound E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
     TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu key encrypt choose guess
     keyLaw keyClock timeBounds spaceBounds
-  exact exists_paid_of_run prep hr keyLaw (fun n => (timeBounds n).toComponentLaws) guessLaw
+  apply exists_paid_of_run prep hr
+  intro world n
+  have h := timeBounds n
+  exact eval_game_modLeveledAdversary_eq_map_coins E adv evalK evalE evalCh evalGu
+    i D C qK qE qCh qGu world n (K n) (keyLaw n) h.keys h.encrypt h.choose (guessLaw n)
 
 /-- A single paid preparer and two finite replay machines realize the original modular game
 at native time and workspace ceilings over the actual callback arguments of either world.
@@ -163,18 +172,16 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
       (Encryption.encChoiceOut encBool) TC SC →
     ComputableInO (fun x => evalGu x.1 x.2) (encProd (encKeyedInput encBits) encBits)
       encBool TG SG →
-    (∀ n, ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n)) →
-    (∀ n, ModLeveledGuessInput.ComponentLaws E adv (m n) (K n) (L n) (qCh n) (V n)
-      evalCh evalE) →
+    (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
+      ∀ call ∈ replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a),
+      GameCall.outputBound evalK evalE evalCh (K a.n) (C a.n) (L a.n) (V a.n) call) →
     (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
       ∀ call ∈ replayCalls evalK evalE evalCh world (prepare (m a.n) (qCh a.n) (qGu a.n), a.tape),
       GameCall.charge TK TE TC TG call ≤
         GameCall.ceiling (tK a.n) (tE a.n) (tCh a.n) (tGu a.n) call ∧
       GameCall.charge SK SE SC SG call ≤
         GameCall.ceiling (sK a.n) (sE a.n) (sCh a.n) (sGu a.n) call) →
-    (∀ n (state ct : List Bool), state.length ≤ V n → ct.length ≤ L n + 1 →
-      ProbComp.eval (adv.guess n state ct) = (BitString.uniformList (qGu n)).map
-        (evalGu (n, state, ct))) →
+    (∀ call, GameCall.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu call) →
     ∃ (cp kp : ℕ) (P : Type) (_ : Finite P) (preparer : MultiTapeTM kp Bool P),
       (∀ n, preparer.ComputesInTimeAndSpace (encUnary n)
         (encModLeveledSamplerInput (sampleInput i D C qK qE qCh qGu n))
@@ -200,11 +207,21 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
   obtain ⟨F, hF, replayBound⟩ := exists_modLeveledGame_replay_bound
   refine ⟨F, hF, ?_⟩
   intro E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V TK SK TE SE TC SC TG SG
-    tK sK tE sE tCh sCh tGu sGu tp sp m prep key encrypt choose guess keyLaw laws clocks
-    guessLaw
-  have hr := replayBound E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
+    tK sK tE sE tCh sCh tGu sGu tp sp m prep key encrypt choose guess outputs clocks sampler
+  have hr := replayBound evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
     TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu key encrypt choose guess
-    keyLaw laws clocks
-  exact exists_paid_of_run prep hr keyLaw laws guessLaw
+    outputs clocks
+  apply exists_paid_of_run prep hr
+  intro world n
+  have keyLaw := sampler (.key (n, []))
+  have keySize := key_bounds_of_outputs evalK (outputs false) n
+  apply eval_game_eq_map_of_sampler_laws E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu
+    world n keyLaw _ (fun pk b => sampler (.encrypt ((n, pk, b), [])))
+    (fun artifact => sampler (.choose ((n, encPublicKey artifact), [])))
+    (fun state ct => sampler (.guess ((n, state, ct), [])))
+  intro k hk
+  rw [show ProbComp.eval (E.keyGen n) = _ from keyLaw] at hk
+  obtain ⟨seed, hs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk
+  exact (keySize seed (BitString.mem_support_uniformList_iff.mp hs)).2
 
 end Cslib.Crypto.Homomorphic.Leveled

@@ -46,7 +46,8 @@ private def primitive (n : ℕ) : ModLeveledPrimitiveParameters := ⟨n, 0, n, 0
 private theorem keyP : ComputableInPolyTime (fun x => key x.1 x.2)
     (encProd encUnary encBits) (encProd encBits encBits) := .const _
 private theorem encP :
-    ComputableInPolyTime (fun x => encrypt x.1 x.2) encBitEncryptionSeed encBits := by
+    ComputableInPolyTime (fun x => encrypt x.1 x.2) encBitEncryptionSeed
+      encBits := by
   have hid := ComputableInPolyTime.id' (encIn := encBitEncryptionSeed)
   exact ComputableInPolyTime.bitsCons hid.fst'.snd'.snd' (.const [])
 private theorem chP : ComputableInPolyTime (fun x => choose x.1 x.2) encChooseCoinsInput
@@ -162,10 +163,52 @@ example (d n : ℕ) : 2^n ≤ guessClock d ((n, [], [true]), []) := by
 
 private def saved : List Bool := encPublicKey ([[false]], [])
 
-private theorem zeroTrace (n : ℕ) (world : Bool) :
-    replayCalls key encrypt choose world (prepare ⟨n, 0, 0, 0, 0, 0⟩ 0 0, []) =
+private def alternateEncrypt (extra : List Bool) (a : ℕ × List Bool × Bool) (_ : List Bool) :=
+  if a.2.1.getD 0 false then extra else [a.2.2]
+
+private def alternateChoose (extra : List Bool) (a : ℕ × List Bool) (_ : List Bool) :
+    (Bool × Bool) × List Bool :=
+  ((false, true), if a.2.getD 0 false then [] else extra)
+
+private def alternateScheme (extra : List Bool) : Scheme :=
+  { scheme with encrypt := fun n pk b => pure (alternateEncrypt extra (n, pk, b) []) }
+
+private def alternateAdversary (extra : List Bool) : Encryption.Adversary :=
+  { adv with choose := fun n pk => pure (alternateChoose extra (n, pk) []) }
+
+private theorem alternateEncP (extra : List Bool) :
+    ComputableInPolyTime (fun x => alternateEncrypt extra x.1 x.2) encBitEncryptionSeed
+      encBits := by
+  have hid := ComputableInPolyTime.id' (encIn := encBitEncryptionSeed)
+  have ht := (ComputableInPolyTime.bitsGetD false).comp (hid.fst'.snd'.fst'.prod (.const 0))
+  exact ComputableInPolyTime.ite' ht (.const extra)
+    (ComputableInPolyTime.bitsCons hid.fst'.snd'.snd' (.const []))
+
+private theorem alternateChP (extra : List Bool) :
+    ComputableInPolyTime (fun x => alternateChoose extra x.1 x.2) encChooseCoinsInput
+      (Encryption.encChoiceOut encBool) := by
+  have hid := ComputableInPolyTime.id' (encIn := encChooseCoinsInput)
+  have ht := (ComputableInPolyTime.bitsGetD false).comp (hid.fst'.snd'.prod (.const 0))
+  exact (ComputableInPolyTime.const (false, true)).prod
+    (ComputableInPolyTime.ite' ht (.const []) (.const extra))
+
+-- The previous rectangular output hypothesis would charge the unreachable artifact and key.
+example (n L V : ℕ) (extra : List Bool)
+    (h : ModLeveledGuessInput.ComponentLaws (alternateScheme extra) (alternateAdversary extra)
+      ⟨n, 0, 0, 0, 0, 0⟩ 1 L 0 V (alternateChoose extra) (alternateEncrypt extra)) :
+    extra.length ≤ V ∧ extra.length ≤ L := by
+  have c := h.choose ([], []) (by change 1 ≤ 7 + 0 * _; omega)
+  have e := h.encrypt [true] (by decide) false
+  exact ⟨c.2 ((false, true), extra) (by
+      change _ ∈ (ProbComp.eval (pure ((false, true), extra))).support
+      simp),
+    e.2 extra (by simp [alternateScheme, alternateEncrypt])⟩
+
+private theorem zeroTrace (extra : List Bool) (n : ℕ) (world : Bool) :
+    replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+      (prepare ⟨n, 0, 0, 0, 0, 0⟩ 0 0, []) =
       [.key (n, []), .choose ((n, saved), []), .encrypt ((n, [false], world), []),
-        .guess ((n, saved, [false, world]), [])] := by
+        .guess ((n, [], [false, world]), [])] := by
   cases world <;> rfl
 
 private def rowClock {α : Type} (enc : α ↪ List Bool) (d : ℕ) (v : α) : ℕ :=
@@ -173,8 +216,9 @@ private def rowClock {α : Type} (enc : α ↪ List Bool) (d : ℕ) (v : α) : �
 
 private def cap (d n : ℕ) := (16 * (n + saved.length + 2))^d
 
-private theorem traceClock (dk de dc dg n : ℕ) (world : Bool) (call : GameCall)
-    (hc : call ∈ replayCalls key encrypt choose world (prepare ⟨n, 0, 0, 0, 0, 0⟩ 0 0, [])) :
+private theorem traceClock (extra : List Bool) (dk de dc dg n : ℕ) (world : Bool) (call : GameCall)
+    (hc : call ∈ replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+      (prepare ⟨n, 0, 0, 0, 0, 0⟩ 0 0, [])) :
     GameCall.charge (rowClock (encProd encUnary encBits) dk) (rowClock encBitEncryptionSeed de)
       (rowClock encChooseCoinsInput dc) (guessClock dg) call ≤
       GameCall.ceiling (cap dk n) (cap de n) (cap dc n) (cap dg n) call := by
@@ -189,53 +233,62 @@ private theorem traceClock (dk de dc dg n : ℕ) (world : Bool) (call : GameCall
       List.length_nil, List.length_cons] <;> omega
 
 -- An unreachable exponential allowance is present in the native guess certificate in both
--- resources. The clocks actually supplied to both complete theorems are polynomial in n.
-example :
+-- resources. Unreachable outputs may also have any length. Each actual encryption emits
+-- exactly one bit, and the actual choice saves the empty word.
+example (extra : List Bool) :
     ∃ (F : ℕ → ℕ) (dk de dc dg : ℕ), PolynomiallyBounded F ∧ ∀ world,
-      let budget := fun time n => allocatedCost F time ⟨n, 0, 0, 0, 0, 0⟩ 0 0 1 1 (stateLimit 0)
+      let budget := fun time n => allocatedCost F time ⟨n, 0, 0, 0, 0, 0⟩ 0 0 1 1 0
         (cap dk n) (cap de n) (cap dc n) (cap dg n)
       ComputableInO (fun a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
           emptyBudget emptyBudget emptyBudget emptyBudget =>
-        modLeveledGameCoins key encrypt choose guess emptyBudget emptyBudget emptyBudget emptyBudget
-          emptyBudget emptyBudget emptyBudget world a.n a.tape)
+        modLeveledGameCoins key (alternateEncrypt extra) (alternateChoose extra) guess
+          emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget
+          world a.n a.tape)
         (encModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget emptyBudget
           emptyBudget emptyBudget emptyBudget) encBool (fun a => budget true a.n)
           (fun a => budget false a.n) ∧
       ∃ (k : ℕ) (S : Type) (_ : Finite S) (machine : Turing.MultiTapePTM k Bool S),
         ∀ n, ∃ t s : ℕ, ProbComp.eval (machine.runClosed t (encUnary n)) =
-          (ProbComp.eval (Encryption.game scheme.keyGen scheme.encrypt (modLeveledAdversary
-            scheme emptyBudget emptyBudget emptyBudget adv) world n)).map encBool ∧
+          (ProbComp.eval (Encryption.game (alternateScheme extra).keyGen
+            (alternateScheme extra).encrypt
+            (modLeveledAdversary (alternateScheme extra) emptyBudget emptyBudget emptyBudget
+              (alternateAdversary extra)) world n)).map encBool ∧
           machine.toNTM.RunsInSpace (encUnary n) s := by
   obtain ⟨dk, _, hk⟩ := keyP.exists_degree
-  obtain ⟨de, _, he⟩ := encP.exists_degree
-  obtain ⟨dc, _, hc⟩ := chP.exists_degree
+  obtain ⟨de, _, he⟩ := (alternateEncP extra).exists_degree
+  obtain ⟨dc, _, hc⟩ := (alternateChP extra).exists_degree
   obtain ⟨dg, _, hg⟩ := guP.exists_degree
   have hg' : ComputableInO (fun a => guess a.1 a.2) (encProd Encryption.encGuessInput encBits)
       encBool (guessClock dg) (guessClock dg) :=
     hg.inO.mono_le (fun _ => Nat.le_add_right _ _) (fun _ => Nat.le_add_right _ _)
-  have keyLaw (n : ℕ) : ProbComp.eval (scheme.keyGen n) =
-      (BitString.uniformList (emptyBudget n)).map (key n) := by
-    simp [scheme, emptyBudget, BitString.uniformList_zero]
-  have laws (n : ℕ) : ModLeveledGuessInput.ComponentLaws scheme adv ⟨n, 0, 0, 0, 0, 0⟩ 1 1 0
-      (stateLimit 0) choose encrypt := by
-    constructor
-    · intro k hk
-      obtain rfl : k = ([false], []) := by simpa [scheme, key] using hk
-      exact ⟨Nat.le_refl 1, Nat.le_refl 0⟩
-    · intro pk _ b
-      simp [scheme, encrypt, BitString.uniformList_zero]
-    · intro artifact hlen
-      simpa [adv, choose, stateLimit, BitString.uniformList_zero] using hlen
+  have outputs (world : Bool) (a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
+      emptyBudget emptyBudget emptyBudget emptyBudget) (c : GameCall)
+      (h : c ∈ replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+        (ModLeveledAllocatedTape.toReplay a)) :
+      GameCall.outputBound key (alternateEncrypt extra) (alternateChoose extra) 1 0 1 0 c := by
+    have hz : a.tape.length = 0 := a.length_eq
+    change c ∈ replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+      (prepare ⟨a.n, 0, 0, 0, 0, 0⟩ 0 0, a.tape) at h
+    rw [List.length_eq_zero_iff.mp hz, zeroTrace] at h
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl <;>
+      first | exact ⟨le_rfl, le_rfl⟩ | exact le_rfl | trivial
+  have sampler (c : GameCall) : GameCall.samplerLaw (alternateScheme extra)
+      (alternateAdversary extra) key (alternateEncrypt extra) (alternateChoose extra) guess
+      emptyBudget emptyBudget emptyBudget emptyBudget c := by
+    cases c <;> simp [GameCall.samplerLaw, alternateScheme, alternateAdversary,
+      scheme, adv, emptyBudget, BitString.uniformList_zero]
   have clocks (world : Bool) (a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
       emptyBudget emptyBudget emptyBudget emptyBudget) (call : GameCall)
-      (h : call ∈ replayCalls key encrypt choose world (prepare ⟨a.n, 0, 0, 0, 0, 0⟩ 0 0, a.tape)) :
+      (h : call ∈ replayCalls key (alternateEncrypt extra) (alternateChoose extra) world
+        (prepare ⟨a.n, 0, 0, 0, 0, 0⟩ 0 0, a.tape)) :
       let small := GameCall.ceiling (cap dk a.n) (cap de a.n) (cap dc a.n) (cap dg a.n) call
       let actual := GameCall.charge (rowClock (encProd encUnary encBits) dk)
         (rowClock encBitEncryptionSeed de) (rowClock encChooseCoinsInput dc) (guessClock dg) call
       actual ≤ small ∧ actual ≤ small := by
     have hz : a.tape.length = 0 := a.length_eq
     rw [List.length_eq_zero_iff.mp hz] at h
-    have hc := traceClock dk de dc dg a.n world call h
+    have hc := traceClock extra dk de dc dg a.n world call h
     exact ⟨hc, hc⟩
   have prep := computableInPolyTime_sampleInput (i := emptyBudget) (D := emptyBudget)
     (C := emptyBudget) (qK := emptyBudget) (qE := emptyBudget) (qCh := emptyBudget)
@@ -243,20 +296,84 @@ example :
     (.const _)
   obtain ⟨_, _, hp⟩ := prep.exists_degree
   obtain ⟨_, _, paid⟩ := exists_modLeveledGameMachine_of_component_clocks
-  obtain ⟨_, _, _, _, preparer, _, hw⟩ := paid scheme adv key encrypt choose guess
+  obtain ⟨_, _, _, _, preparer, _, hw⟩ := paid (alternateScheme extra)
+    (alternateAdversary extra) key
+    (alternateEncrypt extra) (alternateChoose extra) guess
     emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget
-    (fun _ => 1) (fun _ => 1) (fun _ => stateLimit 0) _ _ _ _ _ _ _ _
+    (fun _ => 1) (fun _ => 1) emptyBudget _ _ _ _ _ _ _ _
     (cap dk) (cap dk) (cap de) (cap de) (cap dc) (cap dc) (cap dg) (cap dg) _ _
-    hp.inO hk.inO he.inO hc.inO hg' keyLaw laws clocks
-    (fun _ _ _ _ _ => by simp [adv, emptyBudget])
+    hp.inO hk.inO he.inO hc.inO hg' outputs clocks sampler
   obtain ⟨F, hF, run⟩ := exists_modLeveledGame_replay_bound
   refine ⟨F, dk, de, dc, dg, hF, fun world => ⟨?_, ?_⟩⟩
-  · exact run scheme adv key encrypt choose guess emptyBudget emptyBudget emptyBudget emptyBudget
-      emptyBudget emptyBudget emptyBudget (fun _ => 1) (fun _ => 1) (fun _ => stateLimit 0)
+  · exact run key (alternateEncrypt extra) (alternateChoose extra) guess
+      emptyBudget emptyBudget emptyBudget emptyBudget
+      emptyBudget emptyBudget emptyBudget (fun _ => 1) (fun _ => 1) emptyBudget
       _ _ _ _ _ _ _ _ (cap dk) (cap dk) (cap de) (cap de) (cap dc) (cap dc) (cap dg) (cap dg)
-      hk.inO he.inO hc.inO hg' keyLaw laws clocks world
+      hk.inO he.inO hc.inO hg' outputs clocks world
   · obtain ⟨_, _, _, _, replay, hrun⟩ := hw world
     exact ⟨_, _, inferInstance, Turing.MultiTapePTM.sampleAndReplay preparer replay,
       fun n => ⟨_, _, (hrun n).2.1, (hrun n).2.2⟩⟩
+
+
+section Positive
+
+private def one (_ : ℕ) := 1
+private def positiveKey (_ : ℕ) (_ : List Bool) : List Bool × List Bool := ([false], [true])
+private abbrev FullTape := ModLeveledAllocatedTape one one one one one one one
+private def positiveParameters (n : ℕ) := prepare ⟨n, 1, 1, 1, 1, 1⟩ 1 1
+private def width := modLeveledGameCoinBudget 1 1 1 1 1 1 1
+
+-- Both real link worlds occur in this 11-bit allocation. The scalar saved-state and resource
+-- ceilings are the actual finite peaks, so the user supplies no bounds on other artifacts.
+example (world : Bool) :
+    ∃ T S : FullTape → ℕ, ComputableInO (fun a : FullTape =>
+      modLeveledGameCoins positiveKey encrypt choose guess one one one one one one one world
+        a.n a.tape) (encModLeveledAllocatedTape one one one one one one one) encBool T S := by
+  have positiveKeyP : ComputableInPolyTime (fun x => positiveKey x.1 x.2)
+      (encProd encUnary encBits) (encProd encBits encBits) := .const _
+  obtain ⟨dk, _, hk⟩ := positiveKeyP.exists_degree
+  obtain ⟨de, _, he⟩ := encP.exists_degree
+  obtain ⟨dc, _, hc⟩ := chP.exists_degree
+  obtain ⟨dg, _, hg⟩ := guP.exists_degree
+  let peak := fun n => peakCharge positiveKey encrypt choose (positiveParameters n) width
+  let K := rowClock (encProd encUnary encBits) dk
+  let E := rowClock encBitEncryptionSeed de
+  let C := rowClock encChooseCoinsInput dc
+  let G := rowClock (encProd Encryption.encGuessInput encBits) dg
+  let k := fun n => peak n (GameCall.charge K 0 0 0)
+  let e := fun n => peak n (GameCall.charge 0 E 0 0)
+  let c := fun n => peak n (GameCall.charge 0 0 C 0)
+  let g := fun n => peak n (GameCall.charge 0 0 0 G)
+  let savedLength := GameCall.charge 0 0 (fun a => (choose a.1 a.2).2.length) 0
+  let V := fun n => peak n savedLength
+  have outputs (w : Bool) (a : FullTape) (call : GameCall)
+      (hm : call ∈ replayCalls positiveKey encrypt choose w (positiveParameters a.n, a.tape)) :
+      GameCall.outputBound positiveKey encrypt choose 1 1 1 (V a.n) call := by
+    cases call with
+    | key => exact ⟨le_rfl, le_rfl⟩
+    | encrypt => exact le_rfl
+    | guess => trivial
+    | choose arg =>
+      exact (peakCharge_le_iff positiveKey encrypt choose (positiveParameters a.n) width
+        savedLength _).mp le_rfl w a.tape a.length_eq _ hm
+  have clocks (w : Bool) (a : FullTape) (call : GameCall)
+      (hm : call ∈ replayCalls positiveKey encrypt choose w (positiveParameters a.n, a.tape)) :
+      let b := GameCall.ceiling (k a.n) (e a.n) (c a.n) (g a.n) call
+      let r := GameCall.charge K E C G call
+      r ≤ b ∧ r ≤ b := by
+    have h := charge_le_participating_peaks positiveKey encrypt choose (positiveParameters a.n)
+      width K E C G w a.tape a.length_eq call hm
+    exact ⟨h, h⟩
+  obtain ⟨_, _, run⟩ := exists_modLeveledGame_replay_bound
+  exact ⟨_, _, run positiveKey encrypt choose guess one one one one one one one one one V
+    K K E E C C G G k k e e c c g g hk.inO he.inO hc.inO hg.inO outputs clocks world⟩
+
+example (world : Bool) :
+    let run := modLeveledGameCoins positiveKey encrypt choose guess one one one one one one one
+      world 3
+    run (List.replicate width false) = false ∧ run (List.replicate width true) = true := by
+  cases world <;> decide +kernel
+
+end Positive
 
 end CslibFrontierTests.Crypto.ModLeveledGameClock

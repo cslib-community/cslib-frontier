@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.OutputBounds
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceScalar
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.GuessBounds
 
@@ -181,13 +181,62 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
     (fun a => major E adv evalK evalE evalCh i D C qK qE qCh qGu K L V world a false
       SK SE SC SG _ _ _ _ (hkey a.n) (fun seed hl => (hkc a.n seed hl).2) (hs a.n))
 
+-- The scalar estimate is mathematical: a bounded model may supply the intermediate support
+-- facts. Its evaluators only need to agree with the native algorithm on the actual transcript.
+private theorem exists_bounded_model (m : ModLeveledPrimitiveParameters) (qCh K L V : ℕ)
+    (evalK : ℕ → List Bool → List Bool × List Bool)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (keys : ∀ s : List Bool, s.length = m.keyCoins →
+      (evalK m.n s).1.length ≤ K ∧ (evalK m.n s).2.length ≤ m.capacity) :
+    ∃ (E : Scheme) (adv : Encryption.Adversary)
+      (e : (ℕ × List Bool × Bool) → List Bool → List Bool)
+      (ch : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool),
+      ProbComp.eval (E.keyGen m.n) = (BitString.uniformList m.keyCoins).map (evalK m.n) ∧
+      ModLeveledGuessInput.ComponentLaws E adv m K L qCh V ch e ∧
+      ∀ call, GameCall.outputBound evalK evalE evalCh K m.capacity L V call →
+        GameCall.sameReply evalE e evalCh ch call := by
+  let e := fun a s => (evalE a s).take L
+  let ch := fun a s => ((evalCh a s).1, (evalCh a s).2.take V)
+  let E : Scheme := {
+    keyGen := fun n => evalK n <$> BitString.sampleList m.keyCoins
+    encrypt := fun n pk b => e (n, pk, b) <$> BitString.sampleList m.encCoins
+    decrypt := fun _ _ _ => false
+    evaluate := fun _ _ _ _ => pure []
+    permitted := fun _ _ => False }
+  let adv : Encryption.Adversary := {
+    choose := fun n pk => ch (n, pk) <$> BitString.sampleList qCh
+    guess := fun _ _ _ => pure false }
+  have keyLaw : ProbComp.eval (E.keyGen m.n) =
+      (BitString.uniformList m.keyCoins).map (evalK m.n) := by
+    simp only [E, ProbComp.eval_map, BitString.eval_sampleList]
+  refine ⟨E, adv, e, ch, keyLaw, ⟨?_, ?_, ?_⟩, ?_⟩
+  · intro k hk
+    rw [keyLaw] at hk
+    obtain ⟨s, hs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk
+    exact keys s (BitString.mem_support_uniformList_iff.mp hs)
+  · intro pk _ b
+    simp only [E, ProbComp.eval_map, BitString.eval_sampleList, true_and, eq_self]
+    intro ct hct
+    obtain ⟨s, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hct
+    exact List.length_take_le ..
+  · intro artifact _
+    simp only [adv, ProbComp.eval_map, BitString.eval_sampleList, true_and, eq_self]
+    intro c hc
+    obtain ⟨s, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hc
+    exact List.length_take_le ..
+  · intro call h
+    cases call with
+    | key | guess => trivial
+    | encrypt a => exact (List.take_of_length_le h).symm
+    | choose a => exact Prod.ext rfl (List.take_of_length_le h).symm
+
 /-- Native time and independent workspace of the original modular game. At each allocated tape
 the scalar ceilings need only hold on the actual component inputs of that execution. The
 preprocessing polynomial precedes all callbacks, resource functions and adversary bounds. -/
 theorem exists_modLeveledGame_replay_bound :
     ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧
-    ∀ (E : Scheme) (adv : Encryption.Adversary)
-      (evalK : ℕ → List Bool → List Bool × List Bool)
+    ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
       (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
@@ -204,9 +253,9 @@ theorem exists_modLeveledGame_replay_bound :
       (Encryption.encChoiceOut encBool) TC SC →
     ComputableInO (fun x => evalGu x.1 x.2) (encProd (encKeyedInput encBits) encBits)
       encBool TG SG →
-    (∀ n, ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n)) →
-    (∀ n, ModLeveledGuessInput.ComponentLaws E adv (m n) (K n) (L n) (qCh n) (V n)
-      evalCh evalE) →
+    (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
+      ∀ call ∈ replayCalls evalK evalE evalCh world (toReplay a),
+      GameCall.outputBound evalK evalE evalCh (K a.n) (C a.n) (L a.n) (V a.n) call) →
     (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
       ∀ call ∈ replayCalls evalK evalE evalCh world (prepare (m a.n) (qCh a.n) (qGu a.n), a.tape),
       GameCall.charge TK TE TC TG call ≤
@@ -223,8 +272,8 @@ theorem exists_modLeveledGame_replay_bound :
   obtain ⟨P, Q, R, U, W, hP, hmP, hQ, hmQ, hR, hmR, hU, hW, raw⟩ := exists_replayCost
   obtain ⟨F, hF, major⟩ := exists_scalarCost_le P Q R U W hP hmP hQ hmQ hR hmR hU hW
   refine ⟨F, hF, ?_⟩
-  intro E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
-    TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu m hK hE hC hG hkey laws clocks world
+  intro evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
+    TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu m hK hE hC hG outputs clocks world
   have hr := (raw evalK evalE evalCh evalGu TK SK TE SE TC SC TG SG hK hE hC hG world).of_encIn_eq
     (encD := encModLeveledAllocatedTape i D C qK qE qCh qGu)
     toReplay (fun _ => rfl)
@@ -241,11 +290,16 @@ theorem exists_modLeveledGame_replay_bound :
     let capped := fun c => min (original c) (GameCall.ceiling k e ch gu c)
     have same := replayCost_congr_of_mem evalK evalE evalCh (r := original) (s := capped)
       P Q R U W time world (toReplay a) (fun c h => (Nat.min_eq_left (hc c h)).symm)
-    apply same.le.trans
-    apply major E adv evalK evalE evalCh i D C qK qE qCh qGu K L V world a time
+    have keySize := key_bounds_of_outputs evalK (outputs false) a.n
+    obtain ⟨E, adv, enc, choose, keyLaw, laws, replies⟩ :=
+      exists_bounded_model (m a.n) (qCh a.n) (K a.n) (L a.n) (V a.n) evalK evalE evalCh keySize
+    have observed := replayCost_congr_of_replies evalK P Q R U W time world (toReplay a) capped
+      (fun c hm => replies c (outputs world a c hm))
+    apply same.le.trans (observed.le.trans ?_)
+    apply major E adv evalK enc choose i D C qK qE qCh qGu K L V world a time
       (capped ∘ .key) (capped ∘ .encrypt) (capped ∘ .choose) (capped ∘ .guess)
-      k e ch gu (hkey a.n) (fun _ _ => Nat.min_le_right _ _)
-    exact ⟨laws a.n, fun _ _ _ _ => Nat.min_le_right _ _,
+      k e ch gu keyLaw (fun _ _ => Nat.min_le_right _ _)
+    exact ⟨laws, fun _ _ _ _ => Nat.min_le_right _ _,
       fun _ _ _ _ _ => Nat.min_le_right _ _, fun _ _ _ _ _ _ => Nat.min_le_right _ _⟩
   exact hr.mono (66 + 256 + 2304)
     (fun a => run a true TK TE TC TG _ _ _ _ (fun c h => (clocks world a c h).1))

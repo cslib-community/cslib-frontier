@@ -10602,6 +10602,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Measure.WeakConvergenceMom
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.UpperBound
 public import CslibFrontier.DataStructure.CountMin.LinearHash
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.SavedGroups
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.OutputBounds
 public import CslibFrontier.Foundations.Geometry.SeparatedStarObstacles
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Frozen
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchGrowth
@@ -10796,6 +10797,7 @@ public import CslibFrontier.DataStructure.CellProbe.Randomized.StateTransition
 public import CslibFrontier.Algorithms.Lean.Palindrome.Basic
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.SetupBuckets
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Orthogonal
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingLaw
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Basic
 public import CslibFrontier.Logics.Propositional.CSP.ToCNF
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
