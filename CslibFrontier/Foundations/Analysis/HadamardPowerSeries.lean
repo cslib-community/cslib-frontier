@@ -8,40 +8,43 @@ module
 -- upstream: candidate (Mathlib)
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Complex.Hadamard
+public import Mathlib.Algebra.Polynomial.Degree.Defs
+public import Mathlib.Algebra.Polynomial.Eval.Defs
+public import Mathlib.Analysis.Calculus.FDeriv.Defs
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Topology.Algebra.InfiniteSum.Defs
 
 import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
-import Mathlib.Analysis.Analytic.Basic
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Analysis.Complex.AbsMax
-import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.Complex.Hadamard
 import Mathlib.Analysis.Complex.LocallyUniformLimit
-import Mathlib.Analysis.Complex.Norm
 import Mathlib.Analysis.Normed.Group.FunctionSeries
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Pow.Complex
-import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
+import Mathlib.Analysis.SpecialFunctions.Arcosh
+import Mathlib.Analysis.SpecialFunctions.Complex.Log
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.RingTheory.Polynomial.Chebyshev
+import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Hadamard Three Circles Theorem and Extremal Power Series Bound
 
 This module formalizes Hadamard's Three Circles Theorem on complex annuli (derived from Mathlib's
-`Complex.HadamardThreeLines.norm_le_interp_of_mem_verticalClosedStrip₀₁'` via the exponential strip
-map `z ↦ r₁ * exp ((log (r₂ / r₁)) * z)`), together with the sharp `Θ(1 / (log M)^2)` extremal
+`Complex.HadamardThreeLines.norm_le_interp_of_mem_verticalClosedStrip'` via `f ∘ Complex.exp`),
+together with the sharp `Θ(1 / (log M)^2)` extremal
 `[0, 1]` supremum-norm bound for complex power series with `c 0 = 0`, `c 1 = 1`, and `ℓ₁`
 coefficient length `∑' i, ‖c i‖ ≤ M` (`M ≥ 3 / 2`) from De, Nadimpalli, and Servedio
 ([DeNadimpalliServedio2020]).
 
 Hadamard's original 1896 note ([Hadamard1896]) states log-convexity of the circle maximum
 `M(r) = sup_{‖z‖ = r} ‖f z‖` for entire functions; lifting an annularly holomorphic function via
-`z ↦ r₁ * exp ((log (r₂ / r₁)) * z)` and applying Hadamard's Three Lines Theorem extends this to
+`Complex.exp` on the strip `log r₁ ≤ Re w ≤ log r₂` and applying Hadamard's Three Lines Theorem
+extends this to
 the pointwise annular formulation (`hadamard_three_circles_rpow`, `hadamard_three_circles`),
 matching [DeNadimpalliServedio2020], §2.2, Theorem 12 (conference: Theorem 11).
 
@@ -73,56 +76,6 @@ namespace Cslib.Analysis
 
 section ThreeCircles
 
-/-- Exponential lifting `z ↦ r₁ * exp ((log (r₂ / r₁)) * z)` mapping the closed vertical strip
-`0 ≤ Re z ≤ 1` onto the closed annulus `r₁ ≤ ‖w‖ ≤ r₂`. -/
-private noncomputable def annulusStripMap (r₁ r₂ : ℝ) (z : ℂ) : ℂ :=
-  (r₁ : ℂ) * Complex.exp ((Real.log (r₂ / r₁) : ℂ) * z)
-
-private lemma norm_annulusStripMap {r₁ r₂ : ℝ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂) (z : ℂ) :
-    ‖annulusStripMap r₁ r₂ z‖ = r₁ * (r₂ / r₁) ^ z.re := by
-  rw [annulusStripMap, norm_mul, norm_real, Real.norm_eq_abs, abs_of_pos hr₁, Complex.norm_exp]
-  have hre : ((Real.log (r₂ / r₁) : ℂ) * z).re = Real.log (r₂ / r₁) * z.re := by
-    simp [Complex.mul_re]
-  rw [hre, Real.rpow_def_of_pos (div_pos hr₂ hr₁)]
-
-private lemma annulusStripMap_mem {r₁ r₂ : ℝ} (hr₁ : 0 < r₁) (h : r₁ < r₂) {z : ℂ}
-    (hz : z ∈ Complex.HadamardThreeLines.verticalClosedStrip 0 1) :
-    ‖annulusStripMap r₁ r₂ z‖ ∈ Set.Icc r₁ r₂ := by
-  have hr₂ : 0 < r₂ := lt_trans hr₁ h
-  rw [norm_annulusStripMap hr₁ hr₂ z]
-  have h1 : 1 ≤ r₂ / r₁ := (one_le_div hr₁).mpr h.le
-  constructor
-  · calc
-      r₁ = r₁ * (r₂ / r₁) ^ (0 : ℝ) := by simp
-      _ ≤ r₁ * (r₂ / r₁) ^ z.re := by
-        gcongr
-        exact hz.1
-  · calc
-      r₁ * (r₂ / r₁) ^ z.re ≤ r₁ * (r₂ / r₁) ^ (1 : ℝ) := by
-        gcongr
-        exact hz.2
-      _ = r₂ := by
-        rw [Real.rpow_one]
-        exact mul_div_cancel₀ r₂ hr₁.ne'
-
-private lemma annulusStripMap_mem_open {r₁ r₂ : ℝ} (hr₁ : 0 < r₁) (h : r₁ < r₂) {z : ℂ}
-    (hz : z ∈ Complex.HadamardThreeLines.verticalStrip 0 1) :
-    ‖annulusStripMap r₁ r₂ z‖ ∈ Set.Ioo r₁ r₂ := by
-  have hr₂ : 0 < r₂ := lt_trans hr₁ h
-  rw [norm_annulusStripMap hr₁ hr₂ z]
-  have h1 : 1 < r₂ / r₁ := (one_lt_div hr₁).mpr h
-  constructor
-  · calc
-      r₁ = r₁ * (r₂ / r₁) ^ (0 : ℝ) := by simp
-      _ < r₁ * (r₂ / r₁) ^ z.re :=
-        mul_lt_mul_of_pos_left (Real.rpow_lt_rpow_of_exponent_lt h1 hz.1) hr₁
-  · calc
-      r₁ * (r₂ / r₁) ^ z.re < r₁ * (r₂ / r₁) ^ (1 : ℝ) :=
-        mul_lt_mul_of_pos_left (Real.rpow_lt_rpow_of_exponent_lt h1 hz.2) hr₁
-      _ = r₂ := by
-        rw [Real.rpow_one]
-        exact mul_div_cancel₀ r₂ hr₁.ne'
-
 /-- **Hadamard Three Circles Theorem**:
 If `f : ℂ → ℂ` is continuous on the closed annulus `{z | r₁ ≤ ‖z‖ ≤ r₂}` and complex-differentiable
 on the open annulus `{z | r₁ < ‖z‖ < r₂}` with `0 < r₁ < r₂`, and `M(t)` is the sup-norm of `f` on
@@ -141,89 +94,47 @@ theorem hadamard_three_circles_rpow {f : ℂ → ℂ} {r₁ r₂ r M₁ M₂ : �
     {z : ℂ} (hz : ‖z‖ = r) :
     ‖f z‖ ≤ M₁ ^ (Real.log (r₂ / r) / Real.log (r₂ / r₁)) *
       M₂ ^ (Real.log (r / r₁) / Real.log (r₂ / r₁)) := by
-  have hr₂ : 0 < r₂ := lt_trans hr₁ hr₁₂
-  have hr_pos : 0 < r := lt_of_lt_of_le hr₁ hr.1
-  have hlog_pos : 0 < Real.log (r₂ / r₁) := Real.log_pos ((one_lt_div hr₁).mpr hr₁₂)
-  set F : ℂ → ℂ := fun w ↦ f (annulusStripMap r₁ r₂ w)
-  have hMap_cont : Continuous (annulusStripMap r₁ r₂) := by
-    unfold annulusStripMap
-    fun_prop
-  have hMap_diff : Differentiable ℂ (annulusStripMap r₁ r₂) := by
-    unfold annulusStripMap
-    fun_prop
-  have hF_diff : DifferentiableOn ℂ F (Complex.HadamardThreeLines.verticalStrip 0 1) := by
-    refine hf_diff.comp hMap_diff.differentiableOn ?_
-    intro w hw
-    exact annulusStripMap_mem_open hr₁ hr₁₂ hw
-  have hF_cont : ContinuousOn F (closure (Complex.HadamardThreeLines.verticalStrip 0 1)) := by
-    dsimp only [Complex.HadamardThreeLines.verticalStrip]
-    rw [Complex.closure_preimage_re, closure_Ioo zero_ne_one]
-    refine hf_cont.comp hMap_cont.continuousOn ?_
-    intro w hw
-    exact annulusStripMap_mem hr₁ hr₁₂ hw
-  have hF_bdd : BddAbove ((norm ∘ F) '' Complex.HadamardThreeLines.verticalClosedStrip 0 1) := by
-    have hcomp : IsCompact {w : ℂ | r₁ ≤ ‖w‖ ∧ ‖w‖ ≤ r₂} := by
-      have heq : {w : ℂ | r₁ ≤ ‖w‖ ∧ ‖w‖ ≤ r₂} = closedBall (0 : ℂ) r₂ \ ball (0 : ℂ) r₁ := by
-        ext w
-        simp [and_comm]
-      rw [heq]
-      exact isCompact_closedBall (0 : ℂ) r₂ |>.diff isOpen_ball
-    obtain ⟨C, hC⟩ := (hcomp.image_of_continuousOn hf_cont.norm).bddAbove
-    refine ⟨C, ?_⟩
-    rintro y ⟨w, hw, rfl⟩
-    exact hC ⟨annulusStripMap r₁ r₂ w, annulusStripMap_mem hr₁ hr₁₂ hw, rfl⟩
-  have hF_left : ∀ w ∈ re ⁻¹' {0}, ‖F w‖ ≤ M₁ := by
-    intro w hw
-    apply hb₁
-    rw [norm_annulusStripMap hr₁ hr₂ w]
-    rw [mem_preimage, mem_singleton_iff] at hw
-    simp [hw]
-  have hF_right : ∀ w ∈ re ⁻¹' {1}, ‖F w‖ ≤ M₂ := by
-    intro w hw
-    apply hb₂
-    rw [norm_annulusStripMap hr₁ hr₂ w]
-    rw [mem_preimage, mem_singleton_iff] at hw
-    rw [hw, Real.rpow_one]
-    exact mul_div_cancel₀ r₂ hr₁.ne'
-  -- Pick `w₀` in the closed strip such that `annulusStripMap r₁ r₂ w₀ = z`.
-  set t : ℝ := Real.log (r / r₁) / Real.log (r₂ / r₁)
-  have ht0 : 0 ≤ t := div_nonneg (Real.log_nonneg ((one_le_div hr₁).mpr hr.1)) hlog_pos.le
-  have ht1 : t ≤ 1 := (div_le_one hlog_pos).mpr
-    (Real.log_le_log (div_pos hr_pos hr₁) (div_le_div_of_nonneg_right hr.2 hr₁.le))
-  set θ : ℝ := Complex.arg z
-  set w₀ : ℂ := (t : ℂ) + (θ / Real.log (r₂ / r₁) : ℝ) * Complex.I
-  have hw₀_re : w₀.re = t := by simp [w₀]
-  have hw₀_mem : w₀ ∈ Complex.HadamardThreeLines.verticalClosedStrip 0 1 := by
-    simp [Complex.HadamardThreeLines.verticalClosedStrip, hw₀_re, ht0, ht1]
-  have hw₀_map : annulusStripMap r₁ r₂ w₀ = z := by
-    unfold annulusStripMap
-    have hmul : (Real.log (r₂ / r₁) : ℂ) * w₀ = (Real.log (r / r₁) : ℂ) + (θ : ℂ) * Complex.I := by
-      simp only [w₀, mul_add, ← mul_assoc, ← ofReal_mul]
-      have h1 : Real.log (r₂ / r₁) * t = Real.log (r / r₁) := by
-        dsimp [t]
-        field_simp [hlog_pos.ne']
-      have h2 : Real.log (r₂ / r₁) * (θ / Real.log (r₂ / r₁)) = θ := by
-        field_simp [hlog_pos.ne']
-      rw [h1, h2]
-    rw [hmul, Complex.exp_add]
-    have hexp_log : Complex.exp (Real.log (r / r₁) : ℂ) = ((r / r₁ : ℝ) : ℂ) := by
-      rw [← Complex.ofReal_exp, Real.exp_log (div_pos hr_pos hr₁)]
-    rw [hexp_log]
-    have hnorm : ((r₁ : ℂ) * ((r / r₁ : ℝ) : ℂ)) = (r : ℂ) := by
-      norm_cast
-      exact mul_div_cancel₀ r hr₁.ne'
-    rw [← mul_assoc, hnorm, ← hz]
-    exact Complex.norm_mul_exp_arg_mul_I z
-  have h_bound := Complex.HadamardThreeLines.norm_le_interp_of_mem_verticalClosedStrip₀₁' F
-    hw₀_mem ⟨hF_diff, hF_cont⟩ hF_bdd hF_left hF_right
-  have hFw₀ : F w₀ = f z := by simp [F, hw₀_map]
-  rw [hFw₀, hw₀_re] at h_bound
-  have h1sub : 1 - t = Real.log (r₂ / r) / Real.log (r₂ / r₁) := by
-    dsimp [t]
-    rw [one_sub_div hlog_pos.ne', ← Real.log_div (div_pos hr₂ hr₁).ne' (div_pos hr_pos hr₁).ne']
-    congr 1
-    field_simp [hr₁.ne', hr_pos.ne']
-  rwa [h1sub] at h_bound
+  have hr₂ : 0 < r₂ := hr₁.trans hr₁₂
+  have hr_pos : 0 < r := hr₁.trans_le hr.1
+  have hl_lt : Real.log r₁ < Real.log r₂ := Real.log_lt_log hr₁ hr₁₂
+  have hmap_open : MapsTo Complex.exp
+      (HadamardThreeLines.verticalStrip (Real.log r₁) (Real.log r₂))
+      {w : ℂ | r₁ < ‖w‖ ∧ ‖w‖ < r₂} := fun w hw ↦ by
+    simp only [Set.mem_ofPred_eq, Complex.norm_exp]
+    exact ⟨by simpa [Real.exp_log hr₁] using Real.exp_lt_exp.mpr hw.1,
+      by simpa [Real.exp_log hr₂] using Real.exp_lt_exp.mpr hw.2⟩
+  have hmap_closed : MapsTo Complex.exp
+      (HadamardThreeLines.verticalClosedStrip (Real.log r₁) (Real.log r₂))
+      {w : ℂ | r₁ ≤ ‖w‖ ∧ ‖w‖ ≤ r₂} := fun w hw ↦ by
+    simp only [Set.mem_ofPred_eq, Complex.norm_exp]
+    exact ⟨by simpa [Real.exp_log hr₁] using Real.exp_le_exp.mpr hw.1,
+      by simpa [Real.exp_log hr₂] using Real.exp_le_exp.mpr hw.2⟩
+  have hcomp : IsCompact {w : ℂ | r₁ ≤ ‖w‖ ∧ ‖w‖ ≤ r₂} := by
+    convert (isCompact_closedBall (0 : ℂ) r₂).diff (isOpen_ball (x := (0 : ℂ)) (ε := r₁)) using 1
+    ext w; simp [and_comm]
+  obtain ⟨C, hC⟩ := (hcomp.image_of_continuousOn hf_cont.norm).bddAbove
+  have hdiff : DiffContOnCl ℂ (f ∘ Complex.exp)
+      (HadamardThreeLines.verticalStrip (Real.log r₁) (Real.log r₂)) :=
+    ⟨hf_diff.comp Complex.differentiable_exp.differentiableOn hmap_open, by
+      dsimp only [HadamardThreeLines.verticalStrip]
+      rw [Complex.closure_preimage_re, closure_Ioo hl_lt.ne]
+      exact hf_cont.comp Complex.continuous_exp.continuousOn hmap_closed⟩
+  have hw₀ : Complex.log z ∈
+      HadamardThreeLines.verticalClosedStrip (Real.log r₁) (Real.log r₂) := by
+    simp only [HadamardThreeLines.verticalClosedStrip, mem_preimage, Complex.log_re, hz, mem_Icc]
+    exact ⟨Real.log_le_log hr₁ hr.1, Real.log_le_log hr_pos hr.2⟩
+  have hz_ne : z ≠ 0 := norm_pos_iff.mp (hz ▸ hr_pos)
+  have hbound := HadamardThreeLines.norm_le_interp_of_mem_verticalClosedStrip'
+    (f := f ∘ Complex.exp) hl_lt hw₀ hdiff
+    ⟨C, by rintro _ ⟨w, hw, rfl⟩; exact hC ⟨_, hmap_closed hw, rfl⟩⟩
+    (fun w hw ↦ hb₁ _ (by rw [Complex.norm_exp, mem_singleton_iff.mp hw, Real.exp_log hr₁]))
+    (fun w hw ↦ hb₂ _ (by rw [Complex.norm_exp, mem_singleton_iff.mp hw, Real.exp_log hr₂]))
+  have hsub : 1 - Real.log (r / r₁) / Real.log (r₂ / r₁) =
+      Real.log (r₂ / r) / Real.log (r₂ / r₁) := by
+    rw [Real.log_div hr₂.ne' hr₁.ne', Real.log_div hr_pos.ne' hr₁.ne',
+      Real.log_div hr₂.ne' hr_pos.ne', one_sub_div (sub_ne_zero.mpr hl_lt.ne')]; ring
+  simpa only [Function.comp_apply, Complex.exp_log hz_ne, Complex.log_re, hz,
+    ← Real.log_div hr₂.ne' hr₁.ne', ← Real.log_div hr_pos.ne' hr₁.ne', hsub] using hbound
 
 /-- Logarithmic form of **Hadamard's Three Circles Theorem**:
 `log (r₂ / r₁) * log ‖f z‖ ≤ log (r₂ / r) * log M₁ + log (r / r₁) * log M₂`
@@ -415,106 +326,29 @@ private lemma joukowskyMap_unit_circle {δ : ℝ} (hδ1 : δ ≤ 1)
 private lemma exists_neg_root_joukowskyMap {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : δ ≤ 1 / 25) :
     ∃ r : ℝ, r ∈ Set.Ioo (1 + Real.sqrt δ) (1 + 4 * Real.sqrt δ) ∧
       joukowskyMap δ (-(r : ℂ)) = 0 := by
-  set α : ℝ := (8 + 17 * δ) / (4 * (1 - δ))
-  have h1δ : 0 < 1 - δ := by linarith
-  have hα_def : α = 2 + 25 * δ / (4 * (1 - δ)) := by
-    dsimp [α]
-    field_simp [h1δ.ne']
-    ring
-  have hα_gt : 2 < α := by
-    rw [hα_def]
-    linarith [div_pos (mul_pos (by norm_num : (0 : ℝ) < 25) hδ0)
-      (mul_pos (by norm_num : (0 : ℝ) < 4) h1δ)]
-  set Δ : ℝ := α ^ 2 - 4
-  have hΔ_eq : Δ = (25 * δ / (4 * (1 - δ))) * (4 + 25 * δ / (4 * (1 - δ))) := by
-    dsimp [Δ]
-    rw [hα_def]
-    ring
-  have hΔ_pos : 0 < Δ := by
-    rw [hΔ_eq]
-    have hx : 0 < 25 * δ / (4 * (1 - δ)) :=
-      div_pos (mul_pos (by norm_num) hδ0) (mul_pos (by norm_num) h1δ)
-    exact mul_pos hx (by linarith)
-  set s : ℝ := Real.sqrt Δ
-  have hs_pos : 0 < s := Real.sqrt_pos.2 hΔ_pos
-  have hs2 : s ^ 2 = Δ := Real.sq_sqrt hΔ_pos.le
-  set r : ℝ := (α + s) / 2
-  have hr_sum : r + r⁻¹ = α := by
-    have hmul : (α + s) * (α - s) = 4 := by
-      have : (α + s) * (α - s) = α ^ 2 - s ^ 2 := by ring
-      rw [this, hs2]
-      dsimp [Δ]
-      ring
-    have hr_inv : r⁻¹ = (α - s) / 2 := by
-      apply inv_eq_of_mul_eq_one_right
-      dsimp [r]
-      calc
-        ((α + s) / 2) * ((α - s) / 2) = (α + s) * (α - s) / 4 := by ring
-        _ = 4 / 4 := by rw [hmul]
-        _ = 1 := by norm_num
-    dsimp [r]
-    rw [hr_inv]
-    ring
-  have hroot : joukowskyMap δ (-(r : ℂ)) = 0 := by
-    unfold joukowskyMap
-    have hinv : (-(r : ℂ))⁻¹ = -((r⁻¹ : ℝ) : ℂ) := by
-      rw [inv_neg, Complex.ofReal_inv]
-    rw [hinv]
-    have hneg : -(r : ℂ) + -((r⁻¹ : ℝ) : ℂ) = -(((r + r⁻¹ : ℝ)) : ℂ) := by
-      push_cast
-      ring
-    rw [hneg, hr_sum]
-    dsimp [α]
-    norm_cast
-    field_simp [h1δ.ne']
-    ring
-  have hΔ_lb : 4 * δ < Δ := by
-    rw [hΔ_eq]
-    have hx_gt : 6 * δ < 25 * δ / (4 * (1 - δ)) := by
-      rw [lt_div_iff₀ (mul_pos (by norm_num) h1δ)]
-      nlinarith
-    have hx_pos : 0 < 25 * δ / (4 * (1 - δ)) := by positivity
-    nlinarith
-  have hr_lb : 1 + Real.sqrt δ < r := by
-    have hsqrt_lt : 2 * Real.sqrt δ < s := by
-      rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2), ← Real.sqrt_mul (by norm_num)]
-      exact Real.sqrt_lt_sqrt (by positivity) (by nlinarith)
-    have hα_ge : 2 < α := hα_gt
-    dsimp [r]
-    linarith
-  have hr_ub : r < 1 + 4 * Real.sqrt δ := by
-    set u : ℝ := Real.sqrt δ
-    have hu_pos : 0 < u := Real.sqrt_pos.2 hδ0
-    have hu2 : u ^ 2 = δ := Real.sq_sqrt hδ0.le
-    have hu_le : u ≤ 1 / 5 := by
-      nlinarith [show u ^ 2 ≤ (1 / 5 : ℝ) ^ 2 by nlinarith]
-    have hy_ub : 25 * δ / (4 * (1 - δ)) ≤ (25 / 3) * u ^ 2 := by
-      rw [hu2]
-      have hsub : 3 / 4 ≤ 1 - δ := by linarith
-      have : 25 * δ / (4 * (1 - δ)) ≤ 25 * δ / (4 * (3 / 4)) :=
-        div_le_div_of_nonneg_left (by positivity) (by norm_num) (by linarith)
-      linarith
-    have hα_le : α ≤ 2 + (25 / 3) * u ^ 2 := by
-      rw [hα_def]
-      linarith
-    have hs_lt : s < 8 * u - (25 / 3) * u ^ 2 := by
-      have hpos : 0 < 8 * u - (25 / 3) * u ^ 2 := by
-        nlinarith
-      rw [show s = Real.sqrt Δ from rfl, Real.sqrt_lt' hpos]
-      have hy_nonneg : 0 ≤ 25 * δ / (4 * (1 - δ)) := by positivity
-      calc
-        Δ = (25 * δ / (4 * (1 - δ))) * (4 + 25 * δ / (4 * (1 - δ))) := hΔ_eq
-        _ ≤ (25 / 3 * u ^ 2) * (4 + 25 / 3 * u ^ 2) := by gcongr
-        _ < (8 * u - (25 / 3) * u ^ 2) ^ 2 := by
-          have hdiff : (8 * u - (25 / 3) * u ^ 2) ^ 2 -
-              (25 / 3 * u ^ 2) * (4 + 25 / 3 * u ^ 2) =
-              u ^ 2 * (92 / 3 - 400 / 3 * u) := by ring
-          have hu_pos2 : 0 < u ^ 2 := sq_pos_of_pos hu_pos
-          have hlin : 0 < 92 / 3 - 400 / 3 * u := by linarith
-          nlinarith
-    dsimp [r]
-    linarith
-  exact ⟨r, ⟨hr_lb, hr_ub⟩, hroot⟩
+  set u : ℝ := Real.sqrt δ
+  have hu_pos : 0 < u := Real.sqrt_pos.2 hδ0
+  have hu2 : u ^ 2 = δ := Real.sq_sqrt hδ0.le
+  have hu_le : u ≤ 1 / 5 := by nlinarith
+  set P : ℝ → ℝ := fun r ↦ 4 * (1 - δ) * (r ^ 2 + 1) - (8 + 17 * δ) * r
+  have hP_lo : P (1 + u) < 0 := by
+    have : P (1 + u) = -(u ^ 2 * (21 + 25 * u + 4 * u ^ 2)) := by
+      dsimp only [P]; rw [← hu2]; ring
+    rw [this]; nlinarith [sq_pos_of_pos hu_pos]
+  have hP_hi : 0 < P (1 + 4 * u) := by
+    have : P (1 + 4 * u) = u ^ 2 * (39 - 100 * u - 64 * u ^ 2) := by
+      dsimp only [P]; rw [← hu2]; ring
+    rw [this]; nlinarith [sq_pos_of_pos hu_pos]
+  obtain ⟨r, hr, hPr⟩ := intermediate_value_Ioo (by linarith : 1 + u ≤ 1 + 4 * u)
+    (by fun_prop : ContinuousOn P _) ⟨hP_lo, hP_hi⟩
+  have hr_ne : (r : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (by linarith [hr.1])
+  refine ⟨r, hr, ?_⟩
+  unfold joukowskyMap
+  rw [inv_neg]; push_cast
+  have hcalc : 4 * (1 - (δ : ℂ)) / 25 * (-(r : ℂ) + -(r : ℂ)⁻¹) + (8 + 17 * (δ : ℂ)) / 25 =
+      -((P r : ℝ) : ℂ) / (25 * (r : ℂ)) := by
+    dsimp only [P]; push_cast; field_simp [hr_ne]; ring
+  rw [hcalc, hPr]; simp
 
 /-- **Extremal Power-Series Sup-Norm Lower Bound**:
 For any sequence of complex coefficients `c : ℕ → ℂ` with `c 0 = 0`, `c 1 = 1`, and total length
@@ -525,159 +359,81 @@ theorem power_series_sup_lower_bound_exists :
       c 0 = 0 → c 1 = 1 → Summable (fun i ↦ ‖c i‖) → ∑' i, ‖c i‖ ≤ M → (3 / 2 : ℝ) ≤ M →
         ∃ t ∈ Set.Icc (0 : ℝ) 1, c₀ / (Real.log M) ^ 2 ≤ ‖∑' i : ℕ, c i * (t : ℂ) ^ i‖ := by
   set A_c : ℝ := Real.log (3 / 2) / 25
-  have hlog32_pos : 0 < Real.log (3 / 2) := Real.log_pos (by norm_num)
-  have hAc_pos : 0 < A_c := div_pos hlog32_pos (by norm_num)
-  refine ⟨A_c ^ 2 * Real.exp (-(4 * A_c / Real.log 2)), by positivity, ?_⟩
-  intro c M hc0 hc1 hc_sum hc_le hM
+  have hAc_pos : 0 < A_c := div_pos (Real.log_pos (by norm_num)) (by norm_num)
+  refine ⟨A_c ^ 2 * Real.exp (-(4 * A_c / Real.log 2)), by positivity,
+    fun c M hc0 hc1 hc_sum hc_le hM ↦ ?_⟩
   have hlogM_pos : 0 < Real.log M := Real.log_pos (by linarith)
   set u : ℝ := A_c / Real.log M
   have hu_pos : 0 < u := div_pos hAc_pos hlogM_pos
   have hu_le : u ≤ 1 / 25 := by
-    dsimp [u, A_c]
-    rw [div_div, div_le_iff₀ (by positivity)]
-    have : Real.log (3 / 2) ≤ Real.log M := Real.log_le_log (by norm_num) hM
-    linarith
+    rw [show u = Real.log (3 / 2) / (25 * Real.log M) by dsimp [u, A_c]; ring,
+      div_le_iff₀ (by positivity)]
+    linarith [Real.log_le_log (by norm_num) hM]
   set δ : ℝ := u ^ 2
   have hδ_pos : 0 < δ := sq_pos_of_pos hu_pos
-  have hδ_le : δ ≤ 1 / 25 := by
-    dsimp [δ]
-    nlinarith
-  have hδ_lt_one : δ < 1 := by linarith
-  have hsqrt_δ : Real.sqrt δ = u := Real.sqrt_sq hu_pos.le
-  obtain ⟨r, hr_Ioo, hroot⟩ := exists_neg_root_joukowskyMap hδ_pos hδ_le
-  have hr1 : 1 < r := by
-    have : 1 + Real.sqrt δ < r := hr_Ioo.1
-    linarith [Real.sqrt_nonneg δ]
-  have hr_lt_two : r < 2 := by
-    have : r < 1 + 4 * Real.sqrt δ := hr_Ioo.2
-    rw [hsqrt_δ] at this
-    linarith
+  have hδ_lt_one : δ < 1 := by nlinarith
+  obtain ⟨r, hr_Ioo, hroot⟩ := exists_neg_root_joukowskyMap hδ_pos (by nlinarith)
+  rw [Real.sqrt_sq hu_pos.le] at hr_Ioo
+  have hr1 : 1 < r := by linarith [hr_Ioo.1]
+  have hr_lt_two : r < 2 := by linarith [hr_Ioo.2]
   have hr_mem : r ∈ Set.Icc (1 : ℝ) 4 := ⟨hr1.le, by linarith⟩
+  have hne : ∀ {w : ℂ}, 1 ≤ ‖w‖ → w ≠ 0 := fun hw h0 ↦ by simp [h0] at hw; linarith
   set ψ : ℂ → ℂ := fun w ↦ dividedSeries c (joukowskyMap δ w)
-  have hψ_diff : DifferentiableOn ℂ ψ {w : ℂ | 1 < ‖w‖ ∧ ‖w‖ < 4} := by
-    refine (differentiableOn_dividedSeries hc_sum).comp
-      ((joukowskyMap_differentiableOn δ).mono ?_) ?_
-    · intro w hw
-      simp only [Set.mem_ofPred_eq] at hw ⊢
-      intro h0
-      rw [h0, norm_zero] at hw
-      linarith [hw.1]
-    · intro w hw
-      rw [mem_ball_zero_iff]
-      exact norm_joukowskyMap_lt_one_of_lt hδ_pos.le hδ_lt_one hw.1.le hw.2
-  have hψ_cont : ContinuousOn ψ {w : ℂ | 1 ≤ ‖w‖ ∧ ‖w‖ ≤ 4} := by
-    refine (continuousOn_dividedSeries hc_sum).comp
-      ((joukowskyMap_continuousOn δ).mono ?_) ?_
-    · intro w hw
-      simp only [Set.mem_ofPred_eq] at hw ⊢
-      intro h0
-      rw [h0, norm_zero] at hw
-      linarith [hw.1]
-    · intro w hw
-      rw [mem_closedBall_zero_iff]
-      exact norm_joukowskyMap_le_one hδ_pos.le hδ_lt_one.le hw.1 hw.2
-  have hq_cont : ContinuousOn (fun t : ℝ ↦ ‖dividedSeries c (t : ℂ)‖) (Set.Icc δ 1) := by
-    refine ContinuousOn.norm ((continuousOn_dividedSeries hc_sum).comp
-      Complex.continuous_ofReal.continuousOn ?_)
-    intro t ht
-    rw [mem_closedBall_zero_iff, Complex.norm_real, Real.norm_eq_abs,
-      abs_of_nonneg (hδ_pos.le.trans ht.1)]
-    exact ht.2
-  obtain ⟨t₀, ht₀_mem, ht₀_max⟩ := isCompact_Icc.exists_isMaxOn
-    ⟨δ, ⟨le_rfl, hδ_lt_one.le⟩⟩ hq_cont
+  have hψ_diff : DifferentiableOn ℂ ψ {w : ℂ | 1 < ‖w‖ ∧ ‖w‖ < 4} :=
+    (differentiableOn_dividedSeries hc_sum).comp
+      ((joukowskyMap_differentiableOn δ).mono fun _ hw ↦ hne hw.1.le) fun _ hw ↦
+        mem_ball_zero_iff.mpr (norm_joukowskyMap_lt_one_of_lt hδ_pos.le hδ_lt_one hw.1.le hw.2)
+  have hψ_cont : ContinuousOn ψ {w : ℂ | 1 ≤ ‖w‖ ∧ ‖w‖ ≤ 4} :=
+    (continuousOn_dividedSeries hc_sum).comp
+      ((joukowskyMap_continuousOn δ).mono fun _ hw ↦ hne hw.1) fun _ hw ↦
+        mem_closedBall_zero_iff.mpr (norm_joukowskyMap_le_one hδ_pos.le hδ_lt_one.le hw.1 hw.2)
+  have hq_cont : ContinuousOn (fun t : ℝ ↦ ‖dividedSeries c (t : ℂ)‖) (Set.Icc δ 1) :=
+    ((continuousOn_dividedSeries hc_sum).comp Complex.continuous_ofReal.continuousOn fun t ht ↦ by
+      simp [abs_of_nonneg (hδ_pos.le.trans ht.1), ht.2]).norm
+  obtain ⟨t₀, ht₀_mem, ht₀_max⟩ :=
+    isCompact_Icc.exists_isMaxOn ⟨δ, le_rfl, hδ_lt_one.le⟩ hq_cont
   set M₁ : ℝ := ‖dividedSeries c (t₀ : ℂ)‖
-  have hM₁_nonneg : 0 ≤ M₁ := norm_nonneg _
-  have hb₁ : ∀ w : ℂ, ‖w‖ = 1 → ‖ψ w‖ ≤ M₁ := by
-    intro w hw
+  have hb₁ : ∀ w : ℂ, ‖w‖ = 1 → ‖ψ w‖ ≤ M₁ := fun w hw ↦ by
     obtain ⟨t, ht, hjw⟩ := joukowskyMap_unit_circle hδ_lt_one.le hw
-    have ht_sub : t ∈ Set.Icc δ 1 := ⟨ht.1, ht.2.trans (by linarith)⟩
-    change ‖dividedSeries c (joukowskyMap δ w)‖ ≤ ‖dividedSeries c (t₀ : ℂ)‖
-    rw [hjw]
-    exact ht₀_max ht_sub
-  have hb₂ : ∀ w : ℂ, ‖w‖ = 4 → ‖ψ w‖ ≤ M := by
-    intro w hw
-    apply norm_dividedSeries_le hc_sum hc_le
-    exact norm_joukowskyMap_le_one hδ_pos.le hδ_lt_one.le (by linarith) hw.le
-  have hz_norm : ‖-(r : ℂ)‖ = r := by
-    rw [norm_neg, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (zero_lt_one.trans hr1)]
-  have hψ_root : ‖ψ (-(r : ℂ))‖ = 1 := by
-    dsimp [ψ]
-    rw [hroot, dividedSeries_zero, hc1, norm_one]
-  have hHTC := hadamard_three_circles_rpow (one_pos) (by norm_num : (1 : ℝ) < 4) hr_mem
-    hψ_diff hψ_cont hb₁ hb₂ hz_norm
-  rw [hψ_root] at hHTC
-  set α : ℝ := Real.log (4 / r) / Real.log 4
-  set β : ℝ := Real.log r / Real.log 4
-  have hα_pos : 0 < α :=
-    div_pos (Real.log_pos (by rw [one_lt_div (by linarith)]; linarith)) (Real.log_pos (by norm_num))
-  have hβ_pos : 0 < β := div_pos (Real.log_pos hr1) (Real.log_pos (by norm_num))
-  have hHTC' : (1 : ℝ) ≤ M₁ ^ α * M ^ β := by
-    simpa [α, β, div_one] using hHTC
-  have hM₁_pos : 0 < M₁ := by
-    by_contra hle
-    have hM₁_eq : M₁ = 0 := le_antisymm (not_lt.mp hle) hM₁_nonneg
-    rw [hM₁_eq, Real.zero_rpow hα_pos.ne', zero_mul] at hHTC'
+    change ‖dividedSeries c (joukowskyMap δ w)‖ ≤ M₁
+    exact hjw ▸ ht₀_max ⟨ht.1, ht.2.trans (by linarith)⟩
+  have hb₂ : ∀ w : ℂ, ‖w‖ = 4 → ‖ψ w‖ ≤ M := fun _ hw ↦
+    norm_dividedSeries_le hc_sum hc_le
+      (norm_joukowskyMap_le_one hδ_pos.le hδ_lt_one.le (by linarith) hw.le)
+  have hz_norm : ‖-(r : ℂ)‖ = r := by simp [abs_of_pos (zero_lt_one.trans hr1)]
+  have hψ_root : ψ (-(r : ℂ)) = 1 := by simp [ψ, hroot, dividedSeries_zero, hc1]
+  have hM₁_pos : 0 < M₁ := (norm_nonneg _).lt_of_ne' fun h0 ↦ by
+    have hα : Real.log (4 / r) / Real.log 4 ≠ 0 :=
+      (div_pos (Real.log_pos ((one_lt_div (by linarith)).mpr (by linarith)))
+        (Real.log_pos (by norm_num))).ne'
+    have h := hadamard_three_circles_rpow one_pos (by norm_num) hr_mem hψ_diff hψ_cont hb₁ hb₂
+      hz_norm
+    rw [hψ_root, norm_one, show M₁ = 0 from h0, div_one, Real.zero_rpow hα, zero_mul] at h
     linarith
-  have hM₁_lb : M ^ (-(β / α)) ≤ M₁ := by
-    rw [Real.rpow_neg (by linarith)]
-    have hpow_le : (M ^ β)⁻¹ ≤ M₁ ^ α := by
-      have hMβ_pos : 0 < M ^ β := Real.rpow_pos_of_pos (by linarith) _
-      exact (inv_le_iff_one_le_mul₀ hMβ_pos).mpr hHTC'
-    have hpow2 := Real.rpow_le_rpow (inv_nonneg.mpr (Real.rpow_nonneg (by linarith) _))
-      hpow_le (inv_pos.mpr hα_pos).le
-    rw [← Real.rpow_mul hM₁_pos.le, mul_inv_cancel₀ hα_pos.ne', Real.rpow_one,
-      Real.inv_rpow (Real.rpow_nonneg (by linarith) _),
-      ← Real.rpow_mul (by linarith), ← div_eq_mul_inv] at hpow2
-    exact hpow2
-  have hlogr_le : Real.log r ≤ 4 * u := by
-    have hr_le : r ≤ 1 + 4 * u := by
-      have := hr_Ioo.2
-      rw [hsqrt_δ] at this
-      exact this.le
-    calc
-      Real.log r ≤ r - 1 := Real.log_le_sub_one_of_pos (by linarith)
-      _ ≤ 4 * u := by linarith
-  have hlog4r_ge : Real.log 2 ≤ Real.log (4 / r) := by
-    apply Real.log_le_log (by norm_num)
-    rw [le_div_iff₀ (by linarith)]
-    linarith
-  have hratio_le : β / α ≤ (4 * A_c / Real.log 2) / Real.log M := by
-    have hlog4_pos : 0 < Real.log 4 := Real.log_pos (by norm_num)
-    have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
-    have hba : β / α = Real.log r / Real.log (4 / r) := by
-      dsimp [α, β]
-      field_simp [hlog4_pos.ne']
-    rw [hba]
-    calc
-      Real.log r / Real.log (4 / r) ≤ (4 * u) / Real.log 2 :=
-        div_le_div₀ (by positivity) hlogr_le hlog2_pos hlog4r_ge
-      _ = (4 * A_c / Real.log 2) / Real.log M := by
-        dsimp [u]
-        ring
-  have hM_ge_exp : Real.exp (-(4 * A_c / Real.log 2)) ≤ M ^ (-(β / α)) := by
-    rw [Real.rpow_def_of_pos (by linarith)]
-    apply Real.exp_le_exp.mpr
-    have h1 : Real.log M * -(β / α) = -(Real.log M * (β / α)) := by ring
-    rw [h1, neg_le_neg_iff]
-    calc
-      Real.log M * (β / α) ≤ Real.log M * ((4 * A_c / Real.log 2) / Real.log M) :=
-        mul_le_mul_of_nonneg_left hratio_le hlogM_pos.le
-      _ = 4 * A_c / Real.log 2 := mul_div_cancel₀ _ hlogM_pos.ne'
+  have hlog := hadamard_three_circles one_pos (by norm_num) hr_mem hψ_diff hψ_cont hM₁_pos
+    (by linarith) hb₁ hb₂ hz_norm (by simp [hψ_root])
+  simp only [hψ_root, norm_one, Real.log_one, mul_zero, div_one] at hlog
+  have hlog4r_ge : Real.log 2 ≤ Real.log (4 / r) :=
+    Real.log_le_log (by norm_num) ((le_div_iff₀ (by linarith)).mpr (by linarith))
+  have hlog4r_pos : 0 < Real.log (4 / r) := (Real.log_pos (by norm_num)).trans_le hlog4r_ge
+  have hM₁_lb : Real.exp (-(4 * A_c / Real.log 2)) ≤ M₁ := by
+    rw [← Real.exp_log hM₁_pos, Real.exp_le_exp, neg_le]
+    have h1 : -(Real.log M₁) ≤ Real.log r / Real.log (4 / r) * Real.log M := by
+      rw [div_mul_eq_mul_div, le_div_iff₀ hlog4r_pos]; linarith
+    refine h1.trans ?_
+    have h2 : Real.log r / Real.log (4 / r) ≤ 4 * u / Real.log 2 :=
+      div_le_div₀ (by positivity)
+        ((Real.log_le_sub_one_of_pos (by linarith)).trans (by linarith [hr_Ioo.2]))
+        (Real.log_pos (by norm_num)) hlog4r_ge
+    refine (mul_le_mul_of_nonneg_right h2 hlogM_pos.le).trans_eq ?_
+    dsimp [u]; field_simp [hlogM_pos.ne']
   have ht₀_Icc : t₀ ∈ Set.Icc (0 : ℝ) 1 := ⟨hδ_pos.le.trans ht₀_mem.1, ht₀_mem.2⟩
   refine ⟨t₀, ht₀_Icc, ?_⟩
-  have heq_norm : ‖∑' i : ℕ, c i * ((t₀ : ℝ) : ℂ) ^ i‖ = t₀ * M₁ := by
-    have hnorm_t₀ : ‖(t₀ : ℂ)‖ ≤ 1 := by
-      rw [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg ht₀_Icc.1]
-      exact ht₀_Icc.2
-    rw [← mul_dividedSeries_eq hc0 hc_sum hnorm_t₀, norm_mul, Complex.norm_real,
-      Real.norm_eq_abs, abs_of_nonneg ht₀_Icc.1]
-  rw [heq_norm]
-  calc
-    A_c ^ 2 * Real.exp (-(4 * A_c / Real.log 2)) / (Real.log M) ^ 2
-      = δ * Real.exp (-(4 * A_c / Real.log 2)) := by
-        dsimp [δ, u]
-        ring
-    _ ≤ t₀ * M₁ := mul_le_mul ht₀_mem.1 (hM_ge_exp.trans hM₁_lb) (by positivity) ht₀_Icc.1
+  rw [← mul_dividedSeries_eq hc0 hc_sum (by simp [abs_of_nonneg ht₀_Icc.1, ht₀_Icc.2]),
+    norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg ht₀_Icc.1,
+    show A_c ^ 2 * Real.exp (-(4 * A_c / Real.log 2)) / (Real.log M) ^ 2 =
+      δ * Real.exp (-(4 * A_c / Real.log 2)) by dsimp [δ, u]; ring]
+  exact mul_le_mul ht₀_mem.1 hM₁_lb (by positivity) ht₀_Icc.1
 
 end MainLemma
 
@@ -747,45 +503,21 @@ private lemma polyLength_chebyshevT_le (n : ℕ) :
       _ ≤ 9 * (3 : ℝ) ^ k := by nlinarith [pow_pos (by norm_num : (0 : ℝ) < 3) k]
       _ = (3 : ℝ) ^ (k + 2) := by ring
 
-private lemma chebyshev_deriv_lb (k : ℕ) (hk : 1 ≤ k) {t : ℝ} (ht : 1 ≤ t) :
-    (k ^ 2 : ℝ) ≤ (derivative (Chebyshev.T ℝ (k : ℤ))).eval t := by
-  have hU (m : ℕ) : ((m + 1 : ℕ) : ℝ) ≤ (Chebyshev.U ℝ (m : ℤ)).eval t := by
-    induction m with
-    | zero => simp [Chebyshev.U_zero]
-    | succ m ih =>
-      have hrel := Chebyshev.U_eq_X_mul_U_add_T ℝ (m : ℤ)
-      have hev := congr_arg (fun p : Polynomial ℝ ↦ p.eval t) hrel
-      simp only [eval_add, eval_mul, eval_X] at hev
-      have hT : 1 ≤ (Chebyshev.T ℝ ((m + 1 : ℕ) : ℤ)).eval t :=
-        Chebyshev.one_le_eval_T_real ((m + 1 : ℕ) : ℤ) ht
-      have hUm_nonneg : 0 ≤ (Chebyshev.U ℝ (m : ℤ)).eval t := by
-        have hpos : (0 : ℝ) ≤ ((m + 1 : ℕ) : ℝ) := by positivity
-        exact hpos.trans ih
-      have h1 : (m : ℝ) + 1 ≤ t * (Chebyshev.U ℝ (m : ℤ)).eval t := by
-        calc
-          (m : ℝ) + 1 = ((m + 1 : ℕ) : ℝ) := by norm_cast
-          _ ≤ (Chebyshev.U ℝ (m : ℤ)).eval t := ih
-          _ = 1 * (Chebyshev.U ℝ (m : ℤ)).eval t := (one_mul _).symm
-          _ ≤ t * (Chebyshev.U ℝ (m : ℤ)).eval t := mul_le_mul_of_nonneg_right ht hUm_nonneg
-      have hm1 : (↑m + 1 : ℤ) = ↑(m + 1) := by omega
-      rw [hm1] at hev
-      push_cast at ih hev hT ⊢
-      linarith
-  have hderiv := congr_arg (fun p : Polynomial ℝ ↦ p.eval t)
-    (Chebyshev.T_derivative_eq_U (R := ℝ) (k : ℤ))
-  simp only [eval_mul, eval_intCast] at hderiv
-  rw [hderiv]
-  have hU' := hU (k - 1)
-  have hsub : ((k : ℤ) - 1 : ℤ) = ((k - 1 : ℕ) : ℤ) := by omega
-  rw [hsub]
-  have hk_real : (0 : ℝ) ≤ k := by positivity
-  calc
-    (k ^ 2 : ℝ) = (k : ℝ) * (((k - 1 + 1 : ℕ) : ℝ)) := by
-      have : k - 1 + 1 = k := Nat.sub_add_cancel hk
-      rw [this, sq]
-    _ ≤ (k : ℝ) * (Chebyshev.U ℝ ((k - 1 : ℕ) : ℤ)).eval t :=
-      mul_le_mul_of_nonneg_left hU' hk_real
-    _ = ((k : ℤ) : ℝ) * (Chebyshev.U ℝ ((k - 1 : ℕ) : ℤ)).eval t := by norm_cast
+private lemma one_add_sq_mul_le_eval_chebyshevT (k : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) :
+    1 + (k : ℝ) ^ 2 * μ ≤ (Chebyshev.T ℝ (k : ℤ)).eval (1 + μ) := by
+  have hstep (n : ℕ) : (2 * (n : ℝ) + 1) * μ ≤
+      (Chebyshev.T ℝ ((n : ℤ) + 1)).eval (1 + μ) - (Chebyshev.T ℝ (n : ℤ)).eval (1 + μ) := by
+    induction n with
+    | zero => simp [Chebyshev.T_zero, Chebyshev.T_one]
+    | succ n ih =>
+      have hrec := congr_arg (Polynomial.eval (1 + μ)) (Chebyshev.T_add_two ℝ (n : ℤ))
+      simp only [eval_sub, eval_mul, eval_ofNat, eval_X] at hrec
+      have hT1 := Chebyshev.one_le_eval_T_real ((n : ℤ) + 1) (by linarith : 1 ≤ 1 + μ)
+      push_cast at ih ⊢; rw [show (n : ℤ) + 1 + 1 = (n : ℤ) + 2 by ring, hrec]
+      nlinarith [mul_nonneg hμ (show (0 : ℝ) ≤ (2 * (n : ℝ) + 1) * μ by positivity)]
+  induction k with
+  | zero => simp [Chebyshev.T_zero]
+  | succ k ih => have := hstep k; push_cast; linarith
 
 /-- The building-block polynomial `a_j(t) = T_{2^j}(t * (1 + 3 / 4^j)) / T_{2^j}(1 + 3 / 4^j)`. -/
 private noncomputable def chebyshevBump (j : ℕ) : Polynomial ℝ :=
@@ -862,37 +594,33 @@ private lemma chebyshevBump_eval_abs_le_one (j : ℕ) {t : ℝ} (ht : t ∈ Set.
           abs_of_pos (lt_of_lt_of_le zero_lt_one hpos_val)]
     have hmono : (Chebyshev.T ℝ m).eval |s * t| ≤ (Chebyshev.T ℝ m).eval s := by
       have h1_le : 1 ≤ |s * t| := (not_le.mp hst).le
-      rcases eq_or_lt_of_le hst_abs with heq | hlt
-      · rw [heq]
-      · have hdiff : DifferentiableOn ℝ (fun x ↦ (Chebyshev.T ℝ m).eval x)
-            (interior (Set.Icc |s * t| s)) :=
-          (Polynomial.differentiable (Chebyshev.T ℝ m)).differentiableOn
-        have hderiv_nn : ∀ x ∈ interior (Set.Icc |s * t| s),
-            0 ≤ deriv (fun y ↦ (Chebyshev.T ℝ m).eval y) x := by
-          intro x hx
-          rw [interior_Icc] at hx
-          rw [Polynomial.deriv]
-          have h2j : 1 ≤ 2 ^ j := Nat.one_le_pow j 2 (by norm_num)
-          exact le_trans (by positivity) (chebyshev_deriv_lb (2 ^ j) h2j (h1_le.trans hx.1.le))
-        exact monotoneOn_of_deriv_nonneg (convex_Icc |s * t| s)
-          (Polynomial.differentiable (Chebyshev.T ℝ m)).continuous.continuousOn hdiff
-          hderiv_nn (left_mem_Icc.mpr hst_abs) (right_mem_Icc.mpr hst_abs) hst_abs
+      calc
+        (Chebyshev.T ℝ m).eval |s * t|
+          = Real.cosh (m * Real.arcosh |s * t|) := by
+            rw [← Chebyshev.T_real_cosh, Real.cosh_arcosh h1_le]
+        _ ≤ Real.cosh (m * Real.arcosh s) := by
+            have hm_nn : (0 : ℝ) ≤ (m : ℝ) := by positivity
+            rw [Real.cosh_le_cosh, abs_of_nonneg (mul_nonneg hm_nn (Real.arcosh_nonneg h1_le)),
+              abs_of_nonneg (mul_nonneg hm_nn (Real.arcosh_nonneg hs1))]
+            have ha : Real.arcosh |s * t| ≤ Real.arcosh s := by
+              rw [← abs_of_nonneg (Real.arcosh_nonneg h1_le),
+                ← abs_of_nonneg (Real.arcosh_nonneg hs1), ← Real.cosh_le_cosh,
+                Real.cosh_arcosh h1_le, Real.cosh_arcosh hs1]
+              exact hst_abs
+            exact mul_le_mul_of_nonneg_left ha hm_nn
+        _ = (Chebyshev.T ℝ m).eval s := by rw [← Chebyshev.T_real_cosh, Real.cosh_arcosh hs1]
     rw [habs_eq]
     exact inv_mul_le_one_of_le₀ hmono (by positivity)
 
-private lemma chebyshevBump_eval_small (j : ℕ) (hj : 1 ≤ j)
+private lemma chebyshevBump_eval_small (j : ℕ)
     {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) (1 - 3 / ((4 ^ j : ℕ) : ℝ))) :
     |(chebyshevBump j).eval t| ≤ 1 / 4 := by
   set d : ℕ := 4 ^ j
   set s : ℝ := 1 + 3 / (d : ℝ)
   set m : ℤ := ((2 ^ j : ℕ) : ℤ)
   change |(C (1 / (Chebyshev.T ℝ m).eval s) * (Chebyshev.T ℝ m).comp (C s * X)).eval t| ≤ 1 / 4
-  have hd_ge : (4 : ℝ) ≤ d := by
-    have : 4 ≤ 4 ^ j := Nat.le_self_pow (by omega) 4
-    exact_mod_cast this
   have hst_bound : |s * t| ≤ 1 := by
-    have h1 : 0 ≤ s * t := mul_nonneg (by positivity) ht.1
-    rw [abs_of_nonneg h1]
+    rw [abs_of_nonneg (mul_nonneg (by positivity) ht.1)]
     calc
       s * t ≤ (1 + 3 / (d : ℝ)) * (1 - 3 / (d : ℝ)) :=
         mul_le_mul_of_nonneg_left ht.2 (by positivity)
@@ -901,40 +629,11 @@ private lemma chebyshevBump_eval_small (j : ℕ) (hj : 1 ≤ j)
   have hnum : |(Chebyshev.T ℝ m).eval (s * t)| ≤ 1 :=
     Chebyshev.abs_eval_T_real_le_one m hst_bound
   have hden : 4 ≤ (Chebyshev.T ℝ m).eval s := by
-    have hs_gt : 1 < s := by
-      dsimp [s]
-      linarith [div_pos (by norm_num : (0 : ℝ) < 3) (by linarith : (0 : ℝ) < d)]
-    obtain ⟨ξ, hξ, hmv⟩ := exists_hasDerivAt_eq_slope (fun x ↦ (Chebyshev.T ℝ m).eval x)
-      (fun x ↦ (derivative (Chebyshev.T ℝ m)).eval x) hs_gt
-      (Polynomial.differentiable (Chebyshev.T ℝ m)).continuous.continuousOn
-      (fun x _ ↦ (Chebyshev.T ℝ m).hasDerivAt x)
-    have hd_lb : (d : ℝ) ≤ (derivative (Chebyshev.T ℝ m)).eval ξ := by
-      have hm_eq : (2 ^ j : ℕ) ^ 2 = d := by
-        dsimp [d]
-        rw [← pow_mul, mul_comm, pow_mul]
-        norm_num
-      have hderiv := chebyshev_deriv_lb (2 ^ j) (Nat.one_le_pow j 2 (by norm_num)) hξ.1.le
-      rw [show ((2 ^ j : ℕ) : ℝ) ^ 2 = (d : ℝ) from by exact_mod_cast hm_eq] at hderiv
-      exact hderiv
-    have hT1 : (Chebyshev.T ℝ m).eval 1 = 1 := Chebyshev.T_eval_one (R := ℝ) m
-    have hslope : (Chebyshev.T ℝ m).eval s - 1 =
-        (derivative (Chebyshev.T ℝ m)).eval ξ * (s - 1) := by
-      have hsub := congrArg (fun x ↦ x * (s - 1)) hmv
-      have hmul : (derivative (Chebyshev.T ℝ m)).eval ξ * (s - 1) =
-          (Chebyshev.T ℝ m).eval s - (Chebyshev.T ℝ m).eval 1 :=
-        hsub.trans (div_mul_cancel₀ _ (sub_ne_zero.mpr hs_gt.ne'))
-      linarith
-    have hs1 : s - 1 = 3 / (d : ℝ) := by
-      dsimp [s]
-      ring
-    have hd_pos : (0 : ℝ) < d := by linarith
-    have hprod : 3 ≤ (derivative (Chebyshev.T ℝ m)).eval ξ * (s - 1) := by
-      calc
-        3 = (d : ℝ) * (3 / (d : ℝ)) := by field_simp [hd_pos.ne']
-        _ ≤ (derivative (Chebyshev.T ℝ m)).eval ξ * (3 / (d : ℝ)) :=
-          mul_le_mul_of_nonneg_right hd_lb (by positivity)
-        _ = (derivative (Chebyshev.T ℝ m)).eval ξ * (s - 1) := by rw [hs1]
-    linarith
+    have hd_pos : (0 : ℝ) < d := by positivity
+    have hsq : ((2 ^ j : ℕ) : ℝ) ^ 2 = d := by
+      dsimp [d]; push_cast; rw [← pow_mul, mul_comm, pow_mul]; norm_num
+    have h := one_add_sq_mul_le_eval_chebyshevT (2 ^ j) (show (0 : ℝ) ≤ 3 / d by positivity)
+    rwa [hsq, mul_div_cancel₀ 3 hd_pos.ne', show (1 : ℝ) + 3 = 4 by norm_num] at h
   simp only [eval_mul, eval_C, eval_comp, eval_X, one_div, abs_mul, abs_inv]
   rw [abs_of_pos (by linarith : 0 < (Chebyshev.T ℝ m).eval s)]
   calc
@@ -1018,191 +717,90 @@ theorem best_possible_power_series :
         p.coeff 0 = 0 ∧ p.coeff 1 = 1 ∧
         (∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i|) ≤ M ∧
         ∀ t ∈ Set.Icc (0 : ℝ) 1, |p.eval t| ≤ C / (Real.log M) ^ 2 := by
-  refine ⟨64 * (Real.log 24) ^ 2, 24 ^ 4, by positivity, by norm_num, ?_⟩
-  intro M hM
+  refine ⟨64 * (Real.log 24) ^ 2, 24 ^ 4, by positivity, by norm_num, fun M hM ↦ ?_⟩
   have hlog24_pos : 0 < Real.log 24 := Real.log_pos (by norm_num)
-  have h24_ge : (24 : ℝ) ^ 4 ≤ M := hM
-  have hlogM_ge : 4 * Real.log 24 ≤ Real.log M := by
-    have := Real.log_le_log (by positivity) h24_ge
-    rwa [Real.log_pow] at this
   set K : ℝ := Real.log M / Real.log 24
-  have hK_ge : 4 ≤ K := (le_div_iff₀ hlog24_pos).mpr (by linarith)
+  have hK_ge : 4 ≤ K := (le_div_iff₀ hlog24_pos).mpr
+    (by simpa [Real.log_pow] using Real.log_le_log (by positivity) hM)
   set N : ℕ := Nat.floor K
   have hN_ge : 4 ≤ N := Nat.le_floor hK_ge
-  have hN_pos : 0 < N := by omega
-  set m : ℕ := Nat.log 2 N
-  have hm_ge : 2 ≤ m := by
-    have : Nat.log 2 4 ≤ Nat.log 2 N := Nat.log_mono_right hN_ge
-    have h4 : Nat.log 2 4 = 2 := by
-      have : (4 : ℕ) = 2 ^ 2 := by norm_num
-      rw [this, Nat.log_pow (by norm_num)]
-    omega
-  set k : ℕ := m - 1
-  have hk_ge : 1 ≤ k := by omega
-  have hk_succ : k + 1 = m := by omega
-  have hpow_le : (2 ^ (k + 1) : ℝ) ≤ K := by
-    rw [hk_succ]
-    have hnat : 2 ^ Nat.log 2 N ≤ N := Nat.pow_log_le_self 2 hN_pos.ne'
-    have h1 : (2 ^ Nat.log 2 N : ℝ) ≤ N := by exact_mod_cast hnat
-    exact h1.trans (Nat.floor_le (by linarith))
-  have hK_lt : K < (2 ^ (k + 2) : ℝ) := by
-    have hnat : N < 2 ^ (Nat.log 2 N + 1) := Nat.lt_pow_succ_log_self (by norm_num) N
-    have hlt1 : K < (N : ℝ) + 1 := Nat.lt_floor_add_one K
-    have hle2 : ((N + 1 : ℕ) : ℝ) ≤ 2 ^ (Nat.log 2 N + 1) := by exact_mod_cast hnat
-    have : K < ((2 ^ (Nat.log 2 N + 1) : ℕ) : ℝ) := by
-      push_cast at hle2 ⊢
-      linarith
-    rwa [show Nat.log 2 N + 1 = k + 2 from by omega, Nat.cast_pow, Nat.cast_ofNat] at this
-  set b : Polynomial ℝ := ∏ j ∈ Finset.range (k + 1), (chebyshevBump j).comp (1 - X)
-  set p : Polynomial ℝ := X * b
-  refine ⟨p, ?_, ?_, ?_, ?_⟩
-  · simp [p]
-  · simp only [p, coeff_X_mul]
-    rw [coeff_zero_eq_eval_zero, eval_prod]
-    exact Finset.prod_eq_one fun j _ ↦ by
-      simp [eval_sub, eval_one, chebyshevBump_eval_one]
+  have hm_ge : 2 ≤ Nat.log 2 N := Nat.le_log_of_pow_le (by norm_num) hN_ge
+  set k : ℕ := Nat.log 2 N - 1
+  have hk_succ : k + 1 = Nat.log 2 N := by omega
+  have hpow_le : ((2 ^ (k + 1) : ℕ) : ℝ) ≤ K :=
+    (Nat.cast_le.mpr (hk_succ ▸ Nat.pow_log_le_self 2 (by omega))).trans
+      (Nat.floor_le (by linarith))
+  have hK_lt : K < 4 * (2 : ℝ) ^ k := by
+    have hlt : N + 1 ≤ 2 ^ (k + 2) := (show Nat.log 2 N + 1 = k + 2 by omega) ▸
+      (Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) N : N + 1 ≤ 2 ^ (Nat.log 2 N + 1))
+    have hnat : ((N + 1 : ℕ) : ℝ) ≤ ((2 ^ (k + 2) : ℕ) : ℝ) := Nat.cast_le.mpr hlt
+    push_cast at hnat
+    linarith [Nat.lt_floor_add_one K, show (2 : ℝ) ^ (k + 2) = 4 * (2 : ℝ) ^ k by ring]
+  set q : ℕ → Polynomial ℝ := fun j ↦ (chebyshevBump j).comp (1 - X)
+  set p : Polynomial ℝ := X * ∏ j ∈ Finset.range (k + 1), q j
+  refine ⟨p, by simp [p], ?_, ?_, fun t ht ↦ ?_⟩
+  · simp only [p, q, coeff_X_mul, coeff_zero_eq_eval_zero, eval_prod]
+    exact Finset.prod_eq_one fun j _ ↦ by simp [chebyshevBump_eval_one]
   · rw [← Polynomial.sum_eq_sum_range_of_natDegree_le abs_zero le_rfl]
-    change polyLength (X * b) ≤ M
+    change polyLength p ≤ M
     rw [polyLength, Polynomial.sum_X_mul_eq abs_zero]
-    have hb_len : polyLength b ≤ (24 : ℝ) ^ (Finset.sum (Finset.range (k + 1)) fun j ↦ 2 ^ j) := by
-      refine (polyLength_prod_le _ _).trans ?_
-      calc
-        ∏ j ∈ Finset.range (k + 1), polyLength ((chebyshevBump j).comp (1 - X))
-          ≤ ∏ j ∈ Finset.range (k + 1), (24 : ℝ) ^ (2 ^ j) := by
-            refine Finset.prod_le_prod₀ (fun _ _ ↦ polyLength_nonneg _)
-              (fun j _ ↦ chebyshevBump_comp_one_sub_polyLength_le j)
-        _ = (24 : ℝ) ^ (∑ j ∈ Finset.range (k + 1), 2 ^ j) := by
-            rw [Finset.prod_pow_eq_pow_sum]
-    have hgeom : ∑ j ∈ Finset.range (k + 1), 2 ^ j = 2 ^ (k + 1) - 1 := by
-      have := Nat.geomSum_eq (by norm_num : 2 ≤ 2) (k + 1)
-      simpa using this
     have hsum_le : ∑ j ∈ Finset.range (k + 1), 2 ^ j ≤ 2 ^ (k + 1) := by
-      rw [hgeom]
-      exact Nat.sub_le _ _
-    have hpow_le_real : ((2 ^ (k + 1) : ℕ) : ℝ) ≤ K := by
-      simpa using hpow_le
+      rw [Nat.geomSum_eq (by norm_num : 2 ≤ 2) (k + 1), Nat.div_one]; exact Nat.sub_le _ _
     calc
-      polyLength b ≤ (24 : ℝ) ^ (∑ j ∈ Finset.range (k + 1), 2 ^ j) := hb_len
-      _ ≤ (24 : ℝ) ^ (2 ^ (k + 1)) := pow_le_pow_right₀ (by norm_num) hsum_le
-      _ = (24 : ℝ) ^ ((2 ^ (k + 1) : ℕ) : ℝ) := (Real.rpow_natCast 24 (2 ^ (k + 1))).symm
-      _ ≤ (24 : ℝ) ^ K := Real.rpow_le_rpow_of_exponent_le (by norm_num) hpow_le_real
+      polyLength (∏ j ∈ Finset.range (k + 1), q j)
+        ≤ ∏ j ∈ Finset.range (k + 1), (24 : ℝ) ^ (2 ^ j) :=
+          (polyLength_prod_le _ _).trans <| Finset.prod_le_prod₀ (fun _ _ ↦ polyLength_nonneg _)
+            fun j _ ↦ chebyshevBump_comp_one_sub_polyLength_le j
+      _ ≤ (24 : ℝ) ^ (2 ^ (k + 1)) := by
+          rw [Finset.prod_pow_eq_pow_sum]; exact pow_le_pow_right₀ (by norm_num) hsum_le
+      _ ≤ (24 : ℝ) ^ K := by
+          rw [← Real.rpow_natCast]; exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hpow_le
       _ = M := by
-          rw [Real.rpow_def_of_pos (by norm_num)]
-          dsimp [K]
-          rw [mul_div_cancel₀ _ hlog24_pos.ne']
-          exact Real.exp_log (by linarith)
-  · intro t ht
-    have h4k_lb : (Real.log M) ^ 2 / (16 * (Real.log 24) ^ 2) ≤ (4 : ℝ) ^ k := by
-      have h2k : K / 4 ≤ (2 : ℝ) ^ k := by
-        have : K < 4 * (2 : ℝ) ^ k := by
-          calc
-            K < (2 ^ (k + 2) : ℝ) := hK_lt
-            _ = 4 * (2 : ℝ) ^ k := by ring
-        linarith
-      have h2k_sq : (K / 4) ^ 2 ≤ ((2 : ℝ) ^ k) ^ 2 := by
-        gcongr
-      calc
-        (Real.log M) ^ 2 / (16 * (Real.log 24) ^ 2) = (K / 4) ^ 2 := by
-          dsimp [K]
-          ring
-        _ ≤ ((2 : ℝ) ^ k) ^ 2 := h2k_sq
-        _ = (4 : ℝ) ^ k := by
-          rw [← pow_mul, mul_comm k 2, pow_mul]
-          norm_num
-    have hfour_bound : (4 : ℝ) / (4 : ℝ) ^ k ≤ 64 * (Real.log 24) ^ 2 / (Real.log M) ^ 2 := by
-      have hlogM_pos : 0 < Real.log M := by linarith
-      rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      have : (Real.log M) ^ 2 / (16 * (Real.log 24) ^ 2) * (16 * (Real.log 24) ^ 2) ≤
-          (4 : ℝ) ^ k * (16 * (Real.log 24) ^ 2) :=
-        mul_le_mul_of_nonneg_right h4k_lb (by positivity)
-      rw [div_mul_cancel₀ _ (by positivity)] at this
-      linarith
-    have hb_all_le : ∀ j ∈ Finset.range (k + 1),
-        |((chebyshevBump j).comp (1 - X)).eval t| ≤ 1 := by
-      intro j _
-      rw [eval_comp, eval_sub, eval_one, eval_X]
+          rw [Real.rpow_def_of_pos (by norm_num), mul_div_cancel₀ _ hlog24_pos.ne',
+            Real.exp_log (by linarith)]
+  · have hb_le : ∀ j ∈ Finset.range (k + 1), |(q j).eval t| ≤ 1 := fun j _ ↦ by
+      simp only [q, eval_comp, eval_sub, eval_one, eval_X]
       exact chebyshevBump_eval_abs_le_one j ⟨by linarith [ht.2], by linarith [ht.1]⟩
-    have hpeval : |p.eval t| = t * ∏ j ∈ Finset.range (k + 1),
-        |((chebyshevBump j).comp (1 - X)).eval t| := by
-      simp only [p, b, eval_mul, eval_X, eval_prod, abs_mul, abs_of_nonneg ht.1]
-      congr 1
-      exact Finset.abs_prod (Finset.range (k + 1)) fun j ↦ ((chebyshevBump j).comp (1 - X)).eval t
-    by_cases ht0 : t ≤ 1 / (4 : ℝ) ^ k
-    · have hprod1 : ∏ j ∈ Finset.range (k + 1),
-          |((chebyshevBump j).comp (1 - X)).eval t| ≤ 1 :=
-        Finset.prod_le_one₀ (fun _ _ ↦ abs_nonneg _) hb_all_le
-      have hp_le : |p.eval t| ≤ 1 / (4 : ℝ) ^ k := by
-        rw [hpeval]
-        calc
-          t * ∏ j ∈ Finset.range (k + 1), |((chebyshevBump j).comp (1 - X)).eval t|
-            ≤ t * 1 := mul_le_mul_of_nonneg_left hprod1 ht.1
-          _ = t := mul_one t
-          _ ≤ 1 / (4 : ℝ) ^ k := ht0
-      exact hp_le.trans
-        ((div_le_div_of_nonneg_right (by norm_num) (by positivity)).trans hfour_bound)
-    · push Not at ht0
-      set S : Finset ℕ := (Finset.Icc 1 k).filter (fun i ↦ 1 / (4 : ℝ) ^ i < t)
-      have hkS : k ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hk_ge, le_rfl⟩, ht0⟩
-      set i : ℕ := S.min' ⟨k, hkS⟩
-      have hiS : i ∈ S := Finset.min'_mem S ⟨k, hkS⟩
-      have hi1 : 1 ≤ i := (Finset.mem_Icc.mp (Finset.mem_filter.mp hiS).1).1
-      have hik : i ≤ k := (Finset.mem_Icc.mp (Finset.mem_filter.mp hiS).1).2
-      have _hi_lt : 1 / (4 : ℝ) ^ i < t := (Finset.mem_filter.mp hiS).2
-      have ht_ub : t ≤ 4 / (4 : ℝ) ^ i := by
-        rcases eq_or_lt_of_le hi1 with hi_eq1 | hi_gt
-        · rw [← hi_eq1, pow_one]
-          linarith [ht.2]
-        · have himem : i - 1 ∈ Finset.Icc 1 k := Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-          have hnot : i - 1 ∉ S := fun h ↦ by
-            have := Finset.min'_le S (i - 1) h
-            omega
-          rw [Finset.mem_filter, not_and] at hnot
-          have hle : t ≤ 1 / (4 : ℝ) ^ (i - 1) := not_lt.mp (hnot himem)
-          have h4pow : 1 / (4 : ℝ) ^ (i - 1) = 4 / (4 : ℝ) ^ i := by
-            have : (4 : ℝ) ^ i = 4 * (4 : ℝ) ^ (i - 1) := by
-              rw [← pow_succ', Nat.sub_add_cancel hi1]
-            rw [this]
-            ring
-          linarith
-      have hsmall_tail : ∀ j ∈ Finset.Icc (i + 1) k,
-          |((chebyshevBump j).comp (1 - X)).eval t| ≤ 1 / 4 := by
-        intro j hj
-        rw [Finset.mem_Icc] at hj
-        rw [eval_comp, eval_sub, eval_one, eval_X]
-        refine chebyshevBump_eval_small j (by omega) ⟨by linarith [ht.2], ?_⟩
-        have h34 : 3 / ((4 ^ j : ℕ) : ℝ) ≤ 1 / (4 : ℝ) ^ i := by
-          have hj4 : (4 : ℝ) * (4 : ℝ) ^ i ≤ ((4 ^ j : ℕ) : ℝ) := by
-            norm_cast
-            calc
-              4 * 4 ^ i = 4 ^ (i + 1) := (pow_succ' 4 i).symm
-              _ ≤ 4 ^ j := Nat.pow_le_pow_right (by norm_num) hj.1
-          rw [div_le_div_iff₀ (by positivity) (by positivity)]
-          linarith
-        linarith
-      have hsub : Finset.Icc (i + 1) k ⊆ Finset.range (k + 1) := fun j hj ↦
-        Finset.mem_range.mpr (by rw [Finset.mem_Icc] at hj; omega)
-      have hprod_le : ∏ j ∈ Finset.range (k + 1), |((chebyshevBump j).comp (1 - X)).eval t| ≤
-          (1 / 4 : ℝ) ^ (k - i) := by
-        calc
-          ∏ j ∈ Finset.range (k + 1), |((chebyshevBump j).comp (1 - X)).eval t|
-            ≤ ∏ _j ∈ Finset.Icc (i + 1) k, (1 / 4 : ℝ) :=
-              Finset.prod_mono_of_subset_of_le_one₀ hsub (fun _ _ ↦ abs_nonneg _)
-                hsmall_tail (fun j hj _ ↦ hb_all_le j hj)
-          _ = (1 / 4 : ℝ) ^ (Finset.Icc (i + 1) k).card := Finset.prod_const _
-          _ = (1 / 4 : ℝ) ^ (k - i) := by rw [Nat.card_Icc]; congr 1; omega
-      have hp_le : |p.eval t| ≤ 4 / (4 : ℝ) ^ k := by
-        rw [hpeval]
-        calc
-          t * ∏ j ∈ Finset.range (k + 1), |((chebyshevBump j).comp (1 - X)).eval t|
-            ≤ (4 / (4 : ℝ) ^ i) * (1 / 4 : ℝ) ^ (k - i) :=
-              mul_le_mul ht_ub hprod_le (Finset.prod_nonneg fun _ _ ↦ abs_nonneg _) (by positivity)
-          _ = 4 / ((4 : ℝ) ^ i * (4 : ℝ) ^ (k - i)) := by
-              rw [one_div, inv_pow, ← div_eq_mul_inv]
-              ring
-          _ = 4 / (4 : ℝ) ^ k := by
-              congr 1
-              rw [← pow_add, Nat.add_sub_of_le hik]
-      exact hp_le.trans hfour_bound
+    set S : Finset ℕ := (Finset.range (k + 1)).filter fun i ↦ t ≤ 1 / (4 : ℝ) ^ i
+    have h0S : 0 ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), by simpa using ht.2⟩
+    set i : ℕ := S.max' ⟨0, h0S⟩
+    have hiS := Finset.mem_filter.mp (Finset.max'_mem S ⟨0, h0S⟩)
+    have htail : ∀ j ∈ Finset.Icc (i + 2) k, |(q j).eval t| ≤ 1 / 4 := fun j hj ↦ by
+      have hj' := Finset.mem_Icc.mp hj
+      have hgt : 1 / (4 : ℝ) ^ (i + 1) < t := not_le.mp fun hle ↦ (by omega : ¬ i + 1 ≤ i) <|
+        Finset.le_max' S (i + 1) (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), hle⟩)
+      have hpow : (4 : ℝ) * (4 : ℝ) ^ (i + 1) ≤ ((4 ^ j : ℕ) : ℝ) := by
+        exact_mod_cast (show 4 * 4 ^ (i + 1) ≤ 4 ^ j by
+          simpa only [← pow_succ'] using Nat.pow_le_pow_right (by omega) hj'.1)
+      have h34 : 3 / ((4 ^ j : ℕ) : ℝ) ≤ 1 / (4 : ℝ) ^ (i + 1) := by
+        rw [div_le_div_iff₀ (by positivity) (by positivity)]; linarith
+      simp only [q, eval_comp, eval_sub, eval_one, eval_X]
+      exact chebyshevBump_eval_small j ⟨by linarith [ht.2], by linarith⟩
+    have hsub : Finset.Icc (i + 2) k ⊆ Finset.range (k + 1) := fun j hj ↦
+      Finset.mem_range.mpr (by have := Finset.mem_Icc.mp hj; omega)
+    have hprod : ∏ j ∈ Finset.range (k + 1), |(q j).eval t| ≤ (1 / 4 : ℝ) ^ (k - (i + 1)) := by
+      refine (Finset.prod_mono_of_subset_of_le_one₀ hsub (fun _ _ ↦ abs_nonneg _) htail
+        fun j hj _ ↦ hb_le j hj).trans_eq ?_
+      rw [Finset.prod_const, Nat.card_Icc]; congr 1; omega
+    have hpeval : |p.eval t| ≤ 4 / (4 : ℝ) ^ k := by
+      simp only [p, eval_mul, eval_X, eval_prod, abs_mul, abs_of_nonneg ht.1, Finset.abs_prod]
+      calc
+        t * ∏ j ∈ Finset.range (k + 1), |(q j).eval t|
+          ≤ (1 / (4 : ℝ) ^ i) * (1 / 4 : ℝ) ^ (k - (i + 1)) :=
+            mul_le_mul hiS.2 hprod (Finset.prod_nonneg fun _ _ ↦ abs_nonneg _) (by positivity)
+        _ = 4 / (4 : ℝ) ^ (i + (k - (i + 1)) + 1) := by
+            rw [one_div, one_div, inv_pow, ← mul_inv, ← pow_add, pow_succ]; field_simp
+        _ ≤ 4 / (4 : ℝ) ^ k :=
+            div_le_div_of_nonneg_left (by norm_num) (by positivity)
+              (pow_le_pow_right₀ (by norm_num) (by omega))
+    refine hpeval.trans ?_
+    have h4k : (K / 4) ^ 2 ≤ (4 : ℝ) ^ k := by
+      calc (K / 4) ^ 2 ≤ ((2 : ℝ) ^ k) ^ 2 := by gcongr; linarith
+        _ = (4 : ℝ) ^ k := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
+    have hlogM_ne : Real.log M ≠ 0 := (Real.log_pos (by linarith)).ne'
+    rw [show 64 * (Real.log 24) ^ 2 / (Real.log M) ^ 2 = 4 / (K / 4) ^ 2 by
+      dsimp only [K]; field_simp [hlog24_pos.ne', hlogM_ne]; ring]
+    exact div_le_div_of_nonneg_left (by norm_num) (by positivity) h4k
 
 end BestPossible
 
