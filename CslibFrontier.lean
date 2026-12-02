@@ -8278,6 +8278,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Whi
 public import CslibFrontier.Foundations.Analysis.RootError
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.EvalCore
 public import CslibFrontier.Probability.PairwiseIndependentHash.Retention
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GoldenThompson
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingReserve
 public import CslibFrontier.Foundations.Combinatorics.Expander.MatchingPencil
 public import CslibFrontier.Foundations.Computability.RecursiveInCode
@@ -10624,6 +10625,7 @@ public import CslibFrontier.GameTheory.Reputation.PeerPrediction
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.SLTowers
 public import CslibFrontier.Computability.Circuit.Encoding.EvaluationTime
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Cycle
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScopeIndex
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci
 public import CslibFrontier.Foundations.Logic.Function.UpdateKernel
@@ -11873,6 +11875,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Agreement
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceSpokeEmbedding
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Update
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Compound
 public import CslibFrontier.Computability.Streaming.JoinSize
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.RowOrder
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric
