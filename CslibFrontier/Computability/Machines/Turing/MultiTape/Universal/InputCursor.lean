@@ -57,9 +57,9 @@ private theorem description_tail (d : Desc) :
     ∃ u n, delimit (eDesc d) =
       u ++ false :: (List.replicate (2 * n + 1) true ++ [false, false]) := by
   let f := fun b : Bool => [true, b]
-  obtain ⟨v, hv⟩ := final_false ((encUnary d.q₀).flatMap f) (encPair eKey eAct) d.table
+  obtain ⟨v, hv⟩ := final_false ((encUnary d.q₀).flatMap f) (encProd eKey eAct) d.table
   have hdesc : eDesc d = (encUnary d.tapes).flatMap f ++ false :: (v ++ [false]) := by
-    simp only [eDesc_apply, encPair_apply, delimit_eq]
+    simp only [eDesc_apply, encProd_apply, delimit_eq]
     simpa [f, List.append_assoc] using congrArg ((encUnary d.tapes).flatMap f ++ false :: ·) hv
   obtain ⟨u, n, h⟩ := trailing_trues v
   let a := (encUnary d.tapes).flatMap f ++ u
@@ -85,7 +85,7 @@ private theorem input_layout (d : Desc) (x : List ℕ) :
       List.length_replicate] at *
     change _ = 2 * (eDesc d).length
     omega
-  · rw [encPair_apply, h, encList_cons]
+  · rw [encProd_apply, h, encList_cons]
     change _ = _ ++ ([false] ++ encList encUnary x)
     simp [List.append_assoc]
 
