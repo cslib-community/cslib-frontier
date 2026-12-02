@@ -7,8 +7,8 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
 
 /-!
 # Tests for the step choice of the packed `4n - 9d` refuter
@@ -27,6 +27,13 @@ compared with `chooseStep?` on the state (`okChoose`), and each packed search wi
 the refuter (`okSearches`). A guard checks that every step tag and the terminal case occur in
 the sweep. The word tests `atMostTwo`, `rowAffine`, `codeBit` and `codeIn` are compared with
 their meaning on all small arguments, and `degFold` on all lists of three masks below `8`.
+
+`maskCode` is run with `Code.eval` on the memory image of the packed state of every fixture of a
+second sweep (`6400` states, with junk in the registers and around the image) and compared with
+the masks of `PackedChoose`: the five mask registers, the instruction bound `maskTime`, the four
+kept registers and every memory cell below `90` (the image ends below `50`). States with no name,
+with no gate and with no equation word (`E = 0`, so that the scans of the equation words inside
+the pair fold are empty) are included.
 -/
 
 set_option linter.privateModule false
@@ -233,5 +240,66 @@ def fxNoGate : Fx :=
 #guard (List.range 8).all fun a => (List.range 8).all fun b => (List.range 8).all fun c =>
   degFold [a, b, c] == (a ||| b ||| c, (a &&& b) ||| (a &&& c) ||| (b &&& c))
 #guard degFold [] == (0, 0) && degFold [0b101] == (0b101, 0)
+
+/-! ### The mask code -/
+
+/-- The image of `P` at `b` with `N` gate rows, `E` equation words and `n` parameter rows, junk
+elsewhere. -/
+def imageMem (b N E n : ℕ) (P : PackedState) (c : ℕ) : ℕ :=
+  let Q := b + 5 + 3 * N
+  if c < b then 9 * c + 1
+  else if c = b then P.params else if c = b + 1 then P.aux else if c = b + 2 then P.gates
+  else if c = b + 3 then P.out else if c = b + 4 then P.pairs.length
+  else if c < Q then
+    let r := P.gateRows.getD ((c - (b + 5)) / 3) ⟨0, 0, 0⟩
+    match (c - (b + 5)) % 3 with
+    | 0 => r.tt
+    | 1 => r.left
+    | _ => r.right
+  else if c < Q + E then P.eqnRows.getD (c - Q) 0
+  else if c < Q + E + n then P.phiRows.getD (c - (Q + E)) 0
+  else if c < Q + E + n + 2 * P.pairs.length then
+    let pr := P.pairs.getD ((c - (Q + E + n)) / 2) (0, 0)
+    if (c - (Q + E + n)) % 2 = 0 then pr.1 else pr.2
+  else 9 * c + 1
+
+/-- The start state on the image of `P` at `b = 10`, with junk in every register that is not an
+input. -/
+def start (N E n : ℕ) (P : PackedState) : Data 32 :=
+  ⟨fun i => if i = Reg.base then 10 else if i = Reg.argN then N
+    else if i = Reg.numE then E else if i = Reg.numIn then n else 300 + 7 * i.val,
+    imageMem 10 N E n P⟩
+
+/-- Run `maskCode` at width `16` (each loop at most `60` iterations per entry) on the image of
+`P` and check the masks, the instruction bound `maskTime`, the registers `Reg.base`, `Reg.argN`,
+`Reg.numE`, `Reg.numIn` and every memory cell below `90`. -/
+def okMask (N E n : ℕ) (P : PackedState) : Bool :=
+  let x₀ := start N E n P
+  match maskCode.eval 16 60 x₀ with
+  | some (y, t) => t ≤ maskTime N E P.pairs.length && y.regs Reg.mRead == (pGateDeg N P).1 &&
+      y.regs Reg.mOne == pDegOne N E P && y.regs Reg.mEq == (pEqnDeg N E P).1 &&
+      y.regs Reg.mPair == (pPairMasks N E P).1 && y.regs Reg.mShare == (pPairMasks N E P).2 &&
+      [Reg.base, Reg.argN, Reg.numE, Reg.numIn].all (fun i => y.regs i == x₀.regs i) &&
+      (List.range 90).all fun a => y.mem a == x₀.mem a
+  | none => false
+
+/-- The gate rows of the gate `3` in the sweep of the code. -/
+def codeGate3s : List (ℕ × ℕ × ℕ × ℕ) :=
+  [(3, 6, 2, 3), (3, 8, 2, 3), (3, 8, 2, 4), (3, 8, 0, 2), (3, 14, 3, 6), (3, 9, 2, 2),
+    (3, 8, 3, 4), (3, 6, 4, 6), (3, 14, 6, 2), (3, 8, 6, 6)]
+
+/-- The packed states of the sweep of the code. -/
+def codeStates : List PackedState :=
+  (sweep codeGate3s).map (pack 5 3)
+
+-- the mask program on the image of every state of the sweep (`6400` states)
+#guard codeStates.length == 6400
+#guard codeStates.all (okMask 5 3 1)
+-- some pair record shares a gate or an equation in the sweep
+#guard codeStates.any fun P => (pPairMasks 5 3 P).2 != 0
+-- no equation word, with and without a pair record; no name at all
+#guard okMask 3 0 1 (pack 3 0 fxNoGate)
+#guard okMask 3 0 1 (pack 3 0 { fxNoGate with pairs := [(0, false, 1, true)] })
+#guard okMask 0 0 0 ⟨0, 0, 0, [], [], 0, [], []⟩
 
 end CslibFrontierTests.Refuter4nPackedChoose

@@ -3666,6 +3666,7 @@ public import CslibFrontier.DataStructure.AVLTree.PointerMachine.DictionaryRepre
 public import CslibFrontier.Foundations.NumberTheory.DoublingSign
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 public import CslibFrontier.Foundations.Data.List.Swap
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Header
 public import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Executions
