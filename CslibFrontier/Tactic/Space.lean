@@ -35,10 +35,10 @@ encoding and budget. In particular, a Savitch callback is linear-space in the st
 while a separate invariant bounds that state's length by a quadratic logarithm.
 
 During the search, `space` does not unfold a primitive encoding, a definition whose body is an
-embedding `⟨fun a => …, _⟩` into `List Bool` such as `encPair`, `encList` or `encFinEnum`.
-Definitions that merely name an encoding, such as `encTuple := encPair …` or
+embedding `⟨fun a => …, _⟩` into `List Bool` such as `encProd`, `encList` or `encFinEnum`.
+Definitions that merely name an encoding, such as `encTuple := encProd …` or
 `encLab := encFinEnum Label`, still unfold. Two different primitive encodings are therefore never
-unified by unfolding both: without this, matching `encPair ?e₁ ?e₂` against `encFinEnum (A × B)`
+unified by unfolding both: without this, matching `encProd ?e₁ ?e₂` against `encFinEnum (A × B)`
 evaluates the enumeration of `A × B` until `maximum recursion depth`, and nested pair encodings
 fail exponentially slowly. Nor does it unfold `decide`, which would evaluate the decision
 procedure of a condition that a rule does not match. Side conditions are first tried with

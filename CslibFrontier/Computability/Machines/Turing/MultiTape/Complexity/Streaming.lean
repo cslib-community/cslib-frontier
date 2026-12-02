@@ -38,7 +38,7 @@ internal to the proofs and re-exported word-transducer primitives live in
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.foldl_bits_stream_sum_spec`: an invariant
   supplies the cumulative cost and postcondition.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.foldl_bits_pair_stream_sum`: stream a paired
-  initial accumulator and bit list `(s₀, l)` on `encPair enc encBits` with cumulative round costs
+  initial accumulator and bit list `(s₀, l)` on `encProd enc encBits` with cumulative round costs
   and workspace independent of `l.length`.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.foldl_bits_pair_stream_sum_spec`: invariant
   wrapper for paired bit-list streaming folds.
@@ -82,7 +82,7 @@ The constant is independent of the input, and the bounds need not be computable.
 theorem ComputableInTimeAndSpace.foldl_bits_stream_sum {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} (init : σ) {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     {R : List Bool → ℕ → ℕ} {Q B : List Bool → ℕ}
     (hcost : ∀ l i (hi : i < l.length), t ((l.take i).foldl step init, l[i]) +
       (enc ((l.take i).foldl step init)).length +
@@ -94,11 +94,11 @@ theorem ComputableInTimeAndSpace.foldl_bits_stream_sum {σ : Type}
       (fun l => c * (Q l + B l + 1)) := by
   obtain ⟨C, _, k, State, hfin, tm, htm⟩ := Internal.NormalForm.exactBounds hstep
   have hstep' : ComputableTidilyInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc (fun p => C * (t p + 1)) (fun p => C * (s p + 1)) :=
+      (encProd enc encBool) enc (fun p => C * (t p + 1)) (fun p => C * (s p + 1)) :=
     ⟨k, State, hfin, tm, htm⟩
   obtain ⟨ci, hi⟩ := computableInTimeAndSpace_of_const (encIn := encBits) (encOut := enc) init
   obtain ⟨ce, he⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair enc encBool) (encOut := encBits) []
+    (encIn := encProd enc encBool) (encOut := encBits) []
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
   obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.streamFold_sum
     (g := fun l => l.foldl step init) (encOut := enc)
@@ -142,7 +142,7 @@ be computable. -/
 theorem ComputableInTimeAndSpace.foldl_bits_stream {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} (init : σ) {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     {R Q B : List Bool → ℕ}
     (htime : ∀ l i (hi : i < l.length), t ((l.take i).foldl step init, l[i]) ≤ R l)
     (hspace : ∀ l i (hi : i < l.length), s ((l.take i).foldl step init, l[i]) ≤ Q l)
@@ -171,7 +171,7 @@ postcondition. Each round's bound includes both the old and the new encoded stat
 theorem ComputableInTimeAndSpace.foldl_bits_stream_sum_spec {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} (init : σ) {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     (invariant : List Bool → ℕ → σ → Prop)
     (hbase : ∀ l, invariant l 0 init)
     (hpreserve : ∀ l i (hi : i < l.length) state, invariant l i state →
@@ -199,7 +199,7 @@ theorem ComputableInTimeAndSpace.foldl_bits_stream_sum_spec {σ : Type}
 theorem ComputableInTimeAndSpace.foldl_bits_stream_spec {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} (init : σ) {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     (invariant : List Bool → ℕ → σ → Prop)
     (hbase : ∀ l, invariant l 0 init)
     (hpreserve : ∀ l i (hi : i < l.length) state, invariant l i state →
@@ -231,7 +231,7 @@ theorem ComputableInO.foldl_bits_finite {σ : Type} [Finite σ]
   have hb (s : σ) : (enc s).length ≤ b :=
     Finset.le_sup (f := fun s => (enc s).length) (Finset.mem_univ s)
   obtain ⟨k, hk⟩ := computableInTimeAndSpace_of_finite
-    (encIn := encPair enc encBool) (encOut := enc) (fun p : σ × Bool => step p.1 p.2)
+    (encIn := encProd enc encBool) (encOut := enc) (fun p : σ × Bool => step p.1 p.2)
   obtain ⟨c, h⟩ := hk.foldl_bits_stream init
     (R := fun _ => k) (Q := fun _ => 0) (B := fun _ => b)
     (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ _ _ => hb _)
@@ -244,7 +244,7 @@ theorem ComputableInO.foldl_bits_finite {σ : Type} [Finite σ]
   · intro l
     exact (hb _).trans (by simp)
 
-/-- Stream a paired initial accumulator and bit list `(s₀, l)` on `encPair enc encBits` with
+/-- Stream a paired initial accumulator and bit list `(s₀, l)` on `encProd enc encBits` with
 cumulative round costs. The framed initial accumulator `delimit (enc s₀)` is copied once to the
 state tape by `rawFrameReader`, and the remaining bits `l` are streamed directly from the input
 tape without copying `l` onto work tapes, so workspace depends only on peak step workspace `Q` and
@@ -252,7 +252,7 @@ peak encoded accumulator length `B`. -/
 theorem ComputableInTimeAndSpace.foldl_bits_pair_stream_sum {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     {R : σ × List Bool → ℕ → ℕ} {Q B : σ × List Bool → ℕ}
     (hcost : ∀ p i (hi : i < p.2.length), t ((p.2.take i).foldl step p.1, p.2[i]) +
       (enc ((p.2.take i).foldl step p.1)).length +
@@ -260,22 +260,22 @@ theorem ComputableInTimeAndSpace.foldl_bits_pair_stream_sum {σ : Type}
     (hspace : ∀ p i (hi : i < p.2.length), s ((p.2.take i).foldl step p.1, p.2[i]) ≤ Q p)
     (hstate : ∀ p i, i ≤ p.2.length → (enc ((p.2.take i).foldl step p.1)).length ≤ B p) :
     ∃ c, ComputableInTimeAndSpace (fun p : σ × List Bool => p.2.foldl step p.1)
-      (encPair enc encBits) enc
+      (encProd enc encBits) enc
       (fun p => c * ((∑ i ∈ Finset.range p.2.length, R p i) + B p + 1))
       (fun p => c * (Q p + B p + 1)) := by
   obtain ⟨C, _, k, State, hfin, tm, htm⟩ := Internal.NormalForm.exactBounds hstep
   have hstep' : ComputableTidilyInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc (fun p => C * (t p + 1)) (fun p => C * (s p + 1)) :=
+      (encProd enc encBool) enc (fun p => C * (t p + 1)) (fun p => C * (s p + 1)) :=
     ⟨k, State, hfin, tm, htm⟩
   obtain ⟨ce, he⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair enc encBool) (encOut := encBits) []
+    (encIn := encProd enc encBool) (encOut := encBits) []
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
   obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
     (g := fun p : σ × List Bool => p.2.foldl step p.1)
-    (encIn := encPair enc encBits) (encOut := enc)
+    (encIn := encProd enc encBits) (encOut := enc)
     reader (fun b => [b]) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [reader, InputReader.read])
-    Prod.fst Prod.snd (fun p => by simp [encPair_apply])
+    Prod.fst Prod.snd (fun p => by simp [encProd_apply])
     hstep' he.computableTidilyInTimeAndSpace computableTidilyInTimeAndSpace_id
     (fun p => by simp [streamState])
     (roundCost := fun p i => (C + 2 * ce + 5) * R p i) (sMax := fun p => C * (Q p + 1))
@@ -296,7 +296,7 @@ theorem ComputableInTimeAndSpace.foldl_bits_pair_stream_sum {σ : Type}
     have hf := hstate p p.2.length le_rfl
     simp only [List.take_zero, List.foldl_nil] at h₀
     simp only [List.take_length] at hf
-    simp only [encPair_apply, length_delimit, encBits_apply, List.length_append,
+    simp only [encProd_apply, length_delimit, encBits_apply, List.length_append,
       streamState, List.take_length]
     rw [Nat.mul_assoc, ← Finset.mul_sum]
     apply Nat.mul_le_mul_left c
@@ -314,7 +314,7 @@ postcondition for a paired streaming fold over `(s₀, l) : σ × List Bool`. -/
 theorem ComputableInTimeAndSpace.foldl_bits_pair_stream_sum_spec {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     (invariant : σ × List Bool → ℕ → σ → Prop)
     (hbase : ∀ p, invariant p 0 p.1)
     (hpreserve : ∀ p i (hi : i < p.2.length) state, invariant p i state →
@@ -325,7 +325,7 @@ theorem ComputableInTimeAndSpace.foldl_bits_pair_stream_sum_spec {σ : Type}
         s (state, p.2[i]) ≤ Q p)
     (hsize : ∀ p i, i ≤ p.2.length → ∀ state, invariant p i state → (enc state).length ≤ B p) :
     (∃ c, ComputableInTimeAndSpace (fun p : σ × List Bool => p.2.foldl step p.1)
-      (encPair enc encBits) enc
+      (encProd enc encBits) enc
       (fun p => c * ((∑ i ∈ Finset.range p.2.length, R p i) + B p + 1))
       (fun p => c * (Q p + B p + 1))) ∧
       ∀ p, invariant p p.2.length (p.2.foldl step p.1) := by
@@ -339,7 +339,7 @@ theorem ComputableInTimeAndSpace.foldl_bits_pair_stream_sum_spec {σ : Type}
     (fun p i hi => hsize p i hi _ (htrace p i hi)),
     fun p => by simpa using htrace p p.2.length le_rfl⟩
 
-/-- Stream `k` rounds of a state map `f` from `(s, k)` on `encPair enc encUnary`. Round `i` emits
+/-- Stream `k` rounds of a state map `f` from `(s, k)` on `encProd enc encUnary`. Round `i` emits
 `emit (f^[i] s)` directly to the output, and the final state is finished by `finish`. The unary
 count is read from the input tape one bit per round and never copied, so workspace holds only the
 current state and the callbacks. `R x i` charges round `i`: the step, the emission, and the current
@@ -357,7 +357,7 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
     ∃ c, ComputableInTimeAndSpace
       (fun x : σ × ℕ => ((List.range x.2).map fun i => emit (f^[i] x.1)).flatten ++
         finish (f^[x.2] x.1))
-      (encPair enc encUnary) encBits
+      (encProd enc encUnary) encBits
       (fun x => c * (tF (f^[x.2] x.1) + (∑ i ∈ Finset.range x.2, R x i) + B x + 1))
       (fun x => c * (sF (f^[x.2] x.1) + Q x + B x + 1)) := by
   obtain ⟨cN, _, kN, qN, hqN, tmN, htN⟩ := Internal.NormalForm.exactBounds hnext
@@ -374,7 +374,7 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
     ⟨kF, qF, hqF, tmF, htF⟩
   -- each round reads its state from the stream state paired with the token bit
   obtain ⟨cfst, hfst⟩ := Internal.NormalForm.linear
-    (PairEncoding.fst (enc₁ := enc) (enc₂ := encBool) (enc := encPair enc encBool))
+    (PairEncoding.fst (enc₁ := enc) (enc₂ := encBool) (enc := encProd enc encBool))
   obtain ⟨cN', hN⟩ := ComputableTidilyInTimeAndSpace.comp_linear hN₀ hfst
   obtain ⟨cE', hE⟩ := ComputableTidilyInTimeAndSpace.comp_linear hE₀ hfst
   let K := cN + cE + cF + 1
@@ -386,10 +386,10 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
   have hsf := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
     (g := fun x : σ × ℕ => ((List.range x.2).map fun i => emit (f^[i] x.1)).flatten ++
       finish (f^[x.2] x.1))
-    (encIn := encPair enc encUnary) (encOut := encBits)
+    (encIn := encProd enc encUnary) (encOut := encBits)
     reader (fun b => [b]) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [reader, InputReader.read])
-    Prod.fst (fun x => List.replicate x.2 true) (fun x => by simp [encPair_apply, encUnary_apply])
+    Prod.fst (fun x => List.replicate x.2 true) (fun x => by simp [encProd_apply, encUnary_apply])
     hN hE hF₀
     (fun x => by
       rw [streamEmit_eq, List.length_replicate, hst x x.2 le_rfl]
@@ -409,7 +409,7 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
       refine Nat.mul_le_mul_left c ?_
     · have h₀ := hstate x 0 (Nat.zero_le _)
       have := hn x
-      simp only [length_encPair, encUnary_apply, List.length_replicate,
+      simp only [length_encProd, encUnary_apply, List.length_replicate,
         Function.iterate_zero_apply] at h₀ ⊢
       have hF : cF * (tF (f^[x.2] x.1) + 1) ≤ (D + cF + 5) * tF (f^[x.2] x.1) + cF := by
         nlinarith
@@ -424,7 +424,7 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
     have hmK := Nat.mul_le_mul_left K hc
     have hm1 := Nat.mul_le_mul_left (6 * cfst + cN' + cE' + 4)
       (show (enc (f^[i] x.1)).length + 1 ≤ R x i by omega)
-    simp only [length_encPair, encBool_apply, List.length_singleton, List.getElem_replicate,
+    simp only [length_encProd, encBool_apply, List.length_singleton, List.getElem_replicate,
       hst x i hi'.le, hst x (i + 1) hi']
     dsimp only [K, D] at hmK hm1 ⊢
     nlinarith
@@ -434,7 +434,7 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
     have hB := hstate x i hi'.le
     have hmK := Nat.mul_le_mul_left K hs
     have hm1 := Nat.mul_le_mul_left (6 * cfst + cN' + cE' + 4) (Nat.succ_le_succ hB)
-    simp only [length_encPair, encBool_apply, List.length_singleton, List.getElem_replicate,
+    simp only [length_encProd, encBool_apply, List.length_singleton, List.getElem_replicate,
       hst x i hi'.le]
     dsimp only [K, D] at hmK hm1 ⊢
     nlinarith

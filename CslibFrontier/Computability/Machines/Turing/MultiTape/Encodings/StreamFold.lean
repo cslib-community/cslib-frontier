@@ -172,10 +172,10 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
     (pre : List Bool) (s : σ) (l : List α) (next : σ × α → σ) (emit : σ × α → List Bool)
     {tE sE tN sN : σ × α → ℕ}
     (hE : ∀ p, TransformsTapes E
-      (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
+      (fun _ ws => ws = Function.update (fun _ => []) V (encProd encS encA p))
       (fun _ ws ws' em => ws' = ws ∧ em = emit p) (tE p) (sE p))
     (hN : ∀ p, TransformsTapes Nm
-      (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
+      (fun _ ws => ws = Function.update (fun _ => []) V (encProd encS encA p))
       (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (next p))) ∧ em = [])
       (tN p) (sN p))
     {roundCost : ℕ → ℕ} {sMax lMax : ℕ}
@@ -221,14 +221,14 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
       (fun _ ws ws' em => ws' = ws ∧ em = es j) (lift tE j) (lift sE j) := by
     intro j hj
     have hj' : j < l.length := by omega
-    simpa [encPair_apply, hcont j hj', es, List.getElem?_eq_getElem hj', lift] using hE (st j, l[j])
+    simpa [encProd_apply, hcont j hj', es, List.getElem?_eq_getElem hj', lift] using hE (st j, l[j])
   have hN' : ∀ j < toks.length, TransformsTapes Nm
       (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (st j)) ++ cont j))
       (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (st (j + 1)))) ∧ em = [])
       (lift tN j) (lift sN j) := by
     intro j hj
     have hj' : j < l.length := by omega
-    simpa [encPair_apply, hcont j hj', lift, List.getElem?_eq_getElem hj', st,
+    simpa [encProd_apply, hcont j hj', lift, List.getElem?_eq_getElem hj', st,
       streamState_succ s next l hj'] using hN (st j, l[j])
   have h := transformsTapesAt_streamLoop_after_of_round (r := r)
     (round := round) (roundSpec := roundSpec) pre toks htoks cont
@@ -271,10 +271,10 @@ public theorem transformsTapesAt_streamLoop_encoded_after {α : Type u} {σ : Ty
     (pre : List Bool) (s : σ) (l : List α) (next : σ × α → σ) (emit : σ × α → List Bool)
     {tE sE tN sN : σ × α → ℕ}
     (hE : ∀ p, TransformsTapes E
-      (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
+      (fun _ ws => ws = Function.update (fun _ => []) V (encProd encS encA p))
       (fun _ ws ws' em => ws' = ws ∧ em = emit p) (tE p) (sE p))
     (hN : ∀ p, TransformsTapes Nm
-      (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
+      (fun _ ws => ws = Function.update (fun _ => []) V (encProd encS encA p))
       (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (next p))) ∧ em = [])
       (tN p) (sN p))
     {roundCost : ℕ → ℕ} {sMax lMax : ℕ}
@@ -315,10 +315,10 @@ public theorem transformsTapesAt_streamLoop_encoded {α : Type u} {σ : Type v}
     (s : σ) (l : List α) (next : σ × α → σ) (emit : σ × α → List Bool)
     {tE sE tN sN : σ × α → ℕ}
     (hE : ∀ p, TransformsTapes E
-      (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
+      (fun _ ws => ws = Function.update (fun _ => []) V (encProd encS encA p))
       (fun _ ws ws' em => ws' = ws ∧ em = emit p) (tE p) (sE p))
     (hN : ∀ p, TransformsTapes Nm
-      (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
+      (fun _ ws => ws = Function.update (fun _ => []) V (encProd encS encA p))
       (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (next p))) ∧ em = [])
       (tN p) (sN p))
     {roundCost : ℕ → ℕ} {sMax lMax : ℕ}
@@ -372,8 +372,8 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
       (fun _ _ _ p' ws' em => p'.val = 1 + (pre x).length ∧
         ws' = Function.update (fun _ => []) (e (Fin.last kI)) (delimit (encS (init x))) ∧ em = [])
       (tI x) (sI x + (K - (kI + 1))))
-    (hnext : ComputableTidilyInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableTidilyInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableTidilyInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableTidilyInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableTidilyInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))
@@ -521,7 +521,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     dsimp only [st, l] at hnext hm₁ hm₂ h₀ h₁ ⊢
     simp only [← hLdef] at ha
     simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_delimit,
-      encPair_apply, List.length_append]
+      encProd_apply, List.length_append]
     have : kE ≤ M := by omega
     have : kN ≤ M := by omega
     have : M + 3 - (kE + 2) ≤ M + 1 := by omega
@@ -550,8 +550,8 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum {α : Type u} {σ :
     {init : γ → σ} {next : σ × α → σ} {emit : σ × α → ε} {finish : σ → φ} {g : γ → ω}
     {tI sI : γ → ℕ} {tN sN tE sE : σ × α → ℕ} {tF sF : σ → ℕ}
     (hinit : ComputableTidilyInTimeAndSpace init encIn encS tI sI)
-    (hnext : ComputableTidilyInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableTidilyInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableTidilyInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableTidilyInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableTidilyInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))
@@ -624,8 +624,8 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold {α : Type u} {σ : Typ
     {init : γ → σ} {next : σ × α → σ} {emit : σ × α → ε} {finish : σ → φ} {g : γ → ω}
     {tI sI : γ → ℕ} {tN sN tE sE : σ × α → ℕ} {tF sF : σ → ℕ}
     (hinit : ComputableTidilyInTimeAndSpace init encIn encS tI sI)
-    (hnext : ComputableTidilyInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableTidilyInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableTidilyInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableTidilyInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableTidilyInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))
@@ -664,7 +664,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold {α : Type u} {σ : Typ
 -- upstream: candidate
 /-- **Streaming folds from a framed initial state prefix.** When `encIn x` consists of the framed
 initial state `delimit (encS (init x))` followed directly by the concatenated tokens of `elems x`
-(for example, on `encPair encS encBits` or `encPair encS encUnary`), `appendRead rawFrameReader V`
+(for example, on `encProd encS encBits` or `encProd encS encUnary`), `appendRead rawFrameReader V`
 copies the framed initial state onto tape `V` and leaves the input cursor at the start of the
 token stream, so the tokens are streamed directly from the input tape without copying the remainder
 of the input onto work tapes. -/
@@ -678,8 +678,8 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_pair_sum {α : Type u} 
     (hL : ∀ x, encIn x = delimit (encS (init x)) ++ (elems x).flatMap tok)
     {next : σ × α → σ} {emit : σ × α → ε} {finish : σ → φ} {g : γ → ω}
     {tN sN tE sE : σ × α → ℕ} {tF sF : σ → ℕ}
-    (hnext : ComputableTidilyInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableTidilyInTimeAndSpace emit (encPair encS encA) encE tE sE)
+    (hnext : ComputableTidilyInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableTidilyInTimeAndSpace emit (encProd encS encA) encE tE sE)
     (hfinish : ComputableTidilyInTimeAndSpace finish encS encF tF sF)
     (hg : ∀ x, encOut (g x) = streamEmit next (fun p => encE (emit p)) (init x) (elems x) ++
       encF (finish (streamState (init x) next (elems x) (elems x).length)))
