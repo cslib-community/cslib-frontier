@@ -109,6 +109,35 @@ theorem div_eq_two_mul_and_le_one {N : ℕ} {κ₀ κ₁ : Fin (N + 1)} (hκ : �
 
 /-! ### The constants of Figure 1 -/
 
+/-- A lie block of `m ≥ 4 d + 1` rounds with claim `k / N ≥ 1 / (4 d + 1)` survives with probability
+`(1 - k / N) ^ m ≤ exp (-1) < 37 / 100`. -/
+private theorem one_sub_pow_le_figure1 {N k d m : ℕ} (hN : 0 < N)
+    (hδ₀ : 1 / (4 * (d : ℝ) + 1) ≤ (k : ℝ) / N) (hm : 4 * d + 1 ≤ m) :
+    (1 - (k : ℝ≥0∞) / N) ^ m ≤ ENNReal.ofReal (37 / 100) := by
+  have hδ : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ (k : ℝ≥0∞) / N := by
+    rw [← ENNReal.ofReal_div_natCast _ _ hN]
+    exact ENNReal.ofReal_le_ofReal hδ₀
+  have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
+    rw [div_le_one (by positivity)]
+    linarith [(Nat.cast_nonneg d : (0 : ℝ) ≤ d)]
+  have hmR : 4 * (d : ℝ) + 1 ≤ m := by exact_mod_cast hm
+  calc (1 - (k : ℝ≥0∞) / N) ^ m
+      ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
+        pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
+    _ = ENNReal.ofReal ((1 - 1 / (4 * (d : ℝ) + 1)) ^ m) := by
+      rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by positivity),
+        ENNReal.ofReal_pow (by linarith)]
+    _ ≤ ENNReal.ofReal (37 / 100) := ENNReal.ofReal_le_ofReal ?_
+  calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m
+      ≤ Real.exp (-(1 / (4 * (d : ℝ) + 1))) ^ m :=
+        pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) m
+    _ = Real.exp (m * -(1 / (4 * (d : ℝ) + 1))) := (Real.exp_natCast_mul _ _).symm
+    _ ≤ Real.exp (-1) := by
+      refine Real.exp_le_exp.2 ?_
+      rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
+      linarith
+    _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
+
 /-- **The numbers of the two-block attacks at the constants of Figure 1.** Let the verifier's
 tolerance be `1 / (4 d)` for some `d ≥ 150`, the grid have at least `192 d ^ 2` points, as at
 `Params.figure1` (`Params.figure1_grid_ge_sq`), and the lie block have `m ≥ 4 d + 1` rounds. Then
@@ -159,31 +188,7 @@ theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
   have ha : ENNReal.ofReal (2499 / 10000) ≤ ((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid := by
     rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
     exact ENNReal.ofReal_le_ofReal (by linarith)
-  -- `(1 - k / N) ^ m ≤ exp (-1) < 37 / 100`.
-  have hδ : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ (k : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal hδ₀
-  have hpow : (1 - (k : ℝ≥0∞) / P.grid) ^ m ≤ ENNReal.ofReal (37 / 100) := by
-    have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      linarith
-    have hmR : 4 * (d : ℝ) + 1 ≤ m := by exact_mod_cast hm
-    calc (1 - (k : ℝ≥0∞) / P.grid) ^ m
-        ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
-      _ = ENNReal.ofReal ((1 - 1 / (4 * (d : ℝ) + 1)) ^ m) := by
-        rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by positivity),
-          ENNReal.ofReal_pow (by linarith)]
-      _ ≤ ENNReal.ofReal (37 / 100) := ENNReal.ofReal_le_ofReal ?_
-    calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m
-        ≤ Real.exp (-(1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) m
-      _ = Real.exp (m * -(1 / (4 * (d : ℝ) + 1))) := (Real.exp_natCast_mul _ _).symm
-      _ ≤ Real.exp (-1) := by
-        refine Real.exp_le_exp.2 ?_
-        rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
-        linarith
-      _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
+  have hpow := one_sub_pow_le_figure1 hNnat hδ₀ hm
   have hsub : ENNReal.ofReal (63 / 100) ≤ 1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m := by
     calc ENNReal.ofReal (63 / 100) = 1 - ENNReal.ofReal (37 / 100) := by
           rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
