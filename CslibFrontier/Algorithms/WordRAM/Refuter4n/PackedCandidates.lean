@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Data.List.GetD
--- `import all` for the private terminal-state lemmas of `RefuterSearch`, used here as they are:
--- `isFstOfAnyPair_eq_true_iff`, `terminalVal_fst`, `terminalVal_of_getElem`, `freeParams`,
--- `nodup_freeParams`, `mem_freeParams`, `foldl_xor_eq_sum`, `terminal_andOnPair`,
--- `terminal_gate`.
-import all CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 
 /-!
 # Packed candidates of the `4n - 9d` refuter
@@ -84,7 +81,6 @@ candidate.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.candidates_eq`: on a valid terminal represented state,
   the words of `candidates d S` are the `pCandidateWord`s of the `2 ^ d` assignment words, in
   order.
-* `Cslib.Algorithms.WordRAM.Refuter4n.and_one_eq_toNat`: a bit as a number.
 * `Cslib.Algorithms.WordRAM.Refuter4n.freeScan_eq`, `freeStep_snd_lt`, `parityWord_row`,
   `parityWord_le`, `pinWord_zero`, `pinWord_two_pow`: the scan of the free parameters is
   `freeWord`, a row is a parity, and a pin sets one bit.
@@ -350,9 +346,9 @@ theorem testBit_pFstMasks_snd (h : Rep N E P S) (y : ℕ) :
 
 /-- The packed free parameters are the free parameters scanned by `candidateFamily`. -/
 theorem pFreeParams_eq (h : Rep N E P S) (hS : S.Valid f) :
-    pFreeParams N P = (S.params.sort (· ≤ ·)).filter fun x => !(isFstOfAnyPair S x) := by
-  rw [sort_eq_filter_range (N := N) fun i hi => h.lt_of_mem_params hi, List.filter_filter,
-    pFreeParams]
+    pFreeParams N P = freeParams S := by
+  rw [freeParams, sort_eq_filter_range (N := N) fun i hi => h.lt_of_mem_params hi,
+    List.filter_filter, pFreeParams]
   refine List.filter_congr fun x _ => ?_
   have hfst : isFstOfAnyPair S x = decide (∃ pr ∈ S.pairs, pr.fst = x) := by
     rw [Bool.eq_iff_iff, isFstOfAnyPair_eq_true_iff hS, decide_eq_true_eq]
@@ -454,7 +450,7 @@ private theorem terminalVal_eq_base {N E d : ℕ} {P : PackedState} {S : State n
     (hL : L.Sublist (pFreeParams N P)) (hLd : L.length ≤ d) (i : ℕ) (hi : i < 2 ^ d) (x : ℕ) :
     terminalVal S L ((allAssignments d).getD i []) x =
       ((pFstMasks P).2 ||| freeWord d i L 0).testBit x :=
-  have hL' : L.Sublist ((S.params.sort (· ≤ ·)).filter fun x => !(isFstOfAnyPair S x)) :=
+  have hL' : L.Sublist (freeParams S) :=
     h.pFreeParams_eq hS ▸ hL
   terminalVal_eq_testBit h hS ((nodup_freeParams S).sublist hL')
     (fun _ hy => (mem_freeParams.1 (hL'.subset hy)).2) hLd hi x
@@ -716,11 +712,6 @@ shifts `x >>> j` for `j < K`. -/
 @[expose] def parityWord (K x : ℕ) : ℕ :=
   (List.range K).foldl (fun a j => a ^^^ (x >>> j)) 0 &&& 1
 
-/-- The low bit of a word, as `0` or `1`. -/
-theorem and_one_eq_toNat (a : ℕ) : a &&& 1 = (a.testBit 0).toNat := by
-  rw [Nat.and_one_is_mod, Nat.testBit_zero]
-  rcases Nat.mod_two_eq_zero_or_one a with h | h <;> simp [h]
-
 private theorem testBit_zero_foldl_xor (x K : ℕ) :
     ((List.range K).foldl (fun a j => a ^^^ (x >>> j)) 0).testBit 0 =
       ∑ j ∈ range K, x.testBit j := by
@@ -748,8 +739,10 @@ theorem parityWord_row (N r σ : ℕ) :
     rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow, decide_eq_false hj',
       Bool.or_false]
     cases r.testBit j <;> rfl
-  rw [parityWord, and_one_eq_toNat, testBit_zero_foldl_xor, Finset.sum_range_succ, hlast, hsum,
-    rowEval, add_comm]
+  have hbit : ∀ a : ℕ, a &&& 1 = (a.testBit 0).toNat := fun a => by
+    simpa using Nat.shiftRight_and_one a 0
+  rw [parityWord, hbit, testBit_zero_foldl_xor, Finset.sum_range_succ, hlast, hsum, rowEval,
+    add_comm]
 
 /-- A parity is `0` or `1`. -/
 theorem parityWord_le (K x : ℕ) : parityWord K x ≤ 1 :=
