@@ -109,7 +109,7 @@ theorem TAUTOLOGY_mem_coNP : TAUTOLOGY ∈ coNP encQBF := by
       !(p.1.tokens.reverse.foldl (QBF.evalStep fun v => p.2.contains v) []).headD false)
     (by fun_prop) ?_ fun φ l _ _ => ?_
   · have h₁ : ComputableInPolyTime (fun p : QBF ℕ × List ℕ => decide p.1.QuantifierFree)
-        (encPair encQBF (encList encNat)) encBool :=
+        (encProd encQBF (encList encNat)) encBool :=
       computableInPolyTime_decide_quantifierFree.comp (fst _ _)
     have h₂ := computableInPolyTime_evalTokens
     fun_prop

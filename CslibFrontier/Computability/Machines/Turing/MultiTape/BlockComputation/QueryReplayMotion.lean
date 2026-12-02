@@ -58,18 +58,18 @@ variable [Finite Q]
 
 /-- Binary origin registers, a fixed finite direction family and all actual replay storage. -/
 @[expose] noncomputable def encArgs : Args k Q ↪ List Bool :=
-  encPair encNat (encPair encNat
-    (encPair (encPi (Index := Option (Fin k)) (encFinite SignType)) encConfig))
+  encProd encNat (encProd encNat
+    (encProd (encPi (Index := Option (Fin k)) (encFinite SignType)) encConfig))
 
 /-- Uniform native motion verification. Constants depend only on the fixed tape/control types;
 widths, origins, positions and windows are runtime data charged by their actual encodings. -/
 theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q)) encArgs encBool
     (fun a => (encArgs a).length) := by
   classical
-  have hp := fst encNat (encPair encNat
-    (encPair (encPi (Index := Option (Fin k)) (encFinite SignType)) (encConfig (k := k) (Q := Q))))
-  have hrest := snd encNat (encPair encNat
-    (encPair (encPi (Index := Option (Fin k)) (encFinite SignType)) (encConfig (k := k) (Q := Q))))
+  have hp := fst encNat (encProd encNat
+    (encProd (encPi (Index := Option (Fin k)) (encFinite SignType)) (encConfig (k := k) (Q := Q))))
+  have hrest := snd encNat (encProd encNat
+    (encProd (encPi (Index := Option (Fin k)) (encFinite SignType)) (encConfig (k := k) (Q := Q))))
   have hn := hrest.fst'
   have hexpected := hrest.snd'.fst'
   have hstate := hrest.snd'.snd'

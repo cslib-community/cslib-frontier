@@ -94,7 +94,7 @@ theorem encoded_body_le (F : CSP Table ℕ) (f : OccurrenceLabeling F Bool)
         List.le_sum_of_mem (List.mem_map.mpr ⟨c, hc, rfl⟩ :
           c.scope.length ∈ F.map fun d => d.scope.length)
     have hs := hscope c hc
-    simp only [encConstraint_apply, length_encPair, length_encTable hw]
+    simp only [encConstraint_apply, length_encProd, length_encTable hw]
     calc _ ≤ 2 * (2 * (2 * c.scope.length + 1 +
             c.rel.rows.length * (6 * F.vars.length + 1)) + 1 +
             c.scope.length * (2 * B + 1)) + 1 := by gcongr; exact ha ▸ hn
@@ -207,7 +207,7 @@ theorem original_name_bits_le (F : CSP Table ℕ) :
   intro v hv
   obtain ⟨c, hc, hv⟩ := List.mem_flatMap.mp hv
   have hb := length_le_encList_of_mem (encConstraint encTable encNat) hc
-  simp only [encConstraint_apply, length_encPair, encCSP] at hb ⊢
+  simp only [encConstraint_apply, length_encProd, encCSP] at hb ⊢
   exact (length_le_encList_of_mem encNat hv).trans (by omega)
 
 /-- Every actual descended body obeys the original polynomial binary-name budget. -/
@@ -254,7 +254,7 @@ theorem encoded_walk_le {H : CSP Table ℕ} (w : Walk H) (hw : w.IsWalk) (B : �
     simpa only [encNat_apply, Nat.size_eq_bits_len] using
       (Nat.size_le_self _).trans (EdgeAugmenting.occurrenceIndex_lt o).le
   simp only [EdgeAugmenting.encWalkCode_apply, EdgeAugmenting.encWalkCodeFields,
-    EdgeAugmenting.code, length_encPair, length_encList, List.map_map, Function.comp_def]
+    EdgeAugmenting.code, length_encProd, length_encList, List.map_map, Function.comp_def]
   have hs : (w.steps.map fun s =>
       2 * (2 * (encNat (EdgeAugmenting.occurrenceIndex s.1)).length + 1 +
         (encNat (EdgeAugmenting.occurrenceIndex s.2)).length) + 1).sum ≤

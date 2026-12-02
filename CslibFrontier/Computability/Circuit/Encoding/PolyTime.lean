@@ -37,7 +37,7 @@ variable {σ : Signature}
 encoded words are the same. -/
 theorem computableInPolyTime_arity_code (encOp : σ.Op ↪ List Bool) (m : ℕ) :
     ComputableInPolyTime (fun c : Σ n, Circuit σ n m => (c.1, c.2.code)) (encCircuit encOp m)
-      (encPair encUnary (encCode encOp)) := by
+      (encProd encUnary (encCode encOp)) := by
   unfold encCircuit
   exact ComputableInPolyTime.sigmaView encUnary (encCode encOp)
     (fun n (c : Circuit σ n m) => c.code) fun _ _ => rfl

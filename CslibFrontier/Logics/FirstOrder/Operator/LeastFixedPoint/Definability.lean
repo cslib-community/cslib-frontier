@@ -43,7 +43,7 @@ theorem definable_lfp (F : ∀ i, (α → M i) → Set (Fin k → M i) →o Set 
     (args : Fin k → L.Term α)
     (hF : Operator.PolarityDefinable (L := L) policy headMark true
       (fun j : (i : ι) × Set (Fin k → M i) => M j.1)
-      (fun _ => interpretation) (fun j => Operator.RelEnv.cons j.2 (ρ j.1))
+      (fun _ => interpretation) (fun j => ScopedEnv.cons j.2 (ρ j.1))
       (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
     Operator.Definable (L := L) policy M (fun _ => interpretation) ρ
       (fun i v => (fun j => (args j).realize v) ∈ (F i v).lfp) := by
@@ -59,7 +59,7 @@ theorem definable_lfp_vars
     (F : ∀ i, (α → M i) → Set (Fin k → M i) →o Set (Fin k → M i)) (args : Fin k → α)
     (hF : Operator.PolarityDefinable (L := L) policy headMark true
       (fun j : (i : ι) × Set (Fin k → M i) => M j.1)
-      (fun _ => interpretation) (fun j => Operator.RelEnv.cons j.2 (ρ j.1))
+      (fun _ => interpretation) (fun j => ScopedEnv.cons j.2 (ρ j.1))
       (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
     Operator.Definable (L := L) policy M (fun _ => interpretation) ρ
       (fun i v => (v ∘ args) ∈ (F i v).lfp) :=
@@ -71,7 +71,7 @@ theorem definable_lfp_unary
     (F : ∀ i, (α → M i) → Set (Fin 1 → M i) →o Set (Fin 1 → M i)) (a : α)
     (hF : Operator.PolarityDefinable (L := L) policy headMark true
       (fun j : (i : ι) × Set (Fin 1 → M i) => M j.1)
-      (fun _ => interpretation) (fun j => Operator.RelEnv.cons j.2 (ρ j.1))
+      (fun _ => interpretation) (fun j => ScopedEnv.cons j.2 (ρ j.1))
       (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
     Operator.Definable (L := L) policy M (fun _ => interpretation) ρ
       (fun i v => ![v a] ∈ (F i v).lfp) := by

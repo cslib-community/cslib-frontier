@@ -106,7 +106,7 @@ noncomputable def cappedRun (p : List Bool × ℕ) : List ℕ × Bool :=
 
 /-- The capped simulation is polynomial-time in the word and the cap written in unary. -/
 @[fun_prop] theorem computableInPolyTime_cappedRun :
-    ComputableInPolyTime cappedRun (encPair encBits encUnary) eOut := by
+    ComputableInPolyTime cappedRun (encProd encBits encUnary) eOut := by
   unfold cappedRun descOf inputOf clockOf
   fun_prop
 
@@ -119,7 +119,7 @@ theorem cappedRun_eq_run (w : List Bool) (N : ℕ) (h : binaryValue (clockOf w) 
 theorem setOf_run_mem_E {p : List ℕ × Bool → Bool}
     (hp : ComputableInPolyTime p eOut encBool) : {w | p (run w) = true} ∈ E encBits := by
   have hc : ComputableInPolyTime (fun q => p (cappedRun q))
-      (encPair encBits encUnary) encBool := by fun_prop
+      (encProd encBits encUnary) encBool := by fun_prop
   convert setOf_mem_E_of_computableInPolyTime_pad hc using 1
   ext w
   change p (run w) = true ↔ p (cappedRun (w, 2 ^ w.length)) = true

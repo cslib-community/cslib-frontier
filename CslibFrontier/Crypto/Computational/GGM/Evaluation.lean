@@ -150,7 +150,7 @@ theorem computableInPolyTime_selectChild {α : Type} {input : α ↪ List Bool}
 theorem computableInPolyTime_child {generator : List Bool → List Bool}
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
     ComputableInPolyTime (fun pair : List Bool × Bool => child generator pair.1 pair.2)
-      (encPair encBits encBool) encBits := by
+      (encProd encBits encBool) encBits := by
   fun_prop [child]
 
 /-- The GGM evaluator is polynomial time whenever its generator is. Its fold has no state growth,
@@ -159,15 +159,15 @@ so this certificate needs no security or output-length assumption. -/
 theorem computableInPolyTime_eval {generator : List Bool → List Bool}
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
     ComputableInPolyTime (fun pair : List Bool × List Bool => eval generator pair.1 pair.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold eval
   exact ComputableInPolyTime.foldl' (encA := encBool) (encL := encBits) (encB := encBits)
     (ComputableInPolyTime.snd encBits encBits)
     (ComputableInPolyTime.fst encBits encBits)
     (computableInPolyTime_child hgenerator)
-    (B := fun pair : List Bool × List Bool => (encPair encBits encBits pair).length)
+    (B := fun pair : List Bool × List Bool => (encProd encBits encBits pair).length)
     PolyBounded.self fun pair i _ => by
-      simp only [encBits_apply, length_encPair]
+      simp only [encBits_apply, length_encProd]
       exact (length_eval_le generator pair.1 (pair.2.take i)).trans (by omega)
 
 end Cslib.Crypto.GGM

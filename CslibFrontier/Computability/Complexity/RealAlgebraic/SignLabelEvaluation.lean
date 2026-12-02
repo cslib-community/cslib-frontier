@@ -50,14 +50,14 @@ private def clearedSignLabelResidue (p m : ℕ) (den num target : ℕ → ℕ) :
     powMod p (modularSub p (num i) (target i * den i) * omitted) 2)
 
 private theorem omittedDenominatorFactor_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
-    {den : α × ℕ → ℕ} (hden : den ∈ CountingFunction a (encPair enc encNat) encNat) :
+    {den : α × ℕ → ℕ} (hden : den ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun r : (α × ℕ) × ℕ => if r.2 = r.1.2 then 1 else den (r.1.1, r.2)) ∈
-      CountingFunction a (encPair (encPair enc encNat) encNat) encNat := by
+      CountingFunction a (encProd (encProd enc encNat) encNat) encNat := by
   have hvalue := CountingFunction.preprocess hden
-    (input := encPair (encPair enc encNat) encNat)
+    (input := encProd (encProd enc encNat) encNat)
     (g := fun r : (α × ℕ) × ℕ => (r.1.1, r.2)) (by fun_prop)
   have heq : ComputableInPolyTime (fun r : (α × ℕ) × ℕ => decide (r.2 = r.1.2))
-      (encPair (encPair enc encNat) encNat) encBool := by fun_prop
+      (encProd (encProd enc encNat) encNat) encBool := by fun_prop
   simpa only [decide_eq_true_eq] using
     CountingFunction.ite (CountingFunction.of_polyTime heq)
       (CountingFunction.of_polyTime (.const 1)) hvalue
@@ -66,9 +66,9 @@ private theorem clearedSignLabelResidue_mem {α : Type} {enc : α ↪ List Bool}
     {p m : α → ℕ} {den num target : α × ℕ → ℕ}
     (hp : ComputableInPolyTime p enc encNat)
     (hm : ComputableInPolyTime m enc encUnary) (hpos : ∀ w, 0 < p w)
-    (hden : den ∈ CountingFunction a (encPair enc encNat) encNat)
-    (hnum : num ∈ CountingFunction a (encPair enc encNat) encNat)
-    (htarget : target ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hden : den ∈ CountingFunction a (encProd enc encNat) encNat)
+    (hnum : num ∈ CountingFunction a (encProd enc encNat) encNat)
+    (htarget : target ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => clearedSignLabelResidue (p w) (m w)
       (fun i => den (w, i)) (fun i => num (w, i)) (fun i => target (w, i))) ∈
         CountingFunction a enc encNat := by
@@ -99,8 +99,8 @@ theorem signLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hp : ComputableInPolyTime p enc encNat)
     (hB : ComputableInPolyTime B enc encNat)
     (hm : ComputableInPolyTime m enc encUnary)
-    (hv : value ∈ CountingFunction a (encPair enc encNat) encNat)
-    (ht : target ∈ CountingFunction (a + 3) (encPair enc encNat) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc encNat) encNat)
+    (ht : target ∈ CountingFunction (a + 3) (encProd enc encNat) encNat) :
     (fun w => signLabelResidue (p w) (B w) (m w)
       (fun i => value (w, i)) (fun i => target (w, i))) ∈ CountingFunction (a + 3) enc encNat := by
   have hf := ComputableInPolyTime.fst enc encNat
@@ -233,8 +233,8 @@ theorem fingerprintLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (E : Decoder enc) {p B M m target : α → ℕ} {value weight : α × ℕ → ℕ}
     (hp : ComputableInPolyTime p enc encNat) (hB : ComputableInPolyTime B enc encNat)
     (hM : ComputableInPolyTime M enc encNat) (hm : ComputableInPolyTime m enc encNat)
-    (hv : value ∈ CountingFunction a (encPair enc encNat) encNat)
-    (hw : weight ∈ CountingFunction (a + 6) (encPair enc encNat) encNat)
+    (hv : value ∈ CountingFunction a (encProd enc encNat) encNat)
+    (hw : weight ∈ CountingFunction (a + 6) (encProd enc encNat) encNat)
     (ht : target ∈ CountingFunction (a + 6) enc encNat) :
     (fun x => fingerprintLabelResidue (p x) (B x) (M x) (m x)
       (fun i => value (x, i)) (fun i => weight (x, i)) (target x)) ∈
@@ -258,10 +258,10 @@ theorem fingerprintLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a : �
     CountingFunction.primeFieldRangeProduct_mem E hq hwidth hden
   have homit := CountingFunction.primeFieldRangeProduct_mem (Decoder.pair E Decoder.nat)
     (hq.comp hf) (hwidth.comp hf) (omittedDenominatorFactor_mem hden)
-  have hcleared : cleared ∈ CountingFunction (a + 6) (encPair enc encNat) encNat :=
+  have hcleared : cleared ∈ CountingFunction (a + 6) (encProd enc encNat) encNat :=
     CountingFunction.nat_mul (CountingFunction.mono (by omega : a + 3 ≤ a + 6) hnum) homit
   have hnext : ComputableInPolyTime (fun r : α × ℕ => (r.1, r.2 + 1))
-      (encPair enc encNat) (encPair enc encNat) :=
+      (encProd enc encNat) (encProd enc encNat) :=
     hf.prod (ComputableInPolyTime.binary_add' (ComputableInPolyTime.snd _ _) (.const 1))
   have hsum := CountingFunction.sum_range E
     (CountingFunction.nat_mul hw (CountingFunction.preprocess hcleared hnext)) hm

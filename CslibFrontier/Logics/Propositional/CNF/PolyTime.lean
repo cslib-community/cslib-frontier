@@ -25,7 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # Polynomial-time CNF construction
 
 The clause and formula constructors used by reductions to satisfiability are polynomial-time
-for any fixed encoding of their variables. Literals use `encPair`, and clauses and formulas use
+for any fixed encoding of their variables. Literals use `encProd`, and clauses and formulas use
 `encList` (`Cslib.Logic.PL.encClause`, `Cslib.Logic.PL.encCNFOver`). Specializing the variable
 encoding to binary naturals gives the encoding of `SAT`.
 
@@ -86,7 +86,7 @@ variable {V W : Type} {encV : V ↪ List Bool} {encW : W ↪ List Bool}
 @[fun_prop]
 theorem Literal.computableInPolyTime_negate (enc : V ↪ List Bool) :
     ComputableInPolyTime Std.Sat.Literal.negate
-      (encPair enc encBool) (encPair enc encBool) := by
+      (encProd enc encBool) (encProd enc encBool) := by
   fun_prop [Std.Sat.Literal.negate]
 
 /-- Change each literal of a clause into its opposite sign. -/
@@ -117,14 +117,14 @@ theorem DNF.computableInPolyTime_negate (enc : V ↪ List Bool) :
 @[fun_prop]
 theorem Clause.computableInPolyTime_impLits (enc : V ↪ List Bool) :
     ComputableInPolyTime (fun p : List (Literal V) × V => Clause.impLits p.1 p.2)
-      (encPair (encClause enc) enc) (encClause enc) := by
+      (encProd (encClause enc) enc) (encClause enc) := by
   fun_prop [Clause.impLits]
 
 /-- Construct an implication from positive hypotheses and a positive conclusion. -/
 @[fun_prop]
 theorem Clause.computableInPolyTime_imp (enc : V ↪ List Bool) :
     ComputableInPolyTime (fun p : List V × V => Clause.imp p.1 p.2)
-      (encPair (encList enc) enc) (encClause enc) := by
+      (encProd (encList enc) enc) (encClause enc) := by
   fun_prop [Clause.imp]
 
 /-- Relabelling a clause is polynomial-time whenever the renaming function is. -/
@@ -155,14 +155,14 @@ theorem Clause.computableInPolyTime_length {α : Type} {input : α ↪ List Bool
     {c : α → Clause V}
     (hc : ComputableInPolyTime c input (encClause encV)) :
     ComputableInPolyTime (fun a => (c a).length) input encUnary :=
-  (length_list (encPair encV encBool)).comp hc
+  (length_list (encProd encV encBool)).comp hc
 
 /-- The number of clauses in a polynomial-time formula, in unary, is polynomial-time. -/
 theorem CNF.computableInPolyTime_length {α : Type} {input : α ↪ List Bool}
     {φ : α → CNF V}
     (hφ : ComputableInPolyTime φ input (encCNFOver encV)) :
     ComputableInPolyTime (fun a => (φ a).length) input encUnary :=
-  (length_list (encList (encPair encV encBool))).comp hφ
+  (length_list (encList (encProd encV encBool))).comp hφ
 
 /-- The number of variable occurrences in a polynomial-time formula, in unary, is
 polynomial-time. -/
@@ -184,7 +184,7 @@ theorem CNF.computableInPolyTime_distinctVars [DecidableEq V] (enc : V ↪ List 
       (fun φ : CNF V => List.replicate φ.vars.length true) (encCNFOver enc) encBits :=
     (of_eq (f := fun n => List.replicate n true) (encIn := encUnary)
       (encOut := encBits) fun _ => rfl).comp ((length_list enc).comp hvars)
-  have hindex := snd (encCNFOver enc) (encPair enc encUnary)
+  have hindex := snd (encCNFOver enc) (encProd enc encUnary)
   have hfirst := idxOfWithInput (hvars.comp (fst _ _)) hindex.fst'
   have htest := bool_and'
     (bitsGetDWithInput (hrep.comp (fst _ _)) hindex.snd' false)
@@ -200,10 +200,10 @@ theorem CNF.computableInPolyTime_numVars [DecidableEq V] (enc : V ↪ List Bool)
   fun_prop
 
 /-- Encoding of a literal occurrence: unary clause and position indices with an encoded literal,
-the right-nested tuple `encPair encUnary (encPair encUnary (encPair enc encBool))` of its fields
+the right-nested tuple `encProd encUnary (encProd encUnary (encProd enc encBool))` of its fields
 (`encOccurrence_apply`). -/
 enc_structure encOccurrence (enc : V ↪ List Bool) : Occurrence V where
-  clause : encUnary, pos : encUnary, lit : (encPair enc encBool)
+  clause : encUnary, pos : encUnary, lit : (encProd enc encBool)
 
 /-- Enumerating the literal occurrences of a CNF formula is polynomial-time. -/
 @[fun_prop]
@@ -218,8 +218,8 @@ variable encoding before `fun_prop` certifies the assignment. -/
 @[fun_prop]
 theorem Literal.computableInPolyTime_eval {α : Type} {input : α ↪ List Bool}
     {σ : α → V → Bool} {l : α → Literal V}
-    (hl : ComputableInPolyTime l input (encPair encV encBool))
-    (hσ : ComputableInPolyTime (fun p : α × V => σ p.1 p.2) (encPair input encV) encBool) :
+    (hl : ComputableInPolyTime l input (encProd encV encBool))
+    (hσ : ComputableInPolyTime (fun p : α × V => σ p.1 p.2) (encProd input encV) encBool) :
     ComputableInPolyTime (fun a => Literal.eval (σ a) (l a)) input encBool := by
   fun_prop [Literal.eval]
 
@@ -229,7 +229,7 @@ in the input and the variable. -/
 theorem Clause.computableInPolyTime_eval {α : Type} {input : α ↪ List Bool}
     {σ : α → V → Bool} {c : α → Clause V}
     (hc : ComputableInPolyTime c input (encClause encV))
-    (hσ : ComputableInPolyTime (fun p : α × V => σ p.1 p.2) (encPair input encV) encBool) :
+    (hσ : ComputableInPolyTime (fun p : α × V => σ p.1 p.2) (encProd input encV) encBool) :
     ComputableInPolyTime (fun a => Clause.eval (σ a) (c a)) input encBool := by
   fun_prop [Clause.eval]
 
@@ -239,7 +239,7 @@ in the input and the variable. -/
 theorem CNF.computableInPolyTime_eval {α : Type} {input : α ↪ List Bool}
     {σ : α → V → Bool} {φ : α → CNF V}
     (hφ : ComputableInPolyTime φ input (encCNFOver encV))
-    (hσ : ComputableInPolyTime (fun p : α × V => σ p.1 p.2) (encPair input encV) encBool) :
+    (hσ : ComputableInPolyTime (fun p : α × V => σ p.1 p.2) (encProd input encV) encBool) :
     ComputableInPolyTime (fun a => CNF.eval (σ a) (φ a)) input encBool := by
   fun_prop [CNF.eval]
 
@@ -249,7 +249,7 @@ polynomial-time. -/
 theorem CNF.computableInPolyTime_eval_bitsAssignment [DecidableEq V] (enc : V ↪ List Bool) :
     ComputableInPolyTime
       (fun p : (CNF V × List V) × ℕ => p.1.1.eval (bitsAssignment p.1.2 p.2))
-      (encPair (encPair (encCNFOver enc) (encList enc)) encNat)
+      (encProd (encProd (encCNFOver enc) (encList enc)) encNat)
       encBool := by
   have e : (fun p : (CNF V × List V) × ℕ => p.1.1.eval (bitsAssignment p.1.2 p.2)) =
       fun p => p.1.1.eval fun v => p.2.bits.getD (p.1.2.idxOf v) false := by
@@ -263,7 +263,7 @@ theorem CNF.computableInPolyTime_eval_bitsAssignment [DecidableEq V] (enc : V �
 polynomial-time. -/
 theorem computableInPolyTime_countUnsat_mem [DecidableEq V] (enc : V ↪ List Bool) :
     ComputableInPolyTime (fun p : CNF V × List V => p.1.countUnsat fun v => decide (v ∈ p.2))
-      (encPair (encCNFOver enc) (encList enc)) encUnary := by
+      (encProd (encCNFOver enc) (encList enc)) encUnary := by
   fun_prop [CNF.countUnsat]
 
 /-- Construct the clause requiring at least one listed variable to hold. -/

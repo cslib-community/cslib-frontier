@@ -35,22 +35,22 @@ variable {α : Type} {enc : α ↪ List Bool} {a : ℕ}
 
 private theorem binaryIndexEvaluator_mem {β : Type} [Zero β] {out : β ↪ List Bool}
     {f : α × ℕ → β} {r : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encNat) out)
+    (hf : f ∈ CountingFunction a (encProd enc encNat) out)
     (hr : ComputableInPolyTime r enc encNat) :
     (fun x : α × List Bool => if Cslib.BitString.binaryValue x.2 < r x.1
       then f (x.1, Cslib.BitString.binaryValue x.2) else 0) ∈
-        CountingFunction a (encPair enc encBits) out := by
-  have hvalue := preprocess (input := encPair enc encBits) hf
+        CountingFunction a (encProd enc encBits) out := by
+  have hvalue := preprocess (input := encProd enc encBits) hf
     (g := fun x : α × List Bool => (x.1, Cslib.BitString.binaryValue x.2)) (by fun_prop)
   have hguard : ComputableInPolyTime
       (fun x : α × List Bool => decide (Cslib.BitString.binaryValue x.2 < r x.1))
-      (encPair enc encBits) encBool := by fun_prop
+      (encProd enc encBits) encBool := by fun_prop
   simpa only [decide_eq_true_eq] using
     ite (of_polyTime hguard) hvalue (of_polyTime (ComputableInPolyTime.const 0))
 
 /-- Summation below a polynomial-bit binary endpoint costs one function level. -/
 theorem sum_range (D : Decoder enc) {f : α × ℕ → ℕ} {r : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encNat) encNat)
+    (hf : f ∈ CountingFunction a (encProd enc encNat) encNat)
     (hr : ComputableInPolyTime r enc encNat) :
     (fun x => ∑ i ∈ Finset.range (r x), f (x, i)) ∈
       CountingFunction (a + 1) enc encNat := by
@@ -63,7 +63,7 @@ theorem sum_range (D : Decoder enc) {f : α × ℕ → ℕ} {r : α → ℕ}
 
 /-- Signed summation below a short binary endpoint has the same one-level cost. -/
 theorem sum_range_int (D : Decoder enc) {f : α × ℕ → ℤ} {r : α → ℕ}
-    (hf : f ∈ CountingFunction a (encPair enc encNat) encIntBin)
+    (hf : f ∈ CountingFunction a (encProd enc encNat) encIntBin)
     (hr : ComputableInPolyTime r enc encNat) :
     (fun x => ∑ i ∈ Finset.range (r x), f (x, i)) ∈
       CountingFunction (a + 1) enc encIntBin := by

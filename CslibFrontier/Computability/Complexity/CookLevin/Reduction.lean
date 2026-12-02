@@ -18,7 +18,7 @@ public import Mathlib.Logic.Equiv.Nat
 Let `A` be a problem in `NP`, verified by `V` with certificates of length `p` of the instance
 length, where `V` is computed by the machine `tm` in time `c * (n + 1) ^ d`. The reduction maps
 an instance `a` to the tableau of `tm` on inputs
-`encPair enc encBits (a, w) = delimit (enc a) ++ w`, for the unknown certificate `w` of length
+`encProd enc encBits (a, w) = delimit (enc a) ++ w`, for the unknown certificate `w` of length
 `p (enc a).length`, unrolled for exactly the number of steps `tm` is allowed on such inputs. Its
 variables are then renamed injectively to natural numbers.
 
@@ -135,19 +135,19 @@ theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial
     {V : α × List Bool → Bool} (hV : IsVerifier enc p V A) {tm : MultiTapeTM k Bool State}
     {c d : ℕ} (a : α)
     (hrun : ∀ w : List Bool, w.length = p.eval (enc a).length →
-      (tm.runFrom (tm.initCfg (encPair enc encBits (a, w)))
-          (c * ((encPair enc encBits (a, w)).length + 1) ^ d)).state = none ∧
-        (tm.runFrom (tm.initCfg (encPair enc encBits (a, w)))
-          (c * ((encPair enc encBits (a, w)).length + 1) ^ d)).output = [V (a, w)]) :
+      (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
+          (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).state = none ∧
+        (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
+          (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).output = [V (a, w)]) :
     reduce tm p c d enc a ∈ SAT ↔ a ∈ A := by
   rw [mem_SAT, reduce, parameters, CNF.satisfiable_relabel Var.index_injective,
     tableau_satisfiable_iff, hV a]
   refine exists_congr fun w => and_congr_right fun hw => ?_
-  have hlen : (encPair enc encBits (a, w)).length =
+  have hlen : (encProd enc encBits (a, w)).length =
       2 * (enc a).length + 1 + p.eval (enc a).length := by
-    rw [length_encPair, encBits_apply, hw]
+    rw [length_encProd, encBits_apply, hw]
   obtain ⟨hhalt, hout⟩ := hrun w hw
-  rw [hlen, encPair_apply, encBits_apply] at hhalt hout
+  rw [hlen, encProd_apply, encBits_apply] at hhalt hout
   rw [hhalt, hout]
   simp
 
@@ -156,8 +156,8 @@ theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial
 theorem reduce_mem_SAT_iff_of_computesTidily {enc : α ↪ List Bool} {A : Set α} {p : Polynomial ℕ}
     {V : α × List Bool → Bool} (hV : IsVerifier enc p V A) {tm : MultiTapeTM k Bool State}
     {c d : ℕ} {s : α × List Bool → ℕ}
-    (htm : tm.ComputesFunTidilyInTimeAndSpace (encPair enc encBits) encBool V
-      (fun x => c * ((encPair enc encBits x).length + 1) ^ d) s) (a : α) :
+    (htm : tm.ComputesFunTidilyInTimeAndSpace (encProd enc encBits) encBool V
+      (fun x => c * ((encProd enc encBits x).length + 1) ^ d) s) (a : α) :
     reduce tm p c d enc a ∈ SAT ↔ a ∈ A :=
   reduce_mem_SAT_iff hV a fun w _ => (htm (a, w)).runFrom_initCfg
 

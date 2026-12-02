@@ -67,14 +67,16 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- One round of the streaming count of the certificates that `V` accepts: test the current
 certificate, add the verdict to the accumulator and advance the binary counter. -/
 def acceptCountStep (V : α × List Bool → Bool) (s : α × List Bool × ℕ) : α × List Bool × ℕ :=
-  (s.1, increment s.2.1, s.2.2 + if V (s.1, s.2.1) then 1 else 0)
+  let ⟨a, w, acc⟩ := s
+  (a, increment w, acc + if V (a, w) then 1 else 0)
 
 /-- The number of certificates of length `t` that `V` accepts together with `a`, counted by running
 `acceptCountStep` over all `2 ^ t` values of a `t`-bit binary counter. It equals `acceptCount V a t`
 (`streamAcceptCount_eq_acceptCount`). The counter and accumulator are the additional storage
 used between calls to `V`. -/
 def streamAcceptCount (V : α × List Bool → Bool) (a : α) (t : ℕ) : ℕ :=
-  ((acceptCountStep V)^[2 ^ t] (a, List.replicate t false, 0)).2.2
+  let ⟨_, _, acc⟩ := (acceptCountStep V)^[2 ^ t] (a, List.replicate t false, 0)
+  acc
 
 private theorem iterate_acceptCountStep (V : α × List Bool → Bool) (a : α) (m j : ℕ) :
     (acceptCountStep V)^[j] (a, List.replicate m false, 0) =
@@ -115,7 +117,7 @@ theorem streamAcceptCount_eq_acceptCount (V : α × List Bool → Bool) (a : α)
 The binary counter reuses the verifier workspace; no polynomial bound on its time is needed.
 The result uses binary output, including when the certificate length is zero. -/
 theorem computableInPolySpace_acceptCount {V : α × List Bool → Bool} {r : α → ℕ}
-    (hV : Turing.MultiTapeTM.ComputableInPolySpace V (encPair enc encBits) encBool)
+    (hV : Turing.MultiTapeTM.ComputableInPolySpace V (encProd enc encBits) encBool)
     (hr : Turing.MultiTapeTM.ComputableInPolyTime r enc encUnary) :
     Turing.MultiTapeTM.ComputableInPolySpace (fun a => acceptCount V a (r a)) enc encNat := by
   classical
@@ -125,20 +127,20 @@ theorem computableInPolySpace_acceptCount {V : α × List Bool → Bool} {r : α
   let _ : Inhabited α := Classical.inhabited_of_nonempty hα
   have hinit : ComputableInPolyTime
       (fun a => (a, List.replicate (r a) false, 0)) enc
-      (encPair enc (encPair encBits encNat)) :=
+      (encProd enc (encProd encBits encNat)) :=
     ComputableInPolyTime.id'.prod
       (((ComputableInPolyTime.bitsReplicate false).comp hr).prod
         (ComputableInPolyTime.const 0))
   have hfirst : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.1)
-      (encPair enc (encPair encBits encNat)) enc := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) enc := .of_polyTime (by fun_prop)
   have hword : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.2.1)
-      (encPair enc (encPair encBits encNat)) encBits := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) encBits := .of_polyTime (by fun_prop)
   have hacc : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.2.2)
-      (encPair enc (encPair encBits encNat)) encNat := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) encNat := .of_polyTime (by fun_prop)
   have hinc := ComputableInPolySpace.of_polyTime ComputableInPolyTime.increment
   have hadd := ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_add
   have hstep : ComputableInPolySpace (acceptCountStep V)
-      (encPair enc (encPair encBits encNat)) (encPair enc (encPair encBits encNat)) := by
+      (encProd enc (encProd encBits encNat)) (encProd enc (encProd encBits encNat)) := by
     unfold acceptCountStep
     fun_prop
   refine ((ComputableInPolySpace.of_polyTime ((ComputableInPolyTime.snd _ _).snd')).comp
