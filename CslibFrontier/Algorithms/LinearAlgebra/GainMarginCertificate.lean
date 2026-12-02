@@ -150,18 +150,13 @@ private theorem gainDen_pos {ω : ℝ} (hQ : aeval (ω ^ 2) (ofCoeffList G.gainD
     0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) :=
   lt_of_le_of_ne (by rw [gainDen, ← normSq_aeval]; exact normSq_nonneg _) hQ.symm
 
-/-- The `ω²` of a positive `ω` of a band lies in the band of `u = ω²`. -/
-private theorem sq_mem {B : FreqBand} (hlo : 0 ≤ B.lo) {ω : ℝ} (hω : B.Mem ω) :
-    ω ^ 2 ∈ bandSet (B.lo * B.lo) B.sqHi :=
-  FreqBand.sq_mem_bandSet hlo hω
-
 /-- `Q (ω²) ≠ 0` at a positive `ω` of a band where `Q` without its factor `uᵏ` has no root. -/
 private theorem gainDen_ne_zero_of_strip {B : FreqBand} (hlo : 0 ≤ B.lo)
     (hQ : rootFreeOn (G.gainDen.dropWhile (· == 0)) (B.lo * B.lo) B.sqHi = true) {ω : ℝ}
     (h0 : 0 < ω) (hω : B.Mem ω) : aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
   refine aeval_ne_zero_of_dropWhile (by positivity) ?_
   rw [← eval_map_algebraMap]
-  exact eval_ne_zero_of_rootFreeOn hQ (sq_mem hlo hω)
+  exact eval_ne_zero_of_rootFreeOn hQ (FreqBand.sq_mem_bandSet hlo hω)
 
 /-- **Soundness of the check of one band**: at a phase crossover `ω > 0` of the band, the band is
 of the kind `gainBound` and `‖H‖² ≤ γ²`. -/
@@ -178,7 +173,7 @@ private theorem marginBandOk_sound {i : Fin p} {j : Fin m} {γsq : Option ℚ} {
     have hI' : aeval (ω ^ 2) (ofCoeffList (G.phaseParts i j).2) ≠ 0 := by
       refine aeval_ne_zero_of_dropWhile (by positivity) ?_
       rw [← eval_map_algebraMap]
-      exact eval_ne_zero_of_rootFreeOn hI (sq_mem hlo hω)
+      exact eval_ne_zero_of_rootFreeOn hI (FreqBand.sq_mem_bandSet hlo hω)
     rw [(G.re_im_transferFunction hc i j hQ').2] at him
     exact absurd him (div_ne_zero (mul_ne_zero h0.ne' hI') hQ')
   | rightHalf =>
@@ -187,7 +182,7 @@ private theorem marginBandOk_sound {i : Fin p} {j : Fin m} {γsq : Option ℚ} {
     have hQ' := G.gainDen_ne_zero_of_strip hlo hQ h0 hω
     have hR' : 0 ≤ aeval (ω ^ 2) (ofCoeffList (G.phaseParts i j).1) := by
       rw [← eval_map_algebraMap]
-      exact eval_nonneg_of_nonnegOn hR (sq_mem hlo hω)
+      exact eval_nonneg_of_nonnegOn hR (FreqBand.sq_mem_bandSet hlo hω)
     rw [(G.re_im_transferFunction hc i j hQ').1] at hre
     exact absurd hre (not_lt.2 (div_nonneg hR' (G.gainDen_pos hQ').le))
   | gainBound =>
