@@ -164,16 +164,16 @@ example : Nat.Coprime (2 * 3) 53 ∧ Nat.Coprime (2 * 2) 5 ∧
 /-- Polynomial-time certificate check in a `module` client. -/
 example : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : (ℕ × ℕ) × ℕ => fermatFactorLinear p.1.1 p.1.2 p.2)
-    (Turing.MultiTapeTM.encPair
-      (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat)
+    (Cslib.Encoding.encProd
+      (Cslib.Encoding.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat)
       Turing.MultiTapeTM.encNat)
-    (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat) :=
+    (Cslib.Encoding.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat) :=
   computableInPolyTime_fermatFactorLinear_prod
 
 /-- Compositional `@[fun_prop]` check for fixed `(a, b) = (3, 2)`. -/
 example : Turing.MultiTapeTM.ComputableInPolyTime (fun n => fermatFactorLinear 3 2 n)
     Turing.MultiTapeTM.encNat
-    (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat) := by
+    (Cslib.Encoding.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat) := by
   fun_prop
 
 end CslibFrontierTests.Crypto.FactoringLinearRelation

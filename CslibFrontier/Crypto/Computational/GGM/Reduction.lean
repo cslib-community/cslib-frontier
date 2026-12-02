@@ -123,7 +123,7 @@ theorem isPPTOn_levelTest {Caller : Type} {input : Caller ↪ List Bool}
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsPPTOn input encBool (fun a =>
       levelTest generator adversary (width a) (depth a) (count a) (challenge a)) := by
-  have htest : IsPPTOn (encPair input (encList encBits)) encBool
+  have htest : IsPPTOn (encProd input (encList encBits)) encBool
       (fun pair => sampleGame generator adversary (width pair.1) (depth pair.1) pair.2) :=
     isPPTOn_sampleGame hgenerator (by polytime) (by polytime) (by polytime) hadversary
   unfold levelTest
@@ -161,7 +161,7 @@ theorem isPPT_reduction {generator : List Bool → List Bool}
     (hadversary : IsOraclePPT encBool adversary) {count : ℕ → ℕ}
     (hcount : ComputableInPolyTime count encUnary encUnary) :
     IsPPT encBool (reduction generator adversary count) := by
-  have hlevel : IsPPTOn (encPair (encPair encUnary encBits) encUnary) encBool
+  have hlevel : IsPPTOn (encProd (encProd encUnary encBits) encUnary) encBool
       (fun pair => levelTest generator adversary pair.1.1 pair.2 (count pair.1.1) pair.1.2) :=
     isPPTOn_levelTest hgenerator (by polytime) (by polytime) (by polytime) (by polytime) hadversary
   unfold reduction

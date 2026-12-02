@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Market.HomogeneousFisher
 public import CslibFrontier.GameTheory.Market.Production
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -214,8 +215,9 @@ theorem unitCost_cobbDouglasUtility {a π : G → ℝ} (ha : ∀ g, 0 < a g) (ha
       simp only [cobbDouglasUtility_eq_prod, z]
       have h1 : ∏ g : G, ((a g / π g) * C) ^ (a g) =
           (∏ g : G, (a g / π g) ^ (a g)) * C := by
-        simp_rw [fun g => Real.mul_rpow (div_nonneg (ha g).le (hπ g).le) hC_pos.le,
-          prod_mul_distrib, ← Real.rpow_sum_of_pos hC_pos, ha_sum, Real.rpow_one]
+        simp_rw [mul_comm _ C]
+        exact Real.prod_mul_rpow_of_sum_eq_one_of_pos ha_sum hC_pos fun g _ =>
+          div_nonneg (ha g).le (hπ g).le
       rw [h1, ← prod_mul_distrib]
       exact prod_eq_one fun g _ => by
         rw [← Real.mul_rpow (div_nonneg (ha g).le (hπ g).le) (div_nonneg (hπ g).le (ha g).le)]
@@ -748,12 +750,12 @@ theorem isEquilibrium_of_isSystemGFeasible [DecidableEq G]
     refine sum_congr rfl fun g _ => ?_
     rw [← sum_filter]
   have hsum_end : ∑ g : G, p g * M.totalEndowment g = ∑ i : I, expenditure p (M.endowment i) := by
-    simp only [totalEndowment, expenditure_eq_sum, mul_sum]
-    exact sum_comm
+    rw [← expenditure_eq_sum, ← expenditure_sum]
+    rfl
   have hsum_dem : ∑ g : G, p g * ((∑ k : K, z (Sum.inl k) g) + ∑ i : I, z (Sum.inr i) g) =
       (∑ k : K, expenditure p (z (Sum.inl k))) + ∑ i : I, expenditure p (z (Sum.inr i)) := by
-    simp only [mul_add, sum_add_distrib, expenditure_eq_sum, mul_sum]
-    congr 1 <;> exact sum_comm
+    rw [← expenditure_sum, ← expenditure_sum, ← expenditure_add, expenditure_eq_sum]
+    rfl
   -- Sum of nonnegative slacks from `(6.10)`, `(6.11)+(6.12)`, `(6.13)`, and `(6.14)` vanishes.
   have hslack_sum :
       (∑ i : I, (π (Sum.inr i) * x i - expenditure p (M.endowment i))) +

@@ -52,15 +52,15 @@ open scoped NNReal
 noncomputable def echo : IndexedSignatureScheme where
   capacity _ := 2
   keyGen _ := pure ([], [])
-  sign _ u msg := pure (encPair encUnary encBits (u, msg))
-  verify _ u msg sig := sig == encPair encUnary encBits (u, msg)
+  sign _ u msg := pure (encProd encUnary encBits (u, msg))
+  verify _ u msg sig := sig == encProd encUnary encBits (u, msg)
   capacity_polyTime := ComputableInPolyTime.const 2
   keyGen_ppt := (ComputableInPolyTime.const ([], [])).isPPTOn
   sign_ppt := by
-    exact (ComputableInPolyTime.snd encBits (encPair encUnary encBits)).encoding_comp.isPPTOn
+    exact (ComputableInPolyTime.snd encBits (encProd encUnary encBits)).encoding_comp.isPPTOn
   verify_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encBits encIndexedSignedMessage)
+      (encIn := encProd encBits encIndexedSignedMessage)
     exact hp.snd'.snd'.snd'.beq (hp.snd'.fst'.prod hp.snd'.snd'.fst').encoding_comp
   verify_sign _ _ _ _ _ _ sig hsig := by
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
@@ -70,7 +70,7 @@ noncomputable def echo : IndexedSignatureScheme where
 noncomputable def echoSeeded : echo.Seeded where
   keyGenWith _ _ := ([], [])
   keyGenBudget _ := 0
-  signWith _ u msg _ := encPair encUnary encBits (u, msg)
+  signWith _ u msg _ := encProd encUnary encBits (u, msg)
   signBudget _ _ _ := 0
   keyGenWith_polyTime := ComputableInPolyTime.const ([], [])
   keyGenBudget_polyTime := ComputableInPolyTime.const 0
@@ -90,7 +90,7 @@ def zeroCoins (_ _ : List Bool) (L : ℕ) : List Bool := List.replicate L false
 
 theorem computableInPolyTime_zeroCoins :
     ComputableInPolyTime (fun ((k, inp, L) : List Bool × List Bool × ℕ) => zeroCoins k inp L)
-      (encPair encBits (encPair encBits encUnary)) encBits := by
+      (encProd encBits (encProd encBits encUnary)) encBits := by
   unfold zeroCoins
   polytime
 
@@ -101,8 +101,8 @@ noncomputable abbrev echoTree : SignatureScheme :=
 
 /-! ### 1. Off-domain signing guard (`msg.length = n`) -/
 
-def sk2 : List Bool := encPair encUnary encBits (2, [true, false])
-def pk2 : List Bool := encPair encUnary encBits (2, [])
+def sk2 : List Bool := encProd encUnary encBits (2, [true, false])
+def pk2 : List Bool := encProd encUnary encBits (2, [])
 
 -- Short (`1 ≠ 2`) and long (`3 ≠ 2`) messages are refused with `pure []` without certifying nodes.
 example : echoTree.sign sk2 [true] = pure [] := by
@@ -256,16 +256,16 @@ example :
 /-- A `0`-query tree forger against `echo` at depth `1`: forges on `0^n` at leaf `[false]`. -/
 def zeroQueryEchoForger : Forger := fun n _ =>
   let msg := List.replicate n false
-  pure (msg, encodeSignature [false] [] (encPair encUnary encBits (0, msg)))
+  pure (msg, encodeSignature [false] [] (encProd encUnary encBits (0, msg)))
 
 theorem isOraclePPT_zeroQueryEchoForger :
-    IsOraclePPT (encPair encBits encBits) zeroQueryEchoForger := by
+    IsOraclePPT (encProd encBits encBits) zeroQueryEchoForger := by
   refine IsOraclePPTOn.isOraclePPT ?_
   have hn := ComputableInPolyTime.fst encUnary encBits
   have hmsg := (ComputableInPolyTime.bitsReplicate false).comp hn
   have hlast := ((ComputableInPolyTime.const (encOut := encUnary) 0).prod hmsg).encoding_comp
   have hcerts := ComputableInPolyTime.const
-    (encIn := encPair encUnary encBits) (encOut := encList (encPair encBits encBits))
+    (encIn := encProd encUnary encBits) (encOut := encList (encProd encBits encBits))
     ([] : List (List Bool × List Bool))
   have hsig := ((ComputableInPolyTime.const (encOut := encBits) [false]).prod
     (hcerts.prod hlast)).encoding_comp
@@ -293,7 +293,7 @@ example (n : ℕ) :
     intro keys hkeys u hu msg hmsg σ hσ
     simp only [echo, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hσ
     subst hσ
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
     rcases hmsg with hlen | ⟨keys', hk', rfl⟩
     · omega
     · simp only [echo, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk'
@@ -348,17 +348,17 @@ example : padRequest 8 (keyInput [true]) ≠ padRequest 8 (signInput [true] 0) :
 -- on `echo` that bounds the signature of `[true, false]` at `n = 2`, index `1`.
 example : ∃ cap : ℕ → ℕ,
     ComputableInPolyTime cap encUnary encUnary ∧
-    (encPair encUnary encBits (1, [true, false])).length ≤ cap 2 := by
+    (encProd encUnary encBits (1, [true, false])).length ≤ cap 2 := by
   obtain ⟨cap, hpoly, hbound⟩ := exists_sigCap_polyTime echo
   have hk : (([], []) : List Bool × List Bool) ∈ (ProbComp.eval (echo.keyGen 2)).support := by
     simp [echo]
-  have hs : encPair encUnary encBits (1, [true, false]) ∈
+  have hs : encProd encUnary encBits (1, [true, false]) ∈
       (ProbComp.eval (echo.sign [] 1 [true, false])).support := by
     simp [echo]
   exact ⟨cap, hpoly, hbound 2 ([], []) hk 1 (by decide) [true, false] (Or.inl rfl) _ hs⟩
 
 -- Strict oracle-PPT preservation of `indexedForger` on the concrete `zeroQueryEchoForger`.
-example : IsOraclePPT (encPair encUnary (encPair encBits encBits))
+example : IsOraclePPT (encProd encUnary (encProd encBits encBits))
     (indexedForger echo (fun _ => 1) (fun _ => 0) (fun m => m + 5) zeroQueryEchoForger) :=
   isOraclePPT_indexedForger echo (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
     (by polytime) isOraclePPT_zeroQueryEchoForger

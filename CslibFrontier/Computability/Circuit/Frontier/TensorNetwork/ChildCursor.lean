@@ -344,12 +344,12 @@ abbrev StepInput : Type := ((ℕ × ℕ × ℕ) × (List ℕ × ℕ × ℕ)) × 
 
 /-- The encoding of a state. -/
 @[expose] def encState : State ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair (encList encNat) encUnary))
+  encProd encUnary (encProd encUnary (encProd (encList encNat) encUnary))
 
 /-- The encoding of `StepInput`. -/
 @[expose] def encStepInput : StepInput ↪ List Bool :=
-  encPair (encPair (encPair encUnary (encPair encUnary encUnary))
-    (encPair (encList encNat) (encPair encNat encUnary))) encState
+  encProd (encProd (encProd encUnary (encProd encUnary encUnary))
+    (encProd (encList encNat) (encProd encNat encUnary))) encState
 
 /-- **The cursor step is polynomial-time**: the children are enumerated with polynomial delay. -/
 theorem computableInPolyTime_cursorStep :
@@ -391,7 +391,7 @@ theorem computableInPolyTime_cursorStep :
         some ((x.2.1 + 1, 0, List.replicate x.1.2.2.2 0, 0) : State)
       else none) e (encOption encState) := by fun_prop
   have hbody : ComputableInPolyTime (fun p : StepInput × List ℕ =>
-      some ((p.1.2.1, p.1.2.2.1, p.2, 0) : State)) (encPair e (encList encNat))
+      some ((p.1.2.1, p.1.2.2.1, p.2, 0) : State)) (encProd e (encList encNat))
       (encOption encState) := by fun_prop
   have helim := ComputableInPolyTime.optionElimWithInput
     (body := fun x β => some ((x.2.1, x.2.2.1, β, 0) : State)) hbudget hfallback hbody

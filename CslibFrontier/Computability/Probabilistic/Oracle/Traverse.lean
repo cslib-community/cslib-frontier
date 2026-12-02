@@ -61,12 +61,12 @@ theorem IsOraclePPTOn.mapM_with_of_bounded_output {item : Item ↪ List Bool}
     {output : Result ↪ List Bool} (fallback : Item) {list : α → List Item}
     {program : α → Item → WordOracleComp Operation Result} {bound : α → ℕ}
     (hlist : ComputableInPolyTime list input (encList item))
-    (hprogram : IsOraclePPTOn (encPair input item) output (Function.uncurry program))
+    (hprogram : IsOraclePPTOn (encProd input item) output (Function.uncurry program))
     (hbound : ComputableInPolyTime bound input encUnary)
     (houtput : ∀ a x r, r ∈ OracleComp.support (program a x) → (output r).length ≤ bound a) :
     IsOraclePPTOn input (encList output) (fun a => (list a).mapM (program a)) := by
-  let stateEncoding := encPair (encList item) (encList output)
-  have hstep : IsOraclePPTOn (encPair input stateEncoding) stateEncoding
+  let stateEncoding := encProd (encList item) (encList output)
+  have hstep : IsOraclePPTOn (encProd input stateEncoding) stateEncoding
       (fun p : α × List Item × List Result => mapMStep fallback (program p.1) p.2) :=
     (hprogram.preprocess <| (ComputableInPolyTime.fst _ _).prod <|
       (ComputableInPolyTime.headD fallback).comp <|
@@ -87,7 +87,7 @@ theorem IsOraclePPTOn.mapM_with_of_bounded_output {item : Item ↪ List Bool}
     have htailLen : (encList item state.1.tail).length ≤ (encList item state.1).length :=
       ((List.tail_sublist state.1).flatMap (delimit ∘ item)).length_le
     have hlen := houtput a (state.1.headD fallback) result hresult
-    simp only [stateEncoding, length_encPair, encList_append, encList_cons, encList_nil,
+    simp only [stateEncoding, length_encProd, encList_append, encList_cons, encList_nil,
       List.append_nil, List.length_append, length_delimit]
     omega
   simpa only [iterate_mapMStep, List.nil_append, id_map'] using

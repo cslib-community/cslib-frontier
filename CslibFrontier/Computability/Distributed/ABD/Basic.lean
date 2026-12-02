@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Distributed.AsyncNet
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Data.Finset.Card
-import Mathlib.Data.Multiset.Filter
 
 /-!
 # Asynchronous crash-fault message passing and linearizable atomic register specification
@@ -58,7 +58,6 @@ concrete protocol traces.
 
 ## Main definitions
 
-* `Cslib.Distributed.ABD.Envelope`: point-to-point message envelope carrying `src`, `dest`, `body`.
 * `Cslib.Distributed.ABD.OpKind`, `Cslib.Distributed.ABD.OpResp`,
   `Cslib.Distributed.ABD.OpStatus`, `Cslib.Distributed.ABD.OpRecord`: client register invocations,
   responses, and recorded history entries.
@@ -111,49 +110,6 @@ public section
 namespace Cslib.Distributed.ABD
 
 open Cslib Cslib.ωSequence
-
-/-! ### Envelopes and broadcast helper -/
-
-/-- A point-to-point message envelope in transit from `src` to `dest` carrying payload `body`. -/
-@[ext]
-structure Envelope (P M : Type*) where
-  /-- Sender process identity. -/
-  src : P
-  /-- Destination process identity. -/
-  dest : P
-  /-- Message payload. -/
-  body : M
-  deriving @[expose] DecidableEq
-
-/-- Tag a `(dest, body)` pair emitted by `src` as an `Envelope`. -/
-@[expose] def tagSender {P M : Type*} (src : P) : P × M → Envelope P M
-  | (dest, body) => ⟨src, dest, body⟩
-
-@[simp]
-theorem tagSender_src {P M : Type*} (src : P) (pm : P × M) :
-    (tagSender src pm).src = src := rfl
-
-@[simp]
-theorem tagSender_dest {P M : Type*} (src : P) (pm : P × M) :
-    (tagSender src pm).dest = pm.1 := rfl
-
-@[simp]
-theorem tagSender_body {P M : Type*} (src : P) (pm : P × M) :
-    (tagSender src pm).body = pm.2 := rfl
-
-/-- Broadcast payload `m` to every process `q : P` (including the sender itself). -/
-@[expose] def broadcastAll (P : Type*) {M : Type*} [Fintype P] (m : M) : Multiset (P × M) :=
-  Finset.univ.val.map fun q => (q, m)
-
-@[simp]
-theorem card_broadcastAll {P M : Type*} [Fintype P] (m : M) :
-    (broadcastAll P m).card = Fintype.card P := by
-  simp [broadcastAll]
-
-/-- Broadcasting `m` from `src` sends an envelope `⟨src, q, m⟩` to every recipient `q : P`. -/
-theorem mem_broadcastAll_tag {P M : Type*} [Fintype P] (src q : P) (m : M) :
-    ⟨src, q, m⟩ ∈ (broadcastAll P m).map (tagSender src) :=
-  Multiset.mem_map.mpr ⟨(q, m), Multiset.mem_map.mpr ⟨q, Finset.mem_univ q, rfl⟩, rfl⟩
 
 /-! ### Client operations, execution histories, and linearizability -/
 
@@ -900,28 +856,6 @@ theorem tr_notDelivered_mem {s s' : State P S M V} {a : Action P M V}
       (Or.inl ((Multiset.mem_erase_of_ne fun h => ha (congrArg Action.deliver h.symm)).mpr he))
   | stutter => exact htr ▸ he
 
-private lemma mTr_notDelivered_mem {s t : State P S M V} {xl : List (Action P M V)}
-    {e : Envelope P M} (h : π.lts.MTr s xl t) (he : e ∈ s.msgs)
-    (hnot : .deliver e ∉ xl) : e ∈ t.msgs := by
-  induction h with
-  | refl => exact he
-  | stepL htr _ ih =>
-    exact ih (π.tr_notDelivered_mem he (fun hx => hnot (by simp [hx])) htr)
-      fun hx => hnot (List.mem_cons_of_mem _ hx)
-
-private lemma omega_notDelivered_mem {ss : ωSequence (State P S M V)}
-    {xs : ωSequence (Action P M V)} (hexec : π.lts.OmegaExecution ss xs)
-    {k : ℕ} {e : Envelope P M} (he : e ∈ (ss k).msgs)
-    (hnot : ∀ j, k ≤ j → xs j ≠ .deliver e) :
-    ∀ j, k ≤ j → e ∈ (ss j).msgs := by
-  intro j hkj
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hkj
-  induction d with
-  | zero => simpa using he
-  | succ d ih =>
-    exact π.tr_notDelivered_mem (ih (Nat.le_add_right k d))
-      (hnot (k + d) (Nat.le_add_right k d)) (hexec (k + d))
-
 /-! ### Fairness, admissible executions, and round-robin scheduler -/
 
 omit [DecidableEq P] [DecidableEq M] in
@@ -950,114 +884,32 @@ deliver to destinations outside `F`. -/
   | .deliver e => e.dest ∉ F
   | .stutter => True
 
-private def drainList (s : State P S M V) :
-    List (Envelope P M) → List (Action P M V) × State P S M V
-  | [] => ([], s)
-  | e :: es =>
-    let r := drainList (π.doDeliver e s) es
-    (.deliver e :: r.1, r.2)
-
-private lemma drainList_spec {F : Finset P} (s : State P S M V) (es : List (Envelope P M))
-    (hle : Multiset.ofList es ≤ s.msgs) (hdest : ∀ e ∈ es, e.dest ∉ F) :
-    π.lts.MTr s (π.drainList s es).1 (π.drainList s es).2 ∧
-    (π.drainList s es).1 = es.map Action.deliver := by
-  induction es generalizing s with
-  | nil => exact ⟨LTS.MTr.refl, rfl⟩
-  | cons e es ih =>
-    have hcons : e ::ₘ Multiset.ofList es ≤ s.msgs := by simpa using hle
-    have hle' : Multiset.ofList es ≤ (π.doDeliver e s).msgs :=
-      le_trans (by simpa using Multiset.erase_le_erase e hcons) (Multiset.le_add_right _ _)
-    obtain ⟨hmtr, hmap⟩ := ih (π.doDeliver e s) hle' fun x hx =>
-      hdest x (List.mem_cons_of_mem e hx)
-    exact ⟨.stepL ⟨Multiset.mem_of_le hle (by simp), rfl⟩ hmtr,
-      by simp only [drainList, hmap, List.map_cons]⟩
-
-private noncomputable def drainPhase (F : Finset P) (s : State P S M V) :
-    List (Action P M V) × State P S M V :=
-  let pending := s.msgs.filter (fun e => e.dest ∉ F)
-  if pending = 0 then ([.stutter], s) else π.drainList s pending.toList
-
-private lemma drainPhase_spec (F : Finset P) (s : State P S M V) :
-    let res := π.drainPhase F s
-    π.lts.MTr s res.1 res.2 ∧ 0 < res.1.length ∧
-    (∀ a ∈ res.1, IsDrainAction F a) ∧
-    (∀ e ∈ s.msgs, e.dest ∉ F → .deliver e ∈ res.1) := by
-  dsimp only [drainPhase]
-  set pending := s.msgs.filter (fun e => e.dest ∉ F)
-  by_cases h0 : pending = 0
-  · simp only [h0, ↓reduceIte, List.length_singleton, zero_lt_one, true_and,
-      List.mem_singleton, forall_eq]
-    exact ⟨LTS.MTr.single π.lts (show π.lts.Tr s Action.stutter s from rfl), trivial,
-      fun e he hdest => absurd (show e ∈ pending from Multiset.mem_filter.mpr ⟨he, hdest⟩)
-        (by simp [h0])⟩
-  · simp only [h0, ↓reduceIte]
-    have hdest : ∀ e ∈ pending.toList, e.dest ∉ F := fun e he =>
-      (Multiset.mem_filter.mp (Multiset.mem_toList.mp he)).2
-    obtain ⟨hmtr, hmap⟩ := π.drainList_spec s pending.toList
-      (by simpa only [Multiset.coe_toList] using Multiset.filter_le _ _) hdest
-    obtain ⟨e, he⟩ := Multiset.exists_mem_of_ne_zero h0
-    refine ⟨hmtr, ?_, ?_, fun d hd hed => ?_⟩
-    · simpa only [hmap, List.length_map] using List.length_pos_of_mem (Multiset.mem_toList.mpr he)
-    · simpa only [hmap, List.forall_mem_map, IsDrainAction] using hdest
-    · simp only [hmap, List.mem_map]
-      exact ⟨d, Multiset.mem_toList.mpr (Multiset.mem_filter.mpr ⟨hd, hed⟩), rfl⟩
-
-private noncomputable def drainSeq (F : Finset P) (s₀ : State P S M V) :
-    ℕ → List (Action P M V) × State P S M V
-  | 0 => ([], s₀)
-  | k + 1 => π.drainPhase F (drainSeq F s₀ k).2
-
 /-- Every state `s₀` extends to a fair infinite execution in which no new client operations are
 invoked and no envelopes addressed to `F` are delivered (`IsDrainAction F`). -/
 theorem exists_fair_omegaExecution (F : Finset P) (s₀ : State P S M V) :
     ∃ ss xs, ss 0 = s₀ ∧ π.lts.OmegaExecution ss xs ∧ Fair F ss xs ∧
-      ∀ k, IsDrainAction F (xs k) := by
-  let ts : ωSequence (State P S M V) := ωSequence.mk fun k => (π.drainSeq F s₀ k).2
-  let xls : ωSequence (List (Action P M V)) := (ωSequence.mk fun k => (π.drainSeq F s₀ k).1).tail
-  have hseg (k : ℕ) := π.drainPhase_spec F (ts k)
-  have hpos : ∀ k, 0 < (xls k).length := fun k => (hseg k).2.1
-  have : Inhabited (Action P M V) := ⟨.stutter⟩
-  obtain ⟨ss, hexec, hts⟩ := LTS.OmegaExecution.flatten_mTr (fun k => (hseg k).1) hpos
-  refine ⟨ss, xls.flatten, ?_, hexec, ?_, ?_⟩
-  · simpa [cumLen_zero, ts, drainSeq] using hts 0
-  · intro e hdest k he
-    by_contra! hnot
-    have hk_le : k ≤ xls.cumLen k := (cumLen_strictMono hpos).id_le k
-    have hmem_cum : e ∈ (ts k).msgs :=
-      hts k ▸ π.omega_notDelivered_mem hexec he hnot (xls.cumLen k) hk_le
-    obtain ⟨i, hi, heq⟩ := List.getElem_of_mem ((hseg k).2.2.2 e hmem_cum hdest)
-    exact hnot (xls.cumLen k + i) (hk_le.trans (Nat.le_add_right _ _))
-      ((flatten_get_add xls hi hpos).trans heq)
-  · rw [forall_flatten_iff hpos]
-    exact fun k => List.forall_iff_forall_mem.mpr (hseg k).2.2.1
+      ∀ k, IsDrainAction F (xs k) :=
+  exists_fair_omegaExecution_of_multisetDrain
+    (lts := π.lts) (msgs := State.msgs) (P := fun e => e.dest ∉ F)
+    Action.deliver π.doDeliver .stutter (IsDrainAction F) s₀
+    (fun _ _ he _ => ⟨he, rfl⟩)
+    (fun _ _ => Multiset.le_add_right _ _)
+    (fun _ => rfl)
+    (fun htr he ha => π.tr_notDelivered_mem he ha htr)
+    (fun _ h => h) trivial
 
 /-- Every reachable state occurs in an `AdmissibleRun F` whose suffix from step `k` onward
 performs only `IsDrainAction F` steps. -/
 theorem Reachable.exists_admissibleRun [Fintype P] {π : Protocol P S M V}
     (F : Finset P) {s : State P S M V} (hr : π.Reachable s) :
     ∃ ss xs k, π.AdmissibleRun F ss xs ∧ ss k = s ∧
-      ∀ j, k ≤ j → IsDrainAction F (xs j) := by
-  obtain ⟨xl, hxl⟩ := hr
-  obtain ⟨ss', xs', h0, hexec, hfair, hdrain⟩ := π.exists_fair_omegaExecution F s
-  obtain ⟨ss, hω, hstart, hat, hdrop⟩ := hexec.append hxl h0
-  refine ⟨ss, xl ++ω xs', xl.length, ⟨hstart, hω, ?_⟩, hat, fun j hle => ?_⟩
-  · intro e hdest k he
-    by_cases hkl : k ≤ xl.length
-    · by_cases hdel : .deliver e ∈ (xl ++ω xs').extract k xl.length
-      · obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hdel
-        have hi' : i < xl.length - k := by simpa [ωSequence.length_extract] using hi
-        exact ⟨k + i, Nat.le_add_right k i, ((xl ++ω xs').get_extract hi').symm.trans hget⟩
-      · have he_end : e ∈ (ss' 0).msgs := by
-          simpa only [← hdrop, get_drop, add_zero] using
-            π.mTr_notDelivered_mem (hω.extract_mTr hkl) he hdel
-        obtain ⟨j, hj0, hj⟩ := hfair e hdest 0 he_end
-        exact ⟨xl.length + j, hkl.trans (Nat.le_add_right _ _),
-          (get_append_right j xl xs').trans hj⟩
-    · obtain ⟨j, hj0, hj⟩ := hfair e hdest (k - xl.length)
-        (by simpa [← hdrop, get_drop, Nat.add_sub_cancel' (Nat.le_of_not_le hkl)] using he)
-      exact ⟨xl.length + j, by omega, (get_append_right j xl xs').trans hj⟩
-  · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
-    simpa [get_append_right] using hdrain d
+      ∀ j, k ≤ j → IsDrainAction F (xs j) :=
+  let ⟨_, hxl⟩ := hr
+  let ⟨_, _, h0, hexec, hfair, hdrain⟩ := π.exists_fair_omegaExecution F s
+  exists_fair_append (P := fun e : Envelope P M => e.dest ∉ F)
+    (Ready := fun e (st : State P S M V) => e ∈ st.msgs)
+    (Serves := fun e (a : Action P M V) => a = .deliver e) hxl h0 hexec hfair hdrain
+    fun htr he ha => π.tr_notDelivered_mem he ha htr
 
 /-! ### Wait-free linearizable atomic register specification -/
 

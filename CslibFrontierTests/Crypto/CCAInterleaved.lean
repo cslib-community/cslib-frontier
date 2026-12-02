@@ -52,7 +52,7 @@ theorem wordINDCCA2Interleaved_lenEncrypt :
     (by
       have h : ComputableInPolyTime
           (fun p : ℕ × List Bool × List Bool => List.replicate p.2.2.length false)
-          (encPair encUnary (encPair encBits encBits)) encBits := by polytime
+          (encProd encUnary (encProd encBits encBits)) encBits := by polytime
       exact h.isPPTOn)
     (ComputableInPolyTime.const none)
 

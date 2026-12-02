@@ -111,7 +111,7 @@ variable {L : Language.{u, v}} [L.IsRelational]
 /-- Interpret a stack of relation tables at the arities of a scoped context. -/
 @[expose] def relations (Γ : List ℕ) (n : ℕ) (tables : List (List Bool)) :
     Operator.RelEnv Γ (Fin n) :=
-  fun {k} r => tableRelation n k (tables.getD (relIndex r) [])
+  ⟨fun {k} r => tableRelation n k (tables.getD (relIndex r) [])⟩
 
 /-- An empty table denotes the empty relation, including nullary relations. -/
 @[simp] theorem tableRelation_nil (n k : ℕ) : tableRelation n k [] = ∅ := by
@@ -120,12 +120,13 @@ variable {L : Language.{u, v}} [L.IsRelational]
 
 /-- Extending the table stack agrees with the typed relation binder. -/
 theorem relations_cons (Γ : List ℕ) (n k : ℕ) (table : List Bool) (tables : List (List Bool)) :
-    @relations (k :: Γ) n (table :: tables) =
-      @Operator.RelEnv.cons Γ (Fin n) k (tableRelation n k table) (@relations Γ n tables) := by
-  funext l r
+    relations (k :: Γ) n (table :: tables) =
+      (ScopedEnv.cons (tableRelation n k table) (relations Γ n tables) :
+        Operator.RelEnv (k :: Γ) (Fin n)) := by
+  ext l r
   cases r with
   | here => rfl
-  | there r => simp [relations, relIndex, Operator.RelEnv.cons]
+  | there r => simp [relations, relIndex]
 
 /-- A tabulation always has exactly one bit per tuple, including for arity zero. -/
 @[simp] theorem length_tableOf (n k : ℕ) (f : (Fin k → ℕ) → Bool) :

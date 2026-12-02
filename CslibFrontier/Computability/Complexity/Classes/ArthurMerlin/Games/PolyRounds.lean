@@ -83,7 +83,7 @@ length `n` is `π n`. -/
   {A | ∃ (g : ℕ → GameShape) (V : α × List Bool → Bool),
     (∀ n, (g n).map Prod.fst = π n) ∧
       ComputableInPolyTime g encUnary encGameShape ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAMPolyGameVerifier enc g V A}
 
 /-- `AM[k(n)]` for input-length-dependent alternating move count `k : ℕ → ℕ`, Arthur first. -/

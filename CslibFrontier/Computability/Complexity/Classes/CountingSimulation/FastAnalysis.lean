@@ -169,7 +169,7 @@ private theorem activeBounds_onSchedule_root {P D C : ℕ} {G : ℕ × ExplicitT
 /-- The number of edges of an explicit network is below the length of an encoded input. -/
 theorem numEdges_lt_length_encInput (P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ) :
     G.2.numEdges < (FastContraction.encInput (P, G)).length := by
-  simp only [FastContraction.encInput, length_encPair, ExplicitTensorNetwork.encExplicitNetwork,
+  simp only [FastContraction.encInput, length_encProd, ExplicitTensorNetwork.encExplicitNetwork,
     encOfEquiv, Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
   enc_len [DescribedNetwork.equivProd, Equiv.coe_fn_mk]
 
@@ -186,7 +186,7 @@ such that on every guarded input admissible at size `s ≥ 2` with constant `C` 
       (encCall (encList encNat) x).length ≤ c * ((FastContraction.encInput (P, G)).length + 1) ^ d ∧
       (∀ a, (reachInv tableEntry nativeMk
           (root (ExplicitTensorNetwork.capPrecision (P, G)))).frame x a →
-        (encPair (encCall (encList encNat)) encFrame (x, a)).length ≤
+        (encProd (encCall (encList encNat)) encFrame (x, a)).length ≤
           c * ((FastContraction.encInput (P, G)).length + 1) ^ d) ∧
       (encValue (x.depth, value tableEntry nativeMk x)).length ≤
         c * ((FastContraction.encInput (P, G)).length + 1) ^ d
@@ -299,19 +299,19 @@ theorem length_vertices_le (G : ExplicitTensorNetwork ℕ) :
         (ExplicitTensorNetwork.encExplicitNetwork G).length := by
   have hl : (ExplicitTensorNetwork.encExplicitNetwork G).length = 2 * G.numEdges + 1 +
       (G.vertices.map fun v =>
-        2 * (encPair (encList encNat) (encList encNat) v).length + 1).sum := by
+        2 * (encProd (encList encNat) (encList encNat) v).length + 1).sum := by
     simp only [ExplicitTensorNetwork.encExplicitNetwork, encOfEquiv, Function.Embedding.trans_apply,
-      Equiv.coe_toEmbedding, DescribedNetwork.equivProd, Equiv.coe_fn_mk, length_encPair,
+      Equiv.coe_toEmbedding, DescribedNetwork.equivProd, Equiv.coe_fn_mk, length_encProd,
       encUnary_apply, List.length_replicate, length_encList]
   refine ⟨?_, fun v hv => ?_⟩
   · have := List.length_le_sum_of_one_le (G.vertices.map fun v =>
-      2 * (encPair (encList encNat) (encList encNat) v).length + 1)
+      2 * (encProd (encList encNat) (encList encNat) v).length + 1)
       (List.forall_mem_map.mpr fun _ _ => Nat.succ_pos _)
     rw [List.length_map] at this
     omega
   · have := List.le_sum_of_mem (List.mem_map_of_mem (f := fun v =>
-      2 * (encPair (encList encNat) (encList encNat) v).length + 1) hv)
-    have h2 := length_encPair (enc₁ := encList encNat) (enc₂ := encList encNat) v
+      2 * (encProd (encList encNat) (encList encNat) v).length + 1) hv)
+    have h2 := length_encProd (enc₁ := encList encNat) (enc₂ := encList encNat) v
     omega
 
 /-- **Polynomial sizes along the recursion**: `FastSizes` holds. For all `C` and `D` there are

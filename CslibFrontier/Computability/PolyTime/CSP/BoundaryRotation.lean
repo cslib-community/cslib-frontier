@@ -54,17 +54,17 @@ private theorem boundary_index_maps_polyTime {α : Type} {input : α ↪ List Bo
     (hn : ComputableInPolyTime n input encNat) :
     ComputableInPolyTime (fun p : α × ℕ =>
       boundaryIndexMap (m p.1) (n p.1) (fun j => (j + 1) % n p.1) p.2)
-      (encPair input encNat) encNat ∧
+      (encProd input encNat) encNat ∧
     ComputableInPolyTime (fun p : α × ℕ =>
       boundaryIndexMap (m p.1) (n p.1) (fun j => (j + n p.1 - 1) % n p.1) p.2)
-      (encPair input encNat) encNat := by
-  have hM : ComputableInPolyTime (fun p : α × ℕ => m p.1) (encPair input encNat) encNat :=
+      (encProd input encNat) encNat := by
+  have hM : ComputableInPolyTime (fun p : α × ℕ => m p.1) (encProd input encNat) encNat :=
     hm.comp (.fst input encNat)
-  have hN : ComputableInPolyTime (fun p : α × ℕ => n p.1) (encPair input encNat) encNat :=
+  have hN : ComputableInPolyTime (fun p : α × ℕ => n p.1) (encProd input encNat) encNat :=
     hn.comp (.fst input encNat)
   have hi := ComputableInPolyTime.snd input encNat
-  have htwo := ComputableInPolyTime.const (encIn := encPair input encNat) (encOut := encNat) 2
-  have hone := ComputableInPolyTime.const (encIn := encPair input encNat) (encOut := encNat) 1
+  have htwo := ComputableInPolyTime.const (encIn := encProd input encNat) (encOut := encNat) 2
+  have hone := ComputableInPolyTime.const (encIn := encProd input encNat) (encOut := encNat) 1
   have hwin := ((htwo.binary_mul' hM).binary_le' hi).decide_and
     (hi.binary_lt' (htwo.binary_mul' (hM.binary_add' hN)))
   have hslot := (hi.binary_div' htwo).binary_sub' hM

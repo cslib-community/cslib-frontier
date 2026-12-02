@@ -51,7 +51,7 @@ example {A : Set (List Bool)} (hA : A ∈ DTIME encBits fun n => n) :
     (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0) hV fun x w hw => by
       simp only [List.length_eq_zero_iff] at hw
       subst hw
-      simp only [encBits_apply, encPair_apply, List.length_append, length_delimit,
+      simp only [encBits_apply, encProd_apply, List.length_append, length_delimit,
         List.length_nil]
       omega
   have hset : {x : List Bool | ∃ w : List Bool, w.length = 0 ∧
@@ -69,7 +69,7 @@ theorem mem_NTIME_linear_of_verifier_roundTrip {A : Set (List Bool)}
   have h := setOf_exists_mem_NTIME (ℓ := fun x : List Bool => c * x.length + c)
     (t := fun n => n) (C := c + 4)
     (computableInO_linear_unary c) hV fun x w hw => by
-      simp only [encBits_apply, encPair_apply, List.length_append, length_delimit, hw]
+      simp only [encBits_apply, encProd_apply, List.length_append, length_delimit, hw]
       nlinarith
   have hset : {x : List Bool | ∃ w : List Bool, w.length = c * x.length + c ∧
       V (x, w) = true} = A := by

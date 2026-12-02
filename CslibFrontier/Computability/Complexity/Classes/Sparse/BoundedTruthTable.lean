@@ -156,7 +156,7 @@ of depths and a bound `s` computed in unary. Each level keeps at most `2 D (s + 
 nodes. -/
 theorem computableInPolyTime_accepts {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (T : WitnessTree enc A) {key : ℕ → α × List Bool → List ℕ}
-    (hkey : ∀ j, ComputableInPolyTime (key j) (encPair enc encBits) (encList encUnary)) (D : ℕ)
+    (hkey : ∀ j, ComputableInPolyTime (key j) (encProd enc encBits) (encList encUnary)) (D : ℕ)
     {s : α → ℕ} (hs : ComputableInPolyTime s enc encUnary) :
     ComputableInPolyTime (fun x => accepts T.len T.verify key D (s x) x) enc encBool := by
   have hpad := T.computableInPolyTime_pad
@@ -164,9 +164,9 @@ theorem computableInPolyTime_accepts {α : Type} {enc : α ↪ List Bool} {A : S
       (fun q : (α × ℕ) × List (List Bool) =>
         (prune (fun j u => key j (q.1.1, WitnessTree.pad (T.len q.1.1) u)) q.1.2 D
           (WitnessTree.expand q.2).reverse).reverse)
-      (encPair (encPair enc encUnary) (encList encBits)) (encList encBits) := by
+      (encProd (encProd enc encUnary) (encList encBits)) (encList encBits) := by
     have hprune := computableInPolyTime_prune
-      (encIn := encPair (encPair enc encUnary) (encList encBits))
+      (encIn := encProd (encProd enc encUnary) (encList encBits))
       (encA := encBits) (encK := encUnary)
       (Q := fun (q : (α × ℕ) × List (List Bool)) j u =>
         key j (q.1.1, WitnessTree.pad (T.len q.1.1) u))
@@ -174,8 +174,8 @@ theorem computableInPolyTime_accepts {α : Type} {enc : α ↪ List Bool} {A : S
       (fun j => by
         have hpair : ComputableInPolyTime
             (fun p : ((α × ℕ) × List (List Bool)) × List Bool => (p.1.1.1, p.2))
-            (encPair (encPair (encPair enc encUnary) (encList encBits)) encBits)
-            (encPair enc encBits) := by fun_prop
+            (encProd (encProd (encProd enc encUnary) (encList encBits)) encBits)
+            (encProd enc encBits) := by fun_prop
         exact (hkey j).comp ((((fst _ _).comp (fst _ _)).comp (fst _ _)).prod (hpad.comp hpair)))
       (by fun_prop) (by unfold WitnessTree.expand; fun_prop)
     fun_prop
@@ -198,7 +198,7 @@ truth-table reduction to a problem with a conjunctive reduction to a sparse prob
 theorem mem_P_of_leftSet_polyTimeCTTReducible {α β γ : Type} {enc : α ↪ List Bool}
     {encB : β ↪ List Bool} {encC : γ ↪ List Bool} {A : Set α} {B : Set β} {S : Set γ}
     (T : WitnessTree enc A) (hS : S ∈ SPARSE encC) (hB : PolyTimeCTTReducible encB encC B S)
-    (h : PolyTimeBTTReducible (encPair enc encBits) encB T.leftSet B) : A ∈ P enc := by
+    (h : PolyTimeBTTReducible (encProd enc encBits) encB T.leftSet B) : A ∈ P enc := by
   obtain ⟨k, r, q, d, ⟨hr, hq, hd, hk⟩, hL⟩ := h
   obtain ⟨AS, hAS⟩ := exists_polyTimeCTTReducible_encUnary_of_mem_SPARSE hS
   choose K rj qj hrqj hK using fun j =>
@@ -206,14 +206,14 @@ theorem mem_P_of_leftSet_polyTimeCTTReducible {α β γ : Type} {enc : α ↪ Li
   set D := k / 2 + 1
   set key : ℕ → α × List Bool → List ℕ :=
     fun j p => (List.range (rj j p)).map fun i => qj j (p, i)
-  have hkey (j : ℕ) : ComputableInPolyTime (key j) (encPair enc encBits) (encList encUnary) := by
+  have hkey (j : ℕ) : ComputableInPolyTime (key j) (encProd enc encBits) (encList encUnary) := by
     have := (hrqj j).1
     have := (hrqj j).2
     fun_prop
   have hpad := T.computableInPolyTime_pad
   have hnode (j : ℕ) : ComputableInPolyTime
       (fun p : α × List Bool => key j (p.1, WitnessTree.pad (T.len p.1) p.2))
-      (encPair enc encBits) (encList encUnary) :=
+      (encProd enc encBits) (encList encUnary) :=
     (hkey j).comp ((fst enc encBits).prod hpad)
   choose p hp using fun j => (hnode j).polyBounded_length.exists_polynomial
   obtain ⟨plen, hplen⟩ := T.len_polytime.polyBounded.exists_polynomial
@@ -239,7 +239,7 @@ theorem mem_P_of_leftSet_polyTimeCTTReducible {α β γ : Type} {enc : α ↪ Li
       (Finset.single_le_sum (f := fun j => (p j).eval _) (fun _ _ => Nat.zero_le _)
         (Finset.mem_range.2 hj))
     have hulen : u.length ≤ plen.eval (enc x).length := hu.trans (hplen x)
-    rw [length_encPair, encBits_apply]
+    rw [length_encProd, encBits_apply]
     simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat,
       Polynomial.eval_one]
     omega

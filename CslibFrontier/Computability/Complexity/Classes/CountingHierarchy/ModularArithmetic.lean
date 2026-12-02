@@ -54,7 +54,7 @@ theorem modularSub_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ} {p x y : �
     (fun w => modularSub (p w) (x w) (y w)) ∈ CountingFunction a enc encNat := by
   have hfp : ComputableInPolyTime
       (fun q : ℕ × (ℕ × ℕ) => modularSub q.1 q.2.1 q.2.2)
-      (encPair encNat (encPair encNat encNat)) encNat :=
+      (encProd encNat (encProd encNat encNat)) encNat :=
     modularSub_polyTime (by fun_prop) (by fun_prop) (by fun_prop)
   exact CountingFunction.map (CountingFunction.prod hp (CountingFunction.prod hx hy)) hfp
 

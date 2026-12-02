@@ -43,7 +43,7 @@ theorem length_constHash (k x : List Bool) : (constHash k x).length = k.length :
 
 theorem polyTime_constHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.fst encBits encBits
 
 /-- A one-coin, one-query PCP verifier whose `queryTable` has 2 entries (`[1000, 5]`). -/
@@ -91,7 +91,7 @@ example :
     let ch : KilianChallengeInput (List Bool) := ⟨key, x, [[false], [true]]⟩
     let root := kilianCommit constHash toyVerifier key x [true, true]
     let resp := kilianRespond constHash toyVerifier key x [true, true] [[false], [true]]
-    let wire := encPair encBits encKilianResponse (root, resp)
+    let wire := encProd encBits encKilianResponse (root, resp)
     kilianVerifyRawBounded constHash toyVerifier ch wire = true ∧
     kilianVerifyRawBounded constHash toyVerifier ch (wire ++ List.replicate 500 true) = false ∧
     kilianVerifyRawBounded constHash toyVerifier ch (List.replicate 500 false) = false := by
@@ -146,7 +146,7 @@ example :
         ch.key.length ≤ n → ch.challenges.length ≤ n →
         (∀ ρ ∈ ch.challenges, ρ.length ≤ toyVerifier.coins ch.stmt) →
           tm.ComputesInTimeAndSpace
-            (encPair (encKilianChallengeInput encBits) encBits (ch, List.replicate N true))
+            (encProd (encKilianChallengeInput encBits) encBits (ch, List.replicate N true))
             (encBool (kilianVerifyRawBounded constHash toyVerifier ch (List.replicate N true)))
             (tBound (n + ch.stmt.length))
             (sBound (n + ch.stmt.length)) := by
@@ -224,7 +224,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
 -- Unified NP argument with bounded-prefix verifier & table extraction on `headTrueRel`.
 example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
     ∃ (V : PCPVerifier (List Bool)) (compile : List Bool × List Bool → List Bool),
-      ComputableInPolyTime compile (encPair encBits encBits) encBits ∧
+      ComputableInPolyTime compile (encProd encBits encBits) encBits ∧
       (∀ n, ProbComp.eval (kilianHonestRawBoundedGame H V [true] (compile ([true], [true])) n) =
         PMF.pure true) ∧
       KilianRawSound H V encBits headTrueRel.language ∧

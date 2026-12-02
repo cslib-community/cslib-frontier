@@ -37,6 +37,8 @@ linear-programming duality over linearly ordered fields, with extensions to infi
 * `Matrix.exists_nonneg_mulVec_eq_iff`: the equality form, `A *ᵥ x = b` has a solution `x ≥ 0`
   iff `0 ≤ y ⬝ᵥ b` whenever `0 ≤ y ᵥ* A`.
 * `Matrix.not_exists_nonneg_mulVec_eq_iff`: its certificate form.
+* `Matrix.exists_prob_mulVec_le_zero_iff`: the simplex form, some probability vector `x` has
+  `A *ᵥ x ≤ 0` iff no `y ≥ 0` has `1 ≤ (y ᵥ* A) j` for every column `j`.
 
 ## References
 
@@ -116,5 +118,45 @@ theorem not_exists_nonneg_mulVec_eq_iff (A : Matrix ι κ K) (b : ι → K) :
   rw [exists_nonneg_mulVec_eq_iff]
   push Not
   rfl
+
+/-- **Farkas' lemma** over the standard simplex (Ville's alternative): some probability vector `x`
+has `A *ᵥ x ≤ 0` iff no `y ≥ 0` has `1 ≤ (y ᵥ* A) j` for every column `j`. -/
+theorem exists_prob_mulVec_le_zero_iff (A : Matrix ι κ K) :
+    (∃ x : κ → K, 0 ≤ x ∧ ∑ j, x j = 1 ∧ A *ᵥ x ≤ 0) ↔
+      ¬ ∃ y : ι → K, 0 ≤ y ∧ ∀ j, 1 ≤ (y ᵥ* A) j := by
+  classical
+  refine ⟨fun ⟨x, hx, hx1, hAx⟩ ⟨y, hy, hyA⟩ => ?_, fun h => ?_⟩
+  · have h1 := dotProduct_le_dotProduct_of_nonneg_right (u := 1) (fun j => hyA j) hx
+    have h2 := dotProduct_le_dotProduct_of_nonneg_left hAx hy
+    rw [one_dotProduct, hx1, ← dotProduct_mulVec] at h1
+    rw [dotProduct_zero] at h2
+    exact absurd (h1.trans h2) (by norm_num)
+  -- Otherwise the system `A x ≤ 0`, `-x ≤ 0`, `-∑ x ≤ -1` is infeasible; read `y` off its
+  -- Farkas certificate.
+  by_contra hno
+  let M : Matrix (ι ⊕ κ ⊕ Unit) κ K := fromRows A (fromRows (-1) (-replicateRow Unit 1))
+  let b : ι ⊕ κ ⊕ Unit → K := Sum.elim 0 (Sum.elim 0 (-1))
+  have hinf : ¬ ∃ x, M *ᵥ x ≤ b := by
+    rintro ⟨x, hx⟩
+    have hA (i) : (A *ᵥ x) i ≤ 0 := by simpa [M, b] using hx (.inl i)
+    have hx0 (j) : 0 ≤ x j := by simpa [M, b, neg_mulVec] using hx (.inr (.inl j))
+    have hsum : 1 ≤ ∑ j, x j := by
+      simpa [M, b, neg_mulVec, replicateRow_mulVec_eq_const, one_dotProduct] using
+        hx (.inr (.inr ()))
+    have hpos : 0 < ∑ j, x j := zero_lt_one.trans_le hsum
+    refine hno ⟨(∑ j, x j)⁻¹ • x, smul_nonneg (inv_nonneg.2 hpos.le) hx0, ?_, fun i => ?_⟩
+    · simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, inv_mul_cancel₀ hpos.ne']
+    · simpa [mulVec_smul] using mul_nonpos_of_nonneg_of_nonpos (inv_nonneg.2 hpos.le) (hA i)
+  obtain ⟨y, hy, hyA, hyb⟩ := (not_exists_mulVec_le_iff M b).1 hinf
+  set t := y (.inr (.inr ()))
+  have ht : 0 < t := by simpa [b, dotProduct, Fintype.sum_sum_type, t] using hyb
+  refine h ⟨t⁻¹ • (y ∘ Sum.inl), fun i => mul_nonneg (inv_nonneg.2 ht.le) (hy _), fun j => ?_⟩
+  have hj := congrFun hyA j
+  have ht' : ((y ∘ Sum.inr) ∘ Sum.inr ᵥ* replicateRow Unit 1) j = t := by
+    simp [vecMul, dotProduct, t]
+  simp only [M, vecMul_fromRows, vecMul_neg, vecMul_one, Pi.add_apply, Pi.neg_apply,
+    Pi.zero_apply, Function.comp_apply, ht'] at hj
+  simp only [smul_vecMul, Pi.smul_apply, smul_eq_mul, le_inv_mul_iff₀ ht]
+  linarith [show (0 : K) ≤ y (.inr (.inl j)) from hy _]
 
 end Matrix

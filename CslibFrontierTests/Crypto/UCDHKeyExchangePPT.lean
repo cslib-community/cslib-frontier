@@ -91,13 +91,13 @@ private noncomputable def twoSchnorrGroups : DecodablePrimeOrderGroupFamily wher
   computableInPolyTime_add :=
     schnorrDecodableGroups.computableInPolyTime_add.comp
       ((ComputableInPolyTime.of_eq (f := Subtype.val) fun _ => rfl).comp
-        (ComputableInPolyTime.fst encTwoDesc (encPair encBits encBits))
-        |>.prod (ComputableInPolyTime.snd encTwoDesc (encPair encBits encBits)))
+        (ComputableInPolyTime.fst encTwoDesc (encProd encBits encBits))
+        |>.prod (ComputableInPolyTime.snd encTwoDesc (encProd encBits encBits)))
   computableInPolyTime_smul :=
     schnorrDecodableGroups.computableInPolyTime_smul.comp
       ((ComputableInPolyTime.of_eq (f := Subtype.val) fun _ => rfl).comp
-        (ComputableInPolyTime.fst encTwoDesc (encPair encNat encBits))
-        |>.prod (ComputableInPolyTime.snd encTwoDesc (encPair encNat encBits)))
+        (ComputableInPolyTime.fst encTwoDesc (encProd encNat encBits))
+        |>.prod (ComputableInPolyTime.snd encTwoDesc (encProd encNat encBits)))
   decode d := schnorrDecodableGroups.decode d.val
   decode_encode d := schnorrDecodableGroups.decode_encode d.val
   encode_eq_of_decode_eq_some := schnorrDecodableGroups.encode_eq_of_decode_eq_some
@@ -137,15 +137,15 @@ example :
   · have hne : ([] : List Bool) ≠ encTwoDesc td47 := by
       intro h
       have hlen : 0 < (encTwoDesc td47).length := by
-        change 0 < (encPair encNat (encPair encNat encNat) (47, 23, 2)).length
-        rw [length_encPair]; omega
+        change 0 < (encProd encNat (encProd encNat encNat) (47, 23, 2)).length
+        rw [length_encProd]; omega
       rw [← h] at hlen; exact Nat.lt_irrefl 0 hlen
     simp only [twoDescDecoder, beq_iff_eq, hne, ↓reduceIte]; rfl
   · have hne : ([true, false, true] : List Bool) ≠ encTwoDesc td47 := by
       intro h
       have hlen : 3 < (encTwoDesc td47).length := by
-        change 3 < (encPair encNat (encPair encNat encNat) (47, 23, 2)).length
-        rw [length_encPair, length_encPair]
+        change 3 < (encProd encNat (encProd encNat encNat) (47, 23, 2)).length
+        rw [length_encProd, length_encProd]
         have : (encNat 47).length = 6 := by decide
         dsimp only
         omega
@@ -213,9 +213,9 @@ private theorem passiveAdv_admissible :
     ⟨{ codec := fun _ _ => punitWordCodec
        init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits) []).isPPTOn
        handle := (ComputableInPolyTime.const (encIn := encHandlerCall (encPPTParam 2)
-         (encFinite Unit) encBits) (encOut := encPair encBits encBits) (encBool true, []))
+         (encFinite Unit) encBits) (encOut := encProd encBits encBits) (encBool true, []))
          |>.isPPTOn.isOraclePPTOn
-       normalize := ComputableInPolyTime.const (encIn := encPair (encPPTParam 2) encBits)
+       normalize := ComputableInPolyTime.const (encIn := encProd (encPPTParam 2) encBits)
          (encOut := encBits) []
        growth := fun _ _ => 0
        growth_poly := PolyBounded.const 0

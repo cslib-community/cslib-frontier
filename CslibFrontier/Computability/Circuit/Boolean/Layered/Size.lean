@@ -41,7 +41,7 @@ open Turing.MultiTapeTM
 theorem length_encNode (node : Node) :
     (encNode node).length =
       10 + 2 * (encNat node.code.2.1).length + (encNat node.code.2.2).length := by
-  change (encPair (encPair encBool encBool) (encPair encNat encNat) node.code).length = _
+  change (encProd (encProd encBool encBool) (encProd encNat encNat) node.code).length = _
   enc_len [List.length_singleton]
 
 /-- Valid references have logarithmic binary encodings; the bound also covers constants. -/

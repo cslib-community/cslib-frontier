@@ -128,7 +128,7 @@ theorem Desc.coprime_totient (d : Desc) : d.modulus.Coprime d.modulus.totient :=
 
 /-- Descriptions are encoded as the binary pair `(p, q)`. -/
 def encDesc : Desc ↪ List Bool :=
-  (Function.Embedding.subtype _).trans (encPair encNat encNat)
+  (Function.Embedding.subtype _).trans (encProd encNat encNat)
 
 end BalancedModulus
 
@@ -202,7 +202,7 @@ private theorem computableInPolyTime_dcrTotientTest {α : Type} {enc : α ↪ Li
 
 /-- `factorToDCR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToDCR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool
       (fun input => factorToDCR F input.1 input.2) := by

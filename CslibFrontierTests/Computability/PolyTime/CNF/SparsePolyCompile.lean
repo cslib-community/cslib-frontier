@@ -85,19 +85,19 @@ example :
     ComputableInPolyTime
       (fun x : (ℕ × Bool) × (CNF ℕ × List (List Bool)) =>
         restrictSystem x.1.1 x.1.2 (compileParitySystemBounded 3 x.2.1 x.2.2))
-      (encPair (encPair encNat encBool) (encPair encCNF (encList encBits)))
+      (encProd (encProd encNat encBool) (encProd encCNF (encList encBits)))
       (encList (encList (encList encNat))) ∧
     ComputableInPolyTime
       (fun x : (ℕ × ℕ) × ((ℕ × Bool) × List (List (List ℕ))) =>
         findHeavyVar x.1.1 x.1.2 (restrictSystem x.2.1.1 x.2.1.2 x.2.2))
-      (encPair (encPair encUnary encNat)
-        (encPair (encPair encNat encBool) (encList (encList (encList encNat)))))
+      (encProd (encProd encUnary encNat)
+        (encProd (encProd encNat encBool) (encList (encList (encList encNat)))))
       (encOption encNat) ∧
     ComputableInPolyTime
       (fun x : CNF ℕ × (List Bool × List Bool) =>
         xorEquation (compileParityRowBounded 3 x.1 x.2.1)
           (compileParityRowBounded 3 x.1 x.2.2))
-      (encPair encCNF (encPair encBits encBits))
+      (encProd encCNF (encProd encBits encBits))
       (encList (encList encNat)) :=
   ⟨by fun_prop, by fun_prop, by fun_prop⟩
 

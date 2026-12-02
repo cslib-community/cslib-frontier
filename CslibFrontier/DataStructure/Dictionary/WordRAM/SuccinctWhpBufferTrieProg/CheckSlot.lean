@@ -184,7 +184,7 @@ theorem bufCheckSlotGenProg_spec {c U V w n_max base ep id : ℕ}
   by_cases hid : id < tr.itemAlloc
   swap
   · exact (hrt.bind (hia.bind (.if_neg hid (.pure s _)))).toSpec
-      (by simp [bufCheckSlot, hid]) (by norm_num)
+      (by simp [bufCheckSlot, hid])
   obtain ⟨hlf_r, hb_r, hloc_r⟩ := hrep_items id hid
   have hlf := CostBoundedStep.readPackedGen hw (show id < 6 * qEpochWhp n_max + 6 by omega)
     hi_seg hlf_r
@@ -193,15 +193,15 @@ theorem bufCheckSlotGenProg_spec {c U V w n_max base ep id : ℕ}
   swap
   · exact (hrt.bind (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_neg hleaf
       (.pure s _))))))).toSpec
-      (by simp [bufCheckSlot, hid, hv.bounds.2.1 _ (Nat.not_lt.mp hleaf)]) (by norm_num)
+      (by simp [bufCheckSlot, hid, hv.bounds.2.1 _ (Nat.not_lt.mp hleaf)])
   obtain ⟨hli, hact⟩ := hrep_meta _ hleaf
   -- The flag word is read raw; it is `nodeActive` once the slot check has passed.
   refine (hrt.bind (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_pos hleaf
     ((CostBoundedStep.readPackedGen hw (by omega) hm_seg hli).bind (.ite
       ((CostBoundedStep.readPackedGen hw (by omega) hm_seg rfl).bind
-        (.ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _))
+        (.ite (.mono (.pure s _))
           (bufReadItemPairRtProg_step henv hep (by omega) hb_r hloc_r)))
-      ((CostBoundedStep.pure s _).mono (Nat.zero_le _)))))))))).toSpec ?_ (by norm_num)
+      (.mono (.pure s _)))))))))).toSpec ?_
   by_cases hli1 : tr.nodeLeafItem (tr.itemLeaf id) = id + 1
   · by_cases ha : tr.nodeActive (tr.itemLeaf id) = 0 <;>
       simp [bufCheckSlot, hid, hli1, hact (by omega), ha]

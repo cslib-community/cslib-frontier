@@ -101,7 +101,7 @@ example : ∃ f : SDInstance → SDInstance, ComputableInPolyTime f encSDInstanc
 polarizes to distance at least `1 - 2⁻⁽ᵏ⁺¹⁾` and the near instance to distance at most
 `2⁻⁽ᵏ⁺¹⁾`, for every `k`. -/
 example : ∃ f : SDInstance × ℕ → SDInstance,
-    ComputableInPolyTime f (encPair encSDInstance encUnary) encSDInstance ∧
+    ComputableInPolyTime f (encProd encSDInstance encUnary) encSDInstance ∧
     ∀ k : ℕ, 1 - (1 / 2 : ℝ) ^ (k + 1) ≤ (f (far, k)).distance ∧
       (f (near, k)).distance ≤ (1 / 2 : ℝ) ^ (k + 1) := by
   obtain ⟨f, hf, h⟩ := SDInstance.exists_computableInPolyTime_polarize_unary (α := 2 / 3)
@@ -112,7 +112,7 @@ example : ∃ f : SDInstance × ℕ → SDInstance,
 /-- Polarization of a computed instance with computed parameters: polarizing the first component
 of a pair, with the second component as the number of outer coordinates, is polynomial-time. -/
 example : ComputableInPolyTime (fun p : SDInstance × ℕ => p.1.polarize 1 2 p.2)
-    (encPair encSDInstance encUnary) encSDInstance :=
+    (encProd encSDInstance encUnary) encSDInstance :=
   SDInstance.computableInPolyTime_polarize_comp (ComputableInPolyTime.fst _ _)
     (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2) (ComputableInPolyTime.snd _ _)
 

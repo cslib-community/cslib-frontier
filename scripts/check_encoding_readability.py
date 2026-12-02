@@ -102,7 +102,7 @@ BASELINE = ROOT / "scripts/encoding_readability_baseline.json"
 UPDATE = "python3 scripts/check_encoding_readability.py --update-baseline"
 # The generic encoding combinators (`CslibFrontier/Computability/Machines/Turing/MultiTape/
 # Encodings/`) and their explicit arities.
-COMBINATORS = {"encPair": 2, "encProd": 2, "encList": 1, "encOption": 1, "encSum": 2, "encSigma": 2,
+COMBINATORS = {"encProd": 2, "encList": 1, "encOption": 1, "encSum": 2, "encSigma": 2,
                "encDelimited": 1, "encPi": 1, "encDPi": 1}
 # A compound term is repeated when at least this many public declarations of a module spell it out.
 MIN_DECLARATIONS = 3
