@@ -54,7 +54,7 @@ theorem exists_forall_notMem_of_sum_le {s : Finset ι} {A : ι → Set Ω} {b : 
   exact ⟨ω, fun i hi h => hω (mem_biUnion hi h)⟩
 
 /-- **Uniform finite union bound for `μ.real`**: if every outcome in `E` belongs to some bad event
-`B i` (`i ∈ J`) and each `B i` has probability at most `c`, then `μ.real E ≤ J.card * c`. -/
+`B i` (`i ∈ J`) and each `B i` has measure at most `c`, then `μ.real E ≤ J.card * c`. -/
 theorem measureReal_le_card_mul (μ : Measure Ω) [IsFiniteMeasure μ] (J : Finset ι)
     (B : ι → Set Ω) {E : Set Ω} {c : ℝ}
     (hsub : ∀ x ∈ E, ∃ i ∈ J, x ∈ B i) (hB : ∀ i ∈ J, μ.real (B i) ≤ c) :

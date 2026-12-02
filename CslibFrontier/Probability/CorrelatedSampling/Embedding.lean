@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.CorrelatedSampling
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Coupling
