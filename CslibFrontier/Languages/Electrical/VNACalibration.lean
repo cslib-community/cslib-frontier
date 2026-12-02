@@ -27,7 +27,9 @@ The one-port error box (`Cslib.Electrical.VNA.OnePortError`: directivity `D`, so
 reflection tracking `R`) is a two-port whose termination by the load `Γ` is the measured value
 (`OnePortError.measure`, the Möbius map `Γ ↦ D + R Γ / (1 - S Γ)`, by
 `Cslib.Electrical.TwoPort.terminate`). Correction is de-embedding (`OnePortError.correct`, by
-`TwoPort.deembed`), exact when `R ≠ 0` (`OnePortError.correct_measure`).
+`TwoPort.deembed`), exact when `R ≠ 0` (`OnePortError.correct_measure`). Any error adapter `A`
+reduces to its three terms (`OnePortError.ofAdapter`): terminating `A` is measuring with them
+(`OnePortError.terminate_eq_measure`), since only the product `A₁₂ A₂₁` is observable.
 
 The measurement equation is linear in `D`, `S` and `δ = D S - R`
 (`OnePortError.measure_linear`), so three standards with defined reflection coefficients `c`
@@ -58,6 +60,8 @@ LibreVNA's `correctMeasurement` (`calibration.cpp`, lines 378–398).
 * `TwoPortError.reflected_measure`: on measured data, `b = A a` column by column, where `A` is the
   device; so `TwoPortError.correct_measure` returns the device exactly whenever `a` is
   invertible.
+* `TwoPortError.measure_rev_of_isolated`: on a device that does not transmit, the raw
+  transmission is the isolation term; this is how the isolation is measured.
 * `solt`: the SOLT solve. OSL at each port, then the receiver match and the transmission
   tracking from a defined through (any two-port with `S₁₂ S₂₁ ≠ 0`, like LibreVNA's `Sideal`,
   `calibration.cpp`, lines 854–856), and the measured isolation. `solt_measure`: **exact
@@ -185,7 +189,7 @@ theorem measure_correct {e : OnePortError K} (hR : e.R ≠ 0) {m : K}
 
 /-- The measurement equation with its denominator cleared:
 `m (1 - S Γ) = D (1 - S Γ) + R Γ`, when `1 - S Γ ≠ 0`. -/
-theorem measure_mul (e : OnePortError K) {Γ : K} (hΓ : 1 - e.S * Γ ≠ 0) :
+private theorem measure_mul (e : OnePortError K) {Γ : K} (hΓ : 1 - e.S * Γ ≠ 0) :
     e.measure Γ * (1 - e.S * Γ) = e.D * (1 - e.S * Γ) + e.R * Γ := by
   rw [measure_eq, add_mul, div_mul_cancel₀ _ hΓ]
 
@@ -294,20 +298,9 @@ nonsingular **iff the three defined reflection coefficients are pairwise distinc
 theorem oslDenom_ne_zero_iff {e : OnePortError K} (hR : e.R ≠ 0) {c m : Fin 3 → K}
     (hS : ∀ i, 1 - e.S * c i ≠ 0) (hm : ∀ i, m i = e.measure (c i)) :
     oslDenom c m ≠ 0 ↔ c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0 := by
-  have h := oslDenom_mul_prod hS hm
-  have hP : (1 - e.S * c 0) * (1 - e.S * c 1) * (1 - e.S * c 2) ≠ 0 :=
-    mul_ne_zero (mul_ne_zero (hS 0) (hS 1)) (hS 2)
-  constructor
-  · intro hd
-    have := mul_ne_zero hd hP
-    rw [h] at this
-    simp only [ne_eq, neg_mul, neg_eq_zero, mul_eq_zero, hR, false_or, not_or, sub_eq_zero] at this
-    exact ⟨this.1.1, this.1.2, this.2⟩
-  · rintro ⟨h01, h12, h20⟩ hd
-    rw [hd, zero_mul] at h
-    have := (mul_ne_zero (neg_ne_zero.2 hR) (mul_ne_zero (mul_ne_zero (sub_ne_zero.2 h01)
-      (sub_ne_zero.2 h12)) (sub_ne_zero.2 h20)))
-    exact this h.symm
+  rw [← mul_ne_zero_iff_right (mul_ne_zero (mul_ne_zero (hS 0) (hS 1)) (hS 2)),
+    oslDenom_mul_prod hS hm]
+  simp [hR, sub_eq_zero, and_assoc]
 
 /-- **Exact OSL recovery**: if three standards with pairwise distinct defined reflection
 coefficients `c` are measured through an error box `e` with `R ≠ 0` (and `1 - S cᵢ ≠ 0`), the
@@ -317,10 +310,64 @@ theorem oslSolve_measure {e : OnePortError K} (hR : e.R ≠ 0) {c : Fin 3 → K}
     oslSolve c (fun i => e.measure (c i)) = e :=
   oslSolve_eq_of_measure ((oslDenom_ne_zero_iff hR hS fun _ => rfl).2 hc) hS fun _ => rfl
 
+/-- On data measured through `e`, a nonsingular OSL solve forces `R ≠ 0`: with `R = 0` every
+measurement is `D`. -/
+private theorem R_ne_zero_of_oslDenom {e : OnePortError K} {x c : Fin 3 → K}
+    (hd : oslDenom c (fun i => e.measure (x i)) ≠ 0) : e.R ≠ 0 := by
+  intro hR
+  apply hd
+  simp [oslDenom, OnePortError.measure_eq, hR]
+
+/-- With `R ≠ 0`, distinct loads have distinct measurements. -/
+private theorem measure_ne_measure {e : OnePortError K} (hR : e.R ≠ 0) {a b : K}
+    (ha : 1 - e.S * a ≠ 0) (hb : 1 - e.S * b ≠ 0) (h : a ≠ b) : e.measure a ≠ e.measure b :=
+  fun hm => h <| calc
+    a = e.correct (e.measure a) := (OnePortError.correct_measure hR ha).symm
+    _ = e.correct (e.measure b) := by rw [hm]
+    _ = b := OnePortError.correct_measure hR hb
+
+/-- The solved reflection tracking is nonzero when both the definitions and the measurements are
+pairwise distinct: `R` is the product of their Vandermonde factors over `oslDenom²`. -/
+private theorem oslSolve_R_ne_zero {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0)
+    (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0) (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) :
+    (oslSolve c m).R ≠ 0 := by
+  have h : (oslSolve c m).R = (c 0 - c 1) * (c 1 - c 2) * (c 2 - c 0) *
+      ((m 0 - m 1) * (m 1 - m 2) * (m 2 - m 0)) / oslDenom c m ^ 2 := by
+    rw [eq_div_iff (pow_ne_zero 2 hd)]
+    simp only [oslSolve]
+    field_simp
+    simp only [oslDenom, oslNumD, oslNumS, oslNumδ]
+    ring
+  rw [h]
+  obtain ⟨h01, h12, h20⟩ := hc
+  obtain ⟨g01, g12, g20⟩ := hm
+  refine div_ne_zero (mul_ne_zero ?_ ?_) (pow_ne_zero 2 hd) <;>
+    simp [sub_eq_zero, h01, h12, h20, g01, g12, g20]
+
+/-- The solved source match does not resonate with any defined standard, when both the
+definitions and the measurements are pairwise distinct. -/
+private theorem oslSolve_S_ne {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0)
+    (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0) (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0)
+    (i : Fin 3) : 1 - (oslSolve c m).S * c i ≠ 0 := by
+  have h : 1 - (oslSolve c m).S * c i = (oslDenom c m - oslNumS c m * c i) / oslDenom c m := by
+    simp only [oslSolve]
+    field_simp
+  rw [h]
+  refine div_ne_zero ?_ hd
+  obtain ⟨h01, h12, h20⟩ := hc
+  obtain ⟨g01, g12, g20⟩ := hm
+  have key : ∀ j : Fin 3, oslDenom c m - oslNumS c m * c j =
+      (m (j + 1) - m (j + 2)) * (c j - c (j + 1)) * (c j - c (j + 2)) := by
+    intro j
+    fin_cases j <;> simp [oslDenom, oslNumS] <;> ring
+  rw [key]
+  fin_cases i <;>
+    simp [sub_eq_zero, h01, h12, h20, h01.symm, h12.symm, h20.symm, g01, g12, g20]
+
 /-! ## Sensitivity of OSL to the standards' definitions -/
 
 /-- The OSL correction in Cramer form: `(w d - n_D) / (w n_S - n_δ)`, when `oslDenom c m ≠ 0`. -/
-theorem correct_oslSolve {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) (w : K) :
+private theorem correct_oslSolve {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) (w : K) :
     (oslSolve c m).correct w =
       (w * oslDenom c m - oslNumD c m) / (w * oslNumS c m - oslNumδ c m) := by
   rw [OnePortError.correct_eq]
@@ -398,16 +445,18 @@ private theorem osl_box_identities {e : OnePortError K} {x c' : Fin 3 → K} {z 
 
 /-- **The OSL error with wrong standard definitions.** Standards whose true reflection
 coefficients are `x` (pairwise distinct) are defined as `c'`, with errors `ε = c' - x`. A load
-`z` measured through any error box `e` (with `R ≠ 0`, `1 - S xᵢ ≠ 0`, `1 - S z ≠ 0`) and
-corrected with the OSL solve is off by exactly `oslErrNum x ε z / oslErrDen x ε z`, when the solve
-is nonsingular and `oslErrDen ≠ 0`. In particular **the error does not depend on the error box**:
-the corrected value is the Möbius map taking each `xᵢ` to `c'ᵢ`, evaluated at `z`. -/
-theorem correct_oslSolve_sub {e : OnePortError K} (hR : e.R ≠ 0) {x c' : Fin 3 → K}
+`z` measured through any error box `e` (with `1 - S xᵢ ≠ 0`, `1 - S z ≠ 0`) and corrected with
+the OSL solve is off by exactly `oslErrNum x ε z / oslErrDen x ε z`, when the solve is
+nonsingular (which forces `R ≠ 0`) and `oslErrDen ≠ 0`. In particular **the error does not
+depend on the error box**: the corrected value is the Möbius map taking each `xᵢ` to `c'ᵢ`,
+evaluated at `z`. -/
+theorem correct_oslSolve_sub {e : OnePortError K} {x c' : Fin 3 → K}
     (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : K}
     (hz : 1 - e.S * z ≠ 0) (hd : oslDenom c' (fun i => e.measure (x i)) ≠ 0)
     (hQ : oslErrDen x (c' - x) z ≠ 0) :
     (oslSolve c' (fun i => e.measure (x i))).correct (e.measure z) - z =
       oslErrNum x (c' - x) z / oslErrDen x (c' - x) z := by
+  have hR := R_ne_zero_of_oslDenom hd
   obtain ⟨hn, hm⟩ := osl_box_identities (c' := c') hS hz
   obtain ⟨hQ', hN'⟩ := osl_err_identities (ε := c' - x) hx z
   rw [add_sub_cancel] at hQ' hN'
@@ -429,30 +478,57 @@ theorem correct_oslSolve_sub {e : OnePortError K} (hR : e.R ≠ 0) {x c' : Fin 3
 let `g` be the corrected value, computed with the solved error box. Then the true load is
 `z = g + oslErrNum c' (x - c') g / oslErrDen c' (x - c') g`: the nodes are the *defined*
 standards `c'` and the point is the *corrected* value, both known to the user, and only the
-definition errors `x - c'` are unknown. The hypotheses on the solved box and on `g` are
+definition errors `x - c'` are unknown. The two hypotheses on the solve, `hd` (it is
+nonsingular) and `hPw` (the correction of the measured load has a nonzero denominator), are
 checkable on the data. -/
-theorem sub_correct_oslSolve {e : OnePortError K} (hR : e.R ≠ 0) {x c' : Fin 3 → K}
+theorem sub_correct_oslSolve {e : OnePortError K} {x c' : Fin 3 → K}
     (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hc' : c' 0 ≠ c' 1 ∧ c' 1 ≠ c' 2 ∧ c' 2 ≠ c' 0)
     (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : K} (hz : 1 - e.S * z ≠ 0)
     (hd : oslDenom c' (fun i => e.measure (x i)) ≠ 0)
-    (hPR : (oslSolve c' fun i => e.measure (x i)).R ≠ 0)
-    (hPS : ∀ i, 1 - (oslSolve c' fun i => e.measure (x i)).S * c' i ≠ 0)
-    (hPz : 1 - (oslSolve c' fun i => e.measure (x i)).S *
-      (oslSolve c' fun i => e.measure (x i)).correct (e.measure z) ≠ 0)
     (hPw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
-      (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0)
-    (hQ : oslErrDen c' (x - c')
-      ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) ≠ 0) :
+      (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0) :
     z - (oslSolve c' fun i => e.measure (x i)).correct (e.measure z) =
       oslErrNum c' (x - c') ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) /
         oslErrDen c' (x - c') ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) := by
+  have hR := R_ne_zero_of_oslDenom hd
+  have hm : e.measure (x 0) ≠ e.measure (x 1) ∧ e.measure (x 1) ≠ e.measure (x 2) ∧
+      e.measure (x 2) ≠ e.measure (x 0) :=
+    ⟨measure_ne_measure hR (hS 0) (hS 1) hx.1, measure_ne_measure hR (hS 1) (hS 2) hx.2.1,
+      measure_ne_measure hR (hS 2) (hS 0) hx.2.2⟩
   set P := oslSolve c' fun i => e.measure (x i)
+  have hPR : P.R ≠ 0 := oslSolve_R_ne_zero hd hc' hm
+  have hPS : ∀ i, 1 - P.S * c' i ≠ 0 := oslSolve_S_ne hd hc' hm
+  have hPz : 1 - P.S * P.correct (e.measure z) ≠ 0 := by
+    rw [OnePortError.correct_eq, show 1 - P.S * ((e.measure z - P.D) /
+        (P.R + P.S * (e.measure z - P.D))) = P.R / (P.R + P.S * (e.measure z - P.D)) by
+      field_simp; ring]
+    exact div_ne_zero hPR hPw
   have hmP : (fun i => P.measure (c' i)) = fun i => e.measure (x i) :=
     funext fun i => measure_oslSolve hd (hPS i)
   have hdx : oslDenom x (fun i => P.measure (c' i)) ≠ 0 := by
     rw [hmP]
     exact (oslDenom_ne_zero_iff hR hS fun _ => rfl).2 hx
-  have key := correct_oslSolve_sub hPR hc' hPS hPz hdx hQ
+  -- The denominator of the forward identity at the solved box: by the scalings of
+  -- `osl_box_identities` it is a nonzero multiple of the solve's denominator at `e`.
+  have hQ : oslErrDen c' (x - c') (P.correct (e.measure z)) ≠ 0 := by
+    have hw : e.measure z * oslNumS x (fun i => e.measure (x i)) -
+        oslNumδ x (fun i => e.measure (x i)) ≠ 0 := by
+      intro h0
+      have h1 := (osl_box_identities (c' := x) hS hz).2
+      have h2 := (osl_err_identities (ε := 0) hx z).1
+      rw [add_zero] at h2
+      rw [h0, zero_mul, h2] at h1
+      simp [oslErrDen, hR, sub_eq_zero, hx.1, hx.2.1, hx.2.2.symm] at h1
+    intro h0
+    apply hw
+    have h1 := (osl_box_identities (e := P) (x := c') (c' := x) (z := P.correct (e.measure z))
+      hPS hPz).2
+    have h2 := (osl_err_identities (ε := x - c') hc' (P.correct (e.measure z))).1
+    rw [add_sub_cancel, h0, mul_zero] at h2
+    rw [h2, mul_zero, hmP, OnePortError.measure_correct hPR hPw] at h1
+    exact (mul_eq_zero.1 h1).resolve_right
+      (mul_ne_zero (mul_ne_zero (mul_ne_zero (hPS 0) (hPS 1)) (hPS 2)) hPz)
+  have key := correct_oslSolve_sub hc' hPS hPz hdx hQ
   rw [hmP, oslSolve_measure hR hS hx, OnePortError.measure_correct hPR hPw,
     OnePortError.correct_measure hR hz] at key
   exact key
@@ -520,25 +596,19 @@ device in the experiment driving port `i`, `a_ii = 1 + (S_i / R_i) (M_ii - D_i)`
   Matrix.of fun r i => if r = i then (M i i - (E.port i).D) / (E.port i).R
     else (M r i - E.I i) / E.T i
 
-/-- The inverse of a `2 × 2` matrix in closed form, `det⁻¹ [[d, -b], [-c, a]]`. -/
-@[expose] def inv₂ (a : Matrix (Fin 2) (Fin 2) K) : Matrix (Fin 2) (Fin 2) K :=
-  (a 0 0 * a 1 1 - a 0 1 * a 1 0)⁻¹ • !![a 1 1, -a 0 1; -a 1 0, a 0 0]
-
-/-- `inv₂` is the matrix inverse. -/
-theorem inv₂_eq (a : Matrix (Fin 2) (Fin 2) K) : inv₂ a = a⁻¹ := by
-  rw [Matrix.inv_def, Matrix.adjugate_fin_two, Matrix.det_fin_two, Ring.inverse_eq_inv']
-  rfl
-
 /-- The **corrected** scattering matrix of a raw measurement `M`: `b a⁻¹` with the wave
-matrices `reflected` and `incident` (LibreVNA, `calibration.cpp`, line 398). -/
+matrices `reflected` and `incident` (LibreVNA, `calibration.cpp`, line 398), with the `2 × 2`
+inverse in closed form, `det⁻¹ [[d, -b], [-c, a]]`, so that it computes. -/
 @[expose] def correct (E : TwoPortError K) (M : Matrix (Fin 2) (Fin 2) K) :
     Matrix (Fin 2) (Fin 2) K :=
-  E.reflected M * inv₂ (E.incident M)
+  let a := E.incident M
+  E.reflected M * ((a 0 0 * a 1 1 - a 0 1 * a 1 0)⁻¹ • !![a 1 1, -a 0 1; -a 1 0, a 0 0])
 
 /-- The correction is `b a⁻¹`. -/
 theorem correct_eq (E : TwoPortError K) (M : Matrix (Fin 2) (Fin 2) K) :
     E.correct M = E.reflected M * (E.incident M)⁻¹ := by
-  rw [correct, inv₂_eq]
+  rw [Matrix.inv_def, Matrix.adjugate_fin_two, Matrix.det_fin_two, Ring.inverse_eq_inv']
+  rfl
 
 /-- The nondegeneracy of the model at a device `A`: nonzero tracking terms, and the two
 loops of each experiment (source match against the loaded input, and the device's output against
@@ -712,17 +782,9 @@ theorem solt_measure (h : SOLTRegular E c St) :
 zero** in both directions. -/
 theorem soltNoRx_measure_eq_iff (h : SOLTRegular E c St) :
     soltNoRx c (fun i k => (E.port i).measure (c i k)) St (E.measure St) E.I = E ↔ E.L = 0 := by
-  constructor
-  · intro hE
-    rw [← hE]
-    rfl
-  · intro hL
-    ext1
-    · exact funext h.port
-    · exact hL.symm
-    · simp only [soltNoRx, solt, funext h.soltL]
-      exact funext h.soltT
-    · rfl
+  rw [soltNoRx, solt_measure h]
+  refine ⟨fun hE => (congrArg TwoPortError.L hE).symm, fun hL => ?_⟩
+  ext1 <;> simp [hL]
 
 /-- **End-to-end exactness**: calibrating by SOLT on exact standards and then correcting the raw
 measurement of a device `A` returns `A`, whenever the model is regular at `A` and the
@@ -775,14 +837,10 @@ theorem norm_oslErr_le {x ε : Fin 3 → 𝕜} {z : 𝕜} {r : Fin 3 → ℝ} (h
 definition errors bounded in norm by `rᵢ`, the distance from the corrected value `g` to the
 true load is at most the bound of `norm_oslErr_le` at nodes `c'` and point `g`, whenever
 `Σ rᵢ |κᵢ(g)| < 1`. Everything in the bound is known after calibration. -/
-theorem norm_sub_correct_oslSolve_le {e : OnePortError 𝕜} (hR : e.R ≠ 0) {x c' : Fin 3 → 𝕜}
+theorem norm_sub_correct_oslSolve_le {e : OnePortError 𝕜} {x c' : Fin 3 → 𝕜}
     (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hc' : c' 0 ≠ c' 1 ∧ c' 1 ≠ c' 2 ∧ c' 2 ≠ c' 0)
     (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : 𝕜} (hz : 1 - e.S * z ≠ 0)
     (hd : oslDenom c' (fun i => e.measure (x i)) ≠ 0)
-    (hPR : (oslSolve c' fun i => e.measure (x i)).R ≠ 0)
-    (hPS : ∀ i, 1 - (oslSolve c' fun i => e.measure (x i)).S * c' i ≠ 0)
-    (hPz : 1 - (oslSolve c' fun i => e.measure (x i)).S *
-      (oslSolve c' fun i => e.measure (x i)).correct (e.measure z) ≠ 0)
     (hPw : (oslSolve c' fun i => e.measure (x i)).R + (oslSolve c' fun i => e.measure (x i)).S *
       (e.measure z - (oslSolve c' fun i => e.measure (x i)).D) ≠ 0)
     {r : Fin 3 → ℝ} (hε : ∀ i, ‖x i - c' i‖ ≤ r i)
@@ -796,7 +854,7 @@ theorem norm_sub_correct_oslSolve_le {e : OnePortError 𝕜} (hR : e.R ≠ 0) {x
         (1 - ∑ i, r i * ‖nodeFactor c'
           ((oslSolve c' fun i => e.measure (x i)).correct (e.measure z)) i‖) := by
   obtain ⟨hQ, hb⟩ := norm_oslErr_le (x := c') (ε := x - c') hε h1
-  rw [sub_correct_oslSolve hR hx hc' hS hz hd hPR hPS hPz hPw hQ]
+  rw [sub_correct_oslSolve hx hc' hS hz hd hPw]
   exact hb
 
 end Bound

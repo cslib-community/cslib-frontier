@@ -30,6 +30,8 @@ LibreVNA or any other file. The raw measurements are generated from them by the 
 * `solt_exact`, `correct_exact`: the SOLT solve with a lossy, slightly mismatched through
   recovers all twelve terms, and the correction returns an asymmetric, non-reciprocal device.
   `solt_flush_exact` does the same with a flush through.
+* `soltRegular`, `regular_dut`: the hypotheses `SOLTRegular` and `TwoPortError.Regular` hold
+  for these data, so the general theorems apply to them.
 * `measure_eq_star`: the 12-term model agrees with the cascade of error box, device and
   receiver by the star product of `Cslib.Electrical.TwoPort.star`.
 * `soltNoRx_wrong`: with a receiver match that is not zero, the solve without receiver match
@@ -113,6 +115,21 @@ theorem correct_exact :
       (solt (fun _ => nonIdeal) (reflMeas nonIdeal) thru (errs.measure thru) errs.I).correct
         (errs.measure dut) = dut := by
   decide +kernel
+
+/-- The hypotheses of exact SOLT recovery hold for these terms, standards and through. -/
+theorem soltRegular : SOLTRegular errs (fun _ => nonIdeal) thru :=
+  ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩,
+    by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- The model is regular at the device. -/
+theorem regular_dut : errs.Regular dut :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- `correct_exact` again, now from `correct_solt_measure` and the two regularity checks. -/
+example :
+    (solt (fun _ => nonIdeal) (reflMeas nonIdeal) thru (errs.measure thru) errs.I).correct
+      (errs.measure dut) = dut :=
+  correct_solt_measure soltRegular regular_dut correct_exact.1
 
 /-- The forward path of the experiment driving port `i`: the port's error box, the device seen
 from port `i`, and the receiver (match `L i`, tracking `T i`), cascaded by the star product. -/
