@@ -75,15 +75,11 @@ theorem BufEpFrame.other_bufTrieMemRep {base c U V w n_max ep : ℕ} {tr : BufTr
   have hmem_hdr : ∀ hOff : ℕ, hOff = brHdrNA rt' ∨ hOff = brHdrIA rt' →
       m₂ (base + hOff) = m₁ (base + hOff) := by
     intro hOff hh
-    rcases hep with rfl | rfl <;>
-    · rcases hh with rfl | rfl <;>
-        exact hf.mem_outside (by simp) (Or.inl
-          ⟨by dsimp [rt', mkBufRt, brHdrNA, brHdrIA, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc,
-                hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]; omega,
-           by dsimp [rt', mkBufRt, brHdrNA, brHdrIA, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc,
-                hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]; omega,
-           by dsimp [rt', mkBufRt, brHdrNA, brHdrIA, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc,
-                hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]; omega⟩)
+    rcases hep with rfl | rfl <;> rcases hh with rfl | rfl <;>
+      refine hf.mem_outside (by simp) (Or.inl ⟨?_, ?_, ?_⟩) <;>
+      · dsimp [rt', mkBufRt, brHdrNA, brHdrIA, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc,
+          hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]
+        omega
   have hmem_seg : ∀ off len : ℕ,
       (off = brOffChild rt' ∧
         len = packedWords (trieChildEntriesWhp c n_max) (globalPtrBits n_max) w) ∨
@@ -94,17 +90,21 @@ theorem BufEpFrame.other_bufTrieMemRep {base c U V w n_max ep : ℕ} {tr : BufTr
       ∀ a, base + off ≤ a ∧ a < base + off + len → m₂ a = m₁ a := by
     intro off len hseg a ⟨h1, h2⟩
     rcases hep with rfl | rfl <;> rcases hseg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-      exact hf.1 a
-        (by dsimp [rt', mkBufRt, brHdrNA, brOffChild, brOffMeta, brOffItems,
-              hdrBuf0NodeAlloc, hdrBuf1NodeAlloc] at h1 ⊢; omega)
-        (by dsimp [rt', mkBufRt, brHdrIA, brOffChild, brOffMeta, brOffItems,
-              hdrBuf0ItemAlloc, hdrBuf1ItemAlloc] at h1 ⊢; omega)
-        (by dsimp [rt', mkBufRt, brOffChild, brOffMeta, brOffItems] at h1 h2 ⊢; omega)
-        (by dsimp [rt', mkBufRt, brOffChild, brOffMeta, brOffItems] at h1 h2 ⊢; omega)
-        (by dsimp [rt', mkBufRt, brOffChild, brOffMeta, brOffItems] at h1 h2 ⊢; omega)
+      refine hf.1 a ?_ ?_ ?_ ?_ ?_ <;>
+      · dsimp [rt', mkBufRt, brHdrNA, brHdrIA, brOffChild, brOffMeta, brOffItems,
+          hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc] at h1 h2 ⊢
+        omega
   have hmem_c := hmem_seg _ _ (Or.inl ⟨rfl, rfl⟩)
   have hmem_m := hmem_seg _ _ (Or.inr (Or.inl ⟨rfl, rfl⟩))
   have hmem_i := hmem_seg _ _ (Or.inr (Or.inr ⟨rfl, rfl⟩))
+  have hmeta : ∀ i < 6 * maxTrieNodesWhp c n_max,
+      readPacked (base + brOffMeta rt') (globalPtrBits n_max) w m₂ i =
+        readPacked (base + brOffMeta rt') (globalPtrBits n_max) w m₁ i :=
+    fun _ hi => readPacked_congr hw (hidx := hi) hmem_m
+  have hitem : ∀ i < 6 * qEpochWhp n_max + 6,
+      readPacked (base + brOffItems rt') (globalPtrBits n_max) w m₂ i =
+        readPacked (base + brOffItems rt') (globalPtrBits n_max) w m₁ i :=
+    fun _ hi => readPacked_congr hw (hidx := hi) hmem_i
   refine bufTrieMemRep_iff_rt.mpr ⟨hna, hia,
     (hmem_hdr _ (Or.inl rfl)).trans hhdr_na,
     (hmem_hdr _ (Or.inr rfl)).trans hhdr_ia,
@@ -112,24 +112,15 @@ theorem BufEpFrame.other_bufTrieMemRep {base c U V w n_max ep : ℕ} {tr : BufTr
       (readPacked_congr hw (hidx := mul_add_lt_mul_bound hu hch_lt) hmem_c).trans
         (hch u hu ch hch_lt),
     fun u hu1 hu =>
-      ⟨(readPacked_congr hw (hidx := show 4 * u + 0 < 6 * maxTrieNodesWhp c n_max by omega)
-          hmem_m).trans (hpar u hu1 hu).1,
-       (readPacked_congr hw (hidx := show 4 * u + 1 < 6 * maxTrieNodesWhp c n_max by omega)
-          hmem_m).trans (hpar u hu1 hu).2⟩,
+      ⟨(hmeta _ (by omega)).trans (hpar u hu1 hu).1,
+       (hmeta _ (by omega)).trans (hpar u hu1 hu).2⟩,
     fun u hu =>
-      ⟨(readPacked_congr hw (hidx := show 4 * u + 2 < 6 * maxTrieNodesWhp c n_max by omega)
-          hmem_m).trans (hleaf u hu).1,
-       fun hnz =>
-         (readPacked_congr hw (hidx := show 4 * u + 3 < 6 * maxTrieNodesWhp c n_max by omega)
-            hmem_m).trans ((hleaf u hu).2 hnz)⟩,
+      ⟨(hmeta _ (by omega)).trans (hleaf u hu).1,
+       fun hnz => (hmeta _ (by omega)).trans ((hleaf u hu).2 hnz)⟩,
     fun id hid =>
-      ⟨(readPacked_congr hw (hidx := show id < 6 * qEpochWhp n_max + 6 by omega)
-          hmem_i).trans (hitems id hid).1,
-       (readPacked_congr hw (hidx := show qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega)
-          hmem_i).trans (hitems id hid).2.1,
-       (readPacked_congr hw (hidx :=
-          show 2 * qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega)
-          hmem_i).trans (hitems id hid).2.2⟩⟩
+      ⟨(hitem _ (by omega)).trans (hitems id hid).1,
+       (hitem _ (by omega)).trans (hitems id hid).2.1,
+       (hitem _ (by omega)).trans (hitems id hid).2.2⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

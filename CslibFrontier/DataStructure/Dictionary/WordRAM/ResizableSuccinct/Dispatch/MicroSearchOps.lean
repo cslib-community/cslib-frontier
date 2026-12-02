@@ -2801,13 +2801,13 @@ theorem compQueryBodyGenProg_spec
   · simp only [memoryCost_pure]
     exact ⟨rfl, rfl, by omega⟩
 
-/-- Under `CompSearchBucketPre w d s`, `1` fits in a `w`-bit word whenever `s.frontier` fits. -/
+/-- Under `CompSearchBucketPre w d s`, `1` fits in a `w`-bit word. -/
 theorem CompSearchBucketPre.fits_one {w : ℕ}
     {d : ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
-    (h : CompSearchBucketPre w d s) (hfr : Fits w s.frontier) : Fits w 1 := by
+    (h : CompSearchBucketPre w d s) : Fits w 1 := by
   rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, m⟩
   obtain ⟨U, V, N, _, _, _, rfl, henv, _⟩ := h
-  exact fits_const_of_offCompItems (lt_of_le_of_lt henv.meta_le_frontier hfr) (by decide)
+  exact Cslib.WordRAM.fits_one henv.pos_w.ne'
 
 /-- Under `CompSearchBucketPre w (((cp, (metaBase, itemBase)), (b, q_target)), m) s`,
 `compSearchBucketGenProg` preserves `s`, and when the found flag is `1` its result yields a valid
@@ -2848,7 +2848,7 @@ theorem realizesBounded_compQueryBodyGen :
   have hfv := realizesBounded_compQueryFoundVal
   realize
   · exact h
-  · exact h.fits_one hmem.frontier_fits
+  · exact h.fits_one
   · obtain ⟨hst_b, hfnd⟩ := h.found_slotOf
     change CompReadPhysItemPre w _ ((Memory.spec 0).clientState s (compSearchBucketGenProg d))
     rw [hst_b]

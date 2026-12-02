@@ -221,7 +221,7 @@ private theorem realizesBounded_compDeletePrepBodyGen :
   have hfd := realizesBounded_compDeletePrepFound
   realize
   · exact h
-  · exact h.fits_one hmem.frontier_fits
+  · exact h.fits_one
   · obtain ⟨hst_b, hfnd⟩ := h.found_slotOf
     change CompDeletePrepFoundPre w _ ((Memory.spec 0).clientState s (compSearchBucketGenProg d))
     rw [hst_b]

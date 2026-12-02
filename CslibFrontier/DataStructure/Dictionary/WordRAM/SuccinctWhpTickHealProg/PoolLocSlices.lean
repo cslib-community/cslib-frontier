@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -225,14 +226,8 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
   have hw := henv.2.1
   have hM_pos : 0 < M := Nat.two_pow_pos _
   obtain ⟨_, _, hMcb, _, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hpo_b : base + offPoolOwner c U V w n_max +
-      packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hpo_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.1
   have hpo_end : offPoolOwner c U V w n_max +
       packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w = offBtMeta c U V w n_max := rfl
   have hbm_le_po : offBktMeta c U V w n_max +
@@ -460,10 +455,7 @@ theorem fillFreeStackLoop_spec {c U V w n_max base totalBack : ℕ}
   intro rt ps freeTop rem j₀ s hle hprev
   have hw := henv.2.1
   obtain ⟨_, _, _, hps_le, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
-  have hps_b : base + offPoolFreeStack c U V w n_max +
-      packedWords ps (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
+  have hps_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
   have hps_end : offPoolFreeStack c U V w n_max +
       packedWords ps (globalPtrBits n_max) w = offPoolOwner c U V w n_max := rfl
   unfold fillFreeStackLoopProg
@@ -573,8 +565,7 @@ private theorem realizes_fillLocStateInnerStep :
     | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | (refine ⟨numBucketsWhp n_max, rfl, hw3, h2T.trans hn_fit, hb_lt, hloc_lt, ?_⟩
-       refine henv.fits_largeSpace.of_le ?_
-       rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _)
+       exact henv.fits_largeSpace.of_le (seg_add_le hseg))
   )
 
 @[irreducible] private def fillLocStateInnerLoopProg :
@@ -816,10 +807,7 @@ theorem fillLocStateOuterLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ →
         s'.mem a = s₀.mem a) := by
   intro rt M totalLoc rem b₀ s hle hprev hout
   have hw := henv.2.1
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hbm_le_fb : offBktMeta c U V w n_max ≤ offFbStart c U V w n_max := by
     unfold offFbStart; exact Nat.le_add_right _ _
   unfold fillLocStateOuterLoopProg
