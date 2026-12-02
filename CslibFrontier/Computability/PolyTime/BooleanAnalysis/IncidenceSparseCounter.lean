@@ -23,11 +23,6 @@ The preprocessing branches on the high-incidence variables. Each reduced branch 
 by the certified index loop of tensor contractions. Clipping the branch result at the
 number of assignments gives the streaming machine an unconditional bound on its accumulator.
 
-## Main definitions
-
-* `Cslib.Complexity.SubexponentialSAT.IncidenceBranching.boundedIncidenceCount` bounds
-  the modular counter by the number of assignments before it is passed to the branching fold.
-
 ## Main results
 
 * `Cslib.Complexity.SubexponentialSAT.IncidenceBranching.exists_sparseIncidenceCounter`
@@ -48,11 +43,11 @@ open ComputableInPolyTime
 
 /-- The incidence-network result on a branch, capped by the number of assignments so that
 the streaming fold can bound all intermediate values on arbitrary encodings. -/
-@[expose] noncomputable def boundedIncidenceCount (k n : ℕ) (sys : List (List (List ℕ))) : ℕ :=
+private noncomputable def boundedIncidenceCount (k n : ℕ) (sys : List (List (List ℕ))) : ℕ :=
   min (incidenceCount (degreeCap k n sys.length, n, sys)) (2 ^ n)
 
 /-- The high-incidence solver counts the common zeros of the original sparse system. -/
-theorem count_boundedIncidenceCount_eq_rootCount {k c n : ℕ} {sys : List (List (List ℕ))}
+private theorem count_boundedIncidenceCount_eq_rootCount {k c n : ℕ} {sys : List (List (List ℕ))}
     (h : IsSparseSystem k c n sys) (hn : 5 ≤ n) (hk : 2 ^ ((c + 1) * k) ≤ n) :
     count (boundedIncidenceCount k) n sys = HeavyBranchFold.rootCount n sys := by
   apply count_eq_rootCount h.vars_lt
@@ -123,7 +118,7 @@ private theorem branch_exponent_le {m n : ℕ} (hm : 2 ≤ m) (hmn : m ≤ n) (h
 /-- The native counter after high-incidence branching meets the time and space bounds of
 Lemma D.2 on all sufficiently large normalized sparse systems, including those with
 high-incidence variables before the branching. -/
-theorem exists_sparseIncidenceCount_certificate (k c : ℕ) :
+private theorem exists_sparseIncidenceCount_certificate (k c : ℕ) :
     ∃ (cs : NativeCertificate (fun p : ℕ × List (List (List ℕ)) =>
           count (boundedIncidenceCount k) p.1 p.2) (encProd encUnary encSparseSystem) encNat)
         (A n₀ : ℕ), ∀ n ≥ n₀, ∀ sys, IsSparseSystem k c n sys →
