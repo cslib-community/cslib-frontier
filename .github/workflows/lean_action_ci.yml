@@ -533,8 +533,10 @@ jobs:
       # reads the built .olean files and compares the flagged premises with the known ones in
       # scripts/security_premises_baseline.json. It is an advisory search for the reviewer, not a
       # gate: pull requests print the differences in the modules they change, or in every module
-      # when they change the checker or its baseline, with a notice, and pushes to `main` print
-      # them all. A difference never fails the step; a scan that cannot run and a malformed
+      # when they change the checker or its baseline, with a notice, and pushes to `main` without
+      # a merge-group handoff print them all, as does `Daily lint` once a day (a push that
+      # installed its handoff skips the report: `Skip checks the merge group already passed`).
+      # A difference never fails the step; a scan that cannot run and a malformed
       # baseline do. The base is the first parent of the merge commit, as for the changed-file
       # lints below.
       - name: "Security premise report (changed modules)"
@@ -558,7 +560,8 @@ jobs:
       # enforce the baseline in the modules they change (or across the library when the checker or
       # its baseline changes), dropping stale entries when reductions are certified so resolved
       # gaps do not regress; merge groups stay non-blocking so queued PRs do not collide on lowered
-      # entries, and pushes to `main` print the full report.
+      # entries, and pushes to `main` without a merge-group handoff, and `Daily lint`, print the
+      # full report.
       - name: "Reduction witness ratchet (changed modules)"
         if: github.event_name == 'pull_request'
         env:
@@ -581,7 +584,8 @@ jobs:
       # requests: two pull requests that each pass alone but conflict in meaning (both registering
       # one assumption, or one removing a row the other's theorem uses) fail their merge group, and
       # the queue ejects the later one instead of landing a break that would fail every open pull
-      # request. Pushes to `main`, which can no longer be ejected, only report. The step runs after
+      # request. Pushes to `main`, which can no longer be ejected, only report, and only without
+      # a merge-group handoff; `Daily lint` prints the same report once a day. The step runs after
       # an earlier check failed, so that one check's failure does not hide its output, but needs a
       # successful build (in a merge group, the fail-fast build).
       - name: "Named assumptions (whole library)"

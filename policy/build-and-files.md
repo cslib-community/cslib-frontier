@@ -65,8 +65,13 @@ in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to 
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
 whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
 environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
-whole-library `lake lint`. The whole-library advisory security-premise and reduction-witness
-reports run on `main` pushes (PRs check changed modules). Merge groups build the same targets with Lake's
+whole-library `lake lint`. A push to `main` that installs the build outputs of its own
+merge-group run (the exact-revision handoff, `scripts/cache/README.md`) skips the `lean-checks`
+steps that run already passed: it builds, stages, saves the cache entries and publishes. A push
+without a handoff runs every step, and the repository variable `FORCE_FULL_CI=1` restores full
+verification on every push. The whole-library advisory security-premise, reduction-witness and
+named-assumption reports run on `main` pushes without a handoff and once a day in `Daily lint`
+(PRs check changed modules). Merge groups build the same targets with Lake's
 `--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
 pull requests, pushes and manual runs build every target and report every error.
 
