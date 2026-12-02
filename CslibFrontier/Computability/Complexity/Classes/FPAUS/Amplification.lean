@@ -61,13 +61,13 @@ theorem SelfReducible.isFPAUS_atWitnessPrecision (R : SelfReducible enc W)
       uniformWitness_none hW] at h
     simp only [ENNReal.toReal_zero, sub_zero, abs_of_nonneg ENNReal.toReal_nonneg] at h
     exact h.trans ((pow_le_pow_of_le_one (by norm_num) (by norm_num) (by lia)).trans_eq (pow_one _))
-  · intro x
+  · intro x q
     rcases (W x).eq_empty_or_nonempty with hW | hW
-    · exact ⟨1, by simp, fun q w hw => by simp [hW] at hw⟩
+    · exact ⟨1, by simp, fun w hw => by simp [hW] at hw⟩
     have hN : (0 : ℝ) < (W x).card := by exact_mod_cast Finset.card_pos.mpr hW
     have h1 : (1 : ℝ) ≤ (W x).card := by exact_mod_cast Finset.card_pos.mpr hW
     refine ⟨1 / (W x).card, ⟨by positivity, (div_le_one hN).2 h1⟩, ?_⟩
-    intro q w hw
+    intro w hw
     have h := (hclose x (q + 2 + R.len x)).abs_toReal_sub_le (by positivity) {some w}
     rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
       uniformWitness_some_toReal, ite_eq_left hw, abs_le] at h
@@ -159,14 +159,14 @@ theorem IsFPAUS.closeTo_retrySampler (hS : IsFPAUS enc W S) (x : α) (q : ℕ) :
     ennreal_to_real
     calc _ ≤ (1 / 2 : ℝ) ^ (q + 2) := by gcongr
       _ = _ := by rw [pow_add]; ring
-  obtain ⟨φ, -, hφ⟩ := hS.pointwise x
+  obtain ⟨φ, -, hφ⟩ := hS.pointwise x (q + 2)
   let K := ∑ i ∈ Finset.range (q + 2), (p none).toReal ^ i
   have hK : 0 ≤ K := Finset.sum_nonneg fun _ _ => pow_nonneg ENNReal.toReal_nonneg _
   have hm (v : List Bool) : (μ (some v)).toReal = (p (some v)).toReal * K := by
     dsimp only [K]
     ennreal_to_real using hsome v
   have hε' : (1 / 2 : ℝ) ^ (q + 2 + 1) = ε / 8 := by rw [pow_add, pow_add]; ring
-  have hp (v : List Bool) (hv : v ∈ W x) := hφ (q + 2) v hv
+  have hp (v : List Bool) (hv : v ∈ W x) := hφ v hv
   have hl := (hp w hw).1
   rw [hε', div_le_iff₀ (by positivity)] at hl
   have hbound (v : List Bool) (hv : v ∈ W x) :
