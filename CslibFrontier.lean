@@ -821,6 +821,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.KilledWalk
 public import CslibFrontier.Computability.PCP.TwoProverGame.SchmidtReduction
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Moves
 public import CslibFrontier.Computability.WangTile.EveryTileOccurs
+public import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 public import CslibFrontier.Computability.QueryComplexity.Quantum.BernsteinVazirani
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.AndOr
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
