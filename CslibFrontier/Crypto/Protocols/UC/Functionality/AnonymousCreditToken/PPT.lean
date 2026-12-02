@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Binary `WordPort` Codecs and Strict-PPT Certificate for `fact`
@@ -214,8 +216,10 @@ private def encACTInSum : ACTInSum ↪ List Bool :=
 
 private def encACTOutSum (n : ℕ) : ACTOutSum n ↪ List Bool :=
   let eBN := encProd encBits encNat
-  encSum encNat (encSum (encOption encNat) (encSum encNat (encSum (encOption encACTSpendResult)
-    (encSum (encProd encNat (encProd (encFinEnum (Fin (n + 1))) eBN)) (encProd encNat eBN)))))
+  encSum encNat (encSum (encOption encNat) (encSum encNat
+    (encSum (encOption encACTSpendResult)
+      (encSum (encProd encNat (encProd (encFinEnum (Fin (n + 1))) eBN))
+        (encProd encNat eBN)))))
 
 /-- Total binary word port for `ACTInput` / `ACTOutput n`, using binary `encNat` for all credit
 amounts and handles. -/
@@ -244,7 +248,8 @@ abbrev actPartyPort (n : ℕ) : WordPort (Fin (n + 1) × ACTInput) (Option (ACTO
 def actBackPort (n : ℕ) : WordPort ACTBackQ (ACTBackR n) :=
   let encQ := encSum encUnit (encSum encNat encNat)
   let decQ := Decoder.sum Decoder.unit (Decoder.sum Decoder.nat Decoder.nat)
-  let encR := encSum (encProd (encList (encACTIssueView n)) (encList encACTSpendView)) encUnit
+  let encR :=
+    encSum (encProd (encList (encACTIssueView n)) (encList encACTSpendView)) encUnit
   let decR := Decoder.sum
     (Decoder.pair (Decoder.list (actIssueViewDecoder n)) (Decoder.list actSpendViewDecoder))
     Decoder.unit
@@ -299,6 +304,29 @@ private def encIssuePhase : ACTIssuePhase ↪ List Bool :=
 
 private def encSpendPhase : ACTSpendPhase ↪ List Bool :=
   spendPhaseEquiv.toEmbedding.trans encSpendPhaseSum
+
+private theorem encIssuePhase_pending (c : List Bool) (a : ℕ) :
+    encIssuePhase (.pending c a) = false :: encProd encBits encNat (c, a) := rfl
+
+private theorem encIssuePhase_decided (acc : Bool) (c : List Bool) (a : ℕ) :
+    encIssuePhase (.decided acc c a) =
+      true :: false :: encProd encBool (encProd encBits encNat) (acc, c, a) := rfl
+
+private theorem encIssuePhase_finalized (nid? : Option ℕ) :
+    encIssuePhase (.finalized nid?) = true :: true :: encOption encNat nid? := rfl
+
+private theorem encSpendPhase_pending (nid : ℕ) (c : List Bool) (d : ℕ) :
+    encSpendPhase (.pending nid c d) =
+      false :: encProd encNat (encProd encBits encNat) (nid, c, d) := rfl
+
+private theorem encSpendPhase_decided (r? : Option ℕ) (nid : ℕ) (c : List Bool) (d : ℕ) :
+    encSpendPhase (.decided r? nid c d) =
+      true :: false :: encProd (encOption encNat)
+        (encProd encNat (encProd encBits encNat)) (r?, nid, c, d) := rfl
+
+private theorem encSpendPhase_finalized (res? : Option ACTSpendResult) :
+    encSpendPhase (.finalized res?) =
+      true :: true :: encOption encACTSpendResult res? := rfl
 
 private def issuePhaseDecoder : Decoder encIssuePhase :=
   let dBN := Decoder.pair Decoder.bits Decoder.nat
@@ -432,13 +460,7 @@ private theorem length_encACTState {n : ℕ} (s : ACTState n) :
       2 * (encList (encACTIssueEntry n) s.issueReqs).length +
       2 * (encList (encACTSpendEntry n) s.spendReqs).length +
       (encList (encACTNote n) s.notes).length + 6 := by
-  simp [encACTState_apply, length_encCorrupt]
-  omega
-
-private theorem length_encList_snoc {α : Type} (enc : α ↪ List Bool) (l : List α) (x : α) :
-    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
-  simp only [length_encList, List.map_append, List.map_singleton, List.sum_append,
-    List.sum_singleton]
+  enc_len [encACTState_apply, length_encCorrupt]
 
 private theorem length_encList_set_le {α : Type} (enc : α ↪ List Bool) (l : List α) (h : ℕ)
     (x : α) (sub add : ℕ)
@@ -460,38 +482,27 @@ private theorem length_encList_set_le {α : Type} (enc : α ↪ List Bool) (l : 
         List.length_cons, Nat.succ_lt_succ_iff] at hrec ⊢
       omega
 
-private theorem length_encNat_add_le (a b : ℕ) :
-    (encNat (a + b)).length ≤ (encNat a).length + (encNat b).length + 1 := by
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_add_le a b
-
 private theorem length_encNat_add_sub_le (a b c : ℕ) :
-    (encNat (a + b - c)).length ≤ (encNat a).length + (encNat b).length + 1 := by
-  have h1 := length_encNat_add_le a b
-  have h2 : (encNat (a + b - c)).length ≤ (encNat (a + b)).length := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (Nat.sub_le (a + b) c)
-  omega
+    (encNat (a + b - c)).length ≤ (encNat a).length + (encNat b).length + 1 :=
+  (length_encNat_mono (Nat.sub_le (a + b) c)).trans (length_encNat_add_le_add a b)
 
 private theorem length_encNat_double_succ_le (k : ℕ) :
     (encNat (2 * k + 1)).length ≤ (encNat k).length + 1 := by
-  have h1 : (2 * k + 1).size ≤ k.size + 1 := Nat.size_le.2 (by
-    have hk := Nat.lt_size_self k
-    rw [Nat.pow_succ]
-    omega)
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using h1
+  rw [length_encNat_eq_size, length_encNat_eq_size]
+  refine Nat.size_le.2 ?_
+  have hk := Nat.lt_size_self k
+  rw [Nat.pow_succ]; omega
 
 private theorem length_encNat_double_le (k : ℕ) :
-    (encNat (2 * k)).length ≤ (encNat k).length + 1 := by
-  have hle : (encNat (2 * k)).length ≤ (encNat (2 * k + 1)).length := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (Nat.le_succ (2 * k))
-  exact hle.trans (length_encNat_double_succ_le k)
+    (encNat (2 * k)).length ≤ (encNat k).length + 1 :=
+  (length_encNat_mono (Nat.le_succ (2 * k))).trans (length_encNat_double_succ_le k)
 
 private theorem length_encACTNote {n : ℕ} (e : ACTNote n) :
     (encACTNote n e).length =
       2 * (encNat e.id).length +
       2 * (encOption (encFinEnum (Fin (n + 1))) e.owner).length +
       2 * (encNat e.credit).length + 2 * (encNat e.refund).length + e.ctx.length + 4 := by
-  simp [encACTNote_apply]
-  omega
+  enc_len [encACTNote_apply]
 
 private theorem length_encOwner_le {n : ℕ} (owner : Option (Fin (n + 1))) :
     (encOption (encFinEnum (Fin (n + 1))) owner).length ≤ n + 1 := by
@@ -500,8 +511,7 @@ private theorem length_encOwner_le {n : ℕ} (owner : Option (Fin (n + 1))) :
   | some i =>
     have hi : (encFinEnum (Fin (n + 1)) i).length < n + 1 := by
       simpa [Nat.card_eq_fintype_card] using length_encFinEnum_lt i
-    simp only [encOption_some, List.length_cons]
-    omega
+    enc_len
 
 private theorem length_pairBitsNat_decode (w : List Bool) :
     2 * (undelimit w).length +
@@ -546,13 +556,12 @@ private theorem actInput_decode_len (n : ℕ) (w : List Bool) :
     · cases h2 : w.tail.tail.headD false
       · simp only [Decoder.sum, h0, h1, h2, Bool.false_eq_true, ↓reduceIte, actInputEquiv,
           Decoder.pair, Decoder.bits, Equiv.coe_fn_symm_mk, id_eq]
-        have hp := length_tripleNatBitsNat_decode w.tail.tail.tail
-        have ht : w.tail.tail.tail.length ≤ w.length := by
-          simp only [List.length_tail]; omega
-        change 16 * (encNat (Decoder.nat.decode (undelimit w.tail.tail.tail))).length +
-          16 * (undelimit (dropDelimited w.tail.tail.tail)).length +
-          8 * (encNat (Decoder.nat.decode
-            (dropDelimited (dropDelimited w.tail.tail.tail)))).length ≤ 16 * w.length
+        set v := w.tail.tail.tail
+        have hp := length_tripleNatBitsNat_decode v
+        have ht : v.length ≤ w.length := by simp only [v, List.length_tail]; omega
+        change 16 * (encNat (Decoder.nat.decode (undelimit v))).length +
+          16 * (undelimit (dropDelimited v)).length +
+          8 * (encNat (Decoder.nat.decode (dropDelimited (dropDelimited v)))).length ≤ 16 * w.length
         omega
       · cases h3 : w.tail.tail.tail.headD false
         · simp only [Decoder.sum, h0, h1, h2, h3, Bool.false_eq_true, ↓reduceIte, actInputEquiv,
@@ -569,20 +578,19 @@ private theorem actInput_decode_len (n : ℕ) (w : List Bool) :
               · simp only [Decoder.sum, h0, h1, h2, h3, h4, h5, h6, ↓reduceIte, actInputEquiv,
                   Decoder.pair, Decoder.option, Equiv.coe_fn_symm_mk]
                 set u := dropDelimited w.tail.tail.tail.tail.tail.tail.tail
-                have hu : u.length ≤ w.length := by
-                  refine (length_dropDelimited_le _).trans ?_
-                  simp only [List.length_tail]; omega
+                have hu : u.length ≤ w.length :=
+                  (length_dropDelimited_le _).trans (by simp only [List.length_tail]; omega)
                 change 16 * (encOption encNat
                   (if u.isEmpty then none else some (Decoder.nat.decode u.tail))).length ≤
                   16 * w.length
                 split_ifs with he
-                · simp only [encOption_none, List.length_nil, Nat.mul_zero]; exact Nat.zero_le _
-                · have hne : u ≠ [] := by intro h; simp [h] at he
-                  have hpos : 0 < u.length := List.length_pos_of_ne_nil hne
+                · enc_len
+                · have hpos : 0 < u.length :=
+                    List.length_pos_of_ne_nil fun h => by simp [h] at he
                   have ho : (encNat (Decoder.nat.decode u.tail)).length ≤ u.tail.length :=
                     length_encNat_ofBits_le u.tail
-                  simp only [encOption_some, List.length_cons, List.length_tail] at ho ⊢
-                  omega
+                  simp only [List.length_tail] at ho
+                  enc_len [List.length_tail]
 
 private theorem actBackQ_decode_len (n : ℕ) (w : List Bool) :
     (match (actBackPort n).queryDecoder.decode w with
@@ -596,13 +604,9 @@ private theorem actBackQ_decode_len (n : ℕ) (w : List Bool) :
   cases h0 : w.headD false
   · simp only [Decoder.sum, h0, Bool.false_eq_true, ↓reduceIte, actBackQEquiv, Equiv.coe_fn_symm_mk]
     exact Nat.zero_le _
-  · cases h1 : w.tail.headD false
+  · cases h1 : w.tail.headD false <;>
     · simp only [Decoder.sum, h0, h1, Bool.false_eq_true, ↓reduceIte, actBackQEquiv,
         Equiv.coe_fn_symm_mk]
-      have ho : (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.tail.tail.length :=
-        length_encNat_ofBits_le w.tail.tail
-      simp only [List.length_tail] at ho; omega
-    · simp only [Decoder.sum, h0, h1, ↓reduceIte, actBackQEquiv, Equiv.coe_fn_symm_mk]
       have ho : (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.tail.tail.length :=
         length_encNat_ofBits_le w.tail.tail
       simp only [List.length_tail] at ho; omega
@@ -628,9 +632,9 @@ private theorem fact_preserve_onInput_issuer (n : ℕ) (maxCredit ctxBound : ℕ
       | pending c a =>
         rw [length_encACTState, length_encACTState]
         have hset := length_encList_set_le (encACTIssueEntry n) s.issueReqs rid
-          { phase := .decided acc c a, client := cl } 0 8 (fun e' he' => by
+          ⟨.decided acc c a, cl⟩ 0 8 (fun e' he' => by
             rw [he] at he'; cases he'
-            simp [encACTIssueEntry_apply, encIssuePhase, issuePhaseEquiv])
+            enc_len [encACTIssueEntry_apply, encIssuePhase_pending, encIssuePhase_decided])
         dsimp only at hset ⊢; omega
   · rename_i sid r?
     split_ifs
@@ -643,10 +647,9 @@ private theorem fact_preserve_onInput_issuer (n : ℕ) (maxCredit ctxBound : ℕ
         | pending nid c d =>
           rw [length_encACTState, length_encACTState]
           have hset := length_encList_set_le (encACTSpendEntry n) s.spendReqs sid
-            { phase := .decided r? nid c d, client := cl } 0
-            (4 * (encOption encNat r?).length + 4) (fun e' he' => by
+            ⟨.decided r? nid c d, cl⟩ 0 (4 * (encOption encNat r?).length + 4) (fun e' he' => by
               rw [he] at he'; cases he'
-              simp [encACTSpendEntry_apply, encSpendPhase, spendPhaseEquiv]; omega)
+              enc_len [encACTSpendEntry_apply, encSpendPhase_pending, encSpendPhase_decided])
           dsimp only at hx hset ⊢; omega
     · exact Nat.le_add_right _ _
 
@@ -665,21 +668,11 @@ private theorem fact_preserve_onInput_client (n : ℕ) (maxCredit ctxBound : ℕ
   all_goals try exact Nat.le_add_right _ _
   · rename_i c a
     split_ifs
-    · dsimp only
-      rw [length_encACTState, length_encACTState, length_encList_snoc]
-      simp only [encACTIssueEntry_apply, encIssuePhase, issuePhaseEquiv, encProd_apply, encSum_inl,
-        encBits_apply, Function.Embedding.trans_apply, Equiv.toEmbedding_apply, Equiv.coe_fn_mk,
-        List.length_append, List.length_cons, length_delimit] at hx ⊢
-      omega
+    · dsimp only at hx ⊢
+      rw [length_encACTState, length_encACTState]
+      enc_len [encList_append, encACTIssueEntry_apply, encIssuePhase_pending]
     · exact Nat.le_add_right _ _
-  · rename_i rid
-    cases s.issueReqs[rid]? with
-    | none => exact Nat.le_add_right _ _
-    | some e =>
-      rcases e with ⟨ph, cl⟩
-      cases ph with
-      | pending _ _ | decided _ _ _ => exact Nat.le_add_right _ _
-      | finalized _ => dsimp only; split_ifs <;> exact Nat.le_add_right _ _
+  · split <;> first | exact Nat.le_add_right _ _ | (split_ifs <;> exact Nat.le_add_right _ _)
   · rename_i nid c d
     split_ifs
     · cases s.noteOf i nid c with
@@ -687,22 +680,12 @@ private theorem fact_preserve_onInput_client (n : ℕ) (maxCredit ctxBound : ℕ
       | some note =>
         dsimp only
         split_ifs
-        · dsimp only
-          rw [length_encACTState, length_encACTState, length_encList_snoc]
-          simp only [encACTSpendEntry_apply, encSpendPhase, spendPhaseEquiv, encProd_apply,
-            encSum_inl, encBits_apply, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-            Equiv.coe_fn_mk, List.length_append, List.length_cons, length_delimit] at hx ⊢
-          omega
+        · dsimp only at hx ⊢
+          rw [length_encACTState, length_encACTState]
+          enc_len [encList_append, encACTSpendEntry_apply, encSpendPhase_pending]
         · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
-  · rename_i sid
-    cases s.spendReqs[sid]? with
-    | none => exact Nat.le_add_right _ _
-    | some e =>
-      rcases e with ⟨ph, cl⟩
-      cases ph with
-      | pending _ _ _ | decided _ _ _ _ => exact Nat.le_add_right _ _
-      | finalized _ => dsimp only; split_ifs <;> exact Nat.le_add_right _ _
+  · split <;> first | exact Nat.le_add_right _ _ | (split_ifs <;> exact Nat.le_add_right _ _)
 
 private theorem fact_preserve_onInput (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) (req : List Bool)
     (s : ACTState n) (result : Option (ACTOutput n) × ACTState n)
@@ -719,7 +702,6 @@ private theorem fact_preserve_onInput (n : ℕ) (maxCredit ctxBound : ℕ → �
   set x := ((actPartyPort n).queryDecoder.decode req).2
   have hx := (actInput_decode_len n (dropDelimited req)).trans
     (Nat.mul_le_mul_left 16 (length_dropDelimited_le req))
-  have hle : 16 * req.length + 4 * n + 128 ≤ 24 * req.length + 4 * n + 128 := by omega
   by_cases hi : i = 0
   · rw [hi]; exact (fact_preserve_onInput_issuer n maxCredit ctxBound x s _ hx).trans (by omega)
   · exact (fact_preserve_onInput_client n maxCredit ctxBound hi x s _ hx).trans (by omega)
@@ -737,47 +719,27 @@ private theorem fact_preserve_deliverIssue (n : ℕ) (maxCredit : ℕ → ℕ) (
     cases ph with
     | pending _ _ | finalized _ => exact Nat.le_add_right _ _
     | decided acc c a =>
-      dsimp only
+      dsimp only [ACTState.settleIssue]
       split_ifs
       · rw [length_encACTState, length_encACTState]
         have hset := length_encList_set_le (encACTIssueEntry n) s.issueReqs rid
-          { phase := .finalized (some (2 * rid)), client := cl }
-          (4 * c.length + 2 * (encNat a).length) (2 * (encNat (2 * rid)).length)
-          (fun e' he' => by
+          ⟨.finalized (some (2 * rid)), cl⟩
+          (4 * c.length + 2 * (encNat a).length) (2 * (encNat (2 * rid)).length) (fun e' he' => by
             rw [he] at he'; cases he'
-            simp [encACTIssueEntry_apply, encIssuePhase, issuePhaseEquiv]; omega)
+            enc_len [encACTIssueEntry_apply, encIssuePhase_decided, encIssuePhase_finalized])
         simp only [hlt, ↓reduceIte] at hset
-        have hg := length_encNat_add_le s.totalGranted a
+        have hg := length_encNat_add_le_add s.totalGranted a
         have h2r := length_encNat_double_le rid
         have hown := length_encOwner_le (actOwnerOf s.corrupt cl)
-        let newNote : ACTNote n :=
-          { id := 2 * rid, owner := actOwnerOf s.corrupt cl, credit := a, refund := 0, ctx := c }
-        have hnote : (encList (encACTNote n) (newNote :: s.notes)).length =
-            2 * (encACTNote n newNote).length + 1 + (encList (encACTNote n) s.notes).length := by
-          rw [encList_cons, List.length_append, length_delimit]
-        have hnlen := length_encACTNote newNote
         have h0 : (encNat 0).length = 0 := rfl
-        dsimp only [newNote] at hnote hnlen ⊢
-        omega
+        dsimp only at hset ⊢
+        enc_len [length_encACTNote]
       · rw [length_encACTState, length_encACTState]
         have hset := length_encList_set_le (encACTIssueEntry n) s.issueReqs rid
-          { phase := .finalized none, client := cl } 0 0
-          (fun e' he' => by
+          ⟨.finalized none, cl⟩ 0 0 (fun e' he' => by
             rw [he] at he'; cases he'
-            simp [encACTIssueEntry_apply, encIssuePhase, issuePhaseEquiv]; omega)
+            enc_len [encACTIssueEntry_apply, encIssuePhase_decided, encIssuePhase_finalized])
         dsimp only at hset ⊢; omega
-
-private theorem length_set_spend_finalized_none {n : ℕ} {s : ACTState n} {sid nid d : ℕ}
-    {r? : Option ℕ} {c : List Bool} {cl : Fin (n + 1)}
-    (he : s.spendReqs[sid]? = some { phase := .decided r? nid c d, client := cl }) :
-    (encACTState n { s with spendReqs := s.spendReqs.set sid ⟨.finalized none, cl⟩ }).length ≤
-      (encACTState n s).length := by
-  rw [length_encACTState, length_encACTState]
-  have hset := length_encList_set_le (encACTSpendEntry n) s.spendReqs sid
-    { phase := .finalized none, client := cl } 0 0 (fun e' he' => by
-      rw [he] at he'; cases he'
-      simp [encACTSpendEntry_apply, encSpendPhase, spendPhaseEquiv])
-  dsimp only at hset ⊢; omega
 
 private theorem fact_preserve_deliverSpend (n : ℕ) (maxCredit : ℕ → ℕ) (sid : ℕ)
     (s : ACTState n) :
@@ -792,42 +754,47 @@ private theorem fact_preserve_deliverSpend (n : ℕ) (maxCredit : ℕ → ℕ) (
     cases ph with
     | pending _ _ _ | finalized _ => exact Nat.le_add_right _ _
     | decided r? nid c d =>
+      have hrej : (encACTState n
+          { s with spendReqs := s.spendReqs.set sid ⟨.finalized none, cl⟩ }).length ≤
+          (encACTState n s).length + (20 * (encNat sid).length + 64) := by
+        rw [length_encACTState, length_encACTState]
+        have hset := length_encList_set_le (encACTSpendEntry n) s.spendReqs sid
+          ⟨.finalized none, cl⟩ 0 0 (fun e' he' => by
+            rw [he] at he'; cases he'
+            enc_len [encACTSpendEntry_apply, encSpendPhase_decided, encSpendPhase_finalized])
+        dsimp only at hset ⊢; omega
       dsimp only [ACTState.settleSpend]
       cases r? with
-      | none => exact (length_set_spend_finalized_none he).trans (Nat.le_add_right _ _)
+      | none => exact hrej
       | some r =>
         cases hf : findACTNoteIdx s.notes nid (actOwnerOf s.corrupt cl) c with
-        | none => exact (length_set_spend_finalized_none he).trans (Nat.le_add_right _ _)
+        | none => exact hrej
         | some p =>
           rcases p with ⟨old, idx⟩
-          dsimp only [ACTState.settleSpendOnNote]
+          dsimp only
           split_ifs
           · rw [length_encACTState, length_encACTState]
             obtain ⟨hget, -, hown, hctx⟩ := findACTNoteIdx_eq_some_spec hf
             have hset := length_encList_set_le (encACTSpendEntry n) s.spendReqs sid
-              { phase := .finalized (some ⟨2 * sid + 1, r⟩), client := cl }
+              ⟨.finalized (some ⟨2 * sid + 1, r⟩), cl⟩
               (2 * (encNat r).length + 4 * (encNat nid).length +
                 4 * c.length + 2 * (encNat d).length)
-              (4 * (encNat (2 * sid + 1)).length)
-              (fun e' he' => by
+              (4 * (encNat (2 * sid + 1)).length) (fun e' he' => by
                 rw [he] at he'; cases he'
-                simp [encACTSpendEntry_apply, encSpendPhase, spendPhaseEquiv,
-                  encACTSpendResult_apply]; omega)
+                enc_len [encACTSpendEntry_apply, encSpendPhase_decided, encSpendPhase_finalized,
+                  encACTSpendResult_apply])
             simp only [hlt, ↓reduceIte] at hset
             have hnotes := length_encList_set_le (encACTNote n) s.notes idx
-              { id := 2 * sid + 1, owner := actOwnerOf s.corrupt cl,
-                credit := old.balance - d, refund := r, ctx := c } 0
-              (2 * (encNat (2 * sid + 1)).length + 2 * (encNat r).length + 2)
-              (fun e' he' => by
+              ⟨2 * sid + 1, actOwnerOf s.corrupt cl, old.balance - d, r, c⟩ 0
+              (2 * (encNat (2 * sid + 1)).length + 2 * (encNat r).length + 2) (fun e' he' => by
                 rw [hget] at he'; cases he'
                 have hcr := length_encNat_add_sub_le old.credit old.refund d
-                simp only [length_encACTNote, ACTNote.balance, hown, hctx] at hcr ⊢
-                omega)
-            have hg := length_encNat_add_le s.totalGranted r
-            have hsp := length_encNat_add_le s.totalSpent d
+                simp only [length_encACTNote, ACTNote.balance, hown, hctx] at hcr ⊢; omega)
+            have hg := length_encNat_add_le_add s.totalGranted r
+            have hsp := length_encNat_add_le_add s.totalSpent d
             have h2s := length_encNat_double_succ_le sid
             dsimp only at hset hnotes ⊢; omega
-          · exact (length_set_spend_finalized_none he).trans (Nat.le_add_right _ _)
+          · exact hrej
 
 private theorem fact_preserve_onBackdoor (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) (req : List Bool)
     (s : ACTState n) (result : ACTBackR n × ACTState n)
@@ -843,18 +810,22 @@ private theorem fact_preserve_onBackdoor (n : ℕ) (maxCredit ctxBound : ℕ →
   cases hdec : (actBackPort n).queryDecoder.decode req with
   | poll => dsimp only [factOnBackdoor]; omega
   | deliverIssue rid =>
-    rw [hdec] at hq
-    dsimp only at hq
+    rw [hdec] at hq; dsimp only at hq
     exact (fact_preserve_deliverIssue n maxCredit rid s).trans (by omega)
   | deliverSpend sid =>
-    rw [hdec] at hq
-    dsimp only at hq
+    rw [hdec] at hq; dsimp only at hq
     exact (fact_preserve_deliverSpend n maxCredit sid s).trans (by omega)
 
-/-! ### Strict-PPT certificate (`fact_isPPT`) -/
+/-! ### Polynomial-time combinators, `@[local fun_prop]` constructors, and shared dispatch -/
 
-private theorem computable_actGet?_bin {γ α : Type} {encIn : γ ↪ List Bool} (encA : α ↪ List Bool)
-    {list : γ → List α} {idx : γ → ℕ}
+attribute [local fun_prop]
+  encACTSpendResult_mk_polyTime encACTIssueView_mk_polyTime encACTSpendView_mk_polyTime
+  encACTIssueEntry_mk_polyTime encACTSpendEntry_mk_polyTime encACTNote_mk_polyTime
+  encACTState_mk_polyTime
+
+@[local fun_prop]
+private theorem computable_actGet?_bin {γ α : Type} {encIn : γ ↪ List Bool}
+    {encA : α ↪ List Bool} {list : γ → List α} {idx : γ → ℕ}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (hidx : ComputableInPolyTime idx encIn encNat) :
     ComputableInPolyTime (fun x => (list x)[idx x]?) encIn (encOption encA) := by
@@ -866,8 +837,9 @@ private theorem computable_actGet?_bin {γ α : Type} {encIn : γ ↪ List Bool}
   · simp [Nat.min_eq_right h.le, List.head?_drop]
   · simp [Nat.min_eq_left (Nat.le_of_not_lt h), List.getElem?_eq_none (Nat.le_of_not_lt h)]
 
-private theorem computable_actSet_bin {γ α : Type} {encIn : γ ↪ List Bool} (encA : α ↪ List Bool)
-    {list : γ → List α} {idx : γ → ℕ} {val : γ → α}
+@[local fun_prop]
+private theorem computable_actSet_bin {γ α : Type} {encIn : γ ↪ List Bool}
+    {encA : α ↪ List Bool} {list : γ → List α} {idx : γ → ℕ} {val : γ → α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (hidx : ComputableInPolyTime idx encIn encNat)
     (hval : ComputableInPolyTime val encIn encA) :
@@ -880,6 +852,223 @@ private theorem computable_actSet_bin {γ α : Type} {encIn : γ ↪ List Bool} 
   by_cases h : idx x < (list x).length
   · simp [h, Nat.min_eq_right h.le]
   · simp [h, List.set_eq_of_length_le (Nat.le_of_not_lt h)]
+
+@[local fun_prop]
+private theorem computable_beq {γ α : Type} [DecidableEq α] {encIn : γ ↪ List Bool}
+    {encA : α ↪ List Bool} {a b : γ → α}
+    (ha : ComputableInPolyTime a encIn encA) (hb : ComputableInPolyTime b encIn encA) :
+    ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
+  (ComputableInPolyTime.decide_eq' ha hb).of_enc_eq fun _ =>
+    congrArg encBool (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
+
+@[local fun_prop]
+private theorem computable_two_mul {γ : Type} {encIn : γ ↪ List Bool} {f : γ → ℕ}
+    (hf : ComputableInPolyTime f encIn encNat) :
+    ComputableInPolyTime (fun x => 2 * f x) encIn encNat :=
+  (ComputableInPolyTime.binary_add' hf hf).of_enc_eq fun _ => congrArg encNat (by omega)
+
+@[local fun_prop]
+private theorem computable_actOwnerOf {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {C : γ → Finset (Fin (n + 1))} {i : γ → Fin (n + 1)}
+    (hC : ComputableInPolyTime C encIn (encCorrupt n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin (n + 1)))) :
+    ComputableInPolyTime (fun x => actOwnerOf (C x) (i x)) encIn
+      (encOption (encFinEnum (Fin (n + 1)))) :=
+  (ComputableInPolyTime.of_finite (fun p : Finset (Fin (n + 1)) × Fin (n + 1) =>
+    actOwnerOf p.1 p.2)).comp (hC.prod hi)
+
+@[local fun_prop]
+private theorem computable_issuePhaseEquiv {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → ACTIssuePhase} (hf : ComputableInPolyTime f encIn encIssuePhase) :
+    ComputableInPolyTime (fun x => issuePhaseEquiv (f x)) encIn encIssuePhaseSum :=
+  hf.of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_spendPhaseEquiv {γ : Type} {encIn : γ ↪ List Bool}
+    {f : γ → ACTSpendPhase} (hf : ComputableInPolyTime f encIn encSpendPhase) :
+    ComputableInPolyTime (fun x => spendPhaseEquiv (f x)) encIn encSpendPhaseSum :=
+  hf.of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_issuePhase_pending {γ : Type} {encIn : γ ↪ List Bool}
+    {c : γ → List Bool} {a : γ → ℕ}
+    (hc : ComputableInPolyTime c encIn encBits) (ha : ComputableInPolyTime a encIn encNat) :
+    ComputableInPolyTime (fun x => ACTIssuePhase.pending (c x) (a x)) encIn encIssuePhase :=
+  ((ComputableInPolyTime.sumInl _ _).comp (hc.prod ha) : ComputableInPolyTime
+    (fun x => (Sum.inl (c x, a x) : ACTIssuePhaseSum)) encIn encIssuePhaseSum).of_enc_eq
+    fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_issuePhase_decided {γ : Type} {encIn : γ ↪ List Bool}
+    {acc : γ → Bool} {c : γ → List Bool} {a : γ → ℕ}
+    (hacc : ComputableInPolyTime acc encIn encBool)
+    (hc : ComputableInPolyTime c encIn encBits) (ha : ComputableInPolyTime a encIn encNat) :
+    ComputableInPolyTime (fun x => ACTIssuePhase.decided (acc x) (c x) (a x)) encIn encIssuePhase :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp
+    (hacc.prod (hc.prod ha))) : ComputableInPolyTime
+    (fun x => (Sum.inr (Sum.inl (acc x, c x, a x)) : ACTIssuePhaseSum))
+    encIn encIssuePhaseSum).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_issuePhase_finalized {γ : Type} {encIn : γ ↪ List Bool}
+    {nid? : γ → Option ℕ} (h : ComputableInPolyTime nid? encIn (encOption encNat)) :
+    ComputableInPolyTime (fun x => ACTIssuePhase.finalized (nid? x)) encIn encIssuePhase :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp h) :
+    ComputableInPolyTime (fun x => (Sum.inr (Sum.inr (nid? x)) : ACTIssuePhaseSum))
+      encIn encIssuePhaseSum).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_spendPhase_pending {γ : Type} {encIn : γ ↪ List Bool}
+    {nid : γ → ℕ} {c : γ → List Bool} {d : γ → ℕ}
+    (hnid : ComputableInPolyTime nid encIn encNat)
+    (hc : ComputableInPolyTime c encIn encBits) (hd : ComputableInPolyTime d encIn encNat) :
+    ComputableInPolyTime (fun x => ACTSpendPhase.pending (nid x) (c x) (d x)) encIn encSpendPhase :=
+  ((ComputableInPolyTime.sumInl _ _).comp (hnid.prod (hc.prod hd)) : ComputableInPolyTime
+    (fun x => (Sum.inl (nid x, c x, d x) : ACTSpendPhaseSum)) encIn encSpendPhaseSum).of_enc_eq
+    fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_spendPhase_decided {γ : Type} {encIn : γ ↪ List Bool}
+    {r? : γ → Option ℕ} {nid : γ → ℕ} {c : γ → List Bool} {d : γ → ℕ}
+    (hr : ComputableInPolyTime r? encIn (encOption encNat))
+    (hnid : ComputableInPolyTime nid encIn encNat)
+    (hc : ComputableInPolyTime c encIn encBits) (hd : ComputableInPolyTime d encIn encNat) :
+    ComputableInPolyTime (fun x => ACTSpendPhase.decided (r? x) (nid x) (c x) (d x))
+      encIn encSpendPhase :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp
+    (hr.prod (hnid.prod (hc.prod hd)))) : ComputableInPolyTime
+    (fun x => (Sum.inr (Sum.inl (r? x, nid x, c x, d x)) : ACTSpendPhaseSum))
+    encIn encSpendPhaseSum).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_spendPhase_finalized {γ : Type} {encIn : γ ↪ List Bool}
+    {res? : γ → Option ACTSpendResult}
+    (h : ComputableInPolyTime res? encIn (encOption encACTSpendResult)) :
+    ComputableInPolyTime (fun x => ACTSpendPhase.finalized (res? x)) encIn encSpendPhase :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp h) :
+    ComputableInPolyTime (fun x => (Sum.inr (Sum.inr (res? x)) : ACTSpendPhaseSum))
+      encIn encSpendPhaseSum).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actOut_issueId {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {r : γ → ℕ} (hr : ComputableInPolyTime r encIn encNat) :
+    ComputableInPolyTime (fun x => ACTOutput.issueId (n := n) (r x)) encIn (actInputPort n).reply :=
+  ((ComputableInPolyTime.sumInl _ _).comp hr : ComputableInPolyTime
+    (fun x => (Sum.inl (r x) : ACTOutSum n)) encIn (encACTOutSum n)).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actOut_issueResult {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {nid? : γ → Option ℕ} (h : ComputableInPolyTime nid? encIn (encOption encNat)) :
+    ComputableInPolyTime (fun x => ACTOutput.issueResult (n := n) (nid? x))
+      encIn (actInputPort n).reply :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp h) :
+    ComputableInPolyTime (fun x => (Sum.inr (Sum.inl (nid? x)) : ACTOutSum n))
+      encIn (encACTOutSum n)).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actOut_spendId {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {s : γ → ℕ} (hs : ComputableInPolyTime s encIn encNat) :
+    ComputableInPolyTime (fun x => ACTOutput.spendId (n := n) (s x)) encIn (actInputPort n).reply :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
+    ((ComputableInPolyTime.sumInl _ _).comp hs)) : ComputableInPolyTime
+    (fun x => (Sum.inr (Sum.inr (Sum.inl (s x))) : ACTOutSum n))
+    encIn (encACTOutSum n)).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actOut_spendResult {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {res? : γ → Option ACTSpendResult}
+    (h : ComputableInPolyTime res? encIn (encOption encACTSpendResult)) :
+    ComputableInPolyTime (fun x => ACTOutput.spendResult (n := n) (res? x))
+      encIn (actInputPort n).reply :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
+    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp h))) :
+    ComputableInPolyTime (fun x => (Sum.inr (Sum.inr (Sum.inr (Sum.inl (res? x)))) : ACTOutSum n))
+      encIn (encACTOutSum n)).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actOut_pendingIssue {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {r a : γ → ℕ} {cl : γ → Fin (n + 1)} {ctx : γ → List Bool}
+    (hr : ComputableInPolyTime r encIn encNat)
+    (hcl : ComputableInPolyTime cl encIn (encFinEnum (Fin (n + 1))))
+    (hctx : ComputableInPolyTime ctx encIn encBits)
+    (ha : ComputableInPolyTime a encIn encNat) :
+    ComputableInPolyTime (fun x => ACTOutput.pendingIssue (r x) (cl x) (ctx x) (a x))
+      encIn (actInputPort n).reply :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
+    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
+      ((ComputableInPolyTime.sumInl _ _).comp (hr.prod (hcl.prod (hctx.prod ha))))))) :
+    ComputableInPolyTime (fun x =>
+      (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl (r x, cl x, ctx x, a x))))) : ACTOutSum n))
+      encIn (encACTOutSum n)).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actOut_pendingSpend {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {s d : γ → ℕ} {ctx : γ → List Bool}
+    (hs : ComputableInPolyTime s encIn encNat)
+    (hctx : ComputableInPolyTime ctx encIn encBits)
+    (hd : ComputableInPolyTime d encIn encNat) :
+    ComputableInPolyTime (fun x => ACTOutput.pendingSpend (n := n) (s x) (ctx x) (d x))
+      encIn (actInputPort n).reply :=
+  ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
+    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
+      ((ComputableInPolyTime.sumInr _ _).comp (hs.prod (hctx.prod hd)))))) :
+    ComputableInPolyTime (fun x =>
+      (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (s x, ctx x, d x))))) : ACTOutSum n))
+      encIn (encACTOutSum n)).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actBackR_snapshot {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {is : γ → List (ACTIssueView n)} {sp : γ → List ACTSpendView}
+    (hi : ComputableInPolyTime is encIn (encList (encACTIssueView n)))
+    (hs : ComputableInPolyTime sp encIn (encList encACTSpendView)) :
+    ComputableInPolyTime (fun x => ACTBackR.snapshot (is x) (sp x))
+      encIn (actBackPort n).reply :=
+  ((ComputableInPolyTime.sumInl _ encUnit).comp (hi.prod hs)).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem computable_actNote_balance {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {note : γ → ACTNote n} (h : ComputableInPolyTime note encIn (encACTNote n)) :
+    ComputableInPolyTime (fun x => (note x).balance) encIn encNat :=
+  ComputableInPolyTime.binary_add' (by fun_prop) (by fun_prop)
+
+@[local fun_prop]
+private theorem computable_actNote_canSpend {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {bound debit : γ → ℕ} {note : γ → ACTNote n}
+    (hB : ComputableInPolyTime bound encIn encNat)
+    (hD : ComputableInPolyTime debit encIn encNat)
+    (hN : ComputableInPolyTime note encIn (encACTNote n)) :
+    ComputableInPolyTime (fun x => (note x).canSpend (bound x) (debit x)) encIn encBool := by
+  have h : ComputableInPolyTime (fun x =>
+      ((decide (debit x < bound x) && decide ((note x).credit < bound x)) &&
+        (decide ((note x).refund < bound x) && decide (debit x ≤ (note x).balance))) &&
+        decide ((note x).balance - debit x < bound x)) encIn encBool := by fun_prop
+  exact h.of_enc_eq fun _ => congrArg encBool (Bool.eq_iff_iff.mpr (by
+    simp only [ACTNote.canSpend, Bool.and_eq_true, decide_eq_true_eq, and_assoc]))
+
+@[local fun_prop]
+private theorem computable_findACTNoteIdx {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {notes : γ → List (ACTNote n)} {nid : γ → ℕ}
+    {own : γ → Option (Fin (n + 1))} {ctx : γ → List Bool}
+    (hN : ComputableInPolyTime notes encIn (encList (encACTNote n)))
+    (hId : ComputableInPolyTime nid encIn encNat)
+    (hOwn : ComputableInPolyTime own encIn (encOption (encFinEnum (Fin (n + 1)))))
+    (hCtx : ComputableInPolyTime ctx encIn encBits) :
+    ComputableInPolyTime (fun x => findACTNoteIdx (notes x) (nid x) (own x) (ctx x))
+      encIn (encOption (encProd (encACTNote n) encUnary)) :=
+  ComputableInPolyTime.findWithInput (by fun_prop) (by fun_prop)
+
+@[local fun_prop]
+private theorem computable_actNoteOf {γ : Type} {encIn : γ ↪ List Bool} {n : ℕ}
+    {s : γ → ACTState n} {i : γ → Fin (n + 1)} {nid : γ → ℕ} {ctx : γ → List Bool}
+    (hS : ComputableInPolyTime s encIn (encACTState n))
+    (hI : ComputableInPolyTime i encIn (encFinEnum (Fin (n + 1))))
+    (hId : ComputableInPolyTime nid encIn encNat)
+    (hCtx : ComputableInPolyTime ctx encIn encBits) :
+    ComputableInPolyTime (fun x => (s x).noteOf (i x) (nid x) (ctx x))
+      encIn (encOption (encACTNote n)) :=
+  (ComputableInPolyTime.optionMapWithInput
+    (computable_findACTNoteIdx (by fun_prop) hId (by fun_prop) hCtx)
+    (f := fun _ (p : ACTNote n × ℕ) => p.1) (by fun_prop)).of_enc_eq fun _ => rfl
 
 private theorem computable_sum3 {γ δ α₁ α₂ α₃ : Type}
     {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
@@ -897,835 +1086,6 @@ private theorem computable_sum3 {γ δ α₁ α₂ α₃ : Type}
     (right := fun g s => Sum.elim (fun b => f₂ (g, b)) (fun c => f₃ (g, c)) s) h₁
     (ComputableInPolyTime.sumElimSnd (left := fun g b => f₂ (g, b))
       (right := fun g c => f₃ (g, c)) h₂ h₃)
-
-private theorem computable_filterMap {γ α β : Type}
-    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {list : γ → List α} {f : γ → α → Option β}
-    (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encProd encIn encA) (encOption encB)) :
-    ComputableInPolyTime (fun x => (list x).filterMap (f x)) encIn (encList encB) := by
-  have htoList : ComputableInPolyTime
-      (fun p : γ × α => (f p.1 p.2).elim ([] : List β) fun b => [b])
-      (encProd encIn encA) (encList encB) :=
-    ComputableInPolyTime.optionElimWithInput (body := fun (_ : γ × α) (b : β) => [b]) hf
-      (ComputableInPolyTime.const [])
-      (ComputableInPolyTime.cons' (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.const []))
-  refine (ComputableInPolyTime.flatMapWithInput
-    (f := fun x a => (f x a).elim ([] : List β) fun b => [b]) hlist htoList).of_enc_eq fun x => ?_
-  congr 1
-  induction list x with
-  | nil => rfl
-  | cons a rest ih =>
-    simp only [List.flatMap_cons, List.filterMap_cons]
-    cases f x a <;> simp [ih]
-
-private theorem computable_findSome? {γ α β : Type}
-    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {list : γ → List α} {f : γ → α → Option β}
-    (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encProd encIn encA) (encOption encB)) :
-    ComputableInPolyTime (fun x => (list x).findSome? (f x)) encIn (encOption encB) := by
-  have hfind := ComputableInPolyTime.findWithInput (test := fun x a => (f x a).isSome) hlist
-    (ComputableInPolyTime.optionIsSome hf)
-  refine (ComputableInPolyTime.optionElimWithInput (body := f) hfind
-    (ComputableInPolyTime.const none) hf).of_enc_eq fun x => ?_
-  congr 1
-  induction list x with
-  | nil => rfl
-  | cons a rest ih =>
-    simp only [List.find?_cons, List.findSome?_cons]
-    cases hfa : f x a <;> simp [hfa, ih]
-
-private theorem computable_actOwnerOf (n : ℕ) :
-    ComputableInPolyTime (fun p : Finset (Fin (n + 1)) × Fin (n + 1) => actOwnerOf p.1 p.2)
-      (encProd (encCorrupt n) (encFinEnum (Fin (n + 1))))
-      (encOption (encFinEnum (Fin (n + 1)))) :=
-  ComputableInPolyTime.of_finite _
-
-private theorem computable_actNote_canSpend (n : ℕ) :
-    ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ACTNote n => p.2.canSpend p.1.1 p.1.2)
-      (encProd (encProd encNat encNat) (encACTNote n)) encBool := by
-  let encP := encProd (encProd encNat encNat) (encACTNote n)
-  have hB : ComputableInPolyTime (fun p : (ℕ × ℕ) × ACTNote n => p.1.1) encP encNat := by fun_prop
-  have hD : ComputableInPolyTime (fun p : (ℕ × ℕ) × ACTNote n => p.1.2) encP encNat := by fun_prop
-  have hC : ComputableInPolyTime (fun p : (ℕ × ℕ) × ACTNote n => p.2.credit) encP encNat := by
-    fun_prop
-  have hR : ComputableInPolyTime (fun p : (ℕ × ℕ) × ACTNote n => p.2.refund) encP encNat := by
-    fun_prop
-  have hBal := ComputableInPolyTime.binary_add' hC hR
-  have hNew := ComputableInPolyTime.binary_sub' hBal hD
-  have h1 := ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.binary_lt' hD hB).prod (ComputableInPolyTime.binary_lt' hC hB))
-  have h2 := ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.binary_lt' hR hB).prod (ComputableInPolyTime.binary_le' hD hBal))
-  have h3 := ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp (h1.prod h2)).prod
-      (ComputableInPolyTime.binary_lt' hNew hB))
-  exact h3.of_enc_eq fun _ => congrArg encBool (Bool.eq_iff_iff.mpr (by
-    simp only [Function.comp_apply, ACTNote.canSpend, ACTNote.balance, Bool.and_eq_true,
-      decide_eq_true_eq, and_assoc]
-    exact decide_eq_true_iff))
-
-private theorem computable_findACTNoteIdx (n : ℕ) :
-    ComputableInPolyTime
-      (fun p : List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool =>
-        findACTNoteIdx p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd (encList (encACTNote n))
-        (encProd encNat (encProd (encOption (encFinEnum (Fin (n + 1)))) encBits)))
-      (encOption (encProd (encACTNote n) encUnary)) := by
-  let encP := encProd (encList (encACTNote n))
-    (encProd encNat (encProd (encOption (encFinEnum (Fin (n + 1)))) encBits))
-  let encQ := encProd encP (encProd (encACTNote n) encUnary)
-  have hidEq : ComputableInPolyTime
-      (fun q : (List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool) × (ACTNote n × ℕ) =>
-        q.2.1.id == q.1.2.1) encQ encBool :=
-    (ComputableInPolyTime.decide_eq'
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool) × (ACTNote n × ℕ) =>
-          q.2.1.id) encQ encNat)
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool) × (ACTNote n × ℕ) =>
-          q.1.2.1) encQ encNat)).of_enc_eq fun _ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
-  have hoEq : ComputableInPolyTime
-      (fun p : Option (Fin (n + 1)) × Option (Fin (n + 1)) => p.1 == p.2)
-      (encProd (encOption (encFinEnum (Fin (n + 1)))) (encOption (encFinEnum (Fin (n + 1)))))
-      encBool := ComputableInPolyTime.of_finite _
-  have hoPair : ComputableInPolyTime
-      (fun q : (List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool) × (ACTNote n × ℕ) =>
-        (q.2.1.owner, q.1.2.2.1)) encQ
-      (encProd (encOption (encFinEnum (Fin (n + 1)))) (encOption (encFinEnum (Fin (n + 1))))) := by
-    fun_prop
-  have hcEq : ComputableInPolyTime
-      (fun q : (List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool) × (ACTNote n × ℕ) =>
-        q.2.1.ctx == q.1.2.2.2) encQ encBool :=
-    (ComputableInPolyTime.decide_eq'
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool) × (ACTNote n × ℕ) =>
-          q.2.1.ctx) encQ encBits)
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool) × (ACTNote n × ℕ) =>
-          q.1.2.2.2) encQ encBits)).of_enc_eq fun _ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
-  have hzip : ComputableInPolyTime
-      (fun p : List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool => p.1.zipIdx)
-      encP (encList (encProd (encACTNote n) encUnary)) := by fun_prop
-  exact (ComputableInPolyTime.findWithInput
-    (test := fun (p : List (ACTNote n) × ℕ × Option (Fin (n + 1)) × List Bool)
-      (q : ACTNote n × ℕ) => q.1.id == p.2.1 && q.1.owner == p.2.2.1 && q.1.ctx == p.2.2.2)
-    hzip (ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp (hidEq.prod (hoEq.comp hoPair))).prod hcEq)))
-
-private theorem computable_actOpenIssueViews (n : ℕ) :
-    ComputableInPolyTime (ACTState.openIssueViews (n := n))
-      (encACTState n) (encList (encACTIssueView n)) := by
-  let encP := encProd (encACTState n) (encProd (encACTIssueEntry n) encUnary)
-  let encCtx := encProd (encFinEnum (Fin (n + 1))) encNat
-  have hiz : ComputableInPolyTime (fun s : ACTState n => s.issueReqs.zipIdx)
-      (encACTState n) (encList (encProd (encACTIssueEntry n) encUnary)) := by fun_prop
-  have hun : ComputableInPolyTime
-      (fun p : ACTState n × (ACTIssueEntry n × ℕ) =>
-        ((p.2.1.client, p.2.2), issuePhaseEquiv p.2.1.phase))
-      encP (encProd encCtx encIssuePhaseSum) :=
-    ((by fun_prop : ComputableInPolyTime
-      (fun p : ACTState n × (ACTIssueEntry n × ℕ) => p.2.1.client) encP _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun p : ACTState n × (ACTIssueEntry n × ℕ) => p.2.1.phase) encP encIssuePhase).of_enc_eq
-        fun _ => rfl)
-  have h1 : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ℕ) × (List Bool × ℕ) =>
-        some ({ reqId := q.1.2, client := q.1.1, ctx := q.2.1, amt := q.2.2, decision := none } :
-          ACTIssueView n))
-      (encProd encCtx (encProd encBits encNat)) (encOption (encACTIssueView n)) :=
-    (ComputableInPolyTime.optionSome _).comp (encACTIssueView_mk_polyTime n
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (ComputableInPolyTime.const none))
-  have h2 : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ℕ) × (Bool × List Bool × ℕ) =>
-        some ({ reqId := q.1.2, client := q.1.1, ctx := q.2.2.1, amt := q.2.2.2,
-                decision := some q.2.1 } : ACTIssueView n))
-      (encProd encCtx (encProd encBool (encProd encBits encNat))) (encOption (encACTIssueView n)) :=
-    (ComputableInPolyTime.optionSome _).comp (encACTIssueView_mk_polyTime n
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      ((ComputableInPolyTime.optionSome encBool).comp (by fun_prop)))
-  have h3 : ComputableInPolyTime
-      (fun _ : (Fin (n + 1) × ℕ) × Option ℕ => (none : Option (ACTIssueView n)))
-      (encProd encCtx (encOption encNat)) (encOption (encACTIssueView n)) :=
-    ComputableInPolyTime.const none
-  have hbody : ComputableInPolyTime
-      (fun p : ACTState n × (ACTIssueEntry n × ℕ) =>
-        match p.2.1.phase with
-        | .pending ctx amt =>
-          some { reqId := p.2.2, client := p.2.1.client, ctx, amt, decision := none }
-        | .decided acc ctx amt =>
-          some { reqId := p.2.2, client := p.2.1.client, ctx, amt, decision := some acc }
-        | .finalized _ => none)
-      encP (encOption (encACTIssueView n)) :=
-    ((computable_sum3 h1 h2 h3).comp hun).of_enc_eq fun ⟨_, ⟨⟨ph, _⟩, _⟩⟩ => by cases ph <;> rfl
-  exact computable_filterMap hiz hbody
-
-private theorem computable_actOpenSpendViews (n : ℕ) :
-    ComputableInPolyTime (ACTState.openSpendViews (n := n))
-      (encACTState n) (encList encACTSpendView) := by
-  let encP := encProd (encACTState n) (encProd (encACTSpendEntry n) encUnary)
-  have hsz : ComputableInPolyTime (fun s : ACTState n => s.spendReqs.zipIdx)
-      (encACTState n) (encList (encProd (encACTSpendEntry n) encUnary)) := by fun_prop
-  have hun : ComputableInPolyTime
-      (fun p : ACTState n × (ACTSpendEntry n × ℕ) => (p.2.2, spendPhaseEquiv p.2.1.phase))
-      encP (encProd encNat encSpendPhaseSum) :=
-    (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun p : ACTState n × (ACTSpendEntry n × ℕ) => p.2.1.phase) encP encSpendPhase).of_enc_eq
-        fun _ => rfl)
-  have h1 : ComputableInPolyTime
-      (fun q : ℕ × (ℕ × List Bool × ℕ) =>
-        some ({ sid := q.1, ctx := q.2.2.1, debit := q.2.2.2, decision := none } : ACTSpendView))
-      (encProd encNat (encProd encNat (encProd encBits encNat))) (encOption encACTSpendView) :=
-    (ComputableInPolyTime.optionSome _).comp (encACTSpendView_mk_polyTime
-      (by fun_prop) (by fun_prop) (by fun_prop) (ComputableInPolyTime.const none))
-  have h2 : ComputableInPolyTime
-      (fun q : ℕ × (Option ℕ × ℕ × List Bool × ℕ) =>
-        some ({ sid := q.1, ctx := q.2.2.2.1, debit := q.2.2.2.2,
-                decision := some q.2.1 } : ACTSpendView))
-      (encProd encNat (encProd (encOption encNat) (encProd encNat (encProd encBits encNat))))
-      (encOption encACTSpendView) :=
-    (ComputableInPolyTime.optionSome _).comp (encACTSpendView_mk_polyTime
-      (by fun_prop) (by fun_prop) (by fun_prop)
-      ((ComputableInPolyTime.optionSome (encOption encNat)).comp (by fun_prop)))
-  have h3 : ComputableInPolyTime
-      (fun _ : ℕ × Option ACTSpendResult => (none : Option ACTSpendView))
-      (encProd encNat (encOption encACTSpendResult)) (encOption encACTSpendView) :=
-    ComputableInPolyTime.const none
-  have hbody : ComputableInPolyTime
-      (fun p : ACTState n × (ACTSpendEntry n × ℕ) =>
-        match p.2.1.phase with
-        | .pending _ ctx debit => some { sid := p.2.2, ctx, debit, decision := none }
-        | .decided r? _ ctx debit => some { sid := p.2.2, ctx, debit, decision := some r? }
-        | .finalized _ => none)
-      encP (encOption encACTSpendView) :=
-    ((computable_sum3 h1 h2 h3).comp hun).of_enc_eq fun ⟨_, ⟨⟨ph, _⟩, _⟩⟩ => by cases ph <;> rfl
-  exact computable_filterMap hsz hbody
-
-private theorem computable_actNextPendingIssue (n : ℕ) :
-    ComputableInPolyTime (ACTState.nextPendingIssue (n := n))
-      (encACTState n) (actPartyPort n).reply := by
-  let encP := encProd (encACTState n) (encProd (encACTIssueEntry n) encUnary)
-  let encCtx := encProd (encFinEnum (Fin (n + 1))) encNat
-  have hiz : ComputableInPolyTime (fun s : ACTState n => s.issueReqs.zipIdx)
-      (encACTState n) (encList (encProd (encACTIssueEntry n) encUnary)) := by fun_prop
-  have hun : ComputableInPolyTime
-      (fun p : ACTState n × (ACTIssueEntry n × ℕ) =>
-        ((p.2.1.client, p.2.2), issuePhaseEquiv p.2.1.phase))
-      encP (encProd encCtx encIssuePhaseSum) :=
-    ((by fun_prop : ComputableInPolyTime
-      (fun p : ACTState n × (ACTIssueEntry n × ℕ) => p.2.1.client) encP _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun p : ACTState n × (ACTIssueEntry n × ℕ) => p.2.1.phase) encP encIssuePhase).of_enc_eq
-        fun _ => rfl)
-  have h1 : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ℕ) × (List Bool × ℕ) =>
-        some (ACTOutput.pendingIssue q.1.2 q.1.1 q.2.1 q.2.2))
-      (encProd encCtx (encProd encBits encNat)) (actPartyPort n).reply := by
-    have h : ComputableInPolyTime
-        (fun q : (Fin (n + 1) × ℕ) × (List Bool × ℕ) =>
-          (some (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl (q.1.2, q.1.1, q.2.1, q.2.2)))))) :
-            Option (ACTOutSum n)))
-        (encProd encCtx (encProd encBits encNat)) (encOption (encACTOutSum n)) :=
-      (ComputableInPolyTime.optionSome (encACTOutSum n)).comp
-        ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-          ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-            ((ComputableInPolyTime.sumInl _ _).comp
-              ((by fun_prop : ComputableInPolyTime
-                (fun q : (Fin (n + 1) × ℕ) × (List Bool × ℕ) => q.1.2)
-                (encProd encCtx (encProd encBits encNat)) encNat).prod
-                ((by fun_prop : ComputableInPolyTime
-                  (fun q : (Fin (n + 1) × ℕ) × (List Bool × ℕ) => q.1.1)
-                  (encProd encCtx (encProd encBits encNat)) (encFinEnum (Fin (n + 1)))).prod
-                  (ComputableInPolyTime.snd _ _))))))))
-    exact h.of_enc_eq fun _ => rfl
-  have hbody : ComputableInPolyTime
-      (fun p : ACTState n × (ACTIssueEntry n × ℕ) =>
-        match p.2.1.phase with
-        | .pending ctx amt => some (ACTOutput.pendingIssue p.2.2 p.2.1.client ctx amt)
-        | _ => none)
-      encP (actPartyPort n).reply :=
-    ((computable_sum3 h1 (ComputableInPolyTime.const none)
-      (ComputableInPolyTime.const none)).comp hun).of_enc_eq fun ⟨_, ⟨⟨ph, _⟩, _⟩⟩ => by
-        cases ph <;> rfl
-  exact computable_findSome? hiz hbody
-
-private theorem computable_actNextPendingSpend (n : ℕ) :
-    ComputableInPolyTime (ACTState.nextPendingSpend (n := n))
-      (encACTState n) (actPartyPort n).reply := by
-  let encP := encProd (encACTState n) (encProd (encACTSpendEntry n) encUnary)
-  have hsz : ComputableInPolyTime (fun s : ACTState n => s.spendReqs.zipIdx)
-      (encACTState n) (encList (encProd (encACTSpendEntry n) encUnary)) := by fun_prop
-  have hun : ComputableInPolyTime
-      (fun p : ACTState n × (ACTSpendEntry n × ℕ) => (p.2.2, spendPhaseEquiv p.2.1.phase))
-      encP (encProd encNat encSpendPhaseSum) :=
-    (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun p : ACTState n × (ACTSpendEntry n × ℕ) => p.2.1.phase) encP encSpendPhase).of_enc_eq
-        fun _ => rfl)
-  have h1 : ComputableInPolyTime
-      (fun q : ℕ × (ℕ × List Bool × ℕ) =>
-        some (ACTOutput.pendingSpend (n := n) q.1 q.2.2.1 q.2.2.2))
-      (encProd encNat (encProd encNat (encProd encBits encNat))) (actPartyPort n).reply := by
-    have h : ComputableInPolyTime
-        (fun q : ℕ × (ℕ × List Bool × ℕ) =>
-          (some (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (q.1, q.2.2.1, q.2.2.2)))))) :
-            Option (ACTOutSum n)))
-        (encProd encNat (encProd encNat (encProd encBits encNat))) (encOption (encACTOutSum n)) :=
-      (ComputableInPolyTime.optionSome (encACTOutSum n)).comp
-        ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-          ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-            ((ComputableInPolyTime.sumInr _ _).comp
-              ((ComputableInPolyTime.fst _ _).prod (by fun_prop : ComputableInPolyTime
-                (fun q : ℕ × (ℕ × List Bool × ℕ) => q.2.2)
-                (encProd encNat (encProd encNat (encProd encBits encNat)))
-                (encProd encBits encNat))))))))
-    exact h.of_enc_eq fun _ => rfl
-  have hbody : ComputableInPolyTime
-      (fun p : ACTState n × (ACTSpendEntry n × ℕ) =>
-        match p.2.1.phase with
-        | .pending _ ctx debit => some (ACTOutput.pendingSpend (n := n) p.2.2 ctx debit)
-        | _ => none)
-      encP (actPartyPort n).reply :=
-    ((computable_sum3 h1 (ComputableInPolyTime.const none)
-      (ComputableInPolyTime.const none)).comp hun).of_enc_eq fun ⟨_, ⟨⟨ph, _⟩, _⟩⟩ => by
-        cases ph <;> rfl
-  exact computable_findSome? hsz hbody
-
-private theorem computable_act_issueDecide_some (n : ℕ) :
-    ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × ACTIssueEntry n =>
-        match r.2.phase with
-        | .pending c a =>
-          let e' : ACTIssueEntry n := ⟨.decided r.1.2.2 c a, r.2.client⟩
-          { r.1.1.2 with issueReqs := r.1.1.2.issueReqs.set r.1.2.1 e' }
-        | _ => r.1.1.2)
-      (encProd (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat encBool)) (encACTIssueEntry n))
-      (encACTState n) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encNat encBool)
-  let encBase := encProd encQ (encFinEnum (Fin (n + 1)))
-  have hun : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × ACTIssueEntry n =>
-        ((r.1, r.2.client), issuePhaseEquiv r.2.phase))
-      (encProd encQ (encACTIssueEntry n)) (encProd encBase encIssuePhaseSum) :=
-    ((ComputableInPolyTime.fst _ _).prod (by fun_prop)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun r : ((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × ACTIssueEntry n => r.2.phase)
-        _ encIssuePhase).of_enc_eq fun _ => rfl)
-  have hdecPh : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × Fin (n + 1)) × (List Bool × ℕ) =>
-        ACTIssuePhase.decided p.1.1.2.2 p.2.1 p.2.2)
-      (encProd encBase (encProd encBits encNat)) encIssuePhase :=
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp
-      ((by fun_prop : ComputableInPolyTime
-        (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × Fin (n + 1)) × (List Bool × ℕ) =>
-          p.1.1.2.2) _ encBool).prod (ComputableInPolyTime.snd _ _))) : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × Fin (n + 1)) × (List Bool × ℕ) =>
-        (Sum.inr (Sum.inl (p.1.1.2.2, p.2.1, p.2.2)) : ACTIssuePhaseSum))
-      _ encIssuePhaseSum).of_enc_eq fun _ => rfl
-  have h1 : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × Fin (n + 1)) × (List Bool × ℕ) =>
-        let e' : ACTIssueEntry n := ⟨.decided p.1.1.2.2 p.2.1 p.2.2, p.1.2⟩
-        ({ p.1.1.1.2 with issueReqs := p.1.1.1.2.issueReqs.set p.1.1.2.1 e' } : ACTState n))
-      (encProd encBase (encProd encBits encNat)) (encACTState n) :=
-    encACTState_mk_polyTime n (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (computable_actSet_bin (encACTIssueEntry n) (by fun_prop) (by fun_prop)
-        (encACTIssueEntry_mk_polyTime n hdecPh (by fun_prop))) (by fun_prop) (by fun_prop)
-  have hkeep2 : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × Fin (n + 1)) ×
-          (Bool × List Bool × ℕ) => p.1.1.1.2)
-      (encProd encBase (encProd encBool (encProd encBits encNat))) (encACTState n) := by fun_prop
-  have hkeep3 : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Bool)) × Fin (n + 1)) × Option ℕ => p.1.1.1.2)
-      (encProd encBase (encOption encNat)) (encACTState n) := by fun_prop
-  exact ((computable_sum3 h1 hkeep2 hkeep3).comp hun).of_enc_eq fun ⟨_, ⟨ph, _⟩⟩ => by
-    cases ph <;> rfl
-
-private theorem computable_act_issueDecide (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) =>
-        factOnInput maxCredit ctxBound 0 (.issueDecide q.2.1 q.2.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encNat encBool))
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encNat encBool)
-  have hget : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) => q.1.2.issueReqs[q.2.1]?)
-      encQ (encOption (encACTIssueEntry n)) :=
-    computable_actGet?_bin (encACTIssueEntry n) (by fun_prop) (by fun_prop)
-  have hstQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) => q.1.2) encQ (encACTState n) := by fun_prop
-  have hst := ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : (Fin (n + 1) × ACTState n) × (ℕ × Bool)) (e : ACTIssueEntry n) =>
-      match e.phase with
-      | .pending c a =>
-        { q.1.2 with issueReqs := q.1.2.issueReqs.set q.2.1 ⟨.decided q.2.2 c a, e.client⟩ }
-      | _ => q.1.2) hget hstQ (computable_act_issueDecide_some n)
-  refine ((ComputableInPolyTime.const (encOut := (actPartyPort n).reply)
-    (none : Option (ACTOutput n))).prod hst).of_enc_eq fun q => ?_
-  dsimp only [factOnInput]; simp only [↓reduceIte]
-  cases q.1.2.issueReqs[q.2.1]? with
-  | none => rfl
-  | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
-
-private theorem computable_act_spendRefund_some (n : ℕ) :
-    ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × ACTSpendEntry n =>
-        match r.2.phase with
-        | .pending nid ctx d =>
-          let e' : ACTSpendEntry n := ⟨.decided r.1.2.2 nid ctx d, r.2.client⟩
-          { r.1.1.2 with spendReqs := r.1.1.2.spendReqs.set r.1.2.1 e' }
-        | _ => r.1.1.2)
-      (encProd (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encOption encNat))) (encACTSpendEntry n))
-      (encACTState n) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-    (encProd encNat (encOption encNat))
-  let encBase := encProd encQ (encFinEnum (Fin (n + 1)))
-  have hun : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × ACTSpendEntry n =>
-        ((r.1, r.2.client), spendPhaseEquiv r.2.phase))
-      (encProd encQ (encACTSpendEntry n)) (encProd encBase encSpendPhaseSum) :=
-    ((ComputableInPolyTime.fst _ _).prod (by fun_prop)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun r : ((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × ACTSpendEntry n => r.2.phase)
-        _ encSpendPhase).of_enc_eq fun _ => rfl)
-  have hdecPh : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × Fin (n + 1)) ×
-          (ℕ × List Bool × ℕ) =>
-        ACTSpendPhase.decided p.1.1.2.2 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encBase (encProd encNat (encProd encBits encNat))) encSpendPhase :=
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp
-      ((by fun_prop : ComputableInPolyTime
-        (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × Fin (n + 1)) ×
-            (ℕ × List Bool × ℕ) => p.1.1.2.2) _ (encOption encNat)).prod
-        (ComputableInPolyTime.snd _ _))) : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × Fin (n + 1)) ×
-          (ℕ × List Bool × ℕ) =>
-        (Sum.inr (Sum.inl (p.1.1.2.2, p.2.1, p.2.2.1, p.2.2.2)) : ACTSpendPhaseSum))
-      _ encSpendPhaseSum).of_enc_eq fun _ => rfl
-  have h1 : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × Fin (n + 1)) ×
-          (ℕ × List Bool × ℕ) =>
-        let e' : ACTSpendEntry n := ⟨.decided p.1.1.2.2 p.2.1 p.2.2.1 p.2.2.2, p.1.2⟩
-        ({ p.1.1.1.2 with spendReqs := p.1.1.1.2.spendReqs.set p.1.1.2.1 e' } : ACTState n))
-      (encProd encBase (encProd encNat (encProd encBits encNat))) (encACTState n) :=
-    encACTState_mk_polyTime n (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (computable_actSet_bin (encACTSpendEntry n) (by fun_prop) (by fun_prop)
-        (encACTSpendEntry_mk_polyTime n hdecPh (by fun_prop))) (by fun_prop)
-  have hkeep2 : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × Fin (n + 1)) ×
-          (Option ℕ × ℕ × List Bool × ℕ) => p.1.1.1.2)
-      (encProd encBase (encProd (encOption encNat) (encProd encNat (encProd encBits encNat))))
-      (encACTState n) := by fun_prop
-  have hkeep3 : ComputableInPolyTime
-      (fun p : (((Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) × Fin (n + 1)) ×
-          Option ACTSpendResult => p.1.1.1.2)
-      (encProd encBase (encOption encACTSpendResult)) (encACTState n) := by fun_prop
-  exact ((computable_sum3 h1 hkeep2 hkeep3).comp hun).of_enc_eq fun ⟨_, ⟨ph, _⟩⟩ => by
-    cases ph <;> rfl
-
-private theorem computable_act_spendRefund_upd (n : ℕ) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
-        match q.1.2.spendReqs[q.2.1]? with
-        | some { phase := .pending nid ctx d, client } =>
-          let e' : ACTSpendEntry n := ⟨.decided q.2.2 nid ctx d, client⟩
-          { q.1.2 with spendReqs := q.1.2.spendReqs.set q.2.1 e' }
-        | _ => q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encOption encNat)))
-      (encACTState n) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-    (encProd encNat (encOption encNat))
-  have hget : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) => q.1.2.spendReqs[q.2.1]?)
-      encQ (encOption (encACTSpendEntry n)) :=
-    computable_actGet?_bin (encACTSpendEntry n) (by fun_prop) (by fun_prop)
-  have hstQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) => q.1.2) encQ (encACTState n) := by
-    fun_prop
-  refine (ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) (e : ACTSpendEntry n) =>
-      match e.phase with
-      | .pending nid ctx d =>
-        let e' : ACTSpendEntry n := ⟨.decided q.2.2 nid ctx d, e.client⟩
-        { q.1.2 with spendReqs := q.1.2.spendReqs.set q.2.1 e' }
-      | _ => q.1.2) hget hstQ (computable_act_spendRefund_some n)).of_enc_eq fun q => ?_
-  cases q.1.2.spendReqs[q.2.1]? with
-  | none => rfl
-  | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
-
-private theorem computable_act_spendRefund (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
-        factOnInput maxCredit ctxBound 0 (.spendRefund q.2.1 q.2.2) q.1.2)
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encOption encNat)))
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-    (encProd encNat (encOption encNat))
-  have hsecQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) => q.1.2.secParam) encQ encUnary := by
-    fun_prop
-  have hok := ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) (r : ℕ) =>
-      decide (r < maxCredit q.1.2.secParam))
-    (by fun_prop : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) => q.2.2) encQ (encOption encNat))
-    (ComputableInPolyTime.const true)
-    (ComputableInPolyTime.binary_lt' (by fun_prop) (hmax.comp (hsecQ.comp (by fun_prop))))
-  have hokD : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
-        decide ((q.2.2.elim true fun r => decide (r < maxCredit q.1.2.secParam)) = true))
-      encQ encBool := hok.of_enc_eq fun _ => by simp
-  have hstQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) => q.1.2) encQ (encACTState n) := by
-    fun_prop
-  refine ((ComputableInPolyTime.const (encOut := (actPartyPort n).reply)
-    (none : Option (ACTOutput n))).prod
-    (ComputableInPolyTime.ite_decide hokD (computable_act_spendRefund_upd n)
-      hstQ)).of_enc_eq fun q => ?_
-  dsimp only [factOnInput]; simp only [↓reduceIte]
-  cases hr : q.2.2 with
-  | none =>
-    cases q.1.2.spendReqs[q.2.1]? with
-    | none => rfl
-    | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
-  | some r =>
-    by_cases hc : r < maxCredit q.1.2.secParam
-    · simp only [hc, decide_true, ↓reduceIte, Option.elim_some]
-      cases q.1.2.spendReqs[q.2.1]? with
-      | none => rfl
-      | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
-    · simp [hc]
-
-private theorem computable_act_noop (n : ℕ) {α : Type} (eα : α ↪ List Bool) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × α => ((none : Option (ACTOutput n)), q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) eα)
-      (encProd (actPartyPort n).reply (encACTState n)) :=
-  (ComputableInPolyTime.const none).prod (by fun_prop)
-
-private theorem computable_act_ctxLe {γ : Type} {encIn : γ ↪ List Bool}
-    {ctxBound : ℕ → ℕ} (hctx : ComputableInPolyTime ctxBound encUnary encUnary)
-    {sec : γ → ℕ} {ctx : γ → List Bool}
-    (hsec : ComputableInPolyTime sec encIn encUnary)
-    (hc : ComputableInPolyTime ctx encIn encBits) :
-    ComputableInPolyTime (fun x => decide ((ctx x).length ≤ ctxBound (sec x))) encIn encBool :=
-  ComputableInPolyTime.unary_le' (ComputableInPolyTime.length_bits.comp hc) (hctx.comp hsec)
-
-private theorem computable_act_issueReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
-        if decide (q.2.1.length ≤ ctxBound q.1.2.secParam) &&
-            decide (1 ≤ q.2.2 ∧ q.2.2 < maxCredit q.1.2.secParam) then
-          (some (ACTOutput.issueId q.1.2.issueReqs.length),
-            { q.1.2 with issueReqs := q.1.2.issueReqs ++
-              [{ phase := .pending q.2.1 q.2.2, client := q.1.1 }] })
-        else (none, q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encBits encNat))
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encBits encNat)
-  have hsec : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) => q.1.2.secParam) encQ encUnary := by
-    fun_prop
-  have hamt : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) => q.2.2) encQ encNat := by fun_prop
-  have hctxQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) => q.2.1) encQ encBits := by fun_prop
-  have hpos := ComputableInPolyTime.binary_le' (ComputableInPolyTime.const 1) hamt
-  have hlt := ComputableInPolyTime.binary_lt' hamt (hmax.comp hsec)
-  have hcAll : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
-        decide ((decide (q.2.1.length ≤ ctxBound q.1.2.secParam) &&
-          decide (1 ≤ q.2.2 ∧ q.2.2 < maxCredit q.1.2.secParam)) = true)) encQ encBool :=
-    (ComputableInPolyTime.bool_and.comp
-      ((computable_act_ctxLe hctx hsec hctxQ).prod
-        (ComputableInPolyTime.bool_and.comp (hpos.prod hlt)))).of_enc_eq fun _ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp [decide_eq_true_eq]))
-  have hId : ComputableInPolyTime (fun r : ℕ => ACTOutput.issueId (n := n) r)
-      encNat (actInputPort n).reply :=
-    (ComputableInPolyTime.sumInl encNat _ : ComputableInPolyTime
-      (fun r : ℕ => (Sum.inl r : ACTOutSum n)) encNat (encACTOutSum n)).of_enc_eq fun _ => rfl
-  have hout : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
-        some (ACTOutput.issueId (n := n) q.1.2.issueReqs.length))
-      encQ (actPartyPort n).reply :=
-    (ComputableInPolyTime.optionSome _).comp (hId.comp
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
-  have hph : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) => ACTIssuePhase.pending q.2.1 q.2.2)
-      encQ encIssuePhase :=
-    ((ComputableInPolyTime.sumInl _ _).comp (ComputableInPolyTime.snd _ _) : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
-        (Sum.inl q.2 : ACTIssuePhaseSum)) encQ encIssuePhaseSum).of_enc_eq fun _ => rfl
-  have happ := ComputableInPolyTime.listAppend'
-    (by fun_prop : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) => q.1.2.issueReqs) encQ _)
-    (ComputableInPolyTime.cons' (encACTIssueEntry_mk_polyTime n hph
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) => q.1.1) encQ _))
-      (ComputableInPolyTime.const []))
-  have hst : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
-        ({ q.1.2 with issueReqs := q.1.2.issueReqs ++
-          [{ phase := .pending q.2.1 q.2.2, client := q.1.1 }] } : ACTState n))
-      encQ (encACTState n) :=
-    encACTState_mk_polyTime n hsec (by fun_prop) (by fun_prop) (by fun_prop)
-      happ (by fun_prop) (by fun_prop)
-  exact ComputableInPolyTime.ite_decide hcAll (hout.prod hst)
-    (computable_act_noop n (encProd encBits encNat))
-
-private theorem computable_act_spendReq_cond (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        decide (q.2.2.1.length ≤ ctxBound q.1.2.secParam &&
-          match q.1.2.noteOf q.1.1 q.2.1 q.2.2.1 with
-          | some note => note.canSpend (maxCredit q.1.2.secParam) q.2.2.2
-          | none => false))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encProd encBits encNat))) encBool := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-    (encProd encNat (encProd encBits encNat))
-  have hsec : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) => q.1.2.secParam) encQ encUnary :=
-    by fun_prop
-  have hown := (computable_actOwnerOf n).comp (by fun_prop : ComputableInPolyTime
-    (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) => (q.1.2.corrupt, q.1.1)) encQ _)
-  have hctxQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) => q.2.2.1) encQ encBits := by
-    fun_prop
-  have hfind := (computable_findACTNoteIdx n).comp
-    ((by fun_prop : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) => q.1.2.notes) encQ _).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) => q.2.1) encQ encNat).prod
-        (hown.prod hctxQ)))
-  have hnote : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        q.1.2.noteOf q.1.1 q.2.1 q.2.2.1) encQ (encOption (encACTNote n)) :=
-    (hfind.optionMapWithInput (f := fun _ (p : ACTNote n × ℕ) => p.1) (by fun_prop)).of_enc_eq
-      fun _ => rfl
-  have hcan := ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ)) (note : ACTNote n) =>
-      note.canSpend (maxCredit q.1.2.secParam) q.2.2.2)
-    hnote (ComputableInPolyTime.const false)
-    ((computable_actNote_canSpend n).comp
-      (((hmax.comp (hsec.comp (ComputableInPolyTime.fst _ _))).prod
-        (by fun_prop : ComputableInPolyTime
-          (fun r : ((Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ)) × ACTNote n => r.1.2.2.2)
-          _ encNat)).prod (ComputableInPolyTime.snd _ _)))
-  exact (ComputableInPolyTime.bool_and.comp
-    ((computable_act_ctxLe hctx hsec hctxQ).prod hcan)).of_enc_eq fun q => by
-      cases hq : q.1.2.noteOf q.1.1 q.2.1 q.2.2.1 <;> simp [hq]
-
-private theorem computable_act_spendReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat)
-    (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        if decide (q.2.2.1.length ≤ ctxBound q.1.2.secParam) then
-          match q.1.2.noteOf q.1.1 q.2.1 q.2.2.1 with
-          | some note =>
-            if note.canSpend (maxCredit q.1.2.secParam) q.2.2.2 then
-              (some (ACTOutput.spendId q.1.2.spendReqs.length),
-                { q.1.2 with spendReqs := q.1.2.spendReqs ++
-                  [{ phase := .pending q.2.1 q.2.2.1 q.2.2.2, client := q.1.1 }] })
-            else (none, q.1.2)
-          | none => (none, q.1.2)
-        else (none, q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-        (encProd encNat (encProd encBits encNat)))
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-    (encProd encNat (encProd encBits encNat))
-  have hId : ComputableInPolyTime (fun r : ℕ => ACTOutput.spendId (n := n) r)
-      encNat (actInputPort n).reply :=
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      (ComputableInPolyTime.sumInl _ _)) : ComputableInPolyTime
-        (fun r : ℕ => (Sum.inr (Sum.inr (Sum.inl r)) : ACTOutSum n))
-        encNat (encACTOutSum n)).of_enc_eq fun _ => rfl
-  have hout : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        some (ACTOutput.spendId (n := n) q.1.2.spendReqs.length))
-      encQ (actPartyPort n).reply :=
-    (ComputableInPolyTime.optionSome _).comp (hId.comp
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
-  have hph : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        ACTSpendPhase.pending q.2.1 q.2.2.1 q.2.2.2) encQ encSpendPhase :=
-    ((ComputableInPolyTime.sumInl _ _).comp (ComputableInPolyTime.snd _ _) : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        (Sum.inl q.2 : ACTSpendPhaseSum)) encQ encSpendPhaseSum).of_enc_eq fun _ => rfl
-  have happ := ComputableInPolyTime.listAppend'
-    (by fun_prop : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) => q.1.2.spendReqs) encQ _)
-    (ComputableInPolyTime.cons' (encACTSpendEntry_mk_polyTime n hph
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) => q.1.1) encQ _))
-      (ComputableInPolyTime.const []))
-  have hst : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
-        ({ q.1.2 with spendReqs := q.1.2.spendReqs ++
-          [{ phase := .pending q.2.1 q.2.2.1 q.2.2.2, client := q.1.1 }] } : ACTState n))
-      encQ (encACTState n) :=
-    encACTState_mk_polyTime n (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) happ (by fun_prop)
-  refine (ComputableInPolyTime.ite_decide (computable_act_spendReq_cond n hmax hctx)
-    (hout.prod hst) (computable_act_noop n _)).of_enc_eq fun q => ?_
-  by_cases hc : q.2.2.1.length ≤ ctxBound q.1.2.secParam
-  · simp only [hc, decide_true, Bool.true_and, ↓reduceIte]
-    cases hq : q.1.2.noteOf q.1.1 q.2.1 q.2.2.1 with
-    | none => simp only [Bool.false_eq_true, ↓reduceIte]
-    | some note => rfl
-  · simp [hc]
-
-private theorem computable_act_pollIssue (n : ℕ) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
-        (match q.1.2.issueReqs[q.2]? with
-          | some { phase := .finalized nid?, client } =>
-            if client == q.1.1 then some (ACTOutput.issueResult nid?) else none
-          | _ => none, q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat
-  let encBase := encProd (encFinEnum (Fin (n + 1))) (encFinEnum (Fin (n + 1)))
-  have hfeq : ComputableInPolyTime (fun p : Fin (n + 1) × Fin (n + 1) => p.1 == p.2)
-      encBase encBool := ComputableInPolyTime.of_finite _
-  have hget : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × ℕ => q.1.2.issueReqs[q.2]?)
-      encQ (encOption (encACTIssueEntry n)) :=
-    computable_actGet?_bin (encACTIssueEntry n) (by fun_prop) (by fun_prop)
-  have hun : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTIssueEntry n =>
-        ((r.2.client, r.1.1.1), issuePhaseEquiv r.2.phase))
-      (encProd encQ (encACTIssueEntry n)) (encProd encBase encIssuePhaseSum) :=
-    ((by fun_prop : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTIssueEntry n => (r.2.client, r.1.1.1))
-      _ encBase)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTIssueEntry n => r.2.phase)
-        _ encIssuePhase).of_enc_eq fun _ => rfl)
-  have hres : ComputableInPolyTime
-      (fun p : (Fin (n + 1) × Fin (n + 1)) × Option ℕ =>
-        some (ACTOutput.issueResult (n := n) p.2))
-      (encProd encBase (encOption encNat)) (actPartyPort n).reply :=
-    ((ComputableInPolyTime.optionSome _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInl _ _).comp (ComputableInPolyTime.snd _ _))) :
-        ComputableInPolyTime
-          (fun p : (Fin (n + 1) × Fin (n + 1)) × Option ℕ =>
-            (some (Sum.inr (Sum.inl p.2)) : Option (ACTOutSum n)))
-          (encProd encBase (encOption encNat)) (encOption (encACTOutSum n))).of_enc_eq fun _ => rfl
-  have hcondD : ComputableInPolyTime
-      (fun p : (Fin (n + 1) × Fin (n + 1)) × Option ℕ => decide ((p.1.1 == p.1.2) = true))
-      (encProd encBase (encOption encNat)) encBool :=
-    (hfeq.comp (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-  have h3 := ComputableInPolyTime.ite_decide hcondD hres (ComputableInPolyTime.const none)
-  have hsome : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTIssueEntry n =>
-        match r.2.phase with
-        | .finalized nid? =>
-          if r.2.client == r.1.1.1 then some (ACTOutput.issueResult nid?) else none
-        | _ => none)
-      (encProd encQ (encACTIssueEntry n)) (actPartyPort n).reply :=
-    ((computable_sum3 (ComputableInPolyTime.const none)
-      (ComputableInPolyTime.const none) h3).comp hun).of_enc_eq fun ⟨_, ⟨ph, _⟩⟩ => by
-        cases ph <;> rfl
-  have hstQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × ℕ => q.1.2) encQ (encACTState n) := by fun_prop
-  refine ((ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : (Fin (n + 1) × ACTState n) × ℕ) (e : ACTIssueEntry n) =>
-      match e.phase with
-      | .finalized nid? => if e.client == q.1.1 then some (ACTOutput.issueResult nid?) else none
-      | _ => none) hget
-    (ComputableInPolyTime.const (encOut := (actPartyPort n).reply)
-      (none : Option (ACTOutput n))) hsome).prod hstQ).of_enc_eq fun q => ?_
-  cases q.1.2.issueReqs[q.2]? with
-  | none => rfl
-  | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
-
-private theorem computable_act_pollSpend (n : ℕ) :
-    ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
-        (match q.1.2.spendReqs[q.2]? with
-          | some { phase := .finalized res?, client } =>
-            if client == q.1.1 then some (ACTOutput.spendResult res?) else none
-          | _ => none, q.1.2))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
-      (encProd (actPartyPort n).reply (encACTState n)) := by
-  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat
-  let encBase := encProd (encFinEnum (Fin (n + 1))) (encFinEnum (Fin (n + 1)))
-  have hfeq : ComputableInPolyTime (fun p : Fin (n + 1) × Fin (n + 1) => p.1 == p.2)
-      encBase encBool := ComputableInPolyTime.of_finite _
-  have hget : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × ℕ => q.1.2.spendReqs[q.2]?)
-      encQ (encOption (encACTSpendEntry n)) :=
-    computable_actGet?_bin (encACTSpendEntry n) (by fun_prop) (by fun_prop)
-  have hun : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTSpendEntry n =>
-        ((r.2.client, r.1.1.1), spendPhaseEquiv r.2.phase))
-      (encProd encQ (encACTSpendEntry n)) (encProd encBase encSpendPhaseSum) :=
-    ((by fun_prop : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTSpendEntry n => (r.2.client, r.1.1.1))
-      _ encBase)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTSpendEntry n => r.2.phase)
-        _ encSpendPhase).of_enc_eq fun _ => rfl)
-  have hres : ComputableInPolyTime
-      (fun p : (Fin (n + 1) × Fin (n + 1)) × Option ACTSpendResult =>
-        some (ACTOutput.spendResult (n := n) p.2))
-      (encProd encBase (encOption encACTSpendResult)) (actPartyPort n).reply :=
-    ((ComputableInPolyTime.optionSome _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-        ((ComputableInPolyTime.sumInl _ _).comp (ComputableInPolyTime.snd _ _))))) :
-      ComputableInPolyTime
-        (fun p : (Fin (n + 1) × Fin (n + 1)) × Option ACTSpendResult =>
-          (some (Sum.inr (Sum.inr (Sum.inr (Sum.inl p.2)))) : Option (ACTOutSum n)))
-        (encProd encBase (encOption encACTSpendResult)) (encOption (encACTOutSum n))).of_enc_eq
-      fun _ => rfl
-  have hcondD : ComputableInPolyTime
-      (fun p : (Fin (n + 1) × Fin (n + 1)) × Option ACTSpendResult =>
-        decide ((p.1.1 == p.1.2) = true))
-      (encProd encBase (encOption encACTSpendResult)) encBool :=
-    (hfeq.comp (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-  have h3 := ComputableInPolyTime.ite_decide hcondD hres (ComputableInPolyTime.const none)
-  have hsome : ComputableInPolyTime
-      (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × ACTSpendEntry n =>
-        match r.2.phase with
-        | .finalized res? =>
-          if r.2.client == r.1.1.1 then some (ACTOutput.spendResult res?) else none
-        | _ => none)
-      (encProd encQ (encACTSpendEntry n)) (actPartyPort n).reply :=
-    ((computable_sum3 (ComputableInPolyTime.const none)
-      (ComputableInPolyTime.const none) h3).comp hun).of_enc_eq fun ⟨_, ⟨ph, _⟩⟩ => by
-        cases ph <;> rfl
-  have hstQ : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × ℕ => q.1.2) encQ (encACTState n) := by fun_prop
-  refine ((ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : (Fin (n + 1) × ACTState n) × ℕ) (e : ACTSpendEntry n) =>
-      match e.phase with
-      | .finalized res? => if e.client == q.1.1 then some (ACTOutput.spendResult res?) else none
-      | _ => none) hget
-    (ComputableInPolyTime.const (encOut := (actPartyPort n).reply)
-      (none : Option (ACTOutput n))) hsome).prod hstQ).of_enc_eq fun q => ?_
-  cases q.1.2.spendReqs[q.2]? with
-  | none => rfl
-  | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
 
 private theorem computable_act_sum8 {γ δ α₁ α₂ α₃ α₄ α₅ α₆ α₇ α₈ : Type}
     {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
@@ -1761,403 +1121,549 @@ private theorem computable_act_sum8 {γ δ α₁ α₂ α₃ α₄ α₅ α₆ �
             (ComputableInPolyTime.sumElimSnd (left := f₆) (right := g7) h₆
               (ComputableInPolyTime.sumElimSnd (left := f₇) (right := f₈) h₇ h₈))))))
 
-private theorem computable_act_unpack (n : ℕ) :
-    ComputableInPolyTime
-      (fun p : (Fin (n + 1) × ACTInput) × ACTState n => ((p.1.1, p.2), actInputEquiv p.1.2))
-      (encProd (actPartyPort n).query (encACTState n))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encACTInSum) :=
-  (((ComputableInPolyTime.fst (encFinEnum (Fin (n + 1))) (actInputPort n).query).comp
-    (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)).prod
-    (((ComputableInPolyTime.snd (encFinEnum (Fin (n + 1))) (actInputPort n).query).comp
-      (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ => rfl)
+private theorem computable_filterMap {γ α β : Type}
+    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {list : γ → List α} {f : γ → α → Option β}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
+      (encProd encIn encA) (encOption encB)) :
+    ComputableInPolyTime (fun x => (list x).filterMap (f x)) encIn (encList encB) := by
+  have htoList : ComputableInPolyTime
+      (fun p : γ × α => (f p.1 p.2).elim ([] : List β) fun b => [b])
+      (encProd encIn encA) (encList encB) :=
+    ComputableInPolyTime.optionElimWithInput (body := fun (_ : γ × α) (b : β) => [b]) hf
+      (ComputableInPolyTime.const []) (by fun_prop)
+  refine (ComputableInPolyTime.flatMapWithInput
+    (f := fun x a => (f x a).elim ([] : List β) fun b => [b]) hlist htoList).of_enc_eq fun x => ?_
+  congr 1
+  induction list x with
+  | nil => rfl
+  | cons a rest ih =>
+    simp only [List.flatMap_cons, List.filterMap_cons]
+    cases f x a <;> simp [ih]
 
-private theorem computable_factOnInput_issuer (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
+private theorem computable_findSome? {γ α β : Type}
+    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {list : γ → List α} {f : γ → α → Option β}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
+      (encProd encIn encA) (encOption encB)) :
+    ComputableInPolyTime (fun x => (list x).findSome? (f x)) encIn (encOption encB) := by
+  have hfind := ComputableInPolyTime.findWithInput (test := fun x a => (f x a).isSome) hlist
+    (ComputableInPolyTime.optionIsSome hf)
+  refine (ComputableInPolyTime.optionElimWithInput (body := f) hfind
+    (ComputableInPolyTime.const none) hf).of_enc_eq fun x => ?_
+  congr 1
+  induction list x with
+  | nil => rfl
+  | cons a rest ih =>
+    simp only [List.find?_cons, List.findSome?_cons]
+    cases hfa : f x a <;> simp [hfa, ih]
+
+/-- Shared lookup-and-3-phase-dispatch combinator used by `issueDecide`, `spendRefund`,
+`deliverIssue`, and `deliverSpend`. -/
+private theorem computable_act_entryDispatch {γ E A₁ A₂ A₃ : Type}
+    {encG : γ ↪ List Bool} {encE : E ↪ List Bool}
+    {e₁ : A₁ ↪ List Bool} {e₂ : A₂ ↪ List Bool} {e₃ : A₃ ↪ List Bool} {n : ℕ}
+    {getSt : γ → ACTState n} {getList : γ → List E} {getIdx : γ → ℕ}
+    {getCl : E → Fin (n + 1)} {toSum : E → A₁ ⊕ A₂ ⊕ A₃}
+    {f₁ : (γ × Fin (n + 1)) × A₁ → ACTState n}
+    {f₂ : (γ × Fin (n + 1)) × A₂ → ACTState n}
+    {f₃ : (γ × Fin (n + 1)) × A₃ → ACTState n}
+    (hSt : ComputableInPolyTime getSt encG (encACTState n))
+    (hList : ComputableInPolyTime getList encG (encList encE))
+    (hIdx : ComputableInPolyTime getIdx encG encNat)
+    (hCl : ComputableInPolyTime getCl encE (encFinEnum (Fin (n + 1))))
+    (hSum : ComputableInPolyTime toSum encE (encSum e₁ (encSum e₂ e₃)))
+    (h₁ : ComputableInPolyTime f₁
+      (encProd (encProd encG (encFinEnum (Fin (n + 1)))) e₁) (encACTState n))
+    (h₂ : ComputableInPolyTime f₂
+      (encProd (encProd encG (encFinEnum (Fin (n + 1)))) e₂) (encACTState n))
+    (h₃ : ComputableInPolyTime f₃
+      (encProd (encProd encG (encFinEnum (Fin (n + 1)))) e₃) (encACTState n)) :
+    ComputableInPolyTime (fun p : γ =>
+      match (getList p)[getIdx p]? with
+      | none => getSt p
+      | some e => Sum.elim (fun a => f₁ ((p, getCl e), a))
+          (Sum.elim (fun b => f₂ ((p, getCl e), b))
+            (fun c => f₃ ((p, getCl e), c))) (toSum e))
+      encG (encACTState n) := by
+  have hun : ComputableInPolyTime (fun r : γ × E => ((r.1, getCl r.2), toSum r.2))
+      (encProd encG encE)
+      (encProd (encProd encG (encFinEnum (Fin (n + 1)))) (encSum e₁ (encSum e₂ e₃))) :=
+    ((ComputableInPolyTime.fst _ _).prod (hCl.comp (ComputableInPolyTime.snd _ _))).prod
+      (hSum.comp (ComputableInPolyTime.snd _ _))
+  refine (ComputableInPolyTime.optionElimWithInput
+    (body := fun (p : γ) (e : E) =>
+      Sum.elim (fun a => f₁ ((p, getCl e), a))
+        (Sum.elim (fun b => f₂ ((p, getCl e), b)) (fun c => f₃ ((p, getCl e), c))) (toSum e))
+    (computable_actGet?_bin hList hIdx) hSt
+    ((computable_sum3 h₁ h₂ h₃).comp hun)).of_enc_eq fun p => ?_
+  cases (getList p)[getIdx p]? <;> rfl
+
+/-- Shared client-gated polling combinator unifying `pollIssue` and `pollSpend`. -/
+private theorem computable_act_poll {n : ℕ} {E A₁ A₂ R : Type}
+    {encE : E ↪ List Bool} {e₁ : A₁ ↪ List Bool} {e₂ : A₂ ↪ List Bool} {eR : R ↪ List Bool}
+    {getList : ACTState n → List E} {getCl : E → Fin (n + 1)} {toSum : E → A₁ ⊕ A₂ ⊕ R}
+    {mkOut : R → ACTOutput n}
+    (hList : ComputableInPolyTime getList (encACTState n) (encList encE))
+    (hCl : ComputableInPolyTime getCl encE (encFinEnum (Fin (n + 1))))
+    (hSum : ComputableInPolyTime toSum encE (encSum e₁ (encSum e₂ eR)))
+    (hOut : ComputableInPolyTime mkOut eR (actInputPort n).reply) :
     ComputableInPolyTime
-      (fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
-        factOnInput maxCredit ctxBound 0 p.1.2 p.2)
-      (encProd (actPartyPort n).query (encACTState n))
+      (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
+        (if q.1.1 = 0 then none
+          else match (getList q.1.2)[q.2]? with
+            | none => none
+            | some e => Sum.elim (fun _ => none) (Sum.elim (fun _ => none)
+                fun r => if getCl e == q.1.1 then some (mkOut r) else none) (toSum e),
+          q.1.2))
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  let encBase := encProd (encFinEnum (Fin (n + 1))) (encACTState n)
-  let encRes := encProd (actPartyPort n).reply (encACTState n)
-  have hstU : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × Unit => q.1.2)
-      (encProd encBase encUnit) (encACTState n) := by fun_prop
-  have hpi : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × Unit => (q.1.2.nextPendingIssue, q.1.2))
-      (encProd encBase encUnit) encRes :=
-    ((computable_actNextPendingIssue n).comp hstU).prod hstU
-  have hps : ComputableInPolyTime
-      (fun q : (Fin (n + 1) × ACTState n) × Unit => (q.1.2.nextPendingSpend, q.1.2))
-      (encProd encBase encUnit) encRes :=
-    ((computable_actNextPendingSpend n).comp hstU).prod hstU
-  refine ((computable_act_sum8
-    (eg := encBase) (ed := encRes)
-    (f₁ := fun b _ => (none, b.2)) (f₂ := fun b _ => (none, b.2))
-    (f₃ := fun b _ => (none, b.2)) (f₄ := fun b _ => (none, b.2))
-    (f₅ := fun b _ => (b.2.nextPendingIssue, b.2))
-    (f₆ := fun b p => factOnInput maxCredit ctxBound 0 (.issueDecide p.1 p.2) b.2)
-    (f₇ := fun b _ => (b.2.nextPendingSpend, b.2))
-    (f₈ := fun b p => factOnInput maxCredit ctxBound 0 (.spendRefund p.1 p.2) b.2)
-    (computable_act_noop n (encProd encBits encNat)) (computable_act_noop n encNat)
-    (computable_act_noop n (encProd encNat (encProd encBits encNat))) (computable_act_noop n encNat)
-    hpi (computable_act_issueDecide n (maxCredit := maxCredit) (ctxBound := ctxBound))
-    hps (computable_act_spendRefund n (ctxBound := ctxBound) hmax)).comp
-      (computable_act_unpack n)).of_enc_eq fun ⟨⟨_, x⟩, _⟩ => by
-    cases x <;> rfl
+  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat
+  let encBase := encProd (encFinEnum (Fin (n + 1))) (encFinEnum (Fin (n + 1)))
+  have hget : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
+      (getList q.1.2)[q.2]?) encQ (encOption encE) :=
+    computable_actGet?_bin (hList.comp (by fun_prop)) (by fun_prop)
+  have hun : ComputableInPolyTime (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × E =>
+      ((getCl r.2, r.1.1.1), toSum r.2))
+      (encProd encQ encE) (encProd encBase (encSum e₁ (encSum e₂ eR))) :=
+    ((hCl.comp (by fun_prop)).prod (by fun_prop)).prod (hSum.comp (by fun_prop))
+  have hcond : ComputableInPolyTime (fun p : (Fin (n + 1) × Fin (n + 1)) × R =>
+      decide ((p.1.1 == p.1.2) = true)) (encProd encBase eR) encBool :=
+    (by fun_prop : ComputableInPolyTime (fun p : (Fin (n + 1) × Fin (n + 1)) × R =>
+      p.1.1 == p.1.2) (encProd encBase eR) encBool).of_enc_eq fun _ =>
+      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
+  have hfin := ComputableInPolyTime.ite_decide hcond
+    ((ComputableInPolyTime.optionSome _).comp (hOut.comp (ComputableInPolyTime.snd _ _)))
+    (ComputableInPolyTime.const (encOut := (actPartyPort n).reply) none)
+  have hsome : ComputableInPolyTime (fun r : ((Fin (n + 1) × ACTState n) × ℕ) × E =>
+      Sum.elim (fun _ => none) (Sum.elim (fun _ => none)
+        fun v => if getCl r.2 == r.1.1.1 then some (mkOut v) else none) (toSum r.2))
+      (encProd encQ encE) (actPartyPort n).reply :=
+    ((computable_sum3 (ComputableInPolyTime.const none)
+      (ComputableInPolyTime.const none) hfin).comp hun).of_enc_eq fun _ => rfl
+  have hpol := ComputableInPolyTime.optionElimWithInput
+    (body := fun (q : (Fin (n + 1) × ACTState n) × ℕ) (e : E) =>
+      Sum.elim (fun _ => none) (Sum.elim (fun _ => none)
+        fun v => if getCl e == q.1.1 then some (mkOut v) else none) (toSum e))
+    hget (ComputableInPolyTime.const (encOut := (actPartyPort n).reply) none) hsome
+  have hz : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
+      decide (q.1.1 = 0)) encQ encBool :=
+    (ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i = 0))).comp (by fun_prop)
+  have hstQ : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ => q.1.2)
+      encQ (encACTState n) := by fun_prop
+  refine ((ComputableInPolyTime.ite_decide hz
+    (ComputableInPolyTime.const (encOut := (actPartyPort n).reply) none) hpol).prod
+    hstQ).of_enc_eq fun q => ?_
+  by_cases hi : q.1.1 = 0
+  · simp [hi]
+  · simp only [hi, ↓reduceIte]; cases (getList q.1.2)[q.2]? <;> rfl
 
-private theorem computable_factOnInput_client (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
+/-! ### Views, transitions, and `fact_isPPT` -/
+
+private theorem computable_unpackIssueZip (n : ℕ) :
+    ComputableInPolyTime (fun p : ACTState n × (ACTIssueEntry n × ℕ) =>
+        ((p.2.1.client, p.2.2), issuePhaseEquiv p.2.1.phase))
+      (encProd (encACTState n) (encProd (encACTIssueEntry n) encUnary))
+      (encProd (encProd (encFinEnum (Fin (n + 1))) encNat) encIssuePhaseSum) := by
+  fun_prop
+
+private theorem computable_unpackSpendZip (n : ℕ) :
+    ComputableInPolyTime (fun p : ACTState n × (ACTSpendEntry n × ℕ) =>
+        (p.2.2, spendPhaseEquiv p.2.1.phase))
+      (encProd (encACTState n) (encProd (encACTSpendEntry n) encUnary))
+      (encProd encNat encSpendPhaseSum) := by
+  fun_prop
+
+@[local fun_prop]
+private theorem computable_actOpenIssueViews (n : ℕ) :
+    ComputableInPolyTime (ACTState.openIssueViews (n := n))
+      (encACTState n) (encList (encACTIssueView n)) := by
+  let encCtx := encProd (encFinEnum (Fin (n + 1))) encNat
+  have h1 : ComputableInPolyTime (fun q : (Fin (n + 1) × ℕ) × (List Bool × ℕ) =>
+      some ({ reqId := q.1.2, client := q.1.1, ctx := q.2.1, amt := q.2.2,
+              decision := none } : ACTIssueView n))
+      (encProd encCtx (encProd encBits encNat)) (encOption (encACTIssueView n)) := by fun_prop
+  have h2 : ComputableInPolyTime (fun q : (Fin (n + 1) × ℕ) × (Bool × List Bool × ℕ) =>
+      some ({ reqId := q.1.2, client := q.1.1, ctx := q.2.2.1, amt := q.2.2.2,
+              decision := some q.2.1 } : ACTIssueView n))
+      (encProd encCtx (encProd encBool (encProd encBits encNat)))
+      (encOption (encACTIssueView n)) := by fun_prop
+  have hbody : ComputableInPolyTime (fun p : ACTState n × (ACTIssueEntry n × ℕ) =>
+      match p.2.1.phase with
+      | .pending ctx amt =>
+        some { reqId := p.2.2, client := p.2.1.client, ctx, amt, decision := none }
+      | .decided acc ctx amt =>
+        some { reqId := p.2.2, client := p.2.1.client, ctx, amt, decision := some acc }
+      | .finalized _ => none)
+      (encProd (encACTState n) (encProd (encACTIssueEntry n) encUnary))
+      (encOption (encACTIssueView n)) :=
+    ((computable_sum3 h1 h2 (ComputableInPolyTime.const none)).comp
+      (computable_unpackIssueZip n)).of_enc_eq fun ⟨_, ⟨⟨ph, _⟩, _⟩⟩ => by cases ph <;> rfl
+  exact computable_filterMap (by fun_prop) hbody
+
+@[local fun_prop]
+private theorem computable_actOpenSpendViews (n : ℕ) :
+    ComputableInPolyTime (ACTState.openSpendViews (n := n))
+      (encACTState n) (encList encACTSpendView) := by
+  have h1 : ComputableInPolyTime (fun q : ℕ × (ℕ × List Bool × ℕ) =>
+      some ({ sid := q.1, ctx := q.2.2.1, debit := q.2.2.2, decision := none } : ACTSpendView))
+      (encProd encNat (encProd encNat (encProd encBits encNat)))
+      (encOption encACTSpendView) := by fun_prop
+  have h2 : ComputableInPolyTime (fun q : ℕ × (Option ℕ × ℕ × List Bool × ℕ) =>
+      some ({ sid := q.1, ctx := q.2.2.2.1, debit := q.2.2.2.2,
+              decision := some q.2.1 } : ACTSpendView))
+      (encProd encNat (encProd (encOption encNat) (encProd encNat (encProd encBits encNat))))
+      (encOption encACTSpendView) := by fun_prop
+  have hbody : ComputableInPolyTime (fun p : ACTState n × (ACTSpendEntry n × ℕ) =>
+      match p.2.1.phase with
+      | .pending _ ctx debit => some { sid := p.2.2, ctx, debit, decision := none }
+      | .decided r? _ ctx debit => some { sid := p.2.2, ctx, debit, decision := some r? }
+      | .finalized _ => none)
+      (encProd (encACTState n) (encProd (encACTSpendEntry n) encUnary))
+      (encOption encACTSpendView) :=
+    ((computable_sum3 h1 h2 (ComputableInPolyTime.const none)).comp
+      (computable_unpackSpendZip n)).of_enc_eq fun ⟨_, ⟨⟨ph, _⟩, _⟩⟩ => by cases ph <;> rfl
+  exact computable_filterMap (by fun_prop) hbody
+
+private theorem computable_actNextPending {n : ℕ} {E Ctx A₁ A₂ A₃ : Type}
+    {encE : E ↪ List Bool} {encCtx : Ctx ↪ List Bool}
+    {e₁ : A₁ ↪ List Bool} {e₂ : A₂ ↪ List Bool} {e₃ : A₃ ↪ List Bool}
+    {getList : ACTState n → List E}
+    {unpack : ACTState n × (E × ℕ) → Ctx × (A₁ ⊕ A₂ ⊕ A₃)}
+    {mkOut : Ctx × A₁ → Option (ACTOutput n)}
+    (hList : ComputableInPolyTime getList (encACTState n) (encList encE))
+    (hUnpack : ComputableInPolyTime unpack (encProd (encACTState n) (encProd encE encUnary))
+      (encProd encCtx (encSum e₁ (encSum e₂ e₃))))
+    (h1 : ComputableInPolyTime mkOut (encProd encCtx e₁) (actPartyPort n).reply) :
+    ComputableInPolyTime (fun s : ACTState n =>
+        (getList s).zipIdx.findSome? fun p =>
+          Sum.elim (fun a => mkOut ((unpack (s, p)).1, a))
+            (Sum.elim (fun _ => none) (fun _ => none)) (unpack (s, p)).2)
+      (encACTState n) (actPartyPort n).reply :=
+  computable_findSome? ((ComputableInPolyTime.zipIdx encE).comp hList)
+    ((computable_sum3 h1 (ComputableInPolyTime.const none)
+      (ComputableInPolyTime.const none)).comp hUnpack)
+
+@[local fun_prop]
+private theorem computable_actNextPendingIssue (n : ℕ) :
+    ComputableInPolyTime (ACTState.nextPendingIssue (n := n))
+      (encACTState n) (actPartyPort n).reply := by
+  refine (computable_actNextPending (getList := ACTState.issueReqs)
+    (hList := by fun_prop) (hUnpack := computable_unpackIssueZip n)
+    (mkOut := fun q => some (ACTOutput.pendingIssue q.1.2 q.1.1 q.2.1 q.2.2))
+    (by fun_prop)).of_enc_eq fun s => ?_
+  congr 1
+  refine congrArg (List.findSome? · s.issueReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => ?_)
+  cases ph <;> rfl
+
+@[local fun_prop]
+private theorem computable_actNextPendingSpend (n : ℕ) :
+    ComputableInPolyTime (ACTState.nextPendingSpend (n := n))
+      (encACTState n) (actPartyPort n).reply := by
+  refine (computable_actNextPending (getList := ACTState.spendReqs)
+    (hList := by fun_prop) (hUnpack := computable_unpackSpendZip n)
+    (mkOut := fun q => some (ACTOutput.pendingSpend (n := n) q.1 q.2.2.1 q.2.2.2))
+    (by fun_prop)).of_enc_eq fun s => ?_
+  congr 1
+  refine congrArg (List.findSome? · s.spendReqs.zipIdx) (funext fun ⟨⟨ph, _⟩, _⟩ => ?_)
+  cases ph <;> rfl
+
+private theorem computable_act_issueReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime
-      (fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
-        Sum.elim
-          (fun (q : List Bool × ℕ) => if decide (q.1.length ≤ ctxBound p.2.secParam) &&
-              decide (1 ≤ q.2 ∧ q.2 < maxCredit p.2.secParam) then
-            (some (ACTOutput.issueId p.2.issueReqs.length),
-              { p.2 with issueReqs := p.2.issueReqs ++
-                  [{ phase := .pending q.1 q.2, client := p.1.1 }] })
-            else (none, p.2))
-          (Sum.elim
-            (fun (r : ℕ) => (match p.2.issueReqs[r]? with
-              | some { phase := .finalized nid?, client } =>
-                if client == p.1.1 then some (ACTOutput.issueResult nid?) else none
-              | _ => none, p.2))
-            (Sum.elim
-              (fun (q : ℕ × List Bool × ℕ) => if decide (q.2.1.length ≤ ctxBound p.2.secParam) then
-                match p.2.noteOf p.1.1 q.1 q.2.1 with
-                | some note =>
-                  if note.canSpend (maxCredit p.2.secParam) q.2.2 then
-                    (some (ACTOutput.spendId p.2.spendReqs.length),
-                      { p.2 with spendReqs := p.2.spendReqs ++
-                        [{ phase := .pending q.1 q.2.1 q.2.2, client := p.1.1 }] })
-                  else (none, p.2)
-                | none => (none, p.2)
-                else (none, p.2))
-              (Sum.elim
-                (fun (s : ℕ) => (match p.2.spendReqs[s]? with
-                  | some { phase := .finalized res?, client } =>
-                    if client == p.1.1 then some (ACTOutput.spendResult res?) else none
-                  | _ => none, p.2))
-                (Sum.elim (fun _ => (none, p.2)) (Sum.elim (fun _ => (none, p.2))
-                  (Sum.elim (fun _ => (none, p.2)) (fun _ => (none, p.2))))))))
-          (actInputEquiv p.1.2))
-      (encProd (actPartyPort n).query (encACTState n))
-      (encProd (actPartyPort n).reply (encACTState n)) :=
-  (computable_act_sum8
-    (eg := encProd (encFinEnum (Fin (n + 1))) (encACTState n))
-    (ed := encProd (actPartyPort n).reply (encACTState n))
-    (f₁ := fun b (p : List Bool × ℕ) => if decide (p.1.length ≤ ctxBound b.2.secParam) &&
-        decide (1 ≤ p.2 ∧ p.2 < maxCredit b.2.secParam) then
-      (some (ACTOutput.issueId b.2.issueReqs.length),
-        { b.2 with issueReqs := b.2.issueReqs ++ [{ phase := .pending p.1 p.2, client := b.1 }] })
-      else (none, b.2))
-    (f₂ := fun b (r : ℕ) => (match b.2.issueReqs[r]? with
-      | some { phase := .finalized nid?, client } =>
-        if client == b.1 then some (ACTOutput.issueResult nid?) else none
-      | _ => none, b.2))
-    (f₃ := fun b (p : ℕ × List Bool × ℕ) => if decide (p.2.1.length ≤ ctxBound b.2.secParam) then
-      match b.2.noteOf b.1 p.1 p.2.1 with
-      | some note =>
-        if note.canSpend (maxCredit b.2.secParam) p.2.2 then
-          (some (ACTOutput.spendId b.2.spendReqs.length),
-            { b.2 with spendReqs := b.2.spendReqs ++
-              [{ phase := .pending p.1 p.2.1 p.2.2, client := b.1 }] })
-        else (none, b.2)
-      | none => (none, b.2)
-      else (none, b.2))
-    (f₄ := fun b (s : ℕ) => (match b.2.spendReqs[s]? with
-      | some { phase := .finalized res?, client } =>
-        if client == b.1 then some (ACTOutput.spendResult res?) else none
-      | _ => none, b.2))
-    (f₅ := fun b _ => (none, b.2)) (f₆ := fun b _ => (none, b.2))
-    (f₇ := fun b _ => (none, b.2)) (f₈ := fun b _ => (none, b.2))
-    (computable_act_issueReq n hmax hctx) (computable_act_pollIssue n)
-    (computable_act_spendReq n hmax hctx) (computable_act_pollSpend n)
-    (computable_act_noop n encUnit) (computable_act_noop n (encProd encNat encBool))
-    (computable_act_noop n encUnit)
-    (computable_act_noop n (encProd encNat (encOption encNat)))).comp (computable_act_unpack n)
+    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
+        factOnInput maxCredit ctxBound q.1.1 (.issueReq q.2.1 q.2.2) q.1.2)
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encBits encNat))
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+  let encQ :=
+    encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encBits encNat)
+  have hok : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
+      decide (q.1.1 ≠ 0 ∧ q.2.1.length ≤ ctxBound q.1.2.secParam ∧
+        1 ≤ q.2.2 ∧ q.2.2 < maxCredit q.1.2.secParam)) encQ encBool := by
+    have hne : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
+        decide (q.1.1 ≠ 0)) encQ encBool :=
+      (ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i ≠ 0))).comp (by fun_prop)
+    have hc : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
+        decide (q.1.1 ≠ 0) && (decide (q.2.1.length ≤ ctxBound q.1.2.secParam) &&
+          (decide (1 ≤ q.2.2) && decide (q.2.2 < maxCredit q.1.2.secParam)))) encQ encBool := by
+      fun_prop
+    exact hc.of_enc_eq fun _ => congrArg encBool (Bool.eq_iff_iff.mpr (by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]))
+  have hacc : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
+      (some (ACTOutput.issueId (n := n) q.1.2.issueReqs.length),
+        ({ q.1.2 with issueReqs := q.1.2.issueReqs ++ [⟨.pending q.2.1 q.2.2, q.1.1⟩] } :
+          ACTState n))) encQ (encProd (actPartyPort n).reply (encACTState n)) := by fun_prop
+  have hnoop : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (List Bool × ℕ) =>
+      ((none : Option (ACTOutput n)), q.1.2)) encQ
+      (encProd (actPartyPort n).reply (encACTState n)) := by fun_prop
+  refine (ComputableInPolyTime.ite_decide hok hacc hnoop).of_enc_eq fun q => ?_
+  dsimp only [factOnInput]
+  by_cases hi : q.1.1 = 0
+  · simp [hi]
+  · simp only [hi, ne_eq, not_false_eq_true, true_and, ↓reduceIte]
+    by_cases hc : q.2.1.length ≤ ctxBound q.1.2.secParam <;>
+      by_cases ha : 1 ≤ q.2.2 ∧ q.2.2 < maxCredit q.1.2.secParam <;> simp [hc, ha]
 
-private theorem computable_factOnInput (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
+private theorem computable_act_spendReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime
-      (fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
-        factOnInput maxCredit ctxBound p.1.1 p.1.2 p.2)
-      (encProd (actPartyPort n).query (encACTState n))
+    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
+        factOnInput maxCredit ctxBound q.1.1 (.spendReq q.2.1 q.2.2.1 q.2.2.2) q.1.2)
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
+        (encProd encNat (encProd encBits encNat)))
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  have hzero : ComputableInPolyTime
-      (fun p : (Fin (n + 1) × ACTInput) × ACTState n => decide (p.1.1 = 0))
-      (encProd (actPartyPort n).query (encACTState n)) encBool :=
-    (ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i = 0))
-      (encIn := encFinEnum (Fin (n + 1))) (encOut := encBool)).comp
-      ((ComputableInPolyTime.fst (encFinEnum (Fin (n + 1))) (actInputPort n).query).comp
-        (ComputableInPolyTime.fst _ _))
-  refine (ComputableInPolyTime.ite_decide hzero
-    (computable_factOnInput_issuer n (ctxBound := ctxBound) hmax)
-    (computable_factOnInput_client n hmax hctx)).of_enc_eq fun ⟨⟨i, x⟩, s⟩ => ?_
-  by_cases hi : i = 0 <;> cases x <;> simp only [hi, ↓reduceIte, factOnInput]
-  all_goals try rfl
-  · rename_i rid
-    congr 1
-    dsimp only [actInputEquiv, Equiv.coe_fn_mk, Sum.elim_inl, Sum.elim_inr]
-    cases s.issueReqs[rid]? with
+  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
+    (encProd encNat (encProd encBits encNat))
+  have hne : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
+      decide (q.1.1 ≠ 0)) encQ encBool :=
+    (ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i ≠ 0))).comp (by fun_prop)
+  have hcan := ComputableInPolyTime.optionElimWithInput
+    (body := fun (q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ)) (note : ACTNote n) =>
+      note.canSpend (maxCredit q.1.2.secParam) q.2.2.2)
+    (by fun_prop : ComputableInPolyTime
+      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
+        q.1.2.noteOf q.1.1 q.2.1 q.2.2.1) encQ (encOption (encACTNote n)))
+    (ComputableInPolyTime.const false) (by fun_prop)
+  have hok : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
+      decide ((decide (q.1.1 ≠ 0) && decide (q.2.2.1.length ≤ ctxBound q.1.2.secParam) &&
+        (q.1.2.noteOf q.1.1 q.2.1 q.2.2.1).elim false fun note =>
+          note.canSpend (maxCredit q.1.2.secParam) q.2.2.2) = true)) encQ encBool :=
+    (by fun_prop : ComputableInPolyTime
+      (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
+        decide (q.1.1 ≠ 0) && decide (q.2.2.1.length ≤ ctxBound q.1.2.secParam) &&
+          (q.1.2.noteOf q.1.1 q.2.1 q.2.2.1).elim false fun note =>
+            note.canSpend (maxCredit q.1.2.secParam) q.2.2.2) encQ encBool).of_enc_eq fun _ =>
+        congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
+  have hacc : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
+      (some (ACTOutput.spendId (n := n) q.1.2.spendReqs.length),
+        ({ q.1.2 with spendReqs := q.1.2.spendReqs ++ [⟨.pending q.2.1 q.2.2.1 q.2.2.2, q.1.1⟩] } :
+          ACTState n))) encQ (encProd (actPartyPort n).reply (encACTState n)) := by fun_prop
+  have hnoop : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × List Bool × ℕ) =>
+      ((none : Option (ACTOutput n)), q.1.2)) encQ
+      (encProd (actPartyPort n).reply (encACTState n)) := by fun_prop
+  refine (ComputableInPolyTime.ite_decide hok hacc hnoop).of_enc_eq fun q => ?_
+  dsimp only [factOnInput]
+  by_cases hi : q.1.1 = 0
+  · simp [hi]
+  · by_cases hc : q.2.2.1.length ≤ ctxBound q.1.2.secParam
+    · simp only [hi, hc, ne_eq, not_false_eq_true, decide_true, Bool.true_and, ↓reduceIte]
+      cases hq : q.1.2.noteOf q.1.1 q.2.1 q.2.2.1 with
+      | none => simp
+      | some note => by_cases hcs : note.canSpend (maxCredit q.1.2.secParam) q.2.2.2 <;> simp [hcs]
+    · simp [hi, hc]
+
+private theorem computable_act_pollIssue (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
+    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
+        factOnInput maxCredit ctxBound q.1.1 (.pollIssue q.2) q.1.2)
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+  refine (computable_act_poll (n := n) (getList := ACTState.issueReqs)
+    (getCl := ACTIssueEntry.client) (toSum := fun e => issuePhaseEquiv e.phase)
+    (mkOut := ACTOutput.issueResult) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop)).of_enc_eq fun q => ?_
+  dsimp only [factOnInput]
+  by_cases hi : q.1.1 = 0
+  · simp [hi]
+  · simp only [hi, ↓reduceIte]
+    cases q.1.2.issueReqs[q.2]? with
     | none => rfl
     | some e =>
       rcases e with ⟨ph, cl⟩
       cases ph with
       | pending _ _ | decided _ _ _ => rfl
-      | finalized _ => dsimp only; split_ifs <;> rfl
-  · rename_i sid
-    congr 1
-    dsimp only [actInputEquiv, Equiv.coe_fn_mk, Sum.elim_inl, Sum.elim_inr]
-    cases s.spendReqs[sid]? with
+      | finalized _ =>
+        dsimp only [issuePhaseEquiv, Equiv.coe_fn_mk, Sum.elim_inr]; split_ifs <;> rfl
+
+private theorem computable_act_pollSpend (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
+    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × ℕ =>
+        factOnInput maxCredit ctxBound q.1.1 (.pollSpend q.2) q.1.2)
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encNat)
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+  refine (computable_act_poll (n := n) (getList := ACTState.spendReqs)
+    (getCl := ACTSpendEntry.client) (toSum := fun e => spendPhaseEquiv e.phase)
+    (mkOut := ACTOutput.spendResult) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop)).of_enc_eq fun q => ?_
+  dsimp only [factOnInput]
+  by_cases hi : q.1.1 = 0
+  · simp [hi]
+  · simp only [hi, ↓reduceIte]
+    cases q.1.2.spendReqs[q.2]? with
     | none => rfl
     | some e =>
       rcases e with ⟨ph, cl⟩
       cases ph with
       | pending _ _ _ | decided _ _ _ _ => rfl
-      | finalized _ => dsimp only; split_ifs <;> rfl
+      | finalized _ =>
+        dsimp only [spendPhaseEquiv, Equiv.coe_fn_mk, Sum.elim_inr]; split_ifs <;> rfl
 
-private theorem computable_act_deliverIssue_decided (n : ℕ) {maxCredit : ℕ → ℕ}
+private theorem computable_act_issueDecide (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
+    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) =>
+        factOnInput maxCredit ctxBound q.1.1 (.issueDecide q.2.1 q.2.2) q.1.2)
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encNat encBool))
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+  let encQ :=
+    encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) (encProd encNat encBool)
+  have hupd := computable_act_entryDispatch (n := n) (encG := encQ)
+    (getSt := fun q => q.1.2) (getList := fun q => q.1.2.issueReqs) (getIdx := fun q => q.2.1)
+    (getCl := ACTIssueEntry.client) (toSum := fun e => issuePhaseEquiv e.phase)
+    (f₁ := fun p =>
+      let e' : ACTIssueEntry n := ⟨.decided p.1.1.2.2 p.2.1 p.2.2, p.1.2⟩
+      { p.1.1.1.2 with issueReqs := p.1.1.1.2.issueReqs.set p.1.1.2.1 e' })
+    (f₂ := fun p => p.1.1.1.2) (f₃ := fun p => p.1.1.1.2)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop) (by fun_prop) (by fun_prop)
+  have hz : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) =>
+      decide (q.1.1 = 0)) encQ encBool :=
+    (ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i = 0))).comp (by fun_prop)
+  have hstQ : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Bool) => q.1.2)
+      encQ (encACTState n) := by fun_prop
+  refine ((ComputableInPolyTime.const (encOut := (actPartyPort n).reply) none).prod
+    (ComputableInPolyTime.ite_decide hz hupd hstQ)).of_enc_eq fun q => ?_
+  dsimp only [factOnInput]
+  by_cases hi : q.1.1 = 0
+  · simp only [hi, ↓reduceIte]
+    cases q.1.2.issueReqs[q.2.1]? with
+    | none => rfl
+    | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
+  · simp [hi]
+
+private theorem computable_act_spendRefund (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
+    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
+    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
+        factOnInput maxCredit ctxBound q.1.1 (.spendRefund q.2.1 q.2.2) q.1.2)
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
+        (encProd encNat (encOption encNat)))
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n))
+    (encProd encNat (encOption encNat))
+  have hupd := computable_act_entryDispatch (n := n) (encG := encQ)
+    (getSt := fun q => q.1.2) (getList := fun q => q.1.2.spendReqs) (getIdx := fun q => q.2.1)
+    (getCl := ACTSpendEntry.client) (toSum := fun e => spendPhaseEquiv e.phase)
+    (f₁ := fun p =>
+      let e' : ACTSpendEntry n := ⟨.decided p.1.1.2.2 p.2.1 p.2.2.1 p.2.2.2, p.1.2⟩
+      { p.1.1.1.2 with spendReqs := p.1.1.1.2.spendReqs.set p.1.1.2.1 e' })
+    (f₂ := fun p => p.1.1.1.2) (f₃ := fun p => p.1.1.1.2)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop) (by fun_prop) (by fun_prop)
+  have hok := ComputableInPolyTime.optionElimWithInput
+    (body := fun (q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ)) (r : ℕ) =>
+      decide (r < maxCredit q.1.2.secParam))
+    (by fun_prop : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
+      q.2.2) encQ (encOption encNat))
+    (ComputableInPolyTime.const true) (by fun_prop)
+  have hz : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
+      decide (q.1.1 = 0)) encQ encBool :=
+    (ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i = 0))).comp (by fun_prop)
+  have hguard : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) =>
+      decide ((decide (q.1.1 = 0) &&
+        (q.2.2.elim true fun r => decide (r < maxCredit q.1.2.secParam))) = true)) encQ encBool :=
+    (ComputableInPolyTime.bool_and' hz hok).of_enc_eq fun _ =>
+      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
+  have hstQ : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × (ℕ × Option ℕ) => q.1.2)
+      encQ (encACTState n) := by fun_prop
+  refine ((ComputableInPolyTime.const (encOut := (actPartyPort n).reply) none).prod
+    (ComputableInPolyTime.ite_decide hguard hupd hstQ)).of_enc_eq fun q => ?_
+  dsimp only [factOnInput]
+  by_cases hi : q.1.1 = 0
+  · simp only [hi, decide_true, Bool.true_and, ↓reduceIte]
+    cases hr : q.2.2 with
+    | none =>
+      simp only [Option.elim_none, ↓reduceIte]
+      cases q.1.2.spendReqs[q.2.1]? with
+      | none => rfl
+      | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
+    | some r =>
+      by_cases hc : r < maxCredit q.1.2.secParam
+      · simp only [hc, decide_true, Option.elim_some, ↓reduceIte]
+        cases q.1.2.spendReqs[q.2.1]? with
+        | none => rfl
+        | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
+      · simp [hc]
+  · simp [hi]
+
+private theorem computable_act_issuerPoll (n : ℕ) {view : ACTState n → Option (ACTOutput n)}
+    (hview : ComputableInPolyTime view (encACTState n) (actPartyPort n).reply) :
+    ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × Unit =>
+        (if q.1.1 = 0 then view q.1.2 else none, q.1.2))
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encUnit)
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+  let encQ := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encUnit
+  have hz : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × Unit =>
+      decide (q.1.1 = 0)) encQ encBool :=
+    (ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i = 0))).comp (by fun_prop)
+  exact (ComputableInPolyTime.ite_decide hz (hview.comp (by fun_prop))
+    (ComputableInPolyTime.const (encOut := (actPartyPort n).reply) none)).prod (by fun_prop)
+
+private theorem computable_factOnInput (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
+    (hmax : ComputableInPolyTime maxCredit encUnary encNat)
+    (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
+    ComputableInPolyTime (fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
+        factOnInput maxCredit ctxBound p.1.1 p.1.2 p.2)
+      (encProd (actPartyPort n).query (encACTState n))
+      (encProd (actPartyPort n).reply (encACTState n)) := by
+  let encU := encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encUnit
+  let encRes := encProd (actPartyPort n).reply (encACTState n)
+  have hun : ComputableInPolyTime (fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
+        ((p.1.1, p.2), actInputEquiv p.1.2))
+      (encProd (actPartyPort n).query (encACTState n))
+      (encProd (encProd (encFinEnum (Fin (n + 1))) (encACTState n)) encACTInSum) :=
+    (((ComputableInPolyTime.fst (encFinEnum (Fin (n + 1))) (actInputPort n).query).comp
+      (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)).prod
+      (((ComputableInPolyTime.snd (encFinEnum (Fin (n + 1))) (actInputPort n).query).comp
+        (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ => rfl)
+  have hpi : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × Unit =>
+      factOnInput maxCredit ctxBound q.1.1 .pollPendingIssue q.1.2) encU encRes :=
+    (computable_act_issuerPoll n (computable_actNextPendingIssue n)).of_enc_eq fun q => by
+      dsimp only [factOnInput]; by_cases hi : q.1.1 = 0 <;> (simp only [hi, ↓reduceIte]; rfl)
+  have hps : ComputableInPolyTime (fun q : (Fin (n + 1) × ACTState n) × Unit =>
+      factOnInput maxCredit ctxBound q.1.1 .pollPendingSpend q.1.2) encU encRes :=
+    (computable_act_issuerPoll n (computable_actNextPendingSpend n)).of_enc_eq fun q => by
+      dsimp only [factOnInput]; by_cases hi : q.1.1 = 0 <;> (simp only [hi, ↓reduceIte]; rfl)
+  refine ((computable_act_sum8
+    (f₁ := fun b (p : List Bool × ℕ) => factOnInput maxCredit ctxBound b.1 (.issueReq p.1 p.2) b.2)
+    (f₂ := fun b (r : ℕ) => factOnInput maxCredit ctxBound b.1 (.pollIssue r) b.2)
+    (f₃ := fun b (p : ℕ × List Bool × ℕ) =>
+      factOnInput maxCredit ctxBound b.1 (.spendReq p.1 p.2.1 p.2.2) b.2)
+    (f₄ := fun b (s : ℕ) => factOnInput maxCredit ctxBound b.1 (.pollSpend s) b.2)
+    (f₅ := fun b (_ : Unit) => factOnInput maxCredit ctxBound b.1 .pollPendingIssue b.2)
+    (f₆ := fun b (p : ℕ × Bool) => factOnInput maxCredit ctxBound b.1 (.issueDecide p.1 p.2) b.2)
+    (f₇ := fun b (_ : Unit) => factOnInput maxCredit ctxBound b.1 .pollPendingSpend b.2)
+    (f₈ := fun b (p : ℕ × Option ℕ) =>
+      factOnInput maxCredit ctxBound b.1 (.spendRefund p.1 p.2) b.2)
+    (computable_act_issueReq n hmax hctx) (computable_act_pollIssue n)
+    (computable_act_spendReq n hmax hctx) (computable_act_pollSpend n)
+    hpi (computable_act_issueDecide n) hps (computable_act_spendRefund n hmax)).comp
+      hun).of_enc_eq fun ⟨⟨_, x⟩, _⟩ => by cases x <;> rfl
+
+private abbrev ACTSpendDecidedArg (n : ℕ) : Type :=
+  ((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)
+
+private theorem computable_act_settleIssue (n : ℕ) {maxCredit : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
     ComputableInPolyTime
       (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) =>
-        if p.2.1 && decide (1 ≤ p.2.2.2 ∧ p.2.2.2 < maxCredit p.1.1.1.secParam) then
-          let nid := 2 * p.1.1.2
-          let note : ACTNote n :=
-            { id := nid, owner := actOwnerOf p.1.1.1.corrupt p.1.2,
-              credit := p.2.2.2, refund := 0, ctx := p.2.2.1 }
-          ({ p.1.1.1 with
-            totalGranted := p.1.1.1.totalGranted + p.2.2.2
-            issueReqs := p.1.1.1.issueReqs.set p.1.1.2 ⟨.finalized (some nid), p.1.2⟩
-            notes := note :: p.1.1.1.notes } : ACTState n)
-        else
-          { p.1.1.1 with
-            issueReqs := p.1.1.1.issueReqs.set p.1.1.2 ⟨.finalized none, p.1.2⟩ })
+        p.1.1.1.settleIssue maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
       (encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
         (encProd encBool (encProd encBits encNat)))
       (encACTState n) := by
   let encD := encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
     (encProd encBool (encProd encBits encNat))
-  have hsec : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => p.1.1.1.secParam)
-      encD encUnary := by fun_prop
-  have hamt : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => p.2.2.2)
-      encD encNat := by fun_prop
-  have hrid : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => p.1.1.2)
-      encD encNat := by fun_prop
-  have hnid : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => 2 * p.1.1.2)
-      encD encNat :=
-    (ComputableInPolyTime.binary_add' hrid hrid).of_enc_eq fun p => congrArg encNat (by omega)
   have hcond : ComputableInPolyTime
       (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) =>
         decide ((p.2.1 && decide (1 ≤ p.2.2.2 ∧ p.2.2.2 < maxCredit p.1.1.1.secParam)) = true))
       encD encBool :=
-    (ComputableInPolyTime.bool_and.comp
-      ((by fun_prop : ComputableInPolyTime
-        (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => p.2.1)
-        encD encBool).prod
-        (ComputableInPolyTime.bool_and.comp
-          ((ComputableInPolyTime.binary_le' (ComputableInPolyTime.const 1) hamt).prod
-            (ComputableInPolyTime.binary_lt' hamt (hmax.comp hsec)))))).of_enc_eq fun _ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-  have hown := (computable_actOwnerOf n).comp (by fun_prop : ComputableInPolyTime
-    (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) =>
-      (p.1.1.1.corrupt, p.1.2)) encD _)
-  have hctxD : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => p.2.2.1)
-      encD encBits := by fun_prop
-  have hnote := encACTNote_mk_polyTime n hnid hown hamt (ComputableInPolyTime.const 0) hctxD
-  have hphT : ComputableInPolyTime
+    (by fun_prop : ComputableInPolyTime
       (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) =>
-        ACTIssuePhase.finalized (some (2 * p.1.1.2))) encD encIssuePhase :=
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.optionSome encNat).comp hnid)) : ComputableInPolyTime
-        (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) =>
-          (Sum.inr (Sum.inr (some (2 * p.1.1.2))) : ACTIssuePhaseSum))
-        encD encIssuePhaseSum).of_enc_eq fun _ => rfl
-  have hirD : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => p.1.1.1.issueReqs)
-      encD (encList (encACTIssueEntry n)) := by fun_prop
-  have hclD : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) => p.1.2)
-      encD (encFinEnum (Fin (n + 1))) := by fun_prop
-  have hsetT := computable_actSet_bin (encACTIssueEntry n) hirD hrid
-    (encACTIssueEntry_mk_polyTime n hphT hclD)
-  have hsetF := computable_actSet_bin (encACTIssueEntry n) hirD hrid
-    (encACTIssueEntry_mk_polyTime n (ComputableInPolyTime.const (ACTIssuePhase.finalized none))
-      hclD)
-  exact ComputableInPolyTime.ite_decide hcond
-    (encACTState_mk_polyTime n hsec (by fun_prop)
-      (ComputableInPolyTime.binary_add' (by fun_prop) hamt) (by fun_prop) hsetT (by fun_prop)
-      (ComputableInPolyTime.cons' hnote (by fun_prop)))
-    (encACTState_mk_polyTime n hsec (by fun_prop) (by fun_prop) (by fun_prop) hsetF
-      (by fun_prop) (by fun_prop))
-
-private theorem computable_act_deliverIssue (n : ℕ) {maxCredit : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime
-      (fun p : ACTState n × ℕ => factOnBackdoor maxCredit (.deliverIssue p.2) p.1)
-      (encProd (encACTState n) encNat)
-      (encProd (actBackPort n).reply (encACTState n)) := by
-  let encP := encProd (encACTState n) encNat
-  let encBase := encProd encP (encFinEnum (Fin (n + 1)))
-  have hget : ComputableInPolyTime (fun p : ACTState n × ℕ => p.1.issueReqs[p.2]?)
-      encP (encOption (encACTIssueEntry n)) :=
-    computable_actGet?_bin (encACTIssueEntry n) (by fun_prop) (by fun_prop)
-  have hun : ComputableInPolyTime
-      (fun r : (ACTState n × ℕ) × ACTIssueEntry n => ((r.1, r.2.client), issuePhaseEquiv r.2.phase))
-      (encProd encP (encACTIssueEntry n)) (encProd encBase encIssuePhaseSum) :=
-    ((ComputableInPolyTime.fst _ _).prod (by fun_prop)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun r : (ACTState n × ℕ) × ACTIssueEntry n => r.2.phase) _ encIssuePhase).of_enc_eq
-        fun _ => rfl)
-  have hkeep1 : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (List Bool × ℕ) => p.1.1.1)
-      (encProd encBase (encProd encBits encNat)) (encACTState n) := by fun_prop
-  have hkeep3 : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × Option ℕ => p.1.1.1)
-      (encProd encBase (encOption encNat)) (encACTState n) := by fun_prop
-  have hstP : ComputableInPolyTime (fun p : ACTState n × ℕ => p.1) encP (encACTState n) := by
-    fun_prop
-  have hsome : ComputableInPolyTime
-      (fun r : (ACTState n × ℕ) × ACTIssueEntry n =>
-        match r.2.phase with
-        | .decided acc c a =>
-          if acc && decide (1 ≤ a ∧ a < maxCredit r.1.1.secParam) then
-            let nid := 2 * r.1.2
-            { r.1.1 with
-              totalGranted := r.1.1.totalGranted + a
-              issueReqs := r.1.1.issueReqs.set r.1.2 ⟨.finalized (some nid), r.2.client⟩
-              notes := { id := nid, owner := actOwnerOf r.1.1.corrupt r.2.client,
-                         credit := a, refund := 0, ctx := c } :: r.1.1.notes }
-          else { r.1.1 with issueReqs := r.1.1.issueReqs.set r.1.2 ⟨.finalized none, r.2.client⟩ }
-        | _ => r.1.1)
-      (encProd encP (encACTIssueEntry n)) (encACTState n) :=
-    ((computable_sum3 hkeep1 (computable_act_deliverIssue_decided n hmax)
-      hkeep3).comp hun).of_enc_eq fun ⟨⟨_, _⟩, ⟨ph, _⟩⟩ => by cases ph <;> rfl
-  have hst := ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : ACTState n × ℕ) (e : ACTIssueEntry n) =>
-      match e.phase with
-      | .decided acc c a =>
-        if acc && decide (1 ≤ a ∧ a < maxCredit p.1.secParam) then
-          let nid := 2 * p.2
-          { p.1 with
-            totalGranted := p.1.totalGranted + a
-            issueReqs := p.1.issueReqs.set p.2 ⟨.finalized (some nid), e.client⟩
-            notes := { id := nid, owner := actOwnerOf p.1.corrupt e.client,
-                       credit := a, refund := 0, ctx := c } :: p.1.notes }
-        else { p.1 with issueReqs := p.1.issueReqs.set p.2 ⟨.finalized none, e.client⟩ }
-      | _ => p.1) hget hstP hsome
-  refine ((ComputableInPolyTime.const (encOut := (actBackPort n).reply)
-    (ACTBackR.ack (n := n))).prod hst).of_enc_eq fun p => ?_
-  congr 1; dsimp only [factOnBackdoor]
-  cases p.1.issueReqs[p.2]? with
-  | none => rfl
-  | some e =>
-    rcases e with ⟨ph, cl⟩
-    cases ph with
-    | pending _ _ | finalized _ => rfl
-    | decided acc c a => dsimp only [Option.elim_some]; split_ifs <;> rfl
-
-private abbrev ACTSpendDecidedCtx (n : ℕ) : Type :=
-  ((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)
-
-private abbrev ACTSpendFoundCtx (n : ℕ) : Type :=
-  (ACTSpendDecidedCtx n × ℕ) × (ACTNote n × ℕ)
-
-private theorem computable_act_settleSpendOnNote_cond (n : ℕ) {maxCredit : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime
-      (fun q : ACTSpendFoundCtx n =>
-        decide ((q.2.1.canSpend (maxCredit q.1.1.1.1.1.secParam) q.1.1.2.2.2.2 &&
-          decide (q.1.2 < maxCredit q.1.1.1.1.1.secParam)) = true))
-      (encProd (encProd (encProd (encProd (encProd (encACTState n) encNat)
-        (encFinEnum (Fin (n + 1))))
-        (encProd (encOption encNat) (encProd encNat (encProd encBits encNat)))) encNat)
-        (encProd (encACTNote n) encUnary))
-      encBool := by
-  let encD := encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
-    (encProd (encOption encNat) (encProd encNat (encProd encBits encNat)))
-  let encF := encProd (encProd encD encNat) (encProd (encACTNote n) encUnary)
-  have hmaxC := hmax.comp (by fun_prop :
-    ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.1.1.1.secParam) encF encUnary)
-  have hdeb : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.2.2.2.2) encF encNat :=
-    by fun_prop
-  have href : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.2) encF encNat := by fun_prop
-  have holdF : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.2.1) encF (encACTNote n) :=
-    by fun_prop
-  have hcan := (computable_actNote_canSpend n).comp ((hmaxC.prod hdeb).prod holdF)
-  exact (ComputableInPolyTime.bool_and.comp
-    (hcan.prod (ComputableInPolyTime.binary_lt' href hmaxC))).of_enc_eq fun _ => by simp
-
-private theorem computable_act_settleSpendOnNote (n : ℕ) {maxCredit : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime
-      (fun q : ACTSpendFoundCtx n =>
-        q.1.1.1.1.1.settleSpendOnNote maxCredit q.1.1.1.1.2 q.1.1.1.2 q.1.1.2.2.2.1
-          q.1.1.2.2.2.2 q.1.2 q.2.1 q.2.2)
-      (encProd (encProd (encProd (encProd (encProd (encACTState n) encNat)
-        (encFinEnum (Fin (n + 1))))
-        (encProd (encOption encNat) (encProd encNat (encProd encBits encNat)))) encNat)
-        (encProd (encACTNote n) encUnary))
-      (encACTState n) := by
-  let encD := encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
-    (encProd (encOption encNat) (encProd encNat (encProd encBits encNat)))
-  let encF := encProd (encProd encD encNat) (encProd (encACTNote n) encUnary)
-  have hsid : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.1.1.2) encF encNat :=
-    by fun_prop
-  have hdeb : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.2.2.2.2) encF encNat :=
-    by fun_prop
-  have href : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.2) encF encNat := by fun_prop
-  have hnid : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => 2 * q.1.1.1.1.2 + 1)
-      encF encNat :=
-    (ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_add' hsid hsid)
-      (ComputableInPolyTime.const 1)).of_enc_eq fun _ => congrArg encNat (by omega)
-  have hown := (computable_actOwnerOf n).comp (by fun_prop :
-    ComputableInPolyTime (fun q : ACTSpendFoundCtx n => (q.1.1.1.1.1.corrupt, q.1.1.1.2)) encF _)
-  have hnewCr : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.2.1.balance - q.1.1.2.2.2.2)
-      encF encNat :=
-    ComputableInPolyTime.binary_sub'
-      (ComputableInPolyTime.binary_add' (by fun_prop) (by fun_prop)) hdeb
-  have hnewNote := encACTNote_mk_polyTime n hnid hown hnewCr href (by fun_prop :
-    ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.2.2.2.1) encF encBits)
-  have hphT : ComputableInPolyTime (fun q : ACTSpendFoundCtx n =>
-      ACTSpendPhase.finalized (some ⟨2 * q.1.1.1.1.2 + 1, q.1.2⟩)) encF encSpendPhase :=
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.optionSome encACTSpendResult).comp
-        (encACTSpendResult_mk_polyTime hnid href))) : ComputableInPolyTime
-      (fun q : ACTSpendFoundCtx n =>
-        (Sum.inr (Sum.inr (some ⟨2 * q.1.1.1.1.2 + 1, q.1.2⟩)) : ACTSpendPhaseSum))
-      encF encSpendPhaseSum).of_enc_eq fun _ => rfl
-  have hsrF : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.1.1.1.spendReqs)
-      encF (encList (encACTSpendEntry n)) := by fun_prop
-  have hclF : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.1.2)
-      encF (encFinEnum (Fin (n + 1))) := by fun_prop
-  have hsetT := computable_actSet_bin (encACTSpendEntry n) hsrF hsid
-    (encACTSpendEntry_mk_polyTime n hphT hclF)
-  have hsetF := computable_actSet_bin (encACTSpendEntry n) hsrF hsid
-    (encACTSpendEntry_mk_polyTime n (ComputableInPolyTime.const (ACTSpendPhase.finalized none))
-      hclF)
-  have hnotes := ComputableInPolyTime.listSetWithInput (encACTNote n)
-    (by fun_prop : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.1.1.1.1.1.notes)
-      encF (encList (encACTNote n)))
-    (by fun_prop : ComputableInPolyTime (fun q : ACTSpendFoundCtx n => q.2.2) encF encUnary)
-    hnewNote
-  exact ComputableInPolyTime.ite_decide (computable_act_settleSpendOnNote_cond n hmax)
-    (encACTState_mk_polyTime n (by fun_prop) (by fun_prop)
-      (ComputableInPolyTime.binary_add' (by fun_prop) href)
-      (ComputableInPolyTime.binary_add' (by fun_prop) hdeb) (by fun_prop) hsetT hnotes)
-    (encACTState_mk_polyTime n (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) hsetF (by fun_prop))
+        p.2.1 && (decide (1 ≤ p.2.2.2) && decide (p.2.2.2 < maxCredit p.1.1.1.secParam)))
+      encD encBool).of_enc_eq fun _ => congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
+  exact ComputableInPolyTime.ite_decide hcond (by fun_prop) (by fun_prop)
 
 private theorem computable_act_settleSpend (n : ℕ) {maxCredit : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
     ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ) =>
+      (fun p : ACTSpendDecidedArg n =>
         p.1.1.1.settleSpend maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
       (encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
         (encProd (encOption encNat) (encProd encNat (encProd encBits encNat))))
@@ -2165,125 +1671,108 @@ private theorem computable_act_settleSpend (n : ℕ) {maxCredit : ℕ → ℕ}
   let encD := encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
     (encProd (encOption encNat) (encProd encNat (encProd encBits encNat)))
   let encR := encProd encD encNat
+  let encF := encProd encR (encProd (encACTNote n) encUnary)
   have hrejD : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ) =>
-        p.1.1.1.settleSpend maxCredit p.1.1.2 p.1.2 none 0 [] 0) encD (encACTState n) :=
-    encACTState_mk_polyTime n (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop)
-      (computable_actSet_bin (encACTSpendEntry n) (by fun_prop) (by fun_prop)
-        (encACTSpendEntry_mk_polyTime n (ComputableInPolyTime.const (ACTSpendPhase.finalized none))
-          (by fun_prop))) (by fun_prop)
-  have hownR := (computable_actOwnerOf n).comp (by fun_prop : ComputableInPolyTime
-    (fun q : (((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)) × ℕ =>
-      (q.1.1.1.1.corrupt, q.1.1.2)) encR _)
-  have hctxR : ComputableInPolyTime
-      (fun q : (((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)) × ℕ =>
-        q.1.2.2.2.1) encR encBits := by fun_prop
-  have hfind := (computable_findACTNoteIdx n).comp
-    ((by fun_prop : ComputableInPolyTime
-      (fun q : (((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)) × ℕ =>
-        q.1.1.1.1.notes) encR _).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun q : (((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)) × ℕ =>
-          q.1.2.2.1) encR encNat).prod (hownR.prod hctxR)))
-  have hsomeR : ComputableInPolyTime
-      (fun q : (((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)) × ℕ =>
-        q.1.1.1.1.settleSpend maxCredit q.1.1.1.2 q.1.1.2 (some q.2)
-          q.1.2.2.1 q.1.2.2.2.1 q.1.2.2.2.2) encR (encACTState n) :=
+      (fun p : ACTSpendDecidedArg n =>
+        p.1.1.1.settleSpend maxCredit p.1.1.2 p.1.2 none 0 [] 0) encD (encACTState n) := by
+    dsimp only [ACTState.settleSpend]; fun_prop
+  have hmaxF : ComputableInPolyTime (fun q : (ACTSpendDecidedArg n × ℕ) × (ACTNote n × ℕ) =>
+      maxCredit q.1.1.1.1.1.secParam) encF encNat :=
+    hmax.comp (by fun_prop : ComputableInPolyTime
+      (fun q : (ACTSpendDecidedArg n × ℕ) × (ACTNote n × ℕ) => q.1.1.1.1.1.secParam)
+      encF encUnary)
+  have hcond : ComputableInPolyTime (fun q : (ACTSpendDecidedArg n × ℕ) × (ACTNote n × ℕ) =>
+      decide ((q.2.1.canSpend (maxCredit q.1.1.1.1.1.secParam) q.1.1.2.2.2.2 &&
+        decide (q.1.2 < maxCredit q.1.1.1.1.1.secParam)) = true)) encF encBool :=
+    (ComputableInPolyTime.bool_and'
+      (computable_actNote_canSpend hmaxF
+        (by fun_prop : ComputableInPolyTime
+          (fun q : (ACTSpendDecidedArg n × ℕ) × (ACTNote n × ℕ) => q.1.1.2.2.2.2) encF encNat)
+        (by fun_prop : ComputableInPolyTime
+          (fun q : (ACTSpendDecidedArg n × ℕ) × (ACTNote n × ℕ) => q.2.1) encF (encACTNote n)))
+      (ComputableInPolyTime.binary_lt'
+        (by fun_prop : ComputableInPolyTime
+          (fun q : (ACTSpendDecidedArg n × ℕ) × (ACTNote n × ℕ) => q.1.2) encF encNat)
+        hmaxF)).of_enc_eq fun _ => by simp
+  have hfound : ComputableInPolyTime (fun q : (ACTSpendDecidedArg n × ℕ) × (ACTNote n × ℕ) =>
+      let s := q.1.1.1.1.1; let sid := q.1.1.1.1.2; let cl := q.1.1.1.2
+      let c := q.1.1.2.2.2.1; let d := q.1.1.2.2.2.2; let r := q.1.2
+      if q.2.1.canSpend (maxCredit s.secParam) d && decide (r < maxCredit s.secParam) then
+        { s with
+          totalGranted := s.totalGranted + r
+          totalSpent := s.totalSpent + d
+          spendReqs := s.spendReqs.set sid ⟨.finalized (some ⟨2 * sid + 1, r⟩), cl⟩
+          notes := s.notes.set q.2.2 ⟨2 * sid + 1, actOwnerOf s.corrupt cl, q.2.1.balance - d,
+            r, c⟩ }
+      else { s with spendReqs := s.spendReqs.set sid ⟨.finalized none, cl⟩ })
+      encF (encACTState n) :=
+    ComputableInPolyTime.ite_decide hcond (by fun_prop) (by fun_prop)
+  have hsomeR : ComputableInPolyTime (fun q : ACTSpendDecidedArg n × ℕ =>
+      q.1.1.1.1.settleSpend maxCredit q.1.1.1.2 q.1.1.2 (some q.2)
+        q.1.2.2.1 q.1.2.2.2.1 q.1.2.2.2.2) encR (encACTState n) :=
     (ComputableInPolyTime.optionElimWithInput
-      (body := fun (q : (((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)) × ℕ)
-        (nf : ACTNote n × ℕ) =>
-        q.1.1.1.1.settleSpendOnNote maxCredit q.1.1.1.2 q.1.1.2
-          q.1.2.2.2.1 q.1.2.2.2.2 q.2 nf.1 nf.2)
-      hfind (hrejD.comp (ComputableInPolyTime.fst _ _))
-      (computable_act_settleSpendOnNote n hmax)).of_enc_eq fun q => by
+      (by fun_prop : ComputableInPolyTime (fun q : ACTSpendDecidedArg n × ℕ =>
+        findACTNoteIdx q.1.1.1.1.notes q.1.2.2.1
+          (actOwnerOf q.1.1.1.1.corrupt q.1.1.2) q.1.2.2.2.1)
+        encR (encOption (encProd (encACTNote n) encUnary)))
+      (hrejD.comp (ComputableInPolyTime.fst _ _)) hfound).of_enc_eq fun q => by
         simp only [Function.comp_apply, ACTState.settleSpend]
         cases findACTNoteIdx q.1.1.1.1.notes q.1.2.2.1
           (actOwnerOf q.1.1.1.1.corrupt q.1.1.2) q.1.2.2.2.1 <;> rfl
   refine (ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : ((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ)) (r : ℕ) =>
-      p.1.1.1.settleSpend maxCredit p.1.1.2 p.1.2 (some r) p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-    (by fun_prop : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ) => p.2.1)
+    (by fun_prop : ComputableInPolyTime (fun p : ACTSpendDecidedArg n => p.2.1)
       encD (encOption encNat))
     hrejD hsomeR).of_enc_eq fun p => by cases p.2.1 <;> rfl
 
-private theorem computable_act_deliverSpend (n : ℕ) {maxCredit : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime
-      (fun p : ACTState n × ℕ => factOnBackdoor maxCredit (.deliverSpend p.2) p.1)
-      (encProd (encACTState n) encNat)
-      (encProd (actBackPort n).reply (encACTState n)) := by
-  let encP := encProd (encACTState n) encNat
-  let encBase := encProd encP (encFinEnum (Fin (n + 1)))
-  have hget : ComputableInPolyTime (fun p : ACTState n × ℕ => p.1.spendReqs[p.2]?)
-      encP (encOption (encACTSpendEntry n)) :=
-    computable_actGet?_bin (encACTSpendEntry n) (by fun_prop) (by fun_prop)
-  have hun : ComputableInPolyTime
-      (fun r : (ACTState n × ℕ) × ACTSpendEntry n => ((r.1, r.2.client), spendPhaseEquiv r.2.phase))
-      (encProd encP (encACTSpendEntry n)) (encProd encBase encSpendPhaseSum) :=
-    ((ComputableInPolyTime.fst _ _).prod (by fun_prop)).prod
-      ((by fun_prop : ComputableInPolyTime
-        (fun r : (ACTState n × ℕ) × ACTSpendEntry n => r.2.phase) _ encSpendPhase).of_enc_eq
-        fun _ => rfl)
-  have hkeep1 : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (ℕ × List Bool × ℕ) => p.1.1.1)
-      (encProd encBase (encProd encNat (encProd encBits encNat))) (encACTState n) := by fun_prop
-  have hkeep3 : ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × Option ACTSpendResult => p.1.1.1)
-      (encProd encBase (encOption encACTSpendResult)) (encACTState n) := by fun_prop
-  have hstP : ComputableInPolyTime (fun p : ACTState n × ℕ => p.1) encP (encACTState n) := by
-    fun_prop
-  have hsome : ComputableInPolyTime
-      (fun r : (ACTState n × ℕ) × ACTSpendEntry n =>
-        match r.2.phase with
-        | .decided r? nid c d => r.1.1.settleSpend maxCredit r.1.2 r.2.client r? nid c d
-        | _ => r.1.1)
-      (encProd encP (encACTSpendEntry n)) (encACTState n) :=
-    ((computable_sum3 hkeep1 (computable_act_settleSpend n hmax)
-      hkeep3).comp hun).of_enc_eq fun ⟨⟨_, _⟩, ⟨ph, _⟩⟩ => by cases ph <;> rfl
-  have hst := ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : ACTState n × ℕ) (e : ACTSpendEntry n) =>
-      match e.phase with
-      | .decided r? nid c d => p.1.settleSpend maxCredit p.2 e.client r? nid c d
-      | _ => p.1) hget hstP hsome
-  refine ((ComputableInPolyTime.const (encOut := (actBackPort n).reply)
-    (ACTBackR.ack (n := n))).prod hst).of_enc_eq fun p => ?_
-  congr 1; dsimp only [factOnBackdoor]
-  cases p.1.spendReqs[p.2]? with
-  | none => rfl
-  | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
-
 private theorem computable_factOnBackdoor (n : ℕ) {maxCredit : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime
-      (fun p : ACTBackQ × ACTState n => factOnBackdoor maxCredit p.1 p.2)
+    ComputableInPolyTime (fun p : ACTBackQ × ACTState n => factOnBackdoor maxCredit p.1 p.2)
       (encProd (actBackPort n).query (encACTState n))
       (encProd (actBackPort n).reply (encACTState n)) := by
-  have hsnap : ComputableInPolyTime
-      (fun s : ACTState n => ACTBackR.snapshot s.openIssueViews s.openSpendViews)
-      (encACTState n) (actBackPort n).reply :=
-    ((ComputableInPolyTime.sumInl _ encUnit).comp
-      ((computable_actOpenIssueViews n).prod (computable_actOpenSpendViews n))).of_enc_eq
-      fun _ => rfl
-  let bPoll : ACTState n → Unit → ACTBackR n × ACTState n :=
-    fun s _ => factOnBackdoor maxCredit .poll s
-  let bI : ACTState n → ℕ → ACTBackR n × ACTState n :=
-    fun s r => factOnBackdoor maxCredit (.deliverIssue r) s
-  let bS : ACTState n → ℕ → ACTBackR n × ACTState n :=
-    fun s sid => factOnBackdoor maxCredit (.deliverSpend sid) s
-  have hpoll : ComputableInPolyTime (fun p : ACTState n × Unit => bPoll p.1 p.2)
-      (encProd (encACTState n) encUnit) (encProd (actBackPort n).reply (encACTState n)) :=
-    (hsnap.comp (by fun_prop)).prod (by fun_prop)
-  have hswap : ComputableInPolyTime
-      (fun p : ACTBackQ × ACTState n => (p.2, actBackQEquiv p.1))
+  let encP := encProd (encACTState n) encNat
+  have hI : ComputableInPolyTime (fun p : ACTState n × ℕ =>
+      factOnBackdoor maxCredit (.deliverIssue p.2) p.1)
+      encP (encProd (actBackPort n).reply (encACTState n)) := by
+    have hst := computable_act_entryDispatch (n := n) (encG := encP)
+      (getSt := Prod.fst) (getList := fun p => p.1.issueReqs) (getIdx := Prod.snd)
+      (getCl := ACTIssueEntry.client) (toSum := fun e => issuePhaseEquiv e.phase)
+      (f₁ := fun p => p.1.1.1)
+      (f₂ := fun p => p.1.1.1.settleIssue maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
+      (f₃ := fun p => p.1.1.1)
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+      (by fun_prop) (computable_act_settleIssue n hmax) (by fun_prop)
+    refine ((ComputableInPolyTime.const (encOut := (actBackPort n).reply) .ack).prod
+      hst).of_enc_eq fun p => ?_
+    congr 1; dsimp only [factOnBackdoor]
+    cases p.1.issueReqs[p.2]? with
+    | none => rfl
+    | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
+  have hS : ComputableInPolyTime (fun p : ACTState n × ℕ =>
+      factOnBackdoor maxCredit (.deliverSpend p.2) p.1)
+      encP (encProd (actBackPort n).reply (encACTState n)) := by
+    have hst := computable_act_entryDispatch (n := n) (encG := encP)
+      (getSt := Prod.fst) (getList := fun p => p.1.spendReqs) (getIdx := Prod.snd)
+      (getCl := ACTSpendEntry.client) (toSum := fun e => spendPhaseEquiv e.phase)
+      (f₁ := fun p => p.1.1.1)
+      (f₂ := fun p => p.1.1.1.settleSpend maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+      (f₃ := fun p => p.1.1.1)
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+      (by fun_prop) (computable_act_settleSpend n hmax) (by fun_prop)
+    refine ((ComputableInPolyTime.const (encOut := (actBackPort n).reply) .ack).prod
+      hst).of_enc_eq fun p => ?_
+    congr 1; dsimp only [factOnBackdoor]
+    cases p.1.spendReqs[p.2]? with
+    | none => rfl
+    | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
+  have hpoll : ComputableInPolyTime (fun p : ACTState n × Unit =>
+      factOnBackdoor maxCredit .poll p.1)
+      (encProd (encACTState n) encUnit) (encProd (actBackPort n).reply (encACTState n)) := by
+    dsimp only [factOnBackdoor]; fun_prop
+  have hswap : ComputableInPolyTime (fun p : ACTBackQ × ACTState n => (p.2, actBackQEquiv p.1))
       (encProd (actBackPort n).query (encACTState n))
       (encProd (encACTState n) (encSum encUnit (encSum encNat encNat))) :=
     (ComputableInPolyTime.snd _ _).prod ((ComputableInPolyTime.fst _ _).of_enc_eq fun _ => rfl)
-  have hsum := (computable_sum3 hpoll (computable_act_deliverIssue n hmax)
-    (computable_act_deliverSpend n hmax)).comp hswap
-  refine hsum.of_enc_eq fun ⟨q, _⟩ => ?_
-  cases q <;> rfl
+  refine ((computable_sum3 hpoll hI hS).comp hswap).of_enc_eq fun ⟨q, _⟩ => by cases q <;> rfl
 
 /-- Uniform strict-PPT certificate for `fact` given a binary-encoded `maxCredit` (`encNat`, so
 exponential credit ranges such as `2 ^ κ` are supported) and a unary-encoded `ctxBound`. The bound

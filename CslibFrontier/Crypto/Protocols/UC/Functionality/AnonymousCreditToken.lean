@@ -27,7 +27,7 @@ uniform strict-PPT certificate (`PPT`).
 * `Cslib.Crypto.Protocols.UC.ACTIssuePhase`, `Cslib.Crypto.Protocols.UC.ACTIssueEntry`,
   `Cslib.Crypto.Protocols.UC.ACTSpendPhase`, `Cslib.Crypto.Protocols.UC.ACTSpendEntry`,
   `Cslib.Crypto.Protocols.UC.ACTNote`, `Cslib.Crypto.Protocols.UC.ACTState`,
-  `Cslib.Crypto.Protocols.UC.ACTState.settleSpendOnNote`,
+  `Cslib.Crypto.Protocols.UC.ACTState.settleIssue`,
   `Cslib.Crypto.Protocols.UC.ACTState.settleSpend`,
   `Cslib.Crypto.Protocols.UC.factOnInput`, `Cslib.Crypto.Protocols.UC.factOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.fact`: note-faithful state machine and ideal functionality.

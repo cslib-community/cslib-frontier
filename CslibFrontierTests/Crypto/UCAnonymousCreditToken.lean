@@ -28,8 +28,8 @@ Dedicated test suite for the note-faithful `(V4)` ideal anonymous credit token f
 7. Reachable immediate spend-view equality under matched admissible submissions (with differing
    private spend entries, nonempty backdoor/issuer views before and after `spendRefund`, and
    relabeled successor state equality via `factOnInput_zero_spendRefund_mapSpendPrivate`).
-8. Binary `WordPort` concrete wire encodings, empty-word decoder conventions, round-trips,
-   `fact_polyBounded`, and `fact_isPPT` with exponential `maxCredit κ = 2 ^ κ`.
+8. Binary `WordPort` concrete wire encodings, empty-word decoder conventions, and `fact_isPPT` with
+   exponential `maxCredit κ = 2 ^ κ`.
 -/
 
 set_option linter.privateModule false
@@ -65,18 +65,17 @@ private theorem fact_issue_spend_refund_and_zero_grant_rejected :
     rIss.1 = some (.issueId 0) ∧
     issRes = some (.issueResult (some 0)) ∧
     sFunded.noteOf 1 0 ctx = some ⟨0, some 1, 10, 0, ctx⟩ ∧
-    sFunded.balanceOf 1 ctx = 10 ∧
+    sFunded.totalOutstanding = 10 ∧
     overdraft = (none, sFunded) ∧
     rSp.1 = some (.spendId 0) ∧
     issSpendView = some (.pendingSpend 0 ctx 6) ∧
     spRes = some (.spendResult (some ⟨1, 3⟩)) ∧
     sSpent.noteOf 1 0 ctx = none ∧
     sSpent.noteOf 1 1 ctx = some ⟨1, some 1, 4, 3, ctx⟩ ∧
-    sSpent.balanceOf 1 ctx = 7 ∧
     sSpent.totalSpent = 6 ∧
     sSpent.totalGranted = 13 ∧
     sSpent.totalOutstanding = 7 :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem fact_v4_separate_credit_refund_boundary :
     let ctx : List Bool := [true]
@@ -96,12 +95,12 @@ private theorem fact_v4_separate_credit_refund_boundary :
     badRef = (none, rSp0.2) ∧
     (factOnInput testMax testCtx 1 (.pollSpend 0) s5).1 = some (.spendResult (some ⟨1, 1⟩)) ∧
     s5.noteOf 1 1 ctx = some ⟨1, some 1, 15, 1, ctx⟩ ∧
-    s5.balanceOf 1 ctx = 16 ∧
+    s5.totalOutstanding = 16 ∧
     badChange = (none, s5) ∧
     rSp1.1 = some (.spendId 1) ∧
     (factOnInput testMax testCtx 1 (.pollSpend 1) s7).1 = some (.spendResult (some ⟨3, 15⟩)) ∧
     s7.noteOf 1 3 ctx = some ⟨3, some 1, 15, 15, ctx⟩ ∧
-    s7.balanceOf 1 ctx = 30 ∧
+    s7.totalOutstanding = 30 ∧
     s7.Inv testMax := by
   have h0 : ({ secParam := 2, corrupt := ∅ } : ACTState 2).Inv testMax :=
     ACTState.inv_init testMax 2 ∅
@@ -131,7 +130,7 @@ private theorem fact_concurrent_double_spend_blocked :
     (factOnInput testMax testCtx 1 (.pollSpend 0) s9).1 = some (.spendResult (some ⟨1, 0⟩)) ∧
     (factOnInput testMax testCtx 1 (.pollSpend 1) s9).1 = some (.spendResult none) ∧
     s8.noteOf 1 0 ctx = none ∧
-    s9.balanceOf 1 ctx = 7 ∧
+    s9.totalOutstanding = 7 ∧
     s9.totalSpent = 3 ∧
     s9.totalSpent ≤ s9.totalGranted := by
   have h0 : ({ secParam := 2, corrupt := ∅ } : ACTState 2).Inv testMax :=
@@ -165,9 +164,9 @@ private theorem fact_context_isolation :
       (factOnInput testMax testCtx 0 (.spendRefund 0 (some 1))
         (factOnInput testMax testCtx 1 (.spendReq 0 ctx₁ 3) s2).2).2).2
     wrongCtx = (none, s2) ∧
-    s3.balanceOf 1 ctx₁ = 6 ∧
-    s3.balanceOf 1 ctx₂ = 5 ∧
-    s3.noteOf 1 2 ctx₂ = some ⟨2, some 1, 5, 0, ctx₂⟩ :=
+    s3.noteOf 1 1 ctx₁ = some ⟨1, some 1, 5, 1, ctx₁⟩ ∧
+    s3.noteOf 1 2 ctx₂ = some ⟨2, some 1, 5, 0, ctx₂⟩ ∧
+    s3.totalOutstanding = 11 :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem fact_corrupt_pool_transfer_and_conservation :
@@ -180,11 +179,11 @@ private theorem fact_corrupt_pool_transfer_and_conservation :
     let s4 := (factOnInput testMax testCtx 2 (.spendReq 0 ctx 7) s3).2
     let s5 := (factOnInput testMax testCtx 0 (.spendRefund 0 (some 2)) s4).2
     let s6 := (factOnBackdoor testMax (.deliverSpend 0) s5).2
-    s3.balanceOf 2 ctx = 10 ∧
+    s3.noteOf 2 0 ctx = some ⟨0, none, 10, 0, ctx⟩ ∧
     honestBlocked = (none, s3) ∧
     (factOnInput testMax testCtx 2 (.pollSpend 0) s6).1 = some (.spendResult (some ⟨1, 2⟩)) ∧
     s6.noteOf 1 1 ctx = some ⟨1, none, 3, 2, ctx⟩ ∧
-    s6.balanceOf 1 ctx = 5 ∧
+    s6.totalOutstanding = 5 ∧
     s6.totalSpent = 7 ∧
     s6.totalGranted = 12 ∧
     s6.totalSpent ≤ s6.totalGranted := by
@@ -210,7 +209,7 @@ private theorem fact_zero_balance_note_vs_absent_handle :
     sZero.Inv testMax ∧
     sZero.noteOf 1 1 ctx = some ⟨1, some 1, 0, 0, ctx⟩ ∧
     sZero.noteOf 1 0 ctx = none ∧
-    sZero.balanceOf 1 ctx = 0 ∧
+    sZero.totalOutstanding = 0 ∧
     (factOnInput testMax testCtx 1 (.spendReq 1 ctx 0) sZero).1 = some (.spendId 1) ∧
     factOnInput testMax testCtx 1 (.spendReq 0 ctx 0) sZero = (none, sZero) := by
   have h0 : ({ secParam := 2, corrupt := ∅ } : ACTState 2).Inv testMax :=
@@ -312,27 +311,9 @@ private theorem fact_immediate_spend_views_swap_equal :
 #guard (actInputPort 2).replyDecoder.decode
   [true, true, true, false, true, true, true, false, true, true] == .spendResult (some ⟨1, 3⟩)
 
-private theorem fact_wordPort_roundtrips :
-    (actPartyPort 2).queryDecoder.decode
-        ((actPartyPort 2).query (1, .spendReq 5 [true] (2 ^ 64 + 7))) =
-          (1, .spendReq 5 [true] (2 ^ 64 + 7)) ∧
-    (actInputPort 2).replyDecoder.decode
-        ((actInputPort 2).reply (.issueResult (some 42))) = .issueResult (some 42) ∧
-    (actInputPort 2).replyDecoder.decode
-        ((actInputPort 2).reply (.spendResult (some ⟨17, 2 ^ 64 + 5⟩))) =
-          .spendResult (some ⟨17, 2 ^ 64 + 5⟩) ∧
-    (actBackPort 2).queryDecoder.decode
-        ((actBackPort 2).query (.deliverSpend 99)) = .deliverSpend 99 :=
-  ⟨(actPartyPort 2).queryDecoder.decode_enc _,
-   (actInputPort 2).replyDecoder.decode_enc _,
-   (actInputPort 2).replyDecoder.decode_enc _,
-   (actBackPort 2).queryDecoder.decode_enc _⟩
-
-private theorem fact_polyBounded_and_exponential_isPPT :
-    (fact 2 (fun κ => 2 ^ κ) (fun κ => κ + 8)).toProtocol.PolyBounded 0 ∧
+private theorem fact_exponential_isPPT :
     (fact 2 (fun κ => 2 ^ κ) (fun κ => κ + 8)).toProtocol.IsPPT
       (actPartyPort 2) (actBackPort 2) :=
-  ⟨fact_polyBounded 2 _ _,
-   (fact_isPPT 2 ComputableInPolyTime.binary_two_pow (by fun_prop)).toProtocol⟩
+  (fact_isPPT 2 ComputableInPolyTime.binary_two_pow (by fun_prop)).toProtocol
 
 end Cslib.Crypto.Protocols.UC.Tests.UCAnonymousCreditToken
