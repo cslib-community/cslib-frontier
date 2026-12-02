@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -398,13 +399,8 @@ private theorem edgeHalves_perm {n : ℕ} (es : List (IndexedEdge n)) (u : Fin n
         (fun i => (es[i.val].v.val, i.val)) ++
        ((List.finRange es.length).filter fun i => decide (es[i.val].v = u)).map
         (fun i => (es[i.val].u.val, i.val))) := by
-  have hsingle : ∀ (p : Fin es.length → Prop) [DecidablePred p] (f : Fin es.length → ℕ × ℕ)
-      (l : List (Fin es.length)), (l.flatMap fun i => if p i then [f i] else []) =
-        (l.filter fun i => decide (p i)).map f := fun p _ f l => by
-    induction l with
-    | nil => rfl
-    | cons i l ih => by_cases hp : p i <;> simp [hp, ih]
-  rw [edgeHalves, List.take_of_length_le (List.length_finRange ..).le, ← hsingle, ← hsingle]
+  rw [edgeHalves, List.take_of_length_le (List.length_finRange ..).le, List.map_eq_flatMap,
+    List.map_eq_flatMap, ← List.flatMap_ite, ← List.flatMap_ite]
   exact (List.flatMap_append_perm ..).symm
 
 /-- Scatter-loop slot invariant: the cursor `cur + u` of vertex `u` points just past the filled
