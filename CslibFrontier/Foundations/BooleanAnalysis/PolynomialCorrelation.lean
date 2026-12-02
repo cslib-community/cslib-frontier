@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.Data.ZMod.Defs
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
@@ -55,10 +54,6 @@ are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
 ## Main definitions
 
 * `Cslib.BitString.xorMajority`: the exclusive or of the majorities of `k` blocks of `ℓ` bits.
-* `Cslib.BitString.FirstFlagUnset`, `Cslib.BitString.flipFirst`: predicate and involution on
-  block-flagged tuples used to count restricted spanning sets.
-* `Cslib.BitString.agreeSubmodule`: submodule of functions agreeing on a subset `E` with a given
-  submodule `V`.
 
 ## Main results
 
@@ -66,7 +61,6 @@ are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
   of weight at most `D` with a function of degree at most `D`.
 * `Cslib.BitString.exists_eq_add_majority_mul`: every function on `2 m + 1` bits is `q + Maj · r`
   with `q` and `r` of degree at most `m`.
-* `Cslib.BitString.two_mul_card_filter_firstFlagUnset`: exact count of `FirstFlagUnset` tuples.
 * `Cslib.BitString.two_mul_card_agree_xorMajority_le`: a function of degree `d` over any field of
   characteristic `2` agrees with the exclusive or of the majorities on few inputs.
 * `Cslib.BitString.abs_expect_signVal_xorMajority_mul_signVal_le_card`: the correlation bound in
@@ -148,15 +142,15 @@ section Counting
 variable {α : Type*} {k : ℕ}
 
 /-- The flag of the first coordinate of `a` whose first component satisfies `g` is unset. -/
-@[expose] def FirstFlagUnset (g : α → Prop) (a : Fin k → α × Bool) : Prop :=
+private def FirstFlagUnset (g : α → Prop) (a : Fin k → α × Bool) : Prop :=
   ∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false
 
-instance (g : α → Prop) [DecidablePred g] :
+private instance (g : α → Prop) [DecidablePred g] :
     DecidablePred (FirstFlagUnset (k := k) g) :=
   fun a => inferInstanceAs (Decidable (∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false))
 
 /-- Flip the flag of the first coordinate of `a` whose first component satisfies `g`. -/
-@[expose] def flipFirst (g : α → Prop) [DecidablePred g] (a : Fin k → α × Bool) (i : Fin k) :
+private def flipFirst (g : α → Prop) [DecidablePred g] (a : Fin k → α × Bool) (i : Fin k) :
     α × Bool :=
   if g (a i).1 ∧ ∀ j < i, ¬g (a j).1 then ((a i).1, !(a i).2) else a i
 
@@ -184,9 +178,7 @@ private theorem eq_of_forall_lt_not {p : Fin k → Prop} {i j : Fin k} (hi : p i
   exacts [absurd hi (hmj i h), rfl, absurd hj (hmi j h)]
 
 omit [DecidablePred g] in
-/-- When `i` is the first coordinate satisfying `g`, `FirstFlagUnset g a` holds iff
-`(a i).2 = false`. -/
-theorem firstFlagUnset_iff {a : Fin k → α × Bool} {i : Fin k} (hi : g (a i).1)
+private theorem firstFlagUnset_iff {a : Fin k → α × Bool} {i : Fin k} (hi : g (a i).1)
     (hmi : ∀ j < i, ¬g (a j).1) : FirstFlagUnset g a ↔ (a i).2 = false :=
   ⟨fun h => h i hi hmi, fun h _ hj hmj => eq_of_forall_lt_not hi hmi hj hmj ▸ h⟩
 
@@ -209,7 +201,7 @@ private theorem ite_firstFlagUnset_add_flipFirst (a : Fin k → α × Bool) :
 
 /-- Flipping the flag of the first coordinate whose first component satisfies `g` pairs the tuples
 in which that flag is unset with the others, except for the tuples without such a coordinate. -/
-theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
+private theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
     2 * #{a ∈ Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool) | FirstFlagUnset g a} =
       (2 * #S) ^ k + (2 * #{A ∈ S | ¬g A}) ^ k := by
   set P := Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool)
@@ -232,9 +224,15 @@ theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
 
 end Counting
 
+/-! ### Products of monomials and majorities of blocks -/
+
+section Blocks
+
+variable {F : Type*} [Field F] {k m : ℕ}
+
 /-- The submodule of `R`-valued functions on `BitString n` that agree on `E` with some element
 of `V`. -/
-@[expose] def agreeSubmodule {R : Type*} [CommRing R] {n : ℕ} (E : Finset (BitString n))
+private def agreeSubmodule {R : Type*} [CommRing R] {n : ℕ} (E : Finset (BitString n))
     (V : Submodule R (BitString n → R)) :
     Submodule R (BitString n → R) where
   carrier := {f | ∃ g ∈ V, ∀ x ∈ E, g x = f x}
@@ -243,12 +241,6 @@ of `V`. -/
   zero_mem' := ⟨0, zero_mem _, fun _ _ => rfl⟩
   smul_mem' := fun c _ ⟨g, hg, hgx⟩ =>
     ⟨c • g, Submodule.smul_mem _ c hg, fun x hx => by simp [hgx x hx]⟩
-
-/-! ### Products of monomials and majorities of blocks -/
-
-section Blocks
-
-variable {F : Type*} [Field F] {k m : ℕ}
 
 /-- The majority of `2 m + 1` bits, in `F`. -/
 private def majVal (y : BitString (2 * m + 1)) : F :=
@@ -565,7 +557,7 @@ theorem two_mul_card_agree_xorMajority_le {F : Type*} [Field F] [DecidableEq F] 
 
 /-- If `p` and its negation each agree with `f` on at most `(2 ^ n + B) / 2` inputs, the
 correlation of `f` and `p` is at most `B / 2 ^ n`. -/
-theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : BooleanFunction n}
+private theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : BooleanFunction n}
     {B : ℝ} (h₁ : 2 * (#{x | p x = f x} : ℝ) ≤ 2 ^ n + B)
     (h₂ : 2 * (#{x | (!p x) = f x} : ℝ) ≤ 2 ^ n + B) :
     |𝔼 x, signVal (f x) * signVal (p x)| ≤ B / 2 ^ n := by
@@ -606,7 +598,7 @@ theorem abs_expect_signVal_xorMajority_mul_signVal_le_card {F : Type*} [Field F]
 
 /-- The sets of bits just below half of a block are few: at most `d` middle binomial
 coefficients. -/
-theorem card_filter_card_le_le_choose (m d : ℕ) :
+private theorem card_filter_card_le_le_choose (m d : ℕ) :
     #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d} ≤ d * (2 * m + 1).choose m := by
   have hdiv : (2 * m + 1) / 2 = m := by omega
   calc
@@ -623,7 +615,7 @@ theorem card_filter_card_le_le_choose (m d : ℕ) :
       exact Nat.mul_le_mul_right _ (by omega)
 
 /-- The middle binomial coefficient of an odd number `ℓ` is at most `2 ^ ℓ / √ℓ`. -/
-theorem choose_mul_sqrt_le (m : ℕ) :
+private theorem choose_mul_sqrt_le (m : ℕ) :
     ((2 * m + 1).choose m : ℝ) * √((2 * m + 1 : ℕ) : ℝ) ≤ 2 ^ (2 * m + 1) := by
   have hdiv : (2 * m + 1) / 2 = m := by omega
   have h' : ((2 * m + 1).choose m : ℝ) ^ 2 * (2 * m + 1 : ℕ) ≤ (2 ^ (2 * m + 1)) ^ 2 := by
