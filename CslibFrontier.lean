@@ -2490,6 +2490,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.PowerNodes
 public import CslibFrontier.Computability.WordRAM.Glue
+public import CslibFrontier.Languages.Electrical.VNACalibration
 public import CslibFrontier.Foundations.Data.Finsupp.Interval
 public import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.MinPQ
@@ -11535,7 +11536,6 @@ public import CslibFrontier.Computability.Pebbling.ReversiblePath
 public import CslibFrontier.MachineLearning.OnlineLearning.RegretMatching
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CoeffScheme
 public import CslibFrontier.Languages.Electrical.Scattering
-public import CslibFrontier.Languages.Electrical.VNACalibration
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
