@@ -56,8 +56,7 @@ product gives exactly the distribution of a fresh encryption of the same message
   identities and pairing relations.
 * `Cslib.Crypto.BGN.Params.enc_add`, `Cslib.Crypto.BGN.Params.smul_enc`,
   `Cslib.Crypto.BGN.Params.enc_sub`, `Cslib.Crypto.BGN.Params.encT_add`,
-  `Cslib.Crypto.BGN.Params.smul_encT`, `Cslib.Crypto.BGN.Params.encT_zero_zero`: the additive
-  homomorphisms and zero identity.
+  `Cslib.Crypto.BGN.Params.smul_encT`: the additive homomorphisms.
 * `Cslib.Crypto.BGN.Params.pair_enc_enc`, `Cslib.Crypto.BGN.Params.mul_enc_enc`: the pairing of
   two ciphertexts is a target encryption of the product, with explicit randomness.
 * `Cslib.Crypto.BGN.Params.natCast_q₁_smul_enc`, `Cslib.Crypto.BGN.Params.natCast_q₁_smul_encT`:
@@ -65,8 +64,7 @@ product gives exactly the distribution of a fresh encryption of the same message
 * `Cslib.Crypto.BGN.dlog_eq_some`, `Cslib.Crypto.BGN.Params.decrypt_enc`,
   `Cslib.Crypto.BGN.Params.decryptT_encT`, `Cslib.Crypto.BGN.Params.decryptT_mul_enc_enc`:
   decryption returns the message modulo `q₂` when the generator has order `n`.
-* `Cslib.Crypto.BGN.satisfiedCount_nil`, `Cslib.Crypto.BGN.Params.natCast_q₁_smul_evalDNF`,
-  `Cslib.Crypto.BGN.Params.decryptT_evalDNF`,
+* `Cslib.Crypto.BGN.Params.natCast_q₁_smul_evalDNF`, `Cslib.Crypto.BGN.Params.decryptT_evalDNF`,
   `Cslib.Crypto.BGN.Params.decryptT_evalDNF_eq_zero_iff`: evaluating a 2-DNF formula on encrypted
   bits and decrypting gives the number of satisfied clauses modulo `q₂`; with fewer than `q₂`
   clauses the result is `0` iff the formula is false.
@@ -350,11 +348,6 @@ satisfies. The formula holds iff this number is positive. -/
 @[expose] def satisfiedCount {ι : Type*} (φ : List (Clause ι)) (x : ι → Bool) : ℕ :=
   φ.countP fun c => c.holds x
 
-@[simp]
-theorem satisfiedCount_nil {ι : Type*} (x : ι → Bool) :
-    satisfiedCount ([] : List (Clause ι)) x = 0 :=
-  rfl
-
 /-- The randomness of an evaluated literal: that of the variable, negated for a negated
 literal. -/
 private def literalRand {n : ℕ} {ι : Type*} (l : Literal ι) (ρ : ι → ZMod n) : ZMod n :=
@@ -410,7 +403,7 @@ private theorem evalDNF_enc (φ : List (Clause ι)) (x : ι → Bool) (ρ : ι �
           (P.encLiteral cl.right fun i => P.enc ((x i).toNat : ZMod n) (ρ i))).sum =
       P.encT (satisfiedCount φ x) (φ.map fun cl => P.clauseRand cl x ρ).sum := by
     induction φ with
-    | nil => simp
+    | nil => simp [satisfiedCount]
     | cons cl φ ih =>
       rw [List.map_cons, List.sum_cons, ih, pair_encLiteral_encLiteral, encT_add, List.map_cons,
         List.sum_cons]
