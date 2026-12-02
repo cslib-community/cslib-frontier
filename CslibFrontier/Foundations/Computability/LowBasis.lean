@@ -27,41 +27,43 @@ no computable path, so this is the best possible bound on the degree of a path i
 
 ## Source and statement mapping
 
-[JockuschSoare1972], §2, Theorem 2.1, p. 36 (proof pp. 36–37): every nonempty recursively bounded
-`Π⁰₁` class `𝒮` contains a function `f` with `f' = 0'`. The source's `𝒮` is the set `T*` of
-infinite paths through a recursively bounded recursive tree `T`. Here:
+The theorem is due to Jockusch and Soare ([JockuschSoare1972], Theorem 2.1; locator not verified).
+The statement is mapped against the textbook form in [Odifreddi1989], Theorem V.5.32 (printed
+pp. 508–509): the degrees `a` with `a' = 0'` form a basis for `Π⁰₁` classes. There, by
+Definition V.5.24 (printed p. 506), a `Π⁰₁` class is the set of infinite branches of an infinite
+recursive binary tree, and the jump is that of Definitions V.1.5 and V.1.7 (printed pp. 450–451):
+`x ∈ A'` iff `{x}^A(x)` converges, with `0'` the degree of `K`. Here:
 
-* the tree is binary (bound `1`, so `T*` is a subset of Cantor space), given as a set of finite
-  Boolean strings with computable membership (`ComputablePred`) that is closed under prefixes;
-* "nonempty" is replaced by "infinite", stated as a node of every length; for binary trees the two
-  are equivalent by König's lemma, which the source also uses;
-* the path `x : ℕ → Bool` is read as the oracle `fun n => (x n).toNat`, with `false = 0` and
+* the tree is given as `T : Set (List Bool)` with computable membership (`ComputablePred`) that is
+  closed under prefixes;
+* "infinite" is stated as a node of every length, which for a prefix-closed binary tree is
+  equivalent to infinitude, and by König's lemma to the class being nonempty;
+* the branch `x : ℕ → Bool` is read as the oracle `fun n => (x n).toNat`, with `false = 0` and
   `true = 1`;
-* `x'` is `Nat.RecursiveIn.jump` of that oracle, and `0'` is the diagonal halting set
-  `Nat.RecursiveIn.KleenePost.halting`; both are compared through their `{0, 1}`-valued
-  characteristic functions under Mathlib's `TuringEquivalent`.
-
-A textbook exposition is [Odifreddi1989], Theorem V.5.32, which defines `Π⁰₁` classes as the
-sets of infinite branches of infinite recursive binary trees, as here (locator not verified).
+* `x'` is `Nat.RecursiveIn.jump` of that oracle, over the oracle codes `Nat.RecursiveIn.Code`;
+  `0'` is the diagonal halting set `Nat.RecursiveIn.KleenePost.halting`, over Mathlib's ordinary
+  codes `Nat.Partrec.Code`; both are compared through their `{0, 1}`-valued characteristic
+  functions under Mathlib's `TuringEquivalent`.
 
 The reduction `∅' ≤ᵀ x'` holds for every `x` (`Nat.RecursiveIn.halting_le_jump`); the content of
 the theorem is `x' ≤ᵀ ∅'`.
 
 ## Proof
 
-This is the source's forcing argument with `Π⁰₁` classes. Write `Conv e σ` when the oracle code
-`e` converges on input `e` within `|σ|` steps reading only the oracle prefix `σ`. A finite list
-`b` of decisions determines the subtree of the nodes `σ ∈ T` with `¬ Conv i σ` for every `i` with
-`b[i] = true`. Starting from the empty list, stage `e` asks whether the subtree obtained by also
-forcing `e` to diverge is infinite; it records `true` if so and `false` otherwise, and each stage's
-tree stays infinite. This question is `Π⁰₁`: its failure, some length at which none of the
-listed strings (`Cslib.BitString.enumList`) is a node, is r.e. (`ComputablePred.rePred_exists`).
-So `∅'` answers it (`Nat.RecursiveIn.KleenePost.exists_primrec_dom_iff_mem_halting`), and the
-whole sequence of decisions is computable from `∅'`. The stage trees decrease, so by compactness of
-Cantor space some `x` is a path of all of them. If stage `e` recorded `true`, no prefix of `x`
-makes `e` converge, so `e ∉ x'`; if it recorded `false`, every long enough node of the stage-`e`
-tree, in particular a prefix of `x`, makes `e` converge, so `e ∈ x'`. Hence `x'` is read off the
-decisions, and `x' ≤ᵀ ∅'`.
+This is the forcing argument with `Π⁰₁` classes of Odifreddi's proof of Theorem V.5.32. Write
+`Conv e σ` when the oracle code `e` converges on input `e` within `|σ|` steps reading only the
+oracle prefix `σ`. A finite list `b` of decisions determines the subtree of the nodes `σ ∈ T` with
+`¬ Conv i σ` for every `i` with `b[i] = true`. Starting from the empty list, stage `e` asks whether
+the subtree obtained by also forcing `e` to diverge is infinite; it records `true` if so and `false`
+otherwise, and each stage's tree stays infinite. This question is `Π⁰₁`: its failure, some length at
+which none of the listed strings (`Cslib.BitString.enumList`) is a node, is r.e.
+(`ComputablePred.rePred_exists`). So `∅'` answers it
+(`Nat.RecursiveIn.KleenePost.exists_primrec_dom_iff_mem_halting`), and the whole sequence of
+decisions is computable from `∅'`. The stage trees decrease, so by compactness of Cantor space some
+`x` is a path of all of them. If stage `e` recorded `true`, no prefix of `x` makes `e` converge, so
+`e ∉ x'`; if it recorded `false`, every long enough node of the stage-`e` tree, in particular a
+prefix of `x`, makes `e` converge, so `e ∈ x'`. Hence `x'` is read off the decisions, and
+`x' ≤ᵀ ∅'`.
 
 ## Main results
 
@@ -333,13 +335,14 @@ private theorem recursiveIn_seq {o f q : ℕ → ℕ} {G : ℕ → ℕ → ℕ} 
 end LowBasis
 
 open LowBasis in
-/-- **The Jockusch–Soare low basis theorem** ([JockuschSoare1972], §2, Theorem 2.1, p. 36). Every
-computable, prefix-closed binary tree `T` with a node of every length has an infinite path `x`
-whose Turing jump `x'` is Turing equivalent to `∅'`. The path is read as the oracle
-`fun n => (x n).toNat`; `x'` is `Nat.RecursiveIn.jump` of that oracle and `∅'` is
-`Nat.RecursiveIn.KleenePost.halting`, both as characteristic functions. The source states the
-theorem for nonempty recursively bounded `Π⁰₁` classes; this is the binary case, with
-nonemptiness of the class stated as infiniteness of the tree. -/
+/-- **The Jockusch–Soare low basis theorem** ([JockuschSoare1972], Theorem 2.1, locator not
+verified; in the form of [Odifreddi1989], Theorem V.5.32, printed pp. 508–509). Every computable,
+prefix-closed binary tree `T` with a node of every length has an infinite path `x` whose Turing
+jump `x'` is Turing equivalent to `∅'`. The path is read as the oracle `fun n => (x n).toNat`;
+`x'` is `Nat.RecursiveIn.jump` of that oracle and `∅'` is `Nat.RecursiveIn.KleenePost.halting`,
+both as characteristic functions. As in Odifreddi's Definition V.5.24, a `Π⁰₁` class is the set of
+infinite branches of an infinite recursive binary tree; "infinite" is stated as a node of every
+length. -/
 theorem exists_path_jump_turingEquivalent_halting {T : Set (List Bool)}
     (hT : ComputablePred (· ∈ T)) (hpre : ∀ σ τ : List Bool, σ <+: τ → τ ∈ T → σ ∈ T)
     (hinf : ∀ k, ∃ σ ∈ T, σ.length = k) :
