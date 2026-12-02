@@ -30,7 +30,8 @@ p. 12, with the assumptions stated in `CslibFrontierTests.AM62PxPDN`):
 
 The loop inductance is any real number of `[0, 1.5 nH]` (notes 2 and 8 of Table 7-9), so each
 capacitor part is the box `Cslib.Electrical.RLCBox` with `L ∈ [ESL, ESL + 1.5 nH]`. At the top of
-the range the part is the block `seriesRLC` of `pdnGroups`, the realization's own branch.
+the range the part is the block `seriesRLC` of `pdnGroups`, the realization's own branch
+(`parts_eq_pdnGroups`).
 
 ## Enclosures (`Cslib.Electrical.RLCBox.impedance_holds`)
 
@@ -69,7 +70,8 @@ The VRM path is inductive on every band (`vrm_bounds`, reactance at least `0`).
 ## Foster's check on the lossless idealization (`lossless_antiresonance`)
 
 With every resistance set to `0` (ESR, `R_eff` and the VRM's), the lumped network of `lumpGroups`
-is the parallel bank `losslessBank` of the inductor `2.3 nH` and four series L–C branches. Its
+is the parallel bank `losslessBank` of the inductor `2.3 nH` and four series L–C branches
+(`losslessBank_eq_lumpGroups`). Its
 susceptance has poles at `ω = 0` and at the self-resonances `ω_k² = 1 / (L_k C_k)` of the four
 groups, at `1.06`, `2.36`, `3.66` and `11.86 MHz`; the parts of a group share their resonance, so
 the per-part bank has the same poles. By Foster's monotonicity
@@ -132,12 +134,17 @@ def p2u2 : RLCBox := partBox (3 / 200) (1 / 1250000000) (99 / 50000000)
 /-- The `10 µF` part: `10 mΩ`, `1 nH`, `9 µF` (derated). -/
 def p10u : RLCBox := partBox (1 / 100) (1 / 1000000000) (9 / 1000000)
 
-/-- At the top of the loop-inductance range, the parts are the blocks of `pdnGroups`. -/
+/-- The number of states and the rows `[A, B, C, D]` of a one-port model. -/
+def rows {k : ℕ} (G : RatLTI k 1 1) : ℕ × List (List (List ℚ)) := (k, [G.A, G.B, G.C, G.D])
+
+/-- **The blocks of `pdnGroups`** are the VRM path `seriesRL R L` of `vrmBox` and, at the top of
+the loop-inductance range, the blocks `seriesRLC R (ESL + 1.5 nH) C` of the parts, in the order
+`2.2 µF`, VRM, `1 µF`, `0.1 µF`, `10 µF`. -/
 theorem parts_eq_pdnGroups :
-    [p100n, p1u, p2u2, p10u].map (fun P => (P.R₁, P.L₂, P.C₁)) =
-      [(1 / 25, 1 / 500000000, 9 / 100000000), (1 / 50, 21 / 10000000000, 9 / 10000000),
-        (3 / 200, 23 / 10000000000, 99 / 50000000), (1 / 100, 1 / 400000000, 9 / 1000000)] ∧
-      pdnGroups.map (·.k) = [2, 1, 2, 2, 2] := by
+    pdnGroups.map (fun g => rows g.model) =
+      [rows (seriesRLC p2u2.R₁ p2u2.L₂ p2u2.C₁), rows (seriesRL vrmBox.R₁ vrmBox.L₁),
+        rows (seriesRLC p1u.R₁ p1u.L₂ p1u.C₁), rows (seriesRLC p100n.R₁ p100n.L₂ p100n.C₁),
+        rows (seriesRLC p10u.R₁ p10u.L₂ p10u.C₁)] := by
   decide +kernel
 
 /-! ### Enclosures -/
@@ -271,14 +278,14 @@ def p10uTable : List BranchEntry := [
 def capTables : List (RLCBox × List BranchEntry) :=
   [(p100n, p100nTable), (p1u, p1uTable), (p2u2, p2u2Table), (p10u, p10uTable)]
 
-/-- **The tables are covered by the closed-form bounds**: valid boxes, bands with `0 ≤ lo`, and
-the computed impedance bounds and their reciprocals `inv` cover each row. -/
+/-- **The tables are covered by the closed-form bounds**: valid boxes, VRM bands with `0 ≤ lo`,
+and the computed impedance bounds and their reciprocals `inv` cover each row. -/
 theorem table_check :
     vrmBox.valid = true ∧
       vrmTable.all (fun e => decide (0 ≤ e.band.lo) &&
         (vrmBox.impedanceBounds e.band).covers e.z &&
         (vrmBox.impedanceBounds e.band).inv.covers e.y) = true ∧
-      capTables.all (fun t => t.1.valid && t.2.all fun e => decide (0 ≤ e.band.lo) &&
+      capTables.all (fun t => t.1.valid && t.2.all fun e =>
         (t.1.impedanceBounds e.band).covers e.z &&
         (t.1.impedanceBounds e.band).inv.covers e.y) = true := by
   decide +kernel
@@ -309,10 +316,10 @@ theorem cap_bounds {P : RLCBox} {t : List BranchEntry} (hP : (P, t) ∈ capTable
   obtain ⟨-, -, ht⟩ := table_check
   rw [List.all_eq_true] at ht
   have h1 := ht _ hP
-  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h1
+  simp only [Bool.and_eq_true, List.all_eq_true] at h1
   obtain ⟨hv, hrows⟩ := h1
-  obtain ⟨⟨hlo, hz⟩, hy⟩ := hrows e he
-  have h := RLCBox.impedance_holds hv hlo hm h0 hω
+  obtain ⟨hz, hy⟩ := hrows e he
+  have h := RLCBox.impedance_holds hv hm h0 hω
   exact ⟨h.mono hz, h.inv.mono hy⟩
 
 /-- A part's box contains its element values with any loop inductance `ℓ ∈ [0, 1.5 nH]`. -/
@@ -362,7 +369,7 @@ def signTable : List SignEntry :=
 theorem signTable_check :
     signTable.all (fun s => s.part.valid &&
       (s.part.impedanceBounds ⟨0, some s.ωc⟩).imHi.any (· < 0) &&
-      (s.part.impedanceBounds ⟨s.ωi, none⟩).imLo.any (0 < ·) && decide (0 ≤ s.ωi)) = true := by
+      (s.part.impedanceBounds ⟨s.ωi, none⟩).imLo.any (0 < ·)) = true := by
   decide +kernel
 
 /-- **Capacitive below `ω_c`**: for each part of `signTable`, every element value of its box
@@ -371,10 +378,10 @@ theorem cap_capacitive {s : SignEntry} (hs : s ∈ signTable) {R L C : ℝ} (hm 
     {ω : ℝ} (h0 : 0 < ω) (hω : ω ≤ s.ωc) : (seriesRLCImpedance R L C (ω * I)).im < 0 := by
   have h := List.all_eq_true.1 signTable_check s hs
   simp only [Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hv, x, hx, hx0⟩, -⟩, -⟩ := h
+  obtain ⟨⟨hv, x, hx, hx0⟩, -⟩ := h
   have hB : (⟨0, some s.ωc⟩ : FreqBand).Mem ω := ⟨by simp, fun b hb => by
     simp only [Option.mem_def, Option.some.injEq] at hb; subst hb; rwa [abs_of_pos h0]⟩
-  obtain ⟨-, -, -, h4, -⟩ := RLCBox.impedance_holds hv le_rfl hm h0 hB
+  obtain ⟨-, -, -, h4, -⟩ := RLCBox.impedance_holds hv hm h0 hB
   exact (h4 x hx).trans_lt (by exact_mod_cast hx0)
 
 /-- **Inductive above `ω_i`**: for each part of `signTable`, every element value of its box and
@@ -383,15 +390,13 @@ theorem cap_inductive {s : SignEntry} (hs : s ∈ signTable) {R L C : ℝ} (hm :
     {ω : ℝ} (hω : s.ωi ≤ ω) : 0 < (seriesRLCImpedance R L C (ω * I)).im := by
   have h := List.all_eq_true.1 signTable_check s hs
   simp only [Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hv, -⟩, x, hx, hx0⟩, hi0⟩ := h
+  obtain ⟨⟨hv, -⟩, x, hx, hx0⟩ := h
   have hpos : (0 : ℚ) < s.ωi := by
-    rcases hi0.lt_or_eq with h | h
-    · exact h
-    · exfalso
-      simp [RLCBox.impedanceBounds, RLCBox.reactanceLo, ← h] at hx
+    by_contra hn
+    simp [RLCBox.impedanceBounds, RLCBox.reactanceLo, hn] at hx
   have h0 : 0 < ω := lt_of_lt_of_le (by exact_mod_cast hpos) hω
   have hB : (⟨s.ωi, none⟩ : FreqBand).Mem ω := ⟨by rwa [abs_of_pos h0], by simp⟩
-  obtain ⟨-, -, h3, -⟩ := RLCBox.impedance_holds hv hi0 hm h0 hB
+  obtain ⟨-, -, h3, -⟩ := RLCBox.impedance_holds hv hm h0 hB
   exact (by exact_mod_cast hx0 : (0 : ℝ) < x).trans_le (h3 x hx)
 
 /-! ### Foster's check on the lossless network -/
@@ -403,6 +408,21 @@ def losslessBank : List LosslessBranch :=
   [.inductor (23 / 10000000000), .seriesLC (1 / 800000000) (9 / 500000),
     .seriesLC (23 / 10000000000) (99 / 50000000), .seriesLC (21 / 160000000000) (9 / 625000),
     .seriesLC (1 / 2500000000) (9 / 20000000)]
+
+/-- The block of a lossless branch with the resistance `R` restored: `seriesRL R L` or
+`seriesRLC R L C`. -/
+def withR (R : ℚ) : LosslessBranch → ℕ × List (List (List ℚ))
+  | .inductor L => rows (seriesRL R L)
+  | .seriesLC L C => rows (seriesRLC R L C)
+
+/-- **`losslessBank` is `lumpGroups` with zero resistance**: the blocks of `lumpGroups` are the
+branches of `losslessBank`, reordered, with their resistances restored. -/
+theorem losslessBank_eq_lumpGroups :
+    lumpGroups.map (fun g => rows g.model) =
+      [(3 / 200, 2), (1 / 200, 0), (1 / 800, 3), (1 / 125, 4), (1 / 200, 1)].map
+        (fun (p : ℚ × ℕ) => withR p.1 (losslessBank.getD p.2 (.inductor 0))) ∧
+      [2, 0, 3, 4, 1].Perm (List.range losslessBank.length) := by
+  decide +kernel
 
 /-- The squared self-resonances `1 / (L C)` of the four groups, increasing, in rad²/s². -/
 def poles : List ℚ :=

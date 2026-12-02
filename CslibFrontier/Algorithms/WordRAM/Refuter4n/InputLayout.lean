@@ -208,9 +208,7 @@ private theorem litCode_testBit_zero (ℓ : Lit) : (litCode ℓ).testBit 0 = ℓ
   cases ℓ.neg <;> simp
 
 private theorem litCode_shiftRight (ℓ : Lit) : litCode ℓ >>> 1 = argCode ℓ.arg := by
-  rw [Nat.shiftRight_eq_div_pow, litCode, pow_one]
-  have := Bool.toNat_le ℓ.neg
-  omega
+  rw [Nat.shiftRight_eq_div_pow, pow_one, litCode_div_two]
 
 private theorem wireLit_toNat {g : ℕ} (wLit : Wire n g → Lit) (L : List ℕ)
     (hin : ∀ i : Fin n, wLit (.input i) = Lit.node i false)

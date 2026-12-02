@@ -33,14 +33,14 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 @[fun_prop]
 theorem unary_sub :
     ComputableInPolyTime (fun p : ℕ × ℕ => p.1 - p.2)
-      (encPair encUnary encUnary) encUnary :=
+      (encProd encUnary encUnary) encUnary :=
   ComputableInDegree.unary_sub.computableInPolyTime
 
 /-- Comparison of unary naturals. -/
 @[fun_prop]
 theorem unary_le :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-      (encPair encUnary encUnary) encBool := by
+      (encProd encUnary encUnary) encBool := by
   simpa only [Function.comp_def, Nat.sub_eq_zero_iff_le] using
     ComputableInDegree.unary_isZero.computableInPolyTime.comp unary_sub
 
@@ -48,7 +48,7 @@ theorem unary_le :
 @[fun_prop]
 theorem unary_lt :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 < p.2))
-      (encPair encUnary encUnary) encBool := by
+      (encProd encUnary encUnary) encBool := by
   simpa only [Function.comp_def, ← decide_not, Nat.not_le] using bool_not.comp
     (unary_le.comp ((snd encUnary encUnary).prod (fst encUnary encUnary)))
 
@@ -88,7 +88,7 @@ guessing a list-encoding instance during compositional proof search. -/
 @[fun_prop]
 theorem bitsGetD (fallback : Bool) :
     ComputableInPolyTime (fun p : List Bool × ℕ => p.1.getD p.2 fallback)
-      (encPair encBits encUnary) encBool := by
+      (encProd encBits encUnary) encBool := by
   have hhead : ComputableInPolyTime (fun l : List Bool => l.headD fallback) encBits encBool := by
     exact (ListEncoding.headD
       (enc₁ := encBool) (enc := encBits) fallback).computableInPolyTime

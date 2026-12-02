@@ -38,7 +38,7 @@ open MultiTapeTM ComputableInSpace
 /-- Reading a fixed digit uses linear space in the binary radix and packed value. -/
 theorem digit_inSpace (i : ℕ) :
     ComputableInSpace (fun p : ℕ × ℕ => Cslib.Radix.digit p.1 p.2 i)
-      (encPair encNat encNat) encNat fun p => (encPair encNat encNat p).length := by
+      (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
   induction i with
   | zero => exact budget_natMod (snd _ _) (fst _ _)
   | succ i ih =>
@@ -48,7 +48,7 @@ theorem digit_inSpace (i : ℕ) :
 /-- Reading any one fixed component is a native deterministic linear-space routine. -/
 theorem component_inSpace (i : ι) :
     ComputableInSpace (fun p : ℕ × ℕ => Cslib.Radix.component p.1 p.2 i)
-      (encPair encNat encNat) encNat fun p => (encPair encNat encNat p).length :=
+      (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   digit_inSpace (Fintype.equivFin ι i).val
 
 /-- Packing a fixed tuple of computed components preserves a common space budget. -/
