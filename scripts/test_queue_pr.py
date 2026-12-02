@@ -1018,24 +1018,25 @@ class ReviewRecordMainTests(unittest.TestCase):
         self.assertIn("  r (`mallory`): HOLD-RELEASED by=maintainer reason=fine", out)
         api.assert_not_called()
 
-    def test_an_unconfirmed_404_for_a_permission_stops_without_enqueuing(self) -> None:
-        # The hold's account exists, yet its permission lookup answers 404 (as GitHub does for a
-        # token that may not read it). The hold must not be dropped and the head queued.
+    def test_a_404_for_a_permission_stops_without_enqueuing(self) -> None:
+        # A hold whose account answers 404 for its permission, as GitHub does for a token that
+        # may not read it as well as for a name it does not know. Either way the hold must not
+        # be dropped and the head queued, and no further lookup is tried.
         hold = [{"id": 1, "html_url": "hold", "created_at": "2026-11-25T04:10:00Z",
                  "user": {"login": "fleet-account"},
                  "body": "HOLD owner=rev-b until=2026-11-26T00:00Z reason=lower PR"}]
         pages = [subprocess.CompletedProcess([], 0, json.dumps(hold), ""),
                  subprocess.CompletedProcess([], 0, "[]", "")]
-        for users_answer, expected in ((A_USER, 2), (NOT_FOUND, 0)):
-            with self.subTest(users_answer=users_answer), \
+        for answer in (NOT_FOUND, NOT_A_USER):
+            with self.subTest(answer=answer.stderr), \
                  patch.object(queue_pr.subprocess, "run",
-                              side_effect=[*pages, NOT_FOUND, users_answer]):
+                              side_effect=[*pages, answer, NOT_FOUND]) as run:
                 result, out, _, _, api = self.run_main(REAL_FETCH_REVIEW_POSTS)
-            self.assertEqual(result, expected, out)
-            self.assertEqual(api.called, expected == 0)
-            if expected:
-                self.assertIn("queue_pr: cannot read the repository permission of "
-                              "`fleet-account`", out)
+            self.assertEqual(result, 2, out)
+            self.assertIn("queue_pr: cannot read the repository permission of `fleet-account`",
+                          out)
+            self.assertEqual(run.call_count, 3)
+            api.assert_not_called()
 
     def test_unreadable_records_stop_without_enqueuing(self) -> None:
         result, out, _, _, api = self.run_main(queue_pr.GhError("HTTP 502"))
@@ -1231,9 +1232,11 @@ class RecordRefusalTests(unittest.TestCase):
                 queue_pr.pr_long_proofs("o", "r", 12, SHA)
 
 
+# GitHub answers 404 to a token that may not read a permission, and for a name it does not know.
 NOT_FOUND = subprocess.CompletedProcess([], 1, '{"message": "Not Found"}',
                                         "gh: Not Found (HTTP 404)")
-A_USER = subprocess.CompletedProcess([], 0, '{"login": "x", "type": "User"}', "")
+NOT_A_USER = subprocess.CompletedProcess([], 1, '{"message": "x is not a user"}',
+                                         "gh: x is not a user (HTTP 404)")
 
 
 def permission(level: str) -> subprocess.CompletedProcess:
@@ -1279,29 +1282,11 @@ class FetchReviewPostsTests(unittest.TestCase):
             ["gh", "api", "repos/o/r/collaborators/reader/permission"],
             ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
 
-    def test_an_account_that_no_longer_exists_has_no_write_access(self) -> None:
-        # A 404 for the permission, confirmed by a 404 from the users endpoint.
-        posts, run = self.fetch(NOT_FOUND, NOT_FOUND, permission("admin"), NOT_FOUND, NOT_FOUND)
-        self.assertEqual([(post.author, post.writer) for post in posts], [
-            ("app[bot]", False), ("writer", False), ("reader", True), ("writer", False),
-            ("", False)])
-        self.assertEqual([c.args[0][-1] for c in run.call_args_list[2:]], [
-            "repos/o/r/collaborators/app%5Bbot%5D/permission", "users/app%5Bbot%5D",
-            "repos/o/r/collaborators/reader/permission",
-            "repos/o/r/collaborators/writer/permission", "users/writer"])
-
-    def test_a_404_for_an_account_that_exists_is_an_error(self) -> None:
-        # GitHub also answers 404 to a token that may not read the permission. Unless the users
-        # endpoint confirms that the account is gone, its records must not be dropped.
-        for users_answer in (A_USER,
-                             subprocess.CompletedProcess([], 1, "", "gh: Bad Gateway (HTTP 502)"),
-                             subprocess.CompletedProcess([], 1, "", "")):
-            with self.subTest(users_answer=users_answer), \
-                 self.assertRaisesRegex(queue_pr.GhError, "permission of `app\\[bot\\]`.*HTTP 404"):
-                self.fetch(NOT_FOUND, users_answer, permission("read"), permission("write"))
-
     def test_an_unreadable_permission_is_an_error_not_a_refusal_to_count(self) -> None:
+        # A 404 is no exception: it does not show that the account is gone, so its records must
+        # not be dropped.
         for lookup in (
+                NOT_FOUND, NOT_A_USER,
                 subprocess.CompletedProcess(
                     [], 1, "", "gh: Must have push access to view collaborator permission. "
                     "(HTTP 403)"),
@@ -1324,9 +1309,12 @@ class FetchReviewPostsTests(unittest.TestCase):
                 run.assert_called_once_with(
                     ["gh", "api", "repos/o/r/collaborators/a%20b%2Fc/permission"],
                     capture_output=True, text=True)
-        with patch.object(queue_pr.subprocess, "run", side_effect=[NOT_FOUND, NOT_FOUND]) as run:
-            self.assertIs(queue_pr.has_write_access("o", "r", "a b/c"), False)
-        self.assertEqual(run.call_args_list[1].args[0], ["gh", "api", "users/a%20b%2Fc"])
+        for answer in (NOT_FOUND, NOT_A_USER):
+            with self.subTest(answer=answer.stderr), patch.object(
+                    queue_pr.subprocess, "run", return_value=answer) as run, \
+                 self.assertRaisesRegex(queue_pr.GhError, r"\(HTTP 404\)"):
+                queue_pr.has_write_access("o", "r", "x")
+            run.assert_called_once()  # no second question can settle it
 
     def test_concatenated_pages_from_gh_paginate_are_decoded(self) -> None:
         for stdout, items in (('[{"a": 1}][{"a": 2}]', [{"a": 1}, {"a": 2}]),
