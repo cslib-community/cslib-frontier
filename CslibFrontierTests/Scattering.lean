@@ -39,8 +39,10 @@ frequencies are labels, and only the listed values are used.
 * `deembed_terminate_pad`: loading `padA` at its first point by a load and de-embedding the input
   reflection coefficient returns the load.
 
-Kernel cost (`decide +kernel`): see the PR description.
+The three `decide +kernel` checks are fast: the whole file takes about `3 s`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Scattering
 
