@@ -39,6 +39,8 @@ statement about the DC port behaviour of the netlist by the soundness theorems o
   not the series connection of the sections' (`seriesBad_ne_seriesConn`).
 -/
 
+set_option linter.privateModule false
+
 open Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra Cslib.Electrical
 open Cslib.Electrical.TwoPort
 
@@ -298,7 +300,8 @@ theorem seriesGood_iff_seriesConn (V I : Fin 2 → ℝ) :
     impedance_of (by decide +kernel) (by decide) teeInv_portForm,
     seriesConn_satisfiesImpedance_iff]
   have : (!![((4 : ℚ) : ℝ), (2 : ℚ); (2 : ℚ), (4 : ℚ)] : Matrix (Fin 2) (Fin 2) ℝ) =
-      !![((2 : ℚ) : ℝ), (1 : ℚ); (1 : ℚ), (2 : ℚ)] + !![((2 : ℚ) : ℝ), (1 : ℚ); (1 : ℚ), (2 : ℚ)] := by
+      !![((2 : ℚ) : ℝ), (1 : ℚ); (1 : ℚ), (2 : ℚ)] +
+        !![((2 : ℚ) : ℝ), (1 : ℚ); (1 : ℚ), (2 : ℚ)] := by
     ext i j; fin_cases i <;> fin_cases j <;> norm_num
   rw [this]
 
