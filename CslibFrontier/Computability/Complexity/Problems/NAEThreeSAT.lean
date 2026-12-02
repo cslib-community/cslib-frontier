@@ -83,16 +83,16 @@ theorem computableInPolyTime_complementClause :
     ComputableInPolyTime
       (fun p : (CNF ℕ × List Bool) × Clause ℕ =>
         p.2.eval (fun v => !SAT.assignment p.1.1 p.1.2 v))
-      (encPair (encPair encCNF encBits) (encList (encPair encNat encBool))) encBool :=
+      (encProd (encProd encCNF encBits) (encList (encProd encNat encBool))) encBool :=
   Clause.computableInPolyTime_eval (encV := encNat) (by fun_prop) <|
     ComputableInPolyTime.bool_not.comp <| SAT.computableInPolyTime_assignment.comp
-      (encIn := encPair (encPair (encPair encCNF encBits) (encClause encNat)) encNat)
+      (encIn := encProd (encProd (encProd encCNF encBits) (encClause encNat)) encNat)
       (g := fun p => (p.1.1, p.2)) (by fun_prop)
 
 /-- NAE evaluation of an arbitrary certificate takes native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   fun_prop [verifier, CNF.evalNAE]
 
 /-- Unrestricted NAE satisfiability belongs to NP. -/
@@ -129,12 +129,12 @@ def clause (c : Clause ℕ) : CNF ℕ :=
 /-- The four-clause replacement is native polynomial-time on binary source labels. -/
 @[fun_prop]
 theorem computableInPolyTime_clause :
-    ComputableInPolyTime clause (encList (encPair encNat encBool)) encCNF := by
+    ComputableInPolyTime clause (encList (encProd encNat encBool)) encCNF := by
   have h0 := EUThreeSAT.computableInPolyTime_literalAt 0
   have h1 := EUThreeSAT.computableInPolyTime_literalAt 1
   have h2 := EUThreeSAT.computableInPolyTime_literalAt 2
-  have hl : ComputableInPolyTime liftLiteral (encPair encNat encBool)
-      (encPair encNat encBool) := by fun_prop [liftLiteral]
+  have hl : ComputableInPolyTime liftLiteral (encProd encNat encBool)
+      (encProd encNat encBool) := by fun_prop [liftLiteral]
   fun_prop [clause, Clause.oneNAEEncoding, encCNF]
 
 /-- A true reference makes every triple's replacement express exactly-one semantics. -/

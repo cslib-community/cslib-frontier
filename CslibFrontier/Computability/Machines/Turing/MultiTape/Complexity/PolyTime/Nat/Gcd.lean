@@ -51,8 +51,9 @@ whenever `Nat.Coprime a m`.
   `Turing.MultiTapeTM.BinaryGcd.modInv_eq_zmod_inv_val`:
   correctness, range bounds, and `ZMod` inverse bridge for `BinaryGcd.modInv`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_gcd`, `.binary_gcd'`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.binary_lcm`, `.binary_lcm'`,
   `Turing.MultiTapeTM.ComputableInPolyTime.binary_modInv`, `.binary_modInv'`: polynomial-time
-  certificates for `Nat.gcd` and `BinaryGcd.modInv` on `encNat`.
+  certificates for `Nat.gcd`, `Nat.lcm`, and `BinaryGcd.modInv` on `encNat`.
 
 ## References
 
@@ -434,6 +435,20 @@ theorem binary_modInv' {α : Type} {input : α ↪ List Bool} {left right : α �
     (hright : ComputableInPolyTime right input encNat) :
     ComputableInPolyTime (fun a => BinaryGcd.modInv (left a) (right a)) input encNat :=
   binary_modInv.comp (hleft.prod hright)
+
+/-- Least common multiple `Nat.lcm` of binary naturals, computed as `a * b / Nat.gcd a b`. -/
+@[fun_prop, program_certificate]
+theorem binary_lcm :
+    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.lcm p.1 p.2) (encProd encNat encNat) encNat :=
+  binary_div' (binary_mul' (fst _ _) (snd _ _)) (binary_gcd' (fst _ _) (snd _ _))
+
+/-- Least common multiple of computed binary naturals. -/
+@[fun_prop, program_certificate]
+theorem binary_lcm' {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
+    (hleft : ComputableInPolyTime left input encNat)
+    (hright : ComputableInPolyTime right input encNat) :
+    ComputableInPolyTime (fun a => Nat.lcm (left a) (right a)) input encNat :=
+  binary_lcm.comp (hleft.prod hright)
 
 end Turing.MultiTapeTM.ComputableInPolyTime
 

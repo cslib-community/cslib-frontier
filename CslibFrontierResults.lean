@@ -21,6 +21,7 @@ import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.Frugality
+import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity
@@ -43,6 +44,7 @@ import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.LupanovFormula
+import CslibFrontierResults.Entries.PermanentBooleanSum
 import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
@@ -102,6 +104,7 @@ import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
+import CslibFrontierResults.Entries.BoundedDepthTreewidth
 import CslibFrontierResults.Entries.SergeevBkSequence
 import CslibFrontierResults.Entries.PredictionMarket
 import CslibFrontierResults.Entries.LoRCPAFromSingle
@@ -112,6 +115,7 @@ import CslibFrontierResults.Entries.UniformFanIn
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.LoadBalancing
 import CslibFrontierResults.Entries.PlantedClique
+import CslibFrontierResults.Entries.OrderedBitFromArithmetic
 import CslibFrontierResults.Entries.ODonnellDecisionTreeConcentration
 import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.BanditRegret
@@ -149,6 +153,7 @@ import CslibFrontierResults.Entries.FiniteSampleEstimation
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BalancedFlow
+import CslibFrontierResults.Entries.PRFPrecomposition
 import CslibFrontierResults.Entries.ENPLinearSize
 import CslibFrontierResults.Entries.MarketEquilibria
 import CslibFrontierResults.Entries.ExtensiveSequenceLP

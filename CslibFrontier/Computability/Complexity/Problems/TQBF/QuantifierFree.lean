@@ -150,7 +150,7 @@ theorem computableInPolyTime_decide_quantifierFree :
     simp
   simp only [h]
   have hk : ComputableInPolyTime (fun p : QBF ℕ × (QBF.Kind × ℕ) => !p.2.1.isQuantifier)
-      (encPair encQBF encToken) encBool :=
+      (encProd encQBF encToken) encBool :=
     (of_finite (encIn := encKind) (encOut := encBool) fun k : QBF.Kind => !k.isQuantifier).comp
       (by fun_prop)
   fun_prop
@@ -160,14 +160,14 @@ assignment, is polynomial-time. -/
 private theorem evalStepAt_pt (k : QBF.Kind) :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × (QBF.Kind × ℕ) =>
       QBF.evalStepAt (fun v => p.1.1.contains v) k p.2.2 p.1.2)
-      (encPair (encPair (encList encNat) (encList encBool)) encToken) (encList encBool) := by
+      (encProd (encProd (encList encNat) (encList encBool)) encToken) (encList encBool) := by
   cases k <;> simp only [QBF.evalStepAt] <;> fun_prop
 
 /-- A step of the scan is polynomial-time. -/
 private theorem evalStep_pt :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × (QBF.Kind × ℕ) =>
       QBF.evalStep (fun v => p.1.1.contains v) p.1.2 p.2)
-      (encPair (encPair (encList encNat) (encList encBool)) encToken) (encList encBool) :=
+      (encProd (encProd (encList encNat) (encList encBool)) encToken) (encList encBool) :=
   finite_cases (tagEncoding := encKind)
     (tag := fun p : (List ℕ × List Bool) × (QBF.Kind × ℕ) => p.2.1)
     (branch := fun k p => QBF.evalStepAt (fun v => p.1.1.contains v) k p.2.2 p.1.2)
@@ -190,10 +190,10 @@ exactly the listed variables true. On a quantifier-free formula the scan returns
 theorem computableInPolyTime_evalTokens :
     ComputableInPolyTime (fun p : QBF ℕ × List ℕ =>
       (p.1.tokens.reverse.foldl (QBF.evalStep fun v => p.2.contains v) []).headD false)
-      (encPair encQBF (encList encNat)) encBool := by
+      (encProd encQBF (encList encNat)) encBool := by
   have hfold : ComputableInPolyTime (fun p : QBF ℕ × List ℕ =>
       p.1.tokens.reverse.foldl (QBF.evalStep fun v => p.2.contains v) [])
-      (encPair encQBF (encList encNat)) (encList encBool) :=
+      (encProd encQBF (encList encNat)) (encList encBool) :=
     foldlWith_of_bounded_growth (encA := encToken) (encL := encList encToken)
       (step := fun (l : List ℕ) => QBF.evalStep fun v => l.contains v)
       (par := Prod.snd) (by fun_prop) (by fun_prop) (const []) evalStep_pt

@@ -136,7 +136,7 @@ construction composes polynomial-time witness materialization with native ordere
 checking; no verifier or efficiency premise is assumed. -/
 theorem exists_orderedVerifier :
     ∃ V : EncodedStructure × List Bool → Bool,
-      ComputableInPolyTime V (encPair encStructure encBits) encBool ∧
+      ComputableInPolyTime V (encProd encStructure encBits) encBool ∧
       IsVerifier encStructure ℓ.polynomial V
         (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) ∧
       ∀ a w, V (a, w) = true → w.length = ℓ.polynomial.eval (encStructure a).length := by
@@ -144,7 +144,7 @@ theorem exists_orderedVerifier :
   obtain ⟨f, hf, hdec⟩ := L_subset_P
     (FO.Ordered.queryLanguage_mem_L (v.sum (varLanguage.vocabulary Φ.arity e)) Φ.orderedMatrix)
   let V := f ∘ ℓ.witnessInput e
-  have hV : ComputableInPolyTime V (encPair encStructure encBits) encBool :=
+  have hV : ComputableInPolyTime V (encProd encStructure encBits) encBool :=
     hf.comp (ℓ.computableInPolyTime_witnessInput e)
   have hverifies : IsVerifier encStructure ℓ.polynomial V
       (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) := by

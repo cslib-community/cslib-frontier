@@ -73,14 +73,14 @@ theorem isPolyTime_hashSamples {α : Type} {input : α ↪ List Bool}
     (hlabel : ComputableInPolyTime labelBits input encUnary)
     (hremaining : ComputableInPolyTime remainingBits input encUnary)
     (hsamples : ComputableInPolyTime samples input
-      (encList (encPair (encPair encBits encBool) encBits)))
+      (encList (encProd (encProd encBits encBool) encBits)))
     (hfirst : ComputableInPolyTime firstKey input encBits)
     (hmiddle : ComputableInPolyTime middleKey input encBits)
     (hlast : ComputableInPolyTime lastKey input encBits) :
     ComputableInPolyTime (fun a => hashSamples (count a) (seedBits a) (bound a)
       (observationBits a) (labelBits a) (remainingBits a) (samples a)
       (firstKey a) (middleKey a) (lastKey a)) input encBits := by
-  let sampleEnc := encPair (encPair encBits encBool) encBits
+  let sampleEnc := encProd (encProd encBits encBool) encBits
   have hsample := ComputableInPolyTime.snd input sampleEnc
   have hobs := ComputableInPolyTime.bitsFlatten <|
     ComputableInPolyTime.mapWithInput (encB := encBits)
@@ -94,7 +94,7 @@ theorem isPolyTime_hashSamples {α : Type} {input : α ↪ List Bool}
   have hseeds := ComputableInPolyTime.bitsRowWithInput
     (ComputableInPolyTime.unary_mul.comp (hcount.prod hseed)) (.const 0) <|
     ComputableInPolyTime.bitsFlatten
-      ((ComputableInPolyTime.map (.snd (encPair encBits encBool) encBits)).comp hsamples)
+      ((ComputableInPolyTime.map (.snd (encProd encBits encBool) encBits)).comp hsamples)
   simpa only [hashSamples, List.map_map, Function.comp_def] using
     ComputableInPolyTime.bitsAppend
       (ComputableInPolyTime.bitsAppend
@@ -133,7 +133,7 @@ theorem isPolyTime_generate {α : Type} {input : α ↪ List Bool}
     (hlabel : ComputableInPolyTime labelBits input encUnary)
     (hremaining : ComputableInPolyTime remainingBits input encUnary)
     (hevaluate : ComputableInPolyTime (fun a => evaluate a.1 a.2)
-      (encPair input encBits) (encPair encBits encBool))
+      (encProd input encBits) (encProd encBits encBool))
     (htape : ComputableInPolyTime tape input encBits) :
     ComputableInPolyTime (fun a => generate (count a) (seedBits a) (bound a)
       (observationBits a) (labelBits a) (remainingBits a) (evaluate a) (tape a)) input encBits := by

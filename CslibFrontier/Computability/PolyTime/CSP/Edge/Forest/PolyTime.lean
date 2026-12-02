@@ -61,7 +61,7 @@ private theorem poly_children : ComputableInPolyTime children encWorkLog (encLis
 attribute [local fun_prop] poly_roots poly_used poly_children
 
 /-- Root list and work log are framed, followed by the binary queried name. -/
-private abbrev encVisit := encPair (encList encNat) (encPair encWorkLog encNat)
+private abbrev encVisit := encProd (encList encNat) (encProd encWorkLog encNat)
 
 private theorem poly_visited : ComputableInPolyTime
     (fun p : List ℕ × WorkLog × ℕ => visited p.1 p.2.1 p.2.2) encVisit encBool := by
@@ -78,7 +78,7 @@ private theorem poly_visitedWith {α : Type} {e : α ↪ List Bool}
 
 private theorem poly_parentConstraint : ComputableInPolyTime
     (fun p : WorkLog × ℕ => parentConstraint p.1 p.2)
-    (encPair encWorkLog encNat) (encOption encUnary) := by
+    (encProd encWorkLog encNat) (encOption encUnary) := by
   unfold parentConstraint
   fun_prop
 
@@ -92,7 +92,7 @@ private theorem poly_parentWith {α : Type} {e : α ↪ List Bool}
 attribute [local fun_prop] poly_visitedWith poly_parentWith
 
 private theorem poly_root : ComputableInPolyTime (fun p : WorkLog × ℕ => root p.1 p.2)
-    (encPair encWorkLog encNat) encNat := by
+    (encProd encWorkLog encNat) encNat := by
   unfold root
   apply ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encWorkExpansion) (encL := encWorkLog)
@@ -103,7 +103,7 @@ private theorem poly_root : ComputableInPolyTime (fun p : WorkLog × ℕ => root
     exact (show ComputableInPolyTime
       (fun p : ((WorkLog × ℕ) × ℕ) × WorkExpansion =>
         if (p.2.2.find? (fun o => o.2.2 == p.1.2)).isSome then p.2.1.2.2 else p.1.2)
-      (encPair (encPair (encPair encWorkLog encNat) encNat) encWorkExpansion) encNat
+      (encProd (encProd (encProd encWorkLog encNat) encNat) encWorkExpansion) encNat
       from by fun_prop)
   · refine ⟨(ComputableInPolyTime.fst encWorkLog encNat).polyBounded_length, ?_⟩
     intro p v e he
@@ -121,7 +121,7 @@ attribute [local fun_prop] poly_root
 
 private theorem poly_partners : ComputableInPolyTime
     (fun p : Input × Record => partners p.1 p.2)
-    (encPair encInput encRecord) (encList encRecord) := by
+    (encProd encInput encRecord) (encList encRecord) := by
   unfold partners
   apply ComputableInPolyTime.filterWithInput (by fun_prop)
   fun_prop
@@ -137,18 +137,18 @@ attribute [local fun_prop] poly_partnersWith
 
 /-- Scan parameters: roots, older log and input port, each preceding field framed. -/
 private abbrev ScanArgs := List ℕ × WorkLog × Record
-private abbrev encScanArgs := encPair (encList encNat) (encPair encWorkLog encRecord)
+private abbrev encScanArgs := encProd (encList encNat) (encProd encWorkLog encRecord)
 
 private theorem poly_scanStep : ComputableInPolyTime
     (fun p : (ScanArgs × ScanState) × Record =>
       scanStep p.1.1.1 p.1.1.2.1 p.1.1.2.2 p.1.2 p.2)
-    (encPair (encPair encScanArgs encScanState) encRecord) encScanState := by
+    (encProd (encProd encScanArgs encScanState) encRecord) encScanState := by
   unfold scanStep
   fun_prop
 
 /-- Scan invocation: parameters followed by initial children and actual partner list. -/
-private abbrev encScanInput := encPair encScanArgs
-  (encPair (encList encRecord) (encList encRecord))
+private abbrev encScanInput := encProd encScanArgs
+  (encProd (encList encRecord) (encList encRecord))
 
 private theorem scanStep_size (rs : List ℕ) (es : WorkLog) (a b : Record) (s : ScanState) :
     (encScanState (scanStep rs es a s b)).length ≤
@@ -169,13 +169,13 @@ private theorem poly_scanInit : ComputableInPolyTime
     (fun p : ScanArgs × List Record × List Record => (p.2.1, none))
     encScanInput encScanState :=
   ((ComputableInPolyTime.snd encScanArgs
-    (encPair (encList encRecord) (encList encRecord))).fst').prod (.const none)
+    (encProd (encList encRecord) (encList encRecord))).fst').prod (.const none)
 
 private theorem poly_scanList : ComputableInPolyTime
     (fun p : ScanArgs × List Record × List Record => p.2.2)
     encScanInput (encList encRecord) :=
   (ComputableInPolyTime.snd encScanArgs
-    (encPair (encList encRecord) (encList encRecord))).snd'
+    (encProd (encList encRecord) (encList encRecord))).snd'
 
 private theorem poly_scan : ComputableInPolyTime
     (fun p : ScanArgs × List Record × List Record =>
@@ -187,7 +187,7 @@ private theorem poly_scan : ComputableInPolyTime
     (π := ScanArgs) (encIn := encScanInput) (encP := encScanArgs)
     (encB := encScanState) (encA := encRecord) (encL := encList encRecord)
     (ComputableInPolyTime.fst encScanArgs
-      (encPair (encList encRecord) (encList encRecord)))
+      (encProd (encList encRecord) (encList encRecord)))
     poly_scanList
     poly_scanInit poly_scanStep
     (growth := fun p => 4 * (encList encRecord p.2.2).length + 4)
@@ -212,7 +212,7 @@ by
 attribute [local fun_prop] poly_scanWith
 
 private theorem poly_step : ComputableInPolyTime (fun p : Input × State => step p.1 p.2)
-    (encPair encInput encState) encState := by
+    (encProd encInput encState) encState := by
   unfold step
   fun_prop
 
@@ -252,7 +252,7 @@ private theorem step_size (input : Input) (s : State) :
         generalize ho : scan (roots input) log a [] (partners input a) = out at *
         rcases out with ⟨os, event⟩
         have hos : (encList encRecord os).length ≤ B + 1 := by
-          simp only [encScanState, length_encPair] at hs
+          simp only [encScanState, length_encProd] at hs
           simp only [encList_nil, List.length_nil, encOption_none] at hs
           omega
         cases event with
@@ -264,7 +264,7 @@ private theorem step_size (input : Input) (s : State) :
             _ = 2 * (encWorkLog log).length + 4 * (encWorkExpansion (a, os)).length +
                 2 * (encList encRecord (remaining.filter
                   (fun b => decide (b ∉ used ((a, os) :: log))))).length + 4 := by
-              simp only [encState, length_encPair, encWorkLog, encList_cons,
+              simp only [encState, length_encProd, encWorkLog, encList_cons,
                 List.length_append, length_delimit, encOption_none, List.length_nil]
               ring
             _ ≤ 2 * (encWorkLog log).length + 4 * (encWorkExpansion (a, os)).length +
@@ -310,7 +310,7 @@ attribute [local fun_prop] poly_binaryIndex
 
 private theorem poly_finishExpansion : ComputableInPolyTime
     (fun p : CSP Table ℕ × WorkExpansion => finishExpansion p.1 p.2)
-    (encPair (encCSP encTable encNat) encWorkExpansion) encExpansionCode := by
+    (encProd (encCSP encTable encNat) encWorkExpansion) encExpansionCode := by
   unfold finishExpansion
   fun_prop
 
@@ -325,7 +325,7 @@ by
 attribute [local fun_prop] poly_finishExpansionWith
 
 private theorem poly_finish : ComputableInPolyTime (fun p : Input × State => finish p.1 p.2)
-    (encPair encInput encState) (encOption encResultCode) := by
+    (encProd encInput encState) (encOption encResultCode) := by
   unfold finish
   fun_prop
 

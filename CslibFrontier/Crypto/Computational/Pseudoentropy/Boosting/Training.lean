@@ -76,11 +76,11 @@ variable {α : Type} {input : α ↪ List Bool} {evaluate : List Bool → List B
 theorem isPPTOn_finish {source : α → ProbComp (List Bool × Bool)} {params : α → Parameters}
     {state : α → State}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
     (hstate : ComputableInPolyTime state input State.encoding)
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
-    IsPPTOn input (encPair State.encoding encUnary)
+    IsPPTOn input (encProd State.encoding encUnary)
       (fun a => finish evaluate (source a) (params a) (state a)) := by
   unfold finish
   fun_prop
@@ -90,11 +90,11 @@ theorem isPPTOn_finish {source : α → ProbComp (List Bool × Bool)} {params : 
 theorem isPPTOn_train {source : α → ProbComp (List Bool × Bool)}
     {learn : α → State → ProbComp (List Bool)} {params : α → Parameters}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
-    (hlearn : IsPPTOn (encPair input State.encoding) encBits (fun pair => learn pair.1 pair.2))
+      (encProd encBits encBits) encBool)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
+    (hlearn : IsPPTOn (encProd input State.encoding) encBits (fun pair => learn pair.1 pair.2))
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
-    IsPPTOn input (encPair State.encoding encUnary)
+    IsPPTOn input (encProd State.encoding encUnary)
       (fun a => train evaluate (source a) (learn a) (params a)) := by
   unfold train
   ppt
@@ -104,9 +104,9 @@ theorem isPPTOn_train {source : α → ProbComp (List Bool × Bool)}
 theorem isPPTOn_predict {precision : α → ℕ} {model : α → State × ℕ}
     {observation : α → List Bool}
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool)
+      (encProd encBits encBits) encBool)
     (hprecision : ComputableInPolyTime precision input encUnary)
-    (hmodel : ComputableInPolyTime model input (encPair State.encoding encUnary))
+    (hmodel : ComputableInPolyTime model input (encProd State.encoding encUnary))
     (hobservation : ComputableInPolyTime observation input encBits) :
     IsPPTOn input encBool
       (fun a => predict evaluate (precision a) (model a) (observation a)) := by

@@ -88,10 +88,10 @@ private theorem computableInPolyTime_edgeColor {α : Type} {input : α ↪ List 
   have hl : ComputableInPolyTime (fun a => (g a).vertices.flatMap Vertex.ports) input
       (encWeightedPorts encNat) := by fun_prop
   have hp : ComputableInPolyTime (fun p : α × WeightedPort ℕ => p.2.port.edge)
-      (encPair input (encWeightedPort encNat)) encNat := by fun_prop
+      (encProd input (encWeightedPort encNat)) encNat := by fun_prop
   have he' := he.comp (ComputableInPolyTime.fst input (encWeightedPort encNat))
   have hw : ComputableInPolyTime (fun p : α × WeightedPort ℕ => p.2.weight)
-      (encPair input (encWeightedPort encNat)) encNat := by fun_prop
+      (encProd input (encWeightedPort encNat)) encNat := by fun_prop
   have ht := ComputableInPolyTime.bool_and' (hp.beq he') (hw.beq (.const 2))
   have hc : ComputableInPolyTime (fun b => if b then Color.blue else Color.red)
       encBool encColor := .of_finite _
@@ -121,28 +121,28 @@ private theorem computableInPolyTime_firstPort {α : Type} {input : α ↪ List 
 @[fun_prop]
 private theorem computableInPolyTime_sources :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => sources p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encProgram := by
+      (encProd encAndOrNCL (encList encBool)) encProgram := by
   unfold sources encProgram Word.Fixed.Language.encProgram
   fun_prop
 
 @[fun_prop]
 private theorem computableInPolyTime_caps :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => caps p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encProgram := by
+      (encProd encAndOrNCL (encList encBool)) encProgram := by
   unfold caps encProgram Word.Fixed.Language.encProgram
   fun_prop
 
 @[fun_prop]
 private theorem computableInPolyTime_requested :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => requested p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encWires := by
+      (encProd encAndOrNCL (encList encBool)) encWires := by
   unfold requested
   fun_prop
 
 @[fun_prop]
 private theorem computableInPolyTime_available :
     ComputableInPolyTime (fun p : AndOrGraph × List Bool => available p.1 p.2)
-      (encPair encAndOrGraph (encList encBool)) encWires := by
+      (encProd encAndOrGraph (encList encBool)) encWires := by
   unfold available
   fun_prop
 
@@ -150,7 +150,7 @@ private theorem computableInPolyTime_available :
 @[fun_prop]
 theorem computableInPolyTime_program :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => program p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encProgram := by
+      (encProd encAndOrNCL (encList encBool)) encProgram := by
   unfold program
   fun_prop
 

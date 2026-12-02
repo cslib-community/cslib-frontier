@@ -272,7 +272,7 @@ noncomputable def TruncatedContractionAlgorithm.ofCore {entry : T → List Bool 
       1 ≤ ℓ → ℓ ≤ D * (s + 1) ^ d → Adm C s (r, G) →
         CoreAdm C' s (r, DescribedNetwork.specNet P ℓ (FastContraction.modulus G.numEdges)
           (FastContraction.digits (FastContraction.modulus G.numEdges).length k) G))
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat))
     (hentry : ∀ C : ℕ, ∃ K : ℕ, ∀ (s r : ℕ) (G : DescribedNetwork T), Adm C s (r, G) →
       ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →

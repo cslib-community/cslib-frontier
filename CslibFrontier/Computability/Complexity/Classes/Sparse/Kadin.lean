@@ -224,11 +224,11 @@ theorem language_eq_setOf_check {VS : List Bool × List Bool → Bool} {pS : Pol
 
 /-- The check of a witness is polynomial-time. -/
 theorem computableInPolyTime_check {VS : List Bool × List Bool → Bool} {pS : Polynomial ℕ}
-    (hVS : ComputableInPolyTime VS (encPair encBits encBits) encBool)
-    (hG : ComputableInPolyTime G (encPair (encPair enc encBits) (encList encBits)) encBool) :
+    (hVS : ComputableInPolyTime VS (encProd encBits encBits) encBool)
+    (hG : ComputableInPolyTime G (encProd (encProd enc encBits) (encList encBits)) encBool) :
     ComputableInPolyTime (check enc m p G VS pS)
-      (encPair (encPair enc (encPair encUnary encBool))
-        (encPair (encList (encPair encBits encBits)) encBits)) encBool := by
+      (encProd (encProd enc (encProd encUnary encBool))
+        (encProd (encList (encProd encBits encBits)) encBits)) encBool := by
   -- the same function, with its components read by projections
   change ComputableInPolyTime
       (fun z : (α × ℕ × Bool) × (List (List Bool × List Bool) × List Bool) =>
@@ -239,16 +239,16 @@ theorem computableInPolyTime_check {VS : List Bool × List Bool → Bool} {pS : 
             decide (sc.2.length = pS.eval sc.1.length) && VS sc)) &&
           (!z.1.2.2 || (decide (z.2.2.length = p.eval (enc z.1.1).length) &&
             !G ((z.1.1, z.2.2), z.2.1.map Prod.fst))))
-      (encPair (encPair enc (encPair encUnary encBool))
-        (encPair (encList (encPair encBits encBits)) encBits)) encBool
+      (encProd (encProd enc (encProd encUnary encBool))
+        (encProd (encList (encProd encBits encBits)) encBits)) encBool
   fun_prop
 
 /-- **The requests form a problem in `NP`** when `S` is a sparse problem in `NP` and `G` is
 polynomial-time: a witness lists the guessed members with their certificates, and the word `w`.
 Its length is polynomial because the census of `S` is. -/
 theorem language_mem_NP (hS : S ∈ NP encBits) (hsparse : S ∈ SPARSE encBits)
-    (hG : ComputableInPolyTime G (encPair (encPair enc encBits) (encList encBits)) encBool) :
-    language S enc m p G ∈ NP (encPair enc (encPair encUnary encBool)) := by
+    (hG : ComputableInPolyTime G (encProd (encProd enc encBits) (encList encBits)) encBool) :
+    language S enc m p G ∈ NP (encProd enc (encProd encUnary encBool)) := by
   obtain ⟨pS, VS, hVS, hSV⟩ := mem_NP.mp hS
   obtain ⟨c, d, hcensus⟩ := exists_length_shortMembers_le hsparse
   rw [language_eq_setOf_check hSV]
@@ -270,12 +270,12 @@ theorem language_mem_NP (hS : S ∈ NP encBits) (hsparse : S ∈ SPARSE encBits)
     obtain ⟨sc, hsc, rfl⟩ := List.mem_map.mp hs
     exact ⟨(hSV sc.1).2 ⟨sc.2, (hpairs sc hsc).2⟩, (hpairs sc hsc).1⟩
   have hpair (sc : List Bool × List Bool) (hsc : sc ∈ pairs) :
-      2 * (encPair encBits encBits sc).length + 1 ≤
+      2 * (encProd encBits encBits sc).length + 1 ≤
         4 * m.eval n + 2 * pS.eval (m.eval n) + 3 := by
     obtain ⟨hlenS, hc, -⟩ := hpairs sc hsc
     have hpS : pS.eval sc.1.length ≤ pS.eval (m.eval n) := pS.eval_mono hlenS
     enc_len [hc]
-  have hlist : (encList (encPair encBits encBits) pairs).length ≤
+  have hlist : (encList (encProd encBits encBits) pairs).length ≤
       c * (m.eval n + 1) ^ d * (4 * m.eval n + 2 * pS.eval (m.eval n) + 3) := by
     rw [length_encList]
     refine (List.sum_le_length_nsmul _ _ fun z hz => ?_).trans
@@ -285,10 +285,10 @@ theorem language_mem_NP (hS : S ∈ NP encBits) (hsparse : S ∈ SPARSE encBits)
   have hword : (if finalQuery = true then w else []).length ≤ p.eval n := by
     split_ifs with h
     exacts [(hw h).1.le, Nat.zero_le _]
-  have hn : n ≤ (encPair enc (encPair encUnary encBool) (a, k, finalQuery)).length :=
-    length_le_encPair_left enc (encPair encUnary encBool) (a, k, finalQuery)
+  have hn : n ≤ (encProd enc (encProd encUnary encBool) (a, k, finalQuery)).length :=
+    length_le_encProd_left enc (encProd encUnary encBool) (a, k, finalQuery)
   refine le_trans ?_ (Polynomial.eval_mono _ hn)
-  rw [length_encPair, encBits_apply]
+  rw [length_encProd, encBits_apply]
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_C,
     Polynomial.eval_one, Polynomial.eval_comp, Polynomial.eval_ofNat]
   omega
@@ -388,17 +388,17 @@ open Probability in
 /-- **The algorithm is strict oracle PPT** when the requests, the bound `N` and the count are
 polynomial-time. Every reachable interval lies within `[0, N a]`. -/
 theorem isOraclePPTOn_program {enc : α ↪ List Bool} {req fin : α × ℕ → List Bool}
-    {N count : α → ℕ} (hreq : ComputableInPolyTime req (encPair enc encUnary) encBits)
-    (hfin : ComputableInPolyTime fin (encPair enc encUnary) encBits)
+    {N count : α → ℕ} (hreq : ComputableInPolyTime req (encProd enc encUnary) encBits)
+    (hfin : ComputableInPolyTime fin (encProd enc encUnary) encBits)
     (hN : ComputableInPolyTime N enc encUnary) (hcount : ComputableInPolyTime count enc encUnary) :
     IsOraclePPTOn enc encBool
       (fun a => OracleComp.interpret ProbOracleComp.query (program req fin N count a)) := by
-  have hyes := (isOraclePPTOn_queryBit (input := encPair enc (encPair encUnary encUnary))
+  have hyes := (isOraclePPTOn_queryBit (input := encProd enc (encProd encUnary encUnary))
     (req := fun pair : α × ℕ × ℕ => req (pair.1, (pair.2.1 + pair.2.2 + 1) / 2))
     (by fun_prop)).map_with
       (f := fun pair b => if b then ((pair.2.1 + pair.2.2 + 1) / 2, pair.2.2)
         else (pair.2.1, (pair.2.1 + pair.2.2 + 1) / 2 - 1)) (by fun_prop)
-  have hstep : IsOraclePPTOn (encPair enc (encPair encUnary encUnary)) (encPair encUnary encUnary)
+  have hstep : IsOraclePPTOn (encProd enc (encProd encUnary encUnary)) (encProd encUnary encUnary)
       (fun pair : α × ℕ × ℕ => OracleComp.interpret ProbOracleComp.query
         (searchStepProgram req pair.1 pair.2)) := by
     refine (IsOraclePPTOn.ite (condition := fun pair : α × ℕ × ℕ => pair.2.1 < pair.2.2)
@@ -407,7 +407,7 @@ theorem isOraclePPTOn_program {enc : α ↪ List Bool} {req fin : α × ℕ → 
     unfold searchStepProgram
     split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
   have hit := IsOraclePPTOn.iterateWith_spec (input := enc)
-    (stateEncoding := encPair encUnary encUnary) (count := count)
+    (stateEncoding := encProd encUnary encUnary) (count := count)
     (initial := fun a => ((0 : ℕ), N a))
     (step := fun a st => OracleComp.interpret ProbOracleComp.query (searchStepProgram req a st))
     hcount (by fun_prop) hstep (fun a _ st => st.1 ≤ st.2 ∧ st.2 ≤ N a)
@@ -423,7 +423,7 @@ theorem isOraclePPTOn_program {enc : α ↪ List Bool} {req fin : α × ℕ → 
   simpa only [program, OracleComp.interpret_bind, OracleComp.interpret_iterate] using
     hit.1.bind_with (second := fun a st => OracleComp.interpret ProbOracleComp.query
       (queryBit (fin (a, st.1))))
-      (isOraclePPTOn_queryBit (input := encPair enc (encPair encUnary encUnary))
+      (isOraclePPTOn_queryBit (input := encProd enc (encProd encUnary encUnary))
         (req := fun pair : α × ℕ × ℕ => fin (pair.1, pair.2.1)) (by fun_prop))
 
 end KadinCensus
@@ -450,7 +450,7 @@ theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS 
   have hD := KadinCensus.language_mem_NP (m := m) (p := p) hS hsparse hG
   obtain ⟨red, hred, hDred⟩ := CookLevin.SAT_npHard _ _ hD
   have hreqb (b : Bool) : ComputableInPolyTime (fun x : α × ℕ => encCNF (red (x.1, x.2, b)))
-      (encPair enc encUnary) encBits :=
+      (encProd enc encUnary) encBits :=
     (hred.comp ((ComputableInPolyTime.fst enc encUnary).prod
       ((ComputableInPolyTime.snd enc encUnary).prod (ComputableInPolyTime.const b)))).encoding_comp
   have hmemA (x : α × ℕ × Bool) :
@@ -483,7 +483,7 @@ theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS 
   have hlt : N a < 2 ^ count a := Nat.lt_of_succ_le (Nat.le_pow_clog (by norm_num) _)
   have hlast := KadinCensus.mem_language_census_true_iff (S := S) (enc := enc) (m := m) (p := p)
     (G := G) (a := a) (g := g) fun w ℓ hw hℓ => hGg (a, w) ℓ fun s hs =>
-      hℓ s (by simpa [m, length_encPair, hw] using hs)
+      hℓ s (by simpa [m, length_encProd, hw] using hs)
   simp only [prog, KadinCensus.interpret_program, decide_eq_true_iff, hmemA,
     KadinCensus.mem_language_false_iff, KadinCensus.fst_iterate_searchStep hcen hlt, hlast, hLB a]
   exact exists_congr fun w => and_congr_right fun _ => by

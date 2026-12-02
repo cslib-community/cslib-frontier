@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -650,6 +651,32 @@ theorem natCast_litFactorNat {p : ℕ} [NeZero p] (b : Bool) (r : ℕ) :
     ((litFactorNat p b r : ℕ) : ZMod p) = WireLit.litFactor b (r : ZMod p) := by
   cases b <;> simp [litFactorNat, WireLit.litFactor, natCast_subModNat, ZMod.natCast_mod]
 
+/-- Evaluate the multilinear indicator of a Boolean label at zero-padded modular coordinates. -/
+def evalIndicatorMod (p : ℕ) (a : List Bool) (z : List ℕ) : ℕ :=
+  ((List.range a.length).map fun j => litFactorNat p (a.getD j false) (z.getD j 0)).prod % p
+
+theorem evalIndicatorMod_lt {p : ℕ} (hp : 0 < p) (a : List Bool) (z : List ℕ) :
+    evalIndicatorMod p a z < p := Nat.mod_lt _ hp
+
+/-- Only coordinates within the label width, reduced modulo the modulus, affect its indicator. -/
+theorem evalIndicatorMod_take_map_mod (p : ℕ) (a : List Bool) (z : List ℕ) :
+    evalIndicatorMod p a ((z.take a.length).map (· % p)) = evalIndicatorMod p a z := by
+  unfold evalIndicatorMod
+  congr 2
+  apply List.map_congr_left
+  intro j hj
+  have hj' := List.mem_range.mp hj
+  rw [show (0 : ℕ) = 0 % p by simp, List.getD_map]
+  simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hj', litFactorNat, subModNat]
+
+theorem natCast_evalIndicatorMod {p k : ℕ} [NeZero p] (a : Fin k → Bool) (z : List ℕ) :
+    ((evalIndicatorMod p (List.ofFn a) z : ℕ) : ZMod p) =
+      eval (vecOfList p k z) (indicatorPoly a) := by
+  rw [evalIndicatorMod, ZMod.natCast_mod, ← List.prod_toFinset _ List.nodup_range,
+    List.toFinset_range, Nat.cast_prod, List.length_ofFn, Finset.prod_range,
+    eval_indicatorPoly_apply]
+  simp [natCast_litFactorNat, WireLit.litFactor, vecOfList, List.getD_eq_getElem?_getD]
+
 /-- Natural representative of `WireLit.constWeight` modulo `p`. -/
 private def constWeightNat (p kOut : ℕ) (lit : WireLit) (r : ℕ) : ℕ :=
   encWireLit_elim lit
@@ -766,6 +793,17 @@ theorem computableInPolyTime_litFactorNat {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => litFactorNat (p x) (b x) (r x)) encIn encNat := by
   unfold litFactorNat
   exact ite' hb (binary_mod' hr hp) (computableInPolyTime_subModNat hp (const 1) hr)
+
+@[fun_prop]
+theorem computableInPolyTime_evalIndicatorMod {α : Type} {enc : α ↪ List Bool}
+    {p : α → ℕ} {a : α → List Bool} {z : α → List ℕ}
+    (hp : ComputableInPolyTime p enc encNat) (ha : ComputableInPolyTime a enc encBits)
+    (hz : ComputableInPolyTime z enc encNatList) :
+    ComputableInPolyTime (fun x => evalIndicatorMod (p x) (a x) (z x)) enc encNat := by
+  have hlit := computableInPolyTime_litFactorNat (hp.comp (fst enc encUnary))
+    (bitsGetDWithInput (ha.comp (fst enc encUnary)) (snd enc encUnary) false)
+    (listGetDWithInput (hz.comp (fst enc encUnary)) (snd enc encUnary) 0)
+  exact binary_mod' (binary_prod.comp (mapWith hlit id' (range.comp (length_bits.comp ha)))) hp
 
 private lemma constWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p kOut r : γ → ℕ} {lit : γ → WireLit}

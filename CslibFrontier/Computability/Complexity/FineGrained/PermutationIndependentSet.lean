@@ -147,11 +147,11 @@ abbrev BipartitePermutationGraph : Type := ℕ × List ((ℕ × ℕ) × (ℕ × 
 graph has $O(n^2)$ vertices and coordinates are bounded by $n$
 [Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183, Section 3, p. 20]. -/
 @[expose] def encBipartitePermutationGraph : BipartitePermutationGraph ↪ List Bool :=
-  encPair encUnary (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary)))
+  encProd encUnary (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)))
 
 /-- Binary encoding of a `BipartitePermutationGraph`. -/
 @[expose] def encBipartitePermutationGraphBinary : BipartitePermutationGraph ↪ List Bool :=
-  encPair encNat (encList (encPair (encPair encNat encNat) (encPair encNat encNat)))
+  encProd encNat (encList (encProd (encProd encNat encNat) (encProd encNat encNat)))
 
 namespace BipartitePermutationGraph
 
@@ -928,14 +928,14 @@ private theorem computableInPolyTime_colorAt
 
 private theorem computableInPolyTime_consistencyEdges :
     ComputableInPolyTime consistencyEdges encUnary
-      (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
+      (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
   unfold consistencyEdges
   fun_prop
 
 private theorem computableInPolyTime_invalidBucketEdges :
     ComputableInPolyTime (fun p : ℕ × ℕ => invalidBucketEdges p.1 p.2)
-      (encPair encUnary encNat)
-      (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
+      (encProd encUnary encNat)
+      (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
   unfold invalidBucketEdges
   fun_prop
 
@@ -978,7 +978,7 @@ private theorem computableInPolyTime_innerConflictEdges
     (_hj₁ : ComputableInPolyTime j₁ encIn encUnary) :
     ComputableInPolyTime
       (fun x => innerConflictEdges (N x) (r x) (p x) (q x) (j₁ x))
-      encIn (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
+      encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
   unfold innerConflictEdges
   fun_prop
 
@@ -991,7 +991,7 @@ private theorem computableInPolyTime_pairConflictEdges
     (_hq : ComputableInPolyTime q encIn encUnary) :
     ComputableInPolyTime
       (fun x => pairConflictEdges (N x) (r x) (p x) (q x))
-      encIn (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
+      encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
   unfold pairConflictEdges
   fun_prop
 
@@ -1003,7 +1003,7 @@ private theorem computableInPolyTime_vertexConflictEdges
     (_hp : ComputableInPolyTime p encIn encUnary) :
     ComputableInPolyTime
       (fun x => vertexConflictEdges (H x) (r x) (p x))
-      encIn (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
+      encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
   have hverts : ComputableInPolyTime (fun x => (H x).vertices) encIn (encList encNat) :=
     encGraph_vertices_polyTime hH
   have hlen : ComputableInPolyTime (fun x => (H x).vertices.length) encIn encUnary :=
@@ -1013,11 +1013,11 @@ private theorem computableInPolyTime_vertexConflictEdges
 
 private theorem computableInPolyTime_conflictEdges :
     ComputableInPolyTime (fun p : Graph × ℕ => conflictEdges p.1 p.2)
-      (encPair encGraph encNat)
-      (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
+      (encProd encGraph encNat)
+      (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
   have hH := fst encGraph encNat
   have hlen : ComputableInPolyTime (fun p : Graph × ℕ => p.1.vertices.length)
-      (encPair encGraph encNat) encUnary :=
+      (encProd encGraph encNat) encUnary :=
     (length_list encNat).comp (encGraph_vertices_polyTime hH)
   exact flatMapWithInput (range.comp hlen)
     (computableInPolyTime_vertexConflictEdges (hH.comp (fst _ _))
@@ -1026,10 +1026,10 @@ private theorem computableInPolyTime_conflictEdges :
 /-- Constructing `bpisOfColoring (H, r)` is polynomial-time in the plain machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_bpisOfColoring :
-    ComputableInPolyTime bpisOfColoring (encPair encGraph encNat)
+    ComputableInPolyTime bpisOfColoring (encProd encGraph encNat)
       encBipartitePermutationGraph := by
   have hN : ComputableInPolyTime (fun x : Graph × ℕ => x.1.vertices.length)
-      (encPair encGraph encNat) encUnary :=
+      (encProd encGraph encNat) encUnary :=
     (length_list encNat).comp (encGraph_vertices_polyTime (fst encGraph encNat))
   have hn := computableInPolyTime_numBlocks.comp hN
   have hc1 := computableInPolyTime_consistencyEdges.comp hn
@@ -1054,7 +1054,7 @@ theorem computableInPolyTime_toBinary :
 plain machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_bpisOfColoring_binary :
-    ComputableInPolyTime bpisOfColoring (encPair encGraph encNat)
+    ComputableInPolyTime bpisOfColoring (encProd encGraph encNat)
       encBipartitePermutationGraphBinary :=
   computableInPolyTime_toBinary.comp computableInPolyTime_bpisOfColoring
 
@@ -1083,7 +1083,7 @@ theorem decidableInExpTime_ThreeColoring_of_bpis {M : ℕ} (hM : 0 < M) {δ : �
 
 private theorem not_decidableInPowerExpTime_of_SH (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) {enc : BipartitePermutationGraph ↪ List Bool}
-    (hf : ComputableInPolyTime bpisOfColoring (encPair encGraph encNat) enc) :
+    (hf : ComputableInPolyTime bpisOfColoring (encProd encGraph encNat) enc) :
     ¬DecidableInPowerExpTime BipartitePermutationIndependentSet enc (fun G => G.1) p := by
   intro hFast
   apply h.not_decidableInPowerExpTime_ThreeColoring_vertices
