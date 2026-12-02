@@ -25,9 +25,12 @@ When `M` is prefix-free (`M.IsPrefixFree`), the fibers `{p // M.Produces p x}` p
 `M.haltingSet`, so `∑' x, M.universalProb x = M.chaitinOmega ≤ 1`
 (`IsPrefixFree.tsum_universalProb_eq_chaitinOmega`).
 
-A nonnegative summable function `μ : α → ℝ` with `∑' x, μ x ≤ 1` is *lower semicomputable*
-(`IsLowerSemicomputable μ`) when its strict nonnegative rational lower graph
-`{(x, a, b) | (a : ℝ) / (b + 1) < μ x}` (`a, b : ℕ`) is recursively enumerable (`REPred`).
+A function `μ : α → ℝ` is *lower semicomputable* (`IsLowerSemicomputable μ`) when its strict
+rational lower graph `{(x, a, b, c) | ((a : ℝ) - (b : ℝ)) / (c + 1) < μ x}` (`a, b, c : ℕ`,
+ranging over all signed rationals `ℚ`) is recursively enumerable (`REPred`). For nonnegative
+functions (`∀ x, 0 ≤ μ x`), testing nonnegative rationals (`b = 0`) is equivalent
+(`isLowerSemicomputable_iff_nat_div_lt`), while signed numerators `a - b` properly reject strictly
+negative uncomputable functions such as `not_isLowerSemicomputable_neg_cohalting`.
 
 Using the online **Kraft–Chaitin theorem** (`CslibFrontier.Computability.Kolmogorov.KraftChaitin`),
 every lower-semicomputable discrete semimeasure satisfies `K(x) ≤ -log₂ μ(x) + O(1)`
@@ -230,17 +233,78 @@ open DescriptionMethod
 
 /-! ### Lower-semicomputable discrete semimeasures -/
 
-/-- A nonnegative function `μ : α → ℝ` is *lower semicomputable* when its strict nonnegative
-rational lower graph `{(x, a, b) | (a : ℝ) / (b + 1) < μ x}` (`a, b : ℕ`, testing `ℚ≥0`) is
-recursively enumerable (`REPred`). For nonnegative `μ`, every negative rational is trivially below
-`μ x`, so restricting numerators to `a : ℕ` characterizes lower semicomputability on `ℝ≥0`-valued
-functions. -/
+/-- A function `μ : α → ℝ` is *lower semicomputable* when its strict signed-rational lower graph
+`{(x, a, b, c) | ((a : ℝ) - (b : ℝ)) / (c + 1) < μ x}` (`a, b, c : ℕ`, testing all rationals `ℚ`
+via `a - b ∈ ℤ` and denominator `c + 1 ≥ 1`) is recursively enumerable (`REPred`). -/
 @[expose] def IsLowerSemicomputable {α : Type*} [Primcodable α] (μ : α → ℝ) : Prop :=
-  REPred fun p : α × ℕ × ℕ =>
+  REPred fun p : α × ℕ × ℕ × ℕ =>
     match p with
-    | (x, a, b) => (a : ℝ) / ((b + 1 : ℕ) : ℝ) < μ x
+    | (x, a, b, c) => ((a : ℝ) - (b : ℝ)) / ((c + 1 : ℕ) : ℝ) < μ x
 
-/-- A function approximated monotonically from below by computable integer fractions `num x t /
+/-- On nonnegative functions (`∀ x, 0 ≤ μ x`), lower semicomputability is equivalent to recursive
+enumerability of the nonnegative rational lower graph (`(a : ℝ) / (c + 1) < μ x`), since every
+strictly negative rational `(a - b) / (c + 1)` (`a < b`) strictly precedes `0 ≤ μ x`. -/
+theorem isLowerSemicomputable_iff_nat_div_lt {α : Type*} [Primcodable α] {μ : α → ℝ}
+    (hnn : ∀ x, 0 ≤ μ x) :
+    IsLowerSemicomputable μ ↔
+      REPred fun p : α × ℕ × ℕ =>
+        match p with
+        | (x, a, c) => (a : ℝ) / ((c + 1 : ℕ) : ℝ) < μ x := by
+  constructor
+  · intro h
+    have hf : Computable fun p : α × ℕ × ℕ => (p.1, p.2.1, (0 : ℕ), p.2.2) :=
+      Computable.pair Computable.fst
+        (Computable.pair (Computable.fst.comp Computable.snd)
+          (Computable.pair (Computable.const 0) (Computable.snd.comp Computable.snd)))
+    exact (h.comp hf).of_eq fun ⟨x, a, c⟩ => by simp
+  · intro hnat
+    obtain ⟨e, he⟩ := rePred_iff_exists_code.mp hnat
+    have ha : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.1 :=
+      Primrec.fst.comp (Primrec.snd.comp Primrec.fst)
+    have hb : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.1 :=
+      Primrec.fst.comp (Primrec.snd.comp (Primrec.snd.comp Primrec.fst))
+    have hc : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.2 :=
+      Primrec.snd.comp (Primrec.snd.comp (Primrec.snd.comp Primrec.fst))
+    have hx : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.1 :=
+      Primrec.fst.comp Primrec.fst
+    have henc : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ =>
+        encode (qt.1.1, qt.1.2.1 - qt.1.2.2.1, qt.1.2.2.2) :=
+      Primrec.encode.comp (Primrec.pair hx (Primrec.pair (Primrec.nat_sub.comp ha hb) hc))
+    have hev : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ =>
+        (Code.evaln qt.2 e (encode (qt.1.1, qt.1.2.1 - qt.1.2.2.1, qt.1.2.2.2))).isSome :=
+      (Primrec.option_casesOn
+        (Code.primrec_evaln.comp (Primrec.pair (Primrec.pair Primrec.snd (Primrec.const e)) henc))
+        (Primrec.const false) (Primrec.const true).to₂).of_eq
+        fun qt => by cases Code.evaln qt.2 e _ <;> rfl
+    have hpred : ComputablePred
+        (Function.uncurry fun (q : α × ℕ × ℕ × ℕ) (t : ℕ) =>
+          q.2.1 < q.2.2.1 ∨
+            (Code.evaln t e (encode (q.1, q.2.1 - q.2.2.1, q.2.2.2))).isSome = true) :=
+      (ComputablePred.nat_lt ha.to_comp hb.to_comp).or
+        (ComputablePred.computable_iff.2 ⟨_, hev.to_comp, rfl⟩)
+    refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, b, c⟩ => ?_
+    have hc_pos : (0 : ℝ) < ((c + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos c)
+    dsimp only [Function.uncurry]
+    rcases lt_or_ge a b with hab | hab
+    · have hsub_neg : (a : ℝ) - (b : ℝ) < 0 := sub_neg.mpr (Nat.cast_lt.mpr hab)
+      have hlt : ((a : ℝ) - (b : ℝ)) / ((c + 1 : ℕ) : ℝ) < μ x :=
+        (div_neg_of_neg_of_pos hsub_neg hc_pos).trans_le (hnn x)
+      exact ⟨fun _ => hlt, fun _ => ⟨0, Or.inl hab⟩⟩
+    · have hcast : ((a - b : ℕ) : ℝ) = (a : ℝ) - (b : ℝ) := Nat.cast_sub hab
+      have hdom : ((a - b : ℕ) : ℝ) / ((c + 1 : ℕ) : ℝ) < μ x ↔
+          ∃ t, (Code.evaln t e (encode (x, a - b, c))).isSome = true := by
+        dsimp only at he
+        rw [he (x, a - b, c), Part.dom_iff_mem]
+        exact ⟨fun ⟨y, hy⟩ =>
+            let ⟨t, ht⟩ := Code.evaln_complete.mp hy
+            ⟨t, Option.isSome_iff_exists.mpr ⟨y, ht⟩⟩,
+          fun ⟨t, ht⟩ =>
+            let ⟨y, hy⟩ := Option.isSome_iff_exists.mp ht
+            ⟨y, Code.evaln_complete.mpr ⟨t, hy⟩⟩⟩
+      rw [← hcast, hdom]
+      exact ⟨fun ⟨t, h⟩ => ⟨t, h.resolve_left (not_lt.mpr hab)⟩, fun ⟨t, ht⟩ => ⟨t, Or.inr ht⟩⟩
+
+/-- A function approximated monotonically from below by computable natural fractions `num x t /
 den x t` is lower semicomputable. -/
 theorem isLowerSemicomputable_of_computable_monotone_tendsto {α : Type*} [Primcodable α]
     {μ : α → ℝ} {num den : α → ℕ → ℕ} (hnum : Computable₂ num) (hden : Computable₂ den)
@@ -248,25 +312,54 @@ theorem isLowerSemicomputable_of_computable_monotone_tendsto {α : Type*} [Primc
     (hmono : ∀ x, Monotone fun t => (num x t : ℝ) / (den x t : ℝ))
     (htend : ∀ x, Tendsto (fun t => (num x t : ℝ) / (den x t : ℝ)) atTop (𝓝 (μ x))) :
     IsLowerSemicomputable μ := by
+  have ha : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.1 :=
+    Computable.fst.comp (Computable.snd.comp Computable.fst)
+  have hb : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.1 :=
+    Computable.fst.comp (Computable.snd.comp (Computable.snd.comp Computable.fst))
+  have hc1 : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.2 + 1 :=
+    (Primrec.nat_add.comp Primrec.id (Primrec.const 1)).to_comp.comp
+      (Computable.snd.comp (Computable.snd.comp (Computable.snd.comp Computable.fst)))
+  have hD : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => den qt.1.1 qt.2 :=
+    hden.comp (Computable.fst.comp Computable.fst) Computable.snd
+  have hN : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => num qt.1.1 qt.2 :=
+    hnum.comp (Computable.fst.comp Computable.fst) Computable.snd
   have hpred : ComputablePred
-      (Function.uncurry fun (q : α × ℕ × ℕ) (t : ℕ) =>
-        q.2.1 * den q.1 t < num q.1 t * (q.2.2 + 1)) :=
-    ComputablePred.nat_lt
-      (Primrec.nat_mul.to_comp.comp (Computable.fst.comp (Computable.snd.comp Computable.fst))
-        (hden.comp (Computable.fst.comp Computable.fst) Computable.snd))
-      (Primrec.nat_mul.to_comp.comp
-        (hnum.comp (Computable.fst.comp Computable.fst) Computable.snd)
-        ((Primrec.nat_add.comp Primrec.id (Primrec.const 1)).to_comp.comp
-          (Computable.snd.comp (Computable.snd.comp Computable.fst))))
-  refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, b⟩ => ?_
-  have hb_pos : (0 : ℝ) < ((b + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos b)
-  have hiff (t : ℕ) : a * den x t < num x t * (b + 1) ↔
-      (a : ℝ) / ((b + 1 : ℕ) : ℝ) < (num x t : ℝ) / (den x t : ℝ) := by
-    rw [div_lt_div_iff₀ hb_pos (Nat.cast_pos.mpr (hpos x t))]
+      (Function.uncurry fun (q : α × ℕ × ℕ × ℕ) (t : ℕ) =>
+        q.2.1 * den q.1 t < num q.1 t * (q.2.2.2 + 1) + q.2.2.1 * den q.1 t) :=
+    ComputablePred.nat_lt (Primrec.nat_mul.to_comp.comp ha hD)
+      (Primrec.nat_add.to_comp.comp
+        (Primrec.nat_mul.to_comp.comp hN hc1)
+        (Primrec.nat_mul.to_comp.comp hb hD))
+  refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, b, c⟩ => ?_
+  have hc_pos : (0 : ℝ) < ((c + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos c)
+  have hiff (t : ℕ) : a * den x t < num x t * (c + 1) + b * den x t ↔
+      ((a : ℝ) - (b : ℝ)) / ((c + 1 : ℕ) : ℝ) < (num x t : ℝ) / (den x t : ℝ) := by
+    rw [div_lt_div_iff₀ hc_pos (Nat.cast_pos.mpr (hpos x t)), sub_mul, sub_lt_iff_lt_add]
     exact_mod_cast Iff.rfl
   simp_rw [hiff]
   exact ⟨fun ⟨t, ht⟩ => ht.trans_le ((hmono x).ge_of_tendsto (htend x) t),
     fun hlt => ((htend x).eventually_const_lt hlt).exists⟩
+
+/-- Strictly negative co-halting indicator `c ↦ if (c.eval (encode c)).Dom then -2 else -1` is
+not lower semicomputable (testing rational `-3 / 2 = (0 - 3) / (1 + 1)` would semi-decide
+non-halting). -/
+theorem not_isLowerSemicomputable_neg_cohalting :
+    open Classical in
+    ¬ IsLowerSemicomputable
+      (fun c : Code => if (c.eval (encode c)).Dom then (-2 : ℝ) else -1) := by
+  classical
+  intro h
+  have hf : Computable fun c : Code => (c, (0 : ℕ), (3 : ℕ), (1 : ℕ)) :=
+    Computable.pair Computable.id
+      (Computable.pair (Computable.const 0)
+        (Computable.pair (Computable.const 3) (Computable.const 1)))
+  have hre : REPred fun c : Code => ¬ (c.eval (encode c)).Dom :=
+    (h.comp hf).of_eq fun c => by
+      dsimp only
+      by_cases hc : (c.eval (encode c)).Dom <;> simp only [hc, ↓reduceIte, not_true_eq_false,
+        not_false_eq_true] <;> norm_num
+  obtain ⟨c₀, hc₀⟩ := rePred_iff_exists_code.mp hre
+  exact not_iff_self (hc₀ c₀)
 
 /-! ### Enumerating algorithmic probability of a prefix-free code -/
 
@@ -514,7 +607,7 @@ theorem isLowerSemicomputable_universalProb_of_partrec_eval {α : Type*} [Primco
       ⟨x, hx⟩
   have hflt : Primrec₂ fun (x : α) (y : ℕ) => decide (y = encode x) :=
     Primrec₂.mk (Primrec.eq.comp Primrec.snd (Primrec.encode.comp Primrec.fst)).decide
-  refine (isLowerSemicomputable_code_filtered hpf_c hflt).of_eq fun ⟨x, a, b⟩ => ?_
+  refine (isLowerSemicomputable_code_filtered hpf_c hflt).of_eq fun ⟨x, a, b, c_den⟩ => ?_
   have heq : M.universalProb x =
       ∑' p : {p : List Bool // ∃ y, (ofCode c).Produces p y ∧ decide (y = encode x) = true},
         (2 : ℝ)⁻¹ ^ p.val.length := by
@@ -529,7 +622,7 @@ theorem isLowerSemicomputable_universalProb_of_partrec_eval {α : Type*} [Primco
         left_inv _ := rfl
         right_inv _ := rfl }
     exact e.tsum_eq fun p => (2 : ℝ)⁻¹ ^ p.val.length
-  change _ ↔ (a : ℝ) / ((b + 1 : ℕ) : ℝ) < M.universalProb x
+  change _ ↔ ((a : ℝ) - (b : ℝ)) / ((c_den + 1 : ℕ) : ℝ) < M.universalProb x
   rw [heq]
 
 /-- `universalPrefix.universalProb` is lower semicomputable. -/
@@ -605,7 +698,7 @@ theorem isLowerSemicomputable_universalProb_marginal :
   have hflt : Primrec₂ fun (x z : ℕ) => decide (z.unpair.1 = x) :=
     Primrec₂.mk
       (Primrec.eq.comp (Primrec.fst.comp (Primrec.unpair.comp Primrec.snd)) Primrec.fst).decide
-  refine (isLowerSemicomputable_code_filtered hpf hflt).of_eq fun ⟨x, a, b⟩ => ?_
+  refine (isLowerSemicomputable_code_filtered hpf hflt).of_eq fun ⟨x, a, b, c_den⟩ => ?_
   have heq :
       ∑' y : ℕ, universalPrefix.universalProb (Nat.pair x y) =
         ∑' p : {p : List Bool // ∃ z, (ofCode c).Produces p z ∧
@@ -634,7 +727,7 @@ theorem isLowerSemicomputable_universalProb_marginal :
       _ = ∑' p : {p : List Bool // ∃ z, (ofCode c).Produces p z ∧
             decide (z.unpair.1 = x) = true}, (2 : ℝ)⁻¹ ^ p.val.length :=
           e.tsum_eq fun p => (2 : ℝ)⁻¹ ^ p.val.length
-  change _ ↔ (a : ℝ) / ((b + 1 : ℕ) : ℝ) <
+  change _ ↔ ((a : ℝ) - (b : ℝ)) / ((c_den + 1 : ℕ) : ℝ) <
       ∑' y : ℕ, universalPrefix.universalProb (Nat.pair x y)
   rw [heq]
 
@@ -645,9 +738,10 @@ private theorem two_inv_pow_rePred {α : Type*} [Primcodable α] {μ : α → �
   have hpow : Primrec fun n : ℕ => 2 ^ (n + 1) - 1 :=
     Primrec.nat_sub.comp ((Primrec₂.unpaired'.1 Nat.Primrec.pow).comp (Primrec.const 2)
       (Primrec.nat_add.comp Primrec.id (Primrec.const 1))) (Primrec.const 1)
-  have hf : Computable fun p : α × ℕ => (p.1, 1, 2 ^ (p.2 + 1) - 1) :=
+  have hf : Computable fun p : α × ℕ => (p.1, (1 : ℕ), (0 : ℕ), 2 ^ (p.2 + 1) - 1) :=
     Computable.pair Computable.fst
-      (Computable.pair (Computable.const 1) (hpow.to_comp.comp Computable.snd))
+      (Computable.pair (Computable.const 1)
+        (Computable.pair (Computable.const 0) (hpow.to_comp.comp Computable.snd)))
   refine (hμ.comp hf).of_eq fun ⟨x, k⟩ => ?_
   have hpos : 1 ≤ 2 ^ (k + 1) := Nat.one_le_pow _ _ (by omega)
   have hsub : ((2 ^ (k + 1) - 1 + 1 : ℕ) : ℝ) = (2 : ℝ) ^ (k + 1) := by
@@ -655,7 +749,7 @@ private theorem two_inv_pow_rePred {α : Type*} [Primcodable α] {μ : α → �
     push_cast
     rfl
   dsimp only
-  rw [Nat.cast_one, hsub, one_div, inv_pow]
+  rw [Nat.cast_one, Nat.cast_zero, sub_zero, hsub, one_div, inv_pow]
 
 private theorem sum_Icc_two_inv_pow_eq (k₀ m : ℕ) :
     ∑ k ∈ Finset.Icc k₀ (k₀ + m), (2 : ℝ)⁻¹ ^ (k + 2) =
