@@ -63,9 +63,10 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
   once.
 * `QMachine.host_link_comp`, `QMachine.run_comp`: linking against and running against a
   composition, as `Machine.link_comp` and `Machine.run_comp`.
-* `QMachine.isQueryBounded_host_handle`, `QMachine.isQueryBounded_host_runFrom`,
+* `QMachine.IsBounded.host`, `QMachine.isQueryBounded_host_runFrom`,
   `QMachine.isQueryBounded_host_link`, `QMachine.IsBounded.comp`: budgets of the hosted machine and
   of compositions, as those of `UC/Linking.lean`.
+* `QMachine.isBounded_ofMachine`: a classical machine has its classical budgets.
 -/
 
 public section
@@ -162,9 +163,9 @@ abbrev comp (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J) :
 
 /-- The per-activation call budget `t`, as `Machine.IsBounded`: the initial sampler and every
 activation, from every state, make at most `t` calls on every path. Device operations, port calls
-and private samples all count; one arbitrary unitary is one call. -/
+and private samples all count (`OracleComp.IsQueryBounded`); one arbitrary unitary is one call. -/
 @[expose] def IsBounded (M : QMachine O LI I LE E) (t : ℕ) : Prop :=
-  M.init.IsQueryBounded t ∧ ∀ q s, ((M.handle q).run s).IsQueryBounded t
+  OracleComp.IsQueryBounded M.init t ∧ ∀ q s, OracleComp.IsQueryBounded ((M.handle q).run s) t
 
 /-- A larger budget is still a budget. -/
 theorem IsBounded.mono {M : QMachine O LI I LE E} {t t' : ℕ} (h : M.IsBounded t)
@@ -961,16 +962,19 @@ end RunComp
 
 /-! ### Budgets
 
-The budgets of the hosted machine and of compositions, as those of `UC/Linking.lean`, for
-`QMachine.IsBounded`: its activations count the device operations and the port calls, while their
-private samples are free (`ProbOracleComp.IsQueryBounded`). A device call of the caller passes
-through a hosted machine as one call, so a call of a program run against a hosted machine with
-budget `t` costs at most `t + 1` calls, as a call against a classical machine does
-(`QMachine.isQueryBounded_host_runFrom`, the twin of `Machine.isQueryBounded_runFrom`). -/
+The budgets of the hosted machine and of compositions, as those of `UC/Linking.lean`. As in
+`Machine.IsBounded`, every call counts: device operations, port calls and private samples
+(`OracleComp.IsQueryBounded`). A device call of the caller passes through a hosted machine as one
+call, so a machine with budget `t`, hosted below a caller, is a `Machine` with budget `t + 1`
+(`QMachine.IsBounded.host`, the twin of `Machine.isBounded_liftRight`), and a call of a program run
+against it costs at most `t + 1` calls, as a call against a classical machine does
+(`QMachine.isQueryBounded_host_runFrom`, the twin of `Machine.isQueryBounded_runFrom`). A classical
+machine has its classical budgets (`QMachine.isBounded_ofMachine`). -/
 
 section Budgets
 
-/-- A substitution whose handlers make at most one call each keeps a program's call budget. -/
+/-- A substitution whose handlers make at most one external query each keeps a program's budget of
+external queries; private samples are free (`ProbOracleComp.IsQueryBounded`). -/
 theorem isQueryBounded_simulate {ι ι' β : Type} {spec : ι → Type} {spec' : ι' → Type}
     {h : (q : ι) → ProbOracleComp spec' (spec q)} (hh : ∀ q, (h q).IsQueryBounded 1)
     {p : ProbOracleComp spec β} {m : ℕ} (hp : p.IsQueryBounded m) :
@@ -981,75 +985,130 @@ theorem isQueryBounded_simulate {ι ι' β : Type} {spec : ι → Type} {spec' :
   · exact ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k)
   · exact hh q
 
-/-- Renaming wires makes one call per call. -/
+/-- Renaming wires makes one external query per call. -/
 theorem isQueryBounded_wireMap {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
     (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) : (wireMap (L := L) (Q := Q) f q).IsQueryBounded 1 := by
   rcases q with op | ⟨g, e⟩ <;> exact ProbOracleComp.IsQueryBounded.query _
 
-/-- A machine each of whose activations makes at most `t` calls answers a program with at most `m`
-calls with at most `m * t` calls; private samples are free. -/
+/-- Embedded sampling makes as many calls as the closed program, as `Machine.isQueryBounded_sample`.
+-/
+private theorem isQueryBounded_sample_of {ι β : Type} {spec : ι → Type} {X : ProbComp β} {m : ℕ}
+    (hX : OracleComp.IsQueryBounded X m) :
+    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) X) m := by
+  rw [ProbOracleComp.sample, OracleComp.substitute_eq_interpret]
+  exact OracleComp.IsCostBounded.interpret (fun _ => OracleComp.IsCostBounded.query _) hX
+
+/-- Renaming wires makes one call per call. -/
+private theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
+    (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) :
+    OracleComp.IsQueryBounded (wireMap (L := L) (Q := Q) f q) 1 := by
+  rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _
+
+/-- A substitution whose handlers make at most one call each keeps a program's call budget, private
+samples included (`OracleComp.IsQueryBounded`, the count of `Machine.IsBounded`): a private sample
+stays one call. -/
+theorem isQueryBounded_simulate_withSamples {ι ι' β : Type} {spec : ι → Type}
+    {spec' : ι' → Type} {h : (q : ι) → ProbOracleComp spec' (spec q)}
+    (hh : ∀ q, OracleComp.IsQueryBounded (h q) 1) {p : ProbOracleComp spec β} {m : ℕ}
+    (hp : OracleComp.IsQueryBounded p m) :
+    OracleComp.IsQueryBounded (ProbOracleComp.simulate h p) m := by
+  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
+  rcases q with k | q
+  · exact isQueryBounded_sample_of (OracleComp.IsCostBounded.query (spec := unifSpec) k)
+  · exact hh q
+
+/-- A classical program, its calls made by `liftC`, makes as many calls as the program, private
+samples included. -/
+theorem isQueryBounded_simulate_liftC_iff {ι V β : Type} {L Q : ι → Type} [∀ i, IsEmpty (L i)]
+    (p : ProbOracleComp Q β) (m : ℕ) :
+    OracleComp.IsQueryBounded (ProbOracleComp.simulate (liftC (V := V) (L := L)) p) m ↔
+      OracleComp.IsQueryBounded p m := by
+  induction p using OracleComp.induction generalizing m with
+  | pure a => exact ⟨fun _ => .pure a m, fun _ => .pure a m⟩
+  | query_bind q cont ih =>
+    refine Iff.trans ?_ OracleComp.IsCostBounded.liftBind_iff.symm
+    rcases q with k | i <;>
+      exact OracleComp.IsCostBounded.liftBind_iff.trans
+        (and_congr_right fun _ => forall_congr' fun a => ih a _)
+
+/-- A machine each of whose activations makes at most `t ≥ 1` calls answers a program with at most
+`m` calls with at most `m * t` calls; a private sample of the program is one call. -/
 private theorem isQueryBounded_runFrom_of_handle {ιI ιE β : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : Machine I E) {t m : ℕ} (hM : ∀ q s, ((M.handle q).run s).IsQueryBounded t)
-    {Y : ProbOracleComp E β} (hY : Y.IsQueryBounded m) (s : M.State) :
-    (M.runFrom Y s).IsQueryBounded (m * t) := by
-  refine OracleComp.IsCostBounded.run_interpret
-    (cost := Sum.elim (fun _ => 0) (fun _ => t)) (fun q s => ?_)
-    (hY.mul_of_le (c := t) fun q => ?_) s
-  · cases q with
-    | inl k =>
-      change ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s).IsQueryBounded _
-      rw [StateT.run_lift, bind_pure_comp]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k))
-    | inr q => exact hM q s
-  · cases q with
-    | inl k => exact Nat.zero_le _
-    | inr q => exact (Nat.one_mul t).ge
+    (M : Machine I E) {t m : ℕ} (ht : 1 ≤ t)
+    (hM : ∀ q s, OracleComp.IsQueryBounded ((M.handle q).run s) t)
+    {Y : ProbOracleComp E β} (hY : OracleComp.IsQueryBounded Y m) (s : M.State) :
+    OracleComp.IsQueryBounded (M.runFrom Y s) (m * t) := by
+  refine OracleComp.IsCostBounded.run_interpret (cost := fun _ => t) (fun q s => ?_)
+    (hY.isCostBounded_mul_of_forall_le fun _ => le_rfl) s
+  cases q with
+  | inl k =>
+    change OracleComp.IsQueryBounded
+      ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) _
+    rw [StateT.run_lift, bind_pure_comp]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((isQueryBounded_sample_of (OracleComp.IsCostBounded.query (spec := unifSpec) k)).mono ht)
+  | inr q => exact hM q s
 
 namespace QMachine
 
-/-- **The hosted machine's budget**: every activation of a hosted machine with budget `t` makes at
-most `t + 1` calls, as `Machine.isBounded_liftRight`; a device call of the caller passes through as
-one call. -/
-theorem isQueryBounded_host_handle {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
-    (WC : Type) (q : QOp WC ⊕ (Σ i : ιE, LE i ↪ WC)) (s : M.State) :
-    (((M.host WC).handle q).run s).IsQueryBounded (t + 1) := by
+/-- **The hosted machine's budget**, as `Machine.isBounded_liftRight`: a machine with budget `t`,
+hosted below a caller, is a `Machine` with budget `t + 1`. Its initial sampler is the machine's, a
+device call of the caller passes through as one call, and a call lending wires runs an activation
+with its calls renamed one for one. -/
+theorem IsBounded.host {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t) (WC : Type) :
+    (M.host WC).IsBounded (t + 1) := by
+  refine ⟨hM.1.mono (Nat.le_succ t), fun q s => ?_⟩
   rcases q with op | ⟨q, e⟩
   · rw [host_handle_inl]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_add_left 1 t))
+      ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [host_handle_inr]
-    exact (isQueryBounded_simulate (isQueryBounded_wireMap _) (hM.2 q s)).mono (Nat.le_succ t)
+    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
+      (Nat.le_succ t)
 
-/-- A program with at most `m` calls, run against a hosted machine with at most `t` calls per
-activation, makes at most `m * (t + 1)` calls, as `Machine.isQueryBounded_runFrom`. -/
+/-- Every activation of a hosted machine with budget `t` makes at most `t + 1` calls: the
+activations of `IsBounded.host`. -/
+theorem isQueryBounded_host_handle {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
+    (WC : Type) (q : QOp WC ⊕ (Σ i : ιE, LE i ↪ WC)) (s : M.State) :
+    OracleComp.IsQueryBounded (((M.host WC).handle q).run s) (t + 1) :=
+  (hM.host WC).2 q s
+
+/-- A program with at most `m` calls, run against a hosted machine with budget `t`, makes at most
+`m * (t + 1)` calls, as `Machine.isQueryBounded_runFrom`. -/
 theorem isQueryBounded_host_runFrom {M : QMachine O LI I LE E} {t m : ℕ} (hM : M.IsBounded t)
-    {WC β : Type} {Y : ProbOracleComp (QPorts WC LE E) β} (hY : Y.IsQueryBounded m)
-    (s : M.State) : ((M.host WC).runFrom Y s).IsQueryBounded (m * (t + 1)) :=
-  isQueryBounded_runFrom_of_handle (M.host WC) (isQueryBounded_host_handle hM WC) hY s
+    {WC β : Type} {Y : ProbOracleComp (QPorts WC LE E) β} (hY : OracleComp.IsQueryBounded Y m)
+    (s : M.State) : OracleComp.IsQueryBounded ((M.host WC).runFrom Y s) (m * (t + 1)) :=
+  isQueryBounded_runFrom_of_handle (M.host WC) (Nat.le_add_left 1 t) (hM.host WC).2 hY s
 
-/-- A program with at most `m` calls, linked against a hosted machine with at most `t` calls per
-activation and at initialization, makes at most `t + m * (t + 1)` calls, as
-`Machine.isQueryBounded_link`. -/
+/-- A program with at most `m` calls, linked against a hosted machine with budget `t`, makes at
+most `t + m * (t + 1)` calls, as `Machine.isQueryBounded_link`. -/
 theorem isQueryBounded_host_link {M : QMachine O LI I LE E} {t m : ℕ} (hM : M.IsBounded t)
-    {WC β : Type} {Y : ProbOracleComp (QPorts WC LE E) β} (hY : Y.IsQueryBounded m) :
-    ((M.host WC).link Y).IsQueryBounded (t + m * (t + 1)) :=
-  ((ProbOracleComp.isCostBounded_sample _ M.init).bind fun s =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_host_runFrom hM hY s)).mono
-    (by omega)
+    {WC β : Type} {Y : ProbOracleComp (QPorts WC LE E) β} (hY : OracleComp.IsQueryBounded Y m) :
+    OracleComp.IsQueryBounded ((M.host WC).link Y) (t + m * (t + 1)) :=
+  (isQueryBounded_sample_of hM.1).bind fun s =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_host_runFrom hM hY s)
 
-/-- Every activation of the inner machine placed below an outer activation (`below`) makes at most
-`t + 1` calls, when the inner machine's budget is `t`. -/
-theorem isQueryBounded_below_handle {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded t)
-    (OA : Type) {L V : Type} (ρ : (OA ⊕ OP) ⊕ L ↪ V)
-    (q : QOp (OA ⊕ L) ⊕ (Σ j : ιJ, LJ j ↪ OA ⊕ L)) (s : P.State) :
-    (((P.below OA ρ).handle q).run s).IsQueryBounded (t + 1) := by
+/-- The inner machine placed below an outer activation (`below`), with budget `t`, is a `Machine`
+with budget `t + 1`, as `IsBounded.host`. -/
+theorem IsBounded.below {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded t) (OA : Type)
+    {L V : Type} (ρ : (OA ⊕ OP) ⊕ L ↪ V) : (P.below OA ρ).IsBounded (t + 1) := by
+  refine ⟨hP.1.mono (Nat.le_succ t), fun q s => ?_⟩
   rcases q with op | ⟨j, f⟩
   · rw [below_handle_inl]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_add_left 1 t))
+      ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [below_handle_inr]
-    exact (isQueryBounded_simulate (isQueryBounded_wireMap _) (hP.2 j s)).mono (Nat.le_succ t)
+    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
+      (Nat.le_succ t)
+
+/-- Every activation of the inner machine placed below an outer activation (`below`) makes at most
+`t + 1` calls, when the inner machine's budget is `t`: the activations of `IsBounded.below`. -/
+theorem isQueryBounded_below_handle {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded t)
+    (OA : Type) {L V : Type} (ρ : (OA ⊕ OP) ⊕ L ↪ V)
+    (q : QOp (OA ⊕ L) ⊕ (Σ j : ιJ, LJ j ↪ OA ⊕ L)) (s : P.State) :
+    OracleComp.IsQueryBounded (((P.below OA ρ).handle q).run s) (t + 1) :=
+  (hP.below OA ρ).2 q s
 
 /-- **The budget of a composition**, as `Machine.IsBounded.comp`: a machine with at most `u` calls
 per activation on top of a machine with at most `t` makes at most `u * (t + 1) + t` calls per
@@ -1061,7 +1120,21 @@ theorem IsBounded.comp {A : QMachine OA LJ J LE E} {P : QMachine OP LI I LJ J} {
       rw [comp_handle_run_below]
       exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
         (isQueryBounded_runFrom_of_handle (P.below OA (Function.Embedding.refl _))
-          (isQueryBounded_below_handle hP OA _) (hA.2 q s.1) s.2)).mono (Nat.le_add_right _ _)⟩
+          (Nat.le_add_left 1 t) (hP.below OA _).2 (hA.2 q s.1) s.2)).mono
+        (Nat.le_add_right _ _)⟩
+
+section Classical
+
+variable [∀ i, IsEmpty (LI i)]
+
+/-- **A classical machine has its classical budgets**: `ofMachine` neither adds nor removes a
+call. -/
+theorem isBounded_ofMachine (M : Machine I E) (t : ℕ) :
+    (ofMachine LI LE M).IsBounded t ↔ M.IsBounded t :=
+  and_congr_right fun _ => forall_congr' fun q => forall_congr' fun s =>
+    isQueryBounded_simulate_liftC_iff ((M.handle q).run s) t
+
+end Classical
 
 end QMachine
 

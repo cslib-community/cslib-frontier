@@ -39,8 +39,10 @@ The environment holds the initial state: its wires start in a state `Z.init κ z
 which may depend on the input, and every machine's register starts in `|0⟩`.
 
 **Cost model.** Budgets (`QAdversary.PolyBounded`, `QEnvironmentOn.PolyBounded`) count calls, as
-in `UC/Execution.lean`. One device operation, whatever its unitary, is one call, so these budgets
-bound queries and calls, not time.
+in `UC/Execution.lean`: device operations, port calls and private samples. One device operation,
+whatever its unitary, is one call, so these budgets bound queries and calls, not time. A classical
+participant has its classical budgets (`Protocol.toQ_polyBounded`, `ExecAdversary.toQ_polyBounded`,
+`Environment.toQ_polyBounded`).
 
 ## Main definitions
 
@@ -62,6 +64,8 @@ bound queries and calls, not time.
   `execMachine_handle_inr`.
 * `QProtocol.compose_polyBounded`: subroutine replacement preserves budgets, as
   `compose_polyBounded`.
+* `Protocol.toQ_polyBounded`, `ExecAdversary.toQ_polyBounded`, `Environment.toQ_polyBounded`: a
+  classical participant has its classical budgets.
 -/
 
 public section
@@ -175,19 +179,20 @@ section Budgets
     (p : Polynomial ℕ) : Prop :=
   ∀ κ C, (π κ C).IsBounded (p.eval κ)
 
-/-- Call budget of every adversary activation, as `Adversary.PolyBounded`. Every device operation
-and every port call is one call; an arbitrary unitary is one call, so this bounds calls, not
-time. -/
+/-- Call budget of every adversary activation, as `Adversary.PolyBounded`. Every device operation,
+every port call and every private sample is one call; an arbitrary unitary is one call, so this
+bounds calls, not time. -/
 @[expose] def QAdversary.PolyBounded {ιI : Type} {I : ιI → Type} {LI : ℕ → ιI → Type}
     (A : QAdversary n AdvQ AdvR I LI LAdv) (p : Polynomial ℕ) : Prop :=
   ∀ κ C, (A κ C).IsBounded (p.eval κ)
 
-/-- Total call budget of the environment, as `Environment.PolyBounded`. Every device operation
-and every port call is one call; an arbitrary unitary is one call, so this bounds calls, not
-time. -/
+/-- Total call budget of the environment, as `Environment.PolyBounded`: at security parameter `κ`,
+the program makes at most `p.eval κ` calls in total, whatever its input. Every device operation,
+every port call and every private sample is one call (`OracleComp.IsQueryBounded`); an arbitrary
+unitary is one call, so this bounds calls, not time. -/
 @[expose] def QEnvironmentOn.PolyBounded {ι : Type} {L : ℕ → ι → Type} {S : ι → Type}
     (Z : QEnvironmentOn L S) (p : Polynomial ℕ) : Prop :=
-  ∀ κ z, (Z κ z).IsQueryBounded (p.eval κ)
+  ∀ κ z, OracleComp.IsQueryBounded (Z κ z) (p.eval κ)
 
 theorem QProtocol.PolyBounded.mono {π : QProtocol n In Out NetQ NetR O LP LN}
     {p q : Polynomial ℕ} (h : π.PolyBounded p) (hpq : ∀ κ, p.eval κ ≤ q.eval κ) :
@@ -252,6 +257,25 @@ abbrev _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQ {BackQ BackR : Ty
   Reg _ := Empty
   init _ _ := basis fun _ => false
   prog κ z := ProbOracleComp.simulate liftC (Z κ z)
+
+/-- **A classical protocol has its classical budgets**: `toQ` neither adds nor removes a call. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.Protocol.toQ_polyBounded
+    (π : Protocol n In Out NetQ NetR) (p : Polynomial ℕ) :
+    (π.toQ (LP := LP) (LN := LN)).PolyBounded p ↔ π.PolyBounded p :=
+  forall_congr' fun κ => forall_congr' fun C => QMachine.isBounded_ofMachine (π κ C) _
+
+/-- **A classical adversary has its classical budgets**: `toQ` neither adds nor removes a call. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.ExecAdversary.toQ_polyBounded
+    (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (p : Polynomial ℕ) :
+    (A.toQ (LAdv := LAdv)).PolyBounded p ↔ A.PolyBounded p :=
+  forall_congr' fun κ => forall_congr' fun C => QMachine.isBounded_ofMachine (A κ C) _
+
+/-- **A classical environment has its classical budget**: `toQ` neither adds nor removes a call,
+private samples included. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.Environment.toQ_polyBounded
+    (Z : Environment n In Out AdvQ AdvR) (p : Polynomial ℕ) :
+    Z.toQ.PolyBounded p ↔ Z.PolyBounded p :=
+  forall_congr' fun κ => forall_congr' fun z => isQueryBounded_simulate_liftC_iff (Z κ z) _
 
 end Classical
 

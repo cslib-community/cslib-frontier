@@ -391,44 +391,46 @@ end QMachine
 
 The budgets of the combinators, with the overheads of their classical twins
 (`Machine.isBounded_liftRight`, `isBounded_routeCorrupt`, `isBounded_hybridWrap` and the budgets of
-`gLiftAdversary`, `shareRight` and `passRight` in `UC/GlobalSetup.lean`): a port that passes
-through, re-lent, is one call, and a substitution of the imports by single calls keeps the budget
-(`isQueryBounded_simulate`). -/
+`gLiftAdversary`, `shareRight` and `passRight` in `UC/GlobalSetup.lean`). As there, every call
+counts, private samples included: a port that passes through, re-lent, is one call, and a
+substitution of the imports by single calls keeps the budget
+(`isQueryBounded_simulate_withSamples`). -/
 
 section Budgets
 
 /-- A port that passes through, re-lent, is one call. -/
 private theorem isQueryBounded_run_lift {ι σ : Type} {spec : ι → Type} {t : ℕ} (q : ι) (s : σ) :
-    ((StateT.lift (ProbOracleComp.query (spec := spec) q) :
-      StateT σ (ProbOracleComp spec) (spec q)).run s).IsQueryBounded (t + 1) := by
+    OracleComp.IsQueryBounded ((StateT.lift (ProbOracleComp.query (spec := spec) q) :
+      StateT σ (ProbOracleComp spec) (spec q)).run s) (t + 1) := by
   rw [StateT.run_lift, bind_pure_comp]
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_add_left 1 t))
+    ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
 
 /-- A port that passes through, re-lent, with its reply post-processed, is one call. -/
 private theorem isQueryBounded_run_lift_map {ι σ β : Type} {spec : ι → Type} {t : ℕ} (q : ι)
     (f : spec q → β) (s : σ) :
-    ((StateT.lift (f <$> ProbOracleComp.query (spec := spec) q) :
-      StateT σ (ProbOracleComp spec) β).run s).IsQueryBounded (t + 1) := by
+    OracleComp.IsQueryBounded ((StateT.lift (f <$> ProbOracleComp.query (spec := spec) q) :
+      StateT σ (ProbOracleComp spec) β).run s) (t + 1) := by
   rw [StateT.run_lift, bind_pure_comp]
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_add_left 1 t)))
+    ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t)))
 
 /-- Post-processing an activation keeps its budget. -/
 private theorem isQueryBounded_run_map {ι σ α β : Type} {spec : ι → Type}
     {x : StateT σ (ProbOracleComp spec) α} {f : α → β} {s : σ} {m : ℕ}
-    (hx : (x.run s).IsQueryBounded m) : ((f <$> x).run s).IsQueryBounded m := by
+    (hx : OracleComp.IsQueryBounded (x.run s) m) :
+    OracleComp.IsQueryBounded ((f <$> x).run s) m := by
   rw [StateT.run_map]
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hx
 
 /-- A post-processed activation, substituted by single calls, keeps its budget. -/
 private theorem isQueryBounded_simulate_run_map {ι ι' σ α β : Type} {spec : ι → Type}
     {spec' : ι' → Type} {h : (q : ι) → ProbOracleComp spec' (spec q)}
-    (hh : ∀ q, (h q).IsQueryBounded 1) {x : StateT σ (ProbOracleComp spec) α} {f : α → β}
-    {s : σ} {m : ℕ} (hx : (x.run s).IsQueryBounded m) :
-    (ProbOracleComp.simulate h ((f <$> x).run s)).IsQueryBounded m := by
+    (hh : ∀ q, OracleComp.IsQueryBounded (h q) 1) {x : StateT σ (ProbOracleComp spec) α}
+    {f : α → β} {s : σ} {m : ℕ} (hx : OracleComp.IsQueryBounded (x.run s) m) :
+    OracleComp.IsQueryBounded (ProbOracleComp.simulate h ((f <$> x).run s)) m := by
   rw [StateT.run_map, ProbOracleComp.simulate_map]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_simulate hh hx)
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_simulate_withSamples hh hx)
 
 namespace QMachine
 
@@ -441,8 +443,8 @@ theorem isBounded_liftRight (LL : ιL → Type) (L : ιL → Type) {M : QMachine
   | inl p => exact isQueryBounded_run_lift _ s
   | inr q =>
     rw [liftRight_handle_inr]
-    exact (isQueryBounded_simulate (fun q => by
-      rcases q with op | ⟨g, e⟩ <;> exact ProbOracleComp.IsQueryBounded.query _)
+    exact (isQueryBounded_simulate_withSamples (fun q => by
+      rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _)
       (h.2 q s)).mono (Nat.le_succ t)
 
 /-- `shareRight` keeps a budget of at least one call, as its classical twin: a call of the shared
@@ -497,12 +499,12 @@ theorem QMachine.isBounded_hybridWrap
       (protocolSpec n In Out NetQ NetR)} {t : ℕ} (h : M.IsBounded t) :
     (M.hybridWrap (LNQ := LNQ) (NQ := NQ) (NR := NR)).IsBounded (t + 1) := by
   have hsub : ∀ {V : Type} (q : QOp V ⊕ (Σ g : Fin n × SubIn, LS g ↪ V)),
-      (liftSub (LNQ := LNQ) (SubOut := SubOut) (NR := NR) q).IsQueryBounded 1 := fun q => by
-    rcases q with op | ⟨g, e⟩ <;> exact ProbOracleComp.IsQueryBounded.query _
+      OracleComp.IsQueryBounded (liftSub (LNQ := LNQ) (SubOut := SubOut) (NR := NR) q) 1 :=
+    fun q => by rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _
   refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
   rcases q with p | q | q
   · dsimp only [QMachine.hybridWrap]
-    exact (isQueryBounded_simulate hsub (h.2 (.inl p) s)).mono (Nat.le_succ t)
+    exact (isQueryBounded_simulate_withSamples hsub (h.2 (.inl p) s)).mono (Nat.le_succ t)
   · dsimp only [QMachine.hybridWrap]
     exact (isQueryBounded_simulate_run_map hsub (h.2 (.inr q) s)).mono (Nat.le_succ t)
   · exact isQueryBounded_run_lift_map _ _ s
@@ -525,8 +527,8 @@ theorem QMachine.isBounded_gLiftAdversary
   rcases q with ⟨p | q⟩ | g
   · exact isQueryBounded_run_lift _ s
   · rw [QMachine.gLiftAdversary_handle_adv]
-    exact (isQueryBounded_simulate (fun q => by
-      rcases q with op | ⟨nq | g, e⟩ <;> exact ProbOracleComp.IsQueryBounded.query _)
+    exact (isQueryBounded_simulate_withSamples (fun q => by
+      rcases q with op | ⟨nq | g, e⟩ <;> exact OracleComp.IsCostBounded.query _)
       (h.2 q s)).mono (Nat.le_succ t)
   · exact isQueryBounded_run_lift _ s
 

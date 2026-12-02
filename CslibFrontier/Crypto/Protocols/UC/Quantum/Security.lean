@@ -30,7 +30,9 @@ simulator, and the simulator of a simulator is a simulator.
 **Classical participants.** With classical participants the quantum execution and advantage are
 exactly the classical ones (`qExec_ofMachine`, `qAdvantage_classical`). So the quantum condition
 restricted to classical adversaries, simulators and environments is `EmulatesWithin`
-(`emulatesWithin_iff_qAdvantage_toQ`). No implication between `QEmulatesWithin π.toQ φ.toQ` and
+(`emulatesWithin_iff_qAdvantage_toQ`); the budgets count the same calls, so a lifted participant
+has its classical budgets (`ExecAdversary.toQ_polyBounded`, `Environment.toQ_polyBounded`). No
+implication between `QEmulatesWithin π.toQ φ.toQ` and
 `EmulatesWithin π φ` is proved here, in either direction: `QEmulatesWithin` quantifies over quantum
 adversaries and environments and may answer a classical adversary with a quantum simulator.
 
@@ -211,8 +213,10 @@ theorem qAdvantage_classical (π : Protocol n In Out NetQ₁ NetR₁)
   rw [qExec_ofMachine, qExec_ofMachine]
 
 /-- `EmulatesWithin`, with the advantage computed by the quantum execution of the classical
-participants: a corollary of `qAdvantage_classical`. It says nothing about `QEmulatesWithin`, whose
-adversaries, simulators and environments range over quantum ones. -/
+participants: a corollary of `qAdvantage_classical`. The budgets are the classical ones, which are
+the quantum budgets of the lifted participants (`ExecAdversary.toQ_polyBounded`,
+`Environment.toQ_polyBounded`). It says nothing about `QEmulatesWithin`, whose adversaries,
+simulators and environments range over quantum ones. -/
 theorem emulatesWithin_iff_qAdvantage_toQ (π : Protocol n In Out NetQ₁ NetR₁)
     (φ : Protocol n In Out NetQ₂ NetR₂) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) :

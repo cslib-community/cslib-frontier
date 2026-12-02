@@ -35,8 +35,9 @@ and `GSpec`, and `QGlobalEnvironment` is `QEnvironmentOn` the execution's ports 
 With classical participants and a classical setup, the quantum execution and advantage are exactly
 `GlobalExec` and `gAdvantage` (`qgExec_ofMachine`, `qgAdvantage_classical`). So the quantum
 condition restricted to classical participants is `GEmulatesWithin`
-(`gEmulatesWithin_iff_qgAdvantage_toQ`). No implication between `QGEmulatesWithin` itself and
-`GEmulatesWithin` is proved here, in either direction.
+(`gEmulatesWithin_iff_qgAdvantage_toQ`), and a lifted participant has its classical budgets
+(`GlobalExecAdversary.toQ_polyBounded`, `GlobalEnvironment.toQ_polyBounded`). No implication
+between `QGEmulatesWithin` itself and `GEmulatesWithin` is proved here, in either direction.
 
 ## Main definitions
 
@@ -54,6 +55,8 @@ condition restricted to classical participants is `GEmulatesWithin`
 * `QGEmulatesWithin.mono`, `QGEmulatesWithin.refl`, `QGEmulatesWithin.trans`.
 * `QMachine.shareRight_ofMachine`, `QMachine.gLiftAdversary_ofMachine`: on classical machines, the
   combinators are the classical ones.
+* `GlobalProtocol.toQ_polyBounded`, `GlobalExecAdversary.toQ_polyBounded`,
+  `GlobalEnvironment.toQ_polyBounded`: a classical participant has its classical budgets.
 * `qgExec_ofMachine`: with classical participants, the quantum execution is `GlobalExec`.
 * `qgExec_wires_irrel`: the placement of the protocol's register does not change the execution.
 * `qgExec_eq_bind`, `qgExec_of_init_pure`, `qgExec_of_init_map`: the execution unfolded to the
@@ -187,6 +190,27 @@ theorem _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQGlobalProtocol_eq
   rcases q with ⟨i, x⟩ | q
   · exact (ProbOracleComp.simulate_sample _ _).symm
   · exact (ProbOracleComp.simulate_sample _ _).symm
+
+/-- **A classical global-setup protocol has its classical budgets**: `toQ` neither adds nor removes
+a call. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.GlobalProtocol.toQ_polyBounded
+    (π : GlobalProtocol n In Out NetQ NetR GSpec) (p : Polynomial ℕ) :
+    (π.toQ (LP := LP) (LN := LN)).PolyBounded p ↔ π.PolyBounded p :=
+  forall_congr' fun κ => forall_congr' fun C => QMachine.isBounded_ofMachine (π κ C) _
+
+/-- **A classical global-setup adversary has its classical budgets**: `toQ` neither adds nor
+removes a call. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.GlobalExecAdversary.toQ_polyBounded
+    (A : GlobalExecAdversary n In Out NetQ NetR AdvQ AdvR GSpec) (p : Polynomial ℕ) :
+    (A.toQ (LAdv := LAdv)).PolyBounded p ↔ A.PolyBounded p :=
+  forall_congr' fun κ => forall_congr' fun C => QMachine.isBounded_ofMachine (A κ C) _
+
+/-- **A classical global-setup environment has its classical budget**: `toQ` neither adds nor
+removes a call, private samples included. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.GlobalEnvironment.toQ_polyBounded
+    (Z : GlobalEnvironment n In Out AdvQ AdvR GSpec) (p : Polynomial ℕ) :
+    Z.toQ.PolyBounded p ↔ Z.PolyBounded p :=
+  forall_congr' fun κ => forall_congr' fun z => isQueryBounded_simulate_liftC_iff (Z κ z) _
 
 end Classical
 
@@ -594,7 +618,9 @@ theorem qgAdvantage_classical (G : GlobalSetup GSpec)
   rw [qgExec_ofMachine, qgExec_ofMachine]
 
 /-- `GEmulatesWithin`, with the advantage computed by the quantum execution of the classical
-setup and participants: a corollary of `qgAdvantage_classical`. It says nothing about
+setup and participants: a corollary of `qgAdvantage_classical`. The budgets are the classical ones,
+which are the quantum budgets of the lifted participants (`GlobalExecAdversary.toQ_polyBounded`,
+`GlobalEnvironment.toQ_polyBounded`). It says nothing about
 `QGEmulatesWithin`, whose adversaries, simulators and environments range over quantum ones. -/
 theorem gEmulatesWithin_iff_qgAdvantage_toQ (G : GlobalSetup GSpec)
     (π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec) (φ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec)
