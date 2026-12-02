@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.Algebra.InfiniteSum.Defs
 
+import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import Mathlib.Analysis.Complex.Hadamard
 import Mathlib.Analysis.Complex.LocallyUniformLimit
@@ -503,22 +504,6 @@ private lemma polyLength_chebyshevT_le (n : ℕ) :
       _ ≤ 9 * (3 : ℝ) ^ k := by nlinarith [pow_pos (by norm_num : (0 : ℝ) < 3) k]
       _ = (3 : ℝ) ^ (k + 2) := by ring
 
-private lemma one_add_sq_mul_le_eval_chebyshevT (k : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) :
-    1 + (k : ℝ) ^ 2 * μ ≤ (Chebyshev.T ℝ (k : ℤ)).eval (1 + μ) := by
-  have hstep (n : ℕ) : (2 * (n : ℝ) + 1) * μ ≤
-      (Chebyshev.T ℝ ((n : ℤ) + 1)).eval (1 + μ) - (Chebyshev.T ℝ (n : ℤ)).eval (1 + μ) := by
-    induction n with
-    | zero => simp [Chebyshev.T_zero, Chebyshev.T_one]
-    | succ n ih =>
-      have hrec := congr_arg (Polynomial.eval (1 + μ)) (Chebyshev.T_add_two ℝ (n : ℤ))
-      simp only [eval_sub, eval_mul, eval_ofNat, eval_X] at hrec
-      have hT1 := Chebyshev.one_le_eval_T_real ((n : ℤ) + 1) (by linarith : 1 ≤ 1 + μ)
-      push_cast at ih ⊢; rw [show (n : ℤ) + 1 + 1 = (n : ℤ) + 2 by ring, hrec]
-      nlinarith [mul_nonneg hμ (show (0 : ℝ) ≤ (2 * (n : ℝ) + 1) * μ by positivity)]
-  induction k with
-  | zero => simp [Chebyshev.T_zero]
-  | succ k ih => have := hstep k; push_cast; linarith
-
 /-- The building-block polynomial `a_j(t) = T_{2^j}(t * (1 + 3 / 4^j)) / T_{2^j}(1 + 3 / 4^j)`. -/
 private noncomputable def chebyshevBump (j : ℕ) : Polynomial ℝ :=
   let d : ℕ := 4 ^ j
@@ -528,22 +513,13 @@ private noncomputable def chebyshevBump (j : ℕ) : Polynomial ℝ :=
 
 private lemma chebyshevBump_natDegree_le (j : ℕ) : (chebyshevBump j).natDegree ≤ 2 ^ j := by
   dsimp [chebyshevBump]
-  refine (natDegree_C_mul_le _ _).trans ?_
-  refine natDegree_comp_le.trans ?_
-  have h1 : (C (1 + 3 / ((4 ^ j : ℕ) : ℝ)) * X).natDegree ≤ 1 := by
-    calc
-      (C (1 + 3 / ((4 ^ j : ℕ) : ℝ)) * X).natDegree
-        ≤ (C (1 + 3 / ((4 ^ j : ℕ) : ℝ))).natDegree + X.natDegree := natDegree_mul_le
-      _ ≤ 0 + 1 := by
-        rw [natDegree_C]
-        exact add_le_add le_rfl natDegree_X_le
-      _ = 1 := rfl
+  refine (natDegree_C_mul_le _ _).trans (natDegree_comp_le.trans ?_)
+  have h1 : (C (1 + 3 / ((4 ^ j : ℕ) : ℝ)) * X).natDegree ≤ 1 :=
+    (natDegree_C_mul_le _ _).trans natDegree_X_le
   calc
     (Chebyshev.T ℝ ((2 ^ j : ℕ) : ℤ)).natDegree *
         (C (1 + 3 / ((4 ^ j : ℕ) : ℝ)) * X).natDegree
-      ≤ 2 ^ j * 1 := by
-        gcongr
-        simp [Chebyshev.natDegree_T]
+      ≤ 2 ^ j * 1 := by gcongr; simp [Chebyshev.natDegree_T]
     _ = 2 ^ j := mul_one _
 
 private lemma chebyshevBump_eval_one (j : ℕ) : (chebyshevBump j).eval 1 = 1 := by
@@ -557,59 +533,34 @@ private lemma chebyshevBump_eval_one (j : ℕ) : (chebyshevBump j).eval 1 = 1 :=
   simp only [eval_mul, eval_C, eval_comp, eval_X, mul_one, one_div]
   exact inv_mul_cancel₀ hT_pos.ne'
 
-private lemma chebyshevBump_eval_abs_le_one (j : ℕ) {t : ℝ} (ht : t ∈ Set.Icc (-1 : ℝ) 1) :
+private lemma chebyshevBump_eval_abs_le_one (j : ℕ) {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) 1) :
     |(chebyshevBump j).eval t| ≤ 1 := by
   set d : ℕ := 4 ^ j
   set s : ℝ := 1 + 3 / (d : ℝ)
   set m : ℤ := ((2 ^ j : ℕ) : ℤ)
   change |(C (1 / (Chebyshev.T ℝ m).eval s) * (Chebyshev.T ℝ m).comp (C s * X)).eval t| ≤ 1
-  have hs1 : 1 ≤ s := by
-    have : 0 ≤ 3 / (d : ℝ) := by positivity
-    linarith
+  have hs1 : 1 ≤ s := by linarith [show 0 ≤ 3 / (d : ℝ) by positivity]
+  have hst0 : 0 ≤ s * t := mul_nonneg (by linarith) ht.1
   have hT_pos : 1 ≤ (Chebyshev.T ℝ m).eval s := Chebyshev.one_le_eval_T_real m hs1
   simp only [eval_mul, eval_C, eval_comp, eval_X, one_div, abs_mul, abs_inv]
   rw [abs_of_pos (lt_of_lt_of_le zero_lt_one hT_pos)]
-  by_cases hst : |s * t| ≤ 1
-  · have hT1 : |(Chebyshev.T ℝ m).eval (s * t)| ≤ 1 := Chebyshev.abs_eval_T_real_le_one m hst
+  rcases le_or_gt (s * t) 1 with hst | hst
+  · have hT1 := Chebyshev.abs_eval_T_real_le_one m (by rwa [abs_of_nonneg hst0])
     exact inv_mul_le_one_of_le₀ (hT1.trans hT_pos) (by positivity)
-  · have ht_abs : |t| ≤ 1 := abs_le.mpr ht
-    have hst_abs : |s * t| ≤ s := by
-      rw [abs_mul, abs_of_pos (by linarith)]
-      exact mul_le_of_le_one_right (by linarith) ht_abs
-    have habs_eq : |(Chebyshev.T ℝ m).eval (s * t)| = (Chebyshev.T ℝ m).eval |s * t| := by
-      rcases le_or_gt 0 (s * t) with h | h
-      · rw [abs_of_nonneg h, abs_of_pos (lt_of_lt_of_le zero_lt_one
-          (Chebyshev.one_le_eval_T_real m (by linarith [abs_of_nonneg h, not_le.mp hst])))]
-      · have hneg : 1 < -(s * t) := by
-          have := not_le.mp hst
-          rwa [abs_of_neg h] at this
-        have hpos_val : 1 ≤ (Chebyshev.T ℝ m).eval (-(s * t)) :=
-          Chebyshev.one_le_eval_T_real m hneg.le
-        rw [abs_of_neg h]
-        have hT_eq : (Chebyshev.T ℝ m).eval (s * t) =
-            m.negOnePow * (Chebyshev.T ℝ m).eval (-(s * t)) := by
-          have := Chebyshev.T_eval_neg ℝ m (-(s * t))
-          simpa using this
-        rw [hT_eq, abs_mul, abs_unit_intCast, one_mul,
-          abs_of_pos (lt_of_lt_of_le zero_lt_one hpos_val)]
-    have hmono : (Chebyshev.T ℝ m).eval |s * t| ≤ (Chebyshev.T ℝ m).eval s := by
-      have h1_le : 1 ≤ |s * t| := (not_le.mp hst).le
-      calc
-        (Chebyshev.T ℝ m).eval |s * t|
-          = Real.cosh (m * Real.arcosh |s * t|) := by
-            rw [← Chebyshev.T_real_cosh, Real.cosh_arcosh h1_le]
+  · have hst_le : s * t ≤ s := mul_le_of_le_one_right (by linarith) ht.2
+    have hmono : (Chebyshev.T ℝ m).eval (s * t) ≤ (Chebyshev.T ℝ m).eval s :=
+      calc (Chebyshev.T ℝ m).eval (s * t)
+          = Real.cosh (m * Real.arcosh (s * t)) := by
+            rw [← Chebyshev.T_real_cosh, Real.cosh_arcosh hst.le]
         _ ≤ Real.cosh (m * Real.arcosh s) := by
-            have hm_nn : (0 : ℝ) ≤ (m : ℝ) := by positivity
-            rw [Real.cosh_le_cosh, abs_of_nonneg (mul_nonneg hm_nn (Real.arcosh_nonneg h1_le)),
+            have hm_nn : (0 : ℝ) ≤ m := by positivity
+            rw [Real.cosh_le_cosh, abs_of_nonneg (mul_nonneg hm_nn (Real.arcosh_nonneg hst.le)),
               abs_of_nonneg (mul_nonneg hm_nn (Real.arcosh_nonneg hs1))]
-            have ha : Real.arcosh |s * t| ≤ Real.arcosh s := by
-              rw [← abs_of_nonneg (Real.arcosh_nonneg h1_le),
-                ← abs_of_nonneg (Real.arcosh_nonneg hs1), ← Real.cosh_le_cosh,
-                Real.cosh_arcosh h1_le, Real.cosh_arcosh hs1]
-              exact hst_abs
-            exact mul_le_mul_of_nonneg_left ha hm_nn
+            exact mul_le_mul_of_nonneg_left
+              ((Real.arcosh_le_arcosh (zero_lt_one.trans hst)
+                (zero_lt_one.trans_le hs1)).mpr hst_le) hm_nn
         _ = (Chebyshev.T ℝ m).eval s := by rw [← Chebyshev.T_real_cosh, Real.cosh_arcosh hs1]
-    rw [habs_eq]
+    rw [abs_of_pos (lt_of_lt_of_le zero_lt_one (Chebyshev.one_le_eval_T_real m hst.le))]
     exact inv_mul_le_one_of_le₀ hmono (by positivity)
 
 private lemma chebyshevBump_eval_small (j : ℕ)
@@ -632,7 +583,7 @@ private lemma chebyshevBump_eval_small (j : ℕ)
     have hd_pos : (0 : ℝ) < d := by positivity
     have hsq : ((2 ^ j : ℕ) : ℝ) ^ 2 = d := by
       dsimp [d]; push_cast; rw [← pow_mul, mul_comm, pow_mul]; norm_num
-    have h := one_add_sq_mul_le_eval_chebyshevT (2 ^ j) (show (0 : ℝ) ≤ 3 / d by positivity)
+    have h := Chebyshev.one_add_sq_mul_le_eval_T (2 ^ j) (μ := 3 / d) (by positivity)
     rwa [hsq, mul_div_cancel₀ 3 hd_pos.ne', show (1 : ℝ) + 3 = 4 by norm_num] at h
   simp only [eval_mul, eval_C, eval_comp, eval_X, one_div, abs_mul, abs_inv]
   rw [abs_of_pos (by linarith : 0 < (Chebyshev.T ℝ m).eval s)]
