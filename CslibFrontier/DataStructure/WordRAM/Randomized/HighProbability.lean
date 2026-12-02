@@ -185,11 +185,14 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
       (runRand w p T (.running ⟨pc, x⟩)).eval cfg₀ := by
   classical
   induction h generalizing pc T with
+  | skip =>
+    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul]
+    simp [Code.size]
   | @op o x y ho =>
     rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul]
     rcases T with _ | k
     · simp
-    simp only [Code.size, Nat.le_add_left, ↓reduceIte,
+    simp only [Code.size, Cslib.Program.Code.size, Nat.le_add_left, ↓reduceIte,
       Nat.add_sub_cancel, runRand_succ, stepRand_op (s := ⟨pc, x⟩) hp.head ho, pure_bind, le_rfl]
   | @rand dst src x hfit =>
     rcases T with _ | k
@@ -209,7 +212,8 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
     simp [Code.size]
   | @seq c₁ c₂ x m₁ m₂ _ _ ih₁ ih₂ =>
     have hc₂ : p.Contains (pc + c₁.size) (c₂.assemble (pc + c₁.size)) := by
-      simpa using hp.append_right
+      simpa only [Code.length_assemble] using
+        hp.append_right (q₁ := c₁.assemble pc) (q₂ := c₂.assemble (pc + c₁.size))
     rw [tsum_eval_bind_step (step := (· + ·))]
     refine le_trans (tsum_le_tsum fun z₁ => ?_) (ih₁ hp.append_left T)
     by_cases hz₁ : z₁ ∈ m₁.eval.support
@@ -220,7 +224,7 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
           (ih₂ z₁ ((ProbComp.support_eval m₁).symm ▸ hz₁) hc₂ (T - z₁.2))
         refine tsum_congr fun z₂ => congrArg ((m₂ z₁.1).eval z₂ * ·) ?_
         have hiff : (z₁.2 + z₂.2 ≤ T) ↔ (z₂.2 ≤ T - z₁.2) := by omega
-        simp only [hiff, Code.size]
+        simp only [hiff, Code.size, Cslib.Program.Code.size]
         split_ifs with hle₂ <;> simp [Nat.add_assoc, Nat.sub_add_eq]
       · simp only [hle₁, ↓reduceIte]
         exact le_of_eq (tsum_eq_zero_iff.mpr fun z₂ => by simp [show ¬z₁.2 + z₂.2 ≤ T by omega])
@@ -246,33 +250,39 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
     refine le_trans (tsum_le_tsum fun z => ?_) (ih hp.cons_tail.append_left (k + 1))
     refine mul_le_mul_right ?_ _
     by_cases hzk : z.2 ≤ k
-    · simp only [Code.size, show z.2 + 2 ≤ k + 1 + 1 by omega, show z.2 ≤ k + 1 by omega,
-        ↓reduceIte]
+    · simp only [Code.size, Cslib.Program.Code.size, show z.2 + 2 ≤ k + 1 + 1 by omega,
+        show z.2 ≤ k + 1 by omega, ↓reduceIte]
       rw [show k + 1 - z.2 = (k + 1 + 1 - (z.2 + 2)) + 1 by omega, eval_runRand_step_jump hj]
       exact le_of_eq (by simp [Nat.add_assoc])
     · simp [show ¬z.2 + 2 ≤ k + 1 + 1 by omega]
   | @loop_exit cond body x hc =>
-    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul, Code.size]
+    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul, Code.size, Cslib.Program.Code.size]
     rcases T with _ | _ | k
     · simp
     · simp
     rw [eval_runRand_step_branch_neg hp.head hc, eval_runRand_step_jump hp.cons_tail.head]
     simp [show k + 1 + 1 - 2 = k by omega, Nat.add_assoc]
-  | @loop_iter cond body x mb ml hc _ _ ihb ihl =>
+  | @loopUntil_exit cond body x hc =>
+    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul]
+    cases T with
+    | zero => simp
+    | succ k =>
+      rw [eval_runRand_step_branch_pos hp.head hc]
+      simp [Code.size, Nat.add_assoc]
+  | @loop_iter cond body x mb ml hc _ _ ihb ihl
+  | @loopUntil_iter cond body x mb ml hc _ _ ihb ihl =>
+    have iter : RandLoopIteration w p pc x body := by
+      first | exact RandLoopIteration.ofLoop hc hp | exact RandLoopIteration.ofLoopUntil hc hp
     by_cases h2 : 2 ≤ T
     · obtain ⟨k, rfl⟩ : ∃ k, T = k + 2 := ⟨T - 2, by omega⟩
-      rw [show k + 2 = (k + 1) + 1 by omega, eval_runRand_step_branch_pos hp.head hc]
-      have hbody_contains : p.Contains (pc + 2) (body.assemble (pc + 2)) := by
-        simpa [Nat.add_assoc] using hp.cons_tail.cons_tail.append_left
-      have hj : p[pc + 2 + body.size]? = some (.jump pc) := by
-        simpa using hp.cons_tail.cons_tail.append_right.head
-      rw [tsum_eval_bind_step (step := fun a b => a + b + 2)]
-      refine le_trans (tsum_le_tsum fun z₁ => ?_) (ihb hbody_contains (k + 1))
+      rw [show k + 2 = (k + 1) + 1 by omega, runRand_succ, iter.enter, pure_bind,
+        tsum_eval_bind_step (step := fun a b => a + b + 2)]
+      refine le_trans (tsum_le_tsum fun z₁ => ?_) (ihb iter.contains (k + 1))
       by_cases hz₁ : z₁ ∈ mb.eval.support
       · refine mul_le_mul_right ?_ _
         by_cases hle₁ : z₁.2 ≤ k
         · simp only [show z₁.2 ≤ k + 1 by omega, ↓reduceIte]
-          rw [show k + 1 - z₁.2 = (k - z₁.2) + 1 by omega, eval_runRand_step_jump hj]
+          rw [show k + 1 - z₁.2 = (k - z₁.2) + 1 by omega, runRand_succ, iter.back, pure_bind]
           refine le_trans (tsum_le_tsum fun z₂ => ?_)
             (ihl z₁ ((ProbComp.support_eval mb).symm ▸ hz₁) hp (k - z₁.2))
           refine mul_le_mul_right ?_ _

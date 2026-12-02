@@ -821,15 +821,16 @@ theorem dbGe_eq_true_iff {x L : ℚ} :
     rw [decide_eq_true_iff, inv_le_iff_one_le_mul₀ hpos]
     constructor <;> intro h <;> exact_mod_cast h
 
-namespace RatLTI
-
-variable {n m p : ℕ} (G : RatLTI n m p)
-
-private theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
+/-- The amplitude level `10 ^ (L / 20)` squared is the power level `10 ^ (L / 10)`. -/
+theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
   rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
   congr 1
   push_cast
   ring
+
+namespace RatLTI
+
+variable {n m p : ℕ} (G : RatLTI n m p)
 
 /-- **Upper gain bound in decibels**: `‖H (ω * I) i j‖ ≤ 10 ^ (L / 20)`, that is
 `20 log₁₀ ‖H (ω * I) i j‖ ≤ L` where the gain is nonzero, on the band, from `gainLe` with a

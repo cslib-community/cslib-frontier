@@ -89,6 +89,10 @@ statements.
   fit at the admitted widths.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_initCode`: charged decoding and initial-state
   construction.
+
+Supporting lemmas, not results: `init_encode_header` (the header of the input in the initial
+data and zero past the input) and `fits_of_fitsWidth` (a linear bound in the name bound fits at an
+admitted width).
 -/
 
 public section
@@ -335,6 +339,21 @@ private theorem length_flatMap_triple (l : List LineWords) :
     (l.flatMap fun t => [t.tag, t.left, t.right]).length = 3 * l.length := by
   simp [List.length_flatMap, Nat.mul_comm]
 
+/-- **The header of the input in memory.** In the initial data of the input `encode C`: `n` in
+cell `1`, the number of lines in cell `2`, and zero from `4 + 3 C.size` on, for every number `r`
+of registers. -/
+theorem init_encode_header {r : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
+    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem 1 = n ∧
+    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem 2 = C.size ∧
+    ∀ a, 4 + 3 * C.size ≤ a →
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem a = 0 := by
+  have hf := length_flatMap_triple (progWords C.program)
+  rw [(progWords_ok C.program).1] at hf
+  refine ⟨rfl, rfl, fun a ha => ?_⟩
+  rw [show a = (a - 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ, List.getD_eq_default]
+  simp only [encode_eq, List.length_cons, List.length_append, hf, List.length_nil]
+  omega
+
 /-- Reads of the input memory. -/
 private theorem init_encode (C : Circuit (fullSignature 2 Bool) n 1) :
     (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem 1 = n ∧
@@ -349,7 +368,8 @@ private theorem init_encode (C : Circuit (fullSignature 2 Bool) n 1) :
   have hl := (progWords_ok C.program).1
   have hf := length_flatMap_triple (progWords C.program)
   rw [hl] at hf
-  refine ⟨rfl, rfl, fun j hj c hc => ?_, ?_, fun a ha => ?_⟩
+  obtain ⟨h1, h2, h0⟩ := init_encode_header (r := 24) C
+  refine ⟨h1, h2, fun j hj c hc => ?_, ?_, h0⟩
   · rw [show 3 + 3 * j + c = (3 * j + c + 1 + 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
     simp only [encode_eq]
     rw [List.getD_append _ _ _ _ (by simp only [List.length_cons, hf]; omega),
@@ -359,9 +379,6 @@ private theorem init_encode (C : Circuit (fullSignature 2 Bool) n 1) :
     simp only [encode_eq]
     rw [List.getD_append_right _ _ _ _ (by simp [hf])]
     simp [hf]
-  · rw [show a = (a - 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ, List.getD_eq_default]
-    simp only [encode_eq, List.length_cons, List.length_append, hf, List.length_nil]
-    omega
 
 /-! ### Decoding prefixes -/
 
@@ -646,28 +663,37 @@ tags `16, 17` of constant lines, and the workspace of small circuits). -/
 @[expose] def FitsWidth (C : Circuit (fullSignature 2 Bool) n 1) (w : ℕ) : Prop :=
   nameBound C + 2 ≤ w ∧ 7 ≤ w
 
-private theorem lt_two_pow_add_two {N : ℕ} (h : 5 ≤ N) : 16 * N + 9 < 4 * 2 ^ N := by
+private theorem lin_lt_two_pow {N : ℕ} (h : 6 ≤ N) : 23 * N + 20 < 4 * 2 ^ N := by
   induction N, h using Nat.le_induction with
   | base => decide
   | succ N _ ih => rw [pow_succ]; omega
+
+/-- At an admitted width a number fits if it is at most `23 N + 20` for the name bound `N`, and
+below `128` when `N < 6`. The workspace of the decoding (`fits_workEnd`) and of the run of the
+refuter are such numbers. -/
+theorem fits_of_fitsWidth (C : Circuit (fullSignature 2 Bool) n 1) {w a : ℕ}
+    (hw : FitsWidth C w) (ha : a ≤ 23 * nameBound C + 20) (hs : nameBound C < 6 → a < 128) :
+    Cslib.WordRAM.Fits w a := by
+  obtain ⟨hwN, hw7⟩ := hw
+  have h1 := Nat.pow_le_pow_right (n := 2) two_pos hwN
+  have h2 := Nat.pow_le_pow_right (n := 2) two_pos hw7
+  rw [pow_add] at h1
+  change a < 2 ^ w
+  rcases Nat.lt_or_ge (nameBound C) 6 with h | h
+  · have : (2 : ℕ) ^ 7 = 128 := rfl
+    have := hs h
+    omega
+  · have := lin_lt_two_pow h
+    have : (2 : ℕ) ^ 2 = 4 := rfl
+    omega
 
 /-- **Fit of the workspace.** At an admitted width every address of the program, up to
 `workEnd C = 9 + 16 C.size + 11 n`, fits in a word. -/
 theorem fits_workEnd (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : FitsWidth C w) :
     Cslib.WordRAM.Fits w (workEnd C) := by
-  obtain ⟨hwN, hw7⟩ := hw
   have hE := workEnd_eq C
-  have h1 := Nat.pow_le_pow_right (n := 2) two_pos hwN
-  have h2 := Nat.pow_le_pow_right (n := 2) two_pos hw7
-  rw [pow_add] at h1
-  change workEnd C < 2 ^ w
-  simp only [nameBound] at h1
-  rcases Nat.lt_or_ge (n + C.size) 5 with h | h
-  · have : (2 : ℕ) ^ 7 = 128 := rfl
-    omega
-  · have := lt_two_pow_add_two h
-    have : (2 : ℕ) ^ 2 = 4 := rfl
-    omega
+  exact fits_of_fitsWidth C hw (by simp only [nameBound]; omega)
+    (fun h => by simp only [nameBound] at h; omega)
 
 /-- **Fit of the input.** At an admitted width, the input length and every input word (`n`, the
 line count, tags below `18`, wire words below `n + C.size`) fit in a word. -/

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
-public import CslibFrontier.Algorithms.Lean.Matroid.PSystem
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
@@ -17,9 +16,9 @@ import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Combinatorics.Matroid.Minor.Restrict
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.Matroid.Rank.Finite
+import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Log
 import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
@@ -89,13 +88,15 @@ open Cslib.Probability.OptimalStopping
 open Cslib.Probability.PMF
 open scoped ENNReal
 
+/-- Every finite type admits an arrival order `Fin (Fintype.card α) ≃ α`. Scoped because both
+`Nonempty` and `Equiv` are core/Mathlib declarations. -/
+scoped instance instNonemptyPermCard (α : Type*) [Fintype α] :
+    Nonempty (Fin (Fintype.card α) ≃ α) :=
+  ⟨(Fintype.equivFin α).symm⟩
+
 /-! ### Sampling splits under uniform arrival orders -/
 
 section Sampling
-
-local instance instNonemptyPermCard (α : Type*) [Fintype α] :
-    Nonempty (Fin (Fintype.card α) ≃ α) :=
-  ⟨(Fintype.equivFin α).symm⟩
 
 variable {α : Type*} [Fintype α] [DecidableEq α]
 
@@ -111,38 +112,20 @@ variable {α : Type*} [Fintype α] [DecidableEq α]
 theorem mem_sampleSet_iff (σ : Fin (Fintype.card α) ≃ α) (s : ℕ) (x : α) :
     x ∈ sampleSet σ s ↔ (σ.symm x).val < s := by
   simp only [sampleSet, Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨t, ht, rfl⟩
-    simpa using ht
-  · intro h
-    exact ⟨σ.symm x, h, by simp⟩
+  exact ⟨by rintro ⟨t, ht, rfl⟩; simpa using ht, fun h => ⟨σ.symm x, h, by simp⟩⟩
 
 omit [DecidableEq α] in
 @[simp]
 theorem mem_postSampleList_iff (σ : Fin (Fintype.card α) ≃ α) (s : ℕ) (x : α) :
     x ∈ postSampleList σ s ↔ s ≤ (σ.symm x).val := by
-  simp only [postSampleList, List.mem_map]
+  simp only [postSampleList, List.mem_map, List.mem_drop_iff_getElem, List.length_finRange,
+    List.getElem_finRange]
   constructor
-  · rintro ⟨t, ht, rfl⟩
-    rw [List.mem_iff_getElem] at ht
-    obtain ⟨k, hk, hget⟩ := ht
-    have hk_sub : k < Fintype.card α - s := by
-      simpa [List.length_drop, List.length_finRange] using hk
-    have hk' : s + k < Fintype.card α := by omega
-    have htval : t = ⟨s + k, hk'⟩ := by
-      rw [← hget, List.getElem_drop, List.getElem_finRange]
-      simp
-    simp [htval]
+  · rintro ⟨_, ⟨k, hk, rfl⟩, rfl⟩
+    simp only [Equiv.symm_apply_apply, Fin.val_cast]; omega
   · intro h
-    refine ⟨σ.symm x, ?_, by simp⟩
-    rw [List.mem_iff_getElem]
-    refine ⟨(σ.symm x).val - s, ?_, ?_⟩
-    · simp only [List.length_drop, List.length_finRange]
-      omega
-    · rw [List.getElem_drop, List.getElem_finRange]
-      ext
-      simp only [Fin.val_cast]
-      omega
+    refine ⟨σ.symm x, ⟨(σ.symm x).val - s, by omega, ?_⟩, by simp⟩
+    ext; simp only [Fin.val_cast]; omega
 
 theorem mem_postSampleList_iff_notMem_sampleSet (σ : Fin (Fintype.card α) ≃ α) (s : ℕ) (x : α) :
     x ∈ postSampleList σ s ↔ x ∉ sampleSet σ s := by
@@ -163,25 +146,18 @@ private theorem card_filter_perm_eq_two {n : ℕ} {i j : Fin n} (hij : i ≠ j)
       Nat.factorial (n - 2) := by
   let U : Finset (Fin n) := {i, j}
   let f : Fin n → Fin n := fun x => if x = i then p else q
-  have hUcard : U.card = 2 := Finset.card_pair hij
   have hf : Set.InjOn f U := by
     intro a ha b hb hab
     simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
       Set.mem_singleton_iff, U] at ha hb
-    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl
-    · rfl
-    · simp only [f, ↓reduceIte, hij.symm] at hab
-      exact absurd hab hpq
-    · simp only [f, ↓reduceIte, hij.symm] at hab
-      exact absurd hab.symm hpq
-    · rfl
+    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;>
+      simp_all [f, hij.symm, hpq.symm]
   have hset : (Finset.univ.filter fun τ : Equiv.Perm (Fin n) => τ i = p ∧ τ j = q) =
       Finset.univ.filter fun τ : Equiv.Perm (Fin n) => ∀ u ∈ U, τ u = f u := by
-    ext τ
-    simp [Finset.mem_filter, Finset.mem_univ, U, f, hij.symm]
-  rw [hset]
+    ext τ; simp [U, f, hij.symm]
   have hres := Equiv.Perm.card_filter_forall_eq_of_injOn U f hf
-  rw [Fintype.card_fin, hUcard] at hres
+  rw [Fintype.card_fin, Finset.card_pair hij] at hres
+  rw [hset]
   convert hres
 
 /-- For any two distinct elements `a ≠ b` and sample size `s ≤ |α|`, exactly
@@ -201,39 +177,29 @@ theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : �
   have hbij : (Finset.univ.filter fun σ : Fin n ≃ α =>
       a ∈ sampleSet σ s ∧ b ∉ sampleSet σ s).card =
       (Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
-        (τ (e a)).val < s ∧ s ≤ (τ (e b)).val).card := by
-    refine Finset.card_bij (fun σ _ => conv σ) ?_ ?_ ?_
-    · intro σ hσ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_sampleSet_iff, not_lt] at hσ ⊢
-      simpa [conv, Equiv.trans_apply] using hσ
-    · intro σ₁ _ σ₂ _ h
-      exact conv.injective h
-    · intro τ hτ
-      refine ⟨conv.symm τ, ?_, conv.apply_symm_apply τ⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_sampleSet_iff, not_lt] at hτ ⊢
-      simpa [conv, Equiv.trans_apply] using hτ
-  rw [hbij]
+        (τ (e a)).val < s ∧ s ≤ (τ (e b)).val).card :=
+    Finset.card_equiv conv fun σ => by
+      simp [conv, Equiv.trans_apply, mem_sampleSet_iff, not_lt]
   let P : Finset (Fin n) := Finset.univ.filter fun p : Fin n => p.val < s
   let Q : Finset (Fin n) := Finset.univ.filter fun q : Fin n => s ≤ q.val
-  let F : Fin n × Fin n → Finset (Equiv.Perm (Fin n)) := fun pq =>
-    Finset.univ.filter fun τ : Equiv.Perm (Fin n) => τ (e a) = pq.1 ∧ τ (e b) = pq.2
-  have hcover : Finset.univ.filter (fun τ : Equiv.Perm (Fin n) =>
-      (τ (e a)).val < s ∧ s ≤ (τ (e b)).val) = (P ×ˢ Q).biUnion F := by
-    ext τ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-      Finset.mem_product, P, Q, F]
-    exact ⟨fun h => ⟨(τ (e a), τ (e b)), h, rfl, rfl⟩, by rintro ⟨⟨p, q⟩, hpq, rfl, rfl⟩; exact hpq⟩
-  have hdisj : ((P ×ˢ Q : Finset (Fin n × Fin n)) : Set (Fin n × Fin n)).PairwiseDisjoint F := by
-    rintro ⟨p₁, q₁⟩ _ ⟨p₂, q₂⟩ _ hne
-    refine Finset.disjoint_left.mpr fun τ h₁ h₂ => hne ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, F] at h₁ h₂
-    exact Prod.ext (h₁.1.symm.trans h₂.1) (h₁.2.symm.trans h₂.2)
-  rw [hcover, Finset.card_biUnion hdisj]
-  have hfib : ∀ pq ∈ P ×ˢ Q, (F pq).card = Nat.factorial (n - 2) := by
+  rw [hbij, Finset.card_eq_sum_card_fiberwise (t := P ×ˢ Q)
+    (f := fun τ : Equiv.Perm (Fin n) => (τ (e a), τ (e b))) fun τ hτ => by
+      simpa [P, Q] using hτ]
+  have hfib : ∀ pq ∈ P ×ˢ Q,
+      ((Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
+        (τ (e a)).val < s ∧ s ≤ (τ (e b)).val).filter fun τ =>
+        (τ (e a), τ (e b)) = pq).card = Nat.factorial (n - 2) := by
     rintro ⟨p, q⟩ hpq
     simp only [Finset.mem_product, Finset.mem_filter, Finset.mem_univ, true_and, P, Q] at hpq
-    have hpqne : p ≠ q := by rintro rfl; omega
-    exact card_filter_perm_eq_two (e.injective.ne hab) hpqne
+    have hfilt : ((Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
+        (τ (e a)).val < s ∧ s ≤ (τ (e b)).val).filter fun τ =>
+        (τ (e a), τ (e b)) = (p, q)) =
+        Finset.univ.filter fun τ : Equiv.Perm (Fin n) => τ (e a) = p ∧ τ (e b) = q := by
+      ext τ
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq]
+      exact ⟨fun h => h.2, fun ⟨h1, h2⟩ => ⟨⟨h1 ▸ hpq.1, h2 ▸ hpq.2⟩, h1, h2⟩⟩
+    rw [hfilt]
+    exact card_filter_perm_eq_two (e.injective.ne hab) (by rintro rfl; omega)
   have hP : P.card = s := by rw [Fin.card_filter_val_lt, min_eq_right hs]
   have hQ : P.card + Q.card = n := by
     simpa [P, Q, not_lt] using Finset.card_filter_add_card_filter_not
@@ -252,38 +218,31 @@ theorem one_fourth_le_prob_split {a b : α} (hab : a ≠ b) (hn : 2 ≤ Fintype.
   classical
   set n := Fintype.card α
   set s := (n + 1) / 2
-  have hs : s ≤ n := by omega
   rw [toOuterMeasure_uniformOfFintype_toReal]
   have hcard : Fintype.card (Fin n ≃ α) = Nat.factorial n := by
     rw [Fintype.card_equiv (Fintype.equivFin α).symm, Fintype.card_fin]
   have hfact : Nat.factorial n = n * (n - 1) * Nat.factorial (n - 2) := by
-    have h1 : Nat.factorial n = n * Nat.factorial (n - 1) :=
-      (Nat.mul_factorial_pred (show n ≠ 0 by omega)).symm
-    have h2 : Nat.factorial (n - 1) = (n - 1) * Nat.factorial (n - 2) := by
-      rw [← Nat.mul_factorial_pred (show n - 1 ≠ 0 by omega), show n - 1 - 1 = n - 2 by omega]
-    rw [h1, h2, mul_assoc]
+    obtain ⟨m, hm⟩ : ∃ m, n = m + 2 := ⟨n - 2, by omega⟩
+    rw [hm]; simp [Nat.factorial_succ, mul_assoc]
   have hnum : n * (n - 1) ≤ 4 * (s * (n - s)) := by
     rcases Nat.even_or_odd' n with ⟨m, hm | hm⟩
-    · have hs' : s = m := by dsimp [s]; omega
-      rw [hs', hm, show 2 * m - m = m by omega]
-      calc 2 * m * (2 * m - 1) ≤ 2 * m * (2 * m) := Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-        _ = 4 * (m * m) := by ring
-    · have hs' : s = m + 1 := by dsimp [s]; omega
-      rw [hs', hm, show 2 * m + 1 - 1 = 2 * m by omega, show 2 * m + 1 - (m + 1) = m by omega]
-      nlinarith
+    · rw [show s = m by omega, hm, show 2 * m - m = m by omega]
+      exact (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans_eq (by ring)
+    · rw [show s = m + 1 by omega, hm, show 2 * m + 1 - (m + 1) = m by omega,
+        show 2 * m + 1 - 1 = 2 * m by omega]
+      calc (2 * m + 1) * (2 * m) = 4 * m * m + 2 * m := by ring
+        _ ≤ 4 * m * m + 4 * m := by omega
+        _ = 4 * ((m + 1) * m) := by ring
   have hle_nat : Fintype.card (Fin n ≃ α) ≤
       4 * (Finset.univ.filter fun σ : Fin n ≃ α =>
         a ∈ sampleSet σ s ∧ b ∉ sampleSet σ s).card := by
-    rw [hcard, card_filter_mem_sample_not_mem_sample hab hs, hfact]
-    have h := Nat.mul_le_mul_right (Nat.factorial (n - 2)) hnum
-    simpa [mul_assoc] using h
+    rw [hcard, card_filter_mem_sample_not_mem_sample hab (by omega), hfact, ← mul_assoc]
+    exact Nat.mul_le_mul_right _ hnum
   have hden : (0 : ℝ) < (Fintype.card (Fin n ≃ α) : ℝ) := by
-    rw [hcard]
-    exact_mod_cast Nat.factorial_pos n
+    rw [hcard]; exact_mod_cast Nat.factorial_pos n
   have hle_real : (Fintype.card (Fin n ≃ α) : ℝ) ≤
       4 * ((Finset.univ.filter fun σ : Fin n ≃ α =>
-        a ∈ sampleSet σ s ∧ b ∉ sampleSet σ s).card : ℝ) := by
-    exact_mod_cast hle_nat
+        a ∈ sampleSet σ s ∧ b ∉ sampleSet σ s).card : ℝ) := by exact_mod_cast hle_nat
   simp only [Set.mem_ofPred_eq]
   rw [le_div_iff₀ hden]
   linarith
@@ -320,144 +279,73 @@ section OptimalCutoff
 
 open Cslib.Probability.OptimalStopping.Secretary
 
-private theorem optimalCutoff_le_self (n : ℕ) (hn : 1 ≤ n) : optimalCutoff n ≤ n := by
-  refine optimalCutoff_le hn ?_
-  simp
-
-private theorem cutoffValue_eq_zero (n : ℕ) : cutoffValue n 0 = 1 / (n : ℝ) := by
-  rw [← successProb_cutoffRule_succ 0 n, zero_add, successProb_cutoffRule_one]
-
 private theorem cutoffValue_eq_of_pos {n s : ℕ} (hs : 0 < s) :
     cutoffValue n s = (s : ℝ) / n * ∑ i ∈ Finset.Ico s n, (1 : ℝ) / i := by
-  have h1 := successProb_cutoffRule_succ s n
-  have h2 := successProb_cutoffRule (r := s + 1) (n := n) (by omega)
-  rw [h1] at h2
-  rw [h2]
+  have h := (successProb_cutoffRule_succ s n).symm.trans
+    (successProb_cutoffRule (r := s + 1) (n := n) (by omega))
+  rw [h, ← Finset.Ico_add_one_right_eq_Icc, ← Finset.sum_Ico_add']
   push_cast
-  rw [add_sub_cancel_right, ← Finset.Ico_add_one_right_eq_Icc, ← Finset.sum_Ico_add']
-  congr 1
-  refine Finset.sum_congr rfl fun i _ => ?_
-  push_cast
-  ring
+  rw [add_sub_cancel_right]
+  exact congrArg _ (Finset.sum_congr rfl fun i _ => by ring)
 
-private theorem cutoffValue_antitone_step {n : ℕ} (hn : 1 ≤ n) :
-    cutoffValue (n + 1) (optimalCutoff (n + 1) - 1) ≤
+private theorem successProb_optimalCutoff_antitone_step {n : ℕ} (hn : 1 ≤ n) :
+    successProb (cutoffRule (optimalCutoff (n + 1))) (n + 1) ≤
       successProb (cutoffRule (optimalCutoff n)) n := by
   set c := optimalCutoff (n + 1) - 1
   have hc1 : optimalCutoff (n + 1) = c + 1 := by
-    have := one_le_optimalCutoff (n + 1)
-    omega
+    have := one_le_optimalCutoff (n + 1); omega
   have hc_le : c ≤ n := by
-    have := optimalCutoff_le_self (n + 1) (by omega)
-    omega
-  have hnr : (0 : ℝ) < n := by exact_mod_cast hn
+    have := optimalCutoff_le (n := n + 1) (r := n + 1) (by omega) (by simp); omega
+  have hbound (k : ℕ) : cutoffValue n k ≤ successProb (cutoffRule (optimalCutoff n)) n :=
+    (successProb_cutoffRule_succ k n).symm ▸ successProb_le_successProb_optimalCutoff _ n
+  rw [hc1, successProb_cutoffRule_succ]
   rcases Nat.eq_zero_or_pos c with hc0 | hcpos
-  · rw [hc0]
-    have hstep : cutoffValue (n + 1) 0 ≤ cutoffValue n 0 := by
-      rw [cutoffValue_eq_zero, cutoffValue_eq_zero]
-      gcongr
-      exact_mod_cast Nat.le_succ n
-    have hsp := successProb_le_successProb_optimalCutoff (cutoffRule 1) n
-    rw [successProb_cutoffRule_succ 0 n] at hsp
-    exact hstep.trans hsp
-  · have hlt_sum := lt_sum_of_lt_optimalCutoff (n := n + 1) hcpos
-      (by omega : c < optimalCutoff (n + 1))
-    rw [Finset.sum_Ico_succ_top (by omega)] at hlt_sum
-    set S := ∑ i ∈ Finset.Ico c n, (1 : ℝ) / i
-    have hS_nonneg : 0 ≤ S := Finset.sum_nonneg fun i _ => by positivity
-    by_cases hS1 : 1 ≤ S
-    · have hcv : cutoffValue (n + 1) c ≤ cutoffValue n c := by
-        rw [cutoffValue_eq_of_pos hcpos, cutoffValue_eq_of_pos hcpos]
-        rw [Finset.sum_Ico_succ_top (by omega)]
-        change (c : ℝ) / ((n + 1 : ℕ) : ℝ) * (S + 1 / (n : ℝ)) ≤ (c : ℝ) / (n : ℝ) * S
-        -- The difference of the two sides is `c * (S - 1) / (n * (n + 1)) ≥ 0`.
-        have hdiff : (c : ℝ) / (n : ℝ) * S - (c : ℝ) / ((n + 1 : ℕ) : ℝ) * (S + 1 / (n : ℝ)) =
-            (c : ℝ) * (S - 1) / ((n : ℝ) * ((n + 1 : ℕ) : ℝ)) := by
-          field_simp
-          push_cast
-          ring
-        have hS1' := sub_nonneg.mpr hS1
-        have hpos : 0 ≤ (c : ℝ) * (S - 1) / ((n : ℝ) * ((n + 1 : ℕ) : ℝ)) := by positivity
-        linarith
-      have hsp := successProb_le_successProb_optimalCutoff (cutoffRule (c + 1)) n
-      rw [successProb_cutoffRule_succ c n] at hsp
-      exact hcv.trans hsp
-    · push Not at hS1
-      have hcv : cutoffValue (n + 1) c ≤ cutoffValue n (c - 1) := by
-        rcases eq_or_lt_of_le (Nat.succ_le_of_lt hcpos) with h1 | hc2
-        · have hce : c = 1 := h1.symm
-          rw [hce]
-          have hn_eq : n = 1 := by
-            by_contra hne
-            have hn2 : 2 ≤ n := by omega
-            have hmem : 1 ∈ Finset.Ico 1 n := Finset.mem_Ico.mpr ⟨le_rfl, hn2⟩
-            have hge : (1 : ℝ) ≤ S := by
-              calc (1 : ℝ) = 1 / ((1 : ℕ) : ℝ) := by norm_num
-                _ ≤ ∑ i ∈ Finset.Ico 1 n, (1 : ℝ) / i :=
-                  Finset.single_le_sum (f := fun i : ℕ => (1 : ℝ) / i)
-                    (fun (i : ℕ) _ => div_nonneg zero_le_one (Nat.cast_nonneg i)) hmem
-                _ = S := by dsimp [S]; rw [hce]
-            linarith
-          subst hn_eq
-          rw [cutoffValue_eq_of_pos one_pos, cutoffValue_eq_zero]
-          norm_num [Finset.sum_Ico_succ_top]
-        · have hcm : 1 ≤ c - 1 := by omega
-          have hcm_lt : c - 1 < n := by omega
-          have hS_eq : ∑ i ∈ Finset.Ico (c - 1) n, (1 : ℝ) / i =
-              1 / ((c - 1 : ℕ) : ℝ) + S := by
-            rw [Finset.sum_eq_sum_Ico_succ_bot hcm_lt, show c - 1 + 1 = c by omega]
-          rw [cutoffValue_eq_of_pos hcpos, cutoffValue_eq_of_pos hcm,
-            Finset.sum_Ico_succ_top hc_le, hS_eq]
-          change (c : ℝ) / ((n + 1 : ℕ) : ℝ) * (S + 1 / (n : ℝ)) ≤
-            ((c - 1 : ℕ) : ℝ) / (n : ℝ) * (1 / ((c - 1 : ℕ) : ℝ) + S)
-          have hcmr : (0 : ℝ) < ((c - 1 : ℕ) : ℝ) := by exact_mod_cast hcm
-          have hcm_cast : ((c - 1 : ℕ) : ℝ) + 1 = (c : ℝ) := by
-            exact_mod_cast show c - 1 + 1 = c by omega
-          have h_le : (c : ℝ) ≤ (n : ℝ) := by exact_mod_cast hc_le
-          -- The difference of the two sides is `(n + 1 - c) * (1 - S) / (n * (n + 1)) ≥ 0`.
-          have hdiff : ((c - 1 : ℕ) : ℝ) / (n : ℝ) * (1 / ((c - 1 : ℕ) : ℝ) + S) -
-              (c : ℝ) / ((n + 1 : ℕ) : ℝ) * (S + 1 / (n : ℝ)) =
-              ((n : ℝ) + 1 - (c : ℝ)) * (1 - S) / ((n : ℝ) * ((n + 1 : ℕ) : ℝ)) := by
-            rw [← hcm_cast]
-            field_simp
-            push_cast
-            ring
-          have hn1c : 0 ≤ (n : ℝ) + 1 - (c : ℝ) := by linarith
-          have hS1' : 0 ≤ 1 - S := by linarith
-          have hpos : 0 ≤ ((n : ℝ) + 1 - (c : ℝ)) * (1 - S) / ((n : ℝ) * ((n + 1 : ℕ) : ℝ)) := by
-            positivity
-          linarith
-      have hsp := successProb_le_successProb_optimalCutoff (cutoffRule c) n
-      have hsp' := successProb_cutoffRule_succ (c - 1) n
-      rw [show c - 1 + 1 = c by omega] at hsp'
-      rw [hsp'] at hsp
-      exact hcv.trans hsp
+  · refine le_trans ?_ (hbound 0)
+    rw [hc0, ← successProb_cutoffRule_succ 0 (n + 1), ← successProb_cutoffRule_succ 0 n, zero_add,
+      successProb_cutoffRule_one, successProb_cutoffRule_one]
+    gcongr
+    exact_mod_cast Nat.le_succ n
+  · have hnr : (0 : ℝ) < n := by exact_mod_cast hn
+    have hcr : (0 : ℝ) < c := by exact_mod_cast hcpos
+    have hstep : cutoffValue (n + 1) c =
+        (n : ℝ) / (n + 1 : ℝ) * cutoffValue n c + (c : ℝ) / ((n : ℝ) * (n + 1 : ℝ)) := by
+      rw [cutoffValue_eq_of_pos hcpos, cutoffValue_eq_of_pos hcpos, Finset.sum_Ico_succ_top hc_le]
+      push_cast
+      field_simp
+    rcases le_total ((c : ℝ) / n) (cutoffValue n c) with hle | hle
+    · refine le_trans ?_ (hbound c)
+      rw [div_le_iff₀ hnr] at hle
+      rw [hstep]
+      field_simp
+      linarith
+    · refine le_trans ?_ (hbound (c - 1))
+      have hsucc := cutoffValue_succ (n := n) (k := c - 1) (by omega)
+      have hcm : ((c - 1 : ℕ) : ℝ) + 1 = (c : ℝ) := by
+        exact_mod_cast show c - 1 + 1 = c by omega
+      rw [show c - 1 + 1 = c by omega, hcm, Nat.cast_sub hcpos, Nat.cast_one] at hsucc
+      rw [le_div_iff₀ hnr] at hle
+      have hcn : (c : ℝ) ≤ n := by exact_mod_cast hc_le
+      rw [hstep, hsucc]
+      field_simp
+      have hprod : 0 ≤ ((n : ℝ) + 1 - c) * ((c : ℝ) - cutoffValue n c * n) :=
+        mul_nonneg (by linarith) (sub_nonneg.mpr hle)
+      linarith
 
 /-- **Non-asymptotic `1/e` bound for the optimal secretary cutoff**: for every `n ≥ 1`, the
 optimal cutoff rule selects the best of `n` candidates with probability at least `1/e` (without an
 `O(1/n)` slack, because the optimal success probability decreases monotonically to `1/e`). -/
 theorem exp_neg_one_le_successProb_optimalCutoff {n : ℕ} (hn : 1 ≤ n) :
     Real.exp (-1) ≤ successProb (cutoffRule (optimalCutoff n)) n := by
-  have hanti : ∀ m, 1 ≤ m →
-      successProb (cutoffRule (optimalCutoff (m + 1))) (m + 1) ≤
-        successProb (cutoffRule (optimalCutoff m)) m := by
-    intro m hm
-    have hstep := cutoffValue_antitone_step hm
-    have heq := successProb_cutoffRule_succ (optimalCutoff (m + 1) - 1) (m + 1)
-    have h1 := one_le_optimalCutoff (m + 1)
-    rw [show optimalCutoff (m + 1) - 1 + 1 = optimalCutoff (m + 1) by omega] at heq
-    rwa [heq]
   have hle_all : ∀ k, successProb (cutoffRule (optimalCutoff (n + k))) (n + k) ≤
-      successProb (cutoffRule (optimalCutoff n)) n := by
-    intro k
+      successProb (cutoffRule (optimalCutoff n)) n := fun k => by
     induction k with
     | zero => simp
-    | succ k ih => exact (hanti (n + k) (by omega)).trans ih
+    | succ k ih => exact (successProb_optimalCutoff_antitone_step (n := n + k) (by omega)).trans ih
   have htend :
       Filter.Tendsto (fun k : ℕ => successProb (cutoffRule (optimalCutoff (n + k))) (n + k))
         Filter.atTop (nhds (Real.exp (-1))) := by
-    have h := tendsto_successProb_optimalCutoff.comp (Filter.tendsto_add_atTop_nat n)
-    simpa [Function.comp_def, Nat.add_comm] using h
+    simpa [Function.comp_def, Nat.add_comm] using
+      tendsto_successProb_optimalCutoff.comp (Filter.tendsto_add_atTop_nat n)
   exact le_of_tendsto htend (Filter.Eventually.of_forall hle_all)
 
 end OptimalCutoff
@@ -468,16 +356,10 @@ section PartitionMatroid
 
 open Cslib.Probability.OptimalStopping.Secretary
 
-local instance instNonemptyEquivPartition (α : Type*) [Fintype α] :
-    Nonempty (Fin (Fintype.card α) ≃ α) :=
-  ⟨(Fintype.equivFin α).symm⟩
-
 private def blockKey {α : Type*} (w : α → ℝ) (a : α) : ℝ ×ₗ α := toLex (w a, a)
 
-private theorem blockKey_injective {α : Type*} (w : α → ℝ) : Function.Injective (blockKey w) := by
-  intro a b h
-  have : (w a, a) = (w b, b) := ofLex.injective h
-  exact (Prod.ext_iff.mp this).2
+private theorem blockKey_injective {α : Type*} (w : α → ℝ) : Function.Injective (blockKey w) :=
+  fun _ _ h => (Prod.ext_iff.mp (ofLex.injective h)).2
 
 /-- Relative arrival sequence within block `i` under arrival order `σ`. -/
 private noncomputable def blockArrivalList {α ι : Type*} [Fintype α] [DecidableEq ι]
@@ -506,9 +388,7 @@ private theorem blockArrivalList_length {α ι : Type*} [Fintype α] [DecidableE
     (blockArrivalList part σ i).length = partitionBlockSize part i := by
   classical
   rw [← List.toFinset_card_of_nodup (blockArrivalList_nodup part σ i), partitionBlockSize]
-  congr 1
-  ext a
-  simp [mem_blockArrivalList_iff]
+  congr 1; ext a; simp [mem_blockArrivalList_iff]
 
 variable {α ι : Type*} [Fintype α] [DecidableEq α] [LinearOrder α] [DecidableEq ι]
 
@@ -524,6 +404,17 @@ noncomputable def partitionSelect (part : α → ι) (w : α → ℝ)
     ∃ k : Fin seq.length, seq[k.val] = a ∧
       stopIndex (cutoffRule (optimalCutoff seq.length)) [] ranks = some k.val
 
+private theorem mem_partitionSelect_iff (part : α → ι) (w : α → ℝ)
+    (σ : Fin (Fintype.card α) ≃ α) {a : α} {i : ι} (ha : part a = i) :
+    a ∈ partitionSelect part w σ ↔
+      let seq := blockArrivalList part σ i
+      ∃ k : Fin seq.length, seq[k.val] = a ∧
+        stopIndex (cutoffRule (optimalCutoff seq.length)) []
+          (List.ofFn fun k : Fin seq.length =>
+            ((seq.take k.val).filter fun y =>
+              decide (blockKey w seq[k.val] < blockKey w y)).length) = some k.val := by
+  subst ha; simp [partitionSelect]
+
 /-- Every set selected by `partitionSelect` is independent in `unitPartitionMatroid part` (at most
 one element per block). -/
 theorem partitionSelect_indep (part : α → ι) (w : α → ℝ)
@@ -531,22 +422,10 @@ theorem partitionSelect_indep (part : α → ι) (w : α → ℝ)
     (unitPartitionMatroid part).Indep ((partitionSelect part w σ : Finset α) : Set α) := by
   rw [unitPartitionMatroid_indep_iff]
   intro a ha b hb hab
-  simp only [Finset.mem_coe, partitionSelect, Finset.mem_filter, Finset.mem_univ,
-    true_and] at ha hb
-  obtain ⟨k₁, hk₁_eq, hk₁_stop⟩ := ha
-  obtain ⟨k₂, hk₂_eq, hk₂_stop⟩ := hb
-  have hseq : blockArrivalList part σ (part a) = blockArrivalList part σ (part b) := by rw [hab]
-  have hk₁_stop' : stopIndex (cutoffRule (optimalCutoff (blockArrivalList part σ (part b)).length))
-      [] (List.ofFn fun k : Fin (blockArrivalList part σ (part b)).length =>
-        (((blockArrivalList part σ (part b)).take k.val).filter fun y =>
-          decide (blockKey w (blockArrivalList part σ (part b))[k.val] < blockKey w y)).length) =
-      some k₁.val := by
-    simpa [hab] using hk₁_stop
-  have hk_val : k₁.val = k₂.val := by
-    rw [hk₁_stop', Option.some.injEq] at hk₂_stop
-    exact hk₂_stop
-  rw [← hk₁_eq, ← hk₂_eq]
-  simp only [hab, hk_val]
+  obtain ⟨k₁, hk₁_eq, hk₁_stop⟩ := (mem_partitionSelect_iff part w σ hab).mp ha
+  obtain ⟨k₂, hk₂_eq, hk₂_stop⟩ := (mem_partitionSelect_iff part w σ rfl).mp hb
+  have hk : k₁ = k₂ := Fin.ext (Option.some.inj (hk₁_stop.symm.trans hk₂_stop))
+  exact hk₁_eq.symm.trans (hk ▸ hk₂_eq)
 
 /-- The PMF of the independent set selected by `partitionSelect` under a uniformly random arrival
 order. -/
@@ -560,67 +439,21 @@ noncomputable def expectedPartitionSecretary (part : α → ι) (w : α → ℝ)
     ((uniformOfFintype (Fin (Fintype.card α) ≃ α) σ).toReal) * ∑ x ∈ partitionSelect part w σ, w x
 
 open scoped Classical in
-private theorem blockKeyFilter_ssubset {α : Type*} [LinearOrder α]
-    (w : α → ℝ) (B : Finset α) {a b : B} (h : blockKey w a.val < blockKey w b.val) :
-    (Finset.univ.filter fun y : B => blockKey w y.val < blockKey w a.val) ⊂
-      (Finset.univ.filter fun y : B => blockKey w y.val < blockKey w b.val) := by
-  rw [Finset.ssubset_iff_of_subset]
-  · exact ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩,
-      fun ha => lt_irrefl _ (Finset.mem_filter.mp ha).2⟩
-  · intro y hy
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hy).2.trans h⟩
-
-open scoped Classical in
 private noncomputable def blockOrderEquiv {α : Type*} [LinearOrder α]
     (w : α → ℝ) (B : Finset α) : B ≃ Fin B.card :=
-  let f : B → Fin B.card := fun x =>
-    ⟨(Finset.univ.filter fun y : B => blockKey w y.val < blockKey w x.val).card, by
-      have hss : (Finset.univ.filter fun y : B => blockKey w y.val <
-          blockKey w x.val) ⊂ Finset.univ :=
-        Finset.ssubset_univ_iff.mpr fun h => by
-          have hx : x ∈ Finset.univ := Finset.mem_univ x
-          rw [← h] at hx
-          exact lt_irrefl _ (Finset.mem_filter.mp hx).2
-      simpa [Fintype.card_coe] using Finset.card_lt_card hss⟩
-  have hinj : Function.Injective f := by
-    intro a b hab
-    by_contra hne
-    have hlt_or : blockKey w a.val < blockKey w b.val ∨ blockKey w b.val < blockKey w a.val :=
-      lt_or_gt_of_ne ((blockKey_injective w).ne (Subtype.coe_ne_coe.mpr hne))
-    rcases hlt_or with h | h
-    · have hcard := Finset.card_lt_card (blockKeyFilter_ssubset w B h)
-      have heq : (f a).val = (f b).val := congrArg Fin.val hab
-      exact absurd heq hcard.ne
-    · have hcard := Finset.card_lt_card (blockKeyFilter_ssubset w B h)
-      have heq : (f a).val = (f b).val := congrArg Fin.val hab
-      exact absurd heq hcard.ne'
-  Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, by simp⟩)
-
-open scoped Classical in
-private theorem blockOrderEquiv_val {α : Type*} [LinearOrder α]
-    (w : α → ℝ) (B : Finset α) (x : B) :
-    (blockOrderEquiv w B x).val =
-      (Finset.univ.filter fun y : B => blockKey w y.val < blockKey w x.val).card :=
-  rfl
+  let eB : B ≃ B.image (blockKey w) :=
+    Equiv.ofBijective (fun x => ⟨blockKey w x.val, Finset.mem_image_of_mem _ x.property⟩)
+      ⟨fun _ _ h => Subtype.ext (blockKey_injective w (congrArg Subtype.val h)), fun ⟨_, hy⟩ =>
+        let ⟨x, hx, hxy⟩ := Finset.mem_image.mp hy; ⟨⟨x, hx⟩, Subtype.ext hxy⟩⟩
+  eB.trans ((B.image (blockKey w)).orderIsoOfFin
+    (Finset.card_image_of_injective B (blockKey_injective w))).symm.toEquiv
 
 open scoped Classical in
 private theorem blockOrderEquiv_lt_iff {α : Type*} [LinearOrder α]
     (w : α → ℝ) (B : Finset α) (a b : B) :
-    blockOrderEquiv w B a < blockOrderEquiv w B b ↔ blockKey w a.val < blockKey w b.val := by
-  constructor
-  · intro h
-    by_contra hge
-    rcases eq_or_lt_of_le (not_lt.mp hge) with heq | hgt
-    · have heq' : a = b := Subtype.ext (blockKey_injective w heq.symm)
-      subst heq'
-      exact lt_irrefl _ h
-    · have hcard := Finset.card_lt_card (blockKeyFilter_ssubset w B hgt)
-      rw [← blockOrderEquiv_val w B b, ← blockOrderEquiv_val w B a] at hcard
-      change (blockOrderEquiv w B a).val < (blockOrderEquiv w B b).val at h
-      omega
-  · intro h
-    rw [Fin.lt_def, blockOrderEquiv_val, blockOrderEquiv_val]
-    exact Finset.card_lt_card (blockKeyFilter_ssubset w B h)
+    blockOrderEquiv w B a < blockOrderEquiv w B b ↔ blockKey w a.val < blockKey w b.val :=
+  ((B.image (blockKey w)).orderIsoOfFin
+    (Finset.card_image_of_injective B (blockKey_injective w))).symm.lt_iff_lt
 
 omit [LinearOrder α] in
 private theorem perm_ofSubtype_preserves_block (part : α → ι) (i : ι)
@@ -631,9 +464,7 @@ private theorem perm_ofSubtype_preserves_block (part : α → ι) (i : ι)
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, ha⟩
     rw [Equiv.Perm.ofSubtype_apply_of_mem τ hm]
     exact ⟨fun _ => ha, fun _ => (Finset.mem_filter.mp (τ ⟨a, hm⟩).property).2⟩
-  · have hm : a ∉ Finset.univ.filter fun x => part x = i := by
-      simpa using ha
-    rw [Equiv.Perm.ofSubtype_apply_of_not_mem τ hm]
+  · rw [Equiv.Perm.ofSubtype_apply_of_not_mem τ (by simpa using ha)]
 
 omit [LinearOrder α] in
 private theorem blockArrivalList_comp_ofSubtype (part : α → ι) (σ : Fin (Fintype.card α) ≃ α)
@@ -641,15 +472,10 @@ private theorem blockArrivalList_comp_ofSubtype (part : α → ι) (σ : Fin (Fi
     blockArrivalList part (σ.trans (Equiv.Perm.ofSubtype τ)) i =
       (blockArrivalList part σ i).map (Equiv.Perm.ofSubtype τ) := by
   unfold blockArrivalList
-  have hcomp : (List.finRange (Fintype.card α)).map (⇑(σ.trans (Equiv.Perm.ofSubtype τ))) =
-      ((List.finRange (Fintype.card α)).map σ).map (Equiv.Perm.ofSubtype τ) := by
-    simp [List.map_map, Function.comp_def]
-  rw [hcomp, List.filter_map]
-  have hpred : (fun a => decide (part a = i)) ∘ (Equiv.Perm.ofSubtype τ) =
-      fun a => decide (part a = i) := by
-    funext a
-    simp [Function.comp_apply, perm_ofSubtype_preserves_block]
-  rw [hpred]
+  rw [show (List.finRange (Fintype.card α)).map (⇑(σ.trans (Equiv.Perm.ofSubtype τ))) =
+      ((List.finRange (Fintype.card α)).map σ).map (Equiv.Perm.ofSubtype τ) by
+        simp [List.map_map, Function.comp_def], List.filter_map]
+  congr 2; funext a; simp [Function.comp_apply, perm_ofSubtype_preserves_block]
 
 private noncomputable def blockArrivalEquiv (part : α → ι) (σ : Fin (Fintype.card α) ≃ α)
     (i : ι) :
@@ -659,15 +485,9 @@ private noncomputable def blockArrivalEquiv (part : α → ι) (σ : Fin (Fintyp
   let f : Fin (partitionBlockSize part i) → {a : α // a ∈ Finset.univ.filter fun x => part x = i} :=
     fun k => ⟨seq[k.val]'(by rw [hlen]; exact k.isLt), Finset.mem_filter.mpr ⟨Finset.mem_univ _,
       (mem_blockArrivalList_iff part σ i _).mp (List.getElem_mem _)⟩⟩
-  have hbij : Function.Bijective f := by
-    have hinj : Function.Injective f := by
-      intro k₁ k₂ h
-      have hget : seq[k₁.val]'(by rw [hlen]; exact k₁.isLt) =
-          seq[k₂.val]'(by rw [hlen]; exact k₂.isLt) := congrArg Subtype.val h
-      exact Fin.ext ((blockArrivalList_nodup part σ i).getElem_inj_iff.mp hget)
-    refine (Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, ?_⟩
-    rw [Fintype.card_fin, Fintype.card_coe, partitionBlockSize]
-  Equiv.ofBijective f hbij
+  Equiv.ofBijective f <| (Fintype.bijective_iff_injective_and_card f).mpr
+    ⟨fun _ _ h => Fin.ext ((blockArrivalList_nodup part σ i).getElem_inj_iff.mp
+      (congrArg Subtype.val h)), by rw [Fintype.card_fin, Fintype.card_coe, partitionBlockSize]⟩
 
 private theorem block_prob_max_eq_successProb (part : α → ι) (w : α → ℝ) (i : ι)
     (hi : (Finset.univ.filter fun a : α => part a = i).Nonempty) :
@@ -679,207 +499,83 @@ private theorem block_prob_max_eq_successProb (part : α → ι) (w : α → ℝ
   classical
   intro B xStar
   set m := B.card
-  have hm : 1 ≤ m := hi.card_pos
   let q := blockOrderEquiv w B
-  have htop : ∀ y : B, q y ≤ q xStar := by
-    intro y
-    change (q y).val ≤ (q xStar).val
-    have hxq : (q xStar).val = m - 1 := by simp [xStar, q, m]
-    rw [hxq]
-    exact Nat.le_pred_of_lt (q y).isLt
-  have hunif : uniformOfFintype (Fin (Fintype.card α) ≃ α) =
-      (uniformOfFintype (Fin (Fintype.card α) ≃ α)).bind fun σ =>
-        (uniformOfFintype (Equiv.Perm B)).map fun τ => σ.trans (Equiv.Perm.ofSubtype τ) := by
-    simp_rw [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    refine Eq.symm ?_
-    calc (uniformOfFintype (Equiv.Perm B)).bind (fun τ =>
-          (uniformOfFintype (Fin (Fintype.card α) ≃ α)).bind fun σ =>
-            PMF.pure (σ.trans (Equiv.Perm.ofSubtype τ)))
-        = (uniformOfFintype (Equiv.Perm B)).bind (fun _ =>
-            uniformOfFintype (Fin (Fintype.card α) ≃ α)) := by
-          congr 1 with τ : 1
-          change (uniformOfFintype (Fin (Fintype.card α) ≃ α)).bind
-            (PMF.pure ∘ fun σ : Fin (Fintype.card α) ≃ α => σ.trans (Equiv.Perm.ofSubtype τ)) = _
-          rw [PMF.bind_pure_comp]
-          exact uniformOfFintype_map_equiv
-            (Equiv.equivCongr (Equiv.refl _) (Equiv.Perm.ofSubtype τ))
-      _ = uniformOfFintype (Fin (Fintype.card α) ≃ α) := PMF.bind_const _ _
-  rw [hunif, toOuterMeasure_eq_tsum_mul_indicator, tsum_bind_mul]
-  have hinner : ∀ σ : Fin (Fintype.card α) ≃ α,
-      ∑' a, ((uniformOfFintype (Equiv.Perm B)).map fun τ => σ.trans (Equiv.Perm.ofSubtype τ)) a *
-        ({σ' | xStar.val ∈ partitionSelect part w σ'} : Set _).indicator 1 a =
-        (uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
-          {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π} := by
-    intro σ
-    rw [tsum_map_mul]
-    let pσ : Fin m ≃ B := blockArrivalEquiv part σ i
-    let eτ : Equiv.Perm B ≃ Equiv.Perm (Fin m) :=
-      { toFun := fun τ => pσ.trans (τ.trans q)
-        invFun := fun π => (pσ.symm.trans π).trans q.symm
-        left_inv := fun τ => by ext y; simp
-        right_inv := fun π => by ext k; simp }
-    have hiff : ∀ τ : Equiv.Perm B,
-        xStar.val ∈ partitionSelect part w (σ.trans (Equiv.Perm.ofSubtype τ)) ↔
-          Secretary.Wins (cutoffRule (optimalCutoff m)) (eτ τ) := by
-      intro τ
-      set σ' := σ.trans (Equiv.Perm.ofSubtype τ)
-      set seq' := blockArrivalList part σ' i
-      have hlen' : seq'.length = m := blockArrivalList_length part σ' i
-      have hseq_eq : seq' = (blockArrivalList part σ i).map (Equiv.Perm.ofSubtype τ) :=
-        blockArrivalList_comp_ofSubtype part σ i τ
-      have hget' : ∀ (k : ℕ) (hk : k < m),
-          seq'[k]'(by rw [hlen']; exact hk) = (τ (pσ ⟨k, hk⟩)).val := by
-        intro k hk
-        simp only [seq', hseq_eq, List.getElem_map]
-        have hget0 : (blockArrivalList part σ i)[k]'(by
-            rw [blockArrivalList_length part σ i]; exact hk) = (pσ ⟨k, hk⟩).val := rfl
-        rw [hget0, Equiv.Perm.ofSubtype_apply_of_mem τ (pσ ⟨k, hk⟩).property]
-      have hranks_eq : (List.ofFn fun k : Fin seq'.length =>
-            ((seq'.take k.val).filter fun y =>
-              decide (blockKey w seq'[k.val] < blockKey w y)).length) =
-          Secretary.relRanks (eτ τ) := by
-        rw [Secretary.relRanks, List.ext_getElem_iff]
-        refine ⟨by simp [hlen'], fun k hk₁ hk₂ => ?_⟩
-        simp only [List.length_ofFn, hlen'] at hk₁
-        simp only [List.getElem_ofFn, Secretary.relRank]
-        have hlen_take : (seq'.take k).length = k :=
-          List.length_take_of_le (by rw [hlen']; exact hk₁.le)
-        have htake_eq : ((seq'.take k).filter fun y =>
-            decide (blockKey w seq'[k] < blockKey w y)).length =
-            (Finset.univ.filter fun j : Fin m => j < ⟨k, hk₁⟩ ∧ eτ τ ⟨k, hk₁⟩ < eτ τ j).card := by
-          have hbij : (Finset.univ.filter fun j : Fin k =>
-              blockKey w seq'[k] < blockKey w (seq'.take k)[j.val]).card =
-              (Finset.univ.filter fun j : Fin m =>
-                j < ⟨k, hk₁⟩ ∧ eτ τ ⟨k, hk₁⟩ < eτ τ j).card := by
-            refine Finset.card_bij (fun j _ => ⟨j.val, j.isLt.trans hk₁⟩) ?_ ?_ ?_
-            · intro j hj
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-              refine ⟨j.isLt, ?_⟩
-              have hjlt : j.val < m := j.isLt.trans hk₁
-              rw [List.getElem_take, hget' k hk₁, hget' j.val hjlt] at hj
-              change q (τ (pσ ⟨k, hk₁⟩)) < q (τ (pσ ⟨j.val, hjlt⟩))
-              exact (blockOrderEquiv_lt_iff w B _ _).mpr hj
-            · intro j₁ _ j₂ _ h
-              exact Fin.ext (by simpa using congrArg Fin.val h)
-            · intro j hj
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-              refine ⟨⟨j.val, hj.1⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, Fin.ext rfl⟩
-              rw [List.getElem_take, hget' k hk₁, hget' j.val j.isLt]
-              exact (blockOrderEquiv_lt_iff w B _ _).mp hj.2
-          rw [← hbij]
-          have hfin_filter : ∀ (l : List α) (p : α → Bool),
-              (l.filter p).length =
-                (Finset.univ.filter fun j : Fin l.length => p l[j.val] = true).card := by
-            intro l p
-            induction l with
-            | nil => simp
-            | cons a t ih =>
-              simp only [List.filter_cons]
-              change (if p a = true then a :: t.filter p else t.filter p).length =
-                (Finset.univ.filter fun i_1 : Fin (t.length + 1) =>
-                  p (a :: t)[i_1.val] = true).card
-              rw [Finset.card_filter, Fin.sum_univ_succ]
-              rw [Finset.card_filter] at ih
-              cases hpa : p a with
-              | false =>
-                simp only [hpa, Bool.false_eq_true, ↓reduceIte, Fin.val_zero,
-                  List.getElem_cons_zero, Fin.val_succ, List.getElem_cons_succ, ih, zero_add]
-              | true =>
-                simp only [hpa, ↓reduceIte, List.length_cons, Fin.val_zero,
-                  List.getElem_cons_zero, Fin.val_succ, List.getElem_cons_succ, ih]
-                ring
-          rw [hfin_filter]
-          refine Finset.card_bij (fun j hj => Fin.cast hlen_take j) ?_ ?_ ?_
-          · intro j hj; simpa using hj
-          · intro j₁ _ j₂ _ h; exact Fin.ext (by simpa using congrArg Fin.val h)
-          · intro j hj
-            refine ⟨Fin.cast hlen_take.symm j, ?_, by ext; simp⟩
-            simpa using hj
-        rw [← htake_eq]
-      have hxStar_part : part xStar.val = i := (Finset.mem_filter.mp xStar.property).2
-      have hxStar_seq : xStar.val ∈ partitionSelect part w σ' ↔
-          ∃ k : Fin seq'.length, seq'[k.val] = xStar.val ∧
-            stopIndex (cutoffRule (optimalCutoff seq'.length)) []
-              (List.ofFn fun k : Fin seq'.length =>
-                ((seq'.take k.val).filter fun y =>
-                  decide (blockKey w seq'[k.val] < blockKey w y)).length) = some k.val := by
-        have hpart : ∀ seq, blockArrivalList part σ' (part xStar.val) = seq →
-            (xStar.val ∈ partitionSelect part w σ' ↔
-              ∃ k : Fin seq.length, seq[k.val] = xStar.val ∧
-                stopIndex (cutoffRule (optimalCutoff seq.length)) []
-                  (List.ofFn fun k : Fin seq.length =>
-                    ((seq.take k.val).filter fun y =>
-                      decide (blockKey w seq[k.val] < blockKey w y)).length) =
-                  some k.val) := by
-          intro seq hseq
-          subst hseq
-          simp [partitionSelect]
-        exact hpart seq' (by rw [hxStar_part])
-      have hlen_cut : optimalCutoff seq'.length = optimalCutoff m := by rw [hlen']
-      rw [hranks_eq, hlen_cut] at hxStar_seq
-      have hxStar_mem_iff : xStar.val ∈ partitionSelect part w σ' ↔
-          ∃ k : Fin m, seq'[k.val]'(by rw [hlen']; exact k.isLt) = xStar.val ∧
-            stopIndex (cutoffRule (optimalCutoff m)) [] (Secretary.relRanks (eτ τ)) =
-              some k.val := by
-        rw [hxStar_seq]
-        exact ⟨fun ⟨k, hk1, hk2⟩ => ⟨⟨k.val, hlen' ▸ k.isLt⟩, hk1, hk2⟩,
-          fun ⟨k, hk1, hk2⟩ => ⟨⟨k.val, by rw [hlen']; exact k.isLt⟩, hk1, hk2⟩⟩
-      rw [hxStar_mem_iff, Secretary.Wins]
-      constructor
-      · rintro ⟨k, hkq, hstop⟩
-        refine ⟨k, hstop, ?_⟩
-        intro j
-        have hxk : τ (pσ k) = xStar := by
-          apply Subtype.ext
-          have hkget : seq'[k.val]'(by rw [hlen']; exact k.isLt) = (τ (pσ ⟨k.val, k.isLt⟩)).val :=
-            hget' k.val k.isLt
-          rw [hkq] at hkget
-          exact hkget.symm
-        change q (τ (pσ j)) ≤ q (τ (pσ k))
-        rw [hxk]
-        exact htop _
-      · rintro ⟨k, hstop, hmax⟩
-        refine ⟨k, ?_, hstop⟩
-        rw [hget' k.val k.isLt]
-        have hmax' := hmax ((eτ τ).symm (q xStar))
-        simp only [Equiv.apply_symm_apply] at hmax'
-        have hxk : eτ τ k = q xStar := le_antisymm (htop _) hmax'
-        exact congrArg Subtype.val (q.injective hxk)
-    calc ∑' τ : Equiv.Perm B, uniformOfFintype (Equiv.Perm B) τ *
-          ({σ' | xStar.val ∈ partitionSelect part w σ'} : Set _).indicator 1
-            (σ.trans (Equiv.Perm.ofSubtype τ))
-        = ∑' τ : Equiv.Perm B, uniformOfFintype (Equiv.Perm B) τ *
-            ({π | Secretary.Wins (cutoffRule (optimalCutoff m)) π} : Set _).indicator 1 (eτ τ) := by
-          refine tsum_congr fun τ => ?_
-          simp only [Set.indicator_apply, Set.mem_ofPred_eq, Pi.one_apply, hiff τ]
-      _ = ∑' π : Equiv.Perm (Fin m), uniformOfFintype (Equiv.Perm (Fin m)) π *
-            ({π | Secretary.Wins (cutoffRule (optimalCutoff m)) π} : Set _).indicator 1 π := by
-          rw [← uniformOfFintype_map_equiv eτ, tsum_map_mul]
-      _ = (uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
-            {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π} := by
-          rw [toOuterMeasure_eq_tsum_mul_indicator]
-  have hsum : ∑' σ : Fin (Fintype.card α) ≃ α,
-      uniformOfFintype (Fin (Fintype.card α) ≃ α) σ *
-        ((uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
-          {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π}) =
-      (uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
-        {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π} := by
-    exact tsum_mul_const _ _
-  have hrew2 :
-      (∑' σ : Fin (Fintype.card α) ≃ α,
-        (uniformOfFintype (Fin (Fintype.card α) ≃ α)) σ *
-          ∑' b : Fin (Fintype.card α) ≃ α,
-            (PMF.map (fun τ => σ.trans (Equiv.Perm.ofSubtype τ))
-              (uniformOfFintype (Equiv.Perm ↥B))) b *
-              ({σ' | xStar.val ∈ partitionSelect part w σ'} : Set _).indicator 1 b) =
-        ∑' σ : Fin (Fintype.card α) ≃ α,
-          uniformOfFintype (Fin (Fintype.card α) ≃ α) σ *
-            ((uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
-              {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π}) :=
-    tsum_congr fun σ => congrArg ((uniformOfFintype (Fin (Fintype.card α) ≃ α)) σ * ·) (hinner σ)
-  rw [hrew2, hsum]
-  rfl
+  have htop (y : B) : q y ≤ q xStar := by
+    simpa [xStar, q, m, Fin.le_def] using Nat.le_pred_of_lt (q y).isLt
+  let act : (Fin (Fintype.card α) ≃ α) × Equiv.Perm B ≃
+      (Fin (Fintype.card α) ≃ α) × Equiv.Perm B :=
+    { toFun := fun p => (p.1.trans (Equiv.Perm.ofSubtype p.2), p.2)
+      invFun := fun p => (p.1.trans (Equiv.Perm.ofSubtype p.2⁻¹), p.2)
+      left_inv := fun ⟨σ, τ⟩ => Prod.ext (by ext x; simp [map_inv]) rfl
+      right_inv := fun ⟨σ, τ⟩ => Prod.ext (by ext x; simp [map_inv]) rfl }
+  congr 1
+  rw [← uniformOfFintype_bind_map_fst_equiv act, PMF.toOuterMeasure_bind_apply]
+  refine (tsum_congr fun σ =>
+    congrArg ((uniformOfFintype (Fin (Fintype.card α) ≃ α)) σ * ·) ?_).trans
+    (tsum_mul_const _ _)
+  let pσ : Fin m ≃ B := blockArrivalEquiv part σ i
+  let eτ : Equiv.Perm B ≃ Equiv.Perm (Fin m) :=
+    { toFun := fun τ => pσ.trans (τ.trans q)
+      invFun := fun π => (pσ.symm.trans π).trans q.symm
+      left_inv := fun τ => by ext y; simp
+      right_inv := fun π => by ext k; simp }
+  rw [← uniformOfFintype_map_equiv eτ, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
+  congr 1
+  ext τ
+  simp only [Set.mem_preimage, Set.mem_ofPred_eq, act, Equiv.coe_fn_mk]
+  set σ' := σ.trans (Equiv.Perm.ofSubtype τ)
+  set seq' := blockArrivalList part σ' i
+  have hlen' : seq'.length = m := blockArrivalList_length part σ' i
+  have hseq_eq : seq' = (blockArrivalList part σ i).map (Equiv.Perm.ofSubtype τ) :=
+    blockArrivalList_comp_ofSubtype part σ i τ
+  have hseq_map : seq' = (List.finRange m).map fun j => (τ (pσ j)).val := by
+    refine List.ext_getElem (by simp [hlen']) fun k hk₁ hk₂ => ?_
+    simp only [List.length_map, List.length_finRange] at hk₂
+    simp only [hseq_eq, List.getElem_map, List.getElem_finRange, Fin.cast_mk]
+    have hget0 : (blockArrivalList part σ i)[k]'(by
+        rw [blockArrivalList_length part σ i]; exact hk₂) = (pσ ⟨k, hk₂⟩).val := rfl
+    rw [hget0, Equiv.Perm.ofSubtype_apply_of_mem τ (pσ ⟨k, hk₂⟩).property]
+  have hranks_eq : (List.ofFn fun k : Fin seq'.length =>
+        ((seq'.take k.val).filter fun y =>
+          decide (blockKey w seq'[k.val] < blockKey w y)).length) =
+      Secretary.relRanks (eτ τ) := by
+    rw [Secretary.relRanks, List.ext_getElem_iff]
+    refine ⟨by simp [hlen'], fun k hk₁ _ => ?_⟩
+    simp only [List.length_ofFn, hlen'] at hk₁
+    simp only [List.getElem_ofFn, Secretary.relRank]
+    have htake : ((seq'.take k).filter fun y =>
+        decide (blockKey w seq'[k] < blockKey w y)) =
+        (((List.finRange m).take k).filter fun j : Fin m =>
+          decide (eτ τ ⟨k, hk₁⟩ < eτ τ j)).map fun j => (τ (pσ j)).val := by
+      simp only [hseq_map, ← List.map_take, List.filter_map, List.getElem_map,
+        List.getElem_finRange, Fin.cast_mk]
+      congr 1
+      refine List.filter_congr fun j _ => ?_
+      simp only [Function.comp_apply, decide_eq_decide]
+      exact (blockOrderEquiv_lt_iff w B (τ (pσ ⟨k, hk₁⟩)) (τ (pσ j))).symm
+    rw [htake, List.length_map,
+      ← List.toFinset_card_of_nodup (((List.nodup_finRange m).take).filter _)]
+    congr 1; ext j
+    simp only [List.mem_toFinset, List.mem_filter, Finset.mem_filter, Finset.mem_univ, true_and,
+      decide_eq_true_eq, List.mem_take_iff_getElem, List.length_finRange, List.getElem_finRange]
+    refine and_congr_left fun _ => ⟨?_, fun hj => ⟨j.val, by simp [Fin.lt_def.mp hj, j.isLt],
+      Fin.ext rfl⟩⟩
+    rintro ⟨r, hr, rfl⟩
+    exact (Nat.lt_min.mp hr).1
+  have hget (k : Fin m) : seq'[k.val]'(by rw [hlen']; exact k.isLt) = (τ (pσ k)).val := by
+    simp [hseq_map]
+  rw [mem_partitionSelect_iff part w σ' (Finset.mem_filter.mp xStar.property).2]
+  dsimp only
+  rw [hranks_eq, show optimalCutoff seq'.length = optimalCutoff m by rw [hlen'], Secretary.Wins]
+  refine ⟨fun ⟨k, hk1, hk2⟩ => ⟨⟨k.val, hlen' ▸ k.isLt⟩, hk2, fun j => ?_⟩,
+    fun ⟨k, hk1, hk2⟩ => ⟨⟨k.val, by rw [hlen']; exact k.isLt⟩, ?_, hk1⟩⟩
+  · have hxk : τ (pσ ⟨k.val, hlen' ▸ k.isLt⟩) = xStar :=
+      Subtype.ext ((hget ⟨k.val, hlen' ▸ k.isLt⟩).symm.trans hk1)
+    change q (τ (pσ j)) ≤ q (τ (pσ ⟨k.val, hlen' ▸ k.isLt⟩))
+    rw [hxk]; exact htop _
+  · have hmax : q xStar ≤ q (τ (pσ k)) := by simpa [eτ] using hk2 ((eτ τ).symm (q xStar))
+    have hxk : τ (pσ k) = xStar := q.injective (le_antisymm (htop _) hmax)
+    exact (hget k).trans (congrArg Subtype.val hxk)
 
 omit [DecidableEq α] in
 private noncomputable def blockMaxElem (part : α → ι) (w : α → ℝ) (i : ι)
@@ -893,17 +589,13 @@ private theorem mem_block_le_blockMaxElem (part : α → ι) (w : α → ℝ) (i
     (ha : a ∈ Finset.univ.filter fun x : α => part x = i) :
     w a ≤ w (blockMaxElem part w i hi) := by
   let B := Finset.univ.filter fun x : α => part x = i
-  let q := blockOrderEquiv w B
-  let xStar : B := q.symm ⟨B.card - 1, Nat.sub_lt hi.card_pos one_pos⟩
-  change w a ≤ w xStar.val
+  let xStar : B := (blockOrderEquiv w B).symm ⟨B.card - 1, Nat.sub_lt hi.card_pos one_pos⟩
   by_contra hlt
   push Not at hlt
-  have hkey : blockKey w xStar.val < blockKey w a :=
-    (Prod.Lex.toLex_lt_toLex).mpr (Or.inl hlt)
-  have hq : q xStar < q ⟨a, ha⟩ := (blockOrderEquiv_lt_iff w B xStar ⟨a, ha⟩).mpr hkey
-  have hx : (q xStar).val = B.card - 1 := by simp [xStar, q]
-  change (q xStar).val < (q ⟨a, ha⟩).val at hq
-  have ha_lt : (q ⟨a, ha⟩).val < B.card := (q ⟨a, ha⟩).isLt
+  have hq := (blockOrderEquiv_lt_iff w B xStar ⟨a, ha⟩).mpr (Prod.Lex.toLex_lt_toLex.mpr (.inl hlt))
+  have hx : (blockOrderEquiv w B xStar).val = B.card - 1 := by simp [xStar]
+  have ha_lt := (blockOrderEquiv w B ⟨a, ha⟩).isLt
+  change (blockOrderEquiv w B xStar).val < (blockOrderEquiv w B ⟨a, ha⟩).val at hq
   omega
 
 /-- **Partition matroid secretary theorem** ([BabaioffImmorlicaKleinberg2007], Section 6, p. 9):
@@ -915,86 +607,58 @@ theorem exp_neg_one_mul_sum_le_expectedPartitionSecretary (part : α → ι) (w 
     (hI : (unitPartitionMatroid part).Indep (I : Set α)) :
     Real.exp (-1) * ∑ x ∈ I, w x ≤ expectedPartitionSecretary part w := by
   classical
-  rcases isEmpty_or_nonempty α with hα | hα
-  · have hI_eq : I = ∅ := Finset.eq_empty_of_forall_notMem fun x => (hα.false x).elim
-    simp only [hI_eq, Finset.sum_empty, mul_zero]
-    unfold expectedPartitionSecretary
-    exact Finset.sum_nonneg fun σ _ =>
-      mul_nonneg ENNReal.toReal_nonneg (Finset.sum_nonneg fun x _ => hw x)
   have hinj : Set.InjOn part (I : Set α) := unitPartitionMatroid_indep_iff.mp hI
-  let J : Finset ι := I.image part
   let B : ι → Finset α := fun i => Finset.univ.filter fun a : α => part a = i
-  let blkW : ι → ℝ := fun i => if h : (B i).Nonempty then w (blockMaxElem part w i h) else 0
-  have hI_bound : ∑ x ∈ I, w x ≤ ∑ i ∈ J, blkW i := by
-    dsimp only [J]
-    rw [Finset.sum_image hinj]
-    refine Finset.sum_le_sum fun x _ => ?_
-    have hxB : x ∈ B (part x) := Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩
-    simp only [blkW, show (B (part x)).Nonempty from ⟨x, hxB⟩, ↓reduceDIte]
-    exact mem_block_le_blockMaxElem part w (part x) ⟨x, hxB⟩ hxB
   let μ := uniformOfFintype (Fin (Fintype.card α) ≃ α)
-  have hstep : ∀ i ∈ J, Real.exp (-1) * blkW i ≤
+  have hstep : ∀ x ∈ I, Real.exp (-1) * w x ≤
       ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
-        ∑ x ∈ partitionSelect part w σ ∩ B i, w x := by
-    intro i _
-    dsimp only [blkW]
-    by_cases hne : (B i).Nonempty
-    · simp only [hne, ↓reduceDIte]
-      set xStar := blockMaxElem part w i hne
-      have hxStar_mem : xStar ∈ B i := Subtype.prop _
-      calc Real.exp (-1) * w xStar
-          ≤ (μ.toOuterMeasure {σ | xStar ∈ partitionSelect part w σ}).toReal * w xStar := by
-            refine mul_le_mul_of_nonneg_right ((exp_neg_one_le_successProb_optimalCutoff
-              hne.card_pos).trans_eq (block_prob_max_eq_successProb part w i hne).symm) (hw xStar)
-        _ = ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
-              (if xStar ∈ partitionSelect part w σ then w xStar else 0) := by
-            rw [toOuterMeasure_toReal_eq_sum_ite, Finset.sum_mul]
-            exact Finset.sum_congr rfl fun σ _ => by
-              simp only [Set.mem_ofPred_eq]; split_ifs <;> ring
-        _ ≤ ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
-              ∑ x ∈ partitionSelect part w σ ∩ B i, w x := by
-            refine Finset.sum_le_sum fun σ _ =>
-              mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-            split_ifs with hs
-            · exact Finset.single_le_sum (fun x _ => hw x) (Finset.mem_inter.mpr ⟨hs, hxStar_mem⟩)
-            · exact Finset.sum_nonneg fun x _ => hw x
-    · simp only [hne, ↓reduceDIte, mul_zero]
-      exact Finset.sum_nonneg fun σ _ =>
-        mul_nonneg ENNReal.toReal_nonneg (Finset.sum_nonneg fun x _ => hw x)
-  have hsum_blk : Real.exp (-1) * ∑ x ∈ I, w x ≤
-      ∑ i ∈ J, ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
-        ∑ x ∈ partitionSelect part w σ ∩ B i, w x := by
-    calc Real.exp (-1) * ∑ x ∈ I, w x
-        ≤ Real.exp (-1) * ∑ i ∈ J, blkW i :=
-          mul_le_mul_of_nonneg_left hI_bound (Real.exp_pos (-1)).le
-      _ = ∑ i ∈ J, Real.exp (-1) * blkW i := Finset.mul_sum _ _ _
-      _ ≤ _ := Finset.sum_le_sum hstep
-  refine hsum_blk.trans ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_le_sum fun σ _ => ?_
-  rw [← Finset.mul_sum]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  have hdisj : (J : Set ι).PairwiseDisjoint fun i => partitionSelect part w σ ∩ B i := by
-    intro i₁ _ i₂ _ hne
-    refine Finset.disjoint_left.mpr fun x h₁ h₂ => hne ?_
-    have hm₁ := (Finset.mem_filter.mp (Finset.mem_inter.mp h₁).2).2
-    have hm₂ := (Finset.mem_filter.mp (Finset.mem_inter.mp h₂).2).2
-    exact hm₁.symm.trans hm₂
-  rw [← Finset.sum_biUnion hdisj]
-  refine Finset.sum_le_sum_of_subset_of_nonneg ?_ (fun x _ _ => hw x)
-  intro x hx
-  obtain ⟨i, _, hx'⟩ := Finset.mem_biUnion.mp hx
-  exact (Finset.mem_inter.mp hx').1
+        ∑ y ∈ partitionSelect part w σ ∩ B (part x), w y := by
+    intro x _
+    have hxB : x ∈ B (part x) := Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩
+    set xStar := blockMaxElem part w (part x) ⟨x, hxB⟩
+    have hxStar_mem : xStar ∈ B (part x) := Subtype.prop _
+    calc Real.exp (-1) * w x
+        ≤ Real.exp (-1) * w xStar :=
+          mul_le_mul_of_nonneg_left (mem_block_le_blockMaxElem part w (part x) ⟨x, hxB⟩ hxB)
+            (Real.exp_pos (-1)).le
+      _ ≤ (μ.toOuterMeasure {σ | xStar ∈ partitionSelect part w σ}).toReal * w xStar :=
+          mul_le_mul_of_nonneg_right ((exp_neg_one_le_successProb_optimalCutoff
+            (Finset.Nonempty.card_pos ⟨x, hxB⟩)).trans_eq
+            (block_prob_max_eq_successProb part w (part x) ⟨x, hxB⟩).symm) (hw xStar)
+      _ = ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
+            (if xStar ∈ partitionSelect part w σ then w xStar else 0) := by
+          rw [toOuterMeasure_toReal_eq_sum_ite, Finset.sum_mul]
+          exact Finset.sum_congr rfl fun σ _ => by simp only [Set.mem_ofPred_eq]; split_ifs <;> ring
+      _ ≤ ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
+            ∑ y ∈ partitionSelect part w σ ∩ B (part x), w y := by
+          refine Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+          split_ifs with hs
+          · exact Finset.single_le_sum (fun y _ => hw y) (Finset.mem_inter.mpr ⟨hs, hxStar_mem⟩)
+          · exact Finset.sum_nonneg fun y _ => hw y
+  calc Real.exp (-1) * ∑ x ∈ I, w x
+      = ∑ x ∈ I, Real.exp (-1) * w x := Finset.mul_sum _ _ _
+    _ ≤ ∑ x ∈ I, ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
+          ∑ y ∈ partitionSelect part w σ ∩ B (part x), w y := Finset.sum_le_sum hstep
+    _ = ∑ σ : Fin (Fintype.card α) ≃ α, (μ σ).toReal *
+          ∑ x ∈ I, ∑ y ∈ partitionSelect part w σ ∩ B (part x), w y := by
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm
+    _ ≤ expectedPartitionSecretary part w := by
+        refine Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+        have hdisj : (I : Set α).PairwiseDisjoint fun x =>
+            partitionSelect part w σ ∩ B (part x) := fun x₁ hx₁ x₂ hx₂ hne =>
+          Finset.disjoint_left.mpr fun y h₁ h₂ => hne <| hinj hx₁ hx₂ <|
+            (Finset.mem_filter.mp (Finset.mem_inter.mp h₁).2).2.symm.trans
+              (Finset.mem_filter.mp (Finset.mem_inter.mp h₂).2).2
+        rw [← Finset.sum_biUnion hdisj]
+        exact Finset.sum_le_sum_of_subset_of_nonneg
+          (Finset.biUnion_subset.mpr fun _ _ => Finset.inter_subset_left) fun y _ _ => hw y
 
 end PartitionMatroid
 
 /-! ### General matroids: `O(log k)` Threshold Price algorithm -/
 
 section ThresholdPrice
-
-local instance instNonemptyEquivThreshold (α : Type*) [Fintype α] :
-    Nonempty (Fin (Fintype.card α) ≃ α) :=
-  ⟨(Fintype.equivFin α).symm⟩
 
 /-- Maximum weight of a sample `S`, or `0` when empty. -/
 @[expose] def sampleMax {α : Type*} (w : α → ℝ) (S : Finset α) : ℝ :=
@@ -1023,105 +687,61 @@ theorem exists_mem_sampleMax {α : Type*} {w : α → ℝ} {S : Finset α} (hS :
 
 private theorem card_indep_le_eRank_toNat {α : Type*} [Finite α] (M : Matroid α) {I : Finset α}
     (hI : M.Indep (I : Set α)) : I.card ≤ M.eRank.toNat := by
-  let _instFintype : Fintype α := Fintype.ofFinite α
-  have hrank : M.eRank ≤ (Fintype.card α : ℕ∞) := by
-    calc M.eRank = M.eRk M.E := M.eRank_def
-      _ ≤ M.E.encard := M.eRk_le_encard _
-      _ ≤ Set.univ.encard := Set.encard_mono (Set.subset_univ _)
-      _ = (Fintype.card α : ℕ∞) := by rw [Set.encard_univ, ENat.card_eq_coe_fintype_card]
-  have htop : M.eRank ≠ ⊤ := ne_top_of_le_ne_top (ENat.natCast_ne_top _) hrank
+  have : M.Finite := ⟨Set.toFinite _⟩
   have hc : (I.card : ℕ∞) ≤ M.eRank := by
-    calc (I.card : ℕ∞) = (I : Set α).encard := (Set.encard_coe_eq_coe_finsetCard I).symm
-      _ = M.eRk (I : Set α) := hI.eRk_eq_encard.symm
-      _ ≤ M.eRank := M.eRk_le_eRank _
-  exact_mod_cast (ENat.natCast_toNat htop ▸ hc)
+    simpa [hI.eRk_eq_encard] using M.eRk_le_eRank (I : Set α)
+  exact_mod_cast (ENat.natCast_toNat (M.eRank_ne_top_iff.mpr inferInstance) ▸ hc)
 
-private def layerGap (v : ℕ → ℝ) (q : ℕ) (i : Fin q) : ℝ :=
-  v i.val - if i.val + 1 < q then v (i.val + 1) else 0
+private def layerGap {q : ℕ} (v : Fin q → ℝ) (i : Fin q) : ℝ :=
+  v i - if h : i.val + 1 < q then v ⟨i.val + 1, h⟩ else 0
 
-private theorem sum_layerGap_ge {v : ℕ → ℝ} {q : ℕ} (j : Fin q) :
-    ∑ i : Fin q, (if j ≤ i then layerGap v q i else 0) = v j.val := by
-  have hfilter : ∑ i : Fin q, (if j ≤ i then layerGap v q i else 0) =
-      ∑ k ∈ Finset.Ico j.val q, (v k - if k + 1 < q then v (k + 1) else 0) := by
-    rw [← Finset.sum_filter]
-    refine Finset.sum_bij (fun i _ => i.val) ?_ ?_ ?_ ?_
-    · intro i hi
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def] at hi
-      exact Finset.mem_Ico.mpr ⟨hi, i.isLt⟩
-    · intro a _ b _ h
-      exact Fin.ext h
-    · intro k hk
-      obtain ⟨hjk, hkq⟩ := Finset.mem_Ico.mp hk
-      exact ⟨⟨k, hkq⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hjk⟩, rfl⟩
-    · intro i _
-      rfl
-  rw [hfilter]
-  let f : ℕ → ℝ := fun k => if k < q then v k else 0
-  have hcongr : ∑ k ∈ Finset.Ico j.val q, (v k - if k + 1 < q then v (k + 1) else 0) =
-      ∑ k ∈ Finset.Ico j.val q, (f k - f (k + 1)) := by
-    refine Finset.sum_congr rfl fun k hk => ?_
-    have hkq : k < q := (Finset.mem_Ico.mp hk).2
-    simp [f, hkq]
-  rw [hcongr]
-  simpa only [neg_sub_neg, f, j.isLt, ↓reduceIte, lt_irrefl, neg_zero, zero_sub, neg_neg] using
-    (Finset.sum_Ico_sub (fun k => -f k) j.isLt.le)
+private theorem sum_layerGap_ge {q : ℕ} {v : Fin q → ℝ} (j : Fin q) :
+    ∑ i : Fin q, (if j ≤ i then layerGap v i else 0) = v j := by
+  let f : ℕ → ℝ := fun k => if h : k < q then v ⟨k, h⟩ else 0
+  have hgap (i : Fin q) : layerGap v i = f i.val - f (i.val + 1) := by
+    simp [layerGap, f, i.isLt]
+  simp_rw [hgap]
+  rw [show (∑ i : Fin q, if j ≤ i then f i.val - f (i.val + 1) else 0) =
+      ∑ k ∈ Finset.range q, if j.val ≤ k then f k - f (k + 1) else 0 from
+    Fin.sum_univ_eq_sum_range (fun k => if j.val ≤ k then f k - f (k + 1) else 0) q,
+    ← Finset.sum_filter,
+    show (Finset.range q).filter (j.val ≤ ·) = Finset.Ico j.val q by
+      ext k; simp [Finset.mem_Ico, and_comm]]
+  simpa only [neg_sub_neg, f, j.isLt, ↓reduceDIte, lt_irrefl, neg_zero, zero_sub, neg_neg] using
+    Finset.sum_Ico_sub (fun k => -f k) j.isLt.le
 
-private theorem sum_layerGap_mul_succ {v : ℕ → ℝ} {q : ℕ} :
-    ∑ i : Fin q, layerGap v q i * ((i.val + 1 : ℕ) : ℝ) = ∑ j : Fin q, v j.val := by
-  have hcard : ∀ i : Fin q, ((i.val + 1 : ℕ) : ℝ) = ∑ j : Fin q, if j ≤ i then (1 : ℝ) else 0 := by
-    intro i
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]
-    have hset : (Finset.univ.filter fun j : Fin q => j ≤ i) = Finset.Iic i := by
-      ext j
-      simp
-    rw [hset, Fin.card_Iic]
-  simp_rw [hcard, Finset.mul_sum]
+private theorem sum_layerGap_mul_succ {q : ℕ} {v : Fin q → ℝ} :
+    ∑ i : Fin q, layerGap v i * ((i.val + 1 : ℕ) : ℝ) = ∑ j : Fin q, v j := by
+  have hcard (i : Fin q) : ((i.val + 1 : ℕ) : ℝ) = ∑ j : Fin q, if j ≤ i then (1 : ℝ) else 0 := by
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one,
+      show (Finset.univ.filter fun j : Fin q => j ≤ i) = Finset.Iic i by ext j; simp,
+      Fin.card_Iic]
+  simp_rw [hcard, Finset.mul_sum, mul_ite, mul_one, mul_zero]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  calc ∑ i : Fin q, layerGap v q i * (if j ≤ i then (1 : ℝ) else 0)
-      = ∑ i : Fin q, (if j ≤ i then layerGap v q i else 0) :=
-        Finset.sum_congr rfl fun i _ => by split_ifs <;> ring
-    _ = v j.val := sum_layerGap_ge j
+  exact Finset.sum_congr rfl fun j _ => sum_layerGap_ge j
 
 open scoped Classical in
-private theorem sum_layerGap_mul_countHalf {α : Type*} (w : α → ℝ) {v : ℕ → ℝ} {q : ℕ}
-    (hv_anti : ∀ ⦃a b : ℕ⦄, a ≤ b → b < q → v b ≤ v a)
-    {S : Finset α} (hS : ∀ y ∈ S, 0 ≤ w y) :
-    ∑ i : Fin q, layerGap v q i *
-        (((S.filter fun y => v i.val / 2 ≤ w y).card : ℕ) : ℝ) ≤
+private theorem sum_layerGap_mul_countHalf {α : Type*} (w : α → ℝ) {q : ℕ} {v : Fin q → ℝ}
+    (hv_anti : Antitone v) {S : Finset α} (hS : ∀ y ∈ S, 0 ≤ w y) :
+    ∑ i : Fin q, layerGap v i *
+        (((S.filter fun y => v i / 2 ≤ w y).card : ℕ) : ℝ) ≤
       2 * ∑ y ∈ S, w y := by
-  have hcard : ∀ i : Fin q, (((S.filter fun y => v i.val / 2 ≤ w y).card : ℕ) : ℝ) =
-      ∑ y ∈ S, if v i.val / 2 ≤ w y then (1 : ℝ) else 0 := by
-    exact fun _ => (Finset.sum_boole _ _).symm
-  simp_rw [hcard, Finset.mul_sum]
+  simp_rw [← Finset.sum_boole (s := S), Finset.mul_sum, mul_ite, mul_one, mul_zero]
   rw [Finset.sum_comm]
   refine Finset.sum_le_sum fun y hy => ?_
-  by_cases hex : ∃ i : Fin q, v i.val / 2 ≤ w y
-  · let F : Finset (Fin q) := Finset.univ.filter fun i : Fin q => v i.val / 2 ≤ w y
+  by_cases hex : ∃ i : Fin q, v i / 2 ≤ w y
+  · let F : Finset (Fin q) := Finset.univ.filter fun i : Fin q => v i / 2 ≤ w y
     have hFne : F.Nonempty := let ⟨i, hi⟩ := hex; ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩⟩
     let i0 := F.min' hFne
-    have hi0_mem : v i0.val / 2 ≤ w y := (Finset.mem_filter.mp (F.min'_mem hFne)).2
-    have hiff : ∀ i : Fin q, v i.val / 2 ≤ w y ↔ i0 ≤ i := fun i =>
+    have hi0_mem : v i0 / 2 ≤ w y := (Finset.mem_filter.mp (F.min'_mem hFne)).2
+    have hiff (i : Fin q) : v i / 2 ≤ w y ↔ i0 ≤ i :=
       ⟨fun hi => Finset.min'_le F i (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩),
-        fun hi => by linarith [hv_anti hi i.isLt]⟩
-    calc ∑ i : Fin q, layerGap v q i * (if v i.val / 2 ≤ w y then (1 : ℝ) else 0)
-        = ∑ i : Fin q, (if i0 ≤ i then layerGap v q i else 0) :=
-          Finset.sum_congr rfl fun i _ => by simp only [hiff i]; split_ifs <;> ring
-      _ = v i0.val := sum_layerGap_ge i0
-      _ ≤ 2 * w y := by linarith
+        fun hi => by linarith [hv_anti hi]⟩
+    simp_rw [hiff]
+    linarith [sum_layerGap_ge (v := v) i0]
   · push Not at hex
     rw [Finset.sum_eq_zero fun i _ => by simp [not_le.mpr (hex i)]]
     linarith [hS y hy]
-
-private theorem list_map_sum_eq_sum_fin {α : Type*} (w : α → ℝ) (xs : List α) :
-    (xs.map w).sum = ∑ t : Fin xs.length, w xs[t.val] := by
-  induction xs with
-  | nil => simp
-  | cons a t ih =>
-    rw [List.map_cons, List.sum_cons, ih]
-    change w a + ∑ k : Fin t.length, w t[k.val] = ∑ k : Fin (t.length + 1), w (a :: t)[k.val]
-    rw [Fin.sum_univ_succ]
-    simp
 
 variable {α : Type*} [Fintype α] [DecidableEq α]
 
@@ -1213,19 +833,14 @@ private theorem inv_mul_sum_le_tpExp (M : Matroid α)
   rw [Finset.mul_sum]
   refine Finset.sum_le_sum fun σ _ => le_of_eq_of_le ?_ (Finset.single_le_sum
     (fun j _ => mul_nonneg (by positivity) (hf σ j)) (Finset.mem_univ j₀))
-  have hj : (uniformOfFintype (Fin (Nat.clog 2 M.eRank.toNat + 1)) j₀).toReal =
-      ((Nat.clog 2 M.eRank.toNat + 1 : ℕ) : ℝ)⁻¹ := by
-    simp only [uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv]
-    norm_cast
-  rw [hj]
+  simp only [uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast]
   ring
 
 private theorem expectedThresholdPrice_nonneg (M : Matroid α)
     [DecidablePred fun S : Finset α => M.Indep (S : Set α)] {w : α → ℝ} (hw : ∀ x, 0 ≤ w x) :
     0 ≤ expectedThresholdPrice M w :=
   Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
-    mul_nonneg (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (Finset.sum_nonneg fun x _ => hw x)
+    mul_nonneg (by positivity) (Finset.sum_nonneg fun x _ => hw x)
 
 theorem expectedThresholdPrice_eq_tsum (M : Matroid α)
     [DecidablePred fun S : Finset α => M.Indep (S : Set α)] (w : α → ℝ) :
@@ -1247,85 +862,23 @@ theorem thresholdPriceRun_subset_post (M : Matroid α)
   have hmem := mem_of_mem_greedySelect hx
   simpa only [List.mem_filter, decide_eq_true_eq] using hmem
 
-private theorem thresholdPriceRun_blocked (M : Matroid α)
+/-- Any independent set of post-sample candidates clearing the sampled threshold has cardinality at
+most the threshold-price output, which matches its `c ≤ w ·` filter once all selected elements have
+weight at least `c`. -/
+private theorem card_le_card_thresholdPriceRun_filter (M : Matroid α)
     [DecidablePred fun S : Finset α => M.Indep (S : Set α)]
     (w : α → ℝ) (σ : Fin (Fintype.card α) ≃ α)
-    (j : Fin (Nat.clog 2 M.eRank.toNat + 1)) {t : α}
-    (ht_post : t ∈ postSampleList σ ((Fintype.card α + 1) / 2))
-    (ht_pos : 0 < w t)
-    (ht_tau : sampleMax w (sampleSet σ ((Fintype.card α + 1) / 2)) / (2 : ℝ) ^ (j : ℕ) ≤ w t)
-    (ht_not : t ∉ thresholdPriceRun M w σ j) :
-    ¬ M.Indep ((insert t (thresholdPriceRun M w σ j) : Finset α) : Set α) := by
-  have hbas := greedySelect_isBasis' (M := M) (indep := fun S => decide (M.Indep (S : Set α)))
-    (fun _ => decide_eq_true_iff)
-    ((postSampleList σ ((Fintype.card α + 1) / 2)).filter fun x =>
-      decide (0 < w x ∧
-        sampleMax w (sampleSet σ ((Fintype.card α + 1) / 2)) / (2 : ℝ) ^ (j : ℕ) ≤ w x))
-  have ht_in : t ∈ ((postSampleList σ ((Fintype.card α + 1) / 2)).filter fun x =>
-      decide (0 < w x ∧
-        sampleMax w (sampleSet σ ((Fintype.card α + 1) / 2)) / (2 : ℝ) ^ (j : ℕ) ≤ w x)) :=
-    List.mem_filter.mpr ⟨ht_post, decide_eq_true ⟨ht_pos, ht_tau⟩⟩
-  intro hins
-  dsimp only [thresholdPriceRun] at ht_not hins
-  rw [Finset.coe_insert] at hins
-  exact hbas.insert_not_indep ⟨ht_in, ht_not⟩ hins
-
-private theorem exists_best_weight_mem_greedyMaxBasis (M : Matroid α)
-    [DecidablePred fun S : Finset α => M.Indep (S : Set α)]
-    (w : α → ℝ) (hnl : ∀ x, M.Indep ({x} : Set α)) (hn : 1 ≤ Fintype.card α) :
-    let BStar := greedyMaxBasis (fun S => decide (M.Indep (S : Set α))) w Finset.univ.toList
-    ∃ x0 ∈ BStar, ∀ y : α, w y ≤ w x0 := by
-  intro BStar
-  let L := Finset.univ.toList.mergeSort (fun a b => decide (w b ≤ w a))
-  have hperm := List.mergeSort_perm Finset.univ.toList (fun a b => decide (w b ≤ w a))
-  have hne : L ≠ [] := by
-    intro h
-    have h0 : (Finset.univ : Finset α).toList.length = 0 := by
-      have hlen : L.length = (Finset.univ : Finset α).toList.length := hperm.length_eq
-      rw [← hlen, h, List.length_nil]
-    rw [Finset.length_toList, Finset.card_univ] at h0
-    omega
-  cases hL : L with
-  | nil => exact absurd hL hne
-  | cons u rest =>
-    have hsorted : L.Pairwise (fun a b => w b ≤ w a) := by
-      simpa [L] using List.pairwise_mergeSort (le := fun a b => decide (w b ≤ w a))
-        (fun a b c h₁ h₂ => decide_eq_true (le_trans (of_decide_eq_true h₂) (of_decide_eq_true h₁)))
-        (fun a b => by rcases le_total (w b) (w a) with h | h <;> simp [h])
-        Finset.univ.toList
-    rw [hL] at hsorted
-    have hu_mem : u ∈ BStar := by
-      change u ∈ greedySelect (fun S => decide (M.Indep (S : Set α))) L
-      rw [hL]
-      unfold greedySelect
-      rw [List.foldl_cons]
-      have hu0 : greedyStep (fun S => decide (M.Indep (S : Set α))) ∅ u = {u} := by
-        dsimp only [greedyStep]
-        have hsing : decide (M.Indep ((insert u (∅ : Finset α) : Finset α) : Set α)) = true :=
-          decide_eq_true (by simpa using hnl u)
-        simp only [hsing, ↓reduceIte]
-        rfl
-      rw [hu0]
-      have hmono : ∀ (l : List α) (acc : Finset α), acc ⊆ l.foldl
-          (greedyStep fun S => decide (M.Indep (S : Set α))) acc := by
-        intro l
-        induction l with
-        | nil => intro acc; exact Finset.Subset.rfl
-        | cons z zs ih =>
-          intro acc
-          simp only [List.foldl_cons]
-          refine Finset.Subset.trans ?_ (ih _)
-          unfold greedyStep
-          split_ifs
-          · exact Finset.subset_insert _ _
-          · exact Finset.Subset.rfl
-      exact hmono rest {u} (Finset.mem_singleton_self u)
-    refine ⟨u, hu_mem, fun y => ?_⟩
-    have hy_mem : y ∈ L := (hperm.mem_iff).mpr (Finset.mem_toList.mpr (Finset.mem_univ y))
-    rw [hL, List.mem_cons] at hy_mem
-    rcases hy_mem with rfl | hy_rest
-    · exact le_rfl
-    · exact (List.pairwise_cons.mp hsorted).1 y hy_rest
+    (j : Fin (Nat.clog 2 M.eRank.toNat + 1)) {T : Finset α} {c : ℝ}
+    (hT_indep : M.Indep (T : Set α))
+    (hT_elig : ∀ t ∈ T, t ∉ sampleSet σ ((Fintype.card α + 1) / 2) ∧ 0 < w t ∧
+      sampleMax w (sampleSet σ ((Fintype.card α + 1) / 2)) / (2 : ℝ) ^ (j : ℕ) ≤ w t)
+    (hfilter : ∀ y ∈ thresholdPriceRun M w σ j, c ≤ w y) :
+    T.card ≤ ((thresholdPriceRun M w σ j).filter fun y => c ≤ w y).card := by
+  rw [Finset.filter_true_of_mem hfilter]
+  refine card_le_greedySelect_card (fun _ => decide_eq_true_iff) _ hT_indep fun t ht => ?_
+  obtain ⟨hpost, hpos, htau⟩ := hT_elig t ht
+  exact List.mem_filter.mpr
+    ⟨(mem_postSampleList_iff_notMem_sampleSet σ _ t).mpr hpost, decide_eq_true ⟨hpos, htau⟩⟩
 
 private theorem le_half_pow_clog_find {v₁ vi : ℝ} (hv₁ : 0 < v₁) {k : ℕ}
     (hlow : v₁ / (2 : ℝ) ^ Nat.clog 2 k ≤ vi) (hupper : vi ≤ v₁) :
@@ -1334,20 +887,14 @@ private theorem le_half_pow_clog_find {v₁ vi : ℝ} (hv₁ : 0 < v₁) {k : �
   classical
   have hex : ∃ j : ℕ, v₁ / (2 : ℝ) ^ j ≤ vi := ⟨Nat.clog 2 k, hlow⟩
   let j0 := Nat.find hex
-  have hj0_spec : v₁ / (2 : ℝ) ^ j0 ≤ vi := Nat.find_spec hex
-  have hj0_le : j0 ≤ Nat.clog 2 k := Nat.find_min' hex hlow
-  refine ⟨⟨j0, Nat.lt_succ_of_le hj0_le⟩, ?_, hj0_spec⟩
+  refine ⟨⟨j0, Nat.lt_succ_of_le (Nat.find_min' hex hlow)⟩, ?_, Nat.find_spec hex⟩
   rcases Nat.eq_zero_or_pos j0 with hj0 | hj0pos
   · simp only [hj0, pow_zero, div_one]
-    have hvi_nonneg : 0 ≤ vi := le_trans (by positivity) hlow
-    linarith
-  · have hlt := Nat.find_min hex (show j0 - 1 < j0 by omega)
-    push Not at hlt
+    linarith [le_trans (by positivity) hlow]
+  · have hlt : vi < v₁ / (2 : ℝ) ^ (j0 - 1) := not_le.mp (Nat.find_min hex (by omega))
     have hpow : (2 : ℝ) ^ j0 = 2 * (2 : ℝ) ^ (j0 - 1) := by
-      have : j0 = j0 - 1 + 1 := by omega
-      conv_lhs => rw [this, pow_succ']
-    rw [hpow]
-    have : v₁ / (2 * (2 : ℝ) ^ (j0 - 1)) = (v₁ / (2 : ℝ) ^ (j0 - 1)) / 2 := by ring
+      conv_lhs => rw [show j0 = j0 - 1 + 1 by omega, pow_succ']
+    rw [hpow, show v₁ / (2 * (2 : ℝ) ^ (j0 - 1)) = (v₁ / (2 : ℝ) ^ (j0 - 1)) / 2 by ring]
     linarith
 
 /-- **Theorem 3.2 (Threshold Price Algorithm)** of [BabaioffImmorlicaKleinberg2007] (Section 3.2,
@@ -1370,226 +917,178 @@ theorem sum_le_mul_expectedThresholdPrice (M : Matroid α)
   set k := M.eRank.toNat
   set d := Nat.clog 2 k
   set indepB : Finset α → Bool := fun S => decide (M.Indep (S : Set α))
-  let BStar := greedyMaxBasis indepB w Finset.univ.toList
-  have hBStar_indep : M.Indep (BStar : Set α) :=
-    (greedyMaxBasis_isBasis' (M := M) (fun _ => decide_eq_true_iff) w Finset.univ.toList).indep
+  have : Std.Total (fun a b : α => w b ≤ w a) := ⟨fun a b => le_total (w b) (w a)⟩
+  have : IsTrans α (fun a b : α => w b ≤ w a) := ⟨fun _ _ _ h₁ h₂ => h₂.trans h₁⟩
+  have : Std.Refl (fun a b : α => w b ≤ w a) := ⟨fun _ => le_rfl⟩
+  let L : List α := Finset.univ.toList.insertionSort (fun a b => w b ≤ w a)
+  have hL_perm : L.Perm Finset.univ.toList := List.perm_insertionSort _ _
+  have hL_nodup : L.Nodup := hL_perm.nodup_iff.mpr Finset.univ.nodup_toList
+  have hL_sorted : L.Pairwise (fun a b => w b ≤ w a) := List.pairwise_insertionSort _ _
+  let BStar := greedySelect indepB L
+  have hBStar_indep : M.Indep (BStar : Set α) := greedySelect_indep (fun _ => decide_eq_true_iff) L
   have hI_le_BStar : ∑ x ∈ I, w x ≤ ∑ x ∈ BStar, w x :=
-    sum_le_greedyMaxBasis_of_indep (M := M) (fun _ => decide_eq_true_iff) w Finset.univ.toList
-      (fun x _ => hw x) hI fun x _ => Finset.mem_toList.mpr (Finset.mem_univ x)
+    sum_le_greedySelect_of_indep (M := M) (fun _ => decide_eq_true_iff) w hL_sorted
+      (fun x _ => hw x) hI fun x _ => hL_perm.mem_iff.mpr (by simp)
   by_cases hzero : ∑ x ∈ BStar, w x = 0
   · rw [hzero] at hI_le_BStar
     exact hI_le_BStar.trans (mul_nonneg (by positivity) (expectedThresholdPrice_nonneg M hw))
-  -- `xs`: elements of `BStar` sorted descending by `w`.
-  let xs : List α := BStar.toList.mergeSort (fun a b => decide (w b ≤ w a))
-  have hperm : xs.Perm BStar.toList := List.mergeSort_perm BStar.toList _
-  have hxs_nodup : xs.Nodup := hperm.nodup_iff.mpr BStar.nodup_toList
-  have hxs_sorted : xs.Pairwise (fun a b => w b ≤ w a) := by
-    simpa [xs] using List.pairwise_mergeSort (le := fun a b => decide (w b ≤ w a))
-      (fun a b c h₁ h₂ => decide_eq_true (le_trans (of_decide_eq_true h₂) (of_decide_eq_true h₁)))
-      (fun a b => by rcases le_total (w b) (w a) with h | h <;> simp [h])
-      BStar.toList
-  have hBStar_sum : ∑ x ∈ BStar, w x = (xs.map w).sum := by
-    rw [(hperm.map w).sum_eq]
-    simp
-  have hxs_ne : xs ≠ [] := fun h => hzero (by simp [hBStar_sum, h])
-  have hxs_len_pos : 0 < xs.length := List.length_pos_of_ne_nil hxs_ne
+  -- `xs`: elements of `BStar` in descending weight order, filtered from the sorted universe.
+  let xs : List α := L.filter (· ∈ BStar)
+  have hxs_nodup : xs.Nodup := hL_nodup.filter _
+  have hxs_sorted : xs.Pairwise (fun a b => w b ≤ w a) := hL_sorted.filter _
+  have hxs_toFinset : xs.toFinset = BStar := by ext x; simp [xs, hL_perm.mem_iff]
   have hxs_len_le_k : xs.length ≤ k := by
-    rw [hperm.length_eq, Finset.length_toList]
+    rw [← List.toFinset_card_of_nodup hxs_nodup, hxs_toFinset]
     exact card_indep_le_eRank_toNat M hBStar_indep
+  -- By Gale dominance against `{xMax}`, `xs` is nonempty and `xs[0]` attains the global maximum.
+  obtain ⟨xMax, _, hxMax⟩ := Finset.univ.exists_max_image w
+    (Finset.univ_nonempty_iff.mpr (Fintype.card_pos_iff.mp (Nat.lt_of_lt_of_le Nat.zero_lt_two hn)))
+  obtain ⟨hdom_len, hdom⟩ := gale_dominance_nodup (M := M) (fun _ => decide_eq_true_iff)
+    hL_nodup hL_sorted (I := {xMax}) (by simpa using hnl xMax)
+    fun _ _ => hL_perm.mem_iff.mpr (by simp)
+  have hI_pos : 0 < (L.filter (· ∈ ({xMax} : Finset α))).length :=
+    List.length_pos_of_mem <| List.mem_filter.mpr
+      ⟨hL_perm.mem_iff.mpr (by simp), decide_eq_true (Finset.mem_singleton_self _)⟩
+  have hxs_len_pos : 0 < xs.length := hI_pos.trans_le hdom_len
   have hk_pos : 1 ≤ k := Nat.le_trans hxs_len_pos hxs_len_le_k
-  let x1 : α := xs[0]'hxs_len_pos
-  have hx1_max : ∀ y : α, w y ≤ w x1 := by
-    obtain ⟨u, hu_mem, hu_max⟩ := exists_best_weight_mem_greedyMaxBasis M w hnl (by omega)
-    have hu_xs : u ∈ xs := hperm.mem_iff.mpr (Finset.mem_toList.mpr hu_mem)
-    intro y
-    refine (hu_max y).trans ?_
-    obtain ⟨idx, hidx, hget⟩ := List.mem_iff_getElem.mp hu_xs
-    rw [← hget]
-    rcases Nat.eq_zero_or_pos idx with rfl | hidx_pos
-    · exact le_rfl
-    · exact (List.pairwise_iff_getElem.mp hxs_sorted) 0 idx hxs_len_pos hidx hidx_pos
+  rcases hxs_cons : xs with _ | ⟨x1, rest⟩
+  · simp [hxs_cons] at hxs_len_pos
+  have hx1_max : ∀ y : α, w y ≤ w x1 := fun y => by
+    have hI0 : (L.filter (· ∈ ({xMax} : Finset α)))[0]'hI_pos = xMax := by
+      simpa using (List.mem_filter.mp (List.getElem_mem hI_pos)).2
+    have hdom0 : w xMax ≤ w (xs[0]'hxs_len_pos) := hI0 ▸ hdom 0 hI_pos
+    exact (hxMax y (Finset.mem_univ y)).trans (by simpa [hxs_cons] using hdom0)
   have hv1_pos : 0 < w x1 := (hw x1).lt_of_ne fun h => hzero <|
     Finset.sum_eq_zero fun y _ => le_antisymm ((hx1_max y).trans h.ge) (hw y)
-  -- `v t = w xs[t]` for `t < xs.length`, and `q` is the first index with `v q < w x1 / k`.
-  let v : ℕ → ℝ := fun t => if h : t < xs.length then w (xs[t]'h) else 0
-  have hv_nonneg : ∀ t, 0 ≤ v t := fun t => by
-    unfold v; split_ifs
-    exacts [hw _, le_rfl]
-  have hv_anti : ∀ ⦃a b : ℕ⦄, a ≤ b → b < xs.length → v b ≤ v a := by
-    intro a b hab hb
-    have ha : a < xs.length := hab.trans_lt hb
-    simp only [v, ha, hb, ↓reduceDIte]
+  have hx1_ge : w x1 / (k : ℝ) ≤ w x1 := div_le_self hv1_pos.le (by exact_mod_cast hk_pos)
+  -- `xsTop`: elements of `BStar` with weight at least `w x1 / k`, in descending order.
+  let xsTop : List α := xs.filter fun x => decide (w x1 / (k : ℝ) ≤ w x)
+  have hxsTop_cons : xsTop = x1 :: rest.filter fun x => decide (w x1 / (k : ℝ) ≤ w x) := by
+    simp [xsTop, hxs_cons, hx1_ge]
+  have hxsTop_nodup : xsTop.Nodup := hxs_nodup.filter _
+  have hxsTop_sorted : xsTop.Pairwise (fun a b => w b ≤ w a) := hxs_sorted.filter _
+  let v : Fin xsTop.length → ℝ := fun i => w xsTop[i]
+  have hv_anti : Antitone v := fun a b hab => by
     rcases eq_or_lt_of_le hab with rfl | halt
     · exact le_rfl
-    · exact (List.pairwise_iff_getElem.mp hxs_sorted) a b ha hb halt
-  have hv0 : v 0 = w x1 := by simp [v, hxs_len_pos, x1]
-  have hc_pos : 0 < w x1 / (k : ℝ) := div_pos hv1_pos (by exact_mod_cast hk_pos)
-  have hv_len : v xs.length < w x1 / (k : ℝ) := by simpa [v] using hc_pos
-  have hex : ∃ t, v t < w x1 / (k : ℝ) := ⟨_, hv_len⟩
-  set q := Nat.find hex
-  have hlt_q_ge {t : ℕ} (ht : t < q) : w x1 / (k : ℝ) ≤ v t := not_lt.mp (Nat.find_min hex ht)
-  have hge_q_lt {t : ℕ} (hqt : q ≤ t) (ht : t < xs.length) : v t < w x1 / (k : ℝ) :=
-    (hv_anti hqt ht).trans_lt (Nat.find_spec hex)
-  have hq_le_len : q ≤ xs.length := Nat.find_min' hex hv_len
-  have hq_pos : 0 < q := Nat.pos_of_ne_zero fun h => (Nat.find_spec hex).not_ge <| by
-    rw [show Nat.find hex = 0 from h, hv0]; exact div_le_self hv1_pos.le (by exact_mod_cast hk_pos)
-  -- `BStar` total weight is at most `2 * ∑ j : Fin q, v j.val`.
-  have hsum_top_half : ∑ x ∈ BStar, w x ≤ 2 * ∑ j : Fin q, v j.val := by
-    have hsum_range : ∑ x ∈ BStar, w x = ∑ t ∈ Finset.range xs.length, v t := by
-      rw [hBStar_sum, list_map_sum_eq_sum_fin, ← Fin.sum_univ_eq_sum_range]
-      exact Finset.sum_congr rfl fun t _ => by simp [v, t.isLt]
-    have htail : ∑ t ∈ Finset.Ico q xs.length, v t ≤ w x1 := by
-      calc ∑ t ∈ Finset.Ico q xs.length, v t
-          ≤ ∑ _t ∈ Finset.Ico q xs.length, w x1 / (k : ℝ) := Finset.sum_le_sum fun t ht =>
-            (hge_q_lt (Finset.mem_Ico.mp ht).1 (Finset.mem_Ico.mp ht).2).le
+    · exact (List.pairwise_iff_getElem.mp hxsTop_sorted) a.val b.val a.isLt b.isLt halt
+  -- `BStar` total weight is at most `2 * ∑ j, v j`: dropped items weigh `< w x1 / k` each.
+  have hsum_top_half : ∑ x ∈ BStar, w x ≤ 2 * ∑ j : Fin xsTop.length, v j := by
+    have htop_sum : ∑ x ∈ BStar.filter (fun x => w x1 / (k : ℝ) ≤ w x), w x =
+        ∑ j : Fin xsTop.length, v j := by
+      rw [show BStar.filter (fun x => w x1 / (k : ℝ) ≤ w x) = xsTop.toFinset by
+          ext x; simp [xsTop, ← hxs_toFinset],
+        List.sum_toFinset w hxsTop_nodup, ← List.ofFn_getElem_eq_map, List.sum_ofFn]; rfl
+    have htail : ∑ x ∈ BStar.filter (fun x => ¬ w x1 / (k : ℝ) ≤ w x), w x ≤ w x1 := by
+      calc ∑ x ∈ BStar.filter (fun x => ¬ w x1 / (k : ℝ) ≤ w x), w x
+          ≤ (BStar.filter fun x => ¬ w x1 / (k : ℝ) ≤ w x).card • (w x1 / (k : ℝ)) :=
+            Finset.sum_le_card_nsmul _ _ _ fun x hx => (not_le.mp (Finset.mem_filter.mp hx).2).le
         _ ≤ (k : ℝ) * (w x1 / (k : ℝ)) := by
-            rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
-            gcongr
-            exact_mod_cast (Nat.sub_le _ _).trans hxs_len_le_k
+            rw [nsmul_eq_mul]; gcongr
+            exact_mod_cast
+              (Finset.card_filter_le _ _).trans (card_indep_le_eRank_toNat M hBStar_indep)
         _ = w x1 := mul_div_cancel₀ _ (by exact_mod_cast (show k ≠ 0 by omega))
-    have hhead : w x1 ≤ ∑ t ∈ Finset.range q, v t :=
-      hv0 ▸ Finset.single_le_sum (fun t _ => hv_nonneg t) (Finset.mem_range.mpr hq_pos)
-    rw [hsum_range, ← Finset.sum_range_add_sum_Ico _ hq_le_len,
-      Fin.sum_univ_eq_sum_range (fun t => v t) q]
+    have hx1_BStar : x1 ∈ BStar := hxs_toFinset ▸ List.mem_toFinset.mpr (by simp [hxs_cons])
+    have hhead : w x1 ≤ ∑ x ∈ BStar.filter (fun x => w x1 / (k : ℝ) ≤ w x), w x :=
+      Finset.single_le_sum (fun x _ => hw x) (Finset.mem_filter.mpr ⟨hx1_BStar, hx1_ge⟩)
+    rw [← Finset.sum_filter_add_sum_filter_not BStar (fun x => w x1 / (k : ℝ) ≤ w x)]
     linarith
-  -- Layer expectation bound: for every `i : Fin q`, `i + 1` is at most `8 * (d + 1)` times the
-  -- expected number of selected elements of weight at least `v i / 2`.
-  let cnt (i : Fin q) (σ : Fin n ≃ α) (j : Fin (d + 1)) : ℝ :=
-    (((thresholdPriceRun M w σ j).filter fun y => v i.val / 2 ≤ w y).card : ℝ)
-  have hlayer_prob (i : Fin q) :
+  -- Layer expectation bound: for every `i : Fin xsTop.length`, `i + 1 ≤ 8 * (d + 1) * E[cnt i]`.
+  let cnt (i : Fin xsTop.length) (σ : Fin n ≃ α) (j : Fin (d + 1)) : ℝ :=
+    (((thresholdPriceRun M w σ j).filter fun y => v i / 2 ≤ w y).card : ℝ)
+  have hlayer_prob (i : Fin xsTop.length) :
       ((i.val + 1 : ℕ) : ℝ) ≤ 8 * ((d + 1 : ℕ) : ℝ) * tpExp M (cnt i) := by
-    have hi_len : i.val < xs.length := i.isLt.trans_le hq_le_len
-    -- Some `a`, some `B ∌ a` with `i + 1 ≤ 2 |B|` and some exponent `j₀` such that, whenever `a` is
-    -- sampled, every element of `B` arriving after the sample is counted at `j₀`.
     obtain ⟨a, B, j₀, haB, hB, hcount⟩ : ∃ (a : α) (B : Finset α) (j₀ : Fin (d + 1)),
         a ∉ B ∧ i.val + 1 ≤ 2 * B.card ∧ ∀ σ : Fin n ≃ α, a ∈ sampleSet σ s →
           (B.filter fun b => b ∉ sampleSet σ s).card ≤
-            ((thresholdPriceRun M w σ j₀).filter fun y => v i.val / 2 ≤ w y).card := by
+            ((thresholdPriceRun M w σ j₀).filter fun y => v i / 2 ≤ w y).card := by
       rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
-      · -- `i = 0`: the runner-up `x2` is sampled and `x1` is not, with `j = 0`.
+      · -- `i = 0`: runner-up `x2` is sampled and `x1` is not, with `j = 0`.
         have hne_erase : (Finset.univ.erase x1).Nonempty := Finset.card_pos.mp <| by
           rw [Finset.card_erase_of_mem (Finset.mem_univ x1), Finset.card_univ]; omega
         obtain ⟨x2, hx2_mem, hx2_max⟩ := (Finset.univ.erase x1).exists_max_image w hne_erase
-        have hx2_ne : x2 ≠ x1 := (Finset.mem_erase.mp hx2_mem).1
-        refine ⟨x2, {x1}, 0, by simpa using hx2_ne, by simp [hi0], fun σ hx2S => ?_⟩
-        rw [Finset.filter_singleton]
+        refine ⟨x2, {x1}, 0, by simpa using (Finset.mem_erase.mp hx2_mem).1, by simp [hi0],
+          fun σ hx2S => ?_⟩
         by_cases hx1S : x1 ∈ sampleSet σ s
-        · simp [hx1S]
-        have hSmax : sampleMax w (sampleSet σ ((Fintype.card α + 1) / 2)) = w x2 :=
+        · simp only [Finset.filter_singleton, hx1S, not_true_eq_false, ↓reduceIte,
+            Finset.card_empty, Nat.zero_le]
+        have hSmax : sampleMax w (sampleSet σ s) = w x2 :=
           le_antisymm (sampleMax_le ⟨x2, hx2S⟩ fun y hy => hx2_max y
             (Finset.mem_erase.mpr ⟨fun h => hx1S (h ▸ hy), Finset.mem_univ y⟩))
             (le_sampleMax_of_mem hx2S)
-        have hx1_sel : x1 ∈ thresholdPriceRun M w σ 0 := by
-          by_contra hx1_not
-          -- Every selected element would have to be `x1` itself, so nothing is selected.
-          have hempty : thresholdPriceRun M w σ 0 = ∅ := Finset.eq_empty_of_forall_notMem
-            fun y hy => by
-              obtain ⟨hy_post, hy_pos, hy_tau⟩ := thresholdPriceRun_subset_post M w σ 0 hy
-              simp only [Fin.val_zero, pow_zero, div_one, hSmax] at hy_tau
-              have hy_ne : y ≠ x1 := fun h => hx1_not (h ▸ hy)
-              have hy_eq : y = x2 := by
-                by_contra hy_ne2
-                exact hy_pos.ne' (hwb y x2 hy_ne2 (le_antisymm (hx2_max y
-                  (Finset.mem_erase.mpr ⟨hy_ne, Finset.mem_univ y⟩)) hy_tau))
-              exact (mem_postSampleList_iff_notMem_sampleSet σ s x2).mp (hy_eq ▸ hy_post) hx2S
-          refine thresholdPriceRun_blocked M w σ 0
-            ((mem_postSampleList_iff_notMem_sampleSet σ s x1).mpr hx1S) hv1_pos ?_ hx1_not ?_
-          · simpa [hSmax] using hx1_max x2
-          · simpa [hempty] using hnl x1
-        have hx1_ge : v i.val / 2 ≤ w x1 := by rw [hi0, hv0]; linarith
-        have hpos : 0 < ((thresholdPriceRun M w σ 0).filter fun y => v i.val / 2 ≤ w y).card :=
-          Finset.card_pos.mpr ⟨x1, Finset.mem_filter.mpr ⟨hx1_sel, hx1_ge⟩⟩
-        simpa [hx1S] using hpos
+        refine card_le_card_thresholdPriceRun_filter M w σ 0
+          ((hnl x1).subset (by simp)) (fun t ht => ?_) fun y hy => ?_
+        · obtain ⟨rfl, htS⟩ : t = x1 ∧ t ∉ sampleSet σ s := by simpa using ht
+          exact ⟨htS, hv1_pos, by simpa using hSmax ▸ hx1_max x2⟩
+        · obtain ⟨hy_post, hy_pos, hy_tau⟩ := thresholdPriceRun_subset_post M w σ 0 hy
+          have hy_eq : y = x1 := by_contra fun hy1 =>
+            (mem_postSampleList_iff_notMem_sampleSet σ s x2).mp (by
+              have hy2 : y = x2 := by_contra fun hy2 => hy_pos.ne' (hwb y x2 hy2 (le_antisymm
+                (hx2_max y (Finset.mem_erase.mpr ⟨hy1, Finset.mem_univ _⟩))
+                (hSmax ▸ by simpa using hy_tau)))
+              rwa [← hy2]) hx2S
+          have hvi : v i = w x1 := by simp [v, hi0, hxsTop_cons]
+          rw [hy_eq, hvi]; linarith
       · -- `0 < i`: `x1` is sampled; the threshold bucket `j₀` of `v i` sees the top `i + 1`.
-        have hk_pow : k ≤ 2 ^ d := Nat.le_pow_clog (by decide : 1 < 2) k
-        have hlow : w x1 / (2 : ℝ) ^ d ≤ v i.val :=
+        have hvi_ge : w x1 / (k : ℝ) ≤ v i :=
+          of_decide_eq_true (List.mem_filter.mp (List.getElem_mem i.isLt)).2
+        have hlow : w x1 / (2 : ℝ) ^ d ≤ v i :=
           (div_le_div_of_nonneg_left hv1_pos.le (by exact_mod_cast hk_pos)
-            (by exact_mod_cast hk_pow)).trans (hlt_q_ge i.isLt)
-        have hupper : v i.val ≤ w x1 := hv0 ▸ hv_anti (Nat.zero_le _) hi_len
-        obtain ⟨j0, hj0_half, hj0_le⟩ := le_half_pow_clog_find hv1_pos hlow hupper
-        let AList := xs.take (i.val + 1)
-        have hAList_nodup : AList.Nodup := hxs_nodup.take
-        have hA_indep : M.Indep ((AList.toFinset : Finset α) : Set α) :=
-          hBStar_indep.subset fun x hx => Finset.mem_toList.mp
-            (hperm.mem_iff.mp (List.mem_of_mem_take (List.mem_toFinset.mp hx)))
-        have hA_card : AList.toFinset.card = i.val + 1 := by
-          rw [List.toFinset_card_of_nodup hAList_nodup, List.length_take_of_le (by omega)]
-        have hx1A : x1 ∈ AList.toFinset := List.mem_toFinset.mpr <|
-          List.mem_iff_getElem.mpr ⟨0, by simp [AList]; omega, List.getElem_take⟩
-        refine ⟨x1, AList.toFinset.erase x1, j0, Finset.notMem_erase _ _, by
+            (by exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) k)).trans hvi_ge
+        obtain ⟨j0, hj0_half, hj0_le⟩ := le_half_pow_clog_find hv1_pos hlow (hx1_max _)
+        let A := (xsTop.take (i.val + 1)).toFinset
+        have hA_card : A.card = i.val + 1 := by
+          rw [List.toFinset_card_of_nodup hxsTop_nodup.take, List.length_take_of_le (by omega)]
+        have hx1A : x1 ∈ A := List.mem_toFinset.mpr (by simp [hxsTop_cons])
+        refine ⟨x1, A.erase x1, j0, Finset.notMem_erase _ _, by
           rw [Finset.card_erase_of_mem hx1A, hA_card]; omega, fun σ hx1S => ?_⟩
         have hSmax : sampleMax w (sampleSet σ s) = w x1 :=
           le_antisymm (sampleMax_le ⟨x1, hx1S⟩ fun y _ => hx1_max y) (le_sampleMax_of_mem hx1S)
-        set τ := sampleMax w (sampleSet σ s) / (2 : ℝ) ^ (j0 : ℕ)
-        have hτ_eq : τ = w x1 / (2 : ℝ) ^ (j0 : ℕ) := by simp [τ, hSmax]
-        have hτ_pos : 0 < τ := by rw [hτ_eq]; positivity
-        have hτ_ge_half : v i.val / 2 ≤ τ := hτ_eq ▸ hj0_half
-        have hτ_le_vi : τ ≤ v i.val := hτ_eq ▸ hj0_le
-        let T := AList.toFinset.filter fun y => y ∉ sampleSet σ s
-        have hT_ge_tau : ∀ t ∈ T, τ ≤ w t := by
-          intro t ht
-          obtain ⟨r, hr, rfl⟩ :=
-            List.mem_iff_getElem.mp (List.mem_toFinset.mp (Finset.mem_filter.mp ht).1)
-          have hr' : r ≤ i.val := by simp [AList] at hr; omega
-          refine hτ_le_vi.trans ?_
-          simpa [v, hi_len, hr'.trans_lt hi_len, AList] using hv_anti hr' hi_len
-        have hblock : ∀ t ∈ T, t ∉ thresholdPriceRun M w σ j0 →
-            ¬ M.Indep ((insert t (thresholdPriceRun M w σ j0) : Finset α) : Set α) :=
-          fun t ht ht_not => thresholdPriceRun_blocked M w σ j0
-            ((mem_postSampleList_iff_notMem_sampleSet σ s t).mpr (Finset.mem_filter.mp ht).2)
-            (hτ_pos.trans_le (hT_ge_tau t ht)) (hT_ge_tau t ht) ht_not
-        have hT_indep : M.Indep (T : Set α) :=
-          hA_indep.subset (Finset.coe_subset.mpr (Finset.filter_subset _ _))
-        have hT_le_B : T.card ≤ (thresholdPriceRun M w σ j0).card := by
-          simpa using (isPSystem_matroid M).card_le_mul_card_of_blocked
-            (thresholdPriceRun_indep M w σ j0) hT_indep hblock
-        rw [Finset.filter_true_of_mem fun y hy =>
-          hτ_ge_half.trans (thresholdPriceRun_subset_post M w σ j0 hy).2.2]
-        exact (Finset.card_le_card (Finset.filter_subset_filter _ (Finset.erase_subset _ _))).trans
-          hT_le_B
-    have hd_pos : (0 : ℝ) < ((d + 1 : ℕ) : ℝ) := by positivity
-    calc ((i.val + 1 : ℕ) : ℝ)
-        ≤ 8 * ((d + 1 : ℕ) : ℝ) * (((d + 1 : ℕ) : ℝ)⁻¹ * ((B.card : ℝ) / 4)) := by
-          rw [← mul_assoc, mul_assoc 8, mul_inv_cancel₀ hd_pos.ne']
-          have : ((i.val + 1 : ℕ) : ℝ) ≤ 2 * B.card := by exact_mod_cast hB
-          linarith
-      _ ≤ 8 * ((d + 1 : ℕ) : ℝ) * (((d + 1 : ℕ) : ℝ)⁻¹ *
-            ∑ σ : Fin n ≃ α, (uniformOfFintype (Fin n ≃ α) σ).toReal * cnt i σ j₀) := by
-          gcongr
-          refine (card_div_four_le_sum_sample haB hn).trans (Finset.sum_le_sum fun σ _ => ?_)
-          gcongr
-          split_ifs with haS
+        refine card_le_card_thresholdPriceRun_filter M w σ j0
+          (hBStar_indep.subset fun t ht => by
+            have := List.mem_of_mem_filter <| List.mem_of_mem_take
+              (List.mem_toFinset.mp (Finset.erase_subset _ _ (Finset.mem_filter.mp ht).1))
+            simpa [hxs_toFinset] using List.mem_toFinset.mpr this)
+          (fun t ht => ?_)
+          fun y hy => hj0_half.trans (hSmax ▸ (thresholdPriceRun_subset_post M w σ j0 hy).2.2)
+        obtain ⟨r, hr, rfl⟩ := List.mem_iff_getElem.mp
+          (List.mem_toFinset.mp (Finset.erase_subset _ _ (Finset.mem_filter.mp ht).1))
+        have hri : r ≤ i.val := by simp at hr; omega
+        have htau : w x1 / (2 : ℝ) ^ (j0 : ℕ) ≤ w (xsTop.take (i.val + 1))[r] :=
+          hj0_le.trans (by
+            simpa [v] using hv_anti (show (⟨r, hri.trans_lt i.isLt⟩ : Fin _) ≤ i from hri))
+        exact ⟨(Finset.mem_filter.mp ht).2, lt_of_lt_of_le (by positivity) htau, hSmax ▸ htau⟩
+    have htp : ((d + 1 : ℕ) : ℝ)⁻¹ * ((B.card : ℝ) / 4) ≤ tpExp M (cnt i) :=
+      (mul_le_mul_of_nonneg_left ((card_div_four_le_sum_sample haB hn).trans
+        (Finset.sum_le_sum fun σ _ => by
+          gcongr; split_ifs with haS
           · exact Nat.cast_le.mpr (hcount σ haS)
-          · positivity
-      _ ≤ 8 * ((d + 1 : ℕ) : ℝ) * tpExp M (cnt i) := by
-          gcongr
-          exact inv_mul_sum_le_tpExp M (fun _ _ => by positivity) j₀
-  have hgap_nonneg : ∀ i : Fin q, 0 ≤ layerGap v q i := by
-    intro i
-    unfold layerGap
-    split_ifs with hi
-    · exact sub_nonneg.mpr (hv_anti (by omega) (hi.trans_le hq_le_len))
-    · rw [sub_zero]
-      exact hv_nonneg _
+          · positivity)) (by positivity)).trans
+        (inv_mul_sum_le_tpExp M (fun _ _ => by positivity) j₀)
+    have hBi : ((i.val + 1 : ℕ) : ℝ) ≤ 2 * B.card := by exact_mod_cast hB
+    have hmul := mul_le_mul_of_nonneg_left htp (show (0 : ℝ) ≤ 8 * ((d + 1 : ℕ) : ℝ) by positivity)
+    rw [← mul_assoc, mul_assoc 8, mul_inv_cancel₀ (by positivity)] at hmul
+    linarith
+  have hgap_nonneg (i : Fin xsTop.length) : 0 ≤ layerGap v i := by
+    unfold layerGap; split_ifs with hi
+    · exact sub_nonneg.mpr (hv_anti (Nat.le_succ i.val))
+    · rw [sub_zero]; exact hw _
   calc ∑ x ∈ I, w x ≤ ∑ x ∈ BStar, w x := hI_le_BStar
-    _ ≤ 2 * ∑ j : Fin q, v j.val := hsum_top_half
-    _ = 2 * ∑ i : Fin q, layerGap v q i * ((i.val + 1 : ℕ) : ℝ) := by rw [sum_layerGap_mul_succ]
-    _ ≤ 2 * ∑ i : Fin q, layerGap v q i * (8 * ((d + 1 : ℕ) : ℝ) * tpExp M (cnt i)) := by
-          gcongr with i
-          · exact hgap_nonneg i
-          · exact hlayer_prob i
+    _ ≤ 2 * ∑ j : Fin xsTop.length, v j := hsum_top_half
+    _ = 2 * ∑ i : Fin xsTop.length, layerGap v i * ((i.val + 1 : ℕ) : ℝ) := by
+        rw [sum_layerGap_mul_succ]
+    _ ≤ 2 * ∑ i : Fin xsTop.length, layerGap v i * (8 * ((d + 1 : ℕ) : ℝ) * tpExp M (cnt i)) := by
+        gcongr with i; exacts [hgap_nonneg i, hlayer_prob i]
     _ = 16 * ((d + 1 : ℕ) : ℝ) *
-          tpExp M (fun σ j => ∑ i : Fin q, layerGap v q i * cnt i σ j) := by
-          simp only [tpExp_sum, tpExp_mul_left, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun i _ => by ring
+          tpExp M (fun σ j => ∑ i : Fin xsTop.length, layerGap v i * cnt i σ j) := by
+        simp only [tpExp_sum, tpExp_mul_left, Finset.mul_sum]
+        exact Finset.sum_congr rfl fun i _ => by ring
     _ ≤ 16 * ((d + 1 : ℕ) : ℝ) *
           tpExp M (fun σ j => 2 * ∑ y ∈ thresholdPriceRun M w σ j, w y) := by
-          gcongr
-          exact tpExp_mono M fun σ j => sum_layerGap_mul_countHalf w
-            (fun _ _ hab hb => hv_anti hab (hb.trans_le hq_le_len)) fun y _ => hw y
+        gcongr
+        exact tpExp_mono M fun σ j => sum_layerGap_mul_countHalf w hv_anti fun y _ => hw y
     _ = 32 * ((d + 1 : ℕ) : ℝ) * expectedThresholdPrice M w := by
-          rw [tpExp_mul_left, ← mul_assoc, ← expectedThresholdPrice_eq_tpExp]
-          ring
+        rw [tpExp_mul_left, ← mul_assoc, ← expectedThresholdPrice_eq_tpExp]; ring
 
 /-- `O(log k)` form of **Theorem 3.2** for rank `k = M.eRank.toNat ≥ 2`: since
 `⌈log₂ k⌉ + 1 ≤ 2 * ⌈log₂ k⌉`, `Threshold Price` is `(64 * ⌈log₂ k⌉)`-competitive. -/
@@ -1603,14 +1102,13 @@ theorem sum_le_sixtyFour_clog_mul_expectedThresholdPrice (M : Matroid α)
     ∑ x ∈ I, w x ≤
       64 * (Nat.clog 2 M.eRank.toNat : ℝ) * expectedThresholdPrice M w := by
   have hclog : 1 ≤ Nat.clog 2 M.eRank.toNat := Nat.clog_pos (by decide) hr
-  have hbase := sum_le_mul_expectedThresholdPrice M w hw hwb hnl hn hI
-  have hexp_nonneg := expectedThresholdPrice_nonneg M hw
   have hcoef : ((Nat.clog 2 M.eRank.toNat + 1 : ℕ) : ℝ) ≤ 2 * (Nat.clog 2 M.eRank.toNat : ℝ) := by
     exact_mod_cast show Nat.clog 2 M.eRank.toNat + 1 ≤ 2 * Nat.clog 2 M.eRank.toNat by omega
+  have hexp_nonneg := expectedThresholdPrice_nonneg M hw
   calc ∑ x ∈ I, w x
-      ≤ 32 * ((Nat.clog 2 M.eRank.toNat + 1 : ℕ) : ℝ) * expectedThresholdPrice M w := hbase
-    _ ≤ 32 * (2 * (Nat.clog 2 M.eRank.toNat : ℝ)) * expectedThresholdPrice M w := by
-        gcongr
+      ≤ 32 * ((Nat.clog 2 M.eRank.toNat + 1 : ℕ) : ℝ) * expectedThresholdPrice M w :=
+        sum_le_mul_expectedThresholdPrice M w hw hwb hnl hn hI
+    _ ≤ 32 * (2 * (Nat.clog 2 M.eRank.toNat : ℝ)) * expectedThresholdPrice M w := by gcongr
     _ = 64 * (Nat.clog 2 M.eRank.toNat : ℝ) * expectedThresholdPrice M w := by ring
 
 end ThresholdPrice

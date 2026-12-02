@@ -24,15 +24,12 @@ and identical constraint records. Nullary constraints have no argument ports; th
 is vacuous and no zero-length face is invented. A false nullary relation requires a separate
 satisfiability guard, which is not an order condition.
 
-This verifies a supplied rotation with componentwise numerical Euler. It does not recognize
-geometric planarity, construct an embedding from a bare CSP, normalize nullary constraints,
-identify disconnected outer faces, or prove an ordinary planar-CSP complexity classification.
+This verifies a supplied rotation using the componentwise numerical Euler condition.
 The source mapping is the ordered incidence multigraph of Fulla–Živný, arXiv:1602.06323v3,
-Section 2.1, paragraph preceding Definition 1. The geometric face model of
-[KazdaKolmogorovRolinek2018], Definition 12, p. 6 is a later correspondence obligation.
-Fulla–Živný use weighted valued constraints of positive arity; this decision-CSP interface omits
-weights and retains nullary scopes as an explicit extension, without asserting their geometric
-face correspondence.
+Section 2.1, paragraph preceding Definition 1. Fulla–Živný use weighted valued constraints
+of positive arity. This decision-CSP interface uses unweighted constraints and retains
+nullary scopes. `CSP.admitsScopeFaceDrawing_iff_ordered_incidence` relates the numerical
+condition to the scope-face model.
 
 ## Main results
 

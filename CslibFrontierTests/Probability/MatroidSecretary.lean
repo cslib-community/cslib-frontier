@@ -29,10 +29,6 @@ open Cslib.Probability.OptimalStopping.TransversalSecretary
 
 /-! ### Sampling splits and optimal classical cutoff -/
 
-local instance instNonemptyPermTest (α : Type*) [Fintype α] :
-    Nonempty (Fin (Fintype.card α) ≃ α) :=
-  ⟨(Fintype.equivFin α).symm⟩
-
 example :
     (Finset.univ.filter fun σ : Fin (Fintype.card (Fin 4)) ≃ Fin 4 =>
       (0 : Fin 4) ∈ sampleSet σ 2 ∧ (1 : Fin 4) ∉ sampleSet σ 2).card = 8 := by
