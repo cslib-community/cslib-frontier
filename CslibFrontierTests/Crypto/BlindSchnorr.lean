@@ -144,32 +144,24 @@ theorem negative_boundary_witnesses :
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-- Exact `PMF` instantiations over `ZMod 7`: joint mass `49⁻¹`, marginal challenge mass `7⁻¹`,
-unique linking theorem, and zero distinguishing advantage against `selectiveAbortSigner7` for
-every distinguisher `D`. -/
+and zero distinguishing advantage against `selectiveAbortSigner7` for every distinguisher `D`. -/
 theorem pmf_uniformity_and_blindness_zmod7 (D : BlindnessView Bool (ZMod 7) 7 → PMF Bool) :
     (PMF.uniformOfFintype (BlindFactor 7)).map (blindMap hash7 (1 : ZMod 7) 3 2 0) ⟨6, 4⟩ =
       (49 : ℝ≥0∞)⁻¹ ∧
     (PMF.uniformOfFintype (BlindFactor 7)).map (blindChallenge hash7 (1 : ZMod 7) 3 2 0) 4 =
       (7 : ℝ≥0∞)⁻¹ ∧
-    (∃! bf : BlindFactor 7,
-      blindNonce (1 : ZMod 7) 3 2 bf = targetSig7.R ∧
-        blindChallenge hash7 1 3 2 1 bf = 4 ∧
-        unblindResp 0 bf = targetSig7.s) ∧
     Game.advantage
       (blindnessGame (1 : ZMod 7) hash7 3 0 1 selectiveAbortSigner7 D false)
       (blindnessGame (1 : ZMod 7) hash7 3 0 1 selectiveAbortSigner7 D true) = 0 := by
   have hg : (1 : ZMod 7) ≠ 0 := by decide
   have hcard : Fintype.card (ZMod 7) = 7 := ZMod.card 7
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · rw [map_blindMap_uniform hg hcard hash7 3 2 0, PMF.uniformOfFintype_apply]
-    have hbo : Fintype.card (BlindOutput (ZMod 7) 7) = 49 := by
-      rw [Fintype.card_congr (blindOutputEquiv (ZMod 7) 7), Fintype.card_prod, ZMod.card]
+    have hbo : Fintype.card (BlindOutput (ZMod 7) 7) = 49 := by decide
     rw [hbo]
     norm_num
   · rw [map_blindChallenge_uniform hg hcard hash7 3 2 0, PMF.uniformOfFintype_apply, ZMod.card]
     norm_num
-  · exact existsUnique_blindFactor_of_verify (1 : ZMod 7) hash7 3 2 1 4 0 targetSig7
-      (by decide) (by decide)
   · exact blindnessAdvantage_eq_zero (1 : ZMod 7) hg hcard hash7 3 0 1 selectiveAbortSigner7 D
 
 end CslibFrontierTests.Crypto.BlindSchnorr

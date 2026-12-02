@@ -44,7 +44,7 @@ using the same additive convention `s • g = R + c • pk` as
   `existsUnique_blindFactor_of_verify`) hold for every `q : ℕ` and every `ZMod q`-module `G`,
   without primality, finiteness, or `g ≠ 0`.
 * Single-session uniformity (`map_blindMap_uniform`, `map_blindChallenge_uniform`,
-  `map_blindNonce_uniform`) and full stateful two-message blindness (`blindnessView_eq`,
+  `map_blindNonce_uniform`) and parallel stateful two-message blindness (`blindnessView_eq`,
   `blindnessAdvantage_eq_zero`) require `[Fact q.Prime]`, `[Fintype G]`, `g ≠ 0`, and
   `Fintype.card G = q` so that `a ↦ a • g` is a bijection `ZMod q ≃ G`. They hold unconditionally
   for every `H : G → M → ZMod q`, every `pk : G` (including adversarially chosen or zero keys),
@@ -108,7 +108,6 @@ public section
 namespace Cslib.Crypto.Protocols.BlindSchnorr
 
 open Cslib.Probability
-open scoped NNReal ENNReal
 
 /-! ### 1. Core data structures and operations -/
 
@@ -132,18 +131,12 @@ instance instDecidableEqBlindFactor {q : ℕ} : DecidableEq (BlindFactor q)
     else
       isFalse (fun h => ha (congrArg BlindFactor.alpha h))
 
-/-- Explicit equivalence between `BlindFactor q` and `ZMod q × ZMod q`. -/
-@[expose] def blindFactorEquiv (q : ℕ) : BlindFactor q ≃ ZMod q × ZMod q where
-  toFun bf := (bf.alpha, bf.beta)
-  invFun
-    | (a, b) => ⟨a, b⟩
-  left_inv
-    | ⟨_, _⟩ => rfl
-  right_inv
-    | (_, _) => rfl
-
 instance instFintypeBlindFactor {q : ℕ} [NeZero q] : Fintype (BlindFactor q) :=
-  Fintype.ofEquiv (ZMod q × ZMod q) (blindFactorEquiv q).symm
+  Fintype.ofEquiv (ZMod q × ZMod q)
+    { toFun := fun (a, b) => ⟨a, b⟩
+      invFun := fun bf => (bf.alpha, bf.beta)
+      left_inv := fun (_, _) => rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
 
 instance instNonemptyBlindFactor {q : ℕ} : Nonempty (BlindFactor q) :=
   ⟨⟨0, 0⟩⟩
@@ -176,19 +169,13 @@ blinded challenge `c'` sent to the signer. -/
   /-- Blinded challenge `c'` sent to the signer. -/
   c' : ZMod q
 
-/-- Explicit equivalence between `BlindOutput G q` and `G × ZMod q`. -/
-@[expose] def blindOutputEquiv (G : Type*) (q : ℕ) : BlindOutput G q ≃ G × ZMod q where
-  toFun o := (o.R', o.c')
-  invFun
-    | (r, c) => ⟨r, c⟩
-  left_inv
-    | ⟨_, _⟩ => rfl
-  right_inv
-    | (_, _) => rfl
-
 instance instFintypeBlindOutput {G : Type*} {q : ℕ} [Fintype G] [NeZero q] :
     Fintype (BlindOutput G q) :=
-  Fintype.ofEquiv (G × ZMod q) (blindOutputEquiv G q).symm
+  Fintype.ofEquiv (G × ZMod q)
+    { toFun := fun (r, c) => ⟨r, c⟩
+      invFun := fun o => (o.R', o.c')
+      left_inv := fun (_, _) => rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
 
 instance instNonemptyBlindOutput {G : Type*} {q : ℕ} [AddCommGroup G] :
     Nonempty (BlindOutput G q) :=
@@ -395,7 +382,7 @@ check fails. -/
 experiment with challenge bit `b`: session 0 signs `m₀` (if `b = false`) or `m₁` (if `b = true`),
 session 1 signs the other message, and both signatures are released in `(m₀, m₁)` order only when
 both transcripts satisfy `verifyBlind`. -/
-noncomputable def blindnessView {q : ℕ} [NeZero q] {G St₁ St₂ : Type} {M : Type*}
+@[expose] noncomputable def blindnessView {q : ℕ} [NeZero q] {G St₁ St₂ : Type} {M : Type*}
     [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (g : G) (H : G → M → ZMod q) (pk : G) (m₀ m₁ : M)
     (signer : BlindSigner St₁ St₂ G q) (b : Bool) : PMF (BlindnessView St₂ G q) :=
@@ -415,7 +402,7 @@ noncomputable def blindnessView {q : ℕ} [NeZero q] {G St₁ St₂ : Type} {M :
               rp.s'₀ rp.s'₁ bf₀ bf₁ b⟩
 
 /-- Boolean blindness experiment obtained by feeding `blindnessView` to a distinguisher `D`. -/
-noncomputable def blindnessGame {q : ℕ} [NeZero q] {G St₁ St₂ : Type} {M : Type*}
+@[expose] noncomputable def blindnessGame {q : ℕ} [NeZero q] {G St₁ St₂ : Type} {M : Type*}
     [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (g : G) (H : G → M → ZMod q) (pk : G) (m₀ m₁ : M)
     (signer : BlindSigner St₁ St₂ G q)
@@ -429,20 +416,11 @@ section Prime
 variable {q : ℕ} [Fact q.Prime] {G : Type} {M : Type*}
   [AddCommGroup G] [Module (ZMod q) G] [Fintype G]
 
-omit [Fintype G] in
-private theorem smul_injective_of_ne_zero {g : G} (hg : g ≠ 0) :
-    Function.Injective (fun a : ZMod q => a • g) := by
-  intro a b hab
-  dsimp only at hab
-  have hsub : (a - b) • g = 0 := by
-    rw [sub_smul, hab, sub_self]
-  exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hg)
-
 private noncomputable def smulGenEquiv {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q) :
     ZMod q ≃ G :=
   Equiv.ofBijective (fun a : ZMod q => a • g) <| by
     rw [Fintype.bijective_iff_injective_and_card, ZMod.card, hcard]
-    exact ⟨smul_injective_of_ne_zero hg, rfl⟩
+    exact ⟨smul_left_injective (ZMod q) hg, rfl⟩
 
 private noncomputable def blindEquiv {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q)
     (H : G → M → ZMod q) (pk R : G) (m : M) :
@@ -489,29 +467,19 @@ private theorem eq_validSig_of_verify {g : G} (hg : g ≠ 0) (hcard : Fintype.ca
     sig = validSig hg hcard H pk m sig.R := by
   ext
   · rfl
-  · apply smul_injective_of_ne_zero hg
+  · apply smul_left_injective (ZMod q) hg
     change sig.s • g = smulGenEquiv hg hcard ((smulGenEquiv hg hcard).symm (sig.R + H sig.R m • pk))
     rw [(smulGenEquiv hg hcard).apply_symm_apply]
     exact hsig
 
-omit [Module (ZMod q) G] in
-private theorem uniformOfFintype_blindOutput_bind {α : Type}
-    (f : BlindOutput G q → PMF α) :
-    (PMF.uniformOfFintype (BlindOutput G q)).bind f =
-      (PMF.uniformOfFintype G).bind fun R' =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun c' => f ⟨R', c'⟩ := by
-  have hpair : (PMF.uniformOfFintype (BlindOutput G q)).bind f =
-      (PMF.uniformOfFintype (G × ZMod q)).bind
-        (fun p => match p with | (R', c') => f ⟨R', c'⟩) := by
-    symm
-    exact Probability.PMF.uniformOfFintype_bind_bijective
-      (blindOutputEquiv G q).symm.bijective fun p => by cases p; rfl
-  rw [hpair]
-  ext a
-  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul,
-    ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-      (Or.inl (ENNReal.natCast_ne_top _)),
-    tsum_fintype, Fintype.sum_prod_type, Finset.mul_sum, mul_assoc]
+private def blindOutputEquiv (G : Type*) (q : ℕ) : BlindOutput G q ≃ G × ZMod q where
+  toFun o := (o.R', o.c')
+  invFun
+    | (r, c) => ⟨r, c⟩
+  left_inv
+    | ⟨_, _⟩ => rfl
+  right_inv
+    | (_, _) => rfl
 
 /-- **Joint single-session uniformity**: when `g ≠ 0` generates a group `G` of prime order `q` and
 `bf` is drawn uniformly from `BlindFactor q`, the pair `(blindNonce, blindChallenge)` is uniform
@@ -529,18 +497,11 @@ theorem map_blindChallenge_uniform {g : G} (hg : g ≠ 0) (hcard : Fintype.card 
     (H : G → M → ZMod q) (pk R : G) (m : M) :
     (PMF.uniformOfFintype (BlindFactor q)).map (blindChallenge H g pk R m) =
       PMF.uniformOfFintype (ZMod q) := by
-  have hcomp : blindChallenge H g pk R m = BlindOutput.c' ∘ blindMap H g pk R m := rfl
-  rw [hcomp, ← PMF.map_comp, map_blindMap_uniform hg hcard H pk R m]
-  change (PMF.uniformOfFintype (BlindOutput G q)).bind (fun o => PMF.pure o.c') =
-    PMF.uniformOfFintype (ZMod q)
-  rw [uniformOfFintype_blindOutput_bind]
-  calc
-    (PMF.uniformOfFintype G).bind (fun _ =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun c' => PMF.pure c') =
-      (PMF.uniformOfFintype G).bind (fun _ => PMF.uniformOfFintype (ZMod q)) := by
-        congr 1 with _ : 1
-        exact PMF.bind_pure _
-    _ = PMF.uniformOfFintype (ZMod q) := PMF.bind_const _ _
+  let e : BlindFactor q ≃ G × ZMod q :=
+    (blindEquiv hg hcard H pk R m).trans (blindOutputEquiv G q)
+  rw [show blindChallenge H g pk R m = Prod.snd ∘ e from rfl, ← PMF.map_comp,
+    Probability.PMF.uniformOfFintype_map_equiv e]
+  exact Probability.PMF.uniformOfFintype_prod_map_snd
 
 /-- **Marginal nonce uniformity**: the resulting signature nonce `blindNonce g pk R bf` is
 uniformly distributed in `G`. -/
@@ -549,97 +510,29 @@ theorem map_blindNonce_uniform {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = 
     (PMF.uniformOfFintype (BlindFactor q)).map (blindNonce g pk R) =
       PMF.uniformOfFintype G := by
   let H₀ : G → Unit → ZMod q := fun _ _ => 0
-  have hcomp : blindNonce g pk R = BlindOutput.R' ∘ blindMap H₀ g pk R () := rfl
-  rw [hcomp, ← PMF.map_comp, map_blindMap_uniform hg hcard H₀ pk R ()]
-  change (PMF.uniformOfFintype (BlindOutput G q)).bind (fun o => PMF.pure o.R') =
-    PMF.uniformOfFintype G
-  rw [uniformOfFintype_blindOutput_bind]
-  calc
-    (PMF.uniformOfFintype G).bind (fun R' =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun _ => PMF.pure R') =
-      (PMF.uniformOfFintype G).bind PMF.pure := by
-        congr 1 with R' : 1
-        exact PMF.bind_const _ _
-    _ = PMF.uniformOfFintype G := PMF.bind_pure _
+  let e : BlindFactor q ≃ G × ZMod q :=
+    (blindEquiv hg hcard H₀ pk R ()).trans (blindOutputEquiv G q)
+  rw [show blindNonce g pk R = Prod.fst ∘ e from rfl, ← PMF.map_comp,
+    Probability.PMF.uniformOfFintype_map_equiv e]
+  exact Probability.PMF.uniformOfFintype_prod_map_fst
 
-private noncomputable def idealBlindnessBody {St₂ : Type} [DecidableEq G]
-    (g pk R₀ R₁ : G) (respond : ZMod q → ZMod q → PMF (RespPair St₂ q))
-    (mkOut : G → G → SigPair G q) : PMF (BlindnessView St₂ G q) :=
-  (PMF.uniformOfFintype G).bind fun R'₀ =>
-    (PMF.uniformOfFintype G).bind fun R'₁ =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun c'₀ =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun c'₁ =>
-          (respond c'₀ c'₁).map fun rp =>
-            BlindnessView.mk R₀ R₁ c'₀ c'₁ rp.st rp.s'₀ rp.s'₁
-              (if verifyBlind g pk R₀ c'₀ rp.s'₀ ∧ verifyBlind g pk R₁ c'₁ rp.s'₁ then
-                some (mkOut R'₀ R'₁)
-              else
-                none)
-
-private theorem reparam_two_sessions {St₂ : Type} [DecidableEq G]
+private theorem bind_blindFactor_eq_uniform_prod {α : Type}
     {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q)
-    (H : G → M → ZMod q) (pk R₀ R₁ : G) (mA mB : M)
-    (respond : ZMod q → ZMod q → PMF (RespPair St₂ q))
-    (mkOut : G → G → SigPair G q) :
-    ((PMF.uniformOfFintype (BlindFactor q)).bind fun bf₀ =>
-      (PMF.uniformOfFintype (BlindFactor q)).bind fun bf₁ =>
-        (respond (blindChallenge H g pk R₀ mA bf₀) (blindChallenge H g pk R₁ mB bf₁)).map fun rp =>
-          BlindnessView.mk R₀ R₁
-            (blindChallenge H g pk R₀ mA bf₀) (blindChallenge H g pk R₁ mB bf₁)
-            rp.st rp.s'₀ rp.s'₁
-            (if verifyBlind g pk R₀ (blindChallenge H g pk R₀ mA bf₀) rp.s'₀ ∧
-                verifyBlind g pk R₁ (blindChallenge H g pk R₁ mB bf₁) rp.s'₁ then
-              some (mkOut (blindNonce g pk R₀ bf₀) (blindNonce g pk R₁ bf₁))
-            else
-              none)) =
-      idealBlindnessBody g pk R₀ R₁ respond mkOut := by
-  refine Eq.trans
-    (Probability.PMF.uniformOfFintype_bind_bijective
-      (f := blindMap H g pk R₀ mA) (blindEquiv hg hcard H pk R₀ mA).bijective
-      (k := fun o₀ =>
-        (PMF.uniformOfFintype (BlindFactor q)).bind fun bf₁ =>
-          (respond o₀.c' (blindChallenge H g pk R₁ mB bf₁)).map fun rp =>
-            BlindnessView.mk R₀ R₁ o₀.c' (blindChallenge H g pk R₁ mB bf₁) rp.st rp.s'₀ rp.s'₁
-              (if verifyBlind g pk R₀ o₀.c' rp.s'₀ ∧
-                  verifyBlind g pk R₁ (blindChallenge H g pk R₁ mB bf₁) rp.s'₁ then
-                some (mkOut o₀.R' (blindNonce g pk R₁ bf₁))
-              else
-                none))
-      (fun _ => rfl)) ?_
-  rw [uniformOfFintype_blindOutput_bind, idealBlindnessBody]
-  congr 1 with R'₀ : 1
-  have hinner : ∀ c'₀ : ZMod q,
-      ((PMF.uniformOfFintype (BlindFactor q)).bind fun bf₁ =>
-        (respond c'₀ (blindChallenge H g pk R₁ mB bf₁)).map fun rp =>
-          BlindnessView.mk R₀ R₁ c'₀ (blindChallenge H g pk R₁ mB bf₁) rp.st rp.s'₀ rp.s'₁
-            (if verifyBlind g pk R₀ c'₀ rp.s'₀ ∧
-                verifyBlind g pk R₁ (blindChallenge H g pk R₁ mB bf₁) rp.s'₁ then
-              some (mkOut R'₀ (blindNonce g pk R₁ bf₁))
-            else
-              none)) =
-      (PMF.uniformOfFintype G).bind fun R'₁ =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun c'₁ =>
-          (respond c'₀ c'₁).map fun rp =>
-            BlindnessView.mk R₀ R₁ c'₀ c'₁ rp.st rp.s'₀ rp.s'₁
-              (if verifyBlind g pk R₀ c'₀ rp.s'₀ ∧ verifyBlind g pk R₁ c'₁ rp.s'₁ then
-                some (mkOut R'₀ R'₁)
-              else
-                none) := by
-    intro c'₀
-    refine Eq.trans
-      (Probability.PMF.uniformOfFintype_bind_bijective
-        (f := blindMap H g pk R₁ mB) (blindEquiv hg hcard H pk R₁ mB).bijective
-        (k := fun o₁ =>
-          (respond c'₀ o₁.c').map fun rp =>
-            BlindnessView.mk R₀ R₁ c'₀ o₁.c' rp.st rp.s'₀ rp.s'₁
-              (if verifyBlind g pk R₀ c'₀ rp.s'₀ ∧ verifyBlind g pk R₁ o₁.c' rp.s'₁ then
-                some (mkOut R'₀ o₁.R')
-              else
-                none))
-        (fun _ => rfl)) ?_
-    exact uniformOfFintype_blindOutput_bind _
-  simp_rw [hinner]
-  exact PMF.bind_comm _ _ _
+    (H : G → M → ZMod q) (pk R : G) (m : M) (K : G → ZMod q → PMF α) :
+    (PMF.uniformOfFintype (BlindFactor q)).bind
+        (fun bf => K (blindNonce g pk R bf) (blindChallenge H g pk R m bf)) =
+      (PMF.uniformOfFintype G).bind fun R' =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun c' => K R' c' := by
+  let e : G × ZMod q ≃ BlindFactor q :=
+    ((blindEquiv hg hcard H pk R m).trans (blindOutputEquiv G q)).symm
+  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv e
+    (fun bf => K (blindNonce g pk R bf) (blindChallenge H g pk R m bf))]
+  congr 1 with R' : 1
+  congr 1 with c' : 1
+  have he : blindMap H g pk R m (e (R', c')) = ⟨R', c'⟩ :=
+    (blindEquiv hg hcard H pk R m).apply_symm_apply ⟨R', c'⟩
+  rw [show blindNonce g pk R (e (R', c')) = R' from congrArg BlindOutput.R' he,
+    show blindChallenge H g pk R m (e (R', c')) = c' from congrArg BlindOutput.c' he]
 
 private theorem assembleOutput_eq_validSig [DecidableEq G]
     {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q)
@@ -659,19 +552,13 @@ private theorem assembleOutput_eq_validSig [DecidableEq G]
             validSig hg hcard H pk m₁ (blindNonce g pk R₁ bf₁)⟩)
       else
         none := by
-  cases b <;> simp only [assembleOutput, Bool.false_eq_true, ↓reduceIte]
-  · split_ifs with h
-    · rcases h with ⟨h₀, h₁⟩
-      rw [eq_validSig_of_verify hg hcard H pk m₀ ((verify_unblind_iff ..).mpr h₀),
-        eq_validSig_of_verify hg hcard H pk m₁ ((verify_unblind_iff ..).mpr h₁)]
-      rfl
-    · rfl
-  · split_ifs with h
-    · rcases h with ⟨h₀, h₁⟩
-      rw [eq_validSig_of_verify hg hcard H pk m₁ ((verify_unblind_iff ..).mpr h₀),
-        eq_validSig_of_verify hg hcard H pk m₀ ((verify_unblind_iff ..).mpr h₁)]
-      rfl
-    · rfl
+  cases b <;> simp only [assembleOutput, Bool.false_eq_true, ↓reduceIte] <;> split_ifs with h <;>
+    try rfl
+  all_goals
+    rcases h with ⟨h₀, h₁⟩
+    rw [eq_validSig_of_verify hg hcard H pk _ ((verify_unblind_iff ..).mpr h₀),
+      eq_validSig_of_verify hg hcard H pk _ ((verify_unblind_iff ..).mpr h₁)]
+    rfl
 
 /-- **Unconditional parallel two-message blindness (view identity)**: for every prime-order group
 `G` generated by `g ≠ 0`, every challenge function `H`, every public key `pk`, every message pair
@@ -685,35 +572,46 @@ theorem blindnessView_eq {St₁ St₂ : Type} [DecidableEq G]
       blindnessView g H pk m₀ m₁ signer true := by
   rw [blindnessView, blindnessView]
   congr 1 with cp : 1
-  have hrew : ∀ (b : Bool),
+  let c₀ (b : Bool) := blindChallenge H g pk cp.R₀ (if b then m₁ else m₀)
+  let c₁ (b : Bool) := blindChallenge H g pk cp.R₁ (if b then m₀ else m₁)
+  let body (b : Bool) (R'₀ : G) (c'₀ : ZMod q) (R'₁ : G) (c'₁ : ZMod q) :=
+    (signer.respond cp.st c'₀ c'₁).map fun rp =>
+      BlindnessView.mk cp.R₀ cp.R₁ c'₀ c'₁ rp.st rp.s'₀ rp.s'₁
+        (if verifyBlind g pk cp.R₀ c'₀ rp.s'₀ ∧ verifyBlind g pk cp.R₁ c'₁ rp.s'₁ then
+          some (if b then ⟨validSig hg hcard H pk m₀ R'₁, validSig hg hcard H pk m₁ R'₀⟩
+            else ⟨validSig hg hcard H pk m₀ R'₀, validSig hg hcard H pk m₁ R'₁⟩)
+        else none)
+  let ideal (b : Bool) :=
+    (PMF.uniformOfFintype G).bind fun R'₀ => (PMF.uniformOfFintype G).bind fun R'₁ =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun c'₀ =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun c'₁ => body b R'₀ c'₀ R'₁ c'₁
+  have hrew (b : Bool) :
       ((PMF.uniformOfFintype (BlindFactor q)).bind fun bf₀ =>
         (PMF.uniformOfFintype (BlindFactor q)).bind fun bf₁ =>
-          (signer.respond cp.st
-              (blindChallenge H g pk cp.R₀ (if b then m₁ else m₀) bf₀)
-              (blindChallenge H g pk cp.R₁ (if b then m₀ else m₁) bf₁)).map fun rp =>
-            BlindnessView.mk cp.R₀ cp.R₁
-              (blindChallenge H g pk cp.R₀ (if b then m₁ else m₀) bf₀)
-              (blindChallenge H g pk cp.R₁ (if b then m₀ else m₁) bf₁)
-              rp.st rp.s'₀ rp.s'₁
-              (assembleOutput g pk cp.R₀ cp.R₁
-                (blindChallenge H g pk cp.R₀ (if b then m₁ else m₀) bf₀)
-                (blindChallenge H g pk cp.R₁ (if b then m₀ else m₁) bf₁)
-                rp.s'₀ rp.s'₁ bf₀ bf₁ b)) =
-      idealBlindnessBody g pk cp.R₀ cp.R₁ (signer.respond cp.st)
-        (fun R'₀ R'₁ => if b then
-          ⟨validSig hg hcard H pk m₀ R'₁, validSig hg hcard H pk m₁ R'₀⟩
-        else
-          ⟨validSig hg hcard H pk m₀ R'₀, validSig hg hcard H pk m₁ R'₁⟩) := by
-    intro b
-    refine Eq.trans ?_ (reparam_two_sessions hg hcard H pk cp.R₀ cp.R₁
-      (if b then m₁ else m₀) (if b then m₀ else m₁) (signer.respond cp.st) _)
-    congr 1 with bf₀ : 1
-    congr 1 with bf₁ : 1
-    congr 1 with rp : 1
-    exact congrArg (BlindnessView.mk cp.R₀ cp.R₁ _ _ rp.st rp.s'₀ rp.s'₁)
-      (assembleOutput_eq_validSig hg hcard H pk cp.R₀ cp.R₁ m₀ m₁ rp.s'₀ rp.s'₁ bf₀ bf₁ b)
-  rw [hrew false, hrew true, idealBlindnessBody, idealBlindnessBody]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+          (signer.respond cp.st (c₀ b bf₀) (c₁ b bf₁)).map fun rp =>
+            ⟨cp.R₀, cp.R₁, c₀ b bf₀, c₁ b bf₁, rp.st, rp.s'₀, rp.s'₁,
+              assembleOutput g pk cp.R₀ cp.R₁ (c₀ b bf₀) (c₁ b bf₁)
+                rp.s'₀ rp.s'₁ bf₀ bf₁ b⟩) =
+      ideal b := by
+    trans (PMF.uniformOfFintype (BlindFactor q)).bind fun bf₀ =>
+        (PMF.uniformOfFintype (BlindFactor q)).bind fun bf₁ =>
+          body b (blindNonce g pk cp.R₀ bf₀) (c₀ b bf₀)
+            (blindNonce g pk cp.R₁ bf₁) (c₁ b bf₁)
+    · congr 1 with bf₀ : 1; congr 1 with bf₁ : 1; congr 1 with rp : 1
+      exact congrArg (BlindnessView.mk cp.R₀ cp.R₁ _ _ rp.st rp.s'₀ rp.s'₁)
+        (assembleOutput_eq_validSig hg hcard H pk cp.R₀ cp.R₁ m₀ m₁ rp.s'₀ rp.s'₁ bf₀ bf₁ b)
+    rw [bind_blindFactor_eq_uniform_prod hg hcard H pk cp.R₀ (if b then m₁ else m₀)
+      (fun R'₀ c'₀ => (PMF.uniformOfFintype (BlindFactor q)).bind fun bf₁ =>
+        body b R'₀ c'₀ (blindNonce g pk cp.R₁ bf₁) (c₁ b bf₁))]
+    congr 1 with R'₀ : 1
+    refine Eq.trans ?_ (PMF.bind_comm _ _ _)
+    congr 1 with c'₀ : 1
+    exact bind_blindFactor_eq_uniform_prod hg hcard H pk cp.R₁
+      (if b then m₀ else m₁) (body b R'₀ c'₀)
+  rw [hrew false, hrew true]
+  change ((PMF.uniformOfFintype G).bind fun R'₀ => (PMF.uniformOfFintype G).bind fun R'₁ =>
+    (PMF.uniformOfFintype (ZMod q)).bind fun c'₀ =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun c'₁ => body true R'₁ c'₀ R'₀ c'₁) = _
   exact PMF.bind_comm _ _ _
 
 /-- **Unconditional parallel two-message blindness (zero advantage)**: every distinguisher `D` has
