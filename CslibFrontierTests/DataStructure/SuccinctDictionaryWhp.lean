@@ -686,13 +686,13 @@ trivial 1-instruction `[.halt outReg]` stub. -/
 theorem subroutineCode_program_ne_halt (c U V w n_max : ℕ) :
     (subroutineCode c U V w n_max).code.program outReg ≠ [.halt outReg] ∧
     (subroutineCode c U V w n_max).initFresh.program outReg ≠ [.halt outReg] := by
-  obtain ⟨hop, hinit⟩ := subroutineCode_size_lower_bounds c U V w n_max
+  obtain ⟨hop, hinit⟩ := subroutineCode_size_pos c U V w n_max
   have ne_halt (s : Code .exact rWhp) (hs : 0 < s.size) : s.program outReg ≠ [.halt outReg] := by
     intro heq
     have hlen := congrArg List.length heq
     simp only [Code.length_program, List.length_singleton] at hlen
     omega
-  exact ⟨ne_halt _ (by omega), ne_halt _ (by omega)⟩
+  exact ⟨ne_halt _ hop, ne_halt _ hinit⟩
 
 end CslibFrontierTests.DataStructure.SuccinctDictionaryWhp
 

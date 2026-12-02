@@ -64,8 +64,7 @@ injectively chosen registers of a larger register file and leaves the others unt
   `Code.rand`.
 * `Cslib.WordRAM.Exec`, `Cslib.WordRAM.ExecWithin`: executions with an exact instruction count,
   and within a time bound.
-* `Cslib.WordRAM.Code.evalLoop`, `Cslib.WordRAM.Code.eval`: an interpreter with a budget of loop
-  iterations.
+* `Cslib.WordRAM.Code.eval`: an interpreter with a loop iteration budget per entry.
 * `Cslib.WordRAM.Op.dest`, `Cslib.WordRAM.Code.Preserves`: written register of a data instruction
   and register preservation predicate.
 * `Cslib.WordRAM.Data.comap`, `Cslib.WordRAM.Data.extend`, `Cslib.WordRAM.Op.rename`,
@@ -506,10 +505,6 @@ theorem width : ExecWithin w (.op (.width d)) x (x.set d w) 1 :=
 end ExecWithin
 
 /-! ## Symbolic execution -/
-
-/-- Run a loop with condition `c` and body semantics `body`, for at most `fuel` iterations. -/
-abbrev Code.evalLoop (c : Cond r) (body : Data r → Option (Data r × ℕ)) :=
-  Cslib.Program.Code.evalLoop (instructionSet 0 .standard r) (fun x => decide (c.Holds x)) 2 body
 
 /-- Run `c` at word size `w`, allowing each loop at most `fuel` iterations per entry.
 A result `some (y, n)` gives the final data and the exact number of instructions executed by `c`.

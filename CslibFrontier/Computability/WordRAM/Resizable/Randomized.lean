@@ -790,25 +790,55 @@ theorem rand {w L : ℕ} {dst src : Fin r} {x : Data r} (hf : Fits w (x.regs src
       (by simp [evalBoundedRandOp, evalGenericOp, hf])
 
 /-- Induction on a bounded execution with separate data instruction and uniform draw cases. -/
-@[elab_as_elim, induction_eliminator] abbrev inductionOn {w L : ℕ}
+@[elab_as_elim, induction_eliminator] theorem inductionOn {w L : ℕ}
     {motive : ∀ {c x m}, ExecRandBounded (B := B) (r := r) w L c x m → Prop}
     {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} (h : ExecRandBounded w L c x m)
-    (skip : ∀ {x}, motive (Cslib.Program.ExecRand.skip (x := x)))
+    (skip : ∀ {x}, motive (ExecRandBounded.skip (x := x)))
     (op : ∀ {o : Op B r} {x y : Data r} (hb : o.BoundedAccess L x) (ho : o.eval w x = some y),
       motive (ExecRandBounded.op hb ho))
     (rand : ∀ {dst src : Fin r} {x : Data r} (hf : Fits w (x.regs src)),
-      motive (ExecRandBounded.rand (dst := dst) hf)) :=
-  @Cslib.Program.ExecRand.recOn (boundedInstructionSet w L B r) (evalBoundedRandOp w L)
-    (@motive) c x m h (fun {_} => skip) (fun {o x m} he => by
-      rcases o with o | ⟨dst, src⟩
-      · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
-        obtain ⟨hb, he⟩ := boundedInstructionSet_eval_eq_some.mp hy
-        simpa only [map_pure] using op hb he
-      · by_cases hf : Fits w (x.regs src)
-        · simp only [evalBoundedRandOp, evalGenericOp, hf, ↓reduceIte, Option.some.injEq] at he
-          subst m
-          simpa only [← bind_pure_comp, bind_assoc, pure_bind] using rand (dst := dst) hf
-        · simp [evalBoundedRandOp, evalGenericOp, hf] at he)
+      motive (ExecRandBounded.rand (dst := dst) hf))
+    (seq : ∀ {c₁ c₂ : Code B r} {x : Data r} {m₁} {m₂ : Data r → ProbComp (Data r × ℕ)}
+      (h₁ : ExecRandBounded w L c₁ x m₁)
+      (h₂ : ∀ z ∈ m₁.support, ExecRandBounded w L c₂ z.1 (m₂ z.1)),
+      motive h₁ → (∀ z hz, motive (h₂ z hz)) → motive (ExecRandBounded.seq h₁ h₂))
+    (branch_pos : ∀ {c : Cond r} {pos neg : Code B r} {x m} (hc : c.Holds x)
+      (h : ExecRandBounded w L pos x m), motive h →
+      motive (ExecRandBounded.branch_pos (neg := neg) hc h))
+    (branch_neg : ∀ {c : Cond r} {pos neg : Code B r} {x m} (hc : ¬c.Holds x)
+      (h : ExecRandBounded w L neg x m), motive h →
+      motive (ExecRandBounded.branch_neg (pos := pos) hc h))
+    (loop_exit : ∀ {c : Cond r} {body : Code B r} {x} (hc : ¬c.Holds x),
+      motive (ExecRandBounded.loop_exit (body := body) hc))
+    (loop_iter : ∀ {c : Cond r} {body : Code B r} {x mb}
+      {ml : Data r → ProbComp (Data r × ℕ)} (hc : c.Holds x)
+      (hb : ExecRandBounded w L body x mb)
+      (hl : ∀ z ∈ mb.support, ExecRandBounded w L (.loop c body) z.1 (ml z.1)),
+      motive hb → (∀ z hz, motive (hl z hz)) → motive (ExecRandBounded.loop_iter hc hb hl))
+    (loopUntil_exit : ∀ {c : Cond r} {body : Code B r} {x} (hc : c.Holds x),
+      motive (ExecRandBounded.loopUntil_exit (body := body) hc))
+    (loopUntil_iter : ∀ {c : Cond r} {body : Code B r} {x mb}
+      {ml : Data r → ProbComp (Data r × ℕ)} (hc : ¬c.Holds x)
+      (hb : ExecRandBounded w L body x mb)
+      (hl : ∀ z ∈ mb.support, ExecRandBounded w L (.loopUntil c body) z.1 (ml z.1)),
+      motive hb → (∀ z hz, motive (hl z hz)) →
+      motive (ExecRandBounded.loopUntil_iter hc hb hl)) :
+    motive h := by
+  refine Cslib.Program.ExecRand.rec (I := boundedInstructionSet w L B r) (motive := @motive)
+    (fun {_} => skip) ?_ (fun h₁ h₂ ih₁ ih₂ => seq h₁ h₂ ih₁ ih₂)
+    (fun hc h ih => branch_pos hc h ih) (fun hc h ih => branch_neg hc h ih)
+    (fun hc => loop_exit hc) (fun hc hb hl ihb ihl => loop_iter hc hb hl ihb ihl)
+    (fun hc => loopUntil_exit hc) (fun hc hb hl ihb ihl => loopUntil_iter hc hb hl ihb ihl) h
+  intro o x m he
+  rcases o with o | ⟨dst, src⟩
+  · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
+    obtain ⟨hb, he⟩ := boundedInstructionSet_eval_eq_some.mp hy
+    simpa only [map_pure] using op hb he
+  · by_cases hf : Fits w (x.regs src)
+    · simp only [evalBoundedRandOp, evalGenericOp, hf, ↓reduceIte, Option.some.injEq] at he
+      subst m
+      simpa only [← bind_pure_comp, bind_assoc, pure_bind] using rand (dst := dst) hf
+    · simp [evalBoundedRandOp, evalGenericOp, hf] at he
 
 /-- Forget the address bound `L` to obtain an `ExecRand` execution. -/
 theorem toExecRand {w L : ℕ} {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}

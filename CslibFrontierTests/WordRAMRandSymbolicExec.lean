@@ -216,8 +216,9 @@ example {w a : ℕ} {x : Data 4} (ha : x.regs regA = a) (hfit : Fits w (a + 1)) 
 example {w L : ℕ} {x : Data 4} (ha : x.regs regA = L) :
     ¬ ∃ m, Resizable.ExecRandBounded (B := .exact) w L (.op (.store regA regC)) x m := by
   rintro ⟨m, h⟩
-  obtain ⟨_, ho, _⟩ := Cslib.Program.ExecRand.op_inv h
-  simp [Resizable.evalBoundedRandOp, boundedInstructionSet, Op.BoundedAccess, ha] at ho
+  generalize he : (Code.op (.store regA regC) : Code .exact 4) = c at h
+  induction h <;> cases he
+  case op hb _ => simp [Op.BoundedAccess, ha] at hb
 
 example {w L_peak a : ℕ} {x : Resizable.RData 4}
     (hL : x.frontier ≤ L_peak) (ha : x.regs regA = a) (hfit : Fits w a) :

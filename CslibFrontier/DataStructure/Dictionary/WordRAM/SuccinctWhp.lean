@@ -370,16 +370,15 @@ noncomputable def subroutineCode (c U V w n_max : ℕ) :
   input r := decide (r = tagReg ∨ r = argUReg ∨ r = argVReg)
   output := outReg
 
-/-- The operation starts with 100 parameter loads, and fresh initialization starts with
-three instructions reserving the dictionary's memory span. -/
-theorem subroutineCode_size_lower_bounds (c U V w n_max : ℕ) :
-    100 ≤ (subroutineCode c U V w n_max).code.size ∧
-      3 ≤ (subroutineCode c U V w n_max).initFresh.size := by
+/-- The operation and fresh initialization both emit instructions before the final halt. -/
+theorem subroutineCode_size_pos (c U V w n_max : ℕ) :
+    0 < (subroutineCode c U V w n_max).code.size ∧
+      0 < (subroutineCode c U V w n_max).initFresh.size := by
   constructor
-  · change 100 ≤ (loadWhpParamsCode c U V w n_max).size + stepCode.size
+  · change 0 < (loadWhpParamsCode c U V w n_max).size + stepCode.size
     rw [loadWhpParamsCode, size_loadVecUpTo]
-    exact Nat.le_add_right _ _
-  · exact Nat.le_add_right 3 (initSetupCode c U V w n_max).size
+    exact Nat.add_pos_left (by decide : 0 < 100) _
+  · exact Nat.add_pos_left (by decide : 0 < 3) _
 
 /-! ## Section 2: Register Disjointness, Width Independence (`¬ReadsWidth`), and Cost Budgets -/
 
