@@ -312,7 +312,7 @@ example : ∃ F : PrimeOrderGroupFamily, Nonempty (Decoder F.encDesc) ∧
             (ComputableInPolyTime.snd enc (encProd encNat encBits))) }
   have descDecoder : Decoder F.encDesc :=
     { decode := fun _ => ⟨d23, rfl⟩
-      decode_enc := fun d => Subtype.ext d.2.symm
+      decode_enc := fun d => Subtype.ext d.property.symm
       computable := (ComputableInPolyTime.const (encOut := enc) ⟨d23, rfl⟩).exists_degree }
   refine ⟨F, ⟨descDecoder⟩, fun desc => ?_, fun C Z draw hZ hdraw => ?_⟩
   · obtain ⟨_, rfl⟩ := desc
