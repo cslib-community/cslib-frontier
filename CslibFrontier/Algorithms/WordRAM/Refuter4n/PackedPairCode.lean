@@ -694,18 +694,20 @@ theorem exec_pairCandArgsCode {w N E q C₁ C₂ : ℕ} (z : Data 32) (hq : z.re
   have hb0 := hb 0
   have hb1 := hb 1
   have hb2 := hb 2
-  refine WP.exists_execWithin ?_
-  wram_exec [pairCandArgsCode, hq, hC₁, hC₂, hN, hE, h0, h1, h2, h3, hs1, hs2, hq3, hf8, hq0, hb0,
-      hb1, hb2,
-    hfNE, Nat.shiftRight_and_one]
-  exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-    by wram_simp, by wram_simp, by wram_simp, by wram_simp [hC₂], fun {i} hm => by
-      rcases (show 14 ≤ i.val ∧ i ∉ pairCandArgsChanged from hm) with ⟨hi, hmem⟩
-      simp only [pairCandArgsChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
-      rcases hmem with ⟨h₁, h₂, h₃, h₄, h₅⟩
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-        exact absurd rfl h₂ | exact absurd rfl h₃ | exact absurd rfl h₄ | exact absurd rfl h₅ |
-        wram_simp⟩
+  obtain ⟨y, he, hm, h4', hf, hD, hA, h7, h8, h1', hS, hC, hW⟩ :
+      ∃ y, ExecWithin w pairCandArgsCode z y 14 ∧ y.mem = z.mem ∧ y.regs d4 = q / 8 ∧
+        y.regs Reg.pairFst = q / 8 ∧ y.regs Reg.argD = (q.testBit 0).toNat ∧
+        y.regs Reg.argA = (q.testBit 1).toNat ∧ y.regs d7 = (q.testBit 2).toNat ∧
+        y.regs d8 = 0 ∧ y.regs Reg.tmp₁ = C₁ ∧ y.regs Reg.pairSnd = C₂ ∧ y.regs dC = N + E ∧
+        y.regs Reg.wT = C₂ := by
+    refine WP.exists_execWithin ?_
+    wram_exec [pairCandArgsCode, hq, hC₁, hC₂, hN, hE, h0, h1, h2, h3, hs1, hs2, hq3, hf8, hq0, hb0,
+      hb1, hb2, hfNE, Nat.shiftRight_and_one]
+    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp, by wram_simp, by wram_simp, by wram_simp [hC₂]⟩
+  exact ⟨y, he, hm, h4', hf, hD, hA, h7, h8, h1', hS, hC, hW, fun i hi =>
+    he.regs_eq (Code.preserves_of_preservesAllPred (P := (· ∈ keptRegs pairCandArgsChanged))
+      (by decide) i hi)⟩
 
 /-- Register exceptions in the frame for `exec_pairCandSelCode`. -/
 abbrev pairCandSelChanged : List (Fin 32) := [Reg.argD, Reg.argA, dB]
@@ -1099,7 +1101,8 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
   have hI₃ : Stored ⟨b, N, E, n⟩ P x₃.mem := by rw [m₃]; exact hI
   -- an unchanged state
   have hkeep : ∀ (y : Data 32), y.mem = x₃.mem →
-      Set.EqOn y.regs x.regs (keptRegs pairInSystemChanged) → pApplyStep N E P (.pairInSystem p) = P →
+      Set.EqOn y.regs x.regs (keptRegs pairInSystemChanged) →
+      pApplyStep N E P (.pairInSystem p) = P →
       Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.pairInSystem p)) y.mem ∧
       y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n ∧
       ∀ c, (c < b ∨ b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → y.mem c = x.mem c :=

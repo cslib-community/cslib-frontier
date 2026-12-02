@@ -489,7 +489,8 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
     have K₆ : Set.EqOn x₆.regs x.regs (keptRegs pairInSystemChanged) :=
       fun i hkeep => (r₆ i (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
         (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-        (ne_of_mem_of_not_mem (by decide) hkeep.2).symm (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
+        (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
+        (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
         (fun h => by subst h; exact absurd hkeep.1 (by decide))
         (fun h => by subst h; exact absurd hkeep.1 (by decide))
         (fun h => by subst h; exact absurd hkeep.1 (by decide))).trans (K₅ hkeep)
