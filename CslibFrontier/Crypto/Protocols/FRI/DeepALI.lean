@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.Polynomial.OfFn
-import CslibFrontier.Foundations.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Algebra.Polynomial.Div
@@ -770,7 +770,11 @@ theorem prod_X_sub_C_dvd_evalMaskPoly_iff
       ∀ x ∈ H,
         sys.evalConstraintPoint m x (fun u => (P (sys.maskCol u)).eval (sys.maskShift u * x)) =
           0 := by
-  rw [hZ, Polynomial.prod_X_sub_C_dvd_iff_forall_eval_eq_zero]
+  have hroots : (H : Set F).Pairwise fun i j => IsUnit (id i - id j) :=
+    fun _ _ _ _ hij => isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr hij)
+  have hdiv := Lagrange.nodal_dvd_iff_eval_eq_zero (f := sys.evalMaskPoly m P) hroots
+  simp only [Lagrange.nodal_eq, id_eq] at hdiv
+  rw [hZ, hdiv]
   exact forall₂_congr fun x _ => by rw [sys.eval_evalMaskPoly]
 
 /-- A polynomial tuple `P : Fin w → F[X]` is a valid witness for `sys` when each `P i` has degree

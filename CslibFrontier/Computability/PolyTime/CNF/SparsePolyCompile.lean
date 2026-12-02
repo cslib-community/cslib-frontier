@@ -134,6 +134,11 @@ every monomial is strictly increasing. -/
 def IsCanonicalEquation (eq : List (List ℕ)) : Prop :=
   eq.Nodup ∧ ∀ m ∈ eq, IsCanonicalMonomial m
 
+/-- The variable sets of the monomials of a canonical equation are distinct. -/
+theorem IsCanonicalEquation.nodup_map_toFinset {eq : List (List ℕ)} (heq : IsCanonicalEquation eq) :
+    (eq.map List.toFinset).Nodup :=
+  heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
+
 theorem isCanonicalEquation_nil : IsCanonicalEquation [] :=
   ⟨List.nodup_nil, fun _ hm => False.elim (List.not_mem_nil hm)⟩
 
@@ -197,7 +202,7 @@ theorem bitVal_evalMonomialList_eq_sum_monomial {eq : List (List ℕ)}
     bitVal (ZMod 2) (evalMonomialList eq σ) =
       ∑ S ∈ (eq.map List.toFinset).toFinset, monomial (ZMod 2) S σ := by
   have hnd : (eq.map List.toFinset).Nodup :=
-    heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
+    heq.nodup_map_toFinset
   have hmap : (eq.map fun m => monomial (ZMod 2) m.toFinset σ) =
       (eq.map List.toFinset).map fun S => monomial (ZMod 2) S σ := by
     simp only [List.map_map, Function.comp_def]
