@@ -30,7 +30,7 @@ rational lower graph `{(x, a, b, c) | ((a : ℝ) - (b : ℝ)) / (c + 1) < μ x}`
 ranging over all signed rationals `ℚ`) is recursively enumerable (`REPred`). For nonnegative
 functions (`∀ x, 0 ≤ μ x`), testing nonnegative rationals (`b = 0`) is equivalent
 (`isLowerSemicomputable_iff_nat_div_lt`), while signed numerators `a - b` properly reject strictly
-negative uncomputable functions such as `not_isLowerSemicomputable_neg_cohalting`.
+negative uncomputable functions.
 
 Using the online **Kraft–Chaitin theorem** (`CslibFrontier.Computability.Kolmogorov.KraftChaitin`),
 every lower-semicomputable discrete semimeasure satisfies `K(x) ≤ -log₂ μ(x) + O(1)`
@@ -258,51 +258,27 @@ theorem isLowerSemicomputable_iff_nat_div_lt {α : Type*} [Primcodable α] {μ :
           (Computable.pair (Computable.const 0) (Computable.snd.comp Computable.snd)))
     exact (h.comp hf).of_eq fun ⟨x, a, c⟩ => by simp
   · intro hnat
-    obtain ⟨e, he⟩ := rePred_iff_exists_code.mp hnat
-    have ha : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.1 :=
-      Primrec.fst.comp (Primrec.snd.comp Primrec.fst)
-    have hb : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.1 :=
-      Primrec.fst.comp (Primrec.snd.comp (Primrec.snd.comp Primrec.fst))
-    have hc : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.2 :=
-      Primrec.snd.comp (Primrec.snd.comp (Primrec.snd.comp Primrec.fst))
-    have hx : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.1 :=
-      Primrec.fst.comp Primrec.fst
-    have henc : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ =>
-        encode (qt.1.1, qt.1.2.1 - qt.1.2.2.1, qt.1.2.2.2) :=
-      Primrec.encode.comp (Primrec.pair hx (Primrec.pair (Primrec.nat_sub.comp ha hb) hc))
-    have hev : Primrec fun qt : (α × ℕ × ℕ × ℕ) × ℕ =>
-        (Code.evaln qt.2 e (encode (qt.1.1, qt.1.2.1 - qt.1.2.2.1, qt.1.2.2.2))).isSome :=
-      (Primrec.option_casesOn
-        (Code.primrec_evaln.comp (Primrec.pair (Primrec.pair Primrec.snd (Primrec.const e)) henc))
-        (Primrec.const false) (Primrec.const true).to₂).of_eq
-        fun qt => by cases Code.evaln qt.2 e _ <;> rfl
-    have hpred : ComputablePred
-        (Function.uncurry fun (q : α × ℕ × ℕ × ℕ) (t : ℕ) =>
-          q.2.1 < q.2.2.1 ∨
-            (Code.evaln t e (encode (q.1, q.2.1 - q.2.2.1, q.2.2.2))).isSome = true) :=
-      (ComputablePred.nat_lt ha.to_comp hb.to_comp).or
-        (ComputablePred.computable_iff.2 ⟨_, hev.to_comp, rfl⟩)
-    refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, b, c⟩ => ?_
+    have ha : Computable fun p : α × ℕ × ℕ × ℕ => p.2.1 :=
+      Computable.fst.comp Computable.snd
+    have hb : Computable fun p : α × ℕ × ℕ × ℕ => p.2.2.1 :=
+      Computable.fst.comp (Computable.snd.comp Computable.snd)
+    have hc : Computable fun p : α × ℕ × ℕ × ℕ => p.2.2.2 :=
+      Computable.snd.comp (Computable.snd.comp Computable.snd)
+    have hlt : Computable fun p : α × ℕ × ℕ × ℕ => decide (p.2.1 < p.2.2.1) :=
+      (ComputablePred.nat_lt ha hb).decide
+    have hsub : Computable fun p : α × ℕ × ℕ × ℕ => (p.1, p.2.1 - p.2.2.1, p.2.2.2) :=
+      Computable.pair Computable.fst (Computable.pair (Primrec.nat_sub.to_comp.comp ha hb) hc)
+    have hcond := Partrec.cond hlt (Computable.const ()).partrec (Partrec.comp hnat hsub)
+    refine hcond.dom_re.of_eq fun ⟨x, a, b, c⟩ => ?_
     have hc_pos : (0 : ℝ) < ((c + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos c)
-    dsimp only [Function.uncurry]
     rcases lt_or_ge a b with hab | hab
-    · have hsub_neg : (a : ℝ) - (b : ℝ) < 0 := sub_neg.mpr (Nat.cast_lt.mpr hab)
-      have hlt : ((a : ℝ) - (b : ℝ)) / ((c + 1 : ℕ) : ℝ) < μ x :=
-        (div_neg_of_neg_of_pos hsub_neg hc_pos).trans_le (hnn x)
-      exact ⟨fun _ => hlt, fun _ => ⟨0, Or.inl hab⟩⟩
-    · have hcast : ((a - b : ℕ) : ℝ) = (a : ℝ) - (b : ℝ) := Nat.cast_sub hab
-      have hdom : ((a - b : ℕ) : ℝ) / ((c + 1 : ℕ) : ℝ) < μ x ↔
-          ∃ t, (Code.evaln t e (encode (x, a - b, c))).isSome = true := by
-        dsimp only at he
-        rw [he (x, a - b, c), Part.dom_iff_mem]
-        exact ⟨fun ⟨y, hy⟩ =>
-            let ⟨t, ht⟩ := Code.evaln_complete.mp hy
-            ⟨t, Option.isSome_iff_exists.mpr ⟨y, ht⟩⟩,
-          fun ⟨t, ht⟩ =>
-            let ⟨y, hy⟩ := Option.isSome_iff_exists.mp ht
-            ⟨y, Code.evaln_complete.mpr ⟨t, hy⟩⟩⟩
-      rw [← hcast, hdom]
-      exact ⟨fun ⟨t, h⟩ => ⟨t, h.resolve_left (not_lt.mpr hab)⟩, fun ⟨t, ht⟩ => ⟨t, Or.inr ht⟩⟩
+    · simp only [hab, decide_true, Bool.cond_true]
+      exact ⟨fun _ =>
+        (div_neg_of_neg_of_pos (sub_neg.mpr (Nat.cast_lt.mpr hab)) hc_pos).trans_le (hnn x),
+        fun _ => trivial⟩
+    · simp only [not_lt.mpr hab, decide_false, Bool.cond_false]
+      exact ⟨fun ⟨h, _⟩ => by simpa [Nat.cast_sub hab] using h,
+        fun h => ⟨by simpa [Nat.cast_sub hab] using h, trivial⟩⟩
 
 /-- A function approximated monotonically from below by computable natural fractions `num x t /
 den x t` is lower semicomputable. -/
@@ -339,27 +315,6 @@ theorem isLowerSemicomputable_of_computable_monotone_tendsto {α : Type*} [Primc
   simp_rw [hiff]
   exact ⟨fun ⟨t, ht⟩ => ht.trans_le ((hmono x).ge_of_tendsto (htend x) t),
     fun hlt => ((htend x).eventually_const_lt hlt).exists⟩
-
-/-- Strictly negative co-halting indicator `c ↦ if (c.eval (encode c)).Dom then -2 else -1` is
-not lower semicomputable (testing rational `-3 / 2 = (0 - 3) / (1 + 1)` would semi-decide
-non-halting). -/
-theorem not_isLowerSemicomputable_neg_cohalting :
-    open Classical in
-    ¬ IsLowerSemicomputable
-      (fun c : Code => if (c.eval (encode c)).Dom then (-2 : ℝ) else -1) := by
-  classical
-  intro h
-  have hf : Computable fun c : Code => (c, (0 : ℕ), (3 : ℕ), (1 : ℕ)) :=
-    Computable.pair Computable.id
-      (Computable.pair (Computable.const 0)
-        (Computable.pair (Computable.const 3) (Computable.const 1)))
-  have hre : REPred fun c : Code => ¬ (c.eval (encode c)).Dom :=
-    (h.comp hf).of_eq fun c => by
-      dsimp only
-      by_cases hc : (c.eval (encode c)).Dom <;> simp only [hc, ↓reduceIte, not_true_eq_false,
-        not_false_eq_true] <;> norm_num
-  obtain ⟨c₀, hc₀⟩ := rePred_iff_exists_code.mp hre
-  exact not_iff_self (hc₀ c₀)
 
 /-! ### Enumerating algorithmic probability of a prefix-free code -/
 
