@@ -294,8 +294,7 @@ private theorem exists_negishi_fixedPt [Nonempty I] [Fintype G]
     ⟨fun i => add_nonneg (mul_nonneg ha (h₁.1 i)) (mul_nonneg hb (h₂.1 i)), by
       simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, h₁.2, h₂.2,
         mul_one, hab]⟩
-  have hΔI_comp : IsCompact ΔI := (isCompact_nonneg_sum_le 1).of_isClosed_subset
-    (isClosed_Ici.inter (isClosed_eq (by fun_prop) continuous_const)) fun _ h => ⟨h.1, h.2.le⟩
+  have hΔI_comp : IsCompact ΔI := isCompact_nonneg_sum_eq_one
   have hX₂_ne : X₂.Nonempty := ⟨0, fun _ => E.zero_mem_bbox⟩
   have hX₂_conv : Convex ℝ X₂ := fun x₁ h₁ x₂ h₂ a b ha hb hab i g _ =>
     convex_Icc (0 : ℝ) (2 * E.totalSupply g) (h₁ i g (mem_univ g)) (h₂ i g (mem_univ g)) ha hb hab

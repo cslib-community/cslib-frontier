@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.Probability.Minimax
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -348,11 +348,7 @@ private theorem attainable_compact_convex [Nonempty I] (m : I → J → E) (q : 
   have hcont : Continuous (fun p : I → ℝ => bilinearPayoff m p q) := by
     simp only [bilinearPayoff_eq_sum_row]
     fun_prop
-  have hsim_comp : IsCompact {p : I → ℝ | (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1} := by
-    have h := isCompact_range (Convexity.StdSimplex.isEmbedding_toFun_comp_weights ℝ I).continuous
-    rw [Convexity.StdSimplex.range_toFun_comp_weights] at h
-    simpa [Set.ofPred_and, Set.ofPred_forall] using h
-  refine ⟨hsim_ne.image _, ?_, hsim_comp.image hcont⟩
+  refine ⟨hsim_ne.image _, ?_, isCompact_nonneg_sum_eq_one.image hcont⟩
   rintro _ ⟨p, hp, rfl⟩ _ ⟨p', hp', rfl⟩ a b ha hb hab
   refine ⟨a • p + b • p', hsim_cvx hp hp' ha hb hab, ?_⟩
   simp only [bilinearPayoff_eq_sum_row, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_smul,

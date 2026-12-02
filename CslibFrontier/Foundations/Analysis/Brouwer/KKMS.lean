@@ -14,9 +14,9 @@ public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -136,11 +136,7 @@ theorem exists_balanced_inter_of_kkmCover {A : Type*} [Fintype A] [DecidableEq A
     Finset.mem_filter.2 ⟨Finset.mem_univ _, hSne,
       by_contra fun hxS => (Set.mem_iInter.1 hz ⟨S, hSne, hxS⟩) hzS⟩
   have hΔ_cov : Δ ⊆ ⋃ x : Δ, U x.val := fun x hx => Set.mem_iUnion.2 ⟨⟨x, hx⟩, hmem_U x⟩
-  have hΔ_comp : IsCompact Δ := by
-    have h := isCompact_range (Convexity.StdSimplex.isEmbedding_toFun_comp_weights ℝ A).continuous
-    rw [Convexity.StdSimplex.range_toFun_comp_weights] at h
-    simpa [Δ, Set.ofPred_and, Set.ofPred_forall] using h
-  obtain ⟨t, ht⟩ := hΔ_comp.elim_finite_subcover (fun x : Δ => U x.val)
+  obtain ⟨t, ht⟩ := isCompact_nonneg_sum_eq_one.elim_finite_subcover (fun x : Δ => U x.val)
     (fun x => hU_open x.val) hΔ_cov
   have hsep (x : Δ) : ∃ v : A → ℝ, 0 < ∑ i, v i ∧ ∀ S ∈ active x.val, ∑ i ∈ S, v i < 0 :=
     exists_strictSep_of_not_balanced (active x.val) (fun S hS => (Finset.mem_filter.1 hS).2.1)
