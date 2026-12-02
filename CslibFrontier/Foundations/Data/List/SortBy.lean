@@ -20,8 +20,9 @@ on a fuel argument so that the kernel evaluates it: certificate checkers decided
 `decide +kernel` can sort with it. The fuel `l.length` is always enough, and then each merge is
 `List.merge`.
 
-The split takes the entries at even and at odd positions (`List.splitAlternate`), so a list of
-length `n` is sorted with `O(n log n)` evaluations of `le`.
+The split takes the entries at even and at odd positions (`List.splitAlternate`), so the two
+halves differ in length by at most one, and each merge is linear in the lengths of the runs it
+merges.
 
 ## Main definitions
 
