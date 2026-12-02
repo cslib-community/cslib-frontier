@@ -360,13 +360,15 @@ theorem readBitSlice_writeBitSlice_of_disjoint {base wOff bOff k wOff' bOff' k' 
         ((mem (base + rOff) >>> rb) &&& (2 ^ rlen - 1)) := by
     have hloW : (wOff + 1) * w = wOff * w + w := Nat.succ_mul wOff w
     rw [extract_update_xor_of_disjoint mem₁ (base + wOff + 1) (base + rOff)
-      (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _)) fun he => by
+      (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _))
+      fun he => by
         rcases Nat.eq_zero_or_pos k₁ with hk1 | hk1
         · left; omega
         · have : rOff * w = (wOff + 1) * w := congrArg (· * w) (by omega)
           omega]
     exact extract_update_xor_of_disjoint mem (base + wOff) (base + rOff)
-      (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _)) fun he => by
+      (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (Nat.and_two_pow_sub_one_lt _ _))
+      fun he => by
         have : rOff * w = wOff * w := congrArg (· * w) (by omega)
         omega
   have hlo' : (wOff' + 1) * w = wOff' * w + w := Nat.succ_mul wOff' w
