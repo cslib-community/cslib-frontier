@@ -493,13 +493,28 @@ variable {q : ℕ} [Fact q.Prime] {Party G C : Type} [Fintype Party]
 
 private lemma eval_polyVec_fin_coeff (f : Polynomial (ZMod q)) {n : ℕ}
     (hdeg : f.degree < ((n + 1 : ℕ) : WithBot ℕ)) (x : ZMod q) :
-    f.eval x = ∑ j : Fin (n + 1), x ^ j.val * f.coeff j.val := by
+    f.eval x = ∑ j : Fin (n + 1), f.coeff j.val * x ^ j.val := by
   have hnat : f.natDegree < n + 1 := by
     by_cases hf : f = 0
     · simp [hf]
     · exact (Polynomial.natDegree_lt_iff_degree_lt hf).mpr hdeg
   rw [Polynomial.eval_eq_sum_range' hnat, Finset.sum_range]
-  refine Finset.sum_congr rfl fun j _ => mul_comm _ _
+
+/-- A vector `D : Fin n → G` annihilated by the Vandermonde matrix of distinct points vanishes. -/
+private lemma eq_zero_of_vandermonde_smul {n : ℕ} {v : Fin n → ZMod q} (hv : Function.Injective v)
+    {D : Fin n → G} (hD : ∀ r, ∑ c, v r ^ c.val • D c = 0) : D = 0 := by
+  have hM : (Matrix.vandermonde v)⁻¹ * Matrix.vandermonde v = 1 :=
+    Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.mpr (Matrix.det_vandermonde_ne_zero_iff.mpr hv))
+  funext j
+  calc D j = ∑ c, (1 : Matrix (Fin n) (Fin n) (ZMod q)) j c • D c := by
+        simp [Matrix.one_apply]
+    _ = ∑ c, ∑ r, (Matrix.vandermonde v)⁻¹ j r • v r ^ c.val • D c := by
+        rw [← hM]
+        simp only [Matrix.mul_apply, Matrix.vandermonde_apply, Finset.sum_smul, mul_smul]
+    _ = ∑ r, (Matrix.vandermonde v)⁻¹ j r • ∑ c, v r ^ c.val • D c := by
+        rw [Finset.sum_comm]
+        simp only [Finset.smul_sum]
+    _ = 0 := by simp [hD]
 
 /-- From an accepting Chaum–Pedersen fork for `dealStatement setup pk d i`, extract the witness
 `β` satisfying `β • setup.g = evalCommit setup d.commit i ∧ β • pk i = d.encShare i`. -/
@@ -513,123 +528,6 @@ theorem deal_fork_witness [DecidableEq G] (ι : C ↪ ZMod q) (setup : Setup q P
   exact chaumPedersen_specialSoundness (dealStatement setup pk d i) fork.commit
     fork.challenge₁ fork.response₁ fork.challenge₂ fork.response₂
     fork.challenges_ne hfork.left hfork.right
-
-/-- **Public distribution soundness (`extract_poly_of_dleq`)**: given valid Chaum–Pedersen forks
-for `dealStatement setup pk d i` across any authorized set `s` (`t + 1 ≤ s.card`), Vandermonde
-inversion over `s` yields a degree-`≤ t` coefficient vector `a : Fin (t + 1) → ZMod q` such that
-`d.commit j = a j • setup.g` for every `j`. Whenever `setup.g ≠ 0`, every party `i ∈ s`
-additionally has `d.encShare i = evalPoly setup.shamir a i • pk i`. -/
-theorem extract_poly_of_dleq [DecidableEq G] (ι : C ↪ ZMod q) (setup : Setup q Party G)
-    (pk : Party → G) (d : Dealing setup) {s : Finset Party} (hs : Shamir.authorized setup.shamir s)
-    (forks : s → DleqFork G C q)
-    (hforks : ∀ i : s, DleqFork.AcceptsOn ι setup.g (dealStatement setup pk d i.val) (forks i)) :
-    ∃ a : Fin (setup.shamir.threshold + 1) → ZMod q,
-      (∀ j : Fin (setup.shamir.threshold + 1), d.commit j = a j • setup.g) ∧
-      (setup.g ≠ 0 → ∀ i ∈ s, d.encShare i = evalPoly setup.shamir a i • pk i) := by
-  classical
-  let : NeZero q := ⟨Nat.Prime.ne_zero Fact.out⟩
-  obtain ⟨s₀, hs₀_sub, hs₀_card⟩ := Finset.exists_subset_card_eq hs
-  let w : Party → ZMod q := fun i =>
-    if hi : i ∈ s then
-      linearExtract ι (dealStatement setup pk d i) (forks ⟨i, hi⟩).commit
-        (forks ⟨i, hi⟩).challenge₁ (forks ⟨i, hi⟩).response₁
-        (forks ⟨i, hi⟩).challenge₂ (forks ⟨i, hi⟩).response₂
-    else 0
-  have hw : ∀ i (hi : i ∈ s),
-      w i • setup.g = evalCommit setup d.commit i ∧ w i • pk i = d.encShare i := by
-    intro i hi
-    simp only [w]
-    split_ifs
-    exact chaumPedersen_specialSoundness (dealStatement setup pk d i) (forks ⟨i, hi⟩).commit
-      (forks ⟨i, hi⟩).challenge₁ (forks ⟨i, hi⟩).response₁
-      (forks ⟨i, hi⟩).challenge₂ (forks ⟨i, hi⟩).response₂
-      (forks ⟨i, hi⟩).challenges_ne (hforks ⟨i, hi⟩).left (hforks ⟨i, hi⟩).right
-  let f : Polynomial (ZMod q) := Lagrange.interpolate s₀ setup.shamir.point w
-  have hf_deg : f.degree < ((setup.shamir.threshold + 1 : ℕ) : WithBot ℕ) := by
-    rw [← hs₀_card]
-    exact Lagrange.degree_interpolate_lt w setup.shamir.point_injective.injOn
-  let a : Fin (setup.shamir.threshold + 1) → ZMod q := fun j => f.coeff j.val
-  let D : Fin (setup.shamir.threshold + 1) → G := fun j => d.commit j - a j • setup.g
-  have hD_sum : ∀ i ∈ s₀,
-      ∑ j : Fin (setup.shamir.threshold + 1), setup.shamir.point i ^ j.val • D j = 0 := by
-    intro i hi
-    have hi_s : i ∈ s := hs₀_sub hi
-    have heval_eq : evalCommit setup d.commit i =
-        ∑ j : Fin (setup.shamir.threshold + 1),
-          (setup.shamir.point i ^ j.val * a j) • setup.g := by
-      rw [← (hw i hi_s).left]
-      have hfw : f.eval (setup.shamir.point i) = w i :=
-        Lagrange.eval_interpolate_at_node w setup.shamir.point_injective.injOn hi
-      rw [← hfw, eval_polyVec_fin_coeff f hf_deg (setup.shamir.point i), Finset.sum_smul]
-    calc
-      ∑ j : Fin (setup.shamir.threshold + 1), setup.shamir.point i ^ j.val • D j
-        = (∑ j, setup.shamir.point i ^ j.val • d.commit j) -
-            (∑ j, setup.shamir.point i ^ j.val • (a j • setup.g)) := by
-          simp only [D, smul_sub, Finset.sum_sub_distrib]
-      _ = evalCommit setup d.commit i -
-            ∑ j, (setup.shamir.point i ^ j.val * a j) • setup.g := by
-          congr 1
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [smul_smul]
-      _ = 0 := sub_eq_zero.mpr heval_eq
-  let e : Fin (setup.shamir.threshold + 1) ≃ s₀ :=
-    (Fintype.equivFinOfCardEq (by simp [hs₀_card])).symm
-  let v : Fin (setup.shamir.threshold + 1) → ZMod q := fun r => setup.shamir.point (e r).val
-  have hv_inj : Function.Injective v :=
-    setup.shamir.point_injective.comp (Subtype.val_injective.comp e.injective)
-  let M : Matrix (Fin (setup.shamir.threshold + 1)) (Fin (setup.shamir.threshold + 1)) (ZMod q) :=
-    Matrix.vandermonde v
-  have hM_unit : IsUnit M.det :=
-    isUnit_iff_ne_zero.mpr (Matrix.det_vandermonde_ne_zero_iff.mpr hv_inj)
-  have hM_inv : M⁻¹ * M = 1 := Matrix.nonsing_inv_mul M hM_unit
-  have hD_zero : ∀ j : Fin (setup.shamir.threshold + 1), d.commit j = a j • setup.g := by
-    intro j
-    rw [← sub_eq_zero]
-    change D j = 0
-    have hvan : ∀ r : Fin (setup.shamir.threshold + 1),
-        ∑ c : Fin (setup.shamir.threshold + 1), M r c • D c = 0 := by
-      intro r
-      simpa only [M, Matrix.vandermonde_apply, v] using hD_sum (e r).val (e r).property
-    calc
-      D j = ∑ c : Fin (setup.shamir.threshold + 1),
-          (1 : Matrix (Fin (setup.shamir.threshold + 1))
-            (Fin (setup.shamir.threshold + 1)) (ZMod q)) j c • D c := by
-          simp [Matrix.one_apply]
-      _ = ∑ c, (M⁻¹ * M) j c • D c := by
-          rw [hM_inv]
-      _ = ∑ c, (∑ r, M⁻¹ j r * M r c) • D c := by
-          simp [Matrix.mul_apply]
-      _ = ∑ c, ∑ r, M⁻¹ j r • (M r c • D c) := by
-          refine Finset.sum_congr rfl fun c _ => ?_
-          rw [Finset.sum_smul]
-          refine Finset.sum_congr rfl fun r _ => ?_
-          rw [mul_smul]
-      _ = ∑ r, M⁻¹ j r • (∑ c, M r c • D c) := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun r _ => ?_
-          rw [Finset.smul_sum]
-      _ = 0 := by
-          simp [hvan]
-  refine ⟨a, hD_zero, ?_⟩
-  intro hg i hi
-  have hinj : Function.Injective (fun c : ZMod q => c • setup.g) :=
-    smul_left_injective (ZMod q) hg
-  have hcomm : evalCommit setup d.commit i = evalPoly setup.shamir a i • setup.g := by
-    have hdc : d.commit = dealCommit setup a := funext hD_zero
-    rw [hdc, evalCommit_dealCommit]
-  have hwi : w i = evalPoly setup.shamir a i := by
-    apply hinj
-    dsimp only
-    rw [(hw i hi).left, hcomm]
-  rw [← (hw i hi).right, hwi]
-
-/-- When `setup.g ≠ 0`, the extracted degree-`≤ t` polynomial explaining `d.commit` is unique. -/
-theorem extract_poly_unique_of_ne_zero (setup : Setup q Party G) (hg : setup.g ≠ 0)
-    (d : Dealing setup) {a a' : Fin (setup.shamir.threshold + 1) → ZMod q}
-    (ha : ∀ j, d.commit j = a j • setup.g) (ha' : ∀ j, d.commit j = a' j • setup.g) :
-    a = a' := by
-  ext j
-  exact smul_left_injective (ZMod q) hg ((ha j).symm.trans (ha' j))
 
 /-- Any party `k : Party` with a valid distribution DLEQ fork on `dealStatement setup pk d k`
 when `d.commit j = a j • setup.g` and `setup.g ≠ 0` has encrypted share
@@ -647,6 +545,56 @@ theorem encShare_eq_of_dleq [DecidableEq G] (ι : C ↪ ZMod q) (setup : Setup q
   have hβeq : β = evalPoly setup.shamir a k :=
     smul_left_injective (ZMod q) hg (hβg.trans hcomm)
   rw [← hβpk, hβeq]
+
+/-- **Public distribution soundness (`extract_poly_of_dleq`)**: given valid Chaum–Pedersen forks
+for `dealStatement setup pk d i` across any authorized set `s` (`t + 1 ≤ s.card`), Vandermonde
+inversion over `s` yields a degree-`≤ t` coefficient vector `a : Fin (t + 1) → ZMod q` such that
+`d.commit j = a j • setup.g` for every `j`. Whenever `setup.g ≠ 0`, every party `i ∈ s`
+additionally has `d.encShare i = evalPoly setup.shamir a i • pk i`. -/
+theorem extract_poly_of_dleq [DecidableEq G] (ι : C ↪ ZMod q) (setup : Setup q Party G)
+    (pk : Party → G) (d : Dealing setup) {s : Finset Party} (hs : Shamir.authorized setup.shamir s)
+    (forks : s → DleqFork G C q)
+    (hforks : ∀ i : s, DleqFork.AcceptsOn ι setup.g (dealStatement setup pk d i.val) (forks i)) :
+    ∃ a : Fin (setup.shamir.threshold + 1) → ZMod q,
+      (∀ j : Fin (setup.shamir.threshold + 1), d.commit j = a j • setup.g) ∧
+      (setup.g ≠ 0 → ∀ i ∈ s, d.encShare i = evalPoly setup.shamir a i • pk i) := by
+  classical
+  obtain ⟨s₀, hs₀_sub, hs₀_card⟩ := Finset.exists_subset_card_eq hs
+  choose β hβ using fun i : s =>
+    (deal_fork_witness ι setup pk d i.val (forks i) (hforks i)).imp fun _ h => h.left
+  let w : Party → ZMod q := fun i => if hi : i ∈ s then β ⟨i, hi⟩ else 0
+  let f : Polynomial (ZMod q) := Lagrange.interpolate s₀ setup.shamir.point w
+  have hf_deg : f.degree < ((setup.shamir.threshold + 1 : ℕ) : WithBot ℕ) := by
+    rw [← hs₀_card]
+    exact Lagrange.degree_interpolate_lt w setup.shamir.point_injective.injOn
+  let a : Fin (setup.shamir.threshold + 1) → ZMod q := fun j => f.coeff j.val
+  let D : Fin (setup.shamir.threshold + 1) → G := fun j => d.commit j - dealCommit setup a j
+  have hD_sum : ∀ i ∈ s₀,
+      ∑ j : Fin (setup.shamir.threshold + 1), setup.shamir.point i ^ j.val • D j = 0 := by
+    intro i hi
+    have hev : evalPoly setup.shamir a i = w i :=
+      (eval_polyVec_fin_coeff f hf_deg _).symm.trans
+        (Lagrange.eval_interpolate_at_node w setup.shamir.point_injective.injOn hi)
+    have hwi : w i = β ⟨i, hs₀_sub hi⟩ := dite_eq_left (hs₀_sub hi)
+    calc _ = evalCommit setup d.commit i - evalCommit setup (dealCommit setup a) i := by
+          simp only [D, evalCommit, smul_sub, Finset.sum_sub_distrib]
+      _ = 0 := by rw [evalCommit_dealCommit, hev, hwi, hβ, sub_self]
+  let e : Fin (setup.shamir.threshold + 1) ≃ s₀ :=
+    (Fintype.equivFinOfCardEq (by simp [hs₀_card])).symm
+  have hD : D = 0 := eq_zero_of_vandermonde_smul (v := fun r => setup.shamir.point (e r).val)
+    (setup.shamir.point_injective.comp (Subtype.val_injective.comp e.injective))
+    fun r => hD_sum (e r).val (e r).property
+  have ha : ∀ j, d.commit j = a j • setup.g := fun j => sub_eq_zero.mp (congrFun hD j)
+  exact ⟨a, ha, fun hg i hi =>
+    encShare_eq_of_dleq ι setup hg pk d a ha i (forks ⟨i, hi⟩) (hforks ⟨i, hi⟩)⟩
+
+/-- When `setup.g ≠ 0`, the extracted degree-`≤ t` polynomial explaining `d.commit` is unique. -/
+theorem extract_poly_unique_of_ne_zero (setup : Setup q Party G) (hg : setup.g ≠ 0)
+    (d : Dealing setup) {a a' : Fin (setup.shamir.threshold + 1) → ZMod q}
+    (ha : ∀ j, d.commit j = a j • setup.g) (ha' : ∀ j, d.commit j = a' j • setup.g) :
+    a = a' := by
+  ext j
+  exact smul_left_injective (ZMod q) hg ((ha j).symm.trans (ha' j))
 
 /-- **Decryption DLEQ soundness**: if `pk ≠ 0`, `encShare = β • pk`, and a Chaum–Pedersen fork
 accepts `(decShare, pk, encShare)` under base `setup.h`, then `decShare = β • setup.h`. -/
