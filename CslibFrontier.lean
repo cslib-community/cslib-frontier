@@ -2566,6 +2566,7 @@ public import CslibFrontier.Computability.Circuit.Complexity
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
 public import CslibFrontier.Computability.PCP.TwoProverGame.ProjectiveAgreement
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Connectivity
+public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Lookup
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ExpansionProbe
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
@@ -3290,6 +3291,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ste
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 public import CslibFrontier.Computability.Complexity.Problems.PlanarThreeSATThree
 public import CslibFrontier.Computability.DecisionTree.Parity
+public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
@@ -9105,6 +9107,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingComplet
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Basic
+public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.CellProbe
 public import CslibFrontier.Computability.MCSP.Magnification.AntiChecker
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 public import CslibFrontier.Foundations.Algebra.BigOperators.Sym
@@ -9376,6 +9379,7 @@ public import CslibFrontier.DataStructure.Queue.WordRAM.Model
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
+public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Layout
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.CopyFilter
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Tables
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Algorithm
