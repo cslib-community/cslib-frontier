@@ -811,7 +811,7 @@ theorem perfectSemiHonestPrivate_senderBatchOTCombiner (Op : Type) (op₀ op₁ 
     (hrp0 : (mode op₀).receiverPrivate = true) (hrp1 : (mode op₁).receiverPrivate = true) :
     PerfectSemiHonestPrivate (senderBatchOTCombiner Op op₀ op₁ k R) (otBehaviorWorld k R mode)
       (batchOTFunctionality k R)
-      (composeSim (unleakOTProtocol Unit () k R) (unleakOTSim Unit () k R)
+      (fun I => composeSim (unleakOTProtocol Unit () k R) (unleakOTSim Unit () k R I)
         (fun _ => senderOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁))) :=
   PerfectSemiHonestPrivate.compose
     (perfectSemiHonestPrivate_unleakOT Unit () k R (fun _ => scLeakage (mode op₀) (mode op₁))
@@ -1460,7 +1460,7 @@ theorem perfectSemiHonestPrivate_receiverBatchOTCombiner (Op : Type) (op₀ op�
     (hrp : (mode op₀).receiverPrivate = true ∨ (mode op₁).receiverPrivate = true) :
     PerfectSemiHonestPrivate (receiverBatchOTCombiner Op op₀ op₁ k R) (otBehaviorWorld k R mode)
       (batchOTFunctionality k R)
-      (composeSim (unleakOTProtocol Unit () k R) (unleakOTSim Unit () k R)
+      (fun I => composeSim (unleakOTProtocol Unit () k R) (unleakOTSim Unit () k R I)
         (fun _ => receiverOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁))) :=
   PerfectSemiHonestPrivate.compose
     (perfectSemiHonestPrivate_unleakOT Unit () k R (fun _ => rcLeakage (mode op₀) (mode op₁))
@@ -1610,14 +1610,14 @@ theorem perfectSemiHonestPrivate_robust23OTBatchProtocol (k : ℕ) (R : Type)
   have hrc3 : PerfectSemiHonestPrivate (rc3OTProtocol k R)
       (otBehaviorWorld k R (scPairLeakage mode))
       (fun x => otBehaviorWorld k R (fun _ => .ideal) () x)
-      (@composeSim 2 (leakyBatchOTSpec Bool k R) (leakyBatchOTSpec (Fin 3) k R)
+      (fun I => @composeSim 2 (leakyBatchOTSpec Bool k R) (leakyBatchOTSpec (Fin 3) k R)
         (receiverOTSchedule Bool false true k R) (rc3SubSchedule k R)
         ((batchOTSpec k R).Query ()) (receiverOTCoins k R) ((leakyBatchOTSpec Unit k R).Answer ())
         (fun b => match b with | false => receiverOTCoins k R | true => fun _ => Unit)
-        (receiverOTCombiner Bool false true k R)
+        (receiverOTCombiner Bool false true k R) I
         (receiverOTCombinerSim Bool false true k R
           (rc3MidLeakage (scPairLeakage mode) false)
-          (rc3MidLeakage (scPairLeakage mode) true))
+          (rc3MidLeakage (scPairLeakage mode) true) I)
         (fun b => match b with
           | false => receiverOTCombinerSim (Fin 3) 0 1 k R
               (scPairLeakage mode 0) (scPairLeakage mode 1)
