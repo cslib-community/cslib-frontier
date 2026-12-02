@@ -178,7 +178,7 @@ theorem computableInPolyTime_lit {v : γ → ℕ} {b : γ → Bool}
 @[fun_prop]
 theorem computableInPolyTime_ofCNF {φ : γ → CNF ℕ}
     (hφ : Turing.MultiTapeTM.ComputableInPolyTime φ encIn
-      (encList (encList (encPair encNat encBool)))) :
+      (encList (encList (encProd encNat encBool)))) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => QBF.ofCNF (φ x)) encIn encQBF :=
   computableInPolyTime_of_tokens (l := fun x => (φ x).flatMap (fun c => (QBF.Kind.and, 0) ::
       (c.flatMap (fun l => (QBF.Kind.or, 0) :: (QBF.lit l.1 l.2).tokens) ++ [(QBF.Kind.bot, 0)])) ++
@@ -321,7 +321,7 @@ theorem computableInPolyTime_certVar {w j : γ → ℕ}
 theorem computableInPolyTime_baseMatrix {tab : γ → CNF (CookLevin.Var k State)}
     {w : γ → ℕ}
     (htab : Turing.MultiTapeTM.ComputableInPolyTime tab encIn
-      (encList (encList (encPair CookLevin.encVar encBool))))
+      (encList (encList (encProd CookLevin.encVar encBool))))
     (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => baseMatrix (tab x) (w x)) encIn encQBF := by
   have hrelabel := (CNF.computableInPolyTime_relabel computableInPolyTime_tabVar).comp htab
@@ -334,7 +334,7 @@ unary. -/
 theorem computableInPolyTime_baseFormula {tab : γ → CNF (CookLevin.Var k State)}
     {w : γ → ℕ}
     (htab : Turing.MultiTapeTM.ComputableInPolyTime tab encIn
-      (encList (encList (encPair CookLevin.encVar encBool))))
+      (encList (encList (encProd CookLevin.encVar encBool))))
     (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => baseFormula (tab x) (w x)) encIn encQBF := by
   have hvars : Turing.MultiTapeTM.ComputableInPolyTime (fun x => (tab x).vars) encIn
@@ -356,17 +356,17 @@ variable {α : Type} {enc : α ↪ List Bool} {k : ℕ} {State : Type} [Finite S
 /-- **The test of one step or none between codes is polynomial-time**, on the instance and the
 concatenation of the two codes. -/
 theorem computableInPolyTime_edgeTest :
-    Turing.MultiTapeTM.ComputableInPolyTime (edgeTest enc ntm c d) (encPair enc encBits) encBool :=
+    Turing.MultiTapeTM.ComputableInPolyTime (edgeTest enc ntm c d) (encProd enc encBits) encBool :=
       by
   have hw : Turing.MultiTapeTM.ComputableInPolyTime
-      (fun p : α × List Bool => ntm.viewCodeWidth c d (enc p.1)) (encPair enc encBits) encUnary :=
+      (fun p : α × List Bool => ntm.viewCodeWidth c d (enc p.1)) (encProd enc encBits) encUnary :=
     (ntm.computableInPolyTime_viewCodeWidth c d).comp (encoding_comp (fst _ _))
   have hx : Turing.MultiTapeTM.ComputableInPolyTime
       (fun p : α × List Bool => p.2.take (ntm.viewCodeWidth c d (enc p.1)))
-      (encPair enc encBits) encBits := by fun_prop
+      (encProd enc encBits) encBits := by fun_prop
   have hy : Turing.MultiTapeTM.ComputableInPolyTime
       (fun p : α × List Bool => p.2.drop (ntm.viewCodeWidth c d (enc p.1)))
-      (encPair enc encBits) encBits := by fun_prop
+      (encProd enc encBits) encBits := by fun_prop
   have he := ntm.computableInPolyTime_codeEdge hx hy
   unfold edgeTest
   simp only [Cslib.Reachability.reach]
@@ -395,7 +395,7 @@ theorem computableInPolyTime_prenexMatrix {k : ℕ} {State : Type} [Fintype Stat
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun a => prenexMatrix (tab a) (w a)) encIn (encCNFOver encNat) := by
   have hlink : ComputableInPolyTime (fun p : ℕ × ℕ => linkCNF p.1 p.2)
-      (encPair encNat encNat) (encCNFOver encNat) := by
+      (encProd encNat encNat) (encCNFOver encNat) := by
     unfold linkCNF
     fun_prop
   have hleft := (computableInPolyTime_tabVar (k := k) (State := State)).comp

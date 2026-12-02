@@ -99,9 +99,9 @@ parameter, tape, and unary component budgets. -/
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hguess : ComputableInPolyTime (fun (input, tape) => evaluateGuess input tape)
-      (encPair Encryption.encGuessInput encBits) encBool)
+      (encProd Encryption.encGuessInput encBits) encBool)
     (bit : Bool) {α : Type} {input : α ↪ List Bool} {n chooseCoins encCoins : α → ℕ}
     {artifact : α → List (List Bool) × List (List (List Bool))} {tape : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
@@ -211,9 +211,9 @@ and tape; no validity restriction is needed for this total computational certifi
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       Leveled.encChooseCoinsInput (Encryption.encChoiceOut encBool))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hguess : ComputableInPolyTime (fun (input, tape) => evaluateGuess input tape)
-      (encPair Encryption.encGuessInput encBits) encBool)
+      (encProd Encryption.encGuessInput encBits) encBool)
     (bit : Bool) {chooseCoins encCoins capacity : ℕ → ℕ}
     (hchooseCoins : ComputableInPolyTime chooseCoins encUnary encUnary)
     (hencCoins : ComputableInPolyTime encCoins encUnary encUnary)

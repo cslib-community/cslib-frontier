@@ -50,14 +50,14 @@ structure NPOptimizationProblem {α β : Type} (encI : α ↪ List Bool) (encS :
   /-- Every instance has a feasible solution. -/
   exists_feasible : ∀ a, ∃ b, Feasible a b
   /-- Feasibility can be checked in polynomial time. -/
-  feasible_mem_P : {ab : α × β | Feasible ab.1 ab.2} ∈ P (encPair encI encS)
+  feasible_mem_P : {ab : α × β | Feasible ab.1 ab.2} ∈ P (encProd encI encS)
   /-- All feasible solutions have polynomially bounded encoded length. -/
   solution_length_bound : ∃ p : Polynomial ℕ, ∀ a b, Feasible a b →
     (encS b).length ≤ p.eval (encI a).length
   /-- The objective value of a candidate solution. -/
   value : α × β → ℕ
   /-- Evaluating the objective takes polynomial time. -/
-  computableInPolyTime_value : ComputableInPolyTime value (encPair encI encS) encNat
+  computableInPolyTime_value : ComputableInPolyTime value (encProd encI encS) encNat
   /-- The direction of optimization. -/
   goal : OptimizationGoal
 
@@ -82,7 +82,7 @@ variable {α β : Type} {encI : α ↪ List Bool} {encS : β ↪ List Bool}
 /-- A fully polynomial-time approximation scheme with one solver polynomial in the instance
 length and the unary inverse accuracy. -/
 @[expose] def FPTAS : Prop :=
-  ∃ solve : ℕ × α → β, ComputableInPolyTime solve (encPair encUnary encI) encS ∧
+  ∃ solve : ℕ × α → β, ComputableInPolyTime solve (encProd encUnary encI) encS ∧
     ∀ k : ℕ, 0 < k → ∀ a, problem.IsApproximate k a (solve (k, a))
 
 /-- Fixing the unary accuracy gives a polynomial-time solver for that accuracy. -/

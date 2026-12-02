@@ -181,7 +181,7 @@ variable {F : PrimeOrderGroupFamily}
 
 /-- Encoding of a single Schnorr conversation `(t, c, z)` of bit words. -/
 abbrev encTranscript : (List Bool × List Bool × List Bool) ↪ List Bool :=
-  encPair encBits (encPair encBits encBits)
+  encProd encBits (encProd encBits encBits)
 
 /-- The word view of a typed conversation `(t, c, z)`: the challenge as its list of bits. -/
 @[expose] def transcriptWords {m : ℕ} :
@@ -203,9 +203,9 @@ structure SchnorrEavesdropAdversary where
 
 /-- Both stages of an eavesdropping adversary are uniform strict PPT in their whole inputs. -/
 @[expose] def SchnorrEavesdropAdversary.IsPPT (A : F.SchnorrEavesdropAdversary) : Prop :=
-  IsPPTOn (encPair encUnary (encPair F.encDesc (encPair encBits (encList encTranscript))))
-      (encPair encBits encBits) (fun input => A.commit input.1 input.2) ∧
-    IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+  IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encList encTranscript))))
+      (encProd encBits encBits) (fun input => A.commit input.1 input.2) ∧
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun input => A.respond input.1 input.2)
 
 /-! ### Ideal honest, strict-PPT honest, and strict-PPT simulated conversations -/
@@ -481,10 +481,10 @@ theorem isPPTOn_schnorrRealTranscript {γ : Type} {encIn : γ ↪ List Bool}
   unfold schnorrRealTranscript
   simp only [hα_val]
   refine (F.isPPTOn_sampleExp hn hd).bind_with ?_
-  have hm' : ComputableInPolyTime (fun p : γ × ℕ => m p.1) (encPair encIn encNat) encUnary :=
+  have hm' : ComputableInPolyTime (fun p : γ × ℕ => m p.1) (encProd encIn encNat) encUnary :=
     hm.comp (by fun_prop)
   refine hm'.sampleList.bind_with ?_
-  let encMid := encPair (encPair encIn encNat) encBits
+  let encMid := encProd (encProd encIn encNat) encBits
   have hd' : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => d p.1.1) encMid F.encDesc :=
     hd.comp (by fun_prop)
   have hα' : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => α p.1.1) encMid encNat :=
@@ -533,7 +533,7 @@ theorem isPPT_toDirect {k Q : ℕ → ℕ}
     {A : F.SchnorrEavesdropAdversary} (hA : A.IsPPT) :
     (A.toDirect k Q).IsPPT := by
   refine ⟨?_, hA.2⟩
-  let encIn := encPair encUnary (encPair F.encDesc encBits)
+  let encIn := encProd encUnary (encProd F.encDesc encBits)
   have hrep : IsPPTOn encIn (encList encTranscript)
       (fun p : ℕ × F.Desc × List Bool =>
         OracleComp.replicate (Q p.1)
@@ -553,7 +553,7 @@ theorem isPPTOn_rewind_toDirect {k Q : ℕ → ℕ}
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {A : F.SchnorrEavesdropAdversary} (hA : A.IsPPT) :
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => (A.toDirect k Q).rewind k input.1 input.2) :=
   isPPTOn_rewind hk (isPPT_toDirect hk hQ hA)
 
@@ -601,15 +601,15 @@ polynomial time and `A` is a uniform strict PPT `SchnorrImpersonator`. -/
 theorem isPPTOn_schnorrDirectProbExperiment {k : ℕ → ℕ}
     (hk : ComputableInPolyTime k encUnary encUnary)
     {A : F.SchnorrImpersonator} (hA : A.IsPPT) :
-    IsPPTOn (encPair encUnary F.encDesc) encBool
+    IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.schnorrDirectProbExperiment k A p.1 p.2) := by
-  let E0 := encPair encUnary F.encDesc
-  let E1 := encPair E0 (encPair encBits encBits)
-  let E2 := encPair E1 (encPair encBits encBits)
-  let E3 := encPair E2 encBits
-  let E4 := encPair E3 encBits
+  let E0 := encProd encUnary F.encDesc
+  let E1 := encProd E0 (encProd encBits encBits)
+  let E2 := encProd E1 (encProd encBits encBits)
+  let E3 := encProd E2 encBits
+  let E4 := encProd E3 encBits
   have hk_t := hk
-  have hcommit : IsPPTOn E1 (encPair encBits encBits)
+  have hcommit : IsPPTOn E1 (encProd encBits encBits)
       (fun p : (ℕ × F.Desc) × (List Bool × List Bool) => A.commit p.1.1 (p.1.2, p.2.1)) :=
     hA.1.preprocess
       (prepare := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => (p.1.1, (p.1.2, p.2.1)))
@@ -738,14 +738,14 @@ theorem isPPTOn_schnorrEavesdropProbExperiment {k Q : ℕ → ℕ}
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {A : F.SchnorrEavesdropAdversary} (hA : A.IsPPT) :
-    IsPPTOn (encPair encUnary F.encDesc) encBool
+    IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.schnorrEavesdropProbExperiment k Q A p.1 p.2) := by
-  let E0 := encPair encUnary F.encDesc
-  let E1 := encPair E0 (encPair encBits encBits)
-  let E2 := encPair E1 (encList encTranscript)
-  let E3 := encPair E2 (encPair encBits encBits)
-  let E4 := encPair E3 encBits
-  let E5 := encPair E4 encBits
+  let E0 := encProd encUnary F.encDesc
+  let E1 := encProd E0 (encProd encBits encBits)
+  let E2 := encProd E1 (encList encTranscript)
+  let E3 := encProd E2 (encProd encBits encBits)
+  let E4 := encProd E3 encBits
+  let E5 := encProd E4 encBits
   have hk_t := hk
   have hQ_t := hQ
   have hsk_nat : ComputableInPolyTime
@@ -763,7 +763,7 @@ theorem isPPTOn_schnorrEavesdropProbExperiment {k Q : ℕ → ℕ}
       (α := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => ofBits p.2.2)
       (m := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => k p.1.1)
       (by fun_prop) (by fun_prop) hsk_nat (by fun_prop)).replicate (by fun_prop)
-  have hcommit : IsPPTOn E2 (encPair encBits encBits)
+  have hcommit : IsPPTOn E2 (encProd encBits encBits)
       (fun q : ((ℕ × F.Desc) × (List Bool × List Bool)) ×
           List (List Bool × List Bool × List Bool) =>
         A.commit q.1.1.1 (q.1.1.2, q.1.2.1, q.2)) :=

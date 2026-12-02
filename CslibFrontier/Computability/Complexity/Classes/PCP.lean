@@ -99,9 +99,9 @@ structure PolyTime (enc : α ↪ List Bool) (V : PCPVerifier α) : Prop where
   /-- The number of random bits is computable in polynomial time, in binary. -/
   coins : ComputableInPolyTime V.coins enc encNat
   /-- The queried positions are computable in polynomial time, in binary. -/
-  queries : ComputableInPolyTime V.queries (encPair enc encBits) (encList encNat)
+  queries : ComputableInPolyTime V.queries (encProd enc encBits) (encList encNat)
   /-- The verdict is computable in polynomial time. -/
-  verdict : ComputableInPolyTime V.verdict (encPair (encPair enc encBits) encBits) encBool
+  verdict : ComputableInPolyTime V.verdict (encProd (encProd enc encBits) encBits) encBool
 
 end PCPVerifier
 

@@ -108,7 +108,7 @@ theorem computableInPolyTime_splitAlternatingBlocks {γ : Type}
     (hW : ComputableInPolyTime W encIn encBits) :
     ComputableInPolyTime
       (fun x => splitAlternatingBlocks (ps.map fun pq => (pq.1.eval (N x), pq.2.eval (N x)))
-        (W x)) encIn (encPair encBits encBits) := by
+        (W x)) encIn (encProd encBits encBits) := by
   induction ps generalizing W with
   | nil => exact .const ([], [])
   | cons pq ps ih =>
@@ -140,13 +140,13 @@ theorem IsAlternatingVerifier.inter {q : Bool}
 
 private theorem exists_inter_verifier {q : Bool} {k : ℕ} {A B : Set α}
     (hA : ∃ ps V, ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc q ps V A)
     (hB : ∃ ps V, ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc q ps V B) :
     ∃ ps V, ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc q ps V (A ∩ B) := by
   obtain ⟨ps, V, hp, hV, hA⟩ := hA
   obtain ⟨qs, W, hq, hW, hB⟩ := hB

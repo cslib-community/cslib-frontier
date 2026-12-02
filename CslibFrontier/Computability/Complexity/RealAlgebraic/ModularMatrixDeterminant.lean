@@ -55,18 +55,18 @@ private theorem modularMatrixRows_polyTime {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime entries enc (encList encNat)) :
     ComputableInPolyTime (fun w => modularMatrixRows (n w) (entries w)) enc encIntTable := by
   have hctx : ComputableInPolyTime (fun q : TableIndex α => q.1.1)
-      (encPair (encPair enc encUnary) encUnary) enc := by fun_prop
+      (encProd (encProd enc encUnary) encUnary) enc := by fun_prop
   have hr : ComputableInPolyTime (fun q : TableIndex α => q.1.2)
-      (encPair (encPair enc encUnary) encUnary) encNat :=
+      (encProd (encProd enc encUnary) encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hc : ComputableInPolyTime (fun q : TableIndex α => q.2)
-      (encPair (encPair enc encUnary) encUnary) encNat :=
+      (encProd (encProd enc encUnary) encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hnb := (ComputableInPolyTime.unary_to_binary.comp hn).comp hctx
   have hindex := ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' hr hnb) hc
   have hlookup : ComputableInPolyTime
       (fun q : TableIndex α => ((entries q.1.1)[q.1.2 * n q.1.1 + q.2]?.getD 0))
-      (encPair (encPair enc encUnary) encUnary) encNat := by
+      (encProd (encProd enc encUnary) encUnary) encNat := by
     simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
       ComputableInPolyTime.listGetD_binary 0 (he.comp hctx) hindex
   exact computableInPolyTime_tabulateTable hn hn (ComputableInPolyTime.intBin_natCast.comp hlookup)
@@ -77,7 +77,7 @@ theorem modularMatrixDeterminant_mem {α : Type} {enc : α ↪ List Bool} {a : �
     {p n : α → ℕ} {entry : α × ℕ → ℕ}
     (hp : ComputableInPolyTime p enc encNat)
     (hn : ComputableInPolyTime n enc encUnary)
-    (he : entry ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (he : entry ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => modularMatrixDeterminant (p w) (n w) (fun i => entry (w, i))) ∈
       CountingFunction a enc encNat := by
   have hlist := unaryModularList_mem (ComputableInPolyTime.unary_mul' hn hn)

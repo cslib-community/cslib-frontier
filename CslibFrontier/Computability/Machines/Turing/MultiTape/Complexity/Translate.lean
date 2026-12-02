@@ -16,6 +16,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 
 /-!
 # Folds behind a finite-state translator
@@ -232,7 +233,7 @@ parts computable within the given bounds. Each pass reads every bit, so its time
 the input times the bounds on a round; the space is that of the fold on the events. The bounds
 `tMax`, `sMax` and `lMax` bound the time and space of a round and of the end of a pass, and the
 lengths of the states. -/
-public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' φ ω : Type}
+public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' φ ω : Type}
     [Finite Q] [Inhabited E] {encQ : Q ↪ List Bool} {encE : E ↪ List Bool}
     {encS : σ ↪ List Bool} {encE' : ε' ↪ List Bool} {encF : φ ↪ List Bool}
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} (tr : Translator Q E)
@@ -275,7 +276,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ
         (tr.events (encIn x)) j)).length ≤ lMax x)
     (hSlast : ∀ x, (encS (passState (init x) next passEnd (tr.events (encIn x))
       (passes x + 1))).length ≤ lMax x) :
-    ∃ c, ComputableTidilyInTimeAndSpace g encIn encOut
+    ∃ c, ComputableInTimeAndSpace g encIn encOut
       (fun x => c * (TI x + TF (passState (init x) next passEnd (tr.events (encIn x))
         (passes x + 1)) + (passes x + 1) * ((encIn x).length +
           ((encIn x).length + 1) * (tMax x + lMax x + 1))))
@@ -397,7 +398,8 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ
       simpa only [Translator.passState_lift, B] using (hlen x tr.q₀ _ (hSlast x)).trans (by omega))
     (fun _ _ _ => by simp [B])
   refine ⟨c * (3 * cI + cF * (2 * cQ + 3) + (2 * K + 1) * (4 * cQ + 7) + 1),
-    h.mono (fun x => Translator.passState_lift .. ▸ time_le c cI cF cQ K _ _ _ _ _ _ _ _
+    h.computableInTimeAndSpace.mono
+      (fun x => Translator.passState_lift .. ▸ time_le c cI cF cQ K _ _ _ _ _ _ _ _
         (by omega) (hps x 0 (Nat.zero_le _)) (hlen x tr.q₀ _ (hps x _ le_rfl)))
       (fun x => Translator.passState_lift .. ▸ space_le c cI cF cQ K _ _ _ _ _ _
         (hps x 0 (Nat.zero_le _)) (hlen x tr.q₀ _ (hps x _ le_rfl)))⟩

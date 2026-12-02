@@ -113,9 +113,9 @@ noncomputable def game (a : α) :
 
 /-- The sampler and the decider run in polynomial time, on the instance encoded by `enc`. -/
 structure IsPolyTime : Prop where
-  sample : ComputableInPolyTime V.sample (encPair enc encBits) (encPair encBits encBits)
+  sample : ComputableInPolyTime V.sample (encProd enc encBits) (encProd encBits encBits)
   decide : ComputableInPolyTime V.decide
-    (encPair enc (encPair (encPair encBits encBits) (encPair encBits encBits))) encBool
+    (encProd enc (encProd (encProd encBits encBits) (encProd encBits encBits))) encBool
 
 /-- If some deterministic strategy is accepted on every seed, the verifier's game has entangled
 value `1`. -/

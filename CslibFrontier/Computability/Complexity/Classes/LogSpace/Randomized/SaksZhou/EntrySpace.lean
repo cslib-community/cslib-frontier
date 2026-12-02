@@ -34,8 +34,8 @@ open Turing.MultiTapeNTM.ConfigurationGraph
 open scoped Turing.MultiTapeTM
 
 private abbrev Input := SaksZhouEntry × List Bool
-private abbrev encInput := encPair encSaksZhouEntry encBits
-private abbrev encConfig := encPair encSweepFrame (encOption encNat)
+private abbrev encInput := encProd encSaksZhouEntry encBits
+private abbrev encConfig := encProd encSweepFrame (encOption encNat)
 
 private def inputBudget (a : Input) :=
   2 * (encSaksZhouEntry a.1).length + Nat.log2 a.2.length + 2
@@ -85,7 +85,7 @@ private theorem base_on_frame :
   have h := saksZhouBaseCounts_inSpace_context M c clk
     (encSweepJob_row_budget hj) (encSweepJob_column_budget hj)
   have proj : ComputableInLogSpace (fun p : SweepInput Input => (p.1, p.2.2))
-      (encSweepInput encInput) (encPair encConfig encBits) := by fun_prop
+      (encSweepInput encInput) (encProd encConfig encBits) := by fun_prop
   have h' := h.comp_logSpace_context (S := inputBudget) proj (BigOLe.of_le fun p => by
     change (encConfig p.1).length + Nat.log2 p.2.2.length ≤
       (encConfig p.1).length + inputBudget p.2
@@ -178,7 +178,7 @@ private theorem entryBudget_le {α : Type} (clk : ℕ)
 /-- The native read-only-word evaluator computes the seeded matrix entry using the space of
 the stored entry query and the Saks–Zhou three-halves logarithmic workspace. -/
 theorem saksZhouEntryValue_inSpace :
-    ComputableInSpace (saksZhouEntryValue M c clk) (encPair encSaksZhouEntry encBits) encNat
+    ComputableInSpace (saksZhouEntryValue M c clk) (encProd encSaksZhouEntry encBits) encNat
       (fun p => (encSaksZhouEntry p.1).length + saksZhouSpace p.2.length) := by
   let z (p : Input) := saksZhouSweepSize k State c clk p.2.length
   let root (p : Input) : SweepJob :=
