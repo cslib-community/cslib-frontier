@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTap
 
 The same finite preparer writes the allocated metadata and unary coin budget for both
 challenge worlds. In each world a fixed finite replay table follows the fair-coin sampler.
+The scalar time and workspace ceilings are uniform on the bounded callback domains.
 The support halts at the stated time and the nondeterministic workspace bound covers every
 prefix, including preparation, sampling and both buffered handoffs.
 -/
@@ -28,7 +29,7 @@ open Probability Turing Turing.MultiTapeTM Turing.MultiTapePTM ModLeveledGamePar
 works before choosing the evaluators, either world or the security parameter. The fixed
 preparer and replay constants multiply their respective native bounds. Encryption multiplicity
 appears in the time clock, while the workspace clock takes the peak component workspace. -/
-theorem exists_modLeveledGameMachine_of_component_clocks :
+theorem exists_modLeveledGameMachine_of_bounded_domains :
     ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
@@ -81,7 +82,7 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
           world n)).map encBool ∧
       machine.toNTM.RunsInSpace (encUnary n)
         ((kr + 2 + kp + 2) * (2 * max (max (cp * (sp n + 1)) replayCells) (width + 2) + 1)) := by
-  obtain ⟨F, hF, replayBound⟩ := exists_modLeveledGame_replay_bound
+  obtain ⟨F, hF, replayBound⟩ := exists_modLeveledGame_replay_bound_of_bounded_domains
   refine ⟨F, hF, ?_⟩
   intro E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V TK SK TE SE TC SC TG SG
     tK sK tE sE tCh sCh tGu sGu tp sp m prep key encrypt choose guess keyLaw keyClock

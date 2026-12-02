@@ -131,13 +131,13 @@ example :
     (qK := emptyBudget) (qE := emptyBudget) (qCh := emptyBudget) (qGu := emptyBudget)
     (.const _) .id' (.const _) (.const _) (.const _) (.const _) (.const _)
   obtain ⟨_, _, hp⟩ := prep.exists_degree
-  obtain ⟨_, _, paid⟩ := exists_modLeveledGameMachine_of_component_clocks
+  obtain ⟨_, _, paid⟩ := exists_modLeveledGameMachine_of_bounded_domains
   obtain ⟨_, _, _, _, preparer, _, hw⟩ := paid scheme adv key encrypt choose guess
     emptyBudget id emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget
     (fun _ => 1) (fun _ => 1) stateLimit _ _ _ _ _ _ _ _
     ck ck ce ce (ca dc) (ca dc) (ca dg) (ca dg) _ _ hp.inO hk.inO he.inO hc.inO hg.inO
     keyLaw keyClocks bounds bounds (fun _ _ _ _ _ => by simp [adv, emptyBudget])
-  obtain ⟨F, hF, run⟩ := exists_modLeveledGame_replay_bound
+  obtain ⟨F, hF, run⟩ := exists_modLeveledGame_replay_bound_of_bounded_domains
   refine ⟨F, dk, de, dc, dg, hF, fun world => ⟨?_, ?_⟩⟩
   · exact run scheme adv key encrypt choose guess emptyBudget id emptyBudget emptyBudget
       emptyBudget emptyBudget emptyBudget (fun _ => 1) (fun _ => 1) stateLimit _ _ _ _ _ _ _ _

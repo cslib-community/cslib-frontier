@@ -18,6 +18,8 @@ The polynomial for key handling, selector arithmetic, and link serialization is 
 the primitive and adversary implementations. The full allocated tape and actual adversary
 saved state enter linearly. Time counts the possible key and bit-encryption invocations.
 Workspace uses the peak of the independently bounded original component workspaces.
+The scalar ceilings are uniform on bounded component input domains, including arguments that
+a particular allocated game can never pass to a callback.
 
 This is an original native execution bound for the library reduction. Relating its parameters
 to the input length and depth of [Gentry2009], Theorem 4, remains open.
@@ -58,7 +60,7 @@ open ModLeveledGameParameters
 world. Each of the four component certificates states independent native time and workspace.
 The two component-domain hypotheses bound those clocks on allocated seeds and carry the
 original supported length and replay laws. -/
-theorem exists_modLeveledGame_replay_bound :
+theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
     ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
