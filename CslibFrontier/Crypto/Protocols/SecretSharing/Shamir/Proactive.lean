@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
+public import Cslib.Crypto.Protocols.SecretSharing.Defs
+public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import CslibFrontier.Languages.Probabilistic.Semantics
-public import CslibFrontier.Probability.Product
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -26,8 +27,9 @@ only protects against a single fixed coalition of at most `t` corrupted parties,
 refreshing protects against a **mobile adversary** that can corrupt a different coalition `I e` of
 size `≤ t` in each epoch `e`, even when the union `⋃ e, I e` covers every party in the system.
 
-This module builds on `Cslib.Crypto.Protocols.SecretSharing.Shamir`, `Shamir.Linear`, and
-`Shamir.Interpolation`:
+This module builds on `Cslib.Crypto.Protocols.SecretSharing.Shamir`,
+`Cslib.Crypto.Protocols.SecretSharing.Defs`, and
+`CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear`:
 
 1. **Single-Epoch and Multi-Epoch Zero-Share Refreshing (`refreshShare`, `refreshEpochs`,
    `epochShares`, `partyRefresh`):**
@@ -37,29 +39,57 @@ This module builds on `Cslib.Crypto.Protocols.SecretSharing.Shamir`, `Shamir.Lin
      `reconstruct_refreshEpochs_share`).
    - In multiparty additive refreshing (`partyRefresh`), each party `j` distributes a zero-sharing
      with randomness `r_party j`. As soon as even one honest party `h` samples uniform randomness
-     while all other parties use arbitrary fixed or adversarial zero-polynomials, the combined
-     refresh randomness is uniform (`uniformOfFintype_map_partyRefreshRandomness_update`).
+     while all other parties contribute arbitrary fixed or adversarial zero-polynomials `r_other`,
+     the combined refresh randomness `∑ j, Function.update r_other h r_h j` is uniform
+     (`Cslib.Probability.PMF.uniformOfFintype_map_sum_update`) and the resulting refreshed sharing
+     has distribution `(Shamir.scheme params).shareDist a`
+     (`uniformOfFintype_map_partyRefresh_update_share`).
 2. **Exact Single-Epoch Independence and Markov Property (`PMF`):**
    - Refreshing any fixed sharing `share params r₀ a` with uniform zero-polynomial randomness yields
-     `shareDist params a` (`uniformOfFintype_map_refreshShare`).
+     `(Shamir.scheme params).shareDist a` (`uniformOfFintype_map_refreshShare`).
    - When `r₀` and `r_ref` are independent uniform, the pre-refresh and post-refresh sharings
      `(share params r₀ a, refreshShare params (share params r₀ a) r_ref)` have the exact product
-     distribution of two independent draws from `shareDist params a`
-     (`eval_refreshPair_eq_prod_shareDist`).
-3. **Mobile-Adversary Information-Theoretic Privacy across `E` Epochs:**
-   - The cumulative randomness map `epochRandomnessHom params E` from initial randomness `r₀` and
-     epoch refreshes `δ : Fin E → Randomness params` to per-epoch randomness vectors is a surjective
-     additive group homomorphism (`epochRandomnessHom_surjective`), so independent uniform `(r₀, δ)`
-     induces `E` independent uniform Shamir sharings (`uniformOfFintype_map_epochRandomnessHom`).
-   - Consequently, for any sequence of unauthorized coalitions `I : Fin E → Finset Party` with
-     `∀ e, (I e).card ≤ params.threshold` (even when `⋃ e, I e = Finset.univ`), the mobile
-     adversary's full cross-epoch view distribution `mobileAdversaryViewDist params E I a` is
-     uniform on `∀ e : Fin E, I e → F` (`eval_mobileAdversaryViewDist_eq_uniform`) and hence
-     identically equal for all secrets `a₀, a₁ : F` (`mobileAdversaryViewDist_eq`).
-   - The multiparty variant `mobilePartyAdversaryViewDist` (and full transcript
-     `mobilePartyFullTranscriptDist`) establishes the same secret-independence even when `t`
-     corrupted parties choose arbitrary deterministic zero-polynomials in each epoch and only a
-     single honest party `h e ∉ I e` contributes uniform randomness.
+     distribution of two independent draws from `(Shamir.scheme params).shareDist a`
+     (`refreshPair_eq_prod_shareDist`), so any two unauthorized coalitions observing pre-refresh and
+     post-refresh shares see a joint uniform view (`refreshPair_coalitionView_eq_uniform`).
+3. **Mobile-Adversary Information-Theoretic Privacy across `E + 1` Epochs (`E` Refreshes):**
+   - The cumulative randomness map `(r₀, δ) ↦ epochRandomness params r₀ δ` from initial randomness
+     `r₀` and `E` refresh vectors `δ : Fin E → Randomness params` to per-epoch randomness vectors
+     `Fin (E + 1) → Randomness params` is a bijection, so independent uniform `(r₀, δ)` induces
+     `E + 1` independent uniform Shamir sharings (`uniformOfFintype_map_epochRandomness`).
+   - Consequently, for any sequence of unauthorized coalitions `I : Fin (E + 1) → Finset Party`
+     with `∀ e, (I e).card ≤ params.threshold` (even when `⋃ e, I e = Finset.univ`), the mobile
+     adversary's full cross-epoch view `mobileAdversaryView params E I a` has uniform evaluation
+     distribution on `∀ e : Fin (E + 1), I e → F` (`eval_mobileAdversaryView_eq_uniform`) and is
+     identically distributed for all secrets `a₀, a₁ : F` (`eval_mobileAdversaryView_eq`).
+   - The multiparty variant `mobilePartyAdversaryView` establishes the same secret-independence
+     even when non-honest parties contribute arbitrary deterministic zero-polynomials `advZero` in
+     each refresh step and only a single honest party `h e` samples uniform randomness.
+
+## Scope
+
+This is a standalone leaf development toward issue `#5684` (no `register_result` entry). It models
+information-theoretic privacy of refreshed Shamir share vectors under the following boundaries:
+
+* **Oblivious fixed corruption schedule `I`:** `mobileAdversaryView` and
+  `mobilePartyAdversaryView` fix the per-epoch unauthorized coalition schedule
+  `I : Fin (E + 1) → Finset Party` (`∀ e, (I e).card ≤ params.threshold`) in advance of sampling
+  any shares or randomness; adaptive corruptions chosen from prior views are not modeled.
+* **Non-adaptive deterministic `advZero`:** in `mobilePartyAdversaryView`, the other parties'
+  zero-sharing randomnesses `advZero : Fin E → Party → Randomness params` are fixed deterministic
+  functions of the refresh step and party (neither randomized nor chosen adaptively from prior
+  epoch shares), while a single honest party `h e` contributes fresh uniform randomness in each
+  refresh step `e : Fin E`.
+* **No inter-party refresh messages or update-phase corruptions:** the adversary's view contains
+  only the epoch share vectors `(I e).restrict (epochShares ...)`. Inter-party sub-share messages
+  `share params (r_party e j) 0 i` exchanged during an update protocol are omitted, and
+  update-phase corruptions straddling adjacent epochs are excluded. (In Herzberg–Jarecki–Krawczyk–
+  Yung (CRYPTO 1995), parties corrupted during an update between epochs `e` and `e + 1` count
+  against both epochs' corruption budgets; revealing an honest party's update sub-shares to `I e`
+  while allowing disjoint `I e` and `I (e + 1)` would break privacy.)
+* **No VSS, complaint, or recovery subprotocols:** all parties are assumed to distribute valid
+  degree-`≤ t` zero-sharings; verifiable secret sharing, complaint/accusation handling, and
+  share-recovery subprotocols are out of scope.
 
 ## Main definitions
 
@@ -68,16 +98,12 @@ This module builds on `Cslib.Crypto.Protocols.SecretSharing.Shamir`, `Shamir.Lin
   zero-share refreshing.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.epochRandomness`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.epochShares`: cumulative randomness and share
-  trajectory across epochs `e : Fin E`.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.partyRefreshRandomness`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.partyRefresh`: multiparty additive zero-share
+  trajectory across `E + 1` epochs `e : Fin (E + 1)` under `E` refreshes.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.partyRefresh`: multiparty additive zero-share
   refreshing.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.shareDist`: distribution of Shamir shares of `a`
-  under uniform randomness.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobileAdversaryViewDist`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobilePartyAdversaryViewDist`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobilePartyFullTranscriptDist`: cross-epoch mobile
-  adversary view experiments.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobileAdversaryView`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobilePartyAdversaryView`: cross-epoch mobile
+  adversary view experiments (`ProbComp`).
 
 ## Main results
 
@@ -85,14 +111,19 @@ This module builds on `Cslib.Crypto.Protocols.SecretSharing.Shamir`, `Shamir.Lin
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.refreshEpochs_share`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.reconstruct_refreshEpochs_share`: algebraic closure
   and exact secret preservation across arbitrary refreshes.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_partyRefreshRandomness_update`:
-  a single honest participant makes multiparty additive refresh randomness uniform.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_refreshPair_eq_prod_shareDist`: pre-refresh
-  and post-refresh shares are independent and identically distributed as `shareDist params a`.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_mobileAdversaryViewDist_eq_uniform`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobileAdversaryViewDist_eq`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobilePartyAdversaryViewDist_eq`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.mobilePartyFullTranscriptDist_eq`: cross-epoch
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_refreshShare`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_partyRefresh_update_share`:
+  uniform zero-share refreshing (including multiparty refreshing with a single honest participant)
+  yields `(Shamir.scheme params).shareDist a`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.refreshPair_eq_prod_shareDist`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.refreshPair_coalitionView_eq_uniform`: pre-refresh
+  and post-refresh shares are independent draws from `(Shamir.scheme params).shareDist a` and
+  induce uniform joint coalition views.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_epochRandomness`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_mobileAdversaryView_eq_uniform`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_mobileAdversaryView_eq`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_mobilePartyAdversaryView_eq_uniform`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_mobilePartyAdversaryView_eq`: cross-epoch
   uniformity and information-theoretic privacy against mobile adversaries.
 
 ## References
@@ -147,12 +178,7 @@ theorem refreshShare_share (params : Params F Party) (r₀ r₁ : Randomness par
 theorem reconstruct_refreshShare_share (params : Params F Party) (r₀ r₁ : Randomness params)
     (a : F) {J : Finset Party} (hJ : authorized params J) :
     reconstruct params J (fun i : J => refreshShare params (share params r₀ a) r₁ i) = a := by
-  have hcongr :
-      (fun i : J => refreshShare params (share params r₀ a) r₁ i) =
-        fun i : J => share params (r₀ + r₁) a i := by
-    ext i
-    exact congrFun (refreshShare_share params r₀ r₁ a) i.val
-  rw [hcongr]
+  simp only [refreshShare_share]
   exact reconstruct_share_eq_secret params (r₀ + r₁) a hJ
 
 /-- Sequential zero-share refreshing over `E` epochs with refresh randomness vectors
@@ -167,11 +193,6 @@ theorem reconstruct_refreshShare_share (params : Params F Party) (r₀ r₁ : Ra
     (rs : Fin 0 → Randomness params) :
     refreshEpochs params s₀ rs = s₀ := rfl
 
-theorem refreshEpochs_succ (params : Params F Party) (s₀ : Party → F) {E : ℕ}
-    (rs : Fin (E + 1) → Randomness params) :
-    refreshEpochs params s₀ rs =
-      refreshShare params (refreshEpochs params s₀ (Fin.init rs)) (rs (Fin.last E)) := rfl
-
 /-- Applying `E` sequential refreshes equals a single refresh with the sum of all `E` refresh
 randomness vectors. -/
 theorem refreshEpochs_eq_refreshShare_sum (params : Params F Party) (s₀ : Party → F) {E : ℕ}
@@ -181,7 +202,7 @@ theorem refreshEpochs_eq_refreshShare_sum (params : Params F Party) (s₀ : Part
   | zero =>
     simp [refreshEpochs_zero, refreshShare_zero]
   | succ E ih =>
-    rw [refreshEpochs_succ, ih (Fin.init rs), refreshShare_refreshShare, Fin.sum_univ_castSucc]
+    rw [refreshEpochs, ih (Fin.init rs), refreshShare_refreshShare, Fin.sum_univ_castSucc]
     rfl
 
 /-- Applying `E` sequential refreshes to `share params r₀ a` yields
@@ -195,81 +216,72 @@ theorem refreshEpochs_share (params : Params F Party) (r₀ : Randomness params)
 theorem reconstruct_refreshEpochs_share (params : Params F Party) (r₀ : Randomness params) (a : F)
     {E : ℕ} (rs : Fin E → Randomness params) {J : Finset Party} (hJ : authorized params J) :
     reconstruct params J (fun i : J => refreshEpochs params (share params r₀ a) rs i) = a := by
-  have hcongr :
-      (fun i : J => refreshEpochs params (share params r₀ a) rs i) =
-        fun i : J => share params (r₀ + ∑ e : Fin E, rs e) a i := by
-    ext i
-    exact congrFun (refreshEpochs_share params r₀ a rs) i.val
-  rw [hcongr]
+  simp only [refreshEpochs_share]
   exact reconstruct_share_eq_secret params (r₀ + ∑ e : Fin E, rs e) a hJ
 
 /-! ### 2. Per-epoch cumulative randomness and share trajectories -/
 
-/-- Cumulative Shamir randomness at epoch `e : Fin E`, starting from initial randomness `r₀` and
-adding refresh randomness `δ k` at each transition `k < e`. -/
+/-- Cumulative Shamir randomness at epoch `e : Fin (E + 1)`, starting from initial randomness `r₀`
+at epoch `0` and adding refresh randomness `δ k` for each transition `k : Fin E` with
+`k.val < e.val`. -/
 @[expose] def epochRandomness (params : Params F Party) {E : ℕ}
-    (r₀ : Randomness params) (δ : Fin E → Randomness params) (e : Fin E) :
+    (r₀ : Randomness params) (δ : Fin E → Randomness params) (e : Fin (E + 1)) :
     Randomness params :=
   r₀ + ∑ k ∈ Finset.univ.filter (fun k : Fin E => k.val < e.val), δ k
 
-/-- Shamir shares held by all parties at epoch `e : Fin E` for secret `a`. -/
+/-- Shamir shares held by all parties at epoch `e : Fin (E + 1)` for secret `a` after `E`
+refreshes `δ`. -/
 @[expose] noncomputable def epochShares (params : Params F Party) (a : F) {E : ℕ}
-    (r₀ : Randomness params) (δ : Fin E → Randomness params) (e : Fin E) :
+    (r₀ : Randomness params) (δ : Fin E → Randomness params) (e : Fin (E + 1)) :
     Party → F :=
   share params (epochRandomness params r₀ δ e) a
 
 /-- At epoch `0`, the cumulative randomness equals the initial randomness `r₀`. -/
-theorem epochRandomness_zero (params : Params F Party) {E : ℕ} (hE : 0 < E)
+@[simp] theorem epochRandomness_zero (params : Params F Party) {E : ℕ}
     (r₀ : Randomness params) (δ : Fin E → Randomness params) :
-    epochRandomness params r₀ δ ⟨0, hE⟩ = r₀ := by
+    epochRandomness params r₀ δ 0 = r₀ := by
   simp [epochRandomness]
 
-/-- Advancing from epoch `k` to epoch `k + 1` adds `δ k` to the cumulative randomness. -/
+/-- Advancing from epoch `k.castSucc` to epoch `k.succ` adds `δ k` to the cumulative randomness. -/
 theorem epochRandomness_succ (params : Params F Party) {E : ℕ}
-    (r₀ : Randomness params) (δ : Fin E → Randomness params) (k : ℕ) (hk : k + 1 < E) :
-    epochRandomness params r₀ δ ⟨k + 1, hk⟩ =
-      epochRandomness params r₀ δ ⟨k, Nat.lt_of_succ_lt hk⟩ +
-        δ ⟨k, Nat.lt_of_succ_lt hk⟩ := by
-  let hk' : k < E := Nat.lt_of_succ_lt hk
-  let prev : Finset (Fin E) := Finset.univ.filter (fun j : Fin E => j.val < k)
+    (r₀ : Randomness params) (δ : Fin E → Randomness params) (k : Fin E) :
+    epochRandomness params r₀ δ k.succ =
+      epochRandomness params r₀ δ k.castSucc + δ k := by
+  let prev : Finset (Fin E) := Finset.univ.filter (fun j : Fin E => j.val < k.val)
   have hfilt :
-      Finset.univ.filter (fun j : Fin E => j.val < k + 1) = insert ⟨k, hk'⟩ prev := by
+      Finset.univ.filter (fun j : Fin E => j.val < k.succ.val) = insert k prev := by
     ext j
     simp only [prev, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-      Fin.ext_iff]
+      Fin.val_succ, Fin.ext_iff]
     omega
-  have hnotMem : (⟨k, hk'⟩ : Fin E) ∉ prev := by
+  have hnotMem : k ∉ prev := by
     simp [prev]
-  simp only [epochRandomness, hfilt, Finset.sum_insert hnotMem]
+  simp only [epochRandomness, Fin.val_castSucc, hfilt, Finset.sum_insert hnotMem]
   abel
 
 /-- At epoch `0`, the shares equal `share params r₀ a`. -/
-theorem epochShares_zero (params : Params F Party) (a : F) {E : ℕ} (hE : 0 < E)
+@[simp] theorem epochShares_zero (params : Params F Party) (a : F) {E : ℕ}
     (r₀ : Randomness params) (δ : Fin E → Randomness params) :
-    epochShares params a r₀ δ ⟨0, hE⟩ = share params r₀ a := by
-  simp [epochShares, epochRandomness_zero]
+    epochShares params a r₀ δ 0 = share params r₀ a := by
+  simp [epochShares]
 
-/-- Advancing from epoch `k` to epoch `k + 1` refreshes the shares with `δ k`. -/
+/-- Advancing from epoch `k.castSucc` to epoch `k.succ` refreshes the shares with `δ k`. -/
 theorem epochShares_succ (params : Params F Party) (a : F) {E : ℕ}
-    (r₀ : Randomness params) (δ : Fin E → Randomness params) (k : ℕ) (hk : k + 1 < E) :
-    epochShares params a r₀ δ ⟨k + 1, hk⟩ =
-      refreshShare params (epochShares params a r₀ δ ⟨k, Nat.lt_of_succ_lt hk⟩)
-        (δ ⟨k, Nat.lt_of_succ_lt hk⟩) := by
+    (r₀ : Randomness params) (δ : Fin E → Randomness params) (k : Fin E) :
+    epochShares params a r₀ δ k.succ =
+      refreshShare params (epochShares params a r₀ δ k.castSucc) (δ k) := by
   simp only [epochShares, epochRandomness_succ, refreshShare_share]
 
-/-- Any authorized coalition `J` recovers `a` at every epoch `e : Fin E`. -/
-theorem reconstruct_epochShares (params : Params F Party) (a : F) {E : ℕ}
-    (r₀ : Randomness params) (δ : Fin E → Randomness params) (e : Fin E)
-    {J : Finset Party} (hJ : authorized params J) :
-    reconstruct params J (fun i : J => epochShares params a r₀ δ e i) = a :=
-  reconstruct_share_eq_secret params (epochRandomness params r₀ δ e) a hJ
+/-- At the final epoch `Fin.last E`, `epochShares` agrees with `refreshEpochs`. -/
+theorem epochShares_last (params : Params F Party) (a : F) {E : ℕ}
+    (r₀ : Randomness params) (δ : Fin E → Randomness params) :
+    epochShares params a r₀ δ (Fin.last E) = refreshEpochs params (share params r₀ a) δ := by
+  have hfilt : Finset.univ.filter (fun k : Fin E => k.val < (Fin.last E).val) = Finset.univ := by
+    ext k
+    simp
+  rw [epochShares, epochRandomness, hfilt, refreshEpochs_share]
 
 /-! ### 3. Multiparty additive zero-share refresh -/
-
-/-- Combined zero-share randomness from per-party refresh contributions `r_party`. -/
-@[expose] def partyRefreshRandomness (params : Params F Party)
-    (r_party : Party → Randomness params) : Randomness params :=
-  ∑ j : Party, r_party j
 
 /-- Multiparty additive refresh: each party `j` distributes a zero-sharing with randomness
 `r_party j`, and party `i` adds all received zero-shares to `s i`. -/
@@ -281,18 +293,17 @@ theorem reconstruct_epochShares (params : Params F Party) (a : F) {E : ℕ}
 randomness vectors. -/
 theorem partyRefresh_eq_refreshShare (params : Params F Party) (s : Party → F)
     (r_party : Party → Randomness params) :
-    partyRefresh params s r_party =
-      refreshShare params s (partyRefreshRandomness params r_party) := by
+    partyRefresh params s r_party = refreshShare params s (∑ j : Party, r_party j) := by
   ext i
   have hsum := share_sum Finset.univ params r_party (fun _ => (0 : F)) i
   simp only [Finset.sum_const_zero] at hsum
-  simp only [partyRefresh, refreshShare, partyRefreshRandomness, hsum]
+  simp only [partyRefresh, refreshShare, hsum]
 
 /-- Multiparty additive refresh preserves Shamir sharing of `a`. -/
 theorem partyRefresh_share (params : Params F Party) (r₀ : Randomness params) (a : F)
     (r_party : Party → Randomness params) :
     partyRefresh params (share params r₀ a) r_party =
-      share params (r₀ + partyRefreshRandomness params r_party) a := by
+      share params (r₀ + ∑ j : Party, r_party j) a := by
   rw [partyRefresh_eq_refreshShare, refreshShare_share]
 
 /-- Any authorized coalition `J` recovers `a` after a multiparty additive refresh. -/
@@ -300,33 +311,7 @@ theorem reconstruct_partyRefresh_share (params : Params F Party) (r₀ : Randomn
     (r_party : Party → Randomness params) {J : Finset Party} (hJ : authorized params J) :
     reconstruct params J (fun i : J => partyRefresh params (share params r₀ a) r_party i) = a := by
   rw [partyRefresh_eq_refreshShare]
-  exact reconstruct_refreshShare_share params r₀ (partyRefreshRandomness params r_party) a hJ
-
-private theorem partyRefreshRandomness_update (params : Params F Party) [DecidableEq Party]
-    (h : Party) (r_other : Party → Randomness params) (r_h : Randomness params) :
-    partyRefreshRandomness params (Function.update r_other h r_h) =
-      r_h + ∑ j ∈ Finset.univ.erase h, r_other j := by
-  unfold partyRefreshRandomness
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ h), Function.update_self]
-  congr 1
-  refine Finset.sum_congr rfl fun j hj => ?_
-  exact Function.update_of_ne (Finset.mem_erase.mp hj).left r_h r_other
-
-/-- **Single-honest-party uniformity:** if even one honest party `h` samples uniform randomness
-while all other parties contribute arbitrary fixed or adversarial zero-polynomials `r_other`, the
-combined multiparty refresh randomness is uniformly distributed on `Randomness params`. -/
-theorem uniformOfFintype_map_partyRefreshRandomness_update
-    (params : Params F Party) [Fintype F] [DecidableEq Party]
-    (h : Party) (r_other : Party → Randomness params) :
-    (PMF.uniformOfFintype (Randomness params)).map
-        (fun r_h => partyRefreshRandomness params (Function.update r_other h r_h)) =
-      PMF.uniformOfFintype (Randomness params) := by
-  have hfun :
-      (fun r_h => partyRefreshRandomness params (Function.update r_other h r_h)) =
-        (· + ∑ j ∈ Finset.univ.erase h, r_other j) :=
-    funext (partyRefreshRandomness_update params h r_other)
-  rw [hfun]
-  exact Cslib.Probability.PMF.uniformOfFintype_map_add_right _
+  exact reconstruct_refreshShare_share params r₀ (∑ j : Party, r_party j) a hJ
 
 end AlgebraicRefresh
 
@@ -336,17 +321,13 @@ variable {F Party : Type*} [Field F] [Fintype F] [Fintype Party]
 
 /-! ### 4. Single-epoch independence and Markov property -/
 
-/-- Distribution of Shamir shares of `a` under uniform randomness. -/
-@[expose] noncomputable def shareDist (params : Params F Party) (a : F) : PMF (Party → F) :=
-  (PMF.uniformOfFintype (Randomness params)).map (fun r => share params r a)
-
 /-- Refreshing any fixed Shamir sharing `share params r₀ a` with uniform zero-share randomness
-produces a fresh sample from `shareDist params a`. -/
+produces a fresh sample from `(Shamir.scheme params).shareDist a`. -/
 theorem uniformOfFintype_map_refreshShare (params : Params F Party)
     (r₀ : Randomness params) (a : F) :
     (PMF.uniformOfFintype (Randomness params)).map
         (fun r_ref => refreshShare params (share params r₀ a) r_ref) =
-      shareDist params a := by
+      (Shamir.scheme params).shareDist a := by
   have hfun :
       (fun r_ref => refreshShare params (share params r₀ a) r_ref) =
         (fun r => share params r a) ∘ (r₀ + ·) := by
@@ -356,19 +337,19 @@ theorem uniformOfFintype_map_refreshShare (params : Params F Party)
   rfl
 
 /-- Refreshing fixed shares via multiparty additive refresh with a single honest party `h`
-sampling uniform randomness produces a fresh sample from `shareDist params a`. -/
+sampling uniform randomness produces a fresh sample from `(Shamir.scheme params).shareDist a`. -/
 theorem uniformOfFintype_map_partyRefresh_update_share (params : Params F Party) [DecidableEq Party]
     (r₀ : Randomness params) (a : F) (h : Party) (r_other : Party → Randomness params) :
     (PMF.uniformOfFintype (Randomness params)).map
         (fun r_h => partyRefresh params (share params r₀ a) (Function.update r_other h r_h)) =
-      shareDist params a := by
+      (Shamir.scheme params).shareDist a := by
   have hfun :
       (fun r_h => partyRefresh params (share params r₀ a) (Function.update r_other h r_h)) =
         (fun r_ref => refreshShare params (share params r₀ a) r_ref) ∘
-          (fun r_h => partyRefreshRandomness params (Function.update r_other h r_h)) := by
+          (fun r_h => ∑ j, Function.update r_other h r_h j) := by
     ext r_h
     exact congrFun (partyRefresh_eq_refreshShare params (share params r₀ a) _) _
-  rw [hfun, ← PMF.map_comp, uniformOfFintype_map_partyRefreshRandomness_update params h r_other,
+  rw [hfun, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_sum_update r_other h,
     uniformOfFintype_map_refreshShare]
 
 private def addPairEquiv (R : Type*) [AddGroup R] : (R × R) ≃ (R × R) where
@@ -381,9 +362,7 @@ private def addPairEquiv (R : Type*) [AddGroup R] : (R × R) ≃ (R × R) where
     rcases p with ⟨r₀, r₁⟩
     simp
 
-/-- For independent uniform `r₀` and `r_ref`, the pair `(r₀, r₀ + r_ref)` is uniformly
-distributed on `Randomness params × Randomness params`. -/
-theorem uniformOfFintype_bind_add_pair (params : Params F Party) :
+private theorem uniformOfFintype_bind_add_pair (params : Params F Party) :
     ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
       (PMF.uniformOfFintype (Randomness params)).map fun r_ref => (r₀, r₀ + r_ref)) =
       PMF.uniformOfFintype (Randomness params × Randomness params) := by
@@ -392,40 +371,44 @@ theorem uniformOfFintype_bind_add_pair (params : Params F Party) :
 
 /-- **Single-Epoch Markov Independence:** for a uniform initial sharing `share params r₀ a` and an
 independent uniform zero-share refresh `r_ref`, the joint distribution of pre-refresh and
-post-refresh shares equals the product of two independent draws from `shareDist params a`. -/
-theorem eval_refreshPair_eq_prod_shareDist (params : Params F Party) (a : F) :
+post-refresh shares equals the product of two independent draws from
+`(Shamir.scheme params).shareDist a`. -/
+theorem refreshPair_eq_prod_shareDist (params : Params F Party) (a : F) :
     ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
       (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
         (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
-      (shareDist params a).bind (fun s₀ => (shareDist params a).map fun s₁ => (s₀, s₁)) := by
+      ((Shamir.scheme params).shareDist a).bind (fun s₀ =>
+        ((Shamir.scheme params).shareDist a).map fun s₁ => (s₀, s₁)) := by
   have hleft :
       ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
         (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
           (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
         (PMF.uniformOfFintype (Randomness params × Randomness params)).map
           (fun p => (share params p.fst a, share params p.snd a)) := by
-    have hcongr :
+    rw [show
         ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
           (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
             (share params r₀ a, refreshShare params (share params r₀ a) r_ref)) =
           ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
             (PMF.uniformOfFintype (Randomness params)).map fun r_ref => (r₀, r₀ + r_ref)).map
-            (fun p => (share params p.fst a, share params p.snd a)) := by
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, refreshShare_share]
-    rw [hcongr, uniformOfFintype_bind_add_pair]
+            (fun p => (share params p.fst a, share params p.snd a)) by
+        simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, refreshShare_share],
+      uniformOfFintype_bind_add_pair]
   have hright :
-      ((shareDist params a).bind fun s₀ => (shareDist params a).map fun s₁ => (s₀, s₁)) =
+      (((Shamir.scheme params).shareDist a).bind fun s₀ =>
+        ((Shamir.scheme params).shareDist a).map fun s₁ => (s₀, s₁)) =
         (PMF.uniformOfFintype (Randomness params × Randomness params)).map
           (fun p => (share params p.fst a, share params p.snd a)) := by
-    simp only [shareDist, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    rw [Cslib.Probability.PMF.uniformOfFintype_bind_map
-      (fun r₀ r₁ => (share params r₀ a, share params r₁ a))]
+    simp only [SecretSharing.Scheme.shareDist, Shamir.scheme, Shamir.schemeWith,
+      Shamir.uniformTailSampler, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    exact Cslib.Probability.PMF.uniformOfFintype_bind_map
+      (fun r₀ r₁ => (share params r₀ a, share params r₁ a))
   rw [hleft, hright]
 
 /-- Any two unauthorized coalitions `I₀, I₁` (`I₀.card ≤ threshold`, `I₁.card ≤ threshold`)
 observing pre-refresh and post-refresh shares respectively see a joint uniform distribution
 independent of the secret `a`. -/
-theorem eval_refreshPair_coalitionView_eq_uniform (params : Params F Party) [DecidableEq Party]
+theorem refreshPair_coalitionView_eq_uniform (params : Params F Party) [DecidableEq Party]
     (a : F) (I₀ I₁ : Finset Party)
     (hI₀ : I₀.card ≤ params.threshold) (hI₁ : I₁.card ≤ params.threshold) :
     ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
@@ -433,7 +416,7 @@ theorem eval_refreshPair_coalitionView_eq_uniform (params : Params F Party) [Dec
         (I₀.restrict (share params r₀ a),
           I₁.restrict (refreshShare params (share params r₀ a) r_ref))) =
       PMF.uniformOfFintype ((I₀ → F) × (I₁ → F)) := by
-  have hmap :
+  rw [show
       ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
         (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
           (I₀.restrict (share params r₀ a),
@@ -441,28 +424,14 @@ theorem eval_refreshPair_coalitionView_eq_uniform (params : Params F Party) [Dec
         ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
           (PMF.uniformOfFintype (Randomness params)).map fun r_ref =>
             (share params r₀ a, refreshShare params (share params r₀ a) r_ref)).map
-          (fun sp => (I₀.restrict sp.fst, I₁.restrict sp.snd)) := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rw [hmap, eval_refreshPair_eq_prod_shareDist]
-  simp only [shareDist, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  have h0 :
-      (PMF.uniformOfFintype (Randomness params)).map (fun r => I₀.restrict (share params r a)) =
-        PMF.uniformOfFintype (I₀ → F) :=
-    uniformOfFintype_map_restrict_share params I₀ hI₀ a
-  have h1 :
-      (PMF.uniformOfFintype (Randomness params)).map (fun r => I₁.restrict (share params r a)) =
-        PMF.uniformOfFintype (I₁ → F) :=
-    uniformOfFintype_map_restrict_share params I₁ hI₁ a
-  have h0' :
-      ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
-        (PMF.uniformOfFintype (Randomness params)).map fun r₁ =>
-          (I₀.restrict (share params r₀ a), I₁.restrict (share params r₁ a))) =
-        ((PMF.uniformOfFintype (Randomness params)).map
-          (fun r₀ => I₀.restrict (share params r₀ a))).bind fun v₀ =>
-          ((PMF.uniformOfFintype (Randomness params)).map
-            (fun r₁ => I₁.restrict (share params r₁ a))).map fun v₁ => (v₀, v₁) := by
-    simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
-  rw [h0', h0, h1, ← PMF.uniformOfFintype_prod]
+          (fun sp => (I₀.restrict sp.fst, I₁.restrict sp.snd)) by
+      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def],
+    refreshPair_eq_prod_shareDist, ← PMF.uniformOfFintype_prod,
+    ← uniformOfFintype_map_restrict_share params I₀ hI₀ a,
+    ← uniformOfFintype_map_restrict_share params I₁ hI₁ a]
+  simp only [SecretSharing.Scheme.shareDist, Shamir.scheme, Shamir.schemeWith,
+    Shamir.uniformTailSampler, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+  rfl
 
 end MarkovIndependence
 
@@ -470,247 +439,155 @@ section MobileAdversary
 
 variable {F Party : Type*} [Field F] [Fintype Party]
 
-/-! ### 5. Mobile-adversary information-theoretic privacy across `E` epochs -/
+/-! ### 5. Mobile-adversary information-theoretic privacy across `E + 1` epochs -/
 
-/-- Additive group homomorphism mapping initial randomness `r₀` and epoch refresh randomnesses
-`δ : Fin E → Randomness params` to the cumulative randomness vector `epochRandomness params r₀ δ`.
--/
-@[expose] def epochRandomnessHom (params : Params F Party) (E : ℕ) :
-    (Randomness params × (Fin E → Randomness params)) →+ (Fin E → Randomness params) where
+private def epochRandomnessEquiv (params : Params F Party) (E : ℕ) :
+    (Randomness params × (Fin E → Randomness params)) ≃
+      (Fin (E + 1) → Randomness params) where
   toFun p := epochRandomness params p.fst p.snd
-  map_zero' := by
-    ext e k
-    simp [epochRandomness]
-  map_add' p₁ p₂ := by
-    ext e k
-    simp only [epochRandomness, Prod.fst_add, Prod.snd_add, Pi.add_apply, Finset.sum_add_distrib]
-    abel
-
-/-- `epochRandomnessHom params E` is surjective for every number of epochs `E : ℕ`. -/
-theorem epochRandomnessHom_surjective (params : Params F Party) (E : ℕ) :
-    Function.Surjective (epochRandomnessHom params E) := by
-  intro ρ
-  cases E with
-  | zero =>
-    exact ⟨(0, 0), Subsingleton.elim _ _⟩
-  | succ n =>
-    let r₀ : Randomness params := ρ 0
-    let δ : Fin (n + 1) → Randomness params := fun k =>
-      if hk : k.val + 1 < n + 1 then ρ ⟨k.val + 1, hk⟩ - ρ k else 0
-    refine ⟨(r₀, δ), ?_⟩
-    have hrec : ∀ (m : ℕ) (hm : m < n + 1),
-        epochRandomnessHom params (n + 1) (r₀, δ) ⟨m, hm⟩ = ρ ⟨m, hm⟩ := by
-      intro m
-      induction m with
-      | zero =>
-        intro hm
-        exact epochRandomness_zero params hm r₀ δ
-      | succ m ih =>
-        intro hm
-        change epochRandomness params r₀ δ ⟨m + 1, hm⟩ = ρ ⟨m + 1, hm⟩
-        rw [epochRandomness_succ params r₀ δ m hm]
-        have hprev :
-            epochRandomness params r₀ δ ⟨m, Nat.lt_of_succ_lt hm⟩ =
-              ρ ⟨m, Nat.lt_of_succ_lt hm⟩ :=
-          ih (Nat.lt_of_succ_lt hm)
-        rw [hprev]
-        simp only [δ, hm, ↓reduceDIte, add_sub_cancel]
+  invFun ρ := (ρ 0, fun k : Fin E => ρ k.succ - ρ k.castSucc)
+  left_inv := by
+    rintro ⟨r₀, δ⟩
+    refine Prod.ext (epochRandomness_zero params r₀ δ) ?_
+    funext k
+    simp only [epochRandomness_succ, add_sub_cancel_left]
+  right_inv ρ := by
     funext e
-    exact hrec e.val e.isLt
+    dsimp only
+    induction e using Fin.induction with
+    | zero => exact epochRandomness_zero params (ρ 0) _
+    | succ k ih => rw [epochRandomness_succ, ih, add_sub_cancel]
 
-/-- Under independent uniform initial randomness `r₀` and refresh randomnesses `δ`, the joint
-distribution of cumulative randomness across all `E` epochs is `PMF.uniformOfFintype`. -/
-theorem uniformOfFintype_map_epochRandomnessHom (params : Params F Party) [Fintype F] (E : ℕ) :
+/-- Under independent uniform initial randomness `r₀` and `E` refresh randomnesses `δ`, the joint
+distribution of cumulative randomness across all `E + 1` epochs is `PMF.uniformOfFintype`. -/
+theorem uniformOfFintype_map_epochRandomness (params : Params F Party) [Fintype F] (E : ℕ) :
     (PMF.uniformOfFintype (Randomness params × (Fin E → Randomness params))).map
-        (epochRandomnessHom params E) =
-      PMF.uniformOfFintype (Fin E → Randomness params) :=
-  Cslib.Probability.PMF.uniformOfFintype_map_addHom
-    (epochRandomnessHom params E) (epochRandomnessHom_surjective params E)
+        (fun p => epochRandomness params p.fst p.snd) =
+      PMF.uniformOfFintype (Fin (E + 1) → Randomness params) :=
+  PMF.uniformOfFintype_map_equiv (epochRandomnessEquiv params E)
 
 variable [Fintype F]
 
-/-- Cross-epoch mobile-adversary view experiment: epoch `0` shares secret `a` with uniform
-randomness `r₀`, each transition refreshes with independent uniform zero-sharing randomness `δ e`,
-and in every epoch `e : Fin E` the adversary observes
-`(I e).restrict (epochShares params a r₀ δ e)`. -/
-@[expose] noncomputable def mobileAdversaryViewDist (params : Params F Party)
-    (E : ℕ) (I : Fin E → Finset Party) (a : F) :
-    ProbComp (∀ e : Fin E, I e → F) :=
+/-- Cross-epoch mobile-adversary view experiment across `E + 1` epochs (`E` refreshes): epoch `0`
+shares secret `a` with uniform randomness `r₀`, each transition `k : Fin E` refreshes with
+independent uniform zero-sharing randomness `δ k`, and in every epoch `e : Fin (E + 1)` the
+adversary observes `(I e).restrict (epochShares params a r₀ δ e)`. -/
+@[expose] noncomputable def mobileAdversaryView (params : Params F Party)
+    (E : ℕ) (I : Fin (E + 1) → Finset Party) (a : F) :
+    ProbComp (∀ e : Fin (E + 1), I e → F) :=
   PFunctor.FreeM.bind (ProbComp.uniform (Randomness params)) fun r₀ =>
     PFunctor.FreeM.map
-      (fun δ (e : Fin E) (i : I e) => epochShares params a r₀ δ e i)
+      (fun δ (e : Fin (E + 1)) (i : I e) => epochShares params a r₀ δ e i)
       (ProbComp.uniform (Fin E → Randomness params))
 
 /-- **Cross-Epoch Product Uniformity:** when every epoch's corrupted coalition `I e` has size at
 most `params.threshold` (even when `⋃ e, I e = Finset.univ`), the mobile adversary's full
-cross-epoch view distribution is uniform on `∀ e : Fin E, I e → F`. -/
-theorem eval_mobileAdversaryViewDist_eq_uniform (params : Params F Party) [DecidableEq Party]
-    (E : ℕ) (I : Fin E → Finset Party) (hI : ∀ e, (I e).card ≤ params.threshold) (a : F) :
-    ProbComp.eval (mobileAdversaryViewDist params E I a) =
-      PMF.uniformOfFintype (∀ e : Fin E, I e → F) := by
+cross-epoch view distribution is uniform on `∀ e : Fin (E + 1), I e → F`. -/
+theorem eval_mobileAdversaryView_eq_uniform (params : Params F Party) [DecidableEq Party]
+    (E : ℕ) (I : Fin (E + 1) → Finset Party) (hI : ∀ e, (I e).card ≤ params.threshold) (a : F) :
+    ProbComp.eval (mobileAdversaryView params E I a) =
+      PMF.uniformOfFintype (∀ e : Fin (E + 1), I e → F) := by
   have heval :
-      ProbComp.eval (mobileAdversaryViewDist params E I a) =
+      ProbComp.eval (mobileAdversaryView params E I a) =
         ((PMF.uniformOfFintype (Randomness params × (Fin E → Randomness params))).map
-          (epochRandomnessHom params E)).map
-            (fun ρ (e : Fin E) (i : I e) => share params (ρ e) a i) := by
+          (fun p => epochRandomness params p.fst p.snd)).map
+            (fun ρ (e : Fin (E + 1)) (i : I e) => share params (ρ e) a i) := by
     rw [PMF.map_comp]
-    simp only [mobileAdversaryViewDist, ProbComp.eval_freeMBind, ProbComp.eval_freeMMap,
-      ProbComp.eval_uniform, Function.comp_def, epochShares, epochRandomnessHom,
-      AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+    simp only [mobileAdversaryView, ProbComp.eval_freeMBind, ProbComp.eval_freeMMap,
+      ProbComp.eval_uniform, Function.comp_def, epochShares]
     rw [Cslib.Probability.PMF.uniformOfFintype_bind_map
-      (fun r₀ δ (e : Fin E) (i : I e) =>
+      (fun r₀ δ (e : Fin (E + 1)) (i : I e) =>
         share params (epochRandomness params r₀ δ e) a i)]
-  rw [heval, uniformOfFintype_map_epochRandomnessHom, ← PMF.pi_uniformOfFintype,
+  rw [heval, uniformOfFintype_map_epochRandomness, ← PMF.pi_uniformOfFintype,
     ← Cslib.Probability.PMF.pi_map
-      (fun _ : Fin E => PMF.uniformOfFintype (Randomness params))
+      (fun _ : Fin (E + 1) => PMF.uniformOfFintype (Randomness params))
       (fun e r (i : I e) => share params r a i)]
   have hcoord :
-      (fun e : Fin E =>
+      (fun e : Fin (E + 1) =>
         (PMF.uniformOfFintype (Randomness params)).map (fun r (i : I e) => share params r a i)) =
-        fun e : Fin E => PMF.uniformOfFintype (I e → F) := by
+        fun e : Fin (E + 1) => PMF.uniformOfFintype (I e → F) := by
     funext e
     exact uniformOfFintype_map_restrict_share params (I e) (hI e) a
   rw [hcoord, PMF.pi_uniformOfFintype]
 
-/-- The mobile adversary's cross-epoch view distribution equals the independent product across
-epochs `e : Fin E` of uniform distributions on `I e → F`. -/
-theorem eval_mobileAdversaryViewDist_eq_pi_uniform (params : Params F Party) [DecidableEq Party]
-    (E : ℕ) (I : Fin E → Finset Party) (hI : ∀ e, (I e).card ≤ params.threshold) (a : F) :
-    ProbComp.eval (mobileAdversaryViewDist params E I a) =
-      Cslib.Probability.PMF.pi (fun e : Fin E => PMF.uniformOfFintype (I e → F)) := by
-  rw [eval_mobileAdversaryViewDist_eq_uniform params E I hI a, PMF.pi_uniformOfFintype]
-
 /-- **Mobile-Adversary Information-Theoretic Privacy:** for all secrets `a₀, a₁ : F` and any
-sequence of per-epoch unauthorized coalitions `I : Fin E → Finset Party` (`∀ e, (I e).card ≤ t`),
-the mobile adversary's cross-epoch view distributions under `a₀` and `a₁` are identical. -/
-theorem mobileAdversaryViewDist_eq (params : Params F Party)
-    (E : ℕ) (I : Fin E → Finset Party) (hI : ∀ e, (I e).card ≤ params.threshold)
+sequence of per-epoch unauthorized coalitions `I : Fin (E + 1) → Finset Party`
+(`∀ e, (I e).card ≤ t`), the mobile adversary's cross-epoch view distributions under `a₀` and `a₁`
+are identical. -/
+theorem eval_mobileAdversaryView_eq (params : Params F Party)
+    (E : ℕ) (I : Fin (E + 1) → Finset Party) (hI : ∀ e, (I e).card ≤ params.threshold)
     (a₀ a₁ : F) :
-    ProbComp.eval (mobileAdversaryViewDist params E I a₀) =
-      ProbComp.eval (mobileAdversaryViewDist params E I a₁) := by
+    ProbComp.eval (mobileAdversaryView params E I a₀) =
+      ProbComp.eval (mobileAdversaryView params E I a₁) := by
   classical
-  rw [eval_mobileAdversaryViewDist_eq_uniform params E I hI a₀,
-    eval_mobileAdversaryViewDist_eq_uniform params E I hI a₁]
+  rw [eval_mobileAdversaryView_eq_uniform params E I hI a₀,
+    eval_mobileAdversaryView_eq_uniform params E I hI a₁]
 
 variable [DecidableEq Party]
 
 /-! ### 6. Multiparty mobile-adversary privacy with one honest participant per epoch -/
 
-/-- Multiparty mobile-adversary view experiment: in each epoch `e : Fin E`, all parties other than
-`h e` contribute arbitrary deterministic zero-polynomial randomness `advZero e j`, while the
-honest party `h e` contributes fresh uniform randomness `r_honest e`. -/
-@[expose] noncomputable def mobilePartyAdversaryViewDist (params : Params F Party)
-    (E : ℕ) (I : Fin E → Finset Party) (h : Fin E → Party)
+/-- Multiparty mobile-adversary view experiment across `E + 1` epochs (`E` refreshes): in each
+refresh step `e : Fin E`, all parties other than `h e` contribute arbitrary deterministic
+zero-polynomial randomness `advZero e j`, while the honest party `h e` contributes fresh uniform
+randomness `r_honest e`. -/
+@[expose] noncomputable def mobilePartyAdversaryView (params : Params F Party)
+    (E : ℕ) (I : Fin (E + 1) → Finset Party) (h : Fin E → Party)
     (advZero : Fin E → Party → Randomness params) (a : F) :
-    ProbComp (∀ e : Fin E, I e → F) :=
+    ProbComp (∀ e : Fin (E + 1), I e → F) :=
   PFunctor.FreeM.bind (ProbComp.uniform (Randomness params)) fun r₀ =>
     PFunctor.FreeM.map
-      (fun r_honest (e : Fin E) (i : I e) =>
+      (fun r_honest (e : Fin (E + 1)) (i : I e) =>
         epochShares params a r₀
-          (fun e' => partyRefreshRandomness params
-            (Function.update (advZero e') (h e') (r_honest e'))) e i)
-      (ProbComp.uniform (Fin E → Randomness params))
-
-/-- Full multiparty mobile-adversary transcript including both the corrupted parties' shares
-and their own zero-sharing randomnesses in every epoch `e : Fin E`. -/
-@[expose] noncomputable def mobilePartyFullTranscriptDist (params : Params F Party)
-    (E : ℕ) (I : Fin E → Finset Party) (h : Fin E → Party)
-    (advZero : Fin E → Party → Randomness params) (a : F) :
-    ProbComp (∀ e : Fin E, (I e → F) × (I e → Randomness params)) :=
-  PFunctor.FreeM.bind (ProbComp.uniform (Randomness params)) fun r₀ =>
-    PFunctor.FreeM.map
-      (fun r_honest (e : Fin E) =>
-        let r_party := Function.update (advZero e) (h e) (r_honest e)
-        let δ := fun e' => partyRefreshRandomness params
-          (Function.update (advZero e') (h e') (r_honest e'))
-        ((I e).restrict (epochShares params a r₀ δ e), (I e).restrict r_party))
+          (fun e' => ∑ j : Party, Function.update (advZero e') (h e') (r_honest e') j) e i)
       (ProbComp.uniform (Fin E → Randomness params))
 
 /-- Replacing every party except `h e` by deterministic `advZero e` while `h e` samples uniformly
-induces the exact same cross-epoch view distribution as `mobileAdversaryViewDist`. -/
-theorem eval_mobilePartyAdversaryViewDist_eq_eval_mobileAdversaryViewDist
-    (params : Params F Party) (E : ℕ) (I : Fin E → Finset Party)
+induces the exact same cross-epoch view distribution as `mobileAdversaryView`. -/
+theorem eval_mobilePartyAdversaryView_eq_mobileAdversaryView
+    (params : Params F Party) (E : ℕ) (I : Fin (E + 1) → Finset Party)
     (h : Fin E → Party) (advZero : Fin E → Party → Randomness params) (a : F) :
-    ProbComp.eval (mobilePartyAdversaryViewDist params E I h advZero a) =
-      ProbComp.eval (mobileAdversaryViewDist params E I a) := by
-  let shift (e : Fin E) : Randomness params :=
-    ∑ j ∈ Finset.univ.erase (h e), advZero e j
+    ProbComp.eval (mobilePartyAdversaryView params E I h advZero a) =
+      ProbComp.eval (mobileAdversaryView params E I a) := by
   let equiv : (Fin E → Randomness params) ≃ (Fin E → Randomness params) :=
-    Equiv.piCongrRight fun e => Equiv.addRight (shift e)
-  have hdelta :
-      ∀ (r_honest : Fin E → Randomness params) (e : Fin E),
-        partyRefreshRandomness params (Function.update (advZero e) (h e) (r_honest e)) =
-          equiv r_honest e := by
-    intro r_honest e
-    exact partyRefreshRandomness_update params (h e) (advZero e) (r_honest e)
-  simp only [mobilePartyAdversaryViewDist, mobileAdversaryViewDist,
+    Equiv.piCongrRight fun e => Equiv.addRight (∑ j ∈ Finset.univ.erase (h e), advZero e j)
+  simp only [mobilePartyAdversaryView, mobileAdversaryView,
     ProbComp.eval_freeMBind, ProbComp.eval_freeMMap, ProbComp.eval_uniform]
   congr 1 with r₀ : 1
-  have hcongr :
-      (fun r_honest (e : Fin E) (i : I e) =>
+  rw [show
+      (fun r_honest (e : Fin (E + 1)) (i : I e) =>
         epochShares params a r₀
-          (fun e' => partyRefreshRandomness params
-            (Function.update (advZero e') (h e') (r_honest e'))) e i) =
-        (fun δ (e : Fin E) (i : I e) => epochShares params a r₀ δ e i) ∘ equiv := by
-    ext r_honest e i
-    have hfun :
-        (fun e' => partyRefreshRandomness params
-          (Function.update (advZero e') (h e') (r_honest e'))) = equiv r_honest :=
-      funext (hdelta r_honest)
-    simp only [Function.comp_def, hfun]
-  rw [hcongr, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv equiv]
+          (fun e' => ∑ j : Party, Function.update (advZero e') (h e') (r_honest e') j) e i) =
+        (fun δ (e : Fin (E + 1)) (i : I e) => epochShares params a r₀ δ e i) ∘ equiv by
+      ext r_honest e i
+      congr 1
+      funext e'
+      simp [equiv, Finset.sum_update_of_mem (Finset.mem_univ _)],
+    ← PMF.map_comp, PMF.uniformOfFintype_map_equiv equiv]
 
-/-- The multiparty mobile-adversary view distribution is uniform on `∀ e : Fin E, I e → F`. -/
-theorem eval_mobilePartyAdversaryViewDist_eq_uniform
-    (params : Params F Party) (E : ℕ) (I : Fin E → Finset Party)
+/-- The multiparty mobile-adversary view distribution is uniform on `∀ e : Fin (E + 1), I e → F`.
+-/
+theorem eval_mobilePartyAdversaryView_eq_uniform
+    (params : Params F Party) (E : ℕ) (I : Fin (E + 1) → Finset Party)
     (hI : ∀ e, (I e).card ≤ params.threshold)
     (h : Fin E → Party) (advZero : Fin E → Party → Randomness params) (a : F) :
-    ProbComp.eval (mobilePartyAdversaryViewDist params E I h advZero a) =
-      PMF.uniformOfFintype (∀ e : Fin E, I e → F) := by
-  rw [eval_mobilePartyAdversaryViewDist_eq_eval_mobileAdversaryViewDist,
-    eval_mobileAdversaryViewDist_eq_uniform params E I hI a]
+    ProbComp.eval (mobilePartyAdversaryView params E I h advZero a) =
+      PMF.uniformOfFintype (∀ e : Fin (E + 1), I e → F) := by
+  rw [eval_mobilePartyAdversaryView_eq_mobileAdversaryView,
+    eval_mobileAdversaryView_eq_uniform params E I hI a]
 
-/-- **Multiparty Mobile-Adversary Information-Theoretic Privacy:** even when up to `t` corrupted
-parties choose arbitrary deterministic zero-polynomials `advZero e j` in each epoch and only a
+/-- **Multiparty Mobile-Adversary Information-Theoretic Privacy:** even when non-honest parties
+choose arbitrary deterministic zero-polynomials `advZero e j` in each refresh step and only a
 single honest party `h e` contributes uniform randomness, the mobile adversary's cross-epoch view
 distribution is identical for all secrets `a₀, a₁ : F`. -/
-theorem mobilePartyAdversaryViewDist_eq
-    (params : Params F Party) (E : ℕ) (I : Fin E → Finset Party)
+theorem eval_mobilePartyAdversaryView_eq
+    (params : Params F Party) (E : ℕ) (I : Fin (E + 1) → Finset Party)
     (hI : ∀ e, (I e).card ≤ params.threshold)
     (h : Fin E → Party) (advZero : Fin E → Party → Randomness params) (a₀ a₁ : F) :
-    ProbComp.eval (mobilePartyAdversaryViewDist params E I h advZero a₀) =
-      ProbComp.eval (mobilePartyAdversaryViewDist params E I h advZero a₁) := by
-  rw [eval_mobilePartyAdversaryViewDist_eq_uniform params E I hI h advZero a₀,
-    eval_mobilePartyAdversaryViewDist_eq_uniform params E I hI h advZero a₁]
-
-/-- Even when the mobile adversary also records the corrupted parties' own zero-sharing
-randomnesses `(I e).restrict r_party` in each epoch `e` (assuming the honest contributor
-`h e ∉ I e`), the full cross-epoch transcript distribution is identically equal for all secrets
-`a₀, a₁ : F`. -/
-theorem mobilePartyFullTranscriptDist_eq
-    (params : Params F Party) (E : ℕ) (I : Fin E → Finset Party)
-    (hI : ∀ e, (I e).card ≤ params.threshold)
-    (h : Fin E → Party) (hh : ∀ e, h e ∉ I e)
-    (advZero : Fin E → Party → Randomness params) (a₀ a₁ : F) :
-    ProbComp.eval (mobilePartyFullTranscriptDist params E I h advZero a₀) =
-      ProbComp.eval (mobilePartyFullTranscriptDist params E I h advZero a₁) := by
-  let liftAdv :
-      (∀ e : Fin E, I e → F) → ∀ e : Fin E, (I e → F) × (I e → Randomness params) :=
-    fun v e => (v e, (I e).restrict (advZero e))
-  have hlaw (a : F) :
-      ProbComp.eval (mobilePartyFullTranscriptDist params E I h advZero a) =
-        (ProbComp.eval (mobilePartyAdversaryViewDist params E I h advZero a)).map liftAdv := by
-    simp only [mobilePartyFullTranscriptDist, mobilePartyAdversaryViewDist,
-      ProbComp.eval_freeMBind, ProbComp.eval_freeMMap, ProbComp.eval_uniform,
-      PMF.map_bind, PMF.map_comp, Function.comp_def]
-    congr 1 with r₀ : 1
-    congr 1 with r_honest : 1
-    funext e
-    refine Prod.ext rfl ?_
-    ext ⟨i, hi⟩
-    have hne : i ≠ h e := fun heq => hh e (heq ▸ hi)
-    simp [liftAdv, Finset.restrict, Function.update_of_ne hne]
-  rw [hlaw a₀, hlaw a₁, mobilePartyAdversaryViewDist_eq params E I hI h advZero a₀ a₁]
+    ProbComp.eval (mobilePartyAdversaryView params E I h advZero a₀) =
+      ProbComp.eval (mobilePartyAdversaryView params E I h advZero a₁) := by
+  rw [eval_mobilePartyAdversaryView_eq_uniform params E I hI h advZero a₀,
+    eval_mobilePartyAdversaryView_eq_uniform params E I hI h advZero a₁]
 
 end MobileAdversary
 
