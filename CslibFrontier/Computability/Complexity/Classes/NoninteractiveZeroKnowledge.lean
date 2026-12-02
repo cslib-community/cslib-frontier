@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Negligible
-public import CslibFrontier.Probability.Option
 public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -28,13 +28,16 @@ as for the library's Arthur–Merlin verifier. The fixed-length convention permi
 The experiment records the common string, proof and decision together. The instance indexes
 the experiment, so it can be omitted from the transcript. Following
 [Dixon, Gayen, Pavan and Vinodchandran][DixonGayenPavanVinodchandran2020], Definitions 2.2–2.3,
-printed pp. 5–6, a strict polynomial-time simulator receives only the instance and outputs either a
-transcript (`some t`) or failure (`none`, representing `⊥`), failing with probability at most
-`1 / 2` on yes-instances. Conditioned on non-failure, perfect zero knowledge (`PromiseNIPZK`) asks
-for exact equality with the honest transcript distribution on yes-instances (enabling non-dyadic
-distributions such as `1 / n!` or `1 / 3` via rejection sampling), while statistical zero knowledge
-(`PromiseNISZK`) allows an error negligible in the encoded instance length. Both variants use
-completeness and soundness errors at most one third.
+printed pp. 5–6 (Definition 2.2 sets the proof-system conventions on p. 5 and Definition 2.3 gives
+the simulator condition on p. 6), a strict polynomial-time simulator receives only the instance and
+outputs either a transcript (`some t`) or failure (`none`, representing `⊥`), failing with
+probability at most `1 / 2` on yes-instances. Conditioned on non-failure, perfect zero knowledge
+(`PromiseNIPZK`) asks for exact equality with the honest transcript distribution on yes-instances
+(enabling non-dyadic distributions such as `1 / n!` or `1 / 3` via rejection sampling), while
+statistical zero knowledge (`PromiseNISZK`) allows an error negligible in the encoded instance
+length (permitting `≤ 1 / 2` failure probability in `PromiseNISZK` is equivalent to abort-free
+statistical simulation via polynomial repetition). Both variants use completeness and soundness
+errors at most one third.
 
 A bounded-error problem has a trivial noninteractive proof: the verifier reads the common string
 as the coins of the bounded-error solver and the proof is empty, so a simulator sampling the
@@ -120,7 +123,7 @@ end CRSProtocol
 
 /-- A strict randomized polynomial-time algorithm for emitting an optional transcript (`none`
 representing simulator failure `⊥`) from an instance
-([DixonGayenPavanVinodchandran2020, Definitions 2.2–2.3, p. 5]). -/
+([DixonGayenPavanVinodchandran2020, Definitions 2.2–2.3, printed pp. 5–6]). -/
 structure CRSTranscriptSimulator (enc : α ↪ List Bool) where
   /-- The number of uniformly sampled private bits. -/
   coinLength : Polynomial ℕ
@@ -138,7 +141,7 @@ structure CRSTranscriptSimulator (enc : α ↪ List Bool) where
 
 /-- The simulator's output law conditioned on non-failure (`Option.isSome`), defined whenever its
 failure probability is at most `1 / 2`. -/
-@[expose] noncomputable def CRSTranscriptSimulator.conditioned {enc : α ↪ List Bool}
+noncomputable def CRSTranscriptSimulator.conditioned {enc : α ↪ List Bool}
     (S : CRSTranscriptSimulator enc) (a : α) (habort : S.runRaw a none ≤ 1 / 2) :
     PMF CRSTranscript :=
   ⟨fun t => S.runRaw a (some t) * (1 - S.runRaw a none)⁻¹, by
@@ -155,20 +158,22 @@ failure probability is at most `1 / 2`. -/
 @[simp] theorem CRSTranscriptSimulator.conditioned_apply {enc : α ↪ List Bool}
     (S : CRSTranscriptSimulator enc) (a : α) (habort : S.runRaw a none ≤ 1 / 2)
     (t : CRSTranscript) :
-    S.conditioned a habort t = S.runRaw a (some t) * (1 - S.runRaw a none)⁻¹ := rfl
+    S.conditioned a habort t = S.runRaw a (some t) * (1 - S.runRaw a none)⁻¹ := by rfl
 
 /-- Noninteractive perfect zero knowledge for promise problems
-([DixonGayenPavanVinodchandran2020, Definition 2.3, p. 5]): the simulator fails (`none`) with
-probability at most `1 / 2` on yes-instances, and conditioned on non-failure its output equals the
-honest transcript distribution. -/
+([DixonGayenPavanVinodchandran2020, Definitions 2.2–2.3, printed pp. 5–6]): the simulator fails
+(`none`) with probability at most `1 / 2` on yes-instances, and conditioned on non-failure its
+output equals the honest transcript distribution. -/
 @[expose] def PromiseNIPZK (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {A | ∃ (P : CRSProtocol enc) (S : CRSTranscriptSimulator enc),
     P.Solves A ∧ ∀ a ∈ A.yes, ∃ habort : S.runRaw a none ≤ 1 / 2,
       S.conditioned a habort = P.transcript a}
 
 /-- Noninteractive statistical zero knowledge for promise problems
-([DixonGayenPavanVinodchandran2020, Definition 2.2, p. 5]). One negligible error bound holds
-uniformly across all yes-instances of each encoded length. -/
+([DixonGayenPavanVinodchandran2020, Definitions 2.2–2.3, printed pp. 5–6]). One negligible error
+bound holds uniformly across all yes-instances of each encoded length; permitting failure
+probability at most `1 / 2` is equivalent to abort-free statistical simulation via polynomial
+repetition. -/
 @[expose] def PromiseNISZK (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {A | ∃ (P : CRSProtocol enc) (S : CRSTranscriptSimulator enc) (error : ℕ → ℝ≥0),
     P.Solves A ∧ Cslib.Crypto.Negligible error ∧
@@ -206,7 +211,7 @@ theorem PromiseBPP_subset_PromiseNIPZK (enc : α ↪ List Bool) :
   rintro Q ⟨p, V, hV, hQ⟩
   let proof : CRSProtocol enc :=
     { commonLength := p, proofLength := 0, verify := V, computableInPolyTime_verify := hV
-      respond := fun _ _ => PMF.pure fun i => False.elim (by simpa using i.isLt) }
+      respond := fun _ _ => PMF.pure fun _ => false }
   have hmk : ComputableInPolyTime (fun x : α × List Bool => CRSTranscript.mk x.2 [] (V x))
       (encProd enc encBits) encCRSTranscript := by fun_prop
   let sim : CRSTranscriptSimulator enc :=
@@ -233,16 +238,11 @@ theorem PromiseBPP_subset_PromiseNIPZK (enc : α ↪ List Bool) :
     refine ⟨by simp [hnone], ?_⟩
     ext t
     rw [CRSTranscriptSimulator.conditioned_apply, hnone, tsub_zero, inv_one, mul_one, hraw,
-      PMF.map_apply]
-    exact (tsum_eq_single t fun t' ht' => by simp [ht'.symm]).trans (by simp)
+      Probability.PMF.map_apply_of_injective _ (Option.some_injective _)]
 
 /-- **`BPP ⊆ NIPZK`**: a bounded-error decider, run on the common random string, is a
 noninteractive proof with an empty proof and a perfect simulator. -/
 theorem BPP_subset_NIPZK (enc : α ↪ List Bool) : BPP enc ⊆ NIPZK enc :=
   fun _ hA => PromiseBPP_subset_PromiseNIPZK enc hA
-
-/-- Every polynomial-time decidable language lies in `NIPZK`. -/
-theorem P_subset_NIPZK (enc : α ↪ List Bool) : P enc ⊆ NIPZK enc :=
-  fun _ hA => BPP_subset_NIPZK enc (P_subset_BPP hA)
 
 end Cslib.Complexity

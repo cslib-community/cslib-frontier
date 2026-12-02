@@ -19,8 +19,6 @@ probability `1 / 4 ≤ 1 / 2` via rejection sampling on `2` private coin bits.
 
 set_option linter.privateModule false
 
-@[expose] section
-
 namespace CslibFrontierTests.NoninteractiveZeroKnowledge
 
 open Cslib.Complexity Turing.MultiTapeTM Cslib.Probability
@@ -103,14 +101,7 @@ private theorem map_ofFn_uniform {n m : ℕ} (h : n = m) :
 private theorem map_ofFn_fin2 :
     (PMF.uniformOfFintype (Fin 2 → Bool)).map List.ofFn =
       (PMF.uniformOfFintype (Bool × Bool)).map fun p => [p.1, p.2] := by
-  have heq : PMF.uniformOfFintype (Fin 2 → Bool) =
-      (PMF.uniformOfFintype (Bool × Bool)).map fin2Equiv := by
-    ext f
-    rw [PMF.map_apply, tsum_eq_single (fin2Equiv.symm f) fun p hp => by
-      have hne : f ≠ fin2Equiv p := fun h => hp (by rw [h, Equiv.symm_apply_apply])
-      simp [hne]]
-    simp [PMF.uniformOfFintype_apply]
-  rw [heq, PMF.map_comp]
+  rw [← PMF.uniformOfFintype_map_equiv fin2Equiv, PMF.map_comp]
   rfl
 
 private theorem thirdsSim_runRaw_true :
@@ -139,7 +130,7 @@ private theorem thirdsProtocol_transcript_true :
 
 /-- Non-dyadic (`1 / 3`) honest proof distribution simulated with zero error in `NIPZK` via
 simulator failure `none` (`⊥`) on `[true, true]` (abort probability `1 / 4 ≤ 1 / 2`). -/
-theorem thirds_mem_NIPZK : {b : Bool | b = true} ∈ NIPZK encBool := by
+example : {b : Bool | b = true} ∈ NIPZK encBool := by
   refine ⟨thirdsProtocol, thirdsSim, ⟨fun a ha => ?_, fun a ha => ?_⟩, fun a ha => ?_⟩
   · have ha' : a = true := ha
     subst ha'
@@ -184,38 +175,21 @@ theorem thirds_mem_NIPZK : {b : Bool | b = true} ∈ NIPZK encBool := by
       PMF.uniformOfFintype_apply, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
     have h43 : (4 : ℝ≥0∞)⁻¹ * (4 / 3) = (3 : ℝ≥0∞)⁻¹ := by
       rw [mul_div_assoc', ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_div]
-    by_cases hr : r = []
-    · subst hr
-      by_cases hacc_b : acc = true
-      · subst hacc_b
-        by_cases hw0 : w = [false, false]
-        · subst hw0
-          simpa only [BEq.rfl, ↓reduceIte, reduceCtorEq, List.cons_beq_cons, beq_true,
-            Bool.and_true, Bool.and_false, Bool.false_eq_true, Option.some.injEq,
-            CRSTranscript.mk.injEq, List.cons.injEq, and_true, and_false, add_zero,
-            Bool.and_self, Nat.reduceMul, Nat.cast_ofNat, zero_add] using h43
-        · by_cases hw1 : w = [false, true]
-          · subst hw1
+    rcases eq_or_ne r [] with rfl | hr
+    · rcases eq_or_ne acc true with rfl | hacc
+      · by_cases hw : w = [false, false] ∨ w = [false, true] ∨ w = [true, false]
+        · rcases hw with rfl | rfl | rfl <;>
             simpa only [BEq.rfl, ↓reduceIte, reduceCtorEq, List.cons_beq_cons, beq_true,
-              Bool.and_true, Bool.and_false, Bool.false_eq_true, Option.some.injEq,
-              CRSTranscript.mk.injEq, List.cons.injEq, Bool.true_eq_false, and_true,
-              and_self, and_false, add_zero, Nat.reduceMul, Nat.cast_ofNat, Bool.and_self,
-              zero_add] using h43
-          · by_cases hw2 : w = [true, false]
-            · subst hw2
-              simpa only [BEq.rfl, ↓reduceIte, reduceCtorEq, List.cons_beq_cons, beq_true,
-                Bool.and_true, Bool.and_false, Bool.false_eq_true, Nat.reduceMul, Nat.cast_ofNat,
-                zero_add, Option.some.injEq, CRSTranscript.mk.injEq, List.cons.injEq,
-                Bool.true_eq_false, and_true, and_self, and_false, Bool.and_self,
-                add_zero] using h43
-            · by_cases hw3 : w = [true, true]
-              · subst hw3; simp
-              · simp [hw0, hw1, hw2]
-      · have hacc_f : acc = false := Bool.eq_false_iff.mpr hacc_b
+              Bool.and_true, Bool.and_false, Bool.false_eq_true, Bool.true_eq_false,
+              Option.some.injEq, CRSTranscript.mk.injEq, List.cons.injEq,
+              and_true, and_false, and_self, add_zero, zero_add,
+              Nat.reduceMul, Nat.cast_ofNat] using h43
+        · push Not at hw
+          rcases eq_or_ne w [true, true] with rfl | _ <;>
+            simp [hw.1, hw.2.1, hw.2.2]
+      · have hacc_f : acc = false := Bool.eq_false_iff.mpr hacc
         subst hacc_f
         simp
     · simp [hr]
 
 end CslibFrontierTests.NoninteractiveZeroKnowledge
-
-end
