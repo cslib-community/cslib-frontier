@@ -467,12 +467,6 @@ private theorem mergedLabels_succ {n : ℕ} (rowMate : Fin n → Option (Fin n))
   rw [mergedLabels, List.take_succ_finRange hk, List.foldl_append, List.foldl_cons,
     List.foldl_nil, ← mergedLabels]
 
-private theorem val_vget_mergeChains {n : ℕ} (lab : Vector (Fin n) n) (i j t : Fin n) :
-    (vget (mergeChains lab (i, j)) t).val =
-      if (vget lab t).val = (vget lab j).val then (vget lab i).val else (vget lab t).val := by
-  simp only [mergeChains, vget, Vector.getElem_ofFn, Fin.val_inj]
-  split_ifs with h <;> simp [h]
-
 /-- The inner loop of `mergeOuterBody` relabels as `new` every label `old` among the `n` labels
 stored after `b`. -/
 private theorem exec_mergeInner {w b n old new : ℕ} (x : Data 34) (hb : x.regs outBase = b)
@@ -604,8 +598,8 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
         exact ite_eq_right (by omega)
       · wram_simp [hm₂]
         rw [ite_eq_right (by omega), hrowm]
-      · wram_simp [hm₂, hsucc, hlab t, val_vget_mergeChains]
-        simp [t.isLt]
+      · wram_simp [hm₂, hsucc, hlab t, vget_mergeChains, mergeLabel]
+        simp [t.isLt, apply_ite Fin.val, Fin.val_inj]
   case post =>
     rintro v m ⟨hk, hhd, -, hlab⟩
     rw [hk] at hlab
