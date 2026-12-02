@@ -1,6 +1,7 @@
 import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.WeightedLeastSquares
+import CslibFrontierResults.Entries.DecisionTreeRevealment
 import CslibFrontierResults.Entries.ExtensiveGames
 import CslibFrontierResults.Entries.ODonnellUncertainty
 import CslibFrontierResults.Entries.EvolutionaryGraphESS
@@ -148,6 +149,7 @@ import CslibFrontierResults.Entries.ODonnellFriedgutConcentration
 import CslibFrontierResults.Entries.BooleanAggregation
 import CslibFrontierResults.Entries.LupanovRectifier
 import CslibFrontierResults.Entries.CBCMAC
+import CslibFrontierResults.Entries.CircuitPorts
 import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
 import CslibFrontierResults.Entries.LogspaceUniformNC

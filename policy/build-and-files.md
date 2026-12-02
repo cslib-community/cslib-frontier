@@ -106,6 +106,14 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    `## Main results` and `## References` sections; omit empty sections. Use `public section`
    with `private` helpers, or per-declaration `public`. Add `@[expose]` only to definitions
    whose bodies downstream clients need to unfold; do not default to blanket exposure.
+   Because `scripts/build.sh` (`lake build`) does not run Batteries' post-build declaration
+   linters, add a `/-- ... -/` docstring when removing `private` to promote a public definition
+   (Batteries' `docBlame` checks non-private non-theorem declarations, exempting registered
+   instances and their auxiliaries, auto-generated declarations and proof-valued projections,
+   among others) and run lint via `scripts/check.sh --quick --no-full-fallback` or
+   `python3 -B scripts/quick_check.py --lint-only --no-full-fallback`. If `--no-full-fallback`
+   exits `3` without running lint because quick mode cannot plan the change, run `lake lint` or
+   rely on hosted Lean CI.
    ```lean
    /-
    Copyright (c) <year> <authors>. All rights reserved.

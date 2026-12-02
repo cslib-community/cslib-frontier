@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Languages.Electrical.TwoPort
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
@@ -52,12 +53,14 @@ with the two round trips `impedanceOfScattering_scatteringOfImpedance` and
 For two-ports (`Fin 2`; the engineering index `S₁₁` is `S 0 0`):
 
 * **Transmission (`ABCD`) parameters**, with the current at port 2 taken outward:
-  `(V₁, I₁) = M (V₂, -I₂)` (`Cslib.Electrical.TwoPort.SatisfiesABCD`). The closed forms
+  `(V₁, I₁) = M (V₂, -I₂)` (`Cslib.Electrical.TwoPort.SatisfiesABCD`, from
+  `CslibFrontier.Languages.Electrical.TwoPort`). The closed forms
   `TwoPort.toABCD` (defined when `S₂₁ ≠ 0`) and `TwoPort.ofABCD` (defined when
   `A + B / z0 + C z0 + D ≠ 0`) describe the same port behaviour
   (`TwoPort.satisfiesABCD_toABCD_iff`, `TwoPort.satisfiesScattering_ofABCD_iff`).
 * **Cascade.** `TwoPort.cascade P Q` joins port 2 of the behaviour `P` to port 1 of `Q`. The
-  `ABCD` matrix of a cascade is the product (`TwoPort.satisfiesABCD_mul_iff`), and its scattering
+  `ABCD` matrix of a cascade is the product (`TwoPort.satisfiesABCD_mul_iff`; both are also from
+  `CslibFrontier.Languages.Electrical.TwoPort`), and its scattering
   matrix is the **Redheffer star product** `TwoPort.star A B`, defined when
   `1 - A₂₂ B₁₁ ≠ 0` (`TwoPort.satisfiesScattering_star_iff`). Consequently
   `toABCD (star A B) = toABCD A * toABCD B` and `star A B = ofABCD (toABCD A * toABCD B)`
@@ -80,9 +83,8 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
 
 * `Cslib.Electrical.SatisfiesScattering`, `scatteringOfImpedance`, `scatteringOfAdmittance`,
   `impedanceOfScattering`.
-* `Cslib.Electrical.TwoPort.SatisfiesABCD`, `TwoPort.toABCD`, `TwoPort.ofABCD`,
-  `TwoPort.toTransfer`, `TwoPort.ofTransfer`, `TwoPort.cascade`, `TwoPort.star`,
-  `TwoPort.terminate`, `TwoPort.deembed`.
+* `Cslib.Electrical.TwoPort.toABCD`, `TwoPort.ofABCD`, `TwoPort.toTransfer`,
+  `TwoPort.ofTransfer`, `TwoPort.star`, `TwoPort.terminate`, `TwoPort.deembed`.
 
 ## Main results
 
@@ -90,7 +92,7 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
 * `satisfiesScattering_scatteringOfImpedance_iff`, `satisfiesScattering_scatteringOfAdmittance_iff`,
   `eq_impedanceOfScattering_mulVec_iff` and the round trips.
 * `TwoPort.satisfiesABCD_toABCD_iff`, `TwoPort.satisfiesScattering_ofABCD_iff`.
-* `TwoPort.satisfiesABCD_mul_iff`, `TwoPort.satisfiesScattering_star_iff`, `TwoPort.toABCD_star`,
+* `TwoPort.satisfiesScattering_star_iff`, `TwoPort.toABCD_star`,
   `TwoPort.star_eq_ofABCD_mul`, `TwoPort.toTransfer_star`, `TwoPort.star_eq_ofTransfer_mul`,
   `TwoPort.star_assoc`.
 * `TwoPort.satisfiesScattering_terminate_iff`, `TwoPort.deembed_terminate`,
@@ -271,17 +273,6 @@ namespace TwoPort
 
 variable {z0 : K} {S A B C M N : Matrix (Fin 2) (Fin 2) K}
 
-/-- The port voltages `V` and currents `I` of a two-port (currents into the ports) **satisfy the
-transmission matrix** `M = [[A, B], [C, D]]`: `(V₁, I₁) = M (V₂, -I₂)`, with the current at port 2
-taken outward. -/
-@[expose] def SatisfiesABCD (M : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) : Prop :=
-  ![V 0, I 0] = M *ᵥ ![V 1, -I 1]
-
-/-- The **cascade** of two two-port behaviours: port 2 of `P` is joined to port 1 of `Q`, at a
-common voltage `v`, with the current `i` into `P`'s port 2 leaving through `Q`'s port 1. -/
-@[expose] def cascade (P Q : (Fin 2 → K) → (Fin 2 → K) → Prop) (V I : Fin 2 → K) : Prop :=
-  ∃ v i : K, P ![V 0, v] ![I 0, i] ∧ Q ![v, V 1] ![-i, I 1]
-
 /-- The **transmission (`ABCD`) matrix of a scattering matrix**, defined when `S₂₁ ≠ 0`:
 `A = ((1 + S₁₁)(1 - S₂₂) + S₁₂ S₂₁) / (2 S₂₁)`,
 `B = z0 ((1 + S₁₁)(1 + S₂₂) - S₁₂ S₂₁) / (2 S₂₁)`,
@@ -338,24 +329,6 @@ private theorem satisfiesScattering_iff {V I : Fin 2 → K} :
       V 1 - z0 * I 1 = S 1 0 * (V 0 + z0 * I 0) + S 1 1 * (V 1 + z0 * I 1) := by
   simp [SatisfiesScattering, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
     Fin.sum_univ_two]
-
-private theorem satisfiesABCD_iff {V I : Fin 2 → K} :
-    SatisfiesABCD M V I ↔
-      V 0 = M 0 0 * V 1 - M 0 1 * I 1 ∧ I 0 = M 1 0 * V 1 - M 1 1 * I 1 := by
-  simp [SatisfiesABCD, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
-    Fin.sum_univ_two, sub_eq_add_neg]
-
-/-- A two-port behaviour has at most one transmission matrix. -/
-private theorem abcd_ext (h : ∀ V I, SatisfiesABCD M V I ↔ SatisfiesABCD N V I) : M = N := by
-  refine Matrix.toLin'.injective (LinearMap.ext fun x => ?_)
-  simp only [Matrix.toLin'_apply]
-  have hx : ![x 0, -(-x 1)] = x := by ext i; fin_cases i <;> simp
-  have hM := (h ![(M *ᵥ x) 0, x 0] ![(M *ᵥ x) 1, -x 1]).1 (by
-    simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx]
-    ext i; fin_cases i <;> simp)
-  simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx] at hM
-  rw [← hM]
-  ext i; fin_cases i <;> simp
 
 /-- A scattering matrix with `S₂₁ ≠ 0` satisfies its transmission matrix (one direction). -/
 private theorem satisfiesABCD_toABCD_of [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 ≠ 0)
@@ -456,22 +429,6 @@ theorem satisfiesScattering_ofABCD_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
       Matrix.cons_val_zero, Matrix.empty_val', Matrix.cons_val_fin_one, smul_eq_mul]
     exact mul_ne_zero (inv_ne_zero hM) two_ne_zero
   rw [← satisfiesABCD_toABCD_iff hz0 hS, toABCD_ofABCD hz0 hM]
-
-/-- **The `ABCD` matrix of a cascade is the product** of the stages' matrices. -/
-theorem satisfiesABCD_mul_iff (V I : Fin 2 → K) :
-    SatisfiesABCD (M * N) V I ↔ cascade (SatisfiesABCD M) (SatisfiesABCD N) V I := by
-  simp only [cascade, satisfiesABCD_iff, Matrix.mul_apply, Fin.sum_univ_two,
-    Matrix.cons_val_zero, Matrix.cons_val_one]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨N 0 0 * V 1 - N 0 1 * I 1, -(N 1 0 * V 1 - N 1 1 * I 1), ⟨?_, ?_⟩, ?_, ?_⟩
-    · linear_combination h1
-    · linear_combination h2
-    · ring
-    · ring
-  · rintro ⟨v, i, ⟨h1, h2⟩, h3, h4⟩
-    exact ⟨by linear_combination h1 + M 0 0 * h3 + M 0 1 * h4,
-      by linear_combination h2 + M 1 0 * h3 + M 1 1 * h4⟩
 
 /-- **The scattering matrix of a cascade is the Redheffer star product**, when the loop factor
 `1 - A₂₂ B₁₁` is nonzero. -/
