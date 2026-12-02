@@ -940,7 +940,7 @@ theorem exec_candidateCode (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w
   have hNn : nameBound C = n + C.size := rfl
   have hbase : (layout C).base = 4 + 3 * C.size := rfl
   have hwe : workEnd C = (layout C).base + 5 + 5 * nameBound C + eqnBound C + n + C.size := rfl
-  obtain ⟨ilines, iout⟩ := init_encode_lines C
+  obtain ⟨ilines, iout⟩ := init_encode_lines (r := 24) C
   have i₂ : (Data.init (encode C) : Data 24).mem 2 = C.size := rfl
   have hmem : ∀ a, (Data.init (encode C) : Data 48).mem a =
       (Data.init (encode C) : Data 24).mem a := fun _ => rfl

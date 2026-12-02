@@ -362,31 +362,35 @@ theorem init_encode_header {r : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
   simp only [encode_eq, List.length_cons, List.length_append, hf, List.length_nil]
   omega
 
-/-- Reads of the input memory. -/
-private theorem init_encode (C : Circuit (fullSignature 2 Bool) n 1) :
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem 1 = n ∧
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem 2 = C.size ∧
-    (∀ j < C.size, ∀ c < 3,
-      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j + c) =
-        lineWord ((progWords C.program).getD j ⟨0, 0, 0⟩) c) ∧
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * C.size) =
-      (C.outputs 0).toNat ∧
-    ∀ a, 4 + 3 * C.size ≤ a →
-      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem a = 0 := by
+/-- **The lines of the input in memory.** In the initial data of the input `encode C`: the three
+words of line `j` from cell `3 + 3 j`, and the number of the output wire after the lines. -/
+theorem init_encode_lines {r : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
+    (∀ j < C.size,
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).tag ∧
+        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j + 1) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).left ∧
+        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j + 2) =
+          ((progWords C.program).getD j ⟨0, 0, 0⟩).right) ∧
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * C.size) =
+        (C.outputs 0).toNat := by
   have hl := (progWords_ok C.program).1
   have hf := length_flatMap_triple (progWords C.program)
   rw [hl] at hf
-  obtain ⟨h1, h2, h0⟩ := init_encode_header (r := 24) C
-  refine ⟨h1, h2, fun j hj c hc => ?_, ?_, h0⟩
-  · rw [show 3 + 3 * j + c = (3 * j + c + 1 + 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
+  have hline : ∀ j < C.size, ∀ c < 3,
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem (3 + 3 * j + c) =
+        lineWord ((progWords C.program).getD j ⟨0, 0, 0⟩) c := fun j hj c hc => by
+    rw [show 3 + 3 * j + c = (3 * j + c + 1 + 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
     simp only [encode_eq]
     rw [List.getD_append _ _ _ _ (by simp only [List.length_cons, hf]; omega),
       List.getD_cons_succ, List.getD_cons_succ]
     exact getD_flatMap_triple _ j c (by rw [hl]; exact hj) hc
-  · rw [show 3 + 3 * C.size = (3 * C.size + 2) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
-    simp only [encode_eq]
-    rw [List.getD_append_right _ _ _ _ (by simp [hf])]
-    simp [hf]
+  refine ⟨fun j hj => ⟨hline j hj 0 (by decide), hline j hj 1 (by decide),
+    hline j hj 2 (by decide)⟩, ?_⟩
+  rw [show 3 + 3 * C.size = (3 * C.size + 2) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
+  simp only [encode_eq]
+  rw [List.getD_append_right _ _ _ _ (by simp [hf])]
+  simp [hf]
 
 /-! ### Decoding prefixes -/
 
@@ -486,21 +490,6 @@ theorem mem_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) (t : Li
 theorem length_progWords {g : ℕ} (p : Program (fullSignature 2 Bool) n g) :
     (progWords p).length = g :=
   (progWords_ok p).1
-
-/-- **The lines of the input in memory.** In the initial data of the input `encode C`: the three
-words of line `j` from cell `3 + 3 j`, and the number of the output wire after the lines. -/
-theorem init_encode_lines (C : Circuit (fullSignature 2 Bool) n 1) :
-    (∀ j < C.size,
-      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j) =
-          ((progWords C.program).getD j ⟨0, 0, 0⟩).tag ∧
-        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j + 1) =
-          ((progWords C.program).getD j ⟨0, 0, 0⟩).left ∧
-        (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * j + 2) =
-          ((progWords C.program).getD j ⟨0, 0, 0⟩).right) ∧
-      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem (3 + 3 * C.size) =
-        (C.outputs 0).toNat := by
-  obtain ⟨-, -, hl, ho, -⟩ := init_encode C
-  exact ⟨fun j hj => ⟨hl j hj 0 (by decide), hl j hj 1 (by decide), hl j hj 2 (by decide)⟩, ho⟩
 
 /-! ### Faithfulness of the input layout -/
 
@@ -1195,7 +1184,8 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
   obtain ⟨hwN, hw7⟩ := hw
   have hw5 : 5 ≤ w := by omega
   obtain ⟨m₀, hm₀def⟩ : ∃ m, m = (Data.init (encode C) : Data 24).mem := ⟨_, rfl⟩
-  obtain ⟨hi1, hi2, hitr, hiout, hi0⟩ := init_encode C
+  obtain ⟨hi1, hi2, hi0⟩ := init_encode_header (r := 24) C
+  obtain ⟨hitr, hiout⟩ := init_encode_lines (r := 24) C
   rw [← hm₀def] at hi1 hi2 hitr hiout hi0
   rw [← hm₀def]
   obtain ⟨htl, hok⟩ := progWords_ok C.program
@@ -1307,16 +1297,17 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       have hgm := gmask_add C k
       have hpk := hpw (n + k) (by omega)
       have hpk1 := hpw (n + k + 1) (by omega)
+      obtain ⟨t₀, t₁, t₂⟩ := hitr k hks
       obtain ⟨z, he, rz, Az, Iz, Pz, Gz, litz, rowz, fz⟩ := exec_lineBody y
         (((outs C).take k).map DecodedLine.lit) ((progWords C.program).getD k ⟨0, 0, 0⟩) hW hw5
         ((g rOne (by decide)).trans eOne) ((g rZero (by decide)).trans eZero)
         ((g rTwo (by decide)).trans eTwo) ((g rThree (by decide)).trans eThree)
         ((g rFour (by decide)).trans eFour) ((g rFive (by decide)).trans eFive)
         ((g r16 (by decide)).trans e16)
-        (by rw [hA, hin _ (by omega)]; exact hitr k hks 0 (by decide))
-        (by rw [hA, hin _ (by omega)]; exact hitr k hks 1 (by decide))
+        (by rw [hA, hin _ (by omega)]; exact t₀)
+        (by rw [hA, hin _ (by omega)]; exact t₁)
         (by rw [hA, hin _ (by omega), show 3 + 3 * k + 1 + 1 = 3 + 3 * k + 2 by omega]
-            exact hitr k hks 2 (by decide))
+            exact t₂)
         (by rw [g rN (by decide), eN]; exact hok k hks)
         (fun j hj => by
           rw [g rLit (by decide), eLit, Nat.add_comm, hlit j hj, getD_take_outs C hj])
