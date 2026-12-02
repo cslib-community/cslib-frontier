@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.ElGamal.Algebra
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Module.Defs
 public import Mathlib.GroupTheory.Perm.Basic
@@ -28,9 +29,10 @@ Election Scheme*, EUROCRYPT 1993) and of additively homomorphic ballot tallying 
 and Schoenmakers, *A Secure and Optimally Efficient Multi-Authority Election Scheme*, EUROCRYPT
 1997), over an additive `ZMod q`-module `G` with generator `g` and public key `pk = sk • g`.
 
-A ciphertext is a pair `⟨c₁, c₂⟩ = ⟨r • g, r • pk + m⟩`, decrypted as `c₂ - sk • c₁`.
-Re-encryption adds a fresh encryption of `0`, and a mix server applies a secret permutation
-`π` together with fresh randomness `r i` to a whole vector of ciphertexts.
+A ciphertext is a pair `⟨c₁, c₂⟩ = ⟨r • g, r • pk + m⟩`, decrypted as `c₂ - sk • c₁`; both
+operations are `Cslib.Crypto.ElGamal.encrypt` and `Cslib.Crypto.ElGamal.decrypt`, read through a
+named ciphertext structure. Re-encryption adds a fresh encryption of `0`, and a mix server applies
+a secret permutation `π` together with fresh randomness `r i` to a whole vector of ciphertexts.
 
 ## Main definitions
 
@@ -50,7 +52,6 @@ Re-encryption adds a fresh encryption of `0`, and a mix server applies a secret 
 ## Main results
 
 * `Cslib.Crypto.Protocols.ElGamalMixnet.dec_enc`, `Cslib.Crypto.Protocols.ElGamalMixnet.dec_reEnc`,
-  `Cslib.Crypto.Protocols.ElGamalMixnet.reEnc_eq_add_enc_zero`,
   `Cslib.Crypto.Protocols.ElGamalMixnet.reEnc_reEnc`,
   `Cslib.Crypto.Protocols.ElGamalMixnet.reEnc_enc`: correctness and composition of re-encryption.
 * `Cslib.Crypto.Protocols.ElGamalMixnet.map_dec_shuffle`: the multiset of decryptions is invariant
@@ -79,9 +80,10 @@ generator `g = 0` leaves `c₁` unchanged by re-encryption.
 Semantic security of ElGamal under DDH, zero-knowledge proofs of correct shuffling (Neff;
 Furukawa–Sako; Bayer–Groth), robustness against malicious mix servers, threshold decryption, and the
 small-message discrete-logarithm extraction needed to read off a tally `(∑ i, v i) • g` are out of
-scope. The ElGamal operations in `CslibFrontier.Crypto.Computational.ElGamal` are indexed by a
-`PrimeOrderGroupFamily` and act on pairs used for word-level encodings; this module instead works
-in a single `ZMod q`-module with a named ciphertext structure that carries an additive structure.
+scope. Encryption and decryption are the single-module operations of
+`CslibFrontier.Crypto.Computational.ElGamal.Algebra`, which the `PrimeOrderGroupFamily` scheme in
+`CslibFrontier.Crypto.Computational.ElGamal` also uses; this module adds a named ciphertext
+structure with componentwise addition, re-encryption, and mixing.
 -/
 
 public section
@@ -143,6 +145,10 @@ instance instAddCommMonoid : AddCommMonoid (Ciphertext G) where
   add_comm a b := Ciphertext.ext (add_comm a.c₁ b.c₁) (add_comm a.c₂ b.c₂)
   nsmul := nsmulRec
 
+/-- `equivProd` turns ciphertext addition into addition of pairs. -/
+theorem equivProd_add (a b : Ciphertext G) : equivProd (a + b) = equivProd a + equivProd b :=
+  rfl
+
 end Add
 
 end Ciphertext
@@ -153,28 +159,24 @@ section Algebra
 
 variable {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
 
-/-- ElGamal encryption `⟨r • g, r • pk + m⟩` of `m` under `pk` with randomness `r`. -/
+/-- ElGamal encryption `⟨r • g, r • pk + m⟩` of `m` under `pk` with randomness `r`
+(`Cslib.Crypto.ElGamal.encrypt` as a ciphertext). -/
 @[expose] def enc (g pk m : G) (r : ZMod q) : Ciphertext G :=
-  ⟨r • g, r • pk + m⟩
+  Ciphertext.equivProd.symm (ElGamal.encrypt g pk m r)
 
-/-- ElGamal decryption `c₂ - sk • c₁`. -/
+/-- ElGamal decryption `c₂ - sk • c₁` (`Cslib.Crypto.ElGamal.decrypt` of the ciphertext). -/
 @[expose] def dec (sk : ZMod q) (ct : Ciphertext G) : G :=
-  ct.c₂ - sk • ct.c₁
+  ElGamal.decrypt sk (Ciphertext.equivProd ct)
 
 /-- Decryption as an additive monoid homomorphism from ciphertexts to plaintexts. -/
 @[expose] def decHom (sk : ZMod q) : Ciphertext G →+ G where
   toFun := dec sk
-  map_zero' := by
-    change (0 : G) - sk • (0 : G) = 0
-    rw [smul_zero, sub_zero]
-  map_add' a b := by
-    change (a.c₂ + b.c₂) - sk • (a.c₁ + b.c₁) = (a.c₂ - sk • a.c₁) + (b.c₂ - sk • b.c₁)
-    rw [smul_add]
-    abel
+  map_zero' := ElGamal.decrypt_zero sk
+  map_add' a b := ElGamal.decrypt_add sk (Ciphertext.equivProd a) (Ciphertext.equivProd b)
 
-/-- Re-encryption `⟨c₁ + r • g, c₂ + r • pk⟩` with fresh randomness `r`. -/
+/-- Re-encryption `ct + enc g pk 0 r`: add a fresh encryption of `0` with randomness `r`. -/
 @[expose] def reEnc (g pk : G) (r : ZMod q) (ct : Ciphertext G) : Ciphertext G :=
-  ⟨ct.c₁ + r • g, ct.c₂ + r • pk⟩
+  ct + enc g pk 0 r
 
 /-- One mix step: permute the input vector by `π` and re-encrypt position `i` with `r i`. -/
 @[expose] def shuffle {n : ℕ} (g pk : G) (π : Equiv.Perm (Fin n)) (r : Fin n → ZMod q)
@@ -183,20 +185,20 @@ variable {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
 
 /-- **Correctness**: `dec sk (enc g (sk • g) m r) = m`. -/
 theorem dec_enc (g m : G) (sk r : ZMod q) : dec sk (enc g (sk • g) m r) = m := by
-  simp only [dec, enc, smul_comm r sk g]
-  abel
+  rw [dec, enc, Equiv.apply_symm_apply]
+  exact ElGamal.decrypt_encrypt g m sk r
 
-/-- Re-encryption adds a fresh encryption of `0`. -/
-theorem reEnc_eq_add_enc_zero (g pk : G) (r : ZMod q) (ct : Ciphertext G) :
-    reEnc g pk r ct = ct + enc g pk 0 r := by
-  refine Ciphertext.ext rfl ?_
-  change ct.c₂ + r • pk = ct.c₂ + (r • pk + 0)
-  rw [add_zero]
+/-- **Additive homomorphism**: adding encryptions adds plaintexts and randomness. -/
+theorem enc_add (g pk m₁ m₂ : G) (r₁ r₂ : ZMod q) :
+    enc g pk m₁ r₁ + enc g pk m₂ r₂ = enc g pk (m₁ + m₂) (r₁ + r₂) := by
+  apply Ciphertext.equivProd.injective
+  rw [Ciphertext.equivProd_add]
+  simp only [enc, Equiv.apply_symm_apply]
+  exact ElGamal.encrypt_add g pk m₁ m₂ r₁ r₂
 
 /-- **Re-encryption preserves the plaintext** under `pk = sk • g`. -/
 theorem dec_reEnc (g : G) (sk r : ZMod q) (ct : Ciphertext G) :
     dec sk (reEnc g (sk • g) r ct) = dec sk ct := by
-  rw [reEnc_eq_add_enc_zero]
   change decHom sk (ct + enc g (sk • g) 0 r) = dec sk ct
   rw [map_add]
   change dec sk ct + dec sk (enc g (sk • g) 0 r) = dec sk ct
@@ -204,15 +206,13 @@ theorem dec_reEnc (g : G) (sk r : ZMod q) (ct : Ciphertext G) :
 
 /-- Sequential re-encryptions add their randomness. -/
 theorem reEnc_reEnc (g pk : G) (r₁ r₂ : ZMod q) (ct : Ciphertext G) :
-    reEnc g pk r₂ (reEnc g pk r₁ ct) = reEnc g pk (r₁ + r₂) ct :=
-  Ciphertext.ext (by simp only [reEnc, add_smul, add_assoc])
-    (by simp only [reEnc, add_smul, add_assoc])
+    reEnc g pk r₂ (reEnc g pk r₁ ct) = reEnc g pk (r₁ + r₂) ct := by
+  simp only [reEnc, add_assoc, enc_add, add_zero]
 
 /-- Re-encrypting a fresh encryption yields a fresh encryption with summed randomness. -/
 theorem reEnc_enc (g pk m : G) (r r' : ZMod q) :
-    reEnc g pk r' (enc g pk m r) = enc g pk m (r + r') :=
-  Ciphertext.ext (by simp only [reEnc, enc, add_smul])
-    (by simp only [reEnc, enc, add_smul]; abel)
+    reEnc g pk r' (enc g pk m r) = enc g pk m (r + r') := by
+  rw [reEnc, enc_add, add_zero]
 
 /-- **Mix-net correctness**: for every permutation `π` and every randomness vector `r`, the
 multiset of decryptions of `shuffle g (sk • g) π r cts` equals that of `cts`. -/
@@ -231,12 +231,6 @@ theorem shuffle_shuffle {n : ℕ} (g pk : G) (π₁ π₂ : Equiv.Perm (Fin n))
     shuffle g pk π₂ r₂ (shuffle g pk π₁ r₁ cts) =
       shuffle g pk (π₂.trans π₁) (fun i => r₁ (π₂ i) + r₂ i) cts :=
   funext fun i => reEnc_reEnc g pk (r₁ (π₂ i)) (r₂ i) (cts (π₁ (π₂ i)))
-
-/-- **Additive homomorphism**: adding encryptions adds plaintexts and randomness. -/
-theorem enc_add (g pk m₁ m₂ : G) (r₁ r₂ : ZMod q) :
-    enc g pk m₁ r₁ + enc g pk m₂ r₂ = enc g pk (m₁ + m₂) (r₁ + r₂) :=
-  Ciphertext.ext (add_smul r₁ r₂ g).symm
-    (by change r₁ • pk + m₁ + (r₂ • pk + m₂) = (r₁ + r₂) • pk + (m₁ + m₂); rw [add_smul]; abel)
 
 /-- The sum of encryptions over `s` is an encryption of the summed plaintexts with the summed
 randomness. -/
@@ -275,8 +269,8 @@ theorem exists_reEnc_eq {g : G} (hg : Function.Surjective fun c : ZMod q => c �
   refine ⟨r, Ciphertext.ext ?_ ?_⟩
   · change ct.c₁ + r • g = c.c₁
     rw [hr', add_sub_cancel]
-  · change ct.c₂ + r • sk • g = c.c₂
-    rw [smul_comm r sk g, hr', smul_sub, hc₂]
+  · change ct.c₂ + (r • sk • g + 0) = c.c₂
+    rw [add_zero, smul_comm r sk g, hr', smul_sub, hc₂]
     abel
 
 end Algebra
