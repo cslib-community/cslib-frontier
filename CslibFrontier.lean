@@ -239,6 +239,7 @@ public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Accep
 public import CslibFrontier.Computability.PolyTime.CSP.AffineTemplate
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Parameters
 public import CslibFrontier.GameTheory.Strategic.Smooth
+public import CslibFrontier.Probability.LampChart.Separation
 public import CslibFrontier.Computability.Kolmogorov.LevinCoding
 public import CslibFrontier.Computability.PolyTime.CSP.CrossInsertion
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.ValueQuery
