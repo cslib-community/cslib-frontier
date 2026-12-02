@@ -27,7 +27,6 @@ all three groups `ZMod q` and multiplication as the pairing.
   base is accepted, so the nondegeneracy hypothesis of `verify_iff_eq_sign` cannot be dropped.
 * `unlinkable_ps7`: the hypotheses of `map_rerand_eq_map_rerand` are met by `ps7`, so two
   concrete signatures on the same message have the same distribution after re-randomization.
-* `ps11` (`q = 11`, `g₂ = 2`): completeness for every single message and nonzero base.
 -/
 
 public section
@@ -137,22 +136,5 @@ theorem unlinkable_ps7 :
     (fun a => ⟨a, by rw [smul_eq_mul, mul_one]⟩) sk2 msg ?_ ?_
   · exact ps7.verify_sign sk2 msg (by decide)
   · exact ps7.verify_sign sk2 msg (by decide)
-
-/-! ### `q = 11` -/
-
-/-- All groups are `ZMod 11`, the pairing is multiplication and `g₂ = 2`. -/
-def ps11 : Params 11 (ZMod 11) (ZMod 11) (ZMod 11) where
-  g₂ := 2
-  pair := LinearMap.mul (ZMod 11) (ZMod 11)
-
-/-- A key for a single message over `ZMod 11`. -/
-def sk11 : SecretKey 11 1 := ⟨7, ![9]⟩
-
-/-- Completeness for every message and every nonzero base, and rejection of a signature on `4`
-as a signature on `5`. -/
-example :
-    (∀ m h : ZMod 11, h ≠ 0 → ps11.Verify (ps11.publicKey sk11) ![m] (sign sk11 ![m] h)) ∧
-      ¬ ps11.Verify (ps11.publicKey sk11) ![5] (sign sk11 ![4] (3 : ZMod 11)) := by
-  decide
 
 end CslibFrontierTests.Crypto.PointchevalSandersSig

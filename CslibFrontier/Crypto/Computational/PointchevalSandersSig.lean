@@ -64,7 +64,8 @@ signing a committed message.
   `u`, so two signatures on the same message have the same distribution after re-randomization.
 * `Cslib.Crypto.PointchevalSandersSig.unblind_blindSign_commit`,
   `Cslib.Crypto.PointchevalSandersSig.map_commit`: signing a commitment and unblinding gives a
-  signature on the committed message, and the commitment is perfectly hiding.
+  signature on the committed message, and the commitment is perfectly hiding. Neither needs `q`
+  to be prime.
 
 ## Scope
 
@@ -163,7 +164,7 @@ theorem rerand_one (s : Sig G₁) : rerand (1 : ZMod q) s = s :=
 
 /-- A sum of message multiples of key multiples of `g` is the message part of the signing
 exponent times `g`. -/
-theorem sum_smul_smul_eq (y m : Fin r → ZMod q) (g : G₁) :
+private theorem sum_smul_smul_eq (y m : Fin r → ZMod q) (g : G₁) :
     ∑ i, m i • y i • g = (∑ i, y i * m i) • g := by
   rw [Finset.sum_smul]
   exact Finset.sum_congr rfl fun i _ => by rw [smul_smul, mul_comm]
@@ -252,6 +253,14 @@ theorem unblind_blindSign_commit (sk : SecretKey q r) (g₁ : G₁) (s u : ZMod 
   rw [commit_smul, SecretKey.exponent]
   module
 
+/-- The commitment is perfectly hiding: with uniform randomness its distribution is that of a
+uniform multiple of `g₁`, whatever the message. This holds for every modulus `q ≠ 0`. -/
+theorem map_commit [NeZero q] (g₁ : G₁) (y m : Fin r → ZMod q) :
+    (PMF.uniformOfFintype (ZMod q)).map (fun s => commit g₁ (fun i => y i • g₁) s m) =
+      (PMF.uniformOfFintype (ZMod q)).map (fun s => s • g₁) := by
+  conv_rhs => rw [← PMF.uniformOfFintype_map_add_right (∑ i, y i * m i), PMF.map_comp]
+  exact congrArg (PMF.map · _) (funext fun s => commit_smul g₁ y s m)
+
 end Defs
 
 /-! ### Prime order: re-randomization and unlinkability -/
@@ -260,14 +269,6 @@ section Prime
 
 variable {q r : ℕ} [Fact q.Prime] {G₁ G₂ GT : Type*} [AddCommGroup G₁] [Module (ZMod q) G₁]
   [AddCommGroup G₂] [Module (ZMod q) G₂] [AddCommGroup GT] [Module (ZMod q) GT]
-
-/-- The commitment is perfectly hiding: with uniform randomness its distribution is that of a
-uniform multiple of `g₁`, whatever the message. -/
-theorem map_commit (g₁ : G₁) (y m : Fin r → ZMod q) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun s => commit g₁ (fun i => y i • g₁) s m) =
-      (PMF.uniformOfFintype (ZMod q)).map (fun s => s • g₁) := by
-  conv_rhs => rw [← PMF.uniformOfFintype_map_add_right (∑ i, y i * m i), PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun s => commit_smul g₁ y s m)
 
 /-- Distinct scalars give distinct signatures: when `g₁ ≠ 0`, the scalar `u` in
 `sign sk m (u • g₁)` is determined by the signature. -/
