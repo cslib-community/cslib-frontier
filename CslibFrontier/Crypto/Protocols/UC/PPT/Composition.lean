@@ -680,10 +680,10 @@ variable {m : Machine I J} {iI : WordInterface I} {iJ : WordInterface J} {b L : 
     y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) →
     rel s y.2 ∧ (iJ.reply q y.1).length ≤ L)
 
+include rel_trans step in
 /-- Induction proving `RepliesFitOn` for any caller program whose queries satisfy `qPred`,
 provided every callee step from a `rel`-reachable state preserves `rel` and replies in at most `L`
 bits. -/
-include rel_trans step in
 private theorem repliesFitOn_of_stepRel {α σ : Type}
     (o : iI.Channel × List Bool → StateT σ PMF (List Bool)) (s : m.State)
     (hrel : rel s₀ s) (t : σ) (prog : ProbOracleComp J α) (hqs : prog.QueriesSatisfy qPred) :
@@ -701,10 +701,10 @@ private theorem repliesFitOn_of_stepRel {α σ : Type}
       exact .query (fun x hx => (hst x hx).2)
         (fun x hx => ih x.1.1 x.1.2 (rel_trans hrel (hst x hx).1) x.2 (hqs.2 x.1.1))
 
+include rel_trans step in
 /-- Support-preservation induction for `Machine.runFrom` along a reflexive-transitive step relation
 `rel`: every lowered output-state pair `(a, s')` has `a` in the `L`-truncated support of `prog` and
 `rel s₀ s'`. -/
-include rel_trans step in
 private theorem runFrom_support_of_stepRel {α : Type} (s : m.State) (hrel : rel s₀ s)
     (prog : ProbOracleComp J α) (hqs : prog.QueriesSatisfy qPred) (x : α × m.State)
     (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (m.runFrom prog s))) :
