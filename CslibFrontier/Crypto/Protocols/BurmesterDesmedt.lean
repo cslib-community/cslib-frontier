@@ -29,11 +29,17 @@ broadcasts via `deriveKey`, telescoping to the shared key
 `groupKey g r = (∑ k : ZMod n, r k * r (k + 1)) • g`.
 
 **Variant of the key derivation.** `deriveKey` starts from `z (i + 1)` and sums
-`X (i + 1), …, X (i + n - 1)`, omitting party `i`'s own broadcast `X i`. The formula printed by
-Burmester and Desmedt (and by Katz and Yung, CRYPTO 2003) starts from `z (i - 1)` and omits
-`X (i - 1)`. The two derived keys differ by a multiple of `∑ k, X k`: they agree on honest
-broadcasts, where `∑ k, X k = 0`, and differ under corrupted broadcasts. The tampering results
-below are stated for this variant.
+`X (i + 1), …, X (i + n - 1)`, omitting party `i`'s own broadcast `X i`. Let `K_BD r z X i` denote
+the formula printed by Burmester and Desmedt (and by Katz and Yung, CRYPTO 2003), which starts
+from `z (i - 1)` and omits `X (i - 1)`:
+`((n : ℕ) : ZMod q) • (r i • z (i - 1)) +`
+`∑ j ∈ Finset.range (n - 1), ((n - 1 - j : ℕ) : ZMod q) • X (i + (j : ZMod n))`.
+For `n ≥ 1`, their exact difference is
+`deriveKey r z X i - K_BD r z X i = ((n : ℕ) : ZMod q) • (round2OfPub r z i - X i) + ∑ k, X k`.
+This reduces to `∑ k : ZMod n, X k` whenever party `i`'s own broadcast is uncorrupted
+(`X i = round2OfPub r z i`), and to `0` on honest executions (`z = round1Pub g r` and
+`X = round2OfPub r z`, where `∑ k, X k = 0`), while differing under corrupted broadcasts. The
+tampering results below are stated for `deriveKey`.
 
 ## Main definitions
 
@@ -94,9 +100,11 @@ variable {q n : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
   r i • (z (i + 1) - z (i - 1))
 
 /-- Local key derivation at party `i` from round-1 share `z (i + 1)` and the `n - 1` round-2
-broadcasts `X (i + 1), …, X (i + n - 1)`, omitting `X i`. This variant of the printed formula,
-which starts from `z (i - 1)` and omits `X (i - 1)`, differs from it by a multiple of `∑ k, X k`
-and agrees with it on honest broadcasts. -/
+broadcasts `X (i + 1), …, X (i + n - 1)`, omitting `X i`. For `n ≥ 1`, subtracting the printed
+variant `K_BD r z X i` (starting from `z (i - 1)` and omitting `X (i - 1)`) gives
+`((n : ℕ) : ZMod q) • (round2OfPub r z i - X i) + ∑ k : ZMod n, X k`, which reduces to
+`∑ k : ZMod n, X k` when `X i = round2OfPub r z i` and to `0` on honest executions
+(`z = round1Pub g r` and `X = round2OfPub r z`). -/
 @[expose] def deriveKey (r : ZMod n → ZMod q) (z X : ZMod n → G) (i : ZMod n) : G :=
   ((n : ℕ) : ZMod q) • (r i • z (i + 1)) +
     ∑ j ∈ Finset.range (n - 1), ((n - 1 - j : ℕ) : ZMod q) • X (i + ((j + 1 : ℕ) : ZMod n))
@@ -208,6 +216,13 @@ theorem groupKey_update_eq [NeZero n] (hn : 1 < n) (g : G) (r : ZMod n → ZMod 
     rw [Function.update_of_ne hkh, Function.update_of_ne hk1]
   rw [hpair, hrest, add_comm]
 
+private theorem natCast_zmod_ne_zero {t n : ℕ} (ht : 0 < t) (htn : t < n) :
+    ((t : ℕ) : ZMod n) ≠ 0 := by
+  have : NeZero n := ⟨Nat.ne_zero_of_lt htn⟩
+  intro hzero
+  have hval : ((t : ℕ) : ZMod n).val = 0 := by rw [hzero, ZMod.val_zero]
+  exact ht.ne' (ZMod.val_natCast_of_lt htn ▸ hval)
+
 /-- Corrupting round-2 broadcast `X (i + 1)` by additive offset `δ` shifts party `i`'s derived
 key by `((n - 1 : ℕ) : ZMod q) • δ`. -/
 private theorem deriveKey_update_succ_self [NeZero n] (r : ZMod n → ZMod q) (z X : ZMod n → G)
@@ -229,18 +244,13 @@ private theorem deriveKey_update_succ_self [NeZero n] (r : ZMod n → ZMod q) (z
               ∑ j ∈ Finset.range k, ((k + 1 - (j + 1) : ℕ) : ZMod q) •
                 X (i + ((j + 1 + 1 : ℕ) : ZMod (k + 2))) := by
             refine Finset.sum_congr rfl fun j hj => ?_
-            have hjlt : j + 1 < k + 2 :=
-              Nat.lt_succ_of_lt (Nat.succ_lt_succ (Finset.mem_range.mp hj))
             have hne : i + ((j + 1 + 1 : ℕ) : ZMod (k + 2)) ≠ i + 1 := by
               intro heq
-              have h1 : (j : ZMod (k + 2)) + 1 + 1 = 1 := by
-                push_cast at heq
-                exact add_left_cancel heq
               have hcast : ((j + 1 : ℕ) : ZMod (k + 2)) = 0 := by
-                rw [Nat.cast_succ]
-                exact add_eq_right.mp h1
-              have hdvd := (ZMod.natCast_eq_zero_iff (j + 1) (k + 2)).mp hcast
-              exact Nat.succ_ne_zero j (Nat.eq_zero_of_dvd_of_lt hdvd hjlt)
+                rw [Nat.cast_succ] at heq
+                exact add_eq_right.mp (add_left_cancel heq)
+              exact natCast_zmod_ne_zero (Nat.succ_pos j)
+                (Nat.lt_succ_of_lt (Nat.succ_lt_succ (Finset.mem_range.mp hj))) hcast
             rw [Function.update_of_ne hne]
           rw [hrest, h0, Function.update_self, Nat.sub_zero, smul_add]
           simp only [add_assoc]
@@ -254,15 +264,11 @@ private theorem deriveKey_update_succ_at_succ (r : ZMod n → ZMod q) (z X : ZMo
   simp only [deriveKey]
   congr 1
   refine Finset.sum_congr rfl fun j hj => ?_
-  have hjpos : 0 < j + 1 := Nat.succ_pos j
   have hjr : j + 1 < n := by
     have := Finset.mem_range.mp hj
     omega
-  have hne : (i + 1) + ((j + 1 : ℕ) : ZMod n) ≠ i + 1 := by
-    intro heq
-    have hcast : ((j + 1 : ℕ) : ZMod n) = 0 := add_eq_left.mp heq
-    have hdvd := (ZMod.natCast_eq_zero_iff (j + 1) n).mp hcast
-    exact hjpos.ne' (Nat.eq_zero_of_dvd_of_lt hdvd hjr)
+  have hne : (i + 1) + ((j + 1 : ℕ) : ZMod n) ≠ i + 1 :=
+    fun heq => natCast_zmod_ne_zero (Nat.succ_pos j) hjr (add_eq_left.mp heq)
   rw [Function.update_of_ne hne]
 
 /-- Corrupting `X (i + 1)` by `δ` with `((n - 1 : ℕ) : ZMod q) • δ ≠ 0` breaks key agreement
