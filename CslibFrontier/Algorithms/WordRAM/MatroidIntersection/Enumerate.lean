@@ -142,14 +142,11 @@ private theorem outsideStep_exec {w r lim Q : ℕ} (g : Fin 9 ↪ Fin r) (b : Bl
         change a.regs (g 5) ≠ a.regs (g 3)
         simp [af, az, hi]
       have he := Exec.branch_neg (w := w) (pos := queryAndAppend g x.isSome ask) hc
-        (Exec.copy (x := a) (d := g 8) (s := g 8))
+        (Exec.copy_self (x := a) (d := g 8))
       refine ⟨_, he.within.mono (by simp [hi]), ?_, ?_⟩
-      · simpa [rowWord, hi] using TableOutput.empty (g := g) (lim := lim)
-          (d := d) (z := a.set (g 8) (a.regs (g 8)))
-          (by simpa [Function.update_of_ne (g.injective.ne (by decide : (7 : Fin 9) ≠ 8))] using
-            ar (k := 7) (by decide)) am
-      · intro j h₅ _ h₈
-        simpa [Function.update_of_ne (g.injective.ne h₈)] using ar h₅
+      · simpa [rowWord, hi] using TableOutput.empty (g := g) (lim := lim) (d := d) (z := a)
+          (ar (k := 7) (by decide)) am
+      · exact fun _ h₅ _ _ => ar h₅
     · have hc : (Cond.eq (g 5) (g 3)).Holds a := by
         change a.regs (g 5) = a.regs (g 3)
         simp [af, az, hi]
@@ -256,11 +253,9 @@ theorem scanOutside_exec {w r limit budget : ℕ} (g : Fin 9 ↪ Fin r) (b : Blo
       ∀ j : Fin 9, j ≠ 2 → j ≠ 5 → j ≠ 7 → j ≠ 8 → z.regs (g j) = d.regs (g j) := by
   dsimp only
   intro hcap
-  have hs : (List.finRange b.length).map Fin.val =
-      List.range' 0 (List.finRange b.length).length := by
-    apply List.ext_getElem <;> simp
-  have h := scanSuffix_exec g b indep ask hr I x hx hw (List.finRange b.length) 0 d hb p hy hm hs
-    (by simp) hsep (by simpa only [rowWords_eq] using hcap)
+  have h := scanSuffix_exec g b indep ask hr I x hx hw (List.finRange b.length) 0 d hb p hy hm
+    (by simp [List.map_coe_finRange_eq_range, List.range_eq_range']) (by simp) hsep
+    (by simpa only [rowWords_eq] using hcap)
   simpa only [List.length_finRange, rowWords_eq] using h
 
 end Cslib.Algorithms.WordRAM.MatroidIntersection

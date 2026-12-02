@@ -94,14 +94,11 @@ private theorem insideStep_exec {w r lim Q : ℕ} (g : Fin 9 ↪ Fin r) (b : Blo
         rw [abit, ar (by decide), p.one]
         simp [hI]
       have run := Exec.branch_neg (w := w) (pos := .seq reset (scanOutside g true ask)) hc
-        (Exec.copy (x := a) (d := g 8) (s := g 8))
+        (Exec.copy_self (x := a) (d := g 8))
       refine ⟨_, run.within.mono (by simp [hI]), ?_, ?_⟩
-      · simpa [row, hI] using TableOutput.empty (g := g) (lim := lim) (d := d)
-          (z := a.set (g 8) (a.regs (g 8)))
-          (by simpa [Function.update_of_ne (g.injective.ne (by decide : (7 : Fin 9) ≠ 8))] using
-            ar (k := 7) (by decide)) am
-      · intro j _ h₅ _ h₈
-        simpa [Function.update_of_ne (g.injective.ne h₈)] using ar h₅
+      · simpa [row, hI] using TableOutput.empty (g := g) (lim := lim) (d := d) (z := a)
+          (ar (k := 7) (by decide)) am
+      · exact fun _ _ h₅ _ _ => ar h₅
   obtain ⟨z, eb, hout, hf⟩ := hbranch
   have hzidx := (hf 1 (by decide) (by decide) (by decide) (by decide)).trans hx
   have hone := (hf 4 (by decide) (by decide) (by decide) (by decide)).trans p.one
@@ -197,14 +194,12 @@ theorem scanPairs_exec {w r limit budget : ℕ} (g : Fin 9 ↪ Fin r) (b : Block
       TableOutput g limit d z words ∧ RowRegisters g b none z ∧ z.regs (g 1) = b.length := by
   dsimp only
   intro hcap
-  have hs : (List.finRange b.length).map Fin.val =
-      List.range' 0 (List.finRange b.length).length := by
-    apply List.ext_getElem <;> simp
   have hn : (List.finRange b.length).Nodup := List.nodup_finRange _
   have hi : I ⊆ (List.finRange b.length).toFinset := by simp
   obtain ⟨hin, hout⟩ := hn.length_filter_mem_finset hi
-  have h := scanPairSuffix_exec g b indep ask hr I hw (List.finRange b.length) 0 d hb p hx hm hs
-    (by simp) hsep (by simpa only [row_eq, exchPairs] using hcap)
+  have h := scanPairSuffix_exec g b indep ask hr I hw (List.finRange b.length) 0 d hb p hx hm
+    (by simp [List.map_coe_finRange_eq_range, List.range_eq_range']) (by simp) hsep
+    (by simpa only [row_eq, exchPairs] using hcap)
   simpa only [row_eq, exchPairs, hin, hout, List.length_finRange] using h
 
 end Cslib.Algorithms.WordRAM.MatroidIntersection
