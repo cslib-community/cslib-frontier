@@ -30,9 +30,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.EncLen
@@ -854,6 +852,21 @@ attribute [fun_prop] encComInput_nullifier_polyTime encComInput_context_polyTime
 abbrev encComArgs : ((ℕ × List Bool) × ComInput) ↪ List Bool :=
   encProd encParamInput encComInput
 
+private theorem computableInPolyTime_com_uncurry
+    {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
+    (hcom : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × ComInput =>
+        com p.1.1 p.1.2 p.2.nullifier p.2.context p.2.credit p.2.opening)
+      encComArgs encBits) :
+    ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
+        com p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+      (encProd encParamInput (encProd encBits (encProd encBits (encProd encNat encBits))))
+      encBits :=
+  hcom.comp (show ComputableInPolyTime
+    (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
+      (p.1, (⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩ : ComInput))) _ encComArgs by polytime)
+
 /-- Encoding of `(commitment, refund)` passed to commitment-refund taggers. -/
 abbrev encTagPair : (List Bool × ℕ) ↪ List Bool :=
   encProd encBits encNat
@@ -1010,14 +1023,7 @@ private theorem computableInPolyTime_acceptLocal
           Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) =>
         acceptLocal (com p.1.1.1 p.1.1.2) Prod.mk (pairScheme S tag p.1.1.1) p.1.2 p.2)
       (encProd (encProd encParamInput encBits) encWordRequest) encBool := by
-  have hcom' : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        com p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd encParamInput (encProd encBits (encProd encBits (encProd encNat encBits))))
-      encBits :=
-    hcom.comp (show ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        (p.1, (⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩ : ComInput))) _ encComArgs by polytime)
+  have hcom' := computableInPolyTime_com_uncurry hcom
   have hverify : ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => S.verify p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits encBits)) encBool := S.verify_polyTime
@@ -1406,14 +1412,7 @@ private theorem isOraclePPTOn_noteForgerHandlerWord (sigBound : ℕ → ℕ → 
       (fun ⟨caller, req, accepted⟩ =>
         noteForgerHandlerWord sigBound com tag S caller.1 caller.2 req accepted) := by
   have _ := computableInPolyTime_acceptRequest com hcom tag htag S
-  have hcom' : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        com p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd encParamInput (encProd encBits (encProd encBits (encProd encNat encBits))))
-      encBits :=
-    hcom.comp (show ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        (p.1, (⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩ : ComInput))) _ encComArgs by polytime)
+  have hcom' := computableInPolyTime_com_uncurry hcom
   exact isOraclePPTOn_noteForgerHandlerWordOf hsigBound (by polytime) (by polytime)
 
 /-- Word-level semantic note-forgery reduction corresponding to `Conservation.noteForger`: runs
@@ -1541,14 +1540,7 @@ private theorem computableInPolyTime_noteTarget
       (fun p : ℕ × List Bool × Credit.Note (List Bool) (List Bool) × List Bool =>
         noteTarget com tag p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encTargetArgsOf encCreditNote) encBits := by
-  have hcom' : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        com p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd encParamInput (encProd encBits (encProd encBits (encProd encNat encBits))))
-      encBits :=
-    hcom.comp (show ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        (p.1, (⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩ : ComInput))) _ encComArgs by polytime)
+  have hcom' := computableInPolyTime_com_uncurry hcom
   polytime [noteTarget]
 
 private theorem computableInPolyTime_noteBindingCollisionOrTrivial
@@ -1563,14 +1555,7 @@ private theorem computableInPolyTime_noteBindingCollisionOrTrivial
         Conservation.noteBindingCollisionOrTrivial (com q.1.1 q.1.2) q.2)
       (encProd encParamInput (encOption (encBindingWitnessOf encCreditNote)))
       encWordBindingCollision := by
-  have hcom' : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        com p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd encParamInput (encProd encBits (encProd encBits (encProd encNat encBits))))
-      encBits :=
-    hcom.comp (show ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool × List Bool × ℕ × List Bool =>
-        (p.1, (⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩ : ComInput))) _ encComArgs by polytime)
+  have hcom' := computableInPolyTime_com_uncurry hcom
   dsimp only [Conservation.noteBindingCollisionOrTrivial, Conservation.noteBindingCollision]
   option_match_to_elim
   exact ComputableInPolyTime.optionElimWithInput (ComputableInPolyTime.snd _ _)

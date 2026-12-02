@@ -19,8 +19,8 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 -- `import all ROBridge`: unfolds private `romToExtractedInner` and unexposed
 --   `extractedForgerOfROM`, `runROMUnextractedToken`, and `romUnextractedTokenExperiment`
 --   without modifying `ROBridge.lean`.
--- `import all PolyTime`: uses private `eval_eufCmaGame_sampledTargetForger_eq` without modifying
---   `PolyTime.lean`.
+-- `import all PolyTime`: uses private `eval_eufCmaGame_sampledTargetForger_eq` and
+--   `bindingExperiment_le_collision` without modifying `PolyTime.lean`.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
@@ -38,14 +38,11 @@ import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -955,30 +952,12 @@ theorem romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundne
             rw [eval_eufCmaExperiment_romToExtracted_eq S H sigBound
               (fun m pk sk hk => hsigBound m (pk, sk) hk) d sdLen comLen rowLen chalLen pkBound
               hpkBound expand decWit chalToIdx checkRel A n ck hckLen] at hUnext
-            have hbindLe :
-                (bindingExperiment (S.toScheme n) (wordPayloadTarget H n ck)
-                  (extractedForgerOfROM (wordExpandBit sdLen rowLen expand n)
-                    (wordDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-                    (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-                    (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n
-                      ck))).eval true ≤
-                (ProbComp.eval (targetCollisionFinder S H F n ck >>= fun pair =>
-                  pure (isCollision H (fun _ _ => true) n ck pair.1 pair.2))) true := by
-              have hEq : (bindingExperiment (S.toScheme n) (wordPayloadTarget H n ck)
-                  (extractedForgerOfROM (wordExpandBit sdLen rowLen expand n)
-                    (wordDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-                    (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-                    (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n
-                      ck))).eval =
-                (bindingExperiment (S.toScheme n) (wordPayloadTarget H n ck)
-                  (WordExtractedForgerOf.toTyped Decoder.bits (F.atKey ck) n)).eval := by
-                simp only [bindingExperiment, ProbComp.eval_map]
-                rw [eval_bindingReduction_romToExtracted_eq S H sigBound
-                  (fun m pk sk hk => hsigBound m (pk, sk) hk) d sdLen comLen rowLen chalLen
-                  pkBound hpkBound expand decWit chalToIdx checkRel A n ck hckLen,
-                  eval_bindingReductionWord_eq]
-              rw [hEq]
-              exact bindingExperiment_le_collision S H F n ck
+            have hbindLe := bindingExperiment_le_collision S H F n ck
+            simp only [bindingExperiment, ProbComp.eval_map] at hUnext hbindLe
+            rw [eval_bindingReduction_romToExtracted_eq S H sigBound
+              (fun m pk sk hk => hsigBound m (pk, sk) hk) d sdLen comLen rowLen chalLen pkBound
+              hpkBound expand decWit chalToIdx checkRel A n ck hckLen,
+              eval_bindingReductionWord_eq] at hUnext
             simpa only [ProbComp.eval_pure, Function.comp_def] using
               hUnext.trans (add_le_add (add_le_add le_rfl hbindLe) le_rfl)
           · rw [(PMF.apply_eq_zero_iff _ _).mpr hckMem, zero_mul, zero_mul]
