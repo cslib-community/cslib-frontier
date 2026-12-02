@@ -5989,6 +5989,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Exact
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCounter
 public import CslibFrontier.Crypto.Protocols.PIR.SingleServer
+public import CslibFrontier.Crypto.Primitives.FrameproofCode
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDefect
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Sparse
