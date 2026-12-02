@@ -105,7 +105,7 @@ theorem RowFunction.clamped_eq_all {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ 
   intro b c
   by_cases hy : y ∈ s
   · exact h.clamped_eq hTL hsat hn hK hδ0 hδ hR hk hy
-  · have hL : 0 ≤ L := by linarith [h.flat_pos, h.flat_lt, h.margin, h.entry_le]
+  · have hL : 0 ≤ L := h.cap_pos.le.trans hTL
     have hR0 j (hj : j < m) : 0 ≤ R j :=
       (add_nonneg hL (sum_nonneg fun i hi => hδ0 i (mem_Ico.mp hi).2)).trans (hR j hj)
     have hb : b.row y = defaultEntry b.defaultValue := iterate_off (fun j hj => hΔ j hj y hy)
