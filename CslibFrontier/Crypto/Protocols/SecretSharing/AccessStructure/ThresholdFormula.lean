@@ -12,46 +12,47 @@ public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
 # Monotone Span Programs for Monotone Threshold Formulas
 
-This module formalizes [BonehShoup2023], Theorem 22.16 (tracked in #5684): any valid monotone
+This module constructs a recursive Shamir/Vandermonde monotone-span-program compiler
+(`ThresholdFormula.toMonotoneSpanProgram`) as an intermediate step toward [BonehShoup2023],
+Theorem 22.16 (Section 22.5.2.4, pp. 982–983; tracked in #5684). Given a valid monotone
 threshold formula `φ` over `Party` (whose leaves are labeled by parties `p : Party` and whose
 internal gates `threshold k args` satisfy `1 ≤ k ≤ args.length`, generalizing `n`-ary AND
-`k = n` and `n`-ary OR `k = 1`) can be converted into a monotone span program
-`P : MonotoneSpanProgram F Party` over any field `F` admitting enough distinct nonzero evaluation
-points (`φ.maxFanin < Fintype.card F` when `F` is finite, any `F` when `Infinite F`, or an explicit
-injective nonzero map `pts : Fin n → F` with `φ.maxFanin ≤ n`) such that:
+`k = args.length` and `n`-ary OR `k = 1`) and a field `F` admitting enough distinct nonzero
+evaluation points (`φ.maxFanin < Fintype.card F` when `F` is finite, any `F` when `Infinite F`,
+or an explicit injective nonzero map `pts : Fin n → F` with `φ.maxFanin ≤ n`), it builds a
+monotone span program `P : MonotoneSpanProgram F Party` such that:
 
 * each party `p` holds `P.rowDim p = φ.leafCountOf p` rows, so the total row count equals
   `φ.leafCount` (`∑ p, P.rowDim p = φ.leafCount` when `[Fintype Party]`);
 * the auxiliary randomness dimension satisfies `P.tailDim + 1 ≤ φ.leafCount`;
 * `P.Accepts S ↔ φ.eval S = true` for every coalition `S : Finset Party`
-  (`P.accessStructure = φ.accessStructure`);
-* over finite fields with `φ.maxFanin < Fintype.card F`, instantiating Construction 22.2
-  (`linearUniformAccessScheme`) yields a linear secret-sharing scheme realizing `φ.accessStructure`
-  with total share dimension `φ.leafCount` and non-vacuous uniform privacy.
+  (`P.accessStructure = φ.accessStructure`).
 
 ## Scope
 
-* `[BonehShoup2023]` version 0.6 states Theorem 22.16 without proof; this module supplies a
-  constructive proof via recursive Shamir/Vandermonde row substitution
-  (`MonotoneSpanProgram.thresholdCompose` and `ThresholdFormula.toMonotoneSpanProgram`), reusing
-  `Shamir.reconstruct_share_eq_secret` and `Shamir.interpCoeffs` for the two directions at each
-  gate. Because no copy of `BonehShoup_0_6.pdf` is present in this offline environment, wording is
-  not claimed to have been cross-checked word-for-word against the PDF.
+* `[BonehShoup2023]`, Theorem 22.16 (Section 22.5.2.4, pp. 982–983) is stated for monotone
+  formulas with `N` inputs over a finite prime field `ℤ_q` with `q > |φ|`, yielding an MSP and
+  derived LSSS with share dimension `|φ|_i`. Here `[Field F]` and `[Fintype Party]` generalize
+  `ℤ_q` and `{1, ..., N}`, `φ.maxFanin < Fintype.card F` strictly weakens `q > |φ|` (since
+  `φ.maxFanin ≤ φ.leafCount` for valid `φ`), and `exists_monotoneSpanProgram_of_infinite` is an
+  infinite-field extension beyond the finite-field theorem.
+* This module is an intermediate compilation step toward Theorem 22.16 rather than a
+  registered endpoint, leaving #5684 open. Combining `exists_monotoneSpanProgram_of_lt_card`
+  with `linearUniformAccessScheme`
+  (`CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Linear.lean`) yields an
+  information-theoretic LSSS using `Classical.choose` reconstruction without computational
+  efficiency certificates (#5293).
 * The gate-validity condition `ThresholdFormula.IsValid` (`1 ≤ k ≤ args.length` at every gate) is
   necessary for exact `MonotoneSpanProgram` realization: `k = 0` accepts `∅`, whereas every
   `MonotoneSpanProgram` rejects `∅` (`MonotoneSpanProgram.not_accepts_empty`), and `k > args.length`
   represents a constant-false gate whose row count in an empty program would be `0 ≠ leafCount`.
-* As in `CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Linear.lean`,
-  `linearAccessScheme` and `linearUniformAccessScheme` define `reconstruct` noncomputably via
-  `Classical.choose` and establish information-theoretic correctness and privacy without
-  computational efficiency certificates (#5293). Over infinite fields, `translationInvariant` key
-  sources are empty for `tailDim ≥ 1`, so only the MSP theorem is stated without a privacy claim.
 
 ## Main definitions
 
@@ -76,22 +77,26 @@ injective nonzero map `pts : Fin n → F` with `φ.maxFanin ≤ n`) such that:
 * `Cslib.Circuits.MonotoneSpanProgram.accepts_ofParty_iff`,
   `Cslib.Circuits.MonotoneSpanProgram.accepts_thresholdCompose_iff`: acceptance semantics of the
   leaf and `k`-of-`m` threshold MSP combinators.
+* `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.sum_leafCountOf`: sum of per-party leaf
+  counts equals `φ.leafCount`.
+* `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.eval_mono`: monotonicity of formula
+  evaluation.
 * `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.rowDim_toMonotoneSpanProgram`,
   `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.sum_rowDim_toMonotoneSpanProgram`,
-  `ThresholdFormula.tailDim_toMonotoneSpanProgram_add_one_le`:
+  `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.tailDim_toMonotoneSpanProgram_add_one_le`:
   exact per-party row count, total row count `φ.leafCount`, and column bound.
 * `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.accepts_toMonotoneSpanProgram_iff`,
   `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.accessStructure_toMonotoneSpanProgram`:
   exact acceptance and access-structure equivalence (`P.accessStructure = φ.accessStructure`).
-* `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.exists_monotoneSpanProgram_of_lt_card`,
-  `ThresholdFormula.exists_linearUniformAccessScheme_of_lt_card`,
-  `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.exists_monotoneSpanProgram_of_infinite`:
-  MSP and finite-field LSSS realizations ([BonehShoup2023], Theorem 22.16, tracked in #5684).
+* `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.exists_monotoneSpanProgram_of_lt_card`:
+  finite-field MSP realization step toward [BonehShoup2023], Theorem 22.16 (tracked in #5684).
+* `Cslib.Crypto.Protocols.SecretSharing.ThresholdFormula.exists_monotoneSpanProgram_of_infinite`:
+  infinite-field MSP extension beyond [BonehShoup2023], Theorem 22.16.
 
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Version 0.6, Construction 22.2 (pp. 979–980) and Theorem 22.16.
+  Version 0.6, Section 22.5.2.4, Theorem 22.16 (pp. 982–983) and Construction 22.2 (pp. 979–980).
 -/
 
 public section
@@ -105,8 +110,8 @@ open Cslib.Crypto.Protocols.SecretSharing
 section Combinators
 
 /-- Single-party monotone span program accepting coalitions containing `p`
-([BonehShoup2023], Construction 22.2 / Theorem 22.16 leaf base case). Party `p` holds the single
-`1 × 1` matrix `!![1]`, and every other party holds `0` rows. -/
+(leaf base case toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16, pp. 982–983).
+Party `p` holds the single `1 × 1` matrix `!![1]`, and every other party holds `0` rows. -/
 @[expose] def ofParty (F : Type*) [One F] {Party : Type*} [DecidableEq Party] (p : Party) :
     MonotoneSpanProgram F Party where
   tailDim := 0
@@ -122,46 +127,36 @@ theorem ofParty_rowDim (F : Type*) [One F] {Party : Type*} [DecidableEq Party] (
 theorem accepts_ofParty_iff {F Party : Type*} [Field F] [DecidableEq Party]
     (p : Party) (S : Finset Party) :
     (ofParty F p).Accepts S ↔ p ∈ S := by
-  rw [accepts_iff_exists_vecMul]
   constructor
-  · rintro ⟨w, hw⟩
+  · intro hacc
     by_contra hp
-    have hzero : (∑ i : S, w i ᵥ* (ofParty F p).matrix i.val) 0 = 0 := by
-      rw [Finset.sum_apply]
-      refine Finset.sum_eq_zero fun i _ => ?_
-      have hne : i.val ≠ p := fun h => hp (h ▸ i.property)
-      rw [Matrix.vecMul, dotProduct]
-      refine Finset.sum_eq_zero fun r _ => ?_
-      exact False.elim (Nat.not_lt_zero r.val (by simpa [ofParty, hne] using r.isLt))
-    rw [hw, target_zero] at hzero
-    exact one_ne_zero hzero
+    refine (ofParty F p).not_accepts_of_exists_nullVector (fun _ => 1) rfl (fun q hq => ?_) hacc
+    ext r
+    exact False.elim (Nat.not_lt_zero r.val
+      (by simpa [ofParty, show q ≠ p from fun h => hp (h ▸ hq)] using r.isLt))
   · intro hp
+    rw [accepts_iff_exists_vecMul]
     refine ⟨fun _ _ => 1, ?_⟩
-    ext c
-    fin_cases c
-    rw [Finset.sum_apply, Finset.sum_eq_single ⟨p, hp⟩]
+    ext c; fin_cases c
+    rw [Finset.sum_apply, Finset.sum_eq_single_of_mem ⟨p, hp⟩ (Finset.mem_univ _)]
     · rw [Matrix.vecMul, dotProduct,
-        Finset.sum_eq_single (⟨0, by simp [ofParty]⟩ : Fin ((ofParty F p).rowDim p))]
+        Finset.sum_eq_single_of_mem (⟨0, by simp [ofParty]⟩ : Fin ((ofParty F p).rowDim p))
+          (Finset.mem_univ _)]
       · simp [ofParty]
       · intro r _ hne
-        have hrlt : r.val < 1 := by simpa [ofParty] using r.isLt
-        have hr0 : r.val ≠ 0 := fun h => hne (Fin.ext h)
-        omega
-      · intro hmem
-        exact absurd (Finset.mem_univ _) hmem
-    · intro i _ hne
-      have hval : i.val ≠ p := fun h => hne (Subtype.ext h)
+        have hr : r.val < 1 := by simpa [ofParty] using r.isLt
+        exact False.elim (hne (Fin.ext (Nat.lt_one_iff.mp hr)))
+    · intro q _ hne
+      have hne' : q.val ≠ p := fun h => hne (Subtype.ext h)
       rw [Matrix.vecMul, dotProduct]
       refine Finset.sum_eq_zero fun r _ => ?_
-      exact False.elim (Nat.not_lt_zero r.val (by simpa [ofParty, hval] using r.isLt))
-    · intro hmem
-      exact absurd (Finset.mem_univ _) hmem
+      exact False.elim (Nat.not_lt_zero r.val (by simpa [ofParty, hne'] using r.isLt))
 
 /-- `k`-out-of-`m` Shamir/Vandermonde row-substitution combinator on monotone span programs
-([BonehShoup2023], Theorem 22.16). Given evaluation points `pts : Fin m → F` and
-child programs `sub : Fin m → MonotoneSpanProgram F Party`, each row `(a, b)` of `sub i` is
-expanded to `(a, a * pts i, …, a * pts i ^ (k - 1), 0, …, b, …, 0)` with `b` placed in child
-`i`'s disjoint auxiliary block. -/
+(inductive gate step toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16, pp. 982–983).
+Given evaluation points `pts : Fin m → F` and child programs `sub`, each row `(a, b)` of
+`sub i` is expanded to `(a, a * pts i, …, a * pts i ^ (k - 1), 0, …, b, …, 0)` with `b` placed
+in child `i`'s disjoint auxiliary block. -/
 @[expose] def thresholdCompose {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party) :
     MonotoneSpanProgram F Party where
@@ -194,12 +189,12 @@ theorem thresholdCompose_rowDim {F Party : Type*} [Semiring F] {m : ℕ}
     (thresholdCompose k pts sub).rowDim p = ∑ i : Fin m, (sub i).rowDim p :=
   rfl
 
-private noncomputable def composeRowEquiv {F Party : Type*} [Semiring F] {m : ℕ}
+private def composeRowEquiv {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party) (p : Party) :
     ((i : Fin m) × Fin ((sub i).rowDim p)) ≃ Fin ((thresholdCompose k pts sub).rowDim p) :=
   finSigmaFinEquiv
 
-private noncomputable def composeTailEquiv {F Party : Type*} [Semiring F] {m : ℕ}
+private def composeTailEquiv {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party) :
     (Fin (k - 1) ⊕ ((i : Fin m) × Fin ((sub i).tailDim))) ≃
       Fin (thresholdCompose k pts sub).tailDim :=
@@ -275,7 +270,7 @@ private theorem thresholdCompose_matrix_succ_inr {F Party : Type*} [Semiring F] 
   dsimp only []
   rw [Equiv.symm_apply_apply]
 
-private noncomputable def packComposeVec {F Party : Type*} [Semiring F] {m : ℕ}
+private def packComposeVec {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party)
     (s₀ : F) (g : Fin (k - 1) → F) (t : (i : Fin m) → Fin ((sub i).tailDim) → F) :
     Fin ((thresholdCompose k pts sub).tailDim + 1) → F :=
@@ -310,24 +305,14 @@ private theorem packComposeVec_succ_inr {F Party : Type*} [Semiring F] {m : ℕ}
 
 private theorem eval_tailPolynomial {F : Type*} [Field F] (n : ℕ) (g : Fin n → F) (x : F) :
     (Shamir.Polynomial.tailPolynomial n g).eval x = ∑ j : Fin n, g j * x ^ j.val := by
-  classical
-  let p := Shamir.Polynomial.tailPolynomial (F := F) n g
-  have hsub : p.support ⊆ Finset.range n := by
-    intro d hd
-    rw [Polynomial.mem_support_iff] at hd
-    rw [Finset.mem_range]
-    by_contra hge
-    have hlt : p.degree < (d : WithBot ℕ) :=
-      (Shamir.Polynomial.tailPolynomial_degree_lt (F := F) n g).trans_le
-        (WithBot.coe_le_coe.mpr (Nat.le_of_not_lt hge))
-    exact hd (Polynomial.coeff_eq_zero_of_degree_lt hlt)
-  rw [Polynomial.eval_eq_sum]
-  change ∑ e ∈ p.support, p.coeff e * x ^ e = ∑ j : Fin n, g j * x ^ j.val
-  rw [Finset.sum_subset hsub (fun e _ he => by
-    rw [Polynomial.notMem_support_iff.mp he, zero_mul])]
-  rw [← Fin.sum_univ_eq_sum_range]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [Shamir.Polynomial.tailPolynomial_coeff]
+  by_cases hp : Shamir.Polynomial.tailPolynomial (F := F) n g = 0
+  · rw [hp, Polynomial.eval_zero]
+    refine (Finset.sum_eq_zero fun j _ => ?_).symm
+    rw [← Shamir.Polynomial.tailPolynomial_coeff n g j, hp, Polynomial.coeff_zero, zero_mul]
+  · have hlt : (Shamir.Polynomial.tailPolynomial (F := F) n g).natDegree < n := by
+      simpa [Polynomial.degree_eq_natDegree hp] using Shamir.Polynomial.tailPolynomial_degree_lt n g
+    rw [Polynomial.eval_eq_sum_range' hlt, ← Fin.sum_univ_eq_sum_range]
+    simp [Shamir.Polynomial.tailPolynomial_coeff]
 
 private theorem share_eq_add_sum_pow {F : Type*} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (g : Shamir.Randomness params) (s₀ : F) (i : Fin m) :
@@ -349,9 +334,8 @@ private theorem thresholdCompose_mulVec_packComposeVec {F Party : Type*} [Field 
         packComposeVec (params.threshold + 1) params.point sub s₀ g t)
         (composeRowEquiv (params.threshold + 1) params.point sub p ⟨i, ri⟩) =
       ((sub i).matrix p *ᵥ Fin.cons (Shamir.share params g s₀ i) (t i)) ri := by
-  have hksub : params.threshold + 1 - 1 = params.threshold := Nat.add_sub_cancel _ 1
-  rw [Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
-  rw [thresholdCompose_matrix_zero, packComposeVec_zero]
+  rw [Matrix.mulVec, dotProduct, Fin.sum_univ_succ, thresholdCompose_matrix_zero,
+    packComposeVec_zero]
   have htail :
       (∑ ct : Fin (thresholdCompose (params.threshold + 1) params.point sub).tailDim,
           (thresholdCompose (params.threshold + 1) params.point sub).matrix p
@@ -360,8 +344,8 @@ private theorem thresholdCompose_mulVec_packComposeVec {F Party : Type*} [Field 
         (sub i).matrix p ri 0 *
           (∑ j : Fin params.threshold, g j * params.point i ^ (j.val + 1)) +
           ∑ ci : Fin ((sub i).tailDim), (sub i).matrix p ri ci.succ * t i ci := by
-    rw [← Equiv.sum_comp (composeTailEquiv (params.threshold + 1) params.point sub)]
-    rw [Fintype.sum_sum_type]
+    rw [← Equiv.sum_comp (composeTailEquiv (params.threshold + 1) params.point sub),
+      Fintype.sum_sum_type]
     congr 1
     · have hitem :
           ∀ j : Fin (params.threshold + 1 - 1),
@@ -370,21 +354,18 @@ private theorem thresholdCompose_mulVec_packComposeVec {F Party : Type*} [Field 
                 (Fin.succ (composeTailEquiv (params.threshold + 1) params.point sub (Sum.inl j))) *
               packComposeVec (params.threshold + 1) params.point sub s₀ g t
                 (Fin.succ (composeTailEquiv (params.threshold + 1) params.point sub (Sum.inl j))) =
-              (sub i).matrix p ri 0 * (g j * params.point i ^ (j.val + 1)) := by
-        intro j
+              (sub i).matrix p ri 0 * (g j * params.point i ^ (j.val + 1)) := fun j => by
         rw [thresholdCompose_matrix_succ_inl, packComposeVec_succ_inl]
         ring
       simp_rw [hitem, ← Finset.mul_sum]
       rfl
-    · rw [Fintype.sum_sigma, Finset.sum_eq_single i]
+    · rw [Fintype.sum_sigma, Finset.sum_eq_single_of_mem i (Finset.mem_univ i)]
       · refine Finset.sum_congr rfl fun ci _ => ?_
         rw [thresholdCompose_matrix_succ_inr, packComposeVec_succ_inr, dite_eq_left rfl]
         rfl
       · intro i' _ hne
         refine Finset.sum_eq_zero fun ci' _ => ?_
         rw [thresholdCompose_matrix_succ_inr, dite_eq_right hne, zero_mul]
-      · intro hmem
-        exact absurd (Finset.mem_univ i) hmem
   rw [htail, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
   simp only [Fin.cons_zero, Fin.cons_succ, share_eq_add_sum_pow]
   ring
@@ -408,97 +389,85 @@ private theorem sum_vecMul_thresholdCompose {F Party : Type*} [Field F] {m : ℕ
               (∑ p : S, u pc.fst p ᵥ* (sub pc.fst).matrix p.val) pc.snd.succ)
           c := by
   ext c
-  rw [Finset.sum_apply]
-  have hrhs :
-      ∀ (i : Fin m) (p : S),
-        (∑ r : Fin ((sub i).rowDim p.val),
-          u i p r *
-            (thresholdCompose k pts sub).matrix p.val
-              (composeRowEquiv k pts sub p.val ⟨i, r⟩) c) =
-          Fin.cases
-            ((u i p ᵥ* (sub i).matrix p.val) 0)
-            (fun ct =>
-              match (composeTailEquiv k pts sub).symm ct with
-              | Sum.inl j => (u i p ᵥ* (sub i).matrix p.val) 0 * pts i ^ (j.val + 1)
-              | Sum.inr pc =>
-                if h : pc.fst = i then
-                  (u i p ᵥ* (sub i).matrix p.val)
-                    (Fin.cast (congrArg (fun x => (sub x).tailDim) h) pc.snd).succ
-                else 0)
-            c := by
-    intro i p
-    induction c using Fin.cases with
-    | zero =>
-      simp_rw [thresholdCompose_matrix_zero, Fin.cases_zero]
-      rfl
-    | succ ct =>
-      simp only [Fin.cases_succ]
-      rcases hct : (composeTailEquiv k pts sub).symm ct with j | ⟨i', ci'⟩
-      · have hct' : ct = composeTailEquiv k pts sub (Sum.inl j) :=
-          (Equiv.symm_apply_eq _).mp hct
-        subst hct'
-        simp_rw [thresholdCompose_matrix_succ_inl, ← mul_assoc, ← Finset.sum_mul]
-        rfl
-      · have hct' : ct = composeTailEquiv k pts sub (Sum.inr ⟨i', ci'⟩) :=
-          (Equiv.symm_apply_eq _).mp hct
-        subst hct'
-        simp_rw [thresholdCompose_matrix_succ_inr]
-        split_ifs with h
-        · rfl
-        · simp
-  have hrew :
-      ∀ p : S,
-        ((fun r =>
-            u ((composeRowEquiv k pts sub p.val).symm r).fst p
-              ((composeRowEquiv k pts sub p.val).symm r).snd) ᵥ*
-            (thresholdCompose k pts sub).matrix p.val) c =
-          ∑ i : Fin m, ∑ r : Fin ((sub i).rowDim p.val),
-            u i p r * (thresholdCompose k pts sub).matrix p.val
-              (composeRowEquiv k pts sub p.val ⟨i, r⟩) c := by
-    intro p
-    rw [Matrix.vecMul, dotProduct, ← Equiv.sum_comp (composeRowEquiv k pts sub p.val)]
-    rw [Fintype.sum_sigma]
+  simp only [Finset.sum_apply, Matrix.vecMul, dotProduct]
+  trans ∑ i : Fin m, ∑ p : S, ∑ r : Fin ((sub i).rowDim p.val),
+      u i p r * (thresholdCompose k pts sub).matrix p.val
+        (composeRowEquiv k pts sub p.val ⟨i, r⟩) c
+  · rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun p _ => ?_
+    rw [← Equiv.sum_comp (composeRowEquiv k pts sub p.val), Fintype.sum_sigma]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun r _ => ?_
-    have hpr : u ((composeRowEquiv k pts sub p.val).symm
-        (composeRowEquiv k pts sub p.val ⟨i, r⟩)).fst p
-          ((composeRowEquiv k pts sub p.val).symm
-            (composeRowEquiv k pts sub p.val ⟨i, r⟩)).snd = u i p r :=
-      congrArg (fun pr : (x : Fin m) × Fin ((sub x).rowDim p.val) => u pr.fst p pr.snd)
-        (Equiv.symm_apply_apply _ _)
-    rw [hpr]
-  simp_rw [hrew, hrhs]
-  rw [Finset.sum_comm]
-  induction c using Fin.cases with
-  | zero =>
-    simp only [Fin.cases_zero]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_apply]
+    exact congrArg (fun pr : (x : Fin m) × Fin ((sub x).rowDim p.val) =>
+      u pr.fst p pr.snd * _) (Equiv.symm_apply_apply _ _)
+  cases c using Fin.cases with
+  | zero => simp only [thresholdCompose_matrix_zero, Fin.cases_zero]
   | succ ct =>
-    simp only [Fin.cases_succ]
-    rcases hct : (composeTailEquiv k pts sub).symm ct with j | ⟨i', ci'⟩
-    · simp only []
-      simp_rw [← Finset.sum_mul, Finset.sum_apply]
-    · simp only []
-      rw [Finset.sum_eq_single i']
-      · simp only [↓reduceDIte, Fin.cast_refl, Finset.sum_apply]; rfl
+    obtain ⟨j | ⟨i', ci'⟩, rfl⟩ := (composeTailEquiv k pts sub).surjective ct
+    · simp only [Fin.cases_succ, Equiv.symm_apply_apply, thresholdCompose_matrix_succ_inl]
+      simp_rw [← mul_assoc, ← Finset.sum_mul]
+    · simp only [Fin.cases_succ, Equiv.symm_apply_apply, thresholdCompose_matrix_succ_inr]
+      rw [Finset.sum_eq_single_of_mem i' (Finset.mem_univ i')]
+      · simp only [↓reduceDIte, Fin.cast_refl, id_eq]
       · intro i _ hne
-        have hne' : i' ≠ i := hne.symm
-        simp [hne']
-      · intro hmem
-        exact absurd (Finset.mem_univ i') hmem
+        simp [hne.symm]
 
-private theorem sum_dite_univ_eq {ι α : Type*} [Fintype ι] [DecidableEq ι] [AddCommMonoid α]
-    (K : Finset ι) (f : K → α) :
-    (∑ i : ι, if hi : i ∈ K then f ⟨i, hi⟩ else 0) = ∑ i : K, f i := by
-  have h1 :
-      (∑ i : ι, if hi : i ∈ K then f ⟨i, hi⟩ else 0) =
-        ∑ i ∈ Finset.univ.filter (· ∈ K), if hi : i ∈ K then f ⟨i, hi⟩ else 0 := by
-    rw [Finset.sum_filter]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    split_ifs <;> rfl
-  rw [h1, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  rw [← Finset.sum_coe_sort K (fun i => if hi : i ∈ K then f ⟨i, hi⟩ else 0)]
-  refine Finset.sum_congr rfl fun i _ => dite_eq_left i.property
+private theorem sum_lagrange_basis_eval_zero {F : Type*} [Field F] {m : ℕ}
+    {pts : Fin m → F} (hpts : Function.Injective pts) {K : Finset (Fin m)} (hK : 1 ≤ K.card) :
+    ∑ i ∈ K, (Lagrange.basis K pts i).eval 0 = 1 := by
+  have hdeg : (1 : Polynomial F).degree < K.card :=
+    Polynomial.degree_one_le.trans_lt (Nat.cast_pos.mpr hK)
+  simpa using (Lagrange.eval_eq_sum_eval_basis_mul_eval hpts.injOn hdeg 0).symm
+
+private theorem sum_lagrange_basis_eval_zero_mul_pow {F : Type*} [Field F] {m : ℕ}
+    {pts : Fin m → F} (hpts : Function.Injective pts) {K : Finset (Fin m)}
+    {d : ℕ} (hd : d + 1 < K.card) :
+    ∑ i ∈ K, (Lagrange.basis K pts i).eval 0 * pts i ^ (d + 1) = 0 := by
+  have hdeg : (Polynomial.X ^ (d + 1) : Polynomial F).degree < K.card :=
+    (Polynomial.degree_X_pow_le (d + 1)).trans_lt (by exact_mod_cast hd)
+  simpa [zero_pow (Nat.succ_ne_zero d)] using
+    (Lagrange.eval_eq_sum_eval_basis_mul_eval hpts.injOn hdeg 0).symm
+
+private theorem not_accepts_thresholdCompose_of_lt {F Party : Type*} [Field F] {m t : ℕ}
+    (hkm : t + 1 ≤ m) {pts : Fin m → F}
+    (hpts_inj : Function.Injective pts) (hpts_nz : ∀ i, pts i ≠ 0)
+    (sub : Fin m → MonotoneSpanProgram F Party) (S : Finset Party)
+    (hlt : (Finset.univ.filter fun i : Fin m => (sub i).Accepts S).card < t + 1) :
+    open Classical in
+    ¬ (thresholdCompose (t + 1) pts sub).Accepts S := by
+  classical
+  let accSet : Finset (Fin m) := Finset.univ.filter fun i : Fin m => (sub i).Accepts S
+  have hle : accSet.card ≤ t := Nat.lt_succ_iff.mp hlt
+  let params : Shamir.Params F (Fin m) :=
+    ⟨t, by simpa [Fintype.card_fin] using hkm, pts, hpts_inj, hpts_nz⟩
+  let g : Fin t → F := Shamir.interpCoeffs params accSet hle 1 0
+  let tVec : (i : Fin m) → Fin ((sub i).tailDim) → F := fun i =>
+    if hi : (sub i).Accepts S then 0
+    else Shamir.share params g 1 i •
+      Fin.tail (Classical.choose ((sub i).exists_nullVector_of_not_accepts hi))
+  refine not_accepts_of_exists_nullVector (thresholdCompose (t + 1) pts sub)
+    (packComposeVec (t + 1) pts sub 1 g tVec) (packComposeVec_zero _ _ _ _ _ _)
+    (fun p hp => funext fun r => ?_)
+  obtain ⟨⟨i, ri⟩, rfl⟩ := (composeRowEquiv (t + 1) pts sub p).surjective r
+  rw [thresholdCompose_mulVec_packComposeVec params sub 1 g tVec p i ri]
+  by_cases hi : (sub i).Accepts S
+  · have hzero : Shamir.share params g 1 i = 0 :=
+      Shamir.share_interpCoeffs params accSet hle 1 0
+        ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
+    have hcons : Fin.cons (α := fun _ => F) (Shamir.share params g 1 i) (tVec i) = 0 := by
+      simp only [tVec, dite_eq_left hi, hzero]
+      ext c; cases c using Fin.cases <;> rfl
+    rw [hcons, Matrix.mulVec_zero]
+    rfl
+  · obtain ⟨hv0, hvnull⟩ := Classical.choose_spec ((sub i).exists_nullVector_of_not_accepts hi)
+    have hcons : Fin.cons (α := fun _ => F) (Shamir.share params g 1 i) (tVec i) =
+        Shamir.share params g 1 i •
+          Classical.choose ((sub i).exists_nullVector_of_not_accepts hi) := by
+      ext k
+      cases k using Fin.cases with
+      | zero => simp only [Fin.cons_zero, Pi.smul_apply, smul_eq_mul, hv0, mul_one]
+      | succ j => simp only [Fin.cons_succ, tVec, dite_eq_right hi, Pi.smul_apply, Fin.tail]
+    rw [hcons, Matrix.mulVec_smul, hvnull p hp, smul_zero]
+    rfl
 
 /-- Exact acceptance characterization of `thresholdCompose` when `1 ≤ k ≤ m` and `pts` are
 distinct and nonzero: `thresholdCompose k pts sub` accepts `S` iff at least `k` child programs
@@ -511,153 +480,50 @@ theorem accepts_thresholdCompose_iff {F Party : Type*} [Field F] {m : ℕ}
     (thresholdCompose k pts sub).Accepts S ↔
       k ≤ (Finset.univ.filter fun i : Fin m => (sub i).Accepts S).card := by
   classical
-  obtain ⟨t, ht⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hk1)
-  have hk : k = t + 1 := ht
-  subst hk
-  let params : Shamir.Params F (Fin m) :=
-    { threshold := t
-      threshold_lt_card := by simpa [Fintype.card_fin] using hkm
-      point := pts
-      point_injective := hpts_inj
-      point_nonzero := hpts_nz }
-  let accSet : Finset (Fin m) := Finset.univ.filter fun i : Fin m => (sub i).Accepts S
+  obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hk1)
   constructor
   · intro hacc
     by_contra hlt
-    have hle : accSet.card ≤ params.threshold := Nat.lt_succ_iff.mp (Nat.not_le.mp hlt)
-    let g : Fin params.threshold → F := Shamir.interpCoeffs params accSet hle 1 0
-    have hnull : ∀ i : Fin m, ¬ (sub i).Accepts S →
-        ∃ v : Fin ((sub i).tailDim + 1) → F, v 0 = 1 ∧ ∀ p ∈ S, (sub i).matrix p *ᵥ v = 0 :=
-      fun i hi => (sub i).exists_nullVector_of_not_accepts hi
-    let tVec : (i : Fin m) → Fin ((sub i).tailDim) → F := fun i =>
-      if hi : (sub i).Accepts S then 0
-      else Shamir.share params g 1 i • Fin.tail (Classical.choose (hnull i hi))
-    let vAll := packComposeVec (t + 1) pts sub 1 g tVec
-    have hv0 : vAll 0 = 1 := packComposeVec_zero _ _ _ _ _ _
-    have hv_null : ∀ p ∈ S, (thresholdCompose (t + 1) pts sub).matrix p *ᵥ vAll = 0 := by
-      intro p hp
-      funext r
-      obtain ⟨⟨i, ri⟩, rfl⟩ := (composeRowEquiv (t + 1) pts sub p).surjective r
-      change ((thresholdCompose (params.threshold + 1) params.point sub).matrix p *ᵥ
-          packComposeVec (params.threshold + 1) params.point sub 1 g tVec)
-          (composeRowEquiv (params.threshold + 1) params.point sub p ⟨i, ri⟩) = 0
-      rw [thresholdCompose_mulVec_packComposeVec]
-      by_cases hi : (sub i).Accepts S
-      · have hiA : i ∈ accSet := Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩
-        have hzero : Shamir.share params g 1 i = 0 :=
-          Shamir.share_interpCoeffs params accSet hle 1 0 ⟨i, hiA⟩
-        have ht0 : tVec i = 0 := dite_eq_left hi
-        have hcons0 : Fin.cons (α := fun _ => F) (Shamir.share params g 1 i) (tVec i) = 0 := by
-          rw [hzero, ht0]
-          ext c
-          refine Fin.cases rfl (fun _ => rfl) c
-        rw [hcons0, Matrix.mulVec_zero, Pi.zero_apply]
-      · have hspec := Classical.choose_spec (hnull i hi)
-        have ht : tVec i = Shamir.share params g 1 i • Fin.tail (Classical.choose (hnull i hi)) :=
-          dite_eq_right hi
-        have hcons :
-            Fin.cons (α := fun _ => F) (Shamir.share params g 1 i) (tVec i) =
-              Shamir.share params g 1 i • Classical.choose (hnull i hi) := by
-          rw [ht]
-          ext c
-          refine Fin.cases ?_ (fun j => ?_) c
-          · simp [hspec.left]
-          · simp [Fin.tail]
-        rw [hcons, Matrix.mulVec_smul, hspec.right p hp, smul_zero, Pi.zero_apply]
-    exact not_accepts_of_exists_nullVector (thresholdCompose (t + 1) pts sub) vAll hv0 hv_null hacc
+    exact not_accepts_thresholdCompose_of_lt hkm hpts_inj hpts_nz sub S (Nat.not_le.mp hlt) hacc
   · intro hcard
     obtain ⟨K, hKsub, hKcard⟩ := Finset.exists_subset_card_eq hcard
-    have hKauth : Shamir.authorized params K := by
-      change params.threshold + 1 ≤ K.card
-      simp only [params, hKcard, le_refl]
-    let lam : K → F :=
-      fun i => Shamir.Polynomial.lagrangeWeightAtZero (fun x : K => params.point x.val) i
-    have hlam0 : ∑ i : K, lam i = 1 := by
-      have hrec := Shamir.reconstruct_share_eq_secret params (0 : Shamir.Randomness params) 1 hKauth
-      rw [Shamir.reconstruct, Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero] at hrec
-      simpa only [Shamir.share_zero_randomness, one_mul] using hrec
-    have hlamPow : ∀ j : Fin params.threshold, ∑ i : K, lam i * pts i.val ^ (j.val + 1) = 0 := by
-      intro j
-      have hrec := Shamir.reconstruct_share_eq_secret params (Pi.single j (1 : F)) 0 hKauth
-      rw [Shamir.reconstruct, Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero] at hrec
-      have hterm :
-          ∀ i : K,
-            Shamir.share params (Pi.single j (1 : F)) 0 i.val * lam i =
-              lam i * pts i.val ^ (j.val + 1) := by
-        intro i
-        rw [share_eq_add_sum_pow params (Pi.single j (1 : F)) 0 i.val, zero_add,
-          Finset.sum_eq_single j]
-        · rw [Pi.single_eq_same, one_mul, mul_comm]
-        · intro j' _ hj'
-          rw [Pi.single_eq_of_ne hj', zero_mul]
-        · intro hmem
-          exact absurd (Finset.mem_univ j) hmem
-      calc
-        ∑ i : K, lam i * pts i.val ^ (j.val + 1)
-            = ∑ i : K, Shamir.share params (Pi.single j (1 : F)) 0 i.val * lam i :=
-              Finset.sum_congr rfl fun i _ => (hterm i).symm
-        _ = 0 := hrec
-    have hexW : ∀ i ∈ accSet, ∃ w : (p : S) → Fin ((sub i).rowDim p.val) → F,
-        ∑ p : S, w p ᵥ* (sub i).matrix p.val = (sub i).target :=
-      fun i hi => ((sub i).accepts_iff_exists_vecMul S).mp (Finset.mem_filter.mp hi).right
-    let u : (i : Fin m) → (p : S) → Fin ((sub i).rowDim p.val) → F := fun i p =>
+    let lam : Fin m → F := fun i => (Lagrange.basis K pts i).eval 0
+    let w : (i : Fin m) → (p : S) → Fin ((sub i).rowDim p.val) → F := fun i p =>
       if hi : i ∈ K then
-        lam ⟨i, hi⟩ • Classical.choose (hexW i (hKsub hi)) p
+        lam i • Classical.choose
+          (((sub i).accepts_iff_exists_vecMul S).mp (Finset.mem_filter.mp (hKsub hi)).2) p
       else 0
     rw [accepts_iff_exists_vecMul]
     refine ⟨fun p r =>
-        u ((composeRowEquiv (t + 1) pts sub p.val).symm r).fst p
-          ((composeRowEquiv (t + 1) pts sub p.val).symm r).snd, ?_⟩
-    dsimp only
+      w ((composeRowEquiv (t + 1) pts sub p.val).symm r).fst p
+        ((composeRowEquiv (t + 1) pts sub p.val).symm r).snd, ?_⟩
     rw [sum_vecMul_thresholdCompose]
-    have hrow :
-        ∀ i : Fin m,
-          (∑ p : S, u i p ᵥ* (sub i).matrix p.val) =
-            if hi : i ∈ K then lam ⟨i, hi⟩ • (sub i).target else 0 := by
-      intro i
+    have hrow : ∀ i : Fin m, (∑ p : S, w i p ᵥ* (sub i).matrix p.val) =
+        if i ∈ K then lam i • (sub i).target else 0 := fun i => by
       by_cases hi : i ∈ K
-      · have hspec := Classical.choose_spec (hexW i (hKsub hi))
-        simp_rw [u, dite_eq_left hi, Matrix.smul_vecMul]
-        rw [← Finset.smul_sum, hspec]
-      · simp_rw [u, dite_eq_right hi, Matrix.zero_vecMul, Finset.sum_const_zero]
+      · simp_rw [w, dite_eq_left hi, Matrix.smul_vecMul, ← Finset.smul_sum]
+        rw [ite_eq_left hi, Classical.choose_spec
+          (((sub i).accepts_iff_exists_vecMul S).mp (Finset.mem_filter.mp (hKsub hi)).2)]
+      · simp [w, hi]
     ext c
-    induction c using Fin.cases with
+    cases c using Fin.cases with
     | zero =>
-      simp only [Fin.cases_zero, target_zero]
-      simp_rw [hrow]
-      trans ∑ i : Fin m, if hi : i ∈ K then lam ⟨i, hi⟩ else 0
-      · refine Finset.sum_congr rfl fun i _ => ?_
-        split_ifs <;> simp [target_zero]
-      · rw [sum_dite_univ_eq K lam]
-        exact hlam0
+      simp only [Fin.cases_zero, hrow, target_zero, ite_apply, Pi.smul_apply, smul_eq_mul, mul_one,
+        Pi.zero_apply, Finset.sum_ite_mem, Finset.univ_inter]
+      exact sum_lagrange_basis_eval_zero hpts_inj (hKcard ▸ Nat.le_add_left 1 t)
     | succ ct =>
-      simp only [Fin.cases_succ, target, Pi.single_eq_of_ne (Fin.succ_ne_zero ct)]
-      cases hct : (composeTailEquiv (t + 1) pts sub).symm ct with
-      | inl j =>
-        simp only []
-        simp_rw [hrow]
-        have hlt : j.val < params.threshold := Nat.lt_of_lt_of_le j.isLt (by simp [params])
-        let j' : Fin params.threshold := ⟨j.val, hlt⟩
-        have hsumK :
-            (∑ i : Fin m, (if hi : i ∈ K then lam ⟨i, hi⟩ • (sub i).target else 0) 0 *
-                pts i ^ (j.val + 1)) =
-              ∑ i : K, lam i * pts i.val ^ (j'.val + 1) := by
-          have hitem :
-              ∀ i : Fin m,
-                (if hi : i ∈ K then lam ⟨i, hi⟩ • (sub i).target else 0) 0 *
-                    pts i ^ (j.val + 1) =
-                  if hi : i ∈ K then lam ⟨i, hi⟩ * pts i ^ (j'.val + 1) else 0 := by
-            intro i
-            split_ifs <;> simp [target_zero, j']
-          simp_rw [hitem]
-          exact sum_dite_univ_eq K (fun i => lam i * pts i.val ^ (j'.val + 1))
-        rw [hsumK, hlamPow j']
-      | inr pc =>
-        simp only []
+      obtain ⟨j | pc, rfl⟩ := (composeTailEquiv (t + 1) pts sub).surjective ct
+      · rw [Fin.cases_succ, Equiv.symm_apply_apply, target, Pi.single_eq_of_ne (Fin.succ_ne_zero _)]
+        simp only [hrow, ite_apply, Pi.smul_apply, target_zero, smul_eq_mul, mul_one, Pi.zero_apply,
+          ite_mul, zero_mul, Finset.sum_ite_mem, Finset.univ_inter]
+        exact sum_lagrange_basis_eval_zero_mul_pow hpts_inj
+          (by rw [hKcard]; exact Nat.succ_lt_succ j.isLt)
+      · rw [Fin.cases_succ, Equiv.symm_apply_apply]
+        dsimp only []
         rw [hrow]
-        split_ifs with hi
-        · simp [target]
-        · simp
+        simp only [target, ite_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
+        rw [Pi.single_eq_of_ne (Fin.succ_ne_zero _), Pi.single_eq_of_ne (Fin.succ_ne_zero _),
+          mul_zero, ite_self]
 
 end Combinators
 
@@ -670,10 +536,10 @@ open Cslib.Circuits.MonotoneSpanProgram
 
 universe u v
 
-/-- A monotone threshold formula over `Party` ([BonehShoup2023], Theorem 22.16):
-leaves are labeled by parties `p : Party`, and internal nodes `threshold k args` compute the
-`k`-out-of-`args.length` threshold function on their child subformulas (generalizing `n`-ary AND
-`k = args.length` and `n`-ary OR `k = 1`). -/
+/-- A monotone threshold formula over `Party` (step toward [BonehShoup2023], Section 22.5.2.4,
+Theorem 22.16, pp. 982–983): leaves are labeled by parties `p : Party`, and internal nodes
+`threshold k args` compute the `k`-out-of-`args.length` threshold function on their child
+subformulas (generalizing `n`-ary AND `k = args.length` and `n`-ary OR `k = 1`). -/
 inductive ThresholdFormula (Party : Type*) : Type _ where
   /-- A leaf labeled by party `p`. -/
   | leaf (p : Party)
@@ -711,7 +577,7 @@ mutual
 
 end
 
-theorem isValidList_eq_true_iff (args : List (ThresholdFormula Party)) :
+private theorem isValidList_eq_true_iff (args : List (ThresholdFormula Party)) :
     isValidList args = true ↔ ∀ c ∈ args, c.isValidBool = true := by
   induction args with
   | nil => simp [isValidList]
@@ -724,20 +590,18 @@ realization since `k = 0` accepts `∅`, whereas every `MonotoneSpanProgram` rej
 @[expose] def IsValid (φ : ThresholdFormula Party) : Prop :=
   φ.isValidBool = true
 
+@[simp]
 theorem isValid_threshold_iff (k : ℕ) (args : List (ThresholdFormula Party)) :
     (threshold k args).IsValid ↔ 1 ≤ k ∧ k ≤ args.length ∧ ∀ c ∈ args, c.IsValid := by
   simp [IsValid, isValidBool, Bool.and_eq_true, isValidList_eq_true_iff, and_assoc]
-
-/-- A leaf formula is always valid. -/
-theorem isValid_leaf (p : Party) : (leaf p).IsValid :=
-  rfl
 
 instance decidableIsValid (φ : ThresholdFormula Party) : Decidable φ.IsValid :=
   inferInstanceAs (Decidable (φ.isValidBool = true))
 
 mutual
 
-/-- Total number of leaves in `φ` ([BonehShoup2023], Theorem 22.16 formula size). -/
+/-- Total number of leaves in `φ` ([BonehShoup2023], Section 22.5.2.4, Theorem 22.16 formula size,
+pp. 982–983). -/
 @[expose] def leafCount : ThresholdFormula Party → ℕ
   | .leaf _ => 1
   | .threshold _ args => leafCountList args
@@ -749,7 +613,7 @@ mutual
 
 end
 
-theorem leafCountList_eq_sum (args : List (ThresholdFormula Party)) :
+private theorem leafCountList_eq_sum (args : List (ThresholdFormula Party)) :
     leafCountList args = (args.map leafCount).sum := by
   induction args with
   | nil => rfl
@@ -763,20 +627,6 @@ theorem leafCount_leaf (p : Party) : (leaf p).leafCount = 1 :=
 theorem leafCount_threshold (k : ℕ) (args : List (ThresholdFormula Party)) :
     (threshold k args).leafCount = (args.map leafCount).sum :=
   leafCountList_eq_sum args
-
-theorem one_le_leafCount {φ : ThresholdFormula Party} (hφ : φ.IsValid) : 1 ≤ φ.leafCount := by
-  induction φ using ThresholdFormula.recOn' with
-  | leaf p => simp
-  | threshold k args ih =>
-    rw [isValid_threshold_iff] at hφ
-    cases args with
-    | nil =>
-      simp at hφ
-      omega
-    | cons c cs =>
-      have hc := ih c (by simp) (hφ.right.right c (by simp))
-      simp only [leafCount_threshold, List.map_cons, List.sum_cons]
-      omega
 
 mutual
 
@@ -793,7 +643,7 @@ mutual
 
 end
 
-theorem leafCountOfList_eq_sum [DecidableEq Party] (p : Party)
+private theorem leafCountOfList_eq_sum [DecidableEq Party] (p : Party)
     (args : List (ThresholdFormula Party)) :
     leafCountOfList p args = (args.map (leafCountOf p)).sum := by
   induction args with
@@ -838,11 +688,11 @@ mutual
 
 end
 
-theorem length_le_maxFanin (k : ℕ) (args : List (ThresholdFormula Party)) :
+private theorem length_le_maxFanin (k : ℕ) (args : List (ThresholdFormula Party)) :
     args.length ≤ (threshold k args).maxFanin :=
   le_max_left _ _
 
-theorem maxFanin_le_of_mem_maxFaninList {c : ThresholdFormula Party}
+private theorem maxFanin_le_of_mem_maxFaninList {c : ThresholdFormula Party}
     {args : List (ThresholdFormula Party)} (hc : c ∈ args) :
     c.maxFanin ≤ maxFaninList args := by
   induction args with
@@ -852,11 +702,6 @@ theorem maxFanin_le_of_mem_maxFaninList {c : ThresholdFormula Party}
     rcases hc with rfl | hcs
     · exact le_max_left _ _
     · exact (ih hcs).trans (le_max_right _ _)
-
-theorem maxFanin_le_of_mem {k : ℕ} {c : ThresholdFormula Party}
-    {args : List (ThresholdFormula Party)} (hc : c ∈ args) :
-    c.maxFanin ≤ (threshold k args).maxFanin :=
-  (maxFanin_le_of_mem_maxFaninList hc).trans (le_max_right _ _)
 
 mutual
 
@@ -873,7 +718,7 @@ mutual
 
 end
 
-theorem countTrue_eq_countP [DecidableEq Party] (S : Finset Party)
+private theorem countTrue_eq_countP [DecidableEq Party] (S : Finset Party)
     (args : List (ThresholdFormula Party)) :
     countTrue S args = args.countP (eval S) := by
   induction args with
@@ -904,21 +749,7 @@ theorem eval_mono [DecidableEq Party] (φ : ThresholdFormula Party) :
   | threshold k args ih =>
     intro S T hST hS
     simp only [eval_threshold, decide_eq_true_eq] at hS ⊢
-    have hcount : args.countP (eval S) ≤ args.countP (eval T) := by
-      clear hS
-      induction args with
-      | nil => simp
-      | cons c cs ihcs =>
-        simp only [List.countP_cons]
-        have hc : (if c.eval S = true then 1 else 0) ≤ if c.eval T = true then 1 else 0 := by
-          split_ifs with h1 h2
-          · exact le_rfl
-          · exact False.elim (h2 (ih c (by simp) hST h1))
-          · exact Nat.zero_le 1
-          · exact le_rfl
-        have hcs := ihcs (fun x hx => ih x (by simp [hx]))
-        omega
-    exact hS.trans hcount
+    exact hS.trans (List.countP_mono_left fun c hc hcS => ih c hc hST hcS)
 
 /-- The monotone `AccessStructure` recognized by a threshold formula `φ`. -/
 @[expose] def accessStructure [DecidableEq Party] (φ : ThresholdFormula Party) :
@@ -944,13 +775,14 @@ mutual
 
 /-- Recursive Shamir/Vandermonde row-substitution compiler converting a monotone threshold formula
 `φ` into a `MonotoneSpanProgram F Party`, using evaluation points `pts : Fin n → F` with
-`hφ : φ.maxFanin ≤ n` ([BonehShoup2023], Theorem 22.16). -/
+`hφ : φ.maxFanin ≤ n` (intermediate step toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16,
+pp. 982–983). -/
 @[expose] def toMonotoneSpanProgram {F : Type u} {Party : Type v}
     [Semiring F] [DecidableEq Party] {n : ℕ} (pts : Fin n → F) :
     (φ : ThresholdFormula Party) → φ.maxFanin ≤ n → MonotoneSpanProgram F Party
   | .leaf p, _ => MonotoneSpanProgram.ofParty F p
   | .threshold k args, hφ =>
-    let hlen : args.length ≤ n := (length_le_maxFanin k args).trans hφ
+    let hlen : args.length ≤ n := (le_max_left _ _).trans hφ
     MonotoneSpanProgram.thresholdCompose k
       (fun i : Fin args.length => pts (Fin.castLE hlen i))
       (compileList pts args ((le_max_right _ _).trans hφ))
@@ -1004,7 +836,7 @@ theorem rowDim_toMonotoneSpanProgram {F : Type u} {Party : Type v}
     exact List.ext_getElem (by simp) (by simp)
 
 /-- Total row count of `φ.toMonotoneSpanProgram pts hφ` equals `φ.leafCount`
-([BonehShoup2023], Theorem 22.16). -/
+(step toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16, p. 983). -/
 theorem sum_rowDim_toMonotoneSpanProgram {F : Type u} {Party : Type v}
     [Semiring F] [Fintype Party] [DecidableEq Party] {n : ℕ}
     (pts : Fin n → F) (φ : ThresholdFormula Party) (hφ : φ.maxFanin ≤ n) :
@@ -1049,10 +881,10 @@ theorem tailDim_toMonotoneSpanProgram_add_one_le {F : Type u} {Party : Type v}
       omega
     omega
 
-/-- **Exact Acceptance Equivalence** ([BonehShoup2023], Theorem 22.16): for any valid
-monotone threshold formula `φ` and any injective nonzero evaluation-point assignment
-`pts : Fin n → F` with `φ.maxFanin ≤ n`, `φ.toMonotoneSpanProgram pts hφ` accepts coalition `S`
-iff `φ.eval S = true`. -/
+/-- **Acceptance Equivalence** (step toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16,
+pp. 982–983): for any valid monotone threshold formula `φ` and any injective nonzero
+evaluation-point assignment `pts : Fin n → F` with `φ.maxFanin ≤ n`,
+`φ.toMonotoneSpanProgram pts hφ` accepts coalition `S` iff `φ.eval S = true`. -/
 theorem accepts_toMonotoneSpanProgram_iff {F : Type u} {Party : Type v}
     [Field F] [DecidableEq Party] {n : ℕ} {pts : Fin n → F}
     (hpts_inj : Function.Injective pts) (hpts_nz : ∀ i, pts i ≠ 0)
@@ -1129,10 +961,13 @@ private theorem exists_injective_nonzero_of_infinite {F : Type u} [Field F] [Inf
   · intro i
     exact (emb i.val).property
 
-/-- **[BonehShoup2023], Theorem 22.16 (tracked in #5684)**, MSP form over finite fields: for every
-valid monotone threshold formula `φ` and finite field `F` with `φ.maxFanin < Fintype.card F`, there
-exists a `MonotoneSpanProgram F Party` recognizing `φ.accessStructure` with per-party row counts
-`φ.leafCountOf`, total row count `φ.leafCount`, and column count at most `φ.leafCount`. -/
+/-- Intermediate finite-field MSP step toward [BonehShoup2023], Theorem 22.16
+(Section 22.5.2.4, pp. 982–983; tracked in #5684): for every valid monotone threshold formula `φ`
+and finite field `F` with `φ.maxFanin < Fintype.card F`, there exists a
+`MonotoneSpanProgram F Party` recognizing `φ.accessStructure` with per-party row counts
+`φ.leafCountOf`, total row count `φ.leafCount`, and column count at most `φ.leafCount`.
+Generalizes Theorem 22.16's prime field `ℤ_q`, party set `{1, ..., N}`, and `q > |φ|` hypothesis,
+without the derived LSSS efficiency claims (#5293). -/
 theorem exists_monotoneSpanProgram_of_lt_card {F : Type u} {Party : Type v}
     [Field F] [Fintype F] [Fintype Party] [DecidableEq Party] (φ : ThresholdFormula Party)
     (hvalid : φ.IsValid) (hcard : φ.maxFanin < Fintype.card F) :
@@ -1148,35 +983,10 @@ theorem exists_monotoneSpanProgram_of_lt_card {F : Type u} {Party : Type v}
     sum_rowDim_toMonotoneSpanProgram pts φ le_rfl,
     tailDim_toMonotoneSpanProgram_add_one_le pts φ hvalid le_rfl⟩
 
-/-- **[BonehShoup2023], Theorem 22.16 (tracked in #5684)**, finite-field LSSS realization via
-Construction 22.2 (`linearUniformAccessScheme`): for every valid monotone threshold formula `φ` and
-finite field `F` with `φ.maxFanin < Fintype.card F`, there exists a linear secret-sharing scheme
-over `F` recognizing `φ.accessStructure` under uniform key sampling, with per-party share
-dimension `φ.leafCountOf p`, total share dimension `φ.leafCount`, and randomness dimension strictly
-less than `φ.leafCount`. -/
-theorem exists_linearUniformAccessScheme_of_lt_card {F : Type u} {Party : Type v}
-    [Field F] [Fintype F] [Fintype Party] [DecidableEq Party] (φ : ThresholdFormula Party)
-    (hvalid : φ.IsValid) (hcard : φ.maxFanin < Fintype.card F) :
-    ∃ (tailDim : ℕ) (rowDim : Party → ℕ)
-      (scheme : AccessScheme F (Fin tailDim → F) Party (fun p => Fin (rowDim p) → F)),
-      scheme.access = φ.accessStructure ∧
-      scheme.sources =
-        SourceClass.singleton (Cslib.Probability.PMF.uniformOfFintype (Fin tailDim → F)) ∧
-      (∀ p, rowDim p = φ.leafCountOf p) ∧
-      ∑ p : Party, rowDim p = φ.leafCount ∧
-      tailDim + 1 ≤ φ.leafCount := by
-  obtain ⟨pts, hinj, hnz⟩ := exists_injective_nonzero_of_lt_card hcard
-  let P := toMonotoneSpanProgram pts φ le_rfl
-  refine ⟨P.tailDim, P.rowDim, linearUniformAccessScheme P, ?_, rfl,
-    rowDim_toMonotoneSpanProgram pts φ le_rfl,
-    sum_rowDim_toMonotoneSpanProgram pts φ le_rfl,
-    tailDim_toMonotoneSpanProgram_add_one_le pts φ hvalid le_rfl⟩
-  rw [linearUniformAccessScheme_access]
-  exact accessStructure_toMonotoneSpanProgram hinj hnz φ hvalid le_rfl
-
-/-- **[BonehShoup2023], Theorem 22.16 (tracked in #5684)**, MSP form over infinite fields: every
-valid monotone threshold formula `φ` has a `MonotoneSpanProgram F Party` recognizing
-`φ.accessStructure` with total row count `φ.leafCount` and column count at most `φ.leafCount`. -/
+/-- Infinite-field MSP extension (beyond [BonehShoup2023], Theorem 22.16, Section 22.5.2.4,
+pp. 982–983, which is stated for finite prime fields `ℤ_q`): every valid monotone threshold formula
+`φ` over an infinite field `F` has a `MonotoneSpanProgram F Party` recognizing `φ.accessStructure`
+with total row count `φ.leafCount` and column count at most `φ.leafCount`. -/
 theorem exists_monotoneSpanProgram_of_infinite {F : Type u} {Party : Type v}
     [Field F] [Infinite F] [Fintype Party] [DecidableEq Party]
     (φ : ThresholdFormula Party) (hvalid : φ.IsValid) :
