@@ -7404,6 +7404,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
 public import CslibFrontier.Computability.PolyTime.Int.Jet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.WordCode
 public import CslibFrontier.Computability.Circuit.Boolean.Layered
+public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing
 public import CslibFrontier.Foundations.Data.Nat.ProgressionFreeAddress
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
