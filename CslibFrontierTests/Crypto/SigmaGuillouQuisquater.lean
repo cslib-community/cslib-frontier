@@ -24,8 +24,10 @@ Concrete runs in RSA-style unit groups `(ZMod N)ˣ`, by `decide`:
    conversations `(1, 0, 1)` and `(1, 2, 2)` both accept (`gcd(4, 0 - 2) = 2`), but `4` has no
    fourth root, so no extractor exists.
 3. **Unique responses fail for Fiat–Shamir in `(ZMod 15)ˣ`**: `14 ^ 2 = 1 ^ 2`.
-4. **Feige–Fiat–Shamir in `(ZMod 21)ˣ`** with `k = 2`: two accepting conversations with
-   challenge vectors `(1, 0)` and `(0, 1)` yield a square root of `y 0 * y 1`.
+4. **Feige–Fiat–Shamir in `(ZMod 21)ˣ`** with `k = 2` and distinct squares `y = (4, 16)`: the
+   challenge vectors `(1, 0)` and `(0, 0)` differ only at position `0` and yield a square root
+   of `y 0` alone, while `(1, 0)` and `(0, 1)` differ at both positions and yield a square root
+   of `y 0 * y 1`.
 -/
 
 public section
@@ -100,16 +102,26 @@ theorem fiatShamirId_zmod15_not_uniqueResponses :
 
 /-! ### Feige–Fiat–Shamir in `(ZMod 21)ˣ` -/
 
--- Witnesses `x = (2, 5)`, statements `y = (4, 4)`, commitment `4 ^ 2 = 16`; the challenge
--- vectors `(1, 0)` and `(0, 1)` give the responses `4 * 2 = 8` and `4 * 5 = 20`, and the
--- extractor returns both positions and the square root `10` of `y 0 * y 1 = 16`.
+-- Witnesses `x = (2, 4)`, statements `y = (4, 16)`, commitment `4 ^ 2 = 16`. The challenge
+-- vectors `(1, 0)` and `(0, 0)` give the responses `4 * 2 = 8` and `4`; they differ only at
+-- position `0`, and the extractor returns `{0}` and the square root `2` of `y 0 = 4`.
 example :
-    (feigeFiatShamir (ZMod 21)ˣ 2).Accepts ![u 21 4, u 21 4] (u 21 16) ![true, false] (u 21 8) ∧
-      (feigeFiatShamir (ZMod 21)ˣ 2).Accepts ![u 21 4, u 21 4] (u 21 16) ![false, true]
-        (u 21 20) ∧
-      ffsExtract ![u 21 4, u 21 4] (u 21 16) ![true, false] (u 21 8) ![false, true] (u 21 20) =
-        (Finset.univ, u 21 10) ∧
-      u 21 10 ^ 2 = u 21 4 * u 21 4 := by
+    (feigeFiatShamir (ZMod 21)ˣ 2).Accepts ![u 21 4, u 21 16] (u 21 16) ![true, false] (u 21 8) ∧
+      (feigeFiatShamir (ZMod 21)ˣ 2).Accepts ![u 21 4, u 21 16] (u 21 16) ![false, false]
+        (u 21 4) ∧
+      ffsExtract ![u 21 4, u 21 16] (u 21 16) ![true, false] (u 21 8) ![false, false] (u 21 4) =
+        ({0}, u 21 2) ∧
+      u 21 2 ^ 2 = u 21 4 := by
+  decide +kernel
+
+-- With the challenge vector `(0, 1)` in place of `(0, 0)` the response is `4 * 4 = 16`, both
+-- positions differ, and the extractor returns the square root `8` of `y 0 * y 1 = 1`.
+example :
+    (feigeFiatShamir (ZMod 21)ˣ 2).Accepts ![u 21 4, u 21 16] (u 21 16) ![false, true]
+        (u 21 16) ∧
+      ffsExtract ![u 21 4, u 21 16] (u 21 16) ![true, false] (u 21 8) ![false, true] (u 21 16) =
+        (Finset.univ, u 21 8) ∧
+      u 21 8 ^ 2 = u 21 4 * u 21 16 := by
   decide +kernel
 
 end CslibFrontierTests.Crypto.SigmaGuillouQuisquater

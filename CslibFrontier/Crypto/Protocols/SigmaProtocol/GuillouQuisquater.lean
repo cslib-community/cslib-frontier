@@ -8,17 +8,26 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
-public import Mathlib.GroupTheory.OrderOfElement
+import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Probability.PMF
+import Mathlib.GroupTheory.OrderOfElement
 
 /-!
-# The Guillou–Quisquater and Feige–Fiat–Shamir Sigma protocols
+# The Guillou–Quisquater and Feige–Fiat–Shamir Sigma protocols: exact algebraic steps
+
+This module states three root-knowledge protocols as `SigmaProtocol`s over an arbitrary finite
+commutative group and proves exact algebraic properties of each single protocol: completeness,
+special soundness with an explicit extractor, and special honest-verifier zero knowledge with an
+explicit simulator. These are intermediate steps. The module has no efficiency statement, no
+family of RSA moduli and no hardness assumption, so it does not reach the corresponding results
+of [BonehShoup2023] (Theorem 19.13 and Exercise 19.14(d)). The efficiency and RSA-family
+endpoints are open and tracked in #5770.
 
 The Guillou–Quisquater protocol (Guillou and Quisquater, CRYPTO 1988) proves knowledge of an
 `e`-th root `x` of a public `y = x ^ e` in a finite commutative group `G`, such as the unit group
 `(ZMod N)ˣ` of an RSA modulus, whose order the verifier need not know. The prover commits to
 `t = r ^ e` for a uniform `r`, answers the challenge `c` with `z = r * x ^ ι c`, and the verifier
-checks `z ^ e = t * y ^ ι c`. Here `ι : C → ℕ` maps challenges to exponents.
+checks `z ^ e = t * y ^ ι c`. Here `ι : C → ℕ` maps challenges to exponents. In a fixed group:
 
 * `gq_complete`: honest conversations accept.
 * `gq_specialSoundness`: if `e` is coprime to `ι c - ι c'` for all distinct challenges, then
@@ -29,26 +38,30 @@ checks `z ^ e = t * y ^ ι c`. Here `ι : C → ℕ` maps challenges to exponent
   (`gq_specialSoundness_fin_minFac`).
 * `gq_specialHVZK`: the simulator draws a uniform response `z` and sets `t = z ^ e / y ^ ι c`.
 * `gq_uniqueResponses_iff`: responses are unique exactly when `x ↦ x ^ e` is injective, for
-  instance when `e` is coprime to the order of `G` (`gq_uniqueResponses_of_coprime`); then special
-  soundness is strong (`gq_strongSpecialSoundness`).
+  instance when `e` is coprime to the order of `G` (`gq_uniqueResponses_of_coprime`).
 
-The Fiat–Shamir identification protocol (Fiat and Shamir, CRYPTO 1986) is the case `e = 2` with
-one-bit challenges (`fiatShamirId`, `fiatShamirId_specialSoundness`). Its parallel version, the
-Feige–Fiat–Shamir protocol (Feige, Fiat and Shamir, J. Cryptology 1988), proves knowledge of square
-roots `x i` of `k` public squares `y i` with a challenge vector `c : Fin k → Bool`
-(`feigeFiatShamir`). It is complete and special honest-verifier zero knowledge, and two accepting
-conversations with a common commitment and distinct challenge vectors yield a square root of the
-product of the `y i` over the nonempty set of positions where the challenges differ
-(`feigeFiatShamir_specialSoundness`).
+The Fiat–Shamir identification protocol ([FiatShamir1986]) is the case `e = 2` with one-bit
+challenges (`fiatShamirId`, `fiatShamirId_specialSoundness`).
+
+The Feige–Fiat–Shamir protocol (Feige, Fiat and Shamir, J. Cryptology 1988) concerns `k` public
+squares `y i` with a challenge vector `c : Fin k → Bool` (`feigeFiatShamir`). It uses a single
+commitment `r ^ 2` and the single response `r * ∏_{c i} x i`. It is not the `k`-fold
+`parallelRepetition` of `fiatShamirId`, which has `k` commitments and `k` responses. Accordingly
+its special soundness is weaker than knowledge of every root: two accepting conversations with a
+common commitment and distinct challenge vectors yield a square root of the product of the `y i`
+over the nonempty set of positions where the challenges differ
+(`feigeFiatShamir_specialSoundness`). The protocol is complete and special honest-verifier zero
+knowledge for the relation `∀ i, x i ^ 2 = y i`.
 
 ## Scope
 
 The protocols are stated over an arbitrary finite commutative group, not over `ZMod N` for an RSA
 modulus `N = p * q`: the group is the unit group, and non-units of `ZMod N` are outside the model.
-The results are exact statements about single protocols, in the style of
-`CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic`, with no efficiency or hardness claim (in
-particular no RSA assumption). The original papers were not consulted for this file; their
-theorem and page numbers are not cited.
+The results are exact statements about single protocols in one fixed group, in the style of
+`CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic`. Extractors and simulators are functions and
+distributions with no running-time bound, there is no security parameter, and nothing is assumed
+or proved about the hardness of taking roots (in particular there is no RSA assumption). No
+theorem or page numbers of the original papers are cited.
 
 ## Main definitions
 
@@ -58,20 +71,24 @@ theorem and page numbers are not cited.
 
 ## Main results
 
+All are exact statements about one protocol in a fixed finite commutative group, without
+efficiency or hardness content (see #5770).
+
 * `Cslib.Crypto.Protocols.SigmaProtocol.gq_complete`, `gq_specialSoundness`,
   `gq_specialSoundness_fin_prime`, `gq_specialSoundness_fin_minFac`, `gq_specialHVZK`,
-  `gq_uniqueResponses_iff`, `gq_uniqueResponses_of_coprime`, `gq_strongSpecialSoundness`.
+  `gq_uniqueResponses_iff`, `gq_uniqueResponses_of_coprime`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirId_specialSoundness`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.feigeFiatShamir_complete`,
   `feigeFiatShamir_specialHVZK`, `feigeFiatShamir_specialSoundness`.
 
 ## References
 
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023]
+* [A. Fiat, A. Shamir, *How to Prove Yourself: Practical Solutions to Identification and
+  Signature Problems*][FiatShamir1986]
 * L. C. Guillou and J.-J. Quisquater, *A "Paradoxical" Identity-Based Signature Scheme Resulting
   from Zero-Knowledge*, CRYPTO 1988.
-* A. Fiat and A. Shamir, *How to Prove Yourself: Practical Solutions to Identification and
-  Signature Problems*, CRYPTO 1986.
-* U. Feige, A. Fiat and A. Shamir, *Zero-Knowledge Proofs of Identity*, J. Cryptology 1(2), 1988.
+* U. Feige, A. Fiat and A. Shamir, *Zero-Knowledge Proofs of Identity*, J. Cryptology, 1988.
 -/
 
 public section
@@ -118,16 +135,19 @@ theorem gq_transcript (x y : G) (c : C) :
   simp only [transcript, guillouQuisquater, PMF.map_comp]
   rfl
 
-/-- **Completeness**: honest Guillou–Quisquater conversations accept. -/
+/-- **Completeness** in a fixed finite commutative group: honest Guillou–Quisquater conversations
+accept. -/
 theorem gq_complete : (guillouQuisquater G e ι).Complete fun (x : G) y => x ^ e = y := by
   intro x y hxy c tz htz
   rw [gq_transcript] at htz
   obtain ⟨r, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htz
   rw [gq_accepts_iff, ← hxy, mul_pow, ← pow_mul, ← pow_mul, mul_comm e]
 
-/-- **Special soundness** (Shamir's trick): if `e` is coprime to `ι c - ι c'` for all distinct
-challenges `c` and `c'`, then `gqExtract` computes an `e`-th root of `y` from two accepting
-conversations with a common commitment and distinct challenges. -/
+/-- **Special soundness** (Shamir's trick), as an exact statement in a fixed group: if `e` is
+coprime to `ι c - ι c'` for all distinct challenges `c` and `c'`, then `gqExtract` computes an
+`e`-th root of `y` from two accepting conversations with a common commitment and distinct
+challenges. The root identity is `Commute.zpow_mul_zpow_zpow_eq_right`. No running time is claimed
+for the extractor. -/
 theorem gq_specialSoundness (hcop : ∀ c c' : C, c ≠ c' → Int.gcd e ((ι c : ℤ) - ι c') = 1) :
     (guillouQuisquater G e ι).SpecialSoundness (fun (x : G) y => x ^ e = y) (gqExtract e ι) := by
   intro y t c z c' z' hc hz hz'
@@ -138,11 +158,8 @@ theorem gq_specialSoundness (hcop : ∀ c c' : C, c ≠ c' → Int.gcd e ((ι c 
   have hbez := Int.gcd_eq_gcd_ab (e : ℤ) ((ι c : ℤ) - ι c')
   rw [hcop c c' hc, Nat.cast_one] at hbez
   simp only [gqExtract]
-  generalize (ι c : ℤ) - ι c' = d at hq hbez ⊢
-  have key : ((z / z') ^ Int.gcdB e d) ^ (e : ℤ) = y ^ (d * Int.gcdB e d) := by
-    rw [← zpow_mul, mul_comm, zpow_mul, hq, ← zpow_mul]
-  rw [← zpow_natCast, mul_zpow, key, ← zpow_mul, mul_comm (Int.gcdA _ _), ← zpow_add, ← hbez,
-    zpow_one]
+  rw [← zpow_natCast]
+  exact (Commute.all _ _).zpow_mul_zpow_zpow_eq_right hbez.symm hq
 
 /-- Special soundness for the challenges `Fin m`, `m` at most the least prime factor of `e`
 (which covers composite exponents): distinct challenges differ by `0 < |c - c'| < m`, which is
@@ -163,8 +180,9 @@ theorem gq_specialSoundness_fin_prime [Fact e.Prime] :
       (fun (x : G) y => x ^ e = y) (gqExtract e fun c : Fin e => (c : ℕ)) :=
   gq_specialSoundness_fin_minFac e (Nat.Prime.minFac_eq Fact.out).ge
 
-/-- **Special honest-verifier zero knowledge**: `gqSimulate` outputs accepting conversations and,
-for `y = x ^ e`, has the law of the honest transcript at every challenge. -/
+/-- **Special honest-verifier zero knowledge**, as an exact equality of distributions in a fixed
+group: `gqSimulate` outputs accepting conversations and, for `y = x ^ e`, has the law of the
+honest transcript at every challenge. No running time is claimed for the simulator. -/
 theorem gq_specialHVZK :
     (guillouQuisquater G e ι).SpecialHVZK (fun (x : G) y => x ^ e = y) (gqSimulate e ι) where
   accepts y c tz htz := by
@@ -198,17 +216,9 @@ theorem gq_uniqueResponses_of_coprime (he : e.Coprime (Fintype.card G)) :
   have hcard : (Nat.card G).Coprime e := by rw [Nat.card_eq_fintype_card]; exact he.symm
   exact (powCoprime hcard).injective (hz.trans hz'.symm)
 
-/-- **Strong special soundness**: if `e` is coprime to the order of `G` and to every difference of
-distinct challenge exponents, `gqExtract` extracts an `e`-th root from two accepting conversations
-with a common commitment and distinct `(c, z)`. -/
-theorem gq_strongSpecialSoundness (he : e.Coprime (Fintype.card G))
-    (hcop : ∀ c c' : C, c ≠ c' → Int.gcd e ((ι c : ℤ) - ι c') = 1) :
-    (guillouQuisquater G e ι).StrongSpecialSoundness (fun (x : G) y => x ^ e = y) (gqExtract e ι) :=
-  (gq_specialSoundness e ι hcop).strong (gq_uniqueResponses_of_coprime e ι he)
-
 end GuillouQuisquater
 
-/-! ### Fiat–Shamir and Feige–Fiat–Shamir -/
+/-! ### The Fiat–Shamir identification protocol -/
 
 section FiatShamir
 
@@ -218,80 +228,70 @@ noncomputable abbrev fiatShamirId (G : Type) [CommGroup G] [Fintype G] [Decidabl
     SigmaProtocol G G G Bool G :=
   guillouQuisquater G 2 Bool.toNat
 
-variable {G : Type} [CommGroup G]
-
-/-- The product of the entries `y i` at the positions where `c i` is set. -/
-@[expose] def maskedProd {k : ℕ} (c : Fin k → Bool) (y : Fin k → G) : G :=
-  ∏ i, if c i then y i else 1
-
-/-- Squaring the masked product of square roots gives the masked product of the squares. -/
-theorem maskedProd_pow_two {k : ℕ} (c : Fin k → Bool) (x : Fin k → G) :
-    maskedProd c x ^ 2 = maskedProd c fun i => x i ^ 2 := by
-  simp only [maskedProd, ← Finset.prod_pow]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  cases c i <;> simp
-
-/-- The Feige–Fiat–Shamir extractor: the set `S` of positions where the challenges differ, and
-`(z / z') * ∏_{¬ c i ∧ c' i} y i`, a square root of `∏_{i ∈ S} y i`. -/
-@[expose] def ffsExtract {k : ℕ} (y : Fin k → G) (_ : G) (c : Fin k → Bool) (z : G)
-    (c' : Fin k → Bool) (z' : G) : Finset (Fin k) × G :=
-  (Finset.univ.filter fun i => c i ≠ c' i,
-    z / z' * maskedProd (fun i => !c i && c' i) y)
-
-end FiatShamir
-
-section FeigeFiatShamir
-
-/-- The Feige–Fiat–Shamir protocol for `k` square roots: commit to `r ^ 2` for a uniform `r`,
-answer the challenge vector `c` with `r * ∏_{c i} x i`, and check
-`z ^ 2 = t * ∏_{c i} y i`. -/
-@[expose] noncomputable def feigeFiatShamir (G : Type) [CommGroup G] [Fintype G] [DecidableEq G]
-    (k : ℕ) : SigmaProtocol (Fin k → G) (Fin k → G) G (Fin k → Bool) G where
-  State := G
-  commit _ _ := (PMF.uniformOfFintype G).map fun r => (r ^ 2, r)
-  respond x _ r c := r * maskedProd c x
-  verify y t c z := decide (z ^ 2 = t * maskedProd c y)
-
-variable {G : Type} [CommGroup G] [Fintype G]
-
-/-- The Feige–Fiat–Shamir simulator: a uniform response `z` and the commitment
-`z ^ 2 / ∏_{c i} y i`. -/
-@[expose] noncomputable def ffsSimulate {k : ℕ} (y : Fin k → G) (c : Fin k → Bool) :
-    PMF (G × G) :=
-  (PMF.uniformOfFintype G).map fun z => (z ^ 2 / maskedProd c y, z)
-
-variable [DecidableEq G]
-
-/-- Special soundness of the Fiat–Shamir protocol: the two challenges differ by `± 1`. -/
-theorem fiatShamirId_specialSoundness :
+/-- Special soundness of the Fiat–Shamir protocol in a fixed group: the two challenges differ by
+`± 1`. -/
+theorem fiatShamirId_specialSoundness {G : Type} [CommGroup G] [Fintype G] [DecidableEq G] :
     (fiatShamirId G).SpecialSoundness (fun (x : G) y => x ^ 2 = y) (gqExtract 2 Bool.toNat) :=
   gq_specialSoundness 2 Bool.toNat fun c c' hc => by
     cases c <;> cases c' <;> first | exact absurd rfl hc | rfl
 
-variable {k : ℕ}
+end FiatShamir
+
+/-! ### The Feige–Fiat–Shamir protocol -/
+
+section FeigeFiatShamir
+
+/-- The Feige–Fiat–Shamir protocol for `k` public squares: commit to `r ^ 2` for a uniform `r`,
+answer the challenge vector `c` with `r * ∏_{c i} x i`, and check
+`z ^ 2 = t * ∏_{c i} y i`. There is one commitment and one response for all `k` positions. -/
+@[expose] noncomputable def feigeFiatShamir (G : Type) [CommGroup G] [Fintype G] [DecidableEq G]
+    (k : ℕ) : SigmaProtocol (Fin k → G) (Fin k → G) G (Fin k → Bool) G where
+  State := G
+  commit _ _ := (PMF.uniformOfFintype G).map fun r => (r ^ 2, r)
+  respond x _ r c := r * ∏ i with c i, x i
+  verify y t c z := decide (z ^ 2 = t * ∏ i with c i, y i)
+
+variable {G : Type} [CommGroup G] {k : ℕ}
+
+/-- The Feige–Fiat–Shamir extractor: the set `S` of positions where the challenges differ, and
+`(z / z') * ∏_{¬ c i ∧ c' i} y i`, a square root of `∏_{i ∈ S} y i`. -/
+@[expose] def ffsExtract (y : Fin k → G) (_ : G) (c : Fin k → Bool) (z : G)
+    (c' : Fin k → Bool) (z' : G) : Finset (Fin k) × G :=
+  (Finset.univ.filter fun i => c i ≠ c' i, z / z' * ∏ i with ¬ c i ∧ c' i, y i)
+
+variable [Fintype G]
+
+/-- The Feige–Fiat–Shamir simulator: a uniform response `z` and the commitment
+`z ^ 2 / ∏_{c i} y i`. -/
+@[expose] noncomputable def ffsSimulate (y : Fin k → G) (c : Fin k → Bool) : PMF (G × G) :=
+  (PMF.uniformOfFintype G).map fun z => (z ^ 2 / ∏ i with c i, y i, z)
+
+variable [DecidableEq G]
 
 /-- A Feige–Fiat–Shamir conversation accepts exactly when `z ^ 2 = t * ∏_{c i} y i`. -/
 @[simp] theorem feigeFiatShamir_accepts_iff {y : Fin k → G} {t : G} {c : Fin k → Bool} {z : G} :
-    (feigeFiatShamir G k).Accepts y t c z ↔ z ^ 2 = t * maskedProd c y := by
+    (feigeFiatShamir G k).Accepts y t c z ↔ z ^ 2 = t * ∏ i with c i, y i := by
   simp only [Accepts, feigeFiatShamir, decide_eq_true_eq]
 
 /-- An honest Feige–Fiat–Shamir transcript is `(r ^ 2, r * ∏_{c i} x i)` for a uniform `r`. -/
 theorem feigeFiatShamir_transcript (x y : Fin k → G) (c : Fin k → Bool) :
     (feigeFiatShamir G k).transcript x y c =
-      (PMF.uniformOfFintype G).map fun r => (r ^ 2, r * maskedProd c x) := by
+      (PMF.uniformOfFintype G).map fun r => (r ^ 2, r * ∏ i with c i, x i) := by
   simp only [transcript, feigeFiatShamir, PMF.map_comp]
   rfl
 
-/-- **Completeness** of the Feige–Fiat–Shamir protocol for the relation `∀ i, x i ^ 2 = y i`. -/
+/-- **Completeness** of the Feige–Fiat–Shamir protocol in a fixed group, for the relation
+`∀ i, x i ^ 2 = y i`. -/
 theorem feigeFiatShamir_complete :
     (feigeFiatShamir G k).Complete fun (x : Fin k → G) y => ∀ i, x i ^ 2 = y i := by
   intro x y hxy c tz htz
   rw [feigeFiatShamir_transcript] at htz
   obtain ⟨r, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htz
-  rw [feigeFiatShamir_accepts_iff, mul_pow, maskedProd_pow_two]
+  rw [feigeFiatShamir_accepts_iff, mul_pow, ← Finset.prod_pow]
   simp only [hxy]
 
-/-- **Special honest-verifier zero knowledge** of the Feige–Fiat–Shamir protocol. -/
+/-- **Special honest-verifier zero knowledge** of the Feige–Fiat–Shamir protocol, as an exact
+equality of distributions in a fixed group. No running time is claimed for the simulator. -/
 theorem feigeFiatShamir_specialHVZK :
     (feigeFiatShamir G k).SpecialHVZK (fun (x : Fin k → G) y => ∀ i, x i ^ 2 = y i)
       ffsSimulate where
@@ -301,15 +301,17 @@ theorem feigeFiatShamir_specialHVZK :
   transcript_eq x y hxy c := by
     rw [feigeFiatShamir_transcript, ffsSimulate]
     conv_lhs =>
-      rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulRight (maskedProd c x)), PMF.map_comp]
+      rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulRight (∏ i with c i, x i)), PMF.map_comp]
     congr 1 with r : 1
     have hy : y = fun i => x i ^ 2 := funext fun i => (hxy i).symm
-    simp only [Function.comp_apply, Equiv.coe_mulRight, hy, mul_pow, maskedProd_pow_two,
+    simp only [Function.comp_apply, Equiv.coe_mulRight, hy, mul_pow, Finset.prod_pow,
       mul_div_cancel_right]
 
-/-- **Special soundness** of the Feige–Fiat–Shamir protocol: from two accepting conversations
-with a common commitment and distinct challenge vectors, `ffsExtract` returns the nonempty set `S`
-of positions where the challenges differ and a square root of `∏_{i ∈ S} y i`. -/
+/-- **Special soundness** of the Feige–Fiat–Shamir protocol, as an exact statement in a fixed
+group: from two accepting conversations with a common commitment and distinct challenge vectors,
+`ffsExtract` returns the nonempty set `S` of positions where the challenges differ and a square
+root of `∏_{i ∈ S} y i`. This is knowledge of a root of one subset product, not of every `y i`,
+and no running time is claimed for the extractor. -/
 theorem feigeFiatShamir_specialSoundness :
     (feigeFiatShamir G k).SpecialSoundness
       (fun (w : Finset (Fin k) × G) y => w.fst.Nonempty ∧ w.snd ^ 2 = ∏ i ∈ w.fst, y i)
@@ -320,9 +322,9 @@ theorem feigeFiatShamir_specialSoundness :
   · obtain ⟨i, hi⟩ := Function.ne_iff.mp hc
     exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
   · simp only [ffsExtract]
-    rw [mul_pow, div_pow, hz, hz', mul_div_mul_left_eq_div, Finset.prod_filter, maskedProd,
-      maskedProd, maskedProd, ← Finset.prod_div_distrib, ← Finset.prod_pow,
-      ← Finset.prod_mul_distrib]
+    rw [mul_pow, div_pow, hz, hz', mul_div_mul_left_eq_div, ← Finset.prod_pow]
+    simp only [Finset.prod_filter]
+    rw [← Finset.prod_div_distrib, ← Finset.prod_mul_distrib]
     refine Finset.prod_congr rfl fun i _ => ?_
     cases c i <;> cases c' i <;> simp [sq]
 
