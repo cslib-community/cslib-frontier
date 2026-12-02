@@ -22,7 +22,9 @@ Against an arbitrary estimator the payoff is computed in closed form, which fixe
 the powers of the ratio: at depth `0` it is `b / 2 + s (1 - b)` for the direction `s`, and in the
 conjunction game it is `b / 4 + (a - b) / 2 + (1 - t)`. Completeness at depth `0` holds against
 every estimator, and the honest prover of the conjunction is paid exactly `r ^ 2` against the
-estimator that announces the answers of its tree.
+estimator that announces the answers of its tree. Completeness also holds for the conjunction, at
+one input and over the point mass with `γ = 0`; there the stability hypothesis is not vacuous, and
+it follows from Observation A.7.
 -/
 
 public section
@@ -259,14 +261,44 @@ example (B : Estimator Unit (Option (Fin 2)) 2) :
 noncomputable def andAnswers : ℕ → Unit → Option (Fin 2) → Bool :=
   fun k x v => andGame.treeValue true andTuples (fun _ => true) x k v
 
+/-- The conjunction tree is correct on its input. -/
+theorem isProvableAt_andAnswers :
+    andGame.IsProvableAt andTuples (fun _ _ => true) andAnswers () :=
+  ⟨fun k v _ => by cases k <;> simp [andAnswers, Game.treeValue, andGame, andTuples],
+    fun _ _ => rfl⟩
+
 /-- The honest prover for the conjunction, against the estimator that announces the answers of its
 tree, is paid exactly `r ^ 2`, which is `1 / 4`. -/
 example : andGame.expectedPayoff (andGame.honestProver andTuples (fun _ _ => true) andAnswers)
     (andGame.ofAnswers andAnswers) () = 1 / 4 := by
-  have hprov : andGame.IsProvableAt andTuples (fun _ _ => true) andAnswers () :=
-    ⟨fun k v _ => by cases k <;> simp [andAnswers, Game.treeValue, andGame, andTuples],
-      fun _ _ => rfl⟩
-  rw [andGame.expectedPayoff_honestProver_ofAnswers hprov]
+  rw [andGame.expectedPayoff_honestProver_ofAnswers isProvableAt_andAnswers]
   norm_num [Game.ratio, andGame]
+
+/-- The conjunction tree is `2`-stable: its one inner node has fractional block sensitivity at most
+`2`, the number of coordinates, so it is `2`-stable by Observation A.7. Unlike at depth `0`, the
+stability hypothesis of completeness is not vacuous here. -/
+theorem isStableAlong_andAnswers : andGame.IsStableAlong andTuples andAnswers () :=
+  fun _ _ _ => QueryComplexity.isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le.2
+    ((QueryComplexity.fractionalBlockSensitivityAt_le_card _ _).trans (by norm_num [andGame]))
+
+/-- Completeness at depth `1`: the honest prover of the conjunction is paid at least `r ^ 2`,
+which is `1 / 4`, against every estimator. -/
+example (B : Estimator Unit (Option (Fin 2)) 2) :
+    (1 : ℝ) / 4 ≤ andGame.expectedPayoff
+      (andGame.honestProver andTuples (fun _ _ => true) andAnswers) B () := by
+  refine le_trans (le_of_eq ?_) (andGame.le_expectedPayoff_honestProver (by norm_num [andGame])
+    isProvableAt_andAnswers isStableAlong_andAnswers B)
+  norm_num [Game.ratio, andGame]
+
+/-- The same over the point mass at the one input, with `γ = 0`: with probability `1`, the honest
+prover is paid at least `r ^ 2` against every estimator. -/
+example :
+    1 ≤ (PMF.pure ()).toOuterMeasure {x | ∀ B : Estimator Unit (Option (Fin 2)) 2,
+      andGame.ratio ^ (andGame.depth + 1) ≤ andGame.expectedPayoff
+        (andGame.honestProver andTuples (fun _ _ => true) andAnswers) B x} := by
+  have h := andGame.toOuterMeasure_le_expectedPayoff_honestProver (by norm_num [andGame])
+    (PMF.pure ()) 0 (T := andTuples) (u := fun _ _ => true) (g := andAnswers)
+    (by simp [isProvableAt_andAnswers]) (by simp [isStableAlong_andAnswers])
+  simpa using h
 
 end CslibFrontierTests.ProverEstimator
