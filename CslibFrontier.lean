@@ -4167,6 +4167,7 @@ public import CslibFrontier.MachineLearning.PACLearning.DSDimension
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.DataStructure.BTree.WordRAM.LeafInsert
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.ProofOfKnowledge
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinaryDefs
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Polygonal
