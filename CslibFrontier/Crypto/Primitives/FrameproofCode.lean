@@ -10,55 +10,59 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # Collusion-secure fingerprinting: frameproof, IPP, and traceability codes
 
-This module formalizes deterministic collusion-secure fingerprinting codes under the narrow-sense
-marking assumption, following Chor–Fiat–Naor (CRYPTO 1994), Boneh–Shaw (CRYPTO 1995; IEEE Trans.
-Inf. Theory 1998), and Hollmann–van Lint–Linnartz–Tolhuizen (1998).
+This module formalizes standalone combinatorial definitions, hierarchy implications, and
+Hamming-distance / Reed–Solomon criteria for deterministic collusion-secure fingerprinting codes
+under the narrow-sense marking assumption.
 
 Codewords are functions `ι → α` over an arbitrary coordinate index type `ι` and alphabet `α`
 (specializing directly to `Fin ℓ → α`). Under the narrow-sense marking assumption, a coalition
 `C : Finset (ι → α)` can produce a pirate word `w` (`InFeasibleSet C w`) if at every coordinate
 `j : ι`, the symbol `w j` equals `u j` for some colluder `u ∈ C`. For finite `ι`,
-`feasibleFinset C` enumerates all such words via `Fintype.piFinset`, with exact cardinality
-`∏ j : ι, (C.image fun u => u j).card` (`card_feasibleFinset`).
+`feasibleFinset C` enumerates all such words via `Fintype.piFinset` (with exact cardinality
+`card_feasibleFinset` and interface lemmas `mem_feasibleFinset`, `InFeasibleSet.mono`,
+`inFeasibleSet_of_mem`, `inFeasibleSet_singleton_iff`, `inFeasibleSet_empty_iff`, plus coalition and
+subcode monotonicity `anti_coalition` / `anti_code`).
 
-The module establishes the classic three-level hierarchy of deterministic collusion resistance:
+The module establishes the three-level hierarchy of deterministic collusion resistance:
 
 1. **`c`-frameproof (`IsFrameproof c Γ`)**: no coalition `C ⊆ Γ` of size at most `c` can produce a
    codeword `w ∈ Γ \ C` in its feasible set (`isFrameproof_iff_exists_sep_coord`,
    `isFrameproof_of_hammingDist`).
 2. **`c`-IPP (`IsIPP c Γ`, Identifiable Parent Property)**: for every word `w` producible by some
    coalition of size at most `c`, there is a codeword `u ∈ Γ` lying in *every* such coalition
-   (`IsIPP.isFrameproof` for `1 ≤ c`).
+   (`IsIPP.isFrameproof`).
 3. **`c`-TA (`IsTraceable c Γ`, Traceability)**: for every nonempty coalition `C ⊆ Γ` of size at
    most `c` and every `w` in its feasible set, every nearest codeword `u ∈ Γ` minimizing
    `hammingDist u w` belongs to `C` (`IsTraceable.isIPP`, `isTraceable_of_hammingDist`).
 
-Using the repository's existing `Cslib.Code.reedSolomon` and
-`Cslib.Code.le_hammingNorm_of_mem_reedSolomon` (`CslibFrontier.Foundations.Data.Code.ReedSolomon`),
-the module instantiates both Hamming-distance criteria for arbitrary finite subcodes of
-Reed–Solomon codes over any field `F` at distinct evaluation points `pts : ι → F`:
-`c * (k - 1) < Fintype.card ι` implies `IsFrameproof c Γ` (`isFrameproof_reedSolomon`), and
-`c ^ 2 * (k - 1) < Fintype.card ι` implies `IsTraceable c Γ` (`isTraceable_reedSolomon`).
+Using `Cslib.Code.reedSolomon` and `Cslib.Code.le_minDist_reedSolomon`
+(`CslibFrontier.Foundations.Data.Code.ReedSolomon`), the module instantiates both Hamming-distance
+criteria for arbitrary finite subcodes of Reed–Solomon codes over any field `F` at distinct
+evaluation points `pts : ι → F`: `c * (k - 1) < Fintype.card ι` implies `IsFrameproof c Γ`
+(`isFrameproof_reedSolomon`), and `c ^ 2 * (k - 1) < Fintype.card ι` implies `IsTraceable c Γ`
+(`isTraceable_reedSolomon`).
 
 ## Scope
 
+* This module formalizes standalone combinatorial fingerprinting definitions and distance criteria
+  in the narrow-sense model; no specific numbered source theorems, section/page locators, or
+  `register_result` entries are claimed, and no `references.bib` entry is added here.
 * All definitions use Mathlib's `hammingDist` and `Fintype.piFinset` and reuse
-  `Cslib.Code.reedSolomon` directly without duplicating distance proofs.
+  `Cslib.Code.reedSolomon`, `Cslib.Code.le_minDist_reedSolomon`, and
+  `card_filter_eq_add_hammingDist` directly.
 * On an empty coordinate set (`IsEmpty ι`), the empty coalition satisfies `InFeasibleSet ∅ w`
   (`inFeasibleSet_empty_iff`), so `IsIPP c Γ` fails while `IsTraceable c Γ` quantifies only over
   coalitions with `1 ≤ C.card`; accordingly, `IsTraceable.isIPP` assumes `[Nonempty ι]`.
-* Note that `IsTraceable` is monotone decreasing in `c` (`IsTraceable.anti_coalition`) but is not
-  in general inherited by arbitrary subcodes (removing the nearest traitor can expose a closer
-  innocent codeword), whereas `IsFrameproof` and `IsIPP` are inherited by both smaller coalitions
-  and subcodes.
-* This module covers deterministic combinatorial fingerprinting under the narrow-sense marking
-  assumption only. It does not formalize randomized Boneh–Shaw or Tardos probabilistic codes,
-  wide-sense marking assumptions (with erasure or arbitrary unreadable symbols), computational
-  public-key traitor tracing, or PPT encodings.
+* `IsFrameproof`, `IsIPP`, and `IsTraceable` are all inherited by smaller coalitions
+  (`anti_coalition`) and by arbitrary subcodes (`anti_code`, including `IsTraceable.anti_code`).
+* Randomized Boneh–Shaw or Tardos probabilistic codes, wide-sense marking assumptions (with
+  erasures or unreadable symbols), computational traitor tracing, and PPT encodings are out of
+  scope.
 
 ## Main definitions
 
@@ -72,36 +76,16 @@ Reed–Solomon codes over any field `F` at distinct evaluation points `pts : ι 
 
 ## Main results
 
-* `Cslib.Crypto.Primitives.FrameproofCode.mem_feasibleFinset`: membership in `feasibleFinset C` is
-  equivalent to `InFeasibleSet C`.
-* `Cslib.Crypto.Primitives.FrameproofCode.card_feasibleFinset`: exact cardinality
-  `∏ j, (C.image fun u => u j).card` of `feasibleFinset C`.
-* `Cslib.Crypto.Primitives.FrameproofCode.InFeasibleSet.mono`: monotonicity of `InFeasibleSet` in
-  the coalition.
-* `Cslib.Crypto.Primitives.FrameproofCode.inFeasibleSet_of_mem`: every member of `C` lies in its
-  feasible set.
-* `Cslib.Crypto.Primitives.FrameproofCode.inFeasibleSet_singleton_iff`: the feasible set of `{u}`
-  contains only `u`.
-* `Cslib.Crypto.Primitives.FrameproofCode.inFeasibleSet_empty_iff`: the empty coalition produces a
-  word iff the coordinate type is empty.
 * `Cslib.Crypto.Primitives.FrameproofCode.isFrameproof_iff_exists_sep_coord`: separating-coordinate
   characterization of `IsFrameproof`.
-* `Cslib.Crypto.Primitives.FrameproofCode.IsFrameproof.anti_coalition`: `IsFrameproof` is preserved
-  when decreasing `c`.
-* `Cslib.Crypto.Primitives.FrameproofCode.IsFrameproof.anti_code`: subcodes inherit `IsFrameproof`.
-* `Cslib.Crypto.Primitives.FrameproofCode.isFrameproof_of_hammingDist`: minimum Hamming distance
-  `d` with `c * (|ι| - d) < |ι|` implies `IsFrameproof c Γ`.
-* `Cslib.Crypto.Primitives.FrameproofCode.IsIPP.anti_coalition`: `IsIPP` is preserved when
-  decreasing `c`.
-* `Cslib.Crypto.Primitives.FrameproofCode.IsIPP.anti_code`: subcodes inherit `IsIPP`.
-* `Cslib.Crypto.Primitives.FrameproofCode.IsIPP.isFrameproof`: every `c`-IPP code with `1 ≤ c` is
+* `Cslib.Crypto.Primitives.FrameproofCode.IsIPP.isFrameproof`: every `c`-IPP code is
   `c`-frameproof.
-* `Cslib.Crypto.Primitives.FrameproofCode.IsTraceable.anti_coalition`: `IsTraceable` is preserved
-  when decreasing `c`.
 * `Cslib.Crypto.Primitives.FrameproofCode.IsTraceable.isIPP`: over a nonempty coordinate set, every
   `c`-TA code is `c`-IPP.
-* `Cslib.Crypto.Primitives.FrameproofCode.isTraceable_of_hammingDist`: Chor–Fiat–Naor criterion:
-  minimum Hamming distance `d` with `c ^ 2 * (|ι| - d) < |ι|` implies `IsTraceable c Γ`.
+* `Cslib.Crypto.Primitives.FrameproofCode.isFrameproof_of_hammingDist`: minimum Hamming distance
+  `d` with `c * (|ι| - d) < |ι|` implies `IsFrameproof c Γ`.
+* `Cslib.Crypto.Primitives.FrameproofCode.isTraceable_of_hammingDist`: minimum Hamming distance
+  `d` with `c ^ 2 * (|ι| - d) < |ι|` implies `IsTraceable c Γ`.
 * `Cslib.Crypto.Primitives.FrameproofCode.isFrameproof_reedSolomon`: Reed–Solomon subcodes with
   `c * (k - 1) < |ι|` are `c`-frameproof.
 * `Cslib.Crypto.Primitives.FrameproofCode.isTraceable_reedSolomon`: Reed–Solomon subcodes with
@@ -111,7 +95,11 @@ Reed–Solomon codes over any field `F` at distinct evaluation points `pts : ι 
 
 * D. Boneh and J. Shaw, *Collusion-Secure Fingerprinting for Digital Data*, CRYPTO 1995 and IEEE
   Transactions on Information Theory, 1998.
-* B. Chor, A. Fiat, and M. Naor, *Tracing Traitors*, CRYPTO 1994.
+* B. Chor, A. Fiat, and M. Naor, *Tracing Traitors*, CRYPTO 1994; B. Chor, A. Fiat, M. Naor, and
+  B. Pinkas, *Tracing Traitors*, IEEE Transactions on Information Theory, 2000; D. R. Stinson and
+  R. Wei, *Combinatorial Properties and Constructions of Traceability Schemes and Frameproof
+  Codes*, SIAM Journal on Discrete Mathematics, 1998 (deterministic `d > (1 - 1 / c²) n`
+  traceability criterion).
 * H. D. L. Hollmann, J. H. van Lint, J.-P. Linnartz, and L. M. G. M. Tolhuizen, *On Codes with the
   Identifiable Parent Property*, Journal of Combinatorial Theory, Series A, 1998.
 -/
@@ -137,6 +125,7 @@ variable {ι α : Type*}
   Fintype.piFinset fun j => C.image fun u => u j
 
 /-- Membership in `feasibleFinset C` coincides with `InFeasibleSet C`. -/
+@[simp]
 theorem mem_feasibleFinset [Fintype ι] [DecidableEq ι] [DecidableEq α]
     {C : Finset (ι → α)} {w : ι → α} :
     w ∈ feasibleFinset C ↔ InFeasibleSet C w := by
@@ -162,6 +151,7 @@ theorem inFeasibleSet_of_mem {C : Finset (ι → α)} {u : ι → α} (hu : u �
   fun _ => ⟨u, hu, rfl⟩
 
 /-- The feasible set of a singleton coalition `{u}` consists solely of `u`. -/
+@[simp]
 theorem inFeasibleSet_singleton_iff {u w : ι → α} :
     InFeasibleSet {u} w ↔ w = u := by
   simp only [InFeasibleSet, Finset.mem_singleton, exists_eq_left]
@@ -169,6 +159,7 @@ theorem inFeasibleSet_singleton_iff {u w : ι → α} :
 
 /-- Under the narrow-sense marking assumption, the empty coalition produces a word if and only if
 the coordinate index type is empty. -/
+@[simp]
 theorem inFeasibleSet_empty_iff {w : ι → α} :
     InFeasibleSet (∅ : Finset (ι → α)) w ↔ IsEmpty ι := by
   simp only [InFeasibleSet, Finset.notMem_empty, false_and, exists_false, isEmpty_iff]
@@ -240,21 +231,37 @@ theorem IsIPP.anti_code {c : ℕ} {Γ₁ Γ₂ : Finset (ι → α)}
   exact ⟨u, hC₀sub (hu C₀ (hC₀sub.trans hsub) hC₀card hw₀),
     fun C hCsub hCcard hw => hu C (hCsub.trans hsub) hCcard hw⟩
 
-/-- Every `c`-IPP code with `1 ≤ c` is `c`-frameproof. -/
+/-- Every `c`-IPP code is `c`-frameproof. -/
 theorem IsIPP.isFrameproof {c : ℕ} {Γ : Finset (ι → α)}
-    (hc : 1 ≤ c) (hipp : IsIPP c Γ) : IsFrameproof c Γ := by
+    (hipp : IsIPP c Γ) : IsFrameproof c Γ := by
   intro C hCsub hCcard w hwΓ hw
   obtain ⟨u, -, hu⟩ := hipp w ⟨C, hCsub, hCcard, hw⟩
-  have huw : u ∈ ({w} : Finset (ι → α)) :=
-    hu {w} (Finset.singleton_subset_iff.mpr hwΓ) (by simpa only [Finset.card_singleton] using hc)
-      (inFeasibleSet_of_mem (Finset.mem_singleton_self w))
-  rw [Finset.mem_singleton.mp huw] at hu
-  exact hu C hCsub hCcard hw
+  by_cases hc : c = 0
+  · subst hc
+    have huC := hu C hCsub hCcard hw
+    rw [Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hCcard)] at huC
+    exact absurd huC (Finset.notMem_empty u)
+  · have huw : u ∈ ({w} : Finset (ι → α)) :=
+      hu {w} (Finset.singleton_subset_iff.mpr hwΓ)
+        (by rw [Finset.card_singleton]; omega)
+        (inFeasibleSet_of_mem (Finset.mem_singleton_self w))
+    rw [Finset.mem_singleton.mp huw] at hu
+    exact hu C hCsub hCcard hw
 
 /-- Decreasing the coalition bound preserves `IsTraceable`. -/
 theorem IsTraceable.anti_coalition [Fintype ι] [DecidableEq α] {c₁ c₂ : ℕ} {Γ : Finset (ι → α)}
     (hc : c₁ ≤ c₂) (hta : IsTraceable c₂ Γ) : IsTraceable c₁ Γ :=
   fun C hCsub hCpos hCcard => hta C hCsub hCpos (hCcard.trans hc)
+
+/-- Subcodes inherit `IsTraceable`. -/
+theorem IsTraceable.anti_code [Fintype ι] [DecidableEq α] {c : ℕ} {Γ₁ Γ₂ : Finset (ι → α)}
+    (hsub : Γ₁ ⊆ Γ₂) (hta : IsTraceable c Γ₂) : IsTraceable c Γ₁ := by
+  intro C hCsub hCpos hCcard w hw u huΓ₁ hmin₁
+  obtain ⟨x, hx₂, hmin₂⟩ :=
+    Finset.exists_min_image Γ₂ (fun y => hammingDist y w) ⟨u, hsub huΓ₁⟩
+  have hxC : x ∈ C := hta C (hCsub.trans hsub) hCpos hCcard w hw x hx₂ hmin₂
+  exact hta C (hCsub.trans hsub) hCpos hCcard w hw u (hsub huΓ₁)
+    fun v hv => (hmin₁ x (hCsub hxC)).trans (hmin₂ v hv)
 
 /-- Over a nonempty coordinate set, every `c`-traceable code has the `c`-identifiable parent
 property (identifying any codeword minimizing Hamming distance to the pirate word). -/
@@ -273,11 +280,6 @@ end Hierarchy
 section DistanceCriteria
 
 variable {ι α : Type*} [Fintype ι] [DecidableEq α]
-
-private theorem card_filter_eq_add_hammingDist (u v : ι → α) :
-    #{j : ι | u j = v j} + hammingDist u v = Fintype.card ι := by
-  rw [hammingDist, ← Finset.card_univ]
-  exact Finset.card_filter_add_card_filter_not _
 
 private theorem card_filter_eq_le_sum_of_inFeasibleSet {C : Finset (ι → α)} {w : ι → α}
     (hw : InFeasibleSet C w) (u : ι → α) :
@@ -319,26 +321,23 @@ theorem isFrameproof_of_hammingDist {c d : ℕ} {Γ : Finset (ι → α)}
     simp only [Finset.filter_true, Finset.card_univ]
   omega
 
-/-- Chor–Fiat–Naor Hamming-distance criterion for `c`-traceability codes: if distinct codewords of
-`Γ` have Hamming distance at least `d` and `c ^ 2 * (|ι| - d) < |ι|`, then `Γ` is `c`-traceable. -/
+/-- Hamming-distance sufficient condition for `c`-traceability codes: if distinct codewords of `Γ`
+have Hamming distance at least `d` and `c ^ 2 * (|ι| - d) < |ι|`, then `Γ` is `c`-traceable. -/
 theorem isTraceable_of_hammingDist {c d : ℕ} {Γ : Finset (ι → α)}
     (hdist : ∀ u ∈ Γ, ∀ v ∈ Γ, u ≠ v → d ≤ hammingDist u v)
     (hbound : c ^ 2 * (Fintype.card ι - d) < Fintype.card ι) :
     IsTraceable c Γ := by
   intro C hCsub _ hCcard w hw u huΓ hmin
   by_contra huC
-  have hex : ∃ v ∈ C, c * (Fintype.card ι - d) < #{j : ι | v j = w j} := by
+  have hex : ∃ v ∈ C, c * (Fintype.card ι - d) < #{j : ι | w j = v j} := by
     by_contra hno
     push Not at hno
-    have hcov : Fintype.card ι ≤ ∑ x ∈ C, #{j : ι | x j = w j} := by
+    have hcov : Fintype.card ι ≤ ∑ x ∈ C, #{j : ι | w j = x j} := by
       have h1 := card_filter_eq_le_sum_of_inFeasibleSet hw w
       simp only [Finset.filter_true, Finset.card_univ] at h1
-      refine h1.trans_eq (Finset.sum_congr rfl fun x _ => ?_)
-      congr 1
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, eq_comm]
-    have hsum : ∑ x ∈ C, #{j : ι | x j = w j} ≤ c ^ 2 * (Fintype.card ι - d) := by
-      calc ∑ x ∈ C, #{j : ι | x j = w j}
+      exact h1
+    have hsum : ∑ x ∈ C, #{j : ι | w j = x j} ≤ c ^ 2 * (Fintype.card ι - d) := by
+      calc ∑ x ∈ C, #{j : ι | w j = x j}
           ≤ ∑ _x ∈ C, c * (Fintype.card ι - d) := Finset.sum_le_sum hno
         _ = C.card * (c * (Fintype.card ι - d)) := by rw [Finset.sum_const, smul_eq_mul]
         _ ≤ c * (c * (Fintype.card ι - d)) := Nat.mul_le_mul_right _ hCcard
@@ -347,7 +346,8 @@ theorem isTraceable_of_hammingDist {c d : ℕ} {Γ : Finset (ι → α)}
   obtain ⟨v, hvC, hvg⟩ := hex
   have hdv : hammingDist u w ≤ hammingDist v w := hmin v (hCsub hvC)
   have hsu := card_filter_eq_add_hammingDist u w
-  have hsv := card_filter_eq_add_hammingDist v w
+  have hsv := card_filter_eq_add_hammingDist w v
+  rw [hammingDist_comm] at hsv
   have hu_le := card_filter_eq_le_mul_of_not_mem hdist hCsub hCcard hw huΓ huC
   omega
 
@@ -357,27 +357,6 @@ section ReedSolomon
 
 variable {F ι : Type*} [Field F]
 
-private theorem le_hammingDist_of_mem_reedSolomon [Fintype ι] [DecidableEq F] {pts : ι → F}
-    (hpts : Function.Injective pts) {k : ℕ} {Γ : Finset (ι → F)}
-    (hΓ : ∀ u ∈ Γ, u ∈ Cslib.Code.reedSolomon pts k)
-    {u v : ι → F} (hu : u ∈ Γ) (hv : v ∈ Γ) (huv : u ≠ v) :
-    Fintype.card ι - k + 1 ≤ hammingDist u v := by
-  rw [hammingDist_eq_hammingNorm, neg_add_eq_sub]
-  exact Cslib.Code.le_hammingNorm_of_mem_reedSolomon hpts
-    (Submodule.sub_mem _ (hΓ v hv) (hΓ u hu)) (sub_ne_zero.mpr huv.symm)
-
-private theorem eq_zero_of_mem_reedSolomon_zero {pts : ι → F}
-    {u : ι → F} (hu : u ∈ Cslib.Code.reedSolomon pts 0) : u = 0 := by
-  obtain ⟨p, hp, rfl⟩ := Cslib.Code.mem_reedSolomon.mp hu
-  have hp0 : p = 0 := Polynomial.degree_eq_bot.mp <| by
-    cases hd : p.degree with
-    | bot => rfl
-    | coe n =>
-      rw [hd] at hp
-      exact absurd (WithBot.coe_lt_coe.mp hp) (Nat.not_lt_zero n)
-  funext j
-  simp only [hp0, Polynomial.eval_zero, Pi.zero_apply]
-
 /-- Reed–Solomon `c`-frameproof criterion: any finite subcode `Γ` of `Cslib.Code.reedSolomon pts k`
 at distinct evaluation points `pts : ι → F` with `c * (k - 1) < |ι|` is `c`-frameproof. -/
 theorem isFrameproof_reedSolomon [Fintype ι] {pts : ι → F} (hpts : Function.Injective pts)
@@ -385,27 +364,12 @@ theorem isFrameproof_reedSolomon [Fintype ι] {pts : ι → F} (hpts : Function.
     (hbound : c * (k - 1) < Fintype.card ι) :
     IsFrameproof c Γ := by
   classical
-  by_cases hc : c = 0
-  · subst hc
-    intro C _ hCcard w _ hw
-    rw [Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hCcard)] at hw
-    have hempty := inFeasibleSet_empty_iff.mp hw
-    have hcard0 : Fintype.card ι = 0 := Fintype.card_eq_zero
-    omega
-  · by_cases hk : k = 0
-    · subst hk
-      intro C hCsub _ w hwΓ hw
-      have hne : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-      obtain ⟨u, huC, -⟩ := hw (Classical.arbitrary ι)
-      have hu0 := eq_zero_of_mem_reedSolomon_zero (hΓ u (hCsub huC))
-      have hw0 := eq_zero_of_mem_reedSolomon_zero (hΓ w hwΓ)
-      rwa [hw0, ← hu0]
-    · have hklt : k - 1 < Fintype.card ι :=
-        lt_of_le_of_lt (Nat.le_mul_of_pos_left (k - 1) (Nat.pos_of_ne_zero hc)) hbound
-      have hsub : Fintype.card ι - (Fintype.card ι - k + 1) = k - 1 := by omega
-      exact isFrameproof_of_hammingDist (d := Fintype.card ι - k + 1)
-        (fun _ hu _ hv huv => le_hammingDist_of_mem_reedSolomon hpts hΓ hu hv huv)
-        (by rwa [hsub])
+  have hdist : ∀ u ∈ Γ, ∀ v ∈ Γ, u ≠ v → Fintype.card ι - k + 1 ≤ hammingDist u v :=
+    fun u hu v hv huv => Nat.cast_le.mp
+      (Cslib.Code.le_minDist_iff.mp (Cslib.Code.le_minDist_reedSolomon hpts k)
+        u (hΓ u hu) v (hΓ v hv) huv)
+  exact isFrameproof_of_hammingDist hdist
+    (lt_of_le_of_lt (Nat.mul_le_mul_left c (by omega)) hbound)
 
 /-- Reed–Solomon `c`-traceability criterion: any finite subcode `Γ` of
 `Cslib.Code.reedSolomon pts k` at distinct evaluation points `pts : ι → F` with
@@ -415,24 +379,12 @@ theorem isTraceable_reedSolomon [Fintype ι] [DecidableEq F] {pts : ι → F}
     (hΓ : ∀ u ∈ Γ, u ∈ Cslib.Code.reedSolomon pts k)
     (hbound : c ^ 2 * (k - 1) < Fintype.card ι) :
     IsTraceable c Γ := by
-  by_cases hc : c = 0
-  · subst hc
-    intro C _ hCpos hCcard
-    omega
-  · by_cases hk : k = 0
-    · subst hk
-      intro C hCsub hCpos _ _ _ u huΓ _
-      obtain ⟨v, hvC⟩ := Finset.card_pos.mp hCpos
-      have hv0 := eq_zero_of_mem_reedSolomon_zero (hΓ v (hCsub hvC))
-      have hu0 := eq_zero_of_mem_reedSolomon_zero (hΓ u huΓ)
-      rwa [hu0, ← hv0]
-    · have hc2 : 0 < c ^ 2 := Nat.pow_pos (Nat.pos_of_ne_zero hc)
-      have hklt : k - 1 < Fintype.card ι :=
-        lt_of_le_of_lt (Nat.le_mul_of_pos_left (k - 1) hc2) hbound
-      have hsub : Fintype.card ι - (Fintype.card ι - k + 1) = k - 1 := by omega
-      exact isTraceable_of_hammingDist (d := Fintype.card ι - k + 1)
-        (fun _ hu _ hv huv => le_hammingDist_of_mem_reedSolomon hpts hΓ hu hv huv)
-        (by rwa [hsub])
+  have hdist : ∀ u ∈ Γ, ∀ v ∈ Γ, u ≠ v → Fintype.card ι - k + 1 ≤ hammingDist u v :=
+    fun u hu v hv huv => Nat.cast_le.mp
+      (Cslib.Code.le_minDist_iff.mp (Cslib.Code.le_minDist_reedSolomon hpts k)
+        u (hΓ u hu) v (hΓ v hv) huv)
+  exact isTraceable_of_hammingDist hdist
+    (lt_of_le_of_lt (Nat.mul_le_mul_left (c ^ 2) (by omega)) hbound)
 
 end ReedSolomon
 
