@@ -413,7 +413,7 @@ theorem eq_nil_of_forall_not_touches {H R : List (α × α)} {w : List α} {u : 
   · obtain ⟨⟨a, b⟩, hh, hhe⟩ :=
       List.mem_map.mp (hperm.symm.subset (a := undirected (c, d)) (by simp))
     have hfa := hnt a ((congrArg (Quot.lift (· ∈ w) fun a b hab => propext (hinv a b hab))
-      (Quot.eqvGen_sound (hconn _ hh))).to_iff.mpr hu) (c, d) List.mem_cons_self
+      (Quot.eqvGen_sound (hconn _ hh))).mpr hu) (c, d) List.mem_cons_self
     rw [undirected_mk, undirected_mk, Sym2.eq_iff] at hhe
     rcases hhe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [touches] at hfa
 

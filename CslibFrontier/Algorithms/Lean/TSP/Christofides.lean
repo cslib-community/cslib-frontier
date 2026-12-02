@@ -204,11 +204,9 @@ theorem cycleCost_shortcutTour_le {δ : Fin n → Fin n → ℕ} (hsymm : ∀ x 
   have hH : T.map WeightedEdge.endpoints ++ M ≠ [] := by
     cases T with
     | nil =>
-      have key {a b : Fin n}
-          (hab : Relation.EqvGen (fun x y => ∃ e ∈ ([] : List (WeightedEdge n ℕ)),
-            x = e.u ∧ y = e.v) a b) : a = b :=
-        Relation.eqvGen_le (fun _ _ ⟨_, h, _⟩ => nomatch h) _ _ hab
-      exact absurd (congrArg Fin.val (key (hT ⟨0, h⟩ ⟨1, hn⟩))) Nat.zero_ne_one
+      exact absurd (congrArg Fin.val <|
+        Relation.eqvGen_le (fun _ _ ⟨_, hm, _⟩ => nomatch hm) _ _ (hT ⟨0, h⟩ ⟨1, hn⟩))
+        Nat.zero_ne_one
     | cons _ _ => exact List.cons_ne_nil _ _
   rw [shortcutTour, dite_eq_left h]
   refine (cycleCost_dedup_le_of_isEulerCircuit htri hsymm hw hH).trans_eq ?_

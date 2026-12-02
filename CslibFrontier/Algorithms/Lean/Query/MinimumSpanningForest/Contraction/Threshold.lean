@@ -272,19 +272,11 @@ private theorem edgePartitionFrom_subperm_eq {n : ℕ} {F G : List (WeightedEdge
     (hsub : F.Subperm G) :
     edgePartitionFrom (edgePartition F) G = edgePartition G := by
   ext u v
-  rw [Bool.eq_iff_iff]
-  dsimp only [edgePartition]
-  rw [rel_edgePartitionFrom_iff_eqvGen, rel_edgePartitionFrom_iff_eqvGen]
-  constructor
-  · refine Relation.eqvGen_le (fun a b hab => ?_) _ _
-    rcases hab with hF | ⟨e, heG, rfl, rfl⟩
-    · exact (rel_edgePartitionFrom_iff_eqvGen (Partition.discrete n) G a b).mp
-        (edgePartition_mono_subperm hsub hF)
-    · exact .rel _ _ (.inr ⟨e, heG, rfl, rfl⟩)
-  · refine Relation.eqvGen_le (fun a b hab => ?_) _ _
-    rcases hab with h0 | ⟨e, heG, rfl, rfl⟩
-    · exact .rel _ _ (.inl ((rel_edgePartitionFrom_iff_eqvGen _ F a b).mpr (.rel _ _ (.inl h0))))
-    · exact .rel _ _ (.inr ⟨e, heG, rfl, rfl⟩)
+  rw [Bool.eq_iff_iff, rel_edgePartitionFrom_iff_eqvGen, rel_edgePartition_iff_eqvGen]
+  refine ⟨Relation.eqvGen_le (fun a b hab => ?_) _ _, fun h => h.mono fun _ _ => .inr⟩
+  rcases hab with hF | heG
+  · exact (rel_edgePartition_iff_eqvGen G a b).mp (edgePartition_mono_subperm hsub hF)
+  · exact .rel _ _ heG
 
 private theorem numComponents_edgePartition_subperm_ge {n : ℕ} {F G : List (WeightedEdge n ℕ)}
     (hsub : F.Subperm G) :
@@ -513,13 +505,9 @@ theorem edgePartition_filter_mono_subperm {n : ℕ} {F G : List (WeightedEdge n 
 private theorem rel_edgePartitionFrom_mono_init {n : ℕ} (p : Partition n)
     (L : List (WeightedEdge n ℕ)) {u v : Fin n} (h : (edgePartition L).rel u v = true) :
     (edgePartitionFrom p L).rel u v = true := by
-  rw [edgePartition, rel_edgePartitionFrom_iff_eqvGen] at h
+  rw [rel_edgePartition_iff_eqvGen] at h
   rw [rel_edgePartitionFrom_iff_eqvGen]
-  refine Relation.eqvGen_le (fun a b hab => ?_) _ _ h
-  rcases hab with h0 | ⟨e, he, rfl, rfl⟩
-  · rw [Partition.rel_discrete_eq_true.mp h0]
-    exact .refl _
-  · exact .rel _ _ (.inr ⟨e, he, rfl, rfl⟩)
+  exact h.mono fun _ _ => .inr
 
 private theorem edgePartitionFrom_filter_eq_of_weakSupport {n : ℕ}
     (A B : List (WeightedEdge n ℕ)) (hAB : ∀ f ∈ A, WeaklySupported B f) (t : ℕ) :
