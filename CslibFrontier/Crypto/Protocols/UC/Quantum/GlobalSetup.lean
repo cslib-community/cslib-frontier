@@ -1,0 +1,672 @@
+/-
+Copyright (c) 2026 Peter Rindal. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Peter Rindal
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+
+/-!
+# Quantum UC with a global setup
+
+The global-setup execution of `UC/GlobalSetup.lean`, with quantum machines (`QMachine`) in place of
+machines. A global setup `G : QGlobalSetup LG GSpec` is, at each security parameter, a closed
+functionality (`QFunctionality`: classical state, no register) whose port may lend wires: a call
+of `g` lends `LG κ g` wires of the caller, on which `G` acts during the call. The environment, the
+adversary (or simulator) and the protocol share the same live instance of `G`, each lending its own
+wires.
+
+The execution is built by the classical formula. `qgExecMachine` is `gExecMachine`: the adversary,
+lifted past the party port and the global port (`QMachine.gLiftAdversary`), composed with the
+corruption-routed protocol whose import of `G` is also exported (`QMachine.shareRight`), all
+composed with `G`. `qgexec` is `GlobalExec`: the environment's program run against that closed
+machine (`QMachine.run`). The environment calls `GSpec` directly; no adversary or simulator stands
+between them, so a simulator may query `G` but cannot program its answers to the environment.
+
+With classical participants and a classical setup, the quantum execution is `GlobalExec`
+(`qgexec_ofMachine`), and the quantum notion restricted to classical participants is exactly
+`GEmulatesWithin` (`QGEmulatesWithin.classical_iff`).
+
+## Main definitions
+
+* `QGlobalSetup`, `QGlobalProtocol`, `QGlobalExecAdversary`, `QGlobalEnvironment`, and their
+  budgets: participants sharing a global setup whose port may lend wires.
+* `IdealFunctionality.toQGlobalProtocol`: the ideal protocol, making no calls to `GSpec`.
+* `GlobalSetup.toQ`, `GlobalProtocol.toQ`, `GlobalExecAdversary.toQ`, `GlobalEnvironment.toQ`:
+  classical participants as quantum ones.
+* `qgExecMachine`, `qgexec`, `qgadvantage`.
+* `QGEmulatesWithin`, `QGRealizesWithin`: concrete quantum emulation and realization with a
+  shared global setup.
+
+## Main results
+
+* `QGEmulatesWithin.mono`, `QGEmulatesWithin.refl`, `QGEmulatesWithin.trans`.
+* `QMachine.shareRight_ofMachine`, `QMachine.gLiftAdversary_ofMachine`: on classical machines, the
+  combinators are the classical ones.
+* `qgexec_ofMachine`: with classical participants, the quantum execution is `GlobalExec`.
+* `qgexec_eq_bind`, `qgexec_of_init_pure`, `qgexec_of_init_map`: the execution unfolded to the
+  environment's program against the closed system, on the joint register.
+* `qgExecMachine_host_setup`, `qgExecMachine_host_party_of_notMem`,
+  `qgExecMachine_host_party_of_mem`, `qgExecMachine_host_adv`: one environment call at a time.
+* `qgadvantage_classical`, `QGEmulatesWithin.classical_iff`: for classical participants, the
+  quantum advantage and notion are the classical ones.
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC.Quantum
+
+open Cslib.Quantum
+open scoped NNReal
+
+/-! ### Participants -/
+
+section Participants
+
+variable (n : ℕ) (In Out NetQ NetR AdvQ AdvR : Type) {ιG : Type}
+
+/-- A global setup, as `GlobalSetup`: at each security parameter, a closed functionality exporting
+`GSpec`, whose call of `g` lends `LG κ g` wires of the caller. It keeps classical state only
+(`QFunctionality`), and does not depend on any session's corrupted set. -/
+abbrev QGlobalSetup (LG : ℕ → ιG → Type) (GSpec : ιG → Type) : Type 1 :=
+  (κ : ℕ) → QFunctionality (fun _ : Empty => Empty) OracleSpec.empty (LG κ) GSpec
+
+/-- An `n`-party protocol in the global-setup model, as `GlobalProtocol`: a quantum machine with
+register `O κ` whose activations may call `GSpec`, lending `LG κ` of their wires. -/
+abbrev QGlobalProtocol (LG : ℕ → ιG → Type) (GSpec : ιG → Type) (O : ℕ → Type)
+    (LP : ℕ → Fin n × In → Type) (LN : ℕ → NetQ → Type) : Type 1 :=
+  (κ : ℕ) → Finset (Fin n) →
+    QMachine (O κ) (LG κ) GSpec (Sum.elim (LP κ) (LN κ)) (protocolSpec n In Out NetQ NetR)
+
+/-- An adversary in the global-setup execution, as `GlobalExecAdversary`: a quantum machine with
+register `Reg κ` calling the routed network port and, directly, `GSpec`. -/
+structure QGlobalExecAdversary (LG : ℕ → ιG → Type) (GSpec : ιG → Type)
+    (LP : ℕ → Fin n × In → Type) (LN : ℕ → NetQ → Type) (LAdv : ℕ → AdvQ → Type) : Type 1 where
+  /-- The register at each security parameter. -/
+  Reg : ℕ → Type
+  /-- The positions of its wires. -/
+  [wires : ∀ κ, Wires (Reg κ)]
+  /-- The machine at each security parameter and set of corrupted parties. -/
+  machine : (κ : ℕ) → Finset (Fin n) →
+    QMachine (Reg κ) (Sum.elim (Sum.elim (LP κ) (LN κ)) (LG κ))
+      (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) ⊕ₒ GSpec) (LAdv κ) (netSpec AdvQ AdvR)
+
+/-- An environment in the global-setup execution, as `GlobalEnvironment`: besides the party port
+and the adversary, it calls `GSpec` directly, lending its own wires; no adversary or simulator
+intercepts these calls. It holds the initial state, as `QEnvironment`. -/
+structure QGlobalEnvironment (LG : ℕ → ιG → Type) (GSpec : ιG → Type)
+    (LP : ℕ → Fin n × In → Type) (LAdv : ℕ → AdvQ → Type) : Type 1 where
+  /-- The environment's wires at each security parameter. -/
+  Reg : ℕ → Type
+  /-- The positions of its wires. -/
+  [wires : ∀ κ, Wires (Reg κ)]
+  /-- The initial state of its wires, the quantum part of its input. -/
+  init : (κ : ℕ) → List Bool → DeviceState (Wires.card (Reg κ)) Unit Unit
+  /-- The program. -/
+  prog : (κ : ℕ) → List Bool →
+    ProbOracleComp (QPorts (Reg κ) (Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ))
+      (execSpec n In Out AdvQ AdvR ⊕ₒ GSpec)) Bool
+
+end Participants
+
+attribute [instance] QGlobalExecAdversary.wires QGlobalEnvironment.wires
+
+variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR NetQ₁ NetR₁ NetQ₂ NetR₂ NetQ₃ NetR₃ : Type}
+  {ιG : Type} {LG : ℕ → ιG → Type} {GSpec : ιG → Type} {O O₁ O₂ O₃ : ℕ → Type}
+  {LP : ℕ → Fin n × In → Type} {LN : ℕ → NetQ → Type} {LN₁ : ℕ → NetQ₁ → Type}
+  {LN₂ : ℕ → NetQ₂ → Type} {LN₃ : ℕ → NetQ₃ → Type} {LAdv : ℕ → AdvQ → Type}
+
+instance : CoeFun (QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv)
+    (fun A => (κ : ℕ) → Finset (Fin n) →
+      QMachine (A.Reg κ) (Sum.elim (Sum.elim (LP κ) (LN κ)) (LG κ))
+        (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) ⊕ₒ GSpec) (LAdv κ)
+        (netSpec AdvQ AdvR)) :=
+  ⟨QGlobalExecAdversary.machine⟩
+
+instance : CoeFun (QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv)
+    (fun Z => (κ : ℕ) → List Bool →
+      ProbOracleComp (QPorts (Z.Reg κ) (Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ))
+        (execSpec n In Out AdvQ AdvR ⊕ₒ GSpec)) Bool) :=
+  ⟨QGlobalEnvironment.prog⟩
+
+/-- The ideal protocol of a functionality in the global-setup model, as
+`IdealFunctionality.toGlobalProtocol`: it makes no calls to `GSpec` and ignores the wires the
+parties lend. -/
+@[expose] def IdealFunctionality.toQGlobalProtocol {BackQ BackR : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) :
+    QGlobalProtocol n In Out BackQ BackR LG GSpec (fun _ => Empty) LP (fun _ _ => Empty) :=
+  fun κ C => {
+    State := F.State
+    init := F.init κ C
+    handle
+      | .inl (i, x) => fun s => ProbOracleComp.sample ((F.onInput i x).run s)
+      | .inr q => fun s => ProbOracleComp.sample ((F.onBackdoor q).run s) }
+
+/-! ### Budgets -/
+
+section Budgets
+
+/-- Call budget of every protocol activation, as `GlobalProtocol.PolyBounded`. -/
+@[expose] def QGlobalProtocol.PolyBounded (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+    (p : Polynomial ℕ) : Prop :=
+  ∀ κ C, (π κ C).IsBounded (p.eval κ)
+
+/-- Call budget of every adversary activation, as `GlobalAdversary.PolyBounded`. An arbitrary
+unitary is one call, so this bounds calls, not time. -/
+@[expose] def QGlobalExecAdversary.PolyBounded
+    (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv)
+    (p : Polynomial ℕ) : Prop :=
+  ∀ κ C, (A κ C).IsBounded (p.eval κ)
+
+/-- Total call budget of the environment, as `GlobalEnvironment.PolyBounded`. An arbitrary unitary
+is one call, so this bounds calls, not time. -/
+@[expose] def QGlobalEnvironment.PolyBounded
+    (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (p : Polynomial ℕ) : Prop :=
+  ∀ κ z, (Z κ z).IsQueryBounded (p.eval κ)
+
+theorem QGlobalProtocol.PolyBounded.mono
+    {π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN} {p q : Polynomial ℕ}
+    (h : π.PolyBounded p) (hpq : ∀ κ, p.eval κ ≤ q.eval κ) : π.PolyBounded q :=
+  fun κ C => (h κ C).mono (hpq κ)
+
+theorem QGlobalExecAdversary.PolyBounded.mono
+    {A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv}
+    {p q : Polynomial ℕ} (h : A.PolyBounded p) (hpq : ∀ κ, p.eval κ ≤ q.eval κ) :
+    A.PolyBounded q :=
+  fun κ C => (h κ C).mono (hpq κ)
+
+theorem QGlobalEnvironment.PolyBounded.mono
+    {Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv} {p q : Polynomial ℕ}
+    (h : Z.PolyBounded p) (hpq : ∀ κ, p.eval κ ≤ q.eval κ) : Z.PolyBounded q :=
+  fun κ z => (h κ z).mono (hpq _)
+
+end Budgets
+
+/-! ### Classical participants -/
+
+section Classical
+
+/-- A classical global setup as a quantum one: it ignores the wires its callers lend. -/
+@[expose] def GlobalSetup.toQ (G : GlobalSetup GSpec) : QGlobalSetup LG GSpec :=
+  fun κ => QMachine.ofMachine _ _ (G κ)
+
+/-- A classical global-setup protocol as a quantum one: no register, it lends nothing to `G`, and
+its ports ignore the wires they are lent. -/
+@[expose] def GlobalProtocol.toQ (π : GlobalProtocol n In Out NetQ NetR GSpec) :
+    QGlobalProtocol n In Out NetQ NetR (fun _ _ => Empty) GSpec (fun _ => Empty) LP LN :=
+  fun κ C => QMachine.ofMachine _ _ (π κ C)
+
+/-- A classical global-setup adversary as a quantum one: no register, and it lends nothing. -/
+@[expose] def GlobalExecAdversary.toQ
+    (A : GlobalExecAdversary n In Out NetQ NetR AdvQ AdvR GSpec) :
+    QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR (fun _ _ => Empty) GSpec (fun _ _ => Empty)
+      (fun _ _ => Empty) LAdv where
+  Reg _ := Empty
+  machine κ C := QMachine.ofMachine _ _ (A κ C)
+
+/-- A classical global-setup environment as a quantum one: no wires, and it lends nothing. -/
+@[expose] noncomputable def GlobalEnvironment.toQ
+    (Z : GlobalEnvironment n In Out AdvQ AdvR GSpec) :
+    QGlobalEnvironment n In Out AdvQ AdvR (fun _ _ => Empty) GSpec (fun _ _ => Empty)
+      (fun _ _ => Empty) where
+  Reg _ := Empty
+  init _ _ := noWires
+  prog κ z := ProbOracleComp.simulate liftC (Z κ z)
+
+/-- The ideal protocol of a functionality, with nothing lent to `G`, is the classical one. -/
+theorem IdealFunctionality.toQGlobalProtocol_eq_toQ {BackQ BackR : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) :
+    IdealFunctionality.toQGlobalProtocol (LG := fun _ _ => Empty) (GSpec := GSpec) (LP := LP) F =
+      GlobalProtocol.toQ F.toGlobalProtocol := by
+  funext κ C
+  change QMachine.mk F.State (F.init κ C) _ = QMachine.mk F.State (F.init κ C) _
+  congr 1
+  funext q s
+  rcases q with ⟨i, x⟩ | q
+  · exact (ProbOracleComp.simulate_sample _ _).symm
+  · exact (ProbOracleComp.simulate_sample _ _).symm
+
+end Classical
+
+/-! ### The execution -/
+
+/-- The closed system the environment talks to, as `gExecMachine`: the adversary, lifted past the
+party port and the global port, in front of the corruption-routed protocol whose import of `G` is
+also exported, all in front of `G`. The registers are the adversary's and the protocol's. -/
+@[expose] def qgExecMachine (G : QGlobalSetup LG GSpec)
+    (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+    (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv) (κ : ℕ)
+    (C : Finset (Fin n)) :
+    QMachine ((A.Reg κ ⊕ O κ) ⊕ Empty) (fun _ : Empty => Empty) OracleSpec.empty
+      (Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ)) (execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) :=
+  (((A κ C).gLiftAdversary (LP := LP κ) (In := In) (Out := Out)).comp
+    ((π κ C).routeCorrupt C).shareRight).comp (G κ)
+
+/-- The quantum global-setup UC execution experiment, as `GlobalExec`: the law of the
+environment's output bit when it interacts with protocol `π`, adversary `A` and the shared global
+setup `G`, with corrupted parties `C`, security parameter `κ` and input `z`. The environment's
+wires start in `Z.init κ z`, and the registers of `A` and `π` in `|0⟩`. -/
+@[expose] noncomputable def qgexec [∀ κ, Wires (O κ)] (G : QGlobalSetup LG GSpec)
+    (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+    (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv)
+    (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ)
+    (z : List Bool) : PMF Bool :=
+  (qgExecMachine G π A κ C).run (Z κ z) (Z.init κ z)
+
+/-! ### Stepping the execution
+
+As for `qexec`, these lemmas step the closed system placed below an environment with wires `WZ`,
+one environment call lending `e` at a time. The closed system is a composition of a composition:
+the adversary and the protocol, in front of the setup. So an activation runs against the setup
+placed below the composition's register (`QMachine.below _ _ (resolve e)`), and the adversary's
+activation, inside it, against the protocol placed below the adversary (`QMachine.below _ _ refl`).
+The joint register is `WZ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)`: the environment's, the adversary's and the
+protocol's wires (the setup has none). -/
+
+section Steps
+
+variable (G : QGlobalSetup LG GSpec) (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+  (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv) (κ : ℕ)
+  (C : Finset (Fin n)) {WZ : Type}
+
+/-- The initial state of the closed system: the setup's, the protocol's, then the adversary's. -/
+theorem qgExecMachine_init :
+    (qgExecMachine G π A κ C).init = do
+      let sG ← (G κ).init
+      let sP ← (π κ C).init
+      let sA ← (A κ C).init
+      return ((sA, sP), sG) := by
+  change ((G κ).init >>= fun sG => ((π κ C).init >>= fun sP => (A κ C).init >>= fun sA =>
+    pure (sA, sP)) >>= fun sAP => pure (sAP, sG)) = _
+  simp only [bind_assoc, pure_bind]
+  rfl
+
+/-- **A direct call of the setup**: the setup answers on the wires the environment lends,
+`innerWires (resolve e) inr`; the adversary and the protocol are not activated. -/
+theorem qgExecMachine_host_setup (g : ιG)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inr g) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inr g, e⟩)).run s =
+      (fun p => (p.1, (s.1, p.2))) <$> ProbOracleComp.simulate
+        (wireMap (innerWires (OA := A.Reg κ ⊕ O κ) (OP := Empty) (L' := LG κ g) (resolve e)
+          Function.Embedding.inr))
+        (((G κ).handle g).run s.2) := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr]
+  erw [show ((((A κ C).gLiftAdversary (LP := LP κ) (In := In) (Out := Out)).comp
+      ((π κ C).routeCorrupt C).shareRight).handle (.inr g)).run s.1 =
+      (fun a => (a, s.1)) <$> ProbOracleComp.query
+        (spec := QPorts ((A.Reg κ ⊕ O κ) ⊕ Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inr g))
+          (LG κ) GSpec)
+        (.inr ⟨g, Function.Embedding.inr⟩) from rfl]
+  erw [Machine.runFrom_map, Machine.runFrom_query, QMachine.below_handle_inr, Functor.map_map]
+  rfl
+
+/-- **An honest party's activation**: the protocol answers on its own wires and the wires the
+environment lends, its calls of the setup answered by the setup placed below
+(`QMachine.below`); the adversary's state is unchanged. In the setup's view, the protocol's wires
+are `innerWires refl inr`. -/
+theorem qgExecMachine_host_party_of_notMem {i : Fin n} (hi : i ∉ C) (x : In)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inl (i, x))) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inl (.inl (i, x)), e⟩)).run s =
+      (fun y => (y.1.1, ((s.1.1, y.1.2), y.2))) <$>
+        ((G κ).below (A.Reg κ ⊕ O κ) (resolve e)).runFrom (ProbOracleComp.simulate
+          (wireMap (innerWires (OA := A.Reg κ) (OP := O κ)
+            (L' := Sum.elim (LP κ) (LN κ) (.inl (i, x)))
+            (Function.Embedding.refl ((A.Reg κ ⊕ O κ) ⊕
+              Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inl (i, x)))))
+            Function.Embedding.inr))
+          (((π κ C).handle (.inl (i, x))).run s.1.2)) s.2 := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr, QMachine.comp_handle_run_below,
+    QMachine.gLiftAdversary_handle_party, Machine.runFrom_map, Machine.runFrom_map,
+    Machine.runFrom_query, QMachine.below_handle_inr, QMachine.shareRight_handle_inl,
+    QMachine.routeCorrupt_handle_inl_of_notMem C _ hi, Machine.runFrom_map]
+  simp only [Functor.map_map]
+  rfl
+
+/-- **A corrupted party's activation** is refused, and nothing changes. -/
+theorem qgExecMachine_host_party_of_mem {i : Fin n} (hi : i ∈ C) (x : In)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inl (i, x))) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inl (.inl (i, x)), e⟩)).run s =
+      pure (none, s) := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr, QMachine.comp_handle_run_below,
+    QMachine.gLiftAdversary_handle_party, Machine.runFrom_map, Machine.runFrom_map,
+    Machine.runFrom_query, QMachine.below_handle_inr, QMachine.shareRight_handle_inl,
+    QMachine.routeCorrupt_handle_inl_of_mem C _ hi]
+  rfl
+
+/-- **An adversary activation**: the adversary's activation, its imports lifted past the party port
+and the setup's port (`QMachine.gLiftAdversary`), runs against the corruption-routed protocol below
+it, and that activation, with its calls of the setup, against the setup below it. The adversary's
+device calls act on `compWires.trans (outerWires e)`. -/
+theorem qgExecMachine_host_adv (a : AdvQ)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inr a)) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inl (.inr a), e⟩)).run s =
+      Equiv.prodAssoc _ _ _ <$> ((G κ).below (A.Reg κ ⊕ O κ) (resolve e)).runFrom
+        (Equiv.prodAssoc _ _ _ <$> Machine.runFrom
+          (((π κ C).routeCorrupt C).shareRight.below (A.Reg κ) (Function.Embedding.refl
+            ((A.Reg κ ⊕ O κ) ⊕ Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inr a)))))
+          ((((A κ C).gLiftAdversary (LP := LP κ) (In := In) (Out := Out)).handle
+            (.inl (.inr a))).run s.1.1) s.1.2) s.2 := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr, QMachine.comp_handle_run_below]
+
+end Steps
+
+/-! ### Unfolding the execution -/
+
+section Unfold
+
+variable [∀ κ, Wires (O κ)] (G : QGlobalSetup LG GSpec)
+  (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+  (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv) (C : Finset (Fin n))
+  (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ) (z : List Bool)
+
+/-- **The execution, unfolded**, as `qexec_eq_bind`: the joint register is
+`Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)`. -/
+theorem qgexec_eq_bind :
+    qgexec G π A C Z κ z = (qgExecMachine G π A κ C).init.eval.bind fun s =>
+      (ProbOracleComp.runWith (closedHandler (Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)))
+        (Prod.fst <$> ((qgExecMachine G π A κ C).host (Z.Reg κ)).runFrom (Z κ z) s)
+        (zeroExtend (Z.init κ z) (Wires.card ((A.Reg κ ⊕ O κ) ⊕ Empty)))).map Prod.fst :=
+  QMachine.run_eq_bind _ _ _
+
+/-- `qgexec_eq_bind` when the closed system's initial state is fixed. -/
+theorem qgexec_of_init_pure (s₀ : (qgExecMachine G π A κ C).State)
+    (h : (qgExecMachine G π A κ C).init = pure s₀) :
+    qgexec G π A C Z κ z =
+      (ProbOracleComp.runWith (closedHandler (Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)))
+        (Prod.fst <$> ((qgExecMachine G π A κ C).host (Z.Reg κ)).runFrom (Z κ z) s₀)
+        (zeroExtend (Z.init κ z) (Wires.card ((A.Reg κ ⊕ O κ) ⊕ Empty)))).map Prod.fst :=
+  QMachine.run_of_init_pure _ _ _ _ h
+
+/-- `qgexec_eq_bind` when the closed system's initial state is a function of a sample. -/
+theorem qgexec_of_init_map {β : Type} (X : ProbComp β)
+    (g : β → (qgExecMachine G π A κ C).State)
+    (h : (qgExecMachine G π A κ C).init = g <$> X) :
+    qgexec G π A C Z κ z = X.eval.bind fun x =>
+      (ProbOracleComp.runWith (closedHandler (Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)))
+        (Prod.fst <$> ((qgExecMachine G π A κ C).host (Z.Reg κ)).runFrom (Z κ z) (g x))
+        (zeroExtend (Z.init κ z) (Wires.card ((A.Reg κ ⊕ O κ) ⊕ Empty)))).map Prod.fst :=
+  QMachine.run_of_init_map (qgExecMachine G π A κ C) (Z κ z) (Z.init κ z) X g h
+
+end Unfold
+
+/-! ### The advantage -/
+
+section Advantage
+
+variable [∀ κ, Wires (O κ)] [∀ κ, Wires (O₁ κ)] [∀ κ, Wires (O₂ κ)] [∀ κ, Wires (O₃ κ)]
+
+/-- The distinguishing advantage of `Z` between `(π, A, G)` and `(φ, S, G)`, as `gAdvantage`. -/
+@[expose] noncomputable def qgadvantage (G : QGlobalSetup LG GSpec)
+    (π : QGlobalProtocol n In Out NetQ₁ NetR₁ LG GSpec O₁ LP LN₁)
+    (φ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂)
+    (A : QGlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR LG GSpec LP LN₁ LAdv)
+    (S : QGlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR LG GSpec LP LN₂ LAdv)
+    (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ)
+    (z : List Bool) : ℝ≥0 :=
+  Game.advantage (qgexec G π A C Z κ z) (qgexec G φ S C Z κ z)
+
+/-- An execution cannot be distinguished from itself. -/
+@[simp] theorem qgadvantage_self (G : QGlobalSetup LG GSpec)
+    (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+    (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv)
+    (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ)
+    (z : List Bool) :
+    qgadvantage G π π A A C Z κ z = 0 :=
+  Game.advantage_self _
+
+/-- The advantage is symmetric. -/
+theorem qgadvantage_comm (G : QGlobalSetup LG GSpec)
+    (π : QGlobalProtocol n In Out NetQ₁ NetR₁ LG GSpec O₁ LP LN₁)
+    (φ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂)
+    (A : QGlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR LG GSpec LP LN₁ LAdv)
+    (S : QGlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR LG GSpec LP LN₂ LAdv)
+    (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ)
+    (z : List Bool) :
+    qgadvantage G π φ A S C Z κ z = qgadvantage G φ π S A C Z κ z :=
+  Game.advantage_comm _ _
+
+/-- The triangle inequality through an intermediate protocol and adversary. -/
+theorem qgadvantage_triangle (G : QGlobalSetup LG GSpec)
+    (π₁ : QGlobalProtocol n In Out NetQ₁ NetR₁ LG GSpec O₁ LP LN₁)
+    (π₂ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂)
+    (π₃ : QGlobalProtocol n In Out NetQ₃ NetR₃ LG GSpec O₃ LP LN₃)
+    (A₁ : QGlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR LG GSpec LP LN₁ LAdv)
+    (A₂ : QGlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR LG GSpec LP LN₂ LAdv)
+    (A₃ : QGlobalExecAdversary n In Out NetQ₃ NetR₃ AdvQ AdvR LG GSpec LP LN₃ LAdv)
+    (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ)
+    (z : List Bool) :
+    qgadvantage G π₁ π₃ A₁ A₃ C Z κ z ≤
+      qgadvantage G π₁ π₂ A₁ A₂ C Z κ z + qgadvantage G π₂ π₃ A₂ A₃ C Z κ z :=
+  Game.advantage_triangle _ _ _
+
+end Advantage
+
+/-! ### Emulation -/
+
+section Emulation
+
+variable [∀ κ, Wires (O κ)] [∀ κ, Wires (O₁ κ)] [∀ κ, Wires (O₂ κ)] [∀ κ, Wires (O₃ κ)]
+
+/-- Concrete quantum UC emulation with a shared global setup `G`: every quantum adversary `A`
+with per-activation budget `pA` has a quantum simulator `S` with budget `pS ≤ g (κ + pA κ)`, which
+calls `GSpec` directly but cannot intercept the environment's or the honest parties' calls to `G`,
+such that every quantum environment with budget `pZ`, whatever the corrupted parties, its input and
+the initial state of its wires, distinguishes `(π, A, G)` from `(φ, S, G)` with advantage at most
+`ε pA pZ κ`. The quantifiers are those of `GEmulatesWithin`.
+
+*Source.* None: there is no source for this definition in `references.bib`. It is the quantum
+counterpart of `GEmulatesWithin` (the global-setup UC emulation of [CanettiDPW2007], adapted as
+described there), with the differences of `QEmulatesWithin`, and one more: the port of `G` may
+lend wires of its caller, so the environment, the adversary and the protocol may query the same
+`G` in superposition.
+
+*Status.* This notion is novel to this library. For a classical setup and classical participants
+it reduces to `GEmulatesWithin` (`QGEmulatesWithin.classical_iff`, from the exact agreement of the
+executions `qgexec_ofMachine`). It is reflexive and transitive (`QGEmulatesWithin.refl`,
+`QGEmulatesWithin.trans`). Quantum composition is not established here. -/
+@[expose] def QGEmulatesWithin (G : QGlobalSetup LG GSpec)
+    (π : QGlobalProtocol n In Out NetQ₁ NetR₁ LG GSpec O₁ LP LN₁)
+    (φ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂) (g : Polynomial ℕ)
+    (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
+  ∀ (AdvQ AdvR : Type) (LAdv : ℕ → AdvQ → Type)
+    (A : QGlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR LG GSpec LP LN₁ LAdv)
+    (pA : Polynomial ℕ), A.PolyBounded pA →
+    ∃ (S : QGlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR LG GSpec LP LN₂ LAdv)
+      (pS : Polynomial ℕ), S.PolyBounded pS ∧ SimPolyBound g pA pS ∧
+        ∀ (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv)
+          (pZ : Polynomial ℕ), Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool),
+            qgadvantage G π φ A S C Z κ z ≤ ε pA pZ κ
+
+/-- Concrete quantum UC realization of an ideal functionality `F` with a shared global setup `G`:
+`π` emulates the ideal protocol of `F`, which makes no calls to `G`.
+
+*Source.* None: there is no source for this definition in `references.bib`. It is the quantum
+counterpart of `GRealizesWithin`, with `QGEmulatesWithin` in place of `GEmulatesWithin`.
+
+*Status.* This notion is novel to this library. For a classical setup and classical participants
+it reduces to `GRealizesWithin`, by `IdealFunctionality.toQGlobalProtocol_eq_toQ` and
+`QGEmulatesWithin.classical_iff`. -/
+abbrev QGRealizesWithin {BackQ BackR : Type} (G : QGlobalSetup LG GSpec)
+    (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+    (F : IdealFunctionality n In Out BackQ BackR) (g : Polynomial ℕ)
+    (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
+  QGEmulatesWithin G π (IdealFunctionality.toQGlobalProtocol F) g ε
+
+namespace QGEmulatesWithin
+
+/-- A larger error bound is still an error bound. -/
+theorem mono {G : QGlobalSetup LG GSpec}
+    {π : QGlobalProtocol n In Out NetQ₁ NetR₁ LG GSpec O₁ LP LN₁}
+    {φ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂} {g : Polynomial ℕ}
+    {ε ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (h : QGEmulatesWithin G π φ g ε) (hε : ∀ pA pZ κ, ε pA pZ κ ≤ ε' pA pZ κ) :
+    QGEmulatesWithin G π φ g ε' := by
+  intro AdvQ AdvR LAdv A pA hA
+  obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR LAdv A pA hA
+  exact ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z => (hadv C Z pZ hZ κ z).trans (hε pA pZ κ)⟩
+
+/-- Every protocol emulates itself with zero error: the adversary is its own simulator. -/
+theorem refl (G : QGlobalSetup LG GSpec) (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN) :
+    QGEmulatesWithin G π π Polynomial.X (fun _ _ _ => 0) :=
+  fun _ _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z =>
+    le_of_eq (qgadvantage_self G π A C Z κ z)⟩
+
+/-- Transitivity, as `GEmulatesWithin.trans`: the simulator for `π₂`'s simulator is a simulator
+for the original adversary, and the errors add, the second at the intermediate simulator's budget
+bound. -/
+theorem trans {G : QGlobalSetup LG GSpec}
+    {π₁ : QGlobalProtocol n In Out NetQ₁ NetR₁ LG GSpec O₁ LP LN₁}
+    {π₂ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂}
+    {π₃ : QGlobalProtocol n In Out NetQ₃ NetR₃ LG GSpec O₃ LP LN₃}
+    {g₁₂ g₂₃ : Polynomial ℕ} {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (h₁₂ : QGEmulatesWithin G π₁ π₂ g₁₂ ε₁₂) (h₂₃ : QGEmulatesWithin G π₂ π₃ g₂₃ ε₂₃)
+    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    QGEmulatesWithin G π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
+      (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
+  intro AdvQ AdvR LAdv A pA hA
+  obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR LAdv A pA hA
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR LAdv S₂ pS₂ hS₂
+  refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
+  calc qgadvantage G π₁ π₃ A S₃ C Z κ z
+      ≤ qgadvantage G π₁ π₂ A S₂ C Z κ z + qgadvantage G π₂ π₃ S₂ S₃ C Z κ z :=
+        qgadvantage_triangle G π₁ π₂ π₃ A S₂ S₃ C Z κ z
+    _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ :=
+        add_le_add (hadv₁₂ C Z pZ hZ κ z)
+          ((hadv₂₃ C Z pZ hZ κ z).trans (hmono _ _ pZ κ hS₂g.le_eval_comp))
+
+end QGEmulatesWithin
+
+end Emulation
+
+/-! ### Classical machines -/
+
+/-- `liftNetWithG` of `UC/GlobalSetup.lean` is the substitution sending network calls to the
+protocol's network port and global calls to `GSpec`. -/
+theorem liftNetWithG_eq_simulate {β : Type} (p : ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) β) :
+    UC.liftNetWithG (n := n) (In := In) (Out := Out) p =
+      ProbOracleComp.simulate (fun
+        | .inl q => ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)
+            (Sum.inl (Sum.inr q))
+        | .inr g => ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)
+            (Sum.inr g)) p := by
+  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  refine congrArg (fun h => OracleComp.interpret h p) (funext fun q => ?_)
+  rcases q with k | q | g
+  · exact (ProbOracleComp.sample_unifFin k).symm
+  · rfl
+  · rfl
+
+namespace QMachine
+
+/-- `QMachine.shareRight` of a classical machine is the classical `shareRight`. -/
+theorem shareRight_ofMachine {ιI ιE : Type} {LI : ιI → Type} {I : ιI → Type} {LE : ιE → Type}
+    {E : ιE → Type} [∀ i, IsEmpty (LI i)] (M : Machine I E) :
+    (ofMachine LI LE M).shareRight = ofMachine LI (Sum.elim LE LI) (UC.shareRight M) := by
+  change QMachine.mk M.State M.init _ = QMachine.mk M.State M.init _
+  congr 1
+  funext q s
+  rcases q with e | i
+  · rfl
+  · exact (bind_query_eq_liftC _ _ _).trans rfl
+
+/-- `QMachine.gLiftAdversary` of a classical machine is the classical `gLiftAdversary`. -/
+theorem gLiftAdversary_ofMachine {ιG : Type} {LG : ιG → Type} {GSpec : ιG → Type}
+    {LP : Fin n × In → Type} {LN : NetQ → Type} {LAdv : AdvQ → Type} [∀ p, IsEmpty (LP p)]
+    [∀ q, IsEmpty (LN q)] [∀ g, IsEmpty (LG g)]
+    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) :
+    (ofMachine (Sum.elim LN LG) LAdv A).gLiftAdversary (LP := LP) (In := In) (Out := Out) =
+      ofMachine (Sum.elim (Sum.elim LP LN) LG) (Sum.elim (Sum.elim LP LAdv) LG)
+        (UC.gLiftAdversary (n := n) (In := In) (Out := Out) A) := by
+  change QMachine.mk A.State A.init _ = QMachine.mk A.State A.init _
+  congr 1
+  funext q s
+  rcases q with (p | q) | g
+  · exact (bind_query_eq_liftC _ _ _).trans rfl
+  · refine (ProbOracleComp.simulate_simulate _ _ _).trans ?_
+    change _ = ProbOracleComp.simulate liftC (UC.liftNetWithG ((A.handle q).run s))
+    rw [liftNetWithG_eq_simulate, ProbOracleComp.simulate_simulate]
+    refine congrArg (fun h => ProbOracleComp.simulate h _) (funext fun i => ?_)
+    rcases i with nq | g
+    · exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+    · exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+  · exact (bind_query_eq_liftC _ _ _).trans rfl
+
+end QMachine
+
+/-- **Classical agreement**: with a classical setup, protocol, adversary and environment, the
+quantum global-setup execution is the classical one, `GlobalExec`. -/
+theorem qgexec_ofMachine (G : GlobalSetup GSpec) (π : GlobalProtocol n In Out NetQ NetR GSpec)
+    (A : GlobalExecAdversary n In Out NetQ NetR AdvQ AdvR GSpec) (C : Finset (Fin n))
+    (Z : GlobalEnvironment n In Out AdvQ AdvR GSpec) (κ : ℕ) (z : List Bool) :
+    qgexec (GlobalSetup.toQ G)
+        (GlobalProtocol.toQ (LP := fun _ _ => Empty) (LN := fun _ _ => Empty) π)
+        (GlobalExecAdversary.toQ (LAdv := fun _ _ => Empty) A) C (GlobalEnvironment.toQ Z) κ z =
+      (GlobalExec G π A C Z κ z).eval := by
+  simp only [qgexec, qgExecMachine, QMachine.run, GlobalSetup.toQ, GlobalProtocol.toQ,
+    GlobalExecAdversary.toQ, GlobalEnvironment.toQ]
+  rw [QMachine.routeCorrupt_ofMachine, QMachine.shareRight_ofMachine,
+    QMachine.gLiftAdversary_ofMachine, QMachine.host_comp_link, Machine.link_comp,
+    QMachine.host_comp_link, Machine.link_comp, QMachine.ofMachine_host_link,
+    QMachine.ofMachine_host_link, simulate_wireMap_liftC, QMachine.ofMachine_host_link,
+    ProbOracleComp.simulate_simulate, simulate_closed]
+  refine (congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_sample _ _ _)).trans ?_
+  rw [PMF.map_comp, GlobalExec, gExecMachine, Machine.run, Machine.link_comp, Machine.link_comp]
+  exact PMF.map_id _
+
+/-- For a classical setup and classical participants the quantum advantage is the classical one. -/
+theorem qgadvantage_classical (G : GlobalSetup GSpec)
+    (π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec) (φ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec)
+    (A : GlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR GSpec)
+    (S : GlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR GSpec) (C : Finset (Fin n))
+    (Z : GlobalEnvironment n In Out AdvQ AdvR GSpec) (κ : ℕ) (z : List Bool) :
+    qgadvantage (GlobalSetup.toQ G)
+        (GlobalProtocol.toQ (LP := fun _ _ => Empty) (LN := fun _ _ => Empty) π)
+        (GlobalProtocol.toQ (LN := fun _ _ => Empty) φ)
+        (GlobalExecAdversary.toQ (LAdv := fun _ _ => Empty) A) (GlobalExecAdversary.toQ S) C
+        (GlobalEnvironment.toQ Z) κ z =
+      gAdvantage G π φ A S C Z κ z := by
+  unfold qgadvantage gAdvantage
+  rw [qgexec_ofMachine, qgexec_ofMachine]
+
+/-- **The classical reduction** at the level of the notion: restricted to a classical setup and
+classical participants, the quantum notion is exactly `GEmulatesWithin`. As for
+`QEmulatesWithin.classical_iff`, the unrestricted implication fails in general: for a classical
+adversary `QGEmulatesWithin` may provide a quantum simulator. -/
+theorem QGEmulatesWithin.classical_iff (G : GlobalSetup GSpec)
+    (π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec) (φ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec)
+    (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) :
+    (∀ (AdvQ AdvR : Type) (A : GlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR GSpec)
+      (pA : Polynomial ℕ), A.PolyBounded pA →
+      ∃ (S : GlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR GSpec) (pS : Polynomial ℕ),
+        S.PolyBounded pS ∧ SimPolyBound g pA pS ∧
+        ∀ (C : Finset (Fin n)) (Z : GlobalEnvironment n In Out AdvQ AdvR GSpec)
+          (pZ : Polynomial ℕ), Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool),
+            qgadvantage (GlobalSetup.toQ G)
+              (GlobalProtocol.toQ (LP := fun _ _ => Empty) (LN := fun _ _ => Empty) π)
+              (GlobalProtocol.toQ (LN := fun _ _ => Empty) φ)
+              (GlobalExecAdversary.toQ (LAdv := fun _ _ => Empty) A)
+              (GlobalExecAdversary.toQ S) C (GlobalEnvironment.toQ Z) κ z ≤ ε pA pZ κ) ↔
+      GEmulatesWithin G π φ g ε := by
+  constructor
+  · intro h AdvQ AdvR A pA hA
+    obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
+    exact ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z =>
+      (qgadvantage_classical G π φ A S C Z κ z).symm.trans_le (hadv C Z pZ hZ κ z)⟩
+  · intro h AdvQ AdvR A pA hA
+    obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
+    exact ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z =>
+      (qgadvantage_classical G π φ A S C Z κ z).trans_le (hadv C Z pZ hZ κ z)⟩
+
+end Cslib.Crypto.Protocols.UC.Quantum
