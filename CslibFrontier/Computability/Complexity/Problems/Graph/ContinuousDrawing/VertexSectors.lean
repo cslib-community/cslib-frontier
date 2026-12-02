@@ -47,6 +47,23 @@ theorem eq_contact_of_mem_sphere_of_direction_eq (cuts : D.DiskCuts) (d : G.Dart
   rw [dist_eq_norm, dist_eq_norm] at hd
   exact sub_left_inj.mp (Complex.ext_norm_arg hd (Complex.arg_coe_angle_eq_iff.mp hθ))
 
+/-- An original complement point on a cut circle misses every incident ray. -/
+theorem direction_ne_of_mem_sphere_of_notMem_support (cuts : D.DiskCuts) {v : ℕ} {z : ℂ}
+    (hz : z ∈ Metric.sphere (D.vertex v) (cuts.radius v)) (hfree : z ∉ D.support)
+    (d : G.Dart) (hd : d.vertex = v) : ((z - D.vertex v).arg : Real.Angle) ≠ cuts.direction d := by
+  have hcontact (d : G.Dart) : cuts.contact d ∈ D.support := by
+    obtain ⟨e, side⟩ := d
+    apply cuts.trimmed_subset_support e
+    rw [← cuts.range_trimmedPath]
+    cases side
+    · exact ⟨0, (cuts.trimmedPath e).source⟩
+    · exact ⟨1, (cuts.trimmedPath e).target⟩
+  intro he
+  have hs : z ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) :=
+    by simpa only [hd] using hz
+  exact hfree ((cuts.eq_contact_of_mem_sphere_of_direction_eq d hs
+    (by simpa only [hd] using he)).symm ▸ hcontact d)
+
 /-- Distinct darts at a vertex of an embedding have distinct disk-contact directions. -/
 theorem directions_injective (cuts : D.DiskCuts) (hD : D.IsEmbedding) {a b : G.Dart}
     (hv : a.vertex = b.vertex) (hθ : cuts.direction a = cuts.direction b) : a = b := by
@@ -62,6 +79,17 @@ At a leaf the sector consists of every direction other than the outgoing ray. -/
     (θ : Real.Angle) : Prop :=
   if r.rotate d = d then θ ≠ cuts.direction d
   else sbtw (cuts.direction (r.rotate d)) θ (cuts.direction d)
+
+/-- A path from the vertex of a dart enters a component of the complement through the
+dart's sector at its last contact with the vertex circle. -/
+@[expose] def AccessesFace (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
+    (face : Set ℂ) : Prop :=
+  ∃ (x : ℂ) (p : Path (D.vertex d.vertex) x),
+    (∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) ∧
+    (∃ t : unitInterval, p t ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) ∧
+      (∀ u : unitInterval, t < u → cuts.radius d.vertex < dist (p u) (D.vertex d.vertex)) ∧
+      cuts.InVertexSector r d ((p t - D.vertex d.vertex).arg : Real.Angle)) ∧
+    face = connectedComponentIn D.supportᶜ x
 
 /-- Every direction away from the incident rays belongs to exactly one
 open sector at a vertex with an outgoing dart. -/

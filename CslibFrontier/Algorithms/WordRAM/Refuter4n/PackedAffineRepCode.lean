@@ -56,10 +56,8 @@ refuter.
 Supporting lemmas, not results: `map_childCode_pGetChildren` (the coded children are the hits of
 `childTest` below `N + E`), `childCode_lt` and `childOfCode_childCode` (child codes are below
 `N + E` and decode back to the child; the later step programs use them) and `pEvaluateAux_eq_N`
-(the constant assignment as the unit assignment of `N`), and `childrenCode_frame` (the frame of
-`exec_childrenCode` against a list of changed registers that contains the ones the search
-changes). The
-scratch window of the oracle starts at `top`, the first address past the image (`Layout.top`), so
+(the constant assignment as the unit assignment of `N`). The scratch window of the oracle starts at
+`top`, the first address past the image (`Layout.top`), so
 `Stored.of_eq_below` of `PackedCode` keeps the image while it is written.
 -/
 
@@ -264,6 +262,9 @@ private theorem exec_childTestCode {w b N E n p : ℕ} {P : PackedState} (x z : 
         (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)
     exact ⟨z', (ExecWithin.branch_neg hc e).mono (by omega), m, t, k⟩
 
+/-- Register exceptions in the frame for `exec_childrenCode`. -/
+abbrev childrenChanged : List (Fin 32) := [Reg.argA, Reg.argC, Reg.argD, Reg.passBase, Reg.passLen]
+
 /-- **The children search on the memory image.** With the base address `b`, the name bound `N`, the
 number `E` of equation words and a name `p < N` in `Reg.base`, `Reg.argN`, `Reg.numE` and
 `Reg.argB`, for the image of `P` at `b` with `N` gate rows, a word-sized gate mask and `E`
@@ -282,8 +283,7 @@ theorem exec_childrenCode {w b N E n p : ℕ} {P : PackedState} (x : Data 32)
       y.regs Reg.argC = (((pGetChildren N E p P).map (childCode N)).head?).getD (N + E) ∧
       y.regs Reg.wT =
         (((pGetChildren N E p P).map (childCode N)).tail.head?).getD (N + E) ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.argC → i ≠ Reg.argD →
-        i ≠ Reg.passBase → i ≠ Reg.passLen → y.regs i = x.regs i := by
+      Set.EqOn y.regs x.regs (keptRegs childrenChanged) := by
   have hg : x.mem (b + 2) = P.gates := hI.gates
   obtain ⟨y₀, e₀, m₀, a₀, p₀, d₀, l₀, r₀⟩ : ∃ y, ExecWithin w (ram[ cA ← #2;
       cA ← Reg.base + cA; Reg.argA ← *cA; cA ← #5; Reg.passBase ← Reg.base + cA;
@@ -367,21 +367,13 @@ theorem exec_childrenCode {w b N E n p : ℕ} {P : PackedState} (x : Data 32)
   have hfirst : F = (((pGetChildren N E p P).map (childCode N)).head?).getD (N + E) := by
     rw [map_childCode_pGetChildren, List.head?_filter]
   refine ⟨y₃, (e₀.seq (e₁.seq (e₂.seq e₃))).mono (by omega), by rw [m₃, m₂, m₁, m₀], ?_, ?_,
-    fun i hi h₁ h₂ h₃ h₄ h₅ => ?_⟩
+    fun {i} hm => ?_⟩
   · rw [r₃ _ (by decide), c₂, hfirst]
   · rw [F₃, ← List.head?_filter, hF, head?_filter_ne_head, map_childCode_pGetChildren]
-  · rw [r₃ i hi, r₂ i h₂, r₁ i hi, r₀ i hi h₁ h₃ h₄ h₅]
-
-/-- The register frame of `exec_childrenCode` against a list `C` of changed registers that
-contains the five registers the search may change: every register from `14` on outside `C` is
-kept. -/
-theorem childrenCode_frame {x y : Data 32} {C : List (Fin 32)}
-    (hC : ∀ j ∈ [Reg.argA, Reg.argC, Reg.argD, Reg.passBase, Reg.passLen], j ∈ C)
-    (h : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.argC → i ≠ Reg.argD →
-      i ≠ Reg.passBase → i ≠ Reg.passLen → y.regs i = x.regs i) :
-    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
-  intro i hi hL
-  apply h i hi <;> rintro rfl <;> exact hL (hC _ (by decide))
+  · rcases (show 14 ≤ i.val ∧ i ∉ childrenChanged from hm) with ⟨hi, hmem⟩
+    simp only [childrenChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
+    rcases hmem with ⟨h₁, h₂, h₃, h₄, h₅⟩
+    rw [r₃ i hi, r₂ i h₂, r₁ i hi, r₀ i hi h₁ h₃ h₄ h₅]
 
 /-! ### The evaluation oracle of the affine representation
 

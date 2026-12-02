@@ -250,14 +250,14 @@ def SecondStartsTrue : Set (List Bool × List Bool) :=
   {p | p.2.headD false = true}
 
 theorem secondStartsTrue_mem_L :
-    SecondStartsTrue ∈ L (encPair encBits encBits) := by
-  -- Goal: `∃ f, ComputableInLogSpace f (encPair encBits encBits) encBool ∧ _`
+    SecondStartsTrue ∈ L (encProd encBits encBits) := by
+  -- Goal: `∃ f, ComputableInLogSpace f (encProd encBits encBits) encBool ∧ _`
   -- Read the leading bit of the second component with `List.headD false`.
   refine ⟨fun p => p.2.headD false, ?_, ?_⟩
   · -- Goal 1 (cost): compose second projection and `headD` in logspace.
     show ComputableInLogSpace
       (fun p : List Bool × List Bool => p.2.headD false)
-      (encPair encBits encBits) encBool
+      (encProd encBits encBits) encBool
     fun_prop
   · -- Goal 2 (correctness): membership matches `p.2.headD false = true`.
     intro p
@@ -267,11 +267,11 @@ theorem secondStartsTrue_mem_L :
 /-- Doubling a word reduces `{w | w.headD false = true}` to `SecondStartsTrue`
 in logspace, recomputing bits on demand instead of storing the pair. -/
 theorem startsTrue_logSpaceReducible :
-    LogSpaceReducible encBits (encPair encBits encBits)
+    LogSpaceReducible encBits (encProd encBits encBits)
       {w : List Bool | w.headD false = true} SecondStartsTrue := by
   refine ⟨fun w => (w, w), ?_, ?_⟩
   · show ComputableInLogSpace (fun w : List Bool => (w, w))
-      encBits (encPair encBits encBits)
+      encBits (encProd encBits encBits)
     fun_prop
   · intro w
     show w.headD false = true ↔ (w, w) ∈ SecondStartsTrue

@@ -79,7 +79,7 @@ abbrev encCircuit (m : ℕ) : (Σ n, Circuit signature n m) ↪ List Bool :=
 
 /-- Unfolding formula for `encCircuit m c`. -/
 theorem encCircuit_apply {m : ℕ} (c : Σ n, Circuit signature n m) :
-    encCircuit m c = encPair encUnary encCode (c.1, c.2.code) := rfl
+    encCircuit m c = encProd encUnary encCode (c.1, c.2.code) := rfl
 
 /-- The encoding of a circuit is at least as long as its number of inputs. -/
 theorem le_length_encCircuit {m : ℕ} (c : Σ n, Circuit signature n m) :

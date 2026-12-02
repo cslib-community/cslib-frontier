@@ -69,31 +69,6 @@ section Metric
 
 variable {α : Type*} [DecidableEq α]
 
-/-- Reverse the direction of an edit operation by swapping deletions with insertions and
-flipping substitutions. -/
-private def revOp : EditOp α → EditOp α
-  | .del a => .ins a
-  | .ins b => .del b
-  | .sub a b => .sub b a
-
-omit [DecidableEq α] in
-private lemma revOp_src (o : EditOp α) : (revOp o).src = o.tgt := by
-  cases o <;> rfl
-
-omit [DecidableEq α] in
-private lemma revOp_tgt (o : EditOp α) : (revOp o).tgt = o.src := by
-  cases o <;> rfl
-
-omit [DecidableEq α] in
-private lemma map_revOp_spec (s : EditScript α) :
-    EditScript.src (s.map revOp) = EditScript.tgt s ∧
-      EditScript.tgt (s.map revOp) = EditScript.src s := by
-  induction s with
-  | nil => simp
-  | cons o s ih =>
-    simp only [List.map_cons, EditScript.src_cons, EditScript.tgt_cons,
-      revOp_src, revOp_tgt, ih.1, ih.2, and_self]
-
 /-- Common-prefix mismatch count between two lists: counts positions `i < min x.length y.length`
 where `x[i] ≠ y[i]`, ignoring any unmatched suffix (so e.g. `listHammingDist [] [true] = 0`).
 Agrees with standard Hamming distance on equal-length lists, which is the domain of the
@@ -338,13 +313,21 @@ section LowerBound
 
 variable {α : Type*} [DecidableEq α]
 
+omit [DecidableEq α] in
+private lemma script_projections (s : EditScript α) :
+    s.src = s.flatMap EditOp.src ∧ s.tgt = s.flatMap EditOp.tgt := by
+  induction s with
+  | nil => simp
+  | cons o s ih =>
+    simp only [EditScript.src_cons, EditScript.tgt_cons, List.flatMap_cons, ih.1, ih.2, and_self]
+
 /-- Cumulative source length consumed before step `t` of an edit script. -/
 private def srcPos (s : EditScript α) (t : ℕ) : ℕ :=
-  (EditScript.src (s.take t)).length
+  ((s.take t).flatMap EditOp.src).length
 
 /-- Cumulative target length produced before step `t` of an edit script. -/
 private def tgtPos (s : EditScript α) (t : ℕ) : ℕ :=
-  (EditScript.tgt (s.take t)).length
+  ((s.take t).flatMap EditOp.tgt).length
 
 private lemma op_drift_le_cost (o : EditOp α) :
     |((o.src.length : ℤ) - (o.tgt.length : ℤ))| ≤ (o.cost Costs.unit : ℤ) := by
@@ -378,128 +361,42 @@ private lemma abs_srcPos_sub_tgtPos_le (s : EditScript α) (t : ℕ) :
   have htake_cost : EditScript.cost Costs.unit (s.take t) ≤ EditScript.cost Costs.unit s := by
     conv_rhs => rw [← List.take_append_drop t s, EditScript.cost_append]
     omega
-  exact (hpre (s.take t)).trans (by exact_mod_cast htake_cost)
+  have hcost_le : (EditScript.cost Costs.unit (s.take t) : ℤ) ≤ EditScript.cost Costs.unit s := by
+    exact_mod_cast htake_cost
+  simpa only [srcPos, tgtPos, (script_projections (s.take t)).1,
+    (script_projections (s.take t)).2] using (hpre (s.take t)).trans hcost_le
 
-omit [DecidableEq α] in
-private lemma exists_src_step (s : EditScript α) {p : ℕ} (hp : p < (EditScript.src s).length) :
-    ∃ t : Fin s.length, srcPos s t.val = p ∧
-      ((s[t.val] = .del ((EditScript.src s)[p])) ∨
-        ∃ (b : α) (hq : tgtPos s t.val < (EditScript.tgt s).length),
-          b = (EditScript.tgt s)[tgtPos s t.val] ∧ s[t.val] = .sub ((EditScript.src s)[p]) b) := by
+/-- Each index in the flattened word is reached at a step when each operation contributes
+at most one letter. The same argument applies to both projections of an edit script. -/
+private lemma exists_flatMap_step {σ β : Type*} (f : σ → List β)
+    (hf : ∀ a, (f a).length ≤ 1) (s : List σ) {p : ℕ} (hp : p < (s.flatMap f).length) :
+    ∃ t : Fin s.length, ((s.take t.val).flatMap f).length = p := by
   induction s generalizing p with
   | nil => simp at hp
-  | cons o s ih =>
-    cases o with
-    | del a =>
-      have hp' : p < (EditScript.src s).length + 1 := by
-        simpa [EditScript.src_cons, EditOp.src] using hp
-      rcases p with _ | p'
-      · exact ⟨⟨0, by simp⟩, by simp [srcPos],
-          Or.inl (by simp [EditScript.src_cons, EditOp.src])⟩
-      · obtain ⟨⟨t, ht⟩, hpos, hcase⟩ := ih (p := p') (by omega)
-        refine ⟨⟨t + 1, by simp [ht]⟩, ?_, ?_⟩
-        · simp only [srcPos, List.take_succ_cons, EditScript.src_cons, EditOp.src,
-            List.length_append, List.length_singleton]
-          simp only [srcPos] at hpos
-          omega
-        · rcases hcase with hdel | ⟨b, hq, hb, hsub⟩
-          · left; simpa [EditScript.src_cons, EditOp.src] using hdel
-          · right
-            have htp : tgtPos (EditOp.del a :: s) (t + 1) = tgtPos s t := by
-              simp [tgtPos, EditScript.tgt_cons, EditOp.tgt]
-            refine ⟨b, by simpa [htp, EditScript.tgt_cons, EditOp.tgt] using hq, ?_, ?_⟩
-            · simpa [htp, EditScript.tgt_cons, EditOp.tgt] using hb
-            · simpa [EditScript.src_cons, EditOp.src] using hsub
-    | ins c =>
-      have hp' : p < (EditScript.src s).length := by
-        simpa [EditScript.src_cons, EditOp.src] using hp
-      obtain ⟨⟨t, ht⟩, hpos, hcase⟩ := ih hp'
-      refine ⟨⟨t + 1, by simp [ht]⟩, ?_, ?_⟩
-      · simpa [srcPos, EditScript.src_cons, EditOp.src] using hpos
-      · rcases hcase with hdel | ⟨b, hq, hb, hsub⟩
-        · left; simpa [EditScript.src_cons, EditOp.src] using hdel
-        · right
-          have htp : tgtPos (EditOp.ins c :: s) (t + 1) = tgtPos s t + 1 := by
-            simp only [tgtPos, List.take_succ_cons, EditScript.tgt_cons, EditOp.tgt,
-              List.singleton_append, List.length_cons]
-          have hq1 : tgtPos (EditOp.ins c :: s) (t + 1) <
-              (EditScript.tgt (EditOp.ins c :: s)).length := by
-            rw [htp, EditScript.tgt_cons, EditOp.tgt, List.singleton_append, List.length_cons]
-            exact Nat.succ_lt_succ hq
-          refine ⟨b, hq1, ?_, ?_⟩
-          · simp only [htp, EditScript.tgt_cons, EditOp.tgt, List.singleton_append,
-              List.getElem_cons_succ, hb]
-          · simpa [EditScript.src_cons, EditOp.src] using hsub
-    | sub a c =>
-      have hp' : p < (EditScript.src s).length + 1 := by
-        simpa [EditScript.src_cons, EditOp.src] using hp
-      rcases p with _ | p'
-      · refine ⟨⟨0, by simp⟩, by simp [srcPos],
-          Or.inr ⟨c, by simp [tgtPos, EditScript.tgt_cons, EditOp.tgt],
-            by simp [tgtPos, EditScript.tgt_cons, EditOp.tgt],
-            by simp [EditScript.src_cons, EditOp.src]⟩⟩
-      · obtain ⟨⟨t, ht⟩, hpos, hcase⟩ := ih (p := p') (by omega)
-        refine ⟨⟨t + 1, by simp [ht]⟩, ?_, ?_⟩
-        · simp only [srcPos, List.take_succ_cons, EditScript.src_cons, EditOp.src,
-            List.length_append, List.length_singleton]
-          simp only [srcPos] at hpos
-          omega
-        · rcases hcase with hdel | ⟨b, hq, hb, hsub⟩
-          · left; simpa [EditScript.src_cons, EditOp.src] using hdel
-          · right
-            have htp : tgtPos (EditOp.sub a c :: s) (t + 1) = tgtPos s t + 1 := by
-              simp only [tgtPos, List.take_succ_cons, EditScript.tgt_cons, EditOp.tgt,
-                List.singleton_append, List.length_cons]
-            have hq1 : tgtPos (EditOp.sub a c :: s) (t + 1) <
-                (EditScript.tgt (EditOp.sub a c :: s)).length := by
-              rw [htp, EditScript.tgt_cons, EditOp.tgt, List.singleton_append, List.length_cons]
-              exact Nat.succ_lt_succ hq
-            refine ⟨b, hq1, ?_, ?_⟩
-            · simp only [htp, EditScript.tgt_cons, EditOp.tgt, List.singleton_append,
-                List.getElem_cons_succ, hb]
-            · simpa [EditScript.src_cons, EditOp.src] using hsub
+  | cons a s ih =>
+    simp only [List.flatMap_cons, List.length_append] at hp
+    by_cases h : p < (f a).length
+    · have hzero : p = 0 := by
+        have := hf a
+        omega
+      subst p
+      exact ⟨⟨0, by simp⟩, rfl⟩
+    · obtain ⟨t, ht⟩ := ih (p := p - (f a).length) (by omega)
+      refine ⟨t.succ, ?_⟩
+      change (((a :: s).take (t.val + 1)).flatMap f).length = p
+      simp only [List.take_succ_cons, List.flatMap_cons, List.length_append, ht]
+      omega
 
-omit [DecidableEq α] in
-private lemma exists_tgt_step (s : EditScript α) {q : ℕ} (hq : q < (EditScript.tgt s).length) :
-    ∃ t : Fin s.length, tgtPos s t.val = q ∧
-      ((s[t.val] = .ins ((EditScript.tgt s)[q])) ∨
-        ∃ (a : α) (hp : srcPos s t.val < (EditScript.src s).length),
-          a = (EditScript.src s)[srcPos s t.val] ∧ s[t.val] = .sub a ((EditScript.tgt s)[q])) := by
-  classical
-  have hrev := map_revOp_spec s
-  have hq' : q < (EditScript.src (s.map revOp)).length := by rwa [hrev.1]
-  obtain ⟨⟨t, ht⟩, hpos, hcase⟩ := exists_src_step (s.map revOp) hq'
-  have ht' : t < s.length := by simpa using ht
-  have hsp : srcPos (s.map revOp) t = tgtPos s t := by
-    simp only [srcPos, tgtPos, ← List.map_take, (map_revOp_spec (s.take t)).1]
-  have htp : tgtPos (s.map revOp) t = srcPos s t := by
-    simp only [srcPos, tgtPos, ← List.map_take, (map_revOp_spec (s.take t)).2]
-  refine ⟨⟨t, ht'⟩, hsp ▸ hpos, ?_⟩
-  have hget_src : (EditScript.src (s.map revOp))[q] = (EditScript.tgt s)[q] := by simp [hrev.1]
-  rcases hcase with hdel | ⟨a, hp, ha, hsub⟩
-  · left
-    rw [List.getElem_map, hget_src] at hdel
-    cases ho : s[t] with
-    | del x => simp only [ho, revOp, reduceCtorEq] at hdel
-    | sub x z => simp only [ho, revOp, reduceCtorEq] at hdel
-    | ins z =>
-      simp only [ho, revOp, EditOp.del.injEq] at hdel
-      exact hdel ▸ rfl
-  · right
-    have hp' : srcPos s t < (EditScript.src s).length := by
-      rw [← htp, ← hrev.2]
-      exact hp
-    have ha' : a = (EditScript.src s)[srcPos s t] := by
-      rw [ha]
-      simp [htp, hrev.2]
-    refine ⟨a, hp', ha', ?_⟩
-    rw [List.getElem_map, hget_src] at hsub
-    cases ho : s[t] with
-    | del x => simp only [ho, revOp, reduceCtorEq] at hsub
-    | ins z => simp only [ho, revOp, reduceCtorEq] at hsub
-    | sub x z =>
-      simp only [ho, revOp, EditOp.sub.injEq] at hsub
-      rw [hsub.1, hsub.2]
+/-- The one letter contributed at a step occurs immediately after the flattened prefix. -/
+private lemma getElem?_flatMap_step {σ β : Type*} (f : σ → List β) (s : List σ)
+    (t : Fin s.length) {a : β} (h : f s[t.val] = [a]) :
+    (s.flatMap f)[((s.take t.val).flatMap f).length]? = some a := by
+  have hs : s.flatMap f = (s.take t.val).flatMap f ++
+      a :: (s.drop (t.val + 1)).flatMap f := by
+    conv_lhs => rw [← List.take_append_drop t.val s]
+    simp only [List.flatMap_append, List.drop_eq_getElem_cons t.isLt, List.flatMap_cons,
+      h, List.singleton_append]
+  rw [hs, List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero]
 
 private lemma script_cost_eq_sum (s : EditScript α) :
     EditScript.cost Costs.unit s = ∑ t : Fin s.length, s[t.val].cost Costs.unit := by
@@ -554,139 +451,130 @@ theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y
   have hxlen : x.length = d := rfl
   have hylen : y.length = d := hlen.symm
   let s := optScript Costs.unit (padEditEmbed sep x) (padEditEmbed sep y)
-  have hsrc : EditScript.src s = padEditEmbed sep x := src_optScript Costs.unit _ _
-  have htgt : EditScript.tgt s = padEditEmbed sep y := tgt_optScript Costs.unit _ _
+  have hsrc : s.flatMap EditOp.src = padEditEmbed sep x :=
+    (script_projections s).1.symm.trans (src_optScript Costs.unit _ _)
+  have htgt : s.flatMap EditOp.tgt = padEditEmbed sep y :=
+    (script_projections s).2.symm.trans (tgt_optScript Costs.unit _ _)
   have hcost : EditScript.cost Costs.unit s =
       editDist Costs.unit (padEditEmbed sep x) (padEditEmbed sep y) :=
     cost_optScript Costs.unit _ _
   have hcost_le_d : EditScript.cost Costs.unit s ≤ d :=
     hcost ▸ hub.trans (listHammingDist_le_length x y)
   have hyi : ∀ j : Fin d, j.val < y.length := fun j ↦ by omega
-  have hactive : ∀ (z : List α) (hz : z.length = d) (w : List α) (hw : w = padEditEmbed sep z)
-      (q : ℕ) (hq : q < w.length), w[q] ≠ sep →
-      ∃ j : Fin d, q = j.val * (d + 1) ∧ w[q] = z[j.val]'(by omega) := by
-    intro z hz w hw q hq hne
-    have hqlen : q < z.length * (z.length + 1) := by simpa [hw] using hq
+  have hpadded (z : List α) (hz : z.length = d) (i : Fin d) :
+      (padEditEmbed sep z)[i.val * (d + 1)]? = some (z[i.val]'(by omega)) := by
+    have hi : i.val < z.length := by omega
+    have hj : i.val * (z.length + 1) < (padEditEmbed sep z).length := by
+      rw [length_padEditEmbed]
+      exact Nat.mul_lt_mul_of_pos_right hi (Nat.succ_pos _)
+    have h := (List.getElem?_eq_getElem hj).trans
+      (congrArg some (getElem_padEditEmbed_mul sep z hi))
+    simpa only [hz] using h
+  have hactive (z : List α) (hz : z.length = d) (q : ℕ) (a : α)
+      (hq : (padEditEmbed sep z)[q]? = some a) (ha : a ≠ sep) :
+      ∃ j : Fin d, q = j.val * (d + 1) ∧ a = z[j.val]'(by omega) := by
+    obtain ⟨hqlen, hletter⟩ := List.getElem?_eq_some_iff.mp hq
+    have hbound : q < z.length * (z.length + 1) := by
+      simpa only [length_padEditEmbed] using hqlen
     have hmod : q % (z.length + 1) = 0 := by
       by_contra hm
-      apply hne
-      have hget : w[q] = (padEditEmbed sep z)[q]'(by simpa using hqlen) := by simp [hw]
-      rw [hget]
-      exact getElem_padEditEmbed_of_mod_ne_zero sep z hqlen hm
-    have hqd : q < d * (d + 1) := by rwa [hz] at hqlen
-    have hmod_d : q % (d + 1) = 0 := by rwa [hz] at hmod
-    let j : Fin d := ⟨q / (d + 1), Nat.div_lt_of_lt_mul (by linarith)⟩
+      exact ha (hletter.symm.trans (getElem_padEditEmbed_of_mod_ne_zero sep z hbound hm))
+    rw [hz] at hbound
+    rw [hz] at hmod
+    let j : Fin d := ⟨q / (d + 1),
+      Nat.div_lt_of_lt_mul (by simpa only [Nat.mul_comm] using hbound)⟩
     have hqj : q = j.val * (d + 1) := by
-      have := Nat.div_add_mod q (d + 1)
-      rw [hmod_d, add_zero, mul_comm] at this
-      exact this.symm
-    refine ⟨j, hqj, ?_⟩
-    have hjz : j.val < z.length := by omega
-    have hget : w[q] = (padEditEmbed sep z)[j.val * (z.length + 1)]'(by
-        rw [length_padEditEmbed]
-        exact Nat.mul_lt_mul_of_pos_right hjz (Nat.succ_pos _)) := by
-      simp [hw, hqj, hz]
-    rw [hget]
-    exact getElem_padEditEmbed_mul sep z hjz
-  have hactive_x := hactive x hxlen (EditScript.src s) hsrc
-  have hactive_y := hactive y hylen (EditScript.tgt s) htgt
+      have h := Nat.div_add_mod q (d + 1)
+      rw [hmod, add_zero, mul_comm] at h
+      exact h.symm
+    rw [hqj, hpadded z hz j] at hq
+    exact ⟨j, hqj, (Option.some.inj hq).symm⟩
   have hsame_idx : ∀ (i j : Fin d) (t : Fin s.length),
       srcPos s t.val = i.val * (d + 1) → tgtPos s t.val = j.val * (d + 1) → i = j := by
     intro i j t hsp htp
     have hdrift := abs_srcPos_sub_tgtPos_le s t.val
     rw [hsp, htp] at hdrift
-    have hle : |((i.val : ℤ) - (j.val : ℤ)) * ((d : ℤ) + 1)| ≤ (d : ℤ) := by
-      have heq : ((i.val * (d + 1) : ℕ) : ℤ) - ((j.val * (d + 1) : ℕ) : ℤ) =
-          ((i.val : ℤ) - (j.val : ℤ)) * ((d : ℤ) + 1) := by push_cast; ring
-      rw [← heq]
-      exact hdrift.trans (by exact_mod_cast hcost_le_d)
-    rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)] at hle
+    simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, ← sub_mul, abs_mul,
+      abs_of_nonneg (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)] at hdrift
     by_contra hij
     have hne : (i.val : ℤ) ≠ (j.val : ℤ) := fun h ↦ hij (Fin.ext (Int.ofNat.inj h))
-    have h1 : (1 : ℤ) ≤ |(i.val : ℤ) - (j.val : ℤ)| := Int.one_le_abs (sub_ne_zero.mpr hne)
-    nlinarith
+    have h1 := Int.one_le_abs (sub_ne_zero.mpr hne)
+    have hmul := mul_le_mul_of_nonneg_right h1 (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)
+    have hcost_int : (EditScript.cost Costs.unit s : ℤ) ≤ d := by exact_mod_cast hcost_le_d
+    omega
   -- Step 3: Assign to each mismatching coordinate `i ∈ M` a distinct unit-cost step of `s`.
   let M : Finset (Fin d) := Finset.univ.filter fun i ↦ x[i.val]'i.isLt ≠ y[i.val]'(hyi i)
   have hex_step : ∀ i ∈ M, ∃ t : Fin s.length,
       1 ≤ s[t.val].cost Costs.unit ∧
-        (if x[i.val]'i.isLt ≠ sep then srcPos s t.val = i.val * (d + 1)
-         else tgtPos s t.val = i.val * (d + 1)) := by
+        (srcPos s t.val = i.val * (d + 1) ∨ tgtPos s t.val = i.val * (d + 1)) := by
     intro i hiM
     have hxy_ne : x[i.val]'i.isLt ≠ y[i.val]'(hyi i) := (Finset.mem_filter.mp hiM).2
-    have hpi_src : i.val * (d + 1) < (EditScript.src s).length := by
-      rw [hsrc, length_padEditEmbed]
-      exact Nat.mul_lt_mul_of_pos_right i.isLt (Nat.succ_pos d)
-    have hpi_tgt : i.val * (d + 1) < (EditScript.tgt s).length := by
-      rw [htgt, length_padEditEmbed, hylen]
-      exact Nat.mul_lt_mul_of_pos_right i.isLt (Nat.succ_pos d)
-    have hsrc_i : (EditScript.src s)[i.val * (d + 1)] = x[i.val]'i.isLt := by
-      have hg : (EditScript.src s)[i.val * (d + 1)] = (padEditEmbed sep x)[i.val * (d + 1)]'(by
-          rwa [← hsrc]) := by simp [hsrc]
-      rw [hg]
-      exact getElem_padEditEmbed_mul sep x i.isLt
-    have htgt_i : (EditScript.tgt s)[i.val * (d + 1)] = y[i.val]'(hyi i) := by
-      have hg : (EditScript.tgt s)[i.val * (d + 1)] =
-          (padEditEmbed sep y)[i.val * (y.length + 1)]'(by
-            rw [length_padEditEmbed]
-            exact Nat.mul_lt_mul_of_pos_right (hyi i) (Nat.succ_pos _)) := by
-        simp [htgt, hylen]
-      rw [hg]
-      exact getElem_padEditEmbed_mul sep y (hyi i)
-    by_cases hxs : x[i.val]'i.isLt ≠ sep
-    · obtain ⟨t, hsp, hcase⟩ := exists_src_step s hpi_src
-      refine ⟨t, ?_, by simp [hxs, hsp]⟩
-      rcases hcase with hdel | ⟨b, hq, hb, hsub⟩
-      · simp [hdel, EditOp.cost, Costs.unit_del]
-      · rw [hsub, EditOp.cost, Costs.unit_sub, hsrc_i]
-        have hne_b : x[i.val]'i.isLt ≠ b := by
-          intro heq
-          have hb_ne : (EditScript.tgt s)[tgtPos s t.val] ≠ sep := by rw [← hb, ← heq]; exact hxs
-          obtain ⟨j, hqj, hvalj⟩ := hactive_y (tgtPos s t.val) hq hb_ne
-          have hij : i = j := hsame_idx i j t hsp hqj
-          subst hij
-          exact hxy_ne (heq.trans (hb.trans hvalj))
-        simp [hne_b]
-    · push Not at hxs
-      have hys : y[i.val]'(hyi i) ≠ sep := fun hy ↦ hxy_ne (hxs.trans hy.symm)
-      obtain ⟨t, htp, hcase⟩ := exists_tgt_step s hpi_tgt
-      refine ⟨t, ?_, by simp [hxs, htp]⟩
-      rcases hcase with hins | ⟨a, hp, ha, hsub⟩
-      · simp [hins, EditOp.cost, Costs.unit_ins]
-      · rw [hsub, EditOp.cost, Costs.unit_sub, htgt_i]
-        have hne_a : a ≠ y[i.val]'(hyi i) := by
-          intro heq
-          have ha_ne : (EditScript.src s)[srcPos s t.val] ≠ sep := by rw [← ha, heq]; exact hys
-          obtain ⟨j, hpj, hvalj⟩ := hactive_x (srcPos s t.val) hp ha_ne
-          have hji : j = i := hsame_idx j i t hpj htp
-          subst hji
-          exact hxy_ne (hvalj.symm.trans (ha.symm.trans heq))
-        simp [hne_a]
+    have hs := hpadded x hxlen i
+    have ht := hpadded y hylen i
+    rw [← hsrc] at hs
+    rw [← htgt] at ht
+    have hex : ∃ t : Fin s.length,
+        (srcPos s t.val = i.val * (d + 1) ∧ x[i.val]'i.isLt ≠ sep) ∨
+        (tgtPos s t.val = i.val * (d + 1) ∧ y[i.val]'(hyi i) ≠ sep) := by
+      by_cases hxs : x[i.val]'i.isLt = sep
+      · have hys : y[i.val]'(hyi i) ≠ sep := fun h => hxy_ne (hxs.trans h.symm)
+        obtain ⟨t, ht⟩ := exists_flatMap_step EditOp.tgt
+          (fun o => by cases o <;> simp [EditOp.tgt]) s (List.getElem?_eq_some_iff.mp ht).1
+        exact ⟨t, Or.inr ⟨ht, hys⟩⟩
+      · obtain ⟨t, hs⟩ := exists_flatMap_step EditOp.src
+          (fun o => by cases o <;> simp [EditOp.src]) s (List.getElem?_eq_some_iff.mp hs).1
+        exact ⟨t, Or.inl ⟨hs, hxs⟩⟩
+    obtain ⟨t, hpos⟩ := hex
+    refine ⟨t, ?_, hpos.imp And.left And.left⟩
+    by_contra hcost
+    have hz : s[t.val].cost Costs.unit = 0 := by omega
+    have hself (o : EditOp α) (h : o.cost Costs.unit = 0) : ∃ a, o = .sub a a := by
+      cases o with
+      | del _ => simp [EditOp.cost] at h
+      | ins _ => simp [EditOp.cost] at h
+      | sub a b =>
+        by_cases hab : a = b
+        · subst b
+          exact ⟨a, rfl⟩
+        · simp [EditOp.cost, hab] at h
+    obtain ⟨a, ha⟩ := hself s[t.val] hz
+    have hsa : (s.flatMap EditOp.src)[srcPos s t.val]? = some a :=
+      getElem?_flatMap_step EditOp.src s t (by simp only [ha, EditOp.src])
+    have hta : (s.flatMap EditOp.tgt)[tgtPos s t.val]? = some a :=
+      getElem?_flatMap_step EditOp.tgt s t (by simp only [ha, EditOp.tgt])
+    rcases hpos with ⟨hsp, hxs⟩ | ⟨htp, hys⟩
+    · rw [hsp, hs] at hsa
+      have hxa := Option.some.inj hsa
+      rw [htgt] at hta
+      obtain ⟨j, htj, hay⟩ := hactive y hylen _ a hta (hxa ▸ hxs)
+      have hij := hsame_idx i j t hsp htj
+      subst j
+      exact hxy_ne (hxa.trans hay)
+    · rw [htp, ht] at hta
+      have hya := Option.some.inj hta
+      rw [hsrc] at hsa
+      obtain ⟨j, hsj, hax⟩ := hactive x hxlen _ a hsa (hya ▸ hys)
+      have hji := hsame_idx j i t hsj htp
+      subst j
+      exact hxy_ne (hax.symm.trans hya.symm)
   classical
   let pick : {i // i ∈ M} → Fin s.length := fun i ↦ (hex_step i.val i.property).choose
-  have hpick_spec := fun i : {i // i ∈ M} ↦ (hex_step i.val i.property).choose_spec
+  have hpick_spec (i : {i // i ∈ M}) :
+      1 ≤ s[(pick i).val].cost Costs.unit ∧
+        (srcPos s (pick i).val = i.val.val * (d + 1) ∨
+          tgtPos s (pick i).val = i.val.val * (d + 1)) :=
+    (hex_step i.val i.property).choose_spec
   have hpick_inj : Function.Injective pick := by
     intro ⟨i, hi⟩ ⟨j, hj⟩ heq
     apply Subtype.ext
-    have hi_sp : if x[i.val]'i.isLt ≠ sep then srcPos s (pick ⟨i, hi⟩).val = i.val * (d + 1)
-        else tgtPos s (pick ⟨i, hi⟩).val = i.val * (d + 1) := (hpick_spec ⟨i, hi⟩).2
-    have hj_sp : if x[j.val]'j.isLt ≠ sep then srcPos s (pick ⟨i, hi⟩).val = j.val * (d + 1)
-        else tgtPos s (pick ⟨i, hi⟩).val = j.val * (d + 1) := by
-      have h0 : if x[j.val]'j.isLt ≠ sep then srcPos s (pick ⟨j, hj⟩).val = j.val * (d + 1)
-          else tgtPos s (pick ⟨j, hj⟩).val = j.val * (d + 1) := (hpick_spec ⟨j, hj⟩).2
-      rwa [← heq] at h0
-    by_cases hxi : x[i.val]'i.isLt ≠ sep <;> by_cases hxj : x[j.val]'j.isLt ≠ sep
-    · simp only [hxi, ne_eq, not_false_eq_true, ↓reduceIte] at hi_sp
-      simp only [hxj, ne_eq, not_false_eq_true, ↓reduceIte] at hj_sp
-      exact Fin.ext (Nat.eq_of_mul_eq_mul_right (Nat.succ_pos d) (hi_sp.symm.trans hj_sp))
-    · simp only [hxi, ne_eq, not_false_eq_true, ↓reduceIte] at hi_sp
-      simp only [hxj, ↓reduceIte] at hj_sp
-      exact hsame_idx i j (pick ⟨i, hi⟩) hi_sp hj_sp
-    · simp only [hxi, ↓reduceIte] at hi_sp
-      simp only [hxj, ne_eq, not_false_eq_true, ↓reduceIte] at hj_sp
-      exact (hsame_idx j i (pick ⟨i, hi⟩) hj_sp hi_sp).symm
-    · simp only [hxi, ↓reduceIte] at hi_sp
-      simp only [hxj, ↓reduceIte] at hj_sp
-      exact Fin.ext (Nat.eq_of_mul_eq_mul_right (Nat.succ_pos d) (hi_sp.symm.trans hj_sp))
+    have hi_pos := (hpick_spec ⟨i, hi⟩).2
+    have hj_pos := (hpick_spec ⟨j, hj⟩).2
+    rw [← heq] at hj_pos
+    rcases hi_pos with hi_src | hi_tgt <;> rcases hj_pos with hj_src | hj_tgt
+    · exact Fin.ext (Nat.eq_of_mul_eq_mul_right (Nat.succ_pos d) (hi_src.symm.trans hj_src))
+    · exact hsame_idx i j _ hi_src hj_tgt
+    · exact (hsame_idx j i _ hj_src hi_tgt).symm
+    · exact Fin.ext (Nat.eq_of_mul_eq_mul_right (Nat.succ_pos d) (hi_tgt.symm.trans hj_tgt))
   -- Sum the unit costs over the injective image of `M`.
   let emb : {i // i ∈ M} ↪ Fin s.length := ⟨pick, hpick_inj⟩
   rw [← hcost, script_cost_eq_sum, listHammingDist_eq_card_filter hxlen hylen]

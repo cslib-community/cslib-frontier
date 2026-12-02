@@ -199,9 +199,9 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
     (hIQ : ∀ v r, Q v ≠ 0 → ρF r ≠ 0 → I v r = 1)
     {gF : ℝ} (hgF : gF ≤ 1) (hτclose : ∀ r, gF ≤ r → τ r = 0)
     (hZt : ∀ t z, Zt t z → Z t z) (hYt : ∀ t y, Yt t y → Y t y)
-    {eF rF eB rB : ℝ} (heF : 0 ≤ eF) (hQzero : ∀ v, v ≤ eF → Q v = 0)
+    {eF rF eB rB : ℝ} (hQzero : ∀ v, v ≤ eF → Q v = 0)
     (hrF : rF ≤ eF) (hρFclose : ∀ r, rF ≤ r → ρF r = 0)
-    (heB : 0 ≤ eB) (hkzero : ∀ v, v ≤ eB → k v = 0)
+    (hkzero : ∀ v, v ≤ eB → k v = 0)
     (hrB : rB ≤ eB) (hρBclose : ∀ r, rB ≤ r → ρB r = 0)
     {A C c₁ : ℝ} (hA : 0 ≤ A) (hC : 0 ≤ C) (hc₁ : 0 < c₁)
     (hbf : c₁ * b ≤ f) (huf : u ≤ f)
@@ -253,7 +253,7 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
       #{z ∈ ({z | Zt t.2 z} : Finset V) |
         correctionAtom I τ KF Kc f J X Z Zt Q hF ρF v t x z ≠ 0} ≤ KF :=
     (card_le_card (filter_subset_filter _ fun z => by simpa using hZt t.2 z)).trans
-      (card_filter_correctionAtom_row_ne_zero_lt hKF heF hQzero hrF hρFclose t x).le
+      (card_filter_correctionAtom_row_ne_zero_lt hKF hQzero hrF hρFclose t x).le
   refine scheduled_fineProductMean_le Xu Ya (fun t y => Yt (drawB t) y) Zf
     hN hu hb hba hCa hcb hupper hlower hYaπ hYbπ hsub
     (by positivity) (by positivity)
@@ -268,7 +268,7 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
     (fun σ x _ => hleftCap (G' σ) (g' σ) (drawF σ.1) x)
     (fun σ z _ => (card_le_card (filter_subset_filter _ (subset_univ _))).trans
       (card_filter_denseAtom_ne_zero_lt (h := hB) (a := b) (G := H σ)
-        hYt hKB heB hkzero hrB hρBclose (drawB σ.2) z).le)
+        hYt hKB hkzero hrB hρBclose (drawB σ.2) z).le)
     (fun σ z _ => (card_filter_correctionAtom_col_ne_zero_lt hKc hIQ hgF hτclose (drawF σ.1) z).le)
     (fun _ _ _ hy => by simp [denseAtom, hy]) (fun _ _ _ hy => by simp [denseAtom, hy])
     hA hC hc₁ hbf huf M d c i iF iB hc offset hoffset hiF hiB hscale hleftError hrightError

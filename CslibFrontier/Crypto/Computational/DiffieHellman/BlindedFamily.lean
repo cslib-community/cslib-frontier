@@ -132,7 +132,7 @@ variable {F} in
 and writes the adversary's exponent as a binary number below the order, followed by the word of
 its value. -/
 @[expose] def BlindedCDHAdversary.IsPPT (adversary : F.BlindedCDHAdversary) : Prop :=
-  IsPPTOn F.encBlindedCDHInput (encPair encNat encBits) fun x =>
+  IsPPTOn F.encBlindedCDHInput (encProd encNat encBits) fun x =>
     (fun out => (out.exponent.val, F.encode x.groupParameters out.value)) <$>
       adversary x.secParam x.groupParameters x.leftBlind x.rightBlind x.leftPublic x.rightPublic
 
@@ -172,7 +172,7 @@ whenever the adversary is. -/
 theorem isPPT_blindedCDHToCDHAdversary {adversary : F.BlindedCDHAdversary}
     (hA : adversary.IsPPT) : (F.blindedCDHToCDHAdversary adversary).IsPPT := by
   -- the adversary's input, computed from the CDH input and the two draws
-  let E := encPair (encPair F.encCDHInput encNat) encNat
+  let E := encProd (encProd F.encCDHInput encNat) encNat
   let prep : (F.CDHInput × ℕ) × ℕ → F.BlindedCDHInput := fun p =>
     { secParam := p.1.1.secParam
       groupParameters := p.1.1.groupParameters
@@ -186,7 +186,7 @@ theorem isPPT_blindedCDHToCDHAdversary {adversary : F.BlindedCDHAdversary}
   have hout : ComputableInPolyTime (fun p : ((F.CDHInput × ℕ) × ℕ) × ℕ × List Bool =>
       F.add (p.1.1.1.groupParameters, p.2.2, F.encode p.1.1.1.groupParameters
         (F.blindedCDHCorrection p.1.1.1.groupParameters p.1.1.2 p.1.2 p.2.1
-          p.1.1.1.leftPublic p.1.1.1.rightPublic))) (encPair E (encPair encNat encBits)) encBits :=
+          p.1.1.1.leftPublic p.1.1.1.rightPublic))) (encProd E (encProd encNat encBits)) encBits :=
     F.computableInPolyTime_add.comp (by dsimp only [blindedCDHCorrection, E]; fun_prop)
   have hprog : IsPPTOn F.encCDHInput encBits (fun x : F.CDHInput =>
       F.sampleExp x.secParam x.groupParameters >>= fun μ =>
@@ -362,13 +362,13 @@ whenever the adversary is. `isPPT_blindedCDHPairToCDHAdversary` draws `μ` with 
 first. -/
 theorem isPPTOn_blindedCDHPairToCDHWith {adversary : F.BlindedCDHPairAdversary}
     (hA : adversary.IsPPT) :
-    IsPPTOn (encPair F.encCDHInput encNat) encBits fun p : F.CDHInput × ℕ =>
+    IsPPTOn (encProd F.encCDHInput encNat) encBits fun p : F.CDHInput × ℕ =>
       F.encode p.1.groupParameters <$>
         blindedCDHPairToCDHWith (F.order p.1.groupParameters) (F.generator p.1.groupParameters)
           (adversary p.1.secParam p.1.groupParameters) (p.2 : ZMod (F.order p.1.groupParameters))
           p.1.leftPublic p.1.rightPublic := by
   -- the adversary's input, computed from the CDH input and the exponent
-  let E := encPair F.encCDHInput encNat
+  let E := encProd F.encCDHInput encNat
   let prep : F.CDHInput × ℕ → F.BlindedCDHPairInput := fun p =>
     { secParam := p.1.secParam
       groupParameters := p.1.groupParameters
@@ -381,7 +381,7 @@ theorem isPPTOn_blindedCDHPairToCDHWith {adversary : F.BlindedCDHPairAdversary}
   have hinv : ComputableInPolyTime
       (fun p : (F.CDHInput × ℕ) × BlindedCDHPairAnswerWords =>
         invSubNat (F.order p.1.1.groupParameters) p.2.exponent₁ p.2.exponent₂)
-      (encPair E encBlindedCDHPairAnswerWords) encNat := by
+      (encProd E encBlindedCDHPairAnswerWords) encNat := by
     unfold invSubNat; fun_prop
   have hadd := F.computableInPolyTime_add
   have hsmul := F.computableInPolyTime_smul

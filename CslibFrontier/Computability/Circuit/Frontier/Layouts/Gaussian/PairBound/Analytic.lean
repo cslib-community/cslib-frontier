@@ -46,7 +46,7 @@ certificate soundness proof in `Majorant.lean`:
   Hadamard variance bounds on `pairCost u 0`.
 * `integral_abs_mul_abs_le_sqrt_prod`, `integral_abs_mul_abs_le_div_sqrt`,
   `integral_abs_mul_abs_le_cubic_corr`: bivariate Gaussian absolute-product upper bounds for
-  `cexMode ∈ {0, 1, 2}`.
+  the unit, determinant, and correlation witnesses, respectively.
 * `pairCost_zero_le_planar_out`, `pairCost_zero_le_planar_in`: conditioned planar quadrilateral and
   interior-cone Gaussian upper bounds on `pairCost u 0`.
 

@@ -301,9 +301,9 @@ attribute [local irreducible] encodeOutput hittingList hittingListWord
 in polynomial time from unary `(n, s)`. -/
 theorem hittingList_polytime :
     ComputableInPolyTime (fun p : ℕ × ℕ => encodeOutput (hittingList p.1 p.2))
-      (encPair encUnary encUnary) encBits := by
+      (encProd encUnary encUnary) encBits := by
   have h : ComputableInPolyTime (fun p : ℕ × ℕ => hittingListWord p.1 p.2)
-      (encPair encUnary encUnary) encBits :=
+      (encProd encUnary encUnary) encBits :=
     computableInPolyTime_hittingListWord (fst encUnary encUnary) (snd encUnary encUnary)
   exact h.of_enc_eq fun p => congrArg encBits (hittingListWord_eq p.1 p.2).symm
 
@@ -328,7 +328,7 @@ theorem computableInPolyTime_inputWord {n s : α → ℕ}
 /-- Parsing a unary input word with `parseInput` is polynomial-time. -/
 @[fun_prop]
 theorem parseInput_polytime :
-    ComputableInPolyTime parseInput encBits (encOption (encPair encUnary encUnary)) := by
+    ComputableInPolyTime parseInput encBits (encOption (encProd encUnary encUnary)) := by
   unfold parseInput inputWord
   fun_prop
 
@@ -337,7 +337,7 @@ theorem parseInput_polytime :
 theorem computableInPolyTime_parseInput {w : α → List Bool}
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => parseInput (w x))
-      encIn (encOption (encPair encUnary encUnary)) :=
+      encIn (encOption (encProd encUnary encUnary)) :=
   parseInput_polytime.comp hw
 
 /-- The standalone rational hitting-list generator `hittingGenerator` is computable in
@@ -346,7 +346,7 @@ polynomial time on a multi-tape Turing machine. -/
 theorem hittingGenerator_polytime :
     ComputableInPolyTime hittingGenerator encBits encBits :=
   optionElimWithInput parseInput_polytime (const [])
-    (hittingList_polytime.comp (snd encBits (encPair encUnary encUnary)))
+    (hittingList_polytime.comp (snd encBits (encProd encUnary encUnary)))
 
 /-- End-to-end specification of the polynomial-time rational hitting-list generator:
 `hittingGenerator` is computable in polynomial time on a multi-tape Turing machine, and on

@@ -167,13 +167,13 @@ noncomputable def firstBitZero : OracleDistinguisher := fun n _ => do
 
 theorem firstBitZero_isOraclePPT : IsOraclePPT encBool firstBitZero := by
   have hq : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlim : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-      (encPair encUnary encBits) encUnary := by
+      (encProd encUnary encBits) encUnary := by
     fun_prop
   have hout : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => !(p.2.headD true))
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold firstBitZero
   exact ((IsOraclePPTOn.query_take () hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
@@ -264,7 +264,7 @@ def constFactors (p q : ℕ) : ℕ → ℕ → ProbComp (ℕ × ℕ) :=
   fun _ _ => pure (p, q)
 
 theorem constFactors_isPPT (p q : ℕ) :
-    IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => constFactors p q input.1 input.2) :=
   (ComputableInPolyTime.const (p, q)).isPPTOn
 
@@ -367,13 +367,13 @@ theorem singleSecretAllZeroTest_isPPT : (singleSecretAllZeroTest F).IsPPT := by
       (fun x : F.SingleSecretMultiDDHInput =>
         decide (F.encode x.groupParameters x.leftPublic = F.encode x.groupParameters 0) &&
         decide (encList (F.encCarrierPair x.groupParameters) x.pairs =
-          encList (encPair encBits encBits)
+          encList (encProd encBits encBits)
             [(F.encode x.groupParameters 0, F.encode x.groupParameters 0)]))
       F.encSingleSecretMultiDDHInput encBool := by
     fun_prop
   refine henc.isPPTOn.congr fun x => ?_
   have hzero :
-      encList (encPair encBits encBits)
+      encList (encProd encBits encBits)
           [(F.encode x.groupParameters 0, F.encode x.groupParameters 0)] =
         encList (F.encCarrierPair x.groupParameters) [(0, 0)] := by
     rw [F.encList_encCarrierPair]
@@ -390,7 +390,7 @@ theorem multiDDHAllZeroTest_isPPT : (multiDDHAllZeroTest F).IsPPT := by
       F.encMultiDDHInput encBits := by
     fun_prop
   have hjoin : ComputableInPolyTime (fun p : List Bool × List Bool => delimit p.1 ++ p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hfmt : ComputableInPolyTime
       (fun z : List Bool => delimit (delimit z ++ delimit (delimit z ++ z))) encBits encBits :=
@@ -409,7 +409,7 @@ theorem multiDDHAllZeroTest_isPPT : (multiDDHAllZeroTest F).IsPPT := by
       F.encMultiDDHInput encBits :=
     F.encMultiDDHInput_blocks_polyTime .id'
   have heq : ComputableInPolyTime (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
     fun_prop
   have henc : ComputableInPolyTime
       (fun x : F.MultiDDHInput =>
@@ -583,12 +583,12 @@ noncomputable def weakAnswerFirstBitZero : OracleDistinguisher := fun n _ => do
 
 theorem weakAnswerFirstBitZero_isOraclePPT : IsOraclePPT encBool weakAnswerFirstBitZero := by
   have hq : ComputableInPolyTime (fun _ : ℕ × List Bool => ([] : List Bool))
-      (encPair encUnary encBits) encBits := ComputableInPolyTime.const []
+      (encProd encUnary encBits) encBits := ComputableInPolyTime.const []
   have hlim : ComputableInPolyTime (fun p : ℕ × List Bool => 2 * p.1)
-      (encPair encUnary encBits) encUnary := by
+      (encProd encUnary encBits) encUnary := by
     fun_prop
   have hout : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => !(p.2.getD p.1.1 true))
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold weakAnswerFirstBitZero
   exact ((IsOraclePPTOn.query_take () hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT

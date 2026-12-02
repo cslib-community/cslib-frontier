@@ -38,15 +38,15 @@ abbrev State := Metadata × ℕ × List ℕ × ℕ
 
 /-- Runtime arguments are stored as four binary naturals. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat encNat))
+  encProd encNat (encProd encNat (encProd encNat encNat))
 
 /-- Selected parameters are charged beside the original runtime arguments. -/
 @[expose] noncomputable def encMetadata : Metadata ↪ List Bool :=
-  encPair encArgs encParameters
+  encProd encArgs encParameters
 
 /-- Every accumulated field cell and capacity bit is charged as it is produced. -/
 @[expose] noncomputable def encState : State ↪ List Bool :=
-  encPair encMetadata (encPair encNat (encPair (encList encNat) encNat))
+  encProd encMetadata (encProd encNat (encProd (encList encNat) encNat))
 
 /-- Compute selected packing metadata without allocating the bank or assignment capacity. -/
 @[expose] def prepare (k s : ℕ) : Args → State := fun args =>
@@ -86,7 +86,7 @@ theorem prepare_inSpace (k s : ℕ) : ComputableInSpace (prepare k s) encArgs en
     (fun a => (encArgs a).length) := by
   have hid : ComputableInSpace (fun a : Args => a) encArgs encArgs
       (fun a => (encArgs a).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hb := (snd encNat (encPair encNat (encPair encNat encNat))).fst'
+  have hb := (snd encNat (encProd encNat (encProd encNat encNat))).fst'
   have hwidth := budget_comp_linear (Encoding.width_inSpace k s) hb
   have hparams := budget_comp_linear parameters_inSpace
     (budget_prod (budget_const (encB := encNat) (k * 3 + 1)) hwidth)
@@ -98,8 +98,8 @@ theorem prepare_inSpace (k s : ℕ) : ComputableInSpace (prepare k s) encArgs en
 /-- Each streamed update uses space linear in its actual accumulated state. -/
 theorem step_inSpace (k : ℕ) : ComputableInSpace (step k) encState encState
     (fun a => (encState a).length) := by
-  have hmeta := fst encMetadata (encPair encNat (encPair (encList encNat) encNat))
-  have hrest := snd encMetadata (encPair encNat (encPair (encList encNat) encNat))
+  have hmeta := fst encMetadata (encProd encNat (encProd (encList encNat) encNat))
+  have hrest := snd encMetadata (encProd encNat (encProd (encList encNat) encNat))
   have hparams := hmeta.snd'
   have hr := hparams.snd'.fst'
   have halphabet := hparams.snd'.snd'.fst'
@@ -122,14 +122,14 @@ theorem step_inSpace (k : ℕ) : ComputableInSpace (step k) encState encState
   rintro ⟨⟨args, m, r, alphabet, p⟩, cursor, bank, limit⟩
   by_cases ht : cursor < (k * 3 + 1 + 1) * r <;>
     by_cases hc : cursor < (k * 3 + 1) * r <;>
-      simp [step, ht, hc, encState, encPair_apply]
+      simp [step, ht, hc, encState, encProd_apply]
 
 /-- Extract the actual evaluator header, padded bank and initial call mode natively. -/
 theorem result_inSpace (k : ℕ) : ComputableInSpace (result k) encState
     (RawController.Query.encContext ConcreteSupplier.encContext)
     (fun a => (encState a).length) := by
-  have hmeta := fst encMetadata (encPair encNat (encPair (encList encNat) encNat))
-  have hrest := snd encMetadata (encPair encNat (encPair (encList encNat) encNat))
+  have hmeta := fst encMetadata (encProd encNat (encProd (encList encNat) encNat))
+  have hrest := snd encMetadata (encProd encNat (encProd (encList encNat) encNat))
   have hargs := hmeta.fst'
   have hparams := hmeta.snd'
   have hN := hargs.fst'
@@ -151,7 +151,7 @@ theorem result_inSpace (k : ℕ) : ComputableInSpace (result k) encState
       (encB := encList RawController.encFrame)
     []
   have hmode := budget_const (Bs := fun a => (encState a).length) (encIn := encState)
-    (encB := encOption (encPair encNat encNat)) (some (1, 0))
+    (encB := encOption (encProd encNat encNat)) (some (1, 0))
   exact (budget_prod hcontext (budget_prod hheader
     (budget_prod hbank (budget_prod hstack hmode)))).of_enc_eq fun _ => rfl
 
@@ -161,20 +161,20 @@ theorem machine_query_inSpace (k : ℕ) : ComputableInSpace (machine k).query en
 
 /-- Machine transitions use the certified streamed update. -/
 theorem machine_next_inSpace (k : ℕ) : ComputableInSpace (machine k).next
-    (encPair encState (encOption encBool)) encState
-    (fun a => (encPair encState (encOption encBool) a).length) :=
+    (encProd encState (encOption encBool)) encState
+    (fun a => (encProd encState (encOption encBool) a).length) :=
   (budget_comp_linear (step_inSpace k) (fst encState (encOption encBool))).of_enc_eq fun _ => rfl
 
 /-- Initialization emits no word. -/
 theorem machine_emit_inSpace (k : ℕ) : ComputableInSpace (machine k).emit
-    (encPair encState (encOption encBool)) encBits
-    (fun a => (encPair encState (encOption encBool) a).length) := budget_const []
+    (encProd encState (encOption encBool)) encBits
+    (fun a => (encProd encState (encOption encBool) a).length) := budget_const []
 
 /-- The final cursor comparison uses only actual binary metadata. -/
 theorem machine_halted_inSpace (k : ℕ) : ComputableInSpace (machine k).halted encState encBool
     (fun a => (encState a).length) := by
-  have hmeta := fst encMetadata (encPair encNat (encPair (encList encNat) encNat))
-  have hrest := snd encMetadata (encPair encNat (encPair (encList encNat) encNat))
+  have hmeta := fst encMetadata (encProd encNat (encProd (encList encNat) encNat))
+  have hrest := snd encMetadata (encProd encNat (encProd (encList encNat) encNat))
   have hr := hmeta.snd'.snd'.fst'
   have htotal := budget_natMul
     (budget_const (encIn := encState) (encB := encNat) (k * 3 + 1 + 1)) hr

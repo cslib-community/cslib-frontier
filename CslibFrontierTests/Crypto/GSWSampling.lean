@@ -116,7 +116,7 @@ example (μ : Bool) :
   exists_uniform_seed_keyGen_encrypt 1 1 6 1 μ
 
 -- These certificates grow with unary width and retain binary numeric outputs.
-example : IsPPTOn encUnary (encPair encNat encIntBin)
+example : IsPPTOn encUnary (encProd encNat encIntBin)
     (fun width => do
       let a ← sampleBinaryNat width
       (a, ·) <$> sampleCenteredBinomial width) :=

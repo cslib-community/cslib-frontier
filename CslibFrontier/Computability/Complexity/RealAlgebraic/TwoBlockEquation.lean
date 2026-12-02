@@ -106,7 +106,7 @@ private noncomputable def falseEquationControlled :
   cutoff_computable := .const 0
   evaluate q := (Term.evalTermWord (max q.2.1 1) q.2.2 (falseEquationWord q.1)).getD 0
   evaluate_mem := by
-    let data := encPair encNat (encList encNat)
+    let data := encProd encNat (encList encNat)
     have hword := (formulaWordEquation_polyTime false).comp (fst encBits data)
     have hargs := snd encBits data
     have hmod := binary_max' ((fst encNat (encList encNat)).comp hargs) (.const 1)
@@ -141,8 +141,8 @@ private theorem matrixAddress_coordinate (r : ℕ) (word : List Bool)
 and polynomial-time arity, degree and coefficient mass bounds. -/
 noncomputable def twoBlockMatrixControlled :
     Controlled (fun q : ℕ × List Bool => twoBlockMatrixPolynomial q.1 q.2)
-      (encPair encUnary encBits) 0 := by
-  let enc := encPair encUnary encBits
+      (encProd encUnary encBits) 0 := by
+  let enc := encProd encUnary encBits
   have hr := fst encUnary encBits
   have hw := snd encUnary encBits
   have ha := formulaEquationArity_polyTime.comp hw
@@ -153,7 +153,7 @@ noncomputable def twoBlockMatrixControlled :
   have ha' := unary_to_binary.comp (ha.comp hq)
   have haddress : ComputableInPolyTime
       (fun (q, i) => matrixAddress q.1 q.2.length (formulaEquationArity q.2) i)
-      (encPair enc encUnary) encNat :=
+      (encProd enc encUnary) encNat :=
     ite_decide (binary_lt' hi hn')
       (ite_decide (binary_lt' hi hr') (binary_add' ha' hi) (binary_sub' hi hr'))
       hi

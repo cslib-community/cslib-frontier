@@ -151,16 +151,16 @@ theorem enumList_listMaskCount_budget {n precision L : ℕ} (hn : n ≤ L) (hp :
     (by linarith [listMaskCount_le n precision])
 
 /-- Enumerating all `2 ^ listMaskCount p.1 p.2` parity guesses is polynomial-time jointly in
-`p : ℕ × ℕ` under `(encPair encUnary encUnary)`. -/
+`p : ℕ × ℕ` under `(encProd encUnary encUnary)`. -/
 @[fun_prop]
 theorem polyTime_enumList_listMaskCount_pair :
     ComputableInPolyTime (fun p : ℕ × ℕ => enumList (listMaskCount p.1 p.2))
-      (encPair encUnary encUnary) (encList encBits) := by
+      (encProd encUnary encUnary) (encList encBits) := by
   refine ComputableInPolyTime.bitsEnumList (by fun_prop)
     (size := fun L => (16 * L ^ 5 + 2) * (16 * L ^ 5 + 3)) (by fun_prop) ?_
   refine fun p => enumList_listMaskCount_budget ?_ ?_
-  · simp [encPair_apply, encUnary_apply]; omega
-  · simp [encPair_apply, encUnary_apply]
+  · simp [encProd_apply, encUnary_apply]; omega
+  · simp [encProd_apply, encUnary_apply]
 
 private theorem comp_prod_eq {α β γ δ : Type*} (f : β → γ → δ) (g : α → β) (h : α → γ) :
     ((fun p : β × γ => f p.1 p.2) ∘ fun a => (g a, h a)) = fun a => f (g a) (h a) :=
@@ -243,7 +243,7 @@ and any captured polynomial-time predictor. -/
 theorem polyTime_wordListDecode {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension precision : α → ℕ} {masks : α → List Bool}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary)
     (hmasks : ComputableInPolyTime masks input encBits) :
@@ -376,7 +376,7 @@ theorem polyTime_wordEmpiricalHits {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {sampleRows : α → List (List Bool)}
     {candidate : α → List Bool}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hsampleRows : ComputableInPolyTime sampleRows input (encList encBits))
     (hcandidate : ComputableInPolyTime candidate input encBits) :
     ComputableInPolyTime
@@ -408,7 +408,7 @@ theorem polyTime_wordPruneCandidates {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {num den : α → ℕ}
     {sampleRows candidates : α → List (List Bool)}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hnum : ComputableInPolyTime num input encUnary)
     (hden : ComputableInPolyTime den input encUnary)
     (hsampleRows : ComputableInPolyTime sampleRows input (encList encBits))
@@ -420,7 +420,7 @@ theorem polyTime_wordPruneCandidates {α : Type} {input : α ↪ List Bool}
   refine polyTime_dedupWords (ComputableInPolyTime.filterWithInput hcandidates ?_)
   have h1 := ComputableInPolyTime.fst input encBits
   have hsr := hsampleRows.comp h1
-  have hhits := polyTime_wordEmpiricalHits (input := encPair input encBits)
+  have hhits := polyTime_wordEmpiricalHits (input := encProd input encBits)
     (predictor := fun p => predictor p.1)
     (hpredictor.comp ((h1.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
     hsr (ComputableInPolyTime.snd _ _)
@@ -444,7 +444,7 @@ theorem polyTime_wordListDecodePruned {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension precision : α → ℕ}
     {masks samples : α → List Bool}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary)
     (hmasks : ComputableInPolyTime masks input encBits)
@@ -573,7 +573,7 @@ theorem polyTime_candidateQueries {α : Type} {input : α ↪ List Bool}
   refine ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.bitsSingles.comp hdimension) ?_
   have h1 := ComputableInPolyTime.fst input encBits
   refine ComputableInPolyTime.mapWithInput (hselectors.comp h1) ?_
-  have hp := ComputableInPolyTime.fst (encPair input encBits) encBits
+  have hp := ComputableInPolyTime.fst (encProd input encBits) encBits
   have ha := h1.comp hp
   exact (ComputableInPolyTime.bitsZipWith Bool.xor).comp
     (hp.snd'.prod (ComputableInPolyTime.bitsXorSelected.comp
@@ -743,7 +743,7 @@ noncomputable def queryBatchStep (queries : List (List Bool)) (replies : List Bo
 /-- `queryBatchStep` is a strict oracle-PPT step on `(queries, replies)`. -/
 @[fun_prop]
 theorem isOraclePPTOn_queryBatchStep :
-    IsOraclePPTOn (encPair (encList encBits) encBits) encBits
+    IsOraclePPTOn (encProd (encList encBits) encBits) encBits
       (fun pair => queryBatchStep pair.1 pair.2) := by
   unfold queryBatchStep
   exact (IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)).map_with

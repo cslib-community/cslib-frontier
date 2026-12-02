@@ -224,7 +224,7 @@ example : ¬Relation.ReflTransGen (stuck.CodeStep loopWidth)
 
 /-- The edge test is polynomial-time on pairs of words. -/
 example : ComputableInPolyTime
-    (fun p : List Bool × List Bool => loopOrAccept.codeEdge p.1 p.2) (encPair encBits encBits)
+    (fun p : List Bool × List Bool => loopOrAccept.codeEdge p.1 p.2) (encProd encBits encBits)
       encBool :=
   loopOrAccept.computableInPolyTime_codeEdge (by fun_prop) (by fun_prop)
 

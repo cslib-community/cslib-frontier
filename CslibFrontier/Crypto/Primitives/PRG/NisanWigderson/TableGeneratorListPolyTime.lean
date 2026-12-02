@@ -91,7 +91,7 @@ theorem computableInPolyTime_hornerWord {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun x => hornerWord (tab x) (e x) (xp x) (c x)) input encBits := by
   have hlist : ComputableInPolyTime (fun x => (c x).reverse) input (encList encBool) :=
     bitsToList.comp (bitsReverse.comp hc)
-  let encQ := encPair (encPair input encBits) encBool
+  let encQ := encProd (encProd input encBits) encBool
   have hxQ : ComputableInPolyTime (fun q : (α × List Bool) × Bool => q.1.1) encQ input :=
     (fst _ _).comp (fst _ _)
   have haccQ : ComputableInPolyTime (fun q : (α × List Bool) × Bool => q.1.2) encQ encBits :=
@@ -205,7 +205,7 @@ theorem computableInPolyTime_encodedProgramAt_table {α : Type} {input : α ↪ 
   have hfst := ComputableInPolyTime.fst input encBits
   have htest : ComputableInPolyTime (fun p : α × List Bool =>
       MCSP.tableValue (T p.1) ((p.2.take (M p.1 * b p.1)).take (n p.1)))
-      (encPair input encBits) encBool :=
+      (encProd input encBits) encBool :=
     MCSP.computableInPolyTime_tableValue.comp ((hT.comp hfst).prod
       (bitsTakeWithInput (bitsTakeWithInput (snd _ _) (hMb.comp hfst)) (hn.comp hfst)))
   have hpts := filterWithInput
@@ -358,12 +358,12 @@ theorem computableInPolyTime_tableGeneratorList {α : Type} {input : α ↪ List
   refine mapToBitsWithInput (unary_range' hm) ?_
   have hfst := ComputableInPolyTime.fst input encUnary
   have hn : ComputableInPolyTime (fun p : α × ℕ => Nat.log 2 (T p.1).length)
-      (encPair input encUnary) encUnary := unary_log_two.comp (length_bits.comp (hT.comp hfst))
+      (encProd input encUnary) encUnary := unary_log_two.comp (length_bits.comp (hT.comp hfst))
   have hs := computableInPolyTime_tableHardness (hS.comp hfst) (hm.comp hfst)
   have hb := computableInPolyTime_polyBlock hn hs
   have hN := computableInPolyTime_tableBlock hn (hS.comp hfst) (hm.comp hfst)
   have hBc : ComputableInPolyTime (fun p : α × ℕ => 2 ^ 8449 * (Nat.log 2 (T p.1).length +
-      tableHardness (S p.1) (m p.1) + 1) ^ 256) (encPair input encUnary) encUnary :=
+      tableHardness (S p.1) (m p.1) + 1) ^ 256) (encProd input encUnary) encUnary :=
     unary_mul' (const _) ((unary_pow 256).comp (unary_add' (unary_add' hn hs) (const 1)))
   have hpoint := computableInPolyTime_tablePoint hN (computableInPolyTime_binaryFieldDegree hN)
     (computableInPolyTime_tableLog (hm.comp hfst)) (snd _ _) (unary_mul' (const 4) hN)

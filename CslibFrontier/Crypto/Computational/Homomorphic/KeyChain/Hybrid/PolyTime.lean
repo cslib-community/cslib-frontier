@@ -46,8 +46,8 @@ namespace Cslib.Crypto.Homomorphic.Scheme
 open Probability Turing.MultiTapeTM
 
 variable {E : Scheme}
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {α : Type} {input : α ↪ List Bool} {n depth cut : α → ℕ}
   {keys : α → List (List Bool × List Bool)}
@@ -63,11 +63,11 @@ theorem isPPTOn_encryptZeroKeyLinks
   -- Pair each input with every adjacent key pair.
   have hpairs : ComputableInPolyTime
       (fun a => ((keys a).zip (keys a).tail).map fun b => (a, b))
-      input (encList (encPair input
-        (encPair (encPair encBits encBits) (encPair encBits encBits)))) := by
+      input (encList (encProd input
+        (encProd (encProd encBits encBits) (encProd encBits encBits)))) := by
     fun_prop
   have hstep : IsPPTOn
-      (encPair input (encPair (encPair encBits encBits) (encPair encBits encBits)))
+      (encProd input (encProd (encProd encBits encBits) (encProd encBits encBits)))
       (encList encBits)
       (fun p => E.encryptBits (n p.1) p.2.2.1 (List.replicate p.2.1.2.length false)) := by
     apply isPPTOn_encryptBits hencrypt <;> fun_prop
@@ -96,7 +96,7 @@ theorem isPPTOn_publicKeyChainHybrid
     (hn : ComputableInPolyTime n input encUnary)
     (hdepth : ComputableInPolyTime depth input encUnary)
     (hcut : ComputableInPolyTime cut input encUnary) :
-    IsPPTOn input (encPair (encList encBits) encKeyChainLinks)
+    IsPPTOn input (encProd (encList encBits) encKeyChainLinks)
       (fun a => E.publicKeyChainHybrid (n a) (depth a) (cut a)) := by
   apply (isPPTOn_generateKeys hkeyGen hn hdepth).bind_with
   have hlinks := isPPTOn_encryptKeyLinksHybrid hencrypt
@@ -104,7 +104,7 @@ theorem isPPTOn_publicKeyChainHybrid
     (ComputableInPolyTime.snd _ _)
   have hpub : ComputableInPolyTime
       (fun p : α × List (List Bool × List Bool) => p.2.map Prod.fst)
-      (encPair input encKeyChainKeys) (encList encBits) := by fun_prop
+      (encProd input encKeyChainKeys) (encList encBits) := by fun_prop
   simpa only [bind_pure_comp, Function.comp_def] using hlinks.map_with
     ((hpub.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
 
@@ -115,8 +115,8 @@ theorem isPPTOn_encryptKeyLinkHybrid
     {predecessor next : α → List Bool × List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hbefore : ComputableInPolyTime before input encKeyChainKeys)
-    (hpredecessor : ComputableInPolyTime predecessor input (encPair encBits encBits))
-    (hnext : ComputableInPolyTime next input (encPair encBits encBits))
+    (hpredecessor : ComputableInPolyTime predecessor input (encProd encBits encBits))
+    (hnext : ComputableInPolyTime next input (encProd encBits encBits))
     (hafter : ComputableInPolyTime after input encKeyChainKeys)
     (hcut : ComputableInPolyTime cut input encUnary) :
     IsPPTOn input encKeyChainLinks
@@ -139,8 +139,8 @@ theorem isPPTOn_spliceEncryptedKeyLink
     {predecessor next : α → List Bool × List Bool} {challenge : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hbefore : ComputableInPolyTime before input encKeyChainKeys)
-    (hpredecessor : ComputableInPolyTime predecessor input (encPair encBits encBits))
-    (hnext : ComputableInPolyTime next input (encPair encBits encBits))
+    (hpredecessor : ComputableInPolyTime predecessor input (encProd encBits encBits))
+    (hnext : ComputableInPolyTime next input (encProd encBits encBits))
     (hafter : ComputableInPolyTime after input encKeyChainKeys)
     (hcut : ComputableInPolyTime cut input encUnary)
     (hchallenge : ComputableInPolyTime challenge input encBits) :

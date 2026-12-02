@@ -275,7 +275,7 @@ def padPKE : WordPKE where
   coinLen n := n
   ctLen n := 3 * n + 2
   keyGen _ := pure ([], [])
-  encDet _ _ m r := encPair encBits encBits (m, r)
+  encDet _ _ m r := encProd encBits encBits (m, r)
   dec _ _ c := some ((Decoder.bits.pair Decoder.bits).decode c).1
 
 /-- The padded scheme is an efficient word-level PKE family. -/
@@ -286,24 +286,24 @@ theorem padPKE_isEfficient : padPKE.IsEfficient where
   keyGen := (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isPPTOn
   encDet := by
     change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool × List Bool =>
-      encPair encBits encBits (x.2.2.1, x.2.2.2)) encEncDetInput encBits
+      encProd encBits encBits (x.2.2.1, x.2.2.2)) encEncDetInput encBits
     exact (by fun_prop : ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool × List Bool => (x.2.2.1, x.2.2.2)) encEncDetInput
-      (encPair encBits encBits)).encoding_comp
+      (encProd encBits encBits)).encoding_comp
   dec := by
     change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
       some ((Decoder.bits.pair Decoder.bits).decode x.2.2).1)
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits)
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits)
     exact (by fun_prop : ComputableInPolyTime (some (α := List Bool)) encBits
       (encOption encBits)).comp (((Decoder.bits.pair Decoder.bits).computableInPolyTime.comp
         (by fun_prop : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.2.2)
-          (encPair encUnary (encPair encBits encBits)) encBits)).fst')
+          (encProd encUnary (encProd encBits encBits)) encBits)).fst')
 
 /-- The ciphertexts of the padded scheme fit its ciphertext space. -/
 theorem padPKE_ciphertextFits : padPKE.CiphertextFits := by
   intro n pk sk _ m r hm hr
   simp only [padPKE] at hm hr ⊢
-  simp only [length_encPair, encBits_apply, hm, hr]
+  simp only [length_encProd, encBits_apply, hm, hr]
   omega
 
 /-- The padded scheme is perfectly correct at every parameter. -/
@@ -314,7 +314,7 @@ theorem padPKE_deltaCorrect : padPKE.DeltaCorrect fun _ => 0 := fun n =>
     have hdec : padPKE.dec n sk (padPKE.encDet n pk (List.ofFn m) (List.ofFn r)) =
         some (List.ofFn m) := by
       change some ((Decoder.bits.pair Decoder.bits).decode
-        (encPair encBits encBits (List.ofFn m, List.ofFn r))).1 = some (List.ofFn m)
+        (encProd encBits encBits (List.ofFn m, List.ofFn r))).1 = some (List.ofFn m)
       rw [Decoder.decode_enc]
     simp only [WordPKE.finitePKE]
     rw [WordPKE.toCiphertext_val hfit, hdec, Option.bind_some]
@@ -330,7 +330,7 @@ theorem padPKE_gammaSpread : padPKE.GammaSpread fun n => n := by
     intro r₁ h₁ r₂ h₂
     have h := (WordPKE.toCiphertext_inj (hfit r₁) (hfit r₂)).mp (h₁.trans h₂.symm)
     simp only [padPKE] at h
-    exact List.ofFn_injective (congrArg Prod.snd ((encPair encBits encBits).injective h))
+    exact List.ofFn_injective (congrArg Prod.snd ((encProd encBits encBits).injective h))
   have hpow : (2 : ℝ) ^ (-(n : ℝ)) = ((2 : ℝ) ^ n)⁻¹ := by
     rw [Real.rpow_neg (by norm_num), Real.rpow_natCast]
   rcases hsub.eq_empty_or_singleton with h | ⟨r, h⟩

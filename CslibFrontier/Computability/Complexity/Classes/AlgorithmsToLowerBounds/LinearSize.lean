@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.LinearReduction
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.GCongr
@@ -39,8 +39,9 @@ after the size constant. A single polynomial saving would not suffice
 
 **This is a step, not the cited result.** The theorems assume a `LinearReduction` for every
 language in `NTIME (2 ^ n)`, which is the construction a faithful proof must supply. The reduction
-itself, from the succinct tableau, is the remaining part of
-[#1539](https://github.com/cslib-community/cslib-frontier/issues/1539) (Corollary C.1).
+itself is built from the succinct tableau in `AlgorithmsToLowerBounds.nonempty_linearReduction`,
+which gives the hypothesis-free `Cslib.Complexity.exists_mem_ENP_forall_not_mem_SIZE_linear`
+([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539), Corollary C.1).
 
 ## Main results
 
@@ -64,35 +65,6 @@ namespace Cslib.Complexity.AlgorithmsToLowerBounds
 open Cslib Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
   Cslib.Logic.PL Filter
 
-/-- **The envelope.** For polynomially bounded `p` and `B`, and constants `c0, e, k`, eventually
-`p n + (c0 * (2 ^ ((n + 1) / 4 + 1) * (B n + 1) ^ e) + c0) ≤ 2 ^ n / (n + 1) ^ k`. -/
-private theorem eventually_envelope_le {p B : ℕ → ℕ} (hp : PolynomiallyBounded p)
-    (hB : PolynomiallyBounded B) (c0 e k : ℕ) :
-    ∀ᶠ n : ℕ in atTop,
-      p n + (c0 * (2 ^ ((n + 1) / 4 + 1) * (B n + 1) ^ e) + c0) ≤ 2 ^ n / (n + 1) ^ k := by
-  have hr : PolynomiallyBounded fun n => (p n + c0 + 2 * c0 * (B n + 1) ^ e) * (n + 1) ^ k := by
-    fun_prop
-  obtain ⟨P, d, hP⟩ := polynomiallyBounded_iff_le.1 hr
-  filter_upwards [Nat.eventually_mul_add_one_pow_le_pow_div (P + 1) d 2 (b := 2) one_lt_two
-    (by norm_num)] with n hn
-  rw [Nat.le_div_iff_mul_le (Nat.pow_pos (Nat.succ_pos n))]
-  have h2 : 0 < 2 ^ ((n + 1) / 4) := Nat.two_pow_pos _
-  have e1 : p n * (n + 1) ^ k ≤ 2 ^ ((n + 1) / 4) * (p n * (n + 1) ^ k) :=
-    Nat.le_mul_of_pos_left _ h2
-  have e2 : c0 * (n + 1) ^ k ≤ 2 ^ ((n + 1) / 4) * (c0 * (n + 1) ^ k) :=
-    Nat.le_mul_of_pos_left _ h2
-  calc (p n + (c0 * (2 ^ ((n + 1) / 4 + 1) * (B n + 1) ^ e) + c0)) * (n + 1) ^ k
-      ≤ 2 ^ ((n + 1) / 4) *
-          ((p n + c0 + 2 * c0 * (B n + 1) ^ e) * (n + 1) ^ k) := by
-        rw [pow_succ]
-        nlinarith [e1, e2]
-    _ ≤ 2 ^ ((n + 1) / 4) * 2 ^ (n / 2) := by
-        gcongr
-        exact (hP n).trans (hn.trans' (Nat.mul_le_mul_right _ (Nat.le_succ P)))
-    _ ≤ 2 ^ n := by
-        rw [← pow_add]
-        exact Nat.pow_le_pow_right (by norm_num) (by omega)
-
 /-- **A total decider with time in the number of gates.** For every `δ > 0` one machine decides
 `CircuitSAT` on every circuit, within time `c * (2 ^ (δ * size) * (|enc| + 1) ^ e) + c`. -/
 private theorem exists_totalDecider {δ : ℝ} (hδ : 0 < δ) :
@@ -107,6 +79,34 @@ private theorem exists_totalDecider {δ : ℝ} (hδ : 0 < δ) :
 
 
 namespace LinearReduction
+
+/-- Hardwiring the instance into a small circuit for the canonical witness slice
+gives a satisfying assignment within the guessed gate budget. Each of the two
+hardwired Boolean values costs one gate. -/
+theorem smallWitnessLanguage_eq_of_slice_complexity_le {H : Set (List Bool)}
+    (R : LinearReduction H) {s : List Bool → ℕ}
+    (hsize : ∀ x ∈ H, complexity interpretation
+      (single (R.witnessLanguage.slice ((delimit x).length + R.variableBits x))) + 2 ≤ s x) :
+    smallWitnessLanguage R.decoder s = H := by
+  ext x
+  constructor
+  · rintro ⟨W, -, hW⟩
+    exact (R.mem_iff x).2 ⟨_, hW⟩
+  · intro hx
+    obtain ⟨Cf, hCf, heq⟩ := exists_computes_size_eq_complexity
+      (I := interpretation)
+      (f := single (R.witnessLanguage.slice ((delimit x).length + R.variableBits x)))
+    refine ⟨prefixCircuit (delimit x) Cf, ?_, ?_⟩
+    · simpa only [size_prefixCircuit, heq, Nat.add_comm] using hsize x hx
+    · have hsat := SAT.eval_witnessBit (R.expand_mem_SAT hx)
+      rw [R.expand_eq_relabel, CNF.eval_relabel] at hsat
+      rw [← R.expand_eq_relabel] at hsat
+      have hW : (fun y => (prefixCircuit (delimit x) Cf).eval interpretation y 0) =
+          (fun v => SAT.witnessBit (R.expand x, v)) ∘ (Fin.val ∘ Cslib.BitString.equivFin _) := by
+        funext y
+        exact R.eval_prefixCircuit_witnessLanguage x Cf hCf y
+      rw [hW]
+      exact hsat
 
 /-- **A step of the algorithmic method, for one reduction and one constant.** Let `R` be a
 `LinearReduction` of a language `H` that is not in `NTIME (2 ^ n / (n + 1) ^ k)`. Then the witness
@@ -133,35 +133,9 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
       funext hs_def
     rw [hfun]
     fun_prop
-  -- circuits for the witness language, with the instance hardwired, are small witnesses
-  have hsmall : ∀ x, x ∈ H → ∃ W : Circuit signature (R.variableBits x) 1, W.size ≤ s x ∧
-      (SuccinctVerifier.toCNF (R.decoder x)).eval (fun y => W.eval interpretation y 0) = true := by
-    intro x hx
-    have h1 := hwit ((frame x).length + R.variableBits x)
-    obtain ⟨Cf, hCf, hCfsize⟩ := complexity_le_iff.mp h1
-    refine ⟨prefixCircuit (frame x) Cf, ?_, ?_⟩
-    · rw [size_prefixCircuit, hs_def]
-      have hCfsize' : Cf.size ≤ C * ((frame x).length + R.variableBits x) + C := hCfsize
-      have hfl : (frame x).length = 2 * x.length + 1 := length_frame x
-      have e1 : C * ((frame x).length + R.variableBits x) =
-          C * (2 * x.length + 1 + R.variableBits x) := by rw [hfl]
-      omega
-    · have hsat := SAT.eval_witnessBit (R.expand_mem_SAT hx)
-      rw [R.expand_eq_relabel, CNF.eval_relabel] at hsat
-      rw [← R.expand_eq_relabel] at hsat
-      have hW : (fun y => (prefixCircuit (frame x) Cf).eval interpretation y 0) =
-          (fun v => SAT.witnessBit (R.expand x, v)) ∘ (Fin.val ∘ Cslib.BitString.equivFin _) := by
-        funext y
-        exact R.eval_prefixCircuit_witnessLanguage x Cf hCf y
-      rw [hW]
-      exact hsat
-  have hHeq : AlgorithmsToLowerBounds.smallWitnessLanguage R.decoder s = H := by
-    ext x
-    constructor
-    · rintro ⟨W, -, hW⟩
-      exact (R.mem_iff x).2 ⟨_, hW⟩
-    · intro hx
-      exact hsmall x hx
+  have hHeq := R.smallWitnessLanguage_eq_of_slice_complexity_le (s := s) fun x _ => by
+    rw [hs_def, ← length_delimit]
+    exact Nat.add_le_add_right (hwit _) 2
   -- the size of the query circuits
   have hsize_query : ∀ x : List Bool, (R.decoder x).size + 3 * s x + 17 ≤ A * x.length + A := by
     intro x
@@ -179,19 +153,8 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
     positivity
   obtain ⟨sat, TS, SS, c0, e, hsatO, hspec, hTS⟩ := exists_totalDecider hδ
   -- the time bound
-  obtain ⟨Lq, hLq⟩ : ∃ Lq : ℕ → ℕ, ∀ n, Lq n = R.lin * n + R.lin := ⟨_, fun _ => rfl⟩
-  obtain ⟨Sq, hSq⟩ : ∃ Sq : ℕ → ℕ, ∀ n, Sq n = A * n + A := ⟨_, fun _ => rfl⟩
-  obtain ⟨Benc, hBenc_def⟩ : ∃ Benc : ℕ → ℕ, ∀ n, Benc n =
-      2 * Lq n + 1 + (2 * Sq n * (23 + 8 * (Lq n + Sq n)) + 1 + (2 * (Lq n + Sq n) + 1)) :=
-    ⟨_, fun _ => rfl⟩
-  have hBenc : PolynomiallyBounded Benc := by
-    have hfun : Benc = fun n => 2 * (R.lin * n + R.lin) + 1 +
-        (2 * (A * n + A) * (23 + 8 * ((R.lin * n + R.lin) + (A * n + A))) + 1 +
-          (2 * ((R.lin * n + R.lin) + (A * n + A)) + 1)) := by
-      funext n
-      rw [hBenc_def, hLq, hSq]
-    rw [hfun]
-    fun_prop
+  obtain ⟨Benc, hBenc, hlenBound⟩ := exists_polynomiallyBounded_length_encCircuit 1
+    (q := fun n => R.lin * n + R.lin) (g := fun n => A * n + A) (by fun_prop) (by fun_prop)
   obtain ⟨t, ht_def⟩ : ∃ t : ℕ → ℕ, ∀ n,
       t n = c0 * (2 ^ ((n + 1) / 4 + 1) * (Benc n + 1) ^ e) + c0 := ⟨_, fun _ => rfl⟩
   have ht : ∀ x (c : Σ n, Circuit signature n 1), c.1 = R.addressBits x →
@@ -199,23 +162,15 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
     intro x c hc1 hcs
     simp only [encBits_apply]
     set n := x.length with hn
-    have hq : c.1 ≤ Lq n := by rw [hc1, hLq]; exact R.addressBits_le x
-    have hsz : c.2.size ≤ Sq n := by rw [hSq]; exact hcs.trans (hsize_query x)
-    have hlen : (encCircuit 1 c).length ≤ Benc n := by
-      rw [encCircuit_apply, length_encPair]
-      simp only [encUnary_apply, List.length_replicate]
-      have h3 := length_encCode_le c.2
-      rw [hBenc_def]
-      calc 2 * c.1 + 1 + (encCode c.2.code).length
-          ≤ 2 * c.1 + 1 + (2 * c.2.size * (23 + 8 * (c.1 + c.2.size)) + 1 +
-              (2 * (c.1 + c.2.size) + 1)) := by omega
-        _ ≤ _ := by gcongr
+    have hq : c.1 ≤ R.lin * n + R.lin := hc1 ▸ R.addressBits_le x
+    have hsz := hcs.trans (hsize_query x)
+    have hlen := hlenBound n c hq hsz
     have h1 := hTS c
     have hexp : (1 / (4 * (A : ℝ))) * (c.2.size : ℝ) ≤ ((((n + 1) / 4 + 1 : ℕ)) : ℝ) := by
       have hAr : (1 : ℝ) ≤ A := by exact_mod_cast hA1
       have hszr : (c.2.size : ℝ) ≤ (A : ℝ) * ((n : ℝ) + 1) := by
         have : (c.2.size : ℝ) ≤ ((A * n + A : ℕ) : ℝ) := by
-          rw [← hSq]; exact_mod_cast hsz
+          exact_mod_cast hsz
         push_cast at this
         linarith
       have hnat : n + 1 ≤ 4 * ((n + 1) / 4) + 3 := by omega
@@ -244,18 +199,26 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
     hq hr hs R.decoder_polyTime hsatO hspec ht
   rw [hHeq] at hNTIME
   refine NTIME_mono_of_eventually_le ?_ hNTIME
-  filter_upwards [eventually_envelope_le hp hBenc c0 e k] with n hn
+  have henv := PolynomiallyBounded.eventually_add_two_pow_half_mul_le_div_pow
+    (p := fun n => p n + c0) (q := fun n => c0 * (Benc n + 1) ^ e) (by fun_prop) (by fun_prop) k
+  filter_upwards [henv, eventually_ge_atTop 5] with n hn hlarge
   rw [ht_def]
-  exact hn
+  apply le_trans _ hn
+  have hpow : 2 ^ ((n + 1) / 4 + 1) ≤ 2 ^ (n / 2) :=
+    Nat.pow_le_pow_right (by decide) (by omega)
+  simpa only [Nat.add_assoc, Nat.add_left_comm, Nat.add_comm, Nat.mul_assoc, Nat.mul_left_comm,
+    Nat.mul_comm] using Nat.add_le_add_left (Nat.mul_le_mul_left (c0 * (Benc n + 1) ^ e) hpow)
+      (p n + c0)
 
 end LinearReduction
 
 /-- **A step, not the cited result: `E ^ NP ⊄ SIZE (O (n))` given linear-size reductions.** If every
 language in `NTIME (2 ^ n)` has a `LinearReduction`, then one language in `E ^ NP` has, for every
 `C`, no circuits of size `C * n + C`: it is the witness language of a reduction of a language
-outside `NTIME (2 ^ n / (n + 1) ^ k)`, fixed before `C`. Constructing the reductions from the
-succinct tableau, which removes the hypothesis, is the remaining part of
-[#1539](https://github.com/cslib-community/cslib-frontier/issues/1539). -/
+outside `NTIME (2 ^ n / (n + 1) ^ k)`, fixed before `C`. The reductions are constructed from the
+succinct tableau in `AlgorithmsToLowerBounds.nonempty_linearReduction`, which removes the
+hypothesis: `Cslib.Complexity.exists_mem_ENP_forall_not_mem_SIZE_linear`
+([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539), Corollary C.1). -/
 theorem exists_mem_ENP_forall_not_mem_SIZE_of_linearReduction
     (hred : ∀ H ∈ NTIME encBits (fun n => 2 ^ n), Nonempty (LinearReduction H)) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits ∧

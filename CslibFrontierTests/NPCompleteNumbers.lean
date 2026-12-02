@@ -71,7 +71,7 @@ example :
       (fun x : SubsetSumInstance => SubsetSum.toPartition ⟨x.numbers, x.target + 1⟩)
       encSubsetSum (encList encNat) ∧
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 + p.2 ≤ 2 * p.1))
-      (encPair encNat encNat) encBool ∧
+      (encProd encNat encNat) encBool ∧
     ComputableInPolyTime (fun l : List ℕ => decide (l.sum < 2 ^ l.length))
       (encList encNat) encBool :=
   ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩

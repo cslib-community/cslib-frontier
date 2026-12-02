@@ -20,7 +20,7 @@ example {α γ : Type} {encA : α ↪ List Bool} {input : γ ↪ List Bool}
     {values : γ → List α} {test : γ → α → Bool}
     (hl : ComputableInPolyTime values input (encList encA))
     (ht : ComputableInPolyTime (fun p : γ × α => test p.1 p.2)
-      (encPair input encA) encBool) :
+      (encProd input encA) encBool) :
     ComputableInPolyTime (fun x => (values x).countP (test x)) input encUnary := by
   fail_if_success (clear ht; fun_prop)
   fun_prop

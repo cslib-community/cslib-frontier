@@ -144,7 +144,7 @@ theorem headTrueRel_not_mem_false : [false] ∉ headTrueRel.language := by
 example :
     ∃ (V : PCPVerifier (List Bool)) (compile : List Bool × List Bool → List Bool),
       V.PolyTime encBits ∧
-      ComputableInPolyTime compile (encPair encBits encBits) encBits ∧
+      ComputableInPolyTime compile (encProd encBits encBits) encBits ∧
       V.tableVerifier ([true], compile ([true], [true])) = true ∧
       (∀ table, V.tableVerifier ([false], table) = false) := by
   obtain ⟨V, compile, _, _, hV, hpcp, hcompile, hacc⟩ :=
@@ -158,7 +158,7 @@ example :
 example :
     ∃ (V : PCPVerifier (CNF ℕ)) (compile : CNF ℕ × List Bool → List Bool),
       V.PolyTime encCNF ∧
-      ComputableInPolyTime compile (encPair encCNF encBits) encBits ∧
+      ComputableInPolyTime compile (encProd encCNF encBits) encBits ∧
       V.tableVerifier
         (sampleCNF,
           compile (sampleCNF, SAT.padCertificate sampleCNF (sampleCNF.vars.map fun _ => true))) =

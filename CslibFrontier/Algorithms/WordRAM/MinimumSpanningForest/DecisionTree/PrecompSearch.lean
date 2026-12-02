@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEval
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -661,8 +662,7 @@ private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr cod
           exact hord_k (fun _ hj₁ _ hj₂ => hok _ (by omega) _ (by omega)) j hjk
         · rw [show j = k by omega, Function.update_of_ne (by rcases ho_s with h | h <;> omega),
             Function.update_self]
-    exact ⟨⟨h2, he1, he_fit.of_le (by dsimp only; omega), hpow_nz,
-      (framedTriple_iff_realization.mp htri).1⟩, htri⟩
+    exact htri.safe_and fun hv => ⟨h2, he1, he_fit.of_le (by dsimp only; omega), hpow_nz, hv⟩
   obtain ⟨hsafe, hv, hc, hmod, _, hfr, hwf', _, _, _, hacc, hord⟩ := iterate_potential_spec
     dtDecodePermStep dtDecodePermStepSafe w env 5 e inv (fun _ _ _ => 0) S
     (fun k hk a s ha => let ⟨hs', ht'⟩ := hstep k hk a s ha

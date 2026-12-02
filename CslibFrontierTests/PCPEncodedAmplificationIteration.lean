@@ -26,7 +26,7 @@ variable {D Input : Type} [FinEnum D]
   (hrotate : ∀ n (v : Fin n) d, rotate (n, v.val, d) =
     (((family n).rot (v, d)).1.val, ((family n).rot (v, d)).2))
   (hcost : ComputableInPolyTime rotate
-    (encPair encUnary (encPair encUnary label)) (encPair encUnary label))
+    (encProd encUnary (encProd encUnary label)) (encProd encUnary label))
   (fallback : Constraint) (T q : ℕ) [NeZero q]
 
 example : ComputableInPolyTime

@@ -437,6 +437,13 @@ private def checkFresh (s : EState) (c : ℕ) : EState × Option ℕ := Id.run d
     if sl < 0 then return (s, some c)
     return (s.propagatePB c sl, none)
 
+/-- Propagate the constraint `c` from scratch (`checkFresh`), then, without a conflict, the
+rest of the database. -/
+private def propagateFresh (s : EState) (c : ℕ) : EState × Option ℕ :=
+  match s.checkFresh c with
+  | (s, some k) => (s, some k)
+  | (s, none) => s.propagate
+
 /-- Push a constraint with the sorted terms `ts`, the degree `d` and the hint `h`, whether it
 propagates as a clause; returns its engine index. -/
 private def pushCons (s : EState) (ts : Array (ℕ × ℕ)) (d : ℕ) (slack0 : ℤ) (clause : Bool)
@@ -477,9 +484,7 @@ private def add (s : EState) (c : PBConstr) (h : Hint) : EState × ℕ := Id.run
     if s.rootConflict.isSome then s := { s with dirty := true }
     return (s, i)
   let n := s.asg.trail.size
-  let (s', confl) := match s.checkFresh i with
-    | (s, some k) => (s, some k)
-    | (s, none) => s.propagate
+  let (s', confl) := s.propagateFresh i
   s := s'.markRootReasons n
   s := { s with rootLen := s.asg.trail.size }
   if confl.isSome then s := { s with rootConflict := confl }
@@ -597,9 +602,7 @@ private def rupHints (s : EState) (neg : PBConstr) : EState × Option (Array Hin
   let (s, ts) := s.codes neg
   let (s, i) := s.pushCons ts neg.degree 0 false .neg
   let start := s.cons[i]!.start
-  let (s, confl) := match s.checkFresh i with
-    | (s, some k) => (s, some k)
-    | (s, none) => s.propagate
+  let (s, confl) := s.propagateFresh i
   let (s, res) := match confl with
     | some k => let (s, h) := s.analyze k; (s, some h)
     | none => (s, none)

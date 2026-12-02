@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 
@@ -33,7 +31,7 @@ parts are computable within space linear in the encoded state
 once that is at least logarithmic (`Turing.QueryMachine.computableInSpace`).
 A workspace-certified initializer can compute the start state from the original input
 (`Turing.QueryMachine.computableInSpaceFrom`). The proof is a
-multi-pass fold over the input (`Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.multiPassFold`):
+multi-pass fold over the input (`Turing.MultiTapeTM.ComputableInTimeAndSpace.multiPassFold`):
 each pass simulates one step, scanning the whole input with a binary position counter to fetch the
 queried bit, so that only the state, the counter and the fetched bit are ever stored
 [Sipser, Section 8.4][Sipser2013].
@@ -375,14 +373,14 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     ComputableInSpace.budget_const _
   have hinitial : ComputableInSpace initial enc (encPass encS) S :=
     ComputableInSpace.budget_prod hinit hrest
-  obtain ⟨_, cI, hI, -⟩ := Internal.NormalForm.space hinitial
+  obtain ⟨_, cI, hI, -⟩ := hinitial
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encPair (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
-  obtain ⟨TN, cN, hN, -⟩ := Internal.NormalForm.space (passNext_inSpace (M' := M) hquery)
-  obtain ⟨TPE, cPE, hPE, -⟩ := Internal.NormalForm.space (passEmit_inSpace (M' := M) hemit hhalted)
-  obtain ⟨TPN, cPN, hPN, -⟩ := Internal.NormalForm.space (passEnd_inSpace (M' := M) hnext hhalted)
-  obtain ⟨TC, cC, hC, -⟩ := Internal.NormalForm.space (passCont_inSpace (M' := M) hhalted)
-  obtain ⟨TF, cF, hF, -⟩ := Internal.NormalForm.space (passFinish_inSpace (M' := M) hfinish)
+  obtain ⟨tN, cN, hN, -⟩ := passNext_inSpace (M' := M) hquery
+  obtain ⟨tPE, cPE, hPE, -⟩ := passEmit_inSpace (M' := M) hemit hhalted
+  obtain ⟨tPN, cPN, hPN, -⟩ := passEnd_inSpace (M' := M) hnext hhalted
+  obtain ⟨tC, cC, hC, -⟩ := passCont_inSpace (M' := M) hhalted
+  obtain ⟨_, cF, hF, -⟩ := passFinish_inSpace (M' := M) hfinish
   -- the states of the passes
   have hP (a : α) (i : ℕ) :
       passState (initial a) (passNext M) (passEnd M) (enc a) i =
@@ -458,11 +456,7 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
       simp only [hlive, Bool.false_eq_true, ↓reduceIte]
       rfl
   -- the bounds of the simulation
-  set tN : PassState σ × Bool → ℕ := fun p => cN * (TN p + 1)
-  set tPE : PassState σ → ℕ := fun q => cPE * (TPE q + 1)
-  set tPN : PassState σ → ℕ := fun q => cPN * (TPN q + 1)
-  set tC : PassState σ → ℕ := fun q => cC * (TC q + 1)
-  have key := ComputableTidilyInTimeAndSpace.multiPassFold (encA := encBool)
+  have key := ComputableInTimeAndSpace.multiPassFold (encA := encBool)
     (encS := encPass encS) (encE := encBits) (encE' := encBits) (encF := encBits)
     (encIn := enc) (encOut := encOut)
     (⟨(), fun _ b => (none, some b)⟩ : InputReader Bool Unit) (fun b => [b])
@@ -471,12 +465,12 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     (init := initial) (next := (passNext M))
     (emit := fun _ => ([] : List Bool)) (passEmit := (passEmit M)) (passEnd := (passEnd M))
     (cont := (passCont M)) (finish := (passFinish M)) (g := f) (passes := fun a => time a - 1)
-    hI hN hE.computableTidilyInTimeAndSpace hPE hPN hC hF
+    hI hN hE hPE hPN hC hF
     hpass hout
     (tMax := fun a => ∑ i ∈ Finset.range (time a - 1 + 1),
       ((∑ j ∈ Finset.range (enc a).length,
         (tN (streamState (passState (initial a) (passNext M) (passEnd M)
-          (enc a) i) (passNext M) (enc a) j, (enc a).getD j false) + (2 * cE + 2))) +
+          (enc a) i) (passNext M) (enc a) j, (enc a).getD j false) + cE)) +
         (tPE (streamState (passState (initial a) (passNext M) (passEnd M)
           (enc a) i) (passNext M) (enc a) (enc a).length) +
         tPN (streamState (passState (initial a) (passNext M) (passEnd M)
@@ -494,7 +488,7 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     refine le_trans ?_ (Nat.le_add_right _ _)
     exact Finset.single_le_sum (f := fun j => tN (streamState (passState
       (initial a) (passNext M) (passEnd M) (enc a) i) (passNext M) (enc a) j,
-        (enc a).getD j false) + (2 * cE + 2)) (fun _ _ => Nat.zero_le _)
+        (enc a).getD j false) + cE) (fun _ _ => Nat.zero_le _)
       (Finset.mem_range.mpr hj)
   · intro a i hi j hj
     have h := hlenQ a i hj.le
@@ -520,10 +514,11 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
   obtain ⟨c, h⟩ := key
   refine ⟨_, c * (2 * cI + cF * (K + 1) +
       (2 * cN + cPE + cPN + cC + 4) * (2 * K + 3) + (K + 1) + 1),
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono (fun _ => le_rfl) fun a => ?_⟩
+    h.mono (fun _ => le_rfl) fun a => ?_⟩
   have h₁ := hlenP a (time a - 1 + 1)
   have hL := hS1 a
   have hInit := Nat.mul_le_mul_left cI hL
+  dsimp only at ⊢
   generalize S a = L at *
   generalize (encPass encS (passState (initial a) (passNext M) (passEnd M)
     (enc a) (time a - 1 + 1))).length = E at *

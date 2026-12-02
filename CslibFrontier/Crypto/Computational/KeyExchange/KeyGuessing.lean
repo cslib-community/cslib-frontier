@@ -111,11 +111,11 @@ abbrev KeyGuesser (T : Type) (K : T → Type) : Type :=
   ℕ → (t : T) → ProbComp (K t)
 
 /-- A key-guessing adversary is PPT when one uniform strict PPT machine reads `(1ⁿ, transcript)`
-encoded by `encPair encUnary encT` and writes `encK transcript guess`. -/
+encoded by `encProd encUnary encT` and writes `encK transcript guess`. -/
 @[expose]
 def KeyGuesser.IsPPT (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool)
     (adversary : KeyGuesser T K) : Prop :=
-  IsPPTOn (encPair encUnary encT) encBits fun input =>
+  IsPPTOn (encProd encUnary encT) encBits fun input =>
     encK input.2 <$> adversary input.1 input.2
 
 /-- The key-guessing game ([BonehShoup2023], Section 10.1, Attack Game 10.1, p. 400): run the
@@ -204,7 +204,7 @@ theorem isPPT_dhToCDHAdversary {adversary : KeyGuesser F.DHTranscript F.DHKey}
   have hprep : ComputableInPolyTime
       (fun x : F.CDHInput =>
         (x.secParam, (⟨x.groupParameters, x.leftPublic, x.rightPublic⟩ : F.DHTranscript)))
-      F.encCDHInput (encPair encUnary F.encDHTranscript) := by
+      F.encCDHInput (encProd encUnary F.encDHTranscript) := by
     fun_prop
   refine (IsPPTOn.preprocess hA hprep).congr fun x => ?_
   simp only [dhToCDHAdversary, ProbComp.eval_map]
@@ -217,7 +217,7 @@ theorem isPPT_cdhToDHKeyGuesser {adversary : F.CDHAdversary} (hA : adversary.IsP
   have hprep : ComputableInPolyTime
       (fun input : ℕ × F.DHTranscript =>
         (⟨input.1, input.2.groupParameters, input.2.aliceShare, input.2.bobShare⟩ : F.CDHInput))
-      (encPair encUnary F.encDHTranscript) F.encCDHInput := by
+      (encProd encUnary F.encDHTranscript) F.encCDHInput := by
     fun_prop
   refine (IsPPTOn.preprocess hA hprep).congr fun input => ?_
   simp only [cdhToDHKeyGuesser, ProbComp.eval_map]

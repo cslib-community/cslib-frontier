@@ -391,7 +391,7 @@ theorem ddhOTReceiverViewWords_injective (d : F.Desc) :
 
 /-- The encoding of `ddhOTProbFamily` for machines. Group parameters are written with `F.encDesc`.
 The sender's input `(m₀, m₁)` is the pair of words `(F.encode d m₀, F.encode d m₁)`
-(`encPair encBits encBits`) and the receiver's input is its choice bit (`encBool`). The sender's
+(`encProd encBits encBits`) and the receiver's input is its choice bit (`encBool`). The sender's
 output `()` is the empty word (`encUnit`) and the receiver's output `m_σ` is the word
 `F.encode d m_σ`. Each party's view is its view words (`ddhOTSenderViewWords`,
 `ddhOTReceiverViewWords`, preserving the raw coin bit strings), encoded by
@@ -401,7 +401,7 @@ output `()` is the empty word (`encUnit`) and the receiver's output `m_σ` is th
   input :=
     { Rep := OTIn (List Bool)
       enc := fun i => Fin.cases (motive := fun i => OTIn (List Bool) i ↪ List Bool)
-        (encPair encBits encBits) (fun _ => encBool) i
+        (encProd encBits encBits) (fun _ => encBool) i
       rep := fun _ d i => Fin.cases (motive := fun i => OTIn (F.Carrier d) i ↪ OTIn (List Bool) i)
         ⟨Prod.map (F.encode d) (F.encode d), (F.encode_injective d).prodMap (F.encode_injective d)⟩
         (fun _ => Function.Embedding.refl Bool) i }
@@ -649,7 +649,7 @@ theorem isPPT_ddhOTReceiverToDDHDistinguisher
   have hddh := encReceiverReductionCtx_ddh_polyTime F .id'
   have hinputs := encReceiverReductionCtx_inputs_polyTime F .id'
   have hin₀ : ComputableInPolyTime (fun p : F.ReceiverReductionCtx => p.inputs 0) E
-      (encPair encBits encBits) :=
+      (encProd encBits encBits) :=
     (ComputableInPolyTime.dpi_apply F.ddhOTEncoding.input.enc 0).comp hinputs
   have hσ : ComputableInPolyTime (fun p : F.ReceiverReductionCtx => p.inputs 1) E encBool :=
     (ComputableInPolyTime.dpi_apply F.ddhOTEncoding.input.enc 1).comp hinputs

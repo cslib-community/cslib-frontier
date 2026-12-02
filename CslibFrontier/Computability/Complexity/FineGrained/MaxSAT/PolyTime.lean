@@ -37,7 +37,7 @@ namespace Cslib.Complexity.MaxSAT
 open Cslib.Logic.PL Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Frontier
   Turing.MultiTapeTM ComputableInPolyTime
 
-private abbrev literalEncoding := encPair encNat encBool
+private abbrev literalEncoding := encProd encNat encBool
 private abbrev clauseEncoding := encList literalEncoding
 
 private def literalCode (n : ℕ) (l : Literal ℕ) : List (Op × List ℕ) × List ℕ :=
@@ -76,16 +76,16 @@ private theorem clauseCode_eq (n : ℕ) (c : Clause ℕ) :
 
 private theorem clauseCode_polyTime :
     ComputableInPolyTime (fun p : ℕ × Clause ℕ => clauseCode p.1 p.2)
-      (encPair encUnary clauseEncoding) encCode := by
+      (encProd encUnary clauseEncoding) encCode := by
   have hn := unary_to_binary.comp (fst encUnary clauseEncoding)
   have hl := literalCode_polyTime
-    (hn.comp (fst (encPair encUnary clauseEncoding) literalEncoding))
-    (snd (encPair encUnary clauseEncoding) literalEncoding)
+    (hn.comp (fst (encProd encUnary clauseEncoding) literalEncoding))
+    (snd (encProd encUnary clauseEncoding) literalEncoding)
   have hs := mapWithInput (f := fun p l => literalCode p.1 l)
     (snd encUnary clauseEncoding) hl
   have hz : ComputableInPolyTime
       (fun p : ℕ × Clause ℕ => ([(Op.const false, [])], [p.1]))
-      (encPair encUnary clauseEncoding) encCode := by fun_prop
+      (encProd encUnary clauseEncoding) encCode := by fun_prop
   exact computableInPolyTime_balancedCode hn (const clauseJoin.code) hz hs
 
 private theorem scoreCircuit_code (F : Instance) :
@@ -103,7 +103,7 @@ theorem computableInPolyTime_scoreCircuit :
     snd encUnary encCNF
   have hb : ComputableInPolyTime
       (fun p : Instance × Clause ℕ => clauseCode p.1.1 p.2)
-      (encPair encInstance clauseEncoding) encCode :=
+      (encProd encInstance clauseEncoding) encCode :=
     clauseCode_polyTime.comp
       ((hn.comp (fst encInstance clauseEncoding)).prod (snd encInstance clauseEncoding))
   have h := computableInPolyTime_appendCodes (unary_to_binary.comp hn)

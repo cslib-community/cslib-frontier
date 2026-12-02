@@ -21,7 +21,7 @@ most-significant bit first would number the variable `2`, which no clause forces
 the first example.
 
 The witness language reads every word through the total functions `undelimit` and `dropDelimited`,
-so malformed words get a query too: the empty word, the truncated frame `[true]` and `frame []`
+so malformed words get a query too: the empty word, the truncated frame `[true]` and `delimit []`
 all denote the same one.
 -/
 
@@ -70,13 +70,13 @@ private theorem expand_reduction (x : List Bool) :
   change CNF.relabel (Fin.val ∘ Cslib.BitString.equivFin 2) (SuccinctVerifier.toCNF decoder) = _
   decide +kernel
 
-/-- A forced variable at a nonsymmetric label: the word `frame x ++ [true, false]` is in the
+/-- A forced variable at a nonsymmetric label: the word `delimit x ++ [true, false]` is in the
 witness language, because the witness bit of variable `1` satisfies the unit clause `x₁`. -/
-example (x : List Bool) : frame x ++ [true, false] ∈ reduction.witnessLanguage := by
-  have h : frame x ++ List.ofFn (![true, false] : BitString 2) ∈ reduction.witnessLanguage ↔
+example (x : List Bool) : delimit x ++ [true, false] ∈ reduction.witnessLanguage := by
+  have h : delimit x ++ List.ofFn (![true, false] : BitString 2) ∈ reduction.witnessLanguage ↔
       SAT.witnessBit (reduction.expand x, (Cslib.BitString.equivFin 2 ![true, false] : ℕ)) =
         true :=
-    reduction.frame_append_mem_witnessLanguage_iff x ![true, false]
+    reduction.delimit_append_mem_witnessLanguage_iff x ![true, false]
   have hl : List.ofFn (![true, false] : BitString 2) = [true, false] := by decide
   have hv : (Cslib.BitString.equivFin 2 ![true, false] : ℕ) = 1 := by decide
   have hφ : ([[(1, true), (1, true), (1, true)]] : CNF ℕ) ∈ SAT :=
@@ -87,14 +87,14 @@ example (x : List Bool) : frame x ++ [true, false] ∈ reduction.witnessLanguage
   rw [expand_reduction, hv]
   simpa [CNF.eval, Clause.eval] using hw
 
-/-- The empty word, the truncated frame `[true]` and `frame []` have the same witness query. -/
+/-- The empty word, the truncated frame `[true]` and `delimit []` have the same witness query. -/
 example {H : Set (List Bool)} (R : LinearReduction H) :
     ([] : List Bool) ∈ R.witnessLanguage ↔ [true] ∈ R.witnessLanguage := by
   rw [R.mem_witnessLanguage_iff, R.mem_witnessLanguage_iff]
   rfl
 
 example {H : Set (List Bool)} (R : LinearReduction H) :
-    ([] : List Bool) ∈ R.witnessLanguage ↔ frame [] ∈ R.witnessLanguage := by
+    ([] : List Bool) ∈ R.witnessLanguage ↔ delimit [] ∈ R.witnessLanguage := by
   rw [R.mem_witnessLanguage_iff, R.mem_witnessLanguage_iff]
   rfl
 

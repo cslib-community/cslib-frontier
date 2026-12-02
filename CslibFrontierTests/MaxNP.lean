@@ -190,7 +190,7 @@ private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab 
       ComputableInPolyTime.of_eq fun _ => rfl
     have hfst : ComputableInPolyTime
         (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) => p.1.val.1)
-        (encPair (MaxNPFormula.encInput unaryVocab) (encList encBits)) encUnary :=
+        (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encUnary :=
       (ComputableInPolyTime.fst encUnary (encList encBits)).comp
         (hval.comp (ComputableInPolyTime.fst _ _))
     exact Vocabulary.computableInPolyTime_checkShape.comp
@@ -220,7 +220,7 @@ private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab 
     have hin : ComputableInPolyTime
         (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
           p.1.val.2.getD 0 [])
-        (encPair (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
+        (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
       ComputableInPolyTime.listGetDWithInput
         ((ComputableInPolyTime.snd encUnary (encList encBits)).comp
           (hval.comp (ComputableInPolyTime.fst _ _)))
@@ -228,13 +228,13 @@ private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab 
     have hsol : ComputableInPolyTime
         (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
           p.2.getD 0 [])
-        (encPair (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
+        (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
       ComputableInPolyTime.listGetDWithInput (ComputableInPolyTime.snd _ _)
         (ComputableInPolyTime.const 0) []
     have hzip : ComputableInPolyTime
         (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
           (p.1.val.2.getD 0 []).zipWith (· && ·) (p.2.getD 0 []))
-        (encPair (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
+        (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBits :=
       (ComputableInPolyTime.bitsZipWith (· && ·)).comp (hin.prod hsol)
     have hcnt := ComputableInPolyTime.bitsCountWithInput hzip (ComputableInPolyTime.const true)
     exact ComputableInPolyTime.unary_to_binary.comp hcnt

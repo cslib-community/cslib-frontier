@@ -149,18 +149,18 @@ example {table : List (List ℤ)} (htable : table ∈ liftRows 0 2 4 2 385 385 3
 open Turing MultiTapeTM
 
 example : ComputableInPolyTime (fun p : ℤ × ℕ => coeffRow p.1 p.2)
-    (encPair encIntBin encUnary) (encList encIntBin) := by
+    (encProd encIntBin encUnary) (encList encIntBin) := by
   fun_prop
 
 example : ComputableInPolyTime (fun p : (ℕ × ℕ) × (ℤ × ℤ) =>
     testRows p.1.1 p.1.2 p.2.1 p.2.2)
-    (encPair (encPair encUnary encUnary) (encPair encIntBin encIntBin))
+    (encProd (encProd encUnary encUnary) (encProd encIntBin encIntBin))
     (encList (encList encIntBin)) := by
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ => (liftRows p.1 p.2 p.1 p.2 p.1 p.2 p.1).length)
-    (encPair encUnary encUnary) encUnary :=
+    (encProd encUnary encUnary) encUnary :=
   (ComputableInPolyTime.length_list (encList (encList encIntBin))).comp
     (by fun_prop)
 

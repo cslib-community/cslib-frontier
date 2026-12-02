@@ -34,7 +34,7 @@ theorem isHalf_iff (n m : ℕ) : isHalf (n, m) = true ↔ m + m = n := by
   simp [isHalf]
 
 theorem computableInPolyTime_isHalf :
-    ComputableInPolyTime isHalf (encPair encUnary encUnary) encBool := by
+    ComputableInPolyTime isHalf (encProd encUnary encUnary) encBool := by
   unfold isHalf
   fun_prop
 
@@ -106,15 +106,15 @@ def DistinctEntries : Set (List ℕ × ℕ) :=
 /-- Checks that the selected list has `k` entries. -/
 def hasCount (y : (List ℕ × ℕ) × List ℕ) : Bool := decide (y.2.length = y.1.2)
 
-theorem isVerifier_distinctEntries : IsVerifier (encPair (encList encNat) encNat) Polynomial.X
+theorem isVerifier_distinctEntries : IsVerifier (encProd (encList encNat) encNat) Polynomial.X
     (subsetVerifier (fun x => x.1) hasCount) DistinctEntries := by
   refine isVerifier_subsetVerifier (fun x => ?_) fun x l hl _ => ?_
   · have := length_le_length_encList encNat x.1
-    simp only [Polynomial.eval_X, length_encPair]
+    simp only [Polynomial.eval_X, length_encProd]
     omega
   · simp [hasCount, List.toFinset_card_of_nodup hl]
 
-example : DistinctEntries ∈ NP (encPair (encList encNat) encNat) :=
+example : DistinctEntries ∈ NP (encProd (encList encNat) encNat) :=
   mem_NP_of_subsetWitness (check := hasCount) (ComputableInPolyTime.fst _ _)
     (by unfold hasCount; fun_prop)
     fun x l hl _ => by simp [hasCount, List.toFinset_card_of_nodup hl]
@@ -138,7 +138,7 @@ example :
   ⟨rfl, rfl, rfl⟩
 
 -- Out: `[1, 1]` has a single distinct entry, so no certificate is accepted.
-example : ¬∃ w : List Bool, w.length = Polynomial.X.eval (encPair (encList encNat) encNat
+example : ¬∃ w : List Bool, w.length = Polynomial.X.eval (encProd (encList encNat) encNat
     ([1, 1], 2)).length ∧ subsetVerifier (fun x : List ℕ × ℕ => x.1) hasCount (([1, 1], 2), w) =
       true := by
   rw [← isVerifier_distinctEntries]

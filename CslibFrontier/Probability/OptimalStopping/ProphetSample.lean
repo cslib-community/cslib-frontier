@@ -757,127 +757,162 @@ private theorem sum_prophetCoinVal_le_two_mul_sum_gamblerCoinVal {Y Z : Fin n �
 
 end CoinPairing
 
-/-! ### Symmetry of sample and online slots under `piFin` and `Equiv.Perm` -/
+/-! ### The sampling experiment and its sample/online symmetry -/
+
+/-- A real-valued statistic of online values `x`, samples `s` and tie-breaking permutation `π`. -/
+private abbrev SampleStat (n : ℕ) : Type :=
+  (Fin n → ℝ≥0) → (Fin n → ℝ≥0) → Equiv.Perm (Fin (2 * n)) → ℝ≥0∞
+
+/-- Expectation of a `SampleStat` over `s ~ piFin μ`, uniform `π` and `x ~ piFin μ`. -/
+private noncomputable def sampleExp {n : ℕ} (μ : Fin n → PMF ℝ≥0) (F : SampleStat n) : ℝ≥0∞ :=
+  ∑' s, piFin μ s * ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
+    ∑' x, piFin μ x * F x s π
+
+/-- The coordinate `m / 2` owning slot `m`. -/
+private def slotOwner {n : ℕ} (m : Fin (2 * n)) : Fin n := ⟨m / 2, by omega⟩
+
+/-- The other slot of the coordinate owning `m` (`2i ↔ 2i + 1`). -/
+private def slotPartner {n : ℕ} (m : Fin (2 * n)) : Fin (2 * n) :=
+  ⟨2 * (m / 2) + (1 - m % 2), by omega⟩
 
 /-- Swap `(2i)` and `(2i + 1)` at each coordinate `i` where `c i = false`. -/
-private def slotSwapPerm {n : ℕ} (c : Fin n → Bool) : Equiv.Perm (Fin (2 * n)) where
-  toFun m :=
-    if c ⟨m.val / 2, by have := m.isLt; omega⟩ then m
-    else ⟨2 * (m.val / 2) + (1 - m.val % 2), by have := m.isLt; omega⟩
-  invFun m :=
-    if c ⟨m.val / 2, by have := m.isLt; omega⟩ then m
-    else ⟨2 * (m.val / 2) + (1 - m.val % 2), by have := m.isLt; omega⟩
-  left_inv m := by
-    have hm := m.isLt
-    dsimp only
-    by_cases hc : c ⟨m.val / 2, by omega⟩ = true
-    · simp [hc]
-    · have hc' : c ⟨m.val / 2, by omega⟩ = false := Bool.eq_false_iff.mpr hc
-      have hdiv : (2 * (m.val / 2) + (1 - m.val % 2)) / 2 = m.val / 2 := by omega
-      simp only [hc', Bool.false_eq_true, ↓reduceIte]
-      have hc'' : c ⟨(2 * (m.val / 2) + (1 - m.val % 2)) / 2, by omega⟩ = false := by
-        convert hc' using 2
-        exact Fin.ext (by dsimp only; omega)
-      simp only [hc'', Bool.false_eq_true, ↓reduceIte]
-      exact Fin.ext (by dsimp only; omega)
-  right_inv m := by
-    have hm := m.isLt
-    dsimp only
-    by_cases hc : c ⟨m.val / 2, by omega⟩ = true
-    · simp [hc]
-    · have hc' : c ⟨m.val / 2, by omega⟩ = false := Bool.eq_false_iff.mpr hc
-      have hdiv : (2 * (m.val / 2) + (1 - m.val % 2)) / 2 = m.val / 2 := by omega
-      simp only [hc', Bool.false_eq_true, ↓reduceIte]
-      have hc'' : c ⟨(2 * (m.val / 2) + (1 - m.val % 2)) / 2, by omega⟩ = false := by
-        convert hc' using 2
-        exact Fin.ext (by dsimp only; omega)
-      simp only [hc'', Bool.false_eq_true, ↓reduceIte]
-      exact Fin.ext (by dsimp only; omega)
+private def slotSwapPerm {n : ℕ} (c : Fin n → Bool) : Equiv.Perm (Fin (2 * n)) :=
+  Function.Involutive.toPerm (fun m => if c (slotOwner m) then m else slotPartner m) fun m => by
+    have hown : slotOwner (slotPartner m) = slotOwner m :=
+      Fin.ext (by simp only [slotOwner, slotPartner]; omega)
+    have hpart : slotPartner (slotPartner m) = m := Fin.ext (by simp only [slotPartner]; omega)
+    by_cases hc : c (slotOwner m) <;> simp [hc, hown, hpart]
+
+private theorem slotSwapPerm_apply {n : ℕ} (c : Fin n → Bool) {m m' : Fin (2 * n)} {i : Fin n}
+    (hown : slotOwner m = i) (hpart : slotPartner m = m') :
+    slotSwapPerm c m = if c i then m else m' := by
+  subst hown hpart
+  rfl
 
 private theorem slotSwapPerm_onlineSlot {n : ℕ} (c : Fin n → Bool) (i : Fin n) :
-    slotSwapPerm c (onlineSlot i) = if c i then onlineSlot i else sampleSlot i := by
-  have hi := i.isLt
-  have hdiv : (⟨(2 * i.val + 1) / 2, by omega⟩ : Fin n) = i :=
-    Fin.ext (by dsimp only; omega)
-  simp only [slotSwapPerm, onlineSlot, sampleSlot, Equiv.coe_fn_mk, hdiv]
-  split_ifs
-  · rfl
-  · exact Fin.ext (by dsimp only; omega)
+    slotSwapPerm c (onlineSlot i) = if c i then onlineSlot i else sampleSlot i :=
+  slotSwapPerm_apply c (Fin.ext (by simp only [slotOwner, onlineSlot]; omega))
+    (Fin.ext (by simp only [slotPartner, onlineSlot, sampleSlot]; omega))
 
 private theorem slotSwapPerm_sampleSlot {n : ℕ} (c : Fin n → Bool) (i : Fin n) :
-    slotSwapPerm c (sampleSlot i) = if c i then sampleSlot i else onlineSlot i := by
-  have hi := i.isLt
-  have hdiv : (⟨(2 * i.val) / 2, by omega⟩ : Fin n) = i :=
-    Fin.ext (by dsimp only; omega)
-  simp only [slotSwapPerm, onlineSlot, sampleSlot, Equiv.coe_fn_mk, hdiv]
-  split_ifs
-  · rfl
-  · exact Fin.ext (by dsimp only; omega)
+    slotSwapPerm c (sampleSlot i) = if c i then sampleSlot i else onlineSlot i :=
+  slotSwapPerm_apply c (Fin.ext (by simp only [slotOwner, sampleSlot]; omega))
+    (Fin.ext (by simp only [slotPartner, onlineSlot, sampleSlot]; omega))
 
-/-- Coordinatewise exchange `(x, s) ↦ (if c i then x i else s i, if c i then s i else x i)`. -/
+/-- Coordinatewise exchange `(s, x) ↦ (if c i then s i else x i, if c i then x i else s i)`. -/
 private def swapTuples {α : Type*} {n : ℕ} (c : Fin n → Bool) :
-    (Fin n → α) × (Fin n → α) ≃ (Fin n → α) × (Fin n → α) where
-  toFun p := (fun i => if c i then p.1 i else p.2 i, fun i => if c i then p.2 i else p.1 i)
-  invFun p := (fun i => if c i then p.1 i else p.2 i, fun i => if c i then p.2 i else p.1 i)
-  left_inv p := by
-    rcases p with ⟨x, s⟩
-    exact Prod.ext (funext fun i => by dsimp only; cases c i <;> simp)
-      (funext fun i => by dsimp only; cases c i <;> simp)
-  right_inv p := by
-    rcases p with ⟨x, s⟩
-    exact Prod.ext (funext fun i => by dsimp only; cases c i <;> simp)
-      (funext fun i => by dsimp only; cases c i <;> simp)
+    Equiv.Perm ((Fin n → α) × (Fin n → α)) :=
+  Function.Involutive.toPerm
+    (fun p => (fun i => if c i then p.1 i else p.2 i, fun i => if c i then p.2 i else p.1 i))
+    fun p => Prod.ext (funext fun i => by dsimp only; cases c i <;> rfl)
+      (funext fun i => by dsimp only; cases c i <;> rfl)
 
-private theorem piFin_mul_swapTuples {n : ℕ} (μ : Fin n → PMF ℝ≥0) (c : Fin n → Bool)
-    (x s : Fin n → ℝ≥0) :
-    piFin μ (swapTuples c (x, s)).1 * piFin μ (swapTuples c (x, s)).2 =
-      piFin μ x * piFin μ s := by
-  simp only [piFin_apply, ← Finset.prod_mul_distrib, swapTuples, Equiv.coe_fn_mk]
-  refine Finset.prod_congr rfl fun i _ => ?_
+/-- Deferred decisions: exchange `(x i, onlineSlot i)` with `(s i, sampleSlot i)` wherever
+`c i = false`. -/
+private def coinSwap {n : ℕ} (c : Fin n → Bool) (F : SampleStat n) : SampleStat n :=
+  fun x s π => F (fun i => if c i then x i else s i) (fun i => if c i then s i else x i)
+    (π * slotSwapPerm c)
+
+/-- `sampleExp` as an expectation over `π` of a sum over sample-online pairs `(s, x)`. -/
+private theorem sampleExp_eq_tsum_pair {n : ℕ} (μ : Fin n → PMF ℝ≥0) (F : SampleStat n) :
+    sampleExp μ F = ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
+      ∑' p : (Fin n → ℝ≥0) × (Fin n → ℝ≥0), piFin μ p.1 * piFin μ p.2 * F p.2 p.1 π := by
+  simp only [sampleExp, ← ENNReal.tsum_mul_left, tsum_prod', mul_assoc]
+  rw [tsum_comm]
+  exact tsum_congr fun π => tsum_congr fun s => tsum_congr fun x => mul_left_comm _ _ _
+
+/-- **Deferred-decisions invariance**: `coinSwap c` preserves every `sampleExp`. -/
+private theorem sampleExp_coinSwap {n : ℕ} (μ : Fin n → PMF ℝ≥0) (c : Fin n → Bool)
+    (F : SampleStat n) : sampleExp μ (coinSwap c F) = sampleExp μ F := by
+  rw [sampleExp_eq_tsum_pair, sampleExp_eq_tsum_pair]
+  conv_rhs => rw [← (Equiv.mulRight (slotSwapPerm c)).tsum_eq]
+  refine tsum_congr fun π => ?_
+  conv_rhs => rw [← (swapTuples c).tsum_eq]
+  simp only [Equiv.coe_mulRight, uniformOfFintype_apply, coinSwap, swapTuples,
+    Function.Involutive.toPerm, Equiv.coe_fn_mk, piFin_apply, ← Finset.prod_mul_distrib]
+  congr 1
+  refine tsum_congr fun p => congrArg₂ _ (Finset.prod_congr rfl fun i _ => ?_) rfl
   cases c i <;> simp [mul_comm]
 
-/-- Deferred-decisions invariance: exchanging `(x i, onlineSlot i)` and `(s i, sampleSlot i)` along
-any `c : Fin n → Bool` leaves the expectation over `(x, s, π)` unchanged. -/
-private theorem tsum_swap_eq {n : ℕ} (μ : Fin n → PMF ℝ≥0) (c : Fin n → Bool)
-    (F : (Fin n → ℝ≥0) → (Fin n → ℝ≥0) → Equiv.Perm (Fin (2 * n)) → ℝ≥0∞) :
-    (∑' x, piFin μ x * ∑' s, piFin μ s *
-      ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * F x s π) =
-    ∑' x, piFin μ x * ∑' s, piFin μ s *
-      ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
-        F (swapTuples c (x, s)).1 (swapTuples c (x, s)).2 (π * slotSwapPerm c) := by
-  have hπ : ∀ x s,
-      (∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * F x s π) =
-      ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * F x s (π * slotSwapPerm c) := by
-    intro x s
-    rw [← (Equiv.mulRight (slotSwapPerm c)).tsum_eq]
-    refine tsum_congr fun π => ?_
-    simp [uniformOfFintype_apply]
-  simp_rw [hπ]
-  let H : (Fin n → ℝ≥0) × (Fin n → ℝ≥0) → ℝ≥0∞ := fun p =>
-    piFin μ p.1 * (piFin μ p.2 *
-      ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * F p.1 p.2 (π * slotSwapPerm c))
-  have hprod1 : (∑' x, piFin μ x * ∑' s, piFin μ s *
-      ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * F x s (π * slotSwapPerm c)) =
-      ∑' p : (Fin n → ℝ≥0) × (Fin n → ℝ≥0), H p := by
-    calc _ = ∑' x, ∑' s, H (x, s) := tsum_congr fun x => ENNReal.tsum_mul_left.symm
-      _ = _ := tsum_prod.symm
-  have hprod2 : (∑' x, piFin μ x * ∑' s, piFin μ s *
-      ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
-        F (swapTuples c (x, s)).1 (swapTuples c (x, s)).2 (π * slotSwapPerm c)) =
-      ∑' p : (Fin n → ℝ≥0) × (Fin n → ℝ≥0), H (swapTuples c p) := by
-    calc _ = ∑' x, ∑' s, H (swapTuples c (x, s)) := by
-          refine tsum_congr fun x => ?_
-          rw [← ENNReal.tsum_mul_left]
-          refine tsum_congr fun s => ?_
-          simp only [H, ← mul_assoc, piFin_mul_swapTuples μ c x s]
-      _ = _ := tsum_prod.symm
-  rw [hprod1, hprod2, (swapTuples c).tsum_eq]
+private theorem sampleExp_sum {n : ℕ} (μ : Fin n → PMF ℝ≥0) {ι : Type*} (S : Finset ι)
+    (F : ι → SampleStat n) :
+    sampleExp μ (fun x s π => ∑ c ∈ S, F c x s π) = ∑ c ∈ S, sampleExp μ (F c) := by
+  simp only [sampleExp, Finset.mul_sum, Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+
+private theorem sampleExp_le_mul {n : ℕ} (μ : Fin n → PMF ℝ≥0) {F G : SampleStat n} (a : ℝ≥0∞)
+    (h : ∀ x s π, F x s π ≤ a * G x s π) : sampleExp μ F ≤ a * sampleExp μ G := by
+  simp only [sampleExp, ← ENNReal.tsum_mul_left]
+  refine tsum_le_tsum fun s => tsum_le_tsum fun π => tsum_le_tsum fun x => ?_
+  calc _ ≤ piFin μ s * (uniformOfFintype _ π * (piFin μ x * (a * G x s π))) := by
+        gcongr; exact h x s π
+    _ = _ := by ring
 
 /-! ### Main theorem -/
 
-private theorem finset_sum_tsum_ennreal {α β : Type*} (S : Finset α) (f : α → β → ℝ≥0∞) :
-    ∑ a ∈ S, ∑' b, f a b = ∑' b, ∑ a ∈ S, f a b :=
-  (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm
+/-- The prophet's value under a coin configuration, read off the online tags. -/
+private theorem listMax_eq_prophetCoinVal {n : ℕ} [NeZero n] {x : Fin n → ℝ≥0}
+    {π : Equiv.Perm (Fin (2 * n))} {Y Z : Fin n → TaggedValue n} {c : Fin n → Bool}
+    (hX : ∀ i, onlineTag (x i) π i = onlineChoice Y Z c i) :
+    (listMax (List.ofFn x) : ℝ≥0∞) = prophetCoinVal Y Z c := by
+  have hx : x = fun i => (ofLex (onlineChoice Y Z c i)).1 := funext fun i => by rw [← hX]; rfl
+  rw [prophetCoinVal, tagVal, listMax_ofFn_eq_sup', hx]
+  exact congrArg _ (Finset.apply_sup'_eq_sup'_comp _ (fun t : TaggedValue n => (ofLex t).1)
+    fun _ _ => Monotone.map_max fun _ _ => Prod.Lex.monotone_fst _ _).symm
+
+/-- The gambler's value under a coin configuration, read off the online and sample tags. -/
+private theorem firstBeatReward_eq_gamblerCoinVal {n : ℕ} [NeZero n] {x s : Fin n → ℝ≥0}
+    {π : Equiv.Perm (Fin (2 * n))} {Y Z : Fin n → TaggedValue n} {c : Fin n → Bool}
+    (hX : ∀ i, onlineTag (x i) π i = onlineChoice Y Z c i)
+    (hS : ∀ j, sampleTag s π j = sampleChoice Y Z c j) :
+    firstBeatReward x s π = gamblerCoinVal Y Z c := by
+  have hx : ∀ i, (x i : ℝ≥0∞) = tagVal (onlineChoice Y Z c i) := fun i => by rw [← hX]; rfl
+  simp only [firstBeatReward, gamblerCoinVal, coinWinSet, hX, hS, hx, Finset.sup'_lt_iff,
+    Finset.mem_univ, forall_const]
+
+/-- Pointwise coin averaging: for fixed `(x, s, π)`, the prophet's maximum summed over all `2ⁿ`
+deferred-decision swaps is at most twice the gambler's reward summed over them. -/
+private theorem sum_coinSwap_listMax_le {n : ℕ} [NeZero n] (x s : Fin n → ℝ≥0)
+    (π : Equiv.Perm (Fin (2 * n))) :
+    ∑ c, coinSwap c (fun x _ _ => (listMax (List.ofFn x) : ℝ≥0∞)) x s π ≤
+      2 * ∑ c, coinSwap c firstBeatReward x s π := by
+  let p₀ : Fin n → TaggedValue n := fun i => onlineTag (x i) π i
+  let p₁ : Fin n → TaggedValue n := fun i => sampleTag s π i
+  -- Orient each pair: `Y i` is the larger of `p₀ i, p₁ i` and `Z i` the smaller.
+  let d : Fin n → Bool := fun i => decide (p₁ i < p₀ i)
+  let Y : Fin n → TaggedValue n := fun i => if d i then p₀ i else p₁ i
+  let Z : Fin n → TaggedValue n := fun i => if d i then p₁ i else p₀ i
+  have hrank : ∀ i, (ofLex (Y i)).2 = π (if d i then onlineSlot i else sampleSlot i) :=
+    fun i => by simp only [Y]; split <;> rfl
+  have hne : ∀ i, p₀ i ≠ p₁ i := fun i h => by
+    have := π.injective (congrArg (fun t => (ofLex t).2) h)
+    simp [onlineSlot, sampleSlot, Fin.ext_iff] at this
+  have hZY : ∀ i, Z i < Y i := fun i => by
+    by_cases h : p₁ i < p₀ i
+    · simp [Y, Z, d, h]
+    · simpa [Y, Z, d, h] using lt_of_le_of_ne (not_lt.mp h) (hne i)
+  have hY : Function.Injective Y := fun i j h => by
+    have := π.injective ((hrank i).symm.trans ((congrArg (fun t => (ofLex t).2) h).trans (hrank j)))
+    ext
+    split_ifs at this <;> simp [onlineSlot, sampleSlot, Fin.ext_iff] at this <;> omega
+  -- Reindex the coins by `c ↦ (c == d)`, so that `c i = true` puts `Y i` online.
+  let e : Equiv.Perm (Fin n → Bool) := Function.Involutive.toPerm (fun c i => c i == d i)
+    fun c => funext fun i => by dsimp only; cases c i <;> cases d i <;> rfl
+  have htag : ∀ c i,
+      onlineTag (if e c i then x i else s i) (π * slotSwapPerm (e c)) i = onlineChoice Y Z c i ∧
+        sampleTag (fun j => if e c j then s j else x j) (π * slotSwapPerm (e c)) i =
+          sampleChoice Y Z c i := fun c i => by
+    simp only [onlineTag, sampleTag, Equiv.Perm.mul_apply, slotSwapPerm_onlineSlot,
+      slotSwapPerm_sampleSlot, onlineChoice, sampleChoice, Y, Z, p₀, p₁, e,
+      Function.Involutive.toPerm, Equiv.coe_fn_mk]
+    by_cases hc : c i <;> by_cases hd : d i <;> simp [hc, hd]
+  calc _ = ∑ c, prophetCoinVal Y Z c := by
+        rw [← Equiv.sum_comp e]
+        exact Finset.sum_congr rfl fun c _ => listMax_eq_prophetCoinVal fun i => (htag c i).1
+    _ ≤ 2 * ∑ c, gamblerCoinVal Y Z c := sum_prophetCoinVal_le_two_mul_sum_gamblerCoinVal hZY hY
+    _ = _ := by
+        rw [← Equiv.sum_comp e fun c => coinSwap c firstBeatReward x s π]
+        exact congrArg _ <| Finset.sum_congr rfl fun c _ =>
+          (firstBeatReward_eq_gamblerCoinVal (fun i => (htag c i).1) fun i => (htag c i).2).symm
 
 /-- **The single-sample prophet inequality** ([RubinsteinWangWeinberg2020], Theorem 1, p. 1, and
 Proof of Theorem 1, §3, p. 4).
@@ -892,267 +927,36 @@ theorem expectedMax_le_two_mul_singleSampleExpectedReward {n : ℕ} (μ : Fin n 
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp [expectedMax, listMax]
   have : NeZero n := ⟨hn.ne'⟩
-  let G : (Fin n → ℝ≥0) → (Fin n → ℝ≥0) → Equiv.Perm (Fin (2 * n)) → ℝ≥0∞ :=
-    fun x s π => firstBeatReward x s π
-  let P : (Fin n → ℝ≥0) → (Fin n → ℝ≥0) → Equiv.Perm (Fin (2 * n)) → ℝ≥0∞ :=
-    fun x _ _ => (listMax (List.ofFn x) : ℝ≥0∞)
   have hLHS : expectedMax (List.ofFn μ) =
-      ∑' x, piFin μ x * ∑' s, piFin μ s *
-        ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * P x s π := by
-    rw [expectedMax, tsum_jointLaw_ofFn_mul]
-    simp only [P, tsum_mul_const]
-  have hRHS : singleSampleExpectedReward μ =
-      ∑' x, piFin μ x * ∑' s, piFin μ s *
-        ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * G x s π := by
-    rw [singleSampleExpectedReward]
-    have hexp : ∀ s π, expectedReward (singleSampleRule s π) (List.ofFn μ) =
-        ∑' x, piFin μ x * G x s π := by
-      intro s π
-      rw [expectedReward, tsum_jointLaw_ofFn_mul]
-      exact tsum_congr fun x => by rw [payoff_singleSampleRule_ofFn]
-    simp_rw [hexp]
-    have hinner : ∀ s,
-        (∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * ∑' x, piFin μ x * G x s π) =
-        ∑' x, piFin μ x * ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * G x s π := by
-      intro s
-      calc (∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * ∑' x, piFin μ x * G x s π)
-          = ∑' π, ∑' x, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * (piFin μ x * G x s π) :=
-            tsum_congr fun π => ENNReal.tsum_mul_left.symm
-        _ = ∑' x, ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * (piFin μ x * G x s π) :=
-            tsum_comm
-        _ = _ := by
-            refine tsum_congr fun x => ?_
-            rw [← ENNReal.tsum_mul_left]
-            exact tsum_congr fun π => by ring
-    simp_rw [hinner]
-    calc (∑' s, piFin μ s * ∑' x, piFin μ x *
-            ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * G x s π)
-        = ∑' s, ∑' x, piFin μ s * (piFin μ x *
-            ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * G x s π) :=
-          tsum_congr fun s => ENNReal.tsum_mul_left.symm
-      _ = ∑' x, ∑' s, piFin μ s * (piFin μ x *
-            ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * G x s π) :=
-          tsum_comm
-      _ = _ := by
-          refine tsum_congr fun x => ?_
-          rw [← ENNReal.tsum_mul_left]
-          exact tsum_congr fun s => by ring
-  have hcard_ne_zero : (Fintype.card (Fin n → Bool) : ℝ≥0∞) ≠ 0 := by simp
-  have hcard_ne_top : (Fintype.card (Fin n → Bool) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  rw [← ENNReal.mul_le_mul_iff_right hcard_ne_zero hcard_ne_top]
-  have hpull : ∀ (K : (Fin n → Bool) → (Fin n → ℝ≥0) → (Fin n → ℝ≥0) →
-      Equiv.Perm (Fin (2 * n)) → ℝ≥0∞),
-      (∑ c : Fin n → Bool, ∑' x, piFin μ x * ∑' s, piFin μ s *
-        ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * K c x s π) =
-      ∑' x, piFin μ x * ∑' s, piFin μ s *
-        ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * ∑ c : Fin n → Bool, K c x s π := by
-    intro K
-    rw [finset_sum_tsum_ennreal]
-    refine tsum_congr fun x => ?_
-    rw [← Finset.mul_sum, finset_sum_tsum_ennreal]
-    congr 1
-    refine tsum_congr fun s => ?_
-    rw [← Finset.mul_sum, finset_sum_tsum_ennreal]
-    congr 1
-    exact tsum_congr fun π => (Finset.mul_sum _ _ _).symm
-  have hsumP : (Fintype.card (Fin n → Bool) : ℝ≥0∞) * expectedMax (List.ofFn μ) =
-      ∑' x, piFin μ x * ∑' s, piFin μ s *
-        ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
-          ∑ c : Fin n → Bool, P (swapTuples c (x, s)).1 (swapTuples c (x, s)).2
-            (π * slotSwapPerm c) := by
-    calc (Fintype.card (Fin n → Bool) : ℝ≥0∞) * expectedMax (List.ofFn μ)
-        = ∑ _c : Fin n → Bool, expectedMax (List.ofFn μ) := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      _ = ∑ c : Fin n → Bool, ∑' x, piFin μ x * ∑' s, piFin μ s *
-            ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
-              P (swapTuples c (x, s)).1 (swapTuples c (x, s)).2 (π * slotSwapPerm c) := by
-            refine Finset.sum_congr rfl fun c _ => ?_
-            rw [hLHS, tsum_swap_eq μ c P]
-      _ = _ := hpull _
-  have hsumG : (Fintype.card (Fin n → Bool) : ℝ≥0∞) * (2 * singleSampleExpectedReward μ) =
-      ∑' x, piFin μ x * ∑' s, piFin μ s *
-        ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
-          (2 * ∑ c : Fin n → Bool, G (swapTuples c (x, s)).1 (swapTuples c (x, s)).2
-            (π * slotSwapPerm c)) := by
-    calc (Fintype.card (Fin n → Bool) : ℝ≥0∞) * (2 * singleSampleExpectedReward μ)
-        = 2 * ∑ _c : Fin n → Bool, singleSampleExpectedReward μ := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; ring
-      _ = 2 * ∑ c : Fin n → Bool, ∑' x, piFin μ x * ∑' s, piFin μ s *
-            ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
-              G (swapTuples c (x, s)).1 (swapTuples c (x, s)).2 (π * slotSwapPerm c) := by
-            congr 1
-            refine Finset.sum_congr rfl fun c _ => ?_
-            rw [hRHS, tsum_swap_eq μ c G]
-      _ = 2 * (∑' x, piFin μ x * ∑' s, piFin μ s *
-            ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π *
-              ∑ c : Fin n → Bool, G (swapTuples c (x, s)).1 (swapTuples c (x, s)).2
-                (π * slotSwapPerm c)) := by
-            rw [hpull]
-      _ = _ := by
-            rw [← ENNReal.tsum_mul_left]
-            refine tsum_congr fun x => ?_
-            rw [mul_left_comm, ← ENNReal.tsum_mul_left]
-            congr 1
-            refine tsum_congr fun s => ?_
-            rw [mul_left_comm, ← ENNReal.tsum_mul_left]
-            congr 1
-            exact tsum_congr fun π => mul_left_comm _ _ _
-  rw [hsumP, hsumG]
-  refine tsum_le_tsum fun x => mul_le_mul_right (tsum_le_tsum fun s =>
-    mul_le_mul_right (tsum_le_tsum fun π => mul_le_mul_right ?_ _) _) _
-  let p₀ : Fin n → TaggedValue n := fun i => onlineTag (x i) π i
-  let p₁ : Fin n → TaggedValue n := fun i => sampleTag s π i
-  let Y : Fin n → TaggedValue n := fun i => max (p₀ i) (p₁ i)
-  let Z : Fin n → TaggedValue n := fun i => min (p₀ i) (p₁ i)
-  have hne_pair : ∀ i, p₀ i ≠ p₁ i := by
-    intro i h
-    have h2 : π (onlineSlot i) = π (sampleSlot i) := congrArg (Prod.snd ∘ ofLex) h
-    have hinj := π.injective h2
-    simp only [onlineSlot, sampleSlot, Fin.mk.injEq] at hinj
-    omega
-  have hZY : ∀ i, Z i < Y i := fun i => min_lt_max.mpr (hne_pair i)
-  have hY : Function.Injective Y := by
-    intro i j hij
-    have hrank_i : (ofLex (Y i)).2 = π (onlineSlot i) ∨ (ofLex (Y i)).2 = π (sampleSlot i) := by
-      rcases max_choice (p₀ i) (p₁ i) with h | h <;> rw [show Y i = _ from h] <;> simp [p₀, p₁,
-        onlineTag, sampleTag]
-    have hrank_j : (ofLex (Y j)).2 = π (onlineSlot j) ∨ (ofLex (Y j)).2 = π (sampleSlot j) := by
-      rcases max_choice (p₀ j) (p₁ j) with h | h <;> rw [show Y j = _ from h] <;> simp [p₀, p₁,
-        onlineTag, sampleTag]
-    have heq2 : (ofLex (Y i)).2 = (ofLex (Y j)).2 := congrArg (Prod.snd ∘ ofLex) hij
-    rcases hrank_i with hi | hi <;> rcases hrank_j with hj | hj
-    · have := π.injective (hi.symm.trans (heq2.trans hj))
-      simp only [onlineSlot, Fin.mk.injEq] at this
-      exact Fin.ext (by omega)
-    · have := π.injective (hi.symm.trans (heq2.trans hj))
-      simp only [onlineSlot, sampleSlot, Fin.mk.injEq] at this
-      omega
-    · have := π.injective (hi.symm.trans (heq2.trans hj))
-      simp only [onlineSlot, sampleSlot, Fin.mk.injEq] at this
-      omega
-    · have := π.injective (hi.symm.trans (heq2.trans hj))
-      simp only [sampleSlot, Fin.mk.injEq] at this
-      exact Fin.ext (by omega)
-  let d : Fin n → Bool := fun i => decide (p₁ i ≤ p₀ i)
-  let xorEquiv : (Fin n → Bool) ≃ (Fin n → Bool) := {
-    toFun := fun c i => if d i then c i else !c i
-    invFun := fun c i => if d i then c i else !c i
-    left_inv := fun c => by funext i; dsimp only; cases d i <;> cases c i <;> simp
-    right_inv := fun c => by funext i; dsimp only; cases d i <;> cases c i <;> simp
-  }
-  have honline : ∀ (c : Fin n → Bool) (i : Fin n),
-      onlineTag ((swapTuples (xorEquiv c) (x, s)).1 i) (π * slotSwapPerm (xorEquiv c)) i =
-        onlineChoice Y Z c i := by
-    intro c i
-    simp only [onlineTag, Equiv.Perm.mul_apply, slotSwapPerm_onlineSlot, swapTuples,
-      Equiv.coe_fn_mk, onlineChoice]
-    by_cases hle : p₁ i ≤ p₀ i
-    · have hd : d i = true := decide_eq_true hle
-      have hYeq : Y i = p₀ i := max_eq_left hle
-      have hZeq : Z i = p₁ i := min_eq_right hle
-      simp only [xorEquiv, Equiv.coe_fn_mk, hd, ↓reduceIte, hYeq, hZeq]
-      cases c i <;> rfl
-    · have hd : d i = false := decide_eq_false hle
-      have hle' : p₀ i ≤ p₁ i := (not_le.mp hle).le
-      have hYeq : Y i = p₁ i := max_eq_right hle'
-      have hZeq : Z i = p₀ i := min_eq_left hle'
-      simp only [xorEquiv, Equiv.coe_fn_mk, hd, Bool.false_eq_true, ↓reduceIte, hYeq, hZeq]
-      cases c i <;> rfl
-  have hsample : ∀ (c : Fin n → Bool) (i : Fin n),
-      sampleTag (swapTuples (xorEquiv c) (x, s)).2 (π * slotSwapPerm (xorEquiv c)) i =
-        sampleChoice Y Z c i := by
-    intro c i
-    simp only [sampleTag, Equiv.Perm.mul_apply, slotSwapPerm_sampleSlot, swapTuples,
-      Equiv.coe_fn_mk, sampleChoice]
-    by_cases hle : p₁ i ≤ p₀ i
-    · have hd : d i = true := decide_eq_true hle
-      have hYeq : Y i = p₀ i := max_eq_left hle
-      have hZeq : Z i = p₁ i := min_eq_right hle
-      simp only [xorEquiv, Equiv.coe_fn_mk, hd, ↓reduceIte, hYeq, hZeq]
-      cases c i <;> rfl
-    · have hd : d i = false := decide_eq_false hle
-      have hle' : p₀ i ≤ p₁ i := (not_le.mp hle).le
-      have hYeq : Y i = p₁ i := max_eq_right hle'
-      have hZeq : Z i = p₀ i := min_eq_left hle'
-      simp only [xorEquiv, Equiv.coe_fn_mk, hd, Bool.false_eq_true, ↓reduceIte, hYeq, hZeq]
-      cases c i <;> rfl
-  rw [← xorEquiv.sum_comp
-      (fun c => P (swapTuples c (x, s)).1 (swapTuples c (x, s)).2 (π * slotSwapPerm c)),
-    ← xorEquiv.sum_comp
-      (fun c => G (swapTuples c (x, s)).1 (swapTuples c (x, s)).2 (π * slotSwapPerm c))]
-  have hP_eq : ∀ c : Fin n → Bool,
-      P (swapTuples (xorEquiv c) (x, s)).1 (swapTuples (xorEquiv c) (x, s)).2
-        (π * slotSwapPerm (xorEquiv c)) = prophetCoinVal Y Z c := by
-    intro c
-    simp only [P, listMax_ofFn_eq_sup', prophetCoinVal, tagVal]
-    congr 1
-    apply le_antisymm
-    · refine Finset.sup'_le _ _ fun i _ => ?_
-      have hi : ((swapTuples (xorEquiv c) (x, s)).1 i) = (ofLex (onlineChoice Y Z c i)).1 := by
-        rw [← honline c i]; rfl
-      rw [hi]
-      exact Prod.Lex.monotone_fst _ _ (Finset.le_sup' (onlineChoice Y Z c) (Finset.mem_univ i))
-    · obtain ⟨i, -, hi⟩ :=
-        Finset.exists_mem_eq_sup' Finset.univ_nonempty (onlineChoice Y Z c)
-      have hi' : (ofLex (Finset.univ.sup' Finset.univ_nonempty (onlineChoice Y Z c))).1 =
-          (swapTuples (xorEquiv c) (x, s)).1 i := by
-        rw [hi, ← honline c i]; rfl
-      rw [hi']
-      exact Finset.le_sup' (swapTuples (xorEquiv c) (x, s)).1 (Finset.mem_univ i)
-  have hG_eq : ∀ c : Fin n → Bool,
-      G (swapTuples (xorEquiv c) (x, s)).1 (swapTuples (xorEquiv c) (x, s)).2
-        (π * slotSwapPerm (xorEquiv c)) = gamblerCoinVal Y Z c := by
-    intro c
-    have hfilt : (Finset.univ.filter fun i : Fin n =>
-        ∀ j : Fin n, sampleTag (swapTuples (xorEquiv c) (x, s)).2
-          (π * slotSwapPerm (xorEquiv c)) j <
-          onlineTag ((swapTuples (xorEquiv c) (x, s)).1 i)
-            (π * slotSwapPerm (xorEquiv c)) i) =
-        (Finset.univ.filter fun i : Fin n =>
-          Finset.univ.sup' Finset.univ_nonempty (sampleChoice Y Z c) <
-            onlineChoice Y Z c i) := by
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, honline c i, Finset.sup'_lt_iff]
-      exact ⟨fun h j _ => hsample c j ▸ h j, fun h j => (hsample c j).symm ▸ h j trivial⟩
-    unfold G firstBeatReward gamblerCoinVal coinWinSet
-    dsimp only
-    rw [hfilt]
-    split_ifs with hW
-    · set w := (Finset.univ.filter fun i : Fin n =>
-        Finset.univ.sup' Finset.univ_nonempty (sampleChoice Y Z c) < onlineChoice Y Z c i).min' hW
-      rw [tagVal, ← honline c w]
-      rfl
-    · rfl
-  rw [Finset.sum_congr rfl fun c _ => hP_eq c, Finset.sum_congr rfl fun c _ => hG_eq c]
-  exact sum_prophetCoinVal_le_two_mul_sum_gamblerCoinVal hZY hY
+      sampleExp μ fun x _ _ => (listMax (List.ofFn x) : ℝ≥0∞) := by
+    simp only [sampleExp, expectedMax, tsum_jointLaw_ofFn_mul, tsum_mul_const]
+  have hRHS : singleSampleExpectedReward μ = sampleExp μ firstBeatReward := by
+    simp only [sampleExp, singleSampleExpectedReward, expectedReward, tsum_jointLaw_ofFn_mul,
+      payoff_singleSampleRule_ofFn]
+  -- Average both sides over the `2ⁿ` deferred-decision swaps `coinSwap c`.
+  have havg : ∀ F, (Fintype.card (Fin n → Bool) : ℝ≥0∞) * sampleExp μ F =
+      sampleExp μ fun x s π => ∑ c, coinSwap c F x s π := fun F => by
+    simp only [sampleExp_sum, sampleExp_coinSwap, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hcard : (Fintype.card (Fin n → Bool) : ℝ≥0∞) ≠ 0 := by simp
+  rw [← ENNReal.mul_le_mul_iff_right hcard (ENNReal.natCast_ne_top _), mul_left_comm, hLHS, hRHS,
+    havg, havg]
+  exact sampleExp_le_mul μ 2 (sum_coinSwap_listMax_le · · ·)
 
 /-! ### Arrival-order invariance and atom-boundary witness -/
 
 private theorem expectedMax_perm {n : ℕ} (μ : Fin n → PMF ℝ≥0) (σ : Equiv.Perm (Fin n)) :
     expectedMax (List.ofFn (μ ∘ σ)) = expectedMax (List.ofFn μ) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp [expectedMax]
-  have : NeZero n := ⟨hn.ne'⟩
-  rw [expectedMax, expectedMax, tsum_jointLaw_ofFn_mul, tsum_jointLaw_ofFn_mul]
-  let e : (Fin n → ℝ≥0) ≃ (Fin n → ℝ≥0) := Equiv.arrowCongr σ.symm (Equiv.refl ℝ≥0)
-  rw [← e.tsum_eq]
+  rw [expectedMax, expectedMax, tsum_jointLaw_ofFn_mul, tsum_jointLaw_ofFn_mul,
+    ← (Equiv.arrowCongr σ.symm (Equiv.refl ℝ≥0)).tsum_eq]
   refine tsum_congr fun x => ?_
-  have he_apply : ∀ i : Fin n, e x i = x (σ i) := fun i => by
-    simp [e, Equiv.arrowCongr_apply]
-  have hpi : piFin (μ ∘ σ) (e x) = piFin μ x := by
-    simp only [piFin_apply, Function.comp_apply, he_apply]
-    exact Equiv.prod_comp σ fun i => μ i (x i)
-  have hmax : listMax (List.ofFn (e x)) = listMax (List.ofFn x) := by
-    rw [listMax_ofFn_eq_sup', listMax_ofFn_eq_sup']
-    apply le_antisymm
-    · refine Finset.sup'_le _ _ fun i _ => ?_
-      rw [he_apply]
-      exact Finset.le_sup' x (Finset.mem_univ (σ i))
-    · refine Finset.sup'_le _ _ fun i _ => ?_
-      have hle := Finset.le_sup' (e x) (Finset.mem_univ (σ.symm i))
-      rw [he_apply, Equiv.apply_symm_apply] at hle
-      exact hle
-  rw [hpi, hmax]
+  have hp : (List.ofFn (x ∘ σ)).Perm (List.ofFn x) := σ.ofFn_comp_perm x
+  have hle : ∀ {l l' : List ℝ≥0}, l.Perm l' → listMax l ≤ listMax l' := fun h =>
+    (listMax_le_iff _ _).mpr fun v hv => (listMax_le_iff _ _).mp le_rfl v (h.subset hv)
+  have hmax : listMax (List.ofFn (x ∘ σ)) = listMax (List.ofFn x) :=
+    le_antisymm (hle hp) (hle hp.symm)
+  change piFin (μ ∘ σ) (x ∘ σ) * (listMax (List.ofFn (x ∘ σ)) : ℝ≥0∞) = _
+  rw [hmax, piFin_apply, piFin_apply, ← Equiv.prod_comp σ fun i => μ i (x i)]
+  rfl
 
 /-- **Arrival-order invariance**: under any fixed arrival permutation `σ : Equiv.Perm (Fin n)`,
 running the single-sample algorithm on `μ ∘ σ` achieves at least half of

@@ -86,18 +86,18 @@ def IndexedForger.toTyped (adversary : IndexedForger) (n : ℕ) :
 
 /-- One signing request of `Forger.toCounter` against a signer of capacity `cap`, with the number
 `j` of answered requests as state: while `j < cap` it forwards the message and returns the answer
-`(j, σ)` as the word `encPair encUnary encBits (j, σ)`; afterwards it returns the empty word without
+`(j, σ)` as the word `encProd encUnary encBits (j, σ)`; afterwards it returns the empty word without
 querying. These are the replies of the word counter oracle. -/
 def Forger.counterRelay (cap : ℕ) (request : Unit × List Bool) :
     StateT ℕ (ProbOracleComp (fun _ : List Bool => ℕ × List Bool)) (List Bool) := fun j =>
   if j < cap then
-    (fun r => (encPair encUnary encBits r, j + 1)) <$> ProbOracleComp.query request.2
+    (fun r => (encProd encUnary encBits r, j + 1)) <$> ProbOracleComp.query request.2
   else pure ([], j)
 
 theorem Forger.counterRelay_run (cap : ℕ) (request : Unit × List Bool) (j : ℕ) :
     (Forger.counterRelay cap request).run j =
       if j < cap then
-        (fun r => (encPair encUnary encBits r, j + 1)) <$> ProbOracleComp.query request.2
+        (fun r => (encProd encUnary encBits r, j + 1)) <$> ProbOracleComp.query request.2
       else pure ([], j) := rfl
 
 /-- The typed counter forger played by the word forger `adversary` at parameter `n` against a

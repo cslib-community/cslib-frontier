@@ -20,10 +20,10 @@ run_elab do
 example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encIn : γ ↪ List Bool} {f : γ → α → β} {list : γ → List α} (n : ℕ)
     (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encPair encIn encA) encB) :
+    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encProd encIn encA) encB) :
     ComputableInPolyTime (fun x => (list x).map (f x)) encIn (encList encB) ∧
     ComputableInPolyTime (fun x => (list x).map fun a => (x, a))
-      encIn (encList (encPair encIn encA)) ∧
+      encIn (encList (encProd encIn encA)) ∧
     ComputableInPolyTime (fun x : γ => ([] : List Bool).map fun _ => x)
       encIn (encList encIn) ∧
     ((List.range n).map fun i => (n, i)).length = n ∧

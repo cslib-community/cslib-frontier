@@ -971,7 +971,7 @@ theorem computableInPolyTime_reduce : ComputableInPolyTime reduce encGraph encGr
     unfold gadgetVertices
     fun_prop
   have he : ComputableInPolyTime (fun G => G.edges.flatMap (gadgetArcs (layers G))) encGraph
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
     unfold gadgetArcs
     fun_prop
   exact encGraph_mk_polyTime hv he

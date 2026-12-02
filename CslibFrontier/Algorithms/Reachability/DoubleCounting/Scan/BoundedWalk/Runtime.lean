@@ -46,7 +46,7 @@ variable {κ τ : Type}
 def encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) : State κ τ ↪ List Bool :=
   (⟨fun s => (s.context, ⟨s.size, s.walk⟩), by rintro ⟨⟩ ⟨⟩ h; cases h; rfl⟩ :
       State κ τ ↪ κ × (n : ℕ) × BoundedWalk.State n τ).trans
-    (encPair encContext (encSigma encNat fun _ => BoundedWalk.encState encCallee))
+    (encProd encContext (encSigma encNat fun _ => BoundedWalk.encState encCallee))
 
 /-- The framing overhead charges both retained fields and the unchanged inner encoding. -/
 theorem length_encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool)
@@ -215,7 +215,7 @@ private theorem stateFields_budget {α : Type} {encIn : α ↪ List Bool} {budge
     (hs : ComputableInSpace state encIn (encState encContext encCallee) budget) :
     ComputableInSpace (fun a => ((state a).context, (state a).size,
       BoundedWalk.encState encCallee (state a).walk))
-      encIn (encPair encContext (encPair encNat encBits)) budget :=
+      encIn (encProd encContext (encProd encNat encBits)) budget :=
   hs.of_enc_eq fun _ => rfl
 
 private theorem walkWord_inSpace (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
@@ -227,7 +227,7 @@ private theorem walkWord_inSpace (encContext : κ ↪ List Bool) (encCallee : τ
 /-- Framed runtime state and optional read reply, followed by the selector bit. -/
 abbrev encStep (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
     (State κ τ × Option Bool × Bool) ↪ List Bool :=
-  encPair (encState encContext encCallee) (encPair (encOption encBool) encBool)
+  encProd (encState encContext encCallee) (encProd (encOption encBool) encBool)
 
 /-- A single runtime transition uses space linear in the encoded state, reply, and selector.
 It retains the context and dimension and dispatches the existing bounded-walk update. -/
@@ -244,8 +244,8 @@ theorem next_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
       (encStep encContext encCallee) (encState encContext encCallee)
       (fun p => (encStep encContext encCallee p).length) := by
   let hs := stateFields_budget (fst (encState encContext encCallee)
-    (encPair (encOption encBool) encBool))
-  let hinput := snd (encState encContext encCallee) (encPair (encOption encBool) encBool)
+    (encProd (encOption encBool) encBool))
+  let hinput := snd (encState encContext encCallee) (encProd (encOption encBool) encBool)
   refine (state_budget (positive := fun p => p.1.positive) encContext encCallee (fst' hs)
     (fst' (snd' hs)) (BoundedWalk.advance_budget (state := fun p => p.1.walk) clock hstart hnext
       hhalted hverdict (fst' hs) (fst' (snd' hs)) (fun p => p.1.positive) (snd' (snd' hs))
