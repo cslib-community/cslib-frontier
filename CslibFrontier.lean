@@ -7730,6 +7730,7 @@ public import CslibFrontier.Crypto.Computational.MerkleSignature.Security
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Rules
 public import CslibFrontier.Computability.Circuit.SlpCost
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
+public import CslibFrontier.Crypto.Computational.CMAC
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalFrames
 public import CslibFrontier.MachineLearning.PACLearning.SRM
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
