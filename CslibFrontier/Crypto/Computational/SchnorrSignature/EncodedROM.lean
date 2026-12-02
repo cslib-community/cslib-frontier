@@ -62,13 +62,13 @@ noncomputable def schnorrEncodedROMScheme (d : F.Desc) (m : ℕ)
   SignCoins := ZMod (F.order d)
   signCoins _ _ := nonceLaw
   sign sk msg r :=
-    (fun c => encPair encBits encBits
+    (fun c => encProd encBits encBits
       (F.schnorrSignCoins (d, sk, msg, F.encScalar d r, List.ofFn c))) <$>
-      query (encPair encBits encBits (msg, F.schnorrCommitBits (d, F.encScalar d r)))
+      query (encProd encBits encBits (msg, F.schnorrCommitBits (d, F.encScalar d r)))
   verify pk msg sig :=
     let tz := (Decoder.bits.pair Decoder.bits).decode sig
     (fun c => F.schnorrSigVerifyBits (d, pk, msg, tz, List.ofFn c)) <$>
-      query (encPair encBits encBits (msg, tz.1))
+      query (encProd encBits encBits (msg, tz.1))
 
 /-- **The Schnorr signature scheme in the random-oracle model, as the native algorithms run it**,
 at security parameter `n`, group description `d` and challenge width `m`: keys come from the actual
@@ -89,7 +89,7 @@ def schnorrDecodedForger (d : F.Desc) {Digest : Type}
   coins := A.coins
   forge u coins := Prod.map id (Decoder.bits.pair Decoder.bits).decode <$>
     interpret (sumHandler
-      (fun msg => encPair encBits encBits <$>
+      (fun msg => encProd encBits encBits <$>
         query (spec := ForgerSpec _ _ _ Digest) (Sum.inl msg))
       (fun word => query (spec := ForgerSpec _ _ _ Digest) (Sum.inr word)))
       (A.forge (F.encode d u) coins)
@@ -101,7 +101,7 @@ theorem callBounded_schnorrDecodedForger (d : F.Desc) {Digest : Type}
   intro u coins
   have hroute (cost : List Bool ⊕ List Bool → ℕ) (q : List Bool ⊕ List Bool) :
       IsCostBounded cost (sumHandler
-        (fun msg => encPair encBits encBits <$>
+        (fun msg => encProd encBits encBits <$>
           query (spec := ForgerSpec _ _ _ Digest) (Sum.inl msg))
         (fun word => query (spec := ForgerSpec _ _ _ Digest) (Sum.inr word)) q) (cost q) := by
     cases q with
@@ -119,7 +119,7 @@ variable (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
 theorem schnorrEncodedROMScheme_sign_encScalar (x r : ZMod (F.order d)) (u : F.Carrier d)
     (msg : List Bool) :
     (F.schnorrEncodedROMScheme d m keyLaw nonceLaw).sign (F.encScalar d x) msg r =
-      encPair encBits encBits <$>
+      encProd encBits encBits <$>
         (F.schnorrWordROMScheme d hm).sign (x, u) msg
           (F.encode d (r • F.generator d), r) := by
   rw [F.schnorrWordROMScheme_sign d hm]
@@ -185,7 +185,7 @@ theorem runWith_schnorrEncodedROMScheme_sign_ideal (x : ZMod (F.order d)) (u : F
           (F.encScalar d x) msg r) state) =
       (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
         runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins) state).map
-          (Prod.map (encPair encBits encBits) id) := by
+          (Prod.map (encProd encBits encBits) id) := by
   change (PMF.uniformOfFintype (ZMod (F.order d))).bind _ = _
   simp only [pmf_norm, schnorrWordROMScheme, fiatShamir, schnorrWordSigma, schnorrBitSigma, schnorr,
     linear]
@@ -213,7 +213,7 @@ theorem runWith_schnorrDecodedForger
   cases q with
   | inl msg =>
     funext st
-    change ((encPair encBits encBits <$>
+    change ((encProd encBits encBits <$>
       handler (F.schnorrWordROMScheme d hm) (x, u) (Sum.inl msg)).run st) = _
     rw [StateT.run_map]
     simpa only [pmf_norm, StateT.run, handler, PMF.map, Prod.map, id_eq,

@@ -406,7 +406,7 @@ theorem computableInPolyTime_rompelBaseEvalWord {g : List Bool → List Bool} {o
     (hg : ComputableInPolyTime g encBits encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => rompelBaseEvalWord g outLen p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   have hn := fst encUnary encBits
   have hz := snd encUnary encBits
   have hm := houtLen.comp hn
@@ -509,7 +509,7 @@ theorem isPPT_rompelBaseInverter {g : List Bool → List Bool} {outLen : ℕ →
   refine (sampleList (by fun_prop)).bind_with ?_
   refine (sampleList (by unfold rompelSeedWidth; fun_prop)).bind_with ?_
   have hp := id'
-    (encIn := encPair (encPair (encPair (encPair encUnary encBits) encBits) encBits) encBits)
+    (encIn := encProd (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits)
   have hparameter := hp.fst'.fst'.fst'.fst'
   have hx := hp.fst'.fst'.snd'
   have hrBits := hp.fst'.snd'
@@ -1478,7 +1478,7 @@ theorem OneWay.exists_rompelBase_logGap {f : List Bool → List Bool} (hf : OneW
       ComputableInPolyTime inLen encUnary encUnary ∧
       ComputableInPolyTime outLen encUnary encUnary ∧
       ComputableInPolyTime (fun p : ℕ × List Bool => evalWord p.1 p.2)
-        (encPair encUnary encBits) encBits ∧
+        (encProd encUnary encBits) encBits ∧
       (∀ n z, z.length = inLen n → (evalWord n z).length = outLen n) ∧
       ∀ d : ℝ, 0 < d →
         ∃ accSet : (n : ℕ) → BitString (inLen n) → Finset (BitString (inLen n)),

@@ -16,7 +16,7 @@ open Cslib Cslib.Crypto Turing.MultiTapeTM
 /-- The dimension is an input to one certificate, rather than a fixed finite specialization. -/
 example : ComputableInPolyTime
     (fun x : (ℕ × ℕ) × List ℕ × List ℕ => negacyclicMulResidues x.1.1 x.1.2 x.2.1 x.2.2)
-    (encPair (encPair encUnary encNat) (encPair (encList encNat) (encList encNat)))
+    (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat)))
     (encList encNat) := computableInPolyTime_negacyclicMulResidues
 
 example : negacyclicMulResidues 0 6 [1, 2] [3] = [] := by decide

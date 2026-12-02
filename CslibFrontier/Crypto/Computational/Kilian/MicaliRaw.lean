@@ -137,7 +137,7 @@ attribute [fun_prop] encMicaliRawInput_sigma_polyTime encMicaliRawInput_reps_pol
 fixed Merkle digest width `σ`. -/
 abbrev encMicaliPureVerifierInput (enc : α ↪ List Bool) :
     (ℕ × α) × List Bool ↪ List Bool :=
-  encPair (encPair encUnary enc) encBits
+  encProd (encProd encUnary enc) encBits
 
 end
 
@@ -166,7 +166,7 @@ theorem micaliHasRootPrefix_encMicaliProof {σ : ℕ} (prf : MicaliProof)
   have hpfx : (encMicaliProof prf).take (2 * σ + 1) =
       delimit prf.root ++
         (encKilianResponse prf.response).take (2 * σ + 1 - (delimit prf.root).length) := by
-    simp only [encMicaliProof_apply, encPair_apply, encBits_apply]
+    simp only [encMicaliProof_apply, encProd_apply, encBits_apply]
     rw [List.take_append, List.take_of_length_le (by rw [length_delimit]; omega)]
   simp only [micaliHasRootPrefix, hpfx, undelimit_delimit_append, hroot, decide_true, Bool.true_and,
     beq_iff_eq]
@@ -190,7 +190,7 @@ theorem undelimit_take_encMicaliProof {σ : ℕ} (prf : MicaliProof) (hroot : pr
     undelimit ((encMicaliProof prf).take (2 * σ + 1)) = prf.root := by
   obtain ⟨-, -, heq⟩ :=
     undelimit_take_of_micaliHasRootPrefix (micaliHasRootPrefix_encMicaliProof prf hroot)
-  rw [← heq, encMicaliProof_apply, encPair_apply, encBits_apply, undelimit_delimit_append]
+  rw [← heq, encMicaliProof_apply, encProd_apply, encBits_apply, undelimit_delimit_append]
 
 /-- Polynomial upper bound on `(encList encBits ρs).length` when `ρs` has length `m` and each
 challenge has at most `c * (Nat.log 2 (enc x).length + 1)` bits. -/
@@ -387,9 +387,9 @@ private theorem computableInPolyTime_kilianDepth {V : PCPVerifier α} (hV : V.Po
 
 private theorem computableInPolyTime_micaliHasRootPrefix :
     ComputableInPolyTime (fun p : ℕ × List Bool => micaliHasRootPrefix p.1 p.2)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   have hpfx : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.take (2 * p.1 + 1))
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
     ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd encUnary encBits)
       (ComputableInPolyTime.unary_add'
         (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
@@ -447,7 +447,7 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
     {V : PCPVerifier α} {σ c : ℕ}
     (hlen : ∀ y, (hTree y).length = σ)
     (hTreePoly : ComputableInPolyTime hTree encBits encBits)
-    (hFSPoly : ComputableInPolyTime hFS (encPair enc encBits) (encList encBits))
+    (hFSPoly : ComputableInPolyTime hFS (encProd enc encBits) (encList encBits))
     (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime
@@ -464,7 +464,7 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
     · rw [hlen y, beq_iff_eq.mp h]
     · simp
   have hH'_poly : ComputableInPolyTime (fun p : List Bool × List Bool => H' p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
     ComputableInPolyTime.ite
       (ComputableInPolyTime.beq
         (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encBits))
@@ -473,8 +473,8 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
       ((ComputableInPolyTime.bitsReplicate false).comp
         (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encBits)))
   let E := encMicaliPureVerifierInput enc
-  have hpars := ComputableInPolyTime.fst (encPair encUnary enc) encBits
-  have hraw := ComputableInPolyTime.snd (encPair encUnary enc) encBits
+  have hpars := ComputableInPolyTime.fst (encProd encUnary enc) encBits
+  have hraw := ComputableInPolyTime.snd (encProd encUnary enc) encBits
   have hm := (ComputableInPolyTime.fst encUnary enc).comp hpars
   have hx := (ComputableInPolyTime.snd encUnary enc).comp hpars
   have hroot : ComputableInPolyTime (fun p : (ℕ × α) × List Bool =>
@@ -530,7 +530,7 @@ theorem computableInTimeAndSpace_micaliVerifyRawBoundedPure_of_params
     {V : PCPVerifier α} {σ c d : ℕ}
     (hlen : ∀ y, (hTree y).length = σ)
     (hTreePoly : ComputableInPolyTime hTree encBits encBits)
-    (hFSPoly : ComputableInPolyTime hFS (encPair enc encBits) (encList encBits))
+    (hFSPoly : ComputableInPolyTime hFS (encProd enc encBits) (encList encBits))
     (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) :
@@ -543,8 +543,8 @@ theorem computableInTimeAndSpace_micaliVerifyRawBoundedPure_of_params
           let (pars, rawProof) := p
           let (m, x) := pars
           micaliVerifyRawBoundedPure hTree hFS V σ m x rawProof)
-        (fun p => t (encPair encUnary enc p.1).length)
-        (fun p => s (encPair encUnary enc p.1).length) ∧
+        (fun p => t (encProd encUnary enc p.1).length)
+        (fun p => s (encProd encUnary enc p.1).length) ∧
       (∀ (m : ℕ) (x : α) (rawProof : List Bool),
         tm.ComputesInTimeAndSpace
           (encMicaliPureVerifierInput enc ((m, x), rawProof))
@@ -552,10 +552,10 @@ theorem computableInTimeAndSpace_micaliVerifyRawBoundedPure_of_params
           (tBound (m + (enc x).length))
           (sBound (m + (enc x).length))) := by
   have hcap : ComputableInPolyTime
-      (fun p : ℕ × α => micaliMaxProofCap V σ p.1 d p.2) (encPair encUnary enc) encUnary :=
+      (fun p : ℕ × α => micaliMaxProofCap V σ p.1 d p.2) (encProd encUnary enc) encUnary :=
     (computableInPolyTime_micaliMaxProofCap (enc := enc) hV (d := d) hcoins).comp
       (show ComputableInPolyTime (fun p : ℕ × α => MicaliRawInput.mk σ p.1 p.2)
-          (encPair encUnary enc) (encMicaliRawInput enc) by fun_prop)
+          (encProd encUnary enc) (encMicaliRawInput enc) by fun_prop)
   obtain ⟨k, State, hfin, tm, t, s, ht_pb, hs_pb, htm⟩ :=
     computableInTimeAndSpace_boundedPrefix hcap
       (computableInPolyTime_micaliVerifyRawBoundedPure hlen hTreePoly hFSPoly hV hcoins)
@@ -566,8 +566,8 @@ theorem computableInTimeAndSpace_micaliVerifyRawBoundedPure_of_params
     fun u => ct * (2 * u + 2) ^ dt, fun u => cs * (2 * u + 2) ^ ds, ht_pb, hs_pb,
     by fun_prop,
     by fun_prop, htm, fun m x rawProof => ?_⟩
-  have hlen_in : (encPair encUnary enc (m, x)).length + 1 ≤ 2 * (m + (enc x).length) + 2 := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate]; omega
+  have hlen_in : (encProd encUnary enc (m, x)).length + 1 ≤ 2 * (m + (enc x).length) + 2 := by
+    simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
   have hp := htm ((m, x), rawProof)
   exact ⟨hp.1,
     hp.2.1.mono ((htle _).trans (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left hlen_in dt))),
@@ -737,8 +737,8 @@ def merkleWordStep (σ : ℕ) (state : List (List Bool) × List Bool × ℕ) :
   let node ← List.take σ <$> ProbOracleComp.query
     (spec := fun _ : MicaliWordOp × List Bool => List Bool) (.merkle, curIn)
   let sib := rem.headD []
-  let nextIn := if pos % 2 = 0 then encPair encBits encBits (node, sib)
-    else encPair encBits encBits (sib, node)
+  let nextIn := if pos % 2 = 0 then encProd encBits encBits (node, sib)
+    else encProd encBits encBits (sib, node)
   return (rem.tail, nextIn, pos / 2)
 
 /-- Word-oracle Merkle verification matching `merkleVerifyProg` with digest length cap `σ`. -/
@@ -781,7 +781,7 @@ def micaliVerifyRawWordCore (V : PCPVerifier α) (enc : α ↪ List Bool) (c : �
   let fsCap := micaliFSReplyCap enc c inp.reps inp.stmt
   let fsWord ← List.take (fsCap + 1) <$> ProbOracleComp.query
     (spec := fun _ : MicaliWordOp × List Bool => List Bool)
-    (.fs, encPair enc encBits (inp.stmt, root))
+    (.fs, encProd enc encBits (inp.stmt, root))
   if fsWord.length > fsCap then
     return false
   let ρs := (Decoder.list Decoder.bits).decode fsWord
@@ -811,16 +811,16 @@ section WordBisimulation
 variable {α : Type}
 
 /-- Classical `OracleCodec` embedding `MicaliSpec α` into `MicaliWordOp × List Bool` using
-`encPair enc encBits` for Fiat–Shamir queries `(x, root)`. -/
+`encProd enc encBits` for Fiat–Shamir queries `(x, root)`. -/
 noncomputable def micaliWordCodec (enc : α ↪ List Bool) :
     OracleCodec MicaliWordOp (List Bool ⊕ (α × List Bool)) (MicaliSpec α) where
-  encodeQuery q := match q with | .inl w => (.merkle, w) | .inr xr => (.fs, encPair enc encBits xr)
+  encodeQuery q := match q with | .inl w => (.merkle, w) | .inr xr => (.fs, encProd enc encBits xr)
   decodeQuery req :=
     letI := Classical.propDecidable
     match req.1 with
     | .merkle => some (.inl req.2)
     | .fs =>
-      if h : ∃ xr : α × List Bool, encPair enc encBits xr = req.2 then
+      if h : ∃ xr : α × List Bool, encProd enc encBits xr = req.2 then
         some (.inr (Classical.choose h))
       else none
   decodeQuery_eq_some_iff req q := by
@@ -845,10 +845,10 @@ noncomputable def micaliWordCodec (enc : α ↪ List Bool) :
             subst h
             exact congrArg (fun z => (MicaliWordOp.fs, z)) (Classical.choose_spec hex)
         · intro heq
-          have hweq : encPair enc encBits xr = w := by simpa using heq
-          have hex : ∃ xr' : α × List Bool, encPair enc encBits xr' = w := ⟨xr, hweq⟩
+          have hweq : encProd enc encBits xr = w := by simpa using heq
+          have hex : ∃ xr' : α × List Bool, encProd enc encBits xr' = w := ⟨xr, hweq⟩
           simp only [hex, ↓reduceDIte, Option.some.injEq, Sum.inr.injEq]
-          exact (encPair enc encBits).injective ((Classical.choose_spec hex).trans hweq.symm)
+          exact (encProd enc encBits).injective ((Classical.choose_spec hex).trans hweq.symm)
   encodeReply q :=
     match q with
     | .inl _ => encBits
@@ -1001,7 +1001,7 @@ theorem runWith_wordOracle_micaliVerifyRawWordCore {State : Type}
     have hqfs : ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
           (List.take (fsCap + 1) <$> ProbOracleComp.query
             (spec := fun _ : MicaliWordOp × List Bool => List Bool)
-            (.fs, encPair enc encBits (x, root))) s =
+            (.fs, encProd enc encBits (x, root))) s =
         PMF.map (Prod.map (fun ρs => (encList encBits ρs).take (fsCap + 1)) id)
           (oracle (.inr (x, root)) s) := by
       simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
@@ -1080,11 +1080,11 @@ section WordOracleComplexity
 variable {α : Type} {enc : α ↪ List Bool}
 
 private theorem isOraclePPTOn_merkleWordStep :
-    IsOraclePPTOn (encPair encUnary (encPair (encList encBits) (encPair encBits encUnary)))
-      (encPair (encList encBits) (encPair encBits encUnary))
+    IsOraclePPTOn (encProd encUnary (encProd (encList encBits) (encProd encBits encUnary)))
+      (encProd (encList encBits) (encProd encBits encUnary))
       (fun p : ℕ × (List (List Bool) × List Bool × ℕ) => merkleWordStep p.1 p.2) := by
-  let stateEnc := encPair (encList encBits) (encPair encBits encUnary)
-  let E_s := encPair encUnary stateEnc
+  let stateEnc := encProd (encList encBits) (encProd encBits encUnary)
+  let E_s := encProd encUnary stateEnc
   have hq : IsOraclePPTOn E_s encBits (fun p =>
       List.take p.1 <$> ProbOracleComp.query
         (spec := fun _ : MicaliWordOp × List Bool => List Bool)
@@ -1094,17 +1094,17 @@ private theorem isOraclePPTOn_merkleWordStep :
       List (List Bool) × List Bool × ℕ := fun p node =>
     let (rem, _, pos) := p.2
     let sib := rem.headD []
-    let nextIn := if pos % 2 == 0 then encPair encBits encBits (node, sib)
-      else encPair encBits encBits (sib, node)
+    let nextIn := if pos % 2 == 0 then encProd encBits encBits (node, sib)
+      else encProd encBits encBits (sib, node)
     (rem.tail, nextIn, pos / 2)
   have hpost : ComputableInPolyTime (fun q => stepPost q.1 q.2)
-      (encPair E_s encBits) stateEnc := by
+      (encProd E_s encBits) stateEnc := by
     have hsib : ComputableInPolyTime
         (fun q : (ℕ × (List (List Bool) × List Bool × ℕ)) × List Bool => q.1.2.1.headD [])
-        (encPair E_s encBits) encBits :=
+        (encProd E_s encBits) encBits :=
       (ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []).comp (by fun_prop)
-    have hpair : ComputableInPolyTime (fun p : List Bool × List Bool => encPair encBits encBits p)
-        (encPair encBits encBits) encBits :=
+    have hpair : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
+        (encProd encBits encBits) encBits :=
       ComputableInPolyTime.of_eq (encOut := encBits) fun _ => rfl
     exact ((ComputableInPolyTime.tail (encA := encBits) (encL := encList encBits)).comp
         (by fun_prop)).prod
@@ -1119,11 +1119,11 @@ private theorem isOraclePPTOn_merkleWordStep :
 
 private abbrev merkleWordEnc :
     (ℕ × ℕ × List Bool) × (ℕ × List Bool × List (List Bool)) ↪ List Bool :=
-  encPair (encPair encUnary (encPair encUnary encBits))
-    (encPair encUnary (encPair encBits (encList encBits)))
+  encProd (encProd encUnary (encProd encUnary encBits))
+    (encProd encUnary (encProd encBits (encList encBits)))
 
 private abbrev merkleStateEnc : List (List Bool) × List Bool × ℕ ↪ List Bool :=
-  encPair (encList encBits) (encPair encBits encUnary)
+  encProd (encList encBits) (encProd encBits encUnary)
 
 private def merkleWordLoopInv
     (p : ℕ × (List (List Bool) × List Bool × ℕ)) (j : ℕ)
@@ -1154,33 +1154,33 @@ private theorem merkleWordStep_preserve (p : ℕ × (List (List Bool) × List Bo
   refine ⟨by rw [hinv.1, List.tail_drop, Nat.add_comm], (Nat.div_le_self _ _).trans hinv.2.1, ?_⟩
   dsimp only
   split_ifs <;>
-  · simp only [length_encPair, encBits_apply]
+  · simp only [length_encProd, encBits_apply]
     omega
 
 private theorem merkleWordLoop_bound (p : ℕ × (List (List Bool) × List Bool × ℕ))
     (j : ℕ) (st : List (List Bool) × List Bool × ℕ) (_ : j ≤ p.2.1.length)
     (hinv : merkleWordLoopInv p j st) :
     (merkleStateEnc st).length ≤
-      14 * ((encPair encUnary merkleStateEnc) p).length + 14 := by
+      14 * ((encProd encUnary merkleStateEnc) p).length + 14 := by
   have hremLen : (encList encBits st.1).length ≤ (encList encBits p.2.1).length :=
     hinv.1 ▸ SizedListEncoding.length_drop_le (encA := encBits) (encL := encList encBits) p.2.1 j
-  simp only [merkleStateEnc, length_encPair, encUnary_apply, encBits_apply, List.length_replicate]
+  simp only [merkleStateEnc, length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
   obtain ⟨_, _⟩ := hinv.2
   omega
 
 private theorem isOraclePPTOn_merkleWordLoop :
-    IsOraclePPTOn (encPair encUnary merkleStateEnc) merkleStateEnc
+    IsOraclePPTOn (encProd encUnary merkleStateEnc) merkleStateEnc
       (fun p : ℕ × (List (List Bool) × List Bool × ℕ) =>
         OracleComp.iterate p.2.1.length (merkleWordStep p.1) p.2) :=
   (IsOraclePPTOn.iterateWith_spec
-    (input := encPair encUnary merkleStateEnc) (stateEncoding := merkleStateEnc)
+    (input := encProd encUnary merkleStateEnc) (stateEncoding := merkleStateEnc)
     (step := fun p st => merkleWordStep p.1 st)
     ((ComputableInPolyTime.length_list encBits).comp (by fun_prop)) (by fun_prop)
     (isOraclePPTOn_merkleWordStep.preprocess
       (prepare := fun q : (ℕ × (List (List Bool) × List Bool × ℕ)) ×
           (List (List Bool) × List Bool × ℕ) => (q.1.1, q.2)) (by fun_prop))
     merkleWordLoopInv (fun _ => ⟨rfl, le_rfl, by simp [Nat.add_assoc]⟩) merkleWordStep_preserve
-    (size := fun p => 14 * ((encPair encUnary merkleStateEnc) p).length + 14)
+    (size := fun p => 14 * ((encProd encUnary merkleStateEnc) p).length + 14)
     (PolyBounded.of_forall_le 14 1 fun _ => by rw [Nat.pow_one]; omega)
     merkleWordLoop_bound).1
 
@@ -1209,7 +1209,7 @@ private def merkleWordPost
 
 private theorem computableInPolyTime_merkleWordPost :
     ComputableInPolyTime (fun p => merkleWordPost p.1 p.2)
-      (encPair merkleWordEnc encBits) encBool :=
+      (encProd merkleWordEnc encBits) encBool :=
   ComputableInPolyTime.bool_and'
     (ComputableInPolyTime.bool_and'
       (ComputableInPolyTime.bool_and'
@@ -1237,22 +1237,22 @@ private theorem isOraclePPTOn_kilianCheckWord
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     IsOraclePPTOn
-      (encPair (encPair encUnary enc)
-        (encPair encBits (encPair encBits (encList encKilianOpening))))
+      (encProd (encProd encUnary enc)
+        (encProd encBits (encProd encBits (encList encKilianOpening))))
       encBool
       (fun p : (ℕ × α) × (List Bool × List Bool × List (MerkleOpening Bool)) =>
         kilianCheckWord V p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2) := by
-  let E_c := encPair (encPair encUnary enc)
-    (encPair encBits (encPair encBits (encList encKilianOpening)))
+  let E_c := encProd (encProd encUnary enc)
+    (encProd encBits (encProd encBits (encList encKilianOpening)))
   have htable := PCPVerifier.isPolyTime_queryTable hV hcoins
   have hdepth := computableInPolyTime_kilianDepth (enc := enc) hV hcoins
   have hzip := ComputableInPolyTime.zip encNat encKilianOpening
   have hlist : ComputableInPolyTime
       (fun p : (ℕ × α) × (List Bool × List Bool × List (MerkleOpening Bool)) =>
         (V.queries (p.1.2, p.2.2.1)).zip p.2.2.2)
-      E_c (encList (encPair encNat encKilianOpening)) :=
+      E_c (encList (encProd encNat encKilianOpening)) :=
     hzip.comp ((hV.queries.comp (by fun_prop)).prod (by fun_prop))
-  have hitem : IsOraclePPTOn (encPair E_c (encPair encNat encKilianOpening)) encBool
+  have hitem : IsOraclePPTOn (encProd E_c (encProd encNat encKilianOpening)) encBool
       (Function.uncurry fun p it =>
         merkleVerifyWord p.1.1 (kilianDepth V p.1.2) p.2.1
           (kilianPosition V p.1.2 it.1) [it.2.leaf] it.2.path) :=
@@ -1275,11 +1275,11 @@ private theorem isOraclePPTOn_kilianCheckWord
       checks.all id &&
       V.verdict ((p.1.2, p.2.2.1), p.2.2.2.map MerkleOpening.leaf)
   have hpost : ComputableInPolyTime (fun q => checkPost q.1 q.2)
-      (encPair E_c (encList encBool)) encBool := by
+      (encProd E_c (encList encBool)) encBool := by
     have hbits : ComputableInPolyTime
         (fun q : ((ℕ × α) × (List Bool × List Bool × List (MerkleOpening Bool))) × List Bool =>
           q.1.2.2.2.map MerkleOpening.leaf)
-        (encPair E_c (encList encBool)) encBits :=
+        (encProd E_c (encList encBool)) encBits :=
       ComputableInPolyTime.listToBits.comp
         (ComputableInPolyTime.mapWithInput (by fun_prop)
           (encKilianOpening_leaf_polyTime (by fun_prop)))
@@ -1289,26 +1289,26 @@ private theorem isOraclePPTOn_kilianCheckWord
           ((ComputableInPolyTime.length_list encKilianOpening).comp (by fun_prop))
           ((ComputableInPolyTime.length_list encNat).comp (hV.queries.comp (by fun_prop))))
         (ComputableInPolyTime.allWithInput (by fun_prop) (by fun_prop)))
-      (hV.verdict.comp ((by fun_prop : ComputableInPolyTime _ _ (encPair enc encBits)).prod hbits))
+      (hV.verdict.comp ((by fun_prop : ComputableInPolyTime _ _ (encProd enc encBits)).prod hbits))
   simpa only [kilianCheckWord, checkPost, map_eq_pure_bind] using hmap.map_with hpost
 
 private theorem isOraclePPTOn_kilianVerifyWord
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     IsOraclePPTOn
-      (encPair (encPair encUnary enc)
-        (encPair encBits (encPair (encList encBits) encKilianResponse)))
+      (encProd (encProd encUnary enc)
+        (encProd encBits (encProd (encList encBits) encKilianResponse)))
       encBool
       (fun p : (ℕ × α) × (List Bool × List (List Bool) × KilianResponse) =>
         kilianVerifyWord V p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2) := by
-  let E_v := encPair (encPair encUnary enc)
-    (encPair encBits (encPair (encList encBits) encKilianResponse))
+  let E_v := encProd (encProd encUnary enc)
+    (encProd encBits (encProd (encList encBits) encKilianResponse))
   have hzip := ComputableInPolyTime.zip encBits (encList encKilianOpening)
   have hlist : ComputableInPolyTime
       (fun p : (ℕ × α) × (List Bool × List (List Bool) × KilianResponse) => p.2.2.1.zip p.2.2.2)
-      E_v (encList (encPair encBits (encList encKilianOpening))) :=
+      E_v (encList (encProd encBits (encList encKilianOpening))) :=
     hzip.comp (by fun_prop)
-  have hitem : IsOraclePPTOn (encPair E_v (encPair encBits (encList encKilianOpening))) encBool
+  have hitem : IsOraclePPTOn (encProd E_v (encProd encBits (encList encKilianOpening))) encBool
       (Function.uncurry fun p it => kilianCheckWord V p.1.1 p.1.2 p.2.1 it.1 it.2) :=
     (isOraclePPTOn_kilianCheckWord hV hcoins).preprocess
       (prepare := fun p : ((ℕ × α) × (List Bool × List (List Bool) × KilianResponse)) ×
@@ -1320,7 +1320,7 @@ private theorem isOraclePPTOn_kilianVerifyWord
       List Bool → Bool := fun p checks =>
     p.2.2.2.length == p.2.2.1.length && checks.all id
   have hpost : ComputableInPolyTime (fun q => verPost q.1 q.2)
-      (encPair E_v (encList encBool)) encBool :=
+      (encProd E_v (encList encBool)) encBool :=
     ComputableInPolyTime.bool_and'
       (ComputableInPolyTime.beq
         ((ComputableInPolyTime.length_list (encList encKilianOpening)).comp (by fun_prop))
@@ -1334,8 +1334,8 @@ private theorem computableInPolyTime_kilianStructValid
     ComputableInPolyTime
       (fun p : α × List Bool × List (List Bool) × KilianResponse =>
         kilianStructValid V p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair enc (encPair encBits (encPair (encList encBits) encKilianResponse))) encBool := by
-  let E_s := encPair enc (encPair encBits (encPair (encList encBits) encKilianResponse))
+      (encProd enc (encProd encBits (encProd (encList encBits) encKilianResponse))) encBool := by
+  let E_s := encProd enc (encProd encBits (encProd (encList encBits) encKilianResponse))
   have hdepth := computableInPolyTime_kilianDepth (enc := enc) hV hcoins
   have hzip := ComputableInPolyTime.zip encBits (encList encKilianOpening)
   unfold kilianStructValid
@@ -1362,9 +1362,9 @@ private theorem computableInPolyTime_kilianStructValid
 theorem isOraclePPTOn_micaliVerifyRawWordCore
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    IsOraclePPTOn (encPair (encMicaliRawInput enc) encBits) encBool
+    IsOraclePPTOn (encProd (encMicaliRawInput enc) encBits) encBool
       (micaliVerifyRawWordCore V enc c) := by
-  let E_in := encPair (encMicaliRawInput enc) encBits
+  let E_in := encProd (encMicaliRawInput enc) encBits
   have hinp := ComputableInPolyTime.fst (encMicaliRawInput enc) encBits
   have hraw := ComputableInPolyTime.snd (encMicaliRawInput enc) encBits
   have hσ := encMicaliRawInput_sigma_polyTime enc hinp
@@ -1393,15 +1393,15 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
         (ComputableInPolyTime.const 1))
   have hreq : ComputableInPolyTime
       (fun p : MicaliRawInput α × List Bool =>
-        encPair enc encBits (p.1.stmt, undelimit (p.2.take (2 * p.1.sigma + 1))))
+        encProd enc encBits (p.1.stmt, undelimit (p.2.take (2 * p.1.sigma + 1))))
       E_in encBits :=
-    (ComputableInPolyTime.of_eq (encIn := encPair enc encBits) (encOut := encBits)
+    (ComputableInPolyTime.of_eq (encIn := encProd enc encBits) (encOut := encBits)
       fun _ => rfl).comp (hx.prod hroot)
   have hq : IsOraclePPTOn E_in encBits
       (fun p => List.take (micaliFSReplyCap enc c p.1.reps p.1.stmt + 1) <$>
         ProbOracleComp.query (spec := fun _ : MicaliWordOp × List Bool => List Bool)
           (MicaliWordOp.fs,
-            encPair enc encBits (p.1.stmt, undelimit (p.2.take (2 * p.1.sigma + 1))))) :=
+            encProd enc encBits (p.1.stmt, undelimit (p.2.take (2 * p.1.sigma + 1))))) :=
     IsOraclePPTOn.query_take MicaliWordOp.fs hreq
       (ComputableInPolyTime.unary_add' hfsCap (ComputableInPolyTime.const 1))
   let cont : MicaliRawInput α × List Bool → List Bool → WordOracleComp MicaliWordOp Bool :=
@@ -1421,9 +1421,9 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
           let resp := (micaliProofDecoder.decode rawProof).response
           if !kilianStructValid V inp.stmt root ρs resp then return false
           else kilianVerifyWord V inp.sigma inp.stmt root ρs resp
-  have hcont : IsOraclePPTOn (encPair E_in encBits) encBool
+  have hcont : IsOraclePPTOn (encProd E_in encBits) encBool
       (fun q => cont q.1 q.2) := by
-    let E₂ := encPair E_in encBits
+    let E₂ := encProd E_in encBits
     have hq₁ := ComputableInPolyTime.fst E_in encBits
     have hfsW := ComputableInPolyTime.snd E_in encBits
     have hσ₂ := hσ.comp hq₁
@@ -1524,7 +1524,7 @@ theorem isQueryBounded_micaliVerifyRawWordCore {V : PCPVerifier α} {enc : α �
   · have hqfs : ProbOracleComp.IsQueryBounded
         (List.take (micaliFSReplyCap enc c inp.reps inp.stmt + 1) <$> ProbOracleComp.query
           (spec := fun _ : MicaliWordOp × List Bool => List Bool)
-          (MicaliWordOp.fs, encPair enc encBits
+          (MicaliWordOp.fs, encProd enc encBits
             (inp.stmt, undelimit (rawProof.take (2 * inp.sigma + 1))))) 1 :=
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
     simpa only [Nat.mul_assoc] using
@@ -1555,11 +1555,11 @@ theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) :
     ∃ tBound : ℕ → ℕ, PolynomiallyBounded tBound ∧
-      ComputesOracleInTimeAndQueriesOn (encPair (encMicaliRawInput enc) encBits) encBool
+      ComputesOracleInTimeAndQueriesOn (encProd (encMicaliRawInput enc) encBits) encBool
         (fun p => tBound (p.1.sigma + p.1.reps + (enc p.1.stmt).length))
         (fun p => 1 + p.1.reps * d * (kilianDepth V p.1.stmt + 1))
         (micaliVerifyRawWord V enc c d) := by
-  let E_in := encPair (encMicaliRawInput enc) encBits
+  let E_in := encProd (encMicaliRawInput enc) encBits
   obtain ⟨tp₀, htp₀_pb, hcore⟩ :=
     isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp
       (isOraclePPTOn_micaliVerifyRawWordCore hV hcoins)
@@ -1590,7 +1590,7 @@ theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
   rintro ⟨inp, rawProof⟩
   set u := inp.sigma + inp.reps + (enc inp.stmt).length
   have hhdr : (encMicaliRawInput enc inp).length ≤ 4 * u + 4 := by
-    simp only [encMicaliRawInput_apply, encPair_apply, encUnary_apply, length_delimit,
+    simp only [encMicaliRawInput_apply, encProd_apply, encUnary_apply, length_delimit,
       List.length_append, List.length_replicate, u]
     omega
   have htf_bound : tf (encMicaliRawInput enc inp).length ≤ ctf * (4 * u + 4 + 1) ^ dtf :=
@@ -1602,7 +1602,7 @@ theorem computesOracleInTimeAndQueriesOn_micaliVerifyRawWord
   have hprep_len : (E_in (prepare (inp, rawProof))).length + 1 ≤
       2 * (4 * u + 4) + 1 + (c₁ * (4 * u + 4 + 1) ^ d₁ + 1) + 1 := by
     have := List.length_take_le (micaliMaxProofCap V inp.sigma inp.reps d inp.stmt + 1) rawProof
-    simp only [E_in, prepare, length_encPair, encBits_apply]
+    simp only [E_in, prepare, length_encProd, encBits_apply]
     omega
   have htp_bound :
       tp₀ (prepare (inp, rawProof)) ≤
@@ -1835,13 +1835,13 @@ theorem exists_micaliRawCSProof_of_npRelation [DecidableEq α] {enc : α ↪ Lis
       V.PolyTime enc ∧
       (∀ x, V.coins x ≤ c * (Nat.log 2 (enc x).length + 1)) ∧
       (∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) ∧
-      ComputableInPolyTime compile (encPair enc encBits) encBits ∧
+      ComputableInPolyTime compile (encProd enc encBits) encBits ∧
       (∀ x, x ∈ R.language ↔ ∃ table, V.tableVerifier (x, table) = true) ∧
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
       (∀ x w, R.IsWitness x w →
         ∀ σ m, micaliHonestRawGame V x (compile (x, w)) σ m = PMF.pure true) ∧
       PolynomiallyBounded tWordBound ∧
-      ComputesOracleInTimeAndQueriesOn (encPair (encMicaliRawInput enc) encBits) encBool
+      ComputesOracleInTimeAndQueriesOn (encProd (encMicaliRawInput enc) encBits) encBool
         (fun p => tWordBound (p.1.sigma + p.1.reps + (enc p.1.stmt).length))
         (fun p => 1 + p.1.reps * d * (kilianDepth V p.1.stmt + 1))
         (micaliVerifyRawWord V enc c d) ∧

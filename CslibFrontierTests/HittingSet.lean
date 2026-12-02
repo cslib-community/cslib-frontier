@@ -46,7 +46,7 @@ example : ComputableInPolyTime (fun x : HittingSetInstance => x.system.sets)
     encHittingSet encNatSetList := by fun_prop
 
 example : ComputableInPolyTime (fun x : SetSystem × ℕ => HittingSetInstance.mk x.1 x.2)
-    (encPair encSetSystem encNat) encHittingSet := by fun_prop
+    (encProd encSetSystem encNat) encHittingSet := by fun_prop
 
 /-! ### The hitting test and the verifier -/
 

@@ -82,8 +82,11 @@ cost, and leaves the postcondition of the step.
   predicate.
 * `Cslib.DataStructure.Memory.FramedTriple.iterate_sum`: bounded iteration whose step `k` costs
   `cost k`, for a total of `∑ k ∈ Finset.range n, cost k`.
-* `Cslib.DataStructure.Memory.FramedTriple.iterate_potential`: bounded iteration amortized by a
-  potential `Φ` of the step index, for a total of `Φ 0 + B * n`.
+* `Cslib.DataStructure.Memory.FramedTriple.iterate_state_potential`: bounded iteration amortized
+  by a potential `Φ k a t` of the step index, loop value and state, for a total of
+  `Φ 0 a₀ s + B * n`; each step's postcondition bounds its cost by the potential drop.
+* `Cslib.DataStructure.Memory.FramedTriple.iterate_potential`: the same with a potential `Φ` of the
+  step index only, for a total of `Φ 0 + B * n`.
 * `Cslib.DataStructure.Memory.FramedTriple.call`, `Cslib.DataStructure.Memory.FramedTriple.call_eq`,
   `Cslib.DataStructure.Memory.FramedTriple.seq`,
   `Cslib.DataStructure.Memory.FramedTriple.call_eq_tail`: calling a sub-program through its triple.
@@ -223,26 +226,27 @@ theorem iterate {δ σ : Type} {body : δ × σ → Prog σ} {safe : ℕ → δ 
     a₀ s ⟨h₀, Modifies.refl S s⟩
   exact ⟨hsafe, h.mono le_rfl fun a t ⟨hi, hm⟩ => hpost a t hi hm⟩
 
-/-- **Bounded iteration with varying step costs.** As `FramedTriple.iterate`, but step `k` meets a
-framed triple of cost `cost k`, and the loop costs `∑ k ∈ Finset.range n, cost k`. -/
-theorem iterate_sum {δ σ : Type} {body : δ × σ → Prog σ} {safe : ℕ → δ × σ → State → Prop}
-    {d : δ} {n : ℕ} {a₀ : σ} {Q : σ → State → Prop} (cost : ℕ → ℕ)
-    (inv : ℕ → σ → State → Prop) (h₀ : inv 0 a₀ s)
+/-- **Bounded iteration amortized by a potential of the loop state.** As `FramedTriple.iterate`,
+but step `k`, run from `a` and `t`, meets a framed triple of some cost `c'` whose postcondition
+gives the next invariant together with `c' + Φ (k + 1) a' t' ≤ Φ k a t + B` at the result `a'` and
+state `t'` it reaches. The loop costs `Φ 0 a₀ s + B * n`. -/
+theorem iterate_state_potential {δ σ : Type} {body : δ × σ → Prog σ}
+    {safe : ℕ → δ × σ → State → Prop} {d : δ} {n B : ℕ} {a₀ : σ} {Q : σ → State → Prop}
+    (Φ : ℕ → σ → State → ℕ) (inv : ℕ → σ → State → Prop) (h₀ : inv 0 a₀ s)
     (hstep : ∀ k < n, ∀ a t, inv k a t → Memory.Modifies S s t →
-      safe w (d, a) t ∧ FramedTriple w t (body (d, a)) (cost k) S (inv (k + 1)))
+      safe w (d, a) t ∧ ∃ c', FramedTriple w t (body (d, a)) c' S fun a' t' =>
+        inv (k + 1) a' t' ∧ c' + Φ (k + 1) a' t' ≤ Φ k a t + B)
     (hpost : ∀ a t, inv n a t → Memory.Modifies S s t → Q a t) :
     iterationSafe body safe w d n a₀ s ∧
-      FramedTriple w s (Realization.iterate body d n a₀) (∑ k ∈ Finset.range n, cost k) S Q := by
-  obtain ⟨hsafe, hv, hc, hm, hi, hm'⟩ := iterate_potential_spec body safe w d 0 n
-    (fun k a t => inv k a t ∧ Memory.Modifies S s t) (fun k _ _ => ∑ j ∈ Finset.Ico k n, cost j) S
+      FramedTriple w s (Realization.iterate body d n a₀) (Φ 0 a₀ s + B * n) S Q := by
+  obtain ⟨hsafe, hv, hc, hm, hi, hm'⟩ := iterate_potential_spec body safe w d B n
+    (fun k a t => inv k a t ∧ Memory.Modifies S s t) Φ S
     (fun k hk a t ⟨hi, hm⟩ => by
-      obtain ⟨hs, hft⟩ := hstep k hk a t hi hm
-      obtain ⟨hv, hc, hm', hi'⟩ := framedTriple_iff_realization.mp hft
-      refine ⟨hs, hv, ?_, hm', hi', hm.trans hm'⟩
-      rw [Finset.sum_eq_sum_Ico_succ_bot hk]; omega)
+      obtain ⟨hs, c', hft⟩ := hstep k hk a t hi hm
+      obtain ⟨hv, hc, hm', hi', hle⟩ := framedTriple_iff_realization.mp hft
+      exact ⟨hs, hv, by omega, hm', hi', hm.trans hm'⟩)
     a₀ s ⟨h₀, Modifies.refl S s⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr
-    ⟨hv, by simpa using hc, hm, hpost _ _ hi hm'⟩⟩
+  exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, by omega, hm, hpost _ _ hi hm'⟩⟩
 
 /-- **Bounded iteration amortized by a potential of the step index.** As
 `FramedTriple.iterate`, but step `k` meets a framed triple of some cost `c'` with
@@ -255,15 +259,24 @@ theorem iterate_potential {δ σ : Type} {body : δ × σ → Prog σ}
         FramedTriple w t (body (d, a)) c' S (inv (k + 1)))
     (hpost : ∀ a t, inv n a t → Memory.Modifies S s t → Q a t) :
     iterationSafe body safe w d n a₀ s ∧
-      FramedTriple w s (Realization.iterate body d n a₀) (Φ 0 + B * n) S Q := by
-  obtain ⟨hsafe, hv, hc, hm, hi, hm'⟩ := iterate_potential_spec body safe w d B n
-    (fun k a t => inv k a t ∧ Memory.Modifies S s t) (fun k _ _ => Φ k) S
-    (fun k hk a t ⟨hi, hm⟩ => by
-      obtain ⟨hs, c', hle, hft⟩ := hstep k hk a t hi hm
-      obtain ⟨hv, hc, hm', hi'⟩ := framedTriple_iff_realization.mp hft
-      exact ⟨hs, hv, by omega, hm', hi', hm.trans hm'⟩)
-    a₀ s ⟨h₀, Modifies.refl S s⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, by omega, hm, hpost _ _ hi hm'⟩⟩
+      FramedTriple w s (Realization.iterate body d n a₀) (Φ 0 + B * n) S Q :=
+  iterate_state_potential (fun k _ _ => Φ k) inv h₀ (fun k hk a t hi hm =>
+    let ⟨hs, c', hle, hft⟩ := hstep k hk a t hi hm
+    ⟨hs, c', hft.mono le_rfl fun _ _ h => ⟨h, hle⟩⟩) hpost
+
+/-- **Bounded iteration with varying step costs.** As `FramedTriple.iterate`, but step `k` meets a
+framed triple of cost `cost k`, and the loop costs `∑ k ∈ Finset.range n, cost k`. -/
+theorem iterate_sum {δ σ : Type} {body : δ × σ → Prog σ} {safe : ℕ → δ × σ → State → Prop}
+    {d : δ} {n : ℕ} {a₀ : σ} {Q : σ → State → Prop} (cost : ℕ → ℕ)
+    (inv : ℕ → σ → State → Prop) (h₀ : inv 0 a₀ s)
+    (hstep : ∀ k < n, ∀ a t, inv k a t → Memory.Modifies S s t →
+      safe w (d, a) t ∧ FramedTriple w t (body (d, a)) (cost k) S (inv (k + 1)))
+    (hpost : ∀ a t, inv n a t → Memory.Modifies S s t → Q a t) :
+    iterationSafe body safe w d n a₀ s ∧
+      FramedTriple w s (Realization.iterate body d n a₀) (∑ k ∈ Finset.range n, cost k) S Q := by
+  simpa using iterate_potential (B := 0) (fun k => ∑ j ∈ Finset.Ico k n, cost j) inv h₀
+    (fun k hk a t hi hm => ⟨(hstep k hk a t hi hm).1, cost k,
+      (Finset.sum_eq_sum_Ico_succ_bot hk cost).ge, (hstep k hk a t hi hm).2⟩) hpost
 
 /-- Allocate a dirty block of `k` cells at a frontier `fr` known by an equation, then continue
 from the enlarged state with the block `⟨fr, k⟩`. Stating the frontier as `fr` avoids rewriting a

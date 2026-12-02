@@ -18,6 +18,7 @@ leading `**`:
     HOLD owner=<id> until=<YYYY-MM-DDTHH:MMZ> reason=<free text to end of line>
     HOLD-RELEASED by=<id> reason=<text>
     CLAIM review head=<40-hex sha> by=<reviewer-id> until=<YYYY-MM-DDTHH:MMZ>
+    CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>
     RELEASED by=<id> reason=<text>
     TAKEOVER by=<id>
 
@@ -281,6 +282,7 @@ HOLD = re.compile(PREFIX + r"HOLD owner=(\S+) until=" + STAMP + r" reason=(.*)$"
 RELEASE = re.compile(PREFIX + r"HOLD-RELEASED by=(\S+) reason=(.*)$")
 CLAIM = re.compile(PREFIX + r"CLAIM review head=([0-9a-f]{40}) by=(\S+) until=" + STAMP
                    + r"(?:\*\*)?[ \t]*$")
+CLAIM_RELEASE = re.compile(PREFIX + r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) reason=(.*)$")
 PR_RELEASE = re.compile(PREFIX + r"RELEASED by=(\S+) reason=(.*)$")
 TAKEOVER = re.compile(PREFIX + r"TAKEOVER by=(\S+?)(?:\*\*)?[ \t]*$")
 VERDICT = re.compile(r"[ \t]*\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
@@ -308,13 +310,16 @@ def _record_time(value: str) -> datetime | None:
 
 
 def is_record_line(line: str) -> bool:
-    """Whether `line` is a well-formed `HOLD`, `HOLD-RELEASED` or `CLAIM review` record."""
+    """Whether `line` is a well-formed `HOLD`, `HOLD-RELEASED`, `CLAIM review` or `CLAIM-RELEASED`
+    record."""
     if match := HOLD.match(line):
         return _record_time(match.group(2)) is not None
     if RELEASE.match(line):
         return True
     if match := CLAIM.match(line):
         return _record_time(match.group(3)) is not None
+    if CLAIM_RELEASE.match(line):
+        return True
     return False
 
 
@@ -483,11 +488,11 @@ class Claim:
 
 
 def claims(items: list[Post]) -> list[Claim]:
-    """Each reviewer's latest review claim per head on the PR, with the verdict that ended it.
+    """Each reviewer's latest review claim per head on the PR, with the post that ended it.
 
-    A verdict ends a claim when it is posted after the claim at the claimed head by the same
-    reviewer (`by <id>` on its verdict line, or mentioning `<id>` when no other reviewer id is on
-    the verdict line).
+    A verdict or `CLAIM-RELEASED` line ends a claim when posted after it at the claimed head by the
+    same reviewer (for a verdict, `by <id>` on its verdict line, or mentioning `<id>` when no other
+    reviewer id is on the verdict line).
     """
     latest: dict[tuple[str, str], Claim] = {}
     for post in items:
@@ -497,6 +502,11 @@ def claims(items: list[Post]) -> list[Claim]:
                 if until is not None:
                     head, by = match.group(1), clean_id(match.group(2))
                     latest[(by, head)] = Claim(head, by, until, post)
+            elif match := CLAIM_RELEASE.match(line):
+                head, by = match.group(1), clean_id(match.group(2))
+                claim = latest.get((by, head))
+                if claim is not None and claim.ended_by is None:
+                    claim.ended_by = post
     for verdict in verdicts(items):
         for claim in latest.values():
             if (claim.ended_by is not None or verdict.post.seq <= claim.post.seq

@@ -52,13 +52,13 @@ theorem powerProductCoefficient_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (hn : ComputableInPolyTime n enc encUnary)
     (hβ : ComputableInPolyTime β enc (encList encNat))
     (hj : ComputableInPolyTime j enc (encList encNat))
-    (hv : v ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hr : r ∈ CountingFunction a (encPair enc (encPair encNat (encList encNat))) encNat) :
+    (hv : v ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hr : r ∈ CountingFunction a (encProd enc (encProd encNat (encList encNat))) encNat) :
     (fun w => powerProductCoefficient (p w) (n w) (β w) (j w)
       (fun z => v (w, z)) (fun i z => r (w, i, z))) ∈
         CountingFunction (a + 4) enc encNat := by
   have hr' : (fun q : (α × List ℕ) × ℕ => r (q.1.1, q.2, q.1.2)) ∈
-      CountingFunction a (encPair (encPair enc (encList encNat)) encNat) encNat :=
+      CountingFunction a (encProd (encProd enc (encList encNat)) encNat) encNat :=
     CountingFunction.preprocess hr (by fun_prop)
   have hp' := hp.comp (ComputableInPolyTime.fst enc (encList encNat))
   have hn' := (ComputableInPolyTime.unary_to_binary.comp hn).comp

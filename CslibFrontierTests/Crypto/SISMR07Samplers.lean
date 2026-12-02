@@ -356,7 +356,7 @@ example :
 /-! ### 4. Strict-PPT runtime certificates -/
 
 example : IsPPTOn GridSampleInput.enc
-    (Turing.MultiTapeTM.encPair
+    (Cslib.Encoding.encProd
       (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encIntBin)
       (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encIntBin))
     sampleGridGaussian :=

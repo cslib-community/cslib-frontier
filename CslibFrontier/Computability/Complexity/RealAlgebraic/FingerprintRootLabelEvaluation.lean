@@ -49,13 +49,13 @@ theorem fingerprintRootLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a 
     (hb : ComputableInPolyTime b enc encNat) (hμ : ComputableInPolyTime μ enc encNat)
     (ht : ComputableInPolyTime t enc encNat) (htarget : ComputableInPolyTime target enc encIntBin)
     (hqualifier : qualifier ∈ CountingFunction a enc encNat)
-    (hderivative : derivativeValue ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hderivative : derivativeValue ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => fingerprintRootLabelResidue (p w) (D w) (b w) (μ w) (t w) (target w)
       (qualifier w) (fun i => derivativeValue (w, i))) ∈ CountingFunction (a + 7) enc encNat := by
   have hf := ComputableInPolyTime.fst enc encNat
   have hi := ComputableInPolyTime.snd enc encNat
   have hzero : ComputableInPolyTime (fun w : α × ℕ => decide (w.2 = 0))
-      (encPair enc encNat) encBool := by fun_prop
+      (encProd enc encNat) encBool := by fun_prop
   have hvalue := CountingFunction.ite (CountingFunction.of_polyTime hzero)
     (CountingFunction.preprocess hqualifier hf) hderivative
   simp only [decide_eq_true_eq] at hvalue

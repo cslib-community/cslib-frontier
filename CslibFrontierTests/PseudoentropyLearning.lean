@@ -82,14 +82,14 @@ example : IsPPTOn (encList encBool) encBits (fun word => do
 -- An evaluator supplied by the caller composes with signed descriptions and captured inputs.
 example (evaluate : List Bool → List Bool → Bool)
     (hevaluate : ComputableInPolyTime (fun pair => evaluate pair.1 pair.2)
-      (encPair encBits encBits) encBool) :
+      (encProd encBits encBits) encBool) :
     ComputableInPolyTime
       (fun word => signedPredict evaluate (true :: word) (word ++ [false]))
       (encList encBool) encBool := by
   fun_prop
 
 -- Training calls the sampled learner inside its adaptive loop; no explicit machine is needed.
-example : IsPPTOn encBits (encPair State.encoding encUnary) (fun word =>
+example : IsPPTOn encBits (encProd State.encoding encUnary) (fun word =>
     train (signedPredict (fun code observation => listStrictMajority (code ++ observation)))
       (pure (word, true))
       (fun state => learn (pure (word.take (state.threshold + 1)))
@@ -99,27 +99,27 @@ example : IsPPTOn encBits (encPair State.encoding encUnary) (fun word =>
 
 -- Raw Boolean labels and framed natural labels use the same functional extractor.
 example : IsPPTOn (encList encBool)
-    (encPair (encList encBits) (encPair encBool encBits)) (fun word =>
+    (encProd (encList encBits) (encProd encBool encBits)) (fun word =>
       extractLabels (ProbComp.uniform Bool)
         (fun key bits => if key then bits else bits.reverse) [(word, true), (word, false)]) := by
   ppt
 
-example : IsPPTOn encBits (encPair (encList encBits) (encPair encBool encUnary)) (fun word => do
+example : IsPPTOn encBits (encProd (encList encBits) (encProd encBool encUnary)) (fun word => do
     let samples := [(word, word.length), ([], word.length + 1)]
     extractLabels (ProbComp.uniform Bool)
       (fun key values => if key then values.length else values.headD 0) samples) := by
   have hsamples : ComputableInPolyTime
       (fun word : List Bool => [(word, word.length), ([], word.length + 1)])
-      encBits (encList (encPair encBits encUnary)) := by fun_prop
+      encBits (encList (encProd encBits encUnary)) := by fun_prop
   have hhash : ComputableInPolyTime
       (fun pair : (List Bool × Bool) × List ℕ =>
         if pair.1.2 then pair.2.length else pair.2.headD 0)
-      (encPair (encPair encBits encBool) (encList encUnary)) encUnary := by fun_prop
+      (encProd (encProd encBits encBool) (encList encUnary)) encUnary := by fun_prop
   ppt
 
 -- A missing validation certificate cannot be hidden by the learner's certificate.
 example (test : List Bool → List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair encBits encBits) encBool (fun pair => test pair.1 pair.2)) :
+    (htest : IsPPTOn (encProd encBits encBits) encBool (fun pair => test pair.1 pair.2)) :
     IsPPTOn encBits encBits (fun word => learn (pure word) (test word) 1 1) := by
   fail_if_success (clear htest; ppt)
   ppt
@@ -153,6 +153,6 @@ example {Observation Label Seed : Type} (source : ProbComp (Observation × Label
 example : ComputableInPolyTime
     (fun word => (ExtractionSchedule.count word.length (word.length + 1) 2,
       ExtractionSchedule.slack word.length (word.length + 1) 2))
-    (encList encBool) (encPair encUnary encUnary) := by fun_prop
+    (encList encBool) (encProd encUnary encUnary) := by fun_prop
 
 end CslibFrontierTests.PseudoentropyLearning

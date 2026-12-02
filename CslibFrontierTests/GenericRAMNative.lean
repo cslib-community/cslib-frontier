@@ -48,9 +48,9 @@ example (c : ℕ) (op : model.operations.Op) (t : model.tests.Op) :
 -- machine existence, not a RAM implementation axiom.
 example :
     Nonempty (NativeCertificate (fun p => model.address p.1 p.2)
-      (encPair encNat encNat) (encOption encNat)) ∧
+      (encProd encNat encNat) (encOption encNat)) ∧
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
-      ∀ p, tm.Computes (encPair encNat encNat p) (encOption encNat (model.address p.1 p.2)) :=
+      ∀ p, tm.Computes (encProd encNat encNat p) (encOption encNat (model.address p.1 p.2)) :=
   ⟨NativeCertificate.nonempty_iff_isComputable.mpr nativePrimitives.address.isComputable,
    isComputable_iff.mp nativePrimitives.address.isComputable⟩
 
@@ -66,7 +66,7 @@ example (p : ℕ × ℕ) :
       nativePrimitives.address.time p + present.time (model.address p.1 p.2) ∧
     addressAccepted.IsPolynomial ∧
     IsComputable (fun p => (model.address p.1 p.2).isSome)
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
   ⟨rfl,
    present.comp_isPolynomial nativePrimitives.address
      (NativeCertificate.ofPolyTime_isPolynomial
@@ -79,7 +79,7 @@ example (p : ℕ × ℕ) :
 example (op : Cslib.WordRAM.StandardOp) (opAdd : Cslib.WordRAM.Basis.additive.Op)
     (opArith : Cslib.WordRAM.Basis.arithmetic.Op) :
     ComputableInPolyTime (model.checkedOp ())
-      (encPair encNat (encPi encNat)) (encOption encNat) ∧
+      (encProd encNat (encPi encNat)) (encOption encNat) ∧
     ComputableInPolyTime
       (fun k => (model.checkedConstant 7 k).getD 0) encNat encNat ∧
     ComputableInPolyTime
@@ -105,11 +105,11 @@ example (B : Cslib.WordRAM.Basis) (c : ℕ) (t : Option Bool) (op : Cslib.WordRA
     ComputableInPolyTime (fun p => B.genericModel.evalTest p.1 t p.2)
       Cslib.WordRAM.encWidthOperands (encOption encBool) ∧
     ComputableInPolyTime (fun p => B.genericModel.address p.1 p.2)
-      (encPair encUnary encNat) (encOption encNat) ∧
+      (encProd encUnary encNat) (encOption encNat) ∧
     ComputableInPolyTime (fun p => B.genericModel.validMove p.1 p.2)
-      (encPair encUnary encNat) encBool ∧
+      (encProd encUnary encNat) encBool ∧
     ComputableInPolyTime (fun p => B.genericModel.validPC p.1 p.2)
-      (encPair encUnary encNat) encBool ∧
+      (encProd encUnary encNat) encBool ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.standard.genericModel.checkedOp op)
       Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
@@ -126,18 +126,18 @@ example (B : Cslib.WordRAM.Basis) (t : Option Bool) :
 
 -- Binary bitwise, right-shift, bit-length, and unary-capped minimum plain certificates.
 example :
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ||| p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^^^ p.2) (encPair encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 >>> p.2) (encPair encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ||| p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^^^ p.2) (encProd encNat encNat) encNat ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => p.1 >>> p.2) (encProd encNat encNat) encNat ∧
     ComputableInPolyTime Nat.size encNat encUnary ∧
     ComputableInPolyTime Nat.size encNat encUnary ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encPair encUnary encNat) encUnary ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encPair encUnary encNat) encUnary ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encProd encUnary encNat) encUnary ∧
+    ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2) (encProd encUnary encNat) encUnary ∧
     ComputableInPolyTime
       (fun p : List ℕ × ℕ => (p.1.foldl (fun acc _ => acc) p.2) &&& p.2)
-      (encPair (encList encNat) encNat) encNat :=
+      (encProd (encList encNat) encNat) encNat :=
   ⟨by polytime, by fun_prop, by polytime, by polytime, by polytime,
    by polytime, by fun_prop, by polytime, by fun_prop, by polytime⟩
 

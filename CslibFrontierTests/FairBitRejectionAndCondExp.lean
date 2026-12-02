@@ -122,7 +122,7 @@ theorem subset_and_ppt_rejection_checks :
     have hS : S.Nonempty := ⟨1, by decide⟩
     (subsetDyadicSpec 6 id S).toDDGTree.Generates (PMF.uniformOfFinset S hS) ∧
       (subsetDyadicSpec 6 id S).toDDGTree.expectedFlips = 8 ∧
-      IsPPTOn (encPair encUnary encUnary) (encOption encBits)
+      IsPPTOn (encProd encUnary encUnary) (encOption encBits)
         (fun p : ℕ × ℕ => ProbComp.sampleBlockTrials
           ⟨p.1, fun bits => some (bits.take 2)⟩ p.2) := by
   intro S hS
@@ -142,7 +142,7 @@ theorem subset_and_ppt_rejection_checks :
       (ComputableInPolyTime.snd encUnary encUnary)
       (ComputableInPolyTime.fst encUnary encUnary) ?_
     have hbits : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => q.2.take 2)
-        (encPair (encPair encUnary encUnary) encBits) encBits := by
+        (encProd (encProd encUnary encUnary) encBits) encBits := by
       fun_prop
     exact (ComputableInPolyTime.optionSome encBits).comp hbits
 
@@ -238,13 +238,13 @@ def ternaryChoiceGreedy : PolyTimeChoiceGreedyInput ℕ ℕ ℕ (ℕ × ℕ) ℕ
 
 theorem ternaryChoiceGreedy_polyTime_and_run :
     ternaryChoiceGreedy.run 0 = (0, 0) ∧
-      (ComputableInPolyTime ternaryChoiceGreedy.run encNat (encPair encNat encNat) ∧
+      (ComputableInPolyTime ternaryChoiceGreedy.run encNat (encProd encNat encNat) ∧
         ∀ x, ternaryChoiceGreedy.estimate x (ternaryChoiceGreedy.run x) ≤
           ternaryChoiceGreedy.estimate x (ternaryChoiceGreedy.init x)) := by
   refine ⟨by decide, ?_⟩
   obtain ⟨hpt, hmin⟩ := ternaryChoiceGreedy.run_polyTime_spec
     (encI := encNat) (encR := encNat) (encLR := encList encNat)
-    (encA := encNat) (encLA := encList encNat) (encS := encPair encNat encNat)
+    (encA := encNat) (encLA := encList encNat) (encS := encProd encNat encNat)
     (const [0, 1]) (const [2, 1, 0]) (const (2, 2))
     (by unfold PolyTimeChoiceGreedyInput.encChoiceInput ternaryChoiceGreedy; fun_prop)
     (by unfold ternaryChoiceGreedy; fun_prop)
@@ -260,7 +260,7 @@ theorem ternaryChoiceGreedy_polyTime_and_run :
             · decide
             · cases hnil
       dsimp only [ternaryChoiceGreedy]
-      split_ifs <;> simp only [length_encPair] <;> omega)
+      split_ifs <;> simp only [length_encProd] <;> omega)
     (fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ => ⟨0, by simp [ternaryChoiceGreedy], by
       dsimp only [ternaryChoiceGreedy]; split_ifs <;> omega⟩)

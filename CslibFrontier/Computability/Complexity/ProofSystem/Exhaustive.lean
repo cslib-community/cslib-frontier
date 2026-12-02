@@ -69,7 +69,7 @@ private def exhaustiveAccepts (D : Decoder enc) (p : Polynomial ℕ) (V : α × 
       fun w => !V (verifierInstance D π, w)
 
 private theorem computableInPolyTime_exhaustiveAccepts (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ComputableInPolyTime (exhaustiveAccepts D p V) encBits encBool := by
   have hi : ComputableInPolyTime (verifierInstance D) encBits enc :=
     D.computableInPolyTime.comp undelimit
@@ -85,7 +85,7 @@ private theorem computableInPolyTime_exhaustiveAccepts (D : Decoder enc)
       exact (min_le_right _ _).trans (Nat.le_succ _)
   have htest : ComputableInPolyTime
       (fun q : List Bool × List Bool => !V (verifierInstance D q.1, q.2))
-      (encPair encBits encBits) encBool :=
+      (encProd encBits encBits) encBool :=
     bool_not.comp (hV.comp ((hi.comp (fst _ _)).prod (snd _ _)))
   exact bool_and' (ComputableInPolyTime.unary_le' hlen hlog)
     (allWithInput henum htest)
@@ -122,7 +122,7 @@ member `a₀`. A word `π` proves the instance its first frame decodes to when t
 length `m`; otherwise it proves `a₀`. A member `a` of `L` is proved by its framed encoding
 followed by `2 ^ m` padding bits (`exhaustive_delimit_append_replicate`), so proofs may be
 exponentially long. -/
-def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hVL : IsVerifier enc p V Lᶜ) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
   toFun π := if exhaustiveAccepts D p V π then verifierInstance D π else a₀
   computable := (computableInPolyTime_exhaustiveAccepts D hV).ite'
@@ -141,7 +141,7 @@ def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
 /-- A member `a` of `L` is proved by its framed encoding followed by `2 ^ m` padding bits, for the
 certificate length `m = p (|enc a|)` of the verifier. -/
 theorem exhaustive_delimit_append_replicate (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
     {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} (ha : a ∈ L) :
     exhaustive D hV hVL ha₀
       (delimit (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = a := by
@@ -151,7 +151,7 @@ theorem exhaustive_delimit_append_replicate (D : Decoder enc)
 
 /-- A word whose first frame decodes to an instance outside `L` proves the default member. -/
 theorem exhaustive_eq_of_notMem (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
     {a₀ : α} (ha₀ : a₀ ∈ L) {π : List Bool} (h : verifierInstance D π ∉ L) :
     exhaustive D hV hVL ha₀ π = a₀ :=
   ite_eq_right fun hacc => h (mem_of_exhaustiveAccepts D hVL hacc)

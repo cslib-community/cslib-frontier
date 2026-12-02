@@ -159,31 +159,31 @@ theorem ofbWordDecrypt_ofbWordEncrypt {family : List Bool → List Bool → List
 has at most `n` bits, so each step grows the encoded state by at most `3 n` bits. -/
 theorem computableInPolyTime_ofbWordKeystream {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {n blocks : α → ℕ} {k iv : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hk : ComputableInPolyTime k input encBits)
     (hiv : ComputableInPolyTime iv input encBits)
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     ComputableInPolyTime (fun a => ofbWordKeystream family (n a) (k a) (iv a) (blocks a))
       input encBits := by
-  let EStep := encPair input (encPair encBits encBits)
+  let EStep := encProd input (encProd encBits encBits)
   have hy := ComputableInPolyTime.bitsTakeWithInput
-    (hpoly.comp ((hk.comp (ComputableInPolyTime.fst input (encPair encBits encBits))).prod
+    (hpoly.comp ((hk.comp (ComputableInPolyTime.fst input (encProd encBits encBits))).prod
       ((ComputableInPolyTime.fst encBits encBits).comp
-        (ComputableInPolyTime.snd input (encPair encBits encBits)))))
-    (hn.comp (ComputableInPolyTime.fst input (encPair encBits encBits)))
+        (ComputableInPolyTime.snd input (encProd encBits encBits)))))
+    (hn.comp (ComputableInPolyTime.fst input (encProd encBits encBits)))
   have hstep := hy.prod (ComputableInPolyTime.bitsAppend
     ((ComputableInPolyTime.snd encBits encBits).comp
-      (ComputableInPolyTime.snd input (encPair encBits encBits))) hy)
+      (ComputableInPolyTime.snd input (encProd encBits encBits))) hy)
   have hloop := ComputableInPolyTime.iterateWithInput_of_bounded_growth
-    (encState := encPair encBits encBits) (count := blocks)
+    (encState := encProd encBits encBits) (count := blocks)
     (init := fun a => (iv a, ([] : List Bool)))
     (step := fun a state => ofbWordStep family (n a) (k a) state)
     hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep
     (growth := fun a => n a * 3)
     ⟨by growth_poly, fun a state => by
       have htake := List.length_take_le (n a) (family (k a) state.1)
-      simp only [ofbWordStep, length_encPair, encBits_apply, List.length_append]
+      simp only [ofbWordStep, length_encProd, encBits_apply, List.length_append]
       omega⟩
   exact (ComputableInPolyTime.snd _ _).comp hloop
 
@@ -191,18 +191,18 @@ theorem computableInPolyTime_ofbWordKeystream {family : List Bool → List Bool 
 private theorem computableInPolyTime_ofbWordKeystream_tuple
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun ((n, k, iv, blocks) : ℕ × List Bool × List Bool × ℕ) =>
         ofbWordKeystream family n k iv blocks)
-      (encPair encUnary (encPair encBits (encPair encBits encUnary))) encBits :=
+      (encProd encUnary (encProd encBits (encProd encBits encUnary))) encBits :=
   computableInPolyTime_ofbWordKeystream hpoly (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop)
 
 /-- OFB encryption is uniformly strict PPT in `(n, k, msg)`. -/
 theorem isPPTOn_ofbWordEncrypt {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ((n, k, msg) : ℕ × List Bool × List Bool) => ofbWordEncrypt family n k msg) :=
   isPPTOn_ivStreamEncrypt (computableInPolyTime_ofbWordKeystream_tuple hpoly)
@@ -210,7 +210,7 @@ theorem isPPTOn_ofbWordEncrypt {family : List Bool → List Bool → List Bool}
 /-- OFB decryption is computable in polynomial time on `(n, k, ct)`. -/
 theorem computableInPolyTime_ofbWordDecrypt {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => ofbWordDecrypt family n k ct)
       (encKeyedInput encBits) (encOption encBits) :=
@@ -299,24 +299,24 @@ private theorem isOraclePPTOn_ofbKeystreamQueries {α : Type} {input : α ↪ Li
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     IsOraclePPTOn (Operation := Unit) input encBits
       (fun a => ofbKeystreamQueries (n a) (iv a) (blocks a)) := by
-  let EStep := encPair input (encPair encBits encBits)
+  let EStep := encProd input (encProd encBits encBits)
   have hquery : IsOraclePPTOn (Operation := Unit) EStep encBits
       (fun pair : α × (List Bool × List Bool) => List.take (n pair.1) <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), pair.2.1)) :=
     IsOraclePPTOn.query_take () (by
       dsimp only [EStep]
       fun_prop) (hn.comp (ComputableInPolyTime.fst _ _))
-  have hcallbackInput := ComputableInPolyTime.id' (encIn := encPair EStep encBits)
+  have hcallbackInput := ComputableInPolyTime.id' (encIn := encProd EStep encBits)
   have houtput :=
     ComputableInPolyTime.bitsAppend hcallbackInput.fst'.snd'.snd' hcallbackInput.snd'
-  have hstep : IsOraclePPTOn EStep (encPair encBits encBits)
+  have hstep : IsOraclePPTOn EStep (encProd encBits encBits)
       (fun pair : α × (List Bool × List Bool) => ofbKeystreamStep (n pair.1) pair.2) :=
     hquery.map_with (f := fun pair y => (y, pair.2.2 ++ y))
       (hcallbackInput.snd'.prod houtput)
   have hnBound : PolyBounded (fun a => (input a).length) n := by
     simpa only [encUnary_apply, List.length_replicate] using hn.polyBounded_length
   have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
-    (stateEncoding := encPair encBits encBits)
+    (stateEncoding := encProd encBits encBits)
     (initial := fun a => (iv a, ([] : List Bool))) (count := blocks)
     (step := fun a state => ofbKeystreamStep (n a) state)
     hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep (growth := fun a => n a * 3)
@@ -325,7 +325,7 @@ private theorem isOraclePPTOn_ofbKeystreamQueries {α : Type} {input : α ↪ Li
       obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
       have htake := List.length_take_le (n a) reply
-      simp only [length_encPair, encBits_apply, List.length_append]
+      simp only [length_encProd, encBits_apply, List.length_append]
       omega)
   exact hloop.map (ComputableInPolyTime.snd _ _)
 

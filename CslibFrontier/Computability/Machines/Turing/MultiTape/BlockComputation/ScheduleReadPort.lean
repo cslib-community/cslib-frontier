@@ -43,10 +43,10 @@ theorem val_port_eq_portOfNum (k c σ i δ j : ℕ) :
 theorem port_inSpace (k c : ℕ) :
     ComputableInSpace (port k c) encWindowArgs (encFinite (Fin 3))
       (fun a => (encWindowArgs a).length) := by
-  have hs := fst encNat (encPair encNat (encPair encNat encNat))
-  have ht := snd encNat (encPair encNat (encPair encNat encNat))
-  have hdj := budget_comp_linear (snd encNat (encPair encNat encNat)) ht
-  have hsi := budget_prod hs (budget_comp_linear (fst encNat (encPair encNat encNat)) ht)
+  have hs := fst encNat (encProd encNat (encProd encNat encNat))
+  have ht := snd encNat (encProd encNat (encProd encNat encNat))
+  have hdj := budget_comp_linear (snd encNat (encProd encNat encNat)) ht
+  have hsi := budget_prod hs (budget_comp_linear (fst encNat (encProd encNat encNat)) ht)
   have hsj := budget_prod hs (budget_comp_linear (snd encNat encNat) hdj)
   exact (budget_finite (encC := encFinite (Fin 3)) id (budget_finMod (by decide : 0 < 3)
     (budget_natSub (budget_natAdd (budget_natAdd (budget_comp_linear (read_inSpace k c 2) hsi)
@@ -64,8 +64,8 @@ argument storage. A missing predecessor remains absent. -/
 theorem providerPort_inSpace (k c : ℕ) :
     ComputableInSpace (providerPort k c) encSearchArgs (encOption (encFinite (Fin 3)))
       (fun a => (encSearchArgs a).length) := by
-  have hs := fst encNat (encPair encNat encNat)
-  have ht := snd encNat (encPair encNat encNat)
+  have hs := fst encNat (encProd encNat encNat)
+  have ht := snd encNat (encProd encNat encNat)
   have hi := ht.fst'
   have hd := ht.snd'
   have hsearch := search_inSpace k c

@@ -46,7 +46,7 @@ example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
 -- all but the last framed.
 example (F : PrimeOrderGroupFamily) (y : GuessInput F.ddhOTProbFamily {1}) :
     encGuessInput F.ddhOTEncoding y =
-      encPair encUnary (encPair F.encDesc (encPair encBits (encPair encBits encBits)))
+      encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))
         (y.secParam, y.desc, y.state,
           F.ddhOTEncoding.view.encCoalition y.secParam y.desc {1} y.views,
           F.ddhOTEncoding.output.encAll y.secParam y.desc y.outputs) :=

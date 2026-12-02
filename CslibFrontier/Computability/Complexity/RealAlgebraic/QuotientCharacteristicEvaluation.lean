@@ -60,24 +60,24 @@ theorem quotientCharacteristicValue_mem {α : Type} {enc : α ↪ List Bool} {a 
     (hell : ComputableInPolyTime ell enc encNat)
     (hB : ComputableInPolyTime B enc encNat)
     (hm : ComputableInPolyTime m enc encNat)
-    (hv : v ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hJ : J ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hr : r ∈ CountingFunction a (encPair enc (encPair encNat (encList encNat))) encNat) :
+    (hv : v ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hJ : J ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hr : r ∈ CountingFunction a (encProd enc (encProd encNat (encList encNat))) encNat) :
     (fun w => quotientCharacteristicValue (p w) (n w) (ell w) (B w) (m w)
       (fun z => v (w, z)) (fun z => J (w, z)) (fun i z => r (w, i, z))) ∈
         CountingFunction (a + 8) enc encNat := by
   have hv' : (fun q : (α × ℕ) × List ℕ => v (q.1.1, q.2)) ∈
-      CountingFunction a (encPair (encPair enc encNat) (encList encNat)) encNat :=
+      CountingFunction a (encProd (encProd enc encNat) (encList encNat)) encNat :=
     CountingFunction.preprocess hv (by fun_prop)
   have hJ' : (fun q : (α × ℕ) × List ℕ => J (q.1.1, q.2)) ∈
-      CountingFunction a (encPair (encPair enc encNat) (encList encNat)) encNat :=
+      CountingFunction a (encProd (encProd enc encNat) (encList encNat)) encNat :=
     CountingFunction.preprocess hJ (by fun_prop)
   have hr' : (fun q : (α × ℕ) × (ℕ × List ℕ) => r (q.1.1, q.2)) ∈
-      CountingFunction a (encPair (encPair enc encNat) (encPair encNat (encList encNat))) encNat :=
+      CountingFunction a (encProd (encProd enc encNat) (encProd encNat (encList encNat))) encNat :=
     CountingFunction.preprocess hr (by fun_prop)
   have ht : (fun q : α × ℕ => quotientTraceValue (p q.1) (n q.1) (ell q.1) (B q.1) q.2
       (fun z => v (q.1, z)) (fun z => J (q.1, z)) (fun i z => r (q.1, i, z))) ∈
-        CountingFunction (a + 5) (encPair enc encNat) encNat := by
+        CountingFunction (a + 5) (encProd enc encNat) encNat := by
     simpa only [Function.comp_apply] using
       quotientTraceValue_mem (Decoder.pair E Decoder.nat)
         (hp.comp (.fst enc encNat)) (hn.comp (.fst enc encNat))
@@ -165,9 +165,9 @@ theorem quotientDeterminantValue_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (hn : ComputableInPolyTime n enc encUnary)
     (hell : ComputableInPolyTime ell enc encNat)
     (hB : ComputableInPolyTime B enc encNat)
-    (hv : v ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hJ : J ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hr : r ∈ CountingFunction a (encPair enc (encPair encNat (encList encNat))) encNat) :
+    (hv : v ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hJ : J ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hr : r ∈ CountingFunction a (encProd enc (encProd encNat (encList encNat))) encNat) :
     (fun w => quotientDeterminantValue (p w) (n w) (ell w) (B w)
       (fun z => v (w, z)) (fun z => J (w, z)) (fun i z => r (w, i, z))) ∈
         CountingFunction (a + 8) enc encNat := by

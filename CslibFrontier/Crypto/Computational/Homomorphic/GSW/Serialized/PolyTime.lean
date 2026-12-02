@@ -61,7 +61,7 @@ theorem computableInPolyTime_encryptEntry
   have hterm : ComputableInPolyTime
       (fun p : α × ℕ => if (((coins p.1).getD (i p.1) []).getD (k p.1) []).getD p.2 false
         then Matrix.binaryEntry (n p.1 + 1) (w p.1) (publicWord p.1) p.2 (j p.1) else 0)
-      (encPair input encUnary) encNat := by
+      (encProd input encUnary) encNat := by
     apply ((bitsGetD false).comp
       ((hcoinsRow.comp (fst input encUnary)).prod (snd input encUnary))).ite'
     · exact matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop)

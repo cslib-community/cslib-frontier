@@ -127,10 +127,10 @@ its length, prepares the original caller parameters and pays for supplying the f
 theorem wordTest_isPPT {K : ℕ → List Bool → ProbOracleComp SamplePort Bool}
     (hK : PackedPPT K) {sampler : ℕ → ProbComp (List Bool)}
     (hs : IsPPTOn encUnary encBits sampler) :
-    IsPPTOn (encPair encUnary encBits) encBool
+    IsPPTOn (encProd encUnary encBits) encBool
       (fun input : ℕ × List Bool => wordTest K sampler input.1 input.2) := by
-  let inputEnc := encPair encUnary encBits
-  let tripleEnc := encPair inputEnc encBits
+  let inputEnc := encProd encUnary encBits
+  let tripleEnc := encProd inputEnc encBits
   let prepare := fun a : (ℕ × List Bool) × List Bool =>
     (⟨a.1.1, a.1.2.length, a.2⟩ : EnvParam)
   have hword : ComputableInPolyTime (fun a : (ℕ × List Bool) × List Bool => a.1.2)
@@ -148,7 +148,7 @@ theorem wordTest_isPPT {K : ℕ → List Bool → ProbOracleComp SamplePort Bool
   let O := fun (a : (ℕ × List Bool) × List Bool) (_ : sampleWire.Channel × List Bool) =>
     StateT.lift (σ := Unit) (pure a.1.2 : ProbComp (List Bool))
   let HEnc := encHandlerCall tripleEnc (encFinite sampleWire.Channel) encUnit
-  have ho : IsPPTOn HEnc (encPair encBits encUnit)
+  have ho : IsPPTOn HEnc (encProd encBits encUnit)
       (fun p : ((ℕ × List Bool) × List Bool) × (sampleWire.Channel × List Bool) × Unit =>
         O p.1 p.2.1 p.2.2) := by
     have proj : ComputableInPolyTime
@@ -197,7 +197,7 @@ theorem challenge_advantage (G : GeneratorFamily)
 /-- The ordinary service reply consists of an option tag and a framed pair of words. -/
 @[expose] def serviceParty : WordPort (Fin 1 × List Bool) (Option (List Bool × List Bool)) :=
   WordPort.party
-    ⟨encBits, Decoder.bits, encPair encBits encBits, Decoder.pair Decoder.bits Decoder.bits⟩
+    ⟨encBits, Decoder.bits, encProd encBits encBits, Decoder.pair Decoder.bits Decoder.bits⟩
 
 variable {Q R : Type}
 

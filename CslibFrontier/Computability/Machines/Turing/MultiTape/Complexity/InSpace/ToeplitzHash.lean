@@ -213,8 +213,8 @@ private def bitStep (r : BitReg) (q : BitQuery) : Option BitReg :=
 
 private theorem bitStep_inSpace :
     ComputableInSpace (fun p : BitReg × BitQuery => bitStep p.1 p.2)
-      (encPair encBitReg encBitQuery) (encOption encBitReg)
-      fun p => (encPair encBitReg encBitQuery p).length := by
+      (encProd encBitReg encBitQuery) (encOption encBitReg)
+      fun p => (encProd encBitReg encBitQuery p).length := by
   have hr := ComputableInSpace.fst encBitReg encBitQuery
   have hq := ComputableInSpace.snd encBitReg encBitQuery
   have hj := encBitReg_j_budget hr
@@ -263,7 +263,7 @@ private theorem partialBit_inSpace :
   · have := Turing.MultiTapeTM.length_encNat_mono hj
     have := encToeplitzHashArgs_n_length_le q.args
     have := encBitQuery_args_length_le q
-    simp only [length_encPair, encBitReg_apply, encBitRegFields, encBool_apply,
+    simp only [length_encProd, encBitReg_apply, encBitRegFields, encBool_apply,
       List.length_singleton]
     omega
 
@@ -282,8 +282,8 @@ private def hashStep (r : HashReg) (a : ToeplitzHashArgs) : Option HashReg :=
 
 private theorem hashStep_inSpace :
     ComputableInSpace (fun p : HashReg × ToeplitzHashArgs => hashStep p.1 p.2)
-      (encPair encHashReg encToeplitzHashArgs) (encOption encHashReg)
-      fun p => (encPair encHashReg encToeplitzHashArgs p).length := by
+      (encProd encHashReg encToeplitzHashArgs) (encOption encHashReg)
+      fun p => (encProd encHashReg encToeplitzHashArgs p).length := by
   have hr := ComputableInSpace.fst encHashReg encToeplitzHashArgs
   have ha := ComputableInSpace.snd encHashReg encToeplitzHashArgs
   have hi := encHashReg_i_budget hr
@@ -343,7 +343,7 @@ theorem computableInSpace_toeplitzHashNat :
           (Turing.MultiTapeTM.length_encNat_eq_size q.z).symm)
     have := encToeplitzHashArgs_n_length_le q
     have := encToeplitzHashArgs_z_length_le q
-    simp only [length_encPair, encHashReg_apply, encHashRegFields]
+    simp only [length_encProd, encHashReg_apply, encHashRegFields]
     omega
 
 end Cslib.Probability

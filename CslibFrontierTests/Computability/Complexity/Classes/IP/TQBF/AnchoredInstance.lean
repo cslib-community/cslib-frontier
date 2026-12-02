@@ -29,8 +29,8 @@ open Cslib.Complexity Cslib.Complexity.QBFProtocol Cslib.Logic.PL Turing.MultiTa
 
 /-- The record encoding of the raw fields is the pair encoding of the five fields in order. -/
 example (r : RawInstance) :
-    encRaw r = encPair encQBF (encPair encBits (encPair encUnary
-      (encPair (encList encBits) encBits))) (r.formula, r.start, r.len, r.point, r.bit) := by
+    encRaw r = encProd encQBF (encProd encBits (encProd encUnary
+      (encProd (encList encBits) encBits))) (r.formula, r.start, r.len, r.point, r.bit) := by
   rw [encRaw_apply]
 
 /-- The closed formula `¬⊤`. -/

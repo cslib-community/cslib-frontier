@@ -37,7 +37,7 @@ example {α β γ : Type} {input : α ↪ List Bool} {middle : β ↪ List Bool}
 -- GGM's existing evaluator proof works after any certified seed/path sampler.
 example {α : Type} {input : α ↪ List Bool}
     {sample : α → ProbComp (List Bool × List Bool)} {generator : List Bool → List Bool}
-    (hsample : IsPPTOn input (encPair encBits encBits) sample)
+    (hsample : IsPPTOn input (encProd encBits encBits) sample)
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
     IsPPTOn input encBits (fun a => do
       let pair ← sample a

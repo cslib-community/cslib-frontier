@@ -216,7 +216,7 @@ variable {H : List Bool → List Bool → List Bool} {γ : Type} {encIn : γ ↪
 @[program_certificate]
 theorem computableInPolyTime_merkleVerifiedOpenings
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     {k root : γ → List Bool} {d len : γ → ℕ} {openings : γ → List MerkleIndexedOpening}
     (hk : ComputableInPolyTime k encIn encBits)
@@ -235,9 +235,9 @@ theorem computableInPolyTime_merkleVerifiedOpenings
       ((computableInPolyTime_merkleVerify hH hlen).comp (by fun_prop : ComputableInPolyTime
         (fun p : γ × MerkleIndexedOpening =>
           ((k p.1, d p.1), (root p.1, p.2.position), (p.2.opening.leaf, p.2.opening.path)))
-        (encPair encIn encMerkleIndexedOpening)
-        (encPair (encPair encBits encUnary)
-          (encPair (encPair encBits encUnary) (encPair encBits (encList encBits)))))))
+        (encProd encIn encMerkleIndexedOpening)
+        (encProd (encProd encBits encUnary)
+          (encProd (encProd encBits encUnary) (encProd encBits (encList encBits)))))))
 
 /-- Reconstructing `merkleExtractVector` from indexed openings takes polynomial time. -/
 @[program_certificate]
@@ -263,7 +263,7 @@ theorem computableInPolyTime_merkleOpeningConflict
     {openings : γ → List MerkleIndexedOpening}
     (hopenings : ComputableInPolyTime openings encIn (encList encMerkleIndexedOpening)) :
     ComputableInPolyTime (fun a => merkleOpeningConflict (openings a)) encIn
-      (encOption (encPair encMerkleIndexedOpening encMerkleIndexedOpening)) := by
+      (encOption (encProd encMerkleIndexedOpening encMerkleIndexedOpening)) := by
   unfold merkleOpeningConflict
   exact ComputableInPolyTime.findWithInput
     (ComputableInPolyTime.flatMapWithInput hopenings

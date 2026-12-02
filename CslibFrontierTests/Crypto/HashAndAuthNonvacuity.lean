@@ -62,9 +62,9 @@ private def zeroHash (k _ : List Bool) : List Bool :=
 
 theorem polyTime_zeroHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => zeroHash p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   have hk : ComputableInPolyTime (fun p : List Bool × List Bool => p.1)
-      (encPair encBits encBits) encBits := by fun_prop
+      (encProd encBits encBits) encBits := by fun_prop
   exact (ComputableInPolyTime.bitsReplicate false).comp hk.length_bits_comp
 
 theorem length_eq_zeroHash (k msg : List Bool) :
@@ -76,7 +76,7 @@ accepted at every security parameter. -/
 theorem not_collisionResistantOn_zero {valid : ℕ → List Bool → Bool}
     (hv₀ : ∀ n, valid n [false] = true) (hv₁ : ∀ n, valid n [true] = true) :
     ¬ CollisionResistantOn zeroHash valid := by
-  have finderPPT : IsPPT (encPair encBits encBits)
+  have finderPPT : IsPPT (encProd encBits encBits)
       (fun _ _ => (pure ([false], [true]) : ProbComp (List Bool × List Bool))) :=
     (ComputableInPolyTime.const ([false], [true])).isPPTOn.isPPT
   refine not_collisionResistantOn_of_le_succProbability one_ne_zero
@@ -99,12 +99,12 @@ theorem not_compressionFamily_zero : ¬ CompressionFamily zeroHash := by
   intro hComp
   let finder : CollisionFinder := fun n _ =>
     pure (List.replicate (2 * n) false, List.replicate (2 * n) true)
-  have finderPPT : IsPPT (encPair encBits encBits) finder := by
+  have finderPPT : IsPPT (encProd encBits encBits) finder := by
     have hn : ComputableInPolyTime (fun p : ℕ × List Bool => 2 * p.1)
-        (encPair encUnary encBits) encUnary := by polytime
+        (encProd encUnary encBits) encUnary := by polytime
     have hpair : ComputableInPolyTime
         (fun p : ℕ × List Bool => (List.replicate (2 * p.1) false, List.replicate (2 * p.1) true))
-        (encPair encUnary encBits) (encPair encBits encBits) :=
+        (encProd encUnary encBits) (encProd encBits encBits) :=
       ((ComputableInPolyTime.bitsReplicate false).comp hn).prod
         ((ComputableInPolyTime.bitsReplicate true).comp hn)
     exact hpair.isPPTOn.isPPT
@@ -169,7 +169,7 @@ private noncomputable def trivialNonceMAC : NonceMACScheme where
   verify_polyTime := by
     have htag : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool × List Bool => p.2.2.2)
-        (encPair encBits encBitsTriple) encBits := by fun_prop
+        (encProd encBits encBitsTriple) encBits := by fun_prop
     exact (ComputableInPolyTime.decide_eq' htag (ComputableInPolyTime.const [false])).of_enc_eq
       fun _ => rfl
   verify_sign _ _ _ _ _ _ _ tag htag := by
@@ -224,7 +224,7 @@ private noncomputable def trivialIndexedSig : IndexedSignatureScheme where
   verify_polyTime := by
     have hsig : ComputableInPolyTime
         (fun p : List Bool × ℕ × List Bool × List Bool => p.2.2.2)
-        (encPair encBits encIndexedSignedMessage) encBits := by fun_prop
+        (encProd encBits encIndexedSignedMessage) encBits := by fun_prop
     exact (ComputableInPolyTime.decide_eq' hsig (ComputableInPolyTime.const [false])).of_enc_eq
       fun _ => rfl
   verify_sign _ _ _ _ _ _ sig hsig := by
@@ -234,11 +234,11 @@ private noncomputable def trivialIndexedSig : IndexedSignatureScheme where
 example : trivialIndexedSig.verify [] 0 [false] [true] = false := rfl
 
 private def constIndexedForger : Forger :=
-  fun _ _ => ProbOracleComp.sample (pure ([], encPair encUnary encBits (0, [false])))
+  fun _ _ => ProbOracleComp.sample (pure ([], encProd encUnary encBits (0, [false])))
 
 private theorem constIndexedForger_isOraclePPT :
-    IsOraclePPT (encPair encBits encBits) constIndexedForger :=
-  (ComputableInPolyTime.const ([], encPair encUnary encBits (0, [false]))).isPPTOn
+    IsOraclePPT (encProd encBits encBits) constIndexedForger :=
+  (ComputableInPolyTime.const ([], encProd encUnary encBits (0, [false]))).isPPTOn
     |>.isOraclePPTOn.isOraclePPT
 
 /-- `trivialIndexedSig` fails `IndexedSignatureScheme.CounterEUFCMA`. -/
@@ -281,7 +281,7 @@ private def constROMForger (_ : ℕ) (_ : List Bool) : WordOracleComp Bool (List
   return ([], [false])
 
 private theorem constROMForger_isOraclePPT :
-    IsOraclePPT (encPair encBits encBits) constROMForger :=
+    IsOraclePPT (encProd encBits encBits) constROMForger :=
   (ComputableInPolyTime.const ([], [false])).isPPTOn.isOraclePPTOn.isOraclePPT
 
 /-- `trivialROMScheme` fails `ROMSignature.EUFCMA`. -/

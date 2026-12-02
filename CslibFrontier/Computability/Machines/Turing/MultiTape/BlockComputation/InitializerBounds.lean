@@ -46,7 +46,7 @@ theorem prefixState_encoding_le (k : ℕ) (metadata : Metadata) (j : ℕ)
   have hpower := Nat.size_pow_le alphabet (min j ((k * 3 + 1) * r))
   have hmul := Nat.mul_le_mul_right alphabet.size
     ((Nat.min_le_left j ((k * 3 + 1) * r)).trans hj)
-  simp only [prefixState, encState, length_encPair, space, bankCells,
+  simp only [prefixState, encState, length_encProd, space, bankCells,
     length_encNat_eq_size]
   simp only [length_encNat_eq_size] at hcursor hbank
   nlinarith

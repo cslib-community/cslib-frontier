@@ -100,7 +100,8 @@ no witness and is reported `inconclusive`.
 
 * `Cslib.LinearAlgebra.resolvent`, `Cslib.LinearAlgebra.resolventCheck`: the Faddeev–LeVerrier
   data and its check.
-* `Cslib.LinearAlgebra.RatLTI.numCoeffs`, `RatLTI.gainNum`, `RatLTI.gainDen`.
+* `Cslib.LinearAlgebra.mulConjParts`, `Cslib.LinearAlgebra.sqAbsImag`,
+  `Cslib.LinearAlgebra.RatLTI.numCoeffs`, `RatLTI.gainNum`, `RatLTI.gainDen`.
 * `Cslib.LinearAlgebra.FreqBand`, `RatLTI.gainLe`, `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`,
   `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`, `RatLTI.dcCheck`.
 * `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.Holds`, `RatLTI.sqGainAt`, `RatLTI.pointOk`,
@@ -375,10 +376,18 @@ that `f (i ω) = E' (ω²) + i ω O' (ω²)` (`Cslib.LinearAlgebra.aeval_evenOdd
     let eo := evenOdd l
     (CoeffList.sub [a] (CoeffList.shift 1 eo.2), eo.1)
 
+/-- The coefficient lists, in `u = ω²`, of the real polynomials `R` and `I` with
+`f (i ω) * conj (g (i ω)) = R (ω²) + i ω I (ω²)` for real polynomials `f` and `g`
+(`Cslib.LinearAlgebra.aeval_mul_conj`): with `f (i ω) = a + i ω b` and `g (i ω) = c + i ω d`,
+`R = a c + u b d` and `I = b c - a d`. -/
+@[expose] def mulConjParts (f g : List ℚ) : List ℚ × List ℚ :=
+  let a := evenOdd f
+  let b := evenOdd g
+  (CoeffList.add (CoeffList.mul a.1 b.1) (CoeffList.shift 1 (CoeffList.mul a.2 b.2)),
+    CoeffList.sub (CoeffList.mul a.2 b.1) (CoeffList.mul a.1 b.2))
+
 /-- The coefficient list, in `u = ω²`, of `|f (i ω)|²` for a real polynomial `f`. -/
-@[expose] def sqAbsImag (f : List ℚ) : List ℚ :=
-  let eo := evenOdd f
-  CoeffList.add (CoeffList.mul eo.1 eo.1) (CoeffList.shift 1 (CoeffList.mul eo.2 eo.2))
+@[expose] def sqAbsImag (f : List ℚ) : List ℚ := (mulConjParts f f).1
 
 /-- The value of a real polynomial at `i ω` from its even and odd parts. -/
 theorem aeval_evenOdd (f : List ℚ) (ω : ℝ) :
@@ -395,15 +404,26 @@ theorem aeval_evenOdd (f : List ℚ) (ω : ℝ) :
     linear_combination ((ω : ℂ) ^ 2 * ((aeval (ω ^ 2) (ofCoeffList (evenOdd l).2) : ℝ) : ℂ)) *
       I_sq
 
+/-- `f (i ω) * conj (g (i ω)) = R (ω²) + i ω I (ω²)` for `(R, I) = mulConjParts f g`. -/
+theorem aeval_mul_conj (f g : List ℚ) (ω : ℝ) :
+    aeval ((ω : ℂ) * I) (ofCoeffList f) * (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (ofCoeffList g)) =
+      ((aeval (ω ^ 2) (ofCoeffList (mulConjParts f g).1) : ℝ) : ℂ) +
+        (ω : ℂ) * I * ((aeval (ω ^ 2) (ofCoeffList (mulConjParts f g).2) : ℝ) : ℂ) := by
+  rw [aeval_evenOdd f, aeval_evenOdd g, mulConjParts]
+  simp only [CoeffList.ofCoeffList_add, CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_mul,
+    CoeffList.ofCoeffList_shift, map_add, map_sub, map_mul, aeval_X, pow_one,
+    conj_ofReal, conj_I]
+  push_cast
+  linear_combination (-((ω : ℂ) ^ 2 * ((aeval (ω ^ 2) (ofCoeffList (evenOdd f).2) : ℝ) : ℂ) *
+    ((aeval (ω ^ 2) (ofCoeffList (evenOdd g).2) : ℝ) : ℂ))) * I_sq
+
 /-- `|f (i ω)|²` is the value of `sqAbsImag f` at `ω²`. -/
 theorem normSq_aeval (f : List ℚ) (ω : ℝ) :
     normSq (aeval ((ω : ℂ) * I) (ofCoeffList f)) = aeval (ω ^ 2) (ofCoeffList (sqAbsImag f)) := by
-  rw [aeval_evenOdd, sqAbsImag]
-  simp only [CoeffList.ofCoeffList_add, CoeffList.ofCoeffList_mul, CoeffList.ofCoeffList_shift,
-    map_add, map_mul, map_pow, aeval_X]
-  rw [show ∀ x y : ℝ, (x : ℂ) + (ω : ℂ) * I * (y : ℂ) = (x : ℂ) + ((ω * y : ℝ) : ℂ) * I by
-    intro x y; push_cast; ring, normSq_add_mul_I]
-  ring
+  have h := congrArg re (aeval_mul_conj f f ω)
+  rw [mul_conj, ofReal_re] at h
+  rw [h, sqAbsImag]
+  simp
 
 /-! ### Transfer functions of rational models -/
 
@@ -584,9 +604,9 @@ private theorem eval_real (cs : List ℚ) (x : ℝ) :
     ((ofCoeffList cs).map (algebraMap ℚ ℝ)).eval x = aeval x (ofCoeffList cs) :=
   eval_map_algebraMap _ _
 
-/-- The root-free denominator: on a band where `Q` has no root, `Q (ω²) > 0` and `i ω I - A` is
-invertible. -/
-private theorem rootFree_facts (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 ≤ B.lo)
+/-- **The root-free denominator**: on a band where `Q` has no root, `Q (ω²) > 0` and `i ω I - A`
+is invertible. -/
+theorem gainDen_pos_of_rootFreeOn (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 ≤ B.lo)
     (hQ : rootFreeOn G.gainDen (B.lo * B.lo) B.sqHi = true) {ω : ℝ} (hω : B.Mem ω) :
     0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) ∧
       IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
@@ -607,7 +627,7 @@ private theorem band_facts (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 �
       ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 =
         aeval (ω ^ 2) (ofCoeffList (G.gainNum i j)) / aeval (ω ^ 2) (ofCoeffList G.gainDen) ∧
       0 ≤ aeval (ω ^ 2) (ofCoeffList P) := by
-  obtain ⟨hQpos, hunit⟩ := G.rootFree_facts hc hlo hQ hω
+  obtain ⟨hQpos, hunit⟩ := G.gainDen_pos_of_rootFreeOn hc hlo hQ hω
   refine ⟨hQpos, G.sq_norm_transferFunction hc i j hunit, ?_⟩
   rw [← eval_real]
   exact eval_nonneg_of_nonnegOn hP (FreqBand.sq_mem_bandSet hlo hω)
@@ -644,7 +664,7 @@ theorem isUnit_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
       G.toSystem.A.map (algebraMap ℝ ℂ)) := by
   simp only [gainGe, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, -⟩ := h
-  exact (G.rootFree_facts hc hlo hQ hω).2
+  exact (G.gainDen_pos_of_rootFreeOn hc hlo hQ hω).2
 
 /-- **Upper gain bound** `‖H (ω * I) i j‖ ≤ γ` on the band, from `gainLe` with `γ²`. -/
 theorem norm_le_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γ : ℚ} (hγ : 0 ≤ γ)
@@ -887,8 +907,9 @@ private theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true)
 
 end FreqBand
 
-/-- The outcome of a gain check on a band: the specification is proved on the whole band, it is
-violated at a stated rational frequency, or neither is established. -/
+/-- The outcome of a gain check on a band (or of a phase check, `RatLTI.phaseSectorVerdict`): the
+specification is proved on the whole band, it is violated at a stated rational frequency, or
+neither is established. -/
 inductive GainVerdict
   /-- The specification holds on the whole band. -/
   | proved
@@ -941,22 +962,22 @@ steps; the result is the final pair of ends. -/
     else if sm * Cslib.RealRoot.evalAt P b < 0 then bisectSign P fuel m b
     else [a, b]
 
-/-- **Candidate witnesses** (untrusted sampling heuristic). Rational frequencies at which to look
-for a negative value of `P (ω²)` on the band `B`: the band's edges (for a half-line, a point
-beyond the Cauchy bound of `P (ω²)`, past which its sign is constant), the ends inside the band of
-the isolating intervals of the real roots of `P (ω²)` (`Cslib.RealRoot.isolateRoots`), each
-refined by `32` steps of `bisectSign`, and the midpoints of consecutive such points. The refined
+/-- **Candidate witnesses** (untrusted sampling heuristic). Rational frequencies `ω ≥ 0` at which to
+look for a negative value on the band `B` of the polynomial `P` in `ω` (for the gain checks,
+`P (ω²)` through `spreadSq`): the band's edges (for a half-line, a point beyond the Cauchy bound of
+`P`, past which its sign is constant), the ends inside the band of the isolating intervals of the
+real roots of `P` (`Cslib.RealRoot.isolateRoots`), each refined by `32` steps of `bisectSign`, and
+the midpoints of consecutive such points. The refined
 ends lie close to the roots, which matters where the negative values are confined near a pole of
 the gain. The samples need not meet every sign of `P (ω²)` on the band: a rational point never
-attains a zero at an irrational root, such as `ω = √2` for `P (u) = u - 2` on `[0, 2]`, and the
+attains a zero at an irrational root, such as `ω = √2` for `P (ω) = ω² - 2` on `[0, 2]`, and the
 completeness theorem for `isolateRoots` assumes a separable polynomial, which is not required
 here. Nothing about the list is proved: every candidate is checked by `RatLTI.pointOk`. -/
 @[expose] def witnessCandidates (P : List ℚ) (B : FreqBand) : List ℚ :=
-  let Pω := spreadSq P
   let lo := max B.lo 0
-  let hi := B.hi.getD (max (lo + 1) (Cslib.RealRoot.cauchyBoundNat Pω))
-  let ends := ((Cslib.RealRoot.isolateRoots Pω).flatMap fun I =>
-    bisectSign Pω 32 I.lower I.upper).filter fun x => decide (lo < x ∧ x < hi)
+  let hi := B.hi.getD (max (lo + 1) (Cslib.RealRoot.cauchyBoundNat P))
+  let ends := ((Cslib.RealRoot.isolateRoots P).flatMap fun I =>
+    bisectSign P 32 I.lower I.upper).filter fun x => decide (lo < x ∧ x < hi)
   let pts := lo :: ends ++ [hi]
   lo :: hi :: List.zipWith (fun a b => (a + b) / 2) pts pts.tail ++ ends
 
@@ -977,10 +998,7 @@ variable {n m p : ℕ} (G : RatLTI n m p)
 
 private theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
     aeval ((ω : ℝ) ^ 2) (ofCoeffList cs) = ((evalAt cs (ω * ω) : ℚ) : ℝ) := by
-  rw [show ((ω : ℝ)) ^ 2 = algebraMap ℚ ℝ (ω * ω) by
-    rw [eq_ratCast, Rat.cast_mul, sq], aeval_algebraMap_apply,
-    coe_aeval_eq_eval, eval_ofCoeffList]
-  rfl
+  rw [show ((ω : ℝ)) ^ 2 = ((ω * ω : ℚ) : ℝ) by push_cast; ring, aeval_ratCast]
 
 /-- **Soundness of the witness-point check.** At an accepted rational `ω`: `ω` is in the band,
 `i ω I - A` is invertible, and `‖H (ω * I) i j‖² = sqGainAt i j ω` exactly. -/
@@ -998,11 +1016,11 @@ theorem sq_norm_eq_sqGainAt {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true
   rw [G.sq_norm_transferFunction hc i j hU, aeval_sq_ratCast, aeval_sq_ratCast, sqGainAt,
     Rat.cast_div]
 
-/-- The first candidate `ω` of `witnessCandidates P B` that passes `pointOk` and at which the
-squared gain satisfies `bad`. -/
+/-- The first candidate `ω` of `witnessCandidates` for `P (ω²)` on `B` that passes `pointOk` and at
+which the squared gain satisfies `bad`. -/
 @[expose] def findWitness (i : Fin p) (j : Fin m) (P : List ℚ) (B : FreqBand)
     (bad : ℚ → Bool) : Option ℚ :=
-  (witnessCandidates P B).find? fun ω => G.pointOk B ω && bad (G.sqGainAt i j ω)
+  (witnessCandidates (spreadSq P) B).find? fun ω => G.pointOk B ω && bad (G.sqGainAt i j ω)
 
 /-- The common part of the verdict theorems: an accepting check proves the specification, and a
 found witness violates it if `bad` at an accepted point refutes it. -/

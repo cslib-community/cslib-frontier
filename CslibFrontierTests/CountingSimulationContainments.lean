@@ -67,7 +67,7 @@ open Cslib.Circuits.Frontier.ExplicitTensorNetwork
 
 /-- The `NTIME` client uses the concrete block networks, simplifies the logarithm of the
 clock, and keeps the space bound when passing to `DSPACE`. -/
-example (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+example (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
     ExplicitAdmissible) {L : Set α} (hL : L ∈ NTIME enc fun n => 2 ^ 2 ^ n) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * 2 ^ 2 ^ (enc a).length / Nat.sqrt (2 ^ (enc a).length)))
@@ -83,7 +83,7 @@ example (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => 
 
 /-- The `BPTIME` client uses the concrete block networks, simplifies the logarithm of the
 clock, and keeps the space bound when passing to `DSPACE`. -/
-example (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+example (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
     ExplicitAdmissible) {L : Set α} (hL : L ∈ BPTIME enc fun n => 2 ^ 2 ^ n) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * 2 ^ 2 ^ (enc a).length / Nat.sqrt (2 ^ (enc a).length)))
@@ -99,7 +99,7 @@ example (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => 
 
 /-- The `PPTIME` client uses the concrete block networks, simplifies the logarithm of the
 clock, and keeps the space bound when passing to `DSPACE`. -/
-example (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+example (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
     ExplicitAdmissible) {L : Set α} (hL : L ∈ PPTIME enc fun n => 2 ^ 2 ^ n) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * 2 ^ 2 ^ (enc a).length / Nat.sqrt (2 ^ (enc a).length)))

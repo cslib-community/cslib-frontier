@@ -35,31 +35,31 @@ private theorem runVerify_fixed (F : PrimeOrderGroupFamily) (d : F.Desc) (m : �
     ProbOracleComp.runWith (fixedReply answer) (F.schnorrROMVerify d m pk msg sig) log =
       PMF.pure (F.schnorrSigVerifyBits
         (d, pk, msg, (Decoder.bits.pair Decoder.bits).decode sig, answer.take m),
-        encPair encBits encBits (msg, ((Decoder.bits.pair Decoder.bits).decode sig).1) :: log) := by
+        encProd encBits encBits (msg, ((Decoder.bits.pair Decoder.bits).decode sig).1) :: log) := by
   simp [PrimeOrderGroupFamily.schnorrROMVerify, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, fixedReply, PMF.pure_map]
 
 -- The native verifier reads only three bits; an overlong reply cannot change the challenge.
 example : ProbOracleComp.runWith (fixedReply [true, false, true, true, true])
     (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
-      (encPair encBits encBits (Nat.bits 9, Nat.bits 20))) [[]] =
-      PMF.pure (true, [encPair encBits encBits ([true], Nat.bits 9), []]) := by
+      (encProd encBits encBits (Nat.bits 9, Nat.bits 20))) [[]] =
+      PMF.pure (true, [encProd encBits encBits ([true], Nat.bits 9), []]) := by
   rw [runVerify_fixed]
   congr 1
 
 -- An empty reply is handled totally, as scalar zero; it is not an m-bit ideal-oracle claim.
 example : ProbOracleComp.runWith (fixedReply [])
     (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
-      (encPair encBits encBits (Nat.bits 9, Nat.bits 5))) [] =
-      PMF.pure (true, [encPair encBits encBits ([true], Nat.bits 9)]) := by
+      (encProd encBits encBits (Nat.bits 9, Nat.bits 5))) [] =
+      PMF.pure (true, [encProd encBits encBits ([true], Nat.bits 9)]) := by
   rw [runVerify_fixed]
   congr 1
 
 -- Commitment aliases still fail through the actual oracle program.
 example : ProbOracleComp.runWith (fixedReply [true, false, true])
     (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
-      (encPair encBits encBits (Nat.bits 32, Nat.bits 20))) [] =
-      PMF.pure (false, [encPair encBits encBits ([true], Nat.bits 32)]) := by
+      (encProd encBits encBits (Nat.bits 32, Nat.bits 20))) [] =
+      PMF.pure (false, [encProd encBits encBits ([true], Nat.bits 32)]) := by
   rw [runVerify_fixed]
   congr 1
 
@@ -68,7 +68,7 @@ example : (Decoder.bits.pair Decoder.bits).decode [true] = ([], []) := by decide
 
 example : ProbOracleComp.runWith (fixedReply [true, false, true])
     (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true] [true]) [] =
-      PMF.pure (false, [encPair encBits encBits ([true], [])]) := by
+      PMF.pure (false, [encProd encBits encBits ([true], [])]) := by
   rw [runVerify_fixed]
   congr 1
 
@@ -85,19 +85,19 @@ private def c5 : BitString 3 := ![true, false, true]
 private def c6 : BitString 3 := ![false, true, true]
 
 private def cache : List (List Bool × BitString 3) :=
-  [([], c6), (encPair encBits encBits ([true], Nat.bits 9), c5), ([true], c6)]
+  [([], c6), (encProd encBits encBits ([true], Nat.bits 9), c5), ([true], c6)]
 
 -- A cache hit uses its original answer and preserves both distinct junk entries and their order.
 example : ProbOracleComp.runWith
     (fun (q : Unit × List Bool) st =>
       (oracle (BitString 3) q.2 st).map (Prod.map List.ofFn id))
     (schnorrGroups.schnorrROMVerify d23 3 (Nat.bits 8) [true]
-      (encPair encBits encBits (Nat.bits 9, Nat.bits 20))) cache =
+      (encProd encBits encBits (Nat.bits 9, Nat.bits 20))) cache =
       PMF.pure (true, cache) := by
   simp only [PrimeOrderGroupFamily.schnorrROMVerify, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
     Decoder.decode_enc]
-  have hcache : oracle (BitString 3) (encPair encBits encBits ([true], Nat.bits 9)) cache =
+  have hcache : oracle (BitString 3) (encProd encBits encBits ([true], Nat.bits 9)) cache =
       PMF.pure (c5, cache) := by
     unfold oracle
     exact @memoize_of_some _ _ PMF _ instBEqOfDecidableEq _ _ _ c5 (by decide)
@@ -113,7 +113,7 @@ example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m : ℕ} (hm : 2 ^ m
       (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
         (OracleComp.runWith (oracle (BitString m))
           ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins) cache).map
-            (Prod.map (encPair encBits encBits) id))
+            (Prod.map (encProd encBits encBits) id))
       (ProbOracleComp.runWith (fun (q : Unit × List Bool) st =>
         (oracle (BitString m) q.2 st).map (Prod.map List.ofFn id))
         (F.schnorrROMSign n d m (F.encScalar d x) msg) cache) (1 / 2 ^ n : ℝ≥0) :=

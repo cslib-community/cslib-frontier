@@ -146,18 +146,18 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
   rw [v.realize_npPowerSentence tm ha (by rw [length_delimit]; omega),
     hV.exists_strictVerifier_eq_true_iff]
   refine ⟨fun ⟨w, hw⟩ => ?_, fun ⟨L, _, hsat⟩ => ?_⟩
-  · have hlen_pair : (encPair encStructure encBits (a, w)).length =
+  · have hlen_pair : (encProd encStructure encBits (a, w)).length =
         2 * (encStructure a).length + 1 + p.eval (encStructure a).length := by
-      rw [encPair_apply, List.length_append, encBits_apply, length_delimit,
+      rw [encProd_apply, List.length_append, encBits_apply, length_delimit,
         length_eq_of_strictVerifier_eq_true hw]
     obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
-      (show t₀ (encPair encStructure encBits (a, w)).length ≤ a.1 ^ k - 1 by rw [hlen_pair]; omega)
-    simp only [encPair_apply, encBits_apply, hw, encBool_apply] at hhalt hout
+      (show t₀ (encProd encStructure encBits (a, w)).length ≤ a.1 ^ k - 1 by rw [hlen_pair]; omega)
+    simp only [encProd_apply, encBits_apply, hw, encBool_apply] at hhalt hout
     exact ⟨w.length, by rw [length_delimit, length_eq_of_strictVerifier_eq_true hw]; omega,
       CookLevin.tableau_satisfiable_iff.2 ⟨w, rfl, hhalt, hout⟩⟩
   · obtain ⟨w, -, hhalt, hout⟩ := CookLevin.tableau_satisfiable_iff.1 hsat
     have hcomp := (htm (a, w)).1
-    rw [encPair_apply, encBits_apply] at hcomp
+    rw [encProd_apply, encBits_apply] at hcomp
     rw [hcomp.output_eq_of_halted hhalt, encBool_apply, List.singleton_inj] at hout
     exact ⟨w, hout⟩
 

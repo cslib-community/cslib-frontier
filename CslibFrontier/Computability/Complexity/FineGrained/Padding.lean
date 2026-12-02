@@ -50,7 +50,7 @@ computable in polynomial time, then `A` is decidable within time `2 ^ (δ μ a)`
 for some `δ`. -/
 theorem DecidableInExpTime.of_computableInPolyTime_pad {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {μ ν : α → ℕ} {Ψ : α × ℕ → Bool}
-    (hΨ : ComputableInPolyTime Ψ (encPair enc encUnary) encBool)
+    (hΨ : ComputableInPolyTime Ψ (encProd enc encUnary) encBool)
     (hν : ComputableInPolyTime ν enc encUnary) (hνμ : ∀ a, ν a ≤ μ a)
     (hA : ∀ a, a ∈ A ↔ Ψ (a, 2 ^ ν a) = true) :
     ∃ δ : ℝ, DecidableInExpTime A enc μ δ := by
@@ -99,7 +99,7 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
         (unary_pow_clog_const (unary_add' hμ (const 1)) step base)
     have hpost : ComputableInPolyTime
         (fun a : α × ℕ => a.2 * ((enc a.1).length + 1) ^ e)
-        (encPair enc encUnary) encUnary := by
+        (encProd enc encUnary) encUnary := by
       open ComputableInPolyTime in
       exact unary_mul' (snd _ _)
         ((unary_pow e).comp (unary_add' ((encoding_length enc).comp (fst _ _)) (const 1)))

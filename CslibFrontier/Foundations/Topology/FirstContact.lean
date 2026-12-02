@@ -99,6 +99,24 @@ theorem Path.exists_first_sphere_contact {X : Type*} [PseudoMetricSpace X]
     exact neg_lt_neg_iff.mp hlt
 
 open Set in
+/-- The last contact with a sphere of a path starting in the closed ball
+and ending outside it. -/
+theorem Path.exists_last_sphere_contact {X : Type*} [PseudoMetricSpace X]
+    {a b c : X} (p : Path a b) {r : ℝ} (ha : dist a c ≤ r) (hb : r < dist b c) :
+    ∃ t : unitInterval, t < 1 ∧ dist (p t) c = r ∧
+      ∀ s : unitInterval, t < s → r < dist (p s) c := by
+  have hf : Continuous (fun u : ℝ => dist (p.extend u) c) :=
+    p.continuous_extend.dist continuous_const
+  obtain ⟨u, hu, he, hpost⟩ := hf.exists_last_level_before zero_le_one
+    (by simpa only [Path.extend_zero] using ha)
+    (by simpa only [Path.extend_one] using hb)
+  let t : unitInterval := ⟨u, hu.1, hu.2.le⟩
+  refine ⟨t, hu.2, ?_, fun s hs => ?_⟩
+  · rw [p.extend_apply t.property] at he
+    exact he
+  · simpa only [p.extend_apply s.property] using hpost (s : ℝ) ⟨hs, s.property.2⟩
+
+open Set in
 /-- A path from inside a closed ball to a point outside can be stopped on the
 sphere, with its entire initial portion staying in the closed ball. -/
 theorem JoinedIn.exists_joinedIn_closedBall_sphere {X : Type*} [PseudoMetricSpace X]
