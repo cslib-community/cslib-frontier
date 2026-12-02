@@ -165,6 +165,21 @@ public theorem linkChoice_time_bound
 
 
 
+/-- Primitive encryption arguments for one plaintext row, in traversal order. -/
+@[expose] public def bitEncryptionCalls (n width : ℕ) (pk bits tape : List Bool) :
+    List ((ℕ × List Bool × Bool) × List Bool) :=
+  (bits.zip (BitString.listRows bits.length width tape)).map fun (b, seed) => ((n, pk, b), seed)
+
+/-- Primitive encryption arguments on the adjacent key links, with their allocated seed slices. -/
+@[expose] public def keyLinkEncryptionCalls (n width capacity : ℕ) (zero : Bool)
+    (keys : List (List Bool × List Bool)) (tape : List Bool) :
+    List ((ℕ × List Bool × Bool) × List Bool) :=
+  let edges := keys.zip keys.tail
+  (edges.zip (BitString.listRows edges.length (capacity * width) tape)).flatMap
+    fun ((source, target), edgeSeed) =>
+      let bits := if zero then List.replicate source.2.length false else source.2
+      bitEncryptionCalls n width target.1 bits (edgeSeed.take (bits.length * width))
+
 -- The outer traversal receives only primitive keys and its encryption slice. In particular,
 -- neither an adversary coin tape nor an adversary saved state is part of its captured parameter.
 private theorem keyLinks_time_bound
@@ -182,16 +197,12 @@ private theorem keyLinks_time_bound
         encBitEncryptionSeed encBits T S →
       ∀ R Q L W : α → ℕ,
       (∀ a, ∀ adjacent ∈ (keys a).zip (keys a).tail, adjacent.1.2.length ≤ W a) →
-      (∀ a, ∀ adjacent ∈ (keys a).zip (keys a).tail,
-        ∀ bit ∈ (if zero then List.replicate adjacent.1.2.length false else adjacent.1.2),
-        ∀ seed : List Bool, seed.length = width a → T ((n a, adjacent.2.1, bit), seed) ≤ R a) →
-      (∀ a, ∀ adjacent ∈ (keys a).zip (keys a).tail,
-        ∀ bit ∈ (if zero then List.replicate adjacent.1.2.length false else adjacent.1.2),
-        ∀ seed : List Bool, seed.length = width a → S ((n a, adjacent.2.1, bit), seed) ≤ Q a) →
-      (∀ a, ∀ adjacent ∈ (keys a).zip (keys a).tail,
-        ∀ bit ∈ (if zero then List.replicate adjacent.1.2.length false else adjacent.1.2),
-        ∀ seed : List Bool, seed.length = width a →
-          (evaluate (n a, adjacent.2.1, bit) seed).length ≤ L a) →
+      (∀ a, ∀ call ∈ keyLinkEncryptionCalls (n a) (width a) (capacity a) zero (keys a) (tape a),
+        T call ≤ R a) →
+      (∀ a, ∀ call ∈ keyLinkEncryptionCalls (n a) (width a) (capacity a) zero (keys a) (tape a),
+        S call ≤ Q a) →
+      (∀ a, ∀ call ∈ keyLinkEncryptionCalls (n a) (width a) (capacity a) zero (keys a) (tape a),
+        (evaluate call.1 call.2).length ≤ L a) →
       ComputableInO (fun a => Scheme.encryptKeyLinksCoins evaluate (n a) (width a)
         (capacity a) zero (keys a) (tape a)) input (encList (encList encBits))
         (fun a => P (input a).length * (L a + 1) +
@@ -273,16 +284,14 @@ private theorem keyLinks_time_bound
       (evaluate (p.1.1, p.2.1.2.1, row.1) row.2).length) h)
   have hmax (a : α) (row : Row) (hrow : row ∈ rows a) :
       maxT (par a, row) ≤ R a ∧ maxS (par a, row) ≤ Q a ∧ maxL (par a, row) ≤ L a := by
-    have hadj := (List.of_mem_zip hrow).1
-    have hbounds (r : Bool × List Bool) (hr : r ∈ bitRows (par a, row)) :
-        r.1 ∈ bits (par a, row) ∧ r.2.length = width a := by
-      obtain ⟨hbit, hseed⟩ := List.of_mem_zip hr
-      exact ⟨hbit, BitString.length_of_mem_listRows hseed⟩
-    refine ⟨listMax_le (fun r hr => ?_), listMax_le (fun r hr => ?_),
-      listMax_le (fun r hr => ?_)⟩
-    · exact htime a row.1 hadj r.1 (hbounds r hr).1 r.2 (hbounds r hr).2
-    · exact hspace a row.1 hadj r.1 (hbounds r hr).1 r.2 (hbounds r hr).2
-    · exact hlength a row.1 hadj r.1 (hbounds r hr).1 r.2 (hbounds r hr).2
+    have mem (r : Bool × List Bool) (hr : r ∈ bitRows (par a, row)) :
+        ((n a, row.1.2.1, r.1), r.2) ∈
+          keyLinkEncryptionCalls (n a) (width a) (capacity a) zero (keys a) (tape a) :=
+      List.mem_flatMap.mpr ⟨row, hrow, List.mem_map_of_mem
+        (f := fun (v : Bool × List Bool) => ((n a, row.1.2.1, v.1), v.2)) hr⟩
+    exact ⟨listMax_le (fun r hr => htime a _ (mem r hr)),
+      listMax_le (fun r hr => hspace a _ (mem r hr)),
+      listMax_le (fun r hr => hlength a _ (mem r hr))⟩
   have hwidthRow (a : α) (row : Row) (hrow : row ∈ rows a) :
       (bits (par a, row)).length ≤ W a := by
     have := hwidthBound a row.1 (List.of_mem_zip hrow).1
@@ -473,6 +482,12 @@ public theorem computableInO_publicKeyGameCoins
     dsimp only [Function.comp_apply, id_eq, publicKeyGameCoins, Encryption.ChoiceOut.msg₀,
       Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs, input, encA, encB] <;> omega
 
+/-- Primitive calls surrounding the already supplied challenge at one splice. -/
+@[expose] public def spliceBitEncryptionCalls (n width : ℕ) (pk : List Bool) (cut : ℕ)
+    (suffix tape : List Bool) : List ((ℕ × List Bool × Bool) × List Bool) :=
+  bitEncryptionCalls n width pk (List.replicate cut false) (tape.take (cut * width)) ++
+    bitEncryptionCalls n width pk suffix (tape.drop (cut * width))
+
 private theorem spliceBits_time_bound
     {α : Type} {input : α ↪ List Bool} {n width before : α → ℕ}
     {pk after challenge tape : α → List Bool}
@@ -489,13 +504,12 @@ private theorem spliceBits_time_bound
       ComputableInO (fun p => evaluate p.1 p.2)
         encBitEncryptionSeed encBits T S →
       ∀ R Q L : α → ℕ,
-      (∀ a, ∀ bit ∈ List.replicate (before a) false ++ after a,
-        ∀ seed : List Bool, seed.length = width a → T ((n a, pk a, bit), seed) ≤ R a) →
-      (∀ a, ∀ bit ∈ List.replicate (before a) false ++ after a,
-        ∀ seed : List Bool, seed.length = width a → S ((n a, pk a, bit), seed) ≤ Q a) →
-      (∀ a, ∀ bit ∈ List.replicate (before a) false ++ after a,
-        ∀ seed : List Bool, seed.length = width a →
-          (evaluate (n a, pk a, bit) seed).length ≤ L a) →
+      (∀ a, ∀ call ∈ spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a),
+        T call ≤ R a) →
+      (∀ a, ∀ call ∈ spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a),
+        S call ≤ Q a) →
+      (∀ a, ∀ call ∈ spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a),
+        (evaluate call.1 call.2).length ≤ L a) →
       ComputableInO (fun a => Scheme.spliceEncryptedBitCoins evaluate (n a) (width a)
         (pk a) (before a) (after a) (challenge a) (tape a)) input (encList encBits)
         (fun a => P (input a).length + (before a + (after a).length + 2) *
@@ -517,20 +531,29 @@ private theorem spliceBits_time_bound
     apply hc.mono_le <;> intro a <;> dsimp only [PC] <;> have := hcT a <;> have := hcS a <;> omega
   refine ⟨fun size => PF size + PB size + PC size, by fun_prop, ?_⟩
   intro evaluate T S hevaluate R Q L htime hspace hlength
+  have memFront (a : α) (row : Bool × List Bool)
+      (hr : row ∈ (List.replicate (before a) false).zip
+        (BitString.listRows (List.replicate (before a) false).length (width a)
+          ((tape a).take (before a * width a)))) :
+      ((n a, pk a, row.1), row.2) ∈
+        spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a) :=
+    List.mem_append_left _ (List.mem_map_of_mem
+      (f := fun (r : Bool × List Bool) => ((n a, pk a, r.1), r.2)) hr)
+  have memBack (a : α) (row : Bool × List Bool)
+      (hr : row ∈ (after a).zip (BitString.listRows (after a).length (width a)
+        ((tape a).drop (before a * width a)))) :
+      ((n a, pk a, row.1), row.2) ∈
+        spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a) :=
+    List.mem_append_right _ (List.mem_map_of_mem
+      (f := fun (r : Bool × List Bool) => ((n a, pk a, r.1), r.2)) hr)
   have hfront' := hfront evaluate T S hevaluate R Q L
-    (fun a row hrow => htime a row.1 (List.mem_append_left _ (List.of_mem_zip hrow).1)
-      row.2 (BitString.length_of_mem_listRows (List.of_mem_zip hrow).2))
-    (fun a row hrow => hspace a row.1 (List.mem_append_left _ (List.of_mem_zip hrow).1)
-      row.2 (BitString.length_of_mem_listRows (List.of_mem_zip hrow).2))
-    (fun a row hrow => hlength a row.1 (List.mem_append_left _ (List.of_mem_zip hrow).1)
-      row.2 (BitString.length_of_mem_listRows (List.of_mem_zip hrow).2))
+    (fun a row hr => htime a _ (memFront a row hr))
+    (fun a row hr => hspace a _ (memFront a row hr))
+    (fun a row hr => hlength a _ (memFront a row hr))
   have hback' := hback evaluate T S hevaluate R Q L
-    (fun a row hrow => htime a row.1 (List.mem_append_right _ (List.of_mem_zip hrow).1)
-      row.2 (BitString.length_of_mem_listRows (List.of_mem_zip hrow).2))
-    (fun a row hrow => hspace a row.1 (List.mem_append_right _ (List.of_mem_zip hrow).1)
-      row.2 (BitString.length_of_mem_listRows (List.of_mem_zip hrow).2))
-    (fun a row hrow => hlength a row.1 (List.mem_append_right _ (List.of_mem_zip hrow).1)
-      row.2 (BitString.length_of_mem_listRows (List.of_mem_zip hrow).2))
+    (fun a row hr => htime a _ (memBack a row hr))
+    (fun a row hr => hspace a _ (memBack a row hr))
+    (fun a row hr => hlength a _ (memBack a row hr))
   have hmiddle := hc'.append hback' (encOut := encList encBits) (g := fun a => challenge a ::
     Scheme.encryptBitsCoins evaluate (n a) (width a) (pk a) (after a)
       ((tape a).drop (before a * width a))) (fun a => by simp)
@@ -550,6 +573,20 @@ private theorem spliceBits_time_bound
   · intro a
     simp only [List.length_replicate]
     nlinarith
+
+/-- Encryption arguments on the prefix, middle and suffix of the active splice, in call order. -/
+@[expose] public def spliceEncryptionCalls (n width capacity : ℕ)
+    (before : List (List Bool × List Bool)) (predecessor next : List Bool × List Bool)
+    (after : List (List Bool × List Bool)) (cut : ℕ) (tape : List Bool) :
+    List ((ℕ × List Bool × Bool) × List Bool) :=
+  let frontSize := before.length * (capacity * width)
+  let rest := tape.drop frontSize
+  let suffix := predecessor.2.drop (cut + 1)
+  let midSize := (capacity - 1) * width
+  keyLinkEncryptionCalls n width capacity false (before ++ [predecessor]) (tape.take frontSize) ++
+    (spliceBitEncryptionCalls n width next.1 cut suffix
+      ((rest.take midSize).take ((cut + suffix.length) * width)) ++
+    keyLinkEncryptionCalls n width capacity true (next :: after) (rest.drop midSize))
 
 /-- The native active splice retains the callback clocks on the keys of its surrounding links,
 the supplied challenge and all participating ciphertexts. Its preparation polynomial only
@@ -575,13 +612,13 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
         encBitEncryptionSeed encBits T S →
       ∀ R Q L W : α → ℕ,
       (∀ a, ∀ key ∈ before a ++ predecessor a :: next a :: after a, key.2.length ≤ W a) →
-      (∀ a, ∀ key ∈ before a ++ predecessor a :: next a :: after a, ∀ bit,
-        ∀ seed : List Bool, seed.length = width a → T ((n a, key.1, bit), seed) ≤ R a) →
-      (∀ a, ∀ key ∈ before a ++ predecessor a :: next a :: after a, ∀ bit,
-        ∀ seed : List Bool, seed.length = width a → S ((n a, key.1, bit), seed) ≤ Q a) →
-      (∀ a, ∀ key ∈ before a ++ predecessor a :: next a :: after a, ∀ bit,
-        ∀ seed : List Bool, seed.length = width a →
-          (evaluate (n a, key.1, bit) seed).length ≤ L a) →
+      (∀ a, ∀ call ∈ spliceEncryptionCalls (n a) (width a) (capacity a) (before a)
+        (predecessor a) (next a) (after a) (cut a) (tape a), T call ≤ R a) →
+      (∀ a, ∀ call ∈ spliceEncryptionCalls (n a) (width a) (capacity a) (before a)
+        (predecessor a) (next a) (after a) (cut a) (tape a), S call ≤ Q a) →
+      (∀ a, ∀ call ∈ spliceEncryptionCalls (n a) (width a) (capacity a) (before a)
+        (predecessor a) (next a) (after a) (cut a) (tape a),
+        (evaluate call.1 call.2).length ≤ L a) →
       ComputableInO (fun a => Scheme.spliceEncryptedKeyLinkCoins evaluate (n a) (width a)
         (capacity a) (before a) (predecessor a) (next a) (after a) (cut a) (challenge a) (tape a))
         input (encList (encList encBits))
@@ -626,24 +663,18 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
     List.mem_append_right _ (List.mem_cons_of_mem _ hkey)
   have hfront' := hfront evaluate T S hevaluate R Q L W
     (fun a pair hpair => hwidthBound a pair.1 (hfrontKey a pair.1 (List.of_mem_zip hpair).1))
-    (fun a pair hpair bit _ seed hseed => htime a pair.2
-      (hfrontKey a pair.2 (List.mem_of_mem_tail (List.of_mem_zip hpair).2)) bit seed hseed)
-    (fun a pair hpair bit _ seed hseed => hspace a pair.2
-      (hfrontKey a pair.2 (List.mem_of_mem_tail (List.of_mem_zip hpair).2)) bit seed hseed)
-    (fun a pair hpair bit _ seed hseed => hlength a pair.2
-      (hfrontKey a pair.2 (List.mem_of_mem_tail (List.of_mem_zip hpair).2)) bit seed hseed)
+    (fun a call hc => htime a call (List.mem_append_left _ hc))
+    (fun a call hc => hspace a call (List.mem_append_left _ hc))
+    (fun a call hc => hlength a call (List.mem_append_left _ hc))
   have hback' := hback evaluate T S hevaluate R Q L W
     (fun a pair hpair => hwidthBound a pair.1 (hbackKey a pair.1 (List.of_mem_zip hpair).1))
-    (fun a pair hpair bit _ seed hseed => htime a pair.2
-      (hbackKey a pair.2 (List.mem_of_mem_tail (List.of_mem_zip hpair).2)) bit seed hseed)
-    (fun a pair hpair bit _ seed hseed => hspace a pair.2
-      (hbackKey a pair.2 (List.mem_of_mem_tail (List.of_mem_zip hpair).2)) bit seed hseed)
-    (fun a pair hpair bit _ seed hseed => hlength a pair.2
-      (hbackKey a pair.2 (List.mem_of_mem_tail (List.of_mem_zip hpair).2)) bit seed hseed)
+    (fun a call hc => htime a call (List.mem_append_right _ (List.mem_append_right _ hc)))
+    (fun a call hc => hspace a call (List.mem_append_right _ (List.mem_append_right _ hc)))
+    (fun a call hc => hlength a call (List.mem_append_right _ (List.mem_append_right _ hc)))
   have hmiddle' := hmiddle evaluate T S hevaluate R Q L
-    (fun a bit _ seed hseed => htime a (next a) (by simp) bit seed hseed)
-    (fun a bit _ seed hseed => hspace a (next a) (by simp) bit seed hseed)
-    (fun a bit _ seed hseed => hlength a (next a) (by simp) bit seed hseed)
+    (fun a call hc => htime a call (List.mem_append_right _ (List.mem_append_left _ hc)))
+    (fun a call hc => hspace a call (List.mem_append_right _ (List.mem_append_left _ hc)))
+    (fun a call hc => hlength a call (List.mem_append_right _ (List.mem_append_left _ hc)))
   have hsingleton : ComputableInO (fun value : List (List Bool) => [value])
       (encList encBits) (encList (encList encBits))
       (fun value => (encList encBits value).length)
@@ -716,21 +747,18 @@ public theorem exists_zeroLinkArtifact_time_bound
       (∀ a rest, ∀ pair ∈
         ((challengePk a, (rest.headD ([], [])).2) :: rest).zip rest,
         pair.1.2.length ≤ W a rest) →
-      (∀ a rest, ∀ pair ∈
-        ((challengePk a, (rest.headD ([], [])).2) :: rest).zip rest,
-        ∀ bit ∈ List.replicate pair.1.2.length false,
-        ∀ seed : List Bool, seed.length = encCoins a →
-          TE ((n a, pair.2.1, bit), seed) ≤ RE a rest) →
-      (∀ a rest, ∀ pair ∈
-        ((challengePk a, (rest.headD ([], [])).2) :: rest).zip rest,
-        ∀ bit ∈ List.replicate pair.1.2.length false,
-        ∀ seed : List Bool, seed.length = encCoins a →
-          SE ((n a, pair.2.1, bit), seed) ≤ QE a rest) →
-      (∀ a rest, ∀ pair ∈
-        ((challengePk a, (rest.headD ([], [])).2) :: rest).zip rest,
-        ∀ bit ∈ List.replicate pair.1.2.length false,
-        ∀ seed : List Bool, seed.length = encCoins a →
-          (evaluateEncrypt (n a, pair.2.1, bit) seed).length ≤ L a rest) →
+      (∀ a rest, ∀ call ∈ keyLinkEncryptionCalls (n a) (encCoins a) (capacity a) true
+        ((challengePk a, (rest.headD ([], [])).2) :: rest)
+        (((tape a).drop (depth a * keyCoins a)).take (depth a * capacity a * encCoins a)),
+        TE call ≤ RE a rest) →
+      (∀ a rest, ∀ call ∈ keyLinkEncryptionCalls (n a) (encCoins a) (capacity a) true
+        ((challengePk a, (rest.headD ([], [])).2) :: rest)
+        (((tape a).drop (depth a * keyCoins a)).take (depth a * capacity a * encCoins a)),
+        SE call ≤ QE a rest) →
+      (∀ a rest, ∀ call ∈ keyLinkEncryptionCalls (n a) (encCoins a) (capacity a) true
+        ((challengePk a, (rest.headD ([], [])).2) :: rest)
+        (((tape a).drop (depth a * keyCoins a)).take (depth a * capacity a * encCoins a)),
+        (evaluateEncrypt call.1 call.2).length ≤ L a rest) →
       let rest := fun a => (BitString.listRows (depth a) (keyCoins a)
         ((tape a).take (depth a * keyCoins a))).map (evaluateKey (n a))
       let size := fun a => (encProd input encGeneratedKeyRows (a, rest a)).length
