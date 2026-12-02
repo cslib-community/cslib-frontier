@@ -27,6 +27,9 @@ or projection chains, together with shared codec and lowered-call certificate he
   construct a `WordPort` from total query and reply decoders (optionally transported along
   equivalences), inferring both word injections.
 * `Cslib.Crypto.Protocols.UC.WordCodec.ofDecoder`: build a `WordCodec` from a total `Decoder`.
+
+## Declaration commands
+
 * `dec_enc%`: extract the underlying encoding `α ↪ List Bool` from a term `d : Decoder enc`.
 * `port_equiv%`, `port_equiv`: construct or declare an `Equiv` from a bijective pattern table.
 * `dec_structure`: invoke `enc_structure` and declare its matching total `Decoder`.
