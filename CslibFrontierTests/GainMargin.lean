@@ -64,7 +64,7 @@ def lead : RatLTI 3 1 1 :=
 /-- The type II loop with a lead network, `L (s) = 27 (1 + s) / (s² (s + 9))`, has no phase
 crossover: `arg (-L (i ω)) = arctan ω - arctan (ω / 9) ∈ (0, π / 2)`. -/
 theorem lead_noCrossover :
-    lead.noPhaseCrossover 0 0 [⟨.noCrossover, none⟩] = true := by
+    lead.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = true := by
   decide +kernel
 
 /-! ### Banerjee's second-order loop, named in netlist text
@@ -81,11 +81,11 @@ example : (pll2L.charCoeffs == [0, 0, 3284375000000 / 19613541, 1] &&
   decide +kernel
 
 /-- A gain bound is rejected where there is no phase crossover to bound: `|L| → ∞` as `ω → 0`. -/
-example : pll2L.gainMarginGe 0 0 [⟨.gainBound, none⟩] 1 1 1 = false := by decide +kernel
+example : pll2L.gainMarginGe 0 0 [⟨0, .gainBound⟩] 1 1 1 = false := by decide +kernel
 
-/-- An empty partition, and one whose last band is not a half-line, are rejected. -/
+/-- An empty partition, and one whose first band does not start at `0`, are rejected. -/
 example : pll2L.noPhaseCrossover 0 0 [] = false := by decide +kernel
-example : pll2L.noPhaseCrossover 0 0 [⟨.noCrossover, some 1⟩] = false := by decide +kernel
+example : pll2L.noPhaseCrossover 0 0 [⟨1, .noCrossover⟩] = false := by decide +kernel
 
 /-- #9894 R2 and R3 for the netlist loop, with the bands of
 `CslibFrontierTests.MarginCertificate.pll_margin`. -/
@@ -94,7 +94,7 @@ theorem pll2_margin :
   decide +kernel
 
 /-- No phase crossover: the infinite gain margin of the netlist loop. -/
-theorem pll2_noCrossover : pll2L.noPhaseCrossover 0 0 [⟨.noCrossover, none⟩] = true := by
+theorem pll2_noCrossover : pll2L.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = true := by
   decide +kernel
 
 /-- **#9894 R2 and R3 about the netlist.** For every loop gain `κ K₀`, `κ ∈ [0.6, 1.4]`, and every
@@ -108,7 +108,8 @@ theorem pll2_R2_R3 {κ f : ℝ} (hκ₁ : 3 / 5 ≤ κ) (hκ₂ : κ ≤ 7 / 5) 
           pll2Parsed.netlist.returnRatio 2 pll2Loop ((2 * Real.pi * f : ℝ) * I))) := by
   have := Real.pi_gt_d4
   have := Real.pi_lt_d4
-  have h := LoopCert.phaseMargin_of_phaseMarginGe pll2_margin (K := κ) (by push_cast; linarith)
+  rw [← LoopCert.transferFunction_loopLTI] at hc ⊢
+  have h := pll2L.phaseMargin_of_phaseMarginGe pll2_margin (K := κ) (by push_cast; linarith)
     (by push_cast; linarith) (by positivity) hc
   simp only [Rat.cast_one, Real.arctan_one] at h
   obtain ⟨h₁, h₂, h₃⟩ := h
@@ -204,7 +205,7 @@ abbrev pll3L : RatLTI 4 1 1 := pll3Loop.loopLTI pll3Parsed.netlist 2
 /-- **Gain margin `≥ 4` (12.04 dB) for every `KVCO ∈ [50, 150] MHz/V`**, that is every gain factor
 `K ∈ [1/2, 3/2]`: no phase crossover below `19.5 Mrad/s`, and `|K T| ≤ 1/4` above. -/
 theorem pll3_gainMargin :
-    pll3L.gainMarginGe 0 0 [⟨.noCrossover, some 19500000⟩, ⟨.gainBound, none⟩] (1 / 2) (3 / 2) 4 =
+    pll3L.gainMarginGe 0 0 [⟨0, .noCrossover⟩, ⟨19500000, .gainBound⟩] (1 / 2) (3 / 2) 4 =
       true := by
   decide +kernel
 
@@ -404,7 +405,7 @@ theorem tipd_phaseMargin_refuted :
 
 /-- **Infinite gain margin of the TIPD118 loop**: the return ratio of `G1` is never a negative real
 number at `ω > 0`. -/
-theorem tipd_noCrossover : tipdL.noPhaseCrossover 0 0 [⟨.noCrossover, none⟩] = true := by
+theorem tipd_noCrossover : tipdL.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = true := by
   decide +kernel
 
 /-- **The phase margin about the netlist**: every gain crossover `ω > 0` of the return ratio `T` of
@@ -413,8 +414,9 @@ theorem tipd_phaseMargin_ge {ω : ℝ} (h0 : 0 < ω)
     (hc : ‖tipdParsed.netlist.returnRatio 8 tipdLoop (ω * I)‖ = 1) :
     47700000 ≤ ω ∧ ω ≤ 51600000 ∧
       Real.pi / 4 ≤ arg (-tipdParsed.netlist.returnRatio 8 tipdLoop (ω * I)) := by
-  have h := LoopCert.phaseMargin_of_phaseMarginGe tipd_phaseMargin (K := 1) (by simp) (by simp)
-    h0 (by simpa using hc)
+  rw [← LoopCert.transferFunction_loopLTI] at hc ⊢
+  have h := tipdL.phaseMargin_of_phaseMarginGe tipd_phaseMargin (K := 1) (by simp) (by simp)
+    h0 (by rw [ofReal_one, one_mul]; exact hc)
   simp only [ofReal_one, one_mul, Rat.cast_one, Real.arctan_one] at h
   push_cast at h
   exact h

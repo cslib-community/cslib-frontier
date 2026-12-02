@@ -49,9 +49,8 @@ the input matrix, and the probe's rows scaled by `k`. Its transfer function **is
 ratio, for every `s` (`LoopCert.transferFunction_loopLTI`). So the phase- and gain-margin checks
 of `CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate` and
 `CslibFrontier.Algorithms.LinearAlgebra.GainMarginCertificate`, run on `loopLTI` with
-`decide +kernel`, are statements about the return ratio of the named element; the corollaries
-`LoopCert.phaseMargin_of_phaseMarginGe`, `LoopCert.gainMargin_of_gainMarginGe` and
-`LoopCert.not_phaseCrossover_of_noPhaseCrossover` state them so.
+`decide +kernel`, are statements about the return ratio of the named element: rewrite with
+`LoopCert.transferFunction_loopLTI` and apply the margin theorems of those modules to `loopLTI`.
 
 `Cslib.Electrical.Text.loopText s name cert` reads the netlist text `s`, finds the element called
 `name` (exact spelling) and checks `cert` for it (`Text.exists_parse_of_loopText`).
@@ -69,8 +68,6 @@ of `CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate` and
   return ratio.
 * `Cslib.Electrical.LoopCert.isTrajectoryOn_iff`: the realization of the return ratio is checked
   against the Kirchhoff semantics of the loop netlist.
-* `LoopCert.phaseMargin_of_phaseMarginGe`, `LoopCert.gainMargin_of_gainMarginGe`,
-  `LoopCert.not_phaseCrossover_of_noPhaseCrossover`: margins of a loop named in a netlist.
 -/
 
 public section
@@ -163,22 +160,17 @@ loop netlist are well formed, and the decoupling, the realization data and the o
     isEquilibriumSparse (c.loopNetlist b).size (c.loopNetlist b).fSparse (c.loopNetlist b).bList
       (List.replicate (c.loopNetlist b).size 0)
 
-/-- The sparse output rows of the realization of the loop netlist for the loop probe. -/
-@[expose] def probeRows : List (ℕ × ℚ) :=
-  (SparseRealizationCert.outputRows cert.dec
-    ((c.loopNetlist b).probeSparse [c.loopProbe b])).getD 0 []
-
-/-- The sparse feedthrough row of the realization of the loop netlist for the loop probe. -/
-@[expose] def feedRow : List (ℕ × ℚ) :=
-  (cert.real.feedthroughRows cert.dec ((c.loopNetlist b).probeSparse [c.loopProbe b])).getD 0 []
-
 /-- **The loop gain as a rational model**: the state matrix of the decoupling, the column of the
 test input, and the probe's rows scaled by the value `k` of the source. -/
 @[expose] def loopLTI : RatLTI cert.dec.k 1 1 where
   A := cert.dec.A
   B := (List.range cert.dec.k).map fun r => [sparseGet (cert.real.B.getD r []) c.inputs]
-  C := [(List.range cert.dec.k).map fun col => c.loopGain b * sparseGet (cert.probeRows c b) col]
-  D := [[c.loopGain b * sparseGet (cert.feedRow c b) c.inputs]]
+  C := [(List.range cert.dec.k).map fun col => c.loopGain b * sparseGet
+    ((SparseRealizationCert.outputRows cert.dec
+      ((c.loopNetlist b).probeSparse [c.loopProbe b])).getD 0 []) col]
+  D := [[c.loopGain b * sparseGet
+    ((cert.real.feedthroughRows cert.dec
+      ((c.loopNetlist b).probeSparse [c.loopProbe b])).getD 0 []) c.inputs]]
 
 end LoopCert
 
@@ -226,8 +218,8 @@ theorem transferFunction_loopLTI (s : ℂ) :
   · simp [RatLTI.toSystem, loopLTI, Netlist.sparseRealization, ofSparse_apply,
       List.getD_eq_getElem?_getD, r.is_lt, Netlist.loopNetlist]
   · simp [RatLTI.toSystem, loopLTI, Netlist.sparseRealization, ofSparse_apply,
-      List.getD_eq_getElem?_getD, r.is_lt, probeRows]
-  · simp [RatLTI.toSystem, loopLTI, Netlist.sparseRealization, ofSparse_apply, feedRow,
+      List.getD_eq_getElem?_getD, r.is_lt]
+  · simp [RatLTI.toSystem, loopLTI, Netlist.sparseRealization, ofSparse_apply,
       Netlist.loopNetlist]
 
 /-- The facts that an accepted loop certificate gives about the loop netlist. -/
@@ -268,53 +260,15 @@ theorem isTrajectoryOn_iff (h : cert.check c b = true) {s : Set ℝ} (hs : Uniqu
   obtain ⟨-, -, -, hc, hd, he, hz⟩ := check_spec h
   exact Netlist.isTrajectoryOn_iff_sparseRealization hc hd he hz [c.loopProbe b] hs
 
-/-! ### Margins of a loop named in a netlist -/
-
-/-- **Phase margin of a named loop**, for every gain factor `K ∈ [k₋, k₊]` (#9997's
-`RatLTI.phaseMargin_of_phaseMarginGe` for the return ratio). -/
-theorem phaseMargin_of_phaseMarginGe {ω₁ ω₂ kmin kmax t : ℚ}
-    (h : (cert.loopLTI c b).phaseMarginGe 0 0 ω₁ ω₂ kmin kmax t = true) {K : ℝ}
-    (hK₁ : (kmin : ℝ) ≤ K) (hK₂ : K ≤ kmax) {ω : ℝ} (h0 : 0 < ω)
-    (hc : ‖(K : ℂ) * c.returnRatio b cert ((ω : ℂ) * I)‖ = 1) :
-    (ω₁ : ℝ) ≤ ω ∧ ω ≤ ω₂ ∧
-      Real.arctan t ≤ arg (-((K : ℂ) * c.returnRatio b cert ((ω : ℂ) * I))) := by
-  rw [← transferFunction_loopLTI] at hc ⊢
-  exact (cert.loopLTI c b).phaseMargin_of_phaseMarginGe h hK₁ hK₂ h0 hc
-
-/-- **Gain margin of a named loop**, for every gain factor `K ∈ [k₋, k₊]`: at every `ω > 0` where
-`K T (i ω)` is a negative real number, `‖K T (i ω)‖ ≤ 1 / g`. -/
-theorem gainMargin_of_gainMarginGe {bands : List MarginBand} {kmin kmax g : ℚ}
-    (h : (cert.loopLTI c b).gainMarginGe 0 0 bands kmin kmax g = true) {K : ℝ}
-    (hK₁ : (kmin : ℝ) ≤ K) (hK₂ : K ≤ kmax) {ω : ℝ} (h0 : 0 < ω)
-    (him : ((K : ℂ) * c.returnRatio b cert ((ω : ℂ) * I)).im = 0)
-    (hre : ((K : ℂ) * c.returnRatio b cert ((ω : ℂ) * I)).re < 0) :
-    ‖(K : ℂ) * c.returnRatio b cert ((ω : ℂ) * I)‖ ≤ 1 / g := by
-  rw [← transferFunction_loopLTI] at him hre ⊢
-  exact (cert.loopLTI c b).gainMargin_of_gainMarginGe h hK₁ hK₂ h0 him hre
-
-/-- **Infinite gain margin of a named loop**: the return ratio is not a negative real number at
-any `ω > 0`. -/
-theorem not_phaseCrossover_of_noPhaseCrossover {bands : List MarginBand}
-    (h : (cert.loopLTI c b).noPhaseCrossover 0 0 bands = true) {ω : ℝ} (h0 : 0 < ω)
-    (him : (c.returnRatio b cert ((ω : ℂ) * I)).im = 0) :
-    0 ≤ (c.returnRatio b cert ((ω : ℂ) * I)).re := by
-  rw [← transferFunction_loopLTI] at him ⊢
-  exact (cert.loopLTI c b).not_phaseCrossover_of_noPhaseCrossover h h0 him
-
 end LoopCert
 
 namespace Text
-
-/-- The position of the name `name` in a list of names. -/
-@[expose] def nameIndex (name : List Char) : List (List Char) → Option ℕ
-  | [] => none
-  | x :: xs => if x == name then some 0 else (nameIndex name xs).map (· + 1)
 
 /-- **The loop checker for netlist text**: whether `s` parses, has an element called `name`, and
 `cert` is accepted for the return ratio of that element. -/
 @[expose] def loopText (s name : String) (cert : LoopCert) : Bool :=
   match parse s with
-  | .ok P => match nameIndex name.toList P.branchNames with
+  | .ok P => match P.branchNames.idxOf? name.toList with
     | some b => cert.check P.netlist b
     | none => false
   | .error _ => false
@@ -323,7 +277,7 @@ namespace Text
 `b`, and `cert` is accepted for the return ratio of that branch. -/
 theorem exists_parse_of_loopText {s name : String} {cert : LoopCert}
     (h : loopText s name cert = true) :
-    ∃ P b, parse s = .ok P ∧ nameIndex name.toList P.branchNames = some b ∧
+    ∃ P b, parse s = .ok P ∧ P.branchNames.idxOf? name.toList = some b ∧
       cert.check P.netlist b = true := by
   unfold loopText at h
   split at h
