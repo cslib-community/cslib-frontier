@@ -341,6 +341,82 @@ private theorem isPrefixFreeOraclePPT_guardedReduction {seed : ℕ → ProbComp 
   exact isPrefixFreeOn_guardedOracleRun (valid n) (targetValid n) (encode n key)
     (outLen n) (targetOutLen n) (A n []) oracle hinvalid hwidth result hrun
 
+/-- The guarded real oracle caches answers by the original message. It draws a uniform reply
+when a fresh encoding conflicts with a prior one, and otherwise uses the keyed target family. -/
+private noncomputable def guardedRealCall (valid : List Bool → Bool)
+    (encode oracle : List Bool → List Bool) (width : ℕ) (q : List Bool) (cache : ReplyCache) :
+    PMF (List Bool × ReplyCache) :=
+  if valid q then
+    memoize (fun msg =>
+      if cache.any (fun prior => prefixConflict (encode msg, encode prior.1)) then
+        BitString.uniformList width
+      else PMF.pure ((oracle (encode msg)).take width)) q cache
+  else PMF.pure ([], cache)
+
+private theorem runWith_guardedRealCall (valid : List Bool → Bool)
+    (encode oracle : List Bool → List Bool) (width : ℕ) (q : List Bool)
+    (cache : ReplyCache) (state : Unit) :
+    (ProbOracleComp.runWith (fun req s => PMF.pure (oracle req.2, s))
+      (guardedOracleStep valid encode width q cache) state).map Prod.fst =
+        guardedRealCall valid encode oracle width q cache := by
+  by_cases hvalid : valid q = true
+  · cases hlookup : cache.lookup q with
+    | some reply => simp [guardedOracleStep, guardedRealCall, hvalid, memoize, hlookup]
+    | none =>
+      by_cases hconflict :
+          cache.any (fun prior => prefixConflict (encode q, encode prior.1)) = true
+      · simp [guardedOracleStep, guardedRealCall, hvalid, memoize, hlookup, guardedOracleReply,
+          hconflict, BitString.eval_sampleList, Function.comp_def, PMF.map]
+      · simp [guardedOracleStep, guardedRealCall, hvalid, memoize, hlookup, guardedOracleReply,
+          hconflict]
+  · simp [guardedOracleStep, guardedRealCall, hvalid]
+
+/-- Fixing the target PRF key turns the open guarded run into a closed cached run. -/
+private theorem runWith_guardedReal {α : Type} (valid : List Bool → Bool)
+    (encode oracle : List Bool → List Bool) (width : ℕ) (program : WordOracleComp Unit α) :
+    (ProbOracleComp.runWith (fun req s => PMF.pure (oracle req.2, s))
+      ((guardedOracleRun valid encode width program).run []) ()).map (fun r => r.1.1) =
+    (ProbOracleComp.runWith (fun req => guardedRealCall valid encode oracle width req.2)
+      program []).map Prod.fst := by
+  rw [guardedOracleRun, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
+  apply ProbOracleComp.runWith_map_fst_of_invariant _ _ (Prod.fst : ReplyCache × Unit → ReplyCache)
+    (fun _ => True) (by simp) ?_ program ([], ()) trivial
+  intro req state _
+  rw [PMF.map_comp]
+  exact runWith_guardedRealCall valid encode oracle width req.2 state.1 state.2
+
+/-- The target real game on the guarded reduction is the closed guarded experiment with a
+uniform target PRF key and an independent encoding key. -/
+private theorem eval_prfRealGameOn_guardedReduction (seed : ℕ → ProbComp (List Bool))
+    (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
+    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) :
+    ProbComp.eval
+      (prfRealGameOn targetValid F (guardedReduction seed valid encode outLen A) n) =
+    (BitString.uniformList n).bind fun k => (ProbComp.eval (seed n)).bind fun key =>
+      (ProbOracleComp.runWith (fun req =>
+        guardedRealCall (valid n) (encode n key) (prfOracleOn (targetValid n) F k)
+          (outLen n) req.2) (A n []) []).map Prod.fst := by
+  simp only [prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
+  apply congrArg (BitString.uniformList n).bind
+  funext k
+  let reply := prfOracleOn (targetValid n) F k
+  let reduced := guardedReduction seed valid encode outLen A n []
+  have hrun :
+      ProbComp.eval (reduced.run fun req => pure (reply req.2)) =
+        (ProbOracleComp.runWith (fun req s => PMF.pure (reply req.2, s)) reduced ()).map
+          Prod.fst := by
+    have h := ProbOracleComp.runWith_memoryless (fun req : Unit × List Bool =>
+      PMF.pure (reply req.2)) reduced ()
+    simp only [PMF.pure_map] at h
+    rw [h, PMF.map_comp, ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
+    exact (PMF.map_id _).symm
+  rw [hrun]
+  simp only [reduced, guardedReduction, ProbOracleComp.runWith_sample_bind, PMF.map_bind,
+    ProbOracleComp.runWith_map, PMF.map_comp]
+  exact congrArg (ProbComp.eval (seed n)).bind (funext fun key =>
+    runWith_guardedReal (valid n) (encode n key) reply (outLen n) (A n []))
+
 /-- Every query recorded by the outer oracle came from a message in the inner cache. -/
 private def GuardedIdealInvariant (encode : List Bool → List Bool)
     (state : ReplyCache × ReplyCache) : Prop :=
