@@ -48,9 +48,10 @@ or its constant. The word has `n + C.size` bits, which fit at the admitted width
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.Refuter4n.SReg`: the registers of the search from `32` on, and the
-  four registers of the image; `SReg.Kept`: the registers a routine of the search keeps unless it
-  names them.
+* `Cslib.Algorithms.WordRAM.Refuter4n.SReg.Kept`: the registers a routine of the search keeps
+  unless it names them. The registers of the search from `32` on (`SReg.free` to `SReg.value`) and
+  the four registers of the image (`SReg.numIn`, `SReg.argN`, `SReg.base`, `SReg.numE`) are the
+  abbreviations of the namespace `SReg`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.candidateCode`: the program of one candidate.
 * `Cslib.Algorithms.WordRAM.Refuter4n.pointTime`, `circuitEvalTime`: its instruction bounds.
 
