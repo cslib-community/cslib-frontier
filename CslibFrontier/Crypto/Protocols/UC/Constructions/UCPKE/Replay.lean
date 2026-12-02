@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
-public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 
@@ -32,8 +28,8 @@ This module supplies the reusable building blocks for the single-challenge 1CCA 
    under a Phase-2 oracle that agrees with the original oracle on post-injection states. It is
    kept locally in `UCPKE` because `Adversary` and `Reduction` are its only consumers.
 2. Internal secret-key-free core hybrid state (`UCPKEInternal.CorePKEState`), its binary encodings,
-   total decoding, signed mixture cancellation, and pre-key alignment lifting `E.keyGen κ` out of
-   `hybridOracle`, shared across the UCPKE reduction modules via `UCPKEInternal`.
+   total decoding, and pre-key alignment lifting `E.keyGen κ` out of `hybridOracle`, shared across
+   the UCPKE reduction modules via `UCPKEInternal`.
 
 ## Main definitions
 
@@ -58,7 +54,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Probability Turing.MultiTapeTM
 
 /-! ### Generic two-phase prefix replay on deterministic word-oracle trees -/
 
@@ -268,49 +264,6 @@ theorem map_fst_run_interpret_splitFullOracle (chal : M → PMF (List Bool))
 end GenericReplay
 
 namespace UCPKEInternal
-
-/-- Lower `ProbOracleComp.runWith` on a deterministic saved-coin `MultiTapePTM.runCoins` tree to
-plain `OracleComp.interpret`. -/
-theorem runWith_runCoins_eq_interpret {k : ℕ} {Control Op Store : Type} [DecidableEq Op]
-    (machine : Turing.MultiTapePTM k Bool Control Op)
-    (oracle : Op × List Bool → StateT Store PMF (List Bool))
-    (coins input : List Bool) (s : Store) :
-    ProbOracleComp.runWith oracle
-        (machine.runCoins (fun op w => ProbOracleComp.query (op, w)) coins input) s =
-      (OracleComp.interpret oracle
-        (machine.runCoins (fun op w =>
-          OracleComp.query (spec := fun _ : Op × List Bool => List Bool) (op, w))
-          coins input)).run s := by
-  have hsub : machine.runCoins (fun op w => ProbOracleComp.query (op, w)) coins input =
-      OracleComp.interpret (fun q => ProbOracleComp.query q)
-        (machine.runCoins (fun op w =>
-          OracleComp.query (spec := fun _ : Op × List Bool => List Bool) (op, w))
-          coins input) := by
-    rw [Turing.MultiTapePTM.interpret_runCoins]
-    simp only [OracleComp.interpret_query]
-  rw [hsub, ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_interpret]
-  simp only [ProbOracleComp.query, OracleComp.interpret_query, OracleComp.sumHandler]
-
-/-- Signed difference of success probabilities of `PMF.bind` mixtures agrees whenever pointwise
-signed differences agree on the support of `μ`. -/
-theorem succProbability_bind_sub_eq {α : Type} (μ : PMF α) (f₁ f₂ g₁ g₂ : α → PMF Bool)
-    (h : ∀ a ∈ μ.support,
-      (f₁ a true).toReal - (f₂ a true).toReal = (g₁ a true).toReal - (g₂ a true).toReal) :
-    (Game.succProbability (μ.bind f₁) : ℝ) - Game.succProbability (μ.bind f₂) =
-      (Game.succProbability (μ.bind g₁) : ℝ) - Game.succProbability (μ.bind g₂) := by
-  have hsum : ∀ p : α → PMF Bool, Summable (fun a => (μ a).toReal * (p a true).toReal) := fun p =>
-    Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (by
-        simpa only [ENNReal.toReal_one] using
-          ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one (p a) true)))
-      (Cslib.Probability.PMF.summable_toReal μ)
-  simp only [Game.coe_succProbability, Cslib.Probability.PMF.bind_apply_toReal_tsum]
-  rw [← (hsum f₁).tsum_sub (hsum f₂), ← (hsum g₁).tsum_sub (hsum g₂)]
-  refine tsum_congr fun a => ?_
-  by_cases ha : μ a = 0
-  · simp [ha]
-  · simp only [← mul_sub]
-    exact congrArg ((μ a).toReal * ·) (h a ((PMF.mem_support_iff μ a).mpr ha))
 
 /-! ### Secret-key-free core hybrid state and total `Decoder` codecs -/
 

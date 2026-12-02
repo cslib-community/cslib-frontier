@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Adversary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreBound
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -97,6 +99,26 @@ theorem eval_runWith_hybridOracle_eq_hybridWordGame (E : WordPKEScheme) (C : Fin
       congr 1
     rw [hdec, hsaved κ aux, PMF.map_bind]
   simp_rw [h1]; exact PMF.bind_comm _ _ _
+
+private theorem runWith_runCoins_eq_interpret {k : ℕ} {Control Op Store : Type} [DecidableEq Op]
+    (machine : Turing.MultiTapePTM k Bool Control Op)
+    (oracle : Op × List Bool → StateT Store PMF (List Bool))
+    (coins input : List Bool) (s : Store) :
+    ProbOracleComp.runWith oracle
+        (machine.runCoins (fun op w => ProbOracleComp.query (op, w)) coins input) s =
+      (OracleComp.interpret oracle
+        (machine.runCoins (fun op w =>
+          OracleComp.query (spec := fun _ : Op × List Bool => List Bool) (op, w))
+          coins input)).run s := by
+  have hsub : machine.runCoins (fun op w => ProbOracleComp.query (op, w)) coins input =
+      OracleComp.interpret (fun q => ProbOracleComp.query q)
+        (machine.runCoins (fun op w =>
+          OracleComp.query (spec := fun _ : Op × List Bool => List Bool) (op, w))
+          coins input) := by
+    rw [Turing.MultiTapePTM.interpret_runCoins]
+    simp only [OracleComp.interpret_query]
+  rw [hsub, ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_interpret]
+  simp only [ProbOracleComp.query, OracleComp.interpret_query, OracleComp.sumHandler]
 
 private theorem coreHybridOracle_preserves {E : WordPKEScheme} {C : Finset (Fin 2)} {split κ : ℕ}
     {keys : List Bool × List Bool} {P : CorePKEState → Prop}
@@ -384,38 +406,50 @@ theorem succProbability_hybridWordGame_sub_eq {E : WordPKEScheme} (hLeak : E.Lea
       (pkeCCA2AdversaryAt E C draw clk decBound machine split) false κ).eval : ℝ) -
       Game.succProbability (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
         (pkeCCA2AdversaryAt E C draw clk decBound machine split) true κ).eval := by
-  rw [eval_cca2GameOn_at_eq_split E C draw clk decBound machine hdecSat split κ false,
-      eval_cca2GameOn_at_eq_split E C draw clk decBound machine hdecSat split κ true]
-  have hhyb : ∀ sp, hybridWordGame E C draw clk machine sp κ =
-      (E.keyGen κ).eval.bind fun keys => (draw κ).eval.bind fun aux =>
-        (BitString.uniformList (clk κ aux)).bind fun coins =>
-          ((OracleComp.interpret (pkeExecWire.encodeOracle (coreHybridOracle E sp κ C keys))
-            (machine.runCoins (fun op w => OracleComp.query
-              (spec := fun _ : pkeExecWire.Channel × List Bool => List Bool) (op, w))
-              coins (encProd encUnary encBits (κ, aux)))).run {}).map
-            fun p => Decoder.bool.decode p.1 := fun sp => by
-    unfold hybridWordGame
-    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ => by
-      rw [runWith_runCoins_eq_interpret])))
-  rw [hhyb split, hhyb (split + 1)]
-  refine succProbability_bind_sub_eq _ _ _ _ _ fun keys hkeys => ?_
-  refine succProbability_bind_sub_eq _ _ _ _ _ fun aux _ => ?_
-  refine succProbability_bind_sub_eq _ _ _ _ _ fun coins _ => ?_
-  set t := machine.runCoins (fun op w => OracleComp.query
-    (spec := fun _ : pkeExecWire.Channel × List Bool => List Bool) (op, w))
-    coins (encProd encUnary encBits (κ, aux))
-  have hrf := eval_coreHybrid_eq_runSplit E C decBound split κ keys (hdecSat κ keys hkeys) t false
-  have hrt := eval_coreHybrid_eq_runSplit E C decBound split κ keys (hdecSat κ keys hkeys) t true
-  simp only [Bool.false_eq_true, ↓reduceIte] at hrf hrt
-  rw [hrf, hrt, runSplit, runSplit, PMF.map_bind, PMF.map_bind]
-  refine succProbability_bind_sub_eq _ _ _ _ _ fun ⟨out1, st1⟩ hmem => ?_
-  cases hch : st1.challenge with
-  | none => simp
-  | some m =>
-    have hm := coreP1_challenge_valid C split κ keys t {} [] none
-      (fun _ _ h => by cases h) (fun _ h => by cases h) hmem m hch
-    simp only [E.validPair_dummy hLeak keys.1 hm, ↓reduceIte, Bool.false_eq_true, PMF.map_bind,
-      PMF.map_comp, Function.comp_def]
+  have hadd :
+      hybridWordGame E C draw clk machine split κ true +
+        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+          (pkeCCA2AdversaryAt E C draw clk decBound machine split) true κ).eval true =
+      hybridWordGame E C draw clk machine (split + 1) κ true +
+        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
+          (pkeCCA2AdversaryAt E C draw clk decBound machine split) false κ).eval true := by
+    rw [eval_cca2GameOn_at_eq_split E C draw clk decBound machine hdecSat split κ false,
+        eval_cca2GameOn_at_eq_split E C draw clk decBound machine hdecSat split κ true]
+    have hhyb : ∀ sp, hybridWordGame E C draw clk machine sp κ =
+        (E.keyGen κ).eval.bind fun keys => (draw κ).eval.bind fun aux =>
+          (BitString.uniformList (clk κ aux)).bind fun coins =>
+            ((OracleComp.interpret (pkeExecWire.encodeOracle (coreHybridOracle E sp κ C keys))
+              (machine.runCoins (fun op w => OracleComp.query
+                (spec := fun _ : pkeExecWire.Channel × List Bool => List Bool) (op, w))
+                coins (encProd encUnary encBits (κ, aux)))).run {}).map
+              fun p => Decoder.bool.decode p.1 := fun sp => by
+      unfold hybridWordGame
+      exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ => by
+        rw [runWith_runCoins_eq_interpret])))
+    rw [hhyb split, hhyb (split + 1)]
+    refine PMF.bind_apply_add_eq_on_support fun keys hkeys =>
+      PMF.bind_apply_add_eq_on_support fun aux _ =>
+      PMF.bind_apply_add_eq_on_support fun coins _ => ?_
+    set t := machine.runCoins (fun op w => OracleComp.query
+      (spec := fun _ : pkeExecWire.Channel × List Bool => List Bool) (op, w))
+      coins (encProd encUnary encBits (κ, aux))
+    have hrf := eval_coreHybrid_eq_runSplit E C decBound split κ keys (hdecSat κ keys hkeys) t false
+    have hrt := eval_coreHybrid_eq_runSplit E C decBound split κ keys (hdecSat κ keys hkeys) t true
+    simp only [Bool.false_eq_true, ↓reduceIte] at hrf hrt
+    rw [hrf, hrt, runSplit, runSplit, PMF.map_bind, PMF.map_bind]
+    refine PMF.bind_apply_add_eq_on_support fun ⟨out1, st1⟩ hmem => ?_
+    cases hch : st1.challenge with
+    | none => rfl
+    | some m =>
+      have hm := coreP1_challenge_valid C split κ keys t {} [] none
+        (fun _ _ h => by cases h) (fun _ h => by cases h) hmem m hch
+      simp only [E.validPair_dummy hLeak keys.1 hm, ↓reduceIte, Bool.false_eq_true, PMF.map_bind,
+        PMF.map_comp, Function.comp_def, add_comm]
+  have hreal := congrArg ENNReal.toReal hadd
+  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hreal
+  simp only [Game.coe_succProbability]
+  linarith
 
 /-- Dyadic-averaging equality relating the uniform-split 1CCA game of `pkeCCA2Adversary` to the
 finite average of `pkeCCA2AdversaryAt` over `i : Fin (dyadicSize (hops κ))`. -/
