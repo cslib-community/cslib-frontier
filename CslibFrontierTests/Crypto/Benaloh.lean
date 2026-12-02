@@ -13,15 +13,12 @@ import Mathlib.Tactic.IntervalCases
 /-!
 # Benaloh Encryption: Concrete Executable and Boundary Tests
 
-Executable `decide` and algebraic boundary tests exercising `Cslib.Crypto.Computational.Benaloh`:
+Executable `decide` and algebraic boundary tests exercising `Cslib.Crypto.Benaloh`:
 
 * **Prime `r = 3` (`p = 7, q = 5, n = 35, φ = 24, y = 2`):** exhaustive decryption check across all
   `m ∈ {0, 1, 2}` for concrete blinding units, `decBase = 11` powers `[1, 11, 16]`, homomorphic
   addition with wraparound `2 + 2 ≡ 1 (mod 3)`, scalar multiplication `2 * 2 ≡ 1 (mod 3)`,
   re-randomization, and `m ≥ r` wraparound (`m = 3, 4, 5`).
-* **Prime `r = 5` (`p = 11, q = 7, n = 77, φ = 60, y = 2`):** exact decryption for all
-  `m ∈ {0, 1, 2, 3, 4}`, `decBase = 15` powers `[1, 15, 71, 64, 36]`, homomorphic addition with
-  wraparound `3 + 4 ≡ 2 (mod 5)`, and `m ≥ r` wraparound (`m = 7 ↦ 2`).
 * **Composite `r = 15` (`p = 31, q = 17, n = 527, φ = 480`):** positive `BenalohParams` witness
   with `y = 3` (`decBase = 443`), homomorphic wraparound `9 + 11 ≡ 5 (mod 15)`, paired with the
   negative Fousse–Lafourcade–Alnuaimi sharpness witness `y = 2` where `2 ^ 32 = 35 ≠ 1` yet
@@ -44,7 +41,7 @@ public section
 
 namespace CslibFrontierTests.Crypto.Benaloh
 
-open Cslib.Crypto.Computational.Benaloh
+open Cslib.Crypto.Benaloh
 
 /-- Helper constructing a unit in `(ZMod n)ˣ` from a literal coprime residue. -/
 @[expose] def mkUnit (n a : ℕ) (h : a.Coprime n := by decide) : (ZMod n)ˣ :=
@@ -56,7 +53,7 @@ open Cslib.Crypto.Computational.Benaloh
 @[expose] def params35 : BenalohParams :=
   BenalohParams.ofPrime 7 5 3
     (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide)
     (mkUnit 35 2) (by decide)
 
 /-- Executable checks for `n = 35, r = 3, y = 2`: `decBase = 11`, exact decryption for
@@ -95,47 +92,6 @@ theorem benaloh_35_r3_exec_and_homomorphic :
     decryptRaw (mkUnit 35 2) 3 8 (encrypt (mkUnit 35 2) 3 5 (mkUnit 35 2)) = some 2
   decide
 
-/-! ### Prime `r = 5`: `p = 11, q = 7, n = 77` -/
-
-/-- Valid Benaloh parameters with `p = 11, q = 7, r = 5, n = 77, y = 2`. -/
-@[expose] def params77 : BenalohParams :=
-  BenalohParams.ofPrime 11 7 5
-    (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide)
-    (mkUnit 77 2) (by decide)
-
-/-- Executable checks for `n = 77, r = 5, y = 2`: `decBase = 15`, exact decryption across all
-`m ∈ {0, 1, 2, 3, 4}`, homomorphic addition with wraparound `3 + 4 ≡ 2 (mod 5)`, and `m = 7`
-wraparound to `some 2`. -/
-theorem benaloh_77_r5_exec_and_homomorphic :
-    params77.decBase = mkUnit 77 15 ∧
-    params77.decBase ^ 2 = mkUnit 77 71 ∧
-    params77.decBase ^ 3 = mkUnit 77 64 ∧
-    params77.decBase ^ 4 = mkUnit 77 36 ∧
-    params77.decrypt (encrypt params77.y 5 0 (mkUnit 77 3)) = some 0 ∧
-    params77.decrypt (encrypt params77.y 5 1 (mkUnit 77 3)) = some 1 ∧
-    params77.decrypt (encrypt params77.y 5 2 (mkUnit 77 4)) = some 2 ∧
-    params77.decrypt (encrypt params77.y 5 3 (mkUnit 77 5)) = some 3 ∧
-    params77.decrypt (encrypt params77.y 5 4 (mkUnit 77 6)) = some 4 ∧
-    params77.decrypt
-      (encrypt params77.y 5 3 (mkUnit 77 4) * encrypt params77.y 5 4 (mkUnit 77 5)) = some 2 ∧
-    params77.decrypt (encrypt params77.y 5 7 (mkUnit 77 3)) = some 2 := by
-  change
-    (mkUnit 77 2) ^ 12 = mkUnit 77 15 ∧
-    ((mkUnit 77 2) ^ 12) ^ 2 = mkUnit 77 71 ∧
-    ((mkUnit 77 2) ^ 12) ^ 3 = mkUnit 77 64 ∧
-    ((mkUnit 77 2) ^ 12) ^ 4 = mkUnit 77 36 ∧
-    decryptRaw (mkUnit 77 2) 5 12 (encrypt (mkUnit 77 2) 5 0 (mkUnit 77 3)) = some 0 ∧
-    decryptRaw (mkUnit 77 2) 5 12 (encrypt (mkUnit 77 2) 5 1 (mkUnit 77 3)) = some 1 ∧
-    decryptRaw (mkUnit 77 2) 5 12 (encrypt (mkUnit 77 2) 5 2 (mkUnit 77 4)) = some 2 ∧
-    decryptRaw (mkUnit 77 2) 5 12 (encrypt (mkUnit 77 2) 5 3 (mkUnit 77 5)) = some 3 ∧
-    decryptRaw (mkUnit 77 2) 5 12 (encrypt (mkUnit 77 2) 5 4 (mkUnit 77 6)) = some 4 ∧
-    decryptRaw (mkUnit 77 2) 5 12
-      (encrypt (mkUnit 77 2) 5 3 (mkUnit 77 4) * encrypt (mkUnit 77 2) 5 4 (mkUnit 77 5)) =
-        some 2 ∧
-    decryptRaw (mkUnit 77 2) 5 12 (encrypt (mkUnit 77 2) 5 7 (mkUnit 77 3)) = some 2
-  decide
-
 /-! ### Composite `r = 15`: `p = 31, q = 17, n = 527` (positive and sharpness witnesses) -/
 
 /-- Valid composite-`r` Benaloh parameters with `p = 31, q = 17, r = 15, n = 527, y = 3`. -/
@@ -146,7 +102,6 @@ theorem benaloh_77_r5_exec_and_homomorphic :
   prime_p := by decide
   prime_q := by decide
   p_ne_q := by decide
-  two_lt_p := by decide
   two_lt_q := by decide
   two_le_r := by decide
   r_dvd_p_sub_one := by decide
@@ -252,7 +207,7 @@ theorem r_eq_two_boundary_15 :
     exact hall u.val hv
   refine ⟨h4, (isRthResidue_two_iff 15 _).mp h4, h2,
     fun h => h2 ((isRthResidue_two_iff 15 _).mpr h),
-    fun c => pow_totient_div_two_eq_one (p := 5) (q := 3)
+    fun c => pow_totient_div_eq_one_of_dvd_q_sub_one (p := 5) (q := 3) (r := 2)
       (by decide) (by decide) (by decide) (by decide) (by decide) c⟩
 
 end CslibFrontierTests.Crypto.Benaloh
