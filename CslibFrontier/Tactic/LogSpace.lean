@@ -125,146 +125,16 @@ private meta def knownCall : Aesop.RuleTac :=
 private meta def namedCertificate : Aesop.RuleTac :=
   Cslib.Tactic.applyCertificates ``ComputableInLogSpace
 
-/-- Whether `e`, under binders, `let`s and metadata, is an embedding `⟨_, _⟩ : α ↪ List Bool`. -/
-private meta partial def isEncodingBody (e : Expr) : Bool :=
-  match e.consumeMData with
-  | .lam _ _ b _ | .letE _ _ _ b _ => isEncodingBody b
-  | e => e.isAppOfArity ``Function.Embedding.mk 4 &&
-      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
-
-/-- Whether `type`, under universal binders, returns an encoding `α ↪ List Bool`. -/
-private meta partial def returnsEncoding (type : Expr) : Bool :=
-  match type.consumeMData with
-  | .forallE _ _ b _ => returnsEncoding b
-  | e => e.isAppOfArity ``Function.Embedding 2 &&
-      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
-
-/-- Core primitive encodings kept folded during logspace certificate search.
-`Decidable.decide` is intentionally not folded so compound `BEq` instances (such as `instBEqProd`)
-continue to unify with `instBEqOfDecidableEq`. -/
-private meta def coreFoldedEncodings : Array Name := #[
-  `Cslib.Encoding.encDelimited, `Cslib.Encoding.encBool, `Cslib.Encoding.encBits,
-  `Cslib.Encoding.encNat, `Cslib.Encoding.encFin, `Cslib.Encoding.encFintype,
-  `Cslib.Encoding.encSubsingleton, `Cslib.Encoding.encProd, `Cslib.Encoding.encSigma,
-  `Cslib.Encoding.encSum, `Cslib.Encoding.encOption, `Cslib.Encoding.encList,
-  `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encOption, `Turing.MultiTapeTM.encBits,
-  `Turing.MultiTapeTM.encFinEnum, `Turing.MultiTapeTM.encFinite,
-  `Turing.MultiTapeTM.encPi, `Turing.MultiTapeTM.encDPi, `Turing.MultiTapeTM.encOfEquiv,
-  `Turing.MultiTapeTM.encBitString, `Turing.MultiTapeTM.encIntBin, `Turing.MultiTapeTM.encRat,
-  `Turing.MultiTapeTM.encSign]
-
-/-- Collect primitive encodings referenced by `target` or `lctx`, following encoding aliases. -/
-private meta def collectGoalPrimitiveEncodings (env : Environment) (target : Expr)
-    (lctx : LocalContext) : Array Name := Id.run do
-  let mut seen : Std.HashSet Name := {}
-  let mut work : Array (Name × Nat) := #[]
-  let pushConsts (e : Expr) (seen : Std.HashSet Name) (work : Array (Name × Nat)) :=
-    e.foldConsts (seen, work) fun name (seen, work) =>
-      if seen.contains name then (seen, work) else (seen.insert name, work.push (name, 3))
-  (seen, work) := pushConsts target seen work
-  for decl in lctx do
-    if !decl.isImplementationDetail then
-      (seen, work) := pushConsts decl.type seen work
-  let mut folded : Array Name := #[]
-  let mut i := 0
-  while i < work.size do
-    let (name, depth) := work[i]!
-    i := i + 1
-    if let some (.defnInfo d) := env.find? name then
-      if isEncodingBody d.value then
-        folded := folded.push name
-      else if depth > 0 && returnsEncoding d.type then
-        (seen, work) := d.value.foldConsts (seen, work) fun c (seen, work) =>
-          if seen.contains c then (seen, work) else (seen.insert c, work.push (c, depth - 1))
-  return folded
-
-/-- Whether `withEncodingGuard` is already active in this local search environment. -/
-private meta initialize encodingGuardActive : EnvExtension Bool ←
-  registerEnvExtension (pure false) (asyncMode := .local)
-
-/-- Mark primitive encodings irreducible in the local search environment. -/
-private meta def foldedEncodingEnvironment (env : Environment) (target : Expr)
-    (lctx : LocalContext) : Environment :=
-  let extra := collectGoalPrimitiveEncodings env target lctx
-  let env := reducibilityExtraExt.ext.modifyState (asyncMode := .local) (log := .unlogged) env
-    fun s =>
-      match s.stateStack with
-      | top :: stack =>
-        let status := coreFoldedEncodings.foldl (init := top.state) fun st name =>
-          if env.contains name then st.insert name .irreducible else st
-        let status := extra.foldl (init := status) fun st name => st.insert name .irreducible
-        { s with stateStack := { top with state := status } :: stack }
-      | [] => s
-  encodingGuardActive.setState env true
-
-/-- Run `action` without unfolding primitive encodings. Idempotent when already active. -/
-private meta def withEncodingGuard {α : Type} (action : TacticM α) : TacticM α := do
-  let env ← getEnv
-  if encodingGuardActive.getState env then
-    action
-  else
-    withMainContext do
-      let target ← instantiateMVars (← getMainTarget)
-      withEnv (foldedEncodingEnvironment env target (← getLCtx)) action
-
-/-- Snapshot `(target, local decl types and let-values)` of a root goal whose pre-Aesop `fun_prop`
-fast path failed, so `compositional` skips repeating the identical search on an unchanged root. -/
-private meta initialize failedFastPathSnapshot :
-    EnvExtension (Option (Expr × Array (Expr × Option Expr))) ←
-  registerEnvExtension (pure none) (asyncMode := .local)
-
-/-- Capture `(target, local decl types and let-values)` of `goal` for fast-path deduplication. -/
-private meta def captureGoalSnapshot (goal : MVarId) :
-    MetaM (Expr × Array (Expr × Option Expr)) :=
-  goal.withContext do
-    let target ← instantiateMVars (← goal.getType)
-    let mut decls : Array (Expr × Option Expr) := #[]
-    for decl in ← getLCtx do
-      unless decl.isImplementationDetail do
-        decls := decls.push (← instantiateMVars decl.type, ← decl.value?.mapM instantiateMVars)
-    return (target, decls)
-
 /-- Composition closes ordinary leaves; bounded construction is a separate alternative. -/
 @[aesop unsafe 95% tactic (rule_sets := [LogSpace])]
-private meta def compositional : TacticM Unit := withMainContext <| withEncodingGuard do
+private meta def compositional : TacticM Unit := withMainContext <|
+    Cslib.Tactic.withEncodingGuard do
   unless (← getMainTarget).isAppOf ``ComputableInLogSpace do
     throwError "expected a logspace goal"
-  if let some (savedTarget, savedDecls) := failedFastPathSnapshot.getState (← getEnv) then
-    let (target, decls) ← captureGoalSnapshot (← getMainGoal)
-    if target == savedTarget && decls == savedDecls then
-      throwError "root goal already failed compositional fast path"
+  if ← Cslib.Tactic.isFailedFastPath then
+    throwError "root goal already failed compositional fast path"
   Term.withoutErrToSorry <| withoutRecover do
     evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))
-
-/-- Whether `goal`'s target or local context contains any unassigned expression metavariable. -/
-private meta def goalHasExprMVar (goal : MVarId) : MetaM Bool := goal.withContext do
-  if (← instantiateMVars (← goal.getType)).hasExprMVar then return true
-  for decl in ← getLCtx do
-    unless decl.isImplementationDetail do
-      if (← instantiateMVars decl.type).hasExprMVar then return true
-      if let some val := decl.value? then
-        if (← instantiateMVars val).hasExprMVar then return true
-  return false
-
-/-- Try `fun_prop` directly on the main goal before booting `aesop`, skipping duplicate work at the
-root on fallback. -/
-private meta def withFunPropFastPath (fallback : TacticM Unit) : TacticM Unit := do
-  let goal ← getMainGoal
-  if ← goalHasExprMVar goal then
-    fallback
-    return
-  let saved ← saveState
-  let ok ←
-    try
-      Term.withoutErrToSorry <| withoutRecover <| focus do
-        evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))
-      pure true
-    catch _ =>
-      saved.restore
-      pure false
-  if ok then return
-  let snap ← captureGoalSnapshot goal
-  withEnv (failedFastPathSnapshot.setState (← getEnv) (some snap)) fallback
 
 end Cslib.Tactic.LogSpace
 
@@ -289,9 +159,14 @@ elab_rules : tactic
         routine, with the goal's encodings, or unfold a definition with `logspace [f]`. \
         An answer vector `(List.range (r a)).map (f a)` also needs a hypothesis \
         `∀ a, r a ≤ k`." do
-      Cslib.Tactic.LogSpace.withEncodingGuard <| Cslib.Tactic.LogSpace.withFunPropFastPath do
-        evalTactic (← `(tactic| solve |
-          aesop (config := { terminal := true, enableSimp := false })
-            (rule_sets := [LogSpace])))
+      Cslib.Tactic.withEncodingGuard <|
+        Cslib.Tactic.withFunPropFastPath
+            (fun _ => pure true)
+            (fun ranRoot => do
+              ranRoot.set true
+              evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))) do
+          evalTactic (← `(tactic| solve |
+            aesop (config := { terminal := true, enableSimp := false })
+              (rule_sets := [LogSpace])))
 
 end

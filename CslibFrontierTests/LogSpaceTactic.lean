@@ -217,4 +217,11 @@ example (f : ℕ → Fin 16 × Fin 16)
     have : ComputableInLogSpace (fun n => decide (p n)) encUnary encBool := by logspace
   trivial
 
+-- The pre-Aesop fast path prefers an applicable local implication over global rules,
+-- keeping the local hypothesis referenced.
+example (P : Prop) (hp : P)
+    (h : P → ComputableInLogSpace (fun x : List Bool => x) encBits encBits) :
+    ComputableInLogSpace (fun x : List Bool => x) encBits encBits := by
+  logspace
+
 end CslibFrontierTests.LogSpaceTactic

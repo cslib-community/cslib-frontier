@@ -512,6 +512,21 @@ example (f : ℕ → Fin 16 × Fin 16)
     have : ComputableInPolyTime (fun n => decide (p n)) encUnary encBool := by polytime
   trivial
 
+private def encFin16PairDirect : (Fin 16 × Fin 16) ↪ List Bool :=
+  ⟨fun p => List.replicate (FinEnum.equiv p).val true, fun _ _ h =>
+    FinEnum.equiv.injective (Fin.ext (by simpa using congrArg List.length h))⟩
+
+set_option maxHeartbeats 20000 in
+-- `collectGoalEncodings` also walks local `let` values, so a custom primitive encoding
+-- referenced only inside a local `let` body (`Unit → _`) stays irreducible under `withEncodingGuard`.
+example (f : ℕ → Fin 16 × Fin 16)
+    (_hf : ComputableInPolyTime f encUnary (encProd (encFinEnum (Fin 16)) (encFinEnum (Fin 16)))) :
+    True := by
+  let encWrap : Unit → (Fin 16 × Fin 16) ↪ List Bool := fun _ => encFin16PairDirect
+  fail_if_success
+    have : ComputableInPolyTime f encUnary (encWrap ()) := by polytime
+  trivial
+
 -- Keeping `Decidable.decide` unfoldable lets `instBEqProd` unify with `instBEqOfDecidableEq`
 -- when applying `[DecidableEq α]` certificates such as `ComputableInPolyTime.idxOfWithInput`.
 example :

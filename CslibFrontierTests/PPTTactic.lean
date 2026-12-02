@@ -318,4 +318,15 @@ example (g : (List Bool × List Bool → List Bool) → List Bool → ProbComp B
   intro norm h
   ppt
 
+-- Closed PPT normalization also preserves `Turing.MultiTapeTM.encUnit_apply`, so a local `let`
+-- using `encUnit` still unifies under `withEncodingGuard`.
+example (g : (Unit → List Bool) → List Bool → ProbComp Bool) :
+    let norm : Unit → List Bool := fun u => encUnit u
+    IsPPTOn encBits encBool (fun w => g norm w) →
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← ProbComp.uniform Bool
+      if bit then g (fun u => encUnit u) word else pure false) := by
+  intro norm h
+  ppt
+
 end CslibFrontierTests.PPTTactic

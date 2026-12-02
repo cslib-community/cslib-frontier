@@ -384,17 +384,6 @@ private meta def hasRawPremise (name : Name) : MetaM Bool := do
     (fun cache result => { cache with premises := cache.premises.insert name result })
     (typeHasRawPremise info.type)
 
-open Lean in
-/-- Modify only the search's environment copy, including during asynchronous proof elaboration.
-The change cannot escape `withEnv`, so it is local and needs no persistent write log. -/
-private meta def searchRuleState {α β σ : Type} (ext : ScopedEnvExtension α β σ)
-    (env : Environment) (f : σ → σ) : Environment :=
-  ext.ext.modifyState (asyncMode := .local) (log := .unlogged) env fun s =>
-    match s.stateStack with
-    | top :: stack =>
-      { s with stateStack := { top with state := f top.state } :: stack }
-    | [] => s
-
 open Lean Meta in
 /-- Recognize raw properties themselves, including full-arity reducible aliases. -/
 private meta def isRawProperty (name : Name) : MetaM Bool := do
@@ -414,7 +403,7 @@ private meta def plainRuleEnvironment (env : Environment) : MetaM Environment :=
       return if ← isRawProperty decl.funPropName then names.insert decl.funPropName else names
   -- Local implications are enumerated independently of the theorem tables. Their raw premises
   -- may use supplied assumptions, but cannot initiate raw function-property proof search.
-  return searchRuleState funPropDeclsExt env fun s =>
+  return Cslib.Tactic.modifyLocalScopedState funPropDeclsExt env fun s =>
     { s with decls := s.decls.fold (init := {}) fun tree _ decl =>
         if rawProperties.contains decl.funPropName then tree
         else tree.insertKeyValue decl.path decl }
@@ -465,7 +454,8 @@ private meta def plainBuiltinEnvironment (env : Environment) : MetaM Environment
       { rule with tac := .ruleTac ``Internal.applyLocalCertificates } else rule
     (index.add rule rule.indexingMode, matched)
   unless matched.size == 1 do throwError "expected one builtin local-application rule"
-  return searchRuleState ext env fun state => { state with unsafeRules := index }
+  return Cslib.Tactic.modifyLocalScopedState ext env fun state =>
+    { state with unsafeRules := index }
 
 open Lean Meta Mathlib.Meta.FunProp in
 /-- Prepare only immutable global declaration classifications, never proofs or local evidence.
@@ -527,18 +517,10 @@ meta def Internal.withPlainRuleCache (action : TacticM Unit) : TacticM Unit :=
       fun certificates key entries => do
         let entries ← entries.filterM fun (name, _) => return !(← hasRawPremise name)
         return certificates.insert key entries
-    let env := searchRuleState Cslib.Tactic.certificateExt env fun _ => certificates
+    let env := Cslib.Tactic.modifyLocalScopedState Cslib.Tactic.certificateExt env fun _ =>
+      certificates
     let env ← plainBuiltinEnvironment env
     withEnv env action
-
-open Lean Meta in
-/-- Apply an existing fact only when matching its conclusion determines every argument. -/
-private meta def matchLocalCertificate (fact : Expr) (target : Expr) : MetaM (Option Expr) := do
-  let (xs, _, conclusion) ← forallMetaTelescope (← inferType fact)
-  unless ← isDefEq conclusion target do return none
-  let args ← xs.mapM instantiateMVars
-  if args.any Expr.hasExprMVar then return none
-  return some (mkAppN fact args)
 
 open Lean Meta in
 /-- Instantiate a supplied local certificate family without proving any new premise. Every
@@ -547,7 +529,7 @@ private meta def knownLocalCertificate (target : Expr) : MetaM (Option Expr) := 
   for decl in ← getLCtx do
     unless decl.isImplementationDetail do
       let saved ← saveState
-      let proof? ← matchLocalCertificate decl.toExpr target
+      let proof? ← Cslib.Tactic.matchLocalCertificate decl.toExpr target
       if proof?.isSome then return proof?
       saved.restore
   return none
@@ -626,7 +608,7 @@ private meta def polytimeConditionalFast : TacticM Unit := withMainContext do
         let index := (ext.getState env).unsafeRules.fold (init := {}) fun index rule =>
           if rule.name.name == ``polytimeConditional then index.add rule rule.indexingMode
           else index
-        let env := searchRuleState ext env fun _ =>
+        let env := Cslib.Tactic.modifyLocalScopedState ext env fun _ =>
           { Aesop.BaseRuleSet.empty with unsafeRules := index }
         withEnv env do
           evalTactic (← `(tactic| solve | all_goals
@@ -666,175 +648,12 @@ meta def Internal.withFailureHint (tacticName : String) (action : TacticM Unit) 
         one attempted route:\n{message}")
     | .internal .. => throw ex
 
-open Lean in
-/-- Whether `e`, under binders, `let`s and metadata, is an embedding `⟨_, _⟩ : α ↪ List Bool`. -/
-private meta partial def isEncodingBody (e : Expr) : Bool :=
-  match e.consumeMData with
-  | .lam _ _ b _ | .letE _ _ _ b _ => isEncodingBody b
-  | e => e.isAppOfArity ``Function.Embedding.mk 4 &&
-      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
-
-open Lean in
-/-- Whether `type`, under universal binders, returns an encoding `α ↪ List Bool`. -/
-private meta partial def returnsEncoding (type : Expr) : Bool :=
-  match type.consumeMData with
-  | .forallE _ _ b _ => returnsEncoding b
-  | e => e.isAppOfArity ``Function.Embedding 2 &&
-      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
-
-open Lean in
-/-- Core primitive encodings kept folded during certificate search. Augmented dynamically with
-primitive encodings referenced by the goal or local context (including through encoding aliases).
-`Decidable.decide` is intentionally not folded: `isDefEq` must unfold it to unify compound `BEq`
-instances such as `instBEqProd` with `instBEqOfDecidableEq`. -/
-private meta def coreFoldedEncodings : Array Name := #[
-  `Cslib.Encoding.encDelimited, `Cslib.Encoding.encBool, `Cslib.Encoding.encBits,
-  `Cslib.Encoding.encNat, `Cslib.Encoding.encFin, `Cslib.Encoding.encFintype,
-  `Cslib.Encoding.encSubsingleton, `Cslib.Encoding.encProd, `Cslib.Encoding.encSigma,
-  `Cslib.Encoding.encSum, `Cslib.Encoding.encOption, `Cslib.Encoding.encList,
-  `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encOption, `Turing.MultiTapeTM.encBits,
-  `Turing.MultiTapeTM.encFinEnum, `Turing.MultiTapeTM.encFinite,
-  `Turing.MultiTapeTM.encPi, `Turing.MultiTapeTM.encDPi, `Turing.MultiTapeTM.encOfEquiv,
-  `Turing.MultiTapeTM.encBitString, `Turing.MultiTapeTM.encIntBin, `Turing.MultiTapeTM.encRat,
-  `Turing.MultiTapeTM.encSign]
-
-open Lean in
-/-- `@[simp]` lemmas that unfold encodings kept irreducible by `coreFoldedEncodings`.
-Erased during `polytimeSimpAll` when `preserveDefinitions = true` so `simp_all` never rewrites a
-folded encoding into its body while `withEncodingGuard` prevents `isDefEq` from re-unifying the
-two forms (for instance when one copy sits behind a local `let`). -/
-private meta def coreFoldedEncodingSimpLemmas : Array Name := #[
-  `Cslib.Encoding.encDelimited_apply, `Cslib.Encoding.encBool_apply,
-  `Cslib.Encoding.encBits_apply, `Cslib.Encoding.encNat_apply,
-  `Cslib.Encoding.encFin_apply, `Cslib.Encoding.encFin_eq_nil,
-  `Cslib.Encoding.encFintype_apply, `Cslib.Encoding.encFintype_eq_nil,
-  `Cslib.Encoding.encSubsingleton_apply, `Cslib.Encoding.encProd_apply,
-  `Cslib.Encoding.encSigma_apply, `Cslib.Encoding.encSum_inl, `Cslib.Encoding.encSum_inr,
-  `Cslib.Encoding.encOption_none, `Cslib.Encoding.encOption_some,
-  `Cslib.Encoding.encList_nil, `Cslib.Encoding.encList_cons, `Cslib.Encoding.encList_append,
-  `Turing.MultiTapeTM.encDelimited_apply, `Turing.MultiTapeTM.encBool_apply,
-  `Turing.MultiTapeTM.encBits_apply, `Turing.MultiTapeTM.encNat_apply,
-  `Turing.MultiTapeTM.encPair_apply, `Turing.MultiTapeTM.encProd_apply,
-  `Turing.MultiTapeTM.encSigma_apply, `Turing.MultiTapeTM.encUnary_apply,
-  `Turing.MultiTapeTM.encOption_apply, `Turing.MultiTapeTM.encOption_none,
-  `Turing.MultiTapeTM.encOption_some, `Turing.MultiTapeTM.encPi_apply,
-  `Turing.MultiTapeTM.encDPi_apply, `Turing.MultiTapeTM.encFinFn_apply,
-  `Turing.MultiTapeTM.encOfEquiv_apply, `Turing.MultiTapeTM.encBitString_apply,
-  `Turing.MultiTapeTM.encIntBin_apply, `Turing.MultiTapeTM.encRat_apply,
-  `Turing.MultiTapeTM.encSign_apply, `Turing.MultiTapeTM.encFinEnum_fin_apply]
-
-open Lean in
-/-- Walk constants referenced by `target` or `lctx`, following encoding aliases (definitions
-returning `α ↪ List Bool` whose body is not itself `Function.Embedding.mk`) up to 3 hops.
-Returns `(primitiveEncodings, nonCoreEncodings)`, where `primitiveEncodings` have
-`Function.Embedding.mk` bodies and `nonCoreEncodings` are all non-core definitions returning
-`α ↪ List Bool` (including `enc_structure`, `enc_inductive`, and custom encodings). -/
-private meta def collectGoalEncodings (env : Environment) (target : Expr)
-    (lctx : LocalContext) : Array Name × Array Name := Id.run do
-  let mut seen : Std.HashSet Name := {}
-  let mut work : Array (Name × Nat) := #[]
-  let pushConsts (e : Expr) (seen : Std.HashSet Name) (work : Array (Name × Nat)) :=
-    e.foldConsts (seen, work) fun name (seen, work) =>
-      if seen.contains name then (seen, work) else (seen.insert name, work.push (name, 3))
-  (seen, work) := pushConsts target seen work
-  for decl in lctx do
-    if !decl.isImplementationDetail then
-      (seen, work) := pushConsts decl.type seen work
-  let mut primitive : Array Name := #[]
-  let mut nonCore : Array Name := #[]
-  let mut i := 0
-  while i < work.size do
-    let (name, depth) := work[i]!
-    i := i + 1
-    if let some (.defnInfo d) := env.find? name then
-      if returnsEncoding d.type && !coreFoldedEncodings.contains name then
-        nonCore := nonCore.push name
-      if isEncodingBody d.value then
-        primitive := primitive.push name
-      else if depth > 0 && returnsEncoding d.type then
-        (seen, work) := d.value.foldConsts (seen, work) fun c (seen, work) =>
-          if seen.contains c then (seen, work) else (seen.insert c, work.push (c, depth - 1))
-  return (primitive, nonCore)
-
-open Lean Meta in
-/-- Saved reducibility state from before `Internal.withEncodingGuard`, so side-goal `simp_all`
-dischargers can restore standard unfolding in O(1). -/
-private meta initialize unguardedReducibility :
-    EnvExtension (Option (SMap Name ReducibilityStatus)) ←
-  registerEnvExtension (pure none) (asyncMode := .local)
-
-open Lean Meta in
-/-- Mark primitive encodings (`⟨_, _⟩ : α ↪ List Bool`) irreducible in the
-search's local environment copy. Because unfolding stays on Lean's native `canUnfoldDefault` path
-(`customCanUnfoldPredicate? := none`), there is zero interpreter overhead per `whnf`/`isDefEq`
-step while aliases naming an encoding still unfold. -/
-private meta def foldedEncodingEnvironment (env : Environment) (target : Expr)
-    (lctx : LocalContext) : Environment :=
-  let extra := (collectGoalEncodings env target lctx).1
-  searchRuleState reducibilityExtraExt env fun status =>
-    let status := coreFoldedEncodings.foldl (init := status) fun status name =>
-      if env.contains name then status.insert name .irreducible else status
-    extra.foldl (init := status) fun status name => status.insert name .irreducible
-
-open Lean Meta Elab Tactic in
-/-- Run `action` without unfolding primitive encodings. Idempotent when already active. -/
-meta def Internal.withEncodingGuard {α : Type} (action : TacticM α) : TacticM α := do
-  let env ← getEnv
-  if (unguardedReducibility.getState env).isSome then
-    action
-  else
-    withMainContext do
-      let target ← instantiateMVars (← getMainTarget)
-      let saved := reducibilityExtraExt.getState env
-      let env := unguardedReducibility.setState
-        (foldedEncodingEnvironment env target (← getLCtx)) (some saved)
-      withEnv env action
-
-open Lean Meta in
-/-- Restore standard unfolding for arithmetic and fallback `simp_all` side-goal dischargers. -/
-private meta def withoutEncodingGuard {α : Type} (action : MetaM α) : MetaM α := do
-  let env ← getEnv
-  match unguardedReducibility.getState env with
-  | none => action
-  | some saved =>
-    let env := searchRuleState reducibilityExtraExt env fun _ => saved
-    let env := unguardedReducibility.setState env none
-    withEnv env action
-
-open Lean Meta in
-/-- Snapshot `(target, local decl types and let-values)` of a root goal whose pre-Aesop `fun_prop`
-fast path ran directly on the root and failed, so Aesop's `fun_prop` rule skips repeating the
-identical search on an unchanged root. -/
-private meta initialize failedFastPathSnapshot :
-    EnvExtension (Option (Expr × Array (Expr × Option Expr))) ←
-  registerEnvExtension (pure none) (asyncMode := .local)
-
-open Lean Meta in
-/-- Capture `(target, local decl types and let-values)` of `goal` for fast-path deduplication. -/
-private meta def captureGoalSnapshot (goal : MVarId) :
-    MetaM (Expr × Array (Expr × Option Expr)) :=
-  goal.withContext do
-    let target ← instantiateMVars (← goal.getType)
-    let mut decls : Array (Expr × Option Expr) := #[]
-    for decl in ← getLCtx do
-      unless decl.isImplementationDetail do
-        decls := decls.push (← instantiateMVars decl.type, ← decl.value?.mapM instantiateMVars)
-    return (target, decls)
-
-open Lean Meta Elab Tactic in
-/-- Whether the current goal matches the snapshot of a just-failed pre-Aesop fast path. -/
-meta def Internal.isFailedFastPath : TacticM Bool := withMainContext do
-  let some (savedTarget, savedDecls) := failedFastPathSnapshot.getState (← getEnv)
-    | return false
-  let (target, decls) ← captureGoalSnapshot (← getMainGoal)
-  return target == savedTarget && decls == savedDecls
-
 open Lean Meta Elab Tactic Mathlib.Meta.FunProp in
 /-- Shared compositional backend with a fresh alias-aware raw-premise boundary. The standard
 assumption discharger and ordinary transition depth are retained; callers keep their step limit.
 Consumers can reuse the same boundary for nested plain deterministic goals. -/
 meta def Internal.funPropWithPlainBoundary (maxSteps : Nat) : TacticM Unit := do
-  withMainContext <| Internal.withEncodingGuard do
+  withMainContext <| Cslib.Tactic.withEncodingGuard do
     let goal ← getMainGoal
     let target ← goal.getType
     let disch : Expr → MetaM (Option Expr) := fun e => do
@@ -861,109 +680,13 @@ meta def Internal.funPropWithPlainBoundary (maxSteps : Nat) : TacticM Unit := do
     goal.assign result.proof
     replaceMainGoal []
 
-open Lean Meta in
-/-- Strip leading universal binders to inspect the head constant of a declaration's conclusion. -/
-private meta partial def conclusionHeadName? (type : Expr) : Option Name :=
-  match type.consumeMData with
-  | .forallE _ _ b _ => conclusionHeadName? b
-  | e => e.getAppFn.constName?
-
-open Lean Meta in
-/-- Try closing `goal` directly from a local hypothesis or local implication whose premises are
-satisfied by local facts, using reducible transparency only. Preserves Aesop's preference for
-local assumptions and implications before global `fun_prop` theorems. -/
-private meta def tryLocalCertificate (goal : MVarId) : MetaM Bool := goal.withContext do
-  let target := (← instantiateMVars (← goal.getType)).consumeMData
-  let some targetHead := target.getAppFn.constName? | return false
-  let lctx ← getLCtx
-  for decl in lctx do
-    if decl.isImplementationDetail then continue
-    unless conclusionHeadName? decl.type == some targetHead do continue
-    let saved ← saveState
-    let ok ← withReducible do
-      let (xs, _, conclusion) ← forallMetaTelescope decl.type
-      unless ← isDefEq conclusion target do return false
-      for x in xs do
-        let x' ← instantiateMVars x
-        if x'.isMVar then
-          let xType ← instantiateMVars (← inferType x')
-          unless ← isProp xType do return false
-          let mut found := false
-          for other in lctx do
-            if other.isImplementationDetail || other.fvarId == decl.fvarId then continue
-            let savedInner ← saveState
-            if let some proof ← matchLocalCertificate other.toExpr xType then
-              if ← isDefEq x' proof then
-                found := true
-                break
-            savedInner.restore
-          unless found do return false
-      let args ← xs.mapM instantiateMVars
-      if args.any Expr.hasExprMVar then return false
-      goal.assign (mkAppN decl.toExpr args)
-      return true
-    if ok then return true
-    saved.restore
-  return false
-
-open Lean Meta in
-/-- Whether `goal`'s target or local context contains any unassigned expression metavariable.
-Skipping the pre-Aesop fast path on such goals preserves Aesop's local-certificate priority for
-encoding metavariables and Aesop's dropped-metavariable handling for local-context metavariables. -/
-private meta def goalHasExprMVar (goal : MVarId) : MetaM Bool := goal.withContext do
-  if (← instantiateMVars (← goal.getType)).hasExprMVar then return true
-  for decl in ← getLCtx do
-    unless decl.isImplementationDetail do
-      if (← instantiateMVars decl.type).hasExprMVar then return true
-      if let some val := decl.value? then
-        if (← instantiateMVars val).hasExprMVar then return true
-  return false
-
 open Lean Meta Elab Tactic in
-/-- Try `attempt` on the main goal (leaving sibling goals untouched) before booting `aesop`.
-`attempt` sets `ranRootFunProp` to `true` only when it invokes `funPropWithPlainBoundary` directly
-on the unmodified root goal. On success, return immediately without running `fallback`. On failure,
-restore tactic state, run `fallback` (suppressing duplicate root `fun_prop` only when
-`ranRootFunProp` was set), and keep the fast path's diagnostic hint only if `fallback` fails
-without recording a more specific subterm hint. -/
+/-- `Cslib.Tactic.withFunPropFastPath` specialized to isolate `PolyTime`'s private `failureHint`
+collector during fast-path attempts for `polytime` and `ppt`. -/
 meta def Internal.withFunPropFastPath (eligible : MVarId → MetaM Bool)
-    (attempt : IO.Ref Bool → TacticM Unit) (fallback : TacticM Unit) : TacticM Unit := do
-  let goal ← getMainGoal
-  if (← goalHasExprMVar goal) || !(← eligible goal) then
-    fallback
-    return
-  let saved ← saveState
-  let fastHint ← IO.mkRef (none : Option String)
-  let ranRootFunProp ← IO.mkRef false
-  let env ← getEnv
-  let ok ←
-    try
-      withEnv (failureHint.setState env (some fastHint)) <|
-        Term.withoutErrToSorry <| withoutRecover <| focus do
-          if ← tryLocalCertificate (← getMainGoal) then
-            replaceMainGoal []
-          else
-            attempt ranRootFunProp
-      pure true
-    catch _ =>
-      saved.restore
-      pure false
-  if ok then return
-  let env ← getEnv
-  let fallbackEnv ←
-    if ← ranRootFunProp.get then
-      let snap ← captureGoalSnapshot goal
-      pure (failedFastPathSnapshot.setState env (some snap))
-    else
-      pure env
-  try
-    withEnv fallbackEnv fallback
-  catch ex =>
-    if let some outerHint := failureHint.getState (← getEnv) then
-      if (← outerHint.get).isNone then
-        if let some msg ← fastHint.get then
-          outerHint.set (some msg)
-    throw ex
+    (attempt : IO.Ref Bool → TacticM Unit) (fallback : TacticM Unit) : TacticM Unit :=
+  Cslib.Tactic.withFunPropFastPath eligible attempt fallback (hintExt := some failureHint)
+
 open Lean Elab Tactic in
 /-- Plain deterministic goals use the shared backend at their original step limit. -/
 private meta def polytimePlainFunProp : TacticM Unit :=
@@ -973,7 +696,7 @@ open Lean Meta Elab Tactic in
 /-- Let composition finish before trying loop specifications. -/
 private meta def polytimeFunProp : TacticM Unit := withMainContext do
   discard <| polytimePredicate (← getMainTarget)
-  if ← Internal.isFailedFastPath then
+  if ← Cslib.Tactic.isFailedFastPath then
     throwError "root goal already failed compositional fast path"
   polytimePlainFunProp
 
@@ -1148,14 +871,7 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
         `Functor.map_map, `LawfulMonad.map_map, `map_bind,
         `PFunctor.FreeM.bind_pure_comp, `PFunctor.FreeM.map_bind]
     if preserveDefinitions then
-      erased := erased ++ coreFoldedEncodingSimpLemmas
-      let env ← getEnv
-      let target ← instantiateMVars (← goal.getType)
-      for enc in (collectGoalEncodings env target (← getLCtx)).2 do
-        if !(← isReducible enc) then
-          let applyName := enc.appendAfter "_apply"
-          if env.contains applyName then
-            erased := erased.push applyName
+      erased := erased ++ (← Cslib.Tactic.foldedEncodingSimpLemmas goal)
     if erased.isEmpty then
       pure ctx
     else
@@ -1169,7 +885,7 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
     if preserveDefinitions then
       Lean.Meta.simpAll goal ctx simprocs
     else
-      withoutEncodingGuard (Lean.Meta.simpAll goal ctx simprocs)
+      Cslib.Tactic.withoutEncodingGuard (Lean.Meta.simpAll goal ctx simprocs)
   match simpResult with
   | (none, _) =>
     if ← goalMVars.toList.anyM fun m => not <$> m.isAssignedOrDelayedAssigned then
@@ -1321,11 +1037,13 @@ private meta def polytimeFastAttempt (ranRoot : IO.Ref Bool) : TacticM Unit := d
       listGoals := goal :: listGoals
       continue
     setGoals [goal]
+    let beforeConstruct ← saveState
     let split? ←
       try
         polytimeConstruct id
         pure (some (← getGoals))
       catch _ =>
+        beforeConstruct.restore
         pure none
     match split? with
     | some subgoals =>
@@ -1352,7 +1070,7 @@ and fall back to the `PolyTime` Aesop rule set. -/
     | _ => #[]
   withMainContext do prepareCertificateGoal hints
   Internal.withFailureHint "polytime" <| Internal.withPlainRuleMemo <|
-      Internal.withEncodingGuard do
+      Cslib.Tactic.withEncodingGuard do
     Internal.withFunPropFastPath polytimeFastEligible polytimeFastAttempt do
       Internal.withPlainRuleCache do
         evalTactic (← `(tactic| solve |
