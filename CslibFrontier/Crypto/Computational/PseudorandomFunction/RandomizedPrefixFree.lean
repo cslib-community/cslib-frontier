@@ -18,6 +18,8 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Randomized prefix-free encodings in the ideal PRF game
@@ -338,6 +340,132 @@ private theorem isPrefixFreeOraclePPT_guardedReduction {seed : ℕ → ProbComp 
   obtain ⟨key, _, hrun⟩ := hresult
   exact isPrefixFreeOn_guardedOracleRun (valid n) (targetValid n) (encode n key)
     (outLen n) (targetOutLen n) (A n []) oracle hinvalid hwidth result hrun
+
+/-- Every query recorded by the outer oracle came from a message in the inner cache. -/
+private def GuardedIdealInvariant (encode : List Bool → List Bool)
+    (state : ReplyCache × ReplyCache) : Prop :=
+  ∀ entry ∈ state.2, ∃ prior ∈ state.1, encode prior.1 = entry.1
+
+private noncomputable def guardedIdealCall (valid targetValid : List Bool → Bool)
+    (encode : List Bool → List Bool) (width : ℕ) (q : List Bool)
+    (state : ReplyCache × ReplyCache) : PMF (List Bool × ReplyCache × ReplyCache) :=
+  (ProbOracleComp.runWith (fun req : Unit × List Bool =>
+      cachedDistOracle targetValid (BitString.uniformList width) req.2)
+    (guardedOracleStep valid encode width q state.1) state.2).map
+      (fun ⟨⟨reply, inner⟩, outer⟩ => (reply, inner, outer))
+
+/-- Forgetting the external cache gives one call of the cached ideal PRF. In the forwarding
+case the prefix test implies freshness in that external cache. Both fresh-reply cases have
+the same uniform reply law. -/
+private theorem guardedIdealCall_projection {valid targetValid : List Bool → Bool}
+    {encode : List Bool → List Bool} {width : ℕ}
+    (htarget : ∀ q, valid q = true → targetValid (encode q) = true)
+    (q : List Bool) (state : ReplyCache × ReplyCache)
+    (hinv : GuardedIdealInvariant encode state) :
+    ((guardedIdealCall valid targetValid encode width q state).map
+        (fun ⟨reply, inner, _⟩ => (reply, inner)) =
+      cachedDistOracle valid (BitString.uniformList width) q state.1) ∧
+    ∀ result ∈ (guardedIdealCall valid targetValid encode width q state).support,
+      GuardedIdealInvariant encode result.2 := by
+  by_cases hvalid : valid q = true
+  · cases hlookup : state.1.lookup q with
+    | some reply =>
+      have hcall : guardedIdealCall valid targetValid encode width q state =
+          PMF.pure (reply, state) := by
+        simp [guardedIdealCall, guardedOracleStep, hvalid, memoize, hlookup]
+      simp only [hcall, PMF.pure_map, PMF.mem_support_pure_iff]
+      exact ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup], fun _ h => h ▸ hinv⟩
+    | none =>
+      by_cases hconflict :
+          state.1.any (fun prior => prefixConflict (encode q, encode prior.1)) = true
+      · have hcall : guardedIdealCall valid targetValid encode width q state =
+            (BitString.uniformList width).map
+              (fun reply => (reply, (q, reply) :: state.1, state.2)) := by
+          simp [guardedIdealCall, guardedOracleStep, hvalid, memoize, hlookup, guardedOracleReply,
+            hconflict, BitString.eval_sampleList, PMF.map_comp, Function.comp_def]
+        rw [hcall]
+        refine ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup,
+          Function.comp_def, PMF.map], ?_⟩
+        intro result hresult
+        rw [PMF.mem_support_map_iff] at hresult
+        obtain ⟨reply, _, rfl⟩ := hresult
+        intro entry he
+        obtain ⟨prior, hp, heq⟩ := hinv entry he
+        exact ⟨prior, List.mem_cons_of_mem _ hp, heq⟩
+      · have hfresh : state.2.lookup (encode q) = none := by
+          apply List.lookup_eq_none_iff.mpr
+          intro entry hentry
+          apply bne_iff_ne.mpr
+          intro heq
+          obtain ⟨prior, hprior, hpriorEq⟩ := hinv entry hentry
+          apply hconflict
+          exact List.any_eq_true.mpr ⟨prior, hprior, (prefixConflict_eq_true _ _).mpr
+            (Or.inl (List.prefix_iff_eq_take.mpr (by rw [hpriorEq, heq]; simp)))⟩
+        have hcall : guardedIdealCall valid targetValid encode width q state =
+            (BitString.uniformList width).map
+              (fun reply => (reply, (q, reply) :: state.1, (encode q, reply) :: state.2)) := by
+          simp only [guardedIdealCall, guardedOracleStep, hvalid, ite_true, memoize, hlookup,
+            guardedOracleReply, ite_eq_right hconflict, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query, cachedDistOracle, htarget q hvalid,
+            bind_pure_comp, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def, hfresh]
+          refine PMF.map_congr_on_support _ _ _ fun reply hreply => ?_
+          change (reply.take width, (q, reply.take width) :: state.1,
+            (encode q, reply) :: state.2) = _
+          rw [List.take_of_length_le (BitString.length_of_mem_support_uniformList hreply).le]
+        rw [hcall]
+        refine ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup,
+          Function.comp_def, PMF.map], ?_⟩
+        intro result hresult
+        rw [PMF.mem_support_map_iff] at hresult
+        obtain ⟨reply, _, rfl⟩ := hresult
+        intro entry hentry
+        rcases List.mem_cons.mp hentry with rfl | hentry
+        · exact ⟨(q, reply), List.mem_cons_self, rfl⟩
+        · obtain ⟨prior, hprior, heq⟩ := hinv entry hentry
+          exact ⟨prior, List.mem_cons_of_mem _ hprior, heq⟩
+  · have hcall : guardedIdealCall valid targetValid encode width q state =
+        PMF.pure ([], state) := by
+      simp [guardedIdealCall, guardedOracleStep, hvalid]
+    simp only [hcall, PMF.pure_map, PMF.mem_support_pure_iff]
+    exact ⟨by simp [cachedDistOracle, hvalid], fun _ h => h ▸ hinv⟩
+
+/-- Against a cached ideal target, guarded composition has the same output law as the original
+program against the cached ideal source, for every encoding that maps valid words to valid words.
+The simulation retains both caches and then forgets them. -/
+private theorem runWith_guardedIdeal {α : Type} {valid targetValid : List Bool → Bool}
+    {encode : List Bool → List Bool} {width : ℕ}
+    (htarget : ∀ q, valid q = true → targetValid (encode q) = true)
+    (program : WordOracleComp Unit α) :
+    (ProbOracleComp.runWith (fun req : Unit × List Bool =>
+        cachedDistOracle targetValid (BitString.uniformList width) req.2)
+      ((guardedOracleRun valid encode width program).run []) []).map (fun r => r.1.1) =
+    (ProbOracleComp.runWith (fun req : Unit × List Bool =>
+        cachedDistOracle valid (BitString.uniformList width) req.2) program []).map Prod.fst := by
+  rw [guardedOracleRun, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
+  change (ProbOracleComp.runWith (fun req : Unit × List Bool =>
+      guardedIdealCall valid targetValid encode width req.2) program ([], [])).map Prod.fst = _
+  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ Prod.fst (GuardedIdealInvariant encode)
+    (fun req state hstate reply next hres =>
+      (guardedIdealCall_projection htarget req.2 state hstate).2 (reply, next) hres)
+    (fun req state hstate => (guardedIdealCall_projection htarget req.2 state hstate).1)
+    program ([], []) (by simp [GuardedIdealInvariant])
+
+/-- The guarded reduction in the target ideal game reproduces the source ideal game exactly. -/
+private theorem eval_prfIdealGameOn_guardedReduction (seed : ℕ → ProbComp (List Bool))
+    (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
+    (A : OracleDistinguisher) (n : ℕ)
+    (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
+      ∀ q, valid n q = true → targetValid n (encode n key q) = true) :
+    ProbComp.eval
+      (prfIdealGameOn targetValid outLen (guardedReduction seed valid encode outLen A) n) =
+        ProbComp.eval (prfIdealGameOn valid outLen A n) := by
+  simp only [prfIdealGameOn, ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith,
+    cachedRandomFunctionOracle, eval_cachedSamplerOracle, BitString.eval_sampleList,
+    guardedReduction, ProbOracleComp.runWith_sample_bind, PMF.map_bind, ProbOracleComp.runWith_map,
+    PMF.map_comp]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => _) fun key hkey => ?_).trans (PMF.bind_const _ _)
+  exact runWith_guardedIdeal (htarget key hkey) (A n [])
 
 /-- The cached ideal-game step toward [BonehShoup2023], v0.6, equation (6.26).
 Run an adaptive program against the same lazy random function as `prfIdealGameOn`, then
