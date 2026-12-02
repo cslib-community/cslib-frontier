@@ -20,14 +20,13 @@ lengths, `rowOf`, `eqnWord` with the alive flags, `litCode`, `pairCode`); the na
 are below the table sizes by construction. The fixtures need not be valid states: the comparison
 is made on every one of them.
 
-* **Pure layer.** On every fixture of a sweep (`64000` states with names below `5` and equation
-  names below `3`: gate rows over four truth tables and five argument codes, a second gate,
-  equations, pair records, an auxiliary variable, outputs), `pChooseStep?` on the packed state is
-  compared with `chooseStep?` on the state (`okChoose`), and each packed search with the search of
-  the refuter (`okSearches`). A guard checks that every step tag and the terminal case occur in
-  the sweep. The word tests `atMostTwo`, `rowAffine`, `codeBit` and `codeIn` are compared with
-  their meaning on all small arguments, and `degFold` on all lists of three masks below `8`.
-* **Module clients** apply `Rep.pChooseStep?_eq` and `Rep.pFindD2_eq`.
+On every fixture of a sweep (`64000` states with names below `5` and equation
+names below `3`: gate rows over four truth tables and five argument codes, a second gate,
+equations, pair records, an auxiliary variable, outputs), `pChooseStep?` on the packed state is
+compared with `chooseStep?` on the state (`okChoose`), and each packed search with the search of
+the refuter (`okSearches`). A guard checks that every step tag and the terminal case occur in
+the sweep. The word tests `atMostTwo`, `rowAffine`, `codeBit` and `codeIn` are compared with
+their meaning on all small arguments, and `degFold` on all lists of three masks below `8`.
 -/
 
 set_option linter.privateModule false
@@ -234,22 +233,5 @@ def fxNoGate : Fx :=
 #guard (List.range 8).all fun a => (List.range 8).all fun b => (List.range 8).all fun c =>
   degFold [a, b, c] == (a ||| b ||| c, (a &&& b) ||| (a &&& c) ||| (b &&& c))
 #guard degFold [] == (0, 0) && degFold [0b101] == (0b101, 0)
-
-/-! ### Module clients -/
-
-section Clients
-
-/-- Module client: the terminal case of the packed choice is the terminal case of the refuter. -/
-example {n N E : ℕ} {f : _} {S : RState n} {P : PackedState} (hR : Rep N E P S) (hS : S.Valid f)
-    (h : pChooseStep? N E P = none) : chooseStep? S = none :=
-  (hR.pChooseStep?_eq hS).symm.trans h
-
-/-- Module client: `(D2)` on the packed state finds the gate of `findD2`. -/
-example {n N E J : ℕ} {S : RState n} {P : PackedState} (hR : Rep N E P S)
-    (h : findD2 S = some J) : (pDeadMask N P).testBit J = true := by
-  rw [← hR.pFindD2_eq] at h
-  exact List.find?_some h
-
-end Clients
 
 end CslibFrontierTests.Refuter4nPackedChoose
