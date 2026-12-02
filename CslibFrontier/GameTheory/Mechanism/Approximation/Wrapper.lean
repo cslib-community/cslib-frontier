@@ -2665,18 +2665,11 @@ theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValueP
       · exact hgt.le
       · exact Bool.noConfusion (hch.symm.trans hdom_false)
     · -- `oneCaRunAcc` differed at iteration `j`: `i` is active and `oneCaPickBundle` differed.
-      have hfold_agree : ∀ (xs : List N) (acc : OneCaAcc N M), i ∉ xs →
-          xs.foldl (oneCaStep σ₁ cur.2 cur.1) acc = xs.foldl (oneCaStep σ₂ cur.2 cur.1) acc := by
-        intro xs
-        induction xs with
-        | nil => exact fun _ _ => rfl
-        | cons a l ih =>
-          intro acc hni
-          rw [List.mem_cons, not_or] at hni
-          rw [List.foldl_cons, List.foldl_cons,
-            show oneCaStep σ₁ cur.2 cur.1 acc a = oneCaStep σ₂ cur.2 cur.1 acc a by
-              simp only [oneCaStep, oneCaPickBundle, σ₁, σ₂, Function.update_of_ne (Ne.symm hni.1)]]
-          exact ih _ hni.2
+      have hfold_agree (xs : List N) (acc : OneCaAcc N M) (hni : i ∉ xs) :
+          xs.foldl (oneCaStep σ₁ cur.2 cur.1) acc = xs.foldl (oneCaStep σ₂ cur.2 cur.1) acc :=
+        List.foldl_ext _ _ _ fun _ a ha => by
+          simp only [oneCaStep, oneCaPickBundle, σ₁, σ₂,
+            Function.update_of_ne (fun h => hni (h ▸ ha) : a ≠ i)]
       have hi_pos : 0 < cur.1.val i := by_contra fun h0 => hproc_eq <| by
         simp only [oneCaRunAcc]
         cases hord : (Finset.univ.filter fun k => 0 < cur.1.val k).sort (oneCaRel cur.1.val) with
@@ -3068,24 +3061,13 @@ theorem oneCaProc_not_isUndominatedImpl_unit {m : ℕ} (hm : 2 ≤ m)
         (wrapperState P σSilent 0).winners ∪ (wrapperState P σSilent 0).losers :=
       ht.symm ▸ Finset.mem_univ _
     simp only [hst0, Finset.empty_union, Finset.notMem_empty] at hmem
-  have hfold_id : ∀ (xs : List (Fin m)) (acc : OneCaAcc (Fin m) (Fin m)),
-      acc.bundles = (fun _ => Finset.univ) →
-      xs.foldl (oneCaStep σSilent [] (wrapperState P σSilent 0)) acc = acc := fun xs => by
-    induction xs with
-    | nil => exact fun _ _ => rfl
-    | cons a l ih =>
-      intro acc hbun
-      have hpick : oneCaPickBundle σSilent [] (wrapperState P σSilent 0) acc a = Finset.univ := by
-        simp only [oneCaPickBundle, hst0, Finset.notMem_empty, ↓reduceIte, σSilent, stSilent, hbun]
-      have hstep : oneCaStep σSilent [] (wrapperState P σSilent 0) acc a = acc := by
-        simp only [oneCaStep, hpick, hbun ▸ Function.update_eq_self a (fun _ => Finset.univ),
-          hnotle_sqrt, ↓reduceIte]
-      rw [List.foldl_cons, hstep]; exact ih acc hbun
   obtain ⟨iMax, ⟨tl, hord⟩, _⟩ := oneCaRunAcc_inv σSilent [] (wrapperState P σSilent 0)
     (mem_losers_iff_val_eq_zero P σSilent 0) (oneCaStateInv_of_run σSilent 0) h0notT
   have hrun0 : oneCaRunAcc σSilent [] (wrapperState P σSilent 0) =
       ⟨∅, {iMax}, ∅, fun _ => Finset.univ⟩ :=
-    (oneCaRunAcc_eq_foldl hord).trans (hfold_id (iMax :: tl) _ rfl)
+    (oneCaRunAcc_eq_foldl hord).trans (List.foldl_fixed' (fun a => by
+      simp only [oneCaStep, oneCaPickBundle, hst0, Finset.notMem_empty, ↓reduceIte,
+        σSilent, stSilent, Function.update_eq_self, hnotle_sqrt]) _)
   have hproc0 : P.proc σSilent [] (wrapperState P σSilent 0) = ({iMax}, fun _ => Finset.univ) := by
     change (oneCaSelectBest _ _, (oneCaRunAcc _ _ _).bundles) = _
     rw [hrun0]
