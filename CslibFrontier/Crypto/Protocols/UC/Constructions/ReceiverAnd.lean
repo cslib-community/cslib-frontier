@@ -187,8 +187,10 @@ public theorem exec_inOT_eq (C : Finset (Fin 2))
     (fun s t => valid C s = true ∧ t = projection C s) (Z κ z)
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
     (none, {}) ({}, {}) ?_ (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl) ?_
-  · simp [valid, projection]
-    rfl
+  · constructor
+    · simp [valid]
+    · simp only [projection, Option.map_none, ite_self, Bool.and_false]
+      rfl
   · intro q s t k l _ h hcont
     obtain ⟨hs, rfl⟩ := h
     have hstep := checkStep_true C q s
