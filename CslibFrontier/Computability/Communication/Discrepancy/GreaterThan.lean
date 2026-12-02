@@ -43,7 +43,8 @@ communication complexity lower bound at error `1/3`.
   `Cslib.Communication.greaterThanDistExplicit`: the hard joint distribution on pairs of bit
   strings, defined both recursively on the most significant bit and via an explicit three-step
   sampling procedure (draw a split coordinate `k` uniformly from `0, …, n - 1`, sample a shared
-  prefix above `k`, set opposing bits at `k`, and sample remaining suffix bits uniformly).
+  prefix above `k`, set opposing bits at `k`, and sample remaining suffix bits uniformly, via
+  `Cslib.Communication.greaterThanSplitAt`).
 
 ## Main results
 
@@ -108,12 +109,17 @@ private def snocPair {m : ℕ} (z : Bool) (q : BitString m × BitString m) :
 /-- A pair of `(m + 1)`-bit strings is the top bit and the lower bits of the first string, the
 lower bits of the second string, and (last) the top bit of the second string. -/
 private def snocPairEquiv (m : ℕ) :
-    (Bool × BitString m × BitString m) × Bool ≃ BitString (m + 1) × BitString (m + 1) where
-  toFun t :=
-    (Fin.snoc (α := fun _ => Bool) t.1.2.1 t.1.1, Fin.snoc (α := fun _ => Bool) t.1.2.2 t.2)
-  invFun q := ((q.1 (Fin.last _), Fin.init q.1, Fin.init q.2), q.2 (Fin.last _))
-  left_inv _ := by simp [Fin.init_snoc]
-  right_inv _ := by simp [Fin.snoc_init_self]
+    (Bool × BitString m × BitString m) × Bool ≃ BitString (m + 1) × BitString (m + 1) :=
+  ((Equiv.prodAssoc _ _ _).symm.prodCongr (Equiv.refl _)).trans <|
+    (Equiv.prodAssoc _ _ _).trans <|
+      (Fin.snocEquiv fun _ => Bool).prodCongr
+        ((Equiv.prodComm _ _).trans (Fin.snocEquiv fun _ => Bool))
+
+/-- Forward action of `snocPairEquiv`. -/
+private theorem snocPairEquiv_apply (m : ℕ) (w b : Bool) (u v : BitString m) :
+    snocPairEquiv m ((w, u, v), b) =
+      (Fin.snoc (α := fun _ => Bool) u w, Fin.snoc (α := fun _ => Bool) v b) :=
+  rfl
 
 /-- The distribution on `BitString (m + 1) × BitString (m + 1)` where the most significant bits
 are opposite uniform bits `(w, !w)` and the lower `m` bits are independent uniform strings. -/
@@ -141,6 +147,13 @@ noncomputable def greaterThanDistSucc : (m : ℕ) → PMF (BitString (m + 1) × 
     (Equiv.arrowCongr (finCongr (Nat.sub_add_cancel hn)) (Equiv.refl Bool))
     (Equiv.arrowCongr (finCongr (Nat.sub_add_cancel hn)) (Equiv.refl Bool)))
 
+/-- The pair map of `greaterThanDistExplicit` at split position `k`: keep `q.1`, and let the second
+string copy `q.1` above `k`, flip it at `k`, and take `q.2` below `k`. -/
+@[expose] def greaterThanSplitAt {m : ℕ} (k : Fin (m + 1))
+    (q : BitString (m + 1) × BitString (m + 1)) :
+    BitString (m + 1) × BitString (m + 1) :=
+  (q.1, fun i => if k.val < i.val then q.1 i else if i = k then !q.1 k else q.2 i)
+
 /-- Explicit three-step sampling definition of `μ_{m+1}`:
 sample `k : Fin (m + 1)` uniformly, sample a shared prefix `z` above `k`, opposite bits `(w, !w)`
 at `k`, and independent suffixes `(x', y')` below `k` (here `Fin.last` is the most significant
@@ -148,9 +161,7 @@ bit, matching `BitString.equivFin`). -/
 @[expose] noncomputable def greaterThanDistExplicit (m : ℕ) :
     PMF (BitString (m + 1) × BitString (m + 1)) :=
   (PMF.uniformOfFintype (Fin (m + 1))).bind fun k =>
-    (PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map fun ⟨a, b⟩ =>
-      (a,
-       fun i : Fin (m + 1) => if k.val < i.val then a i else if i = k then !a k else b i)
+    (PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map (greaterThanSplitAt k)
 
 /-- Mass of `gtDiffMSB m` at `(Fin.snoc x' a, Fin.snoc y' b)`. -/
 private theorem gtDiffMSB_apply_snoc (m : ℕ) (x' y' : BitString m) (a b : Bool) :
@@ -162,15 +173,14 @@ private theorem gtDiffMSB_apply_snoc (m : ℕ) (x' y' : BitString m) (a b : Bool
   split_ifs with hab
   · subst hab
     rw [gtDiffMSB, show (Fin.snoc (α := fun _ => Bool) x' !b, Fin.snoc (α := fun _ => Bool) y' b) =
-      snocPairEquiv m ((!b, x', y'), !!b) by simp [snocPairEquiv],
+      snocPairEquiv m ((!b, x', y'), !!b) by simp [snocPairEquiv_apply],
       Cslib.Probability.PMF.map_apply_of_injective _ hinj]
     simp [Fintype.card_prod, mul_assoc]
   · rw [PMF.apply_eq_zero_iff, gtDiffMSB, PMF.support_map]
     rintro ⟨⟨w, u, v⟩, -, h⟩
-    have h1 := congrFun (congrArg Prod.fst h) (Fin.last m)
-    have h2 := congrFun (congrArg Prod.snd h) (Fin.last m)
-    simp only [snocPairEquiv, Equiv.coe_fn_mk, Fin.snoc_last] at h1 h2
-    exact hab (by rw [← h1, ← h2, Bool.not_not])
+    have h' := (snocPairEquiv m).injective (h.trans (snocPairEquiv_apply m a b x' y').symm)
+    cases h'
+    exact hab (Bool.not_not _).symm
 
 /-- Mass of a law pushed through `snocPair z` at `(Fin.snoc x' a, Fin.snoc y' b)`. -/
 private theorem map_snocPair_apply {m : ℕ} (D : PMF (BitString m × BitString m)) (z : Bool)
@@ -255,12 +265,6 @@ private theorem uniform_fin_succ_eq_bernoulli (m : ℕ) :
       Fintype.card_fin]
     rw [div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel (by positivity) (by simp), one_mul]
 
-/-- The pair map of `greaterThanDistExplicit` at split position `k`: keep `a`, and let the second
-string copy `a` above `k`, flip it at `k`, and take `b` below `k`. -/
-private def gtSplitAt {m : ℕ} (k : Fin (m + 1)) (q : BitString (m + 1) × BitString (m + 1)) :
-    BitString (m + 1) × BitString (m + 1) :=
-  (q.1, fun i => if k.val < i.val then q.1 i else if i = k then !q.1 k else q.2 i)
-
 /-- A uniform pair pushed through a map that ignores the top bit of the second string. -/
 private theorem uniformOfFintype_map_of_snocPairEquiv {m : ℕ} {β : Type*}
     (f : BitString (m + 1) × BitString (m + 1) → β) (g : Bool × BitString m × BitString m → β)
@@ -272,10 +276,10 @@ private theorem uniformOfFintype_map_of_snocPairEquiv {m : ℕ} {β : Type*}
   exact congrArg (PMF.map · _) (funext h)
 
 /-- Splitting at the most significant bit samples opposite top bits: this is `gtDiffMSB`. -/
-private theorem uniformOfFintype_map_gtSplitAt_last (m : ℕ) :
-    (PMF.uniformOfFintype _).map (gtSplitAt (Fin.last m)) = gtDiffMSB m := by
+private theorem uniformOfFintype_map_greaterThanSplitAt_last (m : ℕ) :
+    (PMF.uniformOfFintype _).map (greaterThanSplitAt (Fin.last m)) = gtDiffMSB m := by
   refine uniformOfFintype_map_of_snocPairEquiv _ _ fun ⟨⟨w, u, v⟩, b⟩ => ?_
-  simp only [gtSplitAt, snocPairEquiv, Equiv.coe_fn_mk, Prod.mk.injEq, true_and]
+  simp only [greaterThanSplitAt, snocPairEquiv_apply, Prod.mk.injEq, true_and]
   funext i
   refine Fin.lastCases ?_ (fun i' => ?_) i
   · simp [Fin.snoc_last]
@@ -283,13 +287,13 @@ private theorem uniformOfFintype_map_gtSplitAt_last (m : ℕ) :
 
 /-- Splitting below the most significant bit samples a shared uniform top bit above a split of
 the lower bits. -/
-private theorem uniformOfFintype_map_gtSplitAt_castSucc {m : ℕ} (j : Fin (m + 1)) :
-    (PMF.uniformOfFintype _).map (gtSplitAt j.castSucc) =
+private theorem uniformOfFintype_map_greaterThanSplitAt_castSucc {m : ℕ} (j : Fin (m + 1)) :
+    (PMF.uniformOfFintype _).map (greaterThanSplitAt j.castSucc) =
       (PMF.uniformOfFintype Bool).bind fun z =>
-        ((PMF.uniformOfFintype _).map (gtSplitAt j)).map (snocPair z) := by
+        ((PMF.uniformOfFintype _).map (greaterThanSplitAt j)).map (snocPair z) := by
   simp only [PMF.map_comp, Function.comp_def, Cslib.Probability.PMF.uniformOfFintype_bind_map]
   refine uniformOfFintype_map_of_snocPairEquiv _ _ fun ⟨⟨z, u, v⟩, w⟩ => ?_
-  simp only [gtSplitAt, snocPair, snocPairEquiv, Equiv.coe_fn_mk, Prod.mk.injEq, true_and]
+  simp only [greaterThanSplitAt, snocPair, snocPairEquiv_apply, Prod.mk.injEq, true_and]
   funext i
   refine Fin.lastCases ?_ (fun i' => ?_) i
   · simp [Fin.snoc_last, j.isLt]
@@ -299,12 +303,12 @@ private theorem uniformOfFintype_map_gtSplitAt_castSucc {m : ℕ} (j : Fin (m + 
 definition `greaterThanDistSucc`. -/
 theorem greaterThanDistExplicit_eq_greaterThanDistSucc (m : ℕ) :
     greaterThanDistExplicit m = greaterThanDistSucc m := by
-  change (PMF.uniformOfFintype _).bind (fun k => (PMF.uniformOfFintype _).map (gtSplitAt k)) = _
+  unfold greaterThanDistExplicit
   induction m with
   | zero =>
     have hfin : PMF.uniformOfFintype (Fin 1) = PMF.pure (Fin.last 0) := by
       ext i; simp [Fin.fin_one_eq_zero i]
-    rw [hfin, PMF.pure_bind, uniformOfFintype_map_gtSplitAt_last]
+    rw [hfin, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
     rfl
   | succ m ih =>
     rw [uniform_fin_succ_eq_bernoulli m, PMF.bind_bind, greaterThanDistSucc]
@@ -312,10 +316,10 @@ theorem greaterThanDistExplicit_eq_greaterThanDistSucc (m : ℕ) :
     cases isTop
     · -- `k = Fin.castSucc j`: the top bits agree
       simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_map, Function.comp_def,
-        uniformOfFintype_map_gtSplitAt_castSucc, ← ih, PMF.map_bind]
+        uniformOfFintype_map_greaterThanSplitAt_castSucc, ← ih, PMF.map_bind]
       exact PMF.bind_comm _ _ _
     · -- `k = Fin.last (m + 1)`: the top bits differ
-      simp only [↓reduceIte, PMF.pure_bind, uniformOfFintype_map_gtSplitAt_last]
+      simp only [↓reduceIte, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
 
 /-! ### Elementary algebraic inequalities for the Greater-Than induction -/
 
