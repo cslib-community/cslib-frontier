@@ -1049,7 +1049,8 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
   have hq1 : 1 < q := Finite.one_lt_card
   have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast hq1
   set K' : ℕ → ℕ := fun n => max (K n) 2
-  -- `η` makes the layout's `η |V| ≤ η B n` error an `ε₀ / 8` fraction of the saving `A ε₀ n`.
+  -- `η` keeps the layout's linear error `η (se + |V|) ≤ η B n = A ε₀ n / 8`, one eighth of the
+  -- saving `A ε₀ n`.
   set B : ℝ := 8 * (1 + 1 / A) + 3
   set η : ℝ := A * ε₀ / 8 / B
   have hη : 0 < η := by positivity
@@ -1434,7 +1435,8 @@ theorem eventually_lt_innerSize_thresholdTop_hardForm_of_layoutBound {A : ℝ} (
       (p : Program σ n g) (T : ThresholdTop Bool n g 1),
       p.FanInAtMost 2 → (∀ x, T.eval p I x = hardForm n x) →
         (1 + 1 / (4 * A) - ε) * n < p.innerGates.card := by
-  -- `η` makes the layout's `η |V| ≤ η B n` error an `ε / 4` fraction of the saving `2 A ε n`.
+  -- `η` keeps the layout's linear error `η (se - n + |V|) ≤ η B n = A ε n / 4` (one eighth of
+  -- the saving `2 A ε n`), so the doubled bound's `2 η B n` uses one quarter of that saving.
   set B : ℝ := 8 * (1 + 1 / (4 * A)) + 2
   set η : ℝ := A * ε / 4 / B
   have hη : 0 < η := by positivity
