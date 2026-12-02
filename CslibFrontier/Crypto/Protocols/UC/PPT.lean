@@ -202,7 +202,7 @@ structure PPTCertificate {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE 
   state word. -/
   handle : IsOraclePPTOn
     (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
-    (encPair encBits encBits)
+    (encProd encBits encBits)
     (fun x => wordHandle M iI iE codec x.1 x.2.1 x.2.2)
   /-- Decoding and re-encoding an arbitrary state word is uniformly computable in polynomial time
   (`enc ∘ decode`). A branch that leaves a component's state unchanged must still re-encode its
@@ -213,13 +213,13 @@ structure PPTCertificate {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE 
     (fun x : PPTParam n × List Bool =>
       (codec x.1.secParam x.1.corrupted).enc
         ((codec x.1.secParam x.1.corrupted).decode x.2))
-    (encPair (encPPTParam n) encBits) encBits
+    (encProd (encPPTParam n) encBits) encBits
   /-- Additive encoded-state growth bound per activation, depending only on the parameter and
   request word (not on the current state). -/
   growth : PPTParam n → List Bool → ℕ
   /-- `growth` is polynomially bounded in the encoded parameter and request word. -/
   growth_poly : PolyBounded
-    (fun pair : PPTParam n × List Bool => (encPair (encPPTParam n) encBits pair).length)
+    (fun pair : PPTParam n × List Bool => (encProd (encPPTParam n) encBits pair).length)
     (fun pair => growth pair.1 pair.2)
   /-- Starting from any encoded state, every supported word activation grows the encoded state by
   at most `growth p request.2` bits. -/
@@ -314,15 +314,15 @@ structure IdealFunctionality.PPTCertificate {n : ℕ} {In Out BackQ BackR : Type
   /-- Binary presentation of the functionality's private state. -/
   stateCodec : WordCodec F.State
   /-- Initializing the functionality and encoding its state is uniform strict PPT in `(κ, C)`. -/
-  init : IsPPTOn (encPair encUnary (encFinite (Finset (Fin n)))) encBits
+  init : IsPPTOn (encProd encUnary (encFinite (Finset (Fin n)))) encBits
     (fun p => stateCodec.enc <$> F.init p.1 p.2)
   /-- Answering a decoded party-port word request and re-encoding the reply and next state is
   uniform strict PPT. -/
-  onInput : IsPPTOn (encPair encBits encBits) (encPair encBits encBits)
+  onInput : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
     (IdealFunctionality.wordStep party stateCodec fun q => F.onInput q.1 q.2)
   /-- Answering a decoded backdoor word request and re-encoding the reply and next state is
   uniform strict PPT. -/
-  onBackdoor : IsPPTOn (encPair encBits encBits) (encPair encBits encBits)
+  onBackdoor : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
     (IdealFunctionality.wordStep back stateCodec F.onBackdoor)
   /-- Decoding and re-encoding an arbitrary state word is computable in polynomial time
   (`stateCodec.enc ∘ stateCodec.decode`): a branch that leaves a component's state unchanged must
@@ -419,11 +419,11 @@ theorem Environment.IsPPT.isOraclePPTOn_run_wordHandle
     { x : EnvParam × List Bool //
       x.2 ∈ Set.range (cert.codec (param x.1).secParam (param x.1).corrupted).enc }
   let encValid : ValidState ↪ List Bool :=
-    (Function.Embedding.subtype _).trans (encPair encEnvParam encBits)
+    (Function.Embedding.subtype _).trans (encProd encEnvParam encBits)
   have hval : ComputableInPolyTime (fun x : ValidState => x.val)
-      encValid (encPair encEnvParam encBits) :=
+      encValid (encProd encEnvParam encBits) :=
     ComputableInPolyTime.of_eq fun _ => rfl
-  have hinitBase : IsPPTOn encEnvParam (encPair encEnvParam encBits) fun e =>
+  have hinitBase : IsPPTOn encEnvParam (encProd encEnvParam encBits) fun e =>
       (fun w => (e, w)) <$>
         ((cert.codec (param e).secParam (param e).corrupted).enc <$>
           (M (param e).secParam (param e).corrupted).init) :=
@@ -438,7 +438,7 @@ theorem Environment.IsPPT.isOraclePPTOn_run_wordHandle
       Function.comp_def]
     rfl
   have hstep : IsOraclePPTOn (Operation := iI.Channel)
-      encValid (encPair encBool encBits) fun x =>
+      encValid (encProd encBool encBits) fun x =>
         wordRunFrom M iI party adv cert.codec Z param envParam x.val.1 x.val.2 := by
     have hbase : ComputableInPolyTime (fun x : ValidState => x.val.1) encValid encEnvParam :=
       (ComputableInPolyTime.fst encEnvParam encBits).comp hval
@@ -456,17 +456,17 @@ theorem Environment.IsPPT.isOraclePPTOn_run_wordHandle
       (hparamValid.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)
     have hhandler : IsOraclePPTOn
         (encHandlerCall encValid (encFinite iE.Channel) encBits)
-        (encPair encBits encBits)
+        (encProd encBits encBits)
         (fun x => wordHandle M iI iE cert.codec (param x.1.val.1) x.2.1 x.2.2) :=
       cert.handle.preprocess hhandlerProj
     have hinitProj : ComputableInPolyTime (fun x : ValidState => x.val.2) encValid encBits :=
       (ComputableInPolyTime.snd encEnvParam encBits).comp hval
     have hgrowthProj : ComputableInPolyTime
         (fun pair : ValidState × List Bool => (param pair.1.val.1, pair.2))
-        (encPair encValid encBits) (encPair (encPPTParam n) encBits) :=
+        (encProd encValid encBits) (encProd (encPPTParam n) encBits) :=
       (hparamValid.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)
     have hgrowth : Turing.MultiTapeTM.PolyBounded
-        (fun pair : ValidState × List Bool => (encPair encValid encBits pair).length)
+        (fun pair : ValidState × List Bool => (encProd encValid encBits pair).length)
         (fun pair => cert.growth (param pair.1.val.1) pair.2) :=
       cert.growth_poly.comp hgrowthProj.polyBounded_length
     exact IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
@@ -512,7 +512,7 @@ theorem Machine.isPPTFamily_id {n : ℕ} {ι : Type} {E : ι → Type} (I : Word
       change IsPPTOn (encPPTParam n) encBits (fun _ => pure [])
       exact (ComputableInPolyTime.const (encIn := encPPTParam n) (encOut := encBits) []).isPPTOn
     handle := ?_
-    normalize := ComputableInPolyTime.const (encIn := encPair (encPPTParam n) encBits)
+    normalize := ComputableInPolyTime.const (encIn := encProd (encPPTParam n) encBits)
       (encOut := encBits) []
     growth := fun _ _ => 0
     growth_poly := PolyBounded.const 0
@@ -529,7 +529,7 @@ theorem Machine.isPPTFamily_id {n : ℕ} {ι : Type} {E : ι → Type} (I : Word
         (unfold encHandlerCall; fun_prop)
     have hpair : IsOraclePPTOn
         (encHandlerCall (encPPTParam n) (encFinite I.Channel) encBits)
-        (encPair encBits encBits)
+        (encProd encBits encBits)
         (fun x => (fun w => (w, ([] : List Bool))) <$>
           (I.reply (I.decodeQuery x.2.1.1 x.2.1.2) <$>
             ProbOracleComp.lowerWith I x.1.replyBound
@@ -573,7 +573,7 @@ theorem IdealFunctionality.IsPPT.toProtocol {n : ℕ} {In Out BackQ BackR : Type
     preserve := ?_ }⟩
   · have hproj : ComputableInPolyTime
         (fun p : PPTParam n => (p.secParam, p.corrupted))
-        (encPPTParam n) (encPair encUnary (encFinite (Finset (Fin n)))) := by
+        (encPPTParam n) (encProd encUnary (encFinite (Finset (Fin n)))) := by
       fun_prop
     exact cert.init.preprocess hproj
   · let iP := WordInterface.protocol party back
@@ -586,7 +586,7 @@ theorem IdealFunctionality.IsPPT.toProtocol {n : ℕ} {In Out BackQ BackR : Type
     have hreqState : ComputableInPolyTime
         (fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => (x.2.1.2, x.2.2))
         (encHandlerCall (encPPTParam n) (encFinite iP.Channel) encBits)
-        (encPair encBits encBits) := by
+        (encProd encBits encBits) := by
       unfold encHandlerCall
       fun_prop
     let branch : iP.Channel → PPTParam n × (iP.Channel × List Bool) × List Bool →
@@ -599,7 +599,7 @@ theorem IdealFunctionality.IsPPT.toProtocol {n : ℕ} {In Out BackQ BackR : Type
           (IdealFunctionality.wordStep back cert.stateCodec F.onBackdoor (x.2.1.2, x.2.2))
     have hcases : IsOraclePPTOn (Operation := WordInterface.empty.Channel)
         (encHandlerCall (encPPTParam n) (encFinite iP.Channel) encBits)
-        (encPair encBits encBits)
+        (encProd encBits encBits)
         (fun x => branch x.2.1.1 x) := by
       refine IsOraclePPTOn.finite_cases (Operation := WordInterface.empty.Channel)
         (Tag := iP.Channel)

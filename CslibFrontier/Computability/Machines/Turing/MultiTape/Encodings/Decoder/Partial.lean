@@ -87,7 +87,7 @@ round trip; arbitrary malformed candidate outputs are checked before acceptance.
     have hword := ComputableInPolyTime.fst encBits enc
     have hvalue := ComputableInPolyTime.snd encBits enc
     have hbits : ComputableInPolyTime (fun p : List Bool × α => enc p.2)
-        (encPair encBits enc) encBits := hvalue.of_enc_eq fun _ => rfl
+        (encProd encBits enc) encBits := hvalue.of_enc_eq fun _ => rfl
     have htest := hbits.decide_eq' hword
     have hbody := ComputableInPolyTime.ite_decide htest
       ((ComputableInPolyTime.optionSome enc).comp hvalue) (ComputableInPolyTime.const none)
@@ -119,7 +119,7 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
 
 /-- Decode a framed first field followed by the second field, retaining scalar order. -/
 @[expose] def pair (left : PartialDecoder enc) (right : PartialDecoder enc') :
-    PartialDecoder (encPair enc enc') :=
+    PartialDecoder (encProd enc enc') :=
   checked
     (fun word => (left.decode (undelimit word)).elim none fun a =>
       (right.decode (dropDelimited word)).map fun b => (a, b))

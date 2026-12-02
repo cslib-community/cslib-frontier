@@ -135,7 +135,7 @@ theorem isVerifier : IsVerifier encMaxTwoSAT Polynomial.X verifier MaxTwoSAT := 
     exact ⟨h.1, _, h.2⟩
   · refine ⟨x.formula.vars.map σ, ?_, fun k => ?_⟩
     · simpa [encMaxTwoSAT_apply] using (SAT.length_vars_le x.formula).trans
-        (length_le_encPair_left encCNF encNat (x.formula, x.target))
+        (length_le_encProd_left encCNF encNat (x.formula, x.target))
     · simp only [verifier, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
       exact ⟨hlen, hσ.trans (CNF.countP_eval_congr fun v hv =>
         (SAT.assignment_vars_map_append _ σ _ hv).symm).le⟩
@@ -144,9 +144,9 @@ theorem isVerifier : IsVerifier encMaxTwoSAT Polynomial.X verifier MaxTwoSAT := 
 is computed in unary and compared with the binary target. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encMaxTwoSAT encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encMaxTwoSAT encBits) encBool := by
   have hφ : ComputableInPolyTime (fun x : MaxTwoSATInstance × List Bool => x.1.formula)
-      (encPair encMaxTwoSAT encBits) (encList (encList (encPair encNat encBool))) :=
+      (encProd encMaxTwoSAT encBits) (encList (encList (encProd encNat encBool))) :=
     encMaxTwoSAT_formula_polyTime (fst _ _)
   exact bool_and' ((computableInPolyTime_all_length_le 2).comp hφ)
     (binary_le' (encMaxTwoSAT_target_polyTime (fst _ _))
@@ -310,21 +310,21 @@ theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
 
 /-- Doubling the variable of a literal is polynomial-time. -/
 private theorem computableInPolyTime_doubleLiteral :
-    ComputableInPolyTime doubleLiteral (encPair encNat encBool) (encPair encNat encBool) := by
+    ComputableInPolyTime doubleLiteral (encProd encNat encBool) (encProd encNat encBool) := by
   unfold doubleLiteral
   fun_prop
 
 /-- Negating a literal is polynomial-time. -/
 private theorem computableInPolyTime_negate :
-    ComputableInPolyTime (Std.Sat.Literal.negate (α := ℕ)) (encPair encNat encBool)
-      (encPair encNat encBool) := by
+    ComputableInPolyTime (Std.Sat.Literal.negate (α := ℕ)) (encProd encNat encBool)
+      (encProd encNat encBool) := by
   unfold Std.Sat.Literal.negate
   fun_prop
 
 /-- The gadget of a numbered clause, with the number in unary, is polynomial-time. -/
 private theorem computableInPolyTime_clauseGadget :
     ComputableInPolyTime (fun p : CNF ℕ × Clause ℕ × ℕ => clauseGadget p.2.1 p.2.2)
-      (encPair encCNF (encPair (encList (encPair encNat encBool)) encUnary)) encCNF := by
+      (encProd encCNF (encProd (encList (encProd encNat encBool)) encUnary)) encCNF := by
   have hodd : ComputableInPolyTime (fun i : ℕ => 2 * i + 1) encUnary encNat :=
     unary_to_binary.comp (by fun_prop)
   have hd := computableInPolyTime_doubleLiteral
@@ -334,7 +334,7 @@ private theorem computableInPolyTime_clauseGadget :
 
 private theorem computableInPolyTime_zipIdx_cnf :
     ComputableInPolyTime (List.zipIdx (α := Clause ℕ)) encCNF
-      (encList (encPair (encList (encPair encNat encBool)) encUnary)) := by
+      (encList (encProd (encList (encProd encNat encBool)) encUnary)) := by
   unfold encCNF
   fun_prop
 

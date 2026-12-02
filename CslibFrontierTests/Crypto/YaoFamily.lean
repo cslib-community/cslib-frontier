@@ -45,8 +45,8 @@ def xorFamily (key t : List Bool) : List Bool := List.zipWith xor (key ++ key) (
 /-- The family `xorFamily` is computed in polynomial time. -/
 theorem xorFamily_polyTime :
     ComputableInPolyTime (fun p : List Bool × List Bool => xorFamily p.1 p.2)
-      (encPair encBits encBits) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encBits encBits)
+      (encProd encBits encBits) encBits := by
+  have hp := ComputableInPolyTime.id' (encIn := encProd encBits encBits)
   exact ComputableInPolyTime.bitsZipWithInput xor
     (hp.fst'.bitsAppend hp.fst')
     ((hp.snd'.bitsAppend hp.snd').bitsAppend hp.snd')

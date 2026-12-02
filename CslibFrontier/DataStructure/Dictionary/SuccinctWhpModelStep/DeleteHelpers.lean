@@ -36,6 +36,24 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Finset
 open scoped BigOperators
 
+/-- A quotient match in the bucket of `u` reconstructs its reduced key and fingerprints. -/
+theorem keyHashes_of_quotient_match {c U n_max loc : ℕ} {θ : SeedWhp c U n_max}
+    {fs : FastState} {u : Fin U}
+    (hq : fs.quotArr (fs.physSlot n_max
+      (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) loc) =
+        keyQuotient (bWhp n_max) u.val) :
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    fs.rKeyAt c U n_max θ b loc = fpReducedKey c U n_max θ.2 u ∧
+      ∀ salt, fs.fpAt c U n_max θ salt b loc = fpOfSalt c U n_max θ.2 salt u := by
+  intro b
+  have hkey : fs.keyValAt c U n_max θ.1 b loc = u.val := by
+    dsimp only [FastState.keyValAt, b]
+    rw [hq]
+    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  refine ⟨?_, fun salt => ?_⟩
+  · simp [FastState.rKeyAt, hkey, u.isLt]
+  · simp [FastState.fpAt, fpOfSalt, hkey, u.isLt]
+
 theorem rebRole_props {r₁ r₂ : ℕ} (hr₁ : r₁ < 3) (hr₂ : r₂ < 3) (hne : r₁ ≠ r₂) :
     3 - r₁ - r₂ < 3 ∧ 3 - r₁ - r₂ ≠ r₁ ∧ 3 - r₁ - r₂ ≠ r₂ :=
   ⟨by omega, by omega, by omega⟩

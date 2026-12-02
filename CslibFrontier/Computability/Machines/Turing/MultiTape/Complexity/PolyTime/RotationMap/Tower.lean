@@ -49,7 +49,7 @@ variable [Fintype D]
 
 /-- Encode complete tables, including every unary neighbor and finite return label. -/
 noncomputable abbrev encoding (label : D ↪ List Bool) : TowerTable D ↪ List Bool :=
-  encList (encPi (encPair encUnary (encPair label label)))
+  encList (encPi (encProd encUnary (encProd label label)))
 
 private def vertexEncoding : Fin b ↪ List Bool :=
   ⟨fun vertex => encUnary vertex.val, fun _ _ h => Fin.val_injective (encUnary.injective h)⟩
@@ -59,10 +59,10 @@ private def vertexEncoding : Fin b ↪ List Bool :=
 theorem polytime_lookup (label : D ↪ List Bool) :
     ComputableInPolyTime (fun p : TowerTable D × (ℕ × (D × D)) =>
       p.1.lookup p.2.1 p.2.2)
-      (encPair (encoding label) (encPair encUnary (encPair label label)))
-      (encPair encUnary (encPair label label)) := by
+      (encProd (encoding label) (encProd encUnary (encProd label label)))
+      (encProd encUnary (encProd label label)) := by
   let row : ((D × D) → ℕ × (D × D)) ↪ List Bool :=
-    encPi (encPair encUnary (encPair label label))
+    encPi (encProd encUnary (encProd label label))
   let rows := encList row
   have htail : ComputableInPolyTime List.tail rows rows :=
     (ListEncoding.tail (enc₁ := row) (enc := rows)).computableInPolyTime
@@ -71,7 +71,7 @@ theorem polytime_lookup (label : D ↪ List Bool) :
     simp [List.foldl_const, List.tail_iterate]
   have hdrop : ComputableInPolyTime
       (fun p : List ((D × D) → ℕ × (D × D)) × ℕ => p.1.drop p.2)
-      (encPair rows encUnary) rows := by
+      (encProd rows encUnary) rows := by
     have hfold := ComputableInPolyTime.foldl' (encA := encBool) (encL := encBits)
       (list := fun p : List ((D × D) → ℕ × (D × D)) × ℕ => List.replicate p.2 true)
       (step := fun acc _ => acc.tail)
@@ -79,17 +79,17 @@ theorem polytime_lookup (label : D ↪ List Bool) :
         (fun _ => rfl)).comp (ComputableInPolyTime.snd rows encUnary))
       (ComputableInPolyTime.fst rows encUnary)
       (htail.comp (ComputableInPolyTime.fst rows encBool))
-      (B := fun p => (encPair rows encUnary p).length) .self (fun p i _ => by
+      (B := fun p => (encProd rows encUnary p).length) .self (fun p i _ => by
         rw [List.take_replicate, heq]
         have := SizedListEncoding.length_drop_le (encA := row) (encL := rows) p.1 (min i p.2)
-        simp only [length_encPair]
+        simp only [length_encProd]
         omega)
     simpa only [heq] using hfold
   have hhead : ComputableInPolyTime
       (fun l : List ((D × D) → ℕ × (D × D)) => l.headD (fun label => (0, label))) rows row :=
     (ListEncoding.headD (enc₁ := row) (enc := rows) (fun label => (0, label))).computableInPolyTime
-  have htable := ComputableInPolyTime.fst rows (encPair encUnary (encPair label label))
-  have hargs := ComputableInPolyTime.snd rows (encPair encUnary (encPair label label))
+  have htable := ComputableInPolyTime.fst rows (encProd encUnary (encProd label label))
+  have hargs := ComputableInPolyTime.snd rows (encProd encUnary (encProd label label))
   have hp := (hhead.comp (hdrop.comp (htable.prod hargs.fst'))).pi_apply' hargs.snd'
   simpa only [lookup, List.headD_eq_head?_getD, List.head?_drop,
     List.getD_eq_getElem?_getD, Function.comp_def, encoding, rows, row] using hp
@@ -99,17 +99,17 @@ theorem polytime_lookup (label : D ↪ List Bool) :
 theorem polytime_nextRow (H : RotationMap (Fin b) D) (e : Fin b ≃ (Fin 2 → D × D))
     (hb : 0 < b) (label : D ↪ List Bool) :
     ComputableInPolyTime (fun p : TowerTable D × ℕ => nextRow H e hb p.1 p.2)
-      (encPair (encoding label) encUnary)
-      (encPi (encPair encUnary (encPair label label))) := by
+      (encProd (encoding label) encUnary)
+      (encPi (encProd encUnary (encProd label label))) := by
   have hbase : ComputableInPolyTime H.rot
-      (encPair vertexEncoding label) (encPair vertexEncoding label) := .of_finite _
+      (encProd vertexEncoding label) (encProd vertexEncoding label) := .of_finite _
   have hencode : ComputableInPolyTime (fun p : (D × D) × (D × D) =>
-      e.symm ![p.1, p.2]) (encPair (encPair label label) (encPair label label))
+      e.symm ![p.1, p.2]) (encProd (encProd label label) (encProd label label))
       vertexEncoding := .of_finite _
   have hleft : ComputableInPolyTime (fun vertex => e vertex 0) vertexEncoding
-      (encPair label label) := .of_finite _
+      (encProd label label) := .of_finite _
   have hright : ComputableInPolyTime (fun vertex => e vertex 1) vertexEncoding
-      (encPair label label) := .of_finite _
+      (encProd label label) := .of_finite _
   have hval : ComputableInPolyTime (Fin.val : Fin b → ℕ) vertexEncoding encUnary :=
     .of_eq (fun _ => rfl)
   refine ComputableInPolyTime.pi fun edge => ?_
@@ -148,11 +148,11 @@ theorem length_encoding_le (label : D ↪ List Bool) {table : TowerTable D} (h :
   have hlabel (d : D) : (label d).length ≤ bound :=
     Finset.le_sup (f := fun d => (label d).length) (Finset.mem_univ d)
   have hrows (row : (D × D) → ℕ × (D × D)) (hrow : row ∈ table) :
-      (encPi (encPair encUnary (encPair label label)) row).length ≤
+      (encPi (encProd encUnary (encProd label label)) row).length ≤
         Fintype.card (D × D) * (2 * (2 * size + 3 * bound + 2) + 1) := by
     apply length_encPi_le
     intro edge
-    rw [length_encPair, length_encPair]
+    rw [length_encProd, length_encProd]
     simp only [encUnary_apply, List.length_replicate]
     have := h row hrow edge
     have := hlabel (row edge).2.1

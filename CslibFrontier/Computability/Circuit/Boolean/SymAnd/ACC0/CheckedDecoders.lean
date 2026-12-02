@@ -59,7 +59,7 @@ theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
     {a J : List Bool → ℕ} (ha : ComputableInPolyTime a encBits encUnary)
     (hJ : ComputableInPolyTime J encBits encUnary)
     {F : List Bool × List Bool → List Bool}
-    (hF : ComputableInPolyTime F (encPair encBits encBits) encBits) :
+    (hF : ComputableInPolyTime F (encProd encBits encBits) encBits) :
     ∃ R : CheckedACC0Decoders (d + 5) (d + 2) a a J,
       (∀ x e, ⟨a x, R.check (x, e)⟩ ∉
           SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) →
@@ -82,7 +82,7 @@ theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
   have hW := computableInPolyTime_width cT dT cI ha hJ
   have hout : ∀ x, outVar (k := k) (State := State) cT dT a J x ≤ W x := fun x =>
     (index_lt_width hI (Or.inr (Or.inl ⟨_, le_rfl, _, Feature.out_mem_basic _, rfl⟩))).le
-  -- circuits for the run bits, a language in `P`, with `frame x` hardwired
+  -- circuits for the run bits, a language in `P`, with `delimit x` hardwired
   let L : Language Bool := {w | runBit tm cT dT J W w = true}
   obtain ⟨s, hs, hC⟩ := hP L ⟨_, computableInPolyTime_runBit tm cT dT hJ hW, fun _ => Iff.rfl⟩
   obtain ⟨cG, kG, hG⟩ := Unbounded.exists_hardwirePrefix_code_le hm hs hC
@@ -117,20 +117,20 @@ theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
       _ = (cℓ + kℓ) * (x.length + 1) ^ (cℓ + kℓ) := rfl
   · exact (depth_checkCircuit_le _ _ _).trans (by omega)
   · exact (depth_decoderCircuit_le _ _ _).trans (by omega)
-  · -- the guessed circuit: a circuit for the run bits with `frame x` hardwired
-    obtain ⟨G, hGeval, hGdepth, hGcode⟩ := hG (frame x) (nG x)
+  · -- the guessed circuit: a circuit for the run bits with `delimit x` hardwired
+    obtain ⟨G, hGeval, hGdepth, hGcode⟩ := hG (delimit x) (nG x)
     set u := Circuit.encCode Unbounded.encExtOp G.code
-    have hfl : (frame u).length ≤ ℓ x := by
-      rw [length_frame]
-      rw [length_frame] at hGcode
+    have hfl : (delimit u).length ≤ ℓ x := by
+      rw [length_delimit]
+      rw [length_delimit] at hGcode
       dsimp only [ℓ]
       omega
-    refine ⟨frame u ++ List.replicate (ℓ x - (frame u).length) false, ?_, ?_⟩
+    refine ⟨delimit u ++ List.replicate (ℓ x - (delimit u).length) false, ?_, ?_⟩
     · simp only [List.length_append, List.length_replicate]
       omega
     · have hdec : decodeExtWitness (d + 1) (J x + W x + a x)
-          (frame u ++ List.replicate (ℓ x - (frame u).length) false) = some G :=
-        decodeExtWitness_frame_append G hGdepth _
+          (delimit u ++ List.replicate (ℓ x - (delimit u).length) false) = some G :=
+        decodeExtWitness_delimit_append G hGdepth _
       refine checkCircuit_not_mem m hI (d + 1) x _ fun z => ?_
       rw [guessed, hdec, Option.getD_some, Bool.eq_iff_iff, hGeval]
       exact Iff.rfl

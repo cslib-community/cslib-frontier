@@ -1484,13 +1484,13 @@ private theorem computableInPolyTime_paddedCNF :
     unary_to_binary.comp (unary_add' id' (const 3))
   have hcomp : ComputableInPolyTime (fun φ : CNF ℕ => φ.compact.relabel (· + 3)) encCNF encCNF :=
     (CNF.computableInPolyTime_relabel hshift).comp (CNF.isPolyTime_compact encNat)
-  exact (listAppend (encList (encPair encNat encBool))).comp
+  exact (listAppend (encList (encProd encNat encBool))).comp
     ((const ([[(0, true)], [(1, true)], [(2, true)]] : CNF ℕ)).prod hcomp)
 
 private theorem computableInPolyTime_gzEntry :
     ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => gzEntry p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair (encPair encUnary encCNF) (encPair encUnary encUnary)) encRat := by
-  set enc := encPair (encPair encUnary encCNF) (encPair encUnary encUnary)
+      (encProd (encProd encUnary encCNF) (encProd encUnary encUnary)) encRat := by
+  set enc := encProd (encProd encUnary encCNF) (encProd encUnary encUnary)
   have hN : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.1.1) enc encUnary :=
     (fst encUnary encCNF).comp (fst _ _)
   have hψ : ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) => p.1.2) enc encCNF :=
@@ -1537,11 +1537,11 @@ private theorem computableInPolyTime_gzEntry :
     decide_eq' (unary_to_binary.comp (unary_sub' hi h2N)) hjDiv2
   have hClause :
       ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          p.1.2.getD (p.2.1 - (1 + 3 * p.1.1)) []) enc (encList (encPair encNat encBool)) :=
+          p.1.2.getD (p.2.1 - (1 + 3 * p.1.1)) []) enc (encList (encProd encNat encBool)) :=
     listGetDWithInput hψ (unary_sub' hi h3N) []
   have hLitPair :
       ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
-          ((p.2.2 - 1) / 2, decide ((p.2.2 - 1) % 2 = 0))) enc (encPair encNat encBool) :=
+          ((p.2.2 - 1) / 2, decide ((p.2.2 - 1) % 2 = 0))) enc (encProd encNat encBool) :=
     hjDiv2.prod (decide_eq' hjMod2 (const 0))
   have hClCond :
       ComputableInPolyTime (fun p : (ℕ × CNF ℕ) × (ℕ × ℕ) =>
@@ -1571,11 +1571,11 @@ private theorem computableInPolyTime_gzMatA {α : Type} {encIn : α ↪ List Boo
   unfold gzMatA
   refine mapWithInput (encA := encUnary) (range.comp hd) ?_
   refine mapWithInput (encA := encUnary) (range.comp (hd.comp (fst encIn encUnary))) ?_
-  have hf := (fst encIn encUnary).comp (fst (encPair encIn encUnary) encUnary)
+  have hf := (fst encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)
   exact computableInPolyTime_gzEntry.comp
     (((hN.comp hf).prod (hψ.comp hf)).prod
-      (((snd encIn encUnary).comp (fst (encPair encIn encUnary) encUnary)).prod
-        (snd (encPair encIn encUnary) encUnary)))
+      (((snd encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)).prod
+        (snd (encProd encIn encUnary) encUnary)))
 
 private theorem computableInPolyTime_gzMatB {α : Type} {encIn : α ↪ List Bool}
     {N d : α → ℕ} {ψ : α → CNF ℕ}
@@ -1587,11 +1587,11 @@ private theorem computableInPolyTime_gzMatB {α : Type} {encIn : α ↪ List Boo
   unfold gzMatB
   refine mapWithInput (encA := encUnary) (range.comp hd) ?_
   refine mapWithInput (encA := encUnary) (range.comp (hd.comp (fst encIn encUnary))) ?_
-  have hf := (fst encIn encUnary).comp (fst (encPair encIn encUnary) encUnary)
+  have hf := (fst encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)
   exact computableInPolyTime_gzEntry.comp
     (((hN.comp hf).prod (hψ.comp hf)).prod
-      ((snd (encPair encIn encUnary) encUnary).prod
-        ((snd encIn encUnary).comp (fst (encPair encIn encUnary) encUnary))))
+      ((snd (encProd encIn encUnary) encUnary).prod
+        ((snd encIn encUnary).comp (fst (encProd encIn encUnary) encUnary))))
 
 private theorem computableInPolyTime_gilboaZemelCode :
     ComputableInPolyTime gilboaZemelCode encCNF encBimatrix := by

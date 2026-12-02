@@ -7,36 +7,40 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Quantum.Progress
-public import CslibFrontier.Computability.QueryComplexity.Quantum.Search
+public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueAdversary
 public import Cslib.Foundations.Data.BitString
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
+import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 
 /-!
 # Weighted quantum adversary method
 
-A weighted adversary scheme (`Cslib.Quantum.WeightScheme`) attaches nonnegative pair weights
-`w(x, y)` to a relation `R` of input pairs and nonnegative coordinate weights `u(x, y, i)` and
-`v(x, y, i)` satisfying `w(x, y)² ≤ u(x, y, i) · v(x, y, i)` whenever `xᵢ ≠ yᵢ`
+A weighted adversary scheme (`Cslib.Quantum.WeightScheme`) on inputs `ι → α` attaches nonnegative
+pair weights `w(x, y)` to a relation `R` of input pairs and nonnegative coordinate weights
+`u(x, y, i)` and `v(x, y, i)` satisfying `w(x, y)² ≤ u(x, y, i) · v(x, y, i)` whenever `xᵢ ≠ yᵢ`
 [Ambainis2006], Section 3.3, Definitions 1–3; [Zhang2005], Definition 1.
 
 From the endpoint weights `wtFst x = ∑_{(x, y) ∈ R} w(x, y)` and
-`wtSnd y = ∑_{(x, y) ∈ R} w(x, y)` and coordinate loads `loadFst x i` and `loadSnd y i`, balancing
-`Cslib.Quantum.one_sub_mul_sum_le_of_sq_le` across the two endpoints yields:
+`wtSnd y = ∑_{(x, y) ∈ R} w(x, y)` and coordinate loads `loadFst x i` and `loadSnd y i`,
+specializing the balanced value-query adversary inequality
+`Cslib.Quantum.one_sub_mul_sum_le_two_mul_sqrt_of_sq_le_value` yields both arbitrary unitary
+value-oracle bounds (`runValue`) and their `phaseStep` bit-query specializations (`run`):
 
-* **Weighted adversary bound** [Ambainis2006], Lemma 1: if `loadFst x i ≤ vA · wtFst x` and
-  `loadSnd y i ≤ vB · wtSnd y` for all endpoints and coordinates, then
+* **Weighted adversary bound** [Ambainis2006], Section 4.1, Lemma 1: if `loadFst x i ≤ vA · wtFst x`
+  and `loadSnd y i ≤ vB · wtSnd y` for all endpoints and coordinates, then
   `(1 - δ) ∑_{(x, y) ∈ R} w(x, y) ≤ 2 T √(vA · vB) ∑_{(x, y) ∈ R} w(x, y)`
-  (`Cslib.Quantum.WeightScheme.one_sub_mul_sum_le`).
+  (`Cslib.Quantum.WeightScheme.one_sub_mul_sum_le_value` and
+  `Cslib.Quantum.WeightScheme.one_sub_mul_sum_le`).
 * **Ratio form** [Zhang2005], Theorem 3 (`Alb₃`): if `0 < ∑_{(x, y) ∈ R} w(x, y)`,
   `mA · loadFst x i ≤ wtFst x`, and `mB · loadSnd y i ≤ wtSnd y`, then
-  `(1 - δ) √(mA · mB) ≤ 2 T` (`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le`).
+  `(1 - δ) √(mA · mB) ≤ 2 T` (`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le_value`
+  and `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le`).
 * **Subsumption of unweighted bounds** [Zhang2005], Theorem 5 (`Alb₂ ≤ Alb₃`): every unweighted
   counting instance `(R, m, m', L)` embeds via `Cslib.Quantum.WeightScheme.ofUnweighted`.
 
 ## Main definitions
 
-* `Cslib.Quantum.WeightScheme`: a weighted adversary scheme on `BitString N`.
+* `Cslib.Quantum.WeightScheme`: a weighted adversary scheme on `ι → α`.
 * `Cslib.Quantum.WeightScheme.weightSum`, `Cslib.Quantum.WeightScheme.wtFst`,
   `Cslib.Quantum.WeightScheme.wtSnd`: pair-weight sums.
 * `Cslib.Quantum.WeightScheme.loadFst`, `Cslib.Quantum.WeightScheme.loadSnd`: coordinate loads.
@@ -44,9 +48,12 @@ From the endpoint weights `wtFst x = ∑_{(x, y) ∈ R} w(x, y)` and
 
 ## Main results
 
-* `Cslib.Quantum.WeightScheme.one_sub_mul_sum_le` and
+* `Cslib.Quantum.WeightScheme.one_sub_mul_sum_le_value`,
+  `Cslib.Quantum.WeightScheme.one_sub_mul_sum_le`, and
   `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sum_le`: Ambainis's weighted adversary bound.
-* `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le` and
+* `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le_value`,
+  `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value`,
+  `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le`, and
   `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le`: Zhang's ratio form.
 * `Cslib.Quantum.WeightScheme.ofUnweighted`, `Cslib.Quantum.WeightScheme.ofUnweighted_wtFst`,
   `Cslib.Quantum.WeightScheme.ofUnweighted_wtSnd`,
@@ -66,20 +73,18 @@ namespace Cslib.Quantum
 
 open Finset
 
-variable {N : ℕ} {W : Type*} [Fintype W]
-
-/-- A weighted adversary scheme on `N`-bit inputs ([Ambainis2006], Section 3.3, Definition 1;
+/-- A weighted adversary scheme on inputs `ι → α` ([Ambainis2006], Section 3.3, Definition 1;
 [Zhang2005], Definition 1): nonnegative pair weights `w` on `R` and coordinate weights `u, v`
 satisfying `w(x, y)² ≤ u(x, y, i) · v(x, y, i)` whenever `(x, y) ∈ R` and `xᵢ ≠ yᵢ`. -/
-@[ext] structure WeightScheme (N : ℕ) where
+@[ext] structure WeightScheme (ι α : Type*) where
   /-- The relation of input pairs. -/
-  R : Finset (BitString N × BitString N)
+  R : Finset ((ι → α) × (ι → α))
   /-- Nonnegative pair weights on `R`. -/
-  w : BitString N × BitString N → ℝ
+  w : (ι → α) × (ι → α) → ℝ
   /-- First-endpoint coordinate weights. -/
-  u : BitString N × BitString N → Fin N → ℝ
+  u : (ι → α) × (ι → α) → ι → ℝ
   /-- Second-endpoint coordinate weights. -/
-  v : BitString N × BitString N → Fin N → ℝ
+  v : (ι → α) × (ι → α) → ι → ℝ
   /-- Pair weights are nonnegative on `R`. -/
   w_nonneg : ∀ p ∈ R, 0 ≤ w p
   /-- First-endpoint coordinate weights are nonnegative on differing pairs. -/
@@ -91,129 +96,102 @@ satisfying `w(x, y)² ≤ u(x, y, i) · v(x, y, i)` whenever `(x, y) ∈ R` and 
 
 namespace WeightScheme
 
+variable {ι α V W : Type*}
+
 /-- Total pair weight of a weight scheme. -/
-@[expose] def weightSum (S : WeightScheme N) : ℝ := ∑ p ∈ S.R, S.w p
+@[expose] def weightSum (S : WeightScheme ι α) : ℝ := ∑ p ∈ S.R, S.w p
 
 /-- Total weight `wt(x)` of pairs in `R` with first endpoint `x`. -/
-@[expose] noncomputable def wtFst (S : WeightScheme N) (x : BitString N) : ℝ :=
+@[expose] noncomputable def wtFst [DecidableEq (ι → α)] (S : WeightScheme ι α) (x : ι → α) : ℝ :=
   ∑ p ∈ S.R with p.1 = x, S.w p
 
 /-- Total weight `wt(y)` of pairs in `R` with second endpoint `y`. -/
-@[expose] noncomputable def wtSnd (S : WeightScheme N) (y : BitString N) : ℝ :=
+@[expose] noncomputable def wtSnd [DecidableEq (ι → α)] (S : WeightScheme ι α) (y : ι → α) : ℝ :=
   ∑ p ∈ S.R with p.2 = y, S.w p
 
 /-- Coordinate load `v(x, i)` of coordinate `i` at first endpoint `x`. -/
-@[expose] noncomputable def loadFst (S : WeightScheme N) (x : BitString N) (i : Fin N) : ℝ :=
+@[expose] noncomputable def loadFst [DecidableEq α] [DecidableEq (ι → α)]
+    (S : WeightScheme ι α) (x : ι → α) (i : ι) : ℝ :=
   ∑ p ∈ S.R with p.1 i ≠ p.2 i ∧ p.1 = x, S.u p i
 
 /-- Coordinate load `v(y, i)` of coordinate `i` at second endpoint `y`. -/
-@[expose] noncomputable def loadSnd (S : WeightScheme N) (y : BitString N) (i : Fin N) : ℝ :=
+@[expose] noncomputable def loadSnd [DecidableEq α] [DecidableEq (ι → α)]
+    (S : WeightScheme ι α) (y : ι → α) (i : ι) : ℝ :=
   ∑ p ∈ S.R with p.1 i ≠ p.2 i ∧ p.2 = y, S.v p i
 
-theorem weightSum_nonneg (S : WeightScheme N) : 0 ≤ S.weightSum :=
+theorem weightSum_nonneg (S : WeightScheme ι α) : 0 ≤ S.weightSum :=
   sum_nonneg S.w_nonneg
 
-theorem wtFst_nonneg (S : WeightScheme N) (x : BitString N) : 0 ≤ S.wtFst x :=
+theorem wtFst_nonneg [DecidableEq (ι → α)] (S : WeightScheme ι α) (x : ι → α) : 0 ≤ S.wtFst x :=
   sum_nonneg fun p hp => S.w_nonneg p (mem_filter.1 hp).1
 
-theorem wtSnd_nonneg (S : WeightScheme N) (y : BitString N) : 0 ≤ S.wtSnd y :=
+theorem wtSnd_nonneg [DecidableEq (ι → α)] (S : WeightScheme ι α) (y : ι → α) : 0 ≤ S.wtSnd y :=
   sum_nonneg fun p hp => S.w_nonneg p (mem_filter.1 hp).1
 
-theorem loadFst_nonneg (S : WeightScheme N) (x : BitString N) (i : Fin N) : 0 ≤ S.loadFst x i :=
+theorem loadFst_nonneg [DecidableEq α] [DecidableEq (ι → α)]
+    (S : WeightScheme ι α) (x : ι → α) (i : ι) : 0 ≤ S.loadFst x i :=
   sum_nonneg fun p hp => S.u_nonneg p (mem_filter.1 hp).1 i (mem_filter.1 hp).2.1
 
-theorem loadSnd_nonneg (S : WeightScheme N) (y : BitString N) (i : Fin N) : 0 ≤ S.loadSnd y i :=
+theorem loadSnd_nonneg [DecidableEq α] [DecidableEq (ι → α)]
+    (S : WeightScheme ι α) (y : ι → α) (i : ι) : 0 ≤ S.loadSnd y i :=
   sum_nonneg fun p hp => S.v_nonneg p (mem_filter.1 hp).1 i (mem_filter.1 hp).2.1
 
-theorem sum_wtFst_eq_weightSum (S : WeightScheme N) :
-    ∑ x ∈ S.R.image Prod.fst, S.wtFst x = S.weightSum := by
-  classical
-  exact Finset.sum_fiberwise_of_maps_to (s := S.R) (g := Prod.fst)
+theorem sum_wtFst_eq_weightSum [DecidableEq (ι → α)] (S : WeightScheme ι α) :
+    ∑ x ∈ S.R.image Prod.fst, S.wtFst x = S.weightSum :=
+  Finset.sum_fiberwise_of_maps_to (s := S.R) (g := Prod.fst)
     (t := S.R.image Prod.fst) (f := S.w) (fun _ h => mem_image_of_mem _ h)
 
-theorem sum_wtSnd_eq_weightSum (S : WeightScheme N) :
-    ∑ y ∈ S.R.image Prod.snd, S.wtSnd y = S.weightSum := by
-  classical
-  exact Finset.sum_fiberwise_of_maps_to (s := S.R) (g := Prod.snd)
+theorem sum_wtSnd_eq_weightSum [DecidableEq (ι → α)] (S : WeightScheme ι α) :
+    ∑ y ∈ S.R.image Prod.snd, S.wtSnd y = S.weightSum :=
+  Finset.sum_fiberwise_of_maps_to (s := S.R) (g := Prod.snd)
     (t := S.R.image Prod.snd) (f := S.w) (fun _ h => mem_image_of_mem _ h)
 
-/-- Rescaled progress-measure bound for any positive balancing factor `c > 0`. -/
-private theorem one_sub_mul_sum_le_of_pos (S : WeightScheme N)
-    (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    {δ vA vB : ℝ} (hδ : ∀ p ∈ S.R, ‖inner ℂ (run U ψ₀ p.1 T) (run U ψ₀ p.2 T)‖ ≤ δ)
-    (hA : ∀ x ∈ S.R.image Prod.fst, ∀ i, S.loadFst x i ≤ vA * S.wtFst x)
-    (hB : ∀ y ∈ S.R.image Prod.snd, ∀ i, S.loadSnd y i ≤ vB * S.wtSnd y)
-    {c : ℝ} (hc : 0 < c) :
-    (1 - δ) * S.weightSum ≤ T * (c * vA + vB / c) * S.weightSum := by
-  have htel := one_sub_mul_sum_le_of_sq_le U hψ₀ T S.R S.w hδ
-    (fun p i => c * S.u p i) (fun p i => S.v p i / c)
-    (fun x => c * vA * S.wtFst x) (fun y => (vB / c) * S.wtSnd y)
-    S.w_nonneg
-    (fun p hp i hi => mul_nonneg hc.le (S.u_nonneg p hp i hi))
-    (fun p hp i hi => div_nonneg (S.v_nonneg p hp i hi) hc.le)
-    (fun p hp i hi => by
-      calc S.w p ^ 2 ≤ S.u p i * S.v p i := S.sq_le p hp i hi
-        _ = (c * S.u p i) * (S.v p i / c) := by field_simp)
-    (fun x hx i => by
-      rw [← mul_sum]
-      calc c * S.loadFst x i ≤ c * (vA * S.wtFst x) :=
-            mul_le_mul_of_nonneg_left (hA x hx i) hc.le
-        _ = c * vA * S.wtFst x := by ring)
-    (fun y hy i => by
-      calc ∑ p ∈ S.R with p.1 i ≠ p.2 i ∧ p.2 = y, S.v p i / c
-          = S.loadSnd y i / c := (sum_div _ _ c).symm
-        _ ≤ (vB * S.wtSnd y) / c := div_le_div_of_nonneg_right (hB y hy i) hc.le
-        _ = (vB / c) * S.wtSnd y := by ring)
-  rw [← mul_sum, ← mul_sum, S.sum_wtFst_eq_weightSum, S.sum_wtSnd_eq_weightSum] at htel
-  calc (1 - δ) * S.weightSum ≤
-        (T : ℝ) * (c * vA * S.weightSum + (vB / c) * S.weightSum) := htel
-    _ = T * (c * vA + vB / c) * S.weightSum := by ring
-
-private theorem nonpos_of_forall_pos_le_div {x B : ℝ} (hB : 0 ≤ B)
-    (h : ∀ c : ℝ, 0 < c → x ≤ B / c) : x ≤ 0 := by
-  by_contra! hx
-  have hle := h ((B + 1) / x) (by positivity)
-  rw [div_div_eq_mul_div, le_div_iff₀ (by positivity)] at hle
-  nlinarith
-
-/-- **Weighted quantum adversary bound** ([Ambainis2006], Section 3.3, Lemma 1):
-if `T` queries leave every related pair with state overlap at most `δ`, and the coordinate loads
-satisfy `loadFst x i ≤ vA · wtFst x` and `loadSnd y i ≤ vB · wtSnd y`, then
+/-- **Weighted quantum adversary bound for value-query algorithms** ([Ambainis2006], Section 4.1,
+Lemma 1, lifted to arbitrary unitary value oracles `step`): if `T` value queries leave every
+related pair with state overlap at most `δ`, and the coordinate loads satisfy
+`loadFst x i ≤ vA · wtFst x` and `loadSnd y i ≤ vB · wtSnd y`, then
 `(1 - δ) ∑_{(x, y) ∈ R} w(x, y) ≤ 2 T √(vA · vB) ∑_{(x, y) ∈ R} w(x, y)`. -/
-theorem one_sub_mul_sum_le (S : WeightScheme N) (U : ℕ → State N W →ₗᵢ[ℂ] State N W)
-    {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) {δ : ℝ}
-    (hδ : ∀ p ∈ S.R, ‖inner ℂ (run U ψ₀ p.1 T) (run U ψ₀ p.2 T)‖ ≤ δ)
+theorem one_sub_mul_sum_le_value [Fintype ι] [Fintype V] [Fintype W] [DecidableEq α]
+    (S : WeightScheme ι α)
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
+    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) {δ : ℝ}
+    (hδ : ∀ p ∈ S.R, ‖inner ℂ (runValue step U ψ₀ p.1 T) (runValue step U ψ₀ p.2 T)‖ ≤ δ)
     {vA vB : ℝ} (hvA : 0 ≤ vA) (hvB : 0 ≤ vB)
     (hA : ∀ x ∈ S.R.image Prod.fst, ∀ i, S.loadFst x i ≤ vA * S.wtFst x)
     (hB : ∀ y ∈ S.R.image Prod.snd, ∀ i, S.loadSnd y i ≤ vB * S.wtSnd y) :
     (1 - δ) * S.weightSum ≤ 2 * T * √(vA * vB) * S.weightSum := by
-  rcases hvA.eq_or_lt with rfl | hvA_pos
-  · simp only [zero_mul, Real.sqrt_zero, mul_zero]
-    refine nonpos_of_forall_pos_le_div (B := T * vB * S.weightSum)
-      (by have := S.weightSum_nonneg; positivity) fun c hc => ?_
-    exact (S.one_sub_mul_sum_le_of_pos U hψ₀ T hδ hA hB hc).trans_eq (by ring)
-  rcases hvB.eq_or_lt with rfl | hvB_pos
-  · simp only [mul_zero, Real.sqrt_zero, zero_mul]
-    refine nonpos_of_forall_pos_le_div (B := T * vA * S.weightSum)
-      (by have := S.weightSum_nonneg; positivity) fun c hc => ?_
-    exact (S.one_sub_mul_sum_le_of_pos U hψ₀ T hδ hA hB (inv_pos.2 hc)).trans_eq
-      (by rw [zero_div, add_zero, inv_mul_eq_div]; ring)
-  · have hc : 0 < √vB / √vA := div_pos (Real.sqrt_pos.2 hvB_pos) (Real.sqrt_pos.2 hvA_pos)
-    calc (1 - δ) * S.weightSum
-        ≤ T * (√vB / √vA * vA + vB / (√vB / √vA)) * S.weightSum :=
-          S.one_sub_mul_sum_le_of_pos U hψ₀ T hδ hA hB hc
-      _ = 2 * T * √(vA * vB) * S.weightSum := by
-          rw [Real.sqrt_mul hvA_pos.le]
-          field_simp [Real.sqrt_ne_zero'.2 hvA_pos, Real.sqrt_ne_zero'.2 hvB_pos]
-          ring_nf
-          rw [Real.sq_sqrt hvA_pos.le, Real.sq_sqrt hvB_pos.le]
-          ring
+  have hbal := one_sub_mul_sum_le_two_mul_sqrt_of_sq_le_value step U hψ₀ T S.R S.w hδ
+    S.u S.v (fun x => vA * S.wtFst x) (fun y => vB * S.wtSnd y)
+    S.w_nonneg S.u_nonneg S.v_nonneg S.sq_le hA hB
+  rw [← mul_sum, ← mul_sum, S.sum_wtFst_eq_weightSum, S.sum_wtSnd_eq_weightSum] at hbal
+  calc (1 - δ) * S.weightSum
+      ≤ 2 * T * √(vA * S.weightSum * (vB * S.weightSum)) := hbal
+    _ = 2 * T * √(vA * vB) * S.weightSum := by
+        rw [show vA * S.weightSum * (vB * S.weightSum) =
+              (vA * vB) * (S.weightSum * S.weightSum) by ring,
+          Real.sqrt_mul (mul_nonneg hvA hvB), Real.sqrt_mul_self S.weightSum_nonneg]
+        ring
 
-/-- **Weighted quantum adversary bound for Boolean outputs** ([Ambainis2006], Lemma 1):
+/-- **Weighted quantum adversary bound** ([Ambainis2006], Section 4.1, Lemma 1):
+if `T` queries leave every related pair with state overlap at most `δ`, and the coordinate loads
+satisfy `loadFst x i ≤ vA · wtFst x` and `loadSnd y i ≤ vB · wtSnd y`, then
+`(1 - δ) ∑_{(x, y) ∈ R} w(x, y) ≤ 2 T √(vA · vB) ∑_{(x, y) ∈ R} w(x, y)`. -/
+theorem one_sub_mul_sum_le {N : ℕ} [Fintype W] (S : WeightScheme (Fin N) Bool)
+    (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) {δ : ℝ}
+    (hδ : ∀ p ∈ S.R, ‖inner ℂ (run U ψ₀ p.1 T) (run U ψ₀ p.2 T)‖ ≤ δ)
+    {vA vB : ℝ} (hvA : 0 ≤ vA) (hvB : 0 ≤ vB)
+    (hA : ∀ x ∈ S.R.image Prod.fst, ∀ i, S.loadFst x i ≤ vA * S.wtFst x)
+    (hB : ∀ y ∈ S.R.image Prod.snd, ∀ i, S.loadSnd y i ≤ vB * S.wtSnd y) :
+    (1 - δ) * S.weightSum ≤ 2 * T * √(vA * vB) * S.weightSum :=
+  S.one_sub_mul_sum_le_value phaseStep U hψ₀ T
+    (by simpa only [runValue_phaseStep] using hδ) hvA hvB hA hB
+
+/-- **Weighted quantum adversary bound for Boolean outputs** ([Ambainis2006], Section 4.1, Lemma 1):
 if a `T`-query algorithm accepts the first input of every pair in `R` with probability at least
 `1 - ε` and the second with probability at most `ε ≤ 1/2`, then
 `(1 - 2√(ε(1-ε))) ∑ w ≤ 2 T √(vA · vB) ∑ w`. -/
-theorem one_sub_two_mul_sqrt_mul_sum_le (S : WeightScheme N)
+theorem one_sub_two_mul_sqrt_mul_sum_le {N : ℕ} [Fintype W] (S : WeightScheme (Fin N) Bool)
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (S_acc : Finset (Fin N × Bool × W)) {ε : ℝ}
     (h₁ : ∀ p ∈ S.R, 1 - ε ≤ measureProb (run U ψ₀ p.1 T) S_acc)
@@ -227,13 +205,16 @@ theorem one_sub_two_mul_sqrt_mul_sum_le (S : WeightScheme N)
       (by rw [norm_run, hψ₀]) (h₁ p hp) (h₂ p hp) hε)
     hvA hvB hA hB
 
-/-- **Weighted quantum adversary bound, ratio form** ([Zhang2005], Theorem 3, `Alb₃`):
-if `0 < ∑ p ∈ R, w p`, `mA · loadFst x i ≤ wtFst x`, and `mB · loadSnd y i ≤ wtSnd y`, then
+/-- **Weighted quantum adversary bound for value-query algorithms, ratio form** ([Zhang2005],
+Theorem 3, `Alb₃`, lifted to arbitrary unitary value oracles `step`): if `0 < ∑ p ∈ R, w p`,
+`mA · loadFst x i ≤ wtFst x`, and `mB · loadSnd y i ≤ wtSnd y`, then
 `(1 - δ) √(mA · mB) ≤ 2 T`. -/
-theorem one_sub_mul_sqrt_le_of_load_le (S : WeightScheme N)
-    (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (hW : 0 < S.weightSum) {δ : ℝ}
-    (hδ : ∀ p ∈ S.R, ‖inner ℂ (run U ψ₀ p.1 T) (run U ψ₀ p.2 T)‖ ≤ δ)
+theorem one_sub_mul_sqrt_le_of_load_le_value [Fintype ι] [Fintype V] [Fintype W] [DecidableEq α]
+    (S : WeightScheme ι α)
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
+    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) (hW : 0 < S.weightSum) {δ : ℝ}
+    (hδ : ∀ p ∈ S.R, ‖inner ℂ (runValue step U ψ₀ p.1 T) (runValue step U ψ₀ p.2 T)‖ ≤ δ)
     {mA mB : ℝ} (hmA : 0 ≤ mA) (hmB : 0 ≤ mB)
     (hA : ∀ x ∈ S.R.image Prod.fst, ∀ i, mA * S.loadFst x i ≤ S.wtFst x)
     (hB : ∀ y ∈ S.R.image Prod.snd, ∀ i, mB * S.loadSnd y i ≤ S.wtSnd y) :
@@ -242,7 +223,7 @@ theorem one_sub_mul_sqrt_le_of_load_le (S : WeightScheme N)
   · simp only [zero_mul, Real.sqrt_zero, mul_zero]; positivity
   rcases hmB.eq_or_lt with rfl | hmB_pos
   · simp only [mul_zero, Real.sqrt_zero, mul_zero]; positivity
-  have hbal := S.one_sub_mul_sum_le U hψ₀ T hδ (vA := mA⁻¹) (vB := mB⁻¹)
+  have hbal := S.one_sub_mul_sum_le_value step U hψ₀ T hδ (vA := mA⁻¹) (vB := mB⁻¹)
     (inv_nonneg.2 hmA_pos.le) (inv_nonneg.2 hmB_pos.le)
     (fun x hx i => by simpa only [inv_mul_eq_div, le_div_iff₀' hmA_pos] using hA x hx i)
     (fun y hy i => by simpa only [inv_mul_eq_div, le_div_iff₀' hmB_pos] using hB y hy i)
@@ -256,9 +237,44 @@ theorem one_sub_mul_sqrt_le_of_load_le (S : WeightScheme N)
           field_simp [hmA_pos.ne', hmB_pos.ne']
         rw [mul_assoc, ← Real.sqrt_mul (by positivity), hid, Real.sqrt_one, mul_one]
 
+/-- **Weighted quantum adversary bound for value-query algorithms and multi-outcome readouts,
+ratio form**: `(1 - 2√(ε(1-ε))) √(mA · mB) ≤ 2 T`. -/
+theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value [Fintype ι] [Fintype V] [Fintype W]
+    [DecidableEq α] {β : Type*} [DecidableEq β] (S : WeightScheme ι α)
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
+    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) (hW : 0 < S.weightSum)
+    (out : ι × V × W → β) (f : (ι → α) → β) (hne : ∀ p ∈ S.R, f p.1 ≠ f p.2) {ε : ℝ}
+    (h₁ : ∀ p ∈ S.R, 1 - ε ≤ measureProb (runValue step U ψ₀ p.1 T) {q | out q = f p.1})
+    (h₂ : ∀ p ∈ S.R, 1 - ε ≤ measureProb (runValue step U ψ₀ p.2 T) {q | out q = f p.2})
+    (hε : 2 * ε ≤ 1) {mA mB : ℝ} (hmA : 0 ≤ mA) (hmB : 0 ≤ mB)
+    (hA : ∀ x ∈ S.R.image Prod.fst, ∀ i, mA * S.loadFst x i ≤ S.wtFst x)
+    (hB : ∀ y ∈ S.R.image Prod.snd, ∀ i, mB * S.loadSnd y i ≤ S.wtSnd y) :
+    (1 - 2 * √(ε * (1 - ε))) * √(mA * mB) ≤ 2 * T :=
+  S.one_sub_mul_sqrt_le_of_load_le_value step U hψ₀ T hW
+    (fun p hp => norm_inner_le_two_mul_sqrt_of_readout_ne
+      (by rw [norm_runValue, hψ₀]) (by rw [norm_runValue, hψ₀])
+      out (hne p hp) (h₁ p hp) (h₂ p hp) hε)
+    hmA hmB hA hB
+
+/-- **Weighted quantum adversary bound, ratio form** ([Zhang2005], Theorem 3, `Alb₃`):
+if `0 < ∑ p ∈ R, w p`, `mA · loadFst x i ≤ wtFst x`, and `mB · loadSnd y i ≤ wtSnd y`, then
+`(1 - δ) √(mA · mB) ≤ 2 T`. -/
+theorem one_sub_mul_sqrt_le_of_load_le {N : ℕ} [Fintype W] (S : WeightScheme (Fin N) Bool)
+    (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
+    (hW : 0 < S.weightSum) {δ : ℝ}
+    (hδ : ∀ p ∈ S.R, ‖inner ℂ (run U ψ₀ p.1 T) (run U ψ₀ p.2 T)‖ ≤ δ)
+    {mA mB : ℝ} (hmA : 0 ≤ mA) (hmB : 0 ≤ mB)
+    (hA : ∀ x ∈ S.R.image Prod.fst, ∀ i, mA * S.loadFst x i ≤ S.wtFst x)
+    (hB : ∀ y ∈ S.R.image Prod.snd, ∀ i, mB * S.loadSnd y i ≤ S.wtSnd y) :
+    (1 - δ) * √(mA * mB) ≤ 2 * T :=
+  S.one_sub_mul_sqrt_le_of_load_le_value phaseStep U hψ₀ T hW
+    (by simpa only [runValue_phaseStep] using hδ) hmA hmB hA hB
+
 /-- **Weighted quantum adversary bound for Boolean outputs, ratio form** ([Zhang2005],
 Theorem 3): `(1 - 2√(ε(1-ε))) √(mA · mB) ≤ 2 T`. -/
-theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le (S : WeightScheme N)
+theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le {N : ℕ} [Fintype W]
+    (S : WeightScheme (Fin N) Bool)
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (hW : 0 < S.weightSum) (S_acc : Finset (Fin N × Bool × W)) {ε : ℝ}
     (h₁ : ∀ p ∈ S.R, 1 - ε ≤ measureProb (run U ψ₀ p.1 T) S_acc)
@@ -275,10 +291,11 @@ theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le (S : WeightScheme N)
 /-- Weight scheme induced by an unweighted adversary relation `(R, L)` with
 `l_{x,i} · l_{y,i} ≤ L` ([Zhang2005], Theorem 5): `w(p) = 1`, `u(p, i) = √L / l_{x,i}`, and
 `v(p, i) = √L / l_{y,i}`. -/
-@[expose] noncomputable def ofUnweighted (R : Finset (BitString N × BitString N)) (L : ℕ)
+@[expose] noncomputable def ofUnweighted [DecidableEq α] [DecidableEq (ι → α)]
+    (R : Finset ((ι → α) × (ι → α))) (L : ℕ)
     (hL : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i →
       #{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1} * #{q ∈ R | q.1 i ≠ q.2 i ∧ q.2 = p.2} ≤ L) :
-    WeightScheme N where
+    WeightScheme ι α where
   R := R
   w := fun _ => 1
   u := fun p i => √L / #{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1}
@@ -287,7 +304,6 @@ theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le (S : WeightScheme N)
   u_nonneg := fun _ _ _ _ => by positivity
   v_nonneg := fun _ _ _ _ => by positivity
   sq_le := fun p hp i hi => by
-    classical
     have hl₁ : (0 : ℝ) < #{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1} :=
       Nat.cast_pos.2 (card_pos.2 ⟨p, mem_filter.2 ⟨hp, hi, rfl⟩⟩)
     have hl₂ : (0 : ℝ) < #{q ∈ R | q.1 i ≠ q.2 i ∧ q.2 = p.2} :=
@@ -299,42 +315,39 @@ theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le (S : WeightScheme N)
     rw [one_pow, div_mul_div_comm, le_div_iff₀ (mul_pos hl₁ hl₂)]
     simpa [one_mul] using hprod
 
-theorem ofUnweighted_wtFst {R : Finset (BitString N × BitString N)} {L : ℕ}
+theorem ofUnweighted_wtFst [DecidableEq α] [DecidableEq (ι → α)]
+    {R : Finset ((ι → α) × (ι → α))} {L : ℕ}
     (hL : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i →
       #{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1} * #{q ∈ R | q.1 i ≠ q.2 i ∧ q.2 = p.2} ≤ L)
-    (x : BitString N) :
+    (x : ι → α) :
     (ofUnweighted R L hL).wtFst x = (#{q ∈ R | q.1 = x} : ℝ) := by
   simp [wtFst, ofUnweighted]
 
-theorem ofUnweighted_wtSnd {R : Finset (BitString N × BitString N)} {L : ℕ}
+theorem ofUnweighted_wtSnd [DecidableEq α] [DecidableEq (ι → α)]
+    {R : Finset ((ι → α) × (ι → α))} {L : ℕ}
     (hL : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i →
       #{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1} * #{q ∈ R | q.1 i ≠ q.2 i ∧ q.2 = p.2} ≤ L)
-    (y : BitString N) :
+    (y : ι → α) :
     (ofUnweighted R L hL).wtSnd y = (#{q ∈ R | q.2 = y} : ℝ) := by
   simp [wtSnd, ofUnweighted]
 
-/-- A sum over `S` of terms each equal to `√L / #S` is at most `√L`. -/
-private theorem sum_le_sqrt_of_eq_div_card {α : Type*} {S : Finset α} {L : ℕ} {f : α → ℝ}
-    (hf : ∀ p ∈ S, f p = √L / (#S : ℝ)) : ∑ p ∈ S, f p ≤ √L := by
-  rw [sum_congr rfl hf, sum_const, nsmul_eq_mul, ← mul_div_assoc]
-  simpa only [div_one, mul_one] using mul_div_mul_left_le (c := (#S : ℝ)) (a := √L) (b := 1)
-    (div_nonneg (Real.sqrt_nonneg L) zero_le_one)
-
-theorem ofUnweighted_loadFst_le {R : Finset (BitString N × BitString N)} {L : ℕ}
+theorem ofUnweighted_loadFst_le [DecidableEq α] [DecidableEq (ι → α)]
+    {R : Finset ((ι → α) × (ι → α))} {L : ℕ}
     (hL : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i →
       #{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1} * #{q ∈ R | q.1 i ≠ q.2 i ∧ q.2 = p.2} ≤ L)
-    (x : BitString N) (i : Fin N) :
-    (ofUnweighted R L hL).loadFst x i ≤ √L := by
-  classical
-  exact sum_le_sqrt_of_eq_div_card fun p hp => by simp only [ofUnweighted, (mem_filter.1 hp).2.2]
+    (x : ι → α) (i : ι) :
+    (ofUnweighted R L hL).loadFst x i ≤ √L :=
+  sum_le_of_eq_div_card (Real.sqrt_nonneg L) fun _ hp => by
+    simp only [ofUnweighted, (mem_filter.1 hp).2.2]
 
-theorem ofUnweighted_loadSnd_le {R : Finset (BitString N × BitString N)} {L : ℕ}
+theorem ofUnweighted_loadSnd_le [DecidableEq α] [DecidableEq (ι → α)]
+    {R : Finset ((ι → α) × (ι → α))} {L : ℕ}
     (hL : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i →
       #{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1} * #{q ∈ R | q.1 i ≠ q.2 i ∧ q.2 = p.2} ≤ L)
-    (y : BitString N) (i : Fin N) :
-    (ofUnweighted R L hL).loadSnd y i ≤ √L := by
-  classical
-  exact sum_le_sqrt_of_eq_div_card fun p hp => by simp only [ofUnweighted, (mem_filter.1 hp).2.2]
+    (y : ι → α) (i : ι) :
+    (ofUnweighted R L hL).loadSnd y i ≤ √L :=
+  sum_le_of_eq_div_card (Real.sqrt_nonneg L) fun _ hp => by
+    simp only [ofUnweighted, (mem_filter.1 hp).2.2]
 
 end WeightScheme
 

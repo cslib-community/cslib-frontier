@@ -83,8 +83,8 @@ noncomputable def flatLeveledAdversary (E : Scheme) (attempts depth capacity : �
 /-- Uniform strict PPT for the changed selector and original callbacks. Unary attempts, depth
 and capacity are charged inputs; the conclusion does not assert a relative runtime bound. -/
 theorem isPPT_flatLeveledAdversary {E : Scheme}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
     {attempts depth capacity : ℕ → ℕ}
@@ -97,7 +97,7 @@ theorem isPPT_flatLeveledAdversary {E : Scheme}
   have hzero := isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth
   have hlev := isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity
   constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits) _
+  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits) _
     dsimp only [flatLeveledAdversary]
     apply (isPPTOn_sampleUniformInterval (by fun_prop)
       (hattempts.comp (by fun_prop))).bind_with

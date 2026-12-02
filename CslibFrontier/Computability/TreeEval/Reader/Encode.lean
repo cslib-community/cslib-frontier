@@ -48,7 +48,7 @@ def Frame.equiv : Frame ≃ ℕ × Fin 4 × Bool × Fin 3 where
 
 /-- The encoding of frames. -/
 def encFrame : Frame ↪ List Bool :=
-  encOfEquiv Frame.equiv (encPair encNat (encFinEnum (Fin 4 × Bool × Fin 3)))
+  encOfEquiv Frame.equiv (encProd encNat (encFinEnum (Fin 4 × Bool × Fin 3)))
 
 /-- A mode as an option. -/
 def Mode.equiv : Mode ≃ Option (Bool × Fin 3) where
@@ -109,7 +109,7 @@ def encCtl : Ctl ↪ List Bool :=
 
 /-- The encoding of registers. -/
 abbrev encRegs : Regs ↪ List Bool :=
-  encPair (encList encNat) (encPair (encList encNat) (encList encNat))
+  encProd (encList encNat) (encProd (encList encNat) (encList encNat))
 
 /-- Flat record representation of a `State`, with `ctl` unpacked as a `CtlTuple`. -/
 @[ext]
@@ -152,8 +152,8 @@ def Tuple.equiv : Tuple ≃ ((ℕ × ℕ × ℕ) × Regs) × (List Frame × Mode
 /-- The grouped product encoding underlying `encTuple`:
 `(((ell, height, p), regs), (stack, mode), ctl)` with each pair's first component framed. -/
 abbrev encTupleFields : (((ℕ × ℕ × ℕ) × Regs) × (List Frame × Mode) × CtlTuple) ↪ List Bool :=
-  encPair (encPair (encPair encNat (encPair encNat encNat)) encRegs)
-    (encPair (encPair (encList encFrame) encMode) encCtlTuple)
+  encProd (encProd (encProd encNat (encProd encNat encNat)) encRegs)
+    (encProd (encProd (encList encFrame) encMode) encCtlTuple)
 
 /-- The encoding of unpacked states, preserving the grouped product layout `encTupleFields`. -/
 def encTuple : Tuple ↪ List Bool :=

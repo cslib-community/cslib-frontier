@@ -54,9 +54,8 @@ public abbrev descLen : ℕ := (eDesc d).length
 /-- An action of a transition of a description is encoded within its length. -/
 public lemma length_act_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     (eAct e.2).length ≤ descLen d := by
-  have := length_le_encList_of_mem (encPair eKey eAct) he
-  simp only [descLen, eDesc_apply, length_encPair] at this ⊢
-  omega
+  exact (length_le_encProd_right eKey eAct e).trans <|
+    (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
 
 /-- The next state of a transition of a description is within its length. -/
 public lemma state_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
@@ -94,10 +93,8 @@ public lemma tapes_le : d.tapes ≤ descLen d := by
   simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]; omega
 
 /-- The number of transitions of a description is within its length. -/
-public lemma table_le : d.table.length ≤ descLen d := by
-  have := length_le_length_encList (encPair eKey eAct) d.table
-  simp only [descLen, eDesc_apply, length_encPair] at this ⊢
-  omega
+public lemma table_le : d.table.length ≤ descLen d :=
+  (length_le_length_encList (encProd eKey eAct) d.table).trans (eDesc_table_length_le d)
 
 /-! ### The invariant -/
 

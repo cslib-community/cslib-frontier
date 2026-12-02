@@ -101,7 +101,7 @@ arbitrary second function. -/
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
     (hf : ComputableInSpace f enc encNat S) (hg : ComputableInSpace g enc encNat S) :
     ComputableInSpace (fun a => (f a / g a, f a % g a, f a * g a)) enc
-      (encPair encNat (encPair encNat encNat)) S := by
+      (encProd encNat (encProd encNat encNat)) S := by
   fail_if_success
     have : ComputableInSpace (fun a => f a / g a) enc encNat S := budget_natDiv hf hf
   exact budget_prod (budget_natDiv hf hg)

@@ -90,7 +90,7 @@ theorem eval_zeroLinkAdversary_choose_eq_map_coins (E : Scheme)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
-    (n capacity pkBound encCoins keyCoins chooseCoins : ℕ) (challengePk : List Bool)
+    (n capacity pkBound encCoins keyCoins chooseCoins : ℕ) {ctBound : ℕ} (challengePk : List Bool)
     (hpk : challengePk.length ≤ pkBound)
     (hkey : ProbComp.eval (E.keyGen n) =
       (BitString.uniformList keyCoins).map (evaluateKey n))
@@ -100,9 +100,9 @@ theorem eval_zeroLinkAdversary_choose_eq_map_coins (E : Scheme)
       ProbComp.eval (E.encrypt n pk message) =
         (BitString.uniformList encCoins).map (evaluateEncrypt (n, pk, message)) ∧
       ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support,
-        ciphertext.length ≤ encCoins)
+        ciphertext.length ≤ ctBound)
     (hchoose : ∀ artifact, (encPublicKey artifact).length ≤
-        publicKeyLengthBound (depth n) capacity pkBound encCoins →
+        publicKeyLengthBound (depth n) capacity pkBound ctBound →
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList chooseCoins).map
           (evaluateChoose (n, encPublicKey artifact))) :
@@ -172,9 +172,9 @@ It retains the original head-default behavior on an empty generated key list. -/
     {evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool}
     {evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     {α : Type} {input : α ↪ List Bool} {n depth capacity keyCoins encCoins : α → ℕ}

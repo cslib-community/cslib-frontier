@@ -357,16 +357,16 @@ private theorem computableInPolyTime_check {γ : Type} {input : γ ↪ List Bool
 /-- The test is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_test (N : Polynomial ℕ) :
-    ComputableInPolyTime (test N) (encPair encGraphIsomorphism encBits) encBool := by
+    ComputableInPolyTime (test N) (encProd encGraphIsomorphism encBits) encBool := by
   have hn (g : GraphIsomorphismInstance × List Bool → Graph)
-      (hg : ComputableInPolyTime g (encPair encGraphIsomorphism encBits) encGraph) :
+      (hg : ComputableInPolyTime g (encProd encGraphIsomorphism encBits) encGraph) :
       ComputableInPolyTime (fun x => (g x).distinctVertices.length)
-        (encPair encGraphIsomorphism encBits) encUnary :=
+        (encProd encGraphIsomorphism encBits) encUnary :=
     (ComputableInPolyTime.length_list encNat).comp
       (Graph.computableInPolyTime_distinctVertices.comp hg)
   have hE : ComputableInPolyTime
       (fun x : GraphIsomorphismInstance × List Bool => N.eval (encGraphIsomorphism x.1).length)
-      (encPair encGraphIsomorphism encBits) encUnary :=
+      (encProd encGraphIsomorphism encBits) encUnary :=
     (ComputableInPolyTime.unary_eval N).comp
       ((ComputableInPolyTime.encoding_length encGraphIsomorphism).comp (.fst _ encBits))
   unfold test
@@ -541,7 +541,7 @@ private theorem length_distinctVertices_mul_le (G₀ G₁ : Graph) :
   have := G₀.length_distinctVertices_le
   have : G₀.distinctVertices.length ≤ (encGraphIsomorphism ⟨G₀, G₁⟩).length := by
     rw [encGraphIsomorphism_apply]
-    grind [length_encPair]
+    grind [length_encProd]
   nlinarith
 
 /-- For graphs with equally many distinct vertices, `certifiedSet` has the same cardinality as the

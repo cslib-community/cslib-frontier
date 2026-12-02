@@ -30,8 +30,9 @@ This module provides:
 
 ## Main results
 
-* `HoldsRecords.of_modifies_disjoint`, `HoldsRecords.append_iff`, `HoldsRecords.copy`:
-  framing, concatenation, and copy transport for fixed-stride record arrays.
+* `HoldsRecords.of_modifies_disjoint`, `HoldsRecords.singleton`, `HoldsRecords.append_iff`,
+  `HoldsRecords.copy`:
+  framing, single records, concatenation, and copy transport for fixed-stride record arrays.
 * `Cslib.DataStructure.Memory.FramedTriple.frame_empty_of_ge_frontier`: frontier-disjoint frame
   reduction to `S = ∅`.
 * `concatRecordsProg_spec`, `realizes_concatRecordsProg`: framed specification and
@@ -78,6 +79,13 @@ theorem of_modifies_disjoint {stride base : ℕ} {rows : List (Fin stride → �
     HoldsRecords stride base rows s'.mem :=
   hh.congr fun _ hlo hhi =>
     hmod.mem_eq_of_disjoint hdisj (lt_of_lt_of_le hhi hb) ⟨hlo, hhi⟩
+
+/-- A single record `r` is stored at `base` when its words are. -/
+theorem singleton {stride base : ℕ} {r : Fin stride → ℕ} {mem : ℕ → ℕ}
+    (h : ∀ j : Fin stride, mem (base + j.val) = r j) : HoldsRecords stride base [r] mem := by
+  intro i hi j
+  obtain rfl : i = 0 := by simpa using hi
+  simpa using h j
 
 /-- Concatenating two consecutive `HoldsRecords` slices into one `rows₁ ++ rows₂` slice. -/
 theorem append_iff {stride base : ℕ} {rows₁ rows₂ : List (Fin stride → ℕ)} {mem : ℕ → ℕ} :

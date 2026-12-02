@@ -179,7 +179,7 @@ theorem computableInPolyTime_ctrWordCounter {α : Type} {input : α ↪ List Boo
 /-- The keystream is computable in polynomial time from the family's evaluator. -/
 theorem computableInPolyTime_ctrWordKeystream {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {n blocks : α → ℕ} {k iv : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hk : ComputableInPolyTime k input encBits)
     (hiv : ComputableInPolyTime iv input encBits)
@@ -197,18 +197,18 @@ theorem computableInPolyTime_ctrWordKeystream {family : List Bool → List Bool 
 private theorem computableInPolyTime_ctrWordKeystream_tuple
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun ((n, k, iv, blocks) : ℕ × List Bool × List Bool × ℕ) =>
         ctrWordKeystream family n k iv blocks)
-      (encPair encUnary (encPair encBits (encPair encBits encUnary))) encBits :=
+      (encProd encUnary (encProd encBits (encProd encBits encUnary))) encBits :=
   computableInPolyTime_ctrWordKeystream hpoly (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop)
 
 /-- Counter-mode encryption is uniformly strict PPT in `(n, k, msg)`. -/
 theorem isPPTOn_ctrWordEncrypt {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ((n, k, msg) : ℕ × List Bool × List Bool) => ctrWordEncrypt family n k msg) :=
   isPPTOn_ivStreamEncrypt (computableInPolyTime_ctrWordKeystream_tuple hpoly)
@@ -216,7 +216,7 @@ theorem isPPTOn_ctrWordEncrypt {family : List Bool → List Bool → List Bool}
 /-- Counter-mode decryption is computable in polynomial time on `(n, k, ct)`. -/
 theorem computableInPolyTime_ctrWordDecrypt {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => ctrWordDecrypt family n k ct)
       (encKeyedInput encBits) (encOption encBits) :=
@@ -292,7 +292,7 @@ theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     IsOraclePPTOn (Operation := Unit) input encBits
       (fun a => ctrKeystreamQueries (n a) (iv a) (blocks a)) := by
-  let EStep := encPair input (encPair encUnary encBits)
+  let EStep := encProd input (encProd encUnary encBits)
   have hnStep : ComputableInPolyTime (fun pair : α × (ℕ × List Bool) => n pair.1) EStep encUnary :=
     hn.comp (ComputableInPolyTime.fst _ _)
   have hquery : IsOraclePPTOn (Operation := Unit) EStep encBits
@@ -303,17 +303,17 @@ theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
       (computableInPolyTime_ctrWordCounter hnStep (hiv.comp (ComputableInPolyTime.fst _ _))
         (by dsimp only [EStep]; fun_prop))
       hnStep
-  have hcallbackInput := ComputableInPolyTime.id' (encIn := encPair EStep encBits)
+  have hcallbackInput := ComputableInPolyTime.id' (encIn := encProd EStep encBits)
   have hcounter := ComputableInPolyTime.unary_add' hcallbackInput.fst'.snd'.fst'
     (ComputableInPolyTime.const 1)
   have houtput := ComputableInPolyTime.bitsAppend hcallbackInput.fst'.snd'.snd'
     hcallbackInput.snd'
-  have hstep : IsOraclePPTOn EStep (encPair encUnary encBits)
+  have hstep : IsOraclePPTOn EStep (encProd encUnary encBits)
       (fun pair : α × (ℕ × List Bool) => ctrKeystreamStep (n pair.1) (iv pair.1) pair.2) :=
     hquery.map_with (f := fun pair block => (pair.2.1 + 1, pair.2.2 ++ block))
       (hcounter.prod houtput)
   have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
-    (stateEncoding := encPair encUnary encBits)
+    (stateEncoding := encProd encUnary encBits)
     (initial := fun _ => ((0 : ℕ), ([] : List Bool))) (count := blocks)
     (step := fun a state => ctrKeystreamStep (n a) (iv a) state)
     hblocks (ComputableInPolyTime.const _) hstep (growth := fun a => n a + 2) (by growth_poly)
@@ -321,7 +321,7 @@ theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
       obtain ⟨block, hblock, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hblock
       have htake := List.length_take_le (n a) reply
-      simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
+      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
         List.length_append]
       omega)
   exact hloop.map (ComputableInPolyTime.snd _ _)

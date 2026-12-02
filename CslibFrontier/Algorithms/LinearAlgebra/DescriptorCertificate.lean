@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.RowMatrix
 public import CslibFrontier.Foundations.Analysis.ODE.Descriptor
-import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
 # Kernel-checked index-one decouplings of rational descriptor systems
@@ -54,7 +54,8 @@ input.
 * `Cslib.LinearAlgebra.DecouplingCert.toDecoupling`: an accepted certificate is an index-one
   decoupling of the real system, with `DecouplingCert.A` as its state matrix
   (`DecouplingCert.A_toDecoupling`).
-* `Cslib.LinearAlgebra.isEquilibrium_of_isEquilibriumRows`: soundness of the equilibrium check.
+* `Cslib.LinearAlgebra.isEquilibrium_of_isEquilibriumRows`: soundness of the equilibrium check,
+  and `Cslib.LinearAlgebra.isEquilibriumRows_of_mulVec_add_eq_zero`: its completeness over `ℚ`.
 * `Cslib.LinearAlgebra.DecouplingCert.isExponentiallyStableAt_of_check`: a checked decoupling and
   equilibrium transfer exponential stability of `ẋ = A x` to the descriptor equilibrium.
 -/
@@ -64,13 +65,6 @@ public section
 open Matrix Mathlib.Tactic.Matrix
 
 namespace Cslib.LinearAlgebra
-
-/-- The real `m × n` matrix of rational rows. -/
-abbrev realOfRows (m n : ℕ) (rows : List (List ℚ)) : Matrix (Fin m) (Fin n) ℝ :=
-  (ofLists m n rows).map ((↑) : ℚ → ℝ)
-
-/-- The real vector of a list of rationals, read with `ofList`. -/
-abbrev realOfList (n : ℕ) (l : List ℚ) : Fin n → ℝ := fun i => ((ofList n l i : ℚ) : ℝ)
 
 /-- The real descriptor system `E ż = F z + G u + b` with `N` unknowns and `m` inputs, from the
 rational rows of `E`, `F`, `G` and the entries of `b`. -/
@@ -83,20 +77,10 @@ rational rows of `E`, `F`, `G` and the entries of `b`. -/
 
 /-! ### Exact checks on rows -/
 
-/-- Whether `rows`, read as an `m × n` matrix, is zero. -/
-@[expose] def isZeroRows (m n : ℕ) (rows : List (List ℚ)) : Bool :=
-  (List.range m).all fun i => (List.range n).all fun j => (rows.getD i []).getD j 0 == 0
-
 /-- Whether `rows`, read as an `n × n` matrix, is the identity. -/
 @[expose] def isOneRows (n : ℕ) (rows : List (List ℚ)) : Bool :=
   (List.range n).all fun i => (List.range n).all fun j =>
     (rows.getD i []).getD j 0 == if i = j then 1 else 0
-
-private theorem ofLists_eq_zero_of_isZeroRows {m n : ℕ} {rows : List (List ℚ)}
-    (h : isZeroRows m n rows = true) : ofLists m n rows = 0 := by
-  ext i j
-  simp only [isZeroRows, List.all_eq_true, List.mem_range, beq_iff_eq] at h
-  simpa [ofLists_apply, ofList_apply] using h i i.is_lt j j.is_lt
 
 private theorem ofLists_eq_one_of_isOneRows {n : ℕ} {rows : List (List ℚ)}
     (h : isOneRows n rows = true) : ofLists n n rows = 1 := by
@@ -131,43 +115,23 @@ theorem rowsMulNZ_eq (l m n : ℕ) (A B : List (List ℚ)) :
   have : rowDotNZ = rowDot := funext fun r => funext (rowDotNZ_eq r)
   simp only [rowsMulNZ, rowsMul, this]
 
-/-- The rows of `A *ᵥ v` for `A` read as `m × n` and `v` read as a length-`n` vector. -/
-@[expose] def rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) : List ℚ :=
-  List.ofFn fun i : Fin m => rowDot ((A.getD i []).take n) v
-
-theorem ofList_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
-    ofList m (rowsMulVec m n A v) = ofLists m n A *ᵥ ofList n v := by
-  ext i
-  rw [ofList_apply, rowsMulVec]
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt,
-    dite_true, Option.getD_some]
-  rw [rowDot_eq_sum _ (List.length_take_le _ _)]
-  simp only [mulVec, dotProduct, ofLists_apply, ofList_apply]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simp [List.getD_eq_getElem?_getD, k.is_lt]
-
 /-- Whether the first `n` entries of `v + w`, padded with zeros, vanish. -/
 @[expose] def sumIsZero : ℕ → List ℚ → List ℚ → Bool
   | 0, _, _ => true
   | n + 1, v, w => v.headD 0 + w.headD 0 == 0 && sumIsZero n v.tail w.tail
 
-private theorem getD_add_getD_eq_zero_of_sumIsZero :
-    ∀ {n : ℕ} {v w : List ℚ}, sumIsZero n v w = true → ∀ i < n, v.getD i 0 + w.getD i 0 = 0
-  | 0, _, _, _, i, hi => absurd hi (Nat.not_lt_zero i)
-  | n + 1, v, w, h, i, hi => by
-    simp only [sumIsZero, Bool.and_eq_true, beq_iff_eq] at h
-    rcases i with _ | i
-    · cases v <;> cases w <;> simp_all
-    · have := getD_add_getD_eq_zero_of_sumIsZero h.2 i (by omega)
-      cases v <;> cases w <;> simp_all
+/-- `sumIsZero n v w` holds exactly when `v i + w i = 0` for every `i < n`, entries read with
+zero padding. -/
+theorem sumIsZero_iff :
+    ∀ {n : ℕ} {v w : List ℚ}, sumIsZero n v w = true ↔ ∀ i < n, v.getD i 0 + w.getD i 0 = 0
+  | 0, _, _ => by simp [sumIsZero]
+  | n + 1, v, w => by
+    rw [sumIsZero, Bool.and_eq_true, beq_iff_eq, sumIsZero_iff, Nat.forall_lt_succ_left]
+    cases v <;> cases w <;> simp
 
 /-- Whether `z₀` is an equilibrium, `F z₀ + b = 0`, of the system with `N` unknowns. -/
 @[expose] def isEquilibriumRows (N : ℕ) (F : List (List ℚ)) (b z₀ : List ℚ) : Bool :=
   sumIsZero N (rowsMulVec N N F z₀) b
-
-private theorem realOfRows_mul (a b c : ℕ) (X Y : List (List ℚ)) :
-    realOfRows a b X * realOfRows b c Y = realOfRows a c (rowsMul a b c X Y) := by
-  rw [realOfRows, realOfRows, realOfRows, ofLists_rowsMul, map_mul_ratCast]
 
 private theorem realOfRows_add (a b : ℕ) (X Y : List (List ℚ)) :
     realOfRows a b X + realOfRows a b Y = realOfRows a b (rowsMap₂ (· + ·) a b X Y) := by
@@ -185,25 +149,24 @@ private theorem realOfRows_eq_one {n : ℕ} {rows : List (List ℚ)}
     (h : isOneRows n rows = true) : realOfRows n n rows = 1 := by
   rw [realOfRows, ofLists_eq_one_of_isOneRows h, Matrix.map_one _ Rat.cast_zero Rat.cast_one]
 
-private theorem realOfRows_eq_zero {m n : ℕ} {rows : List (List ℚ)}
-    (h : isZeroRows m n rows = true) : realOfRows m n rows = 0 := by
-  rw [realOfRows, ofLists_eq_zero_of_isZeroRows h, Matrix.map_zero _ Rat.cast_zero]
-
 /-- **Soundness of the equilibrium check.** -/
 theorem isEquilibrium_of_isEquilibriumRows {N m : ℕ} {E F G : List (List ℚ)} {b z₀ : List ℚ}
     (h : isEquilibriumRows N F b z₀ = true) :
     (descriptorOfRows N m E F G b).IsEquilibrium (realOfList N z₀) := by
-  have hq : ofLists N N F *ᵥ ofList N z₀ + ofList N b = 0 := by
-    ext i
-    have := getD_add_getD_eq_zero_of_sumIsZero h i i.is_lt
-    rw [← ofList_apply, ← ofList_apply, ofList_rowsMulVec] at this
-    simpa using this
   funext i
-  have hi := congrArg (fun v => ((v i : ℚ) : ℝ)) hq
-  simp only [Pi.add_apply, Pi.zero_apply, Rat.cast_add, Rat.cast_zero, mulVec, dotProduct,
-    Rat.cast_sum, Rat.cast_mul] at hi
   change (realOfRows N N F *ᵥ realOfList N z₀) i + realOfList N b i = 0
-  simpa only [mulVec, dotProduct, realOfRows, map_apply] using hi
+  have := sumIsZero_iff.1 h i i.is_lt
+  rw [← ofList_apply, ← ofList_apply] at this
+  rw [realOfRows_mulVec]
+  exact_mod_cast this
+
+/-- **Completeness of the equilibrium check** over `ℚ`: a rational solution of `F z₀ + b = 0` is
+accepted. -/
+theorem isEquilibriumRows_of_mulVec_add_eq_zero {N : ℕ} {F : List (List ℚ)} {b z₀ : List ℚ}
+    (h : ofLists N N F *ᵥ ofList N z₀ + ofList N b = 0) : isEquilibriumRows N F b z₀ = true := by
+  refine sumIsZero_iff.2 fun i hi => ?_
+  have := congrFun h ⟨i, hi⟩
+  rwa [Pi.add_apply, ← ofList_rowsMulVec, ofList_apply, ofList_apply] at this
 
 /-! ### Decoupling certificates -/
 

@@ -17,12 +17,12 @@ example {α : Type} [DecidableEq α] (enc : α ↪ List Bool) (left right : List
     {β γ : Type*} {input : β ↪ List Bool} {output : γ ↪ List Bool}
     {f : β → γ} {e : ℕ} (h : ComputableInDegree f input output 0 e) :
     ComputableInO (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encPair encBits encBits) encBool
+      (encProd encBits encBits) encBool
       (fun p => (p.1.length + 1) * (p.1.length + p.2.length + 1))
       (fun p => p.1.length + p.2.length + 1) ∧
-    ComputableInO (fun p : α × α => decide (p.1 = p.2)) (encPair enc enc) encBool
+    ComputableInO (fun p : α × α => decide (p.1 = p.2)) (encProd enc enc) encBool
       (fun p => ((enc p.1).length + 1) * ((enc p.1).length + (enc p.2).length + 1))
-      (fun p => (encPair enc enc p).length) ∧
+      (fun p => (encProd enc enc p).length) ∧
     EqWords.step ([], true) false = ([], false) ∧
     EqWords.step ([true, false], true) true = ([false], true) ∧
     EqWords.step ([true], true) false = ([], false) ∧

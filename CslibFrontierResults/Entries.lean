@@ -571,7 +571,7 @@ register_result "tmsat-np-complete" where
   theorems := [Cslib.Complexity.TMSAT.npComplete]
   scope := "Instances (α, x, 1^n, 1^t) as the structure TMSATInstance under encTMSATInstance, \
     with the native machine description, raw input bits and unary n and t. Acceptance is a \
-    halted run with output [true] of the universal interpreter for t steps on frame x ++ u, \
+    halted run with output [true] of the universal interpreter for t steps on delimit x ++ u, \
     for a witness u of exactly n bits. Hardness for every NP problem and instance encoding."
 
 register_result "truth-table-cnf-size" where
@@ -1648,7 +1648,7 @@ register_result "goldreich-coin-split-promise-corp" where
     Cslib.Complexity.PromiseProblem.coinSplit_mem_PromiseCoRP
   ]
   scope := "Instances x of any encoded type, |x| = (encA x).length; A' is a function of the \
-    instance and the coin string, polynomial-time on encPair encA encBits for item 2, with \
+    instance and the coin string, polynomial-time on encProd encA encBits for item 2, with \
     error below 2^-(p'(|x|)+1) over 2 p'(|x|) coins, stated by counting. Item 1 is \
     the explicit sampler hits Pi'_yes with probability > 1/2 on members of S \
     (half_lt_toOuterMeasure_coinSplit_yes), giving RPReducibleWithError with threshold 1/2 \
@@ -5036,7 +5036,7 @@ register_result "goldreich-kolmogorov-universal" where
   scope := "The compared machine M is a deterministic native multi-tape machine over Bool with \
     finitely many states, run on arbitrary bit strings. The universal machine U is any \
     deterministic native multi-tape machine over Bool, with any state type, satisfying \
-    IsUniversal (Definition 1.8): on encPair encBits encBits (eDesc (desc eS eBit M'), x) it \
+    IsUniversal (Definition 1.8): on encProd encBits encBits (eDesc (desc eS eBit M'), x) it \
     halts with output o exactly when M' halts on x with o, for every finite-state binary M'; \
     the finite-state case includes the source's machines. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
@@ -5890,20 +5890,25 @@ register_result "quantum-weighted-adversaries" where
       locator := "Section 1 and Section 2 (arXiv:quant-ph/0311060v2)" }
   ]
   theorems := [
+    Cslib.Quantum.WeightScheme.one_sub_mul_sum_le_value,
     Cslib.Quantum.WeightScheme.one_sub_mul_sum_le,
     Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sum_le,
+    Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le_value,
+    Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value,
     Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le,
     Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le,
     Cslib.Quantum.WeightScheme.ofUnweighted_loadFst_le,
     Cslib.Quantum.WeightScheme.ofUnweighted_loadSnd_le
   ]
-  scope := "T-query bit-query phase-oracle quantum algorithms over finite workspace, for general \
-    promise relations (x, y) with P x ∧ P y ∧ f x ≠ f y and arbitrary finite output alphabets α \
-    (using pairwise disjoint measurement regions S_out : α → Finset _). Covers nonnegative \
-    WeightScheme (Ambainis's weighted adversary and Zhang's strong Alb₃ method), its reduction \
-    from strong to weak load bounds, and the WeightScheme.ofUnweighted embedding used in \
-    AmbainisAdversary.lean to derive the unweighted adversary bound (Alb₂). Spectral matrices \
-    and negative weights are in SpectralAdversary.lean."
+  scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
+    ι, arbitrary input alphabet α, finite value register V, finite workspace W, and arbitrary \
+    unitary oracle family step : α → (ℂ^V ≃ₗᵢ[ℂ] ℂ^V), with multi-outcome classical readouts \
+    out : ι × V × W → β, together with their bit-query phase-oracle (run, via phaseStep) \
+    specializations. Covers nonnegative WeightScheme ι α (Ambainis's weighted adversary and \
+    Zhang's strong Alb₃ method, lifted to arbitrary unitary value oracles and input alphabets \
+    with exact constant 2), its reduction from strong to weak load bounds, and the \
+    WeightScheme.ofUnweighted embedding used in AmbainisAdversary.lean to derive the unweighted \
+    adversary bound (Alb₂). Spectral matrices and negative weights are in SpectralAdversary.lean."
 
 register_result "quantum-general-adversaries" where
   title := "Spectral and negative-weight quantum adversary lower bounds (ADV and ADV±)"
@@ -5914,26 +5919,41 @@ register_result "quantum-general-adversaries" where
       locator := "Section 1.1 (arXiv:quant-ph/0611054v2)" }
   ]
   theorems := [
+    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_spectral,
     Cslib.Quantum.one_sub_mul_spectralAdversary_le,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
+    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean,
     Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean,
     Cslib.Quantum.one_sub_mul_opNorm_le_general,
     Cslib.Quantum.one_sub_mul_generalAdversary_le,
     Cslib.Quantum.spectralSensitivity_le_spectralAdversary,
+    Cslib.Quantum.WeightScheme.le_spectralAdversaryRel,
     Cslib.Quantum.WeightScheme.le_spectralAdversary,
+    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
     Cslib.Quantum.spectralAdversary_le_generalAdversary,
+    Cslib.Quantum.spectralAdversaryRel_le_div_of_hammingDist_ge,
     Cslib.Quantum.spectralAdversary_le_div_of_hammingDist_ge
   ]
-  scope := "T-query bit-query phase-oracle quantum algorithms over finite workspace, for general \
-    promise relations (x, y) with P x ∧ P y ∧ f x ≠ f y and arbitrary finite output alphabets α \
-    (using pairwise disjoint measurement regions S_out : α → Finset _). Covers Barnum–Saks–Szegedy \
+  scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
+    ι, arbitrary finite input alphabet α, finite value register V, finite workspace W, and \
+    arbitrary unitary oracle family step : α → (ℂ^V ≃ₗᵢ[ℂ] ℂ^V), together with their bit-query \
+    phase-oracle (run, via phaseStep) specializations. Covers total, promise, and relational \
+    problems (P, R) (IsRelAdversaryMatrix, spectralAdversaryRel, generalAdversaryRel) as well as \
+    partial functions (P, f) over arbitrary output types β (using valid acceptance sets S_acc x \
+    with readout out or pairwise disjoint measurement regions S_out b). Covers Barnum–Saks–Szegedy \
     spectral adversary ADV (norm quotient over nonnegative symmetric Γ, cited via HLS07 §1.1 since \
-    CCC'03 was not directly inspected), Høyer–Lee–Špalek negative-weight adversary ADV± \
-    (strengthened to (1 - 2√(ε(1-ε)) - ε) ADV± ≤ 2T and exact Boolean 1 - 2√(ε(1-ε))), the \
-    hierarchy λ(f) ≤ ADV(f) ≤ ADV±(f) and Alb₃ ≤ ADV(f), and the Hamming-distance barrier \
-    ADV(f) ≤ N / k. Non-Boolean input alphabets (value queries / permutation inversion) and \
-    general composition theorems are not formalized here."
+    CCC'03 was not directly inspected), Høyer–Lee–Špalek negative-weight adversary ADV± (lifted to \
+    arbitrary unitary value oracles and relations with exact constant 2: \
+    (1 - 2√(ε(1-ε)) - ε) ADV± ≤ 2T and exact Boolean (1 - 2√(ε(1-ε))) ADV± ≤ 2T), the hierarchy \
+    λ(f) ≤ ADV(f) ≤ ADV±(f) and Alb₃ ≤ ADV(P, R) ≤ ADV±(P, R), and the Hamming-distance barrier \
+    ADV(P, R) ≤ |ι| / k. General composition theorems are not formalized here."
 
 register_result "fujisaki-okamoto-bot-ind-cca" where
   title := "ROM IND-CCA security of the word-level explicit-rejection FO^⊥ KEM from IND-CPA of the \
@@ -6797,7 +6817,7 @@ register_result "merkle-tree-position-binding" where
     predicate on words may be; the source's finite, efficiently recognizable and polynomially \
     bounded leaf spaces of Definition 2.9, p. 30, are instances). If H is collision resistant \
     (CollisionResistantOn, Attack Game 8.1 and Definitions 8.1–8.2, p. 290, against uniform \
-    strict PPT finders) on merkleHashDomain leafSpace, the leaves and the pairs encPair (l, r) \
+    strict PPT finders) on merkleHashDomain leafSpace, the leaves and the pairs encProd (l, r) \
     of two n-bit digests, then every uniform strict PPT adversary breaks position binding \
     (MerklePositionBinding, Attack Game 8.2 and Definition 8.4) with negligible probability. \
     The verifier merkleVerify checks the path length, the position range, that every label has \
@@ -7843,7 +7863,7 @@ register_result "elgamal-multiplicative-homomorphism" where
     PrimeOrderGroupFamily F. Algebraically, componentwise addition on F.Carrier d × F.Carrier d \
     sends encryptions under u with plaintexts m₁, m₂ and exponents β₁, β₂ to the encryption of \
     m₁ + m₂ with exponent β₁ + β₂ (elGamalEncrypt_add) and commutes with decryption \
-    (elGamalDecrypt_add). On framed bit-word ciphertexts encPair encBits encBits (encode v, \
+    (elGamalDecrypt_add). On framed bit-word ciphertexts encProd encBits encBits (encode v, \
     encode e), elGamalAddCiphertext applies F.add to both components in deterministic polynomial \
     time (computableInPolyTime_elGamalAddCiphertext). For any honest key pair in the support of \
     elGamalKeyGenProb d n and any ciphertexts ct₁, ct₂ in the supports of elGamalEncryptProb for \
@@ -9369,7 +9389,9 @@ register_result "goldreich-proof-system-np-conp" where
   topic := "proof complexity"
   sources := [
     { paper := Goldreich2007DraftR6, theorem := "Theorem B.13 (with Definition B.12)",
-      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" }
+      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" },
+    { paper := CookReckhow1979, theorem := "Propositions 1.1 and 1.4 (with Definition 1.3)",
+      locator := "Section 1, pp. 37–38" }
   ]
   theorems := [
     Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded
@@ -10837,7 +10859,7 @@ register_result "goldreich-xsat-promise-np-conp" where
       locator := "Chapter 2 (printed p. 114, PDF p. 139)" }
   ]
   theorems := [Cslib.Complexity.xSAT_mem_PromiseNP_inter_promiseClass_coNP]
-  scope := "Pairs of CNFs under encPair encCNF encCNF. The promise is that exactly one \
+  scope := "Pairs of CNFs under encProd encCNF encCNF. The promise is that exactly one \
     formula is satisfiable, and the yes case is when it is the first. Each promise class \
     requires a separating language in the corresponding ordinary class. \
     Outside check: PR #6169, review 5939821895."
@@ -12959,7 +12981,7 @@ register_result "nexp-bounded-acceptance-complete" where
     bits, and binary step/certificate-length bound steps (encNat), instantiating the exercise's \
     unspecified NEXP-complete language. Acceptance requires some bit certificate c with \
     |c| ≤ steps for which the universal interpreter halts with output [true] within steps steps \
-    on encPair encBits encBits (input, c). Hardness and the NEXP = EXP collapse quantify over \
+    on encProd encBits encBits (input, c). Hardness and the NEXP = EXP collapse quantify over \
     every source type and injective bit-string encoding under total native polynomial-time \
     many-one reductions. Source check: outside-fleet agent check (reviewer-codex-edemaine) on \
     PR #5591 at 929cb9c76428: \

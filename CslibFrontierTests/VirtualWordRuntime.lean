@@ -26,9 +26,9 @@ open Turing Turing.MultiTapeTM VirtualWord.Runtime
 -- Structure encodings reproduce the exact former tuple encodings (`rfl`), including left-grouped
 -- `Runtime.State`.
 example (d : VirtualWord.Data) (x h : List Bool) (c : ℕ) (pl r : Bool) (b : Option Bool) :
-    encInput ⟨d, x⟩ = encPair VirtualWord.encData encBits (d, x) ∧
+    encInput ⟨d, x⟩ = encProd VirtualWord.encData encBits (d, x) ∧
     encState { header := h, cursor := c, payload := pl, ready := r, bit := b } =
-      encPair (encPair encBits encNat) (encPair encBool (encPair encBool (encOption encBool)))
+      encProd (encProd encBits encNat) (encProd encBool (encProd encBool (encOption encBool)))
         ((h, c), pl, r, b) :=
   ⟨rfl, rfl⟩
 

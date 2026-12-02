@@ -73,8 +73,9 @@ theorem formPerm_split_adjacent_pair (left right : List α) (a b : α) (hl : lef
     formPerm_append_comm hsplit.1, List.formPerm_pair, List.getLast_append_of_ne_nil _ hl,
     List.getLast_cons_cons, List.getLast_singleton]
 
--- After deleting one letter, its predecessor continues with its old successor.
-private theorem formPerm_skip_letter (left right : List α) (b x y : α)
+/-- After deleting one letter of a cycle word without repetitions, its predecessor
+continues with its old successor. -/
+theorem formPerm_skip_letter (left right : List α) (b x y : α)
     (hn : (left ++ b :: right).Nodup) (hx : x ≠ b) (hy : y ≠ b) :
     (left ++ right).formPerm x = y ↔ (left ++ b :: right).formPerm x = y ∨
       (left ++ b :: right).formPerm x = b ∧ (left ++ b :: right).formPerm b = y := by
@@ -111,6 +112,37 @@ private theorem formPerm_skip_letter (left right : List α) (b x y : α)
     simp only [hf, Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hxp hx, hne,
       false_and, or_false]
     rfl
+
+/-- Relabeling a cycle word injectively on its letters transports its successor
+at every letter of that word. -/
+private theorem formPerm_map_apply_of_injOn {β : Type*} [DecidableEq β]
+    (word : List α) (hn : word.Nodup) (f : α → β)
+    (hf : Set.InjOn f {x | x ∈ word}) {x : α} (hx : x ∈ word) :
+    (word.map f).formPerm (f x) = f (word.formPerm x) := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
+  have hi' : i < (word.map f).length := by simpa only [List.length_map] using hi
+  have hmap : (word.map f).Nodup := hn.map_on (fun _ hx _ hy => hf hx hy)
+  have hread : (word.map f)[i] = f word[i] := List.getElem_map f
+  rw [← hread, List.formPerm_apply_getElem _ hmap _ hi', List.formPerm_apply_getElem _ hn _ hi]
+  simp only [List.length_map, List.getElem_map]
+
+/-- An injective partial relabeling defined on every letter of a repetition-free cycle word
+preserves its successor at each such letter. -/
+theorem formPerm_filterMap_apply_of_injOn {β : Type*} [DecidableEq β]
+    (word : List α) (hn : word.Nodup) (f : α → Option β)
+    (hdefined : ∀ x ∈ word, (f x).isSome = true) (hf : Set.InjOn f {x | x ∈ word})
+    {x : α} (hx : x ∈ word) {y : β} (hy : f x = some y) :
+    some ((word.filterMap f).formPerm y) = f (word.formPerm x) := by
+  let read (a : α) := (f a).getD y
+  have hread (a) (ha : a ∈ word) : f a = some (read a) := by
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hdefined a ha)
+    simp [read, hb]
+  have himage := List.filterMap_eq_map_iff_forall_eq_some.mpr hread
+  have hinj : Set.InjOn read {x | x ∈ word} := fun a ha b hb he =>
+    hf ha hb ((hread a ha).trans ((congrArg some he).trans (hread b hb).symm))
+  have hxy : read x = y := by simp [read, hy]
+  rw [himage, ← hxy, formPerm_map_apply_of_injOn word hn read hinj hx]
+  exact (hread _ (word.formPerm_apply_mem_of_mem hx)).symm
 
 /-- Join two directed cycles at their marked letters and suppress the second marker.
 Swapping immediately before both markers places `left` then `right` after `a`. Swapping

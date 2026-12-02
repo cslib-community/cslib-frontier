@@ -155,14 +155,14 @@ variable {σ : Type} {encS : σ ↪ List Bool} {halt : σ → Bool}
   {TS SS : σ × Option Bool → ℕ}
 
 /-- The state and its pending move. -/
-public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool := encPair encS encSign
+public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool := encProd encS encSign
 
 /-- The step, read from the state behind the symbol under the input head. -/
 lemma step_peek_inO
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encPair encS (encOption encBool)) (encPair encS (encPair encSign encBits)) TS SS) :
+      (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits)) TS SS) :
     ComputableInO (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
-      (encPeek (encAug encS)) (encPair encS (encPair encSign encBits))
+      (encPeek (encAug encS)) (encProd encS (encProd encSign encBits))
       (fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
         TS (p.2.1, p.1))
       fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
@@ -234,7 +234,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     (hinit : ComputableInO init encIn encS TI SI)
     (hhalt : ComputableInO halt encS encBool TH SH)
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encPair encS (encOption encBool)) (encPair encS (encPair encSign encBits)) TS SS)
+      (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits)) TS SS)
     (hrounds : ∀ x, (StepMachine.mk (init x) halt step).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) =
       ((StepMachine.mk (init x) halt step).run (encIn x) (rounds x)).out)
@@ -332,7 +332,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     unfold stepFlagWord; split_ifs <;> simp
   have hmv (mm : SignType) : (encSign mm).length ≤ 1 := by cases mm <;> simp [encSign]
   have hPn1 (n : ℕ) (hn : n < R) :
-      (encPeek (encPair encS encSign)
+      (encPeek (encProd encS encSign)
         (none, (step (q n) (a n)).1, (step (q n) (a n)).2.1)).length ≤ 2 * L + 4 := by
     simpa only [hq n hn] using hP none (n + 1) hn (step (q n) (a n)).2.1
   have hMmBound (n : ℕ) (hn : n < R) :
@@ -470,7 +470,7 @@ public structure ResourceCertificate {σ : Type} (m : StepMachine σ Bool Bool) 
     (T S : σ → ℕ) : Prop where
   computable_halt : ComputableInO m.halt encS encBool T S
   computable_step : ComputableInO (fun p : σ × Option Bool => m.step p.1 p.2)
-    (encPair encS (encOption encBool)) (encPair encS (encPair encSign encBits))
+    (encProd encS (encOption encBool)) (encProd encS (encProd encSign encBits))
     (fun p => T p.1) fun p => S p.1
 
 /-- The step machine `m` started in the state `s`. -/
@@ -510,7 +510,7 @@ public theorem ResourceCertificate.computableInBigO_of_init {σ γ ω : Type} {e
       rw [(m.withInit (init x)).run_succ_of_not_halt hh]
       have h₁ := hcS (((m.withInit (init x)).run (encIn x) i).state,
         inputSymbolAt (encIn x) ((m.withInit (init x)).run (encIn x) i).pos)
-      have h₂ := length_le_encPair_left encS (encPair encSign encBits)
+      have h₂ := length_le_encProd_left encS (encProd encSign encBits)
         (m.step ((m.withInit (init x)).run (encIn x) i).state
           (inputSymbolAt (encIn x) ((m.withInit (init x)).run (encIn x) i).pos))
       have h₃ := Nat.mul_le_mul_left cS (Nat.add_le_add_right (hmax x i (by omega)).2 1)

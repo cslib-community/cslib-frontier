@@ -96,7 +96,7 @@ for an exponent `ν` computable in unary in polynomial time: write the padding `
 then run `f`. -/
 theorem ComputableInPolyTime.exists_computableInO_pad {α β : Type} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {f : α × ℕ → β} {ν : α → ℕ}
-    (hf : ComputableInPolyTime f (encPair encIn encUnary) encOut)
+    (hf : ComputableInPolyTime f (encProd encIn encUnary) encOut)
     (hν : ComputableInPolyTime ν encIn encUnary) :
     ∃ C D : ℕ, ComputableInO (fun a => f (a, 2 ^ ν a)) encIn encOut
       (fun a => C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D)
@@ -111,9 +111,9 @@ theorem ComputableInPolyTime.exists_computableInO_pad {α β : Type} {encIn : α
     (ComputableInO.unary_two_pow.comp hνO)
   have hcomp := hfO.comp hpad
   set D := d₁ + d₁' + d₂ + d₂' + 2
-  have hlen (a : α) : (encPair encIn encUnary (a, 2 ^ ν a)).length + 1 =
+  have hlen (a : α) : (encProd encIn encUnary (a, 2 ^ ν a)).length + 1 =
       2 * (encIn a).length + 1 + 2 ^ ν a + 1 := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate]
+    simp only [length_encProd, encUnary_apply, List.length_replicate]
   refine ⟨(2 + c₁ + c₂ * 4 ^ D) + (2 + c₁' + c₂' * 4 ^ D), D,
     hcomp.mono_le (fun a => ?_) fun a => ?_⟩
   · have := pad_bound_le (L := (encIn a).length) (n := ν a) (D := D) (e := (ν a + 1) * 2 ^ ν a)

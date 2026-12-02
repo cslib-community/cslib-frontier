@@ -33,14 +33,11 @@ open Cslib.TreeEval.Ary.Packed
 variable {k s : ℕ} {Q : Type} [Finite Q]
 
 /-- The modulus of the field elements retained by the vector caller. -/
-@[expose] def modulus (params : Params) : ℕ :=
-  let ((_, (p, _, _), _, _), _) := params
-  p
+@[expose] def modulus (params : Params) : ℕ := params.1.grid.modulus
 
 /-- One retained parameter record and space for the reduced output vector. -/
 @[expose] noncomputable def callerSpace (params : Params) : ℕ :=
-  let ((_, (p, _, _), _, _), count) := params
-  8 * ((encParams params).length + 1) + count * (2 * (encNat p).length + 1)
+  8 * ((encParams params).length + 1) + params.2 * (2 * (encNat params.1.grid.modulus).length + 1)
 
 /-- Prefix storage charges each returned scalar at most the binary modulus width. -/
 theorem prefixState_encoding_le (params : Params) (values : ℕ → ℕ) (j : ℕ)
@@ -112,8 +109,8 @@ theorem setChunk_encoding_mono (params : QueryGate.Params Interpolation.Context)
       (QueryGate.encParams Interpolation.encContext (setChunk params b)).length := by
   rcases params with ⟨⟨N, block, σ, i, m, previous, stride⟩, parameters, point, limit⟩
   have h := length_encNat_mono hab
-  enc_len [setChunk, QueryGate.encParams, Interpolation.encContext_apply,
-    Interpolation.encContextFields]
+  enc_len [setChunk, QueryGate.encParams_apply, QueryGate.encParamsFields,
+    Interpolation.encContext_apply, Interpolation.encContextFields]
 
 omit [Finite Q] in
 /-- The replay allowance is monotone in the binary chunk-index metadata. -/
@@ -188,7 +185,9 @@ theorem exists_runFrom_gateExtension_bounded {p q r m : ℕ} [Fact p.Prime]
   · intro value hvalue
     obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hvalue
     exact Nat.mod_lt _ (Fact.out : p.Prime).pos
-  · rw [List.getD_ofFn_of_lt _ j.isLt 0, ZMod.natCast_mod]
+  · rw [List.getD_ofFn_of_lt _ j.isLt 0]
+    dsimp only [params, QueryGate.gateParams]
+    rw [ZMod.natCast_mod]
     simpa only [values, j.isLt, ↓reduceDIte] using hscalar j
   · rw [hT]
     exact decide_eq_true le_rfl

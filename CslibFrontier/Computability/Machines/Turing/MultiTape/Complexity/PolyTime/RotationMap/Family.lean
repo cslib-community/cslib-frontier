@@ -52,7 +52,7 @@ vertex count `n`, framed, then the vertex `v`, framed, both in unary, and the la
 contraction (`contract`) takes the same triple after its table. -/
 abbrev _root_.Cslib.RotationMap.encRotationQuery {L : Type} (label : L ↪ List Bool) :
     ℕ × ℕ × L ↪ List Bool :=
-  encPair encUnary (encPair encUnary label)
+  encProd encUnary (encProd encUnary label)
 
 section Efficiency
 
@@ -65,15 +65,15 @@ theorem polytime_contract (hb : 0 < b) (label : D ↪ List Bool)
     ComputableInPolyTime
       (fun p : TowerTable D × (ℕ × (ℕ × (Fin b × (D × D)))) =>
         contract hb p.1 p.2.1 p.2.2)
-      (encPair (encoding label) (encRotationQuery slot))
-      (encPair encUnary slot) := by
+      (encProd (encoding label) (encRotationQuery slot))
+      (encProd encUnary slot) := by
   have htable := ComputableInPolyTime.fst (encoding label) (encRotationQuery slot)
   have hrest := ComputableInPolyTime.snd (encoding label) (encRotationQuery slot)
   have hsize := hrest.fst'
   have hvertex := hrest.snd'.fst'
   have hlabel := hrest.snd'.snd'
   have hdecoded := (ComputableInPolyTime.of_finite
-    (encIn := slot) (encOut := encPair encUnary (encPair label label))
+    (encIn := slot) (encOut := encProd encUnary (encProd label label))
     fun edge : Fin b × (D × D) => (edge.1.val, edge.2)).comp hlabel
   have hindex := ComputableInPolyTime.unary_add.comp
     (hvertex.prod (ComputableInPolyTime.unary_mul.comp (hsize.prod hdecoded.fst')))
@@ -81,11 +81,11 @@ theorem polytime_contract (hb : 0 < b) (label : D ↪ List Bool)
   have hslot := (ComputableInPolyTime.unary_finMod hb (encFinEnum (Fin b))).comp
     (ComputableInPolyTime.unary_div.comp (htarget.fst'.prod hsize))
   have hencode : ComputableInPolyTime (id : (Fin b × (D × D)) → _)
-      (encPair (encFinEnum (Fin b)) (encPair label label)) slot := .of_finite _
+      (encProd (encFinEnum (Fin b)) (encProd label label)) slot := .of_finite _
   have hresult := (ComputableInPolyTime.unary_mod.comp (htarget.fst'.prod hsize)).prod
     (hencode.comp (hslot.prod htarget.snd'))
   exact (ComputableInPolyTime.unary_lt.comp (hindex.prod
-    ((ComputableInPolyTime.length_list (encPi (encPair encUnary (encPair label label)))).comp
+    ((ComputableInPolyTime.length_list (encPi (encProd encUnary (encProd label label)))).comp
       htable))).ite_decide hresult (hvertex.prod hlabel)
 
 omit [Fintype D] in
@@ -96,16 +96,16 @@ theorem polytime_rotateFamily [Finite D] (H : RotationMap (Fin b) D)
     (e : Fin b ≃ (Fin 2 → D × D)) (hb : 1 < b)
     (edge : ((Fin b × (D × D)) ⊕ (Fin b × (D × D))) ↪ List Bool) :
     ComputableInPolyTime (rotateFamily H e (by lia))
-      (encRotationQuery edge) (encPair encUnary edge) := by
+      (encRotationQuery edge) (encProd encUnary edge) := by
   let _ := Fintype.ofFinite D
-  have hsize := ComputableInPolyTime.fst encUnary (encPair encUnary edge)
-  have hrest := ComputableInPolyTime.snd encUnary (encPair encUnary edge)
+  have hsize := ComputableInPolyTime.fst encUnary (encProd encUnary edge)
+  have hrest := ComputableInPolyTime.snd encUnary (encProd encUnary edge)
   have hvertex := hrest.fst'
   have hbound := ComputableInPolyTime.unary_le.comp ((ComputableInPolyTime.const 2).prod hsize)
   have hbranches (choice : (Fin b × (D × D)) ⊕ (Fin b × (D × D))) :
       ComputableInPolyTime (fun p : ℕ × (ℕ × _) =>
         rotateFamily H e (by lia) (p.1, p.2.1, choice))
-        (encPair encUnary (encPair encUnary edge)) (encPair encUnary edge) := by
+        (encProd encUnary (encProd encUnary edge)) (encProd encUnary edge) := by
     cases choice with
     | inl choice =>
       have hcall := (polytime_contract (by lia) (encFinite D) (encFinite (Fin b × (D × D)))).comp
@@ -134,7 +134,7 @@ in the unary vertex count, with any fixed encoding of their constant edge-label 
 theorem polytime_arithmeticExpanderRotate
     (label : AffinePlaneFamilyLabel (ZMod 257) 257 ↪ List Bool) :
     ComputableInPolyTime arithmeticExpanderRotate
-      (encRotationQuery label) (encPair encUnary label) := by
+      (encRotationQuery label) (encProd encUnary label) := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   exact TowerTable.polytime_rotateFamily _ _ (by decide) label
 

@@ -261,9 +261,9 @@ section RunningTime
 
 private theorem computableInPolyTime_descentStep :
     ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => descentStep p.1.1 p.1.2.1 p.1.2.2 p.2)
-      (encPair (encPair encNat (encPair encNat encNat)) (encPair encNat encNat))
-      (encPair encNat encNat) := by
-  let enc := encPair (encPair encNat (encPair encNat encNat)) (encPair encNat encNat)
+      (encProd (encProd encNat (encProd encNat encNat)) (encProd encNat encNat))
+      (encProd encNat encNat) := by
+  let enc := encProd (encProd encNat (encProd encNat encNat)) (encProd encNat encNat)
   have two : ComputableInPolyTime (fun _ : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => (2 : ℕ)) enc encNat :=
     .const 2
   have hP : ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => p.1.1) enc encNat := by
@@ -290,7 +290,7 @@ private theorem descentStep_le {P s t : ℕ} {st : ℕ × ℕ} (h : st.1 ≤ P �
 
 private theorem computableInPolyTime_descentExponents_triple :
     ComputableInPolyTime (fun x : ℕ × ℕ × ℕ => descentExponents x.1 x.2.1 x.2.2)
-      (encPair encNat (encPair encNat encNat)) (encPair encNat encNat) := by
+      (encProd encNat (encProd encNat encNat)) (encProd encNat encNat) := by
   refine (ComputableInPolyTime.iterateWith_spec (par := fun x : ℕ × ℕ × ℕ => x)
     (count := fun x => x.1.size) (init := fun x => (x.1 / 2, 0))
     (step := fun x st => descentStep x.1 x.2.1 x.2.2 st)
@@ -298,7 +298,7 @@ private theorem computableInPolyTime_descentExponents_triple :
     (fun x _ st => st.1 ≤ x.1 ∧ st.2 ≤ x.1)
     (fun x => ⟨Nat.div_le_self _ _, Nat.zero_le _⟩)
     (fun _ _ _ _ h => descentStep_le h)
-    (size := fun x => 2 * (encPair encNat (encPair encNat encNat) x).length + 2) ?_ ?_).1
+    (size := fun x => 2 * (encProd encNat (encProd encNat encNat) x).length + 2) ?_ ?_).1
   · exact PolyBounded.of_forall_le 2 1 fun x => by simp only [pow_one]; omega
   · rintro ⟨P, s, t⟩ _ ⟨e, e'⟩ _ ⟨he, he'⟩
     have h1 := length_encNat_mono he
@@ -312,7 +312,7 @@ theorem computableInPolyTime_descentExponents {α : Type} {input : α ↪ List B
     {P s t : α → ℕ} (hP : ComputableInPolyTime P input encNat)
     (hs : ComputableInPolyTime s input encNat) (ht : ComputableInPolyTime t input encNat) :
     ComputableInPolyTime (fun a => descentExponents (P a) (s a) (t a)) input
-      (encPair encNat encNat) := by
+      (encProd encNat encNat) := by
   simpa only [Function.comp_def] using
     computableInPolyTime_descentExponents_triple.comp (hP.prod (hs.prod ht))
 

@@ -179,9 +179,8 @@ theorem coeffNorm1_add_le (p q : ℤ[X]) :
 
 /-- Difference triangle inequality for `coeffNorm1`. -/
 theorem coeffNorm1_sub_le (p q : ℤ[X]) :
-    coeffNorm1 (p - q) ≤ coeffNorm1 p + coeffNorm1 q := by
-  rw [sub_eq_add_neg, ← coeffNorm1_neg q]
-  exact coeffNorm1_add_le p (-q)
+    coeffNorm1 (p - q) ≤ coeffNorm1 p + coeffNorm1 q :=
+  sum_sub_le_of_subadditive Int.natAbs_zero Int.natAbs_neg Int.natAbs_add_le p q
 
 /-- Finite-sum triangle inequality for `coeffNorm1`. -/
 theorem coeffNorm1_sum_le {ι : Type*} (s : Finset ι) (f : ι → ℤ[X]) :
@@ -197,7 +196,8 @@ theorem coeffNorm1_mul_le (p q : ℤ[X]) :
 /-- Scaling by `C a` scales `coeffNorm1` by at most `a.natAbs`. -/
 theorem coeffNorm1_C_mul_le (a : ℤ) (p : ℤ[X]) :
     coeffNorm1 (C a * p) ≤ a.natAbs * coeffNorm1 p :=
-  coeffNorm1_C a ▸ coeffNorm1_mul_le (C a) p
+  sum_C_mul_le_of_submultiplicative Int.natAbs_zero Int.natAbs_add_le
+    (fun x y => (Int.natAbs_mul x y).le) a p
 
 /-- Multiplying by `X` preserves `coeffNorm1`. -/
 theorem coeffNorm1_X_mul (p : ℤ[X]) : coeffNorm1 (X * p) = coeffNorm1 p :=

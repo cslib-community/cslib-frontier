@@ -120,7 +120,7 @@ the forger's bookkeeping. -/
 private enc_structure encForgeState : ForgeState where
   reg : encBool,
   signed : (encList encBits),
-  latch : (encOption (encPair encBits encBits))
+  latch : (encOption (encProd encBits encBits))
 
 private def decForgeState : Decoder encForgeState :=
   (Decoder.bool.pair ((Decoder.list Decoder.bits).pair
@@ -132,7 +132,7 @@ private def decForgeState : Decoder encForgeState :=
 private abbrev ForgeFull : Type := SigSlots × (List Bool × ForgeState)
 
 private abbrev encForgeFull : ForgeFull ↪ List Bool :=
-  encPair encSigSlots (encPair encBits encForgeState)
+  encProd encSigSlots (encProd encBits encForgeState)
 
 private def decForgeFull : Decoder encForgeFull :=
   sigSlotsDecoder.pair (Decoder.bits.pair decForgeState)
@@ -149,23 +149,16 @@ def sigForgeCodec : WordCodec (SigSlots × (List Bool × ForgeState)) where
 slots-and-bookkeeping tuple encoding on every state. -/
 theorem sigForgeCodec_enc (slots : SigSlots) (pk : List Bool) (forge : ForgeState) :
     sigForgeCodec.enc (slots, (pk, forge)) =
-      encPair
-        (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
-          (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
-        (encPair encBits (encPair encBool (encPair (encList encBits)
-          (encOption (encPair encBits encBits)))))
+      encProd
+        (encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
+          (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool)))))
+        (encProd encBits (encProd encBool (encProd (encList encBits)
+          (encOption (encProd encBits encBits)))))
         ((slots.keyGenPending, slots.pendingSign, slots.sigOut, slots.pendingVerify,
           slots.verifyOut), (pk, forge.reg, forge.signed, forge.latch)) := by
   rfl
 
 /-! ### Named-field transitions and bounded word-level activation -/
-
-private abbrev InputSum : Type :=
-  Unit ⊕ Unit ⊕ List Bool ⊕ Unit ⊕ (List Bool × List Bool × List Bool) ⊕ Unit
-
-private abbrev encInputSum : InputSum ↪ List Bool :=
-  encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-    (encSum (encPair encBits (encPair encBits encBits)) encUnit))))
 
 /-- Party-input transition of `sigForgeFamily`: queries `ForgeState.getKey` and updates the slots
 via `SigSlots.onInput`. -/
@@ -226,45 +219,15 @@ private def sigForgeWord (S : WordSignatureScheme) (limit : ℕ) (channel : Unit
 
 /-! ### Polynomial-time certificates for the shared transitions -/
 
-/-- `Option.isNone` in the form that `polytime` meets after unfolding. -/
-@[local fun_prop]
-private theorem computable_optionIsNone {α β : Type} {encIn : α ↪ List Bool}
-    {enc : β ↪ List Bool} {o : α → Option β}
-    (ho : ComputableInPolyTime o encIn (encOption enc)) :
-    ComputableInPolyTime (fun a => (o a).isNone) encIn encBool :=
-  (ComputableInPolyTime.bool_not.comp ho.optionIsSome).of_enc_eq fun a => by
-    cases h : o a <;> simp [h]
-
-@[local fun_prop]
-private theorem computable_sigOutput_key {α : Type} {encIn : α ↪ List Bool}
-    {f : α → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
-    ComputableInPolyTime (fun a => SigOutput.key (f a)) encIn sigIOPort.reply :=
-  ((ComputableInPolyTime.sumInl encBits (encSum encBits encBool)).comp hf).of_enc_eq
-    fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_sigOutput_signature {α : Type} {encIn : α ↪ List Bool}
-    {f : α → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
-    ComputableInPolyTime (fun a => SigOutput.signature (f a)) encIn sigIOPort.reply :=
-  ((ComputableInPolyTime.sumInr encBits (encSum encBits encBool)).comp
-    ((ComputableInPolyTime.sumInl encBits encBool).comp hf)).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_sigOutput_verified {α : Type} {encIn : α ↪ List Bool}
-    {f : α → Bool} (hf : ComputableInPolyTime f encIn encBool) :
-    ComputableInPolyTime (fun a => SigOutput.verified (f a)) encIn sigIOPort.reply :=
-  ((ComputableInPolyTime.sumInr encBits (encSum encBits encBool)).comp
-    ((ComputableInPolyTime.sumInr encBits encBool).comp hf)).of_enc_eq fun _ => rfl
-
 @[local fun_prop]
 private theorem computable_forgeState_getKey :
     ComputableInPolyTime (fun p : List Bool × ForgeState => p.2.getKey p.1)
-      (encPair encBits encForgeState) (encOption encBits) := by
+      (encProd encBits encForgeState) (encOption encBits) := by
   polytime [ForgeState.getKey]
 
 @[local fun_prop]
 private theorem computable_forgeState_register :
-    ComputableInPolyTime ForgeState.register encForgeState (encPair encBool encForgeState) := by
+    ComputableInPolyTime ForgeState.register encForgeState (encProd encBool encForgeState) := by
   polytime [ForgeState.register]
 
 @[local fun_prop]
@@ -272,90 +235,20 @@ private theorem computable_forgeState_verify (S : WordSignatureScheme) :
     ComputableInPolyTime
       (fun x : (List Bool × ForgeState) × (List Bool × List Bool × List Bool) =>
         x.1.2.verify S x.1.1 x.2.1 x.2.2.1 x.2.2.2)
-      (encPair (encPair encBits encForgeState) (encPair encBits (encPair encBits encBits)))
-      (encPair encBool encForgeState) := by
+      (encProd (encProd encBits encForgeState) (encProd encBits (encProd encBits encBits)))
+      (encProd encBool encForgeState) := by
   polytime [ForgeState.verify]
-
-private theorem computable_sigInput_cases {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    (f : α → SigInput → β)
-    (h1 : ComputableInPolyTime (fun p : α × Unit => f p.1 .keyGen) (encPair ea encUnit) eb)
-    (h2 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollKey) (encPair ea encUnit) eb)
-    (h3 : ComputableInPolyTime (fun p : α × List Bool => f p.1 (.sign p.2))
-      (encPair ea encBits) eb)
-    (h4 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollSign) (encPair ea encUnit) eb)
-    (h5 : ComputableInPolyTime
-      (fun p : α × (List Bool × List Bool × List Bool) => f p.1 (.verify p.2.1 p.2.2.1 p.2.2.2))
-      (encPair ea (encPair encBits (encPair encBits encBits))) eb)
-    (h6 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollVerify) (encPair ea encUnit) eb) :
-    ComputableInPolyTime (fun p : α × SigInput => f p.1 p.2) (encPair ea sigIOPort.query) eb := by
-  have hsum := ComputableInPolyTime.sumElimSnd
-    (left := fun (c : α) (_ : Unit) => f c .keyGen)
-    (right := fun (c : α) => Sum.elim (fun _ => f c .pollKey)
-      (Sum.elim (fun m => f c (.sign m))
-        (Sum.elim (fun _ => f c .pollSign)
-          (Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-            fun _ => f c .pollVerify))))
-    h1
-    (ComputableInPolyTime.sumElimSnd
-      (left := fun (c : α) (_ : Unit) => f c .pollKey)
-      (right := fun (c : α) => Sum.elim (fun m => f c (.sign m))
-        (Sum.elim (fun _ => f c .pollSign)
-          (Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-            fun _ => f c .pollVerify)))
-      h2
-      (ComputableInPolyTime.sumElimSnd
-        (left := fun (c : α) (m : List Bool) => f c (.sign m))
-        (right := fun (c : α) => Sum.elim (fun _ => f c .pollSign)
-          (Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-            fun _ => f c .pollVerify))
-        h3
-        (ComputableInPolyTime.sumElimSnd
-          (left := fun (c : α) (_ : Unit) => f c .pollSign)
-          (right := fun (c : α) =>
-            Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-              fun _ => f c .pollVerify)
-          h4
-          (ComputableInPolyTime.sumElimSnd
-            (left := fun (c : α) (r : List Bool × List Bool × List Bool) =>
-              f c (.verify r.1 r.2.1 r.2.2))
-            (right := fun (c : α) (_ : Unit) => f c .pollVerify)
-            h5 h6))))
-  have heq : ComputableInPolyTime (fun x : α × SigInput => (x.1, sigInputEquiv x.2))
-      (encPair ea sigIOPort.query) (encPair ea encInputSum) :=
-    (ComputableInPolyTime.fst ea sigIOPort.query).prod
-      ((ComputableInPolyTime.of_eq (fun _ => rfl) :
-        ComputableInPolyTime (sigInputEquiv : SigInput → InputSum) sigIOPort.query
-          encInputSum).comp (ComputableInPolyTime.snd ea sigIOPort.query))
-  exact (hsum.comp heq).of_enc_eq fun ⟨c, x⟩ => by cases x <;> rfl
-
-private theorem computable_sigSlots_onSigner :
-    ComputableInPolyTime
-      (fun x : (SigSlots × Option (List Bool)) × SigInput => x.1.1.onSigner x.1.2 x.2)
-      (encPair (encPair encSigSlots (encOption encBits)) sigIOPort.query)
-      (encPair (encOption sigIOPort.reply) encSigSlots) :=
-  computable_sigInput_cases (fun (c : SigSlots × Option (List Bool)) x => c.1.onSigner c.2 x)
-    (by polytime [SigSlots.onSigner]) (by polytime [SigSlots.onSigner])
-    (by polytime [SigSlots.onSigner]) (by polytime [SigSlots.onSigner])
-    (by polytime [SigSlots.onSigner]) (by polytime [SigSlots.onSigner])
-
-private theorem computable_sigSlots_onVerifier :
-    ComputableInPolyTime (fun x : SigSlots × SigInput => x.1.onVerifier x.2)
-      (encPair encSigSlots sigIOPort.query) (encPair (encOption sigIOPort.reply) encSigSlots) :=
-  computable_sigInput_cases SigSlots.onVerifier
-    (by polytime [SigSlots.onVerifier]) (by polytime [SigSlots.onVerifier])
-    (by polytime [SigSlots.onVerifier]) (by polytime [SigSlots.onVerifier])
-    (by polytime [SigSlots.onVerifier]) (by polytime [SigSlots.onVerifier])
 
 private theorem computable_sigForgeOnInput :
     ComputableInPolyTime (fun x : (Fin 2 × SigInput) × ForgeFull => sigForgeOnInput x.1.1 x.1.2 x.2)
-      (encPair sigPartyPort.query encForgeFull) (encPair sigPartyPort.reply encForgeFull) := by
-  let E := encPair sigPartyPort.query encForgeFull
+      (encProd sigPartyPort.query encForgeFull) (encProd sigPartyPort.reply encForgeFull) := by
+  let E := encProd sigPartyPort.query encForgeFull
   have hq := ComputableInPolyTime.fst sigPartyPort.query encForgeFull
   have hs := ComputableInPolyTime.snd sigPartyPort.query encForgeFull
   have hi := (ComputableInPolyTime.fst (encFinEnum (Fin 2)) sigIOPort.query).comp hq
   have hx := (ComputableInPolyTime.snd (encFinEnum (Fin 2)) sigIOPort.query).comp hq
-  have hslots := (ComputableInPolyTime.fst encSigSlots (encPair encBits encForgeState)).comp hs
-  have hres := (ComputableInPolyTime.snd encSigSlots (encPair encBits encForgeState)).comp hs
+  have hslots := (ComputableInPolyTime.fst encSigSlots (encProd encBits encForgeState)).comp hs
+  have hres := (ComputableInPolyTime.snd encSigSlots (encProd encBits encForgeState)).comp hs
   have hvk := computable_forgeState_getKey.comp hres
   have h0 : ComputableInPolyTime (fun x : (Fin 2 × SigInput) × ForgeFull => decide (x.1.1 = 0))
       E encBool :=
@@ -363,7 +256,7 @@ private theorem computable_sigForgeOnInput :
       (encIn := encFinEnum (Fin 2)) (encOut := encBool)).comp hi
   have hstep : ComputableInPolyTime
       (fun x : (Fin 2 × SigInput) × ForgeFull => x.2.1.onInput (x.2.2.2.getKey x.2.2.1) x.1.1 x.1.2)
-      E (encPair sigPartyPort.reply encSigSlots) :=
+      E (encProd sigPartyPort.reply encSigSlots) :=
     ComputableInPolyTime.ite_decide h0
       (computable_sigSlots_onSigner.comp ((hslots.prod hvk).prod hx))
       (computable_sigSlots_onVerifier.comp (hslots.prod hx))
@@ -375,16 +268,23 @@ private theorem computable_sigForgeTickKeyGen :
 
 private theorem computable_sigForgeNeedsSign :
     ComputableInPolyTime sigForgeNeedsSign encForgeFull encBool := by
-  polytime [sigForgeNeedsSign]
+  have h1 : ComputableInPolyTime (fun s : ForgeFull => s.1.pendingSign.isSome) encForgeFull
+      encBool := by polytime
+  have h2 : ComputableInPolyTime (fun s : ForgeFull => s.2.2.latch.isSome) encForgeFull
+      encBool := by polytime
+  have h3 : ComputableInPolyTime (fun s : ForgeFull => s.2.2.reg) encForgeFull encBool := by
+    polytime
+  unfold sigForgeNeedsSign
+  fun_prop
 
 private theorem computable_sigForgeAfterSign :
     ComputableInPolyTime (fun p : ForgeFull × List Bool => sigForgeAfterSign p.1 p.2)
-      (encPair encForgeFull encBits) encForgeFull := by
+      (encProd encForgeFull encBits) encForgeFull := by
   polytime [sigForgeAfterSign]
 
 private theorem computable_sigForgeTickVerify (S : WordSignatureScheme) :
     ComputableInPolyTime (sigForgeTickVerify S) encForgeFull encForgeFull := by
-  let eReq := encPair encBits (encPair encBits encBits)
+  let eReq := encProd encBits (encProd encBits encBits)
   let body (s : ForgeFull) (req : List Bool × List Bool × List Bool) : ForgeFull :=
     let r := s.2.2.verify S s.2.1 req.1 req.2.1 req.2.2
     ({ s.1 with pendingVerify := none, verifyOut := some r.1 }, (s.2.1, r.2))
@@ -392,13 +292,13 @@ private theorem computable_sigForgeTickVerify (S : WordSignatureScheme) :
       (encOption eReq) := by
     polytime
   have hs := ComputableInPolyTime.fst encForgeFull eReq
-  have hslots := (ComputableInPolyTime.fst encSigSlots (encPair encBits encForgeState)).comp hs
-  have hres := (ComputableInPolyTime.snd encSigSlots (encPair encBits encForgeState)).comp hs
+  have hslots := (ComputableInPolyTime.fst encSigSlots (encProd encBits encForgeState)).comp hs
+  have hres := (ComputableInPolyTime.snd encSigSlots (encProd encBits encForgeState)).comp hs
   have hver := (computable_forgeState_verify S).comp
     (hres.prod (ComputableInPolyTime.snd encForgeFull eReq))
   have hbody : ComputableInPolyTime
       (fun p : ForgeFull × (List Bool × List Bool × List Bool) => body p.1 p.2)
-      (encPair encForgeFull eReq) encForgeFull :=
+      (encProd encForgeFull eReq) encForgeFull :=
     (encSigSlots_mk_polyTime (encSigSlots_keyGenPending_polyTime hslots)
       (encSigSlots_pendingSign_polyTime hslots) (encSigSlots_sigOut_polyTime hslots)
       (ComputableInPolyTime.const (encOut := encOption eReq) none)
@@ -434,7 +334,7 @@ private theorem computable_forgeCall_limit :
 
 /-- The word-level reply to a party input is strict oracle polynomial time. -/
 private theorem isOraclePPTOn_forgeParty (S : WordSignatureScheme) :
-    IsOraclePPTOn encForgeCall (encPair encBits encBits)
+    IsOraclePPTOn encForgeCall (encProd encBits encBits)
       (fun x : ForgeCall => sigForgeWord S x.1.replyBound (Sum.inl ()) x.2.1.2
         (decForgeFull.decode x.2.2)) := by
   have hq := sigPartyPort.queryDecoder.computableInPolyTime.comp computable_forgeCall_word
@@ -444,21 +344,21 @@ private theorem isOraclePPTOn_forgeParty (S : WordSignatureScheme) :
 
 /-- The word-level scheduling of a signature is strict oracle polynomial time. -/
 private theorem isOraclePPTOn_forgeTickSign (S : WordSignatureScheme) :
-    IsOraclePPTOn encForgeCall (encPair encBits encBits)
+    IsOraclePPTOn encForgeCall (encProd encBits encBits)
       (fun x : ForgeCall =>
         tickWord S x.1.replyBound (decForgeFull.decode x.2.2) .tickSign) := by
   have hafter : ComputableInPolyTime
       (fun pair : ForgeCall × List Bool =>
         (([] : List Bool),
           encForgeFull (sigForgeAfterSign (decForgeFull.decode pair.1.2.2) pair.2)))
-      (encPair encForgeCall encBits) (encPair encBits encBits) :=
+      (encProd encForgeCall encBits) (encProd encBits encBits) :=
     (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod
       (computable_sigForgeAfterSign.comp ((computable_forgeCall_state.comp
         (ComputableInPolyTime.fst encForgeCall encBits)).prod
         (ComputableInPolyTime.snd encForgeCall encBits))).encoding_comp
   have hsame : ComputableInPolyTime
       (fun x : ForgeCall => (([] : List Bool), encForgeFull (decForgeFull.decode x.2.2)))
-      encForgeCall (encPair encBits encBits) :=
+      encForgeCall (encProd encBits encBits) :=
     (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod
       computable_forgeCall_state.encoding_comp
   refine (IsOraclePPTOn.cond (computable_sigForgeNeedsSign.comp computable_forgeCall_state)
@@ -475,7 +375,7 @@ private theorem isOraclePPTOn_forgeTickSign (S : WordSignatureScheme) :
 /-- The word-level activation `sigForgeWord S` is strict oracle polynomial time in the parameter,
 the request and the state word. -/
 private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
-    IsOraclePPTOn encForgeCall (encPair encBits encBits)
+    IsOraclePPTOn encForgeCall (encProd encBits encBits)
       (fun x : ForgeCall =>
         sigForgeWord S x.1.replyBound x.2.1.1 x.2.1.2 (decForgeFull.decode x.2.2)) := by
   have htag : ComputableInPolyTime (fun x : ForgeCall => x.2.1.1) encForgeCall
@@ -490,12 +390,12 @@ private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
       (sigTickPort.queryDecoder.computableInPolyTime.comp computable_forgeCall_word)
   have hpure : ∀ {f : ForgeFull → ForgeFull},
       ComputableInPolyTime f encForgeFull encForgeFull →
-      IsOraclePPTOn encForgeCall (encPair encBits encBits) (fun x : ForgeCall =>
+      IsOraclePPTOn encForgeCall (encProd encBits encBits) (fun x : ForgeCall =>
         (pure ([], encForgeFull (f (decForgeFull.decode x.2.2))) :
           WordOracleComp Unit (List Bool × List Bool))) :=
     fun hf => ((ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod
       (hf.comp computable_forgeCall_state).encoding_comp).isOraclePPTOn
-  have htick : IsOraclePPTOn encForgeCall (encPair encBits encBits)
+  have htick : IsOraclePPTOn encForgeCall (encProd encBits encBits)
       (fun x : ForgeCall => (fun tag (x : ForgeCall) =>
         tickWord S x.1.replyBound (decForgeFull.decode x.2.2) (sigNetQEquiv.symm tag))
         (sigNetQEquiv (sigTickPort.queryDecoder.decode x.2.1.2)) x) :=
@@ -583,29 +483,29 @@ private theorem length_encForgeFull (s : ForgeFull) :
     (encForgeFull s).length =
       4 * (encOption encBits s.1.pendingSign).length +
       4 * (encOption encBits s.1.sigOut).length +
-      4 * (encOption (encPair encBits (encPair encBits encBits)) s.1.pendingVerify).length +
+      4 * (encOption (encProd encBits (encProd encBits encBits)) s.1.pendingVerify).length +
       2 * (encOption encBool s.1.verifyOut).length + 2 * s.2.1.length +
       2 * (encList encBits s.2.2.signed).length +
-      (encOption (encPair encBits encBits) s.2.2.latch).length + 18 := by
+      (encOption (encProd encBits encBits) s.2.2.latch).length + 18 := by
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
   simp only [encForgeFull, encSigSlots_apply, encSigSlotsFields, encForgeState_apply,
-    encForgeStateFields, length_encPair, encBits_apply, encBool_apply, List.length_cons,
+    encForgeStateFields, length_encProd, encBits_apply, encBool_apply, List.length_cons,
     List.length_nil]
   omega
 
 /-- The encoded input is part of the encoded party query. -/
 private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
-    (encInputSum (sigInputEquiv q.2)).length ≤ (sigPartyPort.query q).length := by
+    (sigIOPort.query q.2).length ≤ (sigPartyPort.query q).length := by
   have h : (sigPartyPort.query q).length =
-      2 * (encFinEnum (Fin 2) q.1).length + 1 + (encInputSum (sigInputEquiv q.2)).length :=
-    length_encPair q
+      2 * (encFinEnum (Fin 2) q.1).length + 1 + (sigIOPort.query q.2).length :=
+    length_encProd _ _ q
   omega
 
 /-- A party input lengthens the state word by at most four times the encoded input: a pending
 message or a pending verification request is stored inside two frames. -/
 private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeFull) :
     (encForgeFull (sigForgeOnInput i x s).2).length ≤
-      (encForgeFull s).length + 4 * (encInputSum (sigInputEquiv x)).length := by
+      (encForgeFull s).length + 4 * (sigIOPort.query x).length := by
   obtain ⟨p, pk, f⟩ := s
   by_cases hi : i = 0
   · rcases x with _ | _ | msg | _ | ⟨pk', msg, sig⟩ | _ <;>
@@ -616,7 +516,8 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
+        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
           encOption_none, List.length_cons, List.length_nil, encBits_apply]
         omega
       · exact Nat.le_add_right _ _
@@ -631,8 +532,9 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
-          encOption_none, List.length_cons, List.length_nil, encBits_apply, length_encPair]
+        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
+          encOption_none, List.length_cons, List.length_nil, encBits_apply, length_encProd]
         omega
       · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
@@ -666,7 +568,7 @@ private theorem length_sigForgeTickVerify_le (S : WordSignatureScheme) (s : Forg
   · simp only [sigForgeTickVerify, ForgeState.verify]
     split_ifs <;> simp only [length_encForgeFull] <;>
       simp only [encOption_some, encOption_none, List.length_cons, List.length_nil,
-        encBits_apply, encBool_apply, length_encPair] <;>
+        encBits_apply, encBool_apply, length_encProd] <;>
       omega
 
 /-- A scheduling activation lengthens the state word by at most `4 * limit + 6` bits. -/
@@ -786,7 +688,7 @@ whatever the length of the signatures of `S`. -/
 private abbrev ForgerCall : Type := (ℕ × List Bool) × List Bool
 
 private abbrev encForgerCall : ForgerCall ↪ List Bool :=
-  encPair (encPair encUnary encBits) encBits
+  encProd (encProd encUnary encBits) encBits
 
 private theorem computable_forgeStart :
     ComputableInPolyTime (fun pk : List Bool => (({}, (pk, {})) : ForgeFull))
@@ -795,7 +697,7 @@ private theorem computable_forgeStart :
 
 private theorem computable_latchOf :
     ComputableInPolyTime (fun s : ForgeFull => s.2.2.latch.getD ([], [])) encForgeFull
-      (encPair encBits encBits) := by
+      (encProd encBits encBits) := by
   polytime
 
 /-- The run inside `sigCutForger` is strict oracle polynomial time in the security parameter,
@@ -806,7 +708,7 @@ private theorem isOraclePPTOn_forgeRun (S : WordSignatureScheme) (C : Finset (Fi
     (hZ : Z.IsPPT sigPartyPort sigRealNetPort)
     {cut cap : EnvParam → ℕ} (hcut : ComputableInPolyTime cut encEnvParam encUnary)
     (hcap : ComputableInPolyTime cap encEnvParam encUnary) :
-    IsOraclePPTOn (Operation := Unit) encForgerCall (encPair encBool encBits)
+    IsOraclePPTOn (Operation := Unit) encForgerCall (encProd encBool encBits)
       (fun x : ForgerCall =>
         wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
           sigPartyPort sigRealNetPort (fun _ _ => sigForgeCodec) Z
@@ -829,14 +731,14 @@ private theorem isOraclePPTOn_forgeRun (S : WordSignatureScheme) (C : Finset (Fi
       (encPPTParam 2) := hparam.comp henvOf
   have hhandler : IsOraclePPTOn
       (encHandlerCall encForgerCall (encFinite sigExec.Channel) encBits)
-      (encPair encBits encBits)
+      (encProd encBits encBits)
       (fun x : ForgerCall × (sigExec.Channel × List Bool) × List Bool =>
         wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface sigExec
           cert.codec (param (envOf x.1)) x.2.1 x.2.2) :=
     cert.handle.preprocess
       ((hcall.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
   have hgrowth : PolyBounded
-      (fun pair : ForgerCall × List Bool => (encPair encForgerCall encBits pair).length)
+      (fun pair : ForgerCall × List Bool => (encProd encForgerCall encBits pair).length)
       (fun pair => cert.growth (param (envOf pair.1)) pair.2) :=
     cert.growth_poly.comp
       ((hcall.comp (ComputableInPolyTime.fst _ _)).prod
@@ -845,7 +747,7 @@ private theorem isOraclePPTOn_forgeRun (S : WordSignatureScheme) (C : Finset (Fi
       (fun x : ForgerCall => sigForgeCodec.enc ((({}, (x.1.2, {})) : ForgeFull)))
       encForgerCall encBits :=
     (computable_forgeStart.comp ((ComputableInPolyTime.snd encUnary encBits).comp
-      (ComputableInPolyTime.fst (encPair encUnary encBits) encBits))).encoding_comp
+      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits))).encoding_comp
   have hrun := IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     (Operation := sigExec.Channel) (External := Unit)
     (operationEncoding := encFinite sigExec.Channel)
@@ -879,8 +781,8 @@ theorem isOraclePPT_sigCutForger (S : WordSignatureScheme) (C : Finset (Fin 2))
     {draw : Computational.Sampler} (hdraw : IsPPTOn encUnary encBits draw)
     {cut cap : EnvParam → ℕ} (hcut : ComputableInPolyTime cut encEnvParam encUnary)
     (hcap : ComputableInPolyTime cap encEnvParam encUnary) :
-    IsOraclePPT (encPair encBits encBits) (sigCutForger S C Z draw cut cap) := by
-  have hsample : IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) encForgerCall
+    IsOraclePPT (encProd encBits encBits) (sigCutForger S C Z draw cut cap) := by
+  have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encForgerCall
       (fun input : ℕ × List Bool =>
         ProbOracleComp.sample ((fun z => (input, z)) <$> draw input.1)) :=
     (hdraw.preprocess (ComputableInPolyTime.fst encUnary encBits)).keep_input.isOraclePPTOn
@@ -888,10 +790,10 @@ theorem isOraclePPT_sigCutForger (S : WordSignatureScheme) (C : Finset (Fin 2))
       (fun out : Bool × List Bool =>
         match sigForgeCodec.decode out.2 with
         | (_, _, forge) => forge.latch.getD ([], []))
-      (encPair encBool encBits) (encPair encBits encBits) :=
+      (encProd encBool encBits) (encProd encBits encBits) :=
     computable_latchOf.comp (decForgeFull.computableInPolyTime.comp
       (ComputableInPolyTime.snd encBool encBits))
-  change IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) (encPair encBits encBits)
+  change IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) (encProd encBits encBits)
     (fun input : ℕ × List Bool => sigCutForger S C Z draw cut cap input.1 input.2)
   refine ((hsample.bind (isOraclePPTOn_forgeRun S C hZ hcut hcap)).map hlatch).congr
     fun input State oracle s => congrArg (fun prog => ProbOracleComp.runWith oracle prog s) ?_

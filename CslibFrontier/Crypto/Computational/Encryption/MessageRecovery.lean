@@ -216,7 +216,7 @@ polynomial-time computable and `A` is uniform strict PPT on framed `(n, ct)` inp
 theorem isPPT_messageRecoveryWordToDEMAdversary {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct)) :
+    (hA : IsPPTOn (encProd encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct)) :
     AdversaryOf.IsPPT encBits (messageRecoveryWordToDEMAdversary msgLen A) := by
   refine ⟨?_, ?_⟩
   · dsimp only [messageRecoveryWordToDEMAdversary, messageRecoveryReduction]
@@ -306,7 +306,7 @@ theorem DEMOneTimeKeyINDCPAOn.negligible_messageRecoveryWordAdvantage {msgLen ke
       (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n) encBits keyLen encryptSym)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct))
+    (hA : IsPPTOn (encProd encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct))
     (hA_len : ∀ n ct mHat, mHat ∈ (ProbComp.eval (A n ct)).support → mHat.length = msgLen n) :
     Negligible (messageRecoveryWordAdvantage msgLen keyLen encryptSym A) :=
   (hsec _ (isPPT_messageRecoveryWordToDEMAdversary hmsgLen hA)).congr fun n =>

@@ -96,15 +96,15 @@ private theorem translate_support_cell_isolation {r : Route} {b c : Point} {p : 
 private structure TileSpec (V : Type) where
   formula : CNF V
   clausePos : List Point
-  inc : List (ℕ × V × Route)
+  inc : List (IncidenceRoute V)
   tag : V → (Fin 4 × Fin 2) ⊕ PairedCrossover.Variable
   varPos : V → Point
 
 private abbrev TileSpec.clauses {V : Type} (t : TileSpec V) (p : Point) : List PlacedClause :=
   t.formula.zipIdx.map fun (c, i) =>
-    (c.relabel (fun v => (p, t.tag v)),
+    ⟨c.relabel (fun v => (p, t.tag v)),
       cellOrigin 120 p + t.clausePos.getD i (0, 0),
-      (t.inc.filter fun e => e.1 == i).map fun e => translate (cellOrigin 120 p) e.2.2)
+      (t.inc.filter fun e => e.clause == i).map fun e => translate (cellOrigin 120 p) e.route⟩
 
 private abbrev ordTile : TileSpec OrdinaryRing.Variable where
   formula := OrdinaryRing.formula
@@ -121,9 +121,9 @@ private abbrev crossTile : TileSpec PairedCrossover.Variable where
   varPos := PairedCrossover.variablePosition
 
 private theorem TileSpec.route_regular {V : Type} {t : TileSpec V} {p : Point} {pc : PlacedClause}
-    {r : Route} (horth : ∀ e ∈ t.inc, IsOrthogonal e.2.2)
-    (hsimp : ∀ {e}, e ∈ t.inc → IsSimple e.2.2)
-    (hpc : pc ∈ t.clauses p) (hr : r ∈ pc.2.2) : IsOrthogonal r ∧ IsSimple r := by
+    {r : Route} (horth : ∀ e ∈ t.inc, IsOrthogonal e.route)
+    (hsimp : ∀ {e}, e ∈ t.inc → IsSimple e.route)
+    (hpc : pc ∈ t.clauses p) (hr : r ∈ pc.routes) : IsOrthogonal r ∧ IsSimple r := by
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hpc
   obtain ⟨e, he, rfl⟩ := List.mem_map.mp hr
   have he' := (List.mem_filter.mp he).1
@@ -133,9 +133,10 @@ private theorem TileSpec.route_regular {V : Type} {t : TileSpec V} {p : Point} {
 private theorem TileSpec.route_count {V : Type} {t : TileSpec V} {n : ℕ}
     (hlen : t.formula.length = n)
     (hvars : ∀ i : Fin n,
-      (t.inc.filter fun e => e.1 == i.val).map (·.2.1) = (t.formula.getD i.val []).map Prod.fst)
+      (t.inc.filter fun e => e.clause == i.val).map (·.var) =
+        (t.formula.getD i.val []).map Prod.fst)
     {p : Point} {pc : PlacedClause} (hpc : pc ∈ t.clauses p) :
-    pc.2.2.length = pc.1.length := by
+    pc.routes.length = pc.clause.length := by
   obtain ⟨⟨c, i⟩, hci, rfl⟩ := List.mem_map.mp hpc
   have hi : i < t.formula.length := by simpa only [Nat.zero_add] using (List.mem_zipIdx hci).2.1
   have hc : c = t.formula[i] := by simpa only [Nat.sub_zero] using (List.mem_zipIdx hci).2.2
@@ -147,12 +148,14 @@ private theorem TileSpec.clause_endpoints {V : Type} {t : TileSpec V} {n : ℕ}
     (hlen : t.formula.length = n)
     (htag : ∀ c v, variablePosition (c, t.tag v) = cellOrigin 120 c + t.varPos v)
     (hvars : ∀ i : Fin n,
-      (t.inc.filter fun e => e.1 == i.val).map (·.2.1) = (t.formula.getD i.val []).map Prod.fst)
+      (t.inc.filter fun e => e.clause == i.val).map (·.var) =
+        (t.formula.getD i.val []).map Prod.fst)
     (hend : ∀ e ∈ t.inc,
-      e.2.2.head? = some (t.clausePos.getD e.1 (0, 0)) ∧ e.2.2.getLast? = some (t.varPos e.2.1))
+      e.route.head? = some (t.clausePos.getD e.clause (0, 0)) ∧
+        e.route.getLast? = some (t.varPos e.var))
     {c : Point} {pc : PlacedClause} (hpc : pc ∈ t.clauses c)
-    {l : Literal Variable} {r : Route} (hlr : (l, r) ∈ pc.1.zip pc.2.2) :
-    r.head? = some pc.2.1 ∧ r.getLast? = some (variablePosition l.1) := by
+    {l : Literal Variable} {r : Route} (hlr : (l, r) ∈ pc.clause.zip pc.routes) :
+    r.head? = some pc.position ∧ r.getLast? = some (variablePosition l.1) := by
   obtain ⟨⟨src, i⟩, hci, rfl⟩ := List.mem_map.mp hpc
   dsimp only at hlr ⊢
   have hi : i < t.formula.length := by simpa only [Nat.zero_add] using (List.mem_zipIdx hci).2.1
@@ -160,19 +163,21 @@ private theorem TileSpec.clause_endpoints {V : Type} {t : TileSpec V} {n : ℕ}
     (show src = t.formula[i] by simpa only [Nat.sub_zero] using (List.mem_zipIdx hci).2.2).trans
       (List.getD_eq_getElem _ _ hi).symm
   change (l, r) ∈ (src.map (Prod.map (fun v => (c, t.tag v)) id)).zip
-    ((t.inc.filter fun e => e.1 == i).map fun e => translate (cellOrigin 120 c) e.2.2) at hlr
-  rw [show ((t.inc.filter fun e => e.1 == i).map fun e => translate (cellOrigin 120 c) e.2.2) =
-      ((t.inc.filter fun e => e.1 == i).map (·.2.2)).map (translate (cellOrigin 120 c)) by
+    ((t.inc.filter fun e => e.clause == i).map fun e => translate (cellOrigin 120 c) e.route) at hlr
+  rw [show ((t.inc.filter fun e => e.clause == i).map
+        fun e => translate (cellOrigin 120 c) e.route) =
+      ((t.inc.filter fun e => e.clause == i).map (·.route)).map (translate (cellOrigin 120 c)) by
     rw [List.map_map]; rfl, List.zip_map] at hlr
   obtain ⟨⟨ol, _⟩, hold, rfl, rfl⟩ := List.mem_map.mp hlr
   obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.mp hold
   rw [List.length_zip, List.length_map] at hk
   have hk1 : k < src.length := lt_of_lt_of_le hk (Nat.min_le_left _ _)
-  have hk2 : k < (t.inc.filter fun e => e.1 == i).length := lt_of_lt_of_le hk (Nat.min_le_right _ _)
-  obtain ⟨rfl, rfl⟩ : src[k] = ol ∧ (t.inc.filter fun e => e.1 == i)[k].2.2 = _ := by
+  have hk2 : k < (t.inc.filter fun e => e.clause == i).length :=
+    lt_of_lt_of_le hk (Nat.min_le_right _ _)
+  obtain ⟨rfl, rfl⟩ : src[k] = ol ∧ (t.inc.filter fun e => e.clause == i)[k].route = _ := by
     simpa only [List.getElem_zip, List.getElem_map, Prod.mk.injEq] using hget
   have he_mem := List.mem_filter.mp (List.getElem_mem hk2)
-  have he_var : (t.inc.filter fun e => e.1 == i)[k].2.1 = src[k].1 := by
+  have he_var : (t.inc.filter fun e => e.clause == i)[k].var = src[k].1 := by
     have hv := congrArg (·[k]?) (hvars ⟨i, hlen ▸ hi⟩)
     rwa [← hsrc, List.getElem?_eq_getElem (by simpa using hk2),
       List.getElem?_eq_getElem (by simpa using hk1), List.getElem_map, List.getElem_map,
@@ -188,7 +193,7 @@ private theorem TileSpec.clause_mem_openCell {V : Type} {t : TileSpec V}
     (hlen : t.formula.length = t.clausePos.length)
     (hbd : ∀ p ∈ t.clausePos, 20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220)
     {c : Point} {pc : PlacedClause} (hpc : pc ∈ t.clauses c) :
-    realPoint pc.2.1 ∈ openCell 120 c := by
+    realPoint pc.position ∈ openCell 120 c := by
   obtain ⟨⟨_, i⟩, hci, rfl⟩ := List.mem_map.mp hpc
   have hi : i < t.clausePos.length := hlen ▸ by simpa using (List.mem_zipIdx hci).2.1
   have hb := hbd _ (List.getD_mem (0, 0) hi)
@@ -196,15 +201,15 @@ private theorem TileSpec.clause_mem_openCell {V : Type} {t : TileSpec V}
 
 private theorem TileSpec.clause_positions {V : Type} (t : TileSpec V)
     (hlen : t.formula.length = t.clausePos.length) (c : Point) :
-    (t.clauses c).map (·.2.1) = t.clausePos.map (cellOrigin 120 c + ·) := by
+    (t.clauses c).map PlacedClause.position = t.clausePos.map (cellOrigin 120 c + ·) := by
   refine List.ext_getElem (by simp [TileSpec.clauses, hlen]) fun i _ hj => ?_
   simp only [TileSpec.clauses, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hj)]
 
 private theorem TileSpec.routes_nodup {V : Type} {t : TileSpec V} {n : ℕ}
     (hlen : t.formula.length = n)
-    (hnd : ∀ i : Fin n, ((t.inc.filter fun e => e.1 == i.val).map (·.2.2)).Nodup)
-    {c : Point} {pc : PlacedClause} (hpc : pc ∈ t.clauses c) : pc.2.2.Nodup := by
+    (hnd : ∀ i : Fin n, ((t.inc.filter fun e => e.clause == i.val).map (·.route)).Nodup)
+    {c : Point} {pc : PlacedClause} (hpc : pc ∈ t.clauses c) : pc.routes.Nodup := by
   obtain ⟨⟨_, i⟩, hci, rfl⟩ := List.mem_map.mp hpc
   have hi : i < n := hlen ▸ by simpa only [Nat.zero_add] using (List.mem_zipIdx hci).2.1
   simpa only [List.map_map, Function.comp_def] using (hnd ⟨i, hi⟩).map
@@ -212,14 +217,14 @@ private theorem TileSpec.routes_nodup {V : Type} {t : TileSpec V} {n : ℕ}
     (fun _ _ h => (List.map_inj_right (fun _ _ => add_right_cancel)).mp h)
 
 private theorem TileSpec.route_length_ge_two {V : Type} {t : TileSpec V} {c : Point}
-    {pc : PlacedClause} {r : Route} (hlen : ∀ e ∈ t.inc, 2 ≤ e.2.2.length)
-    (hpc : pc ∈ t.clauses c) (hr : r ∈ pc.2.2) : 2 ≤ r.length := by
+    {pc : PlacedClause} {r : Route} (hlen : ∀ e ∈ t.inc, 2 ≤ e.route.length)
+    (hpc : pc ∈ t.clauses c) (hr : r ∈ pc.routes) : 2 ≤ r.length := by
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hpc
   obtain ⟨e, he, rfl⟩ := List.mem_map.mp hr
   simpa only [translate, List.length_map] using hlen e (List.mem_filter.mp he).1
 
 private theorem TileSpec.mem_var {V : Type} {t : TileSpec V} {p : Point} {pc : PlacedClause}
-    {v : Variable} {b : Bool} (hpc : pc ∈ t.clauses p) (hv : (v, b) ∈ pc.1) :
+    {v : Variable} {b : Bool} (hpc : pc ∈ t.clauses p) (hv : (v, b) ∈ pc.clause) :
     ∃ x, v = (p, t.tag x) := by
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hpc
   obtain ⟨l, _, h⟩ := List.mem_map.mp hv
@@ -367,7 +372,7 @@ private theorem finalLocalRoute_simple_check : ∀ s, ∀ a ∈ (finalLocalRoute
 /-- Every actual final literal route is proper, orthogonal and continuously simple. -/
 theorem lastLiteral_route_regular (sites : List Point) (r : Route) (b : Bool)
     (h : Orthogonal.length (r.getD (r.length - 2) (0, 0)) (r.getLastD (0, 0)) = 1) :
-    IsOrthogonal (lastLiteral sites r b).2 ∧ IsSimple (lastLiteral sites r b).2 := by
+    IsOrthogonal (lastLiteral sites r b).route ∧ IsSimple (lastLiteral sites r b).route := by
   dsimp only [lastLiteral]
   rw [finalRoute_eq_translate sites h, isOrthogonal_translate_iff, isSimple_translate_iff]
   exact ⟨finalLocalRoute_orthogonal _,
@@ -375,13 +380,14 @@ theorem lastLiteral_route_regular (sites : List Point) (r : Route) (b : Bool)
 
 /-- The final incidence starts at its clause center and ends at its actual signal variable. -/
 theorem lastLiteral_endpoints (sites : List Point) (r : Route) (b : Bool) :
-    (lastLiteral sites r b).2.head? = some (center (r.getLastD (0, 0))) ∧
-      (lastLiteral sites r b).2.getLast? = some (variablePosition (lastLiteral sites r b).1.1) :=
+    (lastLiteral sites r b).route.head? = some (center (r.getLastD (0, 0))) ∧
+      (lastLiteral sites r b).route.getLast? =
+        some (variablePosition (lastLiteral sites r b).lit.1) :=
   ⟨rfl, rfl⟩
 
 /-- Every route in a placed seam clause is an actual paired access. -/
 theorem link_routes_cases (sites : List Point) (p q : Point) (l : Fin 2) {r : Route}
-    (hr : r ∈ (link sites p q l).2.2) : r = access sites p q l ∨ r = access sites q p l := by
+    (hr : r ∈ (link sites p q l).routes) : r = access sites p q l ∨ r = access sites q p l := by
   by_cases hl : l = 0
   · simpa only [link, hl, ite_true, List.mem_cons, List.not_mem_nil, or_false] using hr
   · simpa only [link, hl, ite_false, List.mem_cons, List.not_mem_nil, or_false, false_or,
@@ -389,15 +395,15 @@ theorem link_routes_cases (sites : List Point) (p q : Point) (l : Fin 2) {r : Ro
 
 /-- Every route in a seam clause is proper, orthogonal and continuously simple. -/
 theorem link_routes_regular (sites : List Point) (p q : Point) (l : Fin 2) {r : Route}
-    (hr : r ∈ (link sites p q l).2.2) : IsOrthogonal r ∧ IsSimple r := by
+    (hr : r ∈ (link sites p q l).routes) : IsOrthogonal r ∧ IsSimple r := by
   rcases link_routes_cases sites p q l hr with rfl | rfl <;>
     exact ⟨access_orthogonal _ _ _ _, access_simple _ _ _ _⟩
 
 /-- Seam incidence routes match their literal variables in both lane orientations. -/
 theorem link_endpoints (sites : List Point) {p q : Point} (h : Orthogonal.length p q = 1)
     (lane : Fin 2) {l : Literal Variable} {r : Route}
-    (hlr : (l, r) ∈ (link sites p q lane).1.zip (link sites p q lane).2.2) :
-    r.head? = some (link sites p q lane).2.1 ∧
+    (hlr : (l, r) ∈ (link sites p q lane).clause.zip (link sites p q lane).routes) :
+    r.head? = some (link sites p q lane).position ∧
       r.getLast? = some (variablePosition l.1) := by
   fin_cases lane <;>
     simp only [link, Fin.zero_eta, Fin.mk_one, Fin.isValue, one_ne_zero, ↓reduceIte,
@@ -408,7 +414,7 @@ theorem link_endpoints (sites : List Point) {p q : Point} (h : Orthogonal.length
 
 /-- Every seam literal uses one of its two actual presented signals. -/
 theorem link_literal_cases (sites : List Point) (p q : Point) (lane : Fin 2)
-    {lit : Literal Variable} (h : lit ∈ (link sites p q lane).1) :
+    {lit : Literal Variable} (h : lit ∈ (link sites p q lane).clause) :
     lit.1 = signal sites p q lane ∨ lit.1 = signal sites q p lane := by
   fin_cases lane <;>
     simp only [link, Fin.zero_eta, Fin.mk_one, Fin.isValue, one_ne_zero, ↓reduceIte,
@@ -510,14 +516,14 @@ theorem routes_regular (φ : CNF ℕ) :
   · rcases hpc with rfl | rfl <;> exact link_routes_regular _ _ _ _ hr
 
 private theorem ordinary_clause_vars : ∀ i : Fin 8,
-    (OrdinaryRing.incidenceRoutes.filter fun e => e.1 == i.val).map (·.2.1) =
+    (OrdinaryRing.incidenceRoutes.filter fun e => e.clause == i.val).map (·.var) =
       (OrdinaryRing.formula.getD i.val []).map Prod.fst := by decide +kernel
 
 private theorem crossing_clause_vars (i : Fin 78) :
-    (PairedCrossover.incidenceRoutes.filter fun e => e.1 == i.val).map (·.2.1) =
+    (PairedCrossover.incidenceRoutes.filter fun e => e.clause == i.val).map (·.var) =
       (PairedCrossover.formula.getD i.val []).map Prod.fst := by
   have h : ((List.range 78).map fun j =>
-      (PairedCrossover.incidenceRoutes.filter fun e => e.1 == j).map (·.2.1)) =
+      (PairedCrossover.incidenceRoutes.filter fun e => e.clause == j).map (·.var)) =
     PairedCrossover.formula.map (List.map Prod.fst) := by decide +kernel
   have hi := congrArg (·.getD i.val []) h
   have hlt : i.val < PairedCrossover.formula.length := PairedCrossover.length_formula.symm ▸ i.isLt
@@ -527,7 +533,7 @@ private theorem crossing_clause_vars (i : Fin 78) :
 
 /-- Each actual placed clause supplies exactly one route per literal, in literal order. -/
 theorem placedClause_route_count (φ : CNF ℕ) :
-    ∀ pc ∈ placedClauses φ, pc.2.2.length = pc.1.length := fun pc hpc => by
+    ∀ pc ∈ placedClauses φ, pc.routes.length = pc.clause.length := fun pc hpc => by
   rcases mem_placedClauses.mp hpc with hpc | ⟨_, _, hpc⟩ | ⟨_, _, hpc⟩ | ⟨_, _, _, _, hpc⟩
   · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hpc; simp
   · exact ordTile.route_count OrdinaryRing.formula_sizes.1 ordinary_clause_vars hpc
@@ -544,13 +550,19 @@ theorem routes_length (φ : CNF ℕ) :
 
 /-- Every actual literal/route pair has the clause and variable endpoints in its record. -/
 theorem placedClause_endpoints (φ : CNF ℕ) {pc : PlacedClause} (hpc : pc ∈ placedClauses φ)
-    {l : Literal Variable} {r : Route} (hlr : (l, r) ∈ pc.1.zip pc.2.2) :
-    r.head? = some pc.2.1 ∧ r.getLast? = some (variablePosition l.1) := by
+    {l : Literal Variable} {r : Route} (hlr : (l, r) ∈ pc.clause.zip pc.routes) :
+    r.head? = some pc.position ∧ r.getLast? = some (variablePosition l.1) := by
   rcases mem_placedClauses.mp hpc with hpc | ⟨_, _, hpc⟩ | ⟨_, _, hpc⟩ | ⟨o, ho, e, he, hpc⟩
   · obtain ⟨⟨c, i⟩, hci, rfl⟩ := List.mem_map.mp hpc
     dsimp only at hlr ⊢
-    obtain ⟨⟨srcLit, j⟩, hlj, rfl, rfl⟩ := List.mem_map.mp (List.zip_of_prod rfl rfl ▸ hlr)
-    have ho := mk_mem_occurrences_of_mem_zipIdx hci hlj
+    obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.mp hlr
+    simp only [List.length_zip, List.length_map, min_self] at hk
+    have hmem : c.zipIdx[k] ∈ c.zipIdx := List.getElem_mem hk
+    simp only [List.getElem_zip, List.getElem_map, Prod.mk.injEq] at hget
+    generalize c.zipIdx[k] = lj at hmem hget
+    rcases lj with ⟨srcLit, j⟩
+    obtain ⟨rfl, rfl⟩ := hget
+    have ho := mk_mem_occurrences_of_mem_zipIdx hci hmem
     have hlast : (occurrencePath φ ⟨i, j, srcLit⟩).getLastD (0, 0) =
         Layout.center (φ.distinctVars.length + i) := by
       rw [List.getLastD_eq_getLast?, (PlanarCompile.occurrencePath_endpoints ho).2]; rfl
@@ -569,7 +581,7 @@ theorem support_lastLiteral (sites : List Point) (r : Route) (b : Bool)
     let p := r.getD (r.length - 2) (0, 0)
     let q := r.getLastD (0, 0)
     let s := side q p
-    support (lastLiteral sites r b).2 =
+    support (lastLiteral sites r b).route =
       support (translate (cellOrigin 120 q) (PairedPorts.spokeRoute s)) ∪
         support (access sites p q (PairedPorts.spokeLane s)) := by
   dsimp only
@@ -630,7 +642,7 @@ theorem drawingPosition_raw_variable (φ : CNF ℕ) {v : Variable}
 /-- A raw clause's incidence-graph index resolves to its actual placed clause position. -/
 theorem drawingPosition_raw_clause (φ : CNF ℕ) {i : ℕ} (hi : i < (placedClauses φ).length) :
     Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ)) (positions φ, routes φ)
-      ((rawFormula φ).distinctVars.length + i) = ((placedClauses φ)[i]).2.1 := by
+      ((rawFormula φ).distinctVars.length + i) = ((placedClauses φ)[i]).position := by
   change (positions φ).getD ((List.range _).idxOf ((rawFormula φ).distinctVars.length + i))
     (0, 0) = _
   have hlen : (rawFormula φ).length = (placedClauses φ).length := List.length_map ..
@@ -641,7 +653,7 @@ theorem drawingPosition_raw_clause (φ : CNF ℕ) {i : ℕ} (hi : i < (placedCla
 
 private theorem raw_edges_eq (φ : CNF ℕ) :
     (SAT.incidenceGraph (rawFormula φ)).edges =
-      (placedClauses φ).zipIdx.flatMap fun pci => pci.1.1.map fun l =>
+      (placedClauses φ).zipIdx.flatMap fun pci => pci.1.clause.map fun l =>
         ((rawFormula φ).distinctVars.idxOf l.1, (rawFormula φ).distinctVars.length + pci.2) := by
   simp only [SAT.incidenceGraph, Cslib.Logic.PL.occurrences, rawFormula, List.zipIdx_map,
     List.flatMap_map, List.map_flatMap, List.map_map, Function.comp_def,
@@ -650,9 +662,9 @@ private theorem raw_edges_eq (φ : CNF ℕ) :
   simpa only [List.map_map, Function.comp_def] using
     congrArg (List.map fun (l : Literal Variable) =>
       (List.findIdx (fun x => decide (x = l.1))
-        (distinctVars (List.map Prod.fst (placedClauses φ))),
-        (distinctVars (List.map Prod.fst (placedClauses φ))).length + pci.2))
-      (List.zipIdx_map_fst (i := 0) (l := pci.1.1))
+        (distinctVars (List.map PlacedClause.clause (placedClauses φ))),
+        (distinctVars (List.map PlacedClause.clause (placedClauses φ))).length + pci.2))
+      (List.zipIdx_map_fst (i := 0) (l := pci.1.clause))
 
 private theorem raw_routes_endpoints (φ : CNF ℕ) :
     List.Forall₂ (fun e r =>
@@ -661,8 +673,8 @@ private theorem raw_routes_endpoints (φ : CNF ℕ) :
       r.getLast? = some (Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ))
         (positions φ, routes φ) e.1))
       (SAT.incidenceGraph (rawFormula φ)).edges (routes φ) := by
-  have hroutes : routes φ = (placedClauses φ).zipIdx.flatMap (·.1.2.2) := by
-    simpa only [routes, List.flatMap_map] using (congrArg (List.flatMap (·.2.2))
+  have hroutes : routes φ = (placedClauses φ).zipIdx.flatMap (·.1.routes) := by
+    simpa only [routes, List.flatMap_map] using (congrArg (List.flatMap PlacedClause.routes)
       (List.zipIdx_map_fst (i := 0) (l := placedClauses φ))).symm
   rw [raw_edges_eq]; conv => arg 3; rw [hroutes]
   refine List.rel_flatMap (R := fun a b => a ∈ (placedClauses φ).zipIdx ∧ a = b)
@@ -672,7 +684,7 @@ private theorem raw_routes_endpoints (φ : CNF ℕ) :
   rw [List.forall₂_map_left_iff, List.forall₂_iff_zip]
   refine ⟨(placedClause_route_count φ pc hpc).symm, fun {l r} hlr => ?_⟩
   have hvar : l.1 ∈ (rawFormula φ).vars :=
-    CNF.mem_vars.mpr ⟨pc.1, List.mem_map_of_mem hpc, l.2, (List.of_mem_zip hlr).1⟩
+    CNF.mem_vars.mpr ⟨pc.clause, List.mem_map_of_mem hpc, l.2, (List.of_mem_zip hlr).1⟩
   dsimp only [Function.comp_def]
   rw [drawingPosition_raw_clause φ hi, drawingPosition_raw_variable φ hvar,
     ← show pc = (placedClauses φ)[i] by simpa using (List.mem_zipIdx hpci).2.2]
@@ -744,15 +756,15 @@ private theorem translated_core_mem_openCell {r : Route}
     (mem_openCell_add_origin_iff 120 c (p - realPoint (cellOrigin 120 c))).2 hx
 
 /-- Every translated ordinary core incidence is strictly inside its cell. -/
-theorem ordinaryRoute_mem_openCell {e : ℕ × OrdinaryRing.Variable × Route}
+theorem ordinaryRoute_mem_openCell {e : IncidenceRoute OrdinaryRing.Variable}
     (he : e ∈ OrdinaryRing.incidenceRoutes) (c : Point) {p : ℝ × ℝ}
-    (hp : p ∈ support (translate (cellOrigin 120 c) e.2.2)) : p ∈ openCell 120 c :=
+    (hp : p ∈ support (translate (cellOrigin 120 c) e.route)) : p ∈ openCell 120 c :=
   translated_core_mem_openCell (fun _ hp => OrdinaryRing.core_support_interior he hp) c hp
 
 /-- Every translated crossover core incidence is strictly inside its cell. -/
-theorem crossingRoute_mem_openCell {e : ℕ × PairedCrossover.Variable × Route}
+theorem crossingRoute_mem_openCell {e : IncidenceRoute PairedCrossover.Variable}
     (he : e ∈ PairedCrossover.incidenceRoutes) (c : Point) {p : ℝ × ℝ}
-    (hp : p ∈ support (translate (cellOrigin 120 c) e.2.2)) : p ∈ openCell 120 c :=
+    (hp : p ∈ support (translate (cellOrigin 120 c) e.route)) : p ∈ openCell 120 c :=
   translated_core_mem_openCell (fun _ hp => PairedCrossover.core_support_interior he hp) c hp
 
 /-- An actual access visits a correctly tagged variable only at its own endpoint. -/
@@ -781,11 +793,11 @@ private theorem TileSpec.variable_contact {V : Type} {t : TileSpec V} {c : Point
     {pc : PlacedClause} {r : Route} {v : Variable}
     (htag : ∀ x, variablePosition (c, t.tag x) = cellOrigin 120 c + t.varPos x)
     (hmatch : v.1 = c → ∃ x, v.2 = t.tag x)
-    (hcore : ∀ e ∈ t.inc, ∀ {q}, q ∈ support (translate (cellOrigin 120 c) e.2.2) →
+    (hcore : ∀ e ∈ t.inc, ∀ {q}, q ∈ support (translate (cellOrigin 120 c) e.route) →
       q ∈ openCell 120 c)
-    (havoid : ∀ {e}, e ∈ t.inc → ∀ w, w ≠ e.2.1 → realPoint (t.varPos w) ∉ support e.2.2)
-    (hlast : ∀ e ∈ t.inc, e.2.2.getLast? = some (t.varPos e.2.1))
-    (hpc : pc ∈ t.clauses c) (hr : r ∈ pc.2.2)
+    (havoid : ∀ {e}, e ∈ t.inc → ∀ w, w ≠ e.var → realPoint (t.varPos w) ∉ support e.route)
+    (hlast : ∀ e ∈ t.inc, e.route.getLast? = some (t.varPos e.var))
+    (hpc : pc ∈ t.clauses c) (hr : r ∈ pc.routes)
     (hp : realPoint (variablePosition v) ∈ support r) :
     r.getLast? = some (variablePosition v) := by
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hpc
@@ -795,7 +807,7 @@ private theorem TileSpec.variable_contact {V : Type} {t : TileSpec V} {c : Point
     cell_eq_of_open (variablePosition_mem_openCell v) (hcore e he' hp)
   obtain ⟨w, hvw⟩ := hmatch hcell
   have hv_eq : v = (c, t.tag w) := Prod.ext hcell hvw
-  have hwe : w = e.2.1 := by_contra fun hne => havoid he' w hne
+  have hwe : w = e.var := by_contra fun hne => havoid he' w hne
     ((mem_support_translate_iff (cellOrigin 120 c) _ _).1
       (by simpa only [hv_eq, htag, realPoint_add, add_comm] using hp))
   simp only [translate, List.getLast?_map, hlast e he', Option.map_some, hv_eq, htag, hwe, add_comm]
@@ -838,37 +850,37 @@ theorem route_variable_contact (φ : CNF ℕ) {r : Route} (hr : r ∈ routes φ)
 
 /-- Ordinary clause positions are strictly inside their cell. -/
 theorem ordinaryClause_mem_openCell {c : Point} {pc : PlacedClause}
-    (hpc : pc ∈ ordinaryClauses c) : realPoint pc.2.1 ∈ openCell 120 c :=
+    (hpc : pc ∈ ordinaryClauses c) : realPoint pc.position ∈ openCell 120 c :=
   ordTile.clause_mem_openCell
     (OrdinaryRing.formula_sizes.1.trans OrdinaryRing.drawing_sizes.1.symm)
     OrdinaryRing.clause_bounds hpc
 
 /-- Crossover clause positions are strictly inside their cell. -/
 theorem crossingClause_mem_openCell {c : Point} {pc : PlacedClause}
-    (hpc : pc ∈ crossingClauses c) : realPoint pc.2.1 ∈ openCell 120 c :=
+    (hpc : pc ∈ crossingClauses c) : realPoint pc.position ∈ openCell 120 c :=
   crossTile.clause_mem_openCell
     (PairedCrossover.length_formula.trans PairedCrossover.drawing_sizes.1.symm)
     PairedCrossover.clause_bounds hpc
 
 /-- An ordinary tile retains the fixed ring's clause-position order. -/
 theorem ordinaryClause_positions (c : Point) :
-    (ordinaryClauses c).map (fun pc => pc.2.1) =
+    (ordinaryClauses c).map PlacedClause.position =
       OrdinaryRing.clausePositions.map (cellOrigin 120 c + ·) :=
   ordTile.clause_positions
     (OrdinaryRing.formula_sizes.1.trans OrdinaryRing.drawing_sizes.1.symm) c
 
 /-- A crossover tile retains the fixed paired crossover's clause-position order. -/
 theorem crossingClause_positions (c : Point) :
-    (crossingClauses c).map (fun pc => pc.2.1) =
+    (crossingClauses c).map PlacedClause.position =
       PairedCrossover.clausePositions.map (cellOrigin 120 c + ·) :=
   crossTile.clause_positions
     (PairedCrossover.length_formula.trans PairedCrossover.drawing_sizes.1.symm) c
 
 private theorem interior_positions_nodup {cells : List Point} (hn : cells.Nodup)
     (pcs : Point → List PlacedClause) (base : List Point) (hbase : base.Nodup)
-    (hpos : ∀ c, (pcs c).map (·.2.1) = base.map (cellOrigin 120 c + ·))
-    (hinterior : ∀ c, ∀ pc ∈ pcs c, realPoint pc.2.1 ∈ openCell 120 c) :
-    ((cells.flatMap pcs).map fun pc => pc.2.1).Nodup := by
+    (hpos : ∀ c, (pcs c).map PlacedClause.position = base.map (cellOrigin 120 c + ·))
+    (hinterior : ∀ c, ∀ pc ∈ pcs c, realPoint pc.position ∈ openCell 120 c) :
+    ((cells.flatMap pcs).map PlacedClause.position).Nodup := by
   rw [List.map_flatMap, List.nodup_flatMap]
   refine ⟨fun c _ => by rw [hpos]; exact hbase.map fun _ _ => add_left_cancel, hn.imp ?_⟩
   intro c d hcd p hp hq
@@ -879,7 +891,7 @@ private theorem interior_positions_nodup {cells : List Point} (hn : cells.Nodup)
 /-- Emitted seam clause positions are a sublist of all paired path boundaries. -/
 theorem linkPositions_sublist_boundaries (φ : CNF ℕ) :
     (((Cslib.Logic.PL.occurrences φ).flatMap fun o =>
-      links (crossingSites φ) (occurrencePath φ o)).map fun pc => pc.2.1).Sublist
+      links (crossingSites φ) (occurrencePath φ o)).map PlacedClause.position).Sublist
     ((paths φ).flatMap fun r => r.consecutivePairs.flatMap fun e =>
       [boundary e.1 (side e.1 e.2) 0, boundary e.1 (side e.1 e.2) 1]) := by
   change List.Sublist _ ((PlanarCompile.paths φ).flatMap fun r =>
@@ -895,12 +907,12 @@ theorem linkPositions_sublist_boundaries (φ : CNF ℕ) :
 theorem linkPositions_nodup {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3) :
     (((Cslib.Logic.PL.occurrences φ).flatMap fun o =>
-      links (crossingSites φ) (occurrencePath φ o)).map fun pc => pc.2.1).Nodup :=
+      links (crossingSites φ) (occurrencePath φ o)).map PlacedClause.position).Nodup :=
   (pathBoundaries_nodup hw hv).sublist (linkPositions_sublist_boundaries φ)
 
 private theorem clause_map_disjoint_of_openCell {A B : List PlacedClause}
-    (h : ∀ pc ∈ A, ∀ pd ∈ B, pc.2.1 = pd.2.1 → False) :
-    List.Disjoint (A.map fun pc => pc.2.1) (B.map fun pc => pc.2.1) := by
+    (h : ∀ pc ∈ A, ∀ pd ∈ B, pc.position = pd.position → False) :
+    List.Disjoint (A.map PlacedClause.position) (B.map PlacedClause.position) := by
   intro p hp hq
   obtain ⟨pc, hpc, rfl⟩ := List.mem_map.mp hp
   obtain ⟨pd, hpd, heq⟩ := List.mem_map.mp hq
@@ -908,10 +920,10 @@ private theorem clause_map_disjoint_of_openCell {A B : List PlacedClause}
 
 private theorem original_interior_positions_disjoint (φ : CNF ℕ) {cells : List Point}
     {pcs : Point → List PlacedClause}
-    (hint : ∀ c, ∀ pc ∈ pcs c, realPoint pc.2.1 ∈ openCell 120 c)
+    (hint : ∀ c, ∀ pc ∈ pcs c, realPoint pc.position ∈ openCell 120 c)
     (hex : ∀ i < φ.length, Layout.center (φ.distinctVars.length + i) ∉ cells) :
-    List.Disjoint ((originalClauses φ (crossingSites φ)).map fun pc => pc.2.1)
-      ((cells.flatMap pcs).map fun pc => pc.2.1) :=
+    List.Disjoint ((originalClauses φ (crossingSites φ)).map PlacedClause.position)
+      ((cells.flatMap pcs).map PlacedClause.position) :=
   clause_map_disjoint_of_openCell fun pc hpc pd hpd heq => by
     obtain ⟨ci, hci, rfl⟩ := List.mem_map.mp hpc
     obtain ⟨c, hc, hpd⟩ := List.mem_flatMap.mp hpd
@@ -920,7 +932,7 @@ private theorem original_interior_positions_disjoint (φ : CNF ℕ) {cells : Lis
       (heq ▸ hint c pd hpd) ▸ hc)
 
 private theorem originalPositions_nodup (φ : CNF ℕ) :
-    ((originalClauses φ (crossingSites φ)).map fun pc => pc.2.1).Nodup := by
+    ((originalClauses φ (crossingSites φ)).map PlacedClause.position).Nodup := by
   rw [List.Nodup, List.pairwise_iff_getElem]
   intro i j _ _ hij heq
   simp only [originalClauses, List.getElem_map, List.getElem_zipIdx] at heq
@@ -930,12 +942,12 @@ private theorem originalPositions_nodup (φ : CNF ℕ) :
 private theorem open_prefix_disjoint_links (φ : CNF ℕ) :
     List.Disjoint ((originalClauses φ (crossingSites φ) ++
         (ordinaryCells φ).flatMap ordinaryClauses ++
-        (crossingSites φ).flatMap crossingClauses).map fun pc => pc.2.1)
+        (crossingSites φ).flatMap crossingClauses).map PlacedClause.position)
       (((Cslib.Logic.PL.occurrences φ).flatMap fun o =>
-        links (crossingSites φ) (occurrencePath φ o)).map fun pc => pc.2.1) :=
+        links (crossingSites φ) (occurrencePath φ o)).map PlacedClause.position) :=
   clause_map_disjoint_of_openCell fun pc hpc pd hpd heq => by
     obtain ⟨_, _, hpd⟩ := List.mem_flatMap.mp hpd
-    have ⟨c, hc⟩ : ∃ c, realPoint pc.2.1 ∈ openCell 120 c := by
+    have ⟨c, hc⟩ : ∃ c, realPoint pc.position ∈ openCell 120 c := by
       simp only [List.mem_append, List.mem_flatMap] at hpc
       rcases hpc with (hpc | ⟨c, _, hpc⟩) | ⟨c, _, hpc⟩
       · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hpc
@@ -948,7 +960,7 @@ private theorem open_prefix_disjoint_links (φ : CNF ℕ) :
 /-- All actual original, ordinary, crossover and paired-seam clause positions are distinct. -/
 theorem clausePositions_nodup {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3) :
-    ((placedClauses φ).map fun pc => pc.2.1).Nodup := by
+    ((placedClauses φ).map PlacedClause.position).Nodup := by
   have hord := interior_positions_nodup (ordinaryCells_nodup φ) ordinaryClauses
     OrdinaryRing.clausePositions OrdinaryRing.clausePositions_nodup ordinaryClause_positions
     (fun _ _ => ordinaryClause_mem_openCell)
@@ -974,7 +986,7 @@ theorem clausePositions_nodup {φ : CNF ℕ}
       (fun h => hdisj_oc h hq)
 
 private theorem crossingRoute_length : ∀ e ∈ PairedCrossover.incidenceRoutes,
-    2 ≤ e.2.2.length := by decide +kernel
+    2 ≤ e.route.length := by decide +kernel
 
 private theorem crossing_formula_nonempty : ∀ c ∈ PairedCrossover.formula, c ≠ [] := by
   decide +kernel
@@ -993,7 +1005,7 @@ theorem routes_length_ge_two (φ : CNF ℕ) : ∀ r ∈ routes φ, 2 ≤ r.lengt
       rcases link_routes_cases _ _ _ _ hr with rfl | rfl <;> simp [access]
 
 private theorem placedClause_nonempty_or_original {φ : CNF ℕ} {pc : PlacedClause}
-    (hpc : pc ∈ placedClauses φ) : pc.1 ≠ [] ∨ pc ∈ originalClauses φ (crossingSites φ) := by
+    (hpc : pc ∈ placedClauses φ) : pc.clause ≠ [] ∨ pc ∈ originalClauses φ (crossingSites φ) := by
   rcases mem_placedClauses.mp hpc with hpc | ⟨_, _, hpc⟩ | ⟨_, _, hpc⟩ | ⟨_, _, _, _, hpc⟩
   · exact Or.inr hpc
   · obtain ⟨ci, hci, rfl⟩ := List.mem_map.mp hpc
@@ -1008,30 +1020,30 @@ private theorem placedClause_nonempty_or_original {φ : CNF ℕ} {pc : PlacedCla
   · rcases hpc with rfl | rfl <;> exact Or.inl (by simp [link])
 
 private theorem placedClause_route_endpoints (φ : CNF ℕ) {pc : PlacedClause}
-    (hpc : pc ∈ placedClauses φ) {r : Route} (hr : r ∈ pc.2.2) :
+    (hpc : pc ∈ placedClauses φ) {r : Route} (hr : r ∈ pc.routes) :
     ∃ v ∈ (rawFormula φ).vars,
-      r.head? = some pc.2.1 ∧ r.getLast? = some (variablePosition v) := by
+      r.head? = some pc.position ∧ r.getLast? = some (variablePosition v) := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hr
-  have hi' : i < pc.1.length := placedClause_route_count φ pc hpc ▸ hi
-  have hzip : (pc.1[i], pc.2.2[i]) ∈ pc.1.zip pc.2.2 := by
-    have hz : i < (pc.1.zip pc.2.2).length := by simp only [List.length_zip]; omega
+  have hi' : i < pc.clause.length := placedClause_route_count φ pc hpc ▸ hi
+  have hzip : (pc.clause[i], pc.routes[i]) ∈ pc.clause.zip pc.routes := by
+    have hz : i < (pc.clause.zip pc.routes).length := by simp only [List.length_zip]; omega
     simpa only [List.getElem_zip] using List.getElem_mem hz
-  exact ⟨pc.1[i].1, CNF.mem_vars.mpr ⟨pc.1, List.mem_map_of_mem hpc, pc.1[i].2,
+  exact ⟨pc.clause[i].1, CNF.mem_vars.mpr ⟨pc.clause, List.mem_map_of_mem hpc, pc.clause[i].2,
     List.getElem_mem hi'⟩, placedClause_endpoints φ hpc hzip⟩
 
 private theorem placedClause_exists_route {φ : CNF ℕ} {pc : PlacedClause}
-    (hpc : pc ∈ placedClauses φ) (hne : pc.1 ≠ []) :
-    ∃ r ∈ routes φ, r.head? = some pc.2.1 :=
-  let hpos : 0 < pc.2.2.length :=
+    (hpc : pc ∈ placedClauses φ) (hne : pc.clause ≠ []) :
+    ∃ r ∈ routes φ, r.head? = some pc.position :=
+  let hpos : 0 < pc.routes.length :=
     (placedClause_route_count φ pc hpc).symm ▸ List.length_pos_iff.mpr hne
   let hm := List.getElem_mem hpos
-  ⟨pc.2.2[0], List.mem_flatMap.mpr ⟨pc, hpc, hm⟩,
+  ⟨pc.routes[0], List.mem_flatMap.mpr ⟨pc, hpc, hm⟩,
     (placedClause_route_endpoints φ hpc hm).choose_spec.2.1⟩
 
 /-- Actual variable and clause position lists are disjoint. -/
 theorem variable_clause_positions_disjoint (φ : CNF ℕ) :
     List.Disjoint ((rawFormula φ).distinctVars.map variablePosition)
-      ((placedClauses φ).map fun pc => pc.2.1) := by
+      ((placedClauses φ).map PlacedClause.position) := by
   intro p hp hq
   obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hp
   obtain ⟨pc, hpc, heq⟩ := List.mem_map.mp hq
@@ -1099,7 +1111,7 @@ private inductive AccessPiece (φ : CNF ℕ) : Route → Point → Point → Fin
       (he : e ∈ (occurrencePath φ o).dropLast.consecutivePairs) (l : Fin 2) :
       AccessPiece φ (access (crossingSites φ) e.2 e.1 l) e.2 e.1 l
   | final {o : Occurrence ℕ} (ho : o ∈ Cslib.Logic.PL.occurrences φ) :
-      AccessPiece φ (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).2
+      AccessPiece φ (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).route
         (lastStep (occurrencePath φ o)).1 (lastStep (occurrencePath φ o)).2
         (PairedPorts.spokeLane
           (side (lastStep (occurrencePath φ o)).2 (lastStep (occurrencePath φ o)).1))
@@ -1130,7 +1142,7 @@ private theorem AccessPiece.source {φ : CNF ℕ} {r : Route} {c q : Point} {l :
       ((e ∈ (occurrencePath φ o).dropLast.consecutivePairs ∧
           r = access (crossingSites φ) c q l) ∨
         (e = lastStep (occurrencePath φ o) ∧
-          r = (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).2)) := by
+          r = (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).route)) := by
   cases h with
   | link ho he l => exact ⟨_, ho, _, prefixStep_mem he, rfl, Or.inl ⟨he, rfl⟩⟩
   | reverseLink ho he l =>
@@ -1191,7 +1203,7 @@ theorem spoke_support_boundary (c : Point) (s : Fin 4) {p : ℝ × ℝ}
 
 private inductive SpokePiece (φ : CNF ℕ) : Route → Point → Fin 4 → Prop where
   | final {o : Occurrence ℕ} (ho : o ∈ Cslib.Logic.PL.occurrences φ) :
-      SpokePiece φ (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).2
+      SpokePiece φ (lastLiteral (crossingSites φ) (occurrencePath φ o) o.lit.2).route
         (lastStep (occurrencePath φ o)).2
         (side (lastStep (occurrencePath φ o)).2 (lastStep (occurrencePath φ o)).1)
 
@@ -1268,12 +1280,12 @@ private theorem spokePieces_contact {φ : CNF ℕ}
     exact (hne (same_bdy (realPoint_injective (hp'.symm.trans hq')))).elim
 
 private inductive CorePiece (φ : CNF ℕ) : Route → Point → Prop where
-  | ordinary {c : Point} (hc : c ∈ ordinaryCells φ) {e : ℕ × OrdinaryRing.Variable × Route}
-      (he : e ∈ OrdinaryRing.incidenceRoutes) :
-      CorePiece φ (translate (cellOrigin 120 c) e.2.2) c
-  | crossing {c : Point} (hc : c ∈ crossingSites φ) {e : ℕ × PairedCrossover.Variable × Route}
-      (he : e ∈ PairedCrossover.incidenceRoutes) :
-      CorePiece φ (translate (cellOrigin 120 c) e.2.2) c
+  | ordinary {c : Point} (hc : c ∈ ordinaryCells φ)
+      {e : IncidenceRoute OrdinaryRing.Variable} (he : e ∈ OrdinaryRing.incidenceRoutes) :
+      CorePiece φ (translate (cellOrigin 120 c) e.route) c
+  | crossing {c : Point} (hc : c ∈ crossingSites φ)
+      {e : IncidenceRoute PairedCrossover.Variable} (he : e ∈ PairedCrossover.incidenceRoutes) :
+      CorePiece φ (translate (cellOrigin 120 c) e.route) c
 
 private theorem CorePiece.interior {φ : CNF ℕ} {r : Route} {c : Point}
     (h : CorePiece φ r c) {p : ℝ × ℝ} (hp : p ∈ support r) : p ∈ openCell 120 c := by
@@ -1289,20 +1301,20 @@ private theorem CorePiece.not_clause_cell {φ : CNF ℕ} {r : Route} {c : Point}
   | .crossing hc _ => PlanarCompile.clause_cell_not_mem_crossingSites φ hi (heq ▸ hc)
 
 private theorem translate_local_core_contact {A : Type*} [DecidableEq A]
-    (v : Point) (cp : ℕ → Point) (vp : A → Point) {e f : ℕ × A × Route}
-    (he : e.2.2.head? = some (cp e.1) ∧ e.2.2.getLast? = some (vp e.2.1))
-    (hf : f.2.2.head? = some (cp f.1) ∧ f.2.2.getLast? = some (vp f.2.1))
+    (v : Point) (cp : ℕ → Point) (vp : A → Point) {e f : IncidenceRoute A}
+    (he : e.route.head? = some (cp e.clause) ∧ e.route.getLast? = some (vp e.var))
+    (hf : f.route.head? = some (cp f.clause) ∧ f.route.getLast? = some (vp f.var))
     {p : ℝ × ℝ}
-    (hcontact : ∀ x ∈ support e.2.2, x ∈ support f.2.2 →
-      ∃ a ∈ (if e.1 = f.1 then [cp e.1] else []) ++
-        (if e.2.1 = f.2.1 then [vp e.2.1] else []), x = realPoint a)
-    (hp : p ∈ support (translate v e.2.2)) (hq : p ∈ support (translate v f.2.2)) :
-    ∃ a : Point, p = realPoint a ∧ RouteEnd (translate v e.2.2) a ∧
-      RouteEnd (translate v f.2.2) a := by
+    (hcontact : ∀ x ∈ support e.route, x ∈ support f.route →
+      ∃ a ∈ e.commonEndpoints cp vp f, x = realPoint a)
+    (hp : p ∈ support (translate v e.route)) (hq : p ∈ support (translate v f.route)) :
+    ∃ a : Point, p = realPoint a ∧ RouteEnd (translate v e.route) a ∧
+      RouteEnd (translate v f.route) a := by
   obtain ⟨a, ha, hxa⟩ := hcontact _ (mem_support_translate_sub hp) (mem_support_translate_sub hq)
   refine ⟨a + v, ?_, ?_⟩
   · rw [realPoint_add, ← hxa, sub_add_cancel]
-  · simp only [List.mem_append, List.mem_ite_nil_right, List.mem_singleton] at ha
+  · simp only [IncidenceRoute.commonEndpoints, List.mem_append, List.mem_ite_nil_right,
+      List.mem_singleton] at ha
     rcases ha with ⟨hc, rfl⟩ | ⟨hv, rfl⟩
     · exact ⟨Or.inl (by simp only [translate, List.head?_map, he.1, Option.map_some]),
         Or.inl (by simp only [translate, List.head?_map, hc ▸ hf.1, Option.map_some])⟩
@@ -1418,19 +1430,21 @@ theorem route_contacts {φ : CNF ℕ}
 /-! ### Route uniqueness, vertex avoidance, and drawing certificate -/
 
 private theorem ordinary_routes_nodup_check : ∀ i : Fin 8,
-    ((OrdinaryRing.incidenceRoutes.filter fun e => e.1 == i.val).map fun e => e.2.2).Nodup := by
+    ((OrdinaryRing.incidenceRoutes.filter fun e => e.clause == i.val).map
+      IncidenceRoute.route).Nodup := by
   decide +kernel
 
 private theorem crossing_routes_nodup_check (i : Fin 78) :
-    ((PairedCrossover.incidenceRoutes.filter fun e => e.1 == i.val).map fun e => e.2.2).Nodup :=
+    ((PairedCrossover.incidenceRoutes.filter fun e => e.clause == i.val).map
+      IncidenceRoute.route).Nodup :=
   have h : ((List.range 78).all fun j =>
-    decide (((PairedCrossover.incidenceRoutes.filter fun e => e.1 == j).map
-      fun e => e.2.2).Nodup)) = true := by decide +kernel
+    decide (((PairedCrossover.incidenceRoutes.filter fun e => e.clause == j).map
+      IncidenceRoute.route).Nodup)) = true := by decide +kernel
   of_decide_eq_true (List.all_eq_true.mp h i.val (List.mem_range.mpr i.isLt))
 
 private theorem placedClause_routes_nodup {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3)
-    {pc : PlacedClause} (hpc : pc ∈ placedClauses φ) : pc.2.2.Nodup := by
+    {pc : PlacedClause} (hpc : pc ∈ placedClauses φ) : pc.routes.Nodup := by
   rcases mem_placedClauses.mp hpc with hpc | ⟨_, _, hpc⟩ | ⟨_, _, hpc⟩ | ⟨o, ho, e, he, hpc⟩
   · obtain ⟨⟨_, i⟩, hci, rfl⟩ := List.mem_map.mp hpc
     dsimp only; rw [List.map_map]
@@ -1475,7 +1489,7 @@ The original-clause case includes isolated empty clauses. -/
 theorem route_clause_contact {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3)
     {r : Route} (hr : r ∈ routes φ) {pc : PlacedClause} (hpc : pc ∈ placedClauses φ)
-    (hp : realPoint pc.2.1 ∈ support r) : r.head? = some pc.2.1 := by
+    (hp : realPoint pc.position ∈ support r) : r.head? = some pc.position := by
   rcases placedClause_nonempty_or_original hpc with hne | horiginal
   · obtain ⟨s, hs, hshead⟩ := placedClause_exists_route hpc hne
     by_cases hrs : r = s

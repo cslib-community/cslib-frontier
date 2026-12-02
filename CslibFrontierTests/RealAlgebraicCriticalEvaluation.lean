@@ -258,7 +258,7 @@ example : (fun p : ℕ => zeroObjectiveValue p 2 3 1 [2, 3] (fun _ => 0)) ∈
 -- One certificate handles all binary moduli and powers, including total default inputs.
 theorem uniform_jacobian_mem :
     (fun w : ℕ × ℕ => criticalJacobianValue w.1 0 w.2 1 [] (fun _ => 0)) ∈
-      CountingFunction 1 (encPair encNat encNat) encNat := by
+      CountingFunction 1 (encProd encNat encNat) encNat := by
   apply criticalJacobianValue_mem (a := 0) (p := fun w : ℕ × ℕ => w.1)
     (n := fun _ => 0) (ell := fun w => w.2) (u := fun _ => 1)
     (z := fun _ => []) (value := fun _ => 0) (Decoder.pair Decoder.nat Decoder.nat)
@@ -285,7 +285,7 @@ example : criticalCoordinateCoefficientValue 11 1 1 1 0 2 (fun z => z[0]?.getD 0
   exact hleading _
 
 example : (fun q : ℕ × ℕ => zeroObjectiveCoefficientValue 19 1 1 q.1 q.2 (fun _ => 0)) ∈
-    CountingFunction 9 (encPair encNat encNat) encNat := by
+    CountingFunction 9 (encProd encNat encNat) encNat := by
   exact zeroObjectiveCoefficientValue_mem (a := 0) (Decoder.pair Decoder.nat Decoder.nat)
     (.const 19) (.const 1) (.const 1) (by fun_prop) (by fun_prop)
     (CountingFunction.of_polyTime (.const 0))
@@ -435,9 +435,9 @@ example :
       let P := parametricCoordinatePolynomial (by decide : 1 ≤ 2) F
         ((totalDegree_X_le 0).trans (by decide)) 0
       (((Polynomial.Bivariate.swap P).coeff w.1).coeff w.2).sign) ∈
-        CountingFunction 15 (encPair encNat encNat) encIntBin := by
+        CountingFunction 15 (encProd encNat encNat) encIntBin := by
   let C : Controlled (fun _ : ℕ × ℕ => (X 0 : MvPolynomial (Fin 1) ℤ))
-      (encPair encNat encNat) 0 :=
+      (encProd encNat encNat) 0 :=
     Controlled.coordinate (.const 1) (fun _ => 0) (.const 0)
   exact C.criticalCoordinateCandidateCoefficientSign_mem (d := fun _ => 1)
     (Decoder.pair Decoder.nat Decoder.nat) (fun _ => 0) (fun _ => by decide)
@@ -472,8 +472,8 @@ example :
       C.criticalCoordinateLeadingDerivativeResidue (d := fun _ => 1) (fun _ => 0) (fun _ => hF)
         k 101 k 5
     let P := Polynomial.Bivariate.swap (parametricCoordinatePolynomial (by decide) F hF 0)
-    leading ∈ CountingFunction 18 (encPair encNat (encPair encNat encNat)) encNat ∧
-      residue ∈ CountingFunction 18 (encPair encNat (encPair encNat encNat)) encNat ∧
+    leading ∈ CountingFunction 18 (encProd encNat (encProd encNat encNat)) encNat ∧
+      residue ∈ CountingFunction 18 (encProd encNat (encProd encNat encNat)) encNat ∧
       derivative ∈ CountingFunction 18 encNat encNat ∧
       (∀ t : ℕ, (leading (0, 101, t) : ZMod 101) =
         P.leadingCoeff.eval₂ (Int.castRingHom (ZMod 101)) (t : ZMod 101)) ∧
@@ -561,7 +561,7 @@ example (w : List Bool) (j : ℕ) :
     let labels := C.wordCoordinateFingerprintTests (d := fun _ => 1) Decoder.bits
       (fun _ => by decide) (fun _ => by decide) (fun _ => (totalDegree_X_le 0).trans (by decide))
       (.const 1) id ComputableInPolyTime.id'
-    labels.evaluate ∈ CountingFunction 20 (encEvaluation (encPair encBits encNat)) encNat ∧
+    labels.evaluate ∈ CountingFunction 20 (encEvaluation (encProd encBits encNat)) encNat ∧
       labels.degreeBound (w, j) = labels.degreeBound (w, 0) ∧
       labels.massExponent (w, j) = labels.massExponent (w, 0) ∧
       labels.cutoff (w, j) = labels.cutoff (w, 0) := by
@@ -594,7 +594,7 @@ example (w p : ℕ) (z : List ℕ) (hp : p.Prime) :
       (fun _ => by decide) (fun _ => by decide) (fun _ => hF) (.const 1)
     let Q := (Polynomial.Bivariate.swap (parametricCoordinatePolynomial
       (by decide : 1 ≤ 2) F hF 1)).leadingCoeff
-    equations.evaluate ∈ CountingFunction 18 (encEvaluation (encPair encNat encNat)) encNat ∧
+    equations.evaluate ∈ CountingFunction 18 (encEvaluation (encProd encNat encNat)) encNat ∧
       (equations.cutoff (w, 3) < p → equations.evaluate ((w, 3), p, z) =
         (Q.eval₂ (Int.castRingHom (ZMod p)) (z.getD 1 0 : ZMod p)).val) := by
   intro F hF C equations Q
@@ -612,7 +612,7 @@ example (w j p : ℕ) (z : List ℕ) (hp : p.Prime) :
     let rows := C.selectionEquations (d := fun _ => 1) Decoder.nat
       (fun _ => by decide) (fun _ => by decide) (fun _ => (totalDegree_X_le 0).trans (by decide))
       (.const 1)
-    rows.evaluate ∈ CountingFunction 18 (encEvaluation (encPair encNat encNat)) encNat ∧
+    rows.evaluate ∈ CountingFunction 18 (encEvaluation (encProd encNat encNat)) encNat ∧
       (rows.cutoff (w, j) < p → rows.evaluate ((w, 0), p, z) = z.getD 0 0 % p) := by
   intro F C rows
   refine ⟨rows.evaluate_mem, fun hcut => ?_⟩
@@ -627,7 +627,7 @@ example (w j p : ℕ) (z : List ℕ) (hp : p.Prime) :
 -- Squaring the two addressed rows and adding their values costs one counting level.
 example (w p : ℕ) (z : List ℕ) (hp : p.Prime) :
     let C : Controlled (fun _ : ℕ × ℕ => (X 0 : MvPolynomial (Fin 1) ℤ))
-        (encPair encNat encNat) 0 :=
+        (encProd encNat encNat) 0 :=
       Controlled.coordinate (.const 1) (fun _ => 0) (.const 0)
     let squares := C.sumSquares Decoder.nat (.const 1) (fun _ => 2) (fun _ => 1)
       (fun _ => 0) (fun _ => 0) (.const 2) (.const 1) (.const 0) (.const 0)
@@ -646,10 +646,10 @@ example (w p : ℕ) (z : List ℕ) (hp : p.Prime) :
 -- The in-range row reads the appended coordinate. Extra list entries do not extend the arity.
 example (w p : ℕ) (z : List ℕ) (hp : p.Prime) :
     let CQ : Controlled (fun _ : ℕ × ℕ => (X 0 : MvPolynomial (Fin 1) ℤ))
-        (encPair encNat encNat) 0 :=
+        (encProd encNat encNat) 0 :=
       Controlled.coordinate (.const 1) (fun _ => 0) (.const 0)
     let rows := CQ.positivityEquations (n := fun _ : ℕ => 1) (fun _ => 1) (.const 1)
-    rows.evaluate ∈ CountingFunction 0 (encEvaluation (encPair encNat encNat)) encNat ∧
+    rows.evaluate ∈ CountingFunction 0 (encEvaluation (encProd encNat encNat)) encNat ∧
       rows.evaluate ((w, 0), p, z) =
         ((z.getD 0 0 : ZMod p) * (z.getD 1 0 : ZMod p) ^ 2 - 1).val ∧
       rows.evaluate ((w, 2), p, z) = (-1 : ZMod p).val := by
@@ -666,10 +666,10 @@ example (w p : ℕ) (z : List ℕ) (hp : p.Prime) :
 -- The system x = 0, 1 > 0 has a real zero and evaluates both rows modulo a prime.
 example (w p : ℕ) (z : List ℕ) (hp : p.Prime) :
     let CP : Controlled (fun _ : ℕ × ℕ => (X 0 : MvPolynomial (Fin 1) ℤ))
-        (encPair encNat encNat) 0 :=
+        (encProd encNat encNat) 0 :=
       Controlled.coordinate (.const 1) (fun _ => 0) (.const 0)
     let CQ : Controlled (fun _ : ℕ × ℕ => (1 : MvPolynomial (Fin 1) ℤ))
-        (encPair encNat encNat) 0 :=
+        (encProd encNat encNat) 0 :=
       Controlled.constant (.const 1) (fun _ => 1) (.const 1)
     let system := CP.indexedFeasibility (n := fun _ : ℕ => 1) CQ Decoder.nat
       (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 0) (fun _ => 0)

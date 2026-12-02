@@ -64,7 +64,7 @@ example (γ d c : ℕ) (leaf : ℕ → ℕ)
 -- The converse core accepts every clock and input word, including a zero clock and empty word.
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => LiuPassConverse.liuPassCore (fun _ => 0) p.1 p.2)
-    (encPair encUnary encBits) encBits :=
+    (encProd encUnary encBits) encBits :=
   LiuPassConverse.computableInPolyTime_liuPassCore (ComputableInPolyTime.const 0)
 
 example : ComputableInPolyTime LiuPassConverse.inputSchedule encUnary encUnary :=

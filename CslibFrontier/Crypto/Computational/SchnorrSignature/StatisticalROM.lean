@@ -129,10 +129,10 @@ theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     (width : ℕ → ℕ) (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
-      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+      IsOraclePPTOn encReplayInput (encProd encBits encBits)
         (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
           c e keyC keyD) ∧
       ∀ n,
@@ -148,12 +148,12 @@ theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
   obtain ⟨genC, genD, hgenLength⟩ := F.isPPTOn_schnorrSigKeyGen.length_le
   obtain ⟨keyC, keyD, hinputBound⟩ := polynomiallyBounded_iff_le.mp
     (show PolynomiallyBounded fun n =>
-        genC * ((encPair encUnary F.encDesc (n, description n)).length + 1) ^ genD by
-      simp only [length_encPair, encUnary_apply, List.length_replicate]; fun_prop)
+        genC * ((encProd encUnary F.encDesc (n, description n)).length + 1) ^ genD by
+      simp only [length_encProd, encUnary_apply, List.length_replicate]; fun_prop)
   obtain ⟨k, Control, hfinite, machine, c, e, hefficient, hgame⟩ :=
     exists_eufCmaGame_savedCoinForger (gen := fun n => F.schnorrSigKeyGen n (description n))
       (program := program)
-      (fun n keys hkeys => (length_le_encPair_left encBits encBits keys).trans
+      (fun n keys hkeys => (length_le_encProd_left encBits encBits keys).trans
         ((hgenLength (n, description n) keys hkeys).trans (hinputBound n))) hprogram
   refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD, hefficient, fun n => ?_⟩
   obtain ⟨hbudget, heq⟩ := hgame n (BitString (width n)) (encBitString (width n))

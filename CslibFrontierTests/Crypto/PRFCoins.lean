@@ -36,7 +36,7 @@ example : (prfCoins xorFamily [true, true, false, false] [false] 3).length = 3 :
   length_prfCoins (fun _ _ h => by simp [xorFamily, h]) _ _ (by decide)
 
 -- The coin request word of `([false], 3)` decodes back.
-example : coinRequestDecoder.decode (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits
+example : coinRequestDecoder.decode (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits
     Turing.MultiTapeTM.encUnary ([false], 3)) = ([false], 3) :=
   coinRequestDecoder.decode_enc _
 

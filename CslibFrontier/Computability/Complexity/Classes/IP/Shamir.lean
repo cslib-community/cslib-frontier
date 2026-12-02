@@ -135,6 +135,21 @@ theorem QBFProtocol.acceptProb_sequentialRepeat_verifier_honestProver {ψ : Logi
     simpa using le_acceptProb_sequentialRepeat (c := 1) (QBFProtocol.honestProver ψ)
       (fun _ => (QBFProtocol.acceptProb_verifier_honestProver ψ hψ).ge) k
 
+/-- Reduce a polynomial-space language to TQBF and repeat its perfectly complete word verifier
+a polynomial-time computable number of times. -/
+theorem exists_isInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈ PSPACE enc)
+    {k : α → ℕ} (hk : ComputableInPolyTime k enc encUnary) :
+    ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
+      (∀ a ∈ A, ∃ P : Prover Unit, acceptProb (verifier a) P = 1) ∧
+      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
+  obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A hA
+  refine ⟨fun a => sequentialRepeat (k a) (QBFProtocol.verifier (f a)),
+    (QBFProtocol.isOraclePPTOn_verifier.preprocess hf).sequentialRepeat_count hk,
+    fun a ha => ⟨QBFProtocol.honestProver (f a),
+      QBFProtocol.acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a)⟩,
+    fun a ha P => acceptProb_sequentialRepeat_le
+      (QBFProtocol.isInteractiveProof_verifier.sound (f a) fun h => ha ((hfA a).2 h)) (k a) P⟩
+
 /-- **Perfect completeness and sequential amplification for `IP`**
 [Arora and Barak, Chapter 8, Exercise 1(c)–(d)][AroraBarak07]: for every `A ∈ IP enc` and every
 repetition count `k : α → ℕ` computable in unary polynomial time, there is a strict oracle-PPT
@@ -144,14 +159,8 @@ theorem exists_isInteractiveProof_one_pow_of_mem_IP {A : Set α} (hA : A ∈ IP 
     (hk : ComputableInPolyTime k enc encUnary) :
     ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
       (∀ a ∈ A, ∃ P : Prover Unit, acceptProb (verifier a) P = 1) ∧
-      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
-  obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A (IP_subset_PSPACE enc hA)
-  refine ⟨fun a => sequentialRepeat (k a) (QBFProtocol.verifier (f a)),
-    (QBFProtocol.isOraclePPTOn_verifier.preprocess hf).sequentialRepeat_count hk,
-    fun a ha => ⟨QBFProtocol.honestProver (f a),
-      QBFProtocol.acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a)⟩,
-    fun a ha P => acceptProb_sequentialRepeat_le
-      (QBFProtocol.isInteractiveProof_verifier.sound (f a) fun h => ha ((hfA a).2 h)) (k a) P⟩
+      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) :=
+  exists_isInteractiveProof_one_pow_of_mem_PSPACE enc (IP_subset_PSPACE enc hA) hk
 
 /-- **Perfect completeness for `IP`** [Arora and Barak, Chapter 8, Exercise 1(d)][AroraBarak07]:
 every problem in `IP` has a strict oracle-PPT interactive proof with completeness `1` and

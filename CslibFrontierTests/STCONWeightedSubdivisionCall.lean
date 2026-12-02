@@ -38,7 +38,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
     let M := (justesenWeightedSubdivisionCallback ntm).withRejectingChoice
     let enc := encOption encJustesenSubdivisionState
-    let encNext := encPair enc NondeterministicQueryMachine.encReadChoice
+    let encNext := encProd enc NondeterministicQueryMachine.encReadChoice
     ComputableInSpace (M.query ∘ M.next) encNext encNat (fun p => (encNext p).length) ∧
     ComputableInSpace (M.halted ∘ M.next) encNext encBool (fun p => (encNext p).length) ∧
     ComputableInSpace (fun p => (M.next p).map callbackVerdict) encNext (encOption encBool)
@@ -89,13 +89,13 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     ComputableInLogSpace
       (fun p : ℕ × List Bool => configurationJustesenSubdivisionContext ntm c p.2 p.1)
-      (encPair encNat encBits) encJustesenSubdivisionContext :=
+      (encProd encNat encBits) encJustesenSubdivisionContext :=
   configurationJustesenSubdivisionContext_inLogSpace ntm c
     (ComputableInLogSpace.snd encNat encBits) (ComputableInLogSpace.fst encNat encBits)
 
 -- A suspended caller can enter the same machine with new binary IDs and decode its reply.
 example :
-    let enc := encPair encJustesenSubdivisionContext (encPair encNat encNat)
+    let enc := encProd encJustesenSubdivisionContext (encProd encNat encNat)
     ComputableInSpace justesenSubdivisionEdgeStart enc encJustesenSubdivisionState
       (fun p => (enc p).length) ∧
     ComputableInSpace callbackVerdict encJustesenSubdivisionState encBool

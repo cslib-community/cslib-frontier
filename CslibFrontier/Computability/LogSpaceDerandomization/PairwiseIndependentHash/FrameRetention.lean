@@ -288,22 +288,22 @@ theorem retentionChannels_frameRetains {ident : V → ZMod P} (hident : Function
   obtain ⟨hL, hlow, hup, -, -⟩ := affineRetains_rates (P := P) (H := H) hPa ha
   set π : ℝ := (((⌈P * a⌉₊ : ℕ) : ℝ) / P) ^ H
   have hπ : 0 < π := (pow_pos (pos_of_one_le_mul (Nat.cast_nonneg P) hPa) H).trans_le hlow
-  have hdens v : (dens {s : FrameChannel P H r | frameRetains P H ⌈P * a⌉₊ s (ident v)} : ℝ) =
-      π := by
+  have hdens (v : ZMod P) :
+      (dens {s : FrameChannel P H r | frameRetains P H ⌈P * a⌉₊ s v} : ℝ) = π := by
     rw [dens_eval_mem_retentionBox hr hL]
     push_cast; rfl
-  refine ⟨hdens, hdens, by rwa [one_mul], hup, fun w y hwy ↦ ?_, fun A hA ↦ ?_⟩
-  · refine (dens_eval_mem_and_eval_mem_le hr0 hL hL (hident.ne hwy)).trans ?_
-    rw [hdens, div_mul_eq_mul_div, div_mul_eq_mul_div, div_le_div_iff_of_pos_right (by positivity)]
-    exact mul_le_mul_of_nonneg_right hup hπ.le
-  · have hfilter (s : FrameChannel P H r) :
-        #{x ∈ A | s.eval (ident x) ∈ retentionBox P H ⌈P * a⌉₊} =
-          #{y ∈ A.image ident | s.eval y ∈ retentionBox P H ⌈P * a⌉₊} := by
-      rw [filter_image, card_image_of_injective _ hident]
-    have := dens_two_mul_card_filter_eval_mem_lt_le hr0 hL (A.image ident)
-      (mul_pos (by exact_mod_cast (hA.image ident).card_pos) hπ)
-    simp only [card_image_of_injective A hident, ← hfilter] at this
-    rwa [div_right_comm] at this
+  have hc : RetentionChannels (frameRetains P H (r := r) ⌈P * a⌉₊)
+      (frameRetains P H (r := r) ⌈P * a⌉₊) (a ^ H) π 1 (2 ^ H) (2 ^ H / frameDensity P H r)
+      (4 / frameDensity P H r) := by
+    refine ⟨hdens, hdens, by rwa [one_mul], hup, fun w y hwy ↦ ?_, fun A hA ↦ ?_⟩
+    · refine (dens_eval_mem_and_eval_mem_le hr0 hL hL hwy).trans ?_
+      rw [hdens, div_mul_eq_mul_div, div_mul_eq_mul_div,
+        div_le_div_iff_of_pos_right (by positivity)]
+      exact mul_le_mul_of_nonneg_right hup hπ.le
+    · have htail := dens_two_mul_card_filter_eval_mem_lt_le hr0 hL A
+        (mul_pos (by exact_mod_cast hA.card_pos) hπ)
+      rwa [div_right_comm] at htail
+  exact hc.comp ⟨ident, hident⟩
 
 /-- **Frame-conditioned channels with constants depending only on `H`.** For `1 ≤ r < H`, the
 frame density is at least `1 / 2`, so the channels of `retentionChannels_frameRetains` satisfy the

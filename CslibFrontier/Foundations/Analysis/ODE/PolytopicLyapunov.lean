@@ -51,8 +51,9 @@ exists; the proof takes `M = sqrt ((‖P‖ + 1) / m)`, for the operator norm `�
 with `m ‖y‖² ≤ yᵀ P y`, a constant that depends on `P`. It is not the condition-number constant
 of the book's bound `‖x t‖ ≤ e^{-α t} κ (P) ^ (1 / 2) ‖x 0‖` on p. 66, which is not stated here.
 
-A frozen matrix `A` with `α > 0` is exponentially stable in the sense of
-`ContinuousLinearMap.IsExponentiallyStable`
+For a frozen matrix `A` the same constant bounds the trajectories of `ẋ = A x` at the rate `α`
+(`Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay`), and with `α > 0` it is
+exponentially stable in the sense of `ContinuousLinearMap.IsExponentiallyStable`
 (`Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`).
 
 ## Main results
@@ -60,7 +61,8 @@ A frozen matrix `A` with `α > 0` is exponentially stable in the sense of
 * `Matrix.posSemidef_lyapunov_of_mem_convexHull`: the vertex rule.
 * `Matrix.dotProduct_mulVec_le_exp_of_posSemidef`: energy decay for time-varying matrices.
 * `Matrix.exists_norm_le_exp_of_posDef`: uniform exponential stability for time-varying matrices.
-* `Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`: the frozen case.
+* `Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay`,
+  `Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`: the frozen case.
 
 ## References
 
@@ -203,6 +205,26 @@ theorem exists_norm_le_exp_of_posDef {P : Matrix n n ℝ} (hP : P.PosDef) (α : 
             (h1.trans (hV.trans (mul_le_mul_of_nonneg_left h2 (Real.exp_pos _).le))) hm.le
       _ = Mu / m * Real.exp (-(2 * α * t)) * ‖WithLp.toLp 2 (x 0)‖ ^ 2 := by ring
   exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).1 hsq
+
+/-- **The frozen case at a given rate.** If `P ≻ 0` and `Aᵀ P + P A + 2 α P ⪯ 0` for one matrix
+`A`, there is a constant `M` such that every trajectory of `ẋ = A x` on `[0, ∞)` satisfies
+`‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm: `exists_norm_le_exp_of_posDef` for the
+constant matrix function. -/
+theorem exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay [DecidableEq n]
+    {A P : Matrix n n ℝ} {α : ℝ} (hP : P.PosDef)
+    (hA : (-(Aᵀ * P + P * A + (2 * α) • P)).PosSemidef) :
+    ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ n,
+      (toEuclideanCLM (𝕜 := ℝ) A).IsTrajectoryOn x (Ici 0) →
+        ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ := by
+  obtain ⟨M, hM⟩ := exists_norm_le_exp_of_posDef hP α
+  refine ⟨M, fun x hx t ht => ?_⟩
+  have hc : ContinuousOn (fun s => (x s).ofLp) (Ici 0) := fun s hs =>
+    (PiLp.continuous_ofLp 2 _).continuousAt.comp_continuousWithinAt (hx s hs).continuousWithinAt
+  have hd (s : ℝ) (hs : 0 ≤ s) :
+      HasDerivWithinAt (fun s => (x s).ofLp) (A *ᵥ (x s).ofLp) (Ici s) s :=
+    (PiLp.continuousLinearEquiv 2 ℝ fun _ : n => ℝ).hasFDerivAt.comp_hasDerivWithinAt s
+      ((hx s hs).mono (Ici_subset_Ici.2 hs))
+  simpa using hM (fun _ => A) _ (fun _ _ => hA) hc hd t ht
 
 /-- **The frozen case.** If `P ≻ 0`, `α > 0` and `Aᵀ P + P A + 2 α P ⪯ 0`, then `ẋ = A x` is
 exponentially stable in the Euclidean norm. -/

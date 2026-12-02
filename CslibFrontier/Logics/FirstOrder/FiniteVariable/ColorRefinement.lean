@@ -298,8 +298,8 @@ theorem bijPebbleWins_graph_iff (m : ℕ) (S : Set (Fin 2)) (a : Fin 2 → V) (b
   | zero =>
     let := G.structure
     let := H.structure
-    rw [bijPebbleWins_zero]
-    exact ⟨fun h => ⟨h, fun _ _ => rfl, fun _ hk => absurd hk (Nat.not_lt_zero _)⟩, fun h => h.1⟩
+    exact ⟨fun h => ⟨h.partialIsoOn, fun _ _ => rfl, fun _ hk => absurd hk (Nat.not_lt_zero _)⟩,
+      fun h => genPebbleWins_zero.2 h.1⟩
   | succ m ih =>
     have hhead : (letI := G.structure; letI := H.structure
         BijPebbleWins Language.graph (m + 1) S a b) ↔
@@ -443,7 +443,7 @@ theorem bijPebbleWinsForever_graph_empty_iff {a : Fin 2 → V} {b : Fin 2 → W}
         BijPebbleWins Language.graph m ∅ a b) := by
     let := G.structure
     let := H.structure
-    exact bijPebbleWinsForever_iff_forall_bijPebbleWins
+    exact genPebbleWinsForever_iff_forall_genPebbleWins
   rw [hforever]
   constructor
   · intro h n
@@ -453,7 +453,7 @@ theorem bijPebbleWinsForever_graph_empty_iff {a : Fin 2 → V} {b : Fin 2 → W}
     | zero =>
       let := G.structure
       let := H.structure
-      exact bijPebbleWins_zero.2 (partialIsoOn_empty a b)
+      exact genPebbleWins_zero.2 (partialIsoOn_empty a b)
     | succ n => exact bijPebbleWins_graph_empty_iff.2 (h n)
 
 /-- With one pebble placed at index `i`, Duplicator wins the infinite bijective `2`-pebble game on
@@ -471,7 +471,7 @@ theorem bijPebbleWinsForever_graph_singleton_iff {i : Fin 2} {a : Fin 2 → V} {
         BijPebbleWins Language.graph m {i} a b) := by
     let := G.structure
     let := H.structure
-    exact bijPebbleWinsForever_iff_forall_bijPebbleWins
+    exact genPebbleWinsForever_iff_forall_genPebbleWins
   rw [hforever]
   constructor
   · intro h
@@ -484,7 +484,7 @@ theorem bijPebbleWinsForever_graph_singleton_iff {i : Fin 2} {a : Fin 2 → V} {
     | zero =>
       let := G.structure
       let := H.structure
-      exact bijPebbleWins_zero.2 (partialIsoOn_graph_singleton i a b)
+      exact genPebbleWins_zero.2 (partialIsoOn_graph_singleton i a b)
     | succ n => exact bijPebbleWins_graph_singleton_iff.2 ⟨hcol (n + 1), hhist n⟩
 
 /-! ### The Immerman–Lander theorem (`C²` and color refinement) -/

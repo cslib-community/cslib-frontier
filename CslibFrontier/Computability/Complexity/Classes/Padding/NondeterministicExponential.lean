@@ -48,7 +48,7 @@ open Turing.MultiTapeTM
 nondeterministic time `O(2 ^ n)`. Membership is decided through the total decoder `undelimit`, which
 reads pairs `true, b` from the start of a word and stops at the first other symbol or at the end,
 so every word decodes: `x` is in the padded language exactly when `undelimit x ∈ A` and
-`((undelimit x).length + 1) ^ (k + 1) ≤ x.length`. A word `frame y ++ 1 ^ L` is one such word; a
+`((undelimit x).length + 1) ^ (k + 1) ≤ x.length`. A word `delimit y ++ 1 ^ L` is one such word; a
 word with no terminating frame bit is another, e.g. `[true]` decodes to `[]` and lies in
 `polynomialPadded Set.univ 2`. -/
 theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk : 1 ≤ k)
@@ -81,12 +81,12 @@ theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk :
   have hpair := (ComputableInO.undelimit.comp (ComputableInO.fst encBits encBits)).prod
     (ComputableInO.snd encBits encBits)
   have hV' := (hguard.comp (ComputableInO.fst encBits encBits)).ite (hV.comp hpair)
-    (ComputableInO.const (encIn := encPair encBits encBits) (encMid := encBool) false)
+    (ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBool) false)
   obtain ⟨CQ, hCQ⟩ := Cslib.PolynomiallyBounded.exists_le_mul_two_pow
     (p := fun n => 14 * (n + 1) ^ 2) (by fun_prop)
   refine setOf_exists_mem_NTIME (ℓ := ℓ) (V := V') hℓ hV'
     (C := CQ + C₂ + 4 ^ (c + 1) + 4 * 2 ^ (c + 1)) fun x w hw => ?_
-  simp only [Function.comp_apply, encBits_apply, length_encPair] at hw ⊢
+  simp only [Function.comp_apply, encBits_apply, length_encProd] at hw ⊢
   set n := x.length with hn
   set m := (undelimit x).length with hm
   have hmn : m ≤ n := length_undelimit_le x

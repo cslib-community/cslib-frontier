@@ -234,18 +234,18 @@ length and the sample count are. -/
 theorem computableInPolyTime_labelMap
     (hkeyBits : ComputableInPolyTime keyBits encUnary encUnary)
     (hsamples : ComputableInPolyTime samples encUnary encUnary)
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encPair encUnary encBits)
+    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encProd encUnary encBits)
       encBool) :
     ComputableInPolyTime (fun p : ℕ × List Bool => labelMap keyBits samples F p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   have hrows : ComputableInPolyTime
       (fun p : ℕ × List Bool => BitString.listRows (samples p.1) p.1 (p.2.drop (keyBits p.1)))
-      (encPair encUnary encBits) (encList encBits) := by
+      (encProd encUnary encBits) (encList encBits) := by
     fun_prop
   have hword : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool =>
         (p.1.1, BitString.listRow (keyBits p.1.1) 0 p.1.2 ++ p.2))
-      (encPair (encPair encUnary encBits) encBits) (encPair encUnary encBits) := by
+      (encProd (encProd encUnary encBits) encBits) (encProd encUnary encBits) := by
     fun_prop
   exact hrows.bitsFlatten.bitsAppend (.mapToBitsWithInput hrows (hF.comp hword))
 
@@ -270,7 +270,7 @@ theorem exists_isPPT_inverter_frequently_learningExperiment_le_of_not_exists_wea
     (hOWF : ¬ ∃ f, WeakOneWay f)
     (hkeyBits : ComputableInPolyTime keyBits encUnary encUnary)
     (hsamples : ComputableInPolyTime samples encUnary encUnary)
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encPair encUnary encBits)
+    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encProd encUnary encBits)
       encBool)
     {q : Polynomial ℕ} (hq : ∀ n, 0 < q.eval n) :
     ∃ A : Inverter, IsPPT encBits A ∧ ∃ᶠ n in atTop, ∀ ε : ℝ, 0 ≤ ε →

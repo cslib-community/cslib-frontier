@@ -115,7 +115,7 @@ example : (fun e : ℕ => criticalLabelDeterminantResidue 101 1 1 0 e [] (fun _ 
 -- The one-variable zero source supports an input-dependent shift and grid point at level 13.
 example : (fun w : ℕ × List ℕ =>
     criticalShiftedObjectiveResidue 101 1 1 0 w.1 w.2 [⟨0, 1⟩] (fun _ => 0)) ∈
-    CountingFunction 13 (encPair encNat (encList encNat)) encNat :=
+    CountingFunction 13 (encProd encNat (encList encNat)) encNat :=
   criticalShiftedObjectiveResidue_mem (a := 0) (Decoder.pair Decoder.nat (Decoder.list Decoder.nat))
     (p := fun _ => 101) (n := fun _ => 1) (d := fun _ => 1) (b := fun _ => 0)
     (e := Prod.fst) (z := Prod.snd) (data := fun _ => [⟨0, 1⟩]) (value := fun _ => 0)
@@ -278,7 +278,7 @@ example (p n ell B m : ℕ) (hm : ell ^ n < m)
 
 -- A single certificate handles binary deformation parameters and coefficient addresses.
 example : (fun q : ℕ × ℕ => criticalCoefficientValue 101 1 1 q.1 q.2 (fun _ => 0)) ∈
-    CountingFunction 9 (encPair encNat encNat) encNat := by
+    CountingFunction 9 (encProd encNat encNat) encNat := by
   simpa using criticalCoefficientValue_mem (a := 0) (Decoder.pair Decoder.nat Decoder.nat)
     (p := fun _ => 101) (n := fun _ => 1) (d := fun _ => 1)
     (u := fun q : ℕ × ℕ => q.1) (m := fun q => q.2) (value := fun _ => 0)

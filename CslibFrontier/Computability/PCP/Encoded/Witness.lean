@@ -122,12 +122,12 @@ abbrev defaultSelectedAlphabet : SelectedAlphabet := (false, fun _ => false)
 
 /-- Standard bit-tuple encoding of `SelectedAlphabet`. -/
 noncomputable abbrev encSelectedAlphabet : SelectedAlphabet ↪ List Bool :=
-  encPair encBool (encPi encBool)
+  encProd encBool (encPi encBool)
 
 /-- Encoding of the joint normalized graph and vertex-label list state in amplification loops. -/
 noncomputable abbrev encAmplifyState :
     Graph (SelectedAlphabet → SelectedAlphabet → Bool) × List SelectedAlphabet ↪ List Bool :=
-  encPair (Graph.encoding encConstraintTable) (encList encSelectedAlphabet)
+  encProd (Graph.encoding encConstraintTable) (encList encSelectedAlphabet)
 
 /-! ### SAT witness to `Graph.ofCompactCNF φ.to3CNF` labels -/
 
@@ -214,10 +214,10 @@ theorem satisfies_ofCompactCNFLabels {φ : CNF ℕ} {w : List Bool}
 /-- Compiling `Graph.ofCompactCNF φ.to3CNF` labels from `(φ, w)` runs in polynomial time. -/
 theorem isPolyTime_ofCompactCNFLabels :
     ComputableInPolyTime (fun p : CNF ℕ × List Bool => ofCompactCNFLabels p.1 p.2)
-      (encPair encCNF encBits) (encList (encPi (Index := Fin 3) encBool)) := by
-  let encVar := encSum encNat (encPair encUnary encUnary)
-  let encIn := encPair encCNF encBits
-  let encStep := encPair encIn encUnary
+      (encProd encCNF encBits) (encList (encPi (Index := Fin 3) encBool)) := by
+  let encVar := encSum encNat (encProd encUnary encUnary)
+  let encIn := encProd encCNF encBits
+  let encStep := encProd encIn encUnary
   have hψ := (CNF.isPolyTime_to3CNF encNat).comp (fst encCNF encBits)
   have hvars := (CNF.computableInPolyTime_vars encVar).comp hψ
   have hcount : ComputableInPolyTime
@@ -236,17 +236,17 @@ theorem isPolyTime_ofCompactCNFLabels :
       (((fst encIn encUnary).comp (fst encStep encVar)).prod (snd encStep encVar)))
   have hclause : ComputableInPolyTime
       (fun q : (CNF ℕ × List Bool) × ℕ => q.1.1.to3CNF.getD (q.2 / 2) [])
-      encStep (encList (encPair encVar encBool)) :=
+      encStep (encList (encProd encVar encBool)) :=
     listGetDWithInput (hψ.comp (fst encIn encUnary)) hhalf []
   have hodd := pi fun i : Fin 3 =>
     optionElimWithInput
       (body := fun (q : (CNF ℕ × List Bool) × ℕ) (lit : (ℕ ⊕ ℕ × ℕ) × Bool) =>
         q.1.1.to3CNFAssignment (SAT.assignment q.1.1 q.1.2) lit.1)
-      (getElem? (encA := encPair encVar encBool) (encL := encList (encPair encVar encBool))
+      (getElem? (encA := encProd encVar encBool) (encL := encList (encProd encVar encBool))
         hclause (const i.val)) (const false)
       (computableInPolyTime_to3CNFAssignment.comp
-        (((fst encIn encUnary).comp (fst encStep (encPair encVar encBool))).prod
-          ((fst encVar encBool).comp (snd encStep (encPair encVar encBool)))))
+        (((fst encIn encUnary).comp (fst encStep (encProd encVar encBool))).prod
+          ((fst encVar encBool).comp (snd encStep (encProd encVar encBool)))))
   have hcond : ComputableInPolyTime
       (fun q : (CNF ℕ × List Bool) × ℕ => decide (q.2 % 2 = 0)) encStep encBool := by fun_prop
   unfold ofCompactCNFLabels
@@ -397,11 +397,11 @@ theorem isPolyTime_composeLabels [Finite α] [Fintype Q]
     (hlabels : ComputableInPolyTime labels input (encList alphabet)) :
     ComputableInPolyTime
       (fun x => impl.composeLabels encode aux number default γ (graph x) (labels x))
-      input (encList (encPair gammaEncoding (encPi gammaEncoding))) := by
+      input (encList (encProd gammaEncoding (encPi gammaEncoding))) := by
   let _ := Fintype.ofFinite α
-  let encOut := encPair gammaEncoding (encPi (Index := Q) gammaEncoding)
-  let encTuple := encPair constraintEncoding (encPair alphabet (encPair alphabet alphabet))
-  let encState := encPair (encoding constraintEncoding) (encList alphabet)
+  let encOut := encProd gammaEncoding (encPi (Index := Q) gammaEncoding)
+  let encTuple := encProd constraintEncoding (encProd alphabet (encProd alphabet alphabet))
+  let encState := encProd (encoding constraintEncoding) (encList alphabet)
   have hcount : ComputableInPolyTime
       (fun s : Graph (α → α → Bool) × List α => s.1.vertices + s.1.edges.length)
       encState encUnary := by
@@ -595,18 +595,18 @@ theorem isPolyTime_powerPreprocessLabels [Fintype D] [Finite α]
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hlabels : ComputableInPolyTime labels input (encList alphabet))
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (fallback : C) (default : α) (T : ℕ) :
     ComputableInPolyTime
       (fun x => powerPreprocessLabels fallback default rotate T (graph x) (labels x))
       input (encList (encPi (Index := WalkLabels (PreprocessLabel D) T) alphabet)) := by
   classical
   let _ := Fintype.ofFinite α
-  let encState := encPair (encoding enc) (encList alphabet)
+  let encState := encProd (encoding enc) (encList alphabet)
   let encDart : PreprocessLabel D ↪ List Bool := encFinite (PreprocessLabel D)
   have hrot := isPolyTime_preprocessRotation (labelEncoding := labelEncoding)
-    (fst (encoding enc) (encPair (encPair encUnary encBool) encDart))
-    (snd (encoding enc) (encPair (encPair encUnary encBool) encDart)) hrotate fallback
+    (fst (encoding enc) (encProd (encProd encUnary encBool) encDart))
+    (snd (encoding enc) (encProd (encProd encUnary encBool) encDart)) hrotate fallback
   have hState := fst encState encUnary
   have hg := (fst (encoding enc) (encList alphabet)).comp hState
   have hls := (snd (encoding enc) (encList alphabet)).comp hState
@@ -742,7 +742,7 @@ private theorem length_encSelectedAlphabet (a : SelectedAlphabet) :
     (encSelectedAlphabet a).length ≤ 21 := by
   have hpi : (encPi (Index := Fin 6) encBool a.2).length ≤ 6 * (2 * 1 + 1) :=
     length_encPi_le encBool a.2 fun _ => by simp
-  simp only [encSelectedAlphabet, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encSelectedAlphabet, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- Iterating normalized label compilation for logarithmically many rounds runs in polynomial
@@ -758,7 +758,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
     (hrotate : ∀ n (v : Fin n) d, rotate (n, v.val, d) =
       (((family n).rot (v, d)).1.val, ((family n).rot (v, d)).2))
     (hcost : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (fallback : Constraint) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime
       (fun x => amplifyIterLabels fallback rotate T q
@@ -771,7 +771,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
       (encPi (encPi encBool)) encConstraintTable := .of_finite _
   have heval' : ComputableInPolyTime
       (fun p : Constraint × (SelectedAlphabet × SelectedAlphabet) => p.1 p.2.1 p.2.2)
-      (encPair (encPi (encPi encBool)) (encPair encSelectedAlphabet encSelectedAlphabet))
+      (encProd (encPi (encPi encBool)) (encProd encSelectedAlphabet encSelectedAlphabet))
       encBool :=
     (isPolyTime_constraintTableEval encSelectedAlphabet).comp
       ((hconv.comp (fst _ _)).prod (snd _ _))
@@ -829,7 +829,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
                 (Nat.pow_le_pow_right (Nat.le_max_right _ _) hi))
           _ = _ := by ring
       rw [← hfst] at hgr
-      simp only [length_encPair]
+      simp only [length_encProd]
       omega
   exact hsndEnc.comp hiter
 
