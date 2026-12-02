@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.GuessBounds
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
 
 /-! # Resource witnesses for the modular guessing branches -/
 
@@ -36,5 +36,23 @@ example :
     let saved := Scheme.activeLinkState [] ([false], [true, true]) [true] [] 0
     excess (input (false :: false :: saved)) = 40 ∧
       excess (input (false :: true :: saved)) = 30 := by decide +kernel
+
+private def probeChoose (_ : ℕ × List Bool) (seed : List Bool) :=
+  ((false, true), seed)
+
+-- Only the next-key suffix bit is encrypted while constructing the splice. The signed
+-- adaptive game then chooses on the actual artifact and guesses on its own saved state.
+example (signed : Bool) :
+    let saved := Scheme.activeLinkState [] ([false], [true, true]) [true] [] 0
+    let artifact := ([[false], [true]], [[[true], [false]]])
+    guessCalls probeEncrypt probeChoose (input (false :: signed :: saved)) =
+      [.encrypt ((1, [true], true), [true]), .choose ((1, encPublicKey artifact), [false]),
+        .encrypt ((1, [false], signed), [true]),
+        .guess ((1, [false], [false, false]), [false])] := by
+  cases signed <;> decide +kernel
+
+-- A failed link coordinate has no primitive, choice, or guess callback after decoding.
+example : guessCalls probeEncrypt probeChoose (input (false :: true :: Scheme.rejectLinkState)) =
+    [] := by decide +kernel
 
 end Cslib.Crypto.Homomorphic.Leveled
