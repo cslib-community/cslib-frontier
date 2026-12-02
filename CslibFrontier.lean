@@ -797,6 +797,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Vals
 public import CslibFrontier.Computability.GenericRAM.Native.Nat
 public import CslibFrontier.Logics.Propositional.QBF.Arithmetization
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerKernel
+public import CslibFrontier.Crypto.Protocols.ProxySignature
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Cell
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
 public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
