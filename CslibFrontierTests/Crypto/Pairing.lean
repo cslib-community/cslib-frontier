@@ -8,13 +8,13 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiffieHellman
-import CslibFrontier.Crypto.Computational.Pairing
+public import CslibFrontier.Crypto.Computational.Pairing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+public import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Pairing group family clients
@@ -38,7 +38,7 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.Pairing` over
    `computableInPolyTime_encode_pair`.
 -/
 
-set_option linter.privateModule false
+public section
 
 namespace CslibFrontierTests.Crypto.Pairing
 
@@ -46,13 +46,13 @@ open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-- Encoded field multiplication modulo `p` on binary residues. -/
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
+@[expose] def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
   | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
 
 /-- The symmetric pairing `(α, β) ↦ α * β` on the additive groups `ZMod p` of prime order `p`,
 with generator `1` in `G₀`, `G₁` and `GT`, constructed from the plain multiplication function via
 `PairingGroupFamily.ofSmulGenerator` (and `bilinearOfSmulGenerator`). -/
-private abbrev primePairing : PairingGroupFamily :=
+abbrev primePairing : PairingGroupFamily :=
   PairingGroupFamily.ofSmulGenerator primeFields primeFields.self primeFields.self
     (fun _ u v => u * v)
     (fun _ α β => by simp [primeFields, self])
@@ -68,7 +68,8 @@ private abbrev primePairing : PairingGroupFamily :=
           (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
         (computableInPolyTime_val.comp hp.fst')).encoding_comp)
 
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
+/-- Concrete `ZMod 7` group descriptor for pairing tests. -/
+abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
 
 -- `bilinearOfSmulGenerator_apply` reduces `primePairing.pair` to field multiplication across
 -- `module` boundaries: in `ZMod 7`, `3 * 5 = 1`.
