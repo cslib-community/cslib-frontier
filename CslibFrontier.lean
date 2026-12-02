@@ -11997,6 +11997,7 @@ public import CslibFrontier.DataStructure.SplayTree.Impl
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Plane
 public import CslibFrontier.Foundations.Data.MvPolynomial.ConsecutiveLayers
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Uniform
+public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSlackBounds
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Step
 public import CslibFrontier.Foundations.Probability.Gaussian.Polar
