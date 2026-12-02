@@ -14,18 +14,18 @@ import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FinCases
 
 /-!
-# Weak Secret Sharing (`n > 3t`): Concrete Executable and Boundary Tests
+# Conditional Shamir Reconstruction (`n > 3t`): Concrete Executable and Boundary Tests
 
-Concrete verified instances and negative/tightness witnesses exercising
-`Cslib.Crypto.Protocols.SecretSharing.WSS`:
+Concrete verified instances and negative/tightness witnesses exercising the dispute-and-accusation
+reconstruction interface in `Cslib.Crypto.Protocols.SecretSharing.WSS`:
 
 * **`n = 4, t = 1` over `ZMod 7` (`3 * 1 < 4`):**
   - Executable `decide` checks of `acceptsSharing`, `honestCore`, `accuserCount`,
     `acceptedParties`, and `matchesCoeffs` for `f(X) = 2 + 3X` (`![5, 1, 4, 0]`) under a lying
     corrupt party `3` broadcasting `6` and falsely accusing honest party `0`.
-  - Concrete `wssReconstruct` validity (`some 2`) and VSS-separation witness (`v = ![5, 1, 5, 0]`,
-    `disputed = {2}`) showing `committedSecret = 2` while two admissible accusation profiles yield
-    `some 2` and `none`.
+  - Concrete `wssReconstruct` validity (`some 2`) and two-outcome witness (`v = ![5, 1, 5, 0]`,
+    `disputed = {2}`) showing `committedSecret = 2` while two admissible accusation matrices yield
+    `some 2` and `none` respectively.
   - **Non-collinear unfiltered Berlekamp–Welch refutation:** corrupt dealer sends `(1, 2, 4)` to
     honest `{0, 1, 2}`; corrupt party `3` flips `Cslib.Code.berlekampWelch` between `some 0`
     (`w₁ = ![1, 2, 4, 4]`, line `X`) and `some 3` (`w₂ = ![1, 2, 4, 2]`, line `3 + 5X`), proving no
@@ -92,8 +92,9 @@ theorem wss_zmod7_n4_t1_filters_and_coeffs :
     decide
 
 /-- Concrete `wssReconstruct` validity (`some 2` on `![5, 1, 4, 6]` under `accuseLie3`) and
-corrupt-dealer separation (`v = ![5, 1, 5, 0]`, `disputed = {2}`: `committedSecret = 2`, returning
-`some 2` when `2` is accused and `none` when `2` is not accused). -/
+two-outcome witness for an accepted corrupt-dealer vector (`v = ![5, 1, 5, 0]`, `disputed = {2}`:
+`committedSecret = 2`, returning `some 2` when `2` is accused and `none` when `2` is not
+accused). -/
 theorem wss_zmod7_n4_t1_valid_and_separation :
     wssReconstruct params4 accuseLie3 (![5, 1, 4, 6] : Fin 4 → ZMod 7) = some 2 ∧
     committedSecret params4 ({3} : Finset (Fin 4)) (![5, 1, 5, 0] : Fin 4 → ZMod 7) {2} = 2 ∧
