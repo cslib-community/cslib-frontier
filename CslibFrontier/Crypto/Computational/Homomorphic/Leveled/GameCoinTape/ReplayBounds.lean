@@ -28,14 +28,15 @@ open Turing.MultiTapeTM
 
 namespace ModLeveledGameParameters
 
-/-- One resource of the outer game, following its actual sequence of component arguments. -/
-@[expose] def replayCost
+/-- The argument of each stage of the original game, retaining the selected bit, saved
+state and the ciphertext generated from that bit and its reserved random slice. -/
+@[expose] def withReplayArgs {α : Type*}
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
-    (K : ℕ × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
-    (C : ChoiceInput → ℕ) (G : ModLeveledGuessInput → ℕ) (world : Bool)
-    (x : ModLeveledGameParameters × List Bool) : ℕ :=
+    (world : Bool) (x : ModLeveledGameParameters × List Bool)
+    (use : (ℕ × List Bool) → ChoiceInput → ((ℕ × List Bool × Bool) × List Bool) →
+      ModLeveledGuessInput → α) : α :=
   let m := x.1.primitive
   let target := evalK m.n (x.2.take m.keyCoins)
   let rem := x.2.drop m.keyCoins
@@ -45,8 +46,18 @@ namespace ModLeveledGameParameters
   let msg := if world then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
   let encArg := ((m.n, target.1, msg), rest.take m.encCoins)
   let challenge := evalE encArg.1 encArg.2
-  (encModLeveledReplay x).length + K (m.n, x.2.take m.keyCoins) + C choiceArg + E encArg +
-    G (x.1, choice.2, challenge, rest.drop m.encCoins)
+  use (m.n, x.2.take m.keyCoins) choiceArg encArg (x.1, choice.2, challenge, rest.drop m.encCoins)
+
+/-- One resource of the outer game, following its actual sequence of component arguments. -/
+@[expose] def replayCost
+    (evalK : ℕ → List Bool → List Bool × List Bool)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (K : ℕ × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
+    (C : ChoiceInput → ℕ) (G : ModLeveledGuessInput → ℕ) (world : Bool)
+    (x : ModLeveledGameParameters × List Bool) : ℕ :=
+  withReplayArgs evalK evalE evalCh world x fun k c e g =>
+    (encModLeveledReplay x).length + K k + C c + E e + G g
 
 /-- A single native raw replay implements the original modular game from the four component
 implementations alone. All five polynomial overheads precede the component implementations,

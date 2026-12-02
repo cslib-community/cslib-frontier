@@ -543,120 +543,41 @@ theorem compile_reachability_iff (p : Program) :
 
 open _root_.Turing.MultiTapeTM Compiler
 
-private theorem external_polyTime :
-    ComputableInPolyTime external encNat encNat := by
-  fun_prop [external]
-
-private theorem entry_polyTime : ComputableInPolyTime entry encNat encNat := by
-  fun_prop [entry]
-
-private theorem input_polyTime :
-    ComputableInPolyTime (fun q : ℕ × Bool => input q.1 q.2)
-      (encProd encNat encBool) encNat := by
-  fun_prop [input]
-
-private theorem output_polyTime :
-    ComputableInPolyTime (fun q : ℕ × Bool => output q.1 q.2)
-      (encProd encNat encBool) encNat := by
-  have hi := input_polyTime
-  fun_prop [output]
-
-private theorem registerDoor_polyTime :
-    ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
-      (encProd encBool encUnary) encDoor := by
-  have hr : ComputableInPolyTime (fun q : Bool × ℕ => q.2)
-      (encProd encBool encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hi := input_polyTime
-  have ho := output_polyTime
-  fun_prop [registerDoor]
-
-private theorem markerDoor_polyTime :
-    ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
-      (encProd encInstruction encUnary) encDoor := by
-  have hj : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
-      (encProd encInstruction encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have he := entry_polyTime
-  have hx := external_polyTime
-  have ho := output_polyTime
-  fun_prop [markerDoor]
-
-private theorem diode_polyTime : ComputableInPolyTime Wiring.diode encTunnel encDoor := by
-  fun_prop [Wiring.diode]
-
-private theorem registerDoors_polyTime :
-    ComputableInPolyTime registerDoors encProgram (encList encDoor) := by
-  have hi : ComputableInPolyTime Program.initial encProgram (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (by fun_prop)
-  have hz := (ComputableInPolyTime.zipIdx encBool).comp hi
-  have hm := registerDoor_polyTime
-  fun_prop [registerDoors]
-
-private theorem markerDoors_polyTime :
-    ComputableInPolyTime markerDoors encProgram (encList encDoor) := by
-  have hz : ComputableInPolyTime (fun p : Program => p.instructions.zipIdx)
-      encProgram (encList (encProd encInstruction encUnary)) := by fun_prop
-  have hm := markerDoor_polyTime
-  fun_prop [markerDoors]
-
-private theorem coreWiring_polyTime :
-    ComputableInPolyTime coreWiring encProgram (encList encTunnel) := by
-  have hn : ComputableInPolyTime (fun p : Program => p.initial.length) encProgram encUnary :=
-    (ComputableInPolyTime.length encBool).comp (ComputableInPolyTime.bitsToList.comp (by fun_prop))
-  have hrange : ComputableInPolyTime (fun p : Program => List.range p.initial.length)
-      encProgram (encList encUnary) := by fun_prop
-  have hb : ComputableInPolyTime
-      (fun r => [Tunnel.mk (output r false) (input r true),
-        Tunnel.mk (output r true) (input r false)]) encUnary (encList encTunnel) := by
-    have hr : ComputableInPolyTime (fun r : ℕ => r) encUnary encNat :=
-      ComputableInPolyTime.unary_to_binary
-    have hi := input_polyTime
-    have ho := output_polyTime
-    fun_prop
-  unfold coreWiring
-  simpa only [Function.comp_def, List.flatten_eq_flatMap, List.flatMap_map, id_eq] using
-    (ComputableInPolyTime.flatten encTunnel).comp ((ComputableInPolyTime.map hb).comp hrange)
-
-private theorem instructionWiring_polyTime :
-    ComputableInPolyTime instructionWiring encProgram (encList encTunnel) := by
-  have hz : ComputableInPolyTime (fun p : Program => p.instructions.zipIdx)
-      encProgram (encList (encProd encInstruction encUnary)) := by fun_prop
-  have hb : ComputableInPolyTime
-      (fun q : Instruction × ℕ =>
-        [Tunnel.mk (external q.1.source) (entry q.2),
-          Tunnel.mk (entry q.2) (input q.1.register q.1.guard)])
-      (encProd encInstruction encUnary) (encList encTunnel) := by
-    have hj : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
-        (encProd encInstruction encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-    have hx := external_polyTime
-    have he := entry_polyTime
-    have hi := input_polyTime
-    fun_prop
-  unfold instructionWiring
-  simpa only [Function.comp_def, List.flatten_eq_flatMap, List.flatMap_map, id_eq] using
-    (ComputableInPolyTime.flatten encTunnel).comp ((ComputableInPolyTime.map hb).comp hz)
-
-private theorem wiring_polyTime :
-    ComputableInPolyTime wiring encProgram (encList encTunnel) := by
-  have hcore := coreWiring_polyTime
-  have hinstructions := instructionWiring_polyTime
-  have hx := external_polyTime
-  have hj : ComputableInPolyTime
-      (fun a : Tunnel => Tunnel.mk (external a.source) (external a.target))
-      encTunnel encTunnel := by fun_prop
-  fun_prop [wiring]
-
 /-- The complete explicit door network of a finite register program is computable in
 polynomial time, with binary labels and the explicitly listed register contents. -/
 @[fun_prop] theorem computableInPolyTime_compile :
     ComputableInPolyTime compile encProgram encInstance := by
-  have hr := registerDoors_polyTime
-  have hm := markerDoors_polyTime
-  have hw := wiring_polyTime
-  have hd := diode_polyTime
-  have hx := external_polyTime
-  fun_prop [compile, Wiring.compile, principalDoors]
+  have hreg : ComputableInPolyTime registerDoors encProgram (encList encDoor) := by
+    have : ComputableInPolyTime Program.initial encProgram (encList encBool) :=
+      ComputableInPolyTime.bitsToList.comp (by fun_prop)
+    have : ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
+        (encProd encBool encUnary) encDoor := by
+      have : ComputableInPolyTime (fun q : Bool × ℕ => q.2) (encProd encBool encUnary) encNat :=
+        ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+      fun_prop [registerDoor, input, output]
+    fun_prop [registerDoors]
+  have hmark : ComputableInPolyTime markerDoors encProgram (encList encDoor) := by
+    have : ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
+        (encProd encInstruction encUnary) encDoor := by
+      have : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
+          (encProd encInstruction encUnary) encNat :=
+        ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+      fun_prop [markerDoor, entry, external, input, output]
+    fun_prop [markerDoors]
+  have hcore : ComputableInPolyTime coreWiring encProgram (encList encTunnel) := by
+    have : ComputableInPolyTime (fun p : Program => p.initial.length) encProgram encUnary := by
+      fun_prop
+    have := ComputableInPolyTime.unary_to_binary
+    unfold coreWiring
+    exact ComputableInPolyTime.flatMapWithInput (encA := encUnary) (by fun_prop)
+      (by fun_prop [input, output])
+  have hinstr : ComputableInPolyTime instructionWiring encProgram (encList encTunnel) := by
+    have : ComputableInPolyTime (fun p : Program × (Instruction × ℕ) => p.2.2)
+        (encProd encProgram (encProd encInstruction encUnary)) encNat :=
+      ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    unfold instructionWiring
+    exact ComputableInPolyTime.flatMapWithInput (encA := encProd encInstruction encUnary)
+      (by fun_prop) (by fun_prop [external, entry, input])
+  fun_prop [compile, Wiring.compile, Wiring.diode, principalDoors, wiring, external]
 
 end Cslib.Complexity.SelfClosingDoor.RegisterProgram

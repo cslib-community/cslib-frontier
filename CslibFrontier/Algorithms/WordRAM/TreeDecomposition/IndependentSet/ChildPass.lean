@@ -149,19 +149,13 @@ structure ChildPassArgs where
   /-- Base memory address of the scratch `best` array of length `2 ^ |LP|`. -/
   bestPtr : ℕ
 
-/-- Tuple equivalence encoding `ChildPassArgs` into Word-RAM registers. -/
-@[expose] def ChildPassArgs.equiv :
-    ChildPassArgs ≃
-      ((((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    (((((((((a.numVerts, a.adjPtr), a.wtPtr), a.bagBPtr), a.bagBLen),
-      a.tblBPtr), a.tblBLen), a.bagPPtr), a.bagPLen), a.bestPtr)
-  invFun := fun (((((((((nv, ap), wp), bbp), bbl), tbp), tbl), bpp), bpl), bp) =>
-    ⟨nv, ap, wp, bbp, bbl, tbp, tbl, bpp, bpl, bp⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful ten-word encoding of `ChildPassArgs`. -/
+word_enc_structure encChildPassArgs : ChildPassArgs where
+  numVerts : wordWords, adjPtr : wordWords, wtPtr : wordWords, bagBPtr : wordWords,
+  bagBLen : wordWords, tblBPtr : wordWords, tblBLen : wordWords, bagPPtr : wordWords,
+  bagPLen : wordWords, bestPtr : wordWords
 
-instance : WordEncoding ChildPassArgs := .ofEquiv ChildPassArgs.equiv
+instance : WordEncoding ChildPassArgs := ⟨10, encChildPassArgs⟩
 
 private def childPassStep (p : ChildPassArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1

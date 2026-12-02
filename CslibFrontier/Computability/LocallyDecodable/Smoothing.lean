@@ -31,10 +31,10 @@ from `C x` on at most `δ |P|` positions, so it still outputs each bit with prob
 and it reads no heavy position, while it reads every other position as often as the local decoder,
 whose reads do not depend on the word, does against `z`.
 
-For decoders with oblivious reads (`Code.HasObliviousReads`)—which includes every non-adaptive
-decoder (`Code.hasObliviousReads_nonadaptive`, `Code.hasObliviousReads_nonadaptivePlan`) and every
-one-query decoder (`Code.hasObliviousReads_of_isQueryBounded_one`)—smoothing incurs no loss in
-advantage (`Code.isSmoothDecoder_mask_heavyPositions`).
+For non-adaptive decoders (`Code.IsNonadaptive q`, including `Code.nonadaptive`,
+`Code.nonadaptivePlan`, and every one-query decoder over a finite alphabet), masking heavy
+positions preserves non-adaptivity and incurs no loss in advantage
+(`Code.isSmoothDecoder_mask_heavyPositions`).
 
 For an arbitrary adaptive `q`-query decoder over a finite nonempty alphabet `Γ`, guessing the
 answers to the first `q - 1` queries uniformly at random (aborting to a fair coin flip on any
@@ -50,17 +50,15 @@ the probability of reading each position.
 
 * `Cslib.Code.mask`: answer the queries to some positions from a fixed word.
 * `Cslib.Code.heavyPositions`: the positions read more often than a threshold.
-* `Cslib.Code.NonadaptivePlan`, `Cslib.Code.nonadaptivePlan`: non-adaptive query plans with at most
-  `q` optional queries and their execution as a `ProbOracleComp`.
 * `Cslib.Code.nonadaptivizePlan`, `Cslib.Code.nonadaptivize`: adaptive-to-non-adaptive reduction
   scaling output bias by `|Γ| ^ -(q - 1)`.
 
 ## Main results
 
-* `Cslib.Code.isSmoothDecoder_mask_heavyPositions`: **local decoders with oblivious reads become
-  smooth** after masking their heavy positions [KatzTrevisan2000].
-* `Cslib.Code.IsLocalDecoder.isSmoothCode`: a locally decodable code with an oblivious-read
-  decoder is smooth.
+* `Cslib.Code.isSmoothDecoder_mask_heavyPositions`: **non-adaptive local decoders become smooth**
+  after masking their heavy positions [KatzTrevisan2000].
+* `Cslib.Code.IsLocalDecoder.isSmoothCode`: a locally decodable code with a non-adaptive decoder is
+  smooth with no advantage loss.
 * `Cslib.Code.IsLocalDecoder.isSmoothCode_of_one`: every one-query locally decodable code is
   smooth.
 * `Cslib.Code.toReal_decodeLaw_nonadaptivize`: exact output-law attenuation of `nonadaptivize`.
@@ -161,6 +159,51 @@ theorem decodeLaw_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y : P �
     decodeLaw (mask H z program) y = decodeLaw program (splice H z y) := by
   rw [decodeLaw_eq, decodeLaw_eq, mask, evalWith_interpret, evalWith_maskHandler]
 
+/-- Running `mask H z program` against `y` runs `program` against `splice H z y` and filters the
+query trace to positions outside `H`. -/
+theorem decodeTraceLaw_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) :
+    decodeTraceLaw (mask H z program) y =
+      (decodeTraceLaw program (splice H z y)).map fun p => (p.1.filter (· ∉ H), p.2) := by
+  induction program using OracleComp.induction with
+  | pure a =>
+    rw [mask, interpret_pure, decodeTraceLaw_pure, decodeTraceLaw_pure, PMF.pure_map,
+      List.filter_nil]
+  | query_bind q' cont ih =>
+    rw [PFunctor.FreeM.bind_eq_bind]
+    cases q' with
+    | inl n =>
+      rw [mask, interpret_bind, OracleComp.interpret_query, decodeTraceLaw_bind,
+        decodeTraceLaw_bind]
+      change ((decodeTraceLaw (OracleComp.query (.inl n)) y).bind fun p =>
+          (decodeTraceLaw (mask H z (cont p.2)) y).map fun q => (p.1 ++ q.1, q.2)) = _
+      rw [decodeTraceLaw_query_inl, decodeTraceLaw_query_inl, PMF.bind_map, PMF.bind_map,
+        PMF.map_bind]
+      refine congrArg _ (funext fun c => ?_)
+      simp only [Function.comp_apply, List.nil_append, Prod.mk.eta, ih c]
+      rw [PMF.map_comp, PMF.map_comp]
+      rfl
+    | inr j =>
+      have hrhs : decodeTraceLaw (OracleComp.query (.inr j) >>= cont) (splice H z y) =
+          (decodeTraceLaw (cont (splice H z y j)) (splice H z y)).map fun p => (j :: p.1, p.2) := by
+        change decodeTraceLaw (ProbOracleComp.query j >>= cont) (splice H z y) = _
+        rw [decodeTraceLaw_bind, decodeTraceLaw_query, PMF.pure_bind]
+        rfl
+      rw [hrhs, PMF.map_comp, mask, interpret_bind, OracleComp.interpret_query]
+      change decodeTraceLaw (maskAnswer H z j >>= fun a => mask H z (cont a)) y = _
+      rw [maskAnswer]
+      by_cases hj : j ∈ H
+      · have hs : splice H z y j = z j := by simp [splice, hj]
+        simp only [hj, ↓reduceIte, pure_bind, hs, ih (z j)]
+        refine congrArg (PMF.map · (decodeTraceLaw (cont (z j)) (splice H z y)))
+          (funext fun p => ?_)
+        simp [hj]
+      · have hs : splice H z y j = y j := by simp [splice, hj]
+        simp only [hj, ↓reduceIte, decodeTraceLaw_bind, decodeTraceLaw_query, PMF.pure_bind,
+          List.singleton_append, hs, ih (y j), PMF.map_comp]
+        refine congrArg (PMF.map · (decodeTraceLaw (cont (y j)) (splice H z y)))
+          (funext fun p => ?_)
+        simp [hj]
+
 /-- The masked program reads no position of `H`, and reads every other position as often as the
 program run against the spliced word. -/
 theorem expectedReads_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y : P → Γ) (j : P) :
@@ -219,30 +262,117 @@ theorem card_heavyPositions_le {program : ProbOracleComp (fun _ : P => Γ) α} {
 
 end Heavy
 
-/-! ### Smoothing -/
+/-! ### Masking non-adaptive plans and smoothing -/
+
+namespace NonadaptivePlan
+
+/-- Mask the positions in `H` using the fixed word `z`: queries to `H` are skipped and answered
+directly from `z`. -/
+def mask {q : ℕ} (H : Finset P) (z : P → Γ) (plan : NonadaptivePlan P Γ q) :
+    NonadaptivePlan P Γ q where
+  queries k := match plan.queries k with
+    | none => none
+    | some j => if j ∈ H then none else some j
+  decide vals := plan.decide fun k => match plan.queries k with
+    | none => none
+    | some j => if j ∈ H then some (z j) else vals k
+
+theorem eval_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    (plan : NonadaptivePlan P Γ q) (y : P → Γ) :
+    (plan.mask H z).eval y = plan.eval (splice H z y) := by
+  simp only [eval, mask]
+  refine congrArg plan.decide (funext fun k => ?_)
+  cases hk : plan.queries k with
+  | none => rfl
+  | some j =>
+    by_cases hj : j ∈ H <;> simp [splice, hj]
+
+theorem querySet_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    (plan : NonadaptivePlan P Γ q) :
+    (plan.mask H z).querySet = plan.querySet \ H := by
+  ext j
+  simp only [mem_querySet_iff, Finset.mem_sdiff, mask]
+  refine ⟨fun ⟨k, hk⟩ => ?_, fun ⟨⟨k, hqk⟩, hj⟩ => ⟨k, by simp [hqk, hj]⟩⟩
+  cases hqk : plan.queries k with
+  | none => simp [hqk] at hk
+  | some j' =>
+    simp only [hqk] at hk
+    split_ifs at hk with hj'
+    exact ⟨⟨k, Option.some.inj hk ▸ hqk⟩, Option.some.inj hk ▸ hj'⟩
+
+end NonadaptivePlan
+
+theorem decodeLaw_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
+    decodeLaw (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y =
+      decodeLaw (nonadaptivePlan planLaw) (splice H z y) := by
+  rw [decodeLaw_nonadaptivePlan, decodeLaw_nonadaptivePlan, ProbComp.eval_map, PMF.map_comp]
+  congr 1 with plan
+  exact NonadaptivePlan.eval_mask H z plan y
+
+theorem expectedReads_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) (j : P) :
+    expectedReads (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y j =
+      if j ∈ H then 0 else expectedReads (nonadaptivePlan planLaw) y j := by
+  rw [expectedReads_nonadaptivePlan, expectedReads_nonadaptivePlan, ProbComp.eval_map,
+    Probability.PMF.tsum_map_mul]
+  have hqmask (plan : NonadaptivePlan P Γ q) (k : Fin q) :
+      ((plan.mask H z).queries k = some j) ↔ (j ∉ H ∧ plan.queries k = some j) := by
+    simp only [NonadaptivePlan.mask]
+    cases plan.queries k with
+    | none => simp
+    | some j' => by_cases hj' : j' ∈ H <;> by_cases hjj : j' = j <;> simp_all
+  simp_rw [hqmask]
+  by_cases hj : j ∈ H <;> simp [hj]
+
+private theorem filterMap_ofFn_maskQueries (H : Finset P) {q : ℕ} (Q : Fin q → Option P) :
+    (List.ofFn fun k => match Q k with
+      | none => none
+      | some j => if j ∈ H then none else some j).filterMap id =
+      ((List.ofFn Q).filterMap id).filter (· ∉ H) := by
+  let g : Option P → Option P := fun o =>
+    match o with | none => none | some j => if j ∈ H then none else some j
+  rw [show (fun k => match Q k with
+        | none => none | some j => if j ∈ H then none else some j) = g ∘ Q from rfl,
+      ← List.map_ofFn, List.filterMap_map, List.filter_filterMap]
+  congr 1
+  funext o
+  cases o with
+  | none => rfl
+  | some j => by_cases hj : j ∈ H <;> simp [g, hj, Option.filter]
+
+private theorem decodeTraceLaw_nonadaptivePlan_mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
+    decodeTraceLaw (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y =
+      (decodeTraceLaw (nonadaptivePlan planLaw) (splice H z y)).map
+        fun p => (p.1.filter (· ∉ H), p.2) := by
+  rw [decodeTraceLaw_nonadaptivePlan, decodeTraceLaw_nonadaptivePlan, ProbComp.eval_map,
+    PMF.map_comp, PMF.map_comp]
+  refine congrArg (PMF.map · (ProbComp.eval planLaw)) (funext fun plan => ?_)
+  exact (Prod.mk.injEq _ _ _ _).mpr ⟨filterMap_ofFn_maskQueries H plan.queries,
+    NonadaptivePlan.eval_mask H z plan y⟩
+
+theorem IsNonadaptive.mask {q : ℕ} (H : Finset P) (z : P → Γ)
+    {program : ProbOracleComp (fun _ : P => Γ) Bool} (h : IsNonadaptive q program) :
+    IsNonadaptive q (Code.mask H z program) := by
+  obtain ⟨hq, planLaw, hlaw⟩ := h
+  refine ⟨isQueryBounded_mask H z hq, NonadaptivePlan.mask H z <$> planLaw, fun y => ?_⟩
+  rw [decodeTraceLaw_mask, hlaw (splice H z y), decodeTraceLaw_nonadaptivePlan_mask]
 
 section Smoothing
 
 variable [Fintype P] [DecidableEq Γ]
 
 /-- **Katz–Trevisan smoothing** [KatzTrevisan2000, Theorem 1], as restated in [Kerenidis and
-de Wolf, Theorem 9][KerenidisDeWolf2004] (arXiv:quant-ph/0208062v2): a `(q, δ, ε)` local decoder
-whose reads do not depend on the received word becomes a `(q, q / δ, ε)` smooth decoder when the
-queries to its heavy positions are answered from a fixed word `z` instead.
-
-Source mapping. The source states that every `(q, δ, ε)` locally decodable code is a
-`(q, q / δ, ε)` smooth code, for non-adaptive decoders (Definitions 1 and 3 there), with smoothness
-bounding the probability of querying each position. Here the hypothesis is that the reads are
-oblivious (`HasObliviousReads`), which holds for every non-adaptive decoder
-(`hasObliviousReads_nonadaptive`) and for every one-query decoder, adaptive or not
-(`hasObliviousReads_of_isQueryBounded_one`); general adaptive decoders are not covered. The
-conclusion bounds expected reads, which is at least as strong as the source's read-probability
-bound. -/
+de Wolf, Theorem 9][KerenidisDeWolf2004] (arXiv:quant-ph/0208062v2): a non-adaptive `(q, δ, ε)`
+local decoder (`IsNonadaptive q`) becomes a non-adaptive `(q, q / δ, ε)` smooth decoder when the
+queries to its heavy positions are answered from a fixed word `z` instead. -/
 theorem isSmoothDecoder_mask_heavyPositions {C : (ι → Bool) → P → Γ} {q : ℕ} {δ ε : ℝ}
-    {A : LocalDecoder ι P Γ} (hA : IsLocalDecoder C q δ ε A) (hobl : ∀ i, HasObliviousReads (A i))
+    {A : LocalDecoder ι P Γ} (hA : IsLocalDecoder C q δ ε A) (hna : ∀ i, IsNonadaptive q (A i))
     (hδ : 0 < δ) (z : P → Γ) :
     IsSmoothDecoder C q (q / δ) ε fun i => mask (heavyPositions (A i) z (q / δ)) z (A i) where
   isQueryBounded i := isQueryBounded_mask _ _ (hA.isQueryBounded i)
+  isNonadaptive i := (hna i).mask _ _
   correct x i := by
     rw [decodeLaw_mask]
     exact hA.correct x _ i ((Nat.cast_le.mpr (hammingDist_splice_le _ z (C x))).trans
@@ -251,14 +381,14 @@ theorem isSmoothDecoder_mask_heavyPositions {C : (ι → Bool) → P → Γ} {q 
     rw [expectedReads_mask]
     split_ifs with hj
     · simp only [ENNReal.toReal_zero]; positivity
-    · rw [(hobl i).expectedReads_eq _ z]
+    · rw [((hna i).hasObliviousReads).expectedReads_eq _ z]
       simpa [heavyPositions] using hj
 
-/-- A locally decodable code with an oblivious-read decoder is smooth. -/
+/-- A locally decodable code with a non-adaptive decoder is smooth with no loss in advantage. -/
 theorem IsLocalDecoder.isSmoothCode {C : (ι → Bool) → P → Γ} {q : ℕ} {δ ε : ℝ}
-    {A : LocalDecoder ι P Γ} (hA : IsLocalDecoder C q δ ε A) (hobl : ∀ i, HasObliviousReads (A i))
+    {A : LocalDecoder ι P Γ} (hA : IsLocalDecoder C q δ ε A) (hna : ∀ i, IsNonadaptive q (A i))
     (hδ : 0 < δ) : IsSmoothCode C q (q / δ) ε :=
-  (isSmoothDecoder_mask_heavyPositions hA hobl hδ (C fun _ => false)).isSmoothCode
+  (isSmoothDecoder_mask_heavyPositions hA hna hδ (C fun _ => false)).isSmoothCode
 
 end Smoothing
 
@@ -317,275 +447,7 @@ theorem hasObliviousReads_of_isQueryBounded_one {program : ProbOracleComp (fun _
 
 end OneQuery
 
-section Smoothing
-
-variable [Fintype P] [DecidableEq Γ]
-
-/-- **One-query locally decodable codes are smooth**, the case `q = 1` of
-[KatzTrevisan2000, Theorem 1] (see `isSmoothDecoder_mask_heavyPositions`): a `(1, δ, ε)` local
-decoder, adaptive or not, yields a `(1, 1 / δ, ε)` smooth decoder. -/
-theorem IsLocalDecoder.isSmoothCode_of_one {C : (ι → Bool) → P → Γ} {δ ε : ℝ}
-    {A : LocalDecoder ι P Γ} (hA : IsLocalDecoder C 1 δ ε A) (hδ : 0 < δ) :
-    IsSmoothCode C 1 (1 / δ) ε := by
-  simpa using hA.isSmoothCode (fun i => hasObliviousReads_of_isQueryBounded_one
-    (hA.isQueryBounded i)) hδ
-
-end Smoothing
-
 end Oblivious
-
-/-! ### Non-adaptive query plans -/
-
-/-- A deterministic non-adaptive query plan making at most `q` queries: slot `k` queries `j` when
-`queries k = some j` and is skipped when `queries k = none`, and `decide` computes the output bit
-from the symbols read. -/
-structure NonadaptivePlan (P Γ : Type) (q : ℕ) where
-  /-- Position queried in each of the `q` slots, or `none` to skip the slot. -/
-  queries : Fin q → Option P
-  /-- Deterministic decision rule applied to the symbols read. -/
-  decide : (Fin q → Option Γ) → Bool
-
-namespace NonadaptivePlan
-
-variable {q : ℕ}
-
-instance [Finite P] [Finite Γ] : Finite (NonadaptivePlan P Γ q) := by
-  refine Finite.of_injective (fun plan => (plan.queries, plan.decide)) fun a b h => ?_
-  cases a
-  cases b
-  simp only [Prod.mk.injEq] at h
-  rw [h.1, h.2]
-
-/-- Evaluate a non-adaptive query plan against a received word `y`. -/
-def eval (plan : NonadaptivePlan P Γ q) (y : P → Γ) : Bool :=
-  plan.decide fun k => (plan.queries k).map y
-
-/-- The set of positions queried by a non-adaptive query plan. -/
-def querySet [DecidableEq P] (plan : NonadaptivePlan P Γ q) : Finset P :=
-  Finset.univ.biUnion fun k => (plan.queries k).toFinset
-
-theorem mem_querySet_iff [DecidableEq P] (plan : NonadaptivePlan P Γ q) (j : P) :
-    j ∈ plan.querySet ↔ ∃ k, plan.queries k = some j := by
-  simp [querySet]
-
-theorem card_querySet_le [DecidableEq P] (plan : NonadaptivePlan P Γ q) :
-    plan.querySet.card ≤ q := by
-  calc
-    plan.querySet.card ≤ ∑ k : Fin q, (plan.queries k).toFinset.card := Finset.card_biUnion_le
-    _ ≤ ∑ _k : Fin q, 1 := Finset.sum_le_sum fun k _ => by cases plan.queries k <;> simp
-    _ = q := by simp
-
-/-- The output of a non-adaptive plan depends only on the received word on its query set. -/
-theorem eval_eq_of_eqOn [DecidableEq P] (plan : NonadaptivePlan P Γ q) {y y' : P → Γ}
-    (h : ∀ j ∈ plan.querySet, y j = y' j) : plan.eval y = plan.eval y' := by
-  simp only [eval]
-  refine congrArg plan.decide (funext fun k => ?_)
-  cases hk : plan.queries k with
-  | none => rfl
-  | some j => exact congrArg some (h j ((mem_querySet_iff plan j).mpr ⟨k, hk⟩))
-
-/-- Evaluate a non-adaptive plan given only the symbols on its query set. -/
-def restrictEval [DecidableEq P] (plan : NonadaptivePlan P Γ q) (w : plan.querySet → Γ) : Bool :=
-  plan.decide fun k =>
-    match hk : plan.queries k with
-    | none => none
-    | some j => some (w ⟨j, (mem_querySet_iff plan j).mpr ⟨k, hk⟩⟩)
-
-theorem restrictEval_restrict [DecidableEq P] (plan : NonadaptivePlan P Γ q) (y : P → Γ) :
-    plan.restrictEval (plan.querySet.restrict y) = plan.eval y := by
-  refine congrArg plan.decide (funext fun k => ?_)
-  split <;> simp_all [Finset.restrict]
-
-/-- Mask the positions in `H` using the fixed word `z`: queries to `H` are skipped and answered
-directly from `z`. -/
-def mask [DecidableEq P] (H : Finset P) (z : P → Γ) (plan : NonadaptivePlan P Γ q) :
-    NonadaptivePlan P Γ q where
-  queries k := match plan.queries k with
-    | none => none
-    | some j => if j ∈ H then none else some j
-  decide vals := plan.decide fun k => match plan.queries k with
-    | none => none
-    | some j => if j ∈ H then some (z j) else vals k
-
-theorem eval_mask [DecidableEq P] (H : Finset P) (z : P → Γ) (plan : NonadaptivePlan P Γ q)
-    (y : P → Γ) : (plan.mask H z).eval y = plan.eval (splice H z y) := by
-  simp only [eval, mask]
-  refine congrArg plan.decide (funext fun k => ?_)
-  cases hk : plan.queries k with
-  | none => rfl
-  | some j =>
-    by_cases hj : j ∈ H <;> simp [splice, hj]
-
-theorem querySet_mask [DecidableEq P] (H : Finset P) (z : P → Γ) (plan : NonadaptivePlan P Γ q) :
-    (plan.mask H z).querySet = plan.querySet \ H := by
-  ext j
-  simp only [mem_querySet_iff, Finset.mem_sdiff, mask]
-  refine ⟨fun ⟨k, hk⟩ => ?_, fun ⟨⟨k, hqk⟩, hj⟩ => ⟨k, by simp [hqk, hj]⟩⟩
-  cases hqk : plan.queries k with
-  | none => simp [hqk] at hk
-  | some j' =>
-    simp only [hqk] at hk
-    split_ifs at hk with hj'
-    exact ⟨⟨k, Option.some.inj hk ▸ hqk⟩, Option.some.inj hk ▸ hj'⟩
-
-/-- Convert a fixed-tuple non-adaptive decision `(Q, output)` into a `NonadaptivePlan`. -/
-noncomputable def ofTuple [Nonempty Γ] (Q : Fin q → P) (output : (Fin q → Γ) → Bool) :
-    NonadaptivePlan P Γ q where
-  queries k := some (Q k)
-  decide vals := output fun k => (vals k).getD (Classical.arbitrary Γ)
-
-theorem eval_ofTuple [Nonempty Γ] (Q : Fin q → P) (output : (Fin q → Γ) → Bool) (y : P → Γ) :
-    (ofTuple Q output).eval y = output (y ∘ Q) := by
-  rfl
-
-end NonadaptivePlan
-
-section NonadaptivePlanProg
-
-variable {q : ℕ}
-
-/-- Query a single optional position: `none` makes no query. -/
-private def readOption (o : Option P) : ProbOracleComp (fun _ : P => Γ) (Option Γ) :=
-  match o with
-  | none => pure none
-  | some j => some <$> ProbOracleComp.query j
-
-/-- Query `q` optional positions in order, returning the optional symbols read. -/
-private def readAllOption :
-    {q : ℕ} → (Fin q → Option P) → ProbOracleComp (fun _ : P => Γ) (Fin q → Option Γ)
-  | 0, _ => pure Fin.elim0
-  | _ + 1, Q => do
-    let a ← readOption (Q 0)
-    let rest ← readAllOption (Fin.tail Q)
-    pure (Fin.cons a rest)
-
-/-- Run a distribution over non-adaptive query plans as a local-decoder program. -/
-def nonadaptivePlan (planLaw : ProbComp (NonadaptivePlan P Γ q)) :
-    ProbOracleComp (fun _ : P => Γ) Bool := do
-  let plan ← sample planLaw
-  let answers ← readAllOption plan.queries
-  pure (plan.decide answers)
-
-private theorem isQueryBounded_readOption (o : Option P) :
-    (readOption (Γ := Γ) o).IsQueryBounded 1 := by
-  cases o with
-  | none => exact (IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-  | some j =>
-    change IsCostBounded _ (ProbOracleComp.query j >>= fun a => pure (some a)) 1
-    exact ((IsQueryBounded.query j).bind fun _ => .pure _ 0).mono (by omega)
-
-private theorem isQueryBounded_readAllOption (Q : Fin q → Option P) :
-    (readAllOption (Γ := Γ) Q).IsQueryBounded q := by
-  induction q with
-  | zero => exact .pure _ 0
-  | succ q ih =>
-    simp only [readAllOption]
-    exact ((isQueryBounded_readOption (Q 0)).bind fun _ =>
-      (ih (Fin.tail Q)).bind fun _ => .pure _ 0).mono (by omega)
-
-theorem isQueryBounded_nonadaptivePlan (planLaw : ProbComp (NonadaptivePlan P Γ q)) :
-    (nonadaptivePlan planLaw).IsQueryBounded q :=
-  ((IsQueryBounded.sample (spec := fun _ : P => Γ) planLaw).bind fun plan =>
-    (isQueryBounded_readAllOption (Γ := Γ) plan.queries).bind fun answers =>
-      .pure (plan.decide answers) 0).mono (by omega)
-
-private theorem decodeLaw_readOption (o : Option P) (y : P → Γ) :
-    decodeLaw (readOption o) y = PMF.pure (o.map y) := by
-  cases o <;> simp [readOption]
-
-private theorem decodeLaw_readAllOption (Q : Fin q → Option P) (y : P → Γ) :
-    decodeLaw (readAllOption Q) y = PMF.pure (fun k => (Q k).map y) := by
-  induction q with
-  | zero => exact (decodeLaw_pure y _).trans (congrArg PMF.pure (funext fun k => k.elim0))
-  | succ q ih =>
-    simp only [readAllOption, decodeLaw_bind, decodeLaw_readOption, PMF.pure_bind, ih,
-      decodeLaw_pure]
-    exact congrArg PMF.pure (Fin.cons_self_tail fun k => (Q k).map y)
-
-theorem decodeLaw_nonadaptivePlan (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
-    decodeLaw (nonadaptivePlan planLaw) y =
-      (ProbComp.eval planLaw).map fun plan => plan.eval y := by
-  simp only [nonadaptivePlan, decodeLaw_bind, decodeLaw_sample, decodeLaw_readAllOption,
-    PMF.pure_bind, decodeLaw_pure]
-  rfl
-
-private theorem expectedReads_readOption [DecidableEq P] (o : Option P) (y : P → Γ) (j : P) :
-    expectedReads (readOption (Γ := Γ) o) y j = if o = some j then 1 else 0 := by
-  cases o with
-  | none => simp [readOption]
-  | some j' =>
-    rw [readOption, expectedReads_eq, expectedCost_map, ← expectedReads_eq, expectedReads_query]
-    simp
-
-private theorem expectedReads_readAllOption [DecidableEq P] (Q : Fin q → Option P) (y : P → Γ)
-    (j : P) :
-    expectedReads (readAllOption (Γ := Γ) Q) y j = ∑ k, if Q k = some j then 1 else 0 := by
-  induction q with
-  | zero => simp [readAllOption]
-  | succ q ih =>
-    simp only [readAllOption, expectedReads_bind, expectedReads_readOption, expectedReads_pure,
-      add_zero, mul_zero, tsum_zero, ih, decodeLaw_readOption, decodeLaw_readAllOption]
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, Fin.sum_univ_succ]
-    rfl
-
-theorem expectedReads_nonadaptivePlan [DecidableEq P] (planLaw : ProbComp (NonadaptivePlan P Γ q))
-    (y : P → Γ) (j : P) :
-    expectedReads (nonadaptivePlan planLaw) y j =
-      ∑' plan, ProbComp.eval planLaw plan * ∑ k, if plan.queries k = some j then 1 else 0 := by
-  simp only [nonadaptivePlan, expectedReads_bind, expectedReads_sample, zero_add, decodeLaw_sample,
-    expectedReads_readAllOption, expectedReads_pure, mul_zero, tsum_zero, add_zero]
-
-theorem hasObliviousReads_nonadaptivePlan [DecidableEq P]
-    (planLaw : ProbComp (NonadaptivePlan P Γ q)) :
-    HasObliviousReads (nonadaptivePlan planLaw) :=
-  hasObliviousReads_iff.mpr fun _ _ _ => by
-    rw [expectedReads_nonadaptivePlan, expectedReads_nonadaptivePlan]
-
-theorem decodeLaw_nonadaptivePlan_mask [DecidableEq P] (H : Finset P) (z : P → Γ)
-    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) :
-    decodeLaw (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y =
-      decodeLaw (nonadaptivePlan planLaw) (splice H z y) := by
-  simp [decodeLaw_nonadaptivePlan, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
-    NonadaptivePlan.eval_mask]
-
-theorem expectedReads_nonadaptivePlan_mask [DecidableEq P] (H : Finset P) (z : P → Γ)
-    (planLaw : ProbComp (NonadaptivePlan P Γ q)) (y : P → Γ) (j : P) :
-    expectedReads (nonadaptivePlan (NonadaptivePlan.mask H z <$> planLaw)) y j =
-      if j ∈ H then 0 else expectedReads (nonadaptivePlan planLaw) y j := by
-  rw [expectedReads_nonadaptivePlan, expectedReads_nonadaptivePlan, ProbComp.eval_map,
-    Probability.PMF.tsum_map_mul]
-  have hqmask (plan : NonadaptivePlan P Γ q) (k : Fin q) :
-      ((plan.mask H z).queries k = some j) ↔ (j ∉ H ∧ plan.queries k = some j) := by
-    simp only [NonadaptivePlan.mask]
-    cases plan.queries k with
-    | none => simp
-    | some j' => by_cases hj' : j' ∈ H <;> by_cases hjj : j' = j <;> simp_all
-  simp_rw [hqmask]
-  by_cases hj : j ∈ H <;> simp [hj]
-
-/-- Convert a `Code.nonadaptive` decoder into an equivalent `NonadaptivePlan` sampler. -/
-noncomputable def nonadaptivePlanOf {R : Type} [Nonempty Γ] (coins : ProbComp R)
-    (Q : R → Fin q → P) (output : R → (Fin q → Γ) → Bool) : ProbComp (NonadaptivePlan P Γ q) :=
-  (fun r => NonadaptivePlan.ofTuple (Q r) (output r)) <$> coins
-
-theorem decodeLaw_nonadaptivePlanOf {R : Type} [Nonempty Γ] (coins : ProbComp R)
-    (Q : R → Fin q → P) (output : R → (Fin q → Γ) → Bool) (y : P → Γ) :
-    decodeLaw (nonadaptivePlan (nonadaptivePlanOf coins Q output)) y =
-      decodeLaw (nonadaptive coins Q output) y := by
-  rw [decodeLaw_nonadaptivePlan, decodeLaw_nonadaptive, nonadaptivePlanOf, ProbComp.eval_map,
-    PMF.map_comp]
-  rfl
-
-theorem expectedReads_nonadaptivePlanOf [DecidableEq P] {R : Type} [Nonempty Γ] (coins : ProbComp R)
-    (Q : R → Fin q → P) (output : R → (Fin q → Γ) → Bool) (y : P → Γ) (j : P) :
-    expectedReads (nonadaptivePlan (nonadaptivePlanOf coins Q output)) y j =
-      expectedReads (nonadaptive coins Q output) y j := by
-  rw [expectedReads_nonadaptivePlan, expectedReads_nonadaptive, nonadaptivePlanOf,
-    ProbComp.eval_map, Probability.PMF.tsum_map_mul]
-  refine tsum_congr fun r => congrArg _ (Finset.sum_congr rfl fun k _ => ?_)
-  simp [NonadaptivePlan.ofTuple]
-
-end NonadaptivePlanProg
 
 /-! ### Adaptive-to-non-adaptive reduction and general smoothing -/
 
@@ -832,6 +694,7 @@ theorem isSmoothDecoder_mask_nonadaptivePlan [Fintype P] [DecidableEq P] [Decida
       nonadaptivePlan (NonadaptivePlan.mask
         (heavyPositions (nonadaptivePlan (planLaw i)) z (q / δ)) z <$> planLaw i) where
   isQueryBounded i := isQueryBounded_nonadaptivePlan _
+  isNonadaptive i := isNonadaptive_nonadaptivePlan _
   correct x i := by
     rw [decodeLaw_nonadaptivePlan_mask]
     exact hA.correct x _ i ((Nat.cast_le.mpr (hammingDist_splice_le _ z (C x))).trans
@@ -865,6 +728,50 @@ theorem IsLocallyDecodable.isSmoothCode [Fintype P] [DecidableEq P] [Fintype Γ]
     IsSmoothCode C q (q / δ) (ε / (Fintype.card Γ : ℝ) ^ (q - 1)) := by
   obtain ⟨A, hA⟩ := isLocallyDecodable_iff.mp hC
   exact (hA.isSmoothDecoder_adaptive hδ (C fun _ => false)).isSmoothCode
+
+private theorem isQueryBounded_zero_of_isEmpty [IsEmpty P] {α : Type} :
+    ∀ prog : ProbOracleComp (fun _ : P => Γ) α, prog.IsQueryBounded 0
+  | .pure a => .pure a 0
+  | .liftBind (.inl k) cont =>
+    ((IsQueryBounded.sample (ProbComp.unifFin k)).bind fun c =>
+      isQueryBounded_zero_of_isEmpty (cont c)).mono (Nat.zero_add 0).le
+  | .liftBind (.inr j) _ => isEmptyElim j
+
+private theorem decodeTraceLaw_stripQueries {α : Type} (prog : ProbOracleComp (fun _ : P => Γ) α)
+    (hq : prog.IsQueryBounded 0) (y : P → Γ) :
+    decodeTraceLaw prog y = (ProbComp.eval (stripQueries prog hq)).map ([], ·) := by
+  induction prog with
+  | pure a => simp [stripQueries, decodeTraceLaw_pure]
+  | liftBind q' cont ih =>
+    cases q' with
+    | inl k =>
+      change (ProbComp.unifOracle k).bind (fun c => decodeTraceLaw (cont c) y) =
+        (ProbComp.eval (ProbComp.unifFin k >>= fun c => stripQueries (cont c) _)).map ([], ·)
+      rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind]
+      exact congrArg _ (funext fun c => ih c _)
+    | inr j => exact absurd (IsCostBounded.liftBind_iff.mp hq).1 (by simp)
+
+/-- **One-query locally decodable codes are smooth**, the case `q = 1` of
+[KatzTrevisan2000, Theorem 1]: a `(1, δ, ε)` local decoder, adaptive or not, over a finite
+alphabet `Γ` yields a non-adaptive `(1, 1 / δ, ε)` smooth code. -/
+theorem IsLocalDecoder.isSmoothCode_of_one [Fintype P] [DecidableEq P] [Finite Γ] [DecidableEq Γ]
+    {C : (ι → Bool) → P → Γ} {δ ε : ℝ} {A : LocalDecoder ι P Γ}
+    (hA : IsLocalDecoder C 1 δ ε A) (hδ : 0 < δ) :
+    IsSmoothCode C 1 (1 / δ) ε := by
+  by_cases hP : Nonempty P
+  · let := Fintype.ofFinite Γ
+    have : Nonempty Γ := ⟨C (fun _ => false) hP.some⟩
+    simpa only [Nat.cast_one, Nat.sub_self, pow_zero, div_one] using
+      (hA.isSmoothDecoder_adaptive hδ (C fun _ => false)).isSmoothCode
+  · have : IsEmpty P := not_nonempty_iff.mp hP
+    have hna : ∀ i, IsNonadaptive 1 (A i) := fun i => by
+      have h0 := isQueryBounded_zero_of_isEmpty (A i)
+      refine ⟨hA.isQueryBounded i, (fun b => ⟨fun _ => none, fun _ => b⟩) <$> stripQueries (A i) h0,
+        fun y => ?_⟩
+      rw [decodeTraceLaw_stripQueries _ h0 y, decodeTraceLaw_nonadaptivePlan, ProbComp.eval_map,
+        PMF.map_comp]
+      rfl
+    simpa only [Nat.cast_one] using hA.isSmoothCode hna hδ
 
 end Adaptive
 

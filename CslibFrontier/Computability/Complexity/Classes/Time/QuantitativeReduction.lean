@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 
 /-!
 # Quantitative deterministic time transfer
@@ -45,7 +45,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Turing.MultiTapeTM Filter Asymptotics
+open Turing.MultiTapeTM
 
 variable {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
 
@@ -67,45 +67,18 @@ successor offset makes this a bound on every input length, including zero. -/
 private theorem logPower_budget (r : Nat) (ε : ℝ) (hε : 0 < ε) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ n : Nat,
       (Real.log ((n : ℝ) + 2)) ^ r ≤ C * ((n : ℝ) + 1) ^ ε := by
-  have hlo : (fun x : ℝ => Real.log x ^ r) =O[atTop] fun x => x ^ ε := by
-    simpa only [Real.rpow_natCast] using
-      (isLittleO_log_rpow_rpow_atTop (s := ε) (r : ℝ) hε).isBigO
-  have castTop : Tendsto (fun n : Nat => (n : ℝ) + 2) atTop atTop := by
-    refine tendsto_atTop.2 fun x => ?_
-    obtain ⟨N, hN⟩ := exists_nat_ge x
-    exact eventually_atTop.2 ⟨N, fun n hn => by
-      have cast : (N : ℝ) ≤ n := by exact_mod_cast hn
-      linarith⟩
-  obtain ⟨D, hD, hEventually⟩ := (hlo.comp_tendsto castTop).exists_pos
-  obtain ⟨N, hN⟩ := eventually_atTop.mp hEventually.bound
-  let initial := ((Finset.range N).sum fun n =>
-    (Real.log ((n : ℝ) + 2)) ^ r)
-  have nonneg (n : Nat) : 0 ≤ (Real.log ((n : ℝ) + 2)) ^ r := by
-    exact pow_nonneg (Real.log_nonneg (by have := Nat.cast_nonneg (α := ℝ) n; linarith)) _
-  have hInit : 0 ≤ initial := Finset.sum_nonneg fun n _ => nonneg n
-  refine ⟨D * (2 : ℝ) ^ ε + initial,
-    add_nonneg (mul_nonneg hD.le (by positivity)) hInit, fun n => ?_⟩
-  have hx : 1 ≤ (n : ℝ) + 1 := by have := Nat.cast_nonneg (α := ℝ) n; linarith
-  have hp : 1 ≤ ((n : ℝ) + 1) ^ ε := Real.one_le_rpow hx hε.le
-  by_cases h : N ≤ n
-  · have bound := hN n h
-    dsimp only [Function.comp_apply] at bound
-    rw [Real.norm_of_nonneg (nonneg n), Real.norm_of_nonneg (by positivity)] at bound
-    have scale : ((n : ℝ) + 2) ^ ε ≤ (2 : ℝ) ^ ε * ((n : ℝ) + 1) ^ ε := by
-      rw [← Real.mul_rpow (by norm_num : (0 : ℝ) ≤ 2) (by positivity)]
-      exact Real.rpow_le_rpow (by positivity) (by linarith) hε.le
-    calc
-      _ ≤ D * ((2 : ℝ) ^ ε * ((n : ℝ) + 1) ^ ε) :=
-        bound.trans (mul_le_mul_of_nonneg_left scale hD.le)
-      _ ≤ _ := by nlinarith [mul_nonneg hInit (show 0 ≤ ((n : ℝ) + 1) ^ ε by positivity)]
-  · have bound : (Real.log ((n : ℝ) + 2)) ^ r ≤ initial :=
-      Finset.single_le_sum (f := fun (m : Nat) => (Real.log ((m : ℝ) + 2)) ^ r)
-        (fun m _ => nonneg m) (Finset.mem_range.mpr (by omega))
-    calc
-      _ ≤ initial := bound
-      _ ≤ initial * ((n : ℝ) + 1) ^ ε := by simpa using mul_le_mul_of_nonneg_left hp hInit
-      _ ≤ _ := mul_le_mul_of_nonneg_right
-        (le_add_of_nonneg_left (mul_nonneg hD.le (by positivity))) (by positivity)
+  obtain ⟨K, hK, hbd⟩ := Nat.exists_size_add_one_pow_le_mul_rpow r hε
+  refine ⟨K, by linarith, fun n =>
+    (pow_le_pow_left₀ (Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) n])) ?_ r).trans
+      (hbd n)⟩
+  have h2 : (n : ℝ) + 2 ≤ (2 : ℝ) ^ (n.size + 1) := by
+    exact_mod_cast show n + 2 ≤ 2 ^ (n.size + 1) by
+      have := Nat.lt_size_self n; have := Nat.one_le_two_pow (n := n.size); rw [pow_succ]; omega
+  calc Real.log ((n : ℝ) + 2) ≤ Real.log ((2 : ℝ) ^ (n.size + 1)) :=
+        Real.log_le_log (by positivity) h2
+    _ = ((n.size + 1 : ℕ) : ℝ) * Real.log 2 := by rw [Real.log_pow]
+    _ ≤ ((n.size + 1 : ℕ) : ℝ) := mul_le_of_le_one_right (Nat.cast_nonneg _)
+          (by linarith [Real.log_le_sub_one_of_pos (two_pos : (0 : ℝ) < 2)])
 
 /-- Machine and output bounds with independent logarithmic factors yield the
 arbitrarily small exponent slack consumed by the transfer theorem. -/

@@ -15,7 +15,8 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
 # Suffix-Array LCP Construction and Pattern Search on the Word RAM
@@ -482,17 +483,6 @@ private theorem kasaiSetupAndZero_spec (I : KasaiInput) {w : ℕ}
   · rw [hx₁_mem]
     exact holdsList_replicate_clear _ (4 + 2 * n + m) n
 
-private structure ScatterInv (I : KasaiInput) (x₀ : Data 20) (x : Data 20) : Prop where
-  regs : KasaiRegs I x
-  r_le : x.regs regi ≤ I.sa.length
-  out_hdr : x.mem (3 + 2 * I.text.length + I.sa.length) = I.text.length
-  txt_holds : Block.HoldsList 3 I.text x.mem
-  sa_holds : Block.HoldsList (3 + I.text.length) I.sa x.mem
-  rk_holds : Block.HoldsList (3 + I.text.length + I.sa.length)
-    (rankArray I.text.length (I.sa.take (x.regs regi))).toList x.mem
-  lcp_holds : Block.HoldsList (4 + 2 * I.text.length + I.sa.length)
-    (List.replicate I.text.length 0) x.mem
-
 private theorem scatterCode_spec (I : KasaiInput) {w : ℕ}
     (hw : Fits w (3 * I.text.length + I.sa.length + 4))
     (x₁ : Data 20) (hrx₁ : KasaiRegs I x₁)
@@ -514,80 +504,41 @@ private theorem scatterCode_spec (I : KasaiInput) {w : ℕ}
         (List.replicate I.text.length 0) x₂.mem := by
   let n := I.text.length
   let m := I.sa.length
-  set s₀ := x₁.set regi 0
-  have e₀ : ExecWithin (B := .standard) w (ram[ regi ← zero ]) x₁ s₀ 1 :=
-    WP.execWithin <| by
-      wram_exec [hrx₁.zero_eq]
-      rfl
-  have hs₀_inv : ScatterInv I x₁ s₀ :=
-    ⟨hrx₁.set_scratch regi 0,
-     by simp only [s₀, Data.set_regs_self, Nat.zero_le],
-     hout, htxt, hsa,
-     by
-       change Block.HoldsList (3 + I.text.length + I.sa.length)
-         (rankArray I.text.length (I.sa.take (s₀.regs regi))).toList x₁.mem
-       simpa only [s₀, Data.set_regs_self, List.take_zero] using hrk,
-     hlcp⟩
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt regi saLen) (body := scatterBody)
-    (ScatterInv I x₁) (fun s => m - s.regs regi) (T := 6)
-    (fun s hs hc => by
-      simp only [Cond.holds_lt, hs.regs.sl_eq] at hc
-      set r := s.regs regi
-      have hs_sar : s.mem (3 + I.text.length + s.regs regi) = I.sa[r] := hs.sa_holds.get r hc
-      have hf_sa_addr : Fits w (3 + n + r) := hw.of_le (by omega)
-      have hf_r1 : Fits w (r + 1) := hw.of_le (by omega)
-      have htake_step : I.sa.take (r + 1) = I.sa.take r ++ [I.sa[r]] := by
-        rw [List.take_add_one, List.getElem?_eq_getElem hc, Option.toList_some]
-      have htake_len : (I.sa.take r).length = r := List.length_take_of_le (by omega)
-      by_cases hlt : I.sa[r] < n
-      · have hf_rk_addr : Fits w (3 + n + m + I.sa[r]) := hw.of_le (by omega)
-        have hstep : ∃ u, ExecWithin w scatterBody s u 6 ∧
-            u.regs regi = r + 1 ∧
-            u.mem = Function.update s.mem (3 + n + m + I.sa[r]) r := by
-          refine WP.exists_execWithin ?_
-          wram_exec [scatterBody, hs.regs.sb_eq, hs.regs.tl_eq, hs.regs.rkb_eq, hs.regs.one_eq,
-            hs_sar, hf_sa_addr, hf_rk_addr, hf_r1]
-          refine ⟨?_, ?_⟩
-          · wram_simp [r]
-          · dsimp only [n, m, r]
-            simp only [Data.set_mem, Data.write_mem]
-        obtain ⟨u, hexec, hur, humem⟩ := hstep
-        refine ⟨u, hexec, ⟨hs.regs.kasai_exec hexec, by rw [hur]; omega, ?_, ?_, ?_, ?_, ?_⟩,
-          by rw [hur]; omega⟩
-        · rw [humem, Function.update_of_ne (by omega)]
-          exact hs.out_hdr
-        · exact hs.txt_holds.frame fun a _ ha2 => by
-            rw [humem, Function.update_of_ne (by omega)]
-        · exact hs.sa_holds.frame fun a _ ha2 => by
-            rw [humem, Function.update_of_ne (by omega)]
-        · rw [hur, htake_step, rankArray_append_singleton, htake_len, humem]
-          exact holdsList_set!_lt hs.rk_holds (by rw [size_rankArray]; exact hlt) r
-        · exact hs.lcp_holds.frame fun a ha1 _ => by
-            rw [humem, Function.update_of_ne (by omega)]
-      · have hstep : ∃ u, ExecWithin w scatterBody s u 6 ∧
-            u.regs regi = r + 1 ∧ u.mem = s.mem := by
-          refine WP.exists_execWithin ?_
-          wram_exec [scatterBody,
-            hs.regs.sb_eq, hs.regs.tl_eq, hs.regs.one_eq, hs_sar, hf_sa_addr, hf_r1]
-          refine ⟨?_, rfl⟩
-          wram_simp [r]
-        obtain ⟨u, hexec, hur, humem⟩ := hstep
-        refine ⟨u, hexec, ⟨hs.regs.kasai_exec hexec, by rw [hur]; omega,
-          humem ▸ hs.out_hdr, humem ▸ hs.txt_holds, humem ▸ hs.sa_holds, ?_, humem ▸ hs.lcp_holds⟩,
-          by rw [hur]; omega⟩
-        rw [hur, htake_step, rankArray_append_singleton, htake_len, humem]
-        exact holdsList_set!_ge hs.rk_holds (by simpa only [size_rankArray] using hlt) r)
-    hs₀_inv
-  obtain ⟨x₂, eloop, hx₂_inv, hnc⟩ := hloop
-  simp only [Cond.holds_lt, hx₂_inv.regs.sl_eq, not_lt] at hnc
-  have hr_eq : x₂.regs regi = m := le_antisymm hx₂_inv.r_le hnc
-  have hs₀_r : s₀.regs regi = 0 := Data.set_regs_self x₁ regi 0
-  rw [hs₀_r, Nat.sub_zero] at eloop
-  have hrk_fin := hx₂_inv.rk_holds
-  rw [hr_eq, List.take_length] at hrk_fin
-  unfold scatterCode
-  exact ⟨x₂, (e₀.seq eloop).mono (by omega), hx₂_inv.regs, hx₂_inv.out_hdr,
-    hx₂_inv.txt_holds, hx₂_inv.sa_holds, hrk_fin, hx₂_inv.lcp_holds⟩
+  let P (r : ℕ) (s : Data 20) : Prop :=
+    s.mem (3 + 2 * n + m) = n ∧
+    Block.HoldsList 3 I.text s.mem ∧
+    Block.HoldsList (3 + n) I.sa s.mem ∧
+    Block.HoldsList (3 + n + m) (rankArray n (I.sa.take r)).toList s.mem ∧
+    Block.HoldsList (4 + 2 * n + m) (List.replicate n 0) s.mem
+  refine WP.exists_execWithin ?_
+  wram_exec * [scatterCode]
+  refine WP.loop_count (N := m) (T := 6) P (by decide) (by wram_simp *; rfl)
+    (by wram_simp; exact Nat.zero_le _) ?_ ?_ ?_
+  · wram_simp [P, Data.set_mem]; exact ⟨hout, htxt, hsa, hrk, hlcp⟩
+  · intro r hr v m' hidx ⟨hout', htxt', hsa', hrk', hlcp'⟩
+    wram_simp at hidx hout' htxt' hsa' hrk' hlcp'
+    have hs_sar : m' (3 + I.text.length + r) = I.sa[r] := hsa'.get r hr
+    have htake_step : I.sa.take (r + 1) = I.sa.take r ++ [I.sa[r]] := by
+      rw [List.take_add_one, List.getElem?_eq_getElem hr, Option.toList_some]
+    have htake_len : (I.sa.take r).length = r := List.length_take_of_le (by omega)
+    wram_exec * [scatterBody, hidx, hs_sar]
+    · wram_simp [P, Data.set_mem, Data.write_mem]
+      refine ⟨by rw [Function.update_of_ne (by omega)]; exact hout',
+        htxt'.frame fun a _ ha2 => Function.update_of_ne (by omega) _ _,
+        hsa'.frame fun a _ ha2 => Function.update_of_ne (by omega) _ _,
+        by
+          rw [htake_step, rankArray_append_singleton, htake_len]
+          exact holdsList_set!_lt hrk' (by rw [size_rankArray]; exact hc) r,
+        hlcp'.frame fun a ha1 _ => Function.update_of_ne (by omega) _ _⟩
+    · wram_simp [P, Data.set_mem]
+      refine ⟨hout', htxt', hsa', ?_, hlcp'⟩
+      rw [htake_step, rankArray_append_singleton, htake_len]
+      exact holdsList_set!_ge hrk' (by simpa only [size_rankArray] using hc) r
+  · intro v m' _ ⟨hout', htxt', hsa', hrk', hlcp'⟩
+    wram_simp at hout' htxt' hsa' hrk' hlcp'
+    rw [List.take_length] at hrk'
+    wram_simp [Data.havoc_mem]
+    exact ⟨by omega, by struct_frame hrx₁, hout', htxt', hsa', hrk', hlcp'⟩
 
 private theorem kasaiExt_stop {I : KasaiInput} {w T : ℕ} {x s₁ : Data 20}
     (hc_go : (Cond.lt zero go).Holds x)
@@ -994,54 +945,42 @@ theorem kasaiCode_exec (I : KasaiInput) {w : ℕ}
       Fits w (y.regs out + (kasai I.text I.sa).length) ∧
       Block.HoldsList 3 I.text y.mem ∧
       Block.HoldsList (3 + I.text.length) I.sa y.mem := by
-  obtain ⟨x₁, ez, hrx₁, hout₁, htxt₁, hsa₁, hrk₁, hlcp₁⟩ := kasaiSetupAndZero_spec I hw
-  obtain ⟨x₂, esc, hrx₂, hout₂, htxt₂, hsa₂, hrk₂, hlcp₂⟩ :=
-    scatterCode_spec I hw x₁ hrx₁ hout₁ htxt₁ hsa₁ hrk₁ hlcp₁
-  set s₀ := (x₂.set regi 0).set regh 0
-  have e_init : ExecWithin (B := .standard) w (ram[ regi ← zero; regh ← zero ]) x₂ s₀ 2 := by
-    refine WP.execWithin ?_
-    wram_exec [hrx₂.zero_eq]
-    rfl
-  have hs₀_i : s₀.regs regi = 0 :=
-    (Data.set_regs_of_ne (by decide) 0).trans (Data.set_regs_self x₂ regi 0)
-  have hs₀_h : s₀.regs regh = 0 := Data.set_regs_self _ regh 0
-  have hs₀_inv : KasaiLoopInv I s₀ :=
-    ⟨hrx₂.kasai_exec e_init,
-     by rw [hs₀_i]; exact Nat.zero_le _,
-     by rw [hs₀_h]; exact Nat.zero_le _,
-     hout₂, htxt₂, hsa₂, hrk₂,
-     ⟨Array.replicate I.text.length 0, Array.size_replicate,
-      by
-        change Block.HoldsList (4 + 2 * I.text.length + I.sa.length)
-          (Array.replicate I.text.length 0).toList x₂.mem
-        simpa only [Array.toList_replicate] using hlcp₂,
-      by rw [hs₀_i, hs₀_h]; rfl⟩⟩
-  obtain ⟨y, eloop, hy_inv, hnc⟩ := ExecWithin.loop_potential (w := w)
-    (cond := .lt regi textLen) (body := kasaiBody)
-    (KasaiLoopInv I) (kasaiPotential I) (kasaiBody_spec I hw) hs₀_inv
-  simp only [Cond.holds_lt, hy_inv.regs.tl_eq, not_lt] at hnc
-  have hy_i : y.regs regi = I.text.length := le_antisymm hy_inv.i_le hnc
-  have hpot₀ : kasaiPotential I s₀ = 47 * I.text.length := by
-    simp only [kasaiPotential, hs₀_i, hs₀_h, Nat.sub_zero, Nat.zero_min, Nat.mul_zero]
-  rw [hpot₀] at eloop
-  obtain ⟨lcp_fin, _, hlcp_fin_holds, hlcp_fin_eq⟩ := hy_inv.lcp_witness
-  rw [kasaiLoop_of_le _ _ _ (by simpa only [List.size_toArray, hy_i] using le_rfl)] at hlcp_fin_eq
-  rw [hlcp_fin_eq] at hlcp_fin_holds
-  have hout_list : outputList y.mem (y.regs out) = kasai I.text I.sa := by
-    have hlcp_addr :
-        3 + 2 * I.text.length + I.sa.length + 1 = 4 + 2 * I.text.length + I.sa.length := by
-      omega
-    rw [outputList_eq_iff, hy_inv.regs.out_eq, length_kasai]
-    exact ⟨hy_inv.out_hdr, by simpa only [hlcp_addr] using hlcp_fin_holds⟩
-  have hfit_out : Fits w (y.regs out + (kasai I.text I.sa).length) := by
-    rw [hy_inv.regs.out_eq, length_kasai]
-    exact hw.of_le (by omega)
-  have emain : ExecWithin w kasaiMainCode x₂ y (47 * I.text.length + 4) := by
-    unfold kasaiMainCode
-    exact (e_init.seq eloop).mono (by omega)
+  refine WP.exists_execWithin ?_
   unfold kasaiCode
-  exact ⟨y, (ez.seq (esc.seq emain)).mono (by omega),
-    hout_list, hy_inv.regs.out_eq, hfit_out, hy_inv.txt_holds, hy_inv.sa_holds⟩
+  refine WP.seq ?_
+  wram_call (kasaiSetupAndZero_spec I hw) with x₁ ⟨hrx₁, hout₁, htxt₁, hsa₁, hrk₁, hlcp₁⟩
+  refine WP.seq ?_
+  wram_call (scatterCode_spec I hw x₁ hrx₁ hout₁ htxt₁ hsa₁ hrk₁ hlcp₁)
+    with x₂ ⟨hrx₂, hout₂, htxt₂, hsa₂, hrk₂, hlcp₂⟩
+  wram_exec * [kasaiMainCode]
+  refine WP.loop_potential (KasaiLoopInv I) (kasaiPotential I) ?_ ?_ ?_
+  · exact ⟨by struct_frame hrx₂, by wram_simp; exact Nat.zero_le _,
+      by wram_simp; exact Nat.zero_le _, hout₂, htxt₂, hsa₂, hrk₂,
+      ⟨Array.replicate I.text.length 0, Array.size_replicate,
+        by simpa only [Array.toList_replicate, Data.set_mem] using hlcp₂, by wram_simp; rfl⟩⟩
+  · intro v m hinv hc
+    obtain ⟨z, t, hz, hz_inv, hpot⟩ := kasaiBody_spec I hw _ hinv hc
+    exact WP.of_execWithin hz ⟨hz_inv, hpot⟩
+  · intro v m hy_inv hnc
+    simp only [Cond.holds_lt, hy_inv.regs.tl_eq, not_lt] at hnc
+    have hy_i : (Data.havoc kasaiBody ((x₂.set regi 0).set regh 0) v m).regs regi = I.text.length :=
+      le_antisymm hy_inv.i_le hnc
+    have hpot₀ : kasaiPotential I ((x₂.set regi 0).set regh 0) = 47 * I.text.length := by
+      unfold kasaiPotential; wram_simp; simp
+    obtain ⟨lcp_fin, _, hlcp_fin_holds, hlcp_fin_eq⟩ := hy_inv.lcp_witness
+    rw [kasaiLoop_of_le _ _ _ (by simpa only [List.size_toArray, hy_i] using le_rfl)] at hlcp_fin_eq
+    rw [hlcp_fin_eq] at hlcp_fin_holds
+    have hout_list : outputList m (3 + 2 * I.text.length + I.sa.length) = kasai I.text I.sa := by
+      have hlcp_addr :
+          3 + 2 * I.text.length + I.sa.length + 1 = 4 + 2 * I.text.length + I.sa.length := by omega
+      rw [outputList_eq_iff, length_kasai]
+      exact ⟨by simpa [Data.havoc_mem] using hy_inv.out_hdr,
+        by simpa only [hlcp_addr, Data.havoc_mem] using hlcp_fin_holds⟩
+    wram_simp [Data.havoc_mem, hy_inv.regs.out_eq]
+    exact ⟨by rw [hpot₀]; omega, hout_list,
+      by rw [length_kasai]; exact hw.of_le (by omega),
+      by simpa [Data.havoc_mem] using hy_inv.txt_holds,
+      by simpa [Data.havoc_mem] using hy_inv.sa_holds⟩
 
 /-- `kasaiProgram` computes `kasai I.text I.sa` in `55 * |I.text| + 8 * |I.sa| + 26` instructions
 on every `KasaiInput` at every word width `w` with `Fits w (3 * |I.text| + |I.sa| + 4)`. -/
@@ -1769,15 +1708,6 @@ theorem rangeSearchProgram_computesListInTime :
     obtain ⟨y, hexec, hout, _, hfit, _, _, _⟩ := rangeSearchCode_exec I hw
     exact ⟨y, hexec, hout, hfit⟩
 
-private structure OccCopyInv (I : SearchInput) (lo hi : ℕ) (x : Data 20) : Prop where
-  regs : SearchRegs I x
-  sv_eq : x.regs savedLo = lo
-  hi_eq : x.regs hiReg = hi - lo
-  k_le : x.regs regk ≤ hi - lo
-  out_hdr : x.mem (4 + I.text.length + I.sa.length + I.pat.length) = hi - lo
-  out_holds : Block.HoldsList (4 + I.text.length + I.sa.length + I.pat.length + 1)
-    ((occurrences I.text I.sa I.pat).take (x.regs regk)) x.mem
-
 /-- `occurrencesCode` executes within
 `(32 * |I.pat| + 63) * (Nat.log 2 |I.sa| + 1) + 9 * |occurrences I.text I.sa I.pat| + 26`
 instructions from `Data.init I.encode` whenever
@@ -1794,7 +1724,6 @@ theorem occurrencesCode_exec (I : SearchInput) {w : ℕ}
       Block.HoldsList 4 I.text y.mem ∧
       Block.HoldsList (4 + I.text.length) I.sa y.mem ∧
       Block.HoldsList (4 + I.text.length + I.sa.length) I.pat y.mem := by
-  obtain ⟨x₂, etwo, hrx₂, hx₂_sv, hx₂_lo⟩ := twoBisections_spec I (hw.of_le (by omega))
   let n := I.text.length
   let m := I.sa.length
   let plen := I.pat.length
@@ -1806,121 +1735,68 @@ theorem occurrencesCode_exec (I : SearchInput) {w : ℕ}
     have := (lowerBound_bounds (probeAtMost I.text.toArray I.sa.toArray I.pat) 0 m).2
     simpa only [hi, search, searchArray, List.size_toArray, Nat.zero_max] using this
   have hocc_eq : occ = (I.sa.take hi).drop lo := rfl
+  refine WP.exists_execWithin ?_
   unfold occurrencesCode
+  refine WP.seq ?_
+  wram_call (twoBisections_spec I (hw.of_le (by omega))) with x₂ ⟨hrx₂, hx₂_sv, hx₂_lo⟩
   by_cases hlt : lo < hi
-  · have hc_lt : (Cond.lt savedLo loReg).Holds x₂ := by
-      simp only [Cond.holds_lt, hx₂_sv, hx₂_lo]; exact hlt
-    have hocc_len : occ.length = hi - lo := by
-      rw [hocc_eq, List.length_drop, List.length_take]
-      omega
-    have hf_cnt : Fits w (hi - lo) := hw.of_le (by omega)
-    set u₁ := ((x₂.set hiReg (hi - lo)).write out₀ (hi - lo)).set regk 0
-    have e_init : ExecWithin w occCopyInit x₂ u₁ 3 :=
-      WP.execWithin <| by
-        wram_exec [occCopyInit, hx₂_lo, hx₂_sv, hrx₂.out_eq, hrx₂.zero_eq, hf_cnt]
-        rfl
-    have hru₁ : SearchRegs I u₁ := hrx₂.search_exec e_init fun a ha => by
-      simp only [u₁, out₀, Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-    have hu₁_k : u₁.regs regk = 0 := Data.set_regs_self _ regk 0
-    have hu₁_inv : OccCopyInv I lo hi u₁ :=
-      ⟨hru₁,
-       (e_init.regs_eq (by decide)).trans hx₂_sv,
-       by
-         simp only [u₁, Data.set_regs_of_ne (by decide : hiReg ≠ regk), Data.write_regs,
-           Data.set_regs_self],
-       by rw [hu₁_k]; exact Nat.zero_le _,
-       by
-         dsimp only [u₁, out₀]
-         simp only [Data.set_mem, Data.write_mem, Function.update_self],
-       by simpa only [hu₁_k, List.take_zero] using Block.holdsList_nil (out₀ + 1) u₁.mem⟩
-    have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt regk hiReg) (body := occCopyBody)
-      (OccCopyInv I lo hi) (fun s => (hi - lo) - s.regs regk) (T := 7)
-      (fun s hs hc => by
-        simp only [Cond.holds_lt, hs.hi_eq] at hc
-        let k := s.regs regk
-        have hlk_m : lo + k < m := by omega
-        have hocc_k : occ[k]'(by omega) = I.sa[lo + k] := by
-          dsimp only [occ, lo]
-          simp only [occurrences, List.getElem_drop, List.getElem_take]
-        have hread_sa : s.mem (4 + I.text.length + (lo + s.regs regk)) = I.sa[lo + k] :=
-          hs.regs.sa_holds.get (lo + k) hlk_m
-        have hf_lk : Fits w (lo + k) := hw.of_le (by omega)
-        have hf_sa_lk : Fits w (4 + n + (lo + k)) := hw.of_le (by omega)
-        have hf_o1 : Fits w (out₀ + 1) := hw.of_le (by omega)
-        have hf_o1k : Fits w (out₀ + 1 + k) := hw.of_le (by omega)
-        have hf_k1 : Fits w (k + 1) := hw.of_le (by omega)
-        have hstep : ∃ s', ExecWithin w occCopyBody s s' 7 ∧
-            s'.regs regk = k + 1 ∧
-            s'.mem = Function.update s.mem (out₀ + 1 + k) I.sa[lo + k] := by
-          refine WP.exists_execWithin ?_
-          wram_exec [occCopyBody, hs.sv_eq, hs.regs.sb_eq, hs.regs.out_eq, hs.regs.one_eq, hread_sa,
-            hf_lk, hf_sa_lk, hf_o1, hf_o1k, hf_k1]
-          refine ⟨?_, ?_⟩
-          · wram_simp [k]
-          · dsimp only [out₀, k, lo] at hread_sa ⊢
-            simp only [Data.set_mem, Data.write_mem]
-        obtain ⟨s', es', hs'_k, hs'_mem⟩ := hstep
-        have hrs' : SearchRegs I s' := hs.regs.search_exec es' fun a ha => by
-          rw [hs'_mem, Function.update_of_ne (by omega)]
-        refine ⟨s', es', ⟨hrs', (es'.regs_eq (by decide)).trans hs.sv_eq,
-          (es'.regs_eq (by decide)).trans hs.hi_eq,
-          by rw [hs'_k]; omega, ?_, ?_⟩,
-          by rw [hs'_k]; omega⟩
-        · rw [hs'_mem, Function.update_of_ne (by omega)]
-          exact hs.out_hdr
-        · rw [hs'_k, hs'_mem]
-          have htake_step : occ.take (k + 1) = occ.take k ++ [I.sa[lo + k]] := by
-            rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some, hocc_k]
-          have htake_len : (occ.take k).length = k := List.length_take_of_le (by omega)
-          have hout_addr : out₀ + 1 + k = (out₀ + 1) + (occ.take k).length := by rw [htake_len]
-          rw [htake_step, hout_addr]
-          exact hs.out_holds.append_one I.sa[lo + k])
-      hu₁_inv
-    obtain ⟨y, eloop, hy_inv, hnc⟩ := hloop
-    simp only [Cond.holds_lt, hy_inv.hi_eq, not_lt] at hnc
-    have hy_k : y.regs regk = hi - lo := le_antisymm hy_inv.k_le hnc
-    rw [hu₁_k, Nat.sub_zero] at eloop
-    have hout_holds := hy_inv.out_holds
-    rw [hy_k, ← hocc_len, List.take_length] at hout_holds
-    have hout_list : outputList y.mem (y.regs out) = occ := by
-      rw [outputList_eq_iff, hy_inv.regs.out_eq, hocc_len]
-      exact ⟨hy_inv.out_hdr, hout_holds⟩
-    have efin : ExecWithin w occurrencesFinish x₂ y (9 * (hi - lo) + 6) := by
-      unfold occurrencesFinish
-      exact (ExecWithin.branch_pos hc_lt (e_init.seq eloop)).mono (by omega)
-    refine ⟨y, (etwo.seq efin).mono (by rw [hocc_len]; omega),
-      hout_list, hy_inv.regs.out_eq,
-      by rw [hy_inv.regs.out_eq, hocc_len]; exact hw.of_le (by omega),
-      hy_inv.regs.txt_holds, hy_inv.regs.sa_holds, hy_inv.regs.pat_holds⟩
-  · have hc_nlt : ¬(Cond.lt savedLo loReg).Holds x₂ := by
-      simp only [Cond.holds_lt, hx₂_sv, hx₂_lo]; exact hlt
-    have hocc_nil : occ = [] := by
+  · have hocc_len : (occurrences I.text I.sa I.pat).length = hi - lo := by
+      rw [show occurrences I.text I.sa I.pat = (I.sa.take hi).drop lo from rfl,
+        List.length_drop, List.length_take]; omega
+    wram_exec * [occurrencesFinish, occCopyInit, show lo < hi from hlt]
+    let P (s : Data 20) : Prop :=
+      s.regs regk ≤ hi - lo ∧
+      (∀ a < out₀, s.mem a = x₂.mem a) ∧
+      s.mem out₀ = hi - lo ∧
+      Block.HoldsList (out₀ + 1) (occ.take (s.regs regk)) s.mem
+    refine WP.loop_invariant (T := 7) P (fun s => (hi - lo) - s.regs regk) ?_ ?_ ?_
+    · wram_simp [P, Data.set_mem, Data.write_mem]
+      exact ⟨Nat.zero_le _, fun a ha => Function.update_of_ne (by omega) _ _,
+        Function.update_self _ _ _, Block.holdsList_nil _ _⟩
+    · intro v m' ⟨hk_le, hlow, hout_hdr, hout_holds⟩ hc
+      wram_simp [Cond.holds_lt] at hk_le hlow hout_hdr hout_holds hc
+      set k := v regk
+      have hlk_m : lo + k < m := by omega
+      have hocc_len' : occ.length = hi - lo := hocc_len
+      have hocc_k : occ[k]'(by omega) = I.sa[lo + k] := by
+        dsimp only [occ, lo]; simp only [occurrences, List.getElem_drop, List.getElem_take]
+      have hread_sa :
+          m' (4 + I.text.length + ((search I.text I.sa I.pat).1 + v regk)) = I.sa[lo + k] :=
+        (hlow _ (by omega)).trans (hrx₂.sa_holds.get (lo + k) hlk_m)
+      wram_exec * [occCopyBody, hread_sa]
+      · wram_simp [P, Data.set_mem, Data.write_mem]
+        refine ⟨⟨by omega, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hlow a ha),
+          by rw [Function.update_of_ne (by omega)]; exact hout_hdr, ?_⟩, by omega⟩
+        have htake_step : occ.take (k + 1) = occ.take k ++ [I.sa[lo + k]] := by
+          rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some, hocc_k]
+        have htake_len : (occ.take k).length = k := List.length_take_of_le (by omega)
+        have hout_addr : out₀ + 1 + k = (out₀ + 1) + (occ.take k).length := by rw [htake_len]
+        rw [htake_step, hout_addr]
+        exact hout_holds.append_one I.sa[lo + k]
+    · intro v m' ⟨hk_le, hlow, hout_hdr, hout_holds⟩ hnc
+      wram_simp [Cond.holds_lt] at hk_le hlow hout_hdr hout_holds hnc
+      have hy_k : v regk = hi - lo := by omega
+      rw [hy_k, ← hocc_len, List.take_length] at hout_holds
+      wram_simp [Data.havoc_mem, hrx₂.out_eq]
+      exact ⟨by rw [hocc_len]; omega,
+        outputList_eq_iff.mpr ⟨hout_hdr.trans hocc_len.symm, hout_holds⟩,
+        hw.of_le (by rw [hocc_len]; omega),
+        hrx₂.txt_holds.frame fun a _ ha2 => hlow a (by omega),
+        hrx₂.sa_holds.frame fun a _ ha2 => hlow a (by omega),
+        hrx₂.pat_holds.frame fun a _ ha2 => hlow a (by omega)⟩
+  · have hocc_nil : occurrences I.text I.sa I.pat = [] := by
       apply List.eq_nil_of_length_eq_zero
-      rw [hocc_eq, List.length_drop, List.length_take]
-      omega
-    set y := x₂.write out₀ 0
-    have est : ExecWithin (B := .standard) w (.op (.store out zero)) x₂ y 1 := by
-      simpa only [hrx₂.out_eq, hrx₂.zero_eq] using
-        (ExecWithin.store (B := .standard) (a := out) (s := zero) (x := x₂))
-    have efin : ExecWithin w occurrencesFinish x₂ y 3 := by
-      unfold occurrencesFinish
-      exact ExecWithin.branch_neg hc_nlt est
-    have hy_out : y.regs out = out₀ := hrx₂.out_eq
-    have hout_list : outputList y.mem (y.regs out) = occ := by
-      rw [hocc_nil, outputList_eq_iff, hy_out]
-      exact ⟨by simp only [y, Data.write_mem, Function.update_self, List.length_nil],
-        Block.holdsList_nil _ _⟩
-    dsimp only [occ] at hocc_nil
-    refine ⟨y, (etwo.seq efin).mono (by omega),
-      hout_list, hy_out,
-      by rw [hy_out, hocc_nil, List.length_nil]; exact hw.of_le (by omega),
-      hrx₂.txt_holds.frame (fun a _ ha2 => by
-        simp only [y, Data.write_mem]; rw [Function.update_of_ne (by omega)]),
-      hrx₂.sa_holds.frame (fun a _ ha2 => by
-        simp only [y, Data.write_mem]; rw [Function.update_of_ne (by omega)]),
-      hrx₂.pat_holds.frame (fun a _ ha2 => by
-        simp only [y, Data.write_mem]; rw [Function.update_of_ne (by omega)])⟩
+      rw [show occurrences I.text I.sa I.pat = (I.sa.take hi).drop lo from rfl,
+        List.length_drop, List.length_take]; omega
+    have hlt' : ¬(search I.text I.sa I.pat).1 < (search I.text I.sa I.pat).2 := hlt
+    wram_exec * [occurrencesFinish, hlt']
+    wram_simp [Data.write_mem, hrx₂.out_eq]
+    refine ⟨?_, by rw [hocc_nil, List.length_nil]; exact hw.of_le (by omega),
+      hrx₂.txt_holds.frame fun a _ ha2 => Function.update_of_ne (by omega) _ _,
+      hrx₂.sa_holds.frame fun a _ ha2 => Function.update_of_ne (by omega) _ _,
+      hrx₂.pat_holds.frame fun a _ ha2 => Function.update_of_ne (by omega) _ _⟩
+    rw [hocc_nil, outputList_eq_iff]
+    exact ⟨Function.update_self _ _ _, Block.holdsList_nil _ _⟩
 
 /-- `occurrencesProgram` computes `occurrences I.text I.sa I.pat` in
 `(32 * |I.pat| + 63) * (Nat.log 2 |I.sa| + 1) + 9 * |occurrences I.text I.sa I.pat| + 27`

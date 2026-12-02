@@ -194,22 +194,11 @@ def AuctionCoreSafe (w : ℕ) (ws : AuctionWS) (s : Memory.State) : Prop :=
 theorem auctionCoreProg_realizes :
     Realizes .exact auctionCoreProg encAuctionWS wordWords
       AuctionCoreSafe (fun _ _ => 0) := by
-  have hraw : Realizes .exact auctionCoreProg encAuctionWS wordWords AuctionCoreSafe
-      (fun ws s =>
-        whileWork (fun _ (sp : ℕ) => 0 < sp) bidStepProg (fun _ _ => 0) ws (auctionCutoff ws)
-          ws.n ((Memory.spec 0).clientState s (iterate initStep ws ws.n 0))) := by
-    unfold auctionCoreProg
-    realize [initStep_realizes, bidStepProg_realizes]
-    all_goals
-      rcases h with ⟨_, _⟩
-      assumption
-  refine hraw.mono_mul 1 fun ws s => ?_
-  have hw := whileWork_zero_le (fun _ (sp : ℕ) => 0 < sp) bidStepProg
-    one_le_memoryCost_bidStepProg ws (auctionCutoff ws) ws.n
-    ((Memory.spec 0).clientState s (iterate initStep ws ws.n 0))
   unfold auctionCoreProg
-  rw [memoryCost_bind']
-  omega
+  realize [initStep_realizes, bidStepProg_realizes, one_le_memoryCost_bidStepProg]
+  all_goals
+    rcases h with ⟨_, _⟩
+    assumption
 
 /-- Full specification of `auctionCoreProg`: initializes arrays and reaches the exact final state
 `auction (fun e => (C e : ℤ)) ws.eps` within `bids * (4 * n + 6) + 3 * n` memory steps. -/
