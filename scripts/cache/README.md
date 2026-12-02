@@ -271,10 +271,12 @@ After all required checks pass, a merge-group run packages its root `.lake/build
 GitHub Actions artifact retained for two days. A `push` to `main` can restore that artifact before
 building, avoiding a second compilation of the exact revision just validated by the merge queue.
 `lake build` still runs, and Lake checks its normal input traces. The push run then skips the
-`lean-checks` steps that the merge-group run already passed (the post-build tooling tests, the
-tidy ratchet, the registry check, `mk_all --check`, `lint-style`, `checkInitImports` and the three
-whole-library advisory reports) and goes on to stage, save and publish. A push that installed no
-handoff runs every step, and the reports also run once a day in the `Daily lint` workflow.
+`lean-checks` steps that the merge-group run already decided (the tidy ratchet, the registry
+check, `mk_all --check`, `lint-style` and `checkInitImports`, which it passed, and the two
+Lean-fixture tooling suites, which it ran unless `scripts/ci/select_checks.py` found that the
+group changed nothing they depend on) and the three whole-library advisory reports, and goes on
+to stage, save and publish. A push that installed no handoff runs every step, and the reports
+also run once a day in the `Daily lint` workflow.
 
 The handoff accepts only the latest run's current successful attempt of `lean_action_ci.yml` in
 this repository, triggered by `merge_group` for the exact landed commit. It checks the source,

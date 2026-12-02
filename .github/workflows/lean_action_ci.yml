@@ -375,10 +375,13 @@ jobs:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore
       # The handoff step above accepts only the latest successful merge-group run of this
-      # workflow for this exact commit, so that run already passed every step gated on this
-      # output below. A push without a handoff runs them all. Set FORCE_FULL_CI=1 to restore full
-      # verification without a commit. `lake build` still runs and fails the job on a stale
-      # handoff.
+      # workflow for this exact commit. That run already decided every step gated on this output
+      # below: it passed the checks, and it ran the two tooling suites unless its selector
+      # (scripts/ci/select_checks.py) found that the group changed nothing they depend on, the
+      # same rule that pull requests follow. The three advisory reports never ran there; `Daily
+      # lint` prints them instead. A push without a handoff runs every step. Set FORCE_FULL_CI=1
+      # to restore full verification without a commit. `lake build` still runs: it recompiles
+      # whatever a stale handoff does not cover and fails on any error or warning.
       - name: Skip checks the merge group already passed
         id: queue-verified
         if: >-
@@ -506,7 +509,8 @@ jobs:
           retention-days: 2
       # Compiled-fixture unit tests for the post-build Python checkers. `source-checks` already runs
       # every non-Lean unit test on every event; this step runs the Lean-dependent fixture suites on
-      # pushes, manual runs, and PR/queue diffs that can affect tooling or build configuration.
+      # pushes without a merge-group handoff, manual runs, and PR/queue diffs that can affect
+      # tooling or build configuration.
       - name: "Test post-build Python tooling"
         if: needs.select-checks.outputs.tooling == 'true' && steps.queue-verified.outputs.skip != 'true'
         run: |
