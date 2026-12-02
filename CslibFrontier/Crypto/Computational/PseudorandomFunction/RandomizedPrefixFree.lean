@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -416,6 +417,123 @@ private theorem eval_prfRealGameOn_guardedReduction (seed : ℕ → ProbComp (Li
     ProbOracleComp.runWith_map, PMF.map_comp]
   exact congrArg (ProbComp.eval (seed n)).bind (funext fun key =>
     runWith_guardedReal (valid n) (encode n key) reply (outLen n) (A n []))
+
+/-- A bad cache contains two distinct messages with compatible encodings. -/
+private def GuardedBad (encode : List Bool → List Bool) (cache : ReplyCache) : Prop :=
+  ∃ a ∈ cache, ∃ b ∈ cache, a.1 ≠ b.1 ∧ PrefixCompatible (encode a.1) (encode b.1)
+
+private theorem GuardedBad.mono {encode : List Bool → List Bool} {cache next : ReplyCache}
+    (h : GuardedBad encode cache) (hsub : cache ⊆ next) : GuardedBad encode next := by
+  obtain ⟨a, ha, b, hb, hne, hprefix⟩ := h
+  exact ⟨a, hsub ha, b, hsub hb, hne, hprefix⟩
+
+private theorem guardedBad_cons_of_conflict (encode : List Bool → List Bool)
+    (cache : ReplyCache) (q reply : List Bool) (hlookup : cache.lookup q = none)
+    (hconflict : cache.any (fun prior => prefixConflict (encode q, encode prior.1)) = true) :
+    GuardedBad encode ((q, reply) :: cache) := by
+  obtain ⟨prior, hprior, hprefix⟩ := List.any_eq_true.mp hconflict
+  exact ⟨(q, reply), List.mem_cons_self, prior, List.mem_cons_of_mem _ hprior,
+    bne_iff_ne.mp (List.lookup_eq_none_iff.mp hlookup prior hprior),
+    (prefixConflict_eq_true _ _).mp hprefix⟩
+
+private noncomputable def unguardedRealCall (valid : List Bool → Bool)
+    (encode oracle : List Bool → List Bool) (width : ℕ) (q : List Bool) (cache : ReplyCache) :
+    PMF (List Bool × ReplyCache) :=
+  if valid q then memoize (fun msg => PMF.pure ((oracle (encode msg)).take width)) q cache
+  else PMF.pure ([], cache)
+
+/-- The guarded and unguarded real experiments agree up to the first compatible pair. Bound the
+output distance by the probability that the guarded cache ends with such a pair. -/
+private theorem closeTo_guardedReal_unguardedReal {α : Type} (valid : List Bool → Bool)
+    (encode oracle : List Bool → List Bool) (width : ℕ) (program : WordOracleComp Unit α) :
+    CloseTo
+      ((ProbOracleComp.runWith (fun req => guardedRealCall valid encode oracle width req.2)
+        program []).map Prod.fst)
+      ((ProbOracleComp.runWith (fun req => unguardedRealCall valid encode oracle width req.2)
+        program []).map Prod.fst)
+      ((ProbOracleComp.runWith (fun req => guardedRealCall valid encode oracle width req.2)
+        program []).toOuterMeasure {r | GuardedBad encode r.2}) := by
+  refine CloseTo.map (f := Prod.fst) ?_
+  refine ProbOracleComp.closeTo_runWith_of_untilBad_inv (State := ReplyCache)
+    (spec := fun _ : Unit × List Bool => List Bool)
+    (fun req => guardedRealCall valid encode oracle width req.2)
+    (fun req => unguardedRealCall valid encode oracle width req.2)
+    (fun _ => True) (GuardedBad encode) (fun _ _ _ _ _ _ _ _ => trivial)
+    ?_ ?_ program (s₀ := []) trivial ?_
+  · intro req cache hbad result hresult
+    unfold guardedRealCall at hresult
+    split at hresult
+    · rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hresult with hhit | hmiss
+      · exact hhit.2 ▸ hbad
+      · exact hmiss.2.2 ▸ hbad.mono (List.subset_cons_self _ _)
+    · rw [PMF.mem_support_pure_iff] at hresult
+      simpa only [hresult]
+  · intro req cache _ _ reply next hnext
+    by_cases hvalid : valid req.2 = true
+    · cases hlookup : cache.lookup req.2 with
+      | some value => simp [guardedRealCall, unguardedRealCall, hvalid, memoize, hlookup]
+      | none =>
+        by_cases hconflict :
+            cache.any (fun prior => prefixConflict (encode req.2, encode prior.1)) = true
+        · have hzero (distribution : PMF (List Bool)) :
+              (distribution.map (fun r => (r, (req.2, r) :: cache))) (reply, next) = 0 := by
+            apply (PMF.apply_eq_zero_iff _ _).mpr
+            intro hmem
+            rw [PMF.mem_support_map_iff] at hmem
+            obtain ⟨r, _, heq⟩ := hmem
+            have heq' : (req.2, r) :: cache = next := congrArg Prod.snd heq
+            exact hnext (heq' ▸ guardedBad_cons_of_conflict encode cache req.2 r hlookup hconflict)
+          simp only [guardedRealCall, unguardedRealCall, hvalid, ite_true, memoize, hlookup,
+            hconflict, bind_pure_comp, PMF.monad_map_eq_map, hzero]
+        · simp [guardedRealCall, unguardedRealCall, hvalid, memoize, hlookup, hconflict]
+    · simp [guardedRealCall, unguardedRealCall, hvalid]
+  · simp [GuardedBad]
+
+/-- Memoizing a deterministic oracle leaves its output distribution unchanged. -/
+private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
+    (encode oracle : List Bool → List Bool) (width : ℕ) (program : WordOracleComp Unit α) :
+    (ProbOracleComp.runWith (fun req => unguardedRealCall valid encode oracle width req.2)
+      program []).map Prod.fst =
+    ProbComp.eval (program.run fun req =>
+      pure (if valid req.2 then (oracle (encode req.2)).take width else [])) := by
+  let reply := fun q => (oracle (encode q)).take width
+  let answer := fun q : Unit × List Bool => if valid q.2 then reply q.2 else []
+  have hsim := ProbOracleComp.runWith_map_fst_of_invariant
+    (fun req => unguardedRealCall valid encode oracle width req.2)
+    (fun req (_ : Unit) => PMF.pure (answer req, ())) (fun _ => ())
+    (fun cache => ∀ entry ∈ cache, entry.2 = reply entry.1)
+    (by
+      intro req cache hc value next hnext
+      by_cases hvalid : valid req.2 = true
+      · simp only [unguardedRealCall, hvalid, ite_true] at hnext
+        rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hnext with hhit | hmiss
+        · have heq : next = cache := hhit.2
+          exact heq ▸ hc
+        · obtain ⟨_, hvalue, hcache⟩ := hmiss
+          have heq : next = (req.2, value) :: cache := hcache
+          have hreply : value = reply req.2 := (PMF.mem_support_pure_iff _ _).mp hvalue
+          rw [heq, hreply]
+          exact fun _ he => (List.mem_cons.mp he).elim (· ▸ rfl) (hc _)
+      · simp only [unguardedRealCall, ite_eq_right hvalid, PMF.mem_support_pure_iff] at hnext
+        have heq : next = cache := congrArg Prod.snd hnext
+        exact heq ▸ hc)
+    (by
+      intro req cache hc
+      by_cases hvalid : valid req.2 = true
+      · cases hlookup : cache.lookup req.2 with
+        | none => simp [unguardedRealCall, answer, reply, hvalid, memoize, hlookup]
+        | some value =>
+          obtain ⟨_, _, hlist, -⟩ := List.lookup_eq_some_iff.mp hlookup
+          have hvalue : value = (oracle (encode req.2)).take width :=
+            hc (req.2, value) (by simp [hlist])
+          simp [unguardedRealCall, answer, reply, hvalid, memoize, hlookup, hvalue]
+      · simp [unguardedRealCall, answer, hvalid])
+    program [] (by simp)
+  rw [hsim]
+  have h := ProbOracleComp.runWith_memoryless (fun req => PMF.pure (answer req)) program ()
+  simp only [PMF.pure_map] at h
+  rw [h, PMF.map_comp, ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
+  exact PMF.map_id _
 
 /-- Every query recorded by the outer oracle came from a message in the inner cache. -/
 private def GuardedIdealInvariant (encode : List Bool → List Bool)
