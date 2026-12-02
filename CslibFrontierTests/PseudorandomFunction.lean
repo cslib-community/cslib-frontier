@@ -72,8 +72,7 @@ example {F : List Bool → List Bool → List Bool}
     (hF : PrefixFreePseudorandomFunctionOn (fun n q => q.length == 1 + n) id F) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
-        (fun _ q => q.length == 1) (fun m q => q.length == 1 + m)
-        (fun _ key q => q ++ key) id F A n))
+        (fun _ q => q.length == 1) (fun _ key q => q ++ key) F A n))
       (fun A n => ProbComp.eval (prfIdealGameOn (fun _ q => q.length == 1) id A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
   refine randomizedPrecomposition_indistinguishable (ε := fun _ => 0)

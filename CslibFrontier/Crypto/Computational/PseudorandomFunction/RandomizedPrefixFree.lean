@@ -623,35 +623,61 @@ private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
   rw [h, PMF.map_comp, ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
   exact PMF.map_id _
 
-/-- The unguarded composition draws the two keys independently and applies the target
-PRF to the encoded message for each valid input. Invalid source queries return the empty word.
-The target oracle checks its own domain and truncates answers to `outLen n`; for encodings into
-that domain and a target PRF of width `outLen n`, a valid input receives the whole PRF reply. -/
+/-- The real game for randomized precomposition draws the two keys independently, applies the
+target PRF to the encoding of each valid word, and returns the empty word for invalid calls. -/
 noncomputable def randomizedPrecompositionRealGame (seed : ℕ → ProbComp (List Bool))
-    (valid targetValid : ℕ → List Bool → Bool)
-    (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
+    (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
     (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) : ProbComp Bool := do
   let k ← BitString.sampleList n
   let key ← seed n
   (A n []).run fun req => pure <|
-    if valid n req.2 then (prfOracleOn (targetValid n) F k (encode n key req.2)).take (outLen n)
-    else []
+    if valid n req.2 then F k (encode n key req.2) else []
+
+/-- On valid encodings the target domain check and truncation used by the reduction preserve the
+source real game's reply. -/
+private theorem eval_randomizedPrecompositionRealGame (seed : ℕ → ProbComp (List Bool))
+    (valid targetValid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
+    (outLen : ℕ → ℕ) (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ)
+    (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
+      ∀ q, valid n q = true → targetValid n (encode n key q) = true)
+    (hwidth : ∀ k q, targetValid k.length q = true → (F k q).length = outLen k.length) :
+    ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n) =
+      (BitString.uniformList n).bind fun k => (ProbComp.eval (seed n)).bind fun key =>
+        ProbComp.eval ((A n []).run fun req => pure <|
+          if valid n req.2 then
+            (prfOracleOn (targetValid n) F k (encode n key req.2)).take (outLen n)
+          else []) := by
+  simp only [randomizedPrecompositionRealGame, ProbComp.eval_bind, BitString.eval_sampleList]
+  refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
+  apply congrArg (fun oracle => ProbComp.eval ((A n []).run oracle))
+  funext req
+  by_cases hv : valid n req.2 = true
+  · have hkeyLen := BitString.length_of_mem_support_uniformList hk
+    have hq := htarget key hkey req.2 hv
+    have hw : (F k (encode n key req.2)).length = outLen n := by
+      simpa only [hkeyLen] using hwidth k (encode n key req.2) (by simpa only [hkeyLen] using hq)
+    simp [hv, prfOracleOn, hq, List.take_of_length_le hw.le]
+  · simp [hv]
 
 /-- Averaging the fixed-key real-game comparison charges exactly the real acceptance of the
 prefix-conflict distinguisher. -/
 private theorem advantage_real_guardedReduction_le (seed : ℕ → ProbComp (List Bool))
     (valid targetValid : ℕ → List Bool → Bool)
     (encode : ℕ → List Bool → List Bool → List Bool) (outLen : ℕ → ℕ)
-    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) :
+    (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ)
+    (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
+      ∀ q, valid n q = true → targetValid n (encode n key q) = true)
+    (hwidth : ∀ k q, targetValid k.length q = true → (F k q).length = outLen k.length) :
     Game.advantage
-      (ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid encode outLen F A n))
+      (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
       (ProbComp.eval (prfRealGameOn targetValid F (guardedReduction seed valid encode outLen A) n))
       ≤ Game.succProbability (ProbComp.eval
         (prfRealGameOn targetValid F
           (guardedConflictDistinguisher seed valid encode outLen A) n)) := by
   rw [guardedReduction, eval_prfRealGameOn_guardedReductionWith,
     guardedConflictDistinguisher, eval_prfRealGameOn_guardedReductionWith]
-  simp only [randomizedPrecompositionRealGame, ProbComp.eval_bind, BitString.eval_sampleList]
+  rw [eval_randomizedPrecompositionRealGame _ _ _ _ _ _ _ _ htarget hwidth]
   refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun k => ?_
   refine Game.bind_apply_le_add_bind_apply _ _ _ _ true fun key => ?_
   have h := closeTo_guardedReal_unguardedReal (valid n) (encode n key)
@@ -900,11 +926,12 @@ private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (
       (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε : ℝ≥0∞))
     (htarget : ∀ key ∈ (ProbComp.eval (seed n)).support,
       ∀ q, valid n q = true → targetValid n (encode n key q) = true)
+    (hwidth : ∀ k q, targetValid k.length q = true → (F k q).length = outLen k.length)
     (hQ : (A n []).IsQueryBounded Q) :
     let B := guardedReduction seed valid encode outLen A
     let C := guardedConflictDistinguisher seed valid encode outLen A
     Game.advantage
-      (ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid encode outLen F A n))
+      (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
       (ProbComp.eval (prfIdealGameOn valid outLen A n)) ≤
     Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
         (ProbComp.eval (prfIdealGameOn targetValid outLen B n)) +
@@ -912,6 +939,7 @@ private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (
         (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) + (Q.choose 2 : ℝ≥0) * ε := by
   intro B C
   have hreal := advantage_real_guardedReduction_le seed valid targetValid encode outLen F A n
+    htarget hwidth
   have hideal :
       Game.succProbability (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) ≤
         (Q.choose 2 : ℝ≥0) * ε := by
@@ -925,7 +953,7 @@ private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (
   simp only [Game.advantage_pure_false] at hconflict
   rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n htarget]
   have htriangle := Game.advantage_triangle
-    (ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid encode outLen F A n))
+    (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
     (ProbComp.eval (prfRealGameOn targetValid F B n))
     (ProbComp.eval (prfIdealGameOn targetValid outLen B n))
   exact htriangle.trans (by
@@ -934,11 +962,14 @@ private theorem advantage_randomizedPrecomposition_le (seed : ℕ → ProbComp (
         (ProbComp.eval (prfIdealGameOn targetValid outLen B n))))
     simpa only [add_assoc, add_left_comm, add_comm] using h)
 
-/-- Asymptotic security of randomized precomposition in the uniform strict oracle-PPT word
-model. The encoding key has an independent efficiently samplable law. Randomized
-prefix-freeness is required only on the source query domain, and valid encodings must lie in
-the target query domain. Valid replies have `outLen n` bits. The concrete proof uses a guarded
-output reduction and a prefix-conflict reduction against the same target PRF. -/
+/-- Asymptotic randomized precomposition in the strict oracle-PPT word model, toward
+[BonehShoup2023], v0.6, Theorem 6.9, pp. 237–238. The real game implements (6.21) with a
+uniform `n`-bit PRF key and an independent efficiently samplable encoding key. Validity
+predicates describe the source and target word domains, with malformed queries getting empty
+replies. Valid encodings must lie in the target query domain, and randomized prefix-freeness
+is required only on the source domain. The two certified reductions give the concrete pair
+factor `Q.choose 2 * ε` in place of the coarser factor in (6.22). The textbook's bounded
+block-domain specialization and the CMAC instance are tracked in #5801. -/
 theorem randomizedPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -954,8 +985,7 @@ theorem randomizedPrecomposition_indistinguishable
       ∀ q, valid n q = true → targetValid n (encode n key q) = true)
     (hε : Negligible ε) (hF : PrefixFreePseudorandomFunctionOn targetValid outLen F) :
     Game.Indistinguishable
-      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid targetValid
-        encode outLen F A n))
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
   intro A hA
@@ -974,7 +1004,7 @@ theorem randomizedPrecomposition_indistinguishable
     simpa only [mul_comm] using hε.mul_polynomiallyBounded hQpoly.choose_two
   refine negligible_of_le (((hF.secure _ hB).add (hF.secure _ hC)).add herror) fun n => ?_
   exact advantage_randomizedPrecomposition_le seed valid targetValid encode outLen F A n (Q n)
-    (ε n) (hencode n) (htarget n) (by simpa only [Q, List.length_nil, Nat.add_zero]
+    (ε n) (hencode n) (htarget n) hF.length_eq (by simpa only [Q, List.length_nil, Nat.add_zero]
       using (hbudget n []).1)
 
 end Cslib.Crypto.PRF
