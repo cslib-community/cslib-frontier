@@ -1232,12 +1232,14 @@ def header (L : Lexer) : PM (Option ℕ) := do
 /-- The tokens of the text `s`, as the lexer reads them (`Lexer.scan`): the token boundaries
 with which the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`) checks a line. -/
 def tokens (s : String) : List String :=
-  runST fun _ => do
-    let L ← Lexer.new s ⟨[], 0⟩
-    go L (fuelOf L) #[]
+  let N : Text.Names := ⟨[], 0⟩
+  let L := Lexer.new s N
+  match (go L (fuelOf L) #[]).run (Lexer.init N) with
+  | .ok ts _ => ts
+  | .error _ _ => []
 where
   /-- The tokens of `L` after the tokens `acc`, with fuel above their number. -/
-  go {σ : Type} (L : Lexer σ) : ℕ → Array String → ST σ (List String)
+  go (L : Lexer) : ℕ → Array String → PM (List String)
     | 0, acc => return acc.toList
     | fuel + 1, acc => do
       let t ← L.scan
@@ -1248,9 +1250,10 @@ where
 for the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`), which checks the
 operations of a `p` or `pol` step of version 2.0. The text `s` has no `;`. -/
 def polOpsOf (s : String) : Except String (List AOp) :=
-  runST fun _ => do
-    let L ← Lexer.new (s ++ "\n;") ⟨[], 0⟩
-    (polOps L).run
+  let N : Text.Names := ⟨[], 0⟩
+  match (polOps (Lexer.new (s ++ "\n;") N)).run (Lexer.init N) with
+  | .ok ops _ => .ok ops
+  | .error e _ => .error e
 
 end Parse
 
