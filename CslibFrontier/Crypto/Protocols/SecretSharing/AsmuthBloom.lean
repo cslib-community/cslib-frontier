@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.Data.Nat.ChineseRemainder
 
 /-!
@@ -140,10 +140,6 @@ private theorem strictMono_fin_upper_le {n k : ℕ} (f : Fin k → Fin n) (hf : 
 /-- Product of the `k` largest moduli `m (n - 1) * ⋯ * m (n - k)`. -/
 @[expose] def topProd {n : ℕ} (m : Fin n → ℕ) (k : ℕ) (hk : k ≤ n) : ℕ :=
   ∏ j : Fin k, m ⟨n - 1 - j.val, by omega⟩
-
-theorem topProd_pos {n : ℕ} {m : Fin n → ℕ} (hm : ∀ i, 0 < m i) (k : ℕ) (hk : k ≤ n) :
-    0 < topProd m k hk :=
-  Finset.prod_pos fun _ _ => hm _
 
 private theorem prod_orderEmb {n : ℕ} (m : Fin n → ℕ) (S : Finset (Fin n)) :
     ∏ i ∈ S, m i = ∏ j : Fin S.card, m (S.orderEmbOfFin rfl j) := by
@@ -362,9 +358,6 @@ every secret `s : ZMod secretMod` and `α < liftBound`. -/
 @[expose] def liftBound {n : ℕ} (params : AsmuthBloomParams n) : ℕ :=
   params.botProd / params.secretMod
 
-theorem topProd_pos {n : ℕ} (params : AsmuthBloomParams n) : 0 < params.topProd :=
-  SecretSharing.topProd_pos params.modulus_pos _ _
-
 theorem topProd_le_liftBound {n : ℕ} (params : AsmuthBloomParams n) :
     params.topProd ≤ params.liftBound := by
   have hlt := params.asmuth_bloom_cond
@@ -373,8 +366,10 @@ theorem topProd_le_liftBound {n : ℕ} (params : AsmuthBloomParams n) :
   rw [mul_comm]
   exact Nat.le_of_lt hlt
 
-theorem liftBound_pos {n : ℕ} (params : AsmuthBloomParams n) : 0 < params.liftBound :=
-  lt_of_lt_of_le params.topProd_pos params.topProd_le_liftBound
+theorem liftBound_pos {n : ℕ} (params : AsmuthBloomParams n) : 0 < params.liftBound := by
+  refine lt_of_lt_of_le ?_ params.topProd_le_liftBound
+  dsimp [topProd, SecretSharing.topProd]
+  exact Finset.prod_pos fun _ _ => params.modulus_pos _
 
 instance {n : ℕ} (params : AsmuthBloomParams n) : NeZero params.liftBound :=
   ⟨params.liftBound_pos.ne'⟩
@@ -492,31 +487,6 @@ private theorem residueEquiv_natCast (M p : ℕ) (hcop : Nat.Coprime p M) (s α 
     residueEquiv M p hcop s (α : ZMod M) = ((s + α * p : ℕ) : ZMod M) := by
   simp [residueEquiv, ZMod.coe_unitOfCoprime]
 
-private theorem toReal_map_natCast_apply (A M : ℕ) [NeZero A] [NeZero M] (r : ZMod M) :
-    (((PMF.uniformOfFintype (Fin A)).map (fun α : Fin A => (α.val : ZMod M))) r).toReal =
-      ((A / M + if r.val < A % M then 1 else 0 : ℕ) : ℝ) / (A : ℝ) := by
-  rw [Cslib.Probability.PMF.uniformOfFintype_map_apply, Fintype.card_fin, ENNReal.toReal_div,
-    ENNReal.toReal_natCast, ENNReal.toReal_natCast]
-  congr 1
-  have hcard :
-      Nat.card {α : Fin A // (α.val : ZMod M) = r} =
-        ((Finset.range A).filter fun k => k ≡ r.val [MOD M]).card := by
-    classical
-    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-    refine Finset.card_bij (fun α _ => α.val) ?_ (fun _ _ _ _ h => Fin.ext h) ?_
-    · intro α hα
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_range] at hα ⊢
-      refine ⟨α.isLt, (ZMod.natCast_eq_natCast_iff _ _ _).mp ?_⟩
-      simpa only [ZMod.natCast_zmod_val] using hα
-    · intro k hk
-      simp only [Finset.mem_filter, Finset.mem_range] at hk
-      refine ⟨⟨k, hk.left⟩, ?_, rfl⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [← ZMod.natCast_zmod_val r]
-      exact (ZMod.natCast_eq_natCast_iff _ _ _).mpr hk.right
-  rw [hcard, ← Nat.count_eq_card_filter_range,
-    Nat.count_modEq_card (b := A) (NeZero.pos M) r.val, Nat.mod_eq_of_lt (ZMod.val_lt r)]
-
 private theorem dist_map_perm_natCast_le_min {A M : ℕ} [NeZero A] [NeZero M]
     (e₁ e₂ : Equiv.Perm (ZMod M)) :
     let ν := (PMF.uniformOfFintype (Fin A)).map (fun α : Fin A => (α.val : ZMod M))
@@ -540,7 +510,7 @@ private theorem dist_map_perm_natCast_le_min {A M : ℕ} [NeZero A] [NeZero M]
   have hval (e : Equiv.Perm (ZMod M)) (z : ZMod M) :
       ((ν.map e) z).toReal = ((A / M : ℕ) : ℝ) / (A : ℝ) +
         (if z ∈ T e then (1 : ℝ) else 0) / (A : ℝ) := by
-    rw [Cslib.Probability.PMF.map_equiv_apply, toReal_map_natCast_apply]
+    rw [Cslib.Probability.PMF.map_equiv_apply, Cslib.Probability.PMF.toReal_map_natCast_apply]
     simp only [T, Finset.mem_filter, Finset.mem_univ, true_and, Nat.cast_add, add_div]
     congr 2
     split_ifs <;> norm_num
