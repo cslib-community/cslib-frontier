@@ -901,7 +901,7 @@ theorem factOnBackdoor_poll_mapSpendPrivate {n : ℕ} (maxCredit : ℕ → ℕ)
   simp only [factOnBackdoor, ACTState.openSpendViews, ACTState.openIssueViews,
     ACTState.mapSpendPrivate, List.zipIdx_map, List.filterMap_map]
   congr 1
-  refine List.filterMap_congr fun p _ => ?_
+  refine List.filterMap_congr rfl fun p _ => ?_
   rcases p with ⟨⟨ph, cl⟩, sid⟩
   cases ph <;> rfl
 
