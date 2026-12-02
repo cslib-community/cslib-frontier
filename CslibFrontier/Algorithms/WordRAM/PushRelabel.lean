@@ -20,7 +20,6 @@ import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Relabel-to-Front Maximum Flow in `O(|V|³)` Word-RAM Time
@@ -753,7 +752,6 @@ private theorem outputList_eq_answerWords (inst : Instance) (mem : ℕ → ℕ)
 
 end Helpers
 
-
 /-! ### Machine state invariants and representation uniqueness -/
 
 section Invariants
@@ -890,14 +888,6 @@ private structure OrderMem (inst : Instance) (done todo : List (Fin inst.n)) (x 
   hlen : (done ++ todo).length = inst.n - 2
   hmem : ∀ (i : ℕ) (hi : i < (done ++ todo).length),
     x.mem (oBase inst.n + i) = ((done ++ todo)[i]'hi).val
-
-private theorem OrderMem.of_eq {inst : Instance} {done todo : List (Fin inst.n)} {x y : Data 32}
-    (h : OrderMem inst done todo x) (hr : y.regs rPos = x.regs rPos)
-    (hm : ∀ i < inst.n - 2, y.mem (oBase inst.n + i) = x.mem (oBase inst.n + i)) :
-    OrderMem inst done todo y :=
-  { hrPos := hr.trans h.hrPos
-    hlen := h.hlen
-    hmem := fun i hi => (hm i (h.hlen ▸ hi)).trans (h.hmem i hi) }
 
 /-- Combined outer invariant at step boundaries of `outerCode`. -/
 private structure RTFMem (inst : Instance) (st : RTFState inst.toNetwork) (x : Data 32) : Prop where
@@ -1266,7 +1256,7 @@ private theorem admissibleCode_spec (inst : Instance) {w : ℕ} (hw : Fits w ins
   · exact ⟨rfl, by wram_simp, by simp [hc]⟩
 
 private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
-    {u v : Fin inst.n} {s : CAState inst.toNetwork} (_hs : CAInv (defaultAdj inst.n) s)
+    {u v : Fin inst.n} {s : CAState inst.toNetwork}
     (hact : s.pr.flow.IsActive u)
     (hadm : 0 < s.pr.flow.resCap u v ∧ s.pr.height u = s.pr.height v + 1)
     {x : Data 32} (hx : CtxInv inst x) (hxca : CAMem inst s x.mem)
@@ -1378,7 +1368,6 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
 
 private theorem advanceCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
     {u : Fin inst.n} {k : ℕ} (hk : k < inst.n) {s : CAState inst.toNetwork}
-    (_hs : CAInv (defaultAdj inst.n) s)
     {x : Data 32} (hx : CtxInv inst x) (hxca : CAMem inst s x.mem)
     (hxu : x.regs rU = u.val) (hxcur : x.regs rCur = k) :
     let vs := (List.finRange inst.n).drop (k + 1)
@@ -1483,7 +1472,7 @@ private theorem dischargeCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst
       · subst hmem₁
         by_cases hadm : 0 < s.pr.flow.resCap u wv ∧ s.pr.height u = s.pr.height wv + 1
         · wram_exec * [hv2₁, hadm]
-          wram_call (pushBody_spec inst hw hs hact hadm ..) framed [hxu, hycur, hyex, hrc₁, hwv]
+          wram_call (pushBody_spec inst hw hact hadm ..) framed [hxu, hycur, hyex, hrc₁, hwv]
             with v₂ m₂ ⟨hzca, hzex, hztop⟩
           · obtain ⟨hs', hd_eq⟩ := discharge_push_step hadj hs hact hcur_cons hadm
             set s' : CAState inst.toNetwork := ⟨s.pr.apply (.push u wv), s.cur⟩
@@ -1499,7 +1488,7 @@ private theorem dischargeCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst
               simp only [↓reduceIte, Nat.zero_add, List.length_cons]; omega
           · struct_frame hx
         · wram_exec * [hv2₁, hadm]
-          wram_call (advanceCode_spec inst hw hk_lt hs ..) framed [hxu, hycur] with
+          wram_call (advanceCode_spec inst hw hk_lt ..) framed [hxu, hycur] with
             v₂ m₂ ⟨hzca, hzcur, hzmem⟩
           · obtain ⟨hs', hd_eq⟩ := discharge_advance_step hadj hs hact hcur_cons hadm
             set s' : CAState inst.toNetwork :=
@@ -1533,7 +1522,7 @@ end DischargeLowering
 section OuterLowering
 
 private theorem shiftOrderCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
-    (_hst : inst.s ≠ inst.t) {u : Fin inst.n} {done rest : List (Fin inst.n)}
+    {u : Fin inst.n} {done rest : List (Fin inst.n)}
     (hlen : (done ++ u :: rest).length = inst.n - 2)
     {x : Data 32} (hx : CtxInv inst x)
     (hxord : OrderMem inst done (u :: rest) x) (hxu : x.regs rU = u.val) :
@@ -1708,7 +1697,7 @@ private theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wor
               List.singleton_append] using hm₁_ord i (by simpa [List.append_assoc] using hi)⟩ :
           OrderMem inst (st.done ++ [u]) rest _)
     · wram_exec * [outerBranch, hdrel, hrel]
-      wram_call (shiftOrderCode_spec inst hw hst (htodo ▸ hst_mem.hord.hlen) ..) framed with
+      wram_call (shiftOrderCode_spec inst hw (htodo ▸ hst_mem.hord.hlen) ..) framed with
         v₂ m₂ ⟨hzord, hzlow⟩
       · suffices hz_mem : RTFMem inst st' _ by
           have hbound := hpot_z_step _ (8 * inst.n + 7) hz_mem (by simp [hrel])
