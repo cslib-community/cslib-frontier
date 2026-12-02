@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.PadBlocks
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Foundations.Data.List.ModifyLast
 public import Cslib.Probability.PMF
@@ -48,6 +49,7 @@ tracked in #5801.
   `1/|X|`-prefix-free, including for the empty message (Exercise 6.15).
 * `isRandPrefixFreeEncoding_cmacRpf`: for `0 < n` and two independent uniform keys, CMAC's
   encoding is randomized `2⁻ⁿ`-prefix-free.
+* `isRandPrefixFreeEncoding_flatMap_cmacRpf`: the same bound holds for the concatenated bits.
 * `length_cmacRpf_le`: for `0 < n` and `1 ≤ ℓ`, CMAC's encoding of a message of at most `nℓ` bits
   has at most `ℓ` blocks, the book's codomain.
 
@@ -355,5 +357,18 @@ theorem isRandPrefixFreeEncoding_cmacRpf {n : ℕ} (hn : 0 < n) :
   · obtain ⟨c, hc⟩ := exists_key_eq_of_length_lt hL₁ hgt
     exact card_filter_selectKey_le b₁ (fun _ => c) _ fun k hk =>
       hc _ _ ((prefixCompatible_comm _ _).mp (Finset.mem_filter.mp hk).2)
+
+/-- Concatenating CMAC's positive-width output blocks gives a bit-list encoding with the same
+randomized prefix-free bound. -/
+theorem isRandPrefixFreeEncoding_flatMap_cmacRpf {n : ℕ} (hn : 0 < n) :
+    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n × BitString n))
+      (fun k m => (cmacRpf n k m).flatMap List.ofFn) ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+  have h := isRandPrefixFreeEncoding_cmacRpf hn
+  refine ⟨fun k m hnil => h.ne_nil k m ?_, fun _ _ hne => ?_⟩
+  · apply List.prefix_nil.mp
+    apply (BitString.flatMap_ofFn_prefix_iff hn).mp
+    rw [hnil]
+    exact List.nil_prefix
+  · simpa only [PrefixCompatible, BitString.flatMap_ofFn_prefix_iff hn] using h.prob_le hne
 
 end Cslib.Crypto.PRF

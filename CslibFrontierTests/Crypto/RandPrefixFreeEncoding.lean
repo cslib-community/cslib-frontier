@@ -52,6 +52,19 @@ example {n ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ) :
   ⟨(isRandPrefixFreeEncoding_cmacRpf hn).comp_injective Subtype.val_injective,
     fun k m => length_cmacRpf_le hn hℓ k m.property⟩
 
+/-- Flattened CMAC retains the prefix-free bound and has at most `nℓ` bits on the bounded domain. -/
+example {n ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ) :
+    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n × BitString n))
+        (fun k (m : {m : List Bool // m.length ≤ n * ℓ}) =>
+          (cmacRpf n k m.val).flatMap List.ofFn)
+        ((2 : ℝ≥0∞) ^ n)⁻¹ ∧
+      ∀ k (m : {m : List Bool // m.length ≤ n * ℓ}),
+        ((cmacRpf n k m.val).flatMap List.ofFn).length ≤ n * ℓ := by
+  refine ⟨(isRandPrefixFreeEncoding_flatMap_cmacRpf hn).comp_injective Subtype.val_injective,
+    fun k m => ?_⟩
+  simpa [List.length_flatMap, Nat.mul_comm n] using
+    Nat.mul_le_mul_right n (length_cmacRpf_le hn hℓ k m.property)
+
 /-- Repeating a single message introduces no pair of distinct messages in the ideal transcript. -/
 example {K X : Type} {seed : PMF K} {rpf : K → Bool → List X} {ε : ℝ≥0∞}
     (h : IsRandPrefixFreeEncoding seed rpf ε) :
