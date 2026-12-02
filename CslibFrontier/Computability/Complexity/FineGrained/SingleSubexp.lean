@@ -516,7 +516,7 @@ end UniformFamily
 /-- Family `ETH` implies single-machine `SingleETH` (the contrapositive
 `DecidableInSingleSubexpTime.decidableInSubexpTime` is unconditional). -/
 theorem ETH.singleETH (h : ETH) : SingleETH := fun hsingle =>
-  (ETH_iff_not_decidableInSubexpTime.mp h) hsingle.decidableInSubexpTime
+  h hsingle.decidableInSubexpTime
 
 /-- Family `SharpETH` implies single-machine `SingleSharpETH`. -/
 theorem SharpETH.singleSharpETH (h : SharpETH) : SingleSharpETH := fun hsingle =>

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Data.Finset.Basic
+public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.Forall2
 import Mathlib.Data.List.GetD
 
@@ -91,6 +92,21 @@ theorem exists_other_index_of_two_le_filter_contains {α : Type*} [DecidableEq �
   by_cases hji : j = i
   · exact ⟨k, hk, by omega, hpk⟩
   · exact ⟨j, hj, hji, hpj⟩
+
+/-- Partitioning a duplicate-free list by a finite subset gives the subset's cardinality
+on the inside and the difference of the cardinalities on the outside. -/
+theorem Nodup.length_filter_mem_finset {α : Type*} [DecidableEq α] {l : List α}
+    (hl : l.Nodup) {s : Finset α} (hs : s ⊆ l.toFinset) :
+    (l.filter (· ∈ s)).length = s.card ∧ (l.filter (· ∉ s)).length = l.length - s.card := by
+  have hin : (l.filter (· ∈ s)).length = s.card := by
+    rw [← toFinset_card_of_nodup (hl.filter _), toFinset_filter]
+    congr 1
+    ext x
+    simpa using fun h => mem_toFinset.mp (hs h)
+  refine ⟨hin, ?_⟩
+  have := length_eq_length_filter_add (l := l) fun x => decide (x ∈ s)
+  rw [show l.filter (· ∉ s) = l.filter fun x => !decide (x ∈ s) by congr 1]
+  omega
 
 /-- Filtering `C` by non-membership in `H` takes the set difference `C.toFinset \ H.toFinset`. -/
 theorem toFinset_filter_not_mem {α : Type*} [DecidableEq α] (C H : List α) :

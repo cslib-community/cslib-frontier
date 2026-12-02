@@ -244,7 +244,7 @@ def encodeElGamalPublicKey (input : F.Desc × ℕ) : List Bool :=
 
 /-- Word-level ElGamal public-key computation is computable in polynomial time. -/
 theorem computableInPolyTime_encodeElGamalPublicKey :
-    ComputableInPolyTime F.encodeElGamalPublicKey (encPair F.encDesc encNat) encBits :=
+    ComputableInPolyTime F.encodeElGamalPublicKey (encProd F.encDesc encNat) encBits :=
   F.computableInPolyTime_smul.comp <| (by fun_prop : ComputableInPolyTime Prod.fst _ _).prod <|
     (by fun_prop : ComputableInPolyTime Prod.snd _ _).prod <|
       F.computableInPolyTime_generator.comp (by fun_prop)
@@ -305,8 +305,8 @@ def encodeElGamalEncrypt (input : F.Desc × List Bool × List Bool × ℕ) : Lis
 /-- Word-level ElGamal encryption is computable in polynomial time. -/
 theorem computableInPolyTime_encodeElGamalEncrypt :
     ComputableInPolyTime F.encodeElGamalEncrypt
-      (encPair F.encDesc (encPair encBits (encPair encBits encNat)))
-      (encPair encBits encBits) :=
+      (encProd F.encDesc (encProd encBits (encProd encBits encNat)))
+      (encProd encBits encBits) :=
   (F.computableInPolyTime_smul.comp (.prod (by fun_prop) (.prod (by fun_prop)
     (F.computableInPolyTime_generator.comp (by fun_prop))))).prod
     (F.computableInPolyTime_add.comp (.prod (by fun_prop) (.prod
@@ -347,7 +347,7 @@ theorem decodeElGamal_encodeElGamalEncrypt (d : F.Desc) (a b : ℕ) (m : F.Carri
 /-- Encoded ElGamal decryption is computable in polynomial time. -/
 theorem computableInPolyTime_decodeElGamal :
     ComputableInPolyTime F.decodeElGamal
-      (encPair F.encDesc (encPair encNat (encPair encBits encBits))) encBits :=
+      (encProd F.encDesc (encProd encNat (encProd encBits encBits))) encBits :=
   have horder := F.computableInPolyTime_order.comp (by fun_prop)
   F.computableInPolyTime_add.comp (.prod (by fun_prop) (.prod (by fun_prop)
     (F.computableInPolyTime_smul.comp (.prod (by fun_prop) (.prod
@@ -357,12 +357,12 @@ theorem computableInPolyTime_decodeElGamal :
 /-! ### Shared typed-message ElGamal IND-CPA reduction ([BonehShoup2023], Exercise 11.5(a)) -/
 
 /-- Encoding of the five-argument challenge guard input `(n, d, pk, m₀, m₁)`, with `n` in unary
-(`encUnary`) and every component except the last framed by `encPair`. It is used to share the
+(`encUnary`) and every component except the last framed by `encProd`. It is used to share the
 typed-message ElGamal reduction between external `valid` predicates and decodable-group membership
 checks. -/
 abbrev encElGamalMsgGuardInput {Msg : Type} (encMsg : Msg ↪ List Bool) :
     (ℕ × F.Desc × List Bool × Msg × Msg) ↪ List Bool :=
-  encPair encUnary (encPair F.encDesc (encPair encBits (encPair encMsg encMsg)))
+  encProd encUnary (encProd F.encDesc (encProd encBits (encProd encMsg encMsg)))
 
 /-- Shared IND-CPA experiment for multiplicative ElGamal parameterized by a guard predicate
 `guard : ℕ → F.Desc → List Bool → Msg → Msg → Bool` that receives both the group description `d`
@@ -373,12 +373,12 @@ noncomputable def elGamalMsgCPAGameWith {Msg : Type}
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
   let choice ← ProbComp.eval (adversary.choose n pk)
   if guard n d pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
     let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
     let β ← PMF.uniformOfFintype (ZMod (F.order d))
-    let ct := encPair encBits encBits
+    let ct := encProd encBits encBits
       (F.encode d (β • F.generator d),
         F.add (d, F.encode d ((α * β) • F.generator d), encodeMsg d m))
     ProbComp.eval (adversary.guess n choice.2 ct)
@@ -391,11 +391,11 @@ def elGamalMsgToDDHDistinguisherWith {Msg : Type}
     (encodeMsg : F.Desc → Msg → List Bool)
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) : F.DDHDistinguisher :=
   fun n d u v w => do
-    let pk := encPair F.encDesc encBits (d, F.encode d u)
+    let pk := encProd F.encDesc encBits (d, F.encode d u)
     let choice ← adversary.choose n pk
     if guard n d pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
       let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-      let ct := encPair encBits encBits (F.encode d v, F.add (d, F.encode d w, encodeMsg d m))
+      let ct := encProd encBits encBits (F.encode d v, F.add (d, F.encode d w, encodeMsg d m))
       adversary.guess n choice.2 ct
     else
       return false
@@ -421,7 +421,7 @@ theorem ddhRandomGame_elGamalMsgToDDHDistinguisherWith_false_eq_true {Msg : Type
     (encodeMsg : F.Desc → Msg → List Bool)
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
     (hsound : ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
-      guard n d (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      guard n d (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
           (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
     F.ddhRandomGame setup
@@ -434,12 +434,12 @@ theorem ddhRandomGame_elGamalMsgToDDHDistinguisherWith_false_eq_true {Msg : Type
     apply_ite ProbComp.eval, ProbComp.eval_pure]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
   pmf_swap with α β choice
-  by_cases hv : guard n d (encPair F.encDesc encBits (d, F.encode d (α • F.generator d)))
+  by_cases hv : guard n d (encProd F.encDesc encBits (d, F.encode d (α • F.generator d)))
       choice.1.1 choice.1.2 = true
   · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound d hd _ choice.1.1 choice.1.2 hv
     simp only [hv, ↓reduceIte, hx₀, hx₁, F.add_encode]
     let k x := ProbComp.eval (adversary.guess n choice.2
-      (encPair encBits encBits (F.encode d (β • F.generator d), F.encode d x)))
+      (encProd encBits encBits (F.encode d (β • F.generator d), F.encode d x)))
     exact (F.uniform_smul_generator_add d x₀ k).trans (F.uniform_smul_generator_add d x₁ k).symm
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
 
@@ -449,7 +449,7 @@ theorem advantage_elGamalMsgCPAGameWith_le_ideal {Msg : Type}
     (encodeMsg : F.Desc → Msg → List Bool)
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
     (hsound : ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
-      guard n d (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      guard n d (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
           (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)) :
     Game.advantage (F.elGamalMsgCPAGameWith guard encodeMsg setup adversary false n)
@@ -483,20 +483,20 @@ theorem isPPT_elGamalMsgToDDHDistinguisherWith {Msg : Type} {encMsg : Msg ↪ Li
       (F.encElGamalMsgGuardInput encMsg) encBool)
     {encodeMsg : F.Desc → Msg → List Bool}
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary bit).IsPPT :=
   (hA.choose.on.preprocess
     (prepare := fun x : F.DDHInput =>
-      (x.secParam, encPair F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic)))
+      (x.secParam, encProd F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic)))
     (.prod (by fun_prop) (.encoding_comp (by fun_prop)))).bind_with <|
     IsPPTOn.cond
       (hguard.comp (.prod (by fun_prop) (.prod (by fun_prop)
         (.prod (.encoding_comp (by fun_prop)) (by fun_prop)))))
       (hA.guess.preprocess
         (prepare := fun p : F.DDHInput × Encryption.ChoiceOut Msg =>
-          (p.1.secParam, p.2.2, encPair encBits encBits
+          (p.1.secParam, p.2.2, encProd encBits encBits
             (F.encode _ p.1.rightPublic,
               F.add (p.1.groupParameters, F.encode _ p.1.candidateShared,
                 encodeMsg p.1.groupParameters (if bit then p.2.1.2 else p.2.1.1)))))
@@ -521,11 +521,11 @@ theorem DDH.negligible_elGamalMsgCPAGameWith_ideal {F : PrimeOrderGroupFamily}
       (fun ⟨n, d, pk, m₀, m₁⟩ => guard n d pk m₀ m₁)
       (F.encElGamalMsgGuardInput encMsg) encBool)
     (hsound : ∀ n, ∀ d ∈ (setup n).support, ∀ u m₀ m₁,
-      guard n d (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      guard n d (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
           (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁))
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
     Negligible fun n =>
@@ -575,7 +575,7 @@ theorem ddhRealGame_elGamalMsgToDDHDistinguisher {Msg : Type}
 supported by `setup n`. -/
 def AdmitsGroupElementsOn (setup : ℕ → PMF F.Desc) {Msg : Type}
     (encodeMsg : F.Desc → Msg → List Bool) (valid : ℕ → List Bool → Msg → Msg → Bool) : Prop :=
-  ∀ n, ∀ d ∈ (setup n).support, ∀ u m₀ m₁, valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+  ∀ n, ∀ d ∈ (setup n).support, ∀ u m₀ m₁, valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
     (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
       (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)
 
@@ -584,7 +584,7 @@ public key `(d, u)`, an admissible pair `(m₀, m₁)` has both `encodeMsg d m�
 in `Set.range (F.encode d)`. -/
 def AdmitsGroupElements {Msg : Type} (encodeMsg : F.Desc → Msg → List Bool)
     (valid : ℕ → List Bool → Msg → Msg → Bool) : Prop :=
-  ∀ n d u m₀ m₁, valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+  ∀ n d u m₀ m₁, valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
     (∃ x₀ : F.Carrier d, encodeMsg d m₀ = F.encode d x₀) ∧
       (∃ x₁ : F.Carrier d, encodeMsg d m₁ = F.encode d x₁)
 
@@ -649,7 +649,7 @@ theorem isPPT_elGamalMsgToDDHDistinguisher {Msg : Type} {encMsg : Msg ↪ List B
       (Encryption.encChallengePairInput encMsg) encBool)
     {encodeMsg : F.Desc → Msg → List Bool}
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit).IsPPT :=
@@ -670,7 +670,7 @@ theorem DDH.negligible_elGamalMsgCPAGameOn_ideal {F : PrimeOrderGroupFamily}
       (Encryption.encChallengePairInput encMsg) encBool)
     (hsound : F.AdmitsGroupElementsOn setup encodeMsg valid)
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
     Negligible fun n =>
@@ -709,7 +709,7 @@ theorem admitsGroupElements_encodeBit :
 /-- `encodeBit` is computable in polynomial time from the group description and the bit. -/
 theorem computableInPolyTime_encodeBit :
     ComputableInPolyTime (fun p : F.Desc × Bool => F.encodeBit p.1 p.2)
-      (encPair F.encDesc encBool) encBits :=
+      (encProd F.encDesc encBool) encBits :=
   F.computableInPolyTime_smul.comp (.prod (by fun_prop) (.prod
     ((by fun_prop : ComputableInPolyTime Prod.snd _ _).ite' (.const 1) (.const 0))
     (F.computableInPolyTime_generator.comp (by fun_prop))))
@@ -723,11 +723,11 @@ noncomputable def elGamalCPAGame (setup : ℕ → PMF F.Desc)
     (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
   let choice ← ProbComp.eval (adversary.choose n pk)
   let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
-  let ct := encPair encBits encBits
+  let ct := encProd encBits encBits
     (F.encode d (β • F.generator d),
       F.encode d ((α * β) • F.generator d + F.bitElement d m))
   ProbComp.eval (adversary.guess n choice.2 ct)
@@ -862,7 +862,7 @@ theorem DDH.negligible_elGamalGroupCPAGameOn_ideal {F : PrimeOrderGroupFamily}
     (hDDH : F.DDH setup)
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool)
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool)
     (hsound : F.AdmitsGroupElements (fun _ m => m) valid)
     {adversary : Encryption.WordAdversary} (hA : adversary.IsPPT) :
     Negligible fun n =>
@@ -938,10 +938,10 @@ private theorem computableInPolyTime_listXor_pair {α : Type} {encIn : α ↪ Li
 
 /-- Word-level Hashed ElGamal encryption is computable in polynomial time whenever `H` is. -/
 theorem computableInPolyTime_encodeHashedElGamalEncrypt {H : F.Desc × List Bool → List Bool}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits) :
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits) :
     ComputableInPolyTime (F.encodeHashedElGamalEncrypt H)
-      (encPair F.encDesc (encPair encBits (encPair encBits encNat)))
-      (encPair encBits encBits) :=
+      (encProd F.encDesc (encProd encBits (encProd encBits encNat)))
+      (encProd encBits encBits) :=
   (F.computableInPolyTime_smul.comp (.prod (by fun_prop) (.prod (by fun_prop)
     (F.computableInPolyTime_generator.comp (by fun_prop))))).prod
     (computableInPolyTime_listXor_pair
@@ -976,9 +976,9 @@ theorem decodeHashedElGamal_hashedElGamalEncrypt (H : F.Desc × List Bool → Li
 
 /-- Word-level Hashed ElGamal decryption is computable in polynomial time whenever `H` is. -/
 theorem computableInPolyTime_decodeHashedElGamal {H : F.Desc × List Bool → List Bool}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits) :
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits) :
     ComputableInPolyTime (F.decodeHashedElGamal H)
-      (encPair F.encDesc (encPair encNat (encPair encBits encBits))) encBits :=
+      (encProd F.encDesc (encProd encNat (encProd encBits encBits))) encBits :=
   computableInPolyTime_listXor_pair
     (hH.comp (.prod (by fun_prop) (F.computableInPolyTime_smul.comp (by fun_prop))))
     (by fun_prop)
@@ -995,12 +995,12 @@ noncomputable def hashedElGamalCPAGame (setup : ℕ → PMF F.Desc)
     (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
   let choice ← ProbComp.eval (adversary.choose n pk)
   let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   let pad := H (d, F.encode d ((α * β) • F.generator d))
-  let ct := encPair encBits encBits
+  let ct := encProd encBits encBits
     (F.encode d (β • F.generator d), Cslib.BitString.listXor pad.length [pad, m])
   ProbComp.eval (adversary.guess n choice.2 ct)
 
@@ -1091,7 +1091,7 @@ theorem secureKDF_iff_encoded (setup : ℕ → PMF F.Desc) (H : F.Desc × List B
     (msgLen : ℕ → ℕ) :
     F.SecureKDF setup H msgLen ↔
       ∀ W : ℕ → F.Desc × List Bool × List Bool × List Bool → ProbComp Bool,
-        IsPPTOn (encPair encUnary (encPair F.encDesc (encPair encBits (encPair encBits encBits))))
+        IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
           encBool (fun x => W x.1 x.2) →
         Negligible fun n => Game.advantage
           (F.kdfRealGame setup H (fun n d u v key => W n (d, F.encode d u, F.encode d v, key)) n)
@@ -1124,7 +1124,7 @@ def kdfToDDHDistinguisher (H : F.Desc × List Bool → List Bool)
 /-- `kdfToDDHDistinguisher H` is uniform strict PPT whenever `H` is polynomial time and the
 key-derivation distinguisher is uniform strict PPT. -/
 theorem isPPT_kdfToDDHDistinguisher {H : F.Desc × List Bool → List Bool}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     {distinguisher : F.KDFDistinguisher} (hD : distinguisher.IsPPT) :
     (F.kdfToDDHDistinguisher H distinguisher).IsPPT :=
   hD.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (hH.comp (by fun_prop))
@@ -1137,10 +1137,10 @@ adversary's guess. -/
 def hashedElGamalToKDFDistinguisher (adversary : Encryption.WordAdversary) (bit : Bool) :
     F.KDFDistinguisher :=
   fun n d u v pad => do
-    let pk := encPair F.encDesc encBits (d, F.encode d u)
+    let pk := encProd F.encDesc encBits (d, F.encode d u)
     let choice ← adversary.choose n pk
     let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-    let ct := encPair encBits encBits
+    let ct := encProd encBits encBits
       (F.encode d v, Cslib.BitString.listXor pad.length [pad, m])
     adversary.guess n choice.2 ct
 
@@ -1169,11 +1169,11 @@ theorem isPPT_hashedElGamalToKDFDistinguisher {adversary : Encryption.WordAdvers
     (F.hashedElGamalToKDFDistinguisher adversary bit).IsPPT :=
   (hA.choose.on.preprocess
     (prepare := fun x : F.KDFInput =>
-      (x.secParam, encPair F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic)))
+      (x.secParam, encProd F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic)))
     (.prod (by fun_prop) (.encoding_comp (by fun_prop)))).bind_with <|
     hA.guess.preprocess
       (prepare := fun p : F.KDFInput × Encryption.ChoiceOut (List Bool) =>
-        (p.1.secParam, p.2.2, encPair encBits encBits
+        (p.1.secParam, p.2.2, encProd encBits encBits
           (F.encode _ p.1.rightPublic,
             Cslib.BitString.listXor p.1.key.length
               [p.1.key, if bit then p.2.1.2 else p.2.1.1])))
@@ -1194,7 +1194,7 @@ theorem kdfIdealGame_hashedElGamalToKDFDistinguisher_false_eq_true (setup : ℕ 
   simp_rw [PMF.bind_comm (Cslib.BitString.uniformList (msgLen n))]
   congr 1; funext choice
   let f pad := ProbComp.eval (adversary.guess n choice.2
-    (encPair encBits encBits (F.encode d (β • F.generator d), pad)))
+    (encProd encBits encBits (F.encode d (β • F.generator d), pad)))
   have hpad (m : List Bool) :
       ((Cslib.BitString.uniformList (msgLen n)).bind fun pad =>
         f (Cslib.BitString.listXor pad.length [pad, m])) =
@@ -1253,7 +1253,7 @@ theorem DDH.negligible_hashedElGamalCPAGame_ideal {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc}
     {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
     (hDDH : F.DDH setup) (hKDF : F.SecureKDF setup H msgLen)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     {adversary : Encryption.WordAdversary} (hA : adversary.IsPPT) :
     Negligible fun n =>
       Game.advantage (F.hashedElGamalCPAGame setup H adversary false n)

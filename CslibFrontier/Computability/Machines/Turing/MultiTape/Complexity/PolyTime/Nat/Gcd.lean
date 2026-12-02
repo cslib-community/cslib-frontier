@@ -51,8 +51,9 @@ whenever `Nat.Coprime a m`.
   `Turing.MultiTapeTM.BinaryGcd.modInv_eq_zmod_inv_val`:
   correctness, range bounds, and `ZMod` inverse bridge for `BinaryGcd.modInv`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_gcd`, `.binary_gcd'`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.binary_lcm`, `.binary_lcm'`,
   `Turing.MultiTapeTM.ComputableInPolyTime.binary_modInv`, `.binary_modInv'`: polynomial-time
-  certificates for `Nat.gcd` and `BinaryGcd.modInv` on `encNat`.
+  certificates for `Nat.gcd`, `Nat.lcm`, and `BinaryGcd.modInv` on `encNat`.
 
 ## References
 

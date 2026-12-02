@@ -18,8 +18,10 @@ import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Fintype.BigOperators
@@ -94,6 +96,7 @@ namespace Cslib.MachineLearning.UniformLearning
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.MachineLearning.UniformLearning
 open Cslib.Probability Finset
+open scoped BigOperators
 
 /-! ### Coordinate support bound for De Morgan circuits -/
 
@@ -119,6 +122,10 @@ private theorem uniformError_eq_card_div {n : ℕ} (f g : BooleanFunction n) :
     congr 1; ext x; simp [ne_comm]
   rw [heq]
 
+private theorem uniformError_eq_expect {n : ℕ} (f g : BooleanFunction n) :
+    uniformError f g = 𝔼 x, (if f x ≠ g x then 1 else 0 : ℝ) := by
+  rw [Fintype.expect_boole, Finset.nnratCast_dens, uniformError_eq_card_div]
+
 private theorem uniformError_tri {n : ℕ} (f g h : BooleanFunction n) :
     uniformError f h ≤ uniformError f g + uniformError g h := by
   simp only [uniformError, ← add_div]
@@ -136,9 +143,9 @@ private theorem expect_uniformError_restrictCoords_le {n : ℕ} (f : BooleanFunc
       (Fintype.card (BitString n) : ℝ) ≤
       ∑ i ∈ S \ T, BitString.influence i (fun x => BitString.signVal (f x)) := by
   classical
+  rw [← Fintype.expect_eq_sum_div_card]
   suffices ∀ (U : Finset (Fin n)) (T : Finset (Fin n)), S \ T = U →
-      (∑ r : BitString n, uniformError f (restrictCoords f T r)) /
-        (Fintype.card (BitString n) : ℝ) ≤
+      (𝔼 r, uniformError f (restrictCoords f T r)) ≤
         ∑ i ∈ U, BitString.influence i (fun x => BitString.signVal (f x)) by
     exact this (S \ T) T rfl
   intro U
@@ -146,130 +153,77 @@ private theorem expect_uniformError_restrictCoords_le {n : ℕ} (f : BooleanFunc
   | empty =>
     intro T hT
     have hsub : S ⊆ T := Finset.sdiff_eq_empty_iff_subset.1 hT
-    have hzero : ∀ r : BitString n, uniformError f (restrictCoords f T r) = 0 := fun r => by
-      have heq : restrictCoords f T r = f := funext fun x =>
-        hdep fun i hi => by simp [hsub hi]
-      rw [heq, uniformError_self]
-    simp [hzero]
-  | @insert i₀ U hi₀ ih =>
+    have hsame (r : BitString n) : restrictCoords f T r = f :=
+      funext fun x => hdep fun i hi => by simp [hsub hi]
+    simp [hsame, uniformError_self]
+  | @insert i U hi ih =>
     intro T hT
-    let T' : Finset (Fin n) := insert i₀ T
+    let T' := insert i T
+    have hiT : i ∉ T := (Finset.mem_sdiff.1 (hT.symm ▸ Finset.mem_insert_self i U)).2
     have hT' : S \ T' = U := by
-      ext j
-      simp only [Finset.mem_sdiff, T', Finset.mem_insert, not_or]
-      have hmem : j ∈ S \ T ↔ j ∈ insert i₀ U := by rw [hT]
-      simp only [Finset.mem_sdiff, Finset.mem_insert] at hmem
-      constructor
-      · rintro ⟨hjS, hjne, hjT⟩
-        rcases hmem.1 ⟨hjS, hjT⟩ with rfl | hjU
-        · exact absurd rfl hjne
-        · exact hjU
-      · intro hjU
-        have hjne : j ≠ i₀ := fun h => hi₀ (h ▸ hjU)
-        obtain ⟨hjS, hjT⟩ := hmem.2 (Or.inr hjU)
-        exact ⟨hjS, hjne, hjT⟩
-    have hih := ih T' hT'
-    have htri : ∀ r : BitString n,
-        uniformError f (restrictCoords f T r) ≤
-          uniformError f (restrictCoords f T' r) +
-          uniformError (restrictCoords f T' r) (restrictCoords f T r) := fun r =>
-      uniformError_tri f (restrictCoords f T' r) (restrictCoords f T r)
+      rw [show T' = insert i T from rfl, Finset.sdiff_insert, hT, Finset.erase_insert hi]
+    let mix (r x : BitString n) : BitString n := fun j => if j ∈ T' then x j else r j
+    let swapFun : BitString n × BitString n → BitString n × BitString n := fun p =>
+      (mix p.1 p.2, mix p.2 p.1)
+    have hswap : Function.Involutive swapFun := fun ⟨r, x⟩ =>
+      Prod.ext (funext fun j => by by_cases hj : j ∈ T' <;> simp [swapFun, mix, hj])
+        (funext fun j => by by_cases hj : j ∈ T' <;> simp [swapFun, mix, hj])
+    let disagreement (p : BitString n × BitString n) : ℝ :=
+      if restrictCoords f T' p.1 p.2 ≠ restrictCoords f T p.1 p.2 then 1 else 0
+    let sensitive (y : BitString n) : ℝ :=
+      if BitString.derivative i (fun x => BitString.signVal (f x)) y ≠ 0 then 1 else 0
+    have hpoint (p : BitString n × BitString n) : disagreement p ≤ sensitive (swapFun p).1 := by
+      obtain ⟨r, x⟩ := p
+      by_cases hne : restrictCoords f T' r x ≠ restrictCoords f T r x
+      · have hbit : x i ≠ r i := by
+          intro heq
+          apply hne
+          simp only [restrictCoords]
+          apply congrArg f
+          funext j
+          by_cases hj : j = i
+          · subst j
+            simp [T', hiT, heq]
+          · simp [T', hj]
+        have hflip : Function.update (mix r x) i (!(mix r x i)) =
+            fun j => if j ∈ T then x j else r j := by
+          funext j
+          by_cases hj : j = i
+          · subst j
+            simp only [Function.update_self, mix, T', Finset.mem_insert_self, ite_true, hiT,
+              ite_false]
+            cases hx : x i <;> cases hr : r i <;> simp_all
+          · simp [mix, T', hj]
+        have hs : BitString.derivative i (fun x => BitString.signVal (f x)) (mix r x) ≠ 0 := by
+          rw [BitString.derivative_signVal_ne_zero_iff, hflip]
+          exact hne.symm
+        simp [disagreement, hne, sensitive, swapFun, hs]
+      · have heq : restrictCoords f T' r x = restrictCoords f T r x := not_ne_iff.mp hne
+        simp only [disagreement, heq, ne_self_iff_false, ite_false, sensitive]
+        split_ifs <;> norm_num
     have hstep :
-        (∑ r : BitString n, uniformError (restrictCoords f T' r) (restrictCoords f T r)) /
-          (Fintype.card (BitString n) : ℝ) ≤
-          BitString.influence i₀ (fun x => BitString.signVal (f x)) := by
-      have hcard : (0 : ℝ) < Fintype.card (BitString n) := Nat.cast_pos.2 Fintype.card_pos
-      have hsum_eq :
-          (∑ r : BitString n, uniformError (restrictCoords f T' r) (restrictCoords f T r)) /
-            (Fintype.card (BitString n) : ℝ) =
-          (#{xr : BitString n × BitString n |
-            restrictCoords f T' xr.2 xr.1 ≠ restrictCoords f T xr.2 xr.1} : ℝ) /
-            (Fintype.card (BitString n × BitString n) : ℝ) := by
-        have h1 : ∑ r : BitString n, uniformError (restrictCoords f T' r) (restrictCoords f T r) =
-            (∑ r : BitString n,
-              (#{x : BitString n | restrictCoords f T' r x ≠ restrictCoords f T r x} : ℝ)) /
-              (Fintype.card (BitString n) : ℝ) := by
-          rw [Finset.sum_div]
-          refine Finset.sum_congr rfl fun r _ => uniformError_eq_card_div _ _
-        rw [h1, div_div, Fintype.card_prod, Nat.cast_mul]
-        congr 1; norm_cast
-        simp_rw [Finset.card_filter]
-        rw [Fintype.sum_prod_type, Finset.sum_comm]
-      rw [hsum_eq, BitString.influence_signVal_eq_dens, Finset.nnratCast_dens]
-      let swapFun : BitString n × BitString n → BitString n × BitString n := fun ⟨x, r⟩ =>
-        (fun j => if j ∈ T' then x j else r j, fun j => if j ∈ T' then r j else x j)
-      have hswap_inv : Function.Involutive swapFun := fun ⟨x, r⟩ => Prod.ext
-        (funext fun j => by by_cases hj : j ∈ T' <;> simp [swapFun, hj])
-        (funext fun j => by by_cases hj : j ∈ T' <;> simp [swapFun, hj])
-      let swap : BitString n × BitString n ≃ BitString n × BitString n := hswap_inv.toPerm
-      have hcard_le :
-          #{xr : BitString n × BitString n |
-            restrictCoords f T' xr.2 xr.1 ≠ restrictCoords f T xr.2 xr.1} ≤
-          #{y : BitString n | BitString.derivative i₀ (fun x => BitString.signVal (f x)) y ≠ 0} *
-            Fintype.card (BitString n) := by
-        have hsub :
-            (Finset.univ.filter fun xr : BitString n × BitString n =>
-              restrictCoords f T' xr.2 xr.1 ≠ restrictCoords f T xr.2 xr.1).map swap.toEmbedding ⊆
-            (Finset.univ.filter fun y : BitString n =>
-              BitString.derivative i₀ (fun x => BitString.signVal (f x)) y ≠ 0) ×ˢ
-              (Finset.univ : Finset (BitString n)) := by
-          intro p hp
-          obtain ⟨⟨x, r⟩, hxr, rfl⟩ := Finset.mem_map.1 hp
-          have hne : restrictCoords f T' r x ≠ restrictCoords f T r x := (Finset.mem_filter.1 hxr).2
-          refine Finset.mem_product.2 ⟨Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩,
-            Finset.mem_univ _⟩
-          rw [BitString.derivative_signVal_ne_zero_iff]
-          have hi0T : i₀ ∉ T :=
-            (Finset.mem_sdiff.1 (by rw [hT]; exact Finset.mem_insert_self i₀ U)).2
-          have hi0T' : i₀ ∈ T' := Finset.mem_insert_self i₀ T
-          have hxr_ne : x i₀ ≠ r i₀ := by
-            intro heq
-            apply hne
-            simp only [restrictCoords]; congr 1; funext j
-            by_cases hj : j = i₀
-            · subst j; simp [hi0T', hi0T, heq]
-            · simp [T', hj]
-          have hupd : Function.update (fun j => if j ∈ T' then x j else r j) i₀
-              (!(if i₀ ∈ T' then x i₀ else r i₀)) =
-              fun j => if j ∈ T then x j else r j := by
-            funext j
-            by_cases hj : j = i₀
-            · subst j
-              simp only [Function.update_self, hi0T', hi0T, ↓reduceIte]
-              cases hx : x i₀ <;> cases hr : r i₀ <;> simp_all
-            · simp [T', hj]
-          simpa only [swap, swapFun, Function.Involutive.coe_toPerm, Equiv.coe_toEmbedding,
-            hupd, restrictCoords] using hne.symm
-        calc #{xr : BitString n × BitString n |
-              restrictCoords f T' xr.2 xr.1 ≠ restrictCoords f T xr.2 xr.1}
-            = #((Finset.univ.filter fun xr : BitString n × BitString n =>
-                restrictCoords f T' xr.2 xr.1 ≠ restrictCoords f T xr.2 xr.1).map
-                swap.toEmbedding) := (Finset.card_map _).symm
-          _ ≤ #((Finset.univ.filter fun y : BitString n =>
-                BitString.derivative i₀ (fun x => BitString.signVal (f x)) y ≠ 0) ×ˢ
-                (Finset.univ : Finset (BitString n))) := Finset.card_le_card hsub
-          _ = #{y : BitString n |
-                BitString.derivative i₀ (fun x => BitString.signVal (f x)) y ≠ 0} *
-                Fintype.card (BitString n) := by rw [Finset.card_product, Finset.card_univ]
-      rw [Fintype.card_prod, Nat.cast_mul]
-      have hcast : (#{xr : BitString n × BitString n |
-            restrictCoords f T' xr.2 xr.1 ≠ restrictCoords f T xr.2 xr.1} : ℝ) ≤
-          (#{y : BitString n |
-            BitString.derivative i₀ (fun x => BitString.signVal (f x)) y ≠ 0} : ℝ) *
-            (Fintype.card (BitString n) : ℝ) := by exact_mod_cast hcard_le
-      rw [div_le_div_iff₀ (by positivity) hcard]
-      nlinarith
-    rw [Finset.sum_insert hi₀]
-    have hsplit :
-        (∑ r : BitString n, uniformError f (restrictCoords f T r)) /
-          (Fintype.card (BitString n) : ℝ) ≤
-        (∑ r : BitString n, uniformError f (restrictCoords f T' r)) /
-          (Fintype.card (BitString n) : ℝ) +
-        (∑ r : BitString n, uniformError (restrictCoords f T' r) (restrictCoords f T r)) /
-          (Fintype.card (BitString n) : ℝ) := by
-      rw [← add_div, ← Finset.sum_add_distrib]
-      exact div_le_div_of_nonneg_right (Finset.sum_le_sum fun r _ => htri r) (Nat.cast_nonneg _)
-    linarith
+        (𝔼 r, uniformError (restrictCoords f T' r) (restrictCoords f T r)) ≤
+          BitString.influence i (fun x => BitString.signVal (f x)) := by
+      simp_rw [uniformError_eq_expect]
+      change (𝔼 r, 𝔼 x, disagreement (r, x)) ≤ _
+      rw [← Fintype.expect_prod_type disagreement]
+      calc
+        (𝔼 p, disagreement p) ≤ 𝔼 p, sensitive (swapFun p).1 :=
+          Finset.expect_le_expect fun p _ => hpoint p
+        _ = (𝔼 p : BitString n × BitString n, sensitive p.1) :=
+          Fintype.expect_equiv hswap.toPerm _ _ fun _ => rfl
+        _ = (𝔼 y, sensitive y) := Fintype.expect_comp_fst sensitive
+        _ = _ := by
+          rw [BitString.influence_signVal_eq_dens]
+          exact Fintype.expect_boole _
+    have htri :
+        (𝔼 r, uniformError f (restrictCoords f T r)) ≤
+          (𝔼 r, uniformError f (restrictCoords f T' r)) +
+            (𝔼 r, uniformError (restrictCoords f T' r) (restrictCoords f T r)) := by
+      rw [← Finset.expect_add_distrib]
+      exact Finset.expect_le_expect fun r _ => uniformError_tri f _ _
+    rw [Finset.sum_insert hi]
+    exact htri.trans (add_le_add (ih T' hT') hstep |>.trans_eq (add_comm _ _))
 
 private theorem card_not_injOn_le {n m₀ J : ℕ} (S : Finset (Fin n)) (hSJ : #S ≤ J) :
     (#{h : Fin n → Fin m₀ | ¬Set.InjOn h (S : Set (Fin n))} : ℝ) * (m₀ : ℝ) ≤
@@ -504,194 +458,92 @@ private theorem expect_uniformError_liftInput_le {n m₀ : ℕ} (f : BooleanFunc
         ∑ i ∈ S \ T, BitString.influence i (fun x => BitString.signVal (f x)) := by
   classical
   intro T
-  have hTS : T ⊆ S := fun i hi => hTsub i (Finset.mem_filter.1 hi).2
-  have hcomp_eq (r : BitString m₀) (x : BitString n) :
-      f (liftInput h inT r x ∘ h) = restrictCoords f T (r ∘ h) x := by
-    refine hdep fun i hi => ?_
-    simp only [Function.comp_apply, liftInput]
+  rw [← Fintype.expect_eq_sum_div_card]
+  have hlift (r : BitString m₀) (x : BitString n) (i : Fin n) (hi : i ∈ S) :
+      liftInput h inT r x (h i) = if i ∈ T then x i else r (h i) := by
+    unfold liftInput
     by_cases hiT : i ∈ T
     · have hinTi : inT i = true := (Finset.mem_filter.1 hiT).2
       have hex : ∃ j : Fin n, h j = h i ∧ inT j = true := ⟨i, rfl, hinTi⟩
-      simp only [hiT, hex, ↓reduceIte]
+      simp only [hiT, hex, ite_true]
       rw [Bool.eq_iff_iff, decide_eq_true_eq]
       constructor
       · rintro ⟨j, hjh, hjT, hjx⟩
         have hji : j = i := hinj (hTsub j hjT) hi hjh
         rwa [hji] at hjx
-      · intro hx; exact ⟨i, rfl, hinTi, hx⟩
+      · intro hx
+        exact ⟨i, rfl, hinTi, hx⟩
     · have hno : ¬∃ j : Fin n, h j = h i ∧ inT j = true := by
         rintro ⟨j, hjh, hjT⟩
         have hji : j = i := hinj (hTsub j hjT) hi hjh
         exact hiT (Finset.mem_filter.2 ⟨Finset.mem_univ _, hji ▸ hjT⟩)
-      simp only [hiT, hno, ↓reduceIte]
+      simp only [hiT, hno, ite_false]
+  let fh : BooleanFunction m₀ := fun y => f (y ∘ h)
+  have hcomp (r : BitString m₀) :
+      fh ∘ liftInput h inT r = restrictCoords f T (r ∘ h) :=
+    funext fun x => hdep fun i hi => hlift r x i hi
   have hpush_g :
-      (∑ r : BitString m₀, uniformError (fun x => f (liftInput h inT r x ∘ h))
-        (fun x => g (liftInput h inT r x))) / (Fintype.card (BitString m₀) : ℝ) =
-      uniformError (fun y => f (y ∘ h)) g := by
-    let swapFun : BitString n × BitString m₀ → BitString n × BitString m₀ := fun ⟨x, r⟩ =>
-      (fun i => if i ∈ T then r (h i) else x i, liftInput h inT r x)
-    have hswap_inv : Function.Involutive swapFun := fun ⟨x, r⟩ => by
-      refine Prod.ext (funext fun i => ?_) (funext fun b => ?_)
-      · by_cases hiT : i ∈ T
-        · have hinTi : inT i = true := (Finset.mem_filter.1 hiT).2
-          simp only [swapFun, hiT, ↓reduceIte, liftInput]
-          have hex : ∃ j : Fin n, h j = h i ∧ inT j = true := ⟨i, rfl, hinTi⟩
-          simp only [hex, ↓reduceIte]
-          rw [Bool.eq_iff_iff, decide_eq_true_eq]
-          constructor
-          · rintro ⟨j, hjh, hjT, hjx⟩
-            have hji : j = i := hinj (hTsub j hjT) (hTS hiT) hjh
-            rwa [hji] at hjx
-          · intro hx; exact ⟨i, rfl, hinTi, hx⟩
-        · simp [swapFun, hiT]
-      · simp only [swapFun, liftInput]
-        by_cases hex : ∃ i : Fin n, h i = b ∧ inT i = true
-        · obtain ⟨i₀, hi0h, hi0T⟩ := hex
-          have hi0mem : i₀ ∈ T := Finset.mem_filter.2 ⟨Finset.mem_univ _, hi0T⟩
-          have hex' : ∃ i : Fin n, h i = b ∧ inT i = true := ⟨i₀, hi0h, hi0T⟩
-          simp only [hex', ↓reduceIte]
-          rw [Bool.eq_iff_iff, decide_eq_true_eq]
-          constructor
-          · rintro ⟨j, hjh, hjT, hjv⟩
-            have hjmem : j ∈ T := Finset.mem_filter.2 ⟨Finset.mem_univ _, hjT⟩
-            simp only [hjmem, ↓reduceIte] at hjv
-            rwa [hjh] at hjv
-          · intro hrb; exact ⟨i₀, hi0h, hi0T, by simp [hi0mem, hi0h, hrb]⟩
-        · simp [hex]
-    let swapXR : BitString n × BitString m₀ ≃ BitString n × BitString m₀ := hswap_inv.toPerm
-    have hcard_eq :
-        #{xr : BitString n × BitString m₀ |
-          f (liftInput h inT xr.2 xr.1 ∘ h) ≠ g (liftInput h inT xr.2 xr.1)} =
-        Fintype.card (BitString n) * #{y : BitString m₀ | f (y ∘ h) ≠ g y} := by
-      have h1 : #{xr : BitString n × BitString m₀ |
-            f (liftInput h inT xr.2 xr.1 ∘ h) ≠ g (liftInput h inT xr.2 xr.1)} =
-          #{xy : BitString n × BitString m₀ | f (xy.2 ∘ h) ≠ g xy.2} := by
-        refine Finset.card_equiv swapXR fun ⟨x, r⟩ => ?_
-        rw [Finset.mem_filter, Finset.mem_filter]
-        simp [swapXR, swapFun]
-      rw [h1]
-      have hprod : (Finset.univ.filter fun xy : BitString n × BitString m₀ =>
-            f (xy.2 ∘ h) ≠ g xy.2) =
-          (Finset.univ : Finset (BitString n)) ×ˢ
-            (Finset.univ.filter fun y : BitString m₀ => f (y ∘ h) ≠ g y) := by
-        ext ⟨x, y⟩; simp
-      rw [hprod, Finset.card_product, Finset.card_univ]
-    have hsum1 :
-        (∑ r : BitString m₀, uniformError (fun x => f (liftInput h inT r x ∘ h))
-          (fun x => g (liftInput h inT r x))) / (Fintype.card (BitString m₀) : ℝ) =
-        (#{xr : BitString n × BitString m₀ |
-          f (liftInput h inT xr.2 xr.1 ∘ h) ≠ g (liftInput h inT xr.2 xr.1)} : ℝ) /
-          ((Fintype.card (BitString n) : ℝ) * (Fintype.card (BitString m₀) : ℝ)) := by
-      have hsub_sum :
-          ∑ r : BitString m₀, uniformError (fun x => f (liftInput h inT r x ∘ h))
-            (fun x => g (liftInput h inT r x)) =
-          (∑ r : BitString m₀, (#{x : BitString n |
-            f (liftInput h inT r x ∘ h) ≠ g (liftInput h inT r x)} : ℝ)) /
-            (Fintype.card (BitString n) : ℝ) := by
-        rw [Finset.sum_div]
-        refine Finset.sum_congr rfl fun r _ => uniformError_eq_card_div _ _
-      rw [hsub_sum, div_div]
-      congr 1; norm_cast
-      simp_rw [Finset.card_filter]
-      rw [Fintype.sum_prod_type, Finset.sum_comm]
-    rw [hsum1, hcard_eq, Nat.cast_mul, uniformError_eq_card_div]
-    have hn_ne : (Fintype.card (BitString n) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
-    have hm_ne : (Fintype.card (BitString m₀) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
-    field_simp
+      (𝔼 r, uniformError (fh ∘ liftInput h inT r) (g ∘ liftInput h inT r)) =
+        uniformError fh g := by
+    let readback (r : BitString m₀) (x : BitString n) : BitString n :=
+      fun i => if i ∈ T then r (h i) else x i
+    let swapFun : BitString m₀ × BitString n → BitString m₀ × BitString n := fun p =>
+      (liftInput h inT p.1 p.2, readback p.1 p.2)
+    have hswap : Function.Involutive swapFun := fun ⟨r, x⟩ => by
+      refine Prod.ext (funext fun b => ?_) (funext fun i => ?_)
+      · change liftInput h inT (liftInput h inT r x) (readback r x) b = r b
+        by_cases hb : ∃ i : Fin n, h i = b ∧ inT i = true
+        · obtain ⟨i, rfl, hi⟩ := hb
+          have hiT : i ∈ T := Finset.mem_filter.2 ⟨Finset.mem_univ _, hi⟩
+          rw [hlift _ _ i (hTsub i hi), ite_eq_left hiT]
+          simp only [readback, hiT, ite_true]
+        · simp only [liftInput, hb, ite_false]
+      · change readback (liftInput h inT r x) (readback r x) i = x i
+        by_cases hiT : i ∈ T
+        · have hiS := hTsub i (Finset.mem_filter.1 hiT).2
+          simp only [readback, hiT, ite_true, hlift r x i hiS]
+        · simp only [readback, hiT, ite_false]
+    let error (y : BitString m₀) : ℝ := if fh y ≠ g y then 1 else 0
+    simp_rw [uniformError_eq_expect]
+    change (𝔼 r, 𝔼 x, error (swapFun (r, x)).1) = 𝔼 y, error y
+    rw [← Fintype.expect_prod_type (fun p => error (swapFun p).1)]
+    exact (Fintype.expect_equiv hswap.toPerm _ _ fun _ => rfl).trans
+      (Fintype.expect_comp_fst error)
   have hpush_r :
-      (∑ r : BitString m₀, uniformError f (restrictCoords f T (r ∘ h))) /
-        (Fintype.card (BitString m₀) : ℝ) =
-      (∑ r' : BitString n, uniformError f (restrictCoords f T r')) /
-        (Fintype.card (BitString n) : ℝ) := by
-    let hS : Finset (Fin m₀) := S.image h
-    have hrestrict_S : ∀ r₁ r₂ : BitString n, (∀ i ∈ S, r₁ i = r₂ i) →
-        uniformError f (restrictCoords f T r₁) = uniformError f (restrictCoords f T r₂) := by
-      intro r₁ r₂ hr; congr 1; funext x
-      refine hdep fun i hi => ?_
-      split_ifs <;> simp [hr i hi]
-    let eS : S ≃ hS :=
-      { toFun := fun i => ⟨h i.val, Finset.mem_image.2 ⟨i.val, i.property, rfl⟩⟩
-        invFun := fun b =>
-          let ex := Finset.mem_image.1 b.property
-          ⟨ex.choose, ex.choose_spec.1⟩
-        left_inv := fun ⟨i, hi⟩ => Subtype.ext <| by
-          have ex := Finset.mem_image.1 (Finset.mem_image.2 ⟨i, hi, rfl⟩ : h i ∈ hS)
-          exact hinj ex.choose_spec.1 hi ex.choose_spec.2
-        right_inv := fun ⟨b, hb⟩ => Subtype.ext <| (Finset.mem_image.1 hb).choose_spec.2 }
-    let splitM : BitString m₀ ≃ (hS → Bool) × ({b : Fin m₀ // b ∉ hS} → Bool) :=
-      { toFun := fun r => (fun b => r b.val, fun b => r b.val)
-        invFun := fun p b => if hb : b ∈ hS then p.1 ⟨b, hb⟩ else p.2 ⟨b, hb⟩
-        left_inv := fun r => funext fun b => by by_cases hb : b ∈ hS <;> simp [hb]
-        right_inv := fun ⟨p1, p2⟩ => Prod.ext (funext fun ⟨b, hb⟩ => by simp [hb])
-          (funext fun ⟨b, hb⟩ => by simp [hb]) }
-    let splitN : BitString n ≃ (S → Bool) × ({i : Fin n // i ∉ S} → Bool) :=
-      { toFun := fun r => (fun i => r i.val, fun i => r i.val)
-        invFun := fun p i => if hi : i ∈ S then p.1 ⟨i, hi⟩ else p.2 ⟨i, hi⟩
-        left_inv := fun r => funext fun i => by by_cases hi : i ∈ S <;> simp [hi]
-        right_inv := fun ⟨p1, p2⟩ => Prod.ext (funext fun ⟨i, hi⟩ => by simp [hi])
-          (funext fun ⟨i, hi⟩ => by simp [hi]) }
-    let valS (u : S → Bool) : ℝ :=
+      (𝔼 r : BitString m₀, uniformError f (restrictCoords f T (r ∘ h))) =
+        𝔼 r' : BitString n, uniformError f (restrictCoords f T r') := by
+    let error (u : S → Bool) : ℝ :=
       uniformError f (restrictCoords f T fun i => if hi : i ∈ S then u ⟨i, hi⟩ else false)
-    have hLHS :
-        (∑ r : BitString m₀, uniformError f (restrictCoords f T (r ∘ h))) /
-          (Fintype.card (BitString m₀) : ℝ) =
-        (∑ u : S → Bool, valS u) / (Fintype.card (S → Bool) : ℝ) := by
-      rw [← Equiv.sum_comp splitM.symm, Fintype.sum_prod_type]
-      have hinner : ∀ (u : hS → Bool) (v : {b : Fin m₀ // b ∉ hS} → Bool),
-          uniformError f (restrictCoords f T (splitM.symm (u, v) ∘ h)) =
-            valS (fun i => u (eS i)) := fun u v =>
-        hrestrict_S _ _ fun i hi => by
-          have hmem : h i ∈ hS := Finset.mem_image.2 ⟨i, hi, rfl⟩
-          simp [splitM, eS, hi, hmem]
-      simp_rw [hinner, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
-      rw [Fintype.card_congr splitM, Fintype.card_prod, Nat.cast_mul]
-      have hcard_e : Fintype.card (hS → Bool) = Fintype.card (S → Bool) :=
-        Fintype.card_congr (Equiv.arrowCongr eS.symm (Equiv.refl Bool))
-      have hsum_e : ∑ u : hS → Bool, valS (fun i => u (eS i)) = ∑ u : S → Bool, valS u :=
-        Equiv.sum_comp (Equiv.arrowCongr eS.symm (Equiv.refl Bool)) valS
-      rw [hsum_e, hcard_e]
-      have hne : (Fintype.card ({b : Fin m₀ // b ∉ hS} → Bool) : ℝ) ≠ 0 :=
-        Nat.cast_ne_zero.2 Fintype.card_ne_zero
-      field_simp
-    have hRHS :
-        (∑ r' : BitString n, uniformError f (restrictCoords f T r')) /
-          (Fintype.card (BitString n) : ℝ) =
-        (∑ u : S → Bool, valS u) / (Fintype.card (S → Bool) : ℝ) := by
-      rw [← Equiv.sum_comp splitN.symm, Fintype.sum_prod_type]
-      have hinner : ∀ (u : S → Bool) (v : {i : Fin n // i ∉ S} → Bool),
-          uniformError f (restrictCoords f T (splitN.symm (u, v))) = valS u := fun u v =>
-        hrestrict_S _ _ fun i hi => by simp [splitN, hi]
-      simp_rw [hinner, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
-      rw [Fintype.card_congr splitN, Fintype.card_prod, Nat.cast_mul]
-      have hne : (Fintype.card ({i : Fin n // i ∉ S} → Bool) : ℝ) ≠ 0 :=
-        Nat.cast_ne_zero.2 Fintype.card_ne_zero
-      field_simp
-    rw [hLHS, hRHS]
-  have htri : ∀ r : BitString m₀,
-      uniformError f (fun x => g (liftInput h inT r x)) ≤
-        uniformError (fun x => f (liftInput h inT r x ∘ h)) (fun x => g (liftInput h inT r x)) +
-        uniformError f (restrictCoords f T (r ∘ h)) := fun r => by
-    have h1 := uniformError_tri f (fun x => f (liftInput h inT r x ∘ h))
-      (fun x => g (liftInput h inT r x))
-    have h2 : (fun x => f (liftInput h inT r x ∘ h)) = restrictCoords f T (r ∘ h) :=
-      funext (hcomp_eq r)
-    rw [h2] at h1 ⊢; linarith
-  have havg_le :
-      (∑ r : BitString m₀, uniformError f (fun x => g (liftInput h inT r x))) /
-        (Fintype.card (BitString m₀) : ℝ) ≤
-      (∑ r : BitString m₀, uniformError (fun x => f (liftInput h inT r x ∘ h))
-        (fun x => g (liftInput h inT r x))) / (Fintype.card (BitString m₀) : ℝ) +
-      (∑ r : BitString m₀, uniformError f (restrictCoords f T (r ∘ h))) /
-        (Fintype.card (BitString m₀) : ℝ) := by
-    rw [← add_div, ← Finset.sum_add_distrib]
-    exact div_le_div_of_nonneg_right (Finset.sum_le_sum fun r _ => htri r) (Nat.cast_nonneg _)
-  calc _ ≤ _ := havg_le
-    _ = uniformError (fun y => f (y ∘ h)) g +
-          (∑ r' : BitString n, uniformError f (restrictCoords f T r')) /
-            (Fintype.card (BitString n) : ℝ) := by rw [hpush_g, hpush_r]
-    _ ≤ uniformError (fun y => f (y ∘ h)) g +
-          ∑ i ∈ S \ T, BitString.influence i (fun x => BitString.signVal (f x)) :=
-        add_le_add le_rfl (expect_uniformError_restrictCoords_le f S T hdep)
+    have hrestrict (r : BitString n) :
+        uniformError f (restrictCoords f T r) = error (fun i => r i) := by
+      apply congrArg (uniformError f)
+      funext x
+      apply hdep
+      intro i hi
+      have hi' : i ∈ S := hi
+      simp only [dite_eq_left hi']
+    have pullback {ι : Type} [Fintype ι] [DecidableEq ι] (e : S ↪ ι) :
+        (𝔼 r : ι → Bool, error (fun i => r (e i))) = 𝔼 u, error u := by
+      have hmap := PMF.sum_uniformOfFintype_map_mul (fun (r : ι → Bool) i => r (e i)) error
+      rw [PMF.uniformOfFintype_pi_map_comp_embedding (α := Bool) e] at hmap
+      simpa only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+        inv_mul_eq_div, ← Finset.sum_div, ← Fintype.expect_eq_sum_div_card] using hmap.symm
+    let e : S ↪ Fin m₀ :=
+      ⟨fun i => h i, fun i j hij => Subtype.ext (hinj i.property j.property hij)⟩
+    let includeSupport : S ↪ Fin n := ⟨Subtype.val, Subtype.val_injective⟩
+    simp_rw [hrestrict]
+    exact (pullback e).trans (pullback includeSupport).symm
+  have htri :
+      (𝔼 r, uniformError f (g ∘ liftInput h inT r)) ≤
+        (𝔼 r, uniformError (fh ∘ liftInput h inT r) (g ∘ liftInput h inT r)) +
+          (𝔼 r, uniformError f (restrictCoords f T (r ∘ h))) := by
+    rw [← Finset.expect_add_distrib]
+    refine Finset.expect_le_expect fun r _ => ?_
+    rw [← hcomp r, add_comm]
+    exact uniformError_tri f _ _
+  refine htri.trans ?_
+  rw [hpush_g, hpush_r, Fintype.expect_eq_sum_div_card]
+  exact add_le_add le_rfl (expect_uniformError_restrictCoords_le f S T hdep)
 
 /-- Seed for `cikkCompressedBase`: a bucket hash routing each of the `n` input coordinates into
 `m₀` buckets, random padding bits for empty buckets, and an inner seed for `cikkLearner` on `m₀`

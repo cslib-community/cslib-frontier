@@ -1054,7 +1054,7 @@ private theorem lcmDens_polyTime :
     ComputableInPolyTime lcmDens encRatPoly encNat := by
   have hstep : ComputableInPolyTime (fun p : ℕ × ℚ => Nat.lcm p.1 p.2.den)
       (encProd encNat encRat) encNat :=
-    binary_lcm.comp ((fst _ _).prod (rat_den.comp (snd _ _)))
+    binary_lcm' (fst _ _) (rat_den.comp (snd _ _))
   have hfold := foldl' (encA := encRat) (encB := encNat) (encL := encRatPoly)
     (list := id) (init := fun _ => 1) (step := fun acc q => Nat.lcm acc q.den)
     id' (const 1) hstep
