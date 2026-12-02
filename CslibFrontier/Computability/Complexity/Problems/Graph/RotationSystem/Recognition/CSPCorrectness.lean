@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Correctness
 import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.RecoveryInvariants
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Split
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.List.GetD
