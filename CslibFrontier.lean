@@ -4833,6 +4833,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Coro
 public import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
 public import CslibFrontier.Computability.Complexity.FineGrained.FunctionRates
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP
+public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Forms
 public import CslibFrontier.Algorithms.Reachability.Savitch
 public import CslibFrontier.Probability.FiniteSampleInformation.Estimation
