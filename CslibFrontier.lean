@@ -8202,6 +8202,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ETRCounting
 public import CslibFrontier.Foundations.Data.List.NodupFlatMap
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Binary
 public import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
+public import CslibFrontier.Languages.Electrical.SeriesBankBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionLookup
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Bits
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
