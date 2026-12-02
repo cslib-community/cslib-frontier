@@ -5764,6 +5764,7 @@ public import CslibFrontier.Computability.WangTile.Robinson.Tiles
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataGroup
 public import CslibFrontier.Foundations.Quantum.Algebra.FourierMeasurement
 public import CslibFrontier.Probability.HockeyStick
+public import CslibFrontier.Crypto.Protocols.ThresholdRSA
 public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 public import CslibFrontier.Crypto.Game.Retry
