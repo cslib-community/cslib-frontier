@@ -7,28 +7,32 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 
 /-!
-# Warrant-based Schnorr proxy signatures
+# Warrant-based Schnorr proxy signatures: fixed-group algebraic core
 
-Formalizes partial-delegation-by-warrant Schnorr proxy signatures (Mambo, Usuda, and Okamoto,
-IEICE Transactions 1996; Boldyreva, Palacio, and Warinschi, ACM CCS 2003) over an additive
-`ZMod q`-module `G`, reusing `Cslib.Crypto.Protocols.SigmaProtocol.schnorr`, `linearExtract`, and
-`linearSimulate` from `CslibFrontier/Crypto/Protocols/SigmaProtocol/Linear.lean`.
+This module formalizes the fixed-group algebraic core of partial-delegation-by-warrant Schnorr
+proxy signatures (Mambo, Usuda, and Okamoto, ACM CCS 1996 and IEICE Transactions on Fundamentals
+1996; Kim, Park, and Won, ICICS 1997; Boldyreva, Palacio, and Warinschi, ACM CCS 2003) over an
+additive `ZMod q`-module `G`, reusing `Cslib.Crypto.Protocols.SigmaProtocol.schnorr` and
+`linearExtract` from `CslibFrontier/Crypto/Protocols/SigmaProtocol/Linear.lean`.
 
 An original signer holding `(skO, pkO = skO • g)` delegates signing authority for a warrant `w : W`
-to a proxy signer holding `(skP, pkP = skP • g)` via a Schnorr delegation tuple
-`(warrant, commitK, respSigma)` satisfying `respSigma • g = commitK + Hw warrant commitK • pkO`.
-The proxy signer derives `deriveProxySk skP del = del.respSigma + skP` for the derived proxy public
-key `proxyPubKey Hw pkO pkP del = del.commitK + Hw del.warrant del.commitK • pkO + pkP`, and signs
-messages with Schnorr under `proxyPubKey`.
+to a proxy signer holding `(skP, pkP = skP • g)` via a confidential `Delegation` tuple
+`(warrant, commitK, respSigma)` binding `pkP` inside the delegation hash:
+`respSigma • g = commitK + Hw warrant pkP commitK • pkO`. The proxy signer keeps `respSigma`
+secret, derives `deriveProxySk skP del = del.respSigma + skP` for the derived proxy public key
+`proxyPubKey Hw pkO pkP warrant commitK = commitK + Hw warrant pkP commitK • pkO + pkP`, and
+outputs a public `ProxySig` containing `(warrant, commitK, sigR, sigS)` without `respSigma`.
+Public verifiers check only the Schnorr verification equation under `proxyPubKey`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.ProxySignature.Delegation`,
-  `Cslib.Crypto.Protocols.ProxySignature.ProxySig`: warrant-bound delegation and proxy signature
-  structures.
+  `Cslib.Crypto.Protocols.ProxySignature.ProxySig`: confidential warrant delegation and public
+  proxy signature structures (with `ProxySig` omitting `respSigma`).
 * `Cslib.Crypto.Protocols.ProxySignature.delegate`,
   `Cslib.Crypto.Protocols.ProxySignature.deriveProxySk`,
   `Cslib.Crypto.Protocols.ProxySignature.proxyPubKey`,
@@ -43,45 +47,48 @@ messages with Schnorr under `proxyPubKey`.
   `Cslib.Crypto.Protocols.ProxySignature.extractProxySk`,
   `Cslib.Crypto.Protocols.ProxySignature.extractProxySignerSk`: two-fork witness extractors
   delegating to `SigmaProtocol.linearExtract`.
-* `Cslib.Crypto.Protocols.ProxySignature.delegateDist`,
-  `Cslib.Crypto.Protocols.ProxySignature.simDelegation`,
-  `Cslib.Crypto.Protocols.ProxySignature.signDist`,
-  `Cslib.Crypto.Protocols.ProxySignature.simProxySig`: honest transcript distributions and
-  `SigmaProtocol.linearSimulate` transcript simulators for fixed challenges.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.ProxySignature.verifyDelegationWith_iff`,
-  `Cslib.Crypto.Protocols.ProxySignature.verifyProxySigWith_iff`: verification
-  characterizations via `SigmaProtocol.schnorr`.
-* `Cslib.Crypto.Protocols.ProxySignature.proxySk_smul_eq_proxyPubKey`,
+All results below are fixed-group exact algebraic identities, extraction theorems, and hijacking
+rejection statements (no computational security claim):
+
+* `Cslib.Crypto.Protocols.ProxySignature.deriveProxySk_smul_eq_proxyPubKey`,
   `Cslib.Crypto.Protocols.ProxySignature.verifyDelegation_delegate`,
   `Cslib.Crypto.Protocols.ProxySignature.verifyProxySig_sign`: proxy key consistency and honest
   delegation/signature completeness for any nonzero `q : ℕ` (`[NeZero q]`).
+* `Cslib.Crypto.Protocols.ProxySignature.verifyDelegation_hijack_eq_false`,
+  `Cslib.Crypto.Protocols.ProxySignature.verifyProxySig_hijack_eq_false`: cross-proxy hijacking
+  rejection (`[Fact q.Prime]`) whenever `pkO ≠ 0` and `Hw` distinguishes `pkE` from `pkP`.
 * `Cslib.Crypto.Protocols.ProxySignature.extractOriginalSk_smul_eq_pkO`,
   `Cslib.Crypto.Protocols.ProxySignature.extractOriginalSk_of_delegation_fork`: two-fork original
   secret-key extraction (`[Fact q.Prime]`).
 * `Cslib.Crypto.Protocols.ProxySignature.extractProxySk_smul_eq_proxyPubKey`,
   `Cslib.Crypto.Protocols.ProxySignature.extractProxySignerSk_smul_eq_pkP`,
   `Cslib.Crypto.Protocols.ProxySignature.extractProxySk_of_sig_fork`: two-fork proxy-key
-  extraction and strong identifiability isolating `skP` (`[Fact q.Prime]`).
-* `Cslib.Crypto.Protocols.ProxySignature.simDelegation_eq_delegateDist`,
-  `Cslib.Crypto.Protocols.ProxySignature.simProxySig_eq_signDist`: exact `PMF` special
-  honest-verifier zero-knowledge transcript simulation via `SigmaProtocol.schnorr_specialHVZK`.
+  extraction and proxy-signer key extraction given the honest proxy's `del.respSigma`
+  (`[Fact q.Prime]`).
 
 ## Scope
 
-Algebraic completeness, key consistency, two-fork special soundness for both delegation and proxy
-signing (with strong identifiability of the proxy signer's secret key), and exact `PMF` special
-HVZK transcript simulation for fixed challenges over an additive `ZMod q`-module `G`. Computational
-discrete-logarithm security, adaptive ROM/EUF-CMA proxy-unforgeability games (requiring Fiat–Shamir
-forking over hash queries `Hw`, `Hm`), warrant-semantics validation, and PPT encodings are out of
-scope.
+Fixed-group algebraic completeness, key consistency, two-fork special soundness, and cross-proxy
+hijacking rejection over an additive `ZMod q`-module `G`. Binding `pkP` inside `Hw w pkP commitK`
+corresponds to the Kim–Park–Won (ICICS 1997) and Boldyreva–Palacio–Warinschi (ACM CCS 2003)
+Triple-Schnorr warrant-binding defense against rogue-key / cross-proxy hijacking attacks. Plain
+Schnorr fixed-challenge special HVZK is already proved by
+`Cslib.Crypto.Protocols.SigmaProtocol.schnorr_specialHVZK`.
+
+Computational discrete-logarithm security, adaptive ROM/EUF-CMA proxy-unforgeability games,
+warrant-semantics validation, and PPT encodings are out of scope. No section or page locators of
+the cited papers are claimed or verified here.
 
 ## References
 
-* M. Mambo, K. Usuda, and E. Okamoto, *Proxy Signatures for Delegating Signing Operation*,
-  IEICE Transactions on Fundamentals, 1996.
+* M. Mambo, K. Usuda, and E. Okamoto, *Proxy Signatures for Delegating Signing Operation*, ACM CCS
+  1996.
+* M. Mambo, K. Usuda, and E. Okamoto, *Proxy Signatures: Delegation of the Power to Sign Messages*,
+  IEICE Transactions on Fundamentals of Electronics, Communications and Computer Sciences, 1996.
+* S. Kim, S. Park, and D. Won, *Proxy Signatures, Revisited*, ICICS 1997.
 * A. Boldyreva, A. Palacio, and B. Warinschi, *Secure Proxy Signature Schemes for Delegation of
   Signing Rights*, ACM CCS 2003.
 -/
@@ -90,19 +97,17 @@ public section
 
 namespace Cslib.Crypto.Protocols.ProxySignature
 
-open Cslib.Crypto.Protocols
 open Cslib.Crypto.Protocols.SigmaProtocol
-open Cslib.Probability
 
-/-- Warrant-bound delegation tuple `(warrant, commitK, respSigma)` from original signer to proxy
-signer. -/
+/-- Confidential warrant-bound delegation tuple `(warrant, commitK, respSigma)` sent from the
+original signer to the proxy signer; `respSigma` must remain secret to the proxy signer. -/
 @[ext]
 structure Delegation (G W : Type) (q : ℕ) where
   /-- Authorization warrant specifying permitted messages or scope. -/
   warrant : W
   /-- Ephemeral delegation commitment `commitK = k • g`. -/
   commitK : G
-  /-- Delegation scalar `respSigma = k + Hw warrant commitK * skO`. -/
+  /-- Secret delegation scalar `respSigma = k + Hw warrant pkP commitK * skO`. -/
   respSigma : ZMod q
 
 /-- Computable equality for `Delegation G W q` without redundant `[DecidableEq (ZMod q)]`. -/
@@ -116,49 +121,55 @@ instance instDecidableEqDelegation {G W : Type} {q : ℕ} [DecidableEq G] [Decid
       else isFalse fun h => hk (congrArg Delegation.commitK h)
     else isFalse fun h => hw (congrArg Delegation.warrant h)
 
-/-- Proxy signature tuple `(delegation, commitR, respS)` under a warrant-derived proxy key. -/
+/-- Public proxy signature tuple `(warrant, commitK, sigR, sigS)` omitting `respSigma`. -/
 @[ext]
 structure ProxySig (G W : Type) (q : ℕ) where
-  /-- Warrant-bound delegation authorizing the proxy signer. -/
-  delegation : Delegation G W q
-  /-- Ephemeral signing commitment `commitR = r • g`. -/
-  commitR : G
-  /-- Schnorr response `respS = r + Hm delegation m commitR * skProxy`. -/
-  respS : ZMod q
+  /-- Authorization warrant bound into the delegation. -/
+  warrant : W
+  /-- Public delegation commitment `commitK = k • g`. -/
+  commitK : G
+  /-- Ephemeral signing commitment `sigR = r • g`. -/
+  sigR : G
+  /-- Schnorr response `sigS = r + Hm warrant commitK m sigR * skProxy`. -/
+  sigS : ZMod q
 
 /-- Computable equality for `ProxySig G W q` without redundant `[DecidableEq (ZMod q)]`. -/
 instance instDecidableEqProxySig {G W : Type} {q : ℕ} [DecidableEq G] [DecidableEq W] :
     DecidableEq (ProxySig G W q)
-  | ⟨d₁, r₁, s₁⟩, ⟨d₂, r₂, s₂⟩ =>
-    if hd : d₁ = d₂ then
-      if hr : r₁ = r₂ then
-        if hs : s₁ = s₂ then isTrue (by subst hd hr hs; rfl)
-        else isFalse fun h => hs (congrArg ProxySig.respS h)
-      else isFalse fun h => hr (congrArg ProxySig.commitR h)
-    else isFalse fun h => hd (congrArg ProxySig.delegation h)
+  | ⟨w₁, k₁, r₁, s₁⟩, ⟨w₂, k₂, r₂, s₂⟩ =>
+    if hw : w₁ = w₂ then
+      if hk : k₁ = k₂ then
+        if hr : r₁ = r₂ then
+          if hs : s₁ = s₂ then isTrue (by subst hw hk hr hs; rfl)
+          else isFalse fun h => hs (congrArg ProxySig.sigS h)
+        else isFalse fun h => hr (congrArg ProxySig.sigR h)
+      else isFalse fun h => hk (congrArg ProxySig.commitK h)
+    else isFalse fun h => hw (congrArg ProxySig.warrant h)
 
 section Operations
 
 variable {q : ℕ} {G W M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-/-- Create a Schnorr warrant delegation using original signer secret `skO` and nonce `k`. -/
-@[expose] def delegate (g : G) (Hw : W → G → ZMod q) (skO : ZMod q) (w : W) (k : ZMod q) :
-    Delegation G W q :=
-  ⟨w, k • g, k + Hw w (k • g) * skO⟩
+/-- Create a Schnorr warrant delegation binding proxy public key `pkP`, using original signer
+secret `skO` and nonce `k`. -/
+@[expose] def delegate (g : G) (Hw : W → G → G → ZMod q) (skO : ZMod q) (w : W) (pkP : G)
+    (k : ZMod q) : Delegation G W q :=
+  ⟨w, k • g, k + Hw w pkP (k • g) * skO⟩
 
 /-- Derive the proxy signing secret key `del.respSigma + skP` from a delegation and `skP`. -/
 @[expose] def deriveProxySk (skP : ZMod q) (del : Delegation G W q) : ZMod q :=
   del.respSigma + skP
 
-/-- Public verification key induced by a delegation `del` and proxy public key `pkP`. -/
-@[expose] def proxyPubKey (Hw : W → G → ZMod q) (pkO pkP : G) (del : Delegation G W q) : G :=
-  del.commitK + Hw del.warrant del.commitK • pkO + pkP
+/-- Public verification key `commitK + Hw w pkP commitK • pkO + pkP` induced by `(w, commitK)`
+and `(pkO, pkP)`. -/
+@[expose] def proxyPubKey (Hw : W → G → G → ZMod q) (pkO pkP : G) (w : W) (commitK : G) : G :=
+  commitK + Hw w pkP commitK • pkO + pkP
 
-/-- Sign a message `m` under delegation `del` using derived proxy secret `skProxy` and nonce `r`.
--/
-@[expose] def sign (g : G) (Hm : Delegation G W q → M → G → ZMod q) (skProxy : ZMod q)
+/-- Sign a message `m` under delegation `del` using derived proxy secret `skProxy` and nonce `r`,
+outputting only public signature fields. -/
+@[expose] def sign (g : G) (Hm : W → G → M → G → ZMod q) (skProxy : ZMod q)
     (del : Delegation G W q) (m : M) (r : ZMod q) : ProxySig G W q :=
-  ⟨del, r • g, r + Hm del m (r • g) * skProxy⟩
+  ⟨del.warrant, del.commitK, r • g, r + Hm del.warrant del.commitK m (r • g) * skProxy⟩
 
 variable [NeZero q] [DecidableEq G]
 
@@ -167,24 +178,23 @@ variable [NeZero q] [DecidableEq G]
     (del : Delegation G W q) : Bool :=
   (schnorr (Function.Embedding.refl (ZMod q)) g).verify pkO del.commitK c del.respSigma
 
-/-- Verify a warrant-hashed delegation `del` using hash function `Hw`. -/
-@[expose] noncomputable def verifyDelegation (g : G) (Hw : W → G → ZMod q) (pkO : G)
+/-- Verify a delegation `del` intended for proxy public key `pkP` using delegation hash `Hw`. -/
+@[expose] noncomputable def verifyDelegation (g : G) (Hw : W → G → G → ZMod q) (pkO pkP : G)
     (del : Delegation G W q) : Bool :=
-  verifyDelegationWith g pkO (Hw del.warrant del.commitK) del
+  verifyDelegationWith g pkO (Hw del.warrant pkP del.commitK) del
 
-/-- Verify a proxy signature against explicit signing challenge `e` via `SigmaProtocol.schnorr`. -/
-@[expose] noncomputable def verifyProxySigWith (g : G) (Hw : W → G → ZMod q) (pkO pkP : G)
+/-- Verify a proxy signature against explicit signing challenge `e` under `proxyPubKey` via
+`SigmaProtocol.schnorr`. -/
+@[expose] noncomputable def verifyProxySigWith (g : G) (Hw : W → G → G → ZMod q) (pkO pkP : G)
     (e : ZMod q) (sig : ProxySig G W q) : Bool :=
-  verifyDelegation g Hw pkO sig.delegation &&
-    (schnorr (Function.Embedding.refl (ZMod q)) g).verify
-      (proxyPubKey Hw pkO pkP sig.delegation) sig.commitR e sig.respS
+  (schnorr (Function.Embedding.refl (ZMod q)) g).verify
+    (proxyPubKey Hw pkO pkP sig.warrant sig.commitK) sig.sigR e sig.sigS
 
-/-- Verify a proxy signature `sig` on message `m` using delegation hash `Hw` and message hash `Hm`.
--/
-@[expose] noncomputable def verifyProxySig (g : G) (Hw : W → G → ZMod q)
-    (Hm : Delegation G W q → M → G → ZMod q) (pkO pkP : G) (m : M) (sig : ProxySig G W q) :
-    Bool :=
-  verifyProxySigWith g Hw pkO pkP (Hm sig.delegation m sig.commitR) sig
+/-- Verify a proxy signature `sig` on message `m` under `(pkO, pkP)` using delegation hash `Hw`
+and message hash `Hm`. -/
+@[expose] noncomputable def verifyProxySig (g : G) (Hw : W → G → G → ZMod q)
+    (Hm : W → G → M → G → ZMod q) (pkO pkP : G) (m : M) (sig : ProxySig G W q) : Bool :=
+  verifyProxySigWith g Hw pkO pkP (Hm sig.warrant sig.commitK m sig.sigR) sig
 
 end Operations
 
@@ -192,72 +202,114 @@ section Completeness
 
 variable {q : ℕ} [NeZero q] {G W M : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
 
-/-- Characterization of `verifyDelegationWith` via `SigmaProtocol.schnorr`. -/
-theorem verifyDelegationWith_iff (g pkO : G) (c : ZMod q) (del : Delegation G W q) :
+private theorem verifyDelegationWith_iff (g pkO : G) (c : ZMod q) (del : Delegation G W q) :
     verifyDelegationWith g pkO c del = true ↔
       (schnorr (Function.Embedding.refl (ZMod q)) g).Accepts
         pkO del.commitK c del.respSigma := by
   rfl
 
-/-- Characterization of `verifyProxySigWith` via delegation validity and `SigmaProtocol.schnorr`. -/
-theorem verifyProxySigWith_iff (g : G) (Hw : W → G → ZMod q) (pkO pkP : G) (e : ZMod q)
-    (sig : ProxySig G W q) :
+private theorem verifyProxySigWith_iff (g : G) (Hw : W → G → G → ZMod q) (pkO pkP : G)
+    (e : ZMod q) (sig : ProxySig G W q) :
     verifyProxySigWith g Hw pkO pkP e sig = true ↔
-      verifyDelegation g Hw pkO sig.delegation = true ∧
-        (schnorr (Function.Embedding.refl (ZMod q)) g).Accepts
-          (proxyPubKey Hw pkO pkP sig.delegation) sig.commitR e sig.respS := by
-  simp only [verifyProxySigWith, Bool.and_eq_true, Accepts]
+      (schnorr (Function.Embedding.refl (ZMod q)) g).Accepts
+        (proxyPubKey Hw pkO pkP sig.warrant sig.commitK) sig.sigR e sig.sigS := by
+  rfl
 
-/-- Any valid delegation makes `(deriveProxySk skP del) • g` equal `proxyPubKey Hw pkO pkP del`
-whenever `pkP = skP • g`. -/
-theorem proxySk_smul_eq_proxyPubKey {g : G} {Hw : W → G → ZMod q} {pkO pkP : G} {skP : ZMod q}
-    (hpkP : pkP = skP • g) {del : Delegation G W q}
-    (hdel : verifyDelegation g Hw pkO del = true) :
-    deriveProxySk skP del • g = proxyPubKey Hw pkO pkP del := by
+/-- Any valid delegation for `pkP` makes `(deriveProxySk skP del) • g` equal
+`proxyPubKey Hw pkO pkP del.warrant del.commitK` whenever `pkP = skP • g`. -/
+theorem deriveProxySk_smul_eq_proxyPubKey {g : G} {Hw : W → G → G → ZMod q} {pkO pkP : G}
+    {skP : ZMod q} (hpkP : pkP = skP • g) {del : Delegation G W q}
+    (hdel : verifyDelegation g Hw pkO pkP del = true) :
+    deriveProxySk skP del • g = proxyPubKey Hw pkO pkP del.warrant del.commitK := by
   simp only [verifyDelegation, verifyDelegationWith_iff, schnorr_accepts_iff] at hdel
   simp only [deriveProxySk, proxyPubKey, add_smul, hdel, hpkP, Function.Embedding.refl_apply]
 
 /-- An honest delegation produced by `delegate` passes `verifyDelegation` for `[NeZero q]`. -/
-theorem verifyDelegation_delegate (g : G) (Hw : W → G → ZMod q) {pkO : G} {skO : ZMod q}
-    (hpkO : pkO = skO • g) (w : W) (k : ZMod q) :
-    verifyDelegation g Hw pkO (delegate g Hw skO w k) = true := by
+theorem verifyDelegation_delegate (g : G) (Hw : W → G → G → ZMod q) {pkO : G} {skO : ZMod q}
+    (hpkO : pkO = skO • g) (w : W) (pkP : G) (k : ZMod q) :
+    verifyDelegation g Hw pkO pkP (delegate g Hw skO w pkP k) = true := by
   simp only [verifyDelegation, verifyDelegationWith_iff, schnorr_accepts_iff]
   simp only [delegate, add_smul, mul_smul, Function.Embedding.refl_apply, hpkO]
 
 /-- An honest proxy signature produced by `sign` with `deriveProxySk skP del` passes
-`verifyProxySig` whenever `del` is valid and `pkP = skP • g`. -/
-theorem verifyProxySig_sign (g : G) (Hw : W → G → ZMod q) (Hm : Delegation G W q → M → G → ZMod q)
+`verifyProxySig` whenever `del` is valid for `pkP` and `pkP = skP • g`. -/
+theorem verifyProxySig_sign (g : G) (Hw : W → G → G → ZMod q) (Hm : W → G → M → G → ZMod q)
     {pkO pkP : G} {skP : ZMod q} (hpkP : pkP = skP • g) {del : Delegation G W q}
-    (hdel : verifyDelegation g Hw pkO del = true) (m : M) (r : ZMod q) :
+    (hdel : verifyDelegation g Hw pkO pkP del = true) (m : M) (r : ZMod q) :
     verifyProxySig g Hw Hm pkO pkP m (sign g Hm (deriveProxySk skP del) del m r) = true := by
-  simp only [verifyProxySig, verifyProxySigWith_iff]
-  refine ⟨hdel, schnorr_accepts_iff.mpr ?_⟩
+  simp only [verifyProxySig, verifyProxySigWith_iff, schnorr_accepts_iff]
   simp only [sign, add_smul, mul_smul, Function.Embedding.refl_apply,
-    proxySk_smul_eq_proxyPubKey hpkP hdel]
+    deriveProxySk_smul_eq_proxyPubKey hpkP hdel]
 
 end Completeness
 
-section Extraction
+section HijackingAndExtraction
 
-variable {q : ℕ} [Fact q.Prime] {G W : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+variable {q : ℕ} [Fact q.Prime] {G W M : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+
+/-- **Cross-proxy hijacking rejection (delegation)**: a valid delegation `del` bound to `pkP`
+fails `verifyDelegation` for any other proxy key `pkE` whose delegation hash differs from `pkP`'s,
+provided `pkO ≠ 0`. -/
+theorem verifyDelegation_hijack_eq_false {g : G} {Hw : W → G → G → ZMod q} {pkO pkP pkE : G}
+    (hpkO : pkO ≠ 0) {del : Delegation G W q}
+    (hdel : verifyDelegation g Hw pkO pkP del = true)
+    (hhash : Hw del.warrant pkE del.commitK ≠ Hw del.warrant pkP del.commitK) :
+    verifyDelegation g Hw pkO pkE del = false := by
+  by_contra hbad
+  have htrue : verifyDelegation g Hw pkO pkE del = true := Bool.eq_true_of_not_eq_false hbad
+  simp only [verifyDelegation, verifyDelegationWith_iff, schnorr_accepts_iff,
+    Function.Embedding.refl_apply] at hdel htrue
+  have hsub : (Hw del.warrant pkE del.commitK - Hw del.warrant pkP del.commitK) • pkO = 0 := by
+    rw [sub_smul, sub_eq_zero]
+    exact add_left_cancel (htrue.symm.trans hdel)
+  rcases smul_eq_zero.mp hsub with hc | hp
+  · exact hhash (sub_eq_zero.mp hc)
+  · exact hpkO hp
+
+/-- **Cross-proxy hijacking rejection (signing)**: an eavesdropper holding `(skE, pkE = skE • g)`
+and a valid delegation `del` issued for `pkP` fails `verifyProxySig` when signing under
+`(pkO, pkE)`, provided `pkO ≠ 0`, `Hw` distinguishes `pkE` from `pkP`, and `Hm` is nonzero. -/
+theorem verifyProxySig_hijack_eq_false {g : G} {Hw : W → G → G → ZMod q}
+    {Hm : W → G → M → G → ZMod q} {pkO pkP pkE : G} {skE : ZMod q} (hpkO : pkO ≠ 0)
+    (hpkE : pkE = skE • g) {del : Delegation G W q}
+    (hdel : verifyDelegation g Hw pkO pkP del = true)
+    (hhash : Hw del.warrant pkE del.commitK ≠ Hw del.warrant pkP del.commitK)
+    (m : M) (r : ZMod q) (hm : Hm del.warrant del.commitK m (r • g) ≠ 0) :
+    verifyProxySig g Hw Hm pkO pkE m (sign g Hm (deriveProxySk skE del) del m r) = false := by
+  by_contra hbad
+  have htrue : verifyProxySig g Hw Hm pkO pkE m
+      (sign g Hm (deriveProxySk skE del) del m r) = true := Bool.eq_true_of_not_eq_false hbad
+  simp only [verifyProxySig, verifyProxySigWith_iff, schnorr_accepts_iff, sign,
+    Function.Embedding.refl_apply] at htrue
+  have hdiff : Hm del.warrant del.commitK m (r • g) • (deriveProxySk skE del • g) =
+      Hm del.warrant del.commitK m (r • g) •
+        proxyPubKey Hw pkO pkE del.warrant del.commitK := by
+    rw [← mul_smul]
+    exact add_left_cancel (by simpa only [add_smul, mul_smul] using htrue)
+  have hkey : deriveProxySk skE del • g = proxyPubKey Hw pkO pkE del.warrant del.commitK := by
+    rw [← inv_smul_smul₀ hm (deriveProxySk skE del • g), hdiff, inv_smul_smul₀ hm]
+  have hhijack : verifyDelegation g Hw pkO pkE del = true := by
+    simp only [verifyDelegation, verifyDelegationWith_iff, schnorr_accepts_iff,
+      Function.Embedding.refl_apply]
+    simp only [deriveProxySk, proxyPubKey, add_smul, ← hpkE] at hkey
+    exact add_right_cancel hkey
+  exact absurd hhijack (Bool.eq_false_iff.mp (verifyDelegation_hijack_eq_false hpkO hdel hhash))
 
 /-- Extract a candidate original signer secret from two delegations sharing `commitK`. -/
-@[expose] def extractOriginalSk (pkO : G) (c₁ c₂ : ZMod q) (del₁ del₂ : Delegation G W q) :
-    ZMod q :=
+@[expose] def extractOriginalSk (c₁ c₂ : ZMod q) (del₁ del₂ : Delegation G W q) : ZMod q :=
   linearExtract (Function.Embedding.refl (ZMod q))
-    pkO del₁.commitK c₁ del₁.respSigma c₂ del₂.respSigma
+    del₁.commitK del₁.commitK c₁ del₁.respSigma c₂ del₂.respSigma
 
-/-- Extract a candidate derived proxy secret from two proxy signatures sharing `commitR`. -/
-@[expose] def extractProxySk (pkProxy : G) (e₁ e₂ : ZMod q) (sig₁ sig₂ : ProxySig G W q) :
-    ZMod q :=
+/-- Extract a candidate derived proxy secret from two proxy signatures sharing `sigR`. -/
+@[expose] def extractProxySk (e₁ e₂ : ZMod q) (sig₁ sig₂ : ProxySig G W q) : ZMod q :=
   linearExtract (Function.Embedding.refl (ZMod q))
-    pkProxy sig₁.commitR e₁ sig₁.respS e₂ sig₂.respS
+    sig₁.sigR sig₁.sigR e₁ sig₁.sigS e₂ sig₂.sigS
 
-/-- Isolate the proxy signer's own secret key `skP` by subtracting `sig₁.delegation.respSigma`
-from the extracted proxy signing key (strong identifiability). -/
-@[expose] def extractProxySignerSk (pkProxy : G) (e₁ e₂ : ZMod q)
-    (sig₁ sig₂ : ProxySig G W q) : ZMod q :=
-  extractProxySk pkProxy e₁ e₂ sig₁ sig₂ - sig₁.delegation.respSigma
+/-- Isolate the proxy signer's own secret key `skP` by subtracting an honest proxy delegation scalar
+`respSigma` from the extracted proxy signing key. -/
+@[expose] def extractProxySignerSk (respSigma e₁ e₂ : ZMod q) (sig₁ sig₂ : ProxySig G W q) :
+    ZMod q :=
+  extractProxySk e₁ e₂ sig₁ sig₂ - respSigma
 
 /-- Two accepting delegations with the same `commitK` and distinct challenges extract a witness `w`
 satisfying `w • g = pkO` via `SigmaProtocol.schnorr_specialSoundness`. -/
@@ -265,10 +317,10 @@ theorem extractOriginalSk_smul_eq_pkO {g pkO : G} {c₁ c₂ : ZMod q} {del₁ d
     (hc : c₁ ≠ c₂) (hk : del₁.commitK = del₂.commitK)
     (h₁ : verifyDelegationWith g pkO c₁ del₁ = true)
     (h₂ : verifyDelegationWith g pkO c₂ del₂ = true) :
-    extractOriginalSk pkO c₁ c₂ del₁ del₂ • g = pkO := by
+    extractOriginalSk c₁ c₂ del₁ del₂ • g = pkO := by
   rw [verifyDelegationWith_iff] at h₁ h₂
   rw [hk] at h₁
-  simpa only [extractOriginalSk, hk] using
+  simpa only [extractOriginalSk, linearExtract] using
     schnorr_specialSoundness pkO del₂.commitK c₁ del₁.respSigma c₂ del₂.respSigma hc h₁ h₂
 
 /-- When `g ≠ 0` and `pkO = skO • g`, a delegation fork recovers `skO` exactly. -/
@@ -277,117 +329,63 @@ theorem extractOriginalSk_of_delegation_fork {g pkO : G} {skO c₁ c₂ : ZMod q
     (hc : c₁ ≠ c₂) (hk : del₁.commitK = del₂.commitK)
     (h₁ : verifyDelegationWith g pkO c₁ del₁ = true)
     (h₂ : verifyDelegationWith g pkO c₂ del₂ = true) :
-    extractOriginalSk pkO c₁ c₂ del₁ del₂ = skO := by
-  exact smul_left_injective (ZMod q) hg
-    ((extractOriginalSk_smul_eq_pkO hc hk h₁ h₂).trans hpkO)
+    extractOriginalSk c₁ c₂ del₁ del₂ = skO :=
+  smul_left_injective (ZMod q) hg ((extractOriginalSk_smul_eq_pkO hc hk h₁ h₂).trans hpkO)
 
-/-- Two accepting proxy signatures sharing `delegation` and `commitR` with distinct challenges
+/-- Two accepting proxy signatures sharing `(warrant, commitK, sigR)` with distinct challenges
 extract `skProxy` satisfying `skProxy • g = proxyPubKey` via `schnorr_specialSoundness`. -/
-theorem extractProxySk_smul_eq_proxyPubKey {g : G} {Hw : W → G → ZMod q} {pkO pkP : G}
+theorem extractProxySk_smul_eq_proxyPubKey {g : G} {Hw : W → G → G → ZMod q} {pkO pkP : G}
     {e₁ e₂ : ZMod q} {sig₁ sig₂ : ProxySig G W q} (he : e₁ ≠ e₂)
-    (hdel : sig₁.delegation = sig₂.delegation) (hr : sig₁.commitR = sig₂.commitR)
+    (hw : sig₁.warrant = sig₂.warrant) (hk : sig₁.commitK = sig₂.commitK)
+    (hr : sig₁.sigR = sig₂.sigR)
     (h₁ : verifyProxySigWith g Hw pkO pkP e₁ sig₁ = true)
     (h₂ : verifyProxySigWith g Hw pkO pkP e₂ sig₂ = true) :
-    extractProxySk (proxyPubKey Hw pkO pkP sig₁.delegation) e₁ e₂ sig₁ sig₂ • g =
-      proxyPubKey Hw pkO pkP sig₁.delegation := by
+    extractProxySk e₁ e₂ sig₁ sig₂ • g = proxyPubKey Hw pkO pkP sig₁.warrant sig₁.commitK := by
   rw [verifyProxySigWith_iff] at h₁ h₂
   have hs₁ : (schnorr (Function.Embedding.refl (ZMod q)) g).Accepts
-      (proxyPubKey Hw pkO pkP sig₁.delegation) sig₂.commitR e₁ sig₁.respS := hr ▸ h₁.right
+      (proxyPubKey Hw pkO pkP sig₁.warrant sig₁.commitK) sig₂.sigR e₁ sig₁.sigS := hr ▸ h₁
   have hs₂ : (schnorr (Function.Embedding.refl (ZMod q)) g).Accepts
-      (proxyPubKey Hw pkO pkP sig₁.delegation) sig₂.commitR e₂ sig₂.respS := hdel ▸ h₂.right
-  simpa only [extractProxySk, hr] using
-    schnorr_specialSoundness (proxyPubKey Hw pkO pkP sig₁.delegation) sig₂.commitR
-      e₁ sig₁.respS e₂ sig₂.respS he hs₁ hs₂
+      (proxyPubKey Hw pkO pkP sig₁.warrant sig₁.commitK) sig₂.sigR e₂ sig₂.sigS :=
+    hw ▸ hk ▸ h₂
+  simpa only [extractProxySk, linearExtract] using
+    schnorr_specialSoundness (proxyPubKey Hw pkO pkP sig₁.warrant sig₁.commitK) sig₂.sigR
+      e₁ sig₁.sigS e₂ sig₂.sigS he hs₁ hs₂
 
-/-- Subtracting `sig₁.delegation.respSigma` from the extracted proxy key isolates a witness for
-`pkP`, establishing strong identifiability even against a dishonest original signer. -/
-theorem extractProxySignerSk_smul_eq_pkP {g : G} {Hw : W → G → ZMod q} {pkO pkP : G}
+/-- Given a valid delegation `del` matching `(sig₁.warrant, sig₁.commitK)`, subtracting
+`del.respSigma` from the extracted proxy key isolates a witness for `pkP`. -/
+theorem extractProxySignerSk_smul_eq_pkP {g : G} {Hw : W → G → G → ZMod q} {pkO pkP : G}
+    {del : Delegation G W q} (hdel : verifyDelegation g Hw pkO pkP del = true)
     {e₁ e₂ : ZMod q} {sig₁ sig₂ : ProxySig G W q} (he : e₁ ≠ e₂)
-    (hdel : sig₁.delegation = sig₂.delegation) (hr : sig₁.commitR = sig₂.commitR)
+    (hdw : sig₁.warrant = del.warrant) (hdk : sig₁.commitK = del.commitK)
+    (hw : sig₁.warrant = sig₂.warrant) (hk : sig₁.commitK = sig₂.commitK)
+    (hr : sig₁.sigR = sig₂.sigR)
     (h₁ : verifyProxySigWith g Hw pkO pkP e₁ sig₁ = true)
     (h₂ : verifyProxySigWith g Hw pkO pkP e₂ sig₂ = true) :
-    extractProxySignerSk (proxyPubKey Hw pkO pkP sig₁.delegation) e₁ e₂ sig₁ sig₂ • g =
-      pkP := by
-  have hproxy := extractProxySk_smul_eq_proxyPubKey he hdel hr h₁ h₂
-  rw [verifyProxySigWith_iff] at h₁
-  have hdelVer := h₁.left
-  simp only [verifyDelegation, verifyDelegationWith_iff, schnorr_accepts_iff] at hdelVer
-  simp only [extractProxySignerSk, sub_smul]
-  rw [hproxy, proxyPubKey, hdelVer]
-  simp only [Function.Embedding.refl_apply, add_sub_cancel_left]
+    extractProxySignerSk del.respSigma e₁ e₂ sig₁ sig₂ • g = pkP := by
+  have hproxy := extractProxySk_smul_eq_proxyPubKey he hw hk hr h₁ h₂
+  simp only [verifyDelegation, verifyDelegationWith_iff, schnorr_accepts_iff,
+    Function.Embedding.refl_apply] at hdel
+  simp only [extractProxySignerSk, sub_smul, hproxy, hdw, hdk, proxyPubKey, hdel,
+    add_sub_cancel_left]
 
-/-- When `g ≠ 0` and `pkP = skP • g`, a proxy-signature fork recovers both `deriveProxySk skP del`
-and the proxy signer's secret `skP` exactly. -/
-theorem extractProxySk_of_sig_fork {g : G} {Hw : W → G → ZMod q} {pkO pkP : G} {skP e₁ e₂ : ZMod q}
-    (hg : g ≠ 0) (hpkP : pkP = skP • g) {sig₁ sig₂ : ProxySig G W q} (he : e₁ ≠ e₂)
-    (hdel : sig₁.delegation = sig₂.delegation) (hr : sig₁.commitR = sig₂.commitR)
+/-- When `g ≠ 0` and `pkP = skP • g`, a proxy-signature fork together with a valid delegation
+`del` matching `(sig₁.warrant, sig₁.commitK)` recovers both `deriveProxySk skP del` and `skP`. -/
+theorem extractProxySk_of_sig_fork {g : G} {Hw : W → G → G → ZMod q} {pkO pkP : G} {skP : ZMod q}
+    (hg : g ≠ 0) (hpkP : pkP = skP • g) {del : Delegation G W q}
+    (hdel : verifyDelegation g Hw pkO pkP del = true) {e₁ e₂ : ZMod q} {sig₁ sig₂ : ProxySig G W q}
+    (he : e₁ ≠ e₂) (hdw : sig₁.warrant = del.warrant) (hdk : sig₁.commitK = del.commitK)
+    (hw : sig₁.warrant = sig₂.warrant) (hk : sig₁.commitK = sig₂.commitK)
+    (hr : sig₁.sigR = sig₂.sigR)
     (h₁ : verifyProxySigWith g Hw pkO pkP e₁ sig₁ = true)
     (h₂ : verifyProxySigWith g Hw pkO pkP e₂ sig₂ = true) :
-    extractProxySk (proxyPubKey Hw pkO pkP sig₁.delegation) e₁ e₂ sig₁ sig₂ =
-        deriveProxySk skP sig₁.delegation ∧
-      extractProxySignerSk (proxyPubKey Hw pkO pkP sig₁.delegation) e₁ e₂ sig₁ sig₂ = skP := by
-  have hskP : extractProxySignerSk (proxyPubKey Hw pkO pkP sig₁.delegation) e₁ e₂ sig₁ sig₂ =
-      skP :=
+    extractProxySk e₁ e₂ sig₁ sig₂ = deriveProxySk skP del ∧
+      extractProxySignerSk del.respSigma e₁ e₂ sig₁ sig₂ = skP := by
+  have hskP : extractProxySignerSk del.respSigma e₁ e₂ sig₁ sig₂ = skP :=
     smul_left_injective (ZMod q) hg
-      ((extractProxySignerSk_smul_eq_pkP he hdel hr h₁ h₂).trans hpkP)
+      ((extractProxySignerSk_smul_eq_pkP hdel he hdw hdk hw hk hr h₁ h₂).trans hpkP)
   refine ⟨?_, hskP⟩
   rw [← hskP, extractProxySignerSk, deriveProxySk, add_comm, sub_add_cancel]
 
-end Extraction
-
-section ZeroKnowledge
-
-variable {q : ℕ} [NeZero q] {G W : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
-
-/-- Honest delegation transcript distribution for fixed challenge `c : ZMod q`. -/
-@[expose] noncomputable def delegateDist (g : G) (skO : ZMod q) (w : W) (c : ZMod q) :
-    PMF (Delegation G W q) :=
-  ((schnorr (Function.Embedding.refl (ZMod q)) g).transcript skO (skO • g) c).map
-    fun ⟨t, z⟩ => ⟨w, t, z⟩
-
-/-- Special HVZK delegation simulator using `SigmaProtocol.linearSimulate`. -/
-@[expose] noncomputable def simDelegation (g : G) (w : W) (pkO : G) (c : ZMod q) :
-    PMF (Delegation G W q) :=
-  (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id
-      (Function.Embedding.refl (ZMod q)) pkO c).map
-    fun ⟨t, z⟩ => ⟨w, t, z⟩
-
-/-- Honest proxy-signature transcript distribution for fixed challenge `e : ZMod q`. -/
-@[expose] noncomputable def signDist (g : G) (Hw : W → G → ZMod q) (pkO : G) (skP : ZMod q)
-    (del : Delegation G W q) (e : ZMod q) : PMF (ProxySig G W q) :=
-  ((schnorr (Function.Embedding.refl (ZMod q)) g).transcript (deriveProxySk skP del)
-      (proxyPubKey Hw pkO (skP • g) del) e).map
-    fun ⟨t, z⟩ => ⟨del, t, z⟩
-
-/-- Special honest-verifier zero-knowledge proxy-signature simulator using `linearSimulate`. -/
-@[expose] noncomputable def simProxySig (g : G) (Hw : W → G → ZMod q) (pkO pkP : G)
-    (del : Delegation G W q) (e : ZMod q) : PMF (ProxySig G W q) :=
-  (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod q) G g) id
-      (Function.Embedding.refl (ZMod q)) (proxyPubKey Hw pkO pkP del) e).map
-    fun ⟨t, z⟩ => ⟨del, t, z⟩
-
-/-- Simulated delegation transcripts match the honest distribution identically for every fixed
-challenge `c : ZMod q`. -/
-theorem simDelegation_eq_delegateDist (g : G) (w : W) {pkO : G} {skO : ZMod q}
-    (hpkO : pkO = skO • g) (c : ZMod q) :
-    simDelegation g w pkO c = delegateDist g skO w c := by
-  subst hpkO
-  rw [simDelegation, delegateDist,
-    (schnorr_specialHVZK (ι := Function.Embedding.refl (ZMod q)) (g := g)).transcript_eq
-      skO (skO • g) rfl c]
-
-/-- Simulated proxy-signature transcripts match the honest distribution identically for every
-valid delegation `del` and fixed signing challenge `e : ZMod q`. -/
-theorem simProxySig_eq_signDist (g : G) (Hw : W → G → ZMod q) {pkO pkP : G} {skP : ZMod q}
-    (hpkP : pkP = skP • g) {del : Delegation G W q}
-    (hdel : verifyDelegation g Hw pkO del = true) (e : ZMod q) :
-    simProxySig g Hw pkO pkP del e = signDist g Hw pkO skP del e := by
-  subst hpkP
-  rw [simProxySig, signDist,
-    (schnorr_specialHVZK (ι := Function.Embedding.refl (ZMod q)) (g := g)).transcript_eq
-      (deriveProxySk skP del) (proxyPubKey Hw pkO (skP • g) del)
-      (proxySk_smul_eq_proxyPubKey rfl hdel) e]
-
-end ZeroKnowledge
+end HijackingAndExtraction
 
 end Cslib.Crypto.Protocols.ProxySignature
