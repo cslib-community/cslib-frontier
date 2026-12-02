@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.AllRuns
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccSize
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # The size of the steps of the dealing program
@@ -112,33 +113,19 @@ theorem one_le_X : 1 ≤ X := (Nat.le_add_left 1 K).trans H.blocks
 
 /-- A code of length at most `Lc` has size at most `5 * Lc`. -/
 theorem size_ofBits_le {w : List Bool} (hw : w.length ≤ Lc) : (ofBits w).size ≤ 5 * Lc := by
-  have := size_ofBits w
   have := H.one_le_Lc
-  omega
+  circuit_bound
 
 /-- The units of the bounds increase. -/
 theorem le_mul_X (u : ℕ) : u ≤ X * u := Nat.le_mul_of_pos_left u H.one_le_X
 
 end Codes.SizeBounds
 
-/-- The trie of a function on at most `X` elements with codes of length at most `Lc` and values
-of size at most `b * u`, for `Lc ≤ u`. -/
-private theorem size_trieOf_le_mul {α : Type*} [Fintype α] {code : α → List Bool} {f : α → Tree}
-    {b u : ℕ} (hc : ∀ a, (code a).length ≤ Lc) (hα : Fintype.card α ≤ X)
-    (hf : ∀ a, (f a).size ≤ b * u) (hu : Lc ≤ u) : (trieOf code f).size ≤ (b + 9) * (X * u) := by
-  have h1 := size_trieOf_le hc hf
-  have h2 := Nat.mul_le_mul_right (b * u + 4 * Lc + 4) hα
-  have := H.one_le_Lc
-  have := H.le_mul_X u
-  have : X * (b * u + 4 * Lc + 4) ≤ X * (b * u + 8 * u) := Nat.mul_le_mul_left X (by omega)
-  nlinarith
+attribute [circuit_bound] size_trieOf_le
 
-/-- The keys of at most `X` units. -/
-private theorem size_wordsEnc_le {ks : List (List Bool)} (hl : ks.length ≤ X)
-    (h : ∀ k ∈ ks, k.length ≤ Lc) : (wordsEnc ks).size ≤ 7 * (X * Lc) :=
-  size_listT_le_mul H.one_le_X H.one_le_Lc (by simpa [wordsEnc] using hl) fun t ht => by
-    obtain ⟨k, hk, rfl⟩ := List.mem_map.1 ht
-    exact H.size_ofBits_le (h k hk)
+omit [CommSemiring F] [Fintype S] [Fintype Q] H in
+@[circuit_bound] private theorem size_bit_le (b : Bool) : (bit b).size ≤ 3 := by
+  cases b <;> simp [bit, one, Tree.size]
 
 /-- A pick from at most `X` options of at most four assignments each, of values of size at most
 `19 * (X * Lc)`. -/
@@ -146,48 +133,20 @@ private theorem size_pickStep_le {α : Type*} {opts : List α}
     {o : α → List (PlanName S M U0 U1 pS × Tree)} (hl : opts.length ≤ X)
     (ho : ∀ x ∈ opts, (o x).length ≤ 4 ∧ ∀ y ∈ o x, y.2.size ≤ 19 * (X * Lc)) :
     (C.pickStep opts o).tree.size ≤ 120 * (X * (X * Lc)) := by
-  have hX := H.one_le_X
-  have hLc := H.one_le_Lc
-  have h1 := H.le_mul_X Lc
-  have h2 := H.le_mul_X (X * Lc)
-  have := size_listT_le_mul (a := 105) (l := opts.map fun x => optionTree C.name (o x)) hX
-    (h1.trans' hLc) (by simpa using hl) fun t ht => by
-      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
-      refine (size_listT_le (X := 4) (s := 25 * (X * Lc))
-        (l := (o x).map fun y => .cons (ofBits (C.name y.1)) y.2) (by simpa using (ho x hx).1)
-          fun t ht => ?_).trans (by omega)
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.1 ht
-      have := H.size_ofBits_le (H.name y.1)
-      have := (ho x hx).2 y hy
-      simp only [Tree.size]
-      omega
-  have := H.size_ofBits_le (H.name .empty)
-  simp only [Codes.pickStep, DStep.tree, Tree.size, num] at *
-  omega
-
-/-- An operation with a table of size at most `25 * (X * (X * Lc))`. -/
-private theorem size_op_le (x y z : PlanName S M U0 U1 pS) {φ : Tree}
-    (hφ : φ.size ≤ 25 * (X * (X * Lc))) :
-    (DStep.op (C.name x) (C.name y) (C.name z) φ).tree.size ≤ 120 * (X * (X * Lc)) := by
-  have := H.size_ofBits_le (H.name x)
-  have := H.size_ofBits_le (H.name y)
-  have := H.size_ofBits_le (H.name z)
-  have := H.le_mul_X Lc
-  have := H.le_mul_X (X * Lc)
-  have := H.one_le_Lc
-  simp only [DStep.tree, Tree.size, num]
-  omega
+  have := H.name; have h1 := H.le_mul_X Lc; have h2 := H.le_mul_X (X * Lc); have hLc := H.one_le_Lc
+  have h0 : X ≤ X * Lc := Nat.le_mul_of_pos_right X hLc
+  have hopt : ∀ x ∈ opts, (optionTree C.name (o x)).size ≤ 105 * (X * Lc) := fun x hx => by
+    obtain ⟨hox1, hox2⟩ := ho x hx
+    circuit_bound [optionTree, Tree.size]
+  circuit_bound [Codes.pickStep, DStep.tree, Tree.size, num]
 
 private theorem size_unaryStep_le (x dst : PlanName S M U0 U1 pS) {f : Fin D → Tree}
     (hf : ∀ d, (f d).size ≤ 5 * (X * Lc)) :
     (C.unaryStep x dst f).tree.size ≤ 120 * (X * (X * Lc)) := by
-  have := H.le_mul_X (X * Lc)
-  refine size_op_le H x .empty dst ((size_trieOf_le_mul (b := 7) H H.digit
-    (by simpa using H.digits) (fun d => ?_) (H.le_mul_X Lc)).trans (by omega))
-  have := hf d
-  have := (H.le_mul_X Lc).trans' H.one_le_Lc
-  simp only [Tree.size]
-  omega
+  have := H.name; have := H.digit; have := H.le_mul_X Lc; have := H.le_mul_X (X * Lc)
+  have := H.one_le_Lc; have : X ≤ X * Lc := Nat.le_mul_of_pos_right X H.one_le_Lc
+  have : Fintype.card (Fin D) ≤ X := by simpa using H.digits
+  circuit_bound [Codes.unaryStep, DStep.tree, Tree.size, num]
 
 variable {nI mm : ℕ} {P : Plan M U0 U1}
   {grp : PlanInput M U0 U1 → Fin (K + K + A') → Fin mm} (tab : SlpTab P grp D nI pS)
@@ -196,14 +155,12 @@ variable {nI mm : ℕ} {P : Plan M U0 U1}
 private theorem size_dealSteps_le (i e : Q) (hU0 : U0 < D) (hU1 : U1 ≤ D) :
     ∀ s ∈ C.dealSteps tab qn i e hU0 hU1, s.tree.size ≤ 120 * (X * (X * Lc)) := by
   classical
-  have hX := H.one_le_X
-  have hLc := H.one_le_Lc
-  have h1 := H.le_mul_X Lc
-  have h2 := H.le_mul_X (X * Lc)
+  have := H.name; have := H.digit; have := H.key; have := H.dkey
+  have := H.rowData; have := H.rowDatas
+  have hLc := H.one_le_Lc; have h1 := H.le_mul_X Lc; have h2 := H.le_mul_X (X * Lc)
   have h0 : X ≤ X * Lc := Nat.le_mul_of_pos_right X hLc
-  have hd (d : Fin D) : (C.digitTree d).size ≤ 5 * Lc := H.size_ofBits_le (H.digit d)
-  have hb (c : Bool) : (bit c).size ≤ 3 * Lc := by
-    cases c <;> simp only [bit, Bool.false_eq_true, ↓reduceIte, one, Tree.size] <;> omega
+  have hX2 : X * X ≤ X * (X * Lc) := Nat.mul_le_mul_left X h0
+  have hD : Fintype.card (Fin D) ≤ X := by simpa using H.digits
   intro s hs
   simp only [Codes.dealSteps, Codes.choiceSteps, Codes.stateSteps, Codes.rowDataSteps,
     Codes.countSteps, Codes.outcomeSteps, Codes.rowCheckSteps, Codes.gateSteps,
@@ -217,86 +174,47 @@ private theorem size_dealSteps_le (i e : Q) (hU0 : U0 < D) (hU1 : U1 ≤ D) :
       split_ifs <;> simp only [List.length_singleton, length_toList, card_univ] <;> omega
     · obtain rfl := List.mem_singleton.1 hy
       have := H.stateNum q
-      simp only [size_num]
-      omega
+      circuit_bound
   · refine size_pickStep_le H (by simpa using H.rowDatas) fun d _ => ⟨by simp, fun y hy => ?_⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl
-    · refine (size_listT_le (s := 5) (by simpa using H.parties) fun t ht => ?_).trans (by omega)
-      simp only [List.mem_map, List.mem_reverse, List.mem_ofFn] at ht
-      obtain ⟨_, ⟨b, rfl⟩, rfl⟩ := ht
-      have : rowFlag d b ≤ 2 := by unfold rowFlag; split_ifs <;> omega
-      rw [size_num]
-      omega
-    · have := H.size_ofBits_le (H.rowData d)
-      simp only
-      omega
+    · have hrf : ∀ k ∈ (List.ofFn fun b => rowFlag d b).reverse, (num k).size ≤ 5 := by
+        simp only [List.mem_reverse, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
+        intro b; have : rowFlag d b ≤ 2 := by unfold rowFlag; split_ifs <;> omega
+        circuit_bound
+      have := H.parties
+      circuit_bound [flagsTree, List.length_reverse, List.length_ofFn]
+    · circuit_bound
   · have hm (m : Fin (U0 + 1)) : (indicesBelow m).length ≤ X := by
       simpa using m.is_le.trans (Nat.le_of_succ_le H.initUnits)
-    have hk (f : Fin U0 → List Bool) (hf : ∀ k, (f k).length ≤ Lc) (m : Fin (U0 + 1)) :
-        (wordsEnc ((indicesBelow m).map f)).size ≤ 7 * (X * Lc) :=
-      size_wordsEnc_le H (by simpa using hm m) fun k hk => by
-        obtain ⟨j, -, rfl⟩ := List.mem_map.1 hk; exact hf j
     refine size_pickStep_le H (by simpa using H.initUnits) fun m _ => ⟨?_, fun y hy => ?_⟩
     · simp only [Codes.countOption, List.length_cons]; split_ifs <;> simp
     simp only [Codes.countOption, List.mem_cons] at hy
     rcases hy with rfl | rfl | rfl | hy
-    · exact (hk (fun k => C.key ⟨Fin.castAdd A' a, .init a b k⟩) (fun _ => H.key _) m).trans
-        (by omega)
-    · have := hk (fun k => if a = b then C.dkey (b, k) else C.key ⟨Fin.castAdd A' b, .init a b k⟩)
-        (fun k => by split_ifs; exacts [H.dkey _, H.key _]) m
-      exact this.trans (by omega)
-    · have := hd (Fin.castLE hU0 m)
-      exact this.trans (by omega)
+    · have := hm m; circuit_bound [Codes.writeKeysTree, wordsEnc, List.map_map, Function.comp_apply]
+    · have := hm m; circuit_bound [Codes.readKeysTree, wordsEnc, List.map_map, Function.comp_apply]
+    · circuit_bound [Codes.digitTree]
     · split_ifs at hy with hab
       · obtain rfl := List.mem_singleton.1 hy
-        refine (size_listT_le_mul (a := 17) hX hLc (by simpa using hm m) fun t ht => ?_).trans
-          (by omega)
-        obtain ⟨k, -, rfl⟩ := List.mem_map.1 ht
-        have := H.size_ofBits_le (H.key ⟨Fin.castAdd A' a, .init a a k⟩)
-        have := H.size_ofBits_le (H.dkey (a, k))
-        simp only [Instruction.enc, Tree.size, size_num]
-        omega
+        have := hm m
+        circuit_bound [Codes.selfAgreeTree, Instruction.enc, Tree.size]
       · simp at hy
   · refine size_pickStep_le H (by simpa using H.newUnits) fun j _ => ⟨by simp, fun y hy => ?_⟩
+    have : (indicesBelow j.succ).length ≤ X := by simpa using j.is_lt.trans_le H.newUnits
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-    have hn (d : Bool) : (C.newKeysTree ν d j).size ≤ 7 * (X * Lc) :=
-      size_wordsEnc_le H (by simpa using j.is_lt.trans_le H.newUnits) fun k hk => by
-        obtain ⟨_, -, rfl⟩ := List.mem_map.1 hk; exact H.key _
-    rcases hy with rfl | rfl | rfl
-    · exact (hd _).trans (by omega)
-    · exact (hn false).trans (by omega)
-    · exact (hn true).trans (by omega)
+    rcases hy with rfl | rfl | rfl <;>
+      circuit_bound [Codes.digitTree, Codes.newKeysTree, wordsEnc, List.map_map,
+        Function.comp_apply]
   · simp only [uncurry_apply_pair, Codes.rowCheckStep]
-    split_ifs
-    · refine size_op_le H _ _ _ ?_
-      have := size_trieOf_le_mul H (f := fun d => bit (decide (RowValidAfter 0 d))) H.rowData
-        H.rowDatas (fun d => hb _) le_rfl
-      simp only [Tree.size]
-      omega
-    · exact size_op_le H _ _ _ ((size_trieOf_le_mul (b := 12) H H.rowData H.rowDatas
-        (fun d => size_trieOf_le_mul H H.rowData H.rowDatas (fun d => hb _) le_rfl) h1).trans
-          (by omega))
-  · have hc (dst : PlanName S M U0 U1 pS) {t : Tree} (ht : t.size ≤ 5 * Lc) :
-        (C.constStep dst t).tree.size ≤ 120 * (X * (X * Lc)) :=
-      size_op_le H _ _ _ (by simp only [Tree.size]; omega)
-    unfold Codes.gateStep
-    split_ifs
-    · exact size_unaryStep_le H _ _ fun d => (hd d).trans (by omega)
-    · exact hc _ (hd _)
-    · exact size_op_le H _ _ _ ((size_trieOf_le_mul (b := 14) H H.digit (by simpa using H.digits)
-        (fun d => size_trieOf_le_mul H H.digit (by simpa using H.digits) (fun d => hd _) le_rfl)
-          h1).trans (by omega))
-    · exact hc _ (by simp [Tree.size]; omega)
-  · have hD : D ≤ X := H.digits
-    rcases a with x | c | u <;> refine size_unaryStep_le H _ _ fun d => ?_
-    · rw [size_num]; omega
-    all_goals exact (hb _).trans (by omega)
-  all_goals
-    refine (show ∀ y, (DStep.check (C.name y)).tree.size ≤ 120 * (X * (X * Lc)) from fun y => ?_) _
-    have := H.size_ofBits_le (H.name y)
-    simp only [DStep.tree, Tree.size, num]
-    omega
+    split_ifs <;> circuit_bound [DStep.tree, Tree.size, num]
+  · unfold Codes.gateStep
+    split_ifs <;>
+      circuit_bound [Codes.unaryStep, Codes.binaryStep, Codes.constStep, Codes.digitTree,
+        DStep.tree, Tree.size, num]
+  · have := H.digits
+    rcases a with x | c | u <;>
+      refine size_unaryStep_le H _ _ fun d => by have := d.isLt; circuit_bound
+  all_goals circuit_bound [DStep.tree, Tree.size, num]
 
 omit H in
 /-- **The number of the steps up to the checks**, if `X` bounds the numbers of the blocks plus
@@ -322,29 +240,20 @@ theorem size_listT_dealSteps_le (i e : Q) (hU0 : U0 < D) (hU1 : U1 ≤ D) :
       1332 * (X * (X * (X * (X * Lc)))) := by
   have hl := length_dealSteps_le (C := C) (qn := qn) tab H.blocks H.parties H.tapes H.channels
     H.gates H.moves H.units i e hU0 hU1
-  have h := size_listT_le (s := 120 * (X * (X * Lc))) (X := 4 * (X * X) + 7 * X)
-    (l := (C.dealSteps tab qn i e hU0 hU1).map DStep.tree) (by simpa using hl) fun t ht => by
-      obtain ⟨s, hs, rfl⟩ := List.mem_map.1 ht
-      exact size_dealSteps_le H tab i e hU0 hU1 s hs
+  have h := size_dealSteps_le H tab i e hU0 hU1
   have a1 : 1 ≤ X * Lc := Nat.mul_le_mul H.one_le_X H.one_le_Lc
   have a2 := H.le_mul_X (X * Lc)
   have a3 := H.le_mul_X (X * (X * Lc))
   have a4 := H.le_mul_X (X * (X * (X * Lc)))
   have a5 : X * X ≤ X * (X * Lc) := Nat.mul_le_mul_left X (Nat.le_mul_of_pos_right X H.one_le_Lc)
   have a6 : X ≤ X * Lc := Nat.le_mul_of_pos_right X H.one_le_Lc
-  nlinarith
+  circuit_bound
 
 /-- **The size of the guesses of the contents**, as a list of trees. -/
 theorem size_listT_contentSteps_le :
-    (listT (C.contentSteps.map DStep.tree)).size ≤ 19 * (X * Lc) :=
-  size_listT_le_mul H.one_le_X H.one_le_Lc (by simpa [Codes.contentSteps] using H.units)
-    fun t ht => by
-      obtain ⟨_, hs, rfl⟩ := List.mem_map.1 ht
-      obtain ⟨u, -, rfl⟩ := List.mem_map.1 hs
-      have := H.size_ofBits_le (H.name (.isCut u))
-      have := H.size_ofBits_le (H.name (.content u))
-      have := H.one_le_Lc
-      simp only [DStep.tree, Tree.size, num]
-      omega
+    (listT (C.contentSteps.map DStep.tree)).size ≤ 19 * (X * Lc) := by
+  have := H.name; have := H.units; have := H.one_le_X; have := H.one_le_Lc
+  circuit_bound [Codes.contentSteps, List.map_map, Function.comp_apply, DStep.tree, Tree.size, num,
+    Finset.length_toList, Finset.card_univ]
 
 end Cslib.Circuits.Arithmetic.Separation.Dealing

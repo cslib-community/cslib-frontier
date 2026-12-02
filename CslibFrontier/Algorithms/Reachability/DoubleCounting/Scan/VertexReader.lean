@@ -155,7 +155,7 @@ theorem length_run_le (N : ℕ) (w : List Bool) (t : ℕ) :
   have hcursor := length_encNat_le_log2 (Nat.min_le_right t N.size)
   have hwsize := length_encNat_le_log2 (le_refl N.size)
   have hnsize : (encNat N).length = N.size := by rw [encNat_apply, Nat.size_eq_bits_len]
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply,
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
     List.length_singleton, hnsize] at hvalue ⊢
   omega
 

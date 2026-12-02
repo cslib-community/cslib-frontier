@@ -154,7 +154,7 @@ theorem computationallyIndistinguishable_parallelGenerator
     dsimp only [repl]
     have _ := hG.polyTime_length
     ppt
-  have hprocess : IsPPTOn (encPair encUnary (encList encBits)) encBits
+  have hprocess : IsPPTOn (encProd encUnary (encList encBits)) encBits
       (fun p => pure p.2.flatten) :=
     (ComputableInPolyTime.bitsFlatten (.snd encUnary (encList encBits))).isPPTOn
   have hind : ComputationallyIndistinguishable

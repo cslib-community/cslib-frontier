@@ -89,7 +89,7 @@ example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLo
       schnorrGroups.encDesc encUnary) :
     CollisionResistantForOn (Param := schnorrGroups.Desc × List Bool)
       (Digest := fun _ => List Bool)
-      (encPair schnorrGroups.encDesc encBits)
+      (encProd schnorrGroups.encDesc encBits)
       (schnorrGroups.groupHashSetup setup)
       (schnorrGroups.groupHash fun d => Nat.log 2 (schnorrGroups.order d))
       (schnorrGroups.validGroupHashInput fun d => Nat.log 2 (schnorrGroups.order d)) :=

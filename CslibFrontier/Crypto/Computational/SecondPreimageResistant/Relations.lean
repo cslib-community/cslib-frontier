@@ -199,7 +199,7 @@ is uniformly strict PPT. -/
 @[program_certificate]
 theorem isPPT_secondPreimageToCollisionFinder {adversary : SecondPreimageFinder}
     (hadversary : IsPPT encBits adversary) (r : ℕ) :
-    IsPPT (encPair encBits encBits) (secondPreimageToCollisionFinder adversary r) := by
+    IsPPT (encProd encBits encBits) (secondPreimageToCollisionFinder adversary r) := by
   exact CollisionResistantToOneWay.isPPT_finder (H := fun _ message => message)
     (ComputableInPolyTime.snd encBits encBits) hadversary r
 

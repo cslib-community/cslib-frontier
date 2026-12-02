@@ -102,13 +102,17 @@ theorem aux_zero_on_detector {v r : ℝ} (hv : v ≤ P.δ₁) :
     polynomialAuxCutoff4 P.θ v r = 0 :=
   polynomialAuxCutoff4_eq_zero_of_entry_le P.θ_pos (by linarith [P.δ₁_lt, P.θ_pos])
 
-private theorem τ₁_le_one : P.τ₁ ≤ 1 := by
+/-- The upper threshold of the incoming cutoff is at most one. -/
+theorem τ₁_le_one : P.τ₁ ≤ 1 := by
   rw [P.τ₁_eq]
   norm_num
 
+/-- The incoming column cap of the correction and pilot samplers. -/
+noncomputable abbrev incomingCap : ℕ := ⌈4 * (1 + 32 * P.R)⌉₊
+
 /-- The incoming column cap `⌈4 (1 + 32 R)⌉₊` of the correction and pilot samplers is positive,
 since `4 J ≤ R` (`R_rank`). -/
-theorem incomingCap_pos : 0 < ⌈4 * (1 + 32 * P.R)⌉₊ :=
+theorem incomingCap_pos : 0 < P.incomingCap :=
   Nat.ceil_pos.mpr (by linarith [P.R_rank, (Nat.cast_nonneg P.J : (0 : ℝ) ≤ P.J)])
 
 section Clients
@@ -203,14 +207,14 @@ theorem selected_K : (P.correctionSampling X Y hXY hYX hf hπ hC hC1 hi).K =
 
 /-- The selected sampler uses its prescribed Kc parameter. -/
 theorem selected_Kc : (P.correctionSampling X Y hXY hYX hf hπ hC hC1 hi).Kc =
-    ⌈4 * (1 + 32 * P.R)⌉₊ := by
+    P.incomingCap := by
   simp only [correctionSampling, HierarchyParams.CorrectionSampling.ofChannels_Kc]
 
 /-- Preparation uses precisely the selected cutoffs and detector ranks. -/
 theorem selected_preparation (input : Matrix V V ℝ) :
     (P.correctionSampling X Y hXY hYX hf hπ hC hC1 hi).preparationRecipe input =
       CorrectionRowRecipe.preparation (polynomialAuxCutoff4 P.θ) P.incomingCutoff
-        (polynomialPrepCutoff4 P.θ) P.ρ P.K ⌈4 * (1 + 32 * P.R)⌉₊ f X Y input := by
+        (polynomialPrepCutoff4 P.θ) P.ρ P.K P.incomingCap f X Y input := by
   unfold HierarchyParams.CorrectionSampling.preparationRecipe
   simp only [correctionSampling, HierarchyParams.CorrectionSampling.ofChannels_I,
     HierarchyParams.CorrectionSampling.ofChannels_τ,
@@ -224,7 +228,7 @@ theorem selected_normalized (input : Matrix V V ℝ) (prep : ι × κ → Matrix
     (maximum : V → ℝ) :
     (P.correctionSampling X Y hXY hYX hf hπ hC hC1 hi).normalizedRecipe input prep maximum =
       CorrectionRowRecipe.normalized (polynomialAuxCutoff4 P.θ) P.incomingCutoff P.ρ
-        P.toHierarchyParams.atomCutoff P.γ P.K ⌈4 * (1 + 32 * P.R)⌉₊ f X Y Y
+        P.toHierarchyParams.atomCutoff P.γ P.K P.incomingCap f X Y Y
         input prep maximum := by
   unfold HierarchyParams.CorrectionSampling.normalizedRecipe
   simp only [correctionSampling, HierarchyParams.CorrectionSampling.ofChannels_I,
@@ -237,7 +241,7 @@ theorem selected_normalized (input : Matrix V V ℝ) (prep : ι × κ → Matrix
 theorem selectedPilot_preparation (input : Matrix V V ℝ) :
     (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).preparationRecipe input =
       CorrectionRowRecipe.preparation (polynomialAuxCutoff4 P.θ) P.incomingCutoff
-        (polynomialPrepCutoff4 P.θ) P.ρ P.K ⌈4 * (1 + 32 * P.R)⌉₊ f X Y input := by
+        (polynomialPrepCutoff4 P.θ) P.ρ P.K P.incomingCap f X Y input := by
   unfold HierarchyParams.PilotSampling.preparationRecipe
   simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_I,
     HierarchyParams.PilotSampling.ofChannels_τ,
@@ -251,7 +255,7 @@ theorem selectedPilot_normalized (input : Matrix V V ℝ) (prep : ι × κ → M
     (maximum : V → ℝ) :
     (P.pilotSampling X Y hXY hYX hf hπ hC hC1 hi).normalizedRecipe input prep maximum =
       CorrectionRowRecipe.normalized (polynomialAuxCutoff4 P.θ) P.incomingCutoff P.ρ
-        P.toHierarchyParams.atomCutoff P.γ P.K ⌈4 * (1 + 32 * P.R)⌉₊ f X Y Y
+        P.toHierarchyParams.atomCutoff P.γ P.K P.incomingCap f X Y Y
         input prep maximum := by
   unfold HierarchyParams.PilotSampling.normalizedRecipe
   simp only [pilotSampling, HierarchyParams.PilotSampling.ofChannels_I,

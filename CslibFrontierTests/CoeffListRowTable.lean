@@ -141,10 +141,10 @@ example (A : Matrix (Fin 2) (Fin 3) ℚ) :
 abbreviations (`rfl`). -/
 example (T : IntTable) (M : RatTable) :
     IntTable.enc T =
-      encPair encUnary (encPair encUnary (encList (encList encIntBin)))
+      encProd encUnary (encProd encUnary (encList (encList encIntBin)))
         (T.numRows, T.numCols, T.rows) ∧
     RatTable.enc M =
-      encPair encUnary (encPair encUnary (encList (encList encRat)))
+      encProd encUnary (encProd encUnary (encList (encList encRat)))
         (M.numRows, M.numCols, M.rows) :=
   ⟨rfl, rfl⟩
 

@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkSize
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceBlockIndex
 
 /-!
 # Tests for the incidence network of Lemma D.2
@@ -38,6 +39,20 @@ example : pairInc 2 sys 1 0 = [] := by decide
 example : pairInc 2 sys 1 1 = [(0, 1)] := by decide
 example : numInc sys = 7 := by decide
 
+-- The live array of this network occurs at index 131 in base 5. Zero groups and unit radix
+-- each leave a single bounded array.
+example : arrayOfIndex 2 4 131 = [1, 1, 0, 1] := by decide
+example : arrayOfIndex 0 4 0 = [] := by decide
+example : arrayOfIndex 2 0 0 = [0, 0, 0, 0] := by decide
+
+-- Two selected pair incidences exceed a cap of one even though both digits are individually legal.
+example : (network 4 4 2 1 6 3 sys (arrayOfIndex 2 1 3)).2.polyContraction incEntry = 0 :=
+  polyContraction_network_of_not_live (by decide)
+
+-- Pair (1,0) is empty. The total fits the cap but the row has no valid index.
+example : (network 4 4 2 1 6 3 sys (arrayOfIndex 2 1 4)).2.polyContraction incEntry = 0 :=
+  polyContraction_network_of_lt_degree (g := 1) (h := 0) (by decide) (by decide) (by decide)
+
 example : live 2 4 [1, 1, 0, 1] = true := by decide
 example : live 2 2 [1, 1, 0, 1] = false := by decide
 
@@ -55,6 +70,10 @@ example : G.2.IsRowsFirstBipartite G.1 := isRowsFirstBipartite_network
 example : (network 4 4 2 2 6 3 sys [1, 1, 0, 1]).2.vertices.length = 13 := by
   rw [length_vertices_network]
   decide
+
+-- A zero-width middle block leaves the following two-bit rank at its little-endian value.
+example : [0, 1, 2].map (wireIndex (fun b => [1, 0, 2].getD b 0) [true, false, true]) =
+    [1, 0, 2] := by decide
 
 /-! ### The bounds are not vacuous -/
 

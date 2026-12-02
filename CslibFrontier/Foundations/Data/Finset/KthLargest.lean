@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Group.Abs
 public import Mathlib.Data.Finset.Max
+public import Mathlib.Data.Finset.Preimage
 
 /-!
 # The `k`-th largest value, padded with zeros
@@ -33,6 +34,7 @@ is at least `t` exactly when at least `k` values are at least `t` (`Finset.le_kt
 
 * `Finset.kthLargest_nonneg`, `Finset.kthLargest_le`: bounds.
 * `Finset.kthLargest_congr`: congruence under pointwise equality on `s`.
+* `Finset.kthLargest_preimage`: positive order statistics under an index embedding.
 * `Finset.lt_kthLargest_iff`, `Finset.le_kthLargest_iff`: the threshold characterizations.
 * `Finset.kthLargest_le_of_lt_imp`: comparing ranks of two functions through a threshold.
 * `Finset.kthLargest_eq_of_eq_or_gt`: replacing values strictly above a bounded rank preserves it.
@@ -127,6 +129,40 @@ theorem lt_kthLargest_iff (hk : 0 < k) (ht : 0 ≤ t) :
 theorem le_kthLargest_iff (hk : 0 < k) (ht : 0 < t) :
     t ≤ kthLargest k s h ↔ k ≤ #{x ∈ s | t ≤ h x} :=
   kthLargest_threshold_iff hk (not_le.mpr ht) fun h hle => h.trans hle
+
+/-- The support has fewer than `k` elements if each supported score reaches a
+threshold and reaching that threshold at the `k`-th score clears the support. -/
+theorem card_filter_lt_of_kthLargest {support : α → Prop} [DecidablePred support]
+    (hk : 0 < k) (hscore : ∀ x ∈ s, support x → t ≤ h x)
+    (hclear : t ≤ kthLargest k s h → ∀ x ∈ s, ¬support x) :
+    #{x ∈ s | support x} < k := by
+  by_contra! hle
+  obtain ⟨x, hxs, hs⟩ := filter_nonempty_iff.mp (card_pos.mp (hk.trans_le hle))
+  have hlt : kthLargest k s h < t := lt_of_not_ge fun h => hclear h x hxs hs
+  have ht := kthLargest_nonneg.trans_lt hlt
+  have hc : k ≤ #{x ∈ s | t ≤ h x} :=
+    hle.trans (card_le_card (monotone_filter_right s hscore))
+  exact hclear ((le_kthLargest_iff hk ht).mpr hc) x hxs hs
+
+open Classical in
+/-- Taking the preimage along an embedding preserves the positive order statistics if the
+values off the image are nonpositive. -/
+theorem kthLargest_preimage {β : Type*} (e : β ↪ α) (hk : 0 < k) (s : Finset α) (f : α → R)
+    (h : ∀ x ∈ s, x ∉ Set.range e → f x ≤ 0) :
+    kthLargest k (s.preimage e e.injective.injOn) (f ∘ e) = kthLargest k s f := by
+  refine eq_of_forall_lt_iff fun t => ?_
+  rcases lt_or_ge t 0 with ht | ht
+  · exact ⟨fun _ => ht.trans_le kthLargest_nonneg, fun _ => ht.trans_le kthLargest_nonneg⟩
+  · rw [lt_kthLargest_iff hk ht, lt_kthLargest_iff hk ht]
+    have hpre : ((s.preimage e e.injective.injOn).filter fun a => t < (f ∘ e) a) =
+        (s.filter fun x => t < f x).preimage e e.injective.injOn := by
+      ext a
+      simp only [mem_preimage, mem_filter, Function.comp_apply]
+    rw [hpre, card_preimage, filter_true_of_mem]
+    intro x hx
+    by_contra hn
+    obtain ⟨hxs, hxt⟩ := mem_filter.mp hx
+    exact hxt.not_ge ((h x hxs hn).trans ht)
 
 /-- **Comparing ranks through a threshold.** If every value of `f` above `t ≥ 0` has the value of
 `g` above `t` too, a bound `t` on the `k`-th largest value of `g` bounds the `m`-th largest value

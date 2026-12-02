@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+import CslibFrontier.GameTheory.LoadBalancing.IdlePadding
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -396,109 +397,31 @@ theorem exists_relatedPureNash_makespan_ge_log_div_log_log {m : ℕ} [NeZero m] 
       (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * G.optMakespan ≤
         G.makespan A := by
   let M : ℕ → ℕ := fun k => Fintype.card (relatedPureLowerMachine k)
-  -- Pick the largest `k ≥ 2` with `M k ≤ m`.
-  have hS_ne : ((range (m + 1)).filter fun k => 2 ≤ k ∧ M k ≤ m).Nonempty := by
-    refine ⟨2, mem_filter.mpr ⟨mem_range.mpr (by omega), le_rfl, ?_⟩⟩
-    dsimp only [M]
-    rw [card_relatedPureLowerMachine_two]
-    exact hm
-  obtain ⟨k, hk_mem, hk_max⟩ :=
-    exists_max_image ((range (m + 1)).filter fun k => 2 ≤ k ∧ M k ≤ m) id hS_ne
-  obtain ⟨_, hk2, hMk_le⟩ := mem_filter.mp hk_mem
-  have hm_lt_next : m < M (k + 1) := by
-    by_contra hle
-    push Not at hle
-    have h2k : k + 1 < M (k + 1) := by
-      dsimp only [M]
-      have h1 := tierCount_zero_le_card (k + 1)
-      have h2 := Nat.le_mul_of_pos_right (2 ^ (k + 1)) (Nat.factorial_pos (k + 1))
-      have h3 : k + 1 < 2 ^ (k + 1) := Nat.lt_two_pow_self
-      omega
-    have := hk_max (k + 1) (mem_filter.mpr ⟨mem_range.mpr (by omega), by omega, hle⟩)
-    dsimp only [id_eq] at this
-    omega
+  -- Take `k ≥ 2` with `M k ≤ m < M (k + 1)`.
+  have hM_ge (k : ℕ) : k ≤ M k := Nat.lt_two_pow_self.le.trans
+    ((Nat.le_mul_of_pos_right _ k.factorial_pos).trans (tierCount_zero_le_card k))
+  obtain ⟨k, hk2, hMk_le, hm_lt_next⟩ :=
+    (Filter.tendsto_atTop_mono hM_ge Filter.tendsto_id).exists_le_lt_succ
+      (show M 2 ≤ m by simpa only [M, card_relatedPureLowerMachine_two] using hm)
   -- Reindex `relatedPureLower k` into `Fin n` jobs and the first `M k` machines of `Fin m`,
   -- padding the remaining `m - M k` idle machines with speed `1 / k`.
-  let n : ℕ := Fintype.card (relatedPureLowerJob k)
-  let eJ : Fin n ≃ relatedPureLowerJob k := (Fintype.equivFin (relatedPureLowerJob k)).symm
-  let eM : Fin (M k) ≃ relatedPureLowerMachine k :=
-    (Fintype.equivFin (relatedPureLowerMachine k)).symm
+  let eJ := (Fintype.equivFin (relatedPureLowerJob k)).symm
+  let eM := padEquivFin (relatedPureLowerMachine k) hMk_le
   have hk_pos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast (by omega : 0 < k)
-  let G : LoadBalancingGame (Fin n) (Fin m) :=
-    { weight := fun i => (relatedPureLower k).weight (eJ i)
-      speed := fun j =>
-        if h : j.val < M k then (relatedPureLower k).speed (eM ⟨j.val, h⟩) else 1 / (k : ℝ)
-      weight_nonneg := fun i => (relatedPureLower k).weight_nonneg (eJ i)
-      speed_pos := fun j => by
-        split_ifs
-        · exact (relatedPureLower k).speed_pos _
-        · positivity }
-  let embedM : relatedPureLowerMachine k → Fin m := fun x =>
-    ⟨(eM.symm x).val, lt_of_lt_of_le (eM.symm x).isLt hMk_le⟩
-  let A : Fin n → Fin m := fun i => embedM (relatedPureLowerNE k (eJ i))
-  let Aopt : Fin n → Fin m := fun i => embedM (relatedPureLowerOpt k (eJ i))
-  -- Helper computing `G.load (fun i => embedM (B (eJ i))) j` for any `B`.
-  have hload_embed (B : relatedPureLowerJob k → relatedPureLowerMachine k) (j : Fin m) :
-      G.load (fun i => embedM (B (eJ i))) j =
-        if h : j.val < M k then (relatedPureLower k).load B (eM ⟨j.val, h⟩) else 0 := by
-    rw [LoadBalancingGame.load_eq_sum_div]
-    by_cases h : j.val < M k
-    · simp only [G, dite_eq_left h, LoadBalancingGame.load_eq_sum_div]
-      congr 1
-      refine Finset.sum_nbij (fun i => eJ i) (fun i hi => ?_) (fun _ _ _ _ hEq => eJ.injective hEq)
-        (fun x hx => ⟨eJ.symm x, ?_, eJ.apply_symm_apply x⟩) fun _ _ => rfl
-      · simp only [mem_filter, mem_univ, true_and] at hi ⊢
-        exact eM.symm_apply_eq.mp (Fin.ext (congrArg (Fin.val : Fin m → ℕ) hi))
-      · simp only [mem_coe, mem_filter, mem_univ, true_and] at hx ⊢
-        exact Fin.ext (by simp [embedM, hx])
-    · rw [dite_eq_right h, filter_eq_empty_iff.mpr fun i _ hi =>
-        h (congrArg Fin.val hi ▸ (eM.symm (B (eJ i))).isLt), sum_empty, zero_div]
-  have hA_isNE : G.toCostGame.IsPureNash A := by
-    rw [G.isPureNash_iff]
-    intro i j _
-    have hAi_lt : (A i).val < M k := (eM.symm _).isLt
-    have hloadAi : G.load A (A i) =
-        (relatedPureLower k).load (relatedPureLowerNE k) (relatedPureLowerNE k (eJ i)) := by
-      simpa only [dite_eq_left hAi_lt, show (⟨(A i).val, hAi_lt⟩ : Fin (M k)) =
-        eM.symm (relatedPureLowerNE k (eJ i)) from Fin.ext rfl, eM.apply_symm_apply] using
-        hload_embed (relatedPureLowerNE k) (A i)
-    have hloadAj : G.load A j =
-        if h : j.val < M k then
-          (relatedPureLower k).load (relatedPureLowerNE k) (eM ⟨j.val, h⟩) else 0 :=
-      hload_embed (relatedPureLowerNE k) j
-    rw [hloadAi, hloadAj]
-    by_cases hj : j.val < M k
-    · simp only [G, dite_eq_left hj]
-      exact (relatedPureLower k).isPureNash_load_le (isPureNash_relatedPureLowerNE k)
-        (eJ i) (eM ⟨j.val, hj⟩)
-    · rw [dite_eq_right hj, zero_add, load_relatedPureLowerNE]
-      simp only [G, dite_eq_right hj, relatedPureLower_weight, relatedPureLowerNE, Fin.val_succ,
-        one_div, div_inv_eq_mul]
-      have hlt_k : ((eJ i).1.val : ℝ) + 1 ≤ (k : ℝ) := by exact_mod_cast (eJ i).1.isLt
+  let G := padIdle (relatedPureLower k) eJ eM (1 / k) (by positivity)
+  let A := padAssign eJ eM (relatedPureLowerNE k)
+  have hA_isNE : G.toCostGame.IsPureNash A :=
+    isPureNash_padIdle _ _ _ _ (isPureNash_relatedPureLowerNE k) fun ⟨t, u, v⟩ => by
+      rw [load_relatedPureLowerNE]
+      simp only [relatedPureLower_weight, relatedPureLowerNE_apply, Fin.val_succ, one_div,
+        div_inv_eq_mul]
+      have hlt_k : (t.val : ℝ) + 1 ≤ (k : ℝ) := by exact_mod_cast t.isLt
       push_cast
-      nlinarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := (eJ i).1.val)]
-  have hmsA : G.makespan A = (k : ℝ) := by
-    refine le_antisymm ((G.makespan_le_iff A).mpr fun j => ?_) ?_
-    · rw [hload_embed (relatedPureLowerNE k) j]
-      split_ifs with hj
-      · rw [load_relatedPureLowerNE]
-        exact_mod_cast Nat.le_of_lt_succ (eM ⟨j.val, hj⟩).1.isLt
-      · positivity
-    · let jtop : Fin m := embedM ⟨Fin.last k, ⟨0, relatedPureLowerTierCount_pos k le_rfl⟩⟩
-      have htop_lt : jtop.val < M k := (eM.symm _).isLt
-      have hfin : (⟨jtop.val, htop_lt⟩ : Fin (M k)) =
-          eM.symm ⟨Fin.last k, ⟨0, relatedPureLowerTierCount_pos k le_rfl⟩⟩ := Fin.ext rfl
-      calc (k : ℝ) = G.load A jtop := by
-            rw [hload_embed (relatedPureLowerNE k) jtop, dite_eq_left htop_lt, hfin,
-              eM.apply_symm_apply, load_relatedPureLowerNE]
-            simp
-        _ ≤ G.makespan A := G.load_le_makespan A jtop
-  have hopt_le1 : G.optMakespan ≤ 1 := by
-    refine (G.optMakespan_le Aopt).trans ((G.makespan_le_iff Aopt).mpr fun j => ?_)
-    rw [hload_embed (relatedPureLowerOpt k) j]
-    split_ifs
-    · exact load_relatedPureLowerOpt_le_one k _
-    · exact zero_le_one
+      nlinarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := t.val)]
+  have hmsA : G.makespan A = (k : ℝ) :=
+    (makespan_padIdle ..).trans (makespan_relatedPureLowerNE k)
+  have hopt_le1 : G.optMakespan ≤ 1 :=
+    (optMakespan_padIdle_le ..).trans (optMakespan_relatedPureLower_le_one k)
   have hopt_pos : 0 < G.optMakespan :=
     G.optMakespan_pos_of_weight_pos
       (i := eJ.symm ⟨⟨0, by omega⟩,
@@ -524,8 +447,7 @@ theorem exists_relatedPureNash_makespan_ge_log_div_log_log {m : ℕ} [NeZero m] 
             Real.add_one_mul_log_add_one_le hk_real]
   obtain ⟨_, hratio_le_k⟩ :=
     Real.inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 5) hexp_lt_m hlogm_le
-  have hn_le : n ≤ m := (card_relatedPureLowerJob_le_card_machine k).trans hMk_le
-  refine ⟨n, hn_le, G, A, hA_isNE, hopt_pos, ?_⟩
+  refine ⟨_, (card_relatedPureLowerJob_le_card_machine k).trans hMk_le, G, A, hA_isNE, hopt_pos, ?_⟩
   rw [hmsA]
   calc (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * G.optMakespan
       ≤ (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * 1 :=

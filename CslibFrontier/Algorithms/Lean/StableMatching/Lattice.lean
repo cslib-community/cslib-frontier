@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.DeferredAcceptance
 public import Mathlib.Order.Lattice
 public import Mathlib.Order.BoundedOrder.Basic
 public import Mathlib.Order.OrderDual
+import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Lattice
 import Mathlib.Order.Basic
 
 /-!
@@ -22,7 +23,8 @@ letting every proposer take the worse partner gives a stable matching `propMeet`
 lattice theorem that [Knuth1976] attributes to J. H. Conway (see also [GusfieldIrving1989]).
 We package it as a `DistribLattice` on the type `Instance.Stable I` of stable
 matchings, ordered so that `μ ≤ ν` when every proposer weakly prefers `ν`, with `⊤` the
-proposer-proposing and `⊥` the receiver-proposing deferred-acceptance matching.
+proposer-proposing and `⊥` the receiver-proposing deferred-acceptance matching. The proof uses
+the corresponding join of partial matchings in the associated complete-list market.
 
 ## Main definitions
 
@@ -71,35 +73,21 @@ theorem propBest_mem (μ ν : Matching n) (p : Fin n) :
   · exact Or.inl rfl
   · exact Or.inr rfl
 
-/-- Two distinct proposers cannot take the same receiver, one from each of two stable matchings,
-when both weakly prefer it to their other partner. -/
-private theorem propBest_cross {μ ν : Matching n} (hμ : I.IsStable μ) (hν : I.IsStable ν)
-    {p q : Fin n} (hp : I.propRank p (μ p) ≤ I.propRank p (ν p))
-    (hq : I.propRank q (ν q) ≤ I.propRank q (μ q)) (h : μ p = ν q) : p = q := by
-  by_contra hpq
-  have hpq' : ν p ≠ ν q := fun e => hpq (ν.injective e)
-  have hqp' : μ q ≠ μ p := fun e => hpq (μ.injective e).symm
-  have hp' : I.propRank p (μ p) < I.propRank p (ν p) :=
-    lt_of_le_of_ne hp fun e => hpq' (h ▸ (I.propRank_injective p e).symm)
-  have hq' : I.propRank q (ν q) < I.propRank q (μ q) :=
-    lt_of_le_of_ne hq fun e => hqp' (h ▸ (I.propRank_injective q e).symm)
-  have hνs : ν.symm (μ p) = q := by rw [h, Equiv.symm_apply_apply]
-  have hμs : μ.symm (μ p) = p := Equiv.symm_apply_apply _ _
-  rcases lt_or_gt_of_ne (fun e : I.recvRank (μ p) p = I.recvRank (μ p) q =>
-      hpq (I.recvRank_injective (μ p) e)) with hr | hr
-  · exact hν p (μ p) ⟨hp', hνs ▸ hr⟩
-  · exact hμ q (μ p) ⟨h.symm ▸ hq', hμs.symm ▸ hr⟩
+private theorem some_propBest (μ ν : Matching n) (p : Fin n) :
+    some (I.propBest μ ν p) = I.toIncompleteInstance.propBest μ.toPEquiv ν.toPEquiv p := by
+  simp only [propBest, IncompleteInstance.propBest, Equiv.toPEquiv_apply,
+    toIncompleteInstance_propRank_some, ← Fin.le_def]
+  split_ifs <;> rfl
 
 /-- The proposer-wise best of two stable matchings is injective. -/
 theorem propBest_injective {μ ν : Matching n} (hμ : I.IsStable μ) (hν : I.IsStable ν) :
     Function.Injective (I.propBest μ ν) := by
   intro p q h
-  unfold propBest at h
-  split_ifs at h with hp hq hq
-  · exact μ.injective h
-  · exact I.propBest_cross hμ hν hp (le_of_not_ge hq) h
-  · exact (I.propBest_cross hμ hν hq (le_of_not_ge hp) h.symm).symm
-  · exact ν.injective h
+  exact I.toIncompleteInstance.propBest_injOn
+    ((I.isStable_toIncompleteInstance_iff μ).2 hμ)
+    ((I.isStable_toIncompleteInstance_iff ν).2 hν) p q (I.propBest μ ν q)
+    ((I.some_propBest μ ν p).symm.trans (congrArg some h))
+    (I.some_propBest μ ν q).symm
 
 /-- The proposer-wise best of two stable matchings: each proposer takes the partner it prefers. -/
 @[expose] def propJoin {μ ν : Matching n} (hμ : I.IsStable μ) (hν : I.IsStable ν) : Matching n :=
@@ -113,39 +101,31 @@ theorem propRank_propJoin {μ ν : Matching n} (hμ : I.IsStable μ) (hν : I.Is
     I.propRank p (I.propJoin hμ hν p) = min (I.propRank p (μ p)) (I.propRank p (ν p)) :=
   I.propRank_propBest μ ν p
 
+private theorem propJoin_toPEquiv {μ ν : Matching n} (hμ : I.IsStable μ) (hν : I.IsStable ν) :
+    (I.propJoin hμ hν).toPEquiv =
+      I.toIncompleteInstance.propJoin ((I.isStable_toIncompleteInstance_iff μ).2 hμ)
+        ((I.isStable_toIncompleteInstance_iff ν).2 hν) :=
+  PEquiv.ext (I.some_propBest μ ν)
+
 /-- The proposer-wise best of two stable matchings is stable. -/
 theorem isStable_propJoin {μ ν : Matching n} (hμ : I.IsStable μ) (hν : I.IsStable ν) :
     I.IsStable (I.propJoin hμ hν) := by
-  rintro p r ⟨hp, hr⟩
-  have hp' := hp
-  rw [PropPrefers, propRank_propJoin, lt_min_iff] at hp'
-  set q := (I.propJoin hμ hν).symm r
-  have hq : I.propBest μ ν q = r := (I.propJoin hμ hν).apply_symm_apply r
-  rcases I.propBest_mem μ ν q with h | h
-  · exact hμ p r ⟨hp'.1, by rwa [RecvPrefers, ← hq, h, Equiv.symm_apply_apply, ← h, hq]⟩
-  · exact hν p r ⟨hp'.2, by rwa [RecvPrefers, ← hq, h, Equiv.symm_apply_apply, ← h, hq]⟩
+  apply (I.isStable_toIncompleteInstance_iff _).1
+  rw [propJoin_toPEquiv]
+  exact IncompleteInstance.isStable_propJoin _ _
 
 /-- In `propJoin`, every receiver gets the worse of its two partners. -/
 theorem recvRank_propJoin {μ ν : Matching n} (hμ : I.IsStable μ) (hν : I.IsStable ν)
     (r : Fin n) :
     I.recvRank r ((I.propJoin hμ hν).symm r) =
       max (I.recvRank r (μ.symm r)) (I.recvRank r (ν.symm r)) := by
-  have h1 : I.recvRank r (μ.symm r) ≤ I.recvRank r ((I.propJoin hμ hν).symm r) :=
-    I.recvRank_le_of_propRank_le hμ (fun p => (propRank_propJoin hμ hν p).trans_le
-      (min_le_left _ _)) r
-  have h2 : I.recvRank r (ν.symm r) ≤ I.recvRank r ((I.propJoin hμ hν).symm r) :=
-    I.recvRank_le_of_propRank_le hν (fun p => (propRank_propJoin hμ hν p).trans_le
-      (min_le_right _ _)) r
-  set q := (I.propJoin hμ hν).symm r
-  have hq : I.propBest μ ν q = r := (I.propJoin hμ hν).apply_symm_apply r
-  refine le_antisymm ?_ (max_le h1 h2)
-  rcases I.propBest_mem μ ν q with h | h
-  · have : μ.symm r = q := by rw [← hq, h, Equiv.symm_apply_apply]
-    rw [← this]
-    exact le_max_left _ _
-  · have : ν.symm r = q := by rw [← hq, h, Equiv.symm_apply_apply]
-    rw [← this]
-    exact le_max_right _ _
+  apply Fin.ext
+  have h := IncompleteInstance.recvRank_propJoin
+    ((I.isStable_toIncompleteInstance_iff μ).2 hμ)
+    ((I.isStable_toIncompleteInstance_iff ν).2 hν) r
+  rw [← propJoin_toPEquiv hμ hν] at h
+  simpa only [← Equiv.toPEquiv_symm, Equiv.toPEquiv_apply,
+    toIncompleteInstance_recvRank_some, Fin.val_max] using h
 
 variable (I) in
 /-- The proposer-wise worst of two stable matchings: the receiver-wise best, computed in the

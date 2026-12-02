@@ -57,7 +57,7 @@ framed words. -/
 def clockOf (w : List Bool) : List Bool := dropDelimited (dropDelimited w)
 
 /-- Frame a description and input, followed by a most-significant-bit-first binary clock. -/
-def mk (d : Desc) (x c : List Bool) : List Bool := frame (eDesc d) ++ (frame x ++ c)
+def mk (d : Desc) (x c : List Bool) : List Bool := delimit (eDesc d) ++ (delimit x ++ c)
 
 @[simp]
 theorem descOf_mk (d : Desc) (x c : List Bool) : descOf (mk d x c) = d :=
@@ -97,8 +97,8 @@ theorem run_reencode (w : List Bool) :
     (hc : ComputableInPolyTime c enc encBits) :
     ComputableInPolyTime (fun a => mk (d a) (x a) (c a)) enc encBits := by
   exact ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.frame.comp hd.encoding_comp)
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp hx) hc)
+    (ComputableInPolyTime.delimit.comp hd.encoding_comp)
+    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hx) hc)
 
 /-- Cap the numerical binary clock at the supplied unary bound before universal simulation. -/
 noncomputable def cappedRun (p : List Bool × ℕ) : List ℕ × Bool :=
@@ -106,7 +106,7 @@ noncomputable def cappedRun (p : List Bool × ℕ) : List ℕ × Bool :=
 
 /-- The capped simulation is polynomial-time in the word and the cap written in unary. -/
 @[fun_prop] theorem computableInPolyTime_cappedRun :
-    ComputableInPolyTime cappedRun (encPair encBits encUnary) eOut := by
+    ComputableInPolyTime cappedRun (encProd encBits encUnary) eOut := by
   unfold cappedRun descOf inputOf clockOf
   fun_prop
 
@@ -119,7 +119,7 @@ theorem cappedRun_eq_run (w : List Bool) (N : ℕ) (h : binaryValue (clockOf w) 
 theorem setOf_run_mem_E {p : List ℕ × Bool → Bool}
     (hp : ComputableInPolyTime p eOut encBool) : {w | p (run w) = true} ∈ E encBits := by
   have hc : ComputableInPolyTime (fun q => p (cappedRun q))
-      (encPair encBits encUnary) encBool := by fun_prop
+      (encProd encBits encUnary) encBool := by fun_prop
   convert setOf_mem_E_of_computableInPolyTime_pad hc using 1
   ext w
   change p (run w) = true ↔ p (cappedRun (w, 2 ^ w.length)) = true

@@ -18,7 +18,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Foundations.Data.List.Countdown
 import Mathlib.Basic.Countable.Defs
 import Mathlib.Data.Nat.Size
@@ -720,7 +719,7 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
       (cInit dg df)
     exact .of_bounds hc₀ (2 * c₀ + 2 + (eCSt (cInit dg df)).length)
       (fun a => by nlinarith) (fun _ => Nat.zero_le _) (fun a => by simp)
-  refine Exists.elim (ComputableTidilyInTimeAndSpace.multiPassFold_translate bitTr
+  refine Exists.elim (ComputableInTimeAndSpace.multiPassFold_translate bitTr
     (encQ := encUnit) hinit cNext_inO cEmit_inO cEnd_inO cCont_inO
     (ComputableInO.const (encMid := encUnit) ())
     (passes := fun a => ug a * (uf a + 1) - 1) (g := h) (encOut := encOut) ?_ ?_
@@ -778,7 +777,7 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
   case refine_8 =>
     intro a
     exact hL a (show ug a * (uf a + 1) - 1 + 1 ≤ ug a * (uf a + 1) by have := hpos a; omega) 0
-  refine ⟨20 * c, (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hc).mono
+  refine ⟨20 * c, hc.mono
     (fun a => ?_) fun a => ?_⟩
   all_goals
     have hE : (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))

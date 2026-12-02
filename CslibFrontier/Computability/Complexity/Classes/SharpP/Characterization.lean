@@ -49,7 +49,7 @@ variable {α : Type}
 Preparation, framing, buffers and tidy restoration are included in the polynomial clock. -/
 theorem exists_verifier_counting_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
     (verifier : α × List Bool → Bool)
-    (hverify : ComputableInPolyTime verifier (encPair enc encBits) encBool) :
+    (hverify : ComputableInPolyTime verifier (encProd enc encBits) encBool) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeCTM k Bool State)
       (clock : Polynomial ℕ), machine.Nonblocking ∧ ∀ a,
         machine.HaltsWithin (clock.eval (enc a).length) (Cfg.init machine.initial (enc a)) ∧

@@ -33,7 +33,7 @@ abbrev oneBitLeaves (_ : ℕ) (x : List Bool) : Bool := x.length == 1
 example {H : List Bool → List Bool → List Bool}
     (hCR : CollisionResistantOn H (merkleHashDomain oneBitLeaves))
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) :
     MerklePositionBinding H oneBitLeaves :=
   hCR.merklePositionBinding hH hlen
@@ -50,13 +50,13 @@ example {h : List Bool → List Bool → List Bool} (hh : CompressionFamily h)
 example : merkleHashDomain oneBitLeaves 2 [true] = true := by decide
 
 example :
-    merkleHashDomain oneBitLeaves 2 (encPair encBits encBits ([true, false], [false, false])) =
+    merkleHashDomain oneBitLeaves 2 (encProd encBits encBits ([true, false], [false, false])) =
       true := by decide
 
 -- A two-bit leaf, and a pair whose left part is not a two-bit digest, lie outside it.
 example : merkleHashDomain oneBitLeaves 2 [true, false] = false := by decide
 
-example : merkleHashDomain oneBitLeaves 2 (encPair encBits encBits ([true], [false, false])) =
+example : merkleHashDomain oneBitLeaves 2 (encProd encBits encBits ([true], [false, false])) =
     false := by decide
 
 end CslibFrontierTests.Crypto.MerkleBindingModule

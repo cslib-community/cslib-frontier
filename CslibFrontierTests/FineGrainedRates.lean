@@ -270,8 +270,8 @@ example : DecidableInSingleSubexpTime (Set.univ : Set ℕ) encUnary id := by
     fun M => ⟨M, fun _ ha => ha⟩
   have hlen : (PrecisionInput.encoding encUnary { precision := m, input := a }).length =
       2 * m + a + 1 := by
-    change (encPair encUnary encUnary (m, a)).length = 2 * m + a + 1
-    simp only [length_encPair, encUnary_apply, List.length_replicate]
+    change (encProd encUnary encUnary (m, a)).length = 2 * m + a + 1
+    simp only [length_encProd, encUnary_apply, List.length_replicate]
     omega
   have hL : (encUnary a).length = a := by simp
   rw [hlen, hL]

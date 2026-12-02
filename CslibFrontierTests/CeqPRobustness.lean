@@ -66,11 +66,11 @@ private def negBinaryTarget (ni : ℕ × ℕ) : ℤ :=
   -((ni.2 : ℤ) + 1)
 
 private theorem negBinaryTarget_poly :
-    ComputableInPolyTime negBinaryTarget (encPair encUnary encNat) encIntBin := by
-  have h2 : ComputableInPolyTime (fun ni : ℕ × ℕ => ni.2) (encPair encUnary encNat) encNat :=
+    ComputableInPolyTime negBinaryTarget (encProd encUnary encNat) encIntBin := by
+  have h2 : ComputableInPolyTime (fun ni : ℕ × ℕ => ni.2) (encProd encUnary encNat) encNat :=
     .snd encUnary encNat
   have hadd : ComputableInPolyTime (fun ni : ℕ × ℕ => ni.2 + 1)
-      (encPair encUnary encNat) encNat :=
+      (encProd encUnary encNat) encNat :=
     ComputableInPolyTime.binary_add' h2 (.const 1)
   exact (ComputableInPolyTime.intBin_neg.comp
     (ComputableInPolyTime.intBin_natCast.comp hadd)).of_enc_eq fun ni =>
@@ -113,16 +113,16 @@ private def signedPolyTargets (p : List Bool × ℕ) : ℤ :=
   if p.1.headD true then (p.2 : ℤ) else -(p.2 : ℤ)
 
 private theorem signedPolyTargets_poly :
-    ComputableInPolyTime signedPolyTargets (encPair encBits encNat) encIntBin := by
+    ComputableInPolyTime signedPolyTargets (encProd encBits encNat) encIntBin := by
   have h1 : ComputableInPolyTime (fun p : List Bool × ℕ => p.1.headD true)
-      (encPair encBits encNat) encBool :=
+      (encProd encBits encNat) encBool :=
     (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) true).comp
       (.fst encBits encNat)
   have hpos : ComputableInPolyTime (fun p : List Bool × ℕ => (p.2 : ℤ))
-      (encPair encBits encNat) encIntBin :=
+      (encProd encBits encNat) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp (.snd encBits encNat)
   have hneg : ComputableInPolyTime (fun p : List Bool × ℕ => -(p.2 : ℤ))
-      (encPair encBits encNat) encIntBin :=
+      (encProd encBits encNat) encIntBin :=
     ComputableInPolyTime.intBin_neg.comp hpos
   exact (h1.ite' hpos hneg).of_enc_eq fun p => congrArg encIntBin (by simp [signedPolyTargets])
 

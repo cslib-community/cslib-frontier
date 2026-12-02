@@ -101,7 +101,7 @@ the workspace holds one binary index, the context and an accumulator below the m
 theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     (hmodulus : ComputableInPolyTime modulus encC encNat)
     (hcount : ComputableInPolyTime count encC encNat)
-    (cr : NativeCertificate r (encPair encC encNat) encNat)
+    (cr : NativeCertificate r (encProd encC encNat) encNat)
     (hpos : ∀ c, 0 < modulus c) (hr : ∀ c i, i < count c → r (c, i) < modulus c)
     (R Q : C → ℕ) (hR : ∀ c i, i < count c → cr.time (c, i) ≤ R c)
     (hQ : ∀ c i, i < count c → cr.space (c, i) ≤ Q c) :
@@ -110,26 +110,26 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
       (fun c => a * ((encC c).length + 1) ^ d + Q c) := by
   -- The polynomial-time pieces of a round.
   have htest : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => decide (p.1 < count p.2.1))
-      (encPair encNat (encPair encC encNat)) encBool := by fun_prop
+      (encProd encNat (encProd encC encNat)) encBool := by fun_prop
   have hno : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => p.2)
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) := by fun_prop
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) := by fun_prop
   have hswap : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => (p.2.1, p.1))
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) := by fun_prop
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) := by fun_prop
   have hpost : ComputableInPolyTime
       (fun q : (C × ℕ) × ℕ => (q.1.1, (q.1.2 + q.2) % modulus q.1.1))
-      (encPair (encPair encC encNat) encNat) (encPair encC encNat) :=
+      (encProd (encProd encC encNat) encNat) (encProd encC encNat) :=
     ComputableInPolyTime.prod (by fun_prop)
       (ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop))
-  have hinit : ComputableInPolyTime (fun c : C => (c, 0)) encC (encPair encC encNat) := by
+  have hinit : ComputableInPolyTime (fun c : C => (c, 0)) encC (encProd encC encNat) := by
     fun_prop
   -- The round: a test, then either evaluate `r` and update the accumulator, or keep the state.
   let yes : NativeCertificate
       (fun p : ℕ × (C × ℕ) => (p.2.1, (p.2.2 + r (p.2.1, p.1)) % modulus p.2.1))
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) :=
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) :=
     (NativeCertificate.ofPolyTime hpost).comp
       ((NativeCertificate.ofPolyTime hno).prod (cr.comp (NativeCertificate.ofPolyTime hswap)))
   let cstep : NativeCertificate (modSumStep r modulus count)
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) :=
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) :=
     (NativeCertificate.branch (NativeCertificate.ofPolyTime htest) yes
       (NativeCertificate.ofPolyTime hno)).congr fun p => by
         simp only [modSumStep, decide_eq_true_eq]
@@ -151,7 +151,7 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
   let B : C → ℕ := fun c => 2 * L c + 1 + lm c
   let U : C → ℕ := fun c => pT (S c) + pN (S c) + pW (S c) + pP (S' c)
   have hstate (c : C) (j : ℕ) (hj : j ≤ count c) :
-      (encPair encNat (encPair encC encNat)
+      (encProd encNat (encProd encC encNat)
         (IndexFold.run (modSumStep r modulus count) j (c, 0))).length ≤ S c := by
     rw [run_modSumStep hj]
     have hacc := length_encNat_mono (foldl_add_mod_lt (f := fun i => r (c, i)) (hpos c) j).le
@@ -171,7 +171,7 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     have hN := (bN (j, (c, acc))).imp (·.trans (mN hs)) (·.trans (mN hs))
     split_ifs with hlt
     · have hjc : j < count c := of_decide_eq_true hlt
-      have hq : (encPair (encPair encC encNat) encNat ((c, acc), r (c, j))).length ≤ S' c := by
+      have hq : (encProd (encProd encC encNat) encNat ((c, acc), r (c, j))).length ≤ S' c := by
         have ha := length_encNat_mono (show acc < modulus c from foldl_add_mod_lt (hpos c) j).le
         have := length_encNat_mono (hr c j hjc).le
         enc_len [S', L, lm] at *
@@ -184,7 +184,7 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     · simp only [U]
       omega
   have hacc_len (c : C) (j : ℕ) (hj : j ≤ count c) :
-      (encPair encC encNat (IndexFold.run (modSumStep r modulus count) j (c, 0)).2).length ≤
+      (encProd encC encNat (IndexFold.run (modSumStep r modulus count) j (c, 0)).2).length ≤
         B c := by
     rw [run_modSumStep hj]
     have := length_encNat_mono (foldl_add_mod_lt (f := fun i => r (c, i)) (hpos c) j).le
@@ -193,7 +193,7 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     (NativeCertificate.ofPolyTime hinit) cstep (fun c => U c + R c) (fun c => U c + Q c) B
     (fun c j hj => (hround c j hj).1) (fun c j hj => (hround c j hj).2) hacc_len
   have hout := (ComputableInO.snd encC encNat).comp_linear
-    ((ComputableInO.snd encNat (encPair encC encNat)).comp_linear hrun)
+    ((ComputableInO.snd encNat (encProd encC encNat)).comp_linear hrun)
   -- Collect the polynomial overhead.
   let V : C → ℕ := fun c => pK (L c) + (L c + pI (L c)) + 2 * (2 * lk c + 1 + B c) +
     2 * (lk c + 1) ^ 2 + (lk c + 1) + lk c + U c

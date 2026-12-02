@@ -295,11 +295,11 @@ private def stateView (N : ℕ) (τ : Type) :
   right_inv := by rintro (⟨r, s⟩ | (⟨r, v, ticks, s⟩ | result)) <;> rfl
 
 private abbrev encChoose (N : ℕ) :=
-  encPair (encRegisters N) NondeterministicChoice.encState
+  encProd (encRegisters N) NondeterministicChoice.encState
 
 private abbrev encCallFields {ρ ν : Type} (encReg : ρ ↪ List Bool)
     (encDest : ν ↪ List Bool) (encCallee : τ ↪ List Bool) :=
-  encPair encReg (encPair encDest (encPair encNat encCallee))
+  encProd encReg (encProd encDest (encProd encNat encCallee))
 
 private abbrev encCall (N : ℕ) (encCallee : τ ↪ List Bool) :=
   encCallFields (encRegisters N) (encVertex N) encCallee
@@ -314,7 +314,7 @@ def encState (encCallee : τ ↪ List Bool) : State N τ ↪ List Bool :=
 
 /-- A choice-phase word tags the framed register word followed by the destination reader. -/
 def choiceWord (registers : List Bool) (reader : NondeterministicChoice.State) : List Bool :=
-  encSum (encPair encBits NondeterministicChoice.encState) encBits (.inl (registers, reader))
+  encSum (encProd encBits NondeterministicChoice.encState) encBits (.inl (registers, reader))
 
 private theorem encState_choice (encCallee : τ ↪ List Bool) (r : Registers N)
     (s : NondeterministicChoice.State) :
@@ -416,7 +416,7 @@ theorem length_run_le (encCallee : τ ↪ List Bool) (calleeBound : ℕ)
       4 * (encNat initial.fuel).length + 2 * (encNat clock).length + calleeBound + 21 := by
   have hregisters (r : Registers N) (hr : r.fuel ≤ initial.fuel) :
       (encRegisters N r).length ≤ 4 * (encNat N).length + (encNat initial.fuel).length + 2 := by
-    simp only [encRegisters_apply, encRegistersFields, length_encPair]
+    simp only [encRegisters_apply, encRegistersFields, length_encProd]
     have : (encVertex N r.current).length ≤ (encNat N).length :=
       length_encNat_mono r.current.isLt.le
     have : (encVertex N r.target).length ≤ (encNat N).length :=
@@ -432,9 +432,9 @@ theorem length_run_le (encCallee : τ ↪ List Bool) (calleeBound : ℕ)
     obtain ⟨hr, bits, rfl⟩ := hreach
     have hs := NondeterministicChoice.length_run_le N input bits
     have hreg := hregisters r hr
-    change (false :: encPair (encRegisters N) NondeterministicChoice.encState
+    change (false :: encProd (encRegisters N) NondeterministicChoice.encState
       (r, (C).run input bits)).length ≤ _
-    simp only [List.length_cons, length_encPair]
+    simp only [List.length_cons, length_encProd]
     omega
   | call r v ticks s =>
     obtain ⟨hr, t, ht, rfl⟩ := hreach
@@ -442,10 +442,10 @@ theorem length_run_le (encCallee : τ ↪ List Bool) (calleeBound : ℕ)
     have hv : (encVertex N v).length ≤ (encNat N).length := length_encNat_mono v.isLt.le
     have hticks := length_encNat_mono (show ticks ≤ clock by omega)
     have hc := hcallee r.current v t (by omega)
-    change (true :: false :: encPair (encRegisters N)
-      (encPair (encVertex N) (encPair encNat encCallee))
+    change (true :: false :: encProd (encRegisters N)
+      (encProd (encVertex N) (encProd encNat encCallee))
       (r, v, ticks, edge.runFrom input (start r.current v) t)).length ≤ _
-    simp only [List.length_cons, length_encPair]
+    simp only [List.length_cons, length_encProd]
     omega
   | done answer =>
     cases answer with
@@ -877,7 +877,7 @@ theorem registersWord_budget {dimension : α → ℕ} {r : (a : α) → Register
 private theorem registerFields_budget {dimension : α → ℕ} {r : (a : α) → Registers (dimension a)}
     (hr : ComputableInSpace (fun a => encRegisters (dimension a) (r a)) encIn encBits budget) :
     ComputableInSpace (fun a => ((r a).current.val, (r a).target.val, (r a).fuel))
-      encIn (encPair encNat (encPair encNat encNat)) budget :=
+      encIn (encProd encNat (encProd encNat encNat)) budget :=
   hr.of_enc_eq fun _ => rfl
 
 /-- Build choice-phase words from registers and a reader supplied within the same budget.
@@ -887,7 +887,7 @@ theorem choiceWord_budget {r : α → List Bool} {s : α → NondeterministicCho
     (hs : ComputableInSpace s encIn NondeterministicChoice.encState budget) :
     ComputableInSpace (fun a => choiceWord (r a) (s a)) encIn encBits budget :=
   (budget_comp_linear (of_inO (ComputableInO.inl
-    (encPair encBits NondeterministicChoice.encState) encBits)) (budget_prod hr hs)).of_enc_eq
+    (encProd encBits NondeterministicChoice.encState) encBits)) (budget_prod hr hs)).of_enc_eq
       fun _ => rfl
 
 private theorem choose_budget {r : α → Registers N} {s : α → NondeterministicChoice.State}
@@ -941,7 +941,7 @@ variable (edge : QueryMachine τ) (start : Fin N → Fin N → τ) (verdict : τ
 local notation "M" => machine edge start verdict clock initial
 local notation "C" => NondeterministicChoice.machine N
 
-private abbrev encAnswer := encPair (encOption encBool) encBool
+private abbrev encAnswer := encProd (encOption encBool) encBool
 
 /-- Certify destination choice at a dimension computed by the caller. The supplied start
 certificate prepares the callee for any candidate whose binary ID fits the budget. -/
@@ -1004,14 +1004,14 @@ theorem advanceChoice_budget {dimension : α → ℕ} {r : (a : α) → Register
 
 private theorem chooseNext_inSpace (encCallee : τ ↪ List Bool)
     (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
-      (encPair (encVertex N) (encVertex N)) encCallee
-      (fun p => (encPair (encVertex N) (encVertex N) p).length)) :
+      (encProd (encVertex N) (encVertex N)) encCallee
+      (fun p => (encProd (encVertex N) (encVertex N) p).length)) :
     ComputableInSpace
       (fun p : (Registers N × NondeterministicChoice.State) × Option Bool × Bool =>
         (M).next (.choose p.1.1 p.1.2, p.2))
-      (encPair (encChoose N) encAnswer) (encState encCallee)
-      (fun p => (encPair (encChoose N) encAnswer p).length) := by
-  let enc := encPair (encChoose N) encAnswer
+      (encProd (encChoose N) encAnswer) (encState encCallee)
+      (fun p => (encProd (encChoose N) encAnswer p).length) := by
+  let enc := encProd (encChoose N) encAnswer
   have hphase := fst (encChoose N) encAnswer
   have hr := budget_comp_linear (fst (encRegisters N) NondeterministicChoice.encState) hphase
   let r (p : (Registers N × NondeterministicChoice.State) × Option Bool × Bool) := p.1.1
@@ -1072,21 +1072,21 @@ private theorem callNext_inSpace (encCallee : τ ↪ List Bool)
     ComputableInSpace
       (fun p : (Registers N × Fin N × ℕ × τ) × Option Bool × Bool =>
         (M).next (.call p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2, p.2))
-      (encPair (encCall N encCallee) encAnswer) (encState encCallee)
-      (fun p => (encPair (encCall N encCallee) encAnswer p).length) := by
-  let encRest := encPair (encVertex N) (encPair encNat encCallee)
+      (encProd (encCall N encCallee) encAnswer) (encState encCallee)
+      (fun p => (encProd (encCall N encCallee) encAnswer p).length) := by
+  let encRest := encProd (encVertex N) (encProd encNat encCallee)
   have hphase := fst (encCall N encCallee) encAnswer
   have hrest := budget_comp_linear (snd (encRegisters N) encRest) hphase
-  have hstep := budget_comp_linear (snd (encVertex N) (encPair encNat encCallee)) hrest
+  have hstep := budget_comp_linear (snd (encVertex N) (encProd encNat encCallee)) hrest
   have hanswer := snd (encCall N encCallee) encAnswer
-  let enc := encPair (encCall N encCallee) encAnswer
+  let enc := encProd (encCall N encCallee) encAnswer
   let r (p : (Registers N × Fin N × ℕ × τ) × Option Bool × Bool) := p.1.1
   let v (p : (Registers N × Fin N × ℕ × τ) × Option Bool × Bool) :=
     match p with | ⟨⟨_, v, _, _⟩, _⟩ => v
   exact (advanceCall_budget (r := r) (v := v) hnext hhalted hverdict
     (budget_const N)
     ((budget_comp_linear (fst (encRegisters N) encRest) hphase).of_enc_eq fun _ => rfl)
-    ((budget_comp_linear (fst (encVertex N) (encPair encNat encCallee)) hrest).of_enc_eq
+    ((budget_comp_linear (fst (encVertex N) (encProd encNat encCallee)) hrest).of_enc_eq
       fun _ => rfl)
     (fst' hstep) (snd' hstep) (fst' hanswer) (snd' hanswer)).of_enc_eq fun _ => rfl
 
@@ -1095,7 +1095,7 @@ section ReadState
 private abbrev RegisterFields := ℕ × ℕ × ℕ
 
 private abbrev encRegisterFields : RegisterFields ↪ List Bool :=
-  encPair encNat (encPair encNat encNat)
+  encProd encNat (encProd encNat encNat)
 
 private def registerFields (r : Registers N) : RegisterFields :=
   (r.current.val, r.target.val, r.fuel)
@@ -1114,7 +1114,7 @@ private def readState : State N τ → ReadState τ
   | .done reply => .inr (.inr reply)
 
 private abbrev encReadChoice : ChoiceFields ↪ List Bool :=
-  encPair encRegisterFields NondeterministicChoice.encState
+  encProd encRegisterFields NondeterministicChoice.encState
 
 private abbrev encReadCall (encCallee : τ ↪ List Bool) :=
   encCallFields encRegisterFields encNat encCallee
@@ -1136,7 +1136,7 @@ theorem query_budget {calleeQuery : τ → ℕ}
     ComputableInSpace (fun a => query calleeQuery (state a)) encIn encNat budget := by
   have h := sumElim (budget_const (encIn := encReadChoice) 0)
     (sumElim (budget_comp_linear hquery
-      (snd' (snd' (snd encRegisterFields (encPair encNat (encPair encNat encCallee))))))
+      (snd' (snd' (snd encRegisterFields (encProd encNat (encProd encNat encCallee))))))
       (budget_const (encIn := encOption encNat) 0))
   exact (budget_comp_linear h (readState_budget hstate)).of_enc_eq
     fun a => by cases state a <;> rfl
@@ -1190,7 +1190,7 @@ private theorem readRegisters_succ (n : ℕ) (r : Registers (n + 1)) :
 
 /-- Adjacency entry input: framed context and source ID, followed by the destination ID. -/
 abbrev encStartRequest {κ : Type} (encContext : κ ↪ List Bool) : (κ × ℕ × ℕ) ↪ List Bool :=
-  encPair encContext (encPair encNat encNat)
+  encProd encContext (encProd encNat encNat)
 
 private abbrev DispatchContext (κ : Type) := κ × ℕ × Option Bool × Bool
 
@@ -1198,7 +1198,7 @@ private def dispatchDimension {κ : Type} (params : DispatchContext κ) : ℕ :=
 
 private abbrev encDispatchContext {κ : Type} (encContext : κ ↪ List Bool) :
     DispatchContext κ ↪ List Bool :=
-  encPair encContext (encPair encNat encAnswer)
+  encProd encContext (encProd encNat encAnswer)
 
 private def chooseDispatch {κ : Type} (encCallee : τ ↪ List Bool)
     (startCall : κ → ℕ → ℕ → τ) (clock : ℕ) : ChoiceFields × DispatchContext κ → List Bool
@@ -1210,7 +1210,7 @@ private theorem chooseDispatch_budget {κ : Type} {encContext : κ ↪ List Bool
     {startCall : κ → ℕ → ℕ → τ} (clock : ℕ)
     (hstart : ComputableInSpace (fun (ctx, src, dst) => startCall ctx src dst)
       (encStartRequest encContext) encCallee (fun p => (encStartRequest encContext p).length)) :
-    let enc := encPair encReadChoice (encDispatchContext encContext)
+    let enc := encProd encReadChoice (encDispatchContext encContext)
     ComputableInSpace
       (chooseDispatch encCallee startCall clock) enc encBits (fun p => (enc p).length) := by
   intro enc
@@ -1245,7 +1245,7 @@ private theorem callDispatch_budget {κ : Type} (encContext : κ ↪ List Bool)
       (fun p => (QueryMachine.encStateRead encCallee p).length))
     (hhalted : ComputableInSpace call.halted encCallee encBool (fun s => (encCallee s).length))
     (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
-    let enc := encPair (encReadCall encCallee) (encDispatchContext encContext)
+    let enc := encProd (encReadCall encCallee) (encDispatchContext encContext)
     ComputableInSpace (callDispatch encCallee call verdict)
       enc encBits (fun p => (enc p).length) := by
   intro enc
@@ -1338,16 +1338,16 @@ private theorem accept_inSpace (encCallee : τ ↪ List Bool) :
 /-- Advance one selector with linear workspace, including an active adjacency call. -/
 theorem next_inSpace (encCallee : τ ↪ List Bool)
     (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
-      (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
+      (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
       (fun p =>
-        (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
+        (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
     (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
     (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
     (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
     ComputableInSpace (M).next
-      (encPair (encState encCallee) (encPair (encOption encBool) encBool)) (encState encCallee)
-      (fun p => (encPair (encState encCallee) (encPair (encOption encBool) encBool) p).length) := by
+      (encProd (encState encCallee) (encProd (encOption encBool) encBool)) (encState encCallee)
+      (fun p => (encProd (encState encCallee) (encProd (encOption encBool) encBool) p).length) := by
   have h := sumElimFst (chooseNext_inSpace edge start verdict clock initial encCallee hstart)
     (sumElimFst (callNext_inSpace edge start verdict clock initial encCallee hnext hhalted hverdict)
       (done_budget (encCallee := encCallee) (N := N) (fst (encOption encNat) encAnswer)))
@@ -1360,8 +1360,8 @@ routines. The registers may be initialized from the original input. The space en
 the encoded walk registers, every callee prefix, and the input position counter. -/
 theorem exists_routines (encCallee : τ ↪ List Bool)
     (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
-      (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
-      (fun p => (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
+      (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
+      (fun p => (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
     (hquery : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length))
     (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))

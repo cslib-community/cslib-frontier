@@ -238,7 +238,7 @@ abbrev IKNPOutputWords : Fin 2 → Type :=
 
 /-- The encoding of `iknpFamily hash m` for machines. There are no public parameters
 (`encUnit`). The sender's input `X` is the pair of bit words `(x_{j,0})ⱼ` and `(x_{j,1})ⱼ`
-(`encPair encBits encBits`), and the receiver's input is the word of its choice bits. The
+(`encProd encBits encBits`), and the receiver's input is the word of its choice bits. The
 sender's output `()` is the empty word, and the receiver's output is the word of its bits. The
 views are their view words (`iknpSenderViewWords`, `iknpReceiverViewWords`), encoded by
 `encIKNPSenderViewWords` and `encIKNPReceiverViewWords`. -/
@@ -247,7 +247,7 @@ views are their view words (`iknpSenderViewWords`, `iknpReceiverViewWords`), enc
   input :=
     { Rep := IKNPInputWords
       enc := fun i => Fin.cases (motive := fun i => IKNPInputWords i ↪ List Bool)
-        (encPair encBits encBits) (fun _ => encBits) i
+        (encProd encBits encBits) (fun _ => encBits) i
       rep := fun n _ i =>
         Fin.cases (motive := fun i => (batchOTSpec (m n) Bool).Query () i ↪ IKNPInputWords i)
           ⟨fun X => (List.ofFn fun j => X j false, List.ofFn fun j => X j true),
@@ -290,7 +290,7 @@ private noncomputable def senderSimWord (p : List Bool × List Bool) (s : List B
 /-- `senderSimWord` of computed parts is computed in polynomial time. -/
 private theorem senderSimWord_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {p : γ → List Bool × List Bool} {s : γ → List Bool} {Q : γ → List (List Bool)}
-    (hp : ComputableInPolyTime p enc (encPair encBits encBits))
+    (hp : ComputableInPolyTime p enc (encProd encBits encBits))
     (hs : ComputableInPolyTime s enc encBits) (hQ : ComputableInPolyTime Q enc (encList encBits)) :
     ComputableInPolyTime (fun c => senderSimWord (p c) (s c) (Q c)) enc encBits :=
   (ComputableInPolyTime.pi fun _ =>
@@ -303,7 +303,7 @@ theorem isPPT_iknpSenderSim :
       fun n _ => iknpSenderSim n (m n) Bool := by
   have hpair : ComputableInPolyTime (fun x : SimInput (iknpFamily hash m) {0} =>
       (iknpEncoding hash m).input.rep x.secParam x.desc 0 (x.inputs sender))
-      (encSimInput (iknpEncoding hash m)) (encPair encBits encBits) :=
+      (encSimInput (iknpEncoding hash m)) (encProd encBits encBits) :=
     (iknpEncoding hash m).input.encCoalition_apply_polyTime
       (encSimInput_inputs_polyTime (iknpEncoding hash m) .id') sender
   have hn : ComputableInPolyTime (fun x : SimInput (iknpFamily hash m) {0} => x.secParam)
@@ -354,7 +354,7 @@ private theorem bitsZipWith4_polyTime (g : Bool → Bool → Bool → Bool → B
     ComputableInPolyTime (fun x => bitsZipWith4 g (a x) (b x) (c x) (e x)) enc encBits := by
   have hzip {u v : γ → List Bool} (hu : ComputableInPolyTime u enc encBits)
       (hv : ComputableInPolyTime v enc encBits) :
-      ComputableInPolyTime (fun x => (u x).zip (v x)) enc (encList (encPair encBool encBool)) :=
+      ComputableInPolyTime (fun x => (u x).zip (v x)) enc (encList (encProd encBool encBool)) :=
     (ComputableInPolyTime.zip encBool encBool).comp
       ((ComputableInPolyTime.bitsToList.comp hu).prod (ComputableInPolyTime.bitsToList.comp hv))
   have hpairs := (ComputableInPolyTime.zip _ _).comp ((hzip ha hb).prod (hzip hc he))
@@ -508,7 +508,7 @@ private theorem reductionGuessWords_polyTime (hh : ComputableInPolyTime hash enc
     {w r state : γ → List Bool} {p : γ → List Bool × List Bool}
     (hk : ComputableInPolyTime k enc encUnary) (ht : ComputableInPolyTime t enc (encList encBits))
     (hw : ComputableInPolyTime w enc encBits)
-    (hp : ComputableInPolyTime p enc (encPair encBits encBits))
+    (hp : ComputableInPolyTime p enc (encProd encBits encBits))
     (hr : ComputableInPolyTime r enc encBits) (hs : ComputableInPolyTime state enc encBits) :
     ComputableInPolyTime
       (fun c => reductionGuessWords hash (k c) (t c) (w c) (p c) (r c) (state c)) enc
@@ -539,8 +539,8 @@ theorem isPPT_iknpReceiverToCR (hh : ComputableInPolyTime hash encBits encBool)
     have ht : ComputableInPolyTime
         (fun q : CorrelationRobust.Input m × (((i : Fin 2) → IKNPInputWords i) × List Bool) =>
           List.ofFn fun j => List.ofFn (q.1.inputs j))
-        (encPair (CorrelationRobust.encInput m)
-          (encPair (encDPi (iknpEncoding hash m).input.enc) encBits)) (encList encBits) :=
+        (encProd (CorrelationRobust.encInput m)
+          (encProd (encDPi (iknpEncoding hash m).input.enc) encBits)) (encList encBits) :=
       (CorrelationRobust.encInput_inputs_polyTime m (.fst _ _)).of_enc_eq fun _ => rfl
     exact hW.preprocess (reductionGuessWords_polyTime (m := m) hash hh
       (CorrelationRobust.encInput_level_polyTime m (.fst _ _)) ht

@@ -152,15 +152,15 @@ private theorem encDeclaredCNF_ne_malformed :
     ∀ x : DeclaredCNF, encDeclaredCNF x ≠ [true, false] := by
   rintro ⟨n, φ⟩ h
   rw [encDeclaredCNF_apply] at h
-  change Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary encCNF (n, φ) = [true, false] at h
-  rw [Turing.MultiTapeTM.encPair_apply, Turing.MultiTapeTM.encUnary_apply] at h
+  change Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary encCNF (n, φ) = [true, false] at h
+  rw [Turing.MultiTapeTM.encProd_apply, Turing.MultiTapeTM.encUnary_apply] at h
   cases n with
   | zero =>
     have hc := congrArg List.head? h
-    simp [Turing.MultiTapeTM.frame] at hc
+    simp [Cslib.Encoding.delimit] at hc
   | succ k =>
     have htail := congrArg (List.getD · 1 true) h
-    simp [Turing.MultiTapeTM.frame, List.replicate_succ] at htail
+    simp [Cslib.Encoding.delimit, List.replicate_succ] at htail
 
 example : declaredCNFDecoder.decode (encDeclaredCNF goodDeclared) = goodDeclared :=
   declaredCNFDecoder_decode_enc goodDeclared

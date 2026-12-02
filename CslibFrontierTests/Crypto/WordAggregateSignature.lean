@@ -69,7 +69,7 @@ theorem not_asig_trivial : ¬ acceptAll.ASIG := by
 /-- The constant hash is computable in polynomial time. -/
 theorem constHash_polyTime :
     ComputableInPolyTime (fun _ : List Bool × List Bool => ([] : List Bool))
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   polytime
 
 /-- The transform of Exercise 15.11(c) with the constant hash `[]`. -/
@@ -85,7 +85,7 @@ example : (constantHash acceptAll).CorrectOn fun _ _ => True :=
 theorem not_strongBinding_constantHash : ¬ (constantHash acceptAll).StrongBinding := by
   intro hSB
   let A : SBAdversary := fun _ =>
-    pure ([[]], [[]], [[]], [[true]], encPair encBits encBits ([], []))
+    pure ([[]], [[]], [[]], [[true]], encProd encBits encBits ([], []))
   have hA : IsPPTOn sbAsigInputEnc sbAsigOutputEnc A := by
     ppt [A, sbAsigInputEnc, sbAsigOutputEnc]
   have hneg := hSB.negligible_succProbability A hA

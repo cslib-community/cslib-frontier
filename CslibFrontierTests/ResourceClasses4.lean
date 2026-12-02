@@ -32,15 +32,15 @@ example (hNP : NP encBits ⊆ P encBits) :
 
 /-- **Padded instances decide the original problem.** Every nondeterministic machine has a padded
 problem in `NP`, and a problem in `NTIME t` is the preimage of the padded problem of its machine
-along `a ↦ frame (enc a) ++ 1 ^ t n`, for enough coins per padded bit. -/
+along `a ↦ delimit (enc a) ++ 1 ^ t n`, for enough coins per padded bit. -/
 example {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ} {A : Set α} (hA : A ∈ NTIME enc t) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       ntm.padded c ∈ NP encBits ∧
-        ∀ a, frame (enc a) ++ List.replicate (t (enc a).length) true ∈ ntm.padded c ↔ a ∈ A := by
+        ∀ a, delimit (enc a) ++ List.replicate (t (enc a).length) true ∈ ntm.padded c ↔ a ∈ A := by
   obtain ⟨c₁, c₂, k, State, hfinite, ntm, hdec⟩ := hA
   refine ⟨k, State, hfinite, ntm, Nat.card (Turing.Action k Bool State) * (c₁ + c₂),
-    ntm.padded_mem_NP _, fun a => hdec.frame_append_mem_padded_iff ?_⟩
-  rw [List.length_append, List.length_replicate, length_frame, Nat.mul_assoc]
+    ntm.padded_mem_NP _, fun a => hdec.delimit_append_mem_padded_iff ?_⟩
+  rw [List.length_append, List.length_replicate, length_delimit, Nat.mul_assoc]
   exact Nat.mul_le_mul_left _ (by nlinarith)
 
 /-- Separating linear-exponential time `E` and `NE` separates `P` from `NP`. -/

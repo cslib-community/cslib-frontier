@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
@@ -169,12 +170,12 @@ def directReplyPrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_directReplyPrefixFreeAdv : IsOraclePPT encBool directReplyPrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take (2 * p.1) <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; polytime)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime
@@ -292,12 +293,12 @@ def adaptivePrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_adaptivePrefixFreeAdv : IsOraclePPT encBool adaptivePrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$> ProbOracleComp.query ((), List.replicate p.1 true)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; fun_prop)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime
@@ -485,6 +486,17 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   have hL : ComputableInPolyTime (fun n => n + 1) encUnary encUnary := by polytime
   have hsuf := hF.macSufCmaOn_lengthPrependedCbcMac hL
   exact ⟨hF.prfOn_lengthPrependedCbcMac hL, hsuf, (macSufCmaOn_iff_macEufCmaOn _ _).mp hsuf⟩
+
+-- A bitwise client specializes the generalized block guard to the CBC-MAC guard and
+-- checks the accepted and rejected domains through an ordinary import.
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    (lengthPrependedCbcMacFamily F [false, true] (BitString.pad10star 2 [true])).length = 2 ∧
+      PRF.boundedBitWordValid id id 0 [] = false := by
+  have hBlock : PseudorandomFunctionOn (PRF.boundedBlockWordValid id (· + 1)) id
+      (lengthPrependedCbcMacFamily F) :=
+    hF.prfOn_lengthPrependedCbcMac (by polytime)
+  have hBit := hBlock.toBitwise (maxBlocks := id) .id' .id'
+  exact ⟨hBit.length_eq [false, true] [true] (by decide), by decide⟩
 
 -- Fixed-block `MACScheme.SUFCMA` and `.eufCma` for positive block counts and for 0-block
 -- length-prepended CBC-MAC.

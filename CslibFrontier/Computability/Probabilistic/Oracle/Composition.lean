@@ -109,13 +109,13 @@ theorem bind {first : α → WordOracleComp Operation β} {second : β → WordO
 theorem pair' {program : α → WordOracleComp Operation γ} {f : α → β}
     (hprogram : IsOraclePPTOn input output program)
     (hf : ComputableInPolyTime f input middle) :
-    IsOraclePPTOn input (encPair middle output) (fun a => (fun b => (f a, b)) <$> program a) :=
+    IsOraclePPTOn input (encProd middle output) (fun a => (fun b => (f a, b)) <$> program a) :=
   (hprogram.oraclePhase.pair hf).isOraclePPTOn
 
 /-- Keep the original argument available to a later computation, charging its encoded copy. -/
 theorem keep_input {program : α → WordOracleComp Operation β}
     (hprogram : IsOraclePPTOn input middle program) :
-    IsOraclePPTOn input (encPair input middle) (fun a => (fun b => (a, b)) <$> program a) :=
+    IsOraclePPTOn input (encProd input middle) (fun a => (fun b => (a, b)) <$> program a) :=
   hprogram.pair' ComputableInPolyTime.id'
 
 /-- A continuation may use both the caller's input and the first result. -/
@@ -123,7 +123,7 @@ theorem keep_input {program : α → WordOracleComp Operation β}
 theorem bind_with {first : α → WordOracleComp Operation β}
     {second : α → β → WordOracleComp Operation γ}
     (hfirst : IsOraclePPTOn input middle first)
-    (hsecond : IsOraclePPTOn (encPair input middle) output (fun pair => second pair.1 pair.2)) :
+    (hsecond : IsOraclePPTOn (encProd input middle) output (fun pair => second pair.1 pair.2)) :
     IsOraclePPTOn input output (fun a => do
       let b ← first a
       second a b) :=
@@ -149,7 +149,7 @@ theorem map {program : α → WordOracleComp Operation β} {f : β → γ}
 @[fun_prop]
 theorem map_with {program : α → WordOracleComp Operation β} {f : α → β → γ}
     (hprogram : IsOraclePPTOn input middle program)
-    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encPair input middle) output) :
+    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encProd input middle) output) :
     IsOraclePPTOn input output (fun a => f a <$> program a) :=
   (hprogram.oraclePhase.map_with hf).isOraclePPTOn
 
@@ -208,7 +208,7 @@ theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
     {step : α → σ → WordOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsOraclePPTOn (encPair input stateEncoding) stateEncoding
+    (hstep : IsOraclePPTOn (encProd input stateEncoding) stateEncoding
       (fun pair => step pair.1 pair.2))
     (invariant : α → ℕ → σ → Prop) (hbase : ∀ a, invariant a 0 (initial a))
     (hpreserve : ∀ a i state, i < count a → invariant a i state →
@@ -230,7 +230,7 @@ theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
     {step : α → σ → WordOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsOraclePPTOn (encPair input stateEncoding) stateEncoding
+    (hstep : IsOraclePPTOn (encProd input stateEncoding) stateEncoding
       (fun pair => step pair.1 pair.2))
     {growth : α → ℕ} (hpoly : PolyBounded (fun a => (input a).length) growth)
     (hgrowth : ∀ a state, ∀ next ∈ OracleComp.support (step a state),

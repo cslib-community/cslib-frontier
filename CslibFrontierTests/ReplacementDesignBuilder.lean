@@ -107,13 +107,13 @@ example : ComputableInPolyTime
       let d := buildReplacementDesignData p.1.1 p.1.2.1 p.1.2.2 p.2.1.1 p.2.1.2.1 p.2.1.2.2
         (withNeutralScopesList p.2.2.1 p.1.1) p.2.2.2.1 p.2.2.2.2
       (d.varGroups, d.groupMeasurementMatrices, d.denom, d.lookupReplacementRow 0 0))
-    (encPair (encPair encUnary (encPair encUnary encUnary))
-      (encPair (encPair encUnary (encPair encUnary encUnary))
-        (encPair (encList (encList encNat))
-          (encPair (encList (encList encNat)) (encList (encList encNat))))))
-    (encPair (encList (encList (encList encNat)))
-      (encPair (encList (encList (encList (encList encIntBin))))
-        (encPair encIntBin (encList (encList encIntBin))))) := by fun_prop
+    (encProd (encProd encUnary (encProd encUnary encUnary))
+      (encProd (encProd encUnary (encProd encUnary encUnary))
+        (encProd (encList (encList encNat))
+          (encProd (encList (encList encNat)) (encList (encList encNat))))))
+    (encProd (encList (encList (encList encNat)))
+      (encProd (encList (encList (encList (encList encIntBin))))
+        (encProd encIntBin (encList (encList encIntBin))))) := by fun_prop
 
 example : True := by
   fail_if_success

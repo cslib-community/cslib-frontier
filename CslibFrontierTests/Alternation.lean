@@ -102,7 +102,7 @@ example (a : List Bool) (u : Bool) :
     ¬(emitMove true).AcceptsWithin 1 ((emitMove true).toPTM.toNTM.initCfg a) ∧
     (Set.univ : Set (List Bool)) ∈ PSPACE encBits ∧
     (∃ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encPair encBits encBits)
+      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encProd encBits encBits)
         MultiTapeTM.encBool ∧ IsGameVerifier encBits p V (∅ : Set (List Bool))) ∧
     (emitMove u).HaltsWithin 1 ((emitMove u).toPTM.toNTM.initCfg a) :=
   have huniv : (Set.univ : Set (List Bool)) ∈ AP encBits :=
@@ -171,13 +171,13 @@ private def firstMove (x : List Bool × List Bool) : Bool := x.2.getD 0 false
 private def secondMove (x : List Bool × List Bool) : Bool := x.2.getD 1 false
 
 private theorem computableInPolyTime_firstMove :
-    MultiTapeTM.ComputableInPolyTime firstMove (MultiTapeTM.encPair encBits encBits)
+    MultiTapeTM.ComputableInPolyTime firstMove (MultiTapeTM.encProd encBits encBits)
       MultiTapeTM.encBool := by
   unfold firstMove
   fun_prop
 
 private theorem computableInPolyTime_secondMove :
-    MultiTapeTM.ComputableInPolyTime secondMove (MultiTapeTM.encPair encBits encBits)
+    MultiTapeTM.ComputableInPolyTime secondMove (MultiTapeTM.encProd encBits encBits)
       MultiTapeTM.encBool := by
   unfold secondMove
   fun_prop
@@ -207,7 +207,7 @@ example :
     ((Set.univ : Set (List Bool)) ∈ AP encBits ∧ (∅ : Set (List Bool)) ∈ AP encBits) ∧
     ((∅ : Set (List Bool)) ∈ PSPACE encBits ∧ (Set.univ : Set (List Bool)) ∈ PSPACE encBits) ∧
     ∃ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encPair encBits encBits)
+      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encProd encBits encBits)
         MultiTapeTM.encBool ∧ IsGameVerifier encBits p V (Set.univ : Set (List Bool)) :=
   have huniv_pspace : (Set.univ : Set (List Bool)) ∈ PSPACE encBits :=
     AP_eq_PSPACE ▸ isGameVerifier_firstMove.mem_AP computableInPolyTime_firstMove

@@ -42,12 +42,12 @@ namespace Cslib.Crypto.Homomorphic.Scheme
 open Probability Turing.MultiTapeTM
 
 variable {E : Scheme}
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool}
   (htest : IsPPTOn
-    (encPair encUnary (encPair (encList encBits) (encList (encList encBits)))) encBool
+    (encProd encUnary (encProd (encList encBits) (encList (encList encBits)))) encBool
     (fun p => test p.1 p.2))
   {α : Type} {input : α ↪ List Bool}
 
@@ -61,7 +61,7 @@ theorem isPPTOn_chooseLinkAt {n beforeCount afterCount bitIndex : α → ℕ}
     (hafter : ComputableInPolyTime afterCount input encUnary)
     (hindex : ComputableInPolyTime bitIndex input encUnary)
     (hpk : ComputableInPolyTime challengePk input encBits) :
-    IsPPTOn input (encPair (encPair encBool encBool) encBits)
+    IsPPTOn input (encProd (encProd encBool encBool) encBits)
       (fun a => E.chooseLinkAt (n a) (beforeCount a) (afterCount a) (bitIndex a)
         (challengePk a)) := by
   have hkey := hkeyGen.preprocess hn
@@ -73,8 +73,8 @@ theorem isPPTOn_chooseLinkAt {n beforeCount afterCount bitIndex : α → ℕ}
       (fun p : ((α × List (List Bool × List Bool)) × (List Bool × List Bool)) ×
         List (List Bool × List Bool) =>
         (true, p.1.1.2, p.1.2, challengePk p.1.1.1, p.2, bitIndex p.1.1.1))
-      (encPair (encPair (encPair input (encList (encPair encBits encBits)))
-        (encPair encBits encBits)) (encList (encPair encBits encBits))) encLinkState := by
+      (encProd (encProd (encProd input (encList (encProd encBits encBits)))
+        (encProd encBits encBits)) (encList (encProd encBits encBits))) encLinkState := by
     unfold encLinkState
     fun_prop
   apply IsPPTOn.ite
@@ -104,7 +104,7 @@ theorem isPPTOn_guessLink {n : α → ℕ} {state challengeCiphertext : α → L
         (linkStateDecoder.decode (state a)).2.2.2.2.1).map Prod.fst)
       input (encList encBits) :=
     (ComputableInPolyTime.map (ComputableInPolyTime.fst encBits encBits)).comp
-      ((ComputableInPolyTime.listAppend (encPair encBits encBits)).comp
+      ((ComputableInPolyTime.listAppend (encProd encBits encBits)).comp
         (hctx.snd'.fst'.prod (ComputableInPolyTime.cons' hctx.snd'.snd'.fst'
           (ComputableInPolyTime.cons' htarget hctx.snd'.snd'.snd'.snd'.fst'))))
   unfold guessLink
@@ -123,7 +123,7 @@ theorem isPPT_linkAdversaryAt {beforeCount afterCount bitIndex : ℕ → ℕ}
     (hindex : ComputableInPolyTime bitIndex encUnary encUnary) :
     (E.linkAdversaryAt beforeCount afterCount bitIndex test).IsPPT := by
   constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
+  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
       (fun p => E.chooseLinkAt p.1 (beforeCount p.1) (afterCount p.1) (bitIndex p.1) p.2)
     apply isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
   · exact isPPTOn_guessLink hencrypt htest (by fun_prop) (by fun_prop) (by fun_prop)
@@ -134,11 +134,11 @@ theorem isPPT_linkAdversary {depth capacity : ℕ → ℕ}
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (E.linkAdversary depth capacity test).IsPPT := by
   constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
+  · change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
       (fun p => (E.linkAdversary depth capacity test).choose p.1 p.2)
     have hchoose : IsPPTOn
-        (encPair (encPair (encPair encUnary encBits) encUnary) encUnary)
-        (encPair (encPair encBool encBool) encBits)
+        (encProd (encProd (encProd encUnary encBits) encUnary) encUnary)
+        (encProd (encProd encBool encBool) encBits)
         (fun p : ((ℕ × List Bool) × ℕ) × ℕ => E.chooseLinkAt p.1.1.1
           (depth p.1.1.1 - p.1.2 - 1) p.1.2 p.2 p.1.1.2) := by
       apply isPPTOn_chooseLinkAt hkeyGen <;> fun_prop

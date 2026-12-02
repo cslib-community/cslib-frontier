@@ -126,12 +126,12 @@ variable [DecidableEq Y] [DecidableEq Z]
 private theorem resolvent_polyTime :
     ComputableInPolyTime (fun q : (Clause (ℕ ⊕ (Y ⊕ Z)) × Clause (ℕ ⊕ (Y ⊕ Z))) × (ℕ ⊕ (Y ⊕ Z)) =>
         q.1.1.resolvent q.1.2 q.2)
-      (encPair (encPair (encClause (encSum encNat (encSum encY encZ)))
+      (encProd (encProd (encClause (encSum encNat (encSum encY encZ)))
         (encClause (encSum encNat (encSum encY encZ))))
         (encSum encNat (encSum encY encZ)))
       (encClause (encSum encNat (encSum encY encZ))) := by
   unfold Clause.resolvent
-  have hq := id' (encIn := encPair (encPair (encClause (encSum encNat (encSum encY encZ)))
+  have hq := id' (encIn := encProd (encProd (encClause (encSum encNat (encSum encY encZ)))
     (encClause (encSum encNat (encSum encY encZ))))
     (encSum encNat (encSum encY encZ)))
   exact listAppend' (filterWithInput hq.fst'.fst'
@@ -147,20 +147,20 @@ private theorem lineGatesOf_polyTime {Op : Type} {encOp : Op ↪ List Bool}
     (hstep : ComputableInPolyTime
       (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
         step r.1.1 r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encPair (encPair (encCNFOver (encSum encNat encY))
-        (encPair encNat (encPair encNat encNat))) (encSum encNat (encSum encY encZ)))
+      (encProd (encProd (encCNFOver (encSum encNat encY))
+        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
       (encList (Circuit.encGate encOp))) :
     ComputableInPolyTime (fun q : (ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z))) ×
         (List (Clause (ℕ ⊕ (Y ⊕ Z))) × Clause (ℕ ⊕ (Y ⊕ Z))) =>
           lineGatesOf s constOp (step q.1.2.1) q.1.1 q.1.2.1 q.1.2.2 q.2.1 q.2.2)
-      (encPair (encPair encUnary (encPair (encCNFOver (encSum encNat encY))
+      (encProd (encProd encUnary (encProd (encCNFOver (encSum encNat encY))
           (encCNFOver (encSum encNat encZ))))
-        (encPair (encList (encClause (encSum encNat (encSum encY encZ))))
+        (encProd (encList (encClause (encSum encNat (encSum encY encZ))))
           (encClause (encSum encNat (encSum encY encZ)))))
       (encList (Circuit.encGate encOp)) := by
-  have hq := id' (encIn := encPair (encPair encUnary
-    (encPair (encCNFOver (encSum encNat encY)) (encCNFOver (encSum encNat encZ))))
-    (encPair (encList (encClause (encSum encNat (encSum encY encZ))))
+  have hq := id' (encIn := encProd (encProd encUnary
+    (encProd (encCNFOver (encSum encNat encY)) (encCNFOver (encSum encNat encZ))))
+    (encProd (encList (encClause (encSum encNat (encSum encY encZ))))
       (encClause (encSum encNat (encSum encY encZ)))))
   have hc := hq.snd'.snd'
   have hE := hq.snd'.fst'
@@ -169,9 +169,9 @@ private theorem lineGatesOf_polyTime {Op : Type} {encOp : Op ↪ List Bool}
   have hmemB := decide_mem ((CNF.computableInPolyTime_relabel (sumMap_inr (encY := encY))).comp
     hq.fst'.snd'.snd') hc
   have hbin := ComputableInPolyTime.unary_to_binary
-  have hp := id' (encIn := encPair (encPair (encPair encUnary
-    (encPair (encCNFOver (encSum encNat encY)) (encCNFOver (encSum encNat encZ))))
-    (encPair (encList (encClause (encSum encNat (encSum encY encZ))))
+  have hp := id' (encIn := encProd (encProd (encProd encUnary
+    (encProd (encCNFOver (encSum encNat encY)) (encCNFOver (encSum encNat encZ))))
+    (encProd (encList (encClause (encSum encNat (encSum encY encZ))))
       (encClause (encSum encNat (encSum encY encZ)))))
     (encStep (ℕ ⊕ (Y ⊕ Z)) (encSum encNat (encSum encY encZ))))
   have ht := hp.snd'
@@ -219,18 +219,18 @@ private theorem codeOf_polyTime {Op : Type} {encOp : Op ↪ List Bool}
     (hstep : ComputableInPolyTime
       (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
         step r.1.1 r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encPair (encPair (encCNFOver (encSum encNat encY))
-        (encPair encNat (encPair encNat encNat))) (encSum encNat (encSum encY encZ)))
+      (encProd (encProd (encCNFOver (encSum encNat encY))
+        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
       (encList (Circuit.encGate encOp))) :
     ComputableInPolyTime (fun p : ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) ×
         List (Clause (ℕ ⊕ (Y ⊕ Z))) =>
           (gatesOf s constOp (step p.2.1.1) p.1 p.2.1.1 p.2.1.2 p.2.2.reverse,
             [outputWireOf s p.1 p.2.2.reverse]))
-      (encPair encUnary (encPair (encPair (encCNFOver (encSum encNat encY))
+      (encProd encUnary (encProd (encProd (encCNFOver (encSum encNat encY))
         (encCNFOver (encSum encNat encZ)))
         (encList (encClause (encSum encNat (encSum encY encZ))))))
       (Circuit.encCode encOp) := by
-  have hp := id' (encIn := encPair encUnary (encPair (encPair
+  have hp := id' (encIn := encProd encUnary (encProd (encProd
     (encCNFOver (encSum encNat encY)) (encCNFOver (encSum encNat encZ)))
     (encList (encClause (encSum encNat (encSum encY encZ))))))
   have hrev := (ComputableInPolyTime.listReverse
@@ -250,7 +250,7 @@ private theorem codeOf_polyTime {Op : Type} {encOp : Op ↪ List Bool}
   have hempty := mapWithInput (f := fun (_ : ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) ×
       List (Clause (ℕ ⊕ (Y ⊕ Z)))) (c : Clause (ℕ ⊕ (Y ⊕ Z))) => c.isEmpty) hlines
     ((ComputableInPolyTime.listIsEmpty'
-      (encPair (encSum encNat (encSum encY encZ)) encBool)).comp (snd _ _))
+      (encProd (encSum encNat (encSum encY encZ)) encBool)).comp (snd _ _))
   have hidx := (ComputableInPolyTime.idxOf encBool).comp
     (hempty.prod (const true))
   have hout := hbin.comp (unary_add' (unary_add' hp.fst' (unary_mul' (const s) hidx))
@@ -266,8 +266,8 @@ binary, and the variable. -/
 private theorem resolventGates_polyTime :
     ComputableInPolyTime (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
         resolventGates r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encPair (encPair (encCNFOver (encSum encNat encY))
-        (encPair encNat (encPair encNat encNat))) (encSum encNat (encSum encY encZ)))
+      (encProd (encProd (encCNFOver (encSum encNat encY))
+        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
       (encList encGate) := by
   have heq : ∀ base w₁ w₂ (v : ℕ ⊕ (Y ⊕ Z)), resolventGates base w₁ w₂ v =
       v.elim
@@ -296,7 +296,7 @@ are below the number of inputs, the code is that of a circuit computing an inter
 theorem CNF.computableInPolyTime_interpolantCode (encY : Y ↪ List Bool) (encZ : Z ↪ List Bool) :
     ComputableInPolyTime (fun ((n, (A, B), ls) : ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) ×
         List (Clause (ℕ ⊕ (Y ⊕ Z)))) => CNF.interpolantCode n A B ls)
-      (encPair encUnary (encPair (encPair (encCNFOver (encSum encNat encY))
+      (encProd encUnary (encProd (encProd (encCNFOver (encSum encNat encY))
         (encCNFOver (encSum encNat encZ)))
         (encList (encClause (encSum encNat (encSum encY encZ))))))
       encCode := by
@@ -317,8 +317,8 @@ private theorem positive_polyTime :
       (encCNFOver (encSum encNat encY)) encBool := by
   have hlit : ComputableInPolyTime
       (fun p : (CNF (ℕ ⊕ Y) × Clause (ℕ ⊕ Y)) × Literal (ℕ ⊕ Y) => p.2.1.isRight || p.2.2)
-      (encPair (encPair (encCNFOver (encSum encNat encY))
-        (encClause (encSum encNat encY))) (encPair (encSum encNat encY) encBool))
+      (encProd (encProd (encCNFOver (encSum encNat encY))
+        (encClause (encSum encNat encY))) (encProd (encSum encNat encY) encBool))
       encBool := by
     have hr : ∀ v : ℕ ⊕ Y, v.isRight = v.elim (fun _ => false) (fun _ => true) := by
       rintro (_ | _) <;> rfl
@@ -333,8 +333,8 @@ the wires in binary, and the variable. -/
 private theorem resolventGates_polyTime :
     ComputableInPolyTime (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
         resolventGates (positive r.1.1) r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encPair (encPair (encCNFOver (encSum encNat encY))
-        (encPair encNat (encPair encNat encNat))) (encSum encNat (encSum encY encZ)))
+      (encProd (encProd (encCNFOver (encSum encNat encY))
+        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
       (encList Monotone.encGate) := by
   have heq : ∀ pos base w₁ w₂ (v : ℕ ⊕ (Y ⊕ Z)), resolventGates pos base w₁ w₂ v =
       v.elim
@@ -362,7 +362,7 @@ theorem CNF.computableInPolyTime_monotoneInterpolantCode (encY : Y ↪ List Bool
     (encZ : Z ↪ List Bool) :
     ComputableInPolyTime (fun ((n, (A, B), ls) : ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) ×
         List (Clause (ℕ ⊕ (Y ⊕ Z)))) => CNF.monotoneInterpolantCode n A B ls)
-      (encPair encUnary (encPair (encPair (encCNFOver (encSum encNat encY))
+      (encProd encUnary (encProd (encProd (encCNFOver (encSum encNat encY))
         (encCNFOver (encSum encNat encZ)))
         (encList (encClause (encSum encNat (encSum encY encZ))))))
       Monotone.encCode := by

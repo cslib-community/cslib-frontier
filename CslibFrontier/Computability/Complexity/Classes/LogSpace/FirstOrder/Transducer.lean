@@ -152,8 +152,8 @@ open scoped Classical in
 copies of `true`. -/
 private theorem flatMap_pair_append_false (p : ℕ → Prop) (N : ℕ) :
     ((List.range N).flatMap fun k => if p k then [true, true] else []) ++ [false] =
-      MultiTapeTM.frame (List.replicate ((Finset.range N).filter p).card true) := by
-  rw [MultiTapeTM.frame]
+      Cslib.Encoding.delimit (List.replicate ((Finset.range N).filter p).card true) := by
+  rw [Cslib.Encoding.delimit]
   congr 1
   induction N with
   | zero => simp
@@ -352,7 +352,7 @@ private theorem reachesOut_scanCode (hC : Correct n C w) {b : ℕ}
     (hlen : base v' d + boundDepth I.domain ≤ regs.length) (hB : ∀ r ∈ regs, r ≤ B) :
     ∃ regs', P.ReachesOut w (P.Active B) (b, regs)
       (b + d + codeLength I.domain + 8, regs')
-      (MultiTapeTM.frame (List.replicate (modelCard I e n) true)) ∧
+      (Cslib.Encoding.delimit (List.replicate (modelCard I e n) true)) ∧
       regs'.length = regs.length ∧ regs'.getD 0 0 = n ∧
       regs'.getD 3 0 = modelCard I e n ∧ ∀ r ∈ regs', r ≤ B := by
   classical
@@ -841,7 +841,7 @@ private theorem reachesOut_relTableCode (hC : Correct n C w) (j : Fin v'.count) 
     (hB : ∀ r ∈ regs, r ≤ B) :
     ∃ regs', P.ReachesOut w (P.Active B) (b, regs)
       (b + tableLength v' d I j, regs')
-      (MultiTapeTM.frame (
+      (Cslib.Encoding.delimit (
         Vocabulary.relTable (I.Model (Fin n)) (rankEquiv I e n) (v'.symbol j))) ∧
       regs'.length = regs.length ∧ regs'.getD 0 0 = n ∧
       regs'.getD 3 0 = modelCard I e n ∧ ∀ r ∈ regs', r ≤ B := by
@@ -880,7 +880,7 @@ private theorem reachesOut_tablesCode (hC : Correct n C w) (hnB : n ≤ B) (hNB 
       (∀ r ∈ regs, r ≤ B) →
       ∃ regs', P.ReachesOut w (P.Active B) (b, regs)
         (b + (js.map (tableLength v' d I)).sum, regs')
-        (js.flatMap fun j => MultiTapeTM.frame (
+        (js.flatMap fun j => Cslib.Encoding.delimit (
           Vocabulary.relTable (I.Model (Fin n)) (rankEquiv I e n) (v'.symbol j))) ∧
         regs'.length = regs.length ∧ regs'.getD 0 0 = n ∧
         regs'.getD 3 0 = modelCard I e n ∧ ∀ r ∈ regs', r ≤ B := by

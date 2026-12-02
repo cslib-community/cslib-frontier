@@ -27,8 +27,8 @@ public class SizedListEncoding {α : Type*} (encA : α ↪ List Bool) (encL : Li
 
 public instance {α : Type*} (enc : α ↪ List Bool) : SizedListEncoding enc (encList enc) where
   length_le := length_le_length_encList enc
-  length_elem_le l a ha := by induction l <;> grind [encList_cons, length_frame]
-  length_drop_le l i := ((List.drop_sublist i l).flatMap (frame ∘ enc)).length_le
+  length_elem_le l a ha := by induction l <;> grind [encList_cons, length_delimit]
+  length_drop_le l i := ((List.drop_sublist i l).flatMap (delimit ∘ enc)).length_le
 
 public instance : SizedListEncoding encBool encBits where
   length_le l := by simp
@@ -47,13 +47,13 @@ public lemma length_encList_le (enc : α ↪ List Bool) (l : List α) {b : ℕ}
   | cons a l ih =>
     have h₁ := h a (List.mem_cons_self ..)
     have h₂ := ih fun a ha => h a (List.mem_cons_of_mem _ ha)
-    simp only [encList_cons, List.length_append, length_frame, List.length_cons]
+    simp only [encList_cons, List.length_append, length_delimit, List.length_cons]
     nlinarith
 
 /-- Sublists do not increase framed list encoding length. -/
 public lemma length_encList_sublist {α : Type*} (enc : α ↪ List Bool) {l₁ l₂ : List α}
     (h : List.Sublist l₁ l₂) : (encList enc l₁).length ≤ (encList enc l₂).length :=
-  (h.flatMap (frame ∘ enc)).length_le
+  (h.flatMap (delimit ∘ enc)).length_le
 
 /-- Elementwise encoding-length bounds lift across `List.map` on framed list encodings. -/
 public lemma length_encList_map_le {α β : Type*} (ea : α ↪ List Bool) (eb : β ↪ List Bool)
@@ -61,6 +61,6 @@ public lemma length_encList_map_le {α β : Type*} (ea : α ↪ List Bool) (eb :
     (encList eb (l.map f)).length ≤ (encList ea l).length := by
   induction l with
   | nil => exact le_rfl
-  | cons a ls ih => grind [encList_cons, length_frame]
+  | cons a ls ih => grind [encList_cons, length_delimit]
 
 end Turing.MultiTapeTM

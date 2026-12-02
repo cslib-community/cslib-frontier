@@ -47,7 +47,7 @@ open Cslib.Logic.PL Turing.MultiTapeTM PermanentGadget
 /-- A formula with two vertex indices: the formula under `encCNF`, then the two indices in unary;
 the formula and the first index are framed. -/
 abbrev encCNFVertexPair : CNF ℕ × ℕ × ℕ ↪ List Bool :=
-  encPair encCNF (encPair encUnary encUnary)
+  encProd encCNF (encProd encUnary encUnary)
 
 /-- `auxSucc` through option combinators. -/
 theorem auxSucc_eq_getD (φ : CNF ℕ) (i : ℕ) (b : Bool) :
@@ -73,8 +73,8 @@ theorem computableInPolyTime_numAux : ComputableInPolyTime numAux encCNF encUnar
   fun_prop
 
 theorem computableInPolyTime_litAt :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ => litAt p.1 p.2) (encPair encCNF encUnary)
-      (encPair encNat encBool) := by
+    ComputableInPolyTime (fun p : CNF ℕ × ℕ => litAt p.1 p.2) (encProd encCNF encUnary)
+      (encProd encNat encBool) := by
   unfold litAt encCNF
   fun_prop
 
@@ -85,7 +85,7 @@ theorem computableInPolyTime_numOcc : ComputableInPolyTime numOcc encCNF encUnar
 
 theorem computableInPolyTime_firstOcc :
     ComputableInPolyTime (fun p : CNF ℕ × Literal ℕ => firstOcc p.1 p.2)
-      (encPair encCNF (encPair encNat encBool)) (encOption encUnary) := by
+      (encProd encCNF (encProd encNat encBool)) (encOption encUnary) := by
   have := computableInPolyTime_litAt
   have := computableInPolyTime_numOcc
   unfold firstOcc
@@ -93,7 +93,7 @@ theorem computableInPolyTime_firstOcc :
 
 theorem computableInPolyTime_nextOcc :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => nextOcc p.1 p.2)
-      (encPair encCNF encUnary) (encOption encUnary) := by
+      (encProd encCNF encUnary) (encOption encUnary) := by
   have := computableInPolyTime_litAt
   have := computableInPolyTime_numOcc
   unfold nextOcc
@@ -101,13 +101,13 @@ theorem computableInPolyTime_nextOcc :
 
 theorem computableInPolyTime_entryIdx :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => entryIdx p.1 p.2)
-      (encPair encCNF encUnary) encUnary := by
+      (encProd encCNF encUnary) encUnary := by
   unfold entryIdx
   fun_prop
 
 theorem computableInPolyTime_auxSucc :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ × Bool => auxSucc p.1 p.2.1 p.2.2)
-      (encPair encCNF (encPair encUnary encBool)) encUnary := by
+      (encProd encCNF (encProd encUnary encBool)) encUnary := by
   have := computableInPolyTime_firstOcc
   have := computableInPolyTime_entryIdx
   simp only [auxSucc_eq_getD]
@@ -115,7 +115,7 @@ theorem computableInPolyTime_auxSucc :
 
 theorem computableInPolyTime_exitSucc :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => exitSucc p.1 p.2)
-      (encPair encCNF encUnary) encUnary := by
+      (encProd encCNF encUnary) encUnary := by
   have := computableInPolyTime_nextOcc
   have := computableInPolyTime_entryIdx
   have := computableInPolyTime_litAt
@@ -123,7 +123,7 @@ theorem computableInPolyTime_exitSucc :
   fun_prop
 
 theorem computableInPolyTime_gadgetEntry :
-    ComputableInPolyTime (fun p : ℕ × ℕ => gadgetEntry p.1 p.2) (encPair encUnary encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => gadgetEntry p.1 p.2) (encProd encUnary encUnary)
       encIntBin := by
   unfold gadgetEntry
   fun_prop

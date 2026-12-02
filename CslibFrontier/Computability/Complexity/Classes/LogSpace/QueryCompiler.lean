@@ -36,8 +36,8 @@ theorem mem_UL_of_firstHalting {α σ : Type} {enc : α ↪ List Bool} {encS : �
     (M : NondeterministicQueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
     (start : α → σ)

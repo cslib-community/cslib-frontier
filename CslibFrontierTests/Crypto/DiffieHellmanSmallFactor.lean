@@ -294,7 +294,7 @@ private def oddFactorFamily : CyclicGroupFamily where
     exact ComputableInPolyTime.const _
   computableInPolyTime_add := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encNat (encPair encBits encBits))
+      (encIn := encProd encNat (encProd encBits encBits))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_add'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
@@ -302,7 +302,7 @@ private def oddFactorFamily : CyclicGroupFamily where
       (oddOrder_polyTime.comp hp.fst')).encoding_comp
   computableInPolyTime_smul := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encNat (encPair encNat encBits))
+      (encIn := encProd encNat (encProd encNat encBits))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul' hp.snd'.fst'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
@@ -405,7 +405,7 @@ private def alternatingFactorFamily : CyclicGroupFamily where
     exact ComputableInPolyTime.const _
   computableInPolyTime_add := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encNat (encPair encBits encBits))
+      (encIn := encProd encNat (encProd encBits encBits))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_add'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
@@ -413,7 +413,7 @@ private def alternatingFactorFamily : CyclicGroupFamily where
       (altOrder_polyTime.comp hp.fst')).encoding_comp
   computableInPolyTime_smul := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encNat (encPair encNat encBits))
+      (encIn := encProd encNat (encProd encNat encBits))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul' hp.snd'.fst'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))

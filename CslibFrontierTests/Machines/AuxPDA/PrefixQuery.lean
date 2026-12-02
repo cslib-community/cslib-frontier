@@ -20,7 +20,7 @@ open Turing Turing.CountingAuxPDA Turing.MultiTapeTM Turing.MultiTapeTM.Computab
 private abbrev request : (List Bool × List Bool) × List Bool :=
   (([true, false], [false, true]), [false])
 
-private abbrev encRegisters := encPair encBits encBits
+private abbrev encRegisters := encProd encBits encBits
 
 private abbrev budget (p : (List Bool × List Bool) × List Bool) :=
   (encRegisters p.1).length + Nat.log2 (encBits p.2).length
@@ -61,7 +61,7 @@ example :
     have he := congrArg Fin.val hj
     change k + 1 + j.val = i.val at he
     omega
-  let pre := frame (encRegisters request.1)
+  let pre := delimit (encRegisters request.1)
   let finish := wordsCfg (pre ++ encBits request.2) (none : Option Q)
     (Function.update (fun _ => []) (Fin.last k) (encNat 1)) []
   let done := embed layout (InputPrefix.config pre finish) ready.workTapes ready.workTapePos
@@ -113,7 +113,7 @@ example :
       out.Halted ∧ out.stack = [3, 7] ∧ out.tapes.inputPos = pos ∧
         out.tapes.workTapePos 3 < 0 ∧
         (∀ j : ℕ, out.tapes.workTapes 3 (out.tapes.workTapePos 3 + (j : ℤ)) =
-          (encPair encBits encBits (parent, child))[j]?) ∧
+          (encProd encBits encBits (parent, child))[j]?) ∧
         out.tapes.workTapes 1 = fun z => tapeOfList parent (z + 3) := by
   let parent := [true, false]
   let child := [false, true]
@@ -121,7 +121,7 @@ example :
   let pos : Fin ([false] : List Bool).length.succ.succ := 0
   let cfg := FreezeInput.atPos pos (tapesCfg [] ![[], parent, [], child] origins origins [])
   obtain ⟨hrun, _⟩ := runsBetween_packWorkPair pos parent child origins []
-  let n := 6 * parent.length + 15 + ((frame parent).length + 1 + ((frame parent).length + 2))
+  let n := 6 * parent.length + 15 + ((delimit parent).length + 1 + ((delimit parent).length + 2))
   have hhalt : (packWorkPair.runFrom (cfg.withState (some packWorkPair.q₀)) n).Halted := by
     rw [hrun]
     rfl
@@ -130,8 +130,8 @@ example :
   rw [hrun] at htrace
   refine ⟨trace, _, htrace, rfl, rfl, rfl, by decide, ?_, rfl⟩
   intro j
-  change tapeOfList (encPair encBits encBits (parent, child))
-      ((1 - (frame parent).length + (j : ℤ)) - (1 - (frame parent).length)) = _
+  change tapeOfList (encProd encBits encBits (parent, child))
+      ((1 - (delimit parent).length + (j : ℤ)) - (1 - (delimit parent).length)) = _
   rw [add_sub_cancel_left, tapeOfList_ofNat]
 
 -- Empty physical input still has two sentinels. The writer returns to the left one and

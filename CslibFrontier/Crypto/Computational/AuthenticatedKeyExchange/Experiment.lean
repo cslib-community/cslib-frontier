@@ -220,9 +220,9 @@ enc_structure encDeliverReply : DeliverReply where
 /-- Oracle query tags exposed to an active AKE adversary ([BonehShoup2023], §21.9, pp. 886–887). -/
 inductive Op where
   /-- Register an honest user (`req = user`). -/ | registerHonest
-  /-- Register a corrupt user (`req = encPair encBits encBits (user, msg)`). -/ | registerCorrupt
+  /-- Register a corrupt user (`req = encProd encBits encBits (user, msg)`). -/ | registerCorrupt
   /-- Initialize an honest instance with `role` (`req = user`). -/ | init (role : Role)
-  /-- Deliver a protocol message (`req = encPair encBits encBits (idx, msg)`). -/ | deliver
+  /-- Deliver a protocol message (`req = encProd encBits encBits (idx, msg)`). -/ | deliver
   /-- Deliver an online message to the TTP (`req = msg`). -/ | deliverTTP
   deriving DecidableEq, Repr
 
@@ -312,7 +312,7 @@ noncomputable def challenger (P : Protocol) (n : ℕ) (ideal : Option Idealizati
 theorem encDeliverReply_some (message : List Bool) (phase : Phase) (partner key : List Bool) :
     encDeliverReply ⟨message, phase, partner, some key⟩ =
       encDeliverReply ⟨message, phase, partner, none⟩ ++ true :: key := by
-  simp [encDeliverReply_apply, encPair_apply]
+  simp [encDeliverReply_apply, encProd_apply]
 
 /-- Query equation for `.registerHonest`. -/
 theorem challenger_registerHonest (P : Protocol) (n : ℕ) (ideal : Option Idealization)

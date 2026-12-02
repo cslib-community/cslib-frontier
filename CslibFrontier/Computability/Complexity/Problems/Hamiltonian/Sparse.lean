@@ -274,13 +274,13 @@ theorem length_toSparseHamCycle_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈ φ,
 /-- The positions of the occurrences of a variable are computable in polynomial time. -/
 theorem computableInPolyTime_occurrencePositions :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => occurrencePositions p.1 p.2)
-      (encPair encCNF encNat) (encList encUnary) := by
+      (encProd encCNF encNat) (encList encUnary) := by
   fun_prop [occurrencePositions]
 
 /-- The numbers of slots are computable in polynomial time, in unary. -/
 theorem computableInPolyTime_sparseSlots :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => sparseSlots p.1 p.2)
-      (encPair encCNF encUnary) encUnary := by
+      (encProd encCNF encUnary) encUnary := by
   have := computableInPolyTime_distinctVars
   have := computableInPolyTime_occurrencePositions
   unfold sparseSlots
