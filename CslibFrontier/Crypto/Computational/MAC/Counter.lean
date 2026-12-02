@@ -35,7 +35,7 @@ the signing oracle of a dedicated game, as for `IndexedSignatureScheme.counterEu
 
 The counter signing oracle (`counterSigningOracle`) at security parameter `n` holds the counter
 and the issued triples. While `j < 2 ^ L`, it tags a requested `M.msgLen n`-bit message under the
-`j`-th nonce, answers with the word `encPair encBits encBits (nonce, tag)`, records
+`j`-th nonce, answers with the word `encProd encBits encBits (nonce, tag)`, records
 `((msg, nonce), tag)` and advances. It answers a request of any other length, and every request
 once the counter is spent, with the empty word, recording nothing; a refused request uses no
 counter value. In `counterSufCmaGame`, the forger outputs a nonce-tagged message
@@ -88,7 +88,7 @@ namespace NonceMACScheme
 on an `ℓ`-bit message under a `M.nonceLen n`-bit nonce and a key sampled at parameter `n`. -/
 theorem exists_sign_length_bound (M : NonceMACScheme) :
     ∃ bound : ℕ → ℕ → ℕ,
-      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encPair encUnary encUnary) encUnary ∧
+      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
       ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg nonce,
         nonce.length = M.nonceLen n → ∀ tag ∈ (ProbComp.eval (M.sign sk msg nonce)).support,
           tag.length ≤ bound n msg.length := by
@@ -99,7 +99,7 @@ theorem exists_sign_length_bound (M : NonceMACScheme) :
     by fun_prop, fun n sk hsk msg nonce hnonceLen tag htag => ?_⟩
   have hkeyLen := hlenk n sk hsk
   have htagLen := hlens (sk, msg, nonce) tag htag
-  simp only [encUnary_apply, List.length_replicate, length_encPair,
+  simp only [encUnary_apply, List.length_replicate, length_encProd,
     encBits_apply] at hkeyLen htagLen
   exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
 
@@ -110,7 +110,7 @@ variable (M : NonceMACScheme)
 /-- The counter signing oracle at security parameter `n`. Its state is the number `j` of tags
 issued so far and the issued triples `((msg, nonce), tag)`, most recent first. While
 `j < 2 ^ M.nonceLen n`, a requested `M.msgLen n`-bit message is tagged under the nonce
-`BitString.lowBits (M.nonceLen n) j`, the reply is the word `encPair encBits encBits (nonce, tag)`,
+`BitString.lowBits (M.nonceLen n) j`, the reply is the word `encProd encBits encBits (nonce, tag)`,
 and the state advances. A request of any other length, and every request once the counter is
 spent, receives the empty word and changes nothing. -/
 @[expose] def counterSigningOracle (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
@@ -118,7 +118,7 @@ spent, receives the empty word and changes nothing. -/
   if state.1 < 2 ^ M.nonceLen n && request.2.length == M.msgLen n then do
     let nonce := BitString.lowBits (M.nonceLen n) state.1
     let tag ← M.sign sk request.2 nonce
-    return (encPair encBits encBits (nonce, tag),
+    return (encProd encBits encBits (nonce, tag),
       (state.1 + 1, ((request.2, nonce), tag) :: state.2))
   else
     return ([], state)
@@ -175,15 +175,15 @@ variable (M) in
 /-- The nonce forger's answer to a counter forger's signing request, with the counter `j` as its
 state: below `2 ^ M.nonceLen n` and on a `M.msgLen n`-bit message, tag the message under the
 `j`-th nonce by one external query, truncate the reply to `bound n msg.length` bits, answer with
-the word `encPair encBits encBits (nonce, tag)` and advance; otherwise answer the empty word and
+the word `encProd encBits encBits (nonce, tag)` and advance; otherwise answer the empty word and
 keep the counter, as the counter signing oracle does. -/
 def counterHandler (n : ℕ) (bound : ℕ → ℕ → ℕ) (request : Unit × List Bool) :
     StateT ℕ (WordOracleComp Unit) (List Bool) := fun j =>
   if j < 2 ^ M.nonceLen n && request.2.length == M.msgLen n then
-    (fun tag => (encPair encBits encBits (BitString.lowBits (M.nonceLen n) j, tag), j + 1)) <$>
+    (fun tag => (encProd encBits encBits (BitString.lowBits (M.nonceLen n) j, tag), j + 1)) <$>
       (List.take (bound n request.2.length) <$>
         ProbOracleComp.query
-          ((), encPair encBits encBits (request.2, BitString.lowBits (M.nonceLen n) j)))
+          ((), encProd encBits encBits (request.2, BitString.lowBits (M.nonceLen n) j)))
   else
     pure ([], j)
 
@@ -224,7 +224,7 @@ private theorem jointOracle_eq {n : ℕ} {sk : List Bool} {bound : ℕ → ℕ �
   by_cases hj : (decide (j < 2 ^ M.nonceLen n) && w.length == M.msgLen n) = true
   · simp only [jointOracle, counterHandler, counterSigningOracle, StateT.run, hj, ↓reduceIte]
     simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query, hmapApply,
-      signingPairOracle, encPair_apply, encBits_apply, undelimit_delimit_append,
+      signingPairOracle, encProd_apply, encBits_apply, undelimit_delimit_append,
       dropDelimited_delimit_append, ((Bool.and_eq_true _ _).mp hj).2, BitString.length_lowBits,
       beq_self_eq_true, Bool.and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map]
@@ -353,10 +353,10 @@ theorem succProbability_counterSufCmaGame_le {bound : ℕ → ℕ → ℕ} {n : 
 for every polynomial-time bound. -/
 private theorem isOraclePPTOn_counterHandler {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary) :
+      (encProd encUnary encUnary) encUnary) :
     IsOraclePPTOn
-      (encPair (encPair encUnary encBits) (encPair (encPair (encFinEnum Unit) encBits) encUnary))
-      (encPair encBits encUnary)
+      (encProd (encProd encUnary encBits) (encProd (encProd (encFinEnum Unit) encBits) encUnary))
+      (encProd encBits encUnary)
       (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × ℕ) =>
         M.counterHandler pair.1.1 bound pair.2.1 pair.2.2) := by
   have hnonce := M.nonceLen_polyTime
@@ -378,7 +378,7 @@ private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × L
   · obtain ⟨_, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
     have := List.length_take_le (bound c.1 request.2.length) raw
-    simp only [length_encPair, encBits_apply, BitString.length_lowBits, encUnary_apply,
+    simp only [length_encProd, encBits_apply, BitString.length_lowBits, encUnary_apply,
       List.length_replicate]
     omega
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
@@ -388,7 +388,7 @@ private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × L
 every polynomial-time truncation bound. -/
 theorem isOraclePPT_counterForger {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     {adversary : NonceMACForger} (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
     IsOraclePPT encNonceTaggedMessage (M.counterForger bound adversary) := by
   have hnonce := M.nonceLen_polyTime

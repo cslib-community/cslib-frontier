@@ -485,7 +485,7 @@ private theorem isOraclePPT_etmMACForgerOf {S : Type} (encS : S ↪ List Bool) (
     hreply | ⟨c, hc, rawTag, hreply⟩
   · exact ⟨by simp [hreply], by lia⟩
   · have hcLen := hlenEnc (caller.1.1, caller.2, req.2) c hc
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at hcLen
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hcLen
     have hcBound :
         c.length ≤ ce * (2 * caller.1.1 + 2 * caller.2.length + req.2.length + 3) ^ de :=
       hcLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
@@ -516,7 +516,7 @@ theorem isOraclePPT_etmToMACForger (E : SymmetricCipher) (M : MACScheme) {tagBou
     (fun ⟨⟩ => by decide) E M htagBound (etmToMACHandler E) (by ppt [etmToMACHandler])
     (fun n tb ke req s _ => etmMACHandlerOn_support (fun _ => true) id E n tb ke req s) hadversary
 
-private theorem list_contains_map_encPair (pairs : List (List Bool × List Bool))
+private theorem list_contains_map_encProd (pairs : List (List Bool × List Bool))
     (p : List Bool × List Bool) :
     (pairs.map (encProd encBits encBits)).contains (encProd encBits encBits p) =
       pairs.contains p := by
@@ -542,7 +542,7 @@ private theorem etm_sufCma_win_eq_ci_win (E : SymmetricCipher) (M : MACScheme)
     · simp only [hframe, hdec, Bool.true_and, ↓reduceIte]
       have houtEq : encProd encBits encBits (undelimit out, dropDelimited out) = out :=
         beq_iff_eq.mp hframe
-      rw [← list_contains_map_encPair queriedPairs (undelimit out, dropDelimited out), houtEq]
+      rw [← list_contains_map_encProd queriedPairs (undelimit out, dropDelimited out), houtEq]
       cases hlen : ((undelimit out).length == M.msgLen n) <;>
         cases hmem : (queriedPairs.map (encProd encBits encBits)).contains out <;>
         cases hver : M.verify km (undelimit out) (dropDelimited out) <;>
@@ -917,7 +917,7 @@ private theorem isOraclePPT_etmCPAAdversaryOf {S : Type} (encS : S ↪ List Bool
   · have hcTake : (List.take (M.msgLen caller.1.1) rawCt).length ≤ M.msgLen caller.1.1 :=
       List.length_take_le _ _
     have htagLen := hlenSign (caller.2, List.take (M.msgLen caller.1.1) rawCt) tag htag
-    simp only [length_encPair, encBits_apply] at htagLen
+    simp only [length_encProd, encBits_apply] at htagLen
     have htagBound : tag.length ≤ cs * (2 * caller.2.length + M.msgLen caller.1.1 + 2) ^ ds :=
       htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
     exact ⟨by rw [hreply]; enc_len, by lia⟩

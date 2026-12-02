@@ -337,8 +337,8 @@ theorem isPPT_naorYungStepInverter
     {f : List Bool → List Bool} {adversary : TargetCollisionFinder}
     (hf : ComputableInPolyTime f encBits encBits) (ha : adversary.IsPPT) :
     IsPPT encBits (naorYungStepInverter f adversary) := by
-  let E0 := encPair encUnary encBits
-  let E1 := encPair E0 (encPair encBits encBits)
+  let E0 := encProd encUnary encBits
+  let E1 := encProd E0 (encProd encBits encBits)
   have hm := ComputableInPolyTime.fst encUnary encBits
   have hn0 := ComputableInPolyTime.unary_sub.comp (hm.prod (.const 2))
   have hq := ComputableInPolyTime.id' (encIn := E1)
@@ -348,7 +348,7 @@ theorem isPPT_naorYungStepInverter
   have hδ1 := ComputableInPolyTime.bitsXorWithInput hn1_2
     (ComputableInPolyTime.cons' (hf.comp hw₀1)
       (ComputableInPolyTime.cons' hq.fst'.snd' (.const [])))
-  have hr := ComputableInPolyTime.id' (encIn := encPair E1 encBits)
+  have hr := ComputableInPolyTime.id' (encIn := encProd E1 encBits)
   have hcb := ComputableInPolyTime.ite'
     (ComputableInPolyTime.beq (hf.comp hr.snd') hr.fst'.fst'.snd')
     hr.snd' (hw₀1.comp hr.fst')
@@ -528,7 +528,7 @@ theorem computableInPolyTime_naorYungCascade
     ComputableInPolyTime
       (fun a => naorYungCascade f (n a) (subkeys a) (state a) (rest a))
       encIn encBits := by
-  let EStep := encPair (encPair encUnary (encPair encBits encBits)) encBits
+  let EStep := encProd (encProd encUnary (encProd encBits encBits)) encBits
   have hp := ComputableInPolyTime.id' (encIn := EStep)
   have hhead := (ComputableInPolyTime.headD
     (encA := encBool) (encL := encBits) false).comp hp.fst'.snd'.snd'
@@ -547,11 +547,11 @@ theorem computableInPolyTime_naorYungCascade
     simp only [encBits_apply, encUnary_apply, List.length_replicate] at hs hr hn_b
     exact (((PolyBounded.const 2).mul (hs.add (hn_b.add (.const 1)))).add (.const 1)).add hr
   refine (ComputableInPolyTime.foldlWith
-    (encA := encBits) (encL := encList encBits) (encP := encUnary) (encB := encPair encBits encBits)
+    (encA := encBits) (encL := encList encBits) (encP := encUnary) (encB := encProd encBits encBits)
     (par := n) (step := naorYungCascadeStep f)
     hn hsubkeys (hstate.prod hrest) hstep (B := stateBound) hpoly fun a i _ => ?_).fst'
   let pair := ((subkeys a).take i).foldl (naorYungCascadeStep f (n a)) (state a, rest a)
-  change (encPair encBits encBits pair).length ≤ stateBound a
+  change (encProd encBits encBits pair).length ≤ stateBound a
   have h1 : pair.1.length ≤ (state a).length + (n a + 1) :=
     length_naorYungCascade_le f (n a) ((subkeys a).take i) (state a) (rest a)
   have h2 : pair.2.length ≤ (rest a).length := by
@@ -559,7 +559,7 @@ theorem computableInPolyTime_naorYungCascade
     change ((subkeys a).take i |>.foldl (naorYungCascadeStep f (n a)) (state a, rest a)).2.length
       ≤ (rest a).length
     rw [heq, List.length_drop]; omega
-  simp only [length_encPair, encBits_apply, stateBound]; omega
+  simp only [length_encProd, encBits_apply, stateBound]; omega
 
 /-- **Naor–Yung `2(n + 1) → (n + 1)` compression evaluator** ([NaorYung1989], Section 3;
 [Goldreich2004], Section 6.4.3.2): split `x` into two `(n + 1)`-bit halves and absorb the second
@@ -581,8 +581,8 @@ theorem computableInPolyTime_naorYungCompressionEval
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime
       (fun ⟨n, K, x⟩ => naorYungCompressionEval f n K x)
-      (encPair encUnary (encPair encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encUnary (encPair encBits encBits))
+      (encProd encUnary (encProd encBits encBits)) encBits := by
+  have hp := ComputableInPolyTime.id' (encIn := encProd encUnary (encProd encBits encBits))
   have hn1 := ComputableInPolyTime.unary_add.comp (hp.fst'.prod (.const 1))
   have hn2 := ComputableInPolyTime.unary_add.comp (hp.fst'.prod (.const 2))
   exact (computableInPolyTime_naorYungCascade hf hp.fst'

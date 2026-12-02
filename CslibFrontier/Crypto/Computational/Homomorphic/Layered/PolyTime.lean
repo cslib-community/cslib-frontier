@@ -49,10 +49,10 @@ open Circuits Probability Turing.MultiTapeTM
 
 variable {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
   (D : DecryptionCircuits E secretWidth ciphertextWidth)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   (hevaluate : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
   (hD : ComputableInPolyTime
     (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
@@ -118,9 +118,9 @@ theorem isPPTOn_evaluateLayer
       (fun a => evaluateLayer D (n a) (pk a) (encryptedKey a) (inputs a) (layer a)) := by
   have hpairs : ComputableInPolyTime
       (fun a => (layer a).map fun b => (a, b))
-      input (encList (encPair input Boolean.Layered.encNode)) :=
+      input (encList (encProd input Boolean.Layered.encNode)) :=
     ComputableInPolyTime.mapWithInput hlayer .id'
-  have hstep : IsPPTOn (encPair input Boolean.Layered.encNode) encBits
+  have hstep : IsPPTOn (encProd input Boolean.Layered.encNode) encBits
       (fun p => evaluateNode D (n p.1) (pk p.1) (encryptedKey p.1) (inputs p.1) p.2) := by
     apply isPPTOn_evaluateNode D hencrypt hevaluate hD <;> fun_prop
   apply (hstep.mapM.preprocess hpairs).congr
@@ -139,8 +139,8 @@ theorem isPPTOn_evaluateLayerStep
     (heks : ComputableInPolyTime encryptedKeys input (encList (encList encBits)))
     (hlayers : ComputableInPolyTime layers input
       (encList (encList Boolean.Layered.encNode)))
-    (hstate : ComputableInPolyTime state input (encPair encUnary (encList encBits))) :
-    IsPPTOn input (encPair encUnary (encList encBits))
+    (hstate : ComputableInPolyTime state input (encProd encUnary (encList encBits))) :
+    IsPPTOn input (encProd encUnary (encList encBits))
       (fun a =>
         evaluateLayerStep D (n a) (publicKeys a) (encryptedKeys a) (layers a) (state a)) := by
   have hpk := (ComputableInPolyTime.listGetD (encA := encBits) []).comp
@@ -180,13 +180,13 @@ theorem isPPTOn_evaluateLayers
     fun_prop
   have hgrowth_poly : PolyBounded (fun a => (input a).length) growth := by
     simpa only [encUnary_apply, List.length_replicate] using hgrowth.polyBounded_length
-  have hstep : IsPPTOn (encPair input (encPair encUnary (encList encBits)))
-      (encPair encUnary (encList encBits))
+  have hstep : IsPPTOn (encProd input (encProd encUnary (encList encBits)))
+      (encProd encUnary (encList encBits))
       (fun p : α × (ℕ × List (List Bool)) =>
         evaluateLayerStep D (n p.1) (publicKeys p.1) (encryptedKeys p.1) (layers p.1) p.2) := by
     apply isPPTOn_evaluateLayerStep D hencrypt hevaluate hD <;> fun_prop
   have hloop := IsPPTOn.iterateWith_of_bounded_growth
-    (stateEncoding := encPair encUnary (encList encBits))
+    (stateEncoding := encProd encUnary (encList encBits))
     (count := fun a => (layers a).length)
     (initial := fun a => (0, inputs a))
     (step := fun a => evaluateLayerStep D (n a) (publicKeys a) (encryptedKeys a) (layers a))
@@ -214,7 +214,7 @@ theorem isPPTOn_evaluateLayers
       exact Nat.zero_le _
   have houtput := hrow.trans (Nat.mul_le_mul_right
     (2 * (secretWidth (n a) + ciphertextWidth (n a)) + 1) hlayer)
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
+  simp only [length_encProd, encUnary_apply, List.length_replicate]
   dsimp only [growth]
   omega
 

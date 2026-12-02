@@ -50,8 +50,8 @@ namespace Cslib.Crypto.Homomorphic.FixedKey
 open Circuits Probability Turing.MultiTapeTM
 
 variable {α : Type} {input : α ↪ List Bool} {E : Scheme}
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {n : α → ℕ} {pk sk ciphertext : α → List Bool}
 
@@ -61,16 +61,16 @@ The key generator has no circuit-size or depth parameter. -/
 @[fun_prop]
 theorem isPPTOn_keyGen
     (hn : ComputableInPolyTime n input encUnary) :
-    IsPPTOn input (encPair encBits encBits) (fun a => keyGen E (n a)) := by
+    IsPPTOn input (encProd encBits encBits) (fun a => keyGen E (n a)) := by
   apply (hkeyGen.preprocess hn).bind_with
   have hbits := Scheme.isPPTOn_encryptBits hencrypt
     (show ComputableInPolyTime
       (fun p : α × (List Bool × List Bool) => n p.1)
-      (encPair input (encPair encBits encBits)) encUnary by fun_prop)
+      (encProd input (encProd encBits encBits)) encUnary by fun_prop)
     (ComputableInPolyTime.snd _ _).fst'
     (ComputableInPolyTime.snd _ _).snd'
   simpa only [bind_pure_comp] using hbits.map_with
-    (right := encPair encBits encBits)
+    (right := encProd encBits encBits)
     (f := fun p rows => (encPublicKey (p.2.1, rows), p.2.2)) (by fun_prop)
 
 include hencrypt in
@@ -103,7 +103,7 @@ theorem computableInPolyTime_decrypt
   Boolean.computableInPolyTime_evalCircuit (hD.comp hn) (hsk.bitsAppend hc)
 
 variable (hevaluate : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
 
 private theorem computableInPolyTime_replicate {β : Type} {encB : β ↪ List Bool}
@@ -182,14 +182,14 @@ include hkeyGen hencrypt in
 /-- The constructed scheme's actual key generator is strict PPT. -/
 @[fun_prop]
 theorem isPPTOn_scheme_keyGen :
-    IsPPTOn encUnary (encPair encBits encBits) (scheme D).keyGen :=
+    IsPPTOn encUnary (encProd encBits encBits) (scheme D).keyGen :=
   isPPTOn_keyGen hkeyGen hencrypt (by fun_prop)
 
 include hencrypt in
 /-- The constructed scheme's actual encryption algorithm is strict PPT. -/
 @[fun_prop]
 theorem isPPTOn_scheme_encrypt :
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => (scheme D).encrypt n pk bit) := by
   apply isPPTOn_encrypt hencrypt <;> fun_prop
 
@@ -199,7 +199,7 @@ include hD in
 theorem computableInPolyTime_scheme_decrypt :
     ComputableInPolyTime
       (fun ((n, sk, c) : ℕ × List Bool × List Bool) => (scheme D).decrypt n sk c)
-      (encPair encUnary (encPair encBits encBits)) encBool := by
+      (encProd encUnary (encProd encBits encBits)) encBool := by
   apply computableInPolyTime_decrypt D hD <;> fun_prop
 
 include hencrypt hevaluate hD in
@@ -207,7 +207,7 @@ include hencrypt hevaluate hD in
 @[fun_prop]
 theorem isPPTOn_scheme_evaluate :
     IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => (scheme D).evaluate n pk C cts) := by
   apply isPPTOn_evaluate hencrypt D hD hevaluate <;> fun_prop
 

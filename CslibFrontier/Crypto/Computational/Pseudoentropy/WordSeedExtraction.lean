@@ -177,8 +177,8 @@ theorem isPPTOn_extractWordSeeds {α : Type} {input : α ↪ List Bool}
     (hseed : ComputableInPolyTime seedBits input encUnary)
     (houtput : ComputableInPolyTime outputBits input encUnary)
     (hsamples : ComputableInPolyTime samples input
-      (encList (encPair (encPair encBits encBool) encBits))) :
-    IsPPTOn input (encPair encLabeledSamples (encPair encBits encBits))
+      (encList (encProd (encProd encBits encBool) encBits))) :
+    IsPPTOn input (encProd encLabeledSamples (encProd encBits encBits))
       (fun a => extractWordSeeds (count a) (seedBits a) (outputBits a) (samples a)) := by
   unfold extractWordSeeds
   ppt
