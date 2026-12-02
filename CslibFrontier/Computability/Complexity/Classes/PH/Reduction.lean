@@ -39,6 +39,8 @@ under universal quantification (`Cslib.Complexity.mem_PiP_of_forall_length`).
   quantification of computed unary polynomial-time length.
 * `Cslib.Complexity.mem_PiP_of_forall_length`: `Πₖ` (`k ≥ 1`) is closed under universal
   quantification of computed unary polynomial-time length.
+* `Cslib.Complexity.mem_PH_of_exists_length`, `Cslib.Complexity.mem_PH_of_forall_length`: `PH` is
+  closed under existential and universal quantification of computed unary polynomial-time length.
 * `Cslib.Complexity.mem_SigmaP_of_exists_append`, `Cslib.Complexity.mem_PiP_of_forall_append`: the
   same quantifiers on pairs `(a, s)`, extending the word `s` in place, so that nested quantifier
   blocks stay on one pair type.
@@ -136,6 +138,22 @@ theorem mem_PiP_of_forall_append (hk : 1 ≤ k) {N : α × List Bool → ℕ}
     {x : α × List Bool | ∀ u : List Bool, u.length = N x → (x.1, x.2 ++ u) ∈ C} ∈
       PiP k (encPair enc encBits) :=
   mem_PiP_of_forall_length hk hN ((polyTimeReducible_append C).mem_PiP hC)
+
+/-- **`PH` is closed under existential quantification of computed unary polynomial-time length.** -/
+theorem mem_PH_of_exists_length {N : α → ℕ} (hN : ComputableInPolyTime N enc encUnary)
+    {C : Set (α × List Bool)} (hC : C ∈ PH (encPair enc encBits)) :
+    {a | ∃ w : List Bool, w.length = N a ∧ (a, w) ∈ C} ∈ PH enc := by
+  obtain ⟨k, hk⟩ := Complexity.mem_PH.mp hC
+  exact SigmaP_subset_PH (k + 1)
+    (mem_SigmaP_of_exists_length (Nat.le_add_left 1 k) hN (SigmaP_subset_SigmaP_succ k hk))
+
+/-- **`PH` is closed under universal quantification of computed unary polynomial-time length.** -/
+theorem mem_PH_of_forall_length {N : α → ℕ} (hN : ComputableInPolyTime N enc encUnary)
+    {C : Set (α × List Bool)} (hC : C ∈ PH (encPair enc encBits)) :
+    {a | ∀ w : List Bool, w.length = N a → (a, w) ∈ C} ∈ PH enc := by
+  obtain ⟨k, hk⟩ := Complexity.mem_PH.mp hC
+  exact PiP_subset_PH (k + 1)
+    (mem_PiP_of_forall_length (Nat.le_add_left 1 k) hN (SigmaP_subset_PiP_succ k hk))
 
 /-! ### Hardness and completeness for `Σₖ`, `Πₖ` and `PH` -/
 

@@ -30,12 +30,11 @@ that string (`Cslib.Circuits.Boolean.PPoly.of_advice`).
 
 The same advice-string mechanism eliminates quantifiers nonuniformly. Suppose `M ∈ P/poly`, and
 replace `M` by an advice string listing its circuits up to length `2 |x| + 1 + p |x|`. This turns
-the existential quantifier over `w` of length `p |x|` in `frame x ++ w ∈ M` into a language in `NP`.
-Hence the existential projection remains in `P/poly` when `NP ⊆ P/poly`
-(`Cslib.Complexity.mem_PPoly_of_exists_frame_append`)
-[Karp and Lipton, Section 3][KarpLipton1980]. Combined with closure under reductions and complement,
-this gives existential and universal quantifier elimination over polynomial-length witnesses for any
-instance encoding.
+the existential quantifier over `w` of length `p |x|` in `delimit x ++ w ∈ M` into a language in
+`NP`. Hence the existential projection remains in `P/poly` when `NP ⊆ P/poly`
+(`Cslib.Complexity.mem_PPoly_of_exists_delimit_append`) [Karp and Lipton, Section
+3][KarpLipton1980]. Combined with closure under reductions and complement, this gives existential
+and universal quantifier elimination over polynomial-length witnesses for any instance encoding.
 
 ## Main results
 
@@ -44,7 +43,7 @@ instance encoding.
 * `Cslib.Circuits.Boolean.PPolyOn.imp`: closure of `PPolyOn` under implication.
 * `Cslib.Complexity.PolyTimeReducible.mem_PPolyOn`: preimages of `P/poly` are closed under
   polynomial-time many-one reductions.
-* `Cslib.Complexity.mem_PPoly_of_exists_frame_append`,
+* `Cslib.Complexity.mem_PPoly_of_exists_delimit_append`,
   `Cslib.Complexity.PPolyOn.exists_of_computableInPolyTime_length`,
   `Cslib.Complexity.PPolyOn.forall_of_computableInPolyTime_length`: nonuniform existential and
   universal quantifier elimination in `P/poly` under `NP ⊆ P/poly`.
@@ -72,19 +71,15 @@ theorem PPolyOn.of_computableInPolyTime {α : Type} {enc : α ↪ List Bool}
 theorem PPolyOn.imp {α : Type} {enc : α ↪ List Bool} {P Q : α → Prop}
     (hP : {a | P a} ∈ PPolyOn enc) (hQ : {a | Q a} ∈ PPolyOn enc) :
     {a | P a → Q a} ∈ PPolyOn enc := by
-  have h : {a | P a → Q a} = {a | P a}ᶜ ∪ {a | Q a} := by
-    ext a
-    simp [imp_iff_not_or]
-  rw [h]
-  exact PPolyOn.sup (PPolyOn.compl hP) hQ
+  convert PPolyOn.sup (PPolyOn.compl hP) hQ using 1
+  ext a
+  simp [imp_iff_not_or]
 
 end Cslib.Circuits.Boolean
 
 namespace Cslib.Complexity
 
 open Circuits Circuits.Boolean Turing.MultiTapeTM ComputableInPolyTime
-
-attribute [local irreducible] Turing.MultiTapeTM.ComputableInPolyTime
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -103,56 +98,56 @@ theorem PolyTimeReducible.mem_PPolyOn {β : Type} {encB : β ↪ List Bool} {A :
   let N : Polynomial ℕ := Polynomial.C c' * (Polynomial.X + 1) ^ d'
   obtain ⟨S, W, _, α_adv, -, hα, h_eval⟩ := PPoly.exists_evalAdvice hL_B N
   have hN (a : α) : (encB (f a)).length ≤ N.eval (enc a).length := by
-    refine (hf' a).trans (le_of_eq ?_)
-    simp [N]
+    simpa [N] using hf' a
   let g : List Bool × α → Bool := fun x =>
     evalAdvice (S.eval (enc x.2).length) (W.eval (enc x.2).length) x.1 (encB (f x.2))
   have hg : ComputableInPolyTime g (encPair encBits enc) encBool := by fun_prop
   obtain ⟨M, hM, hgM⟩ := PPoly.exists_of_polyTime hg
-  let L : Language Bool := {x : List Bool | frame (α_adv x.length) ++ x ∈ M}
+  let L : Language Bool := {x : List Bool | delimit (α_adv x.length) ++ x ∈ M}
   refine ⟨L, PPoly.of_advice hM α_adv hα (fun _ => Iff.rfl), fun a => ?_⟩
-  change a ∈ A ↔ frame (α_adv (enc a).length) ++ enc a ∈ M
+  change a ∈ A ↔ delimit (α_adv (enc a).length) ++ enc a ∈ M
   have hgM' := hgM (α_adv (enc a).length, a)
   rw [encPair_apply, encBits_apply] at hgM'
   rw [hiff a, hLB (f a), ← hgM']
   exact (h_eval (enc a).length (encB (f a)) (hN a)).symm
 
 /-- **Nonuniform quantifier elimination.** If every language in `NP` over `Bool` is in `P/poly`
-and `M` is in `P/poly`, then the language of words `x` for which `frame x ++ w ∈ M` for some `w` of
-length `p |x|` is in `P/poly`: replacing `M` by an advice string listing its circuits up to length
-`2 |x| + 1 + p |x|` turns the existential quantifier over `w` into a language in `NP`, and
-hardwiring the advice string (`Cslib.Circuits.Boolean.PPoly.of_advice`) gives circuits of
-polynomial size [Karp and Lipton, Section 3][KarpLipton1980]. -/
-theorem mem_PPoly_of_exists_frame_append
+and `M` is in `P/poly`, then the language of words `x` for which `delimit x ++ w ∈ M` for some `w`
+of length `p |x|` is in `P/poly`: replacing `M` by an advice string listing its circuits up to
+length `2 |x| + 1 + p |x|` turns the existential quantifier over `w` into a language in `NP`, and
+hardwiring the advice string (`Cslib.Circuits.Boolean.PPoly.of_advice`) gives circuits of polynomial
+size [Karp and Lipton, Section 3][KarpLipton1980]. -/
+theorem mem_PPoly_of_exists_delimit_append
     (hNP : NP encBits ⊆ PPolyOn encBits)
     {M : Language Bool} (hM : M ∈ PPoly) (p : Polynomial ℕ) :
-    ({x : List Bool | ∃ w : List Bool, w.length = p.eval x.length ∧ frame x ++ w ∈ M} :
+    ({x : List Bool | ∃ w : List Bool, w.length = p.eval x.length ∧ delimit x ++ w ∈ M} :
       Language Bool) ∈ PPoly := by
   let N : Polynomial ℕ := 2 * Polynomial.X + 1 + p
   obtain ⟨S, W, _, α_adv, -, hα, h_eval⟩ := PPoly.exists_evalAdvice hM N
   have hN (n : ℕ) : N.eval n = 2 * n + 1 + p.eval n := by
     simp [N, Polynomial.eval_add, Polynomial.eval_mul]
   let V : List Bool × List Bool → Bool := fun z =>
-    evalAdvice (S.eval (dropFrame z.1).length) (W.eval (dropFrame z.1).length) (unframe z.1)
-      (frame (dropFrame z.1) ++ z.2.take (p.eval (dropFrame z.1).length))
+    evalAdvice (S.eval (dropDelimited z.1).length) (W.eval (dropDelimited z.1).length)
+      (undelimit z.1)
+      (delimit (dropDelimited z.1) ++ z.2.take (p.eval (dropDelimited z.1).length))
   have hV : ComputableInPolyTime V (encPair encBits encBits) encBool := by fun_prop
   let D : Language Bool := {z : List Bool | ∃ w : List Bool, w.length = p.eval z.length ∧
     V (z, w) = true}
   have hD : D ∈ PPoly := mem_PPolyOn_encBits_iff.1 (hNP ⟨p, V, hV, fun _ => Iff.rfl⟩)
   refine PPoly.of_advice hD α_adv hα fun x => ?_
-  change (∃ w : List Bool, w.length = p.eval x.length ∧ frame x ++ w ∈ M) ↔
-    (∃ w : List Bool, w.length = p.eval (frame (α_adv x.length) ++ x).length ∧
-      V (frame (α_adv x.length) ++ x, w) = true)
-  have hle : p.eval x.length ≤ p.eval (frame (α_adv x.length) ++ x).length :=
+  change (∃ w : List Bool, w.length = p.eval x.length ∧ delimit x ++ w ∈ M) ↔
+    (∃ w : List Bool, w.length = p.eval (delimit (α_adv x.length) ++ x).length ∧
+      V (delimit (α_adv x.length) ++ x, w) = true)
+  have hle : p.eval x.length ≤ p.eval (delimit (α_adv x.length) ++ x).length :=
     p.eval_mono (by simp)
   have hV_frame (w : List Bool) (hw : w.length = p.eval x.length) :
-      frame x ++ w ∈ M ↔
-        evalAdvice (S.eval x.length) (W.eval x.length) (α_adv x.length) (frame x ++ w) = true :=
-    (h_eval x.length (frame x ++ w) (by simp [hN, hw])).symm
-  simp only [V, unframe_frame_append, dropFrame_frame_append]
+      delimit x ++ w ∈ M ↔
+        evalAdvice (S.eval x.length) (W.eval x.length) (α_adv x.length) (delimit x ++ w) = true :=
+    (h_eval x.length (delimit x ++ w) (by simp [hN, hw])).symm
+  simp only [V, undelimit_delimit_append, dropDelimited_delimit_append]
   exact (exists_congr fun w => and_congr_right (hV_frame w)).trans
     (List.exists_length_eq_take_iff (P := fun u =>
-      evalAdvice (S.eval x.length) (W.eval x.length) (α_adv x.length) (frame x ++ u) = true)
+      evalAdvice (S.eval x.length) (W.eval x.length) (α_adv x.length) (delimit x ++ u) = true)
       hle).symm
 
 /-- **Nonuniform existential quantifier elimination in `PPolyOn`.** Under `NP ⊆ P/poly`, if a
@@ -166,9 +161,9 @@ theorem PPolyOn.exists_of_computableInPolyTime_length
     {a : α | ∃ u : List Bool, u.length = N a ∧ P a u} ∈ PPolyOn enc := by
   obtain ⟨M, hM, hBM⟩ := (polyTimeReducible_take hN {p : α × List Bool | P p.1 p.2}).mem_PPolyOn hP
   obtain ⟨p, hp⟩ := hN.polyBounded.exists_polynomial
-  refine ⟨{x : List Bool | ∃ w : List Bool, w.length = p.eval x.length ∧ frame x ++ w ∈ M},
-    mem_PPoly_of_exists_frame_append hNP hM p, fun a => ?_⟩
-  have hBM' (w : List Bool) : P a (w.take (N a)) ↔ frame (enc a) ++ w ∈ M := by
+  refine ⟨{x : List Bool | ∃ w : List Bool, w.length = p.eval x.length ∧ delimit x ++ w ∈ M},
+    mem_PPoly_of_exists_delimit_append hNP hM p, fun a => ?_⟩
+  have hBM' (w : List Bool) : P a (w.take (N a)) ↔ delimit (enc a) ++ w ∈ M := by
     simpa [encPair_apply, encBits_apply] using hBM (a, w)
   exact (List.exists_length_eq_take_iff (P := P a) (hp a)).symm.trans
     (exists_congr fun w => and_congr_right fun _ => hBM' w)
@@ -182,13 +177,9 @@ theorem PPolyOn.forall_of_computableInPolyTime_length
     (hN : ComputableInPolyTime N enc encUnary) {P : α → List Bool → Prop}
     (hP : {p : α × List Bool | P p.1 p.2} ∈ PPolyOn (encPair enc encBits)) :
     {a : α | ∀ u : List Bool, u.length = N a → P a u} ∈ PPolyOn enc := by
-  have hex : {a : α | ∃ u : List Bool, u.length = N a ∧ ¬ P a u} ∈ PPolyOn enc :=
-    PPolyOn.exists_of_computableInPolyTime_length hNP hN (PPolyOn.compl hP)
-  have h_eq : {a : α | ∀ u : List Bool, u.length = N a → P a u} =
-      {a : α | ∃ u : List Bool, u.length = N a ∧ ¬ P a u}ᶜ := by
-    ext a
-    simp
-  rw [h_eq]
-  exact PPolyOn.compl hex
+  convert PPolyOn.compl (PPolyOn.exists_of_computableInPolyTime_length
+    (P := fun a u => ¬ P a u) hNP hN (PPolyOn.compl hP)) using 1
+  ext a
+  simp
 
 end Cslib.Complexity

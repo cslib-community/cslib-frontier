@@ -212,7 +212,7 @@ theorem cex_parityWord_not_negligible (keyLen : ℕ → ℕ) :
     DEMOneTimeKeyINDCPAOn (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
         encBits keyLen (otpKeyWordEncrypt keyLen) ∧
       ComputableInPolyTime msgLen encUnary encUnary ∧
-      IsPPTOn (encPair encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct) ∧
+      IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct) ∧
       ¬ Negligible (parityWordAdvantage msgLen keyLen (otpKeyWordEncrypt keyLen) A) := by
   intro msgLen A
   refine ⟨(demOneTimeKeyINDCPA_otpKeyWordEncrypt keyLen).demOneTimeKeyINDCPAOn ?_, ?_, ?_, ?_⟩
@@ -254,7 +254,7 @@ theorem demOneTimeKeyINDCPAOn_leakyOtpEncrypt :
 /-- Theorem 2.8 applies to `leakyOtpEncrypt`: every uniform strict PPT parity predictor has
 negligible advantage on its `(n + 1)`-bit messages. -/
 example {A : ℕ → List Bool → ProbComp Bool}
-    (hA : IsPPTOn (encPair encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
+    (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
     Negligible (parityWordAdvantage (fun n => n + 1) (fun n => n + 1) leakyOtpEncrypt A) :=
   demOneTimeKeyINDCPAOn_leakyOtpEncrypt.negligible_parityWordAdvantage (by fun_prop)
     (fun n => Nat.le_add_left 1 n) hA

@@ -91,12 +91,12 @@ example (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) (u x : F.Carr
     (F.elGamalProbExplicitCoinPKE n (d n)).toPKE.Correct ∧
       ProbComp.eval (Prod.fst <$> F.elGamalKeyGenProb d n) =
         ProbComp.eval ((fun keys =>
-          encPair F.encDesc encBits (d n, F.encode (d n) keys.1)) <$>
+          encProd F.encDesc encBits (d n, F.encode (d n) keys.1)) <$>
             (F.elGamalProbExplicitCoinPKE n (d n)).keyGen) ∧
       ProbComp.eval (F.elGamalEncryptProb (fun _ w => w) d n
-          (encPair F.encDesc encBits (d n, F.encode (d n) u)) (F.encode (d n) x)) =
+          (encProd F.encDesc encBits (d n, F.encode (d n) u)) (F.encode (d n) x)) =
         ProbComp.eval ((fun ct =>
-          encPair encBits encBits (F.encode (d n) ct.1, F.encode (d n) ct.2)) <$>
+          encProd encBits encBits (F.encode (d n) ct.1, F.encode (d n) ct.2)) <$>
             (F.elGamalProbExplicitCoinPKE n (d n)).encrypt u x) :=
   ⟨elGamalExplicitCoinPKEWith_correct (F.order (d n)) (F.generator (d n)) _,
     F.eval_fst_elGamalKeyGenProb d n,

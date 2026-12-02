@@ -86,9 +86,10 @@ theorem optionToList {α : Type} (enc : α ↪ List Bool) :
   have htail : ComputableInDegree (fun o : Option α => (encOption enc o).tail)
       (encOption enc) encBits 1 1 :=
     (Internal.DecoderWords.tail_degree.comp hraw).mono
-  have hframe : ComputableInDegree (fun o : Option α => frame (encOption enc o).tail)
+  have hframe : ComputableInDegree (fun o : Option α => delimit (encOption enc o).tail)
       (encOption enc) encBits 1 1 :=
-    ((of_frame (f := frame) (encIn := encBits) (encMid := encBits) fun _ => rfl).comp htail).mono
+    ((of_delimit (f := delimit) (encIn := encBits) (encMid := encBits)
+      fun _ => rfl).comp htail).mono
   exact (ite_le (isSome enc) hframe (const []) (by decide) (by decide)).of_enc_eq fun o => by
     cases o <;> simp [encList_cons]
 

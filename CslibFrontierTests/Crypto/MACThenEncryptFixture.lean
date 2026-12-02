@@ -42,14 +42,14 @@ theorem echo_pairLen :
     ∀ n km, km ∈ (ProbComp.eval (echoMAC.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (echoMAC.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = 3 * n + 1 := by
+        (encProd encBits encBits (msg, tag)).length = 3 * n + 1 := by
   intro n km _ msg hmsg tag htag
   change tag ∈ (ProbComp.eval (pure msg)).support at htag
   simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
   subst htag
-  rw [encPair_apply]
+  rw [encProd_apply]
   dsimp only
-  rw [length_frame_append, encBits_apply, hmsg]
+  rw [length_delimit_append, encBits_apply, hmsg]
   omega
 
 end CslibFrontierTests.Crypto.MACThenEncrypt

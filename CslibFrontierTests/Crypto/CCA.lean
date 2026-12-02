@@ -105,7 +105,7 @@ theorem lenAdversary_isPPT : lenAdversary.IsPPT where
   choose := (ComputableInPolyTime.const _).isPPTOn
   guess := by
     have hct : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2)
-        (encPair encUnary (encPair encBits encBits)) encBits := by fun_prop
+        (encProd encUnary (encProd encBits encBits)) encBits := by fun_prop
     exact (ComputableInPolyTime.decide_eq' (encB := encBits) hct
       (ComputableInPolyTime.const [false])).isPPTOn
 
@@ -143,7 +143,7 @@ theorem wordINDCCA2Multi_lenEncrypt : WordINDCCA2Multi constKeyGen lenEncrypt le
     (by
       have h : ComputableInPolyTime
           (fun p : ℕ × List Bool × List Bool => List.replicate p.2.2.length false)
-          (encPair encUnary (encPair encBits encBits)) encBits := by polytime
+          (encProd encUnary (encProd encBits encBits)) encBits := by polytime
       exact h.isPPTOn)
     (ComputableInPolyTime.const none)
 
@@ -306,7 +306,7 @@ def constZModFinder : CollisionFinderFor Unit := fun _ _ => pure ([false], [true
 
 /-- `constZModFinder` is uniformly strict PPT. -/
 theorem isPPTOn_constZModFinder :
-    IsPPTOn (encPair encUnary (encFinEnum Unit)) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary (encFinEnum Unit)) (encProd encBits encBits)
       (fun p => constZModFinder p.1 p.2) :=
   (ComputableInPolyTime.const ([false], [true])).isPPTOn
 
