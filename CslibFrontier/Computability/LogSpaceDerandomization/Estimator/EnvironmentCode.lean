@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -166,23 +167,18 @@ as there are environments with this property. -/
 theorem countP_environments (Q : Environment P 3 → Prop) [DecidablePred Q] (test : ℕ → Bool)
     (h : ∀ i < P ^ 24, test i = true ↔ ValidCoords (digit P i) ∧ Q (ofCoords (digit P i))) :
     (List.range (P ^ 24)).countP test = #{σ | Q σ} := by
-  have hc : (List.range (P ^ 24)).countP test =
-      #{i ∈ range (P ^ 24) | ValidCoords (digit P i) ∧ Q (ofCoords (digit P i))} := by
-    rw [filter_congr fun i hi => (h i (mem_range.1 hi)).symm, List.countP_eq_length_filter,
-      card_def, filter_val, range_val, Multiset.range, Multiset.filter_coe, Multiset.coe_card]
-    simp
-  rw [hc]
-  refine card_bij (fun i _ => ofCoords (digit P i)) (fun i hi => ?_) (fun i hi i' hi' h => ?_)
-    fun σ hσ => ?_
-  · simpa using (mem_filter.1 hi).2.2
-  · obtain ⟨hi, hv, -⟩ := mem_filter.1 hi
-    obtain ⟨hi', hv', -⟩ := mem_filter.1 hi'
-    refine eq_of_digit (mem_range.1 hi) (mem_range.1 hi') fun t ht => ?_
-    rw [← coord_ofCoords hv ht, ← coord_ofCoords hv' ht, h]
+  rw [List.countP_range_eq_card_filter]
+  refine card_bij (fun i _ => ofCoords (digit P i.val)) (fun i hi => ?_)
+    (fun i hi i' hi' hEq => ?_) (fun σ hσ => ?_)
+  · exact mem_filter.2 ⟨mem_univ _, ((h i.val i.isLt).1 (mem_filter.1 hi).2).2⟩
+  · have hv := ((h i.val i.isLt).1 (mem_filter.1 hi).2).1
+    have hv' := ((h i'.val i'.isLt).1 (mem_filter.1 hi').2).1
+    refine Fin.ext (eq_of_digit i.isLt i'.isLt fun t ht => ?_)
+    rw [← coord_ofCoords hv ht, ← coord_ofCoords hv' ht, hEq]
   · obtain ⟨i, hi, hd⟩ := exists_digit σ
     have hv := (validCoords_congr hd).2 (validCoords_coord σ)
     have ho : ofCoords (digit P i) = σ := by
       rw [ofCoords_congr hv (validCoords_coord σ) hd, ofCoords_coord]
-    exact ⟨i, mem_filter.2 ⟨mem_range.2 hi, hv, ho ▸ (mem_filter.1 hσ).2⟩, ho⟩
+    exact ⟨⟨i, hi⟩, mem_filter.2 ⟨mem_univ _, (h i hi).2 ⟨hv, ho ▸ (mem_filter.1 hσ).2⟩⟩, ho⟩
 
 end Matrix.HierarchyParams.H4RankEnvironment
