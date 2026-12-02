@@ -41,7 +41,7 @@ does not time out at `whnf`) and erase the monad-map fusion lemmas (`bind_map_le
 `PFunctor.FreeM.bind_pure_comp`, `PFunctor.FreeM.map_bind`) as well as `encOfEquiv_apply` and
 custom/structure `<enc>_apply` `@[simp]` lemmas so encoded samplers (`enc _ <$> sample _`) and
 encoded arguments stay intact. Before booting Aesop, `ppt`
-keeps `Decidable.decide` and primitive encodings irreducible and tries bounded `fun_prop` directly
+keeps primitive encodings irreducible and tries bounded `fun_prop` directly
 on eligible `IsPPTOn`/`IsOraclePPTOn` goals, falling back to Aesop without duplicating the root
 search. Local
 and structure-field oracle routine calls prepare tuple arguments with `IsOraclePPTOn.preprocess`;

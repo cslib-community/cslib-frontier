@@ -502,7 +502,7 @@ example (tag : Bool) :
 
 set_option maxHeartbeats 20000 in
 -- Tight heartbeat bound: mismatched primitive encodings (`encProd` vs `encFinEnum`) and
--- uncertified `decide` conditions fail quickly without unfolding `encFinEnum`/`Decidable.decide`.
+-- uncertified `decide` conditions fail quickly without unfolding `encFinEnum`.
 example (f : ℕ → Fin 16 × Fin 16)
     (_hf : ComputableInPolyTime f encUnary (encProd (encFinEnum (Fin 16)) (encFinEnum (Fin 16))))
     (p : ℕ → Prop) [DecidablePred p] : True := by
@@ -511,6 +511,20 @@ example (f : ℕ → Fin 16 × Fin 16)
   fail_if_success
     have : ComputableInPolyTime (fun n => decide (p n)) encUnary encBool := by polytime
   trivial
+
+-- Keeping `Decidable.decide` unfoldable lets `instBEqProd` unify with `instBEqOfDecidableEq`
+-- when applying `[DecidableEq α]` certificates such as `ComputableInPolyTime.idxOfWithInput`.
+example :
+    ComputableInPolyTime (fun p : List (ℕ × Bool) × (ℕ × Bool) => p.1.idxOf p.2)
+      (encProd (encList (encProd encUnary encBool)) (encProd encUnary encBool)) encUnary := by
+  polytime
+
+-- The pre-Aesop fast path still prefers an applicable local implication over global rules,
+-- keeping the local hypothesis referenced.
+example (P : Prop) (hp : P)
+    (h : P → ComputableInPolyTime (fun x : List Bool => x) encBits encBits) :
+    ComputableInPolyTime (fun x : List Bool => x) encBits encBits := by
+  polytime
 
 -- `polytime` focuses strictly on the main goal and leaves sibling goals untouched.
 set_option linter.style.multiGoal false in

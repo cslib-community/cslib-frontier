@@ -35,9 +35,9 @@ and interrupt exceptions are unchanged.
 
 Plain search excludes rules that would start search in the internal tidy calculus. Whether an
 imported rule is excluded is decided once per file and shared by later calls (#1155); rules of
-the current module are classified by each call. During search, `Decidable.decide` and primitive
-encodings (`⟨_, _⟩ : α ↪ List Bool`) stay irreducible in the local environment copy so unification
-never unfolds enumerations or decision procedures; arithmetic and fallback `simp_all` side-goal
+the current module are classified by each call. During search, primitive encodings
+(`⟨_, _⟩ : α ↪ List Bool`) stay irreducible in the local environment copy so unification never
+unfolds enumerations or encoding bodies; arithmetic and fallback `simp_all` side-goal
 dischargers restore standard unfolding. On plain goals without top-level conditionals or loops,
 `polytime` first peels top-level constructors (`++`, `::`, `Prod.mk`) and tries `fun_prop` directly
 before booting Aesop, falling back to Aesop without repeating an unchanged root `fun_prop` call.
@@ -683,11 +683,11 @@ private meta partial def returnsEncoding (type : Expr) : Bool :=
       (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
 
 open Lean in
-/-- Core constants kept folded during certificate search (`Decidable.decide` plus the standard
-primitive encodings). Augmented dynamically with primitive encodings referenced by the goal or
-local context (including through encoding aliases). -/
+/-- Core primitive encodings kept folded during certificate search. Augmented dynamically with
+primitive encodings referenced by the goal or local context (including through encoding aliases).
+`Decidable.decide` is intentionally not folded: `isDefEq` must unfold it to unify compound `BEq`
+instances such as `instBEqProd` with `instBEqOfDecidableEq`. -/
 private meta def coreFoldedEncodings : Array Name := #[
-  ``Decidable.decide,
   `Cslib.Encoding.encDelimited, `Cslib.Encoding.encBool, `Cslib.Encoding.encBits,
   `Cslib.Encoding.encNat, `Cslib.Encoding.encFin, `Cslib.Encoding.encFintype,
   `Cslib.Encoding.encSubsingleton, `Cslib.Encoding.encProd, `Cslib.Encoding.encSigma,
@@ -739,7 +739,7 @@ private meta initialize unguardedReducibility :
   registerEnvExtension (pure none) (asyncMode := .local)
 
 open Lean Meta in
-/-- Mark `Decidable.decide` and primitive encodings (`⟨_, _⟩ : α ↪ List Bool`) irreducible in the
+/-- Mark primitive encodings (`⟨_, _⟩ : α ↪ List Bool`) irreducible in the
 search's local environment copy. Because unfolding stays on Lean's native `canUnfoldDefault` path
 (`customCanUnfoldPredicate? := none`), there is zero interpreter overhead per `whnf`/`isDefEq`
 step while aliases naming an encoding still unfold. -/
@@ -752,8 +752,7 @@ private meta def foldedEncodingEnvironment (env : Environment) (target : Expr)
     extra.foldl (init := status) fun status name => status.insert name .irreducible
 
 open Lean Meta Elab Tactic in
-/-- Run `action` without unfolding `Decidable.decide` or primitive encodings. Idempotent when
-already active. -/
+/-- Run `action` without unfolding primitive encodings. Idempotent when already active. -/
 meta def Internal.withEncodingGuard {α : Type} (action : TacticM α) : TacticM α := do
   let env ← getEnv
   if (unguardedReducibility.getState env).isSome then
@@ -837,6 +836,51 @@ meta def Internal.funPropWithPlainBoundary (maxSteps : Nat) : TacticM Unit := do
     goal.assign result.proof
     replaceMainGoal []
 
+open Lean Meta in
+/-- Strip leading universal binders to inspect the head constant of a declaration's conclusion. -/
+private meta partial def conclusionHeadName? (type : Expr) : Option Name :=
+  match type.consumeMData with
+  | .forallE _ _ b _ => conclusionHeadName? b
+  | e => e.getAppFn.constName?
+
+open Lean Meta in
+/-- Try closing `goal` directly from a local hypothesis or local implication whose premises are
+satisfied by local facts, using reducible transparency only. Preserves Aesop's preference for
+local assumptions and implications before global `fun_prop` theorems. -/
+private meta def tryLocalCertificate (goal : MVarId) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  let some targetHead := target.getAppFn.constName? | return false
+  let lctx ← getLCtx
+  for decl in lctx do
+    if decl.isImplementationDetail then continue
+    unless conclusionHeadName? decl.type == some targetHead do continue
+    let saved ← saveState
+    let ok ← withReducible do
+      let (xs, _, conclusion) ← forallMetaTelescope decl.type
+      unless ← isDefEq conclusion target do return false
+      for x in xs do
+        let x' ← instantiateMVars x
+        if x'.isMVar then
+          let xType ← instantiateMVars (← inferType x')
+          unless ← isProp xType do return false
+          let mut found := false
+          for other in lctx do
+            if other.isImplementationDetail || other.fvarId == decl.fvarId then continue
+            let savedInner ← saveState
+            if let some proof ← matchLocalCertificate other.toExpr xType then
+              if ← isDefEq x' proof then
+                found := true
+                break
+            savedInner.restore
+          unless found do return false
+      let args ← xs.mapM instantiateMVars
+      if args.any Expr.hasExprMVar then return false
+      goal.assign (mkAppN decl.toExpr args)
+      return true
+    if ok then return true
+    saved.restore
+  return false
+
 open Lean Meta Elab Tactic in
 /-- Try `attempt` on the main goal (leaving sibling goals untouched) before booting `aesop`.
 `attempt` sets `ranRootFunProp` to `true` only when it invokes `funPropWithPlainBoundary` directly
@@ -857,7 +901,11 @@ meta def Internal.withFunPropFastPath (eligible : MVarId → MetaM Bool)
   let ok ←
     try
       withEnv (failureHint.setState env (some fastHint)) <|
-        Term.withoutErrToSorry <| withoutRecover <| focus (attempt ranRootFunProp)
+        Term.withoutErrToSorry <| withoutRecover <| focus do
+          if ← tryLocalCertificate (← getMainGoal) then
+            replaceMainGoal []
+          else
+            attempt ranRootFunProp
       pure true
     catch _ =>
       saved.restore

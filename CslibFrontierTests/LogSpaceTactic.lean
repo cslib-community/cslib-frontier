@@ -207,7 +207,7 @@ example {f : List Bool → List Bool} (_hf : ComputableInLogSpace f encBits encB
 
 set_option maxHeartbeats 20000 in
 -- Tight heartbeat bound: mismatched primitive encodings (`encProd` vs `encFinEnum`) and
--- uncertified `decide` conditions fail quickly without unfolding `encFinEnum`/`Decidable.decide`.
+-- uncertified `decide` conditions fail quickly without unfolding `encFinEnum`.
 example (f : ℕ → Fin 16 × Fin 16)
     (_hf : ComputableInLogSpace f encUnary (encProd (encFinEnum (Fin 16)) (encFinEnum (Fin 16))))
     (p : ℕ → Prop) [DecidablePred p] : True := by

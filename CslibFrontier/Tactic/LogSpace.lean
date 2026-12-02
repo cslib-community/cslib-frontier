@@ -31,7 +31,7 @@ local facts.
 
 Named `program_certificate` proofs are tried before their implementations unfold. Local routine
 certificates use recomputing logspace composition, including calls
-on prepared tuple arguments. During search, `Decidable.decide` and primitive encodings stay
+on prepared tuple arguments. During search, primitive encodings stay
 irreducible in the local environment copy, and `logspace` tries bounded `fun_prop` directly before
 booting Aesop without duplicating an unchanged root search on fallback. Search stays in
 `ComputableInLogSpace`: it never converts a goal to polynomial time or to a tidy predicate.
@@ -139,10 +139,10 @@ private meta partial def returnsEncoding (type : Expr) : Bool :=
   | e => e.isAppOfArity ``Function.Embedding 2 &&
       (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
 
-/-- Core constants kept folded during logspace certificate search (`Decidable.decide` plus standard
-primitive encodings). -/
+/-- Core primitive encodings kept folded during logspace certificate search.
+`Decidable.decide` is intentionally not folded so compound `BEq` instances (such as `instBEqProd`)
+continue to unify with `instBEqOfDecidableEq`. -/
 private meta def coreFoldedEncodings : Array Name := #[
-  ``Decidable.decide,
   `Cslib.Encoding.encDelimited, `Cslib.Encoding.encBool, `Cslib.Encoding.encBits,
   `Cslib.Encoding.encNat, `Cslib.Encoding.encFin, `Cslib.Encoding.encFintype,
   `Cslib.Encoding.encSubsingleton, `Cslib.Encoding.encProd, `Cslib.Encoding.encSigma,
@@ -182,7 +182,7 @@ private meta def collectGoalPrimitiveEncodings (env : Environment) (target : Exp
 private meta initialize encodingGuardActive : EnvExtension Bool ←
   registerEnvExtension (pure false) (asyncMode := .local)
 
-/-- Mark `Decidable.decide` and primitive encodings irreducible in the local search environment. -/
+/-- Mark primitive encodings irreducible in the local search environment. -/
 private meta def foldedEncodingEnvironment (env : Environment) (target : Expr)
     (lctx : LocalContext) : Environment :=
   let extra := collectGoalPrimitiveEncodings env target lctx
@@ -197,8 +197,7 @@ private meta def foldedEncodingEnvironment (env : Environment) (target : Expr)
       | [] => s
   encodingGuardActive.setState env true
 
-/-- Run `action` without unfolding `Decidable.decide` or primitive encodings. Idempotent when
-already active. -/
+/-- Run `action` without unfolding primitive encodings. Idempotent when already active. -/
 private meta def withEncodingGuard {α : Type} (action : TacticM α) : TacticM α := do
   let env ← getEnv
   if encodingGuardActive.getState env then
