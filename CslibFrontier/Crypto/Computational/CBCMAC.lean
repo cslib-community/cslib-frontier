@@ -1325,39 +1325,15 @@ private theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
       exact List.length_take_le n raw)
     (fun _ _ => rfl) hadversary
 
-private theorem mem_wordQueryRunDist_restrictLengthQuery {α : Type} {inLen : ℕ → ℕ} {n : ℕ}
-    (oracle : List Bool → List Bool) :
-    ∀ (program : WordOracleComp Unit α) {res : α × List (List Bool)},
-      res ∈ (wordQueryRunDist oracle
-        (ProbOracleComp.simulate (restrictLengthQuery inLen n) program)).support →
-      ∀ w ∈ res.2, w.length = inLen n
-  | .pure a, _, hmem, w, hw => by
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem
-    cases hw
-  | .liftBind (.inl k) cont, _, hmem, w, hw => by
-    obtain ⟨c, _, hcont⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-    exact mem_wordQueryRunDist_restrictLengthQuery oracle (cont c) hcont w hw
-  | .liftBind (.inr ((), u)) cont, _, hmem, w, hw => by
-    change _ ∈ (wordQueryRunDist oracle
-      (ProbOracleComp.simulate (restrictLengthQuery inLen n)
-        (ProbOracleComp.query ((), u) >>= cont))).support at hmem
-    rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, restrictLengthQuery] at hmem
-    by_cases hu : (u.length == inLen n) = true
-    · simp only [hu, ↓reduceIte] at hmem
-      have hqStep : (List.take n <$> ProbOracleComp.query ((), u) >>= fun y =>
-            ProbOracleComp.simulate (restrictLengthQuery inLen n) (cont y)) =
-          .liftBind (.inr ((), u)) (fun raw =>
-            ProbOracleComp.simulate (restrictLengthQuery inLen n) (cont (raw.take n))) := by
-        simp only [ProbOracleComp.query, OracleComp.query, map_eq_bind_pure_comp,
-          Function.comp_def, bind_assoc, pure_bind]
-        rfl
-      rw [hqStep] at hmem
-      obtain ⟨⟨a, log⟩, hcont, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-      rcases List.mem_cons.mp hw with rfl | hw
-      · exact beq_iff_eq.mp hu
-      · exact mem_wordQueryRunDist_restrictLengthQuery oracle (cont ((oracle u).take n)) hcont w hw
-    · simp only [Bool.eq_false_iff.mpr hu, Bool.false_eq_true, ↓reduceIte, pure_bind] at hmem
-      exact mem_wordQueryRunDist_restrictLengthQuery oracle (cont []) hmem w hw
+private theorem queriesSatisfy_restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ)
+    (request : Unit × List Bool) :
+    (restrictLengthQuery inLen n request).QueriesSatisfy (fun q => q.2.length = inLen n) := by
+  unfold restrictLengthQuery
+  split
+  next hlen =>
+    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query (beq_iff_eq.mp hlen))
+  next => exact OracleComp.QueriesSatisfy.pure []
 
 private theorem restrictLengthDistinguisher_eq_simulate (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
@@ -1371,9 +1347,11 @@ private theorem isPrefixFreeOn_restrictLengthDistinguisher {valid : List Bool �
     IsPrefixFreeOn valid outLen (restrictLengthDistinguisher inLen adversary n []) := by
   rw [restrictLengthDistinguisher_eq_simulate]
   intro oracle _ _ res hres x hx _ y hy _ hxy hpre
+  have hQueries := ProbOracleComp.queriesSatisfy_simulate
+    (queriesSatisfy_restrictLengthQuery inLen n) (adversary n [])
   exact hxy (hpre.eq_of_length
-    ((mem_wordQueryRunDist_restrictLengthQuery oracle _ hres x hx).trans
-      (mem_wordQueryRunDist_restrictLengthQuery oracle _ hres y hy).symm))
+    ((mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hx).trans
+      (mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hy).symm))
 
 private theorem eval_prfRealGameOn_restrictLengthDistinguisher
     {valid : ℕ → List Bool → Bool} (inLen : ℕ → ℕ)

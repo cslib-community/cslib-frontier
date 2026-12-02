@@ -46,7 +46,7 @@ once and uses no work tape:
 namespace Turing.MultiTapeTM
 
 /-- The framed binary encoding of triples of natural numbers. -/
-public abbrev encNat3 : ℕ × ℕ × ℕ ↪ List Bool := encPair encNat (encPair encNat encNat)
+public abbrev encNat3 : ℕ × ℕ × ℕ ↪ List Bool := encProd encNat (encProd encNat encNat)
 
 namespace NatSucc
 

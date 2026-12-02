@@ -62,9 +62,6 @@ end Reg
 
 open Reg
 
-local macro "mem_upd" : tactic =>
-  `(tactic| simp only [Data.set_mem, Data.set_mem_apply, Data.write_mem])
-
 /-! ### Forward DFS, transpose and Kosaraju peeling as one pass (`O(N + M)`) -/
 
 /-- Kosaraju's strongly connected components on the CSR graph at `kOffAddr wb`: forward DFS

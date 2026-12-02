@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagAssignment
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -55,13 +56,10 @@ private structure LookupRadixArgs where
   m : ℕ
   target : ℕ
 
-private def LookupRadixArgs.equiv : LookupRadixArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.q, a.bagPtr), a.bagLen), a.m), a.target)
-  invFun := fun ((((q, bp), bl), m), t) => ⟨q, bp, bl, m, t⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encLookupRadixArgs : LookupRadixArgs where
+  q : wordWords, bagPtr : wordWords, bagLen : wordWords, m : wordWords, target : wordWords
 
-private instance : WordEncoding LookupRadixArgs := .ofEquiv LookupRadixArgs.equiv
+private instance : WordEncoding LookupRadixArgs := ⟨5, encLookupRadixArgs⟩
 
 private structure LookupRadixState where
   curPtr : ℕ
@@ -69,13 +67,10 @@ private structure LookupRadixState where
   found : ℕ
   ans : ℕ
 
-private def LookupRadixState.equiv : LookupRadixState ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.curPtr, s.curM), s.found), s.ans)
-  invFun := fun (((cp, cm), f), a) => ⟨cp, cm, f, a⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encLookupRadixState : LookupRadixState where
+  curPtr : wordWords, curM : wordWords, found : wordWords, ans : wordWords
 
-private instance : WordEncoding LookupRadixState := .ofEquiv LookupRadixState.equiv
+private instance : WordEncoding LookupRadixState := ⟨4, encLookupRadixState⟩
 
 private def lookupRadixStep (env : (ℕ × ℕ) × LookupRadixState) :
     Memory.Prog LookupRadixState := do
@@ -190,30 +185,21 @@ structure RadixProjArgs where
   /-- Length of the destination variable list. -/
   dstLen : ℕ
 
-/-- Tuple equivalence encoding `RadixProjArgs` into Word-RAM registers. -/
-@[expose] def RadixProjArgs.equiv :
-    RadixProjArgs ≃ (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((((a.q, a.srcPtr), a.srcLen), a.srcM), a.updVar), a.updVal), a.hasUpd), a.dstPtr),
-      a.dstLen)
-  invFun := fun ((((((((q, sp), sl), sm), uv), uval), hu), dp), dl) =>
-    ⟨q, sp, sl, sm, uv, uval, hu, dp, dl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful nine-word encoding of `RadixProjArgs`. -/
+word_enc_structure encRadixProjArgs : RadixProjArgs where
+  q : wordWords, srcPtr : wordWords, srcLen : wordWords, srcM : wordWords, updVar : wordWords,
+  updVal : wordWords, hasUpd : wordWords, dstPtr : wordWords, dstLen : wordWords
 
-instance : WordEncoding RadixProjArgs := .ofEquiv RadixProjArgs.equiv
+instance : WordEncoding RadixProjArgs := ⟨9, encRadixProjArgs⟩
 
 private structure RadixProjState where
   remIdx : ℕ
   acc : ℕ
 
-private def RadixProjState.equiv : RadixProjState ≃ ℕ × ℕ where
-  toFun s := (s.remIdx, s.acc)
-  invFun := fun (r, a) => ⟨r, a⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encRadixProjState : RadixProjState where
+  remIdx : wordWords, acc : wordWords
 
-private instance : WordEncoding RadixProjState := .ofEquiv RadixProjState.equiv
+private instance : WordEncoding RadixProjState := ⟨2, encRadixProjState⟩
 
 /-- Functional assignment looked up by `radixProjProg`. -/
 @[expose] def radixProjAssign (args : RadixProjArgs) (srcL : List ℕ) : ℕ → ℕ :=

@@ -109,7 +109,7 @@ theorem option_computableInDegree (D : Decoder enc) {d e : ℕ}
 
 /-- Pairs are decoded from the framed first component and what follows it. -/
 def pair {β₁ β₂ : Type} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool} (D₁ : Decoder enc₁)
-    (D₂ : Decoder enc₂) : Decoder (encPair enc₁ enc₂) where
+    (D₂ : Decoder enc₂) : Decoder (encProd enc₁ enc₂) where
   decode w := (D₁.decode (undelimit w), D₂.decode (dropDelimited w))
   decode_enc p := by
     simp [undelimit_delimit_append, dropDelimited_delimit_append, D₁.decode_enc, D₂.decode_enc]

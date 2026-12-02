@@ -11,12 +11,16 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerContraction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceRestriction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ParallelFace
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.ContractionGenus
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
+import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
+import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.NodupEquivFin
 
 /-!
@@ -51,6 +55,35 @@ structure ScopeFaceWalks (F : CSP Rel V) {G : Graph} (r : Graph.RotationSystem G
   vertex_eq_iff : ∀ o p, (darts o).vertex = (darts p).vertex ↔ o.var = p.var
   /-- Each constraint's designated boundary follows its cyclic scope. -/
   successor : ∀ o, r.faceNext (darts o) = darts (argumentPermutation F o)
+
+omit [DecidableEq V] in
+/-- The designated scope walks assign distinct faces to distinct positive-arity rows.
+The face is the orbit of the dart at the row's first argument. -/
+def ScopeFaceWalks.faceEmbedding {F : CSP Rel V} {G : Graph} {r : Graph.RotationSystem G}
+    (walks : ScopeFaceWalks F r) : PositiveConstraint F ↪ r.Face where
+  toFun i := Quotient.mk _ (walks.darts ⟨i.val, ⟨0, i.property⟩⟩)
+  inj' := by
+    intro i j h
+    let o : F.Occurrence := ⟨i.val, ⟨0, i.property⟩⟩
+    let p : F.Occurrence := ⟨j.val, ⟨0, j.property⟩⟩
+    have hface : r.faceNext.SameCycle (walks.darts o) (walks.darts p) := Quotient.exact h
+    obtain ⟨n, hn⟩ := hface.exists_nat_pow_eq
+    have hs : Function.Semiconj walks.darts (argumentPermutation F) r.faceNext :=
+      fun a => (walks.successor a).symm
+    have hp := (hs.iterate_right n) o
+    rw [Equiv.Perm.iterate_eq_pow, Equiv.Perm.iterate_eq_pow, hn] at hp
+    exact Subtype.ext ((sameCycle_argumentPermutation o p).mp
+      ⟨(n : ℤ), by rw [zpow_natCast]; exact walks.darts.injective hp⟩)
+
+omit [DecidableEq V] in
+/-- Every argument occurrence represents the face assigned to its own constraint row. -/
+theorem ScopeFaceWalks.faceEmbedding_eq_of_occurrence {F : CSP Rel V} {G : Graph}
+    {r : G.RotationSystem} (walks : ScopeFaceWalks F r) (o : F.Occurrence) :
+    walks.faceEmbedding ⟨o.1, Nat.zero_lt_of_lt o.2.isLt⟩ = Quotient.mk _ (walks.darts o) := by
+  let first : F.Occurrence := ⟨o.1, ⟨0, Nat.zero_lt_of_lt o.2.isLt⟩⟩
+  have same := (sameCycle_argumentPermutation first o).mpr rfl
+  change (Quotient.mk _ (walks.darts first) : r.Face) = Quotient.mk _ (walks.darts o)
+  exact Quotient.sound (same.map_of_semiconj fun a => (walks.successor a).symm)
 
 /-- A genus-zero facial representation induces an ordered genus-zero incidence rotation.
 This allows shared and auxiliary edges in the facial representation. -/
@@ -204,6 +237,110 @@ private theorem ScopeFaceWalks.exists_connected {F : CSP Rel V} (root n : ℕ) {
     ih _ hsmaller s next (hvertices.symm ▸ hroot) hK hgen hfree' rfl
   exact ⟨H, t, hverts.trans hvertices, hconn, hdecl, hz, hw⟩
 
+open Graph.RotationCertificate in
+omit [DecidableEq V] in
+private theorem ScopeFaceWalks.exists_with_extra_vertices {F : CSP Rel V} {G : Graph}
+    {r : Graph.RotationSystem G} (walks : ScopeFaceWalks F r)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (hr : r.NumericalGenusZero)
+    (hfree : ∀ v ∈ G.vertices, ∃ d : Graph.Dart G, d.vertex = v ∧ ∀ o, d ≠ walks.darts o)
+    (a : Graph.Dart G) (ha : ∀ o, a ≠ walks.darts o) (m : ℕ) (hm : 0 < m) :
+    ∃ (H : Graph) (s : Graph.RotationSystem H) (next : ScopeFaceWalks F s),
+      H.vertices.toFinset.card = G.vertices.toFinset.card + m ∧
+      s.NumericalGenusZero ∧ (∀ v ∈ H.incidenceVertices, v ∈ H.vertices) ∧
+      (∀ v ∈ H.vertices, ∃ d : Graph.Dart H, d.vertex = v ∧ ∀ o, d ≠ next.darts o) := by
+  classical
+  let S := starGraph m
+  let b := starDartEquiv m (⟨0, hm⟩, true)
+  let e := Graph.disjointDartEquiv G S
+  let h := e (.inl a)
+  let k := e (.inr b)
+  let u := r.disjointUnion (starRotation m)
+  have hk : k.vertex = 2 * m + 1 :=
+    (Graph.vertex_disjointDartEquiv_inr _ _ _).trans (by simp [b])
+  have hh : h.vertex = 2 * a.vertex := Graph.vertex_disjointDartEquiv_inl _ _ _
+  have hne : h.vertex ≠ k.vertex := by omega
+  have hS := starGraph_endpoints_declared m
+  have hUnion := Graph.endpoints_declared_disjointUnion G S hG hS
+  have hsep : ¬SameComponent (G.disjointUnion S) h.vertex k.vertex :=
+    (sameComponent_disjointUnion_iff hG hS (.inl a) (.inr b)).mp
+  let H := mergeGraph h k
+  let s := u.mergeVertices h k hne
+  let f := mergeDartEquiv h k
+  let left : Graph.Dart G ↪ Graph.Dart H := (Function.Embedding.inl.trans e.toEmbedding).trans
+    f.toEmbedding
+  have leftVertex (d : Graph.Dart G) : (left d).vertex = 2 * d.vertex := by
+    change (f (e (.inl d))).vertex = _
+    rw [vertex_mergeDartEquiv, hk, show (e (.inl d)).vertex = 2 * d.vertex from
+      Graph.vertex_disjointDartEquiv_inl _ _ _, Function.update_of_ne (by omega), id_eq]
+  have rightVertex (d : Graph.Dart S) :
+      (f (e (.inr d))).vertex = Function.update id (2 * m + 1) h.vertex (2 * d.vertex + 1) := by
+    rw [vertex_mergeDartEquiv, hk, Graph.vertex_disjointDartEquiv_inr]
+  let next : ScopeFaceWalks F s :=
+    { darts := walks.darts.trans left
+      vertex_eq_iff := fun o p => by
+        change (left (walks.darts o)).vertex = (left (walks.darts p)).vertex ↔ _
+        rw [leftVertex, leftVertex, ← walks.vertex_eq_iff]
+        omega
+      successor := fun o => by
+        change s.faceNext (f (e (.inl (walks.darts o)))) = _
+        rw [faceNext_mergeVertices, Equiv.Perm.mul_apply, faceNext_disjointUnion]
+        simp only [Sum.map_inl, walks.successor]
+        change f (Equiv.swap h k (e (.inl (walks.darts (argumentPermutation F o))))) = _
+        rw [Equiv.swap_apply_of_ne_of_ne
+          (fun he => ha _ (Sum.inl.inj (e.injective he)).symm)
+          (fun he => by cases e.injective he)]
+        rfl }
+  have hz : s.NumericalGenusZero := u.numericalGenusZero_mergeVertices_of_not_sameComponent
+    hUnion (r.numericalGenusZero_disjointUnion _ hG hS hr (numericalGenusZero_starRotation m))
+    h k hne hsep
+  let even : ℕ ↪ ℕ := ⟨fun v => 2 * v, mul_right_injective₀ (by decide : (2 : ℕ) ≠ 0)⟩
+  let odd : ℕ ↪ ℕ := ⟨fun v => 2 * v + 1, fun _ _ he => even.injective (Nat.add_right_cancel he)⟩
+  have memH (v : ℕ) : v ∈ H.vertices ↔
+      (∃ x ∈ G.vertices, 2 * x = v) ∨ ∃ i < m, 2 * i + 1 = v := by
+    change v ∈ (((G.vertices.map fun v => 2 * v) ++
+      (List.range (m + 1)).map fun v => 2 * v + 1).map
+        (Function.update id k.vertex h.vertex)) ↔ _
+    simp only [List.map_append, List.map_map, List.mem_append, List.mem_map,
+      Function.comp_apply, List.mem_range, hk]
+    have old (x : ℕ) : Function.update id (2 * m + 1) h.vertex (2 * x) = 2 * x :=
+      Function.update_of_ne (by omega) _ _
+    simp only [old]
+    constructor
+    · rintro (hv | ⟨i, hi, rfl⟩)
+      · exact .inl hv
+      · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hi) with rfl | hlt
+        · rw [Function.update_self, hh]
+          exact .inl ⟨a.vertex, vertex_mem hG a, rfl⟩
+        · rw [Function.update_of_ne (by omega), id_eq]
+          exact .inr ⟨i, hlt, rfl⟩
+    · rintro (hv | ⟨i, hi, rfl⟩)
+      · exact .inl hv
+      · exact .inr ⟨i, Nat.lt_succ_of_lt hi, Function.update_of_ne (by omega) _ _⟩
+  have hcard : H.vertices.toFinset.card = G.vertices.toFinset.card + m := by
+    have hset : H.vertices.toFinset =
+        G.vertices.toFinset.map even ∪ (Finset.range m).map odd := by
+      ext v
+      simp only [List.mem_toFinset, Finset.mem_union, Finset.mem_map, Finset.mem_range, memH]
+      rfl
+    rw [hset, Finset.card_union_of_disjoint, Finset.card_map, Finset.card_map, Finset.card_range]
+    rw [Finset.disjoint_left]
+    simp only [Finset.mem_map]
+    rintro v ⟨x, _, rfl⟩ ⟨i, _, hi⟩
+    change 2 * i + 1 = 2 * x at hi
+    omega
+  refine ⟨H, s, next, hcard, hz, mergeGraph_endpoints_declared h k hUnion, ?_⟩
+  intro v hv
+  rcases (memH v).mp hv with ⟨x, hx, rfl⟩ | ⟨i, hi, rfl⟩
+  · obtain ⟨d, hd, hn⟩ := hfree x hx
+    exact ⟨left d, (leftVertex d).trans (congrArg (2 * ·) hd),
+      fun o he => hn o (left.injective he)⟩
+  · let d := starDartEquiv m (⟨i, hi⟩, false)
+    refine ⟨f (e (.inr d)), ?_, fun o he => ?_⟩
+    · rw [rightVertex, show d.vertex = i by simp [d], Function.update_of_ne (by omega), id_eq]
+    · have he' : (Sum.inr d : Graph.Dart G ⊕ Graph.Dart S) = .inl (walks.darts o) :=
+        e.injective (f.injective he)
+      cases he'
+
 /-- A polygonal drawing of a listed graph realizes the nonempty scopes as designated face
 walks. The face permutation is read from the drawing itself. -/
 @[expose] def AdmitsScopeFaceDrawing (F : CSP Rel V) : Prop :=
@@ -224,14 +361,11 @@ theorem admitsScopeFaceDrawing_iff_ordered_incidence (F : CSP Rel V) :
     obtain ⟨D, hD, horder⟩ := (exists_polygonal_scope_faces_iff F).mpr hr
     exact ⟨polygonGraph F, D, hD, polygon_endpoints_declared, ⟨ScopeFaceWalks.ofPolygon horder⟩⟩
 
-/-- With at least one occurring variable, a scope-face drawing has a connected witness
-whose vertices are exactly the dense occurring variables. The designated walks retain
-each indexed constraint's scope, including repeated variables. -/
-private theorem AdmitsScopeFaceDrawing.exists_connected_on_distinctVars {F : CSP Rel V}
-    (h : AdmitsScopeFaceDrawing F) (hvars : 0 < F.numVars) :
-    ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
-      G.vertices = List.range F.numVars ∧ G.induced.Connected ∧
-      (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ Nonempty (ScopeFaceWalks F hD.rotation) := by
+private theorem AdmitsScopeFaceDrawing.exists_polygon_with_free_corners {F : CSP Rel V}
+    (h : AdmitsScopeFaceDrawing F) :
+    ∃ (r : Graph.RotationSystem (polygonGraph F)) (walks : ScopeFaceWalks F r),
+      r.NumericalGenusZero ∧ ∀ v ∈ (polygonGraph F).vertices,
+        ∃ d : Graph.Dart (polygonGraph F), d.vertex = v ∧ ∀ o, d ≠ walks.darts o := by
   obtain ⟨D, hD, horder⟩ := (exists_polygonal_scope_faces_iff F).mpr
     ((admitsScopeFaceDrawing_iff_ordered_incidence F).mp h)
   have hz := hD.numericalGenusZero polygon_endpoints_declared hD.realizes_rotation
@@ -245,26 +379,138 @@ private theorem AdmitsScopeFaceDrawing.exists_connected_on_distinctVars {F : CSP
       simpa only [Equiv.apply_symm_apply] using ho
     · intro p he
       exact Bool.noConfusion (congrArg Prod.snd he : true = false)
-  obtain ⟨G, s, hverts, hconn, hG, hs, ⟨hw⟩⟩ :=
-    walks.exists_connected 0 _ _ (List.mem_range.mpr hvars) polygon_endpoints_declared hz hfree rfl
-  obtain ⟨E, hE, hR⟩ := s.exists_polygonalDrawing hG hs
+  exact ⟨_, walks, hz, hfree⟩
+
+open Graph.RotationCertificate in
+omit [DecidableEq V] in
+private theorem ScopeFaceWalks.exists_connected_drawing {F : CSP Rel V} {G : Graph}
+    {r : Graph.RotationSystem G} (walks : ScopeFaceWalks F r) {root : ℕ}
+    (hroot : root ∈ G.vertices) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (hr : r.NumericalGenusZero)
+    (hfree : ∀ v ∈ G.vertices, ∃ d : Graph.Dart G, d.vertex = v ∧ ∀ o, d ≠ walks.darts o) :
+    ∃ (H : Graph) (D : Graph.PolygonalDrawing H) (hD : D.IsEmbedding),
+      H.vertices = G.vertices ∧ H.induced.Connected ∧
+      (∀ v ∈ H.incidenceVertices, v ∈ H.vertices) ∧ Nonempty (ScopeFaceWalks F hD.rotation) := by
+  obtain ⟨H, s, hverts, hconn, hH, hs, ⟨hw⟩⟩ :=
+    walks.exists_connected root _ r hroot hG hr hfree rfl
+  obtain ⟨E, hE, hR⟩ := s.exists_polygonalDrawing hH hs
   have he : s = hE.rotation :=
     ext_rotate (Equiv.ext (hR.rotate_eq hE.realizes_rotation))
-  exact ⟨G, E, hE, hverts, hconn, hG, ⟨he ▸ hw⟩⟩
+  exact ⟨H, E, hE, hverts, hconn, hH, ⟨he ▸ hw⟩⟩
+
+/-- With at least one occurring variable, a scope-face drawing has a connected witness
+whose vertices are exactly the dense occurring variables. The designated walks retain
+each indexed constraint's scope, including repeated variables. -/
+private theorem AdmitsScopeFaceDrawing.exists_connected_on_distinctVars {F : CSP Rel V}
+    (h : AdmitsScopeFaceDrawing F) (hvars : 0 < F.numVars) :
+    ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
+      G.vertices = List.range F.numVars ∧ G.induced.Connected ∧
+      (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ Nonempty (ScopeFaceWalks F hD.rotation) := by
+  obtain ⟨_, walks, hz, hfree⟩ := h.exists_polygon_with_free_corners
+  exact walks.exists_connected_drawing (List.mem_range.mpr hvars) polygon_endpoints_declared
+    hz hfree
+
+private theorem noOccurrence_of_numVars_eq_zero {F : CSP Rel V} (h : F.numVars = 0)
+    (o : F.Occurrence) : False := by
+  have hpos : 0 < F.numVars :=
+    Finset.card_pos.mpr ⟨o.var, List.mem_toFinset.mpr o.var_mem⟩
+  omega
+
+private def ScopeFaceWalks.of_no_occurrences {F : CSP Rel V} {G : Graph}
+    (r : Graph.RotationSystem G) (he : ∀ _ : F.Occurrence, False) : ScopeFaceWalks F r :=
+  ⟨⟨fun o => (he o).elim, fun o => (he o).elim⟩, fun o => (he o).elim, fun o => (he o).elim⟩
 
 /-- With no occurring variables, every scope is nullary and the empty drawing suffices.
 This is a statement about the drawing alone. Satisfiability still checks every row. -/
 private theorem admitsScopeFaceDrawing_of_numVars_eq_zero {F : CSP Rel V} (h : F.numVars = 0) :
     AdmitsScopeFaceDrawing F := by
-  have noOccurrence (o : F.Occurrence) : False := by
-    have hpos : 0 < F.numVars :=
-      Finset.card_pos.mpr ⟨o.var, List.mem_toFinset.mpr o.var_mem⟩
-    omega
   refine ⟨⟨[], []⟩, Graph.PolygonalDrawing.points [],
-    Graph.PolygonalDrawing.points_isEmbedding [], ?_, ⟨?_⟩⟩
-  · simp [Graph.incidenceVertices]
-  · exact ⟨⟨fun o => (noOccurrence o).elim, fun o => (noOccurrence o).elim⟩,
-      fun o => (noOccurrence o).elim, fun o => (noOccurrence o).elim⟩
+    Graph.PolygonalDrawing.points_isEmbedding [], ?_, ⟨ScopeFaceWalks.of_no_occurrences _
+      (noOccurrence_of_numVars_eq_zero h)⟩⟩
+  simp [Graph.incidenceVertices]
+
+/-- A nonempty declared variable set can be larger than the set of occurring variables.
+A connected scope-face drawing exists with precisely the declared number of vertices,
+including when all declared variables are unused. The scope walks identify occurring
+variables up to injective relabeling. -/
+private theorem AdmitsScopeFaceDrawing.exists_connected_with_vertexCount {F : CSP Rel V}
+    (h : AdmitsScopeFaceDrawing F) {n : ℕ} (hn : 0 < n) (hcount : F.numVars ≤ n) :
+    ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
+      G.vertices.toFinset.card = n ∧ G.induced.Connected ∧
+      (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ Nonempty (ScopeFaceWalks F hD.rotation) := by
+  obtain hzero | hpos := Nat.eq_zero_or_pos F.numVars
+  · let m := n - 1
+    have hG := starGraph_endpoints_declared m
+    obtain ⟨D, hD, _⟩ := (starRotation m).exists_polygonalDrawing hG
+      (numericalGenusZero_starRotation m)
+    have hc : (starGraph m).induced.Connected :=
+      { preconnected := fun a b => (starGraph_connected m a.val a.property b.val b.property).2.2
+        nonempty := ⟨⟨0, List.mem_range.mpr (Nat.zero_lt_succ m)⟩⟩ }
+    refine ⟨_, D, hD, ?_, hc, hG, ⟨ScopeFaceWalks.of_no_occurrences _
+      (noOccurrence_of_numVars_eq_zero hzero)⟩⟩
+    simp only [starGraph, List.toFinset_range, Finset.card_range, m]
+    omega
+  · by_cases he : F.numVars = n
+    · obtain ⟨G, D, hD, hv, hc, hG, hw⟩ := h.exists_connected_on_distinctVars hpos
+      exact ⟨G, D, hD, by rw [hv, List.toFinset_range, Finset.card_range, he], hc, hG, hw⟩
+    · obtain ⟨_, walks, hz, hfree⟩ := h.exists_polygon_with_free_corners
+      obtain ⟨a, _, ha⟩ := hfree 0 (List.mem_range.mpr hpos)
+      obtain ⟨H, _, next, hcard, hz', hH, hfree'⟩ := walks.exists_with_extra_vertices
+        polygon_endpoints_declared hz hfree a ha (n - F.numVars) (by omega)
+      change H.vertices.toFinset.card = (List.range F.numVars).toFinset.card + _ at hcard
+      rw [List.toFinset_range, Finset.card_range, Nat.add_sub_of_le hcount] at hcard
+      obtain ⟨root, hroot⟩ := Finset.card_pos.mp (hcard.symm ▸ hn)
+      obtain ⟨G, D, hD, hv, hc, hG, hw⟩ := next.exists_connected_drawing
+        (List.mem_toFinset.mp hroot) hH hz' hfree'
+      exact ⟨G, D, hD, by rw [hv, hcard], hc, hG, hw⟩
+
+open Graph.RotationCertificate in
+omit [DecidableEq V] in
+/-- A polygonal scope-face drawing can use exactly any finite declaration containing
+the occurring variables. Its graph is preconnected, and an empty declaration uses the
+empty graph. The naming bijection agrees with every argument's boundary vertex. -/
+theorem AdmitsScopeFaceDrawing.exists_on_declaredVars {F : CSP Rel V}
+    (h : AdmitsScopeFaceDrawing F) {declared : Finset V}
+    (cover : ∀ v ∈ F.vars, v ∈ declared) :
+    ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
+      G.induced.Preconnected ∧ (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧
+      ∃ (names : declared ≃ G.vertices.toFinset) (walks : ScopeFaceWalks F hD.rotation),
+        ∀ o, (names ⟨o.var, cover _ o.var_mem⟩).val = (walks.darts o).vertex := by
+  classical
+  by_cases hne : declared.Nonempty
+  · have hcount : F.numVars ≤ declared.card :=
+      Finset.card_le_card fun _ hv => cover _ (List.mem_toFinset.mp hv)
+    obtain ⟨G, D, hD, hcard, hc, hG, ⟨walks⟩⟩ :=
+      h.exists_connected_with_vertexCount (Finset.card_pos.mpr hne) hcount
+    let vertices (o : F.Occurrence) := (walks.darts o).vertex
+    have he (o : F.Occurrence) : CSP.reconstruct vertices 0 o.var = vertices o :=
+      CSP.reconstruct_variable (fun p q hp => (walks.vertex_eq_iff p q).mpr hp) 0 o
+    let occurs : Set declared := {v | v.val ∈ F.vars}
+    let f (v : declared) := CSP.reconstruct vertices 0 v.val
+    have hmap : occurs.MapsTo f G.vertices.toFinset := by
+      intro v hv
+      obtain ⟨o, ho⟩ := (CSP.exists_occurrence_iff v.val).mpr hv
+      exact List.mem_toFinset.mpr (by simpa only [f, ← ho, he] using vertex_mem hG (walks.darts o))
+    have hinj : occurs.InjOn f := by
+      intro v hv w hw heq
+      obtain ⟨o, ho⟩ := (CSP.exists_occurrence_iff v.val).mpr hv
+      obtain ⟨p, hp⟩ := (CSP.exists_occurrence_iff w.val).mpr hw
+      have hab : vertices o = vertices p := by simpa only [f, ← ho, ← hp, he] using heq
+      exact Subtype.ext (ho.symm.trans (((walks.vertex_eq_iff _ _).mp hab).trans hp))
+    have hcard' : Fintype.card declared = G.vertices.toFinset.card := by
+      rw [Fintype.card_coe, hcard]
+    obtain ⟨names, hn⟩ := hmap.exists_equiv_extend_of_card_eq hcard' hinj
+    exact ⟨G, D, hD, hc.preconnected, hG, names, walks, fun o => (hn _ o.var_mem).trans (he o)⟩
+  · let G : Graph := ⟨[], []⟩
+    have hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by simp [G, Graph.incidenceVertices]
+    have noVertex (v : ℕ) (hv : v ∈ G.vertices) : False := by simp [G] at hv
+    have noOccurrence (o : F.Occurrence) : False := hne ⟨o.var, cover _ o.var_mem⟩
+    let _ : IsEmpty (↑declared) := ⟨fun v => hne ⟨v.val, v.property⟩⟩
+    let _ : IsEmpty (↑G.vertices.toFinset) :=
+      ⟨fun v => noVertex v.val (List.mem_toFinset.mp v.property)⟩
+    exact ⟨G, Graph.PolygonalDrawing.points [], Graph.PolygonalDrawing.points_isEmbedding [],
+      fun v _ => (noVertex _ v.property).elim, hG, Equiv.equivOfIsEmpty _ _,
+      ScopeFaceWalks.of_no_occurrences _ noOccurrence, fun o => (noOccurrence o).elim⟩
 
 /-- Scope-face planarity can use a connected drawing on exactly the occurring variables.
 If every scope is nullary, the empty drawing suffices under the convention that nullary

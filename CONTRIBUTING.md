@@ -238,7 +238,7 @@ experiments, advantages, ideal laws, encodings and the theorem's own variables n
 The scan is advisory. It points a reviewer at premises about a constructed object, and a hit is a
 prompt to open the statement, not a debt. On a pull request CI prints, without failing, the hits
 in the changed modules that `scripts/security_premises_baseline.json` does not record and the
-entries there that no longer match; pushes to `main` print every difference. A baseline
+entries there that no longer match; `Daily lint` prints every difference on `main`. A baseline
 entry is a note that a hit is known (an algebraic helper whose name and docstring say so, a
 premise that the rule allows but the scan cannot tell apart, or a misformalization tracked under
 #5293). It is not a clearance, and the number of entries does not measure progress.
@@ -267,7 +267,7 @@ theorem concludes an efficiency certificate that mentions it (`IsPPT…`, `IsOra
 reductions, or when a certified definition such as its word-level program applies it.
 
 Pull requests enforce `scripts/reduction_witnesses_baseline.json` in the changed modules (`--base
-REF`), while merge groups do not enforce the step and pushes to `main` print a full `--report`
+REF`), while merge groups do not enforce the step and `Daily lint` prints a full `--report`
 without failing (`--advisory` prints differences without failing locally). When a reduction gains an
 efficiency witness, drop its stale baseline entry in the same PR with `--update-baseline` so the
 witness cannot silently regress; when a PR introduces an uncertified reduction, prove `isPPT_…` or
@@ -307,7 +307,7 @@ gaps of these kinds are recorded, each with a justification, in
 `scripts/hardness_assumptions_baseline.json`, which only shrinks: an entry that no longer matches
 fails as well. The check covers the whole library, so pull requests and merge groups both enforce
 it, and a merge group in which two pull requests conflict only in meaning (say, both register the
-same assumption) ejects the later one instead of landing it; pushes to `main` only report. To
+same assumption) ejects the later one instead of landing it; `Daily lint` only reports. To
 register a new assumption, add its row, cite its source in its docstring, and link a nonvacuity test
 where one is easy; `--list` prints the theorems that rest on each assumption, and `--json FILE` /
 `--summary-json` export the full assumption-to-theorem graph and baseline metrics. A row drops "locator

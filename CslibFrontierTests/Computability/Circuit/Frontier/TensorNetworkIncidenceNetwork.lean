@@ -8,6 +8,8 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceBlockIndex
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkCorrect
 
 /-!
 # Tests for the incidence network of Lemma D.2
@@ -70,6 +72,10 @@ example : (network 4 4 2 2 6 3 sys [1, 1, 0, 1]).2.vertices.length = 13 := by
   rw [length_vertices_network]
   decide
 
+-- A zero-width middle block leaves the following two-bit rank at its little-endian value.
+example : [0, 1, 2].map (wireIndex (fun b => [1, 0, 2].getD b 0) [true, false, true]) =
+    [1, 0, 2] := by decide
+
 /-! ### The bounds are not vacuous -/
 
 -- Every scope has at most three variables, and every variable lies in at most three scopes.
@@ -98,5 +104,18 @@ example : Nat.ceilQuarter 16 = 2 :=
 -- `16 ≤ J ^ 4` and `J ² ≤ 4 · 16` at `J = ⌈16 ^ (1/4)⌉`.
 example : 16 ≤ Nat.ceilQuarter 16 ^ 4 ∧ Nat.ceilQuarter 16 * Nat.ceilQuarter 16 ≤ 4 * 16 :=
   ⟨Nat.le_ceilQuarter_pow 16, Nat.ceilQuarter_mul_self_le (by norm_num)⟩
+
+/-! ### Recovering the number of assignments -/
+
+-- The absent variable is still free. A constant-one test leaves no assignments.
+example : incidenceCount (5, 2, [[[0]]]) = 2 := by
+  rw [incidenceCount_eq_rootCount 1 5 2 (by decide) [[[0]]]
+    (by simp [IsCanonicalEquation, IsCanonicalMonomial]) (by simp) (by simp) (by decide)]
+  decide
+
+example : incidenceCount (0, 1, [[[]]]) = 0 := by
+  rw [incidenceCount_eq_rootCount 0 0 1 (by decide) [[[]]]
+    (by simp [IsCanonicalEquation, IsCanonicalMonomial]) (by simp) (by simp) (by decide)]
+  decide
 
 end CslibFrontierTests.TensorNetworkIncidenceNetwork

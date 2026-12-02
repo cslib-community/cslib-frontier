@@ -17,11 +17,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Subexponential `#Circuit-SAT` and circuit satisfiability over bounded-arity Boolean signatures
@@ -130,31 +128,17 @@ private abbrev encRaw (encOp : σ.Op ↪ List Bool) : RawCode σ ↪ List Bool :
 private theorem computableInPolyTime_fanInCheck (encOp : σ.Op ↪ List Bool) (m k : ℕ) :
     ComputableInPolyTime (fanInCheck (σ := σ) (m := m) k)
       (Circuit.encCircuit encOp m) encBool := by
-  have hgates : ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.2.code.1)
-      (Circuit.encCircuit encOp m) (encList (Circuit.encGate encOp)) :=
-    (fst (encList (Circuit.encGate encOp)) (encList encNat)).comp
-      ((snd encUnary (Circuit.encCode encOp)).comp
-        (Circuit.computableInPolyTime_arity_code encOp m))
-  have htest : ComputableInPolyTime
-      (fun p : (Σ n, Circuit σ n m) × (σ.Op × List ℕ) => decide (p.2.2.length ≤ k))
-      (encProd (Circuit.encCircuit encOp m) (Circuit.encGate encOp)) encBool := by fun_prop
-  exact allWithInput hgates htest
+  have := (Circuit.computableInPolyTime_arity_code encOp m).snd'.fst'
+  polytime [fanInCheck]
 
 private theorem computableInPolyTime_linearSizeCheck (encOp : σ.Op ↪ List Bool) (m C : ℕ) :
     ComputableInPolyTime (linearSizeCheck (σ := σ) (m := m) C)
       (Circuit.encCircuit encOp m) encBool := by
   have hraw := Circuit.computableInPolyTime_arity_code encOp m
-  have hn : ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.1)
-      (Circuit.encCircuit encOp m) encUnary :=
-    (fst encUnary (Circuit.encCode encOp)).comp hraw
-  have hsize : ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.2.code.1.length)
-      (Circuit.encCircuit encOp m) encUnary :=
-    (length_list (Circuit.encGate encOp)).comp
-      ((fst (encList (Circuit.encGate encOp)) (encList encNat)).comp
-        ((snd encUnary (Circuit.encCode encOp)).comp hraw))
-  have hrhs : ComputableInPolyTime (fun c : Σ n, Circuit σ n m => C * c.1 + C)
-      (Circuit.encCircuit encOp m) encUnary := by fun_prop
-  exact unary_le' hsize hrhs
+  have := hraw.fst'
+  have := hraw.snd'.fst'
+  unfold linearSizeCheck
+  fun_prop
 
 private theorem computableInPolyTime_reachStep (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime
@@ -162,25 +146,15 @@ private theorem computableInPolyTime_reachStep (encOp : σ.Op ↪ List Bool) :
         Compiler.reachStep p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary (encList encNat)) (encProd (Circuit.encGate encOp) encUnary))
       (encList encNat) := by
-  let encS :=
-    encProd (encProd encUnary (encList encNat)) (encProd (Circuit.encGate encOp) encUnary)
-  have hseen : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × ((σ.Op × List ℕ) × ℕ) => p.1.2) encS (encList encNat) := by fun_prop
-  have htarget : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × ((σ.Op × List ℕ) × ℕ) => p.1.1 + p.2.2) encS encNat := by fun_prop
-  have hany : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × ((σ.Op × List ℕ) × ℕ) => p.1.2.any (· == p.1.1 + p.2.2))
-      encS encBool := by fun_prop
-  have hargs : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × ((σ.Op × List ℕ) × ℕ) => p.2.1.2) encS (encList encNat) := by fun_prop
-  exact hany.ite (listAppend' hargs hseen) hseen
+  polytime [Compiler.reachStep]
 
+@[local fun_prop]
 private theorem computableInPolyTime_reachWiresRaw (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime (fun r : RawCode σ => Compiler.reachWiresCode r.1 r.2)
       (encRaw encOp) (encList encNat) := by
   have hgates : ComputableInPolyTime (fun r : RawCode σ => r.2.1)
-      (encRaw encOp) (encList (Circuit.encGate encOp)) := by fun_prop
-  refine foldlWith_of_bounded_growth (by fun_prop) (by fun_prop) (by fun_prop)
+      (encRaw encOp) (encList (Circuit.encGate encOp)) := by polytime
+  refine foldlWith_of_bounded_growth (by polytime) (by polytime) (by polytime)
     (computableInPolyTime_reachStep encOp)
     (growth := fun r => (encList (Circuit.encGate encOp) r.2.1).length)
     hgates.polyBounded_length fun r seen gj hmem => ?_
@@ -199,49 +173,23 @@ private theorem computableInPolyTime_reachWiresRaw (encOp : σ.Op ↪ List Bool)
 /-- Testing whether the indexed gate `gj` of a raw circuit `r` drives a reachable wire takes
 polynomial time. This is the gate predicate shared by `Compiler.toCSPCode` and
 `Compiler.reachGateCountCode`. -/
+@[local fun_prop]
 private theorem computableInPolyTime_reachGateTest (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime
       (fun p : RawCode σ × ((σ.Op × List ℕ) × ℕ) =>
         (Compiler.reachWiresCode p.1.1 p.1.2).any (· == p.1.1 + p.2.2))
       (encProd (encRaw encOp) (encProd (Circuit.encGate encOp) encUnary)) encBool := by
-  have hreach := computableInPolyTime_reachWiresRaw encOp
-  let encRG := encProd (encRaw encOp) (encProd (Circuit.encGate encOp) encUnary)
-  have hwireNat : ComputableInPolyTime
-      (fun p : RawCode σ × ((σ.Op × List ℕ) × ℕ) => p.1.1 + p.2.2) encRG encNat := by fun_prop
-  have hreachP : ComputableInPolyTime
-      (fun p : RawCode σ × ((σ.Op × List ℕ) × ℕ) => Compiler.reachWiresCode p.1.1 p.1.2)
-      encRG (encList encNat) := by fun_prop
-  fun_prop
+  polytime
 
 private theorem computableInPolyTime_toCSPRaw (encOp : σ.Op ↪ List Bool) (m : ℕ) :
     ComputableInPolyTime (fun r : RawCode σ => Compiler.toCSPCode m r.1 r.2)
       (encRaw encOp) (encCSP (encCircuitRel encOp m) encNat) := by
-  have hgates : ComputableInPolyTime (fun r : RawCode σ => r.2.1.zipIdx)
-      (encRaw encOp) (encList (encProd (Circuit.encGate encOp) encUnary)) := by fun_prop
-  have hpred := computableInPolyTime_reachGateTest encOp
-  have hfilt := filterWithInput
-    (test := fun (r : RawCode σ) gj => (Compiler.reachWiresCode r.1 r.2).any (· == r.1 + gj.2))
-    hgates hpred
-  have hgCons : ComputableInPolyTime
-      (fun r : RawCode σ =>
-        (r.2.1.zipIdx.filter fun gj =>
-          (Compiler.reachWiresCode r.1 r.2).any (· == r.1 + gj.2)).map
-          fun gj =>
-            (⟨Sum.inl gj.1.1, (r.1 + gj.2) :: gj.1.2⟩ : Constraint (Compiler.CircuitRel σ m) ℕ))
-      (encRaw encOp) (encCSP (encCircuitRel encOp m) encNat) := by fun_prop
-  have houtCons : ComputableInPolyTime
-      (fun r : RawCode σ =>
-        (List.finRange m).map fun o =>
-          (⟨Sum.inr o, [r.2.2.getD o.val 0]⟩ : Constraint (Compiler.CircuitRel σ m) ℕ))
-      (encRaw encOp) (encCSP (encCircuitRel encOp m) encNat) := by fun_prop
-  exact listAppend' hgCons houtCons
+  polytime [Compiler.toCSPCode]
 
 private theorem computableInPolyTime_reachGateCountRaw (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime (fun r : RawCode σ => Compiler.reachGateCountCode r.1 r.2)
       (encRaw encOp) encUnary := by
-  have hgates : ComputableInPolyTime (fun r : RawCode σ => r.2.1.zipIdx)
-      (encRaw encOp) (encList (encProd (Circuit.encGate encOp) encUnary)) := by fun_prop
-  exact countPWithInput hgates (computableInPolyTime_reachGateTest encOp)
+  polytime [Compiler.reachGateCountCode]
 
 /-- Compiling a circuit over `σ` to its reachable-wire Boolean CSP `Compiler.toCSP c.2` takes
 polynomial time. -/
@@ -279,18 +227,11 @@ public theorem computableInPolyTime_freeShift [Finite σ.Op] (encOp : σ.Op ↪ 
     ComputableInPolyTime (fun c : Σ n, Circuit σ n m => Compiler.freeShift c.2 I acc)
       (Circuit.encCircuit encOp m) encUnary := by
   have hraw := Circuit.computableInPolyTime_arity_code encOp m
-  have hn : ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.1)
-      (Circuit.encCircuit encOp m) encUnary :=
-    (fst encUnary (Circuit.encCode encOp)).comp hraw
-  have hrg : ComputableInPolyTime
-      (fun c : Σ n, Circuit σ n m => Compiler.reachGateCountCode c.1 c.2.code)
-      (Circuit.encCircuit encOp m) encUnary :=
-    (computableInPolyTime_reachGateCountRaw encOp).comp hraw
-  have hnum : ComputableInPolyTime
-      (fun c : Σ n, Circuit σ n m => (Compiler.toCNF c.2 I acc).numVars)
-      (Circuit.encCircuit encOp m) encUnary :=
-    SAT.computableInPolyTime_numVars.comp (computableInPolyTime_toCNF encOp I acc)
-  exact unary_sub.comp ((unary_add.comp (hn.prod hrg)).prod hnum)
+  have := hraw.fst'
+  have := (computableInPolyTime_reachGateCountRaw encOp).comp hraw
+  have : ComputableInPolyTime (fun c : Σ n, Circuit σ n m => Compiler.toCNFCode I acc c.1 c.2.code)
+      (Circuit.encCircuit encOp m) encCNF := computableInPolyTime_toCNF encOp I acc
+  polytime [Compiler.freeShift, Compiler.freeShiftCode]
 
 /-- Compiling a 1-output circuit over a finite Boolean signature to `Compiler.toSatCNF c.2 I` takes
 polynomial time. -/

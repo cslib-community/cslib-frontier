@@ -28,25 +28,25 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- Truncated binary subtraction. -/
 theorem binary_sub : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 - p.2)
-    (encPair encNat encNat) encNat :=
+    (encProd encNat encNat) encNat :=
   ComputableInDegree.natSub.computableInPolyTime
 
 private theorem divModStep_polyTime :
     ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
       BinaryDiv.divModStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encNat (encPair encNat encNat)) encBool) (encPair encNat encNat) := by
-  have hs := fst (encPair encNat (encPair encNat encNat)) encBool
+      (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) := by
+  have hs := fst (encProd encNat (encProd encNat encNat)) encBool
   have hb := hs.fst'
   have hq := hs.snd'.fst'
   have hr := hs.snd'.snd'
   have hd := (of_finite (encIn := encBool) (encOut := encNat)
     fun bit : Bool => if bit then 1 else 0).comp
-      (snd (encPair encNat (encPair encNat encNat)) encBool)
+      (snd (encProd encNat (encProd encNat encNat)) encBool)
   have hr' := binary_add.comp ((binary_add.comp (hr.prod hr)).prod hd)
   have hq' := binary_add.comp (hq.prod hq)
   have hz : ComputableInPolyTime
       (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 = 0))
-      (encPair (encPair encNat (encPair encNat encNat)) encBool) encBool := by
+      (encProd (encProd encNat (encProd encNat encNat)) encBool) encBool := by
     convert binary_le.comp (hb.prod (const 0)) using 1
     funext p
     simp
@@ -61,31 +61,31 @@ private theorem divModStep_polyTime :
 /-- Quotient and remainder by the original shift-and-subtract binary long division.
 The zero-divisor branch is retained; both outputs stay binary. -/
 theorem binary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2))
-    (encPair encNat encNat) (encPair encNat encNat) := by
+    (encProd encNat encNat) (encProd encNat encNat) := by
   have hbits : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
   have hlist := bitsReverse.comp (hbits.comp (fst encNat encNat))
   have hfold := foldlWith (encP := encNat) (encA := encBool) (encL := encBits)
-    (encB := encPair encNat encNat) (par := Prod.snd) (list := fun p : ℕ × ℕ => p.1.bits.reverse)
+    (encB := encProd encNat encNat) (par := Prod.snd) (list := fun p : ℕ × ℕ => p.1.bits.reverse)
     (init := fun _ => (0, 0)) (step := BinaryDiv.divModStep)
     (snd encNat encNat) hlist (const (0, 0)) divModStep_polyTime
-    (B := fun p => 3 * (encPair encNat encNat p).length + 1)
+    (B := fun p => 3 * (encProd encNat encNat p).length + 1)
     (((PolyBounded.const 3).mul .self).add (.const 1)) (by
       intro p i _
-      have hlen := BinaryDiv.length_encPair_foldl_divModStep_le p.2 (p.1.bits.reverse.take i)
-      have htake : (p.1.bits.reverse.take i).length ≤ (encPair encNat encNat p).length := by
+      have hlen := BinaryDiv.length_encProd_foldl_divModStep_le p.2 (p.1.bits.reverse.take i)
+      have htake : (p.1.bits.reverse.take i).length ≤ (encProd encNat encNat p).length := by
         calc (p.1.bits.reverse.take i).length
             ≤ p.1.bits.reverse.length := List.length_take_le' _ _
           _ = (encNat p.1).length := by simp
-          _ ≤ (encPair encNat encNat p).length := length_le_encPair_left encNat encNat p
+          _ ≤ (encProd encNat encNat p).length := length_le_encProd_left encNat encNat p
       omega)
   simpa only [BinaryDiv.divMod_eq] using hfold
 
 /-- Binary quotient, with `a / 0 = 0`. This named rule adds no encoding-search alternative. -/
 theorem binary_div : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / p.2)
-    (encPair encNat encNat) encNat := binary_divMod.fst'
+    (encProd encNat encNat) encNat := binary_divMod.fst'
 
 /-- Binary remainder, with `a % 0 = a`. This named rule adds no encoding-search alternative. -/
 theorem binary_mod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2)
-    (encPair encNat encNat) encNat := binary_divMod.snd'
+    (encProd encNat encNat) encNat := binary_divMod.snd'
 
 end Turing.MultiTapeTM.ComputableInPolyTime

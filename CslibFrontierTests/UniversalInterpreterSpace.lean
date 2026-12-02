@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests of candidate modules)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
@@ -61,5 +61,31 @@ example :
   obtain ⟨_, k, State, hfinite, machine, h⟩ := exists_inPlace_computes_at_spaceClock
   obtain ⟨t, ht⟩ := h scanner [0, 0, 0] [0, 0, 0, 1] 0 ⟨4, by decide⟩
   exact ⟨k, State, hfinite, machine, t, _, ht⟩
+
+private def emptyTable : Desc := ⟨0, 0, []⟩
+
+private def observeCursor (x : List ℕ) (p : Fin ((eCursorInput (emptyTable, x)).length + 2))
+    (m : SignType) : Option (Option Bool ⊕ Unit) × ℕ × List Bool :=
+  let machine := MultiTapeMachine.unaryCursor m
+  let start := MultiTapeMachine.Config.emptyOracleEquiv.symm
+    (wordsCfgAt (eCursorInput (emptyTable, x)) p (some machine.initial) Fin.elim0 [])
+  let finish := (machine.step^[20] start).tapes
+  (finish.state, finish.inputPos.val, finish.output)
+
+/-- Empty input has two different blanks. The odd run recognizes the left blank, a right move
+from it reaches the right blank, and both outward moves clamp. -/
+example :
+    observeCursor [] 4 0 = (none, 4, [true]) ∧ observeCursor [] 4 (-1) = (none, 4, []) ∧
+    observeCursor [] 4 1 = (none, 5, []) ∧ observeCursor [] 5 0 = (none, 5, [false]) ∧
+    observeCursor [] 5 1 = (none, 5, []) ∧ observeCursor [] 5 (-1) = (none, 4, []) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
+
+/-- Consecutive zero-valued tokens do not introduce spurious left blanks. The symbol two is
+crossed in both directions and a nonmoving probe retraces all four encoded true bits. -/
+example :
+    observeCursor [0, 0, 2] 6 0 = (none, 6, [false]) ∧
+    observeCursor [0, 0, 2] 7 1 = (none, 12, []) ∧
+    observeCursor [0, 0, 2] 12 0 = (none, 12, [false]) ∧
+    observeCursor [0, 0, 2] 12 (-1) = (none, 7, []) := by decide
 
 end CslibFrontierTests.UniversalInterpreterSpace

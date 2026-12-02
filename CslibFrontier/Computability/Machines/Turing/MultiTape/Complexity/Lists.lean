@@ -70,14 +70,14 @@ public lemma foldl_findStep (t : π × α → Bool) (p : π) (l : List α) (acc 
 /-- The first element of `list x` passing the test `t` with the parameter `par x`, for a list of
 linear size. -/
 public theorem findWith {t : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (ht : ComputableInDegree t (encPair encP enc) encBool dt et)
+    (ht : ComputableInDegree t (encProd encP enc) encBool dt et)
     (hpar : ComputableInDegree par encIn encP dP eP)
     (hlist : ComputableInDegree list encIn (encList enc) dL 1) :
     ComputableInDegree (fun x => (list x).find? fun a => t (par x, a)) encIn
       (encOption enc) (max (max dL dP) (1 + max 1 dt * max 1 eP)) 1 := by
   -- the step, as a function of `((p, acc), a)`
-  have hq := fst (encPair encP (encOption enc)) enc
-  have hel := snd (encPair encP (encOption enc)) enc
+  have hq := fst (encProd encP (encOption enc)) enc
+  have hel := snd (encProd encP (encOption enc)) enc
   have hisSome := (of_finite (encIn := encBool) (encMid := encBool) (fun b : Bool => !b)).comp
     ((ComputableInDegree.of_isEmpty (encIn := encOption enc)
       (f := fun o : Option α => o.isNone) fun o => by cases o <;> simp).comp hq.snd')
@@ -85,7 +85,7 @@ public theorem findWith {t : π × α → Bool} {par : γ → π} {list : γ →
     (((optionSome (enc₁ := enc)).comp hel).restrict _) ((const none).restrict _) |>.restrict _)
   simp only [max_self, Nat.one_mul, Nat.mul_one] at h
   have hstep : ComputableInDegree (fun q : (π × Option α) × α => findStep t q.1.1 q.1.2 q.2)
-      (encPair (encPair encP (encOption enc)) enc) (encOption enc) (max 1 dt) 1 := by
+      (encProd (encProd encP (encOption enc)) enc) (encOption enc) (max 1 dt) 1 := by
     convert h.mono (d' := max 1 dt) (e' := 1) using 1
     funext ⟨⟨p, acc⟩, a⟩
     simp only [findStep, Function.comp_apply]
@@ -122,19 +122,19 @@ public lemma length_encList_filter_le (enc : α ↪ List Bool) (f : α → Bool)
 /-- The elements of `list x` passing the test `t` with the parameter `par x`, for a list of linear
 size. -/
 public theorem filterWith {t : π × α → Bool} {par : γ → π} {list : γ → List α}
-    (ht : ComputableInDegree t (encPair encP enc) encBool dt et)
+    (ht : ComputableInDegree t (encProd encP enc) encBool dt et)
     (hpar : ComputableInDegree par encIn encP dP eP)
     (hlist : ComputableInDegree list encIn (encList enc) dL 1) :
     ComputableInDegree (fun x => (list x).filter fun a => t (par x, a)) encIn
       (encList enc) (max (max dL dP) (1 + max 1 dt * max 1 eP)) 1 := by
-  have hq := fst (encPair encP (encList enc)) enc
-  have hel := snd (encPair encP (encList enc)) enc
+  have hq := fst (encProd encP (encList enc)) enc
+  have hel := snd (encProd encP (encList enc)) enc
   have h := (ht.comp (hq.fst'.prod hel)).ite (((snoc enc).comp (hq.snd'.prod hel)).restrict _)
     (hq.snd'.restrict _)
   simp only [max_self, Nat.one_mul, Nat.mul_one] at h
   have hstep : ComputableInDegree
       (fun q : (π × List α) × α => filterStep t q.1.1 q.1.2 q.2)
-      (encPair (encPair encP (encList enc)) enc) (encList enc) (max 1 dt) 1 := by
+      (encProd (encProd encP (encList enc)) enc) (encList enc) (max 1 dt) 1 := by
     convert h.mono (d' := max 1 dt) (e' := 1) using 1
     funext ⟨⟨p, acc⟩, a⟩
     simp [filterStep]
@@ -161,7 +161,7 @@ public lemma foldl_mapStep {β : Type} (f : π × α → β) (p : π) (l : List 
 /-- Mapping `f` with the parameter `par x` over `list x`, for a parameter and a list of linear
 size. -/
 public theorem mapWith {β : Type} {encB : β ↪ List Bool} {f : π × α → β} {par : γ → π}
-    {list : γ → List α} {df ef : ℕ} (hf : ComputableInDegree f (encPair encP enc) encB df ef)
+    {list : γ → List α} {df ef : ℕ} (hf : ComputableInDegree f (encProd encP enc) encB df ef)
     (hpar : ComputableInDegree par encIn encP dP 1)
     (hlist : ComputableInDegree list encIn (encList enc) dL 1) :
     ComputableInDegree (fun x => (list x).map fun a => f (par x, a)) encIn
@@ -174,10 +174,10 @@ public theorem mapWith {β : Type} {encB : β ↪ List Bool} {f : π × α → �
   have himg (x : γ) (a : α) (ha : a ∈ list x) : (encB (f (par x, a))).length ≤ c * (S x + 1) ^ ef :=
     (hcd _).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by
       have := length_le_encList_of_mem enc ha
-      simp only [length_encPair, S]
+      simp only [length_encProd, S]
       omega) ef))
-  have hq := fst (encPair encP (encList encB)) enc
-  have hel := snd (encPair encP (encList encB)) enc
+  have hq := fst (encProd encP (encList encB)) enc
+  have hel := snd (encProd encP (encList encB)) enc
   have hfold := foldlWith (encL := encList enc) (encB := encList encB) hpar hlist
     (const []) (step := mapStep f) ((snoc encB).comp (hq.snd'.prod (hf.comp (hq.fst'.prod hel))))
     (B := fun x => (encList enc (list x)).length * (2 * (c * (S x + 1) ^ ef) + 1))
@@ -204,7 +204,7 @@ public theorem mapWith {β : Type} {encB : β ↪ List Bool} {f : π × α → �
 
 /-- Truncated subtraction of unary numbers. -/
 public theorem unary_sub :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (encPair encUnary encUnary)
+    ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (encProd encUnary encUnary)
       encUnary 2 1 := by
   have hrep (a b : ℕ) : (List.replicate b true).foldl (fun n _ => n - 1) a = a - b := by
     induction b generalizing a with
@@ -215,9 +215,9 @@ public theorem unary_sub :
     ((of_eq (f := fun n => List.replicate n true) (encIn := encUnary) (encMid := encBits)
       fun _ => rfl).comp (snd encUnary encUnary))
     (fst encUnary encUnary) (unary_pred.comp (fst encUnary encBool))
-    (B := fun p => (encPair encUnary encUnary p).length) .self (fun p i _ => by
+    (B := fun p => (encProd encUnary encUnary p).length) .self (fun p i _ => by
       rw [List.take_replicate, hrep]
-      simp only [encPair_apply, encUnary_apply, List.length_append, length_delimit,
+      simp only [encProd_apply, encUnary_apply, List.length_append, length_delimit,
         List.length_replicate]
       omega)
   convert hfold.mono (d' := 2) (e' := 1) using 1
@@ -226,7 +226,7 @@ public theorem unary_sub :
 
 /-- The minimum of unary numbers. -/
 public theorem unary_min :
-    ComputableInDegree (fun p : ℕ × ℕ => min p.1 p.2) (encPair encUnary encUnary)
+    ComputableInDegree (fun p : ℕ × ℕ => min p.1 p.2) (encProd encUnary encUnary)
       encUnary 2 1 := by
   convert (unary_sub.comp ((fst encUnary encUnary).prod unary_sub)).mono (d' := 2) (e' := 1)
     using 1
@@ -249,7 +249,7 @@ lemma int_tailEmpty : ComputableInDegree (fun z : ℤ => (encIntUnary z).tail.is
 /-- Whether an integer is positive. -/
 public theorem int_pos :
     ComputableInDegree (fun z : ℤ => decide (0 < z)) encIntUnary encBool 1 0 := by
-  convert ((of_finite (encIn := encPair encBool encBool) (encMid := encBool)
+  convert ((of_finite (encIn := encProd encBool encBool) (encMid := encBool)
     (fun t : Bool × Bool => !t.1 && !t.2)).comp (int_head.prod int_tailEmpty)).mono
       (d' := 1) (e' := 0) using 1
   funext z
@@ -264,27 +264,27 @@ public theorem int_neg :
 
 /-- A list of `n` copies of an element. -/
 public theorem replicate (enc : α ↪ List Bool) :
-    ComputableInDegree (fun p : ℕ × α => List.replicate p.1 p.2) (encPair encUnary enc)
+    ComputableInDegree (fun p : ℕ × α => List.replicate p.1 p.2) (encProd encUnary enc)
       (encList enc) 3 2 := by
   have h (a : α) (m : List Bool) (acc : List α) :
       m.foldl (fun acc _ => acc ++ [a]) acc = acc ++ List.replicate m.length a := by
     induction m generalizing acc with
     | nil => simp
     | cons b m ih => simp [ih, List.replicate_succ]
-  have hq := fst (encPair enc (encList enc)) encBool
+  have hq := fst (encProd enc (encList enc)) encBool
   have hfold := foldlWith (encL := encBits) (encB := encList enc) (encP := enc)
     (par := fun p : ℕ × α => p.2) (list := fun p => List.replicate p.1 true)
     (init := fun _ => []) (step := fun a acc _ => acc ++ [a]) (snd encUnary enc)
     ((of_eq (f := fun n => List.replicate n true) (encIn := encUnary) (encMid := encBits)
       fun _ => rfl).comp (fst encUnary enc)) (const [])
     ((snoc enc).comp (hq.snd'.prod hq.fst'))
-    (B := fun p => (encPair encUnary enc p).length * (2 * (encPair encUnary enc p).length + 1))
+    (B := fun p => (encProd encUnary enc p).length * (2 * (encProd encUnary enc p).length + 1))
     (DegreeBounded.self.mul ((DegreeBounded.self.smul 2).add_const 1)) (fun p i hi => by
       rw [h]
       refine (length_encList_le enc _ (b := (enc p.2).length) fun b hb => by
         rw [List.eq_of_mem_replicate hb]).trans (Nat.mul_le_mul ?_ ?_)
-      · enc_len [List.length_take, encPair_apply, List.nil_append]
-      · simp only [length_encPair]
+      · enc_len [List.length_take, encProd_apply, List.nil_append]
+      · simp only [length_encProd]
         omega)
   convert hfold.mono (d' := 3) (e' := 2) using 1
   funext p
