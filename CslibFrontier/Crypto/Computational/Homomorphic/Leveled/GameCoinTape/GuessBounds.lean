@@ -436,4 +436,42 @@ theorem polynomiallyBounded_primitiveSize
     Scheme.linkStateLengthBound, publicKeyLengthBound]
   fun_prop
 
+/-- A single monotone polynomial bounds the primitive arguments in terms of the sum of
+primitive resource sizes, including an independent ciphertext length allowance. -/
+theorem exists_primitiveSize_majorant :
+    ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧ Monotone F ∧
+      ∀ (m : ModLeveledPrimitiveParameters) (K L : ℕ), primitiveSize m K ≤
+        F (m.n + m.depth + m.capacity + m.indexCoins + m.keyCoins + m.encCoins + K + L + 1) := by
+  let F := fun s => 8 * ((3 * s + 5) + s + s + Scheme.rejectLinkState.length +
+    Scheme.linkStateLengthBound (s + 1) s s + publicKeyLengthBound s s s s + s * s * s + 1)
+  refine ⟨F, ?_, ?_, ?_⟩
+  · dsimp only [F, Scheme.linkStateLengthBound, publicKeyLengthBound]
+    simp only [Nat.add_sub_cancel]
+    fun_prop
+  · intro i j hij
+    dsimp only [F, Scheme.linkStateLengthBound, publicKeyLengthBound]
+    simp only [Nat.add_sub_cancel]
+    gcongr
+  · intro m K L
+    let s := m.n + m.depth + m.capacity + m.indexCoins + m.keyCoins + m.encCoins + K + L + 1
+    have hm : (encModLeveledPrimitiveParameters m).length ≤ 3 * s + 5 := by
+      simp only [encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields,
+        length_encPair, encUnary_apply, List.length_replicate, s]
+      omega
+    have hn : m.n ≤ s := by dsimp [s]; omega
+    have hd : m.depth ≤ s := by dsimp [s]; omega
+    have hc : m.capacity ≤ s := by dsimp [s]; omega
+    have he : m.encCoins ≤ s := by dsimp [s]; omega
+    have hk : K ≤ s := by dsimp [s]; omega
+    have hl : Scheme.linkStateLengthBound m.depth m.capacity K ≤
+        Scheme.linkStateLengthBound (s + 1) s s := by
+      dsimp only [Scheme.linkStateLengthBound]
+      simp only [Nat.add_sub_cancel]
+      gcongr
+      omega
+    have hp := publicKeyLengthBound_mono hd hc hk he
+    change primitiveSize m K ≤ F s
+    dsimp only [primitiveSize, F]
+    gcongr
+
 end Cslib.Crypto.Homomorphic.Leveled.ModLeveledGuessInput
