@@ -9,71 +9,62 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
 # Oblivious polynomial evaluation (Naor–Pinkas polynomial-masking core)
 
-This module formalizes the information-theoretic polynomial-masking core of Naor and Pinkas's
-oblivious polynomial evaluation (OPE) protocol (STOC 1999; *SIAM Journal on Computing*, 2006) over
-a field `F`, reusing `Cslib.Crypto.Protocols.SecretSharing.Shamir` (`Params`, `Randomness`,
-`share`, `uniformOfFintype_map_restrict_share`) and
+This module formalizes the standalone algebraic and exact-`PMF` polynomial-masking core of Naor
+and Pinkas's oblivious polynomial evaluation (OPE) protocol (STOC 1999;
+*SIAM Journal on Computing*, 2006) over a field `F`, reusing
+`Cslib.Crypto.Protocols.SecretSharing.Shamir` (`Params`, `Randomness`,
+`uniformOfFintype_map_restrict_share`) and
 `Cslib.Crypto.Protocols.SecretSharing.Shamir.Polynomial` (`tailPolynomial`, `sharingPolynomial`,
 `reconstruct`).
 
 A sender holds a polynomial `P : Polynomial F` (`P.natDegree ≤ dP`) and samples a zero-constant-term
 masking polynomial `R = X * R'` with `R'` of degree `< dR` (`dP * k ≤ dR`). A receiver holds a
 secret evaluation point `α : F`, hides it as the constant term of a Shamir curve `S` of degree at
-most `k` (`S.eval 0 = α`), and embeds its evaluations `(pts i, S.eval (pts i))` at `n ≥ dR + 1`
-distinct coordinates into a candidate table alongside chaff values (`embedCurve`). Evaluating the
-bivariate masking polynomial `Q(x, y) = R(x) + P(y)` (`evalPoint`) along the curve yields values of
-the univariate masked composition `maskedCurve P R S = R + P.comp S`, whose constant term
-`P.eval α` the receiver recovers via `Shamir.Polynomial.reconstruct`.
+most `k` (`S.eval 0 = α`), and queries `n ≥ dR + 1` coordinates `(pts i, S.eval (pts i))`.
+Evaluating the bivariate masking polynomial `Q(x, y) = R(x) + P(y)` (`evalPoint`) along the curve
+yields values of the univariate masked composition `maskedCurve P R S = R + P.comp S`, whose
+constant term `P.eval α` the receiver recovers via `Shamir.Polynomial.reconstruct`.
 
 ## Scope
 
-* **Exact reconstruction completeness:** `natDegree_maskedCurve_le` and `degree_maskedCurve_lt_succ`
-  bound the degree of `maskedCurve P R S` by `dR` whenever `dP * k ≤ dR`. On any `n ≥ dR + 1`
-  distinct evaluation points `pts : ι → F` (`0` is allowed for reconstruction; nonzero points are
-  needed for privacy), `reconstruct_evalPoint_eq` returns `R.eval 0 + P.eval (S.eval 0)`, giving
-  `reconstruct_ope_complete` and the end-to-end Shamir instantiation
+* **Algebraic recovery completeness:** `reconstruct_evalPoint_eq` recovers
+  `R.eval 0 + P.eval (S.eval 0)` from `evalPoint P R (pts i) (S.eval (pts i))` whenever `pts` is
+  injective and `(maskedCurve P R S).degree < Fintype.card ι` (`0 ∈ Set.range pts` is allowed for
+  recovery). Coupling `dP * k ≤ dR` gives `reconstruct_ope_complete` and the Shamir instantiation
   `reconstruct_ope_shamir_complete`.
-* **Exact `PMF` semi-honest sender privacy:** Over any finite field `F`, drawing the `dR` mask
-  coefficients uniformly (`maskedCurveDist`) makes the entire masked polynomial equal to the exact
-  simulator `simCurveDist dR (P.eval (S.eval 0))` (`maskedCurveDist_eq_simCurveDist`), which is
-  uniform over all `|F| ^ dR` polynomials of degree `≤ dR` evaluating to `P.eval (S.eval 0)` at `0`
-  (`simCurveDist_apply_of_mem`, `simCurveDist_apply_of_not_mem`). Pushing forward to the receiver's
-  `n`-point evaluation transcript gives exact simulation (`evalViewDist_eq_simViewDist`) and exact
-  indistinguishability across any two sender polynomials agreeing at `S.eval 0`
-  (`maskedCurveDist_eq_of_eval_eq`, `evalViewDist_eq_of_eval_eq`). Any subset of at most `dR`
-  nonzero evaluation responses is moreover uniform on `I → F` (`evalViewDist_eq_uniform_of_le`).
-* **Exact `PMF` receiver privacy:** Reusing `Shamir.uniformOfFintype_map_restrict_share`, any subset
-  `I` of at most `params.threshold` nonzero curve coordinates has uniform marginal distribution
-  (`receiverCurveView_eq_uniform`), and embedding those shares into a chaff table yields identical
-  marginal distributions for any two receiver inputs `α, β : F` (`receiverTableView_eq_of_le`).
-* **Sharp negative boundaries:** When the mask degree is insufficient (`dR < m` with
-  `(P₁.comp S).coeff m ≠ (P₂.comp S).coeff m`), both the masked polynomial distribution
-  (`maskedCurveDist_ne_of_coeff_ne`) and the receiver's evaluation-view distribution on enough
-  distinct points (`evalViewDist_ne_of_coeff_ne`) distinguish `P₁` from `P₂`, even when
-  `P₁.eval (S.eval 0) = P₂.eval (S.eval 0)`. A nonzero mask constant term `R.eval 0 ≠ 0` corrupts
-  recovery (`reconstruct_evalPoint_ne_of_mask_zero_ne`). Evaluating the receiver's curve at `x = 0`
-  collapses the marginal distribution to a point mass at `α`, distinguishing any `α ≠ β` regardless
-  of curve degree `k` (`eval_zero_dist_ne_of_ne`).
-* **Idealized OT boundary and out of scope:** This module models the idealized point-selection layer
-  in which the receiver obtains only `evalPoint P R (pts i) (S.eval (pts i))` at the secret table
-  slots `pos i` and the sender sees at most `k` revealed curve coordinates. Computational `1`-of-`m`
-  / `n`-of-`N` oblivious transfer, the noisy polynomial interpolation assumption hiding `pos` when
-  all chaff slots are sent in the clear, malicious-party consistency checks, and PPT efficiency
-  certificates are out of scope.
+* **Exact `PMF` sender simulation and marginal uniformity:** Over any finite field `F`, drawing the
+  `dR` mask coefficients uniformly (`maskedCurveDist`) makes the masked polynomial equal to the
+  exact simulator `simCurveDist dR (P.eval (S.eval 0))` whenever `(P.comp S).degree < dR + 1`
+  (`maskedCurveDist_eq_simCurveDist`), which is uniform over all `|F| ^ dR` polynomials of degree
+  `≤ dR` evaluating to `P.eval (S.eval 0)` at `0` (`simCurveDist_apply_of_mem`,
+  `simCurveDist_apply_of_not_mem`). Pushing forward to the `n`-point evaluation transcript gives
+  exact simulation (`evalViewDist_eq_simViewDist`), and any subset of at most `dR` nonzero
+  evaluation responses is uniform on `I → F` (`evalViewDist_eq_uniform_of_le`).
+* **Sharp insufficient-mask boundary:** When `dR < m` and
+  `(P₁.comp S).coeff m ≠ (P₂.comp S).coeff m`, both `maskedCurveDist`
+  (`maskedCurveDist_ne_of_coeff_ne`) and `evalViewDist` on enough distinct points
+  (`evalViewDist_ne_of_coeff_ne`) distinguish `P₁` from `P₂`, even when
+  `P₁.eval (S.eval 0) = P₂.eval (S.eval 0)`.
+* **Receiver curve uniformity and out-of-scope protocol layers:** Receiver-side marginal uniformity
+  on any `≤ k` nonzero curve coordinates comes directly from
+  `Shamir.uniformOfFintype_map_restrict_share`
+  (`CslibFrontier/Crypto/Protocols/SecretSharing/Shamir/Linear.lean`). Embedding curve values into a
+  chaff table across `n > k` rows, full chaff-table receiver privacy under noisy polynomial
+  interpolation or oblivious transfer, malicious-party checks, and computational PPT efficiency
+  certificates are out of scope for this idealized masking core.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.maskedCurve`: univariate masked composition
   `R + P.comp S`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.evalPoint`: bivariate evaluation `R.eval x + P.eval y`.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.embedCurve`: embeds curve evaluations at secret slots
-  `pos i` alongside arbitrary `chaff` entries.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.maskedCurveDist`: distribution of `maskedCurve P R S`
   under uniform degree-`< dR` mask tail coefficients.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.simCurveDist`: exact simulator sampling a uniform
@@ -85,49 +76,25 @@ the univariate masked composition `maskedCurve P R S = R + P.comp S`, whose cons
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.eval_maskedCurve`: evaluates `maskedCurve P R S` via
-  `evalPoint`.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.eval_maskedCurve_zero`: constant-term evaluation
-  `(maskedCurve P R S).eval 0 = P.eval (S.eval 0)` when `R.eval 0 = 0`.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.evalPoint_embedCurve_self`: selecting slot `pos i`
-  yields `(maskedCurve P R S).eval (pts i)`, independent of `chaff`.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.embedCurve_of_ne`: unselected slots `j ≠ pos i` hold
-  `chaff i j`.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.natDegree_maskedCurve_le`: `natDegree` bound `≤ dR`.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.degree_maskedCurve_lt_succ`: `degree` bound `< dR + 1`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.reconstruct_evalPoint_eq`:
   `Shamir.Polynomial.reconstruct` returns `R.eval 0 + P.eval (S.eval 0)`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.reconstruct_ope_complete`: exact recovery of `P.eval α`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.reconstruct_ope_shamir_complete`: end-to-end recovery
   for Shamir sharing and masking polynomials.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.evalViewDist_eq_map_evalPoint`: pointwise `evalPoint`
-  characterization of `evalViewDist`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.simCurveDist_apply_of_mem`: uniform point mass
   `(Fintype.card F : ℝ≥0∞)⁻¹ ^ dR` on every degree-`≤ dR` polynomial with `U.eval 0 = y`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.simCurveDist_apply_of_not_mem`: zero probability mass
   outside `{U | U.degree < dR + 1 ∧ U.eval 0 = y}`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.maskedCurveDist_eq_simCurveDist`: exact polynomial-level
   sender simulation.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.maskedCurveDist_eq_of_eval_eq`: equal masked-curve
-  distributions for any two sender polynomials agreeing at `S.eval 0`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.evalViewDist_eq_simViewDist`: exact evaluation-view
   sender simulation.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.evalViewDist_eq_of_eval_eq`: equal evaluation-view
-  distributions for any two sender polynomials agreeing at `S.eval 0`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.evalViewDist_eq_uniform_of_le`: uniformity of any at
   most `dR` nonzero evaluation responses.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.receiverCurveView_eq_uniform`: uniformity of any at most
-  `params.threshold` nonzero receiver curve points.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.receiverTableView_eq_of_le`: input-independence of any
-  at most `params.threshold` embedded curve-and-chaff columns.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.maskedCurveDist_ne_of_coeff_ne`: insufficient mask
   degree distinguishes `maskedCurveDist`.
 * `Cslib.Crypto.Protocols.ObliviousPolyEval.evalViewDist_ne_of_coeff_ne`: insufficient mask degree
   distinguishes `evalViewDist` on sufficiently many distinct points.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.reconstruct_evalPoint_ne_of_mask_zero_ne`: nonzero mask
-  constant term corrupts reconstruction.
-* `Cslib.Crypto.Protocols.ObliviousPolyEval.eval_zero_dist_ne_of_ne`: querying `x = 0` leaks the
-  receiver's input `α` regardless of curve degree `k`.
 
 ## References
 
@@ -142,24 +109,6 @@ namespace Cslib.Crypto.Protocols.ObliviousPolyEval
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Probability
 open scoped ENNReal
-
-section Table
-
-variable {F : Type*}
-
-/-- Embeds the receiver's curve values `curveVals i` into a candidate table indexed by `(i, j)` at
-the secret slot `pos i`, placing `chaff i j` in every other slot `j ≠ pos i`. -/
-@[expose] def embedCurve {ι Slot : Type*} [DecidableEq Slot] (pos : ι → Slot)
-    (chaff : ι → Slot → F) (curveVals : ι → F) (i : ι) (j : Slot) : F :=
-  if j = pos i then curveVals i else chaff i j
-
-/-- Every unselected slot `j ≠ pos i` in `embedCurve` equals the chaff entry `chaff i j`. -/
-theorem embedCurve_of_ne {ι Slot : Type*} [DecidableEq Slot] (pos : ι → Slot)
-    (chaff : ι → Slot → F) (curveVals : ι → F) {i : ι} {j : Slot} (hj : j ≠ pos i) :
-    embedCurve pos chaff curveVals i j = chaff i j := by
-  simp only [embedCurve, hj, ↓reduceIte]
-
-end Table
 
 section Algebraic
 
@@ -178,21 +127,6 @@ variable {F : Type*} [CommSemiring F]
 theorem eval_maskedCurve (P R S : Polynomial F) (x : F) :
     (maskedCurve P R S).eval x = evalPoint P R x (S.eval x) := by
   simp only [maskedCurve, evalPoint, Polynomial.eval_add, Polynomial.eval_comp]
-
-/-- When the mask satisfies `R.eval 0 = 0`, `maskedCurve P R S` evaluates to `P.eval (S.eval 0)` at
-`0`. -/
-theorem eval_maskedCurve_zero (P R S : Polynomial F) (hR0 : R.eval 0 = 0) :
-    (maskedCurve P R S).eval 0 = P.eval (S.eval 0) := by
-  rw [eval_maskedCurve, evalPoint, hR0, zero_add]
-
-/-- Selecting the receiver's secret slot `pos i` from `embedCurve` recovers
-`(maskedCurve P R S).eval (pts i)`, regardless of `chaff`. -/
-@[simp]
-theorem evalPoint_embedCurve_self {ι Slot : Type*} [DecidableEq Slot] (P R : Polynomial F)
-    (pts : ι → F) (pos : ι → Slot) (chaff : ι → Slot → F) (S : Polynomial F) (i : ι) :
-    evalPoint P R (pts i) (embedCurve pos chaff (fun k => S.eval (pts k)) i (pos i)) =
-      (maskedCurve P R S).eval (pts i) := by
-  simp only [embedCurve, ↓reduceIte, eval_maskedCurve]
 
 /-- If `P.natDegree ≤ dP`, `S.natDegree ≤ k`, `R.natDegree ≤ dR`, and `dP * k ≤ dR`, then
 `maskedCurve P R S` has natural degree at most `dR`. -/
@@ -370,24 +304,15 @@ polynomial `U` with `U.degree < dR + 1` and `U.eval 0 = y`. -/
 theorem simCurveDist_apply_of_mem [Fintype F] {dR : ℕ} {y : F} {U : Polynomial F}
     (hdeg : U.degree < (dR + 1 : ℕ)) (h0 : U.eval 0 = y) :
     simCurveDist dR y U = (Fintype.card F : ℝ≥0∞)⁻¹ ^ dR := by
-  classical
-  have hu :
-      Shamir.Polynomial.sharingPolynomial y
-        (Shamir.Polynomial.tailPolynomial dR
-          (Polynomial.degreeLTEquiv F dR
-            ⟨U.divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hdeg)⟩)) = U := by
+  let u₀ : Fin dR → F :=
+    Polynomial.degreeLTEquiv F dR ⟨U.divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hdeg)⟩
+  have hu : Shamir.Polynomial.sharingPolynomial y (Shamir.Polynomial.tailPolynomial dR u₀) = U := by
     rw [← h0]
     exact sharingPolynomial_tailVec_eq hdeg
-  rw [simCurveDist, PMF.map_apply,
-    tsum_eq_single (Polynomial.degreeLTEquiv F dR
-      ⟨U.divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hdeg)⟩)]
-  · simp only [hu, ↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin,
-      Nat.cast_pow, ENNReal.inv_pow]
-  · intro u hne
-    have hneq : ¬ U = Shamir.Polynomial.sharingPolynomial y
-        (Shamir.Polynomial.tailPolynomial dR u) := fun heq =>
-      hne (sharingPolynomial_tailPolynomial_injective dR y (heq.symm.trans hu.symm))
-    simp only [hneq, ↓reduceIte]
+  rw [simCurveDist, ← hu,
+    PMF.map_apply_of_injective _ (sharingPolynomial_tailPolynomial_injective dR y),
+    PMF.uniformOfFintype_apply]
+  simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, ENNReal.inv_pow]
 
 /-- `simCurveDist dR y` assigns probability `0` to every polynomial failing `U.degree < dR + 1` or
 `U.eval 0 = y`. -/
@@ -411,14 +336,16 @@ theorem simCurveDist_apply_of_not_mem [Fintype F] {dR : ℕ} {y : F} {U : Polyno
 theorem maskedCurveDist_eq_simCurveDist [Fintype F] {dR : ℕ} {P S : Polynomial F}
     (hcomp : (P.comp S).degree < (dR + 1 : ℕ)) :
     maskedCurveDist dR P S = simCurveDist dR (P.eval (S.eval 0)) := by
+  let c : Fin dR → F :=
+    Polynomial.degreeLTEquiv F dR
+      ⟨(P.comp S).divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hcomp)⟩
   have hshift :
       (fun r : Fin dR → F =>
         maskedCurve P (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r) S) =
       (fun u : Fin dR → F =>
         Shamir.Polynomial.sharingPolynomial (P.eval (S.eval 0))
           (Shamir.Polynomial.tailPolynomial dR u)) ∘
-        Equiv.addRight (Polynomial.degreeLTEquiv F dR
-          ⟨(P.comp S).divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hcomp)⟩) := by
+        Equiv.addRight c := by
     funext r
     have hdecomp := sharingPolynomial_tailVec_eq hcomp
     rw [Polynomial.eval_comp] at hdecomp
@@ -427,55 +354,20 @@ theorem maskedCurveDist_eq_simCurveDist [Fintype F] {dR : ℕ} {P S : Polynomial
     calc Polynomial.X * Shamir.Polynomial.tailPolynomial dR r + P.comp S
         = Polynomial.X * Shamir.Polynomial.tailPolynomial dR r +
             (Polynomial.C (P.eval (S.eval 0)) +
-              Polynomial.X * Shamir.Polynomial.tailPolynomial dR
-                (Polynomial.degreeLTEquiv F dR
-                  ⟨(P.comp S).divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hcomp)⟩)) :=
+              Polynomial.X * Shamir.Polynomial.tailPolynomial dR c) :=
           congrArg (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r + ·) hdecomp.symm
       _ = Polynomial.C (P.eval (S.eval 0)) +
             Polynomial.X * (Shamir.Polynomial.tailPolynomial dR r +
-              Shamir.Polynomial.tailPolynomial dR
-                (Polynomial.degreeLTEquiv F dR
-                  ⟨(P.comp S).divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hcomp)⟩)) := by
+              Shamir.Polynomial.tailPolynomial dR c) := by
             rw [mul_add, add_left_comm]
-  rw [maskedCurveDist, simCurveDist, hshift, ← PMF.map_comp,
-    PMF.uniformOfFintype_map_equiv]
+  rw [maskedCurveDist, simCurveDist, hshift, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
 
-/-- Any two sender polynomials `P₁, P₂` of degree at most `dP` agreeing at `S.eval 0` induce the
-exact same masked-curve distribution when `S.natDegree ≤ k` and `dP * k ≤ dR`. -/
-theorem maskedCurveDist_eq_of_eval_eq [Fintype F] {dP k dR : ℕ} {P₁ P₂ S : Polynomial F}
-    (hP₁ : P₁.natDegree ≤ dP) (hP₂ : P₂.natDegree ≤ dP) (hS : S.natDegree ≤ k)
-    (hdeg : dP * k ≤ dR) (heval : P₁.eval (S.eval 0) = P₂.eval (S.eval 0)) :
-    maskedCurveDist dR P₁ S = maskedCurveDist dR P₂ S := by
-  have hc₁ : (P₁.comp S).degree < (dR + 1 : ℕ) := by
-    simpa only [maskedCurve, zero_add] using
-      degree_maskedCurve_lt_succ (R := (0 : Polynomial F)) hP₁ hS
-        (by simp only [Polynomial.natDegree_zero, Nat.zero_le]) hdeg
-  have hc₂ : (P₂.comp S).degree < (dR + 1 : ℕ) := by
-    simpa only [maskedCurve, zero_add] using
-      degree_maskedCurve_lt_succ (R := (0 : Polynomial F)) hP₂ hS
-        (by simp only [Polynomial.natDegree_zero, Nat.zero_le]) hdeg
-  rw [maskedCurveDist_eq_simCurveDist hc₁, maskedCurveDist_eq_simCurveDist hc₂, heval]
-
-/-- **Exact evaluation-view sender privacy (simulation):** the receiver's `n`-point evaluation
-transcript equals `simViewDist dR pts (P.eval (S.eval 0))`. -/
-theorem evalViewDist_eq_simViewDist [Fintype F] {ι : Type*} {dP k dR : ℕ} (pts : ι → F)
-    {P S : Polynomial F} (hP : P.natDegree ≤ dP) (hS : S.natDegree ≤ k) (hdeg : dP * k ≤ dR) :
+/-- **Exact evaluation-view sender privacy (simulation):** whenever `(P.comp S).degree < dR + 1`,
+the receiver's `n`-point evaluation transcript equals `simViewDist dR pts (P.eval (S.eval 0))`. -/
+theorem evalViewDist_eq_simViewDist [Fintype F] {ι : Type*} {dR : ℕ} (pts : ι → F)
+    {P S : Polynomial F} (hcomp : (P.comp S).degree < (dR + 1 : ℕ)) :
     evalViewDist dR pts P S = simViewDist dR pts (P.eval (S.eval 0)) := by
-  have hc : (P.comp S).degree < (dR + 1 : ℕ) := by
-    simpa only [maskedCurve, zero_add] using
-      degree_maskedCurve_lt_succ (R := (0 : Polynomial F)) hP hS
-        (by simp only [Polynomial.natDegree_zero, Nat.zero_le]) hdeg
-  rw [evalViewDist, simViewDist, maskedCurveDist_eq_simCurveDist hc]
-
-/-- Any two sender polynomials `P₁, P₂` of degree at most `dP` agreeing at `S.eval 0` induce the
-exact same receiver evaluation-view distribution on any coordinate family `pts`. -/
-theorem evalViewDist_eq_of_eval_eq [Fintype F] {ι : Type*} {dP k dR : ℕ} (pts : ι → F)
-    {P₁ P₂ S : Polynomial F} (hP₁ : P₁.natDegree ≤ dP) (hP₂ : P₂.natDegree ≤ dP)
-    (hS : S.natDegree ≤ k) (hdeg : dP * k ≤ dR)
-    (heval : P₁.eval (S.eval 0) = P₂.eval (S.eval 0)) :
-    evalViewDist dR pts P₁ S = evalViewDist dR pts P₂ S := by
-  rw [evalViewDist_eq_simViewDist pts hP₁ hS hdeg, evalViewDist_eq_simViewDist pts hP₂ hS hdeg,
-    heval]
+  rw [evalViewDist, simViewDist, maskedCurveDist_eq_simCurveDist hcomp]
 
 /-- Any subset `I` of at most `dR = params.threshold` nonzero evaluation responses is uniformly
 distributed on `I → F` (hiding even `P.eval (S.eval 0)` until `dR + 1` points are collected). -/
@@ -487,49 +379,6 @@ theorem evalViewDist_eq_uniform_of_le [Fintype F] {Party : Type*} [Fintype Party
       PMF.uniformOfFintype (I → F) := by
   rw [evalViewDist, maskedCurveDist_eq_simCurveDist hcomp, simCurveDist, PMF.map_comp]
   exact Shamir.uniformOfFintype_map_restrict_share params I hI (P.eval (S.eval 0))
-
-/-- **Exact receiver privacy (curve marginal uniformity):** any subset `I` of at most
-`params.threshold` nonzero curve evaluations `(params.point i, S(params.point i))` is uniformly
-distributed on `I → F`, directly reusing `Shamir.uniformOfFintype_map_restrict_share`. -/
-theorem receiverCurveView_eq_uniform [Fintype F] {Party : Type*} [Fintype Party]
-    [DecidableEq Party] (params : Shamir.Params F Party) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (α : F) :
-    (PMF.uniformOfFintype (Shamir.Randomness params)).map
-      (fun s (i : I) =>
-        (Shamir.Polynomial.sharingPolynomial α
-          (Shamir.Polynomial.tailPolynomial params.threshold s)).eval (params.point i.val)) =
-      PMF.uniformOfFintype (I → F) :=
-  Shamir.uniformOfFintype_map_restrict_share params I hI α
-
-/-- **Exact receiver privacy (embedded chaff-table columns):** for any slot assignment `pos` and
-`chaff` entries, restricting the receiver's embedded table `embedCurve` to any `I` with
-`I.card ≤ params.threshold` induces identical distributions for any two inputs `α, β : F`. -/
-theorem receiverTableView_eq_of_le [Fintype F] {Party Slot : Type*} [Fintype Party]
-    [DecidableEq Slot] (params : Shamir.Params F Party)
-    (pos : Party → Slot) (chaff : Party → Slot → F) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (α β : F) :
-    (PMF.uniformOfFintype (Shamir.Randomness params)).map
-      (fun s (i : I) (j : Slot) =>
-        embedCurve pos chaff (Shamir.share params s α) i.val j) =
-    (PMF.uniformOfFintype (Shamir.Randomness params)).map
-      (fun s (i : I) (j : Slot) =>
-        embedCurve pos chaff (Shamir.share params s β) i.val j) := by
-  classical
-  have hfactor : ∀ γ : F,
-      (fun (s : Shamir.Randomness params) (i : I) (j : Slot) =>
-        embedCurve pos chaff (Shamir.share params s γ) i.val j) =
-      (fun (v : I → F) (i : I) (j : Slot) =>
-        if j = pos i.val then v i else chaff i.val j) ∘
-      (fun (s : Shamir.Randomness params) (i : I) =>
-        (Shamir.Polynomial.sharingPolynomial γ
-          (Shamir.Polynomial.tailPolynomial params.threshold s)).eval (params.point i.val)) := by
-    intro γ
-    funext s i j
-    by_cases hj : j = pos i.val
-    · simp only [Function.comp_apply, embedCurve, hj, ↓reduceIte, Shamir.share]
-    · simp only [Function.comp_apply, embedCurve_of_ne pos chaff _ hj, hj, ↓reduceIte]
-  rw [hfactor α, hfactor β, ← PMF.map_comp, ← PMF.map_comp,
-    receiverCurveView_eq_uniform params I hI α, receiverCurveView_eq_uniform params I hI β]
 
 end Privacy
 
@@ -568,68 +417,24 @@ theorem evalViewDist_ne_of_coeff_ne [Fintype F] {ι : Type*} [Fintype ι] {dR m 
     evalViewDist dR pts P₁ S ≠ evalViewDist dR pts P₂ S := by
   classical
   intro heq
-  have hmem₁ : (fun i => (P₁.comp S).eval (pts i)) ∈ (evalViewDist dR pts P₁ S).support := by
-    rw [evalViewDist, maskedCurveDist, PMF.map_comp, PMF.mem_support_map_iff]
-    refine ⟨0, PMF.mem_support_uniformOfFintype 0, ?_⟩
-    funext i
-    simp only [Function.comp_apply, maskedCurve, Shamir.Polynomial.tailPolynomial_zero, mul_zero,
-      zero_add]
-  rw [heq, evalViewDist, maskedCurveDist, PMF.map_comp, PMF.mem_support_map_iff] at hmem₁
-  obtain ⟨r₂, _, hr₂⟩ := hmem₁
-  have hmaskDeg : (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r₂).degree <
-      (Fintype.card ι : WithBot ℕ) :=
-    (degree_X_mul_tailPolynomial_lt dR r₂).trans_le (WithBot.coe_le_coe.mpr hcard)
-  have hU₂Deg :
-      (maskedCurve P₂ (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r₂) S).degree <
+  have hinterp : ∀ P : Polynomial F, (P.comp S).degree < Fintype.card ι →
+      (evalViewDist dR pts P S).map (Lagrange.interpolate Finset.univ pts) =
+        maskedCurveDist dR P S := by
+    intro P hdegP
+    rw [evalViewDist, PMF.map_comp]
+    refine (PMF.map_congr_on_support _ _ id fun U hU => ?_).trans (PMF.map_id _)
+    rw [maskedCurveDist, PMF.mem_support_map_iff] at hU
+    obtain ⟨r, _, rfl⟩ := hU
+    have hmask : (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r).degree <
         (Fintype.card ι : WithBot ℕ) :=
-    (Polynomial.degree_add_le _ _).trans_lt (max_lt hmaskDeg hdeg₂)
-  have hpoly :
-      maskedCurve P₂ (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r₂) S = P₁.comp S :=
-    (Lagrange.eq_interpolate (s := Finset.univ) hpts.injOn
-      (by simpa only [Finset.card_univ] using hU₂Deg)).trans
-      ((congrArg (Lagrange.interpolate Finset.univ pts) hr₂).trans
-        (Lagrange.eq_interpolate (s := Finset.univ) hpts.injOn
-          (by simpa only [Finset.card_univ] using hdeg₁)).symm)
-  have hc := congrArg (fun p : Polynomial F => p.coeff m) hpoly
-  rw [coeff_maskedCurve_tail_eq hm r₂ P₂ S] at hc
-  exact hcoeff hc.symm
-
-/-- **Negative boundary (nonzero mask constant term):** whenever `R.eval 0 ≠ 0`, interpolation at
-`0` fails to return `P.eval (S.eval 0)` (it is shifted by `R.eval 0`). -/
-theorem reconstruct_evalPoint_ne_of_mask_zero_ne {ι : Type*} [Fintype ι] {P R S : Polynomial F}
-    {pts : ι → F} (hpts : Function.Injective pts)
-    (hdeg : (maskedCurve P R S).degree < Fintype.card ι) (hR0 : R.eval 0 ≠ 0) :
-    Shamir.Polynomial.reconstruct pts (fun i => evalPoint P R (pts i) (S.eval (pts i))) ≠
-      P.eval (S.eval 0) := by
-  rw [reconstruct_evalPoint_eq hpts hdeg]
-  exact fun h => hR0 (add_eq_right.mp h)
-
-/-- **Negative boundary (querying `x = 0`):** evaluating the receiver's Shamir curve at `0` yields
-a point mass at the secret input `α`, distinguishing any `α ≠ β` regardless of curve degree `k`. -/
-theorem eval_zero_dist_ne_of_ne [Fintype F] (k : ℕ) {α β : F} (hne : α ≠ β) :
-    (PMF.uniformOfFintype (Fin k → F)).map
-      (fun s => (Shamir.Polynomial.sharingPolynomial α
-        (Shamir.Polynomial.tailPolynomial k s)).eval 0) ≠
-    (PMF.uniformOfFintype (Fin k → F)).map
-      (fun s => (Shamir.Polynomial.sharingPolynomial β
-        (Shamir.Polynomial.tailPolynomial k s)).eval 0) := by
-  have hpure : ∀ γ : F,
-      (PMF.uniformOfFintype (Fin k → F)).map
-        (fun s => (Shamir.Polynomial.sharingPolynomial γ
-          (Shamir.Polynomial.tailPolynomial k s)).eval 0) = PMF.pure γ := by
-    intro γ
-    have hconst :
-        (fun s : Fin k → F => (Shamir.Polynomial.sharingPolynomial γ
-          (Shamir.Polynomial.tailPolynomial k s)).eval 0) = Function.const (Fin k → F) γ := by
-      funext s
-      simp only [Shamir.Polynomial.sharingPolynomial_eval, zero_mul, add_zero,
-        Function.const_apply]
-    rw [hconst, PMF.map_const]
-  rw [hpure α, hpure β]
-  intro h
-  have h1 := congrArg (fun p : PMF F => p α) h
-  simp only [PMF.pure_apply_self, PMF.pure_apply, hne, ↓reduceIte] at h1
-  exact one_ne_zero h1
+      (degree_X_mul_tailPolynomial_lt dR r).trans_le (WithBot.coe_le_coe.mpr hcard)
+    have hUdeg : (maskedCurve P (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r) S).degree <
+        (Finset.univ : Finset ι).card := by
+      simpa only [Finset.card_univ, maskedCurve] using
+        (Polynomial.degree_add_le _ _).trans_lt (max_lt hmask hdegP)
+    exact (Lagrange.eq_interpolate hpts.injOn hUdeg).symm
+  exact maskedCurveDist_ne_of_coeff_ne hm hcoeff
+    ((hinterp P₁ hdeg₁).symm.trans ((congrArg _ heq).trans (hinterp P₂ hdeg₂)))
 
 end Boundaries
 
