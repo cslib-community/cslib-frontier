@@ -296,18 +296,13 @@ private theorem combine_node_threeRestricted {x ul ur : α} {l r : BinTree α}
       · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s h
         exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
           List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-  · have hsub_l : Zl ⊆ Z := fun s hs => List.mem_cons_of_mem _ (List.mem_append_left _ hs)
-    have hsub_r : Zr ⊆ Z := fun s hs => List.mem_cons_of_mem _ (List.mem_append_right _ hs)
-    have hulr : Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) ul ur :=
-      .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-    intro a ha b hb
-    rcases List.mem_append.mp ha with ha | ha <;> rcases List.mem_append.mp hb with hb | hb
-    · exact eqvGen_terminalEdges_mono hsub_l (hZl_c a ha b hb)
-    · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_l (hZl_c a ha ul hul))
-        (.trans _ _ _ hulr (eqvGen_terminalEdges_mono hsub_r (hZr_c ur hur b hb)))
-    · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c a ha ur hur))
-        (.trans _ _ _ (.symm _ _ hulr) (eqvGen_terminalEdges_mono hsub_l (hZl_c ul hul b hb)))
-    · exact eqvGen_terminalEdges_mono hsub_r (hZr_c a ha b hb)
+  · exact connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_append.mp hw).elim
+      (fun h => .trans _ _ _
+        (eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_left _ hs))
+          (hZl_c w h ul hul))
+        (.rel _ _ (by simp [ThreeStar.terminalEdges])))
+      (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_right _ hs))
+        (hZr_c w h ur hur))
 
 private theorem exists_binOpt3 {δ : α → α → ℕ} (B : BinTree α) :
     ∃ Z : List (ThreeStar α),
@@ -407,18 +402,10 @@ private theorem binOpt3_node_le_expand_left {δ : α → α → ℕ} (hdiag : �
         exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
           List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
     have hZ_c : Connects (Z.flatMap ThreeStar.terminalEdges)
-        (BinTree.node x (.leaf a) r).leaves := by
-      have hsub_r : Zr ⊆ Z := fun s hs => List.mem_cons_of_mem _ hs
-      have har : Relation.EqvGen (fun u v => (u, v) ∈ Z.flatMap ThreeStar.terminalEdges) a ur :=
-        .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-      intro u hu v hv
-      simp only [BinTree.leaves, List.singleton_append, List.mem_cons] at hu hv
-      rcases hu with rfl | hu <;> rcases hv with rfl | hv
-      · exact .refl _
-      · exact .trans _ _ _ har (eqvGen_terminalEdges_mono hsub_r (hZr_c ur hur v hv))
-      · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c u hu ur hur))
-          (.symm _ _ har)
-      · exact eqvGen_terminalEdges_mono hsub_r (hZr_c u hu v hv)
+        (BinTree.node x (.leaf a) r).leaves :=
+      connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_cons.mp hw).elim
+        (fun h => h ▸ .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges]))
+        (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ hs) (hZr_c w h ur hur))
     have hle : binOpt3 δ (.node x (.leaf a) r) ≤ δ a ur + binOpt3 δ r := by
       have h1 := binOpt3_le (δ := δ) hZ_m hZ_c
       have hc : threeRestrictedCost δ Z = δ a ur + binOpt3 δ r := by
@@ -604,12 +591,12 @@ private theorem exists_binTree_of_connects {δ : α → α → ℕ} (hdiag : ∀
     | .inl rfl => hr.imp_right .inr
     | .inr (.inl hw) => .inr (.inl (hS hw))
     | .inr (.inr ⟨g, hg, hgw⟩) => .inr (.inr ⟨g, hG hg, hgw⟩)
+  have herase_lt {e} (he : e ∈ F) : (F.erase e).length < F.length :=
+    (Nat.lt_succ_self _).trans_eq (List.length_erase_add_one he)
   -- First check if some edge `e ∈ F` is redundant for `Connects F (r₀ :: R)`.
   by_cases hred : ∃ e ∈ F, Connects (F.erase e) (r₀ :: R)
   · obtain ⟨e, heF, hconn'⟩ := hred
-    have hlt : (F.erase e).length < F.length := by
-      have := List.length_pos_of_mem heF
-      rw [List.length_erase_of_mem heF]; omega
+    have : (F.erase e).length < F.length := herase_lt heF
     obtain ⟨B, hBl, hRl, hBv, hBc⟩ :=
       exists_binTree_of_connects hdiag hsymm htri (F.erase e) r₀ R hRne hconn'
     exact ⟨B, hBl, hRl, fun w hw => hlift_v List.erase_subset (fun _ => id) (.inl rfl) (hBv w hw),
@@ -635,9 +622,7 @@ private theorem exists_binTree_of_connects {δ : α → α → ℕ} (hdiag : ∀
   have hv_memF : v = r₀ ∨ ∃ g ∈ F, v = g.1 ∨ v = g.2 :=
     .inr ⟨e, heF, by rcases he with rfl | rfl; exacts [.inr rfl, .inl rfl]⟩
   let F' := F.erase e
-  have hF'_len : F'.length < F.length := by
-    have := List.length_pos_of_mem heF
-    rw [List.length_erase_of_mem heF]; omega
+  have hF'_len : F'.length < F.length := herase_lt heF
   have hF_cost : edgeCost δ F = δ r₀ v + edgeCost δ F' := by
     have := ((List.perm_cons_erase heF).map fun g => δ g.1 g.2).sum_eq
     rcases he with rfl | rfl <;> simpa [edgeCost, hsymm v r₀] using this
