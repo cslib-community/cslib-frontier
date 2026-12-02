@@ -22,10 +22,10 @@ Ordinary `module` client exercising `ROCommitment.Ports`, `ROCommitment.Certific
 * `rfl` compatibility with `coinTossRealNetPort`;
 * a concrete non-dummy admissible adversary on a `Unit`/`Unit` control port instantiating
   `roCommit_emulatesOn_admissible`;
-* boundary witnesses showing a reply-dependent adversary fails `ROCommitAdversaryAdmissible` and
+* boundary witnesses showing a reply-dependent adversary fails `SteadyAdversaryAdmissible` and
   that `roCommitSim` is not universally `Machine.IsReplyBounded`;
-* default `id`-parameter instantiation of `roCommit_emulatesOn_admissible` and an interactive
-  strict-PPT environment exercising `roCommit_dummy_witness` across all `C : Finset (Fin 2)`.
+* an interactive strict-PPT environment exercising `roCommit_dummy_witness` across all
+  `C : Finset (Fin 2)`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCROCommitmentPPT
@@ -158,7 +158,7 @@ example :
       fun _ _ _ _ hr => by
         obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
         exact Nat.zero_le _⟩⟩
-  have hadm : ROCommitAdversaryAdmissible unitPort pollAdv :=
+  have hadm : SteadyAdversaryAdmissible roCommitRealNetPort unitPort pollAdv :=
     { steady := by
         obtain ⟨c⟩ := hppt
         exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton PUnit)
@@ -172,7 +172,7 @@ example :
             change (roCommitRealNetPort.query (.inr (.inl .readCommit))).length + 1 + 0 ≤ 5
             decide)⟩ }
   exact ⟨⟨hppt, hadm⟩,
-    roCommit_emulatesOn_admissible roCommitParamsEfficient_id
+    roCommit_emulatesOn_admissible ⟨.id', .id'⟩
       (Filter.Eventually.of_forall fun _ => le_rfl)
       (Filter.Eventually.of_forall fun _ => le_rfl)
       unitPort pollAdv ⟨hppt, hadm⟩⟩
@@ -199,7 +199,7 @@ example :
                   (.inr (.inr (.inr o)))
                 return ((), s)
             | _ => return ((), s) }
-    ¬ ROCommitAdversaryAdmissible unitPort echoOpenAdv := by
+    ¬ SteadyAdversaryAdmissible roCommitRealNetPort unitPort echoOpenAdv := by
   intro unitDec unitPort echoOpenAdv
   rintro ⟨-, budget, -, hsends⟩
   let p : PPTParam 2 := ⟨0, 0, ∅⟩
@@ -231,14 +231,7 @@ example : ¬ Machine.IsReplyBounded (roCommitSim id id)
   simp only [List.length_cons] at hle
   omega
 
-/-! ### Default `id`-parameter instantiation and interactive strict-PPT environment -/
-
-example {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
-    Computational.EmulatesOn comPartyPort control (roCommitSource control)
-      (roCommitTarget AdvQ AdvR) (roCommitProtocol id id) fcom.toProtocol :=
-  roCommit_emulatesOn_admissible roCommitParamsEfficient_id
-    (Filter.Eventually.of_forall fun _ => le_rfl)
-    (Filter.Eventually.of_forall fun _ => le_rfl) control
+/-! ### Interactive strict-PPT environment exercising `roCommit_dummy_witness` -/
 
 example :
     let env : Environment 2 CommitmentInput CommitmentOutput ROCommitRoutedQ ROCommitRoutedR :=
@@ -291,7 +284,7 @@ example :
       comPartyPort.replyDecoder.decode_enc]
   have htests := roCommitSource_tests_dummy C henv
   exact ⟨roCommitSource_eligible_dummy, htests,
-    (roCommit_dummy_witness roCommitParamsEfficient_id
+    (roCommit_dummy_witness ⟨.id', .id'⟩
       (Filter.Eventually.of_forall fun _ => le_rfl)
       (Filter.Eventually.of_forall fun _ => le_rfl)).close C env htests⟩
 

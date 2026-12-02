@@ -35,7 +35,7 @@ Framing `simCommit`/`recState` at weight `4` (`simOpen = none`) vs. `2` (`simOpe
 unframed `cache` cancels the `2 * (encNat h).length` cache-insertion copy cost on all decoded
 states. Because off-invariant `readCommit` echoes arbitrary `simCommit`, `roCommitSim` is not
 universally `Machine.IsReplyBounded`, so simulator composition uses
-`PPTCertificate.isPPT_comp_of_steady` under `ROCommitAdversaryAdmissible`. Protocol-side
+`PPTCertificate.isPPT_comp_of_steady` under `SteadyAdversaryAdmissible`. Protocol-side
 strict-PPT certification (`roCommitProtocol.IsPPT` and `froDyadic.IsPPT`) is not certified here
 (tracked in #5293); `Computational.EmulatesOn` does not require it.
 
@@ -43,19 +43,12 @@ strict-PPT certification (`roCommitProtocol.IsPPT` and `froDyadic.IsPPT`) is not
 
 * `Cslib.Crypto.Protocols.UC.ROCommitParamsEfficient`: unary-polytime efficiency hypotheses on
   `saltBits` and `outBits`.
-* `Cslib.Crypto.Protocols.UC.ROCommitAdversaryAdmissible`: structural admissibility predicate on
-  real-world `roCommitProtocol` adversaries supplying the caller premises of
-  `PPTCertificate.isPPT_comp_of_steady`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.roCommitParamsEfficient_id`: default efficiency witness for
-  `saltBits := id`, `outBits := id`.
 * `Cslib.Crypto.Protocols.UC.isPPT_roCommitSim`: uniform strict-PPT certificate for `roCommitSim`.
-* `Cslib.Crypto.Protocols.UC.roCommitAdversaryAdmissible_dummy`: `dummyAdversary` satisfies
-  `ROCommitAdversaryAdmissible` unconditionally.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_roCommitSim`: uniform strict-PPT certificate for
-  `compSim (roCommitSim saltBits outBits) A` over any admissible adversary `A`.
+  `compSim (roCommitSim saltBits outBits) A` over any `SteadyAdversaryAdmissible` adversary `A`.
 
 ## References
 
@@ -77,9 +70,6 @@ structure ROCommitParamsEfficient (saltBits outBits : ℕ → ℕ) : Prop where
   saltBits_poly : ComputableInPolyTime saltBits encUnary encUnary
   /-- Digest bit-width `outBits κ` is computable in polynomial time from unary `κ` to unary. -/
   outBits_poly : ComputableInPolyTime outBits encUnary encUnary
-
-/-- Default parameter witness with `κ`-bit salts and `κ`-bit digests (`id`). -/
-theorem roCommitParamsEfficient_id : ROCommitParamsEfficient id id := ⟨id', id'⟩
 
 private abbrev CPT := @ComputableInPolyTime
 
@@ -720,27 +710,9 @@ private def simRate (sb ob : ℕ → ℕ) (p : PPTParam 2) : ℕ :=
 private theorem mem_support_of_lowerWith {ι : Type} {E : ι → Type} {α : Type}
     (I : WordInterface E) (b : ℕ) {p : ProbOracleComp E α} {a : α}
     (h : a ∈ OracleComp.support (ProbOracleComp.lowerWith I b p)) : a ∈ OracleComp.support p := by
-  induction p with
-  | pure _ =>
-    rw [OracleComp.eq_of_mem_supportWith_pure h]
-    exact Set.mem_singleton _
-  | liftBind op cont ih =>
-    cases op with
-    | inl k =>
-      change a ∈ OracleComp.support
-        ((ProbOracleComp.sample (ProbComp.unifFin k) >>= cont).lowerWith I b) at h
-      rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample] at h
-      obtain ⟨u, hu, h2⟩ := OracleComp.mem_supportWith_bind_iff.mp h
-      change a ∈ OracleComp.support (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)
-      exact OracleComp.mem_supportWith_bind_iff.mpr ⟨u, hu, ih u h2⟩
-    | inr q =>
-      change a ∈ OracleComp.support ((ProbOracleComp.query q >>= cont).lowerWith I b) at h
-      rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at h
-      obtain ⟨r, -, h2⟩ := OracleComp.mem_supportWith_bind_iff.mp h
-      change a ∈ OracleComp.support (ProbOracleComp.query q >>= cont)
-      exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨r, by rw [ProbOracleComp.supportWith_query]; exact Set.mem_univ _, ih r h2⟩
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
+    OracleComp.supportWith_substitute] at h
+  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) p h
 
 private theorem len_sim_sameOpen {s s' : ROCommitSimState} {dc dr de dca : ℕ}
     (ho : s'.simOpen = s.simOpen)
@@ -836,19 +808,19 @@ private theorem simState_growth_ro (sb ob : ℕ → ℕ) (p : PPTParam 2) {q : R
     | some _ =>
       rw [len_simSome ho]
       omega
-  have hmem : (encNat v).length ≤ (encC s.cache).length + ob p.secParam ∧ (encC ca').length ≤
-        (encC s.cache).length + 4 * (encNat rq.2).length + 2 * ob p.secParam + 15 := by
+  have hval : ∀ y ∈ (dyadicSample ob p.secParam).eval.support,
+      (encNat y).length ≤ ob p.secParam :=
+    fun _ hy => length_encNat_le_of_lt_two_pow (lt_two_pow_dyadic hy)
+  have hgrowth : (encC ca').length ≤
+      (encC s.cache).length + 4 * (encROCommitQuery rq).length + 2 * ob p.secParam + 3 :=
+    memoize_cache_growth_le encROCommitQuery encNat
+      (fun _ => (dyadicSample ob p.secParam).eval) rq s.cache (ob p.secParam) hval (v, ca') hm
+  have hqLen := length_encROCommitQuery rq
+  have hvLe : (encNat v).length ≤ (encC s.cache).length + ob p.secParam := by
     rcases (RandomOracle.mem_support_memoize_iff _ rq s.cache (v, ca')).mp hm with
-      ⟨hl, he⟩ | ⟨-, hv, he⟩
-    · dsimp only at hl he
-      rw [he]
-      have := len_of_lookup hl
-      omega
-    · dsimp only at hv he
-      rw [he]
-      have := length_encNat_le_of_lt_two_pow (lt_two_pow_dyadic hv)
-      have := length_encROCommitQuery rq
-      exact ⟨by omega, by enc_len [encC, encMemoCache]⟩
+      ⟨hl, -⟩ | ⟨-, hv, -⟩
+    · exact (len_of_lookup hl).trans (Nat.le_add_right _ _)
+    · exact (hval v hv).trans (Nat.le_add_left _ _)
   have hdrs : (encR rs').length ≤ (encR s.recState).length + 0 :=
     hrs.elim (· ▸ le_rfl) fun ⟨⟨h, he⟩, e⟩ => by
       rw [e, he, Nat.add_zero]
@@ -987,68 +959,14 @@ theorem isPPT_roCommitSim {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits) :
     (roCommitSim saltBits outBits).IsPPT comIdealNetPort roCommitRealNetPort := ⟨roCommitSimCert hp⟩
 
-/-- Structural admissibility predicate for a real-world `roCommitProtocol` adversary `A` relative
-to `roCommitRealNetPort` and `control` (#8377 / #5293).
-
-This instantiates the caller premises of `PPTCertificate.isPPT_comp_of_steady` on
-`roCommitRealNetPort`, mirroring `DhAdversaryAdmissible` and sibling admissible-adversary
-predicates (factoring a single generic structure into
-`CslibFrontier.Crypto.Protocols.UC.PPT.Composition` is deferred to a dedicated follow-up).
-
-**Scope and excluded adversaries:**
-* `steady` (per-activation additive state growth independent of `PPTParam.replyBound`) excludes
-  stateful adversaries that store replies across activations (e.g. caching a commitment digest or
-  opening salt returned by the network).
-* `sends` (`IsCostBounded requestCost` on the unlowered handler quantified over all states `s` and
-  all untruncated oracle replies) excludes even stateless adversaries whose request length depends
-  on a reply — for example, an adversary that reads `readOpen = some (b, r)` and then queries the
-  random oracle at `(b, r)`.
-
-`dummyAdversary` satisfies both fields unconditionally (`roCommitAdversaryAdmissible_dummy`), so
-`roCommit_dummy_witness` and `roCommitSource_tests_dummy` in `Realize.lean` cover every strict-PPT
-environment and sampler unconditionally against `dummyAdversary`. Removing this admissibility
-restriction for general adversaries is tracked in #5293. -/
-structure ROCommitAdversaryAdmissible {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (A : ExecAdversary 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
-      AdvQ AdvR) : Prop where
-  /-- `A` admits a strict-PPT certificate whose additive growth ignores `PPTParam.replyBound`. -/
-  steady : ∃ cert : PPTCertificate A (WordInterface.net roCommitRealNetPort)
-      (WordInterface.net control), ∀ (p : PPTParam 2) (b : ℕ) (req : List Bool),
-      cert.growth ⟨p.secParam, b, p.corrupted⟩ req ≤ cert.growth p req
-  /-- Per-activation `WordInterface.requestCost` of `A` is bounded by a uniform polytime unary
-  function of `(p, req)`. -/
-  sends : ∃ budget : PPTParam 2 → List Bool → ℕ,
-    ComputableInPolyTime (fun x : PPTParam 2 × List Bool => budget x.1 x.2)
-      (encProd (encPPTParam 2) encBits) encUnary ∧
-    ∀ (p : PPTParam 2) (req : List Bool) (s : (A p.secParam p.corrupted).State),
-      OracleComp.IsCostBounded (WordInterface.net roCommitRealNetPort).requestCost
-        (((A p.secParam p.corrupted).handle (control.queryDecoder.decode req)).run s)
-        (budget p req)
-
-/-- `dummyAdversary` satisfies `ROCommitAdversaryAdmissible` unconditionally. -/
-theorem roCommitAdversaryAdmissible_dummy :
-    ROCommitAdversaryAdmissible roCommitRealNetPort
-      (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) where
-  steady := by
-    obtain ⟨c⟩ := Adversary.isPPT_dummyAdversary 2 roCommitRealNetPort
-    exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton PUnit)
-  sends := ⟨fun _ req => qlen (roCommitRealNetPort.queryDecoder.decode req) + 1,
-    (ComputableInPolyTime.length_bits.comp
-      (roCommitRealNetPort.queryDecoder.computableInPolyTime.encoding_comp.comp
-        (snd encP encBits))).unary_add' (const 1),
-    fun _ req _ => ((OracleComp.IsCostBounded.query (cost :=
-        (WordInterface.net roCommitRealNetPort).requestCost)
-      (Sum.inr (roCommitRealNetPort.queryDecoder.decode req))).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by simp [WordInterface.net])⟩
-
-/-- Composing `roCommitSim saltBits outBits` with any `ROCommitAdversaryAdmissible` adversary `A`
+/-- Composing `roCommitSim saltBits outBits` with any `SteadyAdversaryAdmissible` adversary `A`
 yields a uniform strict-PPT ideal adversary (#8377 / #5293; not ITM UC [Canetti2020]). -/
 theorem isPPT_compSim_roCommitSim {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits) {AdvQ AdvR : Type}
     {control : WordPort AdvQ AdvR}
     {A : ExecAdversary 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
       AdvQ AdvR}
-    (hA : ROCommitAdversaryAdmissible control A) :
+    (hA : SteadyAdversaryAdmissible roCommitRealNetPort control A) :
     (compSim (roCommitSim saltBits outBits) A).IsPPT comIdealNetPort control := by
   obtain ⟨a, hsteady⟩ := hA.steady
   obtain ⟨budget, hbudget, hsends⟩ := hA.sends

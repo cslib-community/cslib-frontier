@@ -24,7 +24,7 @@ import CslibFrontier.Probability.PMF.Support
 # Strict-PPT Computational UC Emulation for Random-Oracle Bit Commitment
 
 Upgrades `roCommitProtocol` against `fcom` to uniform strict-PPT `UC.Computational.EmulatesOn`
-over admissible adversaries (`ROCommitAdversaryAdmissible`), excluding adversaries that retain
+over admissible adversaries (`SteadyAdversaryAdmissible`), excluding adversaries that retain
 replies across activations (`steady`) or whose request lengths depend on untruncated replies
 (`sends`); removing this restriction is tracked in #5293.
 
@@ -32,14 +32,14 @@ The emulation holds across all `C : Finset (Fin 2)` whenever `saltBits`, `outBit
 polytime and eventually `≥ κ` (#8377, #5293). It is scoped to this library's static-corruption,
 single-session, two-party, pull-based local port word model (not ITM UC [Canetti2020]), local
 programmable `froDyadic` (not global setup [CanettiDPW2007]), built-in authenticated `0 → 1`
-channel, and `ROCommitAdversaryAdmissible` / `AdversaryCap` restrictions (`dummyAdversary` is
+channel, and `SteadyAdversaryAdmissible` / `AdversaryCap` restrictions (`dummyAdversary` is
 admitted unconditionally alongside every strict-PPT environment via `roCommit_dummy_witness` and
 `roCommitSource_tests_dummy`).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.roCommitSource`: real-world `Computational.Profile` for
-  `roCommitProtocol` over `control` requiring `ROCommitAdversaryAdmissible` and `AdversaryCap`.
+  `roCommitProtocol` over `control` requiring `SteadyAdversaryAdmissible` and `AdversaryCap`.
 * `Cslib.Crypto.Protocols.UC.roCommitTarget`: unrestricted ideal-world `Computational.Profile` for
   `fcom` at `comIdealNetPort`.
 
@@ -55,7 +55,7 @@ admitted unconditionally alongside every strict-PPT environment via `roCommit_du
   `Computational.Witness` pairing `dummyAdversary` with `roCommitSim`.
 * `Cslib.Crypto.Protocols.UC.roCommit_emulatesOn_admissible`: uniform strict-PPT
   `Computational.EmulatesOn` of `fcom.toProtocol` by `roCommitProtocol saltBits outBits` over
-  admissible adversaries (`ROCommitAdversaryAdmissible`).
+  admissible adversaries (`SteadyAdversaryAdmissible`).
 
 ## References
 
@@ -90,16 +90,9 @@ private def roReplyCap (sb ob : ℕ → ℕ) (κ : ℕ) : ℕ := max (sb κ) (ob
 private theorem memoize_dyadic_inv {ob : ℕ → ℕ} {κ : ℕ} {q : ROCommitQuery}
     {ca ca' : List (ROCommitQuery × ℕ)} {v : ℕ} (hca : ∀ e ∈ ca, e.2 < 2 ^ ob κ)
     (hm : (v, ca') ∈ (memoize (fun _ => (dyadicSample ob κ).eval) q ca).support) :
-    v < 2 ^ ob κ ∧ ∀ e ∈ ca', e.2 < 2 ^ ob κ := by
-  rcases (RandomOracle.mem_support_memoize_iff _ q ca (v, ca')).mp hm with ⟨hl, he⟩ | ⟨-, hv, he⟩
-  · dsimp only at hl he
-    rw [he]
-    obtain ⟨_, _, rfl, -⟩ := List.lookup_eq_some_iff.mp hl
-    exact ⟨hca (q, v) (by simp), hca⟩
-  · dsimp only at hv he
-    rw [he]
-    have hlt := lt_two_pow_dyadic hv
-    exact ⟨hlt, fun e he => (List.mem_cons.mp he).elim (· ▸ hlt) (hca e)⟩
+    v < 2 ^ ob κ ∧ ∀ e ∈ ca', e.2 < 2 ^ ob κ :=
+  RandomOracle.memoize_invariant (fun _ => (dyadicSample ob κ).eval)
+    (fun _ y => y < 2 ^ ob κ) q ca hca (fun _ hv => lt_two_pow_dyadic hv) (v, ca') hm
 
 private theorem reply_len_commit {sb ob : ℕ → ℕ} {κ h : ℕ} (hh : h < 2 ^ ob κ) :
     rlen (.inr (.inl (.commitMsg (some h)))) ≤ roReplyCap sb ob κ := by
@@ -574,7 +567,7 @@ private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsE
 /-- Real-world `Computational.Profile` for `roCommitProtocol` over `control` (#8377, #5293). -/
 @[expose] def roCommitSource {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
     Computational.Profile 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
-      AdvQ AdvR := ⟨roCommitRealNetPort, ROCommitAdversaryAdmissible control,
+      AdvQ AdvR := ⟨roCommitRealNetPort, SteadyAdversaryAdmissible roCommitRealNetPort control,
     Computational.AdversaryCap comPartyPort roCommitRealNetPort control⟩
 
 /-- Ideal-world `Computational.Profile` for `fcom` at `comIdealNetPort` (#8377, #5293). -/
@@ -586,7 +579,8 @@ private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsE
 theorem roCommitSource_eligible_dummy :
     (roCommitSource roCommitRealNetPort).Eligible roCommitRealNetPort
       (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) :=
-  ⟨Adversary.isPPT_dummyAdversary 2 roCommitRealNetPort, roCommitAdversaryAdmissible_dummy⟩
+  ⟨Adversary.isPPT_dummyAdversary 2 roCommitRealNetPort,
+    steadyAdversaryAdmissible_dummy 2 roCommitRealNetPort⟩
 
 /-- Every strict-PPT environment is unconditionally admitted when paired with `dummyAdversary`. -/
 theorem roCommitSource_tests_dummy (C : Finset (Fin 2))
@@ -602,7 +596,7 @@ theorem roCommitSource_tests_dummy (C : Finset (Fin 2))
 
 /-- Original library result (no cited source theorem): explicit uniform strict-PPT
 `Computational.Witness` certifying `compSim (roCommitSim saltBits outBits) A` for admissible
-adversaries `A` (`ROCommitAdversaryAdmissible`, excluding adversaries that retain replies across
+adversaries `A` (`SteadyAdversaryAdmissible`, excluding adversaries that retain replies across
 activations via `steady` or whose request lengths depend on untruncated replies via `sends`;
 removing this restriction is tracked in #5293), when `saltBits`, `outBits` are unary polytime and
 eventually `≥ κ` (#8377, #5293; static-corruption pull-based local ports, not ITM UC [Canetti2020];
@@ -649,7 +643,7 @@ theorem roCommit_dummy_witness {saltBits outBits : ℕ → ℕ}
 
 /-- Original library result (no cited source theorem): uniform strict-PPT
 `Computational.EmulatesOn` of `fcom.toProtocol` by `roCommitProtocol saltBits outBits` over
-admissible adversaries (`ROCommitAdversaryAdmissible`), excluding adversaries that retain replies
+admissible adversaries (`SteadyAdversaryAdmissible`), excluding adversaries that retain replies
 across activations (`steady`) or whose request lengths depend on untruncated replies (`sends`);
 removing this restriction is tracked in #5293.
 
