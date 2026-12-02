@@ -623,12 +623,14 @@ private theorem toOuterMeasure_run_micaliMemoize_not_goodState_le [BEq α] {β :
       cases q with
       | inl msg =>
         supp_cases hx [RandomOracle.memoizeSum_inl] with ⟨⟨_, tr_MT'⟩, hmem, rfl⟩
-        have : tr_MT'.length ≤ tr_MT.length + 1 := length_le_of_mem_support_memoize _ msg tr_MT hmem
+        have : tr_MT'.length ≤ tr_MT.length + 1 :=
+          RandomOracle.length_le_of_mem_support_memoize _ msg tr_MT hmem
         simpa [micaliMTCost, micaliFSCost] using
           hstep (3 * tr_MT'.length + tr_FS.length) (3 * tr_MT.length + tr_FS.length) 3 (by omega)
       | inr xrt =>
         supp_cases hx [RandomOracle.memoizeSum_inr] with ⟨⟨_, tr_FS'⟩, hmem, rfl⟩
-        have : tr_FS'.length ≤ tr_FS.length + 1 := length_le_of_mem_support_memoize _ xrt tr_FS hmem
+        have : tr_FS'.length ≤ tr_FS.length + 1 :=
+          RandomOracle.length_le_of_mem_support_memoize _ xrt tr_FS hmem
         simpa [micaliMTCost, micaliFSCost] using
           hstep (3 * tr_MT.length + tr_FS'.length) (3 * tr_MT.length + tr_FS.length) 1 (by omega))
     hMT hFS (s := ([], [])) (not_not.mpr (micaliGoodState_nil V L))
@@ -879,7 +881,7 @@ theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List B
       V.PolyTime enc ∧
       (∀ x, V.coins x ≤ c * (Nat.log 2 (enc x).length + 1)) ∧
       (∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) ∧
-      ComputableInPolyTime compile (encPair enc encBits) encBits ∧
+      ComputableInPolyTime compile (encProd enc encBits) encBits ∧
       (∀ x, x ∈ R.language ↔ ∃ table, V.tableVerifier (x, table) = true) ∧
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
       (∀ x w, R.IsWitness x w →

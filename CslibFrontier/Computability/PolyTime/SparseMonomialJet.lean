@@ -955,7 +955,7 @@ private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (Lis
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℤ) × List ℤ) × ℤ =>
         SparseMonomialJet.hornerShiftStep p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary encIntBin) (encList encIntBin)) encIntBin)
+      (encProd (encProd (encProd encUnary encIntBin) (encList encIntBin)) encIntBin)
       (encList encIntBin) := by
     unfold SparseMonomialJet.hornerShiftStep; fun_prop
   let bElem (Lt Lc : ℕ) : ℕ := 2 * Lc + Lc * Lt + 2
@@ -1015,7 +1015,7 @@ Boolean list encoding `encX` (both `encBits` and `encList encBool`). -/
   exact intBin_sum.comp (mapWithInput hrange (hxu.ite'
     (by fun_prop : ComputableInPolyTime
       (fun p : α × ℕ => (taylorShiftZJet 1 (t p.1) ((rowCoeffs p.1).getD p.2 [])).getD 0 0)
-      (encPair encIn encUnary) encIntBin) (const 0)))
+      (encProd encIn encUnary) encIntBin) (const 0)))
 
 /-- Compositional plain polynomial-time certificate for `evalTaylorCorrectionZJet` supporting any
 sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
@@ -1039,7 +1039,7 @@ sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
     (hUu.ite' (by fun_prop)
       (by fun_prop))
   have hcol : ComputableInPolyTime (fun p : (α × ℕ) × List ℤ => p.2.getD p.1.2 0)
-      (encPair (encPair encIn encUnary) (encList encIntBin)) encIntBin := by fun_prop
+      (encProd (encProd encIn encUnary) (encList encIntBin)) encIntBin := by fun_prop
   exact mapWithInput (range.comp hJ) (intBin_sum.comp (mapWithInput (huJets.comp ha) hcol))
 
 /-- Compositional plain polynomial-time certificate for `evalAffineInputZJet` supporting both
@@ -1083,10 +1083,10 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
     mulZJet par.1 acc (truncZJet par.1 (par.2.getD v []))
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × List (List ℤ)) × List ℤ) × ℕ => stepFn p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary (encList (encList encIntBin))) (encList encIntBin))
+      (encProd (encProd (encProd encUnary (encList (encList encIntBin))) (encList encIntBin))
         encNat)
       (encList encIntBin) := by
-    let encLeft := encPair (encPair encUnary (encList (encList encIntBin))) (encList encIntBin)
+    let encLeft := encProd (encProd encUnary (encList (encList encIntBin))) (encList encIntBin)
     have hget := listGetD_binary (encA := encList encIntBin) []
       (fst encLeft encNat).fst'.snd' (snd encLeft encNat)
     dsimp only [stepFn]
@@ -1152,8 +1152,8 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
   have hstep : ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × (ℤ × List (List ℤ))) × List ℤ) × List ℕ =>
         stepFn p.1.1 p.1.2 p.2)
-      (encPair
-        (encPair (encPair (encPair encUnary encUnary) (encPair encIntBin
+      (encProd
+        (encProd (encProd (encProd encUnary encUnary) (encProd encIntBin
           (encList (encList encIntBin)))) (encList encIntBin))
         (encList encNat))
       (encList encIntBin) := by dsimp only [stepFn]; fun_prop

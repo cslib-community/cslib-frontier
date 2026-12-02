@@ -164,8 +164,8 @@ variable {W : Type} [DecidableEq W]
 @[fun_prop]
 theorem computableInPolyTime_denseRelabel_unary (enc : W ↪ List Bool) :
     ComputableInPolyTime (CNF.denseRelabel (V := W))
-      (encList (encList (encPair enc encBool)))
-      (encList (encList (encPair encUnary encBool))) := by
+      (encList (encList (encProd enc encBool)))
+      (encList (encList (encProd encUnary encBool))) := by
   unfold CNF.denseRelabel CNF.relabel Clause.relabel Prod.map
   fun_prop
 
@@ -174,7 +174,7 @@ any variable encoding. -/
 @[fun_prop]
 theorem computableInPolyTime_denseRelabel (enc : W ↪ List Bool) :
     ComputableInPolyTime (CNF.denseRelabel (V := W))
-      (encList (encList (encPair enc encBool)))
+      (encList (encList (encProd enc encBool)))
       Cslib.Complexity.encCNF := by
   have heq : CNF.denseRelabel (V := W) = fun φ => (CNF.denseRelabel φ).relabel id :=
     funext fun _ => (CNF.relabel_id _).symm

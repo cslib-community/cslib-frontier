@@ -700,6 +700,36 @@ class ReviewRecordTests(unittest.TestCase):
                 claims = [r for r in self.check(*posts)[0] if "claims review" in r]
                 self.assertEqual(claims == [], ends, claims)
 
+    def test_claim_released_ends_only_the_matching_reviewers_earlier_claim_at_the_head(self) -> None:
+        claim = post(f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z",
+                     "2026-11-25T04:40:00Z", "claim")
+        released = post(f"CLAIM-RELEASED head={SHA} by=rev-b reason=already reviewed",
+                        "2026-11-25T04:45:00Z")
+        self.assertEqual(self.check(approve(), claim, released), ([], []))
+        bold_with_hold_word = post(
+            f"  **CLAIM-RELEASED head={SHA} by=rev-b reason=holding off for another reviewer**",
+            "2026-11-25T04:45:00Z")
+        self.assertEqual(self.check(approve(), claim, bold_with_hold_word), ([], []))
+        same_post = post(
+            f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z\n"
+            f"CLAIM-RELEASED head={SHA} by=rev-b reason=yielded to earlier claim",
+            "2026-11-25T04:40:00Z")
+        self.assertEqual(self.check(approve(), same_post), ([], []))
+        by_other = post(f"CLAIM-RELEASED head={SHA} by=rev-c reason=impatient",
+                        "2026-11-25T04:45:00Z")
+        self.assertRefused(self.check(approve(), claim, by_other),
+                           "`rev-b` claims review", f"CLAIM-RELEASED head={SHA} by=rev-b")
+        other_head = post(f"CLAIM-RELEASED head={'b' * 40} by=rev-b reason=stale",
+                          "2026-11-25T04:45:00Z")
+        self.assertRefused(self.check(approve(), claim, other_head), "`rev-b` claims review")
+        fenced = post(f"```\nCLAIM-RELEASED head={SHA} by=rev-b reason=example\n```",
+                      "2026-11-25T04:45:00Z")
+        self.assertRefused(self.check(approve(), claim, fenced), "`rev-b` claims review")
+        reclaimed = post(f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:35Z",
+                         "2026-11-25T04:50:00Z")
+        self.assertRefused(self.check(approve(), claim, released, reclaimed),
+                           "`rev-b` claims review")
+
     def test_request_changes_after_the_newest_approval_at_the_head_refuses(self) -> None:
         changes = post(f"**REQUEST_CHANGES** at `{SHA[:12]}` by `rev-b`\n\nThe name overclaims.",
                        "2026-11-25T04:30:00Z", "changes")

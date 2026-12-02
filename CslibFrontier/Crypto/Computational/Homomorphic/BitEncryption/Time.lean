@@ -54,7 +54,7 @@ theorem exists_encryptBitsCoins_time_bound
       ∀ (E : Scheme) (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
       ComputableInO (fun p => evaluate p.1 p.2)
-        (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits T S →
+        (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits T S →
       (∀ a, ∀ bit ∈ bits a, ProbComp.eval (E.encrypt (n a) (pk a) bit) =
         (BitString.uniformList (encCoins a)).map (evaluate (n a, pk a, bit))) →
       ∀ R Q L : α → ℕ,
@@ -72,22 +72,22 @@ theorem exists_encryptBitsCoins_time_bound
   let par := fun a => (n a, pk a)
   let rows := fun a => (bits a).zip
     (BitString.listRows (bits a).length (encCoins a) (tape a))
-  let encP := encPair encUnary encBits
-  let encR := encPair encBool encBits
+  let encP := encProd encUnary encBits
+  let encR := encProd encBool encBits
   have hrows : ComputableInPolyTime rows input (encList encR) :=
     (ComputableInPolyTime.zip encBool encBits).comp
       ((ComputableInPolyTime.bitsToList.comp hbits).prod <| show ComputableInPolyTime
         (fun a => BitString.listRows (bits a).length (encCoins a) (tape a)) input
           (encList encBits) by fun_prop)
   have hprepare : ComputableInPolyTime (fun a => (par a, rows a)) input
-      (encPair encP (encList encR)) := (hn.prod hpk).prod hrows
+      (encProd encP (encList encR)) := (hn.prod hpk).prod hrows
   obtain ⟨t, s, ht, hs, k, State, hfinite, machine, hmachine⟩ := hprepare
   let B := fun size => size + t size + s size + 1
   have hB : PolynomiallyBounded B := by dsimp only [B]; fun_prop
-  have houtput (a : α) : (encPair encP (encList encR) (par a, rows a)).length ≤
+  have houtput (a : α) : (encProd encP (encList encR) (par a, rows a)).length ≤
       t (input a).length := (hmachine a).length_output_le
   have hp : ComputableInO (fun a => (par a, rows a)) input
-      (encPair encP (encList encR)) (fun a => B (input a).length)
+      (encProd encP (encList encR)) (fun a => B (input a).length)
       (fun a => B (input a).length) :=
     ComputableInO.of_bounds ⟨k, State, hfinite, machine, hmachine⟩ 1
       (fun a => by dsimp only [B]; omega) (fun a => by dsimp only [B]; omega)
@@ -95,7 +95,7 @@ theorem exists_encryptBitsCoins_time_bound
   have hsize (a : α) : (encP (par a)).length ≤ B (input a).length ∧
       (encList encR (rows a)).length ≤ B (input a).length := by
     have := houtput a
-    simp only [length_encPair] at this
+    simp only [length_encProd] at this
     dsimp only [B]
     omega
   have hrowsLength (a : α) : (rows a).length = (bits a).length := by
@@ -112,30 +112,34 @@ theorem exists_encryptBitsCoins_time_bound
     rw [hencrypt a row.1 hbit]
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨row.2, BitString.mem_support_uniformList_iff.mpr
       (BitString.length_of_mem_listRows hseed), rfl⟩
-  have hleft := ComputableInO.fst encP encR
-  have hright := ComputableInO.snd encP encR
+  have hleft : ComputableInO Prod.fst (encProd encP encR) encP
+      (fun p => (encProd encP encR p).length) (fun p => (encProd encP encR p).length) :=
+    .fst _ _
+  have hright : ComputableInO Prod.snd (encProd encP encR) encR
+      (fun p => (encProd encP encR p).length) (fun p => (encProd encP encR p).length) :=
+    .snd _ _
   have hcall : ComputableInO
       (fun p : (ℕ × List Bool) × (Bool × List Bool) =>
-        ((p.1.1, p.1.2, p.2.1), p.2.2)) (encPair encP encR)
-      (encPair (encPair encUnary (encPair encBits encBool)) encBits)
-      (fun p => 4 * (encPair encP encR p).length)
-      (fun p => 4 * (encPair encP encR p).length) := by
+        ((p.1.1, p.1.2, p.2.1), p.2.2)) (encProd encP encR)
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits)
+      (fun p => 4 * (encProd encP encR p).length)
+      (fun p => 4 * (encProd encP encR p).length) := by
     convert (hleft.fst'.prod (hleft.snd'.prod hright.fst')).prod hright.snd' using 1 <;>
       funext p <;> omega
   have hmap := ComputableInO.mapWith (par := par) (list := rows) (hevaluate.comp hcall)
     hp.fst' hp.snd'
   have hrowSize (a : α) (row : Bool × List Bool) (hrow : row ∈ rows a) :
-      (encPair encP encR (par a, row)).length ≤ 3 * B (input a).length + 1 := by
+      (encProd encP encR (par a, row)).length ≤ 3 * B (input a).length + 1 := by
     have h := length_le_encList_of_mem encR hrow
     obtain ⟨_, _⟩ := hsize a
     enc_len
   have htimeMax (a : α) : listMax
-      (fun row => 4 * (encPair encP encR (par a, row)).length +
+      (fun row => 4 * (encProd encP encR (par a, row)).length +
         T ((n a, pk a, row.1), row.2)) (rows a) ≤
         4 * (3 * B (input a).length + 1) + R a :=
     listMax_le fun row hrow => by have := hrowSize a row hrow; have := htime a row hrow; omega
   have hspaceMax (a : α) : listMax
-      (fun row => 4 * (encPair encP encR (par a, row)).length +
+      (fun row => 4 * (encProd encP encR (par a, row)).length +
         S ((n a, pk a, row.1), row.2)) (rows a) ≤
         4 * (3 * B (input a).length + 1) + Q a :=
     listMax_le fun row hrow => by have := hrowSize a row hrow; have := hspace a row hrow; omega

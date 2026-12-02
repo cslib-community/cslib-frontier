@@ -96,7 +96,7 @@ inputs. -/
 theorem StatefulHiding.exists_priorPredictor
     {commit : List Bool → Bool → List Bool → List Bool} (hhide : StatefulHiding commit)
     (hcommit : ComputableInPolyTime (fun ⟨r, b, seed⟩ => commit r b seed)
-      (encPair encBits encBitOpening) encBits)
+      (encProd encBits encBitOpening) encBits)
     {receiver : CommitmentReceiver} (hR : receiver.IsPPT) :
     ∃ predict : ℕ → List Bool → ProbComp Bool, IsPPT encBool predict ∧
       ∀ (prior : ℕ → PMF (Bool × List Bool)) (bound : ℕ → ℕ), PolynomiallyBounded bound →

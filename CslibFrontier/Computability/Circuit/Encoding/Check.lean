@@ -77,10 +77,10 @@ protected theorem computableInPolyTime_codeCheck {σ : Signature} {eOp : σ.Op �
     ComputableInPolyTime (fun a => codeCheck σ (n a) (gates a)) encIn encBool := by
   have hbound : ComputableInPolyTime (fun p : (γ × ((σ.Op × List ℕ) × ℕ)) × ℕ =>
       decide (p.2 < n p.1.1 + p.1.2.2))
-      (encPair (encPair encIn (encPair (Circuit.encGate eOp) encUnary)) encNat) encBool :=
+      (encProd (encProd encIn (encProd (Circuit.encGate eOp) encUnary)) encNat) encBool :=
     binary_lt' (snd _ _) (unary_to_binary.comp (by fun_prop))
   have hzip : ComputableInPolyTime (fun a => (gates a).zipIdx)
-      encIn (encList (encPair (Circuit.encGate eOp) encUnary)) := by fun_prop
+      encIn (encList (encProd (Circuit.encGate eOp) encUnary)) := by fun_prop
   unfold codeCheck
   exact allWithInput hzip (bool_and'
     (decide_eq' (unary_to_binary.comp (by fun_prop)) (harity.comp (by fun_prop)))

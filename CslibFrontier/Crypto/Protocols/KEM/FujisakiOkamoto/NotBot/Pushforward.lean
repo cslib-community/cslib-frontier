@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product.Split
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Re-indexing the random oracles of `FO-notbot`
@@ -151,31 +152,14 @@ with decoupled implicit-rejection keys have the same output distribution. -/
 theorem eagerCoupledGame_eq_eagerFbGame [Fintype M] [Finite R] [Fintype CT] [Finite K]
     (S : Scheme PK SK M R CT K) (A : ROAdversary PK M R CT K) (b : Bool) :
     S.eagerCoupledGame A b = S.eagerFbGame A b := by
-  simp only [eagerCoupledGame, eagerFbGame, keyGenNotBot, encapsNotBot, encapsBot,
-    Probability.PMF.monad_bind_eq_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind]
-  congr 1 with ⟨pk, sk⟩ : 1
-  dsimp only
+  simp only [eagerCoupledGame, eagerFbGame, keyGenNotBot, encapsNotBot, encapsBot, pmf_norm]
+  peel_binds keys
   symm
-  calc _ = (ProbComp.eval S.sampleMsg).bind fun _ =>
-        S.coinTable.bind fun G =>
-          (S.keyTable CT).bind fun Hq =>
-            (S.keyTable (Bool × M × CT)).bind fun Hraw =>
-              (S.keyTable CT).bind fun _ =>
-                (ProbComp.eval S.sampleMsg).bind fun mStar =>
-                  (ProbComp.eval S.sampleKey).bind fun kRand =>
-                    OracleComp.interpret
-                      (S.eagerCoupledHandler G Hq Hraw pk sk (encT S.pke G pk mStar))
-                      (A ⟨pk, encT S.pke G pk mStar, if b = true then kRand else
-                        S.coupledH G Hq Hraw pk sk (false, mStar, encT S.pke G pk mStar)⟩) := by
-        congr 1 with s : 1
-        congr 1 with G : 1
-        rw [bind_keyTable_reindex S G pk sk]
-        iterate 5 refine congrArg (PMF.bind _) (funext fun _ => ?_)
-        congr 1
-        funext q
-        exact S.eagerFbHandler_reindex G _ _ _ pk sk s _ q
-    _ = _ := by simp only [PMF.bind_const]
+  refine Eq.trans ?_ (PMF.bind_const (ProbComp.eval S.sampleMsg) _)
+  peel_binds s G
+  rw [bind_keyTable_reindex S G keys.1 keys.2]
+  simp only [fun Hq Hraw Hfb' cStar =>
+    funext (S.eagerFbHandler_reindex G Hq Hfb' Hraw keys.1 keys.2 s cStar), PMF.bind_const]
 
 end Scheme
 

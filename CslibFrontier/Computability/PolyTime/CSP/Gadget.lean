@@ -54,8 +54,8 @@ theorem computableInPolyTime_instantiate (encRel : Rel ↪ List Bool) (B : ℕ) 
       (fun p : (ℕ × List ℕ) × CSP Rel (Bool × ℕ) =>
         let ((index, scope), body) := p
         instantiate B index scope body)
-      (encPair (encPair encUnary (encList encNat))
-        (encCSP encRel (encPair encBool encUnary))) (encCSP encRel encNat) := by
+      (encProd (encProd encUnary (encList encNat))
+        (encCSP encRel (encProd encBool encUnary))) (encCSP encRel encNat) := by
   unfold instantiate Cslib.Logic.PL.CSP.relabel Constraint.relabel
   fun_prop
 
@@ -67,10 +67,10 @@ theorem computableInPolyTime_replaceGadgets [Finite Src]
     ComputableInPolyTime (replaceGadgets B templates)
       (encCSP encSrc encNat) (encCSP encRel encNat) := by
   have ht : ComputableInPolyTime templates encSrc
-      (encCSP encRel (encPair encBool encUnary)) := of_finite _
+      (encCSP encRel (encProd encBool encUnary)) := of_finite _
   have hi := computableInPolyTime_instantiate encRel B
   have hz : ComputableInPolyTime (fun F : CSP Src ℕ => F.zipIdx)
-      (encCSP encSrc encNat) (encList (encPair (encConstraint encSrc encNat) encUnary)) :=
+      (encCSP encSrc encNat) (encList (encProd (encConstraint encSrc encNat) encUnary)) :=
     (ComputableInPolyTime.zipIdx _)
   unfold replaceGadgets
   apply flatMapWithInput hz

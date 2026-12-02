@@ -166,15 +166,15 @@ private theorem isPPTOn_lorToSingleAt_choose {Msg : Type} {encMsg : Msg ↪ List
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encrypt n k msg))
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hadversary : adversary.IsPPT encMsg) :
-    IsPPTOn (encPair (encPair encUnary encBits) encUnary)
-      (encPair (encPair encMsg encMsg) encBits)
+    IsPPTOn (encProd (encProd encUnary encBits) encUnary)
+      (encProd (encProd encMsg encMsg) encBits)
       (fun p => (lorToSingleAt valid encrypt Q adversary p.2).choose p.1.1 p.1.2) := by
-  let EIn := encPair (encPair encUnary encBits) encUnary
-  let E1 := encPair EIn encBits
-  let E2 := encPair E1 encLoRLoopState
-  let E3 := encPair E2 (encChoiceOut encMsg)
+  let EIn := encProd (encProd encUnary encBits) encUnary
+  let E1 := encProd EIn encBits
+  let E2 := encProd E1 encLoRLoopState
+  let E3 := encProd E2 (encChoiceOut encMsg)
   have hcondPair : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => (p.2, Q p.1.1)) EIn (encPair encUnary encUnary) := by
+      (fun p : (ℕ × List Bool) × ℕ => (p.2, Q p.1.1)) EIn (encProd encUnary encUnary) := by
     dsimp only [EIn]; fun_prop
   have hcond := (ComputableInPolyTime.unary_lt).comp hcondPair
   have hstart : IsPPTOn EIn encBits
@@ -206,10 +206,10 @@ private theorem isPPTOn_lorToSingleAt_choose {Msg : Type} {encMsg : Msg ↪ List
     fun r choice => ((ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice),
       encLoRToSingleState ⟨true, r.1.1.1.2, r.1.1.2, ChoiceOut.state choice, r.2.2⟩)
   have hpost : ComputableInPolyTime (fun s : _ × ChoiceOut Msg => fPost s.1 s.2)
-      E3 (encPair (encPair encMsg encMsg) encBits) := by
+      E3 (encProd (encProd encMsg encMsg) encBits) := by
     dsimp only [E3, encChoiceOut]
     exact ComputableInPolyTime.prod (by fun_prop) hrec.encoding_comp
-  have hyes : IsPPTOn EIn (encPair (encPair encMsg encMsg) encBits)
+  have hyes : IsPPTOn EIn (encProd (encProd encMsg encMsg) encBits)
       (fun p : (ℕ × List Bool) × ℕ => do
         let st₀ ← adversary.start p.1.1 p.1.2
         let mid ← lorRunOn valid encrypt adversary p.1.1 p.1.2 true p.2 (st₀, [])
@@ -260,7 +260,7 @@ theorem isPPT_lorToSingleAt {Msg : Type} {encMsg : Msg ↪ List Bool}
           dsimp only [encGuessInput, encLoRLoopState]; fun_prop)
     have harg : ComputableInPolyTime
         (fun q : (ℕ × List Bool × List Bool) × (List Bool × List (List Bool)) => (q.1.1, q.2))
-        (encPair encGuessInput encLoRLoopState) encLoRStageInput := by
+        (encProd encGuessInput encLoRLoopState) encLoRStageInput := by
       dsimp only [encLoRStageInput, encGuessInput, encLoRLoopState]; fun_prop
     simpa only [lorToSingleAt] using IsPPTOn.cond (encLoRToSingleState_active_polyTime hdecoded)
       (hrun.bind_with (hadversary.guess.preprocess harg)) (ComputableInPolyTime.const false).isPPTOn
