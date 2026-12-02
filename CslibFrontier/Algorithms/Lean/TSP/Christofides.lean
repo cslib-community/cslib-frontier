@@ -206,14 +206,8 @@ theorem cycleCost_shortcutTour_le {δ : Fin n → Fin n → ℕ} (hsymm : ∀ x 
     | nil =>
       have key {a b : Fin n}
           (hab : Relation.EqvGen (fun x y => ∃ e ∈ ([] : List (WeightedEdge n ℕ)),
-            x = e.u ∧ y = e.v) a b) : a = b := by
-        induction hab with
-        | rel _ _ h =>
-          let ⟨_, h, _⟩ := h
-          nomatch h
-        | refl => rfl
-        | symm _ _ _ ih => exact ih.symm
-        | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+            x = e.u ∧ y = e.v) a b) : a = b :=
+        Relation.eqvGen_le (fun _ _ ⟨_, h, _⟩ => nomatch h) _ _ hab
       exact absurd (congrArg Fin.val (key (hT ⟨0, h⟩ ⟨1, hn⟩))) Nat.zero_ne_one
     | cons _ _ => exact List.cons_ne_nil _ _
   rw [shortcutTour, dite_eq_left h]
