@@ -28,8 +28,7 @@ the list represents the corresponding clamped state.
 
 * `Cslib.RowCompression.CandidateRow.posList`: the lists of the clamped states.
 * `Cslib.RowCompression.CandidateRow.tests_of_approx`: retention from a buffered comparison.
-* `Cslib.RowCompression.CandidateRow.threshold_eq`, `Cslib.RowCompression.CandidateRow.default_eq`:
-  the thresholds and the defaults from the representatives.
+* `Cslib.RowCompression.CandidateRow.threshold_eq`: the thresholds from the representatives.
 -/
 
 public section
@@ -193,29 +192,6 @@ theorem threshold_eq (hn : ∀ j, 0 < n j) (hR : ∀ j, 0 ≤ R j) {j : ℕ}
   (posList_reps (posList hn hR j ht)).threshold_eq
     (clampedIterate_default_nonneg le_rfl (fun i _ => hR i))
     (hn j)
-
-/-- **The default** after a group from its representatives. -/
-theorem default_eq (hn : ∀ j, 0 < n j) (hK : ∀ j, 0 < K j) (hR : ∀ j, 0 ≤ R j) {j : ℕ}
-    (ht : ∀ i < j, X.Tests n K ρ R i) : (state s n K ρ R Δ (j + 1)).defaultValue =
-      min (R j) (max (thresholdAt s n K ρ R Δ j) (min (max (state s n K ρ R Δ j).defaultValue
-        (kthLargest (K j) (range (X.count n j))
-          (PosList.guarded (X.repPos n j) fun y => input s n K ρ R Δ j y 0)))
-        (3 * thresholdAt s n K ρ R Δ j))) := by
-  have h := (posList_reps (posList hn hR j ht)).newDefault_eq (n := n j) (ρ := ρ j)
-    (clampedIterate_default_nonneg le_rfl (fun i _ => hR i)) (hK j)
-  exact congrArg (min (R j)) h
-
-/-- A representative from the new terms has the default entry in the preceding clamped row. -/
-theorem state_row_cand (hn : ∀ j, 0 < n j) (hR : ∀ j, 0 ≤ R j) {j : ℕ}
-    (ht : ∀ i < j, X.Tests n K ρ R i) {c : ℕ} {y : ι} (hc : X.repPos n j c = some y)
-    (hco : oldLen n j ≤ c) :
-    (state s n K ρ R Δ j).row y = defaultEntry (state s n K ρ R Δ j).defaultValue := by
-  refine (posList hn hR j ht).cover y fun o ho he => ?_
-  classical
-  unfold repPos at hc
-  split_ifs at hc with hrep
-  have ho' : X.cand n j o = some y := by rw [cand, candPos, ite_eq_left ho, he]
-  exact hrep.2 o (by omega) (ho'.trans hc.symm)
 
 end CandidateRow
 

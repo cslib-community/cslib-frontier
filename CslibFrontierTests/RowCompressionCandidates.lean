@@ -40,14 +40,20 @@ private def zeroRow : CandidateRow (Finset.univ : Finset Unit) (fun _ _ _ => 0) 
   mem _ _ _ _ _ := Finset.mem_univ _
   cover _ _ _ := rfl
 
--- A zero increment may enumerate an endpoint. Rejecting that candidate satisfies the first
+-- A zero increment enumerates an in-range representative. Rejecting it satisfies the first
 -- group's retention tests and still gives a list of the clamped row.
 example :
     let one : ℕ → ℕ := fun _ => 1
     let floor : ℕ → ℝ := fun _ => 1
     let prev := CandidateRow.state Finset.univ one one floor floor (fun _ _ _ => 0) 1
-    PosList Finset.univ prev.defaultValue prev.row 1 (zeroRow.pos one 1) := by
+    0 < zeroRow.count one 0 ∧ zeroRow.repPos one 0 0 = some () ∧
+      zeroRow.keep 0 0 = false ∧
+      PosList Finset.univ prev.defaultValue prev.row 1 (zeroRow.pos one 1) := by
   dsimp only
+  have hcount : 0 < zeroRow.count (fun _ => 1) 0 := by decide
+  have hrep : zeroRow.repPos (fun _ => 1) 0 0 = some () := by
+    simp [CandidateRow.repPos, CandidateRow.cand, CandidateRow.oldLen, candPos, IsRep, zeroRow]
+  refine ⟨hcount, hrep, rfl, ?_⟩
   apply zeroRow.posList (fun _ => by decide) (fun _ => zero_le_one) 1
   intro j hj
   have hj0 : j = 0 := by omega
