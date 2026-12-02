@@ -238,8 +238,8 @@ theorem artifact_size_of_exact_seed (E : Scheme)
   have hmem : (j.artifact evalE).2 ∈ (ProbComp.eval (E.spliceEncryptedKeyLink j.primitive.n
       ctx.2.1 ctx.2.2.1 (replacement ctx) ctx.2.2.2.2.1 ctx.2.2.2.2.2 j.challenge)).support := by
     rw [law, PMF.mem_support_map_iff]
-    exact ⟨j.seed, BitString.mem_support_uniformList_iff.mpr (by simpa only [ctx, hdepth] using hseed),
-      rfl⟩
+    exact ⟨j.seed, BitString.mem_support_uniformList_iff.mpr
+      (by simpa only [ctx, hdepth] using hseed), rfl⟩
   constructor
   · rw [← hdepth]
     exact length_encPublicKey_support_splice_le hcut hkeys
@@ -327,7 +327,8 @@ theorem exists_dispatch_time_bound :
     Scheme.linkStateDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
   dsimp only [Scheme.encLinkState] at hd
   have hb := (ComputableInPolyTime.length (encProd encBits encBits)).comp hd.snd'.fst'
-  have ha := (ComputableInPolyTime.length (encProd encBits encBits)).comp hd.snd'.snd'.snd'.snd'.fst'
+  have ha := (ComputableInPolyTime.length (encProd encBits encBits)).comp
+    hd.snd'.snd'.snd'.snd'.fst'
   have hcap : ComputableInPolyTime (fun p => p.1.capacity) coreEnc encUnary := by
     dsimp [coreEnc]
     fun_prop
@@ -347,14 +348,16 @@ theorem exists_dispatch_time_bound :
     (fun p => by have h := hs p; dsimp only [Function.comp_apply] at h; dsimp [P]; omega)
   refine ⟨P, by dsimp [P]; fun_prop, ?_⟩
   intro evalCh evalE evalGu TA SA TG SG TH SH hart hg htest
-  have hm := ComputableInO.fst encModLeveledGameParameters (encProd encBits (encProd encBits encBits))
-  have hrest := ComputableInO.snd encModLeveledGameParameters (encProd encBits (encProd encBits encBits))
+  let payload := encProd encBits (encProd encBits encBits)
+  have hm := ComputableInO.fst encModLeveledGameParameters payload
+  have hrest := ComputableInO.snd encModLeveledGameParameters payload
   have hp := encModLeveledGameParameters_primitive_inO.comp_linear hm
   have hn := encModLeveledPrimitiveParameters_n_inO.comp_linear hp
   have hqe := encModLeveledPrimitiveParameters_encCoins_inO.comp_linear hp
   have hch := encModLeveledGameParameters_chooseCoins_inO.comp_linear hm
   have hgu := encModLeveledGameParameters_guessCoins_inO.comp_linear hm
-  have hhead := ComputableInO.of_linear (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) true)
+  have hhead := ComputableInO.of_linear
+    (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) true)
   have htail := ComputableInO.of_linear (ComputableInDegree.tail (enc₁ := encBool) (enc := encBits))
   have hfirst := hhead.comp_linear hrest.fst'
   have htail1 := htail.comp_linear hrest.fst'
@@ -368,14 +371,16 @@ theorem exists_dispatch_time_bound :
   have hjob := encModLinkGuessJob_mk_inO hp hsaved hct (htake.comp_linear (htape.prod hlc.snd'))
   have harg := (hn.prod (hart.comp hjob)).prod
     (hch.prod (hqe.prod (hdrop.comp_linear (htape.prod hlc.snd'))))
-  have htag := (ComputableInO.constZero (encMid := encBits) [false]).append (encOut := encBits) (g := fun x => false :: x.2.2.1) hct (fun _ => rfl)
+  have htag := (ComputableInO.constZero (encMid := encBits) [false]).append (encOut := encBits)
+    (g := fun x => false :: x.2.2.1) hct (fun _ => rfl)
   have hdirect := hg.comp ((hn.prod (hsaved.prod htag)).prod (htake.comp_linear (htape.prod hgu)))
-  have hfalse := ComputableInO.constZero (encIn := encModLeveledGuessReplay) (encMid := encBool) false
+  have hfalse := ComputableInO.constZero
+    (encIn := encModLeveledGuessReplay) (encMid := encBool) false
   have hlink (bit : Bool) := hlc.fst'.ite ((htest bit).comp harg) hfalse
   have hall := hfirst.ite (hsecond.ite hfalse hdirect) (hsecond.ite (hlink true) (hlink false))
   apply hall.mono 32 <;> intro x <;>
     dsimp only [Function.comp_apply, cost, core, job, testArg, directArg, encModLeveledGuessReplay,
-      coreEnc] <;>
+      coreEnc, payload] <;>
     by_cases h₁ : x.2.1.headD true = true <;> by_cases h₂ : x.2.1.tail.headD true = true <;>
     by_cases h₃ : (spliceLayout (x.1.primitive, x.2.1.tail.tail)).1 = true <;>
     simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ h₃ <;>
