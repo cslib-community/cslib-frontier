@@ -7849,6 +7849,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Interpretation.Bits
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ThresholdCounting
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.TotalOrder
+public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveBound
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
 public import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
