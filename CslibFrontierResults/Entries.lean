@@ -1648,7 +1648,7 @@ register_result "goldreich-coin-split-promise-corp" where
     Cslib.Complexity.PromiseProblem.coinSplit_mem_PromiseCoRP
   ]
   scope := "Instances x of any encoded type, |x| = (encA x).length; A' is a function of the \
-    instance and the coin string, polynomial-time on encPair encA encBits for item 2, with \
+    instance and the coin string, polynomial-time on encProd encA encBits for item 2, with \
     error below 2^-(p'(|x|)+1) over 2 p'(|x|) coins, stated by counting. Item 1 is \
     the explicit sampler hits Pi'_yes with probability > 1/2 on members of S \
     (half_lt_toOuterMeasure_coinSplit_yes), giving RPReducibleWithError with threshold 1/2 \
@@ -5036,7 +5036,7 @@ register_result "goldreich-kolmogorov-universal" where
   scope := "The compared machine M is a deterministic native multi-tape machine over Bool with \
     finitely many states, run on arbitrary bit strings. The universal machine U is any \
     deterministic native multi-tape machine over Bool, with any state type, satisfying \
-    IsUniversal (Definition 1.8): on encPair encBits encBits (eDesc (desc eS eBit M'), x) it \
+    IsUniversal (Definition 1.8): on encProd encBits encBits (eDesc (desc eS eBit M'), x) it \
     halts with output o exactly when M' halts on x with o, for every finite-state binary M'; \
     the finite-state case includes the source's machines. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
@@ -6817,7 +6817,7 @@ register_result "merkle-tree-position-binding" where
     predicate on words may be; the source's finite, efficiently recognizable and polynomially \
     bounded leaf spaces of Definition 2.9, p. 30, are instances). If H is collision resistant \
     (CollisionResistantOn, Attack Game 8.1 and Definitions 8.1–8.2, p. 290, against uniform \
-    strict PPT finders) on merkleHashDomain leafSpace, the leaves and the pairs encPair (l, r) \
+    strict PPT finders) on merkleHashDomain leafSpace, the leaves and the pairs encProd (l, r) \
     of two n-bit digests, then every uniform strict PPT adversary breaks position binding \
     (MerklePositionBinding, Attack Game 8.2 and Definition 8.4) with negligible probability. \
     The verifier merkleVerify checks the path length, the position range, that every label has \
@@ -7863,7 +7863,7 @@ register_result "elgamal-multiplicative-homomorphism" where
     PrimeOrderGroupFamily F. Algebraically, componentwise addition on F.Carrier d × F.Carrier d \
     sends encryptions under u with plaintexts m₁, m₂ and exponents β₁, β₂ to the encryption of \
     m₁ + m₂ with exponent β₁ + β₂ (elGamalEncrypt_add) and commutes with decryption \
-    (elGamalDecrypt_add). On framed bit-word ciphertexts encPair encBits encBits (encode v, \
+    (elGamalDecrypt_add). On framed bit-word ciphertexts encProd encBits encBits (encode v, \
     encode e), elGamalAddCiphertext applies F.add to both components in deterministic polynomial \
     time (computableInPolyTime_elGamalAddCiphertext). For any honest key pair in the support of \
     elGamalKeyGenProb d n and any ciphertexts ct₁, ct₂ in the supports of elGamalEncryptProb for \
@@ -10857,7 +10857,7 @@ register_result "goldreich-xsat-promise-np-conp" where
       locator := "Chapter 2 (printed p. 114, PDF p. 139)" }
   ]
   theorems := [Cslib.Complexity.xSAT_mem_PromiseNP_inter_promiseClass_coNP]
-  scope := "Pairs of CNFs under encPair encCNF encCNF. The promise is that exactly one \
+  scope := "Pairs of CNFs under encProd encCNF encCNF. The promise is that exactly one \
     formula is satisfiable, and the yes case is when it is the first. Each promise class \
     requires a separating language in the corresponding ordinary class. \
     Outside check: PR #6169, review 5939821895."
@@ -12979,7 +12979,7 @@ register_result "nexp-bounded-acceptance-complete" where
     bits, and binary step/certificate-length bound steps (encNat), instantiating the exercise's \
     unspecified NEXP-complete language. Acceptance requires some bit certificate c with \
     |c| ≤ steps for which the universal interpreter halts with output [true] within steps steps \
-    on encPair encBits encBits (input, c). Hardness and the NEXP = EXP collapse quantify over \
+    on encProd encBits encBits (input, c). Hardness and the NEXP = EXP collapse quantify over \
     every source type and injective bit-string encoding under total native polynomial-time \
     many-one reductions. Source check: outside-fleet agent check (reviewer-codex-edemaine) on \
     PR #5591 at 929cb9c76428: \

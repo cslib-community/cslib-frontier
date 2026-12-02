@@ -69,10 +69,11 @@ theorem List.countP_eq_card_filter_getElem {α : Type*} (xs : List α) (p : α �
   rw [List.countP_ofFn]
   rfl
 
-/-- A sum over `List.range n` is a sum over `Fin n`. -/
-theorem List.sum_map_range {M : Type*} [AddCommMonoid M] (n : ℕ) (f : ℕ → M) :
-    ((List.range n).map f).sum = ∑ i : Fin n, f i := by
-  rw [← List.map_coe_finRange_eq_range, List.map_map, ← List.ofFn_eq_map, List.sum_ofFn]
+/-- A product over `List.range n` is a product over `Fin n`. -/
+@[to_additive /-- A sum over `List.range n` is a sum over `Fin n`. -/]
+theorem List.prod_map_range {M : Type*} [CommMonoid M] (n : ℕ) (f : ℕ → M) :
+    ((List.range n).map f).prod = ∏ i : Fin n, f i := by
+  rw [← List.map_coe_finRange_eq_range, List.map_map, ← List.ofFn_eq_map, List.prod_ofFn]
   rfl
 
 /-- A tail of `List.range n`, summed as a list, is the sum over `Finset.Ico lo n`. -/

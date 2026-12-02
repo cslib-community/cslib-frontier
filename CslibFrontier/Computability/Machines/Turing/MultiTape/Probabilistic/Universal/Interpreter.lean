@@ -94,7 +94,7 @@ enc_structure eRunInput : RunInput where
 /-- Encoding of the runtime source clock, source input and reply-copy budget after the separately
 framed supplied description. -/
 def eRunParameters : (ℕ × (List ℕ × ℕ)) ↪ List Bool :=
-  encPair encUnary (encPair (encList encUnary) encUnary)
+  encProd encUnary (encProd (encList encUnary) encUnary)
 
 /-- The supplied descriptor's unary model-code size. This exposes its source/adversary program
 size even though the descriptor is runtime data here. Hardwiring it moves this charge into the
@@ -112,12 +112,12 @@ def runParameterSize (i : RunInput) : ℕ :=
   (eRunParameters (i.fuel, i.input, i.replyBits)).length
 
 /-- The encoded runtime input is the framed supplied description followed by the remaining
-runtime parameters. The factor `2` and delimiter bit are the actual `encPair` framing charge; in
+runtime parameters. The factor `2` and delimiter bit are the actual `encProd` framing charge; in
 particular, the supplied description is already included in `runInputSize`. -/
 theorem runInputSize_eq_framed (i : RunInput) :
     runInputSize i = 2 * suppliedDescSize i + 1 + runParameterSize i := by
   simp only [runInputSize, suppliedDescSize, runParameterSize, eRunInput_apply,
-    eRunParameters, descLen, length_encPair]
+    eRunParameters, descLen, length_encProd]
 
 /-- Maximum unary framed bits in one encoded request. Each request has at most `fuel` symbols, and
 every symbol written into a request buffer comes from the supplied description. This is a traffic
@@ -143,7 +143,7 @@ description. -/
 private theorem length_selectedAct_le {d : Desc} {entry : Key × Branches}
     (hentry : entry ∈ d.table) (coin : Bool) :
     (eAct (entry.2.get coin)).length ≤ descLen d := by
-  have hentryLength := length_le_encList_of_mem (encPair eKey eBranches) hentry
+  have hentryLength := length_le_encList_of_mem (encProd eKey eBranches) hentry
   cases coin <;>
     enc_len [descLen, eDesc_apply, eBranches_apply, Branches.get_false, Branches.get_true]
       at hentryLength ⊢
