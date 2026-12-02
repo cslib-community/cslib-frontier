@@ -120,7 +120,7 @@ abbrev JustesenSeedSchedulerState :=
 
 /-- Frame the retained field before the scheduler state. -/
 def encJustesenSeedSchedulerState : JustesenSeedSchedulerState ↪ List Bool :=
-  encPair encFieldContext (SeedSchedulerMachine.encState encJustesenSourceLoopState)
+  encProd encFieldContext (SeedSchedulerMachine.encState encJustesenSourceLoopState)
 
 /-- One query machine for every prepared field and setup. Re-entry supplies the data for
 the actual input word. -/
@@ -165,7 +165,7 @@ open NondeterministicQueryMachine in
 input. If it enters a scan, the scan uses the field stored in that state. -/
 theorem justesenSeedScheduler_next_inSpace {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
-    let E := encPair encJustesenSeedSchedulerState encReadChoice
+    let E := encProd encJustesenSeedSchedulerState encReadChoice
     ComputableInSpace (justesenSeedScheduler ntm c).next E encJustesenSeedSchedulerState
       (fun p => (E p).length) := by
   let setup := configurationSeedSearchSetup ntm c []
@@ -493,9 +493,9 @@ theorem configurationJustesenSeedScheduler_length_run_le_log {k : ℕ} {State : 
   have hmachine := SeedSchedulerMachine.length_run_le setup scan start SourceRoundLoop.reply
     encJustesenSourceLoopState w (B * bound) hends.1 hroot hcap bits
   rw [configurationJustesenSeedScheduler_replay ntm c w bits]
-  change (encPair encFieldContext (SeedSchedulerMachine.encState encJustesenSourceLoopState)
+  change (encProd encFieldContext (SeedSchedulerMachine.encState encJustesenSourceLoopState)
     (field, (justesenSeedSchedulerFor ntm c setup field).run w bits)).length ≤ _
-  rw [length_encPair]
+  rw [length_encProd]
   have hF : (encFieldContext field).length ≤ F * bound := hfield w
   have hA : (encSeedSearchSetup setup).length ≤ A * bound := hsetup w
   have hconst : 22 ≤ 22 * bound := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)

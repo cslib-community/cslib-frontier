@@ -36,7 +36,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 /-- The product of a list of binary naturals, by a left fold of binary multiplications. -/
 @[fun_prop]
 theorem binary_prod : ComputableInPolyTime List.prod (encList encNat) encNat := by
-  have hq := fst (encPair (encList encNat) encNat) encNat
+  have hq := fst (encProd (encList encNat) encNat) encNat
   have h := foldlWith_of_bounded_growth (encA := encNat) (encL := encList encNat)
     (encB := encNat) (par := fun l : List ℕ => l) (list := fun l => l)
     (step := fun _ s a => s * a) id' id' (const 1) (binary_mul' hq.snd' (snd _ _))

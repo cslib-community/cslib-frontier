@@ -53,56 +53,56 @@ private abbrev DescTail₃ := ℕ × ℕ × List (Key × Branches)
 private abbrev DescTail₂ := ℕ × List (Key × Branches)
 
 private abbrev eDescTail₄ : DescTail₄ ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair encUnary (encList (encPair eKey eBranches))))
+  encProd encUnary (encProd encUnary (encProd encUnary (encList (encProd eKey eBranches))))
 private abbrev eDescTail₃ : DescTail₃ ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encList (encPair eKey eBranches)))
+  encProd encUnary (encProd encUnary (encList (encProd eKey eBranches)))
 private abbrev eDescTail₂ : DescTail₂ ↪ List Bool :=
-  encPair encUnary (encList (encPair eKey eBranches))
+  encProd encUnary (encList (encProd eKey eBranches))
 
 private abbrev ICfgTail₄ := ℕ × List Turing.MultiTapeTM.Universal.Tape × List ℕ × List Channel
 private abbrev ICfgTail₃ := List Turing.MultiTapeTM.Universal.Tape × List ℕ × List Channel
 private abbrev ICfgTail₂ := List ℕ × List Channel
 
 private abbrev eICfgTail₄ : ICfgTail₄ ↪ List Bool :=
-  encPair encNat (encPair (encList Turing.MultiTapeTM.Universal.eTape)
-    (encPair (encList encUnary) (encList eChannel)))
+  encProd encNat (encProd (encList Turing.MultiTapeTM.Universal.eTape)
+    (encProd (encList encUnary) (encList eChannel)))
 private abbrev eICfgTail₃ : ICfgTail₃ ↪ List Bool :=
-  encPair (encList Turing.MultiTapeTM.Universal.eTape)
-    (encPair (encList encUnary) (encList eChannel))
+  encProd (encList Turing.MultiTapeTM.Universal.eTape)
+    (encProd (encList encUnary) (encList eChannel))
 private abbrev eICfgTail₂ : ICfgTail₂ ↪ List Bool :=
-  encPair (encList encUnary) (encList eChannel)
+  encProd (encList encUnary) (encList eChannel)
 
 private abbrev StepPayload := Turing.MultiTapeTM.Universal.Act ×
   (List (Option ℕ) × List SignType)
 private abbrev QueryPayload := ℕ × ℕ
 private abbrev eStepPayload : StepPayload ↪ List Bool :=
-  encPair Turing.MultiTapeTM.Universal.eAct
-    (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
-private abbrev eQueryPayload : QueryPayload ↪ List Bool := encPair encUnary encUnary
+  encProd Turing.MultiTapeTM.Universal.eAct
+    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
+private abbrev eQueryPayload : QueryPayload ↪ List Bool := encProd encUnary encUnary
 private abbrev ChannelTail := List ℕ × ℤ
 private abbrev eChannelTail : ChannelTail ↪ List Bool :=
-  encPair (encList encUnary) Turing.MultiTapeTM.encIntUnary
+  encProd (encList encUnary) Turing.MultiTapeTM.encIntUnary
 private abbrev KeyInput := List ℕ × (ICfg × ℕ)
 private abbrev eKeyInput : KeyInput ↪ List Bool :=
-  encPair (encList encUnary) (encPair eICfg encUnary)
+  encProd (encList encUnary) (encProd eICfg encUnary)
 private abbrev ChannelStepInput := Channel × (Option ℕ × SignType)
 private abbrev eChannelStepInput : ChannelStepInput ↪ List Bool :=
-  encPair eChannel (encPair Turing.MultiTapeTM.Universal.eSym encSign)
+  encProd eChannel (encProd Turing.MultiTapeTM.Universal.eSym encSign)
 private abbrev ChannelsStepInput := List Channel × (List (Option ℕ) × List SignType)
 private abbrev eChannelsStepInput : ChannelsStepInput ↪ List Bool :=
-  encPair (encList eChannel)
-    (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
+  encProd (encList eChannel)
+    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
 private abbrev CommandAtInput := Desc × (List ℕ × (ICfg × Bool))
 
 /-- Encoding of a description, input word, first-order configuration and branch coin. -/
 abbrev eCommandAtInput : (Desc × (List ℕ × (ICfg × Bool))) ↪ List Bool :=
-  encPair eDesc (encPair (encList encUnary) (encPair eICfg encBool))
+  encProd eDesc (encProd (encList encUnary) (encProd eICfg encBool))
 private abbrev CommandAtLookupInput := CommandAtInput × Option Branches
 
 /-- Encoding of one command-at input paired with its captured first-match result. -/
 abbrev eCommandAtLookupInput :
     ((Desc × (List ℕ × (ICfg × Bool))) × Option Branches) ↪ List Bool :=
-  encPair eCommandAtInput (encOption eBranches)
+  encProd eCommandAtInput (encOption eBranches)
 
 @[simp] private theorem eAct_toSum_step (ordinary : Turing.MultiTapeTM.Universal.Act)
     (querySymbols : List (Option ℕ)) (answerMoves : List SignType) :
@@ -145,13 +145,13 @@ private noncomputable def Desc.tail₂Compiler :
 
 /-- Retained projection of the initial-state tag. -/
 noncomputable def Desc.initialCompiler : NativeCompiler Desc.q₀ eDesc encUnary :=
-  ((NativeCompiler.first encUnary (encList (encPair eKey eBranches))).comp
+  ((NativeCompiler.first encUnary (encList (encProd eKey eBranches))).comp
     Desc.tail₂Compiler).ofOutputEq fun _ => rfl
 
 /-- Retained projection of the complete transition table. -/
 noncomputable def Desc.tableCompiler :
-    NativeCompiler Desc.table eDesc (encList (encPair eKey eBranches)) :=
-  ((NativeCompiler.second encUnary (encList (encPair eKey eBranches))).comp
+    NativeCompiler Desc.table eDesc (encList (encProd eKey eBranches)) :=
+  ((NativeCompiler.second encUnary (encList (encProd eKey eBranches))).comp
     Desc.tail₂Compiler).ofOutputEq fun _ => rfl
 
 /-- Retained projection of the nested optional control. -/
@@ -205,7 +205,7 @@ private noncomputable def ICfg.channelsCompiler :
 private noncomputable def Channel.queryCompiler :
     NativeCompiler Channel.query eChannel (encList encUnary) :=
   (NativeCompiler.first (encList encUnary)
-    (encPair (encList encUnary) Turing.MultiTapeTM.encIntUnary)).ofInputEq (encIn := eChannel)
+    (encProd (encList encUnary) Turing.MultiTapeTM.encIntUnary)).ofInputEq (encIn := eChannel)
       (fun channel => (channel.query, channel.answer, channel.answerPos)) fun _ => rfl
 
 /-- Retained projection of installed answer storage and its signed head position. -/
@@ -272,9 +272,9 @@ private noncomputable def Channel.stepCompiler :
       channel.step symbol movement)
       eChannelStepInput eChannel := by
   let channel := NativeCompiler.first eChannel
-    (encPair Turing.MultiTapeTM.Universal.eSym encSign)
+    (encProd Turing.MultiTapeTM.Universal.eSym encSign)
   let action := NativeCompiler.second eChannel
-    (encPair Turing.MultiTapeTM.Universal.eSym encSign)
+    (encProd Turing.MultiTapeTM.Universal.eSym encSign)
   let symbol := (NativeCompiler.first Turing.MultiTapeTM.Universal.eSym encSign).comp action
   let movement := (NativeCompiler.second Turing.MultiTapeTM.Universal.eSym encSign).comp action
   let query := Channel.queryCompiler.comp channel
@@ -318,23 +318,23 @@ private noncomputable def ICfg.channelsStepCompiler :
           channel.step (querySymbols.getD operation none) (answerMoves.getD operation 0))
       eChannelsStepInput (encList eChannel) := by
   let channels := NativeCompiler.first (encList eChannel)
-    (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
+    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
   let actions := NativeCompiler.second (encList eChannel)
-    (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
+    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
   let querySymbols := (NativeCompiler.first
     (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign)).comp actions
   let answerMoves := (NativeCompiler.second
     (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign)).comp actions
   let pairChannelSymbol := NativeCompiler.identity
-    (encPair eChannel Turing.MultiTapeTM.Universal.eSym)
+    (encProd eChannel Turing.MultiTapeTM.Universal.eSym)
   let withQueries := (NativeCompiler.listZipWithLeftCompiler none eChannel
     Turing.MultiTapeTM.Universal.eSym
-    (encPair eChannel Turing.MultiTapeTM.Universal.eSym) pairChannelSymbol).comp
+    (encProd eChannel Turing.MultiTapeTM.Universal.eSym) pairChannelSymbol).comp
       (channels.pair querySymbols)
-  let encChannelSymbol := encPair eChannel Turing.MultiTapeTM.Universal.eSym
+  let encChannelSymbol := encProd eChannel Turing.MultiTapeTM.Universal.eSym
   let channelSymbolStep : NativeCompiler
       (fun input : (Channel × Option ℕ) × SignType => input.1.1.step input.1.2 input.2)
-      (encPair encChannelSymbol encSign) eChannel := by
+      (encProd encChannelSymbol encSign) eChannel := by
     let channelSymbol := NativeCompiler.first encChannelSymbol encSign
     let movement := NativeCompiler.second encChannelSymbol encSign
     let channel := (NativeCompiler.first eChannel Turing.MultiTapeTM.Universal.eSym).comp
@@ -368,8 +368,8 @@ private noncomputable def ICfg.keyCompiler :
       let (word, cfg, state) := input
       cfg.key word state)
       eKeyInput eKey := by
-  let word := NativeCompiler.first (encList encUnary) (encPair eICfg encUnary)
-  let tail := NativeCompiler.second (encList encUnary) (encPair eICfg encUnary)
+  let word := NativeCompiler.first (encList encUnary) (encProd eICfg encUnary)
+  let tail := NativeCompiler.second (encList encUnary) (encProd eICfg encUnary)
   let cfg := (NativeCompiler.first eICfg encUnary).comp tail
   let state := (NativeCompiler.second eICfg encUnary).comp tail
   let position := ICfg.inputPosCompiler.comp cfg
@@ -387,15 +387,15 @@ noncomputable def ICfg.receiveCompiler (r : ℕ) :
       (fun input : ICfg × (Fin r × (ℕ × List ℕ)) =>
         let (cfg, operation, next, reply) := input
         cfg.receive operation next reply)
-      (encPair eICfg (encPair (eOperation r)
-        (encPair encUnary (encList encUnary)))) eICfg := by
-  let encTail := encPair (eOperation r) (encPair encUnary (encList encUnary))
+      (encProd eICfg (encProd (eOperation r)
+        (encProd encUnary (encList encUnary)))) eICfg := by
+  let encTail := encProd (eOperation r) (encProd encUnary (encList encUnary))
   let cfg := NativeCompiler.first eICfg encTail
   let tail := NativeCompiler.second eICfg encTail
   let operation := (NativeCompiler.first (eOperation r)
-    (encPair encUnary (encList encUnary))).comp tail
+    (encProd encUnary (encList encUnary))).comp tail
   let nextReply := (NativeCompiler.second (eOperation r)
-    (encPair encUnary (encList encUnary))).comp tail
+    (encProd encUnary (encList encUnary))).comp tail
   let next := (NativeCompiler.first encUnary (encList encUnary)).comp nextReply
   let reply := (NativeCompiler.second encUnary (encList encUnary)).comp nextReply
   let operationNat := operation.ofOutputEq (encOut := encUnary)
@@ -440,22 +440,22 @@ private noncomputable def Act.queryPayloadCompiler :
 
 private abbrev CommandInput := Desc × (List ℕ × (ICfg × Act))
 private abbrev eCommandInput : CommandInput ↪ List Bool :=
-  encPair eDesc (encPair (encList encUnary) (encPair eICfg eAct))
+  encProd eDesc (encProd (encList encUnary) (encProd eICfg eAct))
 
 private noncomputable def commandDescCompiler : NativeCompiler Prod.fst eCommandInput eDesc :=
-  NativeCompiler.first eDesc (encPair (encList encUnary) (encPair eICfg eAct))
+  NativeCompiler.first eDesc (encProd (encList encUnary) (encProd eICfg eAct))
 
 private noncomputable def commandTailCompiler :
-    NativeCompiler Prod.snd eCommandInput (encPair (encList encUnary) (encPair eICfg eAct)) :=
-  NativeCompiler.second eDesc (encPair (encList encUnary) (encPair eICfg eAct))
+    NativeCompiler Prod.snd eCommandInput (encProd (encList encUnary) (encProd eICfg eAct)) :=
+  NativeCompiler.second eDesc (encProd (encList encUnary) (encProd eICfg eAct))
 
 private noncomputable def commandInputCompiler :
     NativeCompiler (fun input : CommandInput => input.2.1) eCommandInput (encList encUnary) :=
-  (NativeCompiler.first (encList encUnary) (encPair eICfg eAct)).comp commandTailCompiler
+  (NativeCompiler.first (encList encUnary) (encProd eICfg eAct)).comp commandTailCompiler
 
 private noncomputable def commandCfgActCompiler :
-    NativeCompiler (fun input : CommandInput => input.2.2) eCommandInput (encPair eICfg eAct) :=
-  (NativeCompiler.second (encList encUnary) (encPair eICfg eAct)).comp commandTailCompiler
+    NativeCompiler (fun input : CommandInput => input.2.2) eCommandInput (encProd eICfg eAct) :=
+  (NativeCompiler.second (encList encUnary) (encProd eICfg eAct)).comp commandTailCompiler
 
 private noncomputable def commandCfgCompiler :
     NativeCompiler (fun input : CommandInput => input.2.2.1) eCommandInput eICfg :=
@@ -489,15 +489,15 @@ private noncomputable def commandOrdinaryCompiler :
     NativeCompiler (fun input : CommandInput => (Act.stepPayload input.2.2.2).1)
       eCommandInput Turing.MultiTapeTM.Universal.eAct :=
   (NativeCompiler.first Turing.MultiTapeTM.Universal.eAct
-    (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))).comp
+    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))).comp
       commandStepPayloadCompiler
 
 private noncomputable def commandStepTailCompiler :
     NativeCompiler (fun input : CommandInput => (Act.stepPayload input.2.2.2).2)
       eCommandInput
-      (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign)) :=
+      (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign)) :=
   (NativeCompiler.second Turing.MultiTapeTM.Universal.eAct
-    (encPair (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))).comp
+    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))).comp
       commandStepPayloadCompiler
 
 private noncomputable def commandQuerySymbolsCompiler :
@@ -523,7 +523,7 @@ private noncomputable def commandStatesCompiler :
 /-- Retained validation of an optional ordinary successor tag. -/
 private noncomputable def ICfg.nextIControlCompiler :
     NativeCompiler (fun input : ℕ × Option ℕ => nextIControl input.1 input.2)
-      (encPair encUnary Turing.MultiTapeTM.Universal.eSym)
+      (encProd encUnary Turing.MultiTapeTM.Universal.eSym)
       (encOption Turing.MultiTapeTM.Universal.eSym) := by
   let states := NativeCompiler.first encUnary Turing.MultiTapeTM.Universal.eSym
   let next := NativeCompiler.second encUnary Turing.MultiTapeTM.Universal.eSym
@@ -533,7 +533,7 @@ private noncomputable def ICfg.nextIControlCompiler :
   let valid := (NativeCompiler.optionSome Turing.MultiTapeTM.Universal.eSym).comp
     ((NativeCompiler.optionSome encUnary).comp tag)
   let halt := NativeCompiler.const
-    (encPair encUnary Turing.MultiTapeTM.Universal.eSym)
+    (encProd encUnary Turing.MultiTapeTM.Universal.eSym)
     (encOption Turing.MultiTapeTM.Universal.eSym) none
   refine (NativeCompiler.ite hasNext (NativeCompiler.ite inRange valid halt) halt).ofOutputEq ?_
   rintro ⟨states, next⟩
@@ -550,7 +550,7 @@ noncomputable def ICfg.localStepCompiler :
         let (ordinary, querySymbols, answerMoves) :=
           Sum.elim id (Function.const (ℕ × ℕ) default) (eAct_toSum action)
         cfg.step word description.states ordinary querySymbols answerMoves)
-      (encPair eDesc (encPair (encList encUnary) (encPair eICfg eAct))) eICfg := by
+      (encProd eDesc (encProd (encList encUnary) (encProd eICfg eAct))) eICfg := by
   let ordinary := commandOrdinaryCompiler
   let next := NativeCompiler.actState.comp ordinary
   let control := ICfg.nextIControlCompiler.comp (commandStatesCompiler.pair next)
@@ -601,8 +601,8 @@ private noncomputable def commandHaltWordCompiler :
 private noncomputable def commandQueryWordCompiler :
     NativeCompiler
       (fun input : CommandInput => true ::
-        encPair encUnary
-          (encPair (encList encUnary) (encPair encUnary eICfg))
+        encProd encUnary
+          (encProd (encList encUnary) (encProd encUnary eICfg))
           ((Act.queryPayload input.2.2.2).1,
             (input.2.2.1.channels.getD (Act.queryPayload input.2.2.2).1 Channel.blank).query,
             (Act.queryPayload input.2.2.2).2, input.2.2.1))
@@ -611,14 +611,14 @@ private noncomputable def commandQueryWordCompiler :
     (commandRequestCompiler.pair (commandNextCompiler.pair commandCfgCompiler))
   let payloadWord : NativeCompiler
       (fun input : CommandInput =>
-        encPair encUnary (encPair (encList encUnary) (encPair encUnary eICfg))
+        encProd encUnary (encProd (encList encUnary) (encProd encUnary eICfg))
           ((Act.queryPayload input.2.2.2).1,
             (input.2.2.1.channels.getD (Act.queryPayload input.2.2.2).1 Channel.blank).query,
             (Act.queryPayload input.2.2.2).2, input.2.2.1))
       eCommandInput encBits :=
     payload.ofOutputEq (encOut := encBits)
       (g := fun input : CommandInput =>
-        encPair encUnary (encPair (encList encUnary) (encPair encUnary eICfg))
+        encProd encUnary (encProd (encList encUnary) (encProd encUnary eICfg))
           ((Act.queryPayload input.2.2.2).1,
             (input.2.2.1.channels.getD (Act.queryPayload input.2.2.2).1 Channel.blank).query,
             (Act.queryPayload input.2.2.2).2, input.2.2.1)) fun _ => by
@@ -635,15 +635,15 @@ private noncomputable def ICfg.queryCommandWordCompiler (r : ℕ) :
         if description.operations = r then
           if operation < r then
             if next < description.states then
-              true :: encPair encUnary
-                (encPair (encList encUnary) (encPair encUnary eICfg))
+              true :: encProd encUnary
+                (encProd (encList encUnary) (encProd encUnary eICfg))
                 (operation, (cfg.channels.getD operation Channel.blank).query, next, cfg)
             else false :: eICfg cfg.halt
           else false :: eICfg cfg.halt
         else false :: eICfg cfg.halt)
       eCommandInput encBits := by
   let countEqual : NativeCompiler (fun input : ℕ × ℕ => decide (input.1 = input.2))
-      (encPair encUnary encUnary) encTest :=
+      (encProd encUnary encUnary) encTest :=
     (NativeCompiler.wordEqTest encUnary).ofOutputEq
       (g := fun input : ℕ × ℕ => decide (input.1 = input.2)) fun input => by
         simp only [encUnary.injective.eq_iff]
@@ -710,7 +710,7 @@ noncomputable def ICfg.commandCompiler (r : ℕ) :
       (fun input : Desc × (List ℕ × (ICfg × Act)) =>
         let (description, word, cfg, action) := input
         cfg.command r description word action)
-      (encPair eDesc (encPair (encList encUnary) (encPair eICfg eAct))) (eCommand r) := by
+      (encProd eDesc (encProd (encList encUnary) (encProd eICfg eAct))) (eCommand r) := by
   let assembled := NativeCompiler.ite ICfg.isQueryCompiler
     (ICfg.queryCommandWordCompiler r) ICfg.localCommandWordCompiler
   refine assembled.ofOutputEq ?_
@@ -731,7 +731,7 @@ noncomputable def ICfg.commandCompiler (r : ℕ) :
 /-- Retained selection of one explicitly stored probabilistic branch. -/
 private noncomputable def Branches.getCompiler :
     NativeCompiler (fun input : Branches × Bool => input.1.get input.2)
-      (encPair eBranches encBool) eAct := by
+      (encProd eBranches encBool) eAct := by
   let branches := NativeCompiler.first eBranches encBool
   let coin := NativeCompiler.second eBranches encBool
   let falseBranch := (NativeCompiler.first eAct eAct).ofInputEq (encIn := eBranches)
@@ -751,11 +751,11 @@ private noncomputable def ICfg.commandAtKeyCompiler :
         cfg.key word ((cfg.control.getD none).getD 0))
       eCommandAtInput eKey := by
   let tail := NativeCompiler.second eDesc
-    (encPair (encList encUnary) (encPair eICfg encBool))
+    (encProd (encList encUnary) (encProd eICfg encBool))
   let word := (NativeCompiler.first (encList encUnary)
-    (encPair eICfg encBool)).comp tail
+    (encProd eICfg encBool)).comp tail
   let cfgCoin := (NativeCompiler.second (encList encUnary)
-    (encPair eICfg encBool)).comp tail
+    (encProd eICfg encBool)).comp tail
   let cfg := (NativeCompiler.first eICfg encBool).comp cfgCoin
   let control := ICfg.controlCompiler.comp cfg
   let inner := (NativeCompiler.optionGetD none Turing.MultiTapeTM.Universal.eSym).comp control
@@ -771,7 +771,7 @@ noncomputable opaque ICfg.commandAtLookupCompiler :
           (description.table, cfg.key word ((cfg.control.getD none).getD 0)))
       eCommandAtInput (encOption eBranches) := by
   let description := NativeCompiler.first eDesc
-    (encPair (encList encUnary) (encPair eICfg encBool))
+    (encProd (encList encUnary) (encProd eICfg encBool))
   let table := Desc.tableCompiler.comp description
   exact (NativeCompiler.firstMatchCompiler eKey eBranches).comp
     (table.pair ICfg.commandAtKeyCompiler)
@@ -833,9 +833,9 @@ private noncomputable def ICfg.commandAtActionCompiler :
   let original := NativeCompiler.first eCommandAtInput (encOption eBranches)
   let lookup := NativeCompiler.second eCommandAtInput (encOption eBranches)
   let originalTail := (NativeCompiler.second eDesc
-    (encPair (encList encUnary) (encPair eICfg encBool))).comp original
+    (encProd (encList encUnary) (encProd eICfg encBool))).comp original
   let cfgCoin := (NativeCompiler.second (encList encUnary)
-    (encPair eICfg encBool)).comp originalTail
+    (encProd eICfg encBool)).comp originalTail
   let coin := (NativeCompiler.second eICfg encBool).comp cfgCoin
   let branches := (NativeCompiler.optionGetD default eBranches).comp lookup
   exact Branches.getCompiler.comp (branches.pair coin)
@@ -848,13 +848,13 @@ noncomputable def ICfg.commandAtFromLookupCompiler (r : ℕ) :
   let original := NativeCompiler.first eCommandAtInput (encOption eBranches)
   let lookup := NativeCompiler.second eCommandAtInput (encOption eBranches)
   let description := (NativeCompiler.first eDesc
-    (encPair (encList encUnary) (encPair eICfg encBool))).comp original
+    (encProd (encList encUnary) (encProd eICfg encBool))).comp original
   let originalTail := (NativeCompiler.second eDesc
-    (encPair (encList encUnary) (encPair eICfg encBool))).comp original
+    (encProd (encList encUnary) (encProd eICfg encBool))).comp original
   let word := (NativeCompiler.first (encList encUnary)
-    (encPair eICfg encBool)).comp originalTail
+    (encProd eICfg encBool)).comp originalTail
   let cfgCoin := (NativeCompiler.second (encList encUnary)
-    (encPair eICfg encBool)).comp originalTail
+    (encProd eICfg encBool)).comp originalTail
   let cfg := (NativeCompiler.first eICfg encBool).comp cfgCoin
   let control := ICfg.controlCompiler.comp cfg
   let hasControl := (NativeCompiler.optionIsSomeTest Turing.MultiTapeTM.Universal.eSym).comp control
@@ -864,8 +864,8 @@ noncomputable def ICfg.commandAtFromLookupCompiler (r : ℕ) :
   let action := ICfg.commandAtActionCompiler
   let activeCommand := ICfg.commandCompiler r |>.comp
     (description.pair (word.pair (cfg.pair action)))
-  let encQuery := encPair (eOperation r)
-    (encPair (encList encUnary) (encPair encUnary eICfg))
+  let encQuery := encProd (eOperation r)
+    (encProd (encList encUnary) (encProd encUnary eICfg))
   let keepSum := (NativeCompiler.sumInl eICfg encQuery).comp cfg
   let keepCommand : NativeCompiler
       (fun input : CommandAtLookupInput => Command.local input.1.2.2.1)

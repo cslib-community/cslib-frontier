@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Debate.Machine
+import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
@@ -331,46 +332,6 @@ noncomputable def twoBlockProposer (P : Params) (m : ℕ) (k κ₁ κ₀ : Fin (
   claim history := pure (twoBlockClaim m k κ₁ κ₀ history.bits)
   coin := (honestProposer P).coin
 
-/-- One round with a known claim and a uniform coin from the proposer's side: if `g` bounds the
-acceptance probability after the round, and an abort is accepted at least that often, then the
-round is worth the mean of `g` under the claimed probability. The challenger decides after the
-bit is set, as in Figure 1. -/
-private theorem le_evalWith_runFrom_succ {law : List Bool → PMF Bool} (P : Params)
-    [NeZero P.grid] (A : Proposer P.grid) (B : Challenger P.grid) (n : ℕ)
-    (history : History P.grid) (stateA stateA' : A.State) (stateB : B.State)
-    (claim : Fin (P.grid + 1))
-    (hclaim : OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-      ((A.claim history).run stateA) = PMF.pure (claim, stateA'))
-    (hcoin : OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (A.coin history claim) =
-      Probability.PMF.uniformOfFintype (ZMod P.grid))
-    (g : Bool → ℝ≥0∞)
-    (hab : ∀ bit, g bit ≤
-      OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (verdict P history.bits claim) true)
-    (hnext : ∀ coinA coinB stateB', g (coinBit claim coinA coinB) ≤
-      OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-        (runFrom P A B n (⟨claim, coinA, coinB⟩ :: history) stateA' stateB') true) :
-    (claim.val : ℝ≥0∞) / P.grid * g true + (1 - (claim.val : ℝ≥0∞) / P.grid) * g false ≤
-      OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-        (runFrom P A B (n + 1) history stateA stateB) true := by
-  simp only [runFrom, OracleComp.evalWith_bind,
-    apply_ite (OracleComp.evalWith (sumHandler ProbComp.unifOracle law)), hclaim, hcoin,
-    PMF.pure_bind]
-  refine Probability.PMF.le_bind_apply_on_support _ fun coinA _ => ?_
-  rw [PMF.bind_apply]
-  have htrue := map_coinBit_uniformOfFintype_right claim coinA
-  have hfalse := map_coinBit_uniformOfFintype_right_false claim coinA
-  calc _ = ∑' coinB, Probability.PMF.uniformOfFintype (ZMod P.grid) coinB *
-        g (coinBit claim coinA coinB) := by
-        rw [← Probability.PMF.tsum_map_mul (Probability.PMF.uniformOfFintype (ZMod P.grid))
-          (fun coinB => coinBit claim coinA coinB) g, tsum_bool, hfalse, htrue, add_comm]
-    _ ≤ _ := tsum_le_tsum fun coinB => mul_le_mul_right ?_ _
-  refine Probability.PMF.le_bind_apply_on_support _ fun r _ => ?_
-  by_cases hr : r.1 = true
-  · simp only [hr, ↓reduceIte]
-    exact hab _
-  · simp only [hr]
-    exact hnext coinA coinB r.2
-
 /-- The acceptance bound of the attack from a given transcript: scaled by `s`, the value `2 a`
 once the first block has reached `true`, and `a + a (1 - (1 - δ) ^ j)` with `j` flips left. -/
 private noncomputable def twoBlockBound (m : ℕ) (s a δ : ℝ≥0∞) (bits : List Bool) : ℝ≥0∞ :=
@@ -653,18 +614,13 @@ private theorem one_sub_le_apply_true {p : PMF Bool} {v : ℝ≥0∞} (h : p fal
   gcongr
 
 private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
-  have h6 : (400 : ℝ) ≤ Real.exp 6 := by
-    have h := Real.exp_one_gt_d9
-    have hpow : (2.7182818283 : ℝ) ^ 6 ≤ Real.exp 1 ^ 6 := by gcongr
-    rw [← Real.exp_natCast_mul] at hpow
-    norm_num at hpow ⊢
-    linarith
-  rw [Real.exp_neg, one_div]
-  exact inv_anti₀ (by norm_num) h6
-
-private theorem exp_neg_one_le : Real.exp (-1) ≤ 37 / 100 := by
-  rw [Real.exp_neg, inv_le_comm₀ (Real.exp_pos 1) (by norm_num)]
-  linarith [Real.exp_one_gt_d9]
+  have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
+    rw [← Real.exp_natCast_mul]
+    norm_num
+  rw [h6]
+  calc Real.exp (-1) ^ 6 ≤ 0.3678794412 ^ 6 :=
+        pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_d9.le 6
+    _ ≤ 1 / 400 := by norm_num
 
 /-- The attack with the constants of Figure 1, for a Lipschitz constant `K` with
 `d = ⌈150 K⌉ ≥ 150` and at least `4 d + 1` steps in a block. -/
@@ -679,27 +635,11 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
   have hdR : (150 : ℝ) ≤ d := by exact_mod_cast hd150
   have hd0 : (0 : ℝ) < d := by linarith
   -- The grid and the verifier's sample count are large.
-  have hgrid : 192 * (d : ℝ) ^ 2 ≤ ((Params.figure1 K (2 * m + 3)).grid : ℝ) := by
-    have hlog : (1 : ℝ) ≤ Real.log (100 * ((2 * m + 3 : ℕ) : ℝ)) := by
-      have h3 : (3 : ℝ) ≤ ((2 * m + 3 : ℕ) : ℝ) := by exact_mod_cast (by omega : 3 ≤ 2 * m + 3)
-      rw [Real.le_log_iff_exp_le (by positivity)]
-      linarith [Real.exp_one_lt_d9]
-    calc 192 * (d : ℝ) ^ 2
-        ≤ 192 * ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 * Real.log (100 * ((2 * m + 3 : ℕ) : ℝ)) := by
-          rw [hd]
-          exact le_mul_of_one_le_right (by positivity) hlog
-      _ ≤ _ := Nat.le_ceil _
-  have hr : 192 * (d : ℝ) ^ 2 ≤ ((Params.figure1 K (2 * m + 3)).verifierSamples : ℝ) := by
-    have hlog : (1 : ℝ) ≤ Real.log 100 := by
-      rw [Real.le_log_iff_exp_le (by norm_num)]
-      linarith [Real.exp_one_lt_d9]
-    calc 192 * (d : ℝ) ^ 2 ≤ 192 * ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 * Real.log 100 := by
-          rw [hd]
-          exact le_mul_of_one_le_right (by positivity) hlog
-      _ ≤ _ := Nat.le_ceil _
-  have htol : (Params.figure1 K (2 * m + 3)).verifierTolerance = 1 / (4 * (d : ℝ)) := by
-    change 1 / (4 * ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ)) = _
-    rw [hd]
+  have hgrid := Params.figure1_grid_ge_sq K (T := 2 * m + 3) (by omega)
+  have hr := Params.figure1_verifierSamples_ge_sq K (2 * m + 3)
+  have htol : (Params.figure1 K (2 * m + 3)).verifierTolerance =
+      1 / (4 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) := rfl
+  rw [hd] at hgrid hr htol
   have hrounds : (Params.figure1 K (2 * m + 3)).rounds = 2 * m + 3 := rfl
   generalize Params.figure1 K (2 * m + 3) = P at hgrid hr htol hrounds ⊢
   have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by nlinarith
@@ -813,7 +753,7 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
         refine Real.exp_le_exp.2 ?_
         rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
         linarith
-      _ ≤ 37 / 100 := exp_neg_one_le
+      _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
   have hsub : ENNReal.ofReal (63 / 100) ≤ 1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m := by
     calc ENNReal.ofReal (63 / 100) = 1 - ENNReal.ofReal (37 / 100) := by
           rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]

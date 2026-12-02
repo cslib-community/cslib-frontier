@@ -89,10 +89,10 @@ computable in polynomial time under `encRat`. -/
 @[fun_prop]
 theorem rat_divInt :
     ComputableInPolyTime (fun p : ℤ × ℤ => Rat.divInt p.1 p.2)
-      (encPair encIntBin encIntBin) encRat := by
+      (encProd encIntBin encIntBin) encRat := by
   have hg : ComputableInPolyTime
       (fun p : ℤ × ℤ => Nat.gcd p.1.natAbs p.2.natAbs)
-      (encPair encIntBin encIntBin) encNat :=
+      (encProd encIntBin encIntBin) encNat :=
     binary_gcd' (by fun_prop) (by fun_prop)
   have h : ComputableInPolyTime
       (fun p : ℤ × ℤ =>
@@ -101,7 +101,7 @@ theorem rat_divInt :
           then -((if p.2 = 0 then 0 else p.1.natAbs / Nat.gcd p.1.natAbs p.2.natAbs : ℕ) : ℤ)
           else ((if p.2 = 0 then 0 else p.1.natAbs / Nat.gcd p.1.natAbs p.2.natAbs : ℕ) : ℤ),
           if p.2 = 0 then 1 else p.2.natAbs / Nat.gcd p.1.natAbs p.2.natAbs))
-      (encPair encIntBin encIntBin) encRatData :=
+      (encProd encIntBin encIntBin) encRatData :=
     (intBin_signMagnitude' (by fun_prop) (by fun_prop)).prod (by fun_prop)
   refine h.of_enc_eq fun p => ?_
   rw [encRat_apply]
@@ -150,12 +150,12 @@ theorem rat_inv' {α : Type} {input : α ↪ List Bool} {f : α → ℚ}
 /-- Addition on `ℚ` is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_add :
-    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 + p.2) (encPair encRat encRat) encRat := by
+    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 + p.2) (encProd encRat encRat) encRat := by
   have h : ComputableInPolyTime
       (fun p : ℚ × ℚ =>
         Rat.divInt (p.1.num * (p.2.den : ℤ) + p.2.num * (p.1.den : ℤ))
           ((p.1.den * p.2.den : ℕ) : ℤ))
-      (encPair encRat encRat) encRat := by
+      (encProd encRat encRat) encRat := by
     fun_prop
   exact h.of_enc_eq fun p => congrArg encRat (by rw [Rat.add_def', Rat.mkRat_eq_divInt])
 
@@ -170,12 +170,12 @@ theorem rat_add' {α : Type} {input : α ↪ List Bool} {left right : α → ℚ
 /-- Subtraction on `ℚ` is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_sub :
-    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 - p.2) (encPair encRat encRat) encRat := by
+    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 - p.2) (encProd encRat encRat) encRat := by
   have h : ComputableInPolyTime
       (fun p : ℚ × ℚ =>
         Rat.divInt (p.1.num * (p.2.den : ℤ) - p.2.num * (p.1.den : ℤ))
           ((p.1.den * p.2.den : ℕ) : ℤ))
-      (encPair encRat encRat) encRat := by
+      (encProd encRat encRat) encRat := by
     fun_prop
   exact h.of_enc_eq fun p => congrArg encRat (by rw [Rat.sub_def', Rat.mkRat_eq_divInt])
 
@@ -190,10 +190,10 @@ theorem rat_sub' {α : Type} {input : α ↪ List Bool} {left right : α → ℚ
 /-- Multiplication on `ℚ` is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_mul :
-    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 * p.2) (encPair encRat encRat) encRat := by
+    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 * p.2) (encProd encRat encRat) encRat := by
   have h : ComputableInPolyTime
       (fun p : ℚ × ℚ => Rat.divInt (p.1.num * p.2.num) ((p.1.den * p.2.den : ℕ) : ℤ))
-      (encPair encRat encRat) encRat := by
+      (encProd encRat encRat) encRat := by
     fun_prop
   exact h.of_enc_eq fun p => congrArg encRat (by rw [Rat.mul_def', Rat.mkRat_eq_divInt])
 
@@ -208,10 +208,10 @@ theorem rat_mul' {α : Type} {input : α ↪ List Bool} {left right : α → ℚ
 /-- Division on `ℚ` is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_div :
-    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 / p.2) (encPair encRat encRat) encRat := by
+    ComputableInPolyTime (fun p : ℚ × ℚ => p.1 / p.2) (encProd encRat encRat) encRat := by
   have h : ComputableInPolyTime
       (fun p : ℚ × ℚ => Rat.divInt (p.1.num * (p.2.den : ℤ)) ((p.1.den : ℤ) * p.2.num))
-      (encPair encRat encRat) encRat := by
+      (encProd encRat encRat) encRat := by
     fun_prop
   exact h.of_enc_eq fun p => congrArg encRat (Rat.div_def' p.1 p.2)
 
@@ -226,9 +226,9 @@ theorem rat_div' {α : Type} {input : α ↪ List Bool} {left right : α → ℚ
 /-- Raising a rational number to a unary natural exponent is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_pow :
-    ComputableInPolyTime (fun p : ℚ × ℕ => p.1 ^ p.2) (encPair encRat encUnary) encRat := by
+    ComputableInPolyTime (fun p : ℚ × ℕ => p.1 ^ p.2) (encProd encRat encUnary) encRat := by
   have h : ComputableInPolyTime (fun p : ℚ × ℕ => (p.1.num ^ p.2, p.1.den ^ p.2))
-      (encPair encRat encUnary) encRatData := by
+      (encProd encRat encUnary) encRatData := by
     fun_prop
   refine h.of_enc_eq fun (q, k) => ?_
   rw [encRat_apply]
@@ -259,10 +259,10 @@ theorem rat_isZero' {α : Type} {input : α ↪ List Bool} {f : α → ℚ}
 /-- Strict order comparison (`<`) on `ℚ` is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_lt :
-    ComputableInPolyTime (fun p : ℚ × ℚ => decide (p.1 < p.2)) (encPair encRat encRat) encBool :=
+    ComputableInPolyTime (fun p : ℚ × ℚ => decide (p.1 < p.2)) (encProd encRat encRat) encBool :=
   (show ComputableInPolyTime
     (fun p : ℚ × ℚ => decide (p.1.num * (p.2.den : ℤ) < p.2.num * (p.1.den : ℤ)))
-    (encPair encRat encRat) encBool by fun_prop).of_enc_eq fun p =>
+    (encProd encRat encRat) encBool by fun_prop).of_enc_eq fun p =>
     congrArg encBool (decide_eq_decide.2 (Rat.lt_iff p.1 p.2))
 
 /-- Strict order comparison on computed rational numbers. -/
@@ -276,9 +276,9 @@ theorem rat_lt' {α : Type} {input : α ↪ List Bool} {left right : α → ℚ}
 /-- Non-strict order comparison (`≤`) on `ℚ` is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_le :
-    ComputableInPolyTime (fun p : ℚ × ℚ => decide (p.1 ≤ p.2)) (encPair encRat encRat) encBool :=
+    ComputableInPolyTime (fun p : ℚ × ℚ => decide (p.1 ≤ p.2)) (encProd encRat encRat) encBool :=
   (show ComputableInPolyTime (fun p : ℚ × ℚ => !decide (p.2 < p.1))
-    (encPair encRat encRat) encBool by fun_prop).of_enc_eq fun _ =>
+    (encProd encRat encRat) encBool by fun_prop).of_enc_eq fun _ =>
     congrArg encBool (by simp only [← decide_not, not_lt])
 
 /-- Non-strict order comparison on computed rational numbers. -/
@@ -293,9 +293,9 @@ theorem rat_le' {α : Type} {input : α ↪ List Bool} {left right : α → ℚ}
 /-- Equality test on `ℚ` is computable in polynomial time. -/
 @[fun_prop]
 theorem rat_eq :
-    ComputableInPolyTime (fun p : ℚ × ℚ => decide (p.1 = p.2)) (encPair encRat encRat) encBool :=
+    ComputableInPolyTime (fun p : ℚ × ℚ => decide (p.1 = p.2)) (encProd encRat encRat) encBool :=
   (show ComputableInPolyTime (fun p : ℚ × ℚ => decide (p.1 ≤ p.2) && decide (p.2 ≤ p.1))
-    (encPair encRat encRat) encBool by fun_prop).of_enc_eq fun _ =>
+    (encProd encRat encRat) encBool by fun_prop).of_enc_eq fun _ =>
     congrArg encBool (Bool.eq_iff_iff.2 (by simp [le_antisymm_iff]))
 
 /-- Equality test on computed rational numbers. -/

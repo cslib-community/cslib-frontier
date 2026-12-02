@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 public import Cslib.Algorithms.Lean.Query.FreeM
 import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -3489,23 +3490,8 @@ private theorem rat_eq_natAbs_div_den {q : ℚ} (hq : 0 ≤ q) :
 private theorem rat_div_nat_bounds {a b : ℕ} (hb : 0 < b) :
     let q : ℚ := (a : ℚ) / (b : ℚ)
     q.den ≤ b ∧ q.num.natAbs ≤ a := by
-  intro q
-  have hd0 : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.2 q.den_nz
-  have hb0 : (b : ℚ) ≠ 0 := Nat.cast_ne_zero.2 hb.ne'
-  have hcross_q : (q.num : ℚ) * (b : ℚ) = (a : ℚ) * (q.den : ℚ) :=
-    (div_eq_div_iff hd0 hb0).1 (Rat.num_div_den q)
-  have hcross_z : q.num * (b : ℤ) = (a : ℤ) * (q.den : ℤ) := by exact_mod_cast hcross_q
-  have hcross_n : q.num.natAbs * b = a * q.den := by
-    have habs := congrArg Int.natAbs hcross_z
-    simpa [Int.natAbs_mul] using habs
-  have hdvd : q.den ∣ b := by
-    have hdvd_mul : q.den ∣ q.num.natAbs * b := ⟨a, by linarith⟩
-    exact q.reduced.symm.dvd_of_dvd_mul_left hdvd_mul
-  have hden_le : q.den ≤ b := Nat.le_of_dvd hb hdvd
-  have hnum_le : q.num.natAbs ≤ a := by
-    have : q.num.natAbs * b ≤ a * b := hcross_n.le.trans (Nat.mul_le_mul_left a hden_le)
-    exact Nat.le_of_mul_le_mul_right this hb
-  exact ⟨hden_le, hnum_le⟩
+  simpa using ⟨Rat.den_intCast_div_le a (Int.natCast_ne_zero.2 hb.ne'),
+    Rat.natAbs_num_intCast_div_le a b⟩
 
 /-- Clearing the denominator of a nonnegative rational `q` by a multiple `L` of `q.den`:
 `q.num.natAbs * (L / q.den) = L * q`. -/

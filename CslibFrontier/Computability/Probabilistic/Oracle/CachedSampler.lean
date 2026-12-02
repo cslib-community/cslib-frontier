@@ -132,7 +132,7 @@ theorem isPPTOn_cachedSamplerOracle {α : Type} {input : α ↪ List Bool}
     (hsample : IsPPTOn input encBits sampleReply)
     (hquery : ComputableInPolyTime query input encBits)
     (hcache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
-    IsPPTOn input (encPair encBits (encMemoCache encBits encBits))
+    IsPPTOn input (encProd encBits (encMemoCache encBits encBits))
       (fun a => cachedSamplerOracle (valid a) (sampleReply a) (query a) (cache a)) := by
   unfold cachedSamplerOracle
   exact IsPPTOn.cond hvalid
@@ -149,9 +149,9 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hvalid : ComputableInPolyTime (fun p : Caller × List Bool => valid p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hsample : IsPPTOn input encBits sampleReply) :
-    IsPPTOn input (encPair output (encMemoCache encBits encBits)) (fun a =>
+    IsPPTOn input (encProd output (encMemoCache encBits encBits)) (fun a =>
       ((program (prepare a)).runState fun req =>
         cachedSamplerOracle (valid a) (sampleReply a) req.2).run []) := by
   obtain ⟨cS, dS, hlenS⟩ := hsample.length_le
@@ -165,7 +165,7 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
     (resources := fun a query => 4 * query.length + 2 * maxVal a + 3)
     hprepare ?_ (.const [])
     (fun a cache => ∀ entry ∈ cache, entry.2.length ≤ maxVal a) (by simp) (by fun_prop) ?_
-  · let encRC := encPair (encPair (encFinEnum Unit) encBits) (encMemoCache encBits encBits)
+  · let encRC := encProd (encProd (encFinEnum Unit) encBits) (encMemoCache encBits encBits)
     let hcaller := ComputableInPolyTime.fst input encRC
     let hrest := ComputableInPolyTime.snd input encRC
     exact isPPTOn_cachedSamplerOracle

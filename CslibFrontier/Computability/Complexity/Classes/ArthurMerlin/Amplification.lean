@@ -118,8 +118,8 @@ def merlinArthurRepeat (enc : α ↪ List Bool) (q r p : Polynomial ℕ) (V : α
 /-- Majority votes of a polynomial-time Merlin–Arthur verifier take polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_merlinArthurRepeat {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (q r p : Polynomial ℕ) :
-    ComputableInPolyTime (merlinArthurRepeat enc q r p V) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (q r p : Polynomial ℕ) :
+    ComputableInPolyTime (merlinArthurRepeat enc q r p V) (encProd enc encBits) encBool := by
   unfold merlinArthurRepeat repeatMajority repeatVotes
   fun_prop
 
@@ -157,7 +157,7 @@ verifier with proofs of length `q` and error at most `2 ^ (-e(n))`. The proof le
 before the error, so the error can be made smaller than `2 ^ (-q(n))`. -/
 theorem mem_MA_iff_exists_forall_errorExponent :
     A ∈ MA enc ↔ ∃ q : Polynomial ℕ, ∀ e : Polynomial ℕ, ∃ (p : Polynomial ℕ)
-      (V : α × List Bool → Bool), ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      (V : α × List Bool → Bool), ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsMerlinArthurVerifierWithErrorExponent enc e q p V A :=
   ⟨fun ⟨q, p, V, hV, h⟩ => ⟨q, fun e => ⟨12 * e * p, _,
       computableInPolyTime_merlinArthurRepeat hV _ _ _, h.repeatMajority e⟩⟩,
@@ -206,8 +206,8 @@ def arthurMerlinRepeat (enc : α ↪ List Bool) (r p q : Polynomial ℕ) (V : α
 /-- Parallel majority votes of a polynomial-time Arthur–Merlin verifier take polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_arthurMerlinRepeat {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (r p q : Polynomial ℕ) :
-    ComputableInPolyTime (arthurMerlinRepeat enc r p q V) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (r p q : Polynomial ℕ) :
+    ComputableInPolyTime (arthurMerlinRepeat enc r p q V) (encProd enc encBits) encBool := by
   unfold arthurMerlinRepeat
   fun_prop
 
@@ -295,7 +295,7 @@ polynomial `e`, it has a polynomial-time Arthur–Merlin verifier with error at 
 `2 ^ (-e(n))`. -/
 theorem mem_AM_iff_forall_errorExponent :
     A ∈ AM enc ↔ ∀ e : Polynomial ℕ, ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsArthurMerlinVerifierWithErrorExponent enc e p q V A :=
   ⟨fun ⟨p, q, V, hV, h⟩ e => ⟨12 * e * p, 12 * e * q, _,
       computableInPolyTime_arthurMerlinRepeat hV _ _ _, h.repeatMajority e⟩,
@@ -399,7 +399,7 @@ which some word `w` of length `p(n)`, `n` the length of the encoded instance, ma
 member. Prepending Merlin's choice of `w` gives a game of pattern `M A M`, which collapses to `AM`
 (`Cslib.Complexity.mem_AMGameClass_cons_merlin`,
 `Cslib.Complexity.AMGameClass_merlin_arthur_merlin`). -/
-theorem mem_AM_of_exists {B : Set (α × List Bool)} (hB : B ∈ AM (encPair enc encBits))
+theorem mem_AM_of_exists {B : Set (α × List Bool)} (hB : B ∈ AM (encProd enc encBits))
     (p : Polynomial ℕ) :
     {a | ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B} ∈ AM enc := by
   rw [← AMGameClass_merlin_arthur_merlin]

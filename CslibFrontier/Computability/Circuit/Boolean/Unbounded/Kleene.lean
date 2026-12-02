@@ -335,13 +335,13 @@ private theorem computableInPolyTime_kleeneOr :
 
 private theorem computableInPolyTime_kleeneStep :
     ComputableInPolyTime (fun p : List (Option Bool) × (Op × List ℕ) => kleeneStep p.1 p.2)
-      (encPair (encList (encOption encBool)) (Circuit.encGate encOp))
+      (encProd (encList (encOption encBool)) (Circuit.encGate encOp))
       (encList (encOption encBool)) := by
   have hop : ComputableInPolyTime Op.toNat encOp encUnary :=
     ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
   have hargs : ComputableInPolyTime
       (fun p : List (Option Bool) × (Op × List ℕ) => p.2.2.map (p.1.getD · none))
-      (encPair (encList (encOption encBool)) (Circuit.encGate encOp))
+      (encProd (encList (encOption encBool)) (Circuit.encGate encOp))
       (encList (encOption encBool)) := by
     refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
     exact ComputableInPolyTime.listGetD_binary (encA := encOption encBool)
@@ -349,7 +349,7 @@ private theorem computableInPolyTime_kleeneStep :
   have hnot : ComputableInPolyTime
       (fun p : List (Option Bool) × (Op × List ℕ) =>
         ((p.2.2.map (p.1.getD · none)).headD none).map (!·))
-      (encPair (encList (encOption encBool)) (Circuit.encGate encOp)) (encOption encBool) :=
+      (encProd (encList (encOption encBool)) (Circuit.encGate encOp)) (encOption encBool) :=
     (ComputableInPolyTime.of_finite (fun a : Option Bool => a.map (!·))).comp
       ((ComputableInPolyTime.headD (encA := encOption encBool)
         (encL := encList (encOption encBool)) none).comp hargs)

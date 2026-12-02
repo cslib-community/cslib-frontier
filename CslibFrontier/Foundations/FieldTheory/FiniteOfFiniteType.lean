@@ -47,7 +47,7 @@ instance instIsJacobsonRingInt : IsJacobsonRing ℤ := by
   · have : P.IsMaximal := hP.isMaximal h
     exact Ideal.jacobson_eq_self_of_isMaximal
 
-theorem finite_of_finiteType_int (E : Type)
+theorem finite_of_finiteType_int (E : Type*)
     [Field E] (h : (Int.castRingHom E).FiniteType) : Finite E := by
   have : Algebra.FiniteType ℤ E := by
     rw [← RingHom.finiteType_algebraMap, algebraMap_int_eq]

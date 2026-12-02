@@ -274,7 +274,7 @@ generator of the elementary gates testing those controls for zero. -/
     (hw : ComputableInPolyTime w enc encUnary) :
     ComputableInPolyTime (fun a => zeroTestCodes (cs a) (w a)) enc (encList encGateCode) := by
   have hz : ComputableInPolyTime (fun a => (cs a).zipIdx) enc
-      (encList (encPair encUnary encUnary)) := (ComputableInPolyTime.zipIdx encUnary).comp hcs
+      (encList (encProd encUnary encUnary)) := (ComputableInPolyTime.zipIdx encUnary).comp hcs
   simp only [zeroTestCodes, flipCodes, andCodes_eq_zipIdx, List.zipIdx_eq_map_add (i := w _),
     List.map_map, Function.comp_def]
   fun_prop

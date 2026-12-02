@@ -50,13 +50,13 @@ theorem indexedPowerProduct_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hp : ComputableInPolyTime p enc encNat)
     (hn : ComputableInPolyTime n enc encNat)
     (hj : ComputableInPolyTime j enc (encList encNat))
-    (hv : value ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => indexedPowerProduct (p w) (n w) (j w) (fun i => value (w, i))) ∈
       CountingFunction (a + 3) enc encNat := by
   have hfst := ComputableInPolyTime.fst enc encNat
   have hsnd := ComputableInPolyTime.snd enc encNat
   have he : ComputableInPolyTime
-      (fun q : α × ℕ => (j q.1)[q.2]?.getD 0) (encPair enc encNat) encNat := by
+      (fun q : α × ℕ => (j q.1)[q.2]?.getD 0) (encProd enc encNat) encNat := by
     simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
       ComputableInPolyTime.listGetD_binary 0 (hj.comp hfst) hsnd
   exact CountingFunction.primeFieldRangeProduct_mem E hp hn

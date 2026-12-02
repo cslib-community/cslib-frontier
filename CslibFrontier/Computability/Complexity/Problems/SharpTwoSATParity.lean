@@ -368,7 +368,7 @@ private theorem computableInPolyTime_blockLabel (offset : ℕ) :
 open ComputableInPolyTime in
 private theorem computableInPolyTime_gate {α : Type} {input : α ↪ List Bool}
     {s : α → ℕ} {l : α → Literal ℕ} (hs : ComputableInPolyTime s input encNat)
-    (hl : ComputableInPolyTime l input (encPair encNat encBool)) :
+    (hl : ComputableInPolyTime l input (encProd encNat encBool)) :
     ComputableInPolyTime (fun x => gate (s x) (l x)) input (encClause encNat) :=
   cons' (hs.prod (const false)) (cons' hl (const []))
 
@@ -376,15 +376,15 @@ open ComputableInPolyTime in
 private theorem computableInPolyTime_flipGate :
     ComputableInPolyTime
       (fun p : ℕ × Literal ℕ => gate p.1 (blockLabel p.2.1 0, !p.2.2))
-      (encPair encNat (encPair encNat encBool)) (encClause encNat) := by
-  have hl := (computableInPolyTime_blockLabel 0).comp ((snd encNat (encPair encNat encBool)).fst')
+      (encProd encNat (encProd encNat encBool)) (encClause encNat) := by
+  have hl := (computableInPolyTime_blockLabel 0).comp ((snd encNat (encProd encNat encBool)).fst')
   have hnot : ComputableInPolyTime Bool.not encBool encBool := of_finite _
-  have hb := hnot.comp ((snd encNat (encPair encNat encBool)).snd')
+  have hb := hnot.comp ((snd encNat (encProd encNat encBool)).snd')
   exact computableInPolyTime_gate (fst encNat _) (hl.prod hb)
 
 /-- Encode the clause with binary variable labels, followed by its unary position. -/
 private abbrev encIndexedClause : (Clause ℕ × ℕ) ↪ List Bool :=
-  encPair (encClause encNat) encUnary
+  encProd (encClause encNat) encUnary
 
 open ComputableInPolyTime in
 private theorem computableInPolyTime_indexedStep (ab : Choice) :

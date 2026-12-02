@@ -14,12 +14,10 @@ import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.GameTheory.Mechanism.FirstPrice
 import Mathlib.Analysis.Convex.Continuous
+import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Slope
 import Mathlib.MeasureTheory.Constructions.BorelSpace.Order
-import Mathlib.MeasureTheory.Function.AbsolutelyContinuous
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Integral.DominatedConvergence
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
@@ -435,56 +433,36 @@ private theorem rightSlope_le_left_secant {G : ℝ → ℝ} {M s q : ℝ} (hG : 
   rintro _ ⟨t, ht, rfl⟩
   exact hG.slope_anti_adjacent hs ⟨(hq.1.trans ht.1).le, ht.2.le⟩ hsq ht.1
 
-private theorem rightSlope_le_secant_le {G : ℝ → ℝ} {M q₁ q₂ : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
-    (hq₁ : q₁ ∈ Ioo 0 M) (hq₂ : q₂ ∈ Ioo 0 M) (h12 : q₁ < q₂) :
-    rightSlope G M q₂ ≤ (G q₂ - G q₁) / (q₂ - q₁) ∧
-      (G q₂ - G q₁) / (q₂ - q₁) ≤ rightSlope G M q₁ :=
-  ⟨rightSlope_le_left_secant hG ⟨hq₁.1.le, hq₁.2.le⟩ hq₂ h12,
-    secant_le_rightSlope hG hq₁ ⟨h12, hq₂.2⟩⟩
-
 private theorem antitoneOn_rightSlope {G : ℝ → ℝ} {M : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G) :
     AntitoneOn (rightSlope G M) (Ioo 0 M) := by
   intro q₁ hq₁ q₂ hq₂ h12
   rcases h12.eq_or_lt with rfl | hlt
   · exact le_rfl
-  · have h := rightSlope_le_secant_le hG hq₁ hq₂ hlt
-    exact h.1.trans h.2
+  · exact (rightSlope_le_left_secant hG ⟨hq₁.1.le, hq₁.2.le⟩ hq₂ hlt).trans
+      (secant_le_rightSlope hG hq₁ ⟨hlt, hq₂.2⟩)
 
-/-- For concave `G` on `[0, M]` and `x < y < z` in `[0, M]`, the secant slope on `[x, z]` is at
-most the secant slope on `[x, y]`. -/
-private theorem concaveOn_secant_anti_right {G : ℝ → ℝ} {M x y z : ℝ}
-    (hG : ConcaveOn ℝ (Icc 0 M) G) (hx : x ∈ Icc 0 M) (hz : z ∈ Icc 0 M)
-    (hxy : x < y) (hyz : y < z) :
-    (G z - G x) / (z - x) ≤ (G y - G x) / (y - x) := by
-  have h1 := hG.slope_anti_adjacent hx hz hxy hyz
-  have hsub1 : 0 < y - x := sub_pos.2 hxy
-  have hsub2 : 0 < z - y := sub_pos.2 hyz
-  have hsub3 : 0 < z - x := sub_pos.2 (hxy.trans hyz)
-  rw [div_le_div_iff₀ hsub2 hsub1] at h1
-  rw [div_le_div_iff₀ hsub3 hsub1]
-  nlinarith
-
-private theorem rightSlope_eq_of_hasDerivAt {G : ℝ → ℝ} {M q d : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
-    (hq : q ∈ Ioo 0 M) (hd : HasDerivAt G d q) : rightSlope G M q = d := by
+private theorem rightSlope_eq_of_hasDerivWithinAt {G : ℝ → ℝ} {M q d : ℝ}
+    (hG : ConcaveOn ℝ (Icc 0 M) G) (hq : q ∈ Ioo 0 M) (hd : HasDerivWithinAt G d (Ioi q) q) :
+    rightSlope G M q = d := by
   have hlim : Tendsto (fun t => (G t - G q) / (t - q)) (𝓝[>] q) (𝓝 d) := by
-    have hsub : Ioi q ⊆ {q}ᶜ := fun _ ht => ne_of_gt ht
-    have h1 := (hasDerivAt_iff_tendsto_slope.1 hd).mono_left (nhdsWithin_mono q hsub)
-    refine h1.congr' (Eventually.of_forall fun t => ?_)
-    simp only [slope_def_field]
-  refine le_antisymm ?_ ?_
-  · have hne : ((fun t => (G t - G q) / (t - q)) '' Ioo q M).Nonempty :=
-      (nonempty_Ioo.2 hq.2).image _
-    refine csSup_le hne ?_
-    rintro _ ⟨t, ht, rfl⟩
-    refine ge_of_tendsto hlim ?_
-    have hev : Ioo q t ∈ 𝓝[>] q := Ioo_mem_nhdsGT ht.1
-    filter_upwards [hev] with s hs
-    exact concaveOn_secant_anti_right hG ⟨hq.1.le, hq.2.le⟩ ⟨(hq.1.trans ht.1).le, ht.2.le⟩
-      hs.1 hs.2
-  · refine le_of_tendsto hlim ?_
-    have hev : Ioo q M ∈ 𝓝[>] q := Ioo_mem_nhdsGT hq.2
-    filter_upwards [hev] with t ht
+    simpa only [slope_fun_def_field, mem_Ioi, lt_self_iff_false, not_false_eq_true,
+      sdiff_singleton_eq_self] using hasDerivWithinAt_iff_tendsto_slope.1 hd
+  refine le_antisymm (csSup_le ((nonempty_Ioo.2 hq.2).image _) ?_) (le_of_tendsto hlim ?_)
+  · rintro _ ⟨t, ht, rfl⟩
+    simpa only [slope_def_field] using
+      hG.slope_le_of_hasDerivWithinAt_Ioi ⟨hq.1.le, hq.2.le⟩ ⟨(hq.1.trans ht.1).le, ht.2.le⟩ ht.1 hd
+  · filter_upwards [Ioo_mem_nhdsGT hq.2] with t ht
     exact secant_le_rightSlope hG hq ht
+
+/-- The right slope of a concave function is its right derivative at interior points. -/
+private theorem hasDerivWithinAt_rightSlope {G : ℝ → ℝ} {M q : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
+    (hq : q ∈ Ioo 0 M) : HasDerivWithinAt G (rightSlope G M q) (Ioi q) q := by
+  have hd : DifferentiableWithinAt ℝ G (Ioi q) q := by
+    simpa only [neg_neg] using
+      (ConvexOn.differentiableWithinAt_Ioi_of_mem_interior hG.neg
+        (by rwa [interior_Icc])).neg
+  rw [rightSlope_eq_of_hasDerivWithinAt hG hq hd.hasDerivWithinAt]
+  exact hd.hasDerivWithinAt
 
 private theorem rightSlope_eq_of_affine {G : ℝ → ℝ} {M a b m c q : ℝ}
     (hG : ConcaveOn ℝ (Icc 0 M) G) (ha : 0 ≤ a) (hb : b ≤ M) (hq : q ∈ Ioo a b)
@@ -496,327 +474,42 @@ private theorem rightSlope_eq_of_affine {G : ℝ → ℝ} {M a b m c q : ℝ}
     refine hlin.congr_of_eventuallyEq ?_
     filter_upwards [Icc_mem_nhds hq.1 hq.2] with t ht
     exact haff t ht
-  exact rightSlope_eq_of_hasDerivAt hG hqM hd
-
-private theorem lipschitzOnWith_of_concaveOn {G : ℝ → ℝ} {M a b : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
-    (ha : 0 < a) (hab : a ≤ b) (hb : b < M) :
-    ∃ K : NNReal, LipschitzOnWith K G (Icc a b) := by
-  set Lhi : ℝ := (G a - G 0) / (a - 0)
-  set Llo : ℝ := (G M - G b) / (M - b)
-  set Kreal : ℝ := max |Lhi| |Llo|
-  refine ⟨Kreal.toNNReal, ?_⟩
-  rw [lipschitzOnWith_iff_dist_le_mul]
-  have hmain : ∀ x ∈ Icc a b, ∀ y ∈ Icc a b, x < y → dist (G x) (G y) ≤ Kreal * dist x y := by
-    intro x hx y hy hxy
-    have h0M : (0 : ℝ) ∈ Icc 0 M := ⟨le_rfl, (ha.trans_le hab |>.trans hb).le⟩
-    have hMM : M ∈ Icc 0 M := ⟨(ha.trans_le hab |>.trans hb).le, le_rfl⟩
-    have hxI : x ∈ Ioo 0 M := ⟨ha.trans_le hx.1, hx.2.trans_lt hb⟩
-    have hyI : y ∈ Ioo 0 M := ⟨ha.trans_le hy.1, hy.2.trans_lt hb⟩
-    have hslope_hi : (G y - G x) / (y - x) ≤ Lhi := by
-      have h1 : (G y - G x) / (y - x) ≤ (G x - G 0) / (x - 0) :=
-        hG.slope_anti_adjacent h0M ⟨hyI.1.le, hyI.2.le⟩ hxI.1 hxy
-      have h2 : (G x - G 0) / (x - 0) ≤ (G a - G 0) / (a - 0) := by
-        rcases hx.1.eq_or_lt with hax | hax
-        · rw [hax]
-        · exact concaveOn_secant_anti_right hG h0M ⟨hxI.1.le, hxI.2.le⟩ ha hax
-      exact h1.trans h2
-    have hslope_lo : Llo ≤ (G y - G x) / (y - x) := by
-      have h1 : (G M - G y) / (M - y) ≤ (G y - G x) / (y - x) :=
-        hG.slope_anti_adjacent ⟨hxI.1.le, hxI.2.le⟩ hMM hxy hyI.2
-      have h2 : (G M - G b) / (M - b) ≤ (G M - G y) / (M - y) := by
-        rcases hy.2.eq_or_lt with hyb | hyb
-        · rw [hyb]
-        · have hs := hG.slope_anti_adjacent ⟨hyI.1.le, hyI.2.le⟩ hMM hyb hb
-          have hsub1 : 0 < M - b := sub_pos.2 hb
-          have hsub2 : 0 < b - y := sub_pos.2 hyb
-          have hsub3 : 0 < M - y := sub_pos.2 hyI.2
-          rw [div_le_div_iff₀ hsub1 hsub2] at hs
-          rw [div_le_div_iff₀ hsub1 hsub3]
-          nlinarith
-      exact h2.trans h1
-    have habs : |(G y - G x) / (y - x)| ≤ Kreal :=
-      abs_le.2 ⟨by linarith [neg_abs_le Llo, le_max_right |Lhi| |Llo|],
-        hslope_hi.trans ((le_abs_self Lhi).trans (le_max_left |Lhi| |Llo|))⟩
-    have hyx : 0 < y - x := sub_pos.2 hxy
-    rw [Real.dist_eq, Real.dist_eq, abs_sub_comm x y, abs_sub_comm (G x) (G y), abs_of_pos hyx]
-    rwa [abs_div, abs_of_pos hyx, div_le_iff₀ hyx] at habs
-  intro x hx y hy
-  rw [Real.coe_toNNReal _ (by positivity)]
-  rcases lt_trichotomy x y with hxy | rfl | hyx
-  · exact hmain x hx y hy hxy
-  · simp
-  · rw [dist_comm, dist_comm x y]
-    exact hmain y hy x hx hyx
-
-private theorem intervalIntegral_rightSlope_eq_sub {G : ℝ → ℝ} {M a b : ℝ}
-    (hG : ConcaveOn ℝ (Icc 0 M) G) (ha : 0 < a) (hab : a ≤ b) (hb : b < M) :
-    ∫ q in a..b, rightSlope G M q = G b - G a := by
-  obtain ⟨K, hLip⟩ := lipschitzOnWith_of_concaveOn hG ha hab hb
-  have hac : AbsolutelyContinuousOnInterval G a b :=
-    (uIcc_of_le hab ▸ hLip).absolutelyContinuousOnInterval
-  rw [← hac.integral_deriv_eq_sub]
-  refine intervalIntegral.integral_congr_ae ?_
-  filter_upwards [hac.ae_differentiableAt, volume.ae_ne b] with q hdiff hqb hq
-  rw [uIoc_of_le hab] at hq
-  have hqIcc : q ∈ uIcc a b := by rw [uIcc_of_le hab]; exact ⟨hq.1.le, hq.2⟩
-  have hqIoo : q ∈ Ioo 0 M := ⟨ha.trans hq.1, hq.2.trans_lt hb⟩
-  exact rightSlope_eq_of_hasDerivAt hG hqIoo (hdiff hqIcc).hasDerivAt
+  exact rightSlope_eq_of_hasDerivWithinAt hG hqM hd.hasDerivWithinAt
 
 private theorem measurable_rightSlope_Ioo {G : ℝ → ℝ} {M : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G) :
     Measurable ((Ioo 0 M).indicator (rightSlope G M)) := by
-  refine measurable_of_Ioi fun c => ?_
-  set S : Set ℝ := {q ∈ Ioo 0 M | c < rightSlope G M q}
-  have hpre : (Ioo 0 M).indicator (rightSlope G M) ⁻¹' Ioi c =
-      S ∪ if c < 0 then (Ioo 0 M)ᶜ else ∅ := by
-    ext q
-    by_cases hq : q ∈ Ioo 0 M
-    · simp only [mem_preimage, mem_Ioi, indicator_of_mem hq, mem_union, S, mem_ofPred_eq, hq,
-        true_and]
-      split_ifs <;> simp [hq]
-    · simp only [mem_preimage, mem_Ioi, indicator_of_notMem hq, mem_union, S, mem_ofPred_eq, hq,
-        false_and, false_or]
-      split_ifs with hc <;> simp [hq, hc]
-  rw [hpre]
-  refine MeasurableSet.union ?_
-    (by split_ifs <;> [exact measurableSet_Ioo.compl; exact MeasurableSet.empty])
-  rcases S.eq_empty_or_nonempty with hSe | hSne
-  · rw [hSe]; exact MeasurableSet.empty
-  · have hSbdd : BddAbove S := ⟨M, fun _ h => h.1.2.le⟩
-    set s : ℝ := sSup S
-    have hsub1 : Ioo 0 s ⊆ S := fun q hq => by
-      obtain ⟨w, hwS, hqw⟩ := exists_lt_of_lt_csSup hSne hq.2
-      have hqM : q ∈ Ioo 0 M := ⟨hq.1, hqw.trans hwS.1.2⟩
-      exact ⟨hqM, hwS.2.trans_le (antitoneOn_rightSlope hG hqM hwS.1 hqw.le)⟩
-    have hsub2 : S ⊆ Ioc 0 s := fun q hq => ⟨hq.1.1, le_csSup hSbdd hq⟩
-    by_cases hs : s ∈ S
-    · have hEq : S = Ioc 0 s := subset_antisymm hsub2 fun q hq => by
-        rcases hq.2.eq_or_lt with rfl | hlt
-        · exact hs
-        · exact hsub1 ⟨hq.1, hlt⟩
-      rw [hEq]; exact measurableSet_Ioc
-    · have hEq : S = Ioo 0 s := subset_antisymm
-        (fun q hq => ⟨hq.1.1, lt_of_le_of_ne (le_csSup hSbdd hq) fun h => hs (h ▸ hq)⟩) hsub1
-      rw [hEq]; exact measurableSet_Ioo
+  rw [indicator_congr fun q hq =>
+    ((hasDerivWithinAt_rightSlope hG hq).derivWithin (uniqueDiffWithinAt_Ioi q)).symm]
+  exact (measurable_derivWithin_Ioi G).indicator measurableSet_Ioo
 
 private theorem integrableOn_rightSlope_and_setIntegral {G : ℝ → ℝ} {M h : ℝ} (hM : 0 < M)
     (hG : ConcaveOn ℝ (Icc 0 M) G) (hcont : ContinuousOn G (Icc 0 M))
-    (hG0 : G 0 = 0) (hGM : G M = 0) (hG_le : ∀ q ∈ Icc 0 M, G q ≤ h * q) :
+    (hG0 : G 0 = 0) (hG_le : ∀ q ∈ Icc 0 M, G q ≤ h * q) :
     IntegrableOn (rightSlope G M) (Ioo 0 M) volume ∧
       ∀ q ∈ Icc 0 M, ∫ t in Ioo 0 q, rightSlope G M t = G q := by
-  have hle_h : ∀ q ∈ Ioo 0 M, rightSlope G M q ≤ h := fun q hq => by
+  have hderiv : ∀ q ∈ Ioo 0 M, HasDerivWithinAt G (rightSlope G M q) (Ioi q) q :=
+    fun q hq => hasDerivWithinAt_rightSlope hG hq
+  -- `q ↦ h * q - G q` is continuous with nonnegative right derivative `h - rightSlope G M q`.
+  have hgap : IntegrableOn (fun q => h - rightSlope G M q) (Ioc 0 M) volume := by
+    refine intervalIntegral.integrableOn_deriv_right_of_nonneg (g := fun q => h * q - G q)
+      ((continuousOn_const.mul continuousOn_id).sub hcont)
+      (fun q hq => by
+        simpa only [mul_one] using ((hasDerivAt_id' q).const_mul h).hasDerivWithinAt.fun_sub
+          (hderiv q hq)) ?_
+    intro q hq
     have h1 := rightSlope_le_left_secant hG ⟨le_rfl, hM.le⟩ hq hq.1
     rw [hG0, sub_zero, sub_zero] at h1
-    exact h1.trans ((div_le_iff₀ hq.1).2 (hG_le q ⟨hq.1.le, hq.2.le⟩))
-  have hmeas_ind : Measurable ((Ioo 0 M).indicator (rightSlope G M)) :=
-    measurable_rightSlope_Ioo hG
-  have hmeas : AEStronglyMeasurable (rightSlope G M) (volume.restrict (Ioo 0 M)) := by
-    refine hmeas_ind.aestronglyMeasurable.congr ?_
-    filter_upwards [ae_restrict_mem measurableSet_Ioo] with q hq
-    exact indicator_of_mem hq _
-  set g : ℝ → ℝ := fun q => h - rightSlope G M q
-  have hg_nn : ∀ q ∈ Ioo 0 M, 0 ≤ g q := fun q hq => sub_nonneg.2 (hle_h q hq)
-  set a : ℕ → ℝ := fun n => M / ((n : ℝ) + 3)
-  set b : ℕ → ℝ := fun n => M * (1 - 1 / ((n : ℝ) + 3))
-  have ha_pos : ∀ n, 0 < a n := fun n => by positivity
-  have hab : ∀ n, a n < b n := fun n => by
-    have h3 : (3 : ℝ) ≤ (n : ℝ) + 3 := by linarith [Nat.cast_nonneg (α := ℝ) n]
-    have h1 : a n = M * (1 / ((n : ℝ) + 3)) := by simp only [a]; ring
-    rw [h1]
-    refine mul_lt_mul_of_pos_left ?_ hM
-    have hlt : 1 / ((n : ℝ) + 3) < 1 / 2 := by
-      rw [one_div_lt_one_div (by positivity) (by norm_num)]
-      linarith
-    linarith
-  have hb_lt : ∀ n, b n < M := fun n => by
-    have hpos : (0 : ℝ) < 1 / ((n : ℝ) + 3) := by positivity
-    nlinarith
-  have hIoc_sub : ∀ n, Ioc (a n) (b n) ⊆ Ioo 0 M := fun n q hq =>
-    ⟨(ha_pos n).trans hq.1, hq.2.trans_lt (hb_lt n)⟩
-  have ha_anti : Antitone a := fun m n hmn => by
-    dsimp only [a]
-    exact div_le_div_of_nonneg_left hM.le (by positivity) (by gcongr)
-  have hb_mono : Monotone b := fun m n hmn => by
-    dsimp only [b]
-    refine mul_le_mul_of_nonneg_left (sub_le_sub_left ?_ 1) hM.le
-    exact one_div_le_one_div_of_le (by positivity) (by gcongr)
-  have ha_tend : Tendsto a atTop (𝓝 0) := by
-    have h1 : Tendsto (fun n : ℕ => ((n : ℝ) + 3)⁻¹) atTop (𝓝 0) :=
-      tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
-    simpa only [a, div_eq_mul_inv, mul_zero] using h1.const_mul M
-  have hb_tend : Tendsto b atTop (𝓝 M) := by
-    have h1 : Tendsto (fun n : ℕ => ((n : ℝ) + 3)⁻¹) atTop (𝓝 0) :=
-      tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
-    have h2 : Tendsto (fun n : ℕ => M * (1 - ((n : ℝ) + 3)⁻¹)) atTop (𝓝 (M * (1 - 0))) :=
-      (tendsto_const_nhds.sub h1).const_mul M
-    simpa only [b, one_div, sub_zero, mul_one] using h2
-  have hunion : Ioo 0 M = ⋃ n : ℕ, Ioc (a n) (b n) := by
-    ext q
-    simp only [mem_Ioo, mem_iUnion, mem_Ioc]
-    constructor
-    · rintro ⟨hq0, hqM⟩
-      have hev1 : ∀ᶠ n in atTop, a n < q := ha_tend.eventually (gt_mem_nhds hq0)
-      have hev2 : ∀ᶠ n in atTop, q < b n := hb_tend.eventually (lt_mem_nhds hqM)
-      obtain ⟨n, hn1, hn2⟩ := (hev1.and hev2).exists
-      exact ⟨n, hn1, hn2.le⟩
-    · rintro ⟨n, h1, h2⟩
-      exact ⟨(ha_pos n).trans h1, h2.trans_lt (hb_lt n)⟩
-  have hmono_set : Monotone fun n : ℕ => Ioc (a n) (b n) := fun m n hmn =>
-    Ioc_subset_Ioc (ha_anti hmn) (hb_mono hmn)
-  have hint_g_sub : ∀ n : ℕ, IntegrableOn g (Ioc (a n) (b n)) volume ∧
-      ∫ q in Ioc (a n) (b n), g q = h * (b n - a n) - (G (b n) - G (a n)) := by
-    intro n
-    have hI : IntegrableOn (rightSlope G M) (Ioc (a n) (b n)) volume := by
-      refine Integrable.of_bound (hmeas.mono_set (hIoc_sub n))
-        (max |rightSlope G M (a n)| |rightSlope G M (b n)|) ?_
-      filter_upwards [ae_restrict_mem measurableSet_Ioc] with q hq
-      have hqI : q ∈ Ioo 0 M := hIoc_sub n hq
-      have hlo := antitoneOn_rightSlope hG hqI ⟨(ha_pos n).trans (hab n), hb_lt n⟩ hq.2
-      have hhi := antitoneOn_rightSlope hG ⟨ha_pos n, (hab n).trans (hb_lt n)⟩ hqI hq.1.le
-      rw [Real.norm_eq_abs, abs_le]
-      exact ⟨by linarith [neg_abs_le (rightSlope G M (b n)),
-          le_max_right |rightSlope G M (a n)| |rightSlope G M (b n)|],
-        by linarith [le_abs_self (rightSlope G M (a n)),
-          le_max_left |rightSlope G M (a n)| |rightSlope G M (b n)|]⟩
-    refine ⟨(integrableOn_const measure_Ioc_lt_top.ne).sub hI, ?_⟩
-    rw [integral_sub (integrableOn_const measure_Ioc_lt_top.ne) hI, setIntegral_const,
-      Real.volume_real_Ioc_of_le (hab n).le, smul_eq_mul, mul_comm,
-      ← intervalIntegral.integral_of_le (hab n).le,
-      intervalIntegral_rightSlope_eq_sub hG (ha_pos n) (hab n).le (hb_lt n)]
-  have hGa_tend : Tendsto (fun n => G (a n)) atTop (𝓝 0) := by
-    rw [← hG0]
-    exact (hcont 0 ⟨le_rfl, hM.le⟩).tendsto.comp
-      (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ha_tend
-        (Eventually.of_forall fun n => ⟨(ha_pos n).le, ((hab n).trans (hb_lt n)).le⟩))
-  have hGb_tend : Tendsto (fun n => G (b n)) atTop (𝓝 0) := by
-    rw [← hGM]
-    exact (hcont M ⟨hM.le, le_rfl⟩).tendsto.comp
-      (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ hb_tend
-        (Eventually.of_forall fun n => ⟨((ha_pos n).trans (hab n)).le, (hb_lt n).le⟩))
-  have hg_lint : ∫⁻ q in Ioo 0 M, ENNReal.ofReal (g q) = ENNReal.ofReal (h * M) := by
-    set F : ℕ → ℝ → ENNReal := fun n =>
-      (Ioc (a n) (b n)).indicator fun q =>
-        ENNReal.ofReal (h - (Ioo 0 M).indicator (rightSlope G M) q)
-    have hF_eq : ∀ n q, F n q = (Ioc (a n) (b n)).indicator (fun t => ENNReal.ofReal (g t)) q :=
-      fun n q => by
-        dsimp only [F]
-        by_cases hq : q ∈ Ioc (a n) (b n)
-        · rw [indicator_of_mem hq, indicator_of_mem hq, indicator_of_mem (hIoc_sub n hq)]
-        · rw [indicator_of_notMem hq, indicator_of_notMem hq]
-    have hF_meas : ∀ n, Measurable (F n) := fun n =>
-      (measurable_const.sub hmeas_ind).ennreal_ofReal.indicator measurableSet_Ioc
-    have hF_mono : Monotone F := fun m n hmn q => by
-      dsimp only [F]
-      by_cases hq : q ∈ Ioc (a m) (b m)
-      · rw [indicator_of_mem hq, indicator_of_mem (hmono_set hmn hq)]
-      · rw [indicator_of_notMem hq]; exact bot_le
-    have hF_sup : ∀ q, (⨆ n, F n q) = (Ioo 0 M).indicator (fun t => ENNReal.ofReal (g t)) q := by
-      intro q
-      by_cases hq : q ∈ Ioo 0 M
-      · rw [indicator_of_mem hq]
-        have hq' := hq
-        rw [hunion, mem_iUnion] at hq'
-        obtain ⟨n₀, hn₀⟩ := hq'
-        refine le_antisymm (iSup_le fun n => ?_)
-          (le_iSup_of_le n₀ (by rw [hF_eq, indicator_of_mem hn₀]))
-        rw [hF_eq]
-        by_cases hn : q ∈ Ioc (a n) (b n)
-        · rw [indicator_of_mem hn]
-        · rw [indicator_of_notMem hn]; exact bot_le
-      · rw [indicator_of_notMem hq]
-        refine le_antisymm (iSup_le fun n => ?_) bot_le
-        have hnot : q ∉ Ioc (a n) (b n) := fun hn => hq (hIoc_sub n hn)
-        rw [hF_eq, indicator_of_notMem hnot]
-    have hInt_F : ∀ n, ∫⁻ q, F n q = ENNReal.ofReal (h * (b n - a n) - (G (b n) - G (a n))) := by
-      intro n
-      have hcongr : ∫⁻ q, F n q = ∫⁻ q in Ioc (a n) (b n), ENNReal.ofReal (g q) := by
-        rw [← lintegral_indicator measurableSet_Ioc]
-        exact lintegral_congr (hF_eq n)
-      rw [hcongr,
-        ← ofReal_integral_eq_lintegral_ofReal (hint_g_sub n).1
-          ((ae_restrict_mem measurableSet_Ioc).mono fun q hq => hg_nn q (hIoc_sub n hq)),
-        (hint_g_sub n).2]
-    have hsup_eq : ∫⁻ q in Ioo 0 M, ENNReal.ofReal (g q) = ⨆ n, ∫⁻ q, F n q := by
-      rw [← lintegral_indicator measurableSet_Ioo, ← lintegral_iSup hF_meas hF_mono]
-      exact lintegral_congr fun q => (hF_sup q).symm
-    have hseq1 : Tendsto (fun n => ∫⁻ q, F n q) atTop (𝓝 (⨆ n, ∫⁻ q, F n q)) :=
-      tendsto_atTop_iSup fun m n hmn => lintegral_mono (hF_mono hmn)
-    have hseq2 : Tendsto (fun n => ∫⁻ q, F n q) atTop (𝓝 (ENNReal.ofReal (h * M))) := by
-      simp_rw [hInt_F]
-      refine ENNReal.continuous_ofReal.continuousAt.tendsto.comp ?_
-      have hsub := ((hb_tend.sub ha_tend).const_mul h).sub (hGb_tend.sub hGa_tend)
-      simpa only [sub_zero, sub_self] using hsub
-    rw [hsup_eq]
-    exact tendsto_nhds_unique hseq1 hseq2
-  have hg_int : IntegrableOn g (Ioo 0 M) volume := by
-    refine ⟨aestronglyMeasurable_const.sub hmeas, ?_⟩
-    rw [HasFiniteIntegral]
-    have heq : ∫⁻ q in Ioo 0 M, ‖g q‖ₑ = ∫⁻ q in Ioo 0 M, ENNReal.ofReal (g q) :=
-      setLIntegral_congr_fun measurableSet_Ioo fun q hq => Real.eNorm_eq_ofReal (hg_nn q hq)
-    rw [heq, hg_lint]
-    exact ENNReal.ofReal_lt_top
-  have hr_int : IntegrableOn (rightSlope G M) (Ioo 0 M) volume := by
-    have hconst : IntegrableOn (fun _ : ℝ => h) (Ioo 0 M) volume :=
-      integrableOn_const measure_Ioo_lt_top.ne
-    exact (hconst.sub hg_int).congr (Eventually.of_forall fun q => by
-      simp only [Pi.sub_apply, g]; ring)
-  refine ⟨hr_int, fun q hq => ?_⟩
-  rcases hq.1.eq_or_lt with rfl | hq0
-  · simp [hG0]
-  · rcases hq.2.eq_or_lt with hqM | hqM
-    · rw [hqM, hGM]
-      have hdom : Tendsto (fun n => ∫ t in Ioc (a n) (b n), rightSlope G M t) atTop
-          (𝓝 (∫ t in Ioo 0 M, rightSlope G M t)) := by
-        have h1 : ∀ n, ∫ t in Ioc (a n) (b n), rightSlope G M t =
-            ∫ t in Ioo 0 M, (Ioc (a n) (b n)).indicator (rightSlope G M) t := fun n => by
-          rw [integral_indicator measurableSet_Ioc, Measure.restrict_restrict measurableSet_Ioc,
-            inter_eq_left.2 (hIoc_sub n)]
-        simp_rw [h1]
-        refine tendsto_integral_of_dominated_convergence (fun t => ‖rightSlope G M t‖)
-          (fun n => hmeas.indicator measurableSet_Ioc) hr_int.norm
-          (fun n => Eventually.of_forall fun t => norm_indicator_le_norm_self _ _) ?_
-        filter_upwards [ae_restrict_mem measurableSet_Ioo] with t ht
-        have hev1 : ∀ᶠ n in atTop, a n < t := ha_tend.eventually (gt_mem_nhds ht.1)
-        have hev2 : ∀ᶠ n in atTop, t < b n := hb_tend.eventually (lt_mem_nhds ht.2)
-        refine tendsto_const_nhds.congr' ?_
-        filter_upwards [hev1, hev2] with n hn1 hn2
-        exact (indicator_of_mem (show t ∈ Ioc (a n) (b n) from ⟨hn1, hn2.le⟩) _).symm
-      have hdom2 : Tendsto (fun n => ∫ t in Ioc (a n) (b n), rightSlope G M t) atTop (𝓝 0) := by
-        have heq : ∀ n, ∫ t in Ioc (a n) (b n), rightSlope G M t = G (b n) - G (a n) := fun n => by
-          rw [← intervalIntegral.integral_of_le (hab n).le,
-            intervalIntegral_rightSlope_eq_sub hG (ha_pos n) (hab n).le (hb_lt n)]
-        simp_rw [heq]
-        simpa only [sub_self] using hGb_tend.sub hGa_tend
-      exact tendsto_nhds_unique hdom hdom2
-    · have hdom : Tendsto (fun n => ∫ t in Ioc (min (a n) q) q, rightSlope G M t) atTop
-          (𝓝 (∫ t in Ioo 0 q, rightSlope G M t)) := by
-        have h1 : ∀ n, ∫ t in Ioc (min (a n) q) q, rightSlope G M t =
-            ∫ t in Ioo 0 q, (Ioc (min (a n) q) q).indicator (rightSlope G M) t := fun n => by
-          rw [integral_indicator measurableSet_Ioc, Measure.restrict_restrict measurableSet_Ioc]
-          have hsub : Ioc (min (a n) q) q ∩ Ioo 0 q = Ioo (min (a n) q) q := by
-            ext t
-            simp only [mem_inter_iff, mem_Ioc, mem_Ioo]
-            exact ⟨fun ⟨⟨h1, _⟩, ⟨_, h2⟩⟩ => ⟨h1, h2⟩,
-              fun ⟨h1, h2⟩ => ⟨⟨h1, h2.le⟩, ⟨(lt_min (ha_pos n) hq0).trans h1, h2⟩⟩⟩
-          rw [hsub, integral_Ioc_eq_integral_Ioo]
-        simp_rw [h1]
-        refine tendsto_integral_of_dominated_convergence (fun t => ‖rightSlope G M t‖)
-          (fun n => (hmeas.mono_set (Ioo_subset_Ioo_right hqM.le)).indicator measurableSet_Ioc)
-          (hr_int.mono_set (Ioo_subset_Ioo_right hqM.le)).norm
-          (fun n => Eventually.of_forall fun t => norm_indicator_le_norm_self _ _) ?_
-        filter_upwards [ae_restrict_mem measurableSet_Ioo] with t ht
-        have hev : ∀ᶠ n in atTop, a n < t := ha_tend.eventually (gt_mem_nhds ht.1)
-        refine tendsto_const_nhds.congr' ?_
-        filter_upwards [hev] with n hn
-        exact (indicator_of_mem
-          (show t ∈ Ioc (min (a n) q) q from ⟨(min_le_left _ _).trans_lt hn, ht.2.le⟩) _).symm
-      have hdom2 : Tendsto (fun n => ∫ t in Ioc (min (a n) q) q, rightSlope G M t) atTop
-          (𝓝 (G q)) := by
-        have hev : ∀ᶠ n in atTop, a n < q := ha_tend.eventually (gt_mem_nhds hq0)
-        refine (tendsto_const_nhds.sub hGa_tend).congr' ?_ |>.trans (by rw [sub_zero])
-        filter_upwards [hev] with n hn
-        rw [min_eq_left hn.le, ← intervalIntegral.integral_of_le hn.le,
-          intervalIntegral_rightSlope_eq_sub hG (ha_pos n) hn.le hqM]
-      exact tendsto_nhds_unique hdom hdom2
+    exact sub_nonneg.2 (h1.trans ((div_le_iff₀ hq.1).2 (hG_le q ⟨hq.1.le, hq.2.le⟩)))
+  have hint : IntegrableOn (rightSlope G M) (Ioc 0 M) volume :=
+    ((integrableOn_const (C := h) measure_Ioc_lt_top.ne).sub hgap).congr_fun
+      (fun q _ => sub_sub_cancel h _) measurableSet_Ioc
+  refine ⟨hint.mono_set Ioo_subset_Ioc_self, fun q hq => ?_⟩
+  rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hq.1,
+    intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le hq.1
+      (hcont.mono (Icc_subset_Icc_right hq.2))
+      (fun t ht => hderiv t ⟨ht.1, ht.2.trans_le hq.2⟩)
+      ((intervalIntegrable_iff_integrableOn_Ioc_of_le hq.1).2
+        (hint.mono_set (Ioc_subset_Ioc_right hq.2))), hG0, sub_zero]
 
 private theorem upperConcaveEnvelope_le_of_concaveOn {R G : ℝ → ℝ} {M : ℝ}
     (hG : ConcaveOn ℝ (Icc 0 M) G) (hRG : ∀ t ∈ Icc 0 M, R t ≤ G t) {q : ℝ} (hq : q ∈ Ioo 0 M) :
@@ -827,23 +520,13 @@ private theorem upperConcaveEnvelope_le_of_concaveOn {R G : ℝ → ℝ} {M : �
     refine (hRG t ht).trans ?_
     rcases lt_trichotomy t q with hlt | rfl | hgt
     · have h1 := rightSlope_le_left_secant hG ht hq hlt
-      have hpos : 0 < q - t := sub_pos.2 hlt
-      rw [le_div_iff₀ hpos] at h1
+      rw [le_div_iff₀ (sub_pos.2 hlt)] at h1
       linarith
-    · ring_nf; exact le_rfl
-    · rcases ht.2.eq_or_lt with htM | htM
-      · rw [htM]
-        have hpos : 0 < M - q := sub_pos.2 hq.2
-        have hsec : (G M - G q) / (M - q) ≤ m := by
-          obtain ⟨s, hqs, hsM⟩ := exists_between hq.2
-          exact (concaveOn_secant_anti_right hG ⟨hq.1.le, hq.2.le⟩ ⟨(hq.1.trans hq.2).le, le_rfl⟩
-            hqs hsM).trans (secant_le_rightSlope hG hq ⟨hqs, hsM⟩)
-        rw [div_le_iff₀ hpos] at hsec
-        linarith
-      · have h1 := secant_le_rightSlope hG hq ⟨hgt, htM⟩
-        have hpos : 0 < t - q := sub_pos.2 hgt
-        rw [div_le_iff₀ hpos] at h1
-        linarith
+    · linarith
+    · have h1 := hG.slope_le_of_hasDerivWithinAt_Ioi ⟨hq.1.le, hq.2.le⟩ ht hgt
+        (hasDerivWithinAt_rightSlope hG hq)
+      rw [slope_def_field, div_le_iff₀ (sub_pos.2 hgt)] at h1
+      linarith
   have hle := upperConcaveEnvelope_le ⟨hq.1.le, hq.2.le⟩ hmaj
   linarith
 
@@ -1197,7 +880,7 @@ private theorem revenueEnvelope_props [IsFiniteMeasure μ] (hμ : HasValueDensit
     simpa only [add_zero] using upperConcaveEnvelope_le (a := h) (b := 0) hq fun t ht => by
       simpa only [add_zero] using hRle_h t ht
   have ⟨hr_int, hr_set⟩ :=
-    integrableOn_rightSlope_and_setIntegral hM hconc hcontEnv hEnv0 hEnvM hEnv_le
+    integrableOn_rightSlope_and_setIntegral hM hconc hcontEnv hEnv0 hEnv_le
   exact ⟨hM, hconc, hcontEnv, hEnv0, hEnvM, hEnv_le, hr_int, hr_set⟩
 
 /-- The constructed `ironedVirtualValue μ h` is nondecreasing on `(0, ∞)`. -/
@@ -1611,7 +1294,7 @@ theorem IsIronedVirtualValue.eq_ironedVirtualValue_of_continuousAt {μ : Measure
     filter_upwards [Ioo_mem_nhds hq₀.1 hq₀.2] with q hq
     exact hEnv_eq q hq
   simp only [ironedVirtualValue, not_le.2 hv.1, hv.2, ↓reduceIte]
-  exact rightSlope_eq_of_hasDerivAt hconcEnv hq₀ hderiv_env
+  exact rightSlope_eq_of_hasDerivWithinAt hconcEnv hq₀ hderiv_env.hasDerivWithinAt
 
 end ContinuousIroning
 

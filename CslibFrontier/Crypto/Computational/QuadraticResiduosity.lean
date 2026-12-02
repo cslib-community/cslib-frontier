@@ -392,7 +392,7 @@ def ModulusDesc.toPair : ModulusDesc ↪ ℕ × ℕ :=
 
 /-- Encoding of a `ModulusDesc` as the binary pair `(p, q)`; `p` is framed. -/
 def encModulusDesc : ModulusDesc ↪ List Bool :=
-  ModulusDesc.toPair.trans (encPair encNat encNat)
+  ModulusDesc.toPair.trans (encProd encNat encNat)
 
 noncomputable instance (d : ModulusDesc) : Nonempty (quadResidueSet d.p d.q) :=
   ⟨⟨1, Finset.mem_filter.mpr ⟨Finset.mem_univ 1, ⟨1, (one_mul 1).symm⟩⟩⟩⟩
@@ -476,7 +476,7 @@ private theorem computableInPolyTime_qrEulerTest {α : Type} {enc : α ↪ List 
 
 /-- `factorToQR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToQR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool (fun input => factorToQR F input.1 input.2) := by
   unfold factorToQR

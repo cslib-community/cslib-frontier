@@ -133,10 +133,9 @@ theorem UpstreamNeighbors.card_sub_length_pathTo_lt {ι : Type*} [Fintype ι] {G
 contained in `hT.treeSide v (hT.parent r v)`. -/
 theorem UpstreamNeighbors.treeSide_subset {ι : Type*} {G : SimpleGraph ι} {hT : G.IsTree}
     {r v : ι} (hv : v ≠ r) (c : UpstreamNeighbors hT r v) :
-    hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) := fun _ hw => by
-  rw [hT.treeSide_eq_insert_biUnion (hT.adj_parent r hv)]
-  exact Set.mem_insert_of_mem v
-    (mem_iUnion₂.mpr ⟨c.val, (upstream_neighbor_iff hT r hv).mpr c.property, hw⟩)
+    hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) :=
+  let ⟨hadj, hne⟩ := (upstream_neighbor_iff hT r hv).mpr c.property
+  (hT.treeSide_ssubset_of_adj (hT.adj_parent r hv) hadj hne).subset
 
 /-- Every non-root vertex `z ≠ r` lies in the subtree `hT.treeSide c.1 r` of some upstream
 neighbor `c` of the root `r`. -/
