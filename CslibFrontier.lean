@@ -1625,6 +1625,7 @@ public import CslibFrontier.DataStructure.Stack.Controller
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Hardness
 public import CslibFrontier.Computability.Circuit.Boolean.Correction
 public import CslibFrontier.Algorithms.WordRAM.ElementDistinctness
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Compartment
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
