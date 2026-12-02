@@ -67,7 +67,7 @@ example : ComputableInDegree stepGuard (encProd encUnary encBool) encUnary 1 1 :
 -- Shared certificate preparation exposes local encoding `let`s and structure-field certificates.
 example {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
     (h : ComputableInDegree f enc encNat 1 1 ∧ ComputableInDegree g enc encNat 1 1) :
-    ComputableInDegree (fun a => (f a + 1, g a + 1)) enc (encPair encNat encNat) 1 1 := by
+    ComputableInDegree (fun a => (f a + 1, g a + 1)) enc (encProd encNat encNat) 1 1 := by
   let input := enc
   change ComputableInDegree _ input _ 1 1
   degree
