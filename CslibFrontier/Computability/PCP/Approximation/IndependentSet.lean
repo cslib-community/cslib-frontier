@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Clique
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
 
 /-!

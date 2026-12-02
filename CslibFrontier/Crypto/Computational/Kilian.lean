@@ -53,10 +53,11 @@ completeness. The tables accepted by
 `V.tableVerifier` are exactly the witnesses of `PCP_log_subset_NP`, so for a PCP verifier for `L`
 this is the NP relation of `L` on which the prover is efficient.
 
-**Efficiency.** The verifier's decision (`computableInPolyTime_kilianVerify`) and the honest
-prover's two messages (`computableInPolyTime_kilianCommit`, `computableInPolyTime_kilianRespond`)
-have plain polynomial-time certificates, and sampling the verifier's challenges is strict PPT
-(`isPPTOn_kilianChallenges`), for a polynomial-time `V` with `O(log n)` random bits and a
+**Efficiency.** Sampling the verifier's challenges is strict PPT (`isPPTOn_kilianChallenges`) for
+any polynomial-time `V` (since `V.PolyTime` bounds `V.coins` in unary). The verifier's decision
+(`computableInPolyTime_kilianVerify`) and the honest prover's two messages
+(`computableInPolyTime_kilianCommit`, `computableInPolyTime_kilianRespond`) have plain
+polynomial-time certificates for a polynomial-time `V` with `O(log n)` random bits and a
 polynomial-time `H` with `n`-bit digests.
 
 Computational soundness, against cheating provers that choose `x` after seeing the key, is in

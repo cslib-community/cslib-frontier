@@ -479,7 +479,6 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
   have hhas : ComputableInPolyTime (fun p : (ℕ × α) × List Bool => micaliHasRootPrefix σ p.2)
       E encBool :=
     computableInPolyTime_micaliHasRootPrefix.comp ((ComputableInPolyTime.const σ).prod hraw)
-  have hcoinsU := hV.coins
   have hkil := (computableInPolyTime_kilianVerifyRawBounded hH'_poly hH'_len hV hcoins).comp
     ((encKilianChallengeInput_mk_polyTime enc (ComputableInPolyTime.const (List.replicate σ false))
       hx hρs).prod hraw)
@@ -507,7 +506,7 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
         (ComputableInPolyTime.allWithInput hρs
           (ComputableInPolyTime.beq
             (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd E encBits))
-            (hcoinsU.comp (hx.comp (ComputableInPolyTime.fst E encBits)))))))
+            (hV.coins.comp (hx.comp (ComputableInPolyTime.fst E encBits)))))))
     hkil
 
 /-- **Worst-case pure Micali verifier runtime and space on ALL unbounded raw proofs**: for any
@@ -1361,7 +1360,6 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
   have hm := encMicaliRawInput_reps_polyTime enc hinp
   have hx := encMicaliRawInput_stmt_polyTime enc hinp
   have hhas := computableInPolyTime_micaliHasRootPrefix.comp (hσ.prod hraw)
-  have hcoinsU := hV.coins
   have hroot : ComputableInPolyTime
       (fun p : MicaliRawInput α × List Bool => undelimit (p.2.take (2 * p.1.sigma + 1)))
       E_in encBits :=
@@ -1439,7 +1437,7 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
         hρs
         (ComputableInPolyTime.beq
           (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd E₂ encBits))
-          (hcoinsU.comp (hx₂.comp (ComputableInPolyTime.fst E₂ encBits))))))
+          (hV.coins.comp (hx₂.comp (ComputableInPolyTime.fst E₂ encBits))))))
     have hgtRaw := ComputableInPolyTime.unary_lt.comp
       (hrawCap'.prod (ComputableInPolyTime.length_bits.comp hraw₂))
     have hbadSt := ComputableInPolyTime.bool_not.comp

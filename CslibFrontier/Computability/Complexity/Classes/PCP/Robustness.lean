@@ -18,8 +18,7 @@ import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
@@ -35,10 +34,10 @@ real completeness threshold `c` ("accept with probability `≥ c`") and soundnes
    `PCPWith 1 s r q enc = PCP r q enc`.
    Independent `k`-fold repetition (`Cslib.Complexity.PCPVerifier.repeatAll`) multiplies the number
    of random bits and queries by `k` and raises the acceptance probability to the `k`-th power
-   (`Cslib.Complexity.PCPVerifier.acceptProb_repeatAll`). Because a verifier's binary coin count
-   `V.coins a` may exceed the length of a malformed random string `ρ` when `r` is superpolynomial,
-   `PCPVerifier.repeatRowWidth` caps the per-round row width by `ρ.length`; on every valid random
-   string of length `k * V.coins a` (`k ≥ 1`) this cap equals `V.coins a`.
+   (`Cslib.Complexity.PCPVerifier.acceptProb_repeatAll`). Because a malformed random string `ρ` may
+   be shorter than `V.coins a`, `PCPVerifier.repeatRowWidth` caps the per-round row width by
+   `ρ.length` so slices do not pad past `ρ.length`; on every valid random string of length
+   `k * V.coins a` (`k ≥ 1`) this cap equals `V.coins a`.
 2. **Imperfect completeness at logarithmic randomness and constant query complexity
    (`Cslib.Complexity.PCPWith_log_const`, Arora–Barak Ch. 18 Problem 2, corrected):**
    as printed in Arora and Barak ("completeness `c > 1 / 2` does not change `PCP(r, q)`" for all
