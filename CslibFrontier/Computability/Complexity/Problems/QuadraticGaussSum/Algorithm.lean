@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Basic.Complex.Basic
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic
@@ -211,6 +212,46 @@ private theorem dot_and_const (a : Bool) (p x : List Bool) :
       rw [List.map_cons, Cslib.BitString.listDot_cons, Cslib.BitString.listDot_cons, ih xs]
       cases a <;> cases u <;> cases v <;> cases Cslib.BitString.listDot ps xs <;> decide
 
+-- The executable matrix remains a list of rows. Its square dimension is closed under
+-- the three operations used in elimination: forming outer products, adding, and deleting a pivot.
+private abbrev Square (k : ℕ) (q : List (List Bool)) : Prop :=
+  q.length = k ∧ ∀ row ∈ q, row.length = k
+
+private theorem square_outer {k : ℕ} {p q : List Bool} (hp : p.length = k) (hq : q.length = k)
+    (f : Bool → Bool → Bool) : Square k (p.map fun a => q.map (f a)) := by
+  refine ⟨by simpa using hp, fun r hr => ?_⟩
+  obtain ⟨a, _, rfl⟩ := List.mem_map.mp hr
+  simpa using hq
+
+private theorem square_xor {k : ℕ} {p q : List (List Bool)} (hp : Square k p)
+    (hq : Square k q) : Square k (List.zipWith (List.zipWith xor) p q) := by
+  refine ⟨by simp [List.length_zipWith, hp.1, hq.1], fun row hrow => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hrow
+  have hip : i < p.length := lt_of_lt_of_le hi (by simp [List.length_zipWith])
+  have hiq : i < q.length := lt_of_lt_of_le hi (by simp [List.length_zipWith])
+  rw [List.getElem_zipWith, List.length_zipWith, hp.2 _ (List.getElem_mem hip),
+    hq.2 _ (List.getElem_mem hiq), min_self]
+
+private theorem square_tail {k : ℕ} {q : List (List Bool)} (hq : Square (k + 1) q) :
+    Square k (q.tail.map List.tail) := by
+  refine ⟨by simp [hq.1], fun row hr => ?_⟩
+  obtain ⟨r, hr0, rfl⟩ := List.mem_map.mp hr
+  simp [hq.2 r (List.mem_of_mem_tail hr0)]
+
+private theorem evalQuadBit_mask (a : Bool) (q : List (List Bool)) (x : List Bool) :
+    evalQuadBit (q.map (List.map (a && ·))) x = (a && evalQuadBit q x) := by
+  induction x generalizing q with
+  | nil => cases q <;> simp [evalQuadBit]
+  | cons b x ih =>
+    cases q with
+    | nil => simp [evalQuadBit]
+    | cons row rows =>
+      have htail : (rows.map (List.map (a && ·))).map List.tail =
+          (rows.map List.tail).map (List.map (a && ·)) := by
+        simp only [List.map_map, Function.comp_def, ← List.map_tail]
+      rw [List.map_cons, evalQuadBit, evalQuadBit, htail, ih, ← List.map_tail, dot_and_const]
+      cases a <;> simp
+
 theorem evalQuadBit_zipWith_xor (q1 q2 : List (List Bool)) (x : List Bool)
     (h1 : q1.length = x.length ∧ ∀ r ∈ q1, r.length = x.length)
     (h2 : q2.length = x.length ∧ ∀ r ∈ q2, r.length = x.length) :
@@ -228,39 +269,14 @@ theorem evalQuadBit_zipWith_xor (q1 q2 : List (List Bool)) (x : List Bool)
       | cons r2 t2 =>
         have hr1 : r1.length = xs.length + 1 := h1.2 r1 (List.mem_cons_self ..)
         have hr2 : r2.length = xs.length + 1 := h2.2 r2 (List.mem_cons_self ..)
-        have htail_zip : (List.zipWith xor r1 r2).tail = List.zipWith xor r1.tail r2.tail := by
-          cases r1 <;> cases r2 <;> simp_all
         have hmap_zip : (List.zipWith (List.zipWith xor) t1 t2).map List.tail =
             List.zipWith (List.zipWith xor) (t1.map List.tail) (t2.map List.tail) := by
-          have hgen : ∀ (a b : List (List Bool)),
-              (List.zipWith (List.zipWith xor) a b).map List.tail =
-                List.zipWith (List.zipWith xor) (a.map List.tail) (b.map List.tail) := by
-            intro a
-            induction a with
-            | nil => intro b; simp
-            | cons x a iha =>
-              intro b
-              cases b with
-              | nil => simp
-              | cons y b =>
-                simp only [List.zipWith_cons_cons, List.map_cons, iha b]
-                congr 1
-                cases x <;> cases y <;> simp
-          exact hgen t1 t2
-        have htail_dim : ∀ (t : List (List Bool)),
-            t.length = xs.length ∧ (∀ r ∈ t, r.length = xs.length + 1) →
-            (t.map List.tail).length = xs.length ∧
-              ∀ r ∈ t.map List.tail, r.length = xs.length := by
-          intro t ⟨htlen, htrow⟩
-          refine ⟨by simpa using htlen, fun r hr ↦ ?_⟩
-          rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-          simp [htrow r0 hr0]
-        have h1' := htail_dim t1
-          ⟨by simpa using h1.1, fun r hr ↦ h1.2 r (List.mem_cons_of_mem _ hr)⟩
-        have h2' := htail_dim t2
-          ⟨by simpa using h2.1, fun r hr ↦ h2.2 r (List.mem_cons_of_mem _ hr)⟩
-        rw [List.zipWith_cons_cons, evalQuadBit, evalQuadBit, evalQuadBit, htail_zip, hmap_zip,
-          ih _ _ h1' h2', show (xor : Bool → Bool → Bool) = Bool.xor from rfl,
+          simp only [List.map_zipWith, List.tail_zipWith]
+          rw [List.zipWith_map_left, List.zipWith_map_right]
+        have h1' : Square xs.length (t1.map List.tail) := square_tail h1
+        have h2' : Square xs.length (t2.map List.tail) := square_tail h2
+        rw [List.zipWith_cons_cons, evalQuadBit, evalQuadBit, evalQuadBit, List.tail_zipWith,
+          hmap_zip, ih _ _ h1' h2', show (xor : Bool → Bool → Bool) = Bool.xor from rfl,
           Cslib.BitString.listDot_zipWith_xor (by simp [hr1, hr2]), Bool.add_eq_xor]
         cases b <;> cases Cslib.BitString.listDot r1.tail xs <;>
           cases Cslib.BitString.listDot r2.tail xs <;>
@@ -325,14 +341,8 @@ theorem two_mul_dot_mul_dot (p q x : List Bool)
         (false, evalQuadBit (List.zipWith (List.zipWith xor)
           (p.map fun a ↦ q.map fun b ↦ a && b)
           (q.map fun a ↦ p.map fun b ↦ a && b)) x) := by
-  have houter_dim : ∀ (u v : List Bool), u.length = x.length → v.length = x.length →
-      (u.map fun a ↦ v.map fun b ↦ a && b).length = x.length ∧
-        ∀ r ∈ (u.map fun a ↦ v.map fun b ↦ a && b), r.length = x.length := by
-    intro u v hu hv
-    refine ⟨by simp [hu], fun r hr ↦ ?_⟩
-    rcases List.mem_map.mp hr with ⟨_, _, rfl⟩; simp [hv]
-  rw [evalQuadBit_zipWith_xor _ _ _ (houter_dim p q hp hq) (houter_dim q p hq hp)]
-  clear houter_dim
+  rw [evalQuadBit_zipWith_xor _ _ _ (square_outer hp hq (· && ·))
+    (square_outer hq hp (· && ·))]
   induction x generalizing p q with
   | nil => cases p <;> cases q <;> simp_all [evalLinZ4, evalQuadBit, z4Add]
   | cons b xs ih =>
@@ -487,12 +497,7 @@ theorem gaussStep_width {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
     | cons r rs =>
       have hr : r.length = k + 1 := hqrow r (by rw [hq]; exact List.mem_cons_self ..)
       simp [hr]
-  have hqrest_len : (st.qmat.tail.map List.tail).length = k := by simp [hqlen]
-  have hqrest_row : ∀ r ∈ st.qmat.tail.map List.tail, r.length = k := by
-    intro r hr
-    rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-    have hr0_mem : r0 ∈ st.qmat := List.mem_of_mem_tail hr0
-    simp [hqrow r0 hr0_mem]
+  have hqrest := square_tail (q := st.qmat) ⟨hqlen, hqrow⟩
   have hlin_len : st.lin.tail.length = k := by simp [hllen]
   unfold gaussStep
   dsimp only
@@ -507,20 +512,12 @@ theorem gaussStep_width {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
       have hp0 := hrows p hp_mem
       simp only [XORSAT.Dense.clear]
       split_ifs <;> simp [h0, hp0]
-    refine ⟨hrows', ?_, ?_, ?_⟩
-    · simp only [List.length_zipWith, List.length_map, hqrest_len, hp_len, hq0_len, min_self]
-    · intro r hr
-      rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
-      have hi_len : i < k := by
-        simp only [List.length_zipWith, List.length_map, hqrest_len, hp_len, hq0_len,
-          min_self] at hi
-        exact hi
-      have hr0 : st.qmat.tail[i]'(by simp [hqlen]; omega) ∈ st.qmat :=
-        List.mem_of_mem_tail (List.getElem_mem _)
-      have hr1 : (st.qmat.tail[i]'(by simp [hqlen]; omega)).length = k + 1 := hqrow _ hr0
-      simp only [List.getElem_zipWith, List.length_zipWith, List.getElem_map, List.length_map,
-        List.length_tail, hr1, hp_len, hq0_len, Nat.add_sub_cancel, min_self]
-    · simp only [List.length_zipWith, List.length_map, hlin_len, hp_len, hq0_len, min_self]
+    have hqP := square_outer hp_len hp_len (fun a b => (st.lin.headD (false, false)).1 && a && b)
+    have hqPQ := square_xor (square_outer hp_len hq0_len (· && ·))
+      (square_outer hq0_len hp_len (· && ·))
+    have hq := square_xor (square_xor hqrest hqP) hqPQ
+    exact ⟨hrows', hq.1, hq.2,
+      by simp only [List.length_zipWith, List.length_map, hlin_len, hp_len, hq0_len, min_self]⟩
   | none =>
     have hbase : XORSAT.Dense.Width k (st.rows.map fun r ↦ (⟨r.coeffs.tail, r.rhs⟩ :
         XORSAT.Dense.Row)) := by
@@ -528,24 +525,14 @@ theorem gaussStep_width {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
       rcases List.mem_map.mp he with ⟨r, hr, rfl⟩
       simp [hrows r hr]
     split_ifs
-    · refine ⟨fun e he ↦ ?_, hqrest_len, hqrest_row, hlin_len⟩
+    · refine ⟨fun e he ↦ ?_, hqrest.1, hqrest.2, hlin_len⟩
       rcases List.mem_cons.mp he with rfl | hmem
       · exact hq0_len
       · exact hbase e hmem
     all_goals
-      refine ⟨hbase,
-        by simp only [List.length_zipWith, List.length_map, hqrest_len, hq0_len, min_self],
-        fun r hr ↦ ?_,
-        by simp only [List.length_zipWith, List.length_map, hlin_len, hq0_len, min_self]⟩
-      rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
-      have hi_len : i < k := by
-        simp only [List.length_zipWith, List.length_map, hqrest_len, hq0_len, min_self] at hi
-        exact hi
-      have hr0 : st.qmat.tail[i]'(by simp [hqlen]; omega) ∈ st.qmat :=
-        List.mem_of_mem_tail (List.getElem_mem _)
-      have hr1 : (st.qmat.tail[i]'(by simp [hqlen]; omega)).length = k + 1 := hqrow _ hr0
-      simp only [List.getElem_zipWith, List.length_zipWith, List.getElem_map, List.length_map,
-        List.length_tail, hr1, hq0_len, Nat.add_sub_cancel, min_self]
+      have hq := square_xor hqrest (square_outer hq0_len hq0_len (· && ·))
+      exact ⟨hbase, hq.1, hq.2, by simp only [List.length_zipWith, List.length_map,
+        hlin_len, hq0_len, min_self]⟩
 
 private theorem one_add_iPowZ4_odd (b2 d : Bool) :
     1 + iPowZ4 (z4Add (true, b2) (false, d)) =
@@ -573,8 +560,7 @@ private theorem one_add_iPowZ4_odd (b2 d : Bool) :
 private theorem evalPhaseZ4_free_odd {k : ℕ} (b2 : Bool)
     (qTail : List (List Bool)) (q0 : List Bool) (linRest : List (Bool × Bool))
     (phase : Bool × Bool) (yl : List Bool)
-    (hq0_len : q0.length = k) (hqTail_len : qTail.length = k)
-    (hqTail_row : ∀ r ∈ qTail, r.length = k) (hlinRest_len : linRest.length = k)
+    (hq0_len : q0.length = k) (hqTail : Square k qTail) (hlinRest_len : linRest.length = k)
     (hyl_len : yl.length = k) :
     evalPhaseZ4
       (List.zipWith (List.zipWith xor) qTail (q0.map fun a ↦ q0.map fun b ↦ a && b))
@@ -596,11 +582,8 @@ private theorem evalPhaseZ4_free_odd {k : ℕ} (b2 : Bool)
   simp only [evalPhaseZ4]
   rw [evalLinZ4_zipWith_add _ _ yl (hlinRest_len.trans hyl_len.symm)
         (by simp only [List.length_map, hq0_len, hyl_len]),
-      evalQuadBit_zipWith_xor _ _ yl
-        ⟨hqTail_len.trans hyl_len.symm, fun r hr ↦ (hqTail_row r hr).trans hyl_len.symm⟩
-        ⟨by simp only [List.length_map, hq0_len, hyl_len], fun r hr ↦ by
-          rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-          simp only [List.length_map, hq0_len, hyl_len]⟩,
+      evalQuadBit_zipWith_xor _ _ yl (hyl_len.symm ▸ hqTail)
+        (square_outer (hq0_len.trans hyl_len.symm) (hq0_len.trans hyl_len.symm) (· && ·)),
       hlin_eq, hqx]
   apply z4ToNat_injective
   simp only [z4ToNat_z4Add, Nat.mod_add_mod, Nat.add_mod_mod]
@@ -621,13 +604,8 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
       have hqHead_len : qHead.length = k + 1 :=
         hqrow qHead (by rw [hq_eq]; exact List.mem_cons_self ..)
       have hq0_len : qHead.tail.length = k := by simp [hqHead_len]
-      have hqTail_len : (qTail.map List.tail).length = k := by
-        simp [hq_eq] at hqlen; simp [hqlen]
-      have hqTail_row : ∀ r ∈ qTail.map List.tail, r.length = k := by
-        intro r hr
-        rcases List.mem_map.mp hr with ⟨r0, hr0, rfl⟩
-        have := hqrow r0 (by rw [hq_eq]; exact List.mem_cons_of_mem _ hr0)
-        simp [this]
+      have hqTail : Square k (qTail.map List.tail) :=
+        square_tail (q := qHead :: qTail) ⟨hq_eq ▸ hqlen, hq_eq ▸ hqrow⟩
       have hlinRest_len : linRest.length = k := by
         rw [hl_eq, List.length_cons] at hllen; exact Nat.succ.inj hllen
       -- Split `∑ x : Fin (k + 1) → Bool` into `∑ y : Fin k → Bool, ∑ b : Bool` with `b :: ofFn y`.
@@ -635,14 +613,9 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
           (∑ x : Fin (k + 1) → Bool, g (List.ofFn x)) =
             ∑ y : Fin k → Bool, ∑ b : Bool, g (b :: List.ofFn y) := by
         intro g
-        let e : (Fin (k + 1) → Bool) ≃ (Fin k → Bool) × Bool :=
-          { toFun := fun x ↦ (fun i ↦ x i.succ, x 0)
-            invFun := fun p ↦ Fin.cons p.2 p.1
-            left_inv := fun x ↦ by funext i; refine Fin.cases ?_ (fun j ↦ ?_) i <;> simp
-            right_inv := fun ⟨y, b⟩ ↦ by ext <;> simp }
-        rw [Fintype.sum_equiv e _ (fun p ↦ g (p.2 :: List.ofFn p.1)) fun x ↦ by
-              congr 1; simp [e, List.ofFn_succ],
-            Fintype.sum_prod_type]
+        rw [Fin.sum_univ_cons_bool]
+        simp_rw [List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, Fintype.sum_bool]
+        rw [Finset.sum_add_distrib, add_comm]
       -- Split `evalPhaseZ4` on `b :: yl`.
       have hphase_cons : ∀ (b : Bool) (yl : List Bool),
           evalPhaseZ4 (qHead :: qTail) (c0 :: linRest) st.phase (b :: yl) =
@@ -746,54 +719,13 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
               refine List.map_congr_left fun u _ ↦ ?_
               rcases c0 with ⟨c1, c2⟩
               cases u <;> cases p.rhs <;> cases c1 <;> cases c2 <;> decide
-            · have hq_scale : ∀ (r0 : Bool) (pt : List Bool) (ys : List Bool),
-                  z4Mul (z4Mul c0 (if r0 then (true, true) else (true, false)))
-                    (false, evalQuadBit (pt.map fun a ↦ pt.map fun b ↦ a && b) ys) =
-                  (false, evalQuadBit (pt.map fun a ↦ pt.map fun b ↦ c0.1 && a && b) ys) := by
-                intro r0 pt ys
-                have hz : ∀ q : Bool,
-                    z4Mul (z4Mul c0 (if r0 then (true, true) else (true, false))) (false, q) =
-                      (false, c0.1 && q) := by
-                  intro q; rcases c0 with ⟨c1, c2⟩
-                  cases r0 <;> cases c1 <;> cases c2 <;> cases q <;> decide
-                rw [hz]
-                congr 1
-                cases hc01 : c0.1
-                · have hzero : ∀ (m : List (List Bool)) (ys : List Bool),
-                      (∀ r ∈ m, ∀ x ∈ r, x = false) → evalQuadBit m ys = false := by
-                    intro m ys
-                    induction ys generalizing m with
-                    | nil => intro _; cases m <;> rfl
-                    | cons y ys ihys =>
-                      intro hm
-                      cases m with
-                      | nil => rfl
-                      | cons r ms =>
-                        have hr0 : ∀ x ∈ r, x = false := hm r (List.mem_cons_self ..)
-                        have hdot0 : Cslib.BitString.listDot r.tail ys = false := by
-                          have hd : ∀ (u v : List Bool), (∀ x ∈ u, x = false) →
-                              Cslib.BitString.listDot u v = false := by
-                            intro u; induction u with
-                            | nil => intro _ _; rfl
-                            | cons a u ihu =>
-                              intro v hu; cases v with
-                              | nil => rfl
-                              | cons b v =>
-                                rw [Cslib.BitString.listDot_cons,
-                                  hu a (List.mem_cons_self ..),
-                                  ihu v (fun x hx ↦ hu x (List.mem_cons_of_mem _ hx))]
-                                rfl
-                          exact hd r.tail ys fun x hx ↦ hr0 x (List.mem_of_mem_tail hx)
-                        rw [evalQuadBit, hdot0, Bool.and_false, Bool.false_xor]
-                        exact ihys _ fun r' hr' x hx ↦ by
-                          rcases List.mem_map.mp hr' with ⟨r1, hr1, rfl⟩
-                          exact hm r1 (List.mem_cons_of_mem _ hr1) x (List.mem_of_mem_tail hx)
-                  simp only [Bool.false_and]
-                  exact (hzero _ _ fun r hr x hx ↦ by
-                    rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-                    rcases List.mem_map.mp hx with ⟨_, _, rfl⟩; rfl).symm
-                · simp
-              exact hq_scale p.rhs p.coeffs.tail yl
+            · have hz (q : Bool) :
+                  z4Mul (z4Mul c0 (if p.rhs then (true, true) else (true, false))) (false, q) =
+                    (false, c0.1 && q) := by
+                rcases c0 with ⟨c1, c2⟩
+                cases p.rhs <;> cases c1 <;> cases c2 <;> cases q <;> decide
+              rw [hz, ← evalQuadBit_mask]
+              simp only [List.map_map, Function.comp_def, Bool.and_assoc]
           have h2 : (false, b0 && Cslib.BitString.listDot qHead.tail yl) =
               z4Add
                 (z4Add
@@ -845,51 +777,13 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                 (by simp only [List.length_map, hpt_len, hyl_len]),
               evalLinZ4_zipWith_add _ _ yl (by simp only [List.length_map, hq0_len, hyl_len])
                 (by simp only [List.length_zipWith, hpt_len, hq0_len, hyl_len, min_self])]
-          have hqP_dim :
-              (p.coeffs.tail.map fun a ↦ p.coeffs.tail.map fun b ↦ c0.1 && a && b).length =
-              yl.length ∧ ∀ r ∈ (p.coeffs.tail.map fun a ↦
-                p.coeffs.tail.map fun b ↦ c0.1 && a && b),
-              r.length = yl.length := by
-            refine ⟨by simp only [List.length_map, hpt_len, hyl_len], fun r hr ↦ ?_⟩
-            rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-            simp only [List.length_map, hpt_len, hyl_len]
-          have hqPQ_dim : (List.zipWith (List.zipWith xor)
-              (p.coeffs.tail.map fun a ↦ qHead.tail.map fun b ↦ a && b)
-              (qHead.tail.map fun a ↦ p.coeffs.tail.map fun b ↦ a && b)).length = yl.length ∧
-              ∀ r ∈ List.zipWith (List.zipWith xor)
-                (p.coeffs.tail.map fun a ↦ qHead.tail.map fun b ↦ a && b)
-                (qHead.tail.map fun a ↦ p.coeffs.tail.map fun b ↦ a && b),
-              r.length = yl.length := by
-            refine ⟨by simp only [List.length_zipWith, List.length_map, hpt_len, hq0_len,
-              hyl_len, min_self], fun r hr ↦ ?_⟩
-            rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
-            simp only [List.getElem_zipWith, List.length_zipWith, List.getElem_map,
-              List.length_map, hpt_len, hq0_len, hyl_len, min_self]
-          have hqT_dim : (qTail.map List.tail).length = yl.length ∧
-              ∀ r ∈ qTail.map List.tail, r.length = yl.length :=
-            ⟨hqTail_len.trans hyl_len.symm, fun r hr ↦ (hqTail_row r hr).trans hyl_len.symm⟩
-          have hqTP_dim : (List.zipWith (List.zipWith xor) (qTail.map List.tail)
-              (p.coeffs.tail.map fun a ↦ p.coeffs.tail.map fun b ↦ c0.1 && a && b)).length =
-              yl.length ∧
-              ∀ r ∈ List.zipWith (List.zipWith xor) (qTail.map List.tail)
-                (p.coeffs.tail.map fun a ↦ p.coeffs.tail.map fun b ↦ c0.1 && a && b),
-              r.length = yl.length := by
-            refine ⟨by simp only [List.length_zipWith, List.length_map, hqTail_len, hpt_len,
-              hyl_len, min_self], fun r hr ↦ ?_⟩
-            rcases List.mem_iff_getElem.mp hr with ⟨i, hi, rfl⟩
-            have hi_lt : i < (qTail.map List.tail).length := by
-              simp only [List.length_zipWith, List.length_map, hqTail_len, hpt_len,
-                min_self] at hi
-              rw [hqTail_len]; exact hi
-            have hqi_len : ((qTail.map List.tail)[i]'hi_lt).length = k :=
-              hqTail_row _ (List.getElem_mem hi_lt)
-            have hi_q : i < qTail.length := by simpa using hi_lt
-            simp only [List.getElem_zipWith, List.length_zipWith, List.getElem_map,
-              List.length_map, hpt_len, hyl_len]
-            have hqti : (qTail[i]'hi_q).tail.length = k := by simpa [List.getElem_map] using hqi_len
-            rw [hqti, min_self]
-          rw [evalQuadBit_zipWith_xor _ _ yl hqTP_dim hqPQ_dim,
-              evalQuadBit_zipWith_xor _ _ yl hqT_dim hqP_dim, h1, h2]
+          have hp := hpt_len.trans hyl_len.symm
+          have hq := hq0_len.trans hyl_len.symm
+          have hqP := square_outer hp hp (fun a b => c0.1 && a && b)
+          have hqPQ := square_xor (square_outer hp hq (· && ·)) (square_outer hq hp (· && ·))
+          have hqT : Square yl.length (qTail.map List.tail) := hyl_len.symm ▸ hqTail
+          rw [evalQuadBit_zipWith_xor _ _ yl (square_xor hqT hqP) hqPQ,
+            evalQuadBit_zipWith_xor _ _ yl hqT hqP, h1, h2]
           have hfin : ∀ (ph ph1 l0 l1 l2 l3 : Bool × Bool) (q0' q1' q2' : Bool),
               z4Add (z4Add (z4Add ph ph1) (z4Add (z4Add l0 l1) (z4Add l2 l3)))
                 (false, xor (xor q0' q1') q2') =
@@ -1005,7 +899,7 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
             · simp only [hH, ↓reduceIte]
               rw [hc0_eq, one_add_iPowZ4_odd,
                 evalPhaseZ4_free_odd b2 (qTail.map List.tail) qHead.tail linRest st.phase
-                  (List.ofFn y) hq0_len hqTail_len hqTail_row hlinRest_len List.length_ofFn,
+                  (List.ofFn y) hq0_len hqTail hlinRest_len List.length_ofFn,
                 iPowZ4_z4Add]
               ring
             · simp [hH]
