@@ -11,6 +11,10 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
+import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.RandomOracle
 
 /-!
 # Randomized prefix-free encodings in the ideal PRF game
@@ -28,6 +32,91 @@ namespace Cslib.Crypto.PRF
 
 open Probability
 open scoped ENNReal
+
+private abbrev ReplyCache := List (List Bool × List Bool)
+
+private def prefixConflict (words : List Bool × List Bool) : Bool :=
+  (words.1 == words.2.take words.1.length) || (words.2 == words.1.take words.2.length)
+
+private theorem prefixConflict_eq_true (a b : List Bool) :
+    prefixConflict (a, b) = true ↔ PrefixCompatible a b := by
+  simp only [prefixConflict, PrefixCompatible, Bool.or_eq_true, beq_iff_eq,
+    List.prefix_iff_eq_take]
+
+private noncomputable def guardedOracleReply (encode : List Bool → List Bool) (outLen : ℕ)
+    (cache : ReplyCache) (msg : List Bool) : WordOracleComp Unit (List Bool) :=
+  if cache.any (fun prior => prefixConflict (encode msg, encode prior.1)) then
+    ProbOracleComp.sample (BitString.sampleList outLen)
+  else
+    List.take outLen <$> ProbOracleComp.query ((), encode msg)
+
+/-- For each new valid message, forward its encoding when it is incompatible with all earlier
+encodings, and otherwise return a private uniform reply. Cache the reply by the original message,
+so a repeated message performs neither a sample nor an external call. -/
+private noncomputable def guardedOracleStep (valid : List Bool → Bool)
+    (encode : List Bool → List Bool) (outLen : ℕ) (query : List Bool) (cache : ReplyCache) :
+    WordOracleComp Unit (List Bool × ReplyCache) :=
+  if valid query then
+    memoize (guardedOracleReply encode outLen cache) query cache
+  else pure ([], cache)
+
+private theorem queriesSatisfy_guardedOracleStep (valid : List Bool → Bool)
+    (encode : List Bool → List Bool) (outLen : ℕ) (query : List Bool) (cache : ReplyCache) :
+    (guardedOracleStep valid encode outLen query cache).QueriesSatisfy (fun req =>
+      valid query = true ∧ req.2 = encode query ∧
+        ∀ prior ∈ cache, ¬ PrefixCompatible req.2 (encode prior.1)) := by
+  unfold guardedOracleStep
+  split
+  next hvalid =>
+    rw [memoize]
+    split
+    · exact OracleComp.QueriesSatisfy.pure _
+    · refine OracleComp.QueriesSatisfy.bind ?_ (fun _ => OracleComp.QueriesSatisfy.pure _)
+      unfold guardedOracleReply
+      split
+      · exact ProbOracleComp.QueriesSatisfy.sample _
+      next hconflict =>
+        refine (OracleComp.queriesSatisfy_map_iff _ _).mpr
+          (ProbOracleComp.QueriesSatisfy.query ⟨hvalid, rfl, ?_⟩)
+        intro prior hprior hprefix
+        exact hconflict (List.any_eq_true.mpr
+          ⟨prior, hprior, (prefixConflict_eq_true _ _).mpr hprefix⟩)
+  next => exact OracleComp.QueriesSatisfy.pure _
+
+open Turing.MultiTapeTM in
+open Cslib.Encoding (encProd) in
+private theorem isOraclePPTOn_guardedOracleStep {Input : Type} {input : Input ↪ List Bool}
+    {valid : Input → List Bool → Bool} {encode : Input → List Bool → List Bool}
+    {outLen : Input → ℕ} {query : Input → List Bool} {cache : Input → ReplyCache}
+    (hvalid : ComputableInPolyTime (fun a => valid a (query a)) input encBool)
+    (hencode : ComputableInPolyTime (fun p : Input × List Bool => encode p.1 p.2)
+      (encProd input encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen input encUnary)
+    (hquery : ComputableInPolyTime query input encBits)
+    (hcache : ComputableInPolyTime cache input (encList (encProd encBits encBits))) :
+    IsOraclePPTOn input (encProd encBits (encList (encProd encBits encBits)))
+      (fun a => guardedOracleStep (valid a) (encode a) (outLen a) (query a) (cache a)) := by
+  have hcompare : ComputableInPolyTime prefixConflict (encProd encBits encBits) encBool := by
+    unfold prefixConflict
+    fun_prop
+  have hword : ComputableInPolyTime (fun a => encode a (query a)) input encBits :=
+    hencode.comp (ComputableInPolyTime.id'.prod hquery)
+  have hguard : ComputableInPolyTime
+      (fun a => (cache a).any (fun prior => prefixConflict (encode a (query a), encode a prior.1)))
+      input encBool := by
+    apply ComputableInPolyTime.anyWithInput hcache
+    let entryEncoding := encProd encBits encBits
+    have hin := ComputableInPolyTime.fst input entryEncoding
+    have hprior := (ComputableInPolyTime.snd input entryEncoding).fst'
+    exact hcompare.comp ((hword.comp hin).prod (hencode.comp (hin.prod hprior)))
+  have hreply : IsOraclePPTOn input encBits
+      (fun a => guardedOracleReply (encode a) (outLen a) (cache a) (query a)) := by
+    unfold guardedOracleReply
+    exact IsOraclePPTOn.ite hguard (houtLen.sampleList.isOraclePPTOn (Operation := Unit))
+      (IsOraclePPTOn.query_take () hword houtLen)
+  unfold guardedOracleStep
+  exact IsOraclePPTOn.ite hvalid (IsOraclePPTOn.memoize hreply hquery hcache)
+    (((ComputableInPolyTime.const ([] : List Bool)).prod hcache).isPPTOn.isOraclePPTOn)
 
 /-- The cached ideal-game step toward [BonehShoup2023], v0.6, equation (6.26).
 Run an adaptive program against the same lazy random function as `prfIdealGameOn`, then
