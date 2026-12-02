@@ -95,7 +95,7 @@ theorem IsPPTOn.retry {program : α → ProbComp β} {good : β → Bool} {fuel 
   obtain ⟨c, d, hlen⟩ := hprogram.length_le
   have hkeep : ComputableInPolyTime (fun b : β => if good b then some b else none) output
       (encOption output) := by fun_prop
-  have hstep : IsPPTOn (encPair input (encOption output)) (encOption output)
+  have hstep : IsPPTOn (encProd input (encOption output)) (encOption output)
       (fun pair : α × Option β => OracleComp.retryStep good (program pair.1) pair.2) :=
     IsPPTOn.cond (by fun_prop)
       (ComputableInPolyTime.snd input (encOption output)).isPPTOn

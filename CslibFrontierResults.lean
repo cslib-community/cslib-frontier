@@ -8,6 +8,7 @@ import CslibFrontierResults.Entries
 import CslibFrontierResults.Entries.MinimumSpanningTree
 import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.LocallyDecodable
+import CslibFrontierResults.Entries.ListDecodingCertificateBound
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.PermanentXorGadget
 import CslibFrontierResults.Entries.GraphicalMarkovCE
@@ -44,12 +45,14 @@ import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.LupanovFormula
+import CslibFrontierResults.Entries.PermanentBooleanSum
 import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Original
+import CslibFrontierResults.Entries.FractionalBlockSensitivity
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.DFSWordRAM
@@ -87,6 +90,7 @@ import CslibFrontierResults.Entries.HashThenPRF
 import CslibFrontierResults.Entries.ODonnellNearlyConstantNoise
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.InternalRegret
+import CslibFrontierResults.Entries.SparseIncidenceCounting
 import CslibFrontierResults.Entries.NCLBandwidth
 import CslibFrontierResults.Entries.LocalConnection
 import CslibFrontierResults.Entries.LovaszTheta
@@ -103,6 +107,7 @@ import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
+import CslibFrontierResults.Entries.BoundedDepthTreewidth
 import CslibFrontierResults.Entries.SergeevBkSequence
 import CslibFrontierResults.Entries.PredictionMarket
 import CslibFrontierResults.Entries.LoRCPAFromSingle
@@ -113,6 +118,7 @@ import CslibFrontierResults.Entries.UniformFanIn
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.LoadBalancing
 import CslibFrontierResults.Entries.PlantedClique
+import CslibFrontierResults.Entries.OrderedBitFromArithmetic
 import CslibFrontierResults.Entries.ODonnellDecisionTreeConcentration
 import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.BanditRegret
@@ -159,6 +165,7 @@ import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.DDNNFNegation
+import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.CeqPRobustness
 import CslibFrontierResults.Entries.HardTruthTable

@@ -40,9 +40,13 @@ and its union.
   of one language and of a class.
 * `Cslib.MachineLearning.InductiveInference.IsTelltale`: a finite telltale of a language within a
   class.
+* `Cslib.MachineLearning.InductiveInference.IsLockingSequence`: a finite sequence on which a
+  learner is locked on a language.
 
 ## Main results
 
+* `Cslib.MachineLearning.InductiveInference.Identifies.exists_isLockingSequence`: a learner
+  that identifies a countable language from text has a locking sequence on it.
 * `Cslib.MachineLearning.InductiveInference.identifiable_iff`: over a countable set of strings, a
   class is identifiable from text iff it is countable and each of its languages has a telltale.
 * `Cslib.MachineLearning.InductiveInference.identifiable_of_finite`: every finite class is
@@ -66,16 +70,20 @@ languages pauses change nothing, since a learner can treat a pause as a repetiti
 string. The strings form an arbitrary type, countable where texts must exist; the words over an
 alphabet are one instance.
 
-This file is a port of the module `Linglib.Core.Computability.InductiveInference` of Linglib
+The text-identification framework, telltale characterization, and Gold's theorem in this file are a
+port of `Linglib.Core.Computability.InductiveInference` from Linglib
 (<https://github.com/linglib-community/linglib>, commit `64f3d2c6df`, Apache-2.0), by Robert
-Hawkins. The definitions, statements and proof strategies are his. The port moves the
-development into the `Cslib.MachineLearning.InductiveInference` namespace and replaces Mathlib's
-`Stream'` by CSLib's `ωSequence`, adapting the proofs about finite prefixes of texts.
+Hawkins; the definitions, statements and proof strategies for those parts are his. The port moves
+the development into the `Cslib.MachineLearning.InductiveInference` namespace and replaces Mathlib's
+`Stream'` by CSLib's `ωSequence`, adapting the proofs about finite prefixes of texts. The
+locking-sequence section (`IsLockingSequence`, `Identifies.exists_isLockingSequence`, and the
+resulting proof of `exists_isTelltale`) and `identifiable_setOf_finite` were added in this library.
 
 ## References
 
 * [Gold1967]
 * [Angluin1980]
+* [BlumBlum1975]
 -/
 
 public section
@@ -163,15 +171,20 @@ theorem content_append (σ : List (Option α)) (t : Text α) :
       exact ⟨k, by rw [ωSequence.get_append_left _ _ _ hk, hkx]⟩
     · exact ⟨σ.length + m, by rw [ωSequence.get_append_right, hm]⟩
 
-/-- Every language over a countable set of strings has a text. -/
-theorem exists_content_eq [Countable α] (L : Set α) : ∃ t : Text α, t.content = L := by
-  rcases L.eq_empty_or_nonempty with rfl | hL
+/-- Every countable language has a text. -/
+private theorem exists_content_eq_of_countable {L : Set α} (hL : L.Countable) :
+    ∃ t : Text α, t.content = L := by
+  rcases L.eq_empty_or_nonempty with rfl | hne
   · exact ⟨⟨fun _ ↦ none⟩, eq_empty_of_forall_notMem fun x ⟨n, hn⟩ ↦ by
       simp [ωSequence.get_fun] at hn⟩
-  · obtain ⟨g, rfl⟩ := L.to_countable.exists_eq_range hL
+  · obtain ⟨g, rfl⟩ := hL.exists_eq_range hne
     refine ⟨⟨fun n ↦ some (g n)⟩, Set.ext fun x ↦ ⟨fun ⟨n, hn⟩ ↦ ⟨n, ?_⟩, fun ⟨n, hn⟩ ↦ ⟨n, ?_⟩⟩⟩
     · simpa [ωSequence.get_fun] using hn
     · simp [ωSequence.get_fun, hn]
+
+/-- Every language over a countable set of strings has a text. -/
+theorem exists_content_eq [Countable α] (L : Set α) : ∃ t : Text α, t.content = L :=
+  exists_content_eq_of_countable L.to_countable
 
 /-- A prefix-increasing chain of finite sequences of unbounded length has a limit text. -/
 private theorem exists_take_eq (σ : ℕ → List (Option α)) (hpre : ∀ n, σ n <+: σ (n + 1))
@@ -240,32 +253,50 @@ theorem exists_frequently {L : Set α} {P : List (Option α) → Prop} {e : Text
 
 end Text
 
-/-! ### The characterization -/
-
 theorem Identifiable.mono {𝓛 𝓜 : Set (Set α)} (h : 𝓛 ⊆ 𝓜) (hm : Identifiable 𝓜) :
     Identifiable 𝓛 :=
   hm.imp fun _ hφ L hL ↦ hφ L (h hL)
 
-/-- A learner identifying each language of `𝓛` gives each of them a telltale, the content of a
-finite sequence after which it can no longer be moved off `L`. -/
+/-! ### Locking sequences -/
+
+/-- `σ` is a **locking sequence** for the learner `φ` on `L`: it presents only strings of `L`, and
+`φ` conjectures `L` on `σ` followed by any further strings of `L` (in particular on `σ` itself). -/
+@[expose] def IsLockingSequence (φ : Learner α) (L : Set α) (σ : List (Option α)) : Prop :=
+  content σ ⊆ L ∧ ∀ τ, content τ ⊆ L → φ (σ ++ τ) = L
+
+/-- An ineffective text-learning locking-sequence step (not presented as a verified formalization
+of [BlumBlum1975]; primary source not checked, tracked in #8451): a learner that identifies a
+countable language `L` from text has a locking sequence on `L`, used to derive `exists_isTelltale`
+(after [BlumBlum1975]). Otherwise every finite sequence inside `L` extends inside `L` to one on
+which the learner leaves `L`, and some text for `L` does so infinitely often.
+
+Stated in this module's ineffective model for languages: learners conjecture languages rather than
+names, texts may contain pauses, and strings form an arbitrary type with `L` countable. -/
+theorem Identifies.exists_isLockingSequence {φ : Learner α} {L : Set α}
+    (h : Identifies φ L) (hL : L.Countable) : ∃ σ, IsLockingSequence φ L σ := by
+  by_contra hno
+  simp only [IsLockingSequence, not_exists, not_and, not_forall, exists_prop] at hno
+  obtain ⟨e, he⟩ := Text.exists_content_eq_of_countable hL
+  obtain ⟨t, ht, hfreq⟩ := Text.exists_frequently (P := fun σ ↦ φ σ ≠ L) he hno
+  exact hfreq (h t ht |>.mono fun _ h hne ↦ hne h)
+
+/-! ### The characterization -/
+
+/-- A learner identifying each language of `𝓛` gives each of them a telltale: the content of a
+locking sequence, since a language of `𝓛` properly inside `L` containing it would have a text on
+which the learner stays locked on `L`. -/
 theorem exists_isTelltale [Countable α] {𝓛 : Set (Set α)} {φ : Learner α}
     (hφ : ∀ L ∈ 𝓛, Identifies φ L) {L : Set α} (hL : L ∈ 𝓛) : ∃ T, IsTelltale 𝓛 L T := by
-  by_contra hno
-  have hno' : ∀ T : Set α, T.Finite → T ⊆ L → ∃ L' ∈ 𝓛, T ⊆ L' ∧ L' ⊂ L := fun T hT hTL ↦ by
-    by_contra h
-    exact hno ⟨T, hT, hTL, fun L' hL' hTL' hss ↦ h ⟨L', hL', hTL', hss⟩⟩
-  obtain ⟨e, he⟩ := Text.exists_content_eq L
-  obtain ⟨t, ht, hfreq⟩ := Text.exists_frequently (P := fun σ ↦ φ σ ≠ L) he fun σ hσ ↦ by
-    obtain ⟨L', hL', hσL', hssub⟩ := hno' _ (content_finite σ) hσ
-    obtain ⟨t', ht'⟩ := Text.exists_content_eq L'
-    have htext : Text.content (σ ++ω t') = L' := by
-      rw [Text.content_append, ht', union_eq_right.mpr hσL']
-    obtain ⟨n, hφn, hn⟩ := ((hφ L' hL' _ htext).and (eventually_ge_atTop σ.length)).exists
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
-    refine ⟨t'.take m, (Text.content_take_subset t' m).trans (ht' ▸ hssub.subset), ?_⟩
-    rw [ωSequence.append_take, hφn]
-    exact hssub.ne
-  exact hfreq (hφ L hL t ht |>.mono fun _ h hne ↦ hne h)
+  obtain ⟨σ, hσL, hlock⟩ := (hφ L hL).exists_isLockingSequence L.to_countable
+  refine ⟨content σ, content_finite σ, hσL, fun L' hL' hσL' hss ↦ ?_⟩
+  obtain ⟨t', ht'⟩ := Text.exists_content_eq L'
+  have htext : Text.content (σ ++ω t') = L' := by
+    rw [Text.content_append, ht', union_eq_right.mpr hσL']
+  obtain ⟨n, hφn, hn⟩ := ((hφ L' hL' _ htext).and (eventually_ge_atTop σ.length)).exists
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
+  rw [← ωSequence.append_take,
+    hlock _ ((Text.content_take_subset t' m).trans (ht' ▸ hss.subset))] at hφn
+  exact hss.ne hφn.symm
 
 /-- A countable class whose languages have telltales is identifiable, by conjecturing the first
 language in an enumeration whose telltale has appeared and which contains the data. -/

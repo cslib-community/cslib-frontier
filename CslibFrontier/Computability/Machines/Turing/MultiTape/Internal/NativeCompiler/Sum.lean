@@ -71,7 +71,7 @@ frame parser's total empty-word result, which is replaced by `listHeadD`. -/
 @[expose] def listGetDUnary {Alpha : Type*} (default : Alpha)
     (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : List Alpha × ℕ => input.1.getD input.2 default)
-      (encPair (encList enc) encUnary) enc :=
+      (encProd (encList enc) encUnary) enc :=
   ((listHeadD default enc).comp (dropUnary enc)).ofOutputEq fun input => by
     simp [List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
 

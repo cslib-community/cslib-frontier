@@ -113,7 +113,7 @@ noncomputable def samplerOf (I : LoopInput) : ProbComp (ZMod I.modulus) :=
 
 /-- The message of the machine for a query of the protocol. -/
 noncomputable def queryMessage (I : LoopInput) (q : QueryAt (ZMod I.modulus)) : List Bool :=
-  encPair (encList encArithToken) encPt (q.formula.tokens ++ q.rest, canonPt I.xs q.point)
+  encProd (encList encArithToken) encPt (q.formula.tokens ++ q.rest, canonPt I.xs q.point)
 
 /-- The reply of the machine to a word, in `ZMod p`. -/
 def decodeTyped (I : LoopInput) (word : List Bool) : List (ZMod I.modulus) :=
@@ -507,7 +507,7 @@ noncomputable def honestProver (ψ : QBF ℕ) : Prover Unit where
 private theorem eq_of_queryMessage_eq {I : LoopInput} {q q' : QueryAt (ZMod I.modulus)}
     (h : queryMessage I q = queryMessage I q') :
     q.formula = q'.formula ∧ ∀ x ∈ I.xs, q.point x = q'.point x := by
-  have h' := Prod.ext_iff.1 ((encPair (encList encArithToken) encPt).injective h)
+  have h' := Prod.ext_iff.1 ((encProd (encList encArithToken) encPt).injective h)
   exact ⟨(ArithQBF.tokens_append_inj h'.1).1, fun x hx =>
     ZMod.val_injective _ (Prod.ext_iff.1 (List.map_inj_left.1 h'.2 x hx)).2⟩
 

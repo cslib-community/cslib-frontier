@@ -208,19 +208,19 @@ open ComputableInPolyTime
 with a procedure `D x` that may depend on the input `x`. -/
 theorem computableInPolyTime_search {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → CNF ℕ → Bool} {φ : γ → CNF ℕ}
-    (hD : ComputableInPolyTime (fun p : γ × CNF ℕ => D p.1 p.2) (encPair encIn encCNF)
+    (hD : ComputableInPolyTime (fun p : γ × CNF ℕ => D p.1 p.2) (encProd encIn encCNF)
       encBool)
     (hφ : ComputableInPolyTime φ encIn encCNF) :
     ComputableInPolyTime (fun x => search (D x) (φ x)) encIn encBits := by
   have hquery : ComputableInPolyTime (fun p : (γ × List (Literal ℕ)) × ℕ =>
       φ p.1.1 ++ units p.1.2 ++ [[(p.2, true)]])
-      (encPair (encPair encIn (encList (encPair encNat encBool))) encNat) encCNF := by
+      (encProd (encProd encIn (encList (encProd encNat encBool))) encNat) encCNF := by
     unfold units encCNF
     fun_prop
   have hstep : ComputableInPolyTime (fun p : (γ × List (Literal ℕ)) × ℕ =>
       selfReduceStep (D p.1.1) (φ p.1.1) p.1.2 p.2)
-      (encPair (encPair encIn (encList (encPair encNat encBool))) encNat)
-      (encList (encPair encNat encBool)) :=
+      (encProd (encProd encIn (encList (encProd encNat encBool))) encNat)
+      (encList (encProd encNat encBool)) :=
     listAppend' (fst _ _).snd' (cons' ((snd _ _).prod
       (hD.comp ((fst _ _).fst'.prod hquery))) (const []))
   refine listToBits.comp ((map (snd encNat encBool)).comp ?_)

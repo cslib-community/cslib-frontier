@@ -133,7 +133,7 @@ def gadget (m : ℕ) (O : List ℕ) : List (List ℕ) :=
 open ComputableInPolyTime
 
 private theorem computableInPolyTime_windows :
-    ComputableInPolyTime (fun p : ℕ × ℕ => windows p.1 p.2) (encPair encUnary encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => windows p.1 p.2) (encProd encUnary encUnary)
       (encList (encList encNat)) := by
   unfold windows
   fun_prop
@@ -141,23 +141,23 @@ private theorem computableInPolyTime_windows :
 attribute [local fun_prop] computableInPolyTime_windows
 
 private theorem computableInPolyTime_occ_unary :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encPair encCNF encNat)
+    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encProd encCNF encNat)
       (encList encUnary) := by
   unfold occ
   have h1 : ComputableInPolyTime (fun q : (CNF ℕ × ℕ) × ℕ => (q.1.1.getD q.2 []).map Prod.fst)
-      (encPair (encPair encCNF encNat) encUnary) (encList encNat) := by
+      (encProd (encProd encCNF encNat) encUnary) (encList encNat) := by
     unfold encCNF
     fun_prop
   exact ComputableInPolyTime.filterWithInput (encA := encUnary) (by fun_prop) (by fun_prop)
 
 private theorem computableInPolyTime_occ :
-    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encPair encCNF encNat)
+    ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encProd encCNF encNat)
       (encList encNat) := by
   simpa using (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
     computableInPolyTime_occ_unary
 
 private theorem computableInPolyTime_gadget :
-    ComputableInPolyTime (fun p : ℕ × List ℕ => gadget p.1 p.2) (encPair encUnary (encList encNat))
+    ComputableInPolyTime (fun p : ℕ × List ℕ => gadget p.1 p.2) (encProd encUnary (encList encNat))
       (encList (encList encNat)) := by
   unfold gadget
   fun_prop
@@ -173,7 +173,7 @@ attribute [local fun_prop] computableInPolyTime_isTriple
 
 /-- The verifier's check is computable in polynomial time. -/
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encNatSetList encNatSetList) encBool := by
+    ComputableInPolyTime check (encProd encNatSetList encNatSetList) encBool := by
   unfold check
   fun_prop
 

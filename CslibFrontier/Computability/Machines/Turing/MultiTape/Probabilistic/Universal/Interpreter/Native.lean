@@ -158,10 +158,10 @@ the runtime input and supplied-description coordinates. -/
 
 /-! ### Concrete deterministic layouts -/
 
-private abbrev eLoopTail4 := encPair encUnary eICfg
-private abbrev eLoopTail3 := encPair encUnary eLoopTail4
-private abbrev eLoopTail2 := encPair encUnary eLoopTail3
-private abbrev eLoopTail1 := encPair (encList encUnary) eLoopTail2
+private abbrev eLoopTail4 := encProd encUnary eICfg
+private abbrev eLoopTail3 := encProd encUnary eLoopTail4
+private abbrev eLoopTail2 := encProd encUnary eLoopTail3
+private abbrev eLoopTail1 := encProd (encList encUnary) eLoopTail2
 
 private def loopFields (state : LoopState) :=
   (state.desc, state.input, state.fuel, state.replyBits, state.remaining, state.cfg)
@@ -212,17 +212,17 @@ noncomputable def initialCompiler (r : ℕ) :
     ((NativeCompiler.first eDesc eRunParameters).ofInputEq
       (encIn := eRunInput) runFields fun _ => rfl).ofOutputEq fun _ => rfl
   let fuel : NativeCompiler RunInput.fuel eRunInput encUnary :=
-    (((NativeCompiler.first encUnary (encPair (encList encUnary) encUnary)).comp
+    (((NativeCompiler.first encUnary (encProd (encList encUnary) encUnary)).comp
       (NativeCompiler.second eDesc eRunParameters)).ofInputEq
         (encIn := eRunInput) runFields fun _ => rfl).ofOutputEq fun _ => rfl
   let sourceInput : NativeCompiler RunInput.input eRunInput (encList encUnary) :=
     (((NativeCompiler.first (encList encUnary) encUnary).comp
-      ((NativeCompiler.second encUnary (encPair (encList encUnary) encUnary)).comp
+      ((NativeCompiler.second encUnary (encProd (encList encUnary) encUnary)).comp
         (NativeCompiler.second eDesc eRunParameters))).ofInputEq
           (encIn := eRunInput) runFields fun _ => rfl).ofOutputEq fun _ => rfl
   let replyBits : NativeCompiler RunInput.replyBits eRunInput encUnary :=
     (((NativeCompiler.second (encList encUnary) encUnary).comp
-      ((NativeCompiler.second encUnary (encPair (encList encUnary) encUnary)).comp
+      ((NativeCompiler.second encUnary (encProd (encList encUnary) encUnary)).comp
         (NativeCompiler.second eDesc eRunParameters))).ofInputEq
           (encIn := eRunInput) runFields fun _ => rfl).ofOutputEq fun _ => rfl
   let operations := Desc.operationsCompiler.comp desc
@@ -243,11 +243,11 @@ noncomputable def initialCompiler (r : ℕ) :
   by_cases h : input.desc.operations = r <;> simp [initialState, initializedState, h]
 
 private abbrev AdvanceInput := LoopState × ICfg
-private def eAdvanceInput : AdvanceInput ↪ List Bool := encPair eLoopState eICfg
+private def eAdvanceInput : AdvanceInput ↪ List Bool := encProd eLoopState eICfg
 
 /-- Retained record update for one consumed source round. -/
 noncomputable opaque advanceCompiler : NativeCompiler (fun input : LoopState × ICfg =>
-    advance input.1 input.2) (encPair eLoopState eICfg) eLoopState := by
+    advance input.1 input.2) (encProd eLoopState eICfg) eLoopState := by
   let state := NativeCompiler.first eLoopState eICfg
   let cfg := NativeCompiler.second eLoopState eICfg
   let remaining := NativeCompiler.unaryPred.comp (remainingCompiler.comp state)
@@ -267,11 +267,11 @@ private abbrev eStoredInput (encState : S ↪ List Bool) : StoredInput S ↪ Lis
   encOption encState
 private abbrev StoredCoinInput (S : Type) := StoredInput S × Bool
 private def eStoredCoinInput (encState : S ↪ List Bool) : StoredCoinInput S ↪ List Bool :=
-  encPair (eStoredInput encState) encBool
+  encProd (eStoredInput encState) encBool
 private abbrev StoredLookupInput (S : Type) := StoredCoinInput S × Option Branches
 private def eStoredLookupInput (encState : S ↪ List Bool) :
     StoredLookupInput S ↪ List Bool :=
-  encPair (eStoredCoinInput encState) (encOption eBranches)
+  encProd (eStoredCoinInput encState) (encOption eBranches)
 
 private abbrev BodyInput := StoredInput LoopState
 private abbrev eBodyInput : BodyInput ↪ List Bool := eStoredInput eLoopState
@@ -306,7 +306,7 @@ private noncomputable def advanceStoredCompiler [Inhabited S]
     (encState : S ↪ List Bool) (source : S → LoopState)
     (sourceCompiler : NativeCompiler source encState eLoopState)
     (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState) :
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState) :
     NativeCompiler (fun state : StoredInput S =>
       some (update (state.getD default, (source (state.getD default)).cfg)))
       (eStoredInput encState) (eStoredInput encState) :=
@@ -384,7 +384,7 @@ abbrev RetainedCommandInput (r : ℕ) (S : Type) := S × Command r
 /-- Encoding of stored state followed by the selected command. -/
 abbrev eRetainedCommandInput (r : ℕ) (encState : S ↪ List Bool) :
     RetainedCommandInput r S ↪ List Bool :=
-  encPair encState (eCommand r)
+  encProd encState (eCommand r)
 
 private abbrev CommandInput (r : ℕ) := RetainedCommandInput r LoopState
 private def eCommandInput (r : ℕ) : CommandInput r ↪ List Bool :=
@@ -469,7 +469,7 @@ private noncomputable def commandLoopStateCompiler (r : ℕ) :
 
 private noncomputable def retainedLocalAdvanceCompiler (r : ℕ)
     (encState : S ↪ List Bool) (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState) :
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState) :
     NativeCompiler (fun input : RetainedCommandInput r S =>
       some (update (input.1,
         Sum.elim id (Function.const (RetainedQueryPayload r) default)
@@ -496,11 +496,11 @@ private noncomputable def queryPayloadFieldsCompiler (r : ℕ) (fallback : Fin r
         let payload := retainedCommandQueryPayload r fallback input
         (payload.operation, payload.request, payload.next, payload.pending))
       (eRetainedCommandInput r encState)
-      (encPair (eOperation r) (encPair (encList encUnary) (encPair encUnary eICfg))) :=
+      (encProd (eOperation r) (encProd (encList encUnary) (encProd encUnary eICfg))) :=
   let fields := fun payload : RetainedQueryPayload r =>
     (payload.operation, payload.request, payload.next, payload.pending)
   ((NativeCompiler.identity
-      (encPair (eOperation r) (encPair (encList encUnary) (encPair encUnary eICfg))))
+      (encProd (eOperation r) (encProd (encList encUnary) (encProd encUnary eICfg))))
     |>.ofInputEq (encIn := eRetainedQueryPayload r) fields fun _ => rfl).comp
       (retainedCommandQueryPayloadCompiler r fallback encState)
 
@@ -512,7 +512,7 @@ noncomputable opaque queryOperationCompiler (r : ℕ) (fallback : Fin r)
         (retainedCommandQueryPayload r fallback input).operation)
       (eRetainedCommandInput r encState) (eOperation r) :=
   (NativeCompiler.first (eOperation r)
-    (encPair (encList encUnary) (encPair encUnary eICfg))).comp
+    (encProd (encList encUnary) (encProd encUnary eICfg))).comp
       (queryPayloadFieldsCompiler r fallback encState)
 
 private noncomputable def queryTailCompiler (r : ℕ) (fallback : Fin r)
@@ -522,9 +522,9 @@ private noncomputable def queryTailCompiler (r : ℕ) (fallback : Fin r)
         ((retainedCommandQueryPayload r fallback input).request,
           (retainedCommandQueryPayload r fallback input).next,
           (retainedCommandQueryPayload r fallback input).pending))
-      (eRetainedCommandInput r encState) (encPair (encList encUnary) (encPair encUnary eICfg)) :=
+      (eRetainedCommandInput r encState) (encProd (encList encUnary) (encProd encUnary eICfg)) :=
   (NativeCompiler.second (eOperation r)
-    (encPair (encList encUnary) (encPair encUnary eICfg))).comp
+    (encProd (encList encUnary) (encProd encUnary eICfg))).comp
       (queryPayloadFieldsCompiler r fallback encState)
 
 /-- Select the source request from the retained command. -/
@@ -534,7 +534,7 @@ noncomputable opaque queryRequestCompiler (r : ℕ) (fallback : Fin r)
       (fun input : RetainedCommandInput r S =>
         (retainedCommandQueryPayload r fallback input).request)
       (eRetainedCommandInput r encState) (encList encUnary) :=
-  (NativeCompiler.first (encList encUnary) (encPair encUnary eICfg)).comp
+  (NativeCompiler.first (encList encUnary) (encProd encUnary eICfg)).comp
     (queryTailCompiler r fallback encState)
 
 private noncomputable def queryNextCfgCompiler (r : ℕ) (fallback : Fin r)
@@ -543,8 +543,8 @@ private noncomputable def queryNextCfgCompiler (r : ℕ) (fallback : Fin r)
       (fun input : RetainedCommandInput r S =>
         ((retainedCommandQueryPayload r fallback input).next,
           (retainedCommandQueryPayload r fallback input).pending))
-      (eRetainedCommandInput r encState) (encPair encUnary eICfg) :=
-  (NativeCompiler.second (encList encUnary) (encPair encUnary eICfg)).comp
+      (eRetainedCommandInput r encState) (encProd encUnary eICfg) :=
+  (NativeCompiler.second (encList encUnary) (encProd encUnary eICfg)).comp
     (queryTailCompiler r fallback encState)
 
 /-- Select the continuation tag from the retained command. -/
@@ -587,12 +587,12 @@ private def queryInput (r : ℕ) (fallback : Fin r) (input : CommandInput r) :
 expected by a fixed-operation query primitive. -/
 private noncomputable def queryInputCompiler (r : ℕ) (fallback : Fin r) :
     NativeCompiler (queryInput r fallback)
-      (eCommandInput r) (encPair encBits encUnary) :=
+      (eCommandInput r) (encProd encBits encUnary) :=
   (queryRequestWordCompiler r fallback).pair (queryReplyBitsCompiler r)
 
 private abbrev QueryPostInput (r : ℕ) := CommandInput r × List Bool
 private def eQueryPostInput (r : ℕ) : QueryPostInput r ↪ List Bool :=
-  encPair (eCommandInput r) encBits
+  encProd (eCommandInput r) encBits
 
 private noncomputable def queryPostCommandCompiler (r : ℕ) :
     NativeCompiler (fun input : QueryPostInput r => input.1)
@@ -776,7 +776,7 @@ private def executeRetainedCommand (r : ℕ) (update : S × ICfg → S)
 
 private noncomputable def retainedLocalArtifact (external r : ℕ)
     (encState : S ↪ List Bool) (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState) :=
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState) :=
   NativeOracleProgram.ofCompiler (r := external)
     (ClassifiedCompiler.inPhase .controller
       (retainedLocalAdvanceCompiler r encState update updateCompiler))
@@ -786,7 +786,7 @@ provided state update compiler; query commands run the supplied artifact on only
 the selected command. -/
 private noncomputable def commandExecutorWithQueryBranch (r : ℕ)
     (encState : S ↪ List Bool) (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState)
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     {queryProgram : RetainedCommandInput r S → WordOracleComp (Fin external) (Option S)}
     (queryArtifact : NativeOracleProgram external queryProgram
       (eRetainedCommandInput r encState) (encOption encState)) :
@@ -805,7 +805,7 @@ private noncomputable def commandExecutorWithQueryBranch (r : ℕ)
 
 private noncomputable def commandExecutorZeroWithQueryProgram
     (encState : S ↪ List Bool) (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState)
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     (queryProgram : RetainedCommandInput 0 S → WordOracleComp (Fin external) (Option S)) :
     NativeOracleProgram external (executeRetainedCommand 0 update queryProgram)
       (eRetainedCommandInput 0 encState) (encOption encState) := by
@@ -906,7 +906,7 @@ private def retainedCommandFromLookup [Inhabited S] (r : ℕ)
 private noncomputable def retainedCommandFromLookupCompiler [Inhabited S] (r : ℕ)
     (encState : S ↪ List Bool) :
     NativeCompiler (retainedCommandFromLookup r)
-      (encPair (eStoredLookupInput encState) (eCommand r))
+      (encProd (eStoredLookupInput encState) (eCommand r))
       (eRetainedCommandInput r encState) := by
   let lookup := NativeCompiler.first (eStoredLookupInput encState) (eCommand r)
   let coin := (NativeCompiler.first (eStoredCoinInput encState) (encOption eBranches)).comp lookup
@@ -1144,7 +1144,7 @@ private noncomputable def storedHaltedRoundArtifact [Inhabited S] (external : �
     (encState : S ↪ List Bool) (source : S → LoopState)
     (sourceCompiler : NativeCompiler source encState eLoopState)
     (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState) :=
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState) :=
   NativeOracleProgram.ofCompiler (r := external)
     (ClassifiedCompiler.inPhase .controller
       (advanceStoredCompiler encState source sourceCompiler update updateCompiler))
@@ -1208,7 +1208,7 @@ private noncomputable def bodyWithCommandArtifact [Inhabited S] (r : ℕ)
     (encState : S ↪ List Bool) (source : S → LoopState)
     (sourceCompiler : NativeCompiler source encState eLoopState)
     (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState)
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     (queryProgram : RetainedCommandInput r S → WordOracleComp (Fin external) (Option S))
     (commandArtifact : NativeOracleProgram external (executeRetainedCommand r update queryProgram)
       (eRetainedCommandInput r encState) (encOption encState)) :
@@ -1237,7 +1237,7 @@ noncomputable def bodyWithQueryBranch [Inhabited S] (r : ℕ)
     (encState : S ↪ List Bool) (source : S → LoopState)
     (sourceCompiler : NativeCompiler source encState eLoopState)
     (update : S × ICfg → S)
-    (updateCompiler : NativeCompiler update (encPair encState eICfg) encState)
+    (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     {queryProgram : RetainedCommandInput r S → WordOracleComp (Fin external) (Option S)}
     (queryArtifact : NativeOracleProgram external queryProgram
       (eRetainedCommandInput r encState) (encOption encState)) :

@@ -275,8 +275,8 @@ theorem IsReducedBranch.le_two_mul {n n' : ℕ} {sys sys' : List (List (List ℕ
 in the encoded length of the branch transfer to the parent input. -/
 theorem IsReducedBranch.length_enc_le {n n' : ℕ} {sys sys' : List (List (List ℕ))}
     (hb : IsReducedBranch n sys n' sys') :
-    (encPair encUnary encSparseSystem (n', sys')).length ≤
-      (encPair encUnary encSparseSystem (n, sys)).length :=
+    (encProd encUnary encSparseSystem (n', sys')).length ≤
+      (encProd encUnary encSparseSystem (n, sys)).length :=
   hb.elim fun _ h => HeavyBranchFold.length_enc_reduced_le_parent h.2
 
 /-- **The branching instance of Lemma D.2** (p. 54). Under the hypotheses of the lemma, for
@@ -365,7 +365,7 @@ local notation "CPT" => ComputableInPolyTime
 private theorem computableInPolyTime_incidences :
     CPT (fun p : ℕ × List (List (List ℕ)) =>
         max 1 (p.2.map fun eq => (equationVars eq).length).sum)
-      (encPair encUnary encSparseSystem) encNat := by
+      (encProd encUnary encSparseSystem) encNat := by
   have hlen : CPT (fun eq => (equationVars eq).length) encSparseEquation encNat :=
     unary_to_binary.comp ((length_list encNat).comp computableInPolyTime_equationVars)
   refine (((binary_le' (const 1) id').ite' id' (const 1)).of_enc_eq fun x => congrArg encNat
@@ -379,7 +379,7 @@ public section
 @[fun_prop]
 theorem computableInPolyTime_threshold :
     CPT (fun p : ℕ × List (List (List ℕ)) => threshold p.1 p.2)
-      (encPair encUnary encSparseSystem) encNat :=
+      (encProd encUnary encSparseSystem) encNat :=
   ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply computableInPolyTime_incidences
     (unary_to_binary.comp (fst encUnary encSparseSystem))
 
@@ -387,7 +387,7 @@ theorem computableInPolyTime_threshold :
 @[fun_prop]
 theorem computableInPolyTime_branchVars :
     CPT (fun p : ℕ × List (List (List ℕ)) => branchVars p.1 p.2)
-      (encPair encUnary encSparseSystem) (encList encNat) :=
+      (encProd encUnary encSparseSystem) (encList encNat) :=
   HeavyBranchFold.computableInPolyTime_heavyVarList_comp (fst encUnary encSparseSystem)
     computableInPolyTime_threshold (snd encUnary encSparseSystem)
 
@@ -395,7 +395,7 @@ theorem computableInPolyTime_branchVars :
 @[fun_prop]
 theorem computableInPolyTime_branchInput :
     CPT (fun p : ℕ × List (List (List ℕ)) => branchInput p.1 p.2)
-      (encPair encUnary encSparseSystem) HeavyBranchFold.encBranchInput := by
+      (encProd encUnary encSparseSystem) HeavyBranchFold.encBranchInput := by
   unfold HeavyBranchFold.encBranchInput
   exact (fst encUnary encSparseSystem).prod
     (computableInPolyTime_branchVars.prod (snd encUnary encSparseSystem))
@@ -424,20 +424,20 @@ length of the input. With `length_branchVars_le`, `2 ^ |S| ≤ 2 ^ (n / ⌈√λ
 theorem exists_count_certificate :
     ∃ K : ℕ, ∀ (solver : ℕ → List (List (List ℕ)) → ℕ)
       (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-        (encPair encUnary encSparseSystem) encNat),
+        (encProd encUnary encSparseSystem) encNat),
       (∀ n' sys', solver n' sys' ≤ 2 ^ n') →
       ∃ cs : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => count solver p.1 p.2)
-          (encPair encUnary encSparseSystem) encNat,
+          (encProd encUnary encSparseSystem) encNat,
         ∀ (n : ℕ) (sys : List (List (List ℕ))) (R Q : ℕ),
           (∀ n' sys', IsReducedBranch n sys n' sys' →
             csolver.time (n', sys') ≤ R ∧ csolver.space (n', sys') ≤ Q) →
           cs.time (n, sys) ≤ (2 ^ (branchVars n sys).length + 1) *
-              (K * ((encPair encUnary encSparseSystem (n, sys)).length + 1) ^ K + R) ∧
+              (K * ((encProd encUnary encSparseSystem (n, sys)).length + 1) ^ K + R) ∧
             cs.space (n, sys) ≤
-              K * ((encPair encUnary encSparseSystem (n, sys)).length + 1) ^ K + Q := by
+              K * ((encProd encUnary encSparseSystem (n, sys)).length + 1) ^ K + Q := by
   have hPrep := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_branchInput
   have hstep : PolyBounded
-      (fun p : ℕ × List (List (List ℕ)) => (encPair encUnary encSparseSystem p).length)
+      (fun p : ℕ × List (List (List ℕ)) => (encProd encUnary encSparseSystem p).length)
       (fun p => HeavyBranchFold.stepOverhead
         (HeavyBranchFold.encBranchInput (branchInput p.1 p.2)).length) := by growth_poly
   obtain ⟨K, hK⟩ := ((hPrep.1.add hPrep.2).add (hstep.add hstep)).exists_le_succ_pow
@@ -468,7 +468,7 @@ theorem exists_count_certificate :
         Nat.add_le_add (Nat.le_mul_of_pos_left (A + T) (Nat.succ_pos E))
           (Nat.mul_le_mul_left (E + 1) (Nat.add_le_add_left hR T))
     _ = (E + 1) * (A + (T + T) + R) := by ring
-    _ ≤ (E + 1) * (K * ((encPair encUnary encSparseSystem (n, sys)).length + 1) ^ K + R) :=
+    _ ≤ (E + 1) * (K * ((encProd encUnary encSparseSystem (n, sys)).length + 1) ^ K + R) :=
         Nat.mul_le_mul_left _ (by omega)
 
 end

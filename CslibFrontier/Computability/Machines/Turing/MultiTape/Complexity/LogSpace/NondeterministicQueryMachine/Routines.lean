@@ -44,7 +44,7 @@ namespace Turing.NondeterministicQueryMachine
 open MultiTapeTM QueryMachine.Simulation
 
 /-- Encode the framed optional read bit followed by the unframed binary selector. -/
-abbrev encReadChoice := encPair (encOption encBool) encBool
+abbrev encReadChoice := encProd (encOption encBool) encBool
 
 private theorem le_of_add_le8 {a₁ a₂ a₃ a₄ a₅ a₆ a₇ : ℕ} {m : ℕ}
     (h : a₁ + a₂ + a₃ + a₄ + a₅ + a₆ + a₇ ≤ m) :
@@ -116,8 +116,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     (M : NondeterministicQueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next
-      (encPair encS encReadChoice) encS
-      fun p => (encPair encS encReadChoice p).length)
+      (encProd encS encReadChoice) encS
+      fun p => (encProd encS encReadChoice p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
@@ -135,7 +135,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     (hstart.prod ((ComputableInSpace.constZero 0).prod (.constZero none))).mono_le fun _ => le_rfl
   obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
+    (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
   obtain ⟨cPE, hPE⟩ := computableInTimeAndSpace_of_const
     (encIn := encPass encS) (encOut := encBits) ([] : List Bool)
   obtain ⟨TN, cN, hN, -⟩ := Internal.NormalForm.space (passNext_inSpace hquery false)
@@ -341,7 +341,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
         dsimp only [q] at h₀ h₁ hu hn
         simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
           ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj,
-          length_encPair, encBool_apply, List.length_singleton] at h₀ h₁ hu hn ⊢
+          length_encProd, encBool_apply, List.length_singleton] at h₀ h₁ hu hn ⊢
         omega)
       hq (fun _ _ => by simp only [encBool_apply, List.length_singleton]; exact hL1 a)
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, List.flatMap_singleton'] at hloop

@@ -76,7 +76,7 @@ abbrev Formula (L : Language.{u, v}) (Γ : List ℕ) (α : Type w) :=
 positive bodies; no fixed-point claim is made for invalid raw syntax. -/
 @[expose] def interpretation {M : Type z} : Operator.Interpretation shape M :=
   fun k F xs => xs ∈ sInf {R : Set (Fin k → M) |
-    ∀ ys, F (0 : Fin 1) (Operator.RelEnv.cons R Operator.RelEnv.empty) ys → ys ∈ R}
+    ∀ ys, F (0 : Fin 1) (ScopedEnv.cons R ScopedEnv.empty) ys → ys ∈ R}
 
 /-- Raw LFP interpretation is monotone in the body transformer, even before checking positivity. -/
 theorem interpretation_respects {M : Type z} :
@@ -85,7 +85,7 @@ theorem interpretation_respects {M : Type z} :
   apply Set.mem_of_subset_of_mem ?_ hx
   apply sInf_le_sInf
   intro R hR ys hy
-  exact hR ys (h (0 : Fin 1) (Operator.RelEnv.cons R Operator.RelEnv.empty) ys hy)
+  exact hR ys (h (0 : Fin 1) (ScopedEnv.cons R ScopedEnv.empty) ys hy)
 
 variable {L : Language.{u, v}} {Γ : List ℕ} {α : Type w} {k : ℕ}
 
@@ -142,7 +142,7 @@ variable {M : Type z} [L.Structure M]
 /-- The relation operator induced by a body, with its outer assignment and relations fixed. -/
 @[expose] def step (body : RawFormula L (k :: Γ) (α ⊕ Fin k))
     (ρ : Operator.RelEnv Γ M) (v : α → M) (R : Set (Fin k → M)) : Set (Fin k → M) :=
-  {xs | body.Realize interpretation (Operator.RelEnv.cons R ρ) (Sum.elim v xs)}
+  {xs | body.Realize interpretation (ScopedEnv.cons R ρ) (Sum.elim v xs)}
 
 /-- Positive recursion induces a monotone relation operator. -/
 theorem step_monotone (body : RawFormula L (k :: Γ) (α ⊕ Fin k)) (hpos : Positive body)
@@ -160,12 +160,6 @@ theorem step_monotone (body : RawFormula L (k :: Γ) (α ⊕ Fin k)) (hpos : Pos
     (ρ : Operator.RelEnv Γ M) (v : α → M) : Set (Fin k → M) →o Set (Fin k → M) :=
   ⟨step body ρ v, step_monotone body hpos ρ v⟩
 
-private theorem append_singleton (R : Set (Fin k → M)) (ρ : Operator.RelEnv Γ M) :
-    @Operator.RelEnv.append Γ [k] M (@Operator.RelEnv.cons [] M k R
-      (@Operator.RelEnv.empty M)) ρ = @Operator.RelEnv.cons Γ M k R ρ := by
-  funext n r
-  cases r <;> rfl
-
 /-- A positive raw LFP has the standard least-fixed-point semantics. This rewrites syntax to
 the mathematical fixed point without recursively unfolding its defining equation. -/
 @[fo_realize]
@@ -174,7 +168,8 @@ theorem realize_lfp (body : RawFormula L (k :: Γ) (α ⊕ Fin k)) (hpos : Posit
     (lfp body args).Realize interpretation ρ v ↔
       (fun i => (args i).realize v) ∈ (stepHom body hpos ρ v).lfp := by
   simp only [lfp, Operator.Formula.Realize, interpretation, shape, stepHom, OrderHom.lfp,
-    OrderHom.coe_mk, append_singleton, step, Set.subset_def, Set.mem_ofPred_eq]
+    OrderHom.coe_mk, ScopedEnv.append_cons, ScopedEnv.append_empty, step, Set.subset_def,
+    Set.mem_ofPred_eq]
 
 /-- The checked constructor exposes the same fixed-point semantics directly to simplification. -/
 @[simp, fo_realize] theorem Formula.realize_lfp

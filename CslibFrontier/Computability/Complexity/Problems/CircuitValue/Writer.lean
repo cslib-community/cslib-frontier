@@ -239,14 +239,14 @@ private theorem wInv_run (w : List Bool) (j : ℕ) :
 section Space
 
 /-- The step input of the writer and its budget. -/
-abbrev encStepIn : (ℕ × ℕ × ℕ) × Bool ↪ List Bool := encPair encNat3 encBool
+abbrev encStepIn : (ℕ × ℕ × ℕ) × Bool ↪ List Bool := encProd encNat3 encBool
 
 /-- The halting test of the writer, within the budget of its states. -/
 private theorem halt_inSpace :
     ComputableInSpace S.machine.halt encNat3 encBool wBudget := by
   have hin : (fun s => (encNat3 s).length) ≼ wBudget := .of_le fun _ => by
     simp only [wBudget]; omega
-  have hph := (ComputableInSpace.fst encNat (encPair encNat encNat)).weaken hin
+  have hph := (ComputableInSpace.fst encNat (encProd encNat encNat)).weaken hin
   exact budget_natEq hph (budget_const (encB := encNat) 3)
 
 variable {S}
@@ -261,10 +261,10 @@ private theorem step_inSpace
     (hT : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.trailer p.1.2.1) encStepIn
       encBits fun p => wBudget p.1) :
     ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.step p.1 p.2) encStepIn
-      (encPair encNat3 encBits) fun p => wBudget p.1 := by
+      (encProd encNat3 encBits) fun p => wBudget p.1 := by
   have hin : (fun p => (encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
-      simp only [length_encPair, encBool_apply, wBudget]
+      simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
   space [step]
 
