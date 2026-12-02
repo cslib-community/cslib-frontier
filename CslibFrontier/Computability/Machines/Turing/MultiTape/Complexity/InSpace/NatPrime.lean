@@ -32,7 +32,7 @@ namespace PrimeSearch
 abbrev TrialState := ℕ × ℕ × Bool
 
 /-- Binary candidate and divisor with the accumulated primality test bit. -/
-abbrev encTrialState : TrialState ↪ List Bool := encPair encNat (encPair encNat encBool)
+abbrev encTrialState : TrialState ↪ List Bool := encProd encNat (encProd encNat encBool)
 
 /-- One trial-division iteration. Divisors at or above the candidate have no effect. -/
 @[expose] def trialStep (q : TrialState) : TrialState :=
@@ -88,8 +88,8 @@ theorem isPrime_eq (n : ℕ) : isPrime n = decide n.Prime := by
 private theorem trialStep_inSpace :
     ComputableInSpace trialStep encTrialState encTrialState
       (fun q => (encTrialState q).length) := by
-  have hn := fst encNat (encPair encNat encBool)
-  have hrest := snd encNat (encPair encNat encBool)
+  have hn := fst encNat (encProd encNat encBool)
+  have hrest := snd encNat (encProd encNat encBool)
   have hd := fst' hrest
   have hgood := snd' hrest
   have hlt := budget_natLt hd hn
@@ -165,7 +165,7 @@ theorem boundedFirstPrime_eq_find (lower bound : ℕ)
 /-- Both search counters are binary and the primality test is uniform in the candidate. -/
 theorem boundedFirstPrime_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => boundedFirstPrime q.1 q.2)
-      (encPair encNat encNat) encNat (fun q => (encPair encNat encNat q).length) := by
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   have htest := budget_comp_linear isPrime_inSpace (snd encUnit encNat)
   have hargs := budget_prod (budget_const (encB := encUnit) ())
     (budget_prod (fst encNat encNat) (budget_natSucc (snd encNat encNat)))

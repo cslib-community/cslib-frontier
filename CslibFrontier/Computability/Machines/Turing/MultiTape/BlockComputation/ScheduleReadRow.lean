@@ -60,7 +60,7 @@ theorem suffix_inSpace (k : ℕ) :
         (encState a).length := by
     have hmono := length_encNat_mono (suffix_le k a.1 j)
     change (encNat (suffix k (a.1, j))).length ≤ _
-    simp only [encState, length_encPair]
+    simp only [encState, length_encProd]
     omega
   exact (budget_iterate (snd encNat encNat) (fst encNat encNat) hnext hstates
     (.refl _)).of_enc_eq fun _ => rfl

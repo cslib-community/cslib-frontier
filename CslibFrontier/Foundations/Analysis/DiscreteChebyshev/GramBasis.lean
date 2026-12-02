@@ -15,6 +15,7 @@ import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Polynomial.Eval.Coeff
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -353,7 +354,8 @@ theorem gramCoeff_def (n d : ℕ) (p : ℝ[X]) :
     gramCoeff n d p = gramInner n p (gramPoly n d) := by
   simp [gramCoeff]
 
-private theorem gramInner_sum_left {ι : Type*} (n : ℕ) (s : Finset ι)
+/-- Linearity of `gramInner` in finite sums on the left. -/
+theorem gramInner_sum_left {ι : Type*} (n : ℕ) (s : Finset ι)
     (f : ι → ℝ[X]) (q : ℝ[X]) :
     gramInner n (∑ i ∈ s, f i) q = ∑ i ∈ s, gramInner n (f i) q := by
   classical
@@ -362,11 +364,24 @@ private theorem gramInner_sum_left {ι : Type*} (n : ℕ) (s : Finset ι)
   | insert i s his ih =>
     rw [Finset.sum_insert his, Finset.sum_insert his, gramInner_add_left, ih]
 
-private theorem gramInner_sum_right {ι : Type*} (n : ℕ) (p : ℝ[X]) (s : Finset ι)
+/-- Linearity of `gramInner` in finite sums on the right. -/
+theorem gramInner_sum_right {ι : Type*} (n : ℕ) (p : ℝ[X]) (s : Finset ι)
     (f : ι → ℝ[X]) :
     gramInner n p (∑ i ∈ s, f i) = ∑ i ∈ s, gramInner n p (f i) := by
   rw [gramInner_symm, gramInner_sum_left]
   exact Finset.sum_congr rfl fun i _ ↦ gramInner_symm n (f i) p
+
+private theorem gramPoly_leadingCoeff_ne_zero {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) :
+    (gramPoly n d).leadingCoeff ≠ 0 := by
+  rw [(gramPoly_natDegree_and_leadingCoeff hn hd).2]
+  have hnorm := gramNormFactor_pos hn hd
+  have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
+  positivity
+
+private theorem gramInner_mul_X_left (n : ℕ) (p q : ℝ[X]) :
+    gramInner n (X * p) q = gramInner n p (X * q) := by
+  simp only [gramInner, eval_mul, eval_X]
+  exact congrArg _ (Finset.sum_congr rfl fun _ _ ↦ by ring)
 
 private theorem gramCoeff_sum_range_eq_zero {n m k : ℕ} (hn : 1 ≤ n) (hm : m < n) (hkm : k ≤ m)
     (c : ℕ → ℝ) :
@@ -401,60 +416,34 @@ theorem eq_sum_gramCoeff {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]} (h
       rw [Finset.sum_range_succ, horth, map_zero, zero_mul, add_zero]
       exact hih
     · have hp_eq : p.natDegree = k + 1 := by omega
-      have hlead_ne : (gramPoly n (k + 1)).leadingCoeff ≠ 0 := by
-        obtain ⟨hdeg, -⟩ := gramPoly_natDegree_and_leadingCoeff hn hk
-        intro h0
-        have := leadingCoeff_eq_zero.1 h0
-        rw [this, natDegree_zero] at hdeg
-        omega
+      have hlead_ne := gramPoly_leadingCoeff_ne_zero hn hk
       let c := p.leadingCoeff / (gramPoly n (k + 1)).leadingCoeff
       let q := p - C c * gramPoly n (k + 1)
       have hq_deg : q.natDegree ≤ k := by
         obtain ⟨hdeg, -⟩ := gramPoly_natDegree_and_leadingCoeff hn hk
-        have hcm_deg : (C c * gramPoly n (k + 1)).natDegree ≤ k + 1 :=
-          (natDegree_C_mul_le _ _).trans hdeg.le
+        have hle : q.natDegree ≤ k + 1 := by dsimp [q]; compute_degree; omega
         have htop : q.coeff (k + 1) = 0 := by
-          simp only [q, coeff_sub, coeff_C_mul]
-          have hp_lead : p.coeff (k + 1) = p.leadingCoeff := by
-            conv_lhs => rw [← hp_eq]
-            exact coeff_natDegree
-          have hg_lead : (gramPoly n (k + 1)).coeff (k + 1) =
-              (gramPoly n (k + 1)).leadingCoeff := by
-            conv_lhs => arg 2; rw [← hdeg]
-            exact coeff_natDegree
-          rw [hp_lead, hg_lead]
-          dsimp [c]
+          simp only [q, coeff_sub, coeff_C_mul, hp_eq ▸ coeff_natDegree, hdeg ▸ coeff_natDegree, c]
           field_simp
           ring
-        have hle : q.natDegree ≤ k + 1 := by simpa using natDegree_sub_le_of_le hp hcm_deg
-        by_contra! hgt
-        have hqeq : q.natDegree = k + 1 := by omega
-        have hne : q.coeff (k + 1) ≠ 0 := by
-          rw [← hqeq, ← leadingCoeff]
-          exact leadingCoeff_ne_zero.2 (by intro h0; simp [h0] at hqeq)
-        exact hne htop
+        exact natDegree_le_iff_coeff_eq_zero.2 fun N hN ↦
+          if h : N = k + 1 then h ▸ htop
+          else coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))
       have hih := ih (Nat.lt_of_succ_lt hk) hq_deg
+      have hpq : p = q + C c * gramPoly n (k + 1) := by dsimp [q]; ring
       have hpc : gramCoeff n (k + 1) p = c := by
-        have hpq : p = q + C c * gramPoly n (k + 1) := by dsimp [q]; ring
-        have hq0 : gramCoeff n (k + 1) q = 0 := by
-          rw [hih]
-          exact gramCoeff_sum_range_eq_zero hn hk le_rfl _
+        have hq0 : gramCoeff n (k + 1) q = 0 := hih ▸ gramCoeff_sum_range_eq_zero hn hk le_rfl _
         rw [gramCoeff, hpq, gramInner_add_left, gramInner_smul_left,
-          gramInner_gramPoly hn hk hk, ite_eq_left_iff.2 (fun h ↦ absurd rfl h), mul_one]
+          gramInner_gramPoly hn hk hk, ite_eq_left rfl, mul_one]
         change gramCoeff n (k + 1) q + c = c
         rw [hq0, zero_add]
       have hd_eq (d : ℕ) (hd : d ∈ range (k + 1)) : gramCoeff n d p = gramCoeff n d q := by
-        have hpq : p = q + C c * gramPoly n (k + 1) := by dsimp [q]; ring
         have hdk : d < k + 1 := Finset.mem_range.1 hd
         rw [gramCoeff, hpq, gramInner_add_left, gramInner_smul_left,
-          gramInner_gramPoly hn hk (hdk.trans hk), ite_eq_right_iff.2 (fun h ↦ absurd h hdk.ne'),
-          mul_zero, add_zero]
+          gramInner_gramPoly hn hk (hdk.trans hk), ite_eq_right hdk.ne', mul_zero, add_zero]
         rfl
-      rw [Finset.sum_range_succ, hpc]
-      have hsum_eq : ∑ d ∈ range (k + 1), C (gramCoeff n d p) * gramPoly n d =
-          ∑ d ∈ range (k + 1), C (gramCoeff n d q) * gramPoly n d :=
-        Finset.sum_congr rfl fun d hd ↦ by rw [hd_eq d hd]
-      rw [hsum_eq, ← hih]
+      rw [Finset.sum_range_succ, hpc,
+        Finset.sum_congr rfl fun d hd ↦ by rw [hd_eq d hd], ← hih]
       dsimp [q]
       ring
 
@@ -476,29 +465,15 @@ theorem gramCoeff_eq_leadingCoeff_div {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p
           ((gramPoly_natDegree_and_leadingCoeff hn (by omega)).1.le.trans hdk)
       omega
   have hg_deg := (gramPoly_natDegree_and_leadingCoeff hn hk).1
-  have hcoeff : p.coeff k = gramCoeff n k p * (gramPoly n k).leadingCoeff := by
+  have hgk : (gramPoly n k).coeff k = (gramPoly n k).leadingCoeff := by rw [leadingCoeff, hg_deg]
+  have hcoeff : p.leadingCoeff = gramCoeff n k p * (gramPoly n k).leadingCoeff := by
+    rw [← coeff_natDegree, hp]
     conv_lhs => rw [hexp]
-    rw [coeff_add, coeff_C_mul]
-    have hgk : (gramPoly n k).coeff k = (gramPoly n k).leadingCoeff := by
-      conv_lhs => arg 2; rw [← hg_deg]
-      exact coeff_natDegree
-    rw [hgk]
+    rw [coeff_add, coeff_C_mul, hgk]
     rcases hs_deg with hlt | rfl
     · rw [coeff_eq_zero_of_natDegree_lt hlt, zero_add]
     · simp [s]
-  have hp_lead : p.coeff k = p.leadingCoeff := by
-    conv_lhs => rw [← hp]
-    exact coeff_natDegree
-  rw [hp_lead] at hcoeff
-  have hne : (gramPoly n k).leadingCoeff ≠ 0 := by
-    obtain ⟨hdeg, _⟩ := gramPoly_natDegree_and_leadingCoeff hn hk
-    intro h0
-    have := leadingCoeff_eq_zero.1 h0
-    rw [this, natDegree_zero] at hdeg
-    by_cases hk0 : k = 0
-    · subst hk0; rw [gramPoly_zero n hn] at h0; simp at h0
-    · exact hk0 hdeg.symm
-  exact eq_div_of_mul_eq hne hcoeff.symm
+  exact eq_div_of_mul_eq (gramPoly_leadingCoeff_ne_zero hn hk) hcoeff.symm
 
 /-- Negating `x` reverses `dinPoint n i` via `i ↦ n - 1 - i`. -/
 theorem dinPoint_rev {n : ℕ} (i : Fin n) :
@@ -513,6 +488,11 @@ theorem dinPoint_rev {n : ℕ} (i : Fin n) :
   field_simp
   ring
 
+private theorem dinPoint_revPerm {n : ℕ} (i : Fin n) :
+    dinPoint n (Fin.revPerm i) = -dinPoint n i := by
+  convert dinPoint_rev i using 2
+  exact Fin.ext (by simp only [Fin.revPerm_apply, Fin.val_rev]; omega)
+
 private theorem gramPoly_eval_neg_dinPoint {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) (i : Fin n) :
     (gramPoly n d).eval (-dinPoint n i) = (-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i) := by
   let q : ℝ[X] := (gramPoly n d).comp (-X)
@@ -523,25 +503,18 @@ private theorem gramPoly_eval_neg_dinPoint {n d : ℕ} (hn : 1 ≤ n) (hd : d < 
   have hq_exp := eq_sum_gramCoeff hn hd hq_deg.le
   have hcoeff_lt (e : ℕ) (he : e < d) : gramCoeff n e q = 0 := by
     simp only [gramCoeff, gramInner, q, eval_comp, eval_neg, eval_X]
-    let rev : Fin n ≃ Fin n :=
-      { toFun := fun i ↦ ⟨n - 1 - i.val, by omega⟩
-        invFun := fun i ↦ ⟨n - 1 - i.val, by omega⟩
-        left_inv := fun i ↦ Fin.ext (by dsimp; omega)
-        right_inv := fun i ↦ Fin.ext (by dsimp; omega) }
     have hsum_rev :
         ∑ k : Fin n, (gramPoly n d).eval (-dinPoint n k) * (gramPoly n e).eval (dinPoint n k) =
           ∑ k : Fin n,
             (gramPoly n d).eval (dinPoint n k) * (gramPoly n e).eval (-dinPoint n k) := by
-      refine Fintype.sum_equiv rev _ _ fun k ↦ ?_
-      simp only [rev, Equiv.coe_fn_mk]
-      rw [dinPoint_rev k, neg_neg]
+      refine Fintype.sum_equiv Fin.revPerm _ _ fun k ↦ ?_
+      rw [dinPoint_revPerm, neg_neg]
     rw [hsum_rev]
     have he_deg : ((gramPoly n e).comp (-X)).natDegree = e := by
       rw [natDegree_comp, (gramPoly_natDegree_and_leadingCoeff hn (he.trans hd)).1,
         natDegree_neg, natDegree_X, mul_one]
-    have he_exp := eq_sum_gramCoeff hn (he.trans hd) he_deg.le
     have hinner_orth : gramInner n (gramPoly n d) ((gramPoly n e).comp (-X)) = 0 := by
-      rw [he_exp, gramInner_symm]
+      rw [eq_sum_gramCoeff hn (he.trans hd) he_deg.le, gramInner_symm]
       exact gramCoeff_sum_range_eq_zero hn hd (by omega) _
     simpa [gramInner] using hinner_orth
   have hq_eq : q = C (gramCoeff n d q) * gramPoly n d := by
@@ -554,17 +527,9 @@ private theorem gramPoly_eval_neg_dinPoint {n d : ℕ} (hn : 1 ≤ n) (hd : d < 
     rw [comp_neg_X_leadingCoeff_eq, (gramPoly_natDegree_and_leadingCoeff hn hd).1]
   have hc : gramCoeff n d q = (-1 : ℝ) ^ d := by
     rw [gramCoeff_eq_leadingCoeff_div hn hd hq_deg, hq_lead]
-    have hne : (gramPoly n d).leadingCoeff ≠ 0 := by
-      obtain ⟨hdeg, -⟩ := gramPoly_natDegree_and_leadingCoeff hn hd
-      intro h0
-      have := leadingCoeff_eq_zero.1 h0
-      rw [this, natDegree_zero] at hdeg
-      by_cases hd0 : d = 0
-      · subst hd0; rw [gramPoly_zero n hn] at h0; simp at h0
-      · exact hd0 hdeg.symm
+    have hne := gramPoly_leadingCoeff_ne_zero hn hd
     field_simp
-  have hev := congrArg (fun p : ℝ[X] ↦ p.eval (dinPoint n i)) hq_eq
-  simpa [q, hc] using hev
+  simpa [q, hc] using congrArg (fun p : ℝ[X] ↦ p.eval (dinPoint n i)) hq_eq
 
 /-- Three-term recurrence for discrete Chebyshev polynomials:
 `φ_{d+1}(x) = 2 α_d x φ_d(x) - (α_d / α_{d-1}) φ_{d-1}(x)`. -/
@@ -577,99 +542,46 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
   have hp_deg : p.natDegree ≤ d := by
     obtain ⟨hdeg1, _⟩ := gramPoly_natDegree_and_leadingCoeff hn hd
     obtain ⟨hdeg0, _⟩ := gramPoly_natDegree_and_leadingCoeff hn (Nat.lt_of_succ_lt hd)
-    have hmul_deg : (C (2 * gramAlpha n d) * X * gramPoly n d).natDegree ≤ d + 1 := by
-      refine (natDegree_mul_le).trans ?_
-      have h1 : (C (2 * gramAlpha n d) * X).natDegree ≤ 1 :=
-        (natDegree_C_mul_le _ _).trans natDegree_X_le
-      omega
-    have hle : p.natDegree ≤ d + 1 :=
-      (natDegree_sub_le_of_le hdeg1.le hmul_deg).trans_eq (max_self _)
+    have hle : p.natDegree ≤ d + 1 := by dsimp [p]; compute_degree; omega
     have htop : p.coeff (d + 1) = 0 := by
-      simp only [p, coeff_sub, mul_assoc, coeff_C_mul, coeff_X_mul]
-      have h1 : (gramPoly n (d + 1)).coeff (d + 1) = (gramPoly n (d + 1)).leadingCoeff := by
-        conv_lhs => arg 2; rw [← hdeg1]
-        exact coeff_natDegree
-      have h0 : (gramPoly n d).coeff d = (gramPoly n d).leadingCoeff := by
-        conv_lhs => arg 2; rw [← hdeg0]
-        exact coeff_natDegree
-      rw [h1, h0, leadingCoeff_gramPoly_succ_div hn hd]
+      simp only [p, coeff_sub, mul_assoc, coeff_C_mul, coeff_X_mul,
+        hdeg1 ▸ coeff_natDegree, hdeg0 ▸ coeff_natDegree, leadingCoeff_gramPoly_succ_div hn hd]
       ring
-    by_contra! hgt
-    have hpeq : p.natDegree = d + 1 := by omega
-    have hne : p.coeff (d + 1) ≠ 0 := by
-      rw [← hpeq, ← leadingCoeff]
-      exact leadingCoeff_ne_zero.2 (by intro h0; simp [h0] at hpeq)
-    exact hne htop
+    exact natDegree_le_iff_coeff_eq_zero.2 fun N hN ↦
+      if h : N = d + 1 then h ▸ htop else coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))
   have hp_exp := eq_sum_gramCoeff hn (Nat.lt_of_succ_lt hd) hp_deg
+  have hcoeff_p {m : ℕ} (hm : m ≤ d) :
+      gramCoeff n m p = (-2 * gramAlpha n d) * gramInner n (X * gramPoly n d) (gramPoly n m) := by
+    simp only [gramCoeff, p]
+    rw [show gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d =
+        gramPoly n (d + 1) + C (-2 * gramAlpha n d) * (X * gramPoly n d) by
+          simp only [map_neg, map_mul]; ring,
+      gramInner_add_left, gramInner_smul_left,
+      gramInner_gramPoly hn hd (by omega), ite_eq_right (by omega), zero_add]
   have hcoeff_lt (e : ℕ) (he : e + 1 < d) : gramCoeff n e p = 0 := by
-    have hed : e < d := by omega
-    have he1 : e + 1 < n := by omega
-    simp only [gramCoeff, p]
-    rw [show gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d =
-        gramPoly n (d + 1) + C (-2 * gramAlpha n d) * (X * gramPoly n d) by
-          simp only [map_neg, map_mul]; ring,
-      gramInner_add_left, gramInner_smul_left,
-      gramInner_gramPoly hn hd (hed.trans (Nat.lt_of_succ_lt hd)),
-      ite_eq_right_iff.2 (fun h ↦ absurd h (by omega)), zero_add]
-    have hswap : gramInner n (X * gramPoly n d) (gramPoly n e) =
-        gramInner n (gramPoly n d) (X * gramPoly n e) := by
-      simp only [gramInner, eval_mul, eval_X]
-      refine congrArg _ (Finset.sum_congr rfl fun i _ ↦ by ring)
     have hxe_deg : (X * gramPoly n e).natDegree ≤ e + 1 := by
-      have hle : (X * gramPoly n e).natDegree ≤ X.natDegree + (gramPoly n e).natDegree :=
-        natDegree_mul_le
-      rw [natDegree_X,
-        (gramPoly_natDegree_and_leadingCoeff hn (hed.trans (Nat.lt_of_succ_lt hd))).1]
-        at hle
-      omega
-    have hxe_exp := eq_sum_gramCoeff hn he1 hxe_deg
-    have horth : gramInner n (gramPoly n d) (X * gramPoly n e) = 0 := by
-      rw [hxe_exp, gramInner_symm]
-      exact gramCoeff_sum_range_eq_zero hn (Nat.lt_of_succ_lt hd) (by omega) _
-    rw [hswap, horth, mul_zero]
+      have := (gramPoly_natDegree_and_leadingCoeff hn (by omega : e < n)).1
+      compute_degree; omega
+    rw [hcoeff_p (by omega), gramInner_mul_X_left,
+      eq_sum_gramCoeff hn (by omega : e + 1 < n) hxe_deg, gramInner_symm, ← gramCoeff_def,
+      gramCoeff_sum_range_eq_zero hn (Nat.lt_of_succ_lt hd) (by omega) _, mul_zero]
   have hcoeff_d : gramCoeff n d p = 0 := by
-    simp only [gramCoeff, p]
-    rw [show gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d =
-        gramPoly n (d + 1) + C (-2 * gramAlpha n d) * (X * gramPoly n d) by
-          simp only [map_neg, map_mul]; ring,
-      gramInner_add_left, gramInner_smul_left,
-      gramInner_gramPoly hn hd (Nat.lt_of_succ_lt hd),
-      ite_eq_right_iff.2 (fun h ↦ absurd h (by omega)), zero_add]
+    rw [hcoeff_p le_rfl]
     have hodd : gramInner n (X * gramPoly n d) (gramPoly n d) = 0 := by
       simp only [gramInner, eval_mul, eval_X]
-      let rev : Fin n ≃ Fin n :=
-        { toFun := fun i ↦ ⟨n - 1 - i.val, by omega⟩
-          invFun := fun i ↦ ⟨n - 1 - i.val, by omega⟩
-          left_inv := fun i ↦ Fin.ext (by dsimp; omega)
-          right_inv := fun i ↦ Fin.ext (by dsimp; omega) }
       have hneg : ∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
             (gramPoly n d).eval (dinPoint n i) =
           -(∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
             (gramPoly n d).eval (dinPoint n i)) := by
-        calc ∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-              (gramPoly n d).eval (dinPoint n i)
-            = ∑ i : Fin n, dinPoint n (rev i) * (gramPoly n d).eval (dinPoint n (rev i)) *
-                (gramPoly n d).eval (dinPoint n (rev i)) :=
-              (Fintype.sum_equiv rev _ _ fun _ ↦ rfl).symm
-          _ = ∑ i : Fin n, (-dinPoint n i) *
-                ((-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i)) *
-                ((-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i)) := by
-              refine Finset.sum_congr rfl fun i _ ↦ ?_
-              simp only [rev, Equiv.coe_fn_mk]
-              rw [dinPoint_rev i, gramPoly_eval_neg_dinPoint hn (Nat.lt_of_succ_lt hd) i]
-          _ = -(∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-                (gramPoly n d).eval (dinPoint n i)) := by
-              rw [← Finset.sum_neg_distrib]
-              refine Finset.sum_congr rfl fun i _ ↦ ?_
-              have hsq : (-1 : ℝ) ^ d * (-1 : ℝ) ^ d = 1 := by
-                rw [← pow_add, ← two_mul, Even.neg_one_pow (even_two_mul d)]
-              calc (-dinPoint n i) * ((-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i)) *
-                    ((-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i))
-                  = -(dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-                      (gramPoly n d).eval (dinPoint n i)) * ((-1 : ℝ) ^ d * (-1 : ℝ) ^ d) := by
-                    ring
-                _ = -(dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-                      (gramPoly n d).eval (dinPoint n i)) := by rw [hsq, mul_one]
+        conv_lhs => rw [← Fintype.sum_equiv Fin.revPerm _ _ fun _ ↦ rfl]
+        rw [← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        rw [dinPoint_revPerm, gramPoly_eval_neg_dinPoint hn (Nat.lt_of_succ_lt hd)]
+        have hsq : (-1 : ℝ) ^ d * (-1 : ℝ) ^ d = 1 := by
+          rw [← pow_add, ← two_mul, Even.neg_one_pow (even_two_mul d)]
+        calc _ = -(dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
+              (gramPoly n d).eval (dinPoint n i)) * ((-1 : ℝ) ^ d * (-1 : ℝ) ^ d) := by ring
+          _ = _ := by rw [hsq, mul_one]
       have hs0 : ∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
             (gramPoly n d).eval (dinPoint n i) = 0 := by linarith
       rw [hs0, mul_zero]
@@ -678,65 +590,26 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
   · subst hd0
     simp only [↓reduceIte]
     rw [Finset.sum_range_one, hcoeff_d, map_zero, zero_mul] at hp_exp
-    have : gramPoly n 1 - C (2 * gramAlpha n 0) * X * gramPoly n 0 = 0 := hp_exp
-    exact sub_eq_zero.1 this
+    exact sub_eq_zero.1 hp_exp
   · simp only [hd0, ↓reduceIte]
-    have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd0
     have hcoeff_dm1 : gramCoeff n (d - 1) p = -(gramAlpha n d / gramAlpha n (d - 1)) := by
-      simp only [gramCoeff, p]
-      rw [show gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d =
-          gramPoly n (d + 1) + C (-2 * gramAlpha n d) * (X * gramPoly n d) by
-            simp only [map_neg, map_mul]; ring,
-        gramInner_add_left, gramInner_smul_left,
-        gramInner_gramPoly hn hd (by omega),
-        ite_eq_right_iff.2 (fun h ↦ absurd h (by omega)), zero_add]
-      have hswap : gramInner n (X * gramPoly n d) (gramPoly n (d - 1)) =
-          gramInner n (gramPoly n d) (X * gramPoly n (d - 1)) := by
-        simp only [gramInner, eval_mul, eval_X]
-        refine congrArg _ (Finset.sum_congr rfl fun i _ ↦ by ring)
+      have hdm_lt : d - 1 < n := by omega
       have hx_deg : (X * gramPoly n (d - 1)).natDegree = d := by
-        have hdm_lt : d - 1 < n := by omega
-        rw [natDegree_mul X_ne_zero (by
-          intro h0
-          have := (gramPoly_natDegree_and_leadingCoeff hn hdm_lt).1
-          rw [h0, natDegree_zero] at this
-          by_cases hdm : d - 1 = 0
-          · rw [hdm, gramPoly_zero n hn] at h0; simp at h0
-          · exact hdm this.symm),
+        rw [natDegree_mul X_ne_zero
+            (leadingCoeff_ne_zero.1 (gramPoly_leadingCoeff_ne_zero hn hdm_lt)),
           natDegree_X, (gramPoly_natDegree_and_leadingCoeff hn hdm_lt).1]
         omega
-      have hx_lead : (X * gramPoly n (d - 1)).leadingCoeff = (gramPoly n (d - 1)).leadingCoeff := by
-        rw [leadingCoeff_mul, leadingCoeff_X, one_mul]
-      have hx_exp := eq_sum_gramCoeff hn (Nat.lt_of_succ_lt hd) hx_deg.le
       have hxd_coeff : gramCoeff n d (X * gramPoly n (d - 1)) = (2 * gramAlpha n (d - 1))⁻¹ := by
-        rw [gramCoeff_eq_leadingCoeff_div hn (Nat.lt_of_succ_lt hd) hx_deg, hx_lead]
+        rw [gramCoeff_eq_leadingCoeff_div hn (Nat.lt_of_succ_lt hd) hx_deg,
+          leadingCoeff_mul, leadingCoeff_X, one_mul]
         have hstep := leadingCoeff_gramPoly_succ_div hn (d := d - 1) (by omega)
         rw [show d - 1 + 1 = d by omega] at hstep
         rw [hstep]
         have halph_ne : gramAlpha n (d - 1) ≠ 0 := (gramAlpha_pos (by omega)).ne'
-        have hdm_lt : d - 1 < n := by omega
-        have hlead_ne : (gramPoly n (d - 1)).leadingCoeff ≠ 0 := by
-          obtain ⟨hdeg, -⟩ := gramPoly_natDegree_and_leadingCoeff hn hdm_lt
-          intro h0
-          have := leadingCoeff_eq_zero.1 h0
-          rw [this, natDegree_zero] at hdeg
-          by_cases hdm : d - 1 = 0
-          · rw [hdm, gramPoly_zero n hn] at h0; simp at h0
-          · exact hdm hdeg.symm
+        have hlead_ne := gramPoly_leadingCoeff_ne_zero hn hdm_lt
         field_simp
-      have hinner_eq : gramInner n (gramPoly n d) (X * gramPoly n (d - 1)) =
-          (2 * gramAlpha n (d - 1))⁻¹ := by
-        rw [hx_exp, gramInner_sum_right, Finset.sum_range_succ]
-        have hlow : ∑ r ∈ range d,
-            gramInner n (gramPoly n d)
-              (C (gramCoeff n r (X * gramPoly n (d - 1))) * gramPoly n r) = 0 := by
-          rw [← gramInner_sum_right, gramInner_symm]
-          exact gramCoeff_sum_range_eq_zero hn (Nat.lt_of_succ_lt hd) le_rfl _
-        rw [hlow, zero_add, gramInner_symm, gramInner_smul_left,
-          gramInner_gramPoly hn (Nat.lt_of_succ_lt hd) (Nat.lt_of_succ_lt hd),
-          ite_eq_left_iff.2 (fun h ↦ absurd rfl h), mul_one]
-        exact hxd_coeff
-      rw [hswap, hinner_eq]
+      rw [hcoeff_p (Nat.sub_le d 1), gramInner_mul_X_left, gramInner_symm, ← gramCoeff_def,
+        hxd_coeff]
       have halph_ne : gramAlpha n (d - 1) ≠ 0 := (gramAlpha_pos (by omega)).ne'
       field_simp
     rw [Finset.sum_range_succ, hcoeff_d, map_zero, zero_mul, add_zero,
@@ -745,17 +618,10 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
       Finset.sum_eq_zero fun e he ↦ by
         rw [hcoeff_lt e (by have := Finset.mem_range.1 he; omega), map_zero, zero_mul]
     rw [hlow, zero_add] at hp_exp
-    have hp_eq : gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d =
-        C (-(gramAlpha n d / gramAlpha n (d - 1))) * gramPoly n (d - 1) := hp_exp
-    calc gramPoly n (d + 1)
-        = (gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d) +
-            C (2 * gramAlpha n d) * X * gramPoly n d := by ring
-      _ = C (-(gramAlpha n d / gramAlpha n (d - 1))) * gramPoly n (d - 1) +
-            C (2 * gramAlpha n d) * X * gramPoly n d := by rw [hp_eq]
-      _ = C (2 * gramAlpha n d) * X * gramPoly n d -
-            C (gramAlpha n d / gramAlpha n (d - 1)) * gramPoly n (d - 1) := by
-          simp only [map_neg]
-          ring
+    have hp_eq := eq_add_of_sub_eq hp_exp
+    rw [hp_eq]
+    simp only [map_neg]
+    ring
 
 /-! ### Leading Gram Coefficient of Monomials `X^k` -/
 

@@ -19,6 +19,10 @@ The parity check sends the point player zero on duplicated pairs. The two equali
 checks on those same pairs control the parity of the pair answer. This supplies the
 zero-string contribution missing from the odd-pair consistency checks.
 
+## Main definitions
+
+* `Cslib.PCP.pauliBraidingZeroBit`: the diagonal linearity decoder at the zero string.
+
 ## Main results
 
 * `Cslib.PCP.expect_norm_pauliBraidingBasisObservable_sub_sq_le`: full uniform consistency
@@ -65,37 +69,43 @@ theorem prob_true_le_pauliBraidingDiagonal (a dummy : Fin n → Bool) :
       1 - ({ game with seed := PMF.pure (k, a, dummy) }).commutingWinProb S
     ((logical.bob (pauliBraidingZeroQuestion basis dummy)).map
       pauliBraidingZeroBit).prob logical.state true ≤ loss 0 + loss 1 + loss 2 := by
-  classical
   intro game logical loss
   let x : PauliBraidingQuestion n Q := .basis basis (a, a)
   let point (c : Fin n → Bool) : PauliBraidingQuestion n Q :=
     .basis basis (cond (lexSwap c dummy) Prod.swap id (c, dummy))
   let pair : (Bool × Bool) ⊕ A → Bool × Bool := Sum.elim id (fun _ => (false, false))
   let pointRead (c : Fin n → Bool) (ans : (Bool × Bool) ⊕ A) : Bool :=
-    (cond (lexSwap c dummy) Prod.swap id (pair ans)).1
+    (cond (lexSwap c dummy) Prod.swap id (pair ans)).fst
   have hread : pointRead 0 = pauliBraidingZeroBit :=
-    funext fun ans => by cases ans <;> simp [pointRead, pair, pauliBraidingZeroBit]
+    funext fun ans => by
+      cases ans <;>
+        simp only [pointRead, pair, pauliBraidingZeroBit, lexSwap_zero_left, Bool.cond_false,
+          id_eq, Sum.elim_inl, Sum.elim_inr]
+  have hcheck (k : Fin 3) (p q : (Bool × Bool) ⊕ A)
+      (h : game.accepts (k, a, dummy) (cond roles q p) (cond roles p q)) :
+      pointRead (linearityQuery k a a) q = linearityCheck k (pair p) := by
+    obtain ⟨bits, pt, rfl, rfl, hacc⟩ :=
+      (pauliBraidingDiagonal_accepts_iff G special decode roles basis k a dummy p q).mp h
+    exact hacc
   have hcompare (k : Fin 3) :
       (∑ p, ∑ q, if pointRead (linearityQuery k a a) q = linearityCheck k (pair p) then 0
         else logical.prob x (point (linearityQuery k a a)) p q) ≤ loss k := by
-    rw [show loss k = _ from
-      pauliBraidingDiagonalGame_pure_loss_eq G special decode roles basis S k a dummy]
+    dsimp only [loss]
+    rw [one_sub_commutingWinProb_pauliBraidingDiagonal_pure_seed G special decode roles basis S
+      k a dummy]
     refine sum_le_sum fun p _ => sum_le_sum fun q _ => ?_
     have hn := logical.prob_nonneg x (point (linearityQuery k a a)) p q
-    split_ifs with h₁ h₂ h₂ <;> try first | exact le_rfl | exact hn
-    obtain ⟨bits, pt, rfl, rfl, heq⟩ :=
-      (pauliBraidingDiagonalGame_accepts_iff G special decode roles basis k a dummy p q).mp h₂
-    exact absurd heq h₁
+    split_ifs <;> first | linarith | exact absurd (hcheck k p q ‹_›) ‹_›
+  have hzero : a + a = 0 := funext fun i => BooleanRing.add_self (a i)
   have hzeroQuestion : point 0 = pauliBraidingZeroQuestion basis dummy := by
-    simp [point, pauliBraidingZeroQuestion]
+    simp only [point, pauliBraidingZeroQuestion, lexSwap_zero_left, Bool.cond_false, id_eq]
   rw [← hzeroQuestion, ← hread]
   have h := logical.prob_true_le_diagonal_linearity x (point a) (point 0) pair
     (pointRead a) (pointRead 0)
   have h0 := hcompare 0
   have h1 := hcompare 1
   have h2 := hcompare 2
-  simp only [linearityQuery, linearityCheck, Fin.reduceEq, ite_true, ite_false,
-    BitString.add_self] at h0 h1 h2
+  simp only [linearityQuery, linearityCheck, Fin.reduceEq, ite_true, ite_false, hzero] at h0 h1 h2
   dsimp only at h
   linarith only [h, h0, h1, h2]
 
@@ -123,10 +133,10 @@ theorem prob_true_second_le_pauliBraidingZero_tie (dummy : Fin n → Bool) :
       loss 0 + loss 2 := by
   apply prob_bad_le_of_pauliBraidingDiagonal_checks
     G special decode roles basis S 0 dummy 0 2 Prod.snd
-  · simp [linearityQuery]
+  · simp only [linearityQuery, Fin.reduceEq, ite_true, ite_false, add_zero]
   · intro bits h
     simpa only [linearityCheck, Fin.reduceEq, ite_true, ite_false, h, Bool.xor_true] using
-      Ne.symm (Bool.not_ne_self bits.1)
+      Ne.symm (Bool.not_ne_self bits.fst)
 
 /-- The second-bit error at the duplicated zero query has the joint uniform weight of
 zero and its zero dummy. It is controlled by using the same player in the pair role. -/
@@ -181,16 +191,17 @@ theorem expect_prob_true_pauliBraidingConsistencyZero_le :
       dsimp only [consistency, linearity] at hq hread ⊢
       rw [hq, hread, lexSwap_zero_left]
       exact le_add_of_nonneg_right (by split_ifs <;> positivity)
-    · obtain ⟨rfl, rfl⟩ : dummy = 0 ∧ basis = true := by simpa using h
-      have htie : lexSwap (0 : Fin n → Bool) 0 = false := by simp [lexSwap]
+    · obtain ⟨rfl, rfl⟩ : dummy = 0 ∧ basis = true := by
+        simpa only [not_or, not_ne_iff, Bool.eq_false_iff, Bool.not_eq_false] using h
       have heq : consistency 0 = secondBit := by
         dsimp [consistency, secondBit, PauliConsistencyQuestion.ofChecked,
           PauliConsistencyQuestion.toBraidingQuestion]
-        rw [PauliConsistencyQuestion.braidingStrings, htie]
+        rw [PauliConsistencyQuestion.braidingStrings, lexSwap_self]
         congr 2
         funext answer
-        cases answer <;> simp [PauliConsistencyQuestion.braidingCheckedBit,
-          PauliConsistencyQuestion.checkedBit, htie]
+        cases answer <;> simp only [PauliConsistencyQuestion.braidingCheckedBit,
+          PauliConsistencyQuestion.checkedBit, lexSwap_self, Bool.cond_false, id_eq,
+          ite_true, Sum.elim_inl, Sum.elim_inr]
       rw [heq, ite_eq_left rfl]
       exact le_add_of_nonneg_left (Measurement.prob_nonneg _ _ _)
   have haverage := expect_le_expect (s := (univ : Finset (Fin n → Bool))) fun d _ => hcompare d

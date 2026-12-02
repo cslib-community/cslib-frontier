@@ -30,6 +30,11 @@ projection):
   every party's view after every inner activation (including network queries); per-party activation
   histories remain open under #8377 item 6.
 
+Scope note: `NetState` is shared across all `onInput` and `onNet` handlers, so this builder
+isolates only per-party `PartyState` slots; inter-party communication isolation depends on handlers
+factoring through an explicit channel interface rather than reading arbitrary shared `NetState`
+fields.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.DistributedState`: per-party state array paired with shared

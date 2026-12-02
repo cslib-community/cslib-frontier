@@ -50,6 +50,7 @@ structure MemberEntry (base query : ℕ) (s : Data 32) : Prop where
   p_eq : s.regs p = base
   x_eq : s.regs x = query
   out_eq : s.regs out = 0
+  found_eq : s.regs found = 0
   runFlag_eq : s.regs runFlag = 1
 
 /-- A query above the cached maximum is absent; this fact uses validity, not outside memory. -/
@@ -71,11 +72,12 @@ preserving `zero = 0` and memory. -/
 private theorem memberLoop_finish {d w base query answer : ℕ} {s : Data 32}
     (hs : MemberEntry base query s)
     (hstep : ∃ s₁, ExecWithin w memberBody s s₁ 26 ∧
-      s₁.regs zero = 0 ∧ s₁.regs runFlag = 0 ∧ s₁.regs out = answer ∧ s₁.mem = s.mem) :
+      s₁.regs zero = 0 ∧ s₁.regs runFlag = 0 ∧ s₁.regs out = answer ∧ s₁.regs found = answer ∧
+      s₁.mem = s.mem) :
     ∃ z, ExecWithin w memberLoop s z (28 * (d + 1) + 2) ∧
-      z.regs out = answer ∧ z.mem = s.mem := by
-  obtain ⟨s₁, he, hz0, hk, hout, hmem⟩ := hstep
-  refine ⟨s₁, (he.loop_once (cond := .lt zero runFlag) ?_ ?_).mono (by omega), hout, hmem⟩
+      z.regs out = answer ∧ z.regs found = answer ∧ z.mem = s.mem := by
+  obtain ⟨s₁, he, hz0, hk, hout, hfound, hmem⟩ := hstep
+  refine ⟨s₁, (he.loop_once (cond := .lt zero runFlag) ?_ ?_).mono (by omega), hout, hfound, hmem⟩
   · simp only [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
     decide
   · simp only [Cond.holds_lt, hz0, hk, lt_self_iff_false, not_false_eq_true]
@@ -86,8 +88,10 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
     (hs : MemberEntry base query s) (ht : tree.Valid) (hr : Rep tree base s.mem)
     (ha : Fits w (base + span d)) :
     ∃ z, ExecWithin w memberLoop s z (28 * (d + 1) + 2) ∧
-      z.regs out = (if tree.member query then 1 else 0) ∧ z.mem = s.mem := by
-  have ⟨hz, ho, htwo, hthree, hfour, hfive, hp, hx, hout0, hrun⟩ := hs
+      z.regs out = (if tree.member query then 1 else 0) ∧
+      z.regs found = (if tree.member query then 1 else 0) ∧
+      z.mem = s.mem := by
+  have ⟨hz, ho, htwo, hthree, hfour, hfive, hp, hx, hout0, hfound0, hrun⟩ := hs
   have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span d; omega)
   have hheader := hr.header
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
@@ -98,7 +102,8 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
     apply WP.exists_execWithin
     wram_exec [memberBody, hp, hz, he]
     exact ⟨by wram_simp [hz], by wram_simp,
-      by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
+      by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
+      by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
   obtain ⟨he_raw, ⟨hm, hM⟩, hq, hspan⟩ := hheader
   have he : s.mem base = 1 := he_raw
   by_cases heq : query = m
@@ -107,14 +112,16 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
     apply memberLoop_finish hs
     apply WP.exists_execWithin
     wram_exec [memberBody, readAt, hp, hx, hz, ho, he, hm, heq]
-    exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
+    exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
+      by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
   by_cases heq' : query = M
   · have hneM : M ≠ m := by simpa only [heq'] using heq
     have hmem_t : tree.member query = true := heq' ▸ member_maximum ht hb
     apply memberLoop_finish hs
     apply WP.exists_execWithin
     wram_exec [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hneM]
-    exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
+    exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
+      by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
   by_cases hlt : query < M
   · cases tree with
     | leaf b =>
@@ -126,7 +133,8 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       wram_exec [memberBody, readAt,
         hp, hx, hz, ho, htwo, hthree, he, hm, hM, hq, splitSize, heq, heq', hlt]
       exact ⟨by wram_simp [hz], by wram_simp,
-        by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
+        by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
+        by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
     | @node d b summary cluster =>
       obtain rfl : b = some (m, M) := hb
       have hsafe := member_descent_safe ht hr (by simpa only [hM] using hlt)
@@ -151,22 +159,24 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
         exact ⟨⟨by wram_simp [hz], by wram_simp [ho], by wram_simp [htwo],
           by wram_simp [hthree], by wram_simp [hfour], by wram_simp [hfive],
           by wram_simp [clusterOffset, i, Nat.add_assoc], by wram_simp,
-          by wram_simp [hout0], by wram_simp [hrun]⟩, by wram_simp⟩
+          by wram_simp [hout0], by wram_simp [hfound0], by wram_simp [hrun]⟩, by wram_simp⟩
       have hrep : Rep (cluster i) (base + clusterOffset d i.val) s₁.mem :=
         hs₁_mem ▸ hr.2.2 i
       have hfit : Fits w (base + clusterOffset d i.val + span d) :=
         ha.of_le (by have := cluster_end_le_span d hi; dsimp only [i]; omega)
-      obtain ⟨z, hz_loop, ho_z, hmem_z⟩ := memberLoop_spec hentry (ht.2.2.1 i) hrep hfit
+      obtain ⟨z, hz_loop, ho_z, hf_z, hmem_z⟩ := memberLoop_spec hentry (ht.2.2.1 i) hrep hfit
       refine ⟨z, (he_step.loop_iter (cond := .lt zero runFlag) ?_ hz_loop).mono (by omega),
-        ?_, hmem_z.trans hs₁_mem⟩
+        ?_, ?_, hmem_z.trans hs₁_mem⟩
       · simp only [Cond.holds_lt, hz, hrun]
         decide
       · simpa only [Tree.member, heq, hi, ↓reduceDIte, ↓reduceIte] using ho_z
+      · simpa only [Tree.member, heq, hi, ↓reduceDIte, ↓reduceIte] using hf_z
   · have hmem_f := member_eq_false_of_max_lt (query := query) ht hb (by omega)
     apply memberLoop_finish hs
     apply WP.exists_execWithin
     wram_exec [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hlt]
     exact ⟨by wram_simp [hz], by wram_simp,
-      by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
+      by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
+      by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
 
 end Cslib.DataStructure.VanEmdeBoas.WordRAM

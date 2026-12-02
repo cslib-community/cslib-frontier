@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.PCP.Approximation.AssignmentConsistency
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
@@ -293,9 +292,7 @@ theorem computableInO_fglssEdgeList (hV : V.PolyTime enc) (q : ℕ → ℕ)
     (Nat.pow_le_pow_right (by decide) (Nat.le_add_right _ _)).trans
       (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
   obtain ⟨Tc, Sc, hTc, hSc, hc⟩ := hV.coins.exists_computableInO
-  have hcoins : PolyBounded size V.coins := hr.mono fun _ => Nat.lt_two_pow_self.le
-  obtain ⟨Tp, Sp, hTp, hSp, hp⟩ := nativeTwoPow (ComputableInO.natToUnary.comp hc)
-    ((hTc.comp hi).add hcoins) ((hSc.comp hi).add hcoins) hr
+  obtain ⟨Tp, Sp, hTp, hSp, hp⟩ := nativeTwoPow hc (hTc.comp hi) (hSc.comp hi) hr
   obtain ⟨Tr, Sr, hTr, hSr, hrand⟩ := nativePostprocess hp hTp hSp polyEnumFromBudget
   have hrand' := hrand.of_enc_eq (encC := encWords) (g := fun a => BitString.enumList (V.coins a))
     fun a => by simp [Nat.log_pow (by decide : 1 < 2)]

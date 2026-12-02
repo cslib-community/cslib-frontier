@@ -174,4 +174,20 @@ one of them is a disagreement. The search returns the first such candidate. -/
   (candidates 1 terminalAndOnPairState).find? fun x =>
     terminalAndOnPairCircuit.eval fullInterpretation x 0 != x ⟨2, by decide⟩
 
+/-! `refuteSearch` is the search of `refute` with the failure case visible. On `proj100Circuit`
+and on `xor3Circuit` the search returns a disagreement when a candidate is one, and `none`
+against the function the circuit computes. -/
+
+#guard
+  match refuteSearch proj100Circuit (fun x => !x ⟨0, by decide⟩) 0 with
+  | some x => proj100Circuit.eval fullInterpretation x 0 != !x ⟨0, by decide⟩
+  | none => false
+#guard (refuteSearch proj100Circuit (fun x => x ⟨0, by decide⟩) 2).isNone
+#guard
+  match refuteSearch xor3Circuit (fun x => !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)) 1 with
+  | some x =>
+    xor3Circuit.eval fullInterpretation x 0 != !(x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩)
+  | none => false
+#guard (refuteSearch xor3Circuit (fun x => x ⟨0, by decide⟩ ^^ x ⟨1, by decide⟩) 2).isNone
+
 end CslibFrontierTests.AffineDisperser4nRefuter
