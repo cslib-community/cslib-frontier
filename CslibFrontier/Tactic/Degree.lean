@@ -17,11 +17,13 @@ public meta import Lean.Elab.Tactic
 # Degree certificates by composition
 
 `degree` proves a goal `ComputableInDegree f encIn encOut d e` from the `fun_prop` rules of the
-operations in `f`. `degree [f, g]` first unfolds `f` and then `g` in the goal, as `unfold f g`
-does; every form runs the preparation shared with `polytime`, `ppt`, `logspace` and `space`
-(`Cslib.Tactic.prepareCertificateGoal`), inlining literal `let`s in the goal and local encoding
-`let`s and exposing certificates stored in local structures. It rewrites each `match` on an option
-to `Option.elim`, then runs `fun_prop` without unfolding primitive encodings
+operations in `f`. `degree [f, g]` first unfolds `f` and then `g` in the goal, as `unfold f g` and
+`polytime [f, g]` do: every occurrence in the goal is unfolded in order before search, so outer
+definitions must precede inner definitions they expose, and a name that does not occur in the goal
+at its turn is an error. Every form then runs the preparation shared with `polytime`, `ppt`,
+`logspace` and `space` (`Cslib.Tactic.prepareCertificateGoal`), inlining literal `let`s in the goal
+and local encoding `let`s and exposing certificates stored in local structures. It rewrites each
+`match` on an option to `Option.elim`, then runs `fun_prop` without unfolding primitive encodings
 (`⟨fun a => …, _⟩ : α ↪ List Bool`), discharging degree inequalities by reflexivity, assumption,
 `lia`, or decision on ground numerals.
 
@@ -132,9 +134,11 @@ private meta def degreeFallbacks : Array Lean.Name := #[
   ``ComputableInDegree.unaryIsZero_le]
 
 /-- Prove `ComputableInDegree f encIn encOut d e` by composing the `fun_prop` rules of the
-operations in `f`. `degree [f, g]` unfolds `f` and `g` via `Cslib.Tactic.prepareCertificateGoal`,
-inlines local encoding `let`s and exposes structure-field certificates, and rewrites option matches
-to `Option.elim`. -/
+operations in `f`. `degree [f, g]` first unfolds `f` and then `g` in the goal via
+`Cslib.Tactic.prepareCertificateGoal`, as `unfold f g` does: outer definitions must precede inner
+definitions they expose, and a name that does not occur in the goal at its turn is an error. Every
+form also inlines literal `let`s in the goal and local encoding `let`s, exposes structure-field
+certificates, and rewrites option matches to `Option.elim`. -/
 syntax (name := degreeTac) "degree" (" [" ident,* "]")? : tactic
 
 open Lean Meta Elab Tactic in

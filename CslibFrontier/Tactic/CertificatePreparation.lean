@@ -130,9 +130,11 @@ meta def canUnfoldWithoutPrimitiveEncodings (extraBlocked : Array Name := #[])
   | .atMatcher => Meta.canUnfoldAtMatcher cfg info
 
 open Lean Meta Elab Tactic in
-/-- Prepare a certificate goal: unfold the hinted definitions, inline literal `let`s in the goal,
-unfold local encoding `let`s, and expose certificates stored in fields of local structures.
-Inlining does not unfold named programs or change their certificate lookup. -/
+/-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
+outer definition precedes any inner one it exposes and a name not occurring at its turn fails),
+inline literal `let`s in the goal, unfold local encoding `let`s, and expose certificates stored in
+fields of local structures. Inlining does not unfold named programs or change their certificate
+lookup. -/
 meta def prepareCertificateGoal (hints : Array Ident) : TacticM Unit := do
   unless hints.isEmpty do
     evalTactic (← `(tactic| unfold $hints*))
