@@ -9,83 +9,81 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
-public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform
+public import Mathlib.Data.ZMod.Basic
+import Mathlib.Algebra.Group.Units.Equiv
 
 /-!
 # The Lai–Massey block cipher structure and orthomorphism hardening
 
-Formalizes the algebraic block cipher structure of Lai and Massey (EUROCRYPT 1991) and its
-orthomorphism-hardened variant studied by Vaudenay (FSE 1999) over an additive commutative group
-`G`.
+Formalizes a standalone algebraic and idealized `PMF` core for the block cipher structure of Lai
+and Massey (EUROCRYPT 1990) and an all-round orthomorphism-hardened variant inspired by Vaudenay
+(ASIACRYPT 1999) over an additive commutative group `G`.
 
-Without an orthomorphism, each round `lmRound f ⟨L, R⟩ = ⟨L + f (L - R), R + f (L - R)⟩` is
-invertible for every (not necessarily invertible) round function `f : G → G`, but leaves the block
-difference `L - R` strictly invariant across any number of rounds (`lmCipher_diff`). Composing the
-left half with an orthomorphism `σ : G → G`—a bijection for which `x ↦ σ x - x` is also bijective
-(`IsOrthomorphism σ`)—preserves multi-round invertibility while making the 1-round output
-difference uniformly distributed when the round output `f (L - R)` is uniform
-(`map_lmOrthoRound_diff_uniform`). On odd `ZMod q` (including every prime `q ≠ 2`), `x ↦ 2 * x` is
-an orthomorphism (`isOrthomorphism_twoMul`), whereas no finite group with `∑ x : G, x ≠ 0` (in
-particular `ZMod 2`) admits any orthomorphism (`no_orthomorphism_zmod2`).
+Without an orthomorphism (`σ = id`), each round
+`lmRound f ⟨L, R⟩ = ⟨L + f (L - R), R + f (L - R)⟩` is invertible for every (not necessarily
+invertible) round function `f : G → G`, but leaves the block difference `L - R` strictly invariant
+across any number of rounds (`lmCipher_diff`). Composing the left half with `σ : G → G` yields
+`lmOrthoRound σ` and the all-round cipher `lmOrthoCipher σ` (which applies `σ` on every round,
+whereas Vaudenay's specification omits `σ` on the final round). Invertibility uses only left/right
+invertibility of `σ`, while 1-round output-difference uniformity under a uniform additive round
+increment `t` (`map_lmOrthoRound_diff_uniform`) requires only `Function.Bijective (fun x => σ x -
+x)`. An `IsOrthomorphism σ` requires both `σ` and `x ↦ σ x - x` to be bijective. On odd `ZMod q`,
+`x ↦ 2 * x` is an orthomorphism (`isOrthomorphism_twoMul`), whereas no finite group with
+`∑ x : G, x ≠ 0` (such as `ZMod 2` or `ZMod 4`) admits any orthomorphism
+(`no_orthomorphism_of_sum_ne_zero`).
+
+## Scope
+
+* Lai and Massey (EUROCRYPT 1990) and Vaudenay (ASIACRYPT 1999) are mentioned only as background
+  context and were not consulted at source: no primary-source theorem, section, page, or LNCS
+  volume locators are claimed, and no tracking issue or `CslibFrontierResults/` entry is
+  registered.
+* Formalizes a standalone algebraic and idealized `PMF` core over `[AddCommGroup G]`: multi-round
+  algebraic invertibility (`lmOrthoCipherInv_lmOrthoCipher`, `lmOrthoCipher_lmOrthoCipherInv`),
+  the plain difference invariant (`lmCipher_diff`), 1-round difference uniformity for a uniform
+  increment `t` (`map_lmOrthoRound_diff_uniform`), and `ZMod q` orthomorphism existence and
+  impossibility. Multi-round adaptive PRP/SPRP security bounds, asymptotic complexity, concrete
+  IDEA round functions, and key schedules are out of scope.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Cipher.LaiMassey.Block`: two-half cipher state `(left, right)` in `G`.
-* `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRound`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRoundInv`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRoundEquiv`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmCipher`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmCipherInv`: plain Lai–Massey round, inverse, bundled
-  permutation, and multi-round cipher/decipher over `List (G → G)`.
-* `Cslib.Crypto.Protocols.Cipher.LaiMassey.IsOrthomorphism`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoRound`,
+* `Cslib.Crypto.Protocols.Cipher.LaiMassey.IsOrthomorphism`: predicate requiring bijectivity of
+  both `σ` and `x ↦ σ x - x`.
+* `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoRound`,
   `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoRoundInv`,
   `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoRoundEquiv`,
   `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoCipher`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoCipherInv`: orthomorphism predicate and
-  orthomorphism-hardened Lai–Massey rounds and multi-round cipher/decipher.
-* `Cslib.Crypto.Protocols.Cipher.LaiMassey.twoMulEquiv`: multiplication-by-2 permutation of
-  `ZMod q` for odd `q`.
+  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoCipherInv`: all-round orthomorphism-hardened
+  Lai–Massey round, inverse, bundled permutation, and multi-round cipher/decipher over
+  `List (G → G)`.
+* `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRound`,
+  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmCipher`: abbreviations for the plain (`σ = id`)
+  Lai–Massey round and multi-round cipher.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRound_diff`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmCipher_diff`: difference invariance `L - R` across
-  arbitrarily many plain Lai–Massey rounds for arbitrary round functions `fs`.
-* `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRoundInv_lmRound`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRound_lmRoundInv`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmCipherInv_lmCipher`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmCipher_lmCipherInv`: multi-round invertibility of the
-  plain Lai–Massey cipher without invertibility of round functions.
 * `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoRoundInv_lmOrthoRound`,
   `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoRound_lmOrthoRoundInv`,
   `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoCipherInv_lmOrthoCipher`,
   `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmOrthoCipher_lmOrthoCipherInv`: single-round and
-  multi-round invertibility of orthomorphism-hardened Lai–Massey whenever `σInv` inverts `σ`.
-* `Cslib.Crypto.Protocols.Cipher.LaiMassey.map_lmOrthoRound_diff_uniform`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.map_lmRound_diff_eq_pure`: exact 1-round difference
-  uniformity under an orthomorphism versus point-mass difference invariance without one.
+  multi-round invertibility whenever `σInv` inverts `σ`, without invertibility of round functions
+  (specializing to `lmRound` / `lmCipher` at `σ = σInv = id`).
+* `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmRound_diff`,
+  `Cslib.Crypto.Protocols.Cipher.LaiMassey.lmCipher_diff`: difference invariance `L - R` across
+  arbitrarily many plain (`σ = id`) rounds for arbitrary round functions `fs`.
+* `Cslib.Crypto.Protocols.Cipher.LaiMassey.map_lmOrthoRound_diff_uniform`: exact 1-round
+  difference uniformity under a uniform additive increment `t` whenever `x ↦ σ x - x` is
+  bijective.
 * `Cslib.Crypto.Protocols.Cipher.LaiMassey.isOrthomorphism_twoMul`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.isOrthomorphism_twoMul_of_prime`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.no_orthomorphism_of_sum_ne_zero`,
-  `Cslib.Crypto.Protocols.Cipher.LaiMassey.no_orthomorphism_zmod2`: positive construction
-  `x ↦ 2 * x` for odd `q` (and prime `q ≠ 2`) and complete impossibility over groups with nonzero
-  element sum, including `ZMod 2`.
-
-## Scope
-
-Algebraic invertibility, the multi-round plain difference-invariant distinguisher, exact 1-round
-orthomorphism-hardened difference uniformity (`PMF`), and `ZMod q` orthomorphism
-existence/impossibility over `[AddCommGroup G]`. Multi-round adaptive PRP/SPRP security bounds
-(such as Vaudenay's 3/4-round decorrelation or H-coefficient proofs), concrete IDEA round functions,
-and key-schedule expansions are out of scope.
+  `Cslib.Crypto.Protocols.Cipher.LaiMassey.no_orthomorphism_of_sum_ne_zero`: positive
+  construction `x ↦ 2 * x` for odd `q` and impossibility over finite groups with nonzero element
+  sum.
 
 ## References
 
-* X. Lai and J. L. Massey, *A Proposal for a New Block Encryption Standard*, EUROCRYPT 1990/1991.
-* S. Vaudenay, *On the Lai–Massey Scheme*, FSE 1999.
+* X. Lai and J. L. Massey, *A Proposal for a New Block Encryption Standard*, EUROCRYPT 1990.
+* S. Vaudenay, *On the Lai–Massey Scheme*, ASIACRYPT 1999.
 -/
 
 public section
@@ -114,7 +112,8 @@ section Ciphers
 
 variable {G : Type*} [AddCommGroup G]
 
-/-- Orthomorphism predicate (Vaudenay, FSE 1999): both `σ` and `x ↦ σ x - x` are bijective. -/
+/-- Orthomorphism predicate (Vaudenay, ASIACRYPT 1999): both `σ` and `x ↦ σ x - x` are
+bijective. -/
 @[expose] def IsOrthomorphism (σ : G → G) : Prop :=
   Function.Bijective σ ∧ Function.Bijective (fun x => σ x - x)
 
@@ -127,15 +126,12 @@ variable {G : Type*} [AddCommGroup G]
 @[expose] def lmOrthoRoundInv (σInv : G → G) (f : G → G) (b : Block G) : Block G :=
   ⟨σInv b.left - f (σInv b.left - b.right), b.right - f (σInv b.left - b.right)⟩
 
-/-- Single plain Lai–Massey round `⟨L + f (L - R), R + f (L - R)⟩`. -/
-@[expose] def lmRound (f : G → G) (b : Block G) : Block G :=
-  ⟨b.left + f (b.left - b.right), b.right + f (b.left - b.right)⟩
+/-- Single plain Lai–Massey round (`σ = id`), `⟨L + f (L - R), R + f (L - R)⟩`. -/
+abbrev lmRound (f : G → G) (b : Block G) : Block G :=
+  lmOrthoRound id f b
 
-/-- Inverse of a single plain Lai–Massey round `⟨L' - f (L' - R'), R' - f (L' - R')⟩`. -/
-@[expose] def lmRoundInv (f : G → G) (b : Block G) : Block G :=
-  ⟨b.left - f (b.left - b.right), b.right - f (b.left - b.right)⟩
-
-/-- Multi-round orthomorphism-hardened Lai–Massey encryption applying `fs` left-to-right. -/
+/-- Multi-round orthomorphism-hardened Lai–Massey encryption applying `fs` left-to-right (all-round
+variant applying `σ` on every round, including the final round). -/
 @[expose] def lmOrthoCipher (σ : G → G) (fs : List (G → G)) (b : Block G) : Block G :=
   fs.foldl (fun acc f => lmOrthoRound σ f acc) b
 
@@ -143,13 +139,10 @@ variable {G : Type*} [AddCommGroup G]
 @[expose] def lmOrthoCipherInv (σInv : G → G) (fs : List (G → G)) (b : Block G) : Block G :=
   fs.foldr (fun f acc => lmOrthoRoundInv σInv f acc) b
 
-/-- Multi-round plain Lai–Massey encryption applying round functions `fs` left-to-right. -/
-@[expose] def lmCipher (fs : List (G → G)) (b : Block G) : Block G :=
-  fs.foldl (fun acc f => lmRound f acc) b
-
-/-- Multi-round plain Lai–Massey decryption applying inverse rounds in reverse order. -/
-@[expose] def lmCipherInv (fs : List (G → G)) (b : Block G) : Block G :=
-  fs.foldr (fun f acc => lmRoundInv f acc) b
+/-- Multi-round plain Lai–Massey encryption (`σ = id`) applying round functions `fs`
+left-to-right. -/
+abbrev lmCipher (fs : List (G → G)) (b : Block G) : Block G :=
+  lmOrthoCipher id fs b
 
 /-- One orthomorphism-hardened round is left-inverted by `lmOrthoRoundInv σInv f` whenever
 `σInv` is a left inverse of `σ`, without requiring invertibility of `f`. -/
@@ -206,40 +199,14 @@ theorem lmOrthoCipher_lmOrthoCipherInv {σ σInv : G → G} (hinv : Function.Rig
       (lmOrthoRound σ f (lmOrthoRoundInv σInv f (lmOrthoCipherInv σInv rest b))) = b
     rw [lmOrthoRound_lmOrthoRoundInv hinv f _, ih b]
 
-/-- A plain Lai–Massey round preserves the difference `left - right` for any `f : G → G`. -/
+/-- A plain (`σ = id`) Lai–Massey round preserves the difference `left - right` for any
+`f : G → G`. -/
 theorem lmRound_diff (f : G → G) (b : Block G) :
     (lmRound f b).left - (lmRound f b).right = b.left - b.right := by
-  simp only [lmRound]
+  simp only [lmRound, lmOrthoRound, id_eq]
   abel
 
-/-- `lmRoundInv f` left-inverts `lmRound f` for every `f : G → G`. -/
-theorem lmRoundInv_lmRound (f : G → G) (b : Block G) :
-    lmRoundInv f (lmRound f b) = b :=
-  lmOrthoRoundInv_lmOrthoRound (σ := id) (σInv := id) (fun _ => rfl) f b
-
-/-- `lmRound f` left-inverts `lmRoundInv f` for every `f : G → G`. -/
-theorem lmRound_lmRoundInv (f : G → G) (b : Block G) :
-    lmRound f (lmRoundInv f b) = b :=
-  lmOrthoRound_lmOrthoRoundInv (σ := id) (σInv := id) (fun _ => rfl) f b
-
-/-- Single plain Lai–Massey round bundled as a permutation `Equiv.Perm (Block G)`. -/
-@[expose] def lmRoundEquiv (f : G → G) : Equiv.Perm (Block G) where
-  toFun := lmRound f
-  invFun := lmRoundInv f
-  left_inv := lmRoundInv_lmRound f
-  right_inv := lmRound_lmRoundInv f
-
-/-- Multi-round plain Lai–Massey decryption inverts encryption for arbitrary round functions. -/
-theorem lmCipherInv_lmCipher (fs : List (G → G)) (b : Block G) :
-    lmCipherInv fs (lmCipher fs b) = b :=
-  lmOrthoCipherInv_lmOrthoCipher (σ := id) (σInv := id) (fun _ => rfl) fs b
-
-/-- Multi-round plain Lai–Massey encryption inverts decryption for arbitrary round functions. -/
-theorem lmCipher_lmCipherInv (fs : List (G → G)) (b : Block G) :
-    lmCipher fs (lmCipherInv fs b) = b :=
-  lmOrthoCipher_lmOrthoCipherInv (σ := id) (σInv := id) (fun _ => rfl) fs b
-
-/-- Difference-invariant distinguisher for plain Lai–Massey: across every list of round functions
+/-- Difference invariant for plain (`σ = id`) Lai–Massey: across every list of round functions
 `fs`, `(lmCipher fs b).left - (lmCipher fs b).right = b.left - b.right`. -/
 theorem lmCipher_diff (fs : List (G → G)) (b : Block G) :
     (lmCipher fs b).left - (lmCipher fs b).right = b.left - b.right := by
@@ -254,11 +221,12 @@ end Ciphers
 
 section UniformAndZMod
 
-/-- Under any orthomorphism `σ : G → G`, drawing a uniform round output `t : G` makes the
-1-round output difference `(lmOrthoRound σ (fun _ => t) b).left - (lmOrthoRound σ (fun _ => t)
-b).right` exactly uniform over `G`, breaking the plain difference invariant. -/
-theorem map_lmOrthoRound_diff_uniform {G : Type*} [AddCommGroup G] [Fintype G] [Nonempty G]
-    {σ : G → G} (hσ : IsOrthomorphism σ) (b : Block G) :
+/-- For a single `lmOrthoRound` with a uniform additive increment `t`, the 1-round output
+difference `(lmOrthoRound σ (fun _ => t) b).left - (lmOrthoRound σ (fun _ => t) b).right` is
+uniform over `G` whenever `x ↦ σ x - x` is bijective. Bijectivity of `σ` itself is only needed for
+round invertibility, not 1-round output-difference uniformity. -/
+theorem map_lmOrthoRound_diff_uniform {G : Type*} [AddCommGroup G] [Fintype G]
+    {σ : G → G} (hσ : Function.Bijective (fun x => σ x - x)) (b : Block G) :
     (PMF.uniformOfFintype G).map
         (fun t => (lmOrthoRound σ (fun _ => t) b).left -
           (lmOrthoRound σ (fun _ => t) b).right) =
@@ -266,7 +234,7 @@ theorem map_lmOrthoRound_diff_uniform {G : Type*} [AddCommGroup G] [Fintype G] [
   have heq : (fun t => (lmOrthoRound σ (fun _ => t) b).left -
         (lmOrthoRound σ (fun _ => t) b).right) =
       (Equiv.addLeft b.left).trans
-        ((Equiv.ofBijective (fun x => σ x - x) hσ.right).trans
+        ((Equiv.ofBijective (fun x => σ x - x) hσ).trans
           (Equiv.addRight (b.left - b.right))) := by
     funext t
     change σ (b.left + t) - (b.right + t) =
@@ -275,54 +243,16 @@ theorem map_lmOrthoRound_diff_uniform {G : Type*} [AddCommGroup G] [Fintype G] [
   rw [heq]
   exact Cslib.Probability.PMF.uniformOfFintype_map_equiv _
 
-/-- Without an orthomorphism (`lmRound`), drawing a uniform round output `t : G` keeps the 1-round
-difference deterministically fixed at `b.left - b.right` (point mass `PMF.pure`). -/
-theorem map_lmRound_diff_eq_pure {G : Type*} [AddCommGroup G] [Fintype G] [Nonempty G]
-    (b : Block G) :
-    (PMF.uniformOfFintype G).map
-        (fun t => (lmRound (fun _ => t) b).left - (lmRound (fun _ => t) b).right) =
-      PMF.pure (b.left - b.right) := by
-  simp only [lmRound_diff]
-  exact PMF.map_const _ _
-
-private theorem zmod_half_mul_two {q : ℕ} (hq : Odd q) :
-    (((q + 1) / 2 : ℕ) : ZMod q) * 2 = 1 := by
-  rcases hq with ⟨k, rfl⟩
-  have hk : (2 * k + 1 + 1) / 2 = k + 1 := by omega
-  calc
-    (((2 * k + 1 + 1) / 2 : ℕ) : ZMod (2 * k + 1)) * 2
-      = ((k + 1 : ℕ) : ZMod (2 * k + 1)) * 2 := by rw [hk]
-    _ = ((2 * k + 1 : ℕ) : ZMod (2 * k + 1)) + 1 := by push_cast; ring
-    _ = 1 := by rw [ZMod.natCast_self, zero_add]
-
-/-- Multiplication by `2` bundled as a permutation on `ZMod q` whenever `q` is odd. -/
-@[expose] def twoMulEquiv {q : ℕ} (hq : Odd q) : Equiv.Perm (ZMod q) where
-  toFun x := 2 * x
-  invFun x := (((q + 1) / 2 : ℕ) : ZMod q) * x
-  left_inv x := by
-    dsimp only
-    rw [← mul_assoc, zmod_half_mul_two hq, one_mul]
-  right_inv x := by
-    dsimp only
-    rw [← mul_assoc, mul_comm 2 (((q + 1) / 2 : ℕ) : ZMod q), zmod_half_mul_two hq, one_mul]
-
 /-- Over `ZMod q` with odd `q`, `x ↦ 2 * x` is an orthomorphism. -/
 theorem isOrthomorphism_twoMul {q : ℕ} (hq : Odd q) :
     IsOrthomorphism (fun x : ZMod q => 2 * x) := by
   refine ⟨?_, ?_⟩
-  · change Function.Bijective (twoMulEquiv hq)
-    exact (twoMulEquiv hq).bijective
-  · have hid : (fun x : ZMod q => 2 * x - x) = id := by
-      funext x
-      simp only [id_eq]
-      ring
+  · simpa [ZMod.coe_unitOfCoprime] using
+      Units.mulLeft_bijective (ZMod.unitOfCoprime 2 hq.coprime_two_left)
+  · have hid : (fun x : ZMod q => 2 * x - x) = id := funext fun x => by
+      simp only [two_mul, add_sub_cancel_right, id_eq]
     rw [hid]
     exact Function.bijective_id
-
-/-- Over `ZMod q` for any prime `q ≠ 2`, `x ↦ 2 * x` is an orthomorphism. -/
-theorem isOrthomorphism_twoMul_of_prime {q : ℕ} (hq : Nat.Prime q) (hq2 : q ≠ 2) :
-    IsOrthomorphism (fun x : ZMod q => 2 * x) :=
-  isOrthomorphism_twoMul (Nat.odd_iff.mpr ((hq.eq_two_or_odd).resolve_left hq2))
 
 /-- No finite additive commutative group whose elements have nonzero sum (`∑ x : G, x ≠ 0`)
 admits an orthomorphism. -/
@@ -337,10 +267,6 @@ theorem no_orthomorphism_of_sum_ne_zero {G : Type*} [AddCommGroup G] [Fintype G]
   have h3 : ∑ x : G, (σ x - x) = 0 := by
     rw [Finset.sum_sub_distrib, h1, sub_self]
   exact hsum (h2.symm.trans h3)
-
-/-- Over `ZMod 2`, no orthomorphism exists at all (linear or nonlinear). -/
-theorem no_orthomorphism_zmod2 : ¬ ∃ σ : ZMod 2 → ZMod 2, IsOrthomorphism σ :=
-  no_orthomorphism_of_sum_ne_zero (by decide)
 
 end UniformAndZMod
 
