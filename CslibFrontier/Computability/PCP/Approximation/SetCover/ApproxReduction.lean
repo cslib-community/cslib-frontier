@@ -158,7 +158,7 @@ theorem comp_isApprox {α₁ α₂ σ₁ σ₂ : Type}
   have hrest := Classical.choose_spec hred
   let l := Classical.choose hrest
   obtain ⟨hf, hl, hv, hfe, hcost⟩ := Classical.choose_spec hrest
-  refine ⟨fun x => l x (A₂ (f x)), hl.comp (id'.prod (hA₂.comp hf)), fun x hx => ?_⟩
+  refine ⟨fun x => l x (A₂ (f x)), by polytime, fun x hx => ?_⟩
   obtain ⟨hfeas, hratio⟩ := happrox (f x) (hv x hx)
   exact ⟨hfe x _ hx hfeas, hcost x (ρ₂ (f x)) (A₂ (f x)) hx hfeas hratio⟩
 

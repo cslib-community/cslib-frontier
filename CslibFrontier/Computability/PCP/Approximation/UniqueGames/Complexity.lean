@@ -355,7 +355,7 @@ private theorem poly_scan (L : ℕ) :
     (step := fun (_ : Bool) => visit (List.finRange L))
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (growth := fun q => visitGrowth L (slots q.1.1))
-    (poly_visitGrowth_comp L ((poly_slots L).comp (fst' (fst' id')))).polyBounded
+    (poly_visitGrowth_comp L (by polytime)).polyBounded
     fun q acc e he => length_encUGState_visit_le L (List.finRange L) acc e (slots q.1.1)
       (src_lt_slots (List.mem_filter.mp he).1) (dst_lt_slots (List.mem_filter.mp he).1)
 
@@ -527,7 +527,7 @@ private theorem poly_run (L : ℕ) [NeZero L] :
   refine foldlWith
     (encP := encUGGraph L) (encB := encUGState L) (encA := encUGEdge L)
     (par := id) (list := fun g => g.edges) (init := init) (step := step (List.finRange L))
-    id' (by fun_prop) (by fun_prop) (poly_step L) (B := runBound L) hboundPoly
+    (by fun_prop) (by fun_prop) (by fun_prop) (poly_step L) (B := runBound L) hboundPoly
     fun g i hi => ?_
   suffices ∀ j ≤ g.edges.length,
       (List.foldl (step (List.finRange L) g) (init g) (g.edges.take j)).table.length = slots g ∧
