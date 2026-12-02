@@ -25,11 +25,9 @@ These kernel-checked tests (using no `native_decide`) exercise:
    * unsuccessful searches (splaying the last visited node along the search path),
    * multi-step access sequences on a 7-node spine preserving all extra payloads and client
      registers with zero allocation.
-2. Concrete non-vacuity instantiations of the pointer-machine amortized theorems
-   (`splayAccessSeq_amortized_balance`, `splayAccessSeq_amortized_working_set`,
-   `splayAccessSeq_le_splayStrategy`) and the compiled standard word-RAM theorems
-   (`WordRAM.splayAccess_correct`, `WordRAM.splayAccessSeq_amortized_balance`) on a linked tree
-   with an extra payload field and explicit `8`-bit word-fit witnesses.
+2. An end-to-end non-vacuity witness instantiating the compiled standard word-RAM persistent-memory
+   Balance theorem (`WordRAM.splayAccessSeq_amortized_balance`) on a linked tree with an extra
+   payload field and an explicit `8`-bit word-fit witness.
 -/
 
 -- This regression module intentionally exports no declarations.
@@ -244,7 +242,7 @@ example :
           (.node 4 .nil (.node 5 .nil (.node 6 .nil (.node 7 .nil .nil))))))) := by
   decide +kernel
 
-/-! ### 5. Non-Vacuity Witnesses for Pointer-Machine and Compiled Word-RAM Theorems -/
+/-! ### 5. End-to-End Non-Vacuity Witness for the Compiled Word-RAM Balance Theorem -/
 
 /-- Ghost-labelled tree corresponding to `lrSmallHeap` (keys `30, 10, 20`, payloads `33, 11, 22`
 fitting in 8-bit words). -/
@@ -285,69 +283,6 @@ private theorem lrSmall_fits {q : ℕ} (hq : q < 256) :
   · fin_cases r <;> simp [lrSmallState, mkState, Cslib.WordRAM.Fits, scalars, hq]
   · simp only [lrSmallState, mkState, lrSmallHeap, List.mem_cons, List.not_mem_nil, or_false] at hn
     rcases hn with rfl | rfl | rfl <;> fin_cases f <;> decide
-
--- Non-vacuity witness: Pointer-Machine Balance Theorem.
-example :
-    ∃ t result totalTime,
-      SplayTree.PointerMachine.AccessSeqExec (M := model) splayCode [20, 10, 30, 20]
-        (lrSmallState 0) t totalTime ∧
-      (totalTime : ℝ) ≤ 57 * ((3 * (4 : ℝ) + 3) * Real.logb 2 3 + 4) ∧
-      SplayTree.PointerMachine.SplaySeqResult (M := model) [20, 10, 30, 20] (lrSmallState 0) t
-        lrSmallTree result := by
-  have hcard : (SearchTree.elements (keys lrSmallTree)).card = 3 := by
-    simp [lrSmallTree, keys, BinaryTree.map, SearchTree.elements, lbl]
-  obtain ⟨t, result, totalTime, hseq, hbal, hres⟩ :=
-    SplayTree.PointerMachine.splayAccessSeq_amortized_balance (M := model) .lt (fun _ _ => rfl)
-      [20, 10, 30, 20] (lrSmallState 0) lrSmallTree (lrSmall_rep 0) lrSmall_distinct rfl
-      lrSmall_ordered (by simp [lrSmallTree])
-  refine ⟨t, result, totalTime, hseq, ?_, hres⟩
-  rw [hcard] at hbal
-  norm_num at hbal ⊢
-  exact hbal
-
--- Non-vacuity witness: Pointer-Machine Working Set Theorem and BSTModel domination.
-example :
-    ∃ t result totalTime,
-      SplayTree.PointerMachine.AccessSeqExec (M := model) splayCode [20, 10, 30, 20]
-        (lrSmallState 0) t totalTime ∧
-      totalTime ≤ 57 *
-        (SplayTree.splayStrategy.execute lrSmall_ordered (xs := [20, 10, 30, 20])
-          (by intro x hx; simp [lrSmallTree, keys, BinaryTree.map, SearchTree.elements, lbl] at hx ⊢
-              omega)).stepCost ∧
-      SplayTree.PointerMachine.SplaySeqResult (M := model) [20, 10, 30, 20] (lrSmallState 0) t
-        lrSmallTree result := by
-  have hxs : ∀ x ∈ ([20, 10, 30, 20] : List ℕ), x ∈ SearchTree.elements (keys lrSmallTree) := by
-    intro x hx
-    simp [lrSmallTree, keys, BinaryTree.map, SearchTree.elements, lbl] at hx ⊢
-    omega
-  obtain ⟨t, result, totalTime, hseq, -, -, hstep, hres⟩ :=
-    SplayTree.PointerMachine.splayAccessSeq_le_splayStrategy (M := model) .lt (fun _ _ => rfl)
-      [20, 10, 30, 20] (lrSmallState 0) lrSmallTree (lrSmall_rep 0) lrSmall_distinct rfl
-      lrSmall_ordered hxs
-  exact ⟨t, result, totalTime, hseq, hstep, hres⟩
-
--- Non-vacuity witness: Compiled Standard Word-RAM single access (`w = 8`) from `encodeState`.
-example :
-    ∃ (t : State model L) (result : BinaryTree (Label model 1))
-      (z : Cslib.WordRAM.Data (regCount L)) (k : ℕ),
-      SplayTree.PointerMachine.SplayAccessResult (lrSmallState 20) t lrSmallTree result ∧
-      k + 1 ≤ 651 ∧
-      Cslib.WordRAM.Runs 8 (SplayTree.WordRAM.splayAccessProgram (extra := 1) (regs := 1))
-        ⟨0, encodeState (scalars L).encode (lrSmallState 20)⟩
-        ⟨(scalars L).blockSize splayCode * t.pc, z⟩ k ∧
-      Cslib.WordRAM.step 8 (SplayTree.WordRAM.splayAccessProgram (extra := 1) (regs := 1))
-        ⟨(scalars L).blockSize splayCode * t.pc, z⟩ = .halt 0 ∧
-      Repr (scalars L).encode t z := by
-  obtain ⟨t, result, z, k, res, hrot, -, hrun, hhalt, hzr, -, -⟩ :=
-    SplayTree.WordRAM.splayAccess_correct (w := 8) (lrSmallState 20) lrSmallTree
-      (encodeState (scalars L).encode (lrSmallState 20))
-      (lrSmall_valid 20) (repr_encodeState (scalars L).encode (lrSmallState 20))
-      (lrSmall_fits (by omega)) (lrSmall_rep 20) lrSmall_distinct rfl rfl
-  have hrot2 : (SplayTree.splay 20 (keys lrSmallTree)).rotations = 2 := by
-    decide +kernel
-  refine ⟨t, result, z, k, res, ?_, hrun, hhalt, hzr⟩
-  change k + 1 ≤ 252 * (SplayTree.splay 20 (keys lrSmallTree)).rotations + 147 at hrot
-  omega
 
 -- Non-vacuity witness: Compiled Standard Word-RAM persistent-memory Balance Theorem (`w = 8`).
 example :

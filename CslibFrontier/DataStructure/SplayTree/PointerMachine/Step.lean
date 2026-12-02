@@ -34,8 +34,6 @@ modified.
 
 ## Main results
 
-* `rotateAndReconnect_correct`: rotating and reconnecting restores whole-tree `Represents` and
-  `AddressesDistinct` while moving the cursor to the promoted child.
 * `splayStep_zig`, `splayStep_zigZig`, `splayStep_zigZag`: exact structural correctness and
   instruction bounds for `zig`, `zig-zig`, and `zig-zag` steps on both sides.
 
@@ -121,41 +119,17 @@ open Register in
 
 /-! ### Frame properties -/
 
-@[simp] theorem rotateAndReconnect_keepsSize (right : Bool) :
-    (rotateAndReconnect (M := M) (extra := extra) (regs := regs) right).KeepsSize := by
-  simp [rotateAndReconnect, Op.creates]
-
-@[simp] theorem rotateAndReconnect_dataDests (right : Bool) :
-    (rotateAndReconnect (M := M) (extra := extra) (regs := regs) right).dataDests = [] := by
-  simp [rotateAndReconnect, Op.dataDest]
-
-@[simp] theorem rotateAndReconnect_fieldDests (right : Bool) :
-    (rotateAndReconnect (M := M) (extra := extra) (regs := regs) right).fieldDests = [] := by
-  simp [rotateAndReconnect, Op.fieldDest]
-
-@[simp] theorem doubleSide_keepsSize (gRight : Bool) :
-    (doubleSide (M := M) (extra := extra) (regs := regs) gRight).KeepsSize := by
-  simp [doubleSide, Op.creates]
-
-@[simp] theorem doubleSide_dataDests (gRight : Bool) :
-    (doubleSide (M := M) (extra := extra) (regs := regs) gRight).dataDests = [] := by
-  simp [doubleSide, Op.dataDest]
-
-@[simp] theorem doubleSide_fieldDests (gRight : Bool) :
-    (doubleSide (M := M) (extra := extra) (regs := regs) gRight).fieldDests = [] := by
-  simp [doubleSide, Op.fieldDest]
-
 @[simp] theorem splayStep_keepsSize :
     (splayStep (M := M) (extra := extra) (regs := regs)).KeepsSize := by
-  simp [splayStep, Op.creates]
+  simp [splayStep, doubleSide, rotateAndReconnect, Op.creates]
 
 @[simp] theorem splayStep_dataDests :
     (splayStep (M := M) (extra := extra) (regs := regs)).dataDests = [] := by
-  simp [splayStep, Op.dataDest]
+  simp [splayStep, doubleSide, rotateAndReconnect, Op.dataDest]
 
 @[simp] theorem splayStep_fieldDests :
     (splayStep (M := M) (extra := extra) (regs := regs)).fieldDests = [] := by
-  simp [splayStep, Op.fieldDest]
+  simp [splayStep, doubleSide, rotateAndReconnect, Op.fieldDest]
 
 /-! ### Helper lemmas -/
 
@@ -189,7 +163,7 @@ private theorem root_sibling_ne_nodeAt {right d : Bool} {p x : Label M extra}
 
 /-- Rotating at `y` and reconnecting into `cs` takes at most 18 instructions, restores whole-tree
 `Represents` and `AddressesDistinct`, moves `cur` to the promoted child `x`, and updates `top`. -/
-theorem rotateAndReconnect_correct (right : Bool) (s : State M (layout extra regs))
+private theorem rotateAndReconnect_correct (right : Bool) (s : State M (layout extra regs))
     (cs : List (SearchTree.PointerMachine.Frame M extra)) (x y : Label M extra)
     (a b c : BinaryTree (Label M extra))
     (rep : Represents s.heap none (plug cs (nodeAt right y (nodeAt right x a b) c)))
@@ -224,7 +198,7 @@ theorem rotateAndReconnect_correct (right : Bool) (s : State M (layout extra reg
   exact ⟨t, (ExecWithin.seq (ExecWithin.op_eq s1) (ExecWithin.seq runRot runRec)).mono (by omega),
     resRec.rep, resRec.distinct, resRec.cursor.trans curR, resRec.root⟩
 
-/-- `doubleSide gRight` performs a `zig-zig` double rotation in at most 39 instructions when `x`
+/-- `doubleSide gRight` performs a `zig-zig` double rotation in at most 41 instructions when `x`
 is also on side `gRight` of `p`. -/
 private theorem doubleSide_zigZig (gRight : Bool) (s : State M (layout extra regs))
     (cs : List (SearchTree.PointerMachine.Frame M extra)) (x p g : Label M extra)

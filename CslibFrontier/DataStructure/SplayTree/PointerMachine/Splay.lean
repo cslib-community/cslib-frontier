@@ -60,15 +60,6 @@ variable {M : Model} {extra regs : ℕ}
   | .left label r => .left (label.data 0) (keys r)
   | .right l label => .right (keys l) (label.data 0)
 
-/-- Plugging a ghost-labelled tree and forgetting addresses matches `SplayTree.plug`. -/
-theorem keys_plug (cs : List (SearchTree.PointerMachine.Frame M extra))
-    (t : BinaryTree (Label M extra)) :
-    keys (SearchTree.PointerMachine.plug cs t) =
-      SplayTree.plug (keys t) (cs.map toKeyFrame) := by
-  induction cs generalizing t with
-  | nil => rfl
-  | cons f cs ih => cases f <;> exact ih _
-
 /-- Ghost-labelled bottom-up splaying corresponding to `SplayTree.splayUp`, retaining exact node
 addresses and all extra scalar payload fields. -/
 @[expose] def splayUpTree (x : Label M extra) (l r : BinaryTree (Label M extra)) :
@@ -232,29 +223,25 @@ private theorem splayLoop_wp (x : Label M extra) (l r : BinaryTree (Label M extr
     refine splayLoop_iter_step (cs := .left p c :: .left g d :: cs) (cs' := cs) (x := x)
       (l' := l) (r' := .node p r (.node g c d))
       (by simp [Test.Holds, parReg, nulReg, contextParent])
-      (splayStep_zigZig false s cs x p g l r c d rep distinct cursor topReg parReg nulReg)
-      (fun v rv dv cv tv pv nv => ih v rv dv cv tv pv nv)
+      (splayStep_zigZig false s cs x p g l r c d rep distinct cursor topReg parReg nulReg) ih
       (by simp only [List.length_cons]; omega)
   | case5 l r c p d g cs ih =>
     refine splayLoop_iter_step (cs := .right c p :: .right d g :: cs) (cs' := cs) (x := x)
       (l' := .node p (.node g d c) l) (r' := r)
       (by simp [Test.Holds, parReg, nulReg, contextParent])
-      (splayStep_zigZig true s cs x p g r l c d rep distinct cursor topReg parReg nulReg)
-      (fun v rv dv cv tv pv nv => ih v rv dv cv tv pv nv)
+      (splayStep_zigZig true s cs x p g r l c d rep distinct cursor topReg parReg nulReg) ih
       (by simp only [List.length_cons]; omega)
   | case6 l r a p g d cs ih =>
     refine splayLoop_iter_step (cs := .right a p :: .left g d :: cs) (cs' := cs) (x := x)
       (l' := .node p a l) (r' := .node g r d)
       (by simp [Test.Holds, parReg, nulReg, contextParent])
-      (splayStep_zigZag false s cs x p g r l a d rep distinct cursor topReg parReg nulReg)
-      (fun v rv dv cv tv pv nv => ih v rv dv cv tv pv nv)
+      (splayStep_zigZag false s cs x p g r l a d rep distinct cursor topReg parReg nulReg) ih
       (by simp only [List.length_cons]; omega)
   | case7 l r p c d g cs ih =>
     refine splayLoop_iter_step (cs := .left p c :: .right d g :: cs) (cs' := cs) (x := x)
       (l' := .node g d l) (r' := .node p r c)
       (by simp [Test.Holds, parReg, nulReg, contextParent])
-      (splayStep_zigZag true s cs x p g l r c d rep distinct cursor topReg parReg nulReg)
-      (fun v rv dv cv tv pv nv => ih v rv dv cv tv pv nv)
+      (splayStep_zigZag true s cs x p g l r c d rep distinct cursor topReg parReg nulReg) ih
       (by simp only [List.length_cons]; omega)
 
 /-- **Bottom-up splay correctness**: starting with `cur` at a focused node `x` in context `cs`,

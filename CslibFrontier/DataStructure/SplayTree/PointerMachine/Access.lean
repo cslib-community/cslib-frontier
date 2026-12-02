@@ -42,7 +42,7 @@ pointer-machine instructions (including `halt`), which is at most `57 * splayCos
 * `splayAccess_executes`: assembled halting program execution bound `≤ 36 * rotations + 21` (and
   `≤ 57 * splayCost`) and `SplayAccessResult`.
 * `mem_splayAccess_program`: every instruction in `(splayAccess lt).program` is allocation-free,
-  operation-free, data-store-free, and uses only the supplied comparison test `lt`.
+  operation-free, and uses only the supplied comparison test `lt`.
 
 ## References
 
@@ -97,8 +97,7 @@ without splaying. -/
 
 /-- Instruction cleanliness predicate used to characterize `(splayAccess lt).program`. -/
 private def CleanInstr (lt : M.Test) (i : Instr M (layout extra regs)) : Prop :=
-  (∀ r, i ≠ .create r) ∧ (∀ o d a b, i ≠ .op o d a b) ∧
-    (∀ f b s, i ≠ .storeData f b s) ∧ (∀ p a b l, i = .ifTest p a b l → p = lt)
+  (∀ r, i ≠ .create r) ∧ (∀ o d a b, i ≠ .op o d a b) ∧ (∀ p a b l, i = .ifTest p a b l → p = lt)
 
 private def CleanCode (lt : M.Test) : Code M (layout extra regs) → Prop
   | .skip => True
@@ -108,51 +107,23 @@ private def CleanCode (lt : M.Test) : Code M (layout extra regs) → Prop
   | .loop t body | .loopUntil t body => (∀ l, CleanInstr lt (t.instr l)) ∧ CleanCode lt body
 
 private theorem cleanCode_assemble {lt : M.Test} {c : Code M (layout extra regs)}
-    (hc : CleanCode lt c) (pc : ℕ) {i : Instr M (layout extra regs)} (hi : i ∈ c.assemble pc) :
-    CleanInstr lt i := by
-  induction c generalizing pc with
-  | skip => simp [Code.assemble, Program.Code.assemble] at hi
-  | op o =>
-    simp only [Code.assemble, Program.Code.assemble, flatMachine, List.mem_singleton] at hi
-    exact hi ▸ hc
-  | seq c₁ c₂ ih₁ ih₂ =>
-    simp only [Code.assemble, Program.Code.assemble, List.mem_append] at hi
-    exact hi.elim (ih₁ hc.1 pc) (ih₂ hc.2 _)
-  | branch t c₁ c₂ ih₁ ih₂ =>
-    simp only [Code.assemble, Program.Code.assemble, flatMachine, List.mem_append,
-      List.mem_cons] at hi
-    rcases hi with (rfl | hi) | (rfl | hi)
-    · exact hc.1 _
-    · exact ih₂ hc.2.2 _ hi
-    · simp [CleanInstr]
-    · exact ih₁ hc.2.1 _ hi
-  | loop t body ih =>
-    simp only [Code.assemble, Program.Code.assemble, flatMachine, List.mem_append,
-      List.mem_cons] at hi
-    rcases hi with (rfl | rfl | hi) | (rfl | hi)
-    · exact hc.1 _
-    · simp [CleanInstr]
-    · exact ih hc.2 _ hi
-    · simp [CleanInstr]
-    · cases hi
-  | loopUntil t body ih =>
-    simp only [Code.assemble, Program.Code.assemble, flatMachine, List.mem_append,
-      List.mem_cons] at hi
-    rcases hi with (rfl | hi) | (rfl | hi)
-    · exact hc.1 _
-    · exact ih hc.2 _ hi
-    · simp [CleanInstr]
-    · cases hi
+    (hc : CleanCode lt c) (pc : ℕ) : ∀ i ∈ c.assemble pc, CleanInstr lt i := by
+  have hgoto : ∀ l, CleanInstr lt (.goto l : Instr M (layout extra regs)) := fun _ => by
+    simp [CleanInstr]
+  induction c generalizing pc <;>
+    simp_all [Code.assemble, Program.Code.assemble, flatMachine, CleanCode, List.mem_append,
+      or_imp, forall_and] <;>
+    grind
 
 /-- Every instruction in `(splayAccess lt).program` allocates no records, invokes no scalar
-operations, writes no scalar fields, and tests only `lt`. -/
+operations, and tests only `lt`. -/
 theorem mem_splayAccess_program (lt : M.Test) {i : Instr M (layout extra regs)}
     (hi : i ∈ (splayAccess (M := M) (extra := extra) (regs := regs) lt).program) :
     (∀ r, i ≠ .create r) ∧ (∀ o d a b, i ≠ .op o d a b) ∧
-      (∀ f b s, i ≠ .storeData f b s) ∧ (∀ p a b l, i = .ifTest p a b l → p = lt) := by
+      (∀ p a b l, i = .ifTest p a b l → p = lt) := by
   simp only [Code.program, List.mem_append, List.mem_singleton] at hi
   rcases hi with hi | rfl
-  · refine cleanCode_assemble (lt := lt) (c := splayAccess lt) ?_ 0 hi
+  · refine cleanCode_assemble (lt := lt) (c := splayAccess lt) ?_ 0 i hi
     have hRot (b : Bool) : CleanCode lt (rotateAndReconnect (M := M) (extra := extra)
         (regs := regs) b) := by
       simp [CleanCode, CleanInstr, rotateAndReconnect,

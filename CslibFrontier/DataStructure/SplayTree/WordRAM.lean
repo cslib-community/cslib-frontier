@@ -19,7 +19,7 @@ standard word-RAM program (`splayAccessProgram`) via the natural-scalar compiler
 `Cslib.PointerMachine.WordRAM.Natural`.
 
 Because `splayAccess` allocates zero heap records (`KeepsSize`), executes no scalar arithmetic
-operations, stores no scalar fields, and tests only `<` (`Natural.Test.lt`):
+operations, and tests only `<` (`Natural.Test.lt`):
 
 * the compiler overhead is at most `7` word-RAM instructions per pointer-machine instruction,
   independent of the number of extra payload fields `extra` and extra registers `regs`
@@ -33,8 +33,8 @@ operations, stores no scalar fields, and tests only `<` (`Natural.Test.lt`):
 
 Combining the compiled single-access bound (`≤ 252 * rotations + 147 ≤ 399 * splayCost`) with
 Sleator and Tarjan's potential-method theorems yields amortized `O(log n)` standard word-RAM
-instructions per access (Balance Theorem) and the Working Set bound in concrete word-RAM
-instructions.
+instructions per access (Balance Theorem) as well as the Working Set and Static Optimality bounds
+in concrete word-RAM instructions.
 
 ## Main definitions
 
@@ -54,6 +54,8 @@ instructions.
   ([SleatorTarjan1985b], Section 2, Theorem 1, p. 659).
 * `splayAccessSeq_amortized_working_set`: working-set bound in standard word-RAM instructions
   ([SleatorTarjan1985b], Section 2, Theorem 4, pp. 659–660).
+* `splayAccessSeq_amortized_static_optimality`: static-optimality bound in standard word-RAM
+  instructions ([SleatorTarjan1985b], Section 2, Theorem 2, p. 659).
 * `splayAccessSeq_le_splayStrategy`: standard word-RAM instruction count bounded by `399` times
   `SplayTree.splayStrategy`'s `touchedCost` and `stepCost`.
 
@@ -100,43 +102,6 @@ inductive WordRAMAccessSeq {r : ℕ} (w : ℕ) (queryReg : Fin r)
 
 /-! ### Exact Word-Fit Preservation and Compilation from Arbitrary `Repr` -/
 
-private theorem fits_effect_of_clean {w : ℕ} {i : Instr model (layout extra regs)}
-    {x : State model (layout extra regs)}
-    (hclean : (∀ r, i ≠ .create r) ∧ (∀ o d a b, i ≠ .op o d a b) ∧
-      (∀ f b s, i ≠ .storeData f b s))
-    (hfit : Fits (scalars (layout extra regs)).encode w x) :
-    Fits (scalars (layout extra regs)).encode w (i.effect x) := by
-  cases i with
-  | create r => exact (hclean.1 r rfl).elim
-  | op o d a b => exact (hclean.2.1 o d a b rfl).elim
-  | storeData f b s => exact (hclean.2.2 f b s rfl).elim
-  | null _ | movePtr _ _ | goto _ | ifPtrEq _ _ _ | ifTest _ _ _ _ | halt =>
-    exact ⟨hfit.free, hfit.data, hfit.heapData⟩
-  | moveData s s' =>
-    refine ⟨hfit.free, fun r => ?_, hfit.heapData⟩
-    simp only [Instr.effect, State.setData, Function.update_apply]
-    split_ifs <;> exact hfit.data _
-  | loadPtr r f base =>
-    simp only [Instr.effect]
-    cases x.deref base <;> exact ⟨hfit.free, hfit.data, hfit.heapData⟩
-  | loadData s f base =>
-    simp only [Instr.effect]
-    cases hd : x.deref base with
-    | none => exact ⟨hfit.free, hfit.data, hfit.heapData⟩
-    | some n =>
-      obtain ⟨_, -, ha⟩ := State.deref_eq_some.mp hd
-      refine ⟨hfit.free, fun r => ?_, hfit.heapData⟩
-      simp only [Option.elim_some, State.setData, Function.update_apply]
-      split_ifs
-      · exact hfit.heapData n (List.mem_of_getElem? ha) f
-      · exact hfit.data r
-  | storePtr f base r =>
-    refine ⟨by simpa [Instr.effect] using hfit.free, by simpa [Instr.effect] using hfit.data,
-      fun n hn g => ?_⟩
-    rcases State.mem_heap_modify hn with hm | ⟨m, hm, rfl⟩
-    · exact hfit.heapData n hm g
-    · exact hfit.heapData m hm g
-
 private theorem fits_runs_splayAccess {w n : ℕ} {x y : State model (layout extra regs)}
     (hr : Runs (splayAccessCode (extra := extra) (regs := regs)) x y n)
     (hfit : Fits (scalars (layout extra regs)).encode w x) :
@@ -147,46 +112,14 @@ private theorem fits_runs_splayAccess {w n : ℕ} {x y : State model (layout ext
     obtain ⟨i, hi, -, rfl⟩ := step_eq_some_iff.mp hstep
     have hclean := PointerMachine.mem_splayAccess_program (M := model) .lt
       (List.mem_of_getElem? hi)
-    have h := fits_effect_of_clean ⟨hclean.1, hclean.2.1, hclean.2.2.1⟩ ih
-    exact ⟨h.free, h.data, h.heapData⟩
-
-private theorem step_compile_halt {w pc : ℕ} {code : List (Instr model (layout extra regs))}
-    {x : State model (layout extra regs)}
-    {z : Cslib.WordRAM.Data (regCount (layout extra regs))}
-    (hh : code[pc]? = some .halt)
-    (hzr : Repr (scalars (layout extra regs)).encode x z) :
-    Cslib.WordRAM.step w ((scalars (layout extra regs)).compile code)
-      ⟨(scalars (layout extra regs)).blockSize code * pc, z⟩ = .halt 0 := by
-  let S := scalars (layout extra regs)
-  have hlen : ∀ (p : ℕ) (i : Instr model (layout extra regs)), i ∈ code →
-      (S.block (S.blockSize code) p i).length = S.blockSize code := by
-    intro p i hi
-    have hb : ∀ {l : List (Instr model (layout extra regs))}, i ∈ l →
-        (S.effect i).size + 2 ≤ S.blockSize l := by
-      intro l
-      induction l with
-      | nil => intro h; cases h
-      | cons a l ih =>
-        intro h
-        rcases List.mem_cons.mp h with rfl | h
-        · exact le_max_left _ _
-        · exact (ih h).trans (le_max_right _ _)
-    have hb := hb hi
-    have hr : (S.rawBlock (S.blockSize code) p i).length ≤ S.blockSize code := by
-      cases i <;> simp only [Cslib.PointerMachine.WordRAM.Scalars.rawBlock, List.length_append,
-        Cslib.WordRAM.Code.length_assemble, List.length_cons, List.length_nil] <;> omega
-    simp only [Cslib.PointerMachine.WordRAM.Scalars.block, List.length_append,
-      List.length_replicate]
-    omega
-  have hcont : (S.compile code).Contains (S.blockSize code * pc)
-      [.halt (Cslib.PointerMachine.WordRAM.zeroReg _)] := by
-    have hstart := Cslib.WordRAM.Program.Contains.self (S.compile code)
-    change (S.compile code).Contains 0
-      (Cslib.Program.compileBlocks (S.block (S.blockSize code)) 0 code) at hstart
-    simpa only [Nat.zero_add, Cslib.PointerMachine.WordRAM.Scalars.rawBlock] using
-      (hstart.block (fun p _ hi => hlen p _ hi) hh).append_left
-  simpa only [hzr.zero] using
-    (Cslib.WordRAM.step_halt (w := w) (s := ⟨S.blockSize code * pc, z⟩) hcont.head)
+    have hlen : (i.effect s).heap.length = s.heap.length := by
+      cases i <;>
+        simp only [Instr.effect, State.setPtr, State.setData, State.length_heap_modify] <;>
+        first | exact (hclean.1 _ rfl).elim | (cases s.deref ‹_› <;> simp)
+    have hdata := i.effect_dataValid_of_instr (P := Cslib.WordRAM.Fits w)
+      (Q := Cslib.WordRAM.Fits w) (fun _ h => h) (fun r hr => (hclean.1 r hr).elim)
+      (fun o d a b ho _ _ => (hclean.2.1 o d a b ho).elim) ⟨ih.data, ih.heapData⟩
+    exact ⟨by simpa only [hlen] using ih.free, hdata.1, hdata.2⟩
 
 private theorem executes_splayAccess_compile {w time : ℕ}
     {s t : State model (layout extra regs)}
@@ -204,27 +137,21 @@ private theorem executes_splayAccess_compile {w time : ℕ}
         ⟨S.blockSize splayAccessCode * t.pc, z⟩ = .halt 0 ∧
       t.Valid ∧ Fits S.encode w t := by
   let S := scalars (layout extra regs)
-  obtain ⟨n, hr, hh, rfl⟩ := exec
-  have hsafe : ∀ z m, Runs splayAccessCode s z m → m < n →
-      ∀ i, splayAccessCode[z.pc]? = some i → S.Safe w z i := by
-    intro z _ _ _ i hi
-    have hclean := PointerMachine.mem_splayAccess_program (M := model) .lt
-      (List.mem_of_getElem? hi)
-    cases i with
-    | op o d a b => exact (hclean.2.1 o d a b rfl).elim
-    | ifTest p a b l =>
-      obtain rfl := hclean.2.2.2 p a b l rfl
-      trivial
-    | _ => trivial
-  obtain ⟨z, k, hk, hrun, hzr⟩ := S.runs_compile valid repr hr
-    (fun z _ hz _ => fits_runs_splayAccess hz fit) hsafe
+  obtain ⟨z, k, hk, hrun, hzr, hhalt⟩ := S.executes_compile_of_repr valid repr exec
+    (fun _ _ hz _ => fits_runs_splayAccess hz fit) (fun _ _ _ _ i hi => by
+      have hclean := PointerMachine.mem_splayAccess_program (M := model) .lt
+        (List.mem_of_getElem? hi)
+      cases i with
+      | op o d a b => exact (hclean.2.1 o d a b rfl).elim
+      | ifTest p a b l =>
+        obtain rfl := hclean.2.2 p a b l rfl
+        trivial
+      | _ => trivial)
   have hov : S.overhead splayAccessCode ≤ 7 :=
     Cslib.PointerMachine.WordRAM.Natural.overhead_le_of_no_create splayAccessCode
       (fun r h => (PointerMachine.mem_splayAccess_program (M := model) .lt h).1 r rfl)
-  have hcost : k + 1 ≤ 7 * (n + 1) := by
-    have : S.overhead splayAccessCode * n ≤ 7 * n := Nat.mul_le_mul_right n hov
-    omega
-  exact ⟨z, k, hcost, hrun, hzr, step_compile_halt hh hzr, hr.valid valid,
+  obtain ⟨_, hr, _, _⟩ := exec
+  exact ⟨z, k, hk.trans (Nat.mul_le_mul_right time hov), hrun, hzr, hhalt, hr.valid valid,
     fits_runs_splayAccess hr fit⟩
 
 /-! ### Compiled Single-Access and Amortized Multi-Access Theorems -/
@@ -366,6 +293,22 @@ theorem splayAccessSeq_amortized_balance {w : ℕ} (xs : List ℕ)
     exact_mod_cast hcost
   exact ⟨t, result, z, totalSteps, hseq, by linarith, hres, hzr⟩
 
+/-- Every key stored in a represented tree fits in a `w`-bit word whenever `Fits S.encode w s`. -/
+private theorem fits_of_mem_elements {w : ℕ} {s : State model (layout extra regs)}
+    {tree : BinaryTree (Label model extra)} {parent : Pointer}
+    (rep : Represents s.heap parent tree) (fit : Fits (scalars (layout extra regs)).encode w s)
+    {x : ℕ} (hx : x ∈ SearchTree.elements (keys tree)) :
+    Cslib.WordRAM.Fits w x := by
+  induction tree generalizing parent with
+  | nil => simp [keys, BinaryTree.map, SearchTree.elements] at hx
+  | node v l r ihl ihr =>
+    obtain ⟨hv, hl, hr⟩ := rep
+    simp only [keys, BinaryTree.map, SearchTree.elements, Finset.mem_insert, Finset.mem_union] at hx
+    rcases hx with rfl | hx | hx
+    · exact fit.heapData _ (List.mem_of_getElem? hv) 0
+    · exact ihl hl hx
+    · exact ihr hr hx
+
 /-- **Working Set Theorem on the Standard Word-RAM** ([SleatorTarjan1985b], Section 2, Theorem 4,
 pp. 659–660): for any `Ordered` linked tree and sequence `xs` of accesses to present keys,
 `splayAccessProgram` executes in at most
@@ -375,7 +318,6 @@ theorem splayAccessSeq_amortized_working_set {w : ℕ} (xs : List ℕ)
     (y : Cslib.WordRAM.Data (regCount (layout extra regs)))
     (valid : s.Valid) (repr : Repr (scalars (layout extra regs)).encode s y)
     (fit : Fits (scalars (layout extra regs)).encode w s)
-    (hxsFit : ∀ x ∈ xs, Cslib.WordRAM.Fits w x)
     (rep : Represents s.heap none tree) (distinct : AddressesDistinct tree)
     (topReg : s.ptr 1 = root tree)
     (hord : SearchTree.Ordered (keys tree))
@@ -391,8 +333,40 @@ theorem splayAccessSeq_amortized_working_set {w : ℕ} (xs : List ℕ)
       PointerMachine.SplaySeqResult xs s t tree result ∧
       Repr (scalars (layout extra regs)).encode t z := by
   obtain ⟨t, result, z, totalSteps, hseq, -, hcost, hres, hzr⟩ :=
-    splayAccessSeq_correct xs s tree y valid repr fit hxsFit rep distinct topReg
+    splayAccessSeq_correct xs s tree y valid repr fit
+      (fun _ hx => fits_of_mem_elements rep fit (hxs _ hx)) rep distinct topReg
   have hws := SplayTree.splaySeqCost_le_working_set xs hord hxs
+  have hcast : (totalSteps : ℝ) ≤ 399 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
+    exact_mod_cast hcost
+  exact ⟨t, result, z, totalSteps, hseq, by linarith, hres, hzr⟩
+
+/-- **Static Optimality Theorem on the Standard Word-RAM** ([SleatorTarjan1985b], Section 2,
+Theorem 2, p. 659): for any `Ordered` linked tree and sequence `xs` accessing every stored key at
+least once, `splayAccessProgram` executes in at most
+`399 * (m + 4 ∑ y ∈ t, q(y) log₂(m / q(y)))` total standard word-RAM instructions. -/
+theorem splayAccessSeq_amortized_static_optimality {w : ℕ} (xs : List ℕ)
+    (s : State model (layout extra regs)) (tree : BinaryTree (Label model extra))
+    (y : Cslib.WordRAM.Data (regCount (layout extra regs)))
+    (valid : s.Valid) (repr : Repr (scalars (layout extra regs)).encode s y)
+    (fit : Fits (scalars (layout extra regs)).encode w s)
+    (rep : Represents s.heap none tree) (distinct : AddressesDistinct tree)
+    (topReg : s.ptr 1 = root tree)
+    (hord : SearchTree.Ordered (keys tree))
+    (hxs : ∀ x ∈ xs, x ∈ SearchTree.elements (keys tree))
+    (hq : ∀ y ∈ SearchTree.elements (keys tree), 1 ≤ xs.count y) :
+    ∃ (t : State model (layout extra regs)) (result : BinaryTree (Label model extra))
+      (z : Cslib.WordRAM.Data (regCount (layout extra regs))) (totalSteps : ℕ),
+      WordRAMAccessSeq w (dataReg (layout extra regs) 0)
+        (splayAccessProgram (extra := extra) (regs := regs)) xs y z totalSteps ∧
+      (totalSteps : ℝ) ≤ 399 * ((xs.length : ℝ) +
+        4 * ∑ k ∈ SearchTree.elements (keys tree),
+          (xs.count k : ℝ) * Real.logb 2 ((xs.length : ℝ) / xs.count k)) ∧
+      PointerMachine.SplaySeqResult xs s t tree result ∧
+      Repr (scalars (layout extra regs)).encode t z := by
+  obtain ⟨t, result, z, totalSteps, hseq, -, hcost, hres, hzr⟩ :=
+    splayAccessSeq_correct xs s tree y valid repr fit
+      (fun _ hx => fits_of_mem_elements rep fit (hxs _ hx)) rep distinct topReg
+  have hso := SplayTree.splaySeqCost_le_static_optimality xs hord hxs hq
   have hcast : (totalSteps : ℝ) ≤ 399 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
     exact_mod_cast hcost
   exact ⟨t, result, z, totalSteps, hseq, by linarith, hres, hzr⟩
@@ -405,7 +379,6 @@ theorem splayAccessSeq_le_splayStrategy {w : ℕ} (xs : List ℕ)
     (y : Cslib.WordRAM.Data (regCount (layout extra regs)))
     (valid : s.Valid) (repr : Repr (scalars (layout extra regs)).encode s y)
     (fit : Fits (scalars (layout extra regs)).encode w s)
-    (hxsFit : ∀ x ∈ xs, Cslib.WordRAM.Fits w x)
     (rep : Represents s.heap none tree) (distinct : AddressesDistinct tree)
     (topReg : s.ptr 1 = root tree)
     (hord : SearchTree.Ordered (keys tree))
@@ -420,7 +393,8 @@ theorem splayAccessSeq_le_splayStrategy {w : ℕ} (xs : List ℕ)
       PointerMachine.SplaySeqResult xs s t tree result ∧
       Repr (scalars (layout extra regs)).encode t z := by
   obtain ⟨t, result, z, totalSteps, hseq, -, hcost, hres, hzr⟩ :=
-    splayAccessSeq_correct xs s tree y valid repr fit hxsFit rep distinct topReg
+    splayAccessSeq_correct xs s tree y valid repr fit
+      (fun _ hx => fits_of_mem_elements rep fit (hxs _ hx)) rep distinct topReg
   have hfin := SplayTree.splayStrategy_finalTree hord hxs
   have htouch := SplayTree.splaySeqCost_le_splayStrategy_touchedCost hord hxs
   have hstep := SplayTree.splaySeqCost_le_splayStrategy_stepCost hord hxs
