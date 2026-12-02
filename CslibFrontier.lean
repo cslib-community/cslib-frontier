@@ -866,6 +866,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexOrientation
+public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Build
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GlueDeterminant
 public import CslibFrontier.Foundations.Data.Fin.Prod
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
@@ -4936,6 +4937,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.SlotPop
 public import CslibFrontier.Computability.Circuit.Boolean.OpValue
 public import CslibFrontier.Computability.Circuit.Balanced
+public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildHelpers
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 public import CslibFrontier.Computability.Kolmogorov.PrefixFree
