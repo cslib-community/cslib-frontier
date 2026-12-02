@@ -139,7 +139,7 @@ theorem ExecRand.unique {evalRand} {c : Code I.Op I.Test} {x : I.Data}
 
 /-- The unique successful randomized computation, or the unchanged state at zero cost when
 there is no successful execution. -/
-@[expose] noncomputable def codeComp (c : Code I.Op I.Test) (x : I.Data) : ProbComp (I.Data × ℕ) :=
+noncomputable def codeComp (c : Code I.Op I.Test) (x : I.Data) : ProbComp (I.Data × ℕ) :=
   open Classical in
   if h : ∃ m, ExecRand evalRand c x m then h.choose else pure (x, 0)
 
@@ -148,7 +148,14 @@ theorem ExecRand.codeComp_eq {evalRand} {c : Code I.Op I.Test} {x : I.Data}
     {m : ProbComp (I.Data × ℕ)} (h : ExecRand evalRand c x m) : codeComp evalRand c x = m := by
   classical
   have hex : ∃ m', ExecRand evalRand c x m' := ⟨m, h⟩
-  simpa only [codeComp, hex, ↓reduceDIte] using hex.choose_spec.unique h
+  unfold codeComp
+  simpa only [hex, ↓reduceDIte] using hex.choose_spec.unique h
+
+/-- Without a successful execution, the canonical computation returns the input at zero cost. -/
+theorem codeComp_eq_of_not_exists {evalRand} {c : Code I.Op I.Test} {x : I.Data}
+    (h : ¬ ∃ m, ExecRand evalRand c x m) : codeComp evalRand c x = pure (x, 0) := by
+  unfold codeComp
+  simp only [h, ↓reduceDIte]
 
 private theorem ExecRand.map_bind {I J : InstructionSet} {evalJ} {state : I.Data → J.Data}
     {c : Code J.Op J.Test} {m₁ : ProbComp (I.Data × ℕ)} {m₂ : I.Data → ProbComp (I.Data × ℕ)}
@@ -214,12 +221,6 @@ namespace ExecRand
 
 variable {evalRand : I.Op → I.Data → Option (ProbComp I.Data)} {x : I.Data}
   {m first : ProbComp (I.Data × ℕ)} {c₁ c₂ body : Code I.Op I.Test} {t : I.Test}
-
-/-- A successful primitive execution evaluates the operation and charges one instruction. -/
-theorem op_inv {o : I.Op} (h : ExecRand evalRand (.op o) x m) :
-    ∃ outcomes, evalRand o x = some outcomes ∧ m = (fun y => (y, 1)) <$> outcomes := by
-  cases h with
-  | op he => exact ⟨_, he, rfl⟩
 
 /-- Decompose the computation of a successful sequence into the prefix and its continuations. -/
 theorem seq_inv (h : ExecRand evalRand (.seq c₁ c₂) x m) :
