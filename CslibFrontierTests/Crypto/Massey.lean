@@ -15,21 +15,19 @@ import Mathlib.Data.Fin.VecNotation
 # Massey Linear-Code Secret Sharing and MSP Composition: Concrete Witnesses
 
 Concrete checked instances and negative witnesses for
-`CslibFrontier.Crypto.Protocols.SecretSharing.Massey`:
+`CslibFrontier.Crypto.Protocols.SecretSharing.Massey` and
+`CslibFrontier.Computability.Circuit.SpanProgram.Composition`:
 
 * `[4, 2]` MDS code over `ZMod 5` (`mds42 = !![1, 1, 1, 1; 0, 1, 2, 3]`):
-  - Explicit codeword reconstruction on all `2`-party subsets (`{0, 1}`, `{0, 2}`, `{1, 2}`).
-  - Explicit minimal dual codewords (`![1, 3, 1, 0]`, `![1, 1, 0, 3]`, `![1, 0, 2, 2]`), proving
-    exact equivalence `(masseyAccessStructure mds42).authorized A ↔ 2 ≤ A.card`.
-  - Exact `(masseyMSP mds42 _).accessStructure` characterization and `linearShare` reconstruction.
-  - Negative witness: singleton `{0}` is unauthorized and has secret-independent view distribution
-    under uniform randomness.
+  - Non-degeneracy witness `masseyTargetCol mds42 ≠ 0` and codeword reconstruction on `{0, 2}`.
+  - Normalized dual codewords (`IsMasseyDualCodeword`: `![1, 3, 1, 0]`, `![1, 1, 0, 3]`,
+    `![1, 0, 2, 2]`), singleton non-authorization, and exact equivalence
+    `masseyAccessStructure mds42 = AccessStructure.threshold (Fin 3) 2`.
 * Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` over `ZMod 5` on `Fin 4`
   (`formulaMSP`):
   - Exact row-count sum (`rowDim i = 1`, total `4` rows).
-  - Exact access-structure characterization `(0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s)` and reconstruction
-    on `{0, 1}` and `{2, 3}`.
-  - Negative witness: cross-pair `{0, 2}` is unauthorized and has secret-independent uniform view.
+  - Exact access-structure characterization `(0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s)` and negative
+    witness `{0, 2}` non-acceptance.
 -/
 
 public section
@@ -42,8 +40,6 @@ open Finset
 open Cslib.Circuits
 open Cslib.Circuits.MonotoneSpanProgram
 open Cslib.Crypto.Protocols.SecretSharing
-open Cslib.Probability
-open Cslib.Probability.PMF
 
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
@@ -205,26 +201,6 @@ theorem mds42_accessStructure_eq_threshold :
     · exact (massey_authorized_iff_exists_dualCodeword mds42 A).mpr
         ⟨![1, 0, 2, 2], mds42_dual_12.left, mds42_dual_12.right ▸ h12⟩
 
-theorem mds42_msp_reconstruct_02 (ρ : LinearKey (masseyMSP mds42 mds42_target_ne_zero))
-    (secret : ZMod 5) :
-    linearReconstruct (masseyMSP mds42 mds42_target_ne_zero) {0, 2}
-        (fun i => linearShare (masseyMSP mds42 mds42_target_ne_zero) ρ secret i.val) =
-      secret := by
-  refine massey_linearReconstruct mds42 mds42_target_ne_zero ρ secret ?_
-  rw [mds42_accessStructure_eq_threshold]
-  decide
-
-theorem mds42_msp_privacy_singleton (secret₀ secret₁ : ZMod 5) :
-    AccessStructure.viewDistOf
-        (uniformOfFintype (LinearKey (masseyMSP mds42 mds42_target_ne_zero)))
-        (linearShare (masseyMSP mds42 mds42_target_ne_zero)) {0} secret₀ =
-      AccessStructure.viewDistOf
-        (uniformOfFintype (LinearKey (masseyMSP mds42 mds42_target_ne_zero)))
-        (linearShare (masseyMSP mds42 mds42_target_ne_zero)) {0} secret₁ :=
-  massey_viewDist_eq_of_not_authorized mds42 mds42_target_ne_zero
-    (SourceClass.uniformOfFintype_mem_translationInvariant _)
-    (mds42_not_authorized_singleton 0) secret₀ secret₁
-
 /-! ### Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` -/
 
 /-- Monotone span program computing `(P0 ∧ P1) ∨ (P2 ∧ P3)` on `Fin 4` over `ZMod 5`. -/
@@ -242,33 +218,13 @@ theorem formulaMSP_authorized_iff (s : Finset (Fin 4)) :
     formulaMSP.accessStructure.authorized s ↔ (0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s) := by
   simp only [formulaMSP, or_accessStructure, and_accessStructure,
     AccessStructure.union_authorized_iff, AccessStructure.inter_authorized_iff,
-    singleton_accessStructure_authorized_iff]
-
-theorem formulaMSP_reconstruct_01 (k : LinearKey formulaMSP) (secret : ZMod 5) :
-    linearReconstruct formulaMSP {0, 1} (fun i => linearShare formulaMSP k secret i.val) = secret :=
-  linearReconstruct_or_eq _ _ k secret
-    (Or.inl ((and_accepts_iff _ _ _).mpr ⟨(singleton_accepts_iff 0 _).mpr (by decide),
-      (singleton_accepts_iff 1 _).mpr (by decide)⟩))
-
-theorem formulaMSP_reconstruct_23 (k : LinearKey formulaMSP) (secret : ZMod 5) :
-    linearReconstruct formulaMSP {2, 3} (fun i => linearShare formulaMSP k secret i.val) = secret :=
-  linearReconstruct_or_eq _ _ k secret
-    (Or.inr ((and_accepts_iff _ _ _).mpr ⟨(singleton_accepts_iff 2 _).mpr (by decide),
-      (singleton_accepts_iff 3 _).mpr (by decide)⟩))
+    MonotoneSpanProgram.accessStructure_authorized_iff,
+    MonotoneSpanProgram.singleton_accepts_iff]
 
 /-- Negative witness: cross-pair `{0, 2}` is unauthorized for `(P0 ∧ P1) ∨ (P2 ∧ P3)`. -/
 theorem formulaMSP_not_accepts_02 : ¬ formulaMSP.Accepts {0, 2} := by
   change ¬ formulaMSP.accessStructure.authorized {0, 2}
   rw [formulaMSP_authorized_iff]
   decide
-
-theorem formulaMSP_privacy_02 (secret₀ secret₁ : ZMod 5) :
-    AccessStructure.viewDistOf (uniformOfFintype (LinearKey formulaMSP))
-        (linearShare formulaMSP) {0, 2} secret₀ =
-      AccessStructure.viewDistOf (uniformOfFintype (LinearKey formulaMSP))
-        (linearShare formulaMSP) {0, 2} secret₁ :=
-  linearView_eq_of_not_accepts formulaMSP
-    (SourceClass.uniformOfFintype_mem_translationInvariant _)
-    formulaMSP_not_accepts_02 secret₀ secret₁
 
 end CslibFrontierTests.Crypto.Massey

@@ -8438,6 +8438,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteSupplierSpace
+public import CslibFrontier.Computability.Circuit.SpanProgram.Composition
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Massey
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Arms
 public import CslibFrontier.DataStructure.Dictionary.DoubleHashing
