@@ -21,6 +21,12 @@ wires and applies `|x, y⟩ ↦ |x, y ⊕ H x⟩` to them. The environment prepa
 wires and queries `G` directly; the adversary (`querier`) does the same on its own wires. Both read
 `H a` (`shared_oracle_law`), so the two answers always agree (`shared_oracle_agree`).
 
+**The honest protocol reaches the same oracle.** In the tests above the protocol never calls `G`.
+In `honestQuerier`, the honest party prepares `|a, 0⟩` on its own register, queries `G` through the
+protocol's port of `G`, and outputs its reading. The environment queries `G` directly at the same
+address and compares: the two readings always agree (`honest_shared_agree`), so the protocol's
+calls reach the same live instance of `G` as the environment's, not an independently sampled one.
+
 **Programming is detected.** `coinOracle` holds a uniform bit `b`; a call lends one wire and XORs
 `b` into it. The dummy-style adversary `relay` forwards the environment's question, with the wire
 it is lent, to `G` through its own port. The simulator `programmer` answers that question itself
@@ -299,6 +305,161 @@ theorem shared_oracle_agree (κ : ℕ) (z : List Bool) (a : Bool) :
   rw [shared_oracle_law]
   simp only [beq_self_eq_true]
   exact PMF.map_const _ _
+
+/-! ### The honest protocol reaches the same oracle -/
+
+/-- The ports of the querying party: the device of its two wires (it is lent none), and its port of
+`G`, whose calls lend two wires. -/
+abbrev PartyPorts := QPorts (Fin 2 ⊕ Empty) (fun _ : Unit => Fin 2) (fun _ : Unit => Unit)
+
+/-- A protocol whose honest party, on its input, prepares `|a, 0⟩` on its own two wires, queries `G`
+on them, and outputs the reading of the second wire. Its network port does nothing. -/
+noncomputable abbrev honestQuerier (a : Bool) : QGlobalProtocol 1 Unit Bool Unit Unit
+    (fun _ (_ : Unit) => Fin 2) (fun _ : Unit => Unit) (fun _ => Fin 2) (fun _ _ => Empty)
+    (fun _ _ => Empty) := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .inl _ => fun s => do
+          let _ ← ProbOracleComp.query (spec := PartyPorts)
+            (.inl ⟨1, cw (.inl 0), .unitary (setGate a)⟩)
+          let _ ← ProbOracleComp.query (spec := PartyPorts) (.inr ⟨(), Function.Embedding.inl⟩)
+          let v ← ProbOracleComp.query (spec := PartyPorts) (.inl ⟨1, cw (.inl 1), .measure⟩)
+          pure (some (v 0), s)
+      | .inr _ => fun s => pure ((), s) }
+
+/-- An adversary with no wires that does nothing. -/
+abbrev idleGAdv : QGlobalExecAdversary 1 Unit Bool Unit Unit Unit Unit (fun _ (_ : Unit) => Fin 2)
+    (fun _ : Unit => Unit) (fun _ _ => Empty) (fun _ _ => Empty) (fun _ _ => Empty) where
+  Reg _ := Empty
+  machine _ _ :=
+    { State := Unit
+      init := pure ()
+      handle _ := fun s => pure ((), s) }
+
+/-- Whether the party's output is the reading `u`. -/
+def agree (r : Option Bool) (u : Bool) : Bool := r == some u
+
+/-- The ports of the comparing environment of the honest protocol. -/
+abbrev HonestEnvPorts := QPorts (Fin 2)
+  (Sum.elim (Sum.elim (fun _ : Fin 1 × Unit => Empty) (fun _ : Unit => Empty))
+    (fun _ : Unit => Fin 2))
+  (execSpec 1 Unit Bool Unit Unit ⊕ₒ (fun _ : Unit => Unit))
+
+/-- Prepare `|a, 0⟩`, query `G` directly, activate the honest party, read the answer on the second
+wire, and report whether the party's output is that answer. -/
+noncomputable def honestProg (a : Bool) : ProbOracleComp HonestEnvPorts Bool := do
+  let _ ← ProbOracleComp.query (spec := HonestEnvPorts) (.inl ⟨1, cw 0, .unitary (setGate a)⟩)
+  let _ ← ProbOracleComp.query (spec := HonestEnvPorts)
+    (.inr ⟨.inr (), Function.Embedding.refl _⟩)
+  let r ← ProbOracleComp.query (spec := HonestEnvPorts)
+    (.inr ⟨.inl (.inl (0, ())), (Function.Embedding.ofIsEmpty : Empty ↪ Fin 2)⟩)
+  let u ← ProbOracleComp.query (spec := HonestEnvPorts) (.inl ⟨1, cw 1, .measure⟩)
+  pure (agree r (u 0))
+
+/-- The environment running `honestProg`, from `|00⟩`. -/
+noncomputable def honestEnv (a : Bool) :
+    QGlobalEnvironment 1 Unit Bool Unit Unit (fun _ (_ : Unit) => Fin 2) (fun _ : Unit => Unit)
+      (fun _ _ => Empty) (fun _ _ => Empty) where
+  Reg _ := Fin 2
+  init _ _ := basis fun _ => false
+  prog _ _ := honestProg a
+
+/-- The closed register: the environment's wires, then the protocol's. -/
+abbrev V₃ := Fin 2 ⊕ ((Empty ⊕ Fin 2) ⊕ Empty)
+
+/-- The device of the closed register. -/
+abbrev DevPorts₃ := QPorts V₃ (fun _ : Empty => Empty) OracleSpec.empty
+
+/-- The environment's two wires in the joint register. -/
+def envWires₃ : Fin 2 ↪ V₃ := ⟨fun i => .inl i, fun _ _ h => Sum.inl_injective h⟩
+
+/-- The protocol's two wires in the joint register. -/
+def partyWires : Fin 2 ↪ V₃ :=
+  ⟨fun i => .inr (.inl (.inr i)), fun _ _ h => Sum.inr_injective (Sum.inl_injective
+    (Sum.inr_injective h))⟩
+
+@[simp] theorem envWires₃_apply (i : Fin 2) : envWires₃ i = .inl i := rfl
+
+@[simp] theorem partyWires_apply (i : Fin 2) : partyWires i = .inr (.inl (.inr i)) := rfl
+
+/-- The two lookups, as a device program on the closed register. -/
+noncomputable def honestDevice (H : Bool → Bool) (a : Bool) : ProbOracleComp DevPorts₃ Bool := do
+  let _ ← ProbOracleComp.query (spec := DevPorts₃) (.inl ⟨1, cw (.inl 0), .unitary (setGate a)⟩)
+  let _ ← ProbOracleComp.query (spec := DevPorts₃) (.inl ⟨2, envWires₃, .unitary (oracleGate H)⟩)
+  let _ ← ProbOracleComp.query (spec := DevPorts₃)
+    (.inl ⟨1, cw (.inr (.inl (.inr 0))), .unitary (setGate a)⟩)
+  let _ ← ProbOracleComp.query (spec := DevPorts₃) (.inl ⟨2, partyWires, .unitary (oracleGate H)⟩)
+  let v ← ProbOracleComp.query (spec := DevPorts₃)
+    (.inl ⟨1, cw (.inr (.inl (.inr 1))), .measure⟩)
+  let u ← ProbOracleComp.query (spec := DevPorts₃) (.inl ⟨1, cw (.inl 1), .measure⟩)
+  pure (agree (some (v 0)) (u 0))
+
+theorem runWith_honestDevice (H : Bool → Bool) (a : Bool) :
+    (ProbOracleComp.runWith (closedHandler V₃) (honestDevice H a)
+      (zeroExtend (basis fun _ => false) (Wires.card ((Empty ⊕ Fin 2) ⊕ Empty)))).map Prod.fst =
+      PMF.pure true := by
+  simp only [honestDevice, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, zeroExtend_basis, zeroIndex_zeros, closed_setGate, closed_read,
+    closed_oracle, PMF.pure_bind, cw_apply, envWires₃_apply, partyWires_apply, PMF.pure_map]
+  simp [agree]
+
+/-- The world the comparing environment talks to. -/
+noncomputable abbrev HonestWorld (a : Bool) (κ : ℕ) :=
+  (qgExecMachine roOracle (honestQuerier a) idleGAdv κ ∅).host (Fin 2)
+
+theorem honest_init (a : Bool) (κ : ℕ) :
+    (qgExecMachine roOracle (honestQuerier a) idleGAdv κ ∅).init =
+      (fun H => (((), ()), H)) <$> ProbComp.uniform (Bool → Bool) := rfl
+
+theorem honest_direct (a : Bool) (κ : ℕ) (H : Bool → Bool) :
+    ((HonestWorld a κ).handle (.inr ⟨.inr (), Function.Embedding.refl _⟩)).run (((), ()), H) = (do
+      let _ ← ProbOracleComp.query (spec := DevPorts₃)
+        (.inl ⟨2, envWires₃, .unitary (oracleGate H)⟩)
+      pure ((), (((), ()), H))) := by
+  erw [qgExecMachine_host_setup]
+  rfl
+
+/-- The honest party's activation: its query of `G` acts on its own wires with the table of the
+same live `G` the environment queries. -/
+theorem honest_party (a : Bool) (κ : ℕ) (H : Bool → Bool) :
+    ((HonestWorld a κ).handle
+        (.inr ⟨.inl (.inl (0, ())), (Function.Embedding.ofIsEmpty : Empty ↪ Fin 2)⟩)).run
+        (((), ()), H) = (do
+      let _ ← ProbOracleComp.query (spec := DevPorts₃)
+        (.inl ⟨1, cw (.inr (.inl (.inr 0))), .unitary (setGate a)⟩)
+      let _ ← ProbOracleComp.query (spec := DevPorts₃)
+        (.inl ⟨2, partyWires, .unitary (oracleGate H)⟩)
+      let v ← ProbOracleComp.query (spec := DevPorts₃)
+        (.inl ⟨1, cw (.inr (.inl (.inr 1))), .measure⟩)
+      pure (some (v 0), (((), ()), H))) := by
+  erw [qgExecMachine_host_party_of_notMem _ _ _ _ _ (Finset.notMem_empty 0)]
+  rfl
+
+theorem run_honest (a : Bool) (κ : ℕ) (H : Bool → Bool) :
+    Prod.fst <$> (HonestWorld a κ).runFrom (honestProg a) (((), ()), H) = honestDevice H a := by
+  unfold honestProg
+  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
+  simp only [bind_map_left]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, honest_direct]
+  simp only [bind_assoc, pure_bind]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, honest_party]
+  simp only [bind_assoc, pure_bind]
+  rfl
+
+/-- **The honest protocol reaches the same oracle.** The environment's direct query and the honest
+party's query, through the protocol's port of `G`, read the same entry of the same uniform table:
+the party's output always agrees with the environment's reading. -/
+theorem honest_shared_agree (a : Bool) (κ : ℕ) (z : List Bool) :
+    qgExec roOracle (honestQuerier a) idleGAdv ∅ (honestEnv a) κ z = PMF.pure true := by
+  rw [qgExec_of_init_map _ _ _ _ _ _ _ _ _ (honest_init a κ), ProbComp.eval_uniform]
+  unfold honestEnv
+  have h (H : Bool → Bool) : (ProbOracleComp.runWith (closedHandler V₃)
+      (Prod.fst <$> (HonestWorld a κ).runFrom (honestProg a) (((), ()), H))
+      (zeroExtend (basis fun _ => false) (Wires.card ((Empty ⊕ Fin 2) ⊕ Empty)))).map Prod.fst =
+      PMF.pure true := by
+    rw [run_honest, runWith_honestDevice]
+  exact (congrArg _ (funext h)).trans (PMF.bind_const _ _)
 
 /-! ### The coin oracle: programming is detected -/
 

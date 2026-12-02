@@ -43,16 +43,20 @@ between `QGEmulatesWithin` itself and `GEmulatesWithin` is proved here, in eithe
 
 * `QGlobalSetup`, `QGlobalProtocol`, `QGlobalExecAdversary`, `QGlobalEnvironment`, and the
   protocol's budget: participants sharing a global setup whose port may lend wires.
-* `IdealFunctionality.toQGlobalProtocol`: the ideal protocol, making no calls to `GSpec`.
+* `QIdealFunctionality.toQGlobalProtocol`: the ideal protocol of a quantum ideal functionality,
+  making no calls to `GSpec`.
 * `GlobalSetup.toQ`, `GlobalProtocol.toQ`, `GlobalExecAdversary.toQ`, `GlobalEnvironment.toQ`:
   classical participants as quantum ones.
 * `qgExecMachine`, `qgExec`, `qgAdvantage`.
 * `QGEmulatesWithin`, `QGRealizesWithin`: concrete quantum emulation and realization with a
-  shared global setup.
+  shared global setup. As `QEmulatesWithin`, they require finite lending types, the setup's
+  included: a port with an infinite lending type cannot be called.
 
 ## Main results
 
 * `QGEmulatesWithin.mono`, `QGEmulatesWithin.refl`, `QGEmulatesWithin.trans`.
+* `IdealFunctionality.toQ_toQGlobalProtocol`: with nothing lent to `G`, the ideal protocol of a
+  classical functionality's lift is the lift of its classical ideal protocol.
 * `QMachine.shareRight_ofMachine`, `QMachine.gLiftAdversary_ofMachine`: on classical machines, the
   combinators are the classical ones.
 * `GlobalProtocol.toQ_polyBounded`, `GlobalExecAdversary.toQ_polyBounded`,
@@ -116,18 +120,18 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR NetQ₁ NetR₁ NetQ₂ NetR₂ N
   {LP : ℕ → Fin n × In → Type} {LN : ℕ → NetQ → Type} {LN₁ : ℕ → NetQ₁ → Type}
   {LN₂ : ℕ → NetQ₂ → Type} {LN₃ : ℕ → NetQ₃ → Type} {LAdv : ℕ → AdvQ → Type}
 
-/-- The ideal protocol of a functionality in the global-setup model, as
-`IdealFunctionality.toGlobalProtocol`: it makes no calls to `GSpec` and ignores the wires the
-parties lend. -/
-@[expose] def _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQGlobalProtocol
-    {BackQ BackR : Type} (F : IdealFunctionality n In Out BackQ BackR) :
-    QGlobalProtocol n In Out BackQ BackR LG GSpec (fun _ => Empty) LP (fun _ _ => Empty) :=
+/-- The ideal protocol of a quantum ideal functionality in the global-setup model, as
+`IdealFunctionality.toGlobalProtocol`: `QIdealFunctionality.toQProtocol`, making no calls to
+`GSpec`. -/
+@[expose] def QIdealFunctionality.toQGlobalProtocol {BackQ BackR : Type} {LB : ℕ → BackQ → Type}
+    (F : QIdealFunctionality n In Out BackQ BackR LP LB) :
+    QGlobalProtocol n In Out BackQ BackR LG GSpec (fun _ => Empty) LP LB :=
   fun κ C => {
     State := F.State
     init := F.init κ C
     handle
-      | .inl (i, x) => fun s => ProbOracleComp.sample ((F.onInput i x).run s)
-      | .inr q => fun s => ProbOracleComp.sample ((F.onBackdoor q).run s) }
+      | .inl (i, x) => fun s => ProbOracleComp.simulate lentOp ((F.onInput κ i x).run s)
+      | .inr q => fun s => ProbOracleComp.simulate lentOp ((F.onBackdoor κ q).run s) }
 
 /-! ### Budgets -/
 
@@ -178,18 +182,19 @@ its ports ignore the wires they are lent. -/
   init _ _ := basis fun _ => false
   prog κ z := ProbOracleComp.simulate liftC (Z κ z)
 
-/-- The ideal protocol of a functionality, with nothing lent to `G`, is the classical one. -/
-theorem _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQGlobalProtocol_eq_toQ
-    {BackQ BackR : Type} (F : IdealFunctionality n In Out BackQ BackR) :
-    IdealFunctionality.toQGlobalProtocol (LG := fun _ _ => Empty) (GSpec := GSpec) (LP := LP) F =
+/-- **The classical ideal protocol, lifted**: with nothing lent to `G`, the ideal protocol of a
+classical functionality's lift is the lift of its classical ideal protocol. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQ_toQGlobalProtocol
+    {BackQ BackR : Type} {LB : ℕ → BackQ → Type} (F : IdealFunctionality n In Out BackQ BackR) :
+    (F.toQ (LP := LP) (LB := LB)).toQGlobalProtocol (LG := fun _ _ => Empty) (GSpec := GSpec) =
       GlobalProtocol.toQ F.toGlobalProtocol := by
   funext κ C
   change QMachine.mk F.State (F.init κ C) _ = QMachine.mk F.State (F.init κ C) _
   congr 1
   funext q s
   rcases q with ⟨i, x⟩ | q
-  · exact (ProbOracleComp.simulate_sample _ _).symm
-  · exact (ProbOracleComp.simulate_sample _ _).symm
+  · exact (ProbOracleComp.simulate_sample _ _).trans (ProbOracleComp.simulate_sample _ _).symm
+  · exact (ProbOracleComp.simulate_sample _ _).trans (ProbOracleComp.simulate_sample _ _).symm
 
 /-- **A classical global-setup protocol has its classical budgets**: `toQ` neither adds nor removes
 a call. -/
@@ -460,6 +465,10 @@ such that every quantum environment with budget `pZ`, whatever the corrupted par
 the initial state of its wires, distinguishes `(π, A, G)` from `(φ, S, G)` with advantage at most
 `ε pA pZ κ`. The quantifiers are those of `GEmulatesWithin`.
 
+Every lending type is finite, as in `QEmulatesWithin`: the protocols' ports (`LP`, `LN₁`, `LN₂`),
+the setup's port (`LG`) and the adversary's port (`LAdv`, over which the quantifier ranges). A port
+with an infinite lending type cannot be called, since every register of an execution is finite.
+
 *Source.* None: there is no source for this definition in `references.bib`. It is the quantum
 counterpart of `GEmulatesWithin` (the global-setup UC emulation of [CanettiDPW2007], adapted as
 described there), with the differences of `QEmulatesWithin`, and one more: the port of `G` may
@@ -472,11 +481,12 @@ its execution and advantage reduce exactly to the classical ones (`qgExec_ofMach
 (`gEmulatesWithin_iff_qgAdvantage_toQ`); no implication between `QGEmulatesWithin` itself and
 `GEmulatesWithin` is proved. It is reflexive and transitive (`QGEmulatesWithin.refl`,
 `QGEmulatesWithin.trans`). Quantum composition is not established here. -/
-@[expose] def QGEmulatesWithin (G : QGlobalSetup LG GSpec)
+@[expose] def QGEmulatesWithin [∀ κ g, Finite (LG κ g)] [∀ κ x, Finite (LP κ x)]
+    [∀ κ q, Finite (LN₁ κ q)] [∀ κ q, Finite (LN₂ κ q)] (G : QGlobalSetup LG GSpec)
     (π : QGlobalProtocol n In Out NetQ₁ NetR₁ LG GSpec O₁ LP LN₁)
     (φ : QGlobalProtocol n In Out NetQ₂ NetR₂ LG GSpec O₂ LP LN₂) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
-  ∀ (AdvQ AdvR : Type) (LAdv : ℕ → AdvQ → Type)
+  ∀ (AdvQ AdvR : Type) (LAdv : ℕ → AdvQ → Type) [∀ κ q, Finite (LAdv κ q)]
     (A : QGlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR LG GSpec LP LN₁ LAdv)
     (pA : Polynomial ℕ), A.PolyBounded pA →
     ∃ (S : QGlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR LG GSpec LP LN₂ LAdv)
@@ -485,23 +495,31 @@ its execution and advantage reduce exactly to the classical ones (`qgExec_ofMach
           (pZ : Polynomial ℕ), Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool),
             qgAdvantage G π φ A S C Z κ z ≤ ε pA pZ κ
 
-/-- Concrete quantum UC realization of an ideal functionality `F` with a shared global setup `G`:
-`π` emulates the ideal protocol of `F`, which makes no calls to `G`.
+/-- Concrete quantum UC realization of a quantum ideal functionality `F` with a shared global setup
+`G`: `π` emulates the ideal protocol of `F` (`QIdealFunctionality.toQGlobalProtocol`), which may act
+on the wires its callers lend and makes no calls to `G`. A classical functionality `F` is realized
+as `F.toQ`. The backdoor lending `LB` is finite, as every lending type in `QGEmulatesWithin`.
 
 *Source.* None: there is no source for this definition in `references.bib`. It is the quantum
-counterpart of `GRealizesWithin`, with `QGEmulatesWithin` in place of `GEmulatesWithin`.
+counterpart of `GRealizesWithin`, with `QGEmulatesWithin` in place of `GEmulatesWithin` and an
+ideal functionality that may act on lent wires.
 
 *Status.* This notion is novel to this library. Its relation to `GRealizesWithin` is that of
-`QGEmulatesWithin` to `GEmulatesWithin`: with nothing lent to `G`, the ideal protocol is the
-classical one (`IdealFunctionality.toQGlobalProtocol_eq_toQ`), the executions agree for classical
-participants, and no implication between the two notions is proved. -/
-abbrev QGRealizesWithin {BackQ BackR : Type} (G : QGlobalSetup LG GSpec)
-    (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
-    (F : IdealFunctionality n In Out BackQ BackR) (g : Polynomial ℕ)
+`QGEmulatesWithin` to `GEmulatesWithin`: with nothing lent to `G`, the ideal protocol of a
+classical functionality's lift is the lift of the classical one
+(`IdealFunctionality.toQ_toQGlobalProtocol`), the executions agree for classical participants, and
+no implication between the two notions is proved. -/
+abbrev QGRealizesWithin {BackQ BackR : Type} {LB : ℕ → BackQ → Type} [∀ κ g, Finite (LG κ g)]
+    [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN κ q)] [∀ κ q, Finite (LB κ q)]
+    (G : QGlobalSetup LG GSpec) (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+    (F : QIdealFunctionality n In Out BackQ BackR LP LB) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
   QGEmulatesWithin G π F.toQGlobalProtocol g ε
 
 namespace QGEmulatesWithin
+
+variable [∀ κ g, Finite (LG κ g)] [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN κ q)]
+  [∀ κ q, Finite (LN₁ κ q)] [∀ κ q, Finite (LN₂ κ q)] [∀ κ q, Finite (LN₃ κ q)]
 
 /-- A larger error bound is still an error bound. -/
 theorem mono {G : QGlobalSetup LG GSpec}
@@ -510,14 +528,14 @@ theorem mono {G : QGlobalSetup LG GSpec}
     {ε ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
     (h : QGEmulatesWithin G π φ g ε) (hε : ∀ pA pZ κ, ε pA pZ κ ≤ ε' pA pZ κ) :
     QGEmulatesWithin G π φ g ε' := by
-  intro AdvQ AdvR LAdv A pA hA
+  intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR LAdv A pA hA
   exact ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z => (hadv C Z pZ hZ κ z).trans (hε pA pZ κ)⟩
 
 /-- Every protocol emulates itself with zero error: the adversary is its own simulator. -/
 theorem refl (G : QGlobalSetup LG GSpec) (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN) :
     QGEmulatesWithin G π π Polynomial.X (fun _ _ _ => 0) :=
-  fun _ _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z =>
+  fun _ _ _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z =>
     le_of_eq (qgAdvantage_self G π A C Z κ z)⟩
 
 /-- Transitivity, as `GEmulatesWithin.trans`: the simulator for `π₂`'s simulator is a simulator
@@ -532,7 +550,7 @@ theorem trans {G : QGlobalSetup LG GSpec}
     (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
     QGEmulatesWithin G π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
-  intro AdvQ AdvR LAdv A pA hA
+  intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR LAdv A pA hA
   obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR LAdv S₂ pS₂ hS₂
   refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩

@@ -19,6 +19,11 @@ lends `LN κ q` wires of the adversary, and a call of the adversary's port `a` l
 of the environment. A classical participant has no register and its ports lend nothing
 (`Protocol.toQ`, `ExecAdversary.toQ`, `Environment.toQ`).
 
+The execution is defined for every lending type. But a call lends an embedding of its lending type
+into the caller's register, and every register of an execution is finite (`Wires`), so a port whose
+lending type is infinite cannot be called. The security notions (`QEmulatesWithin`) therefore
+require finite lending types; the execution and its lemmas do not.
+
 The participants have the shapes of the classical ones. A protocol is, as `Protocol`, a function
 to machines; its register `O κ` is part of its type. An adversary is a `QAdversary`, a register
 together with a machine, as `Adversary` is a machine; `QExecAdversary` is `QAdversary` at the
@@ -48,6 +53,9 @@ participant has its classical budgets (`Protocol.toQ_polyBounded`, `ExecAdversar
 
 * `QProtocol`, `QHybridProtocol`, `QAdversary`, `QExecAdversary`, `QEnvironmentOn`,
   `QEnvironment`, and their budgets.
+* `QIdealFunctionality`, `QIdealFunctionality.toQProtocol`: ideal functionalities that may act on
+  the wires lent to them, and their ideal protocols, as `IdealFunctionality` and
+  `IdealFunctionality.toProtocol`.
 * `QProtocol.compose`: subroutine replacement.
 * `Protocol.toQ`, `IdealFunctionality.toQ`, `ExecAdversary.toQ`, `Environment.toQ`: classical
   participants as quantum ones.
@@ -56,6 +64,8 @@ participant has its classical budgets (`Protocol.toQ_polyBounded`, `ExecAdversar
 ## Main results
 
 * `qExec_ofMachine`: with classical participants, the quantum execution is `UC.exec`.
+* `IdealFunctionality.toQ_toQProtocol`: the ideal protocol of a classical functionality's lift is
+  the lift of its classical ideal protocol.
 * `qExec_wires_irrel`: the placement of the protocol's register does not change the execution.
 * `qExec_eq_bind`, `qExec_of_init_pure`, `qExec_of_init_map`: the execution unfolded to the
   environment's program against the closed system, on the joint register.
@@ -126,7 +136,14 @@ variable (n : ℕ) (In Out NetQ NetR AdvQ AdvR : Type)
 /-- An `n`-party protocol, as `Protocol`: for every security parameter and set of corrupted
 parties, a closed quantum machine with register `O κ`, a party port and a network port. A call of
 the party port's `(i, x)` lends `LP κ (i, x)` wires, a call of the network port's `q` lends
-`LN κ q` wires. A classical protocol is the case `O = Empty` (`Protocol.toQ`). -/
+`LN κ q` wires. A classical protocol is the case `O = Empty` (`Protocol.toQ`).
+
+The register `O κ` belongs to the protocol's machine as a whole, as the state of a `Protocol`
+does: every activation, whichever party or network query it answers, may act on all of `O κ`.
+Ownership is per machine, not per party. Corruption routing (`QMachine.routeCorrupt`) restricts who
+may activate a party, not which wires the activation acts on; isolation between the parties' wires
+is a property of a particular protocol, not of this type. A distributed form, with one register per
+party, is future work. -/
 abbrev QProtocol (O : ℕ → Type) (LP : ℕ → Fin n × In → Type) (LN : ℕ → NetQ → Type) : Type 1 :=
   (κ : ℕ) → Finset (Fin n) →
     QMachine (O κ) (fun _ : Empty => Empty) OracleSpec.empty (Sum.elim (LP κ) (LN κ))
@@ -155,8 +172,46 @@ abbrev QEnvironment (LP : ℕ → Fin n × In → Type) (LAdv : ℕ → AdvQ →
 
 end Participants
 
+/-- A quantum ideal functionality, as `IdealFunctionality`: classical private state, and party
+inputs and backdoor queries answered by programs over the device of the wires their calls lend. A
+call of party `i` with input `x` lends `LP κ (i, x)` wires, a backdoor query `q` lends `LB κ q`
+wires; the functionality may act on them during the call, by unitaries and computational-basis
+measurements. It has no register: it keeps no quantum state between calls. A classical ideal
+functionality is the case that never acts on the lent wires (`IdealFunctionality.toQ`). -/
+structure QIdealFunctionality (n : ℕ) (In Out BackQ BackR : Type) (LP : ℕ → Fin n × In → Type)
+    (LB : ℕ → BackQ → Type) : Type 1 where
+  /-- The private classical state. -/
+  State : Type
+  /-- The initial state, given the security parameter and the corrupted parties. -/
+  init : ℕ → Finset (Fin n) → ProbComp State
+  /-- Party `i` gives input `x` (or polls) and receives its pending output, if any, acting on the
+  wires the call lends. -/
+  onInput : (κ : ℕ) → (i : Fin n) → (x : In) →
+    StateT State (ProbOracleComp (QDevice (LP κ (i, x)))) (Option Out)
+  /-- A backdoor query of the adversary, acting on the wires the call lends. -/
+  onBackdoor : (κ : ℕ) → (q : BackQ) → StateT State (ProbOracleComp (QDevice (LB κ q))) BackR
+
+/-- A device operation on the wires lent to an activation, made by the activation: the operation on
+the right summand of its wires `O ⊕ L`. -/
+@[expose] def lentOp {O L ι : Type} {LI Q : ι → Type} (op : QOp L) :
+    ProbOracleComp (QPorts (O ⊕ L) LI Q) (QDevice L op) :=
+  ProbOracleComp.query (spec := QPorts (O ⊕ L) LI Q) (.inl (op.map Function.Embedding.inr))
+
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {O : ℕ → Type} {LP : ℕ → Fin n × In → Type}
   {LN : ℕ → NetQ → Type} {LAdv : ℕ → AdvQ → Type}
+
+/-- The ideal protocol of a quantum ideal functionality, as `IdealFunctionality.toProtocol`: party
+inputs go to `onInput`, the network port is the backdoor, and each call's program acts on the wires
+the call lends. It has no register. -/
+@[expose] def QIdealFunctionality.toQProtocol {BackQ BackR : Type} {LB : ℕ → BackQ → Type}
+    (F : QIdealFunctionality n In Out BackQ BackR LP LB) :
+    QProtocol n In Out BackQ BackR (fun _ => Empty) LP LB :=
+  fun κ C => {
+    State := F.State
+    init := F.init κ C
+    handle
+      | .inl (i, x) => fun s => ProbOracleComp.simulate lentOp ((F.onInput κ i x).run s)
+      | .inr q => fun s => ProbOracleComp.simulate lentOp ((F.onBackdoor κ q).run s) }
 
 /-- Subroutine replacement `ρ^σ`, as `compose`: the hybrid protocol `ρ` with its subroutine calls
 answered by `σ` behind static-corruption routing. The registers add. The adversary reaches `σ`'s
@@ -236,12 +291,27 @@ lent. -/
     QProtocol n In Out NetQ NetR (fun _ => Empty) LP LN :=
   fun κ C => QMachine.ofMachine _ _ (π κ C)
 
-/-- The ideal protocol of a functionality, as a quantum protocol: its machines are
-`QFunctionality`s, which ignore the wires the parties lend. -/
-abbrev _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQ {BackQ BackR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) :
-    QProtocol n In Out BackQ BackR (fun _ => Empty) LP (fun _ _ => Empty) :=
-  Protocol.toQ F.toProtocol
+/-- A classical ideal functionality as a quantum one: it ignores the wires its callers lend. -/
+@[expose] def _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQ {BackQ BackR : Type}
+    {LB : ℕ → BackQ → Type} (F : IdealFunctionality n In Out BackQ BackR) :
+    QIdealFunctionality n In Out BackQ BackR LP LB where
+  State := F.State
+  init := F.init
+  onInput _ i x := fun s => ProbOracleComp.sample ((F.onInput i x).run s)
+  onBackdoor _ q := fun s => ProbOracleComp.sample ((F.onBackdoor q).run s)
+
+/-- **The classical ideal protocol, lifted**: the ideal protocol of a classical functionality's lift
+is the lift of its classical ideal protocol. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.toQ_toQProtocol {BackQ BackR : Type}
+    {LB : ℕ → BackQ → Type} (F : IdealFunctionality n In Out BackQ BackR) :
+    (F.toQ (LP := LP) (LB := LB)).toQProtocol = Protocol.toQ F.toProtocol := by
+  funext κ C
+  change QMachine.mk F.State (F.init κ C) _ = QMachine.mk F.State (F.init κ C) _
+  congr 1
+  funext q s
+  rcases q with ⟨i, x⟩ | q
+  · exact (ProbOracleComp.simulate_sample _ _).trans (ProbOracleComp.simulate_sample _ _).symm
+  · exact (ProbOracleComp.simulate_sample _ _).trans (ProbOracleComp.simulate_sample _ _).symm
 
 /-- A classical adversary as a quantum one: no register, and it lends nothing. -/
 @[expose] def _root_.Cslib.Crypto.Protocols.UC.ExecAdversary.toQ

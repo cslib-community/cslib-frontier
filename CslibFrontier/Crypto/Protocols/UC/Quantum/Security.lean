@@ -22,7 +22,18 @@ definitions of `UC/Emulation.lean`.
   its input and the initial state of its wires, distinguishes `(π, A)` from `(φ, S)` with advantage
   at most `ε pA pZ κ`. The registers are part of the adversary and the simulator, and the initial
   state is part of the environment, so the quantifiers are those of `EmulatesWithin`.
-* `QRealizesWithin π F g ε` is emulation of the ideal protocol of `F`.
+* `QRealizesWithin π F g ε` is emulation of the ideal protocol of a quantum ideal functionality
+  `F` (`QIdealFunctionality.toQProtocol`), which may act on the wires its callers lend. A classical
+  functionality enters through its lift `IdealFunctionality.toQ`, whose ideal protocol is the lift
+  of the classical one (`IdealFunctionality.toQ_toQProtocol`).
+
+**Finite lending.** Both notions require finite lending types: those of the protocols' party and
+network ports, of the ideal functionality's backdoor, and of the adversary's port, which is
+quantified with the adversary. A call lends an embedding of its lending type into the caller's
+register, and every register of an execution is finite (`Wires`); so a port with an infinite
+lending type, such as `ℕ`, cannot be called, and two protocols that differ only behind such a port
+could not be told apart. The execution (`qExec`) and the advantage (`qAdvantage`) are defined for
+every lending type.
 
 Reflexivity and transitivity are proved as for `EmulatesWithin`: the adversary is its own
 simulator, and the simulator of a simulator is a simulator.
@@ -114,6 +125,12 @@ and error `ε`. Every quantum adversary `A` with per-activation budget `pA` has 
 advantage at most `ε pA pZ κ`. The quantifiers are those of `EmulatesWithin`: the simulator's
 register is part of the simulator, and the environment's initial state part of the environment.
 
+Every lending type is finite: the protocols' party and network ports (`LP`, `LN₁`, `LN₂`) and the
+adversary's port (`LAdv`, over which the quantifier ranges). A call lends an embedding of its
+lending type into the caller's register, which is finite (`Wires`), so a port with an infinite
+lending type cannot be called, and protocols that differ only behind such a port would emulate each
+other trivially.
+
 *Source.* None: there is no source for this definition in `references.bib`. It is the quantum
 counterpart of `EmulatesWithin` (UC emulation of [Canetti2020], Definition 15, with the
 differences listed there), with these further differences.
@@ -131,10 +148,11 @@ notion restricted to classical participants is `EmulatesWithin`
 (`emulatesWithin_iff_qAdvantage_toQ`); no implication between `QEmulatesWithin` itself and
 `EmulatesWithin` is proved. It is reflexive and transitive (`QEmulatesWithin.refl`,
 `QEmulatesWithin.trans`). Quantum composition is not established here. -/
-@[expose] def QEmulatesWithin (π : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁)
+@[expose] def QEmulatesWithin [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN₁ κ q)]
+    [∀ κ q, Finite (LN₂ κ q)] (π : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁)
     (φ : QProtocol n In Out NetQ₂ NetR₂ O₂ LP LN₂) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
-  ∀ (AdvQ AdvR : Type) (LAdv : ℕ → AdvQ → Type)
+  ∀ (AdvQ AdvR : Type) (LAdv : ℕ → AdvQ → Type) [∀ κ q, Finite (LAdv κ q)]
     (A : QExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR LP LN₁ LAdv) (pA : Polynomial ℕ),
     A.PolyBounded pA →
     ∃ (S : QExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR LP LN₂ LAdv) (pS : Polynomial ℕ),
@@ -142,22 +160,30 @@ notion restricted to classical participants is `EmulatesWithin`
         ∀ (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR LP LAdv) (pZ : Polynomial ℕ),
           Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool), qAdvantage π φ A S C Z κ z ≤ ε pA pZ κ
 
-/-- Concrete quantum UC realization: protocol `π` emulates the ideal protocol of `F`, whose
-machines ignore the wires the parties lend.
+/-- Concrete quantum UC realization: protocol `π` emulates the ideal protocol of the quantum ideal
+functionality `F` (`QIdealFunctionality.toQProtocol`), which may act on the wires the parties and
+the backdoor queries lend. A classical functionality `F` is realized as `F.toQ`, whose ideal
+protocol is the lift of the classical one (`IdealFunctionality.toQ_toQProtocol`). The backdoor
+lending `LB` is finite, as the lending of every port in `QEmulatesWithin`.
 
 *Source.* None: there is no source for this definition in `references.bib`. It is the quantum
 counterpart of `RealizesWithin` (UC realization of [Canetti2020], Definition 20), with
-`QEmulatesWithin` in place of `EmulatesWithin`.
+`QEmulatesWithin` in place of `EmulatesWithin` and an ideal functionality that may act on lent
+wires.
 
 *Status.* This notion is novel to this library. Its relation to `RealizesWithin` is that of
 `QEmulatesWithin` to `EmulatesWithin`: the executions agree for classical participants, and no
 implication between the two notions is proved. -/
-abbrev QRealizesWithin {BackQ BackR : Type} (π : QProtocol n In Out NetQ NetR O LP LN)
-    (F : IdealFunctionality n In Out BackQ BackR) (g : Polynomial ℕ)
+abbrev QRealizesWithin {BackQ BackR : Type} {LB : ℕ → BackQ → Type} [∀ κ x, Finite (LP κ x)]
+    [∀ κ q, Finite (LN κ q)] [∀ κ q, Finite (LB κ q)] (π : QProtocol n In Out NetQ NetR O LP LN)
+    (F : QIdealFunctionality n In Out BackQ BackR LP LB) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
-  QEmulatesWithin π F.toQ g ε
+  QEmulatesWithin π F.toQProtocol g ε
 
 namespace QEmulatesWithin
+
+variable [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN κ q)] [∀ κ q, Finite (LN₁ κ q)]
+  [∀ κ q, Finite (LN₂ κ q)] [∀ κ q, Finite (LN₃ κ q)]
 
 /-- A larger error bound is still an error bound. -/
 theorem mono {π : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
@@ -165,14 +191,14 @@ theorem mono {π : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
     {ε ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
     (h : QEmulatesWithin π φ g ε) (hε : ∀ pA pZ κ, ε pA pZ κ ≤ ε' pA pZ κ) :
     QEmulatesWithin π φ g ε' := by
-  intro AdvQ AdvR LAdv A pA hA
+  intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR LAdv A pA hA
   exact ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z => (hadv C Z pZ hZ κ z).trans (hε pA pZ κ)⟩
 
 /-- Every protocol emulates itself with zero error: the adversary is its own simulator. -/
 theorem refl (π : QProtocol n In Out NetQ NetR O LP LN) :
     QEmulatesWithin π π Polynomial.X (fun _ _ _ => 0) :=
-  fun _ _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z =>
+  fun _ _ _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z =>
     le_of_eq (qAdvantage_self π A C Z κ z)⟩
 
 /-- Transitivity of concrete quantum UC emulation, as `EmulatesWithin.trans`: the simulator for
@@ -186,7 +212,7 @@ theorem trans {π₁ : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
     (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
     QEmulatesWithin π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
-  intro AdvQ AdvR LAdv A pA hA
+  intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR LAdv A pA hA
   obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR LAdv S₂ pS₂ hS₂
   refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩

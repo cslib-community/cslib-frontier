@@ -411,6 +411,15 @@ scoped instance isEmpty_sumElim {β γ : Type} {f : β → Type} {g : γ → Typ
   | .inl b => inferInstanceAs (IsEmpty (f b))
   | .inr c => inferInstanceAs (IsEmpty (g c))
 
+/-- Lending from a sum of families of finite types lends finitely many wires. The security notions
+require finite lending types (`QEmulatesWithin`), and the lending of a composed port is such a sum
+(`QProtocol.compose`). -/
+instance finite_sumElim {β γ : Type} {f : β → Type} {g : γ → Type} [∀ b, Finite (f b)]
+    [∀ c, Finite (g c)] (x : β ⊕ γ) : Finite (Sum.elim f g x) :=
+  match x with
+  | .inl b => inferInstanceAs (Finite (f b))
+  | .inr c => inferInstanceAs (Finite (g c))
+
 /-- A classical call: the query, lending no wires. -/
 abbrev liftC {ι V : Type} {L Q : ι → Type} [∀ i, IsEmpty (L i)] (i : ι) :
     ProbOracleComp (QPorts V L Q) (Q i) :=
@@ -972,23 +981,6 @@ against it costs at most `t + 1` calls, as a call against a classical machine do
 machine has its classical budgets (`QMachine.isBounded_ofMachine`). -/
 
 section Budgets
-
-/-- A substitution whose handlers make at most one external query each keeps a program's budget of
-external queries; private samples are free (`ProbOracleComp.IsQueryBounded`). -/
-theorem isQueryBounded_simulate {ι ι' β : Type} {spec : ι → Type} {spec' : ι' → Type}
-    {h : (q : ι) → ProbOracleComp spec' (spec q)} (hh : ∀ q, (h q).IsQueryBounded 1)
-    {p : ProbOracleComp spec β} {m : ℕ} (hp : p.IsQueryBounded m) :
-    (ProbOracleComp.simulate h p).IsQueryBounded m := by
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
-  rcases q with k | q
-  · exact ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k)
-  · exact hh q
-
-/-- Renaming wires makes one external query per call. -/
-theorem isQueryBounded_wireMap {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
-    (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) : (wireMap (L := L) (Q := Q) f q).IsQueryBounded 1 := by
-  rcases q with op | ⟨g, e⟩ <;> exact ProbOracleComp.IsQueryBounded.query _
 
 /-- Embedded sampling makes as many calls as the closed program, as `Machine.isQueryBounded_sample`.
 -/

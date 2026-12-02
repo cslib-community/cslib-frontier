@@ -141,7 +141,14 @@ section UC
 variable {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In → Type} {LN : NetQ → Type}
 
 /-- `routeCorrupt` of `UC/Composition.lean`: the routed network port lends, for a corrupted
-party's input, what that party's port lends. -/
+party's input, what that party's port lends.
+
+Routing restricts who may activate party `i`: the environment for an honest party, the adversary
+for a corrupted one. It does not restrict which wires an activation acts on: every activation of
+`P` may act on all of `P`'s register `O`, as every activation of a classical protocol may read and
+write all of its state. Ownership of the register is per machine, not per party; isolation between
+the parties' wires is a property of a particular protocol, not of the routing. A distributed form,
+with one register per party, is future work. -/
 @[expose] def QMachine.routeCorrupt (C : Finset (Fin n))
     (P : QMachine O LI I (Sum.elim LP LN) (protocolSpec n In Out NetQ NetR)) :
     QMachine O LI I (Sum.elim LP (Sum.elim LP LN))
