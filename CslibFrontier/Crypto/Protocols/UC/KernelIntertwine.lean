@@ -35,6 +35,13 @@ literature.
   a program from a state satisfying the invariant.
 * `Cslib.Crypto.Protocols.UC.Machine.eval_run_eq_of_kernel`: two machines related by a kernel
   give every program the same outcome distribution.
+* `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_bind`,
+  `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_query_bind`: bind and single-query
+  stepping laws for `closeEval (M.runFrom · s)`.
+* `Cslib.Crypto.Protocols.UC.Machine.mem_support_closeEval_runFrom_absorbing`: absorbing state
+  predicates are preserved in the support of any closed-machine run.
+* `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_dead_eq`: dead-state relational coupling
+  for two closed machines collapsing dead branches to a fixed distribution `bot`.
 
 ## References
 
@@ -151,6 +158,91 @@ theorem eval_run_eq_of_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M�
     fun y => PMF.bind_const (μ y.2) (PMF.pure y.1)
   simp only [PMF.map_bind, PMF.map_comp, hc] at h
   exact h
+
+/-- Running `p >>= k` on a closed machine `M` evaluates to binding `closeEval (M.runFrom p s)`
+with the continuation run. -/
+theorem closeEval_runFrom_bind {β : Type} (M : Machine OracleSpec.empty E)
+    (p : ProbOracleComp E α) (k : α → ProbOracleComp E β) (s : M.State) :
+    closeEval (M.runFrom (p >>= k) s) =
+      (closeEval (M.runFrom p s)).bind fun x => closeEval (M.runFrom (k x.1) x.2) := by
+  rw [runFrom_bind, closeEval_bind]
+
+/-- Running `ProbOracleComp.query q >>= k` on a closed machine `M` evaluates to binding the
+single-step handler distribution `closeEval ((M.handle q).run s)` with the continuation run. -/
+theorem closeEval_runFrom_query_bind {β : Type} (M : Machine OracleSpec.empty E)
+    (q : ιE) (k : E q → ProbOracleComp E β) (s : M.State) :
+    closeEval (M.runFrom (ProbOracleComp.query (spec := E) q >>= k) s) =
+      (closeEval ((M.handle q).run s)).bind fun x => closeEval (M.runFrom (k x.1) x.2) := by
+  rw [closeEval_runFrom_bind, runFrom_query]
+
+/-- If a state predicate `P` is absorbing under every activation of a closed machine `M`, then
+every final state in the support of `M.runFrom prog s` satisfies `P` whenever `s` does. -/
+theorem mem_support_closeEval_runFrom_absorbing (M : Machine OracleSpec.empty E)
+    (P : M.State → Prop)
+    (hkeep : ∀ (q : ιE) (s : M.State), P s →
+      ∀ x ∈ (closeEval ((M.handle q).run s)).support, P x.2)
+    (prog : ProbOracleComp E α) (s : M.State) (hs : P s)
+    {x : α × M.State} (hx : x ∈ (closeEval (M.runFrom prog s)).support) : P x.2 :=
+  (mem_support_closeEval_runFrom_invariant M (fun _ => True) (fun a b => P a → P b)
+    (fun _ h => h) (fun h1 h2 h => h2 (h1 h)) prog
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) s hx
+    fun q s' _ _ hy hp => hkeep q s' hp _ hy) hs
+
+private theorem closeEval_runFrom_dead_const {δ : Type} (M : Machine OracleSpec.empty E)
+    (dead : M.State → Bool) (bot : PMF δ)
+    (hkeep : ∀ (q : ιE) (s : M.State), dead s = true →
+      ∀ x ∈ (closeEval ((M.handle q).run s)).support, dead x.2 = true)
+    (prog : ProbOracleComp E α) (s : M.State) (hs : dead s = true)
+    (f : α × M.State → PMF δ) (hf : ∀ x, dead x.2 = true → f x = bot) :
+    (closeEval (M.runFrom prog s)).bind f = bot :=
+  (Probability.PMF.bind_congr_on_support _ _ _ fun x hx =>
+    hf x (mem_support_closeEval_runFrom_absorbing M (fun s => dead s = true) hkeep prog s hs
+      hx)).trans (PMF.bind_const _ bot)
+
+/-- **Dead-state relational coupling** for two closed machines `M₁`, `M₂` sharing an export
+interface `E`: if `dead₁`, `dead₂` are absorbing boolean flags and every `Inv`-satisfying query
+from live `R`-related states agrees on continuations that collapse dead states to `bot`, then
+running any `Inv`-safe program agrees on such continuations. -/
+theorem closeEval_runFrom_dead_eq {δ : Type} (M₁ M₂ : Machine OracleSpec.empty E)
+    (Inv : ιE → Prop) (R : M₁.State → M₂.State → Prop)
+    (dead₁ : M₁.State → Bool) (dead₂ : M₂.State → Bool) (bot : PMF δ)
+    (prog : ProbOracleComp E α)
+    (hinv : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Inv) prog)
+    (s₁ : M₁.State) (s₂ : M₂.State) (hR : R s₁ s₂)
+    (hd₁ : dead₁ s₁ = false) (hd₂ : dead₂ s₂ = false)
+    (f₁ : α × M₁.State → PMF δ) (f₂ : α × M₂.State → PMF δ)
+    (hf₁ : ∀ x, dead₁ x.2 = true → f₁ x = bot) (hf₂ : ∀ x, dead₂ x.2 = true → f₂ x = bot)
+    (hfeq : ∀ a s₁' s₂', dead₁ s₁' = false → dead₂ s₂' = false → R s₁' s₂' →
+      f₁ (a, s₁') = f₂ (a, s₂'))
+    (hkeep₁ : ∀ (q : ιE) (s : M₁.State), dead₁ s = true →
+      ∀ x ∈ (closeEval ((M₁.handle q).run s)).support, dead₁ x.2 = true)
+    (hkeep₂ : ∀ (q : ιE) (s : M₂.State), dead₂ s = true →
+      ∀ x ∈ (closeEval ((M₂.handle q).run s)).support, dead₂ x.2 = true)
+    (hstep : ∀ (q : ιE) (s₁' : M₁.State) (s₂' : M₂.State),
+      Inv q → R s₁' s₂' → dead₁ s₁' = false → dead₂ s₂' = false →
+      ∀ (k₁ : E q × M₁.State → PMF δ) (k₂ : E q × M₂.State → PMF δ),
+        (∀ x, dead₁ x.2 = true → k₁ x = bot) →
+        (∀ x, dead₂ x.2 = true → k₂ x = bot) →
+        (∀ r t₁ t₂, dead₁ t₁ = false → dead₂ t₂ = false → R t₁ t₂ →
+          k₁ (r, t₁) = k₂ (r, t₂)) →
+        (closeEval ((M₁.handle q).run s₁')).bind k₁ =
+          (closeEval ((M₂.handle q).run s₂')).bind k₂) :
+    (closeEval (M₁.runFrom prog s₁)).bind f₁ = (closeEval (M₂.runFrom prog s₂)).bind f₂ := by
+  induction prog using OracleComp.induction generalizing s₁ s₂ with
+  | pure a =>
+    exact (PMF.pure_bind _ _).trans ((hfeq a s₁ s₂ hd₁ hd₂ hR).trans (PMF.pure_bind _ _).symm)
+  | query_bind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hinv
+    simp only [PFunctor.FreeM.bind_eq_bind, closeEval_runFrom_bind, runFrom_call, PMF.bind_bind]
+    rcases q with k | e
+    · rw [closeEval_handler_coin M₁ k s₁, closeEval_handler_coin M₂ k s₂,
+        PMF.bind_bind, PMF.bind_bind]
+      exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
+        rw [PMF.pure_bind, PMF.pure_bind]; exact ih r (hcont r) s₁ s₂ hR hd₁ hd₂
+    · exact hstep e s₁ s₂ hq hR hd₁ hd₂ _ _
+        (fun x hx => closeEval_runFrom_dead_const M₁ dead₁ bot hkeep₁ (cont x.1) x.2 hx f₁ hf₁)
+        (fun x hx => closeEval_runFrom_dead_const M₂ dead₂ bot hkeep₂ (cont x.1) x.2 hx f₂ hf₂)
+        (fun r t₁ t₂ ht₁ ht₂ hRt => ih r (hcont r) t₁ t₂ hRt ht₁ ht₂)
 
 end Machine
 
