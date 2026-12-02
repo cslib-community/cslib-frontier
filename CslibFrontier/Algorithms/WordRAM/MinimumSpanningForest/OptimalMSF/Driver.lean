@@ -362,57 +362,27 @@ private theorem optimalMSFFinishProg_spec {w nOrig n₀ nEnd r0 selBuf ebEnd sel
       obtain ⟨hu, hv, _, _⟩ := hes_holds j hj
       exact ⟨hu ▸ (esEnd[j]'hj).u.isLt, hv ▸ (esEnd[j]'hj).v.isLt⟩
     -- Stage 1: Fredman–Tarjan solves the remaining graph, which is small or dense.
-    obtain ⟨hsafe1, hdc⟩ : denseCaseSafe w ⟨nEnd, esEnd.length, ebEnd⟩ s ∧
-        FramedTriple w s (denseCaseProg ⟨nEnd, esEnd.length, ebEnd⟩)
-          (39178 * esEnd.length + 18 * nEnd + 1137931) ∅ fun dc s₁ =>
-          dc.numVertices = nEnd ∧ s.frontier ≤ dc.edgeBase ∧
-          dc.edgeBase + 4 * dc.numEdges ≤ s₁.frontier ∧
-          s₁.frontier ≤ s.frontier + 3365 * esEnd.length + 8 * nEnd + 97283 ∧
-          Memory.WellFormed w s₁ ∧
-          ∃ msfEs : List (IndexedEdge nEnd),
-            msfEs.length = dc.numEdges ∧ HoldsIndexedEdges dc.edgeBase msfEs s₁.mem ∧
-            msfEs.Subperm esEnd ∧
-            IsMinSpanningForest (esEnd.map IndexedEdge.toWeighted)
-              (msfEs.map IndexedEdge.toWeighted) := by
+    have hbeta_le : esEnd.length * Nat.iterClogBeta ((2 * esEnd.length) / nEnd) nEnd ≤
+        44 * esEnd.length + 1280 := by
+      have h := Nat.mul_iterClogBeta_div_le_iterLog (by decide : 1 ≤ 3) esEnd.length nEnd
+      simp only [Nat.reduceAdd, Nat.reduceMul, Nat.mul_assoc] at h
       rcases hdense_cond with h0 | hn64 | hdense
       · exact absurd h0 hm0
-      · have hlog64 : Nat.iterLog 3 nEnd ≤ 1 := by
-          have h1 : Nat.iterLog 3 nEnd ≤ Nat.iterLog 3 64 := Nat.iterLog_mono 3 hn64
-          have h64_eq : Nat.iterLog 3 64 = 1 := by decide
-          omega
-        have hbeta_le : esEnd.length * Nat.iterClogBeta ((2 * esEnd.length) / nEnd) nEnd ≤
-            4 * esEnd.length + 1280 := by
-          have h := Nat.mul_iterClogBeta_div_le_iterLog (by decide : 1 ≤ 3) esEnd.length nEnd
-          simp only [Nat.reduceAdd, Nat.reduceMul, Nat.mul_assoc] at h
-          have hm1 : max 1 (Nat.iterLog 3 nEnd) = 1 := by omega
-          rw [hm1, Nat.mul_one] at h
-          have hn1280 : 20 * nEnd ≤ 1280 := by omega
-          omega
-        have hfit_dc : Fits w (s.frontier +
-            (21 * esEnd.length + 8 * nEnd +
-              76 * esEnd.length * Nat.iterClogBeta ((2 * esEnd.length) / nEnd) nEnd + 3)) :=
-          hfit.of_le (by rw [Nat.mul_assoc 76]; omega)
-        refine ⟨⟨h16, hes_fr, hfit_dc, hes_bd⟩, (denseCaseProg_spec h16 hwf hes_holds hes_fr
-          hfit_dc).mono (by rw [Nat.mul_assoc 889]; omega) fun _ _ ⟨h0, h1, h2, h3, h4⟩ =>
-          ⟨h0, h1, h2, by rw [Nat.mul_assoc 76] at h3; omega, h4⟩⟩
-      · have hdense' : nEnd * max 1 (Nat.iterLog 3 n₀) ≤ 2 * esEnd.length :=
-          (Nat.mul_le_mul_left nEnd hr0_log).trans hdense
-        have hfit_safe : Fits w (s.frontier + (21 * esEnd.length + 8 * nEnd +
-            76 * esEnd.length * Nat.iterClogBeta ((2 * esEnd.length) / nEnd) nEnd + 3)) := by
-          have hmax_le : max 1 (Nat.iterLog 3 nEnd) ≤ max 1 (Nat.iterLog 3 n₀) :=
-            max_le_max le_rfl (Nat.iterLog_mono 3 hn_le_n0)
-          have hft := Nat.mul_iterClogBeta_div_le_iterLog (by decide : 1 ≤ 3) esEnd.length nEnd
-          simp only [Nat.reduceAdd, Nat.reduceMul, Nat.mul_assoc] at hft
-          have hmul_iter : nEnd * max 1 (Nat.iterLog 3 nEnd) ≤ 2 * esEnd.length :=
-            (Nat.mul_le_mul_left nEnd hmax_le).trans hdense'
-          have hle44 : esEnd.length * Nat.iterClogBeta ((2 * esEnd.length) / nEnd) nEnd ≤
-              44 * esEnd.length := by omega
-          exact hfit.of_le (by rw [Nat.mul_assoc 76]; omega)
-        refine ⟨⟨h16, hes_fr, hfit_safe, hes_bd⟩, (denseCaseProg_spec_of_dense h16 hwf hn_le_n0
-          hdense' hes_holds hes_fr (hfit.of_le (by omega))).mono (by omega)
-          fun _ _ ⟨h0, h1, h2, h3, h4⟩ => ⟨h0, h1, h2, by omega, h4⟩⟩
+      · have hlog64 : Nat.iterLog 3 nEnd ≤ 1 :=
+          (Nat.iterLog_mono 3 hn64).trans (by decide : Nat.iterLog 3 64 ≤ 1)
+        rw [show max 1 (Nat.iterLog 3 nEnd) = 1 by omega, Nat.mul_one] at h
+        omega
+      · have hmul_iter : nEnd * max 1 (Nat.iterLog 3 nEnd) ≤ 2 * esEnd.length :=
+          (Nat.mul_le_mul_left nEnd
+            ((max_le_max le_rfl (Nat.iterLog_mono 3 hn_le_n0)).trans hr0_log)).trans hdense
+        omega
+    have hfit_dc : Fits w (s.frontier + (21 * esEnd.length + 8 * nEnd +
+        76 * esEnd.length * Nat.iterClogBeta ((2 * esEnd.length) / nEnd) nEnd + 3)) :=
+      hfit.of_le (by rw [Nat.mul_assoc 76]; omega)
     obtain ⟨dc, s₁, h_dc, h_s1, h1, hmod1, -, hdc1_ge_s, hdc_fr, hs1_fr, hwf1, msfSub, hmsf_len,
-      hmsf_holds, hmsf_sub, hmsf_msf⟩ := hdc.exists_eq
+      hmsf_holds, hmsf_sub, hmsf_msf⟩ :=
+      (denseCaseProg_spec h16 hwf hes_holds hes_fr hfit_dc).exists_eq
+    rw [Nat.mul_assoc 76] at hs1_fr
     obtain ⟨remIds, hrem_val, hrem_msf⟩ := hinv.2.2.2.2 msfSub hmsf_sub hmsf_msf
     have hrem_len : remIds.length = dc.numEdges := by
       simpa [hmsf_len] using congrArg List.length hrem_val
@@ -454,17 +424,18 @@ private theorem optimalMSFFinishProg_spec {w nOrig n₀ nEnd r0 selBuf ebEnd sel
     refine ⟨⟨h16, hfit_sel1, fun h => absurd h hm0, fun _ => ?_⟩, ?_⟩
     · dsimp only
       rw [h_dc, h_s1]
-      refine ⟨hsafe1, ⟨h16, by dsimp only; omega, by dsimp only; omega⟩, ?_⟩
+      refine ⟨⟨h16, hes_fr, hfit_dc, hes_bd⟩,
+        ⟨h16, by dsimp only; omega, by dsimp only; omega⟩, ?_⟩
       rw [h_tot, h_s2]
       refine ⟨h16, by dsimp only; omega, hfit_emit, fun j hj => ?_⟩
       dsimp only at hj ⊢; rw [hall_mem j (by omega)]; have := (allIds[j]'(by omega)).isLt; omega
     simp only [optimalMSFFinishProg, hm0, ↓reduceIte]
-    exact (FramedTriple.call_eq (h1.frame_mono (Set.subset_univ _)) subset_rfl <|
-      FramedTriple.call_eq (h2.frame_mono (Set.subset_univ _)) subset_rfl <|
+    exact (FramedTriple.call_eq h1 (Set.subset_univ _) <|
+      FramedTriple.call_eq h2 (Set.subset_univ _) <|
       (h3.frame_mono (Set.subset_univ _)).mono le_rfl fun _ _ ⟨hout, _, _, hlist⟩ =>
         ⟨allIds.map fun i => es[i.val], hrem_msf, by simp [allIds, htot_le], hlist,
           by rw [hout]; exact hfit.of_le (by simp only [List.length_map]; omega)⟩).mono
-      (by omega) fun _ _ => id
+      (by rw [Nat.mul_assoc 889]; omega) fun _ _ => id
 
 /-! ## Section 4: Private Small-Vertex (`optimalMSFBranchA`) & Large-Vertex (`optimalMSFBranchB`) -/
 
@@ -576,9 +547,9 @@ private theorem optimalMSFBranchA_spec {w nOrig n₀ edgeBase₀ : ℕ}
   dsimp only at h3
   refine msfStage_iff.mpr ⟨⟨h16, hfit.of_le (by dsimp only; omega),
     ⟨h16, hes0_fr, hfit_dc, hes0_bd⟩, ?_⟩,
-    (FramedTriple.call_eq (h1.frame_mono (Set.subset_univ _)) subset_rfl <|
+    (FramedTriple.call_eq h1 (Set.subset_univ _) <|
       FramedTriple.allocDirty_bind hfit_alloc <|
-      FramedTriple.call_eq (h2.frame_mono (Set.subset_univ _)) subset_rfl <|
+      FramedTriple.call_eq h2 (Set.subset_univ _) <|
       (h3.frame_mono (Set.subset_univ _)).mono le_rfl fun _ _ ⟨hout, _, _, hlist⟩ =>
         ⟨_, hrem_msf, by simp [hrem_len, hdc2_le], hlist,
           by rw [hout]; exact hfit.of_le (by simp only [List.length_map]; omega)⟩).mono
@@ -783,7 +754,7 @@ private theorem optimalMSFBranchB_spec {w nOrig n₀ edgeBase₀ : ℕ}
     (optDepthMN_mono_m hm₀_le).trans (optDepthMN_mono_n hn₀_le)
   refine msfStage_iff.mpr ⟨⟨h16, hfit.of_le ?_, hfit.of_le ?_, hfit.of_le ?_, hfit.of_le ?_,
     hfit.of_le ?_, (precomputeDTProgSafe_iff w r0 s).mpr hfit_dt, ?_⟩,
-    (FramedTriple.call_eq (h1.frame_mono (Set.empty_subset _)) subset_rfl <|
+    (FramedTriple.call_eq h1 (Set.subset_univ _) <|
       FramedTriple.allocDirty_bind hfit_alloc <|
       FramedTriple.call_eq (FramedTriple.univ_of_realization hv_loop hcost_loop h_stFin h_s3)
         subset_rfl hfin).mono ?_ fun _ _ => id⟩
@@ -917,7 +888,7 @@ private theorem optimalMSFNonEmptyProg_spec {w n : ℕ} (es : List (WeightedEdge
         (MSFEmitted w es) by
     obtain ⟨hs0, hs1, hft⟩ := h
     refine msfStage_iff.mpr ⟨⟨h16, ⟨h16, by dsimp only; omega, hfit_init, hraw_bd⟩, ?_⟩,
-      (FramedTriple.call_eq (h1.frame_mono (Set.subset_univ _)) subset_rfl hft).mono
+      (FramedTriple.call_eq h1 (Set.subset_univ _) hft).mono
         (by linarith) fun _ _ => id⟩
     dsimp only
     rw [h_pre, h_s1]
@@ -968,7 +939,7 @@ private theorem optimalMSFNonEmptyProg_spec {w n : ℕ} (es : List (WeightedEdge
       rw [h_r0, h_s2]
       exact ⟨fun h => (hA h).1, fun h => (hB h).1⟩
     simp only [hm0, ↓reduceIte]
-    exact (FramedTriple.call_eq (hl.frame_mono (Set.empty_subset _)) subset_rfl
+    exact (FramedTriple.call_eq hl (Set.subset_univ _)
       (FramedTriple.ite (fun h => (hA h).2) fun h => (hB h).2)).mono (Nat.zero_add _).le
       fun _ _ => id
 
