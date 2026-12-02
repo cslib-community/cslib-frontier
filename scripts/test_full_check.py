@@ -549,7 +549,9 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
 
     VOLUME = "github.event_name == 'merge_group' && vars.NAMESPACE_CACHE_VOLUME == 'merge-group'"
-    DIGEST_WITH = "path: ./.lake/packages-digest\nkey: packages-digest-" + PREFIX
+    DIGEST_WITH = ("path: ./.lake/packages-digest\nkey: packages-digest-" + PREFIX +
+                   "-${{ github.run_id }}-${{ github.run_attempt }}\n"
+                   "restore-keys: packages-digest-" + PREFIX + "-")
 
     def test_only_merge_groups_with_the_variable_use_the_cache_volume(self):
         """#10370: with NAMESPACE_CACHE_VOLUME unset, both steps are skipped and the packages
@@ -582,8 +584,10 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
     def test_only_main_records_the_digest_that_merge_groups_check_the_volume_against(self):
         """The digest is of what the exact Actions cache entry unpacked on `main`, taken before
-        any later step can change `.lake/packages`, and saved under a key that the prune job,
-        which deletes `lake-` entries, leaves alone."""
+        any later step can change `.lake/packages`. Every such push computes it and saves a new
+        record when it differs from the newest one, under a key that is new for each run, so a
+        packages entry that `main` saved again is recorded again without anyone deleting
+        anything. The prune job, which deletes `lake-` entries, leaves these alone."""
         restore = self.step("Restore the packages digest recorded on main")
         self.assertEqual(restore.get("id"), "packages-digest")
         self.assertEqual(restore["if"], f"{self.ENABLED} && ({self.MAIN} || {self.VOLUME})")
@@ -591,11 +595,10 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
         record = self.step("Record the packages digest")
         self.assertEqual(record["if"],
-                         f"{self.MAIN} && steps.packages-cache.outputs.cache-hit == 'true' && "
-                         "steps.packages-digest.outputs.cache-hit != 'true'")
+                         f"{self.MAIN} && steps.packages-cache.outputs.cache-hit == 'true'")
         self.assertEqual(record["run"], "python3 -B scripts/ci/cache_volume.py digest")
         save = self.step("Save the packages digest to the Actions cache")
-        self.assertEqual(save["if"], "steps.record-packages-digest.outcome == 'success'")
+        self.assertEqual(save["if"], "steps.record-packages-digest.outputs.changed == 'true'")
         self.assertEqual(save["with"], "path: ./.lake/packages-digest\n"
                          "key: ${{ steps.packages-digest.outputs.cache-primary-key }}")
         seal = self.at("Seal .lake/packages on the cache volume")

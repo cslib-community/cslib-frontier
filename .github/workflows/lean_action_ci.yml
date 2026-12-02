@@ -230,11 +230,11 @@ jobs:
       # a runner with a cache volume reads `.lake/packages` from a copy there instead of
       # downloading it (#10370, scripts/ci/cache_volume.py). Merge groups can write to the volume,
       # so a job uses the copy only when its contents have the SHA-256 that a push to `main`
-      # recorded for the Actions cache entry and saved as the `packages-digest-…` entry, which a
-      # merge group can read and cannot replace. The copy is the read-only lower layer of an
-      # overlay, so what the job writes to `.lake/packages` ends with the job. Without a matching
-      # copy, the Actions cache restore below unpacks onto the volume, and the seal step closes
-      # the copy before any step runs repository code.
+      # recorded for the Actions cache entry. The record is the newest `packages-digest-…` entry;
+      # merge groups can read those and cannot add to them. The copy is the read-only lower
+      # layer of an overlay, so what the job writes to `.lake/packages` ends with the job.
+      # Without a matching copy, the Actions cache restore below unpacks onto the volume, and
+      # the seal step closes the copy before any step runs repository code.
       - name: Restore the packages digest recorded on main
         id: packages-digest
         if: >-
@@ -245,7 +245,8 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ./.lake/packages-digest
-          key: packages-digest-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          key: packages-digest-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: packages-digest-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-
       - name: Attach .lake/packages from the runner's cache volume
         id: packages-volume
         if: >-
@@ -275,18 +276,19 @@ jobs:
           PACKAGES_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
           RESTORED: ${{ steps.packages-cache.outputs.cache-hit }}
         run: python3 -B scripts/ci/cache_volume.py seal
-      # A push to `main` that restored the exact packages entry records the SHA-256 of what it
-      # unpacked, once for each toolchain and manifest, before any step can change the packages.
+      # A push to `main` that restored the exact packages entry computes the SHA-256 of what it
+      # unpacked, before any step can change the packages, and saves it as a new entry when it
+      # differs from the newest record: the first time for a toolchain and manifest, and again
+      # if `main` had to save the packages entry a second time after an eviction.
       - name: Record the packages digest
         id: record-packages-digest
         if: >-
           github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          steps.packages-cache.outputs.cache-hit == 'true' &&
-          steps.packages-digest.outputs.cache-hit != 'true'
+          steps.packages-cache.outputs.cache-hit == 'true'
         continue-on-error: true
         run: python3 -B scripts/ci/cache_volume.py digest
       - name: Save the packages digest to the Actions cache
-        if: steps.record-packages-digest.outcome == 'success'
+        if: steps.record-packages-digest.outputs.changed == 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:

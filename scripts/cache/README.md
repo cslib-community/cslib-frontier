@@ -268,11 +268,11 @@ With the repository variable `NAMESPACE_CACHE_VOLUME` set to `merge-group`
 (`scripts/ci/cache_volume.py`, #10370).
 
 Merge-group jobs can write to the volume, and their steps can use `sudo`, so nothing on it is
-trusted by itself. A push to `main` that restores the exact packages entry records the SHA-256 of
-what it unpacked (file contents, executable bits, link targets and directory names) and saves it
-as the Actions cache entry `packages-digest-<generation>-<os>-<arch>-<toolchain>-<manifest>`,
-once for each toolchain and manifest. Merge groups can read that entry and cannot replace it. A
-merge-group job then:
+trusted by itself. Every push to `main` that restores the exact packages entry computes the
+SHA-256 of what it unpacked (file contents, executable bits, link targets and directory names;
+about 4 seconds) and, when it differs from the newest record, saves it as a new Actions cache
+entry `packages-digest-<generation>-<os>-<arch>-<toolchain>-<manifest>-<run>`. Merge groups read
+the newest of those entries and cannot add to them. A merge-group job then:
 
 1. restores the digest; without one it does not use the volume;
 2. deletes the volume's copies of other keys, so the volume holds one set of packages (8.3 GB
@@ -281,9 +281,10 @@ merge-group job then:
    lower layer of an overlay on `.lake/packages` and the Actions cache restore is skipped. What
    the job writes to `.lake/packages` goes to a tmpfs and ends with the job;
 4. otherwise empties the copy, bind-mounts it, and lets the Actions cache restore unpack onto it.
-   The next step unmounts it before any step runs repository code and, if the restore found the
-   exact entry and the copy has `main`'s digest, mounts it as in step 3. In every other case it
-   deletes the copy and the job continues without the volume.
+   The next step unmounts it before any step runs repository code. If the restore found the
+   exact entry, the job mounts the copy as in step 3, since it unpacked the copy itself; later
+   jobs use it only if it has `main`'s digest. If not, the step deletes the copy and the job
+   continues without the volume.
 
 Namespace commits a job's writes only when the job succeeds, starts each job from a private copy
 of some committed state, and does not promise the newest one. In probes on December 2, 2026, jobs
@@ -292,10 +293,11 @@ own; jobs that started six or seven minutes later got the packages. A job withou
 another runner runs the same steps as with the variable unset. Pushes to `main`, pull requests
 and manual runs never use the volume.
 
-If `main` saves the packages entry again under the same key (after an eviction), its contents may
-differ from the recorded digest: cloned repositories are not byte-identical. Merge-group jobs
-then report `Packages digest mismatch` and use the Actions cache every time. Delete the digest
-entry (`gh cache delete packages-digest-…`) and the next push to `main` records it again.
+If `main` saves the packages entry again under the same key (after an eviction), its contents
+may differ from the recorded digest: cloned repositories are not byte-identical. The next push to
+`main` restores the new entry, sees the difference and saves a new record. Until then
+merge-group jobs report `Packages digest mismatch`, download the packages as without the volume,
+and spend a few more seconds hashing them.
 
 `lake build` links or re-marks about 73,000 dependency outputs for Lake's artifact cache. The
 overlay is mounted with `metacopy=on`, so the tmpfs takes their metadata (144 MB in a probe) and

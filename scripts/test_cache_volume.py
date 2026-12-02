@@ -114,12 +114,23 @@ class DigestTests(unittest.TestCase):
         with mock.patch.object(cache_volume.subprocess, "run", side_effect=FileNotFoundError):
             self.assertEqual(cache_volume.digest(self.root), parallel)
 
-    def test_record_writes_the_digest_for_main_to_save(self):
+    def test_record_reports_a_change_only_when_the_digest_differs_from_the_newest_record(self):
         destination = self.root.parent / "packages-digest/sha256"
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(cache_volume.record(self.root, destination), 0)
-        self.assertEqual(destination.read_text(), self.digest + "\n")
-        self.assertEqual(cache_volume.trusted(destination), self.digest)
+        outputs = self.root.parent / "outputs"
+        (self.root.parent / "packages-digest").mkdir()
+        for before, changed in ((None, "true"), (self.digest + "\n", "false"),
+                                ("0" * 64 + "\n", "true"), ("garbage", "true")):
+            with self.subTest(before):
+                destination.unlink(missing_ok=True)
+                if before is not None:
+                    destination.write_text(before)
+                outputs.write_text("")
+                with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(outputs)}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cache_volume.record(self.root, destination), 0)
+                self.assertEqual(outputs.read_text(), f"changed={changed}\n")
+                self.assertEqual(destination.read_text(), self.digest + "\n")
+                self.assertEqual(cache_volume.trusted(destination), self.digest)
 
     def test_only_a_sha256_is_a_trusted_digest(self):
         record = self.root.parent / "sha256"
@@ -231,16 +242,28 @@ class CacheVolumeTests(unittest.TestCase):
                 self.assertEqual(list(self.target.iterdir()), [])
                 self.new_job()
 
-    def test_restored_packages_with_another_digest_are_used_locally_and_not_kept(self):
-        """`main` saved the packages entry again after recording the digest."""
-        self.run_command("attach")
-        populate(self.target)
-        (self.target / "mathlib/Mathlib.olean").write_text("from a later main")
-        self.assertEqual(self.run_command("seal", RESTORED="true"), {"sealed": "false"})
-        self.assertEqual(self.mounts.calls, ["unmount", "copy"])
-        self.assertIn("::warning title=Packages digest mismatch::", self.printed)
+    def test_a_stale_record_costs_no_copy_and_ends_when_main_records_again(self):
+        """`main` saved the packages entry again after recording the digest. Until its next push
+        records the new one, each job uses what it unpacked itself and no later job reuses it."""
+        def later_main(packages):
+            populate(packages)
+            (packages / "mathlib/Mathlib.olean").write_text("from a later main")
+
+        for _ in range(2):
+            self.run_command("attach")
+            self.assertEqual(self.mounts.calls, ["bind"])
+            later_main(self.target)
+            self.assertEqual(self.run_command("seal", RESTORED="true"), {"sealed": "false"})
+            self.assertEqual(self.mounts.calls, ["unmount", "overlay"])
+            self.assertIn("::warning title=Packages digest mismatch::", self.printed)
+            self.assertEqual((self.target / "mathlib/Mathlib.olean").read_text(),
+                             "from a later main")
+            self.new_job()
+        later_main(self.root / "later-main")
+        with contextlib.redirect_stdout(io.StringIO()):
+            cache_volume.record(self.root / "later-main", self.record)
+        self.assertEqual(self.run_command("attach"), {"attached": "true", "hit": "true"})
         self.assertEqual((self.target / "mathlib/Mathlib.olean").read_text(), "from a later main")
-        self.assertFalse(self.entry.exists())
 
     def test_other_keys_are_deleted(self):
         self.fill()

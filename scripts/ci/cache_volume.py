@@ -11,8 +11,9 @@ promise either, and commits a job's writes only when the job succeeds
     cache_volume.py seal     in a merge group, right after it, when `attach` reported no hit
 
 Merge-group jobs can write to the volume, so nothing on it is trusted by itself. `digest` writes
-a SHA-256 over the contents of `.lake/packages` to `.lake/packages-digest/sha256`, which `main`
-saves as an Actions cache entry; a merge group can read that entry and cannot replace it. The
+a SHA-256 over the contents of `.lake/packages` to `.lake/packages-digest/sha256` on every push
+to `main`, which saves it as a new Actions cache entry whenever it differs from the newest one
+(`changed=true`); a merge group can read those entries and cannot add to them. The
 volume's copy is `<volume>/cslib-frontier/lake-packages/<PACKAGES_KEY>`:
 
 - `attach` computes the copy's digest. If it equals the one from `main`, the copy becomes the
@@ -20,10 +21,10 @@ volume's copy is `<volume>/cslib-frontier/lake-packages/<PACKAGES_KEY>`:
   to a tmpfs that ends with the job. Outputs: `attached=true`, `hit=true`.
 - Otherwise `attach` empties the copy and bind-mounts it, so that the Actions cache restore, the
   only step that runs before `seal`, unpacks straight onto the volume (`hit=false`). `seal`
-  unmounts it. If RESTORED is `true` and the copy now has `main`'s digest, `seal` mounts it as
-  on a hit. If the digest differs, the job keeps the packages as a local copy; in every other
-  case it continues with an empty local `.lake/packages`, as without a volume. The volume's copy
-  is deleted in both.
+  unmounts it. If RESTORED is `true`, `seal` mounts the copy as on a hit: this job unpacked it,
+  so it uses it whatever its digest, and later jobs use it only if it has `main`'s. Otherwise
+  the copy is deleted and the job continues with an empty local `.lake/packages`, as without a
+  volume.
 
 Directories of other keys are deleted first, so the volume holds one set of packages. Without a
 volume, without a digest from `main`, with an unusable key or when `.lake/packages` already has
@@ -177,11 +178,14 @@ def remove(path: Path) -> None:
 
 
 def record(source: Path = TARGET, destination: Path = DIGEST) -> int:
-    """`digest`: write the digest of `source` for `main` to save."""
-    value = digest(source)
+    """`digest`: write the digest of `source` for `main` to save, and report whether it differs
+    from the newest record, which the workflow restored to `destination`."""
+    value, known = digest(source), trusted(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(value + "\n")
-    print(f"{source}: sha256 {value}")
+    print(f"{source}: sha256 {value}; " + ("as recorded." if value == known else
+                                           f"the record had {known}, saving a new one."))
+    output(changed=value != known)
     return 0
 
 
@@ -238,26 +242,25 @@ def seal(target: Path = TARGET, mounts=None, record_file: Path = DIGEST) -> int:
     try:
         # From here on, nothing reaches the copy through `.lake/packages`.
         mounts.unmount(target)
-        if os.environ.get("RESTORED") != "true" or expected is None:
+        if os.environ.get("RESTORED") != "true":
             print("The Actions cache did not supply the packages; deleting the volume's copy.")
             remove(entry)
             output(sealed=False)
             return 0
         found = digest(entry)
-        if found == expected:
-            try:
-                mounts.overlay(entry, target)
-                print(f"{entry} has sha256 {expected}, as on `main`; {target} reads it and "
-                      "writes stay in this job.")
-                output(sealed=True)
-                return 0
-            except (OSError, subprocess.CalledProcessError) as error:
-                print(f"::warning title=Cache volume overlay failed::{error}")
-        else:
+        if found != expected:
+            # `main` saved the packages entry again; its next push records the new digest. This
+            # job unpacked the copy itself, so it uses it; later jobs will not, until then.
             print(f"::warning title=Packages digest mismatch::The restored packages have sha256 "
-                  f"{found}, not {expected} from `main`. If `main` saved the packages entry "
-                  "again, delete the `packages-digest-…` Actions cache entry so that it is "
-                  "recorded again.")
+                  f"{found}, not {expected} from `main`. The next push to `main` records the "
+                  "digest again; until then merge groups download the packages.")
+        try:
+            mounts.overlay(entry, target)
+            print(f"{target} reads {entry} (sha256 {found}); writes stay in this job.")
+            output(sealed=found == expected)
+            return 0
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"::warning title=Cache volume overlay failed::{error}")
         # The restore went to the volume, so this job's packages have to come from there.
         mounts.copy(entry, target)
         remove(entry)
