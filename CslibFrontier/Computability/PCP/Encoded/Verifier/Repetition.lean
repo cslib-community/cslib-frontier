@@ -124,8 +124,7 @@ theorem polyTime_repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width
       ((ComputableInPolyTime.length_list (Edge.encoding enc)).comp (isPolyTime_edges .id'))
   constructor
   case coins =>
-    exact ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const repeats).prod hclog))
+    exact ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const repeats).prod hclog)
   case queries =>
     exact ComputableInPolyTime.flatMapWithInput
       (.const (encOut := encList encUnary) (List.range repeats))

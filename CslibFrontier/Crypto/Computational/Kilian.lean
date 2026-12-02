@@ -518,15 +518,12 @@ theorem computableInPolyTime_kilianRespond
       (ComputableInPolyTime.snd (encProd (encKilianProverInput enc) (encList encBits)) encBits))
 
 /-- **Sampling the challenges is efficient**: drawing `n` random strings of `V.coins x` bits is
-strict PPT in the unary security parameter and the statement, for a polynomial-time PCP verifier
-with `O(log n)` random bits. -/
-theorem isPPTOn_kilianChallenges (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
+strict PPT in the unary security parameter and the statement, for a polynomial-time PCP verifier. -/
+theorem isPPTOn_kilianChallenges (hV : V.PolyTime enc) :
     IsPPTOn (encProd encUnary enc) (encList encBits)
       (fun p : ℕ × α => kilianChallenges V p.1 p.2) :=
   IsPPTOn.replicate
-    (((ComputableInPolyTime.binary_to_unary_bounded hV.coins (by fun_prop) hcoins).comp
-      (ComputableInPolyTime.snd encUnary enc)).sampleList)
+    ((hV.coins.comp (ComputableInPolyTime.snd encUnary enc)).sampleList)
     (ComputableInPolyTime.fst encUnary enc)
 
 end Efficiency

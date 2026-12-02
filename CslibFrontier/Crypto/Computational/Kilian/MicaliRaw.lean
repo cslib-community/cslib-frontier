@@ -369,16 +369,6 @@ section PureMachineComplexity
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-private theorem computableInPolyTime_coins_unary {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    ComputableInPolyTime V.coins enc encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded hV.coins
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const c)
-      (ComputableInPolyTime.unary_add'
-        ((ComputableInPolyTime.unary_log_const 2).comp (ComputableInPolyTime.encoding_length enc))
-        (ComputableInPolyTime.const 1)))
-    hcoins
-
 private theorem computableInPolyTime_kilianDepth {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime (kilianDepth V) enc encUnary :=
@@ -489,7 +479,7 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
   have hhas : ComputableInPolyTime (fun p : (ℕ × α) × List Bool => micaliHasRootPrefix σ p.2)
       E encBool :=
     computableInPolyTime_micaliHasRootPrefix.comp ((ComputableInPolyTime.const σ).prod hraw)
-  have hcoinsU := computableInPolyTime_coins_unary hV hcoins
+  have hcoinsU := hV.coins
   have hkil := (computableInPolyTime_kilianVerifyRawBounded hH'_poly hH'_len hV hcoins).comp
     ((encKilianChallengeInput_mk_polyTime enc (ComputableInPolyTime.const (List.replicate σ false))
       hx hρs).prod hraw)
@@ -1371,7 +1361,7 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
   have hm := encMicaliRawInput_reps_polyTime enc hinp
   have hx := encMicaliRawInput_stmt_polyTime enc hinp
   have hhas := computableInPolyTime_micaliHasRootPrefix.comp (hσ.prod hraw)
-  have hcoinsU := computableInPolyTime_coins_unary hV hcoins
+  have hcoinsU := hV.coins
   have hroot : ComputableInPolyTime
       (fun p : MicaliRawInput α × List Bool => undelimit (p.2.take (2 * p.1.sigma + 1)))
       E_in encBits :=

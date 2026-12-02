@@ -354,9 +354,9 @@ theorem polyTime_repeatAll (hV : V.PolyTime enc) (k : ℕ) :
     (V.repeatAll k).PolyTime enc := by
   have hwidth : ComputableInPolyTime (fun p : α × List Bool => V.repeatRowWidth p.1 p.2)
       (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.length_bits.comp
-      (ComputableInPolyTime.snd enc encBits)).binary_min_unary'
-      (hV.coins.comp (ComputableInPolyTime.fst enc encBits))
+    ComputableInPolyTime.unary_min.comp
+      ((ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd enc encBits)).prod
+        (hV.coins.comp (ComputableInPolyTime.fst enc encBits)))
   have hqueries : ComputableInPolyTime (V.repeatQueries k)
       (encProd enc encBits) (encList encNat) := by
     have hp := ComputableInPolyTime.fst (encProd enc encBits) encUnary
@@ -366,7 +366,7 @@ theorem polyTime_repeatAll (hV : V.PolyTime enc) (k : ℕ) :
       (hV.queries.comp (hp.fst'.prod
         (.bitsRowWithInput (hwidth.comp hp) (.snd _ _) hp.snd')))
   refine { coins := ?_, queries := hqueries, verdict := ?_ }
-  · exact (ComputableInPolyTime.const k).binary_mul' hV.coins
+  · exact ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const k) hV.coins
   · have hp := ComputableInPolyTime.fst (encProd (encProd enc encBits) encBits) encUnary
     have hi := ComputableInPolyTime.snd (encProd (encProd enc encBits) encBits) encUnary
     have ha := hp.fst'.fst'

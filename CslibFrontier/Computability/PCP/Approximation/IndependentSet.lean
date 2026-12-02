@@ -248,8 +248,7 @@ theorem computableInPolyTime_fglssToIndependentSet {enc : α ↪ List Bool} (hV 
     ComputableInPolyTime V.fglssToIndependentSet enc encIndependentSetInstance := by
   have hgraph := V.computableInPolyTime_fglssEdgeList hV hcoins hq
   have htarget : ComputableInPolyTime (fun a => 2 ^ V.coins a) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp
-      (.binary_to_unary_bounded hV.coins (by fun_prop) hcoins)
+    ComputableInPolyTime.binary_two_pow.comp hV.coins
   unfold fglssToIndependentSet
   fun_prop
 

@@ -245,10 +245,9 @@ theorem polyTime_edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → �
     (edgeVerifier width decode eval).PolyTime (encoding enc) := by
   constructor
   case coins =>
-    exact ComputableInPolyTime.unary_to_binary.comp (by
-      change ComputableInPolyTime (fun g : Graph C => Nat.clog 2 g.edges.length)
-        (encoding enc) encUnary
-      fun_prop)
+    change ComputableInPolyTime (fun g : Graph C => Nat.clog 2 g.edges.length)
+      (encoding enc) encUnary
+    fun_prop
   all_goals
     unfold edgeVerifier
     fun_prop
