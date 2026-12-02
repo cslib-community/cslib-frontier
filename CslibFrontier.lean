@@ -2677,6 +2677,7 @@ public import CslibFrontier.GameTheory.Strategic.CournotCompetition
 public import CslibFrontier.Probability.SmallBias.Code
 public import CslibFrontier.GameTheory.ResourceAllocation.WirelessScheduler
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ScalarActivity
+public import CslibFrontier.Crypto.Primitives.AggregateMAC
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Erdos
 public import CslibFrontier.Foundations.Analysis.HarmonicMean
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AtomProgram
