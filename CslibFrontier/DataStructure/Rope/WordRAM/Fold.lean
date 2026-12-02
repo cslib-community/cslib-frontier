@@ -150,13 +150,13 @@ private def own {r : ℕ} (k : Fin 17) : Fin (17 + r) := Fin.castAdd r k
 /-- The step's bank. -/
 @[expose] def bank {r : ℕ} : Fin r → Fin (17 + r) := Fin.natAdd 17
 /-- The traversal's bank. -/
-@[expose] def tl {r : ℕ} (i : Fin 14) : Fin (17 + r) := Fin.castAdd r (Fin.castAdd 3 i)
+private def tl {r : ℕ} (i : Fin 14) : Fin (17 + r) := Fin.castAdd r (Fin.castAdd 3 i)
 /-- The root of the rope. -/
-@[expose] def rCur {r : ℕ} : Fin (17 + r) := tl ToListReg.rCur
+@[expose] def rCur {r : ℕ} : Fin (17 + r) := Fin.castAdd r (Fin.castAdd 3 ToListReg.rCur)
 /-- The start of the buffer that receives the elements. -/
-@[expose] def rOut {r : ℕ} : Fin (17 + r) := tl ToListReg.rOut
+@[expose] def rOut {r : ℕ} : Fin (17 + r) := Fin.castAdd r (Fin.castAdd 3 ToListReg.rOut)
 /-- The base of the traversal's stack. -/
-@[expose] def rStack {r : ℕ} : Fin (17 + r) := tl ToListReg.rStack
+@[expose] def rStack {r : ℕ} : Fin (17 + r) := Fin.castAdd r (Fin.castAdd 3 ToListReg.rStack)
 /-- The address of the next element. -/
 private def rPos {r : ℕ} : Fin (17 + r) := own 14
 /-- The other end of the buffer. -/
@@ -204,12 +204,6 @@ private theorem own_ne {r : ℕ} {k k' : Fin 17} (h : k ≠ k') : (own k : Fin (
 private theorem rEnd_ne_rPos {r : ℕ} : (rEnd : Fin (17 + r)) ≠ rPos := own_ne (by decide)
 
 private theorem rOne_ne_rPos {r : ℕ} : (rOne : Fin (17 + r)) ≠ rPos := own_ne (by decide)
-
-private theorem bank_ne_rPos {r : ℕ} (j : Fin r) : bank j ≠ (rPos : Fin (17 + r)) :=
-  own_not_bank 14 j
-
-private theorem bank_ne_rEnd {r : ℕ} (j : Fin r) : bank j ≠ (rEnd : Fin (17 + r)) :=
-  own_not_bank 15 j
 
 private theorem tl_not_own {r : ℕ} (k : Fin 17) (hk : 14 ≤ k.val) :
     ∀ j : Fin 14, (tl j : Fin (17 + r)) ≠ own k := fun j h => by
@@ -355,15 +349,13 @@ theorem foldlCode_spec {r w c S len L S₀ O a : ℕ} {σ : Type*} {g : σ → �
       ∀ m, (m < S₀ ∨ S₀ + t.structuralHeight + 1 ≤ m ∧ m < O ∨ O + t.toList.length ≤ m) →
         (m < S ∨ S + len ≤ m) → y.mem m = x.mem m := by
   have f1 : Fits w 1 := hfit.of_le (by omega)
-  have fO : Fits w O := hfit.of_le (by omega)
   wram_exec [foldlCode, hout]
   wram_call (toList_phase (x := x.set rPos O) hLS hSO hfit he (by wram_simp [hcur])
     (by wram_simp [hstack]) (by wram_simp [hout])) with y₁ ⟨hout₁, hbuf, hfr₁, hr₁⟩
   have p₁ : y₁.regs rPos = O := (hr₁ rPos (tl_not_own 14 (by decide))).trans (by wram_simp)
   have z₁ : R z (y₁.comap bank) := hs.of_toList (hs.set hz (own_free 14) O) hSO hsep hstk
     (fun i => hr₁ _ (tl_not_bank i)) hfr₁
-  have fn : Fits w (O + t.toList.length) := hfit
-  wram_exec [hout₁, fn]
+  wram_exec [hout₁]
   wram_call (foldlLoop_spec hs hQ hfit 0 _ z (by omega) (by wram_simp [p₁]) (by wram_simp)
     (by wram_simp) (hs.set (hs.set z₁ (own_free 15) _)
       (own_free 16) _) ⟨hbuf.holds, hsep⟩) with y ⟨hres, hm⟩
@@ -389,15 +381,13 @@ theorem foldrCode_spec {r w c S len L S₀ O a : ℕ} {σ : Type*} {g : σ → �
       ∀ m, (m < S₀ ∨ S₀ + t.structuralHeight + 1 ≤ m ∧ m < O ∨ O + t.toList.length ≤ m) →
         (m < S ∨ S + len ≤ m) → y.mem m = x.mem m := by
   have f1 : Fits w 1 := hfit.of_le (by omega)
-  have fO : Fits w O := hfit.of_le (by omega)
   wram_exec [foldrCode, hout]
   wram_call (toList_phase (x := x.set rEnd O) hLS hSO hfit he (by wram_simp [hcur])
     (by wram_simp [hstack]) (by wram_simp [hout])) with y₁ ⟨hout₁, hbuf, hfr₁, hr₁⟩
   have e₁ : y₁.regs rEnd = O := (hr₁ rEnd (tl_not_own 15 (by decide))).trans (by wram_simp)
   have z₁ : R z (y₁.comap bank) := hs.of_toList (hs.set hz (own_free 15) O) hSO hsep hstk
     (fun i => hr₁ _ (tl_not_bank i)) hfr₁
-  have fn : Fits w (O + t.toList.length) := hfit
-  wram_exec [hout₁, fn]
+  wram_exec [hout₁]
   wram_call (foldrLoop_spec hs hQ hfit t.toList.length _ z le_rfl (by wram_simp)
     (by wram_simp [e₁]) (by wram_simp) (hs.set (hs.set z₁ (own_free 14) _)
       (own_free 16) _)

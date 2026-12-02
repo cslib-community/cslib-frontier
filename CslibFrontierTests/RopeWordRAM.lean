@@ -12,7 +12,7 @@ import CslibFrontier.DataStructure.Rope.WordRAM.OfList
 import CslibFrontier.DataStructure.Rope.WordRAM.ToList
 
 /-!
-# Rope lookup, traversal and construction on the word RAM
+# Rope lookup, traversal, construction and folds on the word RAM
 
 `getCode` runs on a height-two rope stored at concrete addresses. A successful lookup that turns
 right at every node takes exactly the proved bound `14 * height + 14`. An index past the end and
