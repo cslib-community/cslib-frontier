@@ -97,6 +97,16 @@ theorem attackBound_step {s a δ : ℝ≥0∞} (hδ : δ ≤ 1) (j : ℕ) :
         exact ENNReal.one_sub_pow_succ_le hδ j
     _ = _ := by ring
 
+/-- The last claims `κ₁ = 2 κ₀` of the two-block attacks, read as probabilities: `κ₁ / N` is
+`2 (κ₀ / N)`, and this is at most `1`. -/
+theorem div_eq_two_mul_and_le_one {N : ℕ} {κ₀ κ₁ : Fin (N + 1)} (hκ : κ₁.val = 2 * κ₀.val) :
+    (κ₁.val : ℝ≥0∞) / N = 2 * ((κ₀.val : ℝ≥0∞) / N) ∧ 2 * ((κ₀.val : ℝ≥0∞) / N) ≤ 1 := by
+  have ha₁ : (κ₁.val : ℝ≥0∞) / N = 2 * ((κ₀.val : ℝ≥0∞) / N) := by
+    rw [hκ, Nat.cast_mul, Nat.cast_ofNat, mul_div_assoc]
+  refine ⟨ha₁, ?_⟩
+  rw [← ha₁]
+  exact ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Nat.lt_succ_iff.1 κ₁.isLt)
+
 /-! ### The constants of Figure 1 -/
 
 /-- **The numbers of the two-block attacks at the constants of Figure 1.** Let the verifier's

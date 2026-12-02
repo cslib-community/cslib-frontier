@@ -741,17 +741,8 @@ private theorem le_evalWith_run_signedProposer (P : Params) (m : ℕ)
       OracleComp.evalWith
         (sumHandler ProbComp.unifOracle ((signedMachine m).stepLaw signedOracle))
         (run P (signedProposer P m kX k κ₀ κ₁) B) true := by
-  have hN : P.grid ≠ 0 := by
-    intro h
-    have hcast : (P.grid : ℝ) = 0 := by exact_mod_cast h
-    rw [hcast, div_zero] at hk0
-    exact lt_irrefl _ hk0
-  have : NeZero P.grid := ⟨hN⟩
-  have ha₁ : (κ₁.val : ℝ≥0∞) / P.grid = 2 * ((κ₀.val : ℝ≥0∞) / P.grid) := by
-    rw [hκ, Nat.cast_mul, Nat.cast_ofNat, mul_div_assoc]
-  have ha2 : 2 * ((κ₀.val : ℝ≥0∞) / P.grid) ≤ 1 := by
-    rw [← ha₁]
-    exact ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Nat.lt_succ_iff.1 κ₁.isLt)
+  have : NeZero P.grid := ⟨fun h => by simp [h] at hk0⟩
+  obtain ⟨ha₁, ha2⟩ := div_eq_two_mul_and_le_one hκ
   have hstart (bits : List Bool) (h : bits.length = 1 ∨ bits.length = m + 2) :
       (signedMachine m).stepLaw signedOracle bits = PMF.pure false := by
     rw [stepLaw_signedMachine_start _ h]
