@@ -298,15 +298,53 @@ class WorkflowParityTests(unittest.TestCase):
             "Test Lake build handoff reuse",
             "Test real Lake interrupt cleanup",
             "Test real Lake cache publication staging",
-            "Test post-build Python tooling",
-            "Test import generation with custom source directories",
         ):
             with self.subTest(step=name):
                 self.assertEqual(lean[name]["if"],
                                  "needs.select-checks.outputs.tooling == 'true'")
-        for name in ("Security premise report", "Reduction witness report"):
-            with self.subTest(report=name):
-                self.assertEqual(lean[name]["if"], "github.event_name == 'push'")
+
+    SKIP = "steps.queue-verified.outputs.skip != 'true'"
+
+    def test_queue_verified_pushes_skip_repeated_checks(self):
+        steps = self.named_by_job["lean-checks"]
+        names = [step["name"] for step in steps]
+        lean = {step["name"]: step for step in steps}
+        skip = lean["Skip checks the merge group already passed"]
+        self.assertEqual(set(skip), {"name", "id", "if", "run"})
+        self.assertEqual(skip["id"], "queue-verified")
+        self.assertEqual(skip["run"], 'echo "skip=true" >> "$GITHUB_OUTPUT"')
+        for required in ("github.event_name == 'push'", "github.ref == 'refs/heads/main'",
+                         "steps.main-handoff.outputs.restored == 'true'",
+                         "vars.FORCE_FULL_CI != '1'", "vars.FORCE_FULL_CI != 'true'"):
+            self.assertIn(required, skip["if"])
+        self.assertNotIn("||", skip["if"])
+        self.assertEqual(names.index(skip["name"]),
+                         names.index("Restore validated merge-group build outputs") + 1)
+        for name in ("Tidy statement ratchet", "Result registry references",
+                     "lake exe mk_all --check", "lake exe lint-style", "checkInitImports"):
+            with self.subTest(step=name):
+                self.assertEqual(lean[name]["if"], self.SKIP)
+        for name in ("Test post-build Python tooling",
+                     "Test import generation with custom source directories"):
+            with self.subTest(step=name):
+                self.assertEqual(
+                    lean[name]["if"],
+                    f"needs.select-checks.outputs.tooling == 'true' && {self.SKIP}")
+        for name in ("Security premise report", "Reduction witness report",
+                     "Named assumptions report"):
+            with self.subTest(step=name):
+                self.assertEqual(lean[name]["if"], f"github.event_name == 'push' && {self.SKIP}")
+        for name in ("lake build", "Stage cache publication",
+                     "Save .lake/packages to the Actions cache",
+                     "Save .lake/build to the Actions cache",
+                     "Hand off staged files to the enabled publishers",
+                     "Test Lake build handoff reuse", "Test real Lake interrupt cleanup",
+                     "Test real Lake cache publication staging"):
+            with self.subTest(unchanged=name):
+                self.assertNotIn("queue-verified", lean[name].get("if", ""))
+        for step in steps:
+            if "queue-verified" in step.get("if", ""):
+                self.assertNotRegex(step["if"], r"always\(\)|cancelled\(\)|failure\(\)")
 
     def test_merge_groups_build_the_same_targets_with_fail_fast(self):
         # The merge-group build must check exactly what the mirrored build checks; it may only
@@ -661,6 +699,7 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
 TIDY = "          python3 -B scripts/check_tidy_surface.py\n"
 REGISTRY = ('      - name: "Result registry references"\n'
+            "        if: steps.queue-verified.outputs.skip != 'true'\n"
             "        run: python3 -B scripts/results_registry.py --compiled\n")
 
 

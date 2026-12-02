@@ -374,6 +374,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore
+      # The handoff step above accepts only the latest successful merge-group run of this
+      # workflow for this exact commit, so that run already passed every step gated on this
+      # output below. A push without a handoff runs them all. Set FORCE_FULL_CI=1 to restore full
+      # verification without a commit. `lake build` still runs and fails the job on a stale
+      # handoff.
+      - name: Skip checks the merge group already passed
+        id: queue-verified
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.main-handoff.outputs.restored == 'true' &&
+          vars.FORCE_FULL_CI != '1' && vars.FORCE_FULL_CI != 'true'
+        run: echo "skip=true" >> "$GITHUB_OUTPUT"
       # A job that tried its handoff first and got no build from it restores the build snapshot
       # now. It runs after the handoff steps, never over a build that one of them installed.
       - name: Restore .lake/build after a build handoff miss
@@ -496,7 +508,7 @@ jobs:
       # every non-Lean unit test on every event; this step runs the Lean-dependent fixture suites on
       # pushes, manual runs, and PR/queue diffs that can affect tooling or build configuration.
       - name: "Test post-build Python tooling"
-        if: needs.select-checks.outputs.tooling == 'true'
+        if: needs.select-checks.outputs.tooling == 'true' && steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           command -v lake
@@ -512,6 +524,7 @@ jobs:
       # mention tidy computability (#862) must equal its baseline; proofs may use it. See
       # scripts/check_tidy_surface.py.
       - name: "Tidy statement ratchet"
+        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           python3 -B scripts/check_tidy_surface.py
@@ -535,7 +548,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_security_premises.py --base "$BASE" --advisory
       - name: "Security premise report"
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.queue-verified.outputs.skip != 'true'
         continue-on-error: true
         run: python3 -B scripts/check_security_premises.py --report
       # Each explicit reduction needs an efficiency witness (AGENTS.md, "Security theorems";
@@ -557,7 +570,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_reduction_witnesses.py --base "$BASE"
       - name: "Reduction witness report"
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.queue-verified.outputs.skip != 'true'
         continue-on-error: true
         run: python3 -B scripts/check_reduction_witnesses.py --report
       # Named assumptions (AGENTS.md, "Security theorems"; #5578):
@@ -579,10 +592,11 @@ jobs:
           set -e
           python3 -B scripts/check_hardness_assumptions.py
       - name: "Named assumptions report"
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.queue-verified.outputs.skip != 'true'
         continue-on-error: true
         run: python3 -B scripts/check_hardness_assumptions.py --report
       - name: "Result registry references"
+        if: steps.queue-verified.outputs.skip != 'true'
         run: python3 -B scripts/results_registry.py --compiled
       # Lints for the files a pull request adds or changes: names in module docstrings' "Main …"
       # lists exist, and a new test file does more than restate signatures. See
@@ -605,19 +619,22 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_changed_files.py --base "$BASE"
       - name: "lake exe mk_all --check"
+        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           lake exe mk_all --check
       - name: Test import generation with custom source directories
-        if: needs.select-checks.outputs.tooling == 'true'
+        if: needs.select-checks.outputs.tooling == 'true' && steps.queue-verified.outputs.skip != 'true'
         run: |
           test -x .lake/build/bin/mk_all
           python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'
       - name: "lake exe lint-style"
+        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           lake exe lint-style
       - name: "checkInitImports"
+        if: steps.queue-verified.outputs.skip != 'true'
         run: |
           set -e
           lake exe checkInitImports
