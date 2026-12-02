@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Signed.Comparison
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.List.GetD
@@ -403,14 +404,17 @@ private theorem magBounded_round_list (G : Instance) :
     exact magBounded_round_list G us
       (magBounded_scan u (G.adj u) (fun _ he => G.natAbs_le_maxAbsWeight he) hd)
 
+private theorem sum_adj_length (G : Instance) :
+    ((List.finRange G.n).map fun u => (G.adj u).length).sum = G.m := by
+  rw [← Fin.sum_univ_def]
+  rfl
+
 private theorem magBounded_round (G : Instance) {B : ℕ} {d : Fin G.n → WithTop ℤ}
     (hd : MagBounded B d) :
     MagBounded (B + G.m * G.maxAbsWeight)
       (Lean.BellmanFord.round G.adj (List.finRange G.n) d) := by
-  have hsum : ((List.finRange G.n).map fun u => (G.adj u).length).sum = G.m := by
-    rw [← Fin.sum_univ_def]
-    rfl
-  simpa only [Lean.BellmanFord.round, hsum] using magBounded_round_list G (List.finRange G.n) hd
+  simpa only [Lean.BellmanFord.round, sum_adj_length G] using
+    magBounded_round_list G (List.finRange G.n) hd
 
 private theorem magBounded_iterate_round (G : Instance) :
     ∀ (k : ℕ) {B : ℕ} {d : Fin G.n → WithTop ℤ},
@@ -1060,11 +1064,9 @@ private theorem vertexLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBo
       refine ⟨z, (ExecWithin.loop_iter hcond ((hs₁_ex.seq hs₂_ex).seq hinc) hz_ex).mono ?_,
         hz_ctx, hz_inv⟩
       simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
-  have hsum : ((List.finRange G.n).map fun w => (G.adj w).length).sum = G.m := by
-    rw [← Fin.sum_univ_def]; rfl
   obtain ⟨y, hy_ex, hy_ctx, hy_inv⟩ :=
     hvloop (List.finRange G.n) 0 a₀ x₀ (by simp) (fun idx _ => by simp) hx₀ hu₀ hInv₀
-  exact ⟨y, by simpa only [List.length_finRange, hsum] using hy_ex, hy_ctx, hy_inv⟩
+  exact ⟨y, by simpa only [List.length_finRange, sum_adj_length G] using hy_ex, hy_ctx, hy_inv⟩
 
 /-- `roundCode` executes one complete `round` in at most `9 * G.n + 50 * G.m + 3` instructions. -/
 private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordBound)
@@ -1076,8 +1078,6 @@ private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
       y.regs rnd = x.regs rnd ∧ y.regs rndLim = x.regs rndLim := by
   have hinit_u : ExecWithin (B := .standard) w (ram[ u ← cZero ]) x (x.set u 0) 1 := by
     ram_eval [hx.czero]
-  have hsum : ((List.finRange G.n).map fun w => (G.adj w).length).sum = G.m := by
-    rw [← Fin.sum_univ_def]; rfl
   obtain ⟨y, hy_ex, hy_ctx, _, _, _, hy_d, hy_rnd, hy_rndLim⟩ :=
     vertexLoop_spec G hfit relaxEdgeLoop
     (fun us d₀ s => ∃ B₀, B₀ + (us.map fun w => (G.adj w).length).sum * G.maxAbsWeight ≤
@@ -1095,7 +1095,7 @@ private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
         magBounded_scan u₀ (G.adj u₀) (fun _ he => G.natAbs_le_maxAbsWeight he) hd₀_mag, hs₂_d,
         by simpa [hr] using hs₂_rnd, by simpa [hrl] using hs₂_rndLim⟩)
     d (x.set u 0) (hx.set (by decide)) (by simp)
-    ⟨B, by rwa [hsum], hd_mag, hd, by simp, by simp⟩
+    ⟨B, by rwa [sum_adj_length G], hd_mag, hd, by simp, by simp⟩
   exact ⟨y, (hinit_u.seq hy_ex).mono (by omega), hy_ctx, hy_d, hy_rnd, hy_rndLim⟩
 
 /-- `roundsCode` executes `G.n - 1` relaxation rounds, computing `distances`. -/
@@ -1263,14 +1263,8 @@ private theorem checkCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
           (fun _ _ => by simp) hs₁_ctx (hs₁_mem ▸ hd) hs₁_u (by simpa using hs₁_j) hs₁_jEnd hs₁_ok
       exact ⟨s₂, hs₂_ex, hs₂_ctx, hs₂_u, hs₂_mem.trans hs₁_mem, by simpa using hs₂_ok⟩)
     true ((x.set ok 1).set u 0) ((hx.set (by decide)).set (by decide)) (by simp) ⟨rfl, by simp⟩
-  have hfold : ∀ (us : List (Fin G.n)) (b₀ : Bool),
-      us.foldl (fun b u₀ => b && (G.adj u₀).all fun e => decide (d e.1 ≤ d u₀ + e.2)) b₀ =
-        (b₀ && us.all fun u₀ => (G.adj u₀).all fun e => decide (d e.1 ≤ d u₀ + e.2)) := by
-    intro us; induction us with
-    | nil => intro b₀; simp
-    | cons u₀ us ih => intro b₀; simp only [List.foldl_cons, List.all_cons, ih, Bool.and_assoc]
   exact ⟨y, (hprep.seq hy_ex).mono (by omega), hy_ctx, hy_mem,
-    by simpa only [hfold, Bool.true_and, check] using hy_ok⟩
+    by simpa only [foldl_and_eq_and_all, Bool.true_and, check] using hy_ok⟩
 
 /-! ### Main Word-RAM theorems -/
 

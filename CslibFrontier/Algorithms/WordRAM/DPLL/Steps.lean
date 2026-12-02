@@ -504,7 +504,7 @@ theorem stepDispatch_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32)
           if alls = one then [ ⟪outSat⟫ ] else [ ⟪onBranch⟫ ] ] ]) x y Tstep ∧ P y := by
   obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := id hs
   set π := Trail.lits t with hπdef
-  have hT := hmem.hT; have hcl := hmem.clauses; have hvars := hmem.vars; have hlits := hmem.lits
+  obtain ⟨hcl, hT, hvars, hlits, -, -⟩ := id hmem
   refine WP.exists_execWithin ?_
   refine WP.seq ?_
   wram_call (scan_spec (w := w) π φ _ N ..) framed [hz, h1, h2, htb, hce]

@@ -292,14 +292,6 @@ private theorem bmEdgeInner_realizes :
       List.mul_add_lt_sq (by omega) (by omega)
     bm_omega
 
-private theorem iterationSafe_countLoop {α : Type} {f : α × ℕ → Memory.Prog ℕ}
-    {P : ℕ → α × ℕ → Memory.State → Prop} {w n : ℕ} {d : α} {m₀ : Memory.State}
-    (hstep : ∀ i < n, ∀ t, P w (d, i) t)
-    (hres : ∀ i t, (Memory.spec 0).clientResult t (f (d, i)) = i + 1) :
-    iterationSafe f P w d n 0 m₀ :=
-  iterationSafe_of_stepInv f P w d (fun rem i _ => i + rem = n)
-    (fun _ i t hsum => ⟨hstep i (by omega) t, by rw [hres]; omega⟩) (Nat.zero_add n)
-
 private theorem bmEdgeOuter_realizes :
     Realizes .exact bmEdgeOuter (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
@@ -309,8 +301,8 @@ private theorem bmEdgeOuter_realizes :
   all_goals
     obtain ⟨hw, hu⟩ := h
     try (apply hw.of_le; bm_omega)
-  exact iterationSafe_countLoop (fun _ hv _ => ⟨hw, hu, hv⟩)
-    (fun _ _ => clientResult_bmEdgeInner _ _)
+  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨hw, hu, hv⟩)
+    (fun _ _ _ => by exact clientResult_bmEdgeInner _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bmCovRStep_realizes :
     Realizes .exact bmCovRStep (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
@@ -345,8 +337,8 @@ private theorem bmCovLOuter_realizes :
   all_goals
     obtain ⟨hw, hu⟩ := h
     try (apply hw.of_le; bm_omega)
-  exact iterationSafe_countLoop (fun _ hv _ => ⟨hw, hu, hv⟩)
-    (fun _ _ => clientResult_bmCovLInner _ _)
+  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨hw, hu, hv⟩)
+    (fun _ _ _ => by exact clientResult_bmCovLInner _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bmMain_realizes :
     Realizes .exact bmMain (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
@@ -360,12 +352,14 @@ private theorem bmMain_realizes :
     obtain ⟨hw, hwB⟩ := h
     try (apply hw.of_le; bm_omega)
     try bm_omega
-  · exact iterationSafe_countLoop (fun _ hi _ => ⟨hw, hi⟩) (fun _ _ => rfl)
-  · exact iterationSafe_countLoop (fun _ hi _ => ⟨hw, hi⟩) (fun _ _ => rfl)
-  · exact iterationSafe_countLoop (fun _ hi _ => ⟨hw, hi⟩) (fun _ _ => clientResult_bmEdgeOuter _ _)
+    try
+      exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+        (fun _ _ _ => rfl) _ _ _ (Nat.zero_add _).le
+  · exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+      (fun _ _ _ => by exact clientResult_bmEdgeOuter _ _) _ _ _ (Nat.zero_add _).le
   · refine ⟨by bm_omega, hw.of_le (by bm_omega), hwB⟩
-  · exact iterationSafe_countLoop (fun _ hi _ => ⟨hw, hi⟩) (fun _ _ => rfl)
-  · exact iterationSafe_countLoop (fun _ hi _ => ⟨hw, hi⟩) (fun _ _ => clientResult_bmCovLOuter _ _)
+  · exact iterationSafe_of_stateless_step _ _ (fun _ hi _ => ⟨hw, hi⟩)
+      (fun _ _ _ => by exact clientResult_bmCovLOuter _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bmProg_realizes :
     Realizes .exact bmProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
