@@ -117,7 +117,7 @@ time. -/
 private theorem computableInPolyTime_all_and :
     ComputableInPolyTime
       (fun pair : (List Bool × List Bool) × Bool => pair.1.1.all id && pair.2)
-      (encPair (encPair encBits encBits) encBool) encBool :=
+      (encProd (encProd encBits encBits) encBool) encBool :=
   ComputableInPolyTime.bool_and.comp
     ((ComputableInPolyTime.bitsAllWithInput (test := fun _ => id)
       ((ComputableInPolyTime.fst _ _).comp (.fst _ _)) (.snd _ _)).prod (.snd _ _))

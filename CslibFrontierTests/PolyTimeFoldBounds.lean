@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-public import CslibFrontier.Tactic.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 
 /-!
-# Automation test for `PolyTime.FoldBounds`
+# Smoke tests for `PolyTime.FoldBounds`
 
-Checks that `@[fun_prop]` on `Turing.MultiTapeTM.ComputableInPolyTime.unary_sum` discharges unary
-list summation through `polytime`.
+Checks `foldlWith_nat_le` and the compound encoding-length helpers on concrete instances.
 -/
 
 set_option linter.privateModule false
@@ -24,9 +23,25 @@ namespace CslibFrontierTests.PolyTimeFoldBounds
 
 open Turing.MultiTapeTM
 
-example {α : Type} {enc : α ↪ List Bool} (f : α → List ℕ)
-    (hf : ComputableInPolyTime f enc (encList encUnary)) :
-    ComputableInPolyTime (fun x => (f x).sum) enc encUnary := by
-  polytime
+example : ComputableInPolyTime
+    (fun q : List ℕ × ℕ => q.1.foldl (fun acc M => acc % M) q.2)
+    (encProd (encList encNat) encNat) encNat :=
+  ComputableInPolyTime.foldlWith_nat_le
+    (encP := encNat) (encA := encNat) (encL := encList encNat)
+    (step := fun _ acc M => acc % M)
+    (ComputableInPolyTime.const 0) (ComputableInPolyTime.fst _ _)
+    (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.snd _ _)
+    (ComputableInPolyTime.binary_mod.comp
+      (((ComputableInPolyTime.fst _ _).snd').prod (ComputableInPolyTime.snd _ _)))
+    (fun _ => le_rfl)
+    (fun _ acc M _ hacc => (Nat.mod_le acc M).trans hacc)
+
+example (l : List ℕ) (n b : ℕ) (hlen : l.length ≤ n) (hb : ∀ x ∈ l, x ≤ b) :
+    (encList encUnary l).length ≤ n * (2 * b + 1) :=
+  length_encList_unary_le hlen hb
+
+example (o : Option ℕ) (b : ℕ) (ho : ∀ a, o = some a → (encNat a).length ≤ b) :
+    (encOption encNat o).length ≤ b + 1 :=
+  length_encOption_le encNat ho
 
 end CslibFrontierTests.PolyTimeFoldBounds

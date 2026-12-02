@@ -150,9 +150,9 @@ private theorem nestedMod_eq_foldl_reverse (mods : List ℕ) (z : ℕ) :
 /-- Evaluating `SymOutParam.eval` is polynomial-time in the binary encodings of `p` and `z`. -/
 theorem SymOutParam.computableInPolyTime_eval :
     ComputableInPolyTime (fun q : SymOutParam × ℕ => q.1.eval q.2)
-      (encPair encSymOutParam encNat) encBool := by
+      (encProd encSymOutParam encNat) encBool := by
   have hred : ComputableInPolyTime (fun q : SymOutParam × ℕ => SymOutParam.nestedMod q.1.mods q.2)
-      (encPair encSymOutParam encNat) encNat :=
+      (encProd encSymOutParam encNat) encNat :=
     (ComputableInPolyTime.foldl_inv (by polytime) (.snd _ _) ComputableInPolyTime.binary_mod
       (fun q acc => acc ≤ q.2) (fun _ => le_rfl)
       (fun _ _ _ _ h => (Nat.mod_le _ _).trans h)
@@ -333,30 +333,30 @@ theorem computableInPolyTime_extCircuit_depth :
       (Unbounded.encExtCircuit 1) (encList encNat) := hcode.snd'
   have hstep : ComputableInPolyTime
       (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => depthStep p.1 p.2)
-      (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) := by
+      (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) := by
     have hds : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.1)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) :=
       ComputableInPolyTime.fst _ _
     have hws : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.2.2)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encNat) :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encNat) :=
       (ComputableInPolyTime.snd _ _).snd'
     have hlen : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.1.length)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
       (ComputableInPolyTime.length_list encUnary).comp hds
     have hlookup : ComputableInPolyTime
         (fun q : (List ℕ × (Unbounded.ExtOp × List ℕ)) × ℕ =>
           q.1.1.getD (min q.2 q.1.1.length) 0)
-        (encPair (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
+        (encProd (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
         encUnary :=
       ComputableInPolyTime.listGetDWithInput (hds.comp (ComputableInPolyTime.fst _ _))
         (binary_min_unary_left' (ComputableInPolyTime.snd _ _)
           (hlen.comp (ComputableInPolyTime.fst _ _))) 0
     have hlookup' : ComputableInPolyTime
         (fun q : (List ℕ × (Unbounded.ExtOp × List ℕ)) × ℕ => q.1.1.getD q.2 0)
-        (encPair (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
+        (encProd (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
         encUnary :=
       hlookup.of_enc_eq fun q => congrArg encUnary <| by
         by_cases h : q.2 < q.1.1.length
@@ -368,7 +368,7 @@ theorem computableInPolyTime_extCircuit_depth :
     have hadd : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) =>
           (p.2.2.map fun w => p.1.getD w 0).foldl max 0 + 1)
-        (encPair (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
+        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encUnary :=
       ComputableInPolyTime.unary_add.comp (hmax.prod (ComputableInPolyTime.const 1))
     exact ComputableInPolyTime.listAppend' hds
       (ComputableInPolyTime.cons' hadd (ComputableInPolyTime.const []))
@@ -478,7 +478,7 @@ private enc_structure encCompileCtx : CompileCtx where
   nSeed : encUnary,
   nSlot : encUnary,
   nTotal : encUnary,
-  gates : (encList (encPair encUnary (encList encUnary))),
+  gates : (encList (encProd encUnary (encList encUnary))),
   gatesDedup : (encList (encList encUnary)),
   seedPows : (encList (encList encBits))
 
@@ -488,7 +488,7 @@ attribute [local irreducible] encCompileCtx
 `S` (encoded in unary) and a binary multiplicity `mult`. -/
 private abbrev WGate := List ℕ × ℕ
 
-private abbrev encWGate : WGate ↪ List Bool := encPair (encList encUnary) encNat
+private abbrev encWGate : WGate ↪ List Bool := encProd (encList encUnary) encNat
 
 private abbrev encWList : List WGate ↪ List Bool := encList encWGate
 
@@ -640,9 +640,9 @@ private theorem computableInPolyTime_seedPowsForSeed :
     ComputableInPolyTime
       (fun q : List (List (List Bool)) × ℕ × ℕ × ℕ =>
         seedPowsForSeed q.1 q.2.1 q.2.2.1 q.2.2.2)
-      (encPair encTable (encPair encUnary (encPair encUnary encUnary)))
+      (encProd encTable (encProd encUnary (encProd encUnary encUnary)))
       (encList encBits) := by
-  let encQ := encPair encTable (encPair encUnary (encPair encUnary encUnary))
+  let encQ := encProd encTable (encProd encUnary (encProd encUnary encUnary))
   have htab : ComputableInPolyTime (fun q : List (List (List Bool)) × ℕ × ℕ × ℕ => q.1)
       encQ encTable := ComputableInPolyTime.fst _ _
   have hw : ComputableInPolyTime (fun q : List (List (List Bool)) × ℕ × ℕ × ℕ => q.2.1)
@@ -657,10 +657,10 @@ private theorem computableInPolyTime_seedPowsForSeed :
       encQ encBits := by
     have hbit : ComputableInPolyTime
         (fun p : (List (List (List Bool)) × ℕ × ℕ × ℕ) × ℕ => p.1.2.2.2.testBit p.2)
-        (encPair encQ encUnary) encBool := by
+        (encProd encQ encUnary) encBool := by
       have hrb : ComputableInPolyTime
           (fun p : (List (List (List Bool)) × ℕ × ℕ × ℕ) × ℕ => p.1.2.2.2.bits)
-          (encPair encQ encUnary) encBits :=
+          (encProd encQ encUnary) encBits :=
         ComputableInPolyTime.natBits.comp
           (ComputableInPolyTime.unary_to_binary.comp (hr.comp (ComputableInPolyTime.fst _ _)))
       exact (ComputableInPolyTime.bitsGetDWithInput hrb
@@ -684,11 +684,11 @@ private theorem computableInPolyTime_seedPowsForSeed :
   have hstep : ComputableInPolyTime
       (fun p : ((List (List (List Bool)) × List Bool) × (List Bool × List (List Bool))) × ℕ =>
         seedPowStep p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encTable encBits) (encPair encBits (encList encBits))) encUnary)
-      (encPair encBits (encList encBits)) := by
+      (encProd (encProd (encProd encTable encBits) (encProd encBits (encList encBits))) encUnary)
+      (encProd encBits (encList encBits)) := by
     unfold seedPowStep
     have h1 := ComputableInPolyTime.fst
-      (encPair (encPair encTable encBits) (encPair encBits (encList encBits))) encUnary
+      (encProd (encProd encTable encBits) (encProd encBits (encList encBits))) encUnary
     have hmul := BinaryField.computableInPolyTime_fieldMul' h1.fst'.fst' h1.snd'.fst' h1.fst'.snd'
     exact hmul.prod (ComputableInPolyTime.cons' h1.snd'.fst' h1.snd'.snd')
   have hfold : ComputableInPolyTime
@@ -696,7 +696,7 @@ private theorem computableInPolyTime_seedPowsForSeed :
         (List.range q.2.2.1).foldl
           (seedPowStep (q.1, (List.range q.2.1).map fun j => q.2.2.2.testBit j))
           (true :: List.replicate (q.2.1 - 1) false, []))
-      encQ (encPair encBits (encList encBits)) := by
+      encQ (encProd encBits (encList encBits)) := by
     refine (ComputableInPolyTime.foldlWith_spec (htab.prod hrBits)
       (ComputableInPolyTime.range.comp hnW)
       (hone.prod (ComputableInPolyTime.const [])) hstep
@@ -763,7 +763,7 @@ private def buildCtxCore (nWire : ℕ) : (ℕ × ℕ) × List (List (List Bool))
   ((w, nSeed), powerMulTable modBits)
 
 private theorem computableInPolyTime_buildCtxCore :
-    ComputableInPolyTime buildCtxCore encUnary (encPair (encPair encUnary encUnary) encTable) := by
+    ComputableInPolyTime buildCtxCore encUnary (encProd (encProd encUnary encUnary) encTable) := by
   have hw : ComputableInPolyTime (fun nWire : ℕ => 2 * (Nat.log 2 nWire + 1) + 2)
       encUnary encUnary := by polytime
   have hnSeed : ComputableInPolyTime
@@ -779,7 +779,7 @@ private theorem computableInPolyTime_buildCtxCore :
     (BinaryField.computableInPolyTime_bits_unary.comp
       (BinaryField.computableInPolyTime_leastIrreducibleCode.comp (hmodBound.prod hw)))
   exact ((hw.prod hnSeed).prod htab).of_enc_eq fun _ =>
-    congrArg (encPair (encPair encUnary encUnary) encTable)
+    congrArg (encProd (encProd encUnary encUnary) encTable)
       (by unfold buildCtxCore; simp only [Function.comp_apply])
 
 private def buildCtxFrom (m : ℕ)
@@ -805,22 +805,22 @@ private theorem buildCtx_eq_from (m : ℕ) (c : Σ n, Circuit Unbounded.extSigna
 
 private theorem computableInPolyTime_buildCtxFrom (m : ℕ) :
     ComputableInPolyTime (buildCtxFrom m)
-      (encPair (encPair encUnary (encList (Circuit.encGate Unbounded.encExtOp)))
-        (encPair (encPair encUnary encUnary) encTable))
+      (encProd (encProd encUnary (encList (Circuit.encGate Unbounded.encExtOp)))
+        (encProd (encProd encUnary encUnary) encTable))
       encCompileCtx := by
-  let encRaw := encPair encUnary (encList (Circuit.encGate Unbounded.encExtOp))
-  let encCore := encPair (encPair encUnary encUnary) encTable
-  let encQ := encPair encRaw encCore
+  let encRaw := encProd encUnary (encList (Circuit.encGate Unbounded.encExtOp))
+  let encCore := encProd (encProd encUnary encUnary) encTable
+  let encQ := encProd encRaw encCore
   let encG := Circuit.encGate Unbounded.encExtOp
   have hgatesU : ComputableInPolyTime
       (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
         q.1.2.map fun line =>
           (extOpTag line.1, line.2.map fun wire => min wire (q.1.1 + q.1.2.length)))
-      encQ (encList (encPair encUnary (encList encUnary))) :=
+      encQ (encList (encProd encUnary (encList encUnary))) :=
     ComputableInPolyTime.mapWithInput (by polytime) <|
       (computableInPolyTime_extOpTag.comp (ComputableInPolyTime.snd encQ encG).fst').prod <|
         ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd encQ encG).snd'
-          (binary_min_unary_left' (ComputableInPolyTime.snd (encPair encQ encG) encNat)
+          (binary_min_unary_left' (ComputableInPolyTime.snd (encProd encQ encG) encNat)
             (by polytime))
   have hgatesDedup : ComputableInPolyTime
       (fun q : (ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool))) =>
@@ -835,7 +835,7 @@ private theorem computableInPolyTime_buildCtxFrom (m : ℕ) :
   have hone : ComputableInPolyTime
       (fun p : ((ℕ × List (Unbounded.ExtOp × List ℕ)) × ((ℕ × ℕ) × List (List (List Bool)))) × ℕ =>
         seedPowsForSeed p.1.2.2 p.1.2.1.1 (p.1.1.1 + p.1.1.2.length) p.2)
-      (encPair encQ encUnary) (encList encBits) :=
+      (encProd encQ encUnary) (encList encBits) :=
     (computableInPolyTime_seedPowsForSeed.comp
       (g := fun p : ((ℕ × List (Unbounded.ExtOp × List ℕ)) ×
           ((ℕ × ℕ) × List (List (List Bool)))) × ℕ =>
@@ -875,9 +875,9 @@ private def subsetsUpToCapped (N D U : ℕ) : List (List ℕ) :=
 
 private theorem computableInPolyTime_subsetsUpToCapped :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => subsetsUpToCapped p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encUnary encUnary)) (encList (encList encUnary)) := by
-  let encP := encPair encUnary (encPair encUnary encUnary)
-  let encS := encPair (encList (encList encUnary)) (encList (encList encUnary))
+      (encProd encUnary (encProd encUnary encUnary)) (encList (encList encUnary)) := by
+  let encP := encProd encUnary (encProd encUnary encUnary)
+  let encS := encProd (encList (encList encUnary)) (encList (encList encUnary))
   have hN : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1) encP encUnary :=
     ComputableInPolyTime.fst _ _
   have hD : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1) encP encUnary :=
@@ -887,7 +887,7 @@ private theorem computableInPolyTime_subsetsUpToCapped :
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (List (List ℕ) × List (List ℕ))) × ℕ =>
         extendSubsetsStep q.1.1 q.1.2 q.2)
-      (encPair (encPair (encPair encUnary encUnary) encS) encUnary) encS := by
+      (encProd (encProd (encProd encUnary encUnary) encS) encUnary) encS := by
     unfold extendSubsetsStep
     polytime
   have hfold := ComputableInPolyTime.foldlWith_spec (hN.prod hU)
@@ -942,13 +942,13 @@ private def allSubsetsCapped (S : List ℕ) (U : ℕ) : List (List ℕ) :=
 
 private theorem computableInPolyTime_allSubsetsCapped :
     ComputableInPolyTime (fun p : List ℕ × ℕ => allSubsetsCapped p.1 p.2)
-      (encPair (encList encUnary) encUnary) (encList (encList encUnary)) := by
-  let encP := encPair (encList encUnary) encUnary
+      (encProd (encList encUnary) encUnary) (encList (encList encUnary)) := by
+  let encP := encProd (encList encUnary) encUnary
   have hS := ComputableInPolyTime.fst (encList encUnary) encUnary
   have hU := ComputableInPolyTime.snd (encList encUnary) encUnary
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × List (List ℕ)) × ℕ => allSubsetsStep q.1.1 q.1.2 q.2)
-      (encPair (encPair encUnary (encList (encList encUnary))) encUnary)
+      (encProd (encProd encUnary (encList (encList encUnary))) encUnary)
       (encList (encList encUnary)) := by
     unfold allSubsetsStep
     polytime
@@ -1044,8 +1044,8 @@ private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
 
 private theorem computableInPolyTime_evalOneSubParityAmpMod :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => evalOneSubParityAmpMod p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encNat encNat)) encNat := by
-  let encP := encPair encUnary (encPair encNat encNat)
+      (encProd encUnary (encProd encNat encNat)) encNat := by
+  let encP := encProd encUnary (encProd encNat encNat)
   have hk : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1) encP encUnary :=
     ComputableInPolyTime.fst _ _
   have hM : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1) encP encNat :=
@@ -1067,7 +1067,7 @@ private theorem computableInPolyTime_evalOneSubParityAmpMod :
   have hterm : ComputableInPolyTime
       (fun q : (ℕ × ℕ × ℕ) × ℕ =>
         ((q.1.1 - 1 + q.2).choose q.2 % q.1.2.1) * powMod q.1.2.1 q.1.2.2 q.2 % q.1.2.1)
-      (encPair encP encUnary) encNat := by
+      (encProd encP encUnary) encNat := by
     have hq1 := ComputableInPolyTime.fst encP encUnary
     have hqj := ComputableInPolyTime.snd encP encUnary
     have hqk := hk.comp hq1
@@ -1106,12 +1106,12 @@ private theorem computableInPolyTime_orTestProdMod :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (List (List Bool) × List ℕ)) × ((ℕ × List ℕ) × Bool) =>
         orTestProdMod q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2.1.1 q.2.1.2 q.2.2)
-      (encPair (encPair (encPair encUnary encNat) (encPair (encList encBits) (encList encUnary)))
-        (encPair (encPair encUnary (encList encUnary)) encBool))
+      (encProd (encProd (encProd encUnary encNat) (encProd (encList encBits) (encList encUnary)))
+        (encProd (encProd encUnary (encList encUnary)) encBool))
       encNat := by
-  let encQ := encPair (encPair (encPair encUnary encNat)
-    (encPair (encList encBits) (encList encUnary)))
-    (encPair (encPair encUnary (encList encUnary)) encBool)
+  let encQ := encProd (encProd (encProd encUnary encNat)
+    (encProd (encList encBits) (encList encUnary)))
+    (encProd (encProd encUnary (encList encUnary)) encBool)
   have hqW : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (List (List Bool) × List ℕ)) × ((ℕ × List ℕ) × Bool) => q.1.1.1)
       encQ encUnary := (ComputableInPolyTime.fst _ _).fst'.fst'
@@ -1131,11 +1131,11 @@ private theorem computableInPolyTime_orTestProdMod :
           ((q.1.2.1.getD wire []).getD j false) &&
             xor q.2.2 (q.2.1.2.any fun x => decide (x = q.2.1.1 + wire))
         acc * ((M' + 1 - cnt % M') % M') % M')
-      (encPair (encPair encQ encNat) encUnary) encNat := by
-    let encP := encPair (encPair encQ encNat) encUnary
-    have hpq := (ComputableInPolyTime.fst (encPair encQ encNat) encUnary).fst'
-    have hacc := (ComputableInPolyTime.fst (encPair encQ encNat) encUnary).snd'
-    have hj := ComputableInPolyTime.snd (encPair encQ encNat) encUnary
+      (encProd (encProd encQ encNat) encUnary) encNat := by
+    let encP := encProd (encProd encQ encNat) encUnary
+    have hpq := (ComputableInPolyTime.fst (encProd encQ encNat) encUnary).fst'
+    have hacc := (ComputableInPolyTime.fst (encProd encQ encNat) encUnary).snd'
+    have hj := ComputableInPolyTime.snd (encProd encQ encNat) encUnary
     have hpM := hqM.comp hpq
     have hws : ComputableInPolyTime
         (fun p : ((((ℕ × ℕ) × (List (List Bool) × List ℕ)) × ((ℕ × List ℕ) × Bool)) × ℕ) × ℕ =>
@@ -1146,7 +1146,7 @@ private theorem computableInPolyTime_orTestProdMod :
             ((ℕ × List ℕ) × Bool)) × ℕ) × ℕ) × ℕ =>
           ((r.1.1.1.1.2.1.getD r.2 []).getD r.1.2 false) &&
             xor r.1.1.1.2.2 (r.1.1.1.2.1.2.any fun x => decide (x = r.1.1.1.2.1.1 + r.2)))
-        (encPair encP encUnary) encBool := by
+        (encProd encP encUnary) encBool := by
       have hrp := ComputableInPolyTime.fst encP encUnary
       have hrw := ComputableInPolyTime.snd encP encUnary
       have hrq := hpq.comp hrp
@@ -1167,8 +1167,8 @@ private theorem computableInPolyTime_orTestProdMod :
           (fun r : (((((ℕ × ℕ) × (List (List Bool) × List ℕ)) ×
               ((ℕ × List ℕ) × Bool)) × ℕ) × ℕ) × ℕ =>
             xor r.1.1.1.2.2 (r.1.1.1.2.1.2.any fun x => decide (x = r.1.1.1.2.1.1 + r.2)))
-          (encPair encP encUnary) encBool :=
-        (ComputableInPolyTime.of_finite (encIn := encPair encBool encBool) (encOut := encBool)
+          (encProd encP encUnary) encBool :=
+        (ComputableInPolyTime.of_finite (encIn := encProd encBool encBool) (encOut := encBool)
           fun b : Bool × Bool => xor b.1 b.2).comp
           ((((ComputableInPolyTime.snd _ _).snd').comp hrq).prod hany)
       exact ComputableInPolyTime.bool_and' hbit hxor
@@ -1243,9 +1243,9 @@ private def evalLayerQMod (m : ℕ) (layer : Option ℕ) (ctx : CompileCtx)
 private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ) :
     ComputableInPolyTime
       (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => evalLayerQMod m layer q.1.1 q.1.2 q.2.1 q.2.2)
-      (encPair (encPair encCompileCtx encNat) (encPair (encList encUnary) encUnary))
+      (encProd (encProd encCompileCtx encNat) (encProd (encList encUnary) encUnary))
       encNat := by
-  let encQ := encPair (encPair encCompileCtx encNat) (encPair (encList encUnary) encUnary)
+  let encQ := encProd (encProd encCompileCtx encNat) (encProd (encList encUnary) encUnary)
   have hctx : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1)
       encQ encCompileCtx := (ComputableInPolyTime.fst _ _).fst'
   have hM : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.2)
@@ -1263,7 +1263,7 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
   have hnSlot : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.nSlot)
       encQ encUnary := by fun_prop
   have hgates : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.gates)
-      encQ (encList (encPair encUnary (encList encUnary))) := by fun_prop
+      encQ (encList (encProd encUnary (encList encUnary))) := by fun_prop
   have hdedup : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.gatesDedup)
       encQ (encList (encList encUnary)) := by fun_prop
   have hpows : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × (List ℕ × ℕ) => q.1.1.seedPows)
@@ -1332,7 +1332,7 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
               ((q.2.2 % q.1.1.nSlot - q.1.1.n) * ((m + 1) * (m + 1)) +
                 pi.1 * (m + 1) + pi.2)))
         (ComputableInPolyTime.const (encIn := encQ)
-          (encOut := encList (encPair encUnary encUnary)) (relList m))
+          (encOut := encList (encProd encUnary encUnary)) (relList m))
         (ComputableInPolyTime.anyWithInput
           (test := fun (p : ((CompileCtx × ℕ) × (List ℕ × ℕ)) × (ℕ × ℕ)) (x : ℕ) =>
             decide (x = (p.1.2.2 / p.1.1.1.nSlot) * p.1.1.1.nSlot + (p.1.1.1.n + p.1.1.1.g) +
@@ -1340,10 +1340,10 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
                 p.2.1 * (m + 1) + p.2.2)))
           (huSub.comp (ComputableInPolyTime.fst _ _))
           (ComputableInPolyTime.unary_decide_eq
-            (ComputableInPolyTime.snd (encPair encQ (encPair encUnary encUnary)) encUnary)
+            (ComputableInPolyTime.snd (encProd encQ (encProd encUnary encUnary)) encUnary)
             (by
               have hf1 := ComputableInPolyTime.fst
-                (encPair encQ (encPair encUnary encUnary)) encUnary
+                (encProd encQ (encProd encUnary encUnary)) encUnary
               have h1 := hrOff.comp hf1.fst'
               have h2 := hnWire.comp hf1.fst'
               have h3 := hk.comp hf1.fst'
@@ -1389,7 +1389,7 @@ private theorem computableInPolyTime_evalLayerQMod (m : ℕ) (layer : Option ℕ
           decide (pi.2 = (q.2.2 % q.1.1.nSlot - (q.1.1.n + q.1.1.g)) %
             ((m + 1) * (m + 1)) % (m + 1)))
         (ComputableInPolyTime.const (encIn := encQ)
-          (encOut := encList (encPair encUnary encUnary)) (relList m))
+          (encOut := encList (encProd encUnary encUnary)) (relList m))
         (ComputableInPolyTime.bool_and'
           (ComputableInPolyTime.unary_decide_eq
             (ComputableInPolyTime.snd _ _).fst' (hp.comp (ComputableInPolyTime.fst _ _)))
@@ -1441,11 +1441,11 @@ private theorem computableInPolyTime_ampGateProdMod (m : ℕ) (layer : Option �
     ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × (ℕ × List ℕ)) × List ℕ =>
         ampGateProdMod m layer q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
-      (encPair (encPair (encPair encCompileCtx encUnary) (encPair encNat (encList encUnary)))
+      (encProd (encProd (encProd encCompileCtx encUnary) (encProd encNat (encList encUnary)))
         (encList encUnary))
       encNat := by
-  let encP := encPair (encPair encCompileCtx encUnary) (encPair encNat (encList encUnary))
-  let encQ := encPair encP (encList encUnary)
+  let encP := encProd (encProd encCompileCtx encUnary) (encProd encNat (encList encUnary))
+  let encQ := encProd encP (encList encUnary)
   let pVal := layer.getD 2
   have hq1 : ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × (ℕ × List ℕ)) × List ℕ => q.1) encQ encP :=
@@ -1461,11 +1461,11 @@ private theorem computableInPolyTime_ampGateProdMod (m : ℕ) (layer : Option �
         let M' := posMod s.1.1.2.1
         s.1.2 * evalOneSubParityAmpMod s.1.1.1.2 M'
           (powMod M' (evalLayerQMod m layer s.1.1.1.1 M' s.1.1.2.2 s.2) (pVal - 1)) % M')
-      (encPair (encPair encP encNat) encUnary) encNat := by
-    have hs1 := ComputableInPolyTime.fst (encPair encP encNat) encUnary
+      (encProd (encProd encP encNat) encUnary) encNat := by
+    have hs1 := ComputableInPolyTime.fst (encProd encP encNat) encUnary
     have hsp := hs1.fst'
     have hsacc := hs1.snd'
-    have hst := ComputableInPolyTime.snd (encPair encP encNat) encUnary
+    have hst := ComputableInPolyTime.snd (encProd encP encNat) encUnary
     have hsctx := hsp.fst'.fst'
     have hsk := hsp.fst'.snd'
     have hsM' := computableInPolyTime_posMod hsp.snd'.fst'
@@ -1491,11 +1491,11 @@ private theorem computableInPolyTime_amplifiedCountMod (m : ℕ) (layer : Option
     ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × ℕ) × (List WGate × List ℕ) =>
         amplifiedCountMod m layer q.1.1.1 q.1.1.2 q.1.2 q.2.1 q.2.2)
-      (encPair (encPair (encPair encCompileCtx encUnary) encNat)
-        (encPair encWList (encList encUnary)))
+      (encProd (encProd (encProd encCompileCtx encUnary) encNat)
+        (encProd encWList (encList encUnary)))
       encNat := by
-  let encQ := encPair (encPair (encPair encCompileCtx encUnary) encNat)
-    (encPair encWList (encList encUnary))
+  let encQ := encProd (encProd (encProd encCompileCtx encUnary) encNat)
+    (encProd encWList (encList encUnary))
   have hW : ComputableInPolyTime
       (fun q : ((CompileCtx × ℕ) × ℕ) × (List WGate × List ℕ) => q.2.1)
       encQ encWList := (ComputableInPolyTime.snd _ _).fst'
@@ -1505,11 +1505,11 @@ private theorem computableInPolyTime_amplifiedCountMod (m : ℕ) (layer : Option
         let M' := posMod q.1.2
         let prod := ampGateProdMod m layer q.1.1.1 q.1.1.2 M' q.2.2 entry.1
         (acc + entry.2 % M' * prod % M') % M')
-      (encPair (encPair encQ encNat) encWGate) encNat := by
-    have hs1 := ComputableInPolyTime.fst (encPair encQ encNat) encWGate
+      (encProd (encProd encQ encNat) encWGate) encNat := by
+    have hs1 := ComputableInPolyTime.fst (encProd encQ encNat) encWGate
     have hsq := hs1.fst'
     have hsacc := hs1.snd'
-    have hse := ComputableInPolyTime.snd (encPair encQ encNat) encWGate
+    have hse := ComputableInPolyTime.snd (encProd encQ encNat) encWGate
     have hsctx := hsq.fst'.fst'.fst'
     have hsk := hsq.fst'.fst'.snd'
     have hsM' := computableInPolyTime_posMod hsq.fst'.snd'
@@ -1543,11 +1543,11 @@ private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option �
     ComputableInPolyTime
       (fun q : (((CompileCtx × ℕ) × (ℕ × ℕ)) × List WGate) × List ℕ =>
         mobiusCoeffMod m layer q.1.1.1.1 q.1.1.1.2 q.1.1.2.1 q.1.1.2.2 q.1.2 q.2)
-      (encPair (encPair (encPair (encPair encCompileCtx encUnary) (encPair encNat encUnary))
+      (encProd (encProd (encProd (encProd encCompileCtx encUnary) (encProd encNat encUnary))
         encWList) (encList encUnary))
       encNat := by
-  let encL := encPair (encPair (encPair encCompileCtx encUnary) (encPair encNat encUnary)) encWList
-  let encQ := encPair encL (encList encUnary)
+  let encL := encProd (encProd (encProd encCompileCtx encUnary) (encProd encNat encUnary)) encWList
+  let encQ := encProd encL (encList encUnary)
   have hq1 := ComputableInPolyTime.fst encL (encList encUnary)
   have hctx := hq1.fst'.fst'.fst'
   have hk := hq1.fst'.fst'.snd'
@@ -1563,11 +1563,11 @@ private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option �
         let val := amplifiedCountMod m layer q.1.1.1.1 q.1.1.1.2 M' q.1.2 uSub
         let term := if (q.2.length - uSub.length) % 2 = 0 then val % M' else (M' - val % M') % M'
         (acc + term) % M')
-      (encPair (encPair encQ encNat) (encList encUnary)) encNat := by
-    have hp1 := ComputableInPolyTime.fst (encPair encQ encNat) (encList encUnary)
+      (encProd (encProd encQ encNat) (encList encUnary)) encNat := by
+    have hp1 := ComputableInPolyTime.fst (encProd encQ encNat) (encList encUnary)
     have hpq := hp1.fst'
     have hacc := hp1.snd'
-    have huSub := ComputableInPolyTime.snd (encPair encQ encNat) (encList encUnary)
+    have huSub := ComputableInPolyTime.snd (encProd encQ encNat) (encList encUnary)
     have hpM' := hM'.comp hpq
     have hval := (computableInPolyTime_amplifiedCountMod m layer).comp
       ((((hctx.comp hpq).prod (hk.comp hpq)).prod hpM').prod ((hW.comp hpq).prod huSub))
@@ -1577,7 +1577,7 @@ private theorem computableInPolyTime_mobiusCoeffMod (m : ℕ) (layer : Option �
     have hpar : ComputableInPolyTime
         (fun p : (((((CompileCtx × ℕ) × (ℕ × ℕ)) × List WGate) × List ℕ) × ℕ) × List ℕ =>
           decide ((p.1.1.2.length - p.2.length) % 2 = 0))
-        (encPair (encPair encQ encNat) (encList encUnary)) encBool := by
+        (encProd (encProd encQ encNat) (encList encUnary)) encBool := by
       have hlenS := (ComputableInPolyTime.length_list encUnary).comp (hS.comp hpq)
       have hlenU := (ComputableInPolyTime.length_list encUnary).comp huSub
       have hsub := ComputableInPolyTime.unary_sub.comp (hlenS.prod hlenU)
@@ -1619,10 +1619,10 @@ private def collapseStepCoeff (m : ℕ) (layer : Option ℕ)
 
 private theorem computableInPolyTime_collapseStepExec_cand (layer : Option ℕ) :
     ComputableInPolyTime (collapseStepCand layer)
-      (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList)
+      (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
       (encList (encList encUnary)) := by
   unfold collapseStepCand
-  let encQ := encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList
+  let encQ := encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList
   have hfanIn : ComputableInPolyTime
       (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => (q.2.map fun e => e.1.length).foldl max 0)
       encQ encUnary :=
@@ -1640,11 +1640,11 @@ private theorem computableInPolyTime_collapseStepExec_coeff (m : ℕ) (layer : O
     ComputableInPolyTime
       (fun r : ((CompileCtx × (ℕ × ℕ)) × List WGate) × List ℕ =>
         collapseStepCoeff m layer r.1 r.2)
-      (encPair (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList)
+      (encProd (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
         (encList encUnary))
       encNat := by
   unfold collapseStepCoeff
-  let encR := encPair (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList)
+  let encR := encProd (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
     (encList encUnary)
   have hM := ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const (layer.getD 2))
     (by polytime : ComputableInPolyTime
@@ -1665,7 +1665,7 @@ private theorem computableInPolyTime_collapseStepExec (m : ℕ) (layer : Option 
     ComputableInPolyTime
       (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
         collapseStepExec m layer q.1.1 q.1.2.1 q.1.2.2 q.2)
-      (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList) encWList := by
+      (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList) encWList := by
   have hcand := computableInPolyTime_collapseStepExec_cand layer
   have hcoeff := computableInPolyTime_collapseStepExec_coeff m layer
   have hpos : ComputableInPolyTime (fun e : WGate => decide (0 < e.2)) encWGate encBool :=
@@ -1692,12 +1692,12 @@ private theorem computableInPolyTime_collapseRunExec (m : ℕ) (Ls : List (Optio
     ComputableInPolyTime
       (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate =>
         collapseRunExec m q.1.1 q.1.2.1 Ls q.1.2.2 q.2)
-      (encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList)
-      (encPair encWList (encList encNat)) := by
+      (encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList)
+      (encProd encWList (encList encNat)) := by
   induction Ls with
   | nil => exact (ComputableInPolyTime.snd _ _).prod (.const [])
   | cons layer rest ih =>
-    let encQ := encPair (encPair encCompileCtx (encPair encUnary encUnary)) encWList
+    let encQ := encProd (encProd encCompileCtx (encProd encUnary encUnary)) encWList
     have hB : ComputableInPolyTime (fun q : (CompileCtx × (ℕ × ℕ)) × List WGate => q.1.2.2)
         encQ encUnary := by polytime
     have hM := ComputableInPolyTime.binary_pow' (.const (layer.getD 2))
@@ -1731,11 +1731,11 @@ private def restrictAndExpand (ctx : CompileCtx) (U : ℕ) (W : List WGate) : Sy
 private theorem computableInPolyTime_restrictAndExpand :
     ComputableInPolyTime
       (fun q : (CompileCtx × ℕ) × List WGate => restrictAndExpand q.1.1 q.1.2 q.2)
-      (encPair (encPair encCompileCtx encUnary) encWList) encSymAndInstance := by
-  let encQ := encPair (encPair encCompileCtx encUnary) encWList
-  have hctx := (ComputableInPolyTime.fst (encPair encCompileCtx encUnary) encWList).fst'
-  have hU := (ComputableInPolyTime.fst (encPair encCompileCtx encUnary) encWList).snd'
-  have hW := ComputableInPolyTime.snd (encPair encCompileCtx encUnary) encWList
+      (encProd (encProd encCompileCtx encUnary) encWList) encSymAndInstance := by
+  let encQ := encProd (encProd encCompileCtx encUnary) encWList
+  have hctx := (ComputableInPolyTime.fst (encProd encCompileCtx encUnary) encWList).fst'
+  have hU := (ComputableInPolyTime.fst (encProd encCompileCtx encUnary) encWList).snd'
+  have hW := ComputableInPolyTime.snd (encProd encCompileCtx encUnary) encWList
   have hn : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × List WGate => q.1.1.n)
       encQ encUnary := by fun_prop
   have hnSlot : ComputableInPolyTime (fun q : (CompileCtx × ℕ) × List WGate => q.1.1.nSlot)
@@ -1743,7 +1743,7 @@ private theorem computableInPolyTime_restrictAndExpand :
   have hkeepPred : ComputableInPolyTime
       (fun p : ((CompileCtx × ℕ) × List WGate) × WGate =>
         p.2.1.all fun t => decide (t % p.1.1.1.nSlot < p.1.1.1.n))
-      (encPair encQ encWGate) encBool :=
+      (encProd encQ encWGate) encBool :=
     ComputableInPolyTime.allWith
       (ComputableInPolyTime.unary_lt'
         (ComputableInPolyTime.unary_mod'
@@ -1760,12 +1760,12 @@ private theorem computableInPolyTime_restrictAndExpand :
         let mask := (List.range p.1.1.1.n).map fun i =>
           p.2.1.any fun t => decide (t % p.1.1.1.nSlot = i)
         List.replicate (min p.2.2 p.1.1.2) mask)
-      (encPair encQ encWGate) (encList encBits) := by
+      (encProd encQ encWGate) (encList encBits) := by
     have hmaskList : ComputableInPolyTime
         (fun p : ((CompileCtx × ℕ) × List WGate) × WGate =>
           (List.range p.1.1.1.n).map fun i =>
             p.2.1.any fun t => decide (t % p.1.1.1.nSlot = i))
-        (encPair encQ encWGate) (encList encBool) :=
+        (encProd encQ encWGate) (encList encBool) :=
       ComputableInPolyTime.mapWithInput
         (f := fun (p : ((CompileCtx × ℕ) × List WGate) × WGate) (i : ℕ) =>
           p.2.1.any fun t => decide (t % p.1.1.1.nSlot = i))
@@ -1773,14 +1773,14 @@ private theorem computableInPolyTime_restrictAndExpand :
         (ComputableInPolyTime.anyWithInput
           (test := fun (p : (((CompileCtx × ℕ) × List WGate) × WGate) × ℕ) (t : ℕ) =>
             decide (t % p.1.1.1.1.nSlot = p.2))
-          ((ComputableInPolyTime.fst (encPair encQ encWGate) encUnary).snd'.fst')
+          ((ComputableInPolyTime.fst (encProd encQ encWGate) encUnary).snd'.fst')
           (ComputableInPolyTime.unary_decide_eq
             (ComputableInPolyTime.unary_mod'
-              (ComputableInPolyTime.snd (encPair (encPair encQ encWGate) encUnary) encUnary)
+              (ComputableInPolyTime.snd (encProd (encProd encQ encWGate) encUnary) encUnary)
               (hnSlot.comp
-                (ComputableInPolyTime.fst (encPair (encPair encQ encWGate) encUnary)
+                (ComputableInPolyTime.fst (encProd (encProd encQ encWGate) encUnary)
                   encUnary).fst'.fst'))
-            (ComputableInPolyTime.fst (encPair (encPair encQ encWGate) encUnary) encUnary).snd'))
+            (ComputableInPolyTime.fst (encProd (encProd encQ encWGate) encUnary) encUnary).snd'))
     have hmaskBits := ComputableInPolyTime.listToBits.comp hmaskList
     have hcnt := binary_min_unary_left'
       (ComputableInPolyTime.snd encQ encWGate).snd'
@@ -1809,9 +1809,9 @@ private def compileWithBudget (d m : ℕ)
 
 private theorem computableInPolyTime_compileWithBudget (d m : ℕ) :
     ComputableInPolyTime (compileWithBudget d m)
-      (encPair (Unbounded.encExtCircuit 1) encUnary)
-      (encPair encSymAndInstance encSymOutParam) := by
-  let encP := encPair (Unbounded.encExtCircuit 1) encUnary
+      (encProd (Unbounded.encExtCircuit 1) encUnary)
+      (encProd encSymAndInstance encSymOutParam) := by
+  let encP := encProd (Unbounded.encExtCircuit 1) encUnary
   have hc := ComputableInPolyTime.fst (Unbounded.encExtCircuit 1) encUnary
   have hctx := (computableInPolyTime_buildCtx m).comp hc
   have houts :=
@@ -1851,7 +1851,7 @@ private theorem computableInPolyTime_compileWithBudget (d m : ℕ) :
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => (buildCtx m p.1).w) encP encUnary))
     hres.snd'
   exact (hinst.prod hout).of_enc_eq fun _ =>
-    congrArg (encPair encSymAndInstance encSymOutParam)
+    congrArg (encProd encSymAndInstance encSymOutParam)
       (by unfold compileWithBudget; simp only [Function.comp_apply])
 
 /-- The binary budget exponent `E_budget = (B₀ + 2) * (2 * B₀) ^ (5 ^ L)` whose unary power
@@ -3482,7 +3482,7 @@ circuit and its symmetric output gate parameters in time and space
 `O((|enc c| + 1) ^ C * 2 ^ (C * (⌊log₂ (c.1 + c.2.size)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
 theorem computableInO_compileSymAndFixed (d m : ℕ) :
     ∃ C, ComputableInO (compileSymAndFixed d m) (Unbounded.encExtCircuit 1)
-      (encPair encSymAndInstance encSymOutParam)
+      (encProd encSymAndInstance encSymOutParam)
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
         2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1)))
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
@@ -3490,7 +3490,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
   obtain ⟨db, _, hbudDeg⟩ := (computableInPolyTime_budgetExp d m).exists_degree
   obtain ⟨dc, _, hcompDeg⟩ := (computableInPolyTime_compileWithBudget d m).exists_degree
   have hpad : ComputableInO (fun c => (c, 2 ^ budgetExp d m c))
-      (Unbounded.encExtCircuit 1) (encPair (Unbounded.encExtCircuit 1) encUnary)
+      (Unbounded.encExtCircuit 1) (encProd (Unbounded.encExtCircuit 1) encUnary)
       (fun c => (Unbounded.encExtCircuit 1 c).length +
         (((Unbounded.encExtCircuit 1 c).length + 1) ^ db +
           (budgetExp d m c + 1) * (2 ^ budgetExp d m c + (budgetExp d m c + 1) ^ 2)))
@@ -3500,7 +3500,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
     (ComputableInO.id' (encMid := Unbounded.encExtCircuit 1)).prod
       (computableInO_pow2_unary.comp hbudDeg.inO)
   have hfull : ComputableInO (compileSymAndFixed d m) (Unbounded.encExtCircuit 1)
-      (encPair encSymAndInstance encSymOutParam) _ _ :=
+      (encProd encSymAndInstance encSymOutParam) _ _ :=
     (hcompDeg.inO.comp hpad).of_enc_eq fun _ => rfl
   set K := 5 ^ (d * (m + 2))
   set A₀ := 6 * ((m + 1) ^ 2 + 2)
@@ -3528,7 +3528,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
       pad ≤ (budgetExp d m c + 1) * (2 ^ budgetExp d m c + (budgetExp d m c + 1) ^ 2) →
       (Unbounded.encExtCircuit 1 c).length +
         (((Unbounded.encExtCircuit 1 c).length + 1) ^ db + pad) +
-        ((encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ budgetExp d m c)).length + 1) ^ dc ≤
+        ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ budgetExp d m c)).length + 1) ^ dc ≤
       (4 ^ (dc + 1) + 16) *
         (((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
           2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (K + 1)) + 1) := by
@@ -3550,13 +3550,13 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
       calc 4 * b ≤ 4 * (A₀ ^ (K + 1) * L ^ (K + 1)) := Nat.mul_le_mul_left 4 hb_le
         _ = (4 * A₀ ^ (K + 1)) * L ^ (K + 1) := by ring
         _ ≤ C * L ^ (K + 1) := Nat.mul_le_mul_right _ (by omega)
-    have hpair_len : (encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1 ≤
+    have hpair_len : (encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1 ≤
         4 * (E * 2 ^ b) := by
-      rw [length_encPair, encUnary_apply, List.length_replicate]
+      rw [length_encProd, encUnary_apply, List.length_replicate]
       dsimp only [E]
       have h2b1 : 1 ≤ 2 ^ b := Nat.one_le_pow _ _ (by decide)
       nlinarith
-    have hpair_pow : ((encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc ≤
+    have hpair_pow : ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc ≤
         4 ^ dc * target := by
       have hEdc : E ^ dc ≤ E ^ C := Nat.pow_le_pow_right hE1 hdcC
       have h2dc : (2 ^ b) ^ dc ≤ 2 ^ (C * L ^ (K + 1)) := by
@@ -3593,7 +3593,7 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
     have h4pow_pos : 1 ≤ 4 ^ dc := Nat.one_le_pow dc 4 (by decide)
     have htarget_pos : 1 ≤ target := Nat.mul_pos (Nat.one_le_pow _ _ hE1) (Nat.two_pow_pos _)
     calc (Unbounded.encExtCircuit 1 c).length + (E ^ db + pad) +
-          ((encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc
+          ((encProd (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1) ^ dc
         ≤ target + (target + 4 * target) + 4 ^ dc * target := by
           linarith only [hE_t, hEdb, hpad_t, hpair_pow]
       _ ≤ (4 ^ (dc + 1) + 16) * (target + 1) := by
@@ -3633,7 +3633,7 @@ encoding of `c.2.toSymAnd m` (for all `c` with `c.2.depth ≤ d`) in time and sp
 `O((|enc c| + 1) ^ C * 2 ^ (C * (⌊log₂ (c.1 + c.2.size)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
 theorem computableInO_compileToSymAnd (d m : ℕ) :
     ∃ C, ComputableInO (compileToSymAnd d m) (Unbounded.encExtCircuit 1)
-      (encPair encSymAndInstance encSymOutParam)
+      (encProd encSymAndInstance encSymOutParam)
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
         2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1)))
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *

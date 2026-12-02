@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
@@ -21,9 +20,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySize
 fold's accumulator size follows from a pure value invariant (such as remaining below a polynomial
 modulus or within a bounded option/list domain), `foldlWith_inv`, `foldl_inv`, and
 `foldlWith_nat_le` avoid prefix bookkeeping and manual `Nat.size` conversions. Combined with
-`length_encList_le_mul`, `length_encList_unary_le`, `length_encOption_le`, and `unary_sum`, these
-rules eliminate repetitive accumulator-bound proofs across polynomial-time compilers, graph
-algorithms, and interactive verifiers.
+`length_encList_le_mul`, `length_encList_unary_le`, and `length_encOption_le`, these rules
+eliminate repetitive accumulator-bound proofs across polynomial-time compilers, graph algorithms,
+and interactive verifiers.
 
 ## Main results
 
@@ -38,8 +37,6 @@ algorithms, and interactive verifiers.
   accumulator invariant.
 * `Turing.MultiTapeTM.ComputableInPolyTime.foldlWith_nat_le`: captured binary-natural left fold
   whose accumulator stays at most a polynomial-time binary bound.
-* `Turing.MultiTapeTM.ComputableInPolyTime.unary_sum`: polynomial-time summation of unary natural
-  lists in unary.
 -/
 
 public section
@@ -133,21 +130,6 @@ theorem foldlWith_nat_le {γ α π : Type} {encIn : γ ↪ List Bool} {encA : α
     ComputableInPolyTime (fun x => (list x).foldl (step (par x)) (init x)) encIn encNat :=
   foldlWith_inv hpar hlist hinit hstep (fun x acc => acc ≤ bound x) hinit_le hstep_le
     hbound.polyBounded_length fun _ _ h => length_encNat_mono h
-
-/-- The sum of a list of unary natural numbers, in unary. -/
-@[fun_prop]
-theorem unary_sum : ComputableInPolyTime List.sum (encList encUnary) encUnary := by
-  have h := foldlWith_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
-    (encB := encUnary) (par := fun l : List ℕ => l) (list := fun l => l)
-    (init := fun _ => 0) (step := fun _ s a => s + a)
-    id' id' (const 0) (unary_add.comp ((fst _ _).snd'.prod (snd _ _)))
-    (growth := fun l => (encList encUnary l).length) .self
-    fun l s a ha => by
-      have ha' := SizedListEncoding.length_elem_le (encA := encUnary)
-        (encL := encList encUnary) l a ha
-      simp only [encUnary_apply, List.length_replicate] at ha' ⊢
-      omega
-  simpa only [← List.sum_eq_foldl_nat] using h
 
 end ComputableInPolyTime
 

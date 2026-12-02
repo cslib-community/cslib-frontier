@@ -122,7 +122,7 @@ theorem IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary {α : Type} {input : α
             final.tapes.state = none) ∧
           ProbComp.eval (machine.runClosed T (input a)) = μ.map encBool ∧
           machine.toNTM.RunsInSpace (input a) S := by
-  have hstep : IsPPTOn (encPair input encBool) encBool
+  have hstep : IsPPTOn (encProd input encBool) encBool
       (fun pair : α × Bool => repeatAnyStep (trialProg pair.1) pair.2) :=
     IsPPTOn.cond (ComputableInPolyTime.snd input encBool)
       (ComputableInPolyTime.const true).isPPTOn

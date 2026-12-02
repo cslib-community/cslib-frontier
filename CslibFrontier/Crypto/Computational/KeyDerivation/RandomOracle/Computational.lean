@@ -426,17 +426,17 @@ theorem isPPT_lazyROToListGuess {X S T : ℕ → Type}
     {sampleT : ∀ n, ProbComp (T n)}
     (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
     (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
     {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
     (lazyROToListGuess decS encT sampleT D).IsPPT encX encS := by
   let E₀ := encSigma encUnary encX
-  let E₁ := encPair E₀ encBits
+  let E₁ := encProd E₀ encBits
   have hn₀ : ComputableInPolyTime (fun p : Σ n, X n => p.1) E₀ encUnary := by fun_prop
   have hz : IsPPTOn E₀ encBits (fun p : Σ n, X n => encT p.1 <$> sampleT p.1) :=
     hsampleT.preprocess hn₀
   have hview : ComputableInPolyTime (fun c : (Σ n, X n) × List Bool =>
-      ((c.1.1, encX c.1.1 c.1.2), c.2)) E₁ (encPair (encPair encUnary encBits) encBits) :=
+      ((c.1.1, encX c.1.1 c.1.2), c.2)) E₁ (encProd (encProd encUnary encBits) encBits) :=
     ((ComputableInPolyTime.sigmaView encUnary encBits (fun n x => encX n x)
       (fun _ _ => rfl)).comp (ComputableInPolyTime.fst E₀ encBits)).prod
       (ComputableInPolyTime.snd E₀ encBits)
@@ -444,13 +444,13 @@ theorem isPPT_lazyROToListGuess {X S T : ℕ → Type}
       (fun c : (Σ n, X n) × List Bool => (⟨c.1.1, c.1.2, c.2⟩ : WordROInput X))
       E₁ (encWordROInput encX) :=
     ((show ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool => (q.1.1, q.1.2, q.2))
-      _ (encPair encUnary (encPair encBits encBits)) by fun_prop).comp hview).of_enc_eq
+      _ (encProd encUnary (encProd encBits encBits)) by fun_prop).comp hview).of_enc_eq
         fun c => by simp [encWordROInput_apply]
   have hvalid : ComputableInPolyTime
       (fun p : ((Σ n, X n) × List Bool) × List Bool => (decS p.1.1.1 p.2).isSome)
-      (encPair E₁ encBits) encBool :=
+      (encProd E₁ encBits) encBool :=
     hisSome.comp (show ComputableInPolyTime (fun p : ((Σ n, X n) × List Bool) × List Bool =>
-      (p.1.1.1, p.2)) (encPair E₁ encBits) (encPair encUnary encBits) by fun_prop)
+      (p.1.1.1, p.2)) (encProd E₁ encBits) (encProd encUnary encBits) by fun_prop)
   have hsample₁ : IsPPTOn E₁ encBits
       (fun c : (Σ n, X n) × List Bool => encT c.1.1 <$> sampleT c.1.1) :=
     hsampleT.preprocess (by fun_prop)
@@ -461,7 +461,7 @@ theorem isPPT_lazyROToListGuess {X S T : ℕ → Type}
     hD hprep hvalid hsample₁
   have hpost : ComputableInPolyTime
       (fun r : Bool × List (List Bool × List Bool) => r.2.map Prod.fst)
-      (encPair encBool (encMemoCache encBits encBits)) (encList encBits) := by fun_prop
+      (encProd encBool (encMemoCache encBits encBits)) (encList encBits) := by fun_prop
   have hprog : IsPPTOn E₀ (encList encBits) (fun p : Σ n, X n => do
       let z ← encT p.1 <$> sampleT p.1
       (fun r : Bool × List (List Bool × List Bool) => r.2.map Prod.fst) <$>
@@ -521,16 +521,16 @@ theorem isPPT_lazyROToGuess {X S T : ℕ → Type}
     (hdefault : ComputableInPolyTime (fun n => encS n (defaultS n)) encUnary encBits)
     (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
     (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
     {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
     (lazyROToGuess width Q defaultS decS encT sampleT D).IsPPT encX encS := by
   let E₀ := encSigma encUnary encX
-  let E₁ := encPair E₀ (encList encBits)
+  let E₁ := encProd E₀ (encList encBits)
   have hsample : IsPPTOn E₁ encUnary (fun p : (Σ n, X n) × List (List Bool) =>
       ProbComp.sampleModIndex (width p.1.1) (Q p.1.1)) :=
     isPPTOn_sampleModIndex (hwidth.comp (by fun_prop)) (hQ.comp (by fun_prop))
-  let E₂ := encPair E₁ encUnary
+  let E₂ := encProd E₁ encUnary
   have hpick : ComputableInPolyTime
       (fun p : ((Σ n, X n) × List (List Bool)) × ℕ =>
         (p.1.2[p.2]?).getD (encS p.1.1.1 (defaultS p.1.1.1))) E₂ encBits :=
@@ -623,7 +623,7 @@ theorem SecretGuessHard.negligible_roAdvantage {X S T : ℕ → Type}
     (hguess : SecretGuessHard encX encS sample info)
     (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
     (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hdefault : ComputableInPolyTime (fun n => encS n (defaultS n)) encUnary encBits)
     (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
     (hcloseT : StatisticallyIndistinguishable (fun n => uniformOfFintype (T n))
@@ -687,9 +687,9 @@ theorem SecretGuessHard.negligible_roAdvantage_bitString {X : ℕ → Type}
   have hisSome : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         ((OracleCodec.bitString (secLen p.1)).decodeQuery ((), p.2)).isSome)
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
     (show ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length == secLen p.1)
-      (encPair encUnary encBits) encBool by fun_prop).of_enc_eq
+      (encProd encUnary encBits) encBool by fun_prop).of_enc_eq
         fun p => congrArg encBool <| by
           by_cases h : p.2.length = secLen p.1 <;> simp [OracleCodec.bitString, h]
   have hdefault : ComputableInPolyTime

@@ -204,7 +204,7 @@ private theorem tagStep_polarityDefinable (e : Φ.Var → Fin t) (c₀ c₁ : L.
     (mark : Marking ((t + a) :: Γ)) :
     Operator.PolarityDefinable (L := L) policy mark true
       (fun j : (m : ι) × Set (Fin (t + a) → M m) => M j.1) (fun j => I j.1)
-      (fun j => RelEnv.cons j.2 (ρ j.1))
+      (fun j => ScopedEnv.cons j.2 (ρ j.1))
       (fun j (v : α ⊕ Fin (t + a) → M j.1) => v ∘ Sum.inr ∈
         tagStep e (c₀.realize Empty.elim) (c₁.realize Empty.elim) j.2) := by
   simp only [mem_tagStep_iff]
@@ -242,12 +242,12 @@ have at least two elements, the numeric constants `0` and `1` serve. -/
 theorem exists_lfp_realize_iff (Φ : Sentence L) (c₀ c₁ : L.Term Empty)
     (hc : ∀ m, c₀.realize (M := M m) Empty.elim ≠ c₁.realize Empty.elim) :
     ∃ φ : LFP.Formula L [] Empty, ∀ m,
-      φ.Realize (M := M m) Operator.RelEnv.empty Empty.elim ↔ Φ.Realize (M m) := by
+      φ.Realize (M := M m) ScopedEnv.empty Empty.elim ↔ Φ.Realize (M m) := by
   classical
   obtain ⟨t, ⟨e⟩⟩ := Finite.exists_equiv_fin Φ.Var
   obtain ⟨a, ha⟩ := Finite.exists_le Φ.arity
   have key : Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty)
+      (fun _ => ScopedEnv.empty)
       (fun m (_ : Empty → M m) => Φ.Consistent (Φ.leastModel (M m))) := by
     apply Operator.Definable.forall_mem
     intro C _
@@ -255,18 +255,18 @@ theorem exists_lfp_realize_iff (Φ : Sentence L) (c₀ c₁ : L.Term Empty)
     | some h => exact Operator.Definable.truth.congr fun _ _ => by simp
     | none =>
       have hlfp (b : Atom Φ.arity (Fin C.width)) := (LFP.definable_lfp (M := M)
-        (ρ := fun _ => Operator.RelEnv.empty) (α := Empty ⊕ Fin C.width)
+        (ρ := fun _ => ScopedEnv.empty) (α := Empty ⊕ Fin C.width)
         (fun m _ => tagStep (a := a) e (c₀.realize (M := M m) Empty.elim)
           (c₁.realize Empty.elim))
         (tagTerms e c₀ c₁ b.rel (Sum.inr ∘ b.args))
         (tagStep_polarityDefinable (M := M) (policy := LFP.policy)
-          (I := fun _ => LFP.interpretation) (ρ := fun _ => Operator.RelEnv.empty)
+          (I := fun _ => LFP.interpretation) (ρ := fun _ => ScopedEnv.empty)
           (α := Empty ⊕ Fin C.width) e c₀ c₁ LFP.headMark)).congr fun m v =>
           show _ ↔ (v ∘ Sum.inr) ∘ b.args ∈ Φ.leastModel (M m) b.rel from by
             rw [realize_tagTerms e c₀ c₁ b.rel _ v, lfp_tagStep e.injective (hc m) ha]
             exact mem_tagSet_iff e.injective (hc m) ha
       have hguard := (Operator.Definable.ofFO (policy := LFP.policy) (M := M)
-        (I := fun _ => LFP.interpretation) (ρ := fun _ => Operator.RelEnv.empty)
+        (I := fun _ => LFP.interpretation) (ρ := fun _ => ScopedEnv.empty)
         (α := Empty ⊕ Fin C.width) (C.guard.relabel Sum.inr)).congr
         fun _ _ => Formula.realize_relabel
       simp only [Clause.Holds, Atom.Holds, hC, Option.elim_none, imp_false,

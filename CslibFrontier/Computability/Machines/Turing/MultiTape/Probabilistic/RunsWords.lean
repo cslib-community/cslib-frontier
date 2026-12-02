@@ -612,6 +612,15 @@ theorem computesTidily_iff_nil_output {machine : MultiTapePTM k Bool State Opera
       machine.RunsWords x (fun _ => []) [] time program (fun _ _ => []) id :=
   ⟨fun h => h [], fun h _ => h.of_nil_output⟩
 
+/-- A word run from blank tapes realizes the program whose results are the emitted words. -/
+theorem RunsWords.computesTidily_map {machine : MultiTapePTM k Bool State Operation}
+    {x : List Bool} {time : ℕ} {α : Type}
+    {program : ProbOracleComp (fun _ : Operation × List Bool => List Bool) α}
+    {emit : α → List Bool}
+    (h : machine.RunsWords x (fun _ => []) [] time program (fun _ _ => []) emit) :
+    machine.ComputesTidily x time (emit <$> program) :=
+  computesTidily_iff_nil_output.mpr (h.of_map emit (fun _ _ => []) id)
+
 /-- Over `fuel` steps of `runOracleConfigFrom`, the output tape grows by at most `fuel` symbols. -/
 theorem length_output_le_of_mem_support_runOracleConfigFrom {x : List Bool}
     (machine : MultiTapePTM k Bool State Operation)

@@ -78,14 +78,14 @@ theorem blockWires_le (b : Block) : blockWires b ≤ b.1.length :=
 /-- The number of index wires of a block is polynomial-time, in unary. -/
 theorem blockWires_polyTime : ComputableInPolyTime blockWires encBlock encUnary :=
   binary_clog_two.comp (binary_choose'
-    ((length_list (encPair encNat encNat)).comp (fst _ _)) (snd _ _))
+    ((length_list (encProd encNat encNat)).comp (fst _ _)) (snd _ _))
 
 /-- One step of reading the indices is polynomial-time. -/
 theorem indexStep_polyTime :
     ComputableInPolyTime (fun p : (List Bool × List ℕ) × Block => indexStep p.1 p.2)
-      (encPair (encPair encBits (encList encNat)) encBlock) (encPair encBits (encList encNat)) := by
-  have hst := fst (encPair encBits (encList encNat)) encBlock
-  have hb := snd (encPair encBits (encList encNat)) encBlock
+      (encProd (encProd encBits (encList encNat)) encBlock) (encProd encBits (encList encNat)) := by
+  have hst := fst (encProd encBits (encList encNat)) encBlock
+  have hb := snd (encProd encBits (encList encNat)) encBlock
   have hw := blockWires_polyTime.comp hb
   have hbits := (fst encBits (encList encNat)).comp hst
   have hacc := (snd encBits (encList encNat)).comp hst
@@ -95,8 +95,8 @@ theorem indexStep_polyTime :
 
 /-- A step of reading the indices adds at most `2 N + 1` bits for a block of `N` incidences. -/
 theorem length_indexStep_le (st : List Bool × List ℕ) (b : Block) :
-    (encPair encBits (encList encNat) (indexStep st b)).length ≤
-      (encPair encBits (encList encNat) st).length + 2 * b.1.length + 1 := by
+    (encProd encBits (encList encNat) (indexStep st b)).length ≤
+      (encProd encBits (encList encNat) st).length + 2 * b.1.length + 1 := by
   have hval : (encNat (lsbValue (st.1.take (blockWires b)))).length ≤ b.1.length := by
     change (lsbValue _).bits.length ≤ _
     rw [Nat.size_eq_bits_len]
@@ -109,12 +109,12 @@ theorem length_indexStep_le (st : List Bool × List ℕ) (b : Block) :
 /-- **Reading the indices of the blocks is polynomial-time.** -/
 theorem blockIndices_polyTime :
     ComputableInPolyTime (fun q : List Block × List Bool => blockIndices q.1 q.2)
-      (encPair (encList encBlock) encBits) (encList encNat) := by
-  let encQ := encPair (encList encBlock) encBits
-  let encS := encPair encBits (encList encNat)
+      (encProd (encList encBlock) encBits) (encList encNat) := by
+  let encQ := encProd (encList encBlock) encBits
+  let encS := encProd encBits (encList encNat)
   have hstep := indexStep_polyTime.comp
-    (((snd encQ encS).comp (fst (encPair encQ encS) encBlock)).prod
-      (snd (encPair encQ encS) encBlock))
+    (((snd encQ encS).comp (fst (encProd encQ encS) encBlock)).prod
+      (snd (encProd encQ encS) encBlock))
   have hgrowth (q : List Block × List Bool) (st : List Bool × List ℕ) (b : Block)
       (hb : b ∈ q.1) :
       (encS (indexStep st b)).length ≤ (encS st).length + (2 * (encQ q).length + 1) := by
@@ -122,9 +122,9 @@ theorem blockIndices_polyTime :
       length_indexStep_le st b
     have h2 : b.1.length ≤ (encQ q).length := by
       have h4 := length_le_encList_of_mem encBlock hb
-      have h5 := sum_length_le_length_encList (encPair encNat encNat) b.1
-      have h6 : b.1.length ≤ (b.1.map fun a => (encPair encNat encNat a).length).sum := by
-        refine (List.length_map (f := fun a => (encPair encNat encNat a).length)
+      have h5 := sum_length_le_length_encList (encProd encNat encNat) b.1
+      have h6 : b.1.length ≤ (b.1.map fun a => (encProd encNat encNat a).length).sum := by
+        refine (List.length_map (f := fun a => (encProd encNat encNat a).length)
           (as := b.1)).symm.le.trans (List.length_le_sum_of_one_le _ fun x hx => ?_)
         obtain ⟨a, -, rfl⟩ := List.mem_map.mp hx
         enc_len
@@ -143,50 +143,50 @@ theorem blockIndices_polyTime :
 /-- **Selecting the incidences of a block at an index is polynomial-time.** -/
 theorem selectBlock_polyTime :
     ComputableInPolyTime (fun q : Block × ℕ => selectBlock q.1 q.2)
-      (encPair encBlock encNat) encIncidences := by
+      (encProd encBlock encNat) encIncidences := by
   have hb := fst encBlock encNat
-  have hinc := (fst (encList (encPair encNat encNat)) encUnary).comp hb
+  have hinc := (fst (encList (encProd encNat encNat)) encUnary).comp hb
   have hmask := SubsetPairFold.unrankCombination_polyTime.comp
-    ((((length_list (encPair encNat encNat)).comp hinc).prod
-      ((snd (encList (encPair encNat encNat)) encUnary).comp hb)).prod (snd encBlock encNat))
-  have hzip := (zip (encPair encNat encNat) encBool).comp (hinc.prod (bitsToList.comp hmask))
+    ((((length_list (encProd encNat encNat)).comp hinc).prod
+      ((snd (encList (encProd encNat encNat)) encUnary).comp hb)).prod (snd encBlock encNat))
+  have hzip := (zip (encProd encNat encNat) encBool).comp (hinc.prod (bitsToList.comp hmask))
   have hfilter := filterWithInput (test := fun (_ : Block × ℕ) (p : (ℕ × ℕ) × Bool) => p.2)
-    hzip ((snd (encPair encNat encNat) encBool).comp
-      (snd (encPair encBlock encNat) (encPair (encPair encNat encNat) encBool)))
-  exact ((map (fst (encPair encNat encNat) encBool)).comp hfilter).of_enc_eq fun _ => rfl
+    hzip ((snd (encProd encNat encNat) encBool).comp
+      (snd (encProd encBlock encNat) (encProd (encProd encNat encNat) encBool)))
+  exact ((map (fst (encProd encNat encNat) encBool)).comp hfilter).of_enc_eq fun _ => rfl
 
 /-- **The selected incidences are polynomial-time**, from the blocks and the indices. -/
 theorem selected_polyTime :
     ComputableInPolyTime (fun q : List Block × List ℕ => selected q.1 q.2)
-      (encPair (encList encBlock) (encList encNat)) encIncidences := by
+      (encProd (encList encBlock) (encList encNat)) encIncidences := by
   have hzip := zip encBlock encNat
   have hf := selectBlock_polyTime.comp
-    (snd (encPair (encList encBlock) (encList encNat)) (encPair encBlock encNat))
+    (snd (encProd (encList encBlock) (encList encNat)) (encProd encBlock encNat))
   exact (flatMapWithInput hzip hf).of_enc_eq fun q => rfl
 
 /-- **The validity test is polynomial-time.** -/
 theorem validIndices_polyTime :
     ComputableInPolyTime (fun q : List Block × List ℕ => validIndices q.1 q.2)
-      (encPair (encList encBlock) (encList encNat)) encBool := by
+      (encProd (encList encBlock) (encList encNat)) encBool := by
   have hzip := zip encBlock encNat
-  have hp := snd (encPair (encList encBlock) (encList encNat)) (encPair encBlock encNat)
+  have hp := snd (encProd (encList encBlock) (encList encNat)) (encProd encBlock encNat)
   have hb := (fst encBlock encNat).comp hp
   have hι := (snd encBlock encNat).comp hp
-  have hN := (length_list (encPair encNat encNat)).comp
-    ((fst (encList (encPair encNat encNat)) encUnary).comp hb)
-  have hd := (snd (encList (encPair encNat encNat)) encUnary).comp hb
+  have hN := (length_list (encProd encNat encNat)).comp
+    ((fst (encList (encProd encNat encNat)) encUnary).comp hb)
+  have hd := (snd (encList (encProd encNat encNat)) encUnary).comp hb
   have htest := binary_lt' hι (binary_choose' hN hd)
   exact (allWithInput hzip htest).of_enc_eq fun q => rfl
 
 /-- The encoding of the context of a row: `P` and `ℓ` in unary, then the tests and the selected
 incidences. -/
 abbrev encRowCtx : RowCtx ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair (encList (encList (encList encNat))) encIncidences))
+  encProd encUnary (encProd encUnary (encProd (encList (encList (encList encNat))) encIncidences))
 
 /-- **The context of a row is polynomial-time.** -/
 theorem rowContext_polyTime :
     ComputableInPolyTime (fun q : RowDesc × List Bool => rowContext q.1 q.2)
-      (encPair encRowDesc encBits) encRowCtx := by
+      (encProd encRowDesc encBits) encRowCtx := by
   have hrow := fst encRowDesc encBits
   have hbs := snd encRowDesc encBits
   have hP := (fst _ _).comp hrow
@@ -203,7 +203,7 @@ theorem rowValid_polyTime :
     ComputableInPolyTime
       (fun (((_, _, _, blocks), bs) : RowDesc × List Bool) =>
         validIndices blocks (blockIndices blocks bs))
-      (encPair encRowDesc encBits) encBool := by
+      (encProd encRowDesc encBits) encBool := by
   have hblocks := (snd (encList (encList (encList encNat))) (encList encBlock)).comp
     ((snd _ _).comp ((snd _ _).comp (fst encRowDesc encBits)))
   exact (validIndices_polyTime.comp
@@ -216,14 +216,14 @@ theorem rowValid_polyTime :
 count in binary. -/
 theorem factorCoeffs_polyTime :
     ComputableInPolyTime (fun (((P, ℓ), x) : (ℕ × ℕ) × ℕ) => factorCoeffs P ℓ x)
-      (encPair (encPair encUnary encUnary) encNat) (encList encNat) := by
-  let encQ := encPair (encPair encUnary encUnary) encNat
+      (encProd (encProd encUnary encUnary) encNat) (encList encNat) := by
+  let encQ := encProd (encProd encUnary encUnary) encNat
   have hq := fst encQ encUnary
   have hj := snd encQ encUnary
-  have hP := (fst encUnary encUnary).comp ((fst (encPair encUnary encUnary) encNat).comp hq)
-  have hℓ := (snd encUnary encUnary).comp ((fst (encPair encUnary encUnary) encNat).comp hq)
-  have hx := (snd (encPair encUnary encUnary) encNat).comp hq
-  have hab := (listGetD (encA := encPair encIntBin encIntBin) (encL := encList (encPair encIntBin
+  have hP := (fst encUnary encUnary).comp ((fst (encProd encUnary encUnary) encNat).comp hq)
+  have hℓ := (snd encUnary encUnary).comp ((fst (encProd encUnary encUnary) encNat).comp hq)
+  have hx := (snd (encProd encUnary encUnary) encNat).comp hq
+  have hab := (listGetD (encA := encProd encIntBin encIntBin) (encL := encList (encProd encIntBin
     encIntBin)) (0, 0)).comp ((parityLinearCoeffs_polytime.comp hℓ).prod hj)
   have hm := binary_two_pow.comp hP
   have ha := intBin_emodNat' ((fst encIntBin encIntBin).comp hab) hm
@@ -232,7 +232,7 @@ theorem factorCoeffs_polyTime :
   have hh := binary_mul' hx (binary_sub' hx (const 1))
   have hterm := binary_mul' hlin (binary_pow' hh hj)
   have hg := computableInPolyTime_mod_two_pow hterm hP
-  have hℓ₀ := (snd encUnary encUnary).comp (fst (encPair encUnary encUnary) encNat)
+  have hℓ₀ := (snd encUnary encUnary).comp (fst (encProd encUnary encUnary) encNat)
   exact (computableInPolyTime_tabulate (g := fun (q : (ℕ × ℕ) × ℕ) (j : ℕ) =>
     ((((parityLinearCoeffs q.1.2).getD j (0, 0)).1 % ((2 ^ q.1.1 : ℕ) : ℤ)).toNat +
         (((parityLinearCoeffs q.1.2).getD j (0, 0)).2 % ((2 ^ q.1.1 : ℕ) : ℤ)).toNat * q.2) *
@@ -240,16 +240,16 @@ theorem factorCoeffs_polyTime :
 
 /-- The input of `monomialsIn`: the test, its position and the chosen incidences. -/
 abbrev encMonomialsIn : (List (List ℕ) × ℕ) × List (ℕ × ℕ) ↪ List Bool :=
-  encPair (encPair (encList (encList encNat)) encUnary) encIncidences
+  encProd (encProd (encList (encList encNat)) encUnary) encIncidences
 
 /-- **Counting the monomials inside the chosen variables is polynomial-time**, in unary. -/
 theorem monomialsIn_polyTime :
     ComputableInPolyTime (fun (((test, t), chosen) : (List (List ℕ) × ℕ) × List (ℕ × ℕ)) =>
         monomialsIn test t chosen) encMonomialsIn encUnary := by
   have htest := (fst (encList (encList encNat)) encUnary).comp
-    (fst (encPair (encList (encList encNat)) encUnary) (encList (encPair encNat encNat)))
+    (fst (encProd (encList (encList encNat)) encUnary) (encList (encProd encNat encNat)))
   -- The inner test: `(t, v) ∈ chosen`.
-  let encM := encPair encMonomialsIn (encList encNat)
+  let encM := encProd encMonomialsIn (encList encNat)
   have hq := fst encMonomialsIn (encList encNat)
   have hinner : ComputableInPolyTime
       (fun p : ((List (List ℕ) × ℕ) × List (ℕ × ℕ)) × List ℕ => p.2) encM
@@ -257,11 +257,11 @@ theorem monomialsIn_polyTime :
   have hv := snd encM encNat
   have hq' := hq.comp (fst encM encNat)
   have ht := (unary_to_binary.comp ((snd (encList (encList encNat)) encUnary).comp
-    ((fst (encPair (encList (encList encNat)) encUnary) (encList (encPair encNat encNat))).comp
+    ((fst (encProd (encList (encList encNat)) encUnary) (encList (encProd encNat encNat))).comp
       hq')))
-  have hchosen := (snd (encPair (encList (encList encNat)) encUnary)
-    (encList (encPair encNat encNat))).comp hq'
-  have hmem := decide_mem (encA := encPair encNat encNat) hchosen (ht.prod hv)
+  have hchosen := (snd (encProd (encList (encList encNat)) encUnary)
+    (encList (encProd encNat encNat))).comp hq'
+  have hmem := decide_mem (encA := encProd encNat encNat) hchosen (ht.prod hv)
   have hall := allWithInput (test := fun (p : ((List (List ℕ) × ℕ) × List (ℕ × ℕ)) × List ℕ)
     (v : ℕ) => decide ((p.1.1.2, v) ∈ p.1.2)) hinner hmem
   exact (countPWithInput (test := fun (q : (List (List ℕ) × ℕ) × List (ℕ × ℕ)) (M : List ℕ) =>
@@ -269,7 +269,7 @@ theorem monomialsIn_polyTime :
 
 /-- The input of `rowTerm`: `P`, `ℓ` and the tests, then the chosen incidences. -/
 abbrev encRowTerm : (ℕ × ℕ × List (List (List ℕ))) × List (ℕ × ℕ) ↪ List Bool :=
-  encPair (encPair encUnary (encPair encUnary (encList (encList (encList encNat))))) encIncidences
+  encProd (encProd encUnary (encProd encUnary (encList (encList (encList encNat))))) encIncidences
 
 /-- `truncFl ℓ` is polynomial-time from `ℓ` in unary. -/
 theorem truncFl_polyTime : ComputableInPolyTime truncFl encUnary (encList encNat) :=
@@ -280,21 +280,21 @@ theorem rowTerm_polyTime :
     ComputableInPolyTime
       (fun (((P, ℓ, tests), chosen) : (ℕ × ℕ × List (List (List ℕ))) × List (ℕ × ℕ)) =>
         rowTerm P ℓ tests chosen) encRowTerm (encList encNat) := by
-  have hctx := fst (encPair encUnary (encPair encUnary (encList (encList (encList encNat)))))
-    (encList (encPair encNat encNat))
+  have hctx := fst (encProd encUnary (encProd encUnary (encList (encList (encList encNat)))))
+    (encList (encProd encNat encNat))
   have hP := (fst _ _).comp hctx
   have hℓ := (fst _ _).comp ((snd _ _).comp hctx)
   have htests := (snd encUnary (encList (encList (encList encNat)))).comp ((snd _ _).comp hctx)
-  have hchosen := snd (encPair encUnary (encPair encUnary (encList (encList (encList encNat)))))
-    (encList (encPair encNat encNat))
+  have hchosen := snd (encProd encUnary (encProd encUnary (encList (encList (encList encNat)))))
+    (encList (encProd encNat encNat))
   have hfl := truncFl_polyTime.comp hℓ
   -- One step: multiply by the factor of test `t`.
-  let encS := encPair (encPair encRowTerm (encList encNat)) encUnary
-  have hx := (fst encRowTerm (encList encNat)).comp (fst (encPair encRowTerm (encList encNat))
+  let encS := encProd (encProd encRowTerm (encList encNat)) encUnary
+  have hx := (fst encRowTerm (encList encNat)).comp (fst (encProd encRowTerm (encList encNat))
     encUnary)
-  have hacc := (snd encRowTerm (encList encNat)).comp (fst (encPair encRowTerm (encList encNat))
+  have hacc := (snd encRowTerm (encList encNat)).comp (fst (encProd encRowTerm (encList encNat))
     encUnary)
-  have ht := snd (encPair encRowTerm (encList encNat)) encUnary
+  have ht := snd (encProd encRowTerm (encList encNat)) encUnary
   have htest := (listGetD (encA := encList (encList encNat))
     (encL := encList (encList (encList encNat))) []).comp ((htests.comp hx).prod ht)
   have hcount := monomialsIn_polyTime.comp ((htest.prod ht).prod (hchosen.comp hx))
@@ -322,28 +322,28 @@ theorem rowTerm_polyTime :
 /-- **The incidences chosen by a word are polynomial-time.** -/
 theorem chosenBy_polyTime :
     ComputableInPolyTime (fun q : List (ℕ × ℕ) × List Bool => chosenBy q.1 q.2)
-      (encPair encIncidences encBits) encIncidences := by
-  have hzip := (zip (encPair encNat encNat) encBool).comp
-    ((fst (encList (encPair encNat encNat)) encBits).prod
-      (bitsToList.comp (snd (encList (encPair encNat encNat)) encBits)))
+      (encProd encIncidences encBits) encIncidences := by
+  have hzip := (zip (encProd encNat encNat) encBool).comp
+    ((fst (encList (encProd encNat encNat)) encBits).prod
+      (bitsToList.comp (snd (encList (encProd encNat encNat)) encBits)))
   have htest : ComputableInPolyTime
       (fun p : (List (ℕ × ℕ) × List Bool) × ((ℕ × ℕ) × Bool) => p.2.2)
-      (encPair (encPair (encList (encPair encNat encNat)) encBits)
-        (encPair (encPair encNat encNat) encBool)) encBool :=
-    (snd (encPair encNat encNat) encBool).comp (snd _ _)
+      (encProd (encProd (encList (encProd encNat encNat)) encBits)
+        (encProd (encProd encNat encNat) encBool)) encBool :=
+    (snd (encProd encNat encNat) encBool).comp (snd _ _)
   have hfilter := filterWithInput
     (test := fun (_ : List (ℕ × ℕ) × List Bool) (p : (ℕ × ℕ) × Bool) => p.2) hzip htest
-  exact ((map (fst (encPair encNat encNat) encBool)).comp hfilter).of_enc_eq fun q => rfl
+  exact ((map (fst (encProd encNat encNat) encBool)).comp hfilter).of_enc_eq fun q => rfl
 
 /-- The encoding of the state of the sum of a row: the context and the accumulator. -/
-abbrev encRowState : RowCtx × List ℕ ↪ List Bool := encPair encRowCtx (encList encNat)
+abbrev encRowState : RowCtx × List ℕ ↪ List Bool := encProd encRowCtx (encList encNat)
 
 /-- **One term of the sum of a row is polynomial-time.** -/
 theorem rowBody_polyTime :
-    ComputableInPolyTime rowBody (encPair (encPair encUnary encBits) encRowState)
+    ComputableInPolyTime rowBody (encProd (encProd encUnary encBits) encRowState)
       encRowState := by
-  have hw := (snd encUnary encBits).comp (fst (encPair encUnary encBits) encRowState)
-  have hst := snd (encPair encUnary encBits) encRowState
+  have hw := (snd encUnary encBits).comp (fst (encProd encUnary encBits) encRowState)
+  have hst := snd (encProd encUnary encBits) encRowState
   have hctx := (fst encRowCtx (encList encNat)).comp hst
   have hacc := (snd encRowCtx (encList encNat)).comp hst
   have hP := (fst _ _).comp hctx
@@ -351,7 +351,7 @@ theorem rowBody_polyTime :
   have hℓ := (fst _ _).comp hr1
   have hr2 := (snd _ _).comp hr1
   have htests := (fst _ _).comp hr2
-  have hsel := (snd (encList (encList (encList encNat))) (encList (encPair encNat encNat))).comp
+  have hsel := (snd (encList (encList (encList encNat))) (encList (encProd encNat encNat))).comp
     hr2
   have hchosen := chosenBy_polyTime.comp (hsel.prod hw)
   have hterm := rowTerm_polyTime.comp ((hP.prod (hℓ.prod htests)).prod hchosen)
@@ -359,7 +359,7 @@ theorem rowBody_polyTime :
   have hadd := computableInPolyTime_add hP hfl hacc hterm
   have hsub := computableInPolyTime_sub hP hfl hacc hterm
   have hdiff := unary_to_binary.comp (unary_sub.comp
-    (((length_list (encPair encNat encNat)).comp hsel).prod (bitsCountWithInput hw (const true))))
+    (((length_list (encProd encNat encNat)).comp hsel).prod (bitsCountWithInput hw (const true))))
   have hcond := (binary_mod.comp (hdiff.prod (const 2))).beq (const 0)
   exact (hctx.prod (ite hcond hadd hsub)).of_enc_eq fun ((_, _), (_, _, _, _), _) => by
     simp only [rowBody, Function.comp_apply, beq_iff_eq]
@@ -367,7 +367,7 @@ theorem rowBody_polyTime :
 /-- **The entries of columns are polynomial-time.** -/
 theorem colEntry_polyTime :
     ComputableInPolyTime (fun q : ColDesc × List Bool => colEntry q.1 q.2)
-      (encPair encColDesc encBits) (encList encNat) := by
+      (encProd encColDesc encBits) (encList encNat) := by
   have hcol := fst encColDesc encBits
   have hbs := snd encColDesc encBits
   have hP := (fst _ _).comp hcol
@@ -376,9 +376,9 @@ theorem colEntry_polyTime :
   have hblocks := (snd (encList encNat) (encList encBlock)).comp hr
   have hsel := selected_polyTime.comp (hblocks.prod (blockIndices_polyTime.comp (hblocks.prod hbs)))
   have hsnd := (map (snd encNat encNat)).comp
-    (hsel.comp (fst (encPair encColDesc encBits) encNat))
+    (hsel.comp (fst (encProd encColDesc encBits) encNat))
   have hmem := decide_not (decide_mem (encA := encNat) hsnd
-    (snd (encPair encColDesc encBits) encNat))
+    (snd (encProd encColDesc encBits) encNat))
   have hu := countPWithInput (test := fun (q : ColDesc × List Bool) (v : ℕ) =>
     decide (v ∉ (selected q.1.2.2 (blockIndices q.1.2.2 q.2)).map Prod.snd)) hvars hmem
   have hval := computableInPolyTime_mod_two_pow (binary_two_pow.comp hu) hP

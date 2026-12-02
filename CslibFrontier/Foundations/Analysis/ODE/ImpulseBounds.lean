@@ -62,9 +62,10 @@ Applying the results above to these trajectories, and summing over the columns o
   `Aᵀ W + W A + Cᵀ C ⪰ 0` and exponential stability
   (`LTISystem.integrableOn_Ioi_and_le_integral_mulVec`,
   `LTISystem.integrableOn_Ioi_and_le_integral_frobeniusSq`);
-* the envelopes `‖h t v‖₂² ≤ γ β exp (-2 α t) ‖v‖₂²` and
-  `‖h t‖_F² ≤ γ tr (Bᵀ P B) exp (-2 α t)` from `Cᵀ C ⪯ γ P` and `Bᵀ P B ⪯ β 1`
-  (`LTISystem.responseKernel_mulVec_sq_le`, `LTISystem.frobeniusSq_responseKernel_le`), and the
+* the envelopes `‖h t v‖₂² ≤ γ exp (-2 α t) (B v)ᵀ P (B v)`,
+  `‖h t v‖₂² ≤ γ β exp (-2 α t) ‖v‖₂²` and `‖h t‖_F² ≤ γ tr (Bᵀ P B) exp (-2 α t)` from
+  `Cᵀ C ⪯ γ P` and `Bᵀ P B ⪯ β 1` (`LTISystem.responseKernel_mulVec_sq_le_energy`,
+  `LTISystem.responseKernel_mulVec_sq_le`, `LTISystem.frobeniusSq_responseKernel_le`), and the
   energy tail `∫_T^∞ ‖h t‖_F² ≤ γ tr (Bᵀ P B) exp (-2 α T) / (2 α)`
   (`LTISystem.integrableOn_Ioi_and_integral_Ioi_frobeniusSq_le`).
 
@@ -553,8 +554,9 @@ theorem integrableOn_Ioi_and_le_integral_frobeniusSq
 
 /-! ### Decay envelopes -/
 
-/-- The output energy density decays: `‖h t v‖₂² ≤ γ exp (-2 α t) (B v)ᵀ P (B v)`. -/
-private theorem responseKernel_mulVec_sq_le_aux {α γ : ℝ}
+/-- **Certified energy envelope of one input direction.** If `Aᵀ P + P A + 2 α P ⪯ 0` and
+`Cᵀ C ⪯ γ P` with `γ ≥ 0`, then `‖h t v‖₂² ≤ γ exp (-2 α t) (B v)ᵀ P (B v)` for `t ≥ 0`. -/
+theorem responseKernel_mulVec_sq_le_energy {α γ : ℝ}
     (hP : (-(S.Aᵀ * P + P * S.A + (2 * α) • P)).PosSemidef)
     (hC : (γ • P - S.Cᵀ * S.C).PosSemidef) (hγ : 0 ≤ γ) (v : m → ℝ) {t : ℝ} (ht : 0 ≤ t) :
     S.responseKernel t *ᵥ v ⬝ᵥ S.responseKernel t *ᵥ v ≤
@@ -580,7 +582,7 @@ theorem responseKernel_mulVec_sq_le [DecidableEq m] {α γ β : ℝ}
     smul_eq_mul] at hb
   have he := mul_nonneg hγ (Real.exp_pos (-(2 * α) * t)).le
   calc _ ≤ γ * Real.exp (-(2 * α) * t) * (S.B *ᵥ v ⬝ᵥ P *ᵥ (S.B *ᵥ v)) :=
-        responseKernel_mulVec_sq_le_aux hP hC hγ v ht
+        responseKernel_mulVec_sq_le_energy hP hC hγ v ht
     _ ≤ γ * Real.exp (-(2 * α) * t) * (β * (v ⬝ᵥ v)) := mul_le_mul_of_nonneg_left hb he
     _ = _ := by ring
 
@@ -594,7 +596,7 @@ theorem frobeniusSq_responseKernel_le {α γ : ℝ}
   classical
   rw [sum_sq_eq_sum_mulVec_single, trace_eq_sum, Finset.mul_sum, Finset.sum_mul]
   refine Finset.sum_le_sum fun j _ => ?_
-  linarith [responseKernel_mulVec_sq_le_aux hP hC hγ (Pi.single j 1) ht]
+  linarith [responseKernel_mulVec_sq_le_energy hP hC hγ (Pi.single j 1) ht]
 
 /-- **Certified energy tail.** If `α > 0`, `Aᵀ P + P A + 2 α P ⪯ 0` and `Cᵀ C ⪯ γ P` with
 `γ ≥ 0`, then for `T ≥ 0` the tail `‖h t‖_F²` is integrable on `(T, ∞)` and

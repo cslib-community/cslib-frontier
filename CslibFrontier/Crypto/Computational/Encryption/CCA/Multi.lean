@@ -131,7 +131,7 @@ private enc_structure encMultiCCA2State : MultiCCA2State where
   active : encBool, stateA : encBits, ctsFront : (encList encBits), ctsBack : (encList encBits)
 
 private example (s : MultiCCA2State) :
-    encMultiCCA2State s = encPair encBool (encPair encBits (encPair (encList encBits)
+    encMultiCCA2State s = encProd encBool (encProd encBits (encProd (encList encBits)
       (encList encBits))) (s.active, s.stateA, s.ctsFront, s.ctsBack) := rfl
 
 /-- Total polynomial-time decoder for `encMultiCCA2State`. -/
@@ -183,10 +183,10 @@ theorem isOraclePPTOn_run_multiPhase2FilterHandler {Caller β : Type}
     {cap : Caller → List Bool → ℕ} {cts : Caller → List (List Bool)}
     {prog : Caller → WordOracleComp Unit β}
     (hcap : ComputableInPolyTime (fun p : Caller × List Bool => cap p.1 p.2)
-      (encPair ECaller encBits) encUnary)
+      (encProd ECaller encBits) encUnary)
     (hcts : ComputableInPolyTime cts ECaller (encList encBits))
     (hprog : IsOraclePPTOn (Operation := Unit) ECaller EOut prog) :
-    IsOraclePPTOn (Operation := Unit) ECaller (encPair EOut (encFinEnum Unit))
+    IsOraclePPTOn (Operation := Unit) ECaller (encProd EOut (encFinEnum Unit))
       (fun a =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -445,16 +445,16 @@ private theorem isOraclePPTOn_cca2MultiToSingleAt_choose {Msg : Type} [Inhabited
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hA : adversary.IsPPT encMsg) :
     IsOraclePPTOn (Operation := Unit)
-      (encPair (encPair encUnary encBits) encUnary)
+      (encProd (encProd encUnary encBits) encUnary)
       (encChoiceOut encMsg)
       (fun ⟨(n, pk), split⟩ =>
         (cca2MultiToSingleAt valid encrypt decBound adversary split).choose n pk) := by
   dsimp only [cca2MultiToSingleAt]
   refine (hA.choose.on.preprocess (by fun_prop)).bind_with
     (IsOraclePPTOn.cond (by fun_prop) ?_ (by fun_prop))
-  exact (IsPPTOn.mapMWith (element := encPair encMsg encMsg) (by fun_prop)
+  exact (IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop)
     (by fun_prop)).isOraclePPTOn.bind_with
-    ((IsPPTOn.mapMWith (element := encPair encMsg encMsg) (by fun_prop)
+    ((IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop)
       (by fun_prop)).isOraclePPTOn.bind_with (by fun_prop))
 
 /-- Phase 2 (`guess`) of `cca2MultiToSingleAt` is uniformly strict oracle PPT in
@@ -467,7 +467,7 @@ private theorem isOraclePPTOn_cca2MultiToSingleAt_guess {Msg : Type} [Inhabited 
     {adversary : MultiCCA2AdversaryOf Msg}
     (hdecBound : ComputableInPolyTime
       (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (split : ℕ) :
     IsOraclePPTOn (Operation := Unit)
       encGuessInput encBool
@@ -479,7 +479,7 @@ private theorem isOraclePPTOn_cca2MultiToSingleAt_guess {Msg : Type} [Inhabited 
     (cts := fun ⟨_, state, ct⟩ => (multiCCA2StateDecoder.decode state).ctsFront ++
       ct :: (multiCCA2StateDecoder.decode state).ctsBack)
     (hdecBound.comp (show ComputableInPolyTime (fun ⟨⟨n, _⟩, req⟩ => (n, req))
-      (encPair encGuessInput encBits) _ by fun_prop))
+      (encProd encGuessInput encBits) _ by fun_prop))
     (by fun_prop)
     (hA.guess.preprocess
       (prepare := fun ⟨n, state, ct⟩ =>
@@ -503,7 +503,7 @@ theorem isPPT_cca2MultiToSingleAt {Msg : Type} [Inhabited Msg]
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime
       (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (split : ℕ) :
     (cca2MultiToSingleAt valid encrypt decBound adversary split).IsPPT encMsg where
   choose := ((isOraclePPTOn_cca2MultiToSingleAt_choose (decBound := decBound)
@@ -524,11 +524,11 @@ theorem isPPT_cca2MultiToSingle {Msg : Type} [Inhabited Msg]
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime
       (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hA : adversary.IsPPT encMsg) :
     (cca2MultiToSingle valid encrypt decBound Q adversary).IsPPT encMsg where
-  choose := ((by fun_prop : IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) encUnary
+  choose := ((by fun_prop : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encUnary
     fun caller : ℕ × List Bool =>
       ProbOracleComp.sample (ProbComp.sampleDyadicIndex (Q caller.1))).bind_with
     (isOraclePPTOn_cca2MultiToSingleAt_choose hvalid hencrypt hA)).isOraclePPT
@@ -820,7 +820,7 @@ theorem INDCCA2On.indcca2MultiOn {Msg Out : Type} [Inhabited Msg]
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
@@ -843,7 +843,7 @@ theorem INDCCA2On.indcca2MultiOn {Msg Out : Type} [Inhabited Msg]
         (adversary.choose n keys.1)).run ())).support) :
       challenges.length ≤ Q n := by
     have hk := hlenKey n keys hkeys
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at hk
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hk
     rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hchoice
     rw [ProbOracleComp.runWith_eq_run_interpret] at hchoice
     have hch := (hlenCh n keys.1 Unit _ () () (challenges, stateA) hchoice).1
@@ -867,7 +867,7 @@ theorem indcca2MultiOn_iff_indcca2On {Msg Out : Type} [Inhabited Msg]
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
@@ -886,7 +886,7 @@ theorem INDCCA2Of.indcca2MultiOf {Msg Out : Type} [Inhabited Msg]
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
@@ -905,7 +905,7 @@ theorem indcca2MultiOf_iff_indcca2Of {Msg Out : Type} [Inhabited Msg]
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
@@ -923,7 +923,7 @@ theorem INDCCA2.indcca2Multi
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Bool}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
@@ -939,7 +939,7 @@ theorem indcca2Multi_iff_indcca2
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Bool}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
@@ -955,7 +955,7 @@ theorem WordINDCCA2.wordINDCCA2Multi
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
@@ -971,7 +971,7 @@ theorem wordINDCCA2Multi_iff_wordINDCCA2
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime

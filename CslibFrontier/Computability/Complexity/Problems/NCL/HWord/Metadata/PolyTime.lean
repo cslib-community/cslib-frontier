@@ -39,7 +39,7 @@ private theorem computableInPolyTime_branches (q : ℕ) :
 @[local fun_prop]
 private theorem computableInPolyTime_endpointRow (q : ℕ) :
     ComputableInPolyTime (fun p : ℕ × Branch q => endpointRow p.1 p.2)
-      (encPair encUnary (encBranch q)) encUnary := by
+      (encProd encUnary (encBranch q)) encUnary := by
   unfold endpointRow
   fun_prop
 
@@ -63,12 +63,12 @@ private theorem computableInPolyTime_branchName (q : ℕ) :
 @[local fun_prop]
 private theorem computableInPolyTime_incident (q : ℕ) (a : Fin q) :
     ComputableInPolyTime (fun p : ℕ × ℕ => incident p.1 p.2 a)
-      (encPair encUnary encUnary) (encList (encBranch q)) := by
+      (encProd encUnary encUnary) (encList (encBranch q)) := by
   unfold incident
   apply ComputableInPolyTime.filterWithInput
     ((computableInPolyTime_branches q).comp (by fun_prop))
   have hr := (computableInPolyTime_endpointRow q).comp
-    (encIn := encPair (encPair encUnary encUnary) (encBranch q))
+    (encIn := encProd (encProd encUnary encUnary) (encBranch q))
     (g := fun p : (ℕ × ℕ) × Branch q => (p.1.1, p.2)) (by fun_prop)
   fun_prop
 
@@ -76,11 +76,11 @@ variable {q : ℕ} (H : Digraph (Fin q)) [DecidableRel H.Adj] (hq : 0 < q)
 
 private theorem computableInPolyTime_boundaryNames (tag : Tag q) :
     ComputableInPolyTime (fun p : ℕ × ℕ => boundaryNames hq p.1 p.2 tag)
-      (encPair encUnary encUnary) (encList encUnary) := by
+      (encProd encUnary encUnary) (encList encUnary) := by
   rcases tag with _ | (a | ⟨a, b⟩)
   · have hm : ComputableInPolyTime (fun p : ℕ × ℕ =>
         ((List.finRange q).filter (fun a => decide (a.val ≠ 0))).map (selector p.2))
-        (encPair encUnary encUnary) (encList encUnary) :=
+        (encProd encUnary encUnary) (encList encUnary) :=
       ComputableInPolyTime.mapConst _ fun _ _ => by
         unfold selector name
         fun_prop
@@ -95,7 +95,7 @@ private theorem computableInPolyTime_boundaryNames (tag : Tag q) :
 
 private theorem computableInPolyTime_shape (tag : Tag q) :
     ComputableInPolyTime (fun p : ℕ × ℕ => shape H hq p.1 p.2 tag)
-      (encPair encUnary encUnary) (Cell.encBounded (3 * q)) := by
+      (encProd encUnary encUnary) (Cell.encBounded (3 * q)) := by
   rcases tag with _ | (a | ⟨a, b⟩)
   · exact ComputableInPolyTime.const _
   · exact ((ComputableInPolyTime.sumInr encUnary (encSum encUnary encBool)).comp
@@ -107,7 +107,7 @@ private theorem computableInPolyTime_shape (tag : Tag q) :
 
 private theorem computableInPolyTime_ownedNames (tag : Tag q) :
     ComputableInPolyTime (fun p : ℕ × ℕ => ownedNames p.2 tag)
-      (encPair encUnary encUnary) (encList encUnary) := by
+      (encProd encUnary encUnary) (encList encUnary) := by
   rcases tag with _ | (a | ⟨a, b⟩)
   · exact ComputableInPolyTime.const []
   · dsimp only [ownedNames, selector, name]
@@ -117,7 +117,7 @@ private theorem computableInPolyTime_ownedNames (tag : Tag q) :
 
 private theorem computableInPolyTime_block (tag : Tag q) :
     ComputableInPolyTime (fun p : ℕ × ℕ => block H hq p.1 p.2 tag)
-      (encPair encUnary encUnary) (Program.encBlock (3 * q)) := by
+      (encProd encUnary encUnary) (Program.encBlock (3 * q)) := by
   dsimp only [block, selector, name]
   refine Program.encBlock_mk_polyTime (3 * q) (computableInPolyTime_shape H hq tag) ?_
     (computableInPolyTime_ownedNames tag) (ComputableInPolyTime.snd _ _)
@@ -141,10 +141,10 @@ theorem computableInPolyTime_graph : ComputableInPolyTime
       congrArg encAndOrGraph (graph_blocks_eq (n := n) H hq).symm
 
 /-- Unary graph length together with a word in the shared framed alphabet encoding. -/
-abbrev encStateInput (q : ℕ) : (ℕ × List (Fin q)) ↪ List Bool := encPair encUnary (encWord q)
+abbrev encStateInput (q : ℕ) : (ℕ × List (Fin q)) ↪ List Bool := encProd encUnary (encWord q)
 
 private abbrev encStatePosition (q : ℕ) : ((ℕ × List (Fin q)) × ℕ) ↪ List Bool :=
-  encPair (encStateInput q) encUnary
+  encProd (encStateInput q) encUnary
 
 @[local fun_prop]
 private theorem computableInPolyTime_selectedAt (a : Fin q) :
@@ -155,9 +155,9 @@ private theorem computableInPolyTime_selectedAt (a : Fin q) :
 
 private theorem computableInPolyTime_branchBit : ComputableInPolyTime
     (fun p : (ℕ × List (Fin q)) × Branch q => branchBit hq p.1.1 p.1.2 p.2)
-      (encPair (encStateInput q) (encBranch q)) encBool := by
+      (encProd (encStateInput q) (encBranch q)) encBool := by
   have hr := (computableInPolyTime_endpointRow q).comp
-    (encIn := encPair (encStateInput q) (encBranch q))
+    (encIn := encProd (encStateInput q) (encBranch q))
     (g := fun p : (ℕ × List (Fin q)) × Branch q => (p.1.1, p.2)) (by fun_prop)
   unfold branchBit selected
   fun_prop
@@ -191,7 +191,7 @@ private theorem computableInPolyTime_boundaryBits (tag : Tag q) :
         ((computableInPolyTime_incident q a).comp (encIn := encStatePosition q)
           (g := fun p : (ℕ × List (Fin q)) × ℕ => (p.1.1, p.2)) (by fun_prop))
         ((computableInPolyTime_branchBit hq).comp
-          (encIn := encPair (encStatePosition q) (encBranch q))
+          (encIn := encProd (encStatePosition q) (encBranch q))
           (g := fun p : ((ℕ × List (Fin q)) × ℕ) × Branch q => (p.1.1, p.2)) (by fun_prop))
     unfold boundaryBits
     fun_prop

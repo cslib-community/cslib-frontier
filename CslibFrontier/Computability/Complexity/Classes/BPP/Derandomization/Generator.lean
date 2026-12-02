@@ -117,16 +117,16 @@ theorem ComputableInO.computableInPolyTime_take {γ β : Type} {encIn : γ ↪ L
     {cut : γ → ℕ} (hcut : ComputableInPolyTime cut encIn encUnary)
     (hbound : PolyBounded (fun x => (encIn x).length) fun x => T (cut x)) :
     ComputableInPolyTime (fun p : γ × List Bool => g (p.2.take (cut p.1)))
-      (encPair encIn encBits) encOut := by
+      (encProd encIn encBits) encOut := by
   have htake : ComputableInPolyTime (fun p : γ × List Bool => p.2.take (cut p.1))
-      (encPair encIn encBits) encBits := by
+      (encProd encIn encBits) encBits := by
     have := hcut.comp (ComputableInPolyTime.fst encIn encBits)
     fun_prop
   obtain ⟨T₁, S₁, hT₁, hS₁, h₁⟩ := htake.exists_computableInO
-  have hfst : PolyBounded (fun p : γ × List Bool => (encPair encIn encBits p).length)
+  have hfst : PolyBounded (fun p : γ × List Bool => (encProd encIn encBits p).length)
       fun p => T (cut p.1) :=
     hbound.comp (PolyBounded.self.mono fun p => by simp [length_delimit]; omega)
-  have hTcut : PolyBounded (fun p : γ × List Bool => (encPair encIn encBits p).length)
+  have hTcut : PolyBounded (fun p : γ × List Bool => (encProd encIn encBits p).length)
       fun p => T (p.2.take (cut p.1)).length :=
     hfst.mono fun p => hT (List.length_take_le _ _)
   exact (hg.comp h₁).computableInPolyTime (hT₁.add hTcut) (hS₁.add hTcut)
@@ -142,14 +142,14 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 /-- Counting the common ones of two masks is polynomial-time. -/
 private theorem computableInPolyTime_overlapCount :
     ComputableInPolyTime (fun p : List Bool × List Bool => overlapCount p.1 p.2)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
   unfold overlapCount
   fun_prop
 
 /-- Reading the bits of a word at the ones of a mask is polynomial-time. -/
 private theorem computableInPolyTime_restrictMask :
     ComputableInPolyTime (fun p : List Bool × List Bool => restrictMask p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold restrictMask
   fun_prop
 
@@ -161,7 +161,7 @@ private theorem greedyStep_eq (n a : ℕ) (kept : List (List Bool)) (w : List Bo
 
 private theorem computableInPolyTime_greedyStep : ComputableInPolyTime
     (fun p : ((ℕ × ℕ) × List (List Bool)) × List Bool => greedyStep p.1.1.1 p.1.1.2 p.1.2 p.2)
-    (encPair (encPair (encPair encUnary encUnary) (encList encBits)) encBits)
+    (encProd (encProd (encProd encUnary encUnary) (encList encBits)) encBits)
     (encList encBits) := by
   simp only [greedyStep_eq]
   have := computableInPolyTime_overlapCount
@@ -210,13 +210,13 @@ theorem computableInPolyTime_listGenerator {g : List Bool → Bool} {T : ℕ →
     (hblock.comp (.fst encIn encBits)) (hbudget.comp (PolyBounded.self.mono fun p => by
       simp [length_delimit]; omega))
   have hread : ComputableInPolyTime (fun p : γ × List Bool => restrictMask p.2 (seed p.1))
-      (encPair encIn encBits) encBits :=
+      (encProd encIn encBits) encBits :=
     computableInPolyTime_restrictMask.comp
       ((ComputableInPolyTime.snd encIn encBits).prod (hseed.comp (.fst encIn encBits)))
   have hf : ComputableInPolyTime
       (fun p : γ × List Bool => g ((restrictMask p.2 (seed p.1)).take (block p.1)))
-      (encPair encIn encBits) encBool :=
-    heval.comp ((ComputableInPolyTime.id' (encIn := encPair encIn encBits)).prod hread)
+      (encProd encIn encBits) encBool :=
+    heval.comp ((ComputableInPolyTime.id' (encIn := encProd encIn encBits)).prod hread)
   exact ComputableInPolyTime.mapToBitsWithInput hmasks hf
 
 end Cslib.Crypto.PRG.NisanWigderson
@@ -246,13 +246,13 @@ theorem computableInPolyTime_listGenerator_greedyMasks {g : List Bool → Bool}
     (hblockBudget : PolyBounded (fun x => (enc x).length) fun x => T (block x)) :
     ComputableInPolyTime (fun p : α × List Bool => listGenerator g (block p.1)
       ((greedyMasks (seed p.1) (block p.1) (overlap p.1)).take (out p.1)) p.2)
-      (encPair enc encBits) encBits := by
+      (encProd enc encBits) encBits := by
   have hfst : ∀ {u : α → ℕ}, PolyBounded (fun x => (enc x).length) u →
-      PolyBounded (fun p : α × List Bool => (encPair enc encBits p).length) fun p => u p.1 :=
+      PolyBounded (fun p : α × List Bool => (encProd enc encBits p).length) fun p => u p.1 :=
     fun hu => hu.comp (PolyBounded.self.mono fun p => by simp [length_delimit]; omega)
   have hmasks : ComputableInPolyTime
       (fun p : α × List Bool => (greedyMasks (seed p.1) (block p.1) (overlap p.1)).take (out p.1))
-      (encPair enc encBits) (encList encBits) := by
+      (encProd enc encBits) (encList encBits) := by
     have := computableInPolyTime_greedyMasks (hseed.comp (.fst enc encBits))
       (hblock.comp (.fst enc encBits)) (hoverlap.comp (.fst enc encBits)) (hfst hseedBudget)
     fun_prop

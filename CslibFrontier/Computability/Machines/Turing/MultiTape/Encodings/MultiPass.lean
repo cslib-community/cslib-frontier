@@ -19,7 +19,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Multi-pass folds of tidily computable functions
+# Multi-pass folds of computable functions
 
 A multi-pass fold reads a list, encoded as the concatenation of the tokens of its elements, several
 times. Each pass folds `next` over the elements, emitting `emit` for each of them, then emits
@@ -34,7 +34,7 @@ without a separate full-input-copy term.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.multiPassFold`: multi-pass folds are tidily
+* `Turing.MultiTapeTM.ComputableInTimeAndSpace.multiPassFold`: multi-pass folds are
   computable, charging each pass and bounding workspace by the initialization, finalization and
   peak state, element and callback bounds.
 -/
@@ -59,17 +59,9 @@ and then applies `passEnd`. -/
 public theorem linear_flagWord : ComputableInDegree flagWord encBool encBits 1 0 :=
   ComputableInDegree.of_finite flagWord
 
-/-- **Multi-pass folds are tidily computable.** The input `x` is encoded by concatenating the
-non-empty tokens `tok a` of the elements `elems x`, from each of which the finite-state reader `r`
-reads `encA a`. Pass `i` starts from `passState … i`; the fold makes `passes x + 1` passes, which
-`cont` signals after each of them. If all the parts are tidily computable and `g x` is encoded by
-what the passes emit followed by `finish` of the final state, then `g` is tidily computable. Its
-time is that of a streaming fold for every pass. The bounds `tMax`, `sMax` and `lMax` bound the
-time and space of a round and of the end of a pass, and the lengths of the states and elements.
-Workspace also accounts for initialization and finalization, without a separate full-input-copy
-term. All these bounds may depend on the input. -/
--- vendored: share token decoding and callback/copying bounds with the typed streaming phase.
-public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ ε ε' φ ω : Type*}
+section
+
+variable {α σ : Type u} {γ ε ε' φ ω : Type*}
     {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encE : ε ↪ List Bool}
     {encE' : ε' ↪ List Bool} {encF : φ ↪ List Bool} {encIn : γ ↪ List Bool}
     {encOut : ω ↪ List Bool} {Q : Type} [Finite Q]
@@ -79,13 +71,20 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
     {init : γ → σ} {next : σ × α → σ} {emit : σ × α → ε} {passEmit : σ → ε'}
     {passEnd : σ → σ} {cont : σ → Bool} {finish : σ → φ} {g : γ → ω} {passes : γ → ℕ}
     {tI sI : γ → ℕ} {tN sN tE sE : σ × α → ℕ} {tPE sPE tPN sPN tC sC tF sF : σ → ℕ}
-    (hinit : ComputableTidilyInTimeAndSpace init encIn encS tI sI)
-    (hnext : ComputableTidilyInTimeAndSpace next (encPair encS encA) encS tN sN)
-    (hemit : ComputableTidilyInTimeAndSpace emit (encPair encS encA) encE tE sE)
-    (hpassEmit : ComputableTidilyInTimeAndSpace passEmit encS encE' tPE sPE)
-    (hpassEnd : ComputableTidilyInTimeAndSpace passEnd encS encS tPN sPN)
-    (hcont : ComputableTidilyInTimeAndSpace cont encS encBool tC sC)
-    (hfinish : ComputableTidilyInTimeAndSpace finish encS encF tF sF)
+    (hinitClean : ComputableTidilyInTimeAndSpace init encIn encS tI sI)
+    (hnextClean : ComputableTidilyInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemitClean : ComputableTidilyInTimeAndSpace emit (encProd encS encA) encE tE sE)
+    (hpassEmitClean : ComputableTidilyInTimeAndSpace passEmit encS encE' tPE sPE)
+    (hpassEndClean : ComputableTidilyInTimeAndSpace passEnd encS encS tPN sPN)
+    (hcontClean : ComputableTidilyInTimeAndSpace cont encS encBool tC sC)
+    (hfinishClean : ComputableTidilyInTimeAndSpace finish encS encF tF sF)
+    (hinit : ComputableInTimeAndSpace init encIn encS tI sI)
+    (hnext : ComputableInTimeAndSpace next (encProd encS encA) encS tN sN)
+    (hemit : ComputableInTimeAndSpace emit (encProd encS encA) encE tE sE)
+    (hpassEmit : ComputableInTimeAndSpace passEmit encS encE' tPE sPE)
+    (hpassEnd : ComputableInTimeAndSpace passEnd encS encS tPN sPN)
+    (hcont : ComputableInTimeAndSpace cont encS encBool tC sC)
+    (hfinish : ComputableInTimeAndSpace finish encS encF tF sF)
     (hpasses : ∀ x, ∀ i ≤ passes x,
       cont (passState (init x) next passEnd (elems x) (i + 1)) = decide (i < passes x))
     (hg : ∀ x, encOut (g x) = ((List.range (passes x + 1)).map fun i =>
@@ -121,8 +120,13 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         lMax x)
     (hSlast : ∀ x,
       (encS (passState (init x) next passEnd (elems x) (passes x + 1))).length ≤ lMax x)
-    (hA : ∀ x j (hj : j < (elems x).length), (encA (elems x)[j]).length ≤ lMax x) :
-    ∃ c, ComputableTidilyInTimeAndSpace g encIn encOut
+    (hA : ∀ x j (hj : j < (elems x).length), (encA (elems x)[j]).length ≤ lMax x)
+
+include hinitClean hnextClean hemitClean hpassEmitClean hpassEndClean hcontClean hfinishClean
+  htok hread hL hpasses hg htMax hsMax htEnd hsEnd hS hSlast hA in
+-- vendored: share token decoding and callback/copying bounds with the typed streaming phase.
+private theorem multiPassFold_normalized :
+    ∃ c, ComputableInTimeAndSpace g encIn encOut
       (fun x => c * (tI x + tF (passState (init x) next passEnd (elems x) (passes x + 1)) +
         (passes x + 1) * ((encIn x).length + ((elems x).length + 1) * (tMax x + lMax x + 1))))
       (fun x => c * (sI x + sF (passState (init x) next passEnd (elems x) (passes x + 1)) +
@@ -135,16 +139,16 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
     (encIn := encDelimited encS) (encMid := encS) fun s => by simp
   obtain ⟨cfl, hfl⟩ := Internal.NormalForm.linear linear_flagWord
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
-  obtain ⟨cI, hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hinit
-  obtain ⟨cN, hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hnext
-  obtain ⟨cF, hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfinish huf
-  obtain ⟨cPE, hPE'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hpassEmit huf
-  obtain ⟨cPN₁, hPN₁⟩ := ComputableTidilyInTimeAndSpace.comp_linear hpassEnd huf
+  obtain ⟨cI, hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hinitClean
+  obtain ⟨cN, hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hnextClean
+  obtain ⟨cF, hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfinishClean huf
+  obtain ⟨cPE, hPE'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hpassEmitClean huf
+  obtain ⟨cPN₁, hPN₁⟩ := ComputableTidilyInTimeAndSpace.comp_linear hpassEndClean huf
   obtain ⟨cPN, hPN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hPN₁
-  obtain ⟨cC₁, hC₁⟩ := ComputableTidilyInTimeAndSpace.comp_linear hcont huf
+  obtain ⟨cC₁, hC₁⟩ := ComputableTidilyInTimeAndSpace.comp_linear hcontClean huf
   obtain ⟨cC, hC'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfl hC₁
   obtain ⟨kI, SI, _, tmI, htmI⟩ := hI'
-  obtain ⟨kE, SE, _, tmE, htmE⟩ := hemit
+  obtain ⟨kE, SE, _, tmE, htmE⟩ := hemitClean
   obtain ⟨kN, SN, _, tmN, htmN⟩ := hN'
   obtain ⟨kF, SF, _, tmF, htmF⟩ := hF'
   obtain ⟨kPE, SPE, _, tmPE, htmPE⟩ := hPE'
@@ -355,7 +359,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
   have hE1 : 1 ≤ D * D * D := hD1.trans hDE
   have hPl' : (delimit (encS (ps (passes x + 1)))).length ≤ 2 * L + 1 := by
     rw [length_delimit]; omega
-  refine h.mono ?_ ?_
+  refine (h.mono ?_ ?_).computesInTimeAndSpace
   · beta_reduce
     rw [← hTdef, ← hLdef]
     change _ ≤ 2000 * (D * D * D) * (tI x + tF (ps (passes x + 1)) +
@@ -412,5 +416,83 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
     have := Nat.le_mul_of_pos_left (sI x) hE1
     have := Nat.le_mul_of_pos_left (sF (ps (passes x + 1))) hE1
     omega
+
+private theorem normalized_sum_le {a b c u v w bound K : ℕ}
+    (ha : a ≤ K) (hb : b ≤ K) (hc : c ≤ K) (h : u + v + w ≤ bound) :
+    a * (u + 1) + b * (v + 1) + c * (w + 1) ≤ K * (bound + 3) := by
+  calc
+    _ ≤ K * (u + 1) + K * (v + 1) + K * (w + 1) := by gcongr
+    _ = K * (u + v + w + 3) := by ring
+    _ ≤ _ := by gcongr
+
+private theorem normalized_round_le {a b u v bound K : ℕ}
+    (ha : a ≤ K) (hb : b ≤ K) (h : u + v ≤ bound) :
+    a * (u + 1) + b * (v + 1) ≤ K * (bound + 3) := by
+  simpa using normalized_sum_le (c := 0) (w := 0) ha hb (Nat.zero_le _) (by simpa using h)
+
+/-- The two calls surrounding the passes charge their constant costs to a nonempty fold. -/
+private theorem foldBudget_le {a b u v K cost cost' : ℕ} (ha : a ≤ K) (hb : b ≤ K)
+    (hcost : cost' ≤ K * cost) (hpos : 0 < cost) :
+    a * (u + 1) + b * (v + 1) + cost' ≤ 3 * K * (u + v + cost) := by
+  have hK : K ≤ K * cost := Nat.le_mul_of_pos_right _ hpos
+  calc
+    _ ≤ K * (u + 1) + K * (v + 1) + K * cost := by gcongr
+    _ ≤ 3 * K * (u + v + cost) := by nlinarith
+
+include hinit hnext hemit hpassEmit hpassEnd hcont hfinish
+  htok hread hL hpasses hg htMax hsMax htEnd hsEnd hS hSlast hA in
+/-- **Multi-pass folds are computable.** The input `x` is encoded by concatenating the
+non-empty tokens `tok a` of the elements `elems x`, from each of which the finite-state reader `r`
+reads `encA a`. Pass `i` starts from `passState … i`. The fold makes `passes x + 1` passes, which
+`cont` signals after each of them. If all the parts are computable and `g x` is encoded by
+what the passes emit followed by `finish` of the final state, then `g` is computable. Its
+time is that of a streaming fold for every pass. The bounds `tMax`, `sMax` and `lMax` bound the
+time and space of a round and of the end of a pass, and the lengths of the states and elements.
+Workspace also accounts for initialization and finalization, without a separate full-input-copy
+term. All these bounds may depend on the input. -/
+public theorem ComputableInTimeAndSpace.multiPassFold :
+    ∃ c, ComputableInTimeAndSpace g encIn encOut
+      (fun x => c * (tI x + tF (passState (init x) next passEnd (elems x) (passes x + 1)) +
+        (passes x + 1) * ((encIn x).length + ((elems x).length + 1) * (tMax x + lMax x + 1))))
+      (fun x => c * (sI x + sF (passState (init x) next passEnd (elems x) (passes x + 1)) +
+        sMax x + lMax x + 1)) := by
+  obtain ⟨aI, _, hinitClean⟩ := Internal.NormalForm.exactBounds hinit
+  obtain ⟨aN, _, hnextClean⟩ := Internal.NormalForm.exactBounds hnext
+  obtain ⟨aE, _, hemitClean⟩ := Internal.NormalForm.exactBounds hemit
+  obtain ⟨aPE, _, hpassEmitClean⟩ := Internal.NormalForm.exactBounds hpassEmit
+  obtain ⟨aPN, _, hpassEndClean⟩ := Internal.NormalForm.exactBounds hpassEnd
+  obtain ⟨aC, _, hcontClean⟩ := Internal.NormalForm.exactBounds hcont
+  obtain ⟨aF, _, hfinishClean⟩ := Internal.NormalForm.exactBounds hfinish
+  let K := aI + aN + aE + aPE + aPN + aC + aF + 1
+  have hK : 0 < K := by simp [K]
+  obtain ⟨c, h⟩ := multiPassFold_normalized r tok htok hread elems hL
+    hinitClean hnextClean hemitClean hpassEmitClean hpassEndClean hcontClean hfinishClean
+    hpasses hg (tMax := fun x => K * (tMax x + 3)) (sMax := fun x => K * (sMax x + 3))
+    (fun x i hi j hj => normalized_round_le (by dsimp [K]; omega) (by dsimp [K]; omega)
+      (htMax x i hi j hj))
+    (fun x i hi j hj => normalized_round_le (by dsimp [K]; omega) (by dsimp [K]; omega)
+      (hsMax x i hi j hj))
+    (fun x i hi => normalized_sum_le (by dsimp [K]; omega) (by dsimp [K]; omega)
+      (by dsimp [K]; omega) (htEnd x i hi))
+    (fun x i hi => normalized_sum_le (by dsimp [K]; omega) (by dsimp [K]; omega)
+      (by dsimp [K]; omega) (hsEnd x i hi))
+    hS hSlast hA
+  -- A positive charge for every pass absorbs the additive costs of normalizing its callbacks.
+  have hpeak (s l : ℕ) : K * (s + 3) + l + 1 ≤ (4 * K) * (s + l + 1) := by
+    have := Nat.le_mul_of_pos_left l hK
+    nlinarith
+  refine ⟨c * (3 * (4 * K)), h.mono (fun x => ?_) (fun x => ?_)⟩ <;>
+    rw [Nat.mul_assoc] <;> apply Nat.mul_le_mul_left
+  · apply foldBudget_le (K := 4 * K) (by dsimp [K]; omega) (by dsimp [K]; omega) _ (by positivity)
+    rw [Nat.mul_left_comm]
+    gcongr
+    rw [Nat.mul_add (4 * K), Nat.mul_left_comm (4 * K)]
+    exact Nat.add_le_add (Nat.le_mul_of_pos_left _ (by omega)) (Nat.mul_le_mul_left _ (hpeak _ _))
+  · rw [Nat.add_assoc (aI * _ + aF * _) _ _]
+    simpa only [Nat.add_assoc] using foldBudget_le (a := aI) (b := aF) (K := 4 * K)
+      (u := sI x) (v := sF _) (by dsimp [K]; omega) (by dsimp [K]; omega)
+      (hpeak (sMax x) (lMax x)) (by positivity)
+
+end
 
 end Turing.MultiTapeTM

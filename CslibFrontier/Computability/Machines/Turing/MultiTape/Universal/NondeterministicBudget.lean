@@ -471,12 +471,9 @@ lemma length_rest_le {r : List (Key × Act)} (h : r <:+ d.table) :
   obtain ⟨l, hl⟩ := h
   have h₁ := SizedListEncoding.length_drop_le (encA := encPair eKey eAct)
     (encL := encList (encPair eKey eAct)) d.table l.length
-  have h₂ : (encList (encPair eKey eAct) d.table).length ≤ descLen d := by
-    simp only [descLen, eDesc_apply, length_encPair]
-    omega
   rw [← hl, List.drop_left] at h₁
   rw [hl] at h₁
-  omega
+  exact h₁.trans (eDesc_table_length_le d)
 
 /-- **The states of the recognizer are encoded within linear space** in the description and the
 budget. -/

@@ -130,8 +130,9 @@ theorem query_take [Finite Operation] (op : Operation) :
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool)
           (op, request.1)) := by
   refine ⟨inferInstance, 0, QueryTakeState ⊕ RewindState, inferInstance, queryTakePTM op, 4, 1,
-    fun request => ((computesTidily_queryTakePTM op request.1 request.2).mono ?_).congr
-      fun State oracle s => by simp [encBits]⟩
+    fun request =>
+      ((runsWords_queryTakePTM op request.1 request.2 []).computesTidily_map.mono ?_).congr
+        fun State oracle s => by simp [encBits]⟩
   simp only [encPair_apply, encBits_apply, encUnary_apply, List.length_append, length_delimit,
     List.length_replicate]
   lia
@@ -141,7 +142,8 @@ theorem uniform_bool [Finite Operation] (input : α ↪ List Bool) :
     IsTidyOraclePPTOn (Operation := Operation) input encBool
       (fun _ => ProbOracleComp.sample (ProbComp.uniform Bool)) :=
   ⟨inferInstance, 0, Unit, inferInstance, coinMachine, 1, 0, fun a => by
-    simpa only [pow_zero, Nat.mul_one] using computesTidily_coinMachine (input a)⟩
+    simpa only [pow_zero, Nat.mul_one] using
+      (runsWords_coinMachine (input a) []).computesTidily_map⟩
 
 /-- **Efficient deterministic programs are clean phases** that make no external call. A plain
 certificate is made tidy by the tidy normal form of its machine

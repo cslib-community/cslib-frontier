@@ -460,7 +460,7 @@ theorem computableInPolyTime_getD {c : α → List ℕ} {i : α → ℕ}
 /-- Tabulating `e` coordinates, for a unary `e`. -/
 theorem computableInPolyTime_tabulate {n : α → ℕ} {g : α → ℕ → ℕ}
     (hn : ComputableInPolyTime n encIn encUnary)
-    (hg : ComputableInPolyTime (fun q : α × ℕ => g q.1 q.2) (encPair encIn encUnary) encNat) :
+    (hg : ComputableInPolyTime (fun q : α × ℕ => g q.1 q.2) (encProd encIn encUnary) encNat) :
     ComputableInPolyTime (fun x => (List.range (n x)).map (g x)) encIn (encList encNat) :=
   ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn) hg
 
@@ -577,7 +577,7 @@ theorem computableInPolyTime_mul {p : α → ℕ} {fl c d : α → List ℕ}
     (hc : ComputableInPolyTime c encIn (encList encNat))
     (hd : ComputableInPolyTime d encIn (encList encNat)) :
     ComputableInPolyTime (fun x => mul (p x) (fl x) (c x) (d x)) encIn (encList encNat) := by
-  let encS := encPair (encList encNat) (encList encNat)
+  let encS := encProd (encList encNat) (encList encNat)
   have hinit : ComputableInPolyTime (fun x => (d x, zero (fl x))) encIn encS :=
     hd.prod (computableInPolyTime_tabulate (g := fun _ _ => 0) (length_polyTime hfl)
       (ComputableInPolyTime.const 0))
@@ -587,11 +587,11 @@ theorem computableInPolyTime_mul {p : α → ℕ} {fl c d : α → List ℕ}
   -- The step, on the input, the state and the unary index.
   have hstep : ComputableInPolyTime
       (fun q : (α × (List ℕ × List ℕ)) × ℕ => mulStep (p q.1.1) (fl q.1.1) (c q.1.1) q.1.2 q.2)
-      (encPair (encPair encIn encS) encUnary) encS := by
-    have hq := ComputableInPolyTime.fst (encPair encIn encS) encUnary
+      (encProd (encProd encIn encS) encUnary) encS := by
+    have hq := ComputableInPolyTime.fst (encProd encIn encS) encUnary
     have hx := hq.fst'
     have hs := hq.snd'
-    have hi := ComputableInPolyTime.snd (encPair encIn encS) encUnary
+    have hi := ComputableInPolyTime.snd (encProd encIn encS) encUnary
     have hcur := (ComputableInPolyTime.fst (encList encNat) (encList encNat)).comp hs
     have hacc := (ComputableInPolyTime.snd (encList encNat) (encList encNat)).comp hs
     exact (computableInPolyTime_mulX (hp.comp hx) (hfl.comp hx) hcur).prod
@@ -619,8 +619,8 @@ theorem computableInPolyTime_pow {p k : α → ℕ} {fl c : α → List ℕ}
     ComputableInPolyTime (fun x => pow (p x) (fl x) (c x) (k x)) encIn (encList encNat) := by
   have hone := computableInPolyTime_one hfl
   have hstep : ComputableInPolyTime (fun q : (α × List ℕ) × ℕ => mul (p q.1.1) (fl q.1.1) q.1.2
-      (c q.1.1)) (encPair (encPair encIn (encList encNat)) encUnary) (encList encNat) := by
-    have hq := ComputableInPolyTime.fst (encPair encIn (encList encNat)) encUnary
+      (c q.1.1)) (encProd (encProd encIn (encList encNat)) encUnary) (encList encNat) := by
+    have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
     have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
     have hacc := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
     exact computableInPolyTime_mul (hp.comp hx) (hfl.comp hx) hacc (hc.comp hx)
@@ -678,11 +678,11 @@ theorem computableInPolyTime_seed {p : α → ℕ} {fl x : α → List ℕ}
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hx : ComputableInPolyTime x encIn (encList encNat)) :
     ComputableInPolyTime (fun a => seed (p a) (fl a) (x a)) encIn (encList encNat) := by
-  let encS := encPair (encList encNat) (encList encNat)
+  let encS := encProd (encList encNat) (encList encNat)
   have hstep : ComputableInPolyTime
       (fun q : (α × (List ℕ × List ℕ)) × ℕ => seedStep (p q.1.1) (fl q.1.1) q.1.2)
-      (encPair (encPair encIn encS) encUnary) encS := by
-    have hq := ComputableInPolyTime.fst (encPair encIn encS) encUnary
+      (encProd (encProd encIn encS) encUnary) encS := by
+    have hq := ComputableInPolyTime.fst (encProd encIn encS) encUnary
     have hp' := hp.comp hq.fst'
     have hfl' := hfl.comp hq.fst'
     have hs := hq.snd'
@@ -710,8 +710,8 @@ theorem computableInPolyTime_inv {p : α → ℕ} {fl x : α → List ℕ}
     ComputableInPolyTime (fun a => inv (p a) (fl a) (x a)) encIn (encList encNat) := by
   have hstep : ComputableInPolyTime
       (fun q : (α × List ℕ) × ℕ => newton (p q.1.1) (fl q.1.1) (x q.1.1) q.1.2)
-      (encPair (encPair encIn (encList encNat)) encUnary) (encList encNat) := by
-    have hq := ComputableInPolyTime.fst (encPair encIn (encList encNat)) encUnary
+      (encProd (encProd encIn (encList encNat)) encUnary) (encList encNat) := by
+    have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
     have ha := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
     have hy := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
     exact computableInPolyTime_newton (hp.comp ha) (hfl.comp ha) (hx.comp ha) hy
