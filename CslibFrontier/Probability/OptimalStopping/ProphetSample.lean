@@ -272,16 +272,12 @@ private theorem Z_le_sampleChoice {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, 
 private theorem exists_decreasing_enum {α : Type*} [LinearOrder α]
     {Y : Fin n → α} (hY : Function.Injective Y) (K : Finset (Fin n)) :
     ∃ e : Fin K.card ≃ {i // i ∈ K}, StrictAnti fun r => Y (e r) := by
-  have hcard : (K.image Y).card = K.card := Finset.card_image_of_injective K hY
-  let f : {i // i ∈ K} ≃ {y // y ∈ K.image Y} :=
-    Equiv.ofBijective (fun i => ⟨Y i.val, Finset.mem_image_of_mem Y i.property⟩)
-      ⟨fun _ _ h => Subtype.ext (hY (congrArg Subtype.val h)), fun ⟨_, hy⟩ => by
-        obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hy
-        exact ⟨⟨i, hi⟩, rfl⟩⟩
-  let o : Fin K.card ≃o {y // y ∈ K.image Y} := (K.image Y).orderIsoOfFin hcard
-  refine ⟨Fin.revPerm.trans (o.toEquiv.trans f.symm), fun r s hrs => ?_⟩
-  have hval : ∀ t, Y ((Fin.revPerm.trans (o.toEquiv.trans f.symm)) t) = (o t.rev : α) := fun t =>
-    congrArg Subtype.val (f.apply_symm_apply (o t.rev))
+  let f : Fin n ↪ α := ⟨Y, hY⟩
+  let o := (K.map f).orderIsoOfFin (Finset.card_map f)
+  let e : Fin K.card ≃ {i // i ∈ K} := Fin.revPerm.trans (o.toEquiv.trans (K.equivMap f).symm)
+  refine ⟨e, fun r s hrs => ?_⟩
+  have hval (t : Fin K.card) : Y (e t) = o t.rev :=
+    congrArg Subtype.val ((K.equivMap f).apply_symm_apply (o t.rev))
   simp only [hval]
   exact o.strictMono (Fin.rev_lt_rev.mpr hrs)
 
