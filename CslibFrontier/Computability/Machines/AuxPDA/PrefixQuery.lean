@@ -145,7 +145,7 @@ The clock is polynomial in the physical input length and the visited work cells 
 theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
     {encR : ρ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : ρ × α → β} {S : ρ × α → ℕ} (live : ρ × α → Prop) (s : ℕ)
-    (h : ComputableInSpace f (encPair encR encA) encB S)
+    (h : ComputableInSpace f (encProd encR encA) encB S)
     (hctx : CoversContext encR encA S)
     (hbudget : ∀ p, live p → S p ≤ s * (Nat.log2 (encA p.2).length + 1)) :
     ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q) (C d W : ℕ),
@@ -212,7 +212,7 @@ theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
     rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
     exact Nat.succ_le_succ (Nat.log_mono_right hlarge)
   have hrun : raw.ComputesInTimeAndSpace (pre ++ w) (encB (f p)) (time p) v := by
-    simpa only [encPair_apply] using hr p
+    simpa only [encProd_apply] using hr p
   have hclock : raw.RunsInTime (pre ++ w) (polyClock d m) :=
     hd (hrun.2.2.mono (hv.trans (Nat.mul_le_mul_left _ hlog))) hrun.2.1
   have hclean := (ComputesInTimeAndSpace.computesTidily_tidy (by decide : false ≠ true)
@@ -489,7 +489,7 @@ theorem runsBetween_packWorkPair {input : List Bool} (pos : Fin (input.length + 
     let start := FreezeInput.atPos pos (tapesCfg [] ![[], first, [], second] origins origins out)
     let finalOrigins := Function.update origins 3 (origins 3 - (delimit first).length)
     let finish := FreezeInput.atPos pos
-      (tapesCfg [] ![[], first, [], encPair encBits encBits (first, second)] finalOrigins
+      (tapesCfg [] ![[], first, [], encProd encBits encBits (first, second)] finalOrigins
         finalOrigins out)
     let steps := 6 * first.length + 15 + ((delimit first).length + 1 + ((delimit first).length + 2))
     RunsBetween packWorkPair start finish steps (4 * (steps + 1)) := by
@@ -758,7 +758,7 @@ theorem packedPrefixQuery_actions_length_le_one {Q : Type} (tm : MultiTapeTM k B
 begins at cell one, the joined word is retained, and the untouched tapes keep their contents. -/
 def packedPrefixQueryReady (e : Fin 4 ↪ Fin m) (first second : List Bool)
     (tapes : Fin m → ℤ → Option Bool) (heads : Fin m → ℤ) : Cfg m Bool Unit input :=
-  let word := encPair encBits encBits (first, second)
+  let word := encProd encBits encBits (first, second)
   let origin : ℤ := -((delimit first).length : ℤ)
   let packedData := FreezeInput.atPos (input := input) 0
     (tapesCfg [] ![[], first, [], word] ![1, 0, 0, origin] ![1, 0, 0, origin] [])
@@ -863,7 +863,7 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
     (first second : List Bool) (tapes : Fin m → ℤ → Option Bool) (heads : Fin m → ℤ)
     (hblank : ∀ i : Fin k, tapes (layout i.castSucc) = fun _ => none)
     (hhead : ∀ i : Fin k, heads (layout i.castSucc) = 0) (stack : List StackSym) :
-    let word := encPair encBits encBits (first, second)
+    let word := encProd encBits encBits (first, second)
     let startData := FreezeInput.atPos (input := input) 0
       (tapesCfg [] ![[], first, [], second] ![1, 0, 0, 0] ![1, 0, 0, 0] [])
     let ready := packedPrefixQueryReady (input := input) e first second tapes heads
@@ -891,7 +891,7 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
               (max (r + packSteps + (6 * word.length + 15)) q : ℕ) := by
   dsimp only
   intro indices out hquery hhalt
-  let word := encPair encBits encBits (first, second)
+  let word := encProd encBits encBits (first, second)
   let origin : ℤ := -((delimit first).length : ℤ)
   let startData := FreezeInput.atPos (input := input) 0
     (tapesCfg [] ![[], first, [], second] ![1, 0, 0, 0] ![1, 0, 0, 0] [])

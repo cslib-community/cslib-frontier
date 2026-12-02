@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.Interactive.GKR.WiringDelegation
+public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 
@@ -57,6 +57,21 @@ example : ¬ (query .mul 0, 0) ∈ wiringValueLanguage gates := by
 
 example : ¬ ({ query .add 7 with layer := 1 }, 1) ∈ wiringValueLanguage gates := by
   simp [wiringValueLanguage, gates]
+
+/-- A false layer with a short binary representation cannot wrap to a valid layer. -/
+example : ¬ (⟨(), 2 ^ 64, 7, [2], [3], [4], 0, 0, 0⟩ : LineEquation Unit).Correct gates := by
+  simp [LineEquation.Correct, gates]
+
+/-- With both endpoints zero, the line equation holds exactly for the zero residue. -/
+example (v : ℕ) :
+    (⟨(), 0, 7, [2], [3], [4], v, 0, 0⟩ : LineEquation Unit).Correct gates ↔
+      (v : ZMod 7) = 0 := by
+  simp [LineEquation.Correct, LayeredCircuit.combine, gates]
+
+/-- info: 'Cslib.Interactive.GKR.exists_delegatedLineVerifier' depends on axioms:
+[propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Cslib.Interactive.GKR.exists_delegatedLineVerifier
 
 /-- info: 'Cslib.Interactive.GKR.computableInO_evalWiringByEnumeration' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/

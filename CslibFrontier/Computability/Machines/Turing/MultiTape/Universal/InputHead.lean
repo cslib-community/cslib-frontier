@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SublinearPrefix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -19,8 +21,9 @@ configuration field as `0` or `1`. After running Christian Reitwiessner's `stepW
 in this field gives the physical movement. The next state, work tapes and output symbol are exact.
 
 `exists_stepWith_inputMarker` bounds the workspace of a fixed native machine executing this local
-transition from its encoded request. Positioning a head on the framed request and reading the
-next symbol belong to the surrounding interpreter.
+transition from its encoded request. The machine reads a bounded prefix of the unary input
+symbol. Values beyond this cutoff miss every key in the description. Positioning the physical
+head for the next transition belongs to the surrounding interpreter.
 -/
 
 public section
@@ -49,28 +52,84 @@ theorem stepWith_withInputMarker (d : Desc) (c : SCfg) (a : Option ℕ) :
     · next h => rw [h, hp]
     · next e h => rw [h, ← hm]
 
+private theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
+    (hn : descLen d < n) : stepWith d c (a.map (min n)) = stepWith d c a := by
+  cases a with
+  | none => rfl
+  | some v =>
+    by_cases hv : v ≤ n
+    · simp [min_eq_right hv]
+    · have miss (q w : ℕ) (hw : descLen d < w) :
+          d.table.find? (fun e => decide (e.1 = ⟨q, some w, c.workTapes.map Tape.read⟩)) =
+            none := by
+        apply List.find?_eq_none.mpr
+        intro e he
+        simp only [decide_eq_true_eq]
+        intro heq
+        have hinput := (getD_le_length_eSym e.1.input).trans <| (eKey_input_length_le e.1).trans <|
+          (length_le_encProd_left eKey eAct e).trans <|
+          (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
+        rw [show e.1.input = some w from congrArg Key.input heq] at hinput
+        exact (Nat.not_lt_of_le hinput) hw
+      cases h : c.state with
+      | none => simp [stepWith, h]
+      | some q => simp [stepWith, h, min_eq_left (by omega : n ≤ v), miss q n hn,
+          miss q v (by omega)]
+
+/-- Read only as many bits of the unary input symbol as the framed description and configuration
+can distinguish. A longer symbol misses every transition key. -/
+private theorem stepWith_prefix_space :
+    ∃ t, ComputableInO (fun c : WCtx => stepWith c.desc c.cfg c.sym) eWCtx (encProd eCfg eSym)
+      t (fun c => (encProd eDesc eCfg c.1).length) := by
+  let encDC := encProd eDesc eCfg
+  let bits (c : WCtx) := (c.1, eSym c.sym)
+  let width (dc : Desc × SCfg) := (encDC dc).length
+  let clip (c : WCtx) : WCtx := (c.1, c.sym.map (min (width c.1 - 1)))
+  have hwidth (dc : Desc × SCfg) : descLen dc.1 < width dc - 1 := by
+    simp only [width, encDC, length_encProd, descLen, eDesc_apply]
+    omega
+  have hclip (c : WCtx) : eSym (clip c).sym = (eSym c.sym).take (width c.1) := by
+    have hw : width c.1 - 1 + 1 = width c.1 := by have := hwidth c.1; omega
+    obtain ⟨dc, _ | a⟩ := c
+    · rw [← hw]; simp [clip, WCtx.sym, eSym]
+    · rw [← hw]; simp [clip, WCtx.sym, eSym, encUnary_apply]
+  have hf := (ComputableInO.fstAfterFrame encDC encBits).prod
+    (ComputableInO.takeAfterFrame (ComputableInO.lengthUnary.comp_enc encDC))
+  have hc := (hf.of_encIn_eq bits (encD := eWCtx) fun _ => rfl).of_enc_eq
+    (g := clip) (encC := eWCtx) (fun c =>
+      congrArg (fun tail => delimit (encDC c.1) ++ tail) (hclip c))
+  have hs := (stepWith_inO.comp hc).of_enc_eq (g := fun c : WCtx => stepWith c.desc c.cfg c.sym)
+    (fun c => by rw [← stepWith_clip c.desc c.cfg c.sym _ (hwidth c.1)]; rfl)
+  refine ⟨fun c => 3 * width c.1 + wTime (clip c), hs.mono 9
+    (fun c => by dsimp [bits, width]; omega) (fun c => ?_)⟩
+  have := List.length_take_le (width c.1) (eSym c.sym)
+  have hc' := congrArg List.length (hclip c)
+  simp only [Function.comp_apply, bits, eWCtx, length_encProd, clip,
+    WCtx.sym, width, encDC] at *
+  omega
+
 /-- A single fixed machine executes the universal transition on a reachable configuration with
 a local input marker and a supplied scanned symbol. Its work cells are linear in description
-length times simulated space, plus the symbol in unary. The bound holds for every run prefix. -/
+length times simulated space, independently of the unary symbol size. The bound holds for every
+run prefix. -/
 theorem exists_stepWith_inputMarker :
     ∃ (c k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeTM k Bool State),
       ∀ (d : Desc) (x : List ℕ) (j : ℕ) (a : Option ℕ),
         let localCfg := (run d x j).withInputMarker
         ∃ time, machine.ComputesInTimeAndSpace (eWCtx ((d, localCfg), a))
           (encProd eCfg eSym (stepWith d localCfg a)) time
-          (c * ((descLen d + 1) * (simSpace d x j + 1) + a.getD 0 + 1)) := by
-  obtain ⟨c, ⟨k, State, hfinite, machine, hmachine⟩, _⟩ := stepWith_inO
+          (c * ((descLen d + 1) * (simSpace d x j + 1))) := by
+  obtain ⟨_, c, ⟨k, State, hfinite, machine, hmachine⟩, _⟩ := stepWith_prefix_space
   refine ⟨c * 128, k, State, hfinite, machine, ?_⟩
   intro d x j a
   let ctx : WCtx := ((d, (run d x j).withInputMarker), a)
   have hcfg := length_eCfg_set_inputPos_le_space d x j (min (run d x j).inputPos 1) 0
     (Nat.min_le_right ..)
   change (eCfg (run d x j).withInputMarker).length ≤ _ at hcfg
-  have hsym := length_eSym_le (o := a) (b := a.getD 0) le_rfl
-  have hsize : (eWCtx ctx).length + 1 ≤
-      128 * ((descLen d + 1) * (simSpace d x j + 1) + a.getD 0 + 1) := by
+  have hsize : (encProd eDesc eCfg ctx.1).length + 1 ≤
+      128 * ((descLen d + 1) * (simSpace d x j + 1)) := by
     simp only [cfgSpaceBound, show (encNat (0 + 1)).length = 1 from rfl] at hcfg
-    simp only [ctx, eWCtx, length_encProd]
+    simp only [ctx, length_encProd]
     nlinarith [tapes_le d]
   have hrun := hmachine ctx
   exact ⟨_, hrun.1, hrun.2.1, hrun.2.2.mono (by

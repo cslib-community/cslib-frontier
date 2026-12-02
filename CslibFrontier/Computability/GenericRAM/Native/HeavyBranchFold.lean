@@ -105,8 +105,7 @@ private theorem monomialSum_toFinsetEquation {n : ℕ} {eq : List (List ℕ)}
   have hnd_f : (eq.map f).Nodup := heq.1.map_on fun m₁ hm₁ m₂ hm₂ hf =>
     (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) (by
       ext v; simp only [List.mem_toFinset]; exact ⟨hmem_of hm₁ hf, hmem_of hm₂ hf.symm⟩)
-  have hnd_s : (eq.map List.toFinset).Nodup :=
-    heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
+  have hnd_s := heq.nodup_map_toFinset
   rw [monomialSum, toFinsetEquation, List.sum_toFinset _ hnd_f,
     bitVal_evalMonomialList_eq_sum_monomial heq, List.sum_toFinset _ hnd_s,
     List.map_map, List.map_map]

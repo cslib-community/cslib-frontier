@@ -156,8 +156,8 @@ kept on the work tapes, never in finite control, and the input is read in place;
 is used only in the proof. -/
 theorem exists_decidesInSpace (M : AlternatingQueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encPair encS NondeterministicQueryMachine.encReadChoice) encS
-      fun p => (encPair encS NondeterministicQueryMachine.encReadChoice p).length)
+    (hnext : ComputableInSpace M.next (encProd encS NondeterministicQueryMachine.encReadChoice) encS
+      fun p => (encProd encS NondeterministicQueryMachine.encReadChoice p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
     (huniversal : ComputableInSpace M.universal encS encBool fun s => (encS s).length)
@@ -181,7 +181,7 @@ theorem exists_decidesInSpace (M : AlternatingQueryMachine σ)
     have hp : (encOption encBool p').length ≤ 4 := by
       cases p' <;> simp [encOption_none, encOption_some, encBool_apply]
     rw [run_withInit, h]
-    simp only [encGuessState, length_encPair]
+    simp only [encGuessState, length_encProd]
     nlinarith [hc a choices', hS a]⟩
   obtain ⟨R⟩ := M.guess.exists_routines (M.guess_query_inSpace hquery)
     (M.guess_next_inSpace hnext huniversal) (M.guess_halted_inSpace hhalted)
