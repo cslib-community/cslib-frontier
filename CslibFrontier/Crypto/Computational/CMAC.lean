@@ -19,17 +19,20 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
-import CslibFrontier.Foundations.Data.List.ModifyLast
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.ModifyLast
 
 /-!
-# CMAC in the word model
+# CMAC with independent masks in the word model
 
 The randomized encoding in [BonehShoup2023], §6.10 reads an encoding key as two consecutive
 blocks. It pads the message when needed and XORs the selected key block into the final block.
 The word evaluator agrees with `cmacRpf` on encoded keys and composes with prefix-free CBC-MAC
-using randomized prefix-free precomposition.
+using randomized prefix-free precomposition. This is a step toward the security analysis in
+§6.10. The security theorem uses independent keys for CBC and the two masks. The independent
+source check and registry entry are tracked in #5801. The standardized subkey derivation and
+output truncation are outside the scope of this result.
 
 ## Main definitions
 
@@ -39,8 +42,9 @@ using randomized prefix-free precomposition.
 
 * `Cslib.Crypto.PRF.cmacRpfWord_eq_flatMap`: correspondence with `cmacRpf`.
 * `Cslib.Crypto.PRF.computableInPolyTime_cmacRpfWord`: the unary-width evaluator is polynomial time.
-* `Cslib.Crypto.PseudorandomFunction.cmac_word_indistinguishable`: the independently keyed
-  construction is indistinguishable from a random function on bounded bit messages.
+* `Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indistinguishable`:
+  the independently keyed construction is indistinguishable from a random function on bounded bit
+  messages.
 -/
 
 public section
@@ -118,11 +122,12 @@ private theorem eval_sampleList_cmac_masks (n : ℕ) :
   congr 1 with k : 1
   exact List.ofFn_fin_append k.1 k.2
 
-/-- The word-model CMAC security step in [BonehShoup2023], v0.6, §6.10, pp. 241–243.
-The CBC key and the two `n`-bit masks are sampled independently. Valid messages have at most
-`ℓ n * n` bits at positive security levels. The ideal oracle answers with uniform `n`-bit words.
-The domain is empty at level zero. This is the chapter's independent two-mask construction. -/
-theorem _root_.Cslib.Crypto.PseudorandomFunction.cmac_word_indistinguishable
+/-- Independent-mask word-model security, a step toward the analysis of CMAC in
+[BonehShoup2023], v0.6, §6.10, pp. 241–243. The independent source check and registration are
+tracked in #5801. The game samples the CBC key and both `n`-bit masks independently and uses
+the full CBC output. Valid messages have at most `ℓ n * n` bits at positive security levels.
+The ideal oracle answers with uniform `n`-bit words. The domain is empty at level zero. -/
+theorem _root_.Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indistinguishable
     {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) (hpos : ∀ n, 1 ≤ ℓ n) :
     Game.Indistinguishable
@@ -150,18 +155,18 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.cmac_word_indistinguishable
       simpa only [Set.preimage_ofPred_eq, cmacRpfWord_eq_flatMap hn,
         ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
         h.prob_le (Subtype.val_injective.ne hab)
-  · intro n key hk msg hm
+  · intro n key _ msg hm
     obtain ⟨hn, hm⟩ := of_decide_eq_true hm
     change 0 < n at hn
     change msg.length ≤ n * ℓ n at hm
-    rw [eval_sampleList_cmac_masks, PMF.mem_support_map_iff] at hk
-    obtain ⟨⟨k₁, k₂⟩, _, rfl⟩ := hk
-    simp only [cmacRpfWord_eq_flatMap hn]
+    let masks := (BitString.ofList n key, BitString.ofList n (key.drop n))
+    rw [cmacRpfWord_eq_ofList hn]
+    change cbcBlockValid ℓ n ((cmacRpf n masks msg).flatMap List.ofFn) = true
     have h := (isRandPrefixFreeEncoding_cmacRpf hn).flatMap_ofFn hn
     simp only [cbcBlockValid, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-    refine ⟨⟨List.length_pos_iff.mpr (h.ne_nil (k₁, k₂) msg), ?_⟩, ?_⟩
+    refine ⟨⟨List.length_pos_iff.mpr (h.ne_nil masks msg), ?_⟩, ?_⟩
     · simp [List.length_flatMap]
     · simpa [List.length_flatMap] using
-        Nat.mul_le_mul_right n (length_cmacRpf_le hn (hpos n) (k₁, k₂) hm)
+        Nat.mul_le_mul_right n (length_cmacRpf_le hn (hpos n) masks hm)
 
 end Cslib.Crypto.PRF
