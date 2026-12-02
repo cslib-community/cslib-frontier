@@ -42,7 +42,7 @@ attribute [local fun_prop] NativeWalk.computableInPolyTime_portWith
 private theorem poly_start : ComputableInPolyTime TraceCode.start encTraceCode encNat :=
   encTraceCode_start_deg.computableInPolyTime
 private theorem poly_steps : ComputableInPolyTime TraceCode.steps encTraceCode
-    (encList (encPair encNat encNat)) := encTraceCode_steps_deg.computableInPolyTime
+    (encList (encProd encNat encNat)) := encTraceCode_steps_deg.computableInPolyTime
 private theorem poly_times : ComputableInPolyTime TraceCode.times encTraceCode
     (encList encUnary) := encTraceCode_times_deg.computableInPolyTime
 private theorem poly_traceMk : ComputableInPolyTime
@@ -57,12 +57,12 @@ attribute [local fun_prop] poly_start poly_steps poly_times poly_traceMk poly_ex
   poly_expOutputs
 
 /-- Body and log are framed, followed by an arbitrary initial backwards-scan suffix. -/
-abbrev encTraceArgs := encPair (encCSP encTable encNat)
-  (encPair (encList encExpansionCode) encTraceCode)
+abbrev encTraceArgs := encProd (encCSP encTable encNat)
+  (encProd (encList encExpansionCode) encTraceCode)
 
 private abbrev TimedExpansion := ExpansionCode × ℕ
 /-- Binary expansion positions, framed, followed by its unary actual timestamp. -/
-private abbrev encTimedExpansion := encPair encExpansionCode encUnary
+private abbrev encTimedExpansion := encProd encExpansionCode encUnary
 
 private def timed (es : List ExpansionCode) : List TimedExpansion :=
   es.zip (List.range es.length).reverse
@@ -94,7 +94,7 @@ private theorem poly_atoms : ComputableInPolyTime
 private theorem poly_traceStep : ComputableInPolyTime
     (fun p : ((CSP Table ℕ × List ExpansionCode × TraceCode) × TraceCode) × TimedExpansion =>
       traceStep p.1.1.1 p.1.2 p.2)
-    (encPair (encPair encTraceArgs encTraceCode) encTimedExpansion) encTraceCode := by
+    (encProd (encProd encTraceArgs encTraceCode) encTimedExpansion) encTraceCode := by
   unfold traceStep
   fun_prop
 
@@ -135,8 +135,8 @@ theorem computableInPolyTime_trace : ComputableInPolyTime
   · exact ⟨poly_atoms.polyBounded_length, fun p s e he => traceStep_growth p.1 p.2.1 s e he⟩
 
 /-- Body and expansion log are framed, followed by the queried binary original name. -/
-abbrev encAncestryArgs := encPair (encCSP encTable encNat)
-  (encPair (encList encExpansionCode) encNat)
+abbrev encAncestryArgs := encProd (encCSP encTable encNat)
+  (encProd (encList encExpansionCode) encNat)
 
 /-- Native root-path reconstruction on every raw expansion log. -/
 theorem computableInPolyTime_ancestry : ComputableInPolyTime
@@ -157,7 +157,7 @@ private theorem poly_ancestryWith {α : Type} {e : α ↪ List Bool}
 
 private theorem poly_nodes : ComputableInPolyTime
     (fun p : CSP Table ℕ × TraceCode => nodes p.1 p.2)
-    (encPair (encCSP encTable encNat) encTraceCode) (encList encNodeCode) := by
+    (encProd (encCSP encTable encNat) encTraceCode) (encList encNodeCode) := by
   unfold nodes
   fun_prop
 
@@ -171,8 +171,8 @@ private theorem poly_nodesWith {α : Type} {e : α ↪ List Bool}
 attribute [local fun_prop] poly_ancestryWith poly_nodesWith
 
 /-- Body and left ancestry are framed, followed by the right ancestry with unary timestamps. -/
-private abbrev encCommonArgs := encPair (encCSP encTable encNat)
-  (encPair encTraceCode encTraceCode)
+private abbrev encCommonArgs := encProd (encCSP encTable encNat)
+  (encProd encTraceCode encTraceCode)
 
 private theorem poly_common : ComputableInPolyTime
     (fun p : CSP Table ℕ × TraceCode × TraceCode => common p.1 p.2.1 p.2.2)
@@ -213,7 +213,7 @@ private theorem poly_output : ComputableInPolyTime MeetingCode.output encMeeting
 attribute [local fun_prop] poly_older poly_current poly_output
 
 /-- The original body is framed, followed by the complete binary-position meeting code. -/
-abbrev encMeetingArgs := encPair (encCSP encTable encNat) encMeetingCode
+abbrev encMeetingArgs := encProd (encCSP encTable encNat) encMeetingCode
 
 /-- Candidate augmentation compilation is native polynomial-time on all raw meetings. -/
 theorem computableInPolyTime_meetingWalk : ComputableInPolyTime
@@ -260,24 +260,24 @@ theorem computableInPolyTime_blossom : ComputableInPolyTime
             (append (NativeWalk.snoc a p.2.current.input p.2.output)
               (NativeWalk.reverse p.1 b)) other.2 pair.2⟩
   have hlb : ComputableInPolyTime (fun p : (CSP Table ℕ × MeetingCode) × ℕ => lb p.1 p.2)
-      (encPair encMeetingArgs encNat) (encOption encBlossomCode) := by
+      (encProd encMeetingArgs encNat) (encOption encBlossomCode) := by
     dsimp only [lb]
     fun_prop
   have hgetL : ComputableInPolyTime (fun p => (left p).steps[k p]?) encMeetingArgs
-      (encOption (encPair encNat encNat)) := by
+      (encOption (encProd encNat encNat)) := by
     exact (ComputableInPolyTime.getElem? (poly_steps.comp hl) hk)
   have hgetR : ComputableInPolyTime (fun p => (right p).steps[k p]?) encMeetingArgs
-      (encOption (encPair encNat encNat)) := by
+      (encOption (encProd encNat encNat)) := by
     exact (ComputableInPolyTime.getElem? (poly_steps.comp hr) hk)
   have hrb : ComputableInPolyTime (fun p : (CSP Table ℕ × MeetingCode) × (ℕ × ℕ) => rb p.1 p.2)
-      (encPair encMeetingArgs (encPair encUnary encUnary)) (encOption encBlossomCode) := by
+      (encProd encMeetingArgs (encProd encUnary encUnary)) (encOption encBlossomCode) := by
     dsimp only [rb]
     apply ComputableInPolyTime.optionElimWithInput
-      (hgetL.comp (ComputableInPolyTime.fst encMeetingArgs (encPair encUnary encUnary)))
+      (hgetL.comp (ComputableInPolyTime.fst encMeetingArgs (encProd encUnary encUnary)))
       (ComputableInPolyTime.const none)
     apply ComputableInPolyTime.optionMapWithInput
       (hgetR.comp ((ComputableInPolyTime.fst
-        (encPair encMeetingArgs (encPair encUnary encUnary)) (encPair encNat encNat)).fst'))
+        (encProd encMeetingArgs (encProd encUnary encUnary)) (encProd encNat encNat)).fst'))
     fun_prop
   have hcase := ComputableInPolyTime.sumElimSnd (left := lb) (right := rb) hlb hrb
   have h := ComputableInPolyTime.optionElimWithInput

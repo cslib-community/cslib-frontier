@@ -114,11 +114,11 @@ theorem length_net_le (x : Call T) :
 /-- A vertex of a call is at most its encoded length. -/
 theorem length_vertex_le {x : Call T} {v : List ℕ × VertexDesc T}
     (hv : v ∈ x.net.vertices) :
-    (encPair (encList encNat) (VertexDesc.enc encT) v).length ≤ (encCall encT x).length := by
-  have h := length_le_encList_of_mem (encPair (encList encNat) (VertexDesc.enc encT)) hv
-  have h2 : (encList (encPair (encList encNat) (VertexDesc.enc encT)) x.net.vertices).length ≤
+    (encProd (encList encNat) (VertexDesc.enc encT) v).length ≤ (encCall encT x).length := by
+  have h := length_le_encList_of_mem (encProd (encList encNat) (VertexDesc.enc encT)) hv
+  have h2 : (encList (encProd (encList encNat) (VertexDesc.enc encT)) x.net.vertices).length ≤
       (DescribedNetwork.encDescribed (VertexDesc.enc encT) x.net).length := by
-    change _ ≤ (encPair encUnary (encList (encPair (encList encNat) (VertexDesc.enc encT)))
+    change _ ≤ (encProd encUnary (encList (encProd (encList encNat) (VertexDesc.enc encT)))
       (x.net.numEdges, x.net.vertices)).length
     enc_len
   have h3 := length_net_le encT x
@@ -287,7 +287,7 @@ at most `E` and space at most `ES` in `ce` on every bit list on their ports, dir
 time at most `K (n + R + ES + 1) ^ K 2 ^ M ((R + 2) ^ Λ + E)` and space at most
 `K (n + R + ES + 1) ^ K`, whatever the child builder. -/
 theorem leafCertificate_le
-    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     ∃ K : ℕ, ∀ (mk : Call T → State → ℕ × DescribedNetwork (VertexDesc T)) (x : Call T)
       (R Λ E ES : ℕ),
@@ -299,7 +299,7 @@ theorem leafCertificate_le
           K * ((encCall encT x).length + R + ES + 1) ^ K * 2 ^ x.edges * ((R + 2) ^ Λ + E) ∧
         (leafCertificate ce mk).space x ≤ K * ((encCall encT x).length + R + ES + 1) ^ K := by
   obtain ⟨K₁, hK₁⟩ := DescribedNetwork.contractionCertificate_le (ops := SumOps.galois)
-    (eval := VertexDesc.entry ev) (encQ := encPair encUnary (encList encNat))
+    (eval := VertexDesc.entry ev) (encQ := encProd encUnary (encList encNat))
     (encY := encList encNat) (encT := VertexDesc.enc encT) SumOps.galois_polyTime
     (VertexDesc.entryCertificate ce)
   obtain ⟨K₂, hK₂⟩ := VertexDesc.entryCertificate_le ce
@@ -334,10 +334,10 @@ theorem leafCertificate_le
   -- Every vertex and bit list on its ports is at most `3 n + 1` long.
   have hq (v : List ℕ × VertexDesc T) (hv : v ∈ x.net.vertices) (bs : List Bool)
       (hbs : bs.length = v.1.length) :
-      (encPair (VertexDesc.enc encT) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
+      (encProd (VertexDesc.enc encT) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
     have h1 := length_vertex_le encT hv
     have h2 := length_le_length_encList encNat v.1
-    rw [length_encPair] at h1 ⊢
+    rw [length_encProd] at h1 ⊢
     change 2 * (VertexDesc.enc encT v.2).length + 1 + bs.length ≤ 3 * n + 1
     omega
   -- The reduced coefficient lists, and the outputs of the roots.
@@ -358,11 +358,11 @@ theorem leafCertificate_le
     have h := SumOps.length_encList_le_of_galois_reduced hy
     simp only at h
     have h1 := length_vertex_le encT hv
-    rw [length_encPair, hd, length_encSum] at h1
+    rw [length_encProd, hd, length_encSum] at h1
     simp only [Sum.elim_inr] at h1
     have h2 : (PacketCtx.enc d.1).length ≤ n := by
-      have := length_encPair (enc₁ := PacketCtx.enc)
-        (enc₂ := encPair (encList (encPair encBool encNat)) (encList encUnary)) d
+      have := length_encProd (enc₁ := PacketCtx.enc)
+        (enc₂ := encProd (encList (encProd encBool encNat)) (encList encUnary)) d
       change (encPacketDesc d).length = _ at this
       omega
     have hpd : d.1.p ≤ cp * (n + 1) ^ dp := by
@@ -391,7 +391,7 @@ theorem leafCertificate_le
       · exact hpacket v hv d hd
     obtain ⟨hT, hS⟩ := hK₂ (v.2, bs) Rv E ES hRLE fun t ht => hroot v hv t ht bs hbs
     dsimp only at hT hS
-    have hZ : (encPair (VertexDesc.enc encT) encBits (v.2, bs)).length + v.2.modes + Rv + 2 ≤
+    have hZ : (encProd (VertexDesc.enc encT) encBits (v.2, bs)).length + v.2.modes + Rv + 2 ≤
         Zb := by
       omega
     refine ⟨hT.trans (Nat.add_le_add_right ?_ _),
@@ -424,9 +424,9 @@ theorem leafCertificate_le
     have e : cR * W ^ E₀ = (cR - cE) * W ^ E₀ + cE * W ^ E₀ := by
       rw [← Nat.add_mul, Nat.sub_add_cancel (by omega)]
     omega
-  have hA1 : (DescribedNetwork.encInput (encPair encUnary (encList encNat))
+  have hA1 : (DescribedNetwork.encInput (encProd encUnary (encList encNat))
       (VertexDesc.enc encT) ((x.prec, x.fl), x.net)).length + Ev + Rv + 1 ≤ c₁ * W ^ E₀ := by
-    have h1 : (DescribedNetwork.encInput (encPair encUnary (encList encNat))
+    have h1 : (DescribedNetwork.encInput (encProd encUnary (encList encNat))
         (VertexDesc.enc encT) ((x.prec, x.fl), x.net)).length ≤ cl * W ^ dl :=
       (hl x).trans (by rw [← hn]; exact mul_pow_le_of_le hnW)
     have h2 : Rv ≤ Ev := by omega
@@ -523,13 +523,6 @@ theorem packetShape_child {x : Call T} (hx : WF x) (ha : active x = true) (hs : 
     dsimp only [packetCtx, child]
     exact ⟨hia, slotBits_le _ _, rfl, le_rfl, hslot, hnodup⟩
 
-/-- The positions of a list satisfying a test are as many as its elements satisfying it. -/
-private theorem length_filter_range_getD {α : Type} (l : List α) (d : α) (p : α → Bool) :
-    ((List.range l.length).filter fun j => p (l.getD j d)).length = (l.filter p).length := by
-  conv_rhs => rw [← List.map_getD_range l d]
-  rw [List.filter_map, List.length_map]
-  rfl
-
 /-- `2 ^ (⌊log₂ s⌋ / 32768)` is at most `s + 1`. -/
 theorem two_pow_log_div_le (s : ℕ) : 2 ^ (Nat.log 2 s / 32768) ≤ s + 1 := by
   rcases Nat.eq_zero_or_pos s with rfl | hs
@@ -561,9 +554,8 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
   rcases hd : v.2 with t | d
   · simp [VertexDesc.rowPorts]
   · obtain ⟨-, h2, -, -, h5, h6⟩ := hs v hv d hd
-    simp only [VertexDesc.rowPorts, sidePorts, List.length_map]
-    have hlen := length_filter_range_getD d.2.1 (false, 0) (fun y => y.1 == true)
-    rw [hlen]
+    simp only [VertexDesc.rowPorts, sidePorts, List.length_map, beq_true]
+    rw [List.length_filter_range_getD d.2.1 (false, 0) (·.1)]
     have hsub : ((d.2.1.filter (·.1)).map (·.2)).toFinset ⊆ Finset.range (2 ^ d.1.a) := by
       intro y hy
       simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at hy
@@ -571,9 +563,6 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
       exact Finset.mem_range.mpr (h5 z hz)
     have hcard := Finset.card_le_card hsub
     rw [List.toFinset_card_of_nodup h6, Finset.card_range, List.length_map] at hcard
-    have hbeq : (d.2.1.filter fun y => y.1 == true) = d.2.1.filter (·.1) := by
-      congr 1
-    rw [hbeq]
     exact hcard.trans (Nat.pow_le_pow_right (by norm_num) h2)
 
 /-- **The cost of a leaf with the packet shape.** For a native certificate `ce` of the entry
@@ -583,7 +572,7 @@ most `ES` in `ce` on every bit list on their ports, writing `A = 2 ^ (⌊log₂ 
 summation takes time at most `K (n + ES + 1) ^ K 2 ^ M ((A p + 2) ^ A + E)` and space at most
 `K (n + ES + 1) ^ K`. -/
 theorem leafCertificate_le_of_packetShape
-    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     ∃ K : ℕ, ∀ (mk : Call T → State → ℕ × DescribedNetwork (VertexDesc T)) (x : Call T)
       (E ES : ℕ), PacketShape x →
@@ -635,12 +624,12 @@ theorem leafCertificate_tableEntry_le_of_packetShape : ∃ K : ℕ,
   -- A root and the bits on its ports are at most `3 n` long.
   have hlen : ∀ v ∈ x.net.vertices, ∀ t, v.2 = .inl t → ∀ bs : List Bool,
       bs.length = v.1.length →
-        (encPair (encList encNat) encBits (t, bs)).length + 1 ≤ 3 * (n + 1) := by
+        (encProd (encList encNat) encBits (t, bs)).length + 1 ≤ 3 * (n + 1) := by
     intro v hv t hvt bs hbs
     have h1 := length_vertex_le (encList encNat) hv
     have h2 := length_le_length_encList encNat v.1
-    rw [← hn, length_encPair, hvt, length_encSum] at h1
-    rw [length_encPair]
+    rw [← hn, length_encProd, hvt, length_encSum] at h1
+    rw [length_encProd]
     change 2 * (encList encNat t).length + 1 + bs.length + 1 ≤ 3 * (n + 1)
     simp only [Sum.elim_inl] at h1
     omega
@@ -865,7 +854,7 @@ and space at most `K (n + ES + 1) ^ K` at a leaf, provided that from `s₀` on i
 (`leafCertificate_le_of_packetShape`), with its factor `2 ^ M (A p + 2) ^ A` bounded as for tables
 by `exists_leafFactor_le`. -/
 theorem exists_leafCertificate_le_of_entry
-    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => ev q.1 q.2) (encProd encT encBits)
       (encList encNat)) (C c s₀ : ℕ) : ∃ K : ℕ,
     ∀ (mk : Call T → State → ℕ × DescribedNetwork (VertexDesc T)) (s : ℕ) (x : Call T)
       (E ES : ℕ), 2 ≤ s → s ≤ x.scale → x.scale ≤ C * s → PacketShape x →

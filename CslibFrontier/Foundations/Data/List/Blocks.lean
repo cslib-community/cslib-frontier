@@ -21,7 +21,8 @@ Small facts about list sums and lists of natural numbers.
 
 * **Sums over ranges.** A list sum over `List.range n` is the `Finset` sum over `range n`
   (`List.sum_map_range_eq_sum_range`); a list is its entries at `0, …, length - 1`
-  (`List.map_getD_range`); sums over a `flatMap` and of a filter's length
+  (`List.map_getD_range`), and counting selected positions counts the selected entries
+  (`List.length_filter_range_getD`); sums over a `flatMap` and of a filter's length
   (`List.sum_map_flatMap`, `List.length_filter_eq_sum`), and a `Finset` sum of list sums is a
   list sum of `Finset` sums (`Finset.sum_list_sum_comm`).
 * **Consecutive blocks.** Numbering blocks of sizes `w 0, w 1, …` consecutively, block `b` is
@@ -31,7 +32,8 @@ Small facts about list sums and lists of natural numbers.
 * **Residue classes.** `List.residueClass J m g` is the numbers `i` below `m` with `i % J = g`.
   Summing over the residue classes modulo `J > 0` sums over the list (`List.sum_filter_mod`),
   and a residue class below `m` has at most `m / J + 1` numbers
-  (`List.length_residueClass_le`).
+  (`List.length_residueClass_le`). The indexed positions in the residue lists are in bijection
+  with the original indices (`List.bijective_residueIndex`).
 
 ## Main definitions
 
@@ -64,6 +66,12 @@ theorem sum_map_range_eq_sum_range {M : Type*} [AddCommMonoid M] (n : ℕ) (f : 
 theorem map_getD_range {α : Type*} (l : List α) (x : α) :
     (List.range l.length).map (l.getD · x) = l := by
   exact List.ext_getElem (by simp) fun _ _ h₂ => by simp [List.getElem?_eq_getElem h₂]
+
+/-- The number of valid positions whose entries satisfy a predicate is the filtered list length. -/
+theorem length_filter_range_getD {α : Type*} (l : List α) (d : α) (p : α → Bool) :
+    ((List.range l.length).filter fun i => p (l.getD i d)).length = (l.filter p).length := by
+  simpa only [filter_map, length_map, Function.comp_def] using
+    congrArg (fun xs => (xs.filter p).length) (map_getD_range l d)
 
 /-- Summing over the valid indices of a list sums its mapped entries. -/
 theorem sum_range_getD_eq_sum_map {α M : Type*} [AddCommMonoid M]
@@ -135,6 +143,35 @@ theorem flatMap_range_mul (G J : ℕ) :
 /-- **The residue class of `g` modulo `J` below `m`**: the numbers `i` below `m` with
 `i % J = g`, in increasing order. It is empty when `0 < J ≤ g`. -/
 @[expose] def residueClass (J m g : ℕ) : List ℕ := (List.range m).filter (· % J = g)
+
+/-- A position in one of the residue groups, interpreted in the original list. -/
+@[expose] def residueIndex {J m : ℕ} (p : (g : Fin J) × Fin (residueClass J m g).length) :
+    Fin m :=
+  let i := (List.residueClass J m p.1).get p.2
+  ⟨i, List.mem_range.mp (List.mem_filter.mp (List.get_mem _ p.2)).1⟩
+
+theorem residueIndex_mod {J m : ℕ} (p : (g : Fin J) × Fin (List.residueClass J m g).length) :
+    (residueIndex p).val % J = p.1.val := by
+  exact of_decide_eq_true (List.mem_filter.mp (List.get_mem (List.residueClass J m p.1) p.2)).2
+
+/-- The partition into residue classes is a bijection between local positions and the original
+indices, for any positive number of groups. -/
+theorem bijective_residueIndex {J : ℕ} (hJ : 0 < J) (m : ℕ) :
+    Function.Bijective (residueIndex (J := J) (m := m)) := by
+  constructor
+  · rintro ⟨g, t⟩ ⟨h, u⟩ he
+    have he' := congrArg (fun i : Fin m => i.val % J) he
+    have hgh : g = h := Fin.ext ((residueIndex_mod ⟨g, t⟩).symm.trans
+      (he'.trans (residueIndex_mod ⟨h, u⟩)))
+    subst h
+    congr 1
+    exact (List.nodup_iff_injective_get.mp (List.nodup_range.filter _)) (congrArg Fin.val he)
+  · intro i
+    let g : Fin J := ⟨i.val % J, Nat.mod_lt _ hJ⟩
+    have hi : i.val ∈ List.residueClass J m g := by simp [List.residueClass, g, i.isLt]
+    obtain ⟨t, ht⟩ := List.mem_iff_get.mp hi
+    exact ⟨⟨g, t⟩, Fin.ext ht⟩
+
 
 /-- Summing over the residue classes modulo `J > 0` sums over the list. -/
 theorem sum_filter_mod {J : ℕ} (hJ : 0 < J) (l : List ℕ) (f : ℕ → ℕ) :

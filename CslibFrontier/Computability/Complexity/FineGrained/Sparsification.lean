@@ -93,7 +93,7 @@ open ClauseSet.Sparsification (threshold base one_le_threshold BranchingRule)
 abbrev State : Type := List (CNF ℕ) × Bool
 
 /-- States encoded as framed tuples. -/
-private abbrev encState : State ↪ List Bool := encPair (encList encCNF) encBool
+private abbrev encState : State ↪ List Bool := encProd (encList encCNF) encBool
 
 /-- One step of the depth-first search of the sparsification tree, for width `K` and the
 thresholds `threshold K α`: a sparse formula on top of the stack is popped and the decider `g` is
@@ -146,12 +146,10 @@ private theorem iterate_step_map (g : CNF ℕ → Bool) (n : ℕ)
     (step K α g)^[n] (stk.map Subtype.val, acc) =
       Prod.map (List.map Subtype.val) id
         (((rule hK hα).tree.searchStep (fun acc t => acc || g t.val))^[n] (stk, acc)) := by
-  induction n generalizing stk acc with
-  | zero => rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, step_map hK hα]
-    obtain ⟨stk', acc'⟩ := (rule hK hα).tree.searchStep (fun acc t => acc || g t.val) (stk, acc)
-    exact ih stk' acc'
+  have h : Function.Semiconj (Prod.map (List.map Subtype.val) id)
+      ((rule hK hα).tree.searchStep (fun acc t => acc || g t.val)) (step K α g) :=
+    fun (stk, acc) => (step_map hK hα g stk acc).symm
+  exact (h.iterate_right n (stk, acc)).symm
 
 private theorem iterate_step_nil (g : CNF ℕ → Bool) (n : ℕ) (acc : Bool) :
     (step K α g)^[n] ([], acc) = ([], acc) :=
@@ -171,10 +169,7 @@ private theorem exists_of_mem_root {k : ℕ} {φ : CNF ℕ} {C : Clause ℕ} (hC
     ∃ D ∈ φ, C.toFinset = D.toFinset := by
   unfold root at hC
   split_ifs at hC
-  · have hsub : normalize φ <+ φ.map dedup :=
-      (reduce_sublist _).trans (dedupClauses_sublist _)
-    obtain ⟨D, hD, rfl⟩ := List.mem_map.mp (hsub.subset hC)
-    exact ⟨D, hD, toFinset_dedup D⟩
+  · exact exists_of_mem_normalize hC
   · simp at hC
 
 private theorem length_root_le (k : ℕ) (φ : CNF ℕ) : (root k φ).length ≤ φ.length := by
@@ -408,7 +403,7 @@ private theorem exists_computableInO_step (K α : ℕ) {g : CNF ℕ → Bool} {t
   have hN' := (hN.mono (d' := D) (e' := eN) (by omega) le_rfl).inO
   have hleaf := hT'.prod (hO.inO.comp (hB'.prod (hg.comp hH')))
   have h := hE'.ite hI' (hS'.ite hleaf hN')
-  have h4 (p : Bool × Bool) : (encPair encBool encBool p).length = 4 := by simp
+  have h4 (p : Bool × Bool) : (encProd encBool encBool p).length = 4 := by simp
   refine ⟨D, (h.mono (5 ^ dO + 7) (fun s => ?_) (fun s => ?_))⟩ <;>
   · simp only [Function.comp_apply, h4]
     generalize ((encState s).length + 1) ^ D = P
@@ -433,7 +428,7 @@ private def stateBound (K α : ℕ) (φ : CNF ℕ) : ℕ :=
   2 * ((φ.numVars * (K * base K α ^ (2 * K)) + 1) * (2 * nodeBound K α φ + 1)) + 2
 
 private theorem length_encLiteral_le {φ : CNF ℕ} {D : Clause ℕ} (hD : D ∈ φ) {l : Literal ℕ}
-    (hl : l ∈ D) : (encPair encNat encBool l).length ≤ (encCNF φ).length :=
+    (hl : l ∈ D) : (encProd encNat encBool l).length ≤ (encCNF φ).length :=
   (length_le_encList_of_mem _ hl).trans (length_le_encList_of_mem _ hD)
 
 section Sizes
@@ -463,7 +458,7 @@ private theorem length_encState_le {stk : List {ψ : CNF ℕ // Normalized K ψ}
     exact length_encCNF_walk_le hK hα hkK hw
   rw [List.length_map] at h
   have h' := h.trans (Nat.mul_le_mul_right _ hstk)
-  simp only [encState, length_encPair, encBool_apply, List.length_singleton, stateBound]
+  simp only [encState, length_encProd, encBool_apply, List.length_singleton, stateBound]
   omega
 
 end Sizes
@@ -754,10 +749,8 @@ theorem DecidableInSubexpTime.numVars_of_length {k : ℕ}
 /-- **The exponential time hypothesis in terms of clauses** [ImpagliazzoPaturiZane2001]: `ETH`
 holds exactly when 3SAT is not decidable in subexponential time in the number of clauses. -/
 theorem ETH_iff_not_decidableInSubexpTime_length :
-    ETH ↔ ¬DecidableInSubexpTime ThreeSAT encCNF List.length := by
-  refine ⟨fun h h' => ETH_iff_not_decidableInSubexpTime.mp h ?_,
+    ETH ↔ ¬DecidableInSubexpTime ThreeSAT encCNF List.length :=
+  ⟨fun hETH hClauses => hETH (DecidableInSubexpTime.numVars_of_length (k := 3) hClauses),
     ETH_of_not_decidableInSubexpTime_length⟩
-  rw [← KSAT_three] at h' ⊢
-  exact h'.numVars_of_length
 
 end Cslib.Complexity

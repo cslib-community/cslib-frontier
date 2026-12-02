@@ -418,7 +418,7 @@ private theorem simViewWord_eq_data (hash : List Bool → List Bool → List Boo
 
 /-- The input `(1^k, y, f)` of the simulator. -/
 private abbrev encSimInput : (ℕ × List Bool × XorAndCircuit) ↪ List Bool :=
-  encPair encUnary (encPair encBits encXorAndCircuit)
+  encProd encUnary (encProd encBits encXorAndCircuit)
 
 private theorem simData_polyTime :
     ComputableInPolyTime (fun x : ℕ × List Bool × XorAndCircuit =>
@@ -429,13 +429,13 @@ private theorem simData_polyTime :
 time. -/
 private theorem andCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {gates : γ → List (ℕ × ℕ × List Bool)} {g : γ → ℕ}
-    (hgates : ComputableInPolyTime gates encIn (encList (encPair encNat (encPair encNat encBits))))
+    (hgates : ComputableInPolyTime gates encIn (encList (encProd encNat (encProd encNat encBits))))
     (hg : ComputableInPolyTime g encIn encUnary) :
     ComputableInPolyTime (fun x => ((gates x).take (g x)).countP fun gate =>
       gate.2.2.getD 3 false) encIn encUnary :=
   ComputableInPolyTime.countPWithInput (ComputableInPolyTime.listTakeWithInput hgates hg)
     (ComputableInPolyTime.bitsGetDWithInput
-      (ComputableInPolyTime.snd encIn (encPair encNat (encPair encNat encBits))).snd'.snd'
+      (ComputableInPolyTime.snd encIn (encProd encNat (encProd encNat encBits))).snd'.snd'
       (ComputableInPolyTime.const 3) false)
 
 /-- A row of the simulated garbled function is computed in polynomial time. -/
@@ -465,7 +465,7 @@ private theorem simRow_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k n rank
 private theorem simCoinLen_polyTime :
     ComputableInPolyTime (fun x : ℕ × List Bool × XorAndCircuit => simCoinLen x.1 x.2.2.circuit)
       encSimInput encUnary := by
-  have hk := ComputableInPolyTime.fst encUnary (encPair encBits encXorAndCircuit)
+  have hk := ComputableInPolyTime.fst encUnary (encProd encBits encXorAndCircuit)
   have hn := simData_polyTime.fst'
   have hgates := simData_polyTime.snd'.snd'
   have ha := andCount_polyTime hgates ((ComputableInPolyTime.length_list _).comp hgates)
@@ -481,7 +481,7 @@ private theorem simCoinLen_polyTime :
 
 variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
-    (encPair encBits encBits) encBits)
+    (encProd encBits encBits) encBits)
 
 /-- The decoding bits of a simulated view from the output labels `Y` are computed in polynomial
 time. -/
@@ -489,24 +489,24 @@ private theorem simDecInfo_polyTime :
     ComputableInPolyTime (fun p : ℕ × List Bool × ℕ × List Bool =>
       (List.range p.2.2.1).map fun o =>
         p.2.2.2.getD (o * (p.1 + 2) + (p.1 + 1)) false ^^ p.2.1.getD o false)
-      (encPair encUnary (encPair encBits (encPair encUnary encBits))) encBits := by
+      (encProd encUnary (encProd encBits (encProd encUnary encBits))) encBits := by
   polytime
 
 /-- The body of the simulated garbled function, from gate data, is computed in polynomial time. -/
 private theorem simBody_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k n : γ → ℕ}
     {gates : γ → List (ℕ × ℕ × List Bool)} {coins : γ → List Bool}
     (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
-    (hgates : ComputableInPolyTime gates encIn (encList (encPair encNat (encPair encNat encBits))))
+    (hgates : ComputableInPolyTime gates encIn (encList (encProd encNat (encProd encNat encBits))))
     (hcoins : ComputableInPolyTime coins encIn encBits) :
     ComputableInPolyTime (fun x => PointPermute.bodyWith (n x) (gates x).length 0
       (fun g => ((gates x).getD g (0, 0, [])).1) (fun g => ((gates x).getD g (0, 0, [])).2.1)
       (fun g _ _ i => simRow (k x) (n x) (coins x) (((gates x).getD g (0, 0, [])).2.2.getD 3 false)
         (((gates x).take g).countP fun gate => gate.2.2.getD 3 false) i)) encIn encBits := by
-  have hx := ComputableInPolyTime.fst encIn (encPair encUnary (encPair encBool encUnary))
-  have hrest := ComputableInPolyTime.snd encIn (encPair encUnary (encPair encBool encUnary))
+  have hx := ComputableInPolyTime.fst encIn (encProd encUnary (encProd encBool encUnary))
+  have hrest := ComputableInPolyTime.snd encIn (encProd encUnary (encProd encBool encUnary))
   have hrow : ComputableInPolyTime (fun p : γ × ℕ × Bool × ℕ => simRow (k p.1) (n p.1) (coins p.1)
       p.2.2.1 (((gates p.1).take p.2.1).countP fun gate => gate.2.2.getD 3 false) p.2.2.2)
-      (encPair encIn (encPair encUnary (encPair encBool encUnary))) encBits :=
+      (encProd encIn (encProd encUnary (encProd encBool encUnary))) encBits :=
     simRow_polyTime (hk.comp hx) (hn.comp hx) (hcoins.comp hx) hrest.snd'.fst'
       (andCount_polyTime (hgates.comp hx) hrest.fst') hrest.snd'.snd'
   exact bodyWith_gateData_polyTime hn hgates hrow
@@ -514,12 +514,12 @@ private theorem simBody_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k n : �
 include hf in
 private theorem simViewWord_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List Bool × XorAndCircuit) × List Bool =>
-      simViewWord hash p.1.1 p.1.2.1 p.1.2.2.circuit p.2) (encPair encSimInput encBits)
+      simViewWord hash p.1.1 p.1.2.1 p.1.2.2.circuit p.2) (encProd encSimInput encBits)
       encPrvView := by
   have hfst := ComputableInPolyTime.fst encSimInput encBits
   have hcoins := ComputableInPolyTime.snd encSimInput encBits
-  have hk := (ComputableInPolyTime.fst encUnary (encPair encBits encXorAndCircuit)).comp hfst
-  have hy := (ComputableInPolyTime.snd encUnary (encPair encBits encXorAndCircuit)).fst'.comp hfst
+  have hk := (ComputableInPolyTime.fst encUnary (encProd encBits encXorAndCircuit)).comp hfst
+  have hy := (ComputableInPolyTime.snd encUnary (encProd encBits encXorAndCircuit)).fst'.comp hfst
   have hn := simData_polyTime.fst'.comp hfst
   have hm := simData_polyTime.snd'.fst'.comp hfst
   have hgates := simData_polyTime.snd'.snd'.comp hfst
@@ -530,7 +530,7 @@ private theorem simViewWord_polyTime :
   have hF := henc.comp ((hk.prod (hn.prod (hm.prod hq))).prod hbody)
   have hX : ComputableInPolyTime (fun p : (ℕ × List Bool × XorAndCircuit) × List Bool =>
       ((List.range p.1.2.2.circuit.n).map fun i => BitString.listRow (p.1.1 + 2) i p.2).flatten)
-      (encPair encSimInput encBits) encBits := by
+      (encProd encSimInput encBits) encBits := by
     polytime [BitString.listRow]
   have hev := (scheme_isEfficient hf).evalGarbled.comp (hF.prod hX)
   have hdec := simDecInfo_polyTime.comp (hk.prod (hy.prod (hm.prod hev)))
@@ -542,7 +542,7 @@ include hf in
 (`CircularCorrelationRobust.polyTime` supplies `hf`), the simulator runs in uniform strict
 probabilistic polynomial time on the parameter in unary, the output and the encoded circuit. -/
 theorem isPPTOn_simWord :
-    IsPPTOn (encPair encUnary (encPair encBits encXorAndCircuit)) encPrvView
+    IsPPTOn (encProd encUnary (encProd encBits encXorAndCircuit)) encPrvView
       (fun (k, y, f) => simWord hash k y f) := by
   have h : IsPPTOn encSimInput encPrvView (fun x : ℕ × List Bool × XorAndCircuit => do
       let coins ← BitString.sampleList (simCoinLen x.1 x.2.2.circuit)

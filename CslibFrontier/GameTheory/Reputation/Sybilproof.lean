@@ -156,7 +156,7 @@ theorem relabel_weight {V V' : Type*} (e : V ≃ V') (G : TrustGraph V) (u' v' :
   rfl
 
 /-- Disjoint union `G₁ ⊔ G₂` of two trust graphs on `V₁ ⊕ V₂`, with zero cross-component edges. -/
-def disjointUnion {V₁ V₂ : Type*} (G₁ : TrustGraph V₁) (G₂ : TrustGraph V₂) :
+@[expose] def disjointUnion {V₁ V₂ : Type*} (G₁ : TrustGraph V₁) (G₂ : TrustGraph V₂) :
     TrustGraph (V₁ ⊕ V₂) where
   weight
     | Sum.inl u₁, Sum.inl v₁ => G₁.weight u₁ v₁
@@ -173,6 +173,10 @@ def disjointUnion {V₁ V₂ : Type*} (G₁ : TrustGraph V₁) (G₂ : TrustGrap
     cases x
     · exact G₁.weight_diag _
     · exact G₂.weight_diag _
+
+theorem relabel_sumComm_disjointUnion {V₁ V₂ : Type*} (G₁ : TrustGraph V₁) (G₂ : TrustGraph V₂) :
+    (G₁.disjointUnion G₂).relabel (Equiv.sumComm V₁ V₂) = G₂.disjointUnion G₁ := by
+  ext (_ | _) (_ | _) <;> rfl
 
 /-- Contract a finite trust graph `G'` along `π : V' → V`, summing weights across distinct
 `π`-fibers and deleting induced self-loops [FriedmanResnickSami2007, Definition 27.2, p. 691;
@@ -322,7 +326,7 @@ theorem sybils_nonempty : S.sybils.Nonempty := by
   exact ⟨u, S.mem_sybils.mpr hu⟩
 
 /-- Image of an honest user `w ≠ v` in `S.Vertex`. -/
-def honest (w : V) (hw : w ≠ v) : S.Vertex :=
+@[expose] def honest (w : V) (hw : w ≠ v) : S.Vertex :=
   S.honestEmbed ⟨w, hw⟩
 
 @[simp]
@@ -556,10 +560,9 @@ theorem not_isKRankSybilproof_of_isSymmetric {K : ℕ} (hK : 1 ≤ K) {F : Globa
     funext fun i => Fin.ext (Nat.min_eq_left (by omega))
   have hHn : H n (by omega) = G := by simp [H, hclamp]
   rw [hHn] at hfinal
-  have hrelabel : (G.disjointUnion G).relabel (Equiv.sumComm _ _) = G.disjointUnion G := by
-    ext (_ | _) (_ | _) <;> rfl
   exact hfinal.ne
-    (by simpa [hrelabel] using hSym (G.disjointUnion G) (Equiv.sumComm _ _) (Sum.inl lastIdx))
+    (by simpa [TrustGraph.relabel_sumComm_disjointUnion] using
+      hSym (G.disjointUnion G) (Equiv.sumComm _ _) (Sum.inl lastIdx))
 
 /-- **Theorem 27.5** ([FriedmanResnickSami2007, p. 691];
 [ChengFriedman2005, Theorem 1, p. 130]): there is no nontrivial symmetric rank-sybilproof
@@ -672,6 +675,11 @@ noncomputable def maxFlowRep {V : Type} [Fintype V] [DecidableEq V] (G : TrustGr
     (s v : V) : ℝ :=
   minRealCutBetween G.weight s v
 
+@[simp]
+theorem maxFlowRep_eq_minRealCutBetween {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
+    (s v : V) : maxFlowRep G s v = minRealCutBetween G.weight s v := by
+  rfl
+
 /-- For every non-seed vertex `v ≠ s`, `maxFlowRep G s v` is the maximum value of a feasible real
 `s`–`v` flow in `G` (via `isMaxRealFlow_minRealCutBetween`). -/
 theorem isMaxRealFlow_maxFlowRep {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
@@ -709,7 +717,7 @@ theorem isValueSybilproof_maxFlowRep : SeededRepFn.IsValueSybilproof maxFlowRep 
 /-- Post-attack 4-vertex trust graph of **Figure 27.2** ([FriedmanResnickSami2007, p. 692]) on
 `Fin 4` (`0 = s`, `1 = a`, `2 = b`, `3 = a'`): `a` retains incoming edge `s → a` (`1`) while Sybil
 `a'` takes outgoing edge `a' → b` (`7 / 10`), severing the `s → a → b` flow path. -/
-private noncomputable def maxFlowCounterexampleSybilGraph : TrustGraph (Fin 4) where
+@[expose] noncomputable def maxFlowCounterexampleSybilGraph : TrustGraph (Fin 4) where
   weight
     | 0, 1 => 1
     | 3, 2 => 7 / 10
@@ -720,7 +728,8 @@ private noncomputable def maxFlowCounterexampleSybilGraph : TrustGraph (Fin 4) w
 
 /-- Explicit `1`-Sybil strategy for `a = 1` in **Figure 27.2** ([FriedmanResnickSami2007, p. 692;
 Exercise 27.8, p. 697]), which also leaves all incoming trust edges to `a` unmoved. -/
-noncomputable def maxFlowCounterexampleSybil : SybilStrategy maxFlowCounterexampleGraph 1 where
+@[expose] noncomputable def maxFlowCounterexampleSybil :
+    SybilStrategy maxFlowCounterexampleGraph 1 where
   Vertex := Fin 4
   instFintype := inferInstance
   instDecidableEq := inferInstance
@@ -765,7 +774,9 @@ private theorem maxFlowRep_eq_of_cut {V : Type} [Fintype V] [DecidableEq V] (G :
   le_antisymm ((minRealCutBetween_le_cutWeight G.weight hs₀ ht₀).trans_eq hc)
     ((le_minRealCutBetween_iff G.weight hst c).mpr hlow)
 
-private theorem maxFlowRep_maxFlowCounterexampleGraph :
+/-- Exact Max-Flow reputation values in the Figure 27.2 pre-attack graph: `F(a) = 1` and
+`F(b) = 6 / 5`. -/
+theorem maxFlowRep_maxFlowCounterexampleGraph :
     maxFlowRep maxFlowCounterexampleGraph 0 1 = 1 ∧
       maxFlowRep maxFlowCounterexampleGraph 0 2 = 6 / 5 := by
   refine ⟨?_, ?_⟩
@@ -788,7 +799,9 @@ private theorem maxFlowRep_maxFlowCounterexampleGraph :
     · simp [cutWeight, Fin.sum_univ_three, maxFlowCounterexampleGraph]
       norm_num
 
-private theorem maxFlowRep_maxFlowCounterexampleSybilGraph :
+/-- Exact Max-Flow reputation values in the Figure 27.2 post-attack Sybil graph: `F(a) = 1` and
+`F(b) = 1 / 2`. -/
+theorem maxFlowRep_maxFlowCounterexampleSybilGraph :
     maxFlowRep maxFlowCounterexampleSybilGraph 0 1 = 1 ∧
       maxFlowRep maxFlowCounterexampleSybilGraph 0 2 = 1 / 2 := by
   refine ⟨?_, ?_⟩
@@ -826,7 +839,7 @@ theorem not_isRankSybilproof_maxFlowRep : ¬ SeededRepFn.IsRankSybilproof maxFlo
 /-- Total inverse-trust length of a walk represented by vertex sequence `p : List V`
 [FriedmanResnickSami2007, §27.5, p. 690]. -/
 noncomputable def walkInvTrustLen {V : Type*} (G : TrustGraph V) (p : List V) : ℝ≥0∞ :=
-  ((pathArcs p).map fun e => invTrustLen G e.1 e.2).sum
+  ((p.consecutivePairs).map fun e => invTrustLen G e.1 e.2).sum
 
 @[simp]
 theorem walkInvTrustLen_nil {V : Type*} (G : TrustGraph V) : walkInvTrustLen G [] = 0 := by

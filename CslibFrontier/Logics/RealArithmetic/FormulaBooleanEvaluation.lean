@@ -159,7 +159,7 @@ theorem formulaWordGateValuesWithAnswers_polySpace {α : Type} [Inhabited α]
     {input : α ↪ List Bool} {word : α → List Bool} {answer : α → ℕ → Bool}
     (hword : ComputableInPolyTime word input encBits)
     (hanswer : ComputableInPolySpace (fun p : α × ℕ => answer p.1 p.2)
-      (encPair input encNat) encBool) :
+      (encProd input encNat) encBool) :
     ComputableInPolySpace (fun a => formulaWordGateValuesWithAnswers (word a) (answer a))
       input encBits := by
   let count (a : α) := (formulaWordTokens (word a)).length
@@ -168,8 +168,8 @@ theorem formulaWordGateValuesWithAnswers_polySpace {α : Type} [Inhabited α]
     formulaWordGateUpdate (word a) index (answer a index) suffix
   have htokens := formulaWordTokens_polyTime.comp hword
   have hcount : ComputableInPolyTime count input encNat := length_list_binary' htokens
-  let tail := encPair encNat encBits
-  let args := encPair input tail
+  let tail := encProd encNat encBits
+  let args := encProd input tail
   have hcontext := fst input tail
   have hrest := snd input tail
   have hround := (fst encNat encBits).comp hrest
@@ -203,7 +203,7 @@ theorem formulaWordGateValues_polySpace_of_comparisonAnswers {α : Type} [Inhabi
     (hanswer : ComputableInPolySpace (fun p : α × ℕ =>
       (formulaWordComparisonRequest (word p.1) p.2).any fun request =>
         decide (termSign p.1 request.termWord = request.requestedSign))
-      (encPair input encNat) encBool) :
+      (encProd input encNat) encBool) :
     ComputableInPolySpace (fun a => formulaWordGateValues (word a) (termSign a)) input encBits :=
   formulaWordGateValuesWithAnswers_polySpace hword hanswer
 
@@ -220,7 +220,8 @@ private theorem gateValuesAux_getD (word : List Bool) (answer : ℕ → Bool)
       rw [Nat.succ_sub_succ]
       exact ih count
 
-private theorem formulaWordGateValues_getD_step (word : List Bool)
+/-- A gate reads the values already computed strictly to its right in the prefix stream. -/
+theorem formulaWordGateValues_getD_step (word : List Bool)
     (termSign : List Bool → SignType) (index : ℕ) (hi : index < (formulaWordTokens word).length) :
     (formulaWordGateValues word termSign).getD index false = formulaWordGateValue word index
       termSign (fun child => if index < child then

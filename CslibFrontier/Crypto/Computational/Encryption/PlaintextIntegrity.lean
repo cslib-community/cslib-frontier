@@ -93,7 +93,7 @@ private def ciToCCAHandler (n ctBound : ℕ) (rawBits : List Bool) (request : Un
     if request.2.length == n then do
       let ct ← List.take ctBound <$>
         ProbOracleComp.query
-          (false, encPair encBits encBits (request.2, BitString.listRow n idx rawBits))
+          (false, encProd encBits encBits (request.2, BitString.listRow n idx rawBits))
       return (ct, (idx + 1, BitString.listRow n idx rawBits :: rs))
     else
       return ([], (idx, rs))
@@ -148,23 +148,23 @@ theorem isOraclePPT_ciToCCAAdversary {ctBound Q : ℕ → ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT encBool (ciToCCAAdversary ctBound Q adversary) := by
-  let ECaller := encPair (encPair encUnary encBits) encBits
-  let EState := encPair encUnary (encList encBits)
-  let EHandler := encPair ECaller (encPair (encPair (encFinEnum Unit) encBits) EState)
+  let ECaller := encProd (encProd encUnary encBits) encBits
+  let EState := encProd encUnary (encList encBits)
+  let EHandler := encProd ECaller (encProd (encProd (encFinEnum Unit) encBits) EState)
   have hchunk : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × (ℕ × List (List Bool))) =>
         BitString.listRow p.1.1.1 p.2.2.1 p.1.2) EHandler encBits :=
     ComputableInPolyTime.bitsRowWithInput (by dsimp only [EHandler, ECaller]; fun_prop)
       (by dsimp only [EHandler, EState]; fun_prop) (by dsimp only [EHandler, ECaller]; fun_prop)
-  have hhandler : IsOraclePPTOn EHandler (encPair encBits EState)
+  have hhandler : IsOraclePPTOn EHandler (encProd encBits EState)
       (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × (ℕ × List (List Bool))) =>
         ciToCCAHandler p.1.1.1 (ctBound p.1.1.1) p.1.2 p.2.1 p.2.2) := by
     ppt [ciToCCAHandler]
   have hres : ComputableInPolyTime
       (fun pair : ((ℕ × List Bool) × List Bool) × List Bool =>
-        ctBound pair.1.1.1 + 2 * pair.2.length + 4) (encPair ECaller encBits) encUnary := by
+        ctBound pair.1.1.1 + 2 * pair.2.length + 4) (encProd ECaller encBits) encUnary := by
     dsimp only [ECaller]; fun_prop
-  have hrun : IsOraclePPTOn (Operation := Bool) ECaller (encPair encBits EState)
+  have hrun : IsOraclePPTOn (Operation := Bool) ECaller (encProd encBits EState)
       (fun caller : (ℕ × List Bool) × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -201,22 +201,22 @@ theorem isOraclePPT_ciToRandEncForgeAdversary {ctBound Q : ℕ → ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT encBits (ciToRandEncForgeAdversary ctBound Q adversary) := by
-  let ECaller := encPair (encPair encUnary encBits) encBits
-  let EHandler := encPair ECaller (encPair (encPair (encFinEnum Unit) encBits) encUnary)
+  let ECaller := encProd (encProd encUnary encBits) encBits
+  let EHandler := encProd ECaller (encProd (encProd (encFinEnum Unit) encBits) encUnary)
   have hchunk : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × ℕ) =>
         BitString.listRow p.1.1.1 p.2.2 p.1.2) EHandler encBits :=
     ComputableInPolyTime.bitsRowWithInput (by dsimp only [EHandler, ECaller]; fun_prop)
       (by dsimp only [EHandler]; fun_prop) (by dsimp only [EHandler, ECaller]; fun_prop)
-  have hhandler : IsOraclePPTOn EHandler (encPair encBits encUnary)
+  have hhandler : IsOraclePPTOn EHandler (encProd encBits encUnary)
       (fun pair : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × ℕ) =>
         ciToRandEncForgeHandler pair.1.1.1 (ctBound pair.1.1.1) pair.1.2 pair.2.1 pair.2.2) := by
     ppt [ciToRandEncForgeHandler]
   have hres : ComputableInPolyTime
       (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => ctBound pair.1.1.1 + 1)
-      (encPair ECaller encBits) encUnary := by
+      (encProd ECaller encBits) encUnary := by
     dsimp only [ECaller]; fun_prop
-  have hrun : IsOraclePPTOn (Operation := Unit) ECaller (encPair encBits encUnary)
+  have hrun : IsOraclePPTOn (Operation := Unit) ECaller (encProd encBits encUnary)
       (fun caller : (ℕ × List Bool) × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -350,7 +350,7 @@ private theorem eval_run_ciToCCAHandler_false (E : SymmetricCipher) (n ctBound :
       BitString.length_listRow n pairs.length rawBits
     simp only [StateT.run, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, SymmetricCipher.ccaOracle,
-      Bool.false_eq_true, unframe_encPair_encBits, dropFrame_encPair_encBits, hlen, hchunkLen,
+      Bool.false_eq_true, undelimit_encProd_encBits, dropDelimited_encProd_encBits, hlen, hchunkLen,
       beq_self_eq_true, Bool.and_self, Prod.map_apply, id_eq, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
     simp only [List.take_of_length_le (hctBound k hk msg hlen ct hct),
@@ -539,7 +539,7 @@ private theorem eval_run_ccaTruePairOracle_proj_cca (E : SymmetricCipher) (n ctB
   · have hchunkLen : (BitString.listRow n idx rawBits).length = n :=
       BitString.length_listRow n idx rawBits
     simp only [StateT.run, ↓reduceIte, SymmetricCipher.ccaOracle, Bool.false_eq_true,
-      unframe_encPair_encBits, dropFrame_encPair_encBits, hlen, hchunkLen, beq_self_eq_true,
+      undelimit_encProd_encBits, dropDelimited_encProd_encBits, hlen, hchunkLen, beq_self_eq_true,
       Bool.and_self, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, Prod.map_apply, id_eq, pmf_norm]
   · simp only [StateT.run, beq_false_of_ne hlen, Bool.false_eq_true, ↓reduceIte,

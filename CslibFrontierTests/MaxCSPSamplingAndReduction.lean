@@ -219,24 +219,24 @@ theorem nonvacuous_fin3_weighted_sampling :
 
 `Constraint` is a structure and `MaxCSPInstance` stores a `CSP`, but the encodings still write
 the same words as the pair encodings they replaced (`encMaxConstraint` encoded `(c.rel, c.scope)`
-with `encPair encRel (encList encNat)`). -/
+with `encProd encRel (encList encNat)`). -/
 
 example {Rel V : Type} (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) (c : Constraint Rel V) :
-    encConstraint encRel encV c = encPair encRel (encList encV) (c.rel, c.scope) := rfl
+    encConstraint encRel encV c = encProd encRel (encList encV) (c.rel, c.scope) := rfl
 
 example {Rel : Type} (encRel : Rel ↪ List Bool) (F : MaxCSPInstance Rel ℕ) :
     encMaxCSPInstance encRel F =
-      encPair encUnary (encCSP encRel encNat) (F.numVars, F.constraints) := rfl
+      encProd encUnary (encCSP encRel encNat) (F.numVars, F.constraints) := rfl
 
 example {Rel : Type} (encRel : Rel ↪ List Bool) (F : MaxCSPInstance Rel ℕ) :
     encMaxCSPInstance encRel F =
-      encPair encUnary (encList (encPair encRel (encList encNat)))
+      encProd encUnary (encList (encProd encRel (encList encNat)))
         (F.numVars, F.constraints.map fun c => (c.rel, c.scope)) := by
-  simp only [encMaxCSPInstance_apply, encPair_apply, encList, Function.Embedding.coeFn_mk,
+  simp only [encMaxCSPInstance_apply, encProd_apply, encList, Function.Embedding.coeFn_mk,
     List.flatMap_map, Function.comp_def, encConstraint_apply]
 
 example : encMaxCSPInstance encUnit xorCycleCSP =
-    encPair encUnary (encList (encPair encUnit (encList encNat)))
+    encProd encUnary (encList (encProd encUnit (encList encNat)))
       (3, [((), [0, 1]), ((), [1, 2]), ((), [0, 2])]) := rfl
 
 /-! ### 6. Fixed-width SAT reduction, `FreeM` binary search, and native witness transfer -/

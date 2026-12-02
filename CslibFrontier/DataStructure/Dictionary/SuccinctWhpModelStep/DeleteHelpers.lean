@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Shared Deletion, Relocation, and Pre-Tick Stage Helpers for `SuccinctWhpModelStep`
@@ -34,6 +35,24 @@ open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Finset
 open scoped BigOperators
+
+/-- A quotient match in the bucket of `u` reconstructs its reduced key and fingerprints. -/
+theorem keyHashes_of_quotient_match {c U n_max loc : ℕ} {θ : SeedWhp c U n_max}
+    {fs : FastState} {u : Fin U}
+    (hq : fs.quotArr (fs.physSlot n_max
+      (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) loc) =
+        keyQuotient (bWhp n_max) u.val) :
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    fs.rKeyAt c U n_max θ b loc = fpReducedKey c U n_max θ.2 u ∧
+      ∀ salt, fs.fpAt c U n_max θ salt b loc = fpOfSalt c U n_max θ.2 salt u := by
+  intro b
+  have hkey : fs.keyValAt c U n_max θ.1 b loc = u.val := by
+    dsimp only [FastState.keyValAt, b]
+    rw [hq]
+    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  refine ⟨?_, fun salt => ?_⟩
+  · simp [FastState.rKeyAt, hkey, u.isLt]
+  · simp [FastState.fpAt, fpOfSalt, hkey, u.isLt]
 
 theorem rebRole_props {r₁ r₂ : ℕ} (hr₁ : r₁ < 3) (hr₂ : r₂ < 3) (hne : r₁ ≠ r₂) :
     3 - r₁ - r₂ < 3 ∧ 3 - r₁ - r₂ ≠ r₁ ∧ 3 - r₁ - r₂ ≠ r₂ :=
@@ -336,21 +355,13 @@ theorem pool_release_last {c U V n_max b loc_last : ℕ} {θ : SeedWhp c U n_max
     rcases eq_or_ne b' b with rfl | hbb
     · rw [hbkt', Function.update_self]; omega
     · rw [hbkt', Function.update_of_ne hbb]
-  have hsum_split_old := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs.bktCount b' - capFrontWhp n_max) (Finset.mem_range.mpr hb)
-  have hsum_split_new := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs'.bktCount b' - capFrontWhp n_max) (Finset.mem_range.mpr hb)
-  have herase_eq :
-      ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs'.bktCount x - capFrontWhp n_max) =
-        ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs.bktCount x - capFrontWhp n_max) := by
-    refine Finset.sum_congr rfl fun x hx => ?_
-    rw [hbkt', Function.update_of_ne (Finset.ne_of_mem_erase hx)]
   have hcons : fs'.poolFreeTop +
       ∑ b' ∈ range (numBucketsWhp n_max), (fs'.bktCount b' - capFrontWhp n_max) =
       poolSizeWhp n_max := by
     have hpc := hc.pool_conservation
-    rw [← hsum_split_old, hcnt] at hpc
-    rw [← hsum_split_new, herase_eq, hbkt', Function.update_self, htop']
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_range.mpr hb), hcnt] at hpc
+    rw [hbkt', Finset.sum_apply_update_of_mem (Finset.mem_range.mpr hb)
+      (fun _ count => count - capFrontWhp n_max), htop']
     split_ifs with hcf <;> omega
   refine ⟨by omega, ?_, ?_, ?_, ?_, ?_, hcons⟩
   · intro b' hb' k hk

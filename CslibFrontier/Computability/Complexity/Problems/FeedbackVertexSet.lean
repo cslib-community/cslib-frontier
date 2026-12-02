@@ -134,14 +134,14 @@ private def check (x : FeedbackVertexSetInstance × List ℕ) : Bool :=
 
 private theorem computableInPolyTime_arcOK :
     ComputableInPolyTime (fun p : (FeedbackVertexSetInstance × List ℕ) × (ℕ × ℕ) => arcOK p.1 p.2)
-      (encPair (encPair encFeedbackVertexSet (encList encNat)) (encPair encNat encNat))
+      (encProd (encProd encFeedbackVertexSet (encList encNat)) (encProd encNat encNat))
       encBool := by
   fun_prop [arcOK, encGraph_vertices_polyTime]
 
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encFeedbackVertexSet (encList encNat)) encBool := by
+    ComputableInPolyTime check (encProd encFeedbackVertexSet (encList encNat)) encBool := by
   have hz : ComputableInPolyTime zeroCount
-      (encPair encFeedbackVertexSet (encList encNat)) encUnary :=
+      (encProd encFeedbackVertexSet (encList encNat)) encUnary :=
     countPWithInput (by fun_prop) (by fun_prop)
   exact bool_and.comp ((binary_le' (unary_to_binary.comp hz) (by fun_prop)).prod
     (allWithInput (encGraph_edges_polyTime (by fun_prop)) computableInPolyTime_arcOK))
@@ -152,9 +152,7 @@ private theorem zeroCount_eq (x : FeedbackVertexSetInstance × List ℕ) :
       (x.1.graph.vertices.toFinset.filter fun v => colorOf x.1.graph x.2 v = 0).card := by
   have hset : x.1.graph.distinctVertices.toFinset = x.1.graph.vertices.toFinset :=
     Finset.ext fun _ => by simp only [List.mem_toFinset, mem_distinctVertices]
-  rw [zeroCount, List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup ((nodup_distinctVertices _).filter _), List.toFinset_filter, hset]
-  simp only [decide_eq_true_eq]
+  rw [zeroCount, ← (nodup_distinctVertices _).card_eq_countP, hset]
 
 private theorem check_iff (x : FeedbackVertexSetInstance × List ℕ) :
     check x = true ↔
@@ -230,7 +228,7 @@ theorem mem_NP : FeedbackVertexSet ∈ NP encFeedbackVertexSet := by
   refine mem_NP_of_colorOf FeedbackVertexSetInstance.graph computableInPolyTime_check
     (fun ⟨G, k⟩ => by
       rw [encFeedbackVertexSet_apply]
-      exact G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
+      exact G.length_vertices_le_encGraph.trans (length_le_encProd_left _ _ (G, k)))
     (fun ⟨G, k⟩ ρ h => mem_of_certifies ((check_iff (⟨G, k⟩, ρ)).1 h)) fun ⟨G, k⟩ h => ?_
   obtain ⟨g, hgle, hg⟩ := exists_certifies h
   exact ⟨g, fun v hv => (hgle v hv).trans G.vertices.toFinset_card_le,

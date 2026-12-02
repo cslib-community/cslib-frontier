@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterEncoding
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepPolyTime
 import CslibFrontier.Computability.Complexity.Problems.NCL.Reachability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -371,10 +372,10 @@ private theorem raw_sound {x : Input} (hx : x.graph.Valid)
     (ht : x.target.length = x.graph.edgeCount)
     (hinitial : x.graph.graph.Legal (x.graph.config x.initial))
     (h : (raw x).Accepts) : Origin x x.target := by
-  have hg {t} (hrun : (raw x).Reachable (raw x).initialState t) : Good x t := by
-    induction hrun with
-    | refl => exact ⟨rfl, Or.inl ⟨rfl, .refl⟩⟩
-    | tail _ hm ih => exact step_good hx hlen (ht.trans hlen.symm) hinitial ih hm
+  have hg {t} (hrun : (raw x).Reachable (raw x).initialState t) : Good x t :=
+    (Relation.preserves_reflTransGen_iff (r := (raw x).Step) (P := Good x)).mpr
+      (fun _ _ hm hgood => step_good hx hlen (ht.trans hlen.symm) hinitial hgood hm)
+      hrun ⟨rfl, Or.inl ⟨rfl, .refl⟩⟩
   exact h.elim fun _ ⟨hrun, htarget⟩ => good_accept (hg hrun) htarget
 
 private theorem branch_mem {x : Input} {v k p : ℕ}
@@ -490,7 +491,7 @@ theorem compile_accepts_iff (x : AndOrNCL.Instance) :
 open _root_.Turing.MultiTapeTM
 
 /-- A source paired with a vertex and its unary position, framing each first component. -/
-private abbrev encEmission := encPair encAndOrNCL (encPair (encVertex encNat) encUnary)
+private abbrev encEmission := encProd encAndOrNCL (encProd (encVertex encNat) encUnary)
 
 @[fun_prop] private theorem check_polyTime {α : Type} {enc : α ↪ List Bool}
     {v : α → ℕ} (hv : ComputableInPolyTime v enc encNat) :
@@ -538,13 +539,13 @@ private theorem localVertex_polyTime :
   have hm : ComputableInPolyTime
       (fun q : WeightedPort ℕ × ℕ =>
         (⟨⟨q.2, q.1.port.dir⟩, q.1.weight⟩ : WeightedPort ℕ))
-      (encPair (encWeightedPort encNat) encUnary) (encWeightedPort encNat) := by
-    have hi : ComputableInPolyTime (·.2) (encPair (encWeightedPort encNat) encUnary) encNat :=
+      (encProd (encWeightedPort encNat) encUnary) (encWeightedPort encNat) := by
+    have hi : ComputableInPolyTime (·.2) (encProd (encWeightedPort encNat) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     fun_prop
   have hp := (ComputableInPolyTime.map hm).comp (by fun_prop : ComputableInPolyTime
     (fun v : Vertex ℕ => v.ports.zipIdx) (encVertex encNat)
-    (encList (encPair (encWeightedPort encNat) encUnary)))
+    (encList (encProd (encWeightedPort encNat) encUnary)))
   fun_prop [localVertex]
 
 private theorem branchInstruction_polyTime (k p : ℕ) :
@@ -573,7 +574,7 @@ private theorem flips_polyTime :
     ComputableInPolyTime flips encAndOrNCL (encList encInstruction) := by
   unfold flips
   refine ComputableInPolyTime.flatMapWithInput (by fun_prop) ?_
-  have hi : ComputableInPolyTime (·.2) (encPair encAndOrNCL encUnary) encNat :=
+  have hi : ComputableInPolyTime (·.2) (encProd encAndOrNCL encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   fun_prop
 
@@ -587,7 +588,7 @@ private theorem targetTests_polyTime :
   unfold targetTests
   refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
   have hi : ComputableInPolyTime (fun q : Input × (Bool × ℕ) => q.2.2)
-      (encPair encAndOrNCL (encPair encBool encUnary)) encNat :=
+      (encProd encAndOrNCL (encProd encBool encUnary)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   fun_prop
 

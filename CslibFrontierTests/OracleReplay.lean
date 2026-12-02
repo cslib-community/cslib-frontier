@@ -66,11 +66,11 @@ example :
 example :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => machine.replayOutput p.1 p.2)
-      (encPair encBits encBits) encBits ∧
+      (encProd encBits encBits) encBits ∧
     ComputableInPolyTime
       (fun p : (List Bool × List Bool) × ℕ =>
         machine.pendingRequest (machine.replayPrefix p.1.1 p.1.2 p.2))
-      (encPair (encPair encBits encBits) encUnary) encBits :=
+      (encProd (encProd encBits encBits) encUnary) encBits :=
   ⟨by fun_prop, by fun_prop⟩
 
 end CslibFrontierTests.OracleReplay

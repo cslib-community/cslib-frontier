@@ -59,11 +59,8 @@ open Finset
 /-- Parameter-free single step `k < slabSize n_max` of slab promotion for
 `x = ((dp, (base, b)), k)`. -/
 @[expose]
-def promoteStepGenProg (x : (DictParams × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ := do
-  let dp := x.1.1
-  let base := x.1.2.1
-  let b := x.1.2.2
-  let k := x.2
+def promoteStepGenProg : (DictParams × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ :=
+  fun ((dp, (base, b)), k) => do
   let u := dpSlabSizeSubOne dp - k
   let r_top := dpSlabSize dp + u
   let t_u ← readGMGenProg (dp, (base, dpGmTailPtrBase dp + (b * dpTailCap dp + u)))
@@ -108,9 +105,8 @@ theorem memoryCost_promoteStepProg (U V w n_max h_space : ℕ) (x : (ℕ × ℕ)
 
 theorem one_le_memoryCost_promoteStepGenProg (x : (DictParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (promoteStepGenProg x) s := by
-  unfold promoteStepGenProg readGMGenProg readPackedGenProg
-  dsimp only
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readPackedProg]
+  simp only [promoteStepGenProg, readGMGenProg, readPackedGenProg, ← PFunctor.FreeM.bind_eq_bind,
+    memoryCost_bind, memoryCost_readPackedProg]
   omega
 
 /-- Pure state invariant for step `k` (`k < slabSize n_max`) of `promoteStepProg`. -/
@@ -133,11 +129,11 @@ def PromoteStepPre (U V w₀ n_max h_space w base b k : ℕ) (s : Memory.State) 
 
 /-- Parameter-free precondition for `promoteStepGenProg`. -/
 @[expose]
-def PromoteStepGenPre (w : ℕ) (x : (DictParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w x.1.1 x.1.2.1 ∧
-  PromoteStepInv (dpU x.1.1) (dpV x.1.1) (dpW x.1.1) (dpNMax x.1.1) (dpHSpace x.1.1)
-    x.1.2.1 x.1.2.2 x.2 s ∧
-  0 < bucketBits (dpNMax x.1.1)
+def PromoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop :=
+  fun ((dp, (base, b)), k) s =>
+  DictEnvGen w dp base ∧
+  PromoteStepInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b k s ∧
+  0 < bucketBits (dpNMax dp)
 
 @[simp] theorem promoteStepGenPre_mk (U V w₀ n_max h_space w : ℕ) (d1 : ℕ × ℕ) (d2 : ℕ)
     (s : Memory.State) :
@@ -277,9 +273,6 @@ theorem promoteStepProg_effect {U V w n_max h_space base b k : ℕ}
   obtain ⟨_, hptr_u_lt, hptr_top_lt, h0_lt, _, _, hgu_lt, hgtop_lt, hgslab_lt, hr_pos, _⟩ :=
     promoteStep_index_bounds hb_pos hpre
   rcases hpre with ⟨hb, _, htail, _, _, _⟩
-  set t_u := gm (gmTailPtrIdx n_max b u)
-  set t_top := gm (gmTailPtrIdx n_max b r_top)
-  set p_new := gm 0
   set q_u := qA g_u
   set v_u := vA g_u
   set q_top := qA g_top
@@ -302,7 +295,7 @@ theorem promoteStepProg_effect {U V w n_max h_space base b k : ℕ}
     writeValProg_effect (base := base) (h_space := h_space) hw hgslab_lt (valAt_lt ..) s₄
   set s₅ := (Memory.spec 0).clientState s₄ (writeValProg U V w n_max h_space ((base, g_slab), v_u))
   obtain ⟨hres, hst⟩ :=
-    promoteStepProg_exec s s₁ s₂ s₃ s₄ s₅ t_u t_top p_new q_u v_u q_top v_top
+    promoteStepProg_exec s s₁ s₂ s₃ s₄ s₅ _ _ _ q_u v_u q_top v_top
       (clientResult_readGMProg s hptr_u_lt) (clientResult_readGMProg s hptr_top_lt)
       (clientResult_readGMProg s h0_lt) (clientResult_readQuotProg s hgu_lt)
       (clientResult_readValProg s hgu_lt) (clientResult_readQuotProg s hgtop_lt)
@@ -665,7 +658,7 @@ theorem iterate_promoteStepProg_spec {U V w₀ n_max h_space w base b : ℕ} {s�
       memoryCost (iterate (promoteStepProg U V w₀ n_max h_space) (base, b) m k) s = 66 * m ∧
       (DictEnvGen w (mkDictParams U V w₀ n_max h_space) base →
         iterationSafe (promoteStepProg U V w₀ n_max h_space)
-          (fun w x s => PromoteStepPre U V w₀ n_max h_space w x.1.1 x.1.2 x.2 s)
+          (fun w ((base, b), k) s => PromoteStepPre U V w₀ n_max h_space w base b k s)
           w (base, b) m k s) := by
   intro m
   induction m with
@@ -689,13 +682,13 @@ theorem iterate_promoteStepProg_spec {U V w₀ n_max h_space w base b : ℕ} {s�
 
 /-- Parameter-free wrapper for `iterate promoteStepGenProg` with signature
 `(((dp, (base, b)), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
-def promoteLoopGenProg (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate promoteStepGenProg d.1.1 d.2 d.1.2
+def promoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
+  iterate promoteStepGenProg ctx m k
 
 /-- Wrapper for `iterate (promoteStepProg U V w n_max h_space)` with signature
 `(((base, b), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
-def promoteLoopProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate (promoteStepProg U V w n_max h_space) d.1.1 d.2 d.1.2
+def promoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
+  fun ((ctx, k), m) => iterate (promoteStepProg U V w n_max h_space) ctx m k
 
 @[simp] theorem iterate_promoteStepGenProg_mk (U V w n_max h_space : ℕ)
     (d : ℕ × ℕ) (m k : ℕ) :
@@ -714,7 +707,7 @@ def promoteLoopProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × �
     iterationSafe promoteStepGenProg PromoteStepGenPre w
         (mkDictParams U V w₀ n_max h_space, d) m k s ↔
       iterationSafe (promoteStepProg U V w₀ n_max h_space)
-        (fun w x s => PromoteStepPre U V w₀ n_max h_space w x.1.1 x.1.2 x.2 s)
+        (fun w ((base, b), k) s => PromoteStepPre U V w₀ n_max h_space w base b k s)
         w d m k s :=
   iterationSafe_congr (fun a => promoteStepGenProg_mk U V w₀ n_max h_space d a)
     (fun a t => promoteStepGenPre_mk U V w₀ n_max h_space w d a t) m k s
@@ -723,8 +716,8 @@ theorem realizes_promoteLoopGen :
     Realizes .exact promoteLoopGenProg
       (WordEncoding.encode (α := ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      (fun w d s =>
-        iterationSafe promoteStepGenProg PromoteStepGenPre w d.1.1 d.2 d.1.2 s)
+      (fun w ((ctx, k), m) s =>
+        iterationSafe promoteStepGenProg PromoteStepGenPre w ctx m k s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := DictParams × (ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ))
@@ -772,10 +765,11 @@ def PromoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : 
 
 /-- Parameter-free precondition for `promoteSlabGenProg`. -/
 @[expose]
-def PromoteSlabGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1 ∧
-  PromoteSlabInv (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) d.2.1 d.2.2 s ∧
-  0 < bucketBits (dpNMax d.1)
+def PromoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, b)) s =>
+  DictEnvGen w dp base ∧
+  PromoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
+  0 < bucketBits (dpNMax dp)
 
 @[simp] theorem promoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     PromoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
@@ -966,11 +960,10 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
     fun b' hb' j hj => by
       rw [hst, hq_push, hv_push]
       exact ⟨hpres_arr hloopK.quot_inv b' hb' j hj, hpres_arr hloopK.val_inv b' hb' j hj⟩, ?_⟩
-  simp only [promoteSlabProg, promoteSlabGenProg, p_slabSize_mk,
-    promoteLoopGenProg_mk, gmPushSlabGenProg_mk]
   have hpush_cost := memoryCost_gmPushSlabProg_le U V w n_max h_space (base, b) s₁
-  dsimp only [s₁, promoteLoopProg] at hpush_cost ⊢
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hcost_loop]
+  simp only [s₁, promoteSlabProg, promoteSlabGenProg, p_slabSize_mk, promoteLoopGenProg_mk,
+    gmPushSlabGenProg_mk, promoteLoopProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
+    hcost_loop] at hpush_cost ⊢
   omega
 
 theorem realizes_promoteSlabGen :

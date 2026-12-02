@@ -143,9 +143,9 @@ theorem le_countViolated_amplify {k : ℕ} (hk : 0 < k) {F : QuadSystem ℕ} {a 
 /-- The linear combination of the equations a mask selects is computable in polynomial time. -/
 theorem computableInPolyTime_linearCombination :
     ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool => p.1.linearCombination p.2)
-      (encPair encoding encBits) (encQuadEquation encNat) := by
+      (encProd encoding encBits) (encQuadEquation encNat) := by
   have hG : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool =>
-      ((p.2.zip p.1).filter (·.1)).map (·.2)) (encPair encoding encBits) encoding := by
+      ((p.2.zip p.1).filter (·.1)).map (·.2)) (encProd encoding encBits) encoding := by
     have hz := (ComputableInPolyTime.zip encBool (encQuadEquation encNat)).comp
       (((bits_encList_polyTime encBool).1.comp (ComputableInPolyTime.snd encoding encBits)).prod
         (ComputableInPolyTime.fst encoding encBits))

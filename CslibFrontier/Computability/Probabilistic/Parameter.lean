@@ -48,18 +48,18 @@ Its strict clock is polynomial in the sum of the parameter and auxiliary-input l
 @[fun_prop]
 def IsPPT {β : Type} (output : β ↪ List Bool)
     (program : ℕ → List Bool → ProbComp β) : Prop :=
-  IsPPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2)
+  IsPPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2)
 
 variable {β : Type} {output : β ↪ List Bool} {program program' : ℕ → List Bool → ProbComp β}
 
 /-- Expose the existing encoded-input contract. -/
 theorem IsPPT.on (h : IsPPT output program) :
-    IsPPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2) := h
+    IsPPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2) := h
 
 /-- An encoded certificate for the unary parameter and auxiliary input is uniform PPT. -/
 @[fun_prop]
 theorem IsPPTOn.isPPT
-    (h : IsPPTOn (encPair encUnary encBits) output (fun input => program input.1 input.2)) :
+    (h : IsPPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2)) :
     IsPPT output program := h
 
 /-- Distributionally equal parameterized programs share their finite-machine certificate. -/

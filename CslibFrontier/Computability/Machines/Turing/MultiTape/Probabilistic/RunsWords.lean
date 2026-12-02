@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
@@ -64,11 +65,6 @@ open Cslib Cslib.Probability MultiTapeMachine MultiTapeMachine.Sequential MultiT
 
 variable {k : ℕ} {Symbol State State₀ State₁ Operation OracleState : Type}
   {input : List Symbol} [DecidableEq Operation]
-
-/-- `tapeOfList` is injective on words. -/
-theorem tapeOfList_injective : Function.Injective (@tapeOfList Symbol) := by
-  intro u v h
-  exact List.ext_getElem? fun n => congrFun h n
 
 /-- A `wordsCfg` uniquely determines its work-tape words and the suffix appended to `out₀`. -/
 theorem wordsCfg_injective {q : Option State} {ws₁ ws₂ : Fin k → List Symbol}
@@ -530,9 +526,8 @@ theorem of_nil_output (h : machine.RunsWords x ws₀ [] time program ws₁ emit)
         Config.prependOutput]
     rw [hmap, hlaw, PMF.map_comp]
     congr 1
-  · intro final hfinal op
-    obtain ⟨⟨final₀, s'⟩, hfinal₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-    exact hclean (final₀, s') hfinal₀ op
+  · rw [PMF.support_map, Set.forall_mem_image]
+    exact hclean
 
 /-- If `machine`'s first step from `wordsCfg x (some machine.initial) ws₀ out₀` is a deterministic
 no-op transition into `f tm.initial`, and `machine` thereafter simulates `tm` via `f`, then any
@@ -604,9 +599,8 @@ theorem of_first_step_mapState {S : Type} {tm : MultiTapePTM k Bool S Operation}
         Config.mapState]
     rw [hmap, hlaw, PMF.map_comp]
     congr 1
-  · intro final hfinal op
-    obtain ⟨⟨final₀, s'⟩, hfinal₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-    exact hclean (final₀, s') hfinal₀ op
+  · rw [PMF.support_map, Set.forall_mem_image]
+    exact hclean
 
 end RunsWords
 
@@ -617,6 +611,15 @@ theorem computesTidily_iff_nil_output {machine : MultiTapePTM k Bool State Opera
     machine.ComputesTidily x time program ↔
       machine.RunsWords x (fun _ => []) [] time program (fun _ _ => []) id :=
   ⟨fun h => h [], fun h _ => h.of_nil_output⟩
+
+/-- A word run from blank tapes realizes the program whose results are the emitted words. -/
+theorem RunsWords.computesTidily_map {machine : MultiTapePTM k Bool State Operation}
+    {x : List Bool} {time : ℕ} {α : Type}
+    {program : ProbOracleComp (fun _ : Operation × List Bool => List Bool) α}
+    {emit : α → List Bool}
+    (h : machine.RunsWords x (fun _ => []) [] time program (fun _ _ => []) emit) :
+    machine.ComputesTidily x time (emit <$> program) :=
+  computesTidily_iff_nil_output.mpr (h.of_map emit (fun _ _ => []) id)
 
 /-- Over `fuel` steps of `runOracleConfigFrom`, the output tape grows by at most `fuel` symbols. -/
 theorem length_output_le_of_mem_support_runOracleConfigFrom {x : List Bool}

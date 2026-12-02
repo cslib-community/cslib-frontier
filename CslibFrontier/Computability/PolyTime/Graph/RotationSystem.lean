@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -74,7 +75,7 @@ theorem incidenceVertices_polyTime :
   simpa only [Function.comp_def] using incidenceVertices_polyTime.comp hG
 
 /-- The table and unary iteration count are paired and framed before the binary start index. -/
-abbrev encRotationWalk := encPair (encPair (encList encNat) encUnary) encNat
+abbrev encRotationWalk := encProd (encProd (encList encNat) encUnary) encNat
 
 /-- Iterating a binary-indexed successor table has a native polynomial-time implementation
 for a unary number of steps, including invalid and oversized table indices. -/
@@ -111,7 +112,7 @@ computed binary start index is native polynomial-time. -/
 /-- Orbit input: unary dart count, binary successor list, then two binary dart indices.
 Each left part is framed by its enclosing pair. -/
 abbrev encRotationOrbit :=
-  encPair (encPair encUnary (encList encNat)) (encPair encNat encNat)
+  encProd (encProd encUnary (encList encNat)) (encProd encNat encNat)
 
 /-- Bounded orbit membership is native polynomial-time on all tables. -/
 theorem computableInPolyTime_orbitBool :
@@ -135,20 +136,13 @@ theorem orbitBool_polyTime {α : Type} {enc : α ↪ List Bool}
 
 attribute [local fun_prop] orbitBool_polyTime
 
-/-- A unary-funded range can be enumerated with binary-encoded entries in polynomial time. -/
-theorem range_binary :
-    ComputableInPolyTime List.range encUnary (encList encNat) := by
-  simpa [Function.comp_def] using
-    (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
-      ComputableInPolyTime.range
-
 /-- Enumerating `List.range (n x)` with binary-encoded entries from a computed unary count,
 scoped to `Cslib.Complexity.Graph.RotationCertificate` so unary `List.range` callers incur no
 extra `fun_prop` search branch. -/
 @[scoped fun_prop] theorem range_binary' {α : Type} {enc : α ↪ List Bool} {n : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun x => List.range (n x)) enc (encList encNat) := by
-  simpa only [Function.comp_def] using range_binary.comp hn
+  simpa only [Function.comp_def] using ComputableInPolyTime.range_binary.comp hn
 
 /-- Testing whether a computed list enumerates every vertex of another computed list once is
 native polynomial-time. -/
@@ -172,7 +166,7 @@ encodings, without an assumed checker, recognizer, or well-formedness hypothesis
 
 private theorem componentStep_polyTime :
     ComputableInPolyTime (fun p : Graph × List ℕ => componentStep p.1 p.2)
-      (encPair encGraph (encList encNat)) (encList encNat) := by
+      (encProd encGraph (encList encNat)) (encList encNat) := by
   unfold componentStep encGraph
   fun_prop
 
@@ -180,9 +174,9 @@ private theorem componentStep_polyTime :
 one copy of the declared vertex list per iteration, including on malformed graphs. -/
 theorem computableInPolyTime_componentVertices :
     ComputableInPolyTime (fun p : Graph × ℕ => componentVertices p.1 p.2)
-      (encPair encGraph encNat) (encList encNat) := by
+      (encProd encGraph encNat) (encList encNat) := by
   have hv : ComputableInPolyTime (fun p : Graph × ℕ => p.1.vertices)
-      (encPair encGraph encNat) (encList encNat) := by fun_prop
+      (encProd encGraph encNat) (encList encNat) := by fun_prop
   unfold componentVertices
   refine ComputableInPolyTime.iterateWith_of_bounded_growth
     (par := fun p : Graph × ℕ => p.1) (count := fun p => p.1.vertices.length)
@@ -232,7 +226,7 @@ private theorem faceTable_polyTime_comp {α : Type} {enc : α ↪ List Bool}
 
 private theorem faceRepBool_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List ℕ) × ℕ => faceRepBool p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary (encList encNat)) encNat) encBool := by
+      (encProd (encProd encUnary (encList encNat)) encNat) encBool := by
   unfold faceRepBool
   apply ComputableInPolyTime.allWithInput (encA := encNat) (by fun_prop)
   exact ComputableInPolyTime.bool_or'
@@ -253,7 +247,7 @@ private theorem faceCount_polyTime :
       (List.range (2 * p.1.1.edges.length)).countP fun i =>
         componentBool p.1.1 p.2 (p.1.1.incidenceVertices.getD i 0) &&
           faceRepBool (2 * p.1.1.edges.length) (faceTable p.1.1 p.1.2) i)
-      (encPair encGraphRotationCertificate encNat) encUnary := by
+      (encProd encGraphRotationCertificate encNat) encUnary := by
   unfold encGraphRotationCertificate
   apply ComputableInPolyTime.countPWithInput (encA := encNat) (by fun_prop)
   fun_prop

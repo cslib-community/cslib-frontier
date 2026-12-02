@@ -162,6 +162,13 @@ def hintCount : List Step → ℕ
 
 end
 
+private theorem not_slack_lt_of_degree_eq_zero {c : PBConstr} (h : c.degree = 0)
+    {ρ : List (Literal ℕ)} {t : ℕ × Literal ℕ} (ht : t ∈ c.terms) (hf : (!falsified ρ t) = true) :
+    ¬ slack ρ c < t.1 := by
+  have := le_coeffSum_of_mem ((List.mem_filter (p := fun t => !falsified ρ t)).2 ⟨ht, hf⟩)
+  simp only [slack, h, Nat.cast_zero, sub_zero]
+  omega
+
 /-- **A constraint of degree `0` propagates nothing**: it never conflicts, and a term it could
 force has a coefficient within the slack. -/
 theorem propagate_of_degree_eq_zero {c : PBConstr} (h : c.degree = 0) (ρ : List (Literal ℕ)) :
@@ -171,9 +178,7 @@ theorem propagate_of_degree_eq_zero {c : PBConstr} (h : c.degree = 0) (ρ : List
     refine List.filter_eq_nil_iff.2 fun t ht hp => ?_
     have hf : (!falsified ρ t) = true := by revert hp; cases falsified ρ t <;> simp
     have hlt : slack ρ c < t.1 := by revert hp; simp
-    have := le_coeffSum_of_mem ((List.mem_filter (p := fun t => !falsified ρ t)).2 ⟨ht, hf⟩)
-    simp only [slack, h, Nat.cast_zero, sub_zero] at hlt
-    omega
+    exact not_slack_lt_of_degree_eq_zero h ht hf hlt
   have hs : ¬ slack ρ c < 0 := by simp [slack, h]
   unfold propagate
   rw [hnil, ite_eq_right hs]
@@ -256,29 +261,10 @@ the assignment falsifying every term of the normal form, whose variables are dis
 left side `0`. -/
 theorem Clause.degree_normalize_toPB_of_isTautology {d : Clause ℕ}
     (hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
-    d.toPB.normalize.degree = 0 := by
-  set N := d.toPB.normalize
-  have hv := nodup_termVar_normalize d.toPB
-  let σ : ℕ → Bool := fun v => match N.terms.find? (termVar · == v) with
-    | some t => !termPos t
-    | none => false
-  have hfalse : ∀ t ∈ N.terms, Literal.eval σ t.2 = false := by
-    rintro ⟨a, v, b⟩ ht
-    have hf : (N.terms.find? (termVar · == v)).isSome :=
-      List.find?_isSome.2 ⟨(a, v, b), ht, by simp [termVar]⟩
-    obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.1 hf
-    obtain rfl : t' = (a, v, b) := List.inj_on_of_nodup_map hv (List.mem_of_find?_eq_some ht') ht
-      (by simpa [termVar] using List.find?_some ht')
-    simp [Literal.eval, σ, ht', termPos_mk]
-  have hholds : N.Holds σ := by
-    rw [holds_normalize, Clause.holds_toPB_iff]
-    exact CNF.eval_eq_true_of_isTautClause (by simpa [CNF.isTautClause] using hd) σ
-  have hlhs : lhs σ N.terms = 0 := by
-    refine List.sum_eq_zero fun x hx => ?_
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hx
-    simp [termVal, hfalse t ht]
-  unfold Holds at hholds
-  omega
+    d.toPB.normalize.degree = 0 :=
+  normalize_degree_eq_zero fun σ =>
+    (Clause.holds_toPB_iff σ d).2
+      (CNF.eval_eq_true_of_isTautClause (by simpa [CNF.isTautClause] using hd) σ)
 
 /-- A clause normalizes to a constraint of degree at most `1`. -/
 theorem Clause.degree_normalize_toPB_le (d : Clause ℕ) : d.toPB.normalize.degree ≤ 1 := by
@@ -416,9 +402,7 @@ theorem asserting_of_degree_eq_zero {c : PBConstr} (h : c.degree = 0) (ρ : List
   refine List.any_eq_false.2 fun t ht hp => ?_
   have hf : (!falsified ρ t) = true := by revert hp; cases falsified ρ t <;> simp
   have hlt : slack ρ c < t.1 := by revert hp; simp
-  have := le_coeffSum_of_mem ((List.mem_filter (p := fun t => !falsified ρ t)).2 ⟨ht, hf⟩)
-  simp only [slack, h, Nat.cast_zero, sub_zero] at hlt
-  omega
+  exact not_slack_lt_of_degree_eq_zero h ht hf hlt
 
 /-- **An asserting constraint of degree `1` leaves exactly one literal not false**: the asserting
 term is not falsified, and with positive coefficients, two terms not falsified give a slack at
@@ -839,6 +823,17 @@ namespace CNF
 
 open VeriPB
 
+private theorem lratEntries_parts (φ : CNF ℕ) (J : List Entry)
+    (hJ : J = φ.lratDB.map fun e => ⟨e.1, e.1, e.2⟩) :
+    lratPart J = φ.lratDB ∧ renPart J = (φ.lratDB.map fun e => (e.1, e.1)) ∧
+      pbPart J = initDb (φ.map Clause.toPB) ∧
+      (φ.map Clause.toPB).length + 1 = φ.length + 1 := by
+  subst hJ
+  refine ⟨?_, ?_, ?_, by simp⟩
+  · simp [lratPart, Function.comp_def]
+  · simp [renPart, Function.comp_def]
+  · simp [pbPart, initDb, lratDB, List.zipIdx_map, Function.comp_def]
+
 /-- **LRUP (RUP-only LRAT) certificates are VeriPB proofs**: if `CNF.checkLRUP` accepts a
 RUP-only certificate for `φ`, the implicational VeriPB kernel checker `VeriPB.check` accepts its
 translation for the clauses of `φ` read as pseudo-Boolean constraints. Full LRAT certificates with
@@ -848,12 +843,7 @@ tracked in #8981. The converse fails for runs that skip a hint
 theorem check_toVeriPB {φ : CNF ℕ} {cert : Array LRAT.IntAction} (h : φ.checkLRUP cert = true) :
     check (φ.map Clause.toPB) (φ.toVeriPB cert) = true := by
   let J : List Entry := φ.lratDB.map fun e => ⟨e.1, e.1, e.2⟩
-  have hl : lratPart J = φ.lratDB := by simp [J, lratPart, Function.comp_def]
-  have hr : renPart J = φ.lratDB.map fun e => (e.1, e.1) := by
-    simp [J, renPart, Function.comp_def]
-  have hp : pbPart J = initDb (φ.map Clause.toPB) := by
-    simp [J, pbPart, initDb, lratDB, List.zipIdx_map, Function.comp_def]
-  have hn : (φ.map Clause.toPB).length + 1 = φ.length + 1 := by simp
+  obtain ⟨hl, hr, hp, hn⟩ := lratEntries_parts φ J rfl
   obtain ⟨D, m, hrun, hc⟩ := check_aux cert.toList J (φ.length + 1)
     (hp ▸ hn ▸ idOk_initDb _) (hl ▸ h)
   unfold check
@@ -873,12 +863,7 @@ theorem checkLRUP_iff_check_toVeriPB {φ : CNF ℕ} {cert : Array LRAT.IntAction
     φ.checkLRUP cert = true ↔ check (φ.map Clause.toPB) (φ.toVeriPB cert) = true := by
   refine ⟨check_toVeriPB, fun h => ?_⟩
   let J : List Entry := φ.lratDB.map fun e => ⟨e.1, e.1, e.2⟩
-  have hl : lratPart J = φ.lratDB := by simp [J, lratPart, Function.comp_def]
-  have hr : renPart J = φ.lratDB.map fun e => (e.1, e.1) := by
-    simp [J, renPart, Function.comp_def]
-  have hp : pbPart J = initDb (φ.map Clause.toPB) := by
-    simp [J, pbPart, initDb, lratDB, List.zipIdx_map, Function.comp_def]
-  have hn : (φ.map Clause.toPB).length + 1 = φ.length + 1 := by simp
+  obtain ⟨hl, hr, hp, hn⟩ := lratEntries_parts φ J rfl
   have h0 : ∀ e ∈ J, 0 < e.num := by
     intro e he
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 he

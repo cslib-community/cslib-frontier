@@ -72,7 +72,7 @@ abbrev State (σ : Type) :=
 
 /-- Frame the active scheduler and callback state, or encode the terminal payload. -/
 def encState {σ : Type} (encScan : σ ↪ List Bool) : State σ ↪ List Bool :=
-  encSum (encSum encSeedSchedulerFrame (encPair encSeedSchedulerFrame encScan))
+  encSum (encSum encSeedSchedulerFrame (encProd encSeedSchedulerFrame encScan))
     (encOption (encOption encAnswer))
 
 /-- Start the requested scan if needed, or enter the deterministic skip phase. -/
@@ -150,7 +150,7 @@ theorem enter_budget {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ}
       encSeedSchedulerFrame S)
     (hentry : ComputableInSpace (fun a => start a (current a).request) enc encScan S) :
     ComputableInSpace (fun a => enter (start a) (current a)) enc (encState encScan) S := by
-  let scanState := encPair encSeedSchedulerFrame encScan
+  let scanState := encProd encSeedSchedulerFrame encScan
   let live := encSum encSeedSchedulerFrame scanState
   let terminal := encOption (encOption encAnswer)
   have hscan := budget_comp_linear (of_inO (ComputableInO.inr encSeedSchedulerFrame scanState))
@@ -182,8 +182,8 @@ The scan entry uses both the pending request and the prepared context. -/
 theorem init_withContext_budget {α κ σ : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (encContext : κ ↪ List Bool) (encScan : σ ↪ List Bool) (scan : NondeterministicQueryMachine σ)
     (start : SeedScanRequest × κ → σ) (verdict : σ → Option ControllerVerdict)
-    (hstart : ComputableInSpace start (encPair encSeedScanRequest encContext) encScan
-      (fun p => (encPair encSeedScanRequest encContext p).length))
+    (hstart : ComputableInSpace start (encProd encSeedScanRequest encContext) encScan
+      (fun p => (encProd encSeedScanRequest encContext p).length))
     {setup : α → SeedSearchSetup} {context : α → κ}
     (hsetup : ComputableInSpace setup enc encSeedSearchSetup S)
     (hcontext : ComputableInSpace context enc encContext S) :
@@ -221,18 +221,18 @@ open _root_.Turing.MultiTapeTM.ComputableInSpace in
 private theorem resume_withContext_inSpace {κ σ : Type}
     (encContext : κ ↪ List Bool) (encScan : σ ↪ List Bool)
     (start : SeedScanRequest × κ → σ)
-    (hstart : ComputableInSpace start (encPair encSeedScanRequest encContext) encScan
-      (fun p => (encPair encSeedScanRequest encContext p).length)) :
+    (hstart : ComputableInSpace start (encProd encSeedScanRequest encContext) encScan
+      (fun p => (encProd encSeedScanRequest encContext p).length)) :
     let V := encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
-    let E := encPair encContext (encPair encSeedSchedulerFrame V)
+    let E := encProd encContext (encProd encSeedSchedulerFrame V)
     ComputableInSpace (fun p => resume (fun r => start (r, p.1)) p.2.1 p.2.2)
       E (encState encScan) (fun p => (E p).length) := by
   intro V E
   let F := encSeedSchedulerFrame
   let R := encState encScan
-  let live := encSum F (encPair F encScan)
+  let live := encSum F (encProd F encScan)
   let terminal := encOption (encOption encAnswer)
-  let saved := encPair encContext F
+  let saved := encProd encContext F
   have hcontinueInput := fst saved F
   have hcontinueFrame := snd saved F
   have hcontinueContext := fst' hcontinueInput
@@ -251,8 +251,8 @@ private theorem resume_withContext_inSpace {κ σ : Type}
   have hreject :=
     budget_const (Bs := fun a => (saved a).length) (encIn := saved) (encB := R) (.inr none)
   have hdispatch := optionElimSnd hreject (sumElimSnd hcontinue hfinish)
-  have hinner := snd encContext (encPair F V)
-  have hsaved := budget_prod (fst encContext (encPair F V)) (fst' hinner)
+  have hinner := snd encContext (encProd F V)
+  have hsaved := budget_prod (fst encContext (encProd F V)) (fst' hinner)
   have hinput := budget_prod hsaved (budget_comp_linear seedSchedulerStep_inSpace hinner)
   exact (budget_comp_linear hdispatch hinput).of_enc_eq fun p => by
     unfold resume
@@ -269,7 +269,7 @@ A completed answer keeps the seed rank from the retained frame. -/
 theorem resume_inSpace {σ : Type} (encScan : σ ↪ List Bool) (start : SeedScanRequest → σ)
     (hstart : ComputableInSpace start encSeedScanRequest encScan
       (fun r => (encSeedScanRequest r).length)) :
-    let E := encPair encSeedSchedulerFrame
+    let E := encProd encSeedSchedulerFrame
       (encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
     ComputableInSpace (fun p => resume start p.1 p.2) E (encState encScan)
       (fun p => (E p).length) := by
@@ -312,35 +312,35 @@ The context is available when a returning scan or skipped root starts a new scan
 theorem next_withContext_inSpace {κ σ : Type} (encContext : κ ↪ List Bool)
     (encScan : σ ↪ List Bool) (setup : SeedSearchSetup) (scan : NondeterministicQueryMachine σ)
     (start : SeedScanRequest × κ → σ) (verdict : σ → Option ControllerVerdict)
-    (hstart : ComputableInSpace start (encPair encSeedScanRequest encContext) encScan
-      (fun p => (encPair encSeedScanRequest encContext p).length))
+    (hstart : ComputableInSpace start (encProd encSeedScanRequest encContext) encScan
+      (fun p => (encProd encSeedScanRequest encContext p).length))
     (hhalt : ComputableInSpace scan.halted encScan encBool (fun s => (encScan s).length))
     (hverdict : ComputableInSpace verdict encScan
       (encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
       (fun s => (encScan s).length))
-    (hnext : ComputableInSpace scan.next (encPair encScan encReadChoice) encScan
-      (fun p => (encPair encScan encReadChoice p).length)) :
+    (hnext : ComputableInSpace scan.next (encProd encScan encReadChoice) encScan
+      (fun p => (encProd encScan encReadChoice p).length)) :
     let E := encState encScan
-    let P := encPair E (encPair encContext encReadChoice)
+    let P := encProd E (encProd encContext encReadChoice)
     ComputableInSpace (fun (state, context, input) =>
       (machine setup scan (fun r => start (r, context)) verdict).next (state, input))
       P E (fun p => (P p).length) := by
   let F := encSeedSchedulerFrame
-  let A := encPair F encScan
+  let A := encProd F encScan
   let L := encSum F A
   let T := encOption (encOption encAnswer)
   let E := encState encScan
   let V := encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
-  let C := encPair encContext encReadChoice
+  let C := encProd encContext encReadChoice
   have hresume := resume_withContext_inSpace encContext encScan start hstart
   have hskipFrame := fst F C
   have hskipContext := fst' (snd F C)
   have hskipChoice := snd' (snd' (snd F C))
   have hskipReject :=
-    budget_const (Bs := fun a => (encPair F C a).length) (encIn := encPair F C) (encB := E)
+    budget_const (Bs := fun a => (encProd F C a).length) (encIn := encProd F C) (encB := E)
       (.inr none)
   have hnoVerdict :=
-    budget_const (Bs := fun a => (encPair F C a).length) (encIn := encPair F C) (encB := V) none
+    budget_const (Bs := fun a => (encProd F C a).length) (encIn := encProd F C) (encB := V) none
   have hskip := budget_ite hskipChoice hskipReject
     (budget_comp_linear hresume (budget_prod hskipContext (budget_prod hskipFrame hnoVerdict)))
   have hactive := fst A C
@@ -351,7 +351,7 @@ theorem next_withContext_inSpace {κ σ : Type} (encContext : κ ↪ List Bool)
   have hreturned := budget_prod hsuspended (budget_comp_linear hverdict hscan)
   have hreturn := budget_comp_linear hresume (budget_prod hcontext hreturned)
   have hscanReject :=
-    budget_const (Bs := fun a => (encPair A C a).length) (encIn := encPair A C) (encB := E)
+    budget_const (Bs := fun a => (encProd A C a).length) (encIn := encProd A C) (encB := E)
       (.inr none)
   have hliveState := budget_prod hsuspended (budget_comp_linear hnext (budget_prod hscan hread))
   have hlive := budget_comp_linear (of_inO (ComputableInO.inl L T))
@@ -377,10 +377,10 @@ theorem next_inSpace {σ : Type} (encScan : σ ↪ List Bool) (setup : SeedSearc
     (hverdict : ComputableInSpace verdict encScan
       (encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
       (fun s => (encScan s).length))
-    (hnext : ComputableInSpace scan.next (encPair encScan encReadChoice) encScan
-      (fun p => (encPair encScan encReadChoice p).length)) :
+    (hnext : ComputableInSpace scan.next (encProd encScan encReadChoice) encScan
+      (fun p => (encProd encScan encReadChoice p).length)) :
     let E := encState encScan
-    let P := encPair E encReadChoice
+    let P := encProd E encReadChoice
     ComputableInSpace (machine setup scan start verdict).next P E (fun p => (P p).length) := by
   intro E P
   have hstep := next_withContext_inSpace encUnit encScan setup scan (fun p => start p.1) verdict
@@ -542,73 +542,45 @@ theorem haltsWithin {σ : Type} (setup : SeedSearchSetup) (scan : Nondeterminist
       (setup.parameters.search.seedLimit *
         ((1 + setup.parameters.search.subdivision.originalCount) * (clock + 1))) := by
   let M := machine setup scan start verdict
-  have terminal (result : Option (Option Answer)) (bits : List Bool) :
-      M.halted (M.replay input bits (.inr result)) = true := by
-    rw [M.replay_of_halted input (by rfl)]
-    rfl
-  have fromFrame (f : SeedSchedulerFrame) (hsetup : f.request.setup = setup) (hf : f.Valid)
-      (bits : List Bool) (hlen : remaining f * (clock + 1) ≤ bits.length) :
-      M.halted (M.replay input bits (enter start f)) = true := by
-    induction hr : remaining f using Nat.strongRecOn generalizing f bits with
-    | ind fuel ih =>
-      have hpos := remaining_pos hf
-      have hbudget : remaining f * (clock + 1) =
-          (remaining f - 1) * (clock + 1) + (clock + 1) := by
-        conv_lhs => rw [show remaining f = (remaining f - 1) + 1 by omega]
-        rw [Nat.add_mul, Nat.one_mul]
-      have afterStep (selector : Bool) (reply : Option ControllerVerdict) (rest : List Bool)
-          (hrest : (remaining f - 1) * (clock + 1) ≤ rest.length) :
-          M.halted (M.replay input rest
-            (if selector then .inr none else resume start f reply)) = true := by
-        cases selector with
-        | true => exact terminal none rest
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, resume]
-          cases he : seedSchedulerStep f reply with
-          | none => exact terminal none rest
-          | some result =>
-            cases result with
-            | inr answer => exact terminal _ rest
-            | inl next =>
-              obtain ⟨hvalid, hsame, _⟩ := seedSchedulerStep_progress hf he
-              have hlt := remaining_lt hf he
-              have hle : remaining next ≤ remaining f - 1 := by omega
-              exact ih (remaining next) (hr ▸ hlt) next (hsame.trans hsetup) hvalid rest
-                ((Nat.mul_le_mul_right _ hle).trans hrest) rfl
-      by_cases hneeds : f.needsScan = true
-      · have hlong : clock < bits.length := by omega
-        obtain ⟨prefixBits, selector, rest, rfl, hprefix, hfirst⟩ :=
-          scan.exists_firstHalting_prefix_with_next input bits (start f.request)
-            clock (hscan f hsetup hf hneeds) hlong
-        rw [enter, ite_eq_left hneeds, M.replay_append,
-          M.replay_map_of_live input scan (fun s => .inl (.inr (f, s)))
-            (step_liveScan setup scan start verdict input f) prefixBits (start f.request) hfirst.2,
-          M.replay_cons]
+  have terminal (result : Option (Option Answer)) (t : ℕ) : M.HaltsFrom input (.inr result) t :=
+    M.haltsFrom_of_halted input rfl t
+  have fromFrame (n : ℕ) (f : SeedSchedulerFrame) (hsetup : f.request.setup = setup)
+      (hf : f.Valid) (hn : remaining f ≤ n) :
+      M.HaltsFrom input (enter start f) (n * (clock + 1)) := by
+    induction n generalizing f with
+    | zero => exact ((remaining_pos hf).not_ge hn).elim
+    | succ n ih =>
+      have afterStep (selector : Bool) (reply : Option ControllerVerdict) :
+          M.HaltsFrom input (if selector then .inr none else resume start f reply)
+            (n * (clock + 1)) := by
+        cases selector
+        · simp only [Bool.false_eq_true, ↓reduceIte, resume]
+          rcases he : seedSchedulerStep f reply with _ | (next | answer)
+          · exact terminal _ _
+          · obtain ⟨hvalid, hsame, _⟩ := seedSchedulerStep_progress hf he
+            exact ih next (hsame.trans hsetup) hvalid (by have := remaining_lt hf he; omega)
+          · exact terminal _ _
+        · exact terminal _ _
+      rw [Nat.succ_mul, Nat.add_comm, enter]
+      split_ifs with hneeds
+      · refine NondeterministicQueryMachine.haltsFrom_call M scan input
+          (fun s => .inl (.inr (f, s))) (step_liveScan setup scan start verdict input f) _
+          (hscan f hsetup hf hneeds) fun bits selector hfirst => ?_
         rw [step_haltedScan setup scan start verdict input f _ selector hfirst.1]
-        simp only [List.length_append, List.length_cons] at hlen
-        exact afterStep selector _ rest (by omega)
-      · cases bits with
-        | nil =>
-          simp only [List.length_nil] at hlen
-          omega
-        | cons selector rest =>
-          rw [enter, ite_eq_right hneeds, M.replay_cons]
-          have hstep : M.step input (.inl (.inl f)) selector =
-              (if selector then .inr none else resume start f none) := rfl
-          rw [hstep]
-          simp only [List.length_cons] at hlen
-          exact afterStep selector none rest (by omega)
-  intro bits hlen
-  change M.halted (M.replay input bits M.init) = true
+        exact afterStep selector _
+      · exact NondeterministicQueryMachine.HaltsFrom.mono (M.haltsFrom_succ input
+          (s := .inl (.inl f)) fun selector => afterStep selector none) (by omega)
+  change M.HaltsFrom input M.init _
   rw [machine_init]
   cases hentry : seedSchedulerCandidate setup 0 with
-  | none => exact terminal (some none) bits
+  | none => exact terminal (some none) _
   | some f =>
     obtain ⟨hf, hs, hz⟩ := seedSchedulerCandidate_valid hentry
-    apply fromFrame f hs hf bits
-    simp only [remaining, hs, hz, Nat.sub_zero]
-    rw [hlen, Nat.add_comm 1, ← Nat.mul_assoc]
-    exact Nat.mul_le_mul_right _ (Nat.sub_le _ _)
+    rw [← Nat.mul_assoc]
+    refine fromFrame _ f hs hf ?_
+    simp only [remaining, hs, hz, Nat.sub_zero, Nat.add_comm 1]
+    exact Nat.sub_le _ _
+
 private def PrefixState {σ : Type} (setup : SeedSearchSetup)
     (scan : NondeterministicQueryMachine σ) (start : SeedScanRequest → σ)
     (w : List Bool) : State σ → Prop
@@ -722,7 +694,7 @@ theorem length_run_le {σ : Type} (setup : SeedSearchSetup)
       obtain ⟨hf, hs, hneeds, choices, rfl⟩ := hrun
       have hframe := frameLength hf hs
       have hcallback := hscan f hs hf hneeds choices
-      simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encPair]
+      simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encProd]
       omega
   | inr result =>
     rcases result with _ | (_ | answer)
@@ -733,7 +705,7 @@ theorem length_run_le {σ : Type} (setup : SeedSearchSetup)
         ((encSeedSearchSize_seedLimit_length_le setup.parameters.search).trans
           ((encSeedSearchParameters_search_length_le setup.parameters).trans
             (encSeedSearchSetup_parameters_length_le setup)))
-      simp only [encState, encSum_inr, encOption_some, encAnswer_apply, length_encPair,
+      simp only [encState, encSum_inr, encOption_some, encAnswer_apply, length_encProd,
         encBool_apply, List.length_cons, List.length_nil]
       omega
 

@@ -82,10 +82,9 @@ def wfStep (s : Bool × ℕ) (t : QBF.Kind × ℕ) : Bool × ℕ :=
   (s.1 && decide (s.2 ≠ 0) && tokenOk t, s.2 - 1 + arity t.1)
 
 private theorem foldl_wfStep_false (ts : List (QBF.Kind × ℕ)) (n : ℕ) :
-    (ts.foldl wfStep (false, n)).1 = false := by
-  induction ts generalizing n with
-  | nil => rfl
-  | cons t ts ih => exact ih _
+    (ts.foldl wfStep (false, n)).1 = false :=
+  ts.foldlRecOn (motive := fun (s : Bool × ℕ) => s.1 = false) wfStep rfl
+    (fun s hs t _ => by simp [wfStep, hs])
 
 /-- Reading the tokens of a formula consumes one expected formula. -/
 private theorem foldl_wfStep_tokens (φ : QBF ℕ) (n : ℕ) (rest : List (QBF.Kind × ℕ)) :
@@ -214,16 +213,16 @@ private theorem wellFormed_pt : ComputableInPolyTime wellFormed
     (ComputableInPolyTime.unary_lt' (.const 0) .id').of_enc_eq
       fun _ => by simp [Nat.pos_iff_ne_zero]
   have hstep : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) => wfStep p.1 p.2)
-      (encPair (encPair encBool encUnary) encToken) (encPair encBool encUnary) := by
+      (encProd (encProd encBool encUnary) encToken) (encProd encBool encUnary) := by
     unfold wfStep
     fun_prop
   have hfold := ComputableInPolyTime.foldl_of_bounded_growth
-    (encB := encPair encBool encUnary)
+    (encB := encProd encBool encUnary)
     (encIn := encList encToken) (encL := encList encToken)
     (list := fun ts : List (QBF.Kind × ℕ) => ts) (init := fun _ => (true, 1))
     ComputableInPolyTime.id' (ComputableInPolyTime.const _) hstep (growth := 2)
     (fun state t => by
-      simp only [wfStep, length_encPair, encBool_apply, List.length_singleton, encUnary_apply,
+      simp only [wfStep, length_encProd, encBool_apply, List.length_singleton, encUnary_apply,
         List.length_replicate]
       have : arity t.1 ≤ 2 := by cases t.1 <;> simp [arity]
       omega)

@@ -41,6 +41,22 @@ example (h : SolvesWithErrorInPowerExpTime (PromiseProblem.ofSet ThreeSAT) encCN
 example {k : ℕ} (hk : 3 ≤ k) : WeakETH ↔ WeakKETH k :=
   SH_iff_WeakETH.symm.trans (SH_iff_WeakKETH hk)
 
+-- Capping an oversized answer repairs the exact count on the empty formula.
+example :
+    let V : DeclaredCNF × List Bool → ℕ := fun _ => 5
+    let W (x : DeclaredCNF × List Bool) := min (V x) (2 ^ x.1.formula.numVars)
+    ComputableInPowerExpTime W (encProd encDeclaredCNF encBits) encNat (fun _ => 0) 0 ∧
+      W (⟨0, []⟩, []) = 1 ∧
+      acceptCount (fun x => W x != x.1.formula.modelCount) ⟨0, []⟩ 0 <
+        acceptCount (fun x => V x != x.1.formula.modelCount) ⟨0, []⟩ 0 := by
+  intro V W
+  have hpoly : ComputableInPolyTime V (encProd encDeclaredCNF encBits) encNat :=
+    ComputableInPolyTime.const 5
+  obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hpoly
+  have hV : ComputableInPowerExpTime V (encProd encDeclaredCNF encBits) encNat (fun _ => 0) 0 :=
+    ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
+  exact ⟨(CountingSparsify.cappedLeafCount_powerExpTime le_rfl hV).1, by decide, by decide⟩
+
 end
 
 public section
@@ -56,7 +72,7 @@ open Turing.MultiTapeTM
 error inequality on a valid empty formula, with one erroneous bit out of two at each leaf. -/
 example :
     ∃ (verify : DeclaredCNF × List Bool → Bool) (T S : DeclaredCNF × List Bool → ℕ),
-      ComputableInO verify (encPair encDeclaredCNF encBits) encBool T S ∧
+      ComputableInO verify (encProd encDeclaredCNF encBits) encBool T S ∧
       verify (⟨0, [[(0, true)]]⟩, []) = false ∧
       (acceptCount (fun p => verify p != decide (0 < p.1.formula.modelCount))
         ⟨0, []⟩ 2 : ℝ) ≤ 4 := by
@@ -74,10 +90,10 @@ example :
         intro seed a ψ
         dsimp only
         intro _ _ _ _ hlen
-        have hdecl : encDeclaredCNF ⟨a.numVars, ψ⟩ = encPair encUnary encCNF (a.numVars, ψ) := rfl
+        have hdecl : encDeclaredCNF ⟨a.numVars, ψ⟩ = encProd encUnary encCNF (a.numVars, ψ) := rfl
         have hseed : (seed.take 1).length ≤ seed.length := List.length_take_le' ..
         dsimp only [allowance]
-        simp only [hdecl, length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
+        simp only [hdecl, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
         constructor <;> omega)
   have hleaf (a : DeclaredCNF) :
       acceptCount (fun p => p.2.headD true != decide (0 < p.1.formula.modelCount)) a 1 = 1 := by
@@ -97,6 +113,80 @@ example :
   simpa only [hvars, Nat.zero_div, Nat.zero_add, pow_one, show (2 : ℝ) * (1 / 2 * 2 ^ 2) = 4 by
     norm_num] using hvalid
 
+/-- The seeded assembly restores the factor for unused declared variables. Its leaf counter
+returns one on the empty support, while the assembled counter returns eight for three declared
+variables. It also returns zero on an out-of-range literal. -/
+example :
+    ∃ (verify : DeclaredCNF × List Bool → ℕ) (T S : DeclaredCNF × List Bool → ℕ),
+      ComputableInO verify (encProd encDeclaredCNF encBits) encNat T S ∧
+      verify (⟨0, [[(0, true)]]⟩, []) = 0 ∧ verify (⟨0, []⟩, []) = 1 ∧
+      SharpKSAT 2 [] = 1 ∧ verify (⟨3, []⟩, []) = 8 := by
+  let encInput := encProd encDeclaredCNF encBits
+  let V (p : DeclaredCNF × List Bool) := SharpKSAT 2 p.1.formula
+  have hformula : ComputableInPolyTime (fun p : DeclaredCNF × List Bool => p.1.formula)
+      encInput encCNF :=
+    encDeclaredCNF_formula_polyTime (ComputableInPolyTime.fst _ _)
+  obtain ⟨d, _, hformula⟩ := hformula.exists_degree
+  obtain ⟨e, hcount⟩ := SharpKSAT_computableInExpTime_one 2
+  obtain ⟨t, c, hcount, ht⟩ := hcount.exists_computableInO
+  let leafSize (p : DeclaredCNF × List Bool) :=
+    let a := p.1
+    let M := countingThresholdBase 2 (countingPowerBudget 2 a.numVars)
+    4 * a.numVars + 2 * nodeBound 2 (countingDepthCoeff 2 M) a.formula + p.2.length + 3
+  let allowance (p : DeclaredCNF × List Bool) :=
+    21 * leafSize p + (leafSize p + 1) ^ d + c * (2 ^ p.1.numVars * (leafSize p + 1) ^ e) + c
+  obtain ⟨verify, T, S, _, _, hverify, _, hreject, herror⟩ :=
+    exists_computableInO_seededCount_powerBudget (k := 2) (d := 2) le_rfl (by decide)
+      (V := V) (R := allowance) (Q := allowance) (ComputableInO.constZero 0)
+      (hcount.comp hformula.inO) (fun p => SharpKSAT_le_two_pow_numVars 2 p.1.formula) (by
+        intro seed a ψ
+        dsimp only
+        intro _ _ hsupport _ hlen
+        have hdecl : encDeclaredCNF ⟨a.numVars, ψ⟩ = encProd encUnary encCNF (a.numVars, ψ) := rfl
+        have hfull : (encInput (⟨a.numVars, ψ⟩, seed)).length ≤ leafSize (a, seed) := by
+          simp only [encInput, leafSize, hdecl, length_encProd, encBits_apply,
+            encUnary_apply, List.length_replicate]
+          omega
+        have hshort : (encInput (⟨a.numVars, ψ⟩, seed.take 0)).length ≤ leafSize (a, seed) := by
+          apply le_trans _ hfull
+          simp only [encInput, length_encProd, encBits_apply]
+          exact Nat.add_le_add_left (List.length_take_le' ..) _
+        have hwidth := (length_le_encProd_left encDeclaredCNF encBits (⟨a.numVars, ψ⟩, seed)).trans
+          hfull
+        have hpow := Nat.pow_le_pow_left (Nat.succ_le_succ hshort) d
+        have hvars : ψ.numVars ≤ a.numVars := by
+          simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsupport
+        have hlen' : (encCNF ψ).length ≤ leafSize (a, seed) :=
+          hlen.trans (by dsimp [leafSize]; omega)
+        have htime : t ψ ≤ c * (2 ^ a.numVars * (leafSize (a, seed) + 1) ^ e) + c := by
+          have h := ht ψ
+          rw [one_mul, Real.rpow_natCast] at h
+          have hbound : (t ψ : ℝ) ≤
+              c * ((2 : ℝ) ^ a.numVars * (leafSize (a, seed) + 1 : ℝ) ^ e) + c :=
+            h.trans (by
+              gcongr
+              norm_num)
+          exact_mod_cast hbound
+        dsimp only [encInput, Prod.fst, Nat.succ_eq_add_one] at hfull hwidth hpow
+        dsimp only [allowance, encInput, Prod.fst]
+        simp only [length_encProd] at hfull hwidth hpow ⊢
+        constructor <;> omega)
+  have hempty (n : ℕ) : verify (⟨n, []⟩, []) = 2 ^ n := by
+    have hvalid : CNF.validDeclaredInput 2 n [] = true :=
+      CNF.validDeclaredInput_eq_true_iff.mpr ⟨by simp, by simp [CNF.vars]⟩
+    have hrun := herror ⟨n, []⟩ 0 0 le_rfl hvalid (by
+      intro ψ
+      dsimp only
+      intro _ hw _ _ _ _
+      refine ⟨le_rfl, ?_⟩
+      have hz : acceptCount (fun p => V p != p.1.formula.modelCount) ⟨n, ψ⟩ 0 = 0 :=
+        acceptCount_eq_zero_iff.mpr fun _ => by simp [V, SharpKSAT_of_width hw]
+      simp only [hz, Nat.cast_zero, zero_mul, le_refl])
+    by_contra hne
+    norm_num [acceptCount_zero, CNF.modelCountOn_nil, Finset.card_range, hne] at hrun
+  exact ⟨verify, T, S, hverify, hreject (⟨0, [[(0, true)]]⟩, []) (by decide),
+    hempty 0, by decide, hempty 3⟩
+
 /-- The width-two solver can satisfy the assembly contract with exactly one wrong seed per
 leaf. The seed width exceeds the worst-case leaf-count exponent by at least two bits. -/
 example :
@@ -107,7 +197,7 @@ example :
           CNF.validDeclaredInput 2 a.numVars a.formula = true ∧ a.formula.Satisfiable})
         encDeclaredCNF ErrorModel.bounded DeclaredCNF.numVars q := by
   intro noisy
-  let encSeeded := encPair encDeclaredCNF encBits
+  let encSeeded := encProd encDeclaredCNF encBits
   let width (a : DeclaredCNF) := a.numVars + 3
   have hwidth : ComputableInPolyTime width encDeclaredCNF encUnary :=
     ComputableInPolyTime.unary_add' (encDeclaredCNF_numVars_polyTime ComputableInPolyTime.id')
@@ -151,8 +241,8 @@ example :
       (fun x => ?_)
     refine (hnode (x.2, x.1.numVars, x.1.formula)).trans (Nat.mul_le_mul_left C
       (Nat.pow_le_pow_left (Nat.add_le_add_right ?_ 1) D))
-    have he : encDeclaredCNF x.1 = encPair encUnary encCNF (x.1.numVars, x.1.formula) := rfl
-    simp only [L, encSeeded, he, length_encPair, encBits_apply]
+    have he : encDeclaredCNF x.1 = encProd encUnary encCNF (x.1.numVars, x.1.formula) := rfl
+    simp only [L, encSeeded, he, length_encProd, encBits_apply]
     omega
   have hB : PolyBounded L B :=
     (((PolyBounded.const 2).mul hN).add ((PolyBounded.const 5).mul .self)).add (.const 3)
@@ -170,15 +260,15 @@ example :
     let x := (a, seed)
     have hsize : (encSeeded (leaf, seed)).length ≤ B x := by
       have hformula : (encCNF ψ).length ≤ N (a, seed) := hadm.2.2.2.2
-      have hroot : encDeclaredCNF a = encPair encUnary encCNF (a.numVars, a.formula) := rfl
-      have hleaf : encDeclaredCNF leaf = encPair encUnary encCNF (a.numVars, ψ) := rfl
-      simp only [B, L, x, encSeeded, hroot, hleaf, length_encPair, encBits_apply,
+      have hroot : encDeclaredCNF a = encProd encUnary encCNF (a.numVars, a.formula) := rfl
+      have hleaf : encDeclaredCNF leaf = encProd encUnary encCNF (a.numVars, ψ) := rfl
+      simp only [B, L, x, encSeeded, hroot, hleaf, length_encProd, encBits_apply,
         encUnary_apply, List.length_replicate]
       omega
-    have hleaf := (length_le_encPair_left encDeclaredCNF encBits (leaf, seed)).trans hsize
+    have hleaf := (length_le_encProd_left encDeclaredCNF encBits (leaf, seed)).trans hsize
     have hquery : (encSeeded (leaf, seed.take (width leaf))).length ≤ B x := by
       refine le_trans ?_ hsize
-      simp only [encSeeded, length_encPair, encBits_apply]
+      simp only [encSeeded, length_encProd, encBits_apply]
       exact Nat.add_le_add_left (List.length_take_le' ..) _
     have htotal : 20 * (encSeeded (leaf, seed)).length + ((encDeclaredCNF leaf).length + 1) ^ dw +
         ((encSeeded (leaf, seed.take (width leaf))).length + 1) ^ dv ≤
@@ -200,8 +290,8 @@ example :
   · intro a ψ _ hadm
     let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
     have hwLen : width leaf ≤ 3 * ((encDeclaredCNF a).length + 1) := by
-      have hroot : encDeclaredCNF a = encPair encUnary encCNF (a.numVars, a.formula) := rfl
-      simp only [width, leaf, hroot, length_encPair, encUnary_apply, List.length_replicate]
+      have hroot : encDeclaredCNF a = encProd encUnary encCNF (a.numVars, a.formula) := rfl
+      simp only [width, leaf, hroot, length_encProd, encUnary_apply, List.length_replicate]
       omega
     have hw' : width leaf ≤ (2 : ℕ) ^ A * ((encDeclaredCNF a).length + 1) ^ E :=
       hwLen.trans (Nat.mul_le_mul h3A (Nat.le_self_pow (by dsimp only [E]; omega) _))
@@ -226,8 +316,8 @@ example :
       _ ≤ _ := mul_le_mul_of_nonneg_left hpow (by positivity)
 
 private abbrev Input := Unit × ℕ × CNF ℕ
-private abbrev encInput := encPair encUnit (encPair encUnary encCNF)
-private abbrev encLeaf := encPair (encPair encUnit encUnary) encCNF
+private abbrev encInput := encProd encUnit (encProd encUnary encCNF)
+private abbrev encLeaf := encProd (encProd encUnit encUnary) encCNF
 private def inputSize (x : Input) : ℕ := (encInput x).length
 
 private theorem not_polyBounded_of_self_power {Q : Input → ℕ}
@@ -250,7 +340,7 @@ private def nodeSize : Input → ℕ := fun (_, declared, formula) =>
     formula
 
 private def leafSize (x : Input) : ℕ :=
-  2 * ((encPair encUnit encUnary) (x.1, x.2.1)).length + 1 + nodeSize x
+  2 * ((encProd encUnit encUnary) (x.1, x.2.1)).length + 1 + nodeSize x
 
 private noncomputable def expAllowance (A n : ℕ) : ℕ :=
   (Finset.range (n + 1)).sup fun m => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale m)⌉₊
@@ -260,13 +350,13 @@ counts on the empty CNF with zero or three declared variables and satisfies the 
 when rejecting an out-of-range variable. -/
 theorem powerBudget_counts_with_superpolynomial_allowance :
     ∃ (Q count T S : Unit × ℕ × CNF ℕ → ℕ) (c e r : ℕ),
-      ¬ PolyBounded (fun x => (encPair encUnit (encPair encUnary encCNF) x).length) Q ∧
-      ComputableInO count (encPair encUnit (encPair encUnary encCNF)) encNat T S ∧
+      ¬ PolyBounded (fun x => (encProd encUnit (encProd encUnary encCNF) x).length) Q ∧
+      ComputableInO count (encProd encUnit (encProd encUnary encCNF)) encNat T S ∧
       count ((), 0, []) = 1 ∧ count ((), 3, []) = 8 ∧
       let declared : ℕ := 0
       let d : ℕ := 2
       let invalid : Unit × ℕ × CNF ℕ := ((), declared, [[(0, true)]])
-      let L := (encPair encUnit (encPair encUnary encCNF) invalid).length
+      let L := (encProd encUnit (encProd encUnary encCNF) invalid).length
       count invalid = 0 ∧
       (T invalid : ℝ) ≤ 6 * 2 ^ (3 * (declared + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) *
         (c * ((L : ℝ) + 1) ^ e + r) := by
@@ -286,7 +376,7 @@ theorem powerBudget_counts_with_superpolynomial_allowance :
   obtain ⟨count, T, S, c, e, hc, _, hspec, hT⟩ := hresult (by
     intro x ψ _ _ hsub _ hlen
     have hlen' : (encLeaf ((x.1, x.2.1), ψ)).length ≤ leafSize x := by
-      rw [leafSize, length_encPair]
+      rw [leafSize, length_encProd]
       exact Nat.add_le_add_left hlen _
     have hvars : ψ.numVars ≤ x.2.1 := by
       simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsub

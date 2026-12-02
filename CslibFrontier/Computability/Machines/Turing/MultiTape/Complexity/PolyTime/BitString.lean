@@ -85,7 +85,7 @@ theorem ofBits_reverse (w : List Bool) : ofBits w.reverse = Cslib.BitString.bina
 theorem length_encList_enumList (count : ℕ) :
     (encList encBits (Cslib.BitString.enumList count)).length =
       2 ^ count * (2 * count + 1) := by
-  simp [encList, Cslib.BitString.enumList, List.length_flatMap, List.map_map,
+  simp [encList, Cslib.BitString.enumList_eq_map_ofFn, List.length_flatMap, List.map_map,
     Function.comp_def]
 
 namespace ComputableInPolyTime
@@ -93,8 +93,8 @@ namespace ComputableInPolyTime
 /-- Frame the existing input encoding, charging every delimiter. -/
 @[fun_prop]
 theorem bitsFrame {α : Type} (enc : α ↪ List Bool) :
-    ComputableInPolyTime (fun a => Turing.MultiTapeTM.frame (enc a)) enc encBits :=
-  frame.comp (of_eq (f := enc) (encOut := encBits) fun _ => rfl)
+    ComputableInPolyTime (fun a => Cslib.Encoding.delimit (enc a)) enc encBits :=
+  delimit.comp (of_eq (f := enc) (encOut := encBits) fun _ => rfl)
 
 /-- Saturating binary decoding to unary is polynomial time on arbitrary input words. -/
 @[fun_prop]

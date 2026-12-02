@@ -118,22 +118,22 @@ private theorem isOraclePPTOn_majorityDirectAccess (k : ℕ) (δ : ℚ) :
       ProbOracleComp.sample (OracleComp.replicate k (sampleList (Nat.log 2 n + 1)))) :=
     (hwidth.sampleList.replicate (ComputableInPolyTime.const k)).isOraclePPTOn
   have hrequests : ComputableInPolyTime (fun p : ℕ × List (List Bool) => validRequests p.1 p.2)
-      (encPair encNat wordsEncoding) wordsEncoding :=
+      (encProd encNat wordsEncoding) wordsEncoding :=
     ComputableInPolyTime.filterWithInput (ComputableInPolyTime.snd _ _) <|
       ComputableInPolyTime.binary_lt'
         (ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd _ _))
         ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
-  have hreplies : IsOraclePPTOn (encPair encNat wordsEncoding) wordsEncoding
+  have hreplies : IsOraclePPTOn (encProd encNat wordsEncoding) wordsEncoding
       (fun p : ℕ × List (List Bool) => (validRequests p.1 p.2).mapM readBit) :=
     IsOraclePPTOn.mapM_query_take () hrequests (ComputableInPolyTime.const 1)
   have hdecide : ComputableInPolyTime
       (fun p : (ℕ × List (List Bool)) × List (List Bool) => decideReplies k δ p.1.1 p.2)
-      (encPair (encPair encNat wordsEncoding) wordsEncoding) encBool := by
-    let encInput := encPair (encPair encNat wordsEncoding) wordsEncoding
+      (encProd (encProd encNat wordsEncoding) wordsEncoding) encBool := by
+    let encInput := encProd (encProd encNat wordsEncoding) wordsEncoding
     have hlength := (ComputableInPolyTime.fst encNat wordsEncoding).comp
-      (ComputableInPolyTime.fst (encPair encNat wordsEncoding) wordsEncoding)
+      (ComputableInPolyTime.fst (encProd encNat wordsEncoding) wordsEncoding)
     have hcount := ComputableInPolyTime.countPWithInput (test := fun _ reply => reply.headD false)
-      (ComputableInPolyTime.snd (encPair encNat wordsEncoding) wordsEncoding)
+      (ComputableInPolyTime.snd (encProd encNat wordsEncoding) wordsEncoding)
       ((ComputableInPolyTime.headD (encA := encBool) false).comp
         (ComputableInPolyTime.snd encInput encBits))
     exact (computableInPolyTime_majoritySampleAccepts k δ).comp

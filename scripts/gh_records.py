@@ -18,10 +18,22 @@ leading `**`:
     HOLD owner=<id> until=<YYYY-MM-DDTHH:MMZ> reason=<free text to end of line>
     HOLD-RELEASED by=<id> reason=<text>
     CLAIM review head=<40-hex sha> by=<reviewer-id> until=<YYYY-MM-DDTHH:MMZ>
+    CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>
+    RELEASED by=<id> reason=<text>
+    TAKEOVER by=<id>
+
+A verdict, hold, claim or their release counts only in a post from a GitHub account with write
+access to the repository: an id in a line is a label that anyone can type. `posts` marks each post
+with `GitHub.can_write`'s answer for its account (one REST call per account, which GitHub answers
+only for a caller with write access), and `ignored_records` lists the lines that did not count.
 
 A hold is released by a later `HOLD-RELEASED` line from its owner (`maintainer` and the
-maintainer's login name each other), by a later one whose reason starts with `expired` once the
-hold's `until` has passed, or, for blocking purposes, when `until` passes. A verdict is a review or
+maintainer's login name each other, in a post from the maintainer's own account), by a later one
+whose reason starts with `expired` once the hold's `until` has passed, or, for blocking purposes,
+when `until` passes. A PR release requires
+the PR author's GitHub login; a later `TAKEOVER` closes it only when posted by a repository
+collaborator/member/owner (per GitHub's `author_association`) or by the returning PR author, while
+any other `TAKEOVER` line is kept as unverified text rather than clearing the release. A verdict is a review or
 comment whose first non-empty line begins with `**APPROVE**` or `**REQUEST_CHANGES**` followed by
 ` at <sha>`; a submitted review without such a line counts by its GitHub state (approved or changes
 requested) at the commit it was submitted on. Inline review comments are not read.
@@ -52,6 +64,10 @@ MIN_REMAINING = 500
 # `gh` reports both the primary and the secondary (abuse) limits with these words.
 RATE_LIMITED = re.compile(r"rate limit|HTTP 429|abuse detection", re.IGNORECASE)
 HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)")
+# GitHub's base roles for an account on a repository (it reports `maintain` as `write` and
+# `triage` as `read`), and those that can push.
+PERMISSIONS = frozenset({"admin", "write", "read", "none"})
+WRITE_PERMISSIONS = frozenset({"admin", "write"})
 
 
 class GitHubError(RuntimeError):
@@ -74,6 +90,7 @@ class GitHub:
         self._run, self._sleep = run, sleep
         self._retries, self._backoff = retries, backoff
         self._lock = threading.Lock()
+        self._writers: dict[str, bool] = {}
 
     def _gh(self, args: list[str], stdin: str | None = None) -> str:
         for attempt in range(self._retries + 1):
@@ -144,6 +161,28 @@ class GitHub:
             raise GitHubError(f"the account has {left} REST calls left until "
                               f"{fmt_time(reset)}, below the floor of {floor}; rerun later "
                               "or lower --min-remaining")
+
+    def can_write(self, login: str) -> bool:
+        """Whether the account `login` has write access to the repository; one GET per account.
+
+        GitHub answers only a caller that has write access itself. Any failure raises, a 404
+        included: GitHub answers 404 to a token that may not read the permission as well as for
+        a name it does not know, and reading either as "no" would silently drop that account's
+        holds and requests for changes. (The posts of a deleted account belong to `ghost`, which
+        GitHub answers for like any other account.)
+        """
+        key = login.lower()
+        with self._lock:
+            known = self._writers.get(key)
+        if known is not None:
+            return known
+        answer = self.get(f"repos/{self.repo}/collaborators/{quote(login, safe='')}/permission")
+        permission = answer.get("permission") if isinstance(answer, dict) else None
+        if permission not in PERMISSIONS:
+            raise GitHubError(f"GitHub returned no repository permission for `{login}`")
+        with self._lock:
+            self._writers[key] = permission in WRITE_PERMISSIONS
+        return permission in WRITE_PERMISSIONS
 
     def timeline(self, number: int) -> list[dict]:
         return self.get_all(f"repos/{self.repo}/issues/{number}/timeline?per_page=100")
@@ -236,6 +275,8 @@ class Post:
     seq: int = 0
     state: str = ""  # a review's state, lower case
     commit: str = ""  # a review's commit
+    author_association: str = ""  # GitHub's author_association, upper case
+    writer: bool = False  # whether the author has write access; only then do its records count
 
     def lines(self) -> list[str]:
         return self.body.splitlines()
@@ -244,23 +285,33 @@ class Post:
         return unfenced_lines(self.body)
 
 
-def posts(item: dict, events: list[dict]) -> list[Post]:
-    """The body, comments and submitted reviews of a PR or issue, oldest first."""
+def posts(item: dict, events: list[dict],
+          can_write: Callable[[str], bool] | None = None) -> list[Post]:
+    """The body, comments and submitted reviews of a PR or issue, oldest first.
+
+    `can_write` says whether an account has write access (`GitHub.can_write`), and each post is
+    marked with its answer. Without it no post is marked, so no verdict or record in them counts.
+    """
     found = [Post(parse_time(item["created_at"]), (item.get("user") or {}).get("login", ""),
-                  item.get("body") or "", item.get("html_url", ""), "body")]
+                  item.get("body") or "", item.get("html_url", ""), "body",
+                  author_association=(item.get("author_association") or "").upper())]
     for event in events:
         kind = event.get("event")
+        assoc = (event.get("author_association") or "").upper()
         if kind == "commented":
             found.append(Post(parse_time(event["created_at"]),
                               (event.get("user") or event.get("actor") or {}).get("login", ""),
-                              event.get("body") or "", event.get("html_url", ""), "comment"))
+                              event.get("body") or "", event.get("html_url", ""), "comment",
+                              author_association=assoc))
         elif kind == "reviewed" and event.get("submitted_at") and event.get("state") != "pending":
             found.append(Post(parse_time(event["submitted_at"]),
                               (event.get("user") or {}).get("login", ""), event.get("body") or "",
                               event.get("html_url", ""), "review", state=event.get("state", ""),
-                              commit=event.get("commit_id") or ""))
+                              commit=event.get("commit_id") or "", author_association=assoc))
     found.sort(key=lambda post: post.when)
-    return [Post(p.when, p.author, p.body, p.url, p.kind, i, p.state, p.commit)
+    return [Post(p.when, p.author, p.body, p.url, p.kind, i, p.state, p.commit,
+                 p.author_association,
+                 bool(p.author) and can_write is not None and can_write(p.author))
             for i, p in enumerate(found)]
 
 
@@ -271,6 +322,9 @@ HOLD = re.compile(PREFIX + r"HOLD owner=(\S+) until=" + STAMP + r" reason=(.*)$"
 RELEASE = re.compile(PREFIX + r"HOLD-RELEASED by=(\S+) reason=(.*)$")
 CLAIM = re.compile(PREFIX + r"CLAIM review head=([0-9a-f]{40}) by=(\S+) until=" + STAMP
                    + r"(?:\*\*)?[ \t]*$")
+CLAIM_RELEASE = re.compile(PREFIX + r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) reason=(.*)$")
+PR_RELEASE = re.compile(PREFIX + r"RELEASED by=(\S+) reason=(.*)$")
+TAKEOVER = re.compile(PREFIX + r"TAKEOVER by=(\S+?)(?:\*\*)?[ \t]*$")
 VERDICT = re.compile(r"[ \t]*\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
                      r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = timedelta(minutes=45)
@@ -296,13 +350,16 @@ def _record_time(value: str) -> datetime | None:
 
 
 def is_record_line(line: str) -> bool:
-    """Whether `line` is a well-formed `HOLD`, `HOLD-RELEASED` or `CLAIM review` record."""
+    """Whether `line` is a well-formed `HOLD`, `HOLD-RELEASED`, `CLAIM review` or `CLAIM-RELEASED`
+    record."""
     if match := HOLD.match(line):
         return _record_time(match.group(2)) is not None
     if RELEASE.match(line):
         return True
     if match := CLAIM.match(line):
         return _record_time(match.group(3)) is not None
+    if CLAIM_RELEASE.match(line):
+        return True
     return False
 
 
@@ -321,7 +378,9 @@ class Verdict:
 
 
 def verdict_of(post: Post) -> Verdict | None:
-    """The verdict a post records, if any."""
+    """The verdict a post records, if any; none when its account has no write access."""
+    if not post.writer:
+        return None
     first = next((line for line in post.lines() if line.strip()), "")
     match = VERDICT.match(first)
     if match and (post.kind != "review" or post.state != "dismissed"):
@@ -346,9 +405,16 @@ def current_approval(items: list[Post]) -> Verdict | None:
     return latest if latest and latest.decision == "APPROVE" else None
 
 
-def same_owner(owner: str, releaser: str, maintainer: str = MAINTAINER) -> bool:
+def releases(owner: str, by: str, account: str, maintainer: str = MAINTAINER) -> bool:
+    """Whether `HOLD-RELEASED by=<by>`, posted from `account`, comes from the owner of a hold
+    with `owner=<owner>`.
+
+    `maintainer` and the maintainer's login name each other, but only in a post from the
+    maintainer's own account: any account can type the word."""
     names = {"maintainer", maintainer}
-    return owner == releaser or (owner in names and releaser in names)
+    if owner in names:
+        return by in names and account.lower() == maintainer.lower()
+    return owner == by
 
 
 @dataclass
@@ -368,10 +434,14 @@ class Hold:
 
 
 def _scan_holds(items: list[Post],
-                maintainer: str = MAINTAINER) -> tuple[list[Hold], list[tuple[int, str]]]:
+                maintainer: str = MAINTAINER) -> tuple[list[Hold], list[tuple[int, str, str]]]:
+    """The formatted holds, and the `(seq, by, account)` of each `HOLD-RELEASED` line posted while
+    no formatted hold was open, read only in posts from accounts with write access."""
     found: list[Hold] = []
-    unmatched_releases: list[tuple[int, str]] = []
+    unmatched_releases: list[tuple[int, str, str]] = []
     for post in items:
+        if not post.writer:
+            continue
         for number, line in post.unfenced_lines():
             if match := HOLD.match(line):
                 until = _record_time(match.group(2))
@@ -385,20 +455,92 @@ def _scan_holds(items: list[Post],
                 for hold in found:
                     if hold.released_by:
                         continue
-                    if (same_owner(hold.owner, by, maintainer)
+                    if (releases(hold.owner, by, post.author, maintainer)
                             or (reason.startswith("expired") and hold.until <= post.when)):
                         hold.released_by = post
                         matched = True
                     else:
                         hold.other_releases.append(by)
                 if not matched and not had_open:
-                    unmatched_releases.append((post.seq, by))
+                    unmatched_releases.append((post.seq, by, post.author))
     return found, unmatched_releases
 
 
 def holds(items: list[Post], maintainer: str = MAINTAINER) -> list[Hold]:
-    """Every formatted hold outside fenced code blocks, with the release line that released it."""
+    """Every formatted hold outside fenced code blocks, with the release line that released it.
+
+    Holds and releases are read only in posts from accounts with write access."""
     return _scan_holds(items, maintainer)[0]
+
+
+def ignored_records(items: list[Post]) -> list[tuple[Post, str]]:
+    """The verdicts and record lines in posts from accounts without write access, oldest first.
+
+    None of them counts, so each is returned with its post for a person to read."""
+    found: list[tuple[Post, str]] = []
+    for post in items:
+        if post.writer:
+            continue
+        first = next((line for line in post.lines() if line.strip()), "")
+        if VERDICT.match(first):
+            found.append((post, excerpt(first)))
+        elif post.kind == "review" and post.state in ("approved", "changes_requested"):
+            found.append((post, f"a review that {post.state.replace('_', ' ')}"))
+        found += [(post, excerpt(line)) for _, line in post.unfenced_lines()
+                  if is_record_line(line)]
+    return found
+
+
+# GitHub `author_association` values that identify a repository maintainer or coordinator.
+COORDINATOR_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+
+
+@dataclass(frozen=True)
+class Takeover:
+    by: str
+    post: Post
+
+
+@dataclass
+class Release:
+    by: str
+    reason: str
+    post: Post
+    unverified_takeovers: list[Takeover] = field(default_factory=list)
+
+
+def open_release(items: list[Post], author: str | None = None) -> Release | None:
+    """The last author-posted `RELEASED` line, unless an authorized `TAKEOVER` followed it.
+
+    Only posts from the PR author's GitHub login (`author`, defaulting to the PR body's author)
+    can open a release. A `TAKEOVER` closes it only when posted by a repository coordinator
+    (`OWNER`, `MEMBER` or `COLLABORATOR` in GitHub's `author_association`) or by the returning PR
+    author; any other `TAKEOVER` line is recorded on `unverified_takeovers` instead.
+    """
+    pr_author = (
+        author if author is not None
+        else next((p.author for p in items if p.kind == "body" and p.author), "")
+    ).strip().lower()
+    if not pr_author:
+        return None
+    found: Release | None = None
+    for post in items:
+        post_author = post.author.strip().lower()
+        is_owner = post_author == pr_author
+        authorized_takeover = (
+            is_owner or post.author_association.upper() in COORDINATOR_ASSOCIATIONS
+        )
+        for _, line in post.unfenced_lines():
+            if match := PR_RELEASE.match(line):
+                if is_owner:
+                    found = Release(clean_id(match.group(1)), clean_reason(match.group(2)), post)
+            elif match := TAKEOVER.match(line):
+                if found is not None:
+                    if authorized_takeover:
+                        found = None
+                    else:
+                        found.unverified_takeovers.append(Takeover(clean_id(match.group(1)), post))
+    return found
 
 
 @dataclass
@@ -419,20 +561,28 @@ class Claim:
 
 
 def claims(items: list[Post]) -> list[Claim]:
-    """Each reviewer's latest review claim per head on the PR, with the verdict that ended it.
+    """Each reviewer's latest review claim per head on the PR, with the post that ended it.
 
-    A verdict ends a claim when it is posted after the claim at the claimed head by the same
-    reviewer (`by <id>` on its verdict line, or mentioning `<id>` when no other reviewer id is on
-    the verdict line).
+    A verdict or `CLAIM-RELEASED` line ends a claim when posted after it at the claimed head by the
+    same reviewer (for a verdict, `by <id>` on its verdict line, or mentioning `<id>` when no other
+    reviewer id is on the verdict line). Claims and their releases are read only in posts from
+    accounts with write access.
     """
     latest: dict[tuple[str, str], Claim] = {}
     for post in items:
+        if not post.writer:
+            continue
         for _, line in post.unfenced_lines():
             if match := CLAIM.match(line):
                 until = _record_time(match.group(3))
                 if until is not None:
                     head, by = match.group(1), clean_id(match.group(2))
                     latest[(by, head)] = Claim(head, by, until, post)
+            elif match := CLAIM_RELEASE.match(line):
+                head, by = match.group(1), clean_id(match.group(2))
+                claim = latest.get((by, head))
+                if claim is not None and claim.ended_by is None:
+                    claim.ended_by = post
     for verdict in verdicts(items):
         for claim in latest.values():
             if (claim.ended_by is not None or verdict.post.seq <= claim.post.seq
@@ -496,8 +646,9 @@ def free_text_holds(items: list[Post], since: Post | None,
             if is_record_line(line):
                 continue
             human = bool(HUMAN_REVIEW.search(line))
-            if any(seq > post.seq and (not human or same_owner("maintainer", by, maintainer))
-                   for seq, by in unmatched_releases):
+            if any(seq > post.seq
+                   and (not human or releases("maintainer", by, account, maintainer))
+                   for seq, by, account in unmatched_releases):
                 continue
             if (_strong(line) or (weak_ok and WEAK_HOLD.search(line))
                     or (talk_ok and QUEUE_TALK.search(line))):

@@ -44,7 +44,7 @@ theorem length_constHash (k x : List Bool) : (constHash k x).length = k.length :
 
 theorem polyTime_constHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.fst encBits encBits
 
 /-- A one-coin, one-query PCP verifier whose `queryTable` has 2 entries (`[1000, 5]`). -/
@@ -220,7 +220,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
 -- Non-vacuous `HashFamily.kilianTableExtraction_npRelation` client on `headTrueRel`.
 example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
     ∃ (V : PCPVerifier (List Bool)) (compile : List Bool × List Bool → List Bool),
-      ComputableInPolyTime compile (encPair encBits encBits) encBits ∧
+      ComputableInPolyTime compile (encProd encBits encBits) encBits ∧
       (∀ ext : KilianExtractedTable (List Bool),
         1 * 2 ^ V.coins ext.stmt <
           2 * acceptCount

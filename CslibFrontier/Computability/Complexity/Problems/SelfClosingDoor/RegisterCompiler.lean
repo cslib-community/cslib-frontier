@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterEncoding
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Wiring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
@@ -487,10 +488,9 @@ private theorem machine_program_path {p : Program} {s t : State}
         (Program.Reachable.length hprefix hs) hist)
 
 private theorem machine_reachable_valid {p : Program} {s t : MachineState}
-    (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) : t.Valid p := by
-  induction hr with
-  | refl => exact hs
-  | tail _ hstep ih => exact hstep.valid_target ih
+    (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) : t.Valid p :=
+  (Relation.preserves_reflTransGen_iff (r := MachineStep p) (P := (·.Valid p))).mpr
+    (fun _ _ hstep hv => hstep.valid_target hv) hr hs
 
 private theorem machine_reachable_actual {p : Program} {s t : MachineState}
     (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) :
@@ -511,11 +511,9 @@ private theorem actual_reachable_complete {p : Program} {s : MachineState} {t : 
     exact ⟨v, hu.tail hv, he⟩
 
 private theorem certified_reachable {p : Program} {s : MachineState}
-    (hr : Relation.ReflTransGen (MachineStep p) (boundary p p.initialState) s) :
-    Certified p s := by
-  induction hr with
-  | refl => exact Certified.boundary p.initialState .refl
-  | tail _ hstep ih => exact ih.step hstep
+    (hr : Relation.ReflTransGen (MachineStep p) (boundary p p.initialState) s) : Certified p s :=
+  (Relation.preserves_reflTransGen_iff (r := MachineStep p) (P := Certified p)).mpr
+    (fun _ _ hstep hc => hc.step hstep) hr (Certified.boundary p.initialState .refl)
 
 private theorem Certified.accepts {p : Program} {s : MachineState}
     (hs : Certified p s) (hp : s.location = .external p.target) : p.Accepts := by
@@ -554,20 +552,20 @@ private theorem entry_polyTime : ComputableInPolyTime entry encNat encNat := by
 
 private theorem input_polyTime :
     ComputableInPolyTime (fun q : ℕ × Bool => input q.1 q.2)
-      (encPair encNat encBool) encNat := by
+      (encProd encNat encBool) encNat := by
   fun_prop [input]
 
 private theorem output_polyTime :
     ComputableInPolyTime (fun q : ℕ × Bool => output q.1 q.2)
-      (encPair encNat encBool) encNat := by
+      (encProd encNat encBool) encNat := by
   have hi := input_polyTime
   fun_prop [output]
 
 private theorem registerDoor_polyTime :
     ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
-      (encPair encBool encUnary) encDoor := by
+      (encProd encBool encUnary) encDoor := by
   have hr : ComputableInPolyTime (fun q : Bool × ℕ => q.2)
-      (encPair encBool encUnary) encNat :=
+      (encProd encBool encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hi := input_polyTime
   have ho := output_polyTime
@@ -575,9 +573,9 @@ private theorem registerDoor_polyTime :
 
 private theorem markerDoor_polyTime :
     ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
-      (encPair encInstruction encUnary) encDoor := by
+      (encProd encInstruction encUnary) encDoor := by
   have hj : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
-      (encPair encInstruction encUnary) encNat :=
+      (encProd encInstruction encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have he := entry_polyTime
   have hx := external_polyTime
@@ -598,7 +596,7 @@ private theorem registerDoors_polyTime :
 private theorem markerDoors_polyTime :
     ComputableInPolyTime markerDoors encProgram (encList encDoor) := by
   have hz : ComputableInPolyTime (fun p : Program => p.instructions.zipIdx)
-      encProgram (encList (encPair encInstruction encUnary)) := by fun_prop
+      encProgram (encList (encProd encInstruction encUnary)) := by fun_prop
   have hm := markerDoor_polyTime
   fun_prop [markerDoors]
 
@@ -623,14 +621,14 @@ private theorem coreWiring_polyTime :
 private theorem instructionWiring_polyTime :
     ComputableInPolyTime instructionWiring encProgram (encList encTunnel) := by
   have hz : ComputableInPolyTime (fun p : Program => p.instructions.zipIdx)
-      encProgram (encList (encPair encInstruction encUnary)) := by fun_prop
+      encProgram (encList (encProd encInstruction encUnary)) := by fun_prop
   have hb : ComputableInPolyTime
       (fun q : Instruction × ℕ =>
         [Tunnel.mk (external q.1.source) (entry q.2),
           Tunnel.mk (entry q.2) (input q.1.register q.1.guard)])
-      (encPair encInstruction encUnary) (encList encTunnel) := by
+      (encProd encInstruction encUnary) (encList encTunnel) := by
     have hj : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
-        (encPair encInstruction encUnary) encNat :=
+        (encProd encInstruction encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     have hx := external_polyTime
     have he := entry_polyTime

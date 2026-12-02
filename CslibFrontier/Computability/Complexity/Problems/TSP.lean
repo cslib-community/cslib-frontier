@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 
@@ -152,7 +153,7 @@ up at an index capped by the number of rows. -/
 @[fun_prop]
 theorem computableInPolyTime_tourLength :
     ComputableInPolyTime (fun x : List (List ℕ) × List ℕ => tourLength x.1 x.2)
-      (encPair (encList (encList encNat)) (encList encNat)) encNat := by
+      (encProd (encList (encList encNat)) (encList encNat)) encNat := by
   have heq : (fun x : List (List ℕ) × List ℕ => tourLength x.1 x.2) = fun x =>
       ((List.range x.2.length).map fun k =>
         dist x.1 ((x.2 ++ [x.2.headD 0]).getD k 0)
@@ -164,12 +165,12 @@ theorem computableInPolyTime_tourLength :
   refine hsum.comp (mapWithInput (range.comp ((length_list encNat).comp (snd _ _))) ?_)
   have hq : ComputableInPolyTime
       (fun q : (List (List ℕ) × List ℕ) × ℕ => q.1.2 ++ [q.1.2.headD 0])
-      (encPair (encPair (encList (encList encNat)) (encList encNat)) encUnary)
+      (encProd (encProd (encList (encList encNat)) (encList encNat)) encUnary)
       (encList encNat) := by fun_prop
   have hrow : ComputableInPolyTime
       (fun q : (List (List ℕ) × List ℕ) × ℕ =>
         q.1.1.getD ((q.1.2 ++ [q.1.2.headD 0]).getD q.2 0) [])
-      (encPair (encPair (encList (encList encNat)) (encList encNat)) encUnary)
+      (encProd (encProd (encList (encList encNat)) (encList encNat)) encUnary)
       (encList encNat) :=
     listGetD_binary [] (by fun_prop) ((listGetD 0).comp (hq.prod (snd _ _)))
   exact listGetD_binary 0 hrow
@@ -201,16 +202,16 @@ theorem isVerifier : IsVerifier encTSP (Polynomial.X ^ 2) verifier TSP := by
 /-- The `TSP` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encTSP encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encTSP encBits) encBool := by
   have hV : ComputableInPolyTime (fun x : TSPInstance => List.range x.dist.length) encTSP
       (encList encNat) := by
     exact (range.comp ((length_list (encList encNat)).comp
       (by fun_prop : ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)))))
       |>.reencodeList unary_to_binary
   have hD : ComputableInPolyTime (fun q : TSPInstance × List ℕ => q.1.dist)
-      (encPair encTSP (encList encNat)) (encList (encList encNat)) := by fun_prop
+      (encProd encTSP (encList encNat)) (encList (encList encNat)) := by fun_prop
   have hb : ComputableInPolyTime (fun q : TSPInstance × List ℕ => q.1.bound)
-      (encPair encTSP (encList encNat)) encNat := by fun_prop
+      (encProd encTSP (encList encNat)) encNat := by fun_prop
   have hlen := computableInPolyTime_tourLength.comp (hD.prod (snd _ (encList encNat)))
   exact Graph.computableInPolyTime_verifyOrdering hV (binary_le' hlen hb)
 
@@ -271,12 +272,6 @@ private theorem getD_map_of_lt {l : List ℕ} {f : ℕ → ℕ} {j : ℕ} (hj : 
   rw [List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_map,
     List.getD_eq_getElem _ _ hj]
 
-private theorem getD_lt {l : List ℕ} {n : ℕ} (hn : 0 < n) (hl : ∀ a ∈ l, a < n) (j : ℕ) :
-    l.getD j 0 < n := by
-  rw [List.getD_eq_getElem?_getD]
-  rcases h : l[j]? with _ | a
-  exacts [hn, hl a (List.mem_of_getElem? h)]
-
 /-- **Correctness of the reduction to `TSP`.** A graph has a Hamiltonian cycle exactly when its
 distance matrix has a closed tour of length at most the number of cities. -/
 theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
@@ -299,8 +294,11 @@ theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
       have hn0 : 0 < V.length := by omega
       have hplen : p.length = V.length := by rw [hp.length_eq, List.length_range]
       have hplt : ∀ a ∈ p, a < V.length := fun a ha => List.mem_range.1 (hp.subset ha)
-      have hget := getD_lt hn0 (l := p ++ p.take 1) fun a ha =>
-        (List.mem_append.1 ha).elim (hplt a) fun ha => hplt a (List.mem_of_mem_take ha)
+      have hget (j : ℕ) : (p ++ p.take 1).getD j 0 < V.length :=
+        (List.getD_mem_or (p ++ p.take 1) j 0).elim
+          (fun ha => (List.mem_append.1 ha).elim (hplt _)
+            fun ha => hplt _ (List.mem_of_mem_take ha))
+          fun h0 => by rw [h0]; exact hn0
       -- Every step of the tour costs `1`, so it joins adjacent vertices.
       rw [TSP.tourLength_eq_sum] at hlen
       have hone : ∀ k < V.length, G.adjBool (V.getD ((p ++ p.take 1).getD k 0) 0)
@@ -371,7 +369,7 @@ theorem computableInPolyTime_toTSP : ComputableInPolyTime toTSP encGraph encTSP 
       encUnary := (length_list _).comp hV
   have hrow : ComputableInPolyTime
       (fun p : Graph × ℕ => p.1.distinctVertices.map fun v => if p.1.adjBool p.2 v then 1 else 2)
-      (encPair encGraph encNat) (encList encNat) :=
+      (encProd encGraph encNat) (encList encNat) :=
     mapWithInput (hV.comp (fst _ _))
       (Graph.computableInPolyTime_adjBool.ite (const 1) (const 2))
   exact (unary_lt' hn (const 3)).ite_decide (const _)

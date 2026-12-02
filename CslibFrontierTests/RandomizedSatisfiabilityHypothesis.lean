@@ -57,6 +57,11 @@ example (h : rSH) :
 example {k : ℕ} (hk : 3 ≤ k) : WeakRETH ↔ WeakRKETH k :=
   rSH_iff_WeakRETH.symm.trans (rSH_iff_WeakRKETH hk)
 
+-- The counting equivalence keeps the bound on the probability of an incorrect exact count.
+example (h : rSharpSH) :
+    ¬ComputesWithErrorInPowerExpTime SharpThreeSAT encCNF encNat (1 / 3) CNF.numVars (1 / 2) :=
+  rSharpSH_iff_WeakRSharpETH.mp h _ (by norm_num) (by norm_num)
+
 -- The general transfer applies at a fixed exponent to a concrete deterministic reduction.
 example (h : rSH) :
     ¬SolvesWithErrorInPowerExpTime (ofSet ThreeSAT) encCNF ErrorModel.bounded
@@ -83,10 +88,10 @@ example :
   have hr : ComputableInO (fun n : ℕ => n) encUnary encUnary
       (fun n => (encUnary n).length) (fun n => (encUnary n).length) :=
     ComputableInO.of_eq fun _ => rfl
-  have hV := ComputableInO.const (encIn := encPair encUnary encBits) (encMid := encBool) true
+  have hV := ComputableInO.const (encIn := encProd encUnary encBits) (encMid := encBool) true
   obtain ⟨_, _, _, _, _, _, _, herr⟩ := computableInO_amplifySeededMajority
     (ComputableInO.const (encMid := encUnary) 0) hr hV
-    (R := fun a => (encPair encUnary encBits (a, [])).length)
+    (R := fun a => (encProd encUnary encBits (a, [])).length)
     (fun a w hw => by
       obtain rfl := List.length_eq_zero_iff.mp hw
       exact le_rfl)
@@ -99,12 +104,12 @@ private theorem seededBoolSolver : ∃ q : ℝ, 1 / 2 < q ∧ 0 < q ∧ q < 1 �
     SolvesWithErrorInPowerExpTime (ofSet ({true} : Set Bool)) encBool ErrorModel.bounded
       (fun _ => 0) q := by
   let V (p : Bool × List Bool) := p.1 ^^ p.2.isEmpty
-  have hV : ComputableInPolyTime V (encPair encBool encBits) encBool :=
+  have hV : ComputableInPolyTime V (encProd encBool encBits) encBool :=
     ComputableInPolyTime.bool_xor.comp ((ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.bitsIsEmpty.comp (ComputableInPolyTime.snd _ _)))
   obtain ⟨d, htime⟩ := ComputableInExpTime.of_computableInPolyTime
     (μ := fun _ => 0) hV
-  have hpower : ComputableInPowerExpTime V (encPair encBool encBits) encBool
+  have hpower : ComputableInPowerExpTime V (encProd encBool encBits) encBool
       ((fun _ : Bool => 0) ∘ Prod.fst) (1 / 2) :=
     ⟨0, d, by simpa only [Nat.cast_zero, zero_mul] using htime⟩
   have hcount (a : Bool) {n : ℕ} (hn : n ≠ 0) (w : Fin n → Bool) :
@@ -136,7 +141,7 @@ private theorem seededBoolSolver : ∃ q : ℝ, 1 / 2 < q ∧ 0 < q ∧ q < 1 �
 example : ∃ (q : ℝ) (width : Bool → ℕ) (verify : Bool × List Bool → Bool),
     1 / 2 < q ∧ q < 1 ∧
     ComputableInPowerExpTime width encBool encUnary (fun _ => 0) q ∧
-    ComputableInPowerExpTime verify (encPair encBool encBits) encBool (fun _ => 0) q ∧
+    ComputableInPowerExpTime verify (encProd encBool encBits) encBool (fun _ => 0) q ∧
     (acceptCount (fun x => !verify x) true (width true) : ℝ) ≤ (1 / 6 : ℝ) * 2 ^ width true ∧
     (acceptCount verify false (width false) : ℝ) ≤ (1 / 3 : ℝ) * 2 ^ width false := by
   obtain ⟨q, hq, _, hq', h⟩ := seededBoolSolver

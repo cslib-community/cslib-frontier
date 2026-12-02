@@ -30,6 +30,11 @@ projection):
   every party's view after every inner activation (including network queries); per-party activation
   histories remain open under #8377 item 6.
 
+Scope note: `NetState` is shared across all `onInput` and `onNet` handlers, so this builder
+isolates only per-party `PartyState` slots; inter-party communication isolation depends on handlers
+factoring through an explicit channel interface rather than reading arbitrary shared `NetState`
+fields.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.DistributedState`: per-party state array paired with shared
@@ -328,18 +333,18 @@ theorem corruptRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ 
       exact (P.mem_support_closeEval_handle_input κ i x s' hy' hji).symm
   · by_cases hi : i ∈ C
     · have hji : j ≠ i := fun h => hj (h ▸ hi)
-      simp only [corruptRouter, hi, ↓reduceIte] at hy'
+      simp only [corruptRouter, routeNet, hi, ↓reduceIte] at hy'
       dsimp only [Functor.map, StateT.map] at hy'
       erw [Machine.mem_support_closeEval_bind] at hy'
       obtain ⟨z, hz, hy''⟩ := hy'
       erw [Machine.mem_support_closeEval_pure] at hy''
       rw [hy'']
       exact (P.mem_support_closeEval_handle_input κ i x s' hz hji).symm
-    · simp only [corruptRouter, hi, ↓reduceIte] at hy'
+    · simp only [corruptRouter, routeNet, hi, ↓reduceIte] at hy'
       change y' ∈ (Machine.closeEval (pure (Sum.inl none, s'))).support at hy'
       rw [Machine.mem_support_closeEval_pure] at hy'
       rw [hy']
-  · simp only [corruptRouter] at hy'
+  · simp only [corruptRouter, routeNet] at hy'
     dsimp only [Functor.map, StateT.map] at hy'
     erw [Machine.mem_support_closeEval_bind] at hy'
     obtain ⟨z, hz, hy''⟩ := hy'

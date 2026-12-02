@@ -59,7 +59,7 @@ abbrev State.rank (s : State α) : ℕ := s.2.2
 
 /-- A framed input, followed by the raw prefix and binary residual rank. -/
 @[expose] def stateEncoding (enc : α ↪ List Bool) : State α ↪ List Bool :=
-  encPair enc (encPair encBits encNat)
+  encProd enc (encProd encBits encNat)
 
 /-- One binary split, with an unchanged state once the requested output length is reached. -/
 @[expose] def step (mass : α → List Bool → ℕ) (depth : α → ℕ) (s : State α) : State α :=
@@ -82,10 +82,8 @@ theorem step_rank_le (mass : α → List Bool → ℕ) (depth : α → ℕ) (s :
   split_ifs <;> simp only [Nat.sub_le, le_refl]
 
 @[simp] theorem iterate_step_input (mass : α → List Bool → ℕ) (depth : α → ℕ)
-    (n : ℕ) (s : State α) : ((step mass depth)^[n] s).input = s.input := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [Function.iterate_succ_apply', step_input, ih]
+    (n : ℕ) (s : State α) : ((step mass depth)^[n] s).input = s.input :=
+  congrFun (Function.iterate_invariant (funext (step_input mass depth)) n) s
 
 /-- The prefix accumulated by the loop is the recursive decoder's output, appended to the
 initial prefix. The depth condition guarantees that each requested split is active. -/
@@ -111,7 +109,7 @@ private theorem state_length_step_le (enc : α ↪ List Bool) (mass : α → Lis
       Nat.size_le_size (Nat.sub_le rank (mass a (pre ++ [false])))
   simp only [step]
   split_ifs <;>
-    simp only [stateEncoding, length_encPair, encBits_apply,
+    simp only [stateEncoding, length_encProd, encBits_apply,
       List.length_append, List.length_singleton] <;> omega
 
 private theorem state_length_iterate_le (enc : α ↪ List Bool) (mass : α → List Bool → ℕ)
@@ -138,7 +136,7 @@ private theorem length_polyTime : ComputableInPolyTime List.length encBits encNa
 
 private theorem finish_polyTime {enc : α ↪ List Bool} {depth : α → ℕ}
     (hd : ComputableInPolyTime depth enc encNat) :
-    ComputableInPolyTime (finish depth) (encPair (stateEncoding enc) encNat)
+    ComputableInPolyTime (finish depth) (encProd (stateEncoding enc) encNat)
       (stateEncoding enc) := by
   open ComputableInPolyTime in
     have hstate := fst (stateEncoding enc) encNat

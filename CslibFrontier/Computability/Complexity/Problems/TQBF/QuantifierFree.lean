@@ -125,14 +125,14 @@ def evalStep (σ : ℕ → Bool) (stack : List Bool) (t : Kind × ℕ) : List Bo
 /-- **The scan of the tokens** of a quantifier-free formula pushes its value. -/
 theorem foldl_evalStep {φ : QBF ℕ} (hφ : φ.QuantifierFree) (σ : ℕ → Bool) (stack : List Bool) :
     φ.tokens.reverse.foldl (evalStep σ) stack = φ.eval σ :: stack := by
+  rw [List.foldl_reverse]
   induction φ generalizing stack with
   | var | top | bot => rfl
   | not _ ih =>
-    simp only [tokens, List.reverse_cons, List.foldl_append, ih hφ, List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, ih hφ]
     rfl
   | and _ _ ihφ ihψ | or _ _ ihφ ihψ =>
-    simp only [tokens, List.reverse_cons, List.reverse_append, List.foldl_append, ihψ hφ.2,
-      ihφ hφ.1, List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, List.foldr_append, ihψ hφ.2, ihφ hφ.1]
     rfl
   | ex | all => exact hφ.elim
 
@@ -150,7 +150,7 @@ theorem computableInPolyTime_decide_quantifierFree :
     simp
   simp only [h]
   have hk : ComputableInPolyTime (fun p : QBF ℕ × (QBF.Kind × ℕ) => !p.2.1.isQuantifier)
-      (encPair encQBF encToken) encBool :=
+      (encProd encQBF encToken) encBool :=
     (of_finite (encIn := encKind) (encOut := encBool) fun k : QBF.Kind => !k.isQuantifier).comp
       (by fun_prop)
   fun_prop
@@ -160,14 +160,14 @@ assignment, is polynomial-time. -/
 private theorem evalStepAt_pt (k : QBF.Kind) :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × (QBF.Kind × ℕ) =>
       QBF.evalStepAt (fun v => p.1.1.contains v) k p.2.2 p.1.2)
-      (encPair (encPair (encList encNat) (encList encBool)) encToken) (encList encBool) := by
+      (encProd (encProd (encList encNat) (encList encBool)) encToken) (encList encBool) := by
   cases k <;> simp only [QBF.evalStepAt] <;> fun_prop
 
 /-- A step of the scan is polynomial-time. -/
 private theorem evalStep_pt :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × (QBF.Kind × ℕ) =>
       QBF.evalStep (fun v => p.1.1.contains v) p.1.2 p.2)
-      (encPair (encPair (encList encNat) (encList encBool)) encToken) (encList encBool) :=
+      (encProd (encProd (encList encNat) (encList encBool)) encToken) (encList encBool) :=
   finite_cases (tagEncoding := encKind)
     (tag := fun p : (List ℕ × List Bool) × (QBF.Kind × ℕ) => p.2.1)
     (branch := fun k p => QBF.evalStepAt (fun v => p.1.1.contains v) k p.2.2 p.1.2)
@@ -180,7 +180,7 @@ private theorem length_evalStep_le (σ : ℕ → Bool) (stack : List Bool) (t : 
   simp only [QBF.evalStep]
   cases k <;> simp only [QBF.evalStepAt] <;>
     rcases stack with _ | ⟨a, _ | ⟨b, stack⟩⟩ <;>
-    simp only [encList_cons, List.length_append, length_frame, encList_nil, List.length_nil,
+    simp only [encList_cons, List.length_append, length_delimit, encList_nil, List.length_nil,
       List.headD_nil, List.headD_cons, List.tail_nil, List.tail_cons, encBool_apply,
       List.length_singleton] <;> omega
 
@@ -190,10 +190,10 @@ exactly the listed variables true. On a quantifier-free formula the scan returns
 theorem computableInPolyTime_evalTokens :
     ComputableInPolyTime (fun p : QBF ℕ × List ℕ =>
       (p.1.tokens.reverse.foldl (QBF.evalStep fun v => p.2.contains v) []).headD false)
-      (encPair encQBF (encList encNat)) encBool := by
+      (encProd encQBF (encList encNat)) encBool := by
   have hfold : ComputableInPolyTime (fun p : QBF ℕ × List ℕ =>
       p.1.tokens.reverse.foldl (QBF.evalStep fun v => p.2.contains v) [])
-      (encPair encQBF (encList encNat)) (encList encBool) :=
+      (encProd encQBF (encList encNat)) (encList encBool) :=
     foldlWith_of_bounded_growth (encA := encToken) (encL := encList encToken)
       (step := fun (l : List ℕ) => QBF.evalStep fun v => l.contains v)
       (par := Prod.snd) (by fun_prop) (by fun_prop) (const []) evalStep_pt

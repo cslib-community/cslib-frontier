@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -345,6 +346,70 @@ noncomputable def toCellProbeWide (C : WordRAM.StateTransitionImpl P D w base pa
   refine ⟨S.1, ⟨S.2.val, S.2.property.1, fun s o => (S.2.property.2 s o).trans ?_⟩⟩
   rw [wideLayout_overhead, persistentRegCount_eq_persCount]
 
+private theorem toCellProbeLayout_fst_heq
+    (C₁ C₂ : WordRAM.StateTransitionImpl P D w base params s₀)
+    {regCells wCell : ℕ}
+    (L₁ : RegLayout r_ds P.input base C₁.space w regCells wCell)
+    (L₂ : RegLayout r_ds P.input base C₂.space w regCells wCell)
+    (hsp : C₁.space = C₂.space) (hL : HEq L₁ L₂)
+    (henc : C₁.encode = C₂.encode) (hdec : C₁.decode = C₂.decode)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j) :
+    HEq (C₁.toCellProbeLayout L₁ hd₀ hfr hpar).1 (C₂.toCellProbeLayout L₂ hd₀ hfr hpar).1 := by
+  let h₁ := C₁.initFresh_zeroMem hd₀ hfr hpar
+  let h₂ := C₂.initFresh_zeroMem hd₀ hfr hpar
+  obtain ⟨t₁, _, he₁⟩ := (Classical.choose_spec h₁).1
+  obtain ⟨t₂, _, he₂⟩ := (Classical.choose_spec h₂).1
+  have hy : Classical.choose h₁ = Classical.choose h₂ := (he₁.unique he₂).1
+  change HEq
+    (Scheme.mk (L₁.pack (Classical.choose h₁)) fun o =>
+      simProgDetAuto L₁ (P.code.program P.output) (C₁.encode o)
+        (fun _ regs => C₁.decode o regs) default)
+    (Scheme.mk (L₂.pack (Classical.choose h₂)) fun o =>
+      simProgDetAuto L₂ (P.code.program P.output) (C₂.encode o)
+        (fun _ regs => C₂.decode o regs) default)
+  rw [hy]
+  generalize C₁.space = s₁ at L₁ hsp hL ⊢
+  generalize C₂.space = s₂ at L₂ hsp hL ⊢
+  subst hsp
+  cases eq_of_heq hL
+  rw [henc, hdec]
+
+/-- Two `WordRAM.StateTransitionImpl` certificates over the same `SubroutineCode P` with identical
+`space`, `encode`, and `decode` (e.g., differing only in potential or charge) induce the exact same
+deterministic `toCellProbe` scheme. -/
+theorem toCellProbe_fst_heq
+    (C₁ C₂ : WordRAM.StateTransitionImpl P D w base params s₀)
+    (hsp : C₁.space = C₂.space) (henc : C₁.encode = C₂.encode) (hdec : C₁.decode = C₂.decode)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j) :
+    HEq (C₁.toCellProbe hd₀ hfr hpar).1 (C₂.toCellProbe hd₀ hfr hpar).1 :=
+  toCellProbeLayout_fst_heq C₁ C₂ _ _ hsp (by rw [hsp]) henc hdec hd₀ hfr hpar
+
+/-- Two `WordRAM.StateTransitionImpl` certificates over the same `SubroutineCode P` with identical
+`space`, `encode`, and `decode` induce the exact same deterministic `toCellProbeWide` scheme. -/
+theorem toCellProbeWide_fst_heq
+    (C₁ C₂ : WordRAM.StateTransitionImpl P D w base params s₀)
+    (hsp : C₁.space = C₂.space) (henc : C₁.encode = C₂.encode) (hdec : C₁.decode = C₂.decode)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j) :
+    HEq (C₁.toCellProbeWide hd₀ hfr hpar).1 (C₂.toCellProbeWide hd₀ hfr hpar).1 :=
+  toCellProbeLayout_fst_heq C₁ C₂ _ _ hsp (by rw [hsp]) henc hdec hd₀ hfr hpar
+
+/-- If a `WordRAM.StateTransitionImpl` has identically zero potential (a worst-case certificate),
+then its induced `toCellProbe` implementation also has identically zero potential. -/
+theorem toCellProbe_potential_eq_zero (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    (hzero : ∀ x, C.potential x = 0)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j)
+    (m : Mem (C.space + persistentRegCount P) w) :
+    (C.toCellProbe hd₀ hfr hpar).2.val.potential m = 0 :=
+  hzero _
+
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
 
 /-! ### 2. Flat `(p_init, p_op)` Las Vegas simulation and contrapositive lower-bound transfer -/
@@ -585,9 +650,10 @@ private theorem bounded_zeroOutside_bind_map {α : Type*} {β : Type*} {r w base
     ∀ a₁ ∈ (ν.bind fun a => (μ_step a).map (stepState a)).support,
       (dataOf a₁).Bounded w ∧
         ∀ addr ∉ (Block.mk base space).footprint, (dataOf a₁).mem addr = 0 := by
-  intro a₁ ha₁
-  obtain ⟨a, ha, hb_map⟩ := (PMF.mem_support_bind_iff _ _ _).mp ha₁
-  obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hb_map
+  rw [Probability.PMF.forall_mem_support_bind]
+  intro a ha
+  rw [PMF.support_map, Set.forall_mem_image]
+  intro b hb
   obtain ⟨hb_bdd, hmod⟩ := hstep_mod a ha b hb
   exact hdata a b ▸ ⟨hb_bdd, fun addr haddr => (hmod addr haddr).trans ((hsupp a ha).2 addr haddr)⟩
 
@@ -641,12 +707,10 @@ private theorem tsum_expectedProbesFrom_cons_le {Op : Type*} {Result : Op → Ty
       (∑' a, ν a * ∑' b, μ_step a b * P_cp.expectedProbesFrom (memOf (stepState a b)) ops_rem) =
         ∑' a₁, (ν.bind fun a => (μ_step a).map (stepState a)) a₁ *
           P_cp.expectedProbesFrom (memOf a₁) ops_rem := by
-    rw [Probability.PMF.tsum_bind_mul]
-    refine tsum_congr fun a => congrArg (ν a * ·) (Probability.PMF.tsum_map_mul (μ_step a)
-      (stepState a) (fun a₁ => P_cp.expectedProbesFrom (memOf a₁) ops_rem)).symm
+    simp only [Probability.PMF.tsum_bind_mul, Probability.PMF.tsum_map_mul]
   refine (Probability.PMF.tsum_mul_mono_support ν hpt_supp).trans ?_
   simp only [mul_add, add_assoc]
-  rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, ν.tsum_coe, one_mul, hbind_eq, ← add_assoc]
+  rw [tsum_add, tsum_add, Probability.PMF.tsum_mul_const, hbind_eq, ← add_assoc]
   exact (add_le_add le_rfl hexp_rem).trans_eq (by
     simp only [List.length_cons, Nat.cast_add, Nat.cast_one]; ring)
 

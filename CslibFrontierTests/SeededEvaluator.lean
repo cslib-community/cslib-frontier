@@ -21,7 +21,7 @@ private noncomputable def markedSample (n : ℕ) : ProbComp (List Bool) := do
 -- A nontrivial support invariant survives every supplied seed, including the empty seed.
 example : ∃ evaluate : ℕ → List Bool → List Bool,
     ComputableInPolyTime (fun p : ℕ × List Bool => evaluate p.1 p.2)
-      (encPair encUnary encBits) encBits ∧
+      (encProd encUnary encBits) encBits ∧
     ∀ n coins, (evaluate n coins).length = n + 1 ∧ (evaluate n coins).headD false = true := by
   have hp : IsPPTOn encUnary encBits markedSample := by unfold markedSample; ppt
   obtain ⟨_, _, evaluate, hefficient, hsupported, _⟩ := hp.exists_total_seeded_evaluator
@@ -36,7 +36,7 @@ example : ∃ evaluate : ℕ → List Bool → List Bool,
 -- a valid natural number on every seed, and preserves the entire distribution for longer seeds.
 example : ∃ (c d : ℕ) (evaluate : ℕ → List Bool → ℕ),
     ComputableInPolyTime (fun p : ℕ × List Bool => evaluate p.1 p.2)
-      (encPair encUnary encBits) encUnary ∧
+      (encProd encUnary encBits) encUnary ∧
     (∀ n coins, evaluate n coins = n ∨ evaluate n coins = n + 1) ∧
     ∀ n extra, ProbComp.eval (do
       let bit ← ProbComp.uniform Bool
@@ -63,7 +63,7 @@ example : ∃ (c d : ℕ) (evaluate : ℕ → List Bool → ℕ),
 -- This asserts the two marginal laws; it does not assert independence when coins are reused.
 example : ∃ (c d : ℕ) (evaluate : List Bool → List Bool → List Bool),
     ComputableInPolyTime (fun p : List Bool × List Bool => evaluate p.1 p.2)
-      (encPair encBits encBits) encBits ∧
+      (encProd encBits encBits) encBits ∧
     ∀ (a b : List Bool) length,
       c * (a.length + 1) ^ d ≤ length → c * (b.length + 1) ^ d ≤ length →
       (BitString.uniformList length).map (fun coins => (evaluate coins a).headD false) =

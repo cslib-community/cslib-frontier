@@ -46,7 +46,7 @@ certificate soundness proof in `Majorant.lean`:
   Hadamard variance bounds on `pairCost u 0`.
 * `integral_abs_mul_abs_le_sqrt_prod`, `integral_abs_mul_abs_le_div_sqrt`,
   `integral_abs_mul_abs_le_cubic_corr`: bivariate Gaussian absolute-product upper bounds for
-  `cexMode ∈ {0, 1, 2}`.
+  the unit, determinant, and correlation witnesses, respectively.
 * `pairCost_zero_le_planar_out`, `pairCost_zero_le_planar_in`: conditioned planar quadrilateral and
   interior-cone Gaussian upper bounds on `pairCost u 0`.
 
@@ -700,113 +700,26 @@ private def perm23 : Fin 4 → Fin 4
 private def permPairs : Fin 4 → Fin 4
   | 0 => 2 | 1 => 3 | 2 => 0 | 3 => 1
 
+private theorem perm23_conj_perm01 {α : Type*} (u : Fin 4 → α) :
+    u ∘ perm23 = ((u ∘ permPairs) ∘ perm01) ∘ permPairs := by
+  funext i
+  fin_cases i <;> rfl
+
 private theorem schurPairIneq_perm01 {sab scd sac sbd sad sbc σ : ℝ}
     (h : schurPairIneq sab scd sac sbd sad sbc (-σ)) :
     schurPairIneq sab scd sbc sad sbd sac σ := by
   unfold schurPairIneq at h ⊢
   dsimp only at h ⊢
-  linarith [show (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 - scd) -
-          (2 * (3 / 14 * ((sbc + sad + sbd + sac) / 4) +
-            σ * (8 / 35) * ((sbc + sad - sbd - sac) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sbc - sad + sbd - sac) / 4) +
-            σ * (8 / 35) * ((sbc - sad - sbd + sac) / 4))) ^ 2 =
-      (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 - scd) -
-          (2 * (3 / 14 * ((sac + sbd + sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd - sad - sbc) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sac - sbd + sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd - sad + sbc) / 4))) ^ 2 by ring,
-    show (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 + scd) -
-          (2 * (3 / 14 * ((sbc - sad - sbd + sac) / 4) +
-            σ * (8 / 35) * ((sbc - sad + sbd - sac) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sbc + sad - sbd - sac) / 4) +
-            σ * (8 / 35) * ((sbc + sad + sbd + sac) / 4))) ^ 2 =
-      (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 + scd) -
-          (2 * (3 / 14 * ((sac - sbd - sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd + sad - sbc) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sac + sbd - sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd + sad + sbc) / 4))) ^ 2 by ring,
-    show ((1322905 / 1000000 + sab) *
-          (2 * (3 / 14 * ((sbc + sad + sbd + sac) / 4) +
-            σ * (8 / 35) * ((sbc + sad - sbd - sac) / 4))) *
-          (2 * (3 / 14 * ((sbc - sad - sbd + sac) / 4) +
-            σ * (8 / 35) * ((sbc - sad + sbd - sac) / 4))) +
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sbc - sad + sbd - sac) / 4) +
-            σ * (8 / 35) * ((sbc - sad - sbd + sac) / 4))) *
-          (2 * (3 / 14 * ((sbc + sad - sbd - sac) / 4) +
-            σ * (8 / 35) * ((sbc + sad + sbd + sac) / 4)))) ^ 2 =
-      ((1322905 / 1000000 + sab) *
-          (2 * (3 / 14 * ((sac + sbd + sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd - sad - sbc) / 4))) *
-          (2 * (3 / 14 * ((sac - sbd - sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd + sad - sbc) / 4))) +
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sac - sbd + sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd - sad + sbc) / 4))) *
-          (2 * (3 / 14 * ((sac + sbd - sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd + sad + sbc) / 4)))) ^ 2 by ring]
+  ring_nf at h ⊢
+  exact h
 
 private theorem schurPairIneq_perm23 {sab scd sac sbd sad sbc σ : ℝ}
     (h : schurPairIneq sab scd sac sbd sad sbc (-σ)) :
     schurPairIneq sab scd sad sbc sac sbd σ := by
   unfold schurPairIneq at h ⊢
   dsimp only at h ⊢
-  linarith [show (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 - scd) -
-          (2 * (3 / 14 * ((sad + sbc + sac + sbd) / 4) +
-            σ * (8 / 35) * ((sad + sbc - sac - sbd) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sad - sbc + sac - sbd) / 4) +
-            σ * (8 / 35) * ((sad - sbc - sac + sbd) / 4))) ^ 2 =
-      (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 - scd) -
-          (2 * (3 / 14 * ((sac + sbd + sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd - sad - sbc) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sac - sbd + sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd - sad + sbc) / 4))) ^ 2 by ring,
-    show (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 + scd) -
-          (2 * (3 / 14 * ((sad - sbc - sac + sbd) / 4) +
-            σ * (8 / 35) * ((sad - sbc + sac - sbd) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sad + sbc - sac - sbd) / 4) +
-            σ * (8 / 35) * ((sad + sbc + sac + sbd) / 4))) ^ 2 =
-      (1322905 / 1000000 + sab) *
-        ((1322905 / 1000000 - sab) * (1322905 / 1000000 + scd) -
-          (2 * (3 / 14 * ((sac - sbd - sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd + sad - sbc) / 4))) ^ 2) -
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sac + sbd - sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd + sad + sbc) / 4))) ^ 2 by ring,
-    show ((1322905 / 1000000 + sab) *
-          (2 * (3 / 14 * ((sad + sbc + sac + sbd) / 4) +
-            σ * (8 / 35) * ((sad + sbc - sac - sbd) / 4))) *
-          (2 * (3 / 14 * ((sad - sbc - sac + sbd) / 4) +
-            σ * (8 / 35) * ((sad - sbc + sac - sbd) / 4))) +
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sad - sbc + sac - sbd) / 4) +
-            σ * (8 / 35) * ((sad - sbc - sac + sbd) / 4))) *
-          (2 * (3 / 14 * ((sad + sbc - sac - sbd) / 4) +
-            σ * (8 / 35) * ((sad + sbc + sac + sbd) / 4)))) ^ 2 =
-      ((1322905 / 1000000 + sab) *
-          (2 * (3 / 14 * ((sac + sbd + sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd - sad - sbc) / 4))) *
-          (2 * (3 / 14 * ((sac - sbd - sad + sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd + sad - sbc) / 4))) +
-        (1322905 / 1000000 - sab) *
-          (2 * (3 / 14 * ((sac - sbd + sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac - sbd - sad + sbc) / 4))) *
-          (2 * (3 / 14 * ((sac + sbd - sad - sbc) / 4) +
-            -σ * (8 / 35) * ((sac + sbd + sad + sbc) / 4)))) ^ 2 by ring]
+  ring_nf at h ⊢
+  exact h
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem isAdmissiblePair_comp_perm01 {u : Fin 4 → E} (h : IsAdmissiblePair u) :
@@ -823,22 +736,6 @@ private theorem isAdmissiblePair_comp_perm01 {u : Fin 4 → E} (h : IsAdmissible
     rw [c10]; exact schurPairIneq_perm23 hs4
   · change schurPairIneq ⟪u 2, u 3⟫ ⟪u 1, u 0⟫ ⟪u 1, u 2⟫ ⟪u 0, u 3⟫ ⟪u 0, u 2⟫ ⟪u 1, u 3⟫ (-1)
     rw [c10]; exact schurPairIneq_perm23 (by simpa only [neg_neg] using hs3)
-
-omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
-private theorem isAdmissiblePair_comp_perm23 {u : Fin 4 → E} (h : IsAdmissiblePair u) :
-    IsAdmissiblePair (u ∘ perm23) := by
-  rcases h with ⟨hu, hab, hcd, hac, had, hbc, hbd, hs1, hs2, hs3, hs4⟩
-  have c32 : ⟪u 3, u 2⟫ = ⟪u 2, u 3⟫ := real_inner_comm _ _
-  refine ⟨fun i => hu (perm23 i), hab, ?_, had, hac, hbd, hbc, ?_, ?_, ?_, ?_⟩
-  · change (9428 / 10000 : ℝ) ≤ ⟪u 3, u 2⟫; rwa [c32]
-  · change schurPairIneq ⟪u 0, u 1⟫ ⟪u 3, u 2⟫ ⟪u 0, u 3⟫ ⟪u 1, u 2⟫ ⟪u 0, u 2⟫ ⟪u 1, u 3⟫ 1
-    rw [c32]; exact schurPairIneq_perm23 hs2
-  · change schurPairIneq ⟪u 0, u 1⟫ ⟪u 3, u 2⟫ ⟪u 0, u 3⟫ ⟪u 1, u 2⟫ ⟪u 0, u 2⟫ ⟪u 1, u 3⟫ (-1)
-    rw [c32]; exact schurPairIneq_perm23 (by simpa only [neg_neg] using hs1)
-  · change schurPairIneq ⟪u 3, u 2⟫ ⟪u 0, u 1⟫ ⟪u 0, u 3⟫ ⟪u 1, u 2⟫ ⟪u 1, u 3⟫ ⟪u 0, u 2⟫ 1
-    rw [c32]; exact schurPairIneq_perm01 hs4
-  · change schurPairIneq ⟪u 3, u 2⟫ ⟪u 0, u 1⟫ ⟪u 0, u 3⟫ ⟪u 1, u 2⟫ ⟪u 1, u 3⟫ ⟪u 0, u 2⟫ (-1)
-    rw [c32]; exact schurPairIneq_perm01 (by simpa only [neg_neg] using hs3)
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem isAdmissiblePair_comp_permPairs {u : Fin 4 → E} (h : IsAdmissiblePair u) :
@@ -862,11 +759,15 @@ private theorem isAdmissiblePair_comp_permPairs {u : Fin 4 → E} (h : IsAdmissi
   · change schurPairIneq ⟪u 0, u 1⟫ ⟪u 2, u 3⟫ ⟪u 2, u 0⟫ ⟪u 3, u 1⟫ ⟪u 3, u 0⟫ ⟪u 2, u 1⟫ (-1)
     rwa [c02, c13, c12, c03]
 
+omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
+private theorem isAdmissiblePair_comp_perm23 {u : Fin 4 → E} (h : IsAdmissiblePair u) :
+    IsAdmissiblePair (u ∘ perm23) := by
+  rw [perm23_conj_perm01]
+  exact isAdmissiblePair_comp_permPairs (isAdmissiblePair_comp_perm01
+    (isAdmissiblePair_comp_permPairs h))
+
 private theorem twoVertexCost_perm01 :
     ∀ b0 b1 b2 b3 : Bool, twoVertexCost b1 b0 b2 b3 = twoVertexCost b0 b1 b2 b3 := by decide
-
-private theorem twoVertexCost_perm23 :
-    ∀ b0 b1 b2 b3 : Bool, twoVertexCost b0 b1 b3 b2 = twoVertexCost b0 b1 b2 b3 := by decide
 
 private theorem twoVertexCost_permPairs :
     ∀ b0 b1 b2 b3 : Bool, twoVertexCost b2 b3 b0 b1 = twoVertexCost b0 b1 b2 b3 := by decide
@@ -877,17 +778,15 @@ private theorem pairCost_comp_perm01 (u : Fin 4 → E) (t : ℝ) :
   congr 1 with x
   exact_mod_cast twoVertexCost_perm01 _ _ _ _
 
-private theorem pairCost_comp_perm23 (u : Fin 4 → E) (t : ℝ) :
-    pairCost (u ∘ perm23) t = pairCost u t := by
-  rw [pairCost_eq_integral_twoVertexCost, pairCost_eq_integral_twoVertexCost]
-  congr 1 with x
-  exact_mod_cast twoVertexCost_perm23 _ _ _ _
-
 private theorem pairCost_comp_permPairs (u : Fin 4 → E) (t : ℝ) :
     pairCost (u ∘ permPairs) t = pairCost u t := by
   rw [pairCost_eq_integral_twoVertexCost, pairCost_eq_integral_twoVertexCost]
   congr 1 with x
   exact_mod_cast twoVertexCost_permPairs _ _ _ _
+
+private theorem pairCost_comp_perm23 (u : Fin 4 → E) (t : ℝ) :
+    pairCost (u ∘ perm23) t = pairCost u t := by
+  rw [perm23_conj_perm01, pairCost_comp_permPairs, pairCost_comp_perm01, pairCost_comp_permPairs]
 
 /-- **Dihedral `D_4` symmetry reduction.** Every `IsAdmissiblePair u` can be reindexed to an
 admissible `4`-tuple `v` with identical `pairCost · 0` satisfying `0 ≤ pairO1 v ≤ pairO2 v`. -/

@@ -81,27 +81,27 @@ example : ComputableInPolyTime (fun g : Graph Bool =>
 example : ComputableInPolyTime (fun p : Bool × Graph Bool =>
     let g := p.2.addLoops true
     g.checkEdge equalityOrTrue true false [p.1, false] 0)
-    (encPair encBool (Graph.encoding encBool)) encBool := by
+    (encProd encBool (Graph.encoding encBool)) encBool := by
   have heval : ComputableInPolyTime
       (fun p : Bool × Bool × Bool => equalityOrTrue p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool :=
+      (encProd encBool (encProd encBool encBool)) encBool :=
     .of_finite _
   fun_prop
 
 example {C α : Type} (enc : C ↪ List Bool) (alphabet : α ↪ List Bool)
     (eval : C → α → α → Bool) (fallback : C) (label : α)
     (heval : ComputableInPolyTime (fun p : C × α × α => eval p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool) :
+      (encProd enc (encProd alphabet alphabet)) encBool) :
     ComputableInPolyTime
       (fun p : Graph C × List α × ℕ =>
         p.1.checkEdge eval fallback label p.2.1 (p.2.2 + 1))
-      (encPair (Graph.encoding enc) (encPair (encList alphabet) encUnary)) encBool := by
+      (encProd (Graph.encoding enc) (encProd (encList alphabet) encUnary)) encBool := by
   polytime
 
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool × ℕ =>
       p.1.checkEdge equalityOrTrue true false p.2.1 p.2.2)
-    (encPair (Graph.encoding encBool) (encPair encBits encUnary)) encBool := by
+    (encProd (Graph.encoding encBool) (encProd encBits encUnary)) encBool := by
   unfold Graph.checkEdge equalityOrTrue
   polytime
 
@@ -127,7 +127,7 @@ private theorem rotateReflection_eq (n : ℕ) (v : Fin n) (d : Bool) :
 
 private theorem isPolyTime_rotateReflection :
     ComputableInPolyTime rotateReflection
-      (encPair encUnary (encPair encUnary encBool)) (encPair encUnary encBool) := by
+      (encProd encUnary (encProd encUnary encBool)) (encProd encUnary encBool) := by
   unfold rotateReflection
   polytime
 
@@ -158,21 +158,21 @@ example : (Graph.mk 0 ([] : List (Edge Bool))).cloudRotation false rotateReflect
 example : ComputableInPolyTime
     (fun p : Graph Bool × ((ℕ × Bool) × Bool) =>
       p.1.cloudRotation false rotateReflection p.2)
-    (encPair (Graph.encoding encBool) (encPair (encPair encUnary encBool) encBool))
-    (encPair (encPair encUnary encBool) encBool) := by
+    (encProd (Graph.encoding encBool) (encProd (encProd encUnary encBool) encBool))
+    (encProd (encProd encUnary encBool) encBool) := by
   have hrotate := isPolyTime_rotateReflection
   fun_prop
 
 example (rotate : ℕ × (ℕ × Bool) → ℕ × Bool)
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary encBool)) (encPair encUnary encBool)) :
+      (encProd encUnary (encProd encUnary encBool)) (encProd encUnary encBool)) :
     ComputableInPolyTime
       (fun p : Graph Bool × ((ℕ × Bool) × Bool) =>
         let members := p.1.cloud false (p.1.endpoint false p.2.1)
         let next := rotate (members.length, members.idxOf p.2.1, p.2.2)
         (members[next.1]?.getD p.2.1, next.2))
-      (encPair (Graph.encoding encBool) (encPair (encPair encUnary encBool) encBool))
-      (encPair (encPair encUnary encBool) encBool) := by polytime
+      (encProd (Graph.encoding encBool) (encProd (encProd encUnary encBool) encBool))
+      (encProd (encProd encUnary encBool) encBool) := by polytime
 
 example :
     cloudGraph.cloudRotation false rotateReflection ((0, true), false) =

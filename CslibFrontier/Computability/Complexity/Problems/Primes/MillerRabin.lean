@@ -95,30 +95,30 @@ the round. -/
 
 /-- A Miller–Rabin round is computable in polynomial time. -/
 theorem passes_polyTime :
-    ComputableInPolyTime (fun p : ℕ × ℕ => passes p.1 p.2) (encPair encNat encNat) encBool := by
+    ComputableInPolyTime (fun p : ℕ × ℕ => passes p.1 p.2) (encProd encNat encNat) encBool := by
   unfold passes
   apply ComputableInPolyTime.anyWithInput (encA := encUnary)
   · fun_prop
   · have hexp : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.1.1 / 2 ^ q.2)
-        (encPair (encPair encNat encNat) encUnary) encNat := by
+        (encProd (encProd encNat encNat) encUnary) encNat := by
       fun_prop
     have hpow : ComputableInPolyTime
         (fun q : (ℕ × ℕ) × ℕ => q.1.2 ^ (q.1.1 / 2 ^ q.2) % (q.1.1 + 1))
-        (encPair (encPair encNat encNat) encUnary) encNat :=
+        (encProd (encProd encNat encNat) encUnary) encNat :=
       ComputableInPolyTime.binary_powMod (by fun_prop) hexp (by fun_prop) fun _ => Nat.succ_pos _
     have hmod2 := ComputableInPolyTime.binary_mod' hexp (ComputableInPolyTime.const 2)
     have hdivisible := ComputableInPolyTime.binary_mod'
-      ((ComputableInPolyTime.fst (encPair encNat encNat) encUnary).fst')
+      ((ComputableInPolyTime.fst (encProd encNat encNat) encUnary).fst')
       (ComputableInPolyTime.binary_two_pow.comp
-        (ComputableInPolyTime.snd (encPair encNat encNat) encUnary))
+        (ComputableInPolyTime.snd (encProd encNat encNat) encUnary))
     fun_prop
 
 /-- The Miller–Rabin verifier is computable in polynomial time. -/
 theorem verifier_polyTime :
-    ComputableInPolyTime verifier (encPair encNat encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encNat encBits) encBool := by
   have hinner : ComputableInPolyTime
       (fun x : ℕ × List Bool => (x.1 - 1, 1 + ofBits x.2 % (x.1 - 1)))
-      (encPair encNat encBits) (encPair encNat encNat) := by
+      (encProd encNat encBits) (encProd encNat encNat) := by
     have hn := ComputableInPolyTime.fst encNat encBits
     have hpred := ComputableInPolyTime.binary_sub.comp
       (hn.prod (ComputableInPolyTime.const 1))
@@ -129,7 +129,7 @@ theorem verifier_polyTime :
       ((ComputableInPolyTime.const 1).prod hrem))
   have hpasses : ComputableInPolyTime
       (fun x : ℕ × List Bool => passes (x.1 - 1) (1 + ofBits x.2 % (x.1 - 1)))
-      (encPair encNat encBits) encBool :=
+      (encProd encNat encBits) encBool :=
     passes_polyTime.comp hinner
   have hmod2 := ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.fst encNat encBits) (ComputableInPolyTime.const 2)

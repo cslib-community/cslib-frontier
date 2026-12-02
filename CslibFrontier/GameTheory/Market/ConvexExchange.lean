@@ -180,13 +180,8 @@ theorem isConvexProgramFeasible_iff_isCompetitiveEquilibrium
     have hinc_le_exp : ∀ i, E.toExchangeMarket.income p i ≤ expenditure p (x i) := fun i =>
       le_of_mul_le_mul_left ((hinc_le_util i).trans (hutil_le_exp i)) (hr_pos i)
     have hsum_eq : ∑ i : I, E.toExchangeMarket.income p i = ∑ i : I, expenditure p (x i) := by
-      rw [E.toExchangeMarket.sum_income p, expenditure_eq_sum]
-      calc ∑ g : G, p g * E.toExchangeMarket.totalSupply g
-          = ∑ g : G, p g * ∑ i : I, x i g :=
-              sum_congr rfl fun g _ => by rw [hclear g]
-        _ = ∑ i : I, expenditure p (x i) := by
-              simp only [expenditure_eq_sum, mul_sum]
-              exact sum_comm
+      rw [E.toExchangeMarket.sum_income p, ← expenditure_sum]
+      exact congrArg (expenditure p) (funext hclear).symm
     have hexp_eq : ∀ i, expenditure p (x i) = E.toExchangeMarket.income p i := fun i => by
       have hdiff0 : ∑ k : I, (expenditure p (x k) - E.toExchangeMarket.income p k) = 0 := by
         rw [sum_sub_distrib, hsum_eq, sub_self]

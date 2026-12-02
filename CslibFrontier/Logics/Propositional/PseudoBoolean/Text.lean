@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.ToDigits
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import Mathlib.Data.List.MinMax
 
 /-!
 # A text front end for the VeriPB kernel-proof checker
@@ -106,6 +107,11 @@ by `j` is exactly a conflict of `j` under the negation of `C`; for other constra
 an implication that CakePB accepts. Everything else (`pol` operations `c`, `m`, `n` and `-`,
 relative constraint numbers, `i`, `ia` and `e` without a constraint number, `e` in a subproof,
 `del spec`, levels, and the conclusion `UNSAT` without an ID) is rejected.
+
+**Shrunk variables.** `solx` also reads the variables it shrinks, as `*x` (`solx x1 *x2;`):
+VeriPB's `shrunk_solution` at revision `f50be284`, beyond the documentation and CakePB. Only a
+variable is shrunk (`*~x` is not read), and only in `solx`: `sol` and `soli` reject `*x`, as
+VeriPB does.
 
 **Constraint labels.** Constraint labels of the augmented format (§5, "Constraint Labels") are
 also accepted, as VeriPB 3.0.2 reads them; CakePB rejects them in a proof. A label `@l`
@@ -1061,6 +1067,20 @@ private def lits (N : Names) : List String → Option (List (Literal ℕ) × Lis
   | t :: ts => (N.lit? t).bind fun l => (lits N ts).map fun (ls, rest) => (l :: ls, rest)
   | [] => none
 
+/-- The items of a `solx` solution, up to `;`: literals, and variables marked as shrunk by `*`
+(VeriPB's `shrunk_solution` at revision `f50be284`, beyond the 22 June 2026 documentation and
+CakePB). Only a variable can be shrunk: `*~x` is not read. -/
+private def shrunkLits (N : Names) :
+    List String → Option ((List (Literal ℕ) × List ℕ) × List String)
+  | ";" :: ts => some (([], []), ";" :: ts)
+  | t :: ts =>
+    match dropChar? '*' t with
+    | some r =>
+      (N.var? r).bind fun v => (shrunkLits N ts).map fun ((ls, S), rest) => ((ls, v :: S), rest)
+    | none =>
+      (N.lit? t).bind fun l => (shrunkLits N ts).map fun ((ls, S), rest) => ((l :: ls, S), rest)
+  | [] => none
+
 mutual
 
 /-- An implicational step: `pol`, `rup`, or `pbc` with its subproof, numbered by `c`, with the
@@ -1369,10 +1389,13 @@ private def topStep (N : Names) (fuel : ℕ) (c : Numbering) :
     match lits N ts with
     | some (ρ, ";" :: rest) => some ([.sol ρ], none, c, rest)
     | _ => none
-  | k@"solx" :: ts | k@"soli" :: ts =>
+  | "solx" :: ts =>
+    match shrunkLits N ts with
+    | some ((ρ, S), ";" :: rest) => some ([.solx ρ S], some c.next, c.skip 1, rest)
+    | _ => none
+  | "soli" :: ts =>
     match lits N ts with
-    | some (ρ, ";" :: rest) =>
-      some ([if k == "solx" then .solx ρ else .soli ρ], some c.next, c.skip 1, rest)
+    | some (ρ, ";" :: rest) => some ([.soli ρ], some c.next, c.skip 1, rest)
     | _ => none
   | "obji" :: v :: ";" :: rest => (int? v).map fun v => ([.obji v], some c.next, c.skip 1, rest)
   | "obju" :: kind :: ts =>
@@ -1580,16 +1603,6 @@ theorem exists_checkRed_of_checkOPBOutput {opb pbp : String} {out : Option Strin
   obtain ⟨I, P, hI, hP, hc, -⟩ := of_checkOPBOutput h'
   exact ⟨I, P, hI, hP, hc⟩
 
-/-- Bounds from a maximum fold: it is at least its start and each folded value. -/
-private theorem le_foldr_max {α : Type} (g : α → ℕ) (b : ℕ) (l : List α) :
-    b ≤ l.foldr (fun x m => max (g x) m) b ∧ ∀ x ∈ l, g x ≤ l.foldr (fun x m => max (g x) m) b := by
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    simp only [List.foldr_cons, List.mem_cons, forall_eq_or_imp]
-    exact ⟨ih.1.trans (le_max_right _ _), le_max_left _ _,
-      fun y hy => (ih.2 y hy).trans (le_max_right _ _)⟩
-
 /-- **The names of an OPB text read each of its OPB names**: a standard name as its number. -/
 theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
     (hn : isOPBName (bareName t) = true) :
@@ -1601,8 +1614,10 @@ theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
   have hb : (opbNames s).base = b := rfl
   cases hv : stdVar? (bareName t) with
   | some v =>
-    have hlt : v < b :=
-      (le_foldr_max (fun v => v + 1) 0 _).2 v (List.mem_filterMap.2 ⟨_, hmem, hv⟩)
+    have hlt : v < b := Nat.lt_of_succ_le (by
+      simpa only [b, List.foldr_map, Function.comp_def] using
+        List.le_max_of_le' 0 (List.mem_map_of_mem (f := (· + 1))
+          (List.mem_filterMap.2 ⟨_, hmem, hv⟩)) (le_refl (v + 1)))
     exact ⟨v, by simp [Names.var?, hv, hb, hlt], fun _ h => Option.some.inj h⟩
   | none =>
     have hin : bareName t ∈ (opbNames s).others := by

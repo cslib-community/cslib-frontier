@@ -87,7 +87,7 @@ round trip; arbitrary malformed candidate outputs are checked before acceptance.
     have hword := ComputableInPolyTime.fst encBits enc
     have hvalue := ComputableInPolyTime.snd encBits enc
     have hbits : ComputableInPolyTime (fun p : List Bool × α => enc p.2)
-        (encPair encBits enc) encBits := hvalue.of_enc_eq fun _ => rfl
+        (encProd encBits enc) encBits := hvalue.of_enc_eq fun _ => rfl
     have htest := hbits.decide_eq' hword
     have hbody := ComputableInPolyTime.ite_decide htest
       ((ComputableInPolyTime.optionSome enc).comp hvalue) (ComputableInPolyTime.const none)
@@ -119,17 +119,17 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
 
 /-- Decode a framed first field followed by the second field, retaining scalar order. -/
 @[expose] def pair (left : PartialDecoder enc) (right : PartialDecoder enc') :
-    PartialDecoder (encPair enc enc') :=
+    PartialDecoder (encProd enc enc') :=
   checked
-    (fun word => (left.decode (unframe word)).elim none fun a =>
-      (right.decode (dropFrame word)).map fun b => (a, b))
+    (fun word => (left.decode (undelimit word)).elim none fun a =>
+      (right.decode (dropDelimited word)).map fun b => (a, b))
     (fun value => by
-      simp [unframe_frame_append, dropFrame_frame_append])
+      simp [undelimit_delimit_append, dropDelimited_delimit_append])
     (by
       have hleft := left.computable.comp
-        Internal.DecoderWords.unframe_degree.computableInPolyTime
+        Internal.DecoderWords.undelimit_degree.computableInPolyTime
       have hright := right.computable.comp
-        Internal.DecoderWords.dropFrame_degree.computableInPolyTime
+        Internal.DecoderWords.dropDelimited_degree.computableInPolyTime
       exact hleft.optionPair hright)
 
 /-- Decode the existing one-bit sum tag and the selected scalar payload. -/

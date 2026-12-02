@@ -41,17 +41,46 @@
   const kinds = document.getElementById("kinds");
   KINDS.forEach((k, i) => {
     const b = document.createElement("button");
+    b.type = "button";
     b.className = "chip"; b.setAttribute("aria-pressed", "true");
+    b.dataset.k = String(i);
     b.innerHTML = `<span class="key" style="background:var(--s${i + 1});border-radius:50%"></span>${esc(k)}`;
-    b.onclick = () => { on[i] = !on[i]; b.setAttribute("aria-pressed", on[i]); draw(); };
+    b.onclick = () => { on[i] = !on[i]; b.setAttribute("aria-pressed", String(on[i])); syncHash(); draw(); };
     kinds.appendChild(b);
   });
   const authors = Object.entries(R.reduce((m, r) => ((m[r.author] = (m[r.author] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
+  const authorSet = new Set(authors.map(([a]) => a));
   const asel = document.getElementById("author");
   asel.innerHTML = `<option value="">All authors (${authors.length})</option>` +
     authors.map(([a, n]) => `<option value="${esc(a)}">${esc(a)} (${n})</option>`).join("");
   const qEl = document.getElementById("q");
-  qEl.oninput = draw; asel.onchange = draw;
+  function syncHash() {
+    const activeKinds = on.every(Boolean) ? "" : on.map((v, i) => (v ? String(i) : "")).filter(Boolean).join(",") || "none";
+    V.setHash({
+      q: qEl.value.trim(),
+      author: asel.value,
+      kinds: activeKinds,
+    });
+  }
+  function applyHash() {
+    const h = V.getHash();
+    qEl.value = h.q || "";
+    asel.value = h.author && authorSet.has(h.author) ? h.author : "";
+    if (h.kinds === "none") {
+      on[0] = on[1] = on[2] = false;
+    } else if (h.kinds) {
+      const want = new Set(h.kinds.split(","));
+      for (let i = 0; i < on.length; i++) on[i] = want.has(String(i));
+    } else {
+      on[0] = on[1] = on[2] = true;
+    }
+    kinds.querySelectorAll("button[data-k]").forEach((b) => {
+      b.setAttribute("aria-pressed", String(on[+b.dataset.k]));
+    });
+    draw();
+  }
+  qEl.oninput = () => { syncHash(); draw(); };
+  asel.onchange = () => { syncHash(); draw(); };
   const c = document.getElementById("galaxy"), ctx = c.getContext("2d");
   const jit = (n) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
   const tOf = (r) => r.merged || r.created;
@@ -61,7 +90,7 @@
   let pts = [];
   function draw() {
     const dpr = window.devicePixelRatio || 1, W = c.clientWidth;
-    const H = Math.max(520, Math.min(860, window.innerHeight - 160));
+    const H = Math.max(580, Math.min(920, Math.max(lanes.length * 38, window.innerHeight - 150)));
     c.width = W * dpr; c.height = H * dpr; c.style.height = H + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
@@ -71,14 +100,21 @@
     lanes.forEach((name, i) => {
       const y = T + i * lh;
       if (i % 2) { ctx.fillStyle = css("--hover"); ctx.fillRect(L, y, W - L - Rm, lh); }
-      ctx.fillStyle = css("--ink2"); ctx.textAlign = "right"; ctx.fillText(name, L - 8, y + lh / 2);
+      ctx.fillStyle = css("--ink2"); ctx.textAlign = "right"; ctx.fillText(name, L - 8, y + lh / 2, Math.max(24, L - 12));
     });
     const x = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - Rm);
     ctx.textAlign = "center"; ctx.fillStyle = css("--muted");
-    const stepDays = W < 700 ? 6 : 2;
+    const spanDays = Math.max(1, (t1 - t0) / 86400);
+    const maxLabels = Math.max(2, Math.floor((W - L - Rm) / 68));
+    const rawStep = spanDays / maxLabels;
+    const stepDays = [1, 2, 3, 5, 7, 10, 14, 21, 30, 60, 90].find((d) => d >= rawStep)
+      || Math.ceil(rawStep / 30) * 30;
     for (let d = Math.ceil(t0 / 86400) * 86400; d <= t1; d += 86400 * stepDays) {
-      ctx.fillText(new Date(d * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), x(d), H - 11);
-      ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(x(d), T); ctx.lineTo(x(d), H - B); ctx.stroke();
+      const xd = x(d);
+      ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(xd, T); ctx.lineTo(xd, H - B); ctx.stroke();
+      if (xd >= L + 18 && xd <= W - Rm - 18) {
+        ctx.fillText(new Date(d * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), xd, H - 11);
+      }
     }
     const kc = [css("--s1"), css("--s2"), css("--s3")], openC = css("--ink"), closedC = css("--neutral");
     const qs = qEl.value.trim().toLowerCase().split(/\s+/).filter(Boolean), au = asel.value;
@@ -119,12 +155,15 @@
   document.addEventListener("themechange", draw);
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
   let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 120); });
-  draw();
+  window.addEventListener("hashchange", applyHash);
+  applyHash();
 
   // ---- charts -----------------------------------------------------------------------------------
   document.getElementById("charts").innerHTML = data.charts.map((ch) => {
     const f = ch.files;
-    const files = Object.entries(f).filter(([k]) => k !== "dark").map(([k, v]) => `<a href="${esc(v)}">${k.toUpperCase()}</a>`).join("");
+    const files = Object.entries(f).filter(([k]) => k !== "dark").map(([k, v]) =>
+      `<a href="${esc(v)}"${k === "png" && f.dark ? ` data-light="${esc(f.png)}" data-dark="${esc(f.dark)}"` : ""}>${esc(k.toUpperCase())}</a>`
+    ).join("");
     return `<h2>${esc(ch.title)}</h2><p class="sub">${esc(ch.question)} ${esc(ch.reading)}</p>` +
       `<a href="${esc(f.png)}"><picture>${f.dark ? `<source srcset="${esc(f.dark)}" media="(prefers-color-scheme: dark)">` : ""}` +
       `<img src="${esc(f.png)}" alt="${esc(ch.title)}" style="width:100%;height:auto;border:1px solid var(--line);border-radius:8px" data-light="${esc(f.png)}" data-dark="${esc(f.dark || f.png)}"></picture></a>` +
@@ -132,14 +171,24 @@
   }).join("");
   function syncImages() {
     const t = document.documentElement.dataset.theme;
+    const osDark = !t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const wantDark = t === "dark" || osDark;
     document.querySelectorAll("#charts img[data-dark]").forEach((img) => {
       const src = t === "dark" ? img.dataset.dark : t === "light" ? img.dataset.light : null;
       const source = img.parentElement.querySelector("source");
       if (src) { if (source) source.media = "not all"; img.src = src; }
       else if (source) source.media = "(prefers-color-scheme: dark)";
+      const link = img.closest("a");
+      if (link) link.href = wantDark ? img.dataset.dark : img.dataset.light;
+    });
+    document.querySelectorAll("#charts a[data-dark]").forEach((a) => {
+      a.href = wantDark ? a.dataset.dark : a.dataset.light;
     });
   }
   document.addEventListener("themechange", syncImages);
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncImages);
+  }
   syncImages();
   document.getElementById("data-note").textContent =
     "Pull request data comes from the GitHub API (title, author, size, review counts, times), read with the workflow's read-only token; prs.json beside this page holds it.";

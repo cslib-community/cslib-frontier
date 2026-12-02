@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
@@ -35,7 +36,7 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 abbrev Args := ℕ × List ℕ
 
 /-- Both the modulus and the complete point storage are charged. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool := encPair encNat (encList encNat)
+@[expose] noncomputable def encArgs : Args ↪ List Bool := encProd encNat (encList encNat)
 
 /-- Canonicalization preserves the actual number of point coordinates. -/
 theorem length_normalize (p : ℕ) (point : List ℕ) :
@@ -69,12 +70,6 @@ private theorem length_enc_normalize_le (p : ℕ) (point : List ℕ) :
   intro v _hv
   exact length_encNat_mono (Nat.mod_le v p)
 
-private theorem fold_normalize (p : ℕ) (point out : List ℕ) :
-    point.foldl (fun acc v => acc ++ [v % p]) out = out ++ normalize p point := by
-  induction point generalizing out with
-  | nil => simp [normalize]
-  | cons v point ih => simp [List.foldl_cons, normalize, ih, List.append_assoc]
-
 /-- Native reduction uses space linear in actual modulus and point storage. -/
 theorem normalize_inSpace :
     ComputableInSpace (fun a : Args => normalize a.1 a.2) encArgs (encList encNat)
@@ -84,20 +79,21 @@ theorem normalize_inSpace :
   have hinit : ComputableInSpace (fun _ : Args => ([] : List ℕ)) encArgs (encList encNat)
       (fun a => (encArgs a).length) := budget_const []
   have hstep : ComputableInSpace (fun a : (ℕ × List ℕ) × ℕ => a.1.2 ++ [a.2 % a.1.1])
-      (encPair (encPair encNat (encList encNat)) encNat) (encList encNat)
-      (fun a => (encPair (encPair encNat (encList encNat)) encNat a).length) := by
-    have hs := fst (encPair encNat (encList encNat)) encNat
-    have hv := snd (encPair encNat (encList encNat)) encNat
+      (encProd (encProd encNat (encList encNat)) encNat) (encList encNat)
+      (fun a => (encProd (encProd encNat (encList encNat)) encNat a).length) := by
+    have hs := fst (encProd encNat (encList encNat)) encNat
+    have hv := snd (encProd encNat (encList encNat)) encNat
     exact budget_snoc hs.snd' (budget_natMod hv hs.fst')
   have hstates (a : Args) (i : ℕ) (_hi : i ≤ a.2.length) :
       (encList encNat ((a.2.take i).foldl (fun acc v => acc ++ [v % a.1]) [])).length ≤
         (encArgs a).length := by
-    rw [fold_normalize, List.nil_append]
+    rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
+    change (encList encNat (normalize a.1 (a.2.take i))).length ≤ _
     have hn := length_enc_normalize_le a.1 (a.2.take i)
     have ht := length_encList_take_le encNat a.2 i
     enc_len [encArgs]
   have hspace (a : Args) (i : ℕ) (hi : i < a.2.length) :
-      (encPair (encPair encNat (encList encNat)) encNat
+      (encProd (encProd encNat (encList encNat)) encNat
         ((a.1, (a.2.take i).foldl (fun acc v => acc ++ [v % a.1]) []), a.2[i])).length ≤
           16 * ((encArgs a).length + 1) := by
     have hs := hstates a i hi.le
@@ -114,6 +110,6 @@ theorem normalize_inSpace :
     hp hl hinit hstep hspace hstates
   refine hfold.weaken (.of_le_linear 100 100 fun a => by enc_len [encArgs]) |>.of_enc_eq ?_
   intro a
-  simp only [fold_normalize, List.nil_append]
+  simp only [List.foldl_append_singleton_eq_append_map, List.nil_append, normalize]
 
 end Turing.MultiTapePTM.BlockComputation.NormalizePoint

@@ -152,7 +152,7 @@ theorem computableInPolyTime_ivModeDecrypt
     {decBody : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hbody : ComputableInPolyTime
       (fun ((n, k, iv, body) : ℕ × List Bool × List Bool × List Bool) => decBody n k iv body)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBits) :
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => ivModeDecrypt decBody n k ct)
       (encKeyedInput encBits) (encOption encBits) := by
@@ -164,7 +164,7 @@ theorem computableInPolyTime_ivModeDecrypt
     dsimp only [EIn]; fun_prop
   have hargs : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (p.1, p.2.1, p.2.2.take p.1, p.2.2.drop p.1))
-      EIn (encPair encUnary (encPair encBits (encPair encBits encBits))) := by
+      EIn (encProd encUnary (encProd encBits (encProd encBits encBits))) := by
     dsimp only [EIn]; fun_prop
   exact ComputableInPolyTime.ite hcond
     ((ComputableInPolyTime.optionSome encBits).comp (hbody.comp hargs))
@@ -175,13 +175,13 @@ is computable in polynomial time on `(n, k, iv, msg)`. -/
 theorem isPPTOn_ivModeEncrypt {body : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hbody : ComputableInPolyTime
       (fun ((n, k, iv, msg) : ℕ × List Bool × List Bool × List Bool) => body n k iv msg)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBits) :
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits) :
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ((n, k, msg) : ℕ × List Bool × List Bool) => ivModeEncrypt body n k msg) := by
-  let EIn := encPair (encKeyedInput encBits) encBits
+  let EIn := encProd (encKeyedInput encBits) encBits
   have hargs : ComputableInPolyTime
       (fun p : (ℕ × List Bool × List Bool) × List Bool => (p.1.1, p.1.2.1, p.2, p.1.2.2))
-      EIn (encPair encUnary (encPair encBits (encPair encBits encBits))) := by
+      EIn (encProd encUnary (encProd encBits (encProd encBits encBits))) := by
     dsimp only [EIn]; fun_prop
   have hpost : ComputableInPolyTime
       (fun p : (ℕ × List Bool × List Bool) × List Bool => p.2 ++ body p.1.1 p.1.2.1 p.2 p.1.2.2)
@@ -189,23 +189,26 @@ theorem isPPTOn_ivModeEncrypt {body : ℕ → List Bool → List Bool → List B
     ComputableInPolyTime.bitsAppend (by dsimp only [EIn]; fun_prop) (hbody.comp hargs)
   exact (ComputableInPolyTime.sampleList (ComputableInPolyTime.fst _ _)).bind_with hpost.isPPTOn
 
+private theorem computableInPolyTime_keystreamArgs :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool × List Bool =>
+        (p.1, p.2.1, p.2.2.1, p.2.2.2.length / p.1))
+      (encProd encUnary (encProd encBits (encProd encBits encBits)))
+      (encProd encUnary (encProd encBits (encProd encBits encUnary))) := by
+  fun_prop
+
 /-- Stream encryption is uniformly strict PPT in `(n, k, msg)` when the keystream generator is
 computable in polynomial time on `(n, k, iv, blocks)`. -/
 theorem isPPTOn_ivStreamEncrypt {keystream : ℕ → List Bool → List Bool → ℕ → List Bool}
     (hkeystream : ComputableInPolyTime
       (fun ((n, k, iv, blocks) : ℕ × List Bool × List Bool × ℕ) => keystream n k iv blocks)
-      (encPair encUnary (encPair encBits (encPair encBits encUnary))) encBits) :
+      (encProd encUnary (encProd encBits (encProd encBits encUnary))) encBits) :
     IsPPTOn (encKeyedInput encBits) encBits
-      (fun ((n, k, msg) : ℕ × List Bool × List Bool) => ivStreamEncrypt keystream n k msg) := by
-  let EBody := encPair encUnary (encPair encBits (encPair encBits encBits))
-  have hargs : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool =>
-        (p.1, p.2.1, p.2.2.1, p.2.2.2.length / p.1))
-      EBody (encPair encUnary (encPair encBits (encPair encBits encUnary))) := by
-    dsimp only [EBody]; fun_prop
-  exact isPPTOn_ivModeEncrypt
+      (fun ((n, k, msg) : ℕ × List Bool × List Bool) => ivStreamEncrypt keystream n k msg) :=
+  isPPTOn_ivModeEncrypt
     (body := fun n k iv msg => List.zipWith xor (keystream n k iv (msg.length / n)) msg)
-    (ComputableInPolyTime.bitsZipWithInput xor (hkeystream.comp hargs) (by fun_prop))
+    (ComputableInPolyTime.bitsZipWithInput xor
+      (hkeystream.comp computableInPolyTime_keystreamArgs) (by fun_prop))
 
 /-- Stream decryption is computable in polynomial time on `(n, k, ct)` when the keystream
 generator is computable in polynomial time on `(n, k, iv, blocks)`. -/
@@ -213,18 +216,13 @@ theorem computableInPolyTime_ivStreamDecrypt
     {keystream : ℕ → List Bool → List Bool → ℕ → List Bool}
     (hkeystream : ComputableInPolyTime
       (fun ((n, k, iv, blocks) : ℕ × List Bool × List Bool × ℕ) => keystream n k iv blocks)
-      (encPair encUnary (encPair encBits (encPair encBits encUnary))) encBits) :
+      (encProd encUnary (encProd encBits (encProd encBits encUnary))) encBits) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => ivStreamDecrypt keystream n k ct)
-      (encKeyedInput encBits) (encOption encBits) := by
-  let EBody := encPair encUnary (encPair encBits (encPair encBits encBits))
-  have hargs : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool =>
-        (p.1, p.2.1, p.2.2.1, p.2.2.2.length / p.1))
-      EBody (encPair encUnary (encPair encBits (encPair encBits encUnary))) := by
-    dsimp only [EBody]; fun_prop
-  exact computableInPolyTime_ivModeDecrypt
+      (encKeyedInput encBits) (encOption encBits) :=
+  computableInPolyTime_ivModeDecrypt
     (decBody := fun n k iv body => List.zipWith xor (keystream n k iv (body.length / n)) body)
-    (ComputableInPolyTime.bitsZipWithInput xor (hkeystream.comp hargs) (by fun_prop))
+    (ComputableInPolyTime.bitsZipWithInput xor
+      (hkeystream.comp computableInPolyTime_keystreamArgs) (by fun_prop))
 
 end Cslib.Crypto

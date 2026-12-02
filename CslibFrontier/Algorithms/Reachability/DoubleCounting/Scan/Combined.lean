@@ -12,8 +12,6 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -33,7 +31,7 @@ whole supplied word; it does not generate nondeterministic choices or implement 
 * `native_run`: one native machine with workspace bounded by a uniform constant times that
   parameter length, independently of the supplied choice suffix length.
 
-The combined encoding is `frame (encParameters parameters) ++ choices`. Parameter extraction
+The combined encoding is `delimit (encParameters parameters) ++ choices`. Parameter extraction
 uses the existing finite `readFrameT` transducer with zero workspace. The streaming backend
 runs native preparation once, resets to the original input, skips the header with a binary
 counter and feeds only the declared ID prefix to the existing reader. It scans the rest of
@@ -136,25 +134,25 @@ private theorem fold_rejected (bits : List Bool) : bits.foldl feed rejected = re
 
 private theorem prefix_eq (x : Input) (j : ℕ) :
     (encInput x |>.take j).foldl (fun s b => step (s, b)) (start x) =
-      if j ≤ (frame (encParameters x.parameters)).length then
-        ⟨(frame (encParameters x.parameters)).length - j, (start x).reader⟩
-      else ⟨0, (x.choices.take (j - (frame (encParameters x.parameters)).length)).foldl
+      if j ≤ (delimit (encParameters x.parameters)).length then
+        ⟨(delimit (encParameters x.parameters)).length - j, (start x).reader⟩
+      else ⟨0, (x.choices.take (j - (delimit (encParameters x.parameters)).length)).foldl
         feed (start x).reader⟩ := by
-  have hh : (start x).skip = (frame (encParameters x.parameters)).length := by
+  have hh : (start x).skip = (delimit (encParameters x.parameters)).length := by
     simp [start]
   rw [encInput_apply]
-  simp only [encInputFields, encPair_apply, encBits_apply, List.take_append, List.foldl_append]
-  have hstart : start x = ⟨(frame (encParameters x.parameters)).length, (start x).reader⟩ :=
+  simp only [encInputFields, encProd_apply, encBits_apply, List.take_append, List.foldl_append]
+  have hstart : start x = ⟨(delimit (encParameters x.parameters)).length, (start x).reader⟩ :=
     hh ▸ rfl
   rw [hstart]
-  rw [fold_skip (start x).reader ((frame (encParameters x.parameters)).take j)
-    (frame (encParameters x.parameters)).length (by simp only [List.length_take]; omega)]
+  rw [fold_skip (start x).reader ((delimit (encParameters x.parameters)).take j)
+    (delimit (encParameters x.parameters)).length (by simp only [List.length_take]; omega)]
   dsimp only
-  by_cases hj : j ≤ (frame (encParameters x.parameters)).length
+  by_cases hj : j ≤ (delimit (encParameters x.parameters)).length
   · simp only [hj, ite_true, Nat.sub_eq_zero_of_le hj, List.length_take,
       Nat.min_eq_left hj, List.take_zero, List.foldl_nil]
   · simp only [hj, ite_false, List.length_take, Nat.min_eq_right (by omega :
-        (frame (encParameters x.parameters)).length ≤ j), Nat.sub_self]
+        (delimit (encParameters x.parameters)).length ≤ j), Nat.sub_self]
     exact fold_zero _ _
 
 /-- Exact semantic agreement with validation and the existing ID reader, including rejection. -/
@@ -164,7 +162,7 @@ theorem run_eq (x : Input) :
   have hfull := prefix_eq x (encInput x).length
   rw [List.take_length] at hfull
   have hlen : (encInput x).length =
-      (frame (encParameters x.parameters)).length + x.choices.length := by
+      (delimit (encParameters x.parameters)).length + x.choices.length := by
     simp [encInput_apply, encInputFields]
   have hstate : (encInput x).foldl (fun s b => step (s, b)) (start x) =
       ⟨0, x.choices.foldl feed (start x).reader⟩ := by
@@ -172,8 +170,8 @@ theorem run_eq (x : Input) :
     by_cases he : x.choices = []
     · simpa [he] using hfull
     · have hp : 0 < x.choices.length := List.length_pos_iff.mpr he
-      simpa [he, show ¬(frame (encParameters x.parameters)).length + x.choices.length ≤
-        (frame (encParameters x.parameters)).length by omega] using hfull
+      simpa [he, show ¬(delimit (encParameters x.parameters)).length + x.choices.length ≤
+        (delimit (encParameters x.parameters)).length by omega] using hfull
   rw [run, hstate]
   cases hp : prepare x.parameters with
   | none =>
@@ -207,7 +205,7 @@ private theorem reader_length_le (p : Parameters) (bits : List Bool) :
       List.take_length (l := bits) ▸ feed_run p.dimension bits bits.length le_rfl]
     have := length_run_le p.dimension bits bits.length
     have : p.dimension.size ≤ (encParameters p).length := by
-      simp only [encParameters_apply, encParametersFields, length_encPair,
+      simp only [encParameters_apply, encParametersFields, length_encProd,
         encNat_apply, ← Nat.size_eq_bits_len]
       omega
     have := Nat.log2_le_self p.dimension.size
@@ -222,15 +220,15 @@ theorem prefix_length_le (x : Input) (j : ℕ) :
   · have hr := reader_length_le x.parameters []
     change (encState (start x).reader).length ≤ _ at hr
     have hk := (length_encNat_le_self
-      ((frame (encParameters x.parameters)).length - j)).trans (Nat.sub_le _ _)
-    simp only [length_frame] at hk
-    simp only [encContext_apply, encContextFields, length_encPair, length_frame]
+      ((delimit (encParameters x.parameters)).length - j)).trans (Nat.sub_le _ _)
+    simp only [length_delimit] at hk
+    simp only [encContext_apply, encContextFields, length_encProd, length_delimit]
     omega
   · have hr := reader_length_le x.parameters
-      (x.choices.take (j - (frame (encParameters x.parameters)).length))
-    change (encState ((x.choices.take (j - (frame (encParameters x.parameters)).length)).foldl
+      (x.choices.take (j - (delimit (encParameters x.parameters)).length))
+    change (encState ((x.choices.take (j - (delimit (encParameters x.parameters)).length)).foldl
       feed (start x).reader)).length ≤ _ at hr
-    simp only [encContext_apply, encContextFields, length_encPair]
+    simp only [encContext_apply, encContextFields, length_encProd]
     have hz : (encNat 0).length = 0 := rfl
     rw [hz]
     omega
@@ -258,20 +256,20 @@ theorem start_inSpace : ComputableInSpace start encInput encContext
     apply congrArg encContext
     simp only [start]
     congr 1
-    simp only [encParameters_apply, encParametersFields, length_encPair,
+    simp only [encParameters_apply, encParametersFields, length_encProd,
       encNat_apply, ← Nat.size_eq_bits_len]
     omega
 
 private theorem feed_inSpace : ComputableInSpace (fun p : State × Bool => feed p.1 p.2)
-    (encPair encState encBool) encState (fun p => (encPair encState encBool p).length) := by
+    (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
   have hs := fst encState encBool
   have hb := snd encState encBool
   exact budget_ite (budget_comp_linear (halted_inSpace 0) hs) hs
     (budget_comp_linear (next_inSpace 0) (budget_prod hs (budget_optionSome hb)))
 
 /-- Native header skipping and bit delivery reuse the certified reader step. -/
-theorem step_inSpace : ComputableInSpace step (encPair encContext encBool) encContext
-    (fun p => (encPair encContext encBool p).length) := by
+theorem step_inSpace : ComputableInSpace step (encProd encContext encBool) encContext
+    (fun p => (encProd encContext encBool p).length) := by
   have hc := fst encContext encBool
   have hk := encContext_skip_budget hc
   have hr := encContext_reader_budget hc
@@ -297,27 +295,27 @@ ID decoding. Its workspace is uniform in runtime parameters and independent of s
 This deterministic supplied-word interface makes no nondeterministic occurrence claim. -/
 theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOption encNat) time
     (fun x => c * ((encParameters x.parameters).length + 1)) := by
-  obtain ⟨TI, cI, hI, _⟩ := Internal.NormalForm.space start_inSpace
-  obtain ⟨TN, cN, hN, _⟩ := Internal.NormalForm.space step_inSpace
-  obtain ⟨TF, cF, hF, _⟩ := Internal.NormalForm.space finish_inSpace
+  obtain ⟨TI, cI, hI, _⟩ := start_inSpace.exists_inO
+  obtain ⟨TN, cN, hN, _⟩ := step_inSpace.exists_inO
+  obtain ⟨TF, cF, hF, _⟩ := finish_inSpace.exists_inO
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair encContext encBool) (encOut := encBits) ([] : List Bool)
+    (encIn := encProd encContext encBool) (encOut := encBits) ([] : List Bool)
   let B : Input → ℕ := fun x => 12 * ((encParameters x.parameters).length + 1)
   let R : Input → ℕ → ℕ := fun x j =>
     cN * (TN (streamState (start x) step (encInput x) j, (encInput x)[j]!) + 1) +
-      2 * cE + 2 * B x + 4
+      cE + 2 * B x + 2
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
-  obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.streamFold_sum
+  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold_sum
     (encIn := encInput) (encOut := encOption encNat)
     reader (fun b : Bool => [b]) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [reader, InputReader.read])
     (fun x => encInput x) (fun x => by simp)
     (init := start) (next := step) (emit := fun _ => ([] : List Bool)) (finish := finish)
-    (g := run) hI hN hE.computableTidilyInTimeAndSpace hF
+    (g := run) hI hN hE hF
     (fun x => by
       simp only [encBits_apply, streamEmit_const_nil, List.nil_append,
         streamState, List.take_length, run])
-    (roundCost := R) (sMax := fun x => cN * (2 * B x + 3) + cE) (lMax := B)
+    (roundCost := R) (sMax := fun x => cN * (2 * B x + 3)) (lMax := B)
     (fun x j hj => by
       have h0 := prefix_length_le x j
       have h1 := prefix_length_le x (j + 1)
@@ -328,18 +326,17 @@ theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOptio
     (fun x j hj => by
       have h0 := prefix_length_le x j
       have hm := Nat.mul_le_mul_left cN (show
-          (encPair encContext encBool
+          (encProd encContext encBool
             (streamState (start x) step (encInput x) j, (encInput x)[j])).length + 1 ≤
             2 * B x + 3 by
-        simp only [length_encPair, encBool_apply, List.length_singleton, streamState]
+        simp only [length_encProd, encBool_apply, List.length_singleton, streamState]
         dsimp only [B]
         omega)
-      omega)
+      simpa only [Nat.add_zero] using hm)
     (fun x j _ => prefix_length_le x j)
     (fun x _ _ => by simp only [encBool_apply, List.length_singleton]; dsimp [B]; omega)
-  refine ⟨_, c * (cI + 13 * cF + 27 * cN + cE + 13),
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono
-      (fun _ => le_rfl) (fun x => ?_)⟩
+  refine ⟨_, c * (cI + 13 * cF + 27 * cN + 13),
+    h.mono (fun _ => le_rfl) (fun x => ?_)⟩
   have hlast := prefix_length_le x (encInput x).length
   rw [Nat.mul_assoc]
   apply Nat.mul_le_mul_left c

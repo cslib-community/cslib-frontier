@@ -9,14 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # The size of the program of low degree
 
 The sizes of the codes of formulas (`Interpreter.size_quote`, …, `Interpreter.size_app`) and of
 lists of trees (`Interpreter.size_listT`, `Interpreter.size_listT_le`,
-`Interpreter.size_listT_le_mul`). The program `Interpreter.accF` has size linear in its parameters
-(`Interpreter.size_accF`).
+`Interpreter.size_listT_map_le`, `Interpreter.size_listT_le_mul`). The program `Interpreter.accF`
+has size linear in its parameters (`Interpreter.size_accF`).
 
 From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Acc.Main`.
 
@@ -67,6 +68,12 @@ theorem size_app (p : Tree) (e : Fm) : (app p e).code.size = p.size + e.code.siz
 theorem size_lett (e b : Fm) : (lett e b).code.size = b.code.size + e.code.size + 17 := by
   rw [lett, size_run, size_quote]; ring
 
+attribute [circuit_simps]
+  size_quote size_id size_hd size_tl size_cons size_ite size_run size_guess size_mul
+  size_app size_lett
+
+attribute [circuit_bound] Tree.size_ofBits size_num
+
 /-- The size of a list of trees. -/
 theorem size_listT (l : List Tree) : (listT l).size = (l.map fun t => t.size + 1).sum + 1 := by
   induction l with
@@ -76,43 +83,36 @@ theorem size_listT (l : List Tree) : (listT l).size = (l.map fun t => t.size + 1
 /-- A list of at most `X` trees of size at most `s` has size at most `X * (s + 1) + 1`. -/
 theorem size_listT_le {l : List Tree} {s X : ℕ} (hl : l.length ≤ X)
     (h : ∀ t ∈ l, t.size ≤ s) : (listT l).size ≤ X * (s + 1) + 1 := by
-  rw [size_listT]
-  have := List.sum_le_length_nsmul (l.map fun t => t.size + 1) (s + 1) (by simpa using h)
-  have := Nat.mul_le_mul_right (s + 1) hl
-  simp only [List.length_map, smul_eq_mul] at *
-  omega
+  circuit_bound [size_listT]
+
+/-- A mapped list of trees whose elements have size at most `s` has size at most
+`l.length * (s + 1) + 1`. -/
+@[circuit_bound] theorem size_listT_map_le {α : Type*} {l : List α} {f : α → Tree} {s : ℕ}
+    (h : ∀ a ∈ l, (f a).size ≤ s) : (listT (l.map f)).size ≤ l.length * (s + 1) + 1 := by
+  simpa using size_listT_le (l := l.map f) le_rfl (by simpa using h)
 
 /-- At most `X` trees of size at most `a * u` make a list of size at most `(a + 2) * (X * u)`. -/
 theorem size_listT_le_mul {l : List Tree} {X a u : ℕ} (hX : 1 ≤ X) (hu : 1 ≤ u)
     (hl : l.length ≤ X) (h : ∀ t ∈ l, t.size ≤ a * u) : (listT l).size ≤ (a + 2) * (X * u) := by
   have h1 := size_listT_le hl h
   have h2 : X ≤ X * u := Nat.le_mul_of_pos_right X hu
-  have h3 : X * (a * u + 1) = a * (X * u) + X := by ring
-  have h4 : (a + 2) * (X * u) = a * (X * u) + 2 * (X * u) := by ring
-  omega
+  nlinarith
 
 private theorem size_gwd (M : ℕ) : (gwd M).code.size = 50 * M + 3 := by
   induction M with
   | zero => simp [gwd, size_quote, Tree.size]
-  | succ M ih =>
-    rw [gwd, size_cons, size_ite, size_guess, size_quote, size_quote, ih]
-    simp only [one, Tree.size]
-    ring
+  | succ M ih => simp only [circuit_simps, gwd, ih, one, Tree.size]; omega
 
 private theorem size_walkF (m : ℕ) : (walkF m).code.size = (stepW.code.size + 17) * m + 5 := by
   induction m with
   | zero => simp [walkF, size_id]
-  | succ m ih =>
-    rw [walkF, size_lett, ih]
-    ring
+  | succ m ih => rw [walkF, size_lett, ih]; ring
 
 private theorem size_pairsF (m : ℕ) (l : Fm) : (pairsF m l).code.size = l.code.size +
     (2 * pairB.code.size + 30) * m := by
   induction m generalizing l with
   | zero => simp [pairsF]
-  | succ m ih =>
-    rw [pairsF, ih, size_app, size_cons, size_quote]
-    ring
+  | succ m ih => rw [pairsF, ih, size_app, size_cons, size_quote]; ring
 
 /-- The size of the program. -/
 theorem size_accF : ∃ c : ℕ, ∀ (M m d : ℕ) (out : List Bool), out.length = M →
@@ -127,36 +127,11 @@ theorem size_accF : ∃ c : ℕ, ∀ (M m d : ℕ) (out : List Bool), out.length
   obtain ⟨c8, hc8⟩ : ∃ n, n = Fm.fail.code.size := ⟨_, rfl⟩
   have hloop : ∀ M m, (loopF M m).code.size ≤ 200 * M + (c1 + 17) * m + (c2 + c3 + c8 + 500) := by
     intro M m
-    rw [loopF, size_ite, size_ite, leafF, intF, size_lett, size_ite, size_lett, size_cons,
-        size_cons, size_cons, size_lett,
-      size_cons, size_gwd, size_walkF]
-    simp only
-        [size_hd, size_tl, size_id, size_guess, size_quote, Tree.size, ← hc1, ← hc2, ← hc3, ← hc8]
-    omega
+    circuit_bound [loopF, leafF, intF, size_gwd, size_walkF, Tree.size, ← hc1, ← hc2, ← hc3, ← hc8]
   refine ⟨2 * (200 + c1 + 17 + c2 + c3 + c8 + 500) + (2 * c4 + 30) + 2 * c5 + c6 + c7 + 500,
       fun M m d out ho => ?_⟩
-  have h1 := hloop M m
-  have h2 := size_ofBits out
-  rw [ho] at h2
-  rw [accF, size_ite, size_mul, size_app, size_cons, size_cons, size_cons, treeF, size_hd,
-      size_pairsF, size_app, size_cons,
-    size_cons]
-  simp only
-      [size_guess, size_quote, size_id, size_num, ← hc4, ← hc5, ← hc6, ← hc7, List.map_cons,
-          List.map_nil, listT,
-    Tree.size]
-  have h3 : (c1 + 17) * m ≤ (c1 + 17) * (M + m + 1) := Nat.mul_le_mul_left _ (by omega)
-  have h4 : (2 * c4 + 30) * m ≤ (2 * c4 + 30) * (M + m + 1) := Nat.mul_le_mul_left _ (by omega)
-  have h5 : c2 + c3 + c8 + 500 ≤ (c2 + c3 + c8 + 500) * (M + m + 1) :=
-      Nat.le_mul_of_pos_right _ (by omega)
-  have h6 : 2 * c5 + c6 + c7 + 400 ≤ (2 * c5 + c6 + c7 + 400) * (M + m + 1) :=
-      Nat.le_mul_of_pos_right _ (by omega)
-  have h7 : (2 * (200 + c1 + 17 + c2 + c3 + c8 + 500) + (2 * c4 + 30) + 2 * c5 + c6 + c7 + 500) *
-      (M + m + 1) =
-      400 * (M + m + 1) + 2 * ((c1 + 17) * (M + m + 1)) + 2 * ((c2 + c3 + c8 + 500) * (M + m + 1)) +
-      (2 * c4 + 30) * (M + m + 1) + (2 * c5 + c6 + c7 + 400) * (M + m + 1) + 100 * (M + m + 1) :=
-          by ring
-  omega
+  circuit_bound [accF, treeF, size_pairsF, ← hc4, ← hc5, ← hc6, ← hc7, ho, List.map_cons,
+    List.map_nil, listT, Tree.size]
 
 end Size
 

@@ -16,7 +16,6 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 import Mathlib.Data.Nat.Factorial.Cast
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -462,15 +461,6 @@ section Distinguishers
 
 variable {α : Type} [Fintype α] [DecidableEq α]
 
-omit [Fintype α] [DecidableEq α] in
-private theorem injective_pair {x y : α} (hxy : x ≠ y) : Function.Injective ![x, y] := by
-  intro i j h; fin_cases i <;> fin_cases j <;> simp_all [eq_comm]
-
-omit [Fintype α] [DecidableEq α] in
-private theorem injective_triple {x y z : α} (hxy : x ≠ y) (hxz : x ≠ z) (hyz : y ≠ z) :
-    Function.Injective ![x, y, z] := by
-  intro i j h; fin_cases i <;> fin_cases j <;> simp_all [eq_comm]
-
 private theorem cast_descFactorial_three {n : ℕ} (hn : 2 ≤ n) :
     ((n.descFactorial 3 : ℕ) : ℝ) = (n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2) := by
   rw [Nat.descFactorial_succ, Nat.descFactorial_succ, Nat.descFactorial_one]
@@ -663,6 +653,11 @@ theorem eval_feistel2_feistel2CPAAttack (f₁ f₂ : G → G) (l₀ l₁ r₀ : 
     Equiv.trans_apply, feistelRoundEquiv_apply, feistelRound, Equiv.refl_apply,
     add_sub_add_right_eq_sub, decide_true]
 
+private lemma card_sq_sub_one_ne_zero {H : Type} [Fintype H] (hH : 2 ≤ Fintype.card H) :
+    (Fintype.card H : ℝ) ^ 2 - 1 ≠ 0 := by
+  have hN : (2 : ℝ) ≤ Fintype.card H := by exact_mod_cast hH
+  nlinarith
+
 /-- Against `idealPermGame`, when `l₀ ≠ l₁` and `2 ≤ Fintype.card G`, `feistel2CPAAttack l₀ l₁ r₀`
 accepts with probability at most `|G| / (|G| ^ 2 - 1)` (original bound). -/
 theorem idealPermGame_feistel2CPAAttack_true_le [Nonempty G] {l₀ l₁ : G} (r₀ : G)
@@ -671,13 +666,13 @@ theorem idealPermGame_feistel2CPAAttack_true_le [Nonempty G] {l₀ l₁ : G} (r�
       (Fintype.card G : ℝ) / ((Fintype.card G : ℝ) ^ 2 - 1) := by
   simp only [interp_norm, pmf_norm, idealPermGame, feistel2CPAAttack]
   refine (perm_decide_toReal_le_biUnion (Finset.univ : Finset ((G × G) × G)) (k := 2)
-    (fun _ => ![(l₀, r₀), (l₁, r₀)]) (fun _ _ => injective_pair fun h => h01 (congrArg Prod.fst h))
+    (fun _ => ![(l₀, r₀), (l₁, r₀)])
+    (fun _ _ => Matrix.injective_pair_iff_ne.mpr fun h => h01 (congrArg Prod.fst h))
     (fun aw => ![aw.1, (-(l₀ - l₁) + aw.1.1, aw.2)]) fun π hπ =>
       ⟨(π (l₀, r₀), (π (l₁, r₀)).2), Finset.mem_univ _, Fin.forall_fin_two.mpr
         ⟨rfl, Prod.ext (by dsimp; rw [← hπ, neg_sub, sub_add_cancel]) rfl⟩⟩).trans_eq ?_
-  have hN : (2 : ℝ) ≤ Fintype.card G := by exact_mod_cast hG
   have hN0 : (Fintype.card G : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hsq1 : (Fintype.card G : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+  have hsq1 := card_sq_sub_one_ne_zero hG
   rw [Finset.card_univ, Nat.cast_descFactorial_two ℝ _]
   simp only [Fintype.card_prod, Nat.cast_mul]; field_simp
 
@@ -743,16 +738,16 @@ theorem idealPermGame_feistel3RepeatedKeyCPAAttack_true_le [Nonempty G] (x : G)
     (fun _ => ![p₀]) (fun _ _ => Function.injective_of_subsingleton _) (fun _ => ![p₀])
     (Finset.univ.erase p₀) (k₂ := 2)
     (fun a => ![p₀, a.swap])
-    (fun a ha => injective_pair fun h => (Finset.mem_erase.mp ha).1 (Prod.swap_injective h.symm))
+    (fun a ha => Matrix.injective_pair_iff_ne.mpr
+      fun h => (Finset.mem_erase.mp ha).1 (Prod.swap_injective h.symm))
     (fun a => ![a, p₀])
     fun π hπ => by
       by_cases h : π p₀ = p₀
       · exact Or.inl ⟨(), Finset.mem_singleton_self _, Fin.forall_fin_one.mpr h⟩
       · exact Or.inr ⟨π p₀, Finset.mem_erase.mpr ⟨h, Finset.mem_univ _⟩,
           Fin.forall_fin_two.mpr ⟨rfl, hπ⟩⟩).trans_eq ?_
-  have hN : (2 : ℝ) ≤ Fintype.card G := by exact_mod_cast hG
   have hN0 : (Fintype.card G : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hM1r : (Fintype.card G : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+  have hM1r := card_sq_sub_one_ne_zero hG
   rw [Finset.card_singleton, Nat.descFactorial_one, Finset.card_erase_of_mem (Finset.mem_univ _),
     Finset.card_univ, Nat.cast_descFactorial_two ℝ _, Nat.cast_sub Fintype.card_pos]
   simp only [Fintype.card_prod, Nat.cast_mul, Nat.cast_one]
@@ -795,12 +790,14 @@ theorem idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one [Nonempty G]
     ((Finset.univ.erase x).erase y) ×ˢ (Finset.univ ×ˢ Finset.univ)
   refine (perm_decide_toReal_le_biUnion_union
     (Finset.univ : Finset (G × G)) (k₁ := 2)
-    (fun _ => ![x, y]) (fun _ _ => injective_pair hxy) (fun a => ![a, q a])
+    (fun _ => ![x, y]) (fun _ _ => Matrix.injective_pair_iff_ne.mpr hxy) (fun a => ![a, q a])
     S (k₂ := 3)
     (fun t => ![x, t.1, y])
     (fun t ht => by
       simp only [S, Finset.mem_product, Finset.mem_erase] at ht
-      exact injective_triple (Ne.symm ht.1.2.1) hxy ht.1.1)
+      apply Fin.cons_injective_of_injective
+      · simpa using And.intro hxy ht.1.2.1.symm
+      · exact Matrix.injective_pair_iff_ne.mpr ht.1.1)
     (fun t => ![t.2.1, q t.2.1, (r₀ - (-t.2.1.1 + t.1.2), t.2.2)])
     fun π hπ => by
       set c := π.symm (q (π x))
@@ -815,7 +812,7 @@ theorem idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one [Nonempty G]
   have hN : (2 : ℝ) ≤ Fintype.card G := by exact_mod_cast hG
   have hN0 : (Fintype.card G : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have hN1 : (Fintype.card G : ℝ) - 1 ≠ 0 := by linarith
-  have hM1 : (Fintype.card G : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+  have hM1 := card_sq_sub_one_ne_zero hG
   have hM2r : (Fintype.card G : ℝ) ^ 2 - 2 ≠ 0 := by nlinarith
   rw [Finset.card_univ, Nat.cast_descFactorial_two ℝ _,
     cast_descFactorial_three (by rw [Fintype.card_prod]; nlinarith)]

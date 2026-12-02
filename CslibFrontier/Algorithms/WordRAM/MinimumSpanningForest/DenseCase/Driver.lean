@@ -11,13 +11,12 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.P
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -272,107 +271,47 @@ private theorem retagLocalEdgesProg_word_spec {w edgeBase count : ℕ} {s : Memo
           s'.mem (outBase + 4 * i + 2) = s.mem (edgeBase + 4 * i + 2) ∧
           s'.mem (outBase + 4 * i + 3) = i := by
   let S : Set ℕ := Set.Ico s.frontier (s.frontier + 4 * count)
-  let inv (k a : ℕ) (t : Memory.State) : Prop :=
-    a = k ∧ t.frontier = s.frontier + 4 * count ∧ Memory.WellFormed w t ∧
-    (∀ x, x ∉ S → t.mem x = s.mem x) ∧
-    ∀ i < k,
-      t.mem (s.frontier + 4 * i) = s.mem (edgeBase + 4 * i) ∧
-      t.mem (s.frontier + 4 * i + 1) = s.mem (edgeBase + 4 * i + 1) ∧
-      t.mem (s.frontier + 4 * i + 2) = s.mem (edgeBase + 4 * i + 2) ∧
-      t.mem (s.frontier + 4 * i + 3) = i
   have hfit_m1 : Fits w (count + 1) := by
     rcases count with _ | m
     · exact h16.of_le (by omega)
     · exact hfit.of_le (by omega)
-  have hstep : ∀ k < count, ∀ a t, inv k a t →
-      retagEdgeStepSafe w (⟨edgeBase, s.frontier⟩, a) t ∧
-      (Memory.spec w).ValidHistory t
-        ((Memory.spec w).clientHistory t (retagEdgeStep (⟨edgeBase, s.frontier⟩, a))) ∧
-      let a' := (Memory.spec 0).clientResult t (retagEdgeStep (⟨edgeBase, s.frontier⟩, a))
-      let t' := (Memory.spec 0).clientState t (retagEdgeStep (⟨edgeBase, s.frontier⟩, a))
-      memoryCost (retagEdgeStep (⟨edgeBase, s.frontier⟩, a)) t + 0 ≤ 0 + 7 ∧
-      Memory.Modifies S t t' ∧
-      inv (k + 1) a' t' := by
-    intro k hk a t ⟨ha, htfr, hwt, hframe, hpref⟩
-    subst a
-    have hin_eq : ∀ q < 3, t.mem (edgeBase + 4 * k + q) = s.mem (edgeBase + 4 * k + q) :=
-      fun q hq => hframe _ (by simp only [S, Set.mem_Ico, not_and, not_lt]; omega)
-    have hfit_k1 : Fits w (k + 1) := hfit_m1.of_le (by omega)
-    have hfit_k : Fits w k := hfit_k1.of_le (by omega)
-    have hmem_t : ∀ a, Fits w (t.mem a) := hwt.mem_fits
-    have hvh : (Memory.spec w).ValidHistory t
-        ((Memory.spec w).clientHistory t (retagEdgeStep (⟨edgeBase, s.frontier⟩, k))) := by
-      dsimp only [retagEdgeStep]
-      valid_prog
-      all_goals
-        try dsimp only at *
-        first
-        | exact hmem_t _
-        | omega
-    have hcost : memoryCost (retagEdgeStep (⟨edgeBase, s.frontier⟩, k)) t ≤ 7 := by
-      rw [memoryCost_retagEdgeStep]
-    have hres : (Memory.spec 0).clientResult t (retagEdgeStep (⟨edgeBase, s.frontier⟩, k)) =
-        k + 1 := by
-      dsimp only [retagEdgeStep]
-      simp only [clientResult_bind_read, clientResult_bind_write,
-        StateTransitionSpec.clientResult_pure]
-    have hst : (Memory.spec 0).clientState t (retagEdgeStep (⟨edgeBase, s.frontier⟩, k)) =
-        ⟨Function.update (Function.update (Function.update (Function.update t.mem
-          (s.frontier + 4 * k) (t.mem (edgeBase + 4 * k)))
-          (s.frontier + 4 * k + 1) (t.mem (edgeBase + 4 * k + 1)))
-          (s.frontier + 4 * k + 2) (t.mem (edgeBase + 4 * k + 2)))
-          (s.frontier + 4 * k + 3) k, t.frontier⟩ := by
-      dsimp only [retagEdgeStep]
-      repeat rw [clientState_bind_read]
-      rfl
-    have hupd_out : ∀ x, x ∉ S →
-        ((Memory.spec 0).clientState t (retagEdgeStep (⟨edgeBase, s.frontier⟩, k))).mem x =
-          t.mem x := by
-      intro x hx
-      rw [hst]
-      simp only [S, Set.mem_Ico, not_and_or, not_le, not_lt] at hx
-      update_simp
-    have hsafe_k : retagEdgeStepSafe w (⟨edgeBase, s.frontier⟩, k) t := by
-      dsimp only [retagEdgeStepSafe]
-      exact ⟨h16, hfit_k1, hfit.of_le (by omega), hfit.of_le (by omega), by omega, by omega⟩
-    refine ⟨hsafe_k, hvh, by omega, ⟨by rw [hst], fun x _ hx => hupd_out x hx⟩,
-      hres, by rw [hst]; exact htfr, wellFormed_clientState hwt hvh,
-      fun x hx => (hupd_out x hx).trans (hframe x hx), fun i hi => ?_⟩
-    rw [hst]; dsimp only
-    by_cases hik : i = k
-    · subst i
-      have h0 := hin_eq 0 (by decide)
-      have h1 := hin_eq 1 (by decide)
-      have h2 := hin_eq 2 (by decide)
-      simp only [Nat.add_zero] at h0
-      refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> simp [h0, h1, h2]
-    · have hik' : i < k := by omega
-      have hp := hpref i hik'
-      refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> simp [hp]
-  obtain ⟨hsafe, hv_it, hm_it, hmod_it, _, hfr_it, hwf_it, _, hvals⟩ :=
-    iterate_potential_spec retagEdgeStep retagEdgeStepSafe w ⟨edgeBase, s.frontier⟩
-      7 count inv (fun _ _ _ => 0) S hstep 0 ⟨s.mem, s.frontier + 4 * count⟩
-      ⟨rfl, rfl, ⟨hfit, hwf.mem_fits⟩, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  refine ⟨hsafe, ?_⟩
-  have hprog : retagLocalEdgesProg ⟨edgeBase, count⟩ =
-      (Memory.allocBlockDirty (4 * count) >>= fun out =>
-        iterate retagEdgeStep ⟨edgeBase, out.base⟩ count 0 >>= fun _ => pure out.base) := rfl
-  rw [hprog]
-  have ft_iter : Memory.FramedTriple w ⟨s.mem, s.frontier + 4 * count⟩
-      (iterate retagEdgeStep ⟨edgeBase, s.frontier⟩ count 0) (7 * count) S
-      (fun _ s' => Memory.FramedTriple w s' (pure s.frontier) 0 S fun outBase s'' =>
-        outBase = s.frontier ∧ s''.frontier = s.frontier + 4 * count ∧ Memory.WellFormed w s'' ∧
-        ∀ i < count,
-          s''.mem (outBase + 4 * i) = s.mem (edgeBase + 4 * i) ∧
-          s''.mem (outBase + 4 * i + 1) = s.mem (edgeBase + 4 * i + 1) ∧
-          s''.mem (outBase + 4 * i + 2) = s.mem (edgeBase + 4 * i + 2) ∧
-          s''.mem (outBase + 4 * i + 3) = i) :=
-    framedTriple_iff_realization.mpr ⟨hv_it, by simpa using hm_it, hmod_it,
-      Memory.FramedTriple.pure ⟨rfl, hfr_it, hwf_it, hvals⟩⟩
-  exact ((Memory.FramedTriple.allocBlockDirty_bind hfit
-    (Memory.FramedTriple.bind_same ft_iter)).frame_empty_of_ge_frontier (S := S)
-    fun _ ha => (Set.mem_Ico.mp ha).1).mono
-    (by omega : 7 * count + 0 + 1 ≤ 7 * count + 1) fun _ _ h => h
+  obtain ⟨hsafe, hit⟩ := Memory.FramedTriple.iterate (w := w)
+    (s := ⟨s.mem, s.frontier + 4 * count⟩) (body := retagEdgeStep)
+    (safe := retagEdgeStepSafe) (d := ⟨edgeBase, s.frontier⟩) (c := 7) (n := count) (S := S)
+    (fun k a t => (a = k ∧ t.frontier = s.frontier + 4 * count ∧
+      ∀ i < k,
+        t.mem (s.frontier + 4 * i) = s.mem (edgeBase + 4 * i) ∧
+        t.mem (s.frontier + 4 * i + 1) = s.mem (edgeBase + 4 * i + 1) ∧
+        t.mem (s.frontier + 4 * i + 2) = s.mem (edgeBase + 4 * i + 2) ∧
+        t.mem (s.frontier + 4 * i + 3) = i) ∧ Memory.WellFormed w t)
+    ⟨⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, ⟨hfit, hwf.mem_fits⟩⟩
+    (fun k hk a t ⟨⟨ha, htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => by
+      subst a
+      have hin_eq : ∀ q < 3, t.mem (edgeBase + 4 * k + q) = s.mem (edgeBase + 4 * k + q) :=
+        fun q hq => hframe _ (by dsimp only; omega) (by region_omega)
+      have hfit_k1 : Fits w (k + 1) := hfit_m1.of_le (by omega)
+      refine ⟨?_, Memory.FramedTriple.wellFormed hwt ?_⟩
+      · dsimp only [retagEdgeStepSafe]
+        exact ⟨h16, hfit_k1, hfit.of_le (by omega), hfit.of_le (by omega), by omega, by omega⟩
+      unfold retagEdgeStep
+      framed_walk
+      all_goals try exact hwt.mem_fits _
+      refine ⟨rfl, htfr, fun i hi => ?_⟩
+      dsimp only
+      by_cases hik : i = k
+      · subst i
+        have h0 := hin_eq 0 (by decide)
+        have h1 := hin_eq 1 (by decide)
+        have h2 := hin_eq 2 (by decide)
+        simp only [Nat.add_zero] at h0
+        refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> simp [h0, h1, h2]
+      · have hp := hpref i (by omega)
+        refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> simp [hp])
+    fun _ _ h _ => h
+  refine ⟨hsafe, ((Memory.FramedTriple.allocBlockDirty_bind hfit (hit.call (c₂ := 0) subset_rfl
+    fun _ _ ⟨⟨_, hfr, hvals⟩, hw⟩ _ => Memory.FramedTriple.pure ⟨rfl, hfr, hw, hvals⟩))
+    |>.frame_empty_of_ge_frontier (S := S) fun _ ha => (Set.mem_Ico.mp ha).1).mono
+    le_rfl fun _ _ h => h⟩
 
 private theorem realizes_retagLocalEdgesProg : Realizes .exact
     retagLocalEdgesProg WordEncoding.encode WordEncoding.encode
@@ -394,7 +333,6 @@ private theorem realizes_retagLocalEdgesProg : Realizes .exact
     unfold retagLocalEdgesProg
     realize [realizes_allocBlockDirty, realizes_retagEdgeStep]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w a s _ hmem ⟨h16, hin_lt, hfit⟩ => ?_) (fun _ _ => le_rfl)
   exact ⟨h16, hfit, iterationSafe_imp (retagLocalEdgesProg_word_spec h16 hmem hin_lt hfit).1
@@ -1116,6 +1054,83 @@ private theorem denseLoop_whileWork_le {w n₁ mRef selBase selEnd : ℕ}
       omega
     · simp only [whileWork, hg, ↓reduceIte, Nat.zero_le]
 
+private theorem denseLoopInv_init {w n₁ edge₁ mRef : ℕ}
+    {es₁ : List (IndexedEdge n₁)} {s : Memory.State}
+    (hwf : Memory.WellFormed w s)
+    (hin₁ : HoldsIndexedEdges edge₁ es₁ s.mem)
+    (hin₁_lt : edge₁ + 4 * es₁.length ≤ s.frontier)
+    (hm₁_le : es₁.length ≤ mRef)
+    (hfit_alloc : Fits w (s.frontier + n₁)) :
+    denseLoopInv (w := w) (mRef := mRef) (selBase := s.frontier) (selEnd := s.frontier + n₁)
+      es₁ ⟨s.mem, s.frontier + n₁⟩ ⟨n₁, es₁.length, edge₁, 0⟩ ⟨s.mem, s.frontier + n₁⟩ :=
+  ⟨rfl, rfl, le_rfl, le_rfl, ⟨hfit_alloc, hwf.mem_fits⟩, fun _ _ => rfl, Or.inr (by omega),
+    es₁, le_rfl, rfl, hm₁_le, hin₁, by dsimp only; omega, by dsimp only; omega,
+    fun L hsub hmsf =>
+      ⟨L, hsub, (Nat.zero_add L.length).symm, fun _ hj _ => absurd hj (by dsimp only; omega),
+        fun j _ _ => by simp, hmsf⟩⟩
+
+private theorem densePhaseLoop_bw {w n₁ edge₁ mRef : ℕ}
+    {es₁ : List (IndexedEdge n₁)} {s : Memory.State}
+    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (hin₁ : HoldsIndexedEdges edge₁ es₁ s.mem)
+    (hin₁_lt : edge₁ + 4 * es₁.length ≤ s.frontier)
+    (hm₁_le : es₁.length ≤ mRef)
+    (hnoniso₁ : ∀ y : Fin n₁, ∃ e ∈ es₁, e.u = y ∨ e.v = y)
+    (hfit : Fits w (s.frontier + (n₁ + 76 * mRef * Nat.iterClogBeta ((2 * mRef) / n₁) n₁)))
+    (hfit_mRef : Fits w (2 * mRef + 1)) :
+    let selBase := s.frontier
+    let selEnd := selBase + n₁
+    let s₁ : Memory.State := ⟨s.mem, selEnd⟩
+    let guard : DensePhaseEnv → DenseLoopState → Prop := fun _ st => 0 < st.numVertices
+    let env : DensePhaseEnv := ⟨mRef, selBase, selEnd⟩
+    let st₀ : DenseLoopState := ⟨n₁, es₁.length, edge₁, 0⟩
+    let rank (st : DenseLoopState) (_ : Memory.State) : ℕ := ftPhaseRank mRef st.numVertices
+    let pot (st : DenseLoopState) (_ : Memory.State) : ℕ :=
+      ftPhaseRank mRef st.numVertices * (889 * mRef)
+    let res := (Memory.spec 0).clientResult s₁
+      (boundedWhile guard densePhaseStepProg env n₁ st₀)
+    let s₂ := (Memory.spec 0).clientState s₁
+      (boundedWhile guard densePhaseStepProg env n₁ st₀)
+    whileSafe guard densePhaseStepProg densePhaseStepProgSafe w env n₁ st₀ s₁ ∧
+    (Memory.spec w).ValidHistory s₁
+      ((Memory.spec w).clientHistory s₁ (boundedWhile guard densePhaseStepProg env n₁ st₀)) ∧
+    ¬guard env res ∧
+    denseLoopInv (w := w) (mRef := mRef) (selBase := selBase) (selEnd := selEnd) es₁ s₁ res s₂ ∧
+    Memory.Modifies (Set.Ici selBase) s₁ s₂ ∧
+    memoryCost (boundedWhile guard densePhaseStepProg env n₁ st₀) s₁ + pot res s₂ ≤
+      pot st₀ s₁ + 0 * rank st₀ s₁ := by
+  let selBase := s.frontier
+  let selEnd := selBase + n₁
+  let s₁ : Memory.State := ⟨s.mem, selEnd⟩
+  have hfit_alloc : Fits w selEnd := hfit.of_le (by omega)
+  have hn1_le_2m : n₁ ≤ 2 * es₁.length := card_le_two_mul_of_noIsolated hnoniso₁
+  let guard : DensePhaseEnv → DenseLoopState → Prop := fun _ st => 0 < st.numVertices
+  let env : DensePhaseEnv := ⟨mRef, selBase, selEnd⟩
+  let st₀ : DenseLoopState := ⟨n₁, es₁.length, edge₁, 0⟩
+  let rank (st : DenseLoopState) (_ : Memory.State) : ℕ := ftPhaseRank mRef st.numVertices
+  let pot (st : DenseLoopState) (_ : Memory.State) : ℕ :=
+    ftPhaseRank mRef st.numVertices * (889 * mRef)
+  exact boundedWhile_potential_spec guard densePhaseStepProg densePhaseStepProgSafe
+    w env 0 (denseLoopInv (w := w) (mRef := mRef) (selBase := selBase) (selEnd := selEnd) es₁ s₁)
+    rank pot (Set.Ici selBase)
+    (fun st _ _ hrank0 => by
+      dsimp only [rank, ftPhaseRank] at hrank0
+      by_cases h0 : st.numVertices = 0
+      · simp [guard, h0]
+      · rw [ite_eq_right h0] at hrank0
+        have := Nat.one_le_iterClogBeta ((2 * mRef) / st.numVertices) st.numVertices
+        omega)
+    (fun st t hinv hg => by
+      obtain ⟨hs, hv, hpot, hmod, hinv', hrank, _⟩ :=
+        densePhaseLoop_step_spec h16 hn1_le_2m hm₁_le hfit hfit_mRef hinv hg
+      exact ⟨hs, hv, by omega, hmod, hinv', hrank⟩)
+    n₁ st₀ s₁ (denseLoopInv_init hwf hin₁ hin₁_lt hm₁_le hfit_alloc)
+    (by
+      dsimp only [rank, st₀, ftPhaseRank]
+      split_ifs with h0
+      · exact Nat.zero_le _
+      · exact iterClogBeta_div_le_self (Nat.pos_of_ne_zero h0))
+
 private theorem densePhaseLoopProg_spec {w n₁ edge₁ mRef : ℕ}
     {es₁ : List (IndexedEdge n₁)} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -1143,41 +1158,10 @@ private theorem densePhaseLoopProg_spec {w n₁ edge₁ mRef : ℕ}
   let selEnd := selBase + n₁
   let s₁ : Memory.State := ⟨s.mem, selEnd⟩
   have hfit_alloc : Fits w selEnd := hfit.of_le (by omega)
-  have hwf₁ : Memory.WellFormed w s₁ := ⟨hfit_alloc, hwf.mem_fits⟩
-  have hin₁' : HoldsIndexedEdges edge₁ es₁ s₁.mem := hin₁
-  have hn1_le_2m : n₁ ≤ 2 * es₁.length := card_le_two_mul_of_noIsolated hnoniso₁
   let guard : DensePhaseEnv → DenseLoopState → Prop := fun _ st => 0 < st.numVertices
   let env : DensePhaseEnv := ⟨mRef, selBase, selEnd⟩
   let st₀ : DenseLoopState := ⟨n₁, es₁.length, edge₁, 0⟩
-  let rank (st : DenseLoopState) (_ : Memory.State) : ℕ := ftPhaseRank mRef st.numVertices
-  let pot (st : DenseLoopState) (_ : Memory.State) : ℕ :=
-    ftPhaseRank mRef st.numVertices * (889 * mRef)
-  have hbw := boundedWhile_potential_spec guard densePhaseStepProg densePhaseStepProgSafe
-    w env 0 (denseLoopInv (w := w) (mRef := mRef) (selBase := selBase) (selEnd := selEnd) es₁ s₁)
-    rank pot (Set.Ici selBase)
-    (fun st _ _ hrank0 => by
-      dsimp only [rank, ftPhaseRank] at hrank0
-      by_cases h0 : st.numVertices = 0
-      · simp [guard, h0]
-      · rw [ite_eq_right h0] at hrank0
-        have := Nat.one_le_iterClogBeta ((2 * mRef) / st.numVertices) st.numVertices
-        omega)
-    (fun st t hinv hg => by
-      obtain ⟨hs, hv, hpot, hmod, hinv', hrank, _⟩ :=
-        densePhaseLoop_step_spec h16 hn1_le_2m hm₁_le hfit hfit_mRef hinv hg
-      exact ⟨hs, hv, by omega, hmod, hinv', hrank⟩)
-    n₁ st₀ s₁
-    ⟨rfl, rfl, le_rfl, le_rfl, hwf₁, fun _ _ => rfl, Or.inr (by dsimp only [selBase]; omega),
-      es₁, le_rfl, rfl, hm₁_le, hin₁', by dsimp only [st₀, s₁, selEnd, selBase]; omega,
-      by dsimp only [st₀]; omega, fun L hsub hmsf => by
-        dsimp only [st₀]
-        exact ⟨L, hsub, (Nat.zero_add L.length).symm, fun _ hj _ => absurd hj (by omega),
-          fun j _ _ => by simp, hmsf⟩⟩
-    (by
-      dsimp only [rank, st₀, ftPhaseRank]
-      split_ifs with h0
-      · exact Nat.zero_le _
-      · exact iterClogBeta_div_le_self (Nat.pos_of_ne_zero h0))
+  have hbw := densePhaseLoop_bw h16 hwf hin₁ hin₁_lt hm₁_le hnoniso₁ hfit hfit_mRef
   set resBW := (Memory.spec 0).clientResult s₁ (boundedWhile guard densePhaseStepProg env n₁ st₀)
   set s₂ := (Memory.spec 0).clientState s₁ (boundedWhile guard densePhaseStepProg env n₁ st₀)
   obtain ⟨_, hv_bw, hstop_bw, ⟨_, _, _, ht_fr₂, hwf₂, _, _, esCur, _, _, _, _, _,
@@ -1187,7 +1171,8 @@ private theorem densePhaseLoopProg_spec {w n₁ edge₁ mRef : ℕ}
     s₁.frontier + ftPhaseRank mRef n₁ * (76 * mRef) at ht_fr₂
   change Memory.Modifies (Set.Ici selBase) s₁ s₂ at hmod_bw
   change memoryCost (boundedWhile guard densePhaseStepProg env n₁ st₀) s₁ +
-    pot resBW s₂ ≤ pot st₀ s₁ + 0 * rank st₀ s₁ at hc_bw
+    ftPhaseRank mRef resBW.numVertices * (889 * mRef) ≤
+    ftPhaseRank mRef n₁ * (889 * mRef) + 0 * ftPhaseRank mRef n₁ at hc_bw
   have hres1_0 : resBW.numVertices = 0 := by
     have : ¬ 0 < resBW.numVertices := hstop_bw
     omega
@@ -1198,7 +1183,7 @@ private theorem densePhaseLoopProg_spec {w n₁ edge₁ mRef : ℕ}
   have hr0 : ftPhaseRank mRef resBW.numVertices = 0 := by simp [ftPhaseRank, hres1_0]
   have hcost_bw_bound : memoryCost (boundedWhile guard densePhaseStepProg env n₁ st₀) s₁ ≤
       889 * mRef * Nat.iterClogBeta ((2 * mRef) / n₁) n₁ := by
-    dsimp only [pot, rank, st₀] at hc_bw ⊢
+    dsimp only [st₀] at hc_bw ⊢
     rw [hr0, Nat.zero_mul, Nat.add_zero, Nat.zero_mul, Nat.add_zero] at hc_bw
     by_cases h0 : n₁ = 0
     · have hn0 : ftPhaseRank mRef n₁ = 0 := by simp [ftPhaseRank, h0]
@@ -1272,42 +1257,10 @@ private theorem densePhaseLoop_safe_and_work {w n₁ edge₁ mRef : ℕ}
   let selEnd := selBase + n₁
   let s₁ : Memory.State := ⟨s.mem, selEnd⟩
   have hfit_alloc : Fits w selEnd := hfit.of_le (by omega)
-  have hwf₁ : Memory.WellFormed w s₁ := ⟨hfit_alloc, hwf.mem_fits⟩
   have hn1_le_2m : n₁ ≤ 2 * es₁.length := card_le_two_mul_of_noIsolated hnoniso₁
-  let env : DensePhaseEnv := ⟨mRef, selBase, selEnd⟩
   let st₀ : DenseLoopState := ⟨n₁, es₁.length, edge₁, 0⟩
-  have hinv₀ : denseLoopInv (w := w) (mRef := mRef) (selBase := selBase) (selEnd := selEnd)
-      es₁ s₁ st₀ s₁ :=
-    ⟨rfl, rfl, le_rfl, le_rfl, hwf₁, fun _ _ => rfl, Or.inr (by dsimp only [selBase]; omega),
-      es₁, le_rfl, rfl, hm₁_le, hin₁, by dsimp only [st₀, s₁, selEnd, selBase]; omega,
-      by dsimp only [st₀]; omega, fun L hsub hmsf => by
-        dsimp only [st₀]
-        exact ⟨L, hsub, (Nat.zero_add L.length).symm, fun _ hj _ => absurd hj (by omega),
-          fun j _ _ => by simp, hmsf⟩⟩
-  let guard : DensePhaseEnv → DenseLoopState → Prop := fun _ st => 0 < st.numVertices
-  let rank (st : DenseLoopState) (_ : Memory.State) : ℕ := ftPhaseRank mRef st.numVertices
-  let pot (st : DenseLoopState) (_ : Memory.State) : ℕ :=
-    ftPhaseRank mRef st.numVertices * (889 * mRef)
-  have hbw := boundedWhile_potential_spec guard densePhaseStepProg densePhaseStepProgSafe
-    w env 0 (denseLoopInv (w := w) (mRef := mRef) (selBase := selBase) (selEnd := selEnd) es₁ s₁)
-    rank pot (Set.Ici selBase)
-    (fun st _ _ hrank0 => by
-      dsimp only [rank, ftPhaseRank] at hrank0
-      by_cases h0 : st.numVertices = 0
-      · simp [guard, h0]
-      · rw [ite_eq_right h0] at hrank0
-        have := Nat.one_le_iterClogBeta ((2 * mRef) / st.numVertices) st.numVertices
-        omega)
-    (fun st t hinv hg => by
-      obtain ⟨hs, hv, hpot, hmod, hinv', hrank, _⟩ :=
-        densePhaseLoop_step_spec h16 hn1_le_2m hm₁_le hfit hfit_mRef hinv hg
-      exact ⟨hs, hv, by omega, hmod, hinv', hrank⟩)
-    n₁ st₀ s₁ hinv₀
-    (by
-      dsimp only [rank, st₀, ftPhaseRank]
-      split_ifs with h0
-      · exact Nat.zero_le _
-      · exact iterClogBeta_div_le_self (Nat.pos_of_ne_zero h0))
+  have hinv₀ := denseLoopInv_init hwf hin₁ hin₁_lt hm₁_le hfit_alloc
+  have hbw := densePhaseLoop_bw h16 hwf hin₁ hin₁_lt hm₁_le hnoniso₁ hfit hfit_mRef
   have hwork_le := denseLoop_whileWork_le h16 hn1_le_2m hm₁_le hfit hfit_mRef n₁ st₀ s₁ hinv₀
   have hpot_le : denseWorkPot mRef st₀ ≤ 20 * mRef + 3 := by
     dsimp only [denseWorkPot, st₀]
@@ -1394,6 +1347,18 @@ def denseCaseProg (g : GraphSlice) : Memory.Prog GraphSlice := do
   let outBase ← emitIndexedEdgesFromIdxs ⟨g.edgeBase, sel.selBufBase, sel.selLen⟩
   pure ⟨g.numVertices, sel.selLen, outBase⟩
 
+private theorem denseCase_loop_fits {w n m s_fr s1_fr nv : ℕ}
+    (hfit : Fits w (s_fr + (21 * m + 8 * n + 76 * m * Nat.iterClogBeta ((2 * m) / n) n + 3)))
+    (hfr₁ : s1_fr ≤ s_fr + (21 * m + 3 * n)) (hnv : nv ≤ n) :
+    Nat.iterClogBeta ((2 * m) / nv) nv ≤ Nat.iterClogBeta ((2 * m) / n) n ∧
+    Fits w (s1_fr + (nv + 76 * m * Nat.iterClogBeta ((2 * m) / nv) nv)) ∧
+    Fits w (2 * m + 1) := by
+  have hbeta_le := Nat.iterClogBeta_div_mono_right (2 * m) hnv
+  have hmul76 : 76 * m * Nat.iterClogBeta ((2 * m) / nv) nv ≤
+      76 * m * Nat.iterClogBeta ((2 * m) / n) n :=
+    Nat.mul_le_mul_left _ hbeta_le
+  exact ⟨hbeta_le, hfit.of_le (by omega), hfit.of_le (by omega)⟩
+
 private theorem denseCase_safe_and_work {w : ℕ} {g : GraphSlice} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hin_lt : g.edgeBase + 4 * g.numEdges ≤ s.frontier)
@@ -1443,16 +1408,10 @@ private theorem denseCase_safe_and_work {w : ℕ} {g : GraphSlice} {s : Memory.S
   change pre.numEdges ≤ es.length at hpre_ne
   change Memory.WellFormed w s₁ at hwf₁
   have hpre_ne_m : pre.numEdges ≤ m := hpre_ne.trans_eq hes_len
-  have hbeta_le : Nat.iterClogBeta ((2 * m) / pre.numVertices) pre.numVertices ≤
-      Nat.iterClogBeta ((2 * m) / n) n :=
-    Nat.iterClogBeta_div_mono_right (2 * m) hpre_nv
+  obtain ⟨hbeta_le, hfit_loop, hfit_mRef⟩ := denseCase_loop_fits hfit (hes_len ▸ hfr₁) hpre_nv
   have hmul_beta : 76 * m * Nat.iterClogBeta ((2 * m) / pre.numVertices) pre.numVertices ≤
       76 * m * Nat.iterClogBeta ((2 * m) / n) n :=
     Nat.mul_le_mul_left _ hbeta_le
-  have hfit_loop : Fits w (s₁.frontier + (pre.numVertices +
-      76 * m * Nat.iterClogBeta ((2 * m) / pre.numVertices) pre.numVertices)) :=
-    hfit.of_le (by omega)
-  have hfit_mRef : Fits w (2 * m + 1) := hfit.of_le (by omega)
   have hloop_sw := densePhaseLoop_safe_and_work (mRef := m) h16 hwf₁ hesOut_holds
     (by rw [hesOut_len]; exact hres_fr₁) (by rw [hesOut_len]; exact hpre_ne_m)
     hnoniso₁ hfit_loop hfit_mRef
@@ -1605,9 +1564,7 @@ theorem denseCaseProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
       fun pre s₁ ⟨hmod₁, ⟨hfr₁, hres_fr₁, hpre1_le, hpre2_le, hwf₁,
         esOut, hesOut_len, hesOut_holds, hnoniso₁, hlift₁⟩, hin₁⟩ => ?_)).mono
     (by omega) fun _ _ h => h
-  have hbeta_le : Nat.iterClogBeta ((2 * es.length) / pre.numVertices) pre.numVertices ≤
-      Nat.iterClogBeta ((2 * es.length) / n) n :=
-    Nat.iterClogBeta_div_mono_right (2 * es.length) hpre1_le
+  obtain ⟨hbeta_le, hfit_loop, hfit_mRef⟩ := denseCase_loop_fits hfit hfr₁ hpre1_le
   have hmul76 : 76 * es.length *
       Nat.iterClogBeta ((2 * es.length) / pre.numVertices) pre.numVertices ≤
       76 * es.length * Nat.iterClogBeta ((2 * es.length) / n) n :=
@@ -1616,10 +1573,6 @@ theorem denseCaseProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
       Nat.iterClogBeta ((2 * es.length) / pre.numVertices) pre.numVertices ≤
       889 * es.length * Nat.iterClogBeta ((2 * es.length) / n) n :=
     Nat.mul_le_mul_left _ hbeta_le
-  have hfit_loop : Fits w (s₁.frontier + (pre.numVertices + 76 * es.length *
-      Nat.iterClogBeta ((2 * es.length) / pre.numVertices) pre.numVertices)) :=
-    hfit.of_le (by omega)
-  have hfit_mRef : Fits w (2 * es.length + 1) := hfit.of_le (by omega)
   have h2 := densePhaseLoopProg_spec (mRef := es.length) h16 hwf₁ hesOut_holds
     (by rw [hesOut_len]; exact hres_fr₁) (by rw [hesOut_len]; exact hpre2_le) hnoniso₁
     hfit_loop hfit_mRef

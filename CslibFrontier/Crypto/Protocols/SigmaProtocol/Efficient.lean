@@ -187,7 +187,7 @@ abbrev Simulator : Type :=
 /-- A simulator family is uniform strict PPT: one machine reads `encSimulatorInput enc` and writes
 the encoded commitment and response, framing the commitment. -/
 def Simulator.IsPPT (enc : Encoding I Y T C Z) (sim : Simulator I Y T C Z) : Prop :=
-  IsPPTOn (encSimulatorInput enc) (encPair encBits encBits) fun s =>
+  IsPPTOn (encSimulatorInput enc) (encProd encBits encBits) fun s =>
     Prod.map (enc.commitment s.index) (enc.response s.index) <$>
       sim s.index s.statement s.challenge
 
@@ -195,7 +195,7 @@ def Simulator.IsPPT (enc : Encoding I Y T C Z) (sim : Simulator I Y T C Z) : Pro
 `encI`, then the encoded statement and the encoded challenge as bit words. The index and the
 statement are framed. -/
 abbrev encSimulatorWordInput (encI : I ↪ List Bool) : I × List Bool × List Bool ↪ List Bool :=
-  encPair encI (encPair encBits encBits)
+  encProd encI (encProd encBits encBits)
 
 /-- The word program `program` realizes the simulator family `simulate` on encodings up to
 statistical distance `δ`: on the index, the encoded statement and the encoded challenge, its output
@@ -225,7 +225,7 @@ theorem isPPTOn_encSimulatorInput_of_word {β : Type} {out : β ↪ List Bool}
 /-- A uniform strict PPT word program that computes a typed simulator on encodings certifies it. -/
 theorem Simulator.IsPPT.of_word {enc : Encoding I Y T C Z} {sim : Simulator I Y T C Z}
     {program : I × List Bool × List Bool → ProbComp (List Bool × List Bool)}
-    (hprogram : IsPPTOn (encSimulatorWordInput enc.index) (encPair encBits encBits) program)
+    (hprogram : IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) program)
     (heq : ∀ i y c, (ProbComp.eval (sim i y c)).map (Prod.map (enc.commitment i) (enc.response i)) =
       ProbComp.eval (program (i, enc.statement i y, enc.challenge i c))) :
     Simulator.IsPPT enc sim :=
@@ -238,14 +238,14 @@ input. -/
 theorem Simulator.IsPPT.exists_word {enc : Encoding I Y T C Z} {sim : Simulator I Y T C Z}
     (h : Simulator.IsPPT enc sim) :
     ∃ program : I × List Bool × List Bool → ProbComp (List Bool × List Bool),
-      IsPPTOn (encSimulatorWordInput enc.index) (encPair encBits encBits) program ∧
+      IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) program ∧
       ∀ i y c, (ProbComp.eval (sim i y c)).map (Prod.map (enc.commitment i) (enc.response i)) =
         ProbComp.eval (program (i, enc.statement i y, enc.challenge i c)) := by
   obtain ⟨extension, hext, hagree⟩ := IsPPTOn.exists_extension h
-    (decode := fun w => (unframe w, dropFrame w))
-    (ComputableInPolyTime.unframe.prod ComputableInPolyTime.dropFrame)
-    fun p => Prod.ext (unframe_encPair encBits encBits p.1 p.2)
-      (dropFrame_encPair encBits encBits p.1 p.2)
+    (decode := fun w => (undelimit w, dropDelimited w))
+    (ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited)
+    fun p => Prod.ext (undelimit_encProd encBits encBits p.1 p.2)
+      (dropDelimited_encProd encBits encBits p.1 p.2)
   exact ⟨fun p => extension (encSimulatorWordInput enc.index p),
     hext.preprocess (ComputableInPolyTime.of_eq fun _ => rfl),
     fun i y c => (ProbComp.eval_map ..).symm.trans (hagree ⟨i, y, c⟩).symm⟩
@@ -265,7 +265,7 @@ theorem SimulatorRealizedBy.exists_word {enc : Encoding I Y T C Z}
     {simulate : ∀ i, Y i → C i → PMF (T i × Z i)} {sim : Simulator I Y T C Z} {δ : I → ℝ≥0∞}
     (h : SimulatorRealizedBy simulate sim δ) (hppt : Simulator.IsPPT enc sim) :
     ∃ program : I × List Bool × List Bool → ProbComp (List Bool × List Bool),
-      IsPPTOn (encSimulatorWordInput enc.index) (encPair encBits encBits) program ∧
+      IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) program ∧
       WordSimulatorRealizedBy enc simulate program δ :=
   let ⟨p, hp, hw⟩ := hppt.exists_word
   ⟨p, hp, fun i y c => hw i y c ▸ (h i y c).map _⟩
@@ -275,14 +275,14 @@ the index `i` encoded by `encI`, then the encoded statement, commitment, and two
 pairs as bit words. -/
 abbrev encExtractorWordInput (encI : I ↪ List Bool) :
     I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
-  encPair encI (encPair encBits (encPair encBits (encPair encBits
-    (encPair encBits (encPair encBits encBits)))))
+  encProd encI (encProd encBits (encProd encBits (encProd encBits
+    (encProd encBits (encProd encBits encBits)))))
 
 /-- Input `(i, c, c₀)` of a word function computing challenge subtraction for `orProof`:
 the index `i` encoded by `encI`, then the two encoded challenges as bit words. -/
 abbrev encSubChallengeWordInput (encI : I ↪ List Bool) :
     I × List Bool × List Bool ↪ List Bool :=
-  encPair encI (encPair encBits encBits)
+  encProd encI (encProd encBits encBits)
 
 /-- **Efficient special soundness** ([BonehShoup2023], Definition 19.4). At every index,
 `extract i` is a witness extractor for `P i`, and one deterministic polynomial-time function of the
@@ -339,16 +339,16 @@ section And
 variable {X₀ Y₀ T₀ Z₀ W₀ X₁ Y₁ T₁ Z₁ W₁ : I → Type}
 
 /-- Combined encodings for `andProof`: statements, commitments, and responses are paired with
-`encPair`, while the index and challenge encodings are taken from `enc₀`. -/
+`encProd`, while the index and challenge encodings are taken from `enc₀`. -/
 def Encoding.andProof (enc₀ : Encoding I Y₀ T₀ C Z₀) (enc₁ : Encoding I Y₁ T₁ C Z₁) :
     Encoding I (fun i => Y₀ i × Y₁ i) (fun i => T₀ i × T₁ i) C (fun i => Z₀ i × Z₁ i) where
   index := enc₀.index
-  statement i := encPair (enc₀.statement i) (enc₁.statement i)
-  commitment i := encPair (enc₀.commitment i) (enc₁.commitment i)
+  statement i := encProd (enc₀.statement i) (enc₁.statement i)
+  commitment i := encProd (enc₀.commitment i) (enc₁.commitment i)
   challenge := enc₀.challenge
-  response i := encPair (enc₀.response i) (enc₁.response i)
+  response i := encProd (enc₀.response i) (enc₁.response i)
 
-/-- Word-level extractor for `andProof`: unframe the paired statement, commitment, and responses,
+/-- Word-level extractor for `andProof`: undelimit the paired statement, commitment, and responses,
 run `f₀` and `f₁` on their respective halves at the shared challenges, and pair the encoded
 witnesses. -/
 def andExtractWord
@@ -356,9 +356,9 @@ def andExtractWord
     (input : I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool) :
     List Bool :=
   let (i, y, t, c, z, c', z') := input
-  encPair encBits encBits
-    (f₀ (i, unframe y, unframe t, c, unframe z, c', unframe z'),
-     f₁ (i, dropFrame y, dropFrame t, c, dropFrame z, c', dropFrame z'))
+  encProd encBits encBits
+    (f₀ (i, undelimit y, undelimit t, c, undelimit z, c', undelimit z'),
+     f₁ (i, dropDelimited y, dropDelimited t, c, dropDelimited z, c', dropDelimited z'))
 
 /-- `andExtractWord` is computable in polynomial time when both component word extractors are and
 they share the same index encoding. -/
@@ -385,10 +385,10 @@ theorem extractorRealizedBy_andExtractWord
     {f₀ f₁ : I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool → List Bool}
     (h₀ : ExtractorRealizedBy enc₀ encW₀ extract₀ f₀)
     (h₁ : ExtractorRealizedBy enc₁ encW₁ extract₁ f₁) :
-    ExtractorRealizedBy (enc₀.andProof enc₁) (fun i => encPair (encW₀ i) (encW₁ i))
+    ExtractorRealizedBy (enc₀.andProof enc₁) (fun i => encProd (encW₀ i) (encW₁ i))
       (fun i => andExtract (extract₀ i) (extract₁ i)) (andExtractWord f₀ f₁) := by
   intro i ⟨y₀, y₁⟩ ⟨t₀, t₁⟩ c ⟨z₀, z₁⟩ c' ⟨z₀', z₁'⟩
-  simp only [andExtractWord, Encoding.andProof, unframe_encPair, dropFrame_encPair]
+  simp only [andExtractWord, Encoding.andProof, undelimit_encProd, dropDelimited_encProd]
   rw [h₀, hC i, h₁]
   rfl
 
@@ -406,7 +406,7 @@ theorem EfficientSpecialSoundness.andProof
     (h₁ : EfficientSpecialSoundness P₁ R₁ enc₁ encW₁ extract₁) :
     EfficientSpecialSoundness (fun i => (P₀ i).andProof (P₁ i))
       (fun i x y => R₀ i x.1 y.1 ∧ R₁ i x.2 y.2)
-      (enc₀.andProof enc₁) (fun i => encPair (encW₀ i) (encW₁ i))
+      (enc₀.andProof enc₁) (fun i => encProd (encW₀ i) (encW₁ i))
       (fun i => andExtract (extract₀ i) (extract₁ i)) where
   specialSoundness i := andProof_specialSoundness (h₀.specialSoundness i) (h₁.specialSoundness i)
   polyTime := by
@@ -424,15 +424,15 @@ def andSimulator
     let b ← sim₁ i y.2 c
     return ((a.1, b.1), (a.2, b.2))
 
-/-- Word-level simulator for `andProof`: unframe the paired statement word, run `prog₀` and `prog₁`
-at the shared challenge word, and pair their commitment and response words. -/
+/-- Word-level simulator for `andProof`: undelimit the paired statement word, run `prog₀` and
+`prog₁` at the shared challenge word, and pair their commitment and response words. -/
 private def andSimulateWord
     (prog₀ prog₁ : I × List Bool × List Bool → ProbComp (List Bool × List Bool))
     (input : I × List Bool × List Bool) : ProbComp (List Bool × List Bool) := do
   let (i, y, c) := input
-  let a ← prog₀ (i, unframe y, c)
-  let b ← prog₁ (i, dropFrame y, c)
-  return (encPair encBits encBits (a.1, b.1), encPair encBits encBits (a.2, b.2))
+  let a ← prog₀ (i, undelimit y, c)
+  let b ← prog₁ (i, dropDelimited y, c)
+  return (encProd encBits encBits (a.1, b.1), encProd encBits encBits (a.2, b.2))
 
 /-- `andSimulator` is uniform strict PPT when both component simulators are and they share the same
 index and challenge encodings. -/
@@ -447,14 +447,14 @@ theorem isPPT_andSimulator
   rw [← hI] at hprog₁
   refine Simulator.IsPPT.of_word (program := andSimulateWord prog₀ prog₁)
     ((hprog₀.preprocess (input := encSimulatorWordInput enc₀.index)
-      (prepare := fun p => (p.1, unframe p.2.1, p.2.2)) (by fun_prop)).bind_with
+      (prepare := fun p => (p.1, undelimit p.2.1, p.2.2)) (by fun_prop)).bind_with
       ((hprog₁.preprocess
-        (input := encPair (encSimulatorWordInput enc₀.index) (encPair encBits encBits))
-        (prepare := fun p => (p.1.1, dropFrame p.1.2.1, p.1.2.2)) (by fun_prop)).bind_with
+        (input := encProd (encSimulatorWordInput enc₀.index) (encProd encBits encBits))
+        (prepare := fun p => (p.1.1, dropDelimited p.1.2.1, p.1.2.2)) (by fun_prop)).bind_with
         (ComputableInPolyTime.isPPTOn (by fun_prop))))
     fun i ⟨y₀, y₁⟩ c => ?_
-  simp only [andSimulator, andSimulateWord, Encoding.andProof, unframe_encPair, dropFrame_encPair,
-    pmf_norm]
+  simp only [andSimulator, andSimulateWord, Encoding.andProof, undelimit_encProd,
+    dropDelimited_encProd, pmf_norm]
   rw [← hword₀ i y₀ c, hC i, ← hword₁ i y₁ c]
   simp [PMF.bind_map, Function.comp_def]
 
@@ -502,21 +502,22 @@ section Or
 
 variable {X₀ Y₀ T₀ Z₀ W₀ X₁ Y₁ T₁ Z₁ W₁ : I → Type}
 
-/-- Combined encodings for `orProof`: statements and commitments are paired with `encPair`,
-responses `(c₀, z₀, z₁)` are encoded by `encPair (enc₀.challenge i) (encPair (enc₀.response i)
+/-- Combined encodings for `orProof`: statements and commitments are paired with `encProd`,
+responses `(c₀, z₀, z₁)` are encoded by `encProd (enc₀.challenge i) (encProd (enc₀.response i)
 (enc₁.response i))`, and the index and challenge encodings are taken from `enc₀`. -/
 def Encoding.orProof (enc₀ : Encoding I Y₀ T₀ C Z₀) (enc₁ : Encoding I Y₁ T₁ C Z₁) :
     Encoding I (fun i => Y₀ i × Y₁ i) (fun i => T₀ i × T₁ i) C
       (fun i => C i × Z₀ i × Z₁ i) where
   index := enc₀.index
-  statement i := encPair (enc₀.statement i) (enc₁.statement i)
-  commitment i := encPair (enc₀.commitment i) (enc₁.commitment i)
+  statement i := encProd (enc₀.statement i) (enc₁.statement i)
+  commitment i := encProd (enc₀.commitment i) (enc₁.commitment i)
   challenge := enc₀.challenge
-  response i := encPair (enc₀.challenge i) (encPair (enc₀.response i) (enc₁.response i))
+  response i := encProd (enc₀.challenge i) (encProd (enc₀.response i) (enc₁.response i))
 
-/-- Word-level extractor for `orProof`: compare the first side's challenge words `unframe z` and
-`unframe z'`, and run `f₁` with subtracted challenges `subWord (i, c, unframe z)` when they agree,
-or `f₀` on the first side when they differ, tagging the output with `true` or `false` (`encSum`).
+/-- Word-level extractor for `orProof`: compare the first side's challenge words `undelimit z` and
+`undelimit z'`, and run `f₁` with subtracted challenges `subWord (i, c, undelimit z)` when they
+agree, or `f₀` on the first side when they differ, tagging the output with `true` or `false`
+(`encSum`).
 -/
 def orExtractWord
     (subWord : I × List Bool × List Bool → List Bool)
@@ -524,16 +525,17 @@ def orExtractWord
     (input : I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool) :
     List Bool :=
   let (i, y, t, c, z, c', z') := input
-  let c₀ := unframe z
-  let z₀ := unframe (dropFrame z)
-  let z₁ := dropFrame (dropFrame z)
-  let c₀' := unframe z'
-  let z₀' := unframe (dropFrame z')
-  let z₁' := dropFrame (dropFrame z')
+  let c₀ := undelimit z
+  let z₀ := undelimit (dropDelimited z)
+  let z₁ := dropDelimited (dropDelimited z)
+  let c₀' := undelimit z'
+  let z₀' := undelimit (dropDelimited z')
+  let z₁' := dropDelimited (dropDelimited z')
   if c₀ == c₀' then
-    true :: f₁ (i, dropFrame y, dropFrame t, subWord (i, c, c₀), z₁, subWord (i, c', c₀'), z₁')
+    true :: f₁ (i, dropDelimited y, dropDelimited t, subWord (i, c, c₀), z₁, subWord (i, c', c₀'),
+      z₁')
   else
-    false :: f₀ (i, unframe y, unframe t, c₀, z₀, c₀', z₀')
+    false :: f₀ (i, undelimit y, undelimit t, c₀, z₀, c₀', z₀')
 
 /-- `orExtractWord` is computable in polynomial time when `subWord`, `f₀`, and `f₁` are and `enc₀`
 and `enc₁` share the same index encoding. -/
@@ -569,8 +571,8 @@ theorem extractorRealizedBy_orExtractWord [∀ i, AddCommGroup (C i)] [∀ i, De
   intro i ⟨y₀, y₁⟩ ⟨t₀, t₁⟩ c ⟨c₀, z₀, z₁⟩ c' ⟨c₀', z₀', z₁'⟩
   have hbeq : (enc₀.challenge i c₀ == enc₀.challenge i c₀') = decide (c₀ = c₀') := by
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, (enc₀.challenge i).injective.eq_iff]
-  simp only [orExtractWord, Encoding.orProof, unframe_encPair, dropFrame_encPair, hbeq, hsub_eq,
-    orExtract]
+  simp only [orExtractWord, Encoding.orProof, undelimit_encProd, dropDelimited_encProd, hbeq,
+    hsub_eq, orExtract]
   by_cases hc₀ : c₀ = c₀'
   · simp only [hc₀, decide_true, ↓reduceIte, encSum_inr, hC i, h₁ i]
   · simp only [hc₀, decide_false, Bool.false_eq_true, ↓reduceIte, encSum_inl, h₀ i]
@@ -628,10 +630,10 @@ private def orSimulateWord
     (input : I × List Bool × List Bool) : ProbComp (List Bool × List Bool) := do
   let (i, y, c) := input
   let c₀ ← sampleChallengeWord i
-  let a ← prog₀ (i, unframe y, c₀)
-  let b ← prog₁ (i, dropFrame y, subWord (i, c, c₀))
-  return (encPair encBits encBits (a.1, b.1),
-    encPair encBits (encPair encBits encBits) (c₀, a.2, b.2))
+  let a ← prog₀ (i, undelimit y, c₀)
+  let b ← prog₁ (i, dropDelimited y, subWord (i, c, c₀))
+  return (encProd encBits encBits (a.1, b.1),
+    encProd encBits (encProd encBits encBits) (c₀, a.2, b.2))
 
 /-- `orSimulator` is uniform strict PPT when the challenge sampler, challenge subtraction, and both
 component simulators are. -/
@@ -655,16 +657,17 @@ theorem isPPT_orSimulator [∀ i, Sub (C i)]
       subWord prog₀ prog₁)
     ((hsample.preprocess (input := encSimulatorWordInput enc₀.index)
       (prepare := fun p => p.1) (by fun_prop)).bind_with
-      ((hprog₀.preprocess (input := encPair (encSimulatorWordInput enc₀.index) encBits)
-        (prepare := fun p => (p.1.1, unframe p.1.2.1, p.2)) (by fun_prop)).bind_with
+      ((hprog₀.preprocess (input := encProd (encSimulatorWordInput enc₀.index) encBits)
+        (prepare := fun p => (p.1.1, undelimit p.1.2.1, p.2)) (by fun_prop)).bind_with
         ((hprog₁.preprocess
-          (input := encPair (encPair (encSimulatorWordInput enc₀.index) encBits)
-            (encPair encBits encBits))
-          (prepare := fun p => (p.1.1.1, dropFrame p.1.1.2.1, subWord (p.1.1.1, p.1.1.2.2, p.1.2)))
+          (input := encProd (encProd (encSimulatorWordInput enc₀.index) encBits)
+            (encProd encBits encBits))
+          (prepare := fun p => (p.1.1.1, dropDelimited p.1.1.2.1,
+            subWord (p.1.1.1, p.1.1.2.2, p.1.2)))
           (by fun_prop)).bind_with (ComputableInPolyTime.isPPTOn (by fun_prop)))))
     fun i ⟨y₀, y₁⟩ c => ?_
-  simp only [orSimulator, orSimulateWord, Encoding.orProof, unframe_encPair, dropFrame_encPair,
-    pmf_norm]
+  simp only [orSimulator, orSimulateWord, Encoding.orProof, undelimit_encProd,
+    dropDelimited_encProd, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun c₀ _ => ?_
   rw [hsub_eq, ← hword₀ i y₀ c₀, hC i, ← hword₁ i y₁ (c - c₀)]
   simp [PMF.bind_map, Function.comp_def]
@@ -775,14 +778,14 @@ theorem computableInPolyTime_parallelExtractWord
     simp only [bne]
     exact ComputableInPolyTime.findWithInput (by fun_prop)
       (ComputableInPolyTime.bool_not.comp
-        ((by fun_prop : ComputableInPolyTime _ (encPair encIn encUnary) encBits).beq
+        ((by fun_prop : ComputableInPolyTime _ (encProd encIn encUnary) encBits).beq
           (by fun_prop)))
   have hbody : ComputableInPolyTime
       (fun p : (I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool) × ℕ =>
         f (p.1.1, p.1.2.1, (frames p.1.2.2.1).getD p.2 [], (frames p.1.2.2.2.1).getD p.2 [],
           (frames p.1.2.2.2.2.1).getD p.2 [], (frames p.1.2.2.2.2.2.1).getD p.2 [],
           (frames p.1.2.2.2.2.2.2).getD p.2 []))
-      (encPair encIn encUnary) encBits := by fun_prop
+      (encProd encIn encUnary) encBits := by fun_prop
   unfold parallelExtractWord Encoding.parallelRepetition
   refine hfind.optionElimWithInput ?_ hbody
   simpa only [beq_iff_eq, Function.comp_def] using
@@ -893,14 +896,14 @@ theorem isPPT_parallelSimulator
   refine Simulator.IsPPT.of_word (program := parallelSimulateWord prog) ?_ fun i y c => ?_
   · unfold parallelSimulateWord
     exact (IsPPTOn.mapMWith (program := fun input c_j => prog (input.1, input.2.1, c_j))
-      (hprog.preprocess (input := encPair (encSimulatorWordInput enc.index) encBits)
+      (hprog.preprocess (input := encProd (encSimulatorWordInput enc.index) encBits)
         (prepare := fun p => (p.1.1, p.1.2.1, p.2)) (by fun_prop))
       (by fun_prop : ComputableInPolyTime (fun x : I × List Bool × List Bool => frames x.2.2)
         (encSimulatorWordInput enc.index) (encList encBits))).map
       (by fun_prop : ComputableInPolyTime
         (fun pairs : List (List Bool × List Bool) =>
           (encList encBits (pairs.map Prod.fst), encList encBits (pairs.map Prod.snd)))
-        (encList (encPair encBits encBits)) (encPair encBits encBits))
+        (encList (encProd encBits encBits)) (encProd encBits encBits))
   · simp only [parallelSimulator, parallelSimulateWord, Encoding.parallelRepetition,
       encFinFn_apply, frames_encList, List.ofFn_eq_map, List.map_map, List.mapM_map,
       Function.comp_def, ProbComp.eval_map, ← ProbComp.eval_pi_map_ofFn, ProbComp.eval_pi_eq_piFin,

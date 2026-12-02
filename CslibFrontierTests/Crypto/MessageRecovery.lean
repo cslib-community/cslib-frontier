@@ -166,7 +166,7 @@ theorem cex_messageRecoveryWord_not_negligible (keyLen : ℕ → ℕ) :
     DEMOneTimeKeyINDCPAOn (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
         encBits keyLen (otpKeyWordEncrypt keyLen) ∧
       ComputableInPolyTime msgLen encUnary encUnary ∧
-      IsPPTOn (encPair encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct) ∧
+      IsPPTOn (encProd encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct) ∧
       ¬ Negligible (messageRecoveryWordAdvantage msgLen keyLen (otpKeyWordEncrypt keyLen) A) := by
   intro msgLen A
   refine ⟨(demOneTimeKeyINDCPA_otpKeyWordEncrypt keyLen).demOneTimeKeyINDCPAOn ?_, ?_, ?_, ?_⟩

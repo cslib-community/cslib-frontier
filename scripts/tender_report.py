@@ -2,10 +2,19 @@
 """List open pull requests that are ready to move but not queued, for the tender.
 
 Usage: python3 scripts/tender_report.py [--pr N ...] [--json] [--jobs 4] [--repo OWNER/NAME]
+       python3 scripts/tender_report.py --share [--days 7] [--ref origin/main] [--json]
+
+`--share` instead prints an advisory, title-based per-author proxy for the improvement share
+([policy/workflow.md](../policy/workflow.md#improvement-share)) from local Git history, without
+REST calls: of the commits on `--ref`'s first-parent history in the last `--days` days, how many
+have a `refactor`, `perf` or `style` title prefix. Because squash merges record only the Git author
+display name and titles do not verify improvement evidence, a shared account combines its fleets
+and the output is strictly advisory (not a gate). Authors with at least ten merges and a proxy
+share below one in five are noted. Fetch first; a stale `--ref` gives a stale count.
 
 Read-only: it never comments, queues, pushes or restacks. It reads each open non-draft PR's
 timeline (comments, submitted reviews, pushes, base changes and merge-queue events) through the
-REST API and reports:
+REST API, and also checks open draft PRs for author-posted `RELEASED` lines, reporting:
 
 * **Ready to queue**: approved at the exact current head (a submitted approving review on that
   commit, or a verdict line `**APPROVE** at <sha>` naming it), with no request for changes after
@@ -29,14 +38,24 @@ REST API and reports:
 * **Expired HOLD lines** that no release line answered, for a coordinator to sweep after
   checking that the condition no longer applies or that the owner was notified.
 * **Expired review CLAIMs with no verdict** after them.
+* **Released to coordinators**: open PRs (draft or ready) whose PR author posted
+  `RELEASED by=<id> reason=<text>` with no later authorized `TAKEOVER by=<id>` (from a repository
+  collaborator, member or owner, or from the returning PR author), for a coordinator to take over
+  (policy/review.md, Release). Any unverified `TAKEOVER` line is noted rather than clearing the
+  release.
 
 The approval, holds and claims are read from PR bodies, comments and review bodies, not inline
-review comments or linked issues. "Approved" means agent or human review recorded in the PR; the
+review comments or linked issues, and only in posts from GitHub accounts with write access to the
+repository: a verdict, hold, claim or release from any other account counts for nothing. A PR that
+is otherwise ready but carries such lines is listed under the human-readable check, naming the
+accounts. "Approved" means agent or human review recorded in the PR; the
 report does not judge whether the review was sufficient, and the queueing reviewer still rereads
 the discussion. Mergeability is GitHub's cached answer for the current base.
 
-Cost: about one REST call per open non-draft PR (two for long timelines), plus two per approved
-candidate. It refuses to start when the account has fewer than `--min-remaining` REST calls left.
+Cost: about one REST call per open PR (two for long timelines), plus two per approved
+candidate and one per account that posted in the scanned PRs (GitHub answers that permission
+lookup only for a caller with write access). It refuses to start when the account has fewer than
+`--min-remaining` REST calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
 """
 
@@ -48,6 +67,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 from urllib.parse import quote
@@ -59,6 +79,47 @@ from queue_pr import REQUIRED_CHECKS  # noqa: E402
 APPROVED_WORD = re.compile(r"\bAPPROVED?\b")
 AUTHOR_ID = re.compile(r"^[ \t]*`([A-Za-z0-9][\w.\-/@]*)`")
 TRUSTED = "/path/to/trusted-main"
+# The improvement share of policy/workflow.md#improvement-share.
+IMPROVEMENT_TYPES = frozenset({"refactor", "perf", "style"})
+SHARE_FLOOR = 5  # at least one improvement in every SHARE_FLOOR merges
+SHARE_EXEMPT_BELOW = 10  # merges in the window
+TITLE_TYPE = re.compile(r"(\w+)(?:\([^)]*\))?!?:")
+
+
+def improvement_share(log: str) -> list[dict]:
+    """Tally `author<TAB>subject` lines into an advisory title-based per-author proxy."""
+    counts: dict[str, list[int]] = {}
+    for line in log.splitlines():
+        author, _, subject = line.partition("\t")
+        if not subject:
+            continue
+        kind = TITLE_TYPE.match(subject)
+        tally = counts.setdefault(author, [0, 0])
+        tally[0] += 1
+        tally[1] += bool(kind and kind.group(1) in IMPROVEMENT_TYPES)
+    return sorted(({"author": author, "merged": merged, "improvements": improved,
+                    "below": merged >= SHARE_EXEMPT_BELOW and SHARE_FLOOR * improved < merged}
+                   for author, (merged, improved) in counts.items()),
+                  key=lambda row: (-row["merged"], row["author"]))
+
+
+def render_share(rows: list[dict], ref: str, days: int) -> str:
+    out = [
+        f"# Advisory improvement-share proxy on `{ref}` over the last {days} days",
+        "",
+        "Advisory, title-based per-author proxy only: groups by Git author display name "
+        "(combining fleets on a shared account) and counts `refactor`/`perf`/`style` title "
+        "prefixes without verifying improvement evidence. Authors with fewer than "
+        f"{SHARE_EXEMPT_BELOW} merges are exempt.",
+        "",
+        "| Author | Merged | Title-matched | Share | Advisory |",
+        "|---|---:|---:|---:|---|",
+    ]
+    out += [f"| {gr.markdown_cell(r['author'])} | {r['merged']} | {r['improvements']} | "
+            f"{100 * r['improvements'] // r['merged']}% | "
+            f"{'proxy below one in five' if r['below'] else ''} |"
+            for r in rows]
+    return "\n".join(out)
 
 
 @dataclass
@@ -92,13 +153,15 @@ def other_approval(items: list[gr.Post], head: str) -> gr.Post | None:
     for post in reversed(items):
         if post.seq <= last_verdict or post.kind == "body":
             break
-        if APPROVED_WORD.search(post.body) and (head in post.body or head[:12] in post.body):
+        if (post.writer and APPROVED_WORD.search(post.body)
+                and (head in post.body or head[:12] in post.body)):
             return post
     return None
 
 
-def analyze(pr: dict, events: list[dict], maintainer: str = gr.MAINTAINER) -> Analysis:
-    items = gr.posts(pr, events)
+def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTAINER) -> Analysis:
+    """Read the PR's records; `can_write` says which accounts' records count (`gr.posts`)."""
+    items = gr.posts(pr, events, can_write)
     approval = gr.current_approval(items)
     head = pr["head"]["sha"]
     at_head = bool(approval and gr.sha_matches(approval.sha, head))
@@ -114,6 +177,12 @@ def analyze(pr: dict, events: list[dict], maintainer: str = gr.MAINTAINER) -> An
             analysis.notes.append(
                 f"HOLD by `{hold.owner}` was followed by a release from "
                 f"{', '.join(f'`{by}`' for by in hold.other_releases)}, not its owner")
+    if ignored := gr.ignored_records(items):
+        accounts = sorted({post.author or "no account" for post, _ in ignored})
+        analysis.notes.append(
+            f"{link(ignored[-1][0], 'review records')} from "
+            f"{', '.join(f'`{account}`' for account in accounts)}, without write access, do not "
+            f"count: {ignored[-1][1]}")
     if at_head and approval is not None:
         pr_author = ((pr.get("user") or {}).get("login") or "").strip()
         first_body = next((line for line in (pr.get("body") or "").splitlines() if line.strip()),
@@ -210,16 +279,21 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         missing = wanted - {p["number"] for p in scan}
         if missing:
             raise gr.GitHubError("not open: " + ", ".join(f"#{n}" for n in sorted(missing)))
+        drafts = []
     else:
         scan = [p for p in pulls if not p.get("draft")]
+        drafts = [p for p in pulls if p.get("draft")]
     scan.sort(key=lambda p: p["number"])
-    timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan, jobs)
-    analyses = [analyze(p, events, maintainer) for p, events in zip(scan, timelines)]
+    drafts.sort(key=lambda p: p["number"])
+    timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan + drafts, jobs)
+    analyses = [analyze(p, events, gh.can_write, maintainer)
+                for p, events in zip(scan, timelines[:len(scan)])]
+    draft_items = [(p, gr.posts(p, events)) for p, events in zip(drafts, timelines[len(scan):])]
 
-    report = {"repo": gh.repo, "generated_at": gr.fmt_time(now), "scanned": len(scan),
-              "drafts_skipped": 0 if numbers else len(pulls) - len(scan),
+    report = {"repo": gh.repo, "generated_at": gr.fmt_time(now),
+              "scanned": len(scan) + len(drafts), "drafts_scanned": len(drafts),
               "ready": [], "needs_check": [], "blocked": [], "restack": [],
-              "expired_holds": [], "stale_claims": []}
+              "expired_holds": [], "stale_claims": [], "released": []}
 
     def row(a: Analysis, **extra) -> dict:
         approval = (a.other_approval if a.other_approval and not a.at_head
@@ -227,6 +301,24 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         return {"number": a.number, "title": a.pr.get("title", ""), "url": a.pr.get("html_url", ""),
                 "head": a.head, "approval_url": approval.url if approval else "",
                 "approval_age": gr.fmt_age(now, approval.when) if approval else "", **extra}
+
+    def release_row(pr_data: dict, release: gr.Release, analysis: Analysis | None = None) -> dict:
+        extra = {
+            "draft": bool(pr_data.get("draft")),
+            "by": release.by,
+            "reason": release.reason,
+            "release_url": release.post.url,
+            "since": gr.fmt_age(now, release.post.when),
+            "unverified_takeovers": [
+                {"by": t.by, "author": t.post.author, "url": t.post.url}
+                for t in release.unverified_takeovers
+            ],
+        }
+        if analysis is not None:
+            return row(analysis, **extra)
+        return {"number": pr_data["number"], "title": pr_data.get("title", ""),
+                "url": pr_data.get("html_url", ""), "head": pr_data["head"]["sha"],
+                "approval_url": "", "approval_age": "", **extra}
 
     def restack(a: Analysis, where: str) -> None:
         approved = a.approval.sha
@@ -245,6 +337,9 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
 
     candidates = []
     for a in analyses:
+        pr_author = (a.pr.get("user") or {}).get("login", "")
+        if release := gr.open_release(a.posts, author=pr_author):
+            report["released"].append(release_row(a.pr, release, a))
         for hold in a.holds:
             if hold.state(now) == "expired":
                 report["expired_holds"].append({
@@ -323,6 +418,11 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
             report["needs_check"].append({**entry, "reasons": checks})
         else:
             report["ready"].append(entry)
+    for pr_data, items in draft_items:
+        pr_author = (pr_data.get("user") or {}).get("login", "")
+        if release := gr.open_release(items, author=pr_author):
+            report["released"].append(release_row(pr_data, release))
+    report["released"].sort(key=lambda e: e["number"])
     return report
 
 
@@ -333,6 +433,20 @@ def pr_cell(entry: dict) -> str:
     return f"[#{entry['number']}]({entry['url']}) {title}"
 
 
+def release_reason_cell(entry: dict) -> str:
+    text = gr.markdown_cell(gr.excerpt(entry["reason"], 100))
+    extra = entry.get("unverified_takeovers") or []
+    if not extra:
+        return text
+    notes = ", ".join(
+        f"[`{t['by']}`]({t['url']}) (`{t['author']}`)" if t.get("url")
+        else f"`{t['by']}` (`{t['author']}`)"
+        for t in extra
+    )
+    suffix = f"Unverified TAKEOVER: {notes}"
+    return f"{text}; {suffix}" if text else suffix
+
+
 def approval_cell(entry: dict) -> str:
     if not entry.get("approval_url"):
         return ""
@@ -340,10 +454,12 @@ def approval_cell(entry: dict) -> str:
 
 
 def render(report: dict) -> str:
+    n_drafts = report.get("drafts_scanned", 0)
+    drafts_note = (f" ({n_drafts} {'draft' if n_drafts == 1 else 'drafts'} checked for releases "
+                   "only)" if n_drafts else "")
     out = [f"# Tender report for {report['repo']} at {report['generated_at']}", "",
-           f"Scanned {report['scanned']} open PRs"
-           + (f" ({report['drafts_skipped']} drafts skipped)" if report["drafts_skipped"] else "")
-           + ". Read-only: nothing was queued or posted. Reread each PR before acting.", ""]
+           f"Scanned {report['scanned']} open PRs{drafts_note}"
+           ". Read-only: nothing was queued or posted. Reread each PR before acting.", ""]
 
     out += [f"## Ready to queue ({len(report['ready'])})", ""]
     if report["ready"]:
@@ -353,6 +469,14 @@ def render(report: dict) -> str:
         out += ["", "Queue commands, for a non-author, from a trusted checkout of current `main`:",
                 "", "```bash"] + [e["command"] for e in report["ready"]] + ["```"]
     out.append("")
+
+    out += [f"## Released to coordinators ({len(report['released'])})", ""]
+    if report["released"]:
+        out += ["| PR | Released by | Since | Reason |", "|---|---|---|---|"]
+        out += [f"| {pr_cell(e)}{' (draft)' if e.get('draft') else ''} | `{e['by']}` | "
+                f"[{e['since']} ago]({e['release_url']}) | {release_reason_cell(e)} |"
+                for e in report["released"]]
+        out.append("")
 
     sections = [("needs_check", "Needs a human-readable check", "reasons"),
                 ("blocked", "Approved at the head, not ready", "reasons")]
@@ -401,7 +525,37 @@ def main(argv: list[str] | None = None) -> int:
                         help="login that `maintainer` names in HOLD lines")
     parser.add_argument("--min-remaining", type=int, default=gr.MIN_REMAINING,
                         help="refuse to start below this many REST calls left")
+    parser.add_argument("--share", action="store_true",
+                        help="print an advisory title-based per-author improvement-share proxy "
+                             "from local Git history")
+    parser.add_argument("--days", type=int, default=7, help="window for --share (default 7)")
+    parser.add_argument("--ref", default="origin/main", help="history for --share")
     args = parser.parse_args(argv)
+    if args.share:
+        try:
+            log = subprocess.run(
+                ["git", "log", args.ref, "--first-parent", f"--since={args.days} days ago",
+                 "--format=%an%x09%s"],
+                cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
+                check=True).stdout
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"tender_report: cannot read `{args.ref}`: {error}", file=sys.stderr)
+            return 2
+        rows = improvement_share(log)
+        if args.json:
+            payload = {
+                "advisory": True,
+                "basis": "title-based per-author proxy (combines fleets on a shared account; "
+                         "does not verify improvement evidence)",
+                "ref": args.ref,
+                "days": args.days,
+                "exempt_below": SHARE_EXEMPT_BELOW,
+                "authors": rows,
+            }
+            print(json.dumps(payload, indent=2))
+        else:
+            print(render_share(rows, args.ref, args.days))
+        return 0
     gh = gr.GitHub(args.repo)
     try:
         gh.require_budget(args.min_remaining)

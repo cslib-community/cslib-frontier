@@ -118,9 +118,9 @@ theorem isMarkovianCoupling_lazyRandomWalkCoupling :
 
 /-- The coordinate-refresh coupling is sticky. -/
 theorem isSticky_lazyRandomWalkCoupling : IsSticky (lazyRandomWalkCoupling ι) := by
-  intro x w hw
-  obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
-  rfl
+  intro x
+  rw [lazyRandomWalkCoupling, PMF.support_map, Set.forall_mem_image]
+  exact fun _ _ => rfl
 
 /-- One step of the coordinate-refresh coupling leaves an unmatched coordinate unmatched with
 probability `(n - 1)/n` and never unmatches a matched coordinate. -/
@@ -180,17 +180,10 @@ theorem lazyRandomWalkCoupling_pow_toOuterMeasure_ne_le (i : ι) (t : ℕ)
 theorem lazyRandomWalkCoupling_pow_toOuterMeasure_le (t : ℕ) (z : (ι → Bool) × (ι → Bool)) :
     (((lazyRandomWalkCoupling ι ^ t) z).toOuterMeasure {w | w.1 ≠ w.2}).toReal ≤
       Fintype.card ι * (1 - (Fintype.card ι : ℝ)⁻¹) ^ t := by
-  have hsub : {w : (ι → Bool) × (ι → Bool) | w.1 ≠ w.2} =
-      ⋃ i ∈ Finset.univ, {w | w.1 i ≠ w.2 i} :=
-    Set.ext fun _ => by simp [Function.ne_iff]
-  rw [hsub]
-  calc (((lazyRandomWalkCoupling ι ^ t) z).toOuterMeasure
-        (⋃ i ∈ Finset.univ, {w | w.1 i ≠ w.2 i})).toReal
-      ≤ ∑ i, (((lazyRandomWalkCoupling ι ^ t) z).toOuterMeasure {w | w.1 i ≠ w.2 i}).toReal :=
-        toOuterMeasure_toReal_biUnion_finset_le _ _ _
-    _ ≤ ∑ _i : ι, (1 - (Fintype.card ι : ℝ)⁻¹) ^ t :=
-        Finset.sum_le_sum fun i _ => lazyRandomWalkCoupling_pow_toOuterMeasure_ne_le i t z
-    _ = _ := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  rw [← Finset.card_univ]
+  exact toOuterMeasure_toReal_le_card_mul _ Finset.univ (fun i => {w | w.1 i ≠ w.2 i})
+    (fun _ hw => let ⟨i, hi⟩ := Function.ne_iff.mp hw; ⟨i, Finset.mem_univ i, hi⟩)
+    fun i _ => lazyRandomWalkCoupling_pow_toOuterMeasure_ne_le i t z
 
 /-- `d(t) ≤ n (1 - 1/n)^t` for the lazy random walk on the hypercube. -/
 theorem distToStationary_lazyRandomWalk_le (t : ℕ) :

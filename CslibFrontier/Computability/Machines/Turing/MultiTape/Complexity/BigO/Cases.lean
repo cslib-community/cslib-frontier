@@ -38,40 +38,40 @@ variable {π α β ε : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool
 /-- A function whose encoded value is obtained from the encoded input by keeping its leading frame
 and dropping `k` symbols after it, in linear time. -/
 private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → π × α} (k : ℕ)
-    (hh : ∀ s, ∃ u, encS s = frame (encP (h s).1) ++ u ∧ encA (h s).2 = u.drop k) :
+    (hh : ∀ s, ∃ u, encS s = delimit (encP (h s).1) ++ u ∧ encA (h s).2 = u.drop k) :
     ComputableInO h encS (encPair encP encA) (fun s => (encS s).length)
       (fun s => (encS s).length) := by
   have hlen : ∀ s, (encP (h s).1).length + (encA (h s).2).length ≤ (encS s).length := fun s => by
     obtain ⟨u, hs, hu⟩ := hh s
-    rw [hs, hu, List.length_append, length_frame, List.length_drop]
+    rw [hs, hu, List.length_append, length_delimit, List.length_drop]
     omega
-  have h₁ : ComputableInO (fun s => (h s).1) encS (encFramed encP)
+  have h₁ : ComputableInO (fun s => (h s).1) encS (encDelimited encP)
       (fun s => (encS s).length) (fun s => (encS s).length) := by
     have hu : ComputableInO (fun s => (h s).1) encS encP (fun s => (encS s).length)
         (fun s => (encS s).length) :=
-      of_linear (.of_unframe fun s => by
+      of_linear (.of_undelimit fun s => by
         obtain ⟨u, hs, -⟩ := hh s
-        rw [hs, unframe_frame_append])
-    refine ((of_linear (.of_frame (f := fun x : π => x) (encIn := encP)
-      (encMid := encFramed encP) fun _ => rfl)).comp hu).mono 2 (fun s => ?_) (fun s => ?_) <;>
+        rw [hs, undelimit_delimit_append])
+    refine ((of_linear (.of_delimit (f := fun x : π => x) (encIn := encP)
+      (encMid := encDelimited encP) fun _ => rfl)).comp hu).mono 2 (fun s => ?_) (fun s => ?_) <;>
     · have := hlen s
       omega
   -- the word after the frame, then `k` symbols dropped
-  have hd : ComputableInO (fun s => dropFrame (encS s)) encS encBits
+  have hd : ComputableInO (fun s => dropDelimited (encS s)) encS encBits
       (fun s => (encS s).length) (fun s => (encS s).length) :=
-    of_linear (.of_dropFrame fun s => rfl)
-  have hdrop : ∀ k : ℕ, ComputableInO (fun s => (dropFrame (encS s)).drop k) encS encBits
+    of_linear (.of_dropDelimited fun s => rfl)
+  have hdrop : ∀ k : ℕ, ComputableInO (fun s => (dropDelimited (encS s)).drop k) encS encBits
       (fun s => (encS s).length) (fun s => (encS s).length) := by
     intro k
     induction k with
     | zero => simpa using hd
     | succ k ih =>
       refine (((of_linear (.of_tail (f := List.tail) (encIn := encBits) (encMid := encBits)
-        fun _ => rfl)).comp ih).of_enc_eq (g := fun s => (dropFrame (encS s)).drop (k + 1))
+        fun _ => rfl)).comp ih).of_enc_eq (g := fun s => (dropDelimited (encS s)).drop (k + 1))
         fun s => by simp [encBits]).mono 2 (fun s => ?_) (fun s => ?_) <;>
-      · have : ((dropFrame (encS s)).drop k).length ≤ (encS s).length := by
+      · have : ((dropDelimited (encS s)).drop k).length ≤ (encS s).length := by
           obtain ⟨u, hs, -⟩ := hh s
-          rw [hs, dropFrame_frame_append, List.length_drop, List.length_append]
+          rw [hs, dropDelimited_delimit_append, List.length_drop, List.length_append]
           omega
         simp only [encBits, Function.Embedding.refl_apply]
         omega
@@ -79,7 +79,7 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
       (fun s => (encS s).length) :=
     (hdrop k).of_enc_eq fun s => by
       obtain ⟨u, hs, hu⟩ := hh s
-      rw [hu, hs, dropFrame_frame_append]
+      rw [hu, hs, dropDelimited_delimit_append]
       rfl
   exact (h₁.append h₂ fun s => rfl).mono 2 (fun s => by omega) (fun s => by omega)
 
@@ -180,14 +180,15 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
       (fun p => (enc p).length) (fun p => (enc p).length) := by
     have he : ComputableInO (fun p : π × Option α => p.2.isNone) enc encBool
         (fun p => (enc p).length) (fun p => (enc p).length) := by
-      have hd : ComputableInO (fun p : π × Option α => dropFrame (enc p)) enc encBits
+      have hd : ComputableInO (fun p : π × Option α => dropDelimited (enc p)) enc encBits
           (fun p => (enc p).length) (fun p => (enc p).length) :=
-        of_linear (.of_dropFrame fun p => rfl)
+        of_linear (.of_dropDelimited fun p => rfl)
       refine ((of_linear (.of_isEmpty (f := List.isEmpty) (encIn := encBits) fun _ => rfl)).comp
         hd).of_enc_eq (fun p => ?_) |>.mono 2 (fun p => ?_) (fun p => ?_)
-      · obtain ⟨x, _ | a⟩ := p <;> simp [enc, dropFrame_frame_append]
+      · obtain ⟨x, _ | a⟩ := p <;> simp [enc, dropDelimited_delimit_append]
       all_goals
-        enc_len [enc, encPair_apply, dropFrame_frame_append, encBits, Function.Embedding.refl_apply]
+        enc_len [enc, encPair_apply, dropDelimited_delimit_append, encBits,
+          Function.Embedding.refl_apply]
     refine ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
       Bool.not).inO_one.comp
       he).of_enc_eq (fun p => ?_) |>.mono 2 (fun p => ?_) (fun p => ?_)
@@ -200,7 +201,7 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
   have hN : ComputableInO N ((Function.Embedding.subtype _).trans enc) encP
       (fun s => ((Function.Embedding.subtype _).trans enc s).length)
       (fun s => ((Function.Embedding.subtype _).trans enc s).length) :=
-    of_linear (.of_unframe fun ⟨⟨x, o⟩, _⟩ => by simp [enc, N, unframe_frame_append])
+    of_linear (.of_undelimit fun ⟨⟨x, o⟩, _⟩ => by simp [enc, N, undelimit_delimit_append])
   have hS := keepFrame_drop (encP := encP) (encA := encA)
     (encS := (Function.Embedding.subtype _).trans enc) (h := S) 1
     fun ⟨⟨x, o⟩, ho⟩ => by

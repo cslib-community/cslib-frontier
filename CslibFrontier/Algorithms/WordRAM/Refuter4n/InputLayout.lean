@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedState
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Algorithms.WordRAM.Refuter4n.TruthTable
 import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.CountingLoop
@@ -57,7 +58,8 @@ one scratch word per line after it, in `[(layout C).top, workEnd C)`, and states
 their final values. `Stored L P` does not relate the sizes in `L` to the table lengths of `P`; a
 client uses it with `layout C` and the length facts of `Rep`. Its tables are fixed-stride record
 arrays `Cslib.WordRAM.Realization.HoldsRecords` (gate rows of three words, equation and parameter
-words of one, pair records of two), so the framing and slicing lemmas of that predicate apply.
+words of one, pair records of two), so the framing and slicing lemmas of that predicate apply;
+`Stored.of_words` builds it from the words of the state, row by row.
 
 **Width condition** (`FitsWidth`). `w ≥ n + C.size + 2` (the basis of `Rep.fits`) and `w ≥ 7`
 (the tags `16, 17`, and the workspace when `n + C.size < 5`). At these widths the input words fit
@@ -159,17 +161,6 @@ private structure DecodedLine where
 private def wireLit (n : ℕ) (L : List ℕ) (x : ℕ) : ℕ :=
   if x < n then x + x + 4 else L.getD (x - n) 0
 
-/-- Swap the truth-table bits `0 ↔ 1` and `2 ↔ 3` (negate the second input). -/
-private def swapLo (t : ℕ) : ℕ := ((t &&& 5) <<< 1) ||| ((t >>> 1) &&& 5)
-
-/-- Swap the truth-table bits `0 ↔ 2` and `1 ↔ 3` (negate the first input). -/
-private def swapHi (t : ℕ) : ℕ := ((t &&& 3) <<< 2) ||| ((t >>> 2) &&& 3)
-
-/-- Absorb the negations of the operand literals `x₀, x₁` into the truth table `t`. -/
-private def absorb (t x₀ x₁ : ℕ) : ℕ :=
-  let t := if x₁ &&& 1 = 1 then swapLo t else t
-  if x₀ &&& 1 = 1 then swapHi t else t
-
 /-- Classify line `j` with absorbed truth table `u` and operand literal codes `x₀, x₁`: a
 function of one operand (`unaryLit`) or a binary gate `n + j`. Returns the literal code of the
 line and the gate row, if any. -/
@@ -186,7 +177,7 @@ private def classify (n j u x₀ x₁ : ℕ) : DecodedLine :=
 genuinely binary line, the gate row of gate `n + j`. -/
 private def lineOut (n j : ℕ) (L : List ℕ) (tr : LineWords) : DecodedLine :=
   if tr.tag < 16 then
-    classify n j (absorb tr.tag (wireLit n L tr.left) (wireLit n L tr.right))
+    classify n j (absorbNeg tr.tag (wireLit n L tr.left) (wireLit n L tr.right))
       (wireLit n L tr.left) (wireLit n L tr.right)
   else ⟨(tr.tag - 16) + (tr.tag - 16), none⟩
 
@@ -210,10 +201,14 @@ private theorem length_decodeLines (l : List LineWords) :
 private theorem litCode_and_one (ℓ : Lit) : litCode ℓ &&& 1 = ℓ.neg.toNat := by
   rw [Nat.and_one_is_mod, litCode]; cases ℓ.neg <;> simp
 
+private theorem litCode_testBit_zero (ℓ : Lit) : (litCode ℓ).testBit 0 = ℓ.neg := by
+  have h := litCode_and_one ℓ
+  rw [Nat.and_one_is_mod] at h
+  rw [Nat.testBit_zero, h]
+  cases ℓ.neg <;> simp
+
 private theorem litCode_shiftRight (ℓ : Lit) : litCode ℓ >>> 1 = argCode ℓ.arg := by
-  rw [Nat.shiftRight_eq_div_pow, litCode, pow_one]
-  have := Bool.toNat_le ℓ.neg
-  omega
+  rw [Nat.shiftRight_eq_div_pow, pow_one, litCode_div_two]
 
 private theorem wireLit_toNat {g : ℕ} (wLit : Wire n g → Lit) (L : List ℕ)
     (hin : ∀ i : Fin n, wLit (.input i) = Lit.node i false)
@@ -242,7 +237,8 @@ private theorem lineOut_lineWords {g : ℕ} (wLit : Wire n g → Lit) (L : List 
     generalize wLit (w ⟨0, by simp [fullSignature]⟩) = l₀
     generalize wLit (w ⟨1, by simp [fullSignature]⟩) = l₁
     have ht := ttOf_lt fun a b => op ![a, b]
-    simp only [ht, ↓reduceIte, litCode_shiftRight, absorb, litCode_and_one]
+    simp only [ht, ↓reduceIte, litCode_shiftRight, absorbNeg_ttOf, litCode_testBit_zero,
+      litCode_and_one]
     rcases l₀ with ⟨a₀, n₀⟩
     rcases l₁ with ⟨a₁, n₁⟩
     simp only [unaryLit, rowOf, ttOf, litCode, Lit.const, argCode]
@@ -254,7 +250,7 @@ private theorem lineOut_lineWords {g : ℕ} (wLit : Wire n g → Lit) (L : List 
       simp only [Bool.xor_true, Bool.xor_false, Bool.not_false, Bool.not_true, h₀₀, h₀₁, h₁₀,
         h₁₁] <;>
       cases b₀₀ <;> cases b₀₁ <;> cases b₁₀ <;> cases b₁₁ <;>
-      simp [swapLo, swapHi, Lit.node, show ∀ x : ℕ, 2 * (x + 2) = x + x + 4 from fun x => by omega]
+      simp [Lit.node, show ∀ x : ℕ, 2 * (x + 2) = x + x + 4 from fun x => by omega]
   · cases c <;>
       simp [lineWords_con, lineOut, lineBinaryLit, binaryB2Cost, litCode, Lit.const, argCode]
 
@@ -597,7 +593,7 @@ private theorem holdsRecords_one_of_words {base : ℕ} {xs : List ℕ} {mem : �
   rfl
 
 /-- `Stored` from its words, row by row. -/
-private theorem stored_of_words {L : Layout} {P : PackedState} {mem : ℕ → ℕ}
+theorem Stored.of_words {L : Layout} {P : PackedState} {mem : ℕ → ℕ}
     (h₀ : mem L.base = P.params) (h₁ : mem (L.base + 1) = P.aux)
     (h₂ : mem (L.base + 2) = P.gates) (h₃ : mem (L.base + 3) = P.out)
     (h₄ : mem (L.base + 4) = P.pairs.length)
@@ -807,9 +803,6 @@ private theorem exec_litX1 {w W : ℕ} (y : Data 24) (L : List ℕ) (hW : Fits w
     simpa only [hc, Equiv.swap_apply_self] using hzr _ hi'
   · simpa only [hc, h0, hN, hL] using hzv
 
-private theorem swapLo_lt : ∀ t < 16, swapLo t < 16 := by decide
-private theorem swapHi_lt : ∀ t < 16, swapHi t < 16 := by decide
-
 /-- Absorb the operand negations into the truth table in `rT`. -/
 private def absorbBlk : Code .standard 24 := ram[
   rU ← rX1 &&& rOne;
@@ -824,7 +817,7 @@ private theorem exec_absorbBlk {w : ℕ} (y : Data 24) (hw : 5 ≤ w)
     (hfive : y.regs rFive = 5) (ht : y.regs rT < 16) :
     ∃ z, ExecWithin w absorbBlk y z 16 ∧ z.mem = y.mem ∧
       (∀ i : Fin 24, i ≠ rT → i ≠ rU → i ≠ rV → z.regs i = y.regs i) ∧
-      z.regs rT = absorb (y.regs rT) (y.regs rX0) (y.regs rX1) := by
+      z.regs rT = absorbNeg (y.regs rT) (y.regs rX0) (y.regs rX1) := by
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   have hlo := swapLo_lt _ ht
   refine WP.exists_execWithin ?_
@@ -832,7 +825,7 @@ private theorem exec_absorbBlk {w : ℕ} (y : Data 24) (hw : 5 ≤ w)
   wram_exec [hone, htwo, hthree, hfive]
   all_goals exact ⟨rfl, fun i h1 h2 h3 => by wram_simp, by
     wram_simp
-    simp only [absorb, swapLo, swapHi, *, ↓reduceIte]⟩
+    simp only [absorbNeg, swapLo, swapHi, *, ↓reduceIte]⟩
 
 /-- Row field `c` of an optional gate row (`0` for no row). -/
 private def rowField : Option GateRow → ℕ → ℕ
@@ -882,13 +875,6 @@ private theorem exec_classBlk {w W : ℕ} (y : Data 24) (hW : Fits w W) (hw : 5 
     Bool.false_eq_true, rowField, add_zero]
   interval_cases c <;> simp only [Data.write, Data.set_mem, Function.update_apply] <;>
     split_ifs <;> first | rfl | omega
-
-private theorem absorb_lt {t : ℕ} (ht : t < 16) (x₀ x₁ : ℕ) : absorb t x₀ x₁ < 16 := by
-  have h1 : (if x₁ &&& 1 = 1 then swapLo t else t) < 16 := by
-    split_ifs
-    exacts [swapLo_lt t ht, ht]
-  simp only [absorb]
-  split_ifs at h1 ⊢ <;> first | exact swapHi_lt _ h1 | exact h1
 
 /-- Read the three words of a line. -/
 private def readBlk : Code .standard 24 := ram[
@@ -992,7 +978,7 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
         (f₃ rX0 (by decide) (by decide) (by decide)).trans eX0₂
       have eX1₃ : z₃.regs rX1 = wireLit n L tr.right :=
         (f₃ rX1 (by decide) (by decide) (by decide)).trans eX1₂
-      have eT₃ : z₃.regs rT = absorb tr.tag (wireLit n L tr.left) (wireLit n L tr.right) := by
+      have eT₃ : z₃.regs rT = absorbNeg tr.tag (wireLit n L tr.left) (wireLit n L tr.right) := by
         rw [v₃, eT₂, eX0₂, eX1₂]
       have hwl : ∀ x, x < n + j → wireLit n L x + 1 ≤ W := fun x hx => by
         unfold wireLit
@@ -1012,7 +998,7 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
         ((g rOne (by decide)).trans hone) ((g rZero (by decide)).trans hzero)
         ((g rTwo (by decide)).trans htwo) ((g rThree (by decide)).trans hthree)
         ((g rFour (by decide)).trans hfour) ((g rFive (by decide)).trans hfive)
-        (by rw [eT₃]; exact absorb_lt ht _ _) (by rw [eX0₃]; exact hwl _ ha₀)
+        (by rw [eT₃]; exact absorbNeg_lt ht _ _) (by rw [eX0₃]; exact hwl _ ha₀)
         (by rw [eX1₃]; exact hwl _ ha₁) (by rw [eRow₃, eN₃, eI₃]; omega)
         (by rw [eG₃, eP₃]; exact hg)
         (fun c hc => by rw [hmem₃, eRow₃, eN₃, eI₃]; exact hz c hc)
@@ -1364,7 +1350,7 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
   refine ⟨y₆, (he₀.seq (he₁.seq (he₂.seq (he₃.seq (he₄.seq (he₅.seq he₆)))))).mono ?_, ?_,
     fun a ha => ?_⟩
   · rw [eI₀, hI₂]; simp only [initTime, Nat.sub_zero]; omega
-  · refine stored_of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
+  · refine Stored.of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
       (fun k hk => absurd hk (by simp [initialPacked]))
     · change y₆.mem base = maskOf (Finset.range n)
       rw [hmemo base (by omega) (by omega), hrest₀, maskOf_range]

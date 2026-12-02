@@ -45,10 +45,10 @@ namespace Cslib.Crypto.Homomorphic.Scheme
 open Circuits Probability Turing.MultiTapeTM
 
 variable {E : Scheme}
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   (hevaluate : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
   {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {pk bits : α → List Bool}
 
@@ -62,9 +62,9 @@ theorem isPPTOn_encryptBits
     (hbits : ComputableInPolyTime bits input encBits) :
     IsPPTOn input (encList encBits) (fun a => E.encryptBits (n a) (pk a) (bits a)) := by
   have hpairs : ComputableInPolyTime (fun a => (bits a).map fun b => (a, b))
-      input (encList (encPair input encBool)) :=
+      input (encList (encProd input encBool)) :=
     ComputableInPolyTime.mapWithInput (ComputableInPolyTime.bitsToList.comp hbits) .id'
-  have hstep : IsPPTOn (encPair input encBool) encBits
+  have hstep : IsPPTOn (encProd input encBool) encBits
       (fun p : α × Bool => E.encrypt (n p.1) (pk p.1) p.2) :=
     hencrypt.preprocess
       ((hn.comp (ComputableInPolyTime.fst _ _)).prod
@@ -110,12 +110,12 @@ theorem isPPTOn_refreshNand
     IsPPTOn input encBits
       (fun a => refreshNand D (n a) (pk a) (encryptedKey a) (first a) (second a)) := by
   apply (isPPTOn_encryptBits hencrypt hn hpk hfirst).bind_with
-  have hsecond' : IsPPTOn (encPair input (encList encBits)) (encList encBits)
+  have hsecond' : IsPPTOn (encProd input (encList encBits)) (encList encBits)
       (fun p : α × List (List Bool) => E.encryptBits (n p.1) (pk p.1) (second p.1)) :=
     (isPPTOn_encryptBits hencrypt hn hpk hsecond).preprocess (ComputableInPolyTime.fst _ _)
   apply hsecond'.bind_with
   have hparameter := hn.comp
-    ((ComputableInPolyTime.fst (encPair input (encList encBits)) (encList encBits)).fst')
+    ((ComputableInPolyTime.fst (encProd input (encList encBits)) (encList encBits)).fst')
   have haug := (computableInPolyTime_augmentNand.comp hD).comp hparameter
   exact hevaluate.preprocess
     (hparameter.prod ((hpk.comp

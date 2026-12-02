@@ -2,7 +2,7 @@ import CslibFrontier.Logics.FirstOrder.Ordered.DeterministicTransitiveClosure
 
 /-! Regression clients for deterministic transitive closure and its embedding into FO(TC). -/
 
-open FirstOrder Language Cslib.Logic.FO
+open FirstOrder Language Cslib.Logic Cslib.Logic.FO
 
 local instance {M : Type*} : Language.empty.Structure M := Language.emptyStructure
 
@@ -24,18 +24,18 @@ private theorem pair_one (us ws : Fin 1 → Bool) : TC.pair us ws 1 = ws 0 := rf
 
 private theorem realize_stepBody (I : Operator.Interpretation TC.shape Bool)
     (us ws : Fin 1 → Bool) :
-    stepBody.Realize I Operator.RelEnv.empty (Sum.elim id (TC.pair us ws)) ↔
+    stepBody.Realize I ScopedEnv.empty (Sum.elim id (TC.pair us ws)) ↔
       us 0 = false ∧ ws 0 = true := by
   simp [stepBody, pair_zero, pair_one]
 
 -- Closure follows the edge `false → true` of the complete graph on `Bool`.
 example : (TC.tc fullBody (TC.pair (vertex false) (vertex true))).Realize
-    TC.interpretation Operator.RelEnv.empty id :=
+    TC.interpretation ScopedEnv.empty id :=
   TC.realize_tc_of_body _ _ _ _ _ (by simp [fullBody])
 
 -- Deterministic closure does not: `false` has two successors, so it has no unique one.
 private theorem not_dtc_full : ¬ (TC.tc fullBody (TC.pair (vertex false) (vertex true))).Realize
-    DTC.interpretation Operator.RelEnv.empty id := by
+    DTC.interpretation ScopedEnv.empty id := by
   rw [DTC.realize_tc_pair]
   intro h
   rcases h.cases_head with heq | ⟨c, hc, _⟩
@@ -49,7 +49,7 @@ private theorem not_dtc_full : ¬ (TC.tc fullBody (TC.pair (vertex false) (verte
 -- On the subgraph with the single edge `false → true`, the successor is unique: deterministic
 -- closure is not monotone in its body.
 example : (TC.tc stepBody (TC.pair (vertex false) (vertex true))).Realize
-    DTC.interpretation Operator.RelEnv.empty id := by
+    DTC.interpretation ScopedEnv.empty id := by
   rw [DTC.realize_tc_pair]
   refine .single ⟨(realize_stepBody _ _ _).2 ⟨rfl, rfl⟩, fun zs hz => ?_⟩
   funext i
@@ -58,7 +58,7 @@ example : (TC.tc stepBody (TC.pair (vertex false) (vertex true))).Realize
 
 -- Negated deterministic closure: `true` has no successor, so `false` is unreachable from it.
 example : (Operator.Formula.neg (TC.tc stepBody (TC.pair (vertex true) (vertex false)))).Realize
-    DTC.interpretation Operator.RelEnv.empty id := by
+    DTC.interpretation ScopedEnv.empty id := by
   rw [Operator.Formula.realize_neg, DTC.realize_tc_pair]
   intro h
   rcases h.cases_head with heq | ⟨c, hc, _⟩
@@ -70,12 +70,12 @@ example : (Operator.Formula.neg (TC.tc stepBody (TC.pair (vertex true) (vertex f
 -- Width zero: the empty tuple reaches itself, even on an empty domain.
 example : (TC.tc (k := 0) (.ofFO (⊥ : Language.empty.Formula (Empty ⊕ Fin 0)))
     (TC.pair (k := 0) (Fin.elim0 : Fin 0 → Language.empty.Term Empty) Fin.elim0)).Realize
-    DTC.interpretation (Operator.RelEnv.empty (M := Empty)) Empty.elim :=
+    DTC.interpretation (ScopedEnv.empty : Operator.RelEnv [] Empty) Empty.elim :=
   DTC.realize_tc_refl _ _ _ _
 
 -- The FO(TC) translation agrees with deterministic closure on the separating example.
 example : ¬ (DTC.toTC (TC.tc fullBody (TC.pair (vertex false) (vertex true)))).Realize
-    TC.interpretation Operator.RelEnv.empty id := by
+    TC.interpretation ScopedEnv.empty id := by
   rw [DTC.realize_toTC]
   exact not_dtc_full
 

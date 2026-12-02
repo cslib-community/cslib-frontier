@@ -33,6 +33,8 @@ child subtrees `hT.treeSide c t` over all neighbours `c ≠ p` of `t`
 * `SimpleGraph.IsTree.disjoint_treeSide_of_adj`: distinct neighbours `u ≠ v` of `t` have disjoint
   subtrees `hT.treeSide u t` and `hT.treeSide v t`.
 * `SimpleGraph.IsTree.treeSide_eq_insert_biUnion`: child decomposition of `hT.treeSide t p`.
+* `SimpleGraph.IsTree.treeSide_ssubset_of_adj`: for `T.Adj t p` and a neighbour `c ≠ p` of `t`,
+  `hT.treeSide c t ⊂ hT.treeSide t p`.
 * `SimpleGraph.IsTree.eq_of_mem_treeSide_of_adj_notMem`: along an edge `T.Adj v p`, `(v, p)` is the
   unique edge of `T` crossing from `hT.treeSide v p` to its complement.
 -/
@@ -111,28 +113,29 @@ theorem treeSide_eq_insert_biUnion {t p : ι} (hp : T.Adj t p) :
     · rw [hcompl, mem_compl_iff]
       exact Set.disjoint_left.mp (hT.disjoint_treeSide_of_adj htc hp hcp) hwc
 
+/-- For an edge `T.Adj t p` and another neighbour `c ≠ p` of `t`, the child subtree
+`hT.treeSide c t` is a strict subset of `hT.treeSide t p`. -/
+theorem treeSide_ssubset_of_adj {t p c : ι} (hp : T.Adj t p) (hc : T.Adj t c) (hcp : c ≠ p) :
+    hT.treeSide c t ⊂ hT.treeSide t p :=
+  ⟨fun _ hw =>
+    hT.treeSide_eq_insert_biUnion hp ▸ mem_insert_of_mem t (mem_iUnion₂.mpr ⟨c, ⟨hc, hcp⟩, hw⟩),
+   fun h => hT.not_mem_treeSide_other hc.symm (h (hT.self_mem_treeSide_of_adj hp))⟩
+
 /-- An edge `T.Adj v p` separates `hT.treeSide v p` from its complement: the only edge of `T`
 crossing from `z ∈ hT.treeSide v p` to `y ∉ hT.treeSide v p` is `(z, y) = (v, p)`. -/
 theorem eq_of_mem_treeSide_of_adj_notMem {v p z y : ι} (hadj : T.Adj v p)
     (hz : z ∈ hT.treeSide v p) (hy : y ∉ hT.treeSide v p) (hzy : T.Adj z y) :
     z = v ∧ y = p := by
-  suffices h : ∀ n (v p : ι), T.Adj v p → (hT.pathTo z v).length = n →
-      z ∈ hT.treeSide v p → y ∉ hT.treeSide v p → z = v ∧ y = p from
-    h (hT.pathTo z v).length v p hadj rfl hz hy
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro v p hadj_vp hlen hz_vp hy_vp
-    have hsub {c} (hadj_vc : T.Adj v c) (hcp : c ≠ p) :
-        hT.treeSide c v ⊆ hT.treeSide v p := fun w hw => by
-      rw [hT.treeSide_eq_insert_biUnion hadj_vp]
-      exact Set.mem_insert_of_mem v (mem_iUnion₂.mpr ⟨c, ⟨hadj_vc, hcp⟩, hw⟩)
-    rcases mem_insert_iff.mp (hT.treeSide_eq_insert_biUnion hadj_vp ▸ hz_vp) with rfl | hzu
-    · exact ⟨rfl, Classical.byContradiction fun hyp =>
-        hy_vp (hsub hzy hyp (hT.self_mem_treeSide_of_adj hzy.symm))⟩
-    · obtain ⟨c, ⟨hadj_vc, hcp⟩, hzc⟩ := mem_iUnion₂.mp hzu
-      obtain ⟨_, rfl⟩ := ih _ (hlen ▸ hzc) c v hadj_vc.symm rfl hzc
-        fun hyc => hy_vp (hsub hadj_vc hcp hyc)
-      exact (hy_vp (hT.self_mem_treeSide_of_adj hadj_vp)).elim
+  induction v using (_root_.measure fun v => (hT.pathTo z v).length).wf.induction
+      generalizing p
+  rename_i v ih
+  rcases mem_insert_iff.mp (hT.treeSide_eq_insert_biUnion hadj ▸ hz) with rfl | hzu
+  · exact ⟨rfl, Classical.byContradiction fun hyp =>
+      hy ((hT.treeSide_ssubset_of_adj hadj hzy hyp).subset
+        (hT.self_mem_treeSide_of_adj hzy.symm))⟩
+  · obtain ⟨c, ⟨hadj_vc, hcp⟩, hzc⟩ := mem_iUnion₂.mp hzu
+    obtain ⟨_, rfl⟩ := @ih c hzc v hadj_vc.symm hzc
+      fun hyc => hy ((hT.treeSide_ssubset_of_adj hadj hadj_vc hcp).subset hyc)
+    exact (hy (hT.self_mem_treeSide_of_adj hadj)).elim
 
 end SimpleGraph.IsTree

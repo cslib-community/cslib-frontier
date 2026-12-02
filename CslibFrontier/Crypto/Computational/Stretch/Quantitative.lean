@@ -138,7 +138,7 @@ prefix, so polynomial time follows without a length promise on the generator. -/
 theorem polyTime_iterate {α : Type} {input : α ↪ List Bool}
     {generator : α → List Bool → List Bool} {seedBits count : α → ℕ} {word : α → List Bool}
     (hgenerator : ComputableInPolyTime (fun pair => generator pair.1 pair.2)
-      (encPair input encBits) encBits)
+      (encProd input encBits) encBits)
     (hseedBits : ComputableInPolyTime seedBits input encUnary)
     (hcount : ComputableInPolyTime count input encUnary)
     (hword : ComputableInPolyTime word input encBits) :
@@ -152,14 +152,14 @@ theorem polyTime_iterate {α : Type} {input : α ↪ List Bool}
   have hsb := hseedBits.comp hfst
   have hstep : ComputableInPolyTime
       (fun p : α × List Bool => step (generator p.1) (seedBits p.1) p.2)
-      (encPair input encBits) encBits :=
+      (encProd input encBits) encBits :=
     ComputableInPolyTime.bitsAppend
       (hgenerator.comp (hfst.prod (ComputableInPolyTime.bitsTakeWithInput hsnd hsb)))
       (ComputableInPolyTime.bitsDropWithInput hsnd hsb)
   refine (ComputableInPolyTime.iterateWithInput_of_bounded_growth
     hcount hword hstep ⟨hpoly, fun a state => ?_⟩)
   have h := hlength (a, state.take (seedBits a))
-  simp only [length_encPair, encBits_apply, List.length_take] at h
+  simp only [length_encProd, encBits_apply, List.length_take] at h
   have hbound : (generator a (state.take (seedBits a))).length ≤
       c * (2 * (input a).length + seedBits a + 2) ^ d :=
     h.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by lia) d))
@@ -373,7 +373,7 @@ private theorem iterate_of_forwardIterate {γ : Type} {encIn : γ ↪ List Bool}
     omega
 
 /-- **Quantitative streaming certificate for `forwardIterate`.** On input `(seed, count)` encoded
-with `encPair encBits encUnary`, `forwardIterate` streams `count` rounds directly from the unary
+with `encProd encBits encUnary`, `forwardIterate` streams `count` rounds directly from the unary
 suffix on the input tape, emitting each round's bit in generation order and finishing with the
 reversed final seed. Each round runs the generator twice, once for the next seed and once for the
 emitted bit, and both runs are charged; workspace is `O(Q + seed.length + 1)`, independent of the
@@ -386,7 +386,7 @@ theorem computableInTimeAndSpace_forwardIterate
     (hspace : ∀ p i, i < p.2 → sGen (seedAt generator p.1 i) ≤ Q p) :
     ∃ c, ComputableInTimeAndSpace
       (fun p : List Bool × ℕ => forwardIterate generator p.2 p.1)
-      (encPair encBits encUnary) encBits
+      (encProd encBits encUnary) encBits
       (fun p => c * (p.1.length + p.2 +
         (∑ i ∈ Finset.range p.2, (tGen (seedAt generator p.1 i) + p.1.length + 1)) + 1))
       (fun p => c * (Q p + p.1.length + 1)) := by
@@ -442,7 +442,7 @@ theorem computableInTimeAndSpace_iterate_pair
     (hspace : ∀ p i, i < p.2 → sGen (seedAt generator p.1 i) ≤ Q p) :
     ∃ c, ComputableInTimeAndSpace
       (fun p : List Bool × ℕ => iterate generator p.1.length p.2 p.1)
-      (encPair encBits encUnary) encBits
+      (encProd encBits encUnary) encBits
       (fun p => c * (p.1.length + p.2 +
         (∑ i ∈ Finset.range p.2, (tGen (seedAt generator p.1 i) + p.1.length + 1)) + 1))
       (fun p => c * (Q p + p.1.length + p.2 + 1)) := by
@@ -474,7 +474,7 @@ theorem computableInTimeAndSpace_stretch
   obtain ⟨c₁, hcnt_seed⟩ := ComputableTidilyInTimeAndSpace.comp hcountClean
     ComputableInTimeAndSpace.length_bits.computableTidilyInTimeAndSpace
   obtain ⟨c₂, hpair⟩ := Internal.NormalForm.bigO
-    (PairEncoding.pair_mono (enc := encPair encBits encUnary)
+    (PairEncoding.pair_mono (enc := encProd encBits encUnary)
       (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace
         (computableTidilyInTimeAndSpace_id (enc := encBits)))
       (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hcnt_seed))
@@ -505,7 +505,7 @@ theorem computableInTimeAndSpace_stretch
           (tGen (seedAt generator seed i) + seed.length + 1)) + 1 ≤ T by dsimp [T]; omega)
     have h4 := Nat.mul_le_mul_left b (show 1 ≤ T by dsimp [T]; omega)
     have h5 : 8 * seed.length + 4 * count seed.length + 13 ≤ 15 * T := by dsimp [T]; omega
-    simp only [Function.comp_apply, id_eq, length_encPair, encBits_apply, encUnary_apply,
+    simp only [Function.comp_apply, id_eq, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate]
     change _ ≤ C * T
     simp only [C, Nat.two_mul, four_mul, Nat.add_mul, Nat.mul_add, Nat.mul_one,
@@ -531,7 +531,7 @@ theorem computableInTimeAndSpace_stretch
           dsimp [S]; omega)
     have h6 := Nat.mul_le_mul_left c₄ (show 1 ≤ S by dsimp [S]; omega)
     have h7 : 10 * seed.length + 5 * count seed.length + 5 ≤ 15 * S := by dsimp [S]; omega
-    simp only [Function.comp_apply, id_eq, length_encPair, encBits_apply, encUnary_apply,
+    simp only [Function.comp_apply, id_eq, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate]
     change _ ≤ C * S
     simp only [C, Nat.two_mul, five_mul, Nat.one_mul, Nat.add_mul, Nat.mul_add, Nat.mul_one,
@@ -616,8 +616,8 @@ theorem polyTime_stretch_of_length_eq {generator : List Bool → List Bool} {cou
   exact (computableInDegree_stretch hlen hgen_deg hcount_deg).computableInPolyTime
 
 /-- **Quantitative streaming certificate for `forwardIterate` with a captured parameter.** On input
-`((a, seed), count)` encoded with `encPair (encPair encParam encBits) encUnary`, the streaming state
-holds `(a, seed_i)` on `encPair encParam encBits`, so the captured parameter length
+`((a, seed), count)` encoded with `encProd (encProd encParam encBits) encUnary`, the streaming state
+holds `(a, seed_i)` on `encProd encParam encBits`, so the captured parameter length
 `(encParam a).length` is charged alongside `seed.length` in each round's copying cost and in the
 workspace bound, which stays independent of `count`. -/
 theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
@@ -625,13 +625,13 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
     {tGen sGen : α × List Bool → ℕ}
     (hlen : ∀ a s, (generator a s).length = s.length + 1)
     (hgen : ComputableInTimeAndSpace (fun p : α × List Bool => generator p.1 p.2)
-      (encPair encParam encBits) encBits tGen sGen)
+      (encProd encParam encBits) encBits tGen sGen)
     {Q : (α × List Bool) × ℕ → ℕ}
     (hspace : ∀ a seed count i, i < count →
       sGen (a, seedAt (generator a) seed i) ≤ Q ((a, seed), count)) :
     ∃ c, ComputableInTimeAndSpace
       (fun x : (α × List Bool) × ℕ => forwardIterate (generator x.1.1) x.2 x.1.2)
-      (encPair (encPair encParam encBits) encUnary) encBits
+      (encProd (encProd encParam encBits) encUnary) encBits
       (fun x => c * ((encParam x.1.1).length + x.1.2.length + x.2 +
         (∑ i ∈ Finset.range x.2,
           (tGen (x.1.1, seedAt (generator x.1.1) x.1.2 i) +
@@ -640,7 +640,7 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
   have hcharged := hgen.mono (fun _ => le_rfl)
     (fun q => Nat.le_add_right (sGen q) ((encParam q.1).length + q.2.length + 1))
   obtain ⟨a, _, hclean⟩ := Internal.NormalForm.exactBounds hcharged
-  let encS := encPair encParam encBits
+  let encS := encProd encParam encBits
   obtain ⟨cpar, hpar⟩ := Internal.NormalForm.linear
     (PairEncoding.fst (enc₁ := encParam) (enc₂ := encBits) (enc := encS))
   obtain ⟨csnd, hsnd⟩ := Internal.NormalForm.linear
@@ -666,7 +666,7 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
   have hSd (x : (α × List Bool) × ℕ) (i : ℕ) :
       (encS (x.1.1, (generator x.1.1 (seedAt (generator x.1.1) x.1.2 i)).dropLast)).length =
         2 * (encParam x.1.1).length + x.1.2.length + 1 := by
-    simp only [encS, length_encPair, encBits_apply, List.length_dropLast, hlen,
+    simp only [encS, length_encProd, encBits_apply, List.length_dropLast, hlen,
       Nat.add_sub_cancel, length_seedAt_of_forall (hlen x.1.1)]
     omega
   let KT := cpair * a + 2 * (cpair * cpar) + 50 * cpair + a + 50
@@ -709,21 +709,21 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
 
 /-- **Quantitative cumulative-time and workspace certificate for `PRGStretch.iterate` with a
 captured parameter.** On input `((a, seed), count)` encoded with
-`encPair (encPair encParam encBits) encUnary`, the streaming state holds `(a, seed_i)` on
-`encPair encParam encBits`, so the captured parameter length `(encParam a).length` is charged
+`encProd (encProd encParam encBits) encUnary`, the streaming state holds `(a, seed_i)` on
+`encProd encParam encBits`, so the captured parameter length `(encParam a).length` is charged
 alongside `seed.length` in each round's copying cost and in the workspace bound. -/
 theorem computableInTimeAndSpace_iterate_captured {α : Type}
     {encParam : α ↪ List Bool} {generator : α → List Bool → List Bool}
     {tGen sGen : α × List Bool → ℕ}
     (hlen : ∀ a s, (generator a s).length = s.length + 1)
     (hgen : ComputableInTimeAndSpace (fun p : α × List Bool => generator p.1 p.2)
-      (encPair encParam encBits) encBits tGen sGen)
+      (encProd encParam encBits) encBits tGen sGen)
     {Q : (α × List Bool) × ℕ → ℕ}
     (hspace : ∀ a seed count i, i < count →
       sGen (a, seedAt (generator a) seed i) ≤ Q ((a, seed), count)) :
     ∃ c, ComputableInTimeAndSpace
       (fun x : (α × List Bool) × ℕ => iterate (generator x.1.1) x.1.2.length x.2 x.1.2)
-      (encPair (encPair encParam encBits) encUnary) encBits
+      (encProd (encProd encParam encBits) encUnary) encBits
       (fun x => c * ((encParam x.1.1).length + x.1.2.length + x.2 +
         (∑ i ∈ Finset.range x.2,
           (tGen (x.1.1, seedAt (generator x.1.1) x.1.2 i) +

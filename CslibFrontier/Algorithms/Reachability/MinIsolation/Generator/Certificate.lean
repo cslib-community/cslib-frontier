@@ -61,10 +61,10 @@ theorem generatedWeight_certified :
     calc
       n ≤ n + 1 := Nat.le_succ n
       _ ≤ N := Nat.le_mul_of_pos_left _ hpos
-  have hdim : (encPair encNat encNat (w, n)).length + 1 ≤ 5 * (Nat.log2 N + 1) := by
+  have hdim : (encProd encNat encNat (w, n)).length + 1 ≤ 5 * (Nat.log2 N + 1) := by
     have hwLength := length_encNat_le_log2 hw
     have hnLength := length_encNat_le_log2 hn
-    rw [length_encPair]
+    rw [length_encProd]
     change 2 * (encNat w).length + 1 + (encNat n).length + 1 ≤ _
     omega
   obtain ⟨⟨houtput, htime, hspace⟩, _⟩ := hrun seed z

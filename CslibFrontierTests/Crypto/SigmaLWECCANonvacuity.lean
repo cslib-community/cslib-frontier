@@ -270,31 +270,31 @@ def detCCAAdversary : CCAAdversary :=
   fun n _ => do
     let m0 := List.replicate n false
     let m1 := List.replicate n true
-    let c₁ ← List.take n <$> ProbOracleComp.query (false, encPair encBits encBits (m0, m1))
-    let c₂ ← List.take n <$> ProbOracleComp.query (false, encPair encBits encBits (m0, m0))
+    let c₁ ← List.take n <$> ProbOracleComp.query (false, encProd encBits encBits (m0, m1))
+    let c₂ ← List.take n <$> ProbOracleComp.query (false, encProd encBits encBits (m0, m0))
     return (c₁ == c₂)
 
 theorem isOraclePPT_detCCAAdversary : IsOraclePPT encBool detCCAAdversary := by
   have hq1 : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlim1 : ComputableInPolyTime
-      (fun p : ℕ × List Bool => p.1) (encPair encUnary encBits) encUnary := by
+      (fun p : ℕ × List Bool => p.1) (encProd encUnary encBits) encUnary := by
     fun_prop
   have hq2 : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool =>
-        encPair encBits encBits (List.replicate p.1.1 false, List.replicate p.1.1 false))
-      (encPair (encPair encUnary encBits) encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1.1 false, List.replicate p.1.1 false))
+      (encProd (encProd encUnary encBits) encBits) encBits := by
     polytime
   have hlim2 : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => p.1.1)
-      (encPair (encPair encUnary encBits) encBits) encUnary := by
+      (encProd (encProd encUnary encBits) encBits) encUnary := by
     fun_prop
   have hout : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × List Bool => p.1.2 == p.2)
-      (encPair (encPair (encPair encUnary encBits) encBits) encBits) encBool := by
+      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool := by
     polytime
   unfold detCCAAdversary
   exact ((IsOraclePPTOn.query_take false hq1 hlim1).bind_with
@@ -313,7 +313,7 @@ theorem eval_ccaGame_detCCAAdversary_false (E : SymmetricCipher) (n : ℕ)
   · refine PMF.bind_congr_on_support _ _ _ fun ke hke => ?_
     unfold ccaOracle
     dsimp only [StateT.run]
-    simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_replicate,
+    simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_replicate,
       beq_self_eq_true, Bool.and_self, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
       ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]
@@ -343,7 +343,7 @@ theorem eval_ccaGame_detCCAAdversary_true (E : SymmetricCipher) {n : ℕ} (hn : 
   · refine PMF.bind_congr_on_support _ _ _ fun ke hke => ?_
     unfold ccaOracle
     dsimp only [StateT.run]
-    simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_replicate,
+    simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_replicate,
       beq_self_eq_true, Bool.and_self, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
       ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]

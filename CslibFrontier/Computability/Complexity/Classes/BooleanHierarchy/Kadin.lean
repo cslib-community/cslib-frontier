@@ -40,16 +40,16 @@ bounded-query `Σ₂ᴾ`-oracle machines.
 ## Proof overview
 
 To place a language `A ∈ Π₃ᴾ` in `Σ₃ᴾ`, peel off its first two quantifier blocks of lengths `p₁`
-and `p₂`; the negated inner quantifier defines a language `E ∈ NP (encPair enc encBits)` such that
+and `p₂`; the negated inner quantifier defines a language `E ∈ NP (encProd enc encBits)` such that
 `a ∈ A ↔ ∀ u₁ (|u₁| = p₁(n)), ∃ u₂ (|u₂| = p₂(n)), (a, u₁ ++ u₂) ∉ E`, where every queried word
 `u₁ ++ u₂` has fixed length `m(n) = (p₁ + p₂)(n)`.
 
 For each `r ≤ k`, an `r`-tuple of words of length `m(n)` is represented as a single concatenated
-bit string `s` of length `r * m(n)` paired with `a` under `encPair enc encBits`. The canonical
-alternating languages `kadinChain enc m E r ∈ BH (encPair enc encBits) r` satisfy
+bit string `s` of length `r * m(n)` paired with `a` under `encProd enc encBits`. The canonical
+alternating languages `kadinChain enc m E r ∈ BH (encProd enc encBits) r` satisfy
 `(a, s ++ y) ∈ kadinChain enc m E (r + 1) ↔ (a, y) ∈ E ∧ (a, s) ∉ kadinChain enc m E r` whenever
-`|s| = r * m(n)`. Assuming `coBH (encPair enc encBits) k ⊆ BH (encPair enc encBits) k`, the
-complement `(kadinChain enc m E k)ᶜ` lies in `BH (encPair enc encBits) k`. Stepping down the nested
+`|s| = r * m(n)`. Assuming `coBH (encProd enc encBits) k ⊆ BH (encProd enc encBits) k`, the
+complement `(kadinChain enc m E k)ᶜ` lies in `BH (encProd enc encBits) k`. Stepping down the nested
 difference representation of `(kadinChain enc m E k)ᶜ` from `r = k` to `r = 0` yields at each level
 either a hard prefix `s` of length `r * m(n)` that reduces `(a, y) ∉ E` on words of length `m(n)`
 to an existential check over `NP`, or completeness for the next level down. Taking the union of
@@ -70,9 +70,9 @@ these `k` hard-prefix branches places `A` in `Σ₃ᴾ`.
   `Cslib.Complexity.BH_succ_eq_of_BH_encBits_succ_eq`: Boolean-hierarchy collapse on the canonical
   bit-string encoding `encBits` transfers to every instance encoding `enc`.
 * `Cslib.Complexity.PiP_three_subset_SigmaP_three_of_coBH_subset_BH`:
-  `coBH (encPair enc encBits) k ⊆ BH (encPair enc encBits) k → PiP 3 enc ⊆ SigmaP 3 enc`.
+  `coBH (encProd enc encBits) k ⊆ BH (encProd enc encBits) k → PiP 3 enc ⊆ SigmaP 3 enc`.
 * `Cslib.Complexity.SigmaP_three_eq_PiP_three_of_coBH_subset_BH`:
-  `coBH (encPair enc encBits) k ⊆ BH (encPair enc encBits) k → SigmaP 3 enc = PiP 3 enc`.
+  `coBH (encProd enc encBits) k ⊆ BH (encProd enc encBits) k → SigmaP 3 enc = PiP 3 enc`.
 * `Cslib.Complexity.PH_eq_SigmaP_three_of_coBH_subset_BH`: Kadin's theorem for
   `coBH encBits k ⊆ BH encBits k`.
 * `Cslib.Complexity.PH_eq_SigmaP_three_of_BH_succ_eq`: Kadin's theorem for
@@ -129,8 +129,8 @@ theorem mem_kadinChain_succ_append {m : Polynomial ℕ} {E : Set (α × List Boo
   simp [kadinChain, ← hs']
 
 theorem kadinChain_mem_BH {m : Polynomial ℕ} {E : Set (α × List Bool)}
-    (hE : E ∈ NP (encPair enc encBits)) (r : ℕ) :
-    kadinChain enc m E r ∈ BH (encPair enc encBits) r := by
+    (hE : E ∈ NP (encProd enc encBits)) (r : ℕ) :
+    kadinChain enc m E r ∈ BH (encProd enc encBits) r := by
   induction r with
   | zero => simp [kadinChain]
   | succ r ih =>
@@ -158,8 +158,8 @@ theorem mem_allWordsIn_succ_append {m : Polynomial ℕ} {E : Set (α × List Boo
   simp [allWordsIn, ← hy]
 
 theorem allWordsIn_mem_NP {m : Polynomial ℕ} {E : Set (α × List Bool)}
-    (hE : E ∈ NP (encPair enc encBits)) (d : ℕ) :
-    allWordsIn enc m E d ∈ NP (encPair enc encBits) := by
+    (hE : E ∈ NP (encProd enc encBits)) (d : ℕ) :
+    allWordsIn enc m E d ∈ NP (encProd enc encBits) := by
   induction d with
   | zero => exact ⟨0, fun _ => true, .const _, by simp [IsVerifier]⟩
   | succ d ih =>
@@ -218,18 +218,18 @@ private def kadinHardBranch (enc : α ↪ List Bool) (p₁ p₂ m : Polynomial �
 by the two `Π₂ᴾ` checks `kadinIsHard` and `kadinMain`, whose quantifiers extend `s` in place
 (`Cslib.Complexity.mem_PiP_of_forall_append`, `Cslib.Complexity.mem_SigmaP_of_exists_append`). -/
 private theorem kadinHardBranch_mem_SigmaP_three {p₁ p₂ m : Polynomial ℕ}
-    {E : Set (α × List Bool)} (hE : E ∈ NP (encPair enc encBits)) (r d : ℕ)
-    {D₁ B : Set (α × List Bool)} (hD₁ : D₁ ∈ BH (encPair enc encBits) r)
-    (hB : B ∈ NP (encPair enc encBits)) :
+    {E : Set (α × List Bool)} (hE : E ∈ NP (encProd enc encBits)) (r d : ℕ)
+    {D₁ B : Set (α × List Bool)} (hD₁ : D₁ ∈ BH (encProd enc encBits) r)
+    (hB : B ∈ NP (encProd enc encBits)) :
     kadinHardBranch enc p₁ p₂ m E r d D₁ B ∈ SigmaP 3 enc := by
   have hN (q : Polynomial ℕ) : ComputableInPolyTime
-      (fun x : α × List Bool => q.eval (enc x.1).length) (encPair enc encBits) encUnary :=
+      (fun x : α × List Bool => q.eval (enc x.1).length) (encProd enc encBits) encUnary :=
     (unary_eval q).comp ((encoding_length enc).comp (fst _ _))
   -- the words after the first `q |enc a|` bits are `d` words in `E`
   have hAll (q : Polynomial ℕ) : {x : α × List Bool |
       (x.1, x.2.drop (q.eval (enc x.1).length)) ∈ allWordsIn enc m E d} ∈
-        SigmaP 1 (encPair enc encBits) :=
-    SigmaP_one (enc := encPair enc encBits) ▸
+        SigmaP 1 (encProd enc encBits) :=
+    SigmaP_one (enc := encProd enc encBits) ▸
       (polyTimeReducible_drop ((unary_eval q).comp (encoding_length enc)) _).mem_NP
         (allWordsIn_mem_NP (m := m) hE d)
   -- `kadinIsHard`: `s` is outside the chain, and no extension `w` whose last `d` words are in `E`
@@ -238,7 +238,7 @@ private theorem kadinHardBranch_mem_SigmaP_three {p₁ p₂ m : Polynomial ℕ}
       w.length = ((1 + d) • m).eval (enc x.1).length →
         (x.1, x.2 ++ w) ∈ ({y : α × List Bool |
           (y.1, y.2.drop ((r • m + m).eval (enc y.1).length)) ∈ allWordsIn enc m E d} ∩ D₁)ᶜ} ∈
-      PiP 2 (encPair enc encBits) :=
+      PiP 2 (encProd enc encBits) :=
     inter_mem_PiP (BooleanHierarchy_subset_SigmaP_two_inter_PiP_two (compl_mem_BooleanHierarchy
         (BH_subset_BooleanHierarchy r (kadinChain_mem_BH (m := m) hE r)))).2
       (mem_PiP_of_forall_append (by decide) (hN _) (compl_mem_PiP_of_mem_SigmaP
@@ -250,10 +250,10 @@ private theorem kadinHardBranch_mem_SigmaP_three {p₁ p₂ m : Polynomial ℕ}
       (x.1, x.2 ++ u₁) ∈ {y : α × List Bool | ∃ w : List Bool,
         w.length = (p₂ + d • m).eval (enc y.1).length ∧ (y.1, y.2 ++ w) ∈ {z : α × List Bool |
           (z.1, z.2.drop ((r • m + p₁ + p₂).eval (enc z.1).length)) ∈ allWordsIn enc m E d} ∩ B}} ∈
-      PiP 2 (encPair enc encBits) :=
+      PiP 2 (encProd enc encBits) :=
     mem_PiP_of_forall_append (by decide) (hN _) (SigmaP_subset_PiP_succ 1
       (mem_SigmaP_of_exists_append le_rfl (hN _)
-        (inter_mem_SigmaP (hAll _) (SigmaP_one (enc := encPair enc encBits) ▸ hB))))
+        (inter_mem_SigmaP (hAll _) (SigmaP_one (enc := encProd enc encBits) ▸ hB))))
   convert mem_SigmaP_of_exists (k := 3) (by decide)
     (PiP_subset_SigmaP_succ 2 (inter_mem_PiP hHard hMain)) (r • m) using 1
   ext a
@@ -392,10 +392,10 @@ private theorem kadinComp_of_not_exists_kadinIsHard {r d : ℕ} {U D D₁ : Set 
   exact ⟨hyE, hwE⟩
 
 private theorem exists_kadin_sigmaP_three (hm : m = p₁ + p₂)
-    (hE : E ∈ NP (encPair enc encBits)) :
+    (hE : E ∈ NP (encProd enc encBits)) :
     ∀ (r d : ℕ) {U D : Set (α × List Bool)},
-      U ∈ NP (encPair enc encBits) →
-      D ∈ BH (encPair enc encBits) r →
+      U ∈ NP (encProd enc encBits) →
+      D ∈ BH (encProd enc encBits) r →
       D ⊆ U →
       kadinSoundD enc m E r d D →
       kadinSoundDiff enc m E r d U D →
@@ -462,17 +462,17 @@ theorem exists_mem_BH_encBits_and_polyTimeReducible {r : ℕ} {A : Set α} (hA :
       PolyTimeReducible.mem_NP
         ⟨cnfDecoder.decode, cnfDecoder.computableInPolyTime, fun _ => Iff.rfl⟩
         SAT.mem_NP
-    have hunframe : PolyTimeReducible encBits encBits {w | unframe w ∈ B₀} B₀ :=
-      ⟨unframe, ComputableInPolyTime.unframe, fun _ => Iff.rfl⟩
-    have hdrop : PolyTimeReducible encBits encBits {w | dropFrame w ∈ B₁} B₁ :=
-      ⟨dropFrame, ComputableInPolyTime.dropFrame, fun _ => Iff.rfl⟩
-    refine ⟨{w | unframe w ∈ B₀} \ {w | dropFrame w ∈ B₁},
-      ⟨_, hunframe.mem_NP hB₀, _, hdrop.mem_BH hB₁, rfl⟩,
-      fun a => encPair encBits encBits (encCNF (f₀ a), f₁ a),
+    have hundelimit : PolyTimeReducible encBits encBits {w | undelimit w ∈ B₀} B₀ :=
+      ⟨undelimit, ComputableInPolyTime.undelimit, fun _ => Iff.rfl⟩
+    have hdrop : PolyTimeReducible encBits encBits {w | dropDelimited w ∈ B₁} B₁ :=
+      ⟨dropDelimited, ComputableInPolyTime.dropDelimited, fun _ => Iff.rfl⟩
+    refine ⟨{w | undelimit w ∈ B₀} \ {w | dropDelimited w ∈ B₁},
+      ⟨_, hundelimit.mem_NP hB₀, _, hdrop.mem_BH hB₁, rfl⟩,
+      fun a => encProd encBits encBits (encCNF (f₀ a), f₁ a),
       (hf₀.encoding_comp.prod hf₁).encoding_comp,
       fun a => ?_⟩
-    simp [B₀, unframe_frame_append, dropFrame_frame_append, cnfDecoder.decode_enc, hiff₀ a,
-      hiff₁ a]
+    simp [B₀, undelimit_delimit_append, dropDelimited_delimit_append, cnfDecoder.decode_enc,
+      hiff₀ a, hiff₁ a]
 
 /-- Collapse of the canonical bit-string Boolean hierarchy `coBH encBits k ⊆ BH encBits k`
 transfers to every instance encoding `enc`. -/
@@ -497,21 +497,21 @@ theorem BH_succ_eq_of_BH_encBits_succ_eq {k : ℕ}
 /-! ### Kadin's collapse theorems -/
 
 /-- **Kadin's theorem at level `3`** [Kadin][Kadin1988]: if `coBH k ⊆ BH k` holds for the pair
-encoding `encPair enc encBits`, then `PiP 3 enc ⊆ SigmaP 3 enc`. -/
+encoding `encProd enc encBits`, then `PiP 3 enc ⊆ SigmaP 3 enc`. -/
 theorem PiP_three_subset_SigmaP_three_of_coBH_subset_BH {k : ℕ}
-    (h : coBH (encPair enc encBits) k ⊆ BH (encPair enc encBits) k) :
+    (h : coBH (encProd enc encBits) k ⊆ BH (encProd enc encBits) k) :
     PiP 3 enc ⊆ SigmaP 3 enc := by
   rintro A ⟨ps, V, hps, hV, hAV⟩
   rcases ps with _ | ⟨p₁, _ | ⟨p₂, _ | ⟨p₃, _ | _⟩⟩⟩ <;> cases hps
   let E : Set (α × List Bool) :=
     {y | ∃ u₃ : List Bool, u₃.length = p₃.eval (enc y.1).length ∧ (!V (y.1, y.2 ++ u₃)) = true}
-  have hE : E ∈ NP (encPair enc encBits) :=
+  have hE : E ∈ NP (encProd enc encBits) :=
     mem_NP_setOf_exists_append (V := fun x => !V x)
       (ComputableInPolyTime.bool_not.comp hV) p₃
   let m := p₁ + p₂
-  have hLk_compl : (kadinChain enc m E k)ᶜ ∈ BH (encPair enc encBits) k :=
+  have hLk_compl : (kadinChain enc m E k)ᶜ ∈ BH (encProd enc encBits) k :=
     h (compl_mem_coBH_iff.mpr (kadinChain_mem_BH hE k))
-  have hU : (Set.univ : Set (α × List Bool)) ∈ NP (encPair enc encBits) :=
+  have hU : (Set.univ : Set (α × List Bool)) ∈ NP (encProd enc encBits) :=
     ⟨0, fun _ => true, .const _, by simp [IsVerifier]⟩
   have hSoundD : kadinSoundD enc m E k 0 (kadinChain enc m E k)ᶜ := by
     rintro a s z _ hz _ hmem
@@ -538,9 +538,9 @@ theorem PiP_three_subset_SigmaP_three_of_coBH_subset_BH {k : ℕ}
   rwa [hH_eq]
 
 /-- **Kadin's theorem at level `3`** [Kadin][Kadin1988]: if `coBH k ⊆ BH k` holds for the pair
-encoding `encPair enc encBits`, then `SigmaP 3 enc = PiP 3 enc`. -/
+encoding `encProd enc encBits`, then `SigmaP 3 enc = PiP 3 enc`. -/
 theorem SigmaP_three_eq_PiP_three_of_coBH_subset_BH {k : ℕ}
-    (h : coBH (encPair enc encBits) k ⊆ BH (encPair enc encBits) k) :
+    (h : coBH (encProd enc encBits) k ⊆ BH (encProd enc encBits) k) :
     SigmaP 3 enc = PiP 3 enc :=
   (PiP_eq_SigmaP_of_PiP_subset_SigmaP (PiP_three_subset_SigmaP_three_of_coBH_subset_BH h)).symm
 
@@ -572,18 +572,18 @@ theorem PH_eq_SigmaP_three_of_BH_succ_eq {k : ℕ}
     PH enc = SigmaP 3 enc :=
   PH_eq_SigmaP_three_of_coBH_subset_BH (BH_succ_eq_iff_coBH_subset.mp h)
 
-/-- **Kadin's theorem for `DP`** [Kadin][Kadin1988]: if `coDP (encPair enc encBits) ⊆
-DP (encPair enc encBits)`, then `PiP 3 enc ⊆ SigmaP 3 enc`. -/
+/-- **Kadin's theorem for `DP`** [Kadin][Kadin1988]: if `coDP (encProd enc encBits) ⊆
+DP (encProd enc encBits)`, then `PiP 3 enc ⊆ SigmaP 3 enc`. -/
 theorem PiP_three_subset_SigmaP_three_of_coDP_subset_DP
-    (h : coDP (encPair enc encBits) ⊆ DP (encPair enc encBits)) :
+    (h : coDP (encProd enc encBits) ⊆ DP (encProd enc encBits)) :
     PiP 3 enc ⊆ SigmaP 3 enc := by
   rw [← coBH_two, ← BH_two] at h
   exact PiP_three_subset_SigmaP_three_of_coBH_subset_BH h
 
-/-- **Kadin's theorem for `DP`** [Kadin][Kadin1988]: if `coDP (encPair enc encBits) ⊆
-DP (encPair enc encBits)`, then `SigmaP 3 enc = PiP 3 enc`. -/
+/-- **Kadin's theorem for `DP`** [Kadin][Kadin1988]: if `coDP (encProd enc encBits) ⊆
+DP (encProd enc encBits)`, then `SigmaP 3 enc = PiP 3 enc`. -/
 theorem SigmaP_three_eq_PiP_three_of_coDP_subset_DP
-    (h : coDP (encPair enc encBits) ⊆ DP (encPair enc encBits)) :
+    (h : coDP (encProd enc encBits) ⊆ DP (encProd enc encBits)) :
     SigmaP 3 enc = PiP 3 enc :=
   (PiP_eq_SigmaP_of_PiP_subset_SigmaP (PiP_three_subset_SigmaP_three_of_coDP_subset_DP h)).symm
 
@@ -630,7 +630,7 @@ theorem DPComplete.PH_eq_SigmaP_three_of_mem_coDP {encB : β ↪ List Bool} {B :
 /-- **Kadin's theorem for `SATUNSAT`** [Kadin][Kadin1988]: if `SATUNSAT ∈ coDP`, the polynomial
 hierarchy collapses to `Σ₃ᴾ`. -/
 theorem PH_eq_SigmaP_three_of_SATUNSAT_mem_coDP
-    (h : SATUNSAT ∈ coDP (encPair encCNF encCNF)) :
+    (h : SATUNSAT ∈ coDP (encProd encCNF encCNF)) :
     PH enc = SigmaP 3 enc :=
   SATUNSAT_dpComplete.PH_eq_SigmaP_three_of_mem_coDP h
 

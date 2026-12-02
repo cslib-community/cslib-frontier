@@ -15,9 +15,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
@@ -59,6 +61,8 @@ certificates for `Turing.MultiTapeTM.Universal`:
   within `s` visited cells with that output by step `2 ^ (b + 1)`.
 * `Turing.MultiTapeTM.Universal.exists_budgetedUniversal_eq_true_iff`: clocked equivalence for
   `budgetedUniversal`.
+* `Turing.MultiTapeTM.Universal.exists_inPlace_computes_at_spaceClock`: one fixed interpreter
+  streams the full output of a halting space-bounded run at its configuration-count clock.
 * `Turing.MultiTapeTM.Universal.spaceBoundedUniversal_eq_singleton_true_iff`:
   `spaceBoundedUniversal (d, x, t, s) = ([n], true) ↔
     simSpace d x t ≤ s ∧ universal (d, x, t) = ([n], true)`.
@@ -80,10 +84,9 @@ variable (d : Desc) (x : List ℕ) (b : ℕ)
 /-- Iterating `fun c => (step d x c).1` from `run d x j` advances `run d x` by `m` steps. -/
 theorem step_fst_iterate_run (j m : ℕ) :
     (fun c => (step d x c).1)^[m] (run d x j) = run d x (j + m) := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [Function.iterate_succ_apply', ih, ← Nat.add_assoc, ← run_succ]
+  have h : Function.Semiconj Prod.fst (stepOut d x) (fun c => (step d x c).1) := fun _ => rfl
+  simpa only [run, Nat.add_comm j m, Function.iterate_add_apply] using
+    (h.iterate_right m ((stepOut d x)^[j] (init d, []))).symm
 
 /-- A halted simulated configuration is a fixed point of `step`, emitting no output. -/
 theorem step_of_state_eq_none {c : SCfg} (h : c.state = none) :
@@ -94,13 +97,12 @@ theorem step_of_state_eq_none {c : SCfg} (h : c.state = none) :
 theorem stepOut_iterate_eq_of_state_eq_none {t T : ℕ}
     (hhalt : (run d x t).state = none) (hT : t ≤ T) :
     (stepOut d x)^[T] (init d, []) = (stepOut d x)^[t] (init d, []) := by
-  induction hT with
-  | refl => rfl
-  | step _ ih =>
-    rw [Function.iterate_succ_apply', ih]
-    have hcfg : ((stepOut d x)^[t] (init d, [])).1 = run d x t := rfl
-    simp only [stepOut, hcfg, step_of_state_eq_none d x hhalt, Option.toList_none, List.append_nil]
-    exact Prod.ext hcfg.symm rfl
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hT
+  rw [Nat.add_comm t k, Function.iterate_add_apply]
+  refine Function.iterate_fixed ?_ k
+  rcases hp : ((stepOut d x)^[t] (init d, [])) with ⟨c, out⟩
+  have hc : c.state = none := by simpa only [run, hp] using hhalt
+  simp only [stepOut, step_of_state_eq_none d x hc, Option.toList_none, List.append_nil]
 
 /-- Once `run d x t` has halted, `run d x T = run d x t` for all `T ≥ t`. -/
 theorem run_eq_of_state_eq_none {t T : ℕ}
@@ -201,6 +203,39 @@ theorem exists_simSpace_le_and_universal_eq_true_iff (s : ℕ) (out : List ℕ) 
   exact ⟨simSpace_eq_of_state_eq_none d x (Option.isNone_iff_eq_none.mp ht₀_halt) hT_le ▸ ht₀_sp,
     (universal_eq_of_snd d x ht₀_halt hT_le).trans (ht₀_eq.trans ht)⟩
 
+/-- One fixed native interpreter streams the whole output of a computation halting in `s` visited
+work cells. Its request carries the configuration-count clock in binary. The workspace pays for
+the description times the visited-cell bound, the binary input-head position, and the largest
+unary input symbol. It is independent of the halting time and the output length. -/
+theorem exists_inPlace_computes_at_spaceClock :
+    ∃ (c k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeTM k Bool State),
+      ∀ (d : Desc) (x out : List ℕ) (s : ℕ),
+        (∃ t, simSpace d x t ≤ s ∧ universal (d, x, t) = (out, true)) →
+        let clock := 2 ^ (cfgSpaceBound (descLen d) x.length d.tapes s + 1)
+        ∃ time, machine.ComputesInTimeAndSpace (eIn (d, x, clock)) (eOut (out, true)) time
+          (c * ((descLen d + 1) * (s + 1) + (encNat (x.length + 1)).length +
+            x.foldr max 0 + 1)) := by
+  obtain ⟨c, k, State, hfinite, machine, hmachine⟩ := computableInTimeAndSpace_universal_inPlace
+  refine ⟨c * 120, k, State, hfinite, machine, ?_⟩
+  intro d x out s hhalt
+  let b := cfgSpaceBound (descLen d) x.length d.tapes s
+  let clock := 2 ^ (b + 1)
+  obtain ⟨hspace, houtput⟩ := (exists_simSpace_le_and_universal_eq_true_iff d x s out
+    (b := b) (T := clock) le_rfl le_rfl).mp hhalt
+  have hstate := stateSpace_le d x clock
+  have hclock : (encNat clock).length = b + 1 + 1 := length_encNat_two_pow (b + 1)
+  rw [hclock] at hstate
+  have hmul := Nat.mul_le_mul_left (60 * (descLen d + 1)) (Nat.succ_le_succ hspace)
+  dsimp only [b, cfgSpaceBound] at hstate
+  have hbound : stateSpace d x clock + 1 ≤
+      120 * ((descLen d + 1) * (s + 1) + (encNat (x.length + 1)).length + x.foldr max 0 + 1) := by
+    nlinarith [tapes_le d]
+  have hrun := hmachine (d, x, clock)
+  rw [houtput] at hrun
+  exact ⟨_, hrun.1, hrun.2.1, hrun.2.2.mono (by
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_left c hbound)⟩
+
 /-! ### Configuration-count clock and polynomial-space certificate for `budgetedUniversal` -/
 
 /-- Once `budgetStep` reaches a halted configuration with at most `2` output symbols, it is a fixed
@@ -217,13 +252,12 @@ every later step `T ≥ t`. -/
 theorem budgetStep_iterate_eq_of_le {t T : ℕ}
     (hhalt : ((budgetStep d x b)^[t] (init d, [])).1.state.isNone = true) (hT : t ≤ T) :
     (budgetStep d x b)^[T] (init d, []) = (budgetStep d x b)^[t] (init d, []) := by
-  induction hT with
-  | refl => rfl
-  | step _ ih =>
-    rw [Function.iterate_succ_apply', ih]
-    obtain ⟨_, -, heq, -⟩ := budgetStep_iterate d x b t
-    exact budgetStep_of_state_eq_none d x b (Option.isNone_iff_eq_none.mp hhalt)
-      (by simpa only [heq] using List.length_take_le _ _)
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hT
+  rw [Nat.add_comm t k, Function.iterate_add_apply]
+  obtain ⟨_, -, heq, -⟩ := budgetStep_iterate d x b t
+  exact Function.iterate_fixed
+    (budgetStep_of_state_eq_none d x b (Option.isNone_iff_eq_none.mp hhalt)
+      (by simpa only [heq] using List.length_take_le _ _)) k
 
 /-- Once `budgetedUniversal (d, x, t, b)` reports halting, increasing the step count `t ≤ T` leaves
 its result unchanged. -/
@@ -280,12 +314,12 @@ theorem exists_budgetedUniversal_eq_true_iff (out : List ℕ) {T : ℕ} (hT : 2 
 
 private lemma listMax_le_length_encList_encUnary (x : List ℕ) :
     x.foldr max 0 ≤ (encList encUnary x).length := by
-  induction x with
-  | nil => rfl
-  | cons a x ih =>
-    simp only [List.foldr_cons, encList_cons, List.length_append, length_frame, encUnary_apply,
-      List.length_replicate]
-    omega
+  refine List.max_le_of_forall_le _ _ fun a ha => ?_
+  calc
+    a = (encUnary a).length := by simp [encUnary_apply]
+    _ ≤ (x.map fun k => (encUnary k).length).sum :=
+      List.le_sum_of_mem (List.mem_map_of_mem ha)
+    _ ≤ _ := sum_length_le_length_encList encUnary x
 
 /-- **`budgetedUniversal` is computable in polynomial space** (in fact linear space) with respect
 to `eInS` and `eOut`. -/
@@ -299,7 +333,7 @@ theorem computableInPolySpace_budgetedUniversal :
 
 /-- Canonical encoding of per-tape head excursion bounds `List (ℕ × ℕ)`. -/
 abbrev eBounds : List (ℕ × ℕ) ↪ List Bool :=
-  encList (encPair encUnary encUnary)
+  encList (encProd encUnary encUnary)
 
 /-- Initial per-tape head excursion bounds `(leftMax, rightMax) = (0, 0)` for each of `d.tapes`
 work tapes. -/
@@ -581,7 +615,7 @@ theorem computableInPolyTime_init :
 /-- `step` is computable in polynomial time on contexts `eCtx`. -/
 @[fun_prop]
 theorem computableInPolyTime_step :
-    ComputableInPolyTime (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encPair eCfg eSym) :=
+    ComputableInPolyTime (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encProd eCfg eSym) :=
   step_inO.computableInPolyTime (by growth_poly [table_le]) (by growth_poly)
 
 /-- Keeping the first two output symbols after appending an optional symbol is computable in
@@ -589,7 +623,7 @@ polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_keepTwo :
     ComputableInPolyTime (fun p : List ℕ × Option ℕ => (p.1 ++ p.2.toList).take 2)
-      (encPair (encList encUnary) eSym) (encList encUnary) :=
+      (encProd (encList encUnary) eSym) (encList encUnary) :=
   keepTwo_inO.computableInPolyTime
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)
@@ -604,7 +638,7 @@ theorem computableInPolyTime_initBounds :
 @[fun_prop]
 theorem computableInPolyTime_updateBounds :
     ComputableInPolyTime (fun p : List Tape × List (ℕ × ℕ) => updateBounds p.1 p.2)
-      (encPair (encList eTape) eBounds) eBounds := by
+      (encProd (encList eTape) eBounds) eBounds := by
   fun_prop [updateBounds, eBounds]
 
 /-- `boundsSpace` is computable in polynomial time. -/
@@ -625,7 +659,7 @@ theorem computableInPolyTime_spaceLoopInit :
 theorem computableInPolyTime_spaceLoopStep :
     ComputableInPolyTime spaceLoopStep eSpaceLoopState eSpaceLoopState := by
   have hstep : ComputableInPolyTime (fun st : SpaceLoopState => step st.desc st.input st.cfg)
-      eSpaceLoopState (encPair eCfg eSym) :=
+      eSpaceLoopState (encProd eCfg eSym) :=
     (computableInPolyTime_step.comp (g := fun st : SpaceLoopState => ((st.desc, st.input), st.cfg))
       (by fun_prop)).of_enc_eq fun _ => rfl
   have hout : ComputableInPolyTime
@@ -647,12 +681,12 @@ private lemma le_of_mem_boundsAt {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤
     omega
 
 private lemma length_boundsAt_le {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤ s) :
-    (encList (encPair encUnary encUnary) (boundsAt d x j)).length ≤
+    (encList (encProd encUnary encUnary) (boundsAt d x j)).length ≤
       descLen d * (6 * s + 3) := by
-  have hlen := length_encList_le (encPair encUnary encUnary) (boundsAt d x j) (b := 3 * s + 1)
+  have hlen := length_encList_le (encProd encUnary encUnary) (boundsAt d x j) (b := 3 * s + 1)
     fun p hp => by
       obtain ⟨h₁, h₂⟩ := le_of_mem_boundsAt d x hsp hp
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
       omega
   rw [length_boundsAt] at hlen
   exact hlen.trans (Nat.mul_le_mul (tapes_le d) (by omega))
@@ -665,11 +699,11 @@ private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × 
   rw [heq]
   set N := (eInS (d, x, t, s)).length
   have hd : descLen d ≤ N := by
-    simp only [N, descLen, length_encPair]; omega
+    simp only [N, descLen, length_encProd]; omega
   have hx : (encList encUnary x).length ≤ N := by
-    simp only [N, length_encPair]; omega
+    simp only [N, length_encProd]; omega
   have hs : s ≤ N := by
-    simp only [N, length_encPair, encUnary_apply, List.length_replicate]; omega
+    simp only [N, length_encProd, encUnary_apply, List.length_replicate]; omega
   have hxlen : x.length ≤ N := (length_le_length_encList encUnary x).trans hx
   have hnat : (encNat (x.length + 1)).length ≤ N + 1 :=
     (length_encNat_le_self (x.length + 1)).trans (by omega)
@@ -689,12 +723,12 @@ private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × 
         exact (inv_iterate d x j).2.2 o (List.mem_of_mem_take ho)).trans
       (Nat.mul_le_mul_right (2 * descLen d + 1) (List.length_take_le 2 _))
     nlinarith
-  have hbounds : (encList (encPair encUnary encUnary) (boundsAt d x j)).length ≤
+  have hbounds : (encList (encProd encUnary encUnary) (boundsAt d x j)).length ≤
       6 * N ^ 2 + 3 * N := by
     have h₁ := (length_boundsAt_le d x hsp).trans
       (Nat.mul_le_mul hd (show 6 * s + 3 ≤ 6 * N + 3 by omega))
     nlinarith
-  simp only [eSpaceLoopState_apply, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [eSpaceLoopState_apply, length_encProd, encUnary_apply, List.length_replicate,
     encBool_apply, List.length_singleton, descLen] at *
   nlinarith
 

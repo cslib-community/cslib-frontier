@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Market.BalancedFlow
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -33,7 +34,9 @@ and splitting instances across all sections of [Vazirani2007], Chapter 5 formali
      and `balancedFlowProgram` with `canonicalMaxFlowOracle` matches `surplus = ![3, 3]` in at most
      `2` max-flow oracle calls.
    * On a connected Case-2 splitting market `splitCase2` (budgets `![10, 4]`, same utilities) at
-     `![2, 2]`, the balanced flow has strictly unequal surpluses `![8, 2]` and satisfies Property 1.
+     `![2, 2]`, the balanced flow has strictly unequal surpluses `![8, 2]` and satisfies Property 1,
+     and `balancedFlowProgram` with `canonicalMaxFlowOracle` recovers `naiveFlow` (exercising the
+     partial-prefix capacity shift `X = 6`) in at most `2` max-flow oracle calls.
 4. **Lemmas 5.9–5.11 (finding tight sets):** on `splitCase2` at `![2, 2]`, `minTightRatio = 2` and
    `tightSetAtMinRatio = {1} ⊂ Finset.univ` strictly (exercising `x = avgRatio = 7/2 > 2`), and
    `findTightSetProgram` recovers `(2, {1})` in at most `2` max-flow oracle calls.
@@ -54,17 +57,9 @@ private theorem fin_two_cases (x : Fin 2) : x = 0 ∨ x = 1 := by omega
 
 private theorem rat_num_den_le {a b B : ℕ} (hb : 0 < b) (haB : a ≤ B) (hbB : b ≤ B) :
     ((a : ℚ) / (b : ℚ)).num.natAbs ≤ B ∧ ((a : ℚ) / (b : ℚ)).den ≤ B := by
-  let q : ℚ := (a : ℚ) / (b : ℚ)
-  have hcross : q.num.natAbs * b = a * q.den := by
-    have hq : (q.num : ℚ) * (b : ℚ) = (a : ℚ) * (q.den : ℚ) :=
-      (div_eq_div_iff (Nat.cast_ne_zero.2 q.den_nz) (Nat.cast_ne_zero.2 hb.ne')).1
-        (Rat.num_div_den q)
-    have hz : q.num * (b : ℤ) = (a : ℤ) * (q.den : ℤ) := by exact_mod_cast hq
-    simpa [Int.natAbs_mul] using congrArg Int.natAbs hz
-  have hden : q.den ≤ b := Nat.le_of_dvd hb (q.reduced.symm.dvd_of_dvd_mul_left ⟨a, by linarith⟩)
-  have hnum : q.num.natAbs ≤ a :=
-    Nat.le_of_mul_le_mul_right (hcross.le.trans (Nat.mul_le_mul_left a hden)) hb
-  exact ⟨hnum.trans haB, hden.trans hbB⟩
+  refine ⟨le_trans ?_ haB, le_trans ?_ hbB⟩
+  · simpa using Rat.natAbs_num_intCast_div_le a b
+  · simpa using Rat.den_intCast_div_le a (Int.natCast_ne_zero.2 hb.ne')
 
 /-! ### 1. Base `2 × 2` market and Lemma 5.2 -/
 
@@ -516,6 +511,58 @@ theorem splitCase2_findTightSet_spec :
     (x, S) at hprog_eval
   rw [hx_eq, hS_eq] at hprog_eval
   exact ⟨hx_eq, hS_eq, hprog_eval, by simpa using hprog_q⟩
+
+/-- **Connected Case-2 `balancedFlowProgram` witness:** on `splitCase2` at `![2, 2]` (where the
+sorted-prefix uniform shift on budgets `![10, 4]` and total good value `4` evaluates to
+`X = max((10 - 4) / 1, (14 - 4) / 2) = 6`, strictly separating active buyer `0` from buyer `1`),
+`balancedFlowProgram` computes the exact balanced max-flow `naiveFlow = ![![2, 0], ![0, 2]]` with
+surpluses `![8, 2]` in at most `2` max-flow oracle calls. -/
+theorem splitCase2_balancedFlowProgram_spec :
+    let prog := balancedFlowProgram splitCase2 lowPrices
+    let f := prog.eval canonicalMaxFlowOracle
+    splitCase2.IsBalancedFlow lowPrices f ∧
+      f = naiveFlow ∧
+      splitCase2.surplus f = ![8, 2] ∧
+      prog.countQueries canonicalMaxFlowOracle ≤ 2 := by
+  have hinv : splitCase2.SatisfiesInvariant lowPrices := by
+    rw [satisfiesInvariant_iff (by simp [lowPrices, Fin.forall_fin_two])]
+    intro S
+    have h1 := minTightRatio_mul_goodValue_le (M := splitCase2) (p := lowPrices)
+      Finset.univ_nonempty (by simp [lowPrices, splitCase2, Fin.forall_fin_two])
+      (Finset.subset_univ S)
+    rw [splitCase2_findTightSet_spec.1] at h1
+    have hgv : 0 ≤ splitCase2.goodValue lowPrices S :=
+      Finset.sum_nonneg fun g _ => by
+        rcases fin_two_cases g with rfl | rfl <;> simp [splitCase2, lowPrices]
+    linarith
+  obtain ⟨_, h01, _, _⟩ := splitCase2_equalityEdge
+  obtain ⟨hnaive_bal, hnaive_surp⟩ := splitCase2_unequal_balanced_flow
+  obtain ⟨hf_max, hf_bal, hf_q⟩ := balancedFlowProgram_spec (M := splitCase2) (p := lowPrices)
+    (by simp [lowPrices, Fin.forall_fin_two]) hinv isValidMaxFlowOracle_canonical
+  set f := (balancedFlowProgram splitCase2 lowPrices).eval canonicalMaxFlowOracle
+  have hf_surp : splitCase2.surplus f = ![8, 2] := by
+    rw [surplus_eq_of_isBalancedFlow hf_bal hnaive_bal, hnaive_surp]
+  have hf10 : f 1 0 = 0 :=
+    le_antisymm (not_lt.1 fun hpos => h01 (hf_max.1.2.1 1 0 hpos)) (hf_max.1.1 1 0)
+  have hf00 : f 0 0 = 2 := by
+    have hs0 := congrFun hf_surp 0
+    have hs0' : 10 - (f 0 0 + f 1 0) = 8 := by
+      simpa [surplus, splitCase2, Fin.sum_univ_two] using hs0
+    linarith
+  have hf01 : f 0 1 = 0 := by
+    have hle0 : f 0 0 + f 0 1 ≤ 2 := by
+      simpa [splitCase2, lowPrices, Fin.sum_univ_two] using hf_max.1.2.2.1 0
+    linarith [hf_max.1.1 0 1]
+  have hf11 : f 1 1 = 2 := by
+    have hs1 := congrFun hf_surp 1
+    have hs1' : 4 - (f 0 1 + f 1 1) = 2 := by
+      simpa [surplus, splitCase2, Fin.sum_univ_two] using hs1
+    linarith
+  have hf_eq : f = naiveFlow := by
+    ext g i
+    rcases fin_two_cases g with rfl | rfl <;> rcases fin_two_cases i with rfl | rfl <;>
+      simp [naiveFlow, hf00, hf01, hf10, hf11]
+  exact ⟨hf_bal, hf_eq, hf_surp, by simpa using hf_q⟩
 
 /-! ### 5. Lemma 5.12 & Theorem 5.1 part 4 (rationality & polynomial bit-length bounds) -/
 

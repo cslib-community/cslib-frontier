@@ -66,7 +66,7 @@ private theorem degree_of_quadratic {α β : Type} {ei : α ↪ List Bool} {eo :
 /-- **The fits test `v < 2 ^ w` is quadratic** on a unary width and a binary value. It compares the
 bit length of `v` with `w`. -/
 theorem fits_degree :
-    ComputableInDegree (fun p : ℕ × ℕ => decide (Fits p.1 p.2)) (encPair encUnary encNat)
+    ComputableInDegree (fun p : ℕ × ℕ => decide (Fits p.1 p.2)) (encProd encUnary encNat)
       encBool 2 1 := by
   have hsize := ((degree_of_linear (ComputableInO.lengthUnary.comp_enc encNat)).comp
     (snd encUnary encNat)).mono (d' := 1) (e' := 1)
@@ -109,8 +109,7 @@ theorem checkedSub_degree :
     ComputableInDegree (Basis.standard.genericModel.checkedOp (.bin .sub))
       encWidthOperands (encOption encNat) 2 1 :=
   checkFits_degree (k := 2) (val := fun p : ℕ × (Fin 2 → ℕ) => p.2 0 - p.2 1)
-    ((degree_of_quadratic ComputableInO.natSub).comp
-      ((operand_degree 1).prod (operand_degree 0))).mono
+    (ComputableInDegree.natSub.comp ((operand_degree 0).prod (operand_degree 1))).mono
 
 /-- A literal is checked against the unary width in quadratic time. -/
 theorem checkedConstant_degree (B : Basis) (c : ℕ) :
@@ -136,7 +135,7 @@ theorem evalTest_degree (B : Basis) (t : Option Bool) :
 /-- Word-RAM address extraction is linear. -/
 theorem address_degree (B : Basis) :
     ComputableInDegree (fun p => B.genericModel.address p.1 p.2)
-      (encPair encUnary encNat) (encOption encNat) 1 1 :=
+      (encProd encUnary encNat) (encOption encNat) 1 1 :=
   ((optionSome (enc₁ := encNat) (enc := encOption encNat)).comp (snd encUnary encNat)).mono
 
 /-- The primitive bundle of a basis from degree-`d` certificates for its checked operations,

@@ -77,10 +77,10 @@ private theorem eq_of_forall_take_drop {P Q : List Bool}
 
 /-- A framed word followed by `true` that is a prefix of another framed word followed by `true`
 is that word. -/
-private theorem eq_of_frame_prefix {w X : List Bool}
-    (h : frame w ++ [true] <+: frame X ++ [true]) : w = X :=
+private theorem eq_of_delimit_prefix {w X : List Bool}
+    (h : delimit w ++ [true] <+: delimit X ++ [true]) : w = X :=
   let ⟨_, hr⟩ := h
-  (frame_append_inj (List.append_assoc _ _ _ ▸ hr)).1
+  (delimit_append_inj (List.append_assoc _ _ _ ▸ hr)).1
 
 /-! ### Counting leading `true`s -/
 
@@ -127,25 +127,25 @@ private theorem leadingTrues_replicate_append (i : ℕ) (v : List Bool) :
 /-- The guessed words from index `i` of the universal block `v` on: the start `w₀`, then the words
 framed in the existential block `u` after the parameter. -/
 private def cvRest (w₀ u v : List Bool) : List (List Bool) :=
-  (w₀ :: frames (unframe (dropFrame u))).drop (leadingTrues v)
+  (w₀ :: frames (undelimit (dropDelimited u))).drop (leadingTrues v)
 
 /-- The position chosen by the universal block `v`: the `true`s after its first run. -/
 private def cvPos (v : List Bool) : ℕ := leadingTrues (v.drop (leadingTrues v + 1))
 
 /-- **The chain verifier.** On the encoded parameter `pb`, the start word `w₀`, the existential
 block `u` and the universal block `v`: from index `i` on, with no word left it accepts, at the last
-word `w` it accepts when the replay `rG u (frame pb ++ w)` of the goal test begins with `true`, and
-at a word `w` followed by `w'` it accepts when the replay `rF u (frame pb ++ frame w ++ bw)` of the
-step agrees at position `j` with `frame w' ++ [true]`. Here `bw` is the parameter framed at the
-start of `u`, and `i` and `j` are read off `v` by `cvPos` and `leadingTrues`. -/
+word `w` it accepts when the replay `rG u (delimit pb ++ w)` of the goal test begins with `true`,
+and at a word `w` followed by `w'` it accepts when the replay `rF u (delimit pb ++ delimit w ++ bw)`
+of the step agrees at position `j` with `delimit w' ++ [true]`. Here `bw` is the parameter framed at
+the start of `u`, and `i` and `j` are read off `v` by `cvPos` and `leadingTrues`. -/
 private def chainCheck (rF rG : List Bool × List Bool → List Bool) (pb w₀ u v : List Bool) : Bool :=
   (cvRest w₀ u v).isEmpty ||
     ((cvRest w₀ u v).tail.isEmpty &&
-      decide (((rG (u, frame pb ++ (cvRest w₀ u v).headD [])).take 2) = [true])) ||
+      decide (((rG (u, delimit pb ++ (cvRest w₀ u v).headD [])).take 2) = [true])) ||
     (!(cvRest w₀ u v).tail.isEmpty &&
-      decide ((((rF (u, frame pb ++ (frame ((cvRest w₀ u v).headD []) ++ unframe u))).drop
+      decide ((((rF (u, delimit pb ++ (delimit ((cvRest w₀ u v).headD []) ++ undelimit u))).drop
           (cvPos v)).take 1) =
-        (((frame ((cvRest w₀ u v).tail.headD []) ++ [true]).drop (cvPos v)).take 1)))
+        (((delimit ((cvRest w₀ u v).tail.headD []) ++ [true]).drop (cvPos v)).take 1)))
 
 private theorem chainCheck_nil {rF rG : List Bool × List Bool → List Bool} {pb w₀ u v : List Bool}
     (h : cvRest w₀ u v = []) : chainCheck rF rG pb w₀ u v = true := by
@@ -153,13 +153,13 @@ private theorem chainCheck_nil {rF rG : List Bool × List Bool → List Bool} {p
 
 private theorem chainCheck_single {rF rG : List Bool × List Bool → List Bool}
     {pb w₀ u v w : List Bool} (h : cvRest w₀ u v = [w]) :
-    chainCheck rF rG pb w₀ u v = decide (((rG (u, frame pb ++ w)).take 2) = [true]) := by
+    chainCheck rF rG pb w₀ u v = decide (((rG (u, delimit pb ++ w)).take 2) = [true]) := by
   simp [chainCheck, h]
 
 private theorem chainCheck_cons_cons {rF rG : List Bool × List Bool → List Bool}
     {pb w₀ u v w w' : List Bool} {r : List (List Bool)} (h : cvRest w₀ u v = w :: w' :: r) :
-    chainCheck rF rG pb w₀ u v = decide ((((rF (u, frame pb ++ (frame w ++ unframe u))).drop
-        (cvPos v)).take 1) = (((frame w' ++ [true]).drop (cvPos v)).take 1)) := by
+    chainCheck rF rG pb w₀ u v = decide ((((rF (u, delimit pb ++ (delimit w ++ undelimit u))).drop
+        (cvPos v)).take 1) = (((delimit w' ++ [true]).drop (cvPos v)).take 1)) := by
   simp [chainCheck, h]
 
 /-! ### The universal choices -/
@@ -194,21 +194,21 @@ private theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {
   | zero =>
     have hE : E ≠ [] := by rintro rfl; simp at h
     rw [List.drop_zero, frames_of_ne_nil hE, List.cons.injEq] at h
-    have := h.1 ▸ length_unframe_add_dropFrame_le E
+    have := h.1 ▸ length_undelimit_add_dropDelimited_le E
     omega
   | succ i ih =>
     have hE : E ≠ [] := by rintro rfl; simp at h
     rw [frames_of_ne_nil hE, List.drop_succ_cons] at h
     have := ih h
-    have := length_dropFrame_lt hE
+    have := length_dropDelimited_lt hE
     omega
 
 /-- At most as many words are framed in `E` as `E` has bits. -/
 private theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
   fun_induction frames E with
   | case1 => simp -- []
-  | case2 E hE ih => -- unframe E :: frames (dropFrame E)
-    have := length_dropFrame_lt hE
+  | case2 E hE ih => -- undelimit E :: frames (dropDelimited E)
+    have := length_dropDelimited_lt hE
     rw [frames_of_ne_nil hE, List.length_cons]
     omega
 
@@ -220,7 +220,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 /-- The encoding of the inputs of a `Σ₂TIME` verifier. -/
 private abbrev eV (enc : α ↪ List Bool) : α × (List Bool × List Bool) ↪ List Bool :=
-  encPair enc (encPair encBits encBits)
+  encProd enc (encProd encBits encBits)
 
 /-- Linear time and space in the encoded input of the verifier. -/
 private abbrev Lin (enc : α ↪ List Bool) {β : Type} (f : α × (List Bool × List Bool) → β)
@@ -236,8 +236,8 @@ private theorem lin_comp {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ L
 private theorem lin_pair {β₁ β₂ γ : Type} {e₁ : β₁ ↪ List Bool} {e₂ : β₂ ↪ List Bool}
     {eγ : γ ↪ List Bool} {f : β₁ × β₂ → γ} {g₁ : α × (List Bool × List Bool) → β₁}
     {g₂ : α × (List Bool × List Bool) → β₂}
-    (hf : ComputableInO f (encPair e₁ e₂) eγ (fun b => (encPair e₁ e₂ b).length)
-      (fun b => (encPair e₁ e₂ b).length))
+    (hf : ComputableInO f (encProd e₁ e₂) eγ (fun b => (encProd e₁ e₂ b).length)
+      (fun b => (encProd e₁ e₂ b).length))
     (h₁ : Lin enc g₁ e₁) (h₂ : Lin enc g₂ e₂) : Lin enc (fun x => f (g₁ x, g₂ x)) eγ :=
   hf.comp_linear ((h₁.prod h₂).mono 2 (fun _ => by omega) fun _ => by omega)
 
@@ -254,10 +254,10 @@ private theorem lin_eq_short {g₁ g₂ : α × (List Bool × List Bool) → Lis
 /-- The verifier is linear, given linear replays `rF` and `rG` and a linear parameter. -/
 private theorem chainCheck_inO {rF rG : List Bool × List Bool → List Bool} {Pb : α → List Bool}
     (w₀ : List Bool)
-    (hrF : ComputableInO rF (encPair encBits encBits) encBits
-      (fun p => (encPair encBits encBits p).length) (fun p => (encPair encBits encBits p).length))
-    (hrG : ComputableInO rG (encPair encBits encBits) encBits
-      (fun p => (encPair encBits encBits p).length) (fun p => (encPair encBits encBits p).length))
+    (hrF : ComputableInO rF (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
+    (hrG : ComputableInO rG (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
     (hPb : ComputableInO Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length)) :
     Lin enc (fun x => chainCheck rF rG (Pb x.1) w₀ x.2.1 x.2.2) encBool := by
   -- the parts of the input
@@ -268,9 +268,9 @@ private theorem chainCheck_inO {rF rG : List Bool × List Bool → List Bool} {P
   have hpb : Lin enc (fun x => Pb x.1) encBits :=
     lin_comp hPb (ComputableInO.fst enc _)
   -- the guessed words from the chosen index on
-  have hws : Lin enc (fun x => w₀ :: frames (unframe (dropFrame x.2.1))) (encList encBits) :=
+  have hws : Lin enc (fun x => w₀ :: frames (undelimit (dropDelimited x.2.1))) (encList encBits) :=
     lin_pair (ComputableInO.cons' (enc := encBits)) (ComputableInO.const w₀)
-      (lin_comp computableInDegree_frames.inO_one hu.dropFrame'.unframe')
+      (lin_comp computableInDegree_frames.inO_one hu.dropDelimited'.undelimit')
   have hi : Lin enc (fun x => leadingTrues x.2.2) encUnary := lin_comp leadingTrues_inO hv
   have hR : Lin enc (fun x => cvRest w₀ x.2.1 x.2.2) (encList encBits) :=
     lin_pair (ComputableInDegree.dropUnary encBits).inO_one hws hi
@@ -290,30 +290,30 @@ private theorem chainCheck_inO {rF rG : List Bool × List Bool → List Bool} {P
   have he1 : Lin enc (fun x => (cvRest w₀ x.2.1 x.2.2).tail.isEmpty) encBool :=
     lin_comp (ComputableInDegree.listIsEmpty encBits).inO_one htail
   -- the replay of the step and the comparison at the chosen position
-  have hinF : Lin enc (fun x => frame (Pb x.1) ++ (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++
-      unframe x.2.1)) encBits :=
-    (hpb.frame'.bitsAppend' (hw.frame'.bitsAppend' hu.unframe')).mono 3
+  have hinF : Lin enc (fun x => delimit (Pb x.1) ++ (delimit ((cvRest w₀ x.2.1 x.2.2).headD []) ++
+      undelimit x.2.1)) encBits :=
+    (hpb.delimit'.bitsAppend' (hw.delimit'.bitsAppend' hu.undelimit')).mono 3
       (fun _ => by omega) fun _ => by omega
-  have hrFx : Lin enc (fun x => rF (x.2.1, frame (Pb x.1) ++
-      (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++ unframe x.2.1))) encBits :=
+  have hrFx : Lin enc (fun x => rF (x.2.1, delimit (Pb x.1) ++
+      (delimit ((cvRest w₀ x.2.1 x.2.2).headD []) ++ undelimit x.2.1))) encBits :=
     lin_pair hrF hu hinF
-  have hlhs : Lin enc (fun x => ((rF (x.2.1, frame (Pb x.1) ++
-      (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++ unframe x.2.1))).drop (cvPos x.2.2)).take 1)
+  have hlhs : Lin enc (fun x => ((rF (x.2.1, delimit (Pb x.1) ++
+      (delimit ((cvRest w₀ x.2.1 x.2.2).headD []) ++ undelimit x.2.1))).drop (cvPos x.2.2)).take 1)
       encBits :=
     lin_pair ComputableInDegree.bitsTake.inO_one
       (lin_pair ComputableInDegree.bitsDrop.inO_one hrFx hj) (ComputableInO.const 1)
-  have hQ : Lin enc (fun x => frame ((cvRest w₀ x.2.1 x.2.2).tail.headD []) ++ [true]) encBits :=
-    (hw'.frame'.bitsAppend' (ComputableInO.const [true])).mono 2
+  have hQ : Lin enc (fun x => delimit ((cvRest w₀ x.2.1 x.2.2).tail.headD []) ++ [true]) encBits :=
+    (hw'.delimit'.bitsAppend' (ComputableInO.const [true])).mono 2
       (fun _ => by omega) fun _ => by omega
-  have hrhs : Lin enc (fun x => ((frame ((cvRest w₀ x.2.1 x.2.2).tail.headD []) ++ [true]).drop
+  have hrhs : Lin enc (fun x => ((delimit ((cvRest w₀ x.2.1 x.2.2).tail.headD []) ++ [true]).drop
       (cvPos x.2.2)).take 1) encBits :=
     lin_pair ComputableInDegree.bitsTake.inO_one
       (lin_pair ComputableInDegree.bitsDrop.inO_one hQ hj) (ComputableInO.const 1)
   have htc := lin_eq_short hlhs hrhs (fun _ => by simp) (fun _ => by simp)
   -- the replay of the goal test
-  have hinG : Lin enc (fun x => frame (Pb x.1) ++ (cvRest w₀ x.2.1 x.2.2).headD []) encBits :=
-    (hpb.frame'.bitsAppend' hw).mono 2 (fun _ => by omega) fun _ => by omega
-  have hg2 : Lin enc (fun x => (rG (x.2.1, frame (Pb x.1) ++
+  have hinG : Lin enc (fun x => delimit (Pb x.1) ++ (cvRest w₀ x.2.1 x.2.2).headD []) encBits :=
+    (hpb.delimit'.bitsAppend' hw).mono 2 (fun _ => by omega) fun _ => by omega
+  have hg2 : Lin enc (fun x => (rG (x.2.1, delimit (Pb x.1) ++
       (cvRest w₀ x.2.1 x.2.2).headD [])).take 2) encBits :=
     lin_pair ComputableInDegree.bitsTake.inO_one (lin_pair hrG hu hinG) (ComputableInO.const 2)
   have hgc := lin_eq_short hg2 (ComputableInO.const [true]) (fun _ => by simp) (fun _ => by simp)
@@ -356,16 +356,16 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
     {A : Set α} {t : ℕ → ℕ} {P : α → π} {s₀ : σ} {next : π × (σ × List Bool) → σ}
     {goal : π × σ → Bool} {Tn Sn : π × (σ × List Bool) → ℕ} {Tg Sg : π × σ → ℕ}
     (hP : ComputableInO P enc eP (fun a => (enc a).length) (fun a => (enc a).length))
-    (hnext : ComputableInO (fun x => (next x, true)) (encPair eP (encPair eS encBits))
-      (encPair eS encBool) Tn Sn)
-    (hgoal : ComputableInO goal (encPair eP eS) encBool Tg Sg)
+    (hnext : ComputableInO (fun x => (next x, true)) (encProd eP (encProd eS encBits))
+      (encProd eS encBool) Tn Sn)
+    (hgoal : ComputableInO goal (encProd eP eS) encBool Tg Sg)
     (hsound : ∀ a bw m, goal (P a, (fun s => next (P a, (s, bw)))^[m] s₀) = true → a ∈ A)
     (hcomplete : ∃ D, ∀ a ∈ A, ∃ bw m,
       goal (P a, (fun s => next (P a, (s, bw)))^[m] s₀) = true ∧
       (∀ i < m, Tn (P a, ((fun s => next (P a, (s, bw)))^[i] s₀, bw)) ≤
         D * t (enc a).length + D) ∧
       Tg (P a, (fun s => next (P a, (s, bw)))^[m] s₀) ≤ D * t (enc a).length + D ∧
-      (encPair encBits (encList eS) (bw, (List.range m).map
+      (encProd encBits (encList eS) (bw, (List.range m).map
         fun i => (fun s => next (P a, (s, bw)))^[i + 1] s₀)).length ≤
         D * t (enc a).length + D) :
     A ∈ SigmaTwoTIME enc t := by
@@ -377,26 +377,26 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
     (MultiTapePTM.ofDeterministic MF).runClosedCoins p.1 p.2
   let rG : List Bool × List Bool → List Bool := fun p =>
     (MultiTapePTM.ofDeterministic MG).runClosedCoins p.1 p.2
-  have hrF : ComputableInO rF (encPair encBits encBits) encBits
-      (fun p => (encPair encBits encBits p).length) (fun p => (encPair encBits encBits p).length) :=
+  have hrF : ComputableInO rF (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length) :=
     (MultiTapePTM.computableInDegree_runClosedCoins (MultiTapePTM.ofDeterministic MF)).inO_one
-  have hrG : ComputableInO rG (encPair encBits encBits) encBits
-      (fun p => (encPair encBits encBits p).length) (fun p => (encPair encBits encBits p).length) :=
+  have hrG : ComputableInO rG (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length) :=
     (MultiTapePTM.computableInDegree_runClosedCoins (MultiTapePTM.ofDeterministic MG)).inO_one
   -- a replay writes a prefix of the value, and all of it once the clock is long enough
   have hpreF (u : List Bool) (x : π × (σ × List Bool)) :
-      rF (u, encPair eP (encPair eS encBits) x) <+: encPair eS encBool (next x, true) := by
+      rF (u, encProd eP (encProd eS encBits) x) <+: encProd eS encBool (next x, true) := by
     simpa only [rF, MultiTapePTM.runClosedCoins_ofDeterministic] using
       (hMF x).output_runFrom_prefix _
   have heqF (u : List Bool) (x : π × (σ × List Bool)) (hu : cF * (Tn x + 1) ≤ u.length) :
-      rF (u, encPair eP (encPair eS encBits) x) = encPair eS encBool (next x, true) := by
+      rF (u, encProd eP (encProd eS encBits) x) = encProd eS encBool (next x, true) := by
     simpa only [rF, MultiTapePTM.runClosedCoins_ofDeterministic] using ((hMF x).runFrom_of_le hu).2
   have hpreG (u : List Bool) (x : π × σ) :
-      rG (u, encPair eP eS x) <+: encBool (goal x) := by
+      rG (u, encProd eP eS x) <+: encBool (goal x) := by
     simpa only [rG, MultiTapePTM.runClosedCoins_ofDeterministic] using
       (hMG x).output_runFrom_prefix _
   have heqG (u : List Bool) (x : π × σ) (hu : cG * (Tg x + 1) ≤ u.length) :
-      rG (u, encPair eP eS x) = encBool (goal x) := by
+      rG (u, encProd eP eS x) = encBool (goal x) := by
     simpa only [rG, MultiTapePTM.runClosedCoins_ofDeterministic] using ((hMG x).runFrom_of_le hu).2
   refine mem_SigmaTwoTIME_iff.mpr ⟨fun x => chainCheck rF rG (eP (P x.1)) (eS s₀) x.2.1 x.2.2,
     2 * D + 8 + cF * (D + 1) + cG * (D + 1),
@@ -414,16 +414,16 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
     obtain ⟨bw, m, hgoalm, hTn, hTg, hpre⟩ := hcomplete a ha
     set step := fun s => next (P a, (s, bw)) with hstep
     set l := (List.range m).map fun i => step^[i + 1] s₀ with hl
-    simp only [length_encPair, encBits_apply] at hpre
-    set u := frame bw ++ (frame (encList eS l) ++
+    simp only [length_encProd, encBits_apply] at hpre
+    set u := delimit bw ++ (delimit (encList eS l) ++
       List.replicate (L - (2 * bw.length + 2 * (encList eS l).length + 2)) false) with hu_def
     have hlen : u.length = L := by
       enc_len [hu_def]
-    have hu₁ : unframe u = bw := unframe_frame_append _ _
-    have hws : eS s₀ :: frames (unframe (dropFrame u)) =
+    have hu₁ : undelimit u = bw := undelimit_delimit_append _ _
+    have hws : eS s₀ :: frames (undelimit (dropDelimited u)) =
         (List.range (m + 1)).map fun i => eS (step^[i] s₀) := by
-      rw [hu_def, dropFrame_frame_append, unframe_frame_append, frames_encList, hl, List.map_map,
-        List.range_succ_eq_map, List.map_cons, List.map_map]
+      rw [hu_def, dropDelimited_delimit_append, undelimit_delimit_append, frames_encList, hl,
+        List.map_map, List.range_succ_eq_map, List.map_cons, List.map_map]
       rfl
     refine ⟨u, hlen, fun v hv => ?_⟩
     change chainCheck rF rG (eP (P a)) (eS s₀) u v = true
@@ -435,21 +435,21 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
         by_contra hne
         exact nomatch hr.trans (List.drop_eq_getElem_cons (by simp [List.length_map]; omega))
       have hg := heqG u (P a, step^[m] s₀) (hlen ▸ hLG hTg)
-      simp only [encPair_apply, encBool_apply, hgoalm] at hg
+      simp only [encProd_apply, encBool_apply, hgoalm] at hg
       simp [chainCheck_single hR, hw, him, hg]
     · obtain ⟨hi', hw', -⟩ := drop_map_range_eq_cons hr.symm
       rw [chainCheck_cons_cons hR, hu₁, hw, hw']
       have hx := heqF u (P a, (step^[leadingTrues v] s₀, bw)) (hlen ▸ hLF (hTn _ (by omega)))
-      simp only [encPair_apply, encBits_apply, encBool_apply] at hx
+      simp only [encProd_apply, encBits_apply, encBool_apply] at hx
       simp [hx, Function.iterate_succ_apply', step]
   · -- soundness: the guessed words are the iterates, by induction
     rintro ⟨u, hu, hV⟩
-    set bw := unframe u with hbw
-    set E := unframe (dropFrame u) with hE
+    set bw := undelimit u with hbw
+    set E := undelimit (dropDelimited u) with hE
     set step := fun s => next (P a, (s, bw)) with hstep
     have hEL : 2 * E.length ≤ L := by
-      have := length_unframe_add_dropFrame_le (dropFrame u)
-      have := length_dropFrame_le u
+      have := length_undelimit_add_dropDelimited_le (dropDelimited u)
+      have := length_dropDelimited_le u
       dsimp only [E]; omega
     have hchain : ∀ k ≤ (frames E).length,
         (eS s₀ :: frames E).drop k = eS (step^[k] s₀) :: (frames E).drop k := by
@@ -463,18 +463,18 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
         rw [hwr] at ihk
         have hbound := add_two_mul_length_le_of_drop_frames hwr
         -- the replay at index `k` agrees with `w'` at every position
-        have hpos : ∀ j ≤ (frame w' ++ [true]).length,
-            ((rF (u, frame (eP (P a)) ++ (frame (eS (step^[k] s₀)) ++ bw))).drop j).take 1 =
-              ((frame w' ++ [true]).drop j).take 1 := by
+        have hpos : ∀ j ≤ (delimit w' ++ [true]).length,
+            ((rF (u, delimit (eP (P a)) ++ (delimit (eS (step^[k] s₀)) ++ bw))).drop j).take 1 =
+              ((delimit w' ++ [true]).drop j).take 1 := by
           intro j hj
-          simp only [List.length_append, length_frame, List.length_singleton] at hj
+          simp only [List.length_append, length_delimit, List.length_singleton] at hj
           have hR : cvRest (eS s₀) u (pick k j L) = eS (step^[k] s₀) :: w' :: r := by
             rwa [cvRest, leadingTrues_pick]
           simpa only [chainCheck_cons_cons hR, cvPos_pick, decide_eq_true_iff] using
             hV (pick k j L) (length_pick (by omega))
         have hpre := hpreF u (P a, (step^[k] s₀, bw))
-        simp only [encPair_apply, encBits_apply, encBool_apply, eq_of_forall_take_drop hpos] at hpre
-        rw [← List.tail_drop, ihk, List.tail_cons, eq_of_frame_prefix hpre,
+        simp only [encProd_apply, encBits_apply, encBool_apply, eq_of_forall_take_drop hpos] at hpre
+        rw [← List.tail_drop, ihk, List.tail_cons, eq_of_delimit_prefix hpre,
           Function.iterate_succ_apply', ← List.tail_drop, hwr, List.tail_cons]
     set m := (frames E).length with hm
     have hR : cvRest (eS s₀) u (pick m 0 L) = [eS (step^[m] s₀)] := by
@@ -483,7 +483,7 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
     have hlast := hV (pick m 0 L) (length_pick (by omega))
     simp only [chainCheck_single hR, decide_eq_true_iff] at hlast
     have hpre := hpreG u (P a, step^[m] s₀)
-    simp only [encPair_apply, encBool_apply] at hpre
+    simp only [encProd_apply, encBool_apply] at hpre
     rw [List.take_of_length_le (hpre.length_le.trans (by simp))] at hlast
     obtain ⟨r, hr⟩ := hlast ▸ hpre
     exact hsound a bw m (List.cons.inj hr).1.symm

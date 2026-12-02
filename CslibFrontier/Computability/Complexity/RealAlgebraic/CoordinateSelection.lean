@@ -9,10 +9,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.WordCoordinateFingerprintLabels
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateCriticalLimit
+import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledIndexedFeasibility
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -61,14 +60,14 @@ noncomputable def Controlled.selectionEquations {α : Type} {n : α → ℕ}
     (hn : ∀ w, 0 < n w) (hdpos : ∀ w, 1 ≤ d w)
     (hF : ∀ w, (F w).totalDegree ≤ d w + 1) (hd : ComputableInPolyTime d enc encNat) :
     Controlled (fun q : α × ℕ => selectionEquation (F q.1) (hF q.1) (hn q.1) q.2)
-      (encPair enc encNat) (a + 18) := by
+      (encProd enc encNat) (a + 18) := by
   have hw := fst enc encNat
   have hj := snd enc encNat
   let CI := (C.indexedCoordinateEquations E hn hdpos hF hd).preprocess
     (fun q : α × ℕ => (q.1, q.2 - 1)) (hw.prod (binary_sub' hj (.const 1)))
   let C₀ := (C.preprocess (fun q : α × ℕ => q.1) hw).mono (Nat.le_add_right a 18)
   have hguard : ComputableInPolyTime (fun q : α × ℕ => decide (q.2 = 0))
-      (encPair enc encNat) encBool := by
+      (encProd enc encNat) encBool := by
     simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0)
   exact C₀.ite CI (fun q => decide (q.2 = 0)) hguard
 
@@ -143,7 +142,7 @@ noncomputable def selectionFeasibilityPolynomial {n d : ℕ}
 
 private noncomputable def indexedFeasibilityOfUniformRows {α : Type} {n : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {P Q : (q : α × ℕ) → MvPolynomial (Fin (n q.1)) ℤ}
-    (CP : Controlled P (encPair enc encNat) a) (CQ : Controlled Q (encPair enc encNat) a)
+    (CP : Controlled P (encProd enc encNat) a) (CQ : Controlled Q (encProd enc encNat) a)
     (E : Decoder enc) (e k : α → ℕ)
     (he : ComputableInPolyTime e enc encNat) (hk : ComputableInPolyTime k enc encUnary)
     (hP : ∀ w j, CP.degreeBound (w, j) = CP.degreeBound (w, 0) ∧
@@ -152,7 +151,7 @@ private noncomputable def indexedFeasibilityOfUniformRows {α : Type} {n : α �
       CQ.massExponent (w, j) = CQ.massExponent (w, 0) ∧ CQ.cutoff (w, j) = CQ.cutoff (w, 0)) :
     Controlled (fun w => indexedFeasibilityPolynomial (fun j => P (w, j)) (fun j => Q (w, j))
       (e w) (k w)) enc (a + 1) := by
-  have hrowZero : ComputableInPolyTime (fun w : α => (w, (0 : ℕ))) enc (encPair enc encNat) :=
+  have hrowZero : ComputableInPolyTime (fun w : α => (w, (0 : ℕ))) enc (encProd enc encNat) :=
     id'.prod (.const 0)
   exact CP.indexedFeasibility CQ E e k
     (fun w => max (CP.degreeBound (w, 0)) (CQ.degreeBound (w, 0)))
@@ -298,7 +297,7 @@ noncomputable def Controlled.selectionCounterexample {α : Type} {n u : α → �
   let labels := (C.wordCoordinateFingerprintTests E hn hdpos hF hd word hword).appendVariables
     (fun q => u q.1) (hu.comp hw)
   have hguard : ComputableInPolyTime (fun q : α × ℕ => decide (q.2 = 0))
-      (encPair enc encNat) encBool := by
+      (encProd enc encNat) encBool := by
     simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0)
   let rows := (CR.preprocess (fun q : α × ℕ => q.1) hw).ite shifted
     (fun q => decide (q.2 = 0)) hguard
@@ -382,9 +381,6 @@ theorem eval₂_counterexamplePolynomial {n m : ℕ} {S : Type*} [CommRing S] (f
 private def counterexampleAddress (n m i : ℕ) : ℕ :=
   if i < n then m + 1 + i else i - n + 1
 
-private def counterexamplePoint (n m : ℕ) (z : List ℕ) : List ℕ :=
-  (List.range (n + m)).map (fun i => z.getD (counterexampleAddress n m i) 0)
-
 /-- Reorder the counterexample equation without increasing its counting level.
 Both block sizes are computed in unary, and absent entries of the evaluation point
 continue to be read as zero. -/
@@ -393,31 +389,18 @@ noncomputable def Controlled.counterexampleOrder {α : Type} {n m : α → ℕ}
     (C : Controlled P enc a) (hn : ComputableInPolyTime n enc encUnary)
     (hm : ComputableInPolyTime m enc encUnary) :
     Controlled (fun w => counterexamplePolynomial (P w)) enc a := by
-  let input := encPair enc (encList encNat)
-  have hw := fst enc (encList encNat)
-  have hz := snd enc (encList encNat)
-  have hinput := fst input encUnary
-  have hi := unary_to_binary.comp (snd input encUnary)
-  have hn' := (unary_to_binary.comp hn).comp (hw.comp hinput)
-  have hm' := (unary_to_binary.comp hm).comp (hw.comp hinput)
+  have hw := fst enc encUnary
+  have hi := unary_to_binary.comp (snd enc encUnary)
+  have hn' := unary_to_binary.comp (hn.comp hw)
+  have hm' := unary_to_binary.comp (hm.comp hw)
   have haddress : ComputableInPolyTime
-      (fun q : (α × List ℕ) × ℕ =>
-        let ((w, _), i) := q
-        counterexampleAddress (n w) (m w) i)
-      (encPair input encUnary) encNat := by
+      (fun (w, i) => counterexampleAddress (n w) (m w) i)
+      (encProd enc encUnary) encNat := by
     exact ite_decide (binary_lt' hi hn') (binary_add' (binary_add' hm' (.const 1)) hi)
       (binary_add' (binary_sub' hi hn') (.const 1))
-  have hpoint : ComputableInPolyTime
-      (fun q : α × List ℕ => counterexamplePoint (n q.1) (m q.1) q.2) input (encList encNat) :=
-    mapWithInput (range.comp (C.arity_computable.comp hw))
-      (listGetD_binary 0 (hz.comp hinput) haddress)
-  apply C.rename (unary_add' (unary_add' hm (.const 1)) hn)
-    (fun _ => counterexampleVariable) _ hpoint
-  intro w z i
-  rw [List.getD_eq_getElem?_getD, counterexamplePoint, List.getElem?_map,
-    List.getElem?_range i.isLt]
-  change z.getD (counterexampleAddress (n w) (m w) i.val) 0 = z.getD _ 0
-  congr 1
+  apply C.renameByAddress (unary_add' (unary_add' hm (.const 1)) hn)
+    (fun _ => counterexampleVariable) _ haddress
+  intro w i
   refine Fin.addCases (fun j => ?_) (fun j => ?_) i
   · simp only [counterexampleAddress, Fin.val_castAdd, j.isLt, ite_true, counterexampleVariable,
       Fin.addCases_left, Fin.val_natAdd]

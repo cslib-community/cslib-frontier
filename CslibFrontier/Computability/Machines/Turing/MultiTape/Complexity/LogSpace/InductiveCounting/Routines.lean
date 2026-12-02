@@ -53,7 +53,7 @@ theorem unaryTwoPow_inSpace :
 theorem stateData_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => stateData (s a)) enc
-      (encPair encNat (encPair (encList encNat) (encPair encBool encBool))) S :=
+      (encProd encNat (encProd (encList encNat) (encProd encBool encBool))) S :=
   hs.of_enc_eq fun _ => rfl
 
 /-- Reading the finite instruction label as its fixed natural code. -/
@@ -501,9 +501,9 @@ theorem queryData_injective : Function.Injective queryData := by
 
 /-- An oracle request stores its tag and at most two binary vertices. -/
 def encQuery : Query ↪ List Bool :=
-  ⟨fun q => encPair encBool (encPair encNat encNat) (queryData q),
+  ⟨fun q => encProd encBool (encProd encNat encNat) (queryData q),
     fun _ _ h => queryData_injective
-      ((encPair encBool (encPair encNat encNat)).injective h)⟩
+      ((encProd encBool (encProd encNat encNat)).injective h)⟩
 
 /-- The explicit request, including the finite-phase and final-scan selection. -/
 theorem query_budget (hs : ComputableInSpace s enc encState S) :
@@ -531,7 +531,7 @@ theorem query_budget (hs : ComputableInSpace s enc encState S) :
 
 /-- Full routine inputs: `N`, unary width, source, state, answer and choice. -/
 def encAdvanceInput : (ℕ × ℕ × ℕ × State × Bool × Bool) ↪ List Bool :=
-  encPair encNat (encPair encUnary (encPair encNat (encPair encState (encPair encBool encBool))))
+  encProd encNat (encProd encUnary (encProd encNat (encProd encState (encProd encBool encBool))))
 
 /-- An unconditional native linear-space certificate for the complete checked routine. -/
 theorem advance_inSpace :
@@ -540,9 +540,9 @@ theorem advance_inSpace :
         advance a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2)
       encAdvanceInput encState fun a => (encAdvanceInput a).length := by
   have hN := fst encNat
-    (encPair encUnary (encPair encNat (encPair encState (encPair encBool encBool))))
+    (encProd encUnary (encProd encNat (encProd encState (encProd encBool encBool))))
   have hrest := snd encNat
-    (encPair encUnary (encPair encNat (encPair encState (encPair encBool encBool))))
+    (encProd encUnary (encProd encNat (encProd encState (encProd encBool encBool))))
   exact advance_budget hN hrest.fst' hrest.snd'.fst' hrest.snd'.snd'.fst'
     hrest.snd'.snd'.snd'.fst' hrest.snd'.snd'.snd'.snd'
 

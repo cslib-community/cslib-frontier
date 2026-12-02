@@ -116,11 +116,11 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-! ### Scalar inequalities -/
 
 /-- The per-row factor of the upper tail: `√(1 + ε) exp (-ε / 2) ≤ exp (-(ε² / 4 - ε³ / 6))`. -/
-private theorem sqrt_one_add_mul_exp_neg_le {ε : ℝ} (hε : 0 ≤ ε) :
+private theorem sqrt_one_add_mul_exp_neg_le (ε : ℝ) :
     √(1 + ε) * exp (-(ε / 2)) ≤ exp (-(ε ^ 2 / 4 - ε ^ 3 / 6)) := by
   have hsq : √(1 + ε) ≤ exp ((ε - ε ^ 2 / 2 + ε ^ 3 / 3) / 2) := by
     rw [Real.sqrt_le_left (exp_pos _).le, ← exp_natCast_mul]
-    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three hε using 2
+    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three ε using 2
     push_cast
     ring
   calc √(1 + ε) * exp (-(ε / 2))
@@ -256,7 +256,7 @@ theorem dens_mul_lt_sum_sq_sum_mul_signVal_le (a : ι → ℝ) (k : ℕ) {ε : �
           ← exp_neg]
     _ ≤ (exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) ^ k := by
       gcongr
-      exact sqrt_one_add_mul_exp_neg_le hε
+      exact sqrt_one_add_mul_exp_neg_le ε
     _ = exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
       rw [← exp_natCast_mul]
       congr 1
@@ -353,6 +353,11 @@ theorem norm_signProjection_sq {k : ℕ} (b : Fin k → ι → Bool) (x : Euclid
   simp only [signProjection_apply, mul_pow, inv_pow, Real.sq_sqrt (Nat.cast_nonneg k), ← mul_sum]
   rw [inv_mul_eq_div]
 
+private lemma cast_dens_le_exp_neg_zero_mul {α : Type*} [Fintype α] (s : Finset α) (c : ℝ) :
+    (dens s : ℝ) ≤ exp (-(((0 : ℕ) : ℝ) / 2) * c) := by
+  simp only [CharP.cast_eq_zero, zero_div, neg_zero, zero_mul, exp_zero]
+  exact_mod_cast dens_le_one
+
 /-- **Upper tail for a vector** [Achlioptas2003]: for `0 ≤ ε`,
 `Pr[(1 + ε) ‖x‖² < ‖signProjection b x‖²] ≤ exp (-(k / 2) (ε² / 2 - ε³ / 3))`. -/
 theorem dens_lt_norm_signProjection_sq_le (k : ℕ) (x : EuclideanSpace ℝ ι) {ε : ℝ}
@@ -360,8 +365,7 @@ theorem dens_lt_norm_signProjection_sq_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
     (dens ({b | (1 + ε) * ‖x‖ ^ 2 < ‖signProjection b x‖ ^ 2} : Finset (Fin k → ι → Bool)) : ℝ) ≤
       exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
   rcases eq_or_ne k 0 with rfl | hk
-  · simp only [CharP.cast_eq_zero, zero_div, neg_zero, zero_mul, exp_zero]
-    exact_mod_cast dens_le_one
+  · exact cast_dens_le_exp_neg_zero_mul _ _
   refine le_trans ?_ (dens_mul_lt_sum_sq_sum_mul_signVal_le (fun i => x i) k hε)
   refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
   simp only [mem_filter, mem_univ, true_and] at hb ⊢
@@ -376,8 +380,7 @@ theorem dens_norm_signProjection_sq_lt_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
     (dens ({b | ‖signProjection b x‖ ^ 2 < (1 - ε) * ‖x‖ ^ 2} : Finset (Fin k → ι → Bool)) : ℝ) ≤
       exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
   rcases eq_or_ne k 0 with rfl | hk
-  · simp only [CharP.cast_eq_zero, zero_div, neg_zero, zero_mul, exp_zero]
-    exact_mod_cast dens_le_one
+  · exact cast_dens_le_exp_neg_zero_mul _ _
   refine le_trans ?_ (dens_sum_sq_sum_mul_signVal_lt_mul_le (fun i => x i) k hε)
   refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
   simp only [mem_filter, mem_univ, true_and] at hb ⊢

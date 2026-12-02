@@ -166,7 +166,7 @@ private def check (x : SimpleMaxCutInstance × List ℕ) : Bool :=
 
 /-- The check of a side of a cut is polynomial-time. -/
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encSimpleMaxCut (encList encNat)) encBool := by
+    ComputableInPolyTime check (encProd encSimpleMaxCut (encList encNat)) encBool := by
   unfold check crossingPairs
   fun_prop
 
@@ -299,13 +299,10 @@ private theorem crossCount_pathEdges_le (e : ℕ × ℕ) (k : ℕ) (side : ℕ �
 theorem crossCount_eq_sum_range (E : List (ℕ × ℕ)) (side : ℕ → Bool) :
     crossCount E side =
       ((List.range E.length).map fun k => crossCount [E.getD k (0, 0)] side).sum := by
-  conv_lhs => rw [← List.map_getD_range E (0, 0)]
   unfold crossCount
-  rw [List.countP_map]
-  induction List.range E.length with
-  | nil => rfl
-  | cons k l ih => simp only [List.countP_cons, List.map_cons, List.sum_cons, ih,
-      Function.comp_apply, List.countP_nil]; omega
+  conv_lhs => rw [← List.map_getD_range E (0, 0), List.countP_map]
+  simp only [List.countP_singleton]
+  simp only [List.countP_eq_length_filter, List.length_filter_eq_sum, Function.comp_def]
 
 /-- **Correctness of subdivision.** The subdivided graph has a cut of `2 * E.length + K` edges
 exactly when the multigraph `E` has a cut of `K` edges. -/
@@ -485,14 +482,14 @@ theorem exists_le_crossCount_formulaEdges_iff {φ : CNF ℕ} (hφ : ∀ c ∈ φ
 /-! ### Polynomial time -/
 
 private theorem computableInPolyTime_literalVertex :
-    ComputableInPolyTime literalVertex (encPair encNat encBool) encNat := by
+    ComputableInPolyTime literalVertex (encProd encNat encBool) encNat := by
   unfold literalVertex
   fun_prop
 
 attribute [local fun_prop] computableInPolyTime_literalVertex
 
 private theorem computableInPolyTime_variableEdge :
-    ComputableInPolyTime variableEdge (encPair encNat encBool) (encPair encNat encNat) := by
+    ComputableInPolyTime variableEdge (encProd encNat encBool) (encProd encNat encNat) := by
   unfold variableEdge
   fun_prop
 

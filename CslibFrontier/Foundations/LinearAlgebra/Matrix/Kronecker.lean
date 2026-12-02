@@ -28,6 +28,7 @@ Over a field, a matrix of rank `r` factors through `r`-dimensional space
 
 ## Main results
 
+* `Matrix.neg_kronecker`, `Matrix.kronecker_neg`: negation pulls out of either Kronecker factor.
 * `Matrix.kronecker_mulVec_mul`: `(A ⊗ₖ B)(x ⊗ y) = Ax ⊗ By`.
 * `Matrix.kronecker_one_mulVec_apply`, `Matrix.one_kronecker_mulVec_apply`: the action of `A ⊗ₖ 1`
   and `1 ⊗ₖ B`.
@@ -50,6 +51,16 @@ open Kronecker
 section MulVec
 
 variable {R : Type*} {l m n p : Type*}
+
+/-- Negation pulls out of the left factor of a Kronecker product. -/
+theorem neg_kronecker [NonUnitalNonAssocRing R] (A : Matrix l m R) (B : Matrix n p R) :
+    (-A) ⊗ₖ B = -(A ⊗ₖ B) :=
+  Matrix.ext fun _ _ => neg_mul _ _
+
+/-- Negation pulls out of the right factor of a Kronecker product. -/
+theorem kronecker_neg [NonUnitalNonAssocRing R] (A : Matrix l m R) (B : Matrix n p R) :
+    A ⊗ₖ (-B) = -(A ⊗ₖ B) :=
+  Matrix.ext fun _ _ => mul_neg _ _
 
 /-- `(A ⊗ₖ B)(x ⊗ y) = Ax ⊗ By`: a Kronecker product maps a product vector to the product of the
 images. -/

@@ -15,9 +15,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Certificate coverage** ([#1155](https://github.com/cslib-community/cslib-frontier/issues/1155)): Infer encodings for ordinary functional expressions through constructor, projection, lookup and composition rules, and generalize list, bounded-table, cache and nested-loop invariants where clients need them.
   Keep time, workspace and output-size bounds separate through composition, apply cumulative streaming contracts to captured iteration and nested loops, and develop general open-program composition.
 - **Mathlib TM2:** Sublinear work-space comparisons and a linear-space forward simulation.
-- **Single-tape lower bounds** ([#2884](https://github.com/cslib-community/cslib-frontier/issues/2884)): A single-tape palindrome decider in time `O(n²)`, matching the quadratic lower bound for CSLib `SingleTapeTM` deciders.
-  A linear-time multi-tape palindrome decider gives the one-tape/two-tape time separation.
-  The nondeterministic analogue, under the accept measure, of the theorem that single-tape deciders in time `o(n log n)` accept only regular languages.
+- **Single-tape lower bounds** ([#2884](https://github.com/cslib-community/cslib-frontier/issues/2884)): The nondeterministic analogue, under the accept measure, of the theorem that single-tape deciders in time `o(n log n)` accept only regular languages.
 - **Generic RAM:** Uniform arbitrary-program dispatch with general width-selection and input-fit theorems, and simulation of operations by programs over smaller bases.
   Structured programs and time classes over arbitrary value domains with weighted or bit costs, and simulations between instances.
 - **Word RAM:** An AC⁰ basis, wider-fragment simulations, and transfer of Anthropic's modular machine and APSP algorithms.
@@ -34,8 +32,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Resizable Word RAM and dynamic succinct dictionary** ([#3167](https://github.com/cslib-community/cslib-frontier/issues/3167)): Deamortized worst-case operations with high-probability space bounds for the dynamic dictionary on the Resizable Word RAM.
 - **With-high-probability succinct dictionary** ([#5356](https://github.com/cslib-community/cslib-frontier/issues/5356)): The Section 6 resizing and the Theorem 1.1 endpoint of the SOSA 2024 succinct dynamic dictionary with worst-case operational bounds with high probability (Bender, Farach-Colton, J. Kuszmaul, W. Kuszmaul).
 - **Typed-call evaluator:** An evaluator for fixed-program Word-RAM clients that returns the typed observation, final state and halt-inclusive instruction cost, so that the prefix-sum clients no longer assemble preparation, evaluation and halt accounting by hand.
-- **Priority-queue and shortest-path consolidation** ([#949](https://github.com/cslib-community/cslib-frontier/issues/949)): Lift the operation-count helpers to `IndexedMinPQ`, and parameterize flat-program operation-sequence execution (`RunsOps`) over `PQCode` so that `BinaryHeap` and `FibonacciHeap` share one generic `run_ops_exact` theorem.
-  Factor a common `ShortestPathSpec p bound` predicate across `LogLinearSpec`, `FibonacciSpec` and `FibonacciLinearSpec`.
 - **Perfect hashing:** A word-RAM realization of the static FKS two-level table with `w`-bit seeds and headers, charged bucketing and layout, an unbounded Las Vegas construction and a bridge to `w`-bit cell probes.
   FKS's `k x mod p mod s` family with its `n + o(n)` refinement and deterministic construction, dynamic perfect hashing (Dietzfelbinger et al.), and the Fredman–Komlós lower bound on the description size of perfect hash families.
 - **Ropes** ([#3670](https://github.com/cslib-community/cslib-frontier/issues/3670)): a persistent sequence over an arbitrary element type, stored as an AVL-balanced binary tree with bounded non-empty chunks at its leaves and verified against `List`.

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.QueryBounds
@@ -318,20 +319,13 @@ theorem tsum_logged_consistent_le (π : List Bool → Bool) (P : Prover Unit)
           PMF.pure ([π q.2], ()) := by
         exact Prover.run_query _ _ _
       rw [h1, h2, Probability.PMF.tsum_map_mul, PMF.pure_bind]
-      calc ∑' b, ((P.respond q).run s.prover) b *
-          (if Consistent π ((q.2, b.1.headD false) :: s.history)
-              then (PMF.map Prod.fst ((Prover.ofProof π).run (cont [b.1.headD false]) ())) true
-              else 0)
-          ≤ ∑' b, ((P.respond q).run s.prover) b * (if Consistent π s.history
-              then (PMF.map Prod.fst ((Prover.ofProof π).run (cont [π q.2]) ())) true else 0) :=
-            tsum_le_tsum fun (b : List Bool × P.State) => mul_le_mul' le_rfl (by
-              by_cases hb : Consistent π ((q.2, b.1.headD false) :: s.history)
-              · have h1 : b.1.headD false = π q.2 := hb _ (List.mem_cons_self ..)
-                have h2 : Consistent π s.history := fun e he => hb e (List.mem_cons_of_mem _ he)
-                rw [ite_eq_left hb, ite_eq_left h2, h1]
-              · rw [ite_eq_right hb]
-                exact zero_le)
-        _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      refine Probability.PMF.tsum_mul_le_of_forall_le ((P.respond q).run s.prover) fun b => ?_
+      by_cases hb : Consistent π ((q.2, b.1.headD false) :: s.history)
+      · have h1 : b.1.headD false = π q.2 := hb _ (List.mem_cons_self ..)
+        have h2 : Consistent π s.history := fun e he => hb e (List.mem_cons_of_mem _ he)
+        rw [ite_eq_left hb, ite_eq_left h2, h1]
+      · rw [ite_eq_right hb]
+        exact zero_le
 
 /-- **Logs only grow**: every final log of a run against the logged prover extends the initial
 log by the queries of the run. -/
@@ -842,11 +836,11 @@ private theorem checkedReply_polyTime :
       (fun y : List Bool × CheckState × List Bool =>
         ([y.1.headD false], CheckState.mk (y.2.1.count + 1)
           (y.2.1.disagreed || (y.2.2.headD false != y.1.headD false))))
-      (encPair encBits (encPair encCheckState encBits)) (encPair encBits encCheckState) := by
+      (encProd encBits (encProd encCheckState encBits)) (encProd encBits encCheckState) := by
   have singleton : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
     ComputableInPolyTime.of_finite _
   have flag : ComputableInPolyTime (fun t : Bool × Bool × Bool => t.1 || (t.2.1 != t.2.2))
-      (encPair encBool (encPair encBool encBool)) encBool := ComputableInPolyTime.of_finite _
+      (encProd encBool (encProd encBool encBool)) encBool := ComputableInPolyTime.of_finite _
   apply ComputableInPolyTime.prod
   · exact singleton.comp (by fun_prop)
   · apply encCheckState_mk_polyTime
@@ -858,20 +852,20 @@ private theorem checkedReply_polyTime :
 -/
 private theorem isOraclePPTOn_handlerT :
     IsOraclePPTOn
-      (encHandlerCall (encPair enc encNat) (encFinEnum Unit) encCheckState)
-      (encPair encBits encCheckState)
+      (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState)
+      (encProd encBits encCheckState)
       (fun x : (α × ℕ) × ((Unit × List Bool) × CheckState) =>
         handlerT x.1.2 x.2.1 x.2.2) := by
   -- the reply of prover `0`
-  have h₀ : IsOraclePPTOn (encHandlerCall (encPair enc encNat) (encFinEnum Unit) encCheckState)
+  have h₀ : IsOraclePPTOn (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState)
       encBits (fun x : (α × ℕ) × ((Unit × List Bool) × CheckState) =>
       List.take 1 <$> ProbOracleComp.query
         (spec := fun _ : Fin 2 × List Bool => List Bool) ((0 : Fin 2), x.2.1.2)) :=
     IsOraclePPTOn.query_take (0 : Fin 2) (by fun_prop) (by fun_prop)
   -- the checked branch: prover `1` is asked too
   have h₁ : IsOraclePPTOn
-      (encPair (encHandlerCall (encPair enc encNat) (encFinEnum Unit) encCheckState)
-        encBits) (encPair encBits encCheckState)
+      (encProd (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState)
+        encBits) (encProd encBits encCheckState)
       (fun p : ((α × ℕ) × ((Unit × List Bool) × CheckState)) × List Bool => do
         let r₁ ← List.take 1 <$> ProbOracleComp.query
           (spec := fun _ : Fin 2 × List Bool => List Bool) ((1 : Fin 2), p.1.2.1.2)
@@ -882,8 +876,8 @@ private theorem isOraclePPTOn_handlerT :
         (g := fun x : (((α × ℕ) × (Unit × List Bool) × CheckState) × List Bool) × List Bool =>
           (x.1.2, x.1.1.2.2, x.2)) (by fun_prop)))
   have h₂ : IsOraclePPTOn
-      (encPair (encHandlerCall (encPair enc encNat) (encFinEnum Unit) encCheckState)
-        encBits) (encPair encBits encCheckState)
+      (encProd (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState)
+        encBits) (encProd encBits encCheckState)
       (fun p : ((α × ℕ) × ((Unit × List Bool) × CheckState)) × List Bool =>
         (pure ([p.2.headD false], ⟨p.1.2.2.count + 1, p.1.2.2.disagreed⟩) :
           WordOracleComp (Fin 2) (List Bool × CheckState))) :=
@@ -891,7 +885,7 @@ private theorem isOraclePPTOn_handlerT :
   have hc : ComputableInPolyTime
       (fun p : ((α × ℕ) × (Unit × List Bool) × CheckState) × List Bool =>
         decide (p.1.2.2.count = p.1.1.2))
-      (encPair (encHandlerCall (encPair enc encNat) (encFinEnum Unit) encCheckState) encBits)
+      (encProd (encHandlerCall (encProd enc encNat) (encFinEnum Unit) encCheckState) encBits)
       encBool := ComputableInPolyTime.decide_eq' (encB := encNat) (by fun_prop) (by fun_prop)
   exact IsOraclePPTOn.bind_with
     (second := fun (x : (α × ℕ) × ((Unit × List Bool) × CheckState)) (r₀ : List Bool) =>
@@ -909,7 +903,7 @@ theorem isOraclePPTOn_roundBits {V : α → WordOracleComp Unit Bool}
     (hV : IsOraclePPTOn enc encBool V) {m : α → ℕ} (hm : ComputableInPolyTime m enc encUnary) :
     IsOraclePPTOn enc encBool (fun a => roundBits (V a) (m a)) := by
   -- the checked run, with the index given as a binary natural
-  have hrun : IsOraclePPTOn (encPair enc encNat) (encPair encBool encCheckState)
+  have hrun : IsOraclePPTOn (encProd enc encNat) (encProd encBool encCheckState)
       (fun caller : α × ℕ => checked (V caller.1) caller.2) := by
     simp only [checked, handler_eq_handlerT]
     refine IsOraclePPTOn.run_interpret_preprocess_open hV (prepare := Prod.fst)
@@ -929,7 +923,7 @@ theorem isOraclePPTOn_roundBits {V : α → WordOracleComp Unit Bool}
       · exact ⟨_, _, by simpa using hr⟩
     obtain ⟨x, b, rfl⟩ := key
     refine ⟨trivial, by simp, ?_⟩
-    simp only [encCheckState_apply, encCheckStateFields, length_encPair, encNat_apply]
+    simp only [encCheckState_apply, encCheckStateFields, length_encProd, encNat_apply]
     have h2 : (st.count + 1).size ≤ st.count.size + 2 := by
       have := Nat.size_add_le st.count 1
       simpa using this
@@ -940,7 +934,7 @@ theorem isOraclePPTOn_roundBits {V : α → WordOracleComp Unit Bool}
   have hsample : IsOraclePPTOn (Operation := Fin 2) enc encBits
       (fun a => ProbOracleComp.sample (BitString.sampleList (m a))) :=
     IsPPTOn.isOraclePPTOn (IsPPTOn.preprocess isPPTOn_sampleList hm)
-  have hcont : IsOraclePPTOn (encPair enc encBits) encBool
+  have hcont : IsOraclePPTOn (encProd enc encBits) encBool
       (fun p : α × List Bool => (fun r : Bool × CheckState => r.1 && !r.2.disagreed) <$>
         checked (V p.1) (ofBits p.2)) :=
     (IsOraclePPTOn.preprocess hrun (prepare := fun p : α × List Bool => (p.1, ofBits p.2))

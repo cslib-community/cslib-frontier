@@ -130,6 +130,26 @@ theorem operatorMod_lt [NeZero p] (o : ArithQBF.Operator) (t a b : ℕ) :
     operatorMod p o t a b < p := by
   cases o <;> exact Nat.mod_lt _ (NeZero.pos p)
 
+/-- The value of `1 - c` as a residue. -/
+theorem val_one_sub [NeZero p] (c : ZMod p) : (1 - c).val = subMod p 1 c.val := by
+  have h : ((subMod p 1 c.val : ℕ) : ZMod p) = 1 - c := by
+    rw [natCast_subMod, ZMod.natCast_zmod_val, Nat.cast_one]
+  rw [← h, ZMod.val_natCast, Nat.mod_eq_of_lt (subMod_lt _ _)]
+
+/-- The value of a connective as a residue. -/
+theorem val_connective [NeZero p] (o : ArithQBF.Connective) (a b : ZMod p) :
+    (o.apply a b).val = connectiveMod p o a.val b.val := by
+  have h : ((connectiveMod p o a.val b.val : ℕ) : ZMod p) = o.apply a b := by
+    rw [natCast_connectiveMod, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
+  rw [← h, ZMod.val_natCast, Nat.mod_eq_of_lt (connectiveMod_lt _ _ _)]
+
+/-- The value of an operator as a residue. -/
+theorem val_operator [NeZero p] (o : ArithQBF.Operator) (t : ℕ) (a b : ZMod p) :
+    (o.apply (t : ZMod p) a b).val = operatorMod p o t a.val b.val := by
+  have h : ((operatorMod p o t a.val b.val : ℕ) : ZMod p) = o.apply (t : ZMod p) a b := by
+    rw [natCast_operatorMod, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
+  rw [← h, ZMod.val_natCast, Nat.mod_eq_of_lt (operatorMod_lt _ _ _ _)]
+
 /-- A residue below `p` compares with an element of `ZMod p` through its value. -/
 theorem mod_eq_val_mod_iff [NeZero p] (a : ℕ) (c : ZMod p) :
     a % p = c.val % p ↔ (a : ZMod p) = c := by
@@ -241,16 +261,20 @@ private theorem listRow_encodeReply {l : List ℕ} (hl : ∀ a ∈ l, a < p) (i 
         List.nil_append, this]
       simp
 
+/-- A list of at most `D + 1` canonical residues fits in the word read by the verifier. -/
+theorem length_encodeReply_le {D : ℕ} {l : List ℕ} (hl : ∀ a ∈ l, a < p)
+    (hlen : l.length ≤ D + 1) : (encodeReply p l).length ≤ replyLimit p D := by
+  rw [encodeReply, replyLimit, List.length_flatMap_of_forall_length_eq fun a ha =>
+    BitString.length_binaryWord (lt_two_pow_width (hl a ha))]
+  exact Nat.mul_le_mul_right _ hlen
+
 /-- **Decoding inverts the honest encoding** of at most `D + 1` residues, padded with zeros. -/
 theorem decodeReply_encodeReply {D : ℕ} {l : List ℕ} (hl : ∀ a ∈ l, a < p)
     (hlen : l.length ≤ D + 1) :
     decodeReply p D ((encodeReply p l).take (replyLimit p D)) =
       (List.range (D + 1)).map fun i => l.getD i 0 := by
-  have hlength : (encodeReply p l).length ≤ replyLimit p D := by
-    rw [encodeReply, replyLimit, List.length_flatMap_of_forall_length_eq fun a ha =>
-      BitString.length_binaryWord (lt_two_pow_width (hl a ha))]
-    exact Nat.mul_le_mul_right _ hlen
-  rw [List.take_of_length_le hlength, decodeReply, BitString.listRows, List.map_map]
+  rw [List.take_of_length_le (length_encodeReply_le hl hlen), decodeReply, BitString.listRows,
+    List.map_map]
   refine List.map_congr_left fun i _ => ?_
   rw [Function.comp_apply, listRow_encodeReply hl]
   split_ifs with hi
@@ -319,7 +343,7 @@ open ComputableInPolyTime
 /-- Points as lists of pairs `(x, v)` of a variable `x` in binary and its value `v` in unary, as
 `lookupPt`, `normPt` and `updatePt` read them: the pairs are framed and concatenated in order,
 each with its variable framed. -/
-abbrev encPt : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encUnary)
+abbrev encPt : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encUnary)
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
@@ -354,7 +378,7 @@ theorem computableInPolyTime_lookupPt {pt : γ → List (ℕ × ℕ)} {w : γ �
     ComputableInPolyTime (fun x => lookupPt (pt x) (w x)) encIn encUnary := by
   unfold lookupPt
   have htest : ComputableInPolyTime (fun q : γ × (ℕ × ℕ) => q.2.1 == w q.1)
-      (encPair encIn (encPair encNat encUnary)) encBool := by fun_prop
+      (encProd encIn (encProd encNat encUnary)) encBool := by fun_prop
   exact optionElimWithInput (findWithInput hpt htest) (const 0) (by fun_prop)
 
 @[fun_prop]

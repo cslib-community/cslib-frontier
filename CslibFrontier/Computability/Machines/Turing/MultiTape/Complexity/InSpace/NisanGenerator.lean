@@ -191,14 +191,10 @@ private theorem iterate_blockStep (n k z b t : ℕ) :
 private theorem size_foldl_le (n k z b : ℕ) (l : List ℕ) (x : ℕ) (hx : x.size ≤ z.size) :
     (l.foldl (fun x ℓ => if b.testBit (k - 1 - ℓ) then
       toeplitzHashNat n z (n + ℓ * (3 * n - 1)) x else x) x).size ≤ z.size := by
-  induction l generalizing x with
-  | nil => exact hx
-  | cons ℓ l ih =>
-    refine ih _ ?_
-    dsimp only
-    split
-    · exact Nat.size_le.mpr (toeplitzHashNat_lt_two_pow_size _ _ _ _)
-    · exact hx
+  refine l.foldlRecOn (motive := fun y : ℕ => y.size ≤ z.size) _ hx fun y hy ℓ _ => ?_
+  split
+  · exact Nat.size_le.mpr (toeplitzHashNat_lt_two_pow_size _ _ _ _)
+  · exact hy
 
 private theorem blockStep_inSpace :
     ComputableInSpace blockStep encBlockState encBlockState
@@ -233,7 +229,7 @@ private theorem blockNat_inSpace :
       have h1 := length_encNat_mono ht
       have h3 := size_foldl_le q.n q.k q.z q.j (List.range t) q.z le_rfl
       simp only [encBlockState_apply, encBlockStateFields, encNisanBitArgs_apply,
-        encNisanBitArgsFields, length_encPair, length_encNat_eq_size] at h1 ⊢
+        encNisanBitArgsFields, length_encProd, length_encNat_eq_size] at h1 ⊢
       omega) (linear_mul 4)
   refine (encBlockState_block_budget hloop).of_enc_eq fun q => ?_
   rw [iterate_blockStep]; rfl

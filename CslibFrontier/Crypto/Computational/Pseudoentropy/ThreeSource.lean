@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -103,7 +104,7 @@ theorem isPPTOn_extract {α : Type} {input : α ↪ List Bool}
     {count seedBits bound observationBits labelBits remainingBits : α → ℕ}
     {source : α → ProbComp ((List Bool × Bool) × List Bool)}
     (hsource : IsPPTOn input
-      (encPair (encPair encBits encBool) encBits) source)
+      (encProd (encProd encBits encBool) encBits) source)
     (hcount : ComputableInPolyTime count input encUnary)
     (hseed : ComputableInPolyTime seedBits input encUnary)
     (hbound : ComputableInPolyTime bound input encUnary)
@@ -112,19 +113,19 @@ theorem isPPTOn_extract {α : Type} {input : α ↪ List Bool}
     (hremaining : ComputableInPolyTime remainingBits input encUnary) :
     IsPPTOn input encBits (fun a => extract (count a) (seedBits a) (bound a)
       (observationBits a) (labelBits a) (remainingBits a) (source a)) :=
-  let eSamples := encList (encPair (encPair encBits encBool) encBits)
-  let eThird := encPair (encList (encPair encBits encBool)) (encPair encBits encBits)
-  let eMid := encPair (encList encBits) (encPair encBits encBits)
+  let eSamples := encList (encProd (encProd encBits encBool) encBits)
+  let eThird := encProd (encList (encProd encBits encBool)) (encProd encBits encBits)
+  let eMid := encProd (encList encBits) (encProd encBits encBits)
   let hparam := ComputableInPolyTime.fst input eSamples
   let hthird := isPPTOn_extractWordSeeds (hparam.trans hcount) (hparam.trans hseed)
     (hparam.trans hremaining) (.snd input eSamples)
-  let hroot := (ComputableInPolyTime.fst (encPair input eSamples) eThird).fst'
-  let hthirdVal := ComputableInPolyTime.snd (encPair input eSamples) eThird
+  let hroot := (ComputableInPolyTime.fst (encProd input eSamples) eThird).fst'
+  let hthirdVal := ComputableInPolyTime.snd (encProd input eSamples) eThird
   let hmiddle := isPPTOn_extractWordLabels (hroot.trans hcount) (hroot.trans hlabel) hthirdVal.fst'
-  let hroot3 := (ComputableInPolyTime.fst (encPair (encPair input eSamples) eThird) eMid).fst'.fst'
+  let hroot3 := (ComputableInPolyTime.fst (encProd (encProd input eSamples) eThird) eMid).fst'.fst'
   let hfinish := isPPTOn_finish (hroot3.trans hbound) (hroot3.trans hobservation) (.snd _ eMid)
   let hlastThird :=
-    (ComputableInPolyTime.fst (encPair (encPair (encPair input eSamples) eThird) eMid)
+    (ComputableInPolyTime.fst (encProd (encProd (encProd input eSamples) eThird) eMid)
       encBits).fst'.snd'
   let hlast := hfinish.bind_with
     (ComputableInPolyTime.bitsAppend (.snd _ encBits)
@@ -166,15 +167,15 @@ theorem length_extract (count seedBits bound observationBits labelBits remaining
     {output : List Bool} (houtput : output ∈ (ProbComp.eval
       (extract count seedBits bound observationBits labelBits remainingBits source)).support) :
     output.length = outputLength count seedBits bound observationBits labelBits remainingBits := by
-  simp only [extract, ProbComp.eval_bind, PMF.mem_support_bind_iff,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at houtput
-  obtain ⟨samples, hsamples, third, hthird, middle, hmiddle, front, hfront, rfl⟩ := houtput
+  revert output
+  change ∀ output ∈ _, _
+  simp only [extract, finish, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+    Probability.PMF.forall_mem_support_bind, PMF.support_map, Set.forall_mem_image]
+  intro samples hsamples third hthird middle hmiddle first hfirst
   have hsamples := (ProbComp.mem_support_replicate_iff count source samples).mp hsamples
   have hthird := extractMatrixLabels_result (count * seedBits) remainingBits List.flatten
     samples hthird
   have hmiddle := extractMatrixLabels_result count labelBits id third.1 hmiddle
-  simp only [finish, bind_pure_comp, ProbComp.eval_map, PMF.mem_support_map_iff] at hfront
-  obtain ⟨first, hfirst, rfl⟩ := hfront
   have hfirst := length_extractWordObservations bound observationBits middle.1 (fun obs hobs => by
     rw [hmiddle.1, hthird.1, List.map_map] at hobs
     obtain ⟨sample, hsample, rfl⟩ := List.mem_map.mp hobs
@@ -332,14 +333,14 @@ structure Efficient (candidates bound inverseSlack densityBound : ℕ → ℕ)
   candidates_isPolyTime : ComputableInPolyTime candidates encUnary encUnary
   bound_isPolyTime : ComputableInPolyTime bound encUnary encUnary
   observation_isPolyTime : ComputableInPolyTime
-    (fun input => observationBits input.1 input.2) (encPair encUnary encUnary) encUnary
+    (fun input => observationBits input.1 input.2) (encProd encUnary encUnary) encUnary
   label_isPolyTime : ComputableInPolyTime
-    (fun input => labelBits input.1 input.2) (encPair encUnary encUnary) encUnary
+    (fun input => labelBits input.1 input.2) (encProd encUnary encUnary) encUnary
   remaining_isPolyTime : ComputableInPolyTime
-    (fun input => remainingBits input.1 input.2) (encPair encUnary encUnary) encUnary
+    (fun input => remainingBits input.1 input.2) (encProd encUnary encUnary) encUnary
   slack_isPolyTime : ComputableInPolyTime inverseSlack encUnary encUnary
   numerator_isPolyTime : ComputableInPolyTime
-    (fun input => numerator input.1 input.2) (encPair encUnary encUnary) encUnary
+    (fun input => numerator input.1 input.2) (encProd encUnary encUnary) encUnary
   density_isPolyTime : ComputableInPolyTime densityBound encUnary encUnary
 
 open Probability.PMF Filter in
@@ -364,7 +365,7 @@ theorem replace_indexed_labels_withAdvice {pair : SamplablePair} {gap : ℕ → 
         saved.sampleCount inverseSlack n *
           ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)))
     (adversary : ℕ × List Bool → ℕ → List Bool → ProbComp Bool)
-    (hadversary : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary) encBits)
+    (hadversary : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encBits)
       encBool (fun input => adversary input.1.1 input.1.2 input.2)) :
     let count := saved.sampleCount inverseSlack
     Negligible (fun n => Game.advantage
@@ -384,9 +385,9 @@ theorem replace_indexed_labels_withAdvice {pair : SamplablePair} {gap : ℕ → 
     let suffix ← BitString.sampleList
       (remainingBits a.1 i * (count a.1 * saved.length a.1) + remainingBits a.1 i)
     adversary a i (front ++ suffix)
-  let eAI := encPair (encPair encUnary encBits) encUnary
-  let eMid := encPair (encList encBits) (encPair encBits encBits)
-  let eIn := encPair eAI eMid
+  let eAI := encProd (encProd encUnary encBits) encUnary
+  let eMid := encProd (encList encBits) (encProd encBits encBits)
+  let eIn := encProd eAI eMid
   have hni := (ComputableInPolyTime.fst eAI eMid).fst'.fst'.prod
     (ComputableInPolyTime.fst eAI eMid).snd'
   have hfinish := isPPTOn_finish
@@ -397,7 +398,7 @@ theorem replace_indexed_labels_withAdvice {pair : SamplablePair} {gap : ℕ → 
   have hcs := (ComputableInPolyTime.fst eIn encBits).fst'.fst'.fst'.trans
     (hcount.unary_mul' saved.length_isPolyTime)
   have hsuffix := ((hrem.unary_mul' hcs).unary_add' hrem).sampleList
-  have hp1 := ComputableInPolyTime.fst (encPair eIn encBits) encBits
+  have hp1 := ComputableInPolyTime.fst (encProd eIn encBits) encBits
   have hadv := hadversary.preprocess
     (hp1.fst'.fst'.prod (ComputableInPolyTime.bitsAppend hp1.snd' (.snd _ encBits)))
   have htest : IsPPTOn eIn encBool (fun ((a, i), middle) => test a i middle) :=
@@ -462,7 +463,7 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_three {pair : SamplablePa
           (saved.length n - entropy ((pair.joint n).map Prod.fst) -
             conditionalEntropy (pair.joint n)))
     (test : ℕ × List Bool → ℕ → List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary) encBits)
+    (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encBits)
       encBool (fun ((a, i), word) => test a i word)) :
     let count := saved.sampleCount inverseSlack
     Negligible (fun n => Game.advantage
@@ -524,8 +525,8 @@ theorem SamplablePair.HasGapWithAdvice.extract_three {pair : SamplablePair} {gap
         (observationBits n) (labelBits n) (remainingBits n))) := by
   dsimp only
   intro adversary hadversary
-  let p0 := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encUnary) encBits
-  have htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary) encBits)
+  let p0 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary) encBits
+  have htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encBits)
       encBool (fun ((a, _), word) => adversary (a, word)) :=
     hadversary.preprocess (p0.fst'.prod (.snd _ encBits))
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind,

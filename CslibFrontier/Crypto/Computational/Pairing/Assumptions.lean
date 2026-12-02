@@ -394,8 +394,8 @@ an efficient parameter generator; this matches the source when `setup` is effici
 /-- Flat word layout `(1ⁿ, d, u₀, u₁, v₀, w₁, z)` of `encDBDHInput`. -/
 abbrev encWordDBDHInput :
     (ℕ × P.G₀.Desc × List Bool × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encPair encUnary (encPair P.G₀.encDesc
-    (encPair encBits (encPair encBits (encPair encBits (encPair encBits encBits)))))
+  encProd encUnary (encProd P.G₀.encDesc
+    (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))))
 
 /-- **`DecisionBDH` is the word-level Decision BDH assumption**: since distinguishers output a
 single bit, quantifying over distinguishers reading the flat word layout gives the exact same
@@ -453,15 +453,13 @@ private theorem computableInPolyTime_symmetricDDHCheck :
           P.G₀.encode x.groupParameters x.rightPublic,
           P.G₀.encode x.groupParameters x.candidateShared))
       P.G₀.encDDHInput
-      (encPair encUnary (encPair P.G₀.encDesc (encPair encBits (encPair encBits encBits)))) :=
+      (encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits)))) :=
     (ComputableInPolyTime.id' (encIn := P.G₀.encDDHInput)).of_enc_eq fun x =>
       (P.G₀.encDDHInput_apply x).symm
   have hr1 := (ComputableInPolyTime.snd _ _).comp hflat
   have hr2 := (ComputableInPolyTime.snd _ _).comp hr1
   have hr3 := (ComputableInPolyTime.snd _ _).comp hr2
-  have hd : ComputableInPolyTime (fun x : P.G₀.DDHInput => x.groupParameters)
-      P.G₀.encDDHInput P.G₀.encDesc :=
-    ((ComputableInPolyTime.fst _ _).comp hr1).of_enc_eq fun _ => rfl
+  have hd := (ComputableInPolyTime.fst _ _).comp hr1
   have h1 := P.computableInPolyTime_pairEncoded.comp (hd.prod
     (((ComputableInPolyTime.fst _ _).comp hr2).prod ((ComputableInPolyTime.fst _ _).comp hr3)))
   have h2 := P.computableInPolyTime_pairEncoded.comp (hd.prod
@@ -485,16 +483,13 @@ private theorem symmetricDDHCheck_eq_of_symmetric (h : P.G₁ = P.G₀.self) (d 
         (P.G₀.encode d (β • P.G₀.generator d))
         (P.G₀.encode d (γ • P.G₀.generator d)) =
       decide (α * β = γ) := by
-  obtain ⟨G₀, G₁, GT, pair, hgen, pe, hpe, hppt⟩ := P
+  obtain ⟨G₀, G₁, GT, pair, hgen, pe, hpe, _⟩ := P
   dsimp only at h
   subst h
-  simp only [symmetricDDHCheck]
-  change decide (pe (d, G₀.encode d (α • G₀.generator d),
-      G₀.self.encode d (β • G₀.self.generator d)) =
-    pe (d, G₀.encode d (G₀.generator d),
-      G₀.self.encode d (γ • G₀.self.generator d))) = decide (α * β = γ)
-  rw [hpe, hpe, decide_eq_decide, (GT.encode_injective d).eq_iff, LinearMap.map_smul₂, map_smul,
-    smul_smul, map_smul, hgen]
+  rw [symmetricDDHCheck, decide_eq_decide]
+  dsimp only
+  erw [hpe, hpe]
+  rw [(GT.encode_injective d).eq_iff, LinearMap.map_smul₂, map_smul, smul_smul, map_smul, hgen]
   exact (GT.toFamily.smul_generator_injective d).eq_iff
 
 /-- **DDH is easy in a symmetric pairing group** ([BonehShoup2023], Section 15.4, equation (15.8),
@@ -544,12 +539,12 @@ theorem not_ddh_of_symmetric (h : P.G₁ = P.G₀.self) (setup : ℕ → PMF P.G
 /-- `dlTargetToZeroAdversary` preserves uniform strict PPT. -/
 theorem isPPT_dlTargetToZeroAdversary
     {adversary : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary (encPair P.G₀.encDesc encBits)) encBits
+    (hA : IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encBits)) encBits
       fun x => adversary x.1 x.2) :
-    IsPPTOn (encPair encUnary (encPair P.G₀.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encBits)) encBits
       fun x => P.dlTargetToZeroAdversary adversary x.1 x.2 := by
   have hd : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool => x.2.1)
-      (encPair encUnary (encPair P.G₀.encDesc encBits)) P.G₀.encDesc := by fun_prop
+      (encProd encUnary (encProd P.G₀.encDesc encBits)) P.G₀.encDesc := by fun_prop
   exact hA.preprocess ((by fun_prop : ComputableInPolyTime (fun x : _ => x.1) _ encUnary).prod
     (hd.prod (P.computableInPolyTime_pairEncoded.comp (hd.prod
       ((by fun_prop : ComputableInPolyTime (fun x : _ => x.2.2) _ encBits).prod
@@ -580,12 +575,12 @@ theorem DiscreteLog.target_of_sourceZero {setup : ℕ → PMF P.G₀.Desc}
 /-- `dlTargetToOneAdversary` preserves uniform strict PPT. -/
 theorem isPPT_dlTargetToOneAdversary
     {adversary : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool)}
-    (hA : IsPPTOn (encPair encUnary (encPair P.G₁.toFamily.encDesc encBits)) encBits
+    (hA : IsPPTOn (encProd encUnary (encProd P.G₁.toFamily.encDesc encBits)) encBits
       fun x => adversary x.1 x.2) :
-    IsPPTOn (encPair encUnary (encPair P.G₁.toFamily.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd P.G₁.toFamily.encDesc encBits)) encBits
       fun x => P.dlTargetToOneAdversary adversary x.1 x.2 := by
   have hd : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool => x.2.1)
-      (encPair encUnary (encPair P.G₀.encDesc encBits)) P.G₀.encDesc := by fun_prop
+      (encProd encUnary (encProd P.G₀.encDesc encBits)) P.G₀.encDesc := by fun_prop
   exact hA.preprocess ((by fun_prop : ComputableInPolyTime (fun x : _ => x.1) _ encUnary).prod
     (hd.prod (P.computableInPolyTime_pairEncoded.comp (hd.prod
       ((P.G₀.computableInPolyTime_encode_generator hd).prod

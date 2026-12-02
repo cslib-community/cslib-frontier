@@ -751,7 +751,7 @@ variable {α : Type} {encIn : α ↪ List Bool}
 and inside it the unary `J` is framed again before the unary `ℓ`; the array `A` follows, encoded by
 `encIntTable` with binary entries. -/
 abbrev encJetWithDims : (ℕ × ℕ) × List (List ℤ) ↪ List Bool :=
-  encPair (encPair encUnary encUnary) encIntTable
+  encProd (encProd encUnary encUnary) encIntTable
 
 /-- `zeroJet` is computable in polynomial time for unary `(J, ℓ)`. -/
 @[fun_prop]
@@ -882,20 +882,20 @@ theorem computableInPolyTime_convJet {J ℓ : α → ℕ} {A B : α → List (Li
 /-- Direct polynomial-time certificate for `zeroJet`. -/
 theorem zeroJet_polytime :
     ComputableInPolyTime (fun p : ℕ × ℕ => zeroJet p.1 p.2)
-      (encPair encUnary encUnary) encIntTable := by fun_prop
+      (encProd encUnary encUnary) encIntTable := by fun_prop
 
 /-- Direct polynomial-time certificate for `constJet`. -/
 theorem constJet_polytime :
     ComputableInPolyTime
       (fun (((J, ℓ), c) : (ℕ × ℕ) × ℤ) => constJet J ℓ c)
-      (encPair (encPair encUnary encUnary) encIntBin) encIntTable :=
+      (encProd (encProd encUnary encUnary) encIntBin) encIntTable :=
   show ComputableInPolyTime (fun p : (ℕ × ℕ) × ℤ => constJet p.1.1 p.1.2 p.2) _ _ by fun_prop
 
 /-- Direct polynomial-time certificate for `addJet`. -/
 theorem addJet_polytime :
     ComputableInPolyTime
       (fun ((((J, ℓ), a), b) : ((ℕ × ℕ) × List (List ℤ)) × List (List ℤ)) => addJet J ℓ a b)
-      (encPair encJetWithDims encIntTable) encIntTable :=
+      (encProd encJetWithDims encIntTable) encIntTable :=
   show ComputableInPolyTime
     (fun p : ((ℕ × ℕ) × List (List ℤ)) × List (List ℤ) => addJet p.1.1.1 p.1.1.2 p.1.2 p.2)
     _ _ by fun_prop
@@ -912,7 +912,7 @@ theorem negJet_polytime :
 theorem subJet_polytime :
     ComputableInPolyTime
       (fun ((((J, ℓ), a), b) : ((ℕ × ℕ) × List (List ℤ)) × List (List ℤ)) => subJet J ℓ a b)
-      (encPair encJetWithDims encIntTable) encIntTable :=
+      (encProd encJetWithDims encIntTable) encIntTable :=
   show ComputableInPolyTime
     (fun p : ((ℕ × ℕ) × List (List ℤ)) × List (List ℤ) => subJet p.1.1.1 p.1.1.2 p.1.2 p.2)
     _ _ by fun_prop
@@ -921,7 +921,7 @@ theorem subJet_polytime :
 theorem smulJet_polytime :
     ComputableInPolyTime
       (fun ((((J, ℓ), c), a) : ((ℕ × ℕ) × ℤ) × List (List ℤ)) => smulJet J ℓ c a)
-      (encPair (encPair (encPair encUnary encUnary) encIntBin) encIntTable) encIntTable :=
+      (encProd (encProd (encProd encUnary encUnary) encIntBin) encIntTable) encIntTable :=
   show ComputableInPolyTime
     (fun p : ((ℕ × ℕ) × ℤ) × List (List ℤ) => smulJet p.1.1.1 p.1.1.2 p.1.2 p.2)
     _ _ by fun_prop
@@ -946,7 +946,7 @@ theorem shiftVJet_polytime :
 theorem convJet_polytime :
     ComputableInPolyTime
       (fun ((((J, ℓ), a), b) : ((ℕ × ℕ) × List (List ℤ)) × List (List ℤ)) => convJet J ℓ a b)
-      (encPair encJetWithDims encIntTable) encIntTable :=
+      (encProd encJetWithDims encIntTable) encIntTable :=
   show ComputableInPolyTime
     (fun p : ((ℕ × ℕ) × List (List ℤ)) × List (List ℤ) => convJet p.1.1.1 p.1.1.2 p.1.2 p.2)
     _ _ by fun_prop

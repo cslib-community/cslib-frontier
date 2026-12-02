@@ -71,7 +71,7 @@ abbrev encRatArithCircuit (m : ℕ) :
 rational input vectors `x : List ℚ`. -/
 abbrev encRatArithCircuitInput (m : ℕ) :
     (Σ n, Circuit (arithSignature ℚ) n m) × List ℚ ↪ List Bool :=
-  Turing.MultiTapeTM.encPair (encRatArithCircuit m)
+  Cslib.Encoding.encProd (encRatArithCircuit m)
     (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encRat)
 
 end Cslib.Circuits
