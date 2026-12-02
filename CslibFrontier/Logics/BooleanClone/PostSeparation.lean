@@ -333,12 +333,8 @@ theorem cloneD2_subset_iff (C : BooleanClone) :
           have hmem := C.minor (by omega) (by omega) (ih hminor) i.succAbove
           have hrestore (a : Fin (m + 3) → Bool) :
               (a ∘ i.succAbove) ∘ r = Function.update a i (a j) := by
-            funext k
-            rcases eq_or_ne k i with rfl | hk
-            · simp only [Function.comp_apply, r, Fin.insertNth_apply_same, hj, Function.update_self]
-            · obtain ⟨k', rfl⟩ := Fin.exists_succAbove_eq hk
-              simp only [Function.comp_apply, r, Fin.insertNth_apply_succAbove, id_eq,
-                Function.update_of_ne (Fin.succAbove_ne _ _)]
+            rw [funext_iff, Fin.forall_iff_succAbove i]
+            simp [r, hj]
           simpa only [hrestore] using hmem
         have htwo : 2 < m + 3 := by omega
         have hcomp := C.comp (by decide) (by omega) hmaj
