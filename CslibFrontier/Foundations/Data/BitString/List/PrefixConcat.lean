@@ -12,21 +12,18 @@ public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 public import Mathlib.Data.List.OfFn
 
 /-!
-# Concatenations of prefix-free words and the unary code
+# Concatenations of prefix-free words
 
 Concatenating `n` words, each from a prefix-free set, gives a prefix-free set
 (`Cslib.BitString.isPrefixFree_flatten_ofFn`), and the concatenation determines the words
-(`Cslib.BitString.flatten_ofFn_injective`). The unary code `1^n 0` of a natural number
-(`Cslib.BitString.unary`) is prefix-free and injective.
-
+(`Cslib.BitString.flatten_ofFn_injective`).
 ## Main definitions
 
-* `Cslib.BitString.unary`.
+* `Cslib.BitString.concatSet`: concatenations of a fixed number of words from a set.
 
 ## Main results
 
 * `Cslib.BitString.isPrefixFree_flatten_ofFn`, `Cslib.BitString.flatten_ofFn_injective`.
-* `Cslib.BitString.isPrefixFree_range_unary`, `Cslib.BitString.unary_injective`.
 -/
 
 public section
@@ -69,34 +66,5 @@ theorem flatten_ofFn_injective {S : Set (List ι)} (hS : IsPrefixFree S) {n : �
     funext i
     refine Fin.cases h0 (fun j => ?_) i
     exact congrFun ht j
-
-/-! ### The unary code -/
-
-/-- The unary code `1^n 0`. -/
-@[expose] def unary (n : ℕ) : List Bool := List.replicate n true ++ [false]
-
-@[simp] theorem length_unary (n : ℕ) : (unary n).length = n + 1 := by simp [unary]
-
-theorem unary_succ (n : ℕ) : unary (n + 1) = true :: unary n := by
-  simp [unary, List.replicate_succ]
-
-theorem isPrefixFree_range_unary : IsPrefixFree (Set.range unary) := by
-  rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ hp
-  induction a generalizing b with
-  | zero =>
-    cases b with
-    | zero => rfl
-    | succ b => simp [unary, List.replicate_succ] at hp
-  | succ a ih =>
-    cases b with
-    | zero => simp [unary, List.replicate_succ] at hp
-    | succ b =>
-      rw [unary_succ, unary_succ, List.cons_prefix_cons] at hp
-      rw [unary_succ, unary_succ, ih b hp.2]
-
-theorem unary_injective : Function.Injective unary := by
-  intro a b h
-  have := congrArg List.length h
-  simpa using this
 
 end Cslib.BitString
