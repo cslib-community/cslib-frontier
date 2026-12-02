@@ -143,10 +143,10 @@ instance : Add Immittance where
 instance : Inv Immittance where
   inv F := ⟨F.den, F.num⟩
 
-theorem add_num (F G : Immittance) :
+private theorem add_num (F G : Immittance) :
     (F + G).num = CoeffList.add (CoeffList.mul F.num G.den) (CoeffList.mul G.num F.den) := rfl
 
-theorem add_den (F G : Immittance) : (F + G).den = CoeffList.mul F.den G.den := rfl
+private theorem add_den (F G : Immittance) : (F + G).den = CoeffList.mul F.den G.den := rfl
 
 @[simp] theorem inv_num (F : Immittance) : F⁻¹.num = F.den := rfl
 
@@ -294,24 +294,23 @@ function, and it satisfies the bounds. -/
 @[expose] def Encloses (F : Immittance) (E : ImmittanceBounds) (s : ℂ) : Prop :=
   aeval s (ofCoeffList F.den) ≠ 0 ∧ E.Holds (F.eval s)
 
-/-- Nonnegativity on a band, also accepting the identically zero polynomial (the empty list, to
-which the coefficient-list operations trim it). -/
-@[expose] def nonnegOrZero (cs : List ℚ) (a : ℚ) (hi : Option ℚ) : Bool :=
-  cs.isEmpty || nonnegOn cs a hi
-
+/-- A polynomial that is empty (identically zero: the coefficient-list operations trim to `[]`) or
+passes `nonnegOn` is nonnegative on the band. -/
 private theorem nonneg_of_nonnegOrZero {cs : List ℚ} {a : ℚ} {hi : Option ℚ}
-    (h : nonnegOrZero cs a hi = true) {x : ℝ} (hx : x ∈ bandSet a hi) :
+    (h : (cs.isEmpty || nonnegOn cs a hi) = true) {x : ℝ} (hx : x ∈ bandSet a hi) :
     0 ≤ aeval x (ofCoeffList cs) := by
-  simp only [nonnegOrZero, Bool.or_eq_true, List.isEmpty_iff] at h
+  simp only [Bool.or_eq_true, List.isEmpty_iff] at h
   rcases h with rfl | h
   · simp
   · have := eval_nonneg_of_nonnegOn h hx
     rwa [eval_map_algebraMap] at this
 
 /-- **The band check.** On the band `B` (with `0 ≤ B.lo`): `absDen` has no root, and each bound
-of `E`, with the denominator cleared, is a polynomial nonnegative on the band (`nonnegOrZero`), in
-`u = ω²` for the real part and the modulus and in `ω` for the imaginary part. -/
+of `E`, with the denominator cleared, is a polynomial nonnegative on the band or identically zero
+(`nonnegOrZero`), in `u = ω²` for the real part and the modulus and in `ω` for the imaginary
+part. -/
 @[expose] def checkOn (F : Immittance) (B : FreqBand) (E : ImmittanceBounds) : Bool :=
+  let nonnegOrZero (cs : List ℚ) (a : ℚ) (hi : Option ℚ) : Bool := cs.isEmpty || nonnegOn cs a hi
   decide (0 ≤ B.lo) && rootFreeOn F.absDen (B.lo * B.lo) B.sqHi &&
     E.reLo.all (fun c => nonnegOrZero (CoeffList.sub F.reNum (CoeffList.smul c F.absDen))
       (B.lo * B.lo) B.sqHi) &&
@@ -451,8 +450,9 @@ end Immittance
 
 namespace ImmittanceBounds
 
-private theorem lo_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ t)
-    (hy : ∀ a ∈ y, (a : ℝ) ≤ t) : ∀ a ∈ x.merge max y, (a : ℝ) ≤ t := by
+private theorem forall_merge {x y : Option ℚ} {P : ℚ → Prop} {f : ℚ → ℚ → ℚ}
+    (hf : ∀ u v, P u → P v → P (f u v)) (hx : ∀ a ∈ x, P a) (hy : ∀ a ∈ y, P a) :
+    ∀ a ∈ x.merge f y, P a := by
   intro a ha
   cases x with
   | none => rw [Option.merge_none_left] at ha; exact hy a ha
@@ -461,21 +461,15 @@ private theorem lo_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : �
     | none => rw [Option.merge_none_right] at ha; exact hx a ha
     | some v =>
       rw [Option.merge_some_some, Option.mem_def, Option.some.injEq] at ha
-      rw [← ha, Rat.cast_max]
-      exact max_le (hx u rfl) (hy v rfl)
+      exact ha ▸ hf u v (hx u rfl) (hy v rfl)
+
+private theorem lo_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ t)
+    (hy : ∀ a ∈ y, (a : ℝ) ≤ t) : ∀ a ∈ x.merge max y, (a : ℝ) ≤ t :=
+  forall_merge (fun u v hu hv => by rw [Rat.cast_max]; exact max_le hu hv) hx hy
 
 private theorem hi_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, t ≤ (a : ℝ))
-    (hy : ∀ a ∈ y, t ≤ (a : ℝ)) : ∀ a ∈ x.merge min y, t ≤ (a : ℝ) := by
-  intro a ha
-  cases x with
-  | none => rw [Option.merge_none_left] at ha; exact hy a ha
-  | some u =>
-    cases y with
-    | none => rw [Option.merge_none_right] at ha; exact hx a ha
-    | some v =>
-      rw [Option.merge_some_some, Option.mem_def, Option.some.injEq] at ha
-      rw [← ha, Rat.cast_min]
-      exact le_min (hx u rfl) (hy v rfl)
+    (hy : ∀ a ∈ y, t ≤ (a : ℝ)) : ∀ a ∈ x.merge min y, t ≤ (a : ℝ) :=
+  forall_merge (fun u v hu hv => by rw [Rat.cast_min]; exact le_min hu hv) hx hy
 
 private theorem lo_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ s)
     (hy : ∀ a ∈ y, (a : ℝ) ≤ t) :
@@ -802,15 +796,20 @@ theorem drivingPointImpedance_holds {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand}
 /-- **Composed bounds on the driving-point impedance of a realization.** If an immittance `F`
 (for example a ladder built from its sections with `+` and `⁻¹`) encloses its value at `i ω` in
 `E`, has the value of `(portAdmittance G)⁻¹` (`sameAs`), and on the band `G` has no pole
-(`poleFreeOn`) and the denominator of `(portAdmittance G)⁻¹` no root (its band check with no
-bounds), then the driving-point impedance at `i ω` satisfies `E`. -/
+(`poleFreeOn`), then the driving-point impedance at `i ω` satisfies `E`. The denominator `-num` of
+`(portAdmittance G)⁻¹` needs no separate check: `F.num · (-num) = χ · F.den` at `i ω`, and the
+right side is nonzero. -/
 theorem drivingPointImpedance_holds_of_sameAs {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand}
     {F : Immittance} {E : ImmittanceBounds} (hG : poleFreeOn G B = true)
-    (hden : (portAdmittance G)⁻¹.checkOn B {} = true) (hF : F.sameAs (portAdmittance G)⁻¹ = true)
-    {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) (hE : F.Encloses E (ω * I)) :
+    (hF : F.sameAs (portAdmittance G)⁻¹ = true) {ω : ℝ} (hω : B.Mem ω)
+    (hE : F.Encloses E (ω * I)) :
     E.Holds (drivingPointImpedance G.toSystem (ω * I)) := by
   obtain ⟨hc, hs⟩ := charCoeffs_ne_zero_of_poleFreeOn hG hω
   rw [drivingPointImpedance_eq hc hs]
-  exact (hE.of_sameAs hF (Immittance.encloses_of_checkOn hden h0 hω).1).2
+  have h := congrArg (fun l => aeval ((ω : ℂ) * I) (ofCoeffList l)) (of_decide_eq_true hF)
+  simp only [CoeffList.ofCoeffList_mul, map_mul] at h
+  refine (hE.of_sameAs hF fun h0 => mul_ne_zero hs hE.1 ?_).2
+  change aeval _ (ofCoeffList (portAdmittance G)⁻¹.num) * _ = 0
+  rw [← h, h0, mul_zero]
 
 end Cslib.Electrical
