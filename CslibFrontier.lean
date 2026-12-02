@@ -4890,6 +4890,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Reparamete
 public import CslibFrontier.Algorithms.Lean.Submodular.PipageRounding
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Representation
 public import CslibFrontier.Algorithms.Sorting.QuickSortExpectedComparisons
+public import CslibFrontier.Crypto.Protocols.PartiallyBlindSig
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountPlace
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingEncodings
