@@ -12,6 +12,7 @@ public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.Analysis.Normed.Coercive
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
+import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
@@ -76,7 +77,9 @@ hypothesis is `-((A - ε • 1)ᵀ * P + P * (A - ε • 1)) ⪰ 0`. A nonstrict
 * `ContinuousLinearMap.isExponentiallyStable_of_inner_pos`: `⟪x, P x⟫ > 0` and
   `⟪x, (A† P + P A) x⟫ < 0` for `x ≠ 0` imply exponential stability.
 * `Matrix.hasDerivWithinAt_dotProduct_mulVec`: the energy identity
-  `d/dt (xᵀ P x) = xᵀ (Aᵀ P + P A) x` for coordinate trajectories.
+  `d/dt (xᵀ P x) = xᵀ (Aᵀ P + P A) x` for coordinate trajectories, and
+  `Matrix.hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt`: the product rule
+  `d/dt (xᵀ P x) = ẋᵀ P x + xᵀ P ẋ` for an arbitrary derivative `ẋ`.
 * `Matrix.isExponentiallyStable_toEuclideanCLM_of_posDef`: `P ≻ 0` and `-(Aᵀ P + P A) ≻ 0`
   (`Matrix.PosDef` over `ℝ`) imply exponential stability of `ẋ = A x` in the Euclidean norm.
 * `ContinuousLinearMap.IsTrajectoryOn.sqrt_mul_exp_le_norm`,
@@ -290,6 +293,22 @@ private theorem lyapunov_toEuclideanCLM (A P : Matrix n n ℝ) :
         toEuclideanCLM (𝕜 := ℝ) P * toEuclideanCLM (𝕜 := ℝ) A =
       toEuclideanCLM (𝕜 := ℝ) (Aᵀ * P + P * A) := by
   rw [adjoint_toEuclideanCLM, map_add, map_mul, map_mul]
+
+omit [DecidableEq n] in
+/-- **The product rule for a quadratic form.** If the curve `x` has derivative `x'` within `s`
+at `t`, then for every real matrix `P`, `xᵀ P x` has derivative `x'ᵀ P x + xᵀ P x'` there. No
+equation for `x'` and no symmetry of `P` is assumed. -/
+theorem hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt {P : Matrix n n ℝ}
+    {x : ℝ → n → ℝ} {x' : n → ℝ} {s : Set ℝ} {t : ℝ} (hx : HasDerivWithinAt x x' s t) :
+    HasDerivWithinAt (fun τ => x τ ⬝ᵥ P *ᵥ x τ) (x' ⬝ᵥ P *ᵥ x t + x t ⬝ᵥ P *ᵥ x') s t := by
+  have hi : ∀ i, HasDerivWithinAt (fun τ => x τ i) (x' i) s t := fun i =>
+    hasDerivWithinAt_pi.1 hx i
+  have hPx : ∀ i, HasDerivWithinAt (fun τ => (P *ᵥ x τ) i) ((P *ᵥ x') i) s t := fun i => by
+    simp only [mulVec, dotProduct]
+    exact HasDerivWithinAt.fun_sum fun j _ => (hi j).const_mul (P i j)
+  have h := HasDerivWithinAt.fun_sum (u := Finset.univ) fun i _ => (hi i).fun_mul (hPx i)
+  rw [Finset.sum_add_distrib] at h
+  exact h
 
 omit [DecidableEq n] in
 /-- **Energy identity in coordinates.** If `x : ℝ → n → ℝ` solves `x' = A *ᵥ x` on the time set

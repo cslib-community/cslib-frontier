@@ -11,7 +11,7 @@ import Mathlib.Algebra.Field.Rat
 
 namespace CslibFrontierTests.PCPVanishingReedSolomonCheck
 
-open Cslib.PCP
+open Cslib Cslib.PCP OracleComp
 
 -- The two subchecks fail on the same seed, so there is just one rejecting seed.
 example :
@@ -20,5 +20,14 @@ example :
         false} = {true} := by
   ext seed
   cases seed <;> simp [vanishingReedSolomonCheck, Lagrange.nodal_empty]
+
+-- A Boolean auxiliary reply controls the quotient check, while the two word replies are rationals.
+example (reply : Bool) :
+    evalPure (sumPure (fun _ : Bool => (1 : ℚ)) (sumPure (fun _ : Bool => (1 : ℚ))
+        (fun _ : Unit => reply)))
+      (vanishingReedSolomonOracleCheck (proofSpec := fun _ : Unit => Bool)
+        (fun _ : Bool => (0 : ℚ)) ∅ (fun _ => true) (fun _ => query (Sum.inr ())) ()) = reply := by
+  rw [evalPure_vanishingReedSolomonOracleCheck]
+  simp [vanishingReedSolomonCheck, Lagrange.nodal_empty]
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck
