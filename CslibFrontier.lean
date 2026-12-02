@@ -11093,6 +11093,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.One
 public import CslibFrontier.GameTheory.Market.Production
 public import CslibFrontier.Computability.BranchingProgram.LabelledArithmetic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationEdges
+public import CslibFrontier.Languages.Electrical.SeriesBranchBounds
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Round
@@ -11782,6 +11783,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Base
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
+public import CslibFrontier.Languages.Electrical.LosslessBank
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Membership
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Hausdorff
 public import CslibFrontier.Computability.Complexity.FineGrained.SeededPlurality
