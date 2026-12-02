@@ -200,7 +200,8 @@ theorem vco_source_spurFree (s : Bool) {f : ℚ} (h₁ : 25000000 ≤ f) (h₂ :
 offset in `(0, 750 kHz)`. -/
 theorem vco_lo_spurFree (s : Bool) {f : ℚ} (h₁ : 0 ≤ f) (h₂ : f ≤ 6000000000) :
     vcoPlan.SpurFree badVco s (hz (f + 62000000)) := by
-  have hl := range_le (lo := loLo) 62000000 (by norm_num [loLo]) (show (62000000 : ℚ) ≤ f + 62000000 by linarith)
+  have hl := range_le (lo := loLo) 62000000 (by norm_num [loLo])
+    (show (62000000 : ℚ) ≤ f + 62000000 by linarith)
   cases s
   · exact FracNPlan.spurFree_Icc_of_checkCells vcoLO100_check (List.cons_ne_nil _ _)
       all_good.2.2.1 hl (le_range 6062000000 (by rw [vco_ends.2.2.1]; norm_num) (by linarith))
@@ -226,7 +227,8 @@ theorem fw_source_spurFree_high (s : Bool) {f : ℚ} (h₁ : 3000000000 ≤ f)
 at an offset in `(0, 750 kHz − 2 Hz)`. -/
 theorem fw_lo_spurFree_high (s : Bool) {f : ℚ} (h₁ : 2938000000 ≤ f) (h₂ : f ≤ 6000000000) :
     fwPlan.SpurFree badFw s (hz (f + 62000000)) := by
-  have hl := range_le (lo := split) 3000000000 (by norm_num [split]) (show (3000000000 : ℚ) ≤ f + 62000000 by linarith)
+  have hl := range_le (lo := split) 3000000000 (by norm_num [split])
+    (show (3000000000 : ℚ) ≤ f + 62000000 by linarith)
   cases s
   · exact FracNPlan.spurFree_Icc_of_checkCells fwLO100High_check (List.cons_ne_nil _ _)
       all_good.2.2.2.2.2.2.1 hl

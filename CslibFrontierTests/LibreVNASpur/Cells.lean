@@ -20,6 +20,7 @@ namespace LibreVNASpur
 
 open Cslib.Electrical
 
+-- The cell lists have up to 3200 entries; elaborating such list literals needs a deeper stack.
 set_option maxRecDepth 100000
 
 /-- `vcoPlan` cells for the source from `sourceLo`, starting reference 100 MHz. -/
