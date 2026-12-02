@@ -276,14 +276,14 @@ cf. [Goldreich, Vol. 1, §2.2.3, Proposition 2.2.3][Goldreich2001]) -/
 
 namespace OneWayReindex
 
-/-- Wrap a parameter `n` and a core image `y` into a single binary word via `encPair`. -/
+/-- Wrap a parameter `n` and a core image `y` into a single binary word via `encProd`. -/
 def wrappedImage (n : ℕ) (y : List Bool) : List Bool :=
-  encPair encUnary encBits (n, y)
+  encProd encUnary encBits (n, y)
 
 @[simp]
 theorem wrappedImage_inj {n₁ n₂ : ℕ} {y₁ y₂ : List Bool} :
     wrappedImage n₁ y₁ = wrappedImage n₂ y₂ ↔ n₁ = n₂ ∧ y₁ = y₂ := by
-  rw [wrappedImage, wrappedImage, (encPair encUnary encBits).injective.eq_iff, Prod.mk.injEq]
+  rw [wrappedImage, wrappedImage, (encProd encUnary encBits).injective.eq_iff, Prod.mk.injEq]
 
 /-- Extend a parameter-indexed family `core` on input lengths `m n` to all binary strings:
 find the greatest parameter `n` with `m n ≤ x.length` (`GeneratorReindex.parameter`), evaluate
@@ -301,7 +301,7 @@ def reindex (m : ℕ → ℕ) (core : ℕ → List Bool → List Bool) (x : List
 theorem computableInPolyTime_reindex {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (reindex m core) encBits encBits := by
   have hparam : ComputableInPolyTime
       (fun x : List Bool => GeneratorReindex.parameter m x.length) encBits encUnary :=
@@ -329,9 +329,9 @@ private def coinBudget (m : ℕ → ℕ) (c d : ℕ) (n : ℕ) (y : List Bool) :
 
 private theorem le_coinBudget (m : ℕ → ℕ) (c d : ℕ) {n M : ℕ} (y : List Bool)
     (hM : M ≤ m (n + 1)) :
-    c * ((encPair encUnary encBits (M, wrappedImage n y)).length + 1) ^ d ≤
+    c * ((encProd encUnary encBits (M, wrappedImage n y)).length + 1) ^ d ≤
       coinBudget m c d n y := by
-  rw [coinBudget, length_encPair]
+  rw [coinBudget, length_encProd]
   simp only [encUnary_apply, List.length_replicate, encBits_apply]
   refine Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)
   omega
@@ -372,14 +372,14 @@ private noncomputable def familyInverter (m : ℕ → ℕ) (core : ℕ → List 
 private theorem isPPT_familyInverter {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {c d : ℕ} {evaluate : (ℕ × List Bool) → List Bool → List Bool}
     (heval : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBits) :
+      (encProd (encProd encUnary encBits) encBits) encBits) :
     IsPPT encBits (familyInverter m core c d evaluate) := by
   apply IsPPTOn.isPPT
-  let E1 := encPair encUnary encBits
-  let E2 := encPair E1 encBits
+  let E1 := encProd encUnary encBits
+  let E2 := encProd E1 encBits
   have hwrap : ComputableInPolyTime
       (fun p : ℕ × List Bool => wrappedImage p.1 p.2) E1 encBits :=
     ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl
@@ -391,7 +391,7 @@ private theorem isPPT_familyInverter {m : ℕ → ℕ} {core : ℕ → List Bool
   have htry : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × ℕ =>
         decide (tryLength m core evaluate q.1.1.1 q.1.1.2 q.1.2 q.2 = true))
-      (encPair E2 encUnary) encBool := by
+      (encProd E2 encUnary) encBool := by
     simp only [tryLength]
     fun_prop
   have hbest : ComputableInPolyTime
@@ -415,7 +415,7 @@ theorem exists_familyInverter_inversion_le {m : ℕ → ℕ} {core : ℕ → Lis
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ m n)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (adversary : Inverter) (hPPT : IsPPT encBits adversary) :
     ∃ familyAdv : Inverter, IsPPT encBits familyAdv ∧
       ∀ {M : ℕ}, m 0 ≤ M →
@@ -468,7 +468,7 @@ theorem weakOneWay {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ m n)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {q : Polynomial ℕ} (hq : ∀ n, 0 < q.eval n)
     (hweak : ∀ adversary : Inverter, IsPPT encBits adversary →
       ∀ᶠ n in atTop,
@@ -496,7 +496,7 @@ theorem oneWay {m : ℕ → ℕ} {core : ℕ → List Bool → List Bool}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hge : ∀ n, n + 1 ≤ m n)
     (hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hsecure : ∀ adversary : Inverter, IsPPT encBits adversary →
       Negligible (fun n =>
         Game.succProbability (ProbComp.eval (familyInversionGame m core adversary n)))) :

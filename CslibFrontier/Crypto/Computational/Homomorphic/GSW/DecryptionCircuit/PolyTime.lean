@@ -144,23 +144,23 @@ theorem code_eq_code (n w : ℕ) : code n w = (circuit n w).code := by
 
 private theorem native_rowCode :
     ComputableInPolyTime (fun p : ℕ × ℕ => rowCode p.1 p.2)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   have hwire : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ =>
       p.1.1 * p.1.2 + (p.1.2 - 1) * ((p.1.1 + 1) * p.1.2) + p.2)
-      (encPair (encPair encUnary encUnary) encUnary) encNat := by fun_prop
+      (encProd (encProd encUnary encUnary) encUnary) encNat := by fun_prop
   exact (const (encOut := encList encGate) []).prod
     (mapWithInput (range.comp (snd _ _)) hwire)
 
 private theorem native_productInputsCode :
     ComputableInPolyTime (fun p : ℕ × ℕ => productInputsCode p.1 p.2)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   have hlen : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   have hwire : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ =>
       p.1.1 * p.1.2 + (p.1.2 - 1) * ((p.1.1 + 1) * p.1.2) + (p.1.2 + p.2))
-      (encPair (encPair encUnary encUnary) encUnary) encNat := by fun_prop
+      (encProd (encProd encUnary encUnary) encUnary) encNat := by fun_prop
   have hr : ComputableInPolyTime (fun p : ℕ × ℕ => List.range (p.1 * p.2))
-      (encPair encUnary encUnary) (encList encNat) := by
+      (encProd encUnary encUnary) (encList encNat) := by
     simpa only [Function.comp_def, List.map_id_fun', id_eq] using
       unary_to_binary.map.comp (range.comp hlen)
   exact (const (encOut := encList encGate) []).prod
@@ -181,14 +181,14 @@ private theorem native_decoderCode :
 
 private theorem native_code :
     ComputableInPolyTime (fun p : ℕ × ℕ => code p.1 p.2)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   have hn : ComputableInPolyTime (fun p : ℕ × ℕ => inputWidth p.1 p.2)
-      (encPair encUnary encUnary) encNat := by fun_prop
+      (encProd encUnary encUnary) encNat := by fun_prop
   have hi : ComputableInPolyTime (fun p : ℕ × ℕ => (Modular.innerProduct p.1 p.2).code)
-      (encPair encUnary encUnary) encCode :=
+      (encProd encUnary encUnary) encCode :=
     Modular.computableInPolyTime_innerProduct
   have hs : ComputableInPolyTime (fun p : ℕ × ℕ => (Modular.subtract p.2).code)
-      (encPair encUnary encUnary) encCode :=
+      (encProd encUnary encUnary) encCode :=
     Modular.computableInPolyTime_subtract.comp (snd _ _)
   have hd := native_decoderCode.comp (snd encUnary encUnary)
   have hbody := computableInPolyTime_compCode hn hd
@@ -197,10 +197,10 @@ private theorem native_code :
         (computableInPolyTime_compCode hn hi
           native_productInputsCode)))
   have hz : ComputableInPolyTime
-      (fun p : ℕ × ℕ => decide (p.2 = 0)) (encPair encUnary encUnary) encBool := by fun_prop
+      (fun p : ℕ × ℕ => decide (p.2 = 0)) (encProd encUnary encUnary) encBool := by fun_prop
   have hzero : ComputableInPolyTime
       (fun p : ℕ × ℕ => ([(Op.const false, [])], [inputWidth p.1 p.2]))
-      (encPair encUnary encUnary) encCode :=
+      (encProd encUnary encUnary) encCode :=
     (const _).prod (hn.cons' (const []))
   refine (hz.ite hzero hbody).of_enc_eq fun p => ?_
   change encCode (if p.2 = 0 then _ else _) = _
@@ -209,14 +209,14 @@ private theorem native_code :
 /-- One native polynomial-time algorithm generates the full decryptor from unary parameters. -/
 theorem computableInPolyTime_code :
     ComputableInPolyTime (fun p : ℕ × ℕ => code p.1 p.2)
-      (encPair encUnary encUnary) encCode := native_code
+      (encProd encUnary encUnary) encCode := native_code
 
 private theorem native_circuit :
     ComputableInPolyTime (fun p : ℕ × ℕ =>
       (⟨inputWidth p.1 p.2, circuit p.1 p.2⟩ : Σ m, Circuit signature m 1))
-      (encPair encUnary encUnary) (encCircuit 1) := by
+      (encProd encUnary encUnary) (encCircuit 1) := by
   have hn : ComputableInPolyTime (fun p : ℕ × ℕ => inputWidth p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   exact (hn.prod native_code).of_enc_eq (fun p => by
     simp only [encCircuit_apply, code_eq_code])
 
@@ -224,14 +224,14 @@ private theorem native_circuit :
 theorem computableInPolyTime_circuit :
     ComputableInPolyTime (fun p : ℕ × ℕ =>
       (⟨inputWidth p.1 p.2, circuit p.1 p.2⟩ : Σ m, Circuit signature m 1))
-      (encPair encUnary encUnary) (encCircuit 1) := native_circuit
+      (encProd encUnary encUnary) (encCircuit 1) := native_circuit
 
 /-- Generate the complete layered NAND augmentation, including its schedule and selectors. -/
 theorem computableInPolyTime_layeredAugment :
     ComputableInPolyTime (fun p : ℕ × ℕ =>
       Layered.compile (inputWidth p.1 p.2 + inputWidth p.1 p.2)
         (augmentNand (circuit p.1 p.2)).code)
-      (encPair encUnary encUnary) Layered.encCompiled := by
+      (encProd encUnary encUnary) Layered.encCompiled := by
   have ha := computableInPolyTime_augmentNand.comp native_circuit
   have hview := Boolean.computableInPolyTime_arity_code 1
   have hv := hview.comp ha

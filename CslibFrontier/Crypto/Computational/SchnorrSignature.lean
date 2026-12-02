@@ -118,14 +118,14 @@ time**. -/
 @[fun_prop]
 theorem computableInPolyTime_schnorrSignCoins :
     ComputableInPolyTime F.schnorrSignCoins
-      (encPair F.encDesc (encPair encBits (encPair encBits (encPair encBits encBits))))
-      (encPair encBits encBits) := by
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+      (encProd encBits encBits) := by
   fun_prop [PrimeOrderGroupFamily.schnorrSignCoins]
 
 /-- `schnorrSignCoins` lifted to `ProbComp` is uniform strict PPT. -/
 theorem isPPTOn_schnorrSignCoins :
-    IsPPTOn (encPair F.encDesc (encPair encBits (encPair encBits (encPair encBits encBits))))
-      (encPair encBits encBits) (fun input => pure (F.schnorrSignCoins input)) :=
+    IsPPTOn (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+      (encProd encBits encBits) (fun input => pure (F.schnorrSignCoins input)) :=
   F.computableInPolyTime_schnorrSignCoins.isPPTOn
 
 /-- Bit-encoded Schnorr signature verification ([BonehShoup2023], Section 19.2): given
@@ -144,16 +144,16 @@ time**. -/
 @[fun_prop]
 theorem computableInPolyTime_schnorrSigVerifyBits :
     ComputableInPolyTime F.schnorrSigVerifyBits
-      (encPair F.encDesc
-        (encPair encBits (encPair encBits (encPair (encPair encBits encBits) encBits))))
+      (encProd F.encDesc
+        (encProd encBits (encProd encBits (encProd (encProd encBits encBits) encBits))))
       encBool := by
   fun_prop [PrimeOrderGroupFamily.schnorrSigVerifyBits]
 
 /-- `schnorrSigVerifyBits` lifted to `ProbComp` is uniform strict PPT. -/
 theorem isPPTOn_schnorrSigVerifyBits :
     IsPPTOn
-      (encPair F.encDesc
-        (encPair encBits (encPair encBits (encPair (encPair encBits encBits) encBits))))
+      (encProd F.encDesc
+        (encProd encBits (encProd encBits (encProd (encProd encBits encBits) encBits))))
       encBool (fun input => pure (F.schnorrSigVerifyBits input)) :=
   F.computableInPolyTime_schnorrSigVerifyBits.isPPTOn
 

@@ -123,7 +123,7 @@ theorem eval_spliceEncryptedBit_eq_map_coins_of_le (E : Scheme)
 @[fun_prop] theorem computableInPolyTime_encryptBitsCoins
     {evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool}
     (hevaluate : ComputableInPolyTime (fun (input, tape) => evaluate input tape)
-      (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits)
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {n encCoins : α → ℕ}
     {pk bits tape : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
@@ -140,7 +140,7 @@ theorem eval_spliceEncryptedBit_eq_map_coins_of_le (E : Scheme)
         input (encList encBits)))
   have hstep : ComputableInPolyTime
       (fun p : α × Bool × List Bool => evaluate (n p.1, pk p.1, p.2.1) p.2.2)
-      (encPair input (encPair encBool encBits)) encBits :=
+      (encProd input (encProd encBool encBits)) encBits :=
     hevaluate.comp (by fun_prop : ComputableInPolyTime
       (fun p : α × Bool × List Bool => ((n p.1, pk p.1, p.2.1), p.2.2)) _ _)
   convert ComputableInPolyTime.mapWithInput
@@ -151,7 +151,7 @@ theorem eval_spliceEncryptedBit_eq_map_coins_of_le (E : Scheme)
 @[fun_prop] theorem computableInPolyTime_spliceEncryptedBitCoins
     {evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool}
     (hevaluate : ComputableInPolyTime (fun (input, tape) => evaluate input tape)
-      (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits)
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {n encCoins before : α → ℕ}
     {pk after challenge tape : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)

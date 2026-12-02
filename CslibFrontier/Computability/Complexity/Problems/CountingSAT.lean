@@ -289,23 +289,23 @@ private theorem computableInPolyTime_dummyClauses :
 @[fun_prop]
 theorem computableInPolyTime_padMajority :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => padMajority p.1 p.2)
-      (encPair encCNF encUnary) encCNF := by
+      (encProd encCNF encUnary) encCNF := by
   have hshift : ComputableInPolyTime (fun p : CNF ℕ × ℕ => shiftOdd p.1)
-      (encPair encCNF encUnary) (encList (encList (encPair encNat encBool))) :=
+      (encProd encCNF encUnary) (encList (encList (encProd encNat encBool))) :=
     computableInPolyTime_shiftOdd.comp (.fst encCNF encUnary)
   have hdummy : ComputableInPolyTime (fun p : CNF ℕ × ℕ => dummyClauses p.2)
-      (encPair encCNF encUnary) (encList (encList (encPair encNat encBool))) :=
+      (encProd encCNF encUnary) (encList (encList (encProd encNat encBool))) :=
     computableInPolyTime_dummyClauses.comp (.snd encCNF encUnary)
   unfold padMajority encCNF
   refine ComputableInPolyTime.listAppend'
     (ComputableInPolyTime.listAppend' ?_ hdummy) ?_
   · exact (ComputableInPolyTime.map
-      (encA := encList (encPair encNat encBool))
-      (encB := encList (encPair encNat encBool)) (by fun_prop)).comp hshift
+      (encA := encList (encProd encNat encBool))
+      (encB := encList (encProd encNat encBool)) (by fun_prop)).comp hshift
   · refine ComputableInPolyTime.cons' ?_ (.const [])
     refine ComputableInPolyTime.cons' (.const (0, false)) ?_
     exact (ComputableInPolyTime.map (encA := encNat)
-      (encB := encPair encNat encBool) (by fun_prop)).comp
+      (encB := encProd encNat encBool) (by fun_prop)).comp
       ((CNF.computableInPolyTime_vars encNat).comp hshift)
 
 private theorem injective_shiftOdd_fn : Function.Injective (fun v : ℕ => v + v + 1) :=

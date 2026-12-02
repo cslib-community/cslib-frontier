@@ -84,9 +84,9 @@ noncomputable def guessBitInverter (adversary : Inverter) : Inverter :=
 theorem isPPT_guessBitInverter {adversary : Inverter} (ha : IsPPT encBits adversary) :
     IsPPT encBits (guessBitInverter adversary) := by
   apply IsPPTOn.isPPT
-  have hp := ComputableInPolyTime.id' (encIn := encPair (encPair encUnary encBits) encBool)
+  have hp := ComputableInPolyTime.id' (encIn := encProd (encProd encUnary encBits) encBool)
   simpa only [guessBitInverter] using
-    (isPPTOn_uniform_bool (encPair encUnary encBits)).bind_with
+    (isPPTOn_uniform_bool (encProd encUnary encBits)).bind_with
       (ha.preprocess hp.fst'.fst' (hp.fst'.snd'.bitsAppend
         (hp.snd'.bitsCons (ComputableInPolyTime.const []))))
 

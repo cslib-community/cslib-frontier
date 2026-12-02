@@ -18,7 +18,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Identity testing and hitting sets** ([#891](https://github.com/cslib-community/cslib-frontier/issues/891)): polynomial identity testing and hitting sets for arithmetic circuits, beyond the hitting sets for small partial-derivative spaces, sums of powers of linear forms, ROABPs and non-commutative ABPs.
   Also the Kabanets–Impagliazzo theorem: a deterministic PIT algorithm implies NEXP ⊄ P/poly or the permanent has no polynomial-size arithmetic circuits.
 - **VNP-completeness of the permanent** ([#321](https://github.com/cslib-community/cslib-frontier/issues/321)): Valiant's theorem that the permanent is VNP-complete over fields of characteristic other than two.
-  Hardness still needs formulas for VP witnesses, the two-entry selector gadget, and elimination of Boolean sums with repeated selectors.
+  Hardness still needs formulas for VP witnesses and elimination of Boolean sums with repeated selectors.
 - **Non-commutative formulas and branching programs**: the reduction from general to homogeneous layered non-commutative ABPs, so that Nisan's lower bounds apply to general ABPs, and non-commutative formula lower bounds for the determinant and permanent.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.

@@ -127,7 +127,7 @@ private theorem shiftVal_polytime :
     simpa only [Int.natCast_natAbs] using hc
   have hrow1 : ComputableInPolyTime
       (fun p : BimatrixCode × List ℚ => (p.2.map fun q => |scaledEntry (clearScale p.1) q|).sum)
-      (encPair encBimatrix (encList encRat)) encIntBin := by
+      (encProd encBimatrix (encList encRat)) encIntBin := by
     refine intBin_sum.comp (mapWithInput (encA := encRat) (snd _ _) ?_)
     exact habs (scaledEntry_polytime
       (clearScale_polytime.comp ((fst _ _).comp (fst _ _))) (snd _ _))
@@ -157,7 +157,7 @@ private theorem posMatWith_polytime {α : Type} {encIn : α ↪ List Bool}
     ComputableInPolyTime (fun x => posMatWith (D x) (S x) (M x)) encIn encIntTable := by
   have hrow : ComputableInPolyTime
       (fun p : (ℤ × ℤ) × List ℚ => p.2.map fun q => scaledEntry p.1.1 q + p.1.2)
-      (encPair (encPair encIntBin encIntBin) (encList encRat)) (encList encIntBin) := by
+      (encProd (encProd encIntBin encIntBin) (encList encRat)) (encList encIntBin) := by
     refine mapWithInput (encA := encRat) (snd _ _) ?_
     exact intBin_add'
       (scaledEntry_polytime ((fst encIntBin encIntBin).comp ((fst _ _).comp (fst _ _))) (snd _ _))
@@ -526,7 +526,7 @@ private lemma decodeT₂_zeroVertex (c : BimatrixCode) :
 private theorem mapToBitsWithInput_poly {α β : Type} {encIn : α ↪ List Bool}
     {enc : β ↪ List Bool} {list : α → List β} {f : α → β → Bool}
     (hlist : ComputableInPolyTime list encIn (encList enc))
-    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encPair encIn enc) encBool) :
+    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd encIn enc) encBool) :
     ComputableInPolyTime (fun a => (list a).map (f a)) encIn encBits :=
   (ComputableInPolyTime.mapToBitsWithInput hlist hf)
 
@@ -575,20 +575,20 @@ private theorem vertexLen_polytime :
 
 private theorem filterRangeXorGetD_polytime
     {idx : BimatrixCode × ℕ → ℕ} {mask : BimatrixCode × ℕ → Bool}
-    (hidx : ComputableInPolyTime idx (encPair encBimatrix encUnary) encUnary)
-    (hmask : ComputableInPolyTime mask (encPair encBimatrix encUnary) encBool) :
+    (hidx : ComputableInPolyTime idx (encProd encBimatrix encUnary) encUnary)
+    (hmask : ComputableInPolyTime mask (encProd encBimatrix encUnary) encBool) :
     ComputableInPolyTime
       (fun p : BimatrixCode × List Bool =>
         (List.range (p.1.rows + p.1.cols)).filter fun k =>
           p.2.getD (idx (p.1, k)) false != mask (p.1, k))
-      (encPair encBimatrix encBits) (encList encUnary) := by
+      (encProd encBimatrix encBits) (encList encUnary) := by
   have hc0 := fst encBimatrix encBits
   refine filterWithInput
     (range.comp (unary_add.comp ((codeRows_polytime.comp hc0).prod
       (codeCols_polytime.comp hc0)))) ?_
-  have hck := (hc0.comp (fst (encPair encBimatrix encBits) encUnary)).prod
-    (snd (encPair encBimatrix encBits) encUnary)
-  have hu := (snd encBimatrix encBits).comp (fst (encPair encBimatrix encBits) encUnary)
+  have hck := (hc0.comp (fst (encProd encBimatrix encBits) encUnary)).prod
+    (snd (encProd encBimatrix encBits) encUnary)
+  have hu := (snd encBimatrix encBits).comp (fst (encProd encBimatrix encBits) encUnary)
   exact bool_xor_polytime
     (bitsGetD false |>.comp (hu.prod (hidx.comp hck)))
     (hmask.comp hck)
@@ -596,14 +596,14 @@ private theorem filterRangeXorGetD_polytime
 @[local fun_prop]
 private theorem decodeT₁_polytime :
     ComputableInPolyTime (fun p : BimatrixCode × List Bool => decodeT₁ p.1 p.2)
-      (encPair encBimatrix encBits) (encList encUnary) :=
+      (encProd encBimatrix encBits) (encList encUnary) :=
   filterRangeXorGetD_polytime (snd _ _)
     (unary_lt' (snd _ _) (codeRows_polytime.comp (fst _ _)))
 
 @[local fun_prop]
 private theorem decodeT₂_polytime :
     ComputableInPolyTime (fun p : BimatrixCode × List Bool => decodeT₂ p.1 p.2)
-      (encPair encBimatrix encBits) (encList encUnary) := by
+      (encProd encBimatrix encBits) (encList encUnary) := by
   have hm := codeRows_polytime.comp (fst encBimatrix encUnary)
   have hn := codeCols_polytime.comp (fst encBimatrix encUnary)
   exact filterRangeXorGetD_polytime
@@ -694,28 +694,28 @@ private def isFeasibleBasisRows (k d : ℕ) (allRows : List (List ℤ)) (rhsAll 
 
 private lemma rowCellC_polytime :
     ComputableInPolyTime (fun p : ((BimatrixCode × List (List ℤ)) × ℕ) × ℕ => p.1.1.1)
-      (encPair (encPair (encPair encBimatrix encIntTable) encUnary) encUnary) encBimatrix :=
+      (encProd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary) encBimatrix :=
   (fst encBimatrix encIntTable).comp
-    ((fst (encPair encBimatrix encIntTable) encUnary).comp
-      (fst (encPair (encPair encBimatrix encIntTable) encUnary) encUnary))
+    ((fst (encProd encBimatrix encIntTable) encUnary).comp
+      (fst (encProd (encProd encBimatrix encIntTable) encUnary) encUnary))
 
 private lemma rowCellM_polytime :
     ComputableInPolyTime (fun p : ((BimatrixCode × List (List ℤ)) × ℕ) × ℕ => p.1.1.2)
-      (encPair (encPair (encPair encBimatrix encIntTable) encUnary) encUnary) encIntTable :=
+      (encProd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary) encIntTable :=
   (snd encBimatrix encIntTable).comp
-    ((fst (encPair encBimatrix encIntTable) encUnary).comp
-      (fst (encPair (encPair encBimatrix encIntTable) encUnary) encUnary))
+    ((fst (encProd encBimatrix encIntTable) encUnary).comp
+      (fst (encProd (encProd encBimatrix encIntTable) encUnary) encUnary))
 
 private lemma rowCellR_polytime :
     ComputableInPolyTime (fun p : ((BimatrixCode × List (List ℤ)) × ℕ) × ℕ => p.1.2)
-      (encPair (encPair (encPair encBimatrix encIntTable) encUnary) encUnary) encUnary :=
-  (snd (encPair encBimatrix encIntTable) encUnary).comp
-    (fst (encPair (encPair encBimatrix encIntTable) encUnary) encUnary)
+      (encProd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary) encUnary :=
+  (snd (encProd encBimatrix encIntTable) encUnary).comp
+    (fst (encProd (encProd encBimatrix encIntTable) encUnary) encUnary)
 
 private lemma rowCellK_polytime :
     ComputableInPolyTime (fun p : ((BimatrixCode × List (List ℤ)) × ℕ) × ℕ => p.2)
-      (encPair (encPair (encPair encBimatrix encIntTable) encUnary) encUnary) encUnary :=
-  snd (encPair (encPair encBimatrix encIntTable) encUnary) encUnary
+      (encProd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary) encUnary :=
+  snd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary
 
 private lemma tabulateSplitRows_polytime {dim : BimatrixCode → ℕ}
     (hdim : ComputableInPolyTime dim encBimatrix encUnary)
@@ -723,7 +723,7 @@ private lemma tabulateSplitRows_polytime {dim : BimatrixCode → ℕ}
     (hmat : ComputableInPolyTime mat encBimatrix encIntTable)
     {entry : ((BimatrixCode × List (List ℤ)) × ℕ) × ℕ → ℤ}
     (hentry : ComputableInPolyTime entry
-      (encPair (encPair (encPair encBimatrix encIntTable) encUnary) encUnary) encIntBin)
+      (encProd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary) encIntBin)
     {g : BimatrixCode → List (List ℤ)}
     (hg : ∀ c, g c = tabulateTable (c.rows + c.cols) (dim c) fun r k =>
       entry (((c, mat c), r), k)) :
@@ -731,7 +731,7 @@ private lemma tabulateSplitRows_polytime {dim : BimatrixCode → ℕ}
   have hwith : ComputableInPolyTime
       (fun p : BimatrixCode × List (List ℤ) =>
         tabulateTable (p.1.rows + p.1.cols) (dim p.1) fun r k => entry ((p, r), k))
-      (encPair encBimatrix encIntTable) encIntTable :=
+      (encProd encBimatrix encIntTable) encIntTable :=
     computableInPolyTime_tabulateTable
       (unary_add.comp ((codeRows_polytime.comp (fst encBimatrix encIntTable)).prod
         (codeCols_polytime.comp (fst encBimatrix encIntTable))))
@@ -746,7 +746,7 @@ private theorem allRowsP_polytime :
       (fun p : ((BimatrixCode × List (List ℤ)) × ℕ) × ℕ =>
         if p.1.2 < p.1.1.1.rows then if p.2 = p.1.2 then -1 else 0
         else rowEntry p.1.1.2 p.2 (p.1.2 - p.1.1.1.rows))
-      (encPair (encPair (encPair encBimatrix encIntTable) encUnary) encUnary) encIntBin := by
+      (encProd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary) encIntBin := by
     have hm := codeRows_polytime.comp rowCellC_polytime
     have h1 := ite_decide (decide_eq' rowCellK_polytime rowCellR_polytime)
       (const (encOut := encIntBin) (-1)) (const (encOut := encIntBin) 0)
@@ -762,7 +762,7 @@ private theorem allRowsQ_polytime :
       (fun p : ((BimatrixCode × List (List ℤ)) × ℕ) × ℕ =>
         if p.1.2 < p.1.1.1.rows then rowEntry p.1.1.2 p.1.2 p.2
         else if p.2 = p.1.2 - p.1.1.1.rows then -1 else 0)
-      (encPair (encPair (encPair encBimatrix encIntTable) encUnary) encUnary) encIntBin := by
+      (encProd (encProd (encProd encBimatrix encIntTable) encUnary) encUnary) encIntBin := by
     have hm := codeRows_polytime.comp rowCellC_polytime
     have h1 := computableInPolyTime_rowEntry rowCellM_polytime rowCellR_polytime rowCellK_polytime
     have h2 := ite_decide
@@ -786,8 +786,8 @@ private theorem pertTerm_polytime {α : Type} {encIn : α ↪ List Bool}
 
 /-- `m + n`-entry lists with one entry map on the `P` rows `r < m` and another on the `Q` rows. -/
 private theorem mapSplitRange_polytime {fL fR : BimatrixCode × ℕ → ℤ}
-    (hfL : ComputableInPolyTime fL (encPair encBimatrix encUnary) encIntBin)
-    (hfR : ComputableInPolyTime fR (encPair encBimatrix encUnary) encIntBin) :
+    (hfL : ComputableInPolyTime fL (encProd encBimatrix encUnary) encIntBin)
+    (hfR : ComputableInPolyTime fR (encProd encBimatrix encUnary) encIntBin) :
     ComputableInPolyTime
       (fun c : BimatrixCode =>
         (List.range (c.rows + c.cols)).map fun r => if r < c.rows then fL (c, r) else fR (c, r))
@@ -865,9 +865,9 @@ private theorem updateColRows_polytime {α : Type} {encIn : α ↪ List Bool}
       encIn encIntTable := by
   unfold updateColRows
   refine computableInPolyTime_tabulateTable hk hk ?_
-  have hx := (fst encIn encUnary).comp (fst (encPair encIn encUnary) encUnary)
-  have hr := (snd encIn encUnary).comp (fst (encPair encIn encUnary) encUnary)
-  have hj := snd (encPair encIn encUnary) encUnary
+  have hx := (fst encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)
+  have hr := (snd encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)
+  have hj := snd (encProd encIn encUnary) encUnary
   exact ite_decide (decide_eq' hj (hcol.comp hx))
     (rowEntry_singleton_polytime (hrhs.comp hx) hr)
     (computableInPolyTime_rowEntry (hM.comp hx) hr hj)
@@ -893,8 +893,8 @@ private theorem isFeasibleBasisRows_polytime {α : Type} {encIn : α ↪ List Bo
     (hT : ComputableInPolyTime T encIn (encList encUnary)) :
     ComputableInPolyTime
       (fun x => isFeasibleBasisRows (k x) (d x) (allRows x) (rhsAll x) (T x)) encIn encBool := by
-  let encP := encPair encUnary (encPair encUnary (encPair encIntTable
-    (encPair (encList encIntBin) (encList encUnary))))
+  let encP := encProd encUnary (encProd encUnary (encProd encIntTable
+    (encProd (encList encIntBin) (encList encUnary))))
   let baseFn : ℕ × ℕ × List (List ℤ) × List ℤ × List ℕ → Bool :=
     fun q => isFeasibleBasisRows q.1 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2
   have hbase : ComputableInPolyTime baseFn encP encBool := by
@@ -936,11 +936,11 @@ private theorem isFeasibleBasisRows_polytime {α : Type} {encIn : α ↪ List Bo
       have hrow_r : ComputableInPolyTime
           (fun p : (ℕ × ℕ × List (List ℤ) × List ℤ × List ℕ) × ℕ =>
             (List.range p.1.1).map fun j => rowEntry p.1.2.2.1 p.2 j)
-          (encPair encP encUnary) (encList encIntBin) := by
+          (encProd encP encUnary) (encList encIntBin) := by
         refine mapWithInput (encA := encUnary) (range.comp (hq_k.comp hx)) ?_
         exact computableInPolyTime_rowEntry
-          (hq_all.comp (hx.comp (fst (encPair encP encUnary) encUnary)))
-          (hr.comp (fst (encPair encP encUnary) encUnary)) (snd (encPair encP encUnary) encUnary)
+          (hq_all.comp (hx.comp (fst (encProd encP encUnary) encUnary)))
+          (hr.comp (fst (encProd encP encUnary) encUnary)) (snd (encProd encP encUnary) encUnary)
       have hdot := listDotProduct.comp ((hq_k.comp hx).prod (hrow_r.prod (hcv.comp hx)))
       have hlhs := intBin_mul' (intBin_sign.comp (hD.comp hx)) hdot
       have hrhs' := intBin_mul' (habs.comp hx) (rowEntry_singleton_polytime (hq_rhs.comp hx) hr)
@@ -1718,7 +1718,7 @@ private def isValidNodeExec (c : BimatrixCode) (u : List Bool) : Bool :=
 @[local fun_prop]
 private theorem isValidNodeExec_polytime :
     ComputableInPolyTime (fun p : BimatrixCode × List Bool => isValidNodeExec p.1 p.2)
-      (encPair encBimatrix encBits) encBool := by
+      (encProd encBimatrix encBits) encBool := by
   unfold isValidNodeExec
   have hc := fst encBimatrix encBits
   have hu := snd encBimatrix encBits
@@ -1731,10 +1731,10 @@ private theorem isValidNodeExec_polytime :
       (fun p : BimatrixCode × List Bool =>
         (List.range (p.1.rows + p.1.cols)).all fun k =>
           decide (k = 0) || decide (k ∈ decodeT₁ p.1 p.2) || decide (k ∈ decodeT₂ p.1 p.2))
-      (encPair encBimatrix encBits) encBool := by
+      (encProd encBimatrix encBits) encBool := by
     refine allWithInput (range.comp hd) ?_
-    have hp := fst (encPair encBimatrix encBits) encUnary
-    have hk := snd (encPair encBimatrix encBits) encUnary
+    have hp := fst (encProd encBimatrix encBits) encUnary
+    have hk := snd (encProd encBimatrix encBits) encUnary
     exact bool_or' (bool_or' (decide_eq' hk (const 0)) (decide_mem (h1.comp hp) hk))
       (decide_mem (h2.comp hp) hk)
   have hf1 := isFeasibleBasisRows_polytime hm hd (allRowsP_polytime.comp hc)
@@ -1772,7 +1772,7 @@ def succ (p : BimatrixCode × List Bool) : List Bool := stepGraph false p.1 p.2
 
 private theorem stepGraph_polytime (wantNeg : Bool) :
     ComputableInPolyTime (fun p : BimatrixCode × List Bool => stepGraph wantNeg p.1 p.2)
-      (encPair encBimatrix encBits) encBits := by
+      (encProd encBimatrix encBits) encBits := by
   unfold stepGraph
   have hc := fst encBimatrix encBits
   have hu := snd encBimatrix encBits
@@ -1785,7 +1785,7 @@ private theorem stepGraph_polytime (wantNeg : Bool) :
   have hwanted : ComputableInPolyTime
       (fun p : BimatrixCode × List Bool =>
         if wantNeg then -targetSign p.1 else targetSign p.1)
-      (encPair encBimatrix encBits) encIntBin := by
+      (encProd encBimatrix encBits) encIntBin := by
     cases wantNeg
     · exact hts.of_enc_eq fun _ => rfl
     · exact (intBin_sub' (const 0) hts).of_enc_eq fun _ => by simp
@@ -1803,11 +1803,11 @@ private theorem stepGraph_polytime (wantNeg : Bool) :
       (ite' hright (encodeNodes_polytime hc h1 hpiv2) hu))
 
 private theorem pred_polytime :
-    ComputableInPolyTime pred (encPair encBimatrix encBits) encBits :=
+    ComputableInPolyTime pred (encProd encBimatrix encBits) encBits :=
   stepGraph_polytime true
 
 private theorem succ_polytime :
-    ComputableInPolyTime succ (encPair encBimatrix encBits) encBits :=
+    ComputableInPolyTime succ (encProd encBimatrix encBits) encBits :=
   stepGraph_polytime false
 
 private lemma length_stepGraph (wantNeg : Bool) (c : BimatrixCode) (u : List Bool)
@@ -2711,12 +2711,12 @@ def extractNash (p : BimatrixCode × List Bool) : List Bool :=
   else []
 
 private theorem extractNash_polytime :
-    ComputableInPolyTime extractNash (encPair encBimatrix encBits) encBits := by
+    ComputableInPolyTime extractNash (encProd encBimatrix encBits) encBits := by
   have hc := fst encBimatrix encBits
   have h1 : ComputableInPolyTime (fun p : BimatrixCode × List Bool => decodeT₁ p.1 p.2)
-      (encPair encBimatrix encBits) (encList encUnary) := decodeT₁_polytime
+      (encProd encBimatrix encBits) (encList encUnary) := decodeT₁_polytime
   have h2 : ComputableInPolyTime (fun p : BimatrixCode × List Bool => decodeT₂ p.1 p.2)
-      (encPair encBimatrix encBits) (encList encUnary) := decodeT₂_polytime
+      (encProd encBimatrix encBits) (encList encUnary) := decodeT₂_polytime
   have hx := normalizeRatList_polytime
     (extractStrategyNum_polytime (codeRows_polytime.comp hc) (allRowsP_polytime.comp hc)
       (allIntRhsP_polytime.comp hc) h1)
@@ -2825,7 +2825,7 @@ private lemma size_HVal_and_dims_le {c : BimatrixCode} (hc : c.WellFormed) :
   have hL : L = 2 * (encList (encList encRat) c.matA).length + 1 +
       (encList (encList encRat) c.matB).length := by
     dsimp only [L]
-    rw [encBimatrix_apply, length_encPair]
+    rw [encBimatrix_apply, length_encProd]
   have hlen1_le : (encList (encList encRat) c.matA).length ≤ L := by omega
   have hlen2_le : (encList (encList encRat) c.matB).length ≤ L := by omega
   have hrows_cols : 38 * c.rows * c.cols + 1 ≤ L := by
@@ -3165,9 +3165,9 @@ theorem extractNash_sound {c : BimatrixCode} {u : List Bool}
       rfl
     have hlen_w : (extractNash (c, u)).length ≤ 120 * L ^ 3 + 400 * L + 100 := by
       rw [hw_eq, encWitness_apply]
-      change (encPair (encList encRat) (encList encRat) (x, y)).length ≤
+      change (encProd (encList encRat) (encList encRat) (x, y)).length ≤
         120 * L ^ 3 + 400 * L + 100
-      rw [length_encPair]
+      rw [length_encProd]
       exact witness_length_arith hc.1 hc.2.1 hrc hlen_x hlen_y
     simp only [BimatrixNash, hwb, ite_true, witnessPoly_eval]
     exact ⟨hlen_w, ⟨x, y⟩, hw_eq, hRatNash⟩

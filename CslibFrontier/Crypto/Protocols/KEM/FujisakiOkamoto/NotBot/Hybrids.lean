@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
+import CslibFrontier.Foundations.Control.Monad.StateT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Hybrid games for the ROM IND-CCA security of `FO-notbot`
@@ -163,18 +165,11 @@ theorem gCache_eq_of_mem_support_filterDecaps (sampleKey : ProbComp K)
         st)).support) :
     x.2.gCache = st.gCache := by
   by_cases hc : c = cStar
-  · simp only [hc, ↓reduceIte] at hx
-    rw [(PMF.mem_support_pure_iff (none, st) x).mp (ProbComp.eval_pure (none, st) ▸ hx)]
-  · simp only [hc, ↓reduceIte] at hx
-    cases hd : d st.gCache c
-    · simp only [filterDecaps, hd, Bool.cond_false] at hx
-      rw [(PMF.mem_support_pure_iff (none, st) x).mp (ProbComp.eval_pure (none, st) ▸ hx)]
-    · simp only [filterDecaps, hd, Bool.cond_true] at hx
-      change x ∈ (ProbComp.eval (simHashHq sampleKey c st >>= fun a =>
-        pure (some a.1, a.2))).support at hx
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at hx
-      obtain ⟨z, hz, rfl⟩ := hx
+  · supp_cases hx [hc, StateT.pure_apply]; rfl
+  · cases hd : d st.gCache c
+    · supp_cases hx [hc, filterDecaps, hd, Bool.cond_false, StateT.pure_apply]; rfl
+    · supp_cases hx [hc, filterDecaps, hd, Bool.cond_true, StateT.bind_apply, StateT.pure_apply]
+        with ⟨z, hz, rfl⟩
       exact simHashHq_gCache_eq _ _ _ _ hz
 
 omit [DecidableEq M] in

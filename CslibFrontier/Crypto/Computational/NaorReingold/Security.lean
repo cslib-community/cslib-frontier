@@ -367,7 +367,7 @@ abbrev NaorReingoldCache := List (List Bool × (List Bool × List Bool))
 
 /-- Encoding of `NaorReingoldCache`. -/
 def naorReingoldCacheEncoding : NaorReingoldCache ↪ List Bool :=
-  encList (encPair encBits (encPair encBits encBits))
+  encList (encProd encBits (encProd encBits encBits))
 
 /-- Executable rerandomized pair sampler for `naorReingoldFrontierOracle`: draw two exponents via
 `sampleNaorReingoldExp` and apply `ddhFixedUWordRerandomize`. -/
@@ -448,7 +448,7 @@ private theorem isPPTOn_sampleNaorReingoldPair {F : PrimeOrderGroupFamily}
     (hu : ComputableInPolyTime u input encBits)
     (hv : ComputableInPolyTime v input encBits)
     (hw : ComputableInPolyTime w input encBits) :
-    IsPPTOn input (encPair encBits encBits)
+    IsPPTOn input (encProd encBits encBits)
       (fun a => F.sampleNaorReingoldPair (param a) (desc a) (u a) (v a) (w a)) := by
   unfold sampleNaorReingoldPair
   fun_prop
@@ -469,10 +469,10 @@ private theorem isPPTOn_naorReingoldFrontierOracle {F : PrimeOrderGroupFamily}
     (hαs : ComputableInPolyTime αs input (encList encNat))
     (hquery : ComputableInPolyTime query input encBits)
     (hcache : ComputableInPolyTime cache input naorReingoldCacheEncoding) :
-    IsPPTOn input (encPair encBits naorReingoldCacheEncoding)
+    IsPPTOn input (encProd encBits naorReingoldCacheEncoding)
       (fun a => F.naorReingoldFrontierOracle (param a) (m a) (k a) (desc a)
         (u a) (v a) (w a) (αs a) (query a) (cache a)) := by
-  have hmemo : IsPPTOn input (encPair (encPair encBits encBits) naorReingoldCacheEncoding)
+  have hmemo : IsPPTOn input (encProd (encProd encBits encBits) naorReingoldCacheEncoding)
       (fun a => memoize (fun _ : List Bool =>
         F.sampleNaorReingoldPair (param a) (desc a) (u a) (v a) (w a))
         ((query a).take (k a)) (cache a)) := by
@@ -491,7 +491,7 @@ attribute [local fun_prop] isPPTOn_naorReingoldFrontierOracle
 private abbrev DDHCaller (F : PrimeOrderGroupFamily) := (F.DDHInput × ℕ) × List ℕ
 
 private def ddhCallerEncoding (F : PrimeOrderGroupFamily) : DDHCaller F ↪ List Bool :=
-  encPair (encPair F.encDDHInput encUnary) (encList encNat)
+  encProd (encProd F.encDDHInput encUnary) (encList encNat)
 
 /-- **`naorReingoldDescToDDHDistinguisher` is uniform strict PPT** whenever `inLen` is computable
 in polynomial time in unary and `adv` is oracle PPT on the security parameter and group
@@ -499,7 +499,7 @@ parameters. -/
 theorem isPPT_naorReingoldDescToDDHDistinguisher
     {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary)
     {adv : ℕ → F.Desc → WordOracleComp Unit Bool}
-    (hadv : IsOraclePPTOn (encPair encUnary F.encDesc) encBool (fun p => adv p.1 p.2)) :
+    (hadv : IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => adv p.1 p.2)) :
     (naorReingoldDescToDDHDistinguisher F inLen adv).IsPPT := by
   obtain ⟨cE, eE, hE⟩ := F.exists_length_encode_le
   let elemBound (d : F.Desc) : ℕ := cE * ((F.encDesc d).length + 1) ^ eE
@@ -526,7 +526,7 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
           (F.encode caller.1.1.groupParameters caller.1.1.rightPublic)
           (F.encode caller.1.1.groupParameters caller.1.1.candidateShared) caller.2 request.2))
       (adv caller.1.1.secParam caller.1.1.groupParameters)).run []
-  have hrun : IsPPTOn (ddhCallerEncoding F) (encPair encBool naorReingoldCacheEncoding)
+  have hrun : IsPPTOn (ddhCallerEncoding F) (encProd encBool naorReingoldCacheEncoding)
       runFrontier := by
     refine hadv.isPPTOn_runState (operationEncoding := encFinEnum Unit)
       (prepare := fun caller : DDHCaller F => (caller.1.1.secParam, caller.1.1.groupParameters))
@@ -555,11 +555,11 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       obtain ⟨⟨x₁, x₂, hvw_eq⟩, hcache'⟩ := RandomOracle.memoize_invariant dist
         (fun _ => isEncodedPair d) (request.2.take caller.1.2) cache
         (fun entry hentry => hcache entry hentry) (hpair_enc caller) (vw, cache') hvw
-      have hgrowth := memoize_cache_growth_le encBits (encPair encBits encBits) dist
+      have hgrowth := memoize_cache_growth_le encBits (encProd encBits encBits) dist
         (request.2.take caller.1.2) cache (3 * elemBound d + 2)
         (fun val hval => by
           obtain ⟨y₁, y₂, rfl⟩ := hpair_enc caller val hval
-          rw [length_encPair, encBits_apply, encBits_apply]
+          rw [length_encProd, encBits_apply, encBits_apply]
           have h1 := hE d y₁; have h2 := hE d y₂
           dsimp only [elemBound, d] at h1 h2 ⊢; omega)
         (vw, cache') hvw
@@ -571,14 +571,17 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       refine ⟨hcache', ?_, ?_⟩
       · rw [hchild, F.naorReingoldWordSuffix_encode]
         exact (hE d _).trans (by dsimp only [resources, d]; lia)
-      · dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply, resources, d]
-          at hgrowth ⊢
+      · replace hgrowth : (naorReingoldCacheEncoding cache').length ≤
+            (naorReingoldCacheEncoding cache).length +
+              4 * (encBits (request.2.take caller.1.2)).length + 2 * (3 * elemBound d + 2) + 3 :=
+          hgrowth
+        dsimp only [naorReingoldCacheEncoding, encBits_apply, resources, d] at hgrowth ⊢
         rw [List.length_take] at hgrowth
         lia
     · simp only [hq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
       subst result
       exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
-  have hrun_fst : IsPPTOn (encPair (encPair F.encDDHInput encUnary) (encList encNat)) encBool
+  have hrun_fst : IsPPTOn (encProd (encProd F.encDDHInput encUnary) (encList encNat)) encBool
       (fun caller => Prod.fst <$> runFrontier caller) := by
     unfold ddhCallerEncoding at hrun
     exact hrun.map (ComputableInPolyTime.fst _ _)
@@ -595,7 +598,7 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
 
 private theorem isOraclePPTOn_adversary_encDesc {F : PrimeOrderGroupFamily}
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPTOn (encPair encUnary F.encDesc) encBool
+    IsOraclePPTOn (encProd encUnary F.encDesc) encBool
       (fun p => adversary p.1 (F.encDesc p.2)) :=
   hadversary.on.preprocess (prepare := fun p : ℕ × F.Desc => (p.1, F.encDesc p.2)) (by fun_prop)
 
@@ -1268,7 +1271,7 @@ private theorem DDH.negligible_naorReingoldDescGame {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {inLen : ℕ → ℕ}
     (hDDH : F.DDH setup) (hinLen : ComputableInPolyTime inLen encUnary encUnary)
     {adv : ℕ → F.Desc → WordOracleComp Unit Bool}
-    (hadv : IsOraclePPTOn (encPair encUnary F.encDesc) encBool (fun p => adv p.1 p.2)) :
+    (hadv : IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => adv p.1 p.2)) :
     Negligible fun n =>
       Game.advantage
         (naorReingoldDescRealGame F setup inLen adv n)
@@ -1277,14 +1280,14 @@ private theorem DDH.negligible_naorReingoldDescGame {F : PrimeOrderGroupFamily}
   obtain ⟨C, hC⟩ :=
     (show PolynomiallyBounded fun L => (L + 1) ^ eQ by fun_prop).exists_le_mul_two_pow
   let Q : ℕ → F.Desc → ℕ := fun n d =>
-    cQ * ((encPair encUnary F.encDesc (n, d)).length + 1) ^ eQ
+    cQ * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ eQ
   let ε : ℕ → ℝ≥0 := fun n =>
     ((inLen n + 2 * cQ * C * (2 * n + 6) ^ eQ : ℕ) : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ n
   have hε_supp (n : ℕ) (d : F.Desc) (_ : d ∈ (setup n).support) :
       ((inLen n + 2 * Q n d : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) ≤ ε n := by
     let L := (F.encDesc d).length
-    have hlen : (encPair encUnary F.encDesc (n, d)).length + 1 ≤ (2 * n + 6) * (L + 1) := by
-      simp only [length_encPair, encUnary_apply, List.length_replicate, Nat.add_mul]
+    have hlen : (encProd encUnary F.encDesc (n, d)).length + 1 ≤ (2 * n + 6) * (L + 1) := by
+      simp only [length_encProd, encUnary_apply, List.length_replicate, Nat.add_mul]
       have : 2 * n ≤ 2 * n * (L + 1) := Nat.le_mul_of_pos_right _ (Nat.add_pos_right L zero_lt_one)
       dsimp only [L] at *; omega
     have hQd_le : Q n d ≤ cQ * C * (2 * n + 6) ^ eQ * 2 ^ L := calc
@@ -1373,9 +1376,9 @@ theorem computableInPolyTime_naorReingoldHashedWordEval {bound : F.Desc → ℕ}
       (fun input : ℕ × F.Desc × List Bool × ℕ × List ℕ × List Bool =>
         F.naorReingoldHashedWordEval input.1 bound input.2.1 input.2.2.1 input.2.2.2.1
           input.2.2.2.2.1 input.2.2.2.2.2)
-      (encPair encUnary
-        (encPair F.encDesc
-          (encPair encBits (encPair encNat (encPair (encList encNat) encBits)))))
+      (encProd encUnary
+        (encProd F.encDesc
+          (encProd encBits (encProd encNat (encProd (encList encNat) encBits)))))
       encBits := by
   unfold naorReingoldHashedWordEval linearHashKDF
   dsimp only [SeededDesc.desc, SeededDesc.seed]
@@ -1665,10 +1668,10 @@ private theorem isOraclePPTOn_hashedAdvGroup (F : PrimeOrderGroupFamily) {inLen 
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (hbound : ComputableInPolyTime bound F.encDesc encUnary)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPTOn (encPair encUnary F.withSeed.encDesc) encBool
+    IsOraclePPTOn (encProd encUnary F.withSeed.encDesc) encBool
       (fun p => hashedAdvGroup F inLen outLen bound adversary p.1 p.2) := by
-  let ECaller := encPair encUnary F.withSeed.encDesc
-  let EHandler := encPair ECaller (encPair (encFinEnum Unit) encBits)
+  let ECaller := encProd encUnary F.withSeed.encDesc
+  let EHandler := encProd ECaller (encProd (encFinEnum Unit) encBits)
   have htake : IsOraclePPTOn EHandler encBits
       (fun pair : (ℕ × F.withSeed.Desc) × (Unit × List Bool) =>
         List.take (bound pair.1.2.1) <$>
@@ -1802,7 +1805,7 @@ private theorem exists_queryBound_hashedAdvGroup {F : PrimeOrderGroupFamily}
   have hlen :
       (F.withSeed.encDesc (d, List.ofFn seed)).length ≤
         2 * descBound n + 2 + outLen n * (2 * (cB * (descBound n + 1) ^ eB) + 1) := by
-    simp only [length_encPair, encBits_apply, List.length_ofFn]
+    simp only [length_encProd, encBits_apply, List.length_ofFn]
     have hd_len := hdesc n d hd
     have hmul := Nat.mul_le_mul_left (outLen n) (show 2 * bound d + 1 ≤
       2 * (cB * (descBound n + 1) ^ eB) + 1 by lia)

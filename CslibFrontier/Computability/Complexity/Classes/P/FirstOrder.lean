@@ -164,9 +164,9 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
     have hcount : ComputableInPolyTime (fun x => (a x).1 ^ k) enc encUnary :=
       (unary_pow k).comp ha.fst'
     have hstep : ComputableInPolyTime
-        (fun p : γ × List Bool => tableStep p.1 p.2) (encPair enc encBits) encBits := by
+        (fun p : γ × List Bool => tableStep p.1 p.2) (encProd enc encBits) encBits := by
       apply mapToBitsWithInput (range.comp (hcount.comp (fst enc encBits)))
-      have hpar := fst (encPair enc encBits) encUnary
+      have hpar := fst (encProd enc encBits) encUnary
       have hinput := (fst enc encBits).comp hpar
       have hn := ha.fst'.comp hinput
       apply ih 0 (ha.comp hinput)
@@ -176,7 +176,7 @@ private theorem eval_poly {Γ : List ℕ} {α : Type w}
       | inl x => exact (hσ x).comp hinput
       | inr j =>
         exact unary_mod.comp ((unary_div.comp
-          ((snd (encPair enc encBits) encUnary).prod ((unary_pow j.val).comp hn))).prod hn)
+          ((snd (encProd enc encBits) encUnary).prod ((unary_pow j.val).comp hn))).prod hn)
     have hiter : ComputableInPolyTime
         (fun x => (tableStep x)^[(a x).1 ^ k] []) enc encBits := by
       apply iterateWithInput_of_bounded_growth hcount (const []) hstep

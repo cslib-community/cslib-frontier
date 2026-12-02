@@ -43,8 +43,8 @@ private abbrev Params := ((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ
 private abbrev Rows := List (List ℤ)
 
 private def inputEncoding : Params ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))
-    (encPair encUnary encNat)
+  encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
+    (encProd encUnary encNat)
 
 private def rowEncoding : Rows ↪ List Bool := encList (encList encIntBin)
 
@@ -77,12 +77,12 @@ private theorem sampledKeys_ppt
     (sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool))
     (run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool) → List Bool)
     (hsample : IsPPTOn
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
       encBits sample)
     (hrun : ComputableInPolyTime run
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair encBits (encPair encBits encBits))) encBits) :
-    IsPPTOn inputEncoding (encPair encBits encBits) (sampledKeys sample run) := by
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) encBits) :
+    IsPPTOn inputEncoding (encProd encBits encBits) (sampledKeys sample run) := by
   have henc := encodeRows_polyTime
   unfold sampledKeys inputEncoding rowEncoding at *
   refine (isPPTOn_moduleLWECenteredBinomialRows.preprocess
@@ -122,8 +122,8 @@ All dimensions, CBD widths and precision are unary inputs; the modulus is binary
 theorem exists_isPPTOn_moduleLWEKeyGenJoint :
     ∃ generate : (((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ) → ProbComp (List Bool × List Bool),
       IsPPTOn
-        (encPair (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))
-          (encPair encUnary encNat)) (encPair encBits encBits) generate ∧
+        (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
+          (encProd encUnary encNat)) (encProd encBits encBits) generate ∧
       ∀ (k n ηs ηe precision q : ℕ) (hq : 0 < q),
         let : NeZero q := ⟨hq.ne'⟩
         let secrets := eval (OracleComp.replicateFin k

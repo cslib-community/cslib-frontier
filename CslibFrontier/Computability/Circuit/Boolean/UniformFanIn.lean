@@ -364,8 +364,8 @@ private theorem arity_le_encodedLength {n : ℕ} (c : Circuit signature n 1) (i 
   change signature.Arity (c.program.lines i).op ≤ _
   rw [← Line.length_code_snd]
   change g.2.length ≤ _
-  rw [encodedLength, Circuit.encCircuit_apply, length_encPair, Circuit.encCode, length_encPair]
-  rw [Circuit.encGate, length_encPair] at hrow
+  rw [encodedLength, Circuit.encCircuit_apply, length_encProd, Circuit.encCode, length_encProd]
+  rw [Circuit.encGate, length_encProd] at hrow
   dsimp only [Circuit.encGate] at *
   omega
 
@@ -477,7 +477,7 @@ private theorem code_fl {C : (n : ℕ) → Circuit signature n 1}
     (hC : Circuit.IsLogspaceUniform encOp C) :
     ComputableInLogSpace (fun n => (C n).code) encUnary (Circuit.encCode encOp) := by
   have h : ComputableInLogSpace (fun n => (n, (C n).code)) encUnary
-      (encPair encUnary (Circuit.encCode encOp)) :=
+      (encProd encUnary (Circuit.encCode encOp)) :=
     (ComputableInLogSpace.of_eq (encIn := encCircuit 1)
       (f := fun t => (t.1, t.2.code)) fun _ => rfl).comp' hC
   exact (ComputableInLogSpace.snd _ _).comp' h

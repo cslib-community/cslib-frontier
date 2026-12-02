@@ -67,7 +67,7 @@ private theorem depthCoeff_polyTime (k : ℕ) :
 
 private theorem accepts_polyTime (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (CountingExponentAccepts k p.1 p.2))
-      (encPair encNat encUnary) encBool := by
+      (encProd encNat encUnary) encBool := by
   have hB := fst encNat encUnary
   have hM := binary_two_pow.comp (snd encNat encUnary)
   have hC := (depthCoeff_polyTime k).comp hM

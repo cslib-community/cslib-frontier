@@ -60,7 +60,7 @@ relative to the fixed language oracle. Its program has a strict certificate
 for arbitrary replies. -/
 def PPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
   {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
       DecidesByMajority enc p V L}
 
 /-- An ordinary PP verifier can ignore every oracle. -/

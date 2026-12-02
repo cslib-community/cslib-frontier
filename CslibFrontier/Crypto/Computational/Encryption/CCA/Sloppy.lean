@@ -125,8 +125,8 @@ private theorem computableInPolyTime_setLastTrue :
 polynomial time. -/
 theorem isPPT_sloppyAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     {msg₀ msg₁ : ℕ → List Bool → Msg}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg) :
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg) :
     (sloppyAdversary encMsg msg₀ msg₁).IsPPT encMsg :=
   isPPT_maulAdversary hmsg₀ hmsg₁ computableInPolyTime_setLastTrue (by fun_prop)
 
@@ -191,8 +191,8 @@ theorem not_indcca2On_sloppy {Msg : Type} {valid : ℕ → List Bool → Msg →
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Msg}
     {msg₀ msg₁ : ℕ → List Bool → Msg}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg)
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg)
     (hcorrect : ∀ n, (PKE.mk (keyGen n) (encrypt n) (decrypt n)).Correct)
     (hvalid : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
       valid n keys.1 (msg₀ n keys.1) (msg₁ n keys.1) = true)
