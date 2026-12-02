@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.OptimalStopping.Mixtures
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
@@ -22,8 +23,8 @@ import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.SumIntegralComparisons
+import Mathlib.Data.Fin.Tuple.Take
 import Mathlib.MeasureTheory.Integral.Bochner.Basic
-import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts
@@ -130,9 +131,7 @@ round's decision is a measurable function of the prefix observed so far. -/
 
 private theorem sum_Icc_one_eq_sum_range {α : Type*} [AddCommMonoid α] (n : ℕ) (f : ℕ → α) :
     ∑ k ∈ Finset.Icc 1 n, f k = ∑ i ∈ Finset.range n, f (i + 1) := by
-  rw [show Finset.Icc 1 n = Finset.Ico 1 (n + 1) from by
-    ext j; simp only [Finset.mem_Icc, Finset.mem_Ico]; omega,
-    Finset.sum_Ico_eq_sum_range]
+  rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range]
   simp only [Nat.add_sub_cancel, add_comm 1]
 
 /-- The Gilbert–Mosteller threshold sum `S_r(x) = ∑_{j=1}^r (x^{-j} - 1) / j`. -/
@@ -388,9 +387,6 @@ private theorem gmValue_props (r : ℕ) :
 private theorem gmValue_continuousOn (r : ℕ) : ContinuousOn (gmValue r) (Set.Icc 0 1) :=
   (gmValue_props r).1
 
-private theorem gmValue_antitoneOn (r : ℕ) : AntitoneOn (gmValue r) (Set.Icc 0 1) :=
-  (gmValue_props r).2.1
-
 theorem gmValue_nonneg (r : ℕ) {m : ℝ} (hm : m ∈ Set.Icc (0 : ℝ) 1) : 0 ≤ gmValue r m :=
   (gmValue_props r).2.2.1 m hm
 
@@ -491,19 +487,15 @@ private theorem stopIndex_eq_some_iff {α : Type*} (stop : List α → Bool) :
         have h0 := hall 0 (Nat.succ_pos m)
         simp [hst] at h0
 
-private theorem list_take_ofFn {α : Type*} {n m : ℕ} (h : m ≤ n) (x : Fin n → α) :
-    (List.ofFn x).take m = List.ofFn fun i : Fin m => x ⟨i.val, lt_of_lt_of_le i.isLt h⟩ :=
-  List.ext_getElem (by simp [h]) fun j _ _ => by simp
-
 private theorem measurable_stop_step {stop : List ℝ → Bool} {past : List ℝ} {r : ℕ}
     (h : MeasurableRuleFrom stop past r) (k : Fin r) :
     Measurable fun x : Fin r → ℝ =>
       stop (((List.ofFn x).take (k.val + 1)).reverse ++ past) := by
   have heq : (fun x : Fin r → ℝ => stop (((List.ofFn x).take (k.val + 1)).reverse ++ past)) =
       (fun v : Fin (k.val + 1) → ℝ => stop ((List.ofFn v).reverse ++ past)) ∘
-        (fun (x : Fin r → ℝ) (i : Fin (k.val + 1)) =>
-          x ⟨i.val, Nat.lt_of_lt_of_le i.isLt k.isLt⟩) := by
-    funext x; simp only [Function.comp_apply, list_take_ofFn (Nat.succ_le_of_lt k.isLt)]
+        Fin.take (k.val + 1) (Nat.succ_le_of_lt k.isLt) := by
+    funext x
+    simp only [Function.comp_apply, Fin.ofFn_take_eq_take_ofFn (Nat.succ_le_of_lt k.isLt)]
   rw [heq]
   exact (h k).comp (measurable_pi_iff.mpr fun _ => measurable_pi_apply _)
 
@@ -572,7 +564,6 @@ private theorem iidUniform_all_le (r : ℕ) {y : ℝ} (hy : y ∈ Set.Icc (0 : �
   rw [hset, iidUniform, Measure.pi_pi]
   simp only [h1, Finset.prod_const, Finset.card_univ, Fintype.card_fin, ENNReal.ofReal_pow hy.1]
 
--- Use open intervals for the sections of the Tonelli domain. Endpoints have zero volume.
 private theorem ofReal_intervalIntegral_eq_lintegral {f : ℝ → ℝ} {a b : ℝ}
     (hab : a ≤ b) (hint : IntervalIntegrable f volume a b)
     (hnn : ∀ w ∈ Set.Ioc a b, 0 ≤ f w) :
@@ -582,20 +573,11 @@ private theorem ofReal_intervalIntegral_eq_lintegral {f : ℝ → ℝ} {a b : �
   filter_upwards [ae_restrict_mem measurableSet_Ioc] with w hw
   exact hnn w hw
 
-private theorem foldl_max_le_iff (l : List ℝ) (a x : ℝ) :
-    l.foldl max a ≤ x ↔ a ≤ x ∧ ∀ y ∈ l, y ≤ x := by
-  induction l generalizing a with
-  | nil => simp
-  | cons y tl ih =>
-    simp only [List.foldl_cons, ih, max_le_iff, List.mem_cons, forall_eq_or_imp]; tauto
-
 private theorem list_max_mem_Icc (past : List ℝ) (hpast : ∀ y ∈ past, y ∈ Set.Icc (0 : ℝ) 1) :
     past.foldl max 0 ∈ Set.Icc (0 : ℝ) 1 ∧
-      ∀ x : ℝ, 0 ≤ x → ((∀ y ∈ past, y ≤ x) ↔ past.foldl max 0 ≤ x) := by
-  have hle1 : past.foldl max 0 ≤ 1 :=
-    (foldl_max_le_iff past 0 1).mpr ⟨zero_le_one, fun y hy => (hpast y hy).2⟩
-  have hge0 : 0 ≤ past.foldl max 0 := ((foldl_max_le_iff past 0 _).mp le_rfl).1
-  exact ⟨⟨hge0, hle1⟩, fun x hx => by simp [foldl_max_le_iff, hx]⟩
+      ∀ x : ℝ, 0 ≤ x → ((∀ y ∈ past, y ≤ x) ↔ past.foldl max 0 ≤ x) :=
+  ⟨⟨List.le_foldl_max_self past 0, List.foldl_max_le zero_le_one fun y hy => (hpast y hy).2⟩,
+    fun _ hx => ⟨List.foldl_max_le hx, fun h _ hy => (List.mem_le_foldl_max hy).trans h⟩⟩
 
 private theorem lintegral_unitUniform_gmStep (r : ℕ) {m : ℝ} (hmIcc : m ∈ Set.Icc (0 : ℝ) 1) :
     ∫⁻ y, ENNReal.ofReal (if y < m then gmValue r m else max (y ^ r) (gmValue r y))
@@ -632,18 +614,9 @@ private theorem lintegral_unitUniform_gmStep (r : ℕ) {m : ℝ} (hmIcc : m ∈ 
       (gmValue_nonneg r ⟨hmIcc.1.trans hy.1, hy.2⟩).trans (le_max_right _ _))]
   rfl
 
-private theorem list_max_cons {past : List ℝ} (hpast : ∀ z ∈ past, z ∈ Set.Icc (0 : ℝ) 1)
-    {y : ℝ} (hy : y ∈ Set.Icc (0 : ℝ) 1) :
+private theorem list_max_cons (past : List ℝ) (y : ℝ) :
     (y :: past).foldl max 0 = max (past.foldl max 0) y := by
-  refine le_antisymm ?_ ?_
-  · rw [foldl_max_le_iff]
-    refine ⟨le_max_of_le_left (list_max_mem_Icc past hpast).1.1, fun z hz => ?_⟩
-    rcases List.mem_cons.mp hz with rfl | hz'
-    · exact le_max_right _ _
-    · exact (((foldl_max_le_iff past 0 _).mp le_rfl).2 z hz').trans (le_max_left _ _)
-  · have h := (foldl_max_le_iff (y :: past) 0 _).mp le_rfl
-    exact max_le ((foldl_max_le_iff past 0 _).mpr
-      ⟨h.1, fun z hz => h.2 z (List.mem_cons_of_mem y hz)⟩) (h.2 y List.mem_cons_self)
+  rw [List.foldl_cons, max_comm 0 y, List.foldl_assoc, max_comm]
 
 private theorem winsFrom_cons_of_stop_true {stop : List ℝ → Bool} {past : List ℝ} {r : ℕ}
     {y : ℝ} (hst : stop (y :: past) = true) (hy : ∀ z ∈ past, z ≤ y) :
@@ -727,7 +700,7 @@ private theorem iidUniform_winsFrom_le (stop : List ℝ → Bool) :
           (List.mem_cons.mp hz).elim (· ▸ hyIcc) (hpast z)
         refine (iidUniform_winsFrom_le stop r (y :: past) hpast'
           (measurableRuleFrom_cons hmeas y)).trans ?_
-        rw [list_max_cons hpast hyIcc]
+        rw [list_max_cons]
         split_ifs with hlt
         · rw [max_eq_left hlt.le]
         · rw [max_eq_right (not_lt.mp hlt)]
@@ -775,7 +748,7 @@ private theorem iidUniform_winsFrom_gmThresholdRule (n : ℕ) :
       · have hst : gmThresholdRule n (y :: past) = false :=
           Bool.eq_false_iff.mpr fun ht => hstop (hrule_iff.mp ht)
         rw [winsFrom_cons_of_stop_false hst, iidUniform_winsFrom_gmThresholdRule n r (y :: past)
-          (by simp; omega) hpast', list_max_cons hpast hyIcc]
+          (by simp; omega) hpast', list_max_cons]
         by_cases hlt : y < m
         · simp only [m, hlt, ↓reduceIte, max_eq_left hlt.le]
         · have hmy : m ≤ y := not_lt.mp hlt
@@ -1068,15 +1041,6 @@ private theorem list_ofFn_insertNth {α : Type*} :
         simp only [Fin.cons_succ]
         exact congrArg (z 0 :: ·) (list_ofFn_insertNth k m (Fin.tail z))
 
-private theorem list_reverse_map_split {α β : Type*} (l : List α) (f : α → β) {k : ℕ} :
-    (l.reverse.map f).drop (l.length - k) = ((l.map f).take k).reverse ∧
-    (l.reverse.map f).take (l.length - k) = ((l.map f).drop k).reverse := by
-  have hrev : l.reverse.map f = ((l.map f).drop k).reverse ++ ((l.map f).take k).reverse := by
-    rw [List.map_reverse, ← List.reverse_append, List.take_append_drop]
-  have hlen : ((l.map f).drop k).reverse.length = l.length - k := by simp
-  rw [hrev, ← hlen]
-  exact ⟨List.drop_left, List.take_left⟩
-
 /-- Deterministic `n`-item rule obtained by injecting a fixed value `m` at position `k : Fin (n+1)`
 and rescaling all observed values via `u ↦ m + (1 - m) * u`. -/
 private def injectRule {n : ℕ} (stop : List ℝ → Bool) (k : Fin (n + 1)) (m : ℝ) : List ℝ → Bool :=
@@ -1105,7 +1069,6 @@ private theorem measurableRule_injectRule {n : ℕ} {stop : List ℝ → Bool}
     rw [hrew]
     exact (hmeas ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩).comp hfv
   · push Not at hjk
-    have hsplit (v : Fin (j.val + 1) → ℝ) := list_reverse_map_split (List.ofFn v) f (k := k.val)
     let g1 : (Fin (j.val + 1) → ℝ) → (Fin (k.val + 1) → ℝ) := fun v =>
       Fin.snoc (fun i : Fin k.val => f (v ⟨i.val, by omega⟩)) m
     let k' : Fin (j.val + 2) := ⟨k.val, by omega⟩
@@ -1126,13 +1089,20 @@ private theorem measurableRule_injectRule {n : ℕ} {stop : List ℝ → Bool}
         (fun p : Bool × Bool => !p.1 && p.2) ∘ fun v =>
           (stop (List.ofFn (g1 v)).reverse, stop (List.ofFn (g2 v)).reverse) := by
       funext v
-      obtain ⟨hdrop, htake⟩ := hsplit v
-      simp only [List.length_ofFn, List.map_ofFn] at hdrop htake
+      have hdrop : ((List.ofFn v).reverse.map f).drop (j.val + 1 - k.val) =
+          ((List.ofFn (f ∘ v)).take k.val).reverse := by
+        simpa only [List.length_ofFn, List.map_reverse, List.map_ofFn] using
+          (List.reverse_take (l := List.ofFn (f ∘ v)) (i := k.val)).symm
+      have htake : ((List.ofFn v).reverse.map f).take (j.val + 1 - k.val) =
+          ((List.ofFn (f ∘ v)).drop k.val).reverse := by
+        simpa only [List.length_ofFn, List.map_reverse, List.map_ofFn] using
+          (List.reverse_drop (l := List.ofFn (f ∘ v)) (i := k.val)).symm
       have h1 : m :: ((List.ofFn v).reverse.map f).drop (j.val + 1 - k.val) =
           (List.ofFn (g1 v)).reverse := by
-        rw [hdrop, ← List.reverse_concat, list_take_ofFn (show k.val ≤ j.val + 1 by omega),
-          List.ofFn_succ']
-        simp [g1, Fin.snoc_last, Fin.snoc_castSucc]
+        rw [hdrop, ← List.reverse_concat,
+          ← Fin.ofFn_take_eq_take_ofFn (show k.val ≤ j.val + 1 by omega), List.ofFn_succ']
+        simp only [g1, Fin.snoc_last, Fin.snoc_castSucc, List.concat_eq_append]
+        rfl
       have h2 : ((List.ofFn v).reverse.map f).take (j.val + 1 - k.val) ++
             m :: ((List.ofFn v).reverse.map f).drop (j.val + 1 - k.val) =
           (List.ofFn (g2 v)).reverse := by
@@ -1192,9 +1162,16 @@ private theorem wins_injectRule_of_wins {n : ℕ} (hn : 1 ≤ n) (stop : List �
         have hv : (k.succAbove i).val = i.val + 1 := by
           simp [Fin.succAbove, Fin.lt_def, show ¬ (i.val < k.val) by omega]
         omega
-      obtain ⟨hdrop, htake⟩ := list_reverse_map_split ((List.ofFn y).take (j + 1)) f (k := k.val)
-      simp only [List.length_take, List.length_ofFn, min_eq_left (Nat.succ_le_of_lt hjn),
-        hmap_take, List.take_take, min_eq_left (show k.val ≤ j + 1 by omega)] at hdrop htake
+      have hlen_z : ((List.ofFn z).take (j + 1)).length = j + 1 := by simp; omega
+      have hdrop : (((List.ofFn y).take (j + 1)).reverse.map f).drop (j + 1 - k.val) =
+          ((List.ofFn z).take k.val).reverse := by
+        simpa only [hlen_z, List.map_reverse, hmap_take, List.take_take,
+          min_eq_left (show k.val ≤ j + 1 by omega)] using
+          (List.reverse_take (l := (List.ofFn z).take (j + 1)) (i := k.val)).symm
+      have htake : (((List.ofFn y).take (j + 1)).reverse.map f).take (j + 1 - k.val) =
+          (((List.ofFn z).take (j + 1)).drop k.val).reverse := by
+        simpa only [hlen_z, List.map_reverse, hmap_take] using
+          (List.reverse_drop (l := (List.ofFn z).take (j + 1)) (i := k.val)).symm
       have hhist_k : m :: (((List.ofFn y).take (j + 1)).reverse.map f).drop (j + 1 - k.val) =
           ((List.ofFn x).take (k.val + 1)).reverse := by
         rw [hdrop, hx_list, List.take_append, hlen_tk, Nat.add_sub_cancel_left,
