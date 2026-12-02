@@ -1179,6 +1179,14 @@ private theorem list_lookup_map_snd_inst {K V₁ V₂ : Type} (inst : BEq K) (f 
   | cons hd tl ih =>
     cases h : (@BEq.beq K inst k hd.1) <;> simp [List.lookup, h, ih]
 
+private theorem list_lookup_map_snd_dec {K V₁ V₂ : Type} [BEq K] [LawfulBEq K] [DecidableEq K]
+    (f : V₁ → V₂) (l : List (K × V₁)) (k : K) :
+    @List.lookup K V₂ (@instBEqOfDecidableEq K inferInstance) k
+        (l.map fun x => (x.1, f x.2)) =
+      (l.lookup k).map f := by
+  rw [list_lookup_instBEq_eq_dec]
+  exact list_lookup_map_snd_inst inferInstance f l k
+
 private theorem list_mem_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K]
     {k : K} {v : V} {l : List (K × V)} (h : l.lookup k = some v) :
     (k, v) ∈ l := by
@@ -1221,6 +1229,197 @@ private theorem oracleRunWith_map_state_of_costBounded
       PMF.map_bind]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ ha => ?_
     exact ih a (rem - cost q) s' (hk a) (hpreserve rem q s hinv hq a s' ha)
+
+private theorem oracleRunWith_invariant_of_costBounded
+    {Query : Type} {spec : OracleSpec Query} {α S : Type}
+    (cost : Query → ℕ) (step : (q : Query) → StateT S PMF (spec q))
+    (Inv : ℕ → S → Prop)
+    (hmono : ∀ r₁ r₂ s, r₁ ≤ r₂ → Inv r₂ s → Inv r₁ s)
+    (hpreserve : ∀ rem q s, Inv rem s → cost q ≤ rem →
+      ∀ a s', (a, s') ∈ (step q s).support → Inv (rem - cost q) s') :
+    ∀ (program : OracleComp spec α) (rem : ℕ) (s : S),
+      OracleComp.IsCostBounded cost program rem → Inv rem s →
+        ∀ res s', (res, s') ∈ (OracleComp.runWith step program s).support → Inv 0 s' := by
+  intro program
+  induction program with
+  | pure a =>
+    intro rem s _ hinv res s' hsup
+    change (res, s') ∈ (PMF.pure (a, s)).support at hsup
+    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hsup
+    exact hsup.2 ▸ hmono 0 rem s (Nat.zero_le rem) hinv
+  | liftBind q k ih =>
+    intro rem s hcost hinv res s' hsup
+    rw [OracleComp.IsCostBounded.liftBind_iff] at hcost
+    rw [oracleRunWith_liftBind, PMF.mem_support_bind_iff] at hsup
+    obtain ⟨⟨a, s₁⟩, ha, hsup'⟩ := hsup
+    exact ih a (rem - cost q) s₁ (hcost.2 a) (hpreserve rem q s hinv hcost.1 a s₁ ha) res s' hsup'
+
+private theorem eval_run_run_interpret_savedWordReplay
+    {Q₂ S : Type} {S₂ : Q₂ → Type} {k : ℕ} {Control : Type}
+    (machine : Turing.MultiTapePTM k Bool Control Bool) (c d keyC keyD n : ℕ)
+    (pk coins : List Bool)
+    (handler : (q : Bool × List Bool) → StateT S (ProbOracleComp S₂) (List Bool))
+    (O : (q : Q₂) → ProbComp (S₂ q)) (s0 : S) :
+    ProbComp.eval (((OracleComp.interpret
+      (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+        handler)
+      (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
+        c d keyC keyD (n, pk, coins))).run s0).run O) =
+    OracleComp.runWith (fun q st => ProbComp.eval ((handler q st).run O))
+      (ROMSignature.savedWordReplay machine
+        (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
+        c d keyC keyD (n, pk, coins)) s0 := by
+  rw [ProbOracleComp.eval_run_eq_evalWith, ProbOracleComp.evalWith_run_interpret,
+    ROMSignature.savedWordReplay_eq_interpret machine _ c d keyC keyD (n, pk, coins),
+    ProbOracleComp.runWith_interpret]
+  simp only [← ProbOracleComp.eval_run_eq_evalWith]
+  congr 1 with q st : 2
+  exact ProbOracleComp.runWith_query _ (q.1, q.2) st
+
+private theorem eval_run_interpret_savedWordReplay
+    {S : Type} {k : ℕ} {Control : Type}
+    (machine : Turing.MultiTapePTM k Bool Control Bool) (c d keyC keyD n : ℕ)
+    (pk coins : List Bool)
+    (handler : (q : Bool × List Bool) → StateT S ProbComp (List Bool)) (s0 : S) :
+    ProbComp.eval ((OracleComp.interpret
+      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) handler)
+      (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
+        c d keyC keyD (n, pk, coins))).run s0) =
+    OracleComp.runWith (fun q st => ProbComp.eval (handler q st))
+      (ROMSignature.savedWordReplay machine
+        (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
+        c d keyC keyD (n, pk, coins)) s0 := by
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith,
+    ROMSignature.savedWordReplay_eq_interpret machine _ c d keyC keyD (n, pk, coins),
+    ProbOracleComp.runWith_interpret]
+  congr 1 with q st : 2
+  exact ProbOracleComp.runWith_query _ (q.1, q.2) st
+
+private theorem runWith_interpret_post_map
+    {Q₁ Q₂ State α β : Type} {S₁ : Q₁ → Type} {S₂ : Q₂ → Type}
+    (mid : (q : Q₂) → StateT State PMF (S₂ q))
+    (adapt : (q : Q₁) → ProbOracleComp S₂ (S₁ q))
+    (prog : OracleComp S₁ α) (f : α → β) (s0 : State) :
+    ProbOracleComp.runWith mid
+        (OracleComp.interpret adapt prog >>= fun res => pure (f res)) s0 =
+      (OracleComp.runWith (fun q st => ProbOracleComp.runWith mid (adapt q) st) prog s0).map
+        fun (res, st) => (f res, st) := by
+  simp only [runWith_norm, ProbOracleComp.runWith_interpret, ← PMF.bind_pure_comp]
+  rfl
+
+private theorem runWith_interpret_savedWordReplay_post_map
+    {Q₂ State β : Type} {S₂ : Q₂ → Type} {tLen k : ℕ} {Control : Type}
+    (mid : (q : Q₂) → StateT State PMF (S₂ q))
+    (adapt : (q : List Bool ⊕ List Bool) → ProbOracleComp S₂
+      (ROMSignature.ForgerSpec (List Bool) (List Bool) (List Bool) (BitString tLen) q))
+    (machine : Turing.MultiTapePTM k Bool Control Bool) (c d keyC keyD n : ℕ)
+    (pk coins : List Bool) (f : List Bool × List Bool → β) (s0 : State) :
+    ProbOracleComp.runWith mid
+        (OracleComp.interpret adapt
+          (ROMSignature.savedWordReplay machine (ROMSignature.wordQuery (encBitString tLen))
+            c d keyC keyD (n, pk, coins)) >>= fun res => pure (f res)) s0 =
+      (OracleComp.runWith
+        (fun req st => ProbOracleComp.runWith mid
+          (OracleComp.interpret adapt (ROMSignature.wordQuery (encBitString tLen) req.1 req.2)) st)
+        (ROMSignature.savedWordReplay machine
+          (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
+          c d keyC keyD (n, pk, coins)) s0).map
+        fun (res, st) => (f res, st) := by
+  rw [ROMSignature.savedWordReplay_eq_interpret machine _ c d keyC keyD (n, pk, coins),
+    OracleComp.interpret_interpret]
+  exact runWith_interpret_post_map mid _ _ f s0
+
+private theorem runWith_run_interpret_post_map
+    {Q₁ Q₂ State B α β : Type} {S₁ : Q₁ → Type} {S₂ : Q₂ → Type}
+    (mid : (q : Q₂) → StateT State PMF (S₂ q))
+    (adapt : (q : Q₁) → StateT B (ProbOracleComp S₂) (S₁ q))
+    (prog : OracleComp S₁ α) (f : α → β) (s0 : State) (b0 : B) :
+    ProbOracleComp.runWith mid
+        ((OracleComp.interpret adapt prog).run b0 >>= fun res => pure (f res.1)) s0 =
+      (OracleComp.runWith
+        (fun q st => (ProbOracleComp.runWith mid ((adapt q).run st.2) st.1).map
+          fun ((a, b), c) => (a, c, b))
+        prog (s0, b0)).map fun (res, st, _) => (f res, st) := by
+  have hlift :
+      OracleComp.interpret adapt prog =
+      OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) adapt)
+        (OracleComp.interpret (fun q => ProbOracleComp.query (spec := S₁) q) prog) := by
+    rw [OracleComp.interpret_interpret]
+    congr 1 with q
+    simp only [ProbOracleComp.query, OracleComp.interpret_query]
+  let rawL : (q : Q₁) → StateT (B × State) PMF (S₁ q) :=
+    fun q st =>
+      (ProbOracleComp.runWith mid ((adapt q).run st.1) st.2).map fun ((a, b), c) => (a, b, c)
+  have hms :
+      (OracleComp.runWith rawL prog (b0, s0)).map (fun (a, s') => (a, s'.swap)) =
+        OracleComp.runWith
+          (fun q st => (ProbOracleComp.runWith mid ((adapt q).run st.2) st.1).map
+            fun ((a, b), c) => (a, c, b))
+          prog (s0, b0) :=
+    oracleRunWith_map_state_of_invariant rawL _ Prod.swap (fun _ => True)
+      (fun _ _ _ _ _ _ => trivial)
+      (fun q ⟨b, st⟩ _ => by dsimp only [rawL, Prod.swap]; rw [PMF.map_comp]; rfl)
+      prog (b0, s0) trivial
+  have hq : (fun q => ProbOracleComp.runWith rawL (ProbOracleComp.query q)) = rawL := by
+    funext q st
+    exact ProbOracleComp.runWith_query rawL q st
+  rw [ProbOracleComp.runWith_bind, hlift, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_interpret, PMF.bind_map]
+  dsimp only [Function.comp_def]
+  change (OracleComp.runWith (fun q => ProbOracleComp.runWith rawL (ProbOracleComp.query q))
+      prog (b0, s0)).bind (fun x => ProbOracleComp.runWith mid (pure (f x.1)) x.2.2) = _
+  simp only [hq, ProbOracleComp.runWith_pure]
+  rw [← hms, PMF.map_comp, ← PMF.bind_pure_comp]
+  rfl
+
+private theorem runWith_run_interpret_savedWordReplay_post_map
+    {Q₂ State B β : Type} {S₂ : Q₂ → Type} {tLen k : ℕ} {Control : Type}
+    (mid : (q : Q₂) → StateT State PMF (S₂ q))
+    (adapt : (q : List Bool ⊕ List Bool) → StateT B (ProbOracleComp S₂)
+      (ROMSignature.ForgerSpec (List Bool) (List Bool) (List Bool) (BitString tLen) q))
+    (machine : Turing.MultiTapePTM k Bool Control Bool) (c d keyC keyD n : ℕ)
+    (pk coins : List Bool) (f : List Bool × List Bool → β) (s0 : State) (b0 : B) :
+    ProbOracleComp.runWith mid
+        ((OracleComp.interpret adapt
+          (ROMSignature.savedWordReplay machine (ROMSignature.wordQuery (encBitString tLen))
+            c d keyC keyD (n, pk, coins))).run b0 >>= fun res => pure (f res.1)) s0 =
+      (OracleComp.runWith
+        (fun req st => (ProbOracleComp.runWith mid
+          ((OracleComp.interpret adapt
+            (ROMSignature.wordQuery (encBitString tLen) req.1 req.2)).run st.2) st.1).map
+          fun ((a, b), c) => (a, c, b))
+        (ROMSignature.savedWordReplay machine
+          (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
+          c d keyC keyD (n, pk, coins)) (s0, b0)).map
+        fun (res, st, _) => (f res, st) := by
+  rw [ROMSignature.savedWordReplay_eq_interpret machine _ c d keyC keyD (n, pk, coins),
+    OracleComp.interpret_interpret]
+  exact runWith_run_interpret_post_map mid _ _ f s0 b0
+
+private theorem encBitString_ofList_eq {tLen : ℕ} {w : List Bool} (hw : w.length = tLen) :
+    encBitString tLen (BitString.ofList tLen w) = w := by
+  simp [encBitString_apply, BitString.ofFn_ofList hw]
+
+private theorem eval_bind_take_decodeWordPSReplyList
+    {tLen bound psB : ℕ} {α : Type}
+    {O_w : ProbComp (List Bool)} {O_t : ProbComp (BitString tLen × Option (BoundedWord bound))}
+    (hO_bound : ∀ w ∈ (ProbComp.eval O_w).support, w.length ≤ psB)
+    (hO_eq : ProbComp.eval O_w =
+      (ProbComp.eval O_t).map fun yx =>
+        encProd encBits (encOption encBits) (encBitString tLen yx.1, yx.2.map Subtype.val))
+    (k : List Bool × Option (List Bool) → PMF α) :
+    (ProbComp.eval O_w).bind
+      (fun yxWord => k (decodeWordPSReplyList tLen (List.take psB yxWord))) =
+    (ProbComp.eval O_t).bind
+      (fun yx => k (encBitString tLen yx.1, yx.2.map Subtype.val)) := by
+  rw [hO_eq, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun yx hyx => ?_
+  have hlen := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yx, hyx, rfl⟩)
+  dsimp only [Function.comp_def]
+  rw [List.take_of_length_le hlen,
+    decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
 
 private theorem negligible_inv_two_pow_targetLen_of_wordPreimageResistant
     (sys : WordTrapdoorPreimageSystem) (hInv : WordPreimageResistant sys) :

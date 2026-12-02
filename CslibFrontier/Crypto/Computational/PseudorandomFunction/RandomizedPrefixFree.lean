@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -35,7 +36,8 @@ program's query budget. An independent encoding key therefore makes a pair of ca
 prefix-compatible with probability at most `choose(Q, 2) * ε`. This is the ideal-game
 bound toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 238, equation (6.26).
 The asymptotic word-model composition theorem applies this bound and two certified prefix-free
-reductions. The comparison with the textbook domains and the CMAC instance are tracked in #5801.
+reductions. The comparison with the textbook domains and the CMAC instance are tracked in
+#5801.
 
 ## Main definitions
 
@@ -47,6 +49,8 @@ reductions. The comparison with the textbook domains and the CMAC instance are t
   conflict among the valid messages cached by an ideal PRF.
 * `randomizedPrecomposition_indistinguishable`: asymptotic PRF security for randomized
   precomposition in the strict oracle-PPT word model.
+* `randomizedBlockPrecomposition_indistinguishable`: the specialization for encoders whose
+  outputs are nonempty bounded lists of bit blocks at levels admitting source queries.
 -/
 
 public section
@@ -1016,5 +1020,51 @@ theorem randomizedPrecomposition_indistinguishable
   exact advantage_randomizedPrecomposition_le seed valid targetValid encode outLen F A n (Q n)
     (ε n) (hencode n) (htarget n) hF.length_eq (by simpa only [Q, List.length_nil, Nat.add_zero]
       using (hbudget n []).1)
+
+/-- Bounded-block composition in the strict oracle-PPT word model, a step toward
+[BonehShoup2023], v0.6, Theorem 6.9, pp. 237–238. The evaluator concatenates at most
+`maxBlocks n` bit blocks on valid source queries, and randomized prefix-freeness ensures
+the output is nonempty. The target PRF accepts nonempty aligned words within the cap.
+Width zero is allowed at levels where the source domain is empty. The independent source
+check and registration are tracked in #5801. -/
+theorem randomizedBlockPrecomposition_indistinguishable
+    {seed : ℕ → ProbComp (List Bool)} {valid : ℕ → List Bool → Bool}
+    {blockWidth maxBlocks outLen : ℕ → ℕ}
+    (hwidth : ∀ n q, valid n q = true → 0 < blockWidth n)
+    {rpf : ∀ n, List Bool → {w : List Bool // valid n w = true} →
+      {blocks : List (BitString (blockWidth n)) // blocks.length ≤ maxBlocks n}}
+    {encode : ℕ → List Bool → List Bool → List Bool}
+    {F : List Bool → List Bool → List Bool} {ε : ℕ → ℝ≥0}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (heval : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hrpf : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key msg => (rpf n key msg).val) (ε n : ℝ≥0∞))
+    (hencode : ∀ n key msg, encode n key msg.val =
+      (rpf n key msg).val.flatMap List.ofFn)
+    (hε : Negligible ε)
+    (hF : PrefixFreePseudorandomFunctionOn (fun n word =>
+      decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word) outLen F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
+      (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
+      (IsOraclePPT (Operation := Unit) encBool) := by
+  have hflat (n : ℕ) : IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key (msg : {w : List Bool // valid n w = true}) => encode n key msg.val)
+      (ε n : ℝ≥0∞) := by
+    by_cases hn : 0 < blockWidth n
+    · simpa only [hencode] using (hrpf n).flatMap_ofFn hn
+    · exact ⟨fun _ msg => (hn (hwidth n msg.val msg.property)).elim,
+        fun {msg _} _ => (hn (hwidth n msg.val msg.property)).elim⟩
+  refine randomizedPrecomposition_indistinguishable hseed hvalid heval houtLen hflat ?_ hε hF
+  intro n key _ msg hmsg
+  have hlen := List.length_pos_iff.mpr ((hflat n).ne_nil key ⟨msg, hmsg⟩)
+  rw [Bool.and_eq_true, decide_eq_true_eq]
+  refine ⟨hlen, ?_⟩
+  rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
+  simpa [boundedBlockWordValid, List.length_flatMap] using
+    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property
 
 end Cslib.Crypto.PRF
