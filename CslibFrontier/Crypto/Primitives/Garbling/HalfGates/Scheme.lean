@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Conventional
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.List.Flatten
 
@@ -553,33 +552,6 @@ theorem block_parts {w : ℕ} {a b cts more : List Bool} (d : Bool) (ha : a.leng
   · simpa only [List.append_assoc, List.singleton_append, List.cons_append] using
       List.drop_left' (l₁ := a ++ b ++ [d]) (l₂ := cts ++ more) (by simp [hb]; omega)
 
-/-- Reading a `w`-bit wire index `a ≤ n + g` from a prefix of length `n + g` of an `(n + s)`-entry
-wire table recovers `a` whenever `n + s < 2 ^ w` and `g < s`. -/
-theorem boundedBinaryValue_take_ofFn_lowBits {α : Type} {n s w g a : ℕ}
-    (f : Fin (n + s) → α) (hg : g < s) (hw : n + s < 2 ^ w) (ha : a ≤ n + g) :
-    BitString.boundedBinaryValue ((List.ofFn f).take (n + g)).length
-      (BitString.lowBits w a).reverse = a := by
-  rw [BitString.boundedBinaryValue_eq, ← ofBits_reverse, List.reverse_reverse,
-    ofBits_lowBits (by omega), List.length_take, List.length_ofFn]
-  omega
-
-/-- Splitting the flattened input-label word into `n` rows of length `k + 2` recovers the input
-prefix of the full wire-label table whenever `A` agrees with `X` on input wires. -/
-theorem listRows_flatten_labelBits_eq_take {k n s : ℕ}
-    (X : Fin n → BitString (k + 1) × Bool) (A : Wire n s → BitString (k + 1) × Bool)
-    (hX : ∀ i, A (.input i) = X i) :
-    BitString.listRows n (k + 2) (List.ofFn fun i => labelBits (X i)).flatten =
-      (List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).take n := by
-  apply List.ext_getElem (by simp)
-  intro i h₁ h₂
-  simp only [BitString.length_listRows] at h₁
-  have hin : (Wire.ofNat i (by omega) : Wire n s) = .input ⟨i, h₁⟩ :=
-    Wire.toNat_injective (by simp)
-  simp only [BitString.listRows, List.getElem_map, List.getElem_range, List.getElem_take,
-    List.getElem_ofFn, hin, hX]
-  exact BitString.listRow_flatten_ofFn (fun i => labelBits (X i))
-    (fun _ => length_labelBits _) ⟨i, h₁⟩
-
 /-- One gate of `Ev` on the labels of the earlier wires of a fixed point of an evaluation round, at
 the position of the gate's block, appends the label of the gate and moves past the block. -/
 private theorem evalGate_take (k : ℕ) (f : XorAndCircuit)
@@ -604,6 +576,7 @@ private theorem evalGate_take (k : ℕ) (f : XorAndCircuit)
   have hl := toNat_left_lt (toCircuit f) g
   have hr := toNat_right_lt (toCircuit f) g
   have hgs := g.isLt
+  have hsize : f.circuit.n + (toCircuit f).size < 2 ^ w := Nat.lt_size_self _
   have hg : (g : ℕ) < (List.ofFn blocks).length := by simp
   rw [evalGate, List.drop_flatten_take _ hg, List.length_flatten_take_succ _ hg,
     List.getElem_ofFn]
@@ -617,8 +590,9 @@ private theorem evalGate_take (k : ℕ) (f : XorAndCircuit)
     (BitString.length_lowBits w ((right (toCircuit f) g).toNat + 1))
   simp only [hblocks, encodeGate] at hp₁ hp₂ hp₃ hp₄ ⊢
   rw [hp₁, hp₂, hp₃, ← List.drop_drop (i := k + 2) (j := 2 * w + 1), hp₄,
-    boundedBinaryValue_take_ofFn_lowBits (w := w) _ hgs (Nat.lt_size_self _) (by omega),
-    boundedBinaryValue_take_ofFn_lowBits (w := w) _ hgs (Nat.lt_size_self _) (by omega),
+    List.length_take, List.length_ofFn,
+    PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
+    PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
     Nat.add_sub_cancel, Nat.add_sub_cancel,
     getD_take_labels A (by omega) (by omega), getD_take_labels A (by omega) (by omega),
     Wire.ofNat_toNat, Wire.ofNat_toNat, List.take_add_one (i := f.circuit.n + g),
@@ -652,7 +626,7 @@ theorem evalWord_encodeFn (k : ℕ) (f : XorAndCircuit)
     evalWord hash (encodeFn k (toCircuit f) table)
         (List.ofFn fun i => labelBits (X i)).flatten =
       (List.ofFn fun o => labelBits (A ((toCircuit f).outputs o))).flatten := by
-  have hinit := listRows_flatten_labelBits_eq_take X A fun i => by
+  have hinit := PointPermute.listRows_flatten_labelBits_eq_take X A fun i => by
     simpa only [evalStep] using (hA (.input i)).symm
   let w := PointPermute.wireWidth f.circuit.n (toCircuit f).size
   let blocks := List.ofFn fun g => encodeGate k w (toCircuit f) table g

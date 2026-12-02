@@ -553,14 +553,12 @@ theorem multiDDHRealTupleLaw_naorReingoldLevelTest (d : F.Desc) {n : ℕ} (k : �
 `naorReingoldTableEval` and any oracle continuation `f`, matching depth `k + 1`. -/
 theorem multiDDHRandomTupleLaw_bind_naorReingoldTableEval {β : Type} (d : F.Desc) {n : ℕ}
     (k : ℕ) (hk : k < n) (f : (BitString n → F.Carrier d) → PMF β) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun _ =>
-      (F.multiDDHRandomTupleLaw d (BitString k)).bind fun T =>
-        (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
-          f (F.naorReingoldTableEval d k hk T α)) =
+    ((F.multiDDHRandomTupleLaw d (BitString k)).bind fun T =>
+      (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
+        f (F.naorReingoldTableEval d k hk T α)) =
       (PMF.uniformOfFintype (BitString (k + 1) → ZMod (F.order d))).bind fun B =>
         (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
           f (F.naorReingoldHybridEval d (k + 1) B α) := by
-  rw [PMF.bind_const]
   simp only [multiDDHRandomTupleLaw]
   relabel_uniform (fun (T : BitString k → ZMod (F.order d) × ZMod (F.order d))
       (p : BitString (k + 1)) =>
@@ -591,7 +589,7 @@ theorem multiDDHRandomTupleLaw_naorReingoldLevelTest (d : F.Desc) {n : ℕ} (k :
         (F.naorReingoldLevelTest d k hk adv (α_k • F.generator d))) =
       F.naorReingoldHybridGame d n (k + 1) adv := by
   unfold naorReingoldLevelTest
-  simpa only [naorReingoldHybridGame, PMF.monad_bind_eq_bind] using
+  simpa only [naorReingoldHybridGame, PMF.monad_bind_eq_bind, PMF.bind_const] using
     F.multiDDHRandomTupleLaw_bind_naorReingoldTableEval d k hk (F.naorReingoldEvalWithFn d n adv)
 
 /-- **Single-level Naor–Reingold prefix-hybrid bound**: for every `k < n`, the advantage between

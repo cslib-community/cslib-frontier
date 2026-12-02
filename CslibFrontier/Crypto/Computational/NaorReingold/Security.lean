@@ -318,7 +318,7 @@ private theorem multiDDHRandomTupleLaw_naorReingoldWordLevelTest (F : PrimeOrder
         (naorReingoldWordLevelTest F d k hk prog (α_k • F.generator d))) =
       naorReingoldWordHybridAt F d m (k + 1) prog := by
   simp_rw [naorReingoldWordLevelTest_eq_uniform_full F d k hk prog]
-  simpa only [naorReingoldWordHybridAt, PMF.monad_bind_eq_bind] using
+  simpa only [naorReingoldWordHybridAt, PMF.monad_bind_eq_bind, PMF.bind_const] using
     F.multiDDHRandomTupleLaw_bind_naorReingoldTableEval d k hk (naorReingoldWordRun F d prog)
 
 /-! ### Lazy-sampling frontier oracle and `IsOraclePPT` DDH distinguisher -/

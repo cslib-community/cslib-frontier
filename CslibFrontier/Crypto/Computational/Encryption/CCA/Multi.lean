@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF
@@ -662,16 +663,6 @@ private theorem eval_cca2GameOn_cca2MultiToSingleAt {Msg Out : Type} [Inhabited 
       simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.pure_bind, PMF.bind_const]
 
-/-- Signed difference equality from a cross-added `ENNReal` probability identity on `PMF Bool`. -/
-theorem succProbability_sub_eq_of_add_eq {p₁ p₂ q₁ q₂ : PMF Bool}
-    (h : p₁ true + q₂ true = p₂ true + q₁ true) :
-    (Game.succProbability p₁ : ℝ) - Game.succProbability p₂ =
-      (Game.succProbability q₁ : ℝ) - Game.succProbability q₂ := by
-  have hreal := congrArg ENNReal.toReal h
-  simp only [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hreal ⊢
-  linarith
-
 /-- **Single-step hybrid identity for multi-challenge CCA** ([BonehShoup2023], Theorem 12.1,
 printed p. 468): at any hybrid index `split : ℕ`, the signed success-probability gap between
 `cca2MultiHybridGameOn ... split` and `cca2MultiHybridGameOn ... (split + 1)` equals the signed
@@ -700,7 +691,7 @@ theorem cca2MultiHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
         (ProbComp.eval
           (cca2GameOn valid encOut keyGen encrypt decrypt
             (cca2MultiToSingleAt valid encrypt decBound adversary split) true n)) := by
-  refine succProbability_sub_eq_of_add_eq ?_
+  refine Game.succProbability_sub_eq_of_add_eq ?_
   rw [eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
       split false n hdecBound,
     eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary

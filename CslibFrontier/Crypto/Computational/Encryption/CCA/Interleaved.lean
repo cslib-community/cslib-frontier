@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Iteration.Chain
@@ -1774,7 +1775,7 @@ theorem interleavedHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
           (interleavedToSingleAt valid encrypt decBound adversary split) false n] -
         Pr[cca2GameOn valid encOut keyGen encrypt decrypt
           (interleavedToSingleAt valid encrypt decBound adversary split) true n] := by
-  refine succProbability_sub_eq_of_add_eq ?_
+  refine Game.succProbability_sub_eq_of_add_eq ?_
   by_cases hlt : split < adversary.numRounds n
   · have hH0 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
       adversary split false n hlt

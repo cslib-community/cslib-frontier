@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Propagate
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.Flatten
 
 /-!
@@ -582,6 +581,7 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
   have hBg := f.property.B_lt_gate (g.cast (size_toCircuit f))
   simp only [ConventionalCircuit.topo, Fin.val_cast] at hA₁ hAB hBg
   have hgs := g.isLt
+  have hsize : f.val.n + (toCircuit f).size < 2 ^ w := Nat.lt_size_self _
   have hw : PointPermute.wireWidth f.val.n f.val.q = w := by simp [w, size_toCircuit]
   have hl := wires_toCircuit_zero f g (by omega)
   have hr := wires_toCircuit_one f g (by omega)
@@ -606,9 +606,9 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
     (BitString.length_lowBits w (f.val.A (g.cast (size_toCircuit f))))
     (BitString.length_lowBits w (f.val.B (g.cast (size_toCircuit f))))
   rw [← hb_eq] at hp₁ hp₂ hp₃ hp₄
-  rw [hp₁, hp₂, hp₃,
-    HalfGates.boundedBinaryValue_take_ofFn_lowBits (w := w) _ hgs (Nat.lt_size_self _) (by omega),
-    HalfGates.boundedBinaryValue_take_ofFn_lowBits (w := w) _ hgs (Nat.lt_size_self _) (by omega),
+  rw [hp₁, hp₂, hp₃, List.length_take, List.length_ofFn,
+    PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
+    PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
     HalfGates.getD_take_labels A (by omega) (by omega),
     HalfGates.getD_take_labels A (by omega) (by omega), ← hl, ← hr,
     List.take_add_one (i := f.val.n + g), List.getElem?_ofFn]
@@ -696,7 +696,7 @@ theorem evalWord_encodeFn (k : ℕ) (f : ValidCircuit)
     evalWord hash (encodeFn k (toCircuit f).topology (freeCircuit f) table)
         (List.ofFn fun i => labelBits (X i)).flatten =
       (List.ofFn fun o => labelBits (A ((toCircuit f).outputs o))).flatten := by
-  have hinit := HalfGates.listRows_flatten_labelBits_eq_take X A fun i => by
+  have hinit := PointPermute.listRows_flatten_labelBits_eq_take X A fun i => by
     simpa only [evalStep] using (hA (.input i)).symm
   have hfold : ∀ g ≤ (toCircuit f).size,
       (List.range g).foldl (evalGate hash k (PointPermute.wireWidth f.val.n (toCircuit f).size)
