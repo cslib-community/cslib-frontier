@@ -807,14 +807,8 @@ theorem succProbability_sufCmaVqGame_le_mul_add (M : MACScheme)
     ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
   rw [M.sufCmaVqGame_eq_vqForgeExperiment,
     M.eval_sufCmaGame_vqToSufForger_eq_forgeExperiment width Qv htagBound]
-  exact eval_vqForgeExperiment_le_mul_sampleModIndex_add
-    (((), ·) <$> M.keyGen n)
-    ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
-    (fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
-    (fun _ msg => msg.length == M.msgLen n)
-    (M.signer_restrict_admit n)
-    (M.signer_restrict_verify n)
-    (width n) (Qv n)
+  exact eval_vqForgeExperiment_le_mul_sampleModIndex_add _ _ _ _
+    (M.signer_restrict_admit n) (M.signer_restrict_verify n) (width n) (Qv n)
     (fun () => adversary.isVerificationQueryBounded_toTyped hQv)
 
 /-- **Theorem 6.1, exact dyadic loss bound** ([BonehShoup2023], Section 6.2, Theorem 6.1,
@@ -838,14 +832,8 @@ theorem succProbability_sufCmaVqGame_le_mul (M : MACScheme)
     (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) ?_
   rw [M.sufCmaVqGame_eq_vqForgeExperiment,
     M.eval_sufCmaGame_vqToSufForger_eq_forgeExperiment width Qv htagBound]
-  exact eval_vqForgeExperiment_le_mul_sampleModIndex_of_dvd
-    (((), ·) <$> M.keyGen n)
-    ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
-    (fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
-    (fun _ msg => msg.length == M.msgLen n)
-    (M.signer_restrict_admit n)
-    (M.signer_restrict_verify n)
-    (width n) (Qv n) hdvd
+  exact eval_vqForgeExperiment_le_mul_sampleModIndex_of_dvd _ _ _ _
+    (M.signer_restrict_admit n) (M.signer_restrict_verify n) (width n) (Qv n) hdvd
     (fun () => adversary.isVerificationQueryBounded_toTyped hQv)
 
 /-- **Verification queries do not weaken a strong MAC** ([BonehShoup2023], Section 6.2, Theorem 6.1,

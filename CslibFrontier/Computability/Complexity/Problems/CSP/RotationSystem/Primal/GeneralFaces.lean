@@ -347,6 +347,44 @@ walks. The face permutation is read from the drawing itself. -/
   ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
     (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ Nonempty (ScopeFaceWalks F hD.rotation)
 
+omit [DecidableEq V] in
+/-- Keeping a sublist of constraint rows preserves their designated scope-face walks.
+Every retained row keeps its complete cyclic argument order. This lets the
+distinct-row reduction erase duplicate constraints after it checks input planarity. -/
+theorem AdmitsScopeFaceDrawing.of_sublist {A F : CSP Rel V} (h : AdmitsScopeFaceDrawing F)
+    (hsub : A.Sublist F) : AdmitsScopeFaceDrawing A := by
+  obtain ⟨G, D, hD, hG, ⟨walks⟩⟩ := h
+  obtain ⟨f, hf⟩ := List.sublist_iff_exists_fin_orderEmbedding_get_eq.mp hsub
+  have hscope (i : Fin A.length) : A[i.val].scope = F[(f i).val].scope :=
+    congrArg Constraint.scope (hf i)
+  let lift : A.Occurrence ↪ F.Occurrence :=
+    ⟨fun o => ⟨f o.1, Fin.cast (congrArg List.length (hscope o.1)) o.2⟩, by
+      rintro ⟨i, a⟩ ⟨j, b⟩ he
+      obtain rfl : i = j := f.injective (congrArg Sigma.fst he)
+      exact congrArg (Sigma.mk i) (Fin.ext (congrArg (fun o : F.Occurrence => o.2.val) he))⟩
+  have hvar (o : A.Occurrence) : (lift o).var = o.var := by
+    have get_cast {xs ys : List V} (he : xs = ys) (i : Fin xs.length) :
+        ys.get (Fin.cast (congrArg List.length he) i) = xs.get i := by
+      subst ys
+      rfl
+    exact get_cast (hscope o.1) o.2
+  have hsucc (o : A.Occurrence) :
+      argumentPermutation F (lift o) = lift (argumentPermutation A o) := by
+    let e := congrArg List.length (hscope o.1)
+    change (⟨f o.1, finRotate _ (Fin.cast e o.2)⟩ : F.Occurrence) =
+      ⟨f o.1, Fin.cast e (finRotate _ o.2)⟩
+    apply congrArg (Sigma.mk (f o.1))
+    apply Fin.ext
+    simp only [val_finRotate, Fin.val_cast, e]
+  refine ⟨G, D, hD, hG, ⟨⟨lift.trans walks.darts, ?_, ?_⟩⟩⟩
+  · intro o p
+    change (walks.darts (lift o)).vertex = (walks.darts (lift p)).vertex ↔ _
+    rw [walks.vertex_eq_iff, hvar, hvar]
+  · intro o
+    change hD.rotation.faceNext (walks.darts (lift o)) =
+      walks.darts (lift (argumentPermutation A o))
+    rw [walks.successor, hsucc]
+
 /-- The arbitrary polygonal facial representation and the ordered incidence rotation
 represent the same inputs. -/
 theorem admitsScopeFaceDrawing_iff_ordered_incidence (F : CSP Rel V) :
