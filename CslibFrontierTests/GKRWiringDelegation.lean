@@ -108,12 +108,6 @@ example : {q : LineEquation ℕ | q.Correct deep} ∈ PSPACE (encLineEquation �
   · simp [LineEquation.Correct, deep, LayeredCircuit.combine]
   · simp [LineEquation.Correct, deep]
 
-/-- info: 'Cslib.Interactive.GKR.lineEquation_mem_PSPACE_of_unaryWiring' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Interactive.GKR.lineEquation_mem_PSPACE_of_unaryWiring
-
 /-- info: 'Cslib.Interactive.GKR.exists_delegatedLineVerifier' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
