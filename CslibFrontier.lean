@@ -8639,6 +8639,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CeqP.Collapse
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Radix
 public import CslibFrontier.Crypto.Computational.ShoupComposition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential.CoinTape
+public import CslibFrontier.Computability.BranchingProgram.Nechiporuk
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Prenex
 public import CslibFrontier.Crypto.Protocols.VOLE.ICMExtractor
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Moment
