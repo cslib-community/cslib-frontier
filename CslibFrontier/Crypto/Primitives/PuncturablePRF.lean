@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GGM.Circuit
-public import CslibFrontier.Crypto.Game.Hybrid
-public import CslibFrontier.Crypto.Primitives.PRG.Game
+public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Synthesis
+import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fin.VecNotation
 
@@ -24,46 +25,41 @@ fixed-width Goldreich–Goldwasser–Micali tree (`Cslib.Crypto.GGM.evalBits`, [
 co-path puncturing (Sahai–Waters 2014; Boneh–Waters 2013; Kiayias–Papadopoulos–Triandopoulos–
 Zacharias 2013).
 
-## Construction
+## Main definitions
 
 * `Cslib.Crypto.PuncturedKey`: a punctured key at `x* : BitString n` storing the `n` off-path
-  co-path sibling seeds along the root-to-`x*` path.
-* `Cslib.Crypto.ggmPuncture`: computes `PuncturedKey κ n` for root seed `seed` and `x*`.
+  co-path sibling seeds along the root-to-`x*` path, together with its `puncturedPoint` field.
+* `Cslib.Crypto.ggmPuncture`: computes `PuncturedKey κ n` for root seed `seed` and `x*` (with the
+  `@[simp]` equation `Cslib.Crypto.puncturedPoint_ggmPuncture`).
 * `Cslib.Crypto.ggmEvalPunc`: evaluates a punctured key on `x : BitString n`, returning `none` at
   `x = x*` and `some (GGM.evalBits G seed x)` for every `x ≠ x*` by resuming `GGM.evalBits` from
   the sibling seed at the first bit where `x` diverges from `x*`.
+* `Cslib.Crypto.pprfRealDist`, `Cslib.Crypto.pprfIdealDist`: the real and ideal selective
+  single-point challenge distributions at a fixed punctured point `x*`.
+* `Cslib.Crypto.packPPRF`: packs `(k, y) : PuncturedKey κ n × BitString κ` into
+  `BitString (n * κ + κ)` for concrete circuit distinguishers, omitting the fixed `x*`.
 
 ## Main results
 
 * `Cslib.Crypto.ggmEvalPunc_puncturedPoint`, `Cslib.Crypto.ggmEvalPunc_of_ne`,
   `Cslib.Crypto.ggmEvalPunc_eq_none_iff`: exact punctured correctness at and away from `x*`.
-* `Cslib.Crypto.pprfHybridWith`, `Cslib.Crypto.pprfHybridWith_false_zero`,
-  `Cslib.Crypto.pprfHybridWith_true_zero`, `Cslib.Crypto.pprfHybridWith_self`: the hybrid
-  distributions that replace the top `j` co-path seeds by uniform ones, from the real or the ideal
-  challenge (`j = 0`) to the fully simulated one (`j = n`).
-* `Cslib.Crypto.ggmPPRF_real_vs_sim_le`, `Cslib.Crypto.ggmPPRF_privacy_le`: for every
-  distinguisher, the real-vs-simulated and real-vs-random advantages are at most the sum of the
-  advantages between adjacent hybrids. These are information-theoretic steps: they hold for
-  unbounded distinguishers and assume nothing about `G`.
-* `Cslib.Crypto.ggmPPRF_privacy_of_circuit_secure`: concrete-circuit PPRF security against
-  deterministic De Morgan circuits (`IsCircuitTest`) with loss `(2 * n) * ε`.
+* `Cslib.Crypto.ggmPPRF_selective_privacy_of_circuit_secure`: selective single-point PPRF
+  privacy against deterministic De Morgan circuits (`IsCircuitTest`) with loss `(2 * n) * ε`.
 
 ## Scope
 
-`ggmPPRF_privacy_of_circuit_secure` is the security statement of this module. It is nonuniform and
-concrete: the distinguisher is a deterministic De Morgan circuit of size at most `t` on the packed
-punctured key and challenge, and `G` is assumed to resist circuits of size
-`t + (n + 1) * κ * (n * C + 1)`.
+`ggmPPRF_selective_privacy_of_circuit_secure` is the security statement of this module. It proves
+**selective** single-point PPRF privacy against nonuniform concrete circuits: the punctured point
+`x* : BitString n` is fixed before the deterministic De Morgan circuit distinguisher `D` (of size
+at most `t` on `packPPRF`, which omits the fixed `x*` because `D` is nonuniform), and `G` is
+assumed to resist circuits of size `t + (n + 1) * κ * (n * C + 1)`.
 
-The reduction behind it is internal. Each pair of adjacent hybrids is the real and ideal experiment
-of one test of `G` (the private `pprfHopAdversaryWith`), which splits the challenge string into a
-sibling seed and the next seed of the path, completes the punctured key from them and runs the
-distinguisher. That test draws the remaining uniform seeds itself, so for a deterministic
-distinguisher it is a uniform mixture of deterministic tests; the proof bounds the circuit size of
-each of them from the size of the distinguisher and applies the assumption on `G` to it. The test
-is not exported, because for a general `PMF`-valued distinguisher it has no efficiency certificate.
+The hybrid argument (`pprfHybridWith`, `ggmPPRF_real_vs_sim_le`, `ggmPPRF_privacy_le`) and hop
+reduction behind it are internal (`private`). Each adjacent hybrid pair corresponds to one PRG test
+drawing the remaining uniform seeds itself; for a deterministic circuit distinguisher this is a
+uniform mixture of deterministic circuit tests whose size is bounded from `D`.
 
-There is no uniform statement: no selective PPRF game over `WordInterface` and no strict-PPT
+There is no uniform or adaptive statement: no PPRF game over `WordInterface` and no strict-PPT
 certificate for a word-level reduction (#5293).
 -/
 
@@ -197,7 +193,7 @@ root key `k` and challenge output `y_rand`. -/
 
 /-- Fully simulated uniform PPRF distribution: `n` independent uniform co-path sibling seeds at
 `xStar` together with an independent uniform challenge output `yRand`. -/
-@[expose] noncomputable def pprfSimDist {κ n : ℕ} (xStar : BitString n) :
+private noncomputable def pprfSimDist {κ n : ℕ} (xStar : BitString n) :
     PMF (PuncturedKey κ n × BitString κ) :=
   (uniformOfFintype (Fin n → BitString κ)).bind fun cp =>
     (uniformOfFintype (BitString κ)).map fun yRand => (⟨xStar, cp⟩, yRand)
@@ -206,7 +202,7 @@ root key `k` and challenge output `y_rand`. -/
 (`idealLeaf = false, j = 0`) or `pprfIdealDist` (`idealLeaf = true, j = 0`) to `pprfSimDist`
 (`j = n`) by sampling the top `j` co-path sibling seeds uniformly and computing the remaining
 `n - j` levels from a fresh uniform seed. -/
-@[expose] noncomputable def pprfHybridWith {κ : ℕ}
+private noncomputable def pprfHybridWith {κ : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
     {n : ℕ} → BitString n → Bool → ℕ → PMF (PuncturedKey κ n × BitString κ)
   | 0, xStar, false, 0 =>
@@ -228,35 +224,34 @@ root key `k` and challenge output `y_rand`. -/
 
 /-- The hop-`j` test of `G` behind adjacent hybrids: its real and ideal experiments are
 `pprfHybridWith ... j` and `pprfHybridWith ... (j + 1)` followed by `dist`
-(`bind_pprfHybridWith_eq_experiments`). It is a step of `ggmPPRF_privacy_of_circuit_secure`, which
-bounds its circuit size for circuit distinguishers; for a general `dist` it has no efficiency
-certificate, so it is not exported. -/
+(`bind_pprfHybridWith_eq_experiments`). It is an internal step of
+`ggmPPRF_selective_privacy_of_circuit_secure`, which bounds its circuit size for circuit
+distinguishers; for a general `dist` it has no efficiency certificate, so it is not exported. -/
 private noncomputable def pprfHopAdversaryWith {κ : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) :
     {n : ℕ} → BitString n → Bool → ℕ → (PuncturedKey κ n × BitString κ → PMF Bool) →
       PRG.Adversary (BitString (2 * κ))
   | 0, _, _, _, _ => fun _ => PMF.pure false
-  | _ + 1, xStar, false, 0, dist => fun out =>
+  | _ + 1, xStar, idealLeaf, 0, dist => fun out =>
       let sib := BitString.block out (finTwoEquiv.symm (!(xStar 0)))
       let next := BitString.block out (finTwoEquiv.symm (xStar 0))
-      dist (⟨xStar, Fin.cons sib (ggmPuncture G next (Fin.tail xStar)).copath⟩,
-        GGM.evalBits G next (Fin.tail xStar))
-  | _ + 1, xStar, true, 0, dist => fun out =>
-      let sib := BitString.block out (finTwoEquiv.symm (!(xStar 0)))
-      let next := BitString.block out (finTwoEquiv.symm (xStar 0))
-      (uniformOfFintype (BitString κ)).bind fun yRand =>
-        dist (⟨xStar, Fin.cons sib (ggmPuncture G next (Fin.tail xStar)).copath⟩, yRand)
+      if idealLeaf then
+        (uniformOfFintype (BitString κ)).bind fun yRand =>
+          dist (⟨xStar, Fin.cons sib (ggmPuncture G next (Fin.tail xStar)).copath⟩, yRand)
+      else
+        dist (⟨xStar, Fin.cons sib (ggmPuncture G next (Fin.tail xStar)).copath⟩,
+          GGM.evalBits G next (Fin.tail xStar))
   | _ + 1, xStar, idealLeaf, j + 1, dist => fun out =>
       (uniformOfFintype (BitString κ)).bind fun sib =>
         pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j
           (fun p => dist (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)) out
 
-@[simp] theorem pprfHybridWith_false_zero {κ n : ℕ}
+private theorem pprfHybridWith_false_zero {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n) :
     pprfHybridWith G xStar false 0 = pprfRealDist G xStar := by
   cases n <;> rfl
 
-@[simp] theorem pprfHybridWith_true_zero {κ n : ℕ}
+private theorem pprfHybridWith_true_zero {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n) :
     pprfHybridWith G xStar true 0 = pprfIdealDist G xStar := by
   cases n with
@@ -265,16 +260,7 @@ private noncomputable def pprfHopAdversaryWith {κ : ℕ}
     rw [PMF.bind_const]
   | succ n => rfl
 
-private def finConsEquiv (α : Type*) (n : ℕ) : (α × (Fin n → α)) ≃ (Fin (n + 1) → α) where
-  toFun p := Fin.cons p.fst p.snd
-  invFun f := (f 0, Fin.tail f)
-  left_inv p := by simp [Fin.cons_zero, Fin.tail_cons]
-  right_inv f := funext fun i => Fin.cases rfl (fun _ => rfl) i
-
-private theorem finZeroFun_unique {α : Type*} (f : Fin 0 → α) : f = Fin.elim0 :=
-  funext fun i => i.elim0
-
-@[simp] theorem pprfHybridWith_self {κ n : ℕ}
+private theorem pprfHybridWith_self {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
     (idealLeaf : Bool) :
     pprfHybridWith G xStar idealLeaf n = pprfSimDist xStar := by
@@ -284,7 +270,7 @@ private theorem finZeroFun_unique {α : Type*} (f : Fin 0 → α) : f = Fin.elim
     · simp only [pprfHybridWith, pprfSimDist]
       have huniq : uniformOfFintype (Fin 0 → BitString κ) = PMF.pure Fin.elim0 := by
         ext cp
-        rw [finZeroFun_unique cp]
+        rw [Subsingleton.elim cp Fin.elim0]
         simp [uniformOfFintype_apply, PMF.pure_apply]
       rw [huniq, PMF.pure_bind]
   | succ n ih =>
@@ -294,46 +280,23 @@ private theorem finZeroFun_unique {α : Type*} (f : Fin 0 → α) : f = Fin.elim
           (uniformOfFintype (BitString κ)).bind fun sib =>
             (uniformOfFintype (Fin n → BitString κ)).map fun cpTail =>
               Fin.cons sib cpTail := by
-      rw [uniformOfFintype_bind_map, ← uniformOfFintype_map_equiv (finConsEquiv _ n)]
-      exact congrArg (PMF.map · _) (funext fun p => rfl)
+      rw [uniformOfFintype_bind_map,
+        ← uniformOfFintype_map_equiv (Fin.consEquiv (fun _ : Fin (n + 1) => BitString κ))]
+      rfl
     conv_rhs => rw [pprfSimDist, hsplit, PMF.bind_bind]
     refine congrArg (PMF.bind (uniformOfFintype (BitString κ))) (funext fun sib => ?_)
     simp only [pprfSimDist, PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def]
 
-private def pairFinTwoEquiv (α : Type*) : (Fin 2 → α) ≃ α × α where
-  toFun f := (f 0, f 1)
-  invFun p | ⟨0, _⟩ => p.fst | ⟨1, _⟩ => p.snd
-  left_inv _ := funext fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  right_inv | (_, _) => rfl
-
 private def splitChildrenEquiv (κ : ℕ) (b : Bool) :
     BitString (2 * κ) ≃ BitString κ × BitString κ :=
   (BitString.blocksEquiv (m := 2) (k := κ)).trans
-    ((pairFinTwoEquiv _).trans (if b then Equiv.refl _ else Equiv.prodComm _ _))
+    ((finTwoArrowEquiv (BitString κ)).trans (if b then Equiv.refl _ else Equiv.prodComm _ _))
 
-private theorem splitChildrenEquiv_apply (κ : ℕ) (b : Bool) (out : BitString (2 * κ)) :
-    splitChildrenEquiv κ b out =
-      (BitString.block out (finTwoEquiv.symm (!b)), BitString.block out (finTwoEquiv.symm b)) := by
-  cases b <;> simp [splitChildrenEquiv, pairFinTwoEquiv, finTwoEquiv]
-
-private theorem pprfHybridWith_false_zero_eq {κ n : ℕ}
-    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n) :
-    pprfHybridWith G xStar false 0 =
-      (uniformOfFintype (BitString κ)).map fun next =>
-        (ggmPuncture G next xStar, GGM.evalBits G next xStar) := by
-  cases n <;> rfl
-
-private theorem pprfHybridWith_true_zero_eq {κ n : ℕ}
-    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n) :
-    pprfHybridWith G xStar true 0 =
-      (uniformOfFintype (BitString κ)).bind fun next =>
-        (uniformOfFintype (BitString κ)).map fun yRand =>
-          (ggmPuncture G next xStar, yRand) := by
-  cases n with
-  | zero =>
-    simp only [pprfHybridWith, ggmPuncture]
-    rw [PMF.bind_const]
-  | succ n => rfl
+private theorem block_splitChildrenEquiv_symm (κ : ℕ) (b : Bool) (sib next : BitString κ) :
+    BitString.block ((splitChildrenEquiv κ b).symm (sib, next)) (finTwoEquiv.symm (!b)) = sib ∧
+      BitString.block ((splitChildrenEquiv κ b).symm (sib, next)) (finTwoEquiv.symm b) = next := by
+  cases b <;>
+    simp [splitChildrenEquiv, finTwoArrowEquiv, finTwoEquiv, BitString.block_blocksEquiv_symm]
 
 private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
@@ -348,84 +311,43 @@ private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
   | succ n ih =>
     cases j with
     | zero =>
-      have hreal_rhs :
-          G.realExperiment (pprfHopAdversaryWith G xStar idealLeaf 0 dist) =
-            (uniformOfFintype (BitString κ)).bind fun s =>
-              pprfHopAdversaryWith G xStar idealLeaf 0 dist (G s) := by
-        simp only [PRG.Generator.realExperiment, PRG.Generator.outputDist, PMF.bind_map]
-        rfl
-      have hideal_rhs :
-          Generator.idealExperiment (pprfHopAdversaryWith G xStar idealLeaf 0 dist) =
-            (uniformOfFintype (BitString κ)).bind fun sib =>
-              (uniformOfFintype (BitString κ)).bind fun next =>
-                let out := (splitChildrenEquiv κ (xStar 0)).symm (sib, next)
-                pprfHopAdversaryWith G xStar idealLeaf 0 dist out := by
-        rw [Generator.idealExperiment,
-          ← uniformOfFintype_map_equiv (splitChildrenEquiv κ (xStar 0)).symm, PMF.bind_map,
-          ← uniformOfFintype_prod]
-        simp only [PMF.bind_bind, PMF.bind_map]
-        rfl
-      have hblock_sib : ∀ sib next : BitString κ,
-          BitString.block ((splitChildrenEquiv κ (xStar 0)).symm (sib, next))
-              (finTwoEquiv.symm (!(xStar 0))) = sib := by
-        intro sib next
-        have h := congrArg Prod.fst
-          ((splitChildrenEquiv κ (xStar 0)).apply_symm_apply (sib, next))
-        rw [splitChildrenEquiv_apply] at h
-        exact h
-      have hblock_next : ∀ sib next : BitString κ,
-          BitString.block ((splitChildrenEquiv κ (xStar 0)).symm (sib, next))
-              (finTwoEquiv.symm (xStar 0)) = next := by
-        intro sib next
-        have h := congrArg Prod.snd
-          ((splitChildrenEquiv κ (xStar 0)).apply_symm_apply (sib, next))
-        rw [splitChildrenEquiv_apply] at h
-        exact h
-      cases idealLeaf
-      · constructor
-        · rw [hreal_rhs]
-          simp only [pprfHybridWith, pprfHopAdversaryWith, PMF.bind_map]
+      refine ⟨?_, ?_⟩
+      · simp only [PRG.Generator.realExperiment, PRG.Generator.outputDist, PMF.bind_map]
+        cases idealLeaf <;>
+        · simp only [pprfHybridWith, pprfHopAdversaryWith, PMF.bind_bind, PMF.bind_map,
+            Bool.false_eq_true, ↓reduceIte]
           rfl
-        · rw [hideal_rhs]
-          simp only [pprfHybridWith, pprfHybridWith_false_zero_eq, pprfHopAdversaryWith,
-            PMF.bind_bind, PMF.bind_map, hblock_sib, hblock_next]
-          rfl
-      · constructor
-        · rw [hreal_rhs]
-          simp only [pprfHybridWith, pprfHopAdversaryWith, PMF.bind_bind, PMF.bind_map]
-          rfl
-        · rw [hideal_rhs]
-          simp only [pprfHybridWith, pprfHybridWith_true_zero_eq, pprfHopAdversaryWith,
-            PMF.bind_bind, PMF.bind_map, hblock_sib, hblock_next]
+      · rw [Generator.idealExperiment,
+          ← Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv
+            (splitChildrenEquiv κ (xStar 0)).symm]
+        have hsib (sib next : BitString κ) :=
+          (block_splitChildrenEquiv_symm κ (xStar 0) sib next).left
+        have hnext (sib next : BitString κ) :=
+          (block_splitChildrenEquiv_symm κ (xStar 0) sib next).right
+        cases idealLeaf <;>
+        · simp only [pprfHybridWith, pprfHybridWith_false_zero, pprfHybridWith_true_zero,
+            pprfRealDist, pprfIdealDist, pprfHopAdversaryWith, PMF.bind_bind, PMF.bind_map,
+            Bool.false_eq_true, ↓reduceIte, hsib, hnext]
           rfl
     | succ j =>
-      have hj' : j < n := Nat.lt_of_succ_lt_succ hj
-      let distTail : BitString κ → PuncturedKey κ n × BitString κ → PMF Bool :=
-        fun sib p => dist (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)
-      have hsub := fun sib => ih (Fin.tail xStar) hj' (distTail sib)
-      constructor
-      · have hcomm :
-            G.realExperiment (pprfHopAdversaryWith G xStar idealLeaf (j + 1) dist) =
-              (uniformOfFintype (BitString κ)).bind fun sib =>
-                G.realExperiment
-                  (pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j (distTail sib)) := by
-          simp only [PRG.Generator.realExperiment, pprfHopAdversaryWith]
-          exact PMF.bind_comm _ _ _
-        rw [hcomm]
+      let distTail (sib : BitString κ) : PuncturedKey κ n × BitString κ → PMF Bool :=
+        fun p => dist (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)
+      have hsub := fun sib => ih (Fin.tail xStar) (Nat.lt_of_succ_lt_succ hj) (distTail sib)
+      refine ⟨?_, ?_⟩
+      · rw [PRG.Generator.realExperiment,
+          show pprfHopAdversaryWith G xStar idealLeaf (j + 1) dist = fun out =>
+            (uniformOfFintype (BitString κ)).bind fun sib =>
+              pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j (distTail sib) out from rfl,
+          PMF.bind_comm]
         simp only [pprfHybridWith, PMF.bind_bind, PMF.bind_map]
-        refine congrArg (PMF.bind (uniformOfFintype (BitString κ))) (funext fun sib => ?_)
-        exact (hsub sib).left
-      · have hcomm :
-            Generator.idealExperiment (pprfHopAdversaryWith G xStar idealLeaf (j + 1) dist) =
-              (uniformOfFintype (BitString κ)).bind fun sib =>
-                Generator.idealExperiment
-                  (pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j (distTail sib)) := by
-          simp only [Generator.idealExperiment, pprfHopAdversaryWith]
-          exact PMF.bind_comm _ _ _
-        rw [hcomm]
+        exact congrArg _ (funext fun sib => (hsub sib).left)
+      · rw [Generator.idealExperiment,
+          show pprfHopAdversaryWith G xStar idealLeaf (j + 1) dist = fun out =>
+            (uniformOfFintype (BitString κ)).bind fun sib =>
+              pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j (distTail sib) out from rfl,
+          PMF.bind_comm]
         simp only [pprfHybridWith, PMF.bind_bind, PMF.bind_map]
-        refine congrArg (PMF.bind (uniformOfFintype (BitString κ))) (funext fun sib => ?_)
-        exact (hsub sib).right
+        exact congrArg _ (funext fun sib => (hsub sib).right)
 
 /-- Exact single-hop identity: the distinguishing advantage between adjacent hybrids `j` and
 `j + 1` equals `G.advantage` on the hop-`j` test `pprfHopAdversaryWith`. -/
@@ -455,10 +377,8 @@ private theorem advantage_hybrid_zero_sim_le {κ n : ℕ}
 /-- **Real-vs-simulated hybrid step**: for every distinguisher `dist`, the advantage between
 `(ggmPuncture G k x*, GGM.evalBits G k x*)` and `pprfSimDist x*` (uniform co-path and uniform
 challenge output) is at most the sum of the advantages between the `n` pairs of adjacent hybrids
-`pprfHybridWith G x* false j` and `pprfHybridWith G x* false (j + 1)`. This is an
-information-theoretic step toward `ggmPPRF_privacy_of_circuit_secure`: it assumes nothing about
-`G`, and no reduction to `G` is stated here. -/
-theorem ggmPPRF_real_vs_sim_le {κ n : ℕ}
+`pprfHybridWith G x* false j` and `pprfHybridWith G x* false (j + 1)`. -/
+private theorem ggmPPRF_real_vs_sim_le {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
     (dist : PuncturedKey κ n × BitString κ → PMF Bool) :
     Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfSimDist xStar).bind dist) ≤
@@ -470,9 +390,8 @@ theorem ggmPPRF_real_vs_sim_le {κ n : ℕ}
 /-- **Real-vs-random hybrid step**: for every distinguisher `dist`, the advantage between
 `(ggmPuncture G k x*, GGM.evalBits G k x*)` and `(ggmPuncture G k x*, y_rand)` is at most the sum
 of the advantages between adjacent hybrids along the two chains through `pprfSimDist x*`, `2 * n`
-pairs in all. This is an information-theoretic step toward `ggmPPRF_privacy_of_circuit_secure`: it
-assumes nothing about `G`, and no reduction to `G` is stated here. -/
-theorem ggmPPRF_privacy_le {κ n : ℕ}
+pairs in all. -/
+private theorem ggmPPRF_privacy_le {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)
     (dist : PuncturedKey κ n × BitString κ → PMF Bool) :
     Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfIdealDist G xStar).bind dist) ≤
@@ -590,31 +509,13 @@ private theorem advantage_bind_uniform_le {α β γ : Type*} [Fintype α] [Nonem
     (G : PRG.Generator β γ) (A : α → PRG.Adversary γ) {ε : ℝ≥0}
     (hA : ∀ a, G.advantage (A a) ≤ ε) :
     G.advantage (fun y => (uniformOfFintype α).bind fun a => A a y) ≤ ε := by
-  have hreal :
-      G.realExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
-        (uniformOfFintype α).bind fun a => G.realExperiment (A a) := by
-    simp only [PRG.Generator.realExperiment]
-    exact PMF.bind_comm _ _ _
-  have hideal :
-      Generator.idealExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
-        (uniformOfFintype α).bind fun a => Generator.idealExperiment (A a) := by
-    simp only [Generator.idealExperiment]
-    exact PMF.bind_comm _ _ _
-  rw [PRG.Generator.advantage_eq_game, hreal, hideal, Game.coe_advantage,
-    Game.succProbability_uniform, Game.succProbability_uniform]
-  simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast]
-  have hcard_pos : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos (α := α)
-  rw [← sub_div, abs_div, Nat.abs_cast, div_le_iff₀ hcard_pos, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  have hterm :
-      ∑ a : α,
-          |(Game.succProbability (G.realExperiment (A a)) : ℝ) -
-            Game.succProbability (Generator.idealExperiment (A a))| ≤
-        ∑ _a : α, (ε : ℝ) := by
-    refine Finset.sum_le_sum fun a _ => ?_
-    rw [← Game.coe_advantage, ← PRG.Generator.advantage_eq_game]
-    exact hA a
-  simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm] using hterm
+  have hreal : G.realExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
+      (uniformOfFintype α).bind fun a => G.realExperiment (A a) := PMF.bind_comm _ _ _
+  have hideal : Generator.idealExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
+      (uniformOfFintype α).bind fun a => Generator.idealExperiment (A a) := PMF.bind_comm _ _ _
+  rw [PRG.Generator.advantage_eq_game, hreal, hideal, NNReal.coe_le_coe]
+  exact Game.advantage_bind_le_nnreal _ _ _ fun a =>
+    NNReal.coe_le_coe.mp ((PRG.Generator.advantage_eq_game G (A a)).symm ▸ hA a)
 
 private theorem advantage_pprfHopAdversaryWith_le_of_circuit {κ m n₀ t : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) {ε : ℝ≥0}
@@ -631,95 +532,59 @@ private theorem advantage_pprfHopAdversaryWith_le_of_circuit {κ m n₀ t : ℕ}
     | zero => exact absurd hj (Nat.not_lt_zero _)
     | succ n' =>
       have hn' : n' ≤ n₀ := by omega
+      let cpOut (out : BitString (2 * κ)) : Fin (n' + 1) → BitString κ :=
+        Fin.cons (BitString.block out (finTwoEquiv.symm (!(xStar 0))))
+          (ggmPuncture G (BitString.block out (finTwoEquiv.symm (xStar 0)))
+            (Fin.tail xStar)).copath
+      let leafOut (yConst : BitString κ) (out : BitString (2 * κ)) : BitString κ :=
+        if idealLeaf then yConst else
+          GGM.evalBits G (BitString.block out (finTwoEquiv.symm (xStar 0))) (Fin.tail xStar)
       have step_det (yConst : BitString κ) :
-          G.advantage (fun out : BitString (2 * κ) =>
-            let sib := BitString.block out (finTwoEquiv.symm (!(xStar 0)))
-            let next := BitString.block out (finTwoEquiv.symm (xStar 0))
-            let leaf := if idealLeaf then yConst else GGM.evalBits G next (Fin.tail xStar)
-            PMF.pure (D (pack (Fin.cons sib (ggmPuncture G next (Fin.tail xStar)).copath)
-              leaf))) ≤ ε := by
-        let cpOut : BitString (2 * κ) → Fin (n' + 1) → BitString κ := fun out =>
-          Fin.cons (BitString.block out (finTwoEquiv.symm (!(xStar 0))))
-            (ggmPuncture G (BitString.block out (finTwoEquiv.symm (xStar 0)))
-              (Fin.tail xStar)).copath
-        let leafOut : BitString (2 * κ) → BitString κ := fun out =>
-          if idealLeaf then yConst else
-            GGM.evalBits G (BitString.block out (finTwoEquiv.symm (xStar 0))) (Fin.tail xStar)
-        refine hG _ ⟨fun out => D (pack (cpOut out) (leafOut out)), ?_, rfl⟩
+          G.advantage (fun out => PMF.pure (D (pack (cpOut out) (leafOut yConst out)))) ≤ ε := by
+        refine hG _ ⟨fun out => D (pack (cpOut out) (leafOut yConst out)), ?_, rfl⟩
         refine (complexity_comp_le _ (single D)).trans ?_
         rw [add_comm]
-        refine Nat.add_le_add hD ?_
-        refine (complexity_pi_le (I := interpretation) _).trans ?_
+        refine Nat.add_le_add hD ((complexity_pi_le (I := interpretation) _).trans ?_)
         refine (Finset.sum_le_sum (g := fun _ => n₀ * complexity interpretation ⇑G + 1)
           fun idx _ => ?_).trans_eq (by simp)
         rcases hpack idx with ⟨b, hb⟩ | ⟨i, l, hi⟩ | ⟨l, hl⟩
-        · have he : (fun out => pack (cpOut out) (leafOut out) idx) = fun _ => b :=
-            funext fun out => hb _ _
-          rw [he]
-          exact (Synthesis.const (s := inputs (2 * κ)) b).complexity_le.trans (Nat.le_add_left _ _)
+        · simpa only [hb] using
+            (Synthesis.const (s := inputs (2 * κ)) b).complexity_le.trans (Nat.le_add_left _ _)
         · rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨i', rfl⟩
-          · have he : (fun out => pack (cpOut out) (leafOut out) idx) =
-                fun out => out (finProdFinEquiv (finTwoEquiv.symm (!(xStar 0)), l)) := by
-              funext out
-              rw [hi]
-              simp only [cpOut, Fin.cons_zero, BitString.block_apply]
-            rw [he, complexity_single_proj]
+          · simp only [hi, cpOut, Fin.cons_zero, BitString.block_apply, complexity_single_proj]
             exact Nat.zero_le _
-          · have he : (fun out => pack (cpOut out) (leafOut out) idx) =
-                fun out => GGM.evalBits G (BitString.block out (finTwoEquiv.symm (xStar 0)))
-                  (copathQuery (Fin.tail xStar) i'.val i'.isLt) l := by
-              funext out
-              rw [hi]
-              simp only [cpOut, Fin.cons_succ, ggmPuncture_copath_eq_evalBits]
-            rw [he]
-            refine (GGM.complexity_evalBits_block_le G _ _ l).trans ?_
-            exact (Nat.mul_le_mul_right _ (Nat.le_trans i'.isLt hn')).trans (Nat.le_succ _)
+          · simpa only [hi, cpOut, Fin.cons_succ, ggmPuncture_copath_eq_evalBits] using
+              (GGM.complexity_evalBits_block_le G _ _ l).trans
+                ((Nat.mul_le_mul_right _ (Nat.le_trans i'.isLt hn')).trans (Nat.le_succ _))
         · cases idealLeaf
-          · have he : (fun out => pack (cpOut out) (leafOut out) idx) =
-                fun out => GGM.evalBits G (BitString.block out (finTwoEquiv.symm (xStar 0)))
-                  (Fin.tail xStar) l := by
-              funext out
-              rw [hl]
-              simp only [leafOut, Bool.false_eq_true, ↓reduceIte]
-            rw [he]
-            exact (GGM.complexity_evalBits_block_le G _ _ l).trans
-              ((Nat.mul_le_mul_right _ hn').trans (Nat.le_succ _))
-          · have he : (fun out => pack (cpOut out) (leafOut out) idx) = fun _ => yConst l := by
-              funext out
-              rw [hl]
-              simp only [leafOut, ↓reduceIte]
-            rw [he]
-            exact (Synthesis.const (s := inputs (2 * κ)) (yConst l)).complexity_le.trans
-              (Nat.le_add_left _ _)
+          · simpa only [hl, leafOut, Bool.false_eq_true, ↓reduceIte] using
+              (GGM.complexity_evalBits_block_le G _ _ l).trans
+                ((Nat.mul_le_mul_right _ hn').trans (Nat.le_succ _))
+          · simpa only [hl, leafOut, ↓reduceIte] using
+              (Synthesis.const (s := inputs (2 * κ)) (yConst l)).complexity_le.trans
+                (Nat.le_add_left _ _)
       cases idealLeaf
-      · simpa only [pprfHopAdversaryWith, Bool.false_eq_true, ↓reduceIte] using
-          step_det (fun _ => false)
-      · have havg := advantage_bind_uniform_le G
-          (fun yRand out =>
-            let sib := BitString.block out (finTwoEquiv.symm (!(xStar 0)))
-            let next := BitString.block out (finTwoEquiv.symm (xStar 0))
-            PMF.pure (D (pack (Fin.cons sib (ggmPuncture G next (Fin.tail xStar)).copath)
-              yRand)))
-          fun yRand => by simpa only [↓reduceIte] using step_det yRand
-        simpa only [pprfHopAdversaryWith] using havg
+      · exact step_det (fun _ => false)
+      · exact advantage_bind_uniform_le G
+          (fun yRand out => PMF.pure (D (pack (cpOut out) (leafOut yRand out)))) step_det
   | succ j ih =>
     cases n with
     | zero => exact absurd hj (Nat.not_lt_zero _)
     | succ n' =>
-      have havg := advantage_bind_uniform_le G
+      exact advantage_bind_uniform_le G
         (fun sib => pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j
           (fun p => PMF.pure (D (pack (Fin.cons sib p.fst.copath) p.snd))))
         fun sib => ih (Nat.le_trans (Nat.le_succ n') hn) (Fin.tail xStar)
           (Nat.lt_of_succ_lt_succ hj) (fun cp' y => pack (Fin.cons sib cp') y)
           (wireOrConst_cons hpack sib)
-      simpa only [pprfHopAdversaryWith] using havg
 
-/-- **Concrete-circuit GGM PPRF security**: if `G` resists deterministic De Morgan circuits of
-size at most `t + (n + 1) * κ * (n * C + 1)` with advantage `ε` (`C = complexity interpretation
-⇑G`), then no deterministic circuit `D` of size at most `t` reading the packed co-path and challenge
-output distinguishes `(ggmPuncture G k x*, GGM.evalBits G k x*)` from
-`(ggmPuncture G k x*, y_rand)` with advantage more than `(2 * n) * ε`. -/
-theorem ggmPPRF_privacy_of_circuit_secure {κ n t : ℕ}
+/-- **Selective single-point concrete-circuit GGM PPRF security** (`xStar` is fixed before `D`): if
+`G` resists deterministic De Morgan circuits of size at most `t + (n + 1) * κ * (n * C + 1)` with
+advantage `ε` (`C = complexity interpretation ⇑G`), then no deterministic circuit `D` of size at
+most `t` reading `packPPRF p.fst.copath p.snd` (omitting the fixed `xStar`, sound because `D` is
+nonuniform) distinguishes `(ggmPuncture G k xStar, GGM.evalBits G k xStar)` from
+`(ggmPuncture G k xStar, y_rand)` with advantage more than `(2 * n) * ε`. -/
+theorem ggmPPRF_selective_privacy_of_circuit_secure {κ n t : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) {ε : ℝ≥0}
     (hG : G.Secure
       (IsCircuitTest (t + (n + 1) * κ * (n * complexity interpretation ⇑G + 1))) ε)
