@@ -3025,21 +3025,21 @@ private theorem computableInO_extractMatched :
         (encProd encBool encJoinItem) encBool := by fun_prop
     exact htest.ite (hpair.cons' (const [])) (const [])
   obtain ⟨d_f, hsf⟩ := ComputableInO.streamFold_const (encA := encJoinItem) (encS := encBool)
-    (encB := encProd encBits encBool) false hnext hemit (g := extractMatched)
-    (fun b L => extractMatched_streamEmit b L)
+    (encB := encProd encBits encBool) false hnext hemit (g := extractMatched false)
+    (extractMatched_streamEmit false)
     (lMax := fun L => listMax (fun p : JoinItem => (encJoinItem p).length) L)
-    (B := fun q => (q.2.length + 1) *
-      (listMax (fun p : JoinItem => (encJoinItem p).length) q.2 + 1)) 2
-    (fun _ _ _ _ => by simp only [encBool_apply, List.length_singleton]; omega)
-    (fun _ L j hj => by
+    (B := fun L => (L.length + 1) *
+      (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) 1
+    (fun _ _ _ => by simp only [encBool_apply, List.length_singleton]; omega)
+    (fun L j hj => by
       have := le_listMax (f := fun p : JoinItem => (encJoinItem p).length) (List.getElem_mem hj)
       omega)
-    ⟨6, fun q => by
+    ⟨6, fun L => by
       have haux : ∀ (b : Bool) (l : List JoinItem),
           (∀ p ∈ l, (encJoinItem p).length ≤
-            listMax (fun r : JoinItem => (encJoinItem r).length) q.2) →
+            listMax (fun r : JoinItem => (encJoinItem r).length) L) →
           (encList (encProd encBits encBool) (extractMatched b l)).length ≤
-            l.length * (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) q.2 + 3)) := by
+            l.length * (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) L + 3)) := by
         intro b l hl
         induction l generalizing b with
         | nil => simp [extractMatched]
@@ -3060,14 +3060,14 @@ private theorem computableInO_extractMatched :
               omega
             have := ht b
             nlinarith
-      have h1 := haux q.1 q.2 (fun p hp =>
+      have h1 := haux false L (fun p hp =>
         le_listMax (f := fun r : JoinItem => (encJoinItem r).length) hp)
-      have hmul : q.2.length *
-            (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) q.2 + 3)) ≤
-          6 * ((q.2.length + 1) *
-            (listMax (fun p : JoinItem => (encJoinItem p).length) q.2 + 1)) := by
-        calc _ ≤ (q.2.length + 1) *
-                (6 * (listMax (fun p : JoinItem => (encJoinItem p).length) q.2 + 1)) :=
+      have hmul : L.length *
+            (2 * (listMax (fun r : JoinItem => (encJoinItem r).length) L + 3)) ≤
+          6 * ((L.length + 1) *
+            (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) := by
+        calc _ ≤ (L.length + 1) *
+                (6 * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) :=
                 Nat.mul_le_mul (Nat.le_succ _) (by omega)
           _ = _ := by ring
       exact (h1.trans hmul).trans (Nat.mul_le_mul_left 6 (Nat.le_succ _))⟩
@@ -3081,7 +3081,7 @@ private theorem computableInO_extractMatched :
             (2 * (listMax (fun p : JoinItem => (encJoinItem p).length) L + 1)) :=
           hlen.trans (Nat.mul_le_mul (Nat.le_succ _) (by omega))
       _ = _ := by ring
-  dsimp only; omega
+  omega
 
 private theorem length_joinInput_le (out : ℕ → Bool) (x : SymAndInstance) :
     (tabulateOut out x.gates.length ++ queryEntries (yatesZeta x.n (countMasks x))).length ≤
