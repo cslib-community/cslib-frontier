@@ -79,7 +79,7 @@ differences:
   [Goldreich2004]. [Lindell2017] (p. 3) bounds a party's running time in the security parameter
   alone. The inputs here are chosen by a PPT environment that reads `1ⁿ` and the public
   parameters `d`, so their length is polynomial in the length of that whole encoded input,
-  `encPair encUnary E.desc`. It is polynomial in `n` only when the words `E.desc d` are, which
+  `encProd encUnary E.desc`. It is polynomial in `n` only when the words `E.desc d` are, which
   neither `ProtocolFamily` nor `SemiHonestSecure` requires: a setup law may supply a `2 ^ n`-bit
   public word that the environment copies into an input.
 * The notion constrains only the simulator and the environment. The efficiency and correctness of
@@ -346,7 +346,7 @@ the table of the representations of the chosen inputs and the state, and its gue
 one that reads `encGuessInput E` and writes the output bit. -/
 structure Environment.IsPPT (E : P.Encoding) (Z : Environment P I) : Prop where
   /-- The choosing stage is uniform strict PPT. -/
-  choose : IsPPTOn (encPair encUnary E.desc) (encPair (encDPi E.input.enc) encBits)
+  choose : IsPPTOn (encProd encUnary E.desc) (encProd (encDPi E.input.enc) encBits)
     fun (n, d) =>
       (fun c => ((fun i => E.input.rep n d i (c.inputs i)), c.state)) <$> Z.choose n d
   /-- The guessing stage is uniform strict PPT. -/

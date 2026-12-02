@@ -45,19 +45,19 @@ private theorem zipFold_keep (p : Bool) (l r : List Bool) :
 example : ComputableInO
     (fun q : Bool × List Bool × List Bool =>
       zipFold (fun (_ : Bool) (a : Bool) (_ : Option Bool) => some a) q.1 q.2.1 q.2.2)
-    (encPair encBool (encPair (encList encBool) (encList encBool))) (encList encBool)
+    (encProd encBool (encProd (encList encBool) (encList encBool))) (encList encBool)
     (fun q => (q.2.1.length + 1) *
-      ((encPair encBool (encPair (encList encBool) (encList encBool)) q).length + 1))
-    fun q => (encPair encBool (encPair (encList encBool) (encList encBool)) q).length := by
+      ((encProd encBool (encProd (encList encBool) (encList encBool)) q).length + 1))
+    fun q => (encProd encBool (encProd (encList encBool) (encList encBool)) q).length := by
   refine ComputableInO.zipFold ?_ 1 fun q i => ?_
   · exact ((ComputableInDegree.optionSome (enc₁ := encBool)
       (enc := encOption encBool)).inO_one.comp_linear
-        (ComputableInO.snd encBool (encPair encBool (encOption encBool))).fst').mono 8
-      (fun q => by simp only [length_encPair]; omega) fun q => by
-        simp only [length_encPair]; omega
+        (ComputableInO.snd encBool (encProd encBool (encOption encBool))).fst').mono 8
+      (fun q => by simp only [length_encProd]; omega) fun q => by
+        simp only [length_encProd]; omega
   · have := length_encList_take_le encBool q.2.1 i
     rw [zipFold_keep]
-    simp only [length_encPair]
+    simp only [length_encProd]
     omega
 
 end CslibFrontierTests.ZipFold

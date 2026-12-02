@@ -61,7 +61,7 @@ example : (savedCoinForger machine encBool 2 0 0 0 0).CallBounded 2 2 :=
   callBounded_savedCoinForger machine encBool 2 0 0 0 0
 
 -- The guarded, truncated and decoded replay has a certificate on the entire supplied triple.
-example : IsOraclePPTOn (encPair encUnary (encPair encBits encBits)) (encPair encBits encBits)
+example : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits)
     (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) 2 0 0 0) := by
   fun_prop
 
@@ -80,7 +80,7 @@ private def nativeForger (fresh : Bool) (_ : ℕ) (_ : List Bool) :
     WordOracleComp Bool (List Bool × List Bool) := OracleComp.liftRight (interaction fresh)
 
 private theorem nativeForger_ppt (fresh : Bool) :
-    IsOraclePPT (encPair encBits encBits) (nativeForger fresh) := by
+    IsOraclePPT (encProd encBits encBits) (nativeForger fresh) := by
   unfold IsOraclePPT nativeForger interaction
   change IsOraclePPTOn _ _ (fun _ => do
     let signed ← List.take 1 <$> ProbOracleComp.query (false, [])
@@ -309,7 +309,7 @@ example (fresh : Bool) : ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (replay : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ),
     ∀ n, wordEufCmaGame encBool scheme (nativeForger fresh n) =
       eufCmaGame scheme (savedCoinForger replay encBool c d keyC keyD n) := by
-  have hgen : IsPPTOn encUnary (encPair encBits encBits)
+  have hgen : IsPPTOn encUnary (encProd encBits encBits)
       (fun _ => (pure ([], []) : ProbComp (List Bool × List Bool))) := by fun_prop
   obtain ⟨keyC, keyD, hkeys⟩ := hgen.length_le
   have hbound (n : ℕ) (keys : List Bool × List Bool)
@@ -317,7 +317,7 @@ example (fresh : Bool) : ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       keys.1.length ≤ keyC * (n + 1) ^ keyD := by
     have hk := hkeys n keys hmem
     simp only [encUnary_apply, List.length_replicate] at hk
-    exact (length_le_encPair_left encBits encBits keys).trans hk
+    exact (length_le_encProd_left encBits encBits keys).trans hk
   obtain ⟨k, Control, hfinite, replay, c, d, _, hgame⟩ :=
     exists_eufCmaGame_savedCoinForger (gen := fun _ => pure ([], [])) hbound
       (nativeForger_ppt fresh)
@@ -330,7 +330,7 @@ example (fresh : Bool) : ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (replay : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ),
     ∀ n, wordSufCmaGame encBool scheme (nativeForger fresh n) =
       sufCmaGame scheme (savedCoinForger replay encBool c d keyC keyD n) := by
-  have hgen : IsPPTOn encUnary (encPair encBits encBits)
+  have hgen : IsPPTOn encUnary (encProd encBits encBits)
       (fun _ => (pure ([], []) : ProbComp (List Bool × List Bool))) := by fun_prop
   obtain ⟨keyC, keyD, hkeys⟩ := hgen.length_le
   have hbound (n : ℕ) (keys : List Bool × List Bool)
@@ -338,7 +338,7 @@ example (fresh : Bool) : ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       keys.1.length ≤ keyC * (n + 1) ^ keyD := by
     have hk := hkeys n keys hmem
     simp only [encUnary_apply, List.length_replicate] at hk
-    exact (length_le_encPair_left encBits encBits keys).trans hk
+    exact (length_le_encProd_left encBits encBits keys).trans hk
   obtain ⟨k, Control, hfinite, replay, c, d, _, hgame⟩ :=
     exists_sufCmaGame_savedCoinForger (gen := fun _ => pure ([], [])) hbound
       (nativeForger_ppt fresh)

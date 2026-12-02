@@ -17,13 +17,13 @@ import CslibFrontier.Tactic.FirstOrder.Simp
 # Existential second-order layout of framed structure encodings
 
 On the canonical power structure `(Fin B, v.powerStructure a B)` for a well-formed input
-`a : EncodedStructure` with `(frame (encStructure a)).length < B`, the Cook–Levin tableau needs the
-input tape word `u = frame (encStructure a)` and its length `u.length` as unary predicates on
+`a : EncodedStructure` with `(delimit (encStructure a)).length < B`, the Cook–Levin tableau needs
+the input tape word `u = delimit (encStructure a)` and its length `u.length` as unary predicates on
 `Fin B`.
 
-Because `encStructure a = frame (encUnary a.1) ++ (a.2.flatMap frame)` and
-`u = frame (encStructure a)`, every stage of the binary encoding is an application of
-`Turing.MultiTapeTM.frame` at some starting offset `base`. We therefore axiomatize a single
+Because `encStructure a = delimit (encUnary a.1) ++ (a.2.flatMap delimit)` and
+`u = delimit (encStructure a)`, every stage of the binary encoding is an application of
+`Cslib.Encoding.delimit` at some starting offset `base`. We therefore axiomatize a single
 stride-2 framing step (`FO.frameChunkSentence`) in first-order logic using the linear order
 `powerLt` on `Fin B`:
 * given a domain formula `inDom(j)` (`j < w.length`), a bit formula `inBit(j)` (`w[j] = true`), and
@@ -33,26 +33,26 @@ stride-2 framing step (`FO.frameChunkSentence`) in first-order logic using the l
   `false` at `base + 2 * w.length` while advancing `nextBaseRel` to `{base + 2 * w.length + 1}`.
 
 Chaining `v.count + 1` instances of `frameChunkSentence` reconstructs `encStructure a` and its
-length, and one final instance reconstructs `frame (encStructure a)` and its length.
+length, and one final instance reconstructs `delimit (encStructure a)` and its length.
 
 ## Main definitions
 
 * `Cslib.Logic.FO.frameChunkSentence`: the first-order sentence axiomatizing a single stride-2
   framing step on `Fin B`.
 * `Cslib.Logic.Vocabulary.inputVarLanguage`: the two unary relation symbols `uBitSym` and `uLenSym`
-  representing the framed input word `u = frame (encStructure a)` and its length on `Fin B`.
+  representing the framed input word `u = delimit (encStructure a)` and its length on `Fin B`.
 * `Cslib.Logic.Vocabulary.layoutESOSentence`: the existential second-order sentence over
   `v.powerLanguage.sum inputVarLanguage` characterizing `u` and `u.length`.
 
 ## Main results
 
-* `Cslib.Logic.FO.nextBase_and_getElem?_frame_of_realize_frameChunkSentence`,
+* `Cslib.Logic.FO.nextBase_and_getElem?_delimit_of_realize_frameChunkSentence`,
   `Cslib.Logic.FO.realize_frameChunkSentence_of_canonical`: soundness and completeness of
   `frameChunkSentence` on `Fin B`.
 * `Cslib.Logic.Vocabulary.realize_layoutESOSentence`: for well-formed `a` with
-  `(frame (encStructure a)).length < B`, `v.layoutESOSentence` holds on `Fin B` iff `uLenSym` holds
-  solely of `(frame (encStructure a)).length` and `uBitSym` agrees with `frame (encStructure a)`
-  below `(frame (encStructure a)).length`.
+  `(delimit (encStructure a)).length < B`, `v.layoutESOSentence` holds on `Fin B` iff `uLenSym`
+  holds solely of `(delimit (encStructure a)).length` and `uBitSym` agrees with
+  `delimit (encStructure a)` below `(delimit (encStructure a)).length`.
 
 ## References
 
@@ -115,122 +115,112 @@ private theorem exists_lt_iff_of_val_eq (S : (Fin 1 → Fin B) → Prop) {n : �
     (hy : (y : ℕ) = n) :
     (∃ h : n < B, S ![⟨n, h⟩]) ↔ S ![y] := by
   subst hy
-  simp [y.2]
+  simp [y.isLt]
 
 include hlt
 
 /-- Soundness of `frameChunkSentence`: when `baseRel` holds solely of `base` and
-`base + (frame w).length < B`, any realization of `frameChunkSentence` forces `nextBaseRel` to hold
-solely of `base + (frame w).length` and `outBitRel` to agree with `frame w` on
-`[base, base + (frame w).length)`. -/
-theorem nextBase_and_getElem?_frame_of_realize_frameChunkSentence
+`base + (delimit w).length < B`, any realization of `frameChunkSentence` forces `nextBaseRel` to
+hold solely of `base + (delimit w).length` and `outBitRel` to agree with `delimit w` on
+`[base, base + (delimit w).length)`. -/
+theorem nextBase_and_getElem?_delimit_of_realize_frameChunkSentence
     {inDom inBit : L'.Formula (Fin 1)}
     {baseRel nextBaseRel : L'.Relations 1} {mapRel : L'.Relations 2}
     {outBitRel : L'.Relations 1}
-    {w : List Bool} {base : ℕ} (hbound : base + (frame w).length < B)
+    {w : List Bool} {base : ℕ} (hbound : base + (delimit w).length < B)
     (hdom : ∀ j : Fin B, inDom.Realize ![j] ↔ (j : ℕ) < w.length)
     (hbit : ∀ j : Fin B, (j : ℕ) < w.length → (inBit.Realize ![j] ↔ w[(j : ℕ)]? = some true))
     (hbase : ∀ z : Fin B, RelMap baseRel ![z] ↔ (z : ℕ) = base)
     (hreal : (frameChunkSentence r inDom inBit baseRel nextBaseRel mapRel outBitRel).Realize
       (Fin B)) :
-    (∀ z : Fin B, RelMap nextBaseRel ![z] ↔ (z : ℕ) = base + (frame w).length) ∧
-      (∀ p : Fin B, base ≤ (p : ℕ) → (p : ℕ) < base + (frame w).length →
-        (RelMap outBitRel ![p] ↔ (frame w)[(p : ℕ) - base]? = some true)) := by
-  have hlen : (frame w).length = 2 * w.length + 1 := length_frame w
+    (∀ z : Fin B, RelMap nextBaseRel ![z] ↔ (z : ℕ) = base + (delimit w).length) ∧
+      (∀ p : Fin B, base ≤ (p : ℕ) → (p : ℕ) < base + (delimit w).length →
+        (RelMap outBitRel ![p] ↔ (delimit w)[(p : ℕ) - base]? = some true)) := by
+  have hlen : (delimit w).length = 2 * w.length + 1 := length_delimit w
   have hMB : w.length < B := by omega
   fo_simp [frameChunkSentence, realize_isZero hlt, realize_succ hlt,
     realize_isFirstOut hlt hMB hdom] at hreal
   rcases hreal with ⟨⟨⟨hfunc, hzero⟩, hstep⟩, hend⟩
   have hmap : ∀ m ≤ w.length, ∀ (j p : Fin B), (j : ℕ) = m →
       (RelMap mapRel ![j, p] ↔ (p : ℕ) = base + 2 * m) := by
-    intro m hm
+    intro m
     induction m with
-    | zero => intro j p hj; simpa [hbase] using hzero ![j, p] hj
+    | zero => exact fun _ j p hj => by simpa [hbase] using hzero ![j, p] hj
     | succ m ih =>
-      intro j p hj
+      intro hm j p hj
       let j₀ : Fin B := ⟨m, by omega⟩
-      have hj₀ : (j₀ : ℕ) = m := rfl
       obtain ⟨y, ⟨⟨⟨⟨⟨hmap0, hs0⟩, hs1⟩, hsj⟩, hmap1⟩, _⟩, _⟩ :=
-        hstep ![j₀] ((hdom j₀).2 (by omega))
+        hstep ![j₀] ((hdom j₀).2 (Nat.lt_of_succ_le hm))
       simp only [Matrix.cons_val_zero] at hmap0 hsj
+      rw [show (j₀ : ℕ) = m from rfl] at hsj
       have hy0 : (y 0 : ℕ) = base + 2 * m := (ih (by omega) j₀ (y 0) rfl).1 hmap0
-      have hy2 : (y 2 : ℕ) = base + 2 * (m + 1) := by omega
       rw [show y 3 = j by omega] at hmap1
       refine ⟨fun hjp => ?_, fun hp => by rwa [show p = y 2 by omega]⟩
-      have heq : p = y 2 := hfunc ![j, p, y 2] ⟨hjp, hmap1⟩
-      rw [heq, hy2]
+      rw [show p = y 2 from hfunc ![j, p, y 2] ⟨hjp, hmap1⟩]
+      omega
   let jM : Fin B := ⟨w.length, hMB⟩
   obtain ⟨yEnd, ⟨⟨hmapEnd, hsEnd⟩, houtEnd⟩, hnextEnd⟩ := hend ![jM] rfl
   have hyEnd0 : (yEnd 0 : ℕ) = base + 2 * w.length :=
     (hmap w.length le_rfl jM (yEnd 0) rfl).1 hmapEnd
-  have hyEnd1 : (yEnd 1 : ℕ) = base + (frame w).length := by omega
+  have hyEnd1 : (yEnd 1 : ℕ) = base + (delimit w).length := by omega
   refine ⟨fun z => by simpa [Fin.ext_iff, hyEnd1] using hnextEnd ![z], ?_⟩
-  have hP : ∀ n, base ≤ n → n < base + (frame w).length →
-      ((∃ h : n < B, RelMap outBitRel ![(⟨n, h⟩ : Fin B)]) ↔
-        (frame w)[n - base]? = some true) := by
-    refine (forall_getElem?_frame_iff w base _).2 ⟨?_, fun m hm => ?_⟩
-    · rwa [exists_lt_iff_of_val_eq (RelMap outBitRel) (yEnd 0) hyEnd0]
-    · let jm : Fin B := ⟨m, by omega⟩
-      obtain ⟨y, ⟨⟨⟨⟨⟨hmap0, hs0⟩, hs1⟩, _⟩, _⟩, hout0⟩, hout1⟩ :=
-        hstep ![jm] ((hdom jm).2 hm)
-      have hy0 : (y 0 : ℕ) = base + 2 * m := (hmap m (by omega) jm (y 0) rfl).1 hmap0
-      have hy1 : (y 1 : ℕ) = base + 2 * m + 1 := by omega
-      rw [exists_lt_iff_of_val_eq (RelMap outBitRel) (y 0) hy0,
-        exists_lt_iff_of_val_eq (RelMap outBitRel) (y 1) hy1, ← hbit jm hm]
-      exact ⟨hout0, hout1⟩
-  intro p hlo hhi
-  simpa [p.2] using hP (p : ℕ) hlo hhi
+  have hP := (forall_getElem?_delimit_iff w base fun n =>
+      ∃ h : n < B, RelMap outBitRel ![(⟨n, h⟩ : Fin B)]).2 ⟨?_, fun m hm => ?_⟩
+  · exact fun p hlo hhi => by simpa [p.isLt] using hP (p : ℕ) hlo hhi
+  · rwa [exists_lt_iff_of_val_eq (RelMap outBitRel) (yEnd 0) hyEnd0]
+  · let jm : Fin B := ⟨m, by omega⟩
+    obtain ⟨y, ⟨⟨⟨⟨⟨hmap0, hs0⟩, hs1⟩, _⟩, _⟩, hout0⟩, hout1⟩ :=
+      hstep ![jm] ((hdom jm).2 hm)
+    have hy0 : (y 0 : ℕ) = base + 2 * m := (hmap m (by omega) jm (y 0) rfl).1 hmap0
+    rw [exists_lt_iff_of_val_eq (RelMap outBitRel) (y 0) hy0,
+      exists_lt_iff_of_val_eq (RelMap outBitRel) (y 1) (by omega), ← hbit jm hm]
+    exact ⟨hout0, hout1⟩
 
 /-- Completeness of `frameChunkSentence`: the canonical stride-2 relation
 `mapRel(j, p) ↔ j ≤ w.length ∧ p = base + 2 * j` satisfies `frameChunkSentence` whenever
-`baseRel` is `{base}`, `nextBaseRel` is `{base + (frame w).length}`, and `outBitRel` agrees with
-`frame w` on `[base, base + (frame w).length)`. -/
+`baseRel` is `{base}`, `nextBaseRel` is `{base + (delimit w).length}`, and `outBitRel` agrees with
+`delimit w` on `[base, base + (delimit w).length)`. -/
 theorem realize_frameChunkSentence_of_canonical
     {inDom inBit : L'.Formula (Fin 1)}
     {baseRel nextBaseRel : L'.Relations 1} {mapRel : L'.Relations 2}
     {outBitRel : L'.Relations 1}
-    {w : List Bool} {base : ℕ} (hbound : base + (frame w).length < B)
+    {w : List Bool} {base : ℕ} (hbound : base + (delimit w).length < B)
     (hdom : ∀ j : Fin B, inDom.Realize ![j] ↔ (j : ℕ) < w.length)
     (hbit : ∀ j : Fin B, (j : ℕ) < w.length → (inBit.Realize ![j] ↔ w[(j : ℕ)]? = some true))
     (hbase : ∀ z : Fin B, RelMap baseRel ![z] ↔ (z : ℕ) = base)
-    (hnext : ∀ z : Fin B, RelMap nextBaseRel ![z] ↔ (z : ℕ) = base + (frame w).length)
+    (hnext : ∀ z : Fin B, RelMap nextBaseRel ![z] ↔ (z : ℕ) = base + (delimit w).length)
     (hmap : ∀ j p : Fin B,
       RelMap mapRel ![j, p] ↔ (j : ℕ) ≤ w.length ∧ (p : ℕ) = base + 2 * (j : ℕ))
-    (hout : ∀ p : Fin B, base ≤ (p : ℕ) → (p : ℕ) < base + (frame w).length →
-      (RelMap outBitRel ![p] ↔ (frame w)[(p : ℕ) - base]? = some true)) :
+    (hout : ∀ p : Fin B, base ≤ (p : ℕ) → (p : ℕ) < base + (delimit w).length →
+      (RelMap outBitRel ![p] ↔ (delimit w)[(p : ℕ) - base]? = some true)) :
     (frameChunkSentence r inDom inBit baseRel nextBaseRel mapRel outBitRel).Realize (Fin B) := by
-  have hlen : (frame w).length = 2 * w.length + 1 := length_frame w
+  have hlen : (delimit w).length = 2 * w.length + 1 := length_delimit w
   have hMB : w.length < B := by omega
   fo_simp [frameChunkSentence, realize_isZero hlt, realize_succ hlt,
     realize_isFirstOut hlt hMB hdom]
-  refine ⟨⟨⟨fun v ⟨h1, h2⟩ => ?_, fun v hv0 => ?_⟩, fun v hv => ?_⟩, fun v hv => ?_⟩
-  · rw [hmap] at h1 h2; omega
-  · rw [hmap, hbase, hv0]; omega
+  refine ⟨⟨⟨fun v ⟨h1, h2⟩ => by rw [hmap] at h1 h2; omega,
+    fun v hv0 => by rw [hmap, hbase, hv0]; omega⟩, fun v hv => ?_⟩, fun v hv => ?_⟩
   · have hj : (v 0 : ℕ) < w.length := (hdom (v 0)).1 hv
     let p0 : Fin B := ⟨base + 2 * (v 0 : ℕ), by omega⟩
     let p1 : Fin B := ⟨base + 2 * (v 0 : ℕ) + 1, by omega⟩
-    let p2 : Fin B := ⟨base + 2 * ((v 0 : ℕ) + 1), by omega⟩
-    let j1 : Fin B := ⟨(v 0 : ℕ) + 1, by omega⟩
     have hp0 : (p0 : ℕ) = base + 2 * (v 0 : ℕ) := rfl
     have hp1 : (p1 : ℕ) = base + 2 * (v 0 : ℕ) + 1 := rfl
-    refine ⟨![p0, p1, p2, j1], ⟨⟨⟨⟨⟨⟨?_, rfl⟩, ?_⟩, rfl⟩, ?_⟩, ?_⟩, ?_⟩⟩
-    · change RelMap mapRel ![v 0, p0]; rw [hmap]; exact ⟨by omega, rfl⟩
-    · change base + 2 * ((v 0 : ℕ) + 1) = (base + 2 * (v 0 : ℕ) + 1) + 1; omega
-    · change RelMap mapRel ![j1, p2]; rw [hmap]; exact ⟨by change (v 0 : ℕ) + 1 ≤ _; omega, rfl⟩
-    · change RelMap outBitRel ![p0]
-      rw [hout p0 (by omega) (by omega)]; simpa [p0] using getElem?_frame_two_mul hj
-    · change RelMap outBitRel ![p1] ↔ inBit.Realize ![v 0]
-      rw [hbit (v 0) hj, hout p1 (by omega) (by omega),
-        show (p1 : ℕ) - base = 2 * (v 0 : ℕ) + 1 by omega, getElem?_frame_two_mul_add_one hj]
+    refine ⟨![p0, p1, ⟨base + 2 * ((v 0 : ℕ) + 1), by omega⟩, ⟨(v 0 : ℕ) + 1, by omega⟩],
+      ⟨⟨⟨⟨⟨⟨(hmap _ _).2 ⟨by omega, rfl⟩, rfl⟩,
+        by simp [hp1]; omega⟩, rfl⟩,
+        (hmap _ _).2 ⟨Nat.succ_le_of_lt hj, rfl⟩⟩,
+        (hout p0 (by omega) (by omega)).2 (by simpa [p0] using getElem?_delimit_two_mul hj)⟩, ?_⟩⟩
+    change RelMap outBitRel ![p1] ↔ inBit.Realize ![v 0]
+    rw [hbit (v 0) hj, hout p1 (by omega) (by omega),
+      show (p1 : ℕ) - base = 2 * (v 0 : ℕ) + 1 by omega, getElem?_delimit_two_mul_add_one hj]
   · let p0 : Fin B := ⟨base + 2 * w.length, by omega⟩
     have hp0 : (p0 : ℕ) = base + 2 * w.length := rfl
-    refine ⟨![p0, ⟨base + (frame w).length, hbound⟩], ⟨⟨⟨?_, ?_⟩, ?_⟩, fun z => ?_⟩⟩
-    · change RelMap mapRel ![v 0, p0]; rw [hmap, hv]; exact ⟨le_rfl, rfl⟩
-    · change base + (frame w).length = (base + 2 * w.length) + 1; omega
-    · change ¬RelMap outBitRel ![p0]
-      rw [hout p0 (by omega) (by omega)]; simpa [p0] using getElem?_frame_two_mul_length w
-    · change RelMap nextBaseRel ![z 0] ↔ z 0 = ⟨base + (frame w).length, hbound⟩
-      rw [hnext, Fin.ext_iff]
+    refine ⟨![p0, ⟨base + (delimit w).length, hbound⟩],
+      ⟨⟨⟨(hmap _ _).2 ⟨hv ▸ le_rfl, hv ▸ rfl⟩, by simp [hp0]; omega⟩, ?_⟩,
+        fun z => by simpa [Fin.ext_iff] using hnext (z 0)⟩⟩
+    change ¬RelMap outBitRel ![p0]
+    rw [hout p0 (by omega) (by omega)]
+    simpa [p0] using getElem?_delimit_two_mul_length w
 
 end FinOrder
 
@@ -245,7 +235,7 @@ variable {L : Language.{u, v}} (v : Vocabulary L)
 private theorem length_encStructurePrefix_le (a : EncodedStructure) {m : ℕ} (hm : m ≤ v.count) :
     (v.encStructurePrefix a m).length ≤ (v.encStructurePrefix a v.count).length := by
   simp only [encStructurePrefix, List.length_append]
-  exact Nat.add_le_add_left (((List.take_sublist_take_left hm).flatMap frame).length_le) _
+  exact Nat.add_le_add_left (((List.take_sublist_take_left hm).flatMap delimit).length_le) _
 
 private theorem getElem?_encStructure_of_lt_prefix {a : EncodedStructure} (ha : v.WellFormed a)
     {m k : ℕ} (hk : k < (v.encStructurePrefix a m).length) :
@@ -253,7 +243,7 @@ private theorem getElem?_encStructure_of_lt_prefix {a : EncodedStructure} (ha : 
   rw [← v.encStructurePrefix_count ha]
   have hsub : v.encStructurePrefix a v.count =
       v.encStructurePrefix a m ++
-        ((List.ofFn fun i : Fin v.count => v.table a (v.symbol i)).drop m |>.flatMap frame) := by
+        ((List.ofFn fun i : Fin v.count => v.table a (v.symbol i)).drop m |>.flatMap delimit) := by
     simp only [encStructurePrefix, List.append_assoc, ← List.flatMap_append]
     congr 2
     rw [List.take_append_drop, List.take_of_length_le (by simp)]
@@ -263,7 +253,7 @@ private theorem getElem?_encStructure_of_lt_prefix {a : EncodedStructure} (ha : 
 
 /-- The language of the two unary relations exposed by `layoutESOSentence` to the Cook–Levin
 tableau:
-* `false` (`uBitSym`): bit `p` of `u = frame (encStructure a)`, and
+* `false` (`uBitSym`): bit `p` of `u = delimit (encStructure a)`, and
 * `true` (`uLenSym`): the singleton `{u.length}`. -/
 abbrev inputVarLanguage : Language.{0, 0} :=
   ESO.varLanguage (fun _ : Bool => 1)
@@ -360,26 +350,26 @@ noncomputable def layoutMatrix : v.layoutMatrixLanguage.Sentence :=
     (v.layoutBase 0) v.layoutULen v.layoutOuterMap v.layoutUBit
 
 /-- The existential second-order sentence over `v.powerLanguage.sum inputVarLanguage` that forces
-`uLenSym` to hold solely of `(frame (encStructure a)).length` and `uBitSym` to agree with
-`frame (encStructure a)` below `(frame (encStructure a)).length`. -/
+`uLenSym` to hold solely of `(delimit (encStructure a)).length` and `uBitSym` to agree with
+`delimit (encStructure a)` below `(delimit (encStructure a)).length`. -/
 noncomputable def layoutESOSentence : ESO.Sentence (v.powerLanguage.sum inputVarLanguage) where
   Var := LayoutVar v.count
   arity := layoutArity v.count
   matrix := v.layoutMatrix
 
-private theorem length_frame_encUnary_lt {a : EncodedStructure} (ha : v.WellFormed a) {B : ℕ}
-    (hB : (frame (encStructure a)).length < B) :
-    0 + (frame (encUnary a.1)).length < B := by
+private theorem length_delimit_encUnary_lt {a : EncodedStructure} (ha : v.WellFormed a) {B : ℕ}
+    (hB : (delimit (encStructure a)).length < B) :
+    0 + (delimit (encUnary a.1)).length < B := by
   have h1 := v.length_encStructurePrefix_le a (Nat.zero_le v.count)
-  have h2 := length_frame (encStructure a)
+  have h2 := length_delimit (encStructure a)
   rw [v.encStructurePrefix_zero, v.encStructurePrefix_count ha] at h1
   omega
 
-private theorem length_prefix_add_frame_table_lt {a : EncodedStructure} (ha : v.WellFormed a)
-    {B : ℕ} (hB : (frame (encStructure a)).length < B) (idx : Fin v.count) :
-    (v.encStructurePrefix a idx.1).length + (frame (v.table a (v.symbol idx))).length < B := by
-  have h1 := v.length_encStructurePrefix_le a (by omega : idx.1 + 1 ≤ v.count)
-  have h2 := length_frame (encStructure a)
+private theorem length_prefix_add_delimit_table_lt {a : EncodedStructure} (ha : v.WellFormed a)
+    {B : ℕ} (hB : (delimit (encStructure a)).length < B) (idx : Fin v.count) :
+    (v.encStructurePrefix a idx.val).length + (delimit (v.table a (v.symbol idx))).length < B := by
+  have h1 := v.length_encStructurePrefix_le a (by omega : idx.val + 1 ≤ v.count)
+  have h2 := length_delimit (encStructure a)
   rw [v.encStructurePrefix_count ha] at h1
   rw [← List.length_append, ← v.encStructurePrefix_succ a idx]
   omega
@@ -394,7 +384,7 @@ private theorem realize_layoutIsElem_iff (a : EncodedStructure) (B : ℕ)
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
-  rw [FO.realize_rel₁]; simp [encUnary_apply]; rfl
+  rw [FO.realize_rel₁, encUnary_apply, List.length_replicate]; rfl
 
 private theorem realize_top_iff_getElem?_encUnary (a : EncodedStructure) (B : ℕ)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B))
@@ -408,8 +398,8 @@ private theorem realize_top_iff_getElem?_encUnary (a : EncodedStructure) (B : �
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
-  simp only [Formula.realize_top, true_iff, encUnary_apply]
-  rw [List.getElem?_eq_getElem (by simpa using hj), List.getElem_replicate]
+  simp only [Formula.realize_top, true_iff, encUnary_apply] at hj ⊢
+  rw [List.getElem?_eq_getElem hj, List.getElem_replicate]
 
 private theorem realize_layoutInTable_iff {a : EncodedStructure} (ha : v.WellFormed a) (B : ℕ)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B))
@@ -438,15 +428,14 @@ private theorem realize_layoutTableBit_iff {a : EncodedStructure} (ha : v.WellFo
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
-  have hlen_table := Vocabulary.WellFormed.length_table v ha (v.symbol idx)
   rw [FO.realize_rel₁]
   change ((j : ℕ) < a.1 ^ (v.symbol idx).1 ∧
     (v.table a (v.symbol idx)).getD (j : ℕ) false = true) ↔ _
-  rw [← hlen_table, and_iff_right hj, List.getD_eq_getElem _ _ hj,
-    List.getElem?_eq_getElem hj, Option.some.injEq]
+  rw [← Vocabulary.WellFormed.length_table v ha (v.symbol idx), and_iff_right hj,
+    List.getD_eq_getElem _ _ hj, List.getElem?_eq_getElem hj, Option.some.injEq]
 
 private theorem realize_layoutInRaw_iff (a : EncodedStructure) {B : ℕ}
-    (hB : (frame (encStructure a)).length < B)
+    (hB : (delimit (encStructure a)).length < B)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B))
     (R : ∀ i : LayoutVar v.count, Set (Fin (layoutArity v.count i) → Fin B))
     (hbase_last : letI := v.powerStructure a B;
@@ -462,25 +451,24 @@ private theorem realize_layoutInRaw_iff (a : EncodedStructure) {B : ℕ}
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
-  have hrawB : (encStructure a).length < B := by have := length_frame (encStructure a); omega
+  have hrawB : (encStructure a).length < B := by have := length_delimit (encStructure a); omega
   have hlt : ∀ x : Fin 2 → Fin B, RelMap v.layoutLt x ↔ x 0 < x 1 := fun _ => Iff.rfl
   fo_simp [layoutInRaw, FO.realize_lt hlt]
-  refine ⟨fun ⟨y, hy, hjy⟩ => ?_, fun hj => ⟨![⟨(encStructure a).length, hrawB⟩],
-    (hbase_last _).2 rfl, by simpa [Fin.lt_def] using hj⟩⟩
-  have hy' := (hbase_last (y 0)).1 hy
-  omega
+  refine ⟨fun ⟨y, hy, hjy⟩ => by have := (hbase_last (y 0)).1 hy; omega,
+    fun hj => ⟨![⟨(encStructure a).length, hrawB⟩], (hbase_last _).2 rfl,
+      by simpa [Fin.lt_def] using hj⟩⟩
 
 private theorem realize_layoutMatrix_sound {a : EncodedStructure} (ha : v.WellFormed a) {B : ℕ}
-    (hB : (frame (encStructure a)).length < B)
+    (hB : (delimit (encStructure a)).length < B)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B))
     (R : ∀ i : LayoutVar v.count, Set (Fin (layoutArity v.count i) → Fin B))
     (hR : (letI := v.powerStructure a B;
       letI := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in;
       letI := ESO.varLanguage.structure (arity := layoutArity v.count) R;
       v.layoutMatrix.Realize (Fin B))) :
-    (∀ z : Fin B, ![z] ∈ I_in true ↔ (z : ℕ) = (frame (encStructure a)).length) ∧
-      (∀ p : Fin B, (p : ℕ) < (frame (encStructure a)).length →
-        (![p] ∈ I_in false ↔ (frame (encStructure a))[(p : ℕ)]? = some true)) := by
+    (∀ z : Fin B, ![z] ∈ I_in true ↔ (z : ℕ) = (delimit (encStructure a)).length) ∧
+      (∀ p : Fin B, (p : ℕ) < (delimit (encStructure a)).length →
+        (![p] ∈ I_in false ↔ (delimit (encStructure a))[(p : ℕ)]? = some true)) := by
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
@@ -498,8 +486,8 @@ private theorem realize_layoutMatrix_sound {a : EncodedStructure} (ha : v.WellFo
     induction m with
     | zero =>
       obtain ⟨hnext, hout⟩ :=
-        FO.nextBase_and_getElem?_frame_of_realize_frameChunkSentence hlt
-          (v.length_frame_encUnary_lt ha hB) (v.realize_layoutIsElem_iff a B I_in R)
+        FO.nextBase_and_getElem?_delimit_of_realize_frameChunkSentence hlt
+          (v.length_delimit_encUnary_lt ha hB) (v.realize_layoutIsElem_iff a B I_in R)
           (v.realize_top_iff_getElem?_encUnary a B I_in R) hbase0' hchunk0
       simp only [Nat.zero_add, Nat.sub_zero, ← v.encStructurePrefix_zero a] at hnext hout
       exact ⟨hnext, fun p hp => hout p (Nat.zero_le _) hp⟩
@@ -508,26 +496,23 @@ private theorem realize_layoutMatrix_sound {a : EncodedStructure} (ha : v.WellFo
       obtain ⟨hbase_m, hout_m⟩ := ih (by omega)
       have hsucc_eq := v.encStructurePrefix_succ a idx
       obtain ⟨hnext, hout⟩ :=
-        FO.nextBase_and_getElem?_frame_of_realize_frameChunkSentence hlt
-          (v.length_prefix_add_frame_table_lt ha hB idx)
+        FO.nextBase_and_getElem?_delimit_of_realize_frameChunkSentence hlt
+          (v.length_prefix_add_delimit_table_lt ha hB idx)
           (v.realize_layoutInTable_iff ha B I_in R idx)
           (v.realize_layoutTableBit_iff ha B I_in R idx) hbase_m (hchunks idx)
       refine ⟨fun z => ?_, fun p hp => ?_⟩
-      · change RelMap (v.layoutBase idx.succ.succ) ![z] ↔
-          (z : ℕ) = (v.encStructurePrefix a (idx.1 + 1)).length
-        rw [hsucc_eq, List.length_append]; exact hnext z
-      · change (p : ℕ) < (v.encStructurePrefix a (idx.1 + 1)).length at hp
-        change RelMap v.layoutRawBit ![p] ↔
-          (v.encStructurePrefix a (idx.1 + 1))[(p : ℕ)]? = some true
-        rw [hsucc_eq] at hp ⊢
+      · rw [← List.length_append, ← hsucc_eq] at hnext
+        exact hnext z
+      · rw [hsucc_eq] at hp ⊢
         rcases lt_or_ge (p : ℕ) (v.encStructurePrefix a m).length with hlt_p | hge_p
-        · rw [List.getElem?_append_left hlt_p]; exact hout_m p hlt_p
+        · rw [List.getElem?_append_left hlt_p]
+          exact hout_m p hlt_p
         · rw [List.getElem?_append_right hge_p]
           exact hout p hge_p (by simpa [List.length_append] using hp)
   obtain ⟨hbase_last, hout_last⟩ := hprefix v.count le_rfl
   rw [v.encStructurePrefix_count ha] at hbase_last hout_last
   obtain ⟨hnext_outer, hout_outer⟩ :=
-    FO.nextBase_and_getElem?_frame_of_realize_frameChunkSentence hlt (by omega)
+    FO.nextBase_and_getElem?_delimit_of_realize_frameChunkSentence hlt (by omega)
       (v.realize_layoutInRaw_iff a hB I_in R hbase_last)
       (fun j hj => by rw [FO.realize_rel₁, Matrix.cons_val_zero]; exact hout_last j hj)
       hbase0' houter
@@ -547,16 +532,16 @@ private def canonicalLayoutR (a : EncodedStructure) (B : ℕ) :
     else
       let idx : Fin v.count := ⟨(m : ℕ) - 1, by omega⟩
       {x : Fin 2 → Fin B | (x 0 : ℕ) ≤ a.1 ^ v.arity idx ∧
-        (x 1 : ℕ) = (v.encStructurePrefix a idx.1).length + 2 * (x 0 : ℕ)}
+        (x 1 : ℕ) = (v.encStructurePrefix a idx.val).length + 2 * (x 0 : ℕ)}
   | .inr (.inr ()) =>
     {x : Fin 2 → Fin B | (x 0 : ℕ) ≤ (encStructure a).length ∧ (x 1 : ℕ) = 2 * (x 0 : ℕ)}
 
 private theorem realize_layoutMatrix_complete {a : EncodedStructure} (ha : v.WellFormed a) {B : ℕ}
-    (hB : (frame (encStructure a)).length < B)
+    (hB : (delimit (encStructure a)).length < B)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B))
-    (huLen : ∀ z : Fin B, ![z] ∈ I_in true ↔ (z : ℕ) = (frame (encStructure a)).length)
-    (huBit : ∀ p : Fin B, (p : ℕ) < (frame (encStructure a)).length →
-      (![p] ∈ I_in false ↔ (frame (encStructure a))[(p : ℕ)]? = some true)) :
+    (huLen : ∀ z : Fin B, ![z] ∈ I_in true ↔ (z : ℕ) = (delimit (encStructure a)).length)
+    (huBit : ∀ p : Fin B, (p : ℕ) < (delimit (encStructure a)).length →
+      (![p] ∈ I_in false ↔ (delimit (encStructure a))[(p : ℕ)]? = some true)) :
     (letI := v.powerStructure a B;
       letI := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in;
       letI := ESO.varLanguage.structure (arity := layoutArity v.count) (v.canonicalLayoutR a B);
@@ -566,67 +551,68 @@ private theorem realize_layoutMatrix_complete {a : EncodedStructure} (ha : v.Wel
   let R := v.canonicalLayoutR a B
   let _ := ESO.varLanguage.structure (arity := layoutArity v.count) R
   have hlt : ∀ x : Fin 2 → Fin B, RelMap v.layoutLt x ↔ x 0 < x 1 := fun _ => Iff.rfl
-  have hbase_char : ∀ (m : Fin (v.count + 2)) (z : Fin B),
+  have hbase_char (m : Fin (v.count + 2)) (z : Fin B) :
       RelMap (v.layoutBase m) ![z] ↔
         (z : ℕ) = if (m : ℕ) = 0 then 0 else (v.encStructurePrefix a ((m : ℕ) - 1)).length :=
-    fun _ _ => Iff.rfl
-  have hbase0 : ∀ z : Fin B, RelMap (v.layoutBase 0) ![z] ↔ (z : ℕ) = 0 := fun z => by
-    simp [hbase_char]
-  have hraw_prefix : ∀ (m : ℕ) (p : Fin B), (p : ℕ) < (v.encStructurePrefix a m).length →
-      (RelMap v.layoutRawBit ![p] ↔ (v.encStructurePrefix a m)[(p : ℕ)]? = some true) := by
-    intro m p hp
+    Iff.rfl
+  have hbase0 (z : Fin B) : RelMap (v.layoutBase 0) ![z] ↔ (z : ℕ) = 0 := by simp [hbase_char]
+  have hraw_prefix (m : ℕ) (p : Fin B) (hp : (p : ℕ) < (v.encStructurePrefix a m).length) :
+      RelMap v.layoutRawBit ![p] ↔ (v.encStructurePrefix a m)[(p : ℕ)]? = some true := by
     change (encStructure a)[(p : ℕ)]? = some true ↔ _
     rw [v.getElem?_encStructure_of_lt_prefix ha hp]
   fo_simp [layoutMatrix, FO.realize_isZero hlt]
   refine ⟨⟨⟨fun x => hbase0 (x 0), ?_⟩, ?_⟩, ?_⟩
-  · refine FO.realize_frameChunkSentence_of_canonical hlt (v.length_frame_encUnary_lt ha hB)
+  · refine FO.realize_frameChunkSentence_of_canonical hlt (v.length_delimit_encUnary_lt ha hB)
       (v.realize_layoutIsElem_iff a B I_in R) (v.realize_top_iff_getElem?_encUnary a B I_in R)
       hbase0 (fun z => by rw [hbase_char]; simp [v.encStructurePrefix_zero])
       (fun j p => by change ((j : ℕ) ≤ a.1 ∧ (p : ℕ) = 2 * (j : ℕ)) ↔ _; simp)
       (fun p _ hp => by
-        simpa [v.encStructurePrefix_zero] using hraw_prefix 0 p
-          (by simpa [v.encStructurePrefix_zero] using hp))
+        rw [Nat.zero_add, ← v.encStructurePrefix_zero a] at hp
+        simpa [v.encStructurePrefix_zero] using hraw_prefix 0 p hp)
   · rw [Sentence.Realize, Formula.realize_iInf]
     intro idx
     have hsucc_eq := v.encStructurePrefix_succ a idx
     refine FO.realize_frameChunkSentence_of_canonical hlt
-      (v.length_prefix_add_frame_table_lt ha hB idx)
+      (v.length_prefix_add_delimit_table_lt ha hB idx)
       (v.realize_layoutInTable_iff ha B I_in R idx)
       (v.realize_layoutTableBit_iff ha B I_in R idx)
       (fun z => by rw [hbase_char]; simp)
       (fun z => by rw [hbase_char, ← List.length_append, ← hsucc_eq]; simp)
       (fun j p => by
         rw [Vocabulary.WellFormed.length_table v ha (v.symbol idx)]
-        change ![j, p] ∈ R (.inr (.inl idx.succ)) ↔ _; simp [R, canonicalLayoutR]; rfl)
+        change ![j, p] ∈ R (.inr (.inl idx.succ)) ↔ _
+        simp only [R, canonicalLayoutR, Fin.val_succ, Nat.add_one_ne_zero, ↓reduceDIte,
+          Nat.add_sub_cancel]
+        rfl)
       (fun p hlo hhi => ?_)
-    have hp' : (p : ℕ) < (v.encStructurePrefix a (idx.1 + 1)).length := by
-      rw [hsucc_eq, List.length_append]; exact hhi
-    rw [hraw_prefix (idx.1 + 1) p hp', hsucc_eq, List.getElem?_append_right hlo]
-  · have hbase_last : ∀ z : Fin B,
-        RelMap (v.layoutBase (Fin.last (v.count + 1))) ![z] ↔
-          (z : ℕ) = (encStructure a).length := fun z => by
-      rw [hbase_char]; simp [v.encStructurePrefix_count ha]
-    refine FO.realize_frameChunkSentence_of_canonical hlt (by omega)
-      (v.realize_layoutInRaw_iff a hB I_in R hbase_last) (fun _ _ => Iff.rfl) hbase0
+    have hp' : (p : ℕ) < (v.encStructurePrefix a (idx.val + 1)).length := by
+      rwa [hsucc_eq, List.length_append]
+    rw [hraw_prefix (idx.val + 1) p hp', hsucc_eq, List.getElem?_append_right hlo]
+  · refine FO.realize_frameChunkSentence_of_canonical hlt (by omega)
+      (v.realize_layoutInRaw_iff a hB I_in R fun z => by
+        rw [hbase_char]
+        simp [v.encStructurePrefix_count ha])
+      (fun _ _ => Iff.rfl) hbase0
       (fun z => by rw [Nat.zero_add]; exact huLen z)
-      (fun j p => by
-        change ((j : ℕ) ≤ (encStructure a).length ∧ (p : ℕ) = 2 * (j : ℕ)) ↔ _; simp)
-      (fun p _ hp => by rw [Nat.zero_add] at hp; rw [Nat.sub_zero]; exact huBit p hp)
+      (fun j p => by rw [Nat.zero_add]; rfl)
+      (fun p _ hp => by
+        rw [Nat.sub_zero]
+        exact huBit p (by omega))
 
 /-- **Characterization of `layoutESOSentence`**: on `(Fin B, v.powerStructure a B)` for a
-well-formed input `a` with `(frame (encStructure a)).length < B`, an interpretation `I_in` of
+well-formed input `a` with `(delimit (encStructure a)).length < B`, an interpretation `I_in` of
 `inputVarLanguage` satisfies `v.layoutESOSentence` iff `I_in true` (`uLenSym`) holds solely of
-`(frame (encStructure a)).length` and `I_in false` (`uBitSym`) agrees with `frame (encStructure a)`
-on all positions `< (frame (encStructure a)).length`. -/
+`(delimit (encStructure a)).length` and `I_in false` (`uBitSym`) agrees with
+`delimit (encStructure a)` on all positions `< (delimit (encStructure a)).length`. -/
 theorem realize_layoutESOSentence {a : EncodedStructure} (ha : v.WellFormed a) {B : ℕ}
-    (hB : (frame (encStructure a)).length < B)
+    (hB : (delimit (encStructure a)).length < B)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B)) :
     (letI := v.powerStructure a B;
       letI := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in;
       v.layoutESOSentence.Realize (Fin B)) ↔
-      (∀ z : Fin B, ![z] ∈ I_in true ↔ (z : ℕ) = (frame (encStructure a)).length) ∧
-        (∀ p : Fin B, (p : ℕ) < (frame (encStructure a)).length →
-          (![p] ∈ I_in false ↔ (frame (encStructure a))[(p : ℕ)]? = some true)) := by
+      (∀ z : Fin B, ![z] ∈ I_in true ↔ (z : ℕ) = (delimit (encStructure a)).length) ∧
+        (∀ p : Fin B, (p : ℕ) < (delimit (encStructure a)).length →
+          (![p] ∈ I_in false ↔ (delimit (encStructure a))[(p : ℕ)]? = some true)) := by
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   rw [layoutESOSentence, ESO.Sentence.Realize]

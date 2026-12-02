@@ -24,8 +24,8 @@ open scoped NNReal
 example {F : PrimeOrderGroupFamily}
     {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
@@ -49,8 +49,8 @@ example {F : PrimeOrderGroupFamily}
 example {F : PrimeOrderGroupFamily}
     {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair F.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
@@ -80,6 +80,6 @@ example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {keyLen : ℕ �
 
 -- The hash key published by key generation is read back from the public key word.
 example {F : PrimeOrderGroupFamily} (d : F.Desc) (hk u : List Bool)
-    (sk : (ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) :
+    (sk : CramerShoupSK ℕ) :
     cramerShoupPkHashKey (F.withKey.encodeCramerShoupPublicKey (d, hk) u sk) = hk := by
   simp

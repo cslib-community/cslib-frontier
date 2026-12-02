@@ -20,7 +20,7 @@ private abbrev eGate := Circuit.encGate (ArithOp.encoding F4.encoding)
 -- The entire runtime gate list, including constants and binary arguments, is charged.
 example : ComputableInPolyTime
     (fun p : ℕ × List (ArithOp F × List ℕ) => codeCheck (arithSignature F) p.1 p.2)
-    (encPair encUnary (encList eGate)) encBool :=
+    (encProd encUnary (encList eGate)) encBool :=
   Arithmetic.computableInPolyTime_codeCheck (.fst _ _) (.snd _ _)
 
 -- A varying number of repeated multiplication gates remains valid.
@@ -54,7 +54,7 @@ private abbrev variableArity : Signature where
 
 example : ComputableInPolyTime
     (fun p : ℕ × List (ℕ × List ℕ) => codeCheck variableArity p.1 p.2)
-    (encPair encUnary (encList (Circuit.encGate encNat))) encBool :=
+    (encProd encUnary (encList (Circuit.encGate encNat))) encBool :=
   Circuits.computableInPolyTime_codeCheck (σ := variableArity) (.id') (.fst _ _) (.snd _ _)
 
 example : codeCheck variableArity 0 [(2 ^ 100, [])] = false := by decide
@@ -67,7 +67,7 @@ example : codeCheck variableArity 1 [(0, []), (2, [0, 1])] = true := by decide
 -- specialization, now without a separate Boolean validity definition.
 example : ComputableInPolyTime
     (fun p : ℕ × List (Boolean.Op × List ℕ) => codeCheck Boolean.signature p.1 p.2)
-    (encPair encUnary (encList Boolean.encGate)) encBool :=
+    (encProd encUnary (encList Boolean.encGate)) encBool :=
   Boolean.computableInPolyTime_codeCheck (.fst _ _) (.snd _ _)
 
 end CslibFrontierTests.CircuitCodeCheck

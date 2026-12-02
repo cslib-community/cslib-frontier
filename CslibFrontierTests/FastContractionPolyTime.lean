@@ -47,7 +47,7 @@ example {T : Type} (encT : T ↪ List Bool) (ev : T → List Bool → List ℕ) 
 
 -- The contraction interface for admissible explicit networks, from the resource analysis alone.
 noncomputable example (hana : FastAnalysis nativeMk) :
-    ContractionAlgorithm (encPair encNat ExplicitTensorNetwork.encExplicitNetwork)
+    ContractionAlgorithm (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)
       (fun G => G.2.contraction) ExplicitAdmissible :=
   contractionAlgorithmOfNative hana
 

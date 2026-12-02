@@ -45,10 +45,10 @@ example : {_b : Bool | (1 : ℕ).testBit 0 = true} ∈ PWithPPOracle encBool := 
 -- The empty word is not a pair code, so changing its answer preserves AnswersBits.
 example : AnswersBits encBool count (insert [] (bitGraph encBool count)) := by
   intro b i
-  have hne : encPair encBool encNat (b, i) ≠ [] := by
+  have hne : encProd encBool encNat (b, i) ≠ [] := by
     intro h
     have := congrArg List.length h
-    simp only [length_encPair, List.length_nil] at this
+    simp only [length_encProd, List.length_nil] at this
     lia
   simp only [Set.mem_insert_iff, hne, false_or]
   exact answersBits_bitGraph encBool count b i
@@ -56,7 +56,7 @@ example : AnswersBits encBool count (insert [] (bitGraph encBool count)) := by
 example : ([] : List Bool) ∉ bitGraph encBool count := by
   rintro ⟨⟨b, i⟩, _, h⟩
   have := congrArg List.length h
-  simp only [length_encPair, List.length_nil] at this
+  simp only [length_encProd, List.length_nil] at this
   lia
 
 end CslibFrontierTests.CountingOracleEquivalence

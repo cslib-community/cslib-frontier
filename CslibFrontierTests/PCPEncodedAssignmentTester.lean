@@ -85,20 +85,20 @@ example {α : Type} [Fintype α] [DecidableEq α] (constraint : α → α → Bo
 example : ComputableInPolyTime
     (fun p : (Bool → Bool → Bool) × Rand Bool × Query =>
       Encoded.HadamardTester.query p.1 p.2.1 p.2.2)
-    (encPair (encPi (encPi encBool)) (encPair (encFinEnum (Rand Bool)) (encFinEnum Query)))
+    (encProd (encPi (encPi encBool)) (encProd (encFinEnum (Rand Bool)) (encFinEnum Query)))
     (encFinEnum (Pos Bool)) := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : (Bool → Bool → Bool) × Rand Bool × (Query → Bool) =>
       Encoded.HadamardTester.accepts p.1 p.2.1 p.2.2)
-    (encPair (encPi (encPi encBool)) (encPair (encFinEnum (Rand Bool)) (encPi encBool)))
+    (encProd (encPi (encPi encBool)) (encProd (encFinEnum (Rand Bool)) (encPi encBool)))
     encBool := by polytime
 
 -- The constraint is computed from an unbounded word, not fixed with the alphabet.
 example : ComputableInPolyTime
     (fun p : List Bool × Rand Bool × Query => Encoded.HadamardTester.query
       (fun a b => p.1.getD (a.toNat + 2 * b.toNat) false) p.2.1 p.2.2)
-    (encPair encBits (encPair (encFinEnum (Rand Bool)) (encFinEnum Query)))
+    (encProd encBits (encProd (encFinEnum (Rand Bool)) (encFinEnum Query)))
     (encFinEnum (Pos Bool)) := by polytime
 
 end CslibFrontierTests.PCPEncodedTester

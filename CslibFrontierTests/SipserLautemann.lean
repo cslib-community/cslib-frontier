@@ -36,16 +36,16 @@ example : trialSeed 0 [] 0 0 = [] ∧ trialSeed 2 [] 0 0 = [false, false] ∧
 
 -- Strict majority tie convention: exactly `halfRuns m` accepting runs is a rejection;
 -- `halfRuns m + 1` accepting runs is an acceptance.
-example : ¬ majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.1 < halfRuns 1)) := by
+example : ¬ majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.val < halfRuns 1)) := by
   simp only [majorityAccepts, not_lt]
-  have hsub : (Finset.univ.filter fun j : Fin (runs 1) => decide (j.1 < halfRuns 1) = true) =
-      Finset.univ.filter fun j : Fin (runs 1) => j.1 < halfRuns 1 := by
+  have hsub : (Finset.univ.filter fun j : Fin (runs 1) => decide (j.val < halfRuns 1) = true) =
+      Finset.univ.filter fun j : Fin (runs 1) => j.val < halfRuns 1 := by
     ext j
     simp
   rw [hsub]
   decide
 
-example : majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.1 ≤ halfRuns 1)) := by
+example : majorityAccepts (m := 1) (fun s => s 0) (fun j _ => decide (j.val ≤ halfRuns 1)) := by
   simp only [majorityAccepts]
   decide
 
@@ -67,7 +67,7 @@ def noisyHeadVerifier (p : List Bool × List Bool) : Bool :=
 
 @[fun_prop]
 theorem noisyHeadVerifier_polyTime :
-    ComputableInPolyTime noisyHeadVerifier (encPair encBits encBits) encBool := by
+    ComputableInPolyTime noisyHeadVerifier (encProd encBits encBits) encBool := by
   unfold noisyHeadVerifier
   fun_prop
 
@@ -118,7 +118,7 @@ theorem noisyHead_mem_PH : {x : List Bool | x.headD false = true} ∈ PH encBits
 -- Direct `fun_prop` synthesis on the Sipser-Lautemann matrix verifier for `noisyHeadVerifier`.
 example : ComputableInPolyTime
     (verifier encBits (Polynomial.C 2) noisyHeadVerifier)
-    (encPair encBits encBits) encBool := by
+    (encProd encBits encBits) encBool := by
   fun_prop
 
 -- Short/malformed certificate behavior on the concrete matrix verifier:
@@ -141,8 +141,8 @@ example : verifier encBits (Polynomial.C 2) noisyHeadVerifier ([true], []) = tru
 
 /-- Plain `fun_prop` uses the plain matrix-verifier certificate from a plain hypothesis. -/
 example {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-    ComputableInPolyTime (fun x => !verifier enc p V x) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ComputableInPolyTime (fun x => !verifier enc p V x) (encProd enc encBits) encBool := by
   fun_prop
 
 end Cslib.Complexity.Tests.SipserLautemann

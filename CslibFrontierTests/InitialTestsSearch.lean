@@ -76,15 +76,15 @@ private abbrev TestIn := (ℕ × ℕ) × (List (List Bool) × List (List Bool))
 -- Compositional fun_prop across schedule defs, checkSmallBiasShifts, Tanner rows, and enc guard.
 example :
     let encIn : TestIn ↪ List Bool :=
-      encPair (encPair encUnary encUnary) (encPair (encList encBits) (encList encBits))
+      encProd (encProd encUnary encUnary) (encProd (encList encBits) (encList encBits))
     ComputableInPolyTime (fun (((m, B), (shifts, H0)) : TestIn) =>
       (greedyRowListLength B m + initialRowWeightBound B m + qG m B,
         (checkSmallBiasShifts (ellG m B) (dG m B) 1 (biasDen m B) shifts,
           buildShortenedTannerRows m (ellG m B) (dG m B) (cG m B) shifts H0)))
-      encIn (encPair encUnary (encPair encBool (encList encBits))) := by
+      encIn (encProd encUnary (encProd encBool (encList encBits))) := by
   intro encIn; dsimp only [encIn]
   fail_if_success exact (by fun_prop :
-    ComputableInPolyTime (fun p : ℕ × ℕ => qG p.1 p.2) (encPair encNat encUnary) encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => qG p.1 p.2) (encProd encNat encUnary) encUnary)
   refine ComputableInPolyTime.prod (by fun_prop) (ComputableInPolyTime.prod
     (checkSmallBiasShifts_polyTime_of_two_pow_le (m := fun x => x.1.1) (by fun_prop) (by fun_prop)
       (by fun_prop) (.const 1) ((ComputableInPolyTime.unary_to_binary.comp
