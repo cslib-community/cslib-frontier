@@ -179,16 +179,13 @@ theorem eval_eq_of_sameAs {F G : Immittance} (h : F.sameAs G = true) {s : ℂ}
 
 /-! ### Real part, imaginary part and modulus on the imaginary axis -/
 
-/-- The numerator of the real part, in `u = ω²`: `Re F (i ω) = reNum (ω²) / absDen (ω²)`. -/
-@[expose] def reNum (F : Immittance) : List ℚ :=
-  CoeffList.add (CoeffList.mul (evenOdd F.num).1 (evenOdd F.den).1)
-    (CoeffList.shift 1 (CoeffList.mul (evenOdd F.num).2 (evenOdd F.den).2))
+/-- The numerator of the real part, in `u = ω²`: `Re F (i ω) = reNum (ω²) / absDen (ω²)`, the real
+part of `num (i ω) * conj (den (i ω))` (`Cslib.LinearAlgebra.mulConjParts`). -/
+@[expose] def reNum (F : Immittance) : List ℚ := (mulConjParts F.num F.den).1
 
 /-- The numerator of the imaginary part over `ω`, in `u = ω²`:
-`Im F (i ω) = ω imNum (ω²) / absDen (ω²)`. -/
-@[expose] def imNum (F : Immittance) : List ℚ :=
-  CoeffList.sub (CoeffList.mul (evenOdd F.num).2 (evenOdd F.den).1)
-    (CoeffList.mul (evenOdd F.num).1 (evenOdd F.den).2)
+`Im F (i ω) = ω imNum (ω²) / absDen (ω²)` (`Cslib.LinearAlgebra.mulConjParts`). -/
+@[expose] def imNum (F : Immittance) : List ℚ := (mulConjParts F.num F.den).2
 
 /-- The numerator of the squared modulus, in `u = ω²`: `|num (i ω)|²`. -/
 @[expose] def absNum (F : Immittance) : List ℚ := sqAbsImag F.num
@@ -196,20 +193,12 @@ theorem eval_eq_of_sameAs {F G : Immittance} (h : F.sameAs G = true) {s : ℂ}
 /-- The common denominator, in `u = ω²`: `|den (i ω)|²`. -/
 @[expose] def absDen (F : Immittance) : List ℚ := sqAbsImag F.den
 
-private theorem div_re_im (a b c d ω : ℝ) :
-    (((a : ℂ) + ω * I * b) / ((c : ℂ) + ω * I * d)).re =
-        (a * c + ω ^ 2 * (b * d)) / (c ^ 2 + ω ^ 2 * d ^ 2) ∧
-      (((a : ℂ) + ω * I * b) / ((c : ℂ) + ω * I * d)).im =
-        ω * (b * c - a * d) / (c ^ 2 + ω ^ 2 * d ^ 2) := by
-  have hn : normSq ((c : ℂ) + ω * I * d) = c ^ 2 + ω ^ 2 * d ^ 2 := by
-    simp [normSq_apply]; ring
+private theorem div_parts (x y : ℂ) :
+    (x / y).re = (x * (starRingEnd ℂ) y).re / normSq y ∧
+      (x / y).im = (x * (starRingEnd ℂ) y).im / normSq y := by
   refine ⟨?_, ?_⟩
-  · rw [div_re, hn, ← add_div]
-    congr 1
-    simp; ring
-  · rw [div_im, hn, ← sub_div]
-    congr 1
-    simp; ring
+  · rw [div_re, mul_re, conj_re, conj_im]; ring
+  · rw [div_im, mul_im, conj_re, conj_im]; ring
 
 /-- **The parts at `i ω`.** For every real `ω`: `Re F (i ω) = reNum (ω²) / absDen (ω²)`,
 `Im F (i ω) = ω imNum (ω²) / absDen (ω²)` and `|F (i ω)|² = absNum (ω²) / absDen (ω²)`, with
@@ -223,25 +212,18 @@ theorem parts_eval (F : Immittance) (ω : ℝ) :
         aeval (ω ^ 2) (ofCoeffList F.absDen) ∧
       aeval (ω ^ 2) (ofCoeffList F.absDen) = normSq (aeval ((ω : ℂ) * I) (ofCoeffList F.den)) := by
   have hQ : aeval (ω ^ 2) (ofCoeffList F.absDen) =
-      (aeval (ω ^ 2) (ofCoeffList (evenOdd F.den).1)) ^ 2 +
-        ω ^ 2 * (aeval (ω ^ 2) (ofCoeffList (evenOdd F.den).2)) ^ 2 := by
-    simp only [absDen, sqAbsImag, CoeffList.ofCoeffList_add, CoeffList.ofCoeffList_mul,
-      CoeffList.ofCoeffList_shift, map_add, map_mul, map_pow, aeval_X]
-    ring
-  obtain ⟨hre, him⟩ := div_re_im (aeval (ω ^ 2) (ofCoeffList (evenOdd F.num).1))
-    (aeval (ω ^ 2) (ofCoeffList (evenOdd F.num).2)) (aeval (ω ^ 2) (ofCoeffList (evenOdd F.den).1))
-    (aeval (ω ^ 2) (ofCoeffList (evenOdd F.den).2)) ω
-  rw [← aeval_evenOdd, ← aeval_evenOdd] at hre him
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [eval, hre, hQ]
-    simp only [reNum, CoeffList.ofCoeffList_add, CoeffList.ofCoeffList_mul,
-      CoeffList.ofCoeffList_shift, map_add, map_mul, map_pow, aeval_X]
-    ring_nf
-  · rw [eval, him, hQ]
-    simp only [imNum, CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_mul, map_sub, map_mul]
+      normSq (aeval ((ω : ℂ) * I) (ofCoeffList F.den)) := by
+    rw [absDen, normSq_aeval]
+  have hm := aeval_mul_conj F.num F.den ω
+  refine ⟨?_, ?_, ?_, hQ⟩
+  · rw [eval, (div_parts _ _).1, hm, hQ, reNum]
+    congr 1
+    simp
+  · rw [eval, (div_parts _ _).2, hm, hQ, imNum]
+    congr 1
+    simp
   · rw [eval, Complex.sq_norm, normSq_div, normSq_aeval, normSq_aeval]
     rfl
-  · rw [absDen, ← normSq_aeval]
 
 /-! ### Bounds and the band check -/
 
