@@ -84,7 +84,7 @@ theorem nthCand_spec {N : ℕ} {p : ℕ → Prop} {o c : ℕ} (h : nthCand N p o
   rw [List.mem_filter] at hm
   exact ⟨List.mem_range.1 hm.1, by simpa using hm.2⟩
 
-theorem nthCand_inj {N : ℕ} {p : ℕ → Prop} {o o' c : ℕ} (h : nthCand N p o = some c)
+private theorem nthCand_inj {N : ℕ} {p : ℕ → Prop} {o o' c : ℕ} (h : nthCand N p o = some c)
     (h' : nthCand N p o' = some c) : o = o' := by
   classical
   have hnd : ((List.range N).filter fun c => decide (p c)).Nodup :=
@@ -94,7 +94,7 @@ theorem nthCand_inj {N : ℕ} {p : ℕ → Prop} {o o' c : ℕ} (h : nthCand N p
   exact (hnd.getElem_inj_iff).1 (hc.trans hc'.symm)
 
 open Classical in
-theorem exists_nthCand {N : ℕ} {p : ℕ → Prop} {c : ℕ} (hc : c < N) (hp : p c) :
+private theorem exists_nthCand {N : ℕ} {p : ℕ → Prop} {c : ℕ} (hc : c < N) (hp : p c) :
     ∃ o < #{c ∈ range N | p c}, nthCand N p o = some c := by
   have hm : c ∈ (List.range N).filter fun c => decide (p c) := by
     rw [List.mem_filter]
