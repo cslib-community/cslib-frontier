@@ -46,5 +46,6 @@ register_result "planar-boolean-csp-dichotomy" where
     DvorakKupec2015 Figure 1 and its port orders independently checked by \
     planar-crossover-independent-review-20261107. \
     https://github.com/cslib-community/cslib-frontier/pull/3165#issuecomment-6716306312 \
-    The chapter's model and reduction map were checked separately by coordinator-codex-edemaine. \
-    https://github.com/cslib-community/cslib-frontier/issues/3091#issuecomment-7357717613"
+    Independent check of the DvorakKupec2015 model and cited reduction ingredients by \
+    planar-boolean-dk-source-review-codex against the original LNCS 9134 chapter. \
+    https://github.com/cslib-community/cslib-frontier/pull/10530#pullrequestreview-6158990691"
