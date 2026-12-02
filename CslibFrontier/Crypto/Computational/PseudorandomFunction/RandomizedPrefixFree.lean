@@ -299,6 +299,35 @@ private noncomputable def guardedReductionWith (seed : ℕ → ProbComp (List Bo
   let key ← ProbOracleComp.sample (seed n)
   finish n key <$> (guardedOracleRun (valid n) (encode n key) (outLen n) (A n aux)).run []
 
+private theorem isQueryBounded_guardedReductionWith (seed : ℕ → ProbComp (List Bool))
+    (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
+    (outLen : ℕ → ℕ) (A : OracleDistinguisher)
+    (finish : ℕ → List Bool → Bool × ReplyCache → Bool) {n Q : ℕ} {aux : List Bool}
+    (hQ : (A n aux).IsQueryBounded Q) :
+    (guardedReductionWith seed valid encode outLen A finish n aux).IsQueryBounded Q := by
+  unfold guardedReductionWith
+  refine ((ProbOracleComp.IsQueryBounded.sample _).bind (m := Q) fun key => ?_).mono (by simp)
+  apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
+  unfold guardedOracleRun
+  refine OracleComp.IsCostBounded.run_interpret (fun op cache => ?_) hQ []
+  cases op with
+  | inl k =>
+    change ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run cache).IsQueryBounded 0
+    rw [StateT.run_lift, bind_pure_comp]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
+  | inr request =>
+    change (guardedOracleStep (valid n) (encode n key) (outLen n) request.2 cache).IsQueryBounded 1
+    unfold guardedOracleStep memoize
+    split
+    · split
+      · exact .pure _ 1
+      · unfold guardedOracleReply
+        split
+        · exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ => .pure _ 0).mono (by decide)
+        · simp only [bind_pure_comp, OracleComp.isCostBounded_map_iff]
+          exact ProbOracleComp.IsQueryBounded.query ((), encode n key request.2)
+    · exact .pure _ 1
+
 private noncomputable def guardedReduction (seed : ℕ → ProbComp (List Bool))
     (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher :=
@@ -931,7 +960,8 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
 /-- The concrete word-model bound of [BonehShoup2023], v0.6, Theorem 6.9, equation (6.22),
 with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded output and conflict
 distinguishers are strict oracle-PPT and prefix-free, and the same programs work at every level
-and query cap. The seed and the uniform PRF key are sampled independently. -/
+and query cap. Each distinguisher makes at most as many external queries as the source
+distinguisher. The seed and the uniform PRF key are sampled independently. -/
 theorem exists_prefixFreeReductions_randomizedPrecomposition
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -949,6 +979,7 @@ theorem exists_prefixFreeReductions_randomizedPrecomposition
     ∃ B C : OracleDistinguisher, IsPrefixFreeOraclePPT targetValid outLen B ∧
       IsPrefixFreeOraclePPT targetValid outLen C ∧
       ∀ n Q, (A n []).IsQueryBounded Q →
+        (B n []).IsQueryBounded Q ∧ (C n []).IsQueryBounded Q ∧
         Game.advantage
           (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
           (ProbComp.eval (prfIdealGameOn valid outLen A n)) ≤
@@ -964,6 +995,8 @@ theorem exists_prefixFreeReductions_randomizedPrecomposition
     isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid heval houtLen hA
       targetValid outLen, ?_⟩
   intro n Q hQ
+  refine ⟨isQueryBounded_guardedReductionWith seed valid encode outLen A _ hQ,
+    isQueryBounded_guardedReductionWith seed valid encode outLen A _ hQ, ?_⟩
   have hreal := advantage_real_guardedReduction_le seed valid targetValid encode outLen F A n
     (htarget n) hwidth
   have hideal :
@@ -1025,6 +1058,7 @@ theorem randomizedPrecomposition_indistinguishable
   have herror : Negligible (fun n => (Q n).choose 2 * ε n) := by
     simpa only [mul_comm] using hε.mul_polynomiallyBounded hQpoly.choose_two
   refine negligible_of_le (((hF.secure B hB).add (hF.secure C hC)).add herror) fun n => ?_
-  exact hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero] using (hbudget n []).1)
+  exact (hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero]
+    using (hbudget n []).1)).2.2
 
 end Cslib.Crypto.PRF
