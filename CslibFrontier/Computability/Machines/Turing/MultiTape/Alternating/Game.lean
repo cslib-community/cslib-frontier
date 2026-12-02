@@ -151,7 +151,7 @@ def gameVerifier (atm : MultiTapeATM k Bool State) (enc : α ↪ List Bool)
 fair-coin table. -/
 @[fun_prop]
 theorem computableInPolyTime_gameVerifier (atm : MultiTapeATM k Bool State) :
-    ComputableInPolyTime (atm.gameVerifier enc) (encPair enc encBits) encBool :=
+    ComputableInPolyTime (atm.gameVerifier enc) (encProd enc encBits) encBool :=
   MultiTapePTM.computableInPolyTime_decide_runClosedCoins atm.strict
 
 end Turing.MultiTapeATM

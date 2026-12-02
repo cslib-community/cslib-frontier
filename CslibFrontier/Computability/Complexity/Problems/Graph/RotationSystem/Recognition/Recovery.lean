@@ -19,10 +19,9 @@ one fresh hub, whose complete prescribed order is the block followed by a fresh 
 The connector need not be a graph-theoretic bridge. Earlier complete orders stay on the original
 graph. Split query graphs are ephemeral: the loop stores only the current orders and block.
 
-This finite self-reduction is original. Completeness requires the still separate full-query
-criterion and a split/nonloop-contraction theorem for directed consecutive blocks. Neither is
-assumed here. Every returned candidate is guarded by the existing numerical certificate checker;
-the CSP entry additionally runs the existing original-argument-order checker.
+The numerical certificate checker guards every returned candidate. The CSP entry also checks
+the original argument order. The theorem `recover_exists_iff` in `Correctness.lean` proves
+completeness using the full-query criterion and split feasibility for consecutive blocks.
 
 ## Main definitions
 

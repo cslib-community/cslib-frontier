@@ -35,6 +35,12 @@ succeeds (`RefuterSearch.lean`).
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop_valid`: the refuter loop.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.mem_gates_of_chooseStep?_moveAffine`: a chosen
   `moveAffine` step moves a gate of the state.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch_spec`: every point the search returns is
+  a disagreement, for any circuit and function.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch_isSome_of_cost_lt`,
+  `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch_isSome`: the search returns a point for
+  any circuit with `C.program.cost binaryB2Cost + 9 * d < 4 * n` (or `C.size + 9 * d < 4 * n`) and
+  any `d`-affine disperser.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refute_correct_of_cost_lt`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refute_correct`: `refute` finds a disagreeing input
   for any circuit with `C.program.cost binaryB2Cost + 9 * d < 4 * n` (or `C.size + 9 * d < 4 * n`)
@@ -789,12 +795,18 @@ theorem mem_gates_of_chooseStep?_moveAffine {n} {S : State n} {J : ℕ}
   obtain ⟨_, -, -, hspec⟩ := chooseStep?_spec h
   exact (findMovable_eq_some hspec.2.2.2.2).1
 
-/-- The refuter finds an input on which any circuit satisfying
-`C.program.cost binaryB2Cost + 9 * d < 4 * n` disagrees with a `d`-affine disperser. -/
-theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
+/-- Every point returned by `refuteSearch` is an input on which `C` and `f` disagree. No
+hypothesis on `C`, `f` or `d` is needed. -/
+theorem refuteSearch_spec {n d : ℕ} {C : Circuit (fullSignature 2 Bool) n 1}
+    {f : BitString n → Bool} {x : BitString n} (h : refuteSearch C f d = some x) :
+    C.eval fullInterpretation x 0 ≠ f x :=
+  findCounterexample_spec C f _ h
+
+/-- The search of the refuter returns a point for any circuit satisfying
+`C.program.cost binaryB2Cost + 9 * d < 4 * n` and any `d`-affine disperser. -/
+theorem refuteSearch_isSome_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
     (f : BitString n → Bool) (hf : IsAffineDisperser f d)
-    (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) :
-    C.eval fullInterpretation (@refute n d C f) 0 ≠ f (@refute n d C f) := by
+    (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) : (refuteSearch C f d).isSome := by
   have hinit : (initialState C).Valid (fun x => C.eval fullInterpretation x 0) :=
     initialState_valid fun x => funext fun i => congrArg (C.eval fullInterpretation x)
       (Fin.eq_zero i)
@@ -804,10 +816,25 @@ theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool
     have := initialState_a C
     have := initialState_W_le C
     omega
-  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (findCounterexample_isSome C f hf hval hterm ha
-    fun u hu => findAffineRep_spec hval.wf hu)
-  simp only [refute, hx]
-  exact findCounterexample_spec C f _ hx
+  exact findCounterexample_isSome C f hf hval hterm ha fun u hu => findAffineRep_spec hval.wf hu
+
+/-- The search of the refuter returns a point for any circuit of size `< 4n - 9d` and any
+`d`-affine disperser. -/
+theorem refuteSearch_isSome {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
+    (f : BitString n → Bool) (hf : IsAffineDisperser f d) (hC : C.size + 9 * d < 4 * n) :
+    (refuteSearch C f d).isSome :=
+  refuteSearch_isSome_of_cost_lt C f hf
+    ((Nat.add_le_add_right (cost_binaryB2Cost_le_size C) _).trans_lt hC)
+
+/-- The refuter finds an input on which any circuit satisfying
+`C.program.cost binaryB2Cost + 9 * d < 4 * n` disagrees with a `d`-affine disperser. -/
+theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
+    (f : BitString n → Bool) (hf : IsAffineDisperser f d)
+    (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) :
+    C.eval fullInterpretation (@refute n d C f) 0 ≠ f (@refute n d C f) := by
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (refuteSearch_isSome_of_cost_lt C f hf hC)
+  rw [refute, hx]
+  exact refuteSearch_spec hx
 
 /-- The refuter finds an input on which a circuit of size `< 4n - 9d` disagrees with a
 `d`-affine disperser. -/

@@ -158,7 +158,7 @@ theorem length_encMachineState_le {τ : Type} (encT : τ ↪ List Bool)
     (q : MachineState τ) (C D : ℕ) (hc : (encState q.controller).length ≤ C)
     (ht : ∀ t ∈ q.callee, (encT t).length ≤ D) :
     (encMachineState τ encT q).length ≤ 2 * C + D + 2 := by
-  simp only [encMachineState_apply, encMachineStateFields, length_encPair]
+  simp only [encMachineState_apply, encMachineStateFields, length_encProd]
   cases hcall : q.callee with
   | none => simp only [encOption_none, List.length_nil]; omega
   | some t =>
@@ -210,7 +210,7 @@ private theorem reject_inSpace :
 private theorem advance_withoutPredecessor_inSpace :
     ComputableInSpace
       (fun (p : State × Bool) => advance { p.1 with predecessor := none } (some p.2))
-      (encPair encState encBool) encState (fun p => (encPair encState encBool p).length) := by
+      (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
   have hq := fst encState encBool
   have hc := encState_context_budget hq
   have hi := encState_cursor_budget hq
@@ -228,11 +228,11 @@ private theorem advance_withPredecessor_inSpace :
     ComputableInSpace
       (fun (p : (State × Bool) × Predecessor.State) =>
         advance { p.1.1 with predecessor := some p.2 } (some p.1.2))
-      (encPair (encPair encState encBool) Predecessor.encState) encState
-      (fun p => (encPair (encPair encState encBool) Predecessor.encState p).length) := by
-  have hargs := fst (encPair encState encBool) Predecessor.encState
+      (encProd (encProd encState encBool) Predecessor.encState) encState
+      (fun p => (encProd (encProd encState encBool) Predecessor.encState p).length) := by
+  have hargs := fst (encProd encState encBool) Predecessor.encState
   have hnext := budget_comp_linear Predecessor.advance_inSpace
-    (budget_prod (snd (encPair encState encBool) Predecessor.encState)
+    (budget_prod (snd (encProd encState encBool) Predecessor.encState)
       (budget_optionSome hargs.snd'))
   have hc := encState_context_budget hargs.fst'
   have hi := encState_cursor_budget hargs.fst'
@@ -250,11 +250,11 @@ private theorem advance_withPredecessor_inSpace :
 /-- Resume the round using the optional reply, updating only its binary scalar registers. -/
 theorem advance_inSpace :
     ComputableInSpace (fun p : State × Option Bool => advance p.1 p.2)
-      (encPair encState (encOption encBool)) encState
-      (fun p => (encPair encState (encOption encBool) p).length) := by
+      (encProd encState (encOption encBool)) encState
+      (fun p => (encProd encState (encOption encBool) p).length) := by
   have hsome := budget_comp_linear
     (optionElimSnd advance_withoutPredecessor_inSpace advance_withPredecessor_inSpace)
-    (budget_prod (budget_id (enc := encPair encState encBool) (.refl _))
+    (budget_prod (budget_id (enc := encProd encState encBool) (.refl _))
       (encState_predecessor_budget (fst encState encBool)))
   refine (optionElimSnd reject_inSpace hsome).of_enc_eq ?_
   rintro ⟨⟨_, _, _, _ | _, _⟩, _ | _⟩ <;> rfl
@@ -320,18 +320,18 @@ theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bo
     (ctx : Context) (N : NondeterministicQueryMachine τ)
     (start : κ → Context → Request → τ) (finish : τ → Option Bool)
     (hs : ComputableInSpace (fun (k, q) => start k q.context (request q))
-      (encPair encK encState) encT (fun p => (encPair encK encState p).length))
+      (encProd encK encState) encT (fun p => (encProd encK encState p).length))
     (hf : ComputableInSpace finish encT (encOption encBool) (fun t => (encT t).length))
     (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
-    (hn : ComputableInSpace N.next (encPair encT encReadChoice) encT
-      (fun p => (encPair encT encReadChoice p).length)) :
-    let encStep := encPair (encPair encK (encMachineState τ encT)) encReadChoice
+    (hn : ComputableInSpace N.next (encProd encT encReadChoice) encT
+      (fun p => (encProd encT encReadChoice p).length)) :
+    let encStep := encProd (encProd encK (encMachineState τ encT)) encReadChoice
     ComputableInSpace (fun ((k, q), read, choice) => (machine ctx N (start k) finish).next
       (q, read, choice)) encStep (encMachineState τ encT) (fun p => (encStep p).length) := by
-  let encCaller := encPair (encPair encK encState) encReadChoice
-  have hcaller := fst (encPair encK encState) encReadChoice
+  let encCaller := encProd (encProd encK encState) encReadChoice
+  have hcaller := fst (encProd encK encState) encReadChoice
   have hstate := snd' hcaller
-  have hchoice := snd' (snd (encPair encK encState) encReadChoice)
+  have hchoice := snd' (snd (encProd encK encState) encReadChoice)
   have henter := encMachineState_mk_budget τ encT hstate
     (budget_optionSome (budget_comp_linear hs hcaller))
   have hreject := encMachineState_mk_budget τ encT (budget_comp_linear reject_inSpace hstate)
@@ -348,7 +348,7 @@ theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bo
     (budget_optionSome (budget_comp_linear hn (budget_prod hcallee hreadChoice)))
   have hactive := budget_ite (budget_comp_linear hh hcallee)
     (budget_ite (snd' hreadChoice) (budget_comp_linear hreject hframe) hreturned) hcontinue
-  let encRound := encPair encK (encMachineState τ encT)
+  let encRound := encProd encK (encMachineState τ encT)
   have hround := fst encRound encReadChoice
   have hmachine := snd' hround
   have hpair := budget_prod
@@ -368,11 +368,11 @@ theorem machine_next_inSpace {τ : Type} (encT : τ ↪ List Bool)
       (fun q => (encState q).length))
     (hf : ComputableInSpace finish encT (encOption encBool) (fun t => (encT t).length))
     (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
-    (hn : ComputableInSpace N.next (encPair encT encReadChoice) encT
-      (fun p => (encPair encT encReadChoice p).length)) :
+    (hn : ComputableInSpace N.next (encProd encT encReadChoice) encT
+      (fun p => (encProd encT encReadChoice p).length)) :
     ComputableInSpace (machine ctx N start finish).next
-      (encPair (encMachineState τ encT) encReadChoice) (encMachineState τ encT)
-      (fun p => (encPair (encMachineState τ encT) encReadChoice p).length) := by
+      (encProd (encMachineState τ encT) encReadChoice) (encMachineState τ encT)
+      (fun p => (encProd (encMachineState τ encT) encReadChoice p).length) := by
   have hentry := budget_comp_linear hs (snd encUnit encState)
   have hnext := machine_next_withParameter_inSpace encUnit encT ctx N (fun _ => start) finish
     hentry hf hh hn
@@ -396,8 +396,8 @@ theorem exists_routines {α τ : Type} (enc : α ↪ List Bool) (encT : τ ↪ L
     (hf : ComputableInSpace finish encT (encOption encBool) (fun t => (encT t).length))
     (hq : ComputableInSpace N.query encT encNat (fun t => (encT t).length))
     (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
-    (hn : ComputableInSpace N.next (encPair encT encReadChoice) encT
-      (fun p => (encPair encT encReadChoice p).length))
+    (hn : ComputableInSpace N.next (encProd encT encReadChoice) encT
+      (fun p => (encProd encT encReadChoice p).length))
     (hstates : ∃ c, ∀ a bits, (encMachineState τ encT
       ((machine (contextOf a) N start finish).run (enc a) bits)).length ≤ c * S a) :
     Nonempty (Routines (machine ctx N start finish) (fun a => entry (contextOf a)) enc S) := by
@@ -953,13 +953,13 @@ theorem length_encState_run_le {τ : Type} (ctx : Context)
       have hctxLen : (Predecessor.encContext p.context).length ≤
           (encContext ctx).length + 2 * B + 1 := by
         simp only [hctx, predecessorContext, hc, Predecessor.encContext_apply,
-          Predecessor.encContextFields, encContext_apply, encContextFields, length_encPair]
+          Predecessor.encContextFields, encContext_apply, encContextFields, length_encProd]
         omega
       have h := Predecessor.length_encState_le hb
       have hsize : p.context.size = ctx.size := by simp [hctx, predecessorContext, hc]
       rw [hsize] at h
       rw [encOption_some, List.length_cons]; omega
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply,
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
     List.length_singleton, hc]
   omega
 

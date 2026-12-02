@@ -16,7 +16,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 `PrenexQBF.parse q i` extracts `i` maximal alternating blocks from an existing `QBF`.
 It never changes the formula: a missing block is empty, and a remaining quantifier is retained
 in the matrix, where the well-formedness test rejects it. Thus the level languages are total
-languages on the existing `QBF ℕ` domain with its existing `encQBF` encoding.
+languages on the existing `QBF ℕ` domain with its existing `encQBF` encoding, satisfying cumulative
+inclusions (`SigmaSAT_mono`, `PiSAT_mono`, `PiSAT_subset_SigmaSAT_succ`,
+`SigmaSAT_subset_PiSAT_succ`).
 -/
 
 public section
@@ -109,6 +111,64 @@ private theorem initial_matrix {φ : QBF ℕ} (h : φ.QuantifierFree) (q : Bool)
     initialVars q φ = [] ∧ initialBody q φ = φ := by
   cases φ <;> cases q <;> simp_all [initialVars, initialBody]
 
+private theorem initialBody_of_initialVars_eq_nil {q : Bool} {φ : QBF ℕ}
+    (h : initialVars q φ = []) : initialBody q φ = φ := by
+  cases φ <;> cases q <;> simp_all [initialVars, initialBody]
+
+private theorem initial_not_of_initialVars_ne_nil {q : Bool} {φ : QBF ℕ}
+    (h : initialVars q φ ≠ []) :
+    initialVars (!q) φ = [] ∧ initialBody (!q) φ = φ ∧ ¬ φ.QuantifierFree := by
+  cases φ <;> cases q <;> simp_all [initialVars, initialBody]
+
+/-- Incrementing the requested block count on a formula whose extracted `i`-block matrix is already
+quantifier-free appends a trailing empty block and preserves the matrix. -/
+private theorem parse_succ_of_quantifierFree {q : Bool} {i : ℕ} {φ : QBF ℕ}
+    (hqf : (parse q i φ).matrix.QuantifierFree) :
+    parse q (i + 1) φ = ⟨(parse q i φ).blocks ++ [[]], (parse q i φ).matrix⟩ := by
+  induction i generalizing q φ with
+  | zero =>
+    dsimp only [parse] at hqf
+    obtain ⟨hv, hb⟩ := initial_matrix hqf q
+    rw [parse, parse, hv, hb]
+    rfl
+  | succ i ih =>
+    rw [parse] at hqf
+    dsimp only at hqf
+    have hrec := ih hqf
+    rw [parse, hrec]
+    rfl
+
+/-- Increasing the block budget preserves well-formedness for the same polarity. -/
+private theorem wellFormed_parse_succ {q : Bool} {i : ℕ} {φ : QBF ℕ}
+    (hwf : (parse q i φ).WellFormed i) : (parse q (i + 1) φ).WellFormed (i + 1) := by
+  refine ⟨length_parse q (i + 1) φ, ?_, ?_⟩
+  · rw [parse_succ_of_quantifierFree hwf.2.1]
+    exact hwf.2.1
+  · rw [parse_succ_of_quantifierFree hwf.2.1]
+    simpa using hwf.2.2
+
+/-- Increasing the block budget by one also accommodates switching the leading quantifier polarity
+(either via a leading empty block or, when `φ` begins with polarity `q`, via trailing empty-block
+padding). -/
+private theorem wellFormed_parse_not_succ {q : Bool} {i : ℕ} {φ : QBF ℕ}
+    (hwf : (parse (!q) i φ).WellFormed i) : (parse q (i + 1) φ).WellFormed (i + 1) := by
+  by_cases hv : initialVars q φ = []
+  · have hb : initialBody q φ = φ := initialBody_of_initialVars_eq_nil hv
+    refine ⟨length_parse q (i + 1) φ, ?_, ?_⟩
+    · rw [parse, hv, hb]
+      exact hwf.2.1
+    · rw [parse, hv, hb]
+      simpa using hwf.2.2
+  · obtain ⟨hnv, hnb, hnqf⟩ := initial_not_of_initialVars_ne_nil hv
+    cases i with
+    | zero => exact absurd hwf.2.1 hnqf
+    | succ j =>
+      obtain ⟨-, hqf, hsub⟩ := hwf
+      rw [parse, hnv, hnb, Bool.not_not] at hqf hsub
+      dsimp only at hqf hsub
+      exact wellFormed_parse_succ
+        (wellFormed_parse_succ ⟨length_parse q j φ, hqf, by simpa using hsub⟩)
+
 private theorem initial_opposite (q : Bool) {bs : List (List ℕ)} (h : bs ≠ [])
     (hne : ∀ vs ∈ bs, vs ≠ []) (φ : QBF ℕ) :
     initialVars q (QBF.blocks (!q) bs φ) = [] ∧
@@ -178,27 +238,6 @@ theorem formula_polyTime {α : Type} {enc : α ↪ List Bool} {f : α → Prenex
     simp_rw [hsplit]
     cases q <;> simp only [Bool.not_true, Bool.not_false] at ht ⊢ <;> fun_prop
 
-/-- Check that the first actual quantifier has the requested polarity; a quantifier-free
-formula has no first quantifier and is allowed. -/
-@[expose] def startsCorrectly (q : Bool) (φ : QBF ℕ) : Bool :=
-  decide φ.QuantifierFree || !(initialVars q φ).isEmpty
-
-/-- Testing the initial quantifier polarity is polynomial-time. -/
-theorem startsCorrectly_polyTime (q : Bool) :
-    ComputableInPolyTime (startsCorrectly q) encQBF encBool := by
-  have := computableInPolyTime_decide_quantifierFree
-  have := initialVars_polyTime q
-  unfold startsCorrectly
-  fun_prop
-
-/-- A nonempty initial block starts with the declared polarity. -/
-theorem startsCorrectly_formula (a : PrenexQBF) (q : Bool) (h : a.blocks ≠ [])
-    (hne : ∀ b ∈ a.blocks, b ≠ []) : startsCorrectly q (a.formula q) = true := by
-  obtain ⟨bs, φ⟩ := a
-  obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_ne_nil h
-  obtain ⟨v, b, rfl⟩ := List.exists_cons_of_ne_nil (hne _ List.mem_cons_self)
-  cases q <;> simp [startsCorrectly, formula, QBF.blocks, QBF.exs, QBF.alls, initialVars]
-
 end Cslib.Complexity.PrenexQBF
 
 namespace Cslib.Complexity
@@ -211,22 +250,40 @@ At level zero this means true closed quantifier-free formulas; hardness is only 
 positive levels. This is [Arora–Barak, Example 5.9, display (1), and Exercise 5 §1][AroraBarak07]
 and [Goldreich, Exercise 3.7][Goldreich2007DraftR2]. -/
 @[expose] def SigmaSAT (i : ℕ) : Set (QBF ℕ) :=
-  {φ | PrenexQBF.startsCorrectly true φ = true} ∩
-    (PrenexQBF.parse true i) ⁻¹' PrenexQBF.SigmaSAT i
+  (PrenexQBF.parse true i) ⁻¹' PrenexQBF.SigmaSAT i
 
 /-- The universal-first dual of `SigmaSAT`, on the existing quantified-formula syntax. -/
 @[expose] def PiSAT (i : ℕ) : Set (QBF ℕ) :=
-  {φ | PrenexQBF.startsCorrectly false φ = true} ∩
-    (PrenexQBF.parse false i) ⁻¹' PrenexQBF.PiSAT i
+  (PrenexQBF.parse false i) ⁻¹' PrenexQBF.PiSAT i
 
 instance (i : ℕ) : DecidablePred (fun φ => φ ∈ SigmaSAT i) := fun φ =>
-  inferInstanceAs (Decidable (PrenexQBF.startsCorrectly true φ = true ∧
-    (PrenexQBF.parse true i φ).WellFormed i ∧
+  inferInstanceAs (Decidable ((PrenexQBF.parse true i φ).WellFormed i ∧
     ((PrenexQBF.parse true i φ).formula true).eval (fun _ => false) = true))
 
 instance (i : ℕ) : DecidablePred (fun φ => φ ∈ PiSAT i) := fun φ =>
-  inferInstanceAs (Decidable (PrenexQBF.startsCorrectly false φ = true ∧
-    (PrenexQBF.parse false i φ).WellFormed i ∧
+  inferInstanceAs (Decidable ((PrenexQBF.parse false i φ).WellFormed i ∧
     ((PrenexQBF.parse false i φ).formula false).eval (fun _ => false) = true))
+
+/-- `SigmaSAT` is monotone across all levels `i ≤ j`. -/
+theorem SigmaSAT_mono : Monotone SigmaSAT :=
+  monotone_nat_of_le_succ fun _ _ ⟨hwf, heval⟩ =>
+    ⟨PrenexQBF.wellFormed_parse_succ hwf, by simpa only [PrenexQBF.formula_parse] using heval⟩
+
+/-- `PiSAT` is monotone across all levels `i ≤ j`. -/
+theorem PiSAT_mono : Monotone PiSAT :=
+  monotone_nat_of_le_succ fun _ _ ⟨hwf, heval⟩ =>
+    ⟨PrenexQBF.wellFormed_parse_succ hwf, by simpa only [PrenexQBF.formula_parse] using heval⟩
+
+/-- Every level-`i` universal-first true prenex QBF lies in `SigmaSAT (i + 1)` via an empty leading
+existential block (or greedy shift when the formula already starts existentially). -/
+theorem PiSAT_subset_SigmaSAT_succ (i : ℕ) : PiSAT i ⊆ SigmaSAT (i + 1) := fun _ ⟨hwf, heval⟩ =>
+  ⟨PrenexQBF.wellFormed_parse_not_succ (q := true) hwf,
+    by simpa only [PrenexQBF.formula_parse] using heval⟩
+
+/-- Every level-`i` existential-first true prenex QBF lies in `PiSAT (i + 1)` via an empty leading
+universal block (or greedy shift when the formula already starts universally). -/
+theorem SigmaSAT_subset_PiSAT_succ (i : ℕ) : SigmaSAT i ⊆ PiSAT (i + 1) := fun _ ⟨hwf, heval⟩ =>
+  ⟨PrenexQBF.wellFormed_parse_not_succ (q := false) hwf,
+    by simpa only [PrenexQBF.formula_parse] using heval⟩
 
 end Cslib.Complexity

@@ -122,9 +122,9 @@ theorem exists_map_queries_bound {queries : α → List β}
 The constants `e`, `b`, and the resulting `d` are fixed before the input `x`. -/
 theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
     {T : α → ℕ} {e b : ℕ}
-    (ha : ComputableInO answer (encPair ei eq) eo
-      (fun p => T p.1 * ((encPair ei eq p).length + 1) ^ e)
-      (fun p => ((encPair ei eq p).length + 1) ^ b))
+    (ha : ComputableInO answer (encProd ei eq) eo
+      (fun p => T p.1 * ((encProd ei eq p).length + 1) ^ e)
+      (fun p => ((encProd ei eq p).length + 1) ^ b))
     (hq : ComputableInPolyTime queries ei (encList eq)) (hT : ∀ x, 1 ≤ T x) :
     ∃ d : ℕ, ComputableInO (fun x => (queries x).map fun q => answer (x, q))
       ei (encList eo) (fun x => T x * ((ei x).length + 1) ^ d)
@@ -136,9 +136,9 @@ theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
   let B := fun x => 2 * L x + Q x + 2
   let O := fun x => (encList eo ((queries x).map fun q => answer (x, q))).length
   have hquery (x : α) (q : β) (h : q ∈ queries x) :
-      (encPair ei eq (x, q)).length + 1 ≤ B x := by
+      (encProd ei eq (x, q)).length + 1 ≤ B x := by
     have := length_le_encList_of_mem eq h
-    simp only [length_encPair]
+    simp only [length_encProd]
     dsimp [B, L, Q]
     omega
   obtain ⟨c, hc⟩ := ha.length_le
@@ -159,7 +159,7 @@ theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
     (ComputableInO.of_eq (encIn := ei) (encMid := ei) fun _ => rfl) cq.computes
   refine exists_of_common_factor hmap (U := U) (V := V) (fun x => ?_) (fun x => ?_)
     (by growth_poly) (by growth_poly)
-  · have hmax : listMax (fun q => T x * ((encPair ei eq (x, q)).length + 1) ^ e)
+  · have hmax : listMax (fun q => T x * ((encProd ei eq (x, q)).length + 1) ^ e)
         (queries x) ≤ T x * B x ^ e :=
       listMax_le fun q hq => Nat.mul_le_mul_left _
         (Nat.pow_le_pow_left (hquery x q hq) e)
@@ -177,7 +177,7 @@ theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
           (Q x + 1) * (T x * (L x + Q x + O x + B x ^ e)) :=
             Nat.add_le_add hfirst (Nat.mul_le_mul_left _ hbody)
       _ = T x * U x := by dsimp [U]; ring
-  · have hmax : listMax (fun q => ((encPair ei eq (x, q)).length + 1) ^ b)
+  · have hmax : listMax (fun q => ((encProd ei eq (x, q)).length + 1) ^ b)
         (queries x) ≤ B x ^ b :=
       listMax_le fun q hq => Nat.pow_le_pow_left (hquery x q hq) b
     dsimp only [V, L, Q, O]
