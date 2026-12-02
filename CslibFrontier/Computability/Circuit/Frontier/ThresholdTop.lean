@@ -853,64 +853,37 @@ private theorem abs_signedCount_le_of_root_peers {ι U M : Type*} [Finite ι] [F
             2 * b * (rectangle (B₀.revealed s) A C).ncard) :
     |signedCount D B.accepted| ≤
       2 * b * B.accepted.ncard + ((K - 1) ^ 2 * realizedSize B : ℕ) := by
-  induction B using
-      (_root_.measure fun B : ReadOnceNBP ι U M => B.accepted.ncard).wf.induction with
-  | h B ih =>
-    by_cases hthick : ∃ s ≤ B.length, ∃ x ∈ B.accepted,
-        K ≤ (B.sweep.pastSide s x).ncard ∧ K ≤ (B.sweep.futureSide s x).ncard
-    · obtain ⟨s, hs, x, hx, hA, hC⟩ := hthick
-      have hR : B.sweep.peers s x ⊆ B.accepted := fun _ hy => hy.1
-      have hacc := hB.accepted_eraseNode_path hL hs x
-      have hcard := ncard_sdiff_add_ncard_of_subset hR
-      have hsub' : ∀ y ∈ (B.eraseNode s (B.path x s)).accepted,
-          y ∈ B₀.accepted ∧ ∀ u ≤ B₀.length,
-            (B.eraseNode s (B.path x s)).path y u = B₀.path y u := by
-        intro y hy
-        have hpy := ((B.isAcceptingPath_eraseNode_iff hL hs).mp
-          ((B.eraseNode s (B.path x s)).isAcceptingPath_path hy)).1
-        have hyB : y ∈ B.accepted := ⟨_, hpy⟩
-        refine ⟨(hsub y hyB).1, fun u hu => ?_⟩
-        rw [hB y _ _ hpy (B.isAcceptingPath_path hyB) u (hLen ▸ hu)]
-        exact (hsub y hyB).2 u hu
-      have hlt := ncard_lt_ncard (hB.accepted_eraseNode_path_ssubset hL hs hx)
-      have hrest := ih _ hlt (hB.eraseNode _ _) hLen hRev hL hsub'
-      rw [hacc] at hrest
-      have hrect : |signedCount D (B.sweep.peers s x)| ≤ 2 * b * (B.sweep.peers s x).ncard := by
-        rw [hB.peers_eq_rectangle hs x]
-        have hs0 : s ≤ B₀.length := hLen ▸ hs
-        have hpeers_sub : B.sweep.peers s x ⊆ B₀.sweep.peers s x := by
-          intro y hy
-          refine ⟨(hsub y hy.1).1, ?_⟩
-          change B₀.path y s = B₀.path x s
-          rw [← (hsub y hy.1).2 s hs0, ← (hsub x hx).2 s hs0]
-          exact hy.2
-        rw [hB.peers_eq_rectangle hs x] at hpeers_sub
-        have htr {X₁ : Set ι} (heq : X₁ = B₀.revealed s)
-            (A₁ : Set (X₁ → U)) (C₁ : Set (↥X₁ᶜ → U))
-            (hA₁ : K ≤ A₁.ncard) (hC₁ : K ≤ C₁.ncard)
-            (hsub₁ : rectangle X₁ A₁ C₁ ⊆ B₀.sweep.peers s x) :
-            |signedCount D (rectangle X₁ A₁ C₁)| ≤ 2 * b * (rectangle X₁ A₁ C₁).ncard := by
-          subst heq
-          exact hpeer s hs0 x (hsub x hx).1 A₁ C₁ hA₁ hC₁ hsub₁
-        exact htr (congrFun hRev s) _ _ hA hC hpeers_sub
-      have hsize : (((K - 1) ^ 2 * realizedSize (B.eraseNode s (B.path x s)) : ℕ) : ℝ) ≤
-          ((K - 1) ^ 2 * realizedSize B : ℕ) := by
-        exact_mod_cast Nat.mul_le_mul_left _ (realizedSize_eraseNode_le hB hL hs (B.path x s))
-      have hcardR : ((B.accepted \ B.sweep.peers s x).ncard : ℝ) + (B.sweep.peers s x).ncard =
-          B.accepted.ncard := by exact_mod_cast hcard
-      rw [signedCount_eq_add_sdiff D hR, ← hcardR]
-      linarith [abs_add_le (signedCount D (B.sweep.peers s x))
-        (signedCount D (B.accepted \ B.sweep.peers s x))]
-    · push Not at hthick
-      have hsmall : B.SmallSides K := fun s hs x hx => by
-        by_cases hA : K ≤ (B.sweep.pastSide s x).ncard
-        · exact Or.inr (encard_lt_coe_iff_finite_ncard_lt.mpr
-            ⟨toFinite _, hthick s hs x hx hA⟩)
-        · exact Or.inl (encard_lt_coe_iff_finite_ncard_lt.mpr ⟨toFinite _, not_le.mp hA⟩)
-      have hcount : (B.accepted.ncard : ℝ) ≤ ((K - 1) ^ 2 * realizedSize B : ℕ) := by
-        exact_mod_cast ncard_accepted_le_mul_realizedSize hL hsmall
-      linarith [abs_signedCount_le D B.accepted,
-        mul_nonneg (by linarith : (0 : ℝ) ≤ 2 * b) (Nat.cast_nonneg (α := ℝ) B.accepted.ncard)]
+  let Inv : ReadOnceNBP ι U M → Prop := fun B =>
+    B.length = B₀.length ∧ B.revealed = B₀.revealed ∧
+      ∀ x ∈ B.accepted, x ∈ B₀.accepted ∧ ∀ s ≤ B₀.length, B.path x s = B₀.path x s
+  refine ReadOnceNBP.abs_signedCount_accepted_le_of_peeling (Inv := Inv) (sz := realizedSize) hb
+    ?_ (fun hB hL _ hs _ => realizedSize_eraseNode_le hB hL hs _) ?_
+    (fun _ hL _ hsm => ncard_accepted_le_mul_realizedSize hL hsm) hB hL ⟨hLen, hRev, hsub⟩
+  · rintro B s x hB hL ⟨hLen, hRev, hsub⟩ hs _
+    refine ⟨hLen, hRev, fun y hy => ?_⟩
+    have hpy := ((B.isAcceptingPath_eraseNode_iff hL hs).mp
+      ((B.eraseNode s (B.path x s)).isAcceptingPath_path hy)).1
+    have hyB : y ∈ B.accepted := ⟨_, hpy⟩
+    refine ⟨(hsub y hyB).1, fun u hu => ?_⟩
+    rw [hB y _ _ hpy (B.isAcceptingPath_path hyB) u (hLen ▸ hu)]
+    exact (hsub y hyB).2 u hu
+  · rintro B s x hB _ ⟨hLen, hRev, hsub⟩ hs hx hA hC
+    rw [hB.peers_eq_rectangle hs x]
+    have hs0 : s ≤ B₀.length := hLen ▸ hs
+    have hpeers_sub : B.sweep.peers s x ⊆ B₀.sweep.peers s x := fun y hy =>
+      ⟨(hsub y hy.1).1, by
+        change B₀.path y s = B₀.path x s
+        rw [← (hsub y hy.1).2 s hs0, ← (hsub x hx).2 s hs0]
+        exact hy.2⟩
+    rw [hB.peers_eq_rectangle hs x] at hpeers_sub
+    have htr {X₁ : Set ι} (heq : X₁ = B₀.revealed s)
+        (A₁ : Set (X₁ → U)) (C₁ : Set (↥X₁ᶜ → U))
+        (hA₁ : K ≤ A₁.ncard) (hC₁ : K ≤ C₁.ncard)
+        (hsub₁ : rectangle X₁ A₁ C₁ ⊆ B₀.sweep.peers s x) :
+        |signedCount D (rectangle X₁ A₁ C₁)| ≤ 2 * b * (rectangle X₁ A₁ C₁).ncard := by
+      subst heq
+      exact hpeer s hs0 x (hsub x hx).1 A₁ C₁ hA₁ hC₁ hsub₁
+    exact htr (congrFun hRev s) _ _ hA hC hpeers_sub
 
 /-- At step `s < |V|` of a componentwise layout of `liveNetwork p (fun _ => False) U`, the number
 of realized edges is bounded both by `|U| ^ (|frontier s| + 4)` (for fan-in `≤ 2`) and by
