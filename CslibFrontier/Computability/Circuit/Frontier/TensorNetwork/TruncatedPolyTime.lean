@@ -13,9 +13,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryCo
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
@@ -96,14 +93,11 @@ variable {encT}
 /-- The first `ℓ` coefficients as constant coefficient lists, from `ℓ` in unary. -/
 theorem constCoeffs_polyTime :
     ComputableInPolyTime (fun q : ℕ × List ℕ => constCoeffs q.1 q.2)
-      (encProd encUnary (encList encNat)) encPoly :=
-  ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.cons'
-      (computableInPolyTime_getD
-        (ComputableInPolyTime.fst (encProd encUnary (encList encNat)) encUnary).snd'
-        (ComputableInPolyTime.snd _ _))
-      (ComputableInPolyTime.const []))
+      (encProd encUnary (encList encNat)) encPoly := by
+  unfold constCoeffs
+  fun_prop
+
+attribute [local fun_prop] constCoeffs_polyTime
 
 /-- **Horner's rule on the first `ℓ` coefficients**, from the data of a specialization and a
 coefficient list, with `P` and `ℓ` in unary. -/
@@ -112,12 +106,7 @@ theorem horner_polyTime :
       (fun (((P, ℓ, fl, ζ), c) : (ℕ × ℕ × List ℕ × List ℕ) × List ℕ) =>
         peval P fl (constCoeffs ℓ c) ζ)
       (encProd encSpecData (encList encNat)) (encList encNat) := by
-  have hd := ComputableInPolyTime.fst encSpecData (encList encNat)
-  have h := computableInPolyTime_peval hd.fst' hd.snd'.snd'.fst'
-    (constCoeffs_polyTime.comp
-      (hd.snd'.fst'.prod (ComputableInPolyTime.snd encSpecData (encList encNat))))
-    hd.snd'.snd'.snd'
-  exact h
+  fun_prop
 
 variable (entry : T → List Bool → List ℕ)
 
@@ -137,6 +126,8 @@ evaluate the original entry, then apply Horner's rule in `A_P`. -/
 
 namespace DescribedNetwork
 
+attribute [local fun_prop] numEdges_polyTime vertices_polyTime FastContraction.digits_polyTime
+
 /-- **Specializing is polynomial-time**: from the data `(P, ℓ, fl, ζ)` and the network to the
 specialized network. -/
 theorem specNet_polyTime :
@@ -144,31 +135,21 @@ theorem specNet_polyTime :
       (fun (((P, ℓ, fl, ζ), G) : (ℕ × ℕ × List ℕ × List ℕ) × DescribedNetwork T) =>
         specNet P ℓ fl ζ G)
       (encProd encSpecData (encDescribed encT)) (encDescribed (encSpecDesc encT)) := by
-  let encIn := encProd encSpecData (encDescribed encT)
-  have hG := ComputableInPolyTime.snd encSpecData (encDescribed encT)
-  have hs := ComputableInPolyTime.snd encIn (encProd (encList encNat) encT)
-  have h := (ComputableInPolyTime.of_eq (encIn := encProd encUnary
-    (encList (encProd (encList encNat) (encSpecDesc encT))))
-    (encOut := encDescribed (encSpecDesc encT))
-    (f := fun p : ℕ × List (List ℕ × SpecDesc T) => (⟨p.1, p.2⟩ : DescribedNetwork (SpecDesc T)))
-    fun _ => rfl).comp ((numEdges_polyTime.comp hG).prod
-      (ComputableInPolyTime.mapWithInput (f := fun q v => (v.1, (v.2, q.1)))
-        (vertices_polyTime.comp hG)
-        (hs.fst'.prod (hs.snd'.prod
-          (ComputableInPolyTime.fst encIn (encProd (encList encNat) encT)).fst'))))
-  exact h
+  have h : ComputableInPolyTime
+      (fun q : (ℕ × ℕ × List ℕ × List ℕ) × DescribedNetwork T =>
+        (q.2.numEdges, q.2.vertices.map fun v => (v.1, (v.2, q.1))))
+      (encProd encSpecData (encDescribed encT))
+      (encProd encUnary (encList (encProd (encList encNat) (encSpecDesc encT)))) := by
+    fun_prop
+  exact h.of_enc_eq fun _ => rfl
 
 /-- **The binary-digit points are polynomial-time**, from the number of coordinates and the
 number of points in unary. -/
 theorem digitPoints_polyTime :
     ComputableInPolyTime
       (fun q : ℕ × ℕ => (List.range q.2).map (FastContraction.digits q.1))
-      (encProd encUnary encUnary) encElems :=
-  ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp (ComputableInPolyTime.snd _ _))
-    (FastContraction.digits_polyTime.comp
-      ((ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary).fst'.prod
-        (ComputableInPolyTime.snd _ _)))
+      (encProd encUnary encUnary) encElems := by
+  fun_prop
 
 end DescribedNetwork
 
@@ -179,21 +160,8 @@ theorem interpRecover_polyTime :
         interpRecover P ℓ fl pts ys)
       (encProd encUnary (encProd encUnary (encProd (encList encNat) (encProd encElems encElems))))
       (encList encNat) := by
-  let encR := encProd encUnary (encProd (encList encNat) (encProd encElems encElems))
-  have hP := ComputableInPolyTime.fst encUnary encR
-  have hr := ComputableInPolyTime.snd encUnary encR
-  have hI := computableInPolyTime_interp hP hr.snd'.fst' hr.snd'.snd'.fst' hr.snd'.snd'.snd'
-  have h1 := ComputableInPolyTime.fst (encProd encUnary encR) encUnary
-  have hq : ComputableInPolyTime
-      (fun q : (ℕ × ℕ × List ℕ × List (List ℕ) × List (List ℕ)) × ℕ =>
-        ((interp q.1.1 q.1.2.2.1 q.1.2.2.2.1 q.1.2.2.2.2).getD q.2 []).getD 0 0 % 2 ^ q.1.1)
-      (encProd (encProd encUnary encR) encUnary) encNat :=
-    computableInPolyTime_mod_two_pow
-      (computableInPolyTime_getD
-        ((ComputableInPolyTime.listGetD (encA := encList encNat) []).comp
-          ((hI.comp h1).prod (ComputableInPolyTime.snd _ _)))
-        (ComputableInPolyTime.const 0)) (hP.comp h1)
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hr.fst') hq
+  unfold interpRecover
+  fun_prop
 
 /-! ### The reduction as a streaming loop -/
 
@@ -265,27 +233,19 @@ theorem interpContract_eq_run (fl : List ℕ) (P ℓ r : ℕ) (G : DescribedNetw
 /-- The binary digits are polynomial-time from the number in binary. -/
 theorem digits_polyTime_binary :
     ComputableInPolyTime (fun q : ℕ × ℕ => FastContraction.digits q.1 q.2)
-      (encProd encUnary encNat) (encList encNat) :=
-  ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.ite (encMid := encNat)
-      (ComputableInPolyTime.binary_testBit
-        (ComputableInPolyTime.fst (encProd encUnary encNat) encUnary).snd'
-        (ComputableInPolyTime.snd _ _))
-      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0))
+      (encProd encUnary encNat) (encList encNat) := by
+  unfold FastContraction.digits
+  fun_prop
+
+attribute [local fun_prop] DescribedNetwork.vertices_polyTime DescribedNetwork.digitPoints_polyTime
+  digits_polyTime_binary
 
 /-- The number of points is polynomial-time, in unary. -/
 theorem pointCount_polyTime :
     ComputableInPolyTime (fun ((_, _, ℓ, _, G) : List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) =>
       DescribedNetwork.pointCount ℓ G) (encEngine encT) encUnary := by
-  have hx := ComputableInPolyTime.snd (encList encNat) (encTrunc encT)
-  have h := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_sub' hx.snd'.fst' (ComputableInPolyTime.const 1))
-      ((ComputableInPolyTime.length_list _).comp
-        (DescribedNetwork.vertices_polyTime.comp hx.snd'.snd'.snd')))
-    (ComputableInPolyTime.const 1)
-  exact h
+  unfold DescribedNetwork.pointCount
+  fun_prop
 
 /-- The input of the contraction at a binary index is polynomial-time. -/
 theorem coreInput_polyTime :
@@ -293,15 +253,17 @@ theorem coreInput_polyTime :
       (fun ((k, (y, _)) : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ))) =>
         coreInput y k)
       (encEngineState encT) (encCore encT) := by
-  let encRest := encProd (encEngine encT) (encList (encList encNat))
-  have hy := (ComputableInPolyTime.snd encNat encRest).fst'
-  have hfl := hy.fst'
-  have hx := hy.snd'
-  have hζ := digits_polyTime_binary.comp
-    (((ComputableInPolyTime.length_list _).comp hfl).prod (ComputableInPolyTime.fst encNat encRest))
-  have h := hx.fst'.prod (hfl.prod (hx.snd'.snd'.fst'.prod (DescribedNetwork.specNet_polyTime.comp
-    ((hx.fst'.prod (hx.snd'.fst'.prod (hfl.prod hζ))).prod hx.snd'.snd'.snd'))))
-  exact h
+  have hspec : ComputableInPolyTime
+      (fun x : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ)) =>
+        DescribedNetwork.specNet x.2.1.2.1 x.2.1.2.2.1 x.2.1.1
+          (FastContraction.digits x.2.1.1.length x.1) x.2.1.2.2.2.2)
+      (encEngineState encT) (DescribedNetwork.encDescribed (encSpecDesc encT)) :=
+    DescribedNetwork.specNet_polyTime.comp
+      (g := fun x : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ)) =>
+        ((x.2.1.2.1, x.2.1.2.2.1, x.2.1.1, FastContraction.digits x.2.1.1.length x.1),
+          x.2.1.2.2.2.2)) (by fun_prop)
+  dsimp only [coreInput]
+  fun_prop
 
 /-- The certificate of one round, from a certificate of the contraction over `A_P`. -/
 @[expose] noncomputable def engineStepCertificate
@@ -316,22 +278,13 @@ theorem coreInput_polyTime :
 /-- Recovery from the final state of the loop is polynomial-time. -/
 theorem engineRecover_polyTime :
     ComputableInPolyTime (engineRecover (T := T))
-      (encEngineState encT) (encList encNat) := by
-  let S := ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ))
-  let encS := encEngineState encT
-  have hdata := ComputableInPolyTime.snd encNat (encProd (encEngine encT) encElems)
-  have hy := hdata.fst'
-  have hys := hdata.snd'
-  have hfl : ComputableInPolyTime (fun p : S => p.2.1.1) encS (encList encNat) := hy.fst'
-  have hP : ComputableInPolyTime (fun p : S => p.2.1.2.1) encS encUnary := hy.snd'.fst'
-  have hℓ : ComputableInPolyTime (fun p : S => p.2.1.2.2.1) encS encUnary := hy.snd'.snd'.fst'
-  have hpts : ComputableInPolyTime (fun p : S =>
-      (List.range (DescribedNetwork.pointCount p.2.1.2.2.1 p.2.1.2.2.2.2)).map
-        (FastContraction.digits p.2.1.1.length)) encS encElems :=
-    DescribedNetwork.digitPoints_polyTime.comp
-      (((ComputableInPolyTime.length_list _).comp hfl).prod (pointCount_polyTime.comp hy))
-  have h := interpRecover_polyTime.comp (hP.prod (hℓ.prod (hfl.prod (hpts.prod hys))))
-  exact h
+      (encEngineState encT) (encList encNat) :=
+  interpRecover_polyTime.comp
+    (g := fun x : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ)) =>
+      (x.2.1.2.1, x.2.1.2.2.1, x.2.1.1,
+        (List.range (DescribedNetwork.pointCount x.2.1.2.2.1 x.2.1.2.2.2.2)).map
+          (FastContraction.digits x.2.1.1.length), x.2.2))
+    (by unfold DescribedNetwork.pointCount; fun_prop)
 
 /-- **The reduction as one native machine**, from a native certificate of the contraction over
 `A_P` of specialized networks: the streaming loop over the digit points, keeping only the binary
@@ -373,6 +326,8 @@ theorem le_two_pow_length_modulus (n : ℕ) : n ≤ 2 ^ (FastContraction.modulus
   · exact (show n ≤ 1 by simpa [h0] using hlt).trans Nat.one_le_two_pow
   · exact hlt.le.trans (Nat.pow_le_pow_right (by norm_num) (by omega))
 
+attribute [local fun_prop] FastContraction.modulus_polyTime
+
 /-- Choosing the modulus `FastContraction.modulus n` for `n = (ℓ - 1) k + 1` points is
 polynomial-time. -/
 theorem modulusChoice_polyTime :
@@ -380,10 +335,8 @@ theorem modulusChoice_polyTime :
       (fun ((P, ℓ, r, G) : ℕ × ℕ × ℕ × DescribedNetwork T) =>
         (FastContraction.modulus (DescribedNetwork.pointCount ℓ G), (P, ℓ, r, G)))
       (encTrunc encT) (encEngine encT) := by
-  have h := (FastContraction.modulus_polyTime.comp ((pointCount_polyTime (encT := encT)).comp
-    ((ComputableInPolyTime.const ([] : List ℕ)).prod ComputableInPolyTime.id'))).prod
-    ComputableInPolyTime.id'
-  exact h
+  unfold DescribedNetwork.pointCount
+  fun_prop
 
 /-- **Direct summation through the reduction computes the truncated contraction**, at the modulus
 `FastContraction.modulus n` for `n = (ℓ - 1) k + 1` points. -/

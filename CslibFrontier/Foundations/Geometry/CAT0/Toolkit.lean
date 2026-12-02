@@ -145,6 +145,26 @@ theorem exists_isBarycenter {ι : Type*} [Fintype ι] [Nonempty Y] (w : ι → �
           ring
   exact ⟨b, fun y => by linarith [hb y (Set.mem_univ y)]⟩
 
+section
+
+variable {ι : Type*} [Fintype ι] [Nonempty Y] (q : ι → ℝ) (hq : ∀ ℓ, 0 ≤ q ℓ)
+
+/-- A chosen barycenter. -/
+@[expose] noncomputable def bary (f : ι → Y) : Y := (exists_isBarycenter q hq f).choose
+
+theorem isBarycenter_bary (f : ι → Y) : IsBarycenter q f (bary q hq f) :=
+  (exists_isBarycenter q hq f).choose_spec
+
+/-- A barycenter of a constant family is the constant. -/
+theorem bary_const (hq1 : ∑ ℓ, q ℓ = 1) (o : Y) : bary q hq (fun _ : ι => o) = o := by
+  have h1 := isBarycenter_bary q hq fun _ : ι => o
+  have h2 : IsBarycenter q (fun _ : ι => o) o := fun y => by
+    simp only [dist_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero,
+      Finset.sum_const_zero, zero_add, Finset.sum_mul, le_refl]
+  exact IsBarycenter.unique (by rw [hq1]; norm_num) h1 h2
+
+end
+
 /-! ### Points on geodesics (part (a)) -/
 
 omit [CompleteCAT0Space Y] in

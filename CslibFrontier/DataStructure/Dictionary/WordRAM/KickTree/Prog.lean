@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
-public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Layout
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
@@ -164,38 +164,13 @@ structure KickRuntimeParams where
   totalSpace : ℕ
 deriving Repr, DecidableEq
 
-/-- Tuple equivalence for `KickRuntimeParams` used by `WordEncoding.ofEquiv`. -/
-def KickRuntimeParams.equiv :
-    KickRuntimeParams ≃
-      ((((((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun r :=
-    (((((((((((r.w, r.nMax), r.offQuot), r.quotBits), r.offVal), r.valBits),
-      r.offOcc), r.offElev), r.offMeta), r.metaBits), r.metaLen), r.totalSpace)
-  invFun := fun (((((((((((w, nMax), oQ), qB), oV), vB), oO), oE), oM), mB), mL), tot) =>
-    ⟨w, nMax, oQ, qB, oV, vB, oO, oE, oM, mB, mL, tot⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful 12-word encoding of `KickRuntimeParams`. -/
+word_enc_structure encKickRuntimeParams : KickRuntimeParams where
+  w : wordWords, nMax : wordWords, offQuot : wordWords, quotBits : wordWords,
+  offVal : wordWords, valBits : wordWords, offOcc : wordWords, offElev : wordWords,
+  offMeta : wordWords, metaBits : wordWords, metaLen : wordWords, totalSpace : wordWords
 
-instance : WordEncoding KickRuntimeParams := .ofEquiv KickRuntimeParams.equiv
-
-private theorem fits_encode_nat {w x : ℕ} (hx : Fits w x) :
-    ∀ i, Fits w (WordEncoding.encode x i) :=
-  fun _ => hx
-
-private theorem fits_encode_prod {α β : Type} [WordEncoding α] [WordEncoding β]
-    {w : ℕ} {a : α} {b : β}
-    (ha : ∀ i, Fits w (WordEncoding.encode a i))
-    (hb : ∀ j, Fits w (WordEncoding.encode b j)) :
-    ∀ k, Fits w (WordEncoding.encode (a, b) k) :=
-  Fin.addCases
-    (fun i => by
-      change Fits w
-        (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.castAdd _ i))
-      simpa only [Fin.append_left] using ha i)
-    (fun j => by
-      change Fits w
-        (Fin.append (WordEncoding.encode a) (WordEncoding.encode b) (Fin.natAdd _ j))
-      simpa only [Fin.append_right] using hb j)
+instance : WordEncoding KickRuntimeParams := ⟨12, encKickRuntimeParams⟩
 
 /-- Populate `KickRuntimeParams` from a layout configuration `p : KickTreeParams`. -/
 @[expose] def mkKickRuntimeParams (p : KickTreeParams) : KickRuntimeParams where
@@ -237,13 +212,9 @@ theorem fits_encode_mkKickRuntimeParams {w base : ℕ} (p : KickTreeParams)
   have hO := occ_end_le_totalSpace p
   have hE := elev_end_le_totalSpace p
   have hM := meta_end_le_totalSpace p
-  change ∀ i, Fits p.w (WordEncoding.encode (KickRuntimeParams.equiv (mkKickRuntimeParams p)) i)
-  dsimp [KickRuntimeParams.equiv, mkKickRuntimeParams]
-  repeat refine fits_encode_prod ?_ ?_
-  all_goals exact fits_encode_nat (by first
-    | exact hw_fit | exact hn | exact hm
-    | exact hw_fit.of_le hq | exact hw_fit.of_le hv | exact hw_fit.of_le hmb
-    | exact hfit.of_le (by omega))
+  refine encKickRuntimeParams_fits (a := mkKickRuntimeParams p)
+    hw_fit hn ?_ (hw_fit.of_le hq) ?_ (hw_fit.of_le hv) ?_ ?_ ?_ (hw_fit.of_le hmb) hm ?_
+  all_goals exact hfit.of_le (by dsimp only [mkKickRuntimeParams]; omega)
 
 private theorem fits_one_of_pos {w : ℕ} (hw : 0 < w) : Fits w 1 :=
   Nat.one_lt_two_pow (by omega)
@@ -406,25 +377,11 @@ structure KickQueryInput where
   /-- Target quotient `q`. -/
   q : ℕ
 
-/-- Tuple equivalence for `KickQueryInput` used by `WordEncoding.ofEquiv`. -/
-def KickQueryInput.equiv :
-    KickQueryInput ≃ ((KickRuntimeParams × ℕ) × ℕ) × ℕ where
-  toFun d := (((d.rp, d.base), d.slot), d.q)
-  invFun := fun (((rp, base), slot), q) => ⟨rp, base, slot, q⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful 15-word encoding of `KickQueryInput`. -/
+word_enc_structure encKickQueryInput : KickQueryInput where
+  rp : encKickRuntimeParams, base : wordWords, slot : wordWords, q : wordWords
 
-instance : WordEncoding KickQueryInput := .ofEquiv KickQueryInput.equiv
-
-/-- Every encoded word of `d : KickQueryInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickQueryInput {w : ℕ} {d : KickQueryInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hslot : Fits w d.slot) (hq : Fits w d.q) :
-    ∀ i, Fits w (WordEncoding.encode d i) := by
-  change ∀ i, Fits w (WordEncoding.encode (KickQueryInput.equiv d) i)
-  dsimp only [KickQueryInput.equiv]
-  exact fits_encode_prod (fits_encode_prod (fits_encode_prod hrp
-    (fits_encode_nat hbase)) (fits_encode_nat hslot)) (fits_encode_nat hq)
+instance : WordEncoding KickQueryInput := ⟨15, encKickQueryInput⟩
 
 /-- Parameter-free bit-packed slot lookup returning `Option ℕ`. Checks `Occupancy[slot]` first so
 that an empty slot (`none`) and a stored value `0` (`some 0`, even at quotient `0`) are distinct. -/
@@ -537,24 +494,11 @@ structure KickMetaReadInput where
   /-- Metadata index `idx < rp.metaLen`. -/
   idx : ℕ
 
-/-- Tuple equivalence for `KickMetaReadInput` used by `WordEncoding.ofEquiv`. -/
-def KickMetaReadInput.equiv :
-    KickMetaReadInput ≃ (KickRuntimeParams × ℕ) × ℕ where
-  toFun d := ((d.rp, d.base), d.idx)
-  invFun := fun ((rp, base), idx) => ⟨rp, base, idx⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful 14-word encoding of `KickMetaReadInput`. -/
+word_enc_structure encKickMetaReadInput : KickMetaReadInput where
+  rp : encKickRuntimeParams, base : wordWords, idx : wordWords
 
-instance : WordEncoding KickMetaReadInput := .ofEquiv KickMetaReadInput.equiv
-
-/-- Every encoded word of `d : KickMetaReadInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickMetaReadInput {w : ℕ} {d : KickMetaReadInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hidx : Fits w d.idx) :
-    ∀ i, Fits w (WordEncoding.encode d i) := by
-  change ∀ i, Fits w (WordEncoding.encode (KickMetaReadInput.equiv d) i)
-  dsimp only [KickMetaReadInput.equiv]
-  exact fits_encode_prod (fits_encode_prod hrp (fits_encode_nat hbase)) (fits_encode_nat hidx)
+instance : WordEncoding KickMetaReadInput := ⟨14, encKickMetaReadInput⟩
 
 /-- Parameter-free bit-packed read from `SlotMeta[d.idx]`. -/
 def readMetaGenProg (d : KickMetaReadInput) : Memory.Prog ℕ :=
@@ -614,25 +558,11 @@ structure KickMetaWriteInput where
   /-- Metadata entry value `val < 2 ^ rp.metaBits`. -/
   val : ℕ
 
-/-- Tuple equivalence for `KickMetaWriteInput` used by `WordEncoding.ofEquiv`. -/
-def KickMetaWriteInput.equiv :
-    KickMetaWriteInput ≃ ((KickRuntimeParams × ℕ) × ℕ) × ℕ where
-  toFun d := (((d.rp, d.base), d.idx), d.val)
-  invFun := fun (((rp, base), idx), val) => ⟨rp, base, idx, val⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful 15-word encoding of `KickMetaWriteInput`. -/
+word_enc_structure encKickMetaWriteInput : KickMetaWriteInput where
+  rp : encKickRuntimeParams, base : wordWords, idx : wordWords, val : wordWords
 
-instance : WordEncoding KickMetaWriteInput := .ofEquiv KickMetaWriteInput.equiv
-
-/-- Every encoded word of `d : KickMetaWriteInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickMetaWriteInput {w : ℕ} {d : KickMetaWriteInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hidx : Fits w d.idx) (hval : Fits w d.val) :
-    ∀ i, Fits w (WordEncoding.encode d i) := by
-  change ∀ i, Fits w (WordEncoding.encode (KickMetaWriteInput.equiv d) i)
-  dsimp only [KickMetaWriteInput.equiv]
-  exact fits_encode_prod (fits_encode_prod (fits_encode_prod hrp
-    (fits_encode_nat hbase)) (fits_encode_nat hidx)) (fits_encode_nat hval)
+instance : WordEncoding KickMetaWriteInput := ⟨15, encKickMetaWriteInput⟩
 
 /-- Parameter-free bit-packed write to `SlotMeta[d.idx]`. -/
 def writeMetaGenProg (d : KickMetaWriteInput) : Memory.Prog Unit :=
@@ -706,24 +636,11 @@ structure KickStepEnv where
   /-- Base word address of the switching-path buffer `[pathBase, pathBase + fuel)`. -/
   pathBase : ℕ
 
-/-- Tuple equivalence for `KickStepEnv` used by `WordEncoding.ofEquiv`. -/
-def KickStepEnv.equiv :
-    KickStepEnv ≃ (KickRuntimeParams × ℕ) × ℕ where
-  toFun e := ((e.rp, e.base), e.pathBase)
-  invFun := fun ((rp, base), pathBase) => ⟨rp, base, pathBase⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful 14-word encoding of `KickStepEnv`. -/
+word_enc_structure encKickStepEnv : KickStepEnv where
+  rp : encKickRuntimeParams, base : wordWords, pathBase : wordWords
 
-instance : WordEncoding KickStepEnv := .ofEquiv KickStepEnv.equiv
-
-/-- Every encoded word of `e : KickStepEnv` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickStepEnv {w : ℕ} {e : KickStepEnv}
-    (hrp : ∀ i, Fits w (WordEncoding.encode e.rp i))
-    (hbase : Fits w e.base) (hpath : Fits w e.pathBase) :
-    ∀ i, Fits w (WordEncoding.encode e i) := by
-  change ∀ i, Fits w (WordEncoding.encode (KickStepEnv.equiv e) i)
-  dsimp only [KickStepEnv.equiv]
-  exact fits_encode_prod (fits_encode_prod hrp (fits_encode_nat hbase)) (fits_encode_nat hpath)
+instance : WordEncoding KickStepEnv := ⟨14, encKickStepEnv⟩
 
 /-- Loop state carried across bounded kick displacement steps (`active > 0` while an item remains
 in flight; `active = 0` once placed into a vacant slot). -/
@@ -741,27 +658,11 @@ structure KickStepState where
   active : ℕ
 deriving Repr, DecidableEq
 
-/-- Tuple equivalence for `KickStepState` used by `WordEncoding.ofEquiv`. -/
-def KickStepState.equiv :
-    KickStepState ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun st := ((((st.stepIdx, st.quot), st.val), st.elevated), st.active)
-  invFun := fun ((((stepIdx, quot), val), elevated), active) =>
-    ⟨stepIdx, quot, val, elevated, active⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `KickStepState`. -/
+word_enc_structure encKickStepState : KickStepState where
+  stepIdx : wordWords, quot : wordWords, val : wordWords, elevated : wordWords, active : wordWords
 
-instance : WordEncoding KickStepState := .ofEquiv KickStepState.equiv
-
-/-- Every encoded word of `st : KickStepState` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickStepState {w : ℕ} {st : KickStepState}
-    (hs : Fits w st.stepIdx) (hq : Fits w st.quot) (hv : Fits w st.val)
-    (he : Fits w st.elevated) (ha : Fits w st.active) :
-    ∀ i, Fits w (WordEncoding.encode st i) := by
-  change ∀ i, Fits w (WordEncoding.encode (KickStepState.equiv st) i)
-  dsimp only [KickStepState.equiv]
-  exact fits_encode_prod (fits_encode_prod (fits_encode_prod (fits_encode_prod
-    (fits_encode_nat hs) (fits_encode_nat hq)) (fits_encode_nat hv))
-    (fits_encode_nat he)) (fits_encode_nat ha)
+instance : WordEncoding KickStepState := ⟨5, encKickStepState⟩
 
 /-- Precondition for one step of `kickStepGenProg`. -/
 @[expose] def KickStepSafe (w : ℕ) (d : KickStepEnv × KickStepState) (s : Memory.State) : Prop :=
@@ -1223,24 +1124,11 @@ structure KickClearInput where
   /-- Primary slot index `slot < rp.nMax` being vacated. -/
   slot : ℕ
 
-/-- Tuple equivalence for `KickClearInput` used by `WordEncoding.ofEquiv`. -/
-def KickClearInput.equiv :
-    KickClearInput ≃ (KickRuntimeParams × ℕ) × ℕ where
-  toFun d := ((d.rp, d.base), d.slot)
-  invFun := fun ((rp, base), slot) => ⟨rp, base, slot⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful 14-word encoding of `KickClearInput`. -/
+word_enc_structure encKickClearInput : KickClearInput where
+  rp : encKickRuntimeParams, base : wordWords, slot : wordWords
 
-instance : WordEncoding KickClearInput := .ofEquiv KickClearInput.equiv
-
-/-- Every encoded word of `d : KickClearInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickClearInput {w : ℕ} {d : KickClearInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hslot : Fits w d.slot) :
-    ∀ i, Fits w (WordEncoding.encode d i) := by
-  change ∀ i, Fits w (WordEncoding.encode (KickClearInput.equiv d) i)
-  dsimp only [KickClearInput.equiv]
-  exact fits_encode_prod (fits_encode_prod hrp (fits_encode_nat hbase)) (fits_encode_nat hslot)
+instance : WordEncoding KickClearInput := ⟨14, encKickClearInput⟩
 
 /-- Parameter-free bit-packed slot-vacating subroutine: zeroes `Quotients[slot]`, `Values[slot]`,
 `Elevated[slot]`, and `Occupancy[slot]` at `slot` without moving other hashed items out of their
@@ -1343,25 +1231,11 @@ structure KickPopInput where
   /-- Last active index `lastSlot < rp.nMax` compacted into `slot`. -/
   lastSlot : ℕ
 
-/-- Tuple equivalence for `KickPopInput` used by `WordEncoding.ofEquiv`. -/
-def KickPopInput.equiv :
-    KickPopInput ≃ ((KickRuntimeParams × ℕ) × ℕ) × ℕ where
-  toFun d := (((d.rp, d.base), d.slot), d.lastSlot)
-  invFun := fun (((rp, base), slot), lastSlot) => ⟨rp, base, slot, lastSlot⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful 15-word encoding of `KickPopInput`. -/
+word_enc_structure encKickPopInput : KickPopInput where
+  rp : encKickRuntimeParams, base : wordWords, slot : wordWords, lastSlot : wordWords
 
-instance : WordEncoding KickPopInput := .ofEquiv KickPopInput.equiv
-
-/-- Every encoded word of `d : KickPopInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickPopInput {w : ℕ} {d : KickPopInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hslot : Fits w d.slot) (hlast : Fits w d.lastSlot) :
-    ∀ i, Fits w (WordEncoding.encode d i) := by
-  change ∀ i, Fits w (WordEncoding.encode (KickPopInput.equiv d) i)
-  dsimp only [KickPopInput.equiv]
-  exact fits_encode_prod (fits_encode_prod (fits_encode_prod hrp
-    (fits_encode_nat hbase)) (fits_encode_nat hslot)) (fits_encode_nat hlast)
+instance : WordEncoding KickPopInput := ⟨15, encKickPopInput⟩
 
 /-- Local formalization adaptation: parameter-free bit-packed pop-and-compact subroutine strictly
 for an **unindexed** `[0, len)` slot array (`Facility.TailCubby`, where entries occupy `[0, len)`

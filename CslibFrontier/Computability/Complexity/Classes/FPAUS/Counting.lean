@@ -105,7 +105,8 @@ abbrev State (α : Type) := α × ℕ × ℕ
 /-- One deterministic update from the counts `c₀`, `c₁` of the two first bits among `N` samples:
 descend to the child with the larger count `c`, and multiply the ratio by `N / c`. -/
 def next (R : SelfReducible enc W) (N : ℕ) (s : State α) (c₀ c₁ : ℕ) : State α :=
-  (R.child s.1 (decide (c₀ < c₁)), s.2.1 * N, s.2.2 * max (max c₀ c₁) 1)
+  let ⟨y, num, den⟩ := s
+  (R.child y (decide (c₀ < c₁)), num * N, den * max (max c₀ c₁) 1)
 
 /-- One level of the estimator: count the samples beginning with each bit, then update. The
 sampler is called on the current instance with accuracy `q = M`. -/
@@ -121,7 +122,7 @@ noncomputable def step (R : SelfReducible enc W) (S : α → ℕ → ProbComp (O
 numerator replaced by `0` when the final instance has no witness. -/
 noncomputable def estimate (R : SelfReducible enc W) (S : α → ℕ → ProbComp (Option (List Bool)))
     (x : α) (p t : ℕ) : ProbComp (ℕ × ℕ) :=
-  (fun s : State α => (if [] ∈ W s.1 then s.2.1 else 0, s.2.2)) <$>
+  (fun s : State α => let ⟨y, num, den⟩ := s; (if [] ∈ W y then num else 0, den)) <$>
     OracleComp.iterate (R.len x) (R.step S (R.len x) p t) (x, 1, 1)
 
 /-! ### One level -/

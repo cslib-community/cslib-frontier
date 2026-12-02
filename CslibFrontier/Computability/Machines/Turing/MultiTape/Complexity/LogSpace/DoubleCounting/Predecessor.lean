@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 public import CslibFrontier.Foundations.Data.Fin.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # Same-input predecessor counting calls
@@ -144,13 +144,15 @@ def Bounded (q : State) : Prop := q.count ≤ q.cursor ∧ q.cursor ≤ q.contex
 theorem initial_bounded (ctx : Context) : Bounded (initial ctx) := by
   simp [Bounded, initial]
 
+private theorem live_spec {q : State} (hlive : halted q = false) :
+    q.rejected = false ∧ q.cursor < q.context.size := by
+  simpa only [halted, Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_le] using hlive
+
 /-- Every reply, including rejection and ties, preserves the bounded scalar invariant. -/
 theorem advance_bounded {q : State} (hq : Bounded q) (hlive : halted q = false)
     (reply : Option Bool) : Bounded (advance q reply) := by
   obtain ⟨hc, hi⟩ := hq
-  have hlt : q.cursor < q.context.size := by
-    simp only [halted, Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_le] at hlive
-    exact hlive.2
+  have hlt := (live_spec hlive).2
   cases reply with
   | none => exact ⟨hc, hi⟩
   | some hit =>
@@ -239,48 +241,21 @@ theorem length_encState_le {q : State} (hq : Bounded q) :
 /-- Uniform binary initialization copies only the explicit context and adds zero registers. -/
 theorem initial_inSpace : ComputableInSpace initial encContext encState
     (fun ctx => (encContext ctx).length) := by
-  have hid := of_inO (ComputableInDegree.id' (enc := encContext)).inO_one
-  have zero :=
-    budget_const (Bs := fun a => (encContext a).length) (encIn := encContext) (encB := encNat) 0
-  have no :=
-    budget_const (Bs := fun a => (encContext a).length) (encIn := encContext) (encB := encBool)
-      false
-  exact (encState_mk_budget hid zero zero no no).of_enc_eq fun _ => rfl
+  space [initial]
 
 /-- The scalar resume computation uses linear workspace in its binary caller/reply encoding. -/
 theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => advance p.1 p.2)
     encAdvance encState (fun p => (encAdvance p).length) := by
-  have hid := of_inO (ComputableInDegree.id' (enc := encState)).inO_one
-  have hctx := encState_context_budget hid
-  have hi := encState_cursor_budget hid
-  have hc := encState_count_budget hid
-  have hp := encState_memberPhase_budget hid
-  have hr := encState_rejected_budget hid
-  have htrue :=
-    budget_const (Bs := fun a => (encState a).length) (encIn := encState) (encB := encBool) true
-  have hnone := encState_mk_budget hctx hi hc hp htrue
-  have hs := fst encState encBool
-  have hb := snd encState encBool
-  have hx := encState_context_budget hs
-  have hxI := encState_cursor_budget hs
-  have hxC := encState_count_budget hs
-  have hxP := encState_memberPhase_budget hs
-  have hxR := encState_rejected_budget hs
-  have one :=
-    budget_const (Bs := fun a => (encProd encState encBool a).length)
-      (encIn := encProd encState encBool) (encB := encNat) 1
-  have yes :=
-    budget_const (Bs := fun a => (encProd encState encBool a).length)
-      (encIn := encProd encState encBool) (encB := encBool) true
-  have no :=
-    budget_const (Bs := fun a => (encProd encState encBool a).length)
-      (encIn := encProd encState encBool) (encB := encBool) false
-  have pending := encState_mk_budget hx hxI hxC yes hxR
-  have done := encState_mk_budget hx (budget_natAdd hxI one)
-    (budget_ite hb (budget_natAdd hxC one) hxC) no hxR
-  have skipped := encState_mk_budget hx (budget_natAdd hxI one) hxC no hxR
-  refine (optionElimSnd hnone (budget_ite hxP done (budget_ite hb pending skipped))).of_enc_eq ?_
-  rintro ⟨q, reply⟩
+  have hnone : ComputableInSpace (fun q : State => { q with rejected := true })
+      encState encState (fun q => (encState q).length) := by space
+  have hsome : ComputableInSpace (fun p : State × Bool =>
+      if p.1.memberPhase then
+        ⟨p.1.context, p.1.cursor + 1, if p.2 then p.1.count + 1 else p.1.count, false, p.1.rejected⟩
+      else if p.2 then ⟨p.1.context, p.1.cursor, p.1.count, true, p.1.rejected⟩
+      else ⟨p.1.context, p.1.cursor + 1, p.1.count, false, p.1.rejected⟩)
+      (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
+    space
+  refine (optionElimSnd hnone hsome).of_enc_eq fun ⟨q, reply⟩ => ?_
   cases reply with
   | none => rfl
   | some hit => cases hp : q.memberPhase <;> cases hit <;>
@@ -289,27 +264,22 @@ theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => adv
 /-- Test the rejection bit or completion of the binary predecessor cursor. -/
 theorem halted_inSpace : ComputableInSpace halted encState encBool
     (fun q => (encState q).length) := by
-  have hid := of_inO (ComputableInDegree.id' (enc := encState)).inO_one
-  have hi := encState_cursor_budget hid
-  have hn := encContext_size_budget (encState_context_budget hid)
-  have hr := encState_rejected_budget hid
-  exact (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 || p.2)
-    (budget_prod hr (budget_natLe hn hi))).of_enc_eq fun _ => rfl
+  have := @budget_natLe
+  space [halted]
 
 private theorem request_inSpace {τ : Type} (encT : τ ↪ List Bool) (start : State → τ)
     (hs : ComputableInSpace start encState encT (fun q => (encState q).length)) :
     ComputableInSpace (request start) encState (encOption encT)
       (fun q => (encState q).length) := by
-  exact (budget_ite halted_inSpace (budget_const none) (budget_optionSome hs)).of_enc_eq
-    fun _ => rfl
+  have := halted_inSpace
+  space [request]
 
 private theorem resume_inSpace {τ : Type} (encT : τ ↪ List Bool) (answer : τ → Option Bool)
     (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length)) :
     ComputableInSpace (fun p : State × τ => resume answer p.1 p.2)
-      (encProd encState encT) encState (fun p => (encProd encState encT p).length) :=
-  (budget_comp_linear advance_inSpace
-    (budget_prod (fst encState encT) (budget_comp_linear ha (snd encState encT)))).of_enc_eq
-    fun _ => rfl
+      (encProd encState encT) encState (fun p => (encProd encState encT p).length) := by
+  have := advance_inSpace
+  space [resume]
 
 /-- Native transition component: caller registers, initializer, callee step/halt, and reply
 extraction are charged. This is a component certificate, not first-halting counting composition. -/
@@ -367,12 +337,9 @@ theorem runFrom_call {τ : Type} (ctx : Context) (N : QueryMachine τ)
     (hpre : ∀ i < T, N.halted (N.runFrom w (start q) i) = false)
     (hhalt : N.halted (N.runFrom w (start q) T) = true) :
     (machine ctx N start answer).runFrom w (.inl q) (T + 2) =
-      .inl (advance q (answer (N.runFrom w (start q) T))) := by
-  apply QueryMachine.withCalls_runFrom_call
-  · exact hlive
-  · simp [request, hlive]
-  · exact hpre
-  · exact hhalt
+      .inl (advance q (answer (N.runFrom w (start q) T))) :=
+  QueryMachine.withCalls_runFrom_call (caller ctx) N (request start) (resume answer) w q
+    (start q) T hlive (by simp [request, hlive]) hpre hhalt
 
 /-- A finite sequence of actual first-halting callee returns. This is proof data, not a list
 stored by the machine and not an assertion that every native branch has such a trace. -/
@@ -421,9 +388,7 @@ def remainingCalls (q : State) : ℕ :=
 
 /-- A live predecessor state has at least one callback phase remaining. -/
 theorem remainingCalls_pos {q : State} (h : halted q = false) : 0 < remainingCalls q := by
-  have hi : q.cursor < q.context.size := by
-    simp only [halted, Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_le] at h
-    exact h.2
+  have hi := (live_spec h).2
   cases hp : q.memberPhase <;> simp [remainingCalls, hp] <;> omega
 
 /-- At entry, each vertex has two possible callback phases. -/
@@ -434,10 +399,7 @@ theorem remainingCalls_initial (ctx : Context) : remainingCalls (initial ctx) = 
 theorem advance_progress {q : State} (hlive : halted q = false)
     (reply : Option Bool) (hnext : halted (advance q reply) = false) :
     remainingCalls (advance q reply) < remainingCalls q := by
-  have hi : q.cursor < q.context.size := by
-    simpa only [decide_eq_false_iff_not, Nat.not_le] using
-      (show decide (q.context.size ≤ q.cursor) = false from
-        (Bool.or_eq_false_iff.mp hlive).2)
+  have hi := (live_spec hlive).2
   cases reply with
   | none => simp [advance, halted] at hnext
   | some hit => cases hp : q.memberPhase <;> cases hit <;>
@@ -489,18 +451,14 @@ theorem result_of_returns {τ : Type} {n : ℕ} {ctx : Context} {N : QueryMachin
     | initial => exact remaining_initial edge member none v ctx
     | @call p h hlive T hpre hhalt ih =>
       have hp := h.context_eq
-      have hr : p.rejected = false := Bool.or_eq_false_iff.mp hlive |>.1
-      have hi : p.cursor < n := by
-        have hlt := Bool.or_eq_false_iff.mp hlive |>.2
-        simp only [decide_eq_false_iff_not, Nat.not_le, hp, hsize] at hlt
-        exact hlt
+      obtain ⟨hr, hlt⟩ := live_spec hlive
+      have hi : p.cursor < n := by rwa [hp, hsize] at hlt
       exact (remaining_advance edge member v p hi hr _ (hc p hp hi T hpre hhalt)).trans ih
   have hp := h.context_eq
   cases hr : q.rejected with
   | true => simpa [remaining, hr] using hs
   | false =>
-    have hge : n ≤ q.cursor := by
-      simpa [halted, hr, hp, hsize] using hstop
+    have hge : n ≤ q.cursor := by simpa [halted, hr, hp, hsize] using hstop
     exact (remaining_of_done edge member none v q hr hge).symm.trans hs
 
 /-- Every clock during a call charges the framed suspended caller and the full live callee.
@@ -515,16 +473,12 @@ theorem runFrom_call_encoding_le {τ : Type} (encT : τ ↪ List Bool)
     (i : ℕ) (hi : i ≤ T + 2) :
     (encMachineState encT ((machine ctx N start answer).runFrom w (.inl q) i)).length ≤
       4 * (encContext q.context).length + 8 * (Nat.log2 q.context.size + 1) + D + 16 := by
-  let C := 2 * (encContext q.context).length + 4 * (Nat.log2 q.context.size + 1) + 7
   have hresume := length_encState_le (advance_bounded hq hlive
     (answer (N.runFrom w (start q) T)))
   rw [advance_context] at hresume
   have h := QueryMachine.withCalls_runFrom_call_encoding_le (caller ctx) N
     (request start) (resume answer) w encState encT hlive (by simp [request, hlive])
     hpre hhalt (length_encState_le hq) hresume hcallee i hi
-  change (encMachineState encT ((machine ctx N start answer).runFrom w (.inl q) i)).length ≤
-    2 * C + D + 2 at h
-  dsimp only [C] at h
-  omega
+  exact h.trans (by omega)
 
 end Turing.DoubleCounting.Predecessor

@@ -60,7 +60,7 @@ example (p : Polynomial ℕ) :
     let V : Bool × List Bool → WordOracleComp Unit (List Bool) :=
       fun x => List.take 1 <$> ProbOracleComp.query ((), x.2)
     ∃ S : Bool × List Bool → ProbComp (List Bool),
-      IsPPTOn (encPair encBool encBits) encBits S ∧
+      IsPPTOn (encProd encBool encBits) encBits S ∧
       ∀ select : ℕ → Option (Bool × List Bool),
         (∀ n a z, select n = some (a, z) →
           a ∈ (Set.univ : Set Bool) ∧ (encBool a).length = n ∧ z.length = p.eval n) →

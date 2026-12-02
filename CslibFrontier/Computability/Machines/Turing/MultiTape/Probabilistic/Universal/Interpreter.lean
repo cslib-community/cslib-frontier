@@ -19,6 +19,8 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 import Init.Data.List.Nat.Modify
 
 /-!
@@ -123,60 +125,18 @@ size coordinate, not a claim that encoding or copying the request takes constant
 def encodedRequestBound (i : RunInput) : ℕ :=
   i.fuel * (2 * suppliedDescSize i + 1)
 
-/-- A local channel update preserves bounded request symbols when its optional write is bounded. -/
-private theorem Channel.requestBound_step {D : ℕ} {channel : Channel}
-    (hchannel : ∀ symbol ∈ channel.query, symbol ≤ D) (write : Option ℕ) (move : SignType)
-    (hwrite : ∀ symbol, write = some symbol → symbol ≤ D) :
-    ∀ symbol ∈ (channel.step write move).query, symbol ≤ D := by
-  intro symbol hsymbol
-  simp only [Channel.step, List.mem_append, Option.mem_toList] at hsymbol
-  rcases hsymbol with hsymbol | hsymbol
-  · exact hchannel symbol hsymbol
-  · exact hwrite symbol hsymbol
+/-- Every pending channel request has at most `steps` source symbols, each bounded by
+`descLen d`. -/
+private def ICfg.RequestInv (d : Desc) (steps : ℕ) (cfg : ICfg) : Prop :=
+  ∀ channel ∈ cfg.channels,
+    channel.query.length ≤ steps ∧ ∀ symbol ∈ channel.query, symbol ≤ descLen d
 
-/-- Installing a reply clears the pending request. -/
-private theorem Channel.requestBound_receive {D : ℕ} (reply : List ℕ) :
-    ∀ symbol ∈ (Channel.receive reply).query, symbol ≤ D := by
-  intro symbol
-  simp only [Channel.receive, List.not_mem_nil, false_implies]
-
-/-- One local instruction grows a channel request by at most one source symbol. -/
-private theorem Channel.requestLength_step {steps : ℕ} {channel : Channel}
-    (hchannel : channel.query.length ≤ steps) (write : Option ℕ) (move : SignType) :
-    (channel.step write move).query.length ≤ steps + 1 := by
-  cases write <;> simp only [Channel.step, List.length_append, Option.toList_none,
-    Option.toList_some, List.length_nil, List.length_singleton] <;> omega
-
-/-- Installing a reply leaves an empty pending request. -/
-private theorem Channel.requestLength_receive (reply : List ℕ) (steps : ℕ) :
-    (Channel.receive reply).query.length ≤ steps := by
-  simp only [Channel.receive, List.length_nil, Nat.zero_le]
-
-/-- Every natural-number symbol accumulated in a request buffer comes from the supplied
-description, and is therefore bounded by its encoded length. -/
-private def ICfg.RequestBound (d : Desc) (cfg : ICfg) : Prop :=
-  cfg.channels.Forall fun channel => ∀ symbol ∈ channel.query, symbol ≤ descLen d
-
-/-- At loop index `steps`, every pending request contains at most `steps` source symbols. -/
-private def ICfg.RequestLengthBound (steps : ℕ) (cfg : ICfg) : Prop :=
-  cfg.channels.Forall fun channel => channel.query.length ≤ steps
-
-/-- Blank interpreter channels contain no request symbols. -/
-private theorem ICfg.requestBound_init (d : Desc) : (ICfg.init d).RequestBound d := by
-  rw [ICfg.RequestBound, List.forall_iff_forall_mem]
+/-- Blank interpreter channels satisfy the initial request invariant. -/
+private theorem ICfg.requestInv_init (d : Desc) : (ICfg.init d).RequestInv d 0 := by
   intro channel hchannel
   simp only [ICfg.init] at hchannel
   rw [List.eq_of_mem_replicate hchannel]
-  exact Channel.requestBound_receive []
-
-/-- Blank interpreter channels have zero-length pending requests. -/
-private theorem ICfg.requestLengthBound_init (d : Desc) :
-    (ICfg.init d).RequestLengthBound 0 := by
-  rw [ICfg.RequestLengthBound, List.forall_iff_forall_mem]
-  intro channel hchannel
-  simp only [ICfg.init] at hchannel
-  rw [List.eq_of_mem_replicate hchannel]
-  exact Channel.requestLength_receive [] 0
+  simp [Channel.blank]
 
 /-- Either branch selected from a stored table entry is encoded within the complete supplied
 description. -/
@@ -184,15 +144,9 @@ private theorem length_selectedAct_le {d : Desc} {entry : Key × Branches}
     (hentry : entry ∈ d.table) (coin : Bool) :
     (eAct (entry.2.get coin)).length ≤ descLen d := by
   have hentryLength := length_le_encList_of_mem (encProd eKey eBranches) hentry
-  have htable : (encList (encProd eKey eBranches) d.table).length ≤ descLen d := by
-    simp only [descLen, eDesc_apply, length_encProd]
-    omega
-  have hbranches := length_le_encProd_right eKey eBranches entry
-  have hbranch : (eAct (entry.2.get coin)).length ≤ (eBranches entry.2).length := by
-    cases coin <;>
-      simp only [Branches.get_false, Branches.get_true, eBranches_apply, length_encProd] <;>
-      omega
-  exact hbranch.trans (hbranches.trans (hentryLength.trans htable))
+  cases coin <;>
+    enc_len [descLen, eDesc_apply, eBranches_apply, Branches.get_false, Branches.get_true]
+      at hentryLength ⊢
 
 /-- Every request symbol written by a selected stored action is bounded by the supplied
 description's encoded length. -/
@@ -202,217 +156,101 @@ private theorem querySymbol_le_descLen {d : Desc} {entry : Key × Branches} {coi
     (haction : entry.2.get coin = .step ordinary querySymbols answerMoves) :
     ∀ symbol ∈ querySymbols, symbol.getD 0 ≤ descLen d := by
   intro symbol hsymbol
-  have hsymbolLength := length_le_encList_of_mem
-    Turing.MultiTapeTM.Universal.eSym hsymbol
+  have hsymbolLength := length_le_encList_of_mem Turing.MultiTapeTM.Universal.eSym hsymbol
   have hvalueLength := Turing.MultiTapeTM.Universal.getD_le_length_eSym symbol
   have hactionLength := length_selectedAct_le hentry coin
   rw [haction] at hactionLength
-  have hquery := length_le_encProd_left
-    (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign)
-    (querySymbols, answerMoves)
-  have hright := length_le_encProd_right Turing.MultiTapeTM.Universal.eAct
-    (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
-    (ordinary, querySymbols, answerMoves)
-  have hsum :
-      (encProd Turing.MultiTapeTM.Universal.eAct
-        (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
-        (ordinary, querySymbols, answerMoves)).length ≤
-        (eAct (.step ordinary querySymbols answerMoves)).length := by
-    rw [eAct_apply]
-    simp only [eActPayload, eAct_toSum, encSum_inl, List.length_cons]
-    omega
-  exact hvalueLength.trans (hsymbolLength.trans (hquery.trans
-    (hright.trans (hsum.trans hactionLength))))
+  enc_len [eAct_apply, eActPayload, eAct_toSum] at hactionLength ⊢
 
-private theorem List.forall_modify_of {α : Type*} {p : α → Prop} {values : List α}
-    (hvalues : values.Forall p) (index : ℕ) (f : α → α)
-    (hf : ∀ value, p value → p (f value)) : (values.modify index f).Forall p := by
-  induction values generalizing index with
-  | nil => simpa only [List.modify_nil] using hvalues
-  | cons value values ih =>
-    cases index with
-    | zero =>
-      simp only [List.modify_zero_cons, List.forall_cons] at hvalues ⊢
-      exact ⟨hf value hvalues.1, hvalues.2⟩
-    | succ index =>
-      simp only [List.modify_succ_cons, List.forall_cons] at hvalues ⊢
-      exact ⟨hvalues.1, ih hvalues.2 index⟩
+/-- The request invariant is monotone in the step index. -/
+private theorem ICfg.RequestInv.mono {d : Desc} {steps steps' : ℕ} {cfg : ICfg}
+    (h : cfg.RequestInv d steps) (hle : steps ≤ steps') : cfg.RequestInv d steps' :=
+  fun channel hchannel => ⟨(h channel hchannel).1.trans hle, (h channel hchannel).2⟩
 
-/-- Local halting leaves every pending request unchanged. -/
-private theorem ICfg.RequestBound.halt {d : Desc} {cfg : ICfg} (h : cfg.RequestBound d) :
-    cfg.halt.RequestBound d := h
-
-/-- Installing a reply clears one request and preserves the bound on every other channel. -/
-private theorem ICfg.RequestBound.receive {d : Desc} {cfg : ICfg} {r : ℕ}
-    (h : cfg.RequestBound d) (operation : Fin r) (next : ℕ) (reply : List ℕ) :
-    (cfg.receive operation next reply).RequestBound d := by
-  unfold ICfg.RequestBound at h ⊢
-  simp only [ICfg.receive]
-  exact List.forall_modify_of h operation.val (fun _ => Channel.receive reply)
-    (fun _ _ => Channel.requestBound_receive reply)
-
-/-- A local source step preserves the request-symbol bound when each stored write symbol is
-bounded by the supplied description. -/
-private theorem ICfg.RequestBound.step {d : Desc} {input : List ℕ} {cfg : ICfg}
-    (h : cfg.RequestBound d) (ordinary : Turing.MultiTapeTM.Universal.Act)
-    (querySymbols : List (Option ℕ)) (answerMoves : List SignType)
-    (hquerySymbols : ∀ symbol ∈ querySymbols, symbol.getD 0 ≤ descLen d) :
-    (cfg.step input d.states ordinary querySymbols answerMoves).RequestBound d := by
-  rw [ICfg.RequestBound, List.forall_iff_forall_mem] at h ⊢
-  intro channel hchannel
-  simp only [ICfg.step] at hchannel
-  obtain ⟨index, hindex, rfl⟩ := List.mem_mapIdx.mp hchannel
-  refine Channel.requestBound_step (h cfg.channels[index] (List.getElem_mem hindex))
-    (querySymbols.getD index none) (answerMoves.getD index 0) ?_
-  intro symbol hwrite
-  rcases List.getD_mem_or querySymbols index none with hmem | hdefault
-  · have hbound := hquerySymbols _ hmem
-    simpa only [hwrite, Option.getD_some] using hbound
-  · rw [hdefault] at hwrite
-    contradiction
-
-/-- A request-length bound is monotone in the step index. -/
-private theorem ICfg.RequestLengthBound.mono {steps steps' : ℕ} {cfg : ICfg}
-    (h : cfg.RequestLengthBound steps) (hle : steps ≤ steps') :
-    cfg.RequestLengthBound steps' := by
-  rw [ICfg.RequestLengthBound, List.forall_iff_forall_mem] at h ⊢
-  exact fun channel hchannel => (h channel hchannel).trans hle
-
-/-- Local halting preserves pending requests and permits incrementing the loop index. -/
-private theorem ICfg.RequestLengthBound.halt {steps : ℕ} {cfg : ICfg}
-    (h : cfg.RequestLengthBound steps) : cfg.halt.RequestLengthBound (steps + 1) :=
+/-- Local halting preserves the request invariant while permitting the step index to advance. -/
+private theorem ICfg.RequestInv.halt {d : Desc} {steps : ℕ} {cfg : ICfg}
+    (h : cfg.RequestInv d steps) : cfg.halt.RequestInv d (steps + 1) :=
   h.mono (Nat.le_succ steps)
 
-/-- Installing a reply clears one request and preserves every other request while the loop index
-increases. -/
-private theorem ICfg.RequestLengthBound.receive {steps : ℕ} {cfg : ICfg} {r : ℕ}
-    (h : cfg.RequestLengthBound steps) (operation : Fin r) (next : ℕ) (reply : List ℕ) :
-    (cfg.receive operation next reply).RequestLengthBound (steps + 1) := by
-  unfold ICfg.RequestLengthBound at h ⊢
-  simp only [ICfg.receive]
-  exact List.forall_modify_of (List.Forall.imp (fun channel hchannel =>
-      hchannel.trans (Nat.le_succ steps)) h) operation.val (fun _ => Channel.receive reply)
-    (fun _ _ => Channel.requestLength_receive reply (steps + 1))
+/-- Installing a reply clears one request and preserves the invariant on every other channel. -/
+private theorem ICfg.RequestInv.receive {d : Desc} {steps : ℕ} {cfg : ICfg} {r : ℕ}
+    (h : cfg.RequestInv d steps) (operation : Fin r) (next : ℕ) (reply : List ℕ) :
+    (cfg.receive operation next reply).RequestInv d (steps + 1) := by
+  intro channel hchannel
+  simp only [ICfg.receive] at hchannel
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hchannel
+  rw [List.length_modify] at hi
+  rw [List.getElem_modify]
+  split_ifs
+  · simp [Channel.receive]
+  · exact (h.mono (Nat.le_succ steps)) _ (List.getElem_mem hi)
 
-/-- Every local instruction grows every pending request by at most one symbol. -/
-private theorem ICfg.RequestLengthBound.step {d : Desc} {input : List ℕ} {cfg : ICfg}
-    {steps : ℕ}
-    (h : cfg.RequestLengthBound steps) (ordinary : Turing.MultiTapeTM.Universal.Act)
-    (querySymbols : List (Option ℕ)) (answerMoves : List SignType) :
-    (cfg.step input d.states ordinary querySymbols answerMoves).RequestLengthBound (steps + 1) := by
-  rw [ICfg.RequestLengthBound, List.forall_iff_forall_mem] at h ⊢
+/-- A local source step advances the request-length bound by one and preserves the symbol bound when
+each stored write symbol is bounded by the supplied description. -/
+private theorem ICfg.RequestInv.step {d : Desc} {input : List ℕ} {cfg : ICfg} {steps : ℕ}
+    (h : cfg.RequestInv d steps) (ordinary : Turing.MultiTapeTM.Universal.Act)
+    (querySymbols : List (Option ℕ)) (answerMoves : List SignType)
+    (hquerySymbols : ∀ symbol ∈ querySymbols, symbol.getD 0 ≤ descLen d) :
+    (cfg.step input d.states ordinary querySymbols answerMoves).RequestInv d (steps + 1) := by
   intro channel hchannel
   simp only [ICfg.step] at hchannel
   obtain ⟨index, hindex, rfl⟩ := List.mem_mapIdx.mp hchannel
-  exact Channel.requestLength_step (h cfg.channels[index] (List.getElem_mem hindex))
-    (querySymbols.getD index none) (answerMoves.getD index 0)
+  obtain ⟨hlen, hsym⟩ := h cfg.channels[index] (List.getElem_mem hindex)
+  constructor
+  · cases querySymbols.getD index none <;> simp [Channel.step] <;> omega
+  · intro symbol hsymbol
+    simp only [Channel.step, List.mem_append, Option.mem_toList] at hsymbol
+    rcases hsymbol with hmem | hwrite
+    · exact hsym symbol hmem
+    · rcases List.getD_mem_or querySymbols index none with hq | hdef
+      · simpa only [hwrite, Option.getD_some] using hquerySymbols _ hq
+      · rw [hdef] at hwrite
+        contradiction
 
-/-- A decoded command preserves bounded request storage; an exposed query additionally carries
-only symbols bounded by the supplied description. -/
-private def Command.RequestBound {r : ℕ} (d : Desc) : Command r → Prop
-  | .local next => next.RequestBound d
-  | .query _ request _ pending =>
-      pending.RequestBound d ∧ ∀ symbol ∈ request, symbol ≤ descLen d
-
-/-- A decoded command at loop index `steps` either produces storage bounded at `steps + 1`, or
-exposes a request already bounded at `steps`. -/
-private def Command.RequestLengthBound {r : ℕ} (steps : ℕ) : Command r → Prop
-  | .local next => next.RequestLengthBound (steps + 1)
-  | .query _ request _ pending =>
-      pending.RequestLengthBound steps ∧ request.length ≤ steps
-
-/-- A channel read with a default blank record contains only bounded request symbols. -/
-private theorem ICfg.RequestBound.getD {d : Desc} {cfg : ICfg}
-    (h : cfg.RequestBound d) (index : ℕ) :
-    ∀ symbol ∈ (cfg.channels.getD index .blank).query, symbol ≤ descLen d := by
-  rw [ICfg.RequestBound, List.forall_iff_forall_mem] at h
+/-- A channel read with a default blank record inherits both request bounds. -/
+private theorem ICfg.RequestInv.getD {d : Desc} {steps : ℕ} {cfg : ICfg}
+    (h : cfg.RequestInv d steps) (index : ℕ) :
+    (cfg.channels.getD index .blank).query.length ≤ steps ∧
+      ∀ symbol ∈ (cfg.channels.getD index .blank).query, symbol ≤ descLen d := by
   rcases List.getD_mem_or cfg.channels index .blank with hmem | hblank
   · exact h _ hmem
   · rw [hblank]
     simp [Channel.blank]
 
-/-- A channel read with a default blank record inherits the current request-length bound. -/
-private theorem ICfg.RequestLengthBound.getD {steps : ℕ} {cfg : ICfg}
-    (h : cfg.RequestLengthBound steps) (index : ℕ) :
-    (cfg.channels.getD index .blank).query.length ≤ steps := by
-  rw [ICfg.RequestLengthBound, List.forall_iff_forall_mem] at h
-  rcases List.getD_mem_or cfg.channels index .blank with hmem | hblank
-  · exact h _ hmem
-  · rw [hblank]
-    simp [Channel.blank]
+/-- A decoded command at loop index `steps` either produces storage satisfying `RequestInv` at
+`steps + 1`, or exposes a request bounded at `steps` with symbols bounded by `descLen d`. -/
+private def Command.RequestInv {r : ℕ} (d : Desc) (steps : ℕ) : Command r → Prop
+  | .local next => next.RequestInv d (steps + 1)
+  | .query _ request _ pending =>
+      pending.RequestInv d steps ∧
+        request.length ≤ steps ∧ ∀ symbol ∈ request, symbol ≤ descLen d
 
-/-- Every decoded command selected from bounded interpreter storage preserves the request-symbol
-invariant, and every exposed request satisfies it. -/
-private theorem ICfg.commandAt_requestBound {d : Desc} {input : List ℕ} {cfg : ICfg}
-    (h : cfg.RequestBound d) (r : ℕ) (coin : Bool) :
-    (cfg.commandAt r d input coin).RequestBound d := by
+/-- Every decoded command selected from bounded interpreter storage satisfies
+`Command.RequestInv`. -/
+private theorem ICfg.commandAt_requestInv {d : Desc} {input : List ℕ} {cfg : ICfg}
+    {steps : ℕ} (h : cfg.RequestInv d steps) (r : ℕ) (coin : Bool) :
+    (cfg.commandAt r d input coin).RequestInv d steps := by
   cases hcontrol : cfg.control with
-  | none => simpa [ICfg.commandAt, hcontrol, Command.RequestBound] using h
+  | none =>
+    simpa only [ICfg.commandAt, hcontrol, Command.RequestInv] using h.mono (Nat.le_succ steps)
   | some control =>
     cases control with
-    | none => simpa [ICfg.commandAt, hcontrol, ICfg.command, Command.RequestBound] using h.halt
+    | none => simpa only [ICfg.commandAt, hcontrol, Command.RequestInv] using h.halt
     | some state =>
       simp only [ICfg.commandAt, hcontrol]
       cases hfind : d.table.find? (fun entry => entry.1 = cfg.key input state) with
-      | none => simpa [hfind, Command.RequestBound] using h.halt
+      | none => simpa only [hfind, Command.RequestInv] using h.halt
       | some entry =>
         have hentry : entry ∈ d.table := List.mem_of_find?_eq_some hfind
         cases haction : entry.2.get coin with
         | step ordinary querySymbols answerMoves =>
-          simp only [haction, ICfg.command, Command.RequestBound]
-          exact h.step ordinary querySymbols answerMoves
-            (querySymbol_le_descLen hentry haction)
+          simp only [haction, ICfg.command, Command.RequestInv]
+          exact h.step ordinary querySymbols answerMoves (querySymbol_le_descLen hentry haction)
         | query operation next =>
           simp only [haction, ICfg.command]
-          by_cases hcount : d.operations = r
-          · simp only [hcount, ↓reduceDIte]
-            by_cases hop : operation < r
-            · simp only [hop, ↓reduceDIte]
-              by_cases hnext : next < d.states
-              · simp only [hnext, ↓reduceDIte, Command.RequestBound]
-                exact ⟨h, h.getD operation⟩
-              · simp only [hnext, ↓reduceDIte, Command.RequestBound]
-                exact h.halt
-            · simp only [hop, ↓reduceDIte, Command.RequestBound]
-              exact h.halt
-          · simp only [hcount, ↓reduceDIte, Command.RequestBound]
-            exact h.halt
-
-/-- A decoded command selected at loop index `steps` has the matching request-length bound. -/
-private theorem ICfg.commandAt_requestLengthBound {d : Desc} {input : List ℕ} {cfg : ICfg}
-    {steps : ℕ} (h : cfg.RequestLengthBound steps) (r : ℕ) (coin : Bool) :
-    (cfg.commandAt r d input coin).RequestLengthBound steps := by
-  cases hcontrol : cfg.control with
-  | none => simpa [ICfg.commandAt, hcontrol, Command.RequestLengthBound] using
-      h.mono (Nat.le_succ steps)
-  | some control =>
-    cases control with
-    | none =>
-      simpa [ICfg.commandAt, hcontrol, ICfg.command, Command.RequestLengthBound] using h.halt
-    | some state =>
-      simp only [ICfg.commandAt, hcontrol]
-      cases hfind : d.table.find? (fun entry => entry.1 = cfg.key input state) with
-      | none => simpa [hfind, Command.RequestLengthBound] using h.halt
-      | some entry =>
-        cases haction : entry.2.get coin with
-        | step ordinary querySymbols answerMoves =>
-          simp only [haction, ICfg.command, Command.RequestLengthBound]
-          exact h.step ordinary querySymbols answerMoves
-        | query operation next =>
-          simp only [haction, ICfg.command]
-          by_cases hcount : d.operations = r
-          · simp only [hcount, ↓reduceDIte]
-            by_cases hop : operation < r
-            · simp only [hop, ↓reduceDIte]
-              by_cases hnext : next < d.states
-              · simp only [hnext, ↓reduceDIte, Command.RequestLengthBound]
-                exact ⟨h, h.getD operation⟩
-              · simp only [hnext, ↓reduceDIte, Command.RequestLengthBound]
-                exact h.halt
-            · simp only [hop, ↓reduceDIte, Command.RequestLengthBound]
-              exact h.halt
-          · simp only [hcount, ↓reduceDIte, Command.RequestLengthBound]
-            exact h.halt
+          split_ifs
+          · exact ⟨h, h.getD operation⟩
+          all_goals exact h.halt
 
 /-- Proof relation between a decoded first-order command and the selected native action. -/
 private inductive CommandCorresponds (d : Desc) (input : List ℕ) (cfg : ICfg) :
@@ -440,14 +278,15 @@ private theorem ICfg.commandAt_corresponds {d : Desc} {input : List ℕ} {cfg : 
         (cfg.toConfig d input).tapes.inputSymbol
         (cfg.toConfig d input).tapes.workTapeSymbols
         (cfg.toConfig d input).answerSymbols coin) := by
+  have hhalt : CommandCorresponds d input cfg (.local cfg.halt)
+      (haltAction d.tapes d.states d.operations) :=
+    .isLocal cfg.halt
+      { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
+      (fun _ => none) (fun _ => 0) h.halt (cfg.toConfig_halt h)
   simp only [Desc.toMachine_tr, Desc.action, ICfg.commandAt, hcontrol]
   rw [← ICfg.key_toConfig h state]
   cases hfind : d.table.find? (fun entry => entry.1 = cfg.key input state) with
-  | none =>
-    simp only [haltAction]
-    exact .isLocal cfg.halt
-      { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
-      (fun _ => none) (fun _ => 0) h.halt (cfg.toConfig_halt h)
+  | none => exact hhalt
   | some entry =>
     simp only
     cases haction : entry.2.get coin with
@@ -460,20 +299,11 @@ private theorem ICfg.commandAt_corresponds {d : Desc} {input : List ℕ} {cfg : 
         (h.step ordinary querySymbols answerMoves)
         (cfg.toConfig_step h ordinary querySymbols answerMoves)
     | query operation next =>
-      by_cases hop : operation < d.operations
-      · by_cases hnext : next < d.states
-        · simpa only [ICfg.command, Act.toAction, hop, hnext, dite_true] using
-            (CommandCorresponds.isQuery (d := d) (input := input) (cfg := cfg) ⟨operation, hop⟩
-              (cfg.channels.getD operation .blank).query next hnext rfl)
-        · simpa only [ICfg.command, Act.toAction, haltAction, hop, hnext, dite_true, dite_false]
-            using
-            (CommandCorresponds.isLocal (d := d) (input := input) (cfg := cfg) cfg.halt
-            { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
-            (fun _ => none) (fun _ => 0) h.halt (cfg.toConfig_halt h))
-      · simpa only [ICfg.command, Act.toAction, haltAction, hop, dite_true, dite_false] using
-          (CommandCorresponds.isLocal (d := d) (input := input) (cfg := cfg) cfg.halt
-          { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
-          (fun _ => none) (fun _ => 0) h.halt (cfg.toConfig_halt h))
+      simp only [ICfg.command, Act.toAction, ↓reduceDIte]
+      split_ifs with hop hnext
+      · exact .isQuery ⟨operation, hop⟩ (cfg.channels.getD operation .blank).query next hnext rfl
+      · exact hhalt
+      · exact hhalt
 
 /-- Execute a decoded typed command, truncating an external reply to the source-symbol budget. -/
 private noncomputable def runCommand {r : ℕ} (fuel : ℕ) :
@@ -535,12 +365,12 @@ private theorem runCommand_valid {d : Desc} {input : List ℕ} {cfg : ICfg}
     ∀ next ∈ (runCommand fuel command).support, next.Valid d input := by
   intro result hresult
   cases hcorr with
-  | isLocal next ordinary querySymbols answerMoves hvalid heq =>
-    exact (OracleComp.eq_of_mem_supportWith_pure hresult) ▸ hvalid
-  | isQuery operation request next hnext hrequest =>
-    obtain ⟨reply, -, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-    exact (OracleComp.eq_of_mem_supportWith_pure hresult) ▸
-      h.receive operation hnext (List.take fuel reply)
+  | isLocal next _ _ _ hvalid _ =>
+    supp_cases hresult [runCommand]
+    exact hvalid
+  | isQuery operation _ next hnext _ =>
+    supp_cases hresult [runCommand] with ⟨reply, -, rfl⟩
+    exact h.receive operation hnext (List.take fuel reply)
 
 /-- Every possible typed source-channel step preserves valid interpreter storage. -/
 private theorem ICfg.sourceStep_valid {d : Desc} {input : List ℕ} {cfg : ICfg}
@@ -549,24 +379,17 @@ private theorem ICfg.sourceStep_valid {d : Desc} {input : List ℕ} {cfg : ICfg}
   intro next hnext
   cases hcontrol : cfg.control with
   | none =>
-    have hnext' : next ∈ (pure cfg : ProbOracleComp
-        (fun _ : Fin d.operations × List ℕ => List ℕ) ICfg).support := by
-      simpa only [sourceStep, hcontrol] using hnext
-    exact (OracleComp.eq_of_mem_supportWith_pure hnext') ▸ h
+    supp_cases hnext [sourceStep, hcontrol]
+    exact h
   | some control =>
-    have hnext' : next ∈ (ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun coin =>
-        runCommand fuel (cfg.commandAt d.operations d input coin)).support := by
-      simpa only [sourceStep, hcontrol] using hnext
-    obtain ⟨coin, -, hnext'⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext'
+    supp_cases hnext [sourceStep, hcontrol] with ⟨coin, -, hnext⟩
     cases control with
     | none =>
-      have hresult : next ∈ (pure cfg.halt : ProbOracleComp
-          (fun _ : Fin d.operations × List ℕ => List ℕ) ICfg).support := by
-        simpa only [ICfg.commandAt, hcontrol, runCommand] using hnext'
-      exact (OracleComp.eq_of_mem_supportWith_pure hresult) ▸ h.halt
+      supp_cases hnext [ICfg.commandAt, hcontrol, runCommand]
+      exact h.halt
     | some state =>
       have hstate : state < d.states := h.control state hcontrol
-      exact runCommand_valid h (cfg.commandAt_corresponds h hcontrol hstate coin) fuel next hnext'
+      exact runCommand_valid h (cfg.commandAt_corresponds h hcontrol hstate coin) fuel next hnext
 
 /-- One typed interpreter step, read as a native configuration, is one native description step
 whose external reply is truncated to the source-symbol prefix budget. -/
@@ -580,33 +403,24 @@ private theorem ICfg.sourceStep_toConfig {d : Desc} {input : List ℕ} {cfg : IC
           ProbOracleComp.query (operation, request)) 1 (cfg.toConfig d input) := by
   cases hcontrol : cfg.control with
   | none =>
-    have hstate : (cfg.toConfig d input).tapes.state = none := by
-      simp only [ICfg.toConfig_state, hcontrol, decodeControl]
-    simp only [sourceStep, hcontrol, MultiTapePTM.runConfigFrom,
-      MultiTapeMachine.runConfigFrom, hstate, pure_bind]
+    simp only [sourceStep, hcontrol, MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom,
+      ICfg.toConfig_state, decodeControl, pure_bind]
   | some control =>
     cases control with
     | none =>
-      have hstate : (cfg.toConfig d input).tapes.state = some none := by
-        simp only [ICfg.toConfig_state, hcontrol, decodeControl]
-      simp only [sourceStep, hcontrol, MultiTapePTM.runConfigFrom,
-        MultiTapeMachine.runConfigFrom, hstate, bind_assoc, bind_map_left]
-      refine congrArg (ProbOracleComp.sample (ProbComp.uniform Bool) >>= ·) (funext fun coin => ?_)
+      simp only [sourceStep, hcontrol, MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom,
+        ICfg.toConfig_state, decodeControl, bind_assoc, bind_map_left]
+      congr 1
+      funext coin
       simp only [ICfg.commandAt, hcontrol, runCommand, pure_bind, Desc.toMachine_tr,
-        Desc.action, haltAction]
-      exact congrArg
-        (fun next => (pure next : ProbOracleComp
-          (fun _ : Fin d.operations × List ℕ => List ℕ)
-          (Config d.tapes ℕ (Option (Fin d.states)) (Fin d.operations) input)))
-        (cfg.toConfig_halt h)
+        Desc.action, haltAction, cfg.toConfig_halt h]
     | some state =>
       have hstate : state < d.states := h.control state hcontrol
-      have hcfgstate : (cfg.toConfig d input).tapes.state = some (some ⟨state, hstate⟩) := by
-        simp only [ICfg.toConfig_state, hcontrol, decodeControl,
-          Fin.ofNat?_eq_some_of_lt d.states state hstate, Option.map_some]
-      simp only [sourceStep, hcontrol, MultiTapePTM.runConfigFrom,
-        MultiTapeMachine.runConfigFrom, hcfgstate, bind_assoc, bind_map_left]
-      refine congrArg (ProbOracleComp.sample (ProbComp.uniform Bool) >>= ·) (funext fun coin => ?_)
+      simp only [sourceStep, hcontrol, MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom,
+        ICfg.toConfig_state, decodeControl, Fin.ofNat?_eq_some_of_lt d.states state hstate,
+        Option.map_some, bind_assoc, bind_map_left]
+      congr 1
+      funext coin
       rw [cfg.commandAt_program_eq h hcontrol hstate coin fuel]
       cases d.toMachine.tr (some ⟨state, hstate⟩)
           (cfg.toConfig d input).tapes.inputSymbol
@@ -628,40 +442,14 @@ private theorem ICfg.sourceIterate_toConfig {d : Desc} {input : List ℕ} {cfg :
     simp only [OracleComp.iterate_zero, pure_bind, MultiTapePTM.runConfigFrom,
       MultiTapeMachine.runConfigFrom_zero]
   | succ count ih =>
+    have hstep := cfg.sourceStep_toConfig h replyFuel
+    simp only [MultiTapePTM.runConfigFrom] at hstep
     rw [OracleComp.iterate_succ_bind]
     simp only [bind_assoc, MultiTapePTM.runConfigFrom]
-    rw [show count + 1 = 1 + count by omega, MultiTapeMachine.runConfigFrom_add]
-    calc
-      (sourceStep d input replyFuel cfg >>= fun middle =>
-          (OracleComp.iterate count (sourceStep d input replyFuel) middle >>= fun final =>
-            pure (final.toConfig d input))) =
-        (sourceStep d input replyFuel cfg >>= fun middle =>
-          MultiTapeMachine.runConfigFrom d.toMachine
-            (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-            (fun operation request => List.take replyFuel <$>
-              ProbOracleComp.query (operation, request)) count (middle.toConfig d input)) := by
-          apply OracleComp.bind_congr_on_support
-          intro middle hmiddle
-          exact ih (cfg.sourceStep_valid h replyFuel middle hmiddle)
-      _ = (do
-          let native ← (do
-            let middle ← sourceStep d input replyFuel cfg
-            pure (middle.toConfig d input))
-          MultiTapeMachine.runConfigFrom d.toMachine
-            (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-            (fun operation request => List.take replyFuel <$>
-              ProbOracleComp.query (operation, request)) count native) := by
-        simp only [bind_assoc, pure_bind]
-      _ = MultiTapeMachine.runConfigFrom d.toMachine
-          (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-          (fun operation request => List.take replyFuel <$>
-            ProbOracleComp.query (operation, request)) 1 (cfg.toConfig d input) >>=
-          MultiTapeMachine.runConfigFrom d.toMachine
-            (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-            (fun operation request => List.take replyFuel <$>
-              ProbOracleComp.query (operation, request)) count := by
-        rw [cfg.sourceStep_toConfig h replyFuel]
-        rfl
+    rw [show count + 1 = 1 + count by omega, MultiTapeMachine.runConfigFrom_add, ← hstep]
+    simp only [bind_assoc, pure_bind]
+    exact OracleComp.bind_congr_on_support fun middle hmiddle =>
+      ih (cfg.sourceStep_valid h replyFuel middle hmiddle)
 
 /-- Typed source-channel execution of a description from blank interpreter storage. -/
 private noncomputable def sourceRun (d : Desc) (fuel : ℕ) (input : List ℕ) :
@@ -730,40 +518,32 @@ private theorem length_encodedRequest_le {d : Desc} {request : List ℕ} {steps 
     simpa only [encUnary_apply, List.length_replicate] using hsymbol symbol hmem
   · exact Nat.mul_le_mul_right (2 * descLen d + 1) hlength
 
-/-- Supported word steps preserve the symbol bound and advance the request-length bound. -/
-private theorem ICfg.wordStep_preserves_requestBounds {r : ℕ} {d : Desc} {input : List ℕ}
-    {fuel replyBits steps : ℕ} {cfg : ICfg} (hs : cfg.RequestBound d)
-    (hl : cfg.RequestLengthBound steps) {result : ICfg}
+/-- Supported word steps advance the request invariant by one step. -/
+private theorem ICfg.wordStep_preserves_requestInv {r : ℕ} {d : Desc} {input : List ℕ}
+    {fuel replyBits steps : ℕ} {cfg : ICfg} (h : cfg.RequestInv d steps) {result : ICfg}
     (hresult : result ∈ (wordStep r d input fuel replyBits cfg).support) :
-    result.RequestBound d ∧ result.RequestLengthBound (steps + 1) := by
+    result.RequestInv d (steps + 1) := by
   cases hcontrol : cfg.control with
   | none =>
-    have hpure : result ∈ (pure cfg : WordOracleComp (Fin r) ICfg).support := by
-      simpa only [wordStep, hcontrol] using hresult
-    exact (OracleComp.eq_of_mem_supportWith_pure hpure) ▸ ⟨hs, hl.mono (Nat.le_succ steps)⟩
+    supp_cases hresult [wordStep, hcontrol]
+    exact h.mono (Nat.le_succ steps)
   | some control =>
-    simp only [wordStep, hcontrol] at hresult
-    obtain ⟨coin, -, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-    have hsym := cfg.commandAt_requestBound (input := input) hs r coin
-    have hlen := cfg.commandAt_requestLengthBound (d := d) (input := input) hl r coin
+    supp_cases hresult [wordStep, hcontrol] with ⟨coin, -, hresult⟩
+    have hcmd := cfg.commandAt_requestInv (input := input) h r coin
     cases heq : cfg.commandAt r d input coin with
     | «local» next =>
-      have hpure : result ∈ (pure next : WordOracleComp (Fin r) ICfg).support := by
-        simpa only [heq] using hresult
-      simp only [heq, Command.RequestBound, Command.RequestLengthBound] at hsym hlen
-      exact (OracleComp.eq_of_mem_supportWith_pure hpure) ▸ ⟨hsym, hlen⟩
+      supp_cases hresult [heq]
+      simpa only [heq, Command.RequestInv] using hcmd
     | query operation request next pending =>
-      simp only [heq, Command.RequestBound, Command.RequestLengthBound] at hsym hlen
-      obtain ⟨reply, -, hpure⟩ := OracleComp.mem_supportWith_bind_iff.mp (by
-        simpa only [heq] using hresult)
-      exact (OracleComp.eq_of_mem_supportWith_pure hpure) ▸
-        ⟨hsym.1.receive operation next _, hlen.1.receive operation next _⟩
+      supp_cases hresult [heq] with ⟨reply, -, rfl⟩
+      simp only [heq, Command.RequestInv] at hcmd
+      exact hcmd.1.receive operation next _
 
 /-- One Boolean interpreter step at index `steps ≤ fuel` submits a canonical encoding of at most
 `fuel` source symbols and fits the declared encoded-request budget. -/
 private theorem wordStep_requestBounds {r : ℕ} {d : Desc} {input : List ℕ}
-    {fuel replyBits steps : ℕ} {cfg : ICfg} (hsymbol : cfg.RequestBound d)
-    (hlength : cfg.RequestLengthBound steps) (hsteps : steps ≤ fuel) :
+    {fuel replyBits steps : ℕ} {cfg : ICfg} (h : cfg.RequestInv d steps)
+    (hsteps : steps ≤ fuel) :
     ProbOracleComp.QueriesSatisfy (fun request =>
       ∃ source, request.2 = encList encUnary source ∧ source.length ≤ fuel ∧
         request.2.length ≤ fuel * (2 * descLen d + 1))
@@ -775,28 +555,21 @@ private theorem wordStep_requestBounds {r : ℕ} {d : Desc} {input : List ℕ}
   | some control =>
     simp only [wordStep, hcontrol]
     refine (ProbOracleComp.QueriesSatisfy.sample (ProbComp.uniform Bool)).bind fun coin => ?_
-    have hsymbolCommand := cfg.commandAt_requestBound (input := input) hsymbol r coin
-    have hlengthCommand := cfg.commandAt_requestLengthBound (d := d) (input := input)
-      hlength r coin
+    have hcmd := cfg.commandAt_requestInv (input := input) h r coin
     cases heq : cfg.commandAt r d input coin with
-    | «local» next =>
-      exact OracleComp.QueriesSatisfy.pure next
+    | «local» next => exact OracleComp.QueriesSatisfy.pure next
     | query operation request next pending =>
-      simp only [heq, Command.RequestBound] at hsymbolCommand
-      simp only [heq, Command.RequestLengthBound] at hlengthCommand
+      simp only [heq, Command.RequestInv] at hcmd
       refine (ProbOracleComp.QueriesSatisfy.query ?_).bind fun reply =>
-        OracleComp.QueriesSatisfy.pure
-          (pending.receive operation next
-            ((unaryListDecoder.decode (reply.take replyBits)).take fuel))
-      exact ⟨request, rfl, hlengthCommand.2.trans hsteps,
-        (length_encodedRequest_le hlengthCommand.2 hsymbolCommand.2).trans
+        OracleComp.QueriesSatisfy.pure _
+      exact ⟨request, rfl, hcmd.2.1.trans hsteps,
+        (length_encodedRequest_le hcmd.2.1 hcmd.2.2).trans
           (Nat.mul_le_mul_right (2 * descLen d + 1) hsteps)⟩
 
 /-- Every request in a suffix of the interpreter loop fits the full-run encoded-request budget. -/
 private theorem wordIterate_requestBounds {r : ℕ} {d : Desc} {input : List ℕ}
     {fuel replyBits steps count : ℕ} {cfg : ICfg}
-    (hsymbol : cfg.RequestBound d) (hlength : cfg.RequestLengthBound steps)
-    (hcount : steps + count ≤ fuel) :
+    (h : cfg.RequestInv d steps) (hcount : steps + count ≤ fuel) :
     ProbOracleComp.QueriesSatisfy
       (fun request => ∃ source, request.2 = encList encUnary source ∧ source.length ≤ fuel ∧
         request.2.length ≤ fuel * (2 * descLen d + 1))
@@ -805,12 +578,9 @@ private theorem wordIterate_requestBounds {r : ℕ} {d : Desc} {input : List ℕ
   | zero => exact OracleComp.QueriesSatisfy.pure cfg
   | succ count ih =>
     rw [OracleComp.iterate_succ_bind]
-    have hstep : steps ≤ fuel := by omega
-    exact OracleComp.IsCostBounded.bind_on_support
-      (n := 0) (m := 0) (wordStep_requestBounds hsymbol hlength hstep)
-      (fun _ hnext => by
-        obtain ⟨hs, hl⟩ := cfg.wordStep_preserves_requestBounds hsymbol hlength hnext
-        exact ih hs hl (by omega))
+    exact OracleComp.IsCostBounded.bind_on_support (n := 0) (m := 0)
+      (wordStep_requestBounds h (by omega))
+      fun _ hnext => ih (cfg.wordStep_preserves_requestInv h hnext) (by omega)
 
 /-- Fixed-channel Boolean interpreter word program. A channel-count mismatch is rejected before
 sampling a coin or making a call. `Universal.NativeInterpreter.artifact` realizes this program and
@@ -833,101 +603,54 @@ theorem queriesSatisfy_run_requestBounds (r : ℕ) (i : RunInput) :
     ProbOracleComp.QueriesSatisfy (RequestFits i) (run r i) := by
   by_cases hcount : i.desc.operations = r
   · simp only [run, hcount, ↓reduceIte, OracleComp.queriesSatisfy_map_iff]
-    exact wordIterate_requestBounds (r := r) (fuel := i.fuel)
-      (replyBits := i.replyBits) (steps := 0) (count := i.fuel)
-      (ICfg.requestBound_init i.desc) (ICfg.requestLengthBound_init i.desc) (by omega)
+    exact wordIterate_requestBounds (r := r) (fuel := i.fuel) (replyBits := i.replyBits)
+      (steps := 0) (count := i.fuel) (ICfg.requestInv_init i.desc) (by omega)
   · simp only [run, hcount, ↓reduceIte]
     exact OracleComp.QueriesSatisfy.pure []
 
-/-- A private uniform Boolean draw costs exactly one sampling query and no external query. -/
-private theorem sample_uniform_bool_privateCoinBound {r : ℕ} :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ : Fin r × List Bool => 0))
+/-- Generic per-step cost bound for `run r` when each uniform Boolean draw costs at most `a` and
+each external query costs at most `b`. -/
+private theorem isCostBounded_run_of_step {r : ℕ}
+    (cost : ℕ ⊕ (Fin r × List Bool) → ℕ) (a b : ℕ)
+    (hsample : OracleComp.IsCostBounded cost
       (ProbOracleComp.sample (spec := fun _ : Fin r × List Bool => List Bool)
-        (ProbComp.uniform Bool)) 1 := by
-  rw [ProbComp.uniform, ProbOracleComp.sample_freeMMap, PFunctor.FreeM.map_eq_map,
-    OracleComp.isCostBounded_map_iff, ProbOracleComp.sample_unifFin]
-  exact OracleComp.IsCostBounded.query _
-
-/-- One interpreter instruction consumes at most one private fair coin. Calls to the external
-handler have zero private-coin cost. -/
-private theorem wordStep_privateCoinBound (r : ℕ) (d : Desc) (input : List ℕ)
-    (fuel replyBits : ℕ) (cfg : ICfg) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ : Fin r × List Bool => 0))
-      (wordStep r d input fuel replyBits cfg) 1 := by
-  cases hcontrol : cfg.control with
-  | none =>
-    simpa only [wordStep, hcontrol] using
-      (OracleComp.IsCostBounded.pure cfg 1 :
-        OracleComp.IsCostBounded
-          (Sum.elim (fun _ => 1) (fun _ : Fin r × List Bool => 0)) (pure cfg) 1)
-  | some control =>
-    simp only [wordStep, hcontrol]
-    simpa only [Nat.add_zero] using OracleComp.IsCostBounded.bind
-      (n := 1) (m := 0) sample_uniform_bool_privateCoinBound (fun coin => by
-        cases hcommand : cfg.commandAt r d input coin with
-        | «local» next =>
-          exact OracleComp.IsCostBounded.pure next 0
-        | query operation request next pending =>
-          change OracleComp.IsCostBounded
-            (Sum.elim (fun _ => 1) (fun _ : Fin r × List Bool => 0))
-            (OracleComp.query
-                (spec := probOracleSpec (fun _ : Fin r × List Bool => List Bool))
-                (Sum.inr (operation, encList encUnary request)) >>= fun reply =>
-              pure (pending.receive operation next
-                ((unaryListDecoder.decode (reply.take replyBits)).take fuel))) 0
-          exact OracleComp.IsCostBounded.liftBind _ _ 0 fun reply =>
-            OracleComp.IsCostBounded.pure
-              (pending.receive operation next
-                ((unaryListDecoder.decode (reply.take replyBits)).take fuel)) 0)
-
-/-- One interpreter instruction makes at most one external call. Private sampling is free in this
-coordinate. -/
-private theorem wordStep_queryBound (r : ℕ) (d : Desc) (input : List ℕ)
-    (fuel replyBits : ℕ) (cfg : ICfg) :
-    ProbOracleComp.IsQueryBounded (wordStep r d input fuel replyBits cfg) 1 := by
-  cases hcontrol : cfg.control with
-  | none =>
-    simpa only [wordStep, hcontrol] using
-      (OracleComp.IsCostBounded.pure cfg 1 :
-        ProbOracleComp.IsQueryBounded (pure cfg : WordOracleComp (Fin r) ICfg) 1)
-  | some control =>
-    simp only [wordStep, hcontrol]
-    simpa only [Nat.zero_add] using OracleComp.IsCostBounded.bind
-      (n := 0) (m := 1)
-      (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform Bool)) (fun coin => by
-        cases hcommand : cfg.commandAt r d input coin with
-        | «local» next => exact OracleComp.IsCostBounded.pure next 1
-        | query operation request next pending =>
-          simpa only [Nat.add_zero] using
-            (ProbOracleComp.IsQueryBounded.query
-              (spec := fun _ : Fin r × List Bool => List Bool)
-              (operation, encList encUnary request)).bind fun reply =>
-                OracleComp.IsCostBounded.pure
-                  (pending.receive operation next
-                    ((unaryListDecoder.decode (reply.take replyBits)).take fuel)) 0)
+        (ProbComp.uniform Bool)) a)
+    (hquery : ∀ q, cost (.inr q) ≤ b) (i : RunInput) :
+    OracleComp.IsCostBounded cost (run r i) (i.fuel * (a + b)) := by
+  by_cases hcount : i.desc.operations = r
+  · simp only [run, hcount, ↓reduceIte, OracleComp.isCostBounded_map_iff]
+    refine OracleComp.IsCostBounded.iterate (fun cfg => ?_) i.fuel (ICfg.init i.desc)
+    cases hcontrol : cfg.control with
+    | none => simpa only [wordStep, hcontrol] using OracleComp.IsCostBounded.pure cfg (a + b)
+    | some _ =>
+      simp only [wordStep, hcontrol]
+      refine OracleComp.IsCostBounded.bind hsample fun coin => ?_
+      cases cfg.commandAt r i.desc i.input coin with
+      | «local» next => exact OracleComp.IsCostBounded.pure next b
+      | query operation request next pending =>
+        simpa only [ProbOracleComp.query, Nat.add_zero] using
+          ((OracleComp.IsCostBounded.query (cost := cost)
+            (.inr (operation, encList encUnary request))).mono (hquery _)).bind fun _ =>
+              OracleComp.IsCostBounded.pure _ 0
+  · simp only [run, hcount, ↓reduceIte]
+    exact OracleComp.IsCostBounded.pure [] _
 
 /-- A bounded interpreter loop consumes at most one private fair coin per source instruction. -/
 theorem isCostBounded_run_privateCoins (r : ℕ) (i : RunInput) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ : Fin r × List Bool => 0))
       (run r i) i.fuel := by
-  by_cases hcount : i.desc.operations = r
-  · simp only [run, hcount, ↓reduceIte,
-      OracleComp.isCostBounded_map_iff]
-    simpa only [Nat.mul_one] using OracleComp.IsCostBounded.iterate
-      (wordStep_privateCoinBound r i.desc i.input i.fuel i.replyBits) i.fuel (ICfg.init i.desc)
-  · simp only [run, hcount, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure [] i.fuel
+  simpa only [Nat.add_zero, Nat.mul_one] using
+    isCostBounded_run_of_step (Sum.elim (fun _ => 1) (fun _ : Fin r × List Bool => 0)) 1 0 (by
+      rw [ProbComp.uniform, ProbOracleComp.sample_freeMMap, PFunctor.FreeM.map_eq_map,
+        OracleComp.isCostBounded_map_iff, ProbOracleComp.sample_unifFin]
+      exact OracleComp.IsCostBounded.query _) (fun _ => le_rfl) i
 
 /-- The fixed-channel interpreter makes at most one external call per source instruction. -/
 theorem isQueryBounded_run (r : ℕ) (i : RunInput) :
     ProbOracleComp.IsQueryBounded (run r i) i.fuel := by
-  by_cases hcount : i.desc.operations = r
-  · simp only [run, hcount, ↓reduceIte,
-      OracleComp.isCostBounded_map_iff]
-    simpa only [Nat.mul_one] using OracleComp.IsCostBounded.iterate
-      (wordStep_queryBound r i.desc i.input i.fuel i.replyBits) i.fuel (ICfg.init i.desc)
-  · simp only [run, hcount, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure [] i.fuel
+  simpa only [Nat.zero_add, Nat.mul_one] using
+    isCostBounded_run_of_step (Sum.elim (fun _ => 0) (fun _ : Fin r × List Bool => 1)) 0 1
+      (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform Bool)) (fun _ => le_rfl) i
 
 /-- A channel-count mismatch is rejected without a coin or external call. -/
 theorem run_of_operations_ne (r : ℕ) (i : RunInput) (h : i.desc.operations ≠ r) :
@@ -1051,24 +774,10 @@ theorem runWith_eq_runOracle {State : Type} (i : RunInput)
         ((wordCodec i.desc.operations).adapt (run i.desc.operations i)) state =
       ProbOracleComp.runWith handler (i.desc.runOracle i.fuel i.input) state := by
   obtain ⟨d, fuel, input, replyBits⟩ := i
-  rw [OracleCodec.runWith_adapt]
-  calc
-    ProbOracleComp.runWith ((wordCodec d.operations).wordOracle handler)
-        (run d.operations ⟨d, fuel, input, replyBits⟩) state =
-      ProbOracleComp.runWith handler (sourceRun d fuel input) state := by
-        simp only [run, ↓reduceIte, sourceRun, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
-        change PMF.map (Prod.map (fun cfg => cfg.output) id)
-            (ProbOracleComp.runWith ((wordCodec d.operations).wordOracle handler)
-              (OracleComp.iterate fuel (wordStep d.operations d input fuel replyBits)
-                (ICfg.init d)) state) =
-          (ProbOracleComp.runWith handler
-            (OracleComp.iterate fuel (sourceStep d input fuel) (ICfg.init d)) state).bind
-              (PMF.pure ∘ Prod.map (fun cfg => cfg.output) id)
-        rw [PMF.bind_pure_comp]
-        rw [runWith_wordIterate_eq_sourceIterate d handler hfit input fuel (ICfg.init d) state]
-    _ = ProbOracleComp.runWith handler (d.runOracle fuel input) state :=
-      congrArg (fun program => ProbOracleComp.runWith handler program state)
-        (sourceRun_eq_runOracle d fuel input)
+  rw [OracleCodec.runWith_adapt, ← sourceRun_eq_runOracle d fuel input]
+  simp only [run, ↓reduceIte, sourceRun, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
+  rw [PMF.map, runWith_wordIterate_eq_sourceIterate d handler hfit input fuel (ICfg.init d) state]
+  rfl
 
 end Turing.MultiTapePTM.Universal

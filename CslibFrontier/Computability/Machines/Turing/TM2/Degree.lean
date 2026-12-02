@@ -222,8 +222,7 @@ private theorem stepAux_computableInDegree (q : Stmt Γ Λ σ) : ∀ {α : Type}
     have hc := ComputableInDegree.of_finite (encIn := encFinite σ) (encMid := encBool) f
     have h₁ := ih₁ hv hs
     have h₂ := ih₂ hv hs
-    unfold stepAux
-    degree
+    degree [stepAux]
   | goto f =>
     exact cfg_mk_computableInDegree
       ((ComputableInDegree.of_finite (encIn := encFinite σ)

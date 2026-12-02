@@ -62,6 +62,9 @@ response tends to the rational final value `C x∞`. A rejected certificate prov
 
 ## Main results
 
+* `Cslib.LinearAlgebra.taylorStep_nrm_le`: one Taylor step in the energy norm, for any curve
+  `exp (t A) z`, and `Cslib.LinearAlgebra.abs_output_le_nrm`: the output in that norm. The
+  step-band checker and other enclosures of free responses use them.
 * `Cslib.LinearAlgebra.StepBand.Encloses.lo_le_and_le_hi`,
   `Cslib.LinearAlgebra.StepBand.Encloses.le_of_maxLe`,
   `Cslib.LinearAlgebra.StepBand.Encloses.abs_sub_le_of_settles`,
@@ -356,6 +359,124 @@ private theorem realOfList_taylor (n : ℕ) (A : List (List ℚ)) (h : ℚ) (K :
   simpa [taylor] using taylorAux_spec n A h (realOfList n c) K 0 c [] (by simp)
     (by simp [realOfList_nil])
 
+/-! ### One Taylor step in the energy norm -/
+
+section Taylor
+
+variable {n m p : ℕ} {G : RatLTI n m p}
+
+/-- The energy seminorm `‖w‖_P`, through a factor `F` of `P`. -/
+private noncomputable abbrev nrm (F : Matrix (Fin n) (Fin n) ℝ) (w : Fin n → ℝ) : ℝ :=
+  ‖WithLp.toLp 2 (F *ᵥ w)‖
+
+private theorem nrm_add_le (F : Matrix (Fin n) (Fin n) ℝ) (a b : Fin n → ℝ) :
+    nrm F (a + b) ≤ nrm F a + nrm F b := by
+  simp only [nrm, mulVec_add, WithLp.toLp_add]
+  exact norm_add_le _ _
+
+private theorem sq_apply_le_dotProduct_self (x : Fin p → ℝ) (i : Fin p) : x i ^ 2 ≤ x ⬝ᵥ x := by
+  rw [dotProduct, sq]
+  exact Finset.single_le_sum (f := fun j => x j * x j) (fun j _ => mul_self_nonneg _)
+    (Finset.mem_univ i)
+
+variable {P : List (List ℚ)} {K : DecayConstants} {τ : ℚ} {F : Matrix (Fin n) (Fin n) ℝ}
+  (hF : ∀ w, w ⬝ᵥ realOfRows n n P *ᵥ w = ‖WithLp.toLp 2 (F *ᵥ w)‖ ^ 2)
+  (hI : DecayInequalities G.toSystem (realOfRows n n P) K τ)
+include hF hI
+
+omit hF in
+private theorem posSemidef_lyap :
+    (-(G.toSystem.Aᵀ * realOfRows n n P +
+      realOfRows n n P * G.toSystem.A)).PosSemidef := by
+  have h := hI.decay.add (hI.posSemidef.smul (by
+    have := hI.α_pos; positivity : (0 : ℝ) ≤ 2 * (K.α : ℝ)))
+  convert h using 1
+  abel
+
+private theorem nrm_exp_le (w : Fin n → ℝ) {t : ℝ} (ht : 0 ≤ t) :
+    nrm F (exp (t • G.toSystem.A) *ᵥ w) ≤ nrm F w := by
+  have h := dotProduct_mulVec_exp_smul_le (posSemidef_lyap hI) w ht
+  rw [hF, hF] at h
+  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
+
+omit hF in
+private theorem out_sq_le {o : Fin p} (w : Fin n → ℝ) :
+    (G.toSystem.C *ᵥ w) o ^ 2 ≤ K.γ * (w ⬝ᵥ realOfRows n n P *ᵥ w) := by
+  have h1 := sq_apply_le_dotProduct_self (G.toSystem.C *ᵥ w) o
+  have h2 := hI.output.dotProduct_mulVec_nonneg w
+  rw [star_trivial, sub_mulVec, dotProduct_sub, smul_mulVec, dotProduct_smul, smul_eq_mul,
+    ← mulVec_mulVec, dotProduct_mulVec w G.toSystem.Cᵀ, vecMul_transpose] at h2
+  linarith
+
+/-- **The output in the energy norm.** If `P` satisfies the decay inequalities of `G` with
+`‖w‖_P = ‖F w‖₂`, and `γ ≤ g²` with `g ≥ 0`, then `|(C w)_o| ≤ g ‖w‖_P`. -/
+theorem abs_output_le_nrm {o : Fin p} {g : ℚ} (hγ : K.γ ≤ g ^ 2) (hg : 0 ≤ g) (w : Fin n → ℝ) :
+    |(G.toSystem.C *ᵥ w) o| ≤ g * ‖WithLp.toLp 2 (F *ᵥ w)‖ := by
+  have h := (out_sq_le hI (o := o) w).trans (mul_le_mul_of_nonneg_right
+    (by exact_mod_cast hγ : (K.γ : ℝ) ≤ (g : ℝ) ^ 2)
+    (hI.posSemidef.dotProduct_mulVec_nonneg w |>.trans_eq (by simp)))
+  rw [hF, ← mul_pow, ← sq_abs] at h
+  exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by positivity) two_ne_zero).1 h
+
+/-- **One Taylor step in the energy norm.** Let `P` satisfy the decay inequalities of `G`, with
+`‖w‖_P = ‖F w‖₂`, and let `‖z - c‖_P ≤ r`. For `h ≥ 0`, let `T` be the Taylor sum of order
+`order` of `exp (h A) c` and `q` its first omitted term (`taylor`), both exact, and let
+`2 (dᵀ P d + qᵀ P q) ≤ δ²` with `d = T - c'` and `δ ≥ 0`. Then `‖exp (h A) z - c'‖_P ≤ r + δ`:
+the flow does not increase `‖·‖_P`, the remainder is at most `‖q‖_P`, and `d` is the rounding
+to the new center `c'`. -/
+theorem taylorStep_nrm_le (order : ℕ) {z : Fin n → ℝ} {h : ℚ} (hh : 0 ≤ h) {cq cq' : List ℚ}
+    {r δ : ℚ} (hz : ‖WithLp.toLp 2 (F *ᵥ (z - realOfList n cq))‖ ≤ r) (hδ : 0 ≤ δ)
+    (hchk : 2 * (quadForm n P (vecLin n 1 (-1) (taylor n G.A h order cq).1 cq') +
+      quadForm n P (taylor n G.A h order cq).2) ≤ δ ^ 2) :
+    ‖WithLp.toLp 2 (F *ᵥ (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq'))‖ ≤ r + δ := by
+  change nrm F (z - realOfList n cq) ≤ r at hz
+  change nrm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq') ≤ r + δ
+  obtain ⟨hT, hQ⟩ := realOfList_taylor n G.A h order cq
+  have hT : realOfList n (taylor n G.A h order cq).1 = ∑ j ∈ Finset.range order,
+      ((h : ℝ) ^ j / j.factorial) • (G.toSystem.A ^ j *ᵥ realOfList n cq) := hT
+  have hQ : realOfList n (taylor n G.A h order cq).2 =
+      ((h : ℝ) ^ order / order.factorial) • (G.toSystem.A ^ order *ᵥ realOfList n cq) :=
+    hQ
+  set E := exp ((h : ℝ) • G.toSystem.A)
+  set T := realOfList n (taylor n G.A h order cq).1
+  set Q := realOfList n (taylor n G.A h order cq).2
+  set d := realOfList n (vecLin n 1 (-1) (taylor n G.A h order cq).1 cq')
+  have hd : d = T - realOfList n cq' := by
+    simp only [d, realOfList_vecLin, Rat.cast_one, one_smul, Rat.cast_neg, neg_smul, T]
+    abel
+  have hsplit : exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq' =
+      E *ᵥ (z - realOfList n cq) + ((E *ᵥ realOfList n cq - T) + d) := by
+    rw [hd, mulVec_sub]
+    abel
+  -- the Taylor remainder
+  have hR : nrm F (E *ᵥ realOfList n cq - T) ≤ nrm F Q := by
+    have h := dotProduct_mulVec_exp_smul_sub_sum_le hI.posSemidef
+      (posSemidef_lyap hI) (realOfList n cq) order (s := (h : ℝ)) (by positivity)
+    rw [← hQ, hF, hF] at h
+    rw [hT]
+    exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
+  -- rounding and remainder together
+  have hsum : nrm F Q + nrm F d ≤ δ := by
+    have hc : (2 * ((d ⬝ᵥ realOfRows n n P *ᵥ d) +
+        (Q ⬝ᵥ realOfRows n n P *ᵥ Q)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
+      rw [← cast_quadForm, ← cast_quadForm]
+      exact_mod_cast hchk
+    rw [hF, hF] at hc
+    refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
+    nlinarith [sq_nonneg (nrm F Q - nrm F d)]
+  calc nrm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq')
+      ≤ nrm F (E *ᵥ (z - realOfList n cq)) + (nrm F (E *ᵥ realOfList n cq - T) +
+          nrm F d) := by
+        have h1 := nrm_add_le F (E *ᵥ (z - realOfList n cq))
+          ((E *ᵥ realOfList n cq - T) + d)
+        have h2 := nrm_add_le F (E *ᵥ realOfList n cq - T) d
+        rw [hsplit]
+        linarith
+    _ ≤ r + δ := by
+        linarith [nrm_exp_le hF hI (z - realOfList n cq) (t := (h : ℝ)) (by positivity)]
+
+end Taylor
+
 /-! ### Certificates -/
 
 /-- The data of a step-response certificate at one grid time `tₖ`. -/
@@ -450,11 +571,6 @@ private theorem eq_neg_of_sumIsZero {k : ℕ} {a b : List ℚ} (h : sumIsZero k 
 
 variable {c G v o}
 
-private theorem cast_getD_rowsMulVec (k : ℕ) (C : List (List ℚ)) (w : List ℚ) (i : Fin p) :
-    ((rowsMulVec p k C w).getD i 0 : ℝ) = (realOfRows p k C *ᵥ realOfList k w) i := by
-  rw [realOfRows_mulVec]
-  simp [realOfList, ofList_apply]
-
 /-- The deviation `x t - x∞ = exp (t A) (-x∞)` of the step response's state. -/
 private noncomputable abbrev zc (c : StepBandCert) (G : RatLTI n m p) (t : ℝ) : Fin n → ℝ :=
   exp (t • G.toSystem.A) *ᵥ -realOfList n c.xinf
@@ -462,67 +578,6 @@ private noncomputable abbrev zc (c : StepBandCert) (G : RatLTI n m p) (t : ℝ) 
 /-- The step response `C x∞ + C (x t - x∞)` at output `o`. -/
 private noncomputable abbrev Yc (c : StepBandCert) (G : RatLTI n m p) (o : Fin p) (t : ℝ) : ℝ :=
   (c.yinf G o : ℝ) + (G.toSystem.C *ᵥ zc c G t) o
-
-/-- The energy seminorm `‖w‖_P`, through a factor `F` of `P`. -/
-private noncomputable abbrev nrm (F : Matrix (Fin n) (Fin n) ℝ) (w : Fin n → ℝ) : ℝ :=
-  ‖WithLp.toLp 2 (F *ᵥ w)‖
-
-private theorem nrm_add_le (F : Matrix (Fin n) (Fin n) ℝ) (a b : Fin n → ℝ) :
-    nrm F (a + b) ≤ nrm F a + nrm F b := by
-  simp only [nrm, mulVec_add, WithLp.toLp_add]
-  exact norm_add_le _ _
-
-private theorem sq_apply_le_dotProduct_self (x : Fin p → ℝ) (i : Fin p) : x i ^ 2 ≤ x ⬝ᵥ x := by
-  rw [dotProduct, sq]
-  exact Finset.single_le_sum (f := fun j => x j * x j) (fun j _ => mul_self_nonneg _)
-    (Finset.mem_univ i)
-
-section Sound
-
-variable {τ : ℚ} {F : Matrix (Fin n) (Fin n) ℝ}
-  (hF : ∀ w, w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w = ‖WithLp.toLp 2 (F *ᵥ w)‖ ^ 2)
-  (hI : DecayInequalities G.toSystem (realOfRows n n c.decay.P) c.decay.toDecayConstants τ)
-include hF hI
-
-omit hF in
-private theorem posSemidef_P : (realOfRows n n c.decay.P).PosSemidef := by
-  have h := hI.lo_le.add (Matrix.PosSemidef.one.smul (by exact_mod_cast hI.lo_pos.le :
-    (0 : ℝ) ≤ c.decay.lo))
-  simpa using h
-
-omit hF in
-private theorem posSemidef_lyap :
-    (-(G.toSystem.Aᵀ * realOfRows n n c.decay.P +
-      realOfRows n n c.decay.P * G.toSystem.A)).PosSemidef := by
-  have h := hI.decay.add ((posSemidef_P hI).smul (by
-    have := hI.α_pos; positivity : (0 : ℝ) ≤ 2 * (c.decay.α : ℝ)))
-  convert h using 1
-  abel
-
-omit hF in
-private theorem out_sq_le (w : Fin n → ℝ) :
-    (G.toSystem.C *ᵥ w) o ^ 2 ≤ c.decay.γ * (w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w) := by
-  have h1 := sq_apply_le_dotProduct_self (G.toSystem.C *ᵥ w) o
-  have h2 := hI.output.dotProduct_mulVec_nonneg w
-  rw [star_trivial, sub_mulVec, dotProduct_sub, smul_mulVec, dotProduct_smul, smul_eq_mul,
-    ← mulVec_mulVec, dotProduct_mulVec w G.toSystem.Cᵀ, vecMul_transpose] at h2
-  linarith
-
-private theorem abs_out_le (hγ : c.decay.γ ≤ c.g ^ 2) (hg : 0 ≤ c.g) (w : Fin n → ℝ) :
-    |(G.toSystem.C *ᵥ w) o| ≤ c.g * nrm F w := by
-  have h := (out_sq_le hI (o := o) w).trans (mul_le_mul_of_nonneg_right
-    (by exact_mod_cast hγ : (c.decay.γ : ℝ) ≤ (c.g : ℝ) ^ 2)
-    ((posSemidef_P hI).dotProduct_mulVec_nonneg w |>.trans_eq (by simp)))
-  rw [hF, ← mul_pow, ← sq_abs] at h
-  exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by positivity) two_ne_zero).1 h
-
-private theorem nrm_exp_le (w : Fin n → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    nrm F (exp (t • G.toSystem.A) *ᵥ w) ≤ nrm F w := by
-  have h := dotProduct_mulVec_exp_smul_le (posSemidef_lyap hI) w ht
-  rw [hF, hF] at h
-  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
-
-end Sound
 
 private theorem zc_add (t h : ℝ) : zc c G (t + h) = exp (h • G.toSystem.A) *ᵥ zc c G t := by
   rw [zc, zc, mulVec_mulVec, add_smul, add_comm, Matrix.exp_add_of_commute _ _
@@ -536,57 +591,6 @@ variable {τ : ℚ} {F : Matrix (Fin n) (Fin n) ℝ}
   (hX : G.toSystem.A *ᵥ realOfList n c.xinf + G.toSystem.B *ᵥ realOfList m v = 0)
   (hγ : c.decay.γ ≤ c.g ^ 2) (hg : 0 ≤ c.g)
 include hF hI
-
-/-- One step of the grid: the enclosure of the state at `t` and the step checks give the
-enclosure at `t + h`. -/
-private theorem step_nrm {t : ℝ} {h : ℚ} (hh : 0 < h) {cq cq' : List ℚ}
-    {r δ : ℚ} (hz : nrm F (zc c G t - realOfList n cq) ≤ r) (hδ : 0 ≤ δ)
-    (hchk : 2 * (quadForm n c.decay.P (vecLin n 1 (-1) (taylor n G.A h c.order cq).1 cq') +
-      quadForm n c.decay.P (taylor n G.A h c.order cq).2) ≤ δ ^ 2) :
-    nrm F (zc c G (t + h) - realOfList n cq') ≤ r + δ := by
-  obtain ⟨hT, hQ⟩ := realOfList_taylor n G.A h c.order cq
-  have hT : realOfList n (taylor n G.A h c.order cq).1 = ∑ j ∈ Finset.range c.order,
-      ((h : ℝ) ^ j / j.factorial) • (G.toSystem.A ^ j *ᵥ realOfList n cq) := hT
-  have hQ : realOfList n (taylor n G.A h c.order cq).2 =
-      ((h : ℝ) ^ c.order / c.order.factorial) • (G.toSystem.A ^ c.order *ᵥ realOfList n cq) :=
-    hQ
-  set E := exp ((h : ℝ) • G.toSystem.A)
-  set T := realOfList n (taylor n G.A h c.order cq).1
-  set Q := realOfList n (taylor n G.A h c.order cq).2
-  set d := realOfList n (vecLin n 1 (-1) (taylor n G.A h c.order cq).1 cq')
-  have hd : d = T - realOfList n cq' := by
-    simp only [d, realOfList_vecLin, Rat.cast_one, one_smul, Rat.cast_neg, neg_smul, T]
-    abel
-  have hsplit : zc c G (t + h) - realOfList n cq' =
-      E *ᵥ (zc c G t - realOfList n cq) + ((E *ᵥ realOfList n cq - T) + d) := by
-    rw [zc_add, hd, mulVec_sub]
-    abel
-  -- the Taylor remainder
-  have hR : nrm F (E *ᵥ realOfList n cq - T) ≤ nrm F Q := by
-    have h := dotProduct_mulVec_exp_smul_sub_sum_le (posSemidef_P hI)
-      (posSemidef_lyap hI) (realOfList n cq) c.order (s := (h : ℝ)) (by positivity)
-    rw [← hQ, hF, hF] at h
-    rw [hT]
-    exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
-  -- rounding and remainder together
-  have hsum : nrm F Q + nrm F d ≤ δ := by
-    have hc : (2 * ((d ⬝ᵥ realOfRows n n c.decay.P *ᵥ d) +
-        (Q ⬝ᵥ realOfRows n n c.decay.P *ᵥ Q)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
-      rw [← cast_quadForm, ← cast_quadForm]
-      exact_mod_cast hchk
-    rw [hF, hF] at hc
-    refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
-    nlinarith [sq_nonneg (nrm F Q - nrm F d)]
-  calc nrm F (zc c G (t + h) - realOfList n cq')
-      ≤ nrm F (E *ᵥ (zc c G t - realOfList n cq)) + (nrm F (E *ᵥ realOfList n cq - T) +
-          nrm F d) := by
-        have h1 := nrm_add_le F (E *ᵥ (zc c G t - realOfList n cq))
-          ((E *ᵥ realOfList n cq - T) + d)
-        have h2 := nrm_add_le F (E *ᵥ realOfList n cq - T) d
-        rw [hsplit]
-        linarith
-    _ ≤ r + δ := by
-        linarith [nrm_exp_le hF hI (zc c G t - realOfList n cq) (t := (h : ℝ)) (by positivity)]
 
 omit hF hI in
 include hX in
@@ -623,7 +627,7 @@ private theorem abs_slope_le {t s : ℝ} {tq sq : ℚ} (htq : (tq : ℝ) = t) (h
     simp only [slopeEnergy, Rat.cast_mul, cast_quadForm, ← realOfRows_mulVec, w]
     rfl
   have hW : 0 ≤ c.decay.γ * (w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w) :=
-    mul_nonneg hγ0 ((posSemidef_P hI).dotProduct_mulVec_nonneg w |>.trans_eq (by simp))
+    mul_nonneg hγ0 (hI.posSemidef.dotProduct_mulVec_nonneg w |>.trans_eq (by simp))
   have hsq := ((sq_apply_le_dotProduct_self _ o).trans hk).trans (le_of_eq_of_le (by ring)
     (mul_exp_le_of_settles hI.α_pos (by exact_mod_cast ht) (sq_nonneg sq) hchk hW hE.ge hσ))
   rw [← sq_abs, Rat.cast_pow] at hsq
@@ -634,7 +638,9 @@ include hγ hg in
 private theorem abs_Yc_sub_le {t : ℝ} {cq : List ℚ} {r : ℚ}
     (hz : nrm F (zc c G t - realOfList n cq) ≤ r) :
     |Yc c G o t - ((c.yinf G o + outDev G o cq : ℚ) : ℝ)| ≤ c.g * r := by
-  have h := abs_out_le hF hI (o := o) hγ hg (zc c G t - realOfList n cq)
+  have h : |(G.toSystem.C *ᵥ (zc c G t - realOfList n cq)) o| ≤
+      c.g * nrm F (zc c G t - realOfList n cq) :=
+    abs_output_le_nrm hF hI hγ hg _
   rw [Rat.cast_add, outDev, cast_getD_rowsMulVec]
   simp only [Yc, mulVec_sub, Pi.sub_apply] at h ⊢
   have : (G.toSystem.C *ᵥ zc c G t) o - (realOfRows p n G.C *ᵥ realOfList n cq) o =
@@ -663,8 +669,8 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hchk⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := hstep
   have htt : (b.t : ℝ) + ((b'.t - b.t : ℚ) : ℝ) = b'.t := by push_cast; ring
   have hz' : nrm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
-    have := step_nrm hF hI hh hz hδ hchk
-    rw [htt] at this
+    have := taylorStep_nrm_le hF hI c.order hh.le hz hδ hchk
+    rw [← zc_add, htt] at this
     push_cast at this
     linarith
   have hlt : (b.t : ℝ) ≤ b'.t := by exact_mod_cast (show b.t ≤ b'.t by linarith)
@@ -731,7 +737,7 @@ private theorem tail_encl {b : BandRow} {q : GridPoint}
     refine (nrm_exp_le hF hI _ (by linarith)).trans ?_
     calc nrm F (zc c G b.t) = nrm F ((zc c G b.t - C₁) + C₁) := by rw [sub_add_cancel]
       _ ≤ _ := (nrm_add_le F _ _).trans (by linarith)
-  have hout := (abs_out_le hF hI (o := o) hγ hg (zc c G t)).trans
+  have hout := (abs_output_le_nrm hF hI (o := o) hγ hg (zc c G t)).trans
     (mul_le_mul_of_nonneg_left hn hg')
   have e₁ := hgc _ h₁ h₃
   have e₂ := hgc _ h₂ h₄
@@ -801,7 +807,7 @@ theorem encloses {band : StepBand} (h : c.check G v o band = true) :
   have hI := DecayCert.decayInequalities hd
   have hG := DecayCert.check_model_of_check hd
   have hX := equilibrium_of_sumIsZero hX
-  obtain ⟨F, hF⟩ := (posSemidef_P hI).exists_dotProduct_mulVec_eq_norm_sq
+  obtain ⟨F, hF⟩ := hI.posSemidef.exists_dotProduct_mulVec_eq_norm_sq
   cases hb : band.rows with
   | nil => rw [hb] at hhead; simp [headOk] at hhead
   | cons b rest =>

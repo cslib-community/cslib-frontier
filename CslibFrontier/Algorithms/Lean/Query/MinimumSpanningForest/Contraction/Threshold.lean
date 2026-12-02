@@ -110,16 +110,11 @@ theorem rel_edgePartition_map_iff_joins {n : ℕ} (es : List (WeightedEdge n ℕ
       Cslib.Multigraph.Joins (edgeEnds es) (S : Set (Fin es.length)) u v := by
   rw [rel_edgePartition_iff_eqvGen]
   constructor
-  · intro h
-    induction h with
-    | refl _ => exact .refl _
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
-    | rel x y hxy =>
-      obtain ⟨e, he, rfl, rfl⟩ := hxy
-      rw [List.mem_map] at he
-      obtain ⟨i, hi, rfl⟩ := he
-      exact Cslib.Multigraph.Joins.of_mem (Finset.mem_toList.mp hi) rfl
+  · refine fun h => Cslib.Multigraph.Joins.equivalence.eqvGen_iff.mp (h.mono ?_)
+    rintro _ _ ⟨e, he, rfl, rfl⟩
+    rw [List.mem_map] at he
+    obtain ⟨i, hi, rfl⟩ := he
+    exact Cslib.Multigraph.Joins.of_mem (Finset.mem_toList.mp hi) rfl
   · intro h
     induction h with
     | refl => exact .refl _
@@ -277,29 +272,11 @@ private theorem edgePartitionFrom_subperm_eq {n : ℕ} {F G : List (WeightedEdge
     (hsub : F.Subperm G) :
     edgePartitionFrom (edgePartition F) G = edgePartition G := by
   ext u v
-  rw [Bool.eq_iff_iff]
-  dsimp only [edgePartition]
-  rw [rel_edgePartitionFrom_iff_eqvGen, rel_edgePartitionFrom_iff_eqvGen]
-  constructor
-  · intro h
-    induction h with
-    | rel a b hab =>
-      rcases hab with hF | ⟨e, heG, rfl, rfl⟩
-      · exact (rel_edgePartitionFrom_iff_eqvGen (Partition.discrete n) G a b).mp
-          (edgePartition_mono_subperm hsub hF)
-      · exact .rel _ _ (.inr ⟨e, heG, rfl, rfl⟩)
-    | refl _ => exact .refl _
-    | symm _ _ _ ih => exact .symm _ _ ih
-    | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
-  · intro h
-    induction h with
-    | rel a b hab =>
-      rcases hab with h0 | ⟨e, heG, rfl, rfl⟩
-      · exact .rel _ _ (.inl ((rel_edgePartitionFrom_iff_eqvGen _ F a b).mpr (.rel _ _ (.inl h0))))
-      · exact .rel _ _ (.inr ⟨e, heG, rfl, rfl⟩)
-    | refl _ => exact .refl _
-    | symm _ _ _ ih => exact .symm _ _ ih
-    | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
+  rw [Bool.eq_iff_iff, rel_edgePartitionFrom_iff_eqvGen, rel_edgePartition_iff_eqvGen]
+  refine ⟨Relation.eqvGen_le (fun a b hab => ?_) _ _, fun h => h.mono fun _ _ => .inr⟩
+  rcases hab with hF | heG
+  · exact (rel_edgePartition_iff_eqvGen G a b).mp (edgePartition_mono_subperm hsub hF)
+  · exact .rel _ _ heG
 
 private theorem numComponents_edgePartition_subperm_ge {n : ℕ} {F G : List (WeightedEdge n ℕ)}
     (hsub : F.Subperm G) :
@@ -528,17 +505,9 @@ theorem edgePartition_filter_mono_subperm {n : ℕ} {F G : List (WeightedEdge n 
 private theorem rel_edgePartitionFrom_mono_init {n : ℕ} (p : Partition n)
     (L : List (WeightedEdge n ℕ)) {u v : Fin n} (h : (edgePartition L).rel u v = true) :
     (edgePartitionFrom p L).rel u v = true := by
-  rw [edgePartition, rel_edgePartitionFrom_iff_eqvGen] at h
+  rw [rel_edgePartition_iff_eqvGen] at h
   rw [rel_edgePartitionFrom_iff_eqvGen]
-  induction h with
-  | rel a b hab =>
-    rcases hab with h0 | ⟨e, he, rfl, rfl⟩
-    · rw [Partition.rel_discrete_eq_true.mp h0]
-      exact .refl _
-    · exact .rel _ _ (.inr ⟨e, he, rfl, rfl⟩)
-  | refl _ => exact .refl _
-  | symm _ _ _ ih => exact .symm _ _ ih
-  | trans _ _ _ _ _ ih₁ ih₂ => exact .trans _ _ _ ih₁ ih₂
+  exact h.mono fun _ _ => .inr
 
 private theorem edgePartitionFrom_filter_eq_of_weakSupport {n : ℕ}
     (A B : List (WeightedEdge n ℕ)) (hAB : ∀ f ∈ A, WeaklySupported B f) (t : ℕ) :
@@ -636,16 +605,12 @@ private theorem edgePartitionFrom_contract_rel {n n' : ℕ} (p : Partition n) (c
         ((edgePartitionFrom p M).trans hrel (hrel_p _ _ ((hc _ _).mp hb)))
   · intro h
     rw [rel_edgePartitionFrom_iff_eqvGen] at h
-    induction h with
-    | rel a b hab =>
-      rcases hab with hp | ⟨e, heM, rfl, rfl⟩
-      · rw [(hc _ _).mpr hp]
-        exact (edgePartition (contractEdgeList c M)).refl _
-      · exact rel_edgePartitionFrom_of_mem (Partition.discrete n')
-          (List.mem_map_of_mem (f := contractEdge c) heM)
-    | refl _ => exact (edgePartition (contractEdgeList c M)).refl _
-    | symm _ _ _ ih => exact (edgePartition (contractEdgeList c M)).symm ih
-    | trans _ _ _ _ _ ih1 ih2 => exact (edgePartition (contractEdgeList c M)).trans ih1 ih2
+    refine ((edgePartition (contractEdgeList c M)).toSetoid.iseqv.comap c).eqvGen_iff.mp
+      (h.mono fun a b hab => ?_)
+    rcases hab with hp | ⟨e, heM, rfl, rfl⟩
+    · rw [Function.onFun, (hc _ _).mpr hp]
+    · exact rel_edgePartitionFrom_of_mem (Partition.discrete n')
+        (List.mem_map_of_mem (f := contractEdge c) heM)
 
 private theorem numComponents_contract_eq {n n' : ℕ} (p : Partition n) (c : Fin n → Fin n')
     (hc : ∀ x y : Fin n, c x = c y ↔ p.rel x y = true)

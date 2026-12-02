@@ -79,7 +79,7 @@ enc_structure encInput : Input where
 /-- Decoding the supplied header recovers every runtime parameter. -/
 theorem decode_encData (d : Data) : decode (encData d) = d := by
   rcases d with ⟨cut, suffix, i⟩
-  simp only [decode, encData_apply, encDataFields, encPair_apply, undelimit_delimit_append,
+  simp only [decode, encData_apply, encDataFields, encProd_apply, undelimit_delimit_append,
     dropDelimited_delimit_append, encBits_apply, encNat_apply, Data.mk.injEq, true_and]
   exact ⟨Nat.foldr_bit_bits cut, Nat.foldr_bit_bits i⟩
 
@@ -203,8 +203,8 @@ theorem halted_inSpace : ComputableInSpace machine.halted encState encBool
 
 /-- Header loading and the single original-input read use space linear in compact state. -/
 theorem next_inSpace : ComputableInSpace machine.next
-    (encPair encState (encOption encBool)) encState
-    (fun p => (encPair encState (encOption encBool) p).length) := by
+    (encProd encState (encOption encBool)) encState
+    (fun p => (encProd encState (encOption encBool) p).length) := by
   have hs := fst encState (encOption encBool)
   have hscan := encState_toScan_budget hs
   have hh := encScan_header_budget hscan
@@ -218,17 +218,17 @@ theorem next_inSpace : ComputableInSpace machine.next
     (g := fun p : State × Option Bool => [p.2.getD false]) (fun _ => rfl)
   have hcons : ComputableInSpace
       (fun p : State × Option Bool => p.2.getD false :: p.1.header)
-      (encPair encState (encOption encBool)) encBits
-      (fun p => (encPair encState (encOption encBool) p).length) :=
+      (encProd encState (encOption encBool)) encBits
+      (fun p => (encProd encState (encOption encBool) p).length) :=
     (hsingleton.append hh (fun _ => rfl)).weaken (.add (.refl _) (.refl _))
   have hn := budget_natSucc hc
   have hstep := encScan_mk_budget hh hn
-  have hf := budget_const (encIn := encPair encState (encOption encBool)) (Bs := fun p =>
-    (encPair encState (encOption encBool) p).length) (encB := encBool) false
-  have ht := budget_const (encIn := encPair encState (encOption encBool)) (Bs := fun p =>
-    (encPair encState (encOption encBool) p).length) (encB := encBool) true
-  have hnone := budget_const (encIn := encPair encState (encOption encBool)) (Bs := fun p =>
-    (encPair encState (encOption encBool) p).length) (encB := encOption encBool) none
+  have hf := budget_const (encIn := encProd encState (encOption encBool)) (Bs := fun p =>
+    (encProd encState (encOption encBool) p).length) (encB := encBool) false
+  have ht := budget_const (encIn := encProd encState (encOption encBool)) (Bs := fun p =>
+    (encProd encState (encOption encBool) p).length) (encB := encBool) true
+  have hnone := budget_const (encIn := encProd encState (encOption encBool)) (Bs := fun p =>
+    (encProd encState (encOption encBool) p).length) (encB := encOption encBool) none
   exact budget_ite hr (encState_mk_budget hscan hp ht hsome)
     (budget_ite hp (encState_mk_budget (encScan_mk_budget hcons hn) hf hf hnone)
       (budget_ite hb (encState_mk_budget hstep ht hf hnone)
@@ -236,8 +236,8 @@ theorem next_inSpace : ComputableInSpace machine.next
 
 /-- No output is accumulated while scanning. -/
 theorem emit_inSpace : ComputableInSpace machine.emit
-    (encPair encState (encOption encBool)) encBits
-    (fun p => (encPair encState (encOption encBool) p).length) := budget_const []
+    (encProd encState (encOption encBool)) encBits
+    (fun p => (encProd encState (encOption encBool) p).length) := budget_const []
 
 /-- The final answer uses the existing native selector certificate. -/
 theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
@@ -299,7 +299,7 @@ theorem run_storage (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).lengt
 theorem length_encState_le (s : State) :
     (encState s).length ≤ 4 * s.header.length + 2 * (encNat s.cursor).length + 11 := by
   have hb : (encOption encBool s.bit).length ≤ 2 := by cases s.bit <;> simp
-  simp only [encState_apply, encStateFields, encScan_apply, encScanFields, length_encPair,
+  simp only [encState_apply, encStateFields, encScan_apply, encScanFields, length_encProd,
     encBits_apply, encBool_apply, List.length_singleton]
   omega
 
@@ -310,7 +310,7 @@ theorem length_run_le (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).len
   obtain ⟨hh, hc⟩ := run_storage p ht
   have hcursor : (machine.run (encInput p) t).cursor ≤ (encInput p).length := by
     have hlen : (encInput p).length = 2 * (encData p.data).length + 1 + p.original.length := by
-      simp only [encInput_apply, encInputFields, length_encPair, encBits_apply]
+      simp only [encInput_apply, encInputFields, length_encProd, encBits_apply]
     omega
   have hn := length_encNat_le_log2 hcursor
   have hs := length_encState_le (machine.run (encInput p) t)
@@ -349,12 +349,12 @@ theorem budget_le_original_log (p : Input) (hp : Admissible p) :
   obtain ⟨hc, hi, hs⟩ := hp
   have hstate := VirtualWord.length_encState_le_log false hc hi hs
   have hheader : (encData ⟨cut, suffix, i⟩).length ≤ 8 * (Nat.log2 x.length + 1) := by
-    simp only [VirtualWord.encState_apply, VirtualWord.encStateFields, length_encPair,
+    simp only [VirtualWord.encState_apply, VirtualWord.encStateFields, length_encProd,
       encBool_apply, List.length_singleton] at hstate
     omega
   have hlen : (encInput ⟨⟨cut, suffix, i⟩, x⟩).length =
       2 * (encData ⟨cut, suffix, i⟩).length + 1 + x.length := by
-    simp only [encInput_apply, encInputFields, length_encPair, encBits_apply]
+    simp only [encInput_apply, encInputFields, length_encProd, encBits_apply]
   have hpoly : (encInput ⟨⟨cut, suffix, i⟩, x⟩).length ≤ 17 * (x.length + 1) ^ 1 := by
     have := Nat.log2_le_self x.length
     simp only [pow_one]

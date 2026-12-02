@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
 public import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Foundations.Quantum.Algebra.MeasurementAverage
+import CslibFrontier.Probability.PMF.UniformBridge
 
 /-!
 # Consistency rounds of the Pauli braiding verifier
@@ -75,7 +76,7 @@ have a default decoded bit of `false`. -/
 @[expose] def pauliBraidingMatchedDecoders (decode : Bool → A → Bool) (swapRoles basis : Bool)
     (p : ↥(oddPairs (Fin n))) :
     (((Bool × Bool) ⊕ A) → Bool) × (((Bool × Bool) ⊕ A) → Bool) :=
-  let q : PauliConsistencyQuestion (Fin n) := ⟨p.val.1, p.val.2, basis⟩
+  let q : PauliConsistencyQuestion (Fin n) := ⟨p.val.fst, p.val.snd, basis⟩
   let readPair := Sum.elim q.braidingCheckedBit (fun _ : A => false)
   let readSpecial := Sum.elim (fun _ : Bool × Bool => false) (decode basis)
   cond swapRoles Prod.swap id (readPair, readSpecial)
@@ -89,15 +90,15 @@ private theorem rejection_consistencyLaw_le
     let conditional := pauliBraidingConsistencyLaw n G.questions swapRoles basis specialRound
     1 - ({ game with seed := conditional }).answersWinProb answer ≤
       8 * (1 - (pauliBraidingBranchGame n G special decode 2).answersWinProb answer) := by
-  let game := pauliBraidingGame n G special decode
-  let law (s : Bool × Bool × Bool) := pauliBraidingConsistencyLaw n G.questions s.1 s.2.1 s.2.2
-  let index := (swapRoles, basis, specialRound)
+  intro game conditional
+  let law : Bool × Bool × Bool → PMF (PauliBraidingSeed n Q)
+    | (roles, basis, specialRound) =>
+      pauliBraidingConsistencyLaw n G.questions roles basis specialRound
   have h := game.weighted_rejection_le_of_bind_seed (Probability.PMF.uniformOfFintype _)
-    law answer index
+    law answer (swapRoles, basis, specialRound)
   rw [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv] at h
   norm_num [Fintype.card_prod] at h
-  dsimp only
-  change 1 / 8 * (1 - ({ game with seed := law index }).answersWinProb answer) ≤
+  change 1 / 8 * (1 - ({ game with seed := conditional }).answersWinProb answer) ≤
     1 - (pauliBraidingBranchGame n G special decode 2).answersWinProb answer at h
   linarith
 
@@ -146,7 +147,7 @@ theorem sum_norm_sub_sq_le_of_pauliBraidingSameBasisGame
       ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) :
     let test := pauliBraidingSameBasisGame n G special decode swapRoles basis
     (∑ r, (test.seed r).toReal *
-      let (x, y) := pauliBraidingSameBasisQuestions swapRoles basis r.1 r.2
+      let (x, y) := pauliBraidingSameBasisQuestions swapRoles basis r.fst r.snd
       S.state.norm
         (((S.alice x.toBraidingQuestion).map
             (Sum.elim x.braidingCheckedBit fun _ => false)).observable -
@@ -157,13 +158,13 @@ theorem sum_norm_sub_sq_le_of_pauliBraidingSameBasisGame
   let read (q : PauliConsistencyQuestion (Fin n)) : (Bool × Bool) ⊕ A → Bool :=
     Sum.elim q.braidingCheckedBit fun _ => false
   let questions (r : ↥(oddPairs (Fin n)) × (Fin n → Bool)) :=
-    pauliBraidingSameBasisQuestions swapRoles basis r.1 r.2
+    pauliBraidingSameBasisQuestions swapRoles basis r.fst r.snd
   have haccept (r : ↥(oddPairs (Fin n)) × (Fin n → Bool)) (a b : (Bool × Bool) ⊕ A)
-      (h : test.accepts r a b) : read (questions r).1 a = read (questions r).2 b := by
+      (h : test.accepts r a b) : read (questions r).fst a = read (questions r).snd b := by
     obtain ⟨_, _⟩ := r
     cases a <;> cases b <;> first | exact h | exact False.elim h
   refine (test.sum_norm_sub_sq_le_of_accepts_imp_eq
-    (fun r => read (questions r).1) (fun r => read (questions r).2) haccept S).trans ?_
+    (fun r => read (questions r).fst) (fun r => read (questions r).snd) haccept S).trans ?_
   dsimp only [SeededGame.commutingWinProb]
   linarith [rejection_pauliBraidingSameBasisGame_le G special decode swapRoles basis S.answers]
 
@@ -179,18 +180,18 @@ theorem weighted_sum_norm_sub_sq_le_of_pauliBraidingMatchedGame [Finite Q]
       (∑ p, (test.seed p).toReal *
         let q := test.query p
         let read := pauliBraidingMatchedDecoders decode swapRoles basis p
-        S.state.norm (((S.alice q.1).map read.1).observable -
-          ((S.bob q.2).map read.2).observable) ^ 2) ≤
+        S.state.norm (((S.alice q.fst).map read.fst).observable -
+          ((S.bob q.snd).map read.snd).observable) ^ 2) ≤
       32 * (1 - (pauliBraidingBranchGame n G special decode 2).commutingWinProb S) := by
   let test := pauliBraidingMatchedGame n G special decode swapRoles basis
   let read := pauliBraidingMatchedDecoders (n := n) decode swapRoles basis
   have haccept (p : ↥(oddPairs (Fin n))) (a b : (Bool × Bool) ⊕ A) (h : test.accepts p a b) :
-      (read p).1 a = (read p).2 b := by
+      (read p).fst a = (read p).snd b := by
     cases swapRoles <;> cases a <;> cases b <;>
       first | exact False.elim h | exact h rfl | exact (h rfl).symm
   refine (mul_le_mul_of_nonneg_left
     (test.sum_norm_sub_sq_le_of_accepts_imp_eq
-      (fun p => (read p).1) (fun p => (read p).2) haccept S) ENNReal.toReal_nonneg).trans ?_
+      (fun p => (read p).fst) (fun p => (read p).snd) haccept S) ENNReal.toReal_nonneg).trans ?_
   dsimp only [SeededGame.commutingWinProb]
   linarith only [weighted_rejection_pauliBraidingMatchedGame_le G special decode swapRoles basis
     S.answers]
@@ -225,7 +226,8 @@ private theorem oddExpect_expect_eq_dens_mul (f : (Fin n → Bool) → (Fin n �
     (Fin n → Bool) → ℝ) :
     oddExpect (fun x y => 𝔼 z, f x y z) =
       ((oddPairs (Fin n)).dens : ℝ) * (𝔼 r : ↥(oddPairs (Fin n)) × (Fin n → Bool),
-        f r.1.val.1 r.1.val.2 r.2) := by
+        let (p, z) := r
+        f p.val.fst p.val.snd z) := by
   rw [oddExpect_eq_dens_mul_expect, Fintype.expect_prod_type]
 
 omit [Nonempty (Fin n)] [Fintype A] [TopologicalSpace 𝒜]
@@ -244,9 +246,11 @@ theorem expect_norm_averaged_sub_sq_nonzero_le [Module ℚ≥0 𝒜]
     ← Finset.expect_add_distrib]
   refine expect_le_expect fun x _ => ?_
   rcases eq_or_ne x 0 with rfl | hx
-  · simp
+  · simp only [ite_true, zero_dotProduct, show (0 : Bool) = false from rfl, Bool.false_eq_true,
+      ite_false, Fintype.expect_const, mul_zero, add_zero, le_refl]
   let partners := (univ : Finset (Fin n → Bool)).filter fun y => x ⬝ᵥ y = true
-  have hmem (y : Fin n → Bool) : (x ⬝ᵥ y = true) ↔ y ∈ partners := by simp [partners]
+  have hmem (y : Fin n → Bool) : (x ⬝ᵥ y = true) ↔ y ∈ partners := by
+    simp only [partners, mem_filter, mem_univ, true_and]
   simp only [hx, ite_false, hmem]
   rw [Fintype.expect_ite_mem, Fintype.expect_ite_mem, NNRat.smul_def, NNRat.smul_def,
     dens_oddFiber hx]
@@ -271,7 +275,7 @@ private theorem oddExpect_pauliBraidingRoundDistances_le
   let density := ((oddPairs (Fin n)).dens : ℝ)
   have hround (roles : Bool) :
       (𝔼 r : ↥(oddPairs (Fin n)) × (Fin n → Bool),
-        let (x, y) := pauliBraidingSameBasisQuestions roles basis r.1 r.2
+        let (x, y) := pauliBraidingSameBasisQuestions roles basis r.fst r.snd
         S.state.norm
           (((S.alice x.toBraidingQuestion).map
               (Sum.elim x.braidingCheckedBit fun _ => false)).observable -
@@ -280,9 +284,7 @@ private theorem oddExpect_pauliBraidingRoundDistances_le
     have h := sum_norm_sub_sq_le_of_pauliBraidingSameBasisGame G special decode roles basis S
     let := oddPairs_nonempty (ι := Fin n)
     dsimp only [pauliBraidingSameBasisGame, SeededGame.pullbackSeed] at h
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ← mul_sum] at h
-    simpa only [← div_eq_inv_mul, Fintype.expect_eq_sum_div_card] using h
+    rwa [Probability.PMF.sum_uniformOfFintype_toReal_mul] at h
   dsimp only
   have hmul (roles : Bool) :=
     mul_le_mul_of_nonneg_left (hround roles) (a := density) (by positivity)
@@ -306,8 +308,7 @@ theorem expect_norm_pauliBraidingBasisObservable_sub_sq_nonzero_le [Module ℚ�
     (𝔼 x, if x = 0 then 0 else S.state.norm ((𝔼 y, a x y) - (𝔼 y, b x y)) ^ 2) ≤
       896 * ((oddPairs (Fin n)).dens : ℝ) *
         (1 - (pauliBraidingBranchGame n G special decode 2).commutingWinProb S) := by
-  let a := pauliBraidingBasisObservable S.alice basis
-  let b := pauliBraidingBasisObservable S.bob basis
+  intro a b
   obtain ⟨hforward, hreverse⟩ := oddExpect_pauliBraidingRoundDistances_le G special decode basis S
   refine (expect_norm_averaged_sub_sq_nonzero_le S.state a b).trans ?_
   linarith only [hforward, hreverse]
@@ -377,11 +378,11 @@ theorem weighted_expect_norm_pauliBraidingAverage_sub_special_sq_le [Module ℚ�
     let density := ((oddPairs (Fin n)).dens : ℝ)
     let δ := 1 - (pauliBraidingBranchGame n G special decode 2).commutingWinProb S
     (mass * density) * (𝔼 p : ↥(oddPairs (Fin n)),
-      let checked := if basis then p.val.2 else p.val.1
+      let checked := if basis then p.val.snd else p.val.fst
       S.state.norm ((𝔼 z, a checked z) - b p) ^ 2) ≤ (1920 * mass + 64) * density * δ := by
   intro a b mass density δ
-  let checked (p : ↥(oddPairs (Fin n))) := if basis then p.val.2 else p.val.1
-  let dummy (p : ↥(oddPairs (Fin n))) := if basis then p.val.1 else p.val.2
+  let checked (p : ↥(oddPairs (Fin n))) := if basis then p.val.snd else p.val.fst
+  let dummy (p : ↥(oddPairs (Fin n))) := if basis then p.val.fst else p.val.snd
   let point (p : ↥(oddPairs (Fin n))) := a (checked p) (dummy p)
   let avg (p : ↥(oddPairs (Fin n))) := 𝔼 z, a (checked p) z
   have hvar : density * (𝔼 p, S.state.norm (point p - avg p) ^ 2) ≤ 960 * density * δ := by
@@ -396,11 +397,9 @@ theorem weighted_expect_norm_pauliBraidingAverage_sub_special_sq_le [Module ℚ�
       G special decode roles basis S
     let := oddPairs_nonempty (ι := Fin n)
     dsimp only [pauliBraidingMatchedGame, SeededGame.pullbackSeed] at h
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ← mul_sum] at h
-    rw [Fintype.expect_eq_sum_div_card, div_eq_inv_mul]
-    refine (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (sum_le_sum fun p _ => ?_)
-      (by positivity)) ENNReal.toReal_nonneg).trans h
+    rw [Probability.PMF.sum_uniformOfFintype_toReal_mul] at h
+    refine (mul_le_mul_of_nonneg_left
+      (expect_le_expect fun p _ => ?_) ENNReal.toReal_nonneg).trans h
     cases roles <;> cases basis <;>
       first | exact le_rfl | exact (congrArg (· ^ 2) (S.state.norm_sub_comm (point p) (b p))).le
   have htri : (𝔼 p, S.state.norm (avg p - b p) ^ 2) ≤
