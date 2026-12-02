@@ -418,13 +418,15 @@ BARE_SIMP_RE = re.compile(
 )
 
 
-# Finishing tactics that do not depend on the exact shape of a `simp` normal form (the built-in
-# and Mathlib tactics accepted by Mathlib's flexible-tactic linter, plus CDCL-mode `lrat_tauto`,
-# excluding query `lrat_tauto?` and fixed-certificate `lrat_tauto ... using`), so a `simp` they
-# close counts as terminal.
+# Finishing tactics that do not depend on the exact shape of a `simp` normal form: the built-in
+# and Mathlib tactics accepted by Mathlib's `linter.flexible`, plus CDCL-mode `lrat_tauto`
+# (excluding query `lrat_tauto?` and fixed-certificate `lrat_tauto ... using`). Note that
+# `linter.flexible` (enabled via `lakefile.toml`) does not list `lrat_tauto` and still flags bare
+# `simp` on the goal or on a hypothesis named in `lrat_tauto [...]`; only `simp at h` followed by
+# `lrat_tauto` without naming `h` compiles under `--wfail`.
 FINISHING_RE = re.compile(
     r"^(?:(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)\b"
-    r"|lrat_tauto\b(?!\?)(?!.*\busing\b))"
+    r"|lrat_tauto(?![\w'!?])(?!.*\busing\b))"
 )
 
 
@@ -526,11 +528,6 @@ def option_budgets(code_lines: list[str], value_re: re.Pattern[str]) -> list[tup
 def heartbeat_budgets(code_lines: list[str]) -> list[tuple[int, int | None]]:
     """Find inline/multiline `maxHeartbeats` budgets in masked code; None denotes an unparsed value."""
     return option_budgets(code_lines, HEARTBEAT_VALUE_RE)
-
-
-def rec_depth_budgets(code_lines: list[str]) -> list[tuple[int, int | None]]:
-    """Find inline/multiline `maxRecDepth` budgets in masked code; None denotes an unparsed value."""
-    return option_budgets(code_lines, REC_DEPTH_VALUE_RE)
 
 
 def check_option_allowlist_stale(
@@ -832,8 +829,8 @@ def check_paths(
     max_lines: int | None = None,
     bib_keys: frozenset[str] | None = None,
     heartbeat_caps: dict[str, int] | None = None,
-    rec_depth_caps: dict[str, int] | None = None,
     jobs: int | None = None,
+    rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     files: list[pathlib.Path] = []
