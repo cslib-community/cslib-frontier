@@ -51,9 +51,7 @@ private theorem fiber_constraint (F : Cslib.Logic.PL.CSP Rel V) (i : Fin F.lengt
   intro a
   constructor
   · intro ha
-    let d : Dart G := (Dart.indexEquiv G).symm ⟨a, (mem_fiber.mp ha).1⟩
-    have hd : d.index = a := congrArg Fin.val ((Dart.indexEquiv G).apply_symm_apply _)
-    have hv : d.vertex = v := by rw [← Dart.vertex_index, hd]; exact (mem_fiber.mp ha).2
+    obtain ⟨d, hd, hv⟩ := exists_dart_of_mem_fiber ha
     obtain ⟨o, ho⟩ := CSP.exists_incidenceDart d
     have hord := (congrArg Dart.vertex ho).trans hv
     rw [CSP.vertex_incidenceDart] at hord
