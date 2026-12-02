@@ -14,12 +14,8 @@ public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Buil
 # Tests for the Charged Randomized Word-RAM FKS Table Builder
 
 Exercises `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildHelpers` and `Build` on
-concrete deterministic, collision/overflow boundary, and end-to-end randomized build-then-lookup
-witnesses:
+concrete deterministic, collision boundary, and end-to-end randomized build-then-lookup witnesses:
 
-* **Overflow-safe `checkSumSqCode` boundary (`checkSumSq_overflow_guard_w4`):** at word width
-  `w = 4` (`2 ^ 4 = 16`), with `n = 3` (`4 * n = 12 < 16`) and bucket count `4` (`4 ^ 2 = 16` does
-  not fit in `4` bits), `checkSumSqCode` terminates without faulting and sets `bOk = 0`.
 * **Secondary insertion collision vs. success (`secTryInsert_collision_vs_success`):** on colliding
   bucket `[0, 1]` with `M = 2` (`4` slots), seed `0` collides (`bOk = 0`) while seed `2` succeeds
   (`bOk = 1`) and writes exact slots `[1, 2, 0, 0]`.
@@ -47,32 +43,6 @@ open Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.Reg
 open Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildReg
 
 /-! ### Deterministic helper boundary tests -/
-
-/-- At `w = 4` (`2 ^ 4 = 16`), `n = 3` (`4 * n = 12 < 16`), a bucket of size `4` has `4 ^ 2 = 16`
-which overflows `4` bits, yet `checkSumSqCode` guards via `rem / b < b` and returns `bOk = 0`
-without faulting. -/
-theorem checkSumSq_overflow_guard_w4 :
-    let d : Data rBuild :=
-      { regs := fun r =>
-          if r = bN then 3
-          else if r = bWork then 0
-          else if r = bM0 then 4
-          else if r = bZero then 0
-          else if r = bOne then 1
-          else 0
-        mem := fun a => if a = 0 then 4 else 0 }
-    ∃ y, ExecWithin 4 checkSumSqCode d y 54 ∧ y.regs bOk = 0 ∧ y.mem = d.mem := by
-  intro d
-  let cnt (j : ℕ) : ℕ := if j = 0 then 4 else 0
-  obtain ⟨y, hy, hym, _, hok, hbit⟩ := checkSumSqCode_execWithin (w := 4) (n := 3) (m₀ := 4)
-    (workBase := 0) (d := d) (by decide) (by decide) (by decide) cnt
-    (fun j _ => by simp [d, cnt]) (by decide) (by decide) (by decide) (by decide) (by decide)
-  have hgt : ¬(∑ j ∈ Finset.range 4, cnt j ^ 2 ≤ 4 * 3) := by decide
-  have h0 : y.regs bOk = 0 := by
-    rcases hbit with h0 | h1
-    · exact h0
-    · exact absurd (hok.mp h1) hgt
-  exact ⟨y, hy, h0, hym⟩
 
 /-- On colliding bucket `L = [0, 1]` (`w₀ = 4`, `M = 2`, `4` slots at `[20, 24)`):
 * `seed = 0` (`a = 1`) collides `0` and `1` into slot `0`, so `secTryInsertCode` returns `bOk = 0`;

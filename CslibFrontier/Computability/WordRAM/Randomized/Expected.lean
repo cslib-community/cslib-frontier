@@ -54,8 +54,9 @@ additivity (`expectedCodeTime_seq`), branch laws (`expectedCodeTime_branch_pos`,
 * `Cslib.WordRAM.expectedCodeTime`: `ℝ≥0∞`-valued expected instruction count of a structured
   `Code B r`.
 * `Cslib.WordRAM.ExecCodeDist`: compositional structured execution certificate pairing an output
-  distribution `μ : PMF (Data r)` with an expected step bound `T : ℝ≥0∞`, closed under unbounded
-  almost-surely terminating geometric `while` loops (`ExecCodeDist.loop_geometric`).
+  distribution `μ : PMF (Data r)` with an expected step bound `T : ℝ≥0∞`, closed under
+  single-step iteration (`ExecCodeDist.loop_iter`) and unbounded almost-surely terminating
+  geometric `while` loops (`ExecCodeDist.loop_geometric`).
 
 ## Main results
 

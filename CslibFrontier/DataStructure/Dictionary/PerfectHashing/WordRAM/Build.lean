@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildHelpers
-public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
+import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -56,9 +57,8 @@ No code is specialized on the key count `n`, universe bit-width `w₀`, base add
 
 * `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.buildExpectedTime`: explicit linear
   expected instruction bound `1328 * n + 214` for `buildCode`.
-* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.buildInitCode`, `topTrialCode`,
-  `topLevelPhaseCode`, `secTrialCode`, `buildOneBucketCode`, `buildBucketsCode`, `buildCode`:
-  fixed exact-basis randomized Word-RAM FKS table builder and its modular stages.
+* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.buildCode`: single fixed exact-basis
+  randomized Word-RAM FKS table builder.
 
 ## Main results
 
@@ -83,7 +83,7 @@ No code is specialized on the key count `n`, universe bit-width `w₀`, base add
   Time*][FredmanKomlosSzemeredi1984]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM
 
@@ -92,7 +92,7 @@ open Reg BuildReg
 open scoped Cslib.WordRAM ENNReal
 
 /-- Explicit linear expected instruction bound `1328 * n + 214` for `buildCode`. -/
-def buildExpectedTime (n : ℕ) : ℕ :=
+@[expose] def buildExpectedTime (n : ℕ) : ℕ :=
   1328 * n + 214
 
 /-! ### Shared probability, randomized-sampling, and table-assembly helpers -/
@@ -115,13 +115,20 @@ private theorem relOffset_eq_headerSize_add_sum_lt {w₀ : ℕ} (T : Table w₀)
     ext k; simp only [Finset.mem_Iio, Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def])
     fun _ _ => rfl
 
+private theorem sum_filter_length_range {α : Type*} (L : List α) {m : ℕ} (f : α → ℕ)
+    (hf : ∀ x ∈ L, f x < m) :
+    ∑ j ∈ Finset.range m, (L.filter (fun x => decide (f x = j))).length = L.length := by
+  have hlen := (List.flatMap_filter_key_perm (keys := List.range m) (xs := L) f
+    List.nodup_range fun x hx => List.mem_range.mpr (hf x hx)).length_eq
+  rwa [List.length_flatMap, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range] at hlen
+
 private theorem sum_filter_prefix_add_le {w₀ M₀ : ℕ} (hM₀ : M₀ ≤ w₀)
     (keys : List (Fin (2 ^ w₀))) (seed : Fin (2 ^ (w₀ - 1))) {j : ℕ} (hj : j < 2 ^ M₀) :
     (∑ t ∈ Finset.range j,
       (keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = t))).length) +
       (keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = j))).length ≤ keys.length := by
   have hsum_all := sum_filter_length_range keys (multiplyShift w₀ M₀ seed) fun x _ =>
-    multiplyShift_lt_two_pow hM₀ seed x
+    multiplyShift_lt hM₀ seed x
   rw [← hsum_all, ← Finset.sum_range_succ]
   exact Finset.sum_le_sum_of_subset (Finset.range_mono hj)
 
@@ -137,19 +144,11 @@ private theorem half_le_toOuterMeasure_map_of_bad_le_half {w₀ : ℕ}
   let e : Fin (2 ^ (w₀ - 1) - 1 + 1) ≃ Fin (2 ^ (w₀ - 1)) :=
     finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)
   let μ₀ : PMF (Fin (2 ^ (w₀ - 1))) := PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1)))
-  have hcompl : μ₀.toOuterMeasure badᶜ + μ₀.toOuterMeasure bad = 1 := by
-    simp only [PMF.toOuterMeasure_apply]
-    rw [← tsum_add]
-    have hpt : ∀ a, badᶜ.indicator (⇑μ₀) a + bad.indicator (⇑μ₀) a = μ₀ a :=
-      fun a => by by_cases h : a ∈ bad <;> simp [h]
-    rw [tsum_congr hpt, μ₀.tsum_coe]
   have hhalf : (2⁻¹ : ℝ≥0∞) ≤ μ₀.toOuterMeasure badᶜ := by
-    by_contra hlt
-    push Not at hlt
-    have hlt1 : μ₀.toOuterMeasure badᶜ + μ₀.toOuterMeasure bad < 2⁻¹ + 2⁻¹ :=
-      ENNReal.add_lt_add_of_lt_of_le (ne_top_of_le_ne_top (by norm_num) hbad) hlt hbad
-    rw [ENNReal.inv_two_add_inv_two, hcompl] at hlt1
-    exact lt_irrefl _ hlt1
+    have hcompl := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal μ₀ bad
+    have hle : (2⁻¹ : ℝ≥0∞) + 2⁻¹ ≤ 2⁻¹ + μ₀.toOuterMeasure badᶜ := by
+      rw [ENNReal.inv_two_add_inv_two, ← hcompl]; exact add_le_add hbad le_rfl
+    exact (ENNReal.add_le_add_iff_left (by norm_num)).mp hle
   have hpush : μ₀.toOuterMeasure badᶜ ≤
       ((PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map f).toOuterMeasure E := by
     have hμ : μ₀ = (PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map e :=
@@ -333,7 +332,7 @@ private theorem storedAt_of_parts {w₀ outBase : ℕ} (T : Table w₀) (keys : 
 (computing `28 * n` by additions so no constant `> 6` is needed), `bMask = 2 ^ w₀ - 1`,
 `bSeedMax = 2 ^ (w₀ - 1) - 1`, computes `M₀ = topBits w₀ n` and `m₀ = 2 ^ M₀` via `clog2CapCode`,
 and writes `[w₀, M₀]` into `[outBase, outBase + 1]`. Runs in `≤ 32 * n + 46` instructions. -/
-def buildInitCode : Code .exact rBuild :=
+private def buildInitCode : Code .exact rBuild :=
   .seq (ram_exact[
     bZero ← #0; bOne ← #1; bTwo ← #2; bThree ← #3;
     bTmp ← bN + bN; bWork ← bTmp + bN; bWork ← bWork + bWork; bWork ← bWork + bN;
@@ -426,12 +425,12 @@ private theorem buildInitCode_execWithin {w w₀ n inBase outBase : ℕ}
 
 /-- Single randomized Phase-1 trial: samples a uniform odd multiplier seed `b < 2 ^ (w₀ - 1)`
 and runs `countAndCheckCode` to tally buckets and test `∑ b_j² ≤ 4 * n`. -/
-def topTrialCode : Code .exact rBuild :=
+private def topTrialCode : Code .exact rBuild :=
   .seq (ram_exact[bSeed ← rand bSeedMax]) countAndCheckCode
 
 /-- Phase 1: repeatedly samples `topSeed` until `∑ b_j² ≤ 4 * n`, writes `topSeed` into
 `outBase + 2`, computes bucket prefix sums, and scatters keys into contiguous bucket slices. -/
-def topLevelPhaseCode : Code .exact rBuild :=
+private def topLevelPhaseCode : Code .exact rBuild :=
   .seq (ram_exact[bOk ← #0])
     (.seq (ram_exact[while bOk = bZero do [ ⟪topTrialCode⟫ ]])
       (.seq (ram_exact[bAddr ← bBase + bTwo; *bAddr ← bSeed])
@@ -600,7 +599,7 @@ private theorem topLevelPhase_post {w w₀ inBase outBase : ℕ}
   have hsum_eq : ∑ j ∈ Finset.range m₀,
       (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = j))).length = keys.length :=
     sum_filter_length_range keys (multiplyShift w₀ M₀ seed) fun k _ =>
-      multiplyShift_lt_two_pow (topBits_le w₀ _) seed k
+      multiplyShift_lt (topBits_le w₀ _) seed k
   obtain ⟨u₂, hu₂, hu2r, hu2st, hu2cu, hu2fr⟩ := prefixSumsCode_execWithin
     (hfit_out.of_le (by unfold buildSpace spaceBound; dsimp only [m₀, M₀]; omega))
     (hfit_out.of_le (by unfold buildSpace; omega))
@@ -735,13 +734,13 @@ private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
 
 /-- Single randomized secondary trial for bucket `j`: samples `bSeed < 2 ^ (w₀ - 1)` and runs
 `secTryInsertCode`. -/
-def secTrialCode : Code .exact rBuild :=
+private def secTrialCode : Code .exact rBuild :=
   .seq (ram_exact[bSeed ← rand bSeedMax]) secTryInsertCode
 
 /-- Process one bucket `j`: writes `[0, 0, 0]` if empty, otherwise computes `M_j = secBits w₀ b_j`
 and `w_j = 2 ^ M_j`, retries `secTrialCode` until collision-free, writes `[relOff, M_j, secSeed_j]`
 to bucket header `j`, and advances `bRelOff += w_j`. -/
-def buildOneBucketCode : Code .exact rBuild :=
+private def buildOneBucketCode : Code .exact rBuild :=
   .seq (ram_exact[bAddr ← bWork + bJ; bTarget ← *bAddr])
     (.branch (.eq bTarget bZero)
       (ram_exact[
@@ -764,7 +763,7 @@ def buildOneBucketCode : Code .exact rBuild :=
 
 /-- Phase 2: iterate `j = 0 .. m₀ - 1`, constructing every bucket header and secondary slot block.
 -/
-def buildBucketsCode : Code .exact rBuild :=
+private def buildBucketsCode : Code .exact rBuild :=
   .seq (ram_exact[
     bRelOff ← bM0 + bM0; bRelOff ← bRelOff + bM0; bRelOff ← bRelOff + bThree; bJ ← #0])
     (.loop (.lt bJ bM0) (.seq buildOneBucketCode (ram_exact[bJ ← bJ + bOne])))

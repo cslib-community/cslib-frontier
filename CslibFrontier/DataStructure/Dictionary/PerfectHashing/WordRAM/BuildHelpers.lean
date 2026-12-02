@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Lookup
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Foundations.Data.List.Perm
 
 /-!
 # Deterministic Word-RAM building blocks for FKS perfect hashing construction
@@ -19,15 +20,13 @@ Word-RAM Fredman–Komlós–Szemerédi (FKS) table builder ([FredmanKomlosSzeme
 [CLRS2009], Section 11.5) with Dietzfelbinger's 1-word multiply-shift family
 [DietzfelbingerHagerupKatajainenPenttonen1997]:
 
-* `mulShiftBuild`: embeds `mulShiftInline` (`5` instructions) into the `rBuild = 26` register
-  file via `Fin.castLE` without duplicating code.
-* `zeroRangeCode`: zeroes a contiguous slice `[dst, dst + len)` in `≤ 5 * len + 3` instructions.
 * `clog2CapCode`: computes `M = min w₀ ⌈log₂ target⌉` and `2 ^ M` in `≤ 8 * M + 13` instructions.
-* `countBucketsCode`, `checkSumSqCode`, `countAndCheckCode`: counts top-level bucket sizes and
-  checks `∑ b_j² ≤ 4 * n` in `O(n)` instructions without overflowing `w` bits on large buckets
-  (guarding `b_j² ≤ rem` via exact division `b_j ≤ rem / b_j`).
+* `countAndCheckCode`: counts top-level bucket sizes and checks `∑ b_j² ≤ 4 * n` in `O(m₀ + n)`
+  instructions without overflowing `w` bits on large buckets (guarding `b_j² ≤ rem` via exact
+  division `b_j ≤ rem / b_j`), using private multiply-shift, zero-fill, counting, and sum-of-squares
+  helpers.
 * `prefixSumsCode`, `scatterKeysCode`: computes bucket start offsets and scatters keys into
-  contiguous bucket slices `scattered[starts[j] .. starts[j] + counts[j] - 1]` in `O(n)`
+  contiguous bucket slices `scattered[starts[j] .. starts[j] + counts[j] - 1]` in `O(m₀ + n)`
   instructions.
 * `secTryInsertCode`: zeroes a secondary block of width `2 ^ M_j`, attempts to insert bucket `j`'s
   keys as `x + 1`, and reports `bOk = 1` iff the secondary hash is injective on the bucket.
@@ -40,17 +39,16 @@ words) and leave memory outside their target slice untouched.
 
 * `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.buildSpace`, `rBuild`: linear total
   table-plus-workspace footprint (`41 * n + 9`) and builder register count (`26`).
-* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.mulShiftBuild`, `zeroRangeCode`,
-  `clog2CapCode`, `countBucketsCode`, `checkSumSqCode`, `countAndCheckCode`, `prefixSumsCode`,
-  `scatterKeysCode`, `secTryInsertCode`: fixed exact-basis deterministic construction subroutines.
+* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.clog2CapCode`, `countAndCheckCode`,
+  `prefixSumsCode`, `scatterKeysCode`, `secTryInsertCode`: fixed exact-basis deterministic
+  construction subroutines.
 
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.clog2CapCode_execWithin`:
   exact execution spec for `clog2CapCode` (`M = min w₀ ⌈log₂ target⌉` and `2 ^ M`).
-* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.checkSumSqCode_execWithin`,
-  `countAndCheckCode_execWithin`: exact bucket counting and overflow-safe `∑ b_j² ≤ 4 * n`
-  verification in `O(m₀ + n)` steps.
+* `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.countAndCheckCode_execWithin`:
+  exact bucket counting and overflow-safe `∑ b_j² ≤ 4 * n` verification in `O(m₀ + n)` steps.
 * `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.prefixSumsCode_execWithin`,
   `scatterKeysCode_execWithin`: exact prefix-sum and key-scattering correctness in `O(m₀ + n)`
   steps.
@@ -68,7 +66,7 @@ words) and leave memory outside their target slice untouched.
   Time*][FredmanKomlosSzemeredi1984]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM
 
@@ -78,7 +76,7 @@ open scoped Cslib.WordRAM
 /-- Total contiguous words at `[outBase, outBase + buildSpace n)` used during FKS construction:
 `spaceBound n = 28 * n + 6` for the final table plus `13 * n + 3` words of scratch workspace
 (`counts`, `starts`, `cursor`, `scattered`). -/
-def buildSpace (n : ℕ) : ℕ :=
+@[expose] def buildSpace (n : ℕ) : ℕ :=
   41 * n + 9
 
 /-- Number of registers used by the fixed FKS Word-RAM builder (`0..14` match `Lookup.Reg`). -/
@@ -145,14 +143,6 @@ open BuildReg
 
 /-! ### Combinatorial helpers -/
 
-/-- `multiplyShift w₀ M b x` takes values strictly below `2 ^ M` whenever `M ≤ w₀`. -/
-theorem multiplyShift_lt_two_pow {w₀ M : ℕ} (hM : M ≤ w₀)
-    (b : Fin (2 ^ (w₀ - 1))) (x : Fin (2 ^ w₀)) :
-    multiplyShift w₀ M b x < 2 ^ M :=
-  Nat.div_lt_of_lt_mul <| by
-    rw [← pow_add, Nat.sub_add_cancel hM]
-    exact Nat.mod_lt _ (by positivity)
-
 private theorem take_succ_filter_eq {α : Type*} (L : List α) (p : α → Bool) {i : ℕ}
     (hi : i < L.length) :
     (L.take (i + 1)).filter p =
@@ -168,31 +158,11 @@ private theorem nodup_length_filter_eq_card {α : Type*} [DecidableEq α] {L : L
   ext x
   simp
 
-/-- Summing the bucket sizes `|(L.filter (f · = j))|` over `j < m` recovers `L.length` whenever
-every element of `L` maps into `[0, m)`. -/
-theorem sum_filter_length_range {α : Type*} (L : List α) {m : ℕ} (f : α → ℕ)
-    (hf : ∀ x ∈ L, f x < m) :
-    ∑ j ∈ Finset.range m, (L.filter (fun x => decide (f x = j))).length = L.length := by
-  induction L with
-  | nil => simp
-  | cons a tl ih =>
-    have hfa : f a < m := hf a List.mem_cons_self
-    have htl := ih fun x hx => hf x (List.mem_cons_of_mem _ hx)
-    have hterm : ∀ j ∈ Finset.range m,
-        ((a :: tl).filter (fun x => decide (f x = j))).length =
-          (if f a = j then 1 else 0) + (tl.filter (fun x => decide (f x = j))).length := by
-      intro j _
-      by_cases h : f a = j <;> simp [h, Nat.add_comm]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, htl]
-    have h1 : ∑ j ∈ Finset.range m, (if f a = j then 1 else 0) = 1 := by
-      rw [Finset.sum_ite_eq, ite_eq_left (Finset.mem_range.mpr hfa)]
-    rw [h1, List.length_cons, Nat.add_comm]
-
 /-! ### Embedded 5-instruction multiply-shift hash (`mulShiftBuild`) -/
 
 /-- Exact-basis 5-instruction multiply-shift hash in `Fin rBuild`, reusing `mulShiftInline` via
 `Fin.castLE`. -/
-def mulShiftBuild : Code .exact rBuild :=
+private def mulShiftBuild : Code .exact rBuild :=
   mulShiftInline.rename (Fin.castLE (by decide : rLookup ≤ rBuild))
 
 /-- Exact 5-instruction execution of `mulShiftBuild`, placing `multiplyShift w₀ M b x` in `bTmp`
@@ -212,7 +182,7 @@ private theorem mulShiftBuild_exec {w₀ M w : ℕ} (hw₀ : 0 < w₀) (hw : 2 *
 
 /-- Zero `d.regs bTmp` consecutive words starting at `d.regs bKey` in `≤ 5 * len + 3` instructions.
 Writes only `bI`, `bAddr`, and memory in `[dst, dst + len)`. -/
-def zeroRangeCode : Code .exact rBuild :=
+private def zeroRangeCode : Code .exact rBuild :=
   ram_exact[
     bI ← #0;
     while bI < bTmp do [
@@ -384,7 +354,7 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
 
 /-- Zero `counts[0..m₀-1]` at `workBase` and tally bucket sizes of `keys[0..n-1]` under
 `multiplyShift w₀ M₀ seed`. Runs in `≤ 5 * m₀ + 14 * n + 8` instructions. -/
-def countBucketsCode : Code .exact rBuild :=
+private def countBucketsCode : Code .exact rBuild :=
   .seq (ram_exact[bKey ← bWork; bTmp ← bM0])
     (.seq zeroRangeCode
       (.seq (ram_exact[bI ← #0])
@@ -426,7 +396,7 @@ private theorem countBucketsBody_step {w w₀ M₀ inBase workBase : ℕ}
       (∀ a, a < workBase ∨ workBase + 2 ^ M₀ ≤ a → v.mem a = d.mem a) := by
   let x := keys[u.regs bI]'hlt
   have hmem_x : u.mem (inBase + u.regs bI) = x.val := (hframe _ (by omega)).trans (hkeys _ hlt)
-  have hhj : multiplyShift w₀ M₀ seed x < 2 ^ M₀ := multiplyShift_lt_two_pow hM₀ seed x
+  have hhj : multiplyShift w₀ M₀ seed x < 2 ^ M₀ := multiplyShift_lt hM₀ seed x
   have hcnt_lt : u.mem (workBase + multiplyShift w₀ M₀ seed x) < keys.length := by
     rw [hcnt _ hhj]
     have hfl := List.length_filter_le (fun y => decide (multiplyShift w₀ M₀ seed y =
@@ -523,7 +493,7 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
 /-- Check whether `∑_{j < m₀} counts[j]^2 ≤ 4 * n` without overflowing `w` bits on large buckets
 (guarding `b_j² ≤ rem` via exact division `b_j ≤ rem / b_j`), setting `bOk = 1` iff the bound
 holds. Runs in `≤ 12 * m₀ + 6` instructions and preserves all memory. -/
-def checkSumSqCode : Code .exact rBuild :=
+private def checkSumSqCode : Code .exact rBuild :=
   .seq (ram_exact[bTarget ← bN + bN; bTarget ← bTarget + bTarget; bOk ← #1; bJ ← #0])
     (ram_exact[
       while bJ < bM0 do [
@@ -613,7 +583,7 @@ private theorem checkSumSqBody_step {w n m₀ workBase : ℕ}
 
 /-- Exact execution of `checkSumSqCode`: `y.regs bOk = 1 ↔ ∑ j < m₀, cnt j ^ 2 ≤ 4 * n`, running
 in `≤ 12 * m₀ + 6` instructions without `w`-bit overflow and preserving all memory. -/
-theorem checkSumSqCode_execWithin {w n m₀ workBase : ℕ} (hw : 2 ≤ w)
+private theorem checkSumSqCode_execWithin {w n m₀ workBase : ℕ} (hw : 2 ≤ w)
     (hfit_4n : Fits w (4 * n)) (hfit_work : Fits w (workBase + m₀))
     (cnt : ℕ → ℕ) {d : Data rBuild}
     (hcnt : ∀ j < m₀, d.mem (workBase + j) = cnt j)
@@ -674,6 +644,32 @@ theorem checkSumSqCode_execWithin {w n m₀ workBase : ℕ} (hw : 2 ≤ w)
   · rcases hyst with ⟨h1', _, _⟩ | ⟨h0', _⟩
     · exact Or.inr h1'
     · exact Or.inl h0'
+
+/-- Internal boundary witness for `checkSumSqCode`: at `w = 4` (`2 ^ 4 = 16`), `n = 3`
+(`4 * n = 12 < 16`), a bucket of size `4` has `4 ^ 2 = 16` which overflows `4` bits, yet
+`checkSumSqCode` guards via `rem / b < b` and returns `bOk = 0` without faulting. -/
+private example :
+    let d : Data rBuild :=
+      { regs := fun r =>
+          if r = bN then 3
+          else if r = bWork then 0
+          else if r = bM0 then 4
+          else if r = bZero then 0
+          else if r = bOne then 1
+          else 0
+        mem := fun a => if a = 0 then 4 else 0 }
+    ∃ y, ExecWithin 4 checkSumSqCode d y 54 ∧ y.regs bOk = 0 ∧ y.mem = d.mem := by
+  intro d
+  let cnt (j : ℕ) : ℕ := if j = 0 then 4 else 0
+  obtain ⟨y, hy, hym, _, hok, hbit⟩ := checkSumSqCode_execWithin (w := 4) (n := 3) (m₀ := 4)
+    (workBase := 0) (d := d) (by decide) (by decide) (by decide) cnt
+    (fun j _ => by simp [d, cnt]) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have hgt : ¬(∑ j ∈ Finset.range 4, cnt j ^ 2 ≤ 4 * 3) := by decide
+  have h0 : y.regs bOk = 0 := by
+    rcases hbit with h0 | h1
+    · exact h0
+    · exact absurd (hok.mp h1) hgt
+  exact ⟨y, hy, h0, hym⟩
 
 /-- Combined Phase-1 deterministic trial: counts top-level bucket sizes and checks `∑ b_j² ≤ 4 n`.
 Runs in `≤ 17 * m₀ + 14 * n + 14` instructions. -/
@@ -887,7 +883,7 @@ private theorem scatterKeys_update_slots {w₀ M₀ workBase i : ℕ}
           (fun y => decide (multiplyShift w₀ M₀ seed y = j)))[k]'hk).val := by
   intro x starts pref jx mem' j hj k hk
   let cnt (t : ℕ) := (keys.filter (fun y => decide (multiplyShift w₀ M₀ seed y = t))).length
-  have hjx : jx < 2 ^ M₀ := multiplyShift_lt_two_pow hM₀ seed x
+  have hjx : jx < 2 ^ M₀ := multiplyShift_lt hM₀ seed x
   have hdisj_b : ∀ j₁ < 2 ^ M₀, ∀ j₂ < 2 ^ M₀, j₁ < j₂ → starts j₁ + cnt j₁ ≤ starts j₂ :=
     fun j₁ _ j₂ _ h =>
       (Finset.sum_range_succ cnt j₁).symm ▸ Finset.sum_le_sum_of_subset (Finset.range_mono h)
@@ -980,13 +976,16 @@ private theorem scatterKeysBody_step {w w₀ M₀ inBase workBase : ℕ}
   let pref (i j : ℕ) :=
     ((keys.take i).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length
   let x := keys[u.regs bI]'hlt
-  have hjx : multiplyShift w₀ M₀ seed x < 2 ^ M₀ := multiplyShift_lt_two_pow hM₀ seed x
+  have hjx : multiplyShift w₀ M₀ seed x < 2 ^ M₀ := multiplyShift_lt hM₀ seed x
   have hmem_x : u.mem (inBase + u.regs bI) = x.val := (hframe _ (by omega)).trans (hkeys _ hlt)
   have hpos_lt :
       starts (multiplyShift w₀ M₀ seed x) + pref (u.regs bI) (multiplyShift w₀ M₀ seed x) <
       keys.length := by
-    have hsum := sum_filter_length_range keys (multiplyShift w₀ M₀ seed) fun y _ =>
-      multiplyShift_lt_two_pow hM₀ seed y
+    have hsum : ∑ j ∈ Finset.range (2 ^ M₀), cnt j = keys.length := by
+      have hlen := (List.flatMap_filter_key_perm (keys := List.range (2 ^ M₀)) (xs := keys)
+        (multiplyShift w₀ M₀ seed) List.nodup_range fun y _ =>
+        List.mem_range.mpr (multiplyShift_lt hM₀ seed y)).length_eq
+      rwa [List.length_flatMap, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range] at hlen
     have hbound : starts (multiplyShift w₀ M₀ seed x) + cnt (multiplyShift w₀ M₀ seed x) ≤
         keys.length := hsum ▸ (Finset.sum_range_succ cnt _).symm ▸
       Finset.sum_le_sum_of_subset (Finset.range_mono hjx)
@@ -1230,7 +1229,7 @@ private theorem secTryInsertBody_step {w w₀ M outBase relOff sliceBase : ℕ}
       (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → v.mem a = d.mem a) := by
   let x := L[u.regs bI]'hlt
   have hmem_x : u.mem (sliceBase + u.regs bI) = x.val := (hframe _ (by omega)).trans (hslice _ hlt)
-  have hs_lt : multiplyShift w₀ M seed x < 2 ^ M := multiplyShift_lt_two_pow hM seed x
+  have hs_lt : multiplyShift w₀ M seed x < 2 ^ M := multiplyShift_lt hM seed x
   have hx_lt : x.val < 2 ^ w₀ := x.isLt
   have h1' : u.regs bOne = 1 := by rw [hregs] <;> first | exact h1 | decide
   have hinj_succ := injOn_take_succ_iff (f := multiplyShift w₀ M seed) hnd hlt
