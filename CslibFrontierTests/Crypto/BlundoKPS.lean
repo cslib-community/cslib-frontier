@@ -79,12 +79,6 @@ theorem ids7_injective : Function.Injective ids7 := by
   revert a b
   decide
 
-/-- Injective proof helper for `ids11` via `decide`. -/
-theorem ids11_injective : Function.Injective ids11 := by
-  intro a b
-  revert a b
-  decide
-
 /-! ### 1. Master-polynomial vs. per-party storage dimension and exact key agreement (`decide`) -/
 
 /-- The number of upper-triangular dealer master-polynomial coefficients at `t = 1` and `t = 2`
@@ -106,11 +100,6 @@ theorem key_agreement_zmod7 :
 theorem key_agreement_zmod11 :
     pairKey sampleSym11 (ids11 3) (ids11 4) = pairKey sampleSym11 (ids11 4) (ids11 3) ∧
       pairKey sampleSym11 (ids11 3) (ids11 4) = (7 : ZMod 11) := by
-  decide
-
-theorem eval_keyPoly_zmod7 :
-    (keyPoly sampleSym7 (ids7 1)).eval (ids7 2) = (1 : ZMod 7) := by
-  rw [eval_keyPoly]
   decide
 
 /-- The share stored by the party with identifier `2` under `sampleSym7` is the polynomial

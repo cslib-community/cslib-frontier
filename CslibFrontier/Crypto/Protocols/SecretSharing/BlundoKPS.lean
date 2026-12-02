@@ -12,20 +12,19 @@ public import CslibFrontier.Probability.PMF.Independence
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Symmetric Bivariate Key Predistribution Scheme (Intermediate Step)
 
-This module is an intermediate algebraic and exact-`PMF` formalization step toward the
-non-interactive `2`-party symmetric bivariate polynomial key predistribution scheme (`KPS`)
-following Blom (EUROCRYPT 1984) and Blundo, De Santis, Herzberg, Kutten, Vaccaro, and Yung
-(CRYPTO 1992 / *Information and Computation* 1998) over a finite field `F` (such as `ZMod q` for
-prime `q`), pending primary-source verification and result registration:
+This module formalizes the algebraic and exact-`PMF` core of the non-interactive `2`-party
+symmetric bivariate polynomial key predistribution scheme (`KPS`) following Blom (EUROCRYPT 1984)
+and Blundo, De Santis, Herzberg, Kutten, Vaccaro, and Yung (CRYPTO 1992 / *Information and
+Computation* 1998) over a finite field `F` (such as `ZMod q` for prime `q`):
 
 * A trusted dealer samples a uniform symmetric bivariate polynomial `A : SymBivar F t` of
   coordinatewise degree at most `t`, determined by `(t + 1) * (t + 2) / 2` independent
@@ -49,18 +48,18 @@ prime `q`), pending primary-source verification and result registration:
 
 ## Scope
 
-This module is an intermediate algebraic and exact-`PMF` step toward the `2`-party symmetric
-bivariate `KPS` (Blom, EUROCRYPT 1984; Blundo et al., CRYPTO 1992 / *Information and Computation*
-1998), pending primary-source verification, BibTeX entry, and `register_result` registration. It
-captures exact pairwise key agreement (`pairKey_symm`), dealer master-polynomial dimension
-(`card_upperIdx = (t + 1) * (t + 2) / 2` coefficients in `UpperIdx t`) vs. per-party share storage
-(`t + 1` coefficients of `keyPoly A x` per `coeff_keyPoly`/`keyPoly_degree_lt`), exact-`PMF`
-`t`-coalition secrecy, and `(t + 1)`-collusion Lagrange interpolation. Here `t` denotes coalition
-resilience (`k` in Blundo et al.), and conference size is fixed to `2` (`1` pairwise key per pair,
-vs. `t` in Blundo et al.). Blundo et al.'s information-theoretic per-user storage entropy lower
-bound (`H(U_i) ≥ (t + 1) H(K)` for 2-party `KPS`, and `C(k + t - 1, t - 1) H(K)` in general),
-general `k`-party conference keys (`k`-variate symmetric polynomials), and interactive / dynamic
-rekeying extensions are out of scope.
+This module isolates the algebraic and exact-`PMF` core of the `2`-party symmetric bivariate `KPS`
+(after Blom, EUROCRYPT 1984, and Blundo et al., CRYPTO 1992 / *Information and Computation* 1998)
+as an intermediate formalization step without claiming primary-source BibTeX keys, page/theorem
+locators, or `register_result` entries. It captures exact pairwise key agreement (`pairKey_symm`),
+dealer master-polynomial dimension (`card_upperIdx = (t + 1) * (t + 2) / 2` coefficients in
+`UpperIdx t`) vs. per-party share storage (`t + 1` coefficients of `keyPoly A x` per
+`coeff_keyPoly`/`keyPoly_degree_lt`), exact-`PMF` `t`-coalition secrecy, and `(t + 1)`-collusion
+Lagrange interpolation. Here `t` denotes coalition resilience (`k` in Blundo et al.), and conference
+size is fixed to `2` (`1` pairwise key per pair, vs. `t` in Blundo et al.). Blundo et al.'s
+information-theoretic per-user storage entropy lower bound (`H(U_i) ≥ (t + 1) H(K)` for 2-party
+`KPS`, and `C(k + t - 1, t - 1) H(K)` in general), general `m`-party conference keys (`m`-variate
+symmetric polynomials), and interactive / dynamic rekeying extensions are out of scope.
 
 ## Main definitions
 
@@ -98,8 +97,8 @@ rekeying extensions are out of scope.
 * Blom, R. "An optimal class of symmetric key generation systems." EUROCRYPT 1984.
 * Blundo, C., De Santis, A., Herzberg, A., Kutten, S., Vaccaro, U., and Yung, M.
   "Perfectly secure key distribution for dynamic conferences." CRYPTO 1992; *Information and
-  Computation*, 1998. (Formalized here without a primary-source theorem/page locator or BibTeX key
-  pending primary-source verification and registration.)
+  Computation*, 1998. (Background references only; no primary-source theorem/page locators or BibTeX
+  keys are claimed.)
 -/
 
 public section
@@ -400,42 +399,6 @@ private theorem pairKey_rankOne {p : Polynomial F} (hp : p.natDegree ≤ t) (x y
 
 end LinearAlgebra
 
-section VanishPoly
-
-variable {F : Type*} [CommRing F]
-
-/-- Coalition vanishing polynomial `∏ w ∈ C, (X - α w)` used for secrecy shifts. -/
-private noncomputable def vanishPoly {n : ℕ} (C : Finset (Fin n)) (α : Fin n → F) :
-    Polynomial F :=
-  ∏ w ∈ C, (Polynomial.X - Polynomial.C (α w))
-
-private theorem vanishPoly_natDegree_le {n : ℕ} (C : Finset (Fin n)) (α : Fin n → F) :
-    (vanishPoly C α).natDegree ≤ C.card := by
-  refine le_trans (Polynomial.natDegree_prod_le C _) ?_
-  calc ∑ w ∈ C, (Polynomial.X - Polynomial.C (α w)).natDegree
-      ≤ ∑ _w ∈ C, 1 := by
-        refine Finset.sum_le_sum fun w _ => ?_
-        refine le_trans (Polynomial.natDegree_sub_le _ _) ?_
-        simp [Polynomial.natDegree_X_le]
-    _ = C.card := by simp
-
-private theorem eval_vanishPoly_of_mem {n : ℕ} (C : Finset (Fin n)) (α : Fin n → F)
-    {w : Fin n} (hw : w ∈ C) :
-    (vanishPoly C α).eval (α w) = 0 := by
-  rw [vanishPoly, Polynomial.eval_prod]
-  exact Finset.prod_eq_zero hw (by simp)
-
-private theorem eval_vanishPoly_ne_zero [IsDomain F] {n : ℕ} (C : Finset (Fin n)) (α : Fin n → F)
-    (hα : Function.Injective α) {u : Fin n} (hu : u ∉ C) :
-    (vanishPoly C α).eval (α u) ≠ 0 := by
-  rw [vanishPoly, Polynomial.eval_prod, Finset.prod_ne_zero_iff]
-  intro w hw
-  rw [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_ne_zero]
-  intro hEq
-  exact hu (hα hEq ▸ hw)
-
-end VanishPoly
-
 section CoalitionSecrecy
 
 /-- **Exact `PMF` `t`-coalition secrecy (intermediate step)**: for any coalition `C` of size
@@ -448,18 +411,20 @@ theorem coalition_indepUniform {F : Type*} [Field F] [Fintype F] {n t : ℕ}
     {u v : Fin n} (hu : u ∉ C) (hv : v ∉ C) :
     PMF.IndepUniform (PMF.uniformOfFintype (SymBivar F t))
       (fun A (w : C) => keyPoly A (α w.val)) (fun A => pairKey A (α u) (α v)) := by
-  let p := vanishPoly C α
-  have hp : p.natDegree ≤ t := le_trans (vanishPoly_natDegree_le C α) hC
+  let p := Lagrange.nodal C α
+  have hp : p.natDegree ≤ t := Lagrange.natDegree_nodal.le.trans hC
   let R : SymBivar F t := rankOne p
   have hRnz : pairKey R (α u) (α v) ≠ 0 := by
     rw [pairKey_rankOne hp]
-    exact mul_ne_zero (eval_vanishPoly_ne_zero C α hα hu) (eval_vanishPoly_ne_zero C α hα hv)
+    exact mul_ne_zero
+      (Lagrange.eval_nodal_not_at_node fun w hw h => hu (hα h ▸ hw))
+      (Lagrange.eval_nodal_not_at_node fun w hw h => hv (hα h ▸ hw))
   let S : SymBivar F t := (pairKey R (α u) (α v))⁻¹ • R
   refine PMF.IndepUniform.of_shift (fun c => c • S) ?_ ?_
   · intro A c
     funext w
     rw [keyPoly_add, keyPoly_smul, keyPoly_smul, keyPoly_rankOne hp,
-      eval_vanishPoly_of_mem C α w.property]
+      Lagrange.eval_nodal_at_node w.property]
     simp
   · intro A c
     rw [pairKey_add, pairKey_smul, pairKey_smul, inv_mul_cancel₀ hRnz, mul_one]
