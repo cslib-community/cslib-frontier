@@ -411,6 +411,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPla
 public import CslibFrontier.Computability.Interactive.Plain
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearGadget
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxValues
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClampedRow
 public import CslibFrontier.Computability.Complexity.Classes.RelaxedError
 public import CslibFrontier.DataStructure.VanEmdeBoas.Elements
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Restrict
@@ -8491,6 +8492,7 @@ public import CslibFrontier.Algorithms.Lean.Arborescence.PolyTime
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Residue
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Clamp
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxBack
 public import CslibFrontier.Computability.Complexity.Classes.US
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
