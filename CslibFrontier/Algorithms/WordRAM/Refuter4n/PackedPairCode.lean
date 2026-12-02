@@ -45,7 +45,7 @@ for the image `Stored L P` at a layout `L`, with the addresses of `Layout`. This
   row, saving the candidate of the pair search, its fields, the selection of the bias bits), fixed
   `Code .standard 32`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.pairInSystemChanged`: the list of registers from `14` on
-  against which the frame steps of `exec_pairInSystemCode` and of the later step files are proved.
+  against which the frame steps of the later step files are proved.
 * `Cslib.Algorithms.WordRAM.Refuter4n.pairLookupCode`: the pair search for `Reg.passVar` with its
   first candidate saved, then a given program on a hit and nothing otherwise;
   `degeneratePairCode` and `pairInSystemCode` are lookups.
@@ -1011,7 +1011,7 @@ private theorem pairs_pDeleteConstraint (N : ℕ) (P : PackedState) (c : ℕ ⊕
     · rfl
 
 /-- Registers from `14` on, including every register that the pair steps may change: the list
-against which the frame steps of `exec_pairInSystemCode` and of the later step files are proved. -/
+against which the frame steps of the later step files are proved. -/
 abbrev pairInSystemChanged : List (Fin 32) := [Reg.passBase, Reg.passLen, Reg.passVar,
   Reg.passWord, Reg.eqnIdx, Reg.argQ, Reg.pairFst, Reg.pairSnd, Reg.argA, Reg.argB, Reg.argC,
   Reg.argD, Reg.tmp₁, Reg.tmp₂]
@@ -1096,21 +1096,16 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
   obtain ⟨x₃, Q, hQ, hQle, hpfQ, m₃, -, q₃, -, r₃, hnone, hsome⟩ :=
     exec_pairLookupCode (b := b) (N := N) (E := E) (n := n) (k := P.pairs.length)
       c4Found x hb hN hE hn hv hpN rfl h4 h8 (haddr.of_le (by omega)) hI hpar
-  have K₃ : Set.EqOn x₃.regs x.regs (keptRegs pairInSystemChanged) :=
-    r₃.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))
+  dsimp only [Set.EqOn] at r₃
   have hI₃ : Stored ⟨b, N, E, n⟩ P x₃.mem := by rw [m₃]; exact hI
   -- an unchanged state
-  have hkeep : ∀ (y : Data 32), y.mem = x₃.mem →
-      Set.EqOn y.regs x.regs (keptRegs pairInSystemChanged) →
-      pApplyStep N E P (.pairInSystem p) = P →
+  have hkeep : ∀ (y : Data 32), y.mem = x₃.mem → y.regs Reg.base = b → y.regs Reg.argN = N →
+      y.regs Reg.numE = E → y.regs Reg.numIn = n → pApplyStep N E P (.pairInSystem p) = P →
       Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.pairInSystem p)) y.mem ∧
       y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n ∧
       ∀ c, (c < b ∨ b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → y.mem c = x.mem c :=
-    fun y my ky hpd => ⟨by rw [hpd, my]; exact hI₃,
-      (ky (x := Reg.base) (by decide)).trans hb,
-      (ky (x := Reg.argN) (by decide)).trans hN,
-      (ky (x := Reg.numE) (by decide)).trans hE,
-      (ky (x := Reg.numIn) (by decide)).trans hn, fun c _ => by rw [my, m₃]⟩
+    fun y my h₁ h₂ h₃ h₄ hpd => ⟨by rw [hpd, my]; exact hI₃, h₁, h₂, h₃, h₄,
+      fun c _ => by rw [my, m₃]⟩
   by_cases hQ8 : Q < 8 * N
   swap
   · -- no pair
@@ -1118,111 +1113,74 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     have hpd : pApplyStep N E P (.pairInSystem p) = P := by
       simp only [pApplyStep, pPairInSystem, hpf]
     exact ⟨x₃, (hnone hQ8).mono (by unfold pairInSystemTime; omega),
-      hkeep x₃ rfl K₃ hpd⟩
+      hkeep x₃ rfl (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hpd⟩
   -- the pair `pairCand p Q`, its partner `Q / 8` and the bias of the partner
   obtain ⟨hQN, -, -, hfound⟩ := hsome hQ8
   have hpf : pFindPair N p P = some (pairCand p Q) := by
     rw [hpfQ, ite_eq_left hQ8]
   obtain ⟨hpart, hpb, -⟩ := pairCand_partner p Q
   obtain ⟨x₄, e₄, m₄, d₄₄, f₄, D₄, A₄, d₇₄, d₈₄, -, -, -, -, r₄⟩ := exec_pairCandArgsCode x₃ q₃ rfl
-      rfl
-    ((K₃ (x := Reg.argN) (by decide)).trans hN)
-    ((K₃ (x := Reg.numE) (by decide)).trans hE) (h8.of_le (by omega)) hfNE h4
-  have hv₃ : x₃.regs Reg.passVar = p :=
-    (r₃ (x := Reg.passVar) (by decide)).trans hv
+    rfl (by regs_frame) (by regs_frame) (h8.of_le (by omega)) hfNE h4
+  dsimp only [Set.EqOn] at r₄
   obtain ⟨x₅, e₅, m₅, D₅, -, r₅⟩ := exec_pairCandSelCode (w := w) x₄ d₄₄ d₇₄ d₈₄
-    ((r₄ (x := Reg.passVar) (by decide)).trans hv₃) D₄ A₄
+    (by regs_frame) D₄ A₄
   rw [← hpb] at D₅
-  have K₅ : Set.EqOn x₅.regs x.regs (keptRegs pairInSystemChanged) :=
-    have hs : keptRegs pairInSystemChanged ⊆ keptRegs pairCandSelChanged 0 := by
-      change ∀ i : Fin 32, i ∈ keptRegs pairInSystemChanged → i ∈ keptRegs pairCandSelChanged 0
-      decide
-    (r₅.mono hs).trans ((r₄.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))).trans K₃)
-  have hf₅ : x₅.regs Reg.pairFst = Q / 8 :=
-    (r₅ (x := Reg.pairFst) (by decide)).trans f₄
-  have hv₅ : x₅.regs Reg.passVar = p :=
-    (r₅ (x := Reg.passVar) (by decide)).trans
-      ((r₄ (x := Reg.passVar) (by decide)).trans hv₃)
-  have hI₅ : Stored ⟨b, N, E, n⟩ P x₅.mem := by rw [m₅, m₄]; exact hI₃
+  dsimp only [Set.EqOn] at r₅
   -- the first children of the partner and of `p`
-  obtain ⟨x₆, e₆, m₆, t₆, b₆, r₆⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₂ ← Reg.argD;
+  obtain ⟨x₆, e₆, m₆, t₆, b₆⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₂ ← Reg.argD;
       Reg.argB ← Reg.pairFst ] : Code .standard 32) x₅ y 2 ∧ y.mem = x₅.mem ∧
-      y.regs Reg.tmp₂ = ((pairCand p Q).partnerBias p).toNat ∧ y.regs Reg.argB = Q / 8 ∧
-      ∀ i : Fin 32, i ≠ Reg.tmp₂ → i ≠ Reg.argB → y.regs i = x₅.regs i := by
+      y.regs Reg.tmp₂ = ((pairCand p Q).partnerBias p).toNat ∧ y.regs Reg.argB = Q / 8 := by
+    have hf₅ : x₅.regs Reg.pairFst = Q / 8 := by regs_frame
     refine WP.exists_execWithin ?_
     wram_exec [D₅, hf₅]
-    exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
-      fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
-  have K₆ : Set.EqOn x₆.regs x.regs (keptRegs pairInSystemChanged) :=
-    fun i hkeep => (r₆ i (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-      (ne_of_mem_of_not_mem (by decide) hkeep.2).symm).trans (K₅ hkeep)
-  obtain ⟨x₇, e₇, m₇, c₇, -, r₇⟩ := exec_childrenCode x₆
-    ((K₆ (x := Reg.base) (by decide)).trans hb)
-    ((K₆ (x := Reg.argN) (by decide)).trans hN)
-    ((K₆ (x := Reg.numE) (by decide)).trans hE) b₆ hQN hw (haddr.of_le (by omega))
-    (by rw [m₆]; exact hI₅) hP.gateRows_length hP.eqnRows_length hgates heq
-  have K₇ : Set.EqOn x₇.regs x.regs (keptRegs pairInSystemChanged) :=
-    (r₇.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))).trans K₆
-  obtain ⟨x₈, e₈, m₈, t₈, b₈, r₈⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₁ ← Reg.argC;
+    exact ⟨rfl, by wram_simp, by wram_simp⟩
+  obtain ⟨x₇, e₇, m₇, c₇, -, r₇⟩ := exec_childrenCode x₆ (by regs_frame) (by regs_frame)
+    (by regs_frame) b₆ hQN hw (haddr.of_le (by omega)) (by rw [m₆, m₅, m₄]; exact hI₃)
+    hP.gateRows_length hP.eqnRows_length hgates heq
+  dsimp only [Set.EqOn] at r₇
+  obtain ⟨x₈, e₈, m₈, t₈, b₈⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₁ ← Reg.argC;
       Reg.argB ← Reg.passVar ] : Code .standard 32) x₇ y 2 ∧ y.mem = x₇.mem ∧
       y.regs Reg.tmp₁ =
         (((pGetChildren N E (Q / 8) P).map (childCode N)).head?).getD (N + E) ∧
-      y.regs Reg.argB = p ∧ ∀ i : Fin 32, i ≠ Reg.tmp₁ → i ≠ Reg.argB → y.regs i = x₇.regs i := by
-    have hv₇ : x₇.regs Reg.passVar = p :=
-      (r₇ (x := Reg.passVar) (by decide)).trans ((r₆ Reg.passVar (by decide) (by decide)).trans hv₅)
+      y.regs Reg.argB = p := by
+    have hv₇ : x₇.regs Reg.passVar = p := by regs_frame
     refine WP.exists_execWithin ?_
     wram_exec [c₇, hv₇]
-    exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
-      fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
-  have K₈ : Set.EqOn x₈.regs x.regs (keptRegs pairInSystemChanged) :=
-    fun i hkeep => (r₈ i (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-      (ne_of_mem_of_not_mem (by decide) hkeep.2).symm).trans (K₇ hkeep)
-  obtain ⟨x₉, e₉, m₉, c₉, -, r₉⟩ := exec_childrenCode x₈
-    ((K₈ (x := Reg.base) (by decide)).trans hb)
-    ((K₈ (x := Reg.argN) (by decide)).trans hN)
-    ((K₈ (x := Reg.numE) (by decide)).trans hE) b₈ hpN hw (haddr.of_le (by omega))
-    (by rw [m₈, m₇, m₆]; exact hI₅) hP.gateRows_length hP.eqnRows_length hgates heq
-  have K₉ : Set.EqOn x₉.regs x.regs (keptRegs pairInSystemChanged) :=
-    (r₉.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))).trans K₈
-  obtain ⟨x₁₀, e₁₀, m₁₀, p₁₀, d₁₀, r₁₀⟩ : ∃ y, ExecWithin w (ram[ Reg.pairSnd ← Reg.argC;
+    exact ⟨rfl, by wram_simp, by wram_simp⟩
+  obtain ⟨x₉, e₉, m₉, c₉, -, r₉⟩ := exec_childrenCode x₈ (by regs_frame) (by regs_frame)
+    (by regs_frame) b₈ hpN hw (haddr.of_le (by omega))
+    (by rw [m₈, m₇, m₆, m₅, m₄]; exact hI₃) hP.gateRows_length hP.eqnRows_length hgates heq
+  dsimp only [Set.EqOn] at r₉
+  obtain ⟨x₁₀, e₁₀, m₁₀, p₁₀, d₁₀⟩ : ∃ y, ExecWithin w (ram[ Reg.pairSnd ← Reg.argC;
       dC ← Reg.argN + Reg.numE ] : Code .standard 32) x₉ y 2 ∧ y.mem = x₉.mem ∧
       y.regs Reg.pairSnd = (((pGetChildren N E p P).map (childCode N)).head?).getD (N + E) ∧
-      y.regs dC = N + E ∧
-      ∀ i : Fin 32, i ≠ Reg.pairSnd → i ≠ dC → y.regs i = x₉.regs i := by
-    have hN₉ : x₉.regs Reg.argN = N :=
-      (K₉ (by decide)).trans hN
-    have hE₉ : x₉.regs Reg.numE = E :=
-      (K₉ (by decide)).trans hE
+      y.regs dC = N + E := by
+    have hN₉ : x₉.regs Reg.argN = N := by regs_frame
+    have hE₉ : x₉.regs Reg.numE = E := by regs_frame
     refine WP.exists_execWithin ?_
     wram_exec [c₉, hN₉, hE₉, hfNE]
-    exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
-      fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
-  have K₁₀ : Set.EqOn x₁₀.regs x.regs (keptRegs pairInSystemChanged) :=
-    fun i hkeep => (r₁₀ i (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-      (fun h => by subst h; exact absurd hkeep.1 (by decide))).trans
-      (K₉ hkeep)
+    exact ⟨rfl, by wram_simp, by wram_simp⟩
   have ht₁₀ : x₁₀.regs Reg.tmp₁ =
-      (((pGetChildren N E (Q / 8) P).map (childCode N)).head?).getD (N + E) :=
-    (r₁₀ Reg.tmp₁ (by decide) (by decide)).trans ((r₉ (x := Reg.tmp₁) (by decide)).trans t₈)
-  have hN₁₀ : x₁₀.regs Reg.argN = N := (K₁₀ (x := Reg.argN) (by decide)).trans hN
-  have hI₁₀ : Stored ⟨b, N, E, n⟩ P x₁₀.mem := by rw [m₁₀, m₉, m₈, m₇, m₆]; exact hI₅
+      (((pGetChildren N E (Q / 8) P).map (childCode N)).head?).getD (N + E) := by regs_frame
+  have hN₁₀ : x₁₀.regs Reg.argN = N := by regs_frame
+  have hm₁₀ : x₁₀.mem = x₃.mem := by rw [m₁₀, m₉, m₈, m₇, m₆, m₅, m₄]
+  have hI₁₀ : Stored ⟨b, N, E, n⟩ P x₁₀.mem := by rw [hm₁₀]; exact hI₃
   have hpre : ∀ {y : Data 32} {T : ℕ}, ExecWithin w (.branch (.eq Reg.tmp₁ dC) keepCode
       (.branch (.lt Reg.pairSnd Reg.argN) keepCode (.branch (.eq Reg.pairSnd dC) keepCode c4Del)))
       x₁₀ y T → ExecWithin w pairInSystemCode x y
         (8 * N * (12 * P.pairs.length + 32) + 2 * ((N + E) * 61) + T + 120) := fun h =>
     (hfound (e₄.seq (e₅.seq ((e₆.seq (e₇.seq (e₈.seq (e₉.seq e₁₀)))).seq h)))).mono
       (by omega)
+  -- the unchanged state `x₁₀`
+  have hkeep₁₀ := hkeep x₁₀ hm₁₀ (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
   rcases hLr : pGetChildren N E (Q / 8) P with _ | ⟨Hr, Lr⟩
   · -- the partner has no child
     rw [hLr] at ht₁₀
     simp only [List.map_nil, List.head?_nil, Option.getD_none] at ht₁₀
     have hc : (Cond.eq Reg.tmp₁ dC).Holds x₁₀ := by rw [Cond.holds_eq, ht₁₀, d₁₀]
     have ey := exec_keepCode (w := w) x₁₀
-    have hpd : pApplyStep N E P (.pairInSystem p) = P := by
-      simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr]
     exact ⟨x₁₀, (hpre (ExecWithin.branch_pos hc ey)).mono (by unfold pairInSystemTime; omega),
-      hkeep x₁₀ (by rw [m₁₀, m₉, m₈, m₇, m₆, m₅, m₄])
-        K₁₀ hpd⟩
+      hkeep₁₀ (by simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr])⟩
   have hmr : Hr ∈ pGetChildren N E (Q / 8) P := by rw [hLr]; simp
   have hlr := childCode_lt hmr
   rw [hLr] at ht₁₀
@@ -1240,12 +1198,9 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
         Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.pairInSystem p)) y.mem ∧
         y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧
         y.regs Reg.numIn = n ∧
-        ∀ c, (c < b ∨ b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → y.mem c = x.mem c := by
-    intro hpd T hcode hT
-    have ey := exec_keepCode (w := w) x₁₀
-    exact ⟨x₁₀, (hpre₁ (hcode x₁₀ ey)).mono (by unfold pairInSystemTime; omega),
-      hkeep x₁₀ (by rw [m₁₀, m₉, m₈, m₇, m₆, m₅, m₄])
-        K₁₀ hpd⟩
+        ∀ c, (c < b ∨ b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → y.mem c = x.mem c :=
+    fun hpd T hcode hT => ⟨x₁₀, (hpre₁ (hcode x₁₀ (exec_keepCode x₁₀))).mono
+      (by unfold pairInSystemTime; omega), hkeep₁₀ hpd⟩
   rcases hLp : pGetChildren N E p P with _ | ⟨K, Lp⟩
   · -- `p` has no child
     rw [hLp] at p₁₀
@@ -1276,107 +1231,54 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       rw [Cond.holds_eq, p₁₀, d₁₀]; change ¬ N + e = N + E; omega
     have hbN : ((pairCand p Q).partnerBias p).toNat < N + 2 :=
       (Bool.toNat_le _).trans_lt (by omega)
-    obtain ⟨x₁₁, e₁₁, m₁₁, q₁₁, v₁₁, b₁₁, c₁₁, r₁₁⟩ : ∃ y, ExecWithin w (ram[
+    obtain ⟨x₁₁, e₁₁, m₁₁, q₁₁, v₁₁, b₁₁, c₁₁⟩ : ∃ y, ExecWithin w (ram[
         Reg.argQ ← Reg.passVar; Reg.passVar ← Reg.pairFst; Reg.argB ← Reg.tmp₂;
         Reg.argC ← #0 ] : Code .standard 32) x₁₀ y 4 ∧ y.mem = x₁₀.mem ∧
         y.regs Reg.argQ = p ∧ y.regs Reg.passVar = Q / 8 ∧
-        y.regs Reg.argB = ((pairCand p Q).partnerBias p).toNat ∧ y.regs Reg.argC = 0 ∧
-        ∀ i : Fin 32, i ≠ Reg.argQ → i ≠ Reg.passVar → i ≠ Reg.argB → i ≠ Reg.argC →
-          y.regs i = x₁₀.regs i := by
-      have hv' : x₁₀.regs Reg.passVar = p :=
-        (r₁₀ Reg.passVar (by decide) (by decide)).trans ((r₉ (x := Reg.passVar)
-          (by decide)).trans ((r₈ Reg.passVar (by decide)
-            (by decide)).trans ((r₇ (x := Reg.passVar) (by decide)).trans
-              ((r₆ Reg.passVar (by decide) (by decide)).trans
-                hv₅))))
-      have hf' : x₁₀.regs Reg.pairFst = Q / 8 :=
-        (r₁₀ Reg.pairFst (by decide) (by decide)).trans ((r₉ (x := Reg.pairFst)
-          (by decide)).trans ((r₈ Reg.pairFst (by decide)
-            (by decide)).trans ((r₇ (x := Reg.pairFst) (by decide)).trans
-              ((r₆ Reg.pairFst (by decide) (by decide)).trans
-                hf₅))))
-      have ht' : x₁₀.regs Reg.tmp₂ = ((pairCand p Q).partnerBias p).toNat :=
-        (r₁₀ Reg.tmp₂ (by decide) (by decide)).trans ((r₉ (x := Reg.tmp₂) (by decide)).trans
-          ((r₈ Reg.tmp₂ (by decide)
-            (by decide)).trans ((r₇ (x := Reg.tmp₂) (by decide)).trans t₆)))
+        y.regs Reg.argB = ((pairCand p Q).partnerBias p).toNat ∧ y.regs Reg.argC = 0 := by
+      have hv' : x₁₀.regs Reg.passVar = p := by regs_frame
+      have hf' : x₁₀.regs Reg.pairFst = Q / 8 := by regs_frame
+      have ht' : x₁₀.regs Reg.tmp₂ = ((pairCand p Q).partnerBias p).toNat := by regs_frame
       have h0 : Fits w 0 := fits_zero w
       refine WP.exists_execWithin ?_
       wram_exec [hv', hf', ht', h0]
-      exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-        fun i h₁ h₂ h₃ h₄ => by
-          fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ |
-            exact absurd rfl h₃ | exact absurd rfl h₄ | wram_simp⟩
-    have K₁₁ : Set.EqOn x₁₁.regs x.regs (keptRegs pairInSystemChanged) :=
-      fun i hkeep => (r₁₁ i (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-        (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-        (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-        (ne_of_mem_of_not_mem (by decide) hkeep.2).symm).trans (K₁₀ hkeep)
+      exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
     have haddrL : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := haddr.of_le (by omega)
     obtain ⟨x₁₂, e₁₂, I₁₂, r₁₂, f₁₂⟩ := exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩) x₁₁
-      ((K₁₁ (x := Reg.base) (by decide)).trans hb)
-      ((K₁₁ (x := Reg.argN) (by decide)).trans hN)
-      ((K₁₁ (x := Reg.numE) (by decide)).trans hE)
-      ((K₁₁ (x := Reg.numIn) (by decide)).trans hn) v₁₁ b₁₁ c₁₁ hQN hbN (by omega) h4 hw
-      haddrL (by rw [m₁₁]; exact hI₁₀) hP
-    dsimp only [Layout.pairAddr, Nat.add_zero] at e₁₂ I₁₂ f₁₂
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) v₁₁ b₁₁ c₁₁ hQN hbN
+      (by omega) h4 hw haddrL (by rw [m₁₁]; exact hI₁₀) hP
+    dsimp only [Layout.pairAddr, Nat.add_zero, Set.EqOn] at e₁₂ I₁₂ f₁₂ r₁₂
     have hPr := hP.restrictAvoid hQN hbN (by omega : 0 ≤ 1)
-    have K₁₂ : Set.EqOn x₁₂.regs x.regs (keptRegs pairInSystemChanged) :=
-      (r₁₂.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))).trans K₁₁
-    have ht₁₂ : x₁₂.regs Reg.tmp₁ = childCode N Hr :=
-      (r₁₂ (x := Reg.tmp₁) (by decide)).trans ((r₁₁ Reg.tmp₁ (by decide) (by decide) (by decide)
-          (by decide)).trans ht₁₀)
     obtain ⟨x₁₃, e₁₃, I₁₃, r₁₃, f₁₃⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x₁₂
-      ((K₁₂ (x := Reg.base) (by decide)).trans hb)
-      ((K₁₂ (x := Reg.argN) (by decide)).trans hN)
-      ((K₁₂ (x := Reg.numE) (by decide)).trans hE) ht₁₂ hlr h4 hw
-      (haddr.of_le (by dsimp only [Layout.phiAddr]; omega))
-      I₁₂ hPr
-    dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at e₁₃ I₁₃ r₁₃ f₁₃
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hlr h4 hw
+      (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) I₁₂ hPr
+    dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at e₁₃ I₁₃ f₁₃
+    dsimp only [Set.EqOn] at r₁₃
     rw [childOfCode_childCode hmr] at I₁₃
     have hP₁ := hPr.pDeleteConstraint (fun J (hJ : Hr = .inl J) => lt_of_child_inl (hJ ▸ hmr))
     have hk₁ : (pDeleteConstraint N (P.restrictAvoid N (Q / 8)
         ((pairCand p Q).partnerBias p).toNat 0) Hr).pairs.length ≤ N := by
       rw [pairs_pDeleteConstraint]
       exact (List.length_filter_le _ _).trans hk
-    have K₁₃ : Set.EqOn x₁₃.regs x.regs (keptRegs pairInSystemChanged) :=
-      (r₁₃.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))).trans K₁₂
-    obtain ⟨x₁₄, e₁₄, m₁₄, v₁₄, b₁₄, r₁₄⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.argQ;
+    obtain ⟨x₁₄, e₁₄, m₁₄, v₁₄, b₁₄⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.argQ;
         Reg.argB ← Reg.argQ ] : Code .standard 32) x₁₃ y 2 ∧ y.mem = x₁₃.mem ∧
-        y.regs Reg.passVar = p ∧ y.regs Reg.argB = p ∧
-        ∀ i : Fin 32, i ≠ Reg.passVar → i ≠ Reg.argB → y.regs i = x₁₃.regs i := by
-      have hq' : x₁₃.regs Reg.argQ = p :=
-        (r₁₃ (x := Reg.argQ) (by decide)).trans
-          ((r₁₂ (x := Reg.argQ) (by decide)).trans q₁₁)
+        y.regs Reg.passVar = p ∧ y.regs Reg.argB = p := by
+      have hq' : x₁₃.regs Reg.argQ = p := by regs_frame
       refine WP.exists_execWithin ?_
       wram_exec [hq']
-      exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
-        fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
-    have K₁₄ : Set.EqOn x₁₄.regs x.regs (keptRegs pairInSystemChanged) :=
-      fun i hkeep => (r₁₄ i (ne_of_mem_of_not_mem (by decide) hkeep.2).symm
-        (ne_of_mem_of_not_mem (by decide) hkeep.2).symm).trans (K₁₃ hkeep)
-    obtain ⟨x₁₅, e₁₅, m₁₅, c₁₅, -, r₁₅⟩ := exec_childrenCode x₁₄
-      ((K₁₄ (x := Reg.base) (by decide)).trans hb)
-      ((K₁₄ (x := Reg.argN) (by decide)).trans hN)
-      ((K₁₄ (x := Reg.numE) (by decide)).trans hE) b₁₄ hpN hw (haddr.of_le (by omega))
-      (by rw [m₁₄]; exact I₁₃) hP₁.gateRows_length hP₁.eqnRows_length
-      (Fits.mono hP₁.gates_lt (by omega)) (hP₁.fits_eqn hw)
-    have K₁₅ : Set.EqOn x₁₅.regs x.regs (keptRegs pairInSystemChanged) :=
-      (r₁₅.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))).trans K₁₄
-    obtain ⟨x₁₆, e₁₆, m₁₆, d₁₆, r₁₆⟩ : ∃ y, ExecWithin w (ram[ dC ← Reg.argN + Reg.numE ] :
-        Code .standard 32) x₁₅ y 1 ∧ y.mem = x₁₅.mem ∧ y.regs dC = N + E ∧
-        ∀ i : Fin 32, i ≠ dC → y.regs i = x₁₅.regs i := by
-      have hN' : x₁₅.regs Reg.argN = N :=
-        (K₁₅ (by decide)).trans hN
-      have hE' : x₁₅.regs Reg.numE = E :=
-        (K₁₅ (by decide)).trans hE
+      exact ⟨rfl, by wram_simp, by wram_simp⟩
+    obtain ⟨x₁₅, e₁₅, m₁₅, c₁₅, -, r₁₅⟩ := exec_childrenCode x₁₄ (by regs_frame) (by regs_frame)
+      (by regs_frame) b₁₄ hpN hw (haddr.of_le (by omega)) (by rw [m₁₄]; exact I₁₃)
+      hP₁.gateRows_length hP₁.eqnRows_length (Fits.mono hP₁.gates_lt (by omega)) (hP₁.fits_eqn hw)
+    dsimp only [Set.EqOn] at r₁₅
+    obtain ⟨x₁₆, e₁₆, m₁₆, d₁₆⟩ : ∃ y, ExecWithin w (ram[ dC ← Reg.argN + Reg.numE ] :
+        Code .standard 32) x₁₅ y 1 ∧ y.mem = x₁₅.mem ∧ y.regs dC = N + E := by
+      have hN' : x₁₅.regs Reg.argN = N := by regs_frame
+      have hE' : x₁₅.regs Reg.numE = E := by regs_frame
       refine WP.exists_execWithin ?_
       wram_exec [hN', hE', hfNE]
-      exact ⟨rfl, by wram_simp, fun i h₁ => by
-        fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
-    have K₁₆ : Set.EqOn x₁₆.regs x.regs (keptRegs pairInSystemChanged) :=
-      fun i hkeep => (r₁₆ i (fun h => by subst h; exact absurd hkeep.1 (by decide))).trans
-        (K₁₅ hkeep)
-    have hC₁₆ := (r₁₆ Reg.argC (by decide)).trans c₁₅
+      exact ⟨rfl, by wram_simp⟩
+    have hC₁₆ := (e₁₆.regs_eq (i := Reg.argC) (by decide)).trans c₁₅
     have hI₁₆ : Stored ⟨b, N, E, n⟩ (pDeleteConstraint N (P.restrictAvoid N (Q / 8)
         ((pairCand p Q).partnerBias p).toNat 0) Hr) x₁₆.mem := by
       rw [m₁₆, m₁₅, m₁₄]; exact I₁₃
@@ -1404,11 +1306,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
         simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr, hLp, hL₁, List.length_nil,
           eq_self, ↓reduceIte]
       refine ⟨x₁₆, (hdel (ExecWithin.branch_pos hc₄ ey)).mono ?_, by rw [hpd]; exact hI₁₆,
-        (K₁₆ (x := Reg.base) (by decide)).trans hb,
-        (K₁₆ (x := Reg.argN) (by decide)).trans hN,
-        (K₁₆ (x := Reg.numE) (by decide)).trans hE,
-        (K₁₆ (x := Reg.numIn) (by decide)).trans hn,
-        fun c hc => hmem₁₆ c hc⟩
+        by regs_frame, by regs_frame, by regs_frame, by regs_frame, fun c hc => hmem₁₆ c hc⟩
       unfold pairInSystemTime deleteConstraintTime pDeleteEqnTime
       omega
     · -- unit deletion of `p` through `e`
@@ -1418,36 +1316,20 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       rw [hL₁] at hC₁₆
       simp only [List.map_cons, List.head?_cons, Option.getD_some] at hC₁₆
       have hc₄ : ¬ (Cond.eq Reg.argC dC).Holds x₁₆ := by rw [Cond.holds_eq, hC₁₆, d₁₆]; omega
-      obtain ⟨x₁₇, e₁₇, m₁₇, q₁₇, r₁₇⟩ : ∃ y, ExecWithin w (ram[
+      obtain ⟨x₁₇, e₁₇, m₁₇, q₁₇⟩ : ∃ y, ExecWithin w (ram[
           Reg.eqnIdx ← Reg.pairSnd - Reg.argN ] : Code .standard 32) x₁₆ y 1 ∧
-          y.mem = x₁₆.mem ∧ y.regs Reg.eqnIdx = e ∧
-          ∀ i : Fin 32, i ≠ Reg.eqnIdx → y.regs i = x₁₆.regs i := by
-        have hs' : x₁₆.regs Reg.pairSnd = N + e :=
-          (r₁₆ Reg.pairSnd (by decide)).trans ((r₁₅ (x := Reg.pairSnd) (by decide)).trans
-            ((r₁₄ Reg.pairSnd (by decide)
-              (by decide)).trans ((r₁₃ (x := Reg.pairSnd) (by decide)).trans
-                ((r₁₂ (x := Reg.pairSnd) (by decide)).trans
-                  ((r₁₁ Reg.pairSnd (by decide) (by decide) (by decide) (by decide)).trans
-                    p₁₀)))))
-        have hN' : x₁₆.regs Reg.argN = N := (K₁₆ (x := Reg.argN) (by decide)).trans hN
+          y.mem = x₁₆.mem ∧ y.regs Reg.eqnIdx = e := by
+        have hs' : x₁₆.regs Reg.pairSnd = N + e := by regs_frame
+        have hN' : x₁₆.regs Reg.argN = N := by regs_frame
         have hfe : Fits w e := hfNE.of_le (by omega)
         have hfs : N + e - N = e := by omega
         refine WP.exists_execWithin ?_
         wram_exec [hs', hN', hfe, hfs]
-        exact ⟨rfl, by wram_simp, fun i h₁ => by
-          fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
-      have K₁₇ : Set.EqOn x₁₇.regs x.regs (keptRegs pairInSystemChanged) :=
-        fun i hkeep => (r₁₇ i (ne_of_mem_of_not_mem (by decide) hkeep.2).symm).trans (K₁₆ hkeep)
+        exact ⟨rfl, by wram_simp⟩
       obtain ⟨y, ey, Iy, ry, my⟩ := exec_pUnitDeleteCode (L := ⟨b, N, E, n⟩) x₁₇
-        ((K₁₇ (x := Reg.base) (by decide)).trans hb)
-        ((K₁₇ (x := Reg.argN) (by decide)).trans hN)
-        ((K₁₇ (x := Reg.numE) (by decide)).trans hE)
-        ((K₁₇ (x := Reg.numIn) (by decide)).trans hn)
-        ((r₁₇ Reg.passVar (by decide)).trans ((r₁₆ Reg.passVar (by decide)).trans
-          ((r₁₅ (x := Reg.passVar) (by decide)).trans v₁₄))) q₁₇ hpN heE hw (htop ▸ haddr)
-            (by rw [m₁₇]; exact hI₁₆) hP₁
-            hk₁
-      dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) q₁₇ hpN
+        heE hw (htop ▸ haddr) (by rw [m₁₇]; exact hI₁₆) hP₁ hk₁
+      dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy my
       rw [htop] at my
       have hpd : pApplyStep N E P (.pairInSystem p) = pApplyStep N E (pDeleteConstraint N
           (P.restrictAvoid N (Q / 8) ((pairCand p Q).partnerBias p).toNat 0) Hr)
@@ -1455,19 +1337,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
         simp only [pApplyStep, pPairInSystem, hpf, hpart, hLr, hLp, hL₁, List.length_cons,
           Nat.add_one_ne_zero, ↓reduceIte]
       refine ⟨y, (hdel (ExecWithin.branch_neg hc₄ (e₁₇.seq ey))).mono ?_,
-        by rw [hpd]; exact Iy,
-        (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide) (by decide)).trans
-          ((K₁₇ (x := Reg.base) (by decide)).trans hb),
-        (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide) (by decide)).trans
-          ((K₁₇ (x := Reg.argN) (by decide)).trans hN),
-        (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide) (by decide)).trans
-          ((K₁₇ (x := Reg.numE) (by decide)).trans hE),
-        (ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide) (by decide)).trans
-          ((K₁₇ (x := Reg.numIn) (by decide)).trans hn),
+        by rw [hpd]; exact Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
         fun c hc => by rw [my c hc, m₁₇]; exact hmem₁₆ c hc⟩
       unfold pairInSystemTime deleteConstraintTime pDeleteEqnTime
       omega
