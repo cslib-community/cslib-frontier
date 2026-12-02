@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
-import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Kernel-checked sign conditions for bivariate rational polynomials on boxes
@@ -58,7 +56,6 @@ subdivision.
 * `Cslib.RealRoot.biAdd`, `Cslib.RealRoot.biSub`, `Cslib.RealRoot.biSmul`,
   `Cslib.RealRoot.biMul`, `Cslib.RealRoot.biShiftU`: arithmetic of bivariate coefficient lists.
 * `Cslib.RealRoot.bernstein`: the homogeneous Bernstein coefficients in `κ` on an interval.
-* `Cslib.RealRoot.posOn`: positivity of a polynomial in one variable on an interval.
 * `Cslib.RealRoot.BoxTree`, `Cslib.RealRoot.boxCheck`, `Cslib.RealRoot.nonnegBox`,
   `Cslib.RealRoot.posBox`: the subdivision certificate and the checks.
 
@@ -67,7 +64,6 @@ subdivision.
 * `Cslib.RealRoot.biEval_biAdd`, `biEval_biSub`, `biEval_biSmul`, `biEval_biMul`,
   `biEval_biShiftU`, `Cslib.RealRoot.biEvalQ_cast`: the arithmetic is exact.
 * `Cslib.RealRoot.homEval_bernstein`: the homogeneous Bernstein identity above.
-* `Cslib.RealRoot.eval_pos_of_posOn`: soundness of `posOn`.
 * `Cslib.RealRoot.biEval_nonneg_of_nonnegBox`, `Cslib.RealRoot.biEval_pos_of_posBox`: soundness
   of the box checks.
 -/
@@ -379,27 +375,6 @@ theorem biEval_pos_of_bernstein {lo hi : ℚ} (hlh : lo < hi) {P : List (List �
     exact (mul_pos_iff_of_pos_left (pow_pos hd _)).1 h
 
 end Bernstein
-
-/-! ### Positivity in one variable -/
-
-/-- **Positivity on an interval.** Whether the polynomial with coefficient list `cs` is positive
-on `[a, b]`, or on `[a, ∞)` when `hi = none`: it has no root there and is positive at `a`. -/
-@[expose] def posOn (cs : List ℚ) (a : ℚ) (hi : Option ℚ) : Bool :=
-  rootFreeOn cs a hi && decide (0 < evalAt cs a)
-
-/-- **Soundness of `posOn`.** -/
-theorem eval_pos_of_posOn {cs : List ℚ} {a : ℚ} {hi : Option ℚ} (h : posOn cs a hi = true)
-    {x : ℝ} (hx : x ∈ bandSet a hi) : 0 < aeval x (ofCoeffList cs) := by
-  simp only [posOn, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨hr, ha⟩ := h
-  have hroot : ∀ y ∈ bandSet a hi, aeval y (ofCoeffList cs) ≠ 0 := fun y hy => by
-    rw [← eval_map_algebraMap]; exact eval_ne_zero_of_rootFreeOn hr hy
-  by_contra hneg
-  push Not at hneg
-  have ha' : 0 < aeval (a : ℝ) (ofCoeffList cs) := by rw [aeval_ratCast]; exact_mod_cast ha
-  obtain ⟨c, hc, hc0⟩ := intermediate_value_Icc' hx.1
-    (Polynomial.continuous_aeval (ofCoeffList cs)).continuousOn ⟨hneg, ha'.le⟩
-  exact hroot c ⟨hc.1, fun b hb => hc.2.trans (hx.2 b hb)⟩ hc0
 
 /-! ### Subdivision trees -/
 
