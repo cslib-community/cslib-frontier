@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 import CslibFrontier.Foundations.Data.List.ModifyLast
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 public section
@@ -133,5 +134,21 @@ example {n : ℕ} (hn : 0 < n) {ε : ℝ≥0∞} (hε : ε < 1) :
     Set.eq_univ_of_forall fun k => Or.inl (by rw [cmacRpf_nil_eq_single_key hn])
   rw [hall, (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr (by simp)] at hprob
   exact hprob.not_gt hε
+
+private def queryRepeatedEncoding : OracleDistinguisher := fun _ _ => do
+  let first ← ProbOracleComp.query ((), [true])
+  let malformed ← ProbOracleComp.query ((), [])
+  let second ← ProbOracleComp.query ((), [true])
+  return (first == [true, false]) && (first == second) && malformed.isEmpty
+
+/-- The real game reuses both sampled keys for a repeated valid query and gives the empty reply
+to a malformed query. The valid response reveals the two sampled bits in order. -/
+example :
+    ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
+      (fun _ word => word == [true]) (fun _ key _ => key) (· ++ ·) queryRepeatedEncoding 1) =
+      (BitString.uniformList 1).bind (fun k =>
+        (BitString.uniformList 1).map (fun key => k ++ key == [true, false])) := by
+  simp [randomizedPrecompositionRealGame, queryRepeatedEncoding, ProbComp.eval_bind,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, PMF.map, Function.comp_def]
 
 end Cslib.Tests.RandPrefixFreeEncoding

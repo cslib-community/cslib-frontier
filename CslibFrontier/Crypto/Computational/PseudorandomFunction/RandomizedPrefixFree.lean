@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
@@ -21,6 +22,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -34,6 +36,17 @@ prefix-compatible with probability at most `choose(Q, 2) * ε`. This is the idea
 bound toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 238, equation (6.26).
 The asymptotic word-model composition theorem applies this bound and two certified prefix-free
 reductions. The comparison with the textbook domains and the CMAC instance are tracked in #5801.
+
+## Main definitions
+
+* `randomizedPrecompositionRealGame`: evaluate the encoded query with independently sampled keys.
+
+## Main results
+
+* `toOuterMeasure_prefixCompatible_cachedIdealQueries_le`: bound the probability of an encoding
+  conflict among the valid messages cached by an ideal PRF.
+* `randomizedPrecomposition_indistinguishable`: asymptotic PRF security for randomized
+  precomposition in the strict oracle-PPT word model.
 -/
 
 public section
@@ -430,10 +443,8 @@ private theorem eval_prfRealGameOn_guardedReductionWith (seed : ℕ → ProbComp
       ProbComp.eval (reduced.run fun req => pure (reply req.2)) =
         (ProbOracleComp.runWith (fun req s => PMF.pure (reply req.2, s)) reduced ()).map
           Prod.fst := by
-    have h := ProbOracleComp.runWith_memoryless (fun req : Unit × List Bool =>
-      PMF.pure (reply req.2)) reduced ()
-    simp only [PMF.pure_map] at h
-    rw [h, PMF.map_comp, ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
+    rw [ProbOracleComp.runWith_pure_state (fun req : Unit × List Bool => reply req.2), PMF.map_comp,
+      ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
     exact (PMF.map_id _).symm
   rw [hrun]
   simp only [reduced, guardedReductionWith, ProbOracleComp.runWith_sample_bind,
@@ -618,14 +629,13 @@ private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
       · simp [unguardedRealCall, answer, hvalid])
     program [] (by simp)
   rw [hsim]
-  have h := ProbOracleComp.runWith_memoryless (fun req => PMF.pure (answer req)) program ()
-  simp only [PMF.pure_map] at h
-  rw [h, PMF.map_comp, ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret]
+  rw [ProbOracleComp.runWith_pure_state answer, PMF.map_comp, ProbOracleComp.eval_run,
+    ← OracleComp.evalWith_eq_interpret]
   exact PMF.map_id _
 
 /-- The real game for randomized precomposition draws the two keys independently, applies the
 target PRF to the encoding of each valid word, and returns the empty word for invalid calls. -/
-noncomputable def randomizedPrecompositionRealGame (seed : ℕ → ProbComp (List Bool))
+@[expose] noncomputable def randomizedPrecompositionRealGame (seed : ℕ → ProbComp (List Bool))
     (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
     (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) : ProbComp Bool := do
   let k ← BitString.sampleList n
@@ -842,7 +852,7 @@ draw the encoding key independently. Invalid calls leave the cache unchanged and
 calls reuse their entry. For a program making at most `Q` queries, the probability that the cache
 contains distinct messages with prefix-compatible encodings is at most `(Q.choose 2) * ε`.
 The encoding only needs to be randomized prefix-free on valid words, since those are the
-only words cached. The guarded real-to-ideal game hops are tracked in issue #5801. -/
+only words cached. This bound is used in `randomizedPrecomposition_indistinguishable`. -/
 theorem toOuterMeasure_prefixCompatible_cachedIdealQueries_le {K X : Type*} {α : Type}
     {seed : PMF K} {ε : ℝ≥0∞} (valid : List Bool → Bool)
     {rpf : K → {w : List Bool // valid w = true} → List X}
@@ -977,7 +987,7 @@ theorem randomizedPrecomposition_indistinguishable
     (hseed : IsPPTOn encUnary encBits seed)
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     (heval : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBits)
+      (encKeyedInput encBits) encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (hencode : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
       (fun key (q : {w : List Bool // valid n w = true}) => encode n key q.val) (ε n : ℝ≥0∞))
