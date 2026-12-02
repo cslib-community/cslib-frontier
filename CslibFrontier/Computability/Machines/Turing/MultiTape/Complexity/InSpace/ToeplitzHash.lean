@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.BinaryRec
 import Mathlib.Data.Nat.Bitwise
 
@@ -207,55 +208,36 @@ private def BitQuery.partialBit (q : BitQuery) (j : ℕ) : Bool :=
   (List.range j).foldl (fun b k => b ^^ q.term k)
     (q.args.z.testBit (q.args.o + (q.args.n + q.args.n - 1) + q.i))
 
+@[local fun_prop]
+private theorem budget_testBit {α : Type} {enc : α ↪ List Bool} {S a b : α → ℕ}
+    (ha : ComputableInSpace a enc encNat S) (hb : ComputableInSpace b enc encNat S) :
+    ComputableInSpace (fun x => (a x).testBit (b x)) enc encBool S :=
+  ComputableInSpace.budget_comp_lin (f := fun x => (a x, b x))
+    (g := fun q : ℕ × ℕ => q.1.testBit q.2) ComputableInSpace.natTestBit
+    (ComputableInSpace.linear_mul 32) (ComputableInSpace.budget_prod ha hb)
+
+@[local fun_prop]
+private theorem budget_boolXor {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {a b : α → Bool}
+    (ha : ComputableInSpace a enc encBool S) (hb : ComputableInSpace b enc encBool S) :
+    ComputableInSpace (fun x => a x ^^ b x) enc encBool S :=
+  ComputableInSpace.budget_finite (fun p : Bool × Bool => p.1 ^^ p.2)
+    (ComputableInSpace.budget_prod ha hb)
+
 /-- A round of the column loop: add the term of the next column, or stop after the last. -/
 private def bitStep (r : BitReg) (q : BitQuery) : Option BitReg :=
   if r.j < q.args.n then some ⟨r.j + 1, r.b ^^ q.term r.j⟩ else none
 
-private theorem bitStep_inSpace :
-    ComputableInSpace (fun p : BitReg × BitQuery => bitStep p.1 p.2)
-      (encPair encBitReg encBitQuery) (encOption encBitReg)
-      fun p => (encPair encBitReg encBitQuery p).length := by
-  have hr := ComputableInSpace.fst encBitReg encBitQuery
-  have hq := ComputableInSpace.snd encBitReg encBitQuery
-  have hj := encBitReg_j_budget hr
-  have ha := encBitQuery_args_budget hq
-  have hn := encToeplitzHashArgs_n_budget ha
-  have hzb := ComputableInSpace.budget_comp_lin ComputableInSpace.natTestBit
-    (ComputableInSpace.linear_mul 32)
-    (ComputableInSpace.budget_prod (encToeplitzHashArgs_z_budget ha)
-      (ComputableInSpace.budget_natAdd (encToeplitzHashArgs_o_budget ha)
-        (ComputableInSpace.budget_natAdd (encBitQuery_i_budget hq)
-          (ComputableInSpace.budget_natSub (ComputableInSpace.budget_natPred hn) hj))))
-  have hxb := ComputableInSpace.budget_comp_lin ComputableInSpace.natTestBit
-    (ComputableInSpace.linear_mul 32)
-    (ComputableInSpace.budget_prod (encToeplitzHashArgs_x_budget ha) hj)
-  have hnew := ComputableInSpace.budget_finite (encC := encBool)
-    (fun t : Bool × Bool × Bool => t.1 ^^ (t.2.1 && t.2.2))
-    (ComputableInSpace.budget_prod (encBitReg_b_budget hr) (ComputableInSpace.budget_prod hzb hxb))
-  exact (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt hj hn)
-    (ComputableInSpace.budget_optionSome
-      (encBitReg_mk_budget (ComputableInSpace.budget_natSucc hj) hnew))
-    (ComputableInSpace.budget_const none)).of_enc_eq fun _ => by
-      simp only [bitStep, BitQuery.term, decide_eq_true_eq]
-
 /-- One output bit by the column loop, in space linear in the query. -/
 private theorem partialBit_inSpace :
-    ComputableInSpace (fun q : BitQuery => q.partialBit q.args.n) encBitQuery encBool
-      fun q => (encBitQuery q).length := by
-  have hq := ComputableInSpace.budget_id (BigOLe.refl fun q => (encBitQuery q).length)
-  have ha := encBitQuery_args_budget hq
-  have hn := encToeplitzHashArgs_n_budget ha
-  have hinit := encBitReg_mk_budget (ComputableInSpace.budget_const (encB := encNat) 0)
-    (ComputableInSpace.budget_comp_lin ComputableInSpace.natTestBit
-      (ComputableInSpace.linear_mul 32)
-      (ComputableInSpace.budget_prod (encToeplitzHashArgs_z_budget ha)
-        (ComputableInSpace.budget_natAdd
-          (ComputableInSpace.budget_natAdd (encToeplitzHashArgs_o_budget ha)
-            (ComputableInSpace.budget_natPred (ComputableInSpace.budget_natAdd hn hn)))
-          (encBitQuery_i_budget hq))))
+    ComputableInSpace
+      (fun q : BitQuery => toeplitzHashBitNat q.args.n q.args.z q.args.o q.args.x q.i)
+      encBitQuery encBool fun q => (encBitQuery q).length := by
   refine (encBitReg_b_budget (ComputableInSpace.loopWith (encA := encBitQuery) (encR := encBitReg)
-    (step := fun p => bitStep p.1 p.2) (B := fun q => 8 * (encBitQuery q).length + 16)
-    (fun q j => ⟨j, q.partialBit j⟩) (fun q => q.args.n) hinit bitStep_inSpace
+    (step := fun p => bitStep p.1 p.2) (S := fun q => (encBitQuery q).length)
+    (init := fun q => ⟨0, q.args.z.testBit (q.args.o + (q.args.n + q.args.n - 1) + q.i)⟩)
+    (B := fun q => 8 * (encBitQuery q).length + 16)
+    (fun q j => ⟨j, q.partialBit j⟩) (fun q => q.args.n)
+    (by space) (by space [bitStep, BitQuery.term])
     (fun _ => rfl) (fun q j hj => ?_) (fun q => ?_) (fun q j hj => ?_))).weaken
     (.of_le_linear 10 16 fun q => by have := Nat.log2_le_self (encBitQuery q).length; omega)
   · simp [bitStep, hj, BitQuery.partialBit, List.range_succ]
@@ -263,7 +245,7 @@ private theorem partialBit_inSpace :
   · have := Turing.MultiTapeTM.length_encNat_mono hj
     have := encToeplitzHashArgs_n_length_le q.args
     have := encBitQuery_args_length_le q
-    simp only [length_encPair, encBitReg_apply, encBitRegFields, encBool_apply,
+    simp only [length_encProd, encBitReg_apply, encBitRegFields, encBool_apply,
       List.length_singleton]
     omega
 
@@ -279,26 +261,6 @@ private def hashStep (r : HashReg) (a : ToeplitzHashArgs) : Option HashReg :=
   if 0 < r.i then
     some ⟨r.i - 1, 2 * r.acc + (toeplitzHashBitNat a.n a.z a.o a.x (r.i - 1)).toNat⟩
   else none
-
-private theorem hashStep_inSpace :
-    ComputableInSpace (fun p : HashReg × ToeplitzHashArgs => hashStep p.1 p.2)
-      (encPair encHashReg encToeplitzHashArgs) (encOption encHashReg)
-      fun p => (encPair encHashReg encToeplitzHashArgs p).length := by
-  have hr := ComputableInSpace.fst encHashReg encToeplitzHashArgs
-  have ha := ComputableInSpace.snd encHashReg encToeplitzHashArgs
-  have hi := encHashReg_i_budget hr
-  have hbit := ComputableInSpace.budget_comp_linear partialBit_inSpace
-    (encBitQuery_mk_budget ha (ComputableInSpace.budget_natPred hi))
-  exact (ComputableInSpace.budget_ite
-    (ComputableInSpace.budget_natLt (ComputableInSpace.budget_const 0) hi)
-    (ComputableInSpace.budget_optionSome (encHashReg_mk_budget
-      (ComputableInSpace.budget_natPred hi)
-      (ComputableInSpace.budget_natAdd
-        (ComputableInSpace.budget_natMul (ComputableInSpace.budget_const 2)
-          (encHashReg_acc_budget hr))
-        (ComputableInSpace.budget_finite Bool.toNat hbit))))
-    (ComputableInSpace.budget_const none)).of_enc_eq fun _ => by
-      simp only [hashStep, decide_eq_true_eq]; rfl
 
 /-- Halving `m / 2 ^ k` drops bit `k` of `m`. -/
 private theorem div_two_pow_eq (m k : ℕ) :
@@ -316,14 +278,21 @@ one bit, and the bits appended so far, which are a prefix of the result and so n
 theorem computableInSpace_toeplitzHashNat :
     ComputableInSpace (fun q : ToeplitzHashArgs => toeplitzHashNat q.n q.z q.o q.x)
       encToeplitzHashArgs encNat fun q => (encToeplitzHashArgs q).length := by
-  have hq := ComputableInSpace.budget_id (BigOLe.refl fun q => (encToeplitzHashArgs q).length)
-  have hinit := encHashReg_mk_budget (encToeplitzHashArgs_n_budget hq)
-    (ComputableInSpace.budget_const (encB := encNat) 0)
   refine ((encHashReg_acc_budget (ComputableInSpace.loopWith (encA := encToeplitzHashArgs)
     (encR := encHashReg) (step := fun p => hashStep p.1 p.2)
+    (S := fun q => (encToeplitzHashArgs q).length) (init := fun q => ⟨q.n, 0⟩)
+    (T := fun p => (encProd encHashReg encToeplitzHashArgs p).length)
     (B := fun q => 8 * (encToeplitzHashArgs q).length + 16)
     (fun q j => ⟨q.n - j, toeplitzHashNat q.n q.z q.o q.x / 2 ^ (q.n - j)⟩) (fun q => q.n)
-    hinit hashStep_inSpace (fun q => ?_) (fun q j hj => ?_) (fun q => ?_)
+    (by space)
+    (by
+      have := ComputableInSpace.budget_comp_linear
+        (encIn := encProd encHashReg encToeplitzHashArgs)
+        (Bs := fun p => (encProd encHashReg encToeplitzHashArgs p).length)
+        (f := fun p : HashReg × ToeplitzHashArgs => BitQuery.mk p.2 (p.1.i - 1))
+        partialBit_inSpace (by space)
+      space [hashStep])
+    (fun q => ?_) (fun q j hj => ?_) (fun q => ?_)
     (fun q j _ => ?_))).weaken (.of_le_linear 10 16 fun q => by
       have := Nat.log2_le_self (encToeplitzHashArgs q).length
       omega)).of_enc_eq fun _ => by simp
@@ -343,7 +312,7 @@ theorem computableInSpace_toeplitzHashNat :
           (Turing.MultiTapeTM.length_encNat_eq_size q.z).symm)
     have := encToeplitzHashArgs_n_length_le q
     have := encToeplitzHashArgs_z_length_le q
-    simp only [length_encPair, encHashReg_apply, encHashRegFields]
+    simp only [length_encProd, encHashReg_apply, encHashRegFields]
     omega
 
 end Cslib.Probability

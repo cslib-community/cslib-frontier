@@ -88,7 +88,7 @@ with the prescribed one and run the verifier. -/
 theorem _root_.Cslib.Complexity.NPRelation.computableInPolyTime_decide_isWitness
     (R : NPRelation enc) :
     ComputableInPolyTime (fun p : α × List Bool => decide (R.IsWitness p.1 p.2))
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   have hV := R.computableInPolyTime_verifier
   have henc := ComputableInPolyTime.encoding_comp (ComputableInPolyTime.fst enc encBits)
   have heq (p : α × List Bool) : decide (R.IsWitness p.1 p.2) =

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -60,14 +61,11 @@ structure SubsetBagArgs where
   /-- Length of the bag list. -/
   bagLen : ℕ
 
-/-- Tuple equivalence encoding `SubsetBagArgs` into Word-RAM registers. -/
-@[expose] def SubsetBagArgs.equiv : SubsetBagArgs ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun a := (((a.scopePtr, a.scopeLen), a.bagPtr), a.bagLen)
-  invFun := fun (((sp, sl), bp), bl) => ⟨sp, sl, bp, bl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful four-word encoding of `SubsetBagArgs`. -/
+word_enc_structure encSubsetBagArgs : SubsetBagArgs where
+  scopePtr : wordWords, scopeLen : wordWords, bagPtr : wordWords, bagLen : wordWords
 
-instance : WordEncoding SubsetBagArgs := .ofEquiv SubsetBagArgs.equiv
+instance : WordEncoding SubsetBagArgs := ⟨4, encSubsetBagArgs⟩
 
 /-- Loop cursor and accumulator flag used by `subsetBagProg` and constraint scans. -/
 structure SubScanState where
@@ -76,14 +74,11 @@ structure SubScanState where
   /-- Boolean-in-`ℕ` accumulator flag (`1` while all entries pass, `0` once falsified). -/
   found : ℕ
 
-/-- Tuple equivalence encoding `SubScanState` into Word-RAM registers. -/
-@[expose] def SubScanState.equiv : SubScanState ≃ ℕ × ℕ where
-  toFun s := (s.cur, s.found)
-  invFun := fun (cur, found) => ⟨cur, found⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `SubScanState`. -/
+word_enc_structure encSubScanState : SubScanState where
+  cur : wordWords, found : wordWords
 
-instance : WordEncoding SubScanState := .ofEquiv SubScanState.equiv
+instance : WordEncoding SubScanState := ⟨2, encSubScanState⟩
 
 private def subsetBagStep (p : (ℕ × ℕ) × SubScanState) : Memory.Prog SubScanState := do
   let bagPtr := p.1.1
@@ -192,13 +187,10 @@ private structure EraseState where
   dstCur : ℕ
   skipped : ℕ
 
-private def EraseState.equiv : EraseState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.srcCur, s.dstCur), s.skipped)
-  invFun := fun ((sc, dc), sk) => ⟨sc, dc, sk⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encEraseState : EraseState where
+  srcCur : wordWords, dstCur : wordWords, skipped : wordWords
 
-private instance : WordEncoding EraseState := .ofEquiv EraseState.equiv
+private instance : WordEncoding EraseState := ⟨3, encEraseState⟩
 
 private def eraseCopyStep (env : ℕ × EraseState) : Memory.Prog EraseState := do
   let target := env.1

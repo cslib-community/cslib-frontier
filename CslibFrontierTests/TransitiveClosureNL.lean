@@ -73,9 +73,9 @@ theorem positive_reach : TC.Positive reach true := ⟨rfl, trivial⟩
 
 /-- The sentence `reach` defines the reachability query. -/
 theorem realize_reach (M : Ordered.Structure G) :
-    M ∈ Reach ↔ reach.Realize (M := M) TC.interpretation Operator.RelEnv.empty Empty.elim := by
+    M ∈ Reach ↔ reach.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim := by
   have hedge : ∀ us vs : Fin 1 → Fin M.size,
-      edgeBody.Realize TC.interpretation Operator.RelEnv.empty
+      edgeBody.Realize TC.interpretation ScopedEnv.empty
           (Sum.elim Empty.elim (TC.pair us vs)) ↔
         Structure.RelMap (L := G) Rel.edge ![us 0, vs 0] := by
     intro us vs
@@ -118,7 +118,7 @@ def NonReach : Ordered.Query G := Reachᶜ
 /-- The sentence `nonReach` defines the non-reachability query. -/
 theorem realize_nonReach (M : Ordered.Structure G) :
     M ∈ NonReach ↔
-      nonReach.Realize (M := M) TC.interpretation Operator.RelEnv.empty Empty.elim := by
+      nonReach.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim := by
   rw [nonReach, Operator.Formula.realize_neg, ← realize_reach]
   rfl
 

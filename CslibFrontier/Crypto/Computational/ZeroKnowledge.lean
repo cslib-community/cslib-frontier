@@ -284,7 +284,7 @@ theorem GenerableZeroKnowledge.advantage_negligible {α : Type} {enc : α ↪ Li
   obtain ⟨S, hS_ppt, hS_zk⟩ := h Vstar hV
   exact ⟨S, hS_ppt, fun a w z ha hw hz hw_sat adversary hadversary =>
     hS_zk a w z ha hw hz hw_sat (fun n view => adversary n (a n) (z n) view)
-      (hadversary.preprocess (input := encPair encUnary encBits)
+      (hadversary.preprocess (input := encProd encUnary encBits)
         (prepare := fun p => ((p.1, a p.1, z p.1), p.2)) (by fun_prop))⟩
 
 /-! ### Bundled computational zero-knowledge proof systems -/
@@ -330,12 +330,12 @@ structure ZKProof {α : Type} (enc : α ↪ List Bool) (A : Set α) (soundness :
   /-- `isWitness` is computable in plain polynomial time. -/
   polyTime_isWitness :
     ComputableInPolyTime (fun p : α × List Bool => isWitness p.1 p.2)
-      (encPair enc encBits) encBool
+      (encProd enc encBits) encBool
   /-- `a ∈ A` if and only if some witness `w` satisfies `isWitness a w = true`. -/
   mem_iff_exists_witness : ∀ a, a ∈ A ↔ ∃ w, isWitness a w = true
   /-- The honest verifier is uniform strict oracle PPT in `(1^n, a)`. -/
   isOraclePPT_verifier :
-    IsOraclePPTOn (encPair encUnary enc) encBool (fun p : ℕ × α => verifier p.1 p.2)
+    IsOraclePPTOn (encProd encUnary enc) encBool (fun p : ℕ × α => verifier p.1 p.2)
   /-- The PPT program realizing the honest prover's interaction with a verifier program. -/
   interact : ℕ → α → List Bool → WordOracleComp Unit (List Bool) → ProbComp (List Bool)
   /-- `interact` has the exact output distribution of `prover.run`. -/

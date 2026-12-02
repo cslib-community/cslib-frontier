@@ -18,9 +18,9 @@ An ordinary `module` client of `CslibFrontier.Crypto.Protocols.MPC.CDM`, over `Z
 
 * `replicated3` is replicated 2-out-of-3 sharing: the secret is `x₁ + x₂ + x₃` and each party
   holds two of the three summands. It is multiplicative (`replicated3_isMultiplicative`, checked
-  through the matrix form), so it is `Q2`, and a concrete gate evaluation on shares of `2` and `4`
-  returns shares of `3 = 2 * 4`. It is not strongly multiplicative, because its three singletons
-  are rejected and cover the parties (`replicated3_not_isStronglyMultiplicative`).
+  through the matrix form), and a concrete gate evaluation on shares of `2` and `4` returns shares
+  of `3 = 2 * 4`. It is not strongly multiplicative, because its three singletons are rejected and
+  cover the parties (`replicated3_not_isStronglyMultiplicative`).
 * Hypotheses of the gate theorems are probed on `replicated3`. With the entrywise recombination
   the local products of the same shares sum to `1`, not `3`. With the zero recombination every
   execution on shares of `1` and `1` reconstructs `0` (`zeroRecombination_reconstructs_zero`), so
@@ -28,9 +28,7 @@ An ordinary `module` client of `CslibFrontier.Crypto.Protocols.MPC.CDM`, over `Z
   input of party `2` (`accepted_coalition_views_depend_on_honest_input`), so privacy needs the
   coalition to be rejected.
 * `additive2` is additive 2-out-of-2 sharing. Its two singletons are rejected and cover the
-  parties, so no recombination is multiplicative (`additive2_not_isMultiplicative`); two explicit
-  sharings of `1` have vanishing local products under every recombination.
-* The threshold structure on three parties is `Q2` at threshold `2` and not at threshold `3`.
+  parties, so no recombination is multiplicative (`additive2_not_isMultiplicative`).
 -/
 
 public section
@@ -91,12 +89,6 @@ theorem replicated3_accepts_01 : replicated3.Accepts {0, 1} := by
   refine ⟨w, ?_⟩
   ext j
   fin_cases j <;> decide
-
-/-- A multiplicative span program is `Q2`; here the witness outside `{0}` and `{1}` is party
-`2`. -/
-example : ∃ i : Fin 3, i ∉ ({0} : Finset (Fin 3)) ∧ i ∉ ({1} : Finset (Fin 3)) :=
-  replicated3_isMultiplicative.isQ2 {0} {1}
-    (replicated3_not_accepts_singleton 0) (replicated3_not_accepts_singleton 1)
 
 /-- `replicated3` is multiplicative but not strongly multiplicative: the three singletons are
 rejected and cover the parties, so the access structure is not `Q3`. -/
@@ -183,9 +175,9 @@ theorem map_coalitionProduct (uv : (i : Fin 3) → MulInput replicated3 i) :
     subShare, sum_linearShare]
   exact linearReconstruct_linearShare replicated3 _ _ replicated3_accepts_01
 
-/-- `map_restrict_evalWith_mulProtocol_eq_of_restrict_eq` fails for the accepted coalition
-`{0, 1}`: `zeroInputs` and `oneAtTwo` agree on `{0, 1}`, yet the coalition's views differ in
-distribution, because it reconstructs `0` in one case and `1` in the other. -/
+/-- Honest-input dependence fails for the accepted coalition `{0, 1}`: `zeroInputs` and
+`oneAtTwo` agree on `{0, 1}`, yet the coalition's views differ in distribution, because it
+reconstructs `0` in one case and `1` in the other. -/
 theorem accepted_coalition_views_depend_on_honest_input :
     Finset.restrict ({0, 1} : Finset (Fin 3)) zeroInputs = Finset.restrict {0, 1} oneAtTwo ∧
       ((mulProtocol replicated3 replicated3Rho).evalWith noOracleWorld zeroInputs).map
@@ -207,19 +199,6 @@ theorem accepted_coalition_views_depend_on_honest_input :
     have hsupp := congrArg PMF.support hmap
     rw [PMF.support_pure, PMF.support_pure] at hsupp
     exact hne (Set.singleton_eq_singleton_iff.mp hsupp)
-
-/-- For the rejected coalition `{0}` the same two input tuples give the same views. -/
-example :
-    ((mulProtocol replicated3 replicated3Rho).evalWith noOracleWorld zeroInputs).map
-        (fun r => Finset.restrict {0} r.fst) =
-      ((mulProtocol replicated3 replicated3Rho).evalWith noOracleWorld oneAtTwo).map
-        (fun r => Finset.restrict {0} r.fst) := by
-  refine map_restrict_evalWith_mulProtocol_eq_of_restrict_eq replicated3 replicated3Rho
-    (replicated3_not_accepts_singleton 0) (funext fun ⟨i, hi⟩ => ?_)
-  fin_cases i
-  · rfl
-  · exact absurd hi (by decide)
-  · exact absurd hi (by decide)
 
 /-! ### Additive 2-out-of-2 sharing is not multiplicative -/
 
@@ -250,22 +229,5 @@ theorem additive2_not_isMultiplicative (ρ : ProductRecombination additive2) :
   fin_cases i
   · exact h0 (by decide)
   · exact h1 (by decide)
-
-/-- The explicit obstruction: the sharings `(0, 1)` and `(1, 0)` of `1` have local products that
-sum to `0` under every recombination, while the product of the secrets is `1`. -/
-example (ρ : ProductRecombination additive2) :
-    ∑ i, localProduct additive2 ρ i
-      (linearShare additive2 ![0] 1 i) (linearShare additive2 ![1] 1 i) = 0 := by
-  have h0 : linearShare additive2 ![0] 1 0 = 0 := by decide
-  have h1 : linearShare additive2 ![1] 1 1 = 0 := by decide
-  rw [Fin.sum_univ_two, h0, h1, localProduct_zero_left, localProduct_zero_right, add_zero]
-
-/-! ### The `Q2` boundary for threshold structures -/
-
-/-- On three parties, threshold `2` is `Q2` (two single parties do not cover) and threshold `3`
-is not (two pairs do). -/
-example :
-    (AccessStructure.threshold (Fin 3) 2).IsQ2 ∧ ¬ (AccessStructure.threshold (Fin 3) 3).IsQ2 := by
-  simp [AccessStructure.threshold_isQ2_iff]
 
 end CslibFrontierTests.Crypto.CDM

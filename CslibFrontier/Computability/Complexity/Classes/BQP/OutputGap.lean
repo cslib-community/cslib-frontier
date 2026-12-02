@@ -117,13 +117,13 @@ section Resources
 variable {α : Type} {enc : α ↪ List Bool}
 
 private theorem poly_patternWires {ps : α → List (ℕ × Bool)}
-    (hps : ComputableInPolyTime ps enc (encList (encPair encUnary encBool))) :
+    (hps : ComputableInPolyTime ps enc (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => patternWires (ps a)) enc (encList encUnary) := by
   unfold patternWires
   fun_prop
 
 private theorem poly_patternZeros {ps : α → List (ℕ × Bool)}
-    (hps : ComputableInPolyTime ps enc (encList (encPair encUnary encBool))) :
+    (hps : ComputableInPolyTime ps enc (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => patternZeros (ps a)) enc (encList encUnary) := by
   unfold patternZeros
   fun_prop
@@ -171,7 +171,7 @@ theorem exists_expTimePolySpace_prefixGap {gs : α → List GateCode} {X : α �
       c.ExpTimePolySpace fun a =>
         A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2)) := by
   have hps : ComputableInPolyTime (fun a => (S a).zip (pre a)) enc
-      (encList (encPair encUnary encBool)) :=
+      (encList (encProd encUnary encBool)) :=
     (zip encUnary encBool).comp (hS.prod (bitsToList.comp hpre))
   obtain ⟨A, c, hc⟩ := exists_expTimePolySpace_gapValue (poly_patternWires hps)
     (listAppend' hgs (poly_flipCodes (poly_patternZeros hps))) hX

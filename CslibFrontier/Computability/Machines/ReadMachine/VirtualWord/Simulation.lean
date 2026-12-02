@@ -181,7 +181,7 @@ theorem emit_loaded (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) 
 theorem length_encState_le (enc : σ ↪ List Bool) (s : State σ) :
     (encState enc s).length ≤ 8 * s.runtime.header.length +
       4 * (encNat s.runtime.cursor).length + (enc s.outer).length + 23 := by
-  simp only [encState_apply, encStateFields, length_encPair]
+  simp only [encState_apply, encStateFields, length_encProd]
   have := Runtime.length_encState_le s.runtime
   omega
 
@@ -193,7 +193,7 @@ theorem length_resume_le (enc : σ ↪ List Bool) (p : Runtime.Input)
       ⟨Evaluator.loaded p, s⟩)).length ≤
         32 * ((encData p.data).length + Nat.log2 (Runtime.encInput p).length + 1) + 1 + B := by
   rw [resume M p hc s k]
-  simp only [encState_apply, encStateFields, length_encPair]
+  simp only [encState_apply, encStateFields, length_encProd]
   have hr := Runtime.length_run_le p (t := 2 * (encData p.data).length + 2) le_rfl
   rcases p with ⟨d, x⟩
   dsimp only at hr hB ⊢
@@ -344,14 +344,14 @@ theorem length_run_le (enc : σ ↪ List Bool) (p : Input) (T B : ℕ)
     32 * ((encData p.val.data).length + Nat.log2 (Runtime.encInput p.val).length + 1) + 1 + B
   by_cases hi : t ≤ 2 * (encData p.val.data).length + 2
   · rw [run_initializing M p.val hi]
-    simp only [encState_apply, encStateFields, length_encPair]
+    simp only [encState_apply, encStateFields, length_encProd]
     have hr := Runtime.length_run_le p.val hi
     have hb := hB 0 (Nat.zero_le _)
     rw [QueryMachine.run_zero] at hb
     omega
   · rw [show t = 2 * (encData p.val.data).length + 2 +
         (t - (2 * (encData p.val.data).length + 2)) by omega, run_loaded M p.val p.property]
-    simp only [encState_apply, encStateFields, length_encPair]
+    simp only [encState_apply, encStateFields, length_encProd]
     have hr := Runtime.length_run_le p.val (t := 2 * (encData p.val.data).length + 2) le_rfl
     have hb := hB (t - (2 * (encData p.val.data).length + 2)) (by omega)
     rcases p with ⟨⟨d, x⟩, hp⟩

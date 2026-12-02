@@ -186,7 +186,7 @@ private theorem encMonotoneCircuitValue_dualTableauInstance (w : List Bool) :
     encMonotoneCircuitValue (dualTableauInstance tm C d w) = (dualSpec tm C d).output w := by
   rw [encMonotoneCircuitValue_apply, encCircuitValue_apply]
   simp only [toDeMorgan, dualTableauInstance, Circuit.code_mapOp, Monotone.code_dualRail,
-    Tableau.code_circuit, Tableau.gates, encPair_apply, encUnary_apply, encBits_apply,
+    Tableau.code_circuit, Tableau.gates, encProd_apply, encUnary_apply, encBits_apply,
     Monotone.ofFn_railBitString, List.map_cons, List.map_nil, encList_cons, encList_nil,
     List.append_nil, delimit_eq_doubled, doubled_append]
   have hw : List.ofFn (fun i : Fin w.length => w[i]) = w := List.ofFn_getElem
@@ -258,7 +258,7 @@ theorem computableInLogSpace_dualTableauInstance :
       encMonotoneCircuitValue := by
   have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
-      simp only [length_encPair, encBool_apply, wBudget]
+      simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
   have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
   have hn := fst' (snd' hs)

@@ -213,8 +213,8 @@ private theorem resume_inSpace (weight : Query Context → ℕ) (answer : τ →
       (fun q => (encQuery encContext q).length))
     (ha : ComputableInSpace answer encT encBool (fun t => (encT t).length)) :
     ComputableInSpace (fun p : (Query Context ⊕ Bool) × τ => resume weight answer p.1 p.2)
-      (encPair (encCaller encContext) encT) (encCaller encContext)
-      (fun p => (encPair (encCaller encContext) encT p).length) := by
+      (encProd (encCaller encContext) encT) (encCaller encContext)
+      (fun p => (encProd (encCaller encContext) encT p).length) := by
   have hq := fst (encQuery encContext) encT
   have ht := snd (encQuery encContext) encT
   have hleft := edgeQuery_budget encContext hq (budget_comp_linear hw hq)

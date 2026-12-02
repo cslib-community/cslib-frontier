@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Equivalence
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0WindowEncoding
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Problem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Standard encodings of finite-window configurations and tape words
@@ -30,36 +29,7 @@ noncomputable section
 
 namespace Cslib.Complexity.NCL.TM0Window
 open Turing.TM0Window Turing.MultiTapeTM Cslib.PostCorrespondence.OfTM0.Letter
-variable {Γ Q : Type} [Finite Γ] [Finite Q]
-
-/-- The framed stable tape word is produced in polynomial time from its four fields. -/
-@[fun_prop]
-private theorem computableInPolyTime_stableWord :
-    ComputableInPolyTime (fun c : Cfg Γ Q => Rules.word (.stable c)) (encCfg (Γ := Γ) (Q := Q))
-      (encList (encFinite (Symbol Γ Q))) := by
-  have hL : ComputableInPolyTime
-      (fun c : Cfg Γ Q => c.left.reverse.map fun a => (sym (a, false) : Symbol Γ Q))
-      (encCfg (Γ := Γ) (Q := Q)) (encList (encFinite (Symbol Γ Q))) :=
-    (ComputableInPolyTime.of_finite _).map.comp
-      ((ComputableInPolyTime.listReverse _).comp (by fun_prop))
-  have hR : ComputableInPolyTime
-      (fun c : Cfg Γ Q => c.right.map fun a => (sym (a, true) : Symbol Γ Q))
-      (encCfg (Γ := Γ) (Q := Q)) (encList (encFinite (Symbol Γ Q))) :=
-    (ComputableInPolyTime.of_finite _).map.comp (by fun_prop)
-  have hp : ComputableInPolyTime (fun c : Cfg Γ Q => (c.state, c.scanned))
-      (encCfg (Γ := Γ) (Q := Q)) (encPair (encFinite Q) (encFinite Γ)) := by fun_prop
-  have hhead : ComputableInPolyTime
-      (fun c : Cfg Γ Q => (cell (.running c.state) (c.scanned, false) : Symbol Γ Q))
-      (encCfg (Γ := Γ) (Q := Q)) (encFinite (Symbol Γ Q)) :=
-    (ComputableInPolyTime.of_finite
-      (fun p : Q × Γ => (cell (.running p.1) (p.2, false) : Symbol Γ Q))).comp
-      hp
-  simpa only [Rules.word, Rules.frame, List.cons_append, List.nil_append,
-    List.append_assoc] using
-    (ComputableInPolyTime.const (lb : Symbol Γ Q)).cons'
-      (hL.listAppend' (hhead.cons' (hR.listAppend' (ComputableInPolyTime.const [rb]))))
-
-variable [Fintype (Symbol Γ Q)]
+variable {Γ Q : Type} [Finite Γ] [Finite Q] [Fintype (Symbol Γ Q)]
 
 /-- Number the actual stable tape word in its fixed finite alphabet. -/
 @[expose] noncomputable def numberedWord (c : Cfg Γ Q) :
@@ -70,8 +40,18 @@ variable [Fintype (Symbol Γ Q)]
 @[fun_prop]
 theorem computableInPolyTime_numberedWord :
     ComputableInPolyTime (numberedWord (Γ := Γ) (Q := Q)) (encCfg (Γ := Γ) (Q := Q))
-      (HWord.encWord (Fintype.card (Symbol Γ Q))) :=
-  (ComputableInPolyTime.of_finite _).map.comp computableInPolyTime_stableWord
+      (HWord.encWord (Fintype.card (Symbol Γ Q))) := by
+  refine (ComputableInPolyTime.of_finite (encIn := encFinite (Symbol Γ Q))
+      (Fintype.equivFin (Symbol Γ Q) : Symbol Γ Q → _)).map.comp
+    (g := fun c : Cfg Γ Q => Rules.word (.stable c)) ?_
+  have : ComputableInPolyTime (fun a : Γ => (sym (a, false) : Symbol Γ Q))
+      (encFinite Γ) (encFinite (Symbol Γ Q)) := .of_finite _
+  have : ComputableInPolyTime (fun a : Γ => (sym (a, true) : Symbol Γ Q))
+      (encFinite Γ) (encFinite (Symbol Γ Q)) := .of_finite _
+  have : ComputableInPolyTime (fun p : Q × Γ => (cell (.running p.1) (p.2, false) : Symbol Γ Q))
+      (encProd (encFinite Q) (encFinite Γ)) (encFinite (Symbol Γ Q)) := .of_finite _
+  dsimp only [Rules.word, Rules.frame]
+  polytime
 
 end Cslib.Complexity.NCL.TM0Window
 

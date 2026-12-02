@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SharpTwoSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.Relabel
@@ -358,61 +358,25 @@ private theorem parityQuery_eq_zipIdx (φ : CNF ℕ) (odd : Bool) :
       (stepClauses φ i ab).relabel label) = _
   simp only [relabel_stepClauses]
 
-private theorem computableInPolyTime_blockLabel (offset : ℕ) :
-    ComputableInPolyTime (fun i => blockLabel i offset) encNat encNat := by
-  unfold blockLabel
-  apply ComputableInPolyTime.binary_add' _ (ComputableInPolyTime.const offset)
-  exact ComputableInPolyTime.binary_mul.comp
-    ((ComputableInPolyTime.const 6).prod ComputableInPolyTime.id')
-
-open ComputableInPolyTime in
-private theorem computableInPolyTime_gate {α : Type} {input : α ↪ List Bool}
-    {s : α → ℕ} {l : α → Literal ℕ} (hs : ComputableInPolyTime s input encNat)
-    (hl : ComputableInPolyTime l input (encPair encNat encBool)) :
-    ComputableInPolyTime (fun x => gate (s x) (l x)) input (encClause encNat) :=
-  cons' (hs.prod (const false)) (cons' hl (const []))
-
-open ComputableInPolyTime in
-private theorem computableInPolyTime_flipGate :
-    ComputableInPolyTime
-      (fun p : ℕ × Literal ℕ => gate p.1 (blockLabel p.2.1 0, !p.2.2))
-      (encPair encNat (encPair encNat encBool)) (encClause encNat) := by
-  have hl := (computableInPolyTime_blockLabel 0).comp ((snd encNat (encPair encNat encBool)).fst')
-  have hnot : ComputableInPolyTime Bool.not encBool encBool := of_finite _
-  have hb := hnot.comp ((snd encNat (encPair encNat encBool)).snd')
-  exact computableInPolyTime_gate (fst encNat _) (hl.prod hb)
-
 /-- Encode the clause with binary variable labels, followed by its unary position. -/
 private abbrev encIndexedClause : (Clause ℕ × ℕ) ↪ List Bool :=
-  encPair (encClause encNat) encUnary
+  encProd (encClause encNat) encUnary
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_indexedStep (ab : Choice) :
     ComputableInPolyTime (fun ci : Clause ℕ × ℕ => indexedStep ci.1 ci.2 ab)
       encIndexedClause encCNF := by
-  have hi := unary_to_binary.comp (snd (encClause encNat) encUnary)
-  have hs : ComputableInPolyTime (fun ci => blockLabel ci.2 (selectorOffset ab))
-      encIndexedClause encNat :=
-    (computableInPolyTime_blockLabel (selectorOffset ab)).comp hi
-  have hstart := (computableInPolyTime_blockLabel 1).comp hi
-  have hend : ComputableInPolyTime (fun ci => blockLabel (ci.2 + 1) 1) encIndexedClause encNat := by
-    simpa only [Function.comp_def, blockLabel, Nat.mul_add, Nat.mul_one, Nat.add_assoc] using
-      (computableInPolyTime_blockLabel 7).comp hi
-  have htail : ComputableInPolyTime
-      (fun ci : Clause ℕ × ℕ =>
-        if ab.1 = ab.2 then [] else ci.1.map fun l =>
-          gate (blockLabel ci.2 (selectorOffset ab)) (blockLabel l.1 0, !l.2))
-      encIndexedClause encCNF := by
-    by_cases h : ab.1 = ab.2
-    · simp only [ite_eq_left h]
-      exact const []
-    · simp only [ite_eq_right h]
-      exact mapWith computableInPolyTime_flipGate hs (fst (encClause encNat) encUnary)
-  unfold indexedStep
-  exact cons' (computableInPolyTime_gate hs (hstart.prod (const ab.1)))
-    (cons' (computableInPolyTime_gate hs (hend.prod (const ab.2))) htail)
+  unfold indexedStep gate blockLabel
+  by_cases h : ab.1 = ab.2
+  · simp only [h, ↓reduceIte]
+    polytime [encIndexedClause, encCNF]
+  · simp only [h, ↓reduceIte]
+    have : ComputableInPolyTime (fun ci : Clause ℕ × ℕ => ci.1.map fun l =>
+        [(6 * ci.2 + selectorOffset ab, false), (6 * l.1 + 0, !l.2)])
+        encIndexedClause encCNF :=
+      ComputableInPolyTime.mapWithInput (by polytime [encIndexedClause])
+        (by polytime [encIndexedClause])
+    polytime [encIndexedClause, encCNF]
 
-open ComputableInPolyTime in
 /-- Each parity query is computable in polynomial time on multitape machines with binary
 CNF variable labels. Only positions introduced by the list traversal use unary counters. -/
 @[fun_prop]
@@ -422,19 +386,13 @@ theorem computableInPolyTime_parityQuery (odd : Bool) :
   have hblocks : ComputableInPolyTime
       (fun ci : Clause ℕ × ℕ => choices.flatMap (indexedStep ci.1 ci.2))
       encIndexedClause encCNF :=
-    flatMapConst choices (fun ab _ => computableInPolyTime_indexedStep ab)
+    ComputableInPolyTime.flatMapConst choices (fun ab _ => computableInPolyTime_indexedStep ab)
   have hbody : ComputableInPolyTime
       (fun φ : CNF ℕ => φ.zipIdx.flatMap fun ci => choices.flatMap (indexedStep ci.1 ci.2))
       encCNF encCNF :=
-    flatMapWithInput (zipIdx (encClause encNat)) (hblocks.comp (snd encCNF _))
-  have hlen : ComputableInPolyTime (fun φ : CNF ℕ => φ.length) encCNF encUnary :=
-    CNF.computableInPolyTime_length (V := ℕ)
-      (id' : ComputableInPolyTime (fun φ : CNF ℕ => φ) encCNF (encCNFOver encNat))
-  have hnum := (computableInPolyTime_blockLabel 1).comp (unary_to_binary.comp hlen)
-  have hend : ComputableInPolyTime (fun φ => [(blockLabel φ.length 1, odd)])
-      encCNF (encClause encNat) :=
-    cons' (hnum.prod (const odd)) (const [])
-  exact cons' (const [(blockLabel 0 1, false)]) (cons' hend hbody)
+    ComputableInPolyTime.flatMapWithInput (by polytime)
+      (hblocks.comp (ComputableInPolyTime.snd encCNF encIndexedClause))
+  polytime [blockLabel, encCNF]
 
 /-- Every clause of a parity query has width at most two. -/
 theorem width_parityQuery (φ : CNF ℕ) (odd : Bool) :

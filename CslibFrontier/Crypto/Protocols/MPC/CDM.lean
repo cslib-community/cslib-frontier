@@ -12,36 +12,37 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linea
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# Multiplication from multiplicative linear secret sharing (Cramer–Damgård–Maurer)
+# Multiplicative linear secret sharing and one-round multiplication step
+
+This module provides a standalone algebraic and exact-`PMF` core for multiplicative monotone span
+programs and a one-round, view-only-private multiplication gate (after Cramer–Damgård–Maurer,
+EUROCRYPT 2000, and `Q2`/`Q3` after Hirt–Maurer, PODC 1997), as an intermediate step toward
+MPC multiplication from LSSS (#5829). No primary-source theorem/page locators or
+`CslibFrontierResults/` entries are claimed here, and gate privacy is **view-only**
+(`I.restrict r.fst`) with an unrestricted `ProbComp` simulator rather than joint view-and-output
+`PerfectSemiHonestPrivate` with a PPT efficiency certificate (#5829, #5293).
 
 A monotone span program `P : MonotoneSpanProgram F Party` shares a secret `a` as
 `linearShare P k a i = P.matrix i *ᵥ Fin.cons a k`
-(`CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear`). Sums of sharings are
-sharings of sums, so addition gates are local. Cramer, Damgård and Maurer observed that
-multiplication gates are also one round of local work and resharing as soon as the product of two
-secrets is a fixed linear combination of the parties' *local* products of share entries. This
-module formalizes that notion and the resulting semi-honest multiplication gate.
-
-A family `ρ : ProductRecombination P` gives party `i` a square matrix `ρ i` over its own rows, and
-`localProduct P ρ i u v = u ⬝ᵥ (ρ i *ᵥ v)` is the corresponding combination of the entries
-`u j * v k` of the tensor of two of its shares. `IsMultiplicative P ρ` says that the local products
-of any two sharings add up to the product of the secrets. It is the matrix identity
+(`CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear`). A family
+`ρ : ProductRecombination P` gives party `i` a square matrix `ρ i` over its own rows, and
+`localProduct P ρ i u v = u ⬝ᵥ (ρ i *ᵥ v)` combines the tensor entries `u j * v k` of two
+shares. `IsMultiplicative P ρ` asserts that the local products of any two sharings add up to the
+product of the secrets, equivalently the matrix identity
 `∑ i, (P.matrix i)ᵀ * ρ i * P.matrix i = Matrix.single 0 0 1`
-(`isMultiplicative_iff_sum_transpose_mul`), so for a concrete span program it is a finite check.
+(`isMultiplicative_iff_sum_transpose_mul`).
 
 In the gate `mulProtocol P ρ`, party `s` holds a pair of shares, reshares its local product under
 a fresh uniform key and sends party `j` its sub-share; party `j` outputs the sum of the sub-shares
-it receives. For a multiplicative `ρ` and inputs that share `a` and `b`, the outputs are the
-sharing of `a * b` under the sum of the fresh keys (`output_mulProtocol_eq_linearShare_mul`). For
-every coalition `I` that `P` rejects and *every* input tuple, the views of `I` are distributed as
-`mulViewSim P ρ I` run on the inputs of `I` alone, where honest senders share `0`
-(`map_restrict_evalWith_mulProtocol`). Privacy needs no multiplicativity: it is the privacy of the
-resharing step.
+it receives. For a multiplicative `ρ` and inputs sharing `a` and `b`, every supported execution
+outputs a sharing of `a * b` under the sum of the fresh keys
+(`output_mulProtocol_eq_linearShare_mul`). For every coalition `I` that `P` rejects and every
+input tuple, the views `I.restrict r.fst` are distributed as `mulViewSim P ρ I` run on the inputs
+of `I` alone, where honest senders share `0` (`map_restrict_evalWith_mulProtocol`).
 
-Multiplicativity constrains the access structure. If `P` is multiplicative, no two rejected
+Multiplicativity constrains the access structure: if `P` is multiplicative, no two rejected
 coalitions cover the parties (`IsMultiplicative.isQ2`); if it is strongly multiplicative, no three
-do (`IsStronglyMultiplicative.isQ3`). Additive 2-out-of-2 sharing, for example, is not
-multiplicative for any `ρ`.
+do (`IsStronglyMultiplicative.isQ3`).
 
 ## Main definitions
 
@@ -62,9 +63,9 @@ multiplicative for any `ρ`.
 
 * `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.isQ2_iff_compl`,
   `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.threshold_isQ2_iff`,
-  `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.threshold_isQ3`: `Q2` says that the
+  `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.threshold_isQ3_iff`: `Q2` says that the
   complement of an unauthorized coalition is authorized; the `t`-threshold structure is `Q2` iff
-  `2 * t ≤ card + 1`, and `Q3` if `3 * t ≤ card + 2`.
+  `2 * t ≤ card + 1`, and `Q3` iff `3 * t ≤ card + 2`.
 * `Cslib.Crypto.Protocols.MPC.CDM.isMultiplicative_iff_sum_transpose_mul`: the matrix form of
   multiplicativity.
 * `Cslib.Crypto.Protocols.MPC.CDM.IsMultiplicative.sum_localProduct_linearShare`: the local
@@ -73,47 +74,40 @@ multiplicative for any `ρ`.
   `Cslib.Crypto.Protocols.MPC.CDM.IsStronglyMultiplicative.isQ3`,
   `Cslib.Crypto.Protocols.MPC.CDM.IsStronglyMultiplicative.exists_isMultiplicative`: necessity of
   `Q2` and `Q3`.
-* `Cslib.Crypto.Protocols.MPC.CDM.sum_linearShare`,
-  `Cslib.Crypto.Protocols.MPC.CDM.IsMultiplicative.sum_linearShare_localProduct`: resharing the
-  local products and adding the sub-shares gives a sharing of `a * b`.
+* `Cslib.Crypto.Protocols.MPC.CDM.sum_linearShare`: finite sums of shares share the sum of secrets
+  under the sum of keys.
 * `Cslib.Crypto.Protocols.MPC.CDM.evalWith_mulProtocol`,
   `Cslib.Crypto.Protocols.MPC.CDM.output_mulProtocol`,
   `Cslib.Crypto.Protocols.MPC.CDM.output_mulProtocol_eq_linearShare_mul`,
   `Cslib.Crypto.Protocols.MPC.CDM.linearReconstruct_output_mulProtocol_eq_mul`: execution and
   output correctness of the gate.
 * `Cslib.Crypto.Protocols.MPC.CDM.map_restrict_evalWith_mulProtocol`,
-  `Cslib.Crypto.Protocols.MPC.CDM.map_restrict_evalWith_mulProtocol_eq_of_restrict_eq`,
-  `Cslib.Crypto.Protocols.MPC.CDM.bind_map_restrict_evalWith_mulProtocol_eq`: view simulation
-  for rejected coalitions, independence of the honest parties' inputs, and independence of the
-  two shared secrets when the inputs are fresh sharings.
+  `Cslib.Crypto.Protocols.MPC.CDM.bind_map_restrict_evalWith_mulProtocol_eq`: view-only simulation
+  for rejected coalitions and secret independence of coalition views on fresh sharings (step
+  toward #5829; simulator efficiency tracked in #5293).
 
 ## Scope
 
-The definitions of multiplicative and strongly multiplicative span programs and the gate follow
-Cramer, Damgård and Maurer (EUROCRYPT 2000) as the authors of this module recall them. The paper
-was not at hand, so no statement numbers or page locators are given, the paper has no entry in
-`references.bib`, and nothing here is claimed to be a word-for-word rendering. The `Q2` and `Q3`
-conditions are those of Hirt and Maurer (PODC 1997), cited the same way.
-
-The following are not formalized: the converse constructions of the paper (every `Q2` structure
-with a span program has a multiplicative one of at most twice the size, and the `Q3` analogue);
-security against active adversaries, which is what strong multiplicativity is for; and joint
-view-and-output privacy of the gate against a functionality (`PerfectSemiHonestPrivate`). The
-privacy theorems are about the views of a rejected coalition, as for the Shamir gate in
-`CslibFrontier.Crypto.Protocols.MPC.BGW`. The simulator is an arbitrary `ProbComp` with no
-efficiency certificate (#5293).
-
-Messages in `allToAllSchedule` have one type for all receivers, while sub-shares have the
-receiver-dependent type `LinearShare P j`. A message to `j` is therefore the family
-`Pi.single j subshare : SubShares P`, which is zero away from `j`; it carries exactly the
-sub-share of `j`.
+* Standalone formalization after Cramer, Damgård, and Maurer (EUROCRYPT 2000) and Hirt and Maurer
+  (PODC 1997); no primary-source statement numbers or page locators are verified or cited here, and
+  this module does not register a cited result in `CslibFrontierResults/` (#5829).
+* Open gaps tracked in #5829: the converse `Q2` and `Q3` span-program constructions (every `Q2`
+  structure with a span program has a multiplicative one of at most twice the size, and the `Q3`
+  analogue); security against active adversaries; and joint view-and-output privacy against an
+  ideal multiplication functionality (`PerfectSemiHonestPrivate`).
+* As in `CslibFrontier.Crypto.Protocols.MPC.BGW`, privacy is stated only for the restricted
+  views of a rejected coalition, and the simulator is an unrestricted `ProbComp` with no PPT
+  efficiency certificate (#5293).
+* Messages in `allToAllSchedule` have one type for all receivers, while sub-shares have the
+  receiver-dependent type `LinearShare P j`. A message to `j` is therefore the family
+  `Pi.single j subshare : SubShares P`, which is zero away from `j`.
 
 ## References
 
 * R. Cramer, I. Damgård, and U. Maurer, "General Secure Multi-Party Computation from any Linear
-  Secret-Sharing Scheme", EUROCRYPT 2000.
+  Secret-Sharing Scheme", EUROCRYPT 2000 (background only; no locators verified here).
 * M. Hirt and U. Maurer, "Complete Characterization of Adversaries Tolerable in Secure Multi-Party
-  Computation", PODC 1997.
+  Computation", PODC 1997 (background only; no locators verified here).
 -/
 
 public section
@@ -178,22 +172,50 @@ theorem threshold_isQ2_iff [Fintype Party] (t : ℕ) :
     rw [threshold_authorized_iff] at hs hu
     omega
 
-/-- The `t`-threshold access structure is `Q3` when `3 * t ≤ card + 2`: three coalitions of at
+/-- The `t`-threshold access structure is `Q3` iff `3 * t ≤ card + 2`: three coalitions of at
 most `t - 1` parties each cannot cover the parties. -/
-theorem threshold_isQ3 [Fintype Party] {t : ℕ} (h : 3 * t ≤ Fintype.card Party + 2) :
-    (threshold Party t).IsQ3 := by
+theorem threshold_isQ3_iff [Fintype Party] (t : ℕ) :
+    (threshold Party t).IsQ3 ↔ 3 * t ≤ Fintype.card Party + 2 := by
   classical
-  intro s u w hs hu hw
-  by_contra hcover
-  have hsub : (Finset.univ : Finset Party) ⊆ s ∪ u ∪ w := fun i _ => by
-    by_contra hi
-    rw [Finset.mem_union, Finset.mem_union, not_or, not_or] at hi
-    exact hcover ⟨i, hi.left.left, hi.left.right, hi.right⟩
-  have hcard := (Finset.card_le_card hsub).trans
-    ((Finset.card_union_le _ w).trans (Nat.add_le_add_right (Finset.card_union_le s u) _))
-  rw [Finset.card_univ] at hcard
-  rw [threshold_authorized_iff] at hs hu hw
-  omega
+  refine ⟨fun h => ?_, fun h s u w hs hu hw => ?_⟩
+  · by_contra hlt
+    have hm : Fintype.card Party ≤ 3 * (t - 1) := by omega
+    obtain ⟨e⟩ := Fintype.truncEquivFin Party
+    let s := Finset.univ.filter fun p : Party => (e p).val < t - 1
+    let u := Finset.univ.filter fun p : Party => t - 1 ≤ (e p).val ∧ (e p).val < 2 * (t - 1)
+    let w := Finset.univ.filter fun p : Party => 2 * (t - 1) ≤ (e p).val
+    have hcard_ico : ∀ a b : ℕ, ∀ S : Finset Party,
+        (∀ p ∈ S, a ≤ (e p).val ∧ (e p).val < b) → S.card ≤ b - a := by
+      intro a b S hS
+      refine (Finset.card_le_card_of_injOn (fun p => (e p).val)
+        (fun p hp => Finset.mem_Ico.mpr (hS p hp))
+        (fun x _ y _ hxy => e.injective (Fin.ext hxy))).trans_eq (Nat.card_Ico a b)
+    have hs : s.card ≤ t - 1 := by
+      simpa [Nat.sub_zero] using hcard_ico 0 (t - 1) s fun p hp =>
+        ⟨Nat.zero_le _, (Finset.mem_filter.mp hp).right⟩
+    have hu : u.card ≤ t - 1 := by
+      have := hcard_ico (t - 1) (2 * (t - 1)) u fun p hp => (Finset.mem_filter.mp hp).right
+      omega
+    have hw : w.card ≤ t - 1 := by
+      have := hcard_ico (2 * (t - 1)) (3 * (t - 1)) w fun p hp =>
+        ⟨(Finset.mem_filter.mp hp).right, (e p).isLt.trans_le hm⟩
+      omega
+    obtain ⟨i, his, hiu, hiw⟩ := h s u w
+      (by rw [threshold_authorized_iff]; omega)
+      (by rw [threshold_authorized_iff]; omega)
+      (by rw [threshold_authorized_iff]; omega)
+    simp only [s, u, w, Finset.mem_filter, Finset.mem_univ, true_and] at his hiu hiw
+    omega
+  · by_contra hcover
+    have hsub : (Finset.univ : Finset Party) ⊆ s ∪ u ∪ w := fun i _ => by
+      by_contra hi
+      rw [Finset.mem_union, Finset.mem_union, not_or, not_or] at hi
+      exact hcover ⟨i, hi.left.left, hi.left.right, hi.right⟩
+    have hcard := (Finset.card_le_card hsub).trans
+      ((Finset.card_union_le _ w).trans (Nat.add_le_add_right (Finset.card_union_le s u) _))
+    rw [Finset.card_univ] at hcard
+    rw [threshold_authorized_iff] at hs hu hw
+    omega
 
 end Q2
 
@@ -316,16 +338,6 @@ theorem IsMultiplicative.sum_localProduct_linearShare {P : MonotoneSpanProgram F
     {ρ : ProductRecombination P} (hρ : IsMultiplicative P ρ) (k₁ k₂ : LinearKey P) (a b : F) :
     ∑ i, localProduct P ρ i (linearShare P k₁ a i) (linearShare P k₂ b i) = a * b := by
   simpa [linearShare] using hρ (Fin.cons a k₁) (Fin.cons b k₂)
-
-/-- Resharing the local products of sharings of `a` and `b` under keys `κ s` and adding the
-sub-shares gives the sharing of `a * b` under the key `∑ s, κ s`. -/
-theorem IsMultiplicative.sum_linearShare_localProduct {P : MonotoneSpanProgram F Party}
-    {ρ : ProductRecombination P} (hρ : IsMultiplicative P ρ) (k₁ k₂ : LinearKey P) (a b : F)
-    (κ : Party → LinearKey P) (j : Party) :
-    ∑ s, linearShare P (κ s)
-        (localProduct P ρ s (linearShare P k₁ a s) (linearShare P k₂ b s)) j =
-      linearShare P (∑ s, κ s) (a * b) j := by
-  rw [sum_linearShare, hρ.sum_localProduct_linearShare]
 
 /-- A multiplicative span program recognizes a `Q2` access structure: two rejected coalitions
 cannot cover the parties. Otherwise the kernel vectors of the two coalitions give sharings of `1`
@@ -505,9 +517,11 @@ sub-shares, and lets every other sender share `0` instead of its local product. 
     mulViewOf P i.val (uvI i) (κ i.val) fun s =>
       if hs : s ∈ I then subShare P ρ s (uvI ⟨s, hs⟩) (κ s) i.val else linearShare P (κ s) 0 i.val
 
-/-- Privacy of the views in `mulProtocol`: for every coalition `I` that `P` rejects and every
-input tuple `uv`, the views of `I` are distributed as `mulViewSim P ρ I` run on the inputs of `I`
-alone. No multiplicativity is assumed, and `uv` need not consist of sharings. -/
+/-- View-only privacy step for `mulProtocol` (intermediate building block toward #5829, with
+simulator efficiency tracked in #5293; not joint view-and-output `PerfectSemiHonestPrivate`): for
+every coalition `I` that `P` rejects and every input tuple `uv`, the views `I.restrict r.fst` of
+`I` are distributed as `mulViewSim P ρ I` run on the inputs of `I` alone. No multiplicativity is
+assumed, and `uv` need not consist of sharings. -/
 theorem map_restrict_evalWith_mulProtocol (P : MonotoneSpanProgram F (Fin m))
     (ρ : ProductRecombination P) {I : Finset (Fin m)} (hI : ¬ P.Accepts I)
     (uv : (i : Fin m) → MulInput P i) :
@@ -532,18 +546,11 @@ theorem map_restrict_evalWith_mulProtocol (P : MonotoneSpanProgram F (Fin m))
     simp only [hs, ↓reduceDIte, subShare, Pi.add_apply, δ, ↓reduceIte]
     exact hshare
 
-/-- The views of a rejected coalition `I` in `mulProtocol` do not depend on the inputs of the
-other parties: two input tuples that agree on `I` give the same distribution of views of `I`. -/
-theorem map_restrict_evalWith_mulProtocol_eq_of_restrict_eq (P : MonotoneSpanProgram F (Fin m))
-    (ρ : ProductRecombination P) {I : Finset (Fin m)} (hI : ¬ P.Accepts I)
-    {uv uv' : (i : Fin m) → MulInput P i} (huv : I.restrict uv = I.restrict uv') :
-    ((mulProtocol P ρ).evalWith noOracleWorld uv).map (fun r => I.restrict r.fst) =
-      ((mulProtocol P ρ).evalWith noOracleWorld uv').map (fun r => I.restrict r.fst) := by
-  rw [map_restrict_evalWith_mulProtocol P ρ hI, map_restrict_evalWith_mulProtocol P ρ hI, huv]
-
-/-- Privacy of the gate on fresh sharings: when the two factors `a` and `b` are shared under
-independent uniform keys and the parties run `mulProtocol`, the views of a rejected coalition `I`,
-which include its input shares, have a distribution that does not depend on `(a, b)`. -/
+/-- View-only privacy step on fresh sharings (intermediate building block toward #5829, with
+simulator efficiency tracked in #5293; not joint view-and-output `PerfectSemiHonestPrivate`): when
+the two factors `a` and `b` are shared under independent uniform keys and the parties run
+`mulProtocol`, the views `I.restrict r.fst` of a rejected coalition `I`, which include its input
+shares, have a distribution that does not depend on `(a, b)`. -/
 theorem bind_map_restrict_evalWith_mulProtocol_eq (P : MonotoneSpanProgram F (Fin m))
     (ρ : ProductRecombination P) {I : Finset (Fin m)} (hI : ¬ P.Accepts I) (a b a' b' : F) :
     ((PMF.uniformOfFintype (LinearKey P × LinearKey P)).bind fun k =>

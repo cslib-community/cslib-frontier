@@ -113,20 +113,17 @@ theorem rank_map_of_field [Finite m] {L : Type*} [CommSemiring L] [StrongRankCon
   classical
   have := Fintype.ofFinite m
   have := Fintype.ofFinite n
-  obtain ⟨r, hr, C, D, hA⟩ : ∃ r, r = A.rank ∧ ∃ (C : Matrix m (Fin r) K)
-      (D : Matrix (Fin r) n K), A = C * D := ⟨_, rfl, A.exists_eq_mul_rank⟩
-  have hmap : A.map f = C.map f * D.map f := by rw [hA, Matrix.map_mul]
+  obtain ⟨C, D, hA⟩ := A.exists_eq_mul_rank
+  generalize hr : A.rank = r at C D hA ⊢
   have hD : D.rank = Fintype.card (Fin r) :=
     le_antisymm D.rank_le_card_height <| by
-      calc Fintype.card (Fin r) = A.rank := (Fintype.card_fin r).trans hr
-        _ = (C * D).rank := congrArg rank hA
-        _ ≤ D.rank := rank_mul_le_right C D
+      rw [Fintype.card_fin]
+      exact hr.symm.trans_le (congrArg rank hA ▸ rank_mul_le_right C D)
   have hC : Cᵀ.rank = Fintype.card (Fin r) := by
     rw [rank_transpose]
-    refine le_antisymm C.rank_le_card_width ?_
-    calc Fintype.card (Fin r) = A.rank := (Fintype.card_fin r).trans hr
-      _ = (C * D).rank := congrArg rank hA
-      _ ≤ C.rank := rank_mul_le_left C D
+    exact le_antisymm C.rank_le_card_width <| by
+      rw [Fintype.card_fin]
+      exact hr.symm.trans_le (congrArg rank hA ▸ rank_mul_le_left C D)
   obtain ⟨D', hD'⟩ := exists_mul_eq_one_of_rank_eq_card hD
   obtain ⟨E, hE⟩ := exists_mul_eq_one_of_rank_eq_card hC
   have hE' : Eᵀ * C = 1 := by rw [← transpose_transpose C, ← transpose_mul, hE, transpose_one]
@@ -134,13 +131,11 @@ theorem rank_map_of_field [Finite m] {L : Type*} [CommSemiring L] [StrongRankCon
     rw [← Matrix.map_mul, ← Matrix.map_mul, hA, ← Matrix.mul_assoc, hE', Matrix.one_mul, hD',
       Matrix.map_one _ f.map_zero f.map_one]
   refine le_antisymm ?_ ?_
-  · calc (A.map f).rank ≤ (C.map f).rank := hmap ▸ rank_mul_le_left _ _
-      _ ≤ Fintype.card (Fin r) := rank_le_card_width _
-      _ = A.rank := (Fintype.card_fin r).trans hr
-  · calc A.rank = (1 : Matrix (Fin r) (Fin r) L).rank := by rw [rank_one, Fintype.card_fin, hr]
-      _ = (Eᵀ.map f * A.map f * D'.map f).rank := by rw [hone]
-      _ ≤ (Eᵀ.map f * A.map f).rank := rank_mul_le_left _ _
-      _ ≤ (A.map f).rank := rank_mul_le_right _ _
+  · calc (A.map f).rank ≤ (C.map f).rank := by
+          rw [hA, Matrix.map_mul]; exact rank_mul_le_left _ _
+      _ ≤ r := by simpa using rank_le_card_width (C.map f)
+  · calc r = (Eᵀ.map f * A.map f * D'.map f).rank := by rw [hone, rank_one, Fintype.card_fin]
+      _ ≤ (A.map f).rank := (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
 
 omit [Finite n] in
 /-- The natural rank of a finite matrix agrees with the cardinal rank of its linear map. -/
@@ -153,10 +148,8 @@ theorem natCast_rank_eq_rank_toLin' [Fintype n] [DecidableEq n] (M : Matrix m n 
 theorem rank_eq_zero_iff {C : Matrix m n K} : C.rank = 0 ↔ C = 0 := by
   classical
   have := Fintype.ofFinite n
-  refine ⟨fun h => ?_, fun h => h ▸ rank_zero⟩
-  rw [← finrank_range_mulVecLin, Submodule.finrank_eq_zero, LinearMap.range_eq_bot] at h
-  ext i j
-  have := congrFun (LinearMap.congr_fun h (Pi.single j 1)) i
-  rwa [mulVecLin_apply, mulVec_single_one, col_apply] at this
+  refine ⟨fun h => Matrix.toLin'.injective ?_, fun h => h ▸ rank_zero⟩
+  rw [map_zero, Matrix.toLin'_apply']
+  exact LinearMap.range_eq_bot.1 (Submodule.finrank_eq_zero.1 (C.finrank_range_mulVecLin.trans h))
 
 end Matrix

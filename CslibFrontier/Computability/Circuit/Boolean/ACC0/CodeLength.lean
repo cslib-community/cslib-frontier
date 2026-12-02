@@ -233,7 +233,7 @@ theorem length_encCode_le_of_arity_le (c : Circuit extSignature n m) {F : ℕ}
     have hargs : (encList encNat line.code.2).length ≤ F * (2 * L + 1) := by
       have h := length_encList_encNat_wires_le line.wires fun j => hwire (line.wires j)
       exact h.trans (Nat.mul_le_mul_right _ (hF k))
-    rw [Circuit.encGate, length_encPair, Line.code_fst]
+    rw [Circuit.encGate, length_encProd, Line.code_fst]
     nlinarith
   have hgates := length_encList_le (Circuit.encGate encExtOp) c.code.1
     (b := 7 * ((F + 1) * (L + 1))) fun gate hg => by
@@ -246,7 +246,7 @@ theorem length_encCode_le_of_arity_le (c : Circuit extSignature n m) {F : ℕ}
       length_encList_encNat_wires_le c.outputs fun j => hwire (c.outputs j)
   have hLP : 2 * L + 1 ≤ 2 * ((F + 1) * (L + 1)) := by nlinarith
   have hP : 1 ≤ (F + 1) * (L + 1) := Nat.one_le_iff_ne_zero.2 (by positivity)
-  rw [Circuit.encCode, length_encPair,
+  rw [Circuit.encCode, length_encProd,
     show 32 * (F + 1) * (L + 1) * (c.size + m + 1) =
       32 * ((F + 1) * (L + 1)) * (c.size + m + 1) by ring]
   generalize (F + 1) * (L + 1) = P at hgates hLP hP ⊢

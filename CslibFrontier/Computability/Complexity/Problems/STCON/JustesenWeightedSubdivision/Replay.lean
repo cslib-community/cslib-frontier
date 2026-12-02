@@ -141,7 +141,7 @@ The missing state reports rejection, and a returned false bit is preserved as `s
 theorem justesenWeightedSubdivisionChoice_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
     let M := (justesenWeightedSubdivisionCallback ntm).withRejectingChoice
     let enc := encOption encJustesenSubdivisionState
-    let encNext := encPair enc encReadChoice
+    let encNext := encProd enc encReadChoice
     ComputableInSpace M.query enc encNat (fun s => (enc s).length) ∧
     ComputableInSpace M.next encNext enc (fun p => (encNext p).length) ∧
     ComputableInSpace M.halted enc encBool (fun s => (enc s).length) ∧
