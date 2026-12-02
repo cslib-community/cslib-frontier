@@ -33,10 +33,14 @@ example (reply : Bool) :
 
 open scoped Polynomial
 
--- At the modulus degree, the decoder keeps the constant coefficient and ignores a surplus bit.
+-- Modulo zero the surplus bit survives reduction, so truncating the tape changes the result.
 example :
-    (decodeBinaryEvaluationPoint (Polynomial.X : (ZMod 2)[X]) 1 [true, true] :
-      AdjoinRoot (Polynomial.X : (ZMod 2)[X])) = 1 := by
-  simp [decodeBinaryEvaluationPoint, Cslib.polyOfBits_cons, BitString.bitEquiv_symm_true]
+    (decodeBinaryEvaluationPoint (0 : (ZMod 2)[X]) 1 [true, true] : AdjoinRoot 0) ≠
+      AdjoinRoot.mk 0 (polyOfBits [true, true]) := by
+  change AdjoinRoot.mk 0 (polyOfBits [true]) ≠ AdjoinRoot.mk 0 (polyOfBits [true, true])
+  rw [ne_eq, AdjoinRoot.mk_eq_mk, zero_dvd_iff]
+  intro h
+  have hcoeff := congrArg (fun p : (ZMod 2)[X] => p.coeff 1) (sub_eq_zero.mp h)
+  simp [BitString.bitEquiv_symm_true] at hcoeff
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck
