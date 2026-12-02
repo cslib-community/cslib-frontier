@@ -142,6 +142,15 @@ structure CommitmentPhase : Type where
   openDelivered : Bool := false
   deriving DecidableEq, Repr
 
+/-- `CommitmentPhase` is finite (three Boolean flags). -/
+instance instFiniteCommitmentPhase : Finite CommitmentPhase :=
+  Finite.of_equiv (Bool × Bool × Bool) {
+    toFun := fun (op, rd, od) => ⟨op, rd, od⟩
+    invFun := fun ph => (ph.opened, ph.recDelivered, ph.openDelivered)
+    left_inv := fun ⟨_, _, _⟩ => rfl
+    right_inv := fun ⟨_, _, _⟩ => rfl
+  }
+
 /-- Internal state of `fcomVal sender E`: initially `idle`, and `active v phase` once `sender` has
 committed to `v`. -/
 inductive ValComState (E : Type) : Type
