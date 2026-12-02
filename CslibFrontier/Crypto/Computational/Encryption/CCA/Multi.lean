@@ -662,6 +662,16 @@ private theorem eval_cca2GameOn_cca2MultiToSingleAt {Msg Out : Type} [Inhabited 
       simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.pure_bind, PMF.bind_const]
 
+/-- Signed difference equality from a cross-added `ENNReal` probability identity on `PMF Bool`. -/
+theorem succProbability_sub_eq_of_add_eq {p₁ p₂ q₁ q₂ : PMF Bool}
+    (h : p₁ true + q₂ true = p₂ true + q₁ true) :
+    (Game.succProbability p₁ : ℝ) - Game.succProbability p₂ =
+      (Game.succProbability q₁ : ℝ) - Game.succProbability q₂ := by
+  have hreal := congrArg ENNReal.toReal h
+  simp only [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hreal ⊢
+  linarith
+
 /-- **Single-step hybrid identity for multi-challenge CCA** ([BonehShoup2023], Theorem 12.1,
 printed p. 468): at any hybrid index `split : ℕ`, the signed success-probability gap between
 `cca2MultiHybridGameOn ... split` and `cca2MultiHybridGameOn ... (split + 1)` equals the signed
@@ -690,36 +700,22 @@ theorem cca2MultiHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
         (ProbComp.eval
           (cca2GameOn valid encOut keyGen encrypt decrypt
             (cca2MultiToSingleAt valid encrypt decBound adversary split) true n)) := by
-  have hadd :
-      ProbComp.eval
-        (cca2MultiHybridGameOn valid encOut keyGen encrypt decrypt adversary split n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (cca2MultiToSingleAt valid encrypt decBound adversary split) true n) true =
-      ProbComp.eval
-        (cca2MultiHybridGameOn valid encOut keyGen encrypt decrypt adversary (split + 1) n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (cca2MultiToSingleAt valid encrypt decBound adversary split) false n) true := by
-    rw [eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
-        split false n hdecBound,
-      eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
-        split true n hdecBound]
-    simp only [cca2MultiHybridGameOn, ProbComp.eval_bind]
-    refine PMF.bind_apply_add_eq_on_support fun keys _ =>
-      PMF.bind_apply_add_eq_on_support fun ⟨⟨challenges, stateA⟩, ⟨⟩⟩ _ => ?_
-    by_cases hall : challenges.all (fun p => valid n keys.1 p.1 p.2) = true
-    · by_cases hlt : split < challenges.length
-      · simp [hall, decide_eq_true hlt, add_comm]
-      · have hle : challenges.length ≤ split := Nat.le_of_not_lt hlt
-        simp [hall, decide_eq_false hlt, cca2MultiHybridCont, List.take_of_length_le hle,
-          List.take_of_length_le (Nat.le_add_right_of_le hle), List.drop_eq_nil_of_le hle,
-          List.drop_eq_nil_of_le (Nat.le_add_right_of_le hle)]
-    · simp [hall, ProbComp.eval_pure]
-  have hreal := congrArg ENNReal.toReal hadd
-  simp only [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hreal ⊢
-  linarith
+  refine succProbability_sub_eq_of_add_eq ?_
+  rw [eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
+      split false n hdecBound,
+    eval_cca2GameOn_cca2MultiToSingleAt valid encOut keyGen encrypt decrypt decBound adversary
+      split true n hdecBound]
+  simp only [cca2MultiHybridGameOn, ProbComp.eval_bind]
+  refine PMF.bind_apply_add_eq_on_support fun keys _ =>
+    PMF.bind_apply_add_eq_on_support fun ⟨⟨challenges, stateA⟩, ⟨⟩⟩ _ => ?_
+  by_cases hall : challenges.all (fun p => valid n keys.1 p.1 p.2) = true
+  · by_cases hlt : split < challenges.length
+    · simp [hall, decide_eq_true hlt, add_comm]
+    · have hle : challenges.length ≤ split := Nat.le_of_not_lt hlt
+      simp [hall, decide_eq_false hlt, cca2MultiHybridCont, List.take_of_length_le hle,
+        List.take_of_length_le (Nat.le_add_right_of_le hle), List.drop_eq_nil_of_le hle,
+        List.drop_eq_nil_of_le (Nat.le_add_right_of_le hle)]
+  · simp [hall, ProbComp.eval_pure]
 
 /-- Signed hybrid gap for batch-challenge multi-challenge CCA, a step toward [BonehShoup2023],
 Theorem 12.1 (printed p. 468) for batch challenges only: when every supported Phase 1 challenge
