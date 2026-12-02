@@ -20,6 +20,7 @@ import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import Mathlib.Topology.LocallyConstant.Basic
 import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -1035,16 +1036,13 @@ theorem IsIronedVirtualValue.setIntegral_Ioi_eq_revenueEnvelope {μ : Measure �
       simp only [ψ, indicator_of_mem htM, indicator_of_mem hqM]
       exact hconst_v _ (Ioo_subset_Ioc_self hvt)
         (by simpa only [Metric.mem_ball, Real.dist_eq] using hball)
-    have hopen : ∀ P : ℝ → Prop, IsOpen {q ∈ Ioo a b | P (ψ q)} := fun P =>
-      isOpen_iff_mem_nhds.2 fun q ⟨hq, hPq⟩ =>
-        Filter.mem_of_superset (Filter.inter_mem (Ioo_mem_nhds hq.1 hq.2) (hloc q hq))
-          fun _ ⟨ht, heq⟩ => ⟨ht, heq ▸ hPq⟩
-    have hψ_const : ∀ q ∈ Ioo a b, ψ q = ψ q₀ := fun q hq => by
-      by_contra hne
-      obtain ⟨_, _, hw1, hw2⟩ := isPreconnected_Ioo _ _ (hopen (· = ψ q₀)) (hopen (· ≠ ψ q₀))
-        (fun t ht => (em (ψ t = ψ q₀)).imp (And.intro ht) (And.intro ht))
-        ⟨q₀, ⟨ha_lt, hb_gt⟩, ⟨ha_lt, hb_gt⟩, rfl⟩ ⟨q, hq, hq, hne⟩
-      exact hw2.2 hw1.2
+    have hψ_lc : IsLocallyConstant fun q : Ioo a b => ψ q :=
+      (IsLocallyConstant.iff_eventually_eq _).2 fun q =>
+        continuous_subtypeVal.continuousAt.eventually (hloc q q.property)
+    have hψ_const : ∀ q ∈ Ioo a b, ψ q = ψ q₀ :=
+      have : PreconnectedSpace (Ioo a b) :=
+        isPreconnected_iff_preconnectedSpace.mp isPreconnected_Ioo
+      fun q hq => hψ_lc.apply_eq_of_preconnectedSpace ⟨q, hq⟩ ⟨q₀, ha_lt, hb_gt⟩
     have hG_seg : ∀ {r : ℝ}, a < r → r ≤ b → G r - G a = ψ q₀ * (r - a) := fun {r} har hrb => by
       rw [hdiff har.le, setIntegral_congr_fun measurableSet_Ioo fun t ht =>
         hψ_const t ⟨ht.1, ht.2.trans_le hrb⟩, setIntegral_const,
