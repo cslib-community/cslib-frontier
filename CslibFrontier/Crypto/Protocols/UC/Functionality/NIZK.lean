@@ -1052,7 +1052,8 @@ private theorem nizkInput_decode_len (w : List Bool) :
         have h2 : w.length - 1 - 1 - 1 ≤ w.length :=
           (Nat.sub_le _ 1).trans ((Nat.sub_le _ 1).trans (Nat.sub_le _ 1))
         calc 8 * (undelimit w.tail.tail.tail).length + 4 * (dropDelimited w.tail.tail.tail).length
-            = 4 * (2 * (undelimit w.tail.tail.tail).length + (dropDelimited w.tail.tail.tail).length) :=
+            = 4 * (2 * (undelimit w.tail.tail.tail).length +
+              (dropDelimited w.tail.tail.tail).length) :=
               by omega
           _ ≤ 4 * w.length := by omega
       · simp only [Decoder.sum, hw, hw1, hw2, ↓reduceIte, nizkInputEquiv, Equiv.coe_fn_symm_mk]
