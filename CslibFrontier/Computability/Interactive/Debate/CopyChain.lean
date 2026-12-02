@@ -12,9 +12,9 @@ import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -311,12 +311,11 @@ theorem not_sound_default_of_lipschitzAt_run (T : ℕ) (hT : 51 ≤ T) (O : Quer
           (sumHandler ProbComp.unifOracle ((copyChain : Machine Query).stepLaw O))
           (run (Params.default 1 T) A B) true := by
   refine ⟨lipschitzAt_run_copyChain 1 O (T + 1), by simp [evalWith_run_copyChain], ?_⟩
-  have hT' : (0 : ℝ) ≤ T := Nat.cast_nonneg T
   -- The grid is large.
   have hgrid : (5000 : ℝ) ≤ ((Params.default 1 T).grid : ℝ) := by
     have hfail : (1 : ℝ) / (100 * (T + 1)) / 2 ≤ 1 / 200 := by
       rw [div_div, div_le_div_iff₀ (by positivity) (by norm_num)]
-      nlinarith
+      linarith
     have hexp : (1 : ℝ) / 200 ≤ Real.exp (-1) := by
       rw [Real.exp_neg, one_div, inv_le_inv₀ (by norm_num) (Real.exp_pos 1)]
       linarith [Real.exp_one_lt_d9]
@@ -334,20 +333,15 @@ theorem not_sound_default_of_lipschitzAt_run (T : ℕ) (hT : 51 ≤ T) (O : Quer
     rw [NNReal.coe_one, mul_one]
   -- The claim `⌊N / 100⌋ / N` lies in `[49 / 5000, 1 / 100]`.
   have hk1 : 100 * ((Params.default 1 T).grid / 100) ≤ (Params.default 1 T).grid := by omega
-  have hk2 : (Params.default 1 T).grid < 100 * ((Params.default 1 T).grid / 100) + 100 := by
-    omega
-  have hk1' : 100 * (((Params.default 1 T).grid / 100 : ℕ) : ℝ) ≤
-      ((Params.default 1 T).grid : ℝ) := by exact_mod_cast hk1
-  have hk2' : ((Params.default 1 T).grid : ℝ) <
-      100 * (((Params.default 1 T).grid / 100 : ℕ) : ℝ) + 100 := by exact_mod_cast hk2
+  have hk2 : (Params.default 1 T).grid < 100 * ((Params.default 1 T).grid / 100) + 100 := by omega
   refine exists_proposer_two_fifths_lt (Params.default 1 T) O
     ((Params.default 1 T).grid / 100) (by omega) (by omega) ?_
     (Params.default_pos one_pos T).2.2.1 (δ₀ := 49 / 5000) (n₀ := 52) (by norm_num)
     (by norm_num) ?_ (show 52 ≤ T + 1 by omega) (by norm_num)
   · rw [htol, div_lt_div_iff₀ hR (by norm_num)]
-    linarith
+    cast_linarith
   · rw [div_le_div_iff₀ (by norm_num) hR]
-    linarith
+    cast_linarith
 
 /-! ### The constants of the source -/
 
@@ -385,19 +379,17 @@ theorem not_sound_figure1_of_lipschitzAt_run (T : ℕ) (hT : 307 ≤ T) (O : Que
           (sumHandler ProbComp.unifOracle ((copyChain : Machine Query).stepLaw O))
           (run (Params.figure1 1 T) A B) true := by
   refine ⟨lipschitzAt_run_copyChain 1 O T, by simp [evalWith_run_copyChain], ?_⟩
-  have hT' : (307 : ℝ) ≤ T := by exact_mod_cast hT
   have hd : ⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ = 150 := by
     rw [NNReal.coe_one, mul_one]
     exact Nat.ceil_natCast 150
   -- The grid is large.
   have hgrid : (4320000 : ℝ) ≤ ((Params.figure1 1 T).grid : ℝ) := by
     have hlog : (1 : ℝ) ≤ Real.log (100 * T) := by
-      rw [Real.le_log_iff_exp_le (by positivity)]
-      linarith [Real.exp_one_lt_d9]
+      rw [Real.le_log_iff_exp_le (by cast_linarith)]
+      cast_linarith [Real.exp_one_lt_d9]
     calc (4320000 : ℝ) ≤ 192 * ((⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 * Real.log (100 * T) := by
           rw [hd]
-          push_cast
-          nlinarith
+          cast_nlinarith
       _ ≤ _ := Nat.le_ceil _
   have hgridN : 4320000 ≤ (Params.figure1 1 T).grid := by exact_mod_cast hgrid
   have hsamples : 0 < (Params.figure1 1 T).verifierSamples := by
@@ -411,21 +403,15 @@ theorem not_sound_figure1_of_lipschitzAt_run (T : ℕ) (hT : 307 ≤ T) (O : Que
     norm_num
   -- The claim `⌈R / 601⌉ / R` lies in `[1 / 601, 1 / 600)`.
   have hR : (0 : ℝ) < ((Params.figure1 1 T).grid : ℝ) := by linarith
-  have hk1 : (Params.figure1 1 T).grid ≤ 601 * (((Params.figure1 1 T).grid + 600) / 601) := by
-    omega
-  have hk2 : 600 * (((Params.figure1 1 T).grid + 600) / 601) < (Params.figure1 1 T).grid := by
-    omega
-  have hk1' : ((Params.figure1 1 T).grid : ℝ) ≤
-      601 * ((((Params.figure1 1 T).grid + 600) / 601 : ℕ) : ℝ) := by exact_mod_cast hk1
-  have hk2' : 600 * ((((Params.figure1 1 T).grid + 600) / 601 : ℕ) : ℝ) <
-      ((Params.figure1 1 T).grid : ℝ) := by exact_mod_cast hk2
+  have hk1 : (Params.figure1 1 T).grid ≤ 601 * (((Params.figure1 1 T).grid + 600) / 601) := by omega
+  have hk2 : 600 * (((Params.figure1 1 T).grid + 600) / 601) < (Params.figure1 1 T).grid := by omega
   refine exists_proposer_two_fifths_lt (Params.figure1 1 T) O
     (((Params.figure1 1 T).grid + 600) / 601) (by omega) (by omega) ?_ hsamples
     (δ₀ := 1 / 601) (n₀ := 307) (by norm_num) (by norm_num) ?_ hT
     (by rw [show (1 : ℝ) - 1 / 601 = 600 / 601 by norm_num]; exact pow_307_lt)
   · rw [htol, div_lt_div_iff₀ hR (by norm_num)]
-    linarith
+    cast_linarith
   · rw [div_le_div_iff₀ (by norm_num) hR]
-    linarith
+    cast_linarith
 
 end Cslib.Interactive.Debate
