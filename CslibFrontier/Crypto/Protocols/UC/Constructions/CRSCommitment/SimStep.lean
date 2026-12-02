@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Ports
-public import CslibFrontier.Crypto.Protocols.UC.PPT
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -39,6 +39,8 @@ time from the unary security parameter.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.length_encCRSSimRec`: constructor-wise encoded length of
+  `encCRSSimRec`.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_init_isPPTOn`: initialization, followed by the encoding
   of the initial state, is uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_handle_isOraclePPTOn`: one word-level activation over
@@ -84,7 +86,7 @@ private def crsSimCommitDecoder : Decoder encCRSSimCommit :=
 
 /-- Bijective payload representation of `CRSSimRec` as `Bool ⊕ Option CRSCommitMsg`
 (`waiting ↦ inl false`, `opened ↦ inl true`, `committed c? ↦ inr c?`). -/
-@[expose] def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg where
+private def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg where
   toFun
     | .waiting => .inl false
     | .opened => .inl true
@@ -99,8 +101,17 @@ private def crsSimCommitDecoder : Decoder encCRSSimCommit :=
 /-- Binary encoding of a `CRSSimRec` via `encSum encBool (encOption encCRSCommitMsg)`:
 `waiting ↦ [false, false]`, `opened ↦ [false, true]`, `committed none ↦ [true]` and
 `committed (some c) ↦ true :: true :: encCRSCommitMsg c`. -/
-@[expose] def encCRSSimRec : CRSSimRec ↪ List Bool :=
+def encCRSSimRec : CRSSimRec ↪ List Bool :=
   CRSSimRec.equivSum.toEmbedding.trans (encSum encBool (encOption encCRSCommitMsg))
+
+/-- The encoded length of a `CRSSimRec` constructor. -/
+theorem length_encCRSSimRec (r : CRSSimRec) :
+    (encCRSSimRec r).length = match r with
+      | .waiting => 2
+      | .opened => 2
+      | .committed none => 1
+      | .committed (some c) => (encCRSCommitMsg c).length + 2 := by
+  rcases r with _ | (_ | c) | _ <;> rfl
 
 /-- Total polynomial-time decoder for `encCRSSimRec`. -/
 private def crsSimRecDecoder : Decoder encCRSSimRec :=
@@ -130,17 +141,8 @@ def crsSimStateDecoder : Decoder encCRSSimState :=
 
 /-- `WordCodec` for `CRSSimState` backed by `encCRSSimState` and `crsSimStateDecoder`, used by the
 certificate of `crsCommitSim` at every security parameter and corruption set. -/
-def crsSimWordCodec : WordCodec CRSSimState where
-  enc := encCRSSimState
-  decode := crsSimStateDecoder.decode
-  decode_enc := crsSimStateDecoder.decode_enc
-
-/-- `crsSimWordCodec.enc` is `encCRSSimState`. -/
-@[simp] theorem crsSimWordCodec_enc : crsSimWordCodec.enc = encCRSSimState := by rfl
-
-/-- `crsSimWordCodec.decode` is `crsSimStateDecoder.decode`. -/
-@[simp] theorem crsSimWordCodec_decode : crsSimWordCodec.decode = crsSimStateDecoder.decode := by
-  rfl
+abbrev crsSimWordCodec : WordCodec CRSSimState :=
+  WordCodec.ofDecoder crsSimStateDecoder
 
 /-! ### Lowered typed programs of the simulator -/
 
@@ -189,8 +191,6 @@ private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α
     (hk : ∀ r, Low enc lim out (fun a => k a r)) :
     Low enc lim out (fun a => queryNet (q a) >>= k a) := by
   have := finite_commitmentOutput
-  have hfirst := (IsOraclePPTOn.query_take (Operation := idealI.Channel) () hq.encoding_comp
-    hlim).map fcomIdealNetPort.replyDecoder.computableInPolyTime
   have hsecond := IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply)
     (tag := Prod.snd)
     (branch := fun r (pair : α × IdealR) =>
@@ -200,10 +200,8 @@ private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α
       (ComputableInPolyTime.fst enc fcomIdealNetPort.reply))
   exact ⟨(IsOraclePPTOn.bind_with
     (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
-    hfirst hsecond).congr fun _ _ _ _ => by
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, queryNet,
-        ProbOracleComp.simulate_query]
-      rfl⟩
+    (fcomIdealNetPort.isOraclePPTOn_netCall hq hlim) hsecond).congr fun _ _ _ _ => by
+      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]⟩
 
 private theorem low_query_then {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
     {out : γ ↪ List Bool} {q : α → IdealQ} {k : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
@@ -463,7 +461,7 @@ private enc_structure encSimFrame (F : PrimeOrderGroupFamily) : SimFrame F where
   corrupted : (encFinite (Finset (Fin 2))), shape : (encFinite QShape), c : encCRSCommitMsg,
   o : encCRSOpenMsg, st : encCRSSimState
 
-/-- One activation of the simulator on a delimit, with the query and the state forced into the
+/-- One activation of the simulator on a frame, with the query and the state forced into the
 shapes `kq`, `b` and `k`. -/
 private def simBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (kq : QShape) (b : Bool) (k : RecShape) (fr : SimFrame F) :
@@ -591,7 +589,7 @@ private theorem isOraclePPTOn_simBranch_simTag (F : PrimeOrderGroupFamily) :
       (simBranch F t.1 t.2.1 t.2.2.1 t.2.2.2 fr))
     (by unfold simTag; fun_prop) fun t => (lowBranch F t.1 t.2.1 t.2.2.1 t.2.2.2).lowered
 
-/-- The delimit of an activation with parameter `p`, request `q` and state `st`. -/
+/-- The frame of an activation with parameter `p`, request `q` and state `st`. -/
 private def simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (p : PPTParam 2) (q : RealQ)
     (st : CRSSimState) : SimFrame F :=
   { secParam := p.secParam, lim := p.replyBound, desc := d p.secParam, corrupted := p.corrupted,
@@ -649,7 +647,7 @@ theorem crsCommitSim_handle_isOraclePPTOn (F : PrimeOrderGroupFamily) {d : ℕ �
       (ComputableInPolyTime.snd realReplyEnc encCRSSimState).encoding_comp
   refine (((isOraclePPTOn_simBranch_simTag F).map hpost).preprocess hframe).congr
     fun x _ _ _ => ?_
-  simp only [simBranch_simFrame, wordHandle, crsSimWordCodec_enc, crsSimWordCodec_decode]
+  simp only [simBranch_simFrame, wordHandle]
   rfl
 
 /-- Initializing `crsCommitSim F d` and encoding the initial state with `crsSimWordCodec` is
@@ -673,7 +671,6 @@ theorem crsCommitSim_init_isPPTOn (F : PrimeOrderGroupFamily) {d : ℕ → F.Des
     · refine IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
         (IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
           (ComputableInPolyTime.isPPTOn ?_)) <;> fun_prop
-  simp only [crsSimWordCodec_enc]
   exact hinit.map (ComputableInPolyTime.of_eq fun _ => rfl)
 
 end

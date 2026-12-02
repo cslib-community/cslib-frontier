@@ -66,8 +66,6 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeVerify`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeExtract`: the dual-mode primitives are
   computable in polynomial time on the word encodings.
-* `Cslib.Crypto.Protocols.UC.exists_length_dualModeCommit_clampCRS_le`: commitments under a clamped
-  CRS triple have length polynomial in the length of the encoded group description.
 
 ## References
 
@@ -429,36 +427,5 @@ and commitment is computable in polynomial time. -/
   exact (hc₂.beq hxC).ite' (.const (some false))
     ((hc₂.beq (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hxC hw)).ite'
       (.const (some true)) (.const none))
-
-/-- Commitments under a clamped CRS triple and a reduced exponent have encoded length polynomial in
-the length of the encoded group description, uniformly in the triple, the bit and the exponent. The
-words of the triple need not encode group elements, so `elemLenBound` itself need not bound the
-result. -/
-theorem exists_length_dualModeCommit_clampCRS_le (F : PrimeOrderGroupFamily) :
-    ∃ c k : ℕ, ∀ (desc : F.Desc) (crs : CRSTriple) (b : Bool) (r : ℕ),
-      (encCRSCommitMsg (dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) b
-        (r % F.order desc))).length ≤ c * ((F.encDesc desc).length + 1) ^ k := by
-  have hcommit := (computableInPolyTime_dualModeCommit F
-    (enc := encProd F.encDesc (encProd encCRSTriple (encProd encBool encNat)))
-    (d := fun x => x.1) (crs := fun x => x.2.1) (b := fun x => x.2.2.1) (r := fun x => x.2.2.2)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)).polyBounded_length
-  have hB : PolyBounded (fun x : F.Desc × CRSTriple × Bool × ℕ => (F.encDesc x.1).length)
-      fun x => elemLenBound F x.1 :=
-    .of_forall_le F.exists_length_encode_le.choose F.exists_length_encode_le.choose_spec.choose
-      fun _ => le_rfl
-  have hq : PolyBounded (fun x : F.Desc × CRSTriple × Bool × ℕ => (F.encDesc x.1).length)
-      fun x => (encNat (F.order x.1)).length :=
-    F.computableInPolyTime_order.polyBounded_length.comp (g := Prod.fst) .self
-  have hsize : PolyBounded (fun x : F.Desc × CRSTriple × Bool × ℕ => (F.encDesc x.1).length)
-      fun x => (encProd F.encDesc (encProd encCRSTriple (encProd encBool encNat))
-        (x.1, clampCRS (elemLenBound F x.1) x.2.1, x.2.2.1, x.2.2.2 % F.order x.1)).length := by
-    refine ((((PolyBounded.const 2).mul .self).add ((PolyBounded.const 10).mul hB)).add
-      (hq.add (.const 9))).mono fun x => ?_
-    have h := length_clampCRS_le (elemLenBound F x.1) x.2.1
-    have hr := length_encNat_mono (Nat.mod_lt x.2.2.2 (F.prime_order x.1).pos).le
-    simp only [length_encProd, length_encCRSTriple, encBool_apply, List.length_singleton]
-    omega
-  obtain ⟨c, k, h⟩ := (hcommit.comp hsize).exists_le
-  exact ⟨c, k, fun desc crs b r => h (desc, crs, b, r)⟩
 
 end Cslib.Crypto.Protocols.UC
