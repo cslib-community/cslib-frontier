@@ -164,8 +164,8 @@ private theorem runsBetween_copyFrozenWorkWord {input : List Symbol}
       input c.inputPos ws c.output ⟨rfl, rfl, rfl⟩
   subst pos' words' output'
   rw [List.append_nil] at hr
-  have hstart : viewCfg copy c = start.withState c.state := by
-    tm_step [viewCfg, start, wordsCfgAt, ht, hp]
+  have hstart : viewCfg copy c = start.withState c.state :=
+    Cfg.ext rfl rfl (funext ht) (funext hp) rfl
   have hrun : RunsBetween (copyWord idTapes mark).freezeInput (viewCfg copy c) finish
       (3 * word.length + 10) (4 * word.length + 3 + 15) := by
     rw [hstart]

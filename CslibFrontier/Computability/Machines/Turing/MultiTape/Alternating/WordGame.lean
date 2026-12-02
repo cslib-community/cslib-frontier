@@ -395,18 +395,6 @@ private theorem exists_round {v v' : List Bool}
 private abbrev dcfg (N : Fin k) (w : List Bool) : Cfg k Bool (State S₁ S₂) input :=
   cfg N (some .disp0) w 0 []
 
-private theorem acceptsWithin_dcfg_cons_cons_iff (n : ℕ) (u x : Bool) (r : List Bool) :
-    (wordGame P R N).AcceptsWithin n (dcfg (input := input) N (u :: x :: r)) ↔
-      2 ≤ n ∧ (wordGame P R N).AcceptsWithin (n - 2)
-        (cfg (input := input) N (some (.move u)) (u :: x :: r) 1 []) := by
-  rcases n with _ | _ | m
-  · exact iff_of_false (not_acceptsWithin_zero _ rfl) (by omega)
-  · rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · u (x :: r))]
-    exact iff_of_false (not_acceptsWithin_zero _ rfl) (by omega)
-  · rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · u (x :: r)),
-      acceptsWithin_succ_of_next_eq (next_disp1_move P R N · u x rfl)]
-    simp
-
 private theorem acceptsWithin_of_wins (hR : RoundComputes R N input U w₀) {w : List Bool}
     (hw : Wins U w) (hreach : Reach U w₀ w) :
     ∃ n, (wordGame P R N).AcceptsWithin n (dcfg (input := input) N w) := by
@@ -420,8 +408,10 @@ private theorem acceptsWithin_of_wins (hR : RoundComputes R N input U w₀) {w :
   | @existsMove x r b hwin ih =>
     obtain ⟨n, hn⟩ := ih (Reach.move b hreach)
     obtain ⟨τ, -, hnext, hrun, hd⟩ := exists_round (P := P) (hR false x r hreach b).choose_spec
-    refine ⟨n + τ + 3, (acceptsWithin_dcfg_cons_cons_iff ..).mpr ⟨by omega, ?_⟩⟩
-    rw [show n + τ + 3 - 2 = (n + τ) + 1 by omega, acceptsWithin_succ_of_existential _ rfl rfl]
+    refine ⟨n + τ + 3, ?_⟩
+    rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · false (x :: r)),
+      acceptsWithin_succ_of_next_eq (next_disp1_move P R N · false x rfl),
+      acceptsWithin_succ_of_existential _ rfl rfl]
     refine ⟨b, ?_⟩
     rw [next_move P R N b false (by simp), List.set_cons_succ, List.set_cons_zero,
       acceptsWithin_iff_of_phase hnext hrun hd]
@@ -430,10 +420,9 @@ private theorem acceptsWithin_of_wins (hR : RoundComputes R N input U w₀) {w :
     choose n hn using fun b => ih b (Reach.move b hreach)
     choose τ hτ hnext hrun hd using fun b =>
       exists_round (P := P) (hR true x r hreach b).choose_spec
-    refine ⟨max (n false + τ false) (n true + τ true) + 3,
-      (acceptsWithin_dcfg_cons_cons_iff ..).mpr ⟨by omega, ?_⟩⟩
-    rw [show max (n false + τ false) (n true + τ true) + 3 - 2 =
-        max (n false + τ false) (n true + τ true) + 1 by omega,
+    refine ⟨max (n false + τ false) (n true + τ true) + 3, ?_⟩
+    rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · true (x :: r)),
+      acceptsWithin_succ_of_next_eq (next_disp1_move P R N · true x rfl),
       acceptsWithin_succ_of_universal _ rfl rfl]
     intro b
     rw [next_move P R N b true (by simp), List.set_cons_succ, List.set_cons_zero,
@@ -464,10 +453,15 @@ private theorem wins_of_acceptsWithin (hR : RoundComputes R N input U w₀) (n :
       cases u
       · simp [cfg] at hacc
       · exact Wins.accept
-  · obtain ⟨hn, hacc⟩ := (acceptsWithin_dcfg_cons_cons_iff ..).mp hacc
-    rcases hm : n - 2 with _ | m
-    · exact absurd (hm ▸ hacc) (not_acceptsWithin_zero _ rfl)
-    · rw [hm] at hacc
+  · rcases n with _ | _ | _ | m
+    · exact absurd hacc (not_acceptsWithin_zero _ rfl)
+    · rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · u (x :: r))] at hacc
+      exact absurd hacc (not_acceptsWithin_zero _ rfl)
+    · rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · u (x :: r)),
+        acceptsWithin_succ_of_next_eq (next_disp1_move P R N · u x rfl)] at hacc
+      exact absurd hacc (not_acceptsWithin_zero _ rfl)
+    · rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · u (x :: r)),
+        acceptsWithin_succ_of_next_eq (next_disp1_move P R N · u x rfl)] at hacc
       have hmove (b : Bool) (hb : (wordGame P R N).AcceptsWithin m
           ((wordGame P R N).next b (cfg (input := input) N (some (.move u)) (u :: x :: r) 1 []))) :
           Wins U (U (u :: b :: r)) := by

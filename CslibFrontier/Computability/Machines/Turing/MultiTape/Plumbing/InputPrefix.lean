@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministi
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
@@ -156,7 +155,11 @@ theorem config_wordsCfg (pre : List Symbol) (hpre : pre ≠ []) (q : Option Q)
       ⟨q.map (.run .stored), 0, Fin.lastCases (fun z => tapeOfList pre (z - 1))
         (fun i => tapeOfList (ws i)), Fin.lastCases 1 (fun _ => 0), out⟩ := by
   have hlen : 1 ≤ pre.length := List.length_pos_of_ne_nil hpre
-  tm_step [config, region, hlen, physicalPos, prefixTape_eq_shiftedWord, Fin.ext_iff]
+  refine Cfg.ext ?_ ?_ ?_ ?_ rfl
+  · simp [config, wordsCfg, region, hlen]
+  · exact Fin.ext (Nat.sub_eq_zero_of_le hlen)
+  · simp only [config, wordsCfg, prefixTape_eq_shiftedWord]
+  · simp [config, wordsCfg]
 
 /-- The simulator halts exactly when its stable source configuration has halted. -/
 theorem config_halted_iff (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input)) :
