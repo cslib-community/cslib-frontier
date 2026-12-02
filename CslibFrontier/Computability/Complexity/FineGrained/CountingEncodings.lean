@@ -14,11 +14,9 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
 public import CslibFrontier.Computability.Complexity.Problems.SetSplitting
 public import CslibFrontier.Logics.Propositional.CSP.ToOneHotCNF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Runtime transfers and polynomial-time bounded-width CNF counting compilations
@@ -167,6 +165,7 @@ variable {Rel : Type}
 
 open Cslib.Logic.PL.CSP ComputableInPolyTime
 
+@[local fun_prop]
 private theorem computableInPolyTime_forbidOneHot (q : ℕ) (ts : List (Fin q)) :
     ComputableInPolyTime (fun vs : List ℕ => forbidOneHotClause q vs ts)
       (encList encNat) (encClause encNat) := by
@@ -174,15 +173,13 @@ private theorem computableInPolyTime_forbidOneHot (q : ℕ) (ts : List (Fin q)) 
   | nil =>
     exact (const (encOut := encClause encNat) []).of_enc_eq fun _ => by simp [forbidOneHotClause]
   | cons a ts ih =>
-    have hhd := listGetD_binary (encA := encNat) (encL := encList encNat) 0
-      (id' (encIn := encList encNat)) (const 0)
-    have hlit : ComputableInPolyTime (fun vs : List ℕ => (vs.getD 0 0 * q + a.val, false))
-        (encList encNat) (encProd encNat encBool) :=
-      (binary_add.comp ((binary_mul' hhd (const q)).prod (const a.val))).prod (const false)
-    refine (ComputableInPolyTime.ite (c := fun vs : List ℕ => decide (vs.length = 0))
-      (by fun_prop) (const []) (hlit.cons' (ih.comp (g := List.tail) (by fun_prop)))).of_enc_eq
-      fun vs => congrArg (encClause encNat) ?_
-    cases vs <;> simp [forbidOneHotClause]
+    have : ComputableInPolyTime (fun vs : List ℕ => vs.getD 0 0) (encList encNat) encNat :=
+      listGetD_binary 0 (id' (encIn := encList encNat)) (const 0)
+    refine (show ComputableInPolyTime
+        (fun vs : List ℕ => if decide (vs.length = 0) then [] else
+          (vs.getD 0 0 * q + a.val, false) :: forbidOneHotClause q vs.tail ts)
+        (encList encNat) (encClause encNat) by polytime).of_enc_eq fun vs =>
+      congrArg (encClause encNat) (by cases vs <;> simp [forbidOneHotClause])
 
 private theorem computableInPolyTime_toOneHotCNFAt (encRel : Rel ↪ List Bool) (q r : ℕ)
     (sem : Rel → List (Fin q) → Bool)
@@ -198,7 +195,7 @@ private theorem computableInPolyTime_toOneHotCNFAt (encRel : Rel ↪ List Bool) 
     (fun ts hts => by
       have := hsem ts hts
       fun_prop)
-    fun ts _ => (computableInPolyTime_forbidOneHot q ts).comp (encConstraint_scope_polyTime id')
+    fun ts _ => by fun_prop
 
 private theorem computableInPolyTime_constraintToOneHotCNFBounded
     (encRel : Rel ↪ List Bool) (q k : ℕ) (sem : Rel → List (Fin q) → Bool)
@@ -209,13 +206,13 @@ private theorem computableInPolyTime_constraintToOneHotCNFBounded
   induction k with
   | zero =>
     refine (ComputableInPolyTime.ite (c := fun c : Constraint Rel ℕ => decide (c.scope.length = 0))
-      (by fun_prop) (computableInPolyTime_toOneHotCNFAt encRel q 0 sem
+      (by polytime) (computableInPolyTime_toOneHotCNFAt encRel q 0 sem
         fun ts hts => hsem ts (by simp [mem_finTuples.mp hts])) (const [])).of_enc_eq fun c => ?_
     by_cases h : c.scope.length = 0 <;>
       simp [Constraint.toOneHotCNFBounded, Constraint.toOneHotCNF, h]
   | succ k ih =>
     refine (ComputableInPolyTime.ite
-      (c := fun c : Constraint Rel ℕ => decide (c.scope.length = k + 1)) (by fun_prop)
+      (c := fun c : Constraint Rel ℕ => decide (c.scope.length = k + 1)) (by polytime)
       (computableInPolyTime_toOneHotCNFAt encRel q (k + 1) sem
         fun ts hts => hsem ts (by simp [mem_finTuples.mp hts]))
       (ih fun ts hts => hsem ts (hts.trans (Nat.le_succ k)))).of_enc_eq fun c => ?_
@@ -224,15 +221,12 @@ private theorem computableInPolyTime_constraintToOneHotCNFBounded
     · simp [h1]
     · simp [h1, show (c.scope.length ≤ k + 1) ↔ (c.scope.length ≤ k) by omega]
 
+@[local fun_prop]
 private theorem computableInPolyTime_exactlyOneBlock (q : ℕ) :
     ComputableInPolyTime
       (fun v : ℕ => CNF.exactlyOne ((List.range q).map fun a => v * q + a))
       encNat encCNF := by
-  have hex : ComputableInPolyTime (CNF.exactlyOne (V := ℕ)) (encList encNat) encCNF := by
-    unfold CNF.exactlyOne CNF.atLeastOne CNF.atMostOne
-    fun_prop
-  exact hex.comp (ComputableInPolyTime.mapWithInput (const (List.range q))
-    (binary_add.comp ((binary_mul' (fst encNat encNat) (const q)).prod (snd encNat encNat))))
+  polytime [CNF.exactlyOne, CNF.atLeastOne, CNF.atMostOne]
 
 /-- Declared-variable one-hot CNF compilation `⟨x.numVars * q, toOneHotCNFBounded ...⟩`. -/
 @[expose] def toOneHotDeclaredCNF (q k : ℕ) (sem : Rel → List (Fin q) → Bool)
@@ -257,24 +251,8 @@ theorem computableInPolyTime_toOneHotDeclaredCNF_of_forall (encRel : Rel ↪ Lis
       ComputableInPolyTime (fun R : Rel => sem R ts) encRel encBool) :
     ComputableInPolyTime (toOneHotDeclaredCNF q k sem)
       (encDeclaredCSP encRel) encDeclaredCNF := by
-  have hN : ComputableInPolyTime (fun x : DeclaredCSP Rel => x.numVars * q)
-      (encDeclaredCSP encRel) encUnary :=
-    unary_mul' (encDeclaredCSP_numVars_polyTime encRel id') (const q)
-  have hex : ComputableInPolyTime
-      (fun x : DeclaredCSP Rel =>
-        (List.range x.numVars).flatMap fun v =>
-          CNF.exactlyOne ((List.range q).map fun a => v * q + a))
-      (encDeclaredCSP encRel) encCNF := by
-    have hn := encDeclaredCSP_numVars_polyTime encRel (id' (encIn := encDeclaredCSP encRel))
-    have hb := computableInPolyTime_exactlyOneBlock q
-    fun_prop
-  have hforb : ComputableInPolyTime
-      (fun x : DeclaredCSP Rel => x.formula.flatMap (Constraint.toOneHotCNFBounded q k sem))
-      (encDeclaredCSP encRel) encCNF := by
-    have hf := encDeclaredCSP_formula_polyTime encRel (id' (encIn := encDeclaredCSP encRel))
-    have hc := computableInPolyTime_constraintToOneHotCNFBounded encRel q k sem hsem
-    fun_prop
-  exact encDeclaredCNF_mk_polyTime hN (listAppend' hex hforb)
+  have := computableInPolyTime_constraintToOneHotCNFBounded encRel q k sem hsem
+  polytime [toOneHotDeclaredCNF, toOneHotCNFBounded]
 
 /-- Over a finite relation alphabet `Rel`, `toOneHotDeclaredCNF q k sem` is polynomial-time. -/
 theorem computableInPolyTime_toOneHotDeclaredCNF_of_finite [Finite Rel]
@@ -295,8 +273,7 @@ open ComputableInPolyTime
 theorem computableInPolyTime_padDeclaredVars :
     ComputableInPolyTime (fun p : DeclaredCNF => CNF.padDeclaredVars p.numVars p.formula)
       encDeclaredCNF encCNF := by
-  unfold CNF.padDeclaredVars
-  fun_prop
+  polytime [CNF.padDeclaredVars]
 
 /-- Convert any plain `(max k 2)`-CNF model counter on `encCNF` running in time
 `2 ^ E φ.numVars * (|φ| + 1) ^ e₀` and polynomial space into a declared `k`-CNF counter on
@@ -313,18 +290,17 @@ theorem declaredCounter_of_modelCounter {k : ℕ} {countCNF : CNF ℕ → ℕ} {
       ComputableInO countDecl encDeclaredCNF encNat
         (fun p => 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e)
         (fun p => ((encDeclaredCNF p).length + 1) ^ b) := by
-  have hvalid : ComputableInPolyTime
+  have : ComputableInPolyTime
       (fun p : DeclaredCNF => CNF.validDeclaredInput k p.numVars p.formula)
       encDeclaredCNF encBool :=
     (CNF.computableInPolyTime_validDeclaredInput k id').comp
-      ((encDeclaredCNF_numVars_polyTime id').prod (encDeclaredCNF_formula_polyTime id'))
+      (show ComputableInPolyTime (fun p : DeclaredCNF => (p.numVars, p.formula))
+        encDeclaredCNF (encProd encUnary encCNF) by fun_prop)
   set pad : DeclaredCNF → CNF ℕ := fun p =>
     if CNF.validDeclaredInput k p.numVars p.formula then CNF.padDeclaredVars p.numVars p.formula
     else CNF.padDeclaredVars p.numVars [[]]
-  have hpad : ComputableInPolyTime pad encDeclaredCNF encCNF :=
-    hvalid.ite computableInPolyTime_padDeclaredVars
-      (computableInPolyTime_padDeclaredVars.comp
-        (encDeclaredCNF_mk_polyTime (encDeclaredCNF_numVars_polyTime id') (const [[]])))
+  have hpad : ComputableInPolyTime pad encDeclaredCNF encCNF := by
+    polytime [pad, CNF.padDeclaredVars]
   have hnum (p : DeclaredCNF) : (pad p).numVars = p.numVars := by
     dsimp only [pad]
     split_ifs with hp
@@ -412,11 +388,8 @@ theorem exists_indepSetCounter_of_declaredCounter
       (fun G : Graph =>
         (⟨G.toIndepSetCNF.denseRelabel.numVars, G.toIndepSetCNF.denseRelabel⟩ : DeclaredCNF))
       encGraph encDeclaredCNF := by
-    have hdecl : ComputableInPolyTime (fun ψ : CNF ℕ => (⟨ψ.numVars, ψ⟩ : DeclaredCNF))
-        encCNF encDeclaredCNF :=
-      encDeclaredCNF_mk_polyTime (by fun_prop) id'
-    exact hdecl.comp
-      (SAT.computableInPolyTime_denseRelabel.comp Graph.computableInPolyTime_toIndepSetCNF)
+    have := Graph.computableInPolyTime_toIndepSetCNF
+    fun_prop
   obtain ⟨count, e, b, hcspec, hcinO⟩ :=
     transfer_declaredCounter 2 hE hcount hspec hT₀ hS₀ hg (const true)
       (fun G => G.vertices.toFinset.card) 1 0 fun G _ => by
@@ -450,9 +423,9 @@ theorem exists_coloringCounter_of_declaredCounter (q : ℕ)
   have hg : ComputableInPolyTime
       (fun G : Graph => (⟨q * G.distinctVertices.length, G.toColoringCNF q⟩ : DeclaredCNF))
       encGraph encDeclaredCNF := by
-    have hdv := Graph.computableInPolyTime_distinctVertices
-    have hc := Graph.computableInPolyTime_toColoringCNF q
-    exact encDeclaredCNF_mk_polyTime (by fun_prop) hc
+    have := Graph.computableInPolyTime_distinctVertices
+    have := Graph.computableInPolyTime_toColoringCNF q
+    polytime
   obtain ⟨count, e, b, hcspec, hcinO⟩ :=
     transfer_declaredCounter (max q 2) hE hcount hspec hT₀ hS₀ hg (const true)
       (fun G => G.vertices.toFinset.card) q 0 fun G _ =>
@@ -468,20 +441,15 @@ theorem computableInPolyTime_perfectMatchingDeclaredVars :
     ComputableInPolyTime
       (fun G : Graph => G.edgeList.length + G.perfectMatchingCircuit.gates.length)
       encGraph encUnary := by
-  have hE := Graph.computableInPolyTime_edgeList
-  have hW : ComputableInPolyTime Graph.perfectMatchingWires
+  have := Graph.computableInPolyTime_edgeList
+  have : ComputableInPolyTime Graph.perfectMatchingWires
       encGraph (encList (encList encUnary)) := by
     unfold Graph.perfectMatchingWires Graph.incident
     fun_prop
-  have hEl : ComputableInPolyTime (fun G : Graph => G.edgeList.length) encGraph encUnary := by
-    fun_prop
-  have hfl : ComputableInPolyTime (fun G : Graph => G.perfectMatchingWires.flatten.length)
-      encGraph encUnary := by
-    fun_prop
-  have hwl : ComputableInPolyTime (fun G : Graph => G.perfectMatchingWires.length)
-      encGraph encUnary := by fun_prop
-  refine (hEl.unary_add' ((const 1).unary_add' (((const 3).unary_mul' hfl).unary_add'
-    ((const 4).unary_mul' hwl)))).of_enc_eq fun G => congrArg encUnary ?_
+  refine (show ComputableInPolyTime
+      (fun G : Graph => G.edgeList.length +
+        (1 + (3 * G.perfectMatchingWires.flatten.length + 4 * G.perfectMatchingWires.length)))
+      encGraph encUnary by fun_prop).of_enc_eq fun G => congrArg encUnary ?_
   rw [Graph.perfectMatchingCircuit, Circuits.Boolean.length_seqExactlyOneAll, List.length_flatten]
   omega
 

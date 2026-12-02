@@ -10,6 +10,9 @@ name: Cache canary
 # It reads the public caches anonymously, publishes nothing, and is not a required check. Each
 # run downloads a complete set of root outputs from each origin (about 775 MB in December 2026),
 # so it runs once a day. Results are in each job's summary and log (scripts/cache/README.md).
+# The canary never fails on what it measures. A job whose origin restored nothing, or whose build
+# or staging did not finish, stays green and says "No measurement" in a warning annotation and at
+# the top of its summary (#10417): read the summary, not the status.
 on:
   schedule:
     - cron: '17 5 * * *'
@@ -150,6 +153,14 @@ jobs:
           {
             echo "### Cache canary: $ORIGIN"
             echo
+            if [ -z "$REVISION" ]; then
+              echo "**No measurement:** the origin did not complete a restore."
+            elif [ "$BUILD_OUTCOME" != success ] || [ "$STAGE_OUTCOME" != success ]; then
+              echo "**No measurement:** the restore completed, but the build or staging did not."
+            else
+              echo "**Measured:** restore, build and staging all completed."
+            fi
+            echo
             echo "- Packages entry hit: ${PACKAGES_HIT:-false}"
             echo "- Restore step: $RESTORE_OUTCOME"
             grep -E '^(Remote cache:|cslib-frontier cache origin|No usable cached mapping|note:)' \
@@ -167,3 +178,12 @@ jobs:
               echo '```'
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      # The measured steps above may fail without failing the job, and so may this one: a
+      # rate-limited origin is not a contributor's problem. The annotation appears on the run's
+      # page, where a green status alone would hide that nothing was measured.
+      - name: Warn when nothing was measured
+        if: ${{ !cancelled() && (steps.restore.outputs.revision == '' || steps.build.outcome != 'success' || steps.stage.outcome != 'success') }}
+        env:
+          ORIGIN: ${{ matrix.origin.name }}
+        run: |
+          echo "::warning title=Cache canary ($ORIGIN)::No measurement: the restore, build or staging did not complete. See the job summary."

@@ -366,8 +366,6 @@ theorem extractSlots_eq_some_iff {base c_exp U n_max : ℕ} {mem : ℕ → ℕ}
 
 attribute [local wram_arith] slotOffset space
 
-local macro "layout_omega" : tactic => `(tactic| first | omega | wram_omega)
-
 /-- Every slot-array cell (`k ∈ {0, 1, 2}` for `used`, `key`, `val`) lies in the allocated
 footprint `[base, base + space c_exp n_max)`. -/
 private theorem slotAddr_mem_footprint {base c_exp n_max : ℕ} (k : ℕ) (hk : k < 3)
@@ -870,8 +868,7 @@ private theorem probeLoop_execWithin_aux {w base c_exp U n_max : ℕ} (θ : Seed
     have := (probePerm θ u ⟨i + 1, hi1_lt⟩).isLt
     have := (strideHash θ u).isLt
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    wram_exec (disch := first | fits | layout_omega)
-      [probeStepCode, hslot, hstride, hmask, ← val_probePerm_succ θ u hi1_lt]
+    wram_exec [probeStepCode, hslot, hstride, hmask, ← val_probePerm_succ θ u hi1_lt]
     wram_call (probeCheckCode_execWithin hS (by wram_simp [hmem]; exact hwf) u
       (probePerm θ u ⟨i + 1, hi1_lt⟩) (by wram_simp [hsbase]) (by wram_simp)
       (by wram_simp [hm]) (by wram_simp [hzero]) (by wram_simp [hu]))
@@ -964,7 +961,7 @@ private theorem opEvalHashesCode_execWithin {w base c_exp U V n_max : ℕ} {θ :
     hu_fit) renamed injective_dtMap with yP ⟨⟨hyP_mem, hyP_base, hyP_key, hyP_out⟩, hyP_frame⟩
   change yP.regs regBase = base at hyP_base
   change yP.regs regAddr = (primaryHash ((T₁, T₂), (S₁, S₂)) u).val at hyP_out
-  wram_exec (disch := first | fits | layout_omega) [hyP_base, hyP_out]
+  wram_exec [hyP_base, hyP_out]
   wram_call (DoubleTabulation.evalCode_exec u
     (x := (((yP.set regSave (primaryHash ((T₁, T₂), (S₁, S₂)) u).val).set regAddr
       (singleTabSpace c_exp n_max)).set regBase
@@ -976,7 +973,7 @@ private theorem opEvalHashesCode_execWithin {w base c_exp U V n_max : ℕ} {θ :
     renamed injective_dtMap with yS ⟨⟨hyS_mem, hyS_base, -, hyS_out⟩, hyS_frame⟩
   change yS.regs regBase = base + singleTabSpace c_exp n_max at hyS_base
   change yS.regs regAddr = (rawStrideHash ((T₁, T₂), (S₁, S₂)) u).val at hyS_out
-  wram_exec (disch := first | fits | layout_omega) [hyS_base, hyS_out, hyS_frame, hval]
+  wram_exec [hyS_base, hyS_out, hyS_frame, hval]
   rw [probePerm_zero]
   wram_simp [hyS_frame, hyP_frame, hyS_mem, hyP_mem, hu, hashEvalSteps]
   omega
@@ -1020,7 +1017,7 @@ private theorem finishQueryCode_execWithin {w base c_exp U V n_max : ℕ} {θ : 
   cases hsu : s u with
   | none =>
     have hused0 := (extractSlots_eq_none_iff hrep.slot_wf slot).mp (by simpa [hsu] using htarget)
-    wram_exec (disch := first | fits | layout_omega) [hsbase, hslot, hmem, hused0, hzero, hbase]
+    wram_exec [hsbase, hslot, hmem, hused0, hzero, hbase]
     wram_simp [hmem, hbase]
   | some v =>
     obtain ⟨hused1, _, hval_eq⟩ :=
@@ -1028,8 +1025,7 @@ private theorem finishQueryCode_execWithin {w base c_exp U V n_max : ℕ} {θ : 
     have hv_lt : v < V := hrep.vals_bounded u v hsu
     have haddr : base + slotOffset c_exp n_max + slot.val + numBuckets n_max + numBuckets n_max =
         base + slotOffset c_exp n_max + 2 * numBuckets n_max + slot.val := by omega
-    wram_exec (disch := first | fits | layout_omega)
-      [hsbase, hslot, hmem, hused1, hzero, hm, haddr, hval_eq, hbase]
+    wram_exec [hsbase, hslot, hmem, hused1, hzero, hm, haddr, hval_eq, hbase]
     wram_simp [hmem, hbase]
 
 /-- Insertion completion program `finishInsertCode` (`8` instructions): writes `used[regSlot] := 1`,
@@ -1138,8 +1134,7 @@ private theorem finishInsertCode_execWithin {w base c_exp U V n_max : ℕ} {θ :
   have ha2 : base + slotOffset c_exp n_max + numBuckets n_max + slot.val + numBuckets n_max =
       base + slotOffset c_exp n_max + 2 * numBuckets n_max + slot.val := by omega
   refine WP.exists_execWithin ?_
-  wram_exec (disch := first | fits | layout_omega) [finishInsertCode,
-    hsbase, hslot, hm, hu, hv, ha1, ha2]
+  wram_exec [finishInsertCode, hsbase, hslot, hm, hu, hv, ha1, ha2]
   have hmem_eq : ((((((((d.set regAddr (base + slotOffset c_exp n_max + slot.val)).set regCond 1
       ).write (base + slotOffset c_exp n_max + slot.val) 1).set regAddr
       (base + slotOffset c_exp n_max + numBuckets n_max + slot.val)).write

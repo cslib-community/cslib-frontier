@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
 import all CslibFrontier.Crypto.Computational.MLDSA.SecretExpansionLaw
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMatrix
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The short-secret key switch after separating FIPS secret expansion
@@ -89,10 +90,7 @@ private theorem bind_secretSuccess {α : Type} (p : PMF α) (s : Level) (g : α 
     (p.bind fun v => withSecretExpansionSuccess s (g v)) =
       withSecretExpansionSuccess s (p.bind g) := by
   unfold withSecretExpansionSuccess
-  rw [PMF.bind_comm p]
-  refine congrArg (PMF.bind _ ·) (funext fun _ => ?_)
-  rw [PMF.bind_comm p]
-  refine congrArg (PMF.bind _ ·) (funext fun _ => ?_)
+  pmf_swap with _ _
   split_ifs <;> simp
 
 private theorem expandS_observe_eq (s : Level) (base : Xofs) (rho : List Byte)
@@ -104,18 +102,15 @@ private theorem expandS_observe_eq (s : Level) (base : Xofs) (rho : List Byte)
   let use v := observePair matrix v run
   have eq := congrArg (PMF.bind · use)
     ((uniformPrefixes_secretRows base s r ha hb).trans (uniform_vector_pair s))
-  simp only [PMF.bind_map, Function.comp_def, PMF.bind_bind] at eq
+  simp only [pmf_norm] at eq
   refine eq.trans ?_
   unfold withSecretExpansionSuccess
   congr 1 with x : 1
   congr 1 with y : 1
-  change ((if (vectors s (x, y)).isSome then (MatrixOracle.shortVectorLaw s s.params.ℓ).bind
-      fun x => (MatrixOracle.shortVectorLaw s s.params.k).map fun e => some (x, e)
-    else PMF.pure none).bind use) =
-    if (vectors s (x, y)).isSome then idealShortPair matrix run else PMF.pure false
-  split_ifs
-  · simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, idealShortPair, use]
-  · rw [PMF.pure_bind]
+  dsimp only [vectors]
+  split_ifs with h
+  · simp only [h, ↓reduceIte, pmf_norm, idealShortPair, use]
+  · simp only [h, pmf_norm, use]
     cases matrix <;> rfl
 
 /-- Fresh-digest success with native key generation using an independent secret-expansion stream.
@@ -140,18 +135,17 @@ private theorem source_eq_matrixGame (C : QuantumSigningForger) {s : Level} (bas
   intro run
   unfold QuantumSigningForger.independentExpandSGame
   rw [← bind_secretSuccess]
-  refine congrArg (PMF.bind (base.uniformPrefixes a b) ·) (funext fun H => ?_)
+  congr 1 with H : 1
   simp_rw [Xofs.fullPairExperiment_eq_expand, seed_keep]
   rw [PMF.bind_comm, ← bind_secretSuccess]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (FixedBytes 32)) ·) (funext fun seed => ?_)
-  let ex := H.expandKeySeed s seed
-  have hr : ((ex.drop 32).take 64).length = 64 := by
-    simp [show ex.length = 128 from H.h256.length_read ..]
-  change ((base.uniformPrefixes a b).bind fun G => observePair (H.expandA s (ex.take 32))
-    ((H.withExpandSStream G).expandS s ((ex.drop 32).take 64))
-    (run H (fun j => (ex.take 32)[j.val]!))) = _
-  simp_rw [separate_secret H _ s _ hr]
-  exact expandS_observe_eq s base _ hr ha hb _ _
+  congr 1 with seed : 1
+  have hr : (((H.expandKeySeed s seed).drop 32).take 64).length = 64 := by
+    simp [show (H.expandKeySeed s seed).length = 128 from H.h256.length_read ..]
+  have he : ∀ G, (H.withExpandSStream G).expandA s ((H.expandKeySeed s seed).take 32) =
+      H.expandA s ((H.expandKeySeed s seed).take 32) := fun _ => rfl
+  simpa only [matrixGame, observePair, he, separate_secret H _ s _ hr] using
+    expandS_observe_eq s base _ hr ha hb (H.expandA s ((H.expandKeySeed s seed).take 32))
+      (run H (fun j => ((H.expandKeySeed s seed).take 32)[j.val]!))
 
 /-- Install a supplied lattice matrix at the public seed for an arbitrary subsequent computation
 on the raw XOFs and the full pair. The original SHAKE128 rows decide matrix exhaustion. -/
@@ -172,14 +166,10 @@ private theorem planted_real {s : Level} (H : Xofs) (seed : FixedBytes 32) (run 
       (MLDSA.keyLaw s.params (MatrixOracle.shortCoefficientLaw s)).bind
         (H.withProgrammedMLWEPair seed run) := by
   intro rho
-  let U := PMF.uniformOfFintype (MatrixPrefixes s)
-  let M := PMF.uniformOfFintype (PublicMatrix s)
-  let S := MatrixOracle.shortVectorLaw s s.params.ℓ
-  let E := MatrixOracle.shortVectorLaw s s.params.k
   let use (p : Xofs × Option (PublicMatrix s)) :=
     idealShortPair p.2 (run p.1 (fun j => rho[j.val]!))
   have eq := congrArg (PMF.bind · use) (uniform_expandA_programMatrixPrefixes H s rho)
-  simp only [PMF.bind_map, Function.comp_def] at eq
+  simp only [pmf_norm] at eq
   have hgame (t : MatrixPrefixes s) :
       matrixGame (H.withMatrixPrefixes s rho t) seed run =
         use (H.withMatrixPrefixes s rho t, (H.withMatrixPrefixes s rho t).expandA s rho) := by
@@ -187,23 +177,10 @@ private theorem planted_real {s : Level} (H : Xofs) (seed : FixedBytes 32) (run 
   simp_rw [hgame]
   refine eq.symm.trans ?_
   rw [← PMF.uniformOfFintype_prod]
-  simp only [MLDSA.keyLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
-  let g (A : PublicMatrix s) (t : MatrixPrefixes s) :=
-    H.withMatrixPrefixes s rho (programMatrixPrefixes s t A)
-  let mat (t : MatrixPrefixes s) := (H.withMatrixPrefixes s rho t).expandA s rho
-  change (U.bind fun t => M.bind fun A => S.bind fun x => E.bind fun e =>
-      observePair ((mat t).map fun _ => A) (some (x, e)) (run (g A t) (fun j => rho[j.val]!))) =
-    M.bind fun A => S.bind fun x => E.bind fun e => U.bind fun t =>
-      if (mat t).isSome then run (g A t) (fun j => rho[j.val]!) ⟨A, ModuleLWE.sample A x e⟩
-      else PMF.pure false
-  rw [PMF.bind_comm U M]
-  refine congrArg (PMF.bind M ·) (funext fun A => ?_)
-  rw [PMF.bind_comm U S]
-  refine congrArg (PMF.bind S ·) (funext fun x => ?_)
-  rw [PMF.bind_comm U E]
-  refine congrArg (PMF.bind E ·) (funext fun e => congrArg (PMF.bind U ·) (funext fun t => ?_))
-  cases mat t <;> rfl
+  simp only [MLDSA.keyLaw, Xofs.withProgrammedMLWEPair, idealShortPair, MatrixOracle.shortVectorLaw,
+    MatrixOracle.shortPolyLaw, use, pmf_norm]
+  pmf_swap with A x e t
+  cases (H.withMatrixPrefixes s rho t).expandA s rho <;> rfl
 
 private theorem matrixGame_eq_real {s : Level} (base : Xofs) {a b : ℕ}
     (ha : 272 ≤ a) (hb : 894 ≤ b) (run : PostKey s) :
@@ -215,8 +192,7 @@ private theorem matrixGame_eq_real {s : Level} (base : Xofs) {a b : ℕ}
             H.withProgrammedMLWEPair seed run pk) := by
   rw [← uniformPrefixes_resampleMatrix base s ha hb (fun H seed => matrixGame H seed run)]
   simp_rw [planted_real]
-  simp_rw [PMF.bind_comm (PMF.uniformOfFintype (FixedBytes 32))]
-  rw [PMF.bind_comm (base.uniformPrefixes a b)]
+  pmf_swap
 
 namespace QuantumSigningForger
 

@@ -16,7 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_encoding_readability as c  # noqa: E402
 
 HEADER = "module\n-- upstream: candidate\n\npublic import CslibFrontier.Init\n\npublic section\n\n"
-TERM = "encPair encNat (encList encBool)"
+TERM = "encProd encNat (encList encBool)"
 
 
 def theorem(name: str, term: str = TERM, prefix: str = "") -> str:
@@ -42,109 +42,109 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(violations(twice + theorem("b")), {})
 
     def test_single_combinator_applications_are_not_compound(self) -> None:
-        flat = "encPair encNat encNat"
+        flat = "encProd encNat encNat"
         self.assertEqual(violations("".join(theorem(n, flat) for n in "abcde")), {})
         # The inner combinator must be an argument of the outer one, not of another function.
-        indirect = "encPair encNat (encCSP (encOption encBool) encNat)"
+        indirect = "encProd encNat (encCSP (encOption encBool) encNat)"
         self.assertEqual(violations("".join(theorem(n, indirect) for n in "abc")), {})
 
     def test_whitespace_and_comments_do_not_matter(self) -> None:
-        spaced = "encPair  encNat\n      ( encList /- bits -/ encBool )"
+        spaced = "encProd  encNat\n      ( encList /- bits -/ encBool )"
         self.assertEqual(violations(theorem("a") + theorem("b", spaced) + theorem("c")),
                          {TERM: ["a", "b", "c"]})
 
     def test_local_variables_are_compared_up_to_renaming(self) -> None:
         source = "".join(
             f"theorem {n} ({e} : σ ↪ List Bool) (f : σ × Option Bool → σ) :\n"
-            f"    ComputableInPolyTime f (encPair {e} (encOption encBool)) {e} := sorry\n\n"
+            f"    ComputableInPolyTime f (encProd {e} (encOption encBool)) {e} := sorry\n\n"
             for n, e in (("a", "encS"), ("b", "encT"), ("c", "e")))
-        self.assertEqual(violations(source), {"encPair ?1 (encOption encBool)": ["a", "b", "c"]})
+        self.assertEqual(violations(source), {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
         # Without binders the names are constants, which differ.
         self.assertEqual(violations(source.replace("(encS : σ ↪ List Bool) ", "")), {})
 
     def test_names_bound_inside_the_type_are_local(self) -> None:
         forall = "".join(
             f"theorem {n} : ∀ ({e} : ℕ ↪ List Bool),\n"
-            f"    encPair {e} (encOption encBool) = encPair {e} (encOption encBool) := by\n"
+            f"    encProd {e} (encOption encBool) = encProd {e} (encOption encBool) := by\n"
             "  intro; rfl\n\n" for n, e in (("a", "ea"), ("b", "eb"), ("c", "ec")))
         lam = "".join(
-            f"theorem {n} : P (fun ({e} : ℕ ↪ List Bool) => encPair {e} (encOption encBool)) :=\n"
+            f"theorem {n} : P (fun ({e} : ℕ ↪ List Bool) => encProd {e} (encOption encBool)) :=\n"
             "  sorry\n\n" for n, e in (("a", "ea"), ("b", "eb"), ("c", "ec")))
         arrow = "".join(
-            f"theorem {n} : ({e} : ℕ ↪ List Bool) → P (encPair {e} (encOption encBool)) :=\n"
+            f"theorem {n} : ({e} : ℕ ↪ List Bool) → P (encProd {e} (encOption encBool)) :=\n"
             "  sorry\n\n" for n, e in (("a", "ea"), ("b", "eb"), ("c", "ec")))
         for source in (forall, lam, arrow):
             with self.subTest(source=source.split(":=")[0]):
                 self.assertEqual(violations(source),
-                                 {"encPair ?1 (encOption encBool)": ["a", "b", "c"]})
+                                 {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
 
     def test_values_and_binder_types_see_the_outer_scope(self) -> None:
         # In `let e := e; e` the value is the outer `e`; in `fun (e : T e) => e`, so is the type.
         let = "".join(
             f"theorem {n} ({o} : ℕ ↪ List Bool) :\n"
-            f"    encPair {o} (encList (let {i} := {o}; {i})) =\n"
-            f"      encPair {o} (encList (let {i} := {o}; {i})) := rfl\n\n"
+            f"    encProd {o} (encList (let {i} := {o}; {i})) =\n"
+            f"      encProd {o} (encList (let {i} := {o}; {i})) := rfl\n\n"
             for n, o, i in (("a", "e", "e"), ("b", "x", "y"), ("c", "z", "w")))
         lam = "".join(
             f"theorem {n} ({o} : ℕ ↪ List Bool) :\n"
-            f"    P (encPair {o} (encList (g fun ({i} : T {o}) => {i}))) := sorry\n\n"
+            f"    P (encProd {o} (encList (g fun ({i} : T {o}) => {i}))) := sorry\n\n"
             for n, o, i in (("a", "e", "e"), ("b", "x", "y"), ("c", "z", "w")))
         # A `let` on its own line binds from the next line at its column; a value continued on
         # more indented lines does not see the name (here a constant `k`).
         body = "".join(
-            f"theorem {n} :\n    let {k} := 0\n    P (encPair {k} (encOption encBool)) := sorry\n\n"
+            f"theorem {n} :\n    let {k} := 0\n    P (encProd {k} (encOption encBool)) := sorry\n\n"
             for n, k in (("a", "k"), ("b", "m"), ("c", "j")))
         value = "".join(
-            f"theorem {n} :\n    let {k} :=\n      f (encPair k (encOption encBool))\n"
+            f"theorem {n} :\n    let {k} :=\n      f (encProd k (encOption encBool))\n"
             "    True := sorry\n\n" for n, k in (("a", "k"), ("b", "m"), ("c", "j")))
-        for source, term in ((let, "encPair ?1 (encList (let ?2 := ?1; ?2))"),
-                             (lam, "encPair ?1 (encList (g fun (?2 : T ?1) => ?2))"),
-                             (body, "encPair ?1 (encOption encBool)"),
-                             (value, "encPair k (encOption encBool)")):
+        for source, term in ((let, "encProd ?1 (encList (let ?2 := ?1; ?2))"),
+                             (lam, "encProd ?1 (encList (g fun (?2 : T ?1) => ?2))"),
+                             (body, "encProd ?1 (encOption encBool)"),
+                             (value, "encProd k (encOption encBool)")):
             with self.subTest(term=term):
                 self.assertEqual(violations(source), {term: ["a", "b", "c"]})
 
     def test_binder_scopes_end_with_their_brackets(self) -> None:
         # Outside `(∀ e, …)`, `e` is a constant again.
         scoped = (lambda n: f"theorem {n} : (∀ e : ℕ ↪ List Bool, True) ∧\n"
-                  "    P (encPair e (encOption encBool)) := sorry\n\n")
-        bound = ("theorem c : ∀ e : ℕ ↪ List Bool, P (encPair e (encOption encBool)) :=\n"
+                  "    P (encProd e (encOption encBool)) := sorry\n\n")
+        bound = ("theorem c : ∀ e : ℕ ↪ List Bool, P (encProd e (encOption encBool)) :=\n"
                  "  sorry\n\n")
         self.assertEqual(violations(scoped("a") + scoped("b") + bound), {})
         self.assertEqual(violations(scoped("a") + scoped("b") + scoped("c")),
-                         {"encPair e (encOption encBool)": ["a", "b", "c"]})
+                         {"encProd e (encOption encBool)": ["a", "b", "c"]})
 
     def test_inner_binders_shadow_outer_ones(self) -> None:
         def decl(n: str, outer: str, inner: str, use: str) -> str:
             return (f"theorem {n} ({outer} : ℕ ↪ List Bool) :\n"
-                    f"    P (encPair {outer} (encList (g fun {inner} => {use}))) := sorry\n\n")
+                    f"    P (encProd {outer} (encList (g fun {inner} => {use}))) := sorry\n\n")
         # `fun e => e` binds a new `e`, so a, b and d spell the same term; c uses the outer one.
         source = (decl("a", "e", "e", "e") + decl("b", "x", "y", "y")
                   + decl("c", "e", "y", "e") + decl("d", "e", "z", "z"))
         self.assertEqual(violations(source),
-                         {"encPair ?1 (encList (g fun ?2 => ?2))": ["a", "b", "d"]})
+                         {"encProd ?1 (encList (g fun ?2 => ?2))": ["a", "b", "d"]})
 
     def test_bound_names_that_are_not_encodings(self) -> None:
-        term = lambda k: f"encPair (encFinite (Fin {k})) (encList encBool)"  # noqa: E731
+        term = lambda k: f"encProd (encFinite (Fin {k})) (encList encBool)"  # noqa: E731
         source = "".join(f"theorem {n} : ∀ {k} : ℕ, P ({term(k)}) := sorry\n\n"
                          for n, k in (("a", "k"), ("b", "m"), ("c", "j")))
         self.assertEqual(violations(source),
-                         {"encPair (encFinite (Fin ?1)) (encList encBool)": ["a", "b", "c"]})
+                         {"encProd (encFinite (Fin ?1)) (encList encBool)": ["a", "b", "c"]})
         # The same name, used freely (a constant `k`), is a different term.
         free = f"theorem d : P ({term('k')}) := sorry\n\n"
         self.assertEqual(violations(source.split("theorem c")[0] + free), {})
 
     def test_section_variables_are_local(self) -> None:
         source = ("variable {σ : Type} (encS : σ ↪ List Bool)\n\n"
-                  + "".join(theorem(n, "encPair encS (encOption encBool)") for n in "abc"))
-        self.assertEqual(violations(source), {"encPair ?1 (encOption encBool)": ["a", "b", "c"]})
+                  + "".join(theorem(n, "encProd encS (encOption encBool)") for n in "abc"))
+        self.assertEqual(violations(source), {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
 
     def test_restated_input_encodings_count(self) -> None:
         bound = (lambda n: f"theorem {n} (encS : σ ↪ List Bool) :\n"
                  "    ComputableInSpace M.next encS encS\n"
-                 "      fun p => (encPair encS (encOption encBool) p).length := sorry\n\n")
+                 "      fun p => (encProd encS (encOption encBool) p).length := sorry\n\n")
         self.assertEqual(violations(bound("a") + bound("b") + bound("c")),
-                         {"encPair ?1 (encOption encBool)": ["a", "b", "c"]})
+                         {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
 
     def test_private_and_non_public_declarations_do_not_count(self) -> None:
         source = theorem("a") + theorem("b") + theorem("c", prefix="private ")
@@ -183,7 +183,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(violations(source), {TERM: ["S.first", "S.second", "a"]})
 
     def test_an_outer_term_is_reported_instead_of_its_parts(self) -> None:
-        outer = f"encPair encUnary ({TERM})"
+        outer = f"encProd encUnary ({TERM})"
         self.assertEqual(violations("".join(theorem(n, outer) for n in "abc")),
                          {outer: ["a", "b", "c"]})
         # The inner term is reported too when it is repeated on its own.
@@ -210,13 +210,8 @@ class RuleTests(unittest.TestCase):
         source = "\n".join(p.read_text() for p in root.rglob("*.lean"))
         exported = set(" ".join(re.findall(r"^export Cslib\.Encoding \(([^)]*)\)", source,
                                            re.M)).split())
-        renamed = dict(re.findall(r"addAlias · `Turing\.MultiTapeTM\.(\w+) `Cslib\.Encoding\.(\w+)",
-                                  source))
         for name, arity in c.COMBINATORS.items():
             with self.subTest(name=name):
-                if name in renamed:  # a second name of a combinator
-                    self.assertEqual(c.COMBINATORS[renamed[name]], arity)
-                    continue
                 if name in exported:  # defined in cslib, where Lean checks that it exists
                     continue
                 definition = re.search(rf"\b(?:def|abbrev) {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)))*)",
@@ -348,16 +343,16 @@ class RatchetTests(unittest.TestCase):
     def test_list_reports_local_notations_for_compound_encodings(self) -> None:
         self.module.write_text(
             HEADER + f'/-- A doc. -/\nlocal notation "encX" =>\n  {TERM}\n\n'
-            'local notation "encY" => encPair encNat encBool\n'
-            'notation "encZ" => encPair encNat (encList encBool)\n'
+            'local notation "encY" => encProd encNat encBool\n'
+            'notation "encZ" => encProd encNat (encList encBool)\n'
             'namespace Internal\nlocal notation "encW" => encList (encList encBool)\nend Internal\n'
-            'local notation "encV" e => encPair e (encOption encBool)\n'
+            'local notation "encV" e => encProd e (encOption encBool)\n'
             "theorem a : True := trivial\n")
         code, out, _ = self.run_main(None, "--list")
         self.assertEqual(code, 0)
         self.assertIn(f'CslibFrontier/Area/A.lean:9: local notation "encX" => {TERM}\n', out)
         self.assertIn('CslibFrontier/Area/A.lean:17: local notation "encV" e => '
-                      "encPair e (encOption encBool)\n", out)
+                      "encProd e (encOption encBool)\n", out)
         for name in ("encY", "encZ", "encW"):
             self.assertNotIn(name, out)
         self.assertIn("0 repeated compound encoding(s) in 0 of 1 checked module(s), and 2 local "
@@ -367,7 +362,7 @@ class RatchetTests(unittest.TestCase):
         self.assertIn('AGENTS.md, "Encodings in statements", rule 3', err)
         self.assertIn(f'CslibFrontier/Area/A.lean:9: local notation "encX" => {TERM}', err)
         self.assertIn('CslibFrontier/Area/A.lean:17: local notation "encV" e => '
-                      "encPair e (encOption encBool)", err)
+                      "encProd e (encOption encBool)", err)
         for name in ("encY", "encZ", "encW"):
             self.assertNotIn(name, err)
         # `--update-baseline` (even with `--allow-increase`) refuses compound-encoding local
@@ -392,7 +387,7 @@ class ScopeTests(unittest.TestCase):
     """A pull request enforces the baseline only in the modules it changes; merge groups and
     pushes only report."""
 
-    OTHER = "encPair encUnary (encList encBool)"
+    OTHER = "encProd encUnary (encList encBool)"
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

@@ -87,7 +87,11 @@ the rational `RatLTI.sqGainAt i j ω` (`RatLTI.sq_norm_eq_sqGainAt`), which is c
 or with the decibel level through `dbLe` and `dbGe`, exactly. At a root of `Q` the matrix
 inverse in `H` is a junk value, so no witness is reported there. `GainVerdict.Holds` states what
 each outcome means. A bound attained exactly, like the `0 dB` bound of a low-pass at `ω = 0`, has
-no witness and is reported `inconclusive`.
+no witness and is reported `inconclusive`. The multichannel witnesses
+`Cslib.LinearAlgebra.GainWitness` (in
+`CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate`) generalize these to the
+operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
+(`Cslib.LinearAlgebra.GainWitness.check_single_of_gainLeVerdict`).
 
 ## DC gain
 
@@ -124,7 +128,8 @@ no witness and is reported `inconclusive`.
   checks decide `x ≤ 10 ^ (L / 10)` and `10 ^ (L / 10) ≤ x`.
 * `RatLTI.sq_norm_eq_sqGainAt`: the exact squared gain at an accepted rational frequency.
 * `RatLTI.gainLeVerdict_holds`, `RatLTI.gainGeVerdict_holds`, `RatLTI.dbLeVerdict_holds`,
-  `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.dbGeVerdict_violated`: a lower
+  `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.gainLeVerdict_violated`: an
+  upper gain violation names an accepted point; `RatLTI.dbGeVerdict_violated`: a lower
   decibel violation has a positive gain below `10 ^ (L / 20)`.
 * `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`: the DC gain.
 -/
@@ -996,9 +1001,39 @@ variable {n m p : ℕ} (G : RatLTI n m p)
 @[expose] def pointOk (B : FreqBand) (ω : ℚ) : Bool :=
   G.resolventOk && B.memRat ω && evalAt G.gainDen (ω * ω) != 0
 
-private theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
+/-- At a rational `ω`, a polynomial in `u = ω²` takes the rational value `evalAt cs (ω * ω)`. -/
+theorem aeval_sq_ratCast (cs : List ℚ) (ω : ℚ) :
     aeval ((ω : ℝ) ^ 2) (ofCoeffList cs) = ((evalAt cs (ω * ω) : ℚ) : ℝ) := by
   rw [show ((ω : ℝ)) ^ 2 = ((ω * ω : ℚ) : ℝ) by push_cast; ring, aeval_ratCast]
+
+/-- `|χ(i ω)|² = Q(ω²)` at a rational `ω`, with `Q(ω²)` computed in `ℚ`. -/
+theorem normSq_aeval_charCoeffs (ω : ℚ) :
+    normSq (aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)) =
+      ((evalAt G.gainDen (ω * ω) : ℚ) : ℝ) := by
+  rw [normSq_aeval, ← aeval_sq_ratCast]
+  rfl
+
+/-- **Soundness of the witness-point check, independent of the entry.** At a rational `ω`
+accepted by `pointOk B`: the resolvent check accepts, `ω` is in the band, `χ(i ω) ≠ 0`, the
+denominator `Q(ω²) = |χ(i ω)|²` is positive, and `i ω I - A` is invertible. These are the facts
+every exact evaluation of `H(i ω)` at an accepted point needs: the entry gains
+(`RatLTI.sq_norm_eq_sqGainAt`) and the multichannel witnesses
+(`Cslib.LinearAlgebra.GainWitness.sq_norm_transferFunction_mulVec`). -/
+theorem pointOk_sound {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true) :
+    G.resolventOk = true ∧ B.Mem ω ∧ aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) ≠ 0 ∧
+      0 < evalAt G.gainDen (ω * ω) ∧
+      IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+        G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  simp only [pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨hc, hB⟩, hQ⟩ := h
+  have hχQ := G.normSq_aeval_charCoeffs ω
+  have hQ0 : (0 : ℝ) ≤ ((evalAt G.gainDen (ω * ω) : ℚ) : ℝ) := hχQ ▸ normSq_nonneg _
+  have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
+    rw [aeval_sq_ratCast]; exact_mod_cast hQ
+  refine ⟨hc, FreqBand.mem_of_memRat hB, fun h0 => hQ ?_,
+    lt_of_le_of_ne (by exact_mod_cast hQ0) (Ne.symm hQ), (G.gainDen_ne_zero_iff hc ω).1 hQ'⟩
+  rw [h0, map_zero] at hχQ
+  exact_mod_cast hχQ.symm
 
 /-- **Soundness of the witness-point check.** At an accepted rational `ω`: `ω` is in the band,
 `i ω I - A` is invertible, and `‖H (ω * I) i j‖² = sqGainAt i j ω` exactly. -/
@@ -1007,12 +1042,8 @@ theorem sq_norm_eq_sqGainAt {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true
     B.Mem ω ∧ IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
       ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ ^ 2 = G.sqGainAt i j ω := by
-  simp only [pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨hc, hB⟩, hQ⟩ := h
-  have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
-    rw [aeval_sq_ratCast]; exact_mod_cast hQ
-  have hU := (G.gainDen_ne_zero_iff hc ω).1 hQ'
-  refine ⟨FreqBand.mem_of_memRat hB, hU, ?_⟩
+  obtain ⟨hc, hB, -, -, hU⟩ := G.pointOk_sound h
+  refine ⟨hB, hU, ?_⟩
   rw [G.sq_norm_transferFunction hc i j hU, aeval_sq_ratCast, aeval_sq_ratCast, sqGainAt,
     Rat.cast_div]
 
@@ -1087,6 +1118,15 @@ theorem gainLeVerdict_holds (i : Fin p) (j : Fin m) (B : FreqBand) (γsq : ℚ) 
   G.holds_ofCheck (fun h _ hω => G.sq_norm_le_of_gainLe h hω) fun ω hω hg => by
     rw [(G.sq_norm_eq_sqGainAt hω i j).2.2, not_le]
     exact_mod_cast of_decide_eq_true hg
+
+/-- **An upper gain violation names an accepted point**: if `gainLeVerdict` returns `violated ω`,
+then `ω` passes `pointOk` on the band and `γ² < sqGainAt i j ω`, which is `‖H (ω * I) i j‖²`
+there (`RatLTI.sq_norm_eq_sqGainAt`). -/
+theorem gainLeVerdict_violated {i : Fin p} {j : Fin m} {B : FreqBand} {γsq ω : ℚ}
+    (h : G.gainLeVerdict i j B γsq = .violated ω) :
+    G.pointOk B ω = true ∧ γsq < G.sqGainAt i j ω := by
+  obtain ⟨hp, hb⟩ := G.pointOk_of_ofCheck h
+  exact ⟨hp, of_decide_eq_true hb⟩
 
 /-- **The lower gain verdict is correct**: proved means `γ² ≤ ‖H (ω * I) i j‖²` on the band;
 `violated ω` means `‖H (ω * I) i j‖² < γ²` at `ω` in the band, where `i ω I - A` is invertible. -/

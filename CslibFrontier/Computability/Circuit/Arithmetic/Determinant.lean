@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import Mathlib.LinearAlgebra.Matrix.MvPolynomial
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import CslibFrontier.Computability.Circuit.Bird
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
@@ -108,13 +109,9 @@ variable {K : Type u} [CommRing K]
 
 /-- The generic determinant has total degree at most `n`. -/
 theorem totalDegree_det_genericMatrix_le (n : ℕ) : (genericMatrix K n).det.totalDegree ≤ n := by
-  rw [Matrix.det_apply']
-  refine totalDegree_finsetSum_le fun σ _ => (totalDegree_mul _ _).trans ?_
-  rw [← map_intCast (C : K →+* MvPolynomial (Fin (n * n)) K), totalDegree_C, zero_add]
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc _ ≤ ∑ _i : Fin n, 1 :=
-        Finset.sum_le_sum fun i _ => (totalDegree_monomial_le _ _).trans (by simp)
-    _ = n := by simp
+  rw [Matrix.det_apply]
+  exact totalDegree_finsetSum_le fun _ _ => (totalDegree_smul_le ..).trans <|
+    (totalDegree_finsetProd_le_card_mul fun _ _ => totalDegree_X_le _).trans_eq (by simp)
 
 /-! ### The permanent family -/
 
@@ -126,13 +123,9 @@ noncomputable def permFamily (K : Type u) [CommSemiring K] : PolynomialFamily K 
 
 /-- The generic permanent has total degree at most `n`. -/
 theorem totalDegree_permanent_genericMatrix_le (n : ℕ) :
-    (genericMatrix K n).permanent.totalDegree ≤ n := by
-  rw [Matrix.permanent]
-  refine totalDegree_finsetSum_le fun σ _ => ?_
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc _ ≤ ∑ _i : Fin n, 1 :=
-        Finset.sum_le_sum fun i _ => (totalDegree_monomial_le _ _).trans (by simp)
-    _ = n := by simp
+    (genericMatrix K n).permanent.totalDegree ≤ n :=
+  totalDegree_finsetSum_le fun _ _ =>
+    (totalDegree_finsetProd_le_card_mul fun _ _ => totalDegree_X_le _).trans_eq (by simp)
 
 /-- The permanent family over `K` is a p-family (`vars n = n ^ 2` and `totalDegree ≤ n`). -/
 theorem isPFamily_permFamily : (permFamily K).IsPFamily :=

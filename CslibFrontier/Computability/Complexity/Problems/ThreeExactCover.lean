@@ -98,12 +98,12 @@ def ThreeExactCover : Set (List (List ℕ)) :=
 namespace ThreeExactCover
 
 /-- A set of three distinct elements. -/
-private def isTriple (S : List ℕ) : Bool :=
+def isTriple (S : List ℕ) : Bool :=
   (S.length == 3) && (S.getD 0 0 != S.getD 1 0) && (S.getD 0 0 != S.getD 2 0) &&
     (S.getD 1 0 != S.getD 2 0)
 
 /-- `isTriple` checks for three distinct elements. -/
-private theorem isTriple_iff (S : List ℕ) : isTriple S = true ↔ S.length = 3 ∧ S.Nodup := by
+theorem isTriple_iff (S : List ℕ) : isTriple S = true ↔ S.length = 3 ∧ S.Nodup := by
   rcases S with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, t⟩⟩⟩⟩
   all_goals simp [isTriple, List.getD, List.nodup_cons, and_assoc, and_left_comm, and_comm]
 
@@ -150,7 +150,8 @@ private theorem computableInPolyTime_occ_unary :
     fun_prop
   exact ComputableInPolyTime.filterWithInput (encA := encUnary) (by fun_prop) (by fun_prop)
 
-private theorem computableInPolyTime_occ :
+/-- Listing the clause indices in which a variable occurs is computable in polynomial time. -/
+theorem computableInPolyTime_occ :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encProd encCNF encNat)
       (encList encNat) := by
   simpa using (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
@@ -164,7 +165,8 @@ private theorem computableInPolyTime_gadget :
 
 attribute [local fun_prop] computableInPolyTime_gadget computableInPolyTime_occ
 
-private theorem computableInPolyTime_isTriple :
+/-- Checking whether a list has three distinct elements is computable in polynomial time. -/
+theorem computableInPolyTime_isTriple :
     ComputableInPolyTime isTriple (encList encNat) encBool := by
   unfold isTriple
   fun_prop
@@ -215,11 +217,13 @@ private theorem window_props {m k i : ℕ} (h : i + k ≤ 2 * m) :
   refine ⟨by simp, List.nodup_range.map fun a b hab => by simpa using hab,
     List.forall_mem_map.mpr fun a ha => by have := List.mem_range.mp ha; omega⟩
 
-private theorem mem_occ {φ : CNF ℕ} {v j : ℕ} :
+/-- `j` belongs to `occ φ v` iff `j` is a valid clause index whose clause contains `v`. -/
+theorem mem_occ {φ : CNF ℕ} {v j : ℕ} :
     j ∈ occ φ v ↔ j < φ.length ∧ v ∈ (φ.getD j []).map Prod.fst := by
   simp [occ]
 
-private theorem nodup_occ (φ : CNF ℕ) (v : ℕ) : (occ φ v).Nodup :=
+/-- The clause-occurrence list `occ φ v` has no duplicates. -/
+theorem nodup_occ (φ : CNF ℕ) (v : ℕ) : (occ φ v).Nodup :=
   List.nodup_range.filter _
 
 /-- A set of the gadget of `O` is `O` padded by distinct dummy elements to three elements. -/

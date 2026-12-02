@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingGrid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.VolumeToSize
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -83,38 +84,33 @@ private theorem exists_graph_log_bound :
 private theorem eventually_rpow_lt_of_log_bound {C ε : ℝ} (hC : 0 < C) (hε : ε < 1 / 2) :
     ∀ᶠ h : ℕ in atTop, ∀ p : ℝ, 0 ≤ p →
       (h : ℝ) ≤ C * p ^ 2 * Real.log (2 + h * p) → (h : ℝ) ^ ε < p := by
-  have small := (isLittleO_log_rpow_atTop (show 0 < 1 - 2 * ε by linarith)).const_mul_left
-    (3 * C)
-  have hlim := small.eventuallyLT_norm_of_eventually_pos (by
-    filter_upwards [eventually_gt_atTop (0 : ℝ)] with x hx
-    exact norm_pos_iff.mpr (Real.rpow_pos_of_pos hx _).ne')
-  filter_upwards [(tendsto_natCast_atTop_atTop (R := ℝ)).eventually hlim,
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      ((isLittleO_log_rpow_atTop (show 0 < 1 - 2 * ε by linarith)).bound
+        (show 0 < 1 / (6 * C) by positivity)),
     eventually_ge_atTop 2] with h hlim hh
   have hh' : (2 : ℝ) ≤ h := by exact_mod_cast hh
-  have hh1 : (1 : ℝ) ≤ h := by linarith
   have hh0 : (0 : ℝ) < h := by positivity
-  have hlog := Real.log_nonneg hh1
+  rw [Real.norm_of_nonneg (Real.log_nonneg (by linarith)),
+    Real.norm_of_nonneg (Real.rpow_nonneg hh0.le _)] at hlim
   have hlim' : 3 * C * Real.log h < (h : ℝ) ^ (1 - 2 * ε) := by
-    simpa only [Real.norm_of_nonneg (show 0 ≤ 3 * C * Real.log h by positivity),
-      Real.norm_of_nonneg (Real.rpow_nonneg hh0.le _)] using hlim
+    have : 0 < (h : ℝ) ^ (1 - 2 * ε) := Real.rpow_pos_of_pos hh0 _
+    rw [one_div_mul_eq_div, le_div_iff₀ (by positivity)] at hlim
+    linarith
   intro p hp hcost
   by_contra! hcheap
-  have hph := hcheap.trans (Real.rpow_le_self_of_one_le hh1 (by linarith))
+  have hph := hcheap.trans (Real.rpow_le_self_of_one_le (by linarith) (by linarith))
   have hlogp : Real.log (2 + h * p) ≤ 3 * Real.log h := by
     rw [← show Real.log ((h : ℝ) ^ 3) = 3 * Real.log h by rw [Real.log_pow]; norm_num]
     apply Real.log_le_log (by positivity)
-    have hh2 : 2 ≤ (h : ℝ) ^ 2 := by nlinarith only [sq_nonneg ((h : ℝ) - 2), hh']
-    have hc := mul_le_mul_of_nonneg_left hh' (sq_nonneg (h : ℝ))
-    nlinarith only [hh2, hc, mul_le_mul_of_nonneg_left hph hh0.le]
-  have hlogp0 : 0 ≤ Real.log (2 + h * p) :=
-    Real.log_nonneg (by nlinarith only [mul_nonneg hh0.le hp])
+    nlinarith [mul_le_mul_of_nonneg_left hh' (sq_nonneg (h : ℝ)),
+      mul_le_mul_of_nonneg_left hph hh0.le]
   have hbig : (h : ℝ) < h := calc
     _ ≤ C * p ^ 2 * Real.log (2 + h * p) := hcost
-    _ ≤ C * ((h : ℝ) ^ ε) ^ 2 * (3 * Real.log h) := by gcongr
+    _ ≤ C * ((h : ℝ) ^ ε) ^ 2 * (3 * Real.log h) := by
+      have : 0 ≤ Real.log (2 + h * p) := Real.log_nonneg (by nlinarith)
+      gcongr
     _ = (3 * C * Real.log h) * (h : ℝ) ^ (2 * ε) := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul hh0.le]
-      norm_num
-      ring_nf
+      rw [← Real.rpow_natCast, ← Real.rpow_mul hh0.le]; norm_num; ring_nf
     _ < (h : ℝ) ^ (1 - 2 * ε) * (h : ℝ) ^ (2 * ε) :=
       mul_lt_mul_of_pos_right hlim' (Real.rpow_pos_of_pos hh0 _)
     _ = _ := by rw [← Real.rpow_add hh0]; norm_num
@@ -218,7 +214,7 @@ theorem eventually_routing_volume_of_not_metricPorts {ε : ℝ} (hε : ε < 1 / 
 
 omit hCAT hprice hno in
 private theorem shifted_input_bits_le {ε δ : ℝ} (hε : ε ≤ 1) {h : ℕ} (hh : 0 < h)
-    (hgap : 16 ≤ (h : ℝ) ^ (δ - ε)) :
+    (hscale : 16 * (h : ℝ) ^ ε ≤ (h : ℝ) ^ δ) :
     ((2 ^ (h + 1) * (2 * (h + 1)) : ℕ) : ℝ) * ((h + 1 : ℕ) : ℝ) ^ ε ≤
       (2 : ℝ) ^ h * h * (h : ℝ) ^ δ := by
   have hh' : (1 : ℝ) ≤ h := by exact_mod_cast hh
@@ -231,10 +227,6 @@ private theorem shifted_input_bits_le {ε δ : ℝ} (hε : ε ≤ 1) {h : ℕ} (
     _ = ratio ^ ε * (h : ℝ) ^ ε := Real.mul_rpow (by dsimp [ratio]; positivity) hh0.le
     _ ≤ _ := mul_le_mul_of_nonneg_right ((Real.rpow_le_self_of_one_le hr1 hε).trans hr2)
       (Real.rpow_nonneg hh0.le _)
-  have hscale : 16 * (h : ℝ) ^ ε ≤ (h : ℝ) ^ δ := calc
-    _ ≤ (h : ℝ) ^ (δ - ε) * (h : ℝ) ^ ε :=
-      mul_le_mul_of_nonneg_right hgap (Real.rpow_nonneg hh0.le _)
-    _ = _ := by rw [← Real.rpow_add hh0, sub_add_cancel]
   push_cast
   rw [pow_succ]
   calc
@@ -256,13 +248,11 @@ theorem eventually_elementDistinctness_volume_of_not_metricPorts {ε : ℝ} (hε
       (t : ℝ) * (2 ^ w * (2 * w) : ℕ) * (w : ℝ) ^ ε < N.volume := by
   let δ := (ε + 1 / 2) / 2
   have hd : δ < 1 / 2 := by dsimp [δ]; linarith
-  have hgap : 0 < δ - ε := by dsimp [δ]; linarith
   have hpred := tendsto_sub_atTop_nat 1
-  have router := hpred.eventually (eventually_routing_volume_of_not_metricPorts K X hprice hno hd)
-  have gap := (tendsto_rpow_atTop hgap).comp ((tendsto_natCast_atTop_atTop (R := ℝ)).comp hpred)
-  filter_upwards [router, gap.eventually_ge_atTop 16, eventually_ge_atTop 2] with w hr hg hw
+  filter_upwards [hpred.eventually (eventually_routing_volume_of_not_metricPorts K X hprice hno hd),
+    hpred.eventually (Cslib.eventually_mul_rpow_le_rpow (show ε < δ by dsimp [δ]; linarith) 16),
+    eventually_ge_atTop 2] with w hr hg hw
   obtain ⟨h, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by lia : w ≠ 0)
-  change 16 ≤ ((h + 1 - 1 : ℕ) : ℝ) ^ (δ - ε) at hg
   simp only [Nat.succ_sub_one] at hr hg
   intro t ht htr V E _ _ _ N hN hD
   obtain ⟨M, _, hM, hv, hT⟩ := exists_taggedPermutationNetwork N hN hD
