@@ -95,26 +95,26 @@ namespace ComputableInPolyTime
 /-- Integer `k`-th root `Nat.nthRoot k m` is polynomial-time, with `k` in unary and `m` in
 binary. -/
 theorem binary_nthRoot :
-    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.nthRoot p.1 p.2) (encPair encUnary encNat)
+    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.nthRoot p.1 p.2) (encProd encUnary encNat)
       encNat := by
   have hcand : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.2 + 2 ^ p.2)
-      (encPair (encPair (encPair encUnary encNat) encNat) encUnary) encNat :=
+      (encProd (encProd (encProd encUnary encNat) encNat) encUnary) encNat :=
     binary_add' ((snd _ _).comp (fst _ _)) (binary_pow' (const 2) (snd _ _))
   have hm : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.1.2)
-      (encPair (encPair (encPair encUnary encNat) encNat) encUnary) encNat :=
+      (encProd (encProd (encProd encUnary encNat) encNat) encUnary) encNat :=
     (snd _ _).comp ((fst _ _).comp (fst _ _))
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × ℕ => nthRootStep p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary encNat) encNat) encUnary) encNat :=
+      (encProd (encProd (encProd encUnary encNat) encNat) encUnary) encNat :=
     (bool_and' (binary_le' (binary_pow' hcand ((fst _ _).comp ((fst _ _).comp (fst _ _)))) hm)
       (binary_le' hcand hm)).ite' hcand ((snd _ _).comp (fst _ _))
-  have hfold := foldlWith (encP := encPair encUnary encNat) (encA := encUnary)
+  have hfold := foldlWith (encP := encProd encUnary encNat) (encA := encUnary)
     (encL := encList encUnary) (encB := encNat) (par := id)
     (list := fun p : ℕ × ℕ => (List.range p.2.size).reverse)
     (init := fun _ => 0) (step := nthRootStep) id'
     (listReverseWithInput (range.comp (binary_size.comp (snd _ _)))) (const 0) hstep
-    (B := fun p => (encPair encUnary encNat p).length) .self fun p j _ => by
-      refine le_trans ?_ (by enc_len : (encNat p.2).length ≤ (encPair encUnary encNat p).length)
+    (B := fun p => (encProd encUnary encNat p).length) .self fun p j _ => by
+      refine le_trans ?_ (by enc_len : (encNat p.2).length ≤ (encProd encUnary encNat p).length)
       change (Nat.bits _).length ≤ p.2.bits.length
       simpa only [← Nat.size_eq_bits_len, id] using Nat.size_le_size
         (foldl_nthRootStep_le p ((List.range p.2.size).reverse.take j) (Nat.zero_le p.2))

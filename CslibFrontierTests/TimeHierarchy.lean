@@ -48,7 +48,7 @@ example : ∃ e c : ℕ, ∀ w : List Bool, (eDesc (decodeDesc w)).length ≤ c 
 
 /-- Plain automation composes description decoding with framing of its input. -/
 example : ComputableInPolyTime (fun w : List Bool => (decodeDesc w, delimit w)) encBits
-    (encPair eDesc encBits) := by
+    (encProd eDesc encBits) := by
   fun_prop
 
 /-! ### The clock -/

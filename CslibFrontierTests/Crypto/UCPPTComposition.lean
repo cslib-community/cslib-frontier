@@ -52,7 +52,7 @@ private noncomputable def bitCertificate (send save) :
   let T := PPTParam 1 × (Unit × List Bool) × List Bool
   let E := encHandlerCall (encPPTParam 1) (encFinite Unit) encBits
   let pre := fun x : T => (Decoder.bool.decode x.2.1.2, Decoder.bool.decode x.2.2)
-  let B := encPair encBool encBool
+  let B := encProd encBool encBool
   have hp : ComputableInPolyTime pre E B := by
     apply ComputableInPolyTime.prod
     all_goals apply Decoder.bool.computableInPolyTime.comp
@@ -60,7 +60,7 @@ private noncomputable def bitCertificate (send save) :
   have hb : ComputableInPolyTime (fun x : T => x.1.replyBound) E encUnary := by
     unfold T E encHandlerCall; fun_prop
   have hsend := ComputableInPolyTime.of_finite send (encIn := B) (encOut := encBool)
-  have hsave := ComputableInPolyTime.of_finite save (encIn := encPair B encBool) (encOut := encBool)
+  have hsave := ComputableInPolyTime.of_finite save (encIn := encProd B encBool) (encOut := encBool)
   have hquery := (IsOraclePPTOn.query_take () (hsend.comp hp).encoding_comp hb).map
     Decoder.bool.computableInPolyTime
   have hreturned := ComputableInPolyTime.snd E encBool
@@ -174,7 +174,7 @@ private noncomputable def keyCertificate :
     rfl
   · simpa only [encUnary_apply, List.length_replicate] using
       (show ComputableInPolyTime (fun x : PPTParam 1 × List Bool => x.1.secParam)
-        (encPair (encPPTParam 1) encBits) encUnary by fun_prop).polyBounded_length
+        (encProd (encPPTParam 1) encBits) encUnary by fun_prop).polyBounded_length
   · intro p req s r hr
     obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
     simp only [keyRelay, StateT.run, keyCodec, ProbOracleComp.lowerWith,

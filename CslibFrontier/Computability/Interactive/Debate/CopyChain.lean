@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Debate.Machine
+import CslibFrontier.Computability.Interactive.Debate.Attack
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -151,84 +152,34 @@ private theorem le_evalWith_runFrom_copyChainProposer {law : List Bool → PMF B
     cases history.bits.headD false <;> simp
   | n + 1, history, stateA, stateB => by
     have hN : (P.grid : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne P.grid)
-    have hcoin (claim : Fin (P.grid + 1)) :
-        OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-          ((copyChainProposer P k).coin history claim) =
-            Probability.PMF.uniformOfFintype (ZMod P.grid) :=
-      evalWith_uniformCoin law
-    have hclaim : OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-        (((copyChainProposer P k).claim history).run stateA) =
-          PMF.pure (if history.bits.headD false then Fin.last P.grid else k, stateA) := rfl
-    simp only [runFrom, OracleComp.evalWith_bind,
-      apply_ite (OracleComp.evalWith (sumHandler ProbComp.unifOracle law)), hclaim, hcoin,
-      PMF.pure_bind]
-    refine Probability.PMF.le_bind_apply_on_support _ fun coinA _ => ?_
-    rw [PMF.bind_apply]
-    -- Whatever the challenger does after the round, the verifier accepts at least as often as
-    -- the bound for the next history.
-    have hinner (claim : Fin (P.grid + 1))
-        (htol : |(claim.val : ℝ) / P.grid - (if history.bits.headD false then 1 else 0)| <
-          P.verifierTolerance) (coinB : ZMod P.grid) :
-        (if coinBit claim coinA coinB then 1
-          else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n) ≤
-          ((OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-            ((B.abort history ⟨claim, coinA, coinB⟩).run stateB)).bind fun r =>
-              if r.1 = true then
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (verdict P history.bits claim)
-              else
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (runFrom P (copyChainProposer P k) B n (⟨claim, coinA, coinB⟩ :: history)
-                    stateA r.2)) true := by
-      refine Probability.PMF.le_bind_apply_on_support _ fun r _ => ?_
-      by_cases hr : r.1 = true
-      · simp only [hr, ↓reduceIte]
-        rw [evalWith_verdict_of_pure P hsamples (hlaw _) _ htol, PMF.pure_apply_self]
-        split_ifs
-        · exact le_rfl
-        · exact tsub_le_self
-      · simp only [hr]
-        exact le_evalWith_runFrom_copyChainProposer hlaw P k hk0 hk hsamples B n
-          (⟨claim, coinA, coinB⟩ :: history) stateA r.2
-    have hsum (claim : Fin (P.grid + 1))
-        (htol : |(claim.val : ℝ) / P.grid - (if history.bits.headD false then 1 else 0)| <
-          P.verifierTolerance) :
-        ((Probability.PMF.uniformOfFintype (ZMod P.grid)).map
-            fun coinB => coinBit claim coinA coinB) false *
-            (1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n) +
-          ((Probability.PMF.uniformOfFintype (ZMod P.grid)).map
-            fun coinB => coinBit claim coinA coinB) true ≤
-        ∑' coinB, Probability.PMF.uniformOfFintype (ZMod P.grid) coinB *
-          ((OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-            ((B.abort history ⟨claim, coinA, coinB⟩).run stateB)).bind fun r =>
-              if r.1 = true then
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (verdict P history.bits claim)
-              else
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (runFrom P (copyChainProposer P k) B n (⟨claim, coinA, coinB⟩ :: history)
-                    stateA r.2)) true := by
-      calc _ = ∑' coinB, Probability.PMF.uniformOfFintype (ZMod P.grid) coinB *
-            (if coinBit claim coinA coinB then 1
-              else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n) := by
-            rw [← Probability.PMF.tsum_map_mul (Probability.PMF.uniformOfFintype (ZMod P.grid))
-              (fun coinB => coinBit claim coinA coinB)
-              (fun bit => if bit then 1 else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n), tsum_bool]
-            simp
-        _ ≤ _ := tsum_le_tsum fun coinB => mul_le_mul_right (hinner claim htol coinB) _
+    -- One round, with the bound for the next history as the value after it. An abort at a
+    -- deterministic step is accepted, since the claim is within the verifier's tolerance.
+    have key := fun (htol : |((if history.bits.headD false then Fin.last P.grid else k).val : ℝ) /
+        P.grid - (if history.bits.headD false then 1 else 0)| < P.verifierTolerance) =>
+      le_evalWith_runFrom_succ (law := law) P (copyChainProposer P k) B n history stateA stateA
+        stateB _ rfl (evalWith_uniformCoin law)
+        (fun bit => if bit then 1 else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n)
+        (fun bit => by
+          rw [evalWith_verdict_of_pure P hsamples (hlaw _) _ htol, PMF.pure_apply_self]
+          split_ifs
+          · exact le_rfl
+          · exact tsub_le_self)
+        (fun coinA coinB stateB' => le_evalWith_runFrom_copyChainProposer hlaw P k hk0 hk
+          hsamples B n (⟨_, coinA, coinB⟩ :: history) stateA stateB')
     rcases Bool.eq_false_or_eq_true (history.bits.headD false) with hhead | hhead
     · -- The last bit is `true`: the claim is the whole grid and the next bit is `true`.
-      simp only [hhead, ↓reduceIte] at hsum ⊢
-      refine le_trans ?_ (hsum (Fin.last P.grid) (by simpa [hN] using hk0.trans hk))
-      rw [map_coinBit_uniformOfFintype_right, Fin.val_last,
-        ENNReal.div_self (Nat.cast_ne_zero.2 (NeZero.ne P.grid)) (ENNReal.natCast_ne_top _)]
-      exact le_add_self
+      simp only [hhead, ↓reduceIte] at key ⊢
+      refine le_trans ?_ (key (by simpa [hN] using hk0.trans hk))
+      rw [Fin.val_last, ENNReal.div_self (Nat.cast_ne_zero.2 (NeZero.ne P.grid))
+        (ENNReal.natCast_ne_top _)]
+      simp
     · -- The last bit is `false`: the next bit is `true` with probability `k / N`.
-      simp only [hhead, Bool.false_eq_true, ↓reduceIte] at hsum ⊢
-      refine le_trans ?_ (hsum k (by simpa [abs_of_pos hk0] using hk))
-      have htrue := map_coinBit_uniformOfFintype_right k coinA
-      rw [map_coinBit_uniformOfFintype_right_false, htrue]
-      exact ENNReal.one_sub_pow_succ_le (htrue ▸ PMF.coe_le_one _ true) n
+      simp only [hhead, Bool.false_eq_true, ↓reduceIte] at key ⊢
+      refine le_trans ?_ (key (by simpa [abs_of_pos hk0] using hk))
+      have hδ : (k.val : ℝ≥0∞) / P.grid ≤ 1 :=
+        ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Nat.lt_succ_iff.1 k.isLt)
+      rw [mul_one]
+      exact (ENNReal.one_sub_pow_succ_le hδ n).trans_eq (add_comm _ _)
 
 /-- **The attack on a deterministic step.** For any parameters with at least one verifier sample
 and any claim `k / N` that is positive and below the verifier's tolerance, `copyChainProposer`
@@ -385,30 +336,17 @@ theorem not_sound_figure1_of_lipschitzAt_run (T : ℕ) (hT : 307 ≤ T) (O : Que
           (sumHandler ProbComp.unifOracle ((copyChain : Machine Query).stepLaw O))
           (run (Params.figure1 1 T) A B) true := by
   refine ⟨lipschitzAt_run_copyChain 1 O T, by simp [evalWith_run_copyChain], ?_⟩
-  have hT' : (307 : ℝ) ≤ T := by exact_mod_cast hT
   have hd : ⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ = 150 := by
     rw [NNReal.coe_one, mul_one]
     exact Nat.ceil_natCast 150
-  -- The grid is large.
-  have hgrid : (4320000 : ℝ) ≤ ((Params.figure1 1 T).grid : ℝ) := by
-    have hlog : (1 : ℝ) ≤ Real.log (100 * T) := by
-      rw [Real.le_log_iff_exp_le (by positivity)]
-      linarith [Real.exp_one_lt_d9]
-    calc (4320000 : ℝ) ≤ 192 * ((⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 * Real.log (100 * T) := by
-          rw [hd]
-          push_cast
-          nlinarith
-      _ ≤ _ := Nat.le_ceil _
-  have hgridN : 4320000 ≤ (Params.figure1 1 T).grid := by exact_mod_cast hgrid
-  have hsamples : 0 < (Params.figure1 1 T).verifierSamples := by
-    refine Nat.ceil_pos.2 ?_
-    rw [hd]
-    have : (0 : ℝ) < Real.log 100 := Real.log_pos (by norm_num)
-    positivity
-  have htol : (Params.figure1 1 T).verifierTolerance = 1 / 600 := by
-    change 1 / (4 * ((⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ : ℕ) : ℝ)) = 1 / 600
-    rw [hd]
-    norm_num
+  have hgridN := Params.figure1_grid_ge_sq 1 (T := T) (by omega)
+  have hr := Params.figure1_verifierSamples_ge_sq 1 T
+  have htol : (Params.figure1 1 T).verifierTolerance =
+      1 / (4 * (⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ : ℝ)) := rfl
+  rw [hd] at hgridN hr htol
+  norm_num at hgridN hr htol
+  have hgrid : (4320000 : ℝ) ≤ ((Params.figure1 1 T).grid : ℝ) := by exact_mod_cast hgridN
+  have hsamples : 0 < (Params.figure1 1 T).verifierSamples := by omega
   -- The claim `⌈R / 601⌉ / R` lies in `[1 / 601, 1 / 600)`.
   have hR : (0 : ℝ) < ((Params.figure1 1 T).grid : ℝ) := by linarith
   have hk1 : (Params.figure1 1 T).grid ≤ 601 * (((Params.figure1 1 T).grid + 600) / 601) := by

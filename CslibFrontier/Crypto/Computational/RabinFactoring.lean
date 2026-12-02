@@ -200,7 +200,7 @@ every uniform PPT factoring algorithm succeeds with negligible probability. -/
 @[expose]
 def FactoringHard (gen : BlumGen) : Prop :=
   ∀ A : ℕ → ℕ → ProbComp (ℕ × ℕ),
-    IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => A input.1 input.2) →
     Negligible (fun n => Game.succProbability (factoringGame gen A n))
 
@@ -372,14 +372,14 @@ private theorem computableInPolyTime_rabinFactorPair {α : Type} {enc : α ↪ L
     {u N : α → ℕ}
     (hu : ComputableInPolyTime u enc encNat)
     (hN : ComputableInPolyTime N enc encNat) :
-    ComputableInPolyTime (fun x => rabinFactorPair (u x) (N x)) enc (encPair encNat encNat) := by
+    ComputableInPolyTime (fun x => rabinFactorPair (u x) (N x)) enc (encProd encNat encNat) := by
   unfold rabinFactorPair
   have hg := ComputableInPolyTime.binary_gcd' hu hN
   fun_prop
 
 /-- `factorToRabin F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToRabin {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encNat
       (fun input => factorToRabin F input.1 input.2) := by
@@ -394,22 +394,22 @@ theorem isPPTOn_factorToRabin {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
 theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
     (hA : IsPPTOn encModulusChallengeInput encNat
       (fun input => A input.1 input.2)) :
-    IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => rabinToFactor A input.1 input.2) := by
   unfold rabinToFactor rabinEval
   have hpair := @computableInPolyTime_rabinFactorPair
   have hlen : ComputableInPolyTime (fun input : ℕ × ℕ => 2 * input.2.bits.length)
-      (encPair encUnary encNat) encUnary := by fun_prop
+      (encProd encUnary encNat) encUnary := by fun_prop
   refine IsPPTOn.bind_with hlen.sampleList ?_
   have hcond : ComputableInPolyTime
       (fun x : (ℕ × ℕ) × List Bool =>
         decide (1 < Nat.gcd (ofBits x.2) x.1.2 ∧ Nat.gcd (ofBits x.2) x.1.2 < x.1.2))
-      (encPair (encPair encUnary encNat) encBits) encBool := by fun_prop
+      (encProd (encProd encUnary encNat) encBits) encBool := by fun_prop
   have hyes : ComputableInPolyTime
       (fun x : (ℕ × ℕ) × List Bool => rabinFactorPair (ofBits x.2) x.1.2)
-      (encPair (encPair encUnary encNat) encBits) (encPair encNat encNat) :=
+      (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat) :=
     hpair (by fun_prop) (by fun_prop)
-  have hno_branch : IsPPTOn (encPair (encPair encUnary encNat) encBits) (encPair encNat encNat)
+  have hno_branch : IsPPTOn (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat)
       (fun x : (ℕ × ℕ) × List Bool => do
         let x' ← A x.1.1 (x.1.2, (ofBits x.2) ^ 2 % x.1.2)
         pure (rabinFactorPair (ofBits x.2 + x') x.1.2)) :=

@@ -48,7 +48,7 @@ abbrev Args (k : ℕ) := ℕ × PortMap k × List Bool × ProviderWords k
 
 /-- Runtime width and all actual gate-assignment data, with no implicit label table. -/
 @[expose] noncomputable def encArgs : Args k ↪ List Bool :=
-  encPair encNat (encPair encPortMap (encPair encBits encProviderWords))
+  encProd encNat (encProd encPortMap (encProd encBits encProviderWords))
 
 /-- Reject unless the previous label and every provider label are accepted, even when a port
 is unused. Default values are extracted only under this complete acceptance guard. -/
@@ -71,10 +71,10 @@ theorem combine_inSpace (e : Q ≃ Fin s) :
       (encOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hb := fst encNat (encPair (encPortMap (k := k))
-    (encPair encBits (encProviderWords (k := k))))
-  have hrest := snd encNat (encPair (encPortMap (k := k))
-    (encPair encBits (encProviderWords (k := k))))
+  have hb := fst encNat (encProd (encPortMap (k := k))
+    (encProd encBits (encProviderWords (k := k))))
+  have hrest := snd encNat (encProd (encPortMap (k := k))
+    (encProd encBits (encProviderWords (k := k))))
   have hports := hrest.fst'
   have hpreviousWord := hrest.snd'.fst'
   have hproviderWords := hrest.snd'.snd'

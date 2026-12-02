@@ -111,18 +111,18 @@ private theorem macThenEncrypt_keyGen_ppt (E : SymmetricCipher) (M : MACScheme)
     IsPPTOn encUnary encBits (fun n => do
       let ke ← E.keyGen (ptLen n)
       let km ← M.keyGen n
-      return encPair encBits encBits (ke, km)) := by
+      return encProd encBits encBits (ke, km)) := by
   have hke := E.keyGen_ppt.preprocess hptLenPoly
-  have hkm : IsPPTOn (encPair encUnary encBits) encBits
+  have hkm : IsPPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => M.keyGen p.1) :=
     M.keyGen_ppt.preprocess (ComputableInPolyTime.fst encUnary encBits)
   have hencode : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => encPair encBits encBits (p.1.2, p.2))
-      (encPair (encPair encUnary encBits) encBits) encBits := by fun_prop
+      (fun p : (ℕ × List Bool) × List Bool => encProd encBits encBits (p.1.2, p.2))
+      (encProd (encProd encUnary encBits) encBits) encBits := by fun_prop
   simpa only [bind_pure_comp] using IsPPTOn.bind_with hke (IsPPTOn.map_with hkm hencode)
 
 /-- **MAC-then-Encrypt symmetric cipher**: signs `n`-bit messages under `km ← M.keyGen n` and
-encrypts the framed pair `encPair encBits encBits (msg, tag)` under `ke ← E.keyGen (ptLen n)` at
+encrypts the framed pair `encProd encBits encBits (msg, tag)` under `ke ← E.keyGen (ptLen n)` at
 security parameter `ptLen n`. Because `hpairLen` guarantees the framed `(msg, tag)` pair has length
 `ptLen n`, decryption completeness follows directly from `E.decrypt_encrypt (ptLen n)`. Its
 ciphertext space is `E`'s at parameter `ptLen n`. -/
@@ -133,19 +133,19 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n) : SymmetricCipher where
+        (encProd encBits encBits (msg, tag)).length = ptLen n) : SymmetricCipher where
   keyGen n := do
     let ke ← E.keyGen (ptLen n)
     let km ← M.keyGen n
-    return encPair encBits encBits (ke, km)
+    return encProd encBits encBits (ke, km)
   encrypt n k msg := do
     let tag ← M.sign (dropDelimited k) msg
-    E.encrypt (ptLen n) (undelimit k) (encPair encBits encBits (msg, tag))
+    E.encrypt (ptLen n) (undelimit k) (encProd encBits encBits (msg, tag))
   decrypt n k ct :=
     (E.decrypt (ptLen n) (undelimit k) ct).elim none fun p =>
       let msg := undelimit p
       let tag := dropDelimited p
-      if (encPair encBits encBits (msg, tag) == p) && (msg.length == M.msgLen n) &&
+      if (encProd encBits encBits (msg, tag) == p) && (msg.length == M.msgLen n) &&
           M.verify (dropDelimited k) msg tag then
         some msg
       else
@@ -156,23 +156,23 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
     rfl
   keyGen_ppt := by exact macThenEncrypt_keyGen_ppt E M ptLen hptLenPoly
   encrypt_ppt := by
-    let input := encPair encUnary (encPair encBits encBits)
+    let input := encProd encUnary (encProd encBits encBits)
     have hp := ComputableInPolyTime.id' (encIn := input)
     have hsign := IsPPTOn.preprocess M.sign_ppt
       ((ComputableInPolyTime.dropDelimited.comp hp.snd'.fst').prod hp.snd'.snd')
     have houter := ComputableInPolyTime.fst input encBits
     have hprepare : ComputableInPolyTime
         (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-          (ptLen q.1.1, undelimit q.1.2.1, encPair encBits encBits (q.1.2.2, q.2)))
-        (encPair input encBits) input :=
+          (ptLen q.1.1, undelimit q.1.2.1, encProd encBits encBits (q.1.2.2, q.2)))
+        (encProd input encBits) input :=
       (hptLenPoly.comp (hp.fst'.comp houter)).prod
         ((ComputableInPolyTime.undelimit.comp (hp.snd'.fst'.comp houter)).prod
           (((hp.snd'.snd'.comp houter).prod
             (ComputableInPolyTime.snd input encBits)).encoding_comp))
     exact IsPPTOn.bind_with hsign (IsPPTOn.preprocess E.encrypt_ppt hprepare)
   decrypt_polyTime := by
-    let EDecIn := encPair encUnary (encPair encBits encBits)
-    let EBIn := encPair EDecIn encBits
+    let EDecIn := encProd encUnary (encProd encBits encBits)
+    let EBIn := encProd EDecIn encBits
     have hn : ComputableInPolyTime (fun a : ℕ × List Bool × List Bool => a.1)
         EDecIn encUnary := by dsimp only [EDecIn]; fun_prop
     have hk : ComputableInPolyTime (fun a : ℕ × List Bool × List Bool => a.2.1)
@@ -205,7 +205,7 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
         EBIn encBits := ComputableInPolyTime.dropDelimited.comp q_p
     have hframeEq : ComputableInPolyTime
         (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-          encPair encBits encBits (undelimit q.2, dropDelimited q.2) == q.2)
+          encProd encBits encBits (undelimit q.2, dropDelimited q.2) == q.2)
         EBIn encBool :=
       (q_msg.prod q_tag).encoding_comp.beq q_p
     have hmsgLenPoly : ComputableInPolyTime
@@ -223,7 +223,7 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
         (fun q : (ℕ × List Bool × List Bool) × List Bool =>
           let msg := undelimit q.2
           let tag := dropDelimited q.2
-          if (encPair encBits encBits (msg, tag) == q.2) && (msg.length == M.msgLen q.1.1) &&
+          if (encProd encBits encBits (msg, tag) == q.2) && (msg.length == M.msgLen q.1.1) &&
               M.verify (dropDelimited q.1.2.1) msg tag then
             some msg
           else
@@ -238,16 +238,16 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff] at hk hct
     obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-    rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits] at hct
+    rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hct
     obtain ⟨tag, htag, hct2⟩ := hct
-    have hdec : E.decrypt (ptLen n) ke ct = some (encPair encBits encBits (msg, tag)) :=
-      E.decrypt_encrypt (ptLen n) ke hke (encPair encBits encBits (msg, tag))
+    have hdec : E.decrypt (ptLen n) ke ct = some (encProd encBits encBits (msg, tag)) :=
+      E.decrypt_encrypt (ptLen n) ke hke (encProd encBits encBits (msg, tag))
         (hpairLen n km hkm msg hmsg tag htag) ct hct2
     have hmLen : msg.length = M.msgLen n := hmsg.trans (hmsgLen n).symm
     have hver : M.verify km msg tag = true := M.verify_sign n km hkm msg hmLen tag htag
-    rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits, hdec]
+    rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits, hdec]
     simp only [Option.elim_some]
-    rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+    rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
     simp [hmLen, hver]
 
 /-! ### IND-CPA Preservation for MAC-then-Encrypt -/
@@ -263,9 +263,9 @@ noncomputable def mteToCPAHandler (M : MACScheme) (n ctCap : ℕ) (km : List Boo
   if (m0.length == n) && (m1.length == n) then do
     let tag0 ← ProbOracleComp.sample (M.sign km m0)
     let tag1 ← ProbOracleComp.sample (M.sign km m1)
-    let p0 := encPair encBits encBits (m0, tag0)
-    let p1 := encPair encBits encBits (m1, tag1)
-    List.take ctCap <$> ProbOracleComp.query ((), encPair encBits encBits (p0, p1))
+    let p0 := encProd encBits encBits (m0, tag0)
+    let p1 := encProd encBits encBits (m1, tag1)
+    List.take ctCap <$> ProbOracleComp.query ((), encProd encBits encBits (p0, p1))
   else
     pure []
 
@@ -294,9 +294,9 @@ theorem isOraclePPT_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → �
     IsOraclePPT encBool (mteToCPAAdversary M ptLen ctBound adversary) := by
   have hparam : ComputableInPolyTime (GeneratorReindex.parameter ptLen) encUnary encUnary :=
     GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  let ECaller := encPair encUnary encBits
-  let EStateCaller := encPair ECaller encBits
-  let EHandlerIn := encPair EStateCaller (encPair (encFinEnum Unit) encBits)
+  let ECaller := encProd encUnary encBits
+  let EStateCaller := encProd ECaller encBits
+  let EHandlerIn := encProd EStateCaller (encProd (encFinEnum Unit) encBits)
   have hcond : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) =>
         ((undelimit p.2.2).length == GeneratorReindex.parameter ptLen p.1.1.1) &&
@@ -308,10 +308,10 @@ theorem isOraclePPT_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → �
       (fun p : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) => do
         let tag0 ← ProbOracleComp.sample (M.sign p.1.2 (undelimit p.2.2))
         let tag1 ← ProbOracleComp.sample (M.sign p.1.2 (dropDelimited p.2.2))
-        let p0 := encPair encBits encBits (undelimit p.2.2, tag0)
-        let p1 := encPair encBits encBits (dropDelimited p.2.2, tag1)
+        let p0 := encProd encBits encBits (undelimit p.2.2, tag0)
+        let p1 := encProd encBits encBits (dropDelimited p.2.2, tag1)
         List.take (ctBound p.1.1.1) <$>
-          ProbOracleComp.query ((), encPair encBits encBits (p0, p1))) := by
+          ProbOracleComp.query ((), encProd encBits encBits (p0, p1))) := by
     dsimp only [EHandlerIn, EStateCaller, ECaller]
     ppt
   have hno : IsOraclePPTOn EHandlerIn encBits
@@ -334,7 +334,7 @@ theorem isOraclePPT_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → �
       (ComputableInPolyTime.const ([] : List Bool)))
   have hres : ComputableInPolyTime
       (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => ctBound pair.1.1.1)
-      (encPair EStateCaller encBits) encUnary :=
+      (encProd EStateCaller encBits) encUnary :=
     hctBoundPoly.comp
       ((ComputableInPolyTime.fst encUnary encBits).comp
         ((ComputableInPolyTime.fst ECaller encBits).comp
@@ -394,7 +394,7 @@ theorem eval_cpaGame_mteToCPAAdversary (E : SymmetricCipher) (M : MACScheme)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (ctBound : ℕ → ℕ) (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ)
     (hctBound : E.CiphertextLengthLE (ptLen n) (ctBound (ptLen n))) :
     ProbComp.eval (E.cpaGame (mteToCPAAdversary M ptLen ctBound adversary) bit (ptLen n)) =
@@ -407,7 +407,7 @@ theorem eval_cpaGame_mteToCPAAdversary (E : SymmetricCipher) (M : MACScheme)
       ((macThenEncrypt E M ptLen hptLenPoly hmsgLen hpairLen).keyGen n) =
       (ProbComp.eval (E.keyGen (ptLen n))).bind (fun ke =>
         (ProbComp.eval (M.keyGen n)).bind (fun km =>
-          PMF.pure (encPair encBits encBits (ke, km)))) := by
+          PMF.pure (encProd encBits encBits (ke, km)))) := by
     simp only [macThenEncrypt, pmf_norm]
   rw [hkeyGen]
   simp only [pmf_norm]
@@ -421,19 +421,19 @@ theorem eval_cpaGame_mteToCPAAdversary (E : SymmetricCipher) (M : MACScheme)
     simp only [Bool.and_eq_true, beq_iff_eq] at hcond
     rcases hcond with ⟨hm0, hm1⟩
     dsimp only [macThenEncrypt]
-    rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+    rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
     simp only [pmf_norm]
     have htagstep (tag0 : List Bool)
         (htag0 : tag0 ∈ (ProbComp.eval (M.sign km (undelimit req))).support)
         (tag1 : List Bool)
         (htag1 : tag1 ∈ (ProbComp.eval (M.sign km (dropDelimited req))).support) :
-        ((undelimit (encPair encBits encBits
-            (encPair encBits encBits (undelimit req, tag0),
-             encPair encBits encBits (dropDelimited req, tag1)))).length == ptLen n &&
-          (dropDelimited (encPair encBits encBits
-            (encPair encBits encBits (undelimit req, tag0),
-             encPair encBits encBits (dropDelimited req, tag1)))).length == ptLen n) = true := by
-      rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits,
+        ((undelimit (encProd encBits encBits
+            (encProd encBits encBits (undelimit req, tag0),
+             encProd encBits encBits (dropDelimited req, tag1)))).length == ptLen n &&
+          (dropDelimited (encProd encBits encBits
+            (encProd encBits encBits (undelimit req, tag0),
+             encProd encBits encBits (dropDelimited req, tag1)))).length == ptLen n) = true := by
+      rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits,
         hpairLen n km hkm (undelimit req) hm0 tag0 htag0,
         hpairLen n km hkm (dropDelimited req) hm1 tag1 htag1]
       simp
@@ -442,10 +442,10 @@ theorem eval_cpaGame_mteToCPAAdversary (E : SymmetricCipher) (M : MACScheme)
       simp only [Bool.false_eq_true, ↓reduceIte]
       refine PMF.bind_congr_on_support _ _ _ fun tag0 htag0 => ?_
       trans (ProbComp.eval (M.sign km (dropDelimited req))).bind fun _ =>
-        ProbComp.eval (E.encrypt (ptLen n) ke (encPair encBits encBits (undelimit req, tag0)))
+        ProbComp.eval (E.encrypt (ptLen n) ke (encProd encBits encBits (undelimit req, tag0)))
       · refine PMF.bind_congr_on_support _ _ _ fun tag1 htag1 => ?_
         rw [htagstep tag0 htag0 tag1 htag1]
-        simp only [↓reduceIte, undelimit_encPair_encBits]
+        simp only [↓reduceIte, undelimit_encProd_encBits]
         refine (PMF.map_congr_on_support _ _ id fun ct hct => ?_).trans (PMF.map_id _)
         exact List.take_of_length_le
           (hctBound ke hke _ (hpairLen n km hkm _ hm0 tag0 htag0) ct hct)
@@ -454,11 +454,11 @@ theorem eval_cpaGame_mteToCPAAdversary (E : SymmetricCipher) (M : MACScheme)
       simp only [↓reduceIte]
       trans (ProbComp.eval (M.sign km (undelimit req))).bind fun _ =>
         (ProbComp.eval (M.sign km (dropDelimited req))).bind fun tag1 =>
-          ProbComp.eval (E.encrypt (ptLen n) ke (encPair encBits encBits (dropDelimited req, tag1)))
+          ProbComp.eval (E.encrypt (ptLen n) ke (encProd encBits encBits (dropDelimited req, tag1)))
       · refine PMF.bind_congr_on_support _ _ _ fun tag0 htag0 => ?_
         refine PMF.bind_congr_on_support _ _ _ fun tag1 htag1 => ?_
         rw [htagstep tag0 htag0 tag1 htag1]
-        simp only [↓reduceIte, dropDelimited_encPair_encBits]
+        simp only [↓reduceIte, dropDelimited_encProd_encBits]
         refine (PMF.map_congr_on_support _ _ id fun ct hct => ?_).trans (PMF.map_id _)
         exact List.take_of_length_le
           (hctBound ke hke _ (hpairLen n km hkm _ hm1 tag1 htag1) ct hct)
@@ -477,7 +477,7 @@ theorem indcpa_macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (hcpa : E.INDCPA) :
     (macThenEncrypt E M ptLen hptLenPoly hmsgLen hpairLen).INDCPA := by
   intro adversary hadversary
@@ -554,7 +554,7 @@ theorem isOraclePPT_extendCPAAdversary {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (extendCPAAdversary ctBound adversary) := by
-  let EIn := encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)
+  let EIn := encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)
   have hcond : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
         ((undelimit p.2.2).length == p.1.1) && ((dropDelimited p.2.2).length == p.1.1))
@@ -576,7 +576,7 @@ theorem isOraclePPT_extendCPAAdversary {ctBound : ℕ → ℕ}
     exact IsOraclePPTOn.cond hcond hquery hno
   have hres : ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × List Bool => ctBound pair.1.1 + 1)
-      (encPair (encPair encUnary encBits) encBits) encUnary :=
+      (encProd (encProd encUnary encBits) encBits) encUnary :=
     ComputableInPolyTime.unary_add' (hctBound.comp (by fun_prop)) (ComputableInPolyTime.const 1)
   exact hadversary.interpret_preprocess_open'
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
@@ -750,31 +750,31 @@ private theorem decrypt_macThenEncrypt_extendCipher_append_true
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (n : ℕ) {ke km msg tag c : List Bool}
     (hke : ke ∈ (ProbComp.eval (E.keyGen (ptLen n))).support)
     (hkm : km ∈ (ProbComp.eval (M.keyGen n)).support)
     (hmsg : msg.length = n)
     (htag : tag ∈ (ProbComp.eval (M.sign km msg)).support)
     (hc : c ∈ (ProbComp.eval (E.encrypt (ptLen n) ke
-      (encPair encBits encBits (msg, tag)))).support) :
+      (encProd encBits encBits (msg, tag)))).support) :
     (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen hpairLen).decrypt n
-      (encPair encBits encBits (ke, km)) (c ++ [true]) = some msg := by
-  have hdecE : E.decrypt (ptLen n) ke c = some (encPair encBits encBits (msg, tag)) :=
+      (encProd encBits encBits (ke, km)) (c ++ [true]) = some msg := by
+  have hdecE : E.decrypt (ptLen n) ke c = some (encProd encBits encBits (msg, tag)) :=
     E.decrypt_encrypt (ptLen n) ke hke _ (hpairLen n km hkm msg hmsg tag htag) c hc
   have ht : (c ++ [true]).length = c.length + 1 := by simp
   have heq : (c ++ [true]).take ((c ++ [true]).length - 1) = c := by
     rw [ht, Nat.add_sub_cancel]
     exact List.take_left
   have hdecExt : E.extendCipher.decrypt (ptLen n) ke (c ++ [true]) =
-      some (encPair encBits encBits (msg, tag)) := by
+      some (encProd encBits encBits (msg, tag)) := by
     simp [SymmetricCipher.extendCipher, ht, hdecE]
   have hmLen : msg.length = M.msgLen n := hmsg.trans (hmsgLen n).symm
   have hver : M.verify km msg tag = true := M.verify_sign n km hkm msg hmLen tag htag
   simp only [macThenEncrypt]
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits, hdecExt]
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits, hdecExt]
   simp only [Option.elim_some]
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   simp [hmLen, hver]
 
 private theorem malleate_macThenEncrypt_extendCipher_ciphertext
@@ -784,7 +784,7 @@ private theorem malleate_macThenEncrypt_extendCipher_ciphertext
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (n : ℕ) {k msg ct : List Bool}
     (hk : k ∈ (ProbComp.eval ((macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
       hpairLen).keyGen n)).support)
@@ -799,7 +799,7 @@ private theorem malleate_macThenEncrypt_extendCipher_ciphertext
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   simp only [macThenEncrypt, SymmetricCipher.extendCipher, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    dropDelimited_encPair_encBits, undelimit_encPair_encBits] at hct
+    dropDelimited_encProd_encBits, undelimit_encProd_encBits] at hct
   obtain ⟨tag, htag, c, hc, rfl⟩ := hct
   have ht : (c ++ [false]).length = c.length + 1 := by simp
   have htake : (c ++ [false]).take ((c ++ [false]).length - 1) = c := by
@@ -815,7 +815,7 @@ private theorem malleate_macThenEncrypt_extendCipher_ciphertext
 /-- Replacing the last bit of a word by `true`, on the second component, is polynomial-time. -/
 private theorem computableInPolyTime_flipLastBit :
     ComputableInPolyTime (fun p : ℕ × List Bool => p.2.take (p.2.length - 1) ++ [true])
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   polytime
 
 /-- One-query ciphertext-integrity adversary against `macThenEncrypt E.extendCipher M ptLen ...`:
@@ -837,7 +837,7 @@ theorem eval_ciOneTimeGame_macThenEncrypt_extendCipher (E : SymmetricCipher) (M 
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (ctBound : ℕ → ℕ) (n : ℕ)
     (hctBound : (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
       hpairLen).CiphertextLengthLE n (ctBound n)) :
@@ -856,7 +856,7 @@ theorem not_oneTimeCiphertextIntegrity_macThenEncrypt_extendCipher (E : Symmetri
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n) :
+        (encProd encBits encBits (msg, tag)).length = ptLen n) :
     ¬ (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
         hpairLen).OneTimeCiphertextIntegrity :=
   SymmetricCipher.not_oneTimeCiphertextIntegrity_of_maul _
@@ -873,7 +873,7 @@ theorem not_ciphertextIntegrity_macThenEncrypt_extendCipher (E : SymmetricCipher
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n) :
+        (encProd encBits encBits (msg, tag)).length = ptLen n) :
     ¬ (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
         hpairLen).CiphertextIntegrity :=
   fun hci => not_oneTimeCiphertextIntegrity_macThenEncrypt_extendCipher E M ptLen hptLenPoly
@@ -901,7 +901,7 @@ theorem eval_ccaOneTimeGame_macThenEncrypt_extendCipher (E : SymmetricCipher) (M
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (ctBound : ℕ → ℕ) (bit : Bool) {n : ℕ} (hn : bit = true ∨ 1 ≤ n)
     (hctBound : (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
       hpairLen).CiphertextLengthLE n (ctBound n)) :
@@ -920,7 +920,7 @@ theorem advantage_ccaOneTimeGame_macThenEncrypt_extendCipher_eq_one (E : Symmetr
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (ctBound : ℕ → ℕ) {n : ℕ} (hn : 1 ≤ n)
     (hctBound : (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
       hpairLen).CiphertextLengthLE n (ctBound n)) :
@@ -945,7 +945,7 @@ theorem not_oneTimeINDCCA_macThenEncrypt_extendCipher (E : SymmetricCipher)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n) :
+        (encProd encBits encBits (msg, tag)).length = ptLen n) :
     ¬ (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
         hpairLen).OneTimeINDCCA :=
   SymmetricCipher.not_oneTimeINDCCA_of_maul _
@@ -961,7 +961,7 @@ theorem not_indcca_macThenEncrypt_extendCipher (E : SymmetricCipher)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n) :
+        (encProd encBits encBits (msg, tag)).length = ptLen n) :
     ¬ (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen
         hpairLen).INDCCA :=
   fun hcca => not_oneTimeINDCCA_macThenEncrypt_extendCipher E M ptLen hptLenPoly hmsgLen hpairLen
@@ -980,7 +980,7 @@ theorem macThenEncrypt_extendCipher_counterexample (E : SymmetricCipher) (M : MA
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (hcpa : E.INDCPA) (hsuf : M.SUFCMA) :
     E.extendCipher.INDCPA ∧ M.SUFCMA ∧
       (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen hpairLen).INDCPA ∧
@@ -1004,12 +1004,12 @@ theorem macThenEncrypt_extendCipher_counterexample (E : SymmetricCipher) (M : MA
 theorem prfMAC_pair_length
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     ∀ n km, km ∈ (ProbComp.eval ((prfMAC family hpoly).keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval ((prfMAC family hpoly).sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = 3 * n + 1 := by
+        (encProd encBits encBits (msg, tag)).length = 3 * n + 1 := by
   intro n km hkm msg hmsg tag htag
   dsimp only [prfMAC] at hkm htag
   rw [BitString.eval_sampleList] at hkm
@@ -1028,7 +1028,7 @@ theorem prfMAC_pair_length
 noncomputable def prfMacThenEncryptExtend
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     SymmetricCipher :=
   macThenEncrypt (prfCipher family hpoly hlen).extendCipher (prfMAC family hpoly)

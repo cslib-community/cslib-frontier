@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRecovery
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 
 /-!
@@ -59,12 +60,6 @@ open ContractionSchedule (nodePrecision)
 /-- The node index of a node: `t + 2 ^ a`. -/
 theorem toNat_node_add (a k : ℕ) : (node a k + 2 ^ a).toNat = k := by
   rw [node, sub_add_cancel, Int.toNat_natCast]
-
-/-- A product over a range as a list is a product over `Fin`. -/
-theorem prod_map_range {M : Type*} [CommMonoid M] (F : ℕ → M) (n : ℕ) :
-    ((List.range n).map F).prod = ∏ g : Fin n, F g := by
-  rw [← List.map_coe_finRange_eq_range, List.map_map, ← List.ofFn_eq_map, List.prod_ofFn]
-  rfl
 
 variable {T : Type} {fl : List ℕ}
   (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2))))
@@ -136,7 +131,7 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
         (fun Z => Nat.succ_pos _), map_modeList_weight, hpk1]
     refine congrArg List.sum (List.map_congr_left fun β _ => ?_)
     simp only [Function.comp_apply]
-    rw [map_list_prod, List.map_map, prod_map_range]
+    rw [map_list_prod, List.map_map, List.prod_map_range]
     refine Fintype.prod_congr _ _ fun g => ?_
     simp only [Function.comp_apply]
     rw [DescribedNetwork.map_contraction]

@@ -159,7 +159,9 @@ private theorem memoryCost_bfsLayerStep_le (c : Ctx) (layer : ℕ) (hl : layer +
   split_ifs at hcost ⊢ <;> rw [Nat.mul_add] <;> omega
 
 
-private theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
+/-- A complete residual search uses at most eight times the squared successor of the vertex count
+in memory operations. -/
+theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
     memoryCost (bfsProg d) s ≤ 8 * (d.1.n + 1) ^ 2 := by
   obtain ⟨c, src⟩ := d
   dsimp only
@@ -299,7 +301,8 @@ private theorem validHistory_readResCap {w : ℕ} {d : (Ctx × ℕ) × ℕ} {t :
   iterate 3 refine validHistory_read_bind (by ek_omega) ?_
   exact validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _)
 
-private theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
+/-- The residual search accesses valid words when the context fits and its scratch is allocated. -/
+theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
     (hc : CtxFits w d.1) (hs : d.2 < d.1.n) (ht : EkReady w d.1 t) :
     (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (bfsProg d)) := by
   obtain ⟨c, src⟩ := d

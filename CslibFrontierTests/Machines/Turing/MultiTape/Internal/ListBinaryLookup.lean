@@ -44,9 +44,9 @@ example {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
 -- binary indices.
 example :
     ComputableInPolyTime (fun p : List Bool × ℕ => p.1.getD p.2 false)
-      (encPair encBits encNat) encBool ∧
+      (encProd encBits encNat) encBool ∧
     ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.getD p.2 0)
-      (encPair (encList encNat) encNat) encNat ∧
+      (encProd (encList encNat) encNat) encNat ∧
     ComputableInPolyTime (fun l : List ℕ => l.getD (l.getD 0 0) 0) (encList encNat) encNat ∧
     ([true, false] : List Bool).getD 1 true = false ∧
     ([true, false] : List Bool).getD (2 ^ 64) true = true ∧

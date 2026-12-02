@@ -106,6 +106,16 @@ theorem calleeBank_injective : calleeBank.Injective := Fin.castLE_injective _
 /-- The callee bank keeps the register number. -/
 theorem calleeBank_val (j : Fin 14) : (calleeBank j).val = j.val := by simp [calleeBank]
 
+/-- Registers at or above `first` which a packed subroutine keeps, given its list of
+exceptions. The usual packed-call frame starts at register `14`, past the callee bank. -/
+abbrev keptRegs (changed : List (Fin 32)) (first : ℕ := 14) : Set (Fin 32) :=
+  {i | first ≤ i.val ∧ i ∉ changed}
+
+/-- Allowing a subroutine to change more registers shrinks its kept set. -/
+theorem keptRegs_subset {A B : List (Fin 32)} {first : ℕ} (h : A ⊆ B) :
+    keptRegs B first ⊆ keptRegs A first :=
+  fun _ hi => ⟨hi.1, fun hm => hi.2 (h hm)⟩
+
 /-- A register from `14` on is outside the callee bank. -/
 theorem calleeBank_ne {i : Fin 32} (hi : 14 ≤ i.val) (j : Fin 14) : calleeBank j ≠ i := by
   intro h

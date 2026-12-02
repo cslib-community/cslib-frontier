@@ -167,7 +167,7 @@ theorem acceptProb_guessingProver {message : Bool → ProbComp (List Bool)}
 /-- A guessing round whose messages are sampled by a strict PPT program is strict oracle PPT. -/
 theorem isOraclePPTOn_guessingRound {α : Type} {input : α ↪ List Bool}
     {message : α → Bool → ProbComp (List Bool)}
-    (h : IsPPTOn (encPair input encBool) encBits (fun p => message p.1 p.2)) :
+    (h : IsPPTOn (encProd input encBool) encBits (fun p => message p.1 p.2)) :
     IsOraclePPTOn input encBool (fun a => guessingRound (message a)) := by
   have hbit := (isPPTOn_uniform_bool input).isOraclePPTOn (Operation := Unit)
   have hmessage := h.isOraclePPTOn (Operation := Unit)

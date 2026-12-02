@@ -32,7 +32,7 @@ example {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool} [D
   exact ComputableInPolyTime.decide_or (hl.decide_ne hr) (hr.decide_ne hl)
 
 example : ComputableInPolyTime (fun p : Bool × Bool => p.1 == p.2)
-    (encPair encBool encBool) encBool := by
+    (encProd encBool encBool) encBool := by
   exact (ComputableInPolyTime.fst encBool encBool).beq
     (ComputableInPolyTime.snd encBool encBool)
 

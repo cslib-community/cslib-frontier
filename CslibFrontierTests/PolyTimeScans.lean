@@ -13,8 +13,8 @@ namespace CslibFrontierTests.PolyTimeScans
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-private abbrev rawInput := encPair encBits encBool
-private abbrev framedInput := encPair (encList encBool) encBool
+private abbrev rawInput := encProd encBits encBool
+private abbrev framedInput := encProd (encList encBool) encBool
 
 /-- A captured bit controls the predicate uniformly for every raw input word. -/
 theorem raw_count : ComputableInPolyTime

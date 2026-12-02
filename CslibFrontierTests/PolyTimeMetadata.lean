@@ -26,12 +26,12 @@ attribute [irreducible] reverseCopy
 example {α : Type} (encoding : α ↪ List Bool) :
     no_index (ComputableInPolyTime
       (fun p : ℕ × List (List Bool) => Cslib.BitString.listXor (p.1 + 1) p.2)
-      (encPair encUnary (encList encBits)) encBits) ∧
+      (encProd encUnary (encList encBits)) encBits) ∧
     no_index (ComputableInPolyTime
       (fun p : ℕ × List (List Bool) =>
         let initial := (p.1 + 1, p.2)
         Cslib.BitString.listXor initial.1 initial.2)
-      (encPair encUnary (encList encBits)) encBits) ∧
+      (encProd encUnary (encList encBits)) encBits) ∧
     no_index (ComputableInPolyTime
       (fun word : List Bool => let copied := word.tail; copied.reverse) encBits encBits) ∧
     no_index (ComputableInPolyTime

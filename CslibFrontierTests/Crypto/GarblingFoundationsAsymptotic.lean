@@ -90,7 +90,7 @@ theorem constFalseEvInverter_isEvInverter :
 
 theorem constFalseEvInverter_polyTime :
     ComputableInPolyTime (fun p : ℕ × List Bool => constFalseEvInverter p.1 p.2)
-      (encPair encUnary encBits) (encQuery ℕ encUnary) := by
+      (encProd encUnary encBits) (encQuery ℕ encUnary) := by
   unfold constFalseEvInverter
   polytime
 
@@ -199,11 +199,11 @@ theorem isPPT_leakyPrvIndAdversary :
     ((⟨⟨1, [false]⟩, ⟨1, [true]⟩⟩ : MessagePair (Query ℕ)), ())).isPPTOn.congr
       fun ⟨_, _⟩ => rfl
   guess := by
-    let E := encPair encUnary (encPair encUnit (encOption encPrvView))
+    let E := encProd encUnary (encProd encUnit (encOption encPrvView))
     have hV : ComputableInPolyTime
         (fun p : ℕ × Unit × Option PrvView => p.2.2.getD ⟨[], [], []⟩) E encPrvView :=
       ComputableInPolyTime.optionGetDWithInput
-        (ComputableInPolyTime.snd encUnary (encPair encUnit (encOption encPrvView))).snd'
+        (ComputableInPolyTime.snd encUnary (encProd encUnit (encOption encPrvView))).snd'
         (ComputableInPolyTime.const (⟨[], [], []⟩ : PrvView))
     have hbit : ComputableInPolyTime
         (fun p : ℕ × Unit × Option PrvView => (p.2.2.getD ⟨[], [], []⟩).input.getD 0 false)
@@ -248,11 +248,11 @@ theorem isPPT_leakyObvIndAdversary :
     ((⟨⟨1, [false]⟩, ⟨1, [true]⟩⟩ : MessagePair (Query ℕ)), ())).isPPTOn.congr
       fun ⟨_, _⟩ => rfl
   guess := by
-    let E := encPair encUnary (encPair encUnit (encOption encObvView))
+    let E := encProd encUnary (encProd encUnit (encOption encObvView))
     have hV : ComputableInPolyTime
         (fun p : ℕ × Unit × Option ObvView => p.2.2.getD ⟨[], []⟩) E encObvView :=
       ComputableInPolyTime.optionGetDWithInput
-        (ComputableInPolyTime.snd encUnary (encPair encUnit (encOption encObvView))).snd'
+        (ComputableInPolyTime.snd encUnary (encProd encUnit (encOption encObvView))).snd'
         (ComputableInPolyTime.const (⟨[], []⟩ : ObvView))
     have hbit : ComputableInPolyTime
         (fun p : ℕ × Unit × Option ObvView => (p.2.2.getD ⟨[], []⟩).input.getD 0 false)

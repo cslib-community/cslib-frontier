@@ -232,7 +232,7 @@ example : ComputableInPolyTime
     (fun x : ℕ × ℕ =>
       ({ n := x.1, m := x.1, k := x.1, width := x.1, q := x.2, γ := x.2, β := x.2 } :
         LyubashevskyParams))
-    (encPair encUnary encNat) encLyubashevskyParams := by
+    (encProd encUnary encNat) encLyubashevskyParams := by
   fun_prop
 
 end PolyTimeOpened
@@ -242,7 +242,8 @@ end CslibFrontierTests.Crypto.Lyubashevsky
 namespace CslibFrontierTests.Crypto.LyubashevskyUnopened
 
 open Cslib.Crypto.Protocols.SigmaProtocol (LyubashevskyParams encLyubashevskyParams)
-open Turing.MultiTapeTM (ComputableInPolyTime encNat encPair encUnary)
+open Turing.MultiTapeTM (ComputableInPolyTime encNat encUnary)
+open Cslib.Encoding (encProd)
 
 example : ComputableInPolyTime LyubashevskyParams.n encLyubashevskyParams encUnary := by
   fun_prop

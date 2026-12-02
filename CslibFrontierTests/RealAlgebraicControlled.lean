@@ -47,9 +47,9 @@ example : powers.evaluate (10, 0, [2]) = 1 := by
 
 -- The empty word suffices when the first system is zero and the second is a nonzero constant.
 example : (Set.univ : Set (List Bool)) ∈ CountingLevel 27 encBits := by
-  let CP := Controlled.constant (enc := encPair encBits encBits) (a := 0) (n := fun _ => 0)
+  let CP := Controlled.constant (enc := encProd encBits encBits) (a := 0) (n := fun _ => 0)
     (.const 0) (fun _ => 0) (.const 0)
-  let CQ := Controlled.constant (enc := encPair encBits encBits) (a := 0) (n := fun _ => 1)
+  let CQ := Controlled.constant (enc := encProd encBits encBits) (a := 0) (n := fun _ => 1)
     (.const 1) (fun _ => 1) (.const 1)
   have h := CP.boundedFeasibilityTests_mem CQ Decoder.bits (fun _ => 0) (.const 0)
   convert h using 1

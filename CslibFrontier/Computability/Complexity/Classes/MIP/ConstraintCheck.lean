@@ -143,8 +143,8 @@ theorem isOraclePPTOn_verifyConstraint {α : Type} {enc : α ↪ List Bool}
     IsOraclePPTOn enc encBool (fun a =>
       verifyConstraint (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a) (read a)) := by
   let encO := encOption encUnary
-  let encX := encPair enc encO
-  let encY := encPair encX encO
+  let encX := encProd enc encO
+  let encY := encProd encX encO
   have hx := ComputableInPolyTime.fst enc encO
   have hy := ComputableInPolyTime.fst encX encO
   have hf := ComputableInPolyTime.fst encY encO

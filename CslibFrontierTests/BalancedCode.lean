@@ -73,21 +73,21 @@ example : (growingLeaves (4, 2)).length = 5 ∧
 The result is the existing typed carry-save tree, not a separately chosen balanced layout. -/
 theorem growing_generator : ComputableInPolyTime
     (fun p : ℕ × ℕ => (Circuit.balanced (csa4to2 p.2) (csa3to2 p.2) (growingLeaves p)).code)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   have hn : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 + (p.2 + p.2))
-      (encPair encUnary encUnary) encNat := by
+      (encProd encUnary encUnary) encNat := by
     have hw := unary_to_binary.comp (snd encUnary encUnary)
     fun_prop
   have hl : ComputableInPolyTime
       (fun p : ℕ × ℕ => (growingLeaves p).map Circuit.code)
-      (encPair encUnary encUnary) (encList encCode) := by
+      (encProd encUnary encUnary) (encList encCode) := by
     simp only [growingLeaves, List.map_append, List.map_replicate, List.map_cons, List.map_nil]
     have hlarge : ComputableInPolyTime (fun p : ℕ × ℕ => (largerLeaf p.2).code)
-        (encPair encUnary encUnary) encCode :=
+        (encProd encUnary encUnary) encCode :=
       largerLeaf_native.comp (snd encUnary encUnary)
     have hrep : ComputableInPolyTime
         (fun p : ℕ × ℕ => List.replicate p.1 (csa3to2 p.2).code)
-        (encPair encUnary encUnary) (encList encCode) := by
+        (encProd encUnary encUnary) (encList encCode) := by
       simpa only [Function.comp_def, List.map_const', List.length_range] using
         mapWithInput (f := fun (p : ℕ × ℕ) (_ : ℕ) => (csa3to2 p.2).code)
           (range.comp (fst _ _))

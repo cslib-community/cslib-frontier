@@ -138,7 +138,7 @@ example : SearchComplete (fun {α : Type} (enc : α ↪ List Bool) => TFNP enc �
 
 /-! ### `SAT` -/
 
-example : prefixSearch SAT.searchRel ∈ FNP (encPair encCNF encBits) :=
+example : prefixSearch SAT.searchRel ∈ FNP (encProd encCNF encBits) :=
   prefixSearch_mem_FNP SAT.searchRel_mem_FNP
 
 example : searchDomain SAT.searchRel ∈ NP encCNF := searchDomain_mem_NP SAT.searchRel_mem_FNP

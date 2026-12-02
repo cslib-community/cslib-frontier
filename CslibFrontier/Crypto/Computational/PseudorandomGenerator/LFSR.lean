@@ -150,8 +150,8 @@ private theorem iterate_clock (taps : List Bool) (k : ℕ) (acc state : List Boo
 private theorem computableInPolyTime_clock :
     ComputableInPolyTime
       (fun p : List Bool × (List Bool × List Bool) => clock p.1 p.2)
-      (encPair encBits (encPair encBits encBits)) (encPair encBits encBits) := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encBits (encPair encBits encBits))
+      (encProd encBits (encProd encBits encBits)) (encProd encBits encBits) := by
+  have hp := ComputableInPolyTime.id' (encIn := encProd encBits (encProd encBits encBits))
   have hstate := hp.snd'.snd'
   have hfeedback := ComputableInPolyTime.bitsListDot hp.fst' hstate
   have hhead := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hstate
@@ -170,13 +170,13 @@ theorem computableInPolyTime_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ
     ComputableInPolyTime (wordGenerator taps ℓ) encBits encBits := by
   have hloop := ComputableInPolyTime.iterateWith_of_bounded_growth
     (α := List Bool) (β := List Bool × List Bool) (π := List Bool)
-    (encIn := encBits) (encPar := encBits) (encState := encPair encBits encBits)
+    (encIn := encBits) (encPar := encBits) (encState := encProd encBits encBits)
     (par := fun seed => taps seed.length) (count := fun seed => ℓ seed.length)
     (init := fun seed => ([], seed)) (step := clock)
     (htaps.comp ComputableInPolyTime.length_bits) (hℓ.comp ComputableInPolyTime.length_bits)
     ((ComputableInPolyTime.const []).prod ComputableInPolyTime.id') computableInPolyTime_clock
     (growth := fun _ => 2) (.const 2) fun _ _ => by
-      simp only [clock, step, encPair_apply, encBits_apply, List.length_append, length_delimit,
+      simp only [clock, step, encProd_apply, encBits_apply, List.length_append, length_delimit,
         List.length_cons, List.length_nil, zero_add, List.length_tail, add_tsub_cancel_right]
       omega
   have h : wordGenerator taps ℓ =

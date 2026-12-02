@@ -60,7 +60,7 @@ example {PK : Type} {X Y : PK → Type}
 example {PK : Type} {Y : PK → Type} (encPK : PK ↪ List Bool)
     (encY : (pk : PK) → Y pk ↪ List Bool) (t : TrapdoorFunction.Transcript PK Y) :
     TrapdoorFunction.encTranscript encPK encY t =
-      encPair encPK encBits (t.publicKey, encY t.publicKey t.ciphertext) :=
+      encProd encPK encBits (t.publicKey, encY t.publicKey t.ciphertext) :=
   rfl
 
 example :
@@ -89,7 +89,7 @@ private theorem isPPT_idInverter :
   have hcmp : ComputableInPolyTime
       (fun input : ℕ × TrapdoorFunction.Transcript Unit (fun _ => Bool) =>
         encBool input.2.ciphertext)
-      (encPair encUnary (TrapdoorFunction.encTranscript encUnit fun _ => encBool)) encBits :=
+      (encProd encUnary (TrapdoorFunction.encTranscript encUnit fun _ => encBool)) encBits :=
     TrapdoorFunction.encTranscript_ciphertext_polyTime encUnit (fun _ => encBool) (.snd _ _)
   refine hcmp.isPPTOn.congr fun input => ?_
   simp only [idInverter, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]

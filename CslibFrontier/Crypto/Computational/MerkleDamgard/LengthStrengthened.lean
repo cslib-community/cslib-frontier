@@ -113,10 +113,10 @@ polynomial-time evaluation and length preservation of `h`. -/
 @[program_certificate]
 theorem computableInPolyTime_lengthStrengthenedMD {h : List Bool → List Bool → List Bool}
     (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length) :
     ComputableInPolyTime (fun p : List Bool × List Bool => lengthStrengthenedMD h p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   computableInPolyTime_merkleDamgardChain mdLengthBlocks hh hlen
     computableInPolyTime_mdLengthBlocks fun _ _ _ hb => length_of_mem_mdLengthBlocks hb
 
@@ -142,12 +142,12 @@ the check fails. -/
 theorem isPPT_lengthStrengthenedWrapper {h : List Bool → List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} {adversary : CollisionFinder}
     (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (ha : IsPPT (encPair encBits encBits) adversary) :
-    IsPPT (encPair encBits encBits) (lengthStrengthenedWrapper h valid adversary) := by
+      (encProd encUnary encBits) encBool)
+    (ha : IsPPT (encProd encBits encBits) adversary) :
+    IsPPT (encProd encBits encBits) (lengthStrengthenedWrapper h valid adversary) := by
   have hCol := (computableInPolyTime_isCollision
     (computableInPolyTime_lengthStrengthenedMD hh hlen) hvalid)
   have hExt := (computableInPolyTime_extractChainCollision hh hlen)
@@ -211,10 +211,10 @@ theorem CompressionFamily.collisionResistant_lengthStrengthenedMD
   let bound : ℕ → ℕ := fun n => c * (3 * n + 2) ^ d
   let validBound : ℕ → List Bool → Bool := fun n m => decide (m.length ≤ bound n)
   have hvalid : ComputableInPolyTime
-      (fun p : ℕ × List Bool => validBound p.1 p.2) (encPair encUnary encBits) encBool := by
+      (fun p : ℕ × List Bool => validBound p.1 p.2) (encProd encUnary encBits) encBool := by
     unfold validBound bound
     fun_prop
-  have hWrapPPT : IsPPT (encPair encBits encBits)
+  have hWrapPPT : IsPPT (encProd encBits encBits)
       (lengthStrengthenedWrapper h validBound adversary) :=
     isPPT_lengthStrengthenedWrapper hCF.polyTime hCF.length_eq hvalid ha
   have hNeg := hCF.collisionResistant.negligible _ hWrapPPT
@@ -235,14 +235,14 @@ theorem CompressionFamily.collisionResistant_lengthStrengthenedMD
     rw [BitString.eval_sampleList] at hk
     have hklen : k.length = n := BitString.length_of_mem_support_uniformList hk
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pair hp => ?_
-    have hpair_in : ((encPair encUnary encBits) (n, k)).length + 1 = 3 * n + 2 := by
-      simp only [length_encPair, encUnary_apply, encBits_apply, List.length_replicate, hklen]
+    have hpair_in : ((encProd encUnary encBits) (n, k)).length + 1 = 3 * n + 2 := by
+      simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate, hklen]
       omega
     have henc := hpair_in ▸ hlen_out (n, k) pair hp
     have hv₁ : validBound n pair.1 = true :=
-      decide_eq_true ((length_le_encPair_left encBits encBits pair).trans henc)
+      decide_eq_true ((length_le_encProd_left encBits encBits pair).trans henc)
     have hv₂ : validBound n pair.2 = true :=
-      decide_eq_true ((length_le_encPair_right encBits encBits pair).trans henc)
+      decide_eq_true ((length_le_encProd_right encBits encBits pair).trans henc)
     congr 1
     rw [Bool.eq_iff_iff]
     simp only [isCollision_eq_true_iff, hv₁, hv₂, true_and]

@@ -36,8 +36,8 @@ def params : QueryGate.Params Interpolation.Context :=
 /-- The named context retains the former right-nested seven-binary-register word. -/
 example (N b σ i m chunk stride : ℕ) :
     Interpolation.encContext ⟨N, b, σ, i, m, chunk, stride⟩ =
-      encPair encNat (encPair encNat (encPair encNat (encPair encNat
-        (encPair encNat (encPair encNat encNat))))) (N, b, σ, i, m, chunk, stride) := rfl
+      encProd encNat (encProd encNat (encProd encNat (encProd encNat
+        (encProd encNat (encProd encNat encNat))))) (N, b, σ, i, m, chunk, stride) := rfl
 
 def observe : Interpolation.State 0 (Fin 1) → Option (ℕ × ℕ) :=
   Sum.elim (fun q => some (q.counter, q.acc)) (fun _ => none)

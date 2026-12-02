@@ -30,7 +30,7 @@ def constEntry (t : List ℕ) (_ : List Bool) : List ℕ := t
 /-- The entry certificate of constant descriptors. -/
 noncomputable def constCert :
     NativeCertificate (fun q : List ℕ × List Bool => constEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) :=
+      (encProd (encList encNat) encBits) (encList encNat) :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.fst _ _)
 
 /-- Networks with at most `C` edges. -/
@@ -60,20 +60,20 @@ noncomputable def boundedAlgorithm :
         constCert.time (v.2, bs) ≤ p (3 * n + 1) ∧ constCert.space (v.2, bs) ≤ p (3 * n + 1) := by
       intro v hv bs hbs
       have h1 := List.le_sum_of_mem
-        (List.mem_map_of_mem (f := fun a => (encPair (encList encNat) (encList encNat) a).length)
+        (List.mem_map_of_mem (f := fun a => (encProd (encList encNat) (encList encNat) a).length)
           hv)
-      have h2 := sum_length_le_length_encList (encPair (encList encNat) (encList encNat))
+      have h2 := sum_length_le_length_encList (encProd (encList encNat) (encList encNat))
         G.vertices
       have h3 := length_le_length_encList encNat v.1
-      have hG : (encList (encPair (encList encNat) (encList encNat)) G.vertices).length ≤ n := by
+      have hG : (encList (encProd (encList encNat) (encList encNat)) G.vertices).length ≤ n := by
         simp only [hn, encTrunc, DescribedNetwork.encDescribed, DescribedNetwork.equivProd,
-          encOfEquiv_apply, length_encPair]
+          encOfEquiv_apply, length_encProd]
         simp
         omega
-      have hvl : (encPair (encList encNat) (encList encNat) v).length ≤ n := by
+      have hvl : (encProd (encList encNat) (encList encNat) v).length ≤ n := by
         omega
-      have hlen : (encPair (encList encNat) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
-        simp only [length_encPair, encBits_apply] at hvl ⊢
+      have hlen : (encProd (encList encNat) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
+        simp only [length_encProd, encBits_apply] at hvl ⊢
         omega
       exact ⟨(hb _).1.trans (hm hlen), (hb _).2.trans (hm hlen)⟩
     obtain ⟨hT, hS⟩ := hK P ℓ r G _ _ hv

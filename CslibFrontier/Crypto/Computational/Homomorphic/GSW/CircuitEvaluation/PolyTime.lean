@@ -66,7 +66,7 @@ theorem computableInPolyTime_constSerialized {μ : α → Bool}
   apply bitsLow (by fun_prop)
   have hcondition : ComputableInPolyTime
       (fun p : ((α × ℕ) × ℕ) × ℕ => μ p.1.1.1 && p.1.1.2 == p.2)
-      (encPair (encPair (encPair input encUnary) encUnary) encUnary) encBool :=
+      (encProd (encProd (encProd input encUnary) encUnary) encUnary) encBool :=
     bool_and.comp ((hμ.comp (by fun_prop)).prod (beq (by fun_prop) (by fun_prop)))
   simpa only [Bool.and_eq_true, beq_iff_eq, Function.comp_apply] using
     ite' hcondition (binary_two_pow.comp (by fun_prop)) (const 0)
@@ -155,7 +155,7 @@ theorem computableInPolyTime_evaluateLayers {wires : α → List (List Bool)}
   have hstep : ComputableInPolyTime
       (fun p : (α × List (List Bool)) × List Layered.Node =>
         evaluateLayer (n p.1.1) (w p.1.1) p.1.2 p.2)
-      (encPair (encPair input (encList encBits)) (encList Layered.encNode))
+      (encProd (encProd input (encList encBits)) (encList Layered.encNode))
       (encList encBits) :=
     computableInPolyTime_evaluateLayer (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   have hpoly : PolyBounded (fun a => (input a).length) growth :=

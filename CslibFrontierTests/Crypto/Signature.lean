@@ -50,7 +50,7 @@ example :
   refine isPPT_lamportInverter .id' ?_
   have hpair : ComputableInPolyTime
       (fun p : ℕ × List Bool => (List.replicate p.1 false, ([] : List Bool)))
-      (encPair encUnary encBits) (encPair encBits encBits) := by polytime
+      (encProd encUnary encBits) (encProd encBits encBits) := by polytime
   exact hpair.isPPTOn.isOraclePPTOn.isOraclePPT
 
 -- Each message bit selects the corresponding secret from its pair.
@@ -141,14 +141,14 @@ theorem not_oneTimeEUFCMA_trivialSignatureScheme :
   intro hsec
   let forger : Forger := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false, []))
-  have hforgerBody : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+  have hforgerBody : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false, []) :
         ProbComp (List Bool × List Bool))) := by
     have hpair : ComputableInPolyTime
         (fun p : ℕ × List Bool => (List.replicate p.1 false, ([] : List Bool)))
-        (encPair encUnary encBits) (encPair encBits encBits) := by polytime
+        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
     exact hpair.isPPTOn
-  have hforger : IsOraclePPT (encPair encBits encBits) forger :=
+  have hforger : IsOraclePPT (encProd encBits encBits) forger :=
     hforgerBody.isOraclePPTOn.isOraclePPT
   have hneg := hsec.negligible forger hforger
   have heval (n : ℕ) :

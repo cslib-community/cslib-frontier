@@ -373,9 +373,14 @@ variable {P : Type*} [DecidableEq P] [Fintype P] {coord : P} {votes : P → Vote
 
 private theorem twoPC_canReach_trans {s₁ s₂ s₃ : TwoPCState P}
     (h₁ : (twoPCLts coord votes).CanReach s₁ s₂) (h₂ : (twoPCLts coord votes).CanReach s₂ s₃) :
-    (twoPCLts coord votes).CanReach s₁ s₃ := by
-  rcases h₁, h₂ with ⟨⟨tr₁, hm₁⟩, ⟨tr₂, hm₂⟩⟩
-  exact ⟨tr₁ ++ tr₂, hm₁.comp _ hm₂⟩
+    (twoPCLts coord votes).CanReach s₁ s₃ :=
+  h₁.elim fun _ hm₁ => h₂.elim fun _ hm₂ => ⟨_, hm₁.comp _ hm₂⟩
+
+private theorem twoPC_canReach_step {s₁ s₂ s₃ : TwoPCState P} {a : TwoPCAction P}
+    (htr : twoPCStep? coord votes s₁ a = some s₂)
+    (hrest : (twoPCLts coord votes).CanReach s₂ s₃) :
+    (twoPCLts coord votes).CanReach s₁ s₃ :=
+  hrest.elim fun tr hm => ⟨a :: tr, .stepL htr hm⟩
 
 omit [Fintype P] in
 private theorem decision_update_of_none {st : P → TwoPCLocalState} {q p : P}
@@ -389,18 +394,10 @@ private theorem decision_update_of_none {st : P → TwoPCLocalState} {q p : P}
 private theorem step_decision_stable {s s' : TwoPCState P} {act : TwoPCAction P}
     (hstep : twoPCStep? coord votes s act = some s') {p : P} {d : Decision}
     (hd : s.decision p = some d) : s'.decision p = some d := by
-  cases act <;> dsimp only [twoPCStep?] at hstep <;> split at hstep <;> cases hstep <;>
-    dsimp only [TwoPCState.decision] at hd ⊢
-  · rename_i hg; exact decision_update_of_none (by rw [hg.2]; rfl) hd
-  · rename_i q hg; exact decision_update_of_none (by rw [hg.2.2.1]; rfl) hd
-  · exact hd
-  · rename_i hg; exact decision_update_of_none (by rw [hg.2.1]; rfl) hd
-  · rename_i hg; exact decision_update_of_none (by rw [hg.2.1]; rfl) hd
-  · rename_i q d' hg
-    exact decision_update_of_none
-      (hg.2.2.2.elim (fun h => by rw [h]; rfl) (fun ⟨_, h⟩ => by rw [h]; rfl)) hd
-  · exact hd
-  · exact hd
+  cases act <;> dsimp only [twoPCStep?] at hstep <;> split at hstep <;> cases hstep
+  all_goals first
+    | exact hd
+    | exact decision_update_of_none (by cases h : s.localState _ <;> simp_all) hd
 
 /-- Fail-stop register-state step toward [Gray1978], §5.8.3.3.2 (p. 468), not the cited
 crash-recovery log-replay result (#7289): once a site decides `.commit` or `.abort` in `twoPCLts`,
@@ -443,47 +440,37 @@ private theorem mem_of_mem_add_map_ne {α β : Type*} {ms : Multiset β} {xs : M
     hne x hx
 
 omit [Fintype P] in
-private theorem not_committed_update_coord {st : P → TwoPCLocalState} {newSt : TwoPCLocalState}
-    (hnew : newSt ≠ .committed) (hnc : st coord ≠ .committed)
-    (himp : ∀ p, st p = .committed → st coord = .committed) {p : P}
-    (hp : Function.update st coord newSt p = .committed) : False := by
-  rcases eq_or_ne p coord with rfl | hpc
-  · exact hnew (by simpa using hp)
-  · exact hnc (himp p (by simpa [hpc] using hp))
-
-omit [Fintype P] in
-private theorem aborted_imp_no_update_coord {st : P → TwoPCLocalState} {newSt : TwoPCLocalState}
-    (hnew : newSt ≠ .aborted) (hna : st coord ≠ .aborted)
-    (hab : ∀ p, st p = .aborted → votes p = .no ∨ st coord = .aborted) {p : P}
-    (hp : Function.update st coord newSt p = .aborted) :
-    votes p = .no ∨ Function.update st coord newSt coord = .aborted := by
-  rcases eq_or_ne p coord with rfl | hpc
-  · exact False.elim (hnew (by simpa using hp))
-  · exact Or.inl ((hab p (by simpa [hpc] using hp)).resolve_right hna)
-
-omit [Fintype P] in
-private theorem twoPCInvariant_coord_noncommit {s : TwoPCState P} {newSt : TwoPCLocalState}
+private theorem twoPCInvariant_coord_broadcast {s : TwoPCState P} {newSt : TwoPCLocalState}
     {xs : Multiset P} {f : P → TwoPCMsg P} (hinv : TwoPCInvariant coord votes s)
-    (hnew : newSt ≠ .committed) (hnc : s.localState coord ≠ .committed)
+    (hnc : s.localState coord ≠ .committed) (hna : s.localState coord ≠ .aborted)
     (hnot_rep : ∀ p r, f r ≠ .voteReply p .yes)
-    (hnot_vcom : ∀ p r, f r ≠ .verdict p .commit)
-    (hva : ∀ p, TwoPCMsg.verdict p .abort ∈ s.msgs + xs.map f → newSt = .aborted)
-    (hab : ∀ p, Function.update s.localState coord newSt p = .aborted →
-      votes p = .no ∨ newSt = .aborted) :
+    (hnot_vcom : newSt ≠ .committed → ∀ p r, f r ≠ .verdict p .commit)
+    (hnot_vab : newSt ≠ .aborted → ∀ p r, f r ≠ .verdict p .abort)
+    (hall_yes : newSt = .committed → ∀ q, votes q = .yes) :
     TwoPCInvariant coord votes
       { s with
         localState := Function.update s.localState coord newSt
-        msgs := s.msgs + xs.map f } :=
-  { yesVotes_yes := hinv.yesVotes_yes
-    voteReply_yes := fun p hm => hinv.voteReply_yes p (mem_of_mem_add_map_ne (hnot_rep p) hm)
-    committed_imp_coord := fun _ hp =>
-      False.elim (not_committed_update_coord hnew hnc hinv.committed_imp_coord hp)
-    verdict_commit_imp_coord := fun p hm =>
-      absurd (hinv.verdict_commit_imp_coord p (mem_of_mem_add_map_ne (hnot_vcom p) hm)) hnc
-    coord_committed_all_yes := fun hc =>
-      False.elim (hnew (by simpa [Function.update] using hc))
-    verdict_abort_imp_coord := fun p hm => by simp [hva p hm]
-    aborted_imp_no_or_coord := fun p hp => by simpa using hab p hp }
+        msgs := s.msgs + xs.map f } := by
+  refine ⟨hinv.yesVotes_yes,
+    fun p hm => hinv.voteReply_yes p (mem_of_mem_add_map_ne (hnot_rep p) hm),
+    fun p hp => ?_, fun p hm => ?_, fun hc => hall_yes (by simpa using hc),
+    fun p hm => ?_, fun p hp => ?_⟩
+  · by_cases h : newSt = .committed
+    · simp [h]
+    · rcases eq_or_ne p coord with rfl | hpc
+      · exact absurd (by simpa using hp) h
+      · exact absurd (hinv.committed_imp_coord p (by simpa [hpc] using hp)) hnc
+  · by_cases h : newSt = .committed
+    · simp [h]
+    · exact absurd (hinv.verdict_commit_imp_coord p (mem_of_mem_add_map_ne (hnot_vcom h p) hm)) hnc
+  · by_cases h : newSt = .aborted
+    · simp [h]
+    · exact absurd (hinv.verdict_abort_imp_coord p (mem_of_mem_add_map_ne (hnot_vab h p) hm)) hna
+  · by_cases h : newSt = .aborted
+    · exact Or.inr (by simp [h])
+    · rcases eq_or_ne p coord with rfl | hpc
+      · exact absurd (by simpa using hp) h
+      · exact Or.inl ((hinv.aborted_imp_no_or_coord p (by simpa [hpc] using hp)).resolve_right hna)
 
 omit [Fintype P] in
 private theorem twoPCInvariant_cohort_step {s : TwoPCState P} {q : P}
@@ -515,13 +502,9 @@ private theorem twoPCInvariant_step {s s' : TwoPCState P} {act : TwoPCAction P}
     TwoPCInvariant coord votes s' := by
   cases act <;> dsimp only [twoPCStep?] at hstep <;> split at hstep <;> cases hstep
   case sendRequests.isTrue hg =>
-    have hnc : s.localState coord ≠ .committed := by rw [hg.2]; decide
-    have hna : s.localState coord ≠ .aborted := by rw [hg.2]; decide
-    refine twoPCInvariant_coord_noncommit hinv (by decide) hnc
-      (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun p hm => ?_) (fun p hp => ?_)
-    · exact False.elim (hna (hinv.verdict_abort_imp_coord p
-        (mem_of_mem_add_map_ne (fun _ h => by cases h) hm)))
-    · simpa using aborted_imp_no_update_coord (by decide) hna hinv.aborted_imp_no_or_coord hp
+    exact twoPCInvariant_coord_broadcast hinv (by rw [hg.2]; decide) (by rw [hg.2]; decide)
+      (fun _ _ h => by cases h) (fun _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
+      (fun h => by cases h)
   case recvRequest.isTrue q hg =>
     refine twoPCInvariant_cohort_step hinv hg.1
       (fun p hm => ?_) (fun p d hm => ?_)
@@ -548,23 +531,14 @@ private theorem twoPCInvariant_step {s s' : TwoPCState P} {act : TwoPCAction P}
       exacts [hinv.voteReply_yes p hg.2.2, hinv.yesVotes_yes p hp]
     · exact hinv.yesVotes_yes p hp
   case coordCommit.isTrue hg =>
-    have hna : s.localState coord ≠ .aborted := by rw [hg.2.1]; decide
-    have hall_yes : ∀ r, votes r = .yes := fun r =>
-      if hrc : r = coord then hrc ▸ hg.2.2.1
-      else hinv.yesVotes_yes r (hg.2.2.2.2 (Finset.mem_erase.mpr ⟨hrc, Finset.mem_univ r⟩))
-    exact ⟨hinv.yesVotes_yes,
-      fun p hm => hinv.voteReply_yes p (mem_of_mem_add_map_ne (fun _ h => by cases h) hm),
-      fun _ _ => Function.update_self _ _ _,
-      fun _ _ => Function.update_self _ _ _,
-      fun _ => hall_yes,
-      fun p hm => absurd (hinv.verdict_abort_imp_coord p
-        (mem_of_mem_add_map_ne (fun _ h => by cases h) hm)) hna,
-      fun _ hp => aborted_imp_no_update_coord (by decide) hna hinv.aborted_imp_no_or_coord hp⟩
+    exact twoPCInvariant_coord_broadcast hinv (by rw [hg.2.1]; decide) (by rw [hg.2.1]; decide)
+      (fun _ _ h => by cases h) (fun h => absurd rfl h) (fun _ _ _ h => by cases h) fun _ r =>
+        if hrc : r = coord then hrc ▸ hg.2.2.1
+        else hinv.yesVotes_yes r (hg.2.2.2.2 (Finset.mem_erase.mpr ⟨hrc, Finset.mem_univ r⟩))
   case coordAbort.isTrue hg =>
-    have hnc : s.localState coord ≠ .committed := by rw [hg.2.1]; decide
-    exact twoPCInvariant_coord_noncommit hinv (by decide) hnc
-      (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-      (fun _ _ => rfl) (fun _ _ => Or.inr rfl)
+    exact twoPCInvariant_coord_broadcast hinv (by rw [hg.2.1]; decide) (by rw [hg.2.1]; decide)
+      (fun _ _ h => by cases h) (fun _ _ _ h => by cases h) (fun h => absurd rfl h)
+      (fun h => by cases h)
   case recvVerdict.isTrue q d hg =>
     exact twoPCInvariant_cohort_step hinv hg.1
       (fun _ hm => Or.inl (Multiset.mem_of_mem_erase hm))
@@ -627,106 +601,80 @@ private theorem FaultFreeMTr.refl (s : TwoPCState P) : FaultFreeMTr coord votes 
 
 private theorem FaultFreeMTr.step {s₁ s₂ s₃ : TwoPCState P} {a : TwoPCAction P}
     (ha : a.isFaultFree = true) (htr : twoPCStep? coord votes s₁ a = some s₂)
-    (hrest : FaultFreeMTr coord votes s₂ s₃) : FaultFreeMTr coord votes s₁ s₃ := by
-  rcases hrest with ⟨tr, hff, hmtr⟩
-  exact ⟨a :: tr, List.forall_mem_cons.mpr ⟨ha, hff⟩, .stepL htr hmtr⟩
+    (hrest : FaultFreeMTr coord votes s₂ s₃) : FaultFreeMTr coord votes s₁ s₃ :=
+  hrest.elim fun _ ⟨hff, hm⟩ => ⟨_, List.forall_mem_cons.mpr ⟨ha, hff⟩, .stepL htr hm⟩
 
 private theorem FaultFreeMTr.trans {s₁ s₂ s₃ : TwoPCState P}
     (h₁ : FaultFreeMTr coord votes s₁ s₂) (h₂ : FaultFreeMTr coord votes s₂ s₃) :
-    FaultFreeMTr coord votes s₁ s₃ := by
-  rcases h₁, h₂ with ⟨⟨tr₁, hff₁, hm₁⟩, ⟨tr₂, hff₂, hm₂⟩⟩
-  exact ⟨tr₁ ++ tr₂, List.forall_mem_append.mpr ⟨hff₁, hff₂⟩, hm₁.comp _ hm₂⟩
+    FaultFreeMTr coord votes s₁ s₃ :=
+  h₁.elim fun _ ⟨hff₁, hm₁⟩ => h₂.elim fun _ ⟨hff₂, hm₂⟩ =>
+    ⟨_, List.forall_mem_append.mpr ⟨hff₁, hff₂⟩, hm₁.comp _ hm₂⟩
 
-omit [Fintype P] in
-private theorem ite_mem_update_eq_insert {α : Type*} (R : Finset P) (q : P) (v : α)
-    (st : P → α) :
-    (fun p => if p ∈ R then v else Function.update st q v p) =
-      (fun p => if p ∈ insert q R then v else st p) := by
-  funext p; by_cases hpq : p = q <;> simp [hpq]
-
-/-- Process Phase 1 requests and vote replies for every cohort in `R` when all cohorts vote
-`.yes`. -/
-private theorem faultFree_collect_all_yes (hyes : ∀ p, votes p = .yes) :
+/-- Generic fault-free sweep over cohorts `R` (`coord ∉ R`), consuming `R.val.map msgOf` from
+`msgs`, updating each `r ∈ R`'s local state to `dst`, and optionally adding `R` to `yesVotes`. -/
+private theorem faultFree_cohort_sweep
+    {msgOf : P → TwoPCMsg P} {dst : TwoPCLocalState}
+    {pred coordPred : TwoPCLocalState → Prop} {addYes : Bool} {sn : Bool}
+    (hstep_q : ∀ (q : P) (st : P → TwoPCLocalState) (yv : Finset P)
+      (ms : Multiset (TwoPCMsg P)),
+      q ≠ coord → coordPred (st coord) → pred (st q) →
+      FaultFreeMTr coord votes
+        { localState := st, yesVotes := yv, sawNo := sn, alive := Finset.univ,
+          msgs := ms + {msgOf q} }
+        { localState := Function.update st q dst
+          yesVotes := if addYes then insert q yv else yv
+          sawNo := sn, alive := Finset.univ, msgs := ms }) :
     ∀ R : Finset P, coord ∉ R →
       ∀ (st : P → TwoPCLocalState) (yv : Finset P) (rest : Multiset (TwoPCMsg P)),
-        st coord = .waitVotes → (∀ r ∈ R, st r = .init) →
-        ∃ s' : TwoPCState P,
-          FaultFreeMTr coord votes
-            { localState := st, yesVotes := yv, sawNo := false, alive := Finset.univ,
-              msgs := rest + R.val.map .voteRequest } s' ∧
-          s'.localState = (fun p => if p ∈ R then .uncertain else st p) ∧
-          s'.yesVotes = yv ∪ R ∧ s'.sawNo = false ∧
-          s'.alive = Finset.univ ∧ s'.msgs = rest := by
+        coordPred (st coord) → (∀ r ∈ R, pred (st r)) →
+        FaultFreeMTr coord votes
+          { localState := st, yesVotes := yv, sawNo := sn, alive := Finset.univ,
+            msgs := rest + R.val.map msgOf }
+          { localState := fun p => if p ∈ R then dst else st p
+            yesVotes := if addYes then yv ∪ R else yv
+            sawNo := sn, alive := Finset.univ, msgs := rest } := by
   intro R
   induction R using Finset.induction_on with
   | empty =>
     intro _ st yv rest _ _
-    refine ⟨_, FaultFreeMTr.refl _, ?_, ?_, rfl, rfl, ?_⟩ <;> simp
+    cases addYes <;> simpa using FaultFreeMTr.refl (coord := coord) (votes := votes) _
   | @insert q R hqR ih =>
     intro hcoord st yv rest hst_c hst_R
     have hqc : q ≠ coord := fun h => hcoord (h ▸ Finset.mem_insert_self q R)
-    have hcoordR : coord ∉ R := fun h => hcoord (Finset.mem_insert_of_mem h)
-    let s₀ : TwoPCState P :=
-      { localState := st, yesVotes := yv, sawNo := false, alive := Finset.univ,
-        msgs := rest + (insert q R).val.map .voteRequest }
-    let s₁ : TwoPCState P :=
-      { localState := Function.update st q .uncertain, yesVotes := yv, sawNo := false,
-        alive := Finset.univ, msgs := rest + R.val.map .voteRequest + {TwoPCMsg.voteReply q .yes} }
-    have hstep₁ : twoPCStep? coord votes s₀ (.recvRequest q) = some s₁ := by
-      simp [twoPCStep?, s₀, s₁, hqc, hst_R q (Finset.mem_insert_self q R), hyes q,
-        Finset.insert_val_of_notMem hqR]
-    let s₂ : TwoPCState P :=
-      { localState := Function.update st q .uncertain, yesVotes := insert q yv, sawNo := false,
-        alive := Finset.univ, msgs := rest + R.val.map .voteRequest }
-    have hstep₂ : twoPCStep? coord votes s₁ (.recvVote q .yes) = some s₂ := by
-      simp [twoPCStep?, s₁, s₂, hqc.symm, hst_c,
-        Multiset.erase_add_right_pos _ (Multiset.mem_singleton_self _)]
-    have hst₂_R : ∀ r ∈ R, Function.update st q .uncertain r = .init := fun r hr => by
-      simpa [ne_of_mem_of_not_mem hr hqR] using hst_R r (Finset.mem_insert_of_mem hr)
-    obtain ⟨s', hff, hloc, hyv, hsaw, halive, hmsgs⟩ :=
-      ih hcoordR (Function.update st q .uncertain) (insert q yv) rest
-        (by rwa [Function.update_of_ne hqc.symm]) hst₂_R
-    refine ⟨s', FaultFreeMTr.step rfl hstep₁ (FaultFreeMTr.step rfl hstep₂ hff),
-      hloc.trans (ite_mem_update_eq_insert R q .uncertain st), ?_, hsaw, halive, hmsgs⟩
-    rw [hyv]; ext p; simp only [Finset.mem_union, Finset.mem_insert]; tauto
+    have hstep := hstep_q q st yv (rest + R.val.map msgOf) hqc hst_c
+      (hst_R q (Finset.mem_insert_self q R))
+    have hrest := ih (fun h => hcoord (Finset.mem_insert_of_mem h))
+      (Function.update st q dst) (if addYes then insert q yv else yv) rest
+      (by rwa [Function.update_of_ne hqc.symm]) fun r hr => by
+        simpa [ne_of_mem_of_not_mem hr hqR] using hst_R r (Finset.mem_insert_of_mem hr)
+    have hmsgs : rest + (insert q R).val.map msgOf = rest + R.val.map msgOf + {msgOf q} := by
+      rw [Finset.insert_val_of_notMem hqR, Multiset.map_cons, ← Multiset.singleton_add,
+        Multiset.add_comm {msgOf q}, ← Multiset.add_assoc]
+    have hloc : (fun p => if p ∈ R then dst else Function.update st q dst p) =
+        (fun p => if p ∈ insert q R then dst else st p) := funext fun p => by
+      by_cases hpq : p = q <;> simp [hpq]
+    have hyv : (if addYes then (if addYes then insert q yv else yv) ∪ R
+        else if addYes then insert q yv else yv) =
+        (if addYes then yv ∪ insert q R else yv) := by
+      cases addYes <;> simp [Finset.union_insert, Finset.insert_union]
+    rw [hmsgs]
+    simpa only [hloc, hyv] using hstep.trans hrest
 
 /-- Deliver Phase 2 verdicts `d` to every cohort in `R`. -/
-private theorem faultFree_deliver_verdicts (d : Decision) :
-    ∀ R : Finset P, coord ∉ R →
-      ∀ (st : P → TwoPCLocalState) (yv : Finset P) (sn : Bool) (rest : Multiset (TwoPCMsg P)),
-        (∀ r ∈ R, st r = .uncertain ∨ (d = .abort ∧ st r = .init)) →
-        ∃ s' : TwoPCState P,
-          FaultFreeMTr coord votes
-            { localState := st, yesVotes := yv, sawNo := sn, alive := Finset.univ,
-              msgs := rest + R.val.map (fun r => TwoPCMsg.verdict r d) } s' ∧
-          s'.localState = (fun p => if p ∈ R then d.toTwoPCLocal else st p) ∧
-          s'.alive = Finset.univ ∧ s'.msgs = rest := by
-  intro R
-  induction R using Finset.induction_on with
-  | empty =>
-    intro _ st yv sn rest _
-    refine ⟨_, FaultFreeMTr.refl _, ?_, rfl, ?_⟩ <;> simp
-  | @insert q R hqR ih =>
-    intro hcoord st yv sn rest hst_R
-    have hqc : q ≠ coord := fun h => hcoord (h ▸ Finset.mem_insert_self q R)
-    have hcoordR : coord ∉ R := fun h => hcoord (Finset.mem_insert_of_mem h)
-    let s₀ : TwoPCState P :=
+private theorem faultFree_deliver_verdicts (d : Decision) (R : Finset P) (hcoord : coord ∉ R)
+    (st : P → TwoPCLocalState) (yv : Finset P) (sn : Bool) (rest : Multiset (TwoPCMsg P))
+    (hst_R : ∀ r ∈ R, st r = .uncertain ∨ (d = .abort ∧ st r = .init)) :
+    FaultFreeMTr coord votes
       { localState := st, yesVotes := yv, sawNo := sn, alive := Finset.univ,
-        msgs := rest + (insert q R).val.map (fun r => TwoPCMsg.verdict r d) }
-    let s₁ : TwoPCState P :=
-      { localState := Function.update st q d.toTwoPCLocal, yesVotes := yv, sawNo := sn,
-        alive := Finset.univ, msgs := rest + R.val.map (fun r => TwoPCMsg.verdict r d) }
-    have hstep₁ : twoPCStep? coord votes s₀ (.recvVerdict q d) = some s₁ := by
-      simp [twoPCStep?, s₀, s₁, hqc, hst_R q (Finset.mem_insert_self q R),
-        Finset.insert_val_of_notMem hqR]
-    have hst₁_R : ∀ r ∈ R,
-        Function.update st q d.toTwoPCLocal r = .uncertain ∨
-          (d = .abort ∧ Function.update st q d.toTwoPCLocal r = .init) := fun r hr => by
-      simpa [ne_of_mem_of_not_mem hr hqR] using hst_R r (Finset.mem_insert_of_mem hr)
-    obtain ⟨s', hff, hloc, halive, hmsgs⟩ :=
-      ih hcoordR (Function.update st q d.toTwoPCLocal) yv sn rest hst₁_R
-    exact ⟨s', FaultFreeMTr.step rfl hstep₁ hff,
-      hloc.trans (ite_mem_update_eq_insert R q d.toTwoPCLocal st), halive, hmsgs⟩
+        msgs := rest + R.val.map (fun r => TwoPCMsg.verdict r d) }
+      { localState := fun p => if p ∈ R then d.toTwoPCLocal else st p
+        yesVotes := yv, sawNo := sn, alive := Finset.univ, msgs := rest } :=
+  faultFree_cohort_sweep (addYes := false) (coordPred := fun _ => True)
+    (pred := fun s => s = .uncertain ∨ (d = .abort ∧ s = .init))
+    (fun q st yv ms hqc _ hq => .step (a := .recvVerdict q d) rfl
+      (by simp [twoPCStep?, hqc, hq,
+        Multiset.erase_add_right_pos _ (Multiset.mem_singleton_self _)]) (.refl _))
+    R hcoord st yv rest trivial hst_R
 
 private abbrev twoPCAfterRequests (coord : P) : TwoPCState P where
   localState := Function.update (fun _ => .init) coord .waitVotes
@@ -739,33 +687,63 @@ private theorem twoPCStep?_sendRequests_start (coord : P) (votes : P → Vote) :
     twoPCStep? coord votes (twoPCStart P) .sendRequests = some (twoPCAfterRequests coord) := by
   simp [twoPCStep?, twoPCStart, twoPCAfterRequests]
 
+private abbrev twoPCAfterRecvRequest (coord : P) (votes : P → Vote) (q : P) : TwoPCState P where
+  localState := Function.update (twoPCAfterRequests coord).localState q
+    (if votes q = .yes then .uncertain else .aborted)
+  yesVotes := ∅
+  sawNo := false
+  alive := Finset.univ
+  msgs := (twoPCAfterRequests coord).msgs.erase (.voteRequest q) + {.voteReply q (votes q)}
+
+private theorem twoPCStep?_recvRequest_after {q : P} (hqc : q ≠ coord) :
+    twoPCStep? coord votes (twoPCAfterRequests coord) (.recvRequest q) =
+      some (twoPCAfterRecvRequest coord votes q) := by
+  simp [twoPCStep?, hqc, Multiset.mem_erase_of_ne hqc]
+
+private theorem twoPCStep?_coordAbort {s : TwoPCState P} (halive : s.alive = Finset.univ)
+    (hwait : s.localState coord = .waitVotes) (hcond : votes coord = .no ∨ s.sawNo = true) :
+    twoPCStep? coord votes s .coordAbort =
+      some { s with
+        localState := Function.update s.localState coord .aborted
+        msgs := s.msgs + (Finset.univ.erase coord).val.map (fun r => .verdict r .abort) } := by
+  simp [twoPCStep?, halive, hwait, hcond]
+
 /-- Shared all-`.yes` execution prefix from `twoPCStart P` through Phase 1 vote collection and
 `coordCommit`, used by both `twoPC_failureFree_commit_failStop` and
 `twoPC_uncertain_bivalent_failStop`. -/
 private theorem faultFree_to_coordCommit (coord : P) (hyes : ∀ p, votes p = .yes) :
-    ∃ s₃ : TwoPCState P,
-      FaultFreeMTr coord votes (twoPCStart P) s₃ ∧
-      (∀ p, s₃.localState p = if p = coord then .committed else .uncertain) ∧
-      s₃.alive = Finset.univ ∧
-      s₃.msgs = 0 + (Finset.univ.erase coord).val.map (fun r => TwoPCMsg.verdict r .commit) := by
+    FaultFreeMTr coord votes (twoPCStart P)
+      { localState := fun p => if p = coord then .committed else .uncertain
+        yesVotes := Finset.univ.erase coord
+        sawNo := false
+        alive := Finset.univ
+        msgs := 0 + (Finset.univ.erase coord).val.map (fun r => TwoPCMsg.verdict r .commit) } := by
   let C := Finset.univ.erase coord
-  have hstep_req := twoPCStep?_sendRequests_start coord votes
-  have hinit_C : ∀ r ∈ C, Function.update (fun _ : P => TwoPCLocalState.init) coord .waitVotes r =
-      .init := fun r hr => Function.update_of_ne (Finset.ne_of_mem_erase hr) _ _
-  obtain ⟨s₂, hff₂, hloc₂, hyv₂, hsaw₂, halive₂, hmsgs₂⟩ :=
-    faultFree_collect_all_yes (coord := coord) hyes C (Finset.notMem_erase coord _)
-      (Function.update (fun _ => .init) coord .waitVotes) ∅ 0 (Function.update_self _ _ _) hinit_C
-  have hloc₂_c : s₂.localState coord = .waitVotes := by simp [hloc₂, C]
-  have hsub₂ : C ⊆ s₂.yesVotes := by rw [hyv₂]; simp
-  let s₃ : TwoPCState P :=
-    { localState := Function.update s₂.localState coord .committed, yesVotes := s₂.yesVotes,
-      sawNo := s₂.sawNo, alive := Finset.univ,
-      msgs := 0 + C.val.map (fun r => TwoPCMsg.verdict r .commit) }
-  have hstep_com : twoPCStep? coord votes s₂ .coordCommit = some s₃ := by
-    simp [twoPCStep?, s₃, C, halive₂, hloc₂_c, hyes coord, hsaw₂, hsub₂, hmsgs₂]
-  refine ⟨s₃, .step rfl hstep_req (hff₂.trans (.step rfl hstep_com (.refl s₃))), fun p => ?_,
-    rfl, rfl⟩
-  by_cases hpc : p = coord <;> simp [s₃, hpc, hloc₂, C]
+  have hff₂ := faultFree_cohort_sweep (coord := coord) (votes := votes) (msgOf := .voteRequest)
+    (dst := .uncertain) (pred := (· = .init)) (coordPred := (· = .waitVotes))
+    (addYes := true) (sn := false)
+    (fun q st yv ms hqc hst_c hq =>
+      .step (a := .recvRequest q) (s₂ :=
+        { localState := Function.update st q .uncertain, yesVotes := yv, sawNo := false
+          alive := Finset.univ, msgs := ms + {.voteReply q .yes} }) rfl
+        (by simp [twoPCStep?, hqc, hq, hyes q,
+          Multiset.erase_add_right_pos _ (Multiset.mem_singleton_self _)])
+        (.step (a := .recvVote q .yes) rfl (by simp [twoPCStep?, hqc.symm, hst_c,
+          Multiset.erase_add_right_pos _ (Multiset.mem_singleton_self _)]) (.refl _)))
+    C (Finset.notMem_erase coord _) (twoPCAfterRequests coord).localState ∅ 0
+    (by simp) fun r hr => by simp [Finset.ne_of_mem_erase hr]
+  have hstep_com : twoPCStep? coord votes
+      { localState := fun p => if p ∈ C then .uncertain else (twoPCAfterRequests coord).localState p
+        yesVotes := ∅ ∪ C, sawNo := false, alive := Finset.univ, msgs := 0 } .coordCommit =
+      some { localState := fun p => if p = coord then .committed else .uncertain
+             yesVotes := C, sawNo := false, alive := Finset.univ
+             msgs := 0 + C.val.map (fun r => TwoPCMsg.verdict r .commit) } := by
+    simp only [twoPCStep?, C, hyes coord, Finset.mem_univ, Finset.notMem_erase, ↓reduceIte,
+      Function.update_self, Finset.empty_union, Finset.Subset.rfl, and_self, Option.some.injEq,
+      TwoPCState.mk.injEq, and_true]
+    funext p; by_cases hpc : p = coord <;> simp [hpc]
+  exact .step rfl (twoPCStep?_sendRequests_start coord votes)
+    (hff₂.trans (.step rfl hstep_com (.refl _)))
 
 /-- Fail-stop register-state step toward [Gray1978], §5.8.3.3.2 (pp. 467–468), not the cited
 crash-recovery log-replay result (#7289): when all sites vote `.yes`, `twoPCLts` admits a
@@ -776,16 +754,12 @@ theorem twoPC_failureFree_commit_failStop (coord : P) (hyes : ∀ p, votes p = .
       (twoPCLts coord votes).MTr (twoPCStart P) tr s ∧
       AllDecided s.decision .commit ∧ s.alive = Finset.univ ∧ s.msgs = 0 := by
   let C := Finset.univ.erase coord
-  obtain ⟨⟨st, yv, sn, _, _⟩, hff₃, hloc₃, rfl, rfl⟩ := faultFree_to_coordCommit coord hyes
-  dsimp only at hloc₃
-  have hunc_C : ∀ r ∈ C, st r = .uncertain ∨ (Decision.commit = .abort ∧ st r = .init) :=
-    fun r hr => Or.inl (by simp [hloc₃ r, Finset.ne_of_mem_erase hr])
-  obtain ⟨s₄, hff₄, hloc₄, halive₄, hmsgs₄⟩ :=
-    faultFree_deliver_verdicts (coord := coord) (votes := votes) .commit C
-      (Finset.notMem_erase coord _) st yv sn 0 hunc_C
-  obtain ⟨tr, hff, hmtr⟩ := hff₃.trans hff₄
-  refine ⟨tr, s₄, hff, hmtr, fun p => ?_, halive₄, hmsgs₄⟩
-  by_cases hpc : p = coord <;> simp [TwoPCState.decision, hloc₄, hloc₃, C, hpc]
+  have hff₄ := faultFree_deliver_verdicts (coord := coord) (votes := votes) .commit C
+    (Finset.notMem_erase coord _) (fun p => if p = coord then .committed else .uncertain) C false 0
+    fun r hr => Or.inl (by simp [Finset.ne_of_mem_erase hr])
+  obtain ⟨tr, hff, hmtr⟩ := (faultFree_to_coordCommit coord hyes).trans hff₄
+  refine ⟨tr, _, hff, hmtr, fun p => ?_, rfl, rfl⟩
+  by_cases hpc : p = coord <;> simp [TwoPCState.decision, C, hpc]
 
 /-- Fail-stop register-state step toward [Gray1978], §5.8.3.3.2 (pp. 467–468), not the cited
 crash-recovery log-replay result (#7289): when at least one site votes `.no`, `twoPCLts` admits a
@@ -795,66 +769,41 @@ theorem twoPC_failureFree_abort_failStop (coord : P) (hno : ∃ p, votes p = .no
       (twoPCLts coord votes).MTr (twoPCStart P) tr s ∧
       AllDecided s.decision .abort ∧ s.alive = Finset.univ := by
   let C := Finset.univ.erase coord
-  let s₁ := twoPCAfterRequests coord
-  have hstep_req : twoPCStep? coord votes (twoPCStart P) .sendRequests = some s₁ :=
-    twoPCStep?_sendRequests_start coord votes
-  by_cases hcno : votes coord = .no
-  · let s₂ : TwoPCState P :=
-      { localState := Function.update s₁.localState coord .aborted, yesVotes := s₁.yesVotes,
-        sawNo := s₁.sawNo, alive := Finset.univ,
-        msgs := s₁.msgs + C.val.map (fun r => TwoPCMsg.verdict r .abort) }
-    have hstep_ab : twoPCStep? coord votes s₁ .coordAbort = some s₂ := by
-      simp [twoPCStep?, s₁, s₂, hcno, C]
-    have hinit_C : ∀ r ∈ C, s₂.localState r = .uncertain ∨
-        (Decision.abort = .abort ∧ s₂.localState r = .init) := fun r hr =>
-      Or.inr ⟨rfl, by simp [s₂, s₁, Function.update, Finset.ne_of_mem_erase hr]⟩
-    obtain ⟨s₃, hff₃, hloc₃, halive₃, _⟩ :=
-      faultFree_deliver_verdicts (coord := coord) (votes := votes) .abort C
-        (Finset.notMem_erase coord _) s₂.localState s₂.yesVotes s₂.sawNo s₁.msgs hinit_C
-    obtain ⟨tr, hff, hmtr⟩ :=
-      FaultFreeMTr.step rfl hstep_req (FaultFreeMTr.step rfl hstep_ab hff₃)
-    refine ⟨tr, s₃, hff, hmtr, fun p => ?_, halive₃⟩
-    by_cases hpc : p = coord <;> simp [TwoPCState.decision, hloc₃, s₂, C, hpc]
-  · rcases hno with ⟨p₀, hp₀⟩
-    have hp₀c : p₀ ≠ coord := fun h => hcno (h ▸ hp₀)
-    have hp₀C : p₀ ∈ C := Finset.mem_erase.mpr ⟨hp₀c, Finset.mem_univ p₀⟩
-    let s₂ : TwoPCState P :=
-      { localState := Function.update s₁.localState p₀ .aborted, yesVotes := ∅, sawNo := false,
-        alive := Finset.univ,
-        msgs := s₁.msgs.erase (.voteRequest p₀) + {TwoPCMsg.voteReply p₀ .no} }
-    have hstep_p₀ : twoPCStep? coord votes s₁ (.recvRequest p₀) = some s₂ := by
-      simp [twoPCStep?, s₁, s₂, hp₀c, hp₀, Multiset.mem_erase_of_ne hp₀c]
-    let s₃ : TwoPCState P :=
-      { localState := s₂.localState, yesVotes := ∅, sawNo := true, alive := Finset.univ,
-        msgs := s₂.msgs.erase (.voteReply p₀ .no) }
-    have hstep_v : twoPCStep? coord votes s₂ (.recvVote p₀ .no) = some s₃ := by
-      simp [twoPCStep?, s₁, s₂, s₃, hp₀c.symm]
-    let C' := C.erase p₀
-    let s₄ : TwoPCState P :=
-      { localState := Function.update s₃.localState coord .aborted, yesVotes := ∅, sawNo := true,
-        alive := Finset.univ, msgs := s₃.msgs + C.val.map (fun r => TwoPCMsg.verdict r .abort) }
-    have hstep_ab : twoPCStep? coord votes s₃ .coordAbort = some s₄ := by
-      simp [twoPCStep?, s₁, s₂, s₃, s₄, hp₀c.symm, C]
-    have hinit_C' : ∀ r ∈ C', s₄.localState r = .uncertain ∨
-        (Decision.abort = .abort ∧ s₄.localState r = .init) := fun r hr =>
-      Or.inr ⟨rfl, by simp [s₄, s₃, s₂, s₁, Function.update, Finset.ne_of_mem_erase hr,
-        Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hr)]⟩
-    have hcoordC' : coord ∉ C' := fun h =>
-      Finset.notMem_erase coord _ (Finset.mem_of_mem_erase h)
-    obtain ⟨s₅, hff₅, hloc₅, halive₅, _⟩ :=
-      faultFree_deliver_verdicts (coord := coord) (votes := votes) .abort C' hcoordC'
-        s₄.localState s₄.yesVotes s₄.sawNo (s₃.msgs + {.verdict p₀ .abort}) hinit_C'
-    have hC : C.val = p₀ ::ₘ C'.val := by
-      rw [← Finset.insert_erase hp₀C, Finset.insert_val_of_notMem (Finset.notMem_erase p₀ C)]
-    rw [Multiset.add_assoc, Multiset.singleton_add,
-      ← Multiset.map_cons (fun r => TwoPCMsg.verdict r .abort), ← hC] at hff₅
-    obtain ⟨tr, hff, hmtr⟩ := FaultFreeMTr.step rfl hstep_req (FaultFreeMTr.step rfl hstep_p₀
-      (FaultFreeMTr.step rfl hstep_v (FaultFreeMTr.step rfl hstep_ab hff₅)))
-    refine ⟨tr, s₅, hff, hmtr, fun p => ?_, halive₅⟩
-    rcases eq_or_ne p coord with rfl | hpc
-    · simp [TwoPCState.decision, hloc₅, C', C, s₄]
-    · by_cases hpp₀ : p = p₀ <;>
-        simp [TwoPCState.decision, hloc₅, C', C, s₄, s₃, s₂, hpc, hpp₀, hp₀c]
+  have hstep_req := twoPCStep?_sendRequests_start coord votes
+  have ⟨s, hff_s, halive_s, hwait_s, hcond_s, hcoh_s⟩ :
+      ∃ s : TwoPCState P, FaultFreeMTr coord votes (twoPCStart P) s ∧
+        s.alive = Finset.univ ∧ s.localState coord = .waitVotes ∧
+        (votes coord = .no ∨ s.sawNo = true) ∧
+        ∀ p ≠ coord, s.localState p = .init ∨ s.localState p = .aborted := by
+    by_cases hcno : votes coord = .no
+    · exact ⟨twoPCAfterRequests coord, .step rfl hstep_req (.refl _), rfl, by simp,
+        Or.inl hcno, fun p hp => Or.inl (by simp [hp])⟩
+    · rcases hno with ⟨p₀, hp₀⟩
+      have hp₀c : p₀ ≠ coord := fun h => hcno (h ▸ hp₀)
+      let s₂ := twoPCAfterRecvRequest coord votes p₀
+      have hstep_v : twoPCStep? coord votes s₂ (.recvVote p₀ .no) =
+          some { s₂ with sawNo := true, msgs := s₂.msgs.erase (.voteReply p₀ .no) } := by
+        simp [twoPCStep?, s₂, hp₀c.symm, hp₀]
+      refine ⟨_, .step rfl hstep_req (.step rfl (twoPCStep?_recvRequest_after hp₀c)
+        (.step rfl hstep_v (.refl _))), rfl, by simp [s₂, hp₀c.symm], Or.inr rfl, fun p hp => ?_⟩
+      by_cases hpp₀ : p = p₀ <;> simp [s₂, hp, hpp₀, hp₀]
+  have hstep_ab := twoPCStep?_coordAbort halive_s hwait_s hcond_s
+  let R := C.filter (fun r => s.localState r = .init)
+  have hCval : C.val = (C \ R).val + R.val := by
+    rw [← Finset.disjUnion_val _ _ Finset.sdiff_disjoint, Finset.disjUnion_eq_union,
+      Finset.sdiff_union_of_subset (Finset.filter_subset _ C)]
+  have hff_del := faultFree_deliver_verdicts (coord := coord) (votes := votes) .abort R
+    (fun h => Finset.notMem_erase coord _ (Finset.filter_subset _ C h))
+    (Function.update s.localState coord .aborted) s.yesVotes s.sawNo
+    (s.msgs + (C \ R).val.map (fun r => .verdict r .abort)) fun r hr =>
+      Or.inr ⟨rfl, by rw [Function.update_of_ne (Finset.ne_of_mem_erase
+        (Finset.filter_subset _ C hr))]; exact (Finset.mem_filter.mp hr).2⟩
+  rw [Multiset.add_assoc, ← Multiset.map_add, ← hCval, ← halive_s] at hff_del
+  obtain ⟨tr, hff, hmtr⟩ := hff_s.trans (.step rfl hstep_ab hff_del)
+  refine ⟨tr, _, hff, hmtr, fun p => ?_, halive_s⟩
+  rcases eq_or_ne p coord with rfl | hpc
+  · simp [TwoPCState.decision, R, C]
+  · rcases hcoh_s p hpc with h | h <;> simp [TwoPCState.decision, R, C, hpc, h]
 
 /-! ### Coordinator-crash uncertainty and inherent blocking of `2PC` -/
 
@@ -885,10 +834,7 @@ private theorem canReach_drop_all_msgs (s : TwoPCState P) :
   obtain ⟨st, yv, sn, al, ms⟩ := s
   induction ms using Multiset.induction_on with
   | empty => exact LTS.CanReach.refl _ _
-  | @cons m ms ih =>
-    have hstep : twoPCStep? coord votes ⟨st, yv, sn, al, m ::ₘ ms⟩ (.dropMsg m) =
-        some ⟨st, yv, sn, al, ms⟩ := by simp [twoPCStep?]
-    exact twoPC_canReach_trans ⟨[.dropMsg m], LTS.MTr.single _ hstep⟩ ih
+  | @cons m ms ih => exact twoPC_canReach_step (a := .dropMsg m) (by simp [twoPCStep?]) ih
 
 private theorem canReach_crash_set :
     ∀ (dead : Finset P) (s : TwoPCState P), dead ⊆ s.alive →
@@ -899,10 +845,16 @@ private theorem canReach_crash_set :
   | @insert p dead hp ih =>
     have hstep : twoPCStep? coord votes s (.crash p) = some { s with alive := s.alive.erase p } :=
       by simp [twoPCStep?, hsub (Finset.mem_insert_self p dead)]
-    convert twoPC_canReach_trans ⟨[.crash p], LTS.MTr.single _ hstep⟩
+    convert twoPC_canReach_step hstep
       (ih { s with alive := s.alive.erase p } fun r hr => Finset.mem_erase.mpr
         ⟨ne_of_mem_of_not_mem hr hp, hsub (Finset.mem_insert_of_mem hr)⟩) using 2
     exact Finset.ext fun _ => by simp [and_assoc, and_comm, and_left_comm]
+
+private theorem canReach_isolate_survivor {s : TwoPCState P} (halive : s.alive = Finset.univ)
+    (q : P) : (twoPCLts coord votes).CanReach s { s with alive := {q}, msgs := 0 } := by
+  have hq : s.alive \ Finset.univ.erase q = {q} := by ext; simp [halive]
+  simpa [hq] using twoPC_canReach_trans (canReach_drop_all_msgs s)
+    (canReach_crash_set (Finset.univ.erase q) { s with msgs := 0 } (by simp [halive]))
 
 /-- Fail-stop register-state step toward [Skeen1981], §1 (p. 134) and [SkeenStonebraker1983],
 §IV-C, Lemma 1 (p. 223), not the cited crash-recovery result (#7289): for `2 ≤ Fintype.card P` and
@@ -933,52 +885,25 @@ theorem twoPC_uncertain_bivalent_failStop (hcard : 2 ≤ Fintype.card P) (coord 
       (Finset.univ_nontrivial_iff.mpr (Fintype.one_lt_card_iff_nontrivial.mp (by omega)))
   have hqc : q ≠ coord := Finset.ne_of_mem_erase hqC
   let votesAbort : P → Vote := fun p => if p = coord then .no else .yes
-  let votesCommit : P → Vote := fun _ => .yes
-  let C := Finset.univ.erase coord
   -- 1. Construct `sAbort`: `sendRequests`, `recvRequest q`, `coordAbort`, drop all msgs, crash
   --    `univ.erase q`.
-  let sa₁ := twoPCAfterRequests coord
-  have hsa_step₁ : twoPCStep? coord votesAbort (twoPCStart P) .sendRequests = some sa₁ :=
-    twoPCStep?_sendRequests_start coord votesAbort
-  let sa₂ : TwoPCState P :=
-    { localState := Function.update sa₁.localState q .uncertain, yesVotes := ∅, sawNo := false,
-      alive := Finset.univ, msgs := sa₁.msgs.erase (.voteRequest q) + {TwoPCMsg.voteReply q .yes} }
-  have hsa_step₂ : twoPCStep? coord votesAbort sa₁ (.recvRequest q) = some sa₂ := by
-    simp [twoPCStep?, sa₁, sa₂, hqc, votesAbort, Multiset.mem_erase_of_ne hqc]
-  let sa₃ : TwoPCState P :=
-    { localState := Function.update sa₂.localState coord .aborted, yesVotes := ∅, sawNo := false,
-      alive := Finset.univ, msgs := sa₂.msgs + C.val.map (fun r => TwoPCMsg.verdict r .abort) }
-  have hsa_step₃ : twoPCStep? coord votesAbort sa₂ .coordAbort = some sa₃ := by
-    simp [twoPCStep?, sa₁, sa₂, sa₃, hqc.symm, votesAbort, C]
-  let sa₄ : TwoPCState P := { sa₃ with msgs := 0 }
-  let sAbort : TwoPCState P := { sa₄ with alive := Finset.univ \ (Finset.univ.erase q) }
-  have hreach_abort : TwoPCReachable coord votesAbort sAbort :=
-    twoPC_canReach_trans ⟨[.sendRequests], LTS.MTr.single _ hsa_step₁⟩
-      (twoPC_canReach_trans ⟨[.recvRequest q], LTS.MTr.single _ hsa_step₂⟩
-        (twoPC_canReach_trans ⟨[.coordAbort], LTS.MTr.single _ hsa_step₃⟩
-          (twoPC_canReach_trans (canReach_drop_all_msgs sa₃)
-            (canReach_crash_set (Finset.univ.erase q) sa₄ (Finset.subset_univ _)))))
-  -- 2. Construct `sCommit` under `votesCommit`: reuse `faultFree_to_coordCommit`, then drop all
-  --    msgs and crash `univ.erase q`.
-  obtain ⟨sc₃, ⟨tr_c, _, hmtr_c⟩, hloc_sc₃, halive_sc₃, _⟩ :=
-    faultFree_to_coordCommit (votes := votesCommit) coord (fun _ => rfl)
-  let sc₄ : TwoPCState P := { sc₃ with msgs := 0 }
-  let sCommit : TwoPCState P := { sc₄ with alive := sc₄.alive \ (Finset.univ.erase q) }
-  have hreach_commit : TwoPCReachable coord votesCommit sCommit :=
-    twoPC_canReach_trans ⟨tr_c, hmtr_c⟩
-      (twoPC_canReach_trans (canReach_drop_all_msgs sc₃)
-        (canReach_crash_set (Finset.univ.erase q) sc₄ (by simp [sc₄, halive_sc₃])))
-  have halive_q : sAbort.alive = {q} := Finset.ext fun _ => by simp [sAbort]
-  have halive_sc : sCommit.alive = {q} := Finset.ext fun _ => by simp [sCommit, sc₄, halive_sc₃]
-  have hsa_q : sAbort.localState q = .uncertain := by simp [sAbort, sa₄, sa₃, sa₂, hqc]
-  have hsc_q : sCommit.localState q = .uncertain := by simp [sCommit, sc₄, hloc_sc₃, hqc]
-  refine ⟨q, votesAbort, sAbort, sCommit, hqc, by simp [votesAbort], by simp [votesAbort, hqc],
-    hreach_abort, hreach_commit, halive_q, hsa_q, rfl,
-    by simp [TwoPCState.decision, sAbort, sa₄, sa₃],
-    by simp [TwoPCState.decision, sCommit, sc₄, hloc_sc₃], ?_⟩
+  have hsa_step₃ := twoPCStep?_coordAbort (coord := coord) (votes := votesAbort)
+    (s := twoPCAfterRecvRequest coord votesAbort q) rfl (by simp [hqc.symm])
+    (Or.inl (by simp [votesAbort]))
+  have hreach_abort : TwoPCReachable coord votesAbort _ :=
+    twoPC_canReach_step (twoPCStep?_sendRequests_start coord votesAbort)
+      (twoPC_canReach_step (twoPCStep?_recvRequest_after hqc)
+        (twoPC_canReach_step hsa_step₃ (canReach_isolate_survivor rfl q)))
+  -- 2. Construct `sCommit` under all-`.yes`: reuse `faultFree_to_coordCommit`, then drop all msgs
+  --    and crash `univ.erase q`.
+  obtain ⟨tr_c, _, hmtr_c⟩ := faultFree_to_coordCommit (votes := fun _ => .yes) coord (fun _ => rfl)
+  have hreach_commit : TwoPCReachable coord (fun _ => .yes) _ :=
+    twoPC_canReach_trans ⟨tr_c, hmtr_c⟩ (canReach_isolate_survivor rfl q)
+  refine ⟨q, votesAbort, _, _, hqc, by simp [votesAbort], by simp [votesAbort, hqc],
+    hreach_abort, hreach_commit, rfl, by simp [hqc, votesAbort], rfl,
+    by simp [TwoPCState.decision], by simp [TwoPCState.decision], ?_⟩
   dsimp only [TwoPCState.survivorView]
-  rw [halive_q, halive_sc]
-  congr 1 <;> funext r <;> by_cases hrq : r = q <;> simp [hrq, hsa_q, hsc_q, votesAbort, hqc]
+  congr 1 <;> funext r <;> by_cases hrq : r = q <;> simp [hrq, votesAbort, hqc]
 
 /-- Fail-stop register-state step toward [Gray1978], §5.8.3.3.2 (p. 469), [Skeen1981], §1
 (p. 134), and [SkeenStonebraker1983], §IV-C, Lemma 1 (p. 223), not the cited crash-recovery result
