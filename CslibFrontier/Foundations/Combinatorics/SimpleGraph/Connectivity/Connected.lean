@@ -35,6 +35,21 @@ namespace SimpleGraph
 
 variable {V : Type*}
 
+/-- A vertex reachable from a different vertex is reachable from one of its neighbors
+after deleting the starting vertex. -/
+theorem Reachable.exists_adj_reachable_after_delete {G : SimpleGraph V} {v x : V}
+    (h : G.Reachable v x) (hx : x ≠ v) :
+    ∃ w : {w : V // w ≠ v}, G.Adj v w.val ∧
+      (G.induce {w | w ≠ v}).Reachable w ⟨x, hx⟩ := by
+  obtain ⟨p, hp⟩ := h.exists_isPath
+  cases p with
+  | nil => exact (hx rfl).elim
+  | @cons _ w _ hadj q =>
+    have hn : v ∉ q.support := (List.nodup_cons.mp hp.support_nodup).1
+    have haway (u : V) (hu : u ∈ q.support) : u ∈ {a | a ≠ v} :=
+      fun he => hn (he ▸ hu)
+    exact ⟨⟨w, hadj.ne.symm⟩, hadj, ⟨q.induce _ haway⟩⟩
+
 /-- Projecting a walk from an induced graph leaves every vertex of its support in the
 inducing set. -/
 theorem Walk.mem_of_mem_support_map_induce {G : SimpleGraph V} {s : Set V} {u v : s}

@@ -25,7 +25,7 @@ example (K : Ordered.Query L) :
 
 -- Start from a native constant decider, then obtain one sentence rejecting every ordered input.
 example : ∃ φ : LFP.Formula (Ordered.language L) [] Empty,
-    ∀ M : Ordered.Structure L, ¬ φ.Realize (M := M) Operator.RelEnv.empty Empty.elim := by
+    ∀ M : Ordered.Structure L, ¬ φ.Realize (M := M) ScopedEnv.empty Empty.elim := by
   have hP : Ordered.Query.encodedLanguage (∅ : Ordered.Query L) v ∈ P encStructure := by
     refine ⟨fun _ => false, ComputableInPolyTime.const false, ?_⟩
     intro a
@@ -36,7 +36,7 @@ example : ∃ φ : LFP.Formula (Ordered.language L) [] Empty,
 -- Accepting every ordered structure still requires rejecting malformed encodings and n < 2.
 -- The native guard is certified directly, before applying the machine-to-LFP direction.
 example : ∃ φ : LFP.Formula (Ordered.language L) [] Empty,
-    ∀ M : Ordered.Structure L, φ.Realize (M := M) Operator.RelEnv.empty Empty.elim := by
+    ∀ M : Ordered.Structure L, φ.Realize (M := M) ScopedEnv.empty Empty.elim := by
   have hP : Ordered.Query.encodedLanguage (Set.univ : Ordered.Query L) v ∈ P encStructure := by
     refine ⟨fun a => v.checkShape a && decide (2 ≤ a.1), ?_, ?_⟩
     · fun_prop

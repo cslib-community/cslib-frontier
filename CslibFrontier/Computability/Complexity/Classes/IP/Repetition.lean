@@ -147,7 +147,7 @@ theorem _root_.Cslib.Probability.IsOraclePPTOn.sequentialRepeat_count
     (hk : ComputableInPolyTime k input encUnary) :
     IsOraclePPTOn input encBool (fun a => sequentialRepeat (k a) (round a)) := by
   simp only [sequentialRepeat_eq_iterate]
-  have hstep : IsOraclePPTOn (encPair input encBool) encBool
+  have hstep : IsOraclePPTOn (encProd input encBool) encBool
       (fun pair : α × Bool => if pair.2 then round pair.1 else pure false) :=
     IsOraclePPTOn.cond (ComputableInPolyTime.snd input encBool)
       (h.preprocess (ComputableInPolyTime.fst input encBool))

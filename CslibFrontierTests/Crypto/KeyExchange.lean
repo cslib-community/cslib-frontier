@@ -31,7 +31,7 @@ key. -/
 example {T : Type} {K : T → Type} (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool)
     (outcome : KeyExchange.Outcome T K) :
     KeyExchange.encOutcome encT encK outcome =
-      encPair encT (encPair encBits encBits)
+      encProd encT (encProd encBits encBits)
         (outcome.transcript,
           (encK outcome.transcript outcome.aliceKey, encK outcome.transcript outcome.bobKey)) :=
   rfl
@@ -40,7 +40,7 @@ example {T : Type} {K : T → Type} (encT : T ↪ List Bool) (encK : (t : T) →
 example {T : Type} {K : T → Type} (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool)
     (view : KeyExchange.View T K) :
     KeyExchange.encView encT encK view =
-      encPair encT encBits (view.transcript, encK view.transcript view.key) :=
+      encProd encT encBits (view.transcript, encK view.transcript view.key) :=
   rfl
 
 /-- For a constant key encoding, the eavesdropper input has the words of the untyped layout
@@ -48,12 +48,12 @@ example {T : Type} {K : T → Type} (encT : T ↪ List Bool) (encK : (t : T) →
 example {T K : Type} (encT : T ↪ List Bool) (encK : K ↪ List Bool) (n : ℕ)
     (view : KeyExchange.View T fun _ => K) :
     KeyExchange.encEavInput encT (fun _ => encK) (n, view) =
-      encPair encUnary (encPair encT encK) (n, (view.transcript, view.key)) :=
+      encProd encUnary (encProd encT encK) (n, (view.transcript, view.key)) :=
   rfl
 
 /-- A Diffie–Hellman transcript has the words of `(d, hA, hB)` with encoded shares. -/
 example (F : PrimeOrderGroupFamily) (transcript : F.DHTranscript) :
-    F.encDHTranscript transcript = encPair F.encDesc (encPair encBits encBits)
+    F.encDHTranscript transcript = encProd F.encDesc (encProd encBits encBits)
       (transcript.groupParameters, F.encode _ transcript.aliceShare,
         F.encode _ transcript.bobShare) :=
   rfl
@@ -74,7 +74,7 @@ example : (schnorrGroups.dhKeyExchangeProb setup23).Correct ∧
 
 /-- Fair-coin Diffie–Hellman execution over `schnorrGroups` is uniform strict PPT on `(1ⁿ, d)`. -/
 example :
-    IsPPTOn (encPair encUnary schnorrGroups.encDesc)
+    IsPPTOn (encProd encUnary schnorrGroups.encDesc)
       (KeyExchange.encOutcome schnorrGroups.encDHTranscript schnorrGroups.encDHKey)
       (fun input => schnorrGroups.dhExecutionProb input.1 input.2) :=
   schnorrGroups.isPPTOn_dhExecutionProb (.fst _ _) (.snd _ _)
@@ -107,7 +107,7 @@ private def ofWords
 open scoped KeyExchange PrimeOrderGroupFamily in
 private theorem isPPT_ofWords
     {adversary : ℕ → (F.Desc × List Bool × List Bool) × List Bool → ProbComp Bool}
-    (hA : IsPPTOn (encPair encUnary (encPair (encPair F.encDesc (encPair encBits encBits)) encBits))
+    (hA : IsPPTOn (encProd encUnary (encProd (encProd F.encDesc (encProd encBits encBits)) encBits))
       encBool fun input => adversary input.1 input.2) :
     (ofWords adversary).IsPPT F.encDHTranscript F.encDHKey := by
   have hkey : ComputableInPolyTime
@@ -148,7 +148,7 @@ private def wordIdealGameProb (setup : ℕ → PMF F.Desc)
 advantage between the fair-coin word games. -/
 example {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup)
     {adversary : ℕ → (F.Desc × List Bool × List Bool) × List Bool → ProbComp Bool}
-    (hA : IsPPTOn (encPair encUnary (encPair (encPair F.encDesc (encPair encBits encBits)) encBits))
+    (hA : IsPPTOn (encProd encUnary (encProd (encProd F.encDesc (encProd encBits encBits)) encBits))
       encBool fun input => adversary input.1 input.2) :
     Negligible fun n =>
       Game.advantage (wordRealGameProb setup adversary n)

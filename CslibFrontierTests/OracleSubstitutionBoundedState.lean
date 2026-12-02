@@ -27,7 +27,7 @@ private noncomputable def twoQueries : ℕ → List Bool → WordOracleComp Unit
 
 private theorem isOraclePPT_twoQueries : IsOraclePPT encBool twoQueries := by ppt [twoQueries]
 
-example : IsOraclePPTOn (encPair encUnary encBits) (encPair encBool encBool)
+example : IsOraclePPTOn (encProd encUnary encBits) (encProd encBool encBool)
     (fun caller : ℕ × List Bool => (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
         fun (req : Unit × List Bool) (used : Bool) =>
@@ -37,7 +37,7 @@ example : IsOraclePPTOn (encPair encUnary encBits) (encPair encBool encBool)
     (operationEncoding := encFinEnum Unit) (by fun_prop) (by ppt) (.const false)
     (.const 1) fun _ b => by cases b <;> rfl
 
-example : IsPPTOn (encPair encUnary encBits) (encPair encBool encBool)
+example : IsPPTOn (encProd encUnary encBits) (encProd encBool encBool)
     (fun caller : ℕ × List Bool => (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         fun (req : Unit × List Bool) (used : Bool) =>
@@ -48,12 +48,12 @@ example : IsPPTOn (encPair encUnary encBits) (encPair encBool encBool)
     (operationEncoding := encFinEnum Unit) (by fun_prop) (by ppt) (.const false)
     (.const 1) fun _ b => by cases b <;> rfl
 
-example : IsPPTOn (encPair encUnary encBits) encBool
+example : IsPPTOn (encProd encUnary encBits) encBool
     (fun c : ℕ × List Bool =>
       (twoQueries c.1 c.2).run fun r => (· :: r.2) <$> ProbComp.uniform Bool) :=
   isOraclePPT_twoQueries.isPPTOn_run (operationEncoding := encFinEnum Unit) (by fun_prop) (by ppt)
 
-example : IsPPTOn (encPair encUnary encBits) encBool
+example : IsPPTOn (encProd encUnary encBits) encBool
     (fun c : ℕ × List Bool => (twoQueries c.1 c.2).run fun _ => pure []) :=
   isOraclePPT_twoQueries.on.isPPTOn_runEmptyOracle
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
 public import CslibFrontier.Computability.Distributed.RoundRobin
 import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Post-GST deterministic liveness and tight resiliency bounds under partial synchrony
@@ -87,26 +88,13 @@ open Finset
 
 /-! ### Post-GST bounded termination of `byzQuorumProtocol` (`3 * t < Fintype.card P`) -/
 
-private theorem card_compl_ge_sub {P : Type*} [Fintype P] [DecidableEq P]
-    {F : Finset P} {t : ℕ} (hF : F.card ≤ t) :
-    Fintype.card P - t ≤ (Finset.univ \ F).card := by
-  have hs := Finset.le_card_sdiff F (Finset.univ : Finset P)
-  simp only [Finset.card_univ] at hs
-  omega
-
 private theorem card_sub_le_filter_of_compl {P : Type*} [Fintype P]
     {F : Finset P} {t : ℕ} (hF : F.card ≤ t) {p : P → Prop} [DecidablePred p]
     (h : ∀ j ∉ F, p j) : Fintype.card P - t ≤ (Finset.univ.filter p).card := by
   classical
-  exact (card_compl_ge_sub hF).trans (Finset.card_le_card fun j hj =>
-    Finset.mem_filter.2 ⟨Finset.mem_univ j, h j (Finset.mem_sdiff.1 hj).2⟩)
-
-private theorem succ_le_card_filter_sdiff {P : Type*} [Fintype P] [DecidableEq P]
-    {F : Finset P} {t : ℕ} (hn : 3 * t < Fintype.card P) (hF : F.card ≤ t) {p : P → Prop}
-    [DecidablePred p] (h : Fintype.card P - t ≤ (Finset.univ.filter p).card) :
-    t + 1 ≤ ((Finset.univ.filter p) \ F).card := by
-  have := Finset.le_card_sdiff F (Finset.univ.filter p)
-  omega
+  have : Finset.univ \ F ⊆ Finset.univ.filter p := fun j hj =>
+    Finset.mem_filter.2 ⟨Finset.mem_univ j, h j (Finset.mem_sdiff.1 hj).2⟩
+  finset_card
 
 private theorem findQuorumVal_of_compl {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {procs : List P} (hprocs : ∀ p : P, p ∈ procs) {F : Finset P} {t : ℕ} (hF : F.card ≤ t)
@@ -164,7 +152,6 @@ private theorem subround0_proper_complete {F : Finset P}
       F deliver adv x (6 * vStar + 1) i).properReport.freqVals) ∨
     (∀ i ∉ F, ((byzQuorumProtocol P V procs leader t).byzantineState
       F deliver adv x (6 * vStar + 1) i).properReport.allProper = true) := by
-  have hH_card : Fintype.card P - t ≤ (Finset.univ \ F).card := card_compl_ge_sub hF
   have hH_init : ∀ i ∉ F, ∀ h ∉ F,
       extractRawInit (byzIncoming procs leader t F deliver adv x (6 * vStar) i h) = some (x h) :=
     fun i hi h hhF => by
@@ -195,9 +182,8 @@ private theorem subround0_proper_complete {F : Finset P}
       simp only [List.mem_filter, List.mem_dedup] at hj
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hj.2
       rw [List.filter_filter, length_filter_dedup_eq_card hprocs]
-      have hsd := Finset.le_card_sdiff ((Finset.univ \ F).filter fun h => x h = w) (Finset.univ \ F)
       have hlt := Nat.lt_of_not_ge fun hge => hex ⟨w, hge⟩
-      refine le_trans (by omega) (Finset.card_le_card (s := (Finset.univ \ F) \
+      refine le_trans (by finset_card) (Finset.card_le_card (s := (Finset.univ \ F) \
         (Finset.univ \ F).filter fun h => x h = w) fun h hh => ?_)
       obtain ⟨hhH, hhnot⟩ := Finset.mem_sdiff.1 hh
       simp only [Finset.mem_sdiff, Finset.mem_univ, true_and] at hhH
@@ -275,8 +261,8 @@ theorem byzQuorum_terminates_in_honest_view {F : Finset P}
             (match extractCertStatus (m1 (leader vStar) j) with
               | some (_, cp) => decide (best ∈ cp)
               | none => false) = true
-          have hSL_card : t + 1 ≤ ((Finset.univ.filter predL) \ F).card :=
-            succ_le_card_filter_sdiff hn hF hcntL
+          have hSL_card : t + 1 ≤ ((Finset.univ.filter predL) \ F).card := by
+            change _ ≤ (Finset.univ.filter predL).card at hcntL; finset_card
           have hSL_cp : ∀ j ∈ (Finset.univ.filter predL) \ F,
               best ∈ (st (6 * vStar + 1) j).certPairs := fun j hj => by
             simp only [predL, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and] at hj
@@ -353,8 +339,8 @@ theorem byzQuorum_terminates_in_honest_view {F : Finset P}
           (match extractCertStatus (m1 (leader vStar) j) with
             | some (rep, _) => rep.allProper || decide (wStar ∈ rep.freqVals)
             | none => false) = true
-        have hSP_card : t + 1 ≤ ((Finset.univ.filter predP) \ F).card :=
-          succ_le_card_filter_sdiff hn hF hwStar_cnt
+        have hSP_card : t + 1 ≤ ((Finset.univ.filter predP) \ F).card := by
+          change _ ≤ (Finset.univ.filter predP).card at hwStar_cnt; finset_card
         dsimp only [st]
         rw [byzQuorum_state_succ]
         simp only [byzUpdate, hm1_mod, hm1_div, properSupportCount, filterMap_fst_filter_length,
@@ -786,26 +772,12 @@ theorem not_omissionPartialSync_weakUnanimity {P V S M : Type*}
     False := by
   classical
   obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
-  let n := Fintype.card P
-  let k := n / 2
-  let e := Fintype.equivFin P
-  let A : Finset P := Finset.univ.filter fun i => (e i : ℕ) < k
+  obtain ⟨A, -, hA_card⟩ := Finset.exists_subset_card_eq
+    (s := (Finset.univ : Finset P)) (n := Fintype.card P / 2) (by finset_card)
   let B : Finset P := Finset.univ \ A
-  have hA_card : A.card = k := by
-    rw [← Finset.card_range k]
-    refine Finset.card_bij (fun i _ => (e i : ℕ)) (fun i hi => ?_)
-      (fun _ _ _ _ h => e.injective (Fin.ext h)) (fun m hm => ?_)
-    · simpa only [A, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_range] using hi
-    · rw [Finset.mem_range] at hm
-      exact ⟨e.symm ⟨m, by omega⟩, by
-        simp only [A, Finset.mem_filter, Finset.mem_univ, Equiv.apply_symm_apply, hm, and_self],
-        congrArg Fin.val (e.apply_symm_apply _)⟩
-  have hB_card : B.card = n - k := by
-    simpa [B, hA_card, n] using Finset.card_sdiff_of_subset (Finset.subset_univ A)
-  let a : P := e.symm ⟨0, by omega⟩
-  let b : P := e.symm ⟨n - 1, by omega⟩
-  have haA : a ∈ A := by simp [a, A]; omega
-  have hbA : b ∉ A := by simp [b, A]; omega
+  obtain ⟨a, haA⟩ : A.Nonempty := by finset_card
+  obtain ⟨b, hbB⟩ : B.Nonempty := by finset_card
+  have hbA : b ∉ A := (Finset.mem_sdiff.1 hbB).2
   have haB : a ∉ B := fun h => (Finset.mem_sdiff.1 h).2 haA
   -- Partitioned schedule: deliver within `A` and within `Aᶜ`, drop across `A ↔ Aᶜ`.
   let partDeliver : ℕ → P → P → Bool := fun _ j i => decide (j ∈ A ↔ i ∈ A)
@@ -825,7 +797,7 @@ theorem not_omissionPartialSync_weakUnanimity {P V S M : Type*}
       (fun r hr _ _ _ => ⟨by simp only [healAt, hr, ↓reduceIte], fun _ => trivial⟩) R le_rfl p
       trivial)
   -- Scenario A (`B` faulty, all inputs `v₀`): `a ∈ A` decides at `R₀`; healing at `R₀` yields `v₀`.
-  obtain ⟨R₀, hR₀⟩ := hterm B (by omega) partDeliver 0 (fun _ => v₀) hgstB a haB
+  obtain ⟨R₀, hR₀⟩ := hterm B (by finset_card) partDeliver 0 (fun _ => v₀) hgstB a haB
   obtain ⟨w₀, hw₀⟩ := Option.isSome_iff_exists.1 hR₀
   rw [hwu (healAt R₀) (fun _ => v₀) v₀ ⟨R₀, hgst_heal R₀⟩ (fun _ => rfl) R₀ a w₀
     ((hheal v₀ R₀ a).trans hw₀)] at hw₀

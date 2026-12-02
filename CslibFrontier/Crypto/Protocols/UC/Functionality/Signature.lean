@@ -229,6 +229,16 @@ def SigSlots.onInput (p : SigSlots) (vk : Option (List Bool)) (i : Fin 2) (x : S
 def fsigOnInput (i : Fin 2) (x : SigInput) (s : SigState) : Option SigOutput × SigState :=
   ((s.toSigSlots.onInput s.vk i x).1, { s with toSigSlots := (s.toSigSlots.onInput s.vk i x).2 })
 
+/-- On signer `0`, `fsigOnInput` runs `SigSlots.onSigner` with the registered key. -/
+theorem fsigOnInput_zero (x : SigInput) (s : SigState) :
+    fsigOnInput 0 x s = ((s.toSigSlots.onSigner s.vk x).1,
+      { s with toSigSlots := (s.toSigSlots.onSigner s.vk x).2 }) := rfl
+
+/-- On verifier `1`, `fsigOnInput` runs `SigSlots.onVerifier`. -/
+theorem fsigOnInput_one (x : SigInput) (s : SigState) :
+    fsigOnInput 1 x s = ((s.toSigSlots.onVerifier x).1,
+      { s with toSigSlots := (s.toSigSlots.onVerifier x).2 }) := rfl
+
 /-- The backdoor of `fsig`. Polls return the unanswered requests. `deliverKeyGen pk` registers
 `pk` if key generation is requested and `SigState.acceptsKey` holds; `deliverSign sig` releases
 `sig` for the requested message and records the pair if `SigState.acceptsSig` holds; and

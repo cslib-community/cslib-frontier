@@ -61,11 +61,11 @@ private theorem computableInPolyTime_cascadeOracleValid {width hops : ℕ → �
     (hWidth : ComputableInPolyTime width encUnary encUnary)
     (hHops : ComputableInPolyTime hops encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => cascadeOracleValid width hops p.1 p.2)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   have hLength := ComputableInPolyTime.length_bits.comp (.snd encUnary encBits)
   have hBlockWidth := hWidth.comp (.fst encUnary encBits)
   have hCap := (hHops.comp (.fst encUnary encBits)).unary_add' (.const 1)
-  exact ((hLength.unary_mod' hBlockWidth).unary_beq' (.const 0)).bool_and'
+  exact ((hLength.unary_mod' hBlockWidth).unary_beq (.const 0)).bool_and'
     (hLength.unary_le' (hCap.unary_mul' hBlockWidth))
 
 private theorem cascadeOracleValid_spec {width hops : ℕ → ℕ} {n : ℕ} {word : List Bool}
@@ -104,9 +104,9 @@ private theorem computableInPolyTime_positiveBlockDomain
     {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
     (hIn : ComputableInPolyTime width encUnary encUnary)
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool) :
+      (encProd encUnary encBits) encBool) :
     ComputableInPolyTime (fun p : ℕ × List Bool => positiveBlockDomain width valid p.1 p.2)
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
   ((ComputableInPolyTime.const 0).unary_lt' (hIn.comp (.fst _ _))).bool_and' hValid
 
 private theorem positiveBlockDomain_spec {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
@@ -141,7 +141,7 @@ theorem PseudorandomFunctionOver.isComputationalUHF_cascade
     (hIn : ComputableInPolyTime width encUnary encUnary)
     (hHops : ComputableInPolyTime hops encUnary encUnary)
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hAligned : ∀ n word, valid n word = true → width n ∣ word.length)
     (hBlocks : ∀ n word, valid n word = true → word.length ≤ hops n * width n)
     (hWidth : ∀ᶠ n in Filter.atTop, 0 < width n) :
@@ -173,7 +173,7 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
     (hIn : ComputableInPolyTime width encUnary encUnary)
     (hHops : ComputableInPolyTime hops encUnary encUnary)
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hAligned : ∀ n word, valid n word = true → width n ∣ word.length)
     (hBlocks : ∀ n word, valid n word = true → word.length ≤ hops n * width n)
     (hAlphabet : Negligible (fun n => ((2 : ℝ≥0) ^ width n)⁻¹)) :
@@ -223,11 +223,11 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
     (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n ℓ Q : ℕ)
     (hIn : ComputableInPolyTime width encUnary encUnary)
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hLen : ∀ key block, block.length = width key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
-    (hGuess : IsPPTOn (encPair encUnary encUnary) (encList encBits) guessBatch)
+      (encProd encBits encBits) encBits)
+    (hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch)
     (hWidth : 0 < width n)
     (hAligned : ∀ word, valid n word = true → width n ∣ word.length)
     (hBlocks : ∀ word, valid n word = true → word.length ≤ ℓ * width n)

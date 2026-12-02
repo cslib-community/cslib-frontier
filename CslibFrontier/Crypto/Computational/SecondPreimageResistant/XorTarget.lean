@@ -92,7 +92,7 @@ theorem validFixedLengthInput_eq_true_iff {n : ℕ} {m : List Bool} :
 theorem computableInPolyTime_validFixedLengthInput :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => validFixedLengthInput p.1 p.2)
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
   ComputableInPolyTime.id'.snd'.length_bits_comp.decide_eq' ComputableInPolyTime.id'.fst'
 
 /-- The XOR-masked keyed hash family `H_tcr(k, m) = H(k ⊕ m)` of [BonehShoup2023], Section 8.11.3,

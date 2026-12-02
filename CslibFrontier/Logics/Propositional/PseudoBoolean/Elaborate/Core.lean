@@ -19,11 +19,15 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 (`Cslib.Logic.PL.VeriPB.Elab.AStep`), and produces a kernel proof
 (`Cslib.Logic.PL.VeriPB.RedProof`) for the checker `Cslib.Logic.PL.VeriPB.checkRed`, as the
 elaborator of the VeriPB tool does (`veripb --elaborate`, version 3.0.2, crate `veripb-rules`,
-module `elaboration`). It is untrusted: it has no correctness theorem, its output being checked by
-the kernel checker. It keeps its own database, with the number each constraint has in the
-augmented proof and the number it gets in the kernel proof, which differ once a rule elaborates
-into several kernel steps; references are translated through it. Section numbers below are those
-of the VeriPB/CakePB documentation, 22 June 2026 edition.
+module `elaboration`). It is untrusted: its output is checked by the kernel checker. Of its
+parts, the propagation engine is proved sound
+(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`), and its operations on canonical forms
+are proved to agree with the kernel's rules, in
+`CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical`; that it is faithful to the
+augmented proof is not proved yet (#8782). It keeps its own database, with the number each
+constraint has in the augmented proof and the number it gets in the kernel proof, which differ
+once a rule elaborates into several kernel steps; references are translated through it. Section
+numbers below are those of the VeriPB/CakePB documentation, 22 June 2026 edition.
 
 **Elaboration of the augmented rules.**
 * `pol` (§5.2.1). The kernel operations are kept. `k -` lowers the degree by adding `k x` and

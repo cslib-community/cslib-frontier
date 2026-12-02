@@ -42,7 +42,7 @@ private def sign (p : ℕ × ℕ) : ℤ := (-1) ^ (p.1 + p.2)
 /-- `∏ i < n, (-1) ^ (n + i)` as a binary integer: `fun_prop` uses the plain range product. -/
 example : ComputableInPolyTime (fun n : ℕ => ∏ i ∈ Finset.range n, sign (n, i))
     encUnary encIntBin := by
-  have hsign : ComputableInPolyTime sign (encPair encUnary encUnary) encIntBin := by
+  have hsign : ComputableInPolyTime sign (encProd encUnary encUnary) encIntBin := by
     unfold sign
     fun_prop
   fun_prop
@@ -67,18 +67,18 @@ example : ComputableInPolyTime (fun l : List ℤ => l.prod) (encList encIntBin) 
   fun_prop
 
 /-- `intBin_pow`: a binary integer to a unary power. -/
-example : ComputableInPolyTime (fun p : ℤ × ℕ => p.1 ^ p.2) (encPair encIntBin encUnary)
+example : ComputableInPolyTime (fun p : ℤ × ℕ => p.1 ^ p.2) (encProd encIntBin encUnary)
     encIntBin := by
   fun_prop
 
 /-- `intBin_pow'`: a computed binary integer to a computed unary power. -/
 example : ComputableInPolyTime (fun p : ℤ × ℕ => (p.1 * p.1) ^ (p.2 + 1))
-    (encPair encIntBin encUnary) encIntBin := by
+    (encProd encIntBin encUnary) encIntBin := by
   fun_prop
 
 /-- `zipIdx`: number the entries of a list of unary numbers. -/
 example : ComputableInPolyTime (fun l : List ℕ => l.zipIdx) (encList encUnary)
-    (encList (encPair encUnary encUnary)) := by
+    (encList (encProd encUnary encUnary)) := by
   fun_prop
 
 /-- `listIsEmpty'`: test whether a list of unary numbers is empty. -/

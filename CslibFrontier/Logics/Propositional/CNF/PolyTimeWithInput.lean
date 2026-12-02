@@ -36,7 +36,7 @@ is polynomial-time. -/
 theorem CNF.computableInPolyTime_relabelWithInput {α V W : Type} {encIn : α ↪ List Bool}
     {encV : V ↪ List Bool} {encW : W ↪ List Bool} {φ : α → CNF V} {f : α → V → W}
     (hφ : ComputableInPolyTime φ encIn (encCNFOver encV))
-    (hf : ComputableInPolyTime (fun p : α × V => f p.1 p.2) (encPair encIn encV) encW) :
+    (hf : ComputableInPolyTime (fun p : α × V => f p.1 p.2) (encProd encIn encV) encW) :
     ComputableInPolyTime (fun a => (φ a).relabel (f a)) encIn (encCNFOver encW) := by
   unfold CNF.relabel Clause.relabel
   refine mapWithInput (f := fun a c => c.map (Prod.map (f a) id)) hφ ?_

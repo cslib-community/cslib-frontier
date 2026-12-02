@@ -146,7 +146,7 @@ variable (m k l w)
 key word and helper word. -/
 def encInput : Input m k l w ↪ List Bool :=
   (⟨Input.words, Input.words_injective⟩ : Input m k l w ↪ _).trans
-    (encPair encUnary (encPair encBits encBits))
+    (encProd encUnary (encProd encBits encBits))
 
 /-- A distinguisher family against the LWE fuzzy extractor: at each security parameter `κ`, a
 program reading a key and a helper and outputting a bit. -/
@@ -295,17 +295,17 @@ private theorem computableInPolyTime_helperWordOf {m k l w : α → ℕ} {lweWor
   unfold helperWordOf
   apply flatMapToBitsWithInput (by polytime)
   have hrow : ComputableInPolyTime (fun p : α × ℕ => (a p.1).getD p.2 [])
-      (encPair input encUnary) (encList encNat) := by polytime
+      (encProd input encUnary) (encList encNat) := by polytime
   have hcell : ComputableInPolyTime
       (fun q : (α × ℕ) × ℕ => ((a q.1.1).getD q.1.2 []).getD q.2 0)
-      (encPair (encPair input encUnary) encUnary) encNat :=
+      (encProd (encProd input encUnary) encUnary) encNat :=
     (listGetD (encA := encNat) 0).comp ((hrow.comp (fst _ encUnary)).prod (snd _ encUnary))
   refine bitsAppend (bitsAppend ?_ ?_) ?_
   · apply bitsLow (by polytime)
     have hsum : ComputableInPolyTime
         (fun p : α × ℕ =>
           ((List.range (k p.1)).map fun j => ((a p.1).getD p.2 []).getD j 0 * (b p.1).getD j 0).sum)
-        (encPair input encUnary) encNat :=
+        (encProd input encUnary) encNat :=
       binary_sum.comp (mapWithInput (encA := encUnary) (by polytime)
         (binary_mul' hcell (by polytime)))
     exact binary_add' hsum (by polytime)
@@ -338,7 +338,7 @@ private theorem computableInPolyTime_reductionInput {β : Type} {enc : β ↪ Li
       ((computableInPolyTime_keyWordOf (hk.comp hκ) (hw.comp hκ) hkeyCoins).prod
       (computableInPolyTime_helperWordOf (hm.comp hκ) (hk.comp hκ) (hl.comp hκ) (hw.comp hκ)
         hword ha hb))) fun q => ?_
-  change encPair encUnary (encPair encBits encBits) (reductionInput (x q) (a q) (b q)
+  change encProd encUnary (encProd encBits encBits) (reductionInput (x q) (a q) (b q)
     (keyCoins q)).words = _
   rw [words_reductionInput]
   rfl
@@ -400,8 +400,8 @@ theorem isPPT_keyReduction (hm : ComputableInPolyTime m encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     {D : Distinguisher m k l w} (hD : D.IsPPT) : (keyReduction D).IsPPT := by
-  let encA := encPair (LWE.encInput l m w) (encList (encList encNat))
-  have hrun := hD.preprocess (input := encPair encA (encList encNat))
+  let encA := encProd (LWE.encInput l m w) (encList (encList encNat))
+  have hrun := hD.preprocess (input := encProd encA (encList encNat))
     (prepare := fun q => reductionInput q.1.1 q.1.2 q.2 q.2) (by polytime)
   exact ((isPPTOn_sampleCoinRows (l := l) hm hk hw).bind_with
     ((isPPTOn_sampleCoins (enc := encA) (by polytime) hk hw).bind_with hrun)).congr
@@ -415,9 +415,9 @@ theorem isPPT_uniformReduction (hm : ComputableInPolyTime m encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     {D : Distinguisher m k l w} (hD : D.IsPPT) : (uniformReduction D).IsPPT := by
-  let encA := encPair (LWE.encInput l m w) (encList (encList encNat))
-  let encB := encPair encA (encList encNat)
-  have hrun := hD.preprocess (input := encPair encB (encList encNat))
+  let encA := encProd (LWE.encInput l m w) (encList (encList encNat))
+  let encB := encProd encA (encList encNat)
+  have hrun := hD.preprocess (input := encProd encB (encList encNat))
     (prepare := fun q => reductionInput q.1.1.1 q.1.1.2 q.1.2 q.2) (by polytime)
   exact ((isPPTOn_sampleCoinRows (l := l) hm hk hw).bind_with
     ((isPPTOn_sampleCoins (enc := encA) (by polytime) hk hw).bind_with

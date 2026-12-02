@@ -28,7 +28,7 @@ namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- The unread suffix and binary count use their actual storage. -/
-@[expose] noncomputable def encState : State ↪ List Bool := encPair encNat encNat
+@[expose] noncomputable def encState : State ↪ List Bool := encProd encNat encNat
 
 /-- One fixed-head digit-count step uses native space linear in its stored state. -/
 theorem step_inSpace (k c δ : ℕ) :
@@ -57,7 +57,7 @@ theorem read_inSpace (k c δ : ℕ) :
     have hs := length_encNat_mono (iterate_fst_le k c δ a.1 j)
     have hn := length_encNat_mono
       ((iterate_snd_le k c δ a.1 j).trans hj)
-    simp only [encState, length_encPair]
+    simp only [encState, length_encProd]
     omega
   have hrun := budget_iterate (snd encNat encNat) hinit (step_inSpace k c δ)
     hstates (.refl _)

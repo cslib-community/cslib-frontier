@@ -430,7 +430,7 @@ theorem tannerParityTests_computableInO :
     (p5.prod (p4.prod (unary_add' p6 (.const 1))))
   have hcProd := ((NativeCertificate.expTimePolySpace_ofPolyTime hId (fun _ => 0)).prod
     (hc1.prod hc2)).mono (fun _ => by simp only [zero_add]; exact le_rfl)
-  let encMid := encPair encTannerParityParams (encPair (encList encBits) (encList encBits))
+  let encMid := encProd encTannerParityParams (encProd (encList encBits) (encList encBits))
   have hFst : ComputableInPolyTime
       (fun x : TannerParityParams × List (List Bool) × List (List Bool) => x.1)
       encMid encTannerParityParams := fst _ _

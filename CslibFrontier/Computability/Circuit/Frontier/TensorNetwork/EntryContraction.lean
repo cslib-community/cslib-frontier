@@ -33,7 +33,7 @@ that the contraction algorithm provides for such networks, milestone E1 of #1538
 with explicit networks), with descriptors in a type `T` encoded by `encT`. An *entry procedure*
 is a function `entry : T → List Bool → List ℕ`, the coefficient list over
 `A_P = (ℤ / 2 ^ P)[U] / (f)` of the entry of a descriptor at the bits on its ports, with a native
-certificate `ce` on `encPair encT encBits`. This is the evaluator of direct summation
+certificate `ce` on `encProd encT encBits`. This is the evaluator of direct summation
 (`DescribedNetwork.contractionCertificate`). Explicit networks are the case of tables, and the
 specialized networks of the truncation-order reduction (#1538, E2) are another instance.
 
@@ -205,7 +205,7 @@ namespace EntryContraction
 the modulus and the number of rows in binary, then the network. -/
 abbrev encInput {T : Type} (encT : T ↪ List Bool) :
     ℕ × List ℕ × ℕ × DescribedNetwork T ↪ List Bool :=
-  encPair encUnary (encPair (encList encNat) (encPair encNat (DescribedNetwork.encDescribed encT)))
+  encProd encUnary (encProd (encList encNat) (encProd encNat (DescribedNetwork.encDescribed encT)))
 
 end EntryContraction
 
@@ -218,7 +218,7 @@ rows-first bipartite, has between `s` and `C s` edges, every vertex has at most
 takes time at most `C (s + L + 1) ^ C 2 ^ (C ⌈s ^ (9/10)⌉)` and space at most `C (s + L + 1) ^ C`,
 for `L` the encoded length of `G`. -/
 @[expose] def EntryAdmissible
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (C s : ℕ) (G : ℕ × DescribedNetwork T) : Prop :=
   G.2.IsRowsFirstBipartite G.1 ∧ s ≤ G.2.numEdges ∧ G.2.numEdges ≤ C * s ∧
     (∀ v ∈ G.2.vertices, v.1.length ≤ ceilNineTenths s) ∧
@@ -287,7 +287,7 @@ namespace EntryContraction
 theorem sumInput_polyTime :
     ComputableInPolyTime
       (fun ((P, fl, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) => ((P, fl), G)) (encInput encT)
-      (DescribedNetwork.encInput (encPair encUnary (encList encNat)) encT) :=
+      (DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT) :=
   ((ComputableInPolyTime.fst _ _).prod
     ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))).prod
     ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
@@ -297,7 +297,7 @@ variable (entry) in
 /-- **Direct summation with an entry procedure**: on `(P, fl, r, G)`, the sum over all edge
 assignments of the products of the entries, with the operations of `A_P` at the modulus `fl`. -/
 @[expose] noncomputable def directCore
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     NativeCertificate
       (fun ((P, fl, _, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) =>
@@ -314,7 +314,7 @@ theorem val_directCore (P : ℕ) (fl : List ℕ) (G : DescribedNetwork T) :
 
 /-- The time of direct summation: the input of the sum, then the sum. -/
 theorem directCore_time
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (P : ℕ) (fl : List ℕ) (r : ℕ) (G : DescribedNetwork T) :
     (directCore entry ce).time (P, fl, r, G) =
       (NativeCertificate.ofPolyTime (sumInput_polyTime (encT := encT))).time (P, fl, r, G) +
@@ -323,7 +323,7 @@ theorem directCore_time
 
 /-- The space of direct summation. -/
 theorem directCore_space
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (P : ℕ) (fl : List ℕ) (r : ℕ) (G : DescribedNetwork T) :
     (directCore entry ce).space (P, fl, r, G) =
       (NativeCertificate.ofPolyTime (sumInput_polyTime (encT := encT))).space (P, fl, r, G) +
@@ -333,7 +333,7 @@ theorem directCore_space
 /-- The precision, the modulus and the input of the sum against the encoded input. -/
 private theorem lengths_le (P : ℕ) (fl : List ℕ) (r : ℕ) (G : DescribedNetwork T) :
     P + fl.length ≤ (encInput encT (P, fl, r, G)).length ∧
-      (DescribedNetwork.encInput (encPair encUnary (encList encNat)) encT
+      (DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT
         ((P, fl), G)).length ≤ 2 * (encInput encT (P, fl, r, G)).length := by
   have h := length_le_length_encList encNat fl
   enc_len [encInput, DescribedNetwork.encInput] at h ⊢
@@ -347,7 +347,7 @@ procedure takes time at most `E` and space at most `ES` on every vertex and bits
 then direct summation takes time at most `(2 ^ m (k + 1) + 1) (K (n + ES + 1) ^ K + 2 E)` and
 space at most `K (n + ES + 1) ^ K + ES`. -/
 theorem directCore_le
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     ∃ K : ℕ, ∀ (P : ℕ) (fl : List ℕ) (r : ℕ) (G : DescribedNetwork T) (E ES : ℕ),
       (∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
@@ -358,7 +358,7 @@ theorem directCore_le
         (directCore entry ce).space (P, fl, r, G) ≤
           K * ((encInput encT (P, fl, r, G)).length + ES + 1) ^ K + ES := by
   obtain ⟨K₁, hK₁⟩ := DescribedNetwork.contractionCertificate_le (ops := SumOps.galois)
-    (eval := entry) (encQ := encPair encUnary (encList encNat)) (encY := encList encNat)
+    (eval := entry) (encQ := encProd encUnary (encList encNat)) (encY := encList encNat)
     (encT := encT) SumOps.galois_polyTime ce
   obtain ⟨c, -, hout⟩ := ce.computes
   have hI := NativeCertificate.ofPolyTime_isPolynomial (sumInput_polyTime (encT := encT))
@@ -384,12 +384,12 @@ theorem directCore_le
   obtain ⟨hT, hS⟩ := hK₁ ((P, fl), G) E ES (c * (ES + 1)) (n * (2 * n + 3)) hEv hRv
   -- The argument of direct summation's polynomial against `W ^ 2`.
   have hnW : n + 1 ≤ W := by omega
-  have hA : (DescribedNetwork.encInput (encPair encUnary (encList encNat)) encT
+  have hA : (DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT
       ((P, fl), G)).length + c * (ES + 1) + n * (2 * n + 3) + 1 ≤ (c + 6) * W ^ 2 := by
     have hcW : c * (ES + 1) ≤ c * W ^ 2 := by
       rw [sq]; exact Nat.mul_le_mul_left _ ((show ES + 1 ≤ W by omega).trans (Nat.le_mul_self W))
     nlinarith only [hproj, hnW, hcW]
-  have hpoly : K₁ * ((DescribedNetwork.encInput (encPair encUnary (encList encNat)) encT
+  have hpoly : K₁ * ((DescribedNetwork.encInput (encProd encUnary (encList encNat)) encT
       ((P, fl), G)).length + c * (ES + 1) + n * (2 * n + 3) + 1) ^ K₁ ≤
       c₁ * W ^ (2 * K₁) := by
     rw [hc₁, pow_mul, Nat.mul_assoc, ← Nat.mul_pow]
@@ -432,7 +432,7 @@ theorem directCore_le
 `K (n + 1) ^ K`, at the modulus of the number of edges, for `K` depending only on the constants:
 the fallback of the contraction algorithm for small sizes. -/
 theorem exists_directCore_le
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (C : ℕ) :
     ∃ K : ℕ, ∀ (s P r : ℕ) (G : DescribedNetwork T), EntryAdmissible ce C s (r, G) →
       (directCore entry ce).time (P, FastContraction.modulus G.numEdges, r, G) ≤
@@ -452,7 +452,7 @@ theorem exists_directCore_le
   rw [← hn]
   -- The size, the network and the vertices against `n`.
   have hG : (DescribedNetwork.encDescribed encT G).length ≤ n := by
-    rw [hn]; simp only [encInput, length_encPair]; omega
+    rw [hn]; simp only [encInput, length_encProd]; omega
   have hmk := DescribedNetwork.length_numEdges_vertices_le (encT := encT) G
   have hsn : s ≤ n := by omega
   have hB : s + (DescribedNetwork.encDescribed encT G).length + 1 ≤ 3 * (n + 1) := by omega
@@ -542,7 +542,7 @@ entry procedure there is `C₀` such that, for every `C ≥ C₀`, a rows-first 
 `s` and `C s` edges and degree at most `⌈s ^ (9/10)⌉` is admissible at size `s` with constant
 `C`. -/
 theorem exists_entryAdmissible_of_isPolynomial
-    {ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    {ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)} (hce : ce.IsPolynomial) :
     ∃ C₀ : ℕ, ∀ (C s r : ℕ) (G : DescribedNetwork T), C₀ ≤ C → G.IsRowsFirstBipartite r →
       s ≤ G.numEdges → G.numEdges ≤ C * s → (∀ v ∈ G.vertices, v.1.length ≤ ceilNineTenths s) →
@@ -556,9 +556,9 @@ theorem exists_entryAdmissible_of_isPolynomial
   rw [← hB]
   have hB1 : 1 ≤ B := by omega
   -- The argument of the procedure is at most `3 B`.
-  have hq : (encPair encT encBits (v.2, bs)).length + 1 ≤ 3 * B :=
+  have hq : (encProd encT encBits (v.2, bs)).length + 1 ≤ 3 * B :=
     (G.length_entryInput_le hv hbs).trans (by omega)
-  have hpow {c d : ℕ} : c * ((encPair encT encBits (v.2, bs)).length + 1) ^ d ≤
+  have hpow {c d : ℕ} : c * ((encProd encT encBits (v.2, bs)).length + 1) ^ d ≤
       c * 3 ^ d * B ^ d := by
     rw [Nat.mul_assoc, ← Nat.mul_pow]
     exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hq _)

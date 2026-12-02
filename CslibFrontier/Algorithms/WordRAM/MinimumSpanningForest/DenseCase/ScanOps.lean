@@ -957,22 +957,9 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
       ∃ kz, (framed hn hK ctx.fhBase).abs s' ⟨_, hv⟩ = some kz ∧
         kz ≤ es[s'.mem (ctx.adjBase + 2 * (pStart + j) + 1)].weight) := by
   have hcn := hs.cn; have hcm := hs.cm
-  have hmem_slice : (s.mem (ctx.adjBase + 2 * (pStart + k)),
-      s.mem (ctx.adjBase + 2 * (pStart + k) + 1)) ∈
-      (List.range (s.mem (ctx.offBase + x.val + 1) - s.mem (ctx.offBase + x.val))).map
-        (fun j => let p := s.mem (ctx.offBase + x.val) + j
-          (s.mem (ctx.adjBase + 2 * p), s.mem (ctx.adjBase + 2 * p + 1))) :=
-    List.mem_map.mpr ⟨k, List.mem_range.mpr (by rw [← hpStart, ← hpEnd]; exact hk), by
-      rw [← hpStart]⟩
-  obtain ⟨eIdx, heIdx_eq, heIdx_end⟩ :=
-    (hs.hcsr.mem_slice_iff x _ _).mp hmem_slice
-  obtain ⟨y, hy_val, hrel_e⟩ : ∃ y : Fin n,
-      s.mem (ctx.adjBase + 2 * (pStart + k)) = y.val ∧
-      ((es[eIdx.val].u = x ∧ es[eIdx.val].v = y) ∨
-       (es[eIdx.val].v = x ∧ es[eIdx.val].u = y)) := by
-    rcases heIdx_end with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact ⟨es[eIdx.val].v, h2.symm, Or.inl ⟨h1, rfl⟩⟩
-    · exact ⟨es[eIdx.val].u, h2.symm, Or.inr ⟨h1, rfl⟩⟩
+  obtain ⟨eIdx, y, hy_val, heIdx, hrel_e⟩ := hs.hcsr.slot x (p := pStart + k)
+    (by rw [← hpStart]; omega) (by rw [← hpEnd]; omega)
+  have heIdx_eq := heIdx.symm
   have hpEnd_le : pEnd ≤ 2 * es.length := by
     rw [hpEnd]; exact hs.hcsr.offset_le_end (x.val + 1) x.isLt
   have hpstep_lt : pStart + k < 2 * ctx.m := by omega
@@ -1263,26 +1250,22 @@ theorem ftScanVertex_spec {w n K mRef selLen0 tl₀ : ℕ}
         obtain ⟨i, hi_mem⟩ : ∃ i : Fin es.length, es[i.val] = e := by
           obtain ⟨i, hi, heq⟩ := List.mem_iff_getElem.mp he
           exact ⟨⟨i, hi⟩, heq⟩
-        have hmem_sl := (hhs'.hcsr.mem_slice_iff u' z.val i.val).mpr ⟨i, rfl, by
-          rw [hi_mem]
-          rcases hrel with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> [left; right] <;> exact ⟨rfl, rfl⟩⟩
-        rw [hp_ro.1, hp_ro.2] at hmem_sl
-        obtain ⟨j, hj, hpair⟩ := List.mem_map.mp hmem_sl
-        rw [List.mem_range] at hj
-        have hpair' := Prod.ext_iff.mp hpair
-        dsimp only at hpair'
-        have hz_lt : s'.mem (ctx.adjBase + 2 * (pStart + j)) < n := by rw [hpair'.1]; exact z.isLt
+        obtain ⟨p, hp₁, hp₂, hpz, hpi⟩ := hhs'.hcsr.exists_slot u' z i (hi_mem ▸ hrel)
+        rw [hp_ro.1] at hp₁; rw [hp_ro.2] at hp₂
+        obtain ⟨j, rfl⟩ : ∃ j, p = pStart + j := ⟨p - pStart, by omega⟩
+        have hj : j < pEnd - pStart := by omega
+        have hz_lt : s'.mem (ctx.adjBase + 2 * (pStart + j)) < n := by rw [hpz]; exact z.isLt
         have hi_lt : s'.mem (ctx.adjBase + 2 * (pStart + j) + 1) < es.length := by
-          rw [hpair'.2]; exact i.isLt
+          rw [hpi]; exact i.isLt
         obtain ⟨kz, hkz, hle⟩ := hcov' j hj hz_lt hi_lt (by
           have hz_eq : (⟨s'.mem (ctx.adjBase + 2 * (pStart + j)), hz_lt⟩ : Fin n) = z :=
-            Fin.ext hpair'.1
+            Fin.ext hpz
           rwa [hz_eq])
         have hz_eq : (⟨s'.mem (ctx.adjBase + 2 * (pStart + j)), hz_lt⟩ : Fin n) = z :=
-          Fin.ext hpair'.1
+          Fin.ext hpz
         rw [hz_eq] at hkz
         have hi_fin : (⟨s'.mem (ctx.adjBase + 2 * (pStart + j) + 1), hi_lt⟩ : Fin es.length) =
-            i := Fin.ext hpair'.2
+            i := Fin.ext hpi
         have hw := congrArg (fun q : Fin es.length => es[q.val].weight) hi_fin
         rw [hw, hi_mem] at hle
         exact ⟨kz, hkz, hle⟩

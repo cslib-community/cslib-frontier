@@ -68,7 +68,7 @@ example :
 -- One machine accepts a binary modulus and power, including their total off-domain defaults.
 theorem uniform_empty_trace_mem : (fun w : ℕ × ℕ => quotientTraceValue w.1 0 2 0 w.2
     (fun _ => 3) (fun _ => 1) (fun _ _ => 0)) ∈
-    CountingFunction 5 (encPair encNat encNat) encNat := by
+    CountingFunction 5 (encProd encNat encNat) encNat := by
   apply quotientTraceValue_mem (a := 0) (p := fun w : ℕ × ℕ => w.1)
     (n := fun _ => 0) (ell := fun _ => 2) (B := fun _ => 0) (k := fun w => w.2)
     (v := fun _ => 3) (J := fun _ => 1) (r := fun _ => 0)

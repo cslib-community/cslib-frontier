@@ -119,13 +119,13 @@ noncomputable def ivModeToPrfDistinguisher
 request. -/
 private theorem isOraclePPTOn_ivModePrfHandler
     {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbody : IsOraclePPTOn (encPair encUnary (encPair encBits encBits)) encBits
+    (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     (bit : Bool) :
-    IsOraclePPTOn (encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)) encBits
+    IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
       (fun pair : (ℕ × List Bool) × (Unit × List Bool) =>
         ivModePrfHandler bodyQueries pair.1.1 bit pair.2) := by
-  let E := encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)
+  let E := encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)
   have hn : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Unit × List Bool) => p.1.1)
       E encUnary := by
     dsimp only [E]
@@ -140,7 +140,7 @@ private theorem isOraclePPTOn_ivModePrfHandler
       (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
         if bit then dropDelimited p.2.2 else undelimit p.2.2) E encBits := by
     cases bit <;> dsimp only [E] <;> fun_prop
-  have hyes : IsOraclePPTOn (Operation := Unit) (encPair E encBits) encBits
+  have hyes : IsOraclePPTOn (Operation := Unit) (encProd E encBits) encBits
       (fun q : ((ℕ × List Bool) × (Unit × List Bool)) × List Bool =>
         (q.2 ++ ·) <$>
           bodyQueries q.1.1.1 q.2 (if bit then dropDelimited q.1.2.2 else undelimit q.1.2.2)) :=
@@ -182,22 +182,22 @@ polynomial time in unary, running `ivModeToPrfDistinguisher` at block width `blo
 theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
     {blockLen : ℕ → ℕ} (hblock : ComputableInPolyTime blockLen encUnary encUnary)
     {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbody : IsOraclePPTOn (encPair encUnary (encPair encBits encBits)) encBits
+    (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
       reply.length ≤ msg.length)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool fun n aux =>
       ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux := by
-  let ECaller := encPair encUnary encBits
-  let EReq := encPair (encFinEnum Unit) encBits
+  let ECaller := encProd encUnary encBits
+  let EReq := encProd (encFinEnum Unit) encBits
   have hprepHandler : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × (Unit × List Bool) => ((blockLen p.1.1, p.1.2), p.2))
-      (encPair ECaller EReq) (encPair ECaller EReq) := by
+      (encProd ECaller EReq) (encProd ECaller EReq) := by
     dsimp only [ECaller, EReq]; fun_prop
   have hres : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => blockLen p.1.1 + p.2.length)
-      (encPair ECaller encBits) encUnary := by
+      (encProd ECaller encBits) encUnary := by
     dsimp only [ECaller]; fun_prop
   change IsOraclePPTOn ECaller encBool
     (fun caller : ℕ × List Bool => ProbOracleComp.simulate
@@ -218,7 +218,7 @@ strict oracle PPT. The length condition is sufficient, not necessary: a mode who
 than the message is not covered. -/
 theorem isOraclePPT_ivModeToPrfDistinguisher
     {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbody : IsOraclePPTOn (encPair encUnary (encPair encBits encBits)) encBits
+    (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
       reply.length ≤ msg.length)
@@ -378,14 +378,14 @@ noncomputable def ivStreamToPrfDistinguisher
 `ivStreamToPrfDistinguisher keystreamQueries adversary bit` is uniform strict oracle PPT. -/
 theorem isOraclePPT_ivStreamToPrfDistinguisher
     {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)}
-    (hks : IsOraclePPTOn (encPair encUnary (encPair encBits encUnary)) encBits
+    (hks : IsOraclePPTOn (encProd encUnary (encProd encBits encUnary)) encBits
       (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivStreamToPrfDistinguisher keystreamQueries adversary bit) := by
-  let EIn := encPair encUnary (encPair encBits encBits)
+  let EIn := encProd encUnary (encProd encBits encBits)
   have hargs : ComputableInPolyTime
       (fun a : ℕ × List Bool × List Bool => (a.1, a.2.1, a.2.2.length / a.1)) EIn
-      (encPair encUnary (encPair encBits encUnary)) := by
+      (encProd encUnary (encProd encBits encUnary)) := by
     dsimp only [EIn]; fun_prop
   refine isOraclePPT_ivModeToPrfDistinguisher ((hks.preprocess hargs).map_with
     (f := fun a ks => List.zipWith xor ks a.2.2)

@@ -26,7 +26,7 @@ A fair-coin machine can draw a uniformly random string `w` of length `ℓ a` and
 (`Cslib.Complexity.exists_machine_sampleVerify_of_bound`). The machine is a closed fair-coin
 composition:
 
-* a deterministic machine writes `frame (enc a)` followed by `ℓ a` ones;
+* a deterministic machine writes `delimit (enc a)` followed by `ℓ a` ones;
 * the fixed sampler `Turing.MultiTapePTM.pairSampler` copies the framed instance and replaces the
   ones by fair coins;
 * a deterministic machine runs the verifier.
@@ -54,15 +54,6 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-private theorem ofDeterministic_halted {k : ℕ} {State : Type} (tm : MultiTapeTM k Bool State)
-    {t : ℕ} {input : List Bool} {cfg : MultiTapeMachine.Config k Bool State Empty input}
-    (h : (tm.runFrom cfg.tapes t).state = none) :
-    ∀ final ∈ (ProbComp.eval ((MultiTapePTM.ofDeterministic tm).runClosedConfigFrom t cfg)).support,
-      final.tapes.state = none := by
-  intro final hfinal
-  rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
-  exact hfinal ▸ h
-
 /-- **Sample and verify, within a per-instance bound.** If a verifier `V` is computable within
 time `T (a, w)` on encoded pairs, the length `ℓ a` of the random string is computable in unary
 within time `Tℓ a`, and `(enc a).length + Tℓ a + T (a, w) ≤ B a` for every string `w` of length
@@ -71,7 +62,7 @@ within time `c * B a + c` and outputs `[V (a, w)]` for a uniformly random `w` of
 theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ : α → ℕ}
     {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {B : α → ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair enc encBits) encBool T S)
+    (hV : ComputableInO V (encProd enc encBits) encBool T S)
     (hB : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ B a) :
     ∃ (c k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
       ∀ a, (∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom (c * B a + c)
@@ -82,7 +73,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   obtain ⟨c₁, ⟨k₁, Q₁, _, tm₁, h₁⟩, -⟩ :=
     (ComputableInO.of_eq (f := fun a : α => a) (encIn := enc) (encMid := enc) fun _ => rfl).prod hℓ
   obtain ⟨c₃, ⟨k₃, Q₃, _, tm₃, h₃⟩, -⟩ := hV
-  let u (a : α) : List Bool := frame (enc a) ++ List.replicate (ℓ a) true
+  let u (a : α) : List Bool := delimit (enc a) ++ List.replicate (ℓ a) true
   let t₁ (a : α) : ℕ := c₁ * ((enc a).length + Tℓ a + 1)
   let t₂ (a : α) : ℕ := (u a).length + 1
   let t₃ (a : α) : ℕ := c₃ * (B a + 1)
@@ -91,7 +82,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   -- the first phase writes the framed instance and the unary length of the random string
   let M₁ : MultiTapePTM k₁ Bool Q₁ := MultiTapePTM.ofDeterministic tm₁
   have hfirst₁ (a : α) :=
-    ofDeterministic_halted tm₁ (cfg := M₁.initialConfig (enc a)) (hrun₁ a).1
+    MultiTapePTM.ofDeterministic_halted tm₁ (cfg := M₁.initialConfig (enc a)) (hrun₁ a).1
   have hout₁ (a : α) : ProbComp.eval (M₁.runClosed (t₁ a) (enc a)) = PMF.pure (u a) := by
     rw [MultiTapePTM.eval_runClosed_ofDeterministic, (hrun₁ a).2]; rfl
   -- the sampler copies the framed instance and draws the random string
@@ -103,7 +94,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   let P₁₂ := MultiTapePTM.pairSampler.comp M₁ false
   let t₁₂ (a : α) : ℕ := t₁ a + (t₁ a + 4 + t₂ a)
   have heval₁₂ (a : α) : ProbComp.eval (P₁₂.runClosed (t₁₂ a) (enc a)) =
-      (BitString.uniformList (ℓ a)).map (frame (enc a) ++ ·) := by
+      (BitString.uniformList (ℓ a)).map (delimit (enc a) ++ ·) := by
     rw [MultiTapePTM.eval_comp M₁ MultiTapePTM.pairSampler false (enc a) (t₁ a) (t₂ a)
       (hfirst₁ a) (hsecond₁ a), hout₁ a, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind]
     simpa only [List.length_replicate, u] using
@@ -119,7 +110,8 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
       final.tapes.state = none := by
     rw [heval₁₂ a, PMF.support_map, Set.forall_mem_image]
     exact fun w hw =>
-      ofDeterministic_halted tm₃ (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw)).1
+      MultiTapePTM.ofDeterministic_halted tm₃
+        (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw)).1
   let P := M₃.comp P₁₂ false
   let total (a : α) : ℕ := t₁₂ a + (t₁₂ a + 4 + t₃ a)
   have hhalt (a : α) := MultiTapePTM.comp_halted P₁₂ M₃ false (enc a) (t₁₂ a) (t₃ a) (hhalt₁₂ a)
@@ -159,7 +151,7 @@ uniformly random `w` of length `ℓ a`. -/
 theorem exists_machine_sampleVerify {V : α × List Bool → Bool} {ℓ : α → ℕ} {t : ℕ → ℕ}
     {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair enc encBits) encBool T S)
+    (hV : ComputableInO V (encProd enc encBits) encBool T S)
     (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C) :
     ∃ (c₁ c₂ k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
       ∀ a, (∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom (c₁ * t (enc a).length + c₂)

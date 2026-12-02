@@ -84,6 +84,10 @@ evaluated at `κ` plus the adversary's budget.
   `liftNet` runs through a network-interface machine.
 * `Cslib.Crypto.Protocols.UC.runFrom_liftNet_bind_of_pure`: deterministic prefix simplification for
   `liftNet (m >>= g)` against a protocol-interface machine.
+* `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inl`: evaluating an adversary-routed party
+  input against a corruption-routed ideal functionality.
+* `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inr`: evaluating an adversary-routed
+  backdoor query against a corruption-routed ideal functionality.
 * `Cslib.Crypto.Protocols.UC.advantage_self`, `Cslib.Crypto.Protocols.UC.advantage_comm`,
   `Cslib.Crypto.Protocols.UC.advantage_triangle`: the advantage is a pseudometric on executions.
 * `Cslib.Crypto.Protocols.UC.SimPolyBound.refl`, `Cslib.Crypto.Protocols.UC.SimPolyBound.trans`:
@@ -389,6 +393,49 @@ theorem runFrom_liftNet_bind_of_pure {α β : Type}
     R.runFrom (liftNet (m >>= g)) f = R.runFrom (liftNet (g x)) f' := by
   dsimp only [liftNet] at h ⊢
   rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, h, pure_bind]
+
+/-- Library infrastructure (no cited result): evaluating an adversary-routed party input
+`queryNet (.inl (i, x))` against `corruptRouter C (F.toProtocol κ C)` runs `F.onInput i x` when
+`i ∈ C` and returns `.inl none` without changing `sF` otherwise. -/
+theorem closeEval_ideal_queryNet_inl {BackQ BackR : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    (i : Fin n) (x : In) (sF : F.State) :
+    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec n In Out)
+        (queryNet (NetQ := RoutedNetQ n In BackQ) (NetR := RoutedNetR Out BackR)
+          (.inl (i, x)))) sF) =
+      if i ∈ C then
+        (((F.onInput i x).run sF).eval).map fun (r, sF') => ((.inl r), sF')
+      else
+        PMF.pure (.inl none, sF) := by
+  change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+    (ProbOracleComp.query (.inr (.inl (i, x)))) sF) = _
+  erw [Machine.runFrom_query]
+  by_cases hi : i ∈ C
+  · simp only [hi, ↓reduceIte]
+    rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
+    erw [StateT.run_map, Machine.closeEval_map]
+    exact congrArg (PMF.map _) (Machine.closeEval_sample ((F.onInput i x).run sF))
+  · simp only [hi, ↓reduceIte]
+    rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
+    rfl
+
+/-- Library infrastructure (no cited result): evaluating an adversary-routed backdoor query
+`queryNet (.inr q)` against `corruptRouter C (F.toProtocol κ C)` runs `F.onBackdoor q` and wraps
+the reply in `.inr`. -/
+theorem closeEval_ideal_queryNet_inr {BackQ BackR : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    (q : BackQ) (sF : F.State) :
+    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec n In Out)
+        (queryNet (NetQ := RoutedNetQ n In BackQ) (NetR := RoutedNetR Out BackR)
+          (.inr q))) sF) =
+      (((F.onBackdoor q).run sF).eval).map fun (r, sF') => ((.inr r), sF') := by
+  change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+    (ProbOracleComp.query (.inr (.inr q))) sF) = _
+  erw [Machine.runFrom_query, corruptRouter_handle_inr_inr]
+  erw [StateT.run_map, Machine.closeEval_map]
+  exact congrArg (PMF.map _) (Machine.closeEval_sample ((F.onBackdoor q).run sF))
 
 /-- The adversary in front of the network port: party queries pass through unchanged, and the
 adversary's activations call the network port. -/

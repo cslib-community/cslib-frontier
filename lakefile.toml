@@ -52,6 +52,38 @@ leanOptions = {weak.linter.style.header = false}
 # `requiresModuleSystem`.
 allowNonModules = true
 
+# The tests that read committed KiCad exports with `include_str`. Lake does not track those files
+# by itself, so the library `needs` them: editing one rebuilds this small library (and
+# `CslibFrontierTests.KiCad`, which imports it so that `lake test` checks it), not every test.
+[[lean_lib]]
+name = "CslibFrontierKiCadTests"
+roots = []
+globs = ["CslibFrontierKiCadTests.+"]
+leanOptions = {weak.linter.style.header = false}
+allowNonModules = true
+needs = ["@/kicadRc2Cir", "@/kicadRc2Lib", "@/kicadTinySpice", "@/kicadTinyLib"]
+
+# The KiCad exports read by `CslibFrontierKiCadTests/NetlistSubckt.lean`.
+[[input_file]]
+name = "kicadRc2Cir"
+path = "CslibFrontierKiCadTests/Data/KiCad/rc2/rc2.cir"
+text = true
+
+[[input_file]]
+name = "kicadRc2Lib"
+path = "CslibFrontierKiCadTests/Data/KiCad/rc2/rcstage.lib"
+text = true
+
+[[input_file]]
+name = "kicadTinySpice"
+path = "CslibFrontierKiCadTests/Data/KiCad/tiny/tiny.spice"
+text = true
+
+[[input_file]]
+name = "kicadTinyLib"
+path = "CslibFrontierKiCadTests/Data/KiCad/tiny/opamp.lib"
+text = true
+
 # Lightweight domain slice targets for contributors and downstream users who want one self-contained
 # area without compiling the full `CslibFrontier` aggregate. None is in `defaultTargets` and none
 # overrides package options, so CI, `lake lint`, `mk_all` and artifact-cache keys are unchanged.

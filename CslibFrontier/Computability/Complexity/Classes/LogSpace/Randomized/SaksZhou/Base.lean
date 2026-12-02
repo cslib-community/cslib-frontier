@@ -36,33 +36,33 @@ covers the four short arguments and the precision in bits, plus a logarithmic po
 read-only input. -/
 theorem saksZhouBaseCounts_inSpace {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM k Bool State) {S B d row col : α × List Bool → ℕ}
-    (hB : ComputableInSpace B (encPair enc encBits) encNat S)
-    (hd : ComputableInSpace d (encPair enc encBits) encNat S)
-    (hr : ComputableInSpace row (encPair enc encBits) encNat S)
-    (hc : ComputableInSpace col (encPair enc encBits) encNat S)
+    (hB : ComputableInSpace B (encProd enc encBits) encNat S)
+    (hd : ComputableInSpace d (encProd enc encBits) encNat S)
+    (hr : ComputableInSpace row (encProd enc encBits) encNat S)
+    (hc : ComputableInSpace col (encProd enc encBits) encNat S)
     (hprec : d ≼ S)
-    (hlog : (fun p => Nat.log2 (encPair enc encBits p).length) ≼ S) :
+    (hlog : (fun p => Nat.log2 (encProd enc encBits p).length) ≼ S) :
     ComputableInSpace (fun p =>
       if hi : row p < vertexBound (k := k) (B p) then
         if hj : col p < vertexBound (k := k) (B p) then
           saksZhouBaseCounts M (d p) (B p) p.2 ⟨_, hi⟩ ⟨_, hj⟩
         else 0
-      else 0) (encPair enc encBits) encNat S := by
-  let e := encPair enc encBits
+      else 0) (encProd enc encBits) encNat S := by
+  let e := encProd enc encBits
   have hn : ComputableInSpace (fun p : α × List Bool => p.2.length) e encNat S :=
     ((computableInLogSpace_bitsLength.comp'
       (ComputableInLogSpace.snd enc encBits)).inSpace_of_length_log ⟨1, fun p => by
         simpa only [one_mul, encBits_apply] using
-          length_encNat_le_log2 (length_le_encPair_right enc encBits p)⟩).weaken hlog
+          length_encNat_le_log2 (length_le_encProd_right enc encBits p)⟩).weaken hlog
   have hi := queryIndex_budget (k := k) hB hr
   have hread : ComputableInSpace (fun p : ℕ × (α × List Bool) => p.2.2[p.1]?)
-      (encPair encNat e) (encOption encBool)
+      (encProd encNat e) (encOption encBool)
       (fun p => (encNat p.1).length + Nat.log2 (e p.2).length) :=
     (inputBit encBits).comp_logSpace_context
       (f := fun p : ℕ × (α × List Bool) => (p.1, p.2.2)) (by fun_prop)
       (.of_le fun p => Nat.add_le_add_left (by
         simp only [Nat.log2_eq_log_two]
-        exact Nat.log_mono_right (length_le_encPair_right enc encBits p.2)) _) fun _ => le_rfl
+        exact Nat.log_mono_right (length_le_encProd_right enc encBits p.2)) _) fun _ => le_rfl
   have hs := (bindWith hi hread).weaken (.add (.add (.refl _) hlog) hlog)
   have hcount := coinCountWithSymbol_budget M hB hn hr hc hs
   have hpow := budget_twoPow (budget_natPred hd)
@@ -85,7 +85,7 @@ theorem saksZhouBaseCounts_inSpace_context {k : ℕ} {State : Type} [Fintype Sta
         if hj : col p.1 < vertexBound (k := k) B then
           saksZhouBaseCounts M (saksZhouPrecision clk p.2.length) B p.2 ⟨_, hi⟩ ⟨_, hj⟩
         else 0
-      else 0) (encPair enc encBits) encNat fun p => (enc p.1).length + Nat.log2 p.2.length := by
+      else 0) (encProd enc encBits) encNat fun p => (enc p.1).length + Nat.log2 p.2.length := by
   have hsize := saksZhouSweepSize_inSpace_context enc k State c clk
   have hreg := (ComputableInLogSpace.fst enc encBits).inSpace_context
     (BigOLe.of_le fun p => Nat.le_add_right _ _)
@@ -94,7 +94,7 @@ theorem saksZhouBaseCounts_inSpace_context {k : ℕ} {State : Type} [Fintype Sta
     (budget_comp_linear hc hreg) ?_ ?_
   · refine ⟨10 * clk + 10, fun p => (saksZhouPrecision_le clk p.2.length).trans ?_⟩
     exact Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.le_add_left _ _))
-  · refine ⟨2, fun p => (log2_length_encPair_le enc encBits p).trans ?_⟩
+  · refine ⟨2, fun p => (log2_length_encProd_le enc encBits p).trans ?_⟩
     simp only [encBits_apply]
     omega
 

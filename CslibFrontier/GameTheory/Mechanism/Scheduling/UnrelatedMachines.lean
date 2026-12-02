@@ -13,6 +13,7 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.GCongr
@@ -207,6 +208,33 @@ theorem makespan_le_iff {t : Machine → Job → ℝ} {σ : Job → Machine} {B 
     makespan t σ ≤ B ↔ ∀ i, load t σ i ≤ B := by
   simp [makespan]
 
+/-- A schedule that puts at most one job of `S` on each machine, where jobs of `S` cost at most `β`
+and every other job costs at most `δ` on its machine, has makespan at most `β + |Job| * δ`. -/
+private theorem makespan_le_of_injOn {t : Machine → Job → ℝ} {σ : Job → Machine}
+    (S : Finset Job) {β δ : ℝ} (hβ : 0 ≤ β) (hδ : 0 ≤ δ) (hinj : Set.InjOn σ S)
+    (hS : ∀ j ∈ S, t (σ j) j ≤ β) (hout : ∀ j ∉ S, t (σ j) j ≤ δ) :
+    makespan t σ ≤ β + Fintype.card Job * δ := by
+  classical
+  refine makespan_le_iff.mpr fun i => ?_
+  unfold load rowLoad
+  rw [← Finset.sum_filter_add_sum_filter_not _ (· ∈ S)]
+  refine add_le_add ?_ ?_
+  · have hcard : #{j ∈ {j | σ j = i} | j ∈ S} ≤ 1 := Finset.card_le_one.mpr fun j hj l hl =>
+      hinj (by simp_all) (by simp_all) (by simp_all)
+    calc
+      _ ≤ #{j ∈ {j | σ j = i} | j ∈ S} • β := Finset.sum_le_card_nsmul _ _ _ fun j hj => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
+        rw [← hj.1]; exact hS j hj.2
+      _ ≤ β := by rw [nsmul_eq_mul]; exact mul_le_of_le_one_left hβ (by exact_mod_cast hcard)
+  · calc
+      _ ≤ #{j ∈ {j | σ j = i} | j ∉ S} • δ := Finset.sum_le_card_nsmul _ _ _ fun j hj => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
+        rw [← hj.1]; exact hout j hj.2
+      _ ≤ Fintype.card Job * δ := by
+        rw [nsmul_eq_mul]
+        gcongr
+        exact_mod_cast Finset.card_le_univ _
+
 theorem exists_load_eq_makespan (t : Machine → Job → ℝ) (σ : Job → Machine) :
     ∃ i, load t σ i = makespan t σ := by
   obtain ⟨i, -, hi⟩ := Finset.exists_mem_eq_sup' Finset.univ_nonempty (load t σ)
@@ -315,6 +343,24 @@ nonnegative net utility `0 ≤ pay t i - load t (alloc t) i`. -/
     (P : (Machine → Job → ℝ) → Prop) (c : ℝ) : Prop :=
   ∀ t, P t → makespan t (M.alloc t) ≤ c * optMakespan t
 
+/-- An approximation ratio `c` on positive profiles also holds for `max c 0`. -/
+private theorem HasApproxRatioOn.max_zero [Fintype Machine] [Nonempty Machine]
+    {M : Mechanism Machine Job} {c : ℝ} (hM : M.HasApproxRatioOn IsPositiveProfile c) :
+    M.HasApproxRatioOn IsPositiveProfile (max c 0) := fun t ht =>
+  (hM t ht).trans (mul_le_mul_of_nonneg_right (le_max_left c 0)
+    (optMakespan_nonneg ht.isNonnegProfile))
+
+/-- Under a nonnegative approximation ratio `c` on positive profiles, every job costs at most
+`c * ∑ l, t p l` on the machine it is assigned to, for any machine `p` (compare with the schedule
+sending all jobs to `p`). -/
+private theorem HasApproxRatioOn.apply_alloc_le [Fintype Machine] [Nonempty Machine]
+    {M : Mechanism Machine Job} {c : ℝ} (hM : M.HasApproxRatioOn IsPositiveProfile c)
+    (hc : 0 ≤ c) {t : Machine → Job → ℝ} (ht : IsPositiveProfile t) (p : Machine) (j : Job) :
+    t (M.alloc t j) j ≤ c * ∑ l, t p l :=
+  (entry_le_makespan ht.isNonnegProfile _ j).trans <| (hM t ht).trans <|
+    mul_le_mul_of_nonneg_left ((optMakespan_le_makespan t fun _ => p).trans
+      (makespan_le_totalWork ht.isNonnegProfile _)) hc
+
 /-! ### Weak monotonicity and Nisan–Ronen task-set invariance -/
 
 /-- **Weak monotonicity (WMON)** for scheduling mechanisms ([NisanRonen2001], Section 2;
@@ -393,6 +439,17 @@ theorem IsDSICOn.alloc_eq_iff_of_lt_of_gt {M : Mechanism Machine Job}
       Finset.sum_pos' (fun l hl => by linarith [hdec l (Finset.mem_filter.mp hl).2.1])
         ⟨j, by simp [hσ, hσ'], by linarith [hdec j hσ]⟩
     linarith
+
+/-- Task-set invariance stated from the truthful profile `b`: if machine `i` replaces its row `b i`
+by `r'`, strictly decreasing its times on its own jobs and strictly increasing them elsewhere, it is
+assigned the same jobs. -/
+private theorem IsDSICOn.alloc_update_eq_iff {M : Mechanism Machine Job}
+    {D : Machine → Set (Job → ℝ)} (hM : M.IsDSICOn D) {i : Machine} {b : Machine → Job → ℝ}
+    {r' : Job → ℝ} (hb : ∀ k, b k ∈ D k) (hr' : r' ∈ D i)
+    (hdec : ∀ j, M.alloc b j = i → r' j < b i j) (hinc : ∀ j, M.alloc b j ≠ i → b i j < r' j)
+    (j : Job) : M.alloc (Function.update b i r') j = i ↔ M.alloc b j = i := by
+  simpa using
+    hM.alloc_eq_iff_of_lt_of_gt hb (hb i) hr' (by simpa using hdec) (by simpa using hinc) j
 
 end Incentives
 
@@ -824,122 +881,42 @@ theorem card_le_of_minWorkMechanism_hasApproxRatioOn [LinearOrder Machine] [Fint
     (Fintype.card Machine : ℝ) ≤ c := by
   classical
   by_contra hc_not
-  have hc : c < (Fintype.card Machine : ℝ) := not_le.mp hc_not
   set n := Fintype.card Machine
-  have hn_pos : 0 < n := Fintype.card_pos
-  have hn_real_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos
-  let c' : ℝ := max c 0
-  have hc'_nonneg : 0 ≤ c' := le_max_right c 0
-  have hc'_lt : c' < (n : ℝ) := max_lt hc hn_real_pos
-  let ε : ℝ := ((n : ℝ) - c') / (2 * (c' + 1))
-  have hε_pos : 0 < ε := div_pos (by linarith) (by positivity)
+  have hn : (1 : ℝ) ≤ n := by exact_mod_cast Fintype.card_pos (α := Machine)
+  set c' := max c 0
+  have hc'0 : 0 ≤ c' := le_max_right c 0
+  have hc'n : c' < n := max_lt (not_le.mp hc_not) (by linarith)
+  set k : ℝ := (Fintype.card Job : ℝ)
+  set ε : ℝ := (n - c') / (2 * (c' + 1) * (k + 1))
+  have hε : 0 < ε := div_pos (by linarith) (by positivity)
+  have hε_eq : 2 * (c' + 1) * (k + 1) * ε = n - c' := mul_div_cancel₀ _ (by positivity)
   let i₀ : Machine := Finset.univ.min' Finset.univ_nonempty
   obtain ⟨S, -, hScard⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset Job)) hcard
   let eSM : S ≃ Machine := Fintype.equivOfCardEq (by simp [hScard, n])
-  let η : ℝ := ε / ((Fintype.card Job : ℝ) + 1)
-  have hη_pos : 0 < η := div_pos hε_pos (by positivity)
-  let t : Machine → Job → ℝ := fun i j =>
-    if j ∈ S then
-      if i = i₀ then 1 else 1 + ε
-    else
-      if i = i₀ then η else 1 + ε
-  have ht_pos : IsPositiveProfile t := by
-    intro i j
-    dsimp only [t]
-    split_ifs <;> linarith
-  have hall_i₀ : ∀ j : Job, minWorkAlloc t j = i₀ := by
-    intro j
-    rw [minWorkAlloc_eq_iff]
-    intro k hki
-    have hle : t i₀ j < t k j := by
-      have hη_lt : η < 1 + ε := by
-        have h1 : η ≤ ε :=
-          div_le_self hε_pos.le (by linarith [Nat.cast_nonneg (α := ℝ) (Fintype.card Job)])
-        linarith
-      simp only [t, ↓reduceIte, hki]
-      split_ifs <;> linarith
-    exact ⟨hle.le, fun hlt => absurd (Finset.min'_le Finset.univ k (Finset.mem_univ k))
-      (not_le.mpr hlt)⟩
-  have hmake_ge : (n : ℝ) ≤ makespan t (minWorkAlloc t) := by
+  let t : Machine → Job → ℝ := fun i j => if i = i₀ then (if j ∈ S then 1 else ε) else 1 + ε
+  have ht : IsPositiveProfile t := fun i j => by dsimp only [t]; split_ifs <;> linarith
+  -- `MinWork` sends every job to `i₀`, whose load is at least `|S| = n`.
+  have hall_i₀ : ∀ j, minWorkAlloc t j = i₀ := fun j => minWorkAlloc_eq_iff.mpr
+    fun i hi => ⟨by simp only [t, hi, ↓reduceIte]; split_ifs <;> linarith,
+      fun hlt => absurd (Finset.min'_le _ i (Finset.mem_univ i)) (not_le.mpr hlt)⟩
+  have hmake : (n : ℝ) ≤ makespan t (minWorkAlloc t) := by
     refine le_trans ?_ (load_le_makespan t (minWorkAlloc t) i₀)
-    unfold load rowLoad
-    have hflt : (Finset.univ.filter fun j => minWorkAlloc t j = i₀) = Finset.univ := by
-      ext j
-      simp [hall_i₀ j]
-    rw [hflt]
     calc
-      (n : ℝ) = ∑ j ∈ S, (1 : ℝ) := by simp [hScard]
-      _ = ∑ j ∈ S, t i₀ j := Finset.sum_congr rfl fun j hj => by simp [t, hj]
-      _ ≤ ∑ j ∈ Finset.univ, t i₀ j :=
-        Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S) fun j _ _ => (ht_pos i₀ j).le
-  let σ_opt : Job → Machine := fun j => if hj : j ∈ S then eSM ⟨j, hj⟩ else i₀
-  have hopt_le : optMakespan t ≤ 1 + ε := by
-    refine (optMakespan_le_makespan t σ_opt).trans (makespan_le_iff.mpr fun i => ?_)
-    let j_i : S := eSM.symm i
-    have hsub : (Finset.univ.filter fun j => σ_opt j = i) ⊆
-        insert j_i.val (Finset.univ \ S) := by
-      intro j hj
-      have hσ : σ_opt j = i := (Finset.mem_filter.mp hj).2
-      by_cases hjS : j ∈ S
-      · simp only [σ_opt, hjS, ↓reduceDIte] at hσ
-        have heq : (⟨j, hjS⟩ : S) = j_i := eSM.injective (by simp [j_i, hσ])
-        exact Finset.mem_insert.mpr (Or.inl (congrArg Subtype.val heq))
-      · exact Finset.mem_insert.mpr (Or.inr (Finset.mem_sdiff.mpr ⟨Finset.mem_univ j, hjS⟩))
-    unfold load rowLoad
-    by_cases hi₀ : i = i₀
-    · have hnot_mem : j_i.val ∉ Finset.univ \ S := fun h => (Finset.mem_sdiff.mp h).2 j_i.property
-      calc
-        (∑ j with σ_opt j = i, t i j)
-          ≤ ∑ j ∈ insert j_i.val (Finset.univ \ S), t i j :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsub fun j _ _ => (ht_pos i j).le
-        _ = t i j_i.val + ∑ j ∈ Finset.univ \ S, t i j := Finset.sum_insert hnot_mem
-        _ = 1 + ∑ j ∈ Finset.univ \ S, η := by
-            congr 1
-            · simp [t, j_i.property, hi₀]
-            · exact Finset.sum_congr rfl fun j hj =>
-                by simp [t, (Finset.mem_sdiff.mp hj).2, hi₀]
-        _ ≤ 1 + (Fintype.card Job : ℝ) * η := by
-            have hle_card : ((Finset.univ \ S).card : ℝ) ≤ (Fintype.card Job : ℝ) := by
-              exact_mod_cast (Finset.univ \ S).card_le_univ
-            simp only [Finset.sum_const, nsmul_eq_mul]
-            gcongr
-        _ ≤ 1 + ε := by
-            have hmul : (Fintype.card Job : ℝ) * η ≤ ε := by
-              have hcomm : (Fintype.card Job : ℝ) * η =
-                  ε * ((Fintype.card Job : ℝ) / ((Fintype.card Job : ℝ) + 1)) := by
-                dsimp only [η]
-                ring
-              rw [hcomm]
-              exact mul_le_of_le_one_right hε_pos.le
-                ((div_le_one (by positivity)).mpr (by linarith))
-            linarith
-    · have hsingle : (Finset.univ.filter fun j => σ_opt j = i) = {j_i.val} := by
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-        constructor
-        · intro hσ
-          by_cases hjS : j ∈ S
-          · simp only [σ_opt, hjS, ↓reduceDIte] at hσ
-            have heq : (⟨j, hjS⟩ : S) = j_i := eSM.injective (by simp [j_i, hσ])
-            exact congrArg Subtype.val heq
-          · simp only [σ_opt, hjS, ↓reduceDIte] at hσ
-            exact absurd hσ.symm hi₀
-        · rintro rfl
-          simp [σ_opt, j_i.property, j_i]
-      rw [hsingle, Finset.sum_singleton]
-      simp [t, j_i.property, hi₀]
-  have hbound : makespan t (minWorkAlloc t) ≤ c * optMakespan t := happrox t ht_pos
-  have hc_le : c * optMakespan t ≤ c' * (1 + ε) :=
-    (mul_le_mul_of_nonneg_right (le_max_left c 0) (optMakespan_nonneg ht_pos.isNonnegProfile)).trans
-      (mul_le_mul_of_nonneg_left hopt_le hc'_nonneg)
-  have hprod : c' * (1 + ε) < (n : ℝ) := by
-    have hden : (0 : ℝ) < 2 * (c' + 1) := by positivity
-    have hmul_ε : (c' + 1) * ε = ((n : ℝ) - c') / 2 := by
-      dsimp only [ε]
-      field_simp
-    have : c' * (1 + ε) ≤ c' + (c' + 1) * ε := by nlinarith
-    linarith
-  linarith [hmake_ge, hbound, hc_le, hprod]
+      (n : ℝ) = ∑ j ∈ S, t i₀ j := by simp +contextual [t, hScard, n]
+      _ ≤ load t (minWorkAlloc t) i₀ := Finset.sum_le_sum_of_subset_of_nonneg
+          (fun j _ => by simp [hall_i₀ j]) fun j _ _ => (ht i₀ j).le
+  -- The optimum places `S` bijectively on the machines and the rest on `i₀`.
+  have hopt : optMakespan t ≤ 1 + ε + k * ε := by
+    let σ : Job → Machine := fun j => if hj : j ∈ S then eSM ⟨j, hj⟩ else i₀
+    refine (optMakespan_le_makespan t σ).trans (makespan_le_of_injOn S (by linarith) hε.le
+      (fun j hj l hl h => ?_) (fun j _ => ?_) (fun j hj => ?_))
+    · simp only [σ, Finset.mem_coe.mp hj, Finset.mem_coe.mp hl, ↓reduceDIte] at h
+      simpa using eSM.injective h
+    · simp only [t]; split_ifs <;> linarith
+    · simp [σ, t, hj]
+  have := (hmake.trans (happrox.max_zero t ht)).trans (mul_le_mul_of_nonneg_left hopt hc'0)
+  nlinarith [mul_le_mul_of_nonneg_right (le_add_of_nonneg_right zero_le_one : c' ≤ c' + 1)
+    (by positivity : 0 ≤ (k + 1) * ε)]
 
 end MinWork
 
@@ -947,28 +924,7 @@ end MinWork
 
 section LowerBound
 
-variable {Machine Job : Type*} [DecidableEq Machine] [Fintype Job]
-
-private theorem rowLoad_le_sum_add_card_mul {i : Machine} {r : Job → ℝ}
-    {σ : Job → Machine} (A : Finset Job) {δ : ℝ} (hδ : 0 ≤ δ) (hr : ∀ j, 0 ≤ r j)
-    (hout : ∀ j, σ j = i → j ∉ A → r j ≤ δ) :
-    rowLoad i r σ ≤ (∑ j ∈ A, r j) + (Fintype.card Job : ℝ) * δ := by
-  classical
-  unfold rowLoad
-  rw [← Finset.sum_filter_add_sum_filter_not _ (· ∈ A)]
-  refine add_le_add (Finset.sum_le_sum_of_subset_of_nonneg
-    (fun j hj => (Finset.mem_filter.mp hj).2) fun j _ _ => hr j) ?_
-  calc
-    _ ≤ ∑ j ∈ (Finset.univ.filter fun j => σ j = i).filter (fun j => j ∉ A), δ :=
-      Finset.sum_le_sum fun j hj => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-        exact hout j hj.1 hj.2
-    _ ≤ (Fintype.card Job : ℝ) * δ := by
-      rw [Finset.sum_const, nsmul_eq_mul]
-      gcongr
-      exact_mod_cast Finset.card_le_univ _
-
-variable [Fintype Machine]
+variable {Machine Job : Type*} [DecidableEq Machine] [Fintype Job] [Fintype Machine]
 
 /-- **Theorem 4.4 of [NisanRonen2001]** ([Lavi2007], Exercise 12.2): if `2 ≤ Fintype.card Machine`
 and `3 ≤ Fintype.card Job`, every deterministic scheduling mechanism `M` that is DSIC on strictly
@@ -982,333 +938,125 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
     2 ≤ c := by
   classical
   by_contra hc_not
-  have hc_lt : c < 2 := not_le.mp hc_not
-  let c' : ℝ := max c 0
-  have hc'_nonneg : 0 ≤ c' := le_max_right c 0
-  have hc'_lt : c' < 2 := max_lt hc_lt zero_lt_two
-  have happrox' : M.HasApproxRatioOn IsPositiveProfile c' := fun t ht =>
-    (happrox t ht).trans
-      (mul_le_mul_of_nonneg_right (le_max_left c 0) (optMakespan_nonneg ht.isNonnegProfile))
+  -- Constants: `c' = max c 0 < 2`, `ε` small, and a prohibitive cost `L`.
+  set c' := max c 0
+  have hc'0 : 0 ≤ c' := le_max_right c 0
+  have hc'2 : c' < 2 := max_lt (not_le.mp hc_not) two_pos
+  have happrox' := happrox.max_zero
+  have hk : (3 : ℝ) ≤ Fintype.card Job := by exact_mod_cast hjob
   set k : ℝ := (Fintype.card Job : ℝ)
-  have hk_ge : (3 : ℝ) ≤ k := by dsimp [k]; exact_mod_cast hjob
-  have hk_pos : 0 < k := by linarith
-  let δ : ℝ := (2 - c') / (2 * ((k + 1) * c' + 2) + 1)
-  have hδ_pos : 0 < δ := div_pos (by linarith) (by positivity)
-  let ε : ℝ := min (1 / (4 * k)) δ
-  have hε_pos : 0 < ε := lt_min (by positivity) hδ_pos
-  have hkε_nonneg : 0 ≤ k * ε := mul_nonneg hk_pos.le hε_pos.le
-  have hk1ε_nonneg : 0 ≤ (k + 1) * ε := mul_nonneg (by positivity) hε_pos.le
-  have hkε : k * ε ≤ 1 / 4 := by
-    have hle : ε ≤ 1 / (4 * k) := min_le_left _ _
-    have := mul_le_mul_of_nonneg_left hle hk_pos.le
-    have hcancel : k * (1 / (4 * k)) = 1 / 4 := by field_simp
-    linarith
-  have hε_lt : ε < 1 / 4 := by nlinarith
-  have hfinal_gap : c' * (1 + (k + 1) * ε) < 2 - 2 * ε := by
-    have hle : ε ≤ δ := min_le_right _ _
-    have hcoeff_nonneg : 0 ≤ (k + 1) * c' + 2 := by positivity
-    have h1 : ((k + 1) * c' + 2) * ε ≤ ((k + 1) * c' + 2) * δ :=
-      mul_le_mul_of_nonneg_left hle hcoeff_nonneg
-    have hden_pos : 0 < 2 * ((k + 1) * c' + 2) + 1 := by positivity
-    have h2 : ((k + 1) * c' + 2) * δ < 2 - c' := by
-      have hrew : ((k + 1) * c' + 2) * δ =
-          (((k + 1) * c' + 2) * (2 - c')) / (2 * ((k + 1) * c' + 2) + 1) := by
-        dsimp only [δ]; ring
-      rw [hrew, div_lt_iff₀ hden_pos]
-      nlinarith
-    nlinarith
-  have hbig_gap : c' * (2 + k * ε) < 10 := by nlinarith
-  let eM := (Fintype.equivFin Machine).symm
-  let i₀ : Machine := eM ⟨0, by omega⟩
-  let i₁ : Machine := eM ⟨1, by omega⟩
-  have hi₀₁ : i₀ ≠ i₁ := fun h => by simpa [i₀, i₁] using eM.injective h
-  let eJ := (Fintype.equivFin Job).symm
-  let j₀ : Job := eJ ⟨0, by omega⟩
-  let j₁ : Job := eJ ⟨1, by omega⟩
-  let j₂ : Job := eJ ⟨2, by omega⟩
-  have hj₀₁ : j₀ ≠ j₁ := fun h => by simpa [j₀, j₁] using eJ.injective h
-  have hj₀₂ : j₀ ≠ j₂ := fun h => by simpa [j₀, j₂] using eJ.injective h
-  have hj₁₂ : j₁ ≠ j₂ := fun h => by simpa [j₁, j₂] using eJ.injective h
-  let J₃ : Finset Job := {j₀, j₁, j₂}
-  have hJ₃_card : J₃.card = 3 := by
-    rw [Finset.card_insert_of_notMem (by simp [hj₀₁, hj₀₂]),
-      Finset.card_insert_of_notMem (by simp [hj₁₂]), Finset.card_singleton]
-  let t : Machine → Job → ℝ := fun i j =>
-    if i = i₀ ∨ i = i₁ then (if j ∈ J₃ then 1 else ε) else 10
-  have ht_pos : IsPositiveProfile t := by
-    intro i j
-    dsimp only [t]
-    split_ifs <;> linarith
-  have hopt_t : optMakespan t ≤ 2 + k * ε := by
-    let σ₀ : Job → Machine := fun j => if j = j₀ ∨ j = j₁ then i₀ else i₁
-    refine (optMakespan_le_makespan t σ₀).trans (makespan_le_iff.mpr fun i => ?_)
-    have ht_nn : ∀ j, 0 ≤ t i j := fun j => (ht_pos i j).le
-    by_cases hi : i = i₀ ∨ i = i₁
-    · rcases hi with rfl | rfl
-      · -- Machine `i₀` processes exactly `j₀` and `j₁`.
-        refine (rowLoad_le_sum_add_card_mul {j₀, j₁} hε_pos.le ht_nn fun j hσ hj => ?_).trans ?_
-        · simp only [Finset.mem_insert, Finset.mem_singleton] at hj
-          simp only [σ₀, hj, ↓reduceIte] at hσ
-          exact absurd hσ.symm hi₀₁
-        · have : t i₀ j₀ + t i₀ j₁ = 2 := by norm_num [t, J₃]
-          rw [Finset.sum_pair hj₀₁]
-          linarith
-      · -- Machine `i₁` processes `j₂` and jobs outside `J₃`.
-        refine (rowLoad_le_sum_add_card_mul {j₂} hε_pos.le ht_nn fun j hσ hj => ?_).trans ?_
-        · have h01 : ¬(j = j₀ ∨ j = j₁) := fun h => hi₀₁ (by simpa [σ₀, h] using hσ)
-          have hj₃ : j ∉ J₃ := by
-            simp only [J₃, Finset.mem_insert, Finset.mem_singleton] at hj ⊢
-            tauto
-          simp [t, hj₃]
-        · have : t i₁ j₂ = 1 := by simp [t, J₃]
-          rw [Finset.sum_singleton]
-          linarith
-    · have hne : ∀ j, σ₀ j ≠ i := fun j hσ => hi (by
-        dsimp only [σ₀] at hσ
-        split_ifs at hσ <;> simp [← hσ])
-      exact (rowLoad_le_sum_add_card_mul ∅ hε_pos.le ht_nn fun j h _ => absurd h (hne j)).trans
-        (by rw [Finset.sum_empty]; linarith)
+  set ε : ℝ := (2 - c') / (4 * (k + 2))
+  have hε : 0 < ε := div_pos (by linarith) (by positivity)
+  have hε_eq : 4 * (k + 2) * ε = 2 - c' := mul_div_cancel₀ _ (by positivity)
+  have hε4 : ε ≤ 1 / 4 := by nlinarith
+  set L : ℝ := 2 * k
+  -- The balanced core: two machines `P` and three jobs `J₃` of unit cost.
+  obtain ⟨P, -, hP⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset Machine)) hmach
+  obtain ⟨J₃, -, hJ₃⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset Job)) hjob
+  let t : Machine → Job → ℝ := fun i j => if i ∈ P then (if j ∈ J₃ then 1 else ε) else L
+  have ht : IsPositiveProfile t := fun i j => by dsimp only [t]; split_ifs <;> linarith
+  have hrow_le : ∀ i ∈ P, ∀ j, t i j ≤ 1 := fun i hi j => by
+    simp only [t, hi, ↓reduceIte]; split_ifs <;> linarith
+  -- A job never goes to a machine where it costs `L`, since `c' * ∑ l, t p l ≤ c' * k < L`.
+  have hcheap : ∀ t' : Machine → Job → ℝ, IsPositiveProfile t' → ∀ p, (∀ j, t' p j ≤ 1) →
+      ∀ j i, M.alloc t' j = i → t' i j < L := fun t' ht' p hp j i hi => by
+    have hsum : ∑ l, t' p l ≤ k :=
+      (Finset.sum_le_card_nsmul Finset.univ _ 1 fun l _ => hp l).trans_eq (by simp [k])
+    nlinarith [hi ▸ happrox'.apply_alloc_le hc'0 ht' p j, mul_le_mul_of_nonneg_left hsum hc'0]
   set x := M.alloc t
-  have hx_two : ∀ j, x j = i₀ ∨ x j = i₁ := by
-    intro j
-    by_contra hnot
-    have h10 : (10 : ℝ) ≤ makespan t x := by
-      simpa [t, hnot] using entry_le_makespan ht_pos.isNonnegProfile x j
-    have := happrox' t ht_pos
-    have := mul_le_mul_of_nonneg_left hopt_t hc'_nonneg
-    linarith
-  have hpigeon : 2 ≤ (J₃.filter fun j => x j = i₀).card ∨
-      2 ≤ (J₃.filter fun j => x j = i₁).card := by
-    have hpart : (J₃.filter fun j => x j = i₀).card +
-        (J₃.filter fun j => ¬ x j = i₀).card = J₃.card := by
-      simpa using Finset.sum_filter_add_sum_filter_not J₃ (fun j => x j = i₀) (fun _ => (1 : ℕ))
-    have hnot_eq : J₃.filter (fun j => ¬ x j = i₀) = J₃.filter (fun j => x j = i₁) := by
-      ext j
-      simp only [Finset.mem_filter]
-      exact ⟨fun ⟨hj, hn0⟩ => ⟨hj, (hx_two j).resolve_left hn0⟩,
-        fun ⟨hj, h1⟩ => ⟨hj, h1 ▸ hi₀₁.symm⟩⟩
-    rw [hnot_eq, hJ₃_card] at hpart
-    omega
-  obtain ⟨iStar, iOther, hi_ne, hi_pair, hcard2⟩ :
-      ∃ iStar iOther : Machine, iStar ≠ iOther ∧
-        (∀ m, (m = iStar ∨ m = iOther) ↔ (m = i₀ ∨ m = i₁)) ∧
-        2 ≤ (J₃.filter fun j => x j = iStar).card := by
-    rcases hpigeon with h0 | h1
-    · exact ⟨i₀, i₁, hi₀₁, fun _ => Iff.rfl, h0⟩
-    · exact ⟨i₁, i₀, hi₀₁.symm, fun _ => or_comm, h1⟩
-  have hx_pair : ∀ j, x j = iStar ∨ x j = iOther := fun j => (hi_pair (x j)).mpr (hx_two j)
-  obtain ⟨a, ha_mem, b, hb_mem, hab⟩ := Finset.one_lt_card.mp
-    (by omega : 1 < (J₃.filter fun j => x j = iStar).card)
-  obtain ⟨haJ, hxa⟩ := Finset.mem_filter.mp ha_mem
-  obtain ⟨hbJ, hxb⟩ := Finset.mem_filter.mp hb_mem
-  have hiStar_mem : iStar = i₀ ∨ iStar = i₁ := (hi_pair iStar).mp (Or.inl rfl)
-  have hiOther_mem : iOther = i₀ ∨ iOther = i₁ := (hi_pair iOther).mp (Or.inr rfl)
-  let row₁ : Job → ℝ := fun j =>
-    if x j = iStar then (if j = a ∨ j = b then 1 - ε else ε / 2) else 10
-  let t₁ : Machine → Job → ℝ := Function.update t iStar row₁
-  have hrow₁_pos : ∀ j, 0 < row₁ j := fun j => by dsimp only [row₁]; split_ifs <;> linarith
-  have ht₁_pos : IsPositiveProfile t₁ := ht_pos.update hrow₁_pos
-  have hdec₁ : ∀ j, M.alloc (Function.update t iStar (t iStar)) j = iStar →
-      row₁ j < t iStar j := by
-    simp only [Function.update_eq_self]
-    intro j hxj
-    have hxj' : x j = iStar := hxj
-    simp only [row₁, hxj', ↓reduceIte, t, hiStar_mem]
-    split_ifs with hab_j hjJ
-    · linarith
-    · exfalso
-      rcases hab_j with rfl | rfl
-      · exact hjJ haJ
-      · exact hjJ hbJ
-    · linarith
-    · linarith
-  have hinc₁ : ∀ j, M.alloc (Function.update t iStar (t iStar)) j ≠ iStar →
-      t iStar j < row₁ j := by
-    simp only [Function.update_eq_self]
-    intro j hxj
-    have hxj' : x j ≠ iStar := hxj
-    simp only [row₁, hxj', ↓reduceIte, t, hiStar_mem]
-    split_ifs <;> linarith
-  have hx₁_iStar : ∀ j, M.alloc t₁ j = iStar ↔ x j = iStar := by
-    intro j
-    have h := hdsic.alloc_eq_iff_of_lt_of_gt (b := t) (r := t iStar) (r' := row₁)
-      ht_pos (ht_pos iStar) hrow₁_pos hdec₁ hinc₁ j
-    simpa only [t₁, Function.update_eq_self] using h
-  have hopt_t₁ : optMakespan t₁ ≤ 2 + k * ε := by
-    let σ₁ : Job → Machine := fun j => if j = a then iStar else iOther
-    refine (optMakespan_le_makespan t₁ σ₁).trans (makespan_le_iff.mpr fun i => ?_)
-    by_cases hiS : i = iStar
-    · have hflt : (Finset.univ.filter fun j => σ₁ j = i) = {a} := by
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, σ₁, hiS]
-        split_ifs with hja
-        · simp [hja]
-        · simp [hja, hi_ne.symm]
-      unfold load rowLoad
-      rw [hflt, Finset.sum_singleton]
-      simp only [hiS, t₁, Function.update_self, row₁, hxa, true_or, ↓reduceIte]
-      linarith
-    · by_cases hiO : i = iOther
-      · have ht₁_other : t₁ i = t i := by rw [hiO]; exact Function.update_of_ne hi_ne.symm _ _
-        unfold load
-        rw [ht₁_other]
-        refine (rowLoad_le_sum_add_card_mul (J₃.erase a) hε_pos.le (fun j => (ht_pos i j).le)
-          fun j hσ hjA => ?_).trans ?_
-        · have hja : j ≠ a := by
-            rintro rfl
-            simp [σ₁, hiO, hi_ne] at hσ
-          have hjJ : j ∉ J₃ := fun h => hjA (Finset.mem_erase.mpr ⟨hja, h⟩)
-          rw [hiO]
-          simp [t, hiOther_mem, hjJ]
-        · have hsum : ∑ j ∈ J₃.erase a, t i j = 2 := by
-            rw [Finset.sum_congr rfl fun j hj => show t i j = 1 by
-                rw [hiO]; simp [t, hiOther_mem, Finset.mem_of_mem_erase hj],
-              Finset.sum_const, Finset.card_erase_of_mem haJ, hJ₃_card]
-            norm_num
-          linarith
-      · have hempty : (Finset.univ.filter fun j => σ₁ j = i) = ∅ := by
-          ext j
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false,
-            σ₁]
-          split_ifs <;> intro h <;> [exact hiS h.symm; exact hiO h.symm]
-        unfold load rowLoad
-        rw [hempty, Finset.sum_empty]
-        linarith
-  set x₁ := M.alloc t₁
-  have hx₁_pair : ∀ j, x₁ j = iStar ∨ x₁ j = iOther := by
-    intro j
-    by_contra hnot
-    push Not at hnot
-    have hnot01 : ¬ (x₁ j = i₀ ∨ x₁ j = i₁) := mt (hi_pair (x₁ j)).mpr (by tauto)
-    have hneS : x₁ j ≠ iStar := hnot.1
-    have h10 : (10 : ℝ) ≤ makespan t₁ x₁ := by
-      simpa [t₁, Function.update_of_ne hneS, t, hnot01] using
-        entry_le_makespan ht₁_pos.isNonnegProfile x₁ j
-    have := happrox' t₁ ht₁_pos
-    have := mul_le_mul_of_nonneg_left hopt_t₁ hc'_nonneg
-    linarith
-  have hx₁_eq_x : ∀ j, x₁ j = x j := by
-    intro j
-    by_cases h : x j = iStar
-    · rw [h, (hx₁_iStar j).mpr h]
-    · have hx_o : x j = iOther := (hx_pair j).resolve_left h
-      have hx₁_not : x₁ j ≠ iStar := mt (hx₁_iStar j).mp h
-      rw [hx_o, (hx₁_pair j).resolve_left hx₁_not]
-  let row₂ : Job → ℝ := fun j =>
-    if x₁ j = iOther then ε / 2 else (if j = a then 1 + ε else 10)
-  let t₂ : Machine → Job → ℝ := Function.update t₁ iOther row₂
-  have hrow₂_pos : ∀ j, 0 < row₂ j := fun j => by dsimp only [row₂]; split_ifs <;> linarith
-  have ht₂_pos : IsPositiveProfile t₂ := ht₁_pos.update hrow₂_pos
-  have ht₁_iOther : t₁ iOther = t iOther := Function.update_of_ne hi_ne.symm _ _
-  have hdec₂ : ∀ j, M.alloc (Function.update t₁ iOther (t₁ iOther)) j = iOther →
-      row₂ j < t₁ iOther j := by
-    simp only [Function.update_eq_self]
-    intro j hxj
-    have hxj' : x₁ j = iOther := hxj
-    change row₂ j < t₁ iOther j
-    rw [ht₁_iOther]
-    simp only [row₂, hxj', ↓reduceIte, t, hiOther_mem]
-    split_ifs <;> linarith
-  have hinc₂ : ∀ j, M.alloc (Function.update t₁ iOther (t₁ iOther)) j ≠ iOther →
-      t₁ iOther j < row₂ j := by
-    simp only [Function.update_eq_self]
-    intro j hxj
-    have hxj' : x₁ j ≠ iOther := hxj
-    change t₁ iOther j < row₂ j
-    rw [ht₁_iOther]
-    simp only [row₂, hxj', ↓reduceIte, t, hiOther_mem]
-    split_ifs <;> linarith
-  have hx₂_iOther : ∀ j, M.alloc t₂ j = iOther ↔ x₁ j = iOther := by
-    intro j
-    have h := hdsic.alloc_eq_iff_of_lt_of_gt (b := t₁) (r := t₁ iOther) (r' := row₂)
-      ht₁_pos (ht₁_pos iOther) hrow₂_pos hdec₂ hinc₂ j
-    simpa only [t₂, Function.update_eq_self] using h
-  have hopt_t₂ : optMakespan t₂ ≤ 1 + (k + 1) * ε := by
-    let σ₂ : Job → Machine := fun j => if j = a then iOther else if j = b then iStar else x₁ j
-    refine (optMakespan_le_makespan t₂ σ₂).trans (makespan_le_iff.mpr fun i => ?_)
-    by_cases hiS : i = iStar
-    · have ht₂_star : t₂ i = row₁ := by
-        rw [hiS]
-        simp [t₂, Function.update_of_ne hi_ne, t₁]
-      unfold load
-      rw [ht₂_star]
-      refine (rowLoad_le_sum_add_card_mul {b} hε_pos.le (fun j => (hrow₁_pos j).le) ?_).trans ?_
-      · intro j hσ hjB
-        have hjb : j ≠ b := Finset.notMem_singleton.mp hjB
-        have hja : j ≠ a := by
-          rintro rfl
-          simp [σ₂, hiS, hi_ne.symm] at hσ
-        have hx₁_s : x₁ j = iStar := by simpa [σ₂, hja, hjb, hiS] using hσ
-        have hx_s : x j = iStar := (hx₁_eq_x j).symm.trans hx₁_s
-        simp only [row₁, hx_s, hja, hjb, or_self, ↓reduceIte]
-        linarith
-      · have : row₁ b = 1 - ε := by simp [row₁, hxb]
-        rw [Finset.sum_singleton]
-        linarith
-    · by_cases hiO : i = iOther
-      · have ht₂_other : t₂ i = row₂ := by simp [hiO, t₂]
-        unfold load
-        rw [ht₂_other]
-        refine (rowLoad_le_sum_add_card_mul {a} hε_pos.le (fun j => (hrow₂_pos j).le) ?_).trans ?_
-        · intro j hσ hjA
-          have hja : j ≠ a := Finset.notMem_singleton.mp hjA
-          have hjb : j ≠ b := by
-            rintro rfl
-            simp [σ₂, hja, hiO, hi_ne] at hσ
-          have hx₁_o : x₁ j = iOther := by simpa [σ₂, hja, hjb, hiO] using hσ
-          simp only [row₂, hx₁_o, ↓reduceIte]
-          linarith
-        · have hx₁a_ne : x₁ a ≠ iOther := by rw [hx₁_eq_x a, hxa]; exact hi_ne
-          have : row₂ a = 1 + ε := by simp [row₂, hx₁a_ne]
-          rw [Finset.sum_singleton]
-          linarith
-      · have hempty : (Finset.univ.filter fun j => σ₂ j = i) = ∅ := by
-          ext j
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false,
-            σ₂]
-          split_ifs
-          · exact fun h => hiO h.symm
-          · exact fun h => hiS h.symm
-          · intro h
-            rcases hx₁_pair j with hs | ho
-            · exact hiS (h.symm.trans hs)
-            · exact hiO (h.symm.trans ho)
-        unfold load rowLoad
-        rw [hempty, Finset.sum_empty]
-        linarith
-  set x₂ := M.alloc t₂
-  have hx₂a_ne_other : x₂ a ≠ iOther :=
-    mt (hx₂_iOther a).mp (by rw [hx₁_eq_x a, hxa]; exact hi_ne)
-  have hx₂b_ne_other : x₂ b ≠ iOther :=
-    mt (hx₂_iOther b).mp (by rw [hx₁_eq_x b, hxb]; exact hi_ne)
-  have hmake_t₂ : 2 - 2 * ε ≤ makespan t₂ x₂ := by
-    have hnot_pair : ∀ z : Job, x₂ z ≠ iStar → x₂ z ≠ iOther → 2 - 2 * ε ≤ makespan t₂ x₂ := by
-      intro z hzS hzO
-      refine le_trans (show 2 - 2 * ε ≤ 10 by linarith) ?_
-      have hnot01 : ¬ (x₂ z = i₀ ∨ x₂ z = i₁) := mt (hi_pair (x₂ z)).mpr (by tauto)
-      simpa [t₂, Function.update_of_ne hzO, t₁, Function.update_of_ne hzS, t, hnot01] using
-        entry_le_makespan ht₂_pos.isNonnegProfile x₂ z
-    by_cases hxa2 : x₂ a = iStar
-    · by_cases hxb2 : x₂ b = iStar
-      · refine le_trans ?_ (load_le_makespan t₂ x₂ iStar)
-        have ht₂_star : t₂ iStar = row₁ := by simp [t₂, Function.update_of_ne hi_ne, t₁]
-        unfold load rowLoad
-        rw [ht₂_star]
-        have hsub : ({a, b} : Finset Job) ⊆ Finset.univ.filter (fun j => x₂ j = iStar) := by
-          intro j hj
-          rcases Finset.mem_insert.mp hj with rfl | hb'
-          · simp [hxa2]
-          · rw [Finset.mem_singleton.mp hb']; simp [hxb2]
-        calc
-          2 - 2 * ε = row₁ a + row₁ b := by simp [row₁, hxa, hxb]; ring
-          _ = ∑ j ∈ ({a, b} : Finset Job), row₁ j := (Finset.sum_pair hab).symm
-          _ ≤ ∑ j with x₂ j = iStar, row₁ j :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsub fun j _ _ => (hrow₁_pos j).le
-      · exact hnot_pair b hxb2 hx₂b_ne_other
-    · exact hnot_pair a hxa2 hx₂a_ne_other
-  have hbound2 := happrox' t₂ ht₂_pos
-  have := mul_le_mul_of_nonneg_left hopt_t₂ hc'_nonneg
-  linarith
+  have hxP : ∀ j, x j ∈ P := fun j => by
+    obtain ⟨p, hp⟩ := Finset.card_pos.mp (by omega : 0 < P.card)
+    by_contra h
+    simpa [t, h] using hcheap t ht p (hrow_le p hp) j (x j) rfl
+  -- Pigeonhole: some `iS ∈ P` receives two jobs `a ≠ b` of `J₃`; `iO` is the other machine.
+  obtain ⟨iS, hiS, hab2⟩ := Finset.exists_lt_card_fiber_of_mul_lt_card_of_maps_to (n := 1)
+    (fun j _ => hxP j) (by omega : P.card * 1 < J₃.card)
+  obtain ⟨iO, hiO, hne⟩ := Finset.exists_mem_ne (by omega : 1 < P.card) iS
+  obtain rfl : {iS, iO} = P := Finset.eq_of_subset_of_card_le
+    (by simp [Finset.insert_subset_iff, hiS, hiO]) (by rw [Finset.card_pair hne.symm, hP])
+  replace hxP : ∀ j, x j = iS ∨ x j = iO := by simpa using hxP
+  obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp hab2
+  simp only [Finset.mem_filter] at ha hb
+  -- First perturbation: `iS` lowers `a, b` to `1 - ε` and its other jobs to `ε / 2`.
+  let row₁ : Job → ℝ := fun j => if x j = iS then (if j = a ∨ j = b then 1 - ε else ε / 2) else L
+  have hrow₁ : ∀ j, 0 < row₁ j := fun j => by dsimp only [row₁]; split_ifs <;> linarith
+  let t₁ := Function.update t iS row₁
+  have ht₁ : IsPositiveProfile t₁ := ht.update hrow₁
+  have hx₁S : ∀ j, M.alloc t₁ j = iS ↔ x j = iS := hdsic.alloc_update_eq_iff ht hrow₁
+    (fun j (hj : x j = iS) => by
+      simp only [row₁, t, hj, Finset.mem_insert, true_or, ↓reduceIte]
+      split_ifs with h h' <;> first | linarith | exact absurd (h.elim (· ▸ ha.1) (· ▸ hb.1)) h')
+    (fun j (hj : x j ≠ iS) => by
+      simp only [row₁, t, hj, Finset.mem_insert, true_or, ↓reduceIte]; split_ifs <;> linarith)
+  have hx₁ : M.alloc t₁ = x := funext fun j => by
+    set m := M.alloc t₁ j with hm
+    have h₁ : m = iS ∨ m = iO := by
+      by_contra h
+      push Not at h
+      have := hcheap t₁ ht₁ iO (fun l => by
+        simpa [t₁, Function.update_of_ne hne] using hrow_le iO (by simp) l) j m hm.symm
+      simp [t₁, t, h.1, h.2] at this
+    have h₂ := hxP j
+    have h₃ := hx₁S j
+    grind
+  -- Second perturbation: `iO` lowers its jobs to `ε / 2` and raises `a` to `1 + ε`.
+  let row₂ : Job → ℝ := fun j => if x j = iO then ε / 2 else if j = a then 1 + ε else L
+  have hrow₂ : ∀ j, 0 < row₂ j := fun j => by dsimp only [row₂]; split_ifs <;> linarith
+  let t₂ := Function.update t₁ iO row₂
+  have ht₂ : IsPositiveProfile t₂ := ht₁.update hrow₂
+  have ht₁O : t₁ iO = t iO := Function.update_of_ne hne _ _
+  have hx₂O : ∀ j, M.alloc t₂ j = iO ↔ M.alloc t₁ j = iO := hdsic.alloc_update_eq_iff ht₁ hrow₂
+    (fun j hj => by
+      rw [hx₁] at hj
+      simp only [ht₁O, row₂, t, hj, Finset.mem_insert, Finset.mem_singleton, or_true, ↓reduceIte]
+      split_ifs <;> linarith)
+    (fun j hj => by
+      rw [hx₁] at hj
+      simp only [ht₁O, row₂, t, hj, Finset.mem_insert, Finset.mem_singleton, or_true, ↓reduceIte]
+      split_ifs <;> linarith)
+  rw [hx₁] at hx₂O
+  have ht₂S : t₂ iS = row₁ := by simp [t₂, t₁, Function.update_of_ne hne.symm]
+  have ht₂O : t₂ iO = row₂ := by simp [t₂]
+  -- The mechanism still puts `a` and `b` on `iS` (or on a machine of cost `L`).
+  have hmake : 2 - 2 * ε ≤ makespan t₂ (M.alloc t₂) := by
+    set x₂ := M.alloc t₂
+    by_cases h : x₂ a = iS ∧ x₂ b = iS
+    · calc
+        2 - 2 * ε = ∑ j ∈ {a, b}, t₂ iS j := by
+          rw [Finset.sum_pair hab, ht₂S]; simp [row₁, ha.2, hb.2]; ring
+        _ ≤ load t₂ x₂ iS := Finset.sum_le_sum_of_subset_of_nonneg
+            (by simp [Finset.insert_subset_iff, h]) fun j _ _ => (ht₂ iS j).le
+        _ ≤ makespan t₂ x₂ := load_le_makespan _ _ _
+    · obtain ⟨z, hzS, hzO⟩ : ∃ z, x₂ z ≠ iS ∧ x₂ z ≠ iO := by
+        have := (hx₂O a).not.mpr (by rw [ha.2]; exact hne.symm)
+        have := (hx₂O b).not.mpr (by rw [hb.2]; exact hne.symm)
+        grind
+      calc
+        2 - 2 * ε ≤ t₂ (x₂ z) z := by simp [t₂, t₁, t, hzS, hzO]; linarith
+        _ ≤ makespan t₂ x₂ := entry_le_makespan ht₂.isNonnegProfile _ _
+  -- Optimum: `a ↦ iO`, `b ↦ iS`, every other job stays where it costs `ε / 2`.
+  have hopt : optMakespan t₂ ≤ 1 + ε + k * ε := by
+    let σ : Job → Machine := fun j => if j = a then iO else if j = b then iS else x j
+    refine (optMakespan_le_makespan t₂ σ).trans (makespan_le_of_injOn {a, b} (by linarith)
+      hε.le ?_ ?_ ?_)
+    · intro j hj l hl
+      simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
+        Set.mem_singleton_iff] at hj hl
+      rcases hj with rfl | rfl <;> rcases hl with rfl | rfl <;>
+        simp [σ, hab, hab.symm, hne, hne.symm]
+    · intro j hj
+      rcases Finset.mem_insert.mp hj with rfl | hj
+      · simp [σ, ht₂O, row₂, ha.2, hne.symm]
+      · rw [Finset.mem_singleton.mp hj]
+        simp [σ, hab.symm, ht₂S, row₁, hb.2]; linarith
+    · intro j hj
+      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hj
+      rcases hxP j with h | h
+      · simp [σ, hj.1, hj.2, h, ht₂S, row₁]; linarith
+      · simp [σ, hj.1, hj.2, h, ht₂O, row₂]; linarith
+  -- `2 - 2ε ≤ c' (1 + (k + 1) ε)` contradicts the choice of `ε`.
+  have := (hmake.trans (happrox' t₂ ht₂)).trans (mul_le_mul_of_nonneg_left hopt hc'0)
+  nlinarith [mul_le_mul_of_nonneg_right hc'2.le (by positivity : 0 ≤ (k + 1) * ε)]
 
 /-! ### Boundary sharpness: single-machine (`|Machine| = 1`) and single-job (`|Job| ≤ 1`) -/
 

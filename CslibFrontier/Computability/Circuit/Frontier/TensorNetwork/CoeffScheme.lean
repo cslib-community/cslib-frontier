@@ -328,17 +328,17 @@ variable {encC : C ↪ List Bool} {encRw : Rw ↪ List Bool}
 
 /-- The encoding of a node: the context, the rows and the exponents in binary. -/
 abbrev encNode (encC : C ↪ List Bool) (encRw : Rw ↪ List Bool) : Node C Rw ↪ List Bool :=
-  encPair encC (encPair (encList encRw) (encList encNat))
+  encProd encC (encProd (encList encRw) (encList encNat))
 
 /-- The encoding of an accumulator: the counter and the sum, in binary. -/
-abbrev encAcc : ℕ × List ℕ ↪ List Bool := encPair encNat (encList encNat)
+abbrev encAcc : ℕ × List ℕ ↪ List Bool := encProd encNat (encList encNat)
 
 /-- **Polynomial-time data**: the precision with `p` in unary, the modes, and the terms. -/
 structure PolyTime (encC : C ↪ List Bool) (encRw : Rw ↪ List Bool) : Prop where
-  prec : ComputableInPolyTime S.prec encC (encPair encUnary (encList encNat))
+  prec : ComputableInPolyTime S.prec encC (encProd encUnary (encList encNat))
   modes : ComputableInPolyTime S.modes encC (encList encNat)
   term : ComputableInPolyTime (fun z : C × Rw × Option ℕ => S.term z.1 z.2.1 z.2.2)
-    (encPair encC (encPair encRw (encOption encNat))) (encList encNat)
+    (encProd encC (encProd encRw (encOption encNat))) (encList encNat)
 
 variable {S} (hS : S.PolyTime encC encRw)
 include hS
@@ -377,7 +377,7 @@ theorem childExps_polyTime {γ : α → List ℕ} {c : α → ℕ}
   have hf : ComputableInPolyTime (fun q : α × ℕ =>
       if c q.1 = 0 then (γ q.1).getD q.2 0 else
         if q.2 = S.modeOf (x q.1) (c q.1) then (γ q.1).getD q.2 0 - 1 else (γ q.1).getD q.2 0)
-      (encPair encIn encUnary) encNat :=
+      (encProd encIn encUnary) encNat :=
     (ComputableInPolyTime.ite (ComputableInPolyTime.beq (hc.comp h1)
       (ComputableInPolyTime.const 0)) hget
       (ComputableInPolyTime.ite (ComputableInPolyTime.beq
@@ -427,10 +427,10 @@ end Lift
 theorem leafValue_polyTime :
     ComputableInPolyTime (fun x : Node C Rw => S.leafValue x.1 x.2.2) (encNode encC encRw)
       (encList encNat) := by
-  have hx := ComputableInPolyTime.fst encC (encPair (encList encRw) (encList encNat))
-  have hγ := (ComputableInPolyTime.snd encC (encPair (encList encRw) (encList encNat))).snd'
+  have hx := ComputableInPolyTime.fst encC (encProd (encList encRw) (encList encNat))
+  have hγ := (ComputableInPolyTime.snd encC (encProd (encList encRw) (encList encNat))).snd'
   have htest : ComputableInPolyTime (fun z : Node C Rw × ℕ => z.1.2.2.getD z.2 0 == 0)
-      (encPair (encNode encC encRw) encNat) encBool :=
+      (encProd (encNode encC encRw) encNat) encBool :=
     ComputableInPolyTime.beq (ComputableInPolyTime.listGetD_binary (encA := encNat) 0
       (hγ.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
       (ComputableInPolyTime.const 0)
@@ -451,7 +451,7 @@ theorem scheme_polyTime : S.scheme.PolyTime (encNode encC encRw) encAcc (encList
       ((ComputableInPolyTime.length_list encNat).comp (hS.modes.comp hx))
     have hsome : ComputableInPolyTime (fun z : Node C Rw × (ℕ × List ℕ) =>
         some (z.1.1, (z.1.2.1.tail, S.childExps z.1.1 z.1.2.2 z.2.1)))
-        (encPair (encNode encC encRw) encAcc) (encOption (encNode encC encRw)) :=
+        (encProd (encNode encC encRw) encAcc) (encOption (encNode encC encRw)) :=
       (ComputableInPolyTime.optionSome (encNode encC encRw)).comp
         (hx.prod (((ComputableInPolyTime.tail (encA := encRw)).comp hrows).prod
           (childExps_polyTime hS hx hγ hc)))
@@ -462,20 +462,20 @@ theorem scheme_polyTime : S.scheme.PolyTime (encNode encC encRw) encAcc (encList
     by_cases he : z.1.2.1 = [] <;> by_cases hle : z.2.1 ≤ (S.modes z.1.1).length <;>
       simp [scheme, he, hle]
   absorb := by
-    have hq := ComputableInPolyTime.fst (encPair (encNode encC encRw) encAcc) (encList encNat)
+    have hq := ComputableInPolyTime.fst (encProd (encNode encC encRw) encAcc) (encList encNat)
     have hn := hq.fst'
     have ha := hq.snd'
-    have hy := ComputableInPolyTime.snd (encPair (encNode encC encRw) encAcc) (encList encNat)
+    have hy := ComputableInPolyTime.snd (encProd (encNode encC encRw) encAcc) (encList encNat)
     have hx := hn.fst'
     have hrows := hn.snd'.fst'
     have hγ := hn.snd'.snd'
     have hc := ha.fst'
     have hs := ha.snd'
-    let E := encPair (encPair (encNode encC encRw) encAcc) (encList encNat)
+    let E := encProd (encProd (encNode encC encRw) encAcc) (encList encNat)
     have hbody : ComputableInPolyTime
         (fun w : ((Node C Rw × (ℕ × List ℕ)) × List ℕ) × Rw =>
           add (S.prec w.1.1.1.1).1 (S.prec w.1.1.1.1).2 w.1.1.2.2
-            (S.contrib w.1.1.1.1 w.2 w.1.1.1.2.2 w.1.1.2.1 w.1.2)) (encPair E encRw)
+            (S.contrib w.1.1.1.1 w.2 w.1.1.1.2.2 w.1.1.2.1 w.1.2)) (encProd E encRw)
         (encList encNat) := by
       have h1 := ComputableInPolyTime.fst E encRw
       exact computableInPolyTime_add (precision_polyTime hS (hx.comp h1))
@@ -495,9 +495,9 @@ steps of a derivation with `N ≤ (m + 2) ^ L` nodes. -/
 def fuel (x : Node C Rw) : ℕ := 2 * ((S.modes x.1).length + 2) ^ x.2.1.length
 
 theorem fuel_polyTime : ComputableInPolyTime S.fuel (encNode encC encRw) encNat := by
-  have hx := ComputableInPolyTime.fst encC (encPair (encList encRw) (encList encNat))
+  have hx := ComputableInPolyTime.fst encC (encProd (encList encRw) (encList encNat))
   have hrows := (ComputableInPolyTime.fst (encList encRw) (encList encNat)).comp
-    (ComputableInPolyTime.snd encC (encPair (encList encRw) (encList encNat)))
+    (ComputableInPolyTime.snd encC (encProd (encList encRw) (encList encNat)))
   exact ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2)
     (ComputableInPolyTime.binary_pow' (ComputableInPolyTime.binary_add.comp
       ((ComputableInPolyTime.unary_to_binary.comp ((ComputableInPolyTime.length_list encNat).comp
@@ -637,10 +637,10 @@ theorem valueCertificate_le :
         Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow
           ((hm ▸ ha1).trans_lt (by have := Nat.lt_two_pow_self (n := m + 2); omega))
       have h3 := hRv a.2 ha2
-      have h4 : (encPair (encNode encC encRw) encAcc (x, a)).length =
-          2 * (encNode encC encRw x).length + 1 + (encAcc a).length := length_encPair (x, a)
+      have h4 : (encProd (encNode encC encRw) encAcc (x, a)).length =
+          2 * (encNode encC encRw x).length + 1 + (encAcc a).length := length_encProd _ _ (x, a)
       have h5 : (encAcc a).length = 2 * (encNat a.1).length + 1 + (encList encNat a.2).length :=
-        length_encPair a
+        length_encProd _ _ a
       omega)
     (fun y hy => by have := hRv y hy; omega)
     (x₀, (rows₀, γ₀)) _ _ _ he

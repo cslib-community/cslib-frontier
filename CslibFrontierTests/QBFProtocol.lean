@@ -135,27 +135,27 @@ section MachineRecords
 open Turing.MultiTapeTM Cslib.Complexity.QBFProtocol.Machine
 
 example (P : Params) :
-    encParams P = encPair (encList encNat) (encPair encUnary encUnary)
+    encParams P = encProd (encList encNat) (encProd encUnary encUnary)
       (P.xs, P.modulusPred, P.degree) := rfl
 
 example (I : LoopInput) :
-    encLoopInput I = encPair encParams (encList encArithToken) (I.toParams, I.tokens) := rfl
+    encLoopInput I = encProd encParams (encList encArithToken) (I.toParams, I.tokens) := rfl
 
-example (c : Claim) : encClaim c = encPair encPt encUnary (c.point, c.value) := rfl
+example (c : Claim) : encClaim c = encProd encPt encUnary (c.point, c.value) := rfl
 
 /-- A stack of claims encodes as the list of its pairs of a point and a value. -/
 private theorem encList_encClaim (St : List Claim) :
     encList encClaim St =
-      encList (encPair encPt encUnary) (St.map fun c => (c.point, c.value)) := by
+      encList (encProd encPt encUnary) (St.map fun c => (c.point, c.value)) := by
   induction St with
   | nil => rfl
   | cons c St ih => rw [List.map_cons, encList_cons, encList_cons, ih]; rfl
 
 example (st : VState) :
-    encVState st = encPair (encList encArithToken)
-      (encPair (encList (encPair encPt encUnary)) encBool)
+    encVState st = encProd (encList encArithToken)
+      (encProd (encList (encProd encPt encUnary)) encBool)
       (st.tokens, st.claims.map (fun c => (c.point, c.value)), st.passed) := by
-  simp only [encVState_apply, encVStateFields, encPair_apply, encList_encClaim]
+  simp only [encVState_apply, encVStateFields, encProd_apply, encList_encClaim]
 
 end MachineRecords
 

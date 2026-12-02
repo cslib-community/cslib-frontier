@@ -356,7 +356,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State)
     (c : ℕ) (adjacency : JustesenSubdivisionContext) (initial : SourceRound.Context) :
     let E := SourceRound.encMachineState JustesenRoundCallbackState encJustesenRoundCallbackState
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     let round := SourceRound.machine initial (justesenRoundCallback ntm c)
       (justesenRoundCallbackStart adjacency) justesenRoundCallbackReply
     ComputableInSpace round.query E encNat (fun s => (E s).length) ∧

@@ -36,18 +36,18 @@ open Turing.MultiTapeTM Complexity
 theorem exists_language_mem_NP :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NP encBits ∧
       ∀ x, x ∈ SuccinctMCSP ↔ enc x ∈ L := by
-  let encIn := encPair encUnary (encList (encPair encBits encBool))
-  obtain ⟨decode, hround, d, e, hcompute⟩ : Decoder (encPair encIn encUnary) :=
+  let encIn := encProd encUnary (encList (encProd encBits encBool))
+  obtain ⟨decode, hround, d, e, hcompute⟩ : Decoder (encProd encIn encUnary) :=
     .pair (.pair .unary (.list (.pair .bits .bool))) .unary
   let V : List Bool × List Bool → Bool := fun p => rawVerifier (decode p.1, p.2)
   have hconv : ComputableInPolyTime
       (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
-      (encPair encIn encUnary) (encPair encIn encNat) :=
+      (encProd encIn encUnary) (encProd encIn encNat) :=
     (ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  have hdecode : ComputableInPolyTime decode encBits (encPair encIn encNat) :=
+  have hdecode : ComputableInPolyTime decode encBits (encProd encIn encNat) :=
     hconv.comp hcompute.computableInPolyTime
-  have hV : ComputableInPolyTime V (encPair encBits encBits) encBool :=
+  have hV : ComputableInPolyTime V (encProd encBits encBits) encBool :=
     computableInPolyTime_rawVerifier.comp
       ((hdecode.comp (ComputableInPolyTime.fst _ _)).prod
         (ComputableInPolyTime.snd _ _))

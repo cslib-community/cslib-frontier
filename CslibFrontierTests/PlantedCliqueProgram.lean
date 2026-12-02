@@ -64,7 +64,7 @@ set_option linter.hashCommand false
 -- Runtime dimensions and raw words are inputs to one composed machine certificate.
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => recoverInput ⟨p.1, p.1 / 2, p.2⟩)
-    (encPair encUnary encBits) (encList encUnary) := by
+    (encProd encUnary encBits) (encList encUnary) := by
   apply computableInPolyTime_recoverInput.comp
   fun_prop
 

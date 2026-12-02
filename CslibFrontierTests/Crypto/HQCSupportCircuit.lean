@@ -101,7 +101,7 @@ example (bits offset : ℕ) :
 
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ => (collisionStepCircuit p.1 p.2).code)
-    (encPair encUnary encUnary) encCode :=
+    (encProd encUnary encUnary) encCode :=
   computableInPolyTime_collisionStepCircuit (fst _ _) (snd _ _)
 
 -- After a collision, later comparisons retain the replacement and leave the suffix intact.

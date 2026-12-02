@@ -99,7 +99,7 @@ and reads one reply bit. -/
 @[fun_prop]
 theorem isOraclePPTOn_queryTable : IsOraclePPTOn (encList encBits) encBits queryTable := by
   refine IsOraclePPTOn.map (IsOraclePPTOn.iterate_of_bounded_growth
-    (stateEncoding := encPair (encList encBits) encBits) (by fun_prop) (by fun_prop) ?_
+    (stateEncoding := encProd (encList encBits) encBits) (by fun_prop) (by fun_prop) ?_
     (growth := 0) ?_) (by fun_prop)
   · refine IsOraclePPTOn.cond (by fun_prop) ComputableInPolyTime.id'.isOraclePPTOn <|
       IsOraclePPTOn.map_with (IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop))
@@ -166,7 +166,7 @@ circuit with at most `c (3 n + 2) ^ c + 2` gates: a circuit for the first output
 length `3 n + 1`, with the key and the leading `false` bits substituted. -/
 theorem exists_complexity_restriction_le {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime (fun pair : List Bool × List Bool =>
-      family pair.1 pair.2) (encPair encBits encBits) encBits) :
+      family pair.1 pair.2) (encProd encBits encBits) encBits) :
     ∃ c : ℕ, ∀ (key : List Bool) (m : ℕ), m ≤ key.length →
       complexity interpretation (single (restriction (family key) key.length m)) ≤
         c * (3 * key.length + 2) ^ c + 2 := by
@@ -175,19 +175,19 @@ theorem exists_complexity_restriction_le {family : List Bool → List Bool → L
   obtain ⟨c, hc⟩ := mem_PPoly_iff_exists_mem_SIZE.1 hL
   refine ⟨c, fun key m hm => ?_⟩
   set t : List (Fin m ⊕ Bool) :=
-    (frame key ++ List.replicate (key.length - m) false).map Sum.inr ++ List.ofFn Sum.inl
+    (delimit key ++ List.replicate (key.length - m) false).map Sum.inr ++ List.ofFn Sum.inl
   have hlen : t.length = 3 * key.length + 1 := by
     enc_len [t, List.length_map, List.length_ofFn]
   have hfun : restriction (family key) key.length m =
       fun z => L.slice t.length (substitute (fun j => t[j]) z) := funext fun z => by
     have hsub : List.ofFn (substitute (fun j : Fin t.length => t[j]) z) =
-        frame key ++ (List.replicate (key.length - m) false ++ List.ofFn z) :=
+        delimit key ++ (List.replicate (key.length - m) false ++ List.ofFn z) :=
       (show List.ofFn (substitute (fun j : Fin t.length => t[j]) z) =
           t.map (fun e => e.elim z id) from
         List.ext_getElem (by simp) fun _ _ _ => by simp [substitute]).trans
         (by simp [t, List.map_ofFn, Function.comp_def])
     rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, hsub]
-    simpa only [restriction, Function.comp_apply, encPair_apply, encBits_apply] using
+    simpa only [restriction, Function.comp_apply, encProd_apply, encBits_apply] using
       hg (key, List.replicate (key.length - m) false ++ List.ofFn z)
   exact hfun ▸ (complexity_substitute_le _ _).trans (Nat.add_le_add_right (hlen ▸ hc _) 2)
 
