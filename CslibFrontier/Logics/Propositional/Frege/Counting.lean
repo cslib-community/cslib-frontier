@@ -344,7 +344,7 @@ private theorem size_tt_aux (s : ℕ) :
     generalize 2 ^ xs.length * (2 * s + 8) = Z at h₁ h₂ ⊢
     omega
 
-@[circuit_bound] private theorem size_tt_le {s : ℕ} (X : List (Formula V)) (P : List Bool → Bool)
+private theorem size_tt_le {s : ℕ} (X : List (Formula V)) (P : List Bool → Bool)
     (hX : ∀ x ∈ X, x.size ≤ s) : (tt X P).size ≤ 2 ^ X.length * (2 * s + 8) :=
   Nat.le_trans (Nat.le_add_right _ _) (size_tt_aux s X P hX)
 
@@ -567,21 +567,8 @@ theorem lsbValue_map_countBits (v : V → Bool) (leaf : ℕ → Formula V) :
       lsbValue_map_countBits v leaf h off, lsbValue_map_countBits v leaf h (off + 2 ^ h), hp,
       ← List.range'_append_1, List.countP_append]
 
-/-- `ttSize H E` dominates `2 * E + 8`. -/
-private theorem le_ttSize (H E : ℕ) : 2 * E + 8 ≤ ttSize H E := by
-  have h₁ : 1 * (2 * E + 8) ≤ 2 ^ (2 * H + 4) * (2 * E + 8) :=
-    Nat.mul_le_mul_right _ Nat.one_le_two_pow
-  unfold ttSize
-  omega
-
 private theorem le_tmpl (H : ℕ) : 90 ≤ 90 * 2 ^ H :=
   Nat.le_mul_of_pos_right 90 Nat.one_le_two_pow
-
-private theorem le_tmplSize (H : ℕ) : 188 ≤ tmplSize H := by
-  have h₁ := le_ttSize H (90 * 2 ^ H)
-  have h₂ := le_tmpl H
-  unfold tmplSize
-  omega
 
 private def varsFrom (off v : ℕ) : List (Formula ℕ) :=
   (List.range' off v).map var
@@ -624,7 +611,7 @@ private theorem varsFrom_subst_eq {atoms pre X post : List (Formula V)} {off v :
     List.getElem?_append_right (Nat.le_add_right pre.length i),
     List.getElem?_append_left hi', hi', one_mul]
 
-@[circuit_bound] private theorem tmpl_add_size (v o o' : ℕ) :
+private theorem tmpl_add_size (v o o' : ℕ) :
     ∀ x ∈ addBits (varsFrom o v) (varsFrom o' v), x.size ≤ 90 * 2 ^ v := by
   intro x hx
   have hS : SzB (45 * 1) (addBits (varsFrom o v) (varsFrom o' v)) :=
@@ -852,8 +839,6 @@ private theorem frege_eq_leaf {H E : ℕ} (y : Formula V) (hy : y.size ≤ E) :
     DerivableInSizeAndWidth Γ (imp (Proposition.neg y) (Formula.eqNat [y] 0))
       (bacLines H) (countWidth H E) := by
   have h90 := le_tmpl H
-  have hTT := le_ttSize H E
-  have hTS := le_tmplSize H
   have hp : 2 ^ 1 ≤ 2 ^ (2 * H + 4) := Nat.pow_le_pow_right (by decide) (by omega)
   have h0 : ∀ x ∈ [var (0 : ℕ)], x.size ≤ 1 := by simp [Proposition.size]
   have hy' : ∀ x ∈ [y], x.size ≤ E := by simp [hy]

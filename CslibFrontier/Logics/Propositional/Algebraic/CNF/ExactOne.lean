@@ -46,8 +46,8 @@ namespace Cslib.Logic.PL.PCR
 
 open Algebraic MvPolynomial
 
-attribute [local circuit_bound] card_support_add_le card_support_monomial_le_one
-  totalDegree_add totalDegree_mul totalDegree_X_le
+attribute [local circuit_bound] card_support_add_le totalDegree_add totalDegree_mul
+  totalDegree_X_le
 
 variable {ι V R : Type*} [CommRing R]
 
