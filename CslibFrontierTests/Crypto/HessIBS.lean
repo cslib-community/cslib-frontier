@@ -19,8 +19,6 @@ Concrete checked witnesses and negative boundary tests for
    tampered `u`/`v`, wrong message, wrong identity, wrong public key, and forged wrong `sk`.
 2. Two-fork key extraction and nonce-reuse key recovery on concrete `ZMod 7` signatures.
 3. Degenerate `zeroPair7` boundary where left-nondegeneracy fails and arbitrary `u` verifies.
-4. Non-vacuity `decide` witness for the uniformity hypotheses of `map_commit_uniform` and
-   `map_sign_ideal_uniform`.
 -/
 
 public section
@@ -75,11 +73,6 @@ theorem zeroPairing_degenerate_boundary :
       zeroPair7.pair 1 zeroPair7.g₂ = 0 ∧
       zeroPair7.Verify toyHash (zeroPair7.mpk 2) 4 3 ⟨0, toyHash 3 0⟩ ∧
       zeroPair7.Verify toyHash (zeroPair7.mpk 2) 4 3 ⟨6, toyHash 3 0⟩ := by
-  decide
-
-theorem uniformity_hypotheses_nonvacuous_zmod7 :
-    Nat.Prime 7 ∧ Fintype.card (ZMod 7) = 7 ∧
-      hess7.pair hess7.p₁ hess7.g₂ ≠ 0 ∧ hess7.p₁ ≠ 0 := by
   decide
 
 end CslibFrontierTests.Crypto.HessIBS

@@ -44,24 +44,20 @@ identity-based signature scheme (Hess, SAC 2002 / 2003), formulated over an addi
   nonce reuse across two signatures without requiring pairing nondegeneracy.
 - `Cslib.Crypto.Protocols.HessIBS.Params.map_commit_uniform`: exact `PMF` uniformity of the
   commitment `P.commit` over `GT` under uniform `k ← ZMod q`.
-- `Cslib.Crypto.Protocols.HessIBS.Params.map_sign_ideal_uniform`: exact joint `PMF`
-  uniformity of `(sig.u, v)` over `G₁ × ZMod q` under independent uniform `(k, v)`.
 
 ## Scope
 
 This module formalizes only the fixed-group algebraic correctness, fork/nonce-reuse key
-extraction, and exact finite-`PMF` marginal commitment and idealized challenge-response
-uniformity above. Note that in the actual hash-based `P.sign H sk m k`, the challenge
-`v = H m (P.commit k)` depends deterministically on `P.commit k`, so joint uniformity of
-`(u, v)` over `(G₁ × ZMod q)` holds in the idealized independent-`(k, v)` model
-(`map_sign_ideal_uniform`) rather than without random-oracle programming of `H`. Asymmetric
-`(G₁, G₂, GT)` parameters with a fixed base generator `p₁ : G₁` specialize Hess's arbitrary
-`P₁ ∈ G₁*` and recover the symmetric `G₁ = G₂` formulation. Random-oracle EUF-ID-CMA
-security reductions, Diffie–Hellman hardness assumptions, and key-generation ceremonies are
-out of scope. This scheme differs from plain pairing signatures without identity extraction
-or Fiat–Shamir commitments (`Pairing/BLS`), discrete-log Fiat–Shamir signatures without
-pairings or PKG-extracted `sk = s • qid` (`SchnorrSignature`), general pairing abstractions
-(`Pairing`), and identity-based encryption (`Encryption.IdentityBased`).
+extraction, and exact finite-`PMF` marginal commitment uniformity above (`map_commit_uniform`).
+In `P.sign H sk m k`, the challenge `v = H m (P.commit k)` depends deterministically on
+`P.commit k`, so full signature simulatability requires random-oracle programming of `H`,
+which is out of scope alongside EUF-ID-CMA security reductions, Diffie–Hellman hardness
+assumptions, and key-generation ceremonies. Asymmetric `(G₁, G₂, GT)` parameters with a
+fixed base generator `p₁ : G₁` specialize Hess's arbitrary `P₁ ∈ G₁*` and recover the
+symmetric `G₁ = G₂` formulation. This scheme differs from plain pairing signatures without
+identity extraction or Fiat–Shamir commitments (`Pairing/BLS`), discrete-log Fiat–Shamir
+signatures without pairings or PKG-extracted `sk = s • qid` (`SchnorrSignature`), general
+pairing abstractions (`Pairing`), and identity-based encryption (`Encryption.IdentityBased`).
 
 ## References
 
@@ -88,6 +84,7 @@ structure Params (q : ℕ) (G₁ G₂ GT : Type*)
   pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT
 
 /-- A Hess IBS signature consisting of blinded point `u : G₁` and challenge `v : ZMod q`. -/
+@[ext]
 structure Signature (G₁ : Type*) (q : ℕ) where
   /-- Blinded group element `v • sk + k • p₁`. -/
   u : G₁
@@ -96,8 +93,7 @@ structure Signature (G₁ : Type*) (q : ℕ) where
 
 /-- Componentwise decidable equality on `Signature`, reducing under `decide`. -/
 instance {G₁ : Type*} {q : ℕ} [DecidableEq G₁] : DecidableEq (Signature G₁ q) :=
-  fun a b => decidable_of_iff (a.u = b.u ∧ a.v = b.v) <| by
-    cases a; cases b; simp only [Signature.mk.injEq]
+  fun _ _ => decidable_of_iff _ Signature.ext_iff.symm
 
 /-- Two-signature key-extraction formula `(sig₁.v - sig₂.v)⁻¹ • (sig₁.u - sig₂.u)`. -/
 @[expose] def extractKey {G₁ : Type*} {q : ℕ} [AddCommGroup G₁] [Module (ZMod q) G₁]
@@ -178,35 +174,15 @@ theorem extractKey_of_nonce_reuse [Fact q.Prime] {M : Type*} (P : Params q G₁ 
   dsimp only [extractKey, sign] at hv ⊢
   rw [add_sub_add_right_eq_sub, ← sub_smul, inv_smul_smul₀ (sub_ne_zero.mpr hv)]
 
-private theorem map_uniform_of_inj_card {α β : Type*} [Fintype α] [Fintype β]
-    [Nonempty α] [Nonempty β] {f : α → β} (hinj : Function.Injective f)
-    (hcard : Fintype.card α = Fintype.card β) :
-    (uniformOfFintype α).map f = uniformOfFintype β :=
-  uniformOfFintype_map_equiv
-    (Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, hcard⟩))
-
 /-- Over prime `q` with `|GT| = q` and `pair p₁ g₂ ≠ 0`, sampling `k` uniformly makes the
 commitment `P.commit k` uniformly distributed on `GT`. -/
 theorem map_commit_uniform [Fact q.Prime] [Fintype GT] (P : Params q G₁ G₂ GT)
     (hcard : Fintype.card GT = q) (hgen : P.pair P.p₁ P.g₂ ≠ 0) :
     (uniformOfFintype (ZMod q)).map P.commit = uniformOfFintype GT :=
-  map_uniform_of_inj_card (smul_left_injective (ZMod q) hgen) (by rw [ZMod.card, hcard])
-
-/-- Over prime `q` with `|G₁| = q` and `p₁ ≠ 0`, independent uniform `(k, v)` make the
-idealized challenge-response pair `((P.sign (fun _ _ => v) sk m k).u, v)` uniformly
-distributed on `G₁ × ZMod q` regardless of `sk` and `m`. -/
-theorem map_sign_ideal_uniform [Fact q.Prime] [Fintype G₁] {M : Type*}
-    (P : Params q G₁ G₂ GT) (hcard : Fintype.card G₁ = q) (hp₁ : P.p₁ ≠ 0)
-    (sk : G₁) (m : M) :
-    (uniformOfFintype (ZMod q × ZMod q)).map
-      (Function.uncurry fun k v => ((P.sign (fun _ _ => v) sk m k).u, v)) =
-      uniformOfFintype (G₁ × ZMod q) := by
-  refine map_uniform_of_inj_card (fun p₁ p₂ hp => ?_) ?_
-  · obtain ⟨hu, hv⟩ := Prod.ext_iff.mp hp
-    dsimp only [Function.uncurry, sign] at hu hv
-    rw [hv] at hu
-    exact Prod.ext (smul_left_injective (ZMod q) hp₁ (add_left_cancel hu)) hv
-  · rw [Fintype.card_prod, Fintype.card_prod, hcard, ZMod.card]
+  uniformOfFintype_map_equiv
+    (Equiv.ofBijective P.commit
+      ((Fintype.bijective_iff_injective_and_card P.commit).mpr
+        ⟨smul_left_injective (ZMod q) hgen, by rw [ZMod.card, hcard]⟩))
 
 end Params
 
