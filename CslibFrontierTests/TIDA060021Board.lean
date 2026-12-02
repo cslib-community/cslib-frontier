@@ -1054,9 +1054,9 @@ theorem board_stop_check :
     28462896 :=
   board_checks.2.2.2.2
 
-/-- **The `40 dB` stopband target fails at `4.53 MHz`** (`50 Ω` generator, `50 Ω` load), relative
-to the DC gain: at
-the exact frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
+/-- **The `40 dB` stopband target fails in the band starting at `4.53 MHz`** (`50 Ω` generator,
+`50 Ω` load), relative to the DC gain: at the exact frequency
+`f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
 `‖H 0‖ / 100`. This is a violation witness (#8991, `RatLTI.pointOk`) for
 `‖H (2π f i)‖ ≤ ‖H 0‖ / 100` on `[4.53 MHz, ∞)`. -/
 theorem board_stopband_violation :
@@ -1887,9 +1887,9 @@ theorem ideal_stop_check :
       (500 / 999 : ℚ) ^ 2 < idealLTI.sqGainAt 0 0 28462896 :=
   ideal_checks.2.2.2.2
 
-/-- **The `40 dB` stopband target fails at `4.53 MHz`** (ideal source at J4, `50 Ω` load),
-relative to the DC gain: at
-the exact frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
+/-- **The `40 dB` stopband target fails in the band starting at `4.53 MHz`** (ideal source at
+J4, `50 Ω` load), relative to the DC gain: at the exact frequency
+`f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
 `‖H 0‖ / 100`. This is a violation witness (#8991, `RatLTI.pointOk`) for
 `‖H (2π f i)‖ ≤ ‖H 0‖ / 100` on `[4.53 MHz, ∞)`. -/
 theorem ideal_stopband_violation :
