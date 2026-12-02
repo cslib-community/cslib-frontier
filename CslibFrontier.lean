@@ -873,6 +873,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerZero
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Search
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Asymptotics
 public import CslibFrontier.Computability.Interactive.Security.Repeat
+public import CslibFrontier.DataStructure.CircularWindow
 public import CslibFrontier.Computability.Complexity.FineGrained.RatesNativeEndpoint
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.CoArthurMerlin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Gather
@@ -4413,6 +4414,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Defs
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 public import CslibFrontier.GameTheory.Congestion.PigouBound
+public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.WorkPotential
