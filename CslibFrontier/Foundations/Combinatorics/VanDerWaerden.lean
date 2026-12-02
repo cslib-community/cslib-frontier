@@ -22,7 +22,6 @@ import Mathlib.Algebra.Polynomial.Splits
 import Mathlib.Analysis.Complex.AbsMax
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Topology.Algebra.Monoid
 
@@ -794,8 +793,10 @@ private theorem prod_one_add_mul_le_pow {s : Multiset ℝ} {m : ℕ} {t : ℝ} (
     _ ≤ (1 + s.sum * t / m) ^ m := pow_le_pow_left₀ (by positivity) h m
 
 /-- The choice of `t` in the univariate Gurvits inequality: if `c * t ≤ a * (1 + b * t / m) ^ m`
-for all `t > 0`, then `((m - 1) / m) ^ (m - 1) * c ≤ a * b`. For `m ≥ 2` take `b * t / m` to be
-`1 / (m - 1)`; for `m = 1` let `t → ∞`. -/
+for all `t > 0`, then `((m - 1) / m) ^ (m - 1) * c ≤ a * b`. For `m = 1`, `t = a / ε` for all
+`ε > 0` gives `c ≤ a * b + ε`. For `m ≥ 2` and `c > 0`, setting
+`c' = ((m - 1) / m) ^ (m - 1) * c` and evaluating at `t = m * a / ((m - 1) * c')` gives
+`c * t = a * (m / (m - 1)) ^ m`, and taking `m`-th roots yields `c' ≤ a * b` without `0 < b`. -/
 private theorem pow_mul_le_of_forall_mul_le {a b c : ℝ} {m : ℕ} (hm : 1 ≤ m) (ha : 0 < a)
     (hb : 0 ≤ b) (hc : 0 ≤ c) (h : ∀ t : ℝ, 0 < t → c * t ≤ a * (1 + b * t / m) ^ m) :
     (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (m - 1) * c ≤ a * b := by
