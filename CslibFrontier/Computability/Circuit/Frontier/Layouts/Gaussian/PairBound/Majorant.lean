@@ -19,9 +19,9 @@ import Mathlib.Tactic.Ring
 # Soundness of the fixed-point certificate checker and `pairCost_zero_le`
 
 This module proves that every interval combinator, domain-tightening step (`clampBox`), leaf
-verifier (`chkSchur`, `chkGram`, `chkShep`, `chkPlanar`), and balanced-tree program step (`stepOne`,
-`runProg`, `checkBox`) in `CertChecker.lean` is sound with respect to real arithmetic and Gaussian
-measure on `E`. Combining soundness with `Cert.rootBoxI_certified` from `CertTop.lean` and the
+verifier (`chkSchur`, `chkGram`, `chkShep`, `chkPlanar`), and the recursive checker `checkBox`
+in `CertChecker.lean` is sound with respect to real arithmetic and Gaussian measure on `E`.
+Combining soundness with `Cert.rootBoxI_certified` from `CertTop.lean` and the
 dihedral `D_4` reduction `exists_admissiblePair_wlog` yields the unconditional matched-pair bound
 
 `pairCost_zero_le : IsAdmissiblePair u → pairCost u 0 ≤ 27735 / 100000`.
@@ -3877,11 +3877,7 @@ private theorem chkPlanar_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
     have hv4 := planarStage4_sound hs4 hadm ho1 ho12 hm hv1 hv3 hvmd
     exact planarStage5_sound hok hadm ho1 ho12 hm hv1 hv3 hv4
 
-/-! ### Part 4: Stack-machine soundness (`stepOne`, `runProg`, `checkBox`) and `pairCost_le` -/
-
-private def StackValid (stk : List Cert.BoxI) : Prop :=
-  ∀ b ∈ stk, BoxValid (E := E) b
-
+/-! ### Part 4: Certificate tree soundness and `pairCost_le` -/
 omit [BorelSpace E] in
 private theorem splitBox_sound {b : Cert.BoxI} (d : Nat) (m : Int)
     (hL : BoxValid (E := E) (Cert.splitBox b d m).1)
@@ -3915,109 +3911,42 @@ private theorem splitBox_sound {b : Cert.BoxI} (d : Nat) (m : Int)
     · exact hL u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h_o2, ⟨ht.1, h⟩⟩
     · exact hR u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h_o2, ⟨h, ht.2⟩⟩
 
-private theorem stepOne_sound {subs : Cert.SubTree}
-    (hsubs : Cert.SubTreeAll (BoxValid (E := E)) subs)
-    {st : Cert.Step} {stk1 stk2 : List Cert.BoxI}
-    (hstep : Cert.stepOne subs st stk1 = some stk2)
-    (hpost : StackValid (E := E) stk2) :
-    StackValid (E := E) stk1 := by
-  cases stk1 with
-  | nil => cases hstep
-  | cons cur stk =>
-    unfold Cert.stepOne at hstep
-    have tail_ok (hstk : stk = stk2) (hcur : BoxValid (E := E) cur) :
-        StackValid (E := E) (cur :: stk) := by
-      subst hstk
-      intro x hx
-      rcases List.mem_cons.mp hx with rfl | hmem
-      · exact hcur
-      · exact hpost x hmem
-    cases st with
-    | subbox idx =>
-      dsimp only at hstep
-      cases hl : Cert.lookupSub subs idx with
-      | none => rw [hl] at hstep; cases hstep
-      | some target =>
-        rw [hl] at hstep; dsimp only at hstep; split_ifs at hstep with heq
-        injection hstep with hstk
-        rw [boxEq_iff] at heq; subst heq
-        exact tail_ok hstk (lookupSub_sound hsubs hl)
-    | clamp =>
-      dsimp only at hstep
-      cases hcl : Cert.clampBox cur with
-      | none => rw [hcl] at hstep; cases hstep
-      | some cur' =>
-        rw [hcl] at hstep; dsimp only at hstep; injection hstep with hstk; subst hstk
-        intro x hx
-        rcases List.mem_cons.mp hx with rfl | hmem
-        · intro u hadm ho1 ho12 hm
-          exact hpost cur' (List.mem_cons_self ..) u hadm ho1 ho12
-            (clampBox_sound hcl hadm ho1 ho12 hm)
-        · exact hpost x (List.mem_cons_of_mem _ hmem)
-    | empty =>
-      dsimp only at hstep; split_ifs at hstep with hemp
-      injection hstep with hstk
-      exact tail_ok hstk (boxValid_of_isEmptyBox hemp)
-    | split d m =>
-      dsimp only at hstep; split_ifs at hstep with hemp
-      rw [evalBox_eq, evalBox_eq] at hstep
-      injection hstep with hstk; subst hstk
-      intro x hx
-      rcases List.mem_cons.mp hx with rfl | hmem
-      · exact splitBox_sound d m
-          (hpost _ (List.mem_cons_self ..))
-          (hpost _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
-      · exact hpost x (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem))
-    | schur sigPos =>
-      dsimp only at hstep; split_ifs at hstep with hemp hok
-      injection hstep with hstk
-      exact tail_ok hstk (chkSchur_sound hok)
-    | gram =>
-      dsimp only at hstep; split_ifs at hstep with hemp hok
-      injection hstep with hstk
-      exact tail_ok hstk (chkGram_sound hok)
-    | shep mode ia ib ic0 ic1 ic2 ic3 =>
-      dsimp only at hstep; split_ifs at hstep with hemp hok
-      injection hstep with hstk
-      exact tail_ok hstk (chkShep_sound hok)
-    | planar p =>
-      dsimp only at hstep; split_ifs at hstep with hemp hok
-      injection hstep with hstk
-      exact tail_ok hstk (chkPlanar_sound hok)
-
-private theorem runProg_sound {subs : Cert.SubTree}
-    (hsubs : Cert.SubTreeAll (BoxValid (E := E)) subs)
-    {p : Cert.Prog} {stk1 stk2 : List Cert.BoxI}
-    (hrun : Cert.runProg subs p stk1 = some stk2)
-    (hpost : StackValid (E := E) stk2) :
-    StackValid (E := E) stk1 := by
-  induction p generalizing stk1 stk2 with
-  | step s => exact stepOne_sound hsubs hrun hpost
-  | seq p1 p2 ih1 ih2 =>
-    unfold Cert.runProg at hrun
-    cases hm : Cert.runProg subs p1 stk1 with
-    | none => rw [hm] at hrun; cases hrun
-    | some stkm =>
-      rw [hm] at hrun; dsimp only at hrun
-      exact ih1 hm (ih2 hrun hpost)
-
 private theorem checkBox_sound {subs : Cert.SubTree}
     (hsubs : Cert.SubTreeAll (BoxValid (E := E)) subs)
-    {p : Cert.Prog} {b : Cert.BoxI}
+    {p : Cert.Certificate} {b : Cert.BoxI}
     (hchk : Cert.checkBox subs p b = true) :
     BoxValid (E := E) b := by
-  unfold Cert.checkBox at hchk
-  rw [evalBox_eq] at hchk
-  dsimp only at hchk
-  cases hr : Cert.runProg subs p [b] with
-  | none => rw [hr] at hchk; cases hchk
-  | some rem =>
-    rw [hr] at hchk
-    cases rem with
-    | nil =>
-      have hstk := runProg_sound hsubs hr (fun _ h => by cases h)
-      exact hstk b (List.mem_singleton.mpr rfl)
-    | cons _ _ => cases hchk
+  induction p generalizing b with
+  | split d m left right ihl ihr =>
+    by_cases hempty : Cert.isEmptyBox b = true
+    · exact boxValid_of_isEmptyBox hempty
+    · cases hs : Cert.splitBox b d m with
+      | mk bl br =>
+        simp only [Cert.checkBox, hempty, if_false, hs, evalBox_eq, Bool.and_eq_true_iff] at hchk
+        apply splitBox_sound d m
+        · rw [hs]
+          exact ihl hchk.1
+        · rw [hs]
+          exact ihr hchk.2
+  | clamp child ih =>
+    cases hc : Cert.clampBox b with
+    | none => simp [Cert.checkBox, hc] at hchk
+    | some cur =>
+      have hcur := ih (b := cur) (by simpa only [Cert.checkBox, hc] using hchk)
+      intro u hadm ho1 ho12 hm
+      exact hcur u hadm ho1 ho12 (clampBox_sound hc hadm ho1 ho12 hm)
+  | empty => exact boxValid_of_isEmptyBox hchk
+  | schur sigPos => exact chkSchur_sound (Bool.and_eq_true_iff.mp hchk).2
+  | gram => exact chkGram_sound (Bool.and_eq_true_iff.mp hchk).2
+  | shep mode ia ib ic0 ic1 ic2 ic3 => exact chkShep_sound (Bool.and_eq_true_iff.mp hchk).2
+  | planar p => exact chkPlanar_sound (Bool.and_eq_true_iff.mp hchk).2
+  | subbox idx =>
+    cases hl : Cert.lookupSub subs idx with
+    | none => simp [Cert.checkBox, hl] at hchk
+    | some target =>
+      have heq : b = target := (boxEq_iff _ _).mp (by
+        simpa only [Cert.checkBox, hl] using hchk)
+      exact heq.symm ▸ lookupSub_sound hsubs hl
 
 private theorem subTreeAll_imp {P Q : Cert.BoxI → Prop} (hPQ : ∀ b, P b → Q b)
     {t : Cert.SubTree} (ht : Cert.SubTreeAll P t) :
