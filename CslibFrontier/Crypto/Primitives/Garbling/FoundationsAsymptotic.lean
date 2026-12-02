@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.Negligible
 
@@ -177,9 +176,6 @@ theorem Scheme.isPPTOn_garble {G : Scheme Fn} {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) :
     IsPPTOn (encProd encUnary encFn) encGarbled (fun p : ℕ × Fn => G.garble p.1 p.2) := by
   ppt [Scheme.garble]
-
-attribute [local fun_prop] Scheme.encGarbled_fn_polyTime Scheme.encGarbled_encInfo_polyTime
-  Scheme.encGarbled_decInfo_polyTime
 
 /-- Library infrastructure (no cited result): sampling the real privacy view `G.prvView k q` is
 uniform strict PPT on `(1^k, q)` whenever `G` is efficient. -/

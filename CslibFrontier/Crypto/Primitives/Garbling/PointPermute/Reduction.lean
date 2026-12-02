@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -744,12 +744,6 @@ private theorem validCircuit_wires_polyTime {γ : Type} {encIn : γ ↪ List Boo
     (hx : ComputableInPolyTime x encIn encBits) :
     ComputableInPolyTime (fun p => (f p).val.wires (x p) (f p).val.q) encIn encBits :=
   wires_polyTime.comp (hf.prod hx)
-
-@[local fun_prop]
-private theorem unary_decide_eq_polyTime {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → ℕ}
-    (ha : ComputableInPolyTime a encIn encUnary) (hb : ComputableInPolyTime b encIn encUnary) :
-    ComputableInPolyTime (fun x => decide (a x = b x)) encIn encBool :=
-  ha.decide_eq' hb
 
 include hf in
 /-- Hybrid view `j` on words is computed in polynomial time. -/
