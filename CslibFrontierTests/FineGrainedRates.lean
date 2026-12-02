@@ -230,6 +230,28 @@ example (D : ℕ) :
   ⟨fun h => absurd (PromiseProblem.yes_restrict _ _ ▸ h).2.1 (by decide),
     fun h => absurd (PromiseProblem.no_restrict _ _ ▸ h).2.1 (by decide)⟩
 
+-- Non-vacuity of `.no`: `[[(0, true)], [(0, false)]]` is a duplicate-free 3-CNF with 1 variable,
+-- 2 clauses (`≤ 2 * 1`), and `unsatVal = 1 / 2`.
+example : ([[(0, true)], [(0, false)]] : CNF ℕ) ∈ (GapThreeSATSparse (1 / 2) 2).no := by
+  have hno : ([[(0, true)], [(0, false)]] : CNF ℕ) ∈ (GapThreeSAT (1 / 2)).no := by
+    change _ ∈ (GapKSAT (GapKSATSpec.perfectThree (1 / 2) (by norm_num) (by norm_num))).no
+    rw [mem_no_GapKSAT]
+    refine ⟨by decide, ?_⟩
+    have hunsat : ∀ σ : ℕ → Bool,
+        1 ≤ CNF.countUnsat σ ([[(0, true)], [(0, false)]] : CNF ℕ) := by
+      intro σ
+      cases hσ : σ 0 <;> simp [CNF.countUnsat, Clause.eval, Literal.eval, hσ]
+    rw [CNF.unsatVal]
+    simp only [GapKSATSpec.perfectThree, GapKSATSpec.perfect, List.length_cons, List.length_nil,
+      Nat.reduceAdd, Nat.cast_ofNat]
+    refine le_csInf ⟨_, fun _ => false, rfl⟩ ?_
+    rintro _ ⟨σ, rfl⟩
+    dsimp only
+    have h1 : (1 : ℝ) ≤ (CNF.countUnsat σ ([[(0, true)], [(0, false)]] : CNF ℕ) : ℝ) := by
+      exact_mod_cast hunsat σ
+    linarith
+  exact (PromiseProblem.no_restrict _ _).symm ▸ ⟨hno, by decide, by decide⟩
+
 -- Threshold invariance of `rSatExponent`, `rpSatExponent`, `rGapSatExponent`, and `rGapETH`.
 example (k : ℕ) (P : GapKSATSpec) :
     rSatExponent k = rateExponent (SolvesWithErrorInExpTime (.ofSet (KSAT k)) encCNF

@@ -74,6 +74,12 @@ randomized **Gap Exponential Time Hypotheses** (`GapETH`, `rGapETH`) [Dinur2016]
   `Cslib.Complexity.rGapSatExponent_le_gapSatExponent`, `Cslib.Complexity.gapSatExponent_le_one`,
   `Cslib.Complexity.gapSatExponent_perfect_le_satExponent`,
   `Cslib.Complexity.rGapSatExponent_perfect_le_rSatExponent`: monotonicity and rate inequalities.
+* `Cslib.Complexity.sparseGapSatExponent_pos_iff`,
+  `Cslib.Complexity.sparseRGapSatExponent_pos_iff`,
+  `Cslib.Complexity.sparseRGapSatExponent_le_sparseGapSatExponent`,
+  `Cslib.Complexity.sparseGapSatExponent_le_gapSatExponent`,
+  `Cslib.Complexity.sparseRGapSatExponent_le_rGapSatExponent`: positivity characterizations and
+  rate comparisons for the linear-density sparse exponents.
 * `Cslib.Complexity.rGapETH.gapETH`, `Cslib.Complexity.rGapETH.rETH`,
   `Cslib.Complexity.GapETH.eth`: positive conditional implications `rGapETH → GapETH → ETH` and
   `rGapETH → rETH`.
@@ -154,15 +160,17 @@ clauses (`1 - φ.unsatVal ≤ P.soundness`). -/
 @[simp] theorem GapKSAT_perfectThree_eq_GapThreeSAT (s : ℝ) (hs0 : 0 ≤ s) (hs1 : s < 1) :
     GapKSAT (GapKSATSpec.perfectThree s hs0 hs1) = GapThreeSAT s := rfl
 
-/-- **Simple linear-density Gap `k`-SAT (`GapKSATSparse P D`)**: restricts `GapKSAT P` to
-duplicate-free (`φ.Nodup`) formulas with at most `D * φ.numVars` clauses
-[Dinur2016, Hypothesis 2.5]. -/
+/-- **Simple linear-density Gap `k`-SAT (`GapKSATSparse P D`)**: restricts `GapKSAT P` to formulas
+with at most `D * φ.numVars` clauses (enforcing the linear clause-density bound of
+[Dinur2016, Hypothesis 2.5, p. 5]) together with syntactic list-level clause deduplication
+`φ.Nodup` on `CNF ℕ = List (Clause ℕ)` (which rules out identical repeated clause entries; it does
+not rule out semantically duplicate clauses with reordered or repeated literals). -/
 @[expose] noncomputable def GapKSATSparse (P : GapKSATSpec) (D : ℕ) : PromiseProblem (CNF ℕ) :=
   (GapKSAT P).restrict {φ | φ.Nodup ∧ φ.length ≤ D * φ.numVars}
 
 /-- **Simple linear-density Gap 3-SAT (`GapThreeSATSparse s D`)**: restricts `GapThreeSAT s` to
-duplicate-free (`φ.Nodup`) 3-CNF formulas with at most `D * φ.numVars` clauses
-[Dinur2016, Hypothesis 2.5]. -/
+3-CNF formulas with at most `D * φ.numVars` clauses ([Dinur2016, Hypothesis 2.5, p. 5]) and
+syntactic list-level clause deduplication `φ.Nodup`. -/
 @[expose] noncomputable def GapThreeSATSparse (s : ℝ) (D : ℕ) : PromiseProblem (CNF ℕ) :=
   (GapThreeSAT s).restrict {φ | φ.Nodup ∧ φ.length ≤ D * φ.numVars}
 
@@ -508,17 +516,21 @@ solvable with two-sided bounded error (`1 / 3`) within time `2 ^ (δ * n) * poly
 @[expose] noncomputable def sparseRGapSatExponent (P : GapKSATSpec) (D : ℕ) : ℝ :=
   rateExponent (SolvesWithErrorInExpTime (GapKSATSparse P D) encCNF ErrorModel.bounded CNF.numVars)
 
-/-- **Gap Exponential Time Hypothesis (`GapETH`)** [Dinur2016, Hypothesis 2.5, p. 5;
-ManurangsiRaghavendra2017, §1.1]: for some soundness threshold `0 ≤ s < 1`, linear clause-density
-bound `D : ℕ`, and rate `δ > 0`, `GapThreeSATSparse s D` (distinguishing satisfiable from
-`≤ s`-satisfiable duplicate-free 3-CNFs `φ` with `φ.length ≤ D * φ.numVars`) cannot be solved
-deterministically within time `2 ^ (δ * n) * poly(L)` where `n = φ.numVars`.
-Unlike exact 3-SAT, Impagliazzo–Paturi–Zane sparsification does not apply to gap 3-SAT, so the
-duplicate-free linear clause-density restriction `φ.Nodup ∧ φ.length ≤ D * φ.numVars` is essential
-for fine-grained `2 ^ (o(m))` Gap-ETH reductions. Following standard `CslibFrontier` fine-grained
-conventions (matching `ETH.lean`), `GapETH` quantifies existentially over `0 ≤ s < 1` rather than
-fixing `0.9`, measures `n` via occurring variables `φ.numVars`, and allows polynomial input-length
-overhead `poly(|encCNF φ|)`. -/
+/-- **Gap Exponential Time Hypothesis (`GapETH`)** [Dinur2016, Hypothesis 2.5, p. 5; compare the
+approximation ETHA formulation in ManurangsiRaghavendra2017, §1.1, p. 78:5]: for some soundness
+threshold `0 ≤ s < 1`, linear clause-density bound `D : ℕ`, and rate `δ > 0`,
+`GapThreeSATSparse s D` (distinguishing satisfiable from `≤ s`-satisfiable 3-CNFs `φ` with
+`φ.Nodup ∧ φ.length ≤ D * φ.numVars`) cannot be solved deterministically within time
+`2 ^ (δ * n) * poly(L)` where `n = φ.numVars`.
+Unlike exact 3-SAT, Impagliazzo–Paturi–Zane sparsification does not apply to gap 3-SAT, so
+`φ.length ≤ D * φ.numVars` is what enforces the linear clause-density bound of
+[Dinur2016, Hypothesis 2.5, p. 5] (where soundness is fixed `< 0.9`, whereas `GapETH` quantifies
+existentially over `0 ≤ s < 1` with closed `≤ s`). The conjunct `φ.Nodup` is an additional
+syntactic list-level clause deduplication condition on `CNF ℕ = List (Clause ℕ)` (not ruling out
+semantically duplicate clauses with reordered or repeated literals; on 3-CNFs it preserves the
+hypothesis up to constant rescaling of `s`, `D`, and `δ`). Following
+`CslibFrontier/Computability/Complexity/FineGrained.lean`, `GapETH` measures `n` via occurring
+variables `φ.numVars` and allows polynomial input-length overhead `poly(|encCNF φ|)`. -/
 @[expose] def GapETH : Prop :=
   ∃ s : ℝ, 0 ≤ s ∧ s < 1 ∧ ∃ D : ℕ, ∃ δ : ℝ, 0 < δ ∧
     ¬SolvesPromiseInExpTime (GapThreeSATSparse s D) encCNF CNF.numVars δ
@@ -645,58 +657,62 @@ theorem rGapSatExponent_perfect_le_rSatExponent (k : ℕ) {s : ℝ} (hs0 : 0 ≤
 
 /-! ### 5. Characterizations and conditional hierarchy for `GapETH` and `rGapETH` -/
 
-theorem SolvesPromiseInExpTime.GapKSATSparse_of_GapKSAT {P : GapKSATSpec} (D : ℕ) {δ : ℝ}
-    (hδ : 0 ≤ δ) (h : SolvesPromiseInExpTime (GapKSAT P) encCNF CNF.numVars δ) :
+private theorem SolvesPromiseInExpTime.GapKSATSparse_of_GapKSAT {P : GapKSATSpec} (D : ℕ) {δ : ℝ}
+    (h : SolvesPromiseInExpTime (GapKSAT P) encCNF CNF.numVars δ) :
     SolvesPromiseInExpTime (GapKSATSparse P D) encCNF CNF.numVars δ := by
-  simpa only [Nat.cast_one, one_mul] using
-    h.of_promiseReduction ComputableInPolyTime.id'
-      (fun _ hφ => (PromiseProblem.yes_restrict _ _ ▸ hφ).1)
-      (fun _ hφ => (PromiseProblem.no_restrict _ _ ▸ hφ).1)
-      (c := 1) (fun _ => by omega) hδ
+  rcases h with ⟨e, g, hsol, hcomp⟩
+  exact ⟨e, g, ⟨fun φ hφ => hsol.1 φ hφ.1, fun φ hφ => hsol.2 φ hφ.1⟩, hcomp⟩
 
-theorem SolvesWithErrorInExpTime.GapKSATSparse_of_GapKSAT {P : GapKSATSpec} (D : ℕ)
-    {E : ErrorModel} {δ : ℝ} (hδ : 0 ≤ δ)
+private theorem SolvesWithErrorInExpTime.GapKSATSparse_of_GapKSAT {P : GapKSATSpec} (D : ℕ)
+    {E : ErrorModel} {δ : ℝ}
     (h : SolvesWithErrorInExpTime (GapKSAT P) encCNF E CNF.numVars δ) :
     SolvesWithErrorInExpTime (GapKSATSparse P D) encCNF E CNF.numVars δ := by
-  simpa only [Nat.cast_one, one_mul] using
-    h.of_promiseReduction ComputableInPolyTime.id'
-      (fun _ hφ => (PromiseProblem.yes_restrict _ _ ▸ hφ).1)
-      (fun _ hφ => (PromiseProblem.no_restrict _ _ ▸ hφ).1)
-      (c := 1) (fun _ => by omega) hδ
+  rcases h with ⟨e, ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, hT, hyes, hno⟩
+  exact ⟨e, ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, hT, fun a ha => hyes a ha.1, fun a ha => hno a ha.1⟩
 
-theorem GapKSATSparse_solvesPromiseInExpTime_one (P : GapKSATSpec) (D : ℕ) :
+private theorem GapKSATSparse_solvesPromiseInExpTime_one (P : GapKSATSpec) (D : ℕ) :
     SolvesPromiseInExpTime (GapKSATSparse P D) encCNF CNF.numVars 1 :=
-  (GapKSAT_solvesPromiseInExpTime_one P).GapKSATSparse_of_GapKSAT D zero_le_one
+  (GapKSAT_solvesPromiseInExpTime_one P).GapKSATSparse_of_GapKSAT D
 
-theorem GapKSATSparse_solvesWithErrorInExpTime_one (P : GapKSATSpec) (D : ℕ) (E : ErrorModel) :
+private theorem GapKSATSparse_solvesWithErrorInExpTime_one (P : GapKSATSpec) (D : ℕ)
+    (E : ErrorModel) :
     SolvesWithErrorInExpTime (GapKSATSparse P D) encCNF E CNF.numVars 1 :=
-  (GapKSAT_solvesWithErrorInExpTime_one P E).GapKSATSparse_of_GapKSAT D zero_le_one
+  (GapKSAT_solvesWithErrorInExpTime_one P E).GapKSATSparse_of_GapKSAT D
 
+/-- `sparseGapSatExponent P D > 0` iff `GapKSATSparse P D` has no deterministic `2 ^ (δ * n) * poly`
+solver for some `δ > 0`. -/
 theorem sparseGapSatExponent_pos_iff (P : GapKSATSpec) (D : ℕ) :
     0 < sparseGapSatExponent P D ↔ ∃ δ, 0 < δ ∧
       ¬SolvesPromiseInExpTime (GapKSATSparse P D) encCNF CNF.numVars δ :=
   rateExponent_pos_iff (fun _ _ hle h => h.mono hle) (GapKSATSparse_solvesPromiseInExpTime_one P D)
 
+/-- `sparseRGapSatExponent P D > 0` iff `GapKSATSparse P D` has no bounded-error randomized
+`2 ^ (δ * n) * poly` solver for some `δ > 0`. -/
 theorem sparseRGapSatExponent_pos_iff (P : GapKSATSpec) (D : ℕ) :
     0 < sparseRGapSatExponent P D ↔ ∃ δ, 0 < δ ∧
       ¬SolvesWithErrorInExpTime (GapKSATSparse P D) encCNF ErrorModel.bounded CNF.numVars δ :=
   rateExponent_pos_iff (fun _ _ hle h => h.mono hle)
     (GapKSATSparse_solvesWithErrorInExpTime_one P D ErrorModel.bounded)
 
+/-- Bounded-error randomized sparse Gap `k`-SAT exponent is at most the deterministic one. -/
 theorem sparseRGapSatExponent_le_sparseGapSatExponent (P : GapKSATSpec) (D : ℕ) :
     sparseRGapSatExponent P D ≤ sparseGapSatExponent P D :=
   rateExponent_le_rateExponent (GapKSATSparse_solvesPromiseInExpTime_one P D) fun _ hδ h =>
     h.solvesWithErrorInExpTime hδ ErrorModel.bounded
 
+/-- Restricting `GapKSAT P` to linear-density duplicate-free formulas does not increase its
+deterministic exponential-time exponent. -/
 theorem sparseGapSatExponent_le_gapSatExponent (P : GapKSATSpec) (D : ℕ) :
     sparseGapSatExponent P D ≤ gapSatExponent P :=
-  rateExponent_le_rateExponent (GapKSAT_solvesPromiseInExpTime_one P) fun _ hδ h =>
-    h.GapKSATSparse_of_GapKSAT D hδ
+  rateExponent_le_rateExponent (GapKSAT_solvesPromiseInExpTime_one P) fun _ _ h =>
+    h.GapKSATSparse_of_GapKSAT D
 
+/-- Restricting `GapKSAT P` to linear-density duplicate-free formulas does not increase its
+bounded-error randomized exponential-time exponent. -/
 theorem sparseRGapSatExponent_le_rGapSatExponent (P : GapKSATSpec) (D : ℕ) :
     sparseRGapSatExponent P D ≤ rGapSatExponent P :=
   rateExponent_le_rateExponent (GapKSAT_solvesWithErrorInExpTime_one P ErrorModel.bounded)
-    fun _ hδ h => h.GapKSATSparse_of_GapKSAT D hδ
+    fun _ _ h => h.GapKSATSparse_of_GapKSAT D
 
 theorem GapETH_iff_not_forall_solvesPromiseInSubexpTime :
     GapETH ↔
