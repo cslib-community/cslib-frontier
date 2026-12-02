@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Solver
+public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Candidate
 public import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
@@ -23,6 +23,9 @@ vertex, plus two for loop exit.
 
 The graph search supplies a shortest augmenting walk. Its vertices are distinct, so toggling
 them computes the symmetric difference in the verified solver's augmenting branch.
+`AugmentInput` gives the register and memory layout. `augment_exec` specifies the exact
+clock, updated membership bitmap and memory frame. `augment_exec_of_exchSearch_eq_inl`
+connects the machine execution to common independence and the cardinality increase.
 -/
 
 public section
@@ -37,35 +40,41 @@ private abbrev base : Fin 6 := 0
 private abbrev cur : Fin 6 := 1
 private abbrev stop : Fin 6 := 2
 private abbrev one : Fin 6 := 3
-private abbrev addr : Fin 6 := 4
-private abbrev flag : Fin 6 := 5
 
-private def flipBody : Code .standard 6 := ram[
-  addr ← *cur; addr ← base + addr; flag ← *addr; flag ← one - flag;
-  *addr ← flag; cur ← cur + one ]
+/-- Consume one path word and toggle its indexed membership word. -/
+@[expose] def augmentStep : Code .standard 6 :=
+  let base : Fin 6 := 0
+  let cur : Fin 6 := 1
+  let one : Fin 6 := 3
+  let addr : Fin 6 := 4
+  let flag : Fin 6 := 5
+  ram[ addr ← *cur; addr ← base + addr; flag ← *addr; flag ← one - flag;
+    *addr ← flag; cur ← cur + one ]
 
 /-- Toggle the path's vertices in an existing membership buffer. Registers 0, 1, 2 and 3
 hold its base, the path cursor, the exclusive path end and one. Registers 4 and 5 are scratch. -/
-def augment : Code .standard 6 := .loop (.lt cur stop) flipBody
+@[expose] def augment : Code .standard 6 := .loop (.lt 1 2) augmentStep
 
-private def bit {n : ℕ} (I : Finset (Fin n)) (i : Fin n) : ℕ := if i ∈ I then 1 else 0
+/-- The bitmap base, exclusive path end and one constant survive every execution. -/
+theorem augment_preserves {j : Fin 6} (hj : j = 0 ∨ j = 2 ∨ j = 3) : augment.Preserves j := by
+  rcases hj with rfl | rfl | rfl <;> decide
 
 private theorem update_bit {n : ℕ} (I : Finset (Fin n)) (i : Fin n) :
-    Function.update (bit I) i (1 - bit I i) = bit (I ∆ {i}) := by
+    Function.update (membership I) i (1 - membership I i) = membership (I ∆ {i}) := by
   funext j
   by_cases h : j = i <;> by_cases hi : i ∈ I <;>
-    simp [bit, Finset.symmDiff_singleton_eq, h, hi]
+    simp [membership, Finset.symmDiff_singleton_eq, h, hi]
 
 private theorem body_exec {w : ℕ} {b : Block} (I : Finset (Fin b.length))
     (i : Fin b.length) (d : Data 6) (hb : d.regs base = b.base) (ho : d.regs one = 1)
-    (hh : d.mem (d.regs cur) = i.val) (hm : b.Realizes d.mem (bit I))
+    (hh : d.mem (d.regs cur) = i.val) (hm : b.Realizes d.mem (membership I))
     (hw : Fits w (b.base + i.val)) (hn : Fits w (d.regs cur + 1)) :
-    ∃ e, Exec w flipBody d e 6 ∧ b.Realizes e.mem (bit (I ∆ {i})) ∧
+    ∃ e, Exec w augmentStep d e 6 ∧ b.Realizes e.mem (membership (I ∆ {i})) ∧
       e.regs cur = d.regs cur + 1 ∧ e.regs base = b.base ∧ e.regs stop = d.regs stop ∧
       e.regs one = 1 ∧ ∀ a, ¬b.Owns a → e.mem a = d.mem a := by
-  have hbit : d.mem (b.base + i.val) = bit I i := hm i
-  have hflip : Fits w (1 - bit I i) := hn.of_le (by omega)
-  wram_exec [flipBody, hb, ho, hh, hbit, hw, hn, hflip]
+  have hbit : d.mem (b.base + i.val) = membership I i := hm i
+  have hflip : Fits w (1 - membership I i) := hn.of_le (by omega)
+  wram_exec [augmentStep, hb, ho, hh, hbit, hw, hn, hflip]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← update_bit]
     exact hm.update i _
@@ -93,7 +102,7 @@ structure AugmentInput (w : ℕ) (b : Block) (p : List (Fin b.length))
   end_fits : Fits w (d.regs 2)
   /-- Each membership address fits the word width. -/
   member_fits : ∀ i : Fin b.length, Fits w (b.base + i.val)
-  /-- The membership block holds the current common independent set. -/
+  /-- Each membership word is one precisely on the set `I`. -/
   members : b.Realizes d.mem fun i => if i ∈ I then 1 else 0
   /-- Each path word contains its vertex index. -/
   path : Block.HoldsList (d.regs 1) (p.map Fin.val) d.mem

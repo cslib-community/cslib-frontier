@@ -61,7 +61,9 @@ private theorem Positioned.of_frame {g : Fin 6 ↪ Fin r} {b x y} {d e : Data r}
     (hf _ (g.injective.ne (by decide))).trans p.zero,
     (hf _ (g.injective.ne (by decide))).trans p.one⟩
 
-private def edits (g : Fin 6 ↪ Fin r) (exchange restore : Bool) : Code .standard r :=
+/-- Install a candidate query or restore the original set with two indexed writes per
+exchange and one per insertion. -/
+@[expose] def candidateEdits (g : Fin 6 ↪ Fin r) (exchange restore : Bool) : Code .standard r :=
   let writeY := writeAt (g 5) (g 0) (g 2) (if restore then g 3 else g 4)
   if exchange then
     .seq (writeAt (g 5) (g 0) (g 1) (if restore then g 4 else g 3)) writeY
@@ -69,13 +71,13 @@ private def edits (g : Fin 6 ↪ Fin r) (exchange restore : Bool) : Code .standa
 
 /-- Run a supplied independence program between installing and restoring its candidate set.
 Set `exchange` to false for source/sink tests and true for arc tests. -/
-def withCandidate (g : Fin 6 ↪ Fin r) (exchange : Bool) (ask : Code .standard r) :
+@[expose] def withCandidate (g : Fin 6 ↪ Fin r) (exchange : Bool) (ask : Code .standard r) :
     Code .standard r :=
-  .seq (edits g exchange false) (.seq ask (edits g exchange true))
+  .seq (candidateEdits g exchange false) (.seq ask (candidateEdits g exchange true))
 
 /-- Combined length of the straight-line code installing and restoring a query. -/
-def candidateInstructions (g : Fin 6 ↪ Fin r) (exchange : Bool) : ℕ :=
-  (edits g exchange false).size + (edits g exchange true).size
+@[expose] def candidateInstructions (g : Fin 6 ↪ Fin r) (exchange : Bool) : ℕ :=
+  (candidateEdits g exchange false).size + (candidateEdits g exchange true).size
 
 /-- The two indexed writes at an insertion take four instructions. An exchange needs four writes. -/
 theorem candidateInstructions_eq (g : Fin 6 ↪ Fin r) (exchange : Bool) :
@@ -109,7 +111,7 @@ private theorem edits_exec {g : Fin 6 ↪ Fin r} {b : Block} {x : Option (Fin b.
     {y : Fin b.length} {d : Data r} {f : Fin b.length → ℕ} (restore : Bool)
     (p : Positioned g b x y d) (hw : ∀ i : Fin b.length, Fits w (b.base + i.val))
     (hm : b.Realizes d.mem f) :
-    ∃ e, Exec w (edits g x.isSome restore) d e (if x.isSome then 4 else 2) ∧
+    ∃ e, Exec w (candidateEdits g x.isSome restore) d e (if x.isSome then 4 else 2) ∧
       b.Realizes e.mem (edited f x y restore.toNat (!restore).toNat) ∧
       (∀ k ≠ g 5, e.regs k = d.regs k) ∧ (∀ a, ¬b.Owns a → e.mem a = d.mem a) := by
   have add {d' : Data r} {f' : Fin b.length → ℕ} (h : Positioned g b x y d')
@@ -119,7 +121,7 @@ private theorem edits_exec {g : Fin 6 ↪ Fin r} {b : Block} {x : Option (Fin b.
       (by cases restore <;> first | exact h.zero | exact h.one) (hw y) hf
   cases x with
   | none =>
-    simpa [edits, edited, apply_ite g] using add p hm
+    simpa [candidateEdits, edited, apply_ite g] using add p hm
   | some i =>
     obtain ⟨e, he, hbits, hregs, hmem⟩ :=
       write_exec (idx := 1) (src := if restore then 4 else 3) (v := restore.toNat)
@@ -128,9 +130,10 @@ private theorem edits_exec {g : Fin 6 ↪ Fin r} {b : Block} {x : Option (Fin b.
     obtain ⟨z, hz, hzbits, hzregs, hzmem⟩ := add (p.of_frame hregs) hbits
     refine ⟨z, ?_, hzbits, fun k hk => (hzregs k hk).trans (hregs k hk),
       fun a ha => (hzmem a ha).trans (hmem a ha)⟩
-    simpa [edits, apply_ite g] using he.seq hz
+    simpa [candidateEdits, apply_ite g] using he.seq hz
 
-private def membership {n : ℕ} (I : Finset (Fin n)) (i : Fin n) : ℕ :=
+/-- One word per ground element, equal to one precisely on the represented set. -/
+@[expose] def membership {n : ℕ} (I : Finset (Fin n)) (i : Fin n) : ℕ :=
   if i ∈ I then 1 else 0
 
 private theorem edit_prepare {n : ℕ} (I : Finset (Fin n)) (x : Option (Fin n)) (y : Fin n) :
