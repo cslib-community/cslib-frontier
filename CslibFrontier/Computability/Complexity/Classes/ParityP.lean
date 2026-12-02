@@ -18,7 +18,7 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 `⊕P` is the parity operator applied to `P` (`Cslib.Complexity.ParityP`)
 [Papadimitriou and Zachos][PapadimitriouZachos1983], [Arora and Barak, Section 17.4][AroraBarak09]:
 `L ∈ ⊕P` when, for a polynomial `p` and a function `V : α × List Bool → Bool` computable in
-polynomial time on inputs `encPair enc encBits (a, w) = frame (enc a) ++ w`, `a ∈ L` exactly when
+polynomial time on inputs `encPair enc encBits (a, w) = delimit (enc a) ++ w`, `a ∈ L` exactly when
 an odd number of the strings `w` of length `p (enc a).length` have `V (a, w) = true`
 (`Cslib.Complexity.mem_ParityP`). Equivalently, `L` consists of the instances where some function
 in `#P` is odd (`Cslib.Complexity.mem_ParityP_iff_exists_SharpP`).

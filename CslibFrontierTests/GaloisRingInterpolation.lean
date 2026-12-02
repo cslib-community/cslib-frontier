@@ -47,8 +47,8 @@ example (v y : List (List ℕ))
 the nodes and the values. -/
 example : ComputableInPolyTime
     (fun q : (ℕ × List ℕ) × (List (List ℕ) × List (List ℕ)) => interp q.1.1 q.1.2 q.2.1 q.2.2)
-    (encPair (encPair encUnary (encList encNat))
-      (encPair (encList (encList encNat)) (encList (encList encNat))))
+    (encProd (encProd encUnary (encList encNat))
+      (encProd (encList (encList encNat)) (encList (encList encNat))))
     (encList (encList encNat)) := by
   fun_prop
 

@@ -21,6 +21,7 @@ import io
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,19 +35,27 @@ SPEC.loader.exec_module(full)
 REPO = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO / ".github/workflows/lean_action_ci.yml"
 EXECUTION_JOBS = ("source-checks", "lean-checks")
+ADVISORY_JOBS = ("pr-notices",)
+CHECKED_JOBS = EXECUTION_JOBS + ADVISORY_JOBS
 AGGREGATOR_JOB = "ci-checks"
 SOURCE_CHECK_NAMES = frozenset({
     "Test Python tooling",
     "Operator manual links and excerpts",
     "Source hygiene",
+    "Bibliography cross-index",
     "Forbid TimeM",
     "Encoding readability ratchet (changed modules)",
     "Encoding readability report",
     "Projection chain ratchet (changed modules)",
     "Projection chain report",
-    "Repeated-proof-block notice (advisory)",
-    "High-fan-in module impact (advisory)",
     "Documentation pins",
+    "Playground Lean declaration links",
+})
+PR_NOTICE_NAMES = frozenset({
+    "Repeated-proof-block notice (advisory)",
+    "Long-proof notice (advisory)",
+    "High-fan-in module impact (advisory)",
+    "PR description names (advisory)",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
 # base commit, which `full_check.py` passes as `BASE` instead.
@@ -153,12 +162,12 @@ def header_problems(lines: list[str], job: str) -> list[str]:
 
 
 def parity_problems(text: str) -> list[str]:
-    """Each way the source and Lean jobs of workflow `text` differ from the local check."""
+    """Each way the source, Lean and advisory jobs of workflow `text` differ from the local check."""
     problems = []
-    steps_by_job = {job: job_steps(text, job) for job in EXECUTION_JOBS}
+    steps_by_job = {job: job_steps(text, job) for job in CHECKED_JOBS}
     for job in EXECUTION_JOBS:
         problems.extend(header_problems(job_lines(text, job), job))
-    steps = [step for job in EXECUTION_JOBS for step in steps_by_job[job]]
+    steps = [step for job in CHECKED_JOBS for step in steps_by_job[job]]
     for step in steps:
         if "name" not in step and "run" in step:
             problems.append(f"an unnamed `run` step ({step['run'].splitlines()[0]!r}) cannot be "
@@ -166,7 +175,7 @@ def parity_problems(text: str) -> list[str]:
     named_steps = [step for step in steps if "name" in step]
     named = {step["name"]: step for step in named_steps}
     if len(named) != len(named_steps):
-        problems.append("source-checks and lean-checks have two steps with the same name")
+        problems.append("checked CI jobs have two steps with the same name")
     mirrored = {step.name: step for step in full.STEPS}
     homes = (mirrored, full.PREFLIGHT, full.CI_ONLY)
     for name in named:
@@ -175,8 +184,8 @@ def parity_problems(text: str) -> list[str]:
                             "full_check.PREFLIGHT, or record why it stays in CI in "
                             "full_check.CI_ONLY")
     for name in sorted(set().union(*homes) - set(named)):
-        problems.append(f"{name}: listed in full_check, but CI no longer has this step in either "
-                        "execution job")
+        problems.append(f"{name}: listed in full_check, but CI no longer has this step in a "
+                        "checked job")
     local = [(step.name, step.commands, step.cwd, step.env) for step in full.STEPS]
     local += [(name, (command,), None, {}) for name, command in full.PREFLIGHT.items()]
     for name, commands, cwd, env in local:
@@ -219,16 +228,18 @@ class WorkflowParityTests(unittest.TestCase):
         self.text = WORKFLOW.read_text()
         self.named_by_job = {
             job: [step for step in job_steps(self.text, job) if "name" in step]
-            for job in EXECUTION_JOBS
+            for job in CHECKED_JOBS
         }
-        self.named = [step for job in EXECUTION_JOBS for step in self.named_by_job[job]]
+        self.named = [step for job in CHECKED_JOBS for step in self.named_by_job[job]]
 
     def test_parser_reads_the_steps_it_compares(self):
         # A parser that silently lost steps would make the parity test vacuous.
         names = [step["name"] for step in self.named]
         source_names = [step["name"] for step in self.named_by_job["source-checks"]]
+        notice_names = [step["name"] for step in self.named_by_job["pr-notices"]]
         lean_names = [step["name"] for step in self.named_by_job["lean-checks"]]
         self.assertEqual(set(source_names), SOURCE_CHECK_NAMES)
+        self.assertEqual(set(notice_names), PR_NOTICE_NAMES)
         self.assertIn("Tidy statement ratchet", names)
         self.assertIn("lake build", lean_names)
         self.assertGreater(len(names), 25)
@@ -252,13 +263,26 @@ class WorkflowParityTests(unittest.TestCase):
         for audit in ("Tidy statement ratchet", "Result registry references", "Changed-file lints"):
             self.assertGreater(names.index(audit), names.index("lake build"))
 
-    def test_pr_and_full_lint_steps_are_complementary(self):
+    def test_only_pull_requests_and_manual_runs_lint(self):
+        # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` daily.
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         self.assertEqual(lean["lake lint (affected modules)"]["if"], "github.event_name == 'pull_request'")
-        self.assertEqual(lean["lake lint"]["if"], "github.event_name != 'pull_request'")
+        self.assertEqual(lean["lake lint"]["if"], "github.event_name == 'workflow_dispatch'")
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
                       lean["lake lint (affected modules)"]["run"])
         self.assertEqual(lean["lake lint"]["run"], "lake lint")
+
+    def test_daily_workflow_lints_main_and_reports_failures(self):
+        text = (REPO / ".github/workflows/daily-lint.yml").read_text()
+        self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
+        steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
+        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier")
+        self.assertEqual(steps["lake lint"]["run"], "lake lint")
+        names = list(steps)
+        self.assertLess(names.index("lake build"), names.index("lake lint"))
+        report = steps["Open or update the failure issue"]
+        self.assertEqual(report["if"], "failure() && github.event_name == 'schedule'")
+        self.assertGreater(names.index(report["name"]), names.index("lake lint"))
 
     def test_fused_build_tooling_gates_and_push_only_advisory_reports(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
@@ -283,6 +307,36 @@ class WorkflowParityTests(unittest.TestCase):
         for name in ("Security premise report", "Reduction witness report"):
             with self.subTest(report=name):
                 self.assertEqual(lean[name]["if"], "github.event_name == 'push'")
+
+    def test_merge_groups_build_the_same_targets_with_fail_fast(self):
+        # The merge-group build must check exactly what the mirrored build checks; it may only
+        # stop scheduling after the first failure. Exactly one of the two runs for every event.
+        lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
+        full_build = lean["lake build"]
+        fail_fast = lean["lake build (merge group, fail fast)"]
+        self.assertEqual((full_build["id"], fail_fast["id"]), ("build", "build-fail-fast"))
+        self.assertEqual(full_build["if"], "github.event_name != 'merge_group'")
+        self.assertEqual(fail_fast["if"], "github.event_name == 'merge_group'")
+        self.assertEqual(set(fail_fast), {"name", "id", "if", "run"})
+        words = full_build["run"].split()
+        self.assertEqual(words[:2], ["lake", "build"])
+        self.assertEqual([word for word in fail_fast["run"].split() if word != "--fail-fast"],
+                         words)
+        self.assertEqual(fail_fast["run"].split().count("--fail-fast"), 1)
+        steps = job_steps(self.text, "lean-checks")
+        names = [step.get("name") for step in steps]
+        self.assertEqual(names.index("lake build (merge group, fail fast)"),
+                         names.index("lake build") + 1)
+        # A later step that needs a successful build must either run only on pushes or accept
+        # the fail-fast build too; otherwise it would silently stop running in merge groups.
+        gated = [step for step in steps
+                 if "steps.build.outcome == 'success'" in step.get("if", "")]
+        self.assertGreaterEqual(len(gated), 2)
+        for step in gated:
+            with self.subTest(step=step.get("name")):
+                condition = step["if"]
+                if "github.event_name == 'push'" not in condition:
+                    self.assertIn("steps.build-fail-fast.outcome == 'success'", condition)
 
     def test_local_steps_are_not_ci_steps(self):
         # A local step must neither pass for a mirror of a CI step nor hide one from the parity check.
@@ -369,10 +423,12 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that
-        # have one must require a completed build or explicitly exclude the guard failure.
-        build = next(step for step in self.steps if step.get("id") == "build")
-        self.assertGreater(self.steps.index(build), self.index + 1)
-        self.assertNotRegex(build.get("if", ""), r"always\(\)|cancelled\(\)|failure\(\)")
+        # have one must require a completed build or explicitly exclude the guard failure. The
+        # guard only fires in merge groups, which run the fail-fast build step.
+        for build_id in ("build", "build-fail-fast"):
+            build = next(step for step in self.steps if step.get("id") == build_id)
+            self.assertGreater(self.steps.index(build), self.index + 1)
+            self.assertNotRegex(build.get("if", ""), r"always\(\)|cancelled\(\)|failure\(\)")
         for step in self.steps[self.index + 2:]:
             condition = step.get("if", "")
             if re.search(r"always\(\)|cancelled\(\)|failure\(\)", condition):
@@ -438,6 +494,169 @@ class AggregatorTests(unittest.TestCase):
                         "EXPECTED_LEAN": expected, "LEAN_RESULT": lean})
                     self.assertEqual(result.returncode == 0,
                                      selection == source == "success" and lean == expected)
+
+
+class HandoffOrderingTests(unittest.TestCase):
+    """Every unit-replacing build handoff precedes remote-cache top-up, and exact hits skip it."""
+
+    def test_all_handoffs_precede_remote_cache_and_exact_hits_skip_redundant_top_up(self):
+        steps = job_steps(WORKFLOW.read_text(), "lean-checks")
+        names = [step.get("name") for step in steps]
+        remote_idx = names.index("Restore build outputs from the remote cache")
+        for handoff_name in (
+            "Restore nearest ancestor merge-group build outputs",
+            "Restore PR base merge-group build outputs",
+            "Restore validated merge-group build outputs",
+        ):
+            with self.subTest(handoff=handoff_name):
+                self.assertLess(names.index(handoff_name), remote_idx)
+        pr_step = steps[names.index("Restore PR base merge-group build outputs")]
+        main_step = steps[names.index("Restore validated merge-group build outputs")]
+        remote_step = steps[remote_idx]
+        self.assertEqual(pr_step.get("id"), "pr-handoff")
+        self.assertEqual(main_step.get("id"), "main-handoff")
+        self.assertIn("steps.pr-handoff.outputs.restored != 'true'", remote_step["if"])
+        self.assertIn("steps.main-handoff.outputs.restored != 'true'", remote_step["if"])
+        self.assertNotIn("steps.ancestor-handoff", remote_step["if"])
+
+
+class SplitLakeRestoreTests(unittest.TestCase):
+    """The two `.lake` entries of #9913 and the opt-in handoff-first order of their restores."""
+
+    PREFIX = ("${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-"
+              "${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}")
+    PACKAGES_KEY = "lake-packages-" + PREFIX
+    ENABLED = "vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'"
+    MAIN = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+
+    def setUp(self):
+        self.text = WORKFLOW.read_text()
+        self.steps = job_steps(self.text, "lean-checks")
+        self.names = [step.get("name") for step in self.steps]
+
+    def at(self, name):
+        return self.names.index(name)
+
+    def step(self, name):
+        return self.steps[self.at(name)]
+
+    def test_every_job_restores_the_packages_entry_as_an_optional_step(self):
+        step = self.step("Restore .lake/packages from the Actions cache")
+        self.assertEqual(step.get("id"), "packages-cache")
+        self.assertEqual(step["continue-on-error"], "true")
+        self.assertEqual(step["if"], self.ENABLED)
+        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+
+    def test_handoff_first_order_needs_the_variable_and_a_usable_handoff(self):
+        step = self.step("Choose the restore order")
+        self.assertEqual(step.get("id"), "restore-order")
+        self.assertEqual(step["run"], 'echo "handoff-first=true" >> "$GITHUB_OUTPUT"')
+        condition = step["if"]
+        for required in (self.ENABLED,
+                         "(vars.SPLIT_LAKE_RESTORE == 'pr' || vars.SPLIT_LAKE_RESTORE == 'all')",
+                         "github.event_name == 'merge_group' && vars.SPLIT_LAKE_RESTORE == 'all'"):
+            self.assertIn(required, condition)
+        self.assertNotIn("push", condition)
+        # A job whose handoff step cannot run would wait for nothing, so the order requires what
+        # `ancestor-handoff` and `pr-handoff` require.
+        ancestor = self.step("Restore nearest ancestor merge-group build outputs")["if"]
+        pr = self.step("Restore PR base merge-group build outputs")["if"]
+        for guard in ("vars.DISABLE_BUILD_HANDOFF != 'true'", "vars.DISABLE_BUILD_HANDOFF != '1'"):
+            for handoff in (ancestor, pr):
+                self.assertIn(guard, handoff)
+            self.assertIn(guard, condition.split("(github.event_name", 1)[0])
+        pull_request = condition.split("(github.event_name == 'pull_request' &&", 1)[1].split(
+            "github.event_name == 'merge_group'", 1)[0]
+        for guard in ("github.base_ref == 'main'", "vars.DISABLE_PR_BUILD_HANDOFF != 'true'",
+                      "vars.DISABLE_PR_BUILD_HANDOFF != '1'"):
+            self.assertIn(guard, pr)
+            self.assertIn(guard, pull_request)
+
+    def test_build_snapshot_is_restored_first_unless_the_handoff_goes_first(self):
+        name = "Restore .lake/build from the Actions cache"
+        snapshot = self.step(name)
+        self.assertEqual(snapshot.get("id"), "lake-cache")
+        for earlier in ("Restore .lake/packages from the Actions cache", "Choose the restore order"):
+            self.assertLess(self.at(earlier), self.at(name))
+        self.assertEqual(
+            snapshot["if"], self.ENABLED + " && steps.restore-order.outputs.handoff-first != 'true'")
+        self.assertEqual(snapshot["with"], "\n".join([
+            "path: ./.lake/build",
+            f"key: lake-build-{self.PREFIX}-${{{{ github.sha }}}}",
+            f"restore-keys: lake-build-{self.PREFIX}"]))
+
+    def test_snapshot_fallback_follows_the_handoffs_and_never_replaces_an_installed_build(self):
+        snapshot = self.step("Restore .lake/build from the Actions cache")
+        fallback = self.step("Restore .lake/build after a build handoff miss")
+        index = self.at("Restore .lake/build after a build handoff miss")
+        for handoff in ("Restore nearest ancestor merge-group build outputs",
+                        "Stop after an unconfirmed ancestor-handoff shutdown",
+                        "Restore PR base merge-group build outputs"):
+            self.assertLess(self.at(handoff), index)
+        self.assertLess(index, self.at("Restore build outputs from the remote cache"))
+        self.assertEqual(
+            fallback["if"],
+            "steps.restore-order.outputs.handoff-first == 'true' && "
+            "steps.ancestor-handoff.outputs.restored != 'true' && "
+            "steps.pr-handoff.outputs.restored != 'true'")
+        self.assertEqual(fallback["with"], snapshot["with"])
+        self.assertEqual(fallback["uses"], snapshot["uses"])
+
+    def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
+        save = self.step("Save .lake/packages to the Actions cache")
+        self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && " + self.ENABLED
+                         + " && steps.packages-cache.outputs.cache-primary-key != ''"
+                         " && steps.packages-cache.outputs.cache-hit != 'true'"
+                         " && steps.build.outcome == 'success' }}")
+        self.assertEqual(save["continue-on-error"], "true")
+        self.assertEqual(save["with"], "\n".join([
+            "path: ./.lake/packages", "key: ${{ steps.packages-cache.outputs.cache-primary-key }}"]))
+        self.assertLess(self.at("lake build"), self.at("Save .lake/packages to the Actions cache"))
+        # `main` does not lint, so it does not build the lint driver either.
+        self.assertNotIn("lake build batteries/runLinter", self.text)
+
+    def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
+        name = "Delete superseded .lake entries from the Actions cache"
+        self.assertNotIn(name, self.names)
+        self.assertEqual(self.step("Save .lake/build to the Actions cache").get("id"), "save-build")
+        # The job that builds pull requests and merge groups cannot write to Actions.
+        build = job_lines(self.text, "lean-checks")
+        build = build[:build.index("    steps:")]
+        self.assertIn("      actions: read", build)
+        self.assertNotIn("      actions: write", build)
+        self.assertIn("      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}",
+                      build)
+        self.assertIn("      snapshot-key: ${{ steps.save-build.outcome == 'success' && "
+                      "steps.lake-cache.outputs.cache-primary-key || '' }}", build)
+        job = job_lines(self.text, "prune-lake-caches")
+        job = [line.strip() for line in job[:job.index("    steps:")]]
+        for line in ("needs: lean-checks", "continue-on-error: true", "actions: write",
+                     "${{ !cancelled() && " + self.MAIN + " &&",
+                     "needs.lean-checks.outputs.snapshot-key != '' }}"):
+            self.assertIn(line, job)
+        checkout, prune = job_steps(self.text, "prune-lake-caches")
+        self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
+        self.assertEqual(prune["name"], name)
+        self.assertEqual(prune["run"], "python3 -B scripts/ci/prune_lake_caches.py")
+        for line in ("GH_TOKEN: ${{ github.token }}",
+                     "PACKAGES_KEY: ${{ needs.lean-checks.outputs.packages-key }}",
+                     "SNAPSHOT_KEY: ${{ needs.lean-checks.outputs.snapshot-key }}"):
+            self.assertIn(line, prune["env"])
+
+    def test_cold_cache_gate_waits_for_the_packages_entry(self):
+        gate = job_steps(self.text, "cold-cache-gate")
+        env = next(step["env"] for step in gate if "env" in step)
+        self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", env)
+
+    def test_other_workflows_read_both_entries_with_the_same_keys(self):
+        for name in ("guide.yml", "daily-lint.yml"):
+            with self.subTest(workflow=name):
+                text = (WORKFLOW.parent / name).read_text()
+                self.assertIn(f"          key: {self.PACKAGES_KEY}\n", text)
+                self.assertIn(f"          key: lake-build-{self.PREFIX}-${{{{ github.sha }}}}\n", text)
+                self.assertIn(f"          restore-keys: lake-build-{self.PREFIX}\n", text)
+                self.assertNotIn("path: ./.lake\n", text)
+                self.assertNotIn("actions/cache/save", text)
 
 
 TIDY = "          python3 -B scripts/check_tidy_surface.py\n"
@@ -560,6 +779,139 @@ class RunnerTests(unittest.TestCase):
             run.assert_not_called()
             self.assertEqual(full.main(["--skip-map-count-check"]), 0)
             run.assert_called_once()
+
+
+class AdvisoryNoticeTests(unittest.TestCase):
+    """Advisory notices run early on pull requests and never block `ci-checks`."""
+
+    def setUp(self):
+        self.text = WORKFLOW.read_text()
+
+    def test_pr_notices_job_is_independent_nonblocking_and_pull_request_only(self):
+        lines = job_lines(self.text, "pr-notices")
+        header = "\n".join(lines[:lines.index("    steps:")])
+        self.assertIn("if: github.event_name == 'pull_request'", header)
+        self.assertNotIn("needs:", header)
+        self.assertIn("contents: read", header)
+        aggregator = "\n".join(job_lines(self.text, AGGREGATOR_JOB))
+        self.assertNotIn("pr-notices", aggregator)
+        steps = {s["name"]: s for s in job_steps(self.text, "pr-notices") if "name" in s}
+        self.assertEqual(set(steps), PR_NOTICE_NAMES)
+        for name, step in steps.items():
+            with self.subTest(step=name):
+                self.assertEqual(step.get("continue-on-error"), "true")
+                self.assertIn("timeout-minutes", step)
+        self.assertIn("--fetch-deps", steps["PR description names (advisory)"]["run"])
+
+    def test_parallel_definition_notices_run_right_after_lint_and_upload_early_summary(self):
+        lean_steps = job_steps(self.text, "lean-checks")
+        names = [s.get("name") for s in lean_steps]
+        parallel_idx = names.index("Parallel-definition and duplicate-statement notices (advisory)")
+        upload_idx = names.index("Upload early Lean advisory notices")
+        self.assertGreater(parallel_idx, names.index("lake lint"))
+        self.assertEqual(upload_idx, parallel_idx + 1)
+        self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
+        self.assertLess(upload_idx, names.index("Changed-file lints"))
+        parallel_step = lean_steps[parallel_idx]
+        upload_step = lean_steps[upload_idx]
+        self.assertEqual(parallel_step.get("if"), "github.event_name == 'pull_request'")
+        self.assertEqual(parallel_step.get("continue-on-error"), "true")
+        self.assertIn("lean-advisory-notices.md", parallel_step["run"])
+        self.assertIn("--summary-file", parallel_step["run"])
+        self.assertNotIn("| tee", parallel_step["run"])
+        self.assertEqual(upload_step.get("if"), "github.event_name == 'pull_request'")
+        self.assertEqual(upload_step.get("continue-on-error"), "true")
+
+    def test_parallel_definition_step_excludes_workflow_commands_and_marks_failures_incomplete(self):
+        lean_steps = job_steps(self.text, "lean-checks")
+        script = next(s["run"] for s in lean_steps
+                      if s.get("name") == "Parallel-definition and duplicate-statement notices (advisory)")
+        with tempfile.TemporaryDirectory(prefix="advisory-step-") as tmp:
+            tmp_path = Path(tmp)
+            env_git = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+            origin = tmp_path / "origin.git"
+            subprocess.run(["git", "init", "--bare", "-q", str(origin)], check=True, env=env_git)
+            work = tmp_path / "work"
+            work.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=work, check=True, env=env_git)
+            subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=work, check=True)
+            (work / "README").write_text("base\n")
+            subprocess.run(["git", "add", "README"], cwd=work, check=True)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "base"],
+                           cwd=work, check=True, env=env_git)
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=work, text=True).strip()
+            subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=work, check=True)
+            (work / "scripts").mkdir()
+
+            def run_step(stub_body: str, recorded_base: str = base_sha) -> tuple[int, str, str, str]:
+                (work / "scripts/parallel_defs.py").write_text(stub_body, encoding="utf-8")
+                runner_temp = tmp_path / "runner_temp"
+                shutil.rmtree(runner_temp, ignore_errors=True)
+                runner_temp.mkdir()
+                step_summary = tmp_path / "step_summary.md"
+                step_summary.write_text("", encoding="utf-8")
+                res = subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+                    cwd=work,
+                    env={**os.environ, "RUNNER_TEMP": str(runner_temp),
+                         "GITHUB_STEP_SUMMARY": str(step_summary),
+                         "RECORDED_BASE": recorded_base},
+                    capture_output=True, text=True,
+                )
+                artifact_md = (runner_temp / "lean-advisory-notices.md").read_text(encoding="utf-8")
+                return res.returncode, res.stdout, artifact_md, step_summary.read_text(encoding="utf-8")
+
+            # 1. Findings emit `::notice` to stdout while artifact & summary get pure Markdown.
+            clean_stub = (
+                "import os, pathlib, sys\n"
+                "args = sys.argv[1:]\n"
+                "sf = pathlib.Path(args[args.index('--summary-file') + 1])\n"
+                "kind = 'Duplicate-statement' if '--theorems' in args else 'Parallel-definition'\n"
+                "md = f'### {kind} notice (advisory)\\n\\n1 candidate.\\n'\n"
+                "print(md, end='')\n"
+                "sf.open('a').write(md)\n"
+                "open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(md)\n"
+                "print(f'::notice title=Possible {kind.lower()}::candidate')\n"
+            )
+            rc, stdout, artifact_md, summary_md = run_step(clean_stub)
+            self.assertEqual(rc, 0)
+            self.assertIn("::notice title=Possible parallel-definition::", stdout)
+            self.assertIn("### Parallel-definition notice (advisory)", artifact_md)
+            self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
+            self.assertNotIn("::notice", artifact_md)
+            self.assertEqual(artifact_md, summary_md)
+
+            # 2. If the first scanner crashes non-zero, status is preserved (not masked), the
+            #    second scanner still runs, and incomplete coverage is explicit in the artifact.
+            crash_stub = (
+                "import os, pathlib, sys\n"
+                "args = sys.argv[1:]\n"
+                "if '--theorems' not in args:\n"
+                "    sys.exit(2)\n"
+                "sf = pathlib.Path(args[args.index('--summary-file') + 1])\n"
+                "md = '### Duplicate-statement notice (advisory)\\n\\nClean.\\n'\n"
+                "sf.open('a').write(md)\n"
+                "open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(md)\n"
+            )
+            rc, _, artifact_md, summary_md = run_step(crash_stub)
+            self.assertEqual(rc, 2)
+            self.assertIn("**Incomplete advisory check:** `parallel_defs.py` exited with status 2.",
+                          artifact_md)
+            self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
+            self.assertIn("**Incomplete advisory check:**", summary_md)
+
+            # 3. If `git fetch` of the base commit fails, status is non-zero and artifact records it.
+            subprocess.run(["git", "commit", "--allow-empty", "-qm", "second"],
+                           cwd=work, check=True, env=env_git)
+            # Shallow graft or unfetchable Recorded Base: force fetch failure via missing SHA.
+            subprocess.run(["git", "remote", "set-url", "origin", str(tmp_path / "missing.git")],
+                           cwd=work, check=True)
+            rc, _, artifact_md, summary_md = run_step(clean_stub)
+            self.assertNotEqual(rc, 0)
+            self.assertIn("**Incomplete advisory check:** `git fetch` of comparison base",
+                          artifact_md)
+            self.assertIn("neither duplication scan ran", summary_md)
 
 
 if __name__ == "__main__":

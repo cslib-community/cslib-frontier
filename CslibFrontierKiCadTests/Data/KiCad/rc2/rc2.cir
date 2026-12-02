@@ -1,0 +1,6 @@
+.title KiCad schematic
+.include "/srv/rc2/rcstage.lib"
+V1 /in 0 DC 0 AC 1  
+XU1 /in /mid 0 RCSTAGE
+XU2 /mid /out 0 RCSTAGE
+.end
