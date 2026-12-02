@@ -10650,6 +10650,7 @@ public import CslibFrontier.Crypto.Computational.RSACRT
 public import CslibFrontier.Computability.Circuit.SumOfTerms
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
+public import CslibFrontier.Crypto.Protocols.McEliece
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryData
 public import CslibFrontier.Algorithms.WordRAM.KargerMinCut
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowersStormer
