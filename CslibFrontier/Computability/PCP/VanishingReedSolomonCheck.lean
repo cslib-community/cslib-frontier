@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
+public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -23,8 +26,10 @@ The coordinate can be chosen from the same random seed as the quotient check.
 This module proves perfect completeness and the soundness bound for this composition,
 the semantic step of [BenSassonSudan2008], Lemma 3.12 (proof in §4.1).
 The supplied check is a Boolean function of the quotient oracle, proof, and seed.
-The statements concern acceptance and rejection probabilities. The resource bounds
-of the PCPP construction are tracked in #8457.
+The randomness and running-time bounds of the PCPP construction are tracked in #8457.
+
+At each fixed seed the same check can be run as an oracle program. It uses at most
+two queries in addition to the supplied quotient verifier's budget.
 
 ## Main results
 
@@ -33,6 +38,10 @@ of the PCPP construction are tracked in #8457.
 * `Cslib.PCP.vanishingReedSolomonCheck_rejection_ge`: a word at relative distance
   at least `δ` is rejected with probability at least the smaller of `δ / 2` and
   the quotient check's rejection bound at distance `δ / 2`.
+* `Cslib.PCP.evalPure_vanishingReedSolomonOracleCheck`: the fixed-seed program
+  implements the Boolean check on fixed oracles.
+* `Cslib.PCP.isQueryBounded_vanishingReedSolomonOracleCheck`: the bound counts
+  field and auxiliary-proof queries on every reply path.
 -/
 
 public section
@@ -120,5 +129,60 @@ theorem vanishingReedSolomonCheck_rejection_ge [Fintype ι] [Nonempty ι]
     simp [rejected, vanishingReedSolomonCheck, show
       word (coordinate seed) ≠ (Lagrange.nodal H id).eval (α (coordinate seed)) *
         quotient (coordinate seed) from hseed]
+
+section OracleQueries
+
+open OracleComp
+
+variable {F ι κ Seed : Type} [Field F] [DecidableEq F] {proofSpec : OracleSpec κ}
+
+/-- With the seed fixed, run the quotient verifier on the right oracle (quotient and auxiliary
+proof), and on acceptance read the word on the left and the quotient on the right at the
+selected coordinate. -/
+noncomputable def vanishingReedSolomonOracleCheck (α : ι → F) (H : Finset F)
+    (coordinate : Seed → ι)
+    (checkQuotient : Seed → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool) (seed : Seed) :
+    OracleComp ((fun _ : ι => F) ⊕ₒ (fun _ : ι => F) ⊕ₒ proofSpec) Bool := do
+  if ← liftRight (checkQuotient seed) then
+    let i := coordinate seed
+    let value ← query (.inl i)
+    let quotientValue ← query (.inr (.inl i))
+    return decide (value = (Lagrange.nodal H id).eval (α i) * quotientValue)
+  else
+    return false
+
+/-- With deterministic word, quotient, and auxiliary-proof replies, the query program
+evaluates to the Boolean check used in the completeness and soundness theorems. -/
+theorem evalPure_vanishingReedSolomonOracleCheck (α : ι → F) (H : Finset F)
+    (coordinate : Seed → ι)
+    (checkQuotient : Seed → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool)
+    (word quotient : ι → F) (proof : (q : κ) → proofSpec q) (seed : Seed) :
+    evalPure (sumPure word (sumPure quotient proof))
+        (vanishingReedSolomonOracleCheck α H coordinate checkQuotient seed) =
+      vanishingReedSolomonCheck α H coordinate
+        (fun v p r => evalPure (sumPure v p) (checkQuotient r)) word quotient proof seed := by
+  simp only [vanishingReedSolomonOracleCheck, evalPure_bind, evalPure_liftRight]
+  cases h : evalPure (sumPure quotient proof) (checkQuotient seed)
+  · simp [h, vanishingReedSolomonCheck]
+  · rw [vanishingReedSolomonCheck, h, Bool.true_and]
+    simp only [↓reduceIte, bind_pure_comp, evalPure_bind, evalPure_query, sumPure_inl,
+      evalPure_map, sumPure_inr]
+    exact decide_eq_decide.mpr Iff.rfl
+
+/-- At a fixed seed the combined verifier uses at most `q + 2` field or auxiliary-proof
+queries on any reply path, provided the quotient verifier uses at most `q`. -/
+theorem isQueryBounded_vanishingReedSolomonOracleCheck (α : ι → F) (H : Finset F)
+    (coordinate : Seed → ι)
+    (checkQuotient : Seed → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool) (seed : Seed)
+    {q : ℕ} (hq : (checkQuotient seed).IsQueryBounded q) :
+    (vanishingReedSolomonOracleCheck α H coordinate checkQuotient seed).IsQueryBounded (q + 2) := by
+  unfold vanishingReedSolomonOracleCheck
+  refine (IsCostBounded.liftRight hq fun _ => le_rfl).bind fun accept => ?_
+  cases accept
+  · exact .pure false 2
+  · exact (IsCostBounded.query (Sum.inl (coordinate seed))).bind fun _ =>
+      (IsCostBounded.query (Sum.inr (Sum.inl (coordinate seed)))).bind fun _ => .pure _ 0
+
+end OracleQueries
 
 end Cslib.PCP
