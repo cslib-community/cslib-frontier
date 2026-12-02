@@ -2169,6 +2169,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initializatio
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Boundary
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Optimality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
+public import CslibFrontier.Crypto.Protocols.MuSig
 public import CslibFrontier.Algorithms.WordRAM.Auction.Instance
 public import CslibFrontier.Computability.Communication.UnboundedError
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Program
