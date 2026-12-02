@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.LampComparison
 public import CslibFrontier.Probability.MarkovChain.LampWalk
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Probability.Uniform
 
 /-!
 # The physical walk and the demand move on lamps and reservoirs
@@ -26,6 +28,19 @@ reservoirs `Fin r → V` and lamp arrays `Fin m → A`:
 * the *demand move* `Cslib.Probability.MarkovChain.Lamp.demandWalk`: at a reservoir in `B` all
   lamps are refreshed uniformly, elsewhere it holds. Its energy is `demandEnergy`
   (`Cslib.Probability.MarkovChain.Lamp.crossEnergy_demandWalk`).
+
+## Main definitions
+
+* `Cslib.Probability.MarkovChain.Lamp.physWalk`, `Cslib.Probability.MarkovChain.Lamp.demandWalk`.
+
+## Main results
+
+* `Cslib.Probability.MarkovChain.Lamp.isEquivariant_physWalk`: the physical walk is equivariant.
+* `Cslib.Probability.MarkovChain.Lamp.crossEnergy_physWalk`,
+  `Cslib.Probability.MarkovChain.Lamp.crossEnergy_demandWalk`: the two walk energies.
+* `Cslib.Probability.MarkovChain.Lamp.isStationary_physWalk`,
+  `Cslib.Probability.MarkovChain.Lamp.isStationary_demandWalk`: both walks preserve the product
+  of the reservoir law and uniform lamps under the corresponding stationarity hypotheses.
 
 ## References
 
@@ -104,7 +119,7 @@ theorem isEquivariant_physWalk [NeZero r] [NeZero m] (P : V → PMF V)
   simp [shift]
 
 /-- Counting the triples: `∑_k (if k = 0 then c else d) = c + (r - 1) d`. -/
-theorem sum_fin_ite_zero [NeZero r] (c d : ℝ) :
+private theorem sum_fin_ite_zero [NeZero r] (c d : ℝ) :
     ∑ k : Fin r, (if k.val = 0 then c else d) = c + ((r : ℝ) - 1) * d := by
   rw [← add_sum_erase univ _ (mem_univ (0 : Fin r))]
   simp only [Fin.val_zero, ite_true]
@@ -185,72 +200,12 @@ theorem crossEnergy_physWalk [Fintype V] [NeZero r] [NeZero m] (π : PMF V) (P :
 
 /-! ### Stationarity -/
 
-/-- The uniform law on a finite group is invariant under translation. -/
-theorem uniform_map_add (z : A) :
-    (PMF.uniformOfFintype A).map (· + z) = PMF.uniformOfFintype A := by
-  classical
-  ext x
-  rw [PMF.map_apply, tsum_eq_single (x - z)]
-  · simp
-  · intro b hb
-    rw [ite_eq_right]
-    rintro rfl
-    exact hb (by simp)
-
-omit [Fintype A] [AddCommGroup A] in
-/-- **One stationary coordinate move preserves independent stationary cells.** -/
-theorem pi_bind_update [Finite V] (π : PMF V) (P : V → PMF V) (hP : π.bind P = π) (i : Fin r) :
-    (PMF.pi fun _ : Fin r => π).bind (fun u => (P (u i)).map (Function.update u i)) =
-      PMF.pi fun _ : Fin r => π := by
-  classical
-  have := Fintype.ofFinite V
-  ext u'
-  rw [PMF.bind_apply, tsum_fintype]
-  have hiff : ∀ (u w : Fin r → V) (v : V),
-      w = Function.update u i v ↔ (∀ k, k ≠ i → u k = w k) ∧ v = w i := by
-    intro u w v
-    constructor
-    · rintro rfl
-      exact ⟨fun k hk => by simp [hk], by simp⟩
-    · rintro ⟨h1, rfl⟩
-      funext k
-      by_cases hk : k = i
-      · subst hk; simp
-      · simp [hk, h1 k hk]
-  have hmap : ∀ u : Fin r → V, ((P (u i)).map (Function.update u i)) u' =
-      ∑ a, (if u = Function.update u' i a then P a (u' i) else 0) := by
-    intro u
-    rw [PMF.map_apply, tsum_fintype]
-    simp only [hiff u u', hiff u' u, ite_and]
-    by_cases hc : ∀ k, k ≠ i → u k = u' k
-    · have hc' : ∀ k, k ≠ i → u' k = u k := fun k hk => (hc k hk).symm
-      rw [sum_congr rfl fun v _ => ite_eq_left hc, sum_congr rfl fun a _ => ite_eq_left hc']
-      simp [sum_ite_eq']
-    · have hc' : ¬ ∀ k, k ≠ i → u' k = u k := fun h => hc fun k hk => (h k hk).symm
-      rw [sum_congr rfl fun v _ => ite_eq_right hc, sum_congr rfl fun a _ => ite_eq_right hc']
-  simp only [hmap, mul_sum]
-  rw [sum_comm]
-  simp only [mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true, PMF.pi_apply]
-  have hP' : ∑ a, π a * P a (u' i) = π (u' i) := by
-    have := congrArg (fun μ : PMF V => μ (u' i)) hP
-    simpa [PMF.bind_apply, tsum_fintype] using this
-  calc ∑ a, (∏ k, π (Function.update u' i a k)) * P a (u' i)
-      = ∑ a, (∏ k ∈ univ.erase i, π (u' k)) * (π a * P a (u' i)) := by
-        refine sum_congr rfl fun a _ => ?_
-        rw [← mul_prod_erase univ _ (mem_univ i)]
-        simp only [Function.update_self]
-        rw [prod_congr rfl fun k hk => by rw [Function.update_of_ne (ne_of_mem_erase hk)]]
-        ring
-    _ = ∏ k, π (u' k) := by
-        rw [← mul_sum, hP', ← mul_prod_erase univ _ (mem_univ i), mul_comm]
-
 /-- The physical walk keeps independent stationary cells and uniform lamps. -/
 theorem isStationary_physWalk [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P : V → PMF V)
     (hP : π.bind P = π) (hash : (Fin r → V) → A) :
     (physWalk P hash).IsStationary
       (withLamps (Λ := Fin m → A) (PMF.pi fun _ : Fin r => π)) := by
   classical
-  have := Fintype.ofFinite V
   unfold MarkovChain.IsStationary withLamps
   set πR := PMF.pi fun _ : Fin r => π
   -- Push the uniform lamps through the step.
@@ -266,15 +221,7 @@ theorem isStationary_physWalk [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P :
     rw [PMF.bind_comm]
     congr 1
     funext p
-    have key : (PMF.uniformOfFintype (Fin m → A)).map (fun s => (p.1, s + p.2)) =
-        (PMF.uniformOfFintype (Fin m → A)).map (fun s => (p.1, s)) := by
-      have h := uniform_map_add (A := Fin m → A) p.2
-      calc (PMF.uniformOfFintype (Fin m → A)).map (fun s => (p.1, s + p.2))
-          = ((PMF.uniformOfFintype (Fin m → A)).map (· + p.2)).map (fun s => (p.1, s)) := by
-            rw [PMF.map_comp]; rfl
-        _ = _ := by rw [h]
-    rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp] at key
-    exact key
+    exact PMF.uniformOfFintype_bind_add_right p.2 (fun s => PMF.pure (p.1, s))
   rw [h1]
   -- The reservoir marginal of a step keeps `πR`.
   have h2 : (πR.bind fun u =>
@@ -286,8 +233,8 @@ theorem isStationary_physWalk [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P :
     funext t
     split_ifs
     · simp [PMF.pure_map]
-    · simp only [PMF.map_comp]
-      exact pi_bind_update π P hP t.cell
+    · simp only [PMF.map_comp, Function.comp_def, πR]
+      rw [PMF.pi_bind_update_coord, hP, Function.update_eq_self]
   calc (πR.bind fun u => (physStep (m := m) P hash u).bind fun p =>
         (PMF.uniformOfFintype (Fin m → A)).map fun s => (p.1, s))
       = (πR.bind fun u =>

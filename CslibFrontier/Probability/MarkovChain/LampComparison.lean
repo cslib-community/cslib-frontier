@@ -16,7 +16,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 /-!
 # Comparing a demand refresh of lamps with physical moves
 
-The comparison (5.3) in the proof of [OpenAI2026HamiltonianPermanent, Theorem 5.1], with finite
+The comparison (5.2) in the proof of [OpenAI2026HamiltonianPermanent, Theorem 5.1], with finite
 weights. A *reservoir* of `r` cells holds states of a finite chain with stationary weights `π`, a
 physical kernel `P` and an exchangeable demand kernel `D` with `E_D ≤ β E_P` for every placement
 in a complete CAT(0) space `Y`. An array of `m` lamps holds values in a finite additive group `A`,
@@ -60,7 +60,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {V : Type*} [Fintype V]
 /-- Summing a product of row weights over all coordinates but `r` leaves the row sums of the other
 coordinates: for weights `W` with row sums `ρ`,
 `∑_{v'} ∏_i W(v_i, v'_i) g(v'_r) = (∏_{i ≠ r} ρ(v_i)) ∑_b W(v_r, b) g(b)`. -/
-theorem sum_prod_mul_eq (W : V → V → ℝ) (ρ : V → ℝ) (hW : ∀ a, ∑ b, W a b = ρ a) (v : ι → V)
+private theorem sum_prod_mul_eq (W : V → V → ℝ) (ρ : V → ℝ) (hW : ∀ a, ∑ b, W a b = ρ a) (v : ι → V)
     (r : ι) (g : V → ℝ) :
     ∑ v' : ι → V, (∏ i, W (v i) (v' i)) * g (v' r) =
       (∏ i ∈ univ.erase r, ρ (v i)) * ∑ b, W (v r) b * g b := by
@@ -82,15 +82,9 @@ theorem sum_prod_mul_eq (W : V → V → ℝ) (ρ : V → ℝ) (hW : ∀ a, ∑ 
   simp only [ite_eq_right (ne_of_mem_erase hi)]
   exact hW _
 
-/-- The full sum of a product of row weights is the product of the row sums. -/
-theorem sum_prod_eq (W : V → V → ℝ) (ρ : V → ℝ) (hW : ∀ a, ∑ b, W a b = ρ a) (v : ι → V) :
-    ∑ v' : ι → V, ∏ i, W (v i) (v' i) = ∏ i, ρ (v i) := by
-  rw [← Fintype.prod_sum (fun i b => W (v i) b)]
-  exact prod_congr rfl fun i _ => hW _
-
 /-- **Re-averaging one coordinate**: if `w` and `χ(·, a)` do not depend on coordinate `i`, then
 `∑_u w(u) χ(u, u_i) = |V|⁻¹ ∑_u w(u) ∑_a χ(u, a)`. -/
-theorem sum_mul_apply_eq (i : ι) (w : (ι → V) → ℝ) (χ : (ι → V) → V → ℝ)
+private theorem sum_mul_apply_eq (i : ι) (w : (ι → V) → ℝ) (χ : (ι → V) → V → ℝ)
     (hw : ∀ u a, w (Function.update u i a) = w u)
     (hχ : ∀ u a a', χ (Function.update u i a') a = χ u a) :
     ∑ u : ι → V, w u * χ u (u i) =
@@ -123,7 +117,8 @@ variable {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
 weights `π a D a b` are symmetric with row sums `π`, and `E_D ≤ β E_P` for every placement of a
 single cell, then for every placement `f` of the reservoir the demand move of all cells costs at
 most `β` times the sum over the cells of the physical move of that cell. -/
-theorem reservoir_le (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (P D : V → V → ℝ) (hD0 : ∀ a b, 0 ≤ D a b)
+private theorem reservoir_le (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (P D : V → V → ℝ)
+    (hD0 : ∀ a b, 0 ≤ D a b)
     (hD1 : ∀ a, ∑ b, D a b = 1) (hDsym : ∀ a b, π a * D a b = π b * D b a) {β : ℝ}
     (hcomp : ∀ g : V → Y, ∑ a, ∑ b, π a * D a b * dist (g a) (g b) ^ 2 ≤
       β * ∑ a, ∑ b, π a * P a b * dist (g a) (g b) ^ 2) (f : (ι → V) → Y) :
@@ -207,38 +202,25 @@ the hash is added to a uniform lamp. -/
     (F : (Fin r → V) × (Fin m → A) → Y) : ℝ :=
   ∑ u ∈ B, πr π u * 𝔼 s, 𝔼 s', dist (F (u, s)) (F (u, s')) ^ 2
 
-omit [Fintype A] [DecidableEq A] in
-theorem update_eq_add_single (s : Fin m → A) (j : Fin m) (z : A) :
-    Function.update s j (s j + z) = s + Pi.single j z := by
-  funext k
-  by_cases hk : k = j
-  · subst hk; simp
-  · simp [hk]
-
 /-- The weight of a pair of reservoirs under a demand move of all cells. -/
-@[expose] def pairW (π : V → ℝ) (D : V → V → ℝ) (u u' : Fin r → V) : ℝ :=
+private def pairW (π : V → ℝ) (D : V → V → ℝ) (u u' : Fin r → V) : ℝ :=
   ∏ i, π (u i) * D (u i) (u' i)
 
 /-- The energy of a demand move of all cells of the reservoir, lamps fixed. -/
-@[expose] noncomputable def moveEnergy (π : V → ℝ) (D : V → V → ℝ)
+private noncomputable def moveEnergy (π : V → ℝ) (D : V → V → ℝ)
     (F : (Fin r → V) × (Fin m → A) → Y) : ℝ :=
   ∑ u, ∑ u', pairW π D u u' * 𝔼 s : Fin m → A, dist (F (u, s)) (F (u', s)) ^ 2
 
 /-- The three legs of a single-lamp refresh through a demand move of the reservoir. -/
-@[expose] noncomputable def legs (hash : (Fin r → V) → A) (F : (Fin r → V) × (Fin m → A) → Y)
+private noncomputable def legs (hash : (Fin r → V) → A) (F : (Fin r → V) × (Fin m → A) → Y)
     (j : Fin m) (u u' : Fin r → V) (s : Fin m → A) : ℝ :=
   dist (F (u, s)) (F (u', s)) ^ 2 +
     dist (F (u', s)) (F (u', s + Pi.single j (hash u'))) ^ 2 +
     dist (F (u', s + Pi.single j (hash u'))) (F (u, s + Pi.single j (hash u'))) ^ 2
 
-omit [CompleteCAT0Space Y] [Fintype V] [Fintype A] [DecidableEq A] in
-theorem legs_nonneg (hash : (Fin r → V) → A) (F : (Fin r → V) × (Fin m → A) → Y) (j : Fin m)
-    (u u' : Fin r → V) (s : Fin m → A) : 0 ≤ legs hash F j u u' s := by
-  unfold legs; positivity
-
 omit [AddCommGroup A] [DecidableEq A] in
 /-- The demand move of the reservoir is paid by single-cell moves. -/
-theorem moveEnergy_le (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (P D : V → V → ℝ)
+private theorem moveEnergy_le (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (P D : V → V → ℝ)
     (hD0 : ∀ a b, 0 ≤ D a b) (hD1 : ∀ a, ∑ b, D a b = 1)
     (hDsym : ∀ a b, π a * D a b = π b * D b a) {β : ℝ}
     (hcomp : ∀ g : V → Y, ∑ a, ∑ b, π a * D a b * dist (g a) (g b) ^ 2 ≤
@@ -261,7 +243,7 @@ theorem moveEnergy_le (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (P D : V → V
 omit [CompleteCAT0Space Y] in
 /-- **One lamp at a good start**: the uniform increment is dominated by four times the hash of a
 demand move of the reservoir, and each such refresh splits into three legs. -/
-theorem expect_lamp_le (D : V → V → ℝ) (hD0 : ∀ a b, 0 ≤ D a b) (hash : (Fin r → V) → A)
+private theorem expect_lamp_le (D : V → V → ℝ) (hD0 : ∀ a b, 0 ≤ D a b) (hash : (Fin r → V) → A)
     (u : Fin r → V) (hu : ∀ z : A, 1 / (4 * Fintype.card A) ≤
       ∑ u', (∏ i, D (u i) (u' i)) * (if hash u' = z then 1 else 0))
     (F : (Fin r → V) × (Fin m → A) → Y) (j : Fin m) (s : Fin m → A) :
@@ -312,7 +294,7 @@ theorem expect_lamp_le (D : V → V → ℝ) (hD0 : ∀ a b, 0 ≤ D a b) (hash 
 omit [CompleteCAT0Space Y] [DecidableEq A] in
 /-- **The three legs in mean**: the first and the last are demand moves of the reservoir, the
 middle one a physical lamp addition. -/
-theorem sum_legs_eq (π : V → ℝ) (D : V → V → ℝ) (hD1 : ∀ a, ∑ b, D a b = 1)
+private theorem sum_legs_eq (π : V → ℝ) (D : V → V → ℝ) (hD1 : ∀ a, ∑ b, D a b = 1)
     (hDsym : ∀ a b, π a * D a b = π b * D b a) (hash : (Fin r → V) → A)
     (F : (Fin r → V) × (Fin m → A) → Y) (j : Fin m) :
     ∑ u, ∑ u', pairW π D u u' * 𝔼 s, legs hash F j u u' s =
@@ -321,7 +303,9 @@ theorem sum_legs_eq (π : V → ℝ) (D : V → V → ℝ) (hD1 : ∀ a, ∑ b, 
     prod_congr rfl fun i _ => hDsym _ _
   have hWcol : ∀ u' : Fin r → V, ∑ u, pairW π D u u' = πr π u' := fun u' => by
     simp only [hWsym _ u']
-    exact sum_prod_eq (fun a b => π a * D a b) π (fun a => by rw [← mul_sum, hD1, mul_one]) u'
+    simp only [pairW, πr]
+    rw [← Fintype.prod_sum (fun i b => π (u' i) * D (u' i) b)]
+    exact prod_congr rfl fun i _ => by rw [← mul_sum, hD1, mul_one]
   have e3 : ∀ u u', 𝔼 s : Fin m → A, dist (F (u', s + Pi.single j (hash u')))
       (F (u, s + Pi.single j (hash u'))) ^ 2 = 𝔼 s : Fin m → A, dist (F (u, s)) (F (u', s)) ^ 2 :=
     fun u u' => by
@@ -341,7 +325,7 @@ theorem sum_legs_eq (π : V → ℝ) (D : V → V → ℝ) (hD1 : ∀ a, ∑ b, 
 
 /-- **Exchanging the lamps**: the demand refresh is paid by `12` times the legs of the
 single-lamp refreshes. -/
-theorem demandEnergy_le_legs (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (D : V → V → ℝ)
+private theorem demandEnergy_le_legs (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (D : V → V → ℝ)
     (hD0 : ∀ a b, 0 ≤ D a b) (hash : (Fin r → V) → A) (B : Finset (Fin r → V))
     (hB : ∀ u ∈ B, ∀ z : A, 1 / (4 * Fintype.card A) ≤
       ∑ u', (∏ i, D (u i) (u' i)) * (if hash u' = z then 1 else 0))
@@ -349,7 +333,6 @@ theorem demandEnergy_le_legs (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (D : V 
     demandEnergy π B F ≤
       12 * ∑ j : Fin m, ∑ u, ∑ u', pairW π D u u' * 𝔼 s, legs hash F j u u' s := by
   classical
-  have hA : Nonempty A := ⟨0⟩
   have hsplit : ∀ u u' : Fin r → V, πr π u * ∏ i, D (u i) (u' i) = pairW π D u u' :=
     fun u u' => by rw [πr, pairW, ← prod_mul_distrib]
   have hW0 : ∀ u u' : Fin r → V, 0 ≤ pairW π D u u' := fun u u' =>
@@ -358,7 +341,8 @@ theorem demandEnergy_le_legs (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (D : V 
       (F (u, Function.update s j a)) ^ 2 =
       𝔼 z : A, dist (F (u, s)) (F (u, s + Pi.single j z)) ^ 2 := fun u j s =>
     (Fintype.expect_equiv (Equiv.addLeft (s j)) _ _ fun z => by
-      simp only [Equiv.coe_addLeft, update_eq_add_single]).symm
+      rw [Equiv.coe_addLeft, Pi.update_eq_sub_add_single, Pi.single_add, ← add_assoc,
+        sub_add_cancel]).symm
   have hu : ∀ u ∈ B, πr π u * 𝔼 s, 𝔼 s', dist (F (u, s)) (F (u, s')) ^ 2 ≤
       12 * ∑ j : Fin m, ∑ u', pairW π D u u' * 𝔼 s, legs hash F j u u' s := by
     intro u hu
@@ -395,10 +379,10 @@ theorem demandEnergy_le_legs (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (D : V 
     _ ≤ ∑ u, 12 * ∑ j : Fin m, ∑ u', pairW π D u u' * 𝔼 s, legs hash F j u u' s :=
         sum_le_sum_of_subset_of_nonneg (subset_univ _) fun u _ _ =>
           mul_nonneg (by norm_num) (sum_nonneg fun j _ => sum_nonneg fun u' _ =>
-            mul_nonneg (hW0 u u') (expect_nonneg fun s _ => legs_nonneg hash F j u u' s))
+            mul_nonneg (hW0 u u') (expect_nonneg fun s _ => (by unfold legs; positivity)))
     _ = _ := by rw [← mul_sum, sum_comm]
 
-/-- **The lamp comparison** [OpenAI2026HamiltonianPermanent, proof of Theorem 5.1, (5.3)]. -/
+/-- **The lamp comparison** [OpenAI2026HamiltonianPermanent, proof of Theorem 5.1, (5.2)]. -/
 theorem demand_le (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (P D : V → V → ℝ) (hP0 : ∀ a b, 0 ≤ P a b)
     (hD0 : ∀ a b, 0 ≤ D a b) (hD1 : ∀ a, ∑ b, D a b = 1)
     (hDsym : ∀ a b, π a * D a b = π b * D b a) {β : ℝ} (hβ : 1 ≤ β)
