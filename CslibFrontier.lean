@@ -2366,6 +2366,7 @@ public import CslibFrontier.Logics.SecondOrder.Reduction
 public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Unsymmetrize
+public import CslibFrontier.Crypto.Primitives.CoverFreeFamily
 public import CslibFrontier.Languages.SQL.Expr
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Model
