@@ -20,9 +20,8 @@ points `x_i` and `y_k`, with barycenters `b` and `b'`, then
 contraction of barycenters under couplings [Sturm2003], which the proof of
 [OpenAI2026HamiltonianPermanent, Lemma 7.2] uses for its successive barycenters.
 
-The proof uses only the variance inequality of each barycenter, evaluated at the other, and the
-quadrilateral inequality (`Cslib.CAT0.dist_sq_add_dist_sq_le_sides`) for the quadrangles
-`b, y_k, b', x_i`, weighted by the coupling.
+Sturm's Theorem 6.3, equation (6.1), bounds the mean distance. Lifting both families to the
+coupling and applying weighted Cauchy–Schwarz yields the squared bound.
 
 ## Main results
 
@@ -50,28 +49,31 @@ theorem IsBarycenter.dist_sq_le_of_coupling {ι κ : Type*} [Fintype ι] [Fintyp
     (π : ι → κ → ℝ) (hπ : ∀ i k, 0 ≤ π i k) {x : ι → Y} {y : κ → Y} {b b' : Y}
     (hb : IsBarycenter (fun i => ∑ k, π i k) x b) (hb' : IsBarycenter (fun k => ∑ i, π i k) y b') :
     (∑ i, ∑ k, π i k) * dist b b' ^ 2 ≤ ∑ i, ∑ k, π i k * dist (x i) (y k) ^ 2 := by
-  have h1 := hb b'
-  have h2 := hb' b
-  -- the weighted quadrilateral inequality for `b, y_k, b', x_i`
-  have hq : ∑ i, ∑ k, π i k * (dist b (y k) ^ 2 + dist b' (x i) ^ 2) ≤
-      ∑ i, ∑ k, π i k * (dist b b' ^ 2 + dist b' (y k) ^ 2 + dist (y k) (x i) ^ 2 +
-        dist b (x i) ^ 2) :=
-    sum_le_sum fun i _ => sum_le_sum fun k _ =>
-      mul_le_mul_of_nonneg_left (by
-        have := dist_sq_add_dist_sq_le_sides b (y k) b' (x i)
-        linarith) (hπ i k)
-  simp only [mul_add, sum_add_distrib] at hq
-  simp only [sum_mul] at h1 h2
-  have hT : ∑ k, ∑ i, π i k = ∑ i, ∑ k, π i k := sum_comm
-  have e1 : ∑ k, ∑ i, π i k * dist b (y k) ^ 2 = ∑ i, ∑ k, π i k * dist b (y k) ^ 2 := sum_comm
-  have e2 : ∑ k, ∑ i, π i k * dist b' (y k) ^ 2 = ∑ i, ∑ k, π i k * dist b' (y k) ^ 2 := sum_comm
-  have e3 : ∑ k, ∑ i, π i k * dist b b' ^ 2 = ∑ i, ∑ k, π i k * dist b b' ^ 2 := sum_comm
-  have e4 : ∑ i, ∑ k, π i k * dist (y k) (x i) ^ 2 = ∑ i, ∑ k, π i k * dist (x i) (y k) ^ 2 :=
-    sum_congr rfl fun i _ => sum_congr rfl fun k _ => by rw [dist_comm]
-  have e5 : ∑ i, ∑ k, π i k * dist b b' ^ 2 = (∑ i, ∑ k, π i k) * dist b b' ^ 2 := by
-    rw [sum_mul]
-    exact sum_congr rfl fun i _ => by rw [sum_mul]
-  rw [dist_comm b' b] at h1
-  linarith
+  let w (t : ι × κ) := π t.1 t.2
+  let d (t : ι × κ) := dist (x t.1) (y t.2)
+  have hw (t : ι × κ) : 0 ≤ w t := hπ _ _
+  have h₁ : IsBarycenter w (fun t => x t.1) b := fun z => by
+    simpa only [Fintype.sum_prod_type, w, sum_mul] using hb z
+  have h₂ : IsBarycenter w (fun t => y t.2) b' := fun z => by
+    have h := hb' z
+    simp only [sum_mul] at h
+    rw [sum_comm, sum_comm (f := fun k i => π i k * dist z b' ^ 2),
+      sum_comm (f := fun k i => π i k * dist z (y k) ^ 2)] at h
+    simpa only [Fintype.sum_prod_type, w, sum_mul] using h
+  have hmean := IsBarycenter.sum_mul_dist_le hw h₁ h₂
+  change (∑ t, w t) * dist b b' ≤ ∑ t, w t * d t at hmean
+  have hmass := sum_nonneg (fun t (_ : t ∈ univ) => hw t)
+  have hsq : (∑ t, w t * d t) ^ 2 ≤ (∑ t, w t) * ∑ t, w t * d t ^ 2 :=
+    sum_sq_le_sum_mul_sum_of_sq_le_mul univ (fun t _ => hw t)
+      (fun t _ => mul_nonneg (hw t) (sq_nonneg _)) (fun t _ => by ring_nf; rfl)
+  have hbound : (∑ t, w t) * dist b b' ^ 2 ≤ ∑ t, w t * d t ^ 2 := by
+    rcases hmass.eq_or_lt with hz | hp
+    · rw [← hz, zero_mul]
+      exact sum_nonneg fun t _ => mul_nonneg (hw t) (sq_nonneg _)
+    · apply le_of_mul_le_mul_left _ hp
+      calc
+        _ = ((∑ t, w t) * dist b b') ^ 2 := by ring
+        _ ≤ _ := (pow_le_pow_left₀ (mul_nonneg hmass dist_nonneg) hmean 2).trans hsq
+  simpa only [Fintype.sum_prod_type, w, d] using hbound
 
 end Cslib.CAT0

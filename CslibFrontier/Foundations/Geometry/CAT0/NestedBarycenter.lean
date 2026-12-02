@@ -49,12 +49,6 @@ namespace Cslib.CAT0
 variable {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y] [Nonempty Y] {ι : Type*} [Fintype ι]
   (q : ι → ℝ) (hq : ∀ ℓ, 0 ≤ q ℓ)
 
-/-- A chosen barycenter. -/
-@[expose] noncomputable def bary (f : ι → Y) : Y := (exists_isBarycenter q hq f).choose
-
-theorem isBarycenter_bary (f : ι → Y) : IsBarycenter q f (bary q hq f) :=
-  (exists_isBarycenter q hq f).choose_spec
-
 variable {P : ℕ}
 
 /-- **Nested barycenters**: average the chart coordinates `a ≤ c < b` by successive barycenters,
@@ -93,54 +87,51 @@ theorem nestEx_of_not_lt {φ : (Fin P → ι) → ℝ} {a b : ℕ} (h : ¬(a < b
 
 /-- Two charts agree outside the coordinates `a ≤ c < b`. -/
 @[expose] def AgreeOutside (a b : ℕ) (θ θ' : Fin P → ι) : Prop :=
-  ∀ c : Fin P, ((c : ℕ) < a ∨ b ≤ c) → θ c = θ' c
+  Set.EqOn θ θ' {c | (c : ℕ) < a ∨ b ≤ c}
 
 omit [Fintype ι] in
-theorem AgreeOutside.update {a b : ℕ} {θ θ' : Fin P → ι} (h : AgreeOutside a b θ θ')
+private theorem AgreeOutside.update {a b : ℕ} {θ θ' : Fin P → ι} (h : AgreeOutside a b θ θ')
     (ha : a < P) (ℓ : ι) :
     AgreeOutside (a + 1) b (Function.update θ ⟨a, ha⟩ ℓ) (Function.update θ' ⟨a, ha⟩ ℓ) := by
   intro c hc
+  simp only [Set.mem_ofPred_eq] at hc
   by_cases hca : c = ⟨a, ha⟩
   · subst hca; simp
   · rw [Function.update_of_ne hca, Function.update_of_ne hca]
-    refine h c (hc.imp (fun h' => ?_) id)
+    refine h (hc.imp (fun h' => ?_) id)
     have : (c : ℕ) ≠ a := fun e => hca (Fin.ext e)
     omega
 
 omit [Fintype ι] in
-theorem AgreeOutside.trans {a b : ℕ} {θ θ' θ'' : Fin P → ι} (h : AgreeOutside a b θ θ')
-    (h' : AgreeOutside a b θ' θ'') : AgreeOutside a b θ θ'' := fun c hc => (h c hc).trans (h' c hc)
-
-omit [Fintype ι] in
-theorem AgreeOutside.of_update {a b : ℕ} {θ θ'' : Fin P → ι} (ha : a < P) (hab : a < b) {ℓ : ι}
+private theorem AgreeOutside.of_update {a b : ℕ} {θ θ'' : Fin P → ι}
+    (ha : a < P) (hab : a < b) {ℓ : ι}
     (h : AgreeOutside (a + 1) b (Function.update θ ⟨a, ha⟩ ℓ) θ'') : AgreeOutside a b θ θ'' := by
   intro c hc
+  simp only [Set.mem_ofPred_eq] at hc
   have hca : c ≠ ⟨a, ha⟩ := by
     rintro rfl; simp only [lt_self_iff_false, false_or] at hc; omega
-  rw [← h c (hc.imp (fun h' => by omega) id), Function.update_of_ne hca]
+  rw [← h (hc.imp (fun h' => by omega) id), Function.update_of_ne hca]
 
 omit [Fintype ι] in
-theorem AgreeOutside.eq {a b : ℕ} {θ θ' : Fin P → ι} (hab : ¬(a < b ∧ a < P))
+private theorem AgreeOutside.eq {a b : ℕ} {θ θ' : Fin P → ι} (hab : ¬(a < b ∧ a < P))
     (h : AgreeOutside a b θ θ') : θ = θ' := by
   rw [not_and_or, not_lt, not_lt] at hab
-  exact funext fun c => h c (by have := c.isLt; omega)
-
-omit [Fintype ι] in
-theorem AgreeOutside.refl (a b : ℕ) (θ : Fin P → ι) : AgreeOutside a b θ θ := fun _ _ => rfl
+  exact funext fun c => h (by change (c : ℕ) < a ∨ b ≤ (c : ℕ); have := c.isLt; omega)
 
 /-- **Congruence**: the nested barycenter depends only on the coordinates outside the averaged
 ones, and on the values of `F` at charts agreeing with them there. -/
-theorem nest_congr {F G : (Fin P → ι) → Y} {b : ℕ} :
-    ∀ (k a : ℕ), b - a = k → ∀ {θ θ' : Fin P → ι}, AgreeOutside a b θ θ' →
+theorem nest_congr {F G : (Fin P → ι) → Y} {b : ℕ} (a : ℕ) :
+    ∀ {θ θ' : Fin P → ι}, AgreeOutside a b θ θ' →
       (∀ θ'', AgreeOutside a b θ θ'' → F θ'' = G θ'') →
         nest q hq F a b θ = nest q hq G a b θ' := by
-  intro k
+  generalize hk : b - a = k
+  revert a
   induction k with
   | zero =>
     intro a hk θ θ' hθ hF
     have h : ¬(a < b ∧ a < P) := fun h => by omega
     rw [nest_of_not_lt q hq h, nest_of_not_lt q hq h, ← hθ.eq h]
-    exact hF θ (AgreeOutside.refl _ _ _)
+    exact hF θ (fun _ _ => rfl)
   | succ k ih =>
     intro a hk θ θ' hθ hF
     by_cases h : a < b ∧ a < P
@@ -149,20 +140,21 @@ theorem nest_congr {F G : (Fin P → ι) → Y} {b : ℕ} :
       funext ℓ
       exact ih (a + 1) (by omega) (hθ.update h.2 ℓ) fun θ'' h'' => hF θ'' (h''.of_update h.2 h.1)
     · rw [nest_of_not_lt q hq h, nest_of_not_lt q hq h, ← hθ.eq h]
-      exact hF θ (AgreeOutside.refl _ _ _)
+      exact hF θ (fun _ _ => rfl)
 
 /-- The nested barycenter does not depend on the averaged coordinates. -/
 theorem nest_congr_chart (F : (Fin P → ι) → Y) {a b : ℕ} {θ θ' : Fin P → ι}
     (h : AgreeOutside a b θ θ') : nest q hq F a b θ = nest q hq F a b θ' :=
-  nest_congr q hq _ a rfl h fun _ _ => rfl
+  nest_congr q hq a h fun _ _ => rfl
 
 /-- **A coordinate below the averaged ones** can be set inside the function: for `a < c`,
 `nest F c b (θ with coordinate a set to ℓ) = nest (F ∘ (set coordinate a to ℓ)) c b θ`. -/
-theorem nest_update_below (F : (Fin P → ι) → Y) {a' : Fin P} (ℓ' : ι) {b : ℕ} :
-    ∀ (k c : ℕ), b - c = k → (a' : ℕ) < c → ∀ θ : Fin P → ι,
+theorem nest_update_below (F : (Fin P → ι) → Y) {a' : Fin P} (ℓ' : ι) {b : ℕ} (c : ℕ) :
+    (a' : ℕ) < c → ∀ θ : Fin P → ι,
       nest q hq F c b (Function.update θ a' ℓ') =
         nest q hq (fun θ'' => F (Function.update θ'' a' ℓ')) c b θ := by
-  intro k
+  generalize hk : b - c = k
+  revert c
   induction k with
   | zero =>
     intro c hk hac θ
@@ -186,11 +178,12 @@ variable {q hq}
 
 /-- **Contraction of nested barycenters**: their squared distance is at most the nested mean of
 the squared distances. -/
-theorem dist_nest_sq_le (hq1 : ∑ ℓ, q ℓ = 1) (F G : (Fin P → ι) → Y) (b : ℕ) :
-    ∀ (k a : ℕ), b - a = k → ∀ θ : Fin P → ι, dist (nest q hq F a b θ) (nest q hq G a b θ) ^ 2 ≤
+theorem dist_nest_sq_le (hq1 : ∑ ℓ, q ℓ = 1) (F G : (Fin P → ι) → Y) (a b : ℕ) :
+    ∀ θ : Fin P → ι, dist (nest q hq F a b θ) (nest q hq G a b θ) ^ 2 ≤
       nestEx q (fun θ' => dist (F θ') (G θ') ^ 2) a b θ := by
   classical
-  intro k
+  generalize hk : b - a = k
+  revert a
   induction k with
   | zero =>
     intro a hk θ
@@ -224,10 +217,11 @@ variable (q hq)
 
 /-- **Splitting**: averaging the coordinates `a ≤ c' < b` is averaging those from `c` on, then
 those below `c`. -/
-theorem nest_split (F : (Fin P → ι) → Y) {b : ℕ} :
-    ∀ (k a c : ℕ), c - a = k → a ≤ c → c ≤ b → ∀ θ : Fin P → ι,
+theorem nest_split (F : (Fin P → ι) → Y) {b : ℕ} (a c : ℕ) :
+    a ≤ c → c ≤ b → ∀ θ : Fin P → ι,
       nest q hq F a b θ = nest q hq (fun θ' => nest q hq F c b θ') a c θ := by
-  intro k
+  generalize hk : c - a = k
+  revert a c
   induction k with
   | zero =>
     intro a c hk hac hcb θ
@@ -248,18 +242,11 @@ theorem nest_split (F : (Fin P → ι) → Y) {b : ℕ} :
       have h3 : ¬(c < b ∧ c < P) := fun h => by omega
       rw [nest_of_not_lt q hq h1, nest_of_not_lt q hq h2, nest_of_not_lt q hq h3]
 
-/-- A barycenter of a constant family is the constant. -/
-theorem bary_const (hq1 : ∑ ℓ, q ℓ = 1) (o : Y) : bary q hq (fun _ : ι => o) = o := by
-  have h1 := isBarycenter_bary q hq fun _ : ι => o
-  have h2 : IsBarycenter q (fun _ : ι => o) o := fun y => by
-    simp only [dist_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero,
-      Finset.sum_const_zero, zero_add, Finset.sum_mul, le_refl]
-  exact IsBarycenter.unique (by rw [hq1]; norm_num) h1 h2
-
 /-- The nested barycenter of a constant is the constant. -/
-theorem nest_const (hq1 : ∑ ℓ, q ℓ = 1) (o : Y) (b : ℕ) :
-    ∀ (k a : ℕ), b - a = k → ∀ θ : Fin P → ι, nest q hq (fun _ => o) a b θ = o := by
-  intro k
+theorem nest_const (hq1 : ∑ ℓ, q ℓ = 1) (o : Y) (a b : ℕ) :
+    ∀ θ : Fin P → ι, nest q hq (fun _ => o) a b θ = o := by
+  generalize hk : b - a = k
+  revert a
   induction k with
   | zero =>
     intro a hk θ
@@ -276,9 +263,10 @@ theorem nest_const (hq1 : ∑ ℓ, q ℓ = 1) (o : Y) (b : ℕ) :
 
 omit [CompleteCAT0Space Y] [Nonempty Y] in
 include hq in
-theorem nestEx_mono {φ ψ : (Fin P → ι) → ℝ} (hφψ : ∀ θ, φ θ ≤ ψ θ) (b : ℕ) :
-    ∀ (k a : ℕ), b - a = k → ∀ θ : Fin P → ι, nestEx q φ a b θ ≤ nestEx q ψ a b θ := by
-  intro k
+theorem nestEx_mono {φ ψ : (Fin P → ι) → ℝ} (hφψ : ∀ θ, φ θ ≤ ψ θ) (a b : ℕ) :
+    ∀ θ : Fin P → ι, nestEx q φ a b θ ≤ nestEx q ψ a b θ := by
+  generalize hk : b - a = k
+  revert a
   induction k with
   | zero =>
     intro a hk θ
@@ -295,9 +283,10 @@ theorem nestEx_mono {φ ψ : (Fin P → ι) → ℝ} (hφψ : ∀ θ, φ θ ≤ 
       exact hφψ θ
 
 omit [CompleteCAT0Space Y] [Nonempty Y] in
-theorem nestEx_const (hq1 : ∑ ℓ, q ℓ = 1) (c : ℝ) (b : ℕ) :
-    ∀ (k a : ℕ), b - a = k → ∀ θ : Fin P → ι, nestEx q (fun _ => c) a b θ = c := by
-  intro k
+theorem nestEx_const (hq1 : ∑ ℓ, q ℓ = 1) (c : ℝ) (a b : ℕ) :
+    ∀ θ : Fin P → ι, nestEx q (fun _ => c) a b θ = c := by
+  generalize hk : b - a = k
+  revert a
   induction k with
   | zero =>
     intro a hk θ
@@ -311,10 +300,11 @@ theorem nestEx_const (hq1 : ∑ ℓ, q ℓ = 1) (c : ℝ) (b : ℕ) :
 
 omit [CompleteCAT0Space Y] [Nonempty Y] in
 /-- Nested averages commute with uniform expectations. -/
-theorem nestEx_expect {Ω : Type*} [Fintype Ω] (φ : Ω → (Fin P → ι) → ℝ) (b : ℕ) :
-    ∀ (k a : ℕ), b - a = k → ∀ θ : Fin P → ι,
+theorem nestEx_expect {Ω : Type*} [Fintype Ω] (φ : Ω → (Fin P → ι) → ℝ) (a b : ℕ) :
+    ∀ θ : Fin P → ι,
       nestEx q (fun θ' => 𝔼 ω, φ ω θ') a b θ = 𝔼 ω, nestEx q (φ ω) a b θ := by
-  intro k
+  generalize hk : b - a = k
+  revert a
   induction k with
   | zero =>
     intro a hk θ
