@@ -84,7 +84,7 @@ structure CRSProtocol (enc : α ↪ List Bool) where
   /-- The decision on an instance and the common string concatenated with the proof. -/
   verify : α × List Bool → Bool
   /-- On the permitted input lengths, this certificate gives polynomial time in the instance. -/
-  computableInPolyTime_verify : ComputableInPolyTime verify (encPair enc encBits) encBool
+  computableInPolyTime_verify : ComputableInPolyTime verify (encProd enc encBits) encBool
   /-- The honest prover's private coin count, which can depend on the entire instance. -/
   privateCoins : α → ℕ
   /-- Produce one proof given the instance, common randomness and private coins. -/
@@ -121,7 +121,7 @@ structure CRSTranscriptSimulator (enc : α ↪ List Bool) where
   sample : α × List Bool → CRSTranscript
   /-- The sampler is a native polynomial-time function of the instance and the private bits. -/
   computableInPolyTime_sample :
-    ComputableInPolyTime sample (encPair enc encBits) encCRSTranscript
+    ComputableInPolyTime sample (encProd enc encBits) encCRSTranscript
 
 /-- The simulator's output law, with only the instance as input. -/
 noncomputable def CRSTranscriptSimulator.run {enc : α ↪ List Bool}

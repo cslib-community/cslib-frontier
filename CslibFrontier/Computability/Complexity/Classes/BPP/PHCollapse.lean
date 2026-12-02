@@ -35,7 +35,7 @@ classes.
 The proof proceeds by induction on the hierarchy level `k`. At level `k + 1`, a language `A` in
 `Σ_{k+1}^P` is the existential projection of a language `B` in `Π_k^P`. By the induction
 hypothesis and closure of `BPP` under complementation, `B` lies in `BPP`. Amplifying the `BPP`
-verifier for `B` to exponentially small error `2^{-(|encPair (a, w)| + 2)}` lets us swap the
+verifier for `B` to exponentially small error `2^{-(|encProd (a, w)| + 2)}` lets us swap the
 existential witness quantifier with the random coin quantifier via a union bound over all
 `2^{p(|enc a|)}` candidate witnesses, reducing membership in `A` to a `BPP` query on an `NP`
 language `C`. Applying `NP ⊆ BPP` to `C` and amplifying its error to `1 / 16` yields a `BPP`
@@ -83,10 +83,10 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
   | k + 1, α, enc => by
       intro A hA
       obtain ⟨p, B, hB, rfl⟩ := mem_SigmaP_succ_iff.mp hA
-      have hBc_BPP : Bᶜ ∈ BPP (encPair enc encBits) :=
-        SigmaP_subset_BPP_of_NP_subset_BPP hNP k (encPair enc encBits)
+      have hBc_BPP : Bᶜ ∈ BPP (encProd enc encBits) :=
+        SigmaP_subset_BPP_of_NP_subset_BPP hNP k (encProd enc encBits)
           (compl_mem_SigmaP_iff.mpr hB)
-      have hB_BPP : B ∈ BPP (encPair enc encBits) := by
+      have hB_BPP : B ∈ BPP (encProd enc encBits) := by
         simpa [compl_compl] using compl_mem_BPP hBc_BPP
       obtain ⟨r1, V, hV, hVB⟩ :=
         mem_BPP_iff_forall_decidesWithErrorExponent.mp hB_BPP (Polynomial.X + 2)
@@ -94,30 +94,30 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
       let R1Poly : Polynomial ℕ := r1.comp LPoly
       let C : Set (α × List Bool) :=
         {ar | ∃ w : List Bool, w.length = p.eval (enc ar.1).length ∧ V ((ar.1, w), ar.2) = true}
-      have hC_NP : C ∈ NP (encPair enc encBits) := by
+      have hC_NP : C ∈ NP (encProd enc encBits) := by
         refine mem_NP.mpr ⟨p, fun x => V ((x.1.1, x.2.take (p.eval (enc x.1.1).length)), x.1.2),
           ?_, fun ar => ?_⟩
         · have hpLen : ComputableInPolyTime
               (fun x : (α × List Bool) × List Bool => p.eval (enc x.1.1).length)
-              (encPair (encPair enc encBits) encBits) encUnary :=
+              (encProd (encProd enc encBits) encBits) encUnary :=
             ((ComputableInPolyTime.unary_eval p).comp
               (ComputableInPolyTime.encoding_length enc)).comp
               ((ComputableInPolyTime.fst enc encBits).comp (ComputableInPolyTime.fst _ _))
           have hw : ComputableInPolyTime
               (fun x : (α × List Bool) × List Bool => x.2.take (p.eval (enc x.1.1).length))
-              (encPair (encPair enc encBits) encBits) encBits :=
+              (encProd (encProd enc encBits) encBits) encBits :=
             ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd _ _) hpLen
           have ha : ComputableInPolyTime (fun x : (α × List Bool) × List Bool => x.1.1)
-              (encPair (encPair enc encBits) encBits) enc :=
+              (encProd (encProd enc encBits) encBits) enc :=
             (ComputableInPolyTime.fst enc encBits).comp (ComputableInPolyTime.fst _ _)
           have hr : ComputableInPolyTime (fun x : (α × List Bool) × List Bool => x.1.2)
-              (encPair (encPair enc encBits) encBits) encBits :=
+              (encProd (encProd enc encBits) encBits) encBits :=
             (ComputableInPolyTime.snd enc encBits).comp (ComputableInPolyTime.fst _ _)
           exact hV.comp ((ha.prod hw).prod hr)
         · exact (List.exists_length_eq_take_iff
-            (p.monotone_eval (length_le_encPair_left enc encBits ar))).symm
-      have hC_BPP : C ∈ BPP (encPair enc encBits) :=
-        NP_subset_BPP_of_encBits hNP (encPair enc encBits) hC_NP
+            (p.monotone_eval (length_le_encProd_left enc encBits ar))).symm
+      have hC_BPP : C ∈ BPP (encProd enc encBits) :=
+        NP_subset_BPP_of_encBits hNP (encProd enc encBits) hC_NP
       obtain ⟨r2, U, hU, hUC⟩ :=
         mem_BPP_iff_forall_decidesWithErrorExponent.mp hC_BPP 4
       let L2Poly : Polynomial ℕ := 2 * Polynomial.X + 1 + R1Poly
@@ -125,10 +125,10 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
       let F : α × List Bool → Bool := fun x =>
         U ((x.1, x.2.take (R1Poly.eval (enc x.1).length)),
           x.2.drop (R1Poly.eval (enc x.1).length))
-      have hF : ComputableInPolyTime F (encPair enc encBits) encBool := by
+      have hF : ComputableInPolyTime F (encProd enc encBits) encBool := by
         have hR1 : ComputableInPolyTime
             (fun x : α × List Bool => R1Poly.eval (enc x.1).length)
-            (encPair enc encBits) encUnary :=
+            (encProd enc encBits) encUnary :=
           ((ComputableInPolyTime.unary_eval R1Poly).comp
             (ComputableInPolyTime.encoding_length enc)).comp (ComputableInPolyTime.fst _ _)
         exact hU.comp (((ComputableInPolyTime.fst _ _).prod
@@ -142,20 +142,20 @@ private theorem SigmaP_subset_BPP_of_NP_subset_BPP (hNP : NP encBits ⊆ BPP enc
       set R1 := R1Poly.eval n
       set R2 := R2Poly.eval n
       have hR1R2 : (R1Poly + R2Poly).eval n = R1 + R2 := Polynomial.eval_add
-      have hL_eq : ∀ w : List Bool, w.length = m → (encPair enc encBits (a, w)).length = L := by
+      have hL_eq : ∀ w : List Bool, w.length = m → (encProd enc encBits (a, w)).length = L := by
         intro w hw
-        simp only [L, LPoly, length_encPair, encBits_apply, hw, Polynomial.eval_add,
+        simp only [L, LPoly, length_encProd, encBits_apply, hw, Polynomial.eval_add,
           Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat, n, m]
       have hL2_eq : ∀ r : List Bool, r.length = R1 →
-          (encPair enc encBits (a, r)).length = L2Poly.eval n := by
+          (encProd enc encBits (a, r)).length = L2Poly.eval n := by
         intro r hr
-        simp only [L2Poly, length_encPair, encBits_apply, hr, Polynomial.eval_add,
+        simp only [L2Poly, length_encProd, encBits_apply, hr, Polynomial.eval_add,
           Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat, n, R1]
       have hr2_eq : ∀ r : List Bool, r.length = R1 →
-          r2.eval (encPair enc encBits (a, r)).length = R2 := by
+          r2.eval (encProd enc encBits (a, r)).length = R2 := by
         intro r hr; rw [hL2_eq r hr]; simp [R2, R2Poly]
       have hr1_eq : ∀ w : List Bool, w.length = m →
-          r1.eval (encPair enc encBits (a, w)).length = R1 := by
+          r1.eval (encProd enc encBits (a, w)).length = R1 := by
         intro w hw; rw [hL_eq w hw]; simp [R1, R1Poly, L]
       have hcomb : ∀ (b : Bool),
           3 * 2 ^ R1 ≤ 4 * (Finset.univ.filter fun r : Fin R1 → Bool =>

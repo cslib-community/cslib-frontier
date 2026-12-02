@@ -56,9 +56,9 @@ open Cslib.Complexity
 /-! ### Two-Bit `ℤ/4ℤ` Arithmetic (`Bool × Bool`) -/
 
 /-- Encoding for two-bit residues modulo `4` (`(b0, b1)` representing `b0 + 2 * b1`), stored
-LSB-first as a framed pair `encPair encBool encBool` (framed low bit followed by high bit;
+LSB-first as a framed pair `encProd encBool encBool` (framed low bit followed by high bit;
 fixed width 4 bits). -/
-abbrev encZ4 : (Bool × Bool) ↪ List Bool := encPair encBool encBool
+abbrev encZ4 : (Bool × Bool) ↪ List Bool := encProd encBool encBool
 
 /-- Framed list encoding of two-bit residues modulo `4` (`encList encZ4`): concatenation of
 framed 4-bit `encZ4` entries. -/

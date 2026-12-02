@@ -231,7 +231,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 /-- **Every problem in `AP` has a polynomial-time game verifier.** -/
 theorem exists_isGameVerifier_of_mem_AP (h : A ∈ AP enc) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsGameVerifier enc p V A := by
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsGameVerifier enc p V A := by
   obtain ⟨t, ht, k, State, hfinite, atm, hdecides⟩ := h
   obtain ⟨c, d, hle⟩ := ht.exists_le
   exact ⟨_, atm.gameVerifier enc, atm.computableInPolyTime_gameVerifier,

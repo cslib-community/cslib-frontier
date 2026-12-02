@@ -71,7 +71,7 @@ within time `c * B a + c` and outputs `[V (a, w)]` for a uniformly random `w` of
 theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ : α → ℕ}
     {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {B : α → ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair enc encBits) encBool T S)
+    (hV : ComputableInO V (encProd enc encBits) encBool T S)
     (hB : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ B a) :
     ∃ (c k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
       ∀ a, (∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom (c * B a + c)
@@ -159,7 +159,7 @@ uniformly random `w` of length `ℓ a`. -/
 theorem exists_machine_sampleVerify {V : α × List Bool → Bool} {ℓ : α → ℕ} {t : ℕ → ℕ}
     {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair enc encBits) encBool T S)
+    (hV : ComputableInO V (encProd enc encBits) encBool T S)
     (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C) :
     ∃ (c₁ c₂ k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
       ∀ a, (∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom (c₁ * t (enc a).length + c₂)

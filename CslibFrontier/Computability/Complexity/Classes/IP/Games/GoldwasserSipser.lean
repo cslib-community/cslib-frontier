@@ -243,8 +243,8 @@ theorem computableInPolyTime_amVerifier {enc : α ↪ List Bool}
     {msg : α × List Bool × ℕ × List Bool → List Bool} {dec : α × List Bool × List Bool → Bool}
     (hmsg : ComputableInPolyTime msg (encMsgInput enc) encBits)
     (hdec : ComputableInPolyTime dec (encDecInput enc) encBool) :
-    ComputableInPolyTime (amVerifier enc G ρ B Z T msg dec) (encPair enc encBits) encBool := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length) (encPair enc encBits)
+    ComputableInPolyTime (amVerifier enc G ρ B Z T msg dec) (encProd enc encBits) encBool := by
+  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length) (encProd enc encBits)
       encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   have hB := (ComputableInPolyTime.unary_eval B).comp hn
   have hG := (computableInPolyTime_evalShape G).comp hn

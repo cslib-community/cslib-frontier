@@ -93,7 +93,7 @@ open ClauseSet.Sparsification (threshold base one_le_threshold BranchingRule)
 abbrev State : Type := List (CNF ℕ) × Bool
 
 /-- States encoded as framed tuples. -/
-private abbrev encState : State ↪ List Bool := encPair (encList encCNF) encBool
+private abbrev encState : State ↪ List Bool := encProd (encList encCNF) encBool
 
 /-- One step of the depth-first search of the sparsification tree, for width `K` and the
 thresholds `threshold K α`: a sparse formula on top of the stack is popped and the decider `g` is
@@ -403,7 +403,7 @@ private theorem exists_computableInO_step (K α : ℕ) {g : CNF ℕ → Bool} {t
   have hN' := (hN.mono (d' := D) (e' := eN) (by omega) le_rfl).inO
   have hleaf := hT'.prod (hO.inO.comp (hB'.prod (hg.comp hH')))
   have h := hE'.ite hI' (hS'.ite hleaf hN')
-  have h4 (p : Bool × Bool) : (encPair encBool encBool p).length = 4 := by simp
+  have h4 (p : Bool × Bool) : (encProd encBool encBool p).length = 4 := by simp
   refine ⟨D, (h.mono (5 ^ dO + 7) (fun s => ?_) (fun s => ?_))⟩ <;>
   · simp only [Function.comp_apply, h4]
     generalize ((encState s).length + 1) ^ D = P
@@ -428,7 +428,7 @@ private def stateBound (K α : ℕ) (φ : CNF ℕ) : ℕ :=
   2 * ((φ.numVars * (K * base K α ^ (2 * K)) + 1) * (2 * nodeBound K α φ + 1)) + 2
 
 private theorem length_encLiteral_le {φ : CNF ℕ} {D : Clause ℕ} (hD : D ∈ φ) {l : Literal ℕ}
-    (hl : l ∈ D) : (encPair encNat encBool l).length ≤ (encCNF φ).length :=
+    (hl : l ∈ D) : (encProd encNat encBool l).length ≤ (encCNF φ).length :=
   (length_le_encList_of_mem _ hl).trans (length_le_encList_of_mem _ hD)
 
 section Sizes
@@ -458,7 +458,7 @@ private theorem length_encState_le {stk : List {ψ : CNF ℕ // Normalized K ψ}
     exact length_encCNF_walk_le hK hα hkK hw
   rw [List.length_map] at h
   have h' := h.trans (Nat.mul_le_mul_right _ hstk)
-  simp only [encState, length_encPair, encBool_apply, List.length_singleton, stateBound]
+  simp only [encState, length_encProd, encBool_apply, List.length_singleton, stateBound]
   omega
 
 end Sizes

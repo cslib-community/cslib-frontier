@@ -308,7 +308,7 @@ instance : DecidablePred (· ∈ OV) := fun p =>
 
 /-- Instances of the orthogonal vectors problem, encoded as pairs of lists of bit vectors. -/
 def encOV : List (List Bool) × List (List Bool) ↪ List Bool :=
-  encPair (encList encBits) (encList encBits)
+  encProd (encList encBits) (encList encBits)
 
 /-- The dimension of an instance of the orthogonal vectors problem: the length of its longest
 vector. -/

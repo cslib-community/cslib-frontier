@@ -325,12 +325,12 @@ def IsIPGameVerifier (enc : α ↪ List Bool) (G : List (GamePlayer × Polynomia
 and the transcript so far, nested to the right. The instance is encoded with `enc`, the coins and
 the transcript as raw bits. -/
 abbrev IPGame.encMsgInput (enc : α ↪ List Bool) : α × List Bool × ℕ × List Bool ↪ List Bool :=
-  encPair enc (encPair encBits (encPair encUnary encBits))
+  encProd enc (encProd encBits (encProd encUnary encBits))
 
 /-- The input of a verifier's decision: the instance, the coins and the whole transcript, nested to
 the right. The instance is encoded with `enc`, the coins and the transcript as raw bits. -/
 abbrev IPGame.encDecInput (enc : α ↪ List Bool) : α × List Bool × List Bool ↪ List Bool :=
-  encPair enc (encPair encBits encBits)
+  encProd enc (encProd encBits encBits)
 
 /-- The problems with polynomial-time private-coin game verifiers whose moves follow the pattern
 `π`, with polynomially many coins and polynomially long messages, with respect to the encoding
@@ -422,7 +422,7 @@ theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn 
       (fun x => agrees (fun j p => msg (a x, c x, j, p)) (g x) (j₀ x) (p₀ x) (t₀ x))
       encIn encBool := by
   let encAg : (((α × List Bool) × AgreesState) × (GamePlayer × ℕ)) ↪ List Bool :=
-    encPair (encPair (encPair enc encBits) encAgreesState) (encPair encGamePlayer encUnary)
+    encProd (encProd (encProd enc encBits) encAgreesState) (encProd encGamePlayer encUnary)
   have hstep : ComputableInPolyTime
       (fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) => agreesStep msg q.1.1 q.1.2 q.2)
       encAg encAgreesState := by
@@ -443,8 +443,8 @@ theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn 
       ((PolyBounded.const 4).mul (hp₀.polyBounded_length.add ht₀.polyBounded_length))).add
         (.const 6)
   have hspec := ComputableInPolyTime.foldlWith_spec
-    (encP := encPair enc encBits) (encB := encAgreesState)
-    (encA := encPair encGamePlayer encUnary) (encL := encGameShape)
+    (encP := encProd enc encBits) (encB := encAgreesState)
+    (encA := encProd encGamePlayer encUnary) (encL := encGameShape)
     (par := fun x => (a x, c x)) (list := g)
     (init := fun x => { j := j₀ x, p := p₀ x, t := t₀ x, ok := true }) (step := agreesStep msg)
     (ha.prod hc) hg (by fun_prop) hstep
@@ -459,9 +459,9 @@ theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn 
     (fun x pre st hpre ⟨hj', hlen'⟩ => by
       have hpfx : pre.length ≤ (encGameShape (g x)).length :=
         hpre.length_le.trans
-          (SizedListEncoding.length_le (encA := encPair encGamePlayer encUnary)
+          (SizedListEncoding.length_le (encA := encProd encGamePlayer encUnary)
             (encL := encGameShape) _)
-      simp only [encAgreesState_apply, length_encPair, encUnary_apply,
+      simp only [encAgreesState_apply, length_encProd, encUnary_apply,
         List.length_replicate, encBits_apply, encBool_apply, List.length_singleton]
       omega)
   exact (encAgreesState_ok_polyTime hspec.1).of_enc_eq fun x => by
