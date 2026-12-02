@@ -38,6 +38,8 @@ is not proved here.
 * `isRandPrefixFreeEncoding_modifyLast_add`: adding a uniform key to the last block of a
   non-empty message, `rpf(k, (a₁, …, aᵥ)) = (a₁, …, aᵥ₋₁, aᵥ ⊕ k)`, is a randomized
   `1/|X|`-prefix-free encoding (§6.7, "A simple rpf").
+* `isRandPrefixFreeEncoding_append_singleton`: appending a uniform block is randomized
+  `1/|X|`-prefix-free, including for the empty message (Exercise 6.15).
 * `isRandPrefixFreeEncoding_cmacRpf`: for `0 < n` and two independent uniform keys, CMAC's
   encoding is randomized `2⁻ⁿ`-prefix-free.
 * `length_cmacRpf_le`: for `0 < n` and `1 ≤ ℓ`, CMAC's encoding of a message of at most `nℓ` bits
@@ -57,7 +59,7 @@ for these hypotheses are in `CslibFrontierTests.Crypto.RandPrefixFreeEncoding`.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], version 0.6,
-  Definitions 6.5 and 6.6 and §6.7 (pp. 236–237), and §6.10 (p. 242).
+  Definitions 6.5 and 6.6 and §6.7 (pp. 236–237), §6.10 (p. 242), and Exercise 6.15 (p. 250).
 -/
 
 public section
@@ -189,6 +191,39 @@ theorem isRandPrefixFreeEncoding_modifyLast_add (X : Type*) [Fintype X] [Nonempt
         refine (Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun k _ hk =>
           hm (Subtype.ext ((hd k k hk).2 rfl)))).trans_le zero_le_one
       · simpa only [prefixCompatible_comm] using key m₁ m₀ hgt
+
+/-! ### Appending a uniform block -/
+
+/-- Appending one uniform block is a randomized `1/|X|`-prefix-free encoding
+([BonehShoup2023], Version 0.6, Exercise 6.15, printed p. 250). The result holds on
+all lists over a nonempty finite block alphabet `X`, including the book's lists of length
+at most `ℓ`. Appending one block makes each encoding nonempty and increases its length by one. -/
+theorem isRandPrefixFreeEncoding_append_singleton (X : Type*) [Fintype X] [Nonempty X] :
+    IsRandPrefixFreeEncoding (PMF.uniformOfFintype X) (fun k (m : List X) => m ++ [k])
+      (Fintype.card X : ℝ≥0∞)⁻¹ := by
+  classical
+  have shorter (xs ys : List X) (hlt : xs.length < ys.length) :
+      (Finset.univ.filter fun k => PrefixCompatible (xs ++ [k]) (ys ++ [k])).card ≤ 1 := by
+    have key (k : X) (hc : PrefixCompatible (xs ++ [k]) (ys ++ [k])) :
+        k = ys[xs.length] := by
+      rcases hc with hp | hp
+      · simpa [List.getElem_append_left hlt] using hp.getElem (i := xs.length) (by simp)
+      · have hle := hp.length_le
+        simp only [List.length_append, List.length_singleton] at hle
+        omega
+    exact Finset.card_le_one.mpr fun a ha b hb =>
+      (key a (Finset.mem_filter.mp ha).2).trans (key b (Finset.mem_filter.mp hb).2).symm
+  simpa using IsRandPrefixFreeEncoding.of_card_le (c := 1) (rpf := fun k (m : List X) => m ++ [k])
+    (fun k m => by simp) fun xs ys hne => by
+      rcases lt_trichotomy xs.length ys.length with hlt | heq | hgt
+      · exact shorter xs ys hlt
+      · refine Finset.card_le_one.mpr fun k hk _ _ => ?_
+        have hlen : (xs ++ [k]).length = (ys ++ [k]).length := by simp [heq]
+        have hc := (Finset.mem_filter.mp hk).2
+        have happ := hc.elim (fun hp => hp.eq_of_length hlen)
+          (fun hp => (hp.eq_of_length hlen.symm).symm)
+        exact (hne (List.append_inj happ heq).1).elim
+      · simpa only [prefixCompatible_comm] using shorter ys xs hgt
 
 /-! ### CMAC's encoding -/
 
