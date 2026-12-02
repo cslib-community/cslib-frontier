@@ -26,10 +26,11 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
   `κ : ℕ` to a closed interactive machine `G κ : Machine OracleSpec.empty GSpec`. The environment
   `Z`, the adversary/simulator `A`/`S`, and the protocol `π` (as well as any outer hybrid protocol
   `ρ` and its subroutine `σ`) share oracle access to the **same** live stateful instance `G κ`.
-* **Non-programmability by the simulator:** In `GlobalExec G π A C Z κ z`, `Z` calls `GSpec`
-  directly alongside the party port and `A`; neither `A` nor `S` sits between `Z` and `G`, so `S`
-  may query `G κ` but cannot intercept, reset, or equivocate `G`'s answers to `Z` or honest
-  parties.
+* **Non-programmability by the simulator (wiring / no-interposition):** In
+  `GlobalExec G π A C Z κ z`, `Z` calls `GSpec` directly alongside the party port and `A`; neither
+  `A` nor `S` sits between `Z` and `G`, so `S` cannot intercept or alter `Z`'s direct calls to `G`
+  (or honest parties' direct calls to `G`). Whether `G κ`'s state is immutable or writable through
+  `S`'s own `GSpec` queries depends on `G`'s own API.
 * **Call-bounded budgets:** As throughout `CslibFrontier/Crypto/Protocols/UC`, budgets
   (`Machine.IsBounded`, `PolyBounded`) count oracle calls and private samples per activation only,
   leaving local computation unbounded (`#6043`). Single-session shared-setup EUC composition

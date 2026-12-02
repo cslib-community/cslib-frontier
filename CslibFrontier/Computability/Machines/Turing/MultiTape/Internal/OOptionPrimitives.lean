@@ -46,7 +46,7 @@ theorem optionElimWithInput {α β γ : Type}
     (hvalue : ComputableInO value encA (encOption encB) Tv Sv)
     (hfallback : ComputableInO fallback encA encC Tnone Snone)
     (hbody : ComputableInO (fun p : α × β => body p.1 p.2)
-      (encPair encA encB) encC Tbody Sbody) :
+      (encProd encA encB) encC Tbody Sbody) :
     ComputableInO (fun a => (value a).elim (fallback a) (body a)) encA encC
       (fun a => 2 * Tv a + (encA a).length +
         (value a).elim (Tnone a) (fun b => Tbody (a, b)))

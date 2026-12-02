@@ -145,7 +145,7 @@ noncomputable def checkPadded (ntm : MultiTapeNTM k Bool State) (x : List Bool �
 /-- Checking a padded instance is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkPadded (ntm : MultiTapeNTM k Bool State) :
-    ComputableInPolyTime ntm.checkPadded (encPair encBits encBits) encBool := by
+    ComputableInPolyTime ntm.checkPadded (encProd encBits encBits) encBool := by
   exact ntm.computableInPolyTime_checkChoices.comp
     ((ComputableInPolyTime.undelimit.comp (.fst encBits encBits)).prod (.snd encBits encBits))
 
@@ -537,15 +537,15 @@ theorem preimage_append_two_pow_mem_NEXP {B : Set (List Bool)} (hB : B ∈ NP en
   have := padTime_add_one_le (d := 0) (le_refl n) (le_refl n)
   simp only [pow_zero, zero_add, T₀] at this ⊢; omega
 
-/-- Pulling back `B ∈ P (encPair encBits encBits)` along
+/-- Pulling back `B ∈ P (encProd encBits encBits)` along
 `(a, y) ↦ (delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true, y)`, where `f` is
-polynomial-time in unary, gives a problem in `EXP (encPair enc encBits)`. -/
+polynomial-time in unary, gives a problem in `EXP (encProd enc encBits)`. -/
 theorem preimage_pad_prod_id_mem_EXP {B : Set (List Bool × List Bool)}
-    (hB : B ∈ P (encPair encBits encBits)) {f : ℕ → ℕ}
+    (hB : B ∈ P (encProd encBits encBits)) {f : ℕ → ℕ}
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f encUnary encUnary) :
     (fun p : α × List Bool =>
       (delimit (enc p.1) ++ List.replicate (2 ^ f (enc p.1).length) true, p.2)) ⁻¹' B ∈
-      EXP (encPair enc encBits) := by
+      EXP (encProd enc encBits) := by
   obtain ⟨d, hd⟩ := mem_P_iff_exists_mem_DTIME.mp hB
   obtain ⟨d₀, hpad⟩ := exists_computableInO_two_pow_length hf
   have hg := ((computableInO_delimit_append_replicate (t := fun n => 2 ^ f n) hpad).comp
@@ -555,7 +555,7 @@ theorem preimage_pad_prod_id_mem_EXP {B : Set (List Bool × List Bool)}
   refine DTIME_two_pow_subset_EXP (h := fun N => (d₀ + d + 2) * (N + c * (N + 1) ^ e + 3))
     (by fun_prop) (preimage_mem_DTIME (C := 4) hd hg fun p => ?_)
   set n := (enc p.1).length
-  set N := (encPair enc encBits p).length
+  set N := (encProd enc encBits p).length
   have hnN : 2 * n + 1 + p.2.length = N := by simp [N, n]
   set X := N + c * (N + 1) ^ e with hX
   have hfX : f n ≤ X := (hce n).trans
@@ -566,20 +566,20 @@ theorem preimage_pad_prod_id_mem_EXP {B : Set (List Bool × List Bool)}
   have hXE : 2 ^ X ≤ 2 ^ E := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
   have hT := (padTime_add_one_le (n := n) (d := d₀) (by omega) hfX).trans
     (Nat.pow_le_pow_right (by norm_num) (by nlinarith : (d₀ + 2) * X + 2 ≤ E))
-  have hlen : (encPair encBits encBits
+  have hlen : (encProd encBits encBits
       (delimit (enc p.1) ++ List.replicate (2 ^ f n) true, p.2)).length + 1 ≤ 2 ^ (X + 3) := by
     have h2f : 2 ^ f n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) hfX
-    simp only [length_encPair, encBits_apply, List.length_append, length_delimit,
+    simp only [length_encProd, encBits_apply, List.length_append, length_delimit,
       List.length_replicate, pow_add]
     omega
   have hpow := pow_le_two_pow_mul_of_add_one_le (d := d) (e := d₀ + d + 2) hlen (by omega)
   rw [← hE] at hpow; omega
 
-/-- Pulling back `B ∈ P (encPair encBits encUnary)` along
+/-- Pulling back `B ∈ P (encProd encBits encUnary)` along
 `a ↦ (delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true, 2 ^ g (enc a).length)`, where
 `f` and `g` are polynomial-time in unary with `n ≤ f n`, gives a problem in `EXP enc`. -/
 theorem preimage_pad_prod_two_pow_mem_EXP {B : Set (List Bool × ℕ)}
-    (hB : B ∈ P (encPair encBits encUnary)) {f g : ℕ → ℕ}
+    (hB : B ∈ P (encProd encBits encUnary)) {f g : ℕ → ℕ}
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f encUnary encUnary) (hnf : ∀ n, n ≤ f n)
     (hg : Turing.MultiTapeTM.ComputableInPolyTime g encUnary encUnary) :
     (fun a : α =>
@@ -604,11 +604,11 @@ theorem preimage_pad_prod_two_pow_mem_EXP {B : Set (List Bool × ℕ)}
     (Nat.pow_le_pow_right (by norm_num) (by nlinarith : (d₀ + 2) * X + 2 ≤ E))
   have hT_g := (padTime_add_one_le (d := d₁) hnX (Nat.le_add_left (g n) (f n))).trans
     (Nat.pow_le_pow_right (by norm_num) (by nlinarith : (d₁ + 2) * X + 2 ≤ E))
-  have hlen : (encPair encBits encUnary
+  have hlen : (encProd encBits encUnary
       (delimit (enc a) ++ List.replicate (2 ^ f n) true, 2 ^ g n)).length + 1 ≤ 2 ^ (X + 3) := by
     have h2f : 2 ^ f n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_right _ _)
     have h2g : 2 ^ g n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_left _ _)
-    simp only [length_encPair, encBits_apply, encUnary_apply, List.length_append, length_delimit,
+    simp only [length_encProd, encBits_apply, encUnary_apply, List.length_append, length_delimit,
       List.length_replicate, pow_add]
     omega
   have hpow := pow_le_two_pow_mul_of_add_one_le (d := d) (e := d₀ + d₁ + d + 2) hlen (by omega)

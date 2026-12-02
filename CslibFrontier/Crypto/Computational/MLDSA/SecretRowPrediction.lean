@@ -15,6 +15,7 @@ import all CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
 -- Reads private `plant_off` and `uniform_plant`, plus unexposed `Xofs.withKeySeedExpansion`.
 import all CslibFrontier.Crypto.Computational.MLDSA.KeySeedSearch
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Prediction of the private FIPS expansion inputs
@@ -131,11 +132,8 @@ private theorem refresh_fixed {s : Level} {α : Type} (base : Xofs) {a b : ℕ}
     simp only [Fin.appendEquiv, Equiv.coe_fn_mk, score_programmed, PMF.bind_const, U, B]
   change (R.bind fun H => B.bind fun out => _) = _
   simp_rw [each]
-  rw [PMF.bind_comm R P]
-  refine congrArg (PMF.bind P ·) (funext fun rho => ?_)
-  rw [PMF.bind_comm R U]
-  exact congrArg (PMF.bind U ·) (funext fun r =>
-    uniform_plant base s xi ha hb (fun H => score H rho (gen H rho rows) xi r))
+  pmf_swap with rho r
+  exact uniform_plant base s xi ha hb (fun H => score H rho (gen H rho rows) xi r)
 
 /-- Replace the 128 bytes at the input which generated both seeds, preserving every other
 SHAKE response and the suffix at that input. The key pair has already been drawn. -/
@@ -159,8 +157,8 @@ private theorem refresh_law {s : Level} {α : Type} (base : Xofs) {a b : ℕ}
   have avg : ((base.sampleSecretExpansionViews s ha hb).bind fun v => v.refreshKeySeed.bind fun H =>
       score H v.publicSeed v.pair v.keySeed v.secretSeed) =
       R.bind fun H => S.bind fun xi => V.bind fun rows => scoreRefresh H xi rows score := by
-    simp only [Xofs.sampleSecretExpansionViews, SecretExpansionViews.refreshKeySeed, PMF.bind_bind,
-      PMF.bind_map, Function.comp_def, R, independent_tables, scoreRefresh, gen, matrixSeed_bytes]
+    simp only [Xofs.sampleSecretExpansionViews, SecretExpansionViews.refreshKeySeed, pmf_norm,
+      R, independent_tables, scoreRefresh, gen, matrixSeed_bytes]
     rfl
   rw [avg, PMF.bind_comm R S]
   simp_rw [PMF.bind_comm R V]
@@ -176,17 +174,8 @@ private theorem independent_law {s : Level} {α : Type} (base : Xofs) {a b : ℕ
       (base.uniformPrefixes a b).bind fun H =>
       (PMF.uniformOfFintype (FixedBytes 32)).bind fun xi =>
       (PMF.uniformOfFintype (FixedBytes 64)).bind fun r => score H rho (gen H rho rows) xi r := by
-  let P := PMF.uniformOfFintype (FixedBytes 32)
-  let U := PMF.uniformOfFintype (FixedBytes 64)
-  let V := PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)
-  let R := base.uniformPrefixes a b
-  rw [refresh_law base ha hb, PMF.bind_comm P V]
-  refine congrArg (PMF.bind V ·) (funext fun rows => ?_)
-  rw [PMF.bind_comm P P]
-  refine congrArg (PMF.bind P ·) (funext fun rho => ?_)
-  change (P.bind fun xi => U.bind fun r => R.bind fun H => _) = _
-  simp_rw [PMF.bind_comm U R]
-  rw [PMF.bind_comm P R]
+  rw [refresh_law base ha hb]
+  pmf_swap
 
 /-- After refreshing the 128-byte key-generation row of the background device, the original
 32-byte key seed and 64-byte secret-expansion seed are independent uniform values jointly with
@@ -304,9 +293,8 @@ theorem Xofs.refreshKeySeed_queryHit_le {s : Level} (base : Xofs) {a b : ℕ}
   cases h : v.pair with
   | none => simp [test]
   | some pk =>
-    simp only [test, PMF.map]
-    simp_rw [PMF.bind_comm (PMF.uniformOfFintype (FixedBytes 64)) (query H v.publicSeed pk)]
-    rw [PMF.bind_comm (PMF.uniformOfFintype (FixedBytes 32)) (query H v.publicSeed pk)]
+    simp only [test]
+    pmf_hoist (query H v.publicSeed pk)
     exact PMF.bind_apply_le_on_support _ fun q _ => uniform_hit_le s q
 
 namespace QuantumSigningForger

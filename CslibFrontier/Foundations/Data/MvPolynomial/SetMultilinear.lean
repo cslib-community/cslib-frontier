@@ -87,14 +87,12 @@ theorem blockMonomial_apply [DecidableEq σ] (blk : σ → Fin d) (S : Finset (F
   simp only [Finsupp.single_apply]
   have key (i : S) (hiv : (x i : σ) = v) : (i : Fin d) = blk v :=
     (x i).property.symm.trans (congrArg blk hiv)
-  split_ifs with h hx
-  · rw [Finset.sum_eq_single ⟨blk v, h⟩
+  by_cases h : blk v ∈ S
+  · rw [dite_eq_left h, Finset.sum_eq_single ⟨blk v, h⟩
       (fun i _ hi => ite_eq_right fun hiv => hi (Subtype.ext (key i hiv)))
-      (fun h' => absurd (Finset.mem_univ _) h'), ite_eq_left hx]
-  · refine Finset.sum_eq_zero fun i _ => ite_eq_right fun hiv => hx ?_
-    obtain rfl : i = ⟨blk v, h⟩ := Subtype.ext (key i hiv)
-    exact hiv
-  · exact Finset.sum_eq_zero fun i _ => ite_eq_right fun hiv => h (key i hiv ▸ i.property)
+      (fun h' => absurd (Finset.mem_univ _) h')]
+  · rw [dite_eq_right h]
+    exact Finset.sum_eq_zero fun i _ => ite_eq_right fun hiv => h (key i hiv ▸ i.property)
 
 /-- A variable outside the blocks of `S` does not occur in the monomial of a choice on `S`. -/
 theorem blockMonomial_apply_of_notMem (blk : σ → Fin d) {S : Finset (Fin d)}
@@ -130,9 +128,7 @@ theorem blockMonomial_restrict_apply (blk : σ → Fin d) {S T : Finset (Fin d)}
       if blk v ∈ T then blockMonomial blk S x v else 0 := by
   classical
   by_cases hT : blk v ∈ T
-  · rw [ite_eq_left hT, blockMonomial_apply, blockMonomial_apply, dite_eq_left hT,
-      dite_eq_left (hTS hT)]
-    rfl
+  · simp [blockMonomial_apply, hT, hTS hT, BlockChoice.restrict, Finset.restrict₂_def]
   · simp [hT, blockMonomial_apply_of_notMem]
 
 /-- Restricting a choice on `A` to the blocks of `A ∩ S` restricts its monomial to the blocks
@@ -212,24 +208,17 @@ end IsSetMultilinear
 
 /-- A constant is set-multilinear on the empty set of blocks. -/
 theorem isSetMultilinear_C (blk : σ → Fin d) (c : K) : IsSetMultilinear blk ∅ (C c) := by
-  classical
   intro m hm
-  rw [mem_support_iff, coeff_C] at hm
-  obtain rfl : m = 0 := by_contra fun h => hm (ite_eq_right (Ne.symm h))
+  rw [C_apply] at hm
+  obtain rfl := Finset.mem_singleton.mp (support_monomial_subset hm)
   exact ⟨fun i => absurd i.property (Finset.notMem_empty _), Finset.sum_of_isEmpty _⟩
 
 /-- A variable is set-multilinear on its own block. -/
 theorem isSetMultilinear_X (blk : σ → Fin d) (v : σ) :
     IsSetMultilinear blk {blk v} (X v : MvPolynomial σ K) := by
-  classical
   intro m hm
-  rw [mem_support_iff, coeff_X] at hm
-  obtain rfl : Finsupp.single v 1 = m := by_contra fun h => hm (ite_eq_right h)
-  refine ⟨fun i => ⟨v, (Finset.mem_singleton.mp i.property).symm⟩, Finsupp.ext fun u => ?_⟩
-  by_cases huv : v = u
-  · subst huv
-    simp [blockMonomial_apply]
-  · simp [blockMonomial_apply, huv]
+  obtain rfl := Finset.mem_singleton.mp (support_monomial_subset hm)
+  exact ⟨fun i => ⟨v, (Finset.mem_singleton.mp i.property).symm⟩, by simp [blockMonomial]⟩
 
 /-- The constant `1` is set-multilinear on the empty set of blocks. -/
 theorem IsSetMultilinear.one (blk : σ → Fin d) :
@@ -241,12 +230,9 @@ theorem IsSetMultilinear.sum {blk : σ → Fin d} {S : Finset (Fin d)} {ι : Typ
     {f : ι → MvPolynomial σ K} (hf : ∀ i ∈ s, IsSetMultilinear blk S (f i)) :
     IsSetMultilinear blk S (∑ i ∈ s, f i) := by
   classical
-  induction s using Finset.induction_on with
-  | empty => simpa using .zero
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact (hf a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
+  intro m hm
+  obtain ⟨i, hi, hmi⟩ := Finset.mem_biUnion.mp (support_sum hm)
+  exact hf i hi m hmi
 
 /-- A finite product of set-multilinear polynomials on pairwise disjoint sets of blocks is
 set-multilinear on their union. -/
@@ -296,39 +282,35 @@ theorem coeff_mul_blockMonomial {blk : σ → Fin d} {A B S T : Finset (Fin d)}
           blockMonomial blk (B ∩ T) (BlockChoice.restrict Finset.inter_subset_left c)) := by
   classical
   set m := blockMonomial blk A r + blockMonomial blk B c
-  set mS := blockMonomial blk (A ∩ S) (BlockChoice.restrict Finset.inter_subset_left r) +
-    blockMonomial blk (B ∩ S) (BlockChoice.restrict Finset.inter_subset_left c)
-  set mT := blockMonomial blk (A ∩ T) (BlockChoice.restrict Finset.inter_subset_left r) +
-    blockMonomial blk (B ∩ T) (BlockChoice.restrict Finset.inter_subset_left c)
-  have hmS (v : σ) : mS v = if blk v ∈ S then m v else 0 := by
-    simp only [mS, m, Finsupp.add_apply, blockMonomial_inter_apply]
-    split_ifs <;> simp
-  have hmT (v : σ) : mT v = if blk v ∈ T then m v else 0 := by
-    simp only [mT, m, Finsupp.add_apply, blockMonomial_inter_apply]
+  let part (U : Finset (Fin d)) : σ →₀ ℕ :=
+    blockMonomial blk (A ∩ U) (BlockChoice.restrict Finset.inter_subset_left r) +
+      blockMonomial blk (B ∩ U) (BlockChoice.restrict Finset.inter_subset_left c)
+  have hpart (U : Finset (Fin d)) (v : σ) : part U v = if blk v ∈ U then m v else 0 := by
+    simp only [part, m, Finsupp.add_apply, blockMonomial_inter_apply]
     split_ifs <;> simp
   -- `m` lives on the blocks of `S ∪ T`, so it is the sum of its two parts.
-  have hm : mS + mT = m := Finsupp.ext fun v => by
-    rw [Finsupp.add_apply, hmS, hmT]
-    by_cases hS : blk v ∈ S
-    · simp [hS, Finset.disjoint_left.mp hST hS]
-    · by_cases hT : blk v ∈ T
-      · simp [hS, hT]
-      · have hv : blk v ∉ S ∪ T := by simp [hS, hT]
-        simp [hS, hT, m, blockMonomial_apply_of_notMem _ _ fun h => hv (hA h),
-          blockMonomial_apply_of_notMem _ _ fun h => hv (hB h)]
-  rw [coeff_mul, Finset.sum_eq_single (mS, mT) ?_ (absurd (Finset.mem_antidiagonal.mpr hm))]
+  have hm : part S + part T = m := Finsupp.ext fun v => by
+    rw [Finsupp.add_apply, hpart, hpart]
+    split_ifs with hS hT hT
+    · exact absurd hT (Finset.disjoint_left.mp hST hS)
+    · exact add_zero _
+    · exact zero_add _
+    · have hv : blk v ∉ S ∪ T := by simp [hS, hT]
+      simp [m, blockMonomial_apply_of_notMem _ _ fun h => hv (hA h),
+        blockMonomial_apply_of_notMem _ _ fun h => hv (hB h)]
+  rw [coeff_mul, Finset.sum_eq_single (part S, part T) ?_ (absurd (Finset.mem_antidiagonal.mpr hm))]
   rintro ⟨p₁, p₂⟩ hp hne
   rw [Finset.mem_antidiagonal] at hp
   by_contra h
   have h₁ : p₁ ∈ f.support := mem_support_iff.mpr (left_ne_zero_of_mul h)
   have h₂ : p₂ ∈ g.support := mem_support_iff.mpr (right_ne_zero_of_mul h)
-  refine hne (Prod.ext ?_ ?_) <;> ext v <;> simp only [hmS, hmT, ← hp, Finsupp.add_apply]
-  · by_cases hS : blk v ∈ S
-    · simp [hS, hg.apply_eq_zero h₂ (Finset.disjoint_left.mp hST hS)]
-    · simp [hS, hf.apply_eq_zero h₁ hS]
-  · by_cases hT : blk v ∈ T
-    · simp [hT, hf.apply_eq_zero h₁ (Finset.disjoint_right.mp hST hT)]
-    · simp [hT, hg.apply_eq_zero h₂ hT]
+  refine hne (Prod.ext ?_ ?_) <;> ext v <;> simp only [hpart, ← hp, Finsupp.add_apply]
+  · split_ifs with hS
+    · simp [hg.apply_eq_zero h₂ (Finset.disjoint_left.mp hST hS)]
+    · exact hf.apply_eq_zero h₁ hS
+  · split_ifs with hT
+    · simp [hf.apply_eq_zero h₁ (Finset.disjoint_right.mp hST hT)]
+    · exact hg.apply_eq_zero h₂ hT
 
 
 end MvPolynomial

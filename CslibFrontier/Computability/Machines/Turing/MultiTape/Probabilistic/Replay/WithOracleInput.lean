@@ -186,29 +186,29 @@ theorem exists_oracleReplay {k : ℕ} {State Oracle : Type} [Finite State] [Deci
       (∀ s, (OracleComp.interpret oracle coin).run s = coinLaw.map (fun bit => (bit, s))) →
       ∀ s,
       (OracleComp.interpret oracle
-        (target.run coin query (c * ((encPair encBits encBits (coins, input)).length + 1))
-          (encPair encBits encBits (coins, input)))).run s =
+        (target.run coin query (c * ((encProd encBits encBits (coins, input)).length + 1))
+          (encProd encBits encBits (coins, input)))).run s =
         (OracleComp.interpret oracle (machine.runCoins query coins input)).run s ∧
       ∀ result ∈ ((OracleComp.interpret oracle (target.runConfigFrom coin query
-        (c * ((encPair encBits encBits (coins, input)).length + 1))
-        (target.initialConfig (encPair encBits encBits (coins, input))))).run s).support,
+        (c * ((encProd encBits encBits (coins, input)).length + 1))
+        (target.initialConfig (encProd encBits encBits (coins, input))))).run s).support,
         result.1.tapes.state = none := by
   obtain ⟨r, PrepareState, hfinite, prepare, c, hp⟩ :=
-    PairEncoding.exists_prepare encBits encBits (encPair encBits encBits)
+    PairEncoding.exists_prepare encBits encBits (encProd encBits encBits)
   refine ⟨k + r + 3, (PrepareState ⊕ MarkWorkState) ⊕ Control State, inferInstance,
     compile machine prepare, c + 5, ?_⟩
   intro coins input Query Store spec coin query oracle coinLaw hcoin store
-  let size := (encPair encBits encBits (coins, input)).length + 1
+  let size := (encProd encBits encBits (coins, input)).length + 1
   let time := c * size
   let padding := (c + 5) * size - (time + 2 + (2 * coins.length + 1))
-  have hlen := length_le_encPair_left encBits encBits (coins, input)
+  have hlen := length_le_encProd_left encBits encBits (coins, input)
   simp only [encBits_apply] at hlen
   have hbound : time + 2 + (2 * coins.length + 1) ≤ (c + 5) * size := by
     dsimp only [time, size]
     nlinarith
   have htime : time + 2 + (2 * coins.length + 1 + padding) = (c + 5) * size := by grind
   have hrun := run_interpret_compile machine prepare coin query oracle coinLaw hcoin
-    coins input (encPair encBits encBits (coins, input)) time time padding store (hp (coins, input))
+    coins input (encProd encBits encBits (coins, input)) time time padding store (hp (coins, input))
   rw [htime] at hrun
   constructor
   · have hout := congrArg (PMF.map (fun result => (result.1.tapes.output, result.2))) hrun

@@ -264,7 +264,7 @@ private theorem computableInPolyTime_literalOfOutputs {α : Type} {encIn : α �
     {r : α → ℕ} {out : α → List Bool} (hr : ComputableInPolyTime r encIn encUnary)
     (hout : ComputableInPolyTime out encIn (encList encBool)) (j : ℕ) :
     ComputableInPolyTime (fun a => literalOfOutputs (r a) (out a) j) encIn
-      (encPair encNat encBool) := by
+      (encProd encNat encBool) := by
   unfold literalOfOutputs
   have hstart : ComputableInPolyTime (fun a => j * (r a + 1)) encIn encUnary := by fun_prop
   have hbits := ComputableInPolyTime.listToBits.comp
@@ -280,7 +280,7 @@ private theorem computableInPolyTime_clauseOfOutputs {α : Type} {encIn : α ↪
     {r : α → ℕ} {out : α → List Bool} (hr : ComputableInPolyTime r encIn encUnary)
     (hout : ComputableInPolyTime out encIn (encList encBool)) :
     ComputableInPolyTime (fun a => clauseOfOutputs (r a) (out a)) encIn
-      (encList (encPair encNat encBool)) := by
+      (encList (encProd encNat encBool)) := by
   unfold clauseOfOutputs
   exact cons' (computableInPolyTime_literalOfOutputs hr hout 0)
     (cons' (computableInPolyTime_literalOfOutputs hr hout 1)
@@ -293,8 +293,8 @@ private theorem computableInPolyTime_paddedQuery :
     ComputableInPolyTime (fun p : List Bool × ℕ =>
       (R.expandUpTo (undelimit p.1) (min (R.addressBits (undelimit p.1)) (Nat.log 2 p.2)),
         ofBits (dropDelimited p.1)))
-      (encPair encBits encUnary) (encPair encCNF encNat) := by
-  set E := encPair encBits encUnary
+      (encProd encBits encUnary) (encProd encCNF encNat) := by
+  set E := encProd encBits encUnary
   have hx : ComputableInPolyTime (fun p : List Bool × ℕ => undelimit p.1) E encBits :=
     ComputableInPolyTime.undelimit.comp (fst _ _)
   have hcount : ComputableInPolyTime (fun p : List Bool × ℕ =>
@@ -304,7 +304,7 @@ private theorem computableInPolyTime_paddedQuery :
     fun_prop
   have henum := ComputableInPolyTime.bitsEnumList_of_le_mul_log (c := 1) hcount fun p => by
     have hN : p.2 ≤ (E p).length := by
-      simp only [E, length_encPair, encUnary_apply, List.length_replicate]
+      simp only [E, length_encProd, encUnary_apply, List.length_replicate]
       omega
     have := Nat.log_mono_right (b := 2) hN
     have := min_le_right (R.addressBits (undelimit p.1)) (Nat.log 2 p.2)
@@ -316,7 +316,7 @@ private theorem computableInPolyTime_paddedQuery :
   have hclause : ComputableInPolyTime (fun pa : (List Bool × ℕ) × List Bool =>
       clauseOfOutputs (R.variableBits (undelimit pa.1.1))
         (evalCircuitOutputs (R.decoder (undelimit pa.1.1)).code pa.2))
-      (encPair E encBits) (encList (encPair encNat encBool)) :=
+      (encProd E encBits) (encList (encProd encNat encBool)) :=
     computableInPolyTime_clauseOfOutputs hr hout
   have hmap := mapWithInput (f := fun (p : List Bool × ℕ) (a : List Bool) =>
     clauseOfOutputs (R.variableBits (undelimit p.1))

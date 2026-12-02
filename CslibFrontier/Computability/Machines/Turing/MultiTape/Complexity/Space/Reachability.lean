@@ -44,7 +44,7 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
     (hw : ComputableInPolySpace w encA encUnary) (hd : ComputableInPolySpace d encA encUnary)
     (hu : ComputableInPolySpace u encA encBits) (hv : ComputableInPolySpace v encA encBits)
     (hedge : ComputableInPolySpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
-      (encPair (encPair encBits encBits) encA) encBool)
+      (encProd (encProd encBits encBits) encA) encBool)
     (hlen : ∀ a, (u a).length = w a ∧ (v a).length = w a) :
     ComputableInPolySpace (fun a => Cslib.Reachability.reach (edge a) (w a) (d a) (u a) (v a))
       encA encBool := by
@@ -62,7 +62,7 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
   have hTE (a : α) (x y : List Bool) (hx : x.length = w a) (hy : y.length = w a) :
       T ((x, y), a) ≤ E a := by
     refine (hcT _).trans (Nat.mul_le_mul_left cT (Nat.pow_le_pow_left ?_ dT))
-    simp only [length_encPair, encBits_apply, hx, hy]
+    simp only [length_encProd, encBits_apply, hx, hy]
     omega
   have h := ComputableInSpace.reach (S := S) (E := E)
     (hw'.mono_le fun a => by dsimp only [S]; omega) (hd'.mono_le fun a => by dsimp only [S]; omega)

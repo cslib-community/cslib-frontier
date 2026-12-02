@@ -63,12 +63,12 @@ theorem unaryModularList_polyTime {α : Type} {enc : α ↪ List Bool}
     {count modulus : α → ℕ} {f : α × ℕ → ℕ}
     (hcount : ComputableInPolyTime count enc encUnary)
     (hmod : ComputableInPolyTime modulus enc encNat)
-    (hf : ComputableInPolyTime f (encPair enc encNat) encNat) :
+    (hf : ComputableInPolyTime f (encProd enc encNat) encNat) :
     ComputableInPolyTime
       (fun w => unaryModularList (count w) (modulus w) (fun i => f (w, i)))
       enc (encList encNat) := by
   have harg : ComputableInPolyTime (fun q : α × ℕ => (q.1, q.2))
-      (encPair enc encUnary) (encPair enc encNat) :=
+      (encProd enc encUnary) (encProd enc encNat) :=
     (ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
   have hvalue := hf.comp harg
@@ -83,11 +83,11 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     {count modulus : α → ℕ} {f : α × ℕ → ℕ}
     (hcount : ComputableInPolyTime count enc encUnary)
     (hmod : ComputableInPolyTime modulus enc encNat) (hpos : ∀ w, 0 < modulus w)
-    (hf : f ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hf : f ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => unaryModularList (count w) (modulus w) (fun i => f (w, i))) ∈
       CountingFunction a enc (encList encNat) := by
-  let stateEncoding := encPair encNat (encList encNat)
-  let callEncoding := encPair enc stateEncoding
+  let stateEncoding := encProd encNat (encList encNat)
+  let callEncoding := encProd enc stateEncoding
   have hf' : (fun q : α × (ℕ × List ℕ) => f (q.1, q.2.1)) ∈
       CountingFunction a callEncoding encNat := CountingFunction.preprocess hf (by fun_prop)
   obtain ⟨A, hA, program, hprogram, heq⟩ := hf'
@@ -95,12 +95,12 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (fun v => (s.1 + 1, s.2 ++ [v % modulus w])) <$> program (w, s)
   have hv : ComputableInPolyTime
       (fun q : (α × (ℕ × List ℕ)) × ℕ => q.2 % modulus q.1.1)
-      (encPair callEncoding encNat) encNat :=
+      (encProd callEncoding encNat) encNat :=
     ComputableInPolyTime.binary_mod.comp ((ComputableInPolyTime.snd _ _).prod
       (hmod.comp (by fun_prop)))
   have hpost : ComputableInPolyTime
       (fun q : (α × (ℕ × List ℕ)) × ℕ => (q.1.2.1 + 1, q.1.2.2 ++ [q.2 % modulus q.1.1]))
-      (encPair callEncoding encNat) stateEncoding := by fun_prop
+      (encProd callEncoding encNat) stateEncoding := by fun_prop
   have hstep : IsOraclePPTOn callEncoding stateEncoding (fun q : α × (ℕ × List ℕ) =>
       OracleComp.interpret ProbOracleComp.query (body q.1 q.2)) := by
     simp only [body, OracleComp.interpret_map]
@@ -130,7 +130,7 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     have hr : (encList encNat (List.replicate (count w) (modulus w))).length =
         count w * (2 * (encNat (modulus w)).length + 1) := by
       simp only [length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
-    simp only [stateEncoding, length_encPair, hr, encNat_apply, Nat.size_eq_bits_len] at hl ⊢
+    simp only [stateEncoding, length_encProd, hr, encNat_apply, Nat.size_eq_bits_len] at hl ⊢
     rw [hinv.2.1] at hl
     have hmul := Nat.mul_le_mul_right (2 * (modulus w).size + 1) hi
     omega
@@ -178,7 +178,7 @@ theorem unaryModularSum_polyTime {α : Type} {enc : α ↪ List Bool}
     {n p : α → ℕ} {v : α × ℕ → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hp : ComputableInPolyTime p enc encNat)
-    (hv : ComputableInPolyTime v (encPair enc encNat) encNat) :
+    (hv : ComputableInPolyTime v (encProd enc encNat) encNat) :
     ComputableInPolyTime (fun w => unaryModularSum (n w) (p w) (fun i => v (w, i)))
       enc encNat := by
   simpa only [unaryModularSum, Function.comp_def] using ComputableInPolyTime.binary_mod.comp
@@ -190,7 +190,7 @@ theorem unaryModularSum_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     {n p : α → ℕ} {v : α × ℕ → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hp : ComputableInPolyTime p enc encNat) (hpos : ∀ w, 0 < p w)
-    (hv : v ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hv : v ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => unaryModularSum (n w) (p w) (fun i => v (w, i))) ∈
       CountingFunction a enc encNat :=
   CountingFunction.nat_mod
@@ -212,7 +212,7 @@ theorem unaryModularProduct_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     {n p : α → ℕ} {v : α × ℕ → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hp : ComputableInPolyTime p enc encNat) (hpos : ∀ w, 0 < p w)
-    (hv : v ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hv : v ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => unaryModularProduct (n w) (p w) (fun i => v (w, i))) ∈
       CountingFunction a enc encNat :=
   CountingFunction.nat_mod

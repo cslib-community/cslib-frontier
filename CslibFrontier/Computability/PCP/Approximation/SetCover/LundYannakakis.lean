@@ -12,11 +12,8 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoun
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.PartitionGadget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fintype.BigOperators
@@ -1099,134 +1096,66 @@ end Combinatorial
 
 section PolyTime
 
-private theorem computableInPolyTime_endpointVertices {β γ : Type}
-    (encC : (β → γ) ↪ List Bool) {proj : Edge (β → γ) → ℕ}
-    (hproj : ComputableInPolyTime proj (Edge.encoding encC) encUnary) :
-    ComputableInPolyTime
-      (fun g : Graph (β → γ) => (g.edges.map proj).eraseDupsBy fun a b => decide (a = b))
-      (Graph.encoding encC) (encList encUnary) :=
-  eraseDupsByWithInput ((ComputableInPolyTime.map hproj).comp (Graph.isPolyTime_edges id'))
-    (decide_eq' (fst _ _).snd' (snd _ _))
-
+@[local fun_prop]
 private theorem computableInPolyTime_leftVertices {β γ : Type} (encC : (β → γ) ↪ List Bool) :
     ComputableInPolyTime (leftVertices (β := β) (γ := γ))
-      (Graph.encoding encC) (encList encUnary) :=
-  computableInPolyTime_endpointVertices encC (Edge.isPolyTime_src id')
+      (Graph.encoding encC) (encList encUnary) := by
+  polytime [leftVertices]
 
+@[local fun_prop]
 private theorem computableInPolyTime_rightVertices {β γ : Type} (encC : (β → γ) ↪ List Bool) :
     ComputableInPolyTime (rightVertices (β := β) (γ := γ))
-      (Graph.encoding encC) (encList encUnary) :=
-  computableInPolyTime_endpointVertices encC (Edge.isPolyTime_dst id')
+      (Graph.encoding encC) (encList encUnary) := by
+  polytime [rightVertices]
 
-private theorem computableInPolyTime_countEndpoint {β γ : Type}
-    (encC : (β → γ) ↪ List Bool) {proj : Edge (β → γ) → ℕ}
-    (hproj : ComputableInPolyTime (fun q : (Graph (β → γ) × ℕ) × Edge (β → γ) => proj q.2)
-      (encProd (encProd (Graph.encoding encC) encUnary) (Edge.encoding encC)) encUnary) :
-    ComputableInPolyTime
-      (fun p : Graph (β → γ) × ℕ => p.1.edges.countP fun d => decide (proj d = p.2))
-      (encProd (Graph.encoding encC) encUnary) encUnary :=
-  countPWithInput (Graph.isPolyTime_edges (fst _ _)) (hproj.decide_eq' ((snd _ _).comp (fst _ _)))
+@[local fun_prop]
+private theorem computableInPolyTime_degL {β γ Input : Type} {encIn : Input ↪ List Bool}
+    {encC : (β → γ) ↪ List Bool} {g : Input → Graph (β → γ)} {u : Input → ℕ}
+    (hg : ComputableInPolyTime g encIn (Graph.encoding encC))
+    (hu : ComputableInPolyTime u encIn encUnary) :
+    ComputableInPolyTime (fun x => degL (g x) (u x)) encIn encUnary := by
+  polytime [degL]
 
-private theorem computableInPolyTime_degL {β γ : Type} (encC : (β → γ) ↪ List Bool) :
-    ComputableInPolyTime (fun p : Graph (β → γ) × ℕ => degL p.1 p.2)
-      (encProd (Graph.encoding encC) encUnary) encUnary := by
-  unfold degL
-  exact computableInPolyTime_countEndpoint encC (Edge.isPolyTime_src (snd _ _))
+@[local fun_prop]
+private theorem computableInPolyTime_degR {β γ Input : Type} {encIn : Input ↪ List Bool}
+    {encC : (β → γ) ↪ List Bool} {g : Input → Graph (β → γ)} {v : Input → ℕ}
+    (hg : ComputableInPolyTime g encIn (Graph.encoding encC))
+    (hv : ComputableInPolyTime v encIn encUnary) :
+    ComputableInPolyTime (fun x => degR (g x) (v x)) encIn encUnary := by
+  polytime [degR]
 
-private theorem computableInPolyTime_degR {β γ : Type} (encC : (β → γ) ↪ List Bool) :
-    ComputableInPolyTime (fun p : Graph (β → γ) × ℕ => degR p.1 p.2)
-      (encProd (Graph.encoding encC) encUnary) encUnary := by
-  unfold degR
-  exact computableInPolyTime_countEndpoint encC (Edge.isPolyTime_dst (snd _ _))
-
-private theorem computableInPolyTime_twoMulEdgesLength {β γ : Type} (encC : (β → γ) ↪ List Bool) :
-    ComputableInPolyTime (fun g : Graph (β → γ) => 2 * g.edges.length)
-      (Graph.encoding encC) encNat :=
-  binary_mul' (const 2) (unary_to_binary.comp ((length_list _).comp (Graph.isPolyTime_edges id')))
-
-private theorem computableInPolyTime_edgeGetD {β γ π : Type} {encC : (β → γ) ↪ List Bool}
-    {encP : π ↪ List Bool} (fallback : γ) {graph : π → Graph (β → γ)} {idx : π → ℕ}
-    (hgraph : ComputableInPolyTime graph encP (Graph.encoding encC))
-    (hidx : ComputableInPolyTime idx encP encUnary) :
-    ComputableInPolyTime (fun p => (graph p).edges.getD (idx p) ⟨0, 0, fun _ => fallback⟩)
-      encP (Edge.encoding encC) := by
-  have h := listGetDWithInput (Graph.isPolyTime_edges hgraph) hidx ⟨0, 0, fun _ => fallback⟩
-  exact h
-
-private theorem computableInPolyTime_leftGadgetFilter {β γ π : Type} [Finite β] [Finite γ]
-    {encC : (β → γ) ↪ List Bool} {encP : π ↪ List Bool}
-    (G : PartitionGadget γ) (a : β) {edge : π → Edge (β → γ)}
-    (hedge : ComputableInPolyTime edge encP (Edge.encoding encC)) :
-    ComputableInPolyTime
-      (fun p => (List.range G.size).filter fun x => !G.mem x ((edge p).constraint a))
-      encP (encList encNat) :=
-  (of_finite (encIn := encC) (encOut := encList encNat)
-    (fun c : β → γ => (List.range G.size).filter fun x => !G.mem x (c a))).comp
-    (Edge.isPolyTime_constraint hedge)
-
-private theorem computableInPolyTime_edgeFilterFlatMap {β γ π : Type}
-    {encC : (β → γ) ↪ List Bool} {encP : π ↪ List Bool} (fallback : γ)
-    {graph : π → Graph (β → γ)} {vert : π → ℕ} {proj : Edge (β → γ) → ℕ}
-    {body : π × ℕ → List ℕ}
-    (hgraph : ComputableInPolyTime graph encP (Graph.encoding encC))
-    (hvert : ComputableInPolyTime vert encP encUnary)
-    (hproj : ComputableInPolyTime proj (Edge.encoding encC) encUnary)
-    (hbody : ComputableInPolyTime body (encProd encP encUnary) (encList encNat)) :
-    ComputableInPolyTime
-      (fun p : π => (List.range (graph p).edges.length).flatMap fun e =>
-        let d := (graph p).edges.getD e ⟨0, 0, fun _ => fallback⟩
-        if proj d = vert p then body (p, e) else [])
-      encP (encList encNat) := by
-  refine flatMapWithInput (unary_range' ((length_list _).comp (Graph.isPolyTime_edges hgraph))) ?_
-  have hedge := computableInPolyTime_edgeGetD fallback (hgraph.comp (fst _ _)) (snd _ _)
-  have hcond : ComputableInPolyTime
-      (fun q : π × ℕ =>
-        decide (proj ((graph q.1).edges.getD q.2 ⟨0, 0, fun _ => fallback⟩) = vert q.1))
-      (encProd encP encUnary) encBool :=
-    (hproj.comp hedge).decide_eq' (hvert.comp (fst _ _))
-  simpa only [decide_eq_true_eq] using ite' hcond hbody (const [])
-
-private theorem computableInPolyTime_weightedGround {β γ : Type} (encC : (β → γ) ↪ List Bool)
-    (G : PartitionGadget γ) :
-    ComputableInPolyTime (weightedGround (β := β) G) (Graph.encoding encC) (encList encNat) := by
-  unfold weightedGround
-  refine flatMapWithInput (unary_range' (length_list _ |>.comp (Graph.isPolyTime_edges id'))) ?_
-  refine mapWithInput (const (encOut := encList encNat) (List.range G.size)) ?_
-  exact binary_pair' (unary_to_binary.comp ((snd _ _).comp (fst _ _))) (snd _ _)
-
-private theorem computableInPolyTime_weightedLeftSet {β γ : Type} [Finite β] [Finite γ]
-    (encC : (β → γ) ↪ List Bool) (fallback : γ) (G : PartitionGadget γ) (a : β) :
-    ComputableInPolyTime (fun p : Graph (β → γ) × ℕ => weightedLeftSet fallback G p.1 p.2 a)
-      (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
-  refine computableInPolyTime_weightedSetMk
-    (computableInPolyTime_edgeFilterFlatMap fallback (fst _ _) (snd _ _) (Edge.isPolyTime_src id')
-      (body := fun q : (Graph (β → γ) × ℕ) × ℕ =>
-        ((List.range G.size).filter fun x =>
-          !G.mem x ((q.1.1.edges.getD q.2 ⟨0, 0, fun _ => fallback⟩).constraint a)).map
-            (Nat.pair q.2))
-      (mapWithInput (computableInPolyTime_leftGadgetFilter G a
-        (computableInPolyTime_edgeGetD fallback ((fst _ _).comp (fst _ _)) (snd _ _)))
-        (binary_pair' (unary_to_binary.comp ((snd _ _).comp (fst _ _))) (snd _ _))))
-    (unary_to_binary.comp (computableInPolyTime_degL encC))
-
-private theorem computableInPolyTime_weightedRightSet {β γ : Type}
-    (encC : (β → γ) ↪ List Bool) (fallback : γ) (G : PartitionGadget γ) (b : γ) :
-    ComputableInPolyTime (fun p : Graph (β → γ) × ℕ => weightedRightSet fallback G p.1 p.2 b)
-      (encProd (Graph.encoding encC) encUnary) encWeightedSet :=
-  computableInPolyTime_weightedSetMk
-    (computableInPolyTime_edgeFilterFlatMap fallback (fst _ _) (snd _ _) (Edge.isPolyTime_dst id')
-      (body := fun q : (Graph (β → γ) × ℕ) × ℕ =>
-        ((List.range G.size).filter fun x => G.mem x b).map (Nat.pair q.2))
-      (mapWithInput (const (encOut := encList encNat)
-        ((List.range G.size).filter fun x => G.mem x b))
-        (binary_pair' (unary_to_binary.comp ((snd _ _).comp (fst _ _))) (snd _ _))))
-    (unary_to_binary.comp (computableInPolyTime_degR encC))
+@[local fun_prop]
+private theorem computableInPolyTime_pair_unary {Input : Type} {encIn : Input ↪ List Bool}
+    {a b : Input → ℕ} (ha : ComputableInPolyTime a encIn encUnary)
+    (hb : ComputableInPolyTime b encIn encUnary) :
+    ComputableInPolyTime (fun x => Nat.pair (a x) (b x)) encIn encNat :=
+  binary_pair' (unary_to_binary.comp ha) (unary_to_binary.comp hb)
 
 theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Finite γ]
     (encC : (β → γ) ↪ List Bool) (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) :
     ComputableInPolyTime (toWeightedSetCoverOf bs gs fallback G)
       (Graph.encoding encC) encWeightedSetCover := by
+  have hleft (a : β) : ComputableInPolyTime
+      (fun p : Graph (β → γ) × ℕ => weightedLeftSet fallback G p.1 p.2 a)
+      (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
+    refine computableInPolyTime_weightedSetMk
+      (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
+        (mapWithInput (encA := encUnary) ?_ (by polytime)) (const [])))
+      (unary_to_binary.comp (by polytime))
+    exact (of_finite (encIn := encC) (encOut := encList encUnary)
+      (fun c : β → γ => (List.range G.size).filter fun x => !G.mem x (c a))).comp
+        (by fun_prop : ComputableInPolyTime
+          (fun q : (Graph (β → γ) × ℕ) × ℕ =>
+            (q.1.1.edges.getD q.2 ⟨0, 0, fun _ => fallback⟩).constraint)
+          (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encC)
+  have hright (b : γ) : ComputableInPolyTime
+      (fun p : Graph (β → γ) × ℕ => weightedRightSet fallback G p.1 p.2 b)
+      (encProd (Graph.encoding encC) encUnary) encWeightedSet :=
+    computableInPolyTime_weightedSetMk
+      (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
+        (mapWithInput (const (encOut := encList encUnary) _) (by polytime)) (const [])))
+      (unary_to_binary.comp (by polytime))
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (ls : List α)
       (f : Graph (β → γ) → ℕ → α → WeightedSet)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1239,105 +1168,33 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
           fun p => f g p.1 p.2) = fun g => (verts g).flatMap fun u => ls.map fun a => f g u a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (mapConst ls hf)
-  exact (computableInPolyTime_weightedSetSystemMk (computableInPolyTime_weightedGround encC G)
-    (listAppend'
-      (mapFlat leftVertices bs (weightedLeftSet fallback G) (computableInPolyTime_leftVertices encC)
-        fun a _ => computableInPolyTime_weightedLeftSet encC fallback G a)
-      (mapFlat rightVertices gs (weightedRightSet fallback G)
-        (computableInPolyTime_rightVertices encC)
-        fun b _ => computableInPolyTime_weightedRightSet encC fallback G b))).prod
-    (computableInPolyTime_twoMulEdgesLength encC)
-
-private theorem computableInPolyTime_unweightedGround {β γ : Type}
-    (encC : (β → γ) ↪ List Bool) (fallback : γ) (G : PartitionGadget γ) :
-    ComputableInPolyTime (unweightedGround (β := β) fallback G)
-      (Graph.encoding encC) (encList encNat) := by
-  unfold unweightedGround
-  refine flatMapWithInput (unary_range' ((length_list _).comp (Graph.isPolyTime_edges id'))) ?_
-  refine flatMapWithInput (const (encOut := encList encNat) (List.range G.size)) ?_
-  have hedge := computableInPolyTime_edgeGetD (encC := encC) fallback
-    (encP := encProd (encProd (Graph.encoding encC) encUnary) encNat)
-    ((fst _ _).comp (fst _ _)) ((snd _ _).comp (fst _ _))
-  refine flatMapWithInput (unary_range' ((computableInPolyTime_degL encC).comp
-    (((fst _ _).comp (fst _ _)).prod (Edge.isPolyTime_src hedge)))) ?_
-  refine mapWithInput (unary_range' ((computableInPolyTime_degR encC).comp
-    (((fst _ _).comp ((fst _ _).comp (fst _ _))).prod
-      (Edge.isPolyTime_dst (hedge.comp (fst _ _)))))) ?_
-  exact binary_pair'
-    (binary_pair'
-      (unary_to_binary.comp ((snd _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))))
-      ((snd _ _).comp ((fst _ _).comp (fst _ _))))
-    (binary_pair' (unary_to_binary.comp ((snd _ _).comp (fst _ _)))
-      (unary_to_binary.comp (snd _ _)))
-
-private theorem computableInPolyTime_unweightedEdgeBranch {β γ : Type}
-    (encC : (β → γ) ↪ List Bool) (fallback : γ)
-    {xs : ((Graph (β → γ) × ℕ) × ℕ) × ℕ → List ℕ}
-    {otherDeg : Graph (β → γ) → ℕ → ℕ} {otherProj : Edge (β → γ) → ℕ}
-    {pairCopies : ℕ × ℕ → ℕ}
-    (hxs : ComputableInPolyTime xs
-      (encProd (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encUnary)
-      (encList encNat))
-    (hotherDeg : ComputableInPolyTime (fun p : Graph (β → γ) × ℕ => otherDeg p.1 p.2)
-      (encProd (Graph.encoding encC) encUnary) encUnary)
-    (hotherProj : ComputableInPolyTime otherProj (Edge.encoding encC) encUnary)
-    (hpair : ComputableInPolyTime pairCopies (encProd encNat encNat) encNat) :
-    ComputableInPolyTime
-      (fun q : ((Graph (β → γ) × ℕ) × ℕ) × ℕ =>
-        (xs q).flatMap fun x =>
-          (List.range (otherDeg q.1.1.1
-            (otherProj (q.1.1.1.edges.getD q.2 ⟨0, 0, fun _ => fallback⟩)))).map fun r' =>
-              Nat.pair (Nat.pair q.2 x) (pairCopies (q.1.2, r')))
-      (encProd (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encUnary)
-      (encList encNat) := by
-  refine flatMapWithInput hxs ?_
-  have hg : ComputableInPolyTime (fun q : (((Graph (β → γ) × ℕ) × ℕ) × ℕ) × ℕ => q.1.1.1.1)
-      (encProd (encProd (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encUnary)
-        encNat) (Graph.encoding encC) :=
-    (fst _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
-  have hedge := computableInPolyTime_edgeGetD fallback hg ((snd _ _).comp (fst _ _))
-  refine mapWithInput (unary_range' (hotherDeg.comp (hg.prod (hotherProj.comp hedge)))) ?_
-  exact binary_pair'
-    (binary_pair' (unary_to_binary.comp ((snd _ _).comp ((fst _ _).comp (fst _ _))))
-      ((snd _ _).comp (fst _ _)))
-    (hpair.comp ((unary_to_binary.comp
-      ((snd _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _))))).prod
-      (unary_to_binary.comp (snd _ _))))
-
-private theorem computableInPolyTime_unweightedLeftSet {β γ : Type} [Finite β] [Finite γ]
-    (encC : (β → γ) ↪ List Bool) (fallback : γ) (G : PartitionGadget γ) (a : β) :
-    ComputableInPolyTime
-      (fun q : (Graph (β → γ) × ℕ) × ℕ => unweightedLeftSet fallback G q.1.1 q.1.2 q.2 a)
-      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) := by
-  have h := computableInPolyTime_edgeFilterFlatMap (encC := encC)
-    (encP := encProd (encProd (Graph.encoding encC) encUnary) encUnary) fallback
-    ((fst _ _).comp (fst _ _)) ((snd _ _).comp (fst _ _)) (Edge.isPolyTime_src id')
-    (computableInPolyTime_unweightedEdgeBranch encC fallback
-      (computableInPolyTime_leftGadgetFilter G a
-        (computableInPolyTime_edgeGetD fallback ((fst _ _).comp ((fst _ _).comp (fst _ _)))
-          (snd _ _)))
-      (computableInPolyTime_degR encC) (Edge.isPolyTime_dst id') binary_pair)
-  exact h
-
-private theorem computableInPolyTime_unweightedRightSet {β γ : Type}
-    (encC : (β → γ) ↪ List Bool) (fallback : γ) (G : PartitionGadget γ) (b : γ) :
-    ComputableInPolyTime
-      (fun q : (Graph (β → γ) × ℕ) × ℕ => unweightedRightSet fallback G q.1.1 q.1.2 q.2 b)
-      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) := by
-  have h := computableInPolyTime_edgeFilterFlatMap (encC := encC)
-    (encP := encProd (encProd (Graph.encoding encC) encUnary) encUnary) fallback
-    ((fst _ _).comp (fst _ _)) ((snd _ _).comp (fst _ _)) (Edge.isPolyTime_dst id')
-    (computableInPolyTime_unweightedEdgeBranch encC fallback
-      (const (encOut := encList encNat) ((List.range G.size).filter fun x => G.mem x b))
-      (computableInPolyTime_degL encC) (Edge.isPolyTime_src id')
-      (binary_pair' (snd _ _) (fst _ _)))
-  exact h
+  have hL := mapFlat leftVertices bs (weightedLeftSet fallback G) (by polytime) fun a _ => hleft a
+  have hR := mapFlat rightVertices gs (weightedRightSet fallback G) (by polytime)
+    fun b _ => hright b
+  exact (computableInPolyTime_weightedSetSystemMk (by polytime [weightedGround])
+    (listAppend' hL hR)).prod (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
 
 theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
     (encC : (β → γ) ↪ List Bool) (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) :
     ComputableInPolyTime (toSetCoverOf bs gs fallback G)
       (Graph.encoding encC) encSetCover := by
+  have hleft (a : β) : ComputableInPolyTime
+      (fun q : (Graph (β → γ) × ℕ) × ℕ => unweightedLeftSet fallback G q.1.1 q.1.2 q.2 a)
+      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) := by
+    refine flatMapWithInput (by polytime) (ite_decide (by fun_prop)
+      (flatMapWithInput (encA := encUnary) ?_ (by fun_prop)) (const []))
+    exact (of_finite (encIn := encC) (encOut := encList encUnary)
+      (fun c : β → γ => (List.range G.size).filter fun x => !G.mem x (c a))).comp
+        (by fun_prop : ComputableInPolyTime
+          (fun q : ((Graph (β → γ) × ℕ) × ℕ) × ℕ =>
+            (q.1.1.1.edges.getD q.2 ⟨0, 0, fun _ => fallback⟩).constraint)
+          (encProd (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encUnary) encC)
+  have hright (b : γ) : ComputableInPolyTime
+      (fun q : (Graph (β → γ) × ℕ) × ℕ => unweightedRightSet fallback G q.1.1 q.1.2 q.2 b)
+      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) :=
+    flatMapWithInput (by polytime) (ite_decide (by fun_prop)
+      (flatMapWithInput (const (encOut := encList encUnary) _) (by fun_prop)) (const []))
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (deg : Graph (β → γ) → ℕ → ℕ)
       (ls : List α) (f : Graph (β → γ) → ℕ → ℕ → α → List ℕ)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1356,15 +1213,12 @@ theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
           ls.map fun a => f g u r a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (flatMapWithInput (unary_range' hd) (mapConst ls hf))
-  exact (computableInPolyTime_setSystemMk (computableInPolyTime_unweightedGround encC fallback G)
-    (listAppend'
-      (mapFlat leftVertices degL bs (unweightedLeftSet fallback G)
-        (computableInPolyTime_leftVertices encC) (computableInPolyTime_degL encC)
-        fun a _ => computableInPolyTime_unweightedLeftSet encC fallback G a)
-      (mapFlat rightVertices degR gs (unweightedRightSet fallback G)
-        (computableInPolyTime_rightVertices encC) (computableInPolyTime_degR encC)
-        fun b _ => computableInPolyTime_unweightedRightSet encC fallback G b))).prod
-    (computableInPolyTime_twoMulEdgesLength encC)
+  have hL := mapFlat leftVertices degL bs (unweightedLeftSet fallback G) (by polytime)
+    (by polytime) fun a _ => hleft a
+  have hR := mapFlat rightVertices degR gs (unweightedRightSet fallback G) (by polytime)
+    (by polytime) fun b _ => hright b
+  exact (computableInPolyTime_setSystemMk (by unfold unweightedGround; fun_prop)
+    (listAppend' hL hR)).prod (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
 
 end PolyTime
 

@@ -94,7 +94,7 @@ theorem PolyTimeReducible.mem_DP {encB : β ↪ List Bool} {B : Set β}
 are computed independently and their outputs are paired. -/
 theorem NPComplete.dpComplete_prod {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} (hA : NPComplete encA A) (hB : coNPComplete encB B) :
-    DPComplete (encPair encA encB) (A ×ˢ B) := by
+    DPComplete (encProd encA encB) (A ×ˢ B) := by
   constructor
   · exact ⟨Prod.fst ⁻¹' A,
       PolyTimeReducible.mem_NP ⟨Prod.fst, .fst encA encB, fun _ => Iff.rfl⟩ hA.1,

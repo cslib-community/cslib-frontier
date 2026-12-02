@@ -152,9 +152,9 @@ theorem IPk_zero_eq_BPP (enc : α ↪ List Bool) : IPk enc 0 = BPP enc := by
 
 private theorem computableInPolyTime_encodeWord :
     ComputableInPolyTime (fun p : ℕ × List Bool => Interaction.encodeWord p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   have hw : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-      (encPair encUnary encBits) encBits := .snd _ _
+      (encProd encUnary encBits) encBits := .snd _ _
   have hrep := (ComputableInPolyTime.bitsReplicate false).comp
     ((ComputableInPolyTime.fst _ _).unary_sub' (ComputableInPolyTime.length_bits.comp hw))
   exact (hrep.bitsAppend ((ComputableInPolyTime.const [true]).bitsAppend hw)).of_enc_eq fun p => by
@@ -217,7 +217,7 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
     ComputableInPolyTime (fun x => extractHistory (t x) (p x))
       encIn Interaction.encHistory := by
   let encStep : ((ℕ × ExtractState) × Bool) ↪ List Bool :=
-    encPair (encPair encUnary encExtractState) encBool
+    encProd (encProd encUnary encExtractState) encBool
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × ExtractState) × Bool => extractStep q.1.1 q.1.2)
       encStep encExtractState := by
@@ -265,12 +265,12 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
         have hdrop : (rem.drop (2 * t x + 3)).length = rem.length - (2 * t x + 3) :=
           List.length_drop
         simp only [Interaction.encHistory, encList_append, encList_cons, encList_nil,
-          List.append_nil, List.length_append, length_delimit, length_encPair, encBits_apply] at *
+          List.append_nil, List.length_append, length_delimit, length_encProd, encBits_apply] at *
         omega
       · exact hs)
     (((PolyBounded.const 12).mul hp.polyBounded_length).add (.const 6))
     (fun x _ st _ hs => by
-      simp only [encExtractState_apply, encExtractStateFields, length_encPair,
+      simp only [encExtractState_apply, encExtractStateFields, length_encProd,
         encBits_apply, encBool_apply, List.length_singleton] at *
       omega)
   exact encExtractState_hist_polyTime hspec.1
@@ -543,11 +543,11 @@ private theorem computableInPolyTime_simMsg {enc : α ↪ List Bool} {k : ℕ} {
   have hp : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.2.2.2)
       (IPGame.encMsgInput enc) encBits := (ComputableInPolyTime.snd _ _).snd'.snd'
   have halive := (Interaction.computableInPolyTime_aliveRun (fun _ _ => true) id MUnit
-      (encEntry := encPair encBits encBits) (fun _ => .const true) .id').comp
+      (encEntry := encProd encBits encBits) (fun _ => .const true) .id').comp
     (hxa.prod (hc.prod (computableInPolyTime_extractHistory htn hp)))
   have hchannels := (ComputableInPolyTime.finiteConfig_channels (k := k) (State := Control)
     (Oracle := Unit)).comp halive.fst'
-  have hchan := ((ComputableInPolyTime.pi_apply (encPair encBits (encBiTape encBool)) ()).comp
+  have hchan := ((ComputableInPolyTime.pi_apply (encProd encBits (encBiTape encBool)) ()).comp
     hchannels).fst'
   have hpad := (ComputableInPolyTime.bitsReplicate false).comp (htn.unary_add' (.const 2))
   have hmsg := (ComputableInPolyTime.const [true]).bitsAppend
@@ -568,7 +568,7 @@ private theorem computableInPolyTime_simDec {enc : α ↪ List Bool} {k : ℕ} {
   have hh := computableInPolyTime_extractHistory
     (ht.comp ((ComputableInPolyTime.encoding_length enc).comp ha)) hp
   exact ((Interaction.computableInPolyTime_accepts (fun _ _ => true) id MUnit
-      (encEntry := encPair encBits encBits) (fun _ => .const true) .id').comp
+      (encEntry := encProd encBits encBits) (fun _ => .const true) .id').comp
     (hxa.prod (hc.prod hh))).of_enc_eq fun _ => rfl
 
 private noncomputable def simGameShape (t q : ℕ) : GameShape :=
@@ -1015,11 +1015,11 @@ private theorem IPPolyQueryBounded_subset_IPPolyRounds {enc : α ↪ List Bool} 
   have hflat : ComputableInPolyTime (fun n => simGameShape (tPoly.eval n) (q n))
       encUnary encGameShape := by
     have htv : ComputableInPolyTime (fun x : ℕ × Bool => tPoly.eval x.1)
-        (encPair encUnary encBool) encUnary :=
+        (encProd encUnary encBool) encUnary :=
       (ComputableInPolyTime.unary_eval tPoly).comp (.fst _ _)
     have hstep : ComputableInPolyTime
         (fun x : ℕ × Bool => [(.verifier, tPoly.eval x.1 + 2), (.prover, tPoly.eval x.1 + 1)])
-        (encPair encUnary encBool) encGameShape :=
+        (encProd encUnary encBool) encGameShape :=
       ((ComputableInPolyTime.const GamePlayer.verifier).prod (htv.unary_add' (.const 2))).cons'
         (((ComputableInPolyTime.const GamePlayer.prover).prod (htv.unary_add' (.const 1))).cons'
           (.const []))
@@ -1082,10 +1082,10 @@ private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → G
     {msg : α × List Bool × ℕ × List Bool → List Bool}
     (hg : ComputableInPolyTime g encUnary encGameShape)
     (hmsg : ComputableInPolyTime msg (IPGame.encMsgInput enc) encBits) :
-    IsOraclePPTOn (encPair (encPair enc encBits) encSimState) encSimState
+    IsOraclePPTOn (encProd (encProd enc encBits) encSimState) encSimState
       (fun arg => oracleStep enc g msg arg.1 arg.2) := by
-  let encAC : (α × List Bool) ↪ List Bool := encPair enc encBits
-  let encArg : ((α × List Bool) × SimState) ↪ List Bool := encPair encAC encSimState
+  let encAC : (α × List Bool) ↪ List Bool := encProd enc encBits
+  let encArg : ((α × List Bool) × SimState) ↪ List Bool := encProd encAC encSimState
   have ha : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.1.1) encArg enc :=
     (ComputableInPolyTime.fst _ _).fst'
   have hc : ComputableInPolyTime (fun arg : (α × List Bool) × SimState => arg.1.2) encArg encBits :=
@@ -1100,9 +1100,9 @@ private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → G
     (hj.unary_add' (.const 1)) (.prover, 0)).snd'
   have hm := hnv.bitsRowWithInput (.const 0) (hmsg.comp (ha.prod (hc.prod (hj.prod hp))))
   have ha1 : ComputableInPolyTime (fun p : ((α × List Bool) × SimState) × List Bool => p.1)
-      (encPair encArg encBits) encArg := .fst _ _
+      (encProd encArg encBits) encArg := .fst _ _
   have hy2 : ComputableInPolyTime (fun p : ((α × List Bool) × SimState) × List Bool => p.2)
-      (encPair encArg encBits) encBits := .snd _ _
+      (encProd encArg encBits) encBits := .snd _ _
   have hy := encSimState_mk_polyTime ((hj.comp ha1).unary_add' (.const 2))
     (((hp.comp ha1).bitsAppend (hm.comp ha1)).bitsAppend
       ((hnp.comp ha1).bitsRowWithInput (.const 0) hy2))
@@ -1118,7 +1118,7 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
     (hmsg : ComputableInPolyTime msg (IPGame.encMsgInput enc) encBits)
     (hdec : ComputableInPolyTime dec (IPGame.encDecInput enc) encBool) :
     IsOraclePPTOn enc encBool (oracleVerifier enc g ρ q msg dec) := by
-  let encAC : (α × List Bool) ↪ List Bool := encPair enc encBits
+  let encAC : (α × List Bool) ↪ List Bool := encProd enc encBits
   have hsample := (ComputableInPolyTime.sampleList
     (hρ.comp (ComputableInPolyTime.encoding_length enc))).isOraclePPTOn (Operation := Unit)
   have hnAC : ComputableInPolyTime (fun ac : α × List Bool => (enc ac.1).length)
@@ -1167,10 +1167,10 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
           (GameShape.transcriptLength_le_length_encGameShape (g (enc ac.1).length))
         conv_rhs => rw [← List.take_append_drop (2 * i) (g (enc ac.1).length)]
         simp only [GameShape.transcriptLength, List.map_append, List.sum_append, Nat.le_add_right]
-      simp only [encSimState_apply, encSimStateFields, length_encPair, encUnary_apply,
+      simp only [encSimState_apply, encSimStateFields, length_encProd, encUnary_apply,
         List.length_replicate, encBits_apply]
       omega)
-  have hdecPPT : IsOraclePPTOn (Operation := Unit) (encPair encAC encSimState) encBool
+  have hdecPPT : IsOraclePPTOn (Operation := Unit) (encProd encAC encSimState) encBool
       (fun x : (α × List Bool) × SimState => pure (dec (x.1.1, x.1.2, x.2.transcript))) :=
     (hdec.comp ((ComputableInPolyTime.fst _ _).fst'.prod
       ((ComputableInPolyTime.fst _ _).snd'.prod

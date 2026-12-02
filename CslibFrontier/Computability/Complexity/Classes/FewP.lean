@@ -58,7 +58,7 @@ def FewP (enc : α ↪ List Bool) : Set (Set α) :=
 
 /-- A verifier characterization with a separate polynomial bound on its accepting count. -/
 theorem mem_FewP : A ∈ FewP enc ↔ ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
     (∀ a, acceptCount V a (p.eval (enc a).length) ≤ q.eval (enc a).length) ∧
     ∀ a, a ∈ A ↔ 0 < acceptCount V a (p.eval (enc a).length) := by
   constructor

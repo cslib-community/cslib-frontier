@@ -78,22 +78,22 @@ are computable in polynomial time. -/
 theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     {msg₀ msg₁ : ℕ → List Bool → Msg} {maul : ℕ → List Bool → List Bool → List Bool}
     {target : ℕ → List Bool → List Bool}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg)
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg)
     (hmaul : ComputableInPolyTime (fun ⟨n, pk, ct⟩ => maul n pk ct) encGuessInput encBits)
-    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encPair encUnary encBits)
+    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encProd encUnary encBits)
       encBits) :
     (maulAdversary msg₀ msg₁ maul target).IsPPT encMsg where
   choose :=
     ((hmsg₀.prod hmsg₁).prod (ComputableInPolyTime.snd encUnary encBits)).isOraclePPTOn.isOraclePPT
   guess := by
     have hst : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => (p.1, p.2.1))
-        encGuessInput (encPair encUnary encBits) := by
+        encGuessInput (encProd encUnary encBits) := by
       fun_prop
     have ht := htarget.comp hst
     have hout : ComputableInPolyTime
         (fun p : (ℕ × List Bool × List Bool) × List Bool => p.2 == target p.1.1 p.1.2.1)
-        (encPair encGuessInput encBits) encBool :=
+        (encProd encGuessInput encBits) encBool :=
       (ComputableInPolyTime.snd encGuessInput encBits).beq
         (ht.comp (ComputableInPolyTime.fst encGuessInput encBits))
     exact (IsOraclePPTOn.query_take () hmaul (by fun_prop)).bind_with hout.isOraclePPTOn
@@ -181,10 +181,10 @@ theorem not_indcca2On_of_maulAdversary {Msg Out : Type}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
     {msg₀ msg₁ : ℕ → List Bool → Msg} {maul : ℕ → List Bool → List Bool → List Bool}
     {target : ℕ → List Bool → List Bool}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg)
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg)
     (hmaulPoly : ComputableInPolyTime (fun ⟨n, pk, ct⟩ => maul n pk ct) encGuessInput encBits)
-    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encPair encUnary encBits)
+    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encProd encUnary encBits)
       encBits)
     (hvalid : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
       valid n keys.1 (msg₀ n keys.1) (msg₁ n keys.1) = true)

@@ -49,15 +49,12 @@ structure ElimStepState where
   /-- Field `remLen` of `ElimStepState`. -/
   remLen : ℕ
 
-/-- Product equivalence encoding `ElimStepState` as words. -/
-@[expose] def ElimStepState.equiv : ElimStepState ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((s.scalar, s.livePtr), s.liveLen), s.remPtr), s.remLen)
-  invFun := fun ((((scalar, livePtr), liveLen), remPtr), remLen) =>
-    ⟨scalar, livePtr, liveLen, remPtr, remLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `ElimStepState`. -/
+word_enc_structure encElimStepState : ElimStepState where
+  scalar : wordWords, livePtr : wordWords, liveLen : wordWords, remPtr : wordWords,
+  remLen : wordWords
 
-instance : WordEncoding ElimStepState := .ofEquiv ElimStepState.equiv
+instance : WordEncoding ElimStepState := ⟨5, encElimStepState⟩
 
 /-- Arguments for running one bucket-elimination step on variable `x`. -/
 structure ElimVarArgs where
@@ -76,16 +73,12 @@ structure ElimVarArgs where
   /-- Field `remLen` of `ElimVarArgs`. -/
   remLen : ℕ
 
-/-- Product equivalence encoding `ElimVarArgs` as words. -/
-@[expose] def ElimVarArgs.equiv :
-    ElimVarArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((((s.dom, s.x), s.scalar), s.livePtr), s.liveLen), s.remPtr), s.remLen)
-  invFun := fun ((((((dom, x), scalar), livePtr), liveLen), remPtr), remLen) =>
-    ⟨dom, x, scalar, livePtr, liveLen, remPtr, remLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `ElimVarArgs`. -/
+word_enc_structure encElimVarArgs : ElimVarArgs where
+  dom : wordWords, x : wordWords, scalar : wordWords, livePtr : wordWords, liveLen : wordWords,
+  remPtr : wordWords, remLen : wordWords
 
-instance : WordEncoding ElimVarArgs := .ofEquiv ElimVarArgs.equiv
+instance : WordEncoding ElimVarArgs := ⟨7, encElimVarArgs⟩
 
 /-- Memory invariant matching `ElimStepState` to a pure `ElimState ℕ ℕ`. -/
 @[expose] def HoldsElimState (st : ElimStepState) (es : ElimState ℕ ℕ) (s : Memory.State) : Prop :=
