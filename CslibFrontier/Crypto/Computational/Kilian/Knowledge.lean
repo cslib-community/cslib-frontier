@@ -154,17 +154,17 @@ theorem computableInPolyTime_kilianTablePassesFrac {V : PCPVerifier α} {enc : �
   have hcoinsEnum := (PCPVerifier.isPolyTime_enumCoins hV hcoins).comp hstmt
   have hp1 := ComputableInPolyTime.fst (encKilianExtractedTable enc) encBits
   have hp2 := ComputableInPolyTime.snd (encKilianExtractedTable enc) encBits
-  have hq1 := ComputableInPolyTime.fst (encPair (encKilianExtractedTable enc) encBits) encNat
+  have hq1 := ComputableInPolyTime.fst (encProd (encKilianExtractedTable enc) encBits) encNat
   have hpos : ComputableInPolyTime
       (fun q : (KilianExtractedTable α × List Bool) × ℕ => kilianPosition V q.1.1.stmt q.2)
-      (encPair (encPair (encKilianExtractedTable enc) encBits) encNat) encUnary :=
+      (encProd (encProd (encKilianExtractedTable enc) encBits) encNat) encUnary :=
     ComputableInPolyTime.idxOfWithInput
       (((PCPVerifier.isPolyTime_queryTable hV hcoins).comp hstmt).comp (hp1.comp hq1))
       (ComputableInPolyTime.snd _ encNat)
   have hbit : ComputableInPolyTime
       (fun q : (KilianExtractedTable α × List Bool) × ℕ =>
         q.1.1.table.getD (kilianPosition V q.1.1.stmt q.2) false)
-      (encPair (encPair (encKilianExtractedTable enc) encBits) encNat) encBool :=
+      (encProd (encProd (encKilianExtractedTable enc) encBits) encNat) encBool :=
     ComputableInPolyTime.bitsGetDWithInput (htab.comp (hp1.comp hq1)) hpos false
   have hbits := ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.mapWithInput
     (f := fun p a => p.1.table.getD (kilianPosition V p.1.stmt a) false)
@@ -174,7 +174,7 @@ theorem computableInPolyTime_kilianTablePassesFrac {V : PCPVerifier α} {enc : �
         V.verdict ((p.1.stmt, p.2),
           (V.queries (p.1.stmt, p.2)).map fun a =>
             p.1.table.getD (kilianPosition V p.1.stmt a) false))
-      (encPair (encKilianExtractedTable enc) encBits) encBool :=
+      (encProd (encKilianExtractedTable enc) encBits) encBool :=
     hV.verdict.comp (((hstmt.comp hp1).prod hp2).prod hbits)
   have hpassed : ComputableInPolyTime
       (fun ext : KilianExtractedTable α =>
@@ -250,7 +250,7 @@ budgets `T` and `R`, `kilianAmplifiedExtractor` runs in uniform strict PPT. -/
 theorem isPPT_kilianAmplifiedExtractor {H : List Bool → List Bool → List Bool} {V : PCPVerifier α}
     {enc : α ↪ List Bool} {c : ℕ} {P : KilianProver α} {T R : ℕ → ℕ}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
@@ -261,19 +261,19 @@ theorem isPPT_kilianAmplifiedExtractor {H : List Bool → List Bool → List Boo
     IsPPT (encOption (encKilianExtractedTable enc))
       (fun n _ => kilianAmplifiedExtractor H V P T R num den n) := by
   have hf : ComputableInPolyTime (fun q : ℕ × List Bool => q.1)
-      (encPair encUnary encBits) encUnary :=
+      (encProd encUnary encBits) encUnary :=
     ComputableInPolyTime.fst encUnary encBits
-  have hsam : IsPPTOn (encPair encUnary encBits) encBits
+  have hsam : IsPPTOn (encProd encUnary encBits) encBits
       (fun q : ℕ × List Bool => BitString.sampleList q.1) :=
     isPPTOn_sampleList.preprocess hf
-  have htrial : IsPPTOn (encPair encUnary encBits) (encKilianExtractedTable enc)
+  have htrial : IsPPTOn (encProd encUnary encBits) (encKilianExtractedTable enc)
       (fun q : ℕ × List Bool => do
         let k ← BitString.sampleList q.1
         kilianTableExtractor H V P T q.1 k) := by
     refine IsPPTOn.bind_with hsam ?_
     exact (isPPT_kilianTableExtractor hH hlen hV hcoins hP hT).on.preprocess
-      ((hf.comp (ComputableInPolyTime.fst (encPair encUnary encBits) encBits)).prod
-        (ComputableInPolyTime.snd (encPair encUnary encBits) encBits))
+      ((hf.comp (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)).prod
+        (ComputableInPolyTime.snd (encProd encUnary encBits) encBits))
   have hrep := IsPPTOn.replicate htrial (hR.comp hf)
   have hfind : ComputableInPolyTime
       (fun cands : List (KilianExtractedTable α) =>
@@ -440,7 +440,7 @@ noncomputable def kilianRawAcceptGame (H : List Bool → List Bool → List Bool
   let cm ← P.commit n k
   let ρs ← kilianChallenges V n cm.stmt
   let raw ← P.answer n cm.state ρs
-  return kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩ (encPair encBits encBits (cm.rawRoot, raw))
+  return kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩ (encProd encBits encBits (cm.rawRoot, raw))
 
 /-- Every run accepted by `kilianVerifyRawBounded` in `kilianRawAcceptGame` also makes
 `kilianAcceptGame` accept for `P.toKilianProver`. -/
@@ -469,12 +469,12 @@ theorem succProbability_kilianRawAcceptGame_le
     refine Probability.PMF.bind_apply_mono_on_support _ _ fun rawResp _ => ?_
     have himpl :
         kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-          (encPair encBits encBits (cm.rawRoot, rawResp)) = true →
+          (encProd encBits encBits (cm.rawRoot, rawResp)) = true →
         kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp) = true := by
-      simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encPair_bits]
+      simp only [kilianVerifyRawBounded, Bool.and_eq_true, kilianProverMsgDecoder_encProd_bits]
       exact fun h => h.2
     rcases hb1 : kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-        (encPair encBits encBits (cm.rawRoot, rawResp)) with _ | _
+        (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
     · simp [ProbComp.eval_pure]
     · rw [himpl hb1]
   exact ENNReal.toNNReal_mono (PMF.apply_lt_top _ _).ne hle
@@ -541,20 +541,20 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
       V.PolyTime enc ∧
       (∀ x, V.coins x ≤ c * (Nat.log 2 (enc x).length + 1)) ∧
       (∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) ∧
-      ComputableInPolyTime compile (encPair enc encBits) encBits ∧
+      ComputableInPolyTime compile (encProd enc encBits) encBits ∧
       ComputableInPolyTime
         (fun p : List Bool × α × List Bool =>
           let (key, state) := p
           let (x, w) := state
           kilianCommit H V key x (compile (x, w)))
-        (encPair encBits (encPair enc encBits)) encBits ∧
+        (encProd encBits (encProd enc encBits)) encBits ∧
       ComputableInPolyTime
         (fun p : (List Bool × α × List Bool) × List (List Bool) =>
           let (proverIn, ρs) := p
           let (key, state) := proverIn
           let (x, w) := state
           kilianRespond H V key x (compile (x, w)) ρs)
-        (encPair (encPair encBits (encPair enc encBits)) (encList encBits))
+        (encProd (encProd encBits (encProd enc encBits)) (encList encBits))
         encKilianResponse ∧
       (∀ x, x ∈ R.language ↔ ∃ table, V.tableVerifier (x, table) = true) ∧
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
@@ -570,7 +570,7 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
         (t s tBound sBound : ℕ → ℕ),
         PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
         PolynomiallyBounded tBound ∧ PolynomiallyBounded sBound ∧
-        tm.ComputesFunInTimeAndSpace (encPair (encKilianChallengeInput enc) encBits) encBool
+        tm.ComputesFunInTimeAndSpace (encProd (encKilianChallengeInput enc) encBits) encBool
           (fun p => kilianVerifyRawBounded H V p.1 p.2)
           (fun p => t (encKilianChallengeInput enc p.1).length)
           (fun p => s (encKilianChallengeInput enc p.1).length) ∧
@@ -578,7 +578,7 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
           ch.key.length ≤ n → ch.challenges.length ≤ n →
           (∀ ρ ∈ ch.challenges, ρ.length ≤ V.coins ch.stmt) →
             tm.ComputesInTimeAndSpace
-              (encPair (encKilianChallengeInput enc) encBits (ch, rawProver))
+              (encProd (encKilianChallengeInput enc) encBits (ch, rawProver))
               (encBool (kilianVerifyRawBounded H V ch rawProver))
               (tBound (n + (enc ch.stmt).length))
               (sBound (n + (enc ch.stmt).length)))) ∧
@@ -633,10 +633,10 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
       kilianTablePassesFrac V 1 2 ext = true → ∃ w, R.IsWitness ext.stmt w := fun ext hpass =>
     (R.mem_language).mp (kilianExtract_mem_of_isPCP hpcp ext
       ((kilianTablePassesFrac_eq_true_iff V 1 2 ext).mp hpass))
-  let E_in := encPair encBits (encPair enc encBits)
+  let E_in := encProd encBits (encProd enc encBits)
   have hk : ComputableInPolyTime (fun p : List Bool × α × List Bool => p.1) E_in encBits :=
     ComputableInPolyTime.fst _ _
-  have hsnd := ComputableInPolyTime.snd encBits (encPair enc encBits)
+  have hsnd := ComputableInPolyTime.snd encBits (encProd enc encBits)
   have hx : ComputableInPolyTime (fun p : List Bool × α × List Bool => p.2.1) E_in enc :=
     (ComputableInPolyTime.fst _ _).comp hsnd
   have hin : ComputableInPolyTime
@@ -651,7 +651,7 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
         let (key, state) := p
         let (x, w) := state
         kilianCommit H V key x (compile (x, w)))
-      (encPair encBits (encPair enc encBits)) encBits := by
+      (encProd encBits (encProd enc encBits)) encBits := by
     convert hcommit_raw using 1
     funext p
     rcases p with ⟨key, ⟨x, w⟩⟩
@@ -665,7 +665,7 @@ theorem exists_kilianSuccinctTableExtractionArgument_of_npRelation
         let (key, state) := proverIn
         let (x, w) := state
         kilianRespond H V key x (compile (x, w)) ρs)
-      (encPair (encPair encBits (encPair enc encBits)) (encList encBits))
+      (encProd (encProd encBits (encProd enc encBits)) (encList encBits))
       encKilianResponse := by
     convert hrespond_raw using 1
     funext p

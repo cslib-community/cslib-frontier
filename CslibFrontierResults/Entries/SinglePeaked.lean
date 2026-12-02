@@ -21,9 +21,11 @@ register_result "single-peaked-onto-unanimous-pareto" where
       locator := "Chapter 10, §10.2, pp. 245–246" }
   ]
   theorems := [
-    Rule.IsStrategyProof.surjective_iff_isUnanimous,
     Rule.IsStrategyProof.surjective_iff_isParetoOptimal,
     Rule.IsStrategyProof.isUnanimous_iff_isParetoOptimal
+  ]
+  corollaries := [
+    PeakedRule.IsStrategyProof.surjective_iff_isUnanimous
   ]
   scope := "Finite electorate ι (nonempty for the Pareto-optimality equivalences) with ordinal \
     single-peaked weak orders over any closed real interval Set.Icc a b (generalizing [0, 1]). \

@@ -157,7 +157,7 @@ theorem isPolyTime_composeEdge [Fintype α] [Finite I] [Finite P] [Finite R] [Fi
       input (Edge.encoding (encTableCoinsQuery coinsEncoding queryEncoding)) := by
   have hpos : ComputableInPolyTime
       (fun p : (α → α → Bool) × R × Q => impl.query p.1 p.2.1 p.2.2)
-      (encPair (encPi (encPi encBool)) (encPair coinsEncoding queryEncoding))
+      (encProd (encPi (encPi encBool)) (encProd coinsEncoding queryEncoding))
       (encFinite ((Fin 2 × I) ⊕ P)) := .of_finite _
   have htriple := (Edge.isPolyTime_constraint hedge).prod (hcoins.prod hquery)
   exact Edge.isPolyTime_mk (ComputableInPolyTime.unary_add.comp
@@ -175,9 +175,9 @@ theorem isPolyTime_composeEval [Fintype α] [Fintype Q] [Finite R] [Finite Γ] [
     ComputableInPolyTime
       (fun p : ((α → α → Bool) × R × Q) ×
           (Γ × (Q → Γ)) × (Γ × (Q → Γ)) => composeEval impl p.1 p.2.1 p.2.2)
-      (encPair (encTableCoinsQuery coinsEncoding queryEncoding)
-        (encPair (encPair symbolEncoding (encPi symbolEncoding))
-          (encPair symbolEncoding (encPi symbolEncoding)))) encBool :=
+      (encProd (encTableCoinsQuery coinsEncoding queryEncoding)
+        (encProd (encProd symbolEncoding (encPi symbolEncoding))
+          (encProd symbolEncoding (encPi symbolEncoding)))) encBool :=
   .of_finite _
 
 /-- The full construction charges the old graph, enumeration, each tester call, copying,
@@ -191,7 +191,7 @@ theorem isPolyTime_compose [Fintype α] [Finite I] [Finite P] [Finite R] [Finite
       (encoding (encTableCoinsQuery coinsEncoding queryEncoding)) := by
   have hdarts : ComputableInPolyTime (composeDarts (α := α) coins queries)
       (encoding (encPi (encPi encBool)))
-      (encList (encPair (encPair encUnary coinsEncoding) queryEncoding)) := by
+      (encList (encProd (encProd encUnary coinsEncoding) queryEncoding)) := by
     unfold composeDarts List.product
     fun_prop
   unfold compose

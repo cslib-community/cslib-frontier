@@ -18,7 +18,7 @@ example {α : Type} (input : α ↪ List Bool) (bound : α → ℕ)
     (predicate : α → ℕ → Prop) [∀ a, DecidablePred (predicate a)]
     (hbound : ComputableInPolyTime bound input encUnary)
     (hpredicate : ComputableInPolyTime (fun p : α × ℕ => decide (predicate p.1 p.2))
-      (encPair input encUnary) encBool) :
+      (encProd input encUnary) encBool) :
     ComputableInPolyTime (fun a => Nat.findGreatest (predicate a) (bound a))
       input encUnary ∧
     ComputableInPolyTime (fun a => Nat.findGreatest (predicate a) (bound a))
@@ -37,11 +37,11 @@ example :
     ComputableInPolyTime
       (fun p : List Bool × ℕ =>
         Nat.findGreatest (fun i => (p.1[i]?).getD false = true) (p.2 + p.1.length))
-      (encPair encBits encUnary) encUnary ∧
+      (encProd encBits encUnary) encUnary ∧
     ComputableInPolyTime
       (fun p : List Bool × ℕ =>
         Nat.findGreatest (fun i => (p.1[i]?).getD false = true) (p.2 + p.1.length))
-      (encPair (encList encBool) encUnary) encUnary ∧
+      (encProd (encList encBool) encUnary) encUnary ∧
     ComputableInPolyTime
       (fun n : ℕ => Nat.findGreatest (fun i => i * i ≤ n) (n + 1))
       encUnary encUnary :=

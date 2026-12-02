@@ -121,7 +121,7 @@ theorem isPPT_listCDHToCDHAdversary {width Q : ℕ → ℕ}
     {adversary : F.ListCDHAdversary} (hA : adversary.IsPPT) :
     (F.listCDHToCDHAdversary width Q adversary).IsPPT := by
   -- the position, drawn from the CDH input and the adversary's words
-  let E := encPair F.encCDHInput (encList encBits)
+  let E := encProd F.encCDHInput (encList encBits)
   have hx : ComputableInPolyTime (fun p : F.CDHInput × List (List Bool) => p.1) E
       F.encCDHInput := by
     fun_prop
@@ -130,7 +130,7 @@ theorem isPPT_listCDHToCDHAdversary {width Q : ℕ → ℕ}
       ProbComp.sampleModIndex (width p.1.secParam) (Q p.1.secParam)) :=
     isPPTOn_sampleModIndex (hwidth.comp hn) (hQ.comp hn)
   -- the output, read from the words at the position with the generator's word as fallback
-  let E' := encPair E encUnary
+  let E' := encProd E encUnary
   have hx' : ComputableInPolyTime
       (fun p : (F.CDHInput × List (List Bool)) × ℕ => p.1.1) E' F.encCDHInput := by fun_prop
   have hd' := F.encCDHInput_groupParameters_polyTime hx'

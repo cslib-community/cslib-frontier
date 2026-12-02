@@ -63,7 +63,7 @@ theorem length_encParameters_le (p : Parameters) :
     (encParameters p).length ≤ 3 * (Nat.log2 (p.dimension + p.width) + 1) + 1 := by
   have hn := length_encNat_le_log2 (Nat.le_add_right p.dimension p.width)
   have hw := length_encNat_le_log2 (Nat.le_add_left p.width p.dimension)
-  simp only [encParameters_apply, encParametersFields, length_encPair]
+  simp only [encParameters_apply, encParametersFields, length_encProd]
   omega
 
 /-- Compute the actual width, validate the claimed width, and initialize scalar registers.
@@ -117,9 +117,9 @@ The optional binary rank is its `Fin.val` view, without wraparound on invalid ID
 theorem result_prepare (p : Parameters) (s : State) (h : prepare p = some s)
     (w : List Bool) :
     result ((machine 0).runFrom w s p.width) =
-      (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := p.dimension)
+      (Cslib.BitString.decodeFinWord (N := p.dimension)
         (w.take p.dimension.size)).map Fin.val := by
   rw [runFrom_prepare p s h, (prepare_eq_some_iff p s).mp h |>.1]
-  exact result_eq_decodeVertex p.dimension w
+  exact result_eq_decodeFinWord p.dimension w
 
 end Turing.DoubleCounting.VertexParameters

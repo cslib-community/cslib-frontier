@@ -103,7 +103,7 @@ example :
 -- `encComInput` keeps the nested-pair word layout of the former 4-tuple encoding.
 example (r : ComInput) :
     encComInput r =
-      (encPair encBits (encPair encBits (encPair encNat encBits)))
+      (encProd encBits (encProd encBits (encProd encNat encBits)))
         (r.nullifier, r.context, r.credit, r.opening) :=
   rfl
 
@@ -137,7 +137,7 @@ private def constHash (_ _ : List Bool) : List Bool := []
 
 private theorem computableInPolyTime_constHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold constHash
   polytime
 
@@ -194,7 +194,7 @@ private abbrev honestWordForger : WordExtractedForgerOf (List Bool) :=
 
 private theorem isOraclePPT_constPayloadForger (msg : List Bool) :
     IsOraclePPT encWordToken (constPayloadForger msg) := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encWordPayload ⟨[true], []⟩)) :=
@@ -202,7 +202,7 @@ private theorem isOraclePPT_constPayloadForger (msg : List Bool) :
   have hret : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool =>
         (⟨⟨msg, []⟩, p.2⟩ : Token (List Bool) (List Bool) (List Bool)))
-      (encPair (encPair encUnary encBits) encBits) encWordToken :=
+      (encProd (encProd encUnary encBits) encBits) encWordToken :=
     encTokenOf_mk_polyTime encBits
       (ComputableInPolyTime.const (⟨msg, []⟩ : Payload (List Bool) (List Bool)))
       (ComputableInPolyTime.snd _ _)
@@ -218,7 +218,7 @@ private def simpleNoteAdversary : WordExtractedAdversary := fun _ _ => do
   return [true]
 
 private theorem isOraclePPT_simpleNoteAdversary : IsOraclePPT encBits simpleNoteAdversary := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encWordRequest (.issue sampleNoteReq))) :=
@@ -249,7 +249,7 @@ private def collidingSpendAdversary : WordExtractedAdversary := fun _ _ => do
 
 private theorem isOraclePPT_collidingSpendAdversary :
     IsOraclePPT encBits collidingSpendAdversary := by
-  have hq1 : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq1 : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take sampleIssueReplyLen <$>
           ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
@@ -257,26 +257,26 @@ private theorem isOraclePPT_collidingSpendAdversary :
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
   have hdec : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => (Decoder.option Decoder.bits).decode p.2)
-      (encPair (encPair encUnary encBits) encBits) (encOption encBits) :=
+      (encProd (encProd encUnary encBits) encBits) (encOption encBits) :=
     (Decoder.option Decoder.bits).computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
   have hsig : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => ((Decoder.option Decoder.bits).decode p.2).getD [])
-      (encPair (encPair encUnary encBits) encBits) encBits :=
+      (encProd (encProd encUnary encBits) encBits) encBits :=
     ComputableInPolyTime.optionGetDWithInput hdec (ComputableInPolyTime.const [])
   have hspend : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool =>
         collidingSpendReq (((Decoder.option Decoder.bits).decode p.2).getD []))
-      (encPair (encPair encUnary encBits) encBits) encSpendRequest := by
+      (encProd (encProd encUnary encBits) encBits) encSpendRequest := by
     unfold collidingSpendReq
     fun_prop
   have hreq2 : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool =>
         encWordRequest (.spend
           (collidingSpendReq (((Decoder.option Decoder.bits).decode p.2).getD []))))
-      (encPair (encPair encUnary encBits) encBits) encBits :=
+      (encProd (encProd encUnary encBits) encBits) encBits :=
     (ComputableInPolyTime.of_eq (f := encRequestSum) (encOut := encBits) fun _ => rfl).comp
       ((ComputableInPolyTime.sumInr encIssueRequest encSpendRequest).comp hspend)
-  have hq2 : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) encBits
+  have hq2 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
       (fun p : (ℕ × List Bool) × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encWordRequest (.spend
@@ -291,7 +291,7 @@ private def idHash (_ m : List Bool) : List Bool := m
 
 private theorem computableInPolyTime_idHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => idHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.snd _ _
 
 private theorem collisionResistant_idHash : CollisionResistant idHash := by
@@ -320,7 +320,7 @@ example :
     computableInPolyTime_constWordPayloadTarget (isOraclePPT_constPayloadForger [false])
 
 example :
-    IsOraclePPT (encPair encBits encBits)
+    IsOraclePPT (encProd encBits encBits)
       (sampledTargetForger idSigBound constHash collidingWordForger) :=
   isOraclePPT_sampledTargetForger computableInPolyTime_idSigBound computableInPolyTime_constHash
     (isOraclePPT_constPayloadForger [false])
@@ -333,7 +333,7 @@ example :
     Decoder.bits (isOraclePPT_constPayloadForger [false])
 
 example :
-    IsPPT (encPair encBits encBits)
+    IsPPT (encProd encBits encBits)
       (targetCollisionFinder identitySigScheme constHash collidingWordForger) :=
   isPPT_targetCollisionFinder identitySigScheme computableInPolyTime_constHash
     (isOraclePPT_constPayloadForger [false])
@@ -396,13 +396,13 @@ example :
     isOraclePPT_simpleNoteAdversary
 
 example :
-    IsOraclePPT (encPair encBits encBits)
+    IsOraclePPT (encProd encBits encBits)
       (sampledConservationForger idSigBound constHash identitySigScheme simpleNoteAdversary) :=
   isOraclePPT_sampledConservationForger computableInPolyTime_idSigBound
     computableInPolyTime_constHash identitySigScheme isOraclePPT_simpleNoteAdversary
 
 example :
-    IsPPT (encPair encBits encBits)
+    IsPPT (encProd encBits encBits)
       (noteCollisionFinder idSigBound identitySigScheme constHash simpleNoteAdversary) :=
   isPPT_noteCollisionFinder computableInPolyTime_idSigBound identitySigScheme
     computableInPolyTime_constHash isOraclePPT_simpleNoteAdversary

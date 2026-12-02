@@ -50,6 +50,8 @@ Unlike `[Berge1963]`'s Hausdorff convention on compact sets, the theorems here h
 * `Cslib.Berge.isClosed_graph_of_upperHemicontinuousOn`,
   `Cslib.Berge.upperHemicontinuousOn_of_isClosed_graph`: closed-graph and upper-hemicontinuity
   equivalences for correspondences.
+* `Cslib.Berge.isClosed_graph_argmaxSet_const`: closed graph of the maximizer correspondence over
+  a fixed closed constraint set.
 
 ## References
 
@@ -382,6 +384,24 @@ theorem upperHemicontinuousOn_of_isClosed_graph
   have hmem : ∀ n, ((x n : X), y n) ∈ {p : X × Y | p.1 ∈ s ∧ p.2 ∈ F p.1} :=
     fun n => ⟨(x n).property, hy n⟩
   exact (hgraph.mem_of_tendsto hlim_prod (Eventually.of_forall hmem)).2
+
+/-- For a fixed closed constraint set `C` and an objective `u` continuous on `s ×ˢ C`, the
+maximizer correspondence `argmaxSet (fun _ => C) u` has a closed graph over a closed set `s`. -/
+theorem isClosed_graph_argmaxSet_const {X Y : Type*} [TopologicalSpace X] [TopologicalSpace Y]
+    {s : Set X} {C : Set Y} {u : X → Y → ℝ} (hs : IsClosed s) (hC : IsClosed C)
+    (hu : ContinuousOn (fun p : X × Y => u p.1 p.2) (s ×ˢ C)) :
+    IsClosed {p : X × Y | p.1 ∈ s ∧ p.2 ∈ argmaxSet (fun _ => C) u p.1} := by
+  have hsC := hs.prod hC
+  have heq : {p : X × Y | p.1 ∈ s ∧ p.2 ∈ argmaxSet (fun _ => C) u p.1} = (s ×ˢ C) ∩
+      ⋂ z ∈ C, (s ×ˢ C) ∩ (fun p : X × Y => (u p.1 z, u p.1 p.2)) ⁻¹' {r | r.1 ≤ r.2} := by
+    ext p
+    simp only [mem_argmaxSet, mem_ofPred_eq, mem_inter_iff, mem_prod, mem_iInter₂, mem_preimage]
+    grind
+  rw [heq]
+  exact hsC.inter <| isClosed_biInter fun z hz =>
+    ((hu.comp (continuous_fst.prodMk continuous_const).continuousOn
+      fun _ (hp : _ ∈ s ×ˢ C) => ⟨hp.1, hz⟩).prodMk hu).preimage_isClosed_of_isClosed hsC
+        (isClosed_le continuous_fst continuous_snd)
 
 end ClosedGraph
 

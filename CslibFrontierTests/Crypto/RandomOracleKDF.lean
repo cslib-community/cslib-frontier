@@ -287,16 +287,16 @@ theorem guessAdvantage_biasedBool_pure_true :
 /-! ### 3. Computational unpredictability (`SecretGuessHard`) and lazy Theorem 8.10 -/
 
 /-- Encoding-layout migration check: `encSigma encUnary (fun _ => encX₀)` produces the exact same
-bit words as `encPair encUnary encX₀`. -/
-theorem encSigma_const_eq_encPair {X₀ : Type} (encX₀ : X₀ ↪ List Bool) (n : ℕ) (x : X₀) :
-    encSigma encUnary (fun _ => encX₀) ⟨n, x⟩ = encPair encUnary encX₀ (n, x) := rfl
+bit words as `encProd encUnary encX₀`. -/
+theorem encSigma_const_eq_encProd {X₀ : Type} (encX₀ : X₀ ↪ List Bool) (n : ℕ) (x : X₀) :
+    encSigma encUnary (fun _ => encX₀) ⟨n, x⟩ = encProd encUnary encX₀ (n, x) := rfl
 
 /-- Encoding-layout migration check: `encWordROInput (fun _ => encX₀)` produces the exact same bit
-words as `encPair encUnary (encPair encX₀ encBits)`. -/
-theorem encWordROInput_eq_encPair {X₀ : Type} (encX₀ : X₀ ↪ List Bool)
+words as `encProd encUnary (encProd encX₀ encBits)`. -/
+theorem encWordROInput_eq_encProd {X₀ : Type} (encX₀ : X₀ ↪ List Bool)
     (y : WordROInput (fun _ => X₀)) :
     encWordROInput (fun _ => encX₀) y =
-      encPair encUnary (encPair encX₀ encBits) (y.secParam, y.sideInfo, y.key) := rfl
+      encProd encUnary (encProd encX₀ encBits) (y.secParam, y.sideInfo, y.key) := rfl
 
 /-- Echo guesser for `not_secretGuessHard_echo`: reads the leaked bit list as an `n`-bit string. -/
 def echoGuessAdversary : GuessFamilyAdversary (fun _ => List Bool) BitString :=
@@ -305,7 +305,7 @@ def echoGuessAdversary : GuessFamilyAdversary (fun _ => List Bool) BitString :=
 theorem isPPT_echoGuessAdversary :
     echoGuessAdversary.IsPPT (fun _ => encBits) encBitString := by
   let E₀ := encSigma encUnary fun _ : ℕ => encBits
-  let E := encPair encUnary encBits
+  let E := encProd encUnary encBits
   have hview : ComputableInPolyTime (fun p : Σ _ : ℕ, List Bool => (p.1, p.2)) E₀ E :=
     ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id' (encIn := E₀)) fun _ => rfl
   have hn : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) E encUnary := by fun_prop
@@ -356,7 +356,7 @@ theorem negligible_roAdvantage_uniform_unit {outLen : ℕ → ℕ}
       roAdvantage (uniformOfFintype (BitString n)) (fun _ => ())
         (toBitStringRODistinguisher id outLen D n) :=
   secretGuessHard_uniform_unit.negligible_roAdvantage_bitString .id' hout
-    ⟨0, 0, fun _ _ _ => by simp [encUnit]; rfl⟩ hD
+    ⟨0, 0, fun _ _ _ => by simp⟩ hD
 
 /-- **Satisfying instance with growing side information** ([BonehShoup2023], §8.10.1 third example,
 pp. 325–326, and Theorem 8.10, pp. 331–332): on a uniform `(n + n)`-bit secret leaking its first `n`

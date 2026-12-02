@@ -95,13 +95,13 @@ private def rankWeight : Query (ℕ × ℕ) → ℕ :=
 /-- The subdivision kernel accepts the native retained-rank source weight as its return
 routine. This example uses a one-bit seed and a constant code-bit routine. -/
 example :
-    let enc := encCallback (encPair encNat encNat) (encOption encBool)
+    let enc := encCallback (encProd encNat encNat) (encOption encBool)
     ComputableInSpace
       (callback readFirst (fun _ : Query (ℕ × ℕ) => none) rankWeight
         (fun t => t.getD false)).next
       (QueryMachine.encStateRead enc) enc
       (fun p => (QueryMachine.encStateRead enc p).length) := by
-  let encCtx := encPair encNat encNat
+  let encCtx := encProd encNat encNat
   have hw : ComputableInSpace rankWeight (encQuery encCtx) encNat
       (fun q => (encQuery encCtx q).length) :=
     sourceWeight_inSpace encCtx Prod.fst Prod.snd (fun _ => 1) (fun _ _ => false)

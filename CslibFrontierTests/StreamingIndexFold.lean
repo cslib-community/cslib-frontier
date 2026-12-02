@@ -49,7 +49,7 @@ example {β : Type} (body : ℕ × β → β) (initial : β) (n : ℕ) :
 -- Arbitrary encodings and every reachable prefix, not only the final state.
 example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial : β)
     (n B : ℕ) (h : ∀ j ≤ n, (enc (run body j initial).2).length ≤ B) :
-    ∀ j ≤ n, (encPair encNat enc (run body j initial)).length ≤
+    ∀ j ≤ n, (encProd encNat enc (run body j initial)).length ≤
       2 * (encNat n).length + 1 + B := by
   intro j hj
   exact length_run_le body initial hj (h j hj)
@@ -57,7 +57,7 @@ example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial 
 -- Exponentially many visits can still retain only a linear-size binary index.
 example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial : β)
     (k j B : ℕ) (hj : j ≤ 2 ^ k) (h : (enc (run body j initial).2).length ≤ B) :
-    (encPair encNat enc (run body j initial)).length ≤ 2 * (k + 1) + 1 + B := by
+    (encProd encNat enc (run body j initial)).length ≤ 2 * (k + 1) + 1 + B := by
   have hb := length_run_le body initial hj h
   have hlen : (encNat (2 ^ k)).length = k + 1 := by
     change (2 ^ k).bits.length = k + 1
@@ -72,7 +72,7 @@ example {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
     (_ci : NativeCertificate initial input enc) : True := by
   fail_if_success
     have : IsComputable (fun a => run _body (n a) (initial a)) input
-        (encPair encNat enc) := by
+        (encProd encNat enc) := by
       exact (certificate _cn _ci (by assumption)).isComputable
   trivial
 
@@ -81,15 +81,15 @@ example {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
 example {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
     {n : α → ℕ} {initial : α → β} {body : ℕ × β → β}
     (cn : NativeCertificate n input encNat) (ci : NativeCertificate initial input enc)
-    (cb : NativeCertificate body (encPair encNat enc) enc) :
-    IsComputable (fun a => run body (n a) (initial a)) input (encPair encNat enc) :=
+    (cb : NativeCertificate body (encProd encNat enc) enc) :
+    IsComputable (fun a => run body (n a) (initial a)) input (encProd encNat enc) :=
   (certificate cn ci cb).isComputable
 
 -- A full-state bound cannot be inferred from a final-state bound alone.
 example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial : β)
     (n j B : ℕ) (_hj : j ≤ n) (_hfinal : (enc (run body n initial).2).length ≤ B) : True := by
   fail_if_success
-    have : (encPair encNat enc (run body j initial)).length ≤
+    have : (encProd encNat enc (run body j initial)).length ≤
         2 * (encNat n).length + 1 + B := by
       exact length_run_le body initial _hj (by assumption)
   trivial
@@ -97,7 +97,7 @@ example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial 
 -- A real native callback, not a hypothesized efficient enumerator. Its full pair input is
 -- charged, even though this particular callback only retains the Boolean accumulator.
 private noncomputable def keepCertificate :
-    NativeCertificate (fun p : ℕ × Bool => p.2) (encPair encNat encBool) encBool :=
+    NativeCertificate (fun p : ℕ × Bool => p.2) (encProd encNat encBool) encBool :=
   NativeCertificate.linear (ComputableInO.snd encNat encBool)
 
 -- Binary carry has quadratic successor TIME and linear charged WORKSPACE, kept independent.
@@ -106,13 +106,13 @@ example : (roundCertificate keepCertificate).space (7, true) = 20 := by decide
 
 -- The final pair, not only its accumulator, is covered by the native output charge.
 example : IsComputable (fun n : ℕ => run (fun p : ℕ × Bool => p.2) n true)
-    encNat (encPair encNat encBool) := by
+    encNat (encProd encNat encBool) := by
   exact (certificate (NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl)))
     (NativeCertificate.const true) keepCertificate).isComputable
 
 -- With a Boolean accumulator the live-state invariant is unconditional, even over 2^k visits.
 example (body : ℕ × Bool → Bool) (k j : ℕ) (hj : j ≤ 2 ^ k) :
-    (encPair encNat encBool (run body j true)).length ≤ 2 * (k + 1) + 2 := by
+    (encProd encNat encBool (run body j true)).length ≤ 2 * (k + 1) + 2 := by
   have hb := length_run_le (encB := encBool) body true hj (B := 1) (by simp [encBool_apply])
   have hlen : (encNat (2 ^ k)).length = k + 1 := by
     change (2 ^ k).bits.length = k + 1
@@ -125,7 +125,7 @@ example (body : ℕ × Bool → Bool) (k j : ℕ) (hj : j ≤ 2 ^ k) :
 -- index/Boolean pair; the counted-loop theorem supplies its additional binary-counter costs.
 example : ∃ T S, ComputableInO
     (fun n : ℕ => run (fun p : ℕ × Bool => p.2) n true)
-    encNat (encPair encNat encBool) T S := by
+    encNat (encProd encNat encBool) T S := by
   let cn := NativeCertificate.linear
     (ComputableInO.of_linear (.of_eq (encIn := encNat) (f := id) fun _ => rfl))
   let ci := NativeCertificate.const (ei := encNat) (em := encBool) true
@@ -133,11 +133,11 @@ example : ∃ T S, ComputableInO
     (fun n => 2 * (encNat n).length + 2)
     (fun n => 2 * (encNat n).length + 2) (fun _ => 1) ?_ ?_ ?_⟩
   · intro n j hj
-    change (encPair encNat encBool (run (fun p => p.2) j true)).length ≤ _
+    change (encProd encNat encBool (run (fun p => p.2) j true)).length ≤ _
     simpa [Nat.add_assoc] using length_run_le (encB := encBool) (fun p : ℕ × Bool => p.2) true hj
       (B := 1) (by simp [encBool_apply])
   · intro n j hj
-    change (encPair encNat encBool (run (fun p => p.2) j true)).length ≤ _
+    change (encProd encNat encBool (run (fun p => p.2) j true)).length ≤ _
     simpa [Nat.add_assoc] using length_run_le (encB := encBool) (fun p : ℕ × Bool => p.2) true hj
       (B := 1) (by simp [encBool_apply])
   · intro _ _ _
@@ -147,7 +147,7 @@ example : ∃ T S, ComputableInO
 example {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} (init : σ) {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     {R : List Bool → ℕ → ℕ} {Q B : List Bool → ℕ}
     (hcost : ∀ l i (hi : i < l.length), t ((l.take i).foldl step init, l[i]) +
       (enc ((l.take i).foldl step init)).length +
@@ -163,7 +163,7 @@ example {σ : Type}
 example {σ : Type}
     {enc : σ ↪ List Bool} {step : σ → Bool → σ} {t s : σ × Bool → ℕ}
     (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encPair enc encBool) enc t s)
+      (encProd enc encBool) enc t s)
     (invariant : σ × List Bool → ℕ → σ → Prop)
     (hbase : ∀ p, invariant p 0 p.1)
     (hpreserve : ∀ p i (hi : i < p.2.length) state, invariant p i state →
@@ -174,7 +174,7 @@ example {σ : Type}
         s (state, p.2[i]) ≤ Q p)
     (hsize : ∀ p i, i ≤ p.2.length → ∀ state, invariant p i state → (enc state).length ≤ B p) :
     (∃ c, ComputableInTimeAndSpace (fun p : σ × List Bool => p.2.foldl step p.1)
-      (encPair enc encBits) enc
+      (encProd enc encBits) enc
       (fun p => c * ((∑ i ∈ Finset.range p.2.length, R p i) + B p + 1))
       (fun p => c * (Q p + B p + 1))) ∧
       ∀ p, invariant p p.2.length (p.2.foldl step p.1) :=
@@ -194,7 +194,7 @@ example {σ : Type} {enc : σ ↪ List Bool}
     ∃ c, ComputableInTimeAndSpace
       (fun x : σ × ℕ => ((List.range x.2).map fun i => emit (f^[i] x.1)).flatten ++
         finish (f^[x.2] x.1))
-      (encPair enc encUnary) encBits
+      (encProd enc encUnary) encBits
       (fun x => c * (tF (f^[x.2] x.1) + (∑ i ∈ Finset.range x.2, R x i) + B x + 1))
       (fun x => c * (sF (f^[x.2] x.1) + Q x + B x + 1)) :=
   hnext.iterate_unary_stream_sum hemit hfinish hcost hspace hstate
@@ -211,20 +211,20 @@ private def remember (s : Bool × Bool) (b : Bool) : Bool × Bool := (s.1, b)
 
 private theorem remember_resources : ∃ K, ComputableInTimeAndSpace
     (fun p : (Bool × Bool) × Bool => remember p.1 p.2)
-    (encPair (encPair encBool encBool) encBool) (encPair encBool encBool)
+    (encProd (encProd encBool encBool) encBool) (encProd encBool encBool)
     (fun _ => K) (fun _ => K) := by
   have hc := ((ComputableInO.fst encBool encBool).comp_linear
-    (ComputableInO.fst (encPair encBool encBool) encBool)).prod
-    (ComputableInO.snd (encPair encBool encBool) encBool)
+    (ComputableInO.fst (encProd encBool encBool) encBool)).prod
+    (ComputableInO.snd (encProd encBool encBool) encBool)
   obtain ⟨c, h, _⟩ := hc
   refine ⟨c * 32, h.mono ?_ ?_⟩ <;>
-    intro p <;> simp only [length_encPair, encBool_apply, List.length_singleton] <;> omega
+    intro p <;> simp only [length_encProd, encBool_apply, List.length_singleton] <;> omega
 
 -- Discharge all resource and prefix premises, retaining the captured input at EVERY prefix.
 -- The resulting space is constant even for an arbitrarily long stream.
 example : ∃ K c, ComputableInTimeAndSpace
     (fun p : (Bool × Bool) × List Bool => p.2.foldl remember p.1)
-    (encPair (encPair encBool encBool) encBits) (encPair encBool encBool)
+    (encProd (encProd encBool encBool) encBits) (encProd encBool encBool)
     (fun p => c * (p.2.length * (K + 9) + 5)) (fun _ => c * (K + 5)) ∧
     ∀ p : (Bool × Bool) × List Bool, (p.2.foldl remember p.1).1 = p.1.1 := by
   obtain ⟨K, hk⟩ := remember_resources
@@ -257,7 +257,7 @@ private def repeatedWord (x : List Bool × ℕ) : List Bool :=
 
 -- Each round emits the whole captured word and retains only that word. Neither the callback
 -- workspace nor the endpoint workspace bound contains the number of rounds or emitted length.
-example : ∃ c, ComputableInTimeAndSpace repeatedWord (encPair encBits encUnary) encBits
+example : ∃ c, ComputableInTimeAndSpace repeatedWord (encProd encBits encUnary) encBits
     (fun x => c * (4 * x.1.length + 8 + x.2 * (10 * x.1.length + 17) + x.1.length + 1))
     (fun x => c * (x.1.length + 1)) := by
   obtain ⟨c, hc⟩ := copyWord.iterate_unary_stream_sum copyWord copyWord

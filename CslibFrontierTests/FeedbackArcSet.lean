@@ -46,7 +46,7 @@ example : ComputableInPolyTime (fun x : FeedbackArcSetInstance => x.bound)
   fun_prop
 
 example : ComputableInPolyTime (fun p : Graph × ℕ => (⟨p.1, p.2⟩ : FeedbackArcSetInstance))
-    (encPair encGraph encNat) encFeedbackArcSet := by
+    (encProd encGraph encNat) encFeedbackArcSet := by
   fun_prop
 
 example : (default : FeedbackArcSetInstance) = ⟨default, default⟩ := rfl

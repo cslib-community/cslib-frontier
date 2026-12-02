@@ -104,17 +104,17 @@ private theorem addr_inSpace : ComputableInSpace machine.addr encState (encOptio
 
 private theorem step_inSpace :
     ComputableInSpace (fun p : State × Bool => machine.step p.1 p.2)
-      (encPair encState encBool) (encPair encState encBits) fun p => stateBudget p.1 := by
+      (encProd encState encBool) (encProd encState encBits) fun p => stateBudget p.1 := by
   have h := stepT_inSpace.of_encIn_eq (fun p : State × Bool => (p.1.toTuple, p.2)) fun p => by
-    rw [encPair_apply, encPair_apply, encState_apply]
+    rw [encProd_apply, encProd_apply, encState_apply]
   refine (h.mono_le fun p => ?_).of_enc_eq fun p => ?_
   · simp only [stateBudget, stepBudget_bool]; exact le_rfl
-  · rw [stepT_toTuple, encPair_apply, encPair_apply, encState_apply]
+  · rw [stepT_toTuple, encProd_apply, encProd_apply, encState_apply]
 
 /-- **The simulating step machine has a resource certificate**, within the space of its states
 together with the position of its head. -/
 theorem machine_resourceCertificate :
-    ∃ T, machine.toStepMachine.ResourceCertificate (encPair encState encNat)
+    ∃ T, machine.toStepMachine.ResourceCertificate (encProd encState encNat)
     (ReadMachine.stateT encState T stateBudget) (ReadMachine.stateS encState stateBudget) :=
   ReadMachine.exists_toStepMachine_resourceCertificate halt_inSpace addr_inSpace step_inSpace
 

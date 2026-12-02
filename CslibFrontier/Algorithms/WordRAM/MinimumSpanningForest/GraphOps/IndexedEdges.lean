@@ -90,6 +90,19 @@ theorem HoldsIndexedEdges.congr {n : ℕ} {base : ℕ} {es : List (IndexedEdge n
   exact ⟨(heq _ (by omega) (by omega)).trans hu, (heq _ (by omega) (by omega)).trans hv,
     (heq _ (by omega) (by omega)).trans hw, (heq _ (by omega) (by omega)).trans hid⟩
 
+/-- Appends two contiguous stride-4 `HoldsIndexedEdges` regions. -/
+theorem holdsIndexedEdges_append {n : ℕ} {base : ℕ} {xs ys : List (IndexedEdge n)}
+    {mem : ℕ → ℕ} (hx : HoldsIndexedEdges base xs mem)
+    (hy : HoldsIndexedEdges (base + 4 * xs.length) ys mem) :
+    HoldsIndexedEdges base (xs ++ ys) mem := by
+  intro i hi
+  by_cases hlt : i < xs.length
+  · simpa [List.getElem_append_left hlt] using hx i hlt
+  · have hge : xs.length ≤ i := Nat.le_of_not_lt hlt
+    have hlt2 : i - xs.length < ys.length := by rw [List.length_append] at hi; omega
+    simpa [List.getElem_append_right hge, show base + 4 * xs.length + 4 * (i - xs.length) =
+      base + 4 * i by omega] using hy (i - xs.length) hlt2
+
 /-- Reconstructs a length-`m` list of `IndexedEdge n` values satisfying `HoldsIndexedEdges` from
 pointwise endpoint bounds `< n` in raw memory `mem`. -/
 theorem exists_indexedEdges_of_mem_lt {n base m : ℕ} {mem : ℕ → ℕ}
@@ -343,7 +356,6 @@ theorem realizes_initIndexedEdges :
     unfold initIndexedEdges
     realize [realizes_allocBlockDirty, realizes_initIndexedEdgesStep]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hin_lt, hfit⟩ => ?_) (fun _ _ => le_rfl)
   exact ⟨h16, hfit, iterationSafe_imp (initIndexedEdges_word_spec h16 hmem hin_lt hfit).1
@@ -664,7 +676,6 @@ theorem realizes_emitMSFEdges :
     unfold emitMSFEdges
     realize [realizes_allocBlockDirty, realizes_emitEdgeStep false]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact h.2.1.of_le (by omega)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hsel_lt, hfit, hsrc_lt⟩ => ?_)
@@ -800,7 +811,6 @@ theorem realizes_emitIndexedEdgesFromIdxs :
     unfold emitIndexedEdgesFromIdxs
     realize [realizes_allocBlockDirty, realizes_emitEdgeStep true]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hsel_lt, hfit, hsrc_lt⟩ => ?_)
     (fun _ _ => le_rfl)

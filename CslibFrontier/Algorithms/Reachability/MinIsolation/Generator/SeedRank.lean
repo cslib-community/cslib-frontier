@@ -88,8 +88,8 @@ private theorem iterate_step (code : κ → ℕ → Bool) (q : Request κ) (k : 
       Fin.val_castSucc, Fin.val_last]
 
 private theorem step_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length)) :
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length)) :
     ComputableInSpace (step code) (encRegisters encContext) (encRegisters encContext)
       (fun s => (encRegisters encContext s).length) := by
   have hin := BigOLe.refl fun s => (encRegisters encContext s).length
@@ -115,14 +115,14 @@ private theorem length_iterate_le (encContext : κ ↪ List Bool) (code : κ →
     rw [length_encNat_eq_size]
     exact size_accumulateWeightDigits_le _
   simp only [encRegisters_apply, encRegistersFields, encRequest_apply, encRequestFields,
-    length_encPair]
+    length_encProd]
   omega
 
 /-- With a native linear-space code-bit routine, compute the unscaled weight from a runtime seed
 rank. The budget includes the numeric seed width as well as the encoded input. -/
 theorem accumulateRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length)) :
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length)) :
     ComputableInSpace (accumulateRank code) (encRequest encContext) encNat
       (fun q => (encRequest encContext q).length + q.width) := by
   let : Inhabited (Registers κ) := ⟨⟨default, 0, 0, 0⟩⟩
@@ -171,8 +171,8 @@ theorem weightRank_eq_generatedWeight {w n : ℕ} (code : κ → ℕ → Bool) (
 /-- Compute the scaled weight with a supplied native code-bit routine. The seed width is charged
 numerically, while the layer, context and rank are charged through the input encoding. -/
 theorem weightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length)) :
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length)) :
     ComputableInSpace (weightRank code) (encWeightRequest encContext) encNat
       (fun q => (encWeightRequest encContext q).length + q.seed.width) := by
   let B (q : WeightRequest κ) := (encWeightRequest encContext q).length + q.seed.width
@@ -184,7 +184,7 @@ theorem weightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code 
   have hwidth : (fun q : WeightRequest κ =>
       (encRequest encContext q.seed).length + q.seed.width) ≼ B := by
     refine .of_le fun q => ?_
-    simp only [B, encWeightRequest_apply, encWeightRequestFields, length_encPair]
+    simp only [B, encWeightRequest_apply, encWeightRequestFields, length_encProd]
     omega
   have ha := budget_comp (accumulateRank_inSpace encContext code hc) hs hwidth
   have hw := budget_comp_linear scaleAccumulatedWeight_inSpace (budget_prod hl ha)

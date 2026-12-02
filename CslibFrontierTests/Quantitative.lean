@@ -38,8 +38,8 @@ example (f g : List Bool → List Bool)
 
 -- An alternative intermediate encoding and let spelling retain the same degrees.
 example (f g : List Bool → List Bool)
-    (hg : ComputableInDegree g encBits (encFramed encBits) 2 1)
-    (hf : ComputableInDegree f (encFramed encBits) encBits 3 1) :
+    (hg : ComputableInDegree g encBits (encDelimited encBits) 2 1)
+    (hf : ComputableInDegree f (encDelimited encBits) encBits 3 1) :
     ComputableInDegree (fun x => let y := g x; f y) encBits encBits 3 1 := by
   fun_prop (disch := lia)
 
@@ -47,13 +47,13 @@ example (f g : List Bool → List Bool)
 example (f g : List Bool → List Bool)
     (hf : ComputableInDegree f encBits encBits 2 1)
     (hg : ComputableInDegree g encBits encBits 3 1) :
-    ComputableInDegree (fun x => (f x, g x)) encBits (encPair encBits encBits) 3 1 := by
+    ComputableInDegree (fun x => (f x, g x)) encBits (encProd encBits encBits) 3 1 := by
   fun_prop (disch := lia)
 
 example (f g : List Bool → List Bool) (h : List Bool × List Bool → List Bool)
     (hf : ComputableInDegree f encBits encBits 2 1)
     (hg : ComputableInDegree g encBits encBits 2 1)
-    (hh : ComputableInDegree h (encPair encBits encBits) encBits 3 1) :
+    (hh : ComputableInDegree h (encProd encBits encBits) encBits 3 1) :
     ComputableInDegree (fun x => h (f x, g x)) encBits encBits 3 1 := by
   fun_prop (disch := lia)
 
@@ -62,22 +62,22 @@ example (f g : List Bool → List Bool)
     (hg : ComputableInDegree g encBits encBits 2 1)
     (hf : ComputableInDegree f encBits encBits 3 1) :
     ComputableInDegree (fun x => let y := g x; (f y, y)) encBits
-      (encPair encBits encBits) 3 1 := by
+      (encProd encBits encBits) 3 1 := by
   fun_prop (disch := lia)
 
 example (f g : List Bool → List Bool)
     (hg : ComputableInDegree g encBits encBits 2 1)
     (hf : ComputableInDegree f encBits encBits 3 1) :
     ComputableInDegree (fun x => (f (g x), g x)) encBits
-      (encPair encBits encBits) 3 1 := by
+      (encProd encBits encBits) 3 1 := by
   fun_prop (disch := lia)
 
 -- Sharing also works when the intermediate encoding differs from the input encoding.
 example (f g : List Bool → List Bool)
-    (hg : ComputableInDegree g encBits (encFramed encBits) 2 1)
-    (hf : ComputableInDegree f (encFramed encBits) encBits 3 1) :
+    (hg : ComputableInDegree g encBits (encDelimited encBits) 2 1)
+    (hf : ComputableInDegree f (encDelimited encBits) encBits 3 1) :
     ComputableInDegree (fun x => let y := g x; (f y, y)) encBits
-      (encPair encBits (encFramed encBits)) 3 1 := by
+      (encProd encBits (encDelimited encBits)) 3 1 := by
   fun_prop (disch := lia)
 
 -- Constructors, nested projections and branching infer their payload encodings. The element
@@ -85,20 +85,20 @@ example (f g : List Bool → List Bool)
 example {α : Type} (enc : α ↪ List Bool) (fallback : α) :
     ComputableInDegree (fun q : Bool × List α =>
       if q.1 then q.2.headD fallback :: q.2.tail else q.2)
-      (encPair encBool (encList enc)) (encList enc) 1 1 := by
+      (encProd encBool (encList enc)) (encList enc) 1 1 := by
   fun_prop (disch := first | apply le_refl | lia)
 
 example {α : Type} (enc : α ↪ List Bool) (fallback : α) :
     ComputableInDegree (fun q : Bool × List α =>
       let word := q.2
       if q.1 then List.cons (List.headD word fallback) (List.tail word) else word)
-      (encPair encBool (encList enc)) (encList enc) 1 1 := by
+      (encProd encBool (encList enc)) (encList enc) 1 1 := by
   fun_prop (disch := first | apply le_refl | lia)
 
 -- A costly producer with linear output still gives degree three after testing and projecting.
 example (f : List Bool → ℕ × Option ℕ × Bool)
     (hf : ComputableInDegree f encBits
-      (encPair encUnary (encPair (encOption encUnary) encBool)) 3 1) :
+      (encProd encUnary (encProd (encOption encUnary) encBool)) 3 1) :
     ComputableInDegree (fun x =>
       if (f x).2.1.isSome then (f x).2.1.getD 0 else (f x).1) encBits encUnary 3 1 := by
   fail_if_success
@@ -122,7 +122,7 @@ example {σ : Type} [Finite σ] (enc : σ ↪ List Bool) (step : σ → Bool →
     ComputableInO (fun l : List Bool => l.foldl (· ^^ ·) false)
       encBits encBool List.length (fun _ => 0) ∧
     ComputableInO (List.foldl (fun state bit => state ^^ bit) false)
-      encBits (encFramed encBool) (fun l => l.length) (fun _ => 0) ∧
+      encBits (encDelimited encBool) (fun l => l.length) (fun _ => 0) ∧
     ComputableInO (fun l => l.foldl step init) encBits enc List.length (fun _ => 0) ∧
     ComputableInTimeAndSpace (fun l : List Bool => l.map f) encBits encBits
       (fun l => 4 * l.length + 8) (fun _ => 0) ∧
@@ -132,7 +132,7 @@ example {σ : Type} [Finite σ] (enc : σ ↪ List Bool) (step : σ → Bool →
   refine ⟨?_, ?_, ?_, by fun_prop, ?_⟩
   · exact ComputableInO.foldl_bits_finite encBool (· ^^ ·) false
   · exact ComputableInO.foldl_bits_finite
-      (encFramed encBool) (fun state bit => state ^^ bit) false
+      (encDelimited encBool) (fun state bit => state ^^ bit) false
   · exact ComputableInO.foldl_bits_finite enc step init
   · simpa only [List.foldl_append_eq_append, List.nil_append, ← List.flatMap_def,
       ← List.map_eq_flatMap] using ComputableInTimeAndSpace.map_bits f
@@ -145,11 +145,11 @@ example : (∃ c, ComputableInTimeAndSpace (fun l : List Bool =>
       (fun l => c * (l.length + 1) ^ 2) (fun l => c * (l.length + 1))) ∧
       ∀ l : List Bool, (l.foldl (fun acc b => acc ++ [b]) []).length = l.length := by
   have hfst : ComputableInDegree Prod.fst
-      (encPair encBits encBool) encBits 1 1 := PairEncoding.fst encBool
+      (encProd encBits encBool) encBits 1 1 := PairEncoding.fst encBool
   have hsnd : ComputableInDegree Prod.snd
-      (encPair encBits encBool) encBool 1 1 := PairEncoding.snd encBits
+      (encProd encBits encBool) encBool 1 1 := PairEncoding.snd encBits
   have hstep : ComputableInDegree
-      (fun p : List Bool × Bool => p.1 ++ [p.2]) (encPair encBits encBool) encBits 1 1 :=
+      (fun p : List Bool × Bool => p.1 ++ [p.2]) (encProd encBits encBool) encBits 1 1 :=
     hfst.append
       hsnd (fun _ => rfl)
   obtain ⟨k, hk, -⟩ := hstep.inO_one
@@ -162,7 +162,7 @@ example : (∃ c, ComputableInTimeAndSpace (fun l : List Bool =>
     (B := List.length)
     (by
       intro l i hi state hs
-      simp only [length_encPair, encBits_apply, encBool_apply, List.length_singleton,
+      simp only [length_encProd, encBits_apply, encBool_apply, List.length_singleton,
         List.length_append, hs]
       exact ⟨by lia, Nat.mul_le_mul_left k (by lia)⟩)
     (by intro l i hi state hs; simpa [hs] using hi)
@@ -202,15 +202,15 @@ example : ∃ c, ComputableInTimeAndSpace (fun l => l.foldl resetStep []) encBit
       simpa only [List.foldl_cons, List.length_cons] using (show
         (l.foldl resetStep (resetStep state b)).length ≤ state.length + (l.length + 1) by lia)
   have hfst : ComputableInDegree Prod.fst
-      (encPair encBits encBool) encBits 1 1 := PairEncoding.fst encBool
+      (encProd encBits encBool) encBits 1 1 := PairEncoding.fst encBool
   have hsnd : ComputableInDegree Prod.snd
-      (encPair encBits encBool) encBool 1 1 := PairEncoding.snd encBits
+      (encProd encBits encBool) encBool 1 1 := PairEncoding.snd encBits
   have happend : ComputableInDegree
-      (fun p : List Bool × Bool => p.1 ++ [false]) (encPair encBits encBool) encBits 1 1 :=
+      (fun p : List Bool × Bool => p.1 ++ [false]) (encProd encBits encBool) encBits 1 1 :=
     hfst.append
       (ComputableInDegree.const (encMid := encBool) false) (fun _ => rfl)
   have hstep : ComputableInDegree
-      (fun p : List Bool × Bool => resetStep p.1 p.2) (encPair encBits encBool) encBits 1 1 :=
+      (fun p : List Bool × Bool => resetStep p.1 p.2) (encProd encBits encBool) encBits 1 1 :=
     hsnd.ite
       ((ComputableInDegree.const []).restrict _) (happend.restrict _)
   obtain ⟨k, hk, -⟩ := hstep.inO_one
@@ -220,14 +220,14 @@ example : ∃ c, ComputableInTimeAndSpace (fun l => l.foldl resetStep []) encBit
     (Q := fun l => k * (2 * l.length + 3)) (B := List.length)
     (fun l i hi => by
       have hg := hgrowth ((l.take i).foldl resetStep []) l[i]
-      simp only [length_encPair, encBits_apply, encBool_apply, List.length_singleton,
+      simp only [length_encProd, encBits_apply, encBool_apply, List.length_singleton,
         List.take_succ_eq_append_getElem hi, List.foldl_append, List.foldl_cons, List.foldl_nil]
       nlinarith)
     (fun l i hi => by
       have hl := hlength (l.take i) []
       simp only [List.length_nil, Nat.zero_add, List.length_take] at hl
       apply Nat.mul_le_mul_left k
-      simp only [length_encPair, encBits_apply, encBool_apply, List.length_singleton]
+      simp only [length_encProd, encBits_apply, encBool_apply, List.length_singleton]
       lia)
     (fun l i hi => by
       have hl := hlength (l.take i) []
@@ -294,13 +294,13 @@ theorem ggm_eval_quantitative {generator : List Bool → List Bool}
     {tChild sChild : List Bool × Bool → ℕ}
     (hchild : ComputableInTimeAndSpace
       (fun p : List Bool × Bool => Cslib.Crypto.GGM.child generator p.1 p.2)
-      (encPair encBits encBool) encBits tChild sChild)
+      (encProd encBits encBool) encBits tChild sChild)
     {Q : List Bool × List Bool → ℕ}
     (hspace : ∀ p : List Bool × List Bool, ∀ i < p.2.length,
       sChild (Cslib.Crypto.GGM.eval generator p.1 (p.2.take i), p.2[i]?.getD false) ≤ Q p) :
     (∃ c, ComputableInTimeAndSpace
       (fun p : List Bool × List Bool => Cslib.Crypto.GGM.eval generator p.1 p.2)
-      (encPair encBits encBits) encBits
+      (encProd encBits encBits) encBits
       (fun p => c * (p.1.length + p.2.length +
         (∑ i ∈ Finset.range p.2.length,
           (tChild (Cslib.Crypto.GGM.eval generator p.1 (p.2.take i), p.2[i]?.getD false) +

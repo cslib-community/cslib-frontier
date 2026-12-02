@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.VeriPB
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Data.Fintype.Vector
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -88,6 +89,23 @@ CakePB's `check_pres`). `ENUMERATION_PARTIAL n` claims `n` distinct projections 
 preserved set, even for `n = 0`: VeriPB 3.0.2 and CakePB accept `ENUMERATION_* 0` without a
 `preserved:` line, and this checker rejects it. A variable listed twice in the preserved set
 counts once.
+
+**Shrunk variables.** Beyond the 22 June 2026 documentation and CakePB (`438b8f8`), and
+following VeriPB at revision `f50be284` (`shrunk_solution` and the `solx` rule of its
+`docs/grammar.tex`, `excluding_constraint` and `num_excluded_solutions` in
+`veripb-checker/src/rules/solution_logging.rs`), `solx ρ S`, written `solx x1 *x2;`, marks the
+variables of `S` as shrunk. They must be preserved and left unassigned by `ρ` (VeriPB's
+`SolutionShrunkVarNotPreserved` and `SolutionShrunkVarAssigned`), and `ρ` must assign the other
+preserved variables (`Cslib.Logic.PL.VeriPB.unshrunk`). Since `solves` reads only the literals
+of `ρ`, every value of the shrunk variables then gives a solution of the database. The step adds
+the solution-excluding clause over the unshrunk preserved variables only, logs the subcube of
+the projections that agree with `ρ` outside `S` (`Cslib.Logic.PL.VeriPB.cube`), and counts
+`2 ^ k` for its `k` distinct shrunk variables (`Cslib.Logic.PL.VeriPB.cubeSize_cube`): a
+variable shrunk twice counts once, as in VeriPB. If `S` covers the preserved set, the clause is
+the contradiction `0 ≥ 1`. `ENUMERATION` compares its claim with the sum of the sizes of the
+logged subcubes (`Cslib.Logic.PL.VeriPB.logCount`). `solx ρ` is the case `S = []`, of count `1`.
+VeriPB also propagates the given literals before checking a solution; the kernel format, and so
+this checker, does not.
 
 **Changing the preserved set** (§5.10, §5.11.4). `preserved_add x : C` adds `x` to the current
 preserved set `P` and `preserved_rm x : C` removes it (`Cslib.Logic.PL.VeriPB.presChangeCheck`,
@@ -248,14 +266,15 @@ well is an extension of this checker.
     while `chk` holds, together with the logged projections, into those of the input's
     solutions.
 
-  The logged projections are counted by their indices. While the preserved set is unchanged both
+  The logged projections are counted by their indices: those of each logged subcube take the
+  next `2 ^ k` of them. While the preserved set is unchanged both
   injections are the identity on projections of solutions. They rest on what one step does to
   one solution:
   * forward (`Cslib.Logic.PL.VeriPB.stepTop_fwd`): an implicational step keeps every solution of
     the database, a deletion enlarges the set of solutions, and a `red` step repairs a solution
     without raising the objective or moving a preserved variable (in strengthening-to-core mode,
     the repaired solution satisfies the core, hence the database); `soli ρ` and `obji v` cut off
-    only solutions of objective at least the new `dbound`, and `solx` only those of the projection
+    only solutions of objective at least the new `dbound`, and `solx` only those of the subcube
     it logs;
   * backward (`Cslib.Logic.PL.VeriPB.stepTop_back`): adding core constraints only shrinks the
     solutions of the core, a checked deletion of `C` repairs a solution of the remaining core into
@@ -354,6 +373,10 @@ are not cutting-planes steps, and the translation of
   infinite lower bound and upper bound.
 * `Cslib.Logic.PL.VeriPB.holds_exclusion`: the solution-excluding constraint holds exactly off the
   logged projection.
+* `Cslib.Logic.PL.VeriPB.holds_of_solves_of_eval`: every extension of a logged solution, whatever
+  the values of its unassigned (in particular its shrunk) variables, is a solution.
+* `Cslib.Logic.PL.VeriPB.cubeSize_cube`, `Cslib.Logic.PL.VeriPB.logCount_runTop`: a `solx` with
+  `k` distinct shrunk variables counts `2 ^ k`, and the count of a run is the sum over its steps.
 * `Cslib.Logic.PL.VeriPB.presChangeCheck_sound`: a checked change of the preserved set gives
   `x ⇔ C` on the core set.
 * `Cslib.Logic.PL.VeriPB.proj_eq_iff_of_presChangeCheck`: after a checked change of the
@@ -1156,8 +1179,13 @@ inductive TopStep where
   of the goals `#1` and `#2` (§5.9). -/
   | obju (diff : Bool) (g : Objective) (sub : Option (List RedItem))
   /-- `solx ρ`: log the solution `ρ` and exclude every assignment that agrees with it on the
-  preserved set (§5.8.3). -/
-  | solx (ρ : List (Literal ℕ))
+  preserved set (§5.8.3). With a list `S` of *shrunk* variables, `solx ρ *S` (written
+  `solx x1 *x2;`) leaves the variables of `S` unassigned, logs the whole subcube of projections
+  that agree with `ρ` outside `S`, and excludes it. Shrunk variables go beyond the 22 June 2026
+  documentation and CakePB (`438b8f8`): they follow VeriPB at revision `f50be284`
+  (`shrunk_solution` in `docs/grammar.tex`, `rules/solution_logging.rs`). `solx ρ` is the case
+  `S = []`. -/
+  | solx (ρ : List (Literal ℕ)) (S : List ℕ := [])
   /-- `def_order name …` (§5.3): define the order `O` under this name, with the derivation of its
   specification, the fresh variables and the proof of its transitivity, and the proof of its
   reflexivity. -/
@@ -1465,6 +1493,41 @@ the constraint is normalized: `preserved:` is a set (VeriPB and CakePB). -/
 def exclusion (P : List ℕ) (ρ : List (Literal ℕ)) : PBConstr :=
   ⟨P.dedup.map fun x => (1, (x, !assignOf ρ x)), 1⟩
 
+/-! ### Shrunk variables
+
+A `solx` step may mark preserved variables as *shrunk* (`solx x1 *x2;`), as VeriPB does at
+revision `f50be284` (beyond the 22 June 2026 documentation and CakePB). The step logs the subcube
+of the projections that agree with `ρ` on the preserved variables outside the shrunk set `S`,
+and its solution-excluding constraint is the clause over those variables only. -/
+
+/-- The preserved variables `P` outside the shrunk set `S`: those that a `solx` with shrunk
+variables `S` must assign, and over which its solution-excluding constraint is taken. -/
+@[expose]
+def unshrunk (P S : List ℕ) : List ℕ := P.filter fun x => !S.contains x
+
+/-- **The shrunk variables `S` are admissible** for `ρ` and the preserved set `P`: each is
+preserved, and `ρ` assigns none of them (VeriPB's `SolutionShrunkVarNotPreserved` and
+`SolutionShrunkVarAssigned`). -/
+@[expose]
+def shrunkOk (ρ : List (Literal ℕ)) (P S : List ℕ) : Bool :=
+  S.all fun x => P.contains x && !ρ.contains (x, true) && !ρ.contains (x, false)
+
+/-- **The subcube logged** by `solx ρ` with the shrunk variables `S` over the preserved set `P`:
+one entry per distinct preserved variable, the value of `ρ`, or a hole (`none`) for a shrunk
+variable. -/
+@[expose]
+def cube (P S : List ℕ) (ρ : List (Literal ℕ)) : List (Option Bool) :=
+  P.dedup.map fun x => if S.contains x then none else some (assignOf ρ x)
+
+/-- **The number of projections of a subcube**: `2 ^ k` for `k` holes. -/
+@[expose]
+def cubeSize (c : List (Option Bool)) : ℕ := 2 ^ c.countP (·.isNone)
+
+/-- **The count of a log of subcubes**: the sum of their sizes, which `ENUMERATION` compares with
+its claim. Each `solx` without shrunk variables counts `1`. -/
+@[expose]
+def logCount (L : List (List (Option Bool))) : ℕ := (L.map cubeSize).sum
+
 /-- The witness `ω` leaves the preserved variables, if any, alone (CakePB's `check_pres`). -/
 @[expose]
 def presFree (pres : Option (List ℕ)) (ω : Witness) : Bool :=
@@ -1662,8 +1725,9 @@ structure State where
   /-- The current preserved set, if any: that of the input (`preserved:`), as changed by
   `preserved_add` and `preserved_rm` (§5.10). -/
   pres : Option (List ℕ)
-  /-- The projections to the preserved set of the solutions logged by `solx`, latest first. -/
-  logged : List (List Bool)
+  /-- The subcubes of projections to the preserved set logged by `solx`, latest first
+  (`Cslib.Logic.PL.VeriPB.cube`); a `solx` without shrunk variables logs a single projection. -/
+  logged : List (List (Option Bool))
   /-- The orders defined by `def_order`, by name, latest first (§5.3). -/
   orders : List (String × Order)
   /-- The loaded order, if any (§5.3). -/
@@ -1819,12 +1883,13 @@ def stepTop (F : List PBConstr) (obj : Option Objective) (s : State) : TopStep �
           obj := some (if diff then f.add g else g), next := n' }
       | none => none
     | none => none
-  | .solx ρ =>
+  | .solx ρ S =>
     match s.pres, s.obj with
     | some P, none =>
-      if s.chk && !s.presChanged && solves ρ (s.db.map (·.2)) && assignsAll ρ P then
-        some { (s.log F obj ρ).addCore (exclusion P ρ) with
-          logged := proj P (assignOf ρ) :: s.logged }
+      if s.chk && !s.presChanged && shrunkOk ρ P S && solves ρ (s.db.map (·.2)) &&
+          assignsAll ρ (unshrunk P S) then
+        some { (s.log F obj ρ).addCore (exclusion (unshrunk P S) ρ) with
+          logged := cube P S ρ :: s.logged }
       else none
     | _, _ => none
   | .defOrder name O sp w tp rp =>
@@ -1943,9 +2008,9 @@ def checkConclusion (F : List PBConstr) (obj : Option Objective) (s : State) : C
     | some f₀, some f => boundsOk F f₀ f s lb q ub asg
     | _, _ => false
   | .noClaim => true
-  | .enumPartial n => obj.isNone && s.pres.isSome && s.logged.length == n
+  | .enumPartial n => obj.isNone && s.pres.isSome && logCount s.logged == n
   | .enumComplete n q =>
-    obj.isNone && s.pres.isSome && s.logged.length == n && namesContra s.db q
+    obj.isNone && s.pres.isSome && logCount s.logged == n && namesContra s.db q
 
 /-- **The checker** for the formula `F`, the objective `obj` and the preserved set `pres`, if
 any: run the steps from the formula, numbered from `1`, and check the conclusion. -/
@@ -2113,13 +2178,27 @@ private theorem goalCovered_holds {σ : ℕ → Bool} {db₀ : List (ℕ × PBCo
   · exact objuCovered_holds hdb hp h
   · exact Holds.of_weakImplies hneg h
 
+private theorem AllHold.head {σ : ℕ → Bool} {e : ℕ × PBConstr} {db : List (ℕ × PBConstr)}
+    (h : AllHold σ (e :: db)) : e.2.Holds σ := h e List.mem_cons_self
+
+private theorem AllHold.tail {σ : ℕ → Bool} {e : ℕ × PBConstr} {db : List (ℕ × PBConstr)}
+    (h : AllHold σ (e :: db)) : AllHold σ db := fun x hx => h x (List.mem_cons_of_mem _ hx)
+
+private theorem AllHold.cons {σ : ℕ → Bool} {n : ℕ} {c : PBConstr} {db : List (ℕ × PBConstr)}
+    (he : c.Holds σ) (hdb : AllHold σ db) : AllHold σ ((n, c) :: db) :=
+  List.forall_mem_cons.2 ⟨he, hdb⟩
+
+private theorem holds_map_normalize {σ : ℕ → Bool} {gs : List PBConstr}
+    (h : ∀ G ∈ gs, G.Holds σ) : ∀ p ∈ gs.map normalize, p.Holds σ := fun _ hp => by
+  obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hp
+  exact (holds_normalize _ _).2 (h G hG)
+
 private theorem allHold_pushAll {σ : ℕ → Bool} :
     ∀ (db : List (ℕ × PBConstr)) (n : ℕ) (ps : List PBConstr), AllHold σ db →
       (∀ p ∈ ps, p.Holds σ) → AllHold σ (pushAll db n ps).1
   | _, _, [], hdb, _ => hdb
   | db, n, p :: ps, hdb, hps =>
-    allHold_pushAll ((n, p) :: db) (n + 1) ps
-      (List.forall_mem_cons.2 ⟨hps p List.mem_cons_self, hdb⟩)
+    allHold_pushAll ((n, p) :: db) (n + 1) ps (AllHold.cons (hps p List.mem_cons_self) hdb)
       fun q hq => hps q (List.mem_cons_of_mem _ hq)
 
 /-- The premises of the scope `sc` hold at `σ`: always outside the scopes, and in the scope `b`
@@ -2134,74 +2213,72 @@ private def RefutedIn (scope : Bool → Option (List PBConstr)) (σ : ℕ → Bo
     (proved : List Tagged) : Prop :=
   ∀ e ∈ proved, ScopeHolds scope σ e.1 → ¬ ∀ p ∈ e.2, p.Holds σ
 
+/-- Inductive step conditions for a relation preserved across `runItem` and `runGoals`. -/
+private structure RunGoalsRel (goal : GoalId → Option (List PBConstr))
+    (scope : Bool → Option (List PBConstr))
+    (R : Option Bool → List (ℕ × PBConstr) → ℕ → List Tagged →
+      List (ℕ × PBConstr) → ℕ → List Tagged → Prop) : Prop where
+  refl : ∀ cur db n p, R cur db n p db n p
+  trans : ∀ {cur db₁ n₁ p₁ db₂ n₂ p₂ db₃ n₃ p₃},
+    R cur db₁ n₁ p₁ db₂ n₂ p₂ → R cur db₂ n₂ p₂ db₃ n₃ p₃ → R cur db₁ n₁ p₁ db₃ n₃ p₃
+  step : ∀ {cur db n p s db' n'}, runStep db n s = some (db', n') → R cur db n p db' n' p
+  goal : ∀ {cur db n p g sub q ps db₂ n'}, goal g = some ps →
+    runSteps (pushAll db n ps).1 (pushAll db n ps).2 sub = some (db₂, n') →
+    namesContra db₂ q = true → R cur db n p db n' ((cur, ps) :: p)
+  scope : ∀ {db n p b S db₂ n' p'}, scope b = some S →
+    R (some b) (pushAll db n S).1 (pushAll db n S).2 p db₂ n' p' → R none db n p db n' p'
+
 mutual
 
-private theorem runItem_sound {σ : ℕ → Bool} {goal : GoalId → Option (List PBConstr)} :
-    ∀ (scope : Bool → Option (List PBConstr)) (cur : Option Bool) (db : List (ℕ × PBConstr))
-      (n : ℕ) (it : RedItem) (proved : List Tagged) (db' : List (ℕ × PBConstr))
-      (n' : ℕ) (proved' : List Tagged),
-      (ScopeHolds scope σ cur → AllHold σ db) → RefutedIn scope σ proved →
+private theorem runItem_induct {goal : GoalId → Option (List PBConstr)}
+    {scope : Bool → Option (List PBConstr)} {R} (hR : RunGoalsRel goal scope R) :
+    ∀ (cur : Option Bool) (db : List (ℕ × PBConstr)) (n : ℕ) (it : RedItem) (proved : List Tagged)
+      (db' : List (ℕ × PBConstr)) (n' : ℕ) (proved' : List Tagged),
       runItem goal scope cur db n it proved = some (db', n', proved') →
-      (ScopeHolds scope σ cur → AllHold σ db') ∧ RefutedIn scope σ proved'
-  | _, cur, db, n, .step s, proved, db', n', proved', hdb, hp, h => by
-    simp only [runItem, Option.map_eq_some_iff] at h
-    obtain ⟨⟨db₁, n₁⟩, h₁, h⟩ := h
-    simp only [Prod.mk.injEq] at h
-    obtain ⟨rfl, -, rfl⟩ := h
-    exact ⟨fun hsc => runStep_sound _ _ _ _ _ (hdb hsc) h₁, hp⟩
-  | _, cur, db, n, .goal g sub q, proved, db', n', proved', hdb, hp, h => by
+      R cur db n proved db' n' proved'
+  | _, _, _, .step _, _, _, _, _, h => by
+    simp only [runItem, Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨⟨_, _⟩, h₁, rfl, rfl, rfl⟩ := h
+    exact hR.step h₁
+  | _, _, _, .goal _ _ _, _, _, _, _, h => by
     simp only [runItem] at h
-    split at h
-    · cases h
-    · rename_i ps hps
-      split at h
-      · rename_i db₂ n₂ h₂
-        split at h
-        · rename_i hq
-          simp only [Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, -, rfl⟩ := h
-          refine ⟨hdb, List.forall_mem_cons.2 ⟨fun hsc hall => ?_, hp⟩⟩
-          have h₁ := allHold_pushAll db n ps (hdb hsc) hall
-          simp [(runSteps_sound _ _ sub _ _ h₁ h₂).not_namesContra] at hq
-        · cases h
-      · cases h
-  | scope, cur, db, n, .scope b inner, proved, db', n', proved', hdb, hp, h => by
+    split at h; · cases h
+    rename_i _ hps
+    split at h; swap; · cases h
+    rename_i _ _ h₂
+    simp only [Option.ite_none_right_eq_some, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨hq, rfl, rfl, rfl⟩ := h
+    exact hR.goal hps h₂ hq
+  | cur, _, _, .scope _ inner, _, _, _, _, h => by
     simp only [runItem] at h
-    split at h
-    · rename_i hcur
-      cases cur with
-      | some _ => simp at hcur
-      | none =>
-      split at h
-      · cases h
-      · rename_i S hS
-        split at h
-        · rename_i db₂ n₂ proved₂ h₂
-          simp only [Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, -, rfl⟩ := h
-          exact ⟨hdb, (runGoals_sound _ (some b) _ _ inner proved db₂ n₂ proved₂
-            (fun hsc => allHold_pushAll db n S (hdb trivial) (hsc S hS)) hp h₂).2⟩
-        · cases h
-    · cases h
+    cases cur with
+    | some _ => simp at h
+    | none =>
+      simp only [Option.isNone_none, ↓reduceIte] at h
+      split at h; · cases h
+      rename_i _ hS
+      split at h; swap; · cases h
+      rename_i _ _ _ hr
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact hR.scope hS (runGoals_induct hR _ _ _ inner _ _ _ _ hr)
 
-private theorem runGoals_sound {σ : ℕ → Bool} {goal : GoalId → Option (List PBConstr)} :
-    ∀ (scope : Bool → Option (List PBConstr)) (cur : Option Bool) (db : List (ℕ × PBConstr))
-      (n : ℕ) (items : List RedItem) (proved : List Tagged) (db' : List (ℕ × PBConstr))
-      (n' : ℕ) (proved' : List Tagged),
-      (ScopeHolds scope σ cur → AllHold σ db) → RefutedIn scope σ proved →
+private theorem runGoals_induct {goal : GoalId → Option (List PBConstr)}
+    {scope : Bool → Option (List PBConstr)} {R} (hR : RunGoalsRel goal scope R) :
+    ∀ (cur : Option Bool) (db : List (ℕ × PBConstr)) (n : ℕ) (items : List RedItem)
+      (proved : List Tagged) (db' : List (ℕ × PBConstr)) (n' : ℕ) (proved' : List Tagged),
       runGoals goal scope cur db n items proved = some (db', n', proved') →
-      (ScopeHolds scope σ cur → AllHold σ db') ∧ RefutedIn scope σ proved'
-  | _, _, db, n, [], proved, db', n', proved', hdb, hp, h => by
+      R cur db n proved db' n' proved'
+  | cur, db, n, [], proved, _, _, _, h => by
     simp only [runGoals, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -, rfl⟩ := h
-    exact ⟨hdb, hp⟩
-  | scope, cur, db, n, it :: items, proved, db', n', proved', hdb, hp, h => by
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact hR.refl cur db n proved
+  | _, _, _, it :: items, _, _, _, _, h => by
     simp only [runGoals] at h
-    split at h
-    · rename_i db₁ n₁ proved₁ h₁
-      have := runItem_sound scope cur db n it proved db₁ n₁ proved₁ hdb hp h₁
-      exact runGoals_sound scope cur db₁ n₁ items proved₁ db' n' proved' this.1 this.2 h
-    · cases h
+    split at h; swap; · cases h
+    rename_i _ _ _ h₁
+    exact hR.trans (runItem_induct hR _ _ _ it _ _ _ _ h₁)
+      (runGoals_induct hR _ _ _ items _ _ _ _ h)
 
 end
 
@@ -2212,8 +2289,19 @@ private theorem runGoals_top {σ : ℕ → Bool} {goal : GoalId → Option (List
     {items : List RedItem} {proved : List Tagged} (hdb : AllHold σ db)
     (h : runGoals goal scope none db n items [] = some (db', n', proved)) :
     AllHold σ db' ∧ RefutedIn scope σ proved := by
-  obtain ⟨h₁, h₂⟩ := runGoals_sound scope none db n items [] db' n' proved (fun _ => hdb)
-    (by simp [RefutedIn]) h
+  have hsound := runGoals_induct
+    (R := fun cur db _ p db' _ p' =>
+      (ScopeHolds scope σ cur → AllHold σ db) ∧ RefutedIn scope σ p →
+      (ScopeHolds scope σ cur → AllHold σ db') ∧ RefutedIn scope σ p')
+    ⟨fun _ _ _ _ => id, fun h₁ h₂ => h₂ ∘ h₁,
+      fun h₁ h => ⟨fun hsc => runStep_sound _ _ _ _ _ (h.1 hsc) h₁, h.2⟩,
+      fun _ h₂ hq h => ⟨h.1, List.forall_mem_cons.2 ⟨fun hsc hall => by
+        simp [(runSteps_sound _ _ _ _ _ (allHold_pushAll _ _ _ (h.1 hsc) hall)
+          h₂).not_namesContra] at hq, h.2⟩⟩,
+      fun hS ih h => ⟨h.1, (ih ⟨fun hsc => allHold_pushAll _ _ _ (h.1 trivial) (hsc _ hS),
+        h.2⟩).2⟩⟩
+    none db n items [] db' n' proved h
+  obtain ⟨h₁, h₂⟩ := hsound ⟨fun _ => hdb, by simp [RefutedIn]⟩
   exact ⟨h₁ trivial, h₂⟩
 
 /-- Where the premises of the scope `b` hold, the lists visible in it are refuted. -/
@@ -2279,6 +2367,43 @@ private theorem LoadedOrder.fresh_agree {L : LoadedOrder} {db : List (ℕ × PBC
   simp only [Option.all_some, List.all_eq_true] at hobj
   simpa using hobj e he
 
+private theorem LoadedOrder.fresh_imageAvoids {L : LoadedOrder} {db : List (ℕ × PBConstr)}
+    {obj : Option Objective} {c : PBConstr} {ω : Witness} (h : L.fresh db obj c ω = true) :
+    L.imageAvoids ω = true :=
+  (Bool.and_eq_true _ _ ▸ h).2
+
+private theorem LoadedOrder.le_apply_of_untouched {L : LoadedOrder} (hL : L.Good) {ω : Witness}
+    (hu : L.untouched ω = true) (σ : ℕ → Bool) : L.Le (Witness.apply σ ω) σ := by
+  unfold LoadedOrder.Le
+  rw [LoadedOrder.vals_apply_of_untouched hu]
+  exact hL.le_refl σ
+
+/-- Under freshness, reassigning the auxiliary variables of `L` preserves satisfaction of `db`,
+`gs` and `¬c`, and transports the repaired constraint, goals, objective bound and order back to
+`σ`. Shared by `redCheckOn_sound` and `domCheck_sound`. -/
+private theorem LoadedOrder.fresh_assignOn {L : LoadedOrder} {db gs : List (ℕ × PBConstr)}
+    {obj : Option Objective} {c : PBConstr} {ω : Witness} {σ : ℕ → Bool}
+    (hL : L.Good) (hfresh : L.fresh (db ++ gs) obj c ω = true)
+    (hdb : AllHold σ db) (hgs : AllHold σ gs) (hc : ¬ c.Holds σ) (ρ : List Bool) :
+    let σ' := assignOn L.order.aux ρ σ
+    AllHold σ' db ∧ AllHold σ' gs ∧ c.negate.Holds σ' ∧
+      (c.Holds (Witness.apply σ' ω) → c.Holds (Witness.apply σ ω)) ∧
+      (AllHold (Witness.apply σ' ω) gs → AllHold (Witness.apply σ ω) gs) ∧
+      (objValue obj (Witness.apply σ' ω) ≤ objValue obj σ' →
+        objValue obj (Witness.apply σ ω) ≤ objValue obj σ) ∧
+      (L.Le (Witness.apply σ' ω) σ' → L.Le (Witness.apply σ ω) σ) := by
+  have hag : ∀ v ∉ L.order.aux, assignOn L.order.aux ρ σ v = σ v := fun v hv =>
+    assignOn_of_not_mem hv ρ σ
+  obtain ⟨hdb', hc', hobj', hω⟩ := LoadedOrder.fresh_agree hfresh hag
+  obtain ⟨hdbω, hcω, hobjω, -⟩ := LoadedOrder.fresh_agree hfresh (LoadedOrder.apply_agree hω hag)
+  refine ⟨fun e he => (hdb' e (List.mem_append_left _ he)).2 (hdb e he),
+    fun e he => (hdb' e (List.mem_append_right _ he)).2 (hgs e he),
+    by rw [holds_negate, hc']; exact hc, hcω.1,
+    fun h e he => (hdbω e (List.mem_append_right _ he)).1 (h e he),
+    fun h => by rwa [← hobjω, ← hobj'], fun h => by
+      unfold LoadedOrder.Le at h ⊢
+      rwa [LoadedOrder.vals_apply_agree hL hω hag, LoadedOrder.vals_agree hL hag] at h⟩
+
 /-- **The goals of a `red` subproof hold**: an assignment `σ` of the premises, of the goal
 constraints, of `¬C` and, if a scope is used, of `S⪯(z↾ω, z, a)` is mapped by the witness to one
 of `C` and the goal constraints, with no larger objective value; and the order goals hold at `σ`
@@ -2296,8 +2421,7 @@ private theorem redOk_sound {σ : ℕ → Bool} {obj : Option Objective} {ord : 
     c.Holds (Witness.apply σ ω) ∧ AllHold (Witness.apply σ ω) gs ∧
       objValue obj (Witness.apply σ ω) ≤ objValue obj σ ∧
       ∀ L ∈ ord, L.untouched ω = true ∨ ∀ G ∈ L.leGoals ω, G.Holds σ := by
-  have hneg : AllHold σ ((n, c.negate) :: db₀) := List.forall_mem_cons.2 ⟨hnegC, hdb⟩
-  obtain ⟨-, hp⟩ := runGoals_top hneg hrun
+  obtain ⟨-, hp⟩ := runGoals_top (AllHold.cons hnegC hdb) hrun
   have hp' : Refuted σ (visible false proved) := by
     refine hp.visible ?_
     split
@@ -2309,13 +2433,11 @@ private theorem redOk_sound {σ : ℕ → Bool} {obj : Option Objective} {ord : 
   simp only [redOk, Bool.and_eq_true] at hok
   obtain ⟨⟨⟨-, hself⟩, hord⟩, hsub⟩ := hok
   obtain ⟨hgs', hobj⟩ := substCovered_sound hdb hgs hp' hnegC hsub
-  refine ⟨?_, hgs', hobj, fun L hL => ?_⟩
-  · rw [← Witness.holds_substC]
-    exact goalCovered_holds hdb hp' hnegC hself
-  · rw [Option.mem_def] at hL
-    subst hL
-    simp only [Option.all_some, Bool.or_eq_true, List.all_eq_true] at hord
-    exact hord.imp id fun hg G hG => goalCovered_holds hdb hp' hnegC (hg G hG)
+  refine ⟨(Witness.holds_substC _ _ _).1 (goalCovered_holds hdb hp' hnegC hself), hgs', hobj,
+    fun L hL => ?_⟩
+  rw [Option.mem_def] at hL; subst hL
+  simp only [Option.all_some, Bool.or_eq_true, List.all_eq_true] at hord
+  exact hord.imp id fun hg G hG => goalCovered_holds hdb hp' hnegC (hg G hG)
 
 /-- **The redundance check is sound**, with separate goals: an assignment `σ` satisfying the
 premises `db₀` and the goal constraints `gs` either satisfies `C` too, or `σ ∘ ω` satisfies `gs`
@@ -2330,80 +2452,49 @@ theorem redCheckOn_sound {σ : ℕ → Bool} {obj : Option Objective} {ord : Opt
     ∃ τ, (τ = σ ∨ τ = Witness.apply σ ω) ∧ AllHold τ ((n', c.normalize) :: gs) ∧
       objValue obj τ ≤ objValue obj σ ∧ ∀ L ∈ ord, L.Le τ σ := by
   by_cases hc : c.Holds σ
-  · exact ⟨σ, .inl rfl, List.forall_mem_cons.2 ⟨(holds_normalize σ c).2 hc, hgs⟩, le_rfl,
+  · exact ⟨σ, .inl rfl, AllHold.cons ((holds_normalize σ c).2 hc) hgs, le_rfl,
       fun L hL' => (hL L hL').le_refl σ⟩
   unfold redCheckOn at h
-  split at h
-  · cases h
+  split at h; · cases h
   rename_i db' n'' proved hrun
-  split at h
-  swap
-  · cases h
-  rename_i hok
-  cases h
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨hok, rfl⟩ := h
   have hnegC : c.negate.Holds σ := (holds_negate σ c).2 hc
   refine ⟨Witness.apply σ ω, .inr rfl, ?_⟩
   cases qed with
   | some q =>
-    have hneg : AllHold σ ((n, c.negate) :: db₀) := List.forall_mem_cons.2 ⟨hnegC, hdb⟩
-    obtain ⟨hall, -⟩ := runGoals_top hneg hrun
+    obtain ⟨hall, -⟩ := runGoals_top (AllHold.cons hnegC hdb) hrun
     simp [redOk, hall.not_namesContra] at hok
   | none =>
   cases hord : ord with
   | none =>
     subst hord
     obtain ⟨hc', hgs', hobj, -⟩ := redOk_sound hdb hgs hnegC (by simp) hrun hok
-    exact ⟨List.forall_mem_cons.2 ⟨(holds_normalize _ c).2 hc', hgs'⟩, hobj, by simp⟩
+    exact ⟨AllHold.cons ((holds_normalize _ c).2 hc') hgs', hobj, by simp⟩
   | some L =>
   subst hord
   have hLg := hL L rfl
   by_cases hneed : (items.any RedItem.isScope || !L.untouched ω) = true
-  · -- The auxiliary variables are fresh: run the subproof at `σ` with values of them
-    -- satisfying the specification.
-    have hfresh : L.fresh (db₀ ++ gs) obj c ω = true := by
+  · have hfresh : L.fresh (db₀ ++ gs) obj c ω = true := by
       simp only [redOk, Bool.and_eq_true, Option.all_some, Bool.or_eq_true, Bool.not_eq_true',
         hneed] at hok
       simpa using hok.1.1.1
-    obtain ⟨hdbag, hcag, hobjag, hω⟩ := LoadedOrder.fresh_agree hfresh
-      (fun v hv => assignOn_of_not_mem hv [] σ)
-    clear hdbag hcag hobjag
-    obtain ⟨ρ, -, hspec⟩ := L.exists_leSpec hLg hω σ
-    have hag : ∀ v ∉ L.order.aux, assignOn L.order.aux ρ σ v = σ v := fun v hv =>
-      assignOn_of_not_mem hv ρ σ
-    have hagω := LoadedOrder.apply_agree hω hag
-    obtain ⟨hdb', hc', hobj', -⟩ := LoadedOrder.fresh_agree hfresh hag
-    obtain ⟨hdbω, hcω, hobjω, -⟩ := LoadedOrder.fresh_agree hfresh hagω
-    have hall : AllHold (assignOn L.order.aux ρ σ) (db₀ ++ gs) := fun e he =>
-      (hdb' e he).2 (List.mem_append.1 he |>.elim (hdb e) (hgs e))
-    obtain ⟨hcτ, hgsτ, hobjτ, hordτ⟩ := redOk_sound (σ := assignOn L.order.aux ρ σ)
-      (fun e he => hall e (List.mem_append_left _ he))
-      (fun e he => hall e (List.mem_append_right _ he))
-      (by rw [holds_negate, hc']; exact hc)
-      (fun _ p hp => by
-        obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hp
-        exact (holds_normalize _ _).2 (hspec G hG)) hrun hok
-    refine ⟨List.forall_mem_cons.2 ⟨(holds_normalize _ c).2 (hcω.1 hcτ),
-      fun e he => (hdbω e (List.mem_append_right _ he)).1 (hgsτ e he)⟩, ?_, fun L' hL' => ?_⟩
-    · rw [← hobjω, ← hobj']; exact hobjτ
-    · rw [Option.mem_def, Option.some.injEq] at hL'
-      subst hL'
-      rcases hordτ L rfl with hu | hg
-      · unfold LoadedOrder.Le
-        rw [LoadedOrder.vals_apply_of_untouched hu]
-        exact hLg.le_refl σ
-      · have := LoadedOrder.le_apply_of_holds hLg hspec hg
-        unfold LoadedOrder.Le at this ⊢
-        rwa [LoadedOrder.vals_apply_agree hLg hω hag, LoadedOrder.vals_agree hLg hag] at this
-  · -- No scope, and the witness leaves the order alone.
-    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false] at hneed
+    obtain ⟨ρ, -, hspec⟩ := L.exists_leSpec hLg (LoadedOrder.fresh_imageAvoids hfresh) σ
+    obtain ⟨hdb', hgs', hneg', hcback, hgsback, hobjback, hleback⟩ :=
+      LoadedOrder.fresh_assignOn hLg hfresh hdb hgs hc ρ
+    obtain ⟨hcτ, hgsτ, hobjτ, hordτ⟩ := redOk_sound (ord := some L) hdb' hgs' hneg'
+      (fun _ => holds_map_normalize hspec) hrun hok
+    refine ⟨AllHold.cons ((holds_normalize _ c).2 (hcback hcτ)) (hgsback hgsτ), hobjback hobjτ,
+      fun L' hL' => ?_⟩
+    rw [Option.mem_def, Option.some.injEq] at hL'; subst hL'
+    exact (hordτ L rfl).elim (fun hu => LoadedOrder.le_apply_of_untouched hLg hu σ)
+      fun hg => hleback (LoadedOrder.le_apply_of_holds hLg hspec hg)
+  · simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false] at hneed
     obtain ⟨hs, hu⟩ := hneed
     obtain ⟨hc', hgs', hobj, -⟩ := redOk_sound hdb hgs hnegC (by simp [hs]) hrun hok
-    refine ⟨List.forall_mem_cons.2 ⟨(holds_normalize _ c).2 hc', hgs'⟩, hobj, fun L' hL' => ?_⟩
-    rw [Option.mem_def, Option.some.injEq] at hL'
-    subst hL'
-    unfold LoadedOrder.Le
-    rw [LoadedOrder.vals_apply_of_untouched hu]
-    exact hLg.le_refl σ
+    refine ⟨AllHold.cons ((holds_normalize _ c).2 hc') hgs', hobj, fun L' hL' => ?_⟩
+    rw [Option.mem_def, Option.some.injEq] at hL'; subst hL'
+    exact LoadedOrder.le_apply_of_untouched hLg hu σ
 
 /-- **The redundance check is sound**: an assignment `σ` satisfying the database is either one
 satisfying `C` too, or `σ ∘ ω` satisfies the database and `C`; either way, the objective does not
@@ -2428,24 +2519,35 @@ private theorem coeffSum_filter_le {ts : List (ℕ × Literal ℕ)} {p q : ℕ �
     simp only [List.filter_cons]
     cases hp : p t <;> cases hq : q t <;> simp_all; omega
 
+/-- The assignment of a logged solution `ρ` makes each of its literals true: `ρ` lists no literal
+with its negation. -/
+private theorem eval_assignOf_of_solves {ρ : List (Literal ℕ)} {cs : List PBConstr}
+    (h : solves ρ cs = true) : ∀ l ∈ ρ, Literal.eval (assignOf ρ) l = true := by
+  simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
+  rintro ⟨v, _ | _⟩ hl
+  · have := h.1 _ hl
+    simp only [Std.Sat.Literal.negate, Bool.not_false] at this
+    have hn : (v, true) ∉ ρ := fun h => by rw [List.contains_iff_mem.2 h] at this; cases this
+    simp [Literal.eval, assignOf, hn]
+  · simp [Literal.eval, assignOf, hl]
+
+/-- **Every extension of a logged solution is a solution**: if `ρ` solves the constraints `cs`,
+every assignment that makes the literals of `ρ` true satisfies them, whatever its values on the
+variables `ρ` leaves unassigned. -/
+theorem holds_of_solves_of_eval {ρ : List (Literal ℕ)} {cs : List PBConstr}
+    (h : solves ρ cs = true) {τ : ℕ → Bool} (hτ : ∀ l ∈ ρ, Literal.eval τ l = true)
+    {c : PBConstr} (hc : c ∈ cs) : c.Holds τ := by
+  simp only [solves, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  unfold Holds
+  rw [lhs_eq_coeffSum_filter]
+  refine (h.2 c hc).trans (coeffSum_filter_le fun t _ ht => hτ t.2 ?_)
+  simpa using ht
+
 /-- **A logged solution is a solution**: if `ρ` solves the constraints `cs`, the assignment of
 `ρ` satisfies them. -/
 theorem holds_of_solves {ρ : List (Literal ℕ)} {cs : List PBConstr} (h : solves ρ cs = true)
-    {c : PBConstr} (hc : c ∈ cs) : c.Holds (assignOf ρ) := by
-  simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
-    decide_eq_true_eq] at h
-  obtain ⟨hcons, hcs⟩ := h
-  have heval : ∀ l ∈ ρ, Literal.eval (assignOf ρ) l = true := by
-    rintro ⟨v, _ | _⟩ hl
-    · have := hcons _ hl
-      simp only [Std.Sat.Literal.negate, Bool.not_false] at this
-      have hn : (v, true) ∉ ρ := fun h => by rw [List.contains_iff_mem.2 h] at this; cases this
-      simp [Literal.eval, assignOf, hn]
-    · simp [Literal.eval, assignOf, hl]
-  unfold Holds
-  rw [lhs_eq_coeffSum_filter]
-  refine (hcs c hc).trans (coeffSum_filter_le fun t _ ht => heval t.2 ?_)
-  simpa using ht
+    {c : PBConstr} (hc : c ∈ cs) : c.Holds (assignOf ρ) :=
+  holds_of_solves_of_eval h (eval_assignOf_of_solves h) hc
 
 /-! ### Soundness of `obju` -/
 
@@ -2460,50 +2562,55 @@ theorem objuCheck_sound {σ : ℕ → Bool} {core : List (ℕ × PBConstr)} {n n
     {f f' : Objective} {items : List RedItem} (hcore : AllHold σ core)
     (h : objuCheck core n f f' items = some n') : f'.eval σ = f.eval σ := by
   unfold objuCheck at h
-  split at h
-  · rename_i db' n'' proved hrun
-    obtain ⟨-, hp⟩ := runGoals_top hcore hrun
-    replace hp := hp.visible (scopeHolds_noScope σ false)
-    split at h
-    · rename_i hok
-      simp only [Bool.and_eq_true] at hok
-      have h1 := (Objective.holds_geGoal σ f' f).1 (objuCovered_holds hcore hp hok.1)
-      have h2 := (Objective.holds_geGoal σ f f').1 (objuCovered_holds hcore hp hok.2)
-      omega
-    · cases h
-  · cases h
+  split at h; swap; · cases h
+  rename_i db' n'' proved hrun
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨hok, rfl⟩ := h
+  have hp := (runGoals_top hcore hrun).2.visible (scopeHolds_noScope σ false)
+  simp only [Bool.and_eq_true] at hok
+  have h1 := (Objective.holds_geGoal σ f' f).1 (objuCovered_holds hcore hp hok.1)
+  have h2 := (Objective.holds_geGoal σ f f').1 (objuCovered_holds hcore hp hok.2)
+  omega
 
 /-! ### Preserved sets: soundness -/
-
-private theorem redCheckOn_of_redCheckP {pres : Option (List ℕ)} {obj : Option Objective}
-    {ord : Option LoadedOrder} {db₀ gs : List (ℕ × PBConstr)} {n n' : ℕ} {c : PBConstr}
-    {ω : Witness} {items : List RedItem} {qed : Option ℕ}
-    (h : redCheckP pres obj ord db₀ gs n c ω items qed = some n') :
-    presFree pres ω = true ∧ redCheckOn obj ord db₀ gs n c ω items qed = some n' := by
-  unfold redCheckP at h
-  split at h
-  · exact ⟨‹_›, h⟩
-  · cases h
 
 /-- Two assignments have the same projection to `P` exactly when they agree on `P`. -/
 theorem proj_eq_iff {P : List ℕ} {σ τ : ℕ → Bool} : proj P σ = proj P τ ↔ ∀ v ∈ P, σ v = τ v :=
   List.map_inj_left
 
+/-- A witness that sets none of the variable `v` leaves its value alone. -/
+private theorem Witness.apply_of_forall_ne {ω : Witness} {v : ℕ} (h : ∀ e ∈ ω, e.1 ≠ v)
+    (σ : ℕ → Bool) : Witness.apply σ ω v = σ v := by
+  have hfind : Witness.find ω v = none := by
+    simp only [Witness.find, Option.map_eq_none_iff, List.find?_eq_none, beq_iff_eq]
+    exact h
+  simp [Witness.apply, hfind]
+
 /-- A witness that leaves the preserved variables alone keeps every projection to them. -/
 theorem proj_apply_of_presFree {pres : Option (List ℕ)} {ω : Witness}
     (h : presFree pres ω = true) (σ : ℕ → Bool) :
-    ∀ P ∈ pres, proj P (Witness.apply σ ω) = proj P σ := by
-  intro P hP
-  simp only [presFree, Option.all_eq_true] at h
-  have hω := h P hP
-  simp only [proj, List.map_inj_left]
-  intro x hx
-  have hfind : Witness.find ω x = none := by
-    simp only [Witness.find, Option.map_eq_none_iff, List.find?_eq_none, beq_iff_eq]
-    intro e he hex
-    have := List.all_eq_true.1 hω e he
-    simp [hex, hx] at this
-  simp [Witness.apply, hfind]
+    ∀ P ∈ pres, proj P (Witness.apply σ ω) = proj P σ := fun P hP =>
+  proj_eq_iff.2 fun _ hx => Witness.apply_of_forall_ne (fun e he hex => by
+    simp only [presFree, Option.all_eq_true] at h
+    have := List.all_eq_true.1 (h P hP) e he
+    simp [hex, hx] at this) σ
+
+/-- **The preserved-aware redundance check is sound**: like `redCheckOn_sound`, and the repaired
+assignment keeps the projection to the preserved set. -/
+private theorem redCheckP_sound {σ : ℕ → Bool} {pres : Option (List ℕ)} {obj : Option Objective}
+    {ord : Option LoadedOrder} {db₀ gs : List (ℕ × PBConstr)} {n n' : ℕ} {c : PBConstr}
+    {ω : Witness} {items : List RedItem} {qed : Option ℕ} (hL : ∀ L ∈ ord, L.Good)
+    (hdb : AllHold σ db₀) (hgs : AllHold σ gs)
+    (h : redCheckP pres obj ord db₀ gs n c ω items qed = some n') :
+    ∃ τ, (τ = σ ∨ τ = Witness.apply σ ω) ∧ c.Holds τ ∧ AllHold τ gs ∧
+      objValue obj τ ≤ objValue obj σ ∧ (∀ L ∈ ord, L.Le τ σ) ∧
+      ∀ P ∈ pres, proj P τ = proj P σ := by
+  simp only [redCheckP, Option.ite_none_right_eq_some] at h
+  obtain ⟨τ, hτ, hall, hobj, hle⟩ := redCheckOn_sound hL hdb hgs h.2
+  refine ⟨τ, hτ, (holds_normalize _ _).1 hall.head, hall.tail, hobj, hle, fun P hP => ?_⟩
+  rcases hτ with rfl | rfl
+  · rfl
+  · exact proj_apply_of_presFree h.1 σ P hP
 
 /-- **The solution-excluding constraint** holds exactly where the projection differs from that of
 `ρ`. -/
@@ -2521,6 +2628,32 @@ theorem holds_exclusion (σ : ℕ → Bool) (P : List ℕ) (ρ : List (Literal �
   rw [Holds, exclusion, key]
   simp [proj, List.map_inj_left, List.mem_dedup]
 
+/-- Agreement on `P` gives agreement on the preserved variables outside a shrunk set. -/
+private theorem proj_unshrunk_eq {P : List ℕ} (S : List ℕ) {σ τ : ℕ → Bool}
+    (h : proj P σ = proj P τ) : proj (unshrunk P S) σ = proj (unshrunk P S) τ :=
+  proj_eq_iff.2 fun v hv => proj_eq_iff.1 h v (List.mem_filter.1 hv).1
+
+private theorem shrunkOk_mem {ρ : List (Literal ℕ)} {P S : List ℕ} (h : shrunkOk ρ P S = true)
+    {x : ℕ} (hx : x ∈ S) : x ∈ P ∧ (x, true) ∉ ρ ∧ (x, false) ∉ ρ := by
+  simpa [shrunkOk, Bool.and_eq_true, List.contains_iff_mem, and_assoc] using
+    List.all_eq_true.1 h x hx
+
+/-- **The size of a logged subcube** is `2 ^ k` for the number `k` of distinct shrunk variables,
+when they are preserved: VeriPB's `1 << shrunk.len()`, with the shrunk variables as a set. -/
+theorem cubeSize_cube {ρ : List (Literal ℕ)} {P S : List ℕ} (h : shrunkOk ρ P S = true) :
+    cubeSize (cube P S ρ) = 2 ^ S.dedup.length := by
+  have hcount : (cube P S ρ).countP (·.isNone) = (P.dedup.filter (S.contains ·)).length := by
+    rw [cube, List.countP_map, List.countP_eq_length_filter]
+    congr 1
+    refine List.filter_congr fun x _ => ?_
+    by_cases hx : x ∈ S <;> simp [hx]
+  rw [cubeSize, hcount]
+  congr 1
+  refine List.Perm.length_eq ((List.perm_ext_iff_of_nodup ((List.nodup_dedup P).filter _)
+    (List.nodup_dedup S)).2 fun x => ?_)
+  simp only [List.mem_filter, List.mem_dedup, List.contains_iff_mem]
+  exact ⟨fun h => h.2, fun hx => ⟨(shrunkOk_mem h hx).1, hx⟩⟩
+
 /-! ### Soundness of order definitions -/
 
 /-- **The check of `#` goals is sound**: every goal holds under every solution of the
@@ -2529,22 +2662,18 @@ private theorem hashGoalsCheck_sound {σ : ℕ → Bool} {db : List (ℕ × PBCo
     {gs : List PBConstr} {p : OrderProof} (hdb : AllHold σ db)
     (h : hashGoalsCheck db n gs p = some n') : ∀ G ∈ gs, G.Holds σ := by
   unfold hashGoalsCheck at h
-  split at h
-  · cases h
+  split at h; · cases h
   rename_i db' n'' proved hrun
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨hok, rfl⟩ := h
   obtain ⟨hall, hp⟩ := runGoals_top hdb hrun
   replace hp := hp.visible (scopeHolds_noScope σ false)
-  split at h
-  · rename_i hok
-    intro G hG
-    cases hq : p.qed with
-    | some q => simp [hq, hashGoalsOk, hall.not_namesContra] at hok
-    | none =>
-      simp only [hq, hashGoalsOk, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at hok
-      rcases hok G hG with h0 | hpr
-      · exact holds_of_normalize_degree_eq_zero h0
-      · exact hp.holds hpr
-  · cases h
+  intro G hG
+  cases hq : p.qed with
+  | some q => simp [hq, hashGoalsOk, hall.not_namesContra] at hok
+  | none =>
+    simp only [hq, hashGoalsOk, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at hok
+    exact (hok G hG).elim holds_of_normalize_degree_eq_zero hp.holds
 
 private theorem holds_orLit (σ : ℕ → Bool) (l : Literal ℕ) (c : PBConstr) :
     (orLit l c).Holds σ ↔ Literal.eval σ l = true ∨ c.Holds σ := by
@@ -2562,16 +2691,40 @@ theorem presChangeCheck_sound {core : List (ℕ × PBConstr)} {n n' : ℕ} {P : 
     {c : PBConstr} {items : List RedItem} (h : presChangeCheck core n P x c items = some n') :
     (∀ t ∈ c.normalize.terms, termVar t ∈ P ∧ termVar t ≠ x) ∧
       ∀ τ, AllHold τ core → (τ x = true ↔ c.Holds τ) := by
-  unfold presChangeCheck at h
-  split at h
-  · rename_i hv
-    refine ⟨fun t ht => by simpa using List.all_eq_true.1 hv t ht, fun τ hτ => ?_⟩
-    have hg := hashGoalsCheck_sound hτ h
-    have h1 := (holds_orLit τ _ _).1 (hg (orLit (x, false) c.normalize) (by simp [presGoals]))
-    have h2 := (holds_orLit τ _ _).1 (hg (orLit (x, true) c.negate) (by simp [presGoals]))
-    simp only [Literal.eval, holds_normalize, holds_negate] at h1 h2
-    cases hx : τ x <;> simp_all
-  · cases h
+  simp only [presChangeCheck, Option.ite_none_right_eq_some] at h
+  refine ⟨fun t ht => by simpa using List.all_eq_true.1 h.1 t ht, fun τ hτ => ?_⟩
+  have hg := hashGoalsCheck_sound hτ h.2
+  have h1 := (holds_orLit τ _ _).1 (hg (orLit (x, false) c.normalize) (by simp [presGoals]))
+  have h2 := (holds_orLit τ _ _).1 (hg (orLit (x, true) c.negate) (by simp [presGoals]))
+  simp only [Literal.eval, holds_normalize, holds_negate] at h1 h2
+  cases hx : τ x <;> simp_all
+
+/-- **A change of the preserved set keeps the projections in correspondence**: if
+`preserved_add x : C` or `preserved_rm x : C` checks against the core set, then on the solutions
+of the core set the projections to the old and to the new preserved set determine each other,
+since `x ⇔ C` there and `C` mentions only variables of both. -/
+theorem proj_eq_iff_of_presChangeCheck {core : List (ℕ × PBConstr)} {n n' : ℕ} {P : List ℕ}
+    {x : ℕ} {c : PBConstr} {items : List RedItem}
+    (hchk : presChangeCheck core n P x c items = some n')
+    (add : Bool) {a b : ℕ → Bool} (ha : AllHold a core) (hb : AllHold b core) :
+    proj P a = proj P b ↔
+      proj (if add then P.insert x else P.filter (· != x)) a =
+        proj (if add then P.insert x else P.filter (· != x)) b := by
+  obtain ⟨hvars, hiff⟩ := presChangeCheck_sound hchk
+  have hx : (∀ v ∈ P, v ≠ x → a v = b v) → a x = b x := fun hag => by
+    have hC : c.Holds a ↔ c.Holds b := by
+      rw [← holds_normalize, ← holds_normalize b]
+      exact holds_congr fun t ht => hag _ (hvars t ht).1 (hvars t ht).2
+    exact Bool.eq_iff_iff.2 ((hiff a ha).trans (hC.trans (hiff b hb).symm))
+  simp only [proj_eq_iff]
+  cases add
+  · simp only [Bool.false_eq_true, ↓reduceIte, List.mem_filter, bne_iff_ne, ne_eq, and_imp]
+    refine ⟨fun h v hv _ => h v hv, fun h v hv => ?_⟩
+    by_cases hvx : v = x
+    · exact hvx ▸ hx fun w hw hwx => h w hw hwx
+    · exact h v hv hvx
+  · simp only [↓reduceIte, List.mem_insert_iff, forall_eq_or_imp]
+    exact ⟨fun h => ⟨hx fun v hv _ => h v hv, h⟩, fun h => h.2⟩
 
 /-- Assigning `ks₁ ++ ks₂` the values `bs₁ ++ bs₂` assigns `ks₁` the values `bs₁` first. -/
 private theorem assignOn_append {ks₁ bs₁ : List _} (h : ks₁.length = bs₁.length)
@@ -2627,14 +2780,6 @@ private theorem Order.inst_agree (O : Order) (x y ρ ρ' : List Bool) {v : ℕ} 
   refine assignOn_congr_at (assignOn_congr_at ?_)
   rw [assignOn_of_not_mem hv, assignOn_of_not_mem hv]
 
-/-- A witness that sets none of the variable `v` leaves its value alone. -/
-private theorem Witness.apply_of_forall_ne {ω : Witness} {v : ℕ} (h : ∀ e ∈ ω, e.1 ≠ v)
-    (σ : ℕ → Bool) : Witness.apply σ ω v = σ v := by
-  have hfind : Witness.find ω v = none := by
-    simp only [Witness.find, Option.map_eq_none_iff, List.find?_eq_none, beq_iff_eq]
-    exact h
-  simp [Witness.apply, hfind]
-
 /-- **A checked specification derivation is sound**: if every assignment agrees, off the
 auxiliary variables, with a solution of the database `db`, then every assignment agrees, off them,
 with a solution of `db` and of the derived constraints `cs`. Each `red` step repairs a solution by
@@ -2645,34 +2790,50 @@ private theorem Order.specCheckFrom_sound {O : Order} :
       (∀ σ : ℕ → Bool, ∃ σ' : ℕ → Bool, (∀ v ∉ O.aux, σ' v = σ v) ∧ AllHold σ' db) →
       ∀ σ : ℕ → Bool, ∃ σ' : ℕ → Bool, (∀ v ∉ O.aux, σ' v = σ v) ∧ AllHold σ' db ∧
         ∀ c ∈ cs, c.Holds σ'
-  | _, _, [], [], _, h, σ => by
-    obtain ⟨σ', h₁, h₂⟩ := h σ
-    exact ⟨σ', h₁, h₂, by simp⟩
+  | _, _, [], [], _, h, σ => by obtain ⟨σ', h₁, h₂⟩ := h σ; exact ⟨σ', h₁, h₂, by simp⟩
   | db, n, c :: cs, p :: ps, hchk, h, σ => by
     simp only [Order.specCheckFrom, Bool.and_eq_true, List.all_eq_true] at hchk
     obtain ⟨hsupp, hchk⟩ := hchk
-    split at hchk
-    · rename_i n' hred
-      generalize (if p.sub.isSome = true then n' else n) = m at hchk
-      have hstep : ∀ σ : ℕ → Bool, ∃ σ' : ℕ → Bool, (∀ v ∉ O.aux, σ' v = σ v) ∧
-          AllHold σ' ((m, c.normalize) :: db) := by
-        intro σ
-        obtain ⟨σ₁, hag₁, h₁⟩ := h σ
-        obtain ⟨τ, hτ, hall, -⟩ := redCheckOn_sound (by simp) h₁ h₁ hred
-        refine ⟨τ, ?_, List.forall_mem_cons.2 ⟨(List.forall_mem_cons.1 hall).1,
-          (List.forall_mem_cons.1 hall).2⟩⟩
-        rcases hτ with rfl | rfl
-        · exact hag₁
-        · intro v hv
-          rw [Witness.apply_of_forall_ne (fun e he hev => hv (by
-            rw [← hev]; simpa using hsupp e he)) σ₁]
-          exact hag₁ v hv
-      obtain ⟨σ', hag, hall, hcs⟩ := Order.specCheckFrom_sound _ _ cs ps hchk hstep σ
-      exact ⟨σ', hag, fun e he => hall e (List.mem_cons_of_mem _ he),
-        List.forall_mem_cons.2 ⟨(holds_normalize _ c).1 (hall _ List.mem_cons_self), hcs⟩⟩
-    · cases hchk
+    split at hchk; swap; · cases hchk
+    rename_i n' hred
+    generalize (if p.sub.isSome = true then n' else n) = m at hchk
+    have hstep : ∀ σ : ℕ → Bool, ∃ σ' : ℕ → Bool, (∀ v ∉ O.aux, σ' v = σ v) ∧
+        AllHold σ' ((m, c.normalize) :: db) := fun σ => by
+      obtain ⟨σ₁, hag₁, h₁⟩ := h σ
+      obtain ⟨τ, hτ, hall, -⟩ := redCheckOn_sound (by simp) h₁ h₁ hred
+      refine ⟨τ, ?_, AllHold.cons hall.head hall.tail⟩
+      rcases hτ with rfl | rfl
+      · exact hag₁
+      · exact fun v hv => (Witness.apply_of_forall_ne (fun e he hev => hv (by
+          rw [← hev]; simpa using hsupp e he)) σ₁).trans (hag₁ v hv)
+    obtain ⟨σ', hag, hall, hcs⟩ := Order.specCheckFrom_sound _ _ cs ps hchk hstep σ
+    exact ⟨σ', hag, hall.tail, List.forall_mem_cons.2 ⟨(holds_normalize _ c).1 hall.head, hcs⟩⟩
   | _, _, [], _ :: _, h, _, _ => by simp [Order.specCheckFrom] at h
   | _, _, _ :: _, [], h, _, _ => by simp [Order.specCheckFrom] at h
+
+private theorem Order.holds_specC_posVals {O : Order} (hwf : O.wellFormed = true)
+    {u v a : List ℕ} {x y ρ : List Bool} {σ : ℕ → Bool}
+    (hu : u.map σ = x) (hv : v.map σ = y) (ha : a.map σ = ρ)
+    (hx : x.length = O.left.length) (hy : y.length = O.left.length)
+    (hρ : ρ.length = O.aux.length) :
+    (∀ G ∈ O.specC (posVals u) (posVals v) (posVals a), G.Holds σ) ↔
+      ∀ S ∈ O.spec, S.Holds (O.inst x y ρ) := by
+  rw [Order.holds_specC hwf (by simpa [posVals, ← hu] using hx)
+    (by simpa [posVals, ← hv, (Order.wellFormed_iff.1 hwf).1] using hy)
+    (by simpa [posVals, ← ha] using hρ),
+    map_eval_posVals, map_eval_posVals, map_eval_posVals, hu, hv, ha]
+
+private theorem Order.holds_instC_posVals {O : Order} (hwf : O.wellFormed = true)
+    {u v a : List ℕ} {x y ρ : List Bool} {σ : ℕ → Bool}
+    (hu : u.map σ = x) (hv : v.map σ = y) (ha : a.map σ = ρ)
+    (hx : x.length = O.left.length) (hy : y.length = O.left.length)
+    (hρ : ρ.length = O.aux.length) :
+    (∀ G ∈ O.instC (posVals u) (posVals v) (posVals a), G.Holds σ) ↔
+      ∀ D ∈ O.defn, D.Holds (O.inst x y ρ) := by
+  rw [Order.holds_instC hwf (by simpa [posVals, ← hu] using hx)
+    (by simpa [posVals, ← hv, (Order.wellFormed_iff.1 hwf).1] using hy)
+    (by simpa [posVals, ← ha] using hρ),
+    map_eval_posVals, map_eval_posVals, map_eval_posVals, hu, hv, ha]
 
 /-- **A passing `def_order` check gives a good order**: a specification, and a preorder on the
 vectors as long as its left variables (and so, loaded over as many literals, a preorder on
@@ -2682,59 +2843,38 @@ theorem Order.good_of_defCheck {O : Order} {sp : List SpecStep} {w : TransVars}
   unfold Order.defCheck at h
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨hwf, hsp⟩, h⟩ := h
-  split at h
-  swap
-  · cases h
-  rename_i n htr
+  cases htr : O.transCheck w trans with
+  | none => simp [htr] at h
+  | some n =>
+  simp only [htr] at h
   obtain ⟨hlr, hnd, -⟩ := Order.wellFormed_iff.1 hwf
-  -- The specification: every assignment agrees off `a` with a solution of it.
   have hspec : ∀ x y : List Bool, ∃ ρ : List Bool, ρ.length = O.aux.length ∧
-      ∀ S ∈ O.spec, S.Holds (O.inst x y ρ) := by
-    intro x y
+      ∀ S ∈ O.spec, S.Holds (O.inst x y ρ) := fun x y => by
     obtain ⟨σ', hag, -, hS⟩ := Order.specCheckFrom_sound [] 1 O.spec sp hsp
       (fun σ => ⟨σ, fun _ _ => rfl, by simp [AllHold]⟩) (O.inst x y [])
     refine ⟨O.aux.map σ', by simp, fun S hS' => (holds_congr fun t ht => ?_).1 (hS S hS')⟩
-    have hv := (Order.wellFormed_iff.1 hwf).2.2 S (List.mem_append_left _ hS') t ht
     by_cases ha : termVar t ∈ O.aux
     · have hd := (List.nodup_append.1 hnd).2.2
-      have hl : termVar t ∉ O.left := fun hl =>
-        hd _ (List.mem_append_left _ hl) _ ha rfl
-      have hr : termVar t ∉ O.right := fun hr =>
-        hd _ (List.mem_append_right _ hr) _ ha rfl
       unfold Order.inst
-      rw [assignOn_of_not_mem hl, assignOn_of_not_mem hr, assignOn_map_self ha]
+      rw [assignOn_of_not_mem (fun hl => hd _ (List.mem_append_left _ hl) _ ha rfl),
+        assignOn_of_not_mem (fun hr => hd _ (List.mem_append_right _ hr) _ ha rfl),
+        assignOn_map_self ha]
     · rw [O.inst_agree x y (O.aux.map σ') [] ha]
       exact hag _ ha
   refine ⟨hwf, hspec, fun x hx => ?_, fun x y z hx hy hz hxy hyz => ?_⟩
-  · -- Reflexivity, from the goals `O⪯(u, u, a)` at `O.inst x x ρ` for `S⪯(x, x, ρ)`.
-    obtain ⟨ρ, hρ, hS⟩ := hspec x x
+  · obtain ⟨ρ, hρ, hS⟩ := hspec x x
     obtain ⟨hu, -, ha⟩ := Order.map_inst hnd hx (by rw [hx, hlr]) hρ
-    unfold Order.reflCheck at h
     obtain ⟨n', hn'⟩ := Option.isSome_iff_exists.1 h
-    have hprem : ∀ G ∈ O.specC (posVals O.left) (posVals O.left) (posVals O.aux),
-        G.Holds (O.inst x x ρ) := by
-      rw [Order.holds_specC hwf (by simp [posVals]) (by simp [posVals, hlr]) (by simp [posVals]),
-        map_eval_posVals, map_eval_posVals, hu, ha]
-      exact hS
+    have hprem := (O.holds_specC_posVals hwf hu hu ha hx hx hρ).2 hS
     have hg := hashGoalsCheck_sound (σ := O.inst x x ρ)
-      (allHold_pushAll [] n _ (by simp [AllHold]) fun p hp => by
-        obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hp
-        exact (holds_normalize _ _).2 (hprem G hG)) hn'
-    rw [Order.holds_instC hwf (by simp [posVals]) (by simp [posVals, hlr]) (by simp [posVals]),
-      map_eval_posVals, map_eval_posVals, hu, ha] at hg
-    exact ⟨ρ, hρ, List.forall_mem_append.2 ⟨hS, hg⟩⟩
-  · -- Transitivity, from the goals `O⪯(u, w, c)` at the assignment giving `u`, `v`, `a`, `w`,
-    -- `b`, `c` the values `x`, `y`, `ρ₁`, `z`, `ρ₂`, `ρ₃`.
-    obtain ⟨ρ₁, hρ₁, h₁⟩ := hxy
+      (allHold_pushAll [] n _ (by simp [AllHold]) (holds_map_normalize hprem)) hn'
+    exact ⟨ρ, hρ, List.forall_mem_append.2 ⟨hS, (O.holds_instC_posVals hwf hu hu ha hx hx hρ).1 hg⟩⟩
+  · obtain ⟨ρ₁, hρ₁, h₁⟩ := hxy
     obtain ⟨ρ₂, hρ₂, h₂⟩ := hyz
     obtain ⟨ρ₃, hρ₃, h₃⟩ := hspec x z
-    unfold Order.transCheck at htr
-    split at htr
-    swap
-    · cases htr
-    rename_i hw
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hw
-    obtain ⟨⟨⟨hwl, hb⟩, hc⟩, hK⟩ := hw
+    simp only [Order.transCheck, Option.ite_none_right_eq_some, Bool.and_eq_true, beq_iff_eq,
+      decide_eq_true_eq] at htr
+    obtain ⟨⟨⟨⟨hwl, hb⟩, hc⟩, hK⟩, htr⟩ := htr
     have hm := map_assignOn hK (bs := x ++ y ++ ρ₁ ++ z ++ ρ₂ ++ ρ₃)
       (by simp [Order.vars, hx, hy, hz, hρ₁, hρ₂, hρ₃, hwl, hb, hc]; omega) fun _ => false
     generalize assignOn _ _ _ = γ at hm
@@ -2744,39 +2884,24 @@ theorem Order.good_of_defCheck {O : Order} {sp : List SpecStep} {w : TransVars}
     obtain ⟨hm, hwm⟩ := List.append_inj hm (by simp [hx, hy, hρ₁]; omega)
     obtain ⟨hm, ham⟩ := List.append_inj hm (by simp [hx, hy]; omega)
     obtain ⟨hum, hvm⟩ := List.append_inj hm (by simp [hx])
-    have hl : ∀ {a : List WVal}, a = posVals O.left ∨ a = posVals O.right ∨ a = posVals w.right →
-        a.length = O.left.length := by
-      rintro a (rfl | rfl | rfl) <;> simp [posVals, hlr, hwl]
     have hprem : ∀ G ∈ O.specC (posVals O.left) (posVals O.right) (posVals O.aux) ++
         O.specC (posVals O.right) (posVals w.right) (posVals w.aux₁) ++
         O.specC (posVals O.left) (posVals w.right) (posVals w.aux₂) ++
         O.instC (posVals O.left) (posVals O.right) (posVals O.aux) ++
         O.instC (posVals O.right) (posVals w.right) (posVals w.aux₁), G.Holds γ := by
       simp only [List.forall_mem_append]
-      refine ⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-      · rw [Order.holds_specC hwf (hl (.inl rfl)) (hlr ▸ hl (.inr (.inl rfl))) (by simp [posVals]),
-          map_eval_posVals, map_eval_posVals, map_eval_posVals, hum, hvm, ham]
-        exact fun S hS => h₁ S (List.mem_append_left _ hS)
-      · rw [Order.holds_specC hwf (hl (.inr (.inl rfl))) (hlr ▸ hl (.inr (.inr rfl)))
-          (by simp [posVals, hb]), map_eval_posVals, map_eval_posVals, map_eval_posVals, hvm, hwm,
-          hbm]
-        exact fun S hS => h₂ S (List.mem_append_left _ hS)
-      · rw [Order.holds_specC hwf (hl (.inl rfl)) (hlr ▸ hl (.inr (.inr rfl)))
-          (by simp [posVals, hc]), map_eval_posVals, map_eval_posVals, map_eval_posVals, hum, hwm,
-          hcm]
-        exact h₃
-      · rw [Order.holds_instC hwf (hl (.inl rfl)) (hlr ▸ hl (.inr (.inl rfl))) (by simp [posVals]),
-          map_eval_posVals, map_eval_posVals, map_eval_posVals, hum, hvm, ham]
-        exact fun D hD => h₁ D (List.mem_append_right _ hD)
-      · rw [Order.holds_instC hwf (hl (.inr (.inl rfl))) (hlr ▸ hl (.inr (.inr rfl)))
-          (by simp [posVals, hb]), map_eval_posVals, map_eval_posVals, map_eval_posVals, hvm, hwm,
-          hbm]
-        exact fun D hD => h₂ D (List.mem_append_right _ hD)
+      exact ⟨⟨⟨⟨(O.holds_specC_posVals hwf hum hvm ham hx hy hρ₁).2
+          fun S hS => h₁ S (List.mem_append_left _ hS),
+        (O.holds_specC_posVals hwf hvm hwm hbm hy hz hρ₂).2
+          fun S hS => h₂ S (List.mem_append_left _ hS)⟩,
+        (O.holds_specC_posVals hwf hum hwm hcm hx hz hρ₃).2 h₃⟩,
+        (O.holds_instC_posVals hwf hum hvm ham hx hy hρ₁).2
+          fun D hD => h₁ D (List.mem_append_right _ hD)⟩,
+        (O.holds_instC_posVals hwf hvm hwm hbm hy hz hρ₂).2
+          fun D hD => h₂ D (List.mem_append_right _ hD)⟩
     have hg := hashGoalsCheck_sound (allHold_initDb hprem) htr
-    rw [Order.holds_instC hwf (hl (.inl rfl)) (hlr ▸ hl (.inr (.inr rfl)))
-      (by simp [posVals, hc]), map_eval_posVals, map_eval_posVals, map_eval_posVals, hum, hwm,
-      hcm] at hg
-    exact ⟨ρ₃, hρ₃, List.forall_mem_append.2 ⟨h₃, hg⟩⟩
+    exact ⟨ρ₃, hρ₃, List.forall_mem_append.2
+      ⟨h₃, (O.holds_instC_posVals hwf hum hwm hcm hx hz hρ₃).1 hg⟩⟩
 
 /-! ### Soundness of `dom` -/
 
@@ -2784,11 +2909,8 @@ private theorem presFree_of_domCheck {pres : Option (List ℕ)} {obj : Option Ob
     {L : LoadedOrder} {db core : List (ℕ × PBConstr)} {n n' : ℕ} {c : PBConstr} {ω : Witness}
     {items : List RedItem} {qed : Option ℕ}
     (h : domCheck pres obj L db core n c ω items qed = some n') : presFree pres ω = true := by
-  unfold domCheck at h
-  split at h
-  · rename_i hif
-    exact (Bool.and_eq_true _ _ ▸ hif).1
-  · cases h
+  simp only [domCheck, Option.ite_none_right_eq_some, Bool.and_eq_true] at h
+  exact h.1.1
 
 /-- **The dominance check is sound**: an assignment `σ` satisfying the database and its core set
 but not `C` is mapped by the witness to an assignment satisfying the core set, strictly below `σ`
@@ -2803,78 +2925,40 @@ theorem domCheck_sound {σ : ℕ → Bool} {pres : Option (List ℕ)} {obj : Opt
     (h : domCheck pres obj L db core n c ω items qed = some n') :
     AllHold (Witness.apply σ ω) core ∧ L.Le (Witness.apply σ ω) σ ∧
       ¬ L.Le σ (Witness.apply σ ω) ∧ objValue obj (Witness.apply σ ω) ≤ objValue obj σ := by
-  unfold domCheck at h
-  split at h
-  swap
-  · cases h
-  rename_i hif
-  have hfresh := (Bool.and_eq_true _ _ ▸ hif).2
-  split at h
-  · cases h
+  simp only [domCheck, Option.ite_none_right_eq_some, Bool.and_eq_true] at h
+  obtain ⟨⟨-, hfresh⟩, h⟩ := h
+  split at h; · cases h
   rename_i db' n'' proved hrun
-  split at h
-  swap
-  · cases h
-  rename_i hok
-  have hω := (LoadedOrder.fresh_agree hfresh (σ := σ) fun _ _ => rfl).2.2.2
-  -- At every assignment agreeing with `σ` off the auxiliary variables, the run refutes `proved`.
-  have hagree : ∀ ρ : List Bool, AllHold (assignOn L.order.aux ρ σ) db ∧
-      AllHold (assignOn L.order.aux ρ σ) core ∧ c.negate.Holds (assignOn L.order.aux ρ σ) ∧
-      RefutedIn (domScope L ω) (assignOn L.order.aux ρ σ) proved := by
-    intro ρ
-    obtain ⟨hdb', hc', -⟩ := LoadedOrder.fresh_agree hfresh
-      (fun v hv => assignOn_of_not_mem hv ρ σ)
-    have hall : AllHold (assignOn L.order.aux ρ σ) (db ++ core) := fun e he =>
-      (hdb' e he).2 (List.mem_append.1 he |>.elim (hdb e) (hcore e))
-    have hneg : c.negate.Holds (assignOn L.order.aux ρ σ) := by
-      rw [holds_negate, hc']; exact hc
-    obtain ⟨-, hp⟩ := runGoals_top
-      (List.forall_mem_cons.2 ⟨hneg, fun e he => hall e (List.mem_append_left _ he)⟩) hrun
-    exact ⟨fun e he => hall e (List.mem_append_left _ he),
-      fun e he => hall e (List.mem_append_right _ he), hneg, hp⟩
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨hok, rfl⟩ := h
   cases qed with
   | some q =>
-    have hneg : AllHold σ ((n, c.negate) :: db) :=
-      List.forall_mem_cons.2 ⟨(holds_negate σ c).2 hc, hdb⟩
-    obtain ⟨hall, -⟩ := runGoals_top hneg hrun
+    obtain ⟨hall, -⟩ := runGoals_top (AllHold.cons ((holds_negate σ c).2 hc) hdb) hrun
     simp [domOk, hall.not_namesContra] at hok
   | none =>
   simp only [domOk, Bool.and_eq_true, List.all_eq_true] at hok
   obtain ⟨⟨hgeq, hle⟩, hsub⟩ := hok
-  -- The goals other than `#N + 1`, at values of the auxiliary variables satisfying
-  -- `S⪯(z↾ω, z, a)`.
+  have hω := LoadedOrder.fresh_imageAvoids hfresh
   obtain ⟨ρ, -, hspec⟩ := L.exists_leSpec hL hω σ
-  have hag : ∀ v ∉ L.order.aux, assignOn L.order.aux ρ σ v = σ v := fun v hv =>
-    assignOn_of_not_mem hv ρ σ
-  obtain ⟨hdb', hcore', hneg', hp⟩ := hagree ρ
-  have hp' := hp.visible (b := false) fun S hS p hp => by
+  obtain ⟨hdb', hcore', hneg', -, hcoreback, hobjback, hleback⟩ :=
+    LoadedOrder.fresh_assignOn hL hfresh hdb hcore hc ρ
+  obtain ⟨-, hp⟩ := runGoals_top (AllHold.cons hneg' hdb') hrun
+  have hp' := hp.visible (b := false) fun S hS => by
     simp only [domScope, Option.some.injEq] at hS
-    subst hS
-    obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hp
-    exact (holds_normalize _ _).2 (hspec G hG)
+    exact hS ▸ holds_map_normalize hspec
   obtain ⟨hcoreτ, hobjτ⟩ := substCovered_sound hdb' hcore' hp' hneg' hsub
-  obtain ⟨hcoreω, -, hobjω, -⟩ := LoadedOrder.fresh_agree hfresh (LoadedOrder.apply_agree hω hag)
-  obtain ⟨-, -, hobj', -⟩ := LoadedOrder.fresh_agree hfresh hag
-  refine ⟨fun e he => (hcoreω e (List.mem_append_right _ he)).1 (hcoreτ e he), ?_, fun hge => ?_,
-    by rw [← hobjω, ← hobj']; exact hobjτ⟩
-  · have := LoadedOrder.le_apply_of_holds hL hspec fun G hG => goalCovered_holds hdb' hp' hneg'
-      (hle G hG)
-    unfold LoadedOrder.Le at this ⊢
-    rwa [LoadedOrder.vals_apply_agree hL hω hag, LoadedOrder.vals_agree hL hag] at this
-  · -- Goal `#N + 1`, at values of the auxiliary variables satisfying `S⪯(z, z↾ω, a)` and
-    -- `O⪯(z, z↾ω, a)`.
-    obtain ⟨ρ', -, hG⟩ := LoadedOrder.exists_ge_of_le hL hω hge
-    obtain ⟨-, -, -, hp''⟩ := hagree ρ'
-    have hnorm : ∀ G ∈ L.geSpec ω ++ L.geGoals ω, G.normalize.Holds (assignOn L.order.aux ρ' σ) :=
-      fun G hG' => (holds_normalize _ _).2 (hG G hG')
-    have hp₁ := hp''.visible (b := true) fun S hS p hp => by
-      simp only [domScope, Option.some.injEq] at hS
-      subst hS
-      obtain ⟨G', hGm, rfl⟩ := List.mem_map.1 hp
-      exact hnorm G' (List.mem_append_left _ hGm)
-    refine hp₁ _ (List.contains_iff_mem.1 hgeq) fun G hG' => ?_
-    obtain ⟨G', hGm, rfl⟩ := List.mem_map.1 hG'
-    exact hnorm G' (List.mem_append_right _ hGm)
+  refine ⟨hcoreback hcoreτ,
+    hleback (LoadedOrder.le_apply_of_holds hL hspec fun G hG =>
+      goalCovered_holds hdb' hp' hneg' (hle G hG)),
+    fun hge => ?_, hobjback hobjτ⟩
+  obtain ⟨ρ', -, hG⟩ := LoadedOrder.exists_ge_of_le hL hω hge
+  obtain ⟨hdb'', -, hneg'', -⟩ := LoadedOrder.fresh_assignOn hL hfresh hdb hcore hc ρ'
+  obtain ⟨-, hp''⟩ := runGoals_top (AllHold.cons hneg'' hdb'') hrun
+  have hp₁ := hp''.visible (b := true) fun S hS => by
+    simp only [domScope, Option.some.injEq] at hS
+    exact hS ▸ holds_map_normalize fun G hGm => hG G (List.mem_append_left _ hGm)
+  exact hp₁ _ (List.contains_iff_mem.1 hgeq)
+    (holds_map_normalize fun G hGm => hG G (List.mem_append_right _ hGm))
 
 /-- **CakePB's `sat_obj_po`** for the preserved set `pres`, the loaded order `L` and the
 objective `obj`: every solution `τ` of `C` gives a solution of `D` below `τ` in the order, of no
@@ -2924,59 +3008,15 @@ private theorem le_pushAll :
   | _, _, [] => le_rfl
   | _, n, _ :: ps => (Nat.le_succ n).trans (le_pushAll _ (n + 1) ps)
 
-mutual
-
-private theorem runItem_le {goal : GoalId → Option (List PBConstr)} :
-    ∀ (scope : Bool → Option (List PBConstr)) (cur : Option Bool) (db : List (ℕ × PBConstr))
-      (n : ℕ) (it : RedItem) (proved : List Tagged) (db' : List (ℕ × PBConstr))
-      (n' : ℕ) (proved' : List Tagged),
-      runItem goal scope cur db n it proved = some (db', n', proved') → n ≤ n'
-  | _, _, db, n, .step s, proved, db', n', proved', h => by
-    simp only [runItem, Option.map_eq_some_iff] at h
-    obtain ⟨⟨db₁, n₁⟩, h₁, h⟩ := h
-    simp only [Prod.mk.injEq] at h
-    exact h.2.1 ▸ runStep_le _ _ _ _ _ h₁
-  | _, _, db, n, .goal g sub q, proved, db', n', proved', h => by
-    simp only [runItem] at h
-    split at h
-    · cases h
-    · rename_i ps _
-      split at h
-      · rename_i db₂ n₂ h₂
-        simp only [Option.ite_none_right_eq_some, Option.some.injEq, Prod.mk.injEq] at h
-        exact h.2.2.1 ▸ (le_pushAll db n ps).trans (runSteps_le _ _ sub _ _ h₂)
-      · cases h
-  | scope, cur, db, n, .scope b inner, proved, db', n', proved', h => by
-    simp only [runItem] at h
-    split at h
-    · split at h
-      · cases h
-      · rename_i S _
-        split at h
-        · rename_i db₂ n₂ proved₂ h₂
-          simp only [Option.some.injEq, Prod.mk.injEq] at h
-          exact h.2.1 ▸ (le_pushAll db n S).trans
-            (runGoals_le _ (some b) _ _ inner proved db₂ n₂ proved₂ h₂)
-        · cases h
-    · cases h
-
-private theorem runGoals_le {goal : GoalId → Option (List PBConstr)} :
-    ∀ (scope : Bool → Option (List PBConstr)) (cur : Option Bool) (db : List (ℕ × PBConstr))
-      (n : ℕ) (items : List RedItem) (proved : List Tagged) (db' : List (ℕ × PBConstr))
-      (n' : ℕ) (proved' : List Tagged),
-      runGoals goal scope cur db n items proved = some (db', n', proved') → n ≤ n'
-  | _, _, db, n, [], proved, db', n', proved', h => by
-    simp only [runGoals, Option.some.injEq, Prod.mk.injEq] at h
-    exact h.2.1 ▸ le_rfl
-  | scope, cur, db, n, it :: items, proved, db', n', proved', h => by
-    simp only [runGoals] at h
-    split at h
-    · rename_i db₁ n₁ proved₁ h₁
-      exact (runItem_le scope cur db n it proved db₁ n₁ proved₁ h₁).trans
-        (runGoals_le scope cur db₁ n₁ items proved₁ db' n' proved' h)
-    · cases h
-
-end
+private theorem runGoals_le {goal : GoalId → Option (List PBConstr)}
+    {scope : Bool → Option (List PBConstr)} {cur : Option Bool}
+    {db db' : List (ℕ × PBConstr)} {n n' : ℕ} {items : List RedItem} {proved proved' : List Tagged}
+    (h : runGoals goal scope cur db n items proved = some (db', n', proved')) : n ≤ n' :=
+  runGoals_induct (R := fun _ _ n _ _ n' _ => n ≤ n')
+    ⟨fun _ _ _ _ => Nat.le_refl _, Nat.le_trans, fun h => runStep_le _ _ _ _ _ h,
+      fun _ h₂ _ => (le_pushAll _ _ _).trans (runSteps_le _ _ _ _ _ h₂),
+      fun _ ih => (le_pushAll _ _ _).trans ih⟩
+    cur db n items proved db' n' proved' h
 
 private theorem redCheckP_le {pres : Option (List ℕ)} {obj : Option Objective}
     {ord : Option LoadedOrder} {db₀ gs : List (ℕ × PBConstr)} {n n' : ℕ} {c : PBConstr}
@@ -2984,11 +3024,10 @@ private theorem redCheckP_le {pres : Option (List ℕ)} {obj : Option Objective}
     (h : redCheckP pres obj ord db₀ gs n c ω items q = some n') : n ≤ n' := by
   simp only [redCheckP, redCheckOn, Option.ite_none_right_eq_some] at h
   obtain ⟨-, h⟩ := h
-  split at h
-  · cases h
-  · rename_i db' n₁ proved h₁
-    simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
-    exact h.2 ▸ (Nat.le_succ n).trans (runGoals_le _ _ _ _ _ _ _ _ _ h₁)
+  split at h; · cases h
+  rename_i _ n₁ _ hrun
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  exact h.2 ▸ (Nat.le_succ n).trans (runGoals_le hrun)
 
 private theorem domCheck_le {pres : Option (List ℕ)} {obj : Option Objective} {L : LoadedOrder}
     {db core : List (ℕ × PBConstr)} {n n' : ℕ} {c : PBConstr} {ω : Witness}
@@ -2996,31 +3035,28 @@ private theorem domCheck_le {pres : Option (List ℕ)} {obj : Option Objective} 
     (h : domCheck pres obj L db core n c ω items q = some n') : n ≤ n' := by
   simp only [domCheck, Option.ite_none_right_eq_some] at h
   obtain ⟨-, h⟩ := h
-  split at h
-  · cases h
-  · rename_i db' n₁ proved h₁
-    simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
-    exact h.2 ▸ (Nat.le_succ n).trans (runGoals_le _ _ _ _ _ _ _ _ _ h₁)
+  split at h; · cases h
+  rename_i _ n₁ _ hrun
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  exact h.2 ▸ (Nat.le_succ n).trans (runGoals_le hrun)
 
 private theorem objuCheck_le {core : List (ℕ × PBConstr)} {n n' : ℕ} {f f' : Objective}
     {items : List RedItem} (h : objuCheck core n f f' items = some n') : n ≤ n' := by
-  simp only [objuCheck] at h
-  split at h
-  · rename_i db' n₁ proved h₁
-    simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
-    exact h.2 ▸ runGoals_le _ _ _ _ _ _ _ _ _ h₁
-  · cases h
+  unfold objuCheck at h
+  split at h; swap; · cases h
+  rename_i _ n₁ _ hrun
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  exact h.2 ▸ runGoals_le hrun
 
 private theorem presChangeCheck_le {core : List (ℕ × PBConstr)} {n n' : ℕ} {P : List ℕ}
     {x : ℕ} {c : PBConstr} {items : List RedItem}
     (h : presChangeCheck core n P x c items = some n') : n ≤ n' := by
   simp only [presChangeCheck, hashGoalsCheck, Option.ite_none_right_eq_some] at h
   obtain ⟨-, h⟩ := h
-  split at h
-  · cases h
-  · rename_i db' n₁ proved h₁
-    simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
-    exact h.2 ▸ runGoals_le _ _ _ _ _ _ _ _ _ h₁
+  split at h; · cases h
+  rename_i _ n₁ _ hrun
+  simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+  exact h.2 ▸ runGoals_le hrun
 
 /-- The number that a `red` or `dom` step gives its constraint, `n'` after a subproof and `n`
 without one, is at least `n`. -/
@@ -3136,13 +3172,10 @@ private theorem wit_log {F : List PBConstr} {obj : Option Objective} {s : State}
 core set and the database, and `bound` is unchanged. -/
 private theorem inv_addCore {F : List PBConstr} {obj : Option Objective} {s : State}
     {c : PBConstr} (hs : Inv F obj s) : Inv F obj (s.addCore c) where
-  sub e he := by
-    rcases List.mem_cons.1 he with rfl | he
-    · exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (hs.sub e he)
-  imp ht τ hτ := List.forall_mem_cons.2 ⟨hτ _ List.mem_cons_self,
-    hs.imp ht τ fun e he => hτ e (List.mem_cons_of_mem _ he)⟩
-  chk hc τ hτ := hs.chk hc τ fun e he => hτ e (List.mem_cons_of_mem _ he)
+  sub e he := (List.mem_cons.1 he).elim (· ▸ List.mem_cons_self)
+    fun he => List.mem_cons_of_mem _ (hs.sub e he)
+  imp ht τ hτ := AllHold.cons hτ.head (hs.imp ht τ hτ.tail)
+  chk hc τ hτ := hs.chk hc τ hτ.tail
   wit := hs.wit
   ids := hs.ids.cons le_rfl c
 
@@ -3164,26 +3197,51 @@ private theorem allHold_core_of_filter {τ : ℕ → Bool} {core : List (ℕ × 
     exact this ▸ hc
   · exact hr e (List.mem_filter.2 ⟨he, by simpa using hi⟩)
 
+private theorem allHold_filter_of_all_contains {τ : ℕ → Bool} {db core : List (ℕ × PBConstr)}
+    {p : ℕ × PBConstr → Bool} (hd : db.all (core.contains ·) = true)
+    (hτ : AllHold τ (core.filter p)) : AllHold τ (db.filter p) := fun e he => by
+  rw [List.mem_filter] at he
+  exact hτ e (List.mem_filter.2 ⟨List.contains_iff_mem.1 (List.all_eq_true.1 hd e he.1), he.2⟩)
+
+private theorem allHold_addStrengthened_core {s : State} {m : ℕ} {c : PBConstr} {τ : ℕ → Bool}
+    (h : AllHold τ (s.addStrengthened m c).core) : AllHold τ s.core := by
+  simp only [State.addStrengthened] at h
+  split at h
+  · exact h.tail
+  · exact h
+
+/-- A checked deletion repairs a solution of the remaining core set into a solution of the full
+core set, preserving the objective, loaded order and preserved projection. -/
+private theorem delcChecked_repair {F : List PBConstr} {obj : Option Objective} {s : State}
+    {i : ℕ} {ω : Witness} {items : List RedItem} {q : Option ℕ} {c : PBConstr} {n' : ℕ}
+    (hs : Inv F obj s) (hord : ∀ L ∈ s.order, L.Good) (hc : lookup s.core i = some c)
+    (hred : redCheckP s.pres s.obj s.order (s.core.filter (·.1 != i))
+      (s.core.filter (·.1 != i)) s.next c ω items q = some n')
+    {τ : ℕ → Bool} (hτ : AllHold τ (s.core.filter (·.1 != i))) :
+    ∃ τ', (τ' = τ ∨ τ' = Witness.apply τ ω) ∧ AllHold τ' s.core ∧
+      objValue s.obj τ' ≤ objValue s.obj τ ∧ (∀ L ∈ s.order, L.Le τ' τ) ∧
+      ∀ P ∈ s.pres, proj P τ' = proj P τ := by
+  obtain ⟨τ', hτ', hc', hall, hobj, hle, hp⟩ := redCheckP_sound hord hτ hτ hred
+  exact ⟨τ', hτ', allHold_core_of_filter (hs.core_all hc) hall hc', hobj, hle, hp⟩
+
 /-- Adding a constraint derived by `red` or `dom` keeps the core invariant: the core set stays in
 the database, grows only with it, and so keeps fewer solutions. -/
 private theorem inv_addStrengthened {F : List PBConstr} {obj : Option Objective} {s : State}
     (hs : Inv F obj s) {m : ℕ} (hm : s.next ≤ m) (c : PBConstr) :
-    Inv F obj (s.addStrengthened m c) := by
-  unfold State.addStrengthened
-  refine ⟨fun e he => ?_, fun ht τ hτ => ?_, fun hc τ hτ => ?_, hs.wit, hs.ids.cons hm _⟩
-  · split at he
-    · rcases List.mem_cons.1 he with rfl | he
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (hs.sub e he)
+    Inv F obj (s.addStrengthened m c) where
+  sub e he := by
+    simp only [State.addStrengthened] at he ⊢
+    split at he
+    · exact (List.mem_cons.1 he).elim (· ▸ List.mem_cons_self)
+        fun he => List.mem_cons_of_mem _ (hs.sub e he)
     · exact List.mem_cons_of_mem _ (hs.sub e he)
-  · have ht' : s.tcb = true := ht
-    simp only [ht', ↓reduceIte] at hτ
-    exact List.forall_mem_cons.2 ⟨hτ _ List.mem_cons_self,
-      hs.imp ht' τ fun e he => hτ e (List.mem_cons_of_mem _ he)⟩
-  · refine hs.chk hc τ ?_
-    split at hτ
-    · exact fun e he => hτ e (List.mem_cons_of_mem _ he)
-    · exact hτ
+  imp ht τ hτ := by
+    have ht' : s.tcb = true := ht
+    simp only [State.addStrengthened, ht', ↓reduceIte] at hτ ⊢
+    exact AllHold.cons hτ.head (hs.imp ht' τ hτ.tail)
+  chk hc τ hτ := hs.chk hc τ (allHold_addStrengthened_core hτ)
+  wit := hs.wit
+  ids := hs.ids.cons hm _
 
 /-- Prove a property of a successful top-level step from the checks and state update
 of each branch. -/
@@ -3226,10 +3284,11 @@ private theorem stepTop_cases {F : List PBConstr} {obj : Option Objective} {s s'
     (obju : ∀ diff g (sub : Option (List RedItem)) f n', s.obj = some f →
       objuCheck s.core s.next f (if diff then f.add g else g) (sub.getD []) = some n' →
       P (.obju diff g sub) { s with obj := some (if diff then f.add g else g), next := n' })
-    (solx : ∀ ρ vars, s.pres = some vars → s.obj = none →
-      (s.chk && !s.presChanged && solves ρ (s.db.map (·.2)) && assignsAll ρ vars) = true →
-      P (.solx ρ) { (s.log F obj ρ).addCore (exclusion vars ρ) with
-        logged := proj vars (assignOf ρ) :: s.logged })
+    (solx : ∀ ρ S vars, s.pres = some vars → s.obj = none →
+      (s.chk && !s.presChanged && shrunkOk ρ vars S && solves ρ (s.db.map (·.2)) &&
+        assignsAll ρ (unshrunk vars S)) = true →
+      P (.solx ρ S) { (s.log F obj ρ).addCore (exclusion (unshrunk vars S) ρ) with
+        logged := cube vars S ρ :: s.logged })
     (defOrder : ∀ name (O : Order) sp w tp rp, O.defCheck sp w tp rp = true →
       P (.defOrder name O sp w tp rp) { s with orders := (name, O) :: s.orders })
     (loadOrder : ∀ name (z : List (Literal ℕ)) O, s.orders.lookup name = some O →
@@ -3262,7 +3321,7 @@ private theorem stepTop_cases {F : List PBConstr} {obj : Option Objective} {s s'
     · exact strengthenToCoreOn
   case case22 v f hf => exact obji v f hf
   case case24 diff g sub f hf n' hobj => exact obju diff g sub f n' hf hobj
-  case case27 ρ vars hobj hvars hok => exact solx ρ vars hvars hobj hok
+  case case27 ρ S vars hobj hvars hok => exact solx ρ S vars hvars hobj hok
   case case30 name O sp w tp rp hchk => exact defOrder name O sp w tp rp hchk
   case case32 name z O hO hz => exact loadOrder name z O hO hz
   case case35 => exact unloadOrder
@@ -3285,8 +3344,7 @@ theorem stepTop_inv {F : List PBConstr} {obj : Option Objective} {s s' : State} 
   apply stepTop_cases h
   case step =>
     intro st _ _ hrun htouch
-    refine ⟨fun e he => ?_, fun ht τ hτ => ?_, fun hc τ hτ => ?_, hs.wit,
-      hs.ids.runStep hrun⟩
+    refine ⟨fun e he => ?_, fun ht τ hτ => ?_, fun hc τ hτ => ?_, hs.wit, hs.ids.runStep hrun⟩
     · rw [List.mem_filter] at he
       exact runStep_mem hrun (hs.sub e he.1) (by simpa using he.2)
     · have ht' : s.tcb = true := ht
@@ -3305,95 +3363,64 @@ theorem stepTop_inv {F : List PBConstr} {obj : Option Objective} {s s' : State} 
     exact ⟨hs.sub, hs.imp, hs.chk, wit_log hs hρ, hs.ids⟩
   case soli =>
     intro _ _ _ hρ
-    simp only [Bool.and_eq_true] at hρ
-    exact inv_improve ⟨hs.sub, hs.imp, hs.chk, wit_log hs hρ.1, hs.ids⟩
+    exact inv_improve ⟨hs.sub, hs.imp, hs.chk, wit_log hs (Bool.and_eq_true _ _ ▸ hρ).1, hs.ids⟩
   case deld =>
     intro _ hok
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at hok
-    refine ⟨fun e he => List.mem_filter.2 ⟨hs.sub e he, by simpa using hok.2 e he⟩,
+    exact ⟨fun e he => List.mem_filter.2 ⟨hs.sub e he, by simpa using hok.2 e he⟩,
       fun ht τ hτ => allHold_filter (hs.imp ht τ hτ) _, hs.chk, hs.wit, hs.ids.filter _⟩
   case delc =>
     intro _ hok
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hok
-    refine ⟨fun e he => ?_, fun ht τ hτ => ?_, (fun hc => by cases hc), hs.wit,
+    refine ⟨fun e he => List.mem_filter.2 ⟨hs.sub e (List.mem_filter.1 he).1,
+        (List.mem_filter.1 he).2⟩, fun ht τ hτ => ?_, (fun hc => by cases hc), hs.wit,
       hs.ids.filter _⟩
-    · rw [List.mem_filter] at he ⊢
-      exact ⟨hs.sub e he.1, he.2⟩
-    · rcases hok.2 with hf | hd
-      · simp [hf] at ht
-      · intro e he
-        rw [List.mem_filter] at he
-        exact hτ e (List.mem_filter.2
-          ⟨List.contains_iff_mem.1 (List.all_eq_true.1 hd e he.1), he.2⟩)
+    exact hok.2.elim (fun hf => by simp [hf] at ht) fun hd => allHold_filter_of_all_contains hd hτ
   case delcChecked =>
     intro i ω _ _ _ _ hc hok hred
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hok
-    have hback : ∀ τ, AllHold τ (s.core.filter (·.1 != i)) →
-        ∃ τ', (τ' = τ ∨ τ' = Witness.apply τ ω) ∧ AllHold τ' s.core ∧
-          objValue s.obj τ' ≤ objValue s.obj τ := fun τ hτ => by
-      obtain ⟨τ', hτ', hall, hle, -⟩ :=
-        redCheckOn_sound hord hτ hτ (redCheckOn_of_redCheckP hred).2
-      exact ⟨τ', hτ', allHold_core_of_filter (hs.core_all hc) (fun e he => hall e
-        (List.mem_cons_of_mem _ he)) ((holds_normalize _ _).1 (hall _ List.mem_cons_self)),
-        hle⟩
-    refine ⟨fun e he => ?_, fun ht τ hτ => ?_, fun hc τ hτ => ?_, hs.wit,
+    refine ⟨fun e he => List.mem_filter.2 ⟨hs.sub e (List.mem_filter.1 he).1,
+        (List.mem_filter.1 he).2⟩, fun ht τ hτ => ?_, fun hc' τ hτ => ?_, hs.wit,
       (hs.ids.filter _).mono (le_ite_of_le (redCheckP_le hred))⟩
-    · rw [List.mem_filter] at he ⊢
-      exact ⟨hs.sub e he.1, he.2⟩
-    · have hω : ω = [] := by
-        rcases hok with hf | hω
-        · simp [hf] at ht
-        · exact List.isEmpty_iff.1 hω.1
-      obtain ⟨τ', hτ', hall, -⟩ := hback τ hτ
+    · have hω : ω = [] := hok.elim (fun hf => by simp [hf] at ht) fun hω => List.isEmpty_iff.1 hω.1
+      obtain ⟨τ', hτ', hall, -⟩ := delcChecked_repair hs hord hc hred hτ
       have : τ' = τ := by rcases hτ' with rfl | rfl <;> simp [hω, Witness.apply_nil]
-      subst this
-      exact allHold_filter (hs.imp ht τ' hall) _
-    · obtain ⟨τ', hτ', hall, hle⟩ := hback τ hτ
-      obtain ⟨σ, hσ, hle'⟩ := hs.chk hc τ' hall
+      exact allHold_filter (hs.imp ht τ (this ▸ hall)) _
+    · obtain ⟨τ', -, hall, hle, -⟩ := delcChecked_repair hs hord hc hred hτ
+      obtain ⟨σ, hσ, hle'⟩ := hs.chk hc' τ' hall
       exact ⟨σ, hσ, hle'.trans hle⟩
   case core =>
-    intro ids _
-    refine ⟨fun e he => ?_, fun ht τ hτ => hs.imp ht τ fun e he => hτ e
-      (List.mem_append_right _ he), fun hc τ hτ => hs.chk hc τ fun e he => hτ e
-      (List.mem_append_right _ he), hs.wit, hs.ids⟩
-    rcases List.mem_append.1 he with he | he
-    · exact (List.mem_filter.1 he).1
-    · exact hs.sub e he
+    intro _ _
+    exact ⟨fun e he => (List.mem_append.1 he).elim (fun h => (List.mem_filter.1 h).1) (hs.sub e),
+      fun ht τ hτ => hs.imp ht τ fun e he => hτ e (List.mem_append_right _ he),
+      fun hc τ hτ => hs.chk hc τ fun e he => hτ e (List.mem_append_right _ he), hs.wit, hs.ids⟩
   case strengthenToCoreOff =>
     exact ⟨hs.sub, (fun h => by cases h), hs.chk, hs.wit, hs.ids⟩
-  case strengthenToCoreOn =>
+  case strengthenToCoreOn | loadOrder =>
+    intros
     exact ⟨fun _ he => he, fun _ _ hτ => hτ,
       fun hc τ hτ => hs.chk hc τ (allHold_mono hs.sub hτ), hs.wit, hs.ids⟩
-  case obji =>
-    intros
-    exact inv_improve hs
+  case obji => intros; exact inv_improve hs
   case obju =>
     intro _ _ _ _ _ hf hobj
     refine ⟨hs.sub, hs.imp, fun hc τ hτ => ?_, hs.wit, hs.ids.mono (objuCheck_le hobj)⟩
     obtain ⟨σ, hσ, hle⟩ := hs.chk hc τ hτ
     refine ⟨σ, hσ, ?_⟩
-    rw [hf] at hle
-    simp only [objValue] at hle ⊢
-    rw [objuCheck_sound hτ hobj]
-    exact hle
+    simp only [hf, objValue] at hle ⊢
+    rwa [objuCheck_sound hτ hobj]
   case solx =>
-    intro ρ P _ _ hok
+    intro ρ S P _ _ hok
     simp only [Bool.and_eq_true] at hok
-    have h := inv_addCore (s := s.log F obj ρ) (c := exclusion P ρ)
+    have h := inv_addCore (s := s.log F obj ρ) (c := exclusion (unshrunk P S) ρ)
       ⟨hs.sub, hs.imp, hs.chk, wit_log hs hok.1.2, hs.ids⟩
     exact ⟨h.sub, h.imp, h.chk, h.wit, h.ids⟩
-  case loadOrder =>
-    intros
-    exact ⟨fun _ he => he, fun _ _ hτ => hτ,
-      fun hc τ hτ => hs.chk hc τ (allHold_mono hs.sub hτ), hs.wit, hs.ids⟩
   case presChange =>
     intro _ _ _ _ _ _ _ hchk
     exact ⟨hs.sub, hs.imp, hs.chk, hs.wit, hs.ids.mono (presChangeCheck_le hchk)⟩
-  case unchanged => exact fun _ => hs
   case dom =>
     intro c _ _ _ _ _ _ hdom
     exact inv_addStrengthened hs (le_ite_of_le (domCheck_le hdom)) c
-  case defOrder | unloadOrder =>
+  case defOrder | unloadOrder | unchanged =>
     intros
     exact ⟨hs.sub, hs.imp, hs.chk, hs.wit, hs.ids⟩
 
@@ -3496,63 +3523,43 @@ theorem stepTop_mono {F : List PBConstr} {obj : Option Objective} {s s' : State}
   apply stepTop_cases h
   case step =>
     intro _ _ _ hrun _
-    refine .of_le (runStep_le _ _ _ _ _ hrun) rfl rfl (fun h => ?_) rfl
-    simp only [Bool.and_eq_true] at h
-    exact h.1
+    exact .of_le (runStep_le _ _ _ _ _ hrun) rfl rfl (fun h => (Bool.and_eq_true _ _ ▸ h).1) rfl
   case red =>
     intro _ _ _ _ _ hred
     exact .of_le ((le_ite_of_le (redCheckP_le hred)).trans (Nat.le_succ _)) rfl rfl id rfl
-  case sol =>
-    intros
-    exact .log
-  case soli =>
-    intros
-    exact Mono.log.trans .improve
-  case delc =>
-    intros
-    exact .of_le le_rfl rfl rfl (fun h => by cases h) rfl
+  case sol => intros; exact .log
+  case soli => intros; exact Mono.log.trans .improve
+  case delc => intros; exact .of_le le_rfl rfl rfl (fun h => by cases h) rfl
   case delcChecked =>
     intro _ _ _ _ _ _ _ _ hred
     exact .of_le (le_ite_of_le (redCheckP_le hred)) rfl rfl id rfl
-  case obji =>
-    intros
-    exact .improve
-  case obju =>
-    intro _ _ _ _ _ _ hobj
-    exact .of_le (objuCheck_le hobj) rfl rfl id rfl
+  case obji => intros; exact .improve
+  case obju => intro _ _ _ _ _ _ hobj; exact .of_le (objuCheck_le hobj) rfl rfl id rfl
   case solx =>
-    intro ρ P _ _ hok
+    intro ρ S P _ _ hok
     simp only [Bool.and_eq_true] at hok
-    have h₁ : Mono F obj s ((s.log F obj ρ).addCore (exclusion P ρ)) :=
+    have h₁ : Mono F obj s ((s.log F obj ρ).addCore (exclusion (unshrunk P S) ρ)) :=
       Mono.log.trans (.of_le (Nat.le_succ _) rfl rfl id rfl)
     exact { h₁ with
       logged := List.suffix_cons _ _
       logged_eq := fun hc => by simp [hc] at hok }
-  case presChange =>
-    intro _ _ _ _ _ _ _ hchk
-    exact .of_le (presChangeCheck_le hchk) rfl rfl id rfl
-  case unchanged => exact fun _ => .refl s
+  case presChange => intro _ _ _ _ _ _ _ hchk; exact .of_le (presChangeCheck_le hchk) rfl rfl id rfl
   case dom =>
     intro _ _ _ _ _ _ _ hdom
     exact .of_le ((le_ite_of_le (domCheck_le hdom)).trans (Nat.le_succ _)) rfl rfl id rfl
   case deld | core | strengthenToCoreOff | strengthenToCoreOn | defOrder | loadOrder |
-      unloadOrder =>
-    intros
-    exact .of_le le_rfl rfl rfl id rfl
+      unloadOrder | unchanged =>
+    intros; exact .of_le le_rfl rfl rfl id rfl
 
 /-- **The monotonicity facts of a run** (`Cslib.Logic.PL.VeriPB.Mono`), as CakePB's
 `check_csteps_correct` states them. -/
 theorem runTop_mono {F : List PBConstr} {obj : Option Objective} :
     ∀ {s : State} {ts : List TopStep} {s' : State}, runTop F obj s ts = some s' → Mono F obj s s'
-  | s, [], s', h => by
-    simp only [runTop, Option.some.injEq] at h
-    exact h ▸ .refl s
-  | s, t :: ts, s', h => by
-    simp only [runTop] at h
-    split at h
-    · rename_i s₁ h₁
-      exact (stepTop_mono h₁).trans (runTop_mono h)
-    · cases h
+  | s, [], s', h => by simp only [runTop, Option.some.injEq] at h; exact h ▸ .refl s
+  | _, _ :: _, _, h => by
+    rw [runTop_cons, Option.bind_eq_some_iff] at h
+    obtain ⟨_, h₁, h⟩ := h
+    exact (stepTop_mono h₁).trans (runTop_mono h)
 
 /-! ### The order invariant -/
 
@@ -3588,19 +3595,33 @@ private theorem OrdInv.of_ord {s s' : State} (ho : OrdInv s) (horders : s'.order
   loaded L hL := ho.loaded L (horder ▸ hL)
   ord L hL := hord L (horder ▸ hL) (ho.loaded L (horder ▸ hL)) (ho.ord L (horder ▸ hL))
 
+private theorem SatObjPo.trans {pres : Option (List ℕ)} {L : LoadedOrder} {obj : Option Objective}
+    {C D E : List (ℕ × PBConstr)} (hL : L.Good) (h₁ : SatObjPo pres L obj C D)
+    (h₂ : SatObjPo pres L obj D E) : SatObjPo pres L obj C E := fun τ hτ => by
+  obtain ⟨τ₁, hτ₁, hle₁, hobj₁, hp₁⟩ := h₁ τ hτ
+  obtain ⟨τ₂, hτ₂, hle₂, hobj₂, hp₂⟩ := h₂ τ₁ hτ₁
+  exact ⟨τ₂, hτ₂, hL.le_trans hle₂ hle₁, hobj₂.trans hobj₁,
+    fun P hP => (hp₂ P hP).trans (hp₁ P hP)⟩
+
+/-- Adding a constraint to both the core set and the database keeps the order invariant whenever
+the constraint transfers along `sat_obj_po`. Shared by `ordInv_improve` and `solx`. -/
+private theorem OrdInv.of_addCore {s : State} {c : PBConstr} (ho : OrdInv s)
+    (hc : ∀ τ τ', c.Holds τ → objValue s.obj τ' ≤ objValue s.obj τ →
+      (∀ P ∈ s.pres, proj P τ' = proj P τ) → c.Holds τ') : OrdInv (s.addCore c) :=
+  ho.of_ord rfl rfl fun _ _ _ hsat τ hτ => by
+    obtain ⟨τ₁, h₁, hle₁, hobj₁, hp₁⟩ := hsat τ hτ.tail
+    exact ⟨τ₁, AllHold.cons (hc τ τ₁ hτ.head hobj₁ hp₁) h₁, hle₁, hobj₁, hp₁⟩
+
 /-- Asserting a value of the objective keeps the order invariant: a solution of the database
 below a solution of the core set has no larger value, so it satisfies the improving constraint
 too. Shared by `soli` and `obji`. -/
 private theorem ordInv_improve {s : State} {f : Objective} {v : ℤ} (ho : OrdInv s)
     (hf : s.obj = some f) : OrdInv (s.improve f v) :=
-  ho.of_ord rfl rfl fun _ _ _ hsat τ hτ => by
-    simp only [State.improve, State.addCore] at hτ ⊢
-    have hi := hτ _ List.mem_cons_self
-    obtain ⟨τ₁, h₁, hle₁, hobj₁, hp₁⟩ := hsat τ fun e he => hτ e (List.mem_cons_of_mem _ he)
-    refine ⟨τ₁, List.forall_mem_cons.2 ⟨?_, h₁⟩, hle₁, hobj₁, hp₁⟩
+  have h := ho.of_addCore (c := (f.improving v).normalize) fun _ _ hi hobj _ => by
     simp only [holds_normalize, Objective.holds_improving] at hi ⊢
-    simp only [hf, objValue] at hobj₁
+    simp only [hf, objValue] at hobj
     omega
+  ⟨h.orders, h.loaded, h.ord⟩
 
 /-- **The repair of `dom`**: under the order invariant, every solution of the core set gives a
 solution of the database and the new constraint below it (`Cslib.Logic.PL.VeriPB.SatObjPo.dom`),
@@ -3613,150 +3634,120 @@ private theorem dom_repair {F : List PBConstr} {obj : Option Objective} {s : Sta
   SatObjPo.dom m (hord.loaded L hL) (hord.ord L hL) (presFree_of_domCheck hdom) fun _ hσ hc =>
     domCheck_sound (hord.loaded L hL) hσ (allHold_mono hinv.sub hσ) hc hdom
 
+/-- A solution of the database survives a checked `red` step: the repaired valuation satisfies
+the new constraint and the whole database, in strengthening-to-core mode by the core invariant,
+below `τ` in the loaded order, without a larger objective value, and with the same projection to
+the preserved set. Shared by `stepTop_ordInv` and `stepTop_fwd`. -/
+private theorem red_repair {F : List PBConstr} {obj : Option Objective} {s : State}
+    {c : PBConstr} {ω : Witness} {items : List RedItem} {q : Option ℕ} {n₁ : ℕ} (m : ℕ)
+    {τ : ℕ → Bool} (hinv : Inv F obj s) (hord : ∀ L ∈ s.order, L.Good) (hτ : AllHold τ s.db)
+    (h₁ : redCheckP s.pres s.obj s.order s.db (if s.tcb then s.core else s.db) s.next c ω items q =
+      some n₁) :
+    ∃ τ', AllHold τ' ((m, c.normalize) :: s.db) ∧ (∀ L ∈ s.order, L.Le τ' τ) ∧
+      objValue s.obj τ' ≤ objValue s.obj τ ∧ ∀ P ∈ s.pres, proj P τ' = proj P τ := by
+  have hgs : AllHold τ (if s.tcb then s.core else s.db) := by
+    split
+    · exact allHold_mono hinv.sub hτ
+    · exact hτ
+  obtain ⟨τ', -, hc', hτ', hobj, hle, hp⟩ := redCheckP_sound hord hτ hgs h₁
+  refine ⟨τ', AllHold.cons ((holds_normalize _ _).2 hc') ?_, hle, hobj, hp⟩
+  split at hτ'
+  · rename_i ht; exact hinv.imp ht τ' hτ'
+  · exact hτ'
+
 /-- **Each step keeps the order invariant.** -/
 theorem stepTop_ordInv {F : List PBConstr} {obj : Option Objective} {s s' : State} {t : TopStep}
     (hinv : Inv F obj s) (ho : OrdInv s) (h : stepTop F obj s t = some s') : OrdInv s' := by
   apply stepTop_cases h
   case step =>
     intro st _ _ hrun htouch
-    refine ho.of_ord rfl rfl fun L hL _ hsat τ hτ => ?_
+    refine ho.of_ord rfl rfl fun L hL hLg hsat τ hτ => ?_
     have hnt : (s.core.any fun e => st.delIds.contains e.1) = false := by
       simpa [Option.mem_def.1 hL] using htouch
     dsimp only at hτ ⊢
     rw [core_filter_delIds_eq_self hnt] at hτ
-    obtain ⟨τ', h₁, h₂⟩ := hsat τ hτ
-    exact ⟨τ', runStep_sound _ _ _ _ _ h₁ hrun, h₂⟩
+    exact (hsat.trans hLg (SatObjPo.refl hLg fun _ h₁ => runStep_sound _ _ _ _ _ h₁ hrun)) τ hτ
   case red =>
     intro c _ items _ n' hred
-    obtain ⟨hfree, hred⟩ := redCheckOn_of_redCheckP hred
-    refine ho.of_ord rfl rfl fun L hL hLg hsat τ hτ => ?_
-    simp only [State.addStrengthened] at hτ ⊢
-    generalize (if items.isSome = true then n' else s.next) = m at hτ ⊢
+    refine ho.of_ord rfl rfl fun L hL hLg hsat => ?_
+    simp only [State.addStrengthened]
     cases ht : s.tcb
-    · simp only [ht, Bool.false_eq_true, ↓reduceIte] at hτ hred
-      obtain ⟨τ₁, h₁, hle₁, hobj₁, hp₁⟩ := hsat τ hτ
-      obtain ⟨τ₂, hτ₂, h₂, hobj₂, hle₂⟩ := redCheckOn_sound ho.loaded h₁ h₁ hred
-      refine ⟨τ₂, List.forall_mem_cons.2 ⟨(h₂ _ List.mem_cons_self : c.normalize.Holds τ₂),
-        fun e he => h₂ e (List.mem_cons_of_mem _ he)⟩, hLg.le_trans (hle₂ L hL) hle₁,
-        hobj₂.trans hobj₁, fun P hP => Eq.trans ?_ (hp₁ P hP)⟩
-      rcases hτ₂ with rfl | rfl
-      · rfl
-      · exact proj_apply_of_presFree hfree τ₁ P hP
-    · simp only [ht, ↓reduceIte] at hτ
-      exact SatObjPo.refl hLg (fun τ hτ => List.forall_mem_cons.2 ⟨hτ _ List.mem_cons_self,
-        hinv.imp ht τ fun e he => hτ e (List.mem_cons_of_mem _ he)⟩) τ hτ
-  case sol =>
-    intros
-    exact ho.of_ord rfl rfl fun _ _ _ hsat => hsat
-  case soli =>
-    intro _ _ hf _
-    exact ordInv_improve (ho.of_ord rfl rfl fun _ _ _ hsat => hsat) hf
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact hsat.trans hLg fun τ hτ => by
+        obtain ⟨τ', h', hle, hobj, hp⟩ := red_repair _ hinv ho.loaded hτ hred
+        exact ⟨τ', h', hle L hL, hobj, hp⟩
+    · simp only [↓reduceIte]
+      exact SatObjPo.refl hLg fun τ hτ => AllHold.cons hτ.head (hinv.imp ht τ hτ.tail)
+  case soli => intro _ _ hf _; exact ordInv_improve ⟨ho.orders, ho.loaded, ho.ord⟩ hf
   case deld =>
     intros
-    refine ho.of_ord rfl rfl fun L hL _ hsat τ hτ => ?_
-    obtain ⟨τ₁, h₁, h₂⟩ := hsat τ hτ
-    exact ⟨τ₁, allHold_filter h₁ _, h₂⟩
+    exact ho.of_ord rfl rfl fun _ _ hLg hsat =>
+      hsat.trans hLg (SatObjPo.refl hLg fun _ hτ => allHold_filter hτ _)
   case delc =>
     intro _ hok
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hok
-    refine ho.of_ord rfl rfl fun L hL hLg _ => SatObjPo.refl hLg fun τ hτ e he => ?_
-    rw [List.mem_filter] at he
-    rcases hok.2 with hf | hd
-    · rw [Option.mem_def.1 hL] at hf; simp at hf
-    · exact hτ e (List.mem_filter.2
-        ⟨List.contains_iff_mem.1 (List.all_eq_true.1 hd e he.1), he.2⟩)
+    refine ho.of_ord rfl rfl fun L hL hLg _ => SatObjPo.refl hLg fun τ hτ =>
+      hok.2.elim (fun hf => by rw [Option.mem_def.1 hL] at hf; simp at hf) fun hd =>
+        allHold_filter_of_all_contains hd hτ
   case delcChecked =>
     intro _ _ _ _ _ _ hc _ hred
-    refine ho.of_ord rfl rfl fun L hL hLg hsat τ hτ => ?_
-    obtain ⟨hfree, hred⟩ := redCheckOn_of_redCheckP hred
-    obtain ⟨τ', hτ', hall, hobj', hle'⟩ := redCheckOn_sound ho.loaded hτ hτ hred
-    obtain ⟨τ₁, h₁, hle₁, hobj₁, hp₁⟩ := hsat τ' (allHold_core_of_filter (hinv.core_all hc)
-      (fun e he => hall e (List.mem_cons_of_mem _ he))
-      ((holds_normalize _ _).1 (hall _ List.mem_cons_self)))
-    refine ⟨τ₁, allHold_filter h₁ _, hLg.le_trans hle₁ (hle' L hL), hobj₁.trans hobj',
-      fun P hP => (hp₁ P hP).trans ?_⟩
-    rcases hτ' with rfl | rfl
-    · rfl
-    · exact proj_apply_of_presFree hfree τ P hP
+    refine ho.of_ord rfl rfl fun L hL hLg hsat =>
+      (SatObjPo.trans hLg (fun τ hτ => ?_) hsat).trans hLg
+        (SatObjPo.refl hLg fun _ hτ => allHold_filter hτ _)
+    obtain ⟨τ', -, hall, hobj, hle, hp⟩ := delcChecked_repair hinv ho.loaded hc hred hτ
+    exact ⟨τ', hall, hle L hL, hobj, hp⟩
   case core =>
     intros
     exact ho.of_ord rfl rfl fun _ _ _ hsat τ hτ =>
       hsat τ fun e he => hτ e (List.mem_append_right _ he)
-  case strengthenToCoreOff =>
-    exact ho.of_ord rfl rfl fun _ _ _ hsat => hsat
   case strengthenToCoreOn =>
     exact ho.of_ord rfl rfl fun _ _ hLg _ => SatObjPo.refl hLg fun _ hτ => hτ
-  case obji =>
-    intro _ _ hf
-    exact ordInv_improve ho hf
+  case obji => intro _ _ hf; exact ordInv_improve ho hf
   case obju =>
     intro _ _ _ _ _ hf hobj
-    refine ho.of_ord rfl rfl fun L hL _ hsat τ hτ => ?_
+    refine ho.of_ord rfl rfl fun _ _ _ hsat τ hτ => ?_
     obtain ⟨τ₁, h₁, hle₁, hobj₁, hp₁⟩ := hsat τ hτ
     refine ⟨τ₁, h₁, hle₁, ?_, hp₁⟩
     simp only [hf, objValue] at hobj₁ ⊢
-    rw [objuCheck_sound hτ hobj, objuCheck_sound (allHold_mono hinv.sub h₁) hobj]
-    exact hobj₁
+    rwa [objuCheck_sound hτ hobj, objuCheck_sound (allHold_mono hinv.sub h₁) hobj]
   case solx =>
-    intro ρ P hP _ _
-    refine ho.of_ord rfl rfl fun L hL _ hsat τ hτ => ?_
-    simp only [State.log] at hτ ⊢
-    have hex := hτ _ List.mem_cons_self
-    obtain ⟨τ₁, h₁, hle₁, hobj₁, hp₁⟩ := hsat τ fun e he => hτ e (List.mem_cons_of_mem _ he)
-    refine ⟨τ₁, List.forall_mem_cons.2 ⟨?_, h₁⟩, hle₁, hobj₁, hp₁⟩
-    have hp := hp₁ P (by rw [hP]; rfl)
-    simp only [holds_exclusion] at hex ⊢
-    rwa [hp]
+    intro ρ S P hP _ _
+    have h := OrdInv.of_addCore (s := s.log F obj ρ) (c := exclusion (unshrunk P S) ρ)
+      ⟨ho.orders, ho.loaded, ho.ord⟩ fun _ _ hex _ hp => by
+      have hpu := proj_unshrunk_eq S (hp P (by simp [State.log, hP]))
+      simp only [holds_exclusion] at hex ⊢
+      rwa [hpu]
+    exact ⟨h.orders, h.loaded, h.ord⟩
   case defOrder =>
     intro _ _ _ _ _ _ hchk
-    refine ⟨fun e he => ?_, ho.loaded, ho.ord⟩
-    rcases List.mem_cons.1 he with rfl | he
-    · exact Order.good_of_defCheck hchk
-    · exact ho.orders e he
+    exact ⟨fun e he => (List.mem_cons.1 he).elim (· ▸ Order.good_of_defCheck hchk) (ho.orders e),
+      ho.loaded, ho.ord⟩
   case loadOrder =>
     intro name z O hO hz
     simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hz
     have hL : LoadedOrder.Good ⟨O, z⟩ :=
-      ⟨ho.orders (name, O) (by
-        obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hO
-        simp [he]), hz.1, fun l hl => by simpa using hz.2 l hl⟩
+      ⟨ho.orders (name, O) (by obtain ⟨_, _, he, -⟩ := List.lookup_eq_some_iff.1 hO; simp [he]),
+        hz.1, fun l hl => by simpa using hz.2 l hl⟩
     refine ⟨ho.orders, fun L hL' => ?_, fun L hL' => ?_⟩ <;>
       simp only [Option.mem_def, Option.some.injEq] at hL' <;> subst hL'
     · exact hL
     · exact SatObjPo.refl hL fun _ hτ => hτ
-  case unloadOrder =>
-    exact ⟨ho.orders, fun _ h => by simp at h, fun _ h => by simp at h⟩
+  case unloadOrder => exact ⟨ho.orders, fun _ h => by simp at h, fun _ h => by simp at h⟩
   case presChange =>
     intro add x c _ P _ hP hchk
-    obtain ⟨hvars, hiff⟩ := presChangeCheck_sound hchk
-    refine ho.of_ord rfl rfl fun L _ _ hsat τ hτ => ?_
+    refine ho.of_ord rfl rfl fun _ _ _ hsat τ hτ => ?_
     obtain ⟨τ', h₁, hle, hobj, hp⟩ := hsat τ hτ
     refine ⟨τ', h₁, hle, hobj, fun P' hP' => ?_⟩
-    simp only [Option.mem_def, Option.some.injEq] at hP'
-    subst hP'
-    have hag : ∀ v ∈ P, τ' v = τ v := proj_eq_iff.1 (hp P (by simp [hP]))
-    rw [proj_eq_iff]
-    cases add
-    · intro v hv
-      exact hag v (List.mem_filter.1 hv).1
-    · intro v hv
-      rcases List.mem_insert_iff.1 hv with rfl | hv
-      · have hc : c.Holds τ' ↔ c.Holds τ := by
-          rw [← holds_normalize, ← holds_normalize _ c]
-          exact holds_congr fun t ht => hag _ (hvars t ht).1
-        rw [Bool.eq_iff_iff, hiff τ' (allHold_mono hinv.sub h₁), hiff τ hτ, hc]
-      · exact hag v hv
-  case unchanged => exact fun _ => ho
+    rw [Option.mem_def, Option.some.injEq] at hP'; subst hP'
+    exact (proj_eq_iff_of_presChangeCheck hchk add (allHold_mono hinv.sub h₁) hτ).1
+      (hp P (by simp [hP]))
   case dom =>
     intro _ _ _ _ _ _ hL hdom
     refine ho.of_ord rfl rfl fun L' hL' _ _ τ hτ => ?_
-    rw [hL, Option.mem_def, Option.some.injEq] at hL'
-    subst hL'
-    refine dom_repair _ hinv ho hL hdom τ ?_
-    simp only [State.addStrengthened] at hτ
-    split at hτ
-    · exact fun e he => hτ e (List.mem_cons_of_mem _ he)
-    · exact hτ
+    rw [hL, Option.mem_def, Option.some.injEq] at hL'; subst hL'
+    exact dom_repair _ hinv ho hL hdom τ (allHold_addStrengthened_core hτ)
+  case sol | strengthenToCoreOff | unchanged =>
+    intros; exact ⟨ho.orders, ho.loaded, ho.ord⟩
 
 /-- **The lower-bound invariant** for a value `w`: some solution of the database has objective at
 most `w`, or the bound `dbound` is at most `w`. It is CakePB's `bimp_obj`, the existence half of
@@ -3771,29 +3762,6 @@ private theorem lowerTo_le (d : Option ℤ) (u : ℤ) : ∃ v ∈ lowerTo d u, v
   · exact ⟨u, rfl, le_rfl⟩
   · exact ⟨_, rfl, min_le_right _ _⟩
 
-/-- A solution of the database survives a checked `red` step: the repaired valuation, `τ` itself
-or `τ ∘ ω`, satisfies the new constraint and the whole database, in strengthening-to-core mode by
-the core invariant, without a larger objective value. -/
-private theorem red_repair {F : List PBConstr} {obj : Option Objective} {s : State}
-    {c : PBConstr} {ω : Witness} {items : List RedItem} {q : Option ℕ} {n₁ : ℕ} (m : ℕ)
-    {τ : ℕ → Bool} (hinv : Inv F obj s) (hord : ∀ L ∈ s.order, L.Good) (hτ : AllHold τ s.db)
-    (h₁ : redCheckOn s.obj s.order s.db (if s.tcb then s.core else s.db) s.next c ω items q =
-      some n₁) :
-    ∃ τ', (τ' = τ ∨ τ' = Witness.apply τ ω) ∧ AllHold τ' ((m, c.normalize) :: s.db) ∧
-      objValue s.obj τ' ≤ objValue s.obj τ := by
-  have hgs : AllHold τ (if s.tcb then s.core else s.db) := by
-    split
-    · exact allHold_mono hinv.sub hτ
-    · exact hτ
-  obtain ⟨τ', hτ'eq, hτ', hle, -⟩ := redCheckOn_sound hord hτ hgs h₁
-  refine ⟨τ', hτ'eq, List.forall_mem_cons.2
-    ⟨(hτ' (n₁, c.normalize) List.mem_cons_self : c.normalize.Holds τ'), ?_⟩, hle⟩
-  have hτ'' := fun e he => hτ' e (List.mem_cons_of_mem _ he)
-  split at hτ''
-  · rename_i ht
-    exact hinv.imp ht τ' hτ''
-  · exact hτ''
-
 /-- Asserting the value `u` of the current objective `f` keeps a solution of the database below
 `u`, with the improving constraint, and otherwise `u`, the new bound `dbound`, is at most its
 value. Shared by `soli` and `obji`. -/
@@ -3802,8 +3770,8 @@ private theorem fwd_improve {f : Objective} {u : ℤ} {s : State} (hf : s.obj = 
     (∃ τ', AllHold τ' (s.improve f u).db ∧ objValue s.obj τ' ≤ objValue s.obj τ ∧
       ∀ P ∈ s.pres, proj P τ' = proj P τ) ∨ ∃ d ∈ (s.improve f u).dbound, d ≤ objValue s.obj τ := by
   by_cases hlt : f.eval τ < u
-  · refine .inl ⟨τ, List.forall_mem_cons.2 ⟨?_, hτ⟩, le_rfl, fun _ _ => rfl⟩
-    exact (holds_normalize _ _).2 ((Objective.holds_improving _ _ _).2 hlt)
+  · exact .inl ⟨τ, AllHold.cons ((holds_normalize _ _).2 ((Objective.holds_improving _ _ _).2 hlt))
+      hτ, le_rfl, fun _ _ => rfl⟩
   · obtain ⟨v, hv, hle⟩ := lowerTo_le s.dbound u
     refine .inr ⟨v, hv, ?_⟩
     simp only [hf, objValue]
@@ -3812,66 +3780,52 @@ private theorem fwd_improve {f : Objective} {u : ℤ} {s : State} (hf : s.obj = 
 /-- **A step keeps or cuts off each solution of the database**, the forward half of CakePB's
 `check_cstep_correct`: a solution `τ` of the database before the step gives one after it, of no
 larger objective value and with the same projection to the preserved set; or the new bound
-`dbound` is at most the value of `τ`, and then, without an objective, the step is `solx` and has
-logged the projection of `τ`. The order invariant is needed for `dom`, whose repaired solution
-agrees with `τ` only on the preserved set. -/
+`dbound` is at most the value of `τ`, and then, without an objective, the step has logged a
+subcube. The order invariant is needed for `dom`, whose repaired solution agrees with `τ` only on
+the preserved set. -/
 theorem stepTop_fwd {F : List PBConstr} {obj : Option Objective} {s s' : State} {t : TopStep}
     (hinv : Inv F obj s) (hord : OrdInv s) (h : stepTop F obj s t = some s') {τ : ℕ → Bool}
     (hτ : AllHold τ s.db) :
     (∃ τ', AllHold τ' s'.db ∧ objValue s'.obj τ' ≤ objValue s.obj τ ∧
       ∀ P ∈ s.pres, proj P τ' = proj P τ) ∨
     (∃ d ∈ s'.dbound, d ≤ objValue s.obj τ) ∧
-      (s.obj = none → ∃ P ∈ s.pres, s'.logged = proj P τ :: s.logged) := by
+      (s.obj = none → ∃ c, s'.logged = c :: s.logged) := by
   apply stepTop_cases h
   case step =>
     intro _ _ _ h₁ _
     exact .inl ⟨τ, runStep_sound _ _ _ _ _ hτ h₁, le_rfl, fun _ _ => rfl⟩
   case red =>
-    intro _ _ items _ n₁ h₁
-    generalize (if items.isSome = true then n₁ else s.next) = m
-    obtain ⟨hfree, h₁⟩ := redCheckOn_of_redCheckP h₁
-    obtain ⟨τ', hτ'eq, hτ', hle⟩ := red_repair m hinv hord.loaded hτ h₁
-    refine .inl ⟨τ', hτ', hle, fun P hP => ?_⟩
-    rcases hτ'eq with rfl | rfl
-    · rfl
-    · exact proj_apply_of_presFree hfree τ P hP
+    intro _ _ _ _ _ h₁
+    obtain ⟨τ', hτ', -, hle, hp⟩ := red_repair _ hinv hord.loaded hτ h₁
+    exact .inl ⟨τ', hτ', hle, hp⟩
   case soli =>
     intro ρ f hf _
-    rcases fwd_improve (s := s.log F obj ρ) (u := f.eval (assignOf ρ)) hf hτ with h' | h'
-    · exact .inl h'
-    · exact .inr ⟨h', fun h0 => by simp [hf] at h0⟩
+    exact (fwd_improve (s := s.log F obj ρ) (u := f.eval (assignOf ρ)) hf hτ).imp_right
+      fun h' => ⟨h', fun h0 => by simp [hf] at h0⟩
   case obji =>
     intro u _ hf
-    rcases fwd_improve (u := u) hf hτ with h' | h'
-    · exact .inl h'
-    · exact .inr ⟨h', fun h0 => by simp [hf] at h0⟩
+    exact (fwd_improve (u := u) hf hτ).imp_right fun h' => ⟨h', fun h0 => by simp [hf] at h0⟩
   case obju =>
     intro _ _ _ _ _ hf hobj
     refine .inl ⟨τ, hτ, ?_, fun _ _ => rfl⟩
     simp only [objValue, hf]
     rw [objuCheck_sound (allHold_mono hinv.sub hτ) hobj]
   case solx =>
-    intro ρ Q hQ hobj _
-    by_cases hex : (exclusion Q ρ).Holds τ
-    · exact .inl ⟨τ, List.forall_mem_cons.2 ⟨hex, hτ⟩, le_rfl, fun _ _ => rfl⟩
+    intro ρ S Q _ hobj _
+    by_cases hex : (exclusion (unshrunk Q S) ρ).Holds τ
+    · exact .inl ⟨τ, AllHold.cons hex hτ, le_rfl, fun _ _ => rfl⟩
     · obtain ⟨v, hv, hle⟩ := lowerTo_le s.dbound (objValue s.obj (assignOf ρ))
-      rw [holds_exclusion, not_not] at hex
-      refine .inr ⟨⟨v, hv, ?_⟩, fun _ => ⟨Q, hQ, ?_⟩⟩
-      · simp only [hobj, objValue] at hle ⊢
-        exact hle
-      · simp only [hex]
+      refine .inr ⟨⟨v, hv, ?_⟩, fun _ => ⟨_, rfl⟩⟩
+      simpa only [hobj, objValue] using hle
   case dom =>
-    intro _ _ items _ _ n' hL hdom
-    have hd := dom_repair (if items.isSome = true then n' else s.next) hinv hord hL hdom
-    obtain ⟨τ', h', -, hle, hp'⟩ := hd τ (allHold_mono hinv.sub hτ)
+    intro _ _ _ _ _ _ hL hdom
+    obtain ⟨τ', h', -, hle, hp'⟩ := dom_repair _ hinv hord hL hdom τ (allHold_mono hinv.sub hτ)
     exact .inl ⟨τ', h', hle, hp'⟩
   case deld | delc | delcChecked =>
-    intros
-    exact .inl ⟨τ, allHold_filter hτ _, le_rfl, fun _ _ => rfl⟩
+    intros; exact .inl ⟨τ, allHold_filter hτ _, le_rfl, fun _ _ => rfl⟩
   case sol | core | strengthenToCoreOff | strengthenToCoreOn | defOrder | loadOrder |
       unloadOrder | presChange | unchanged =>
-    intros
-    exact .inl ⟨τ, hτ, le_rfl, fun _ _ => rfl⟩
+    intros; exact .inl ⟨τ, hτ, le_rfl, fun _ _ => rfl⟩
 
 /-- **A step gives back each solution of the core set**, the backward half of CakePB's
 `check_cstep_correct`: while no unchecked deletion has happened, a solution of the core set after
@@ -3883,47 +3837,28 @@ theorem stepTop_back {F : List PBConstr} {obj : Option Objective} {s s' : State}
     (hc : s'.chk = true) {τ : ℕ → Bool} (hτ : AllHold τ s'.core) :
     s.chk = true ∧ ∃ τ₀, AllHold τ₀ s.core ∧ objValue s.obj τ₀ ≤ objValue s'.obj τ ∧
       ∀ P ∈ s.pres, proj P τ₀ = proj P τ := by
-  have cons : ∀ e (τ : ℕ → Bool), AllHold τ (e :: s.core) → AllHold τ s.core :=
-    fun _ _ hτ e he => hτ e (List.mem_cons_of_mem _ he)
   revert hc hτ
   apply stepTop_cases h
   case step =>
     intro _ _ _ _ _ hc hτ
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
-    refine ⟨hc.1, τ, ?_, le_rfl, fun _ _ => rfl⟩
-    rw [← core_filter_delIds_eq_self hc.2]
-    exact hτ
+    exact ⟨hc.1, τ, core_filter_delIds_eq_self hc.2 ▸ hτ, le_rfl, fun _ _ => rfl⟩
   case red | dom =>
-    intros
-    rename_i hc hτ
-    refine ⟨hc, τ, ?_, le_rfl, fun _ _ => rfl⟩
-    simp only [State.addStrengthened] at hτ
-    split at hτ
-    · exact cons _ τ hτ
-    · exact hτ
+    intros; rename_i hc hτ
+    exact ⟨hc, τ, allHold_addStrengthened_core hτ, le_rfl, fun _ _ => rfl⟩
   case soli | obji | solx =>
-    intros
-    rename_i hc hτ
-    exact ⟨hc, τ, cons _ τ hτ, le_rfl, fun _ _ => rfl⟩
-  case delc =>
-    intro _ _ hc _
-    cases hc
+    intros; rename_i hc hτ
+    exact ⟨hc, τ, hτ.tail, le_rfl, fun _ _ => rfl⟩
+  case delc => intro _ _ hc _; cases hc
   case delcChecked =>
     intro _ _ _ _ _ _ hc' _ hred hc hτ
-    obtain ⟨hfree, hred⟩ := redCheckOn_of_redCheckP hred
-    obtain ⟨τ', hτ', hall, hle, -⟩ := redCheckOn_sound hord hτ hτ hred
-    refine ⟨hc, τ', allHold_core_of_filter (hinv.core_all hc') (fun e he => hall e
-      (List.mem_cons_of_mem _ he)) ((holds_normalize _ _).1 (hall _ List.mem_cons_self)),
-      hle, fun P hP => ?_⟩
-    rcases hτ' with rfl | rfl
-    · rfl
-    · exact proj_apply_of_presFree hfree τ P hP
+    obtain ⟨τ', -, hall, hle, -, hp⟩ := delcChecked_repair hinv hord hc' hred hτ
+    exact ⟨hc, τ', hall, hle, hp⟩
   case core =>
     intro _ _ hc hτ
     exact ⟨hc, τ, fun e he => hτ e (List.mem_append_right _ he), le_rfl, fun _ _ => rfl⟩
   case strengthenToCoreOn | loadOrder =>
-    intros
-    rename_i hc hτ
+    intros; rename_i hc hτ
     exact ⟨hc, τ, allHold_mono hinv.sub hτ, le_rfl, fun _ _ => rfl⟩
   case obju =>
     intro _ _ _ _ _ hf hobj hc hτ
@@ -3931,8 +3866,7 @@ theorem stepTop_back {F : List PBConstr} {obj : Option Objective} {s s' : State}
     simp only [objValue, hf]
     rw [objuCheck_sound hτ hobj]
   case sol | deld | defOrder | unloadOrder | presChange | strengthenToCoreOff | unchanged =>
-    intros
-    rename_i hc hτ
+    intros; rename_i hc hτ
     exact ⟨hc, τ, hτ, le_rfl, fun _ _ => rfl⟩
 
 /-- What a step leaves alone, beyond the monotonicity facts (`Cslib.Logic.PL.VeriPB.Mono`): a
@@ -3940,13 +3874,13 @@ missing objective stays missing, only `solx` logs, and only `preserved_add` and 
 change the preserved set. -/
 private theorem stepTop_frame {F : List PBConstr} {obj : Option Objective} {s s' : State}
     {t : TopStep} (h : stepTop F obj s t = some s') :
-    (s.obj = none → s'.obj = none) ∧ ((∃ ρ, t = .solx ρ) ∨ s'.logged = s.logged) ∧
+    (s.obj = none → s'.obj = none) ∧ ((∃ ρ S, t = .solx ρ S) ∨ s'.logged = s.logged) ∧
       ((∃ add x c sub, t = .presChange add x c sub) ∨
         s'.pres = s.pres ∧ s'.presChanged = s.presChanged) := by
   apply stepTop_cases h
   case solx =>
-    intro ρ _ _ _ _
-    exact ⟨id, .inl ⟨ρ, rfl⟩, .inr ⟨rfl, rfl⟩⟩
+    intro ρ S _ _ _ _
+    exact ⟨id, .inl ⟨ρ, S, rfl⟩, .inr ⟨rfl, rfl⟩⟩
   case presChange =>
     intro add x c sub _ _ _ _
     exact ⟨id, .inr rfl, .inl ⟨add, x, c, sub, rfl⟩⟩
@@ -3957,19 +3891,48 @@ private theorem stepTop_frame {F : List PBConstr} {obj : Option Objective} {s s'
     intros
     exact ⟨id, .inr rfl, .inr ⟨rfl, rfl⟩⟩
 
+/-- **The count of a step**: `2 ^ k` for a `solx` with `k` distinct shrunk variables (so `1`
+without shrunk variables), and `0` for every other step. -/
+@[expose]
+def TopStep.count : TopStep → ℕ
+  | .solx _ S => 2 ^ S.dedup.length
+  | _ => 0
+
+/-- **Each step adds its count** to the count of the log. -/
+private theorem logCount_stepTop {F : List PBConstr} {obj : Option Objective} {s s' : State}
+    {t : TopStep} (h : stepTop F obj s t = some s') :
+    logCount s'.logged = logCount s.logged + t.count := by
+  cases t
+  case solx ρ S =>
+    simp only [stepTop] at h
+    split at h; swap; · cases h
+    simp only [Option.ite_none_right_eq_some, Option.some.injEq, Bool.and_eq_true] at h
+    obtain ⟨⟨⟨⟨-, hsh⟩, -⟩, -⟩, rfl⟩ := h
+    simp only [logCount, List.map_cons, List.sum_cons, cubeSize_cube hsh, TopStep.count,
+      Nat.add_comm]
+  all_goals rw [(stepTop_frame h).2.1.resolve_left (by rintro ⟨_, _, ⟨⟩⟩)]; rfl
+
+/-- **The count of a run** is the count of the log it starts from plus the counts of its steps:
+`2 ^ k` for each `solx` with `k` distinct shrunk variables, and so, without shrunk variables, the
+number of `solx` steps (`Cslib.Logic.PL.VeriPB.TopStep.count`). -/
+theorem logCount_runTop {F : List PBConstr} {obj : Option Objective} :
+    ∀ {s : State} {ss : List TopStep} {s' : State}, runTop F obj s ss = some s' →
+      logCount s'.logged = logCount s.logged + (ss.map TopStep.count).sum
+  | _, [], _, h => by simp only [runTop, Option.some.injEq] at h; simp [h]
+  | _, _ :: _, _, h => by
+    rw [runTop_cons, Option.bind_eq_some_iff] at h
+    obtain ⟨_, h₁, h⟩ := h
+    rw [logCount_runTop h, logCount_stepTop h₁, List.map_cons, List.sum_cons]; omega
+
 /-- A property kept by every step is kept by the checker. -/
 theorem runTop_induct {F : List PBConstr} {obj : Option Objective} {P : State → Prop}
     (hstep : ∀ s t s', P s → stepTop F obj s t = some s' → P s') :
     ∀ (s : State) (ss : List TopStep) (s' : State), P s → runTop F obj s ss = some s' → P s'
-  | s, [], s', hs, h => by
-    simp only [runTop, Option.some.injEq] at h
-    exact h ▸ hs
+  | _, [], _, hs, h => by simp only [runTop, Option.some.injEq] at h; exact h ▸ hs
   | s, t :: ss, s', hs, h => by
-    simp only [runTop] at h
-    split at h
-    · rename_i s₁ h₁
-      exact runTop_induct hstep s₁ ss s' (hstep s t s₁ hs h₁) h
-    · cases h
+    rw [runTop_cons, Option.bind_eq_some_iff] at h
+    obtain ⟨s₁, h₁, h⟩ := h
+    exact runTop_induct hstep s₁ ss s' (hstep s t s₁ hs h₁) h
 
 /-! ### The counting injections -/
 
@@ -3980,21 +3943,22 @@ def solsLE (F : List PBConstr) (obj : Option Objective) (v : ℤ) : Set (ℕ →
 
 /-- **The forward target** of the state `s` for the bound `v`: the projections to the preserved
 set of the solutions of the database of value at most `v`, and the indices of the logged
-projections, counted from the first, once `dbound` is at most `v`. -/
+projections, below the count of the log (`Cslib.Logic.PL.VeriPB.logCount`), once `dbound` is at
+most `v`. -/
 @[expose]
 def State.fwdTarget (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
   Sum.inl '' (proj (s.pres.getD []) '' {τ | AllHold τ s.db ∧ objValue s.obj τ ≤ v}) ∪
-    Sum.inr '' {k | k < s.logged.length ∧ ∃ d ∈ s.dbound, d ≤ v}
+    Sum.inr '' {k | k < logCount s.logged ∧ ∃ d ∈ s.dbound, d ≤ v}
 
 /-- **The backward source** of the state `s` for the bound `v`: while no unchecked deletion has
 happened, the projections to the preserved set of the solutions of the core set of value at most
-`v`; and the indices of the logged projections, of value `0` (they are logged without an
-objective), if `0 ≤ v`. -/
+`v`; and the indices of the logged projections, below the count of the log, of value `0` (they
+are logged without an objective), if `0 ≤ v`. -/
 @[expose]
 def State.bwdSource (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
   Sum.inl '' (proj (s.pres.getD []) ''
       {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v}) ∪
-    Sum.inr '' {k | k < s.logged.length ∧ 0 ≤ v}
+    Sum.inr '' {k | k < logCount s.logged ∧ 0 ≤ v}
 
 /-- **The counting injections** of a state for the formula `F`, the input objective `obj` and the
 preserved set `pres`: CakePB's `bimp_pres_obj`, with the logged projections of its `bimp_pres`
@@ -4010,7 +3974,9 @@ preserved set `pres`: CakePB's `bimp_pres_obj`, with the logged projections of i
 While the preserved set is unchanged, it is `pres`, and both injections are the identity on the
 projections of solutions. A change of the preserved set maps projections to the old set to
 projections to the new one, as `x ⇔ C` on the core set, with `C` over the variables kept. The
-logged projections are counted by their indices, so that the counts are the length of the log.
+logged projections are counted by their indices, so that the counts are the count of the log: a
+`solx` step with `k` distinct shrunk variables takes the next `2 ^ k` indices, one per projection
+of its subcube.
 
 The backward injection holds for every `v`, not only below `bound` as in CakePB, and without
 `chk` it still bounds the number of logged projections. -/
@@ -4033,22 +3999,55 @@ structure InjInv (F : List PBConstr) (obj : Option Objective) (pres : Option (Li
     Set.MapsTo g (s.bwdSource v) (proj (pres.getD []) '' solsLE F obj v) ∧
     (s.presChanged = false → ∀ m, .inl m ∈ s.bwdSource v → g (.inl m) = m)
 
+private theorem injOn_sum_union {α β γ : Type*} {f : α ⊕ β → γ} {A : Set α} {B : Set β}
+    (hAA : ∀ a₁ ∈ A, ∀ a₂ ∈ A, f (.inl a₁) = f (.inl a₂) → a₁ = a₂)
+    (hBB : ∀ b₁ ∈ B, ∀ b₂ ∈ B, f (.inr b₁) = f (.inr b₂) → b₁ = b₂)
+    (hAB : ∀ a ∈ A, ∀ b ∈ B, f (.inl a) ≠ f (.inr b)) :
+    Set.InjOn f (Sum.inl '' A ∪ Sum.inr '' B) := by
+  rintro _ (⟨a₁, ha₁, rfl⟩ | ⟨b₁, hb₁, rfl⟩) _ (⟨a₂, ha₂, rfl⟩ | ⟨b₂, hb₂, rfl⟩) hab
+  · exact congrArg _ (hAA a₁ ha₁ a₂ ha₂ hab)
+  · exact absurd hab (hAB a₁ ha₁ b₂ hb₂)
+  · exact absurd hab.symm (hAB a₂ ha₂ b₁ hb₁)
+  · exact congrArg _ (hBB b₁ hb₁ b₂ hb₂ hab)
+
+private theorem mapsTo_sum_union {α β γ : Type*} {f : α ⊕ β → γ} {A : Set α} {B : Set β}
+    {T : Set γ} (hA : ∀ a ∈ A, f (.inl a) ∈ T) (hB : ∀ b ∈ B, f (.inr b) ∈ T) :
+    Set.MapsTo f (Sum.inl '' A ∪ Sum.inr '' B) T := by
+  rintro _ (⟨a, ha, rfl⟩ | ⟨b, hb, rfl⟩)
+  · exact hA a ha
+  · exact hB b hb
+
+private theorem injOn_sumMap_id {α β γ : Type*} {φ : α → β} {A : Set α} {B : Set γ}
+    (hφ : Set.InjOn φ A) : Set.InjOn (Sum.map φ id) (Sum.inl '' A ∪ Sum.inr '' B) :=
+  injOn_sum_union (fun _ ha _ hb h => hφ ha hb (Sum.inl.inj h))
+    (fun _ _ _ _ h => Sum.inr.inj h) (fun _ _ _ _ h => by cases h)
+
+private theorem mapsTo_sumMap_id {α β γ : Type*} {φ : α → β} {A : Set α} {A' : Set β}
+    {B : Set γ} (hφ : Set.MapsTo φ A A') :
+    Set.MapsTo (Sum.map φ id) (Sum.inl '' A ∪ Sum.inr '' B) (Sum.inl '' A' ∪ Sum.inr '' B) :=
+  mapsTo_sum_union (fun _ ha => .inl ⟨_, hφ ha, rfl⟩) (fun _ hb => .inr ⟨_, hb, rfl⟩)
+
+private theorem dbound_lt_of_mono {d d' : Option ℤ} {obj : Option Objective} {v : ℤ}
+    (hdb : ∀ x ∈ d, ∃ y ∈ d', y ≤ x) (hv : (∀ y ∈ d', v < y) ∨ obj = none) :
+    (∀ x ∈ d, v < x) ∨ obj = none :=
+  hv.imp_left fun hv x hx => by obtain ⟨y, hy, hle⟩ := hdb x hx; exact (hv y hy).trans_le hle
+
 theorem injInv_init (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) :
     InjInv F obj pres (State.init F obj pres) where
   pres_eq _ := rfl
   pres_some := rfl
   obj_none h := h
-  fwd v _ := by
-    refine ⟨Sum.inl, Sum.inl_injective.injOn, ?_, fun _ _ _ _ h => (Sum.inl_injective h).symm⟩
-    rintro _ ⟨σ, ⟨hσ, hv⟩, rfl⟩
-    exact .inl ⟨_, ⟨σ, ⟨allHold_initDb hσ, hv⟩, rfl⟩, rfl⟩
-  bwd v := by
-    refine ⟨Sum.elim id fun _ => [], ?_, ?_, fun _ _ _ => rfl⟩
-    · rintro (a | a) (⟨_, -, ⟨⟩⟩ | ⟨k, ⟨hk, -⟩, -⟩) (b | b) (⟨_, -, ⟨⟩⟩ | ⟨k', ⟨hk', -⟩, -⟩) hab <;>
-        simp_all [State.init]
-    · rintro _ (⟨_, ⟨τ, ⟨-, hτ, hv⟩, rfl⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, -⟩)
-      · exact ⟨τ, ⟨holds_of_allHold_initDb hτ, hv⟩, rfl⟩
-      · simp [State.init] at hk
+  fwd v _ :=
+    ⟨Sum.inl, Sum.inl_injective.injOn,
+      fun _ ⟨σ, ⟨hσ, hv⟩, h⟩ => h ▸ .inl ⟨_, ⟨σ, ⟨allHold_initDb hσ, hv⟩, rfl⟩, rfl⟩,
+      fun _ _ _ _ h => (Sum.inl_injective h).symm⟩
+  bwd v :=
+    ⟨Sum.elim id fun _ => [],
+      injOn_sum_union (fun _ _ _ _ h => h) (fun _ ⟨hk, _⟩ => by simp [State.init, logCount] at hk)
+        (fun _ _ _ ⟨hk, _⟩ => by simp [State.init, logCount] at hk),
+      mapsTo_sum_union (fun _ ⟨τ, ⟨_, hτ, hv⟩, h⟩ => h ▸ ⟨τ, ⟨holds_of_allHold_initDb hτ, hv⟩, rfl⟩)
+        (fun _ ⟨hk, _⟩ => by simp [State.init, logCount] at hk),
+      fun _ _ _ => rfl⟩
 
 /-- The projection to the preserved set of a state, as a list: the preserved set if there is one,
 and no variable otherwise. -/
@@ -4087,34 +4086,6 @@ theorem exists_proj_injOn {A : Set (ℕ → Bool)} {P Q : List ℕ}
   · rintro _ ⟨a, ha, rfl⟩
     exact ⟨a, ha, (hφ a ha).symm⟩
 
-/-- **A change of the preserved set keeps the projections in correspondence**: if
-`preserved_add x : C` or `preserved_rm x : C` checks against the core set, then on the solutions
-of the core set the projections to the old and to the new preserved set determine each other,
-since `x ⇔ C` there and `C` mentions only variables of both. -/
-theorem proj_eq_iff_of_presChangeCheck {core : List (ℕ × PBConstr)} {n n' : ℕ} {P : List ℕ}
-    {x : ℕ} {c : PBConstr} {items : List RedItem}
-    (hchk : presChangeCheck core n P x c items = some n')
-    (add : Bool) {a b : ℕ → Bool} (ha : AllHold a core) (hb : AllHold b core) :
-    proj P a = proj P b ↔
-      proj (if add then P.insert x else P.filter (· != x)) a =
-        proj (if add then P.insert x else P.filter (· != x)) b := by
-  obtain ⟨hvars, hiff⟩ := presChangeCheck_sound hchk
-  have hx : (∀ v ∈ P, v ≠ x → a v = b v) → a x = b x := fun hag => by
-    have hC : c.Holds a ↔ c.Holds b := by
-      rw [← holds_normalize, ← holds_normalize b]
-      exact holds_congr fun t ht => hag _ (hvars t ht).1 (hvars t ht).2
-    exact Bool.eq_iff_iff.2 ((hiff a ha).trans (hC.trans (hiff b hb).symm))
-  simp only [proj_eq_iff]
-  cases add
-  · simp only [Bool.false_eq_true, ↓reduceIte, List.mem_filter, bne_iff_ne, ne_eq,
-      and_imp]
-    refine ⟨fun h v hv _ => h v hv, fun h v hv => ?_⟩
-    by_cases hvx : v = x
-    · exact hvx ▸ hx fun w hw hwx => h w hw hwx
-    · exact h v hv hvx
-  · simp only [↓reduceIte, List.mem_insert_iff, forall_eq_or_imp]
-    exact ⟨fun h => ⟨hx fun v hv _ => h v hv, h⟩, fun h => h.2⟩
-
 /-- A step that changes neither the log nor the preserved set keeps the counting injections:
 the forward target only grows and the backward source only shrinks. -/
 private theorem injInv_of_frame {F : List PBConstr} {obj : Option Objective}
@@ -4127,18 +4098,55 @@ private theorem injInv_of_frame {F : List PBConstr} {obj : Option Objective}
   pres_some := hpres ▸ he.pres_some
   obj_none h := hobj (he.obj_none h)
   fwd v hv := by
-    have hv' : (∀ d ∈ s.dbound, v < d) ∨ obj = none := by
-      rcases hv with hv | hv
-      · refine .inl fun d hd => ?_
-        obtain ⟨d', hd', hle⟩ := hdb d hd
-        exact (hv d' hd').trans_le hle
-      · exact .inr hv
-    obtain ⟨f, hinj, hmaps, hid⟩ := he.fwd v hv'
+    obtain ⟨f, hinj, hmaps, hid⟩ := he.fwd v (dbound_lt_of_mono hdb hv)
     exact ⟨f, hinj, hmaps.mono_right (hfwd v hv), fun h => hid (hpc ▸ h)⟩
   bwd v := by
     obtain ⟨g, hinj, hmaps, hid⟩ := he.bwd v
     exact ⟨g, hinj.mono (hbwd v), hmaps.mono_left (hbwd v),
       fun h m hm => hid (hpc ▸ h) m (hbwd v hm)⟩
+
+/-- The value of the variable `x` in a projection `l` to `P`. -/
+private def valAt (P : List ℕ) (l : List Bool) (x : ℕ) : Bool := l.getD (P.idxOf x) false
+
+private theorem valAt_proj {P : List ℕ} {x : ℕ} (hx : x ∈ P) (τ : ℕ → Bool) :
+    valAt P (proj P τ) x = τ x := by
+  rw [valAt, proj, List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem hx), List.getElem_idxOf]
+  rfl
+
+/-- **The projections of a subcube are numbered**: on the assignments that agree off the distinct
+variables `H ⊆ P`, the projections to `P` are coded injectively below `2 ^ H.length`, and every
+code below it is the projection of an assignment that agrees with `base` off `H`. -/
+private theorem exists_cube_code (P H : List ℕ) (hH : H.Nodup) (hHP : ∀ x ∈ H, x ∈ P)
+    (base : ℕ → Bool) :
+    ∃ (enc : List Bool → ℕ) (dec : ℕ → ℕ → Bool),
+      (∀ l, enc l < 2 ^ H.length) ∧
+      (∀ a b : ℕ → Bool, (∀ x ∈ P, x ∉ H → a x = b x) →
+        enc (proj P a) = enc (proj P b) → proj P a = proj P b) ∧
+      (∀ i x, x ∉ H → dec i x = base x) ∧
+      (∀ i < 2 ^ H.length, enc (proj P (dec i)) = i) := by
+  classical
+  -- The word of the values on `H`, numbered by `Cslib.BitString.equivFin`.
+  let e := BitString.equivFin H.length
+  let dec : ℕ → ℕ → Bool := fun i x =>
+    if hx : x ∈ H then
+      if hi : i < 2 ^ H.length then e.symm ⟨i, hi⟩ ⟨H.idxOf x, List.idxOf_lt_length_of_mem hx⟩
+      else false
+    else base x
+  refine ⟨fun l => e fun j : Fin H.length => valAt P l H[j], dec, fun l => (e _).isLt, ?_,
+    fun i x hx => by simp [dec, hx], ?_⟩
+  · intro a b hab he
+    have hw := e.injective (Fin.ext he)
+    refine proj_eq_iff.2 fun x hx => ?_
+    by_cases hxH : x ∈ H
+    · simpa only [Fin.getElem_fin, List.getElem_idxOf, valAt_proj hx] using
+        congrFun hw ⟨H.idxOf x, List.idxOf_lt_length_of_mem hxH⟩
+    · exact hab x hx hxH
+  · intro i hi
+    have hw : (fun j : Fin H.length => valAt P (proj P (dec i)) H[j]) = e.symm ⟨i, hi⟩ :=
+      funext fun j => by
+        simp [dec, valAt_proj (hHP _ (List.getElem_mem j.isLt)), hi, hH.idxOf_getElem]
+    simp only [hw, Equiv.apply_symm_apply]
 
 /-- **Each step keeps the counting injections**, CakePB's `bimp_pres_obj` part of
 `check_csteps_correct`. A step other than `solx` and the changes of the preserved set keeps or
@@ -4146,7 +4154,9 @@ cuts off each solution of the database (`Cslib.Logic.PL.VeriPB.stepTop_fwd`) and
 solution of the core set (`Cslib.Logic.PL.VeriPB.stepTop_back`), with the same projection; a cut
 needs `dbound` at most the value, hence above the bound or an objective, and `dbound` only
 decreases (`Cslib.Logic.PL.VeriPB.stepTop_mono`). `solx` cuts off exactly
-the projection it logs, which takes the next index. A change of the preserved set composes the
+the projections of the subcube it logs, which take the next `2 ^ k` indices for its `k` holes: a
+later solution of the database differs from the subcube outside the holes, and every value of the
+holes extends `ρ` to a solution of the core set. A change of the preserved set composes the
 injections with the bijection between the old and the new projections
 (`Cslib.Logic.PL.VeriPB.proj_eq_iff_of_presChangeCheck`). -/
 theorem stepTop_injInv {F : List PBConstr} {obj : Option Objective} {pres : Option (List ℕ)}
@@ -4157,179 +4167,168 @@ theorem stepTop_injInv {F : List PBConstr} {obj : Option Objective} {pres : Opti
   rcases hpres with ⟨add, x, c, sub, rfl⟩ | ⟨hpres, hpc⟩
   · -- A change of the preserved set: compose with the bijection of projections.
     simp only [stepTop] at h
-    split at h
-    · rename_i P hP
-      split at h
-      · rename_i n' hchk
-        simp only [Option.some.injEq] at h
-        subst h
-        have hiff := fun a ha b hb =>
-          proj_eq_iff_of_presChangeCheck hchk add (a := a) (b := b) ha hb
-        refine ⟨fun h => by simp at h, by simpa [hP] using he.pres_some, he.obj_none,
-          fun v hv => ?_, fun v => ?_⟩
-        · obtain ⟨f, hinj, hmaps, -⟩ := he.fwd v hv
-          obtain ⟨φ, hφi, hφm, -⟩ := exists_proj_injOn (A := {τ | AllHold τ s.db ∧
-            objValue s.obj τ ≤ v}) fun a ha b hb =>
-            hiff a (allHold_mono hinv.sub ha.1) b (allHold_mono hinv.sub hb.1)
-          refine ⟨Sum.map φ id ∘ f, Set.InjOn.comp ?_ hinj hmaps, Set.MapsTo.comp ?_ hmaps,
-            fun h => by simp at h⟩
-          · rintro (a | a) (⟨_, ha, ⟨⟩⟩ | ⟨_, -, ⟨⟩⟩) (b | b) (⟨_, hb, ⟨⟩⟩ | ⟨_, -, ⟨⟩⟩) hab <;>
-              simp only [Sum.map_inl, Sum.map_inr, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq,
-                id] at hab
-            · rw [hP] at ha hb
-              exact congrArg _ (hφi ha hb hab)
-            · exact congrArg _ hab
-          · rintro _ (⟨_, hl, rfl⟩ | ⟨k, hk, rfl⟩)
-            · rw [hP] at hl
-              exact .inl ⟨_, hφm hl, rfl⟩
-            · exact .inr ⟨k, hk, rfl⟩
-        · obtain ⟨g, hinj, hmaps, -⟩ := he.bwd v
-          obtain ⟨ψ, hψi, hψm, -⟩ := exists_proj_injOn (A := {τ | s.chk = true ∧
-            AllHold τ s.core ∧ objValue s.obj τ ≤ v}) fun a ha b hb =>
-            (hiff a ha.2.1 b hb.2.1).symm
-          have hsub : Set.MapsTo (Sum.map ψ id) (State.bwdSource { s with
-              pres := some (if add = true then P.insert x else P.filter (· != x)),
-              presChanged := true, next := n' } v) (s.bwdSource v) := by
-            rintro _ (⟨_, hl, rfl⟩ | ⟨k, hk, rfl⟩)
-            · refine .inl ⟨_, ?_, rfl⟩
-              rw [hP]
-              exact hψm hl
-            · exact .inr ⟨k, hk, rfl⟩
-          refine ⟨g ∘ Sum.map ψ id, Set.InjOn.comp hinj ?_ hsub, Set.MapsTo.comp hmaps hsub,
-            fun h => by simp at h⟩
-          rintro (a | a) (⟨_, ha, ⟨⟩⟩ | ⟨_, -, ⟨⟩⟩) (b | b) (⟨_, hb, ⟨⟩⟩ | ⟨_, -, ⟨⟩⟩) hab <;>
-            simp only [Sum.map_inl, Sum.map_inr, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq,
-              id] at hab
-          · exact congrArg _ (hψi ha hb hab)
-          · exact congrArg _ hab
-      · cases h
-    · cases h
-  rcases hlog with ⟨ρ, rfl⟩ | hlog
-  · -- `solx`: the projection it logs moves from the solutions to the log.
+    split at h; swap; · cases h
+    rename_i P hP
+    split at h; swap; · cases h
+    rename_i n' hchk
+    simp only [Option.some.injEq] at h; subst h
+    have hiff := fun a ha b hb => proj_eq_iff_of_presChangeCheck hchk add (a := a) (b := b) ha hb
+    have hP' : s.pres.getD [] = P := by rw [hP]; rfl
+    let s₁ := { s with
+      pres := some (if add = true then P.insert x else P.filter (· != x)),
+      presChanged := true, next := n' }
+    refine ⟨fun h => by simp at h, by simpa [hP] using he.pres_some, he.obj_none,
+      fun v hv => ?_, fun v => ?_⟩
+    · obtain ⟨f, hinj, hmaps, -⟩ := he.fwd v hv
+      obtain ⟨φ, hφi, hφm, -⟩ := exists_proj_injOn (A := {τ | AllHold τ s.db ∧
+        objValue s.obj τ ≤ v}) fun a ha b hb =>
+        hiff a (allHold_mono hinv.sub ha.1) b (allHold_mono hinv.sub hb.1)
+      refine ⟨Sum.map φ id ∘ f, Set.InjOn.comp ?_ hinj hmaps, Set.MapsTo.comp ?_ hmaps,
+        fun h => by simp at h⟩
+      · rw [State.fwdTarget, hP']; exact injOn_sumMap_id hφi
+      · rw [State.fwdTarget, State.fwdTarget, hP']; exact mapsTo_sumMap_id hφm
+    · obtain ⟨g, hinj, hmaps, -⟩ := he.bwd v
+      obtain ⟨ψ, hψi, hψm, -⟩ := exists_proj_injOn (A := {τ | s.chk = true ∧
+        AllHold τ s.core ∧ objValue s.obj τ ≤ v}) fun a ha b hb =>
+        (hiff a ha.2.1 b hb.2.1).symm
+      have hsub : Set.MapsTo (Sum.map ψ id) (s₁.bwdSource v) (s.bwdSource v) := by
+        rw [State.bwdSource, State.bwdSource, hP']; exact mapsTo_sumMap_id hψm
+      exact ⟨g ∘ Sum.map ψ id, hinj.comp (injOn_sumMap_id hψi) hsub, hmaps.comp hsub,
+        fun h => by simp at h⟩
+  rcases hlog with ⟨ρ, S, rfl⟩ | hlog
+  · -- `solx`: the subcube it logs moves from the solutions to the log, numbered after the
+    -- earlier ones.
     simp only [stepTop] at h
-    split at h
-    · rename_i Q hQ hobj0
-      split at h
-      · rename_i hok
-        simp only [Option.some.injEq] at h
-        subst h
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hok
-        obtain ⟨⟨⟨hchk, hpc0⟩, hsol⟩, -⟩ := hok
-        have hρ : AllHold (assignOf ρ) s.core := fun e he =>
-          holds_of_solves hsol (List.mem_map_of_mem (f := (·.2)) (hinv.sub e he))
-        have hP : s.pres.getD [] = Q := by rw [hQ]; rfl
-        refine ⟨he.pres_eq, he.pres_some, he.obj_none, fun v hv => ?_, fun v => ?_⟩
-        · obtain ⟨f, hinj, hmaps, hid⟩ := he.fwd v (by
-            rcases hv with hv | hv
-            · refine .inl fun d hd => ?_
-              obtain ⟨d', hd', hle⟩ := hdb d hd
-              exact (hv d' hd').trans_le hle
-            · exact .inr hv)
-          classical
-          let g : List Bool ⊕ ℕ → List Bool ⊕ ℕ := fun y => match y with
-            | .inl l => if l = proj Q (assignOf ρ) then .inr s.logged.length else .inl l
-            | .inr k => .inr k
-          have hgm : Set.MapsTo g (s.fwdTarget v) (State.fwdTarget { (s.log F obj ρ).addCore
-              (exclusion Q ρ) with logged := proj Q (assignOf ρ) :: s.logged } v) := by
-            rintro _ (⟨_, ⟨τ, ⟨hτ, hτv⟩, rfl⟩, rfl⟩ | ⟨k, ⟨hk, d, hd, hdv⟩, rfl⟩)
-            · rw [hP]
-              by_cases hl : proj Q τ = proj Q (assignOf ρ)
-              · simp only [g, hl, ↓reduceIte]
-                refine .inr ⟨_, ⟨by simp, ?_⟩, rfl⟩
-                obtain ⟨d', hd', hle⟩ := lowerTo_le s.dbound (objValue s.obj (assignOf ρ))
-                refine ⟨d', hd', ?_⟩
-                simp only [hobj0, objValue] at hle hτv
-                omega
-              · simp only [g, hl, ↓reduceIte]
-                refine .inl ⟨_, ⟨τ, ⟨List.forall_mem_cons.2 ⟨(holds_exclusion _ _ _).2 hl, hτ⟩,
-                  hτv⟩, congrArg (fun P => proj P τ) hP⟩, rfl⟩
-            · refine .inr ⟨k, ⟨by simp; omega, ?_⟩, rfl⟩
-              obtain ⟨d', hd', hle⟩ := exists_mem_lowerTo (objValue s.obj (assignOf ρ))
-                ⟨d, hd, le_rfl⟩
-              exact ⟨d', hd', hle.trans hdv⟩
-          have hgi : Set.InjOn g (s.fwdTarget v) := by
-            rintro (a | a) ha (b | b) hb hab
-            · by_cases hla : a = proj Q (assignOf ρ) <;> by_cases hlb : b = proj Q (assignOf ρ) <;>
-                simp_all [g]
-            · rcases hb with ⟨_, -, ⟨⟩⟩ | ⟨k, ⟨hk, -⟩, hkb⟩
-              cases hkb
-              by_cases hla : a = proj Q (assignOf ρ) <;> simp_all [g]
-            · rcases ha with ⟨_, -, ⟨⟩⟩ | ⟨k, ⟨hk, -⟩, hka⟩
-              cases hka
-              by_cases hlb : b = proj Q (assignOf ρ) <;> simp_all [g]
-            · simp_all [g]
-          refine ⟨g ∘ f, hgi.comp hinj hmaps, hgm.comp hmaps, fun hpc l hl m hm => ?_⟩
-          rcases hfl : f l with a | k
-          · rw [Function.comp_apply, hfl] at hm
-            by_cases hla : a = proj Q (assignOf ρ) <;> simp only [g, hla, ↓reduceIte,
-              reduceCtorEq, Sum.inl.injEq] at hm
-            exact hm ▸ hid hpc l hl a hfl
-          · simp [Function.comp_apply, hfl, g] at hm
-        · obtain ⟨g, hinj, hmaps, hid⟩ := he.bwd v
-          classical
-          let h' : List Bool ⊕ ℕ → List Bool ⊕ ℕ := fun y => match y with
-            | .inl m => .inl m
-            | .inr k => if k = s.logged.length then .inl (proj Q (assignOf ρ)) else .inr k
-          have hsrc : ∀ τ, AllHold τ ((s.log F obj ρ).addCore (exclusion Q ρ)).core →
-              AllHold τ s.core ∧ proj Q τ ≠ proj Q (assignOf ρ) := fun τ hτ =>
-            ⟨fun e he => hτ e (List.mem_cons_of_mem _ he),
-              (holds_exclusion _ _ _).1 (hτ _ List.mem_cons_self)⟩
-          have hm' : Set.MapsTo h' (State.bwdSource { (s.log F obj ρ).addCore
-              (exclusion Q ρ) with logged := proj Q (assignOf ρ) :: s.logged } v)
-              (s.bwdSource v) := by
-            rintro _ (⟨_, ⟨τ, ⟨hc, hτ, hτv⟩, rfl⟩, rfl⟩ | ⟨k, ⟨hk, h0⟩, rfl⟩)
-            · exact .inl ⟨_, ⟨τ, ⟨hc, (hsrc τ hτ).1, hτv⟩, rfl⟩, rfl⟩
-            · simp only [List.length_cons] at hk
-              by_cases hkl : k = s.logged.length
-              · simp only [h', hkl, ↓reduceIte]
-                refine .inl ⟨_, ⟨assignOf ρ, ⟨hchk, hρ, ?_⟩, ?_⟩, rfl⟩
-                · simp only [hobj0, objValue]
-                  exact h0
-                · rw [hP]
-              · simp only [h', hkl, ↓reduceIte]
-                exact .inr ⟨k, ⟨by omega, h0⟩, rfl⟩
-          have hi' : Set.InjOn h' (State.bwdSource { (s.log F obj ρ).addCore
-              (exclusion Q ρ) with logged := proj Q (assignOf ρ) :: s.logged } v) := by
-            have hne : ∀ a, Sum.inl a ∈ State.bwdSource { (s.log F obj ρ).addCore
-                (exclusion Q ρ) with logged := proj Q (assignOf ρ) :: s.logged } v →
-                a ≠ proj Q (assignOf ρ) := by
-              rintro a (⟨_, ⟨τ, ⟨-, hτ, -⟩, rfl⟩, hτa⟩ | ⟨_, -, ⟨⟩⟩)
-              cases hτa
-              change proj (s.pres.getD []) τ ≠ _
-              rw [hP]
-              exact (hsrc τ hτ).2
-            rintro (a | a) ha (b | b) hb hab
-            · simpa [h'] using hab
-            · have := hne a ha
-              by_cases hb' : b = s.logged.length <;> simp_all [h']
-            · have := hne b hb
-              by_cases ha' : a = s.logged.length <;> simp_all [h']
-            · by_cases ha' : a = s.logged.length <;> by_cases hb' : b = s.logged.length <;>
-                simp_all [h']
-          refine ⟨g ∘ h', hinj.comp hi' hm', hmaps.comp hm', fun hpc m hm => ?_⟩
-          exact hid hpc0 m (hm' hm)
-      · cases h
-    · cases h
+    split at h; swap; · cases h
+    rename_i Q hQ hobj0
+    simp only [Option.ite_none_right_eq_some, Option.some.injEq, Bool.and_eq_true,
+      Bool.not_eq_true'] at h
+    obtain ⟨⟨⟨⟨⟨hchk, hpc0⟩, hsh⟩, hsol⟩, -⟩, rfl⟩ := h
+    classical
+    have hP : s.pres.getD [] = Q := by rw [hQ]; rfl
+    let H := S.dedup
+    let U := unshrunk Q S
+    let s₁ := { (s.log F obj ρ).addCore (exclusion U ρ) with logged := cube Q S ρ :: s.logged }
+    have hHQ : ∀ x ∈ H, x ∈ Q := fun x hx => (shrunkOk_mem hsh (List.mem_dedup.1 hx)).1
+    have hUH : ∀ x ∈ Q, x ∉ H → x ∈ U := fun x hx hxH =>
+      List.mem_filter.2 ⟨hx, by simpa [H] using hxH⟩
+    have hHU : ∀ x ∈ U, x ∉ H := fun x hx => by simpa [H] using (List.mem_filter.1 hx).2
+    have hcount : logCount s₁.logged = 2 ^ H.length + logCount s.logged := by
+      simp only [s₁, logCount, List.map_cons, List.sum_cons, cubeSize_cube hsh, H]
+    obtain ⟨enc, dec, henc, hinjc, hdec, hencdec⟩ :=
+      exists_cube_code Q H (List.nodup_dedup S) hHQ (assignOf ρ)
+    let C : Set (List Bool) := proj Q '' {τ | proj U τ = proj U (assignOf ρ)}
+    have hdecC : ∀ i, proj Q (dec i) ∈ C := fun i =>
+      ⟨dec i, proj_eq_iff.2 fun x hx => hdec i x (hHU x hx), rfl⟩
+    have hdecρ : ∀ i, ∀ l ∈ ρ, Literal.eval (dec i) l = true := fun i l hl => by
+      have hlS : l.1 ∉ H := fun hlH => by
+        obtain ⟨-, ht, hf⟩ := shrunkOk_mem hsh (List.mem_dedup.1 hlH)
+        rcases l with ⟨v, _ | _⟩
+        · exact hf hl
+        · exact ht hl
+      have := eval_assignOf_of_solves hsol l hl
+      rw [Literal.eval] at this ⊢
+      rwa [hdec i _ hlS]
+    have hCinj : ∀ a ∈ C, ∀ b ∈ C, enc a = enc b → a = b := by
+      rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hab
+      exact hinjc a b (fun x hx hxH => (proj_eq_iff.1 ha x (hUH x hx hxH)).trans
+        (proj_eq_iff.1 hb x (hUH x hx hxH)).symm) hab
+    have hnotC : ∀ τ, (exclusion U ρ).Holds τ → proj Q τ ∉ C := by
+      rintro τ hτ ⟨τ', hτ', he⟩
+      exact (holds_exclusion _ _ _).1 hτ ((proj_unshrunk_eq S he.symm).trans hτ')
+    refine ⟨he.pres_eq, he.pres_some, he.obj_none, fun v hv => ?_, fun v => ?_⟩
+    · obtain ⟨f, hinj, hmaps, hid⟩ := he.fwd v (dbound_lt_of_mono hdb hv)
+      let g : List Bool ⊕ ℕ → List Bool ⊕ ℕ
+        | .inl l => if l ∈ C then .inr (logCount s.logged + enc l) else .inl l
+        | .inr k => .inr k
+      have hgm : Set.MapsTo g (s.fwdTarget v) (s₁.fwdTarget v) :=
+        mapsTo_sum_union
+          (fun _ ⟨τ, ⟨hτ, hτv⟩, hl'⟩ => by
+            subst hl'; rw [hP]
+            by_cases hl : proj Q τ ∈ C
+            · simp only [g, hl, ↓reduceIte]
+              refine .inr ⟨_, ⟨by rw [hcount, Nat.add_comm]; exact Nat.add_lt_add_right (henc _) _,
+                ?_⟩, rfl⟩
+              obtain ⟨d', hd', hle⟩ := lowerTo_le s.dbound (objValue s.obj (assignOf ρ))
+              exact ⟨d', hd', by simp only [hobj0, objValue] at hle hτv; omega⟩
+            · simp only [g, hl, ↓reduceIte]
+              have hex : (exclusion U ρ).Holds τ :=
+                (holds_exclusion _ _ _).2 fun he' => hl ⟨τ, he', rfl⟩
+              exact .inl ⟨_, ⟨τ, ⟨AllHold.cons hex hτ, hτv⟩, congrArg (proj · τ) hP⟩, rfl⟩)
+          (fun k ⟨hk, d, hd, hdv⟩ => by
+            obtain ⟨d', hd', hle⟩ :=
+              exists_mem_lowerTo (objValue s.obj (assignOf ρ)) ⟨d, hd, le_rfl⟩
+            exact .inr ⟨k, ⟨by rw [hcount]; exact Nat.lt_add_left _ hk, d', hd', hle.trans hdv⟩,
+              rfl⟩)
+      have hgi : Set.InjOn g (s.fwdTarget v) :=
+        injOn_sum_union
+          (fun a _ b _ hab => by
+            by_cases hla : a ∈ C <;> by_cases hlb : b ∈ C <;>
+              simp only [g, hla, hlb, ↓reduceIte, Sum.inr.injEq, Sum.inl.injEq,
+                reduceCtorEq, Nat.add_left_cancel_iff] at hab
+            · exact hCinj a hla b hlb hab
+            · exact hab)
+          (fun _ _ _ _ hab => Sum.inr.inj hab)
+          (fun a _ k ⟨hk, _⟩ hab => by
+            by_cases hla : a ∈ C <;>
+              simp only [g, hla, ↓reduceIte, Sum.inr.injEq, reduceCtorEq] at hab
+            omega)
+      refine ⟨g ∘ f, hgi.comp hinj hmaps, hgm.comp hmaps, fun hpc l hl m hm => ?_⟩
+      rcases hfl : f l with a | k
+      · rw [Function.comp_apply, hfl] at hm
+        by_cases hla : a ∈ C <;> simp only [g, hla, ↓reduceIte, reduceCtorEq, Sum.inl.injEq] at hm
+        exact hm ▸ hid hpc l hl a hfl
+      · simp [Function.comp_apply, hfl, g] at hm
+    · obtain ⟨g, hinj, hmaps, hid⟩ := he.bwd v
+      let h' : List Bool ⊕ ℕ → List Bool ⊕ ℕ
+        | .inl m => .inl m
+        | .inr k => if logCount s.logged ≤ k then .inl (proj Q (dec (k - logCount s.logged)))
+          else .inr k
+      have hm' : Set.MapsTo h' (s₁.bwdSource v) (s.bwdSource v) :=
+        mapsTo_sum_union
+          (fun _ ⟨τ, ⟨hc, hτ, hτv⟩, hl'⟩ => hl' ▸ .inl ⟨_, ⟨τ, ⟨hc, hτ.tail, hτv⟩, rfl⟩, rfl⟩)
+          (fun k ⟨hk, h0⟩ => by
+            by_cases hkl : logCount s.logged ≤ k
+            · simp only [h', hkl, ↓reduceIte]
+              refine .inl ⟨_, ⟨dec (k - logCount s.logged), ⟨hchk, fun e he =>
+                holds_of_solves_of_eval hsol (hdecρ _)
+                  (List.mem_map_of_mem (f := (·.2)) (hinv.sub e he)),
+                by simpa only [hobj0, objValue] using h0⟩, by rw [hP]⟩, rfl⟩
+            · simp only [h', hkl, ↓reduceIte]
+              exact .inr ⟨k, ⟨by omega, h0⟩, rfl⟩)
+      have hi' : Set.InjOn h' (s₁.bwdSource v) :=
+        injOn_sum_union
+          (fun _ _ _ _ hab => Sum.inl.inj hab)
+          (fun a ⟨ha, _⟩ b ⟨hb, _⟩ hab => by
+            rw [hcount, Nat.add_comm] at ha hb
+            by_cases ha' : logCount s.logged ≤ a <;> by_cases hb' : logCount s.logged ≤ b <;>
+              simp only [h', ha', hb', ↓reduceIte, Sum.inl.injEq, Sum.inr.injEq,
+                reduceCtorEq] at hab
+            · have := congrArg enc hab
+              rw [hencdec _ (Nat.sub_lt_left_of_lt_add ha' ha),
+                hencdec _ (Nat.sub_lt_left_of_lt_add hb' hb)] at this
+              omega
+            · exact hab)
+          (fun _ ⟨τ, ⟨_, hτ, _⟩, hl'⟩ k _ hab => by
+            subst hl'
+            by_cases hk' : logCount s.logged ≤ k <;>
+              simp only [h', hk', ↓reduceIte, Sum.inl.injEq, reduceCtorEq] at hab
+            exact hnotC τ hτ.head (hP ▸ hab.symm ▸ hdecC _))
+      exact ⟨g ∘ h', hinj.comp hi' hm', hmaps.comp hm', fun _ m hm => hid hpc0 m (hm' hm)⟩
   · -- Any other step: the injections carry over.
     refine injInv_of_frame he hdb hobj hpres hpc (fun v hv => ?_) fun v => ?_
     · rintro _ (⟨_, ⟨τ, ⟨hτ, hτv⟩, rfl⟩, rfl⟩ | ⟨k, ⟨hk, d, hd, hdv⟩, rfl⟩)
       · rcases stepTop_fwd hinv hord h hτ with ⟨τ', hτ', hle, hp⟩ | ⟨⟨d', hd', hle⟩, hcut⟩
-        · refine .inl ⟨_, ⟨τ', ⟨hτ', hle.trans hτv⟩, ?_⟩, rfl⟩
-          rw [hpres]
-          exact proj_getD hp
+        · exact .inl ⟨_, ⟨τ', ⟨hτ', hle.trans hτv⟩, by rw [hpres]; exact proj_getD hp⟩, rfl⟩
         · rcases hv with hv | hv
           · exact absurd (hv d' hd') (not_lt.2 (hle.trans hτv))
-          · obtain ⟨P, -, hP⟩ := hcut (he.obj_none hv)
-            rw [hlog] at hP
-            exact absurd hP (List.cons_ne_self _ _).symm
-      · refine .inr ⟨k, ⟨hlog ▸ hk, ?_⟩, rfl⟩
-        obtain ⟨d', hd', hle⟩ := hdb d hd
-        exact ⟨d', hd', hle.trans hdv⟩
+          · obtain ⟨_, hP⟩ := hcut (he.obj_none hv)
+            exact absurd (hlog ▸ hP) (List.cons_ne_self _ _).symm
+      · obtain ⟨d', hd', hle⟩ := hdb d hd
+        exact .inr ⟨k, ⟨hlog ▸ hk, d', hd', hle.trans hdv⟩, rfl⟩
     · rintro _ (⟨_, ⟨τ, ⟨hc, hτ, hτv⟩, rfl⟩, rfl⟩ | ⟨k, hk, rfl⟩)
       · obtain ⟨hc₀, τ₀, hτ₀, hle, hp⟩ := stepTop_back hinv hord.loaded h hc hτ
-        refine .inl ⟨_, ⟨τ₀, ⟨hc₀, hτ₀, hle.trans hτv⟩, ?_⟩, rfl⟩
-        rw [hpres]
-        exact proj_getD hp
+        exact .inl ⟨_, ⟨τ₀, ⟨hc₀, hτ₀, hle.trans hτv⟩, by rw [hpres]; exact proj_getD hp⟩, rfl⟩
       · exact .inr ⟨k, hlog ▸ hk, rfl⟩
 
 /-- **The invariants of a run.** The state after running the steps from the formula `F`, the
@@ -4350,18 +4349,14 @@ theorem presChanged_of_runTop {F : List PBConstr} {obj : Option Objective} :
     ∀ {s : State} {ss : List TopStep} {s' : State},
       (∀ t ∈ ss, ∀ add x c sub, t ≠ .presChange add x c sub) → s.presChanged = false →
       runTop F obj s ss = some s' → s'.presChanged = false
-  | s, [], s', _, hs, h => by
-    simp only [runTop, Option.some.injEq] at h
-    exact h ▸ hs
-  | s, t :: ss, s', hss, hs, h => by
-    simp only [runTop] at h
-    split at h
-    · rename_i s₁ h₁
-      refine presChanged_of_runTop (fun t' ht' => hss t' (List.mem_cons_of_mem _ ht')) ?_ h
-      rcases (stepTop_frame h₁).2.2 with ⟨add, x, c, sub, rfl⟩ | ⟨-, hpc⟩
-      · exact absurd rfl (hss _ List.mem_cons_self add x c sub)
-      · exact hpc ▸ hs
-    · cases h
+  | _, [], _, _, hs, h => by simp only [runTop, Option.some.injEq] at h; exact h ▸ hs
+  | _, _ :: _, _, hss, hs, h => by
+    rw [runTop_cons, Option.bind_eq_some_iff] at h
+    obtain ⟨_, h₁, h⟩ := h
+    refine presChanged_of_runTop (fun t' ht' => hss t' (List.mem_cons_of_mem _ ht')) ?_ h
+    rcases (stepTop_frame h₁).2.2 with ⟨add, x, c, sub, rfl⟩ | ⟨-, hpc⟩
+    · exact absurd rfl (hss _ List.mem_cons_self add x c sub)
+    · exact hpc ▸ hs
 
 /-- **The lower-bound invariant from the forward injection**: for a solution `σ` of the formula,
 some solution of the database has value at most that of `σ`, or `dbound` is at most it. -/
@@ -4390,30 +4385,29 @@ theorem InjInv.exists_of_core {F : List PBConstr} {obj : Option Objective}
 
 variable {pres : Option (List ℕ)}
 
-/-- The final state of an accepted proof meets the core invariant, and the lower-bound invariant
-for the value of every solution of the formula. -/
-private theorem reaches_of_checkRed {F : List PBConstr} {obj : Option Objective} {P : RedProof}
+/-- The final state of an accepted proof meets the core invariant and the counting injections. -/
+private theorem checkRed_eq_true {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     (h : checkRed F obj P pres = true) :
-    ∃ s, checkConclusion F obj s P.conclusion = true ∧ Inv F obj s ∧
-      ∀ σ, (∀ c ∈ F, c.Holds σ) → Reaches (objValue obj σ) s := by
+    ∃ s, checkConclusion F obj s P.conclusion = true ∧ Inv F obj s ∧ InjInv F obj pres s := by
   unfold checkRed at h
-  split at h
-  · rename_i s hrun
-    obtain ⟨hinv, he⟩ := invariants_of_runTop hrun
-    exact ⟨s, h, hinv, fun σ hσF => he.reaches hσF⟩
-  · cases h
+  split at h; swap; · cases h
+  rename_i s hrun
+  exact ⟨s, h, invariants_of_runTop hrun⟩
+
+private theorem not_reaches_of_contra {w : ℤ} {s : State} {q : ℕ}
+    (hd : s.dbound = none) (hq : namesContra s.db q = true) : ¬ Reaches w s := by
+  rintro (⟨τ, hτ, -⟩ | ⟨d, hd', -⟩)
+  · simp [hτ.not_namesContra] at hq
+  · simp [hd] at hd'
 
 /-- **Soundness for `UNSAT`**: a formula with a checked proof of `UNSAT` has no solution. -/
 theorem not_satisfiable_of_checkRed {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {q : ℕ} (h : checkRed F obj P pres = true) (hc : P.conclusion = .unsat q) (σ : ℕ → Bool) :
     ¬ ∀ c ∈ F, c.Holds σ := fun hF => by
-  obtain ⟨s, hconc, -, hreach⟩ := reaches_of_checkRed h
+  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
   rw [hc] at hconc
   simp only [checkConclusion, Bool.and_eq_true, Option.isNone_iff_eq_none] at hconc
-  obtain ⟨hbest, hq⟩ := hconc
-  rcases hreach σ hF with ⟨τ, hτ, -⟩ | ⟨ρ, hρ, -⟩
-  · simp [hτ.not_namesContra] at hq
-  · simp [hbest] at hρ
+  exact not_reaches_of_contra hconc.1 hconc.2 (he.reaches hF)
 
 /-- **Soundness for CNF**: a CNF whose clauses, as pseudo-Boolean constraints, have a checked
 proof of `UNSAT` is unsatisfiable. -/
@@ -4429,7 +4423,7 @@ theorem not_satisfiable_cnf_of_checkRed {φ : CNF ℕ} {obj : Option Objective} 
 theorem holds_of_checkRed_sat {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {ρ : List (Literal ℕ)} (h : checkRed F obj P pres = true) (hc : P.conclusion = .sat (some ρ)) :
     ∀ c ∈ F, c.Holds (assignOf ρ) := by
-  obtain ⟨s, hconc, -, -⟩ := reaches_of_checkRed h
+  obtain ⟨s, hconc, -, -⟩ := checkRed_eq_true h
   rw [hc] at hconc
   exact holds_of_solves_normalize hconc
 
@@ -4440,10 +4434,9 @@ theorem exists_satisfies_of_checkRed {F : List PBConstr} {obj : Option Objective
     (hc : P.conclusion = .sat asg) : ∃ σ, ∀ c ∈ F, c.Holds σ := by
   cases asg with
   | none =>
-    obtain ⟨s, hconc, hinv, -⟩ := reaches_of_checkRed h
+    obtain ⟨s, hconc, hinv, -⟩ := checkRed_eq_true h
     rw [hc] at hconc
-    simp only [checkConclusion, Option.isSome_iff_exists] at hconc
-    obtain ⟨ρ, hρ⟩ := hconc
+    obtain ⟨ρ, hρ⟩ := Option.isSome_iff_exists.1 hconc
     obtain ⟨σ, hσ, -⟩ := hinv.wit ρ hρ
     exact ⟨σ, hσ⟩
   | some ρ => exact ⟨_, holds_of_checkRed_sat h hc⟩
@@ -4466,13 +4459,13 @@ theorem le_eval_of_checkRed {F : List PBConstr} {f : Objective} {P : RedProof} {
     (h : checkRed F (some f) P pres = true)
     (hc : P.conclusion = .bounds (some lb) q ub asg) (σ : ℕ → Bool) (hσ : ∀ c ∈ F, c.Holds σ) :
     lb ≤ f.eval σ := by
-  obtain ⟨s, hconc, -, hreach⟩ := reaches_of_checkRed h
+  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
   rw [hc] at hconc
   obtain ⟨f', hf', hconc⟩ := boundsOk_of_checkConclusion hconc
   simp only [boundsOk, Bool.and_eq_true, Option.all_eq_true,
     decide_eq_true_eq, Bool.or_eq_true, Option.any_eq_true] at hconc
   obtain ⟨⟨hbest, hq⟩, -⟩ := hconc
-  rcases hreach σ hσ with ⟨τ, hτ, hw⟩ | ⟨ρ, hρ, hw⟩
+  rcases he.reaches hσ with ⟨τ, hτ, hw⟩ | ⟨ρ, hρ, hw⟩
   · simp only [objValue, hf'] at hw
     rcases hq with hq | ⟨D, hD, himp⟩
     · simp [hτ.not_namesContra] at hq
@@ -4488,14 +4481,11 @@ theorem not_satisfiable_of_checkRed_bounds {F : List PBConstr} {f : Objective} {
     (h : checkRed F (some f) P pres = true)
     (hc : P.conclusion = .bounds none q ub asg) (σ : ℕ → Bool) :
     ¬ ∀ c ∈ F, c.Holds σ := fun hF => by
-  obtain ⟨s, hconc, -, hreach⟩ := reaches_of_checkRed h
+  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
   rw [hc] at hconc
-  obtain ⟨f', -, hconc⟩ := boundsOk_of_checkConclusion hconc
+  obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion hconc
   simp only [boundsOk, Bool.and_eq_true, Option.isNone_iff_eq_none] at hconc
-  obtain ⟨⟨hbest, hq⟩, -⟩ := hconc
-  rcases hreach σ hF with ⟨τ, hτ, -⟩ | ⟨ρ, hρ, -⟩
-  · simp [hτ.not_namesContra] at hq
-  · simp [hbest] at hρ
+  exact not_reaches_of_contra hconc.1.1 hconc.1.2 (he.reaches hF)
 
 /-- **Soundness for `BOUNDS lb : q ub : ρ`**: the stated assignment is a solution of the formula
 with objective value exactly `ub`. -/
@@ -4503,9 +4493,9 @@ theorem holds_of_checkRed_bounds {F : List PBConstr} {f : Objective} {P : RedPro
     {lb : Option ℤ} {q : ℕ} {ub : ℤ} {ρ : List (Literal ℕ)} (h : checkRed F (some f) P pres = true)
     (hc : P.conclusion = .bounds lb q (some ub) (some ρ)) :
     (∀ c ∈ F, c.Holds (assignOf ρ)) ∧ f.eval (assignOf ρ) = ub := by
-  obtain ⟨s, hconc, -, -⟩ := reaches_of_checkRed h
+  obtain ⟨s, hconc, -, -⟩ := checkRed_eq_true h
   rw [hc] at hconc
-  obtain ⟨f', -, hconc⟩ := boundsOk_of_checkConclusion hconc
+  obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion hconc
   simp only [boundsOk, Bool.and_eq_true, beq_iff_eq] at hconc
   obtain ⟨-, ⟨hsol, -⟩, hval⟩ := hconc
   exact ⟨holds_of_solves_normalize hsol, hval⟩
@@ -4520,12 +4510,11 @@ theorem exists_eval_le_of_checkRed {F : List PBConstr} {f : Objective} {P : RedP
     ∃ σ, (∀ c ∈ F, c.Holds σ) ∧ f.eval σ ≤ ub := by
   cases asg with
   | none =>
-    obtain ⟨s, hconc, hinv, -⟩ := reaches_of_checkRed h
+    obtain ⟨s, hconc, hinv, -⟩ := checkRed_eq_true h
     rw [hc] at hconc
-    obtain ⟨f', -, hconc⟩ := boundsOk_of_checkConclusion hconc
+    obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion hconc
     simp only [boundsOk, Bool.and_eq_true, beq_iff_eq] at hconc
-    obtain ⟨-, hval⟩ := hconc
-    exact hinv.wit ub hval
+    exact hinv.wit ub hconc.2
   | some ρ =>
     obtain ⟨hσ, hval⟩ := holds_of_checkRed_bounds h hc
     exact ⟨_, hσ, hval.le⟩
@@ -4538,27 +4527,22 @@ enumeration (§4.3). -/
 def projections (F : List PBConstr) (P : List ℕ) : Set (List Bool) :=
   {l | ∃ σ, (∀ c ∈ F, c.Holds σ) ∧ proj P σ = l}
 
-/-- The final state of an accepted proof meets the counting injections. -/
-private theorem enum_of_checkRed {F : List PBConstr} {obj : Option Objective} {P : RedProof}
-    (h : checkRed F obj P pres = true) :
-    ∃ s, checkConclusion F obj s P.conclusion = true ∧ InjInv F obj pres s := by
-  unfold checkRed at h
-  split at h
-  · rename_i s hrun
-    exact ⟨s, h, (invariants_of_runTop hrun).2⟩
-  · cases h
+private theorem enumConclusion_spec {F : List PBConstr} {obj : Option Objective} {s : State}
+    {c : Conclusion} {n : ℕ} (hconc : checkConclusion F obj s c = true)
+    (hc : c = .enumPartial n ∨ ∃ q, c = .enumComplete n q) :
+    obj = none ∧ s.pres.isSome = true ∧ logCount s.logged = n := by
+  rcases hc with rfl | ⟨_, rfl⟩ <;>
+    simp only [checkConclusion, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hconc
+  · exact ⟨hconc.1.1, hconc.1.2, hconc.2⟩
+  · exact ⟨hconc.1.1.1, hconc.1.1.2, hconc.1.2⟩
 
 /-- An accepted `ENUMERATION` conclusion needs a preserved set. -/
 theorem isSome_of_checkRed_enum {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {n : ℕ} (h : checkRed F obj P pres = true)
     (hc : P.conclusion = .enumPartial n ∨ ∃ q, P.conclusion = .enumComplete n q) :
     pres.isSome := by
-  obtain ⟨s, hconc, he⟩ := enum_of_checkRed h
-  rw [← he.pres_some]
-  rcases hc with hc | ⟨q, hc⟩ <;> rw [hc] at hconc <;>
-    simp only [checkConclusion, Bool.and_eq_true] at hconc
-  · exact hconc.1.2
-  · exact hconc.1.1.2
+  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
+  exact he.pres_some ▸ (enumConclusion_spec hconc hc).2.1
 
 /-- Without an objective, the solutions of value at most `0` are all the solutions. -/
 private theorem image_solsLE_none (F : List PBConstr) (P : List ℕ) :
@@ -4569,24 +4553,19 @@ private theorem image_solsLE_none (F : List PBConstr) (P : List ℕ) :
 /-- **Soundness of the enumeration count**: if the checker accepts
 `conclusion ENUMERATION_PARTIAL n` or `conclusion ENUMERATION_COMPLETE n : q` for the formula
 `F` with the preserved set `Pres`, then `F` has at least `n` solutions with distinct projections
-to `Pres`: the backward injection maps the `n` logged indices injectively into them. -/
+to `Pres`: the backward injection maps the `n` logged indices injectively into them. The count
+`n` is that of the log (`Cslib.Logic.PL.VeriPB.logCount_runTop`): `2 ^ k` for each `solx` with
+`k` distinct shrunk variables, and `1` for each `solx` without. -/
 theorem le_encard_of_checkRed_enum {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {Pres : List ℕ} {n : ℕ} (h : checkRed F obj P (some Pres) = true)
     (hc : P.conclusion = .enumPartial n ∨ ∃ q, P.conclusion = .enumComplete n q) :
     (n : ℕ∞) ≤ (projections F Pres).encard := by
-  obtain ⟨s, hconc, he⟩ := enum_of_checkRed h
-  have hlen : obj = none ∧ s.logged.length = n := by
-    rcases hc with hc | ⟨q, hc⟩ <;> rw [hc] at hconc <;>
-      simp only [checkConclusion, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none]
-        at hconc
-    · exact ⟨hconc.1.1, hconc.2⟩
-    · exact ⟨hconc.1.1.1, hconc.1.2⟩
-  obtain ⟨rfl, hlen⟩ := hlen
+  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
+  obtain ⟨rfl, -, hlen⟩ := enumConclusion_spec hconc hc
   obtain ⟨g, hinj, hmaps, -⟩ := he.bwd 0
-  have hsub : Sum.inr '' {k | k < s.logged.length} ⊆ s.bwdSource 0 := by
-    rintro _ ⟨k, hk, rfl⟩
-    exact .inr ⟨k, ⟨hk, le_rfl⟩, rfl⟩
-  calc (n : ℕ∞) = (Sum.inr '' {k | k < s.logged.length} : Set (List Bool ⊕ ℕ)).encard := by
+  have hsub : Sum.inr '' {k | k < logCount s.logged} ⊆ s.bwdSource 0 :=
+    fun _ ⟨k, hk, h⟩ => h ▸ .inr ⟨k, ⟨hk, le_rfl⟩, rfl⟩
+  calc (n : ℕ∞) = (Sum.inr '' {k | k < logCount s.logged} : Set (List Bool ⊕ ℕ)).encard := by
         rw [Sum.inr_injective.injOn.encard_image, Set.Nat.encard_range, hlen]
     _ ≤ (proj Pres '' solsLE F none 0).encard :=
         Set.encard_le_encard_of_injOn (hmaps.mono_left hsub) (hinj.mono hsub)
@@ -4595,23 +4574,24 @@ theorem le_encard_of_checkRed_enum {F : List PBConstr} {obj : Option Objective} 
 /-- **Soundness of a complete enumeration**: if the checker accepts
 `conclusion ENUMERATION_COMPLETE n : q` for the formula `F` with the preserved set `Pres`, then
 the solutions of `F` have exactly `n` distinct projections to `Pres`: the database has no
-solution, so the forward injection maps them injectively into the `n` logged indices. -/
+solution, so the forward injection maps them injectively into the `n` logged indices, `2 ^ k`
+for each `solx` with `k` distinct shrunk variables (`Cslib.Logic.PL.VeriPB.logCount_runTop`). -/
 theorem encard_eq_of_checkRed_enumComplete {F : List PBConstr} {obj : Option Objective}
     {P : RedProof} {Pres : List ℕ} {n q : ℕ} (h : checkRed F obj P (some Pres) = true)
     (hc : P.conclusion = .enumComplete n q) : (projections F Pres).encard = n := by
   refine le_antisymm ?_ (le_encard_of_checkRed_enum h (.inr ⟨q, hc⟩))
-  obtain ⟨s, hconc, he⟩ := enum_of_checkRed h
+  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
   rw [hc] at hconc
   simp only [checkConclusion, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hconc
   obtain ⟨⟨⟨rfl, -⟩, hlen⟩, hq⟩ := hconc
   obtain ⟨f, hinj, hmaps, -⟩ := he.fwd 0 (.inr rfl)
-  have hsub : s.fwdTarget 0 ⊆ Sum.inr '' {k | k < s.logged.length} := by
+  have hsub : s.fwdTarget 0 ⊆ Sum.inr '' {k | k < logCount s.logged} := by
     rintro _ (⟨_, ⟨τ, ⟨hτ, -⟩, -⟩, -⟩ | ⟨k, ⟨hk, -⟩, rfl⟩)
     · simp [hτ.not_namesContra] at hq
     · exact ⟨k, hk, rfl⟩
   calc (projections F Pres).encard = (proj Pres '' solsLE F none 0).encard := by
         rw [image_solsLE_none]
-    _ ≤ (Sum.inr '' {k | k < s.logged.length} : Set (List Bool ⊕ ℕ)).encard :=
+    _ ≤ (Sum.inr '' {k | k < logCount s.logged} : Set (List Bool ⊕ ℕ)).encard :=
         Set.encard_le_encard_of_injOn (hmaps.mono_right hsub) hinj
     _ = n := by rw [Sum.inr_injective.injOn.encard_image, Set.Nat.encard_range, hlen]
 

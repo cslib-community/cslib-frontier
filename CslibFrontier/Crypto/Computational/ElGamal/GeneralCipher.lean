@@ -212,11 +212,11 @@ elements. -/
 theorem computableInPolyTime_encodeHashedElGamalCipherEncrypt {Msg : Type}
     {encMsg : Msg ↪ List Bool} {H : F.Desc × List Bool → List Bool}
     {encSym : List Bool × Msg → List Bool}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
-    (hencSym : ComputableInPolyTime encSym (encPair encBits encMsg) encBits) :
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hencSym : ComputableInPolyTime encSym (encProd encBits encMsg) encBits) :
     ComputableInPolyTime (F.encodeHashedElGamalCipherEncrypt H encSym)
-      (encPair F.encDesc (encPair encBits (encPair encMsg encNat)))
-      (encPair encBits encBits) := by
+      (encProd F.encDesc (encProd encBits (encProd encMsg encNat)))
+      (encProd encBits encBits) := by
   unfold encodeHashedElGamalCipherEncrypt
   fun_prop
 
@@ -258,10 +258,10 @@ theorem decodeHashedElGamalCipher_hashedElGamalCipherEncrypt {Msg : Type}
 theorem computableInPolyTime_decodeHashedElGamalCipher {Msg : Type}
     {encMsg : Msg ↪ List Bool} {H : F.Desc × List Bool → List Bool}
     {decSym : List Bool × List Bool → Msg}
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
-    (hdecSym : ComputableInPolyTime decSym (encPair encBits encBits) encMsg) :
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hdecSym : ComputableInPolyTime decSym (encProd encBits encBits) encMsg) :
     ComputableInPolyTime (F.decodeHashedElGamalCipher H decSym)
-      (encPair F.encDesc (encPair encNat (encPair encBits encBits))) encMsg := by
+      (encProd F.encDesc (encProd encNat (encProd encBits encBits))) encMsg := by
   unfold decodeHashedElGamalCipher
   fun_prop
 
@@ -282,14 +282,14 @@ noncomputable def hashedElGamalCipherCPAGameOn {Msg : Type}
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
   let choice ← ProbComp.eval (adversary.choose n pk)
   if valid n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
     let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
     let β ← PMF.uniformOfFintype (ZMod (F.order d))
     let k := H (d, F.encode d ((α * β) • F.generator d))
     let c ← ProbComp.eval (encryptSym n k m)
-    let ct := encPair encBits encBits (F.encode d (β • F.generator d), c)
+    let ct := encProd encBits encBits (F.encode d (β • F.generator d), c)
     ProbComp.eval (adversary.guess n choice.2 ct)
   else
     pure false
@@ -323,7 +323,7 @@ noncomputable def hashedElGamalCipherRandomDDHGameOn {Msg : Type}
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
   let choice ← ProbComp.eval (adversary.choose n pk)
   if valid n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
     let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
@@ -331,7 +331,7 @@ noncomputable def hashedElGamalCipherRandomDDHGameOn {Msg : Type}
     let γ ← PMF.uniformOfFintype (ZMod (F.order d))
     let k := H (d, F.encode d (γ • F.generator d))
     let c ← ProbComp.eval (encryptSym n k m)
-    let ct := encPair encBits encBits (F.encode d (β • F.generator d), c)
+    let ct := encProd encBits encBits (F.encode d (β • F.generator d), c)
     ProbComp.eval (adversary.guess n choice.2 ct)
   else
     pure false
@@ -352,14 +352,14 @@ noncomputable def hashedElGamalCipherUniformKeyGameOn {Msg : Type}
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+  let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
   let choice ← ProbComp.eval (adversary.choose n pk)
   if valid n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
     let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
     let β ← PMF.uniformOfFintype (ZMod (F.order d))
     let k ← Cslib.BitString.uniformList (keyLen n)
     let c ← ProbComp.eval (encryptSym n k m)
-    let ct := encPair encBits encBits (F.encode d (β • F.generator d), c)
+    let ct := encProd encBits encBits (F.encode d (β • F.generator d), c)
     ProbComp.eval (adversary.guess n choice.2 ct)
   else
     pure false
@@ -379,14 +379,14 @@ private theorem hashedElGamalCipherGame_restrict_of_keyDist {Msg : Type}
     let run (v : ℕ → List Bool → Msg → Msg → Bool) (A : Encryption.AdversaryOf Msg) : Game := do
       let d ← setup n
       let α ← PMF.uniformOfFintype (ZMod (F.order d))
-      let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+      let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
       let choice ← ProbComp.eval (A.choose n pk)
       if v n pk (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice) then
         let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
         let β ← PMF.uniformOfFintype (ZMod (F.order d))
         let k ← keyDist d α β
         let c ← ProbComp.eval (encryptSym n k m)
-        let ct := encPair encBits encBits (F.encode d (β • F.generator d), c)
+        let ct := encProd encBits encBits (F.encode d (β • F.generator d), c)
         ProbComp.eval (A.guess n choice.2 ct)
       else
         pure false
@@ -395,7 +395,7 @@ private theorem hashedElGamalCipherGame_restrict_of_keyDist {Msg : Type}
   congr 1 with d : 1
   congr 1 with α : 1
   congr 1 with choice : 1
-  cases valid n (encPair F.encDesc encBits (d, F.encode d (α • F.generator d)))
+  cases valid n (encProd F.encDesc encBits (d, F.encode d (α • F.generator d)))
       choice.1.1 choice.1.2 <;>
     simp only [List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte,
       ProbComp.eval_pure, PMF.bind_const]
@@ -452,11 +452,11 @@ def hashedElGamalCipherToKDFDistinguisher {Msg : Type}
     (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) : F.KDFDistinguisher :=
   fun n d u v key => do
-    let pk := encPair F.encDesc encBits (d, F.encode d u)
+    let pk := encProd F.encDesc encBits (d, F.encode d u)
     let choice ← adversary.choose n pk
     let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
     let c ← encryptSym n key m
-    let ct := encPair encBits encBits (F.encode d v, c)
+    let ct := encProd encBits encBits (F.encode d v, c)
     adversary.guess n choice.2 ct
 
 /-- Per-bit DDH distinguisher constructed from a general-cipher Hashed ElGamal IND-CPA adversary
@@ -722,11 +722,11 @@ noncomputable def hashedElGamalCipherToDEMAdversary {Msg : Type}
     let b ← F.sampleExp n d
     let u := F.encodeElGamalPublicKey (d, a)
     let v := F.encodeElGamalPublicKey (d, b)
-    let choice ← adversary.choose n (encPair F.encDesc encBits (d, u))
-    return (choice.1, encPair encBits encBits (v, choice.2))
+    let choice ← adversary.choose n (encProd F.encDesc encBits (d, u))
+    return (choice.1, encProd encBits encBits (v, choice.2))
   guess n state ctSym :=
-    adversary.guess n (dropFrame state)
-      (encPair encBits encBits (unframe state, ctSym))
+    adversary.guess n (dropDelimited state)
+      (encProd encBits encBits (undelimit state, ctSym))
 
 /-- `hashedElGamalCipherToDEMAdversary setupProb adversary` is an admissible uniform strict PPT
 `Encryption.AdversaryOf Msg` whenever `setupProb` and `adversary` are. -/
@@ -740,7 +740,8 @@ theorem isPPT_hashedElGamalCipherToDEMAdversary {Msg : Type} {encMsg : Msg ↪ L
   have := F.computableInPolyTime_encodeElGamalPublicKey
   exact ⟨by ppt [hashedElGamalCipherToDEMAdversary],
     hA.guess.preprocess (input := encGuessInput)
-      (prepare := fun x => (x.1, dropFrame x.2.1, encPair encBits encBits (unframe x.2.1, x.2.2)))
+      (prepare := fun x => (x.1, dropDelimited x.2.1, encProd encBits encBits
+        (undelimit x.2.1, x.2.2)))
       (by fun_prop)⟩
 
 /-- For each bit `bit : Bool` and any key-length function `keyLen : ℕ → ℕ`, the Game 2 distribution
@@ -755,7 +756,7 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_demKeyGameOn_le {Msg : Typ
     (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ)
     (hvalid_imp : ∀ d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true) :
     Game.advantage
       (F.hashedElGamalCipherUniformKeyGameOn valid (fun m => ProbComp.eval (setupProb m))
@@ -765,13 +766,13 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_demKeyGameOn_le {Msg : Typ
           (F.hashedElGamalCipherToDEMAdversary setupProb (adversary.restrict valid)) bit n)) ≤
       2 / 2 ^ n := by
   let k (d : F.Desc) (α β : ZMod (F.order d)) : Game :=
-    let pk := encPair F.encDesc encBits (d, F.encode d (α • F.generator d))
+    let pk := encProd F.encDesc encBits (d, F.encode d (α • F.generator d))
     (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
       if valid n pk choice.1.1 choice.1.2 then
         (Cslib.BitString.uniformList (keyLen n)).bind fun key =>
           (ProbComp.eval (encryptSym n key (if bit then choice.1.2 else choice.1.1))).bind fun c =>
             ProbComp.eval (adversary.guess n choice.2
-              (encPair encBits encBits (F.encode d (β • F.generator d), c)))
+              (encProd encBits encBits (F.encode d (β • F.generator d), c)))
       else
         PMF.pure false
   have hgame2 :
@@ -794,14 +795,14 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_demKeyGameOn_le {Msg : Typ
             k d (a : ZMod (F.order d)) (b : ZMod (F.order d)) := by
     simp only [pmf_norm, Encryption.demKeyGameOn, hashedElGamalCipherToDEMAdversary,
       Encryption.AdversaryOf.restrict, Cslib.BitString.eval_sampleList, apply_ite ProbComp.eval,
-      encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, List.headD_cons,
-      List.tail_cons, encodeElGamalPublicKey_eq_encode, k]
+      encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+      List.headD_cons, List.tail_cons, encodeElGamalPublicKey_eq_encode, k]
     pmf_swap with d a b choice
     by_cases hv :
-        valid n (encPair F.encDesc encBits (d, F.encode d ((a : ZMod (F.order d)) • F.generator d)))
+        valid n (encProd F.encDesc encBits (d, F.encode d ((a : ZMod (F.order d)) • F.generator d)))
           choice.1.1 choice.1.2 = true
-    · simp_all only [hvalid_imp d _ _ _ hv, encPair_apply, encBits_apply, ↓reduceIte]
-    · simp only [Bool.not_eq_true, encPair_apply, encBits_apply] at hv
+    · simp_all only [hvalid_imp d _ _ _ hv, encProd_apply, encBits_apply, ↓reduceIte]
+    · simp only [Bool.not_eq_true, encProd_apply, encBits_apply] at hv
       split_ifs <;> simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
   rw [hgame2, hdem]
   peel_binds d
@@ -820,7 +821,7 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_demGameOn_le {Msg : Type}
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ)
     (hkeyLen : keyLen n = n)
     (hvalid_imp : ∀ d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true) :
     Game.advantage
       (F.hashedElGamalCipherUniformKeyGameOn valid (fun m => ProbComp.eval (setupProb m))
@@ -843,7 +844,7 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_le_demKeyGameOn {Msg : Typ
     (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
     (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
     (hvalid_imp : ∀ d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true) :
     Game.advantage
       (F.hashedElGamalCipherUniformKeyGameOn valid (fun m => ProbComp.eval (setupProb m))
@@ -876,7 +877,7 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_le_demGameOn {Msg : Type}
     (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
     (hkeyLen : keyLen n = n)
     (hvalid_imp : ∀ d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true) :
     Game.advantage
       (F.hashedElGamalCipherUniformKeyGameOn valid (fun m => ProbComp.eval (setupProb m))
@@ -909,7 +910,7 @@ theorem advantage_hashedElGamalCipherCPAGameOn_le_demKeyGameOn {Msg : Type}
     (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
     (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
     (hvalid_imp : ∀ d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true) :
     Game.advantage
       (F.hashedElGamalCipherCPAGameOn valid (fun m => ProbComp.eval (setupProb m))
@@ -955,7 +956,7 @@ theorem advantage_hashedElGamalCipherCPAGameOn_le_demGameOn {Msg : Type}
     (adversary : Encryption.AdversaryOf Msg) (n : ℕ)
     (hkeyLen : keyLen n = n)
     (hvalid_imp : ∀ d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true) :
     Game.advantage
       (F.hashedElGamalCipherCPAGameOn valid (fun m => ProbComp.eval (setupProb m))
@@ -1000,7 +1001,7 @@ theorem negligible_hashedElGamalCipherUniformKeyGameOn_of_demOneTimeKeyINDCPAOn 
       (fun p : ℕ × List Bool × Msg × Msg => valid p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encChallengePairInput encMsg) encBool)
     (hvalid_imp : ∀ n d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true)
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
@@ -1031,7 +1032,7 @@ theorem negligible_hashedElGamalCipherUniformKeyGameOn_of_demOneTimeINDCPAOn {Ms
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
     (hvalid_imp : ∀ n d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true)
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
@@ -1066,9 +1067,9 @@ theorem DDH.negligible_hashedElGamalCipherCPAGameOn_ideal_of_demOneTimeKeyINDCPA
       (fun p : ℕ × List Bool × Msg × Msg => valid p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encChallengePairInput encMsg) encBool)
     (hvalid_imp : ∀ n d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits
       (fun p => encryptSym p.1 p.2.1 p.2.2))
     {adversary : Encryption.AdversaryOf Msg}
@@ -1110,9 +1111,9 @@ theorem DDH.negligible_hashedElGamalCipherCPAGameOn_ideal_of_demOneTimeINDCPAOn
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
     (hvalid_imp : ∀ n d u m₀ m₁,
-      valid n (encPair F.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true)
-    (hH : ComputableInPolyTime H (encPair F.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, k, m⟩ => encryptSym n k m))
     {adversary : Encryption.AdversaryOf Msg}
@@ -1148,7 +1149,7 @@ theorem isPPTOn_seededSetupProb {setupProb : ℕ → ProbComp F.Desc}
     {seedLen : ℕ → F.Desc → ℕ}
     (hsetup : IsPPTOn encUnary F.encDesc setupProb)
     (hseed : ComputableInPolyTime (fun p : ℕ × F.Desc => seedLen p.1 p.2)
-      (encPair encUnary F.encDesc) encUnary) :
+      (encProd encUnary F.encDesc) encUnary) :
     IsPPTOn encUnary F.withSeed.encDesc (F.seededSetupProb setupProb seedLen) :=
   hsetup.bind_with ((ComputableInPolyTime.sampleList hseed).bind_with
     (ComputableInPolyTime.isPPTOn (by fun_prop)))
@@ -1181,7 +1182,7 @@ theorem DDH.negligible_hashedElGamalCipherCPAGameOn_ideal_linearHashKDF_of_demOn
       (fun p : ℕ × List Bool × Msg × Msg => valid p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encChallengePairInput encMsg) encBool)
     (hvalid_imp : ∀ n d u m₀ m₁,
-      valid n (encPair F.withSeed.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.withSeed.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true)
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits
       (fun p => encryptSym p.1 p.2.1 p.2.2))
@@ -1232,7 +1233,7 @@ theorem DDH.negligible_hashedElGamalCipherCPAGameOn_ideal_linearHashKDF {F : Pri
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
     (hvalid_imp : ∀ n d u m₀ m₁,
-      valid n (encPair F.withSeed.encDesc encBits (d, u)) m₀ m₁ = true →
+      valid n (encProd F.withSeed.encDesc encBits (d, u)) m₀ m₁ = true →
         validSym n [] m₀ m₁ = true)
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, k, m⟩ => encryptSym n k m))

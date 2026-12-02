@@ -100,15 +100,10 @@ theorem fastDelete_afterDel_last_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
     dsimp only [b, loc_last] at hld_lt ⊢; omega
   have heq_ll : loc_del = loc_last := by
     dsimp only [b, loc_last] at hld_lt hnot_lt ⊢; omega
-  have hkv_del : fs.keyValAt c U n_max θ.1 b loc_del = u.val := by
-    dsimp only [FastState.keyValAt, b]
-    rw [hq_del]
-    exact feistelReconstruct_feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
-  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = rKey_u := by
-    dsimp only [FastState.rKeyAt, rKey_u]; simp [hkv_del, u.isLt]
-  have hs_b : fs.bktSalt b < sMaxWhp c n_max := hv.bktSalt_lt b hb
-  have hfp_live_del : fs.fpAt c U n_max θ (fs.bktSalt b) b loc_del = fp_live_u := by
-    dsimp only [FastState.fpAt, fp_live_u, fpOfSalt]; simp [hs_b, hkv_del, u.isLt]
+  obtain ⟨hrk, hfp⟩ := keyHashes_of_quotient_match (θ := θ) hq_del
+  have hrk_del : fs.rKeyAt c U n_max θ b loc_del = rKey_u := hrk
+  have hfp_live_del : fs.fpAt c U n_max θ (fs.bktSalt b) b loc_del = fp_live_u :=
+    hfp (fs.bktSalt b)
   have hsl2_eq : slices2 = slices1 := by
     dsimp only [slices2]
     refine ite_eq_right fun ⟨_, hlt_c, _⟩ => ?_

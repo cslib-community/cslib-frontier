@@ -185,11 +185,11 @@ noncomputable def sampleGroupElem (n : ℕ) (d : F.Desc) : ProbComp (F.Carrier d
 
 /-- `sampleGroupElem` encoded with `F.encode` is uniform strict PPT on `(1ⁿ, d)`. -/
 theorem isPPTOn_encode_sampleGroupElem :
-    IsPPTOn (encPair encUnary F.encDesc) encBits
+    IsPPTOn (encProd encUnary F.encDesc) encBits
       (fun p : ℕ × F.Desc => F.encode p.2 <$> F.sampleGroupElem p.1 p.2) := by
   unfold sampleGroupElem
   have hd : ComputableInPolyTime (fun q : (ℕ × F.Desc) × ℕ => q.1.2)
-      (encPair (encPair encUnary F.encDesc) encNat) F.encDesc := by fun_prop
+      (encProd (encProd encUnary F.encDesc) encNat) F.encDesc := by fun_prop
   refine ((F.isPPTOn_sampleExp (.fst encUnary F.encDesc) (.snd encUnary F.encDesc)).map_with
     (f := fun (p : ℕ × F.Desc) (c : ℕ) =>
       F.encode p.2 ((c : ZMod (F.order p.2)) • F.generator p.2))
@@ -211,14 +211,14 @@ theorem isPPT_elGamalOWToCDHAdversary {F : PrimeOrderGroupFamily} {A : F.ElGamal
       (fun x : F.CDHInput => F.sampleExp x.secParam x.groupParameters) :=
     F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
   have hd : ComputableInPolyTime (fun p : F.CDHInput × ℕ => p.1.groupParameters)
-      (encPair F.encCDHInput encNat) F.encDesc := by fun_prop
+      (encProd F.encCDHInput encNat) F.encDesc := by fun_prop
   have hy : ComputableInPolyTime
       (fun p : F.CDHInput × ℕ => F.encode p.1.groupParameters
         ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters))
-      (encPair F.encCDHInput encNat) encBits :=
+      (encProd F.encCDHInput encNat) encBits :=
     F.computableInPolyTime_encode_natCast_smul hd (ComputableInPolyTime.snd _ _)
       (F.computableInPolyTime_encode_generator hd)
-  have hrunA : IsPPTOn (encPair F.encCDHInput encNat) encBits fun p : F.CDHInput × ℕ =>
+  have hrunA : IsPPTOn (encProd F.encCDHInput encNat) encBits fun p : F.CDHInput × ℕ =>
       F.encode p.1.groupParameters <$> A p.1.secParam p.1.groupParameters p.1.leftPublic
         (p.1.rightPublic,
           (p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters) :=
@@ -227,7 +227,7 @@ theorem isPPT_elGamalOWToCDHAdversary {F : PrimeOrderGroupFamily} {A : F.ElGamal
     F.decodeElGamal (p.1.groupParameters, 1, w, F.encode p.1.groupParameters
       ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters))
   have hpost : ComputableInPolyTime (fun q : (F.CDHInput × ℕ) × List Bool => fpost q.1 q.2)
-      (encPair (encPair F.encCDHInput encNat) encBits) encBits :=
+      (encProd (encProd F.encCDHInput encNat) encBits) encBits :=
     F.computableInPolyTime_decodeElGamal.comp
       ((hd.comp (ComputableInPolyTime.fst _ _)).prod ((ComputableInPolyTime.const 1).prod
         ((ComputableInPolyTime.snd _ _).prod (hy.comp (ComputableInPolyTime.fst _ _)))))

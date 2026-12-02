@@ -18,10 +18,16 @@ leading `**`:
     HOLD owner=<id> until=<YYYY-MM-DDTHH:MMZ> reason=<free text to end of line>
     HOLD-RELEASED by=<id> reason=<text>
     CLAIM review head=<40-hex sha> by=<reviewer-id> until=<YYYY-MM-DDTHH:MMZ>
+    CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>
+    RELEASED by=<id> reason=<text>
+    TAKEOVER by=<id>
 
 A hold is released by a later `HOLD-RELEASED` line from its owner (`maintainer` and the
 maintainer's login name each other), by a later one whose reason starts with `expired` once the
-hold's `until` has passed, or, for blocking purposes, when `until` passes. A verdict is a review or
+hold's `until` has passed, or, for blocking purposes, when `until` passes. A PR release requires
+the PR author's GitHub login; a later `TAKEOVER` closes it only when posted by a repository
+collaborator/member/owner (per GitHub's `author_association`) or by the returning PR author, while
+any other `TAKEOVER` line is kept as unverified text rather than clearing the release. A verdict is a review or
 comment whose first non-empty line begins with `**APPROVE**` or `**REQUEST_CHANGES**` followed by
 ` at <sha>`; a submitted review without such a line counts by its GitHub state (approved or changes
 requested) at the commit it was submitted on. Inline review comments are not read.
@@ -236,6 +242,7 @@ class Post:
     seq: int = 0
     state: str = ""  # a review's state, lower case
     commit: str = ""  # a review's commit
+    author_association: str = ""  # GitHub's author_association, upper case
 
     def lines(self) -> list[str]:
         return self.body.splitlines()
@@ -247,20 +254,24 @@ class Post:
 def posts(item: dict, events: list[dict]) -> list[Post]:
     """The body, comments and submitted reviews of a PR or issue, oldest first."""
     found = [Post(parse_time(item["created_at"]), (item.get("user") or {}).get("login", ""),
-                  item.get("body") or "", item.get("html_url", ""), "body")]
+                  item.get("body") or "", item.get("html_url", ""), "body",
+                  author_association=(item.get("author_association") or "").upper())]
     for event in events:
         kind = event.get("event")
+        assoc = (event.get("author_association") or "").upper()
         if kind == "commented":
             found.append(Post(parse_time(event["created_at"]),
                               (event.get("user") or event.get("actor") or {}).get("login", ""),
-                              event.get("body") or "", event.get("html_url", ""), "comment"))
+                              event.get("body") or "", event.get("html_url", ""), "comment",
+                              author_association=assoc))
         elif kind == "reviewed" and event.get("submitted_at") and event.get("state") != "pending":
             found.append(Post(parse_time(event["submitted_at"]),
                               (event.get("user") or {}).get("login", ""), event.get("body") or "",
                               event.get("html_url", ""), "review", state=event.get("state", ""),
-                              commit=event.get("commit_id") or ""))
+                              commit=event.get("commit_id") or "", author_association=assoc))
     found.sort(key=lambda post: post.when)
-    return [Post(p.when, p.author, p.body, p.url, p.kind, i, p.state, p.commit)
+    return [Post(p.when, p.author, p.body, p.url, p.kind, i, p.state, p.commit,
+                 p.author_association)
             for i, p in enumerate(found)]
 
 
@@ -271,6 +282,9 @@ HOLD = re.compile(PREFIX + r"HOLD owner=(\S+) until=" + STAMP + r" reason=(.*)$"
 RELEASE = re.compile(PREFIX + r"HOLD-RELEASED by=(\S+) reason=(.*)$")
 CLAIM = re.compile(PREFIX + r"CLAIM review head=([0-9a-f]{40}) by=(\S+) until=" + STAMP
                    + r"(?:\*\*)?[ \t]*$")
+CLAIM_RELEASE = re.compile(PREFIX + r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) reason=(.*)$")
+PR_RELEASE = re.compile(PREFIX + r"RELEASED by=(\S+) reason=(.*)$")
+TAKEOVER = re.compile(PREFIX + r"TAKEOVER by=(\S+?)(?:\*\*)?[ \t]*$")
 VERDICT = re.compile(r"[ \t]*\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
                      r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = timedelta(minutes=45)
@@ -296,13 +310,16 @@ def _record_time(value: str) -> datetime | None:
 
 
 def is_record_line(line: str) -> bool:
-    """Whether `line` is a well-formed `HOLD`, `HOLD-RELEASED` or `CLAIM review` record."""
+    """Whether `line` is a well-formed `HOLD`, `HOLD-RELEASED`, `CLAIM review` or `CLAIM-RELEASED`
+    record."""
     if match := HOLD.match(line):
         return _record_time(match.group(2)) is not None
     if RELEASE.match(line):
         return True
     if match := CLAIM.match(line):
         return _record_time(match.group(3)) is not None
+    if CLAIM_RELEASE.match(line):
+        return True
     return False
 
 
@@ -401,6 +418,58 @@ def holds(items: list[Post], maintainer: str = MAINTAINER) -> list[Hold]:
     return _scan_holds(items, maintainer)[0]
 
 
+# GitHub `author_association` values that identify a repository maintainer or coordinator.
+COORDINATOR_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+
+
+@dataclass(frozen=True)
+class Takeover:
+    by: str
+    post: Post
+
+
+@dataclass
+class Release:
+    by: str
+    reason: str
+    post: Post
+    unverified_takeovers: list[Takeover] = field(default_factory=list)
+
+
+def open_release(items: list[Post], author: str | None = None) -> Release | None:
+    """The last author-posted `RELEASED` line, unless an authorized `TAKEOVER` followed it.
+
+    Only posts from the PR author's GitHub login (`author`, defaulting to the PR body's author)
+    can open a release. A `TAKEOVER` closes it only when posted by a repository coordinator
+    (`OWNER`, `MEMBER` or `COLLABORATOR` in GitHub's `author_association`) or by the returning PR
+    author; any other `TAKEOVER` line is recorded on `unverified_takeovers` instead.
+    """
+    pr_author = (
+        author if author is not None
+        else next((p.author for p in items if p.kind == "body" and p.author), "")
+    ).strip().lower()
+    if not pr_author:
+        return None
+    found: Release | None = None
+    for post in items:
+        post_author = post.author.strip().lower()
+        is_owner = post_author == pr_author
+        authorized_takeover = (
+            is_owner or post.author_association.upper() in COORDINATOR_ASSOCIATIONS
+        )
+        for _, line in post.unfenced_lines():
+            if match := PR_RELEASE.match(line):
+                if is_owner:
+                    found = Release(clean_id(match.group(1)), clean_reason(match.group(2)), post)
+            elif match := TAKEOVER.match(line):
+                if found is not None:
+                    if authorized_takeover:
+                        found = None
+                    else:
+                        found.unverified_takeovers.append(Takeover(clean_id(match.group(1)), post))
+    return found
+
+
 @dataclass
 class Claim:
     head: str
@@ -419,11 +488,11 @@ class Claim:
 
 
 def claims(items: list[Post]) -> list[Claim]:
-    """Each reviewer's latest review claim per head on the PR, with the verdict that ended it.
+    """Each reviewer's latest review claim per head on the PR, with the post that ended it.
 
-    A verdict ends a claim when it is posted after the claim at the claimed head by the same
-    reviewer (`by <id>` on its verdict line, or mentioning `<id>` when no other reviewer id is on
-    the verdict line).
+    A verdict or `CLAIM-RELEASED` line ends a claim when posted after it at the claimed head by the
+    same reviewer (for a verdict, `by <id>` on its verdict line, or mentioning `<id>` when no other
+    reviewer id is on the verdict line).
     """
     latest: dict[tuple[str, str], Claim] = {}
     for post in items:
@@ -433,6 +502,11 @@ def claims(items: list[Post]) -> list[Claim]:
                 if until is not None:
                     head, by = match.group(1), clean_id(match.group(2))
                     latest[(by, head)] = Claim(head, by, until, post)
+            elif match := CLAIM_RELEASE.match(line):
+                head, by = match.group(1), clean_id(match.group(2))
+                claim = latest.get((by, head))
+                if claim is not None and claim.ended_by is None:
+                    claim.ended_by = post
     for verdict in verdicts(items):
         for claim in latest.values():
             if (claim.ended_by is not None or verdict.post.seq <= claim.post.seq

@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
+import Mathlib.Data.List.Flatten
+import Mathlib.Data.List.GetD
 
 /-!
 # Edge deletion between explicit positional transports
@@ -19,11 +22,77 @@ endpoint-fiber and reversal preserving reindexing into an actual target graph. A
 genus obligations are discharged internally by deletion and transport. A nonloop edge can
 also be deleted at its original index, retaining the vertex list, dart coordinates and the
 literal successor rule on the remaining rotation.
+
+Deleting an entire suffix retains the original edge indices and all face steps
+whose two darts lie in the retained prefix.
 -/
 
 public section
 
 namespace Cslib.Complexity.Graph.RotationSystem
+
+/-- The same indexed dart and end in a graph with extra edges appended. -/
+@[expose] def edgePrefixDart (G : Graph) (suffix : List (ℕ × ℕ)) (d : Dart G) :
+    Dart (⟨G.vertices, G.edges ++ suffix⟩ : Graph) :=
+  (d.1.castLE (by simp), d.2)
+
+/-- Appending edges keeps the endpoint of every original indexed dart. -/
+theorem vertex_edgePrefixDart (G : Graph) (suffix : List (ℕ × ℕ)) (d : Dart G) :
+    (edgePrefixDart G suffix d).vertex = d.vertex := by
+  change (⟨G.vertices, G.edges ++ suffix⟩ : Graph).edgeEndpoint d.1.val d.2 =
+    G.edgeEndpoint d.1.val d.2
+  have hd := d.1.isLt
+  have hl : d.1.val < (G.edges ++ suffix).length := by rw [List.length_append]; omega
+  unfold Graph.edgeEndpoint
+  rw [List.getD_eq_getElem _ _ hl, List.getD_eq_getElem _ _ hd, List.getElem_append_left hd]
+
+/-- Drop an arbitrary trailing edge list from a genus-zero rotation, while keeping every
+face step between darts on the retained edges. Auxiliary loops and edges in different
+components are allowed. -/
+theorem exists_deleteEdgeSuffix (G : Graph) (suffix : List (ℕ × ℕ))
+    (r : RotationSystem (⟨G.vertices, G.edges ++ suffix⟩ : Graph))
+    (hG : ∀ w ∈ (⟨G.vertices, G.edges ++ suffix⟩ : Graph).incidenceVertices, w ∈ G.vertices)
+    (hr : r.NumericalGenusZero) :
+    ∃ s : RotationSystem G, s.NumericalGenusZero ∧
+      ∀ a b : Dart G, r.faceNext (edgePrefixDart G suffix a) = edgePrefixDart G suffix b →
+        s.faceNext a = b := by
+  induction suffix using List.reverseRecOn with
+  | nil =>
+    have hg : (⟨G.vertices, G.edges ++ []⟩ : Graph) = G := by simp
+    let e := graphEqDartEquiv hg
+    have hf (a b) : (e a).vertex = (e b).vertex ↔ a.vertex = b.vertex := by
+      rw [vertex_graphEqDartEquiv, vertex_graphEqDartEquiv]
+    have he : ∀ a, e a.reverse = (e a).reverse := reverse_graphEqDartEquiv hg
+    have hDecl : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices := by
+      simpa only [hg] using hG
+    have hPrefix (a : Dart G) : e (edgePrefixDart G [] a) = a :=
+      Prod.ext (Fin.ext (val_graphEqDartEquiv hg _)) (side_graphEqDartEquiv hg _)
+    refine ⟨r.transport e hf, r.numericalGenusZero_transport e hf he hG hDecl hr, fun a b h => ?_⟩
+    rw [← hPrefix a, ← hPrefix b, ← r.faceNext_transport e hf he, h]
+  | append_singleton suffix edge ih =>
+    let H : Graph := ⟨G.vertices, G.edges ++ suffix⟩
+    have hg : (⟨G.vertices, G.edges ++ (suffix ++ [edge])⟩ : Graph) =
+        lastEdgeGraph H edge.1 edge.2 := by
+      rcases edge with ⟨u, v⟩
+      simp only [H, lastEdgeGraph, List.append_assoc]
+    let e := graphEqDartEquiv hg
+    have hf (a b) : (e a).vertex = (e b).vertex ↔ a.vertex = b.vertex := by
+      rw [vertex_graphEqDartEquiv, vertex_graphEqDartEquiv]
+    have he : ∀ a, e a.reverse = (e a).reverse := reverse_graphEqDartEquiv hg
+    have hDecl : ∀ w ∈ (lastEdgeGraph H edge.1 edge.2).incidenceVertices,
+        w ∈ (lastEdgeGraph H edge.1 edge.2).vertices := by
+      change ∀ w ∈ (lastEdgeGraph H edge.1 edge.2).incidenceVertices, w ∈ G.vertices
+      simpa only [hg] using hG
+    let t := r.transport e hf
+    have ht : t.NumericalGenusZero := r.numericalGenusZero_transport e hf he hG hDecl hr
+    have hPrefix (a : Dart G) : e (edgePrefixDart G (suffix ++ [edge]) a) =
+        retainedLastEdgeDart H edge.1 edge.2 (edgePrefixDart G suffix a) :=
+      Prod.ext (Fin.ext (val_graphEqDartEquiv hg _)) (side_graphEqDartEquiv hg _)
+    obtain ⟨s, hs, hstep⟩ := ih t.deleteLastEdge (endpoints_declared_deleteLastEdge hDecl)
+      (t.numericalGenusZero_deleteLastEdge hDecl ht)
+    refine ⟨s, hs, fun a b h => hstep a b (t.faceNext_deleteLastEdge_of_step _ _ ?_)⟩
+    rw [← hPrefix a, ← hPrefix b]
+    exact (r.faceNext_transport e hf he _).symm.trans (congrArg e h)
 
 /-- A source equality, last-edge deletion and explicit target dart map preserve numerical
 genus. Neither endpoint name injection nor a connectedness/cofaciality hypothesis is needed.
@@ -41,8 +110,38 @@ theorem numericalGenusZero_deleteLastEdge_transport {S G T : Graph} {u v : ℕ}
   exact r.deleteLastEdge.numericalGenusZero_transport (H := T) e hv he
     (endpoints_declared_deleteLastEdge hS) hT (r.numericalGenusZero_deleteLastEdge hS hr)
 
+/-- A dart map commutes with reversal when its edge index depends only on the
+original edge index and it preserves end tags. -/
+theorem lift_reverse_of_index_and_tag {G H : Graph} (lift : Dart H → Dart G)
+    (index : ℕ → ℕ) (hi : ∀ d, (lift d).1.val = index d.1.val)
+    (ht : ∀ d, (lift d).2 = d.2) (d : Dart H) :
+    lift d.reverse = (lift d).reverse :=
+  Prod.ext (Fin.ext ((hi d.reverse).trans (hi d).symm))
+    ((ht d.reverse).trans (congrArg Bool.not (ht d).symm))
+
+/-- Deleting edges preserves endpoint declaration on the same vertex list. -/
+theorem endpoints_declared_of_edge_sublist {G H : Graph}
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (hv : H.vertices = G.vertices) (he : H.edges.Sublist G.edges) :
+    ∀ v ∈ H.incidenceVertices, v ∈ H.vertices := by
+  rw [hv]
+  exact fun v hv => hG v ((he.flatMap _).subset hv)
+
+/-- Away from both ends of the deleted edge, its skip rule keeps the old successor. -/
+theorem rotate_eq_of_skip_step {G : Graph} (o : Dart G) {d e : Dart G}
+    {next : Dart G → Dart G}
+    (step : d = e ∨ ∃ tag, d = (o.1, tag) ∧ next (o.1, tag) = e)
+    (hfront : d.vertex ≠ o.vertex) (hback : d.vertex ≠ o.reverse.vertex) : d = e := by
+  rcases step with he | ⟨tag, he, _⟩
+  · exact he
+  · have hidx := congrArg Prod.fst he
+    exact (Dart.eq_or_eq_reverse_of_edge_eq (d := d) (e := o) hidx).elim
+      (fun h => (hfront (congrArg Dart.vertex h)).elim)
+      (fun h => (hback (congrArg Dart.vertex h)).elim)
+
 /-- Delete one nonloop occurrence in a genus-zero rotation. The surviving darts lift to
-their original endpoint names, end tags, and edge indices. Their clockwise successor is
+their original endpoint names and end tags, and the lift covers exactly the unselected
+edge occurrences. Their clockwise successor is
 the original one unless it hits a deleted dart, in which case it skips that dart. -/
 theorem exists_numericalGenusZero_deleteNonloopEdge {G : Graph} (r : RotationSystem G)
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (hr : r.NumericalGenusZero)
@@ -51,6 +150,7 @@ theorem exists_numericalGenusZero_deleteNonloopEdge {G : Graph} (r : RotationSys
       H.vertices = G.vertices ∧ H.edges = G.edges.eraseIdx i.val ∧ s.NumericalGenusZero ∧
       (∀ d, (lift d).vertex = d.vertex ∧ (lift d).2 = d.2 ∧
         (lift d).1.val = if d.1.val < i.val then d.1.val else d.1.val + 1) ∧
+      (∀ d, d ∈ Set.range lift ↔ d.1 ≠ i) ∧
       ∀ a b, s.rotate a = b ↔ r.rotate (lift a) = lift b ∨
         ∃ tag, r.rotate (lift a) = (i, tag) ∧ r.rotate (i, tag) = lift b := by
   obtain ⟨H, u, v, p, hV, hEdges, _, hcoord, hpos, hlast, hu, hv⟩ := G.exists_lastEdge_reindex i
@@ -70,31 +170,43 @@ theorem exists_numericalGenusZero_deleteNonloopEdge {G : Graph} (r : RotationSys
       ((lastEdgeDartEquiv H u v).symm.injective (E.symm.injective h)))⟩
   have drop (tag : Bool) : E (i, tag) = lastEdgeDart H u v tag := by
     cases tag <;> exact Prod.ext hlast rfl
+  have drop' (tag : Bool) : E.symm (lastEdgeDart H u v tag) = (i, tag) :=
+    E.symm_apply_eq.mpr (drop tag).symm
+  have lift_apply (d : Dart H) : E.symm (retainedLastEdgeDart H u v d) = lift d := rfl
+  have avoids (d : Dart H) : (lift d).1 ≠ i := fun he => by
+    have hp : p (p.symm (retain d).1) = p i := congrArg p he
+    rw [p.apply_symm_apply, hlast] at hp
+    exact (Nat.ne_of_lt d.1.isLt) (congrArg Fin.val hp)
   refine ⟨H, t.deleteLastEdge, lift, hV, hEdges,
-    t.numericalGenusZero_deleteLastEdge hL ht, ?_, ?_⟩
+    t.numericalGenusZero_deleteLastEdge hL ht, ?_, ?_, ?_⟩
   · intro d
     have hx : (E (lift d)).vertex = (lift d).vertex := hvertex (lift d)
     rw [show E (lift d) = retain d from E.apply_symm_apply _] at hx
     refine ⟨hx.symm.trans (vertex_retainedLastEdgeDart H u v d), ?_, ?_⟩
     · rcases d with ⟨_, _ | _⟩ <;> rfl
-    · have hne : (lift d).1 ≠ i := fun he => by
-        have hp : p (p.symm (retain d).1) = p i := congrArg p he
-        rw [p.apply_symm_apply, hlast] at hp
-        exact (Nat.ne_of_lt d.1.isLt) (congrArg Fin.val hp)
-      have hp := hpos (lift d).1 hne
+    · have hp := hpos (lift d).1 (avoids d)
       change (p (p.symm (retain d).1)).val = _ at hp
       rw [p.apply_symm_apply] at hp
       change d.1.val = if (lift d).1 < i then (lift d).1.val else (lift d).1.val - 1 at hp
-      have hn : (lift d).1.val ≠ i.val := fun h => hne (Fin.ext h)
+      have hn : (lift d).1.val ≠ i.val := fun h => avoids d (Fin.ext h)
       split at hp <;> split_ifs <;> omega
+  · intro d
+    constructor
+    · rintro ⟨x, rfl⟩
+      exact avoids x
+    · intro hd
+      have he : E.symm ((lastEdgeDartEquiv H u v).symm
+          (lastEdgeDartEquiv H u v (E d))) = d := by simp
+      generalize lastEdgeDartEquiv H u v (E d) = code at he
+      rcases code with _ | _ | x
+      · exact (hd (congrArg Prod.fst ((drop' true).symm.trans he).symm)).elim
+      · exact (hd (congrArg Prod.fst ((drop' false).symm.trans he).symm)).elim
+      · exact ⟨x, he⟩
   · intro a b
     have skip (x y : Dart (lastEdgeGraph H u v)) :
         t.rotate x = y ↔ r.rotate (E.symm x) = E.symm y := by
       change E (r.rotate (E.symm x)) = y ↔ _
       exact E.eq_symm_apply.symm
-    have drop' (tag : Bool) : E.symm (lastEdgeDart H u v tag) = (i, tag) :=
-      E.symm_apply_eq.mpr (drop tag).symm
-    have lift_apply (d : Dart H) : E.symm (retainedLastEdgeDart H u v d) = lift d := rfl
     have hne : u ≠ v := by rwa [hu, hv]
     simpa only [skip, drop', lift_apply] using t.rotate_deleteLastEdge_eq_iff hne a b
 

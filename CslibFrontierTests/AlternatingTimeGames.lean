@@ -34,8 +34,8 @@ private theorem le_of_const (a : List Bool) :
 
 /-- The verifier bound: the framed moves followed by the instance. -/
 private theorem le_of_pair (a z : List Bool) (hz : z.length = 2) :
-    (encPair encBits encBits (a, z)).length ≤ 3 * ((encBits a).length + 1) + 3 := by
-  rw [length_encPair]
+    (encProd encBits encBits (a, z)).length ≤ 3 * ((encBits a).length + 1) + 3 := by
+  rw [length_encProd]
   simp only [encBits_apply, hz]
   omega
 

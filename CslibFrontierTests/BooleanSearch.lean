@@ -40,19 +40,19 @@ example :
       secondCoordinate (false, [true, false]) = true ∧
       ([false, false] : List Bool).headD false = false) ∧
     runPrefix measurementTest (true, 2) 4 = (4, (2, (true, some [true, false]))) ∧
-    (encPair encNat (encPair encUnary (encPair encBool (encOption (encList encBool))))
+    (encProd encNat (encProd encUnary (encProd encBool (encOption (encList encBool))))
       (runPrefix measurementTest (true, 2) 4)).length ≤ 22 :=
   ⟨by decide, by decide, by decide, by decide, by decide,
    length_prefix_le measurementTest (true, 2) 4 (by decide)⟩
 
 private theorem measurementTest_polyTime :
-    ComputableInPolyTime measurementTest (encPair encBool (encList encBool)) encBool := by
+    ComputableInPolyTime measurementTest (encProd encBool (encList encBool)) encBool := by
   have hword := ComputableInPolyTime.snd encBool (encList encBool)
   have hctx := ComputableInPolyTime.fst encBool (encList encBool)
   exact ((ComputableInPolyTime.headD false).comp hword).beq hctx
 
 private noncomputable def measurementCertificate :
-    NativeCertificate measurementTest (encPair encBool (encList encBool)) encBool :=
+    NativeCertificate measurementTest (encProd encBool (encList encBool)) encBool :=
   NativeCertificate.ofPolyTime measurementTest_polyTime
 
 -- Step-certificate polynomiality, `ComputableInO` search bound, native computability, and
@@ -60,11 +60,11 @@ private noncomputable def measurementCertificate :
 example :
     (stepCertificate measurementCertificate).IsPolynomial ∧
     (∃ overhead workspace : Bool × ℕ → ℕ,
-      PolyBounded (fun p => (encPair encBool encUnary p).length) overhead ∧
-      PolyBounded (fun p => (encPair encBool encUnary p).length) workspace ∧
-      ComputableInO (run measurementTest) (encPair encBool encUnary)
+      PolyBounded (fun p => (encProd encBool encUnary p).length) overhead ∧
+      PolyBounded (fun p => (encProd encBool encUnary p).length) workspace ∧
+      ComputableInO (run measurementTest) (encProd encBool encUnary)
         (encOption (encList encBool)) (fun p => (2 ^ p.2 + 1) * overhead p) workspace) ∧
-    IsComputable (run measurementTest) (encPair encBool encUnary) (encOption (encList encBool)) ∧
+    IsComputable (run measurementTest) (encProd encBool encUnary) (encOption (encList encBool)) ∧
     (∃ word, run measurementTest (true, 2) = some word ∧
       word.length = 2 ∧ measurementTest (true, word) = true) :=
   ⟨stepCertificate_isPolynomial _ (NativeCertificate.ofPolyTime_isPolynomial _),
