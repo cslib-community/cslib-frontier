@@ -19,20 +19,21 @@ Closed-interval range queries (`rangeR`) over the linked-leaf `PFunctor.FreeM` p
 sequential leaf-chain scan of [Comer][Comer1979], Section 3 ("B+-Trees", Figure 13, pp. 129–130).
 
 Unlike a classic B-tree range walk (which traverses two root-to-leaf boundary paths for up to
-`2 * height + K / (t - 1)` page reads), `rangeR`:
+`2 * height + K / (t - 1)` page reads), `rangeR heightFuel leafFuel lo hi root`:
 1. Returns `[]` with `0` page reads when `¬ lo ≤ hi`.
-2. Descends **once** from `root` to the leaf for `lo` using `routeChild` (`≤ tr.height` page
-   reads), scanning that landing leaf in memory.
-3. Follows `NodeView.leaf _ next` links via `scanLeafChain` only while every entry in the current
-   leaf satisfies `p.1 ≤ hi`, stopping immediately upon hitting a key `> hi` or `none`.
+2. Descends **once** from `root` to the leaf for `lo` via `locateLeafR heightFuel lo root`
+   (`≤ tr.height` page reads), scanning that landing leaf in memory.
+3. Follows `NodeView.leaf _ next` links via `scanLeafChain lo hi leafFuel next` only while every
+   entry in the current leaf satisfies `p.1 ≤ hi`, stopping immediately upon hitting a key `> hi`
+   or `none`.
 
 Because every leaf strictly after the landing leaf has all keys `> lo` and (except possibly the
 final stopping leaf) all keys `≤ hi`, every non-final linked leaf contributes all of its at least
 `t - 1` entries to `BPlusTree.range lo hi tr`. Consequently, on any well-formed `IsWF t tr` with
-`Denotes s root tr` and `tr.height + tr.leaves.length - 1 ≤ fuel`:
-* `eval s (rangeR fuel lo hi root) = BPlusTree.range lo hi tr`, and
-* `countQueries s (rangeR fuel lo hi root) ≤ tr.height + (BPlusTree.range lo hi tr).length / (t - 1)
-  + 1 ≤ Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2`.
+`Denotes s root tr`, `tr.height ≤ heightFuel`, and `tr.leaves.length - 1 ≤ leafFuel`:
+* `eval s (rangeR heightFuel leafFuel lo hi root) = BPlusTree.range lo hi tr`, and
+* `countQueries s (rangeR heightFuel leafFuel lo hi root) ≤ tr.height + (BPlusTree.range lo hi
+  tr).length / (t - 1) + 1 ≤ Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2`.
 
 ## Main definitions
 
@@ -42,14 +43,12 @@ final stopping leaf) all keys `≤ hi`, every non-final linked leaf contributes 
 
 ## Main results
 
-* `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_rangeR_le_fuel`: universal `≤ fuel`
-  page-read bound over arbitrary stores.
+* `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_rangeR_le_fuel`: universal
+  `≤ heightFuel + leafFuel` page-read bound over arbitrary stores.
 * `Cslib.DataStructure.BPlusTree.NodeAccess.eval_rangeR`: exact agreement with `BPlusTree.range`.
 * `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_rangeR_le`,
   `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_rangeR_le_log`: sharp single-descent
   `tr.height + K / (t - 1) + 1` and `O(log_t N + K / t)` page-read bounds.
-* `Cslib.DataStructure.BPlusTree.NodeAccess.leaves_length_pred_le_size`: `tr.leaves.length - 1 ≤
-  tr.size` on any well-formed B+-tree (so `tr.height + tr.size ≤ fuel` always supplies enough fuel).
 
 ## References
 
@@ -86,23 +85,23 @@ variable {α β H : Type} [LinearOrder α]
     | .node _ _ => pure []
 
 /-- Linked-leaf closed-interval query `[lo, hi]` on a B+-tree: descends once to the leaf for `lo`
-and scans linked leaf pages via `scanLeafChain` ([Comer1979], Section 3, pp. 129–130). -/
-@[expose] def rangeR : ℕ → α → α → H → NodeM α β H (List (α × β))
-  | 0, _, _, _ => pure []
-  | fuel + 1, lo, hi, h =>
-    if lo ≤ hi then do
-      match ← readNode h with
-      | .leaf entries next =>
-        let here := SortedAssoc.range lo hi entries
-        if entries.all fun p => decide (p.1 ≤ hi) then
-          return here ++ (← scanLeafChain lo hi fuel next)
-        else
-          pure here
-      | .node first rest => rangeR fuel lo hi (routeChild lo first rest)
-    else
-      pure []
+via `locateLeafR` (budget `heightFuel`) and scans linked leaf pages via `scanLeafChain` (budget
+`leafFuel`) ([Comer1979], Section 3, pp. 129–130). -/
+@[expose] def rangeR (heightFuel leafFuel : ℕ) (lo hi : α) (root : H) :
+    NodeM α β H (List (α × β)) :=
+  if lo ≤ hi then do
+    match ← locateLeafR heightFuel lo root with
+    | none => pure []
+    | some (entries, next) =>
+      let here := SortedAssoc.range lo hi entries
+      if entries.all fun p => decide (p.1 ≤ hi) then
+        return here ++ (← scanLeafChain lo hi leafFuel next)
+      else
+        pure here
+  else
+    pure []
 
-/-! ### Universal `≤ fuel` bound -/
+/-! ### Universal fuel bound -/
 
 private theorem countQueries_scanLeafChain_le_fuel (s : Store α β H) (lo hi : α) (fuel : ℕ)
     (cur : Option H) :
@@ -124,25 +123,25 @@ private theorem countQueries_scanLeafChain_le_fuel (s : Store α β H) (lo hi : 
           omega
         · simp only [countQueries_pure]; omega
 
-/-- Under every store `s` (even cyclic or malformed), `rangeR` issues at most `fuel` page reads. -/
-theorem countQueries_rangeR_le_fuel (s : Store α β H) (fuel : ℕ) (lo hi : α) (root : H) :
-    countQueries s (rangeR fuel lo hi root) ≤ fuel := by
-  induction fuel generalizing root with
-  | zero => exact le_rfl
-  | succ fuel ih =>
-    simp only [rangeR]
-    split_ifs
-    · simp only [countQueries_bind, countQueries_readNode, eval_readNode]
-      cases s root with
-      | node first rest => dsimp only; have := ih (routeChild lo first rest); omega
-      | leaf entries next =>
-        dsimp only
-        split_ifs
-        · simp only [countQueries_bind, countQueries_pure]
-          have := countQueries_scanLeafChain_le_fuel s lo hi fuel next
-          omega
-        · simp only [countQueries_pure]; omega
-    · simp only [countQueries_pure, Nat.zero_le]
+/-- Under every store `s` (even cyclic or malformed), `rangeR heightFuel leafFuel` issues at most
+`heightFuel + leafFuel` page reads. -/
+theorem countQueries_rangeR_le_fuel (s : Store α β H) (heightFuel leafFuel : ℕ)
+    (lo hi : α) (root : H) :
+    countQueries s (rangeR heightFuel leafFuel lo hi root) ≤ heightFuel + leafFuel := by
+  simp only [rangeR]
+  split_ifs
+  · simp only [countQueries_bind]
+    have h1 := countQueries_locateLeafR_le_fuel s heightFuel lo root
+    cases eval s (locateLeafR heightFuel lo root) with
+    | none => dsimp only; simp only [countQueries_pure]; omega
+    | some p =>
+      dsimp only
+      split_ifs
+      · simp only [countQueries_bind, countQueries_pure]
+        have h2 := countQueries_scanLeafChain_le_fuel s lo hi leafFuel p.2
+        omega
+      · simp only [countQueries_pure]; omega
+  · simp only [countQueries_pure, Nat.zero_le]
 
 /-! ### Leaf-chain scan exactness and `K / (t - 1) + 1` bound -/
 
@@ -150,14 +149,6 @@ private def leafChainVisits (hi : α) : List (List (α × β)) → ℕ
   | [] => 0
   | entries :: rest =>
     1 + if entries.all fun p => decide (p.1 ≤ hi) then leafChainVisits hi rest else 0
-
-private theorem leafChainVisits_le_length (hi : α) (ls : List (List (α × β))) :
-    leafChainVisits hi ls ≤ ls.length := by
-  induction ls with
-  | nil => exact le_rfl
-  | cons entries rest ih =>
-    simp only [leafChainVisits, List.length_cons]
-    split_ifs <;> omega
 
 private theorem range_append_of_not_all_le_hi {lo hi : α} {entries tail : List (α × β)}
     (hs : (entries ++ tail).IsSortedAssoc)
@@ -255,175 +246,75 @@ private theorem leafChainVisits_le_div {t : ℕ} (ht : 2 ≤ t) {lo hi : α} {ls
 
 /-! ### Exact `rangeR` agreement and single-descent `height + K / (t - 1) + 1` bound -/
 
-private theorem rangeR_leaf_spec {t : ℕ} (ht : 2 ≤ t) {s : Store α β H} {lo hi : α}
-    (hlohi : lo ≤ hi) {fuel : ℕ} {h : H} {entries : List (α × β)} {after : Option H}
-    {post : List (List (α × β))} (hsh : s h = .leaf entries after)
-    (hlc : LeafChain s after post none) (hs : (entries ++ post.flatten).IsSortedAssoc)
-    (hpost : ∀ p ∈ post.flatten, lo < p.1) (hlen : ∀ l ∈ post, t - 1 ≤ l.length)
-    (hpf : post.length ≤ fuel) :
-    eval s (rangeR (fuel + 1) lo hi h) = SortedAssoc.range lo hi (entries ++ post.flatten) ∧
-      countQueries s (rangeR (fuel + 1) lo hi h) ≤
-        1 + (SortedAssoc.range lo hi (entries ++ post.flatten)).length / (t - 1) + 1 := by
-  have hsr : post.flatten.IsSortedAssoc := (List.isSortedAssoc_append_iff.mp hs).2.1
-  simp only [rangeR, hlohi, ↓reduceIte, eval_bind, countQueries_bind, eval_readNode,
-    countQueries_readNode, hsh]
-  cases hall : entries.all fun p => decide (p.1 ≤ hi)
-  · simp only [Bool.false_eq_true, ↓reduceIte, eval_pure, countQueries_pure, Nat.add_zero]
-    exact ⟨(range_append_of_not_all_le_hi hs hall).symm,
-      (Nat.le_add_right 1 _).trans (Nat.le_add_right _ 1)⟩
-  · obtain ⟨hev, hq⟩ := scanLeafChain_spec (lo := lo) (hi := hi) hlc hsr hpf
-    have hv := leafChainVisits_le_div ht (lo := lo) (hi := hi) hlen
-      (fun p hp => (hpost p hp).le)
-    have hlen_le : (SortedAssoc.range lo hi post.flatten).length ≤
-        (SortedAssoc.range lo hi (entries ++ post.flatten)).length := by
-      rw [SortedAssoc.range_append, List.length_append]; omega
-    have hdiv_le := Nat.div_le_div_right (c := t - 1) hlen_le
-    simp only [↓reduceIte, eval_bind, countQueries_bind, eval_pure, countQueries_pure,
-      hev, hq, Nat.add_zero]
-    exact ⟨SortedAssoc.range_append.symm, by omega⟩
-
-private theorem rangeR_spec_linked {t : ℕ} {s : Store α β H} {lo hi : α} (hlohi : lo ≤ hi)
-    {fuel : ℕ} {h fl : H} {after : Option H} {tr : BPlusTree α β}
-    {post : List (List (α × β))}
-    (hd : DenotesLinked s h tr fl after)
-    (hsi : BPlusTree.SearchInvariant t tr)
-    (hlc : LeafChain s after post none)
-    (hs : (tr.toList ++ post.flatten).IsSortedAssoc)
-    (hpost : ∀ p ∈ post.flatten, lo < p.1)
-    (hlen : ∀ l ∈ post, t - 1 ≤ l.length)
-    (hf : tr.height + tr.leaves.length + post.length - 1 ≤ fuel) :
-    eval s (rangeR fuel lo hi h) = SortedAssoc.range lo hi (tr.toList ++ post.flatten) ∧
-      countQueries s (rangeR fuel lo hi h) ≤
-        tr.height + (SortedAssoc.range lo hi (tr.toList ++ post.flatten)).length / (t - 1) + 1 := by
-  induction tr generalizing fuel h fl after post with
-  | leaf entries =>
-    simp only [BPlusTree.height_leaf, BPlusTree.leaves_leaf, List.length_singleton] at hf
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      obtain ⟨hsh, _⟩ := (denotesLinked_leaf_iff s h entries fl after).mp hd
-      rw [BPlusTree.toList_leaf] at hs ⊢
-      rw [BPlusTree.height_leaf]
-      exact rangeR_leaf_spec hsi.two_le hlohi hsh hlc hs hpost hlen (by omega)
-  | node first rest ih₁ ih₂ =>
-    have hfirst_pos := BPlusTree.height_pos (tr := first)
-    have hpos := BPlusTree.height_first_succ_le (first := first) (rest := rest)
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      obtain ⟨f, rs, hsh, hbr⟩ := (denotesLinked_node_iff s h first rest fl after).mp hd
-      obtain ⟨c, fl_c, after_c, pre₁, post₁, hmem, hdc, hsi_c, hlv₁, hlc₁, hpre₁, hpost₁, hlen₁⟩ :=
-        routeChild_search (k := lo) hbr hsi
-      have hch_ht := BPlusTree.height_succ_le_of_mem_children hmem
-      have hto_eq : (BPlusTree.node first rest).toList ++ post.flatten =
-          pre₁.flatten ++ (c.toList ++ (post₁ ++ post).flatten) := by
-        simp only [BPlusTree.toList, hlv₁, List.flatten_append, List.append_assoc]
-      have hrange_eq :
-          SortedAssoc.range lo hi ((BPlusTree.node first rest).toList ++ post.flatten) =
-            SortedAssoc.range lo hi (c.toList ++ (post₁ ++ post).flatten) := by
-        rw [hto_eq, SortedAssoc.range_append,
-          SortedAssoc.range_eq_nil_iff.mpr fun p hp => Or.inl (hpre₁ p hp), List.nil_append]
-      have hsc : (c.toList ++ (post₁ ++ post).flatten).IsSortedAssoc :=
-        (List.isSortedAssoc_append_iff.mp (hto_eq ▸ hs)).2.1
-      have hpost' : ∀ p ∈ (post₁ ++ post).flatten, lo < p.1 := fun p hp =>
-        (List.mem_append.mp (List.flatten_append ▸ hp)).elim (hpost₁ p) (hpost p)
-      have hlen' : ∀ l ∈ post₁ ++ post, t - 1 ≤ l.length := fun l hl =>
-        (List.mem_append.mp hl).elim (hlen₁ l) (hlen l)
-      have hcf : c.height + c.leaves.length + (post₁ ++ post).length - 1 ≤ fuel := by
-        rw [hlv₁, List.length_append, List.length_append] at hf
-        rw [List.length_append]; omega
-      have hrec : eval s (rangeR fuel lo hi (routeChild lo f rs)) =
-            SortedAssoc.range lo hi (c.toList ++ (post₁ ++ post).flatten) ∧
-          countQueries s (rangeR fuel lo hi (routeChild lo f rs)) ≤
-            c.height + (SortedAssoc.range lo hi (c.toList ++ (post₁ ++ post).flatten)).length /
-              (t - 1) + 1 := by
-        simp only [BPlusTree.children_node, List.mem_cons, List.mem_map] at hmem
-        rcases hmem with rfl | ⟨e, he, rfl⟩
-        · exact ih₁ hdc hsi_c (hlc₁.append hlc) hsc hpost' hlen' hcf
-        · exact ih₂ e he hdc hsi_c (hlc₁.append hlc) hsc hpost' hlen' hcf
-      simp only [rangeR, hlohi, ↓reduceIte, eval_bind, countQueries_bind, eval_readNode,
-        countQueries_readNode, hsh, hrange_eq]
-      exact ⟨hrec.1, by omega⟩
-
-private theorem rangeR_spec {t : ℕ} {s : Store α β H} {fuel : ℕ} {root : H} {tr : BPlusTree α β}
-    (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
-    (hf : tr.height + tr.leaves.length - 1 ≤ fuel) (lo hi : α) :
-    eval s (rangeR fuel lo hi root) = BPlusTree.range lo hi tr ∧
-      countQueries s (rangeR fuel lo hi root) ≤
+private theorem rangeR_spec {t : ℕ} {s : Store α β H} {heightFuel leafFuel : ℕ} {root : H}
+    {tr : BPlusTree α β} (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
+    (hh : tr.height ≤ heightFuel) (hl : tr.leaves.length - 1 ≤ leafFuel) (lo hi : α) :
+    eval s (rangeR heightFuel leafFuel lo hi root) = BPlusTree.range lo hi tr ∧
+      countQueries s (rangeR heightFuel leafFuel lo hi root) ≤
         tr.height + (BPlusTree.range lo hi tr).length / (t - 1) + 1 := by
   by_cases hlohi : lo ≤ hi
-  · obtain ⟨fl, hdl⟩ := hd
-    have hspec := rangeR_spec_linked hlohi hdl hwf.searchInvariant
-      (post := []) rfl (by simpa only [List.flatten_nil, List.append_nil] using hwf.sorted)
-      (by simp) (by simp) (by simpa only [List.length_nil, Nat.add_zero] using hf)
-    simpa only [List.flatten_nil, List.append_nil, ← BPlusTree.range_eq hwf lo hi] using hspec
+  · obtain ⟨_, hdl⟩ := hd
+    obtain ⟨⟨entries, nxt, pre, post, hev, hlv, hlc, hpre, hpost, hlen⟩, hq⟩ :=
+      locateLeafR_spec (fuel := heightFuel) (k := lo) hdl hwf.searchInvariant hh
+    have hto : tr.toList = pre.flatten ++ (entries ++ post.flatten) := by
+      simp only [BPlusTree.toList, hlv, List.flatten_append, List.flatten_cons]
+    have hs : (entries ++ post.flatten).IsSortedAssoc :=
+      (List.isSortedAssoc_append_iff.mp (hto ▸ hwf.sorted)).2.1
+    have hrange : BPlusTree.range lo hi tr = SortedAssoc.range lo hi (entries ++ post.flatten) := by
+      rw [BPlusTree.range_eq hwf, hto, SortedAssoc.range_append,
+        SortedAssoc.range_eq_nil_iff.mpr fun p hp => Or.inl (hpre p hp), List.nil_append]
+    simp only [rangeR, hlohi, ↓reduceIte, eval_bind, countQueries_bind, hev, hrange]
+    cases hall : entries.all fun p => decide (p.1 ≤ hi)
+    · simp only [Bool.false_eq_true, ↓reduceIte, eval_pure, countQueries_pure, Nat.add_zero]
+      exact ⟨(range_append_of_not_all_le_hi hs hall).symm,
+        hq.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 1))⟩
+    · have hpf : post.length ≤ leafFuel := by
+        rw [hlv, List.length_append, List.length_cons] at hl; omega
+      have hsr : post.flatten.IsSortedAssoc := (List.isSortedAssoc_append_iff.mp hs).2.1
+      obtain ⟨hev', hq'⟩ := scanLeafChain_spec (lo := lo) (hi := hi) hlc hsr hpf
+      have hv := leafChainVisits_le_div hwf.two_le (lo := lo) (hi := hi) hlen
+        (fun p hp => (hpost p hp).le)
+      have hlen_le : (SortedAssoc.range lo hi post.flatten).length ≤
+          (SortedAssoc.range lo hi (entries ++ post.flatten)).length := by
+        rw [SortedAssoc.range_append, List.length_append]; omega
+      have hdiv_le := Nat.div_le_div_right (c := t - 1) hlen_le
+      simp only [↓reduceIte, eval_bind, countQueries_bind, eval_pure, countQueries_pure,
+        hev', hq', Nat.add_zero]
+      exact ⟨SortedAssoc.range_append.symm, by omega⟩
   · have hnil : BPlusTree.range lo hi tr = [] := by
       rw [BPlusTree.range_eq hwf, SortedAssoc.range_eq_nil_iff]
       intro p _
       by_cases h : p.1 < lo
       · exact Or.inl h
       · exact Or.inr (lt_of_lt_of_le (not_le.mp hlohi) (not_lt.mp h))
-    cases fuel <;> simp only [rangeR, hlohi, ↓reduceIte, eval_pure, countQueries_pure, hnil,
+    simp only [rangeR, hlohi, ↓reduceIte, eval_pure, countQueries_pure, hnil,
       Nat.zero_le, and_self]
 
-/-- On a well-formed B+-tree, `rangeR` evaluates to `BPlusTree.range` whenever `Denotes s root tr`
-and `tr.height + tr.leaves.length - 1 ≤ fuel`. -/
-theorem eval_rangeR {t : ℕ} {s : Store α β H} {fuel : ℕ} {root : H} {tr : BPlusTree α β}
-    (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
-    (hf : tr.height + tr.leaves.length - 1 ≤ fuel) (lo hi : α) :
-    eval s (rangeR fuel lo hi root) = BPlusTree.range lo hi tr :=
-  (rangeR_spec hwf hd hf lo hi).1
+/-- On a well-formed B+-tree, `rangeR` evaluates to `BPlusTree.range` whenever `Denotes s root tr`,
+`tr.height ≤ heightFuel`, and `tr.leaves.length - 1 ≤ leafFuel`. -/
+theorem eval_rangeR {t : ℕ} {s : Store α β H} {heightFuel leafFuel : ℕ} {root : H}
+    {tr : BPlusTree α β} (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
+    (hh : tr.height ≤ heightFuel) (hl : tr.leaves.length - 1 ≤ leafFuel) (lo hi : α) :
+    eval s (rangeR heightFuel leafFuel lo hi root) = BPlusTree.range lo hi tr :=
+  (rangeR_spec hwf hd hh hl lo hi).1
 
 /-- Sharp single-descent linked-leaf page-read bound for `rangeR` on a well-formed B+-tree:
-`countQueries s (rangeR fuel lo hi root) ≤ tr.height + (BPlusTree.range lo hi tr).length / (t - 1)
-+ 1`. -/
-theorem countQueries_rangeR_le {t : ℕ} {s : Store α β H} {fuel : ℕ} {root : H} {tr : BPlusTree α β}
-    (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
-    (hf : tr.height + tr.leaves.length - 1 ≤ fuel) (lo hi : α) :
-    countQueries s (rangeR fuel lo hi root) ≤
+`countQueries s (rangeR heightFuel leafFuel lo hi root) ≤ tr.height + (BPlusTree.range lo hi
+tr).length / (t - 1) + 1`. -/
+theorem countQueries_rangeR_le {t : ℕ} {s : Store α β H} {heightFuel leafFuel : ℕ} {root : H}
+    {tr : BPlusTree α β} (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
+    (hh : tr.height ≤ heightFuel) (hl : tr.leaves.length - 1 ≤ leafFuel) (lo hi : α) :
+    countQueries s (rangeR heightFuel leafFuel lo hi root) ≤
       tr.height + (BPlusTree.range lo hi tr).length / (t - 1) + 1 :=
-  (rangeR_spec hwf hd hf lo hi).2
+  (rangeR_spec hwf hd hh hl lo hi).2
 
 /-- Sharp logarithmic `O(log_t N + K / t)` page-read bound for linked-leaf `rangeR` on a
 well-formed B+-tree. -/
-theorem countQueries_rangeR_le_log {t : ℕ} {s : Store α β H} {fuel : ℕ} {root : H}
+theorem countQueries_rangeR_le_log {t : ℕ} {s : Store α β H} {heightFuel leafFuel : ℕ} {root : H}
     {tr : BPlusTree α β} (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
-    (hf : tr.height + tr.leaves.length - 1 ≤ fuel) (lo hi : α) :
-    countQueries s (rangeR fuel lo hi root) ≤
+    (hh : tr.height ≤ heightFuel) (hl : tr.leaves.length - 1 ≤ leafFuel) (lo hi : α) :
+    countQueries s (rangeR heightFuel leafFuel lo hi root) ≤
       Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2 :=
-  (countQueries_rangeR_le hwf hd hf lo hi).trans (by have := hwf.height_le_log; omega)
-
-omit [LinearOrder α] in
-private theorem length_le_length_flatten_of_pos {ls : List (List (α × β))}
-    (hpos : ∀ l ∈ ls, 1 ≤ l.length) : ls.length ≤ ls.flatten.length := by
-  induction ls with
-  | nil => exact le_rfl
-  | cons l ls ih =>
-    simp only [List.length_cons, List.flatten_cons, List.length_append]
-    have h1 := hpos l List.mem_cons_self
-    have h2 := ih fun l' hl' => hpos l' (List.mem_cons_of_mem _ hl')
-    omega
-
-/-- On any well-formed B+-tree, `tr.leaves.length - 1 ≤ tr.size` (so `tr.height + tr.size` always
-suffices as `fuel` for `rangeR`). -/
-theorem leaves_length_pred_le_size {t : ℕ} {tr : BPlusTree α β} (hwf : BPlusTree.IsWF t tr) :
-    tr.leaves.length - 1 ≤ tr.size := by
-  cases tr with
-  | leaf entries => simp [BPlusTree.leaves_leaf]
-  | node first rest =>
-    have ht := hwf.two_le
-    have hpos : ∀ l ∈ (BPlusTree.node first rest).leaves, 1 ≤ l.length := by
-      simp only [BPlusTree.leaves_node, BPlusTree.leavesRest_eq_flatMap, List.mem_append,
-        List.mem_flatMap]
-      rintro l (hl | ⟨e, he, hl⟩)
-      · have := le_length_of_mem_leaves (hwf.occupied_of_mem_children first List.mem_cons_self) l hl
-        omega
-      · have := le_length_of_mem_leaves
-          (hwf.occupied_of_mem_children e.child (List.mem_cons_of_mem _ (List.mem_map_of_mem he)))
-          l hl
-        omega
-    have := length_le_length_flatten_of_pos hpos
-    rw [BPlusTree.size, BPlusTree.toList]
-    omega
+  (countQueries_rangeR_le hwf hd hh hl lo hi).trans (by have := hwf.height_le_log; omega)
 
 end Cslib.DataStructure.BPlusTree.NodeAccess

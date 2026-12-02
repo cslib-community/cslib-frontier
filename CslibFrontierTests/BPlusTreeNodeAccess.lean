@@ -115,16 +115,16 @@ example :
 * `[1, 4]` stops early at leaf 2 upon seeing key `5 > 4` (`[0, 1, 2]`, `3` reads),
 * `[9, 2]` (inverted interval) returns `[]` with `0` page reads. -/
 example :
-    eval bplus3Store (rangeR 5 2 9 0) =
+    eval bplus3Store (rangeR 2 3 2 9 0) =
         [(2, "b"), (3, "c"), (4, "d"), (5, "e"), (6, "f"), (7, "g"), (8, "h"), (9, "i")] ∧
-      queryTrace bplus3Store (rangeR 5 2 9 0) = [0, 1, 2, 3, 4] ∧
-      countQueries bplus3Store (rangeR 5 2 9 0) = 5 ∧
+      queryTrace bplus3Store (rangeR 2 3 2 9 0) = [0, 1, 2, 3, 4] ∧
+      countQueries bplus3Store (rangeR 2 3 2 9 0) = 5 ∧
       lruIOCost paramsOneBlock ∅
-        (wordLayoutBlockTrace 4 bplus3Store (fun h => 4 * h) (fun _ => 4) (rangeR 5 2 9 0)) = 5 ∧
-      eval bplus3Store (rangeR 5 1 4 0) = [(1, "a"), (2, "b"), (3, "c"), (4, "d")] ∧
-      queryTrace bplus3Store (rangeR 5 1 4 0) = [0, 1, 2] ∧
-      eval bplus3Store (rangeR 5 9 2 0) = [] ∧
-      countQueries bplus3Store (rangeR 5 9 2 0) = 0 := by
+        (wordLayoutBlockTrace 4 bplus3Store (fun h => 4 * h) (fun _ => 4) (rangeR 2 3 2 9 0)) = 5 ∧
+      eval bplus3Store (rangeR 2 3 1 4 0) = [(1, "a"), (2, "b"), (3, "c"), (4, "d")] ∧
+      queryTrace bplus3Store (rangeR 2 3 1 4 0) = [0, 1, 2] ∧
+      eval bplus3Store (rangeR 2 3 9 2 0) = [] ∧
+      countQueries bplus3Store (rangeR 2 3 9 2 0) = 0 := by
   refine ⟨by decide, by decide, by decide, ?_, by decide, by decide, by decide, by decide⟩
   rw [lruIOCost_empty]; decide
 
@@ -141,10 +141,10 @@ stores terminate cleanly within their fuel bounds. -/
 example :
     IsWF 3 (BPlusTree.leaf ([] : List (ℕ × String))) ∧
       Denotes emptyLeafStore 0 (BPlusTree.leaf []) ∧
-      eval emptyLeafStore (rangeR 1 0 10 0) = [] ∧
-      countQueries emptyLeafStore (rangeR 1 0 10 0) = 1 ∧
+      eval emptyLeafStore (rangeR 1 0 0 10 0) = [] ∧
+      countQueries emptyLeafStore (rangeR 1 0 0 10 0) = 1 ∧
       countQueries cyclicStore (lookupR 4 1 0) = 4 ∧
-      countQueries cyclicStore (rangeR 4 0 5 1) = 4 := by
+      countQueries cyclicStore (rangeR 1 3 0 5 1) = 4 := by
   refine ⟨by decide, ⟨0, (denotesLinked_leaf_iff ..).mpr ⟨rfl, rfl⟩⟩,
     by decide, by decide, by decide, by decide⟩
 

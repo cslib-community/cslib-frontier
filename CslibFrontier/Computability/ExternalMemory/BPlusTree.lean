@@ -119,15 +119,15 @@ per node, `rangeR` incurs at most
 `c * (Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2)` block transfers under
 LRU (and hence also under the ideal cache); see `BPlusTree.NodeAccess.eval_rangeR` for evaluation
 correctness. -/
-theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t heightFuel leafFuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
-    (hf : tr.height + tr.leaves.length - 1 ≤ fuel)
+    (hh : tr.height ≤ heightFuel) (hl : tr.leaves.length - 1 ≤ leafFuel)
     (hc : ∀ h, (layout h).length ≤ c) (lo hi : α) :
-    lruIOCost P s₀ (oracleBlockTrace s layout (rangeR fuel lo hi root)) ≤
+    lruIOCost P s₀ (oracleBlockTrace s layout (rangeR heightFuel leafFuel lo hi root)) ≤
       c * (Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2) :=
   (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
-    (Nat.mul_le_mul_left c (countQueries_rangeR_le_log hwf hd hf lo hi))
+    (Nat.mul_le_mul_left c (countQueries_rangeR_le_log hwf hd hh hl lo hi))
 
 /-- **Word-level aligned external-memory linked-leaf B+-tree range query (`O(log_t N + K / t)`
 I/Os):** given caller-supplied `B`-aligned node addresses (`P.blockSize ∣ addr h`) and abstract
@@ -135,14 +135,15 @@ per-node word-size bounds `words h ≤ c * B` (not derived from a concrete Word-
 `NodeView`), scanning `[addr h, addr h + words h)` per visited page incurs at most
 `c * (Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2)` I/Os under LRU (and
 hence under the ideal cache) for every `M ≥ B` (including a single-block cache `M = B`). -/
-theorem rangeR_wordLayout_lruIOCost_empty_le_log (P : Params) {t fuel c : ℕ}
+theorem rangeR_wordLayout_lruIOCost_empty_le_log (P : Params) {t heightFuel leafFuel c : ℕ}
     {s : Store α β H} {addr words : H → ℕ} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
-    (hf : tr.height + tr.leaves.length - 1 ≤ fuel)
+    (hh : tr.height ≤ heightFuel) (hl : tr.leaves.length - 1 ≤ leafFuel)
     (hdvd : ∀ h, P.blockSize ∣ addr h) (hwords : ∀ h, words h ≤ c * P.blockSize) (lo hi : α) :
-    lruIOCost P ∅ (wordLayoutBlockTrace P.blockSize s addr words (rangeR fuel lo hi root)) ≤
+    lruIOCost P ∅
+        (wordLayoutBlockTrace P.blockSize s addr words (rangeR heightFuel leafFuel lo hi root)) ≤
       c * (Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2) :=
   (lruIOCost_wordLayoutBlockTrace_empty_le_of_dvd P s addr words hdvd hwords _).trans
-    (Nat.mul_le_mul_left c (countQueries_rangeR_le_log hwf hd hf lo hi))
+    (Nat.mul_le_mul_left c (countQueries_rangeR_le_log hwf hd hh hl lo hi))
 
 end Cslib.ExternalMemory.BPlusTree

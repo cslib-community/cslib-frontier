@@ -58,9 +58,8 @@ Read-only point and extremal queries (`minR`, `maxR`, `lookupR`, `succR`) over t
   `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_lookupR_le`,
   `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_succR_le`, and their `*_le_log`
   corollaries: sharp height and `O(log_t N)` page-read bounds.
-* `Cslib.DataStructure.BPlusTree.NodeAccess.routeChild_search`,
-  `Cslib.DataStructure.BPlusTree.NodeAccess.locateLeafR_spec`: leaf-partition invariants reused by
-  linked-leaf range queries.
+* `Cslib.DataStructure.BPlusTree.NodeAccess.locateLeafR_spec`: leaf-partition invariant reused by
+  linked-leaf range queries (`Cslib.DataStructure.BPlusTree.NodeAccess.rangeR`).
 
 ## References
 
@@ -108,52 +107,27 @@ leaf. -/
     | .node first rest => maxR fuel (lastChild first rest)
 
 theorem countQueries_minR_le_fuel (s : Store α β H) (fuel : ℕ) (root : H) :
-    countQueries s (minR fuel root) ≤ fuel := by
-  induction fuel generalizing root with
-  | zero => exact le_rfl
-  | succ fuel ih =>
-    simp only [minR, countQueries_bind, countQueries_readNode, eval_readNode]
-    cases s root with
-    | leaf _ _ => dsimp only; simp only [countQueries_pure]; omega
-    | node first _ => dsimp only; have := ih first; omega
+    countQueries s (minR fuel root) ≤ fuel :=
+  countQueries_descent_le_fuel s minR (fun _ => rfl) (fun _ _ => rfl) fuel root
 
 theorem countQueries_maxR_le_fuel (s : Store α β H) (fuel : ℕ) (root : H) :
-    countQueries s (maxR fuel root) ≤ fuel := by
-  induction fuel generalizing root with
-  | zero => exact le_rfl
-  | succ fuel ih =>
-    simp only [maxR, countQueries_bind, countQueries_readNode, eval_readNode]
-    cases s root with
-    | leaf _ _ => dsimp only; simp only [countQueries_pure]; omega
-    | node first rest => dsimp only; have := ih (lastChild first rest); omega
+    countQueries s (maxR fuel root) ≤ fuel :=
+  countQueries_descent_le_fuel s maxR (fun _ => rfl) (fun _ _ => rfl) fuel root
 
 private theorem minR_spec_linked {s : Store α β H} {fuel : ℕ} {h fl : H} {after : Option H}
     {tr : BPlusTree α β} (hd : DenotesLinked s h tr fl after) (hf : tr.height ≤ fuel) :
     eval s (minR fuel h) = BPlusTree.min? tr ∧ countQueries s (minR fuel h) ≤ tr.height := by
-  induction tr generalizing fuel h fl after with
-  | leaf entries =>
-    cases fuel with
-    | zero => simp only [BPlusTree.height_leaf] at hf; omega
-    | succ fuel =>
-      obtain ⟨hs, _⟩ := (denotesLinked_leaf_iff s h entries fl after).mp hd
-      simp only [minR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode, hs,
-        eval_pure, countQueries_pure, BPlusTree.min?_leaf, BPlusTree.height_leaf, Nat.add_zero]
-      exact ⟨trivial, le_rfl⟩
-  | node first rest ih₁ _ =>
-    have hle := BPlusTree.height_first_succ_le (first := first) (rest := rest)
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      obtain ⟨f, rs, hs, hbr⟩ := (denotesLinked_node_iff s h first rest fl after).mp hd
-      have hdf : ∃ a, DenotesLinked s f first fl a := by
-        cases hbr using DenotesBranches.induction with
-        | nil _ _ _ _ hd' => exact ⟨after, hd'⟩
-        | cons _ _ _ _ _ _ _ _ fl_c _ hdf' _ _ => exact ⟨some fl_c, hdf'⟩
-      obtain ⟨a, hdf'⟩ := hdf
-      obtain ⟨he, hq⟩ := ih₁ (fuel := fuel) hdf' (by omega)
-      simp only [minR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode, hs,
-        BPlusTree.min?_node]
-      exact ⟨he, by omega⟩
+  refine descent_spec_of_step minR (fun _ _ => rfl)
+    (fun tr _ res q => res = BPlusTree.min? tr ∧ q ≤ tr.height)
+    (fun entries _ => ⟨(BPlusTree.min?_leaf entries).symm, le_rfl⟩)
+    (fun _ first rest f rs fl after hbr ih => ?_) hd hf
+  have ⟨a, hdf⟩ : ∃ a, DenotesLinked s f first fl a := by
+    cases hbr using DenotesBranches.induction with
+    | nil _ _ _ _ hd' => exact ⟨after, hd'⟩
+    | cons _ _ _ _ _ _ _ _ fl_c _ hdf' _ _ => exact ⟨some fl_c, hdf'⟩
+  obtain ⟨he, hq⟩ := ih first List.mem_cons_self fl a hdf
+  have := BPlusTree.height_first_succ_le (first := first) (rest := rest)
+  exact ⟨by simpa only [BPlusTree.min?_node] using he, by omega⟩
 
 /-- `minR` evaluates to `BPlusTree.min?` whenever `Denotes s root tr` and `tr.height ≤ fuel`. -/
 theorem eval_minR {s : Store α β H} {fuel : ℕ} {root : H} {tr : BPlusTree α β}
@@ -194,32 +168,14 @@ private theorem lastChild_denotes {s : Store α β H} {f : H} {first : BPlusTree
 private theorem maxR_spec_linked {s : Store α β H} {fuel : ℕ} {h fl : H} {after : Option H}
     {tr : BPlusTree α β} (hd : DenotesLinked s h tr fl after) (hf : tr.height ≤ fuel) :
     eval s (maxR fuel h) = BPlusTree.max? tr ∧ countQueries s (maxR fuel h) ≤ tr.height := by
-  induction tr generalizing fuel h fl after with
-  | leaf entries =>
-    cases fuel with
-    | zero => simp only [BPlusTree.height_leaf] at hf; omega
-    | succ fuel =>
-      obtain ⟨hs, _⟩ := (denotesLinked_leaf_iff s h entries fl after).mp hd
-      simp only [maxR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode, hs,
-        eval_pure, countQueries_pure, BPlusTree.max?_leaf, BPlusTree.height_leaf, Nat.add_zero]
-      exact ⟨trivial, le_rfl⟩
-  | node first rest ih₁ ih₂ =>
-    have hpos := BPlusTree.height_first_succ_le (first := first) (rest := rest)
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      obtain ⟨f, rs, hs, hbr⟩ := (denotesLinked_node_iff s h first rest fl after).mp hd
-      obtain ⟨c, fl_c, hmem, hdc, hmax⟩ := lastChild_denotes hbr
-      have hch_ht := BPlusTree.height_succ_le_of_mem_children hmem
-      have hrec : eval s (maxR fuel (lastChild f rs)) = BPlusTree.max? c ∧
-          countQueries s (maxR fuel (lastChild f rs)) ≤ c.height := by
-        simp only [BPlusTree.children_node, List.mem_cons, List.mem_map] at hmem
-        rcases hmem with rfl | ⟨e, he, rfl⟩
-        · exact ih₁ hdc (by omega)
-        · exact ih₂ e he hdc (by omega)
-      simp only [maxR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode, hs,
-        hmax]
-      exact ⟨hrec.1, by omega⟩
+  refine descent_spec_of_step maxR (fun _ _ => rfl)
+    (fun tr _ res q => res = BPlusTree.max? tr ∧ q ≤ tr.height)
+    (fun entries _ => ⟨(BPlusTree.max?_leaf entries).symm, le_rfl⟩)
+    (fun _ first rest f rs _ _ hbr ih => ?_) hd hf
+  obtain ⟨c, fl_c, hmem, hdc, hmax⟩ := lastChild_denotes hbr
+  obtain ⟨he, hq⟩ := ih c hmem fl_c _ hdc
+  have := BPlusTree.height_succ_le_of_mem_children hmem
+  exact ⟨he.trans hmax.symm, by omega⟩
 
 /-- `maxR` evaluates to `BPlusTree.max?` whenever `Denotes s root tr` and `tr.height ≤ fuel`. -/
 theorem eval_maxR {s : Store α β H} {fuel : ℕ} {root : H} {tr : BPlusTree α β}
@@ -293,14 +249,9 @@ entries in memory, and if no key `> k` lies in that leaf follows the single `nex
           | .node _ _ => pure none
 
 theorem countQueries_locateLeafR_le_fuel (s : Store α β H) (fuel : ℕ) (k : α) (root : H) :
-    countQueries s (locateLeafR fuel k root) ≤ fuel := by
-  induction fuel generalizing root with
-  | zero => exact le_rfl
-  | succ fuel ih =>
-    simp only [locateLeafR, countQueries_bind, countQueries_readNode, eval_readNode]
-    cases s root with
-    | leaf _ _ => dsimp only; simp only [countQueries_pure]; omega
-    | node first rest => dsimp only; have := ih (routeChild k first rest); omega
+    countQueries s (locateLeafR fuel k root) ≤ fuel :=
+  countQueries_descent_le_fuel s (fun f => locateLeafR f k) (fun _ => rfl) (fun _ _ => rfl)
+    fuel root
 
 theorem countQueries_lookupR_le_fuel (s : Store α β H) (fuel : ℕ) (k : α) (root : H) :
     countQueries s (lookupR fuel k root) ≤ fuel := by
@@ -358,35 +309,17 @@ private theorem locateLeafR_lookup_spec {s : Store α β H} {fuel : ℕ} {k : α
     (∃ entries nxt, eval s (locateLeafR fuel k h) = some (entries, nxt) ∧
         Id.run (SortedAssoc.lookupM SortedAssoc.leI k entries) = BPlusTree.lookup k tr) ∧
       countQueries s (locateLeafR fuel k h) ≤ tr.height := by
-  induction tr generalizing fuel h fl after with
-  | leaf entries =>
-    cases fuel with
-    | zero => simp only [BPlusTree.height_leaf] at hf; omega
-    | succ fuel =>
-      obtain ⟨hs, _⟩ := (denotesLinked_leaf_iff s h entries fl after).mp hd
-      simp only [locateLeafR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode,
-        hs, eval_pure, countQueries_pure, BPlusTree.height_leaf, Nat.add_zero]
-      exact ⟨⟨entries, after, rfl, (BPlusTree.lookup_leaf k entries).symm⟩, le_rfl⟩
-  | node first rest ih₁ ih₂ =>
-    have hpos := BPlusTree.height_first_succ_le (first := first) (rest := rest)
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      obtain ⟨f, rs, hs, hbr⟩ := (denotesLinked_node_iff s h first rest fl after).mp hd
-      obtain ⟨c, fl_c, after_c, hmem, hdc, hlk⟩ := routeChild_lookup (k := k) hbr
-      have hch_ht := BPlusTree.height_succ_le_of_mem_children hmem
-      have hrec : (∃ entries nxt, eval s (locateLeafR fuel k (routeChild k f rs)) =
-            some (entries, nxt) ∧
-            Id.run (SortedAssoc.lookupM SortedAssoc.leI k entries) = BPlusTree.lookup k c) ∧
-          countQueries s (locateLeafR fuel k (routeChild k f rs)) ≤ c.height := by
-        simp only [BPlusTree.children_node, List.mem_cons, List.mem_map] at hmem
-        rcases hmem with rfl | ⟨e, he, rfl⟩
-        · exact ih₁ hdc (by omega)
-        · exact ih₂ e he hdc (by omega)
-      simp only [locateLeafR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode,
-        hs]
-      obtain ⟨⟨entries, nxt, hev, hlke⟩, hq⟩ := hrec
-      exact ⟨⟨entries, nxt, hev, hlke.trans hlk.symm⟩, by omega⟩
+  refine descent_spec_of_step (fun f => locateLeafR f k) (fun _ _ => rfl)
+    (fun tr _ res q =>
+      (∃ entries nxt, res = some (entries, nxt) ∧
+        Id.run (SortedAssoc.lookupM SortedAssoc.leI k entries) = BPlusTree.lookup k tr) ∧
+      q ≤ tr.height)
+    (fun entries after => ⟨⟨entries, after, rfl, (BPlusTree.lookup_leaf k entries).symm⟩, le_rfl⟩)
+    (fun _ first rest f rs _ _ hbr ih => ?_) hd hf
+  obtain ⟨c, fl_c, after_c, hmem, hdc, hlk⟩ := routeChild_lookup (k := k) hbr
+  obtain ⟨⟨entries, nxt, hev, hlke⟩, hq⟩ := ih c hmem fl_c after_c hdc
+  have := BPlusTree.height_succ_le_of_mem_children hmem
+  exact ⟨⟨entries, nxt, hev, hlke.trans hlk.symm⟩, by omega⟩
 
 /-- `lookupR` evaluates to `BPlusTree.lookup` whenever `Denotes s root tr` and
 `tr.height ≤ fuel`. -/
@@ -415,28 +348,7 @@ theorem countQueries_lookupR_le_log {t : ℕ} {s : Store α β H} {fuel : ℕ} {
 
 /-! ### Leaf-partition invariant for `routeChild` and `locateLeafR` -/
 
-omit [LinearOrder α] in
-/-- Every leaf in an `Occupied t` subtree has at least `t - 1` entries. -/
-theorem le_length_of_mem_leaves {t : ℕ} {tr : BPlusTree α β} (ho : BPlusTree.Occupied t tr) :
-    ∀ l ∈ tr.leaves, t - 1 ≤ l.length := by
-  induction tr with
-  | leaf entries =>
-    have := ho.le_width
-    simp only [BPlusTree.leaves_leaf, List.mem_singleton, BPlusTree.width_leaf] at this ⊢
-    rintro _ rfl
-    exact this
-  | node first rest ih₁ ih₂ =>
-    simp only [BPlusTree.leaves_node, BPlusTree.leavesRest_eq_flatMap, List.mem_append,
-      List.mem_flatMap]
-    rintro l (hl | ⟨e, he, hl⟩)
-    · exact ih₁ ho.first l hl
-    · exact ih₂ e he (ho.of_mem_rest he) l hl
-
-/-- Routing invariant at an interior node: `routeChild k f rs` selects a child `c` partitioning
-`(BPlusTree.node first rest).leaves` into `pre ++ c.leaves ++ post`, where every key in `pre` is
-`< k`, every key in `post` is `> k`, `post` is linked via `LeafChain` from `after_c` to `after`,
-and every leaf in `post` has at least `t - 1` entries. -/
-theorem routeChild_search {t : ℕ} {s : Store α β H} {k : α} {f : H} {first : BPlusTree α β}
+private theorem routeChild_search {t : ℕ} {s : Store α β H} {k : α} {f : H} {first : BPlusTree α β}
     {rs : List (PageBranch α H)} {rest : List (BPlusTree.Branch α β)} {fl : H} {after : Option H}
     (hbr : DenotesBranches s f first rs rest fl after)
     (hsi : BPlusTree.SearchInvariant t (.node first rest)) :
@@ -471,26 +383,23 @@ theorem routeChild_search {t : ℕ} {s : Store α β H} {k : α} {f : H} {first 
         exact Or.inr hmem
       · rw [BPlusTree.leaves_node, BPlusTree.leavesRest_cons, ← BPlusTree.leaves_node, hlv,
           List.append_assoc, List.append_assoc, List.append_assoc]
-      · intro p hp
-        rw [List.flatten_append, List.mem_append] at hp
-        rcases hp with hp | hp
-        · exact (hlt p hp).trans_le hle
-        · exact hpre p hp
+      · exact fun p hp =>
+          (List.mem_append.mp (List.flatten_append ▸ hp)).elim
+            (fun h => (hlt p h).trans_le hle) (hpre p)
     · refine ⟨first, fl, some fl_c, [], (BPlusTree.node c rest).leaves, List.mem_cons_self,
         by simpa only [hle, ↓reduceIte] using hdf, hsi.child List.mem_cons_self, ?_,
         hdr.leafChain, by simp, ?_, ?_⟩
       · rw [BPlusTree.leaves_node, BPlusTree.leavesRest_cons, ← BPlusTree.leaves_node,
           List.nil_append]
-      · intro p hp
-        exact (not_le.mp hle).trans_le (hge p hp)
+      · exact fun p hp => (not_le.mp hle).trans_le (hge p hp)
       · intro l hl
         simp only [BPlusTree.leaves_node, BPlusTree.leavesRest_eq_flatMap, List.mem_append,
           List.mem_flatMap] at hl
         rcases hl with hl | ⟨e, he, hl⟩
-        · exact le_length_of_mem_leaves hc_occ l hl
-        · exact le_length_of_mem_leaves (hsi.occupied e.child (by
+        · exact hc_occ.le_length_of_mem_leaves l hl
+        · exact (hsi.occupied e.child (by
             simp only [BPlusTree.children_node, List.map_cons, List.mem_cons, List.mem_map]
-            exact Or.inr (Or.inr ⟨e, he, rfl⟩))) l hl
+            exact Or.inr (Or.inr ⟨e, he, rfl⟩))).le_length_of_mem_leaves l hl
 
 /-- Full leaf-partition specification of `locateLeafR`: under `DenotesLinked` and
 `SearchInvariant`, descending for `k` terminates in `≤ tr.height` page reads at a leaf splitting
@@ -508,56 +417,26 @@ theorem locateLeafR_spec {t : ℕ} {s : Store α β H} {fuel : ℕ} {k : α} {h 
         (∀ p ∈ post.flatten, k < p.1) ∧
         (∀ l ∈ post, t - 1 ≤ l.length)) ∧
       countQueries s (locateLeafR fuel k h) ≤ tr.height := by
-  induction tr generalizing fuel h fl after with
-  | leaf entries =>
-    cases fuel with
-    | zero => simp only [BPlusTree.height_leaf] at hf; omega
-    | succ fuel =>
-      obtain ⟨hs, _⟩ := (denotesLinked_leaf_iff s h entries fl after).mp hd
-      simp only [locateLeafR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode,
-        hs, eval_pure, countQueries_pure, BPlusTree.height_leaf, Nat.add_zero]
-      exact ⟨⟨entries, after, [], [], rfl, rfl, rfl, by simp, by simp, by simp⟩, le_rfl⟩
-  | node first rest ih₁ ih₂ =>
-    have hpos := BPlusTree.height_first_succ_le (first := first) (rest := rest)
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      obtain ⟨f, rs, hs, hbr⟩ := (denotesLinked_node_iff s h first rest fl after).mp hd
-      obtain ⟨c, fl_c, after_c, pre₁, post₁, hmem, hdc, hsi_c, hlv₁, hlc₁, hpre₁, hpost₁, hlen₁⟩ :=
-        routeChild_search (k := k) hbr hsi
-      have hch_ht := BPlusTree.height_succ_le_of_mem_children hmem
-      have hrec : (∃ entries nxt pre post,
-            eval s (locateLeafR fuel k (routeChild k f rs)) = some (entries, nxt) ∧
-            c.leaves = pre ++ entries :: post ∧
-            LeafChain s nxt post after_c ∧
-            (∀ p ∈ pre.flatten, p.1 < k) ∧
-            (∀ p ∈ post.flatten, k < p.1) ∧
-            (∀ l ∈ post, t - 1 ≤ l.length)) ∧
-          countQueries s (locateLeafR fuel k (routeChild k f rs)) ≤ c.height := by
-        simp only [BPlusTree.children_node, List.mem_cons, List.mem_map] at hmem
-        rcases hmem with rfl | ⟨e, he, rfl⟩
-        · exact ih₁ hdc hsi_c (by omega)
-        · exact ih₂ e he hdc hsi_c (by omega)
-      obtain ⟨⟨entries, nxt, pre₂, post₂, hev, hlv₂, hlc₂, hpre₂, hpost₂, hlen₂⟩, hq⟩ := hrec
-      simp only [locateLeafR, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode,
-        hs]
-      refine ⟨⟨entries, nxt, pre₁ ++ pre₂, post₂ ++ post₁, hev, ?_, hlc₂.append hlc₁, ?_, ?_, ?_⟩,
-        by omega⟩
-      · simp only [hlv₁, hlv₂, List.append_assoc, List.cons_append]
-      · intro p hp
-        rw [List.flatten_append, List.mem_append] at hp
-        rcases hp with hp | hp
-        · exact hpre₁ p hp
-        · exact hpre₂ p hp
-      · intro p hp
-        rw [List.flatten_append, List.mem_append] at hp
-        rcases hp with hp | hp
-        · exact hpost₂ p hp
-        · exact hpost₁ p hp
-      · intro l hl
-        rcases List.mem_append.mp hl with hl | hl
-        · exact hlen₂ l hl
-        · exact hlen₁ l hl
+  refine descent_spec_of_step (fun f => locateLeafR f k) (fun _ _ => rfl)
+    (fun tr after res q => BPlusTree.SearchInvariant t tr →
+      (∃ entries nxt pre post, res = some (entries, nxt) ∧
+        tr.leaves = pre ++ entries :: post ∧ LeafChain s nxt post after ∧
+        (∀ p ∈ pre.flatten, p.1 < k) ∧ (∀ p ∈ post.flatten, k < p.1) ∧
+        (∀ l ∈ post, t - 1 ≤ l.length)) ∧ q ≤ tr.height)
+    (fun entries after _ =>
+      ⟨⟨entries, after, [], [], rfl, rfl, rfl, by simp, by simp, by simp⟩, le_rfl⟩)
+    (fun _ first rest f rs _ _ hbr ih hsi => ?_) hd hf hsi
+  obtain ⟨c, fl_c, after_c, pre₁, post₁, hmem, hdc, hsi_c, hlv₁, hlc₁, hpre₁, hpost₁, hlen₁⟩ :=
+    routeChild_search (k := k) hbr hsi
+  obtain ⟨⟨entries, nxt, pre₂, post₂, hev, hlv₂, hlc₂, hpre₂, hpost₂, hlen₂⟩, hq⟩ :=
+    ih c hmem fl_c after_c hdc hsi_c
+  have := BPlusTree.height_succ_le_of_mem_children hmem
+  refine ⟨⟨entries, nxt, pre₁ ++ pre₂, post₂ ++ post₁, hev, ?_, hlc₂.append hlc₁, ?_, ?_, ?_⟩,
+    by omega⟩
+  · simp only [hlv₁, hlv₂, List.append_assoc, List.cons_append]
+  · exact fun p hp => (List.mem_append.mp (List.flatten_append ▸ hp)).elim (hpre₁ p) (hpre₂ p)
+  · exact fun p hp => (List.mem_append.mp (List.flatten_append ▸ hp)).elim (hpost₂ p) (hpost₁ p)
+  · exact fun l hl => (List.mem_append.mp hl).elim (hlen₂ l) (hlen₁ l)
 
 /-! ### Exact linked-leaf `succR` agreement and `height + 1` bound -/
 

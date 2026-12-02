@@ -45,15 +45,15 @@ child handles, or next-leaf link without issuing a `readNode h` query against a 
 
 ## Main results
 
-* `Cslib.DataStructure.BPlusTree.NodeAccess.eval_readNode`,
-  `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_readNode`: evaluation and unit query cost
-  of `readNode`.
 * `Cslib.DataStructure.BPlusTree.NodeAccess.LeafChain.append`,
   `Cslib.DataStructure.BPlusTree.NodeAccess.DenotesLinked.leafChain`,
   `Cslib.DataStructure.BPlusTree.NodeAccess.Denotes.leafChain`: leaf-chain composition and
   extraction from tree denotation.
 * `Cslib.DataStructure.BPlusTree.NodeAccess.denotes_canonicalStore`: every `BPlusTree α β` is
   denoted by root handle `0` in `canonicalStore tr`.
+* `Cslib.DataStructure.BPlusTree.NodeAccess.countQueries_descent_le_fuel`,
+  `Cslib.DataStructure.BPlusTree.NodeAccess.descent_spec_of_step`: shared fuel-bound and
+  `DenotesLinked` specification induction schemes for single-path root-to-leaf descents.
 
 ## References
 
@@ -385,5 +385,73 @@ theorem denotes_canonicalStore (tr : BPlusTree α β) :
   ⟨leftmostId 0 tr, denotesLinked_of_eq_canonicalStoreAt 0 tr none fun _ _ _ => rfl⟩
 
 end Model
+
+/-! ### Shared root-to-leaf descent schemes -/
+
+section Descent
+
+variable {α β H γ : Type}
+
+/-- A single-path root-to-leaf descent issues at most `fuel` page reads under every store. -/
+theorem countQueries_descent_le_fuel (s : Store α β H) (R : ℕ → H → NodeM α β H γ)
+    {d : γ} {leafFn : List (α × β) → Option H → γ} {pick : H → List (PageBranch α H) → H}
+    (hzero : ∀ h, R 0 h = pure d)
+    (hsucc : ∀ fuel h, R (fuel + 1) h = readNode h >>= fun
+      | .leaf entries next => pure (leafFn entries next)
+      | .node first rest => R fuel (pick first rest))
+    (fuel : ℕ) (root : H) :
+    countQueries s (R fuel root) ≤ fuel := by
+  induction fuel generalizing root with
+  | zero => simp only [hzero, countQueries_pure, le_refl]
+  | succ fuel ih =>
+    rw [hsucc, countQueries_bind, countQueries_readNode, eval_readNode]
+    cases s root with
+    | leaf _ _ => dsimp only; simp only [countQueries_pure]; omega
+    | node first rest => dsimp only; have := ih (pick first rest); omega
+
+/-- A single-path root-to-leaf descent meets a specification `Spec` (relating a tree, its trailing
+leaf link `after`, the query result, and the page-read count) at every `DenotesLinked` tree `tr`
+with `tr.height ≤ fuel`, provided `Spec` holds at every leaf page with `1` read and lifts across
+every interior page from the child selected by `pick`. -/
+theorem descent_spec_of_step {s : Store α β H} (R : ℕ → H → NodeM α β H γ)
+    {leafFn : List (α × β) → Option H → γ} {pick : H → List (PageBranch α H) → H}
+    (hsucc : ∀ fuel h, R (fuel + 1) h = readNode h >>= fun
+      | .leaf entries next => pure (leafFn entries next)
+      | .node first rest => R fuel (pick first rest))
+    (Spec : BPlusTree α β → Option H → γ → ℕ → Prop)
+    (hleaf : ∀ entries after, Spec (.leaf entries) after (leafFn entries after) 1)
+    (hnode : ∀ fuel first rest f rs fl after,
+      DenotesBranches s f first rs rest fl after →
+      (∀ c ∈ (BPlusTree.node first rest).children, ∀ fl_c after_c,
+        DenotesLinked s (pick f rs) c fl_c after_c →
+        Spec c after_c (eval s (R fuel (pick f rs))) (countQueries s (R fuel (pick f rs)))) →
+      Spec (.node first rest) after
+        (eval s (R fuel (pick f rs))) (1 + countQueries s (R fuel (pick f rs))))
+    {fuel : ℕ} {h fl : H} {after : Option H} {tr : BPlusTree α β}
+    (hd : DenotesLinked s h tr fl after) (hf : tr.height ≤ fuel) :
+    Spec tr after (eval s (R fuel h)) (countQueries s (R fuel h)) := by
+  induction tr generalizing fuel h fl after with
+  | leaf entries =>
+    cases fuel with
+    | zero => simp only [BPlusTree.height_leaf] at hf; omega
+    | succ fuel =>
+      obtain ⟨hs, _⟩ := (denotesLinked_leaf_iff s h entries fl after).mp hd
+      simpa only [hsucc, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode, hs,
+        eval_pure, countQueries_pure, Nat.add_zero] using hleaf entries after
+  | node first rest ih₁ ih₂ =>
+    have hpos := BPlusTree.height_first_succ_le (first := first) (rest := rest)
+    cases fuel with
+    | zero => omega
+    | succ fuel =>
+      obtain ⟨f, rs, hs, hbr⟩ := (denotesLinked_node_iff s h first rest fl after).mp hd
+      rw [hsucc, eval_bind, countQueries_bind, eval_readNode, countQueries_readNode, hs]
+      refine hnode fuel first rest f rs fl after hbr (fun c hc fl_c after_c hdc => ?_)
+      have hch := BPlusTree.height_succ_le_of_mem_children hc
+      simp only [BPlusTree.children_node, List.mem_cons, List.mem_map] at hc
+      rcases hc with rfl | ⟨e, he, rfl⟩
+      · exact ih₁ hdc (by omega)
+      · exact ih₂ e he hdc (by omega)
+
+end Descent
 
 end Cslib.DataStructure.BPlusTree.NodeAccess
