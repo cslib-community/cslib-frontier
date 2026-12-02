@@ -385,16 +385,10 @@ variable {P : List (List ℚ)} {K : DecayConstants} {τ : ℚ} {F : Matrix (Fin 
 include hF hI
 
 omit hF in
-private theorem posSemidef_P : (realOfRows n n P).PosSemidef := by
-  have h := hI.lo_le.add (Matrix.PosSemidef.one.smul (by exact_mod_cast hI.lo_pos.le :
-    (0 : ℝ) ≤ K.lo))
-  simpa using h
-
-omit hF in
 private theorem posSemidef_lyap :
     (-(G.toSystem.Aᵀ * realOfRows n n P +
       realOfRows n n P * G.toSystem.A)).PosSemidef := by
-  have h := hI.decay.add ((posSemidef_P hI).smul (by
+  have h := hI.decay.add (hI.posSemidef.smul (by
     have := hI.α_pos; positivity : (0 : ℝ) ≤ 2 * (K.α : ℝ)))
   convert h using 1
   abel
@@ -420,7 +414,7 @@ theorem abs_output_le_nrm {o : Fin p} {g : ℚ} (hγ : K.γ ≤ g ^ 2) (hg : 0 �
     |(G.toSystem.C *ᵥ w) o| ≤ g * ‖WithLp.toLp 2 (F *ᵥ w)‖ := by
   have h := (out_sq_le hI (o := o) w).trans (mul_le_mul_of_nonneg_right
     (by exact_mod_cast hγ : (K.γ : ℝ) ≤ (g : ℝ) ^ 2)
-    ((posSemidef_P hI).dotProduct_mulVec_nonneg w |>.trans_eq (by simp)))
+    (hI.posSemidef.dotProduct_mulVec_nonneg w |>.trans_eq (by simp)))
   rw [hF, ← mul_pow, ← sq_abs] at h
   exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by positivity) two_ne_zero).1 h
 
@@ -456,7 +450,7 @@ theorem taylorStep_nrm_le (order : ℕ) {z : Fin n → ℝ} {h : ℚ} (hh : 0 �
     abel
   -- the Taylor remainder
   have hR : nrm F (E *ᵥ realOfList n cq - T) ≤ nrm F Q := by
-    have h := dotProduct_mulVec_exp_smul_sub_sum_le (posSemidef_P hI)
+    have h := dotProduct_mulVec_exp_smul_sub_sum_le hI.posSemidef
       (posSemidef_lyap hI) (realOfList n cq) order (s := (h : ℝ)) (by positivity)
     rw [← hQ, hF, hF] at h
     rw [hT]
@@ -577,11 +571,6 @@ private theorem eq_neg_of_sumIsZero {k : ℕ} {a b : List ℚ} (h : sumIsZero k 
 
 variable {c G v o}
 
-private theorem cast_getD_rowsMulVec (k : ℕ) (C : List (List ℚ)) (w : List ℚ) (i : Fin p) :
-    ((rowsMulVec p k C w).getD i 0 : ℝ) = (realOfRows p k C *ᵥ realOfList k w) i := by
-  rw [realOfRows_mulVec]
-  simp [realOfList, ofList_apply]
-
 /-- The deviation `x t - x∞ = exp (t A) (-x∞)` of the step response's state. -/
 private noncomputable abbrev zc (c : StepBandCert) (G : RatLTI n m p) (t : ℝ) : Fin n → ℝ :=
   exp (t • G.toSystem.A) *ᵥ -realOfList n c.xinf
@@ -602,16 +591,6 @@ variable {τ : ℚ} {F : Matrix (Fin n) (Fin n) ℝ}
   (hX : G.toSystem.A *ᵥ realOfList n c.xinf + G.toSystem.B *ᵥ realOfList m v = 0)
   (hγ : c.decay.γ ≤ c.g ^ 2) (hg : 0 ≤ c.g)
 include hF hI
-
-/-- One step of the grid: the enclosure of the state at `t` and the step checks give the
-enclosure at `t + h`. -/
-private theorem step_nrm {t : ℝ} {h : ℚ} (hh : 0 < h) {cq cq' : List ℚ}
-    {r δ : ℚ} (hz : nrm F (zc c G t - realOfList n cq) ≤ r) (hδ : 0 ≤ δ)
-    (hchk : 2 * (quadForm n c.decay.P (vecLin n 1 (-1) (taylor n G.A h c.order cq).1 cq') +
-      quadForm n c.decay.P (taylor n G.A h c.order cq).2) ≤ δ ^ 2) :
-    nrm F (zc c G (t + h) - realOfList n cq') ≤ r + δ := by
-  rw [zc_add]
-  exact taylorStep_nrm_le hF hI c.order hh.le hz hδ hchk
 
 omit hF hI in
 include hX in
@@ -648,7 +627,7 @@ private theorem abs_slope_le {t s : ℝ} {tq sq : ℚ} (htq : (tq : ℝ) = t) (h
     simp only [slopeEnergy, Rat.cast_mul, cast_quadForm, ← realOfRows_mulVec, w]
     rfl
   have hW : 0 ≤ c.decay.γ * (w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w) :=
-    mul_nonneg hγ0 ((posSemidef_P hI).dotProduct_mulVec_nonneg w |>.trans_eq (by simp))
+    mul_nonneg hγ0 (hI.posSemidef.dotProduct_mulVec_nonneg w |>.trans_eq (by simp))
   have hsq := ((sq_apply_le_dotProduct_self _ o).trans hk).trans (le_of_eq_of_le (by ring)
     (mul_exp_le_of_settles hI.α_pos (by exact_mod_cast ht) (sq_nonneg sq) hchk hW hE.ge hσ))
   rw [← sq_abs, Rat.cast_pow] at hsq
@@ -690,8 +669,8 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hchk⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := hstep
   have htt : (b.t : ℝ) + ((b'.t - b.t : ℚ) : ℝ) = b'.t := by push_cast; ring
   have hz' : nrm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
-    have := step_nrm hF hI hh hz hδ hchk
-    rw [htt] at this
+    have := taylorStep_nrm_le hF hI c.order hh.le hz hδ hchk
+    rw [← zc_add, htt] at this
     push_cast at this
     linarith
   have hlt : (b.t : ℝ) ≤ b'.t := by exact_mod_cast (show b.t ≤ b'.t by linarith)
@@ -828,7 +807,7 @@ theorem encloses {band : StepBand} (h : c.check G v o band = true) :
   have hI := DecayCert.decayInequalities hd
   have hG := DecayCert.check_model_of_check hd
   have hX := equilibrium_of_sumIsZero hX
-  obtain ⟨F, hF⟩ := (posSemidef_P hI).exists_dotProduct_mulVec_eq_norm_sq
+  obtain ⟨F, hF⟩ := hI.posSemidef.exists_dotProduct_mulVec_eq_norm_sq
   cases hb : band.rows with
   | nil => rw [hb] at hhead; simp [headOk] at hhead
   | cons b rest =>

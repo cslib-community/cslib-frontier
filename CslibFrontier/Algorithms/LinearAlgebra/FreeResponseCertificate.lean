@@ -49,41 +49,14 @@ rate.
 
 ## Main results
 
-* `Cslib.LinearAlgebra.FreeResponseCert.abs_sub_le`: the enclosure of the free response.
-* `Matrix.exp_smul_mulVec_mulVec_of_mul_eq`: the flow on an invariant subspace, `A V = V A'`,
-  is that of `A'`; it reduces a free response of a symmetric circuit to one mode.
+* `Cslib.LinearAlgebra.FreeResponseCert.abs_sub_le`: the enclosure of the free response, and
+  `Cslib.LinearAlgebra.FreeResponseCert.mem_Icc`: the same enclosure as a closed interval with
+  rational endpoints.
 -/
 
 public section
 
 open Set Matrix NormedSpace Mathlib.Tactic.Matrix
-
-namespace Matrix
-
-/-- **Invariant subspaces of the flow.** If `A V = V A'`, the columns of `V` span a subspace that
-`A` maps into itself, and the flow of `A` on it is that of `A'`:
-`exp (t A) (V y) = V (exp (t A') y)` for `t ≥ 0`. With `V` the differential-mode (or
-common-mode) basis of a symmetric circuit, this reduces a free response to that of a smaller
-model. -/
-theorem exp_smul_mulVec_mulVec_of_mul_eq {n k : Type*} [Fintype n] [DecidableEq n] [Fintype k]
-    [DecidableEq k] {A : Matrix n n ℝ} {V : Matrix n k ℝ} {A' : Matrix k k ℝ}
-    (h : A * V = V * A') (y : k → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    exp (t • A) *ᵥ (V *ᵥ y) = V *ᵥ (exp (t • A') *ᵥ y) := by
-  have hx : ∀ s ∈ Ici (0 : ℝ), HasDerivWithinAt (fun τ => V *ᵥ (exp (τ • A') *ᵥ y))
-      (A *ᵥ (V *ᵥ (exp (s • A') *ᵥ y))) (Ici 0) s := by
-    intro s hs
-    have := (Matrix.toLin' V).toContinuousLinearMap.hasFDerivAt.comp_hasDerivWithinAt s
-      (hasDerivWithinAt_exp_smul_mulVec A' y s hs)
-    convert this using 1
-    · funext τ
-      simp only [Function.comp_apply, LinearMap.coe_toContinuousLinearMap', Matrix.toLin'_apply]
-    · simp only [LinearMap.coe_toContinuousLinearMap', Matrix.toLin'_apply, mulVec_mulVec]
-      rw [← Matrix.mul_assoc, h, Matrix.mul_assoc]
-  have e := eq_exp_smul_mulVec_of_hasDerivWithinAt hx ht
-  simp only [zero_smul, exp_zero, one_mulVec] at e
-  exact e.symm
-
-end Matrix
 
 namespace Cslib.LinearAlgebra
 
@@ -197,19 +170,13 @@ theorem abs_sub_le (h : c.check G w = true) :
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hd, hg⟩, hγ⟩, hs⟩ := h
   have hI := DecayCert.decayInequalities hd
-  have hP : (realOfRows n n c.decay.P).PosSemidef := by
-    simpa using hI.lo_le.add (Matrix.PosSemidef.one.smul (by exact_mod_cast hI.lo_pos.le :
-      (0 : ℝ) ≤ c.decay.lo))
-  obtain ⟨F, hF⟩ := hP.exists_dotProduct_mulVec_eq_norm_sq
+  obtain ⟨F, hF⟩ := hI.posSemidef.exists_dotProduct_mulVec_eq_norm_sq
   have hz := stepsOk_nrm hF hI c.order c.steps w 0 (realOfList n w) (by simp) hs
   have hout := abs_output_le_nrm hF hI (o := o) hγ hg (exp ((c.time : ℝ) • G.toSystem.A) *ᵥ
     realOfList n w - realOfList n (lastC w c.steps))
-  have hmid : ((c.mid G w o : ℚ) : ℝ) = (G.toSystem.C *ᵥ realOfList n (lastC w c.steps)) o := by
-    have := congrFun (realOfRows_mulVec p n G.C (lastC w c.steps)).symm o
-    simp only [realOfList, ofList_apply] at this
-    rw [mid]
-    exact this
-  rw [hmid, ← Pi.sub_apply, ← mulVec_sub]
+  rw [mid, cast_getD_rowsMulVec]
+  change |_ - (G.toSystem.C *ᵥ _) o| ≤ _
+  rw [← Pi.sub_apply, ← mulVec_sub]
   refine hout.trans ?_
   rw [width, Rat.cast_mul]
   exact mul_le_mul_of_nonneg_left hz (by exact_mod_cast hg)

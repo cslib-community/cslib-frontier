@@ -7,6 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+-- `CslibFrontierTests.TIPD113` has no public section, so `import all` is needed to read its
+-- circuit (`acqText`, `acqParsed`, `acqCert` and their checks), `tAcq`, `AcqStart` and the start
+-- sets `fullReset`, `partialReset`, `stepWithin` with `chargeShare_mem_partialReset`.
 import all CslibFrontierTests.TIPD113
 import CslibFrontier.Algorithms.LinearAlgebra.FreeResponseCertificate
 
@@ -444,9 +447,8 @@ theorem free_sub (dP dN : ℝ) :
         realOfRows 10 5 VcRows *ᵥ ![0, 0, 0, (dP + dN) / 2, 0])) 7 -
       (exp ((tAcq : ℝ) • acqA) *ᵥ (realOfRows 10 5 VdRows *ᵥ ![0, 0, 0, (dP - dN) / 2, 0] +
         realOfRows 10 5 VcRows *ᵥ ![0, 0, 0, (dP + dN) / 2, 0])) 8 = (dP - dN) * kickGain := by
-  have ht : (0 : ℝ) ≤ tAcq := by norm_num [tAcq]
-  rw [mulVec_add, exp_smul_mulVec_mulVec_of_mul_eq acqA_mul_Vd _ ht,
-    exp_smul_mulVec_mulVec_of_mul_eq acqA_mul_Vc _ ht, Pi.add_apply, Pi.add_apply,
+  rw [mulVec_add, exp_smul_mulVec_mulVec_of_mul_eq acqA_mul_Vd,
+    exp_smul_mulVec_mulVec_of_mul_eq acqA_mul_Vc, Pi.add_apply, Pi.add_apply,
     show ∀ a b c d : ℝ, a + b - (c + d) = (a - c) + (b - d) from fun _ _ _ _ => by ring,
     Vd_mulVec_sub, Vc_mulVec_sub, add_zero]
   have hw : (![0, 0, 0, (dP - dN) / 2, 0] : Fin 5 → ℝ) = (dP - dN) • realOfList 5 wDiff := by
@@ -722,7 +724,6 @@ theorem partialReset_settles {s : AcqStart} {L ΔV : ℝ} (hs : s ∈ partialRes
       rw [← hpq]; norm_num [κ0]; ring
     rw [e]
     have := abs_le.1 hΔ
-    have := abs_le.1 (le_refl |s.v|)
     rw [abs_le]
     constructor <;> nlinarith [abs_nonneg s.v, neg_abs_le s.v, le_abs_self s.v]
   have hL1 : L ≤ 1 := by have := abs_nonneg s.v; have : 0 ≤ ΔV := (abs_nonneg _).trans hΔ; linarith
