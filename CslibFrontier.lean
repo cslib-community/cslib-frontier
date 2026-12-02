@@ -3772,6 +3772,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlock
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicProg
+public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Augment
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.CounterCall
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeRehash
 public import CslibFrontier.DataStructure.Memory.Frame
