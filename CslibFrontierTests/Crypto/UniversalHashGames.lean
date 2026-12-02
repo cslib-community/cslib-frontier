@@ -297,9 +297,9 @@ example : ProbComp.eval
       (repeatWithWrongTag.choose ()) repeatWithWrongTag.guess) true = 0 := by
   simp [oneTimeForgeExperiment, repeatWithWrongTag]
 
-/-- Over a nontrivial message space (`0 < ℓ`), `forgeExperiment_hash_freshPair_le` and
-`forgeExperiment_hash_freshMessage_le` bound arbitrary `Signer.oneTime` oracle adversaries
-(including `0`-query and multi-query adversaries) on masked `Hxpoly`. -/
+/-- Over a nontrivial message space (`0 < ℓ`), `forgeExperiment_hash_freshPair_le` bounds arbitrary
+`Signer.oneTime` oracle adversaries (including `0`-query and multi-query adversaries) on masked
+`Hxpoly`. -/
 example {F : Type} [Field F] [Fintype F] [DecidableEq F] [Inhabited F] {ℓ : ℕ} (hℓ : 0 < ℓ)
     (A : Unit → ProbOracleComp (fun _ : {m : List F // m.length ≤ ℓ} => F)
       ({m : List F // m.length ≤ ℓ} × F)) :

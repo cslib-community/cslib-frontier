@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Primitives.UHF.PairwiseUnpredictability
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Semantics
 
 /-!
@@ -24,8 +23,8 @@ can forge precisely when it can predict a second digest after seeing the first.
 We prove security in both presentations of the one-time MAC experiment:
 * `oneTimeForgeExperiment_hash_le`: for two-stage adversaries that always make one signing query
   before outputting their candidate pair (`oneTimeForgeExperiment`).
-* `forgeExperiment_hash_freshPair_le` and `forgeExperiment_hash_freshMessage_le`: for arbitrary
-  oracle adversaries `A : Unit → ProbOracleComp (fun _ : M => T) (M × T)` interacting with
+* `forgeExperiment_hash_freshPair_le`: for arbitrary oracle adversaries
+  `A : Unit → ProbOracleComp (fun _ : M => T) (M × T)` interacting with
   `(Signer.ofSign (fun k m => pure (H k m))).oneTime` in `forgeExperiment` (including `0`-query
   adversaries) whenever `[Nontrivial M]` holds. The `[Nontrivial M]` assumption is necessary: when
   `|M| = 1`, `UHF.IsPairwiseUnpredictable H 0` holds vacuously (`guess.message ≠ m` is `False`)
@@ -203,29 +202,5 @@ theorem forgeExperiment_hash_freshPair_le [Fintype K] [Nonempty K] [DecidableEq 
       exact Bool.and_comm _ _
   rw [sameLaw]
   exact oneTimeForgeExperiment_hash_le h B
-
-/-- **Theorem 7.12 in `forgeExperiment` (existential one-time unforgeability)**
-([BonehShoup2023], v0.6, Section 7.6.3, printed p. 276). -/
-theorem forgeExperiment_hash_freshMessage_le [Fintype K] [Nonempty K] [DecidableEq M]
-    [Nontrivial M] [DecidableEq T] [Inhabited T] {H : K → M → T} {ε : ℝ≥0∞}
-    (h : UHF.IsPairwiseUnpredictable H ε)
-    (A : Unit → ProbOracleComp (fun _ : M => T) (M × T)) :
-    ProbComp.eval
-        (forgeExperiment (((), ·) <$> ProbComp.uniform K)
-          (Signer.ofSign (fun k m => pure (H k m))).oneTime
-          (fun _ k m t => decide (H k m = t)) freshMessage A) true ≤ ε := by
-  rw [← forgeExperiment_freshPair_eq_freshMessage
-    (fun ⟨_, k⟩ _ log m program hprog σ hσ => by
-      cases log with
-      | nil =>
-        simp only [Signer.oneTime_nil, Signer.ofSign_apply, Option.some.injEq] at hprog
-        subst hprog
-        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hσ
-        simp [hσ]
-      | cons p rest => simp at hprog)
-    (fun _ _ _ _ _ h1 h2 => by
-      simp only [decide_eq_true_eq] at h1 h2
-      exact h1.symm.trans h2) A]
-  exact forgeExperiment_hash_freshPair_le h A
 
 end Cslib.Crypto

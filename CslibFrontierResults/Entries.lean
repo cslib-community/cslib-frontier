@@ -10654,16 +10654,17 @@ register_result "one-time-mac-from-pairwise-unpredictable-hash" where
   ]
   theorems := [
     Cslib.Crypto.oneTimeForgeExperiment_hash_le,
-    Cslib.Crypto.forgeExperiment_hash_freshPair_le,
-    Cslib.Crypto.forgeExperiment_hash_freshMessage_le
+    Cslib.Crypto.forgeExperiment_hash_freshPair_le
   ]
   scope := "Under a private uniform key from a finite key space, signing returns the hash digest \
     and verification checks equality. Covers both the mandatory-query two-stage \
     oneTimeForgeExperiment (oneTimeForgeExperiment_hash_le) and, over any nontrivial message \
     space [Nontrivial M], arbitrary 0-query, 1-query, and multi-query oracle adversaries against \
-    Signer.oneTime in forgeExperiment under freshPair and freshMessage \
-    (forgeExperiment_hash_freshPair_le, forgeExperiment_hash_freshMessage_le), with no runtime \
-    restriction on the adversary."
+    Signer.oneTime in forgeExperiment under freshPair (forgeExperiment_hash_freshPair_le), with \
+    no runtime restriction on the adversary. Source check: outside-fleet agent review \
+    (coord-6b6b1583) on PR #6949 at 269b724487 for oneTimeForgeExperiment_hash_le; agent review \
+    (reviewer-neon-6a8b-pr10322) on PR #10322 against BonehShoup_0_6.pdf (SHA-256 67bc4507...) \
+    for forgeExperiment_hash_freshPair_le."
 
 register_result "xpoly-hash-prediction" where
   title := "One revealed Hxpoly digest lets the adversary predict another"
