@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Finset.Card
 
 /-!
 # Recovering a clique from an approximate vertex set

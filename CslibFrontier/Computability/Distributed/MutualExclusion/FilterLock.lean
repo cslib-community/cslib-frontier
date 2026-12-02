@@ -935,7 +935,7 @@ theorem filterLock_step_progress {n : ℕ} {s : FilterState n} (hr : s.Reachable
       · dsimp only [nextPh]
         split_ifs with hall_cl <;> simp only [hp₁_ph, FilterPhase.potential]
         · exact nextAfterRoom_potential_gt r_max cl₁.card
-            (by finset_card [hnot_mem p₁ cl₁ hp₁_ph])
+            ((Finset.card_lt_univ_of_notMem (hnot_mem p₁ cl₁ hp₁_ph)).trans_eq (Fintype.card_fin n))
         · finset_card [hq.resolve_right hall_cl]
 
 private theorem trying_step_leads_to_trying_or_cs {n : ℕ} {s s' : FilterState n}

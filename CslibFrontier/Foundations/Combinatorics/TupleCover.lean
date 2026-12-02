@@ -154,7 +154,7 @@ theorem exists_tupleCover (F : (Fin t → α) → β) (Y : Finset β) (hY : #Y <
   rcases R.eq_empty_or_nonempty with rfl | hR
   · exact ⟨∅, Finset.empty_subset _, by simp, by simp⟩
   obtain ⟨y, hy, hhalf⟩ := exists_two_mul_card_tupleCover R hR F Y hY hFY
-  set R' := R \ tupleCover R F y with hR'
+  set R' := R \ tupleCover R F y
   have hR'R : R' ⊂ R :=
     Finset.sdiff_ssubset (tupleCover_subset R F y) (by finset_card)
   by_cases hR'e : R' = ∅

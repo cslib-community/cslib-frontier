@@ -231,7 +231,7 @@ theorem card_lt_of_deficit_chain (S : κ → Finset ι) (U : ℕ → Finset ι) 
   have hi : (A t ∩ B).card ≤ W := by
     simpa only [A, B, ← filter_and] using hcross t ht
   rcases hcut (U t) with h | h
-  · change (U t).card < (A t).card + k at h; finset_card
+  · change (U t).card < (A t).card + k at h; omega
   · change (U t)ᶜ.card < B.card + k at h; finset_card
 
 end Cslib.HypergraphCut
