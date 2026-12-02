@@ -387,7 +387,7 @@ samples a uniform public masked bit `c : Bool` and uniform broadcast shares `cE`
 `Finset.univ.erase j₀` (for an honest party `j₀ ∉ I`) summing to `bitEquiv.symm c`, recovers each
 corrupted party `i ∈ I`'s Boolean share as `msgs i.val + xI i` and its arithmetic `daBit` share via
 the involution `b2aLocalShare c i.val (outI i)`. -/
-noncomputable def b2aSim (q m : ℕ) [NeZero q] (I : Finset (Fin m)) :
+noncomputable def b2aSim (q m : ℕ) (I : Finset (Fin m)) :
     CoalitionSimulator (b2aSchedule q m) (fun _ => ZMod 2) (fun _ => Unit) (fun _ => ZMod q) I :=
   fun xI outI => do
     let c ← ProbComp.uniform Bool
