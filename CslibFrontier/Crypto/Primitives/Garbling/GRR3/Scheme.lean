@@ -1055,6 +1055,7 @@ private lemma evalGate_take (k : ℕ) (f : ValidCircuit)
       (encodeBody3 k f table outFlip) = blockFn g :=
     listRow_flatten_ofFn_append blockFn hblock (List.ofFn outFlip) g
   rw [evalGate, hgate]
+  dsimp only [blockFn]
   obtain ⟨hp₁, hp₂, hp₃⟩ := gate_parts3
     (rows := (List.ofFn fun i' : Fin 3 =>
       labelBits (table (nonZeroRowOf (toCircuit f).topology g
