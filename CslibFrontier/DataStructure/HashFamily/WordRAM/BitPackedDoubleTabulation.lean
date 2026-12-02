@@ -69,8 +69,9 @@ tabulation hashing with bit-packed lookup tables:
   `Fin s_max × W_set` whenever `GoodTop` holds.
 * `toOuterMeasure_not_goodTop_le`: explicit union bound on `¬ GoodTop` combining
   `toOuterMeasure_not_injOn_multiplyShiftReduced_le` and `card_not_isKUnique_le`.
-* `resampleCode_execRand`, `map_extractSeed_eval_resampleComp`: exact `ExecRand` semantics and
-  product uniformity of bit-packed seed resampling.
+* `resampleCode_execRand`, `not_readsWidth_resampleCode`, `map_extractSeed_eval_resampleComp`:
+  exact `ExecRand` semantics, width independence (`¬ReadsWidth`), and product uniformity of
+  bit-packed seed resampling.
 * `realizes_evalGen`, `evalProg_spec`, `validHistory_evalProg`, `memoryCost_evalProg`:
   `Realizes .exact` certificate, functional correctness, memory admissibility, and cost of
   `evalProg`.
@@ -565,6 +566,12 @@ into `[base, base + space w c_tab d b_char M_out)`. -/
 /-- Instruction count `5 * (topWords + botWords) + 10` of `resampleCode`. -/
 @[expose] def resampleSteps (w c_tab d b_char M_out : ℕ) : ℕ :=
   5 * (topWords w c_tab d b_char + botWords w d b_char M_out) + 10
+
+/-- `resampleCode` does not inspect the ambient word width `w`. -/
+theorem not_readsWidth_resampleCode (w w₀ c_tab d b_char M_out : ℕ) :
+    ¬(resampleCode w w₀ c_tab d b_char M_out).ReadsWidth := by
+  simp [resampleCode, Tabulation.randFillLoop, Tabulation.randFillBody,
+    Code.readsWidth_rename, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin]
 
 attribute [local wram_arith] resampleSteps
 

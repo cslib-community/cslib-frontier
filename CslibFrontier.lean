@@ -2325,6 +2325,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SeedExpansion
 public import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteRotation
 public import CslibFrontier.Foundations.Analysis.Brouwer.KKMS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedBundleProg
 public import CslibFrontier.Foundations.Probability.Multilinear.Basic
 public import CslibFrontier.Foundations.Quantum.PauliEPR
 public import CslibFrontier.Crypto.Computational.Encryption.ECB
@@ -9583,6 +9584,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Goldwasser
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Program
 public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Update
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Params
 public import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 public import CslibFrontier.Probability.SmallBias.Random
 public import CslibFrontier.Logics.SecondOrder.Basic

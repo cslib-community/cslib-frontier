@@ -474,11 +474,6 @@ private theorem not_readsWidth_loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) 
     simp only [loadVecUpTo, Code.ReadsWidth, Op.ReadsWidth, or_false]
     exact ih (by omega)
 
-private theorem not_readsWidth_resampleCode (w w₀ c_tab d b_char M_out : ℕ) :
-    ¬(BitPackedDoubleTabulation.resampleCode w w₀ c_tab d b_char M_out).ReadsWidth := by
-  simp [BitPackedDoubleTabulation.resampleCode, Tabulation.randFillLoop, Tabulation.randFillBody,
-    Code.readsWidth_rename, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin]
-
 private theorem not_readsWidth_initSetupCode (c U V w n_max : ℕ) :
     ¬(initSetupCode c U V w n_max).ReadsWidth := by
   unfold initSetupCode
@@ -490,7 +485,8 @@ private theorem not_readsWidth_initSetupCode (c U V w n_max : ℕ) :
       (by decide)
     simp [initLargeCode, setResampleBaseCode, resampleBktCode, resampleFpCode,
       loadCoreParamsCode, initFastCode, Code.ReadsWidth, Code.readsWidth_rename,
-      Op.ReadsWidth, Op.exactBin, not_readsWidth_resampleCode, hload, hfast]
+      Op.ReadsWidth, Op.exactBin, BitPackedDoubleTabulation.not_readsWidth_resampleCode, hload,
+      hfast]
 
 private theorem not_readsWidth_opCode (c U V w n_max : ℕ) :
     ¬(opCode c U V w n_max).ReadsWidth := by
