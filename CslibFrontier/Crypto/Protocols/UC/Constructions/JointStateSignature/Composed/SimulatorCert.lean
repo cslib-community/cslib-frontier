@@ -210,20 +210,16 @@ private theorem length_plainSimCodec (m : ℕ) [NeZero m] (S : WordSignatureSche
         2 * st.2 + sigPot m S κ C st.2 + 4 := by
   have h1 : ((plainSimCodec m S κ C).enc st).length =
       2 * (encProd ((jucSigSimCertificate m).codec κ C).enc (encProd encBits encBits) st.1).length +
-        1 + (encProd encUnary encUnary (st.2, sigPot m S κ C st.2)).length :=
-    length_encProd st
+        1 + (encProd encUnary encUnary (st.2, sigPot m S κ C st.2)).length := by
+    simp only [plainSimCodec, length_encProd]
   have h2 : (encProd ((jucSigSimCertificate m).codec κ C).enc
       (encProd encBits encBits) st.1).length =
       2 * (((jucSigSimCertificate m).codec κ C).enc st.1.1).length + 1 +
-        (encProd encBits encBits st.1.2).length :=
-    length_encProd st.1
+        (encProd encBits encBits st.1.2).length := by
+    simp only [length_encProd]
   have h3 : (encProd encUnary encUnary (st.2, sigPot m S κ C st.2)).length =
       2 * st.2 + 1 + sigPot m S κ C st.2 := by
-    have h : (encProd encUnary encUnary (st.2, sigPot m S κ C st.2)).length =
-        2 * (encUnary st.2).length + 1 + (encUnary (sigPot m S κ C st.2)).length :=
-      length_encProd (st.2, sigPot m S κ C st.2)
-    simp only [encUnary_apply, List.length_replicate] at h
-    exact h
+    simp only [length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 private abbrev PlainArg := PPTParam 2 × (Unit × List Bool) × List Bool
@@ -641,7 +637,8 @@ private theorem isOraclePPTOn_plain_tickSign_del (m : ℕ) [NeZero m] (S : WordS
 private noncomputable def plainTickSignBranch (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (x : PlainArg) (a : JucRoutedR × List Bool) : WordOracleComp Unit (List Bool × List Bool) :=
   if ((extractSign a.1).isSome &&
-      decide (((extractSign a.1).getD []).length + 1 ≤ (undelimit (dropDelimited x.2.2)).length)) then
+      decide (((extractSign a.1).getD []).length + 1 ≤
+        (undelimit (dropDelimited x.2.2)).length)) then
     ProbOracleComp.sample (S.sign (clampWord (keyBound S x.1.secParam)
       ((Decoder.pair Decoder.bits Decoder.bits).decode (dropDelimited (undelimit x.2.2))).2)
       ((extractSign a.1).getD [])) >>= plainTickSignDel m S (x, a)
@@ -760,7 +757,8 @@ private theorem isOraclePPTOn_plain_tickVerify_del (m : ℕ) [NeZero m] (S : Wor
         ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ()))),
           encProd encBits encBits
             (encProd encBits encBits (b.2, encProd encBits encBits
-              ((Decoder.pair Decoder.bits Decoder.bits).decode (dropDelimited (undelimit a.1.2.2)))),
+              ((Decoder.pair Decoder.bits Decoder.bits).decode
+                (dropDelimited (undelimit a.1.2.2)))),
               encProd encUnary encUnary ((undelimit (dropDelimited a.1.2.2)).length,
                 sigPot m S a.1.1.secParam a.1.1.corrupted
                   (undelimit (dropDelimited a.1.2.2)).length)))) <$>
@@ -822,7 +820,8 @@ private theorem isOraclePPTOn_plain_tickVerify (m : ℕ) [NeZero m] (S : WordSig
             (encProd encBits encBits (b.2, encProd encBits encBits
               ((Decoder.pair Decoder.bits Decoder.bits).decode (dropDelimited (undelimit x.2.2)))),
               encProd encUnary encUnary ((undelimit (dropDelimited x.2.2)).length,
-                sigPot m S x.1.secParam x.1.corrupted (undelimit (dropDelimited x.2.2)).length)))) <$>
+                sigPot m S x.1.secParam x.1.corrupted
+                  (undelimit (dropDelimited x.2.2)).length)))) <$>
       ((fun y => (y.1, ((jucSigSimCertificate m).codec x.1.secParam x.1.corrupted).enc y.2)) <$>
         ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m)) x.1.replyBound
           (((jucSigSim m x.1.secParam x.1.corrupted).handle
