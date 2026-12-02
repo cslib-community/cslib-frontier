@@ -22,7 +22,10 @@ Kernel-checked clients of `CslibFrontier.Languages.Electrical.DeltaSigma`.
   negated `Q` columns) as well as its output. The accumulators count up from zero, as in the
   book (p. 171).
 * **Periods**: the state periods `10, 20, 20, 40` for `1/10` and `20` for `3/10` at third order
-  (pp. 76 and 170), from `MASH.minimalPeriod_reset`; the outputs have no smaller period.
+  (pp. 76 and 170), from `MASH.minimalPeriod_reset`; the outputs have no smaller period. Orders
+  5, 6 and 8, where the general theorem goes beyond Banerjee's table. The sequence lengths of
+  Hosseini and Kennedy's Fig. 3 (p. 2629), from zero seeds and from an odd first seed, and a
+  seed that lengthens the period of a zero numerator (Banerjee, p. 171).
 * **Ranges**: the bound `[1 − 2^k, 2^k]` of `MASH.output_mem_Icc` is attained at orders 2 to 4
   from seeded states (`M = 10`); from the reset state with `M = 10` the outputs of orders 3 and 4
   stay in `[−2, 3]` and `[−5, 5]` for every numerator.
@@ -96,16 +99,57 @@ example : (List.range' 1 4).map
       [10, 20, 20, 40] ∧
     Function.minimalPeriod (fun s => (MASH.step 10 3 s).2) (MASH.reset 3) = 20 := by
   simp only [List.range', List.map_cons, List.map_nil]
-  rw [MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num) (by norm_num),
-    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num) (by norm_num),
-    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num) (by norm_num),
-    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num) (by norm_num),
-    MASH.minimalPeriod_reset (by norm_num) 3 (by norm_num) (by norm_num)]
+  rw [MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 3 (by norm_num)]
   decide +kernel
 
 /-- The periods of #10441's untrusted simulation for `M = 12`, now from the theorem. -/
 example : (List.range' 1 4).map (fun k => MASH.period k 12) = [12, 24, 72, 144] := by
   decide +kernel
+
+/-- Beyond Banerjee's four orders: for `1/10` the theorem gives the state periods `200` at orders
+5 and 6 and `400` at order 8 (`lcm(1, …, 8) = 840`, and `gcd(840, 10^8) = 40`), and a direct
+run of the order-5 machine is back at the reset state after 200 cycles. -/
+example : (List.range' 5 4).map (fun k => MASH.period k 10) = [200, 200, 200, 400] ∧
+    (runState (MASH.step 10) (fun _ => 1) (MASH.reset 5) 200).map MASH.Stage.acc =
+      [0, 0, 0, 0, 0] ∧
+    (runState (MASH.step 10) (fun _ => 1) (MASH.reset 5) 200).map MASH.Stage.reg =
+      [0, 0, 0, 0, 0] := by
+  decide +kernel
+
+/-- Hosseini and Kennedy, Fig. 3 (p. 2629): a 14-bit MASH 1-1-1 (`M = 2^14`) with input `8` has
+sequence length 4096 from zero seeds and 32768 with the first seed at `1`. The first is
+`MASH.minimalPeriod_reset`; the second is `MASH.map_acc_runState_eq_iff_of_odd`, whose return
+times are exactly the multiples of `2^15`. -/
+example : Function.minimalPeriod (fun s => (MASH.step (2 ^ 14) 8 s).2) (MASH.reset 3) = 4096 ∧
+    ∀ t, (runState (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map
+        MASH.Stage.acc = [1, 0, 0] ↔ 2 ^ 15 ∣ t := by
+  refine ⟨?_, fun t => MASH.map_acc_runState_eq_iff_of_odd 8 (by norm_num) (by norm_num)
+    (by norm_num) (by decide) t⟩
+  rw [MASH.minimalPeriod_reset (by norm_num) 8 (by norm_num)]
+  decide +kernel
+
+/-- A seed can lengthen the period beyond that of the reset state: with numerator `0` the reset
+state is fixed, but the seed `1` in the first stage of a third-order MASH with `M = 10` gives
+accumulators that first return after 20 cycles, the bound `MASH.period 3 10` (Banerjee, p. 171:
+"A fraction with numerator zero can have fractional spurs if the seed is non-zero"). -/
+example : Function.minimalPeriod (fun s => (MASH.step 10 0 s).2) (MASH.reset 3) = 1 ∧
+    (runState (MASH.step 10) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] 20).map MASH.Stage.acc =
+      [1, 0, 0] ∧
+    ∀ t < 20, 0 < t →
+      (runState (MASH.step 10) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc ≠
+        [1, 0, 0] := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [MASH.minimalPeriod_reset (by norm_num) 0 (by norm_num)]
+    decide +kernel
+  · have h := MASH.map_acc_runState_period (M := 10) (by norm_num) 0
+      (s := [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩]) (by decide) 1
+    rwa [one_mul, show MASH.period [⟨1, 0⟩, ⟨0, 0⟩, (⟨0, 0⟩ : MASH.Stage)].length 10 = 20 by
+      decide +kernel] at h
+  · decide +kernel
 
 /-- `n ↦ y n` has period `q`. -/
 def HasPeriod (y : ℕ → ℤ) (q : ℕ) : Prop := ∀ n, y (n + q) = y n
@@ -117,8 +161,7 @@ example : HasPeriod (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) 40 �
       ¬ HasPeriod (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) q := by
   constructor
   · intro n
-    have := MASH.output_add_period (M := 10) (by norm_num) 1 (k := 4) (by norm_num)
-      (by norm_num) n
+    have := MASH.output_add_period (M := 10) (by norm_num) 1 (k := 4) (by norm_num) n
     rwa [show MASH.period 4 (10 / Nat.gcd 1 10) = 40 by decide +kernel] at this
   · intro q hq hq' hper
     have h : ∀ q < 40, 0 < q → ∃ n < 40,
@@ -142,7 +185,7 @@ example : runOutput (MASH.step 10) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩] 10 = -1
 
 /-- An output of the reset run with constant input `F` repeats with period
 `MASH.period k (M / gcd F M)`, so it equals an output of an earlier cycle. -/
-theorem runOutput_mod {M F k : ℕ} (hM : 0 < M) (hk1 : 1 ≤ k) (hk4 : k ≤ 4) (n : ℕ) :
+theorem runOutput_mod {M F k : ℕ} (hM : 0 < M) (hk : 1 ≤ k) (n : ℕ) :
     runOutput (MASH.step M) (fun _ => F) (MASH.reset k) n =
       runOutput (MASH.step M) (fun _ => F) (MASH.reset k)
         (n % MASH.period k (M / Nat.gcd F M)) := by
@@ -150,7 +193,7 @@ theorem runOutput_mod {M F k : ℕ} (hM : 0 < M) (hk1 : 1 ≤ k) (hk4 : k ≤ 4)
   conv_lhs => rw [← Nat.mod_add_div n P]
   induction n / P with
   | zero => simp
-  | succ q ih => rw [mul_add, mul_one, ← add_assoc, MASH.output_add_period hM F hk1 hk4, ih]
+  | succ q ih => rw [mul_add, mul_one, ← add_assoc, MASH.output_add_period hM F hk, ih]
 
 /-- From the reset state with `M = 10`, the outputs of orders 3 and 4 stay in `[−2, 3]` and
 `[−5, 5]` for every numerator `F < 10` and every cycle: narrower than the bounds `[−3, 4]` and
@@ -164,8 +207,8 @@ example (F : ℕ) (hF : F < 10) (n : ℕ) :
       runOutput (MASH.step 10) (fun _ => F) (MASH.reset 3) m ∈ Set.Icc (-2 : ℤ) 3 ∧
         runOutput (MASH.step 10) (fun _ => F) (MASH.reset 4) m ∈ Set.Icc (-5 : ℤ) 5 := by
     decide +kernel
-  rw [runOutput_mod (by norm_num) (by norm_num) (by norm_num) n,
-    runOutput_mod (k := 4) (by norm_num) (by norm_num) (by norm_num) n]
+  rw [runOutput_mod (by norm_num) (by norm_num) n,
+    runOutput_mod (k := 4) (by norm_num) (by norm_num) n]
   have hpos : ∀ k, 0 < MASH.period k (10 / Nat.gcd F 10) := by
     intro k
     exact Nat.mul_pos (Nat.div_pos (Nat.gcd_le_right _ (by norm_num))
