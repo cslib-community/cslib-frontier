@@ -9851,6 +9851,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearn
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage34
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Commutation
+public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Game
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 public import CslibFrontier.GameTheory.Cooperative.Basic
