@@ -16,22 +16,29 @@ import CslibFrontier.Probability.Uniform
 import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Verifiably encrypted BLS signatures (BGLS)
+# Verifiably encrypted BLS signatures (BGLS): fixed-group algebraic and exact-PMF core
 
-This module formalizes the algebraic and exact-`PMF` core of Boneh–Gentry–Lynn–Shacham (BGLS)
-verifiably encrypted signatures (EUROCRYPT 2003) for optimistic fair exchange over additive
-`ZMod q`-modules `G₁`, `G₂`, and `GT` equipped with an asymmetric bilinear pairing
-`pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
+This module formalizes the fixed-group algebraic and exact-`PMF` core of verifiably encrypted BLS
+signatures (after Boneh, Gentry, Lynn, and Shacham, *Aggregate and Verifiably Encrypted Signatures
+from Bilinear Maps*, EUROCRYPT 2003) over additive `ZMod q`-modules `G₁`, `G₂`, and `GT` equipped
+with an asymmetric bilinear pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT`.
+
+Boneh–Gentry–Lynn–Shacham (EUROCRYPT 2003) originally formulated verifiably encrypted signatures
+over a Type-2 pairing with an efficiently computable isomorphism `ψ : G₂ → G₁` and a single
+adjudicator public key `v' ∈ G₂`; this module formalizes the Type-3 asymmetric `(G₁, G₂, GT)`
+generalization with a matched adjudicator key pair `(pkA₁, pkA₂) = (skA • g₁, skA • g₂)` validated
+by `pair pkA₁ g₂ = pair g₁ pkA₂` (`Params.AdjudicatorKeyValid`, witnessed for honest keys by
+`Params.adjudicatorKeyValid_of_sk`).
 
 In additive notation, the signer holds secret key `skS : ZMod q` and public key `pkS = skS • g₂`,
-while the adjudicator holds secret key `skA : ZMod q` and matched public-key pair
-`(pkA₁, pkA₂) = (skA • g₁, skA • g₂)` validated by `pair pkA₁ g₂ = pair g₁ pkA₂`
-(`Params.AdjudicatorKeyValid`). For a message digest `h : G₁` (representing `H(m)`) and blinding
-scalar `r : ZMod q`, a verifiably encrypted signature is the pair `⟨ω, μ⟩ : VES G₁` with
-`ω = skS • h + r • pkA₁` and `μ = r • g₁` (`Params.createVES`). Anyone can check validity via
+while the adjudicator holds secret key `skA : ZMod q` and public-key pair `(pkA₁, pkA₂)`. For a
+message digest `h : G₁` (representing `H(m)`) and blinding scalar `r : ZMod q`, a verifiably
+encrypted signature is the pair `⟨ω, μ⟩ : VES G₁` with `ω = skS • h + r • pkA₁` and
+`μ = r • g₁` (`Params.createVES`). Anyone can check validity via
 `pair ω g₂ = pair h pkS + pair μ pkA₂` (`Params.verifyVES`) and publicly rerandomize it via
 `⟨ω + r' • pkA₁, μ + r' • g₁⟩` (`Params.reRand`). In case of dispute, the adjudicator extracts an
-ordinary BLS signature via `adjudicate skA ⟨ω, μ⟩ = ω - skA • μ`.
+ordinary BLS signature via `adjudicate skA ⟨ω, μ⟩ = ω - skA • μ` (commuting with `Finset`
+aggregation via `adjudicate_aggregateVES`).
 
 ## Scope
 
@@ -39,11 +46,10 @@ ordinary BLS signature via `adjudicate skA ⟨ω, μ⟩ = ω - skA • μ`.
   adjudication soundness even for adversarially crafted valid ciphertexts
   (`Params.verifyBLS_adjudicate_of_verifyVES`), uniqueness under left non-degeneracy
   (`Params.adjudicate_eq_sign_of_verifyVES`), public rerandomization soundness and invariance
-  (`Params.verifyVES_reRand`, `adjudicate_reRand`), `Finset`-indexed multi-signer aggregation
+  (`Params.verifyVES_reRand`, `adjudicate_reRand`), and `Finset`-indexed multi-signer aggregation
   compatibility (`aggregateVES`, `Params.verifyAggVES_aggregateVES`,
   `Params.verifyAggBLS_adjudicate_of_verifyAggVES`, `adjudicate_aggregateVES`,
-  `Params.adjudicate_eq_sum_sign_of_verifyAggVES`), and the zero-adjudicator degeneracy boundary
-  (`Params.verifyVES_zero_adjudicator_iff`) — hold over arbitrary modulus `q : ℕ`.
+  `Params.adjudicate_eq_sum_sign_of_verifyAggVES`) — hold over arbitrary modulus `q : ℕ`.
 * Exact `PMF` rerandomization hiding is proved both generally for any ciphertext whose blinding
   component lies in `⟨g₁⟩` (`Params.reRandDist_eq_createVESDist_of_eq_smul`, `[NeZero q]`) and for
   every valid ciphertext in a prime-order cyclic group (`Params.reRandDist_eq_createVESDist`,
@@ -54,9 +60,12 @@ ordinary BLS signature via `adjudicate skA ⟨ω, μ⟩ = ω - skA • μ`.
   `ves` never matches `Params.createVESDist` (`Params.reRandDist_ne_createVESDist_of_not_smul`).
 * Asymptotic polynomial-time-encoded pairing families are modeled separately in
   `CslibFrontier.Crypto.Computational.Pairing` (`Cslib.Crypto.PairingGroupFamily`). This module
-  isolates the fixed-group algebraic and exact-`PMF` core and does not formalize computational
-  co-CDH unforgeability or opacity reductions, aggregate-signature rogue-key defenses (distinct
-  messages or proofs of possession), random-oracle hashing, or Turing-machine PPT encodings.
+  isolates only the fixed-group algebraic and exact-`PMF` core: computational co-CDH unforgeability
+  and opacity security games or reductions, aggregate-signature rogue-key defenses (distinct
+  messages or proofs of possession), random-oracle hashing, and `PairingGroupFamily` / PPT
+  encodings are out of scope. No primary-source section or theorem locators were verified against
+  a copy of Boneh–Gentry–Lynn–Shacham (EUROCRYPT 2003), and no `references.bib` or
+  `register_result` entry is claimed.
 
 ## Main definitions
 
@@ -89,10 +98,6 @@ ordinary BLS signature via `adjudicate skA ⟨ω, μ⟩ = ω - skA • μ`.
 
 * `Cslib.Crypto.VerifiablyEncryptedSig.adjudicate_reRand`: public rerandomization leaves
   adjudication invariant.
-* `Cslib.Crypto.VerifiablyEncryptedSig.adjudicate_aggregateVES`: adjudication commutes with
-  `Finset` VES aggregation.
-* `Cslib.Crypto.VerifiablyEncryptedSig.Params.adjudicatorKeyValid_of_sk`: matched keys
-  `(skA • g₁, skA • g₂)` satisfy `AdjudicatorKeyValid`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.verifyVES_createVES`: completeness of `createVES`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.verifyAggVES_aggregateVES`: aggregating valid VES
   ciphertexts produces a valid aggregate VES.
@@ -106,8 +111,6 @@ ordinary BLS signature via `adjudicate skA ⟨ω, μ⟩ = ω - skA • μ`.
   `LeftNondegenerate`, adjudicating any valid VES uniquely recovers `skS • h`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.verifyVES_reRand`: public rerandomization preserves
   `verifyVES`.
-* `Cslib.Crypto.VerifiablyEncryptedSig.Params.verifyVES_zero_adjudicator_iff`: with `pkA₂ = 0`,
-  `verifyVES` reduces to plain BLS verification on `ves.omega`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.leftNondegenerate_of_pair_ne_zero`: prime-order
   cyclicity and `pair g₁ g₂ ≠ 0` imply `LeftNondegenerate`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.reRandDist_eq_createVESDist_of_eq_smul`: exact `PMF`
@@ -120,6 +123,9 @@ ordinary BLS signature via `adjudicate skA ⟨ω, μ⟩ = ω - skA • μ`.
   uniform over `validVESFinset`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.Params.reRandDist_ne_createVESDist_of_not_smul`: failure of
   rerandomization hiding when `ves.mu ∉ ⟨g₁⟩`.
+
+Supporting interface lemmas (`Params.adjudicatorKeyValid_of_sk`, `adjudicate_aggregateVES`) are
+also provided.
 
 ## References
 
@@ -148,6 +154,7 @@ structure Params (G₁ G₂ GT : Type*) (q : ℕ)
 
 /-- A verifiably encrypted BLS signature `(ω, μ) ∈ G₁ × G₁`, encrypting `σ = skS • h` under the
 adjudicator's key as `ω = σ + r • pkA₁`, `μ = r • g₁`. -/
+@[ext]
 structure VES (G₁ : Type*) where
   /-- Masked signature component `ω = skS • h + r • pkA₁`. -/
   omega : G₁
@@ -156,11 +163,7 @@ structure VES (G₁ : Type*) where
 
 /-- Decidable componentwise equality on `VES`. -/
 instance instDecidableEqVES {G₁ : Type*} [DecidableEq G₁] : DecidableEq (VES G₁) :=
-  fun a b =>
-    match decEq a.omega b.omega, decEq a.mu b.mu with
-    | isTrue hω, isTrue hμ => isTrue (by cases a; cases b; congr)
-    | isFalse hω, _ => isFalse (fun h => hω (congrArg VES.omega h))
-    | _, isFalse hμ => isFalse (fun h => hμ (congrArg VES.mu h))
+  fun _ _ => decidable_of_iff _ VES.ext_iff.symm
 
 /-- Finite enumeration of `VES G₁`, inherited from `G₁ × G₁`. -/
 instance instFintypeVES {G₁ : Type*} [Fintype G₁] : Fintype (VES G₁) :=
@@ -329,12 +332,6 @@ theorem verifyVES_reRand {pkS pkA₂ : G₂} {pkA₁ h : G₁} {r' : ZMod q} {ve
   rw [verifyVES, reRand, LinearMap.map_add₂, LinearMap.map_add₂, LinearMap.map_smul₂,
     LinearMap.map_smul₂, hver, hkey, add_assoc]
 
-/-- Degenerate zero-adjudicator boundary: when `pkA₂ = 0`, the blinding component drops out and
-`verifyVES` collapses to plain BLS verification on `ves.omega`. -/
-theorem verifyVES_zero_adjudicator_iff (pkS : G₂) (h : G₁) (ves : VES G₁) :
-    P.verifyVES pkS 0 h ves ↔ P.verifyBLS pkS h ves.omega := by
-  simp only [verifyVES, verifyBLS, map_zero, add_zero]
-
 end Algebraic
 
 end Params
@@ -385,11 +382,12 @@ private theorem smul_g₁_surjective [Fact q.Prime] [Fintype G₁]
   ((Fintype.bijective_iff_injective_and_card (fun α : ZMod q => α • P.g₁)).mpr
     ⟨smul_left_injective (ZMod q) hg₁, by rw [ZMod.card, hcard]⟩).surjective
 
-/-- In a prime-order cyclic group `G₁` of cardinality `q` generated by `g₁ ≠ 0`, standard pairing
-non-degeneracy `pair g₁ g₂ ≠ 0` implies `LeftNondegenerate`. -/
+/-- In a prime-order cyclic group `G₁` of cardinality `q`, pairing non-degeneracy `pair g₁ g₂ ≠ 0`
+implies `LeftNondegenerate`. -/
 theorem leftNondegenerate_of_pair_ne_zero [Fact q.Prime] [Fintype G₁]
-    (hcard : Fintype.card G₁ = q) (hg₁ : P.g₁ ≠ 0) (hpair : P.pair P.g₁ P.g₂ ≠ 0) :
+    (hcard : Fintype.card G₁ = q) (hpair : P.pair P.g₁ P.g₂ ≠ 0) :
     P.LeftNondegenerate := by
+  have hg₁ : P.g₁ ≠ 0 := fun h => hpair (by rw [h, map_zero, LinearMap.zero_apply])
   intro x hx
   obtain ⟨α, rfl⟩ := P.smul_g₁_surjective hcard hg₁ x
   rw [LinearMap.map_smul₂] at hx
@@ -473,29 +471,16 @@ theorem createVESDist_eq_uniform_valid [Fact q.Prime] [Fintype G₁] [DecidableE
   classical
   have himg := P.image_createVES_eq_validVESFinset hcard hg₁ hnd skS skA h
   have hinj := P.createVES_injective hg₁ skS (skA • P.g₁) h
-  ext v
-  rw [createVESDist, PMF.map_apply, tsum_fintype, PMF.uniformOfFinset_apply,
-    P.card_validVESFinset hcard hg₁ hnd skS skA h]
-  by_cases hv : v ∈ P.validVESFinset (skS • P.g₂) (skA • P.g₂) h
-  · simp only [hv, ↓reduceIte]
-    rw [← himg, Finset.mem_image] at hv
-    obtain ⟨r, -, rfl⟩ := hv
-    rw [Finset.sum_eq_single r]
-    · simp only [↓reduceIte, PMF.uniformOfFintype_apply, ZMod.card]
-    · intro b _ hbr
-      have hne : P.createVES skS (skA • P.g₁) h r ≠ P.createVES skS (skA • P.g₁) h b :=
-        fun heq => hbr (hinj heq.symm)
-      simp only [hne, ↓reduceIte]
-    · intro hr
-      exact absurd (Finset.mem_univ r) hr
-  · simp only [hv, ↓reduceIte]
-    apply Finset.sum_eq_zero
-    intro r _
-    have hne : v ≠ P.createVES skS (skA • P.g₁) h r := fun heq => by
-      apply hv
-      rw [← himg, Finset.mem_image]
-      exact ⟨r, Finset.mem_univ r, heq.symm⟩
-    simp only [hne, ↓reduceIte]
+  let f : ZMod q → P.validVESFinset (skS • P.g₂) (skA • P.g₂) h := fun r =>
+    ⟨P.createVES skS (skA • P.g₁) h r,
+      by rw [← himg]; exact Finset.mem_image_of_mem _ (Finset.mem_univ r)⟩
+  have hbij : Function.Bijective f := (Fintype.bijective_iff_injective_and_card f).mpr
+    ⟨fun _ _ heq => hinj (congrArg Subtype.val heq), by
+      rw [Fintype.card_coe, P.card_validVESFinset hcard hg₁ hnd skS skA h, ZMod.card]⟩
+  have : Nonempty (P.validVESFinset (skS • P.g₂) (skA • P.g₂) h) := ⟨f 0⟩
+  let e : ZMod q ≃ P.validVESFinset (skS • P.g₂) (skA • P.g₂) h := Equiv.ofBijective f hbij
+  rw [createVESDist, show P.createVES skS (skA • P.g₁) h = Subtype.val ∘ e from rfl,
+    ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_finset_map_val]
 
 /-- Necessity of subgroup membership: if `ves.mu` is not a scalar multiple of `g₁`, rerandomizing
 `ves` cannot match `createVESDist`, since `createVES skS pkA₁ h 0` lies in the support of
