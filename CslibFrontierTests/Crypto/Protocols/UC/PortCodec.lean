@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
 
 /-!
 # Tests for `PortCodec` generators and bit-for-bit encoded-word preservation
 
-Exercises `dec_structure` (including `private` and `protected` visibility), `port_equiv`,
+Exercises `dec_structure` (including `protected` visibility), `dec_inductive`, `port_equiv`,
 `WordPort.{ofDecoder, ofEquiv}`, `WordCodec.{ofDecoder, computable_normalize_ofDecoder}`, and
 `WordPort.isOraclePPTOn_netCall`, and checks non-tautological universal bit-for-bit encoded-word
 equalities against the pre-migration literal match tables (ordinary `import`, no `import all`).
@@ -121,6 +122,56 @@ example (q₁ : SmtInput) (q₂ : AuthInput) (q₃ : AuthBackdoor) (q₄ : SmtBa
       | .setKey k => some (.inr k)) :=
   ⟨by cases q₁ <;> rfl, by cases q₂ <;> rfl, by cases q₃ <;> rfl,
    by cases q₄ <;> rfl, rfl, by cases q₅ <;> rfl⟩
+
+/-! ### `dec_inductive` smoke test and non-tautological preservation: UCSignature -/
+
+/-- Sample inductive type exercising `dec_inductive`. -/
+inductive SampleMsg
+  | ping | send (tag : Bool) (data : List Bool) | ack
+  deriving DecidableEq
+
+/-- Encoded sample message exercising `dec_inductive`. -/
+dec_inductive encSampleMsg decSampleMsg sampleMsgEquiv : SampleMsg where
+  | ping | send : Decoder.bool, Decoder.bits | ack
+
+example (m : SampleMsg) :
+    decSampleMsg.decode (encSampleMsg m) = m ∧
+    encSampleMsg (sampleMsgEquiv.symm (sampleMsgEquiv m)) = encSampleMsg m ∧
+    encSampleMsg .ping = [false] ∧
+    encSampleMsg (.send true [false]) = [true, false, true, true, false, false] ∧
+    encSampleMsg .ack = [true, true] :=
+  ⟨decSampleMsg.decode_enc m, by simp, rfl, rfl, rfl⟩
+
+example (q : SigInput) (r : SigOutput) (t : SigNetQ) (bq : SigBackQ) (br : SigBackR)
+    (slots : SigSlots) :
+    sigIOPort.query q = encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
+      (encSum (encProd encBits (encProd encBits encBits)) encUnit)))) (match q with
+        | .keyGen => .inl () | .pollKey => .inr (.inl ())
+        | .sign msg => .inr (.inr (.inl msg)) | .pollSign => .inr (.inr (.inr (.inl ())))
+        | .verify pk msg sig => .inr (.inr (.inr (.inr (.inl (pk, msg, sig)))))
+        | .pollVerify => .inr (.inr (.inr (.inr (.inr ()))))) ∧
+    sigIOPort.reply r = encSum encBits (encSum encBits encBool) (match r with
+      | .key pk => .inl pk | .signature sig => .inr (.inl sig)
+      | .verified ok => .inr (.inr ok)) ∧
+    sigTickPort.query t = encSum encUnit (encSum encUnit encUnit) (match t with
+      | .tickKeyGen => .inl () | .tickSign => .inr (.inl ())
+      | .tickVerify => .inr (.inr ())) ∧
+    sigBackPort.query bq = encSum encUnit (encSum encBits (encSum encUnit (encSum encBits
+      (encSum encUnit encBool)))) (match bq with
+        | .pollKeyGen => .inl () | .deliverKeyGen pk => .inr (.inl pk)
+        | .pollSign => .inr (.inr (.inl ())) | .deliverSign sig => .inr (.inr (.inr (.inl sig)))
+        | .pollVerify => .inr (.inr (.inr (.inr (.inl ()))))
+        | .deliverVerify ok => .inr (.inr (.inr (.inr (.inr ok))))) ∧
+    sigBackPort.reply br = encSum encBool (encSum (encOption encBits)
+      (encSum (encOption (encProd encBits (encProd encBits encBits))) encUnit)) (match br with
+        | .keyGenPending pending => .inl pending | .signPending msg => .inr (.inl msg)
+        | .verifyPending req => .inr (.inr (.inl req)) | .ack => .inr (.inr (.inr ()))) ∧
+    encSigSlots slots = encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
+      (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool))))
+      (slots.keyGenPending, slots.pendingSign, slots.sigOut, slots.pendingVerify,
+        slots.verifyOut) :=
+  ⟨by cases q <;> rfl, by cases r <;> rfl, by cases t <;> rfl,
+   by cases bq <;> rfl, by cases br <;> rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.Protocols.UC.PortCodec
 
