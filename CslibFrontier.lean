@@ -9501,6 +9501,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorL
 public import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
 public import CslibFrontier.GameTheory.SocialChoice.Ranking
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Graph
+public import CslibFrontier.Probability.LampChart.Graph
 public import CslibFrontier.Probability.Product.Event
 public import CslibFrontier.Foundations.RingTheory.Derivation.Determinant
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingNetwork
