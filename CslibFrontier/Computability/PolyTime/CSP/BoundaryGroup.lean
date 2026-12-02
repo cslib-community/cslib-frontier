@@ -39,7 +39,7 @@ variable {Rel : Type}
 /-- Framed State first (binary body names/ports/table), then the framed list of binary
 ORIGINAL metadata keys. This is the generic uncurried input, with no layout change. -/
 abbrev encStateMetadata (encRel : Rel ↪ List Bool) :=
-  encPair (encState encRel) (encList encNat)
+  encProd (encState encRel) (encList encNat)
 
 private def tasks (p : State Rel × List ℕ) : List ℕ :=
   if p.2.length=p.1.ports.length then
@@ -169,7 +169,7 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (p : State Rel × List 
         obtain ⟨v,hv',rfl⟩ := List.mem_map.mp hz
         exact hnames _ (hn v (List.mem_append_left _ (List.mem_flatMap.mpr ⟨d,hdc,hv'⟩)))
       simp only [List.length_map] at hw
-      rw [encConstraint_apply,length_encPair]
+      rw [encConstraint_apply,length_encProd]
       change 2*(encRel d.rel).length+1+(encList encNat (d.scope.map f)).length≤_
       nlinarith [hw.trans (Nat.mul_le_mul_right _ hs)]
     have hq : J.body.length ≤ N := by rwa [hb, CSP.relabel, List.length_map]
@@ -188,7 +188,7 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (p : State Rel × List 
     have htable := (length_encList_le encNat J.rotation.successor hv).trans
       (Nat.mul_le_mul_right _ hd')
     change (encState encRel J).length≤512*N^3
-    simp only [encState_apply,encStateFields,length_encPair,
+    simp only [encState_apply,encStateFields,length_encProd,
       Graph.encRotationCertificate_apply,Graph.encRotationCertificateFields]
     nlinarith [Nat.zero_le (N*N*N),Nat.zero_le (N*N)]
 

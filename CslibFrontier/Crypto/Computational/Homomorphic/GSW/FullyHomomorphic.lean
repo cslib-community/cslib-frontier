@@ -201,7 +201,7 @@ theorem exists_leveled_of_decisionLWE
           Leveled.decrypt decryptionCircuits k sk ciphertext) ∧
       ComputableInPolyTime
         (fun ((n, sk, c) : ℕ × List Bool × List Bool) => Leveled.decrypt decryptionCircuits n sk c)
-        (encPair encUnary (encPair encBits encBits)) encBool ∧
+        (encProd encUnary (encProd encBits encBits)) encBool ∧
       PolynomiallyBounded (fun k => 3 * secretWidth k + 1) ∧
       PolynomiallyBounded (fun k => ciphertextWidth k + 1) ∧
       ∀ depth : ℕ → ℕ, PolynomiallyBounded depth →
@@ -214,13 +214,13 @@ theorem exists_leveled_of_decisionLWE
           (∀ k c, c.2.depth ≤ depth k → (Leveled.scheme decryptionCircuits budget).permitted k c) ∧
           (Leveled.scheme decryptionCircuits budget).FixedWidth (fun k => 3 * secretWidth k + 1)
             (fun k => ciphertextWidth k + 1) ∧
-          IsPPTOn encUnary (encPair encBits encBits)
+          IsPPTOn encUnary (encProd encBits encBits)
             (Leveled.scheme decryptionCircuits budget).keyGen ∧
-          IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+          IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
             (fun (n, pk, bit) => (Leveled.scheme decryptionCircuits budget).encrypt n pk bit) ∧
           IsPPTOn
-            (encPair encUnary (encPair encBits
-              (encPair (Boolean.encCircuit 1) (encList encBits))))
+            (encProd encUnary (encProd encBits
+              (encProd (Boolean.encCircuit 1) (encList encBits))))
             encBits
             (fun (n, pk, C, cts) =>
               (Leveled.scheme decryptionCircuits budget).evaluate n pk C cts) ∧
@@ -254,16 +254,16 @@ theorem fullyHomomorphic_of_decisionLWE_of_circularSecure
       PolynomiallyBounded secretWidth ∧ PolynomiallyBounded ciphertextWidth ∧
       PolynomiallyBounded
         (fun k => ((FixedKey.decryptionCircuits decryptionCircuits).circuit k).size) ∧
-      IsPPTOn encUnary (encPair encBits encBits) (FixedKey.scheme decryptionCircuits).keyGen ∧
-      IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+      IsPPTOn encUnary (encProd encBits encBits) (FixedKey.scheme decryptionCircuits).keyGen ∧
+      IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
         (fun (n, pk, bit) => (FixedKey.scheme decryptionCircuits).encrypt n pk bit) ∧
       ComputableInPolyTime
         (fun ((n, sk, c) : ℕ × List Bool × List Bool) =>
           (FixedKey.scheme decryptionCircuits).decrypt n sk c)
-        (encPair encUnary (encPair encBits encBits)) encBool ∧
+        (encProd encUnary (encProd encBits encBits)) encBool ∧
       IsPPTOn
-        (encPair encUnary (encPair encBits
-          (encPair (Boolean.encCircuit 1) (encList encBits))))
+        (encProd encUnary (encProd encBits
+          (encProd (Boolean.encCircuit 1) (encList encBits))))
         encBits
         (fun (n, pk, C, cts) => (FixedKey.scheme decryptionCircuits).evaluate n pk C cts) ∧
       Encryption.INDCPA (FixedKey.scheme decryptionCircuits).keyGen

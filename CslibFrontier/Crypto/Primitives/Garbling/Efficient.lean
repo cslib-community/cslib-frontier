@@ -20,12 +20,10 @@ public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Foundations.Data.List.GetD
 
 /-!
@@ -101,20 +99,20 @@ structure IsEfficient (G : Scheme Fn) (encFn : Fn ↪ List Bool) : Prop where
   /-- The output length `f.m` is read from `f` in polynomial time, in unary. -/
   outLen : ComputableInPolyTime G.outLen encFn encUnary
   /-- The number of coins is polynomial-time computable in unary. -/
-  coins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary
+  coins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary
   /-- The deterministic core of garbling is polynomial-time on `(1^k, f, r)`. -/
   gb : ComputableInPolyTime (fun (k, f, coins) => G.gb k f coins)
-    (encPair encUnary (encPair encFn encBits)) encGarbled
+    (encProd encUnary (encProd encFn encBits)) encGarbled
   /-- Encoding is polynomial-time on `(e, x)`. -/
-  encode : ComputableInPolyTime (fun (e, x) => G.encode e x) (encPair encBits encBits) encBits
+  encode : ComputableInPolyTime (fun (e, x) => G.encode e x) (encProd encBits encBits) encBits
   /-- Evaluation is polynomial-time on `(F, X)`. -/
-  evalGarbled : ComputableInPolyTime (fun (F, X) => G.evalGarbled F X) (encPair encBits encBits)
+  evalGarbled : ComputableInPolyTime (fun (F, X) => G.evalGarbled F X) (encProd encBits encBits)
     encBits
   /-- Decoding is polynomial-time on `(d, Y)`. -/
-  decode : ComputableInPolyTime (fun (d, Y) => G.decode d Y) (encPair encBits encBits)
+  decode : ComputableInPolyTime (fun (d, Y) => G.decode d Y) (encProd encBits encBits)
     (encOption encBits)
   /-- The semantics is polynomial-time on `(f, x)`. -/
-  ev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits
+  ev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits
 
 end Scheme
 
@@ -153,7 +151,7 @@ end ConventionalCircuit
 /-- The data of a conventional circuit: `n` and `m` in unary, then its gates, each the binary
 numbers of its two argument wires followed by its truth table as four bits. -/
 abbrev encCircuitData : (ℕ × ℕ × List (ℕ × ℕ × List Bool)) ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encList (encPair encNat (encPair encNat encBits))))
+  encProd encUnary (encProd encUnary (encList (encProd encNat (encProd encNat encBits))))
 
 /-- **Conventional circuits as words**: `n` and `m` in unary, then the gates in order, each the
 binary numbers of its argument wires `A g` and `B g` and its truth table as four bits
@@ -177,11 +175,9 @@ theorem encValidCircuit_apply (f : ValidCircuit) :
 gate. -/
 theorem n_add_q_le_length_encValidCircuit (f : ValidCircuit) :
     f.val.n + f.val.q ≤ (encValidCircuit f).length := by
-  change f.val.n + f.val.q ≤ (encCircuitData (f.val.n, f.val.m, f.val.gateList)).length
-  have h := length_le_length_encList (encPair encNat (encPair encNat encBits)) f.val.gateList
+  have h := length_le_length_encList (encProd encNat (encProd encNat encBits)) f.val.gateList
   simp only [ConventionalCircuit.length_gateList] at h
-  simp only [encCircuitData, length_encPair, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encValidCircuit_apply, encCircuitData]
 
 /-- The data of a valid circuit is read from its word in polynomial time. -/
 theorem circuitData_polyTime :
@@ -221,57 +217,37 @@ private theorem wires_eq_foldl (f : ConventionalCircuit) (x : List Bool) {s : �
       List.getD_min_length_succ_sub_one,
       getD_table, ConventionalCircuit.wireVal, ← List.getD_eq_getElem?_getD]
 
-private theorem wireStep_polyTime :
-    ComputableInPolyTime (fun p : (Unit × List Bool) × (ℕ × ℕ × List Bool) => wireStep p.1.2 p.2)
-      (encPair (encPair encUnit encBits) (encPair encNat (encPair encNat encBits))) encBits := by
-  polytime [wireStep]
-
 /-- **The plaintext wire values** `f.wires x f.q` of a valid circuit on an input, the `n` input
 bits followed by the `q` gate values, are computed in polynomial time. -/
 theorem wires_polyTime :
-    ComputableInPolyTime (fun (f, x) => f.val.wires x f.val.q) (encPair encValidCircuit encBits)
+    ComputableInPolyTime (fun (f, x) => f.val.wires x f.val.q) (encProd encValidCircuit encBits)
       encBits := by
-  have hd : ComputableInPolyTime (fun p : ValidCircuit × List Bool =>
-      (p.1.val.n, p.1.val.m, p.1.val.gateList)) (encPair encValidCircuit encBits) encCircuitData :=
-    circuitData_polyTime.comp (ComputableInPolyTime.fst _ _)
-  have hg : ComputableInPolyTime (fun p : ValidCircuit × List Bool => p.1.val.gateList)
-      (encPair encValidCircuit encBits) (encList (encPair encNat (encPair encNat encBits))) :=
-    hd.snd'.snd'
-  have hn : ComputableInPolyTime (fun p : ValidCircuit × List Bool => p.1.val.n)
-      (encPair encValidCircuit encBits) encUnary := hd.fst'
-  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encP := encUnit) (encL := encList (encPair encNat (encPair encNat encBits)))
-    (encB := encBits) (encA := encPair encNat (encPair encNat encBits))
-    (encIn := encPair encValidCircuit encBits)
-    (step := fun (_ : Unit) ws gate => wireStep ws gate) (par := fun _ => ())
-    (list := fun p => p.1.val.gateList)
-    (init := fun p => p.2.take p.1.val.n ++ List.replicate (p.1.val.n - p.2.length) false)
-    (by polytime) hg (by polytime) wireStep_polyTime (growth := fun _ => 1)
-    (PolyBounded.const 1) (fun _ ws gate _ => by
-      change (wireStep ws gate).length ≤ ws.length + 1
-      simp [wireStep])
   have heq : (fun (f, x) => f.val.wires x f.val.q) = fun p : ValidCircuit × List Bool =>
       p.1.val.gateList.foldl wireStep (p.2.take p.1.val.n ++
         List.replicate (p.1.val.n - p.2.length) false) := by
     funext ⟨f, x⟩
-    dsimp only
-    rw [wires_eq_foldl _ _ le_rfl,
+    simp only [wires_eq_foldl _ _ le_rfl,
       List.take_of_length_le (show f.val.gateList.length ≤ f.val.q by simp)]
   rw [heq]
-  exact hfold
+  have hd := circuitData_polyTime.comp (ComputableInPolyTime.fst encValidCircuit encBits)
+  have := hd.fst'
+  refine ComputableInPolyTime.foldl_of_bounded_growth
+    (encL := encList (encProd encNat (encProd encNat encBits)))
+    (encA := encProd encNat (encProd encNat encBits)) (growth := 1)
+    hd.snd'.snd' (by polytime) (by polytime [wireStep]) fun _ _ => by simp [wireStep]
 
 /-- **The semantics** `evalCirc` of a valid circuit on an input, the semantics `ev` of the
 garbling schemes over conventional circuits, is computed in polynomial time. -/
 theorem evalCirc_polyTime :
-    ComputableInPolyTime (fun (f, x) => f.val.evalCirc x) (encPair encValidCircuit encBits)
+    ComputableInPolyTime (fun (f, x) => f.val.evalCirc x) (encProd encValidCircuit encBits)
       encBits := by
   have hd := circuitData_polyTime.comp (ComputableInPolyTime.fst encValidCircuit encBits)
+  have := wires_polyTime
+  have := hd.fst'
+  have := hd.snd'.fst'
   have hq := (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
-  have hc := ComputableInPolyTime.unary_sub' (ComputableInPolyTime.unary_add' hd.fst' hq)
-    hd.snd'.fst'
-  convert wires_polyTime.bitsDropWithInput hc using 1
-  funext ⟨f, x⟩
-  simp [ConventionalCircuit.evalCirc]
+  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
+  polytime [ConventionalCircuit.evalCirc]
 
 namespace Topo
 
@@ -299,7 +275,7 @@ end Topo
 
 /-- The data of a topology: `n` and `m` in unary, then each gate's argument wires in binary. -/
 abbrev encTopoData : (ℕ × ℕ × List (ℕ × ℕ)) ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encList (encPair encNat encNat)))
+  encProd encUnary (encProd encUnary (encList (encProd encNat encNat)))
 
 /-- **Topologies as words**: `n` and `m` in unary, then the gates in order, each the binary numbers
 of its argument wires `A g` and `B g` (`encTopoData` of `(n, m, gateList t)`). This is the layout
@@ -328,13 +304,13 @@ theorem topoData_polyTime :
 /-- The topology `Φ_topo(f)` of a valid circuit is computed in polynomial time from its word: drop
 the truth table of each gate. -/
 theorem phiTopo_polyTime : ComputableInPolyTime phiTopo.phi encValidCircuit encValidTopo := by
-  have hd := circuitData_polyTime
-  have hgates : ComputableInPolyTime (fun f : ValidCircuit =>
-      f.val.gateList.map fun t => (t.1, t.2.1)) encValidCircuit (encList (encPair encNat encNat)) :=
-    ComputableInPolyTime.mapWithInput hd.snd'.snd' (by fun_prop)
-  refine (hd.fst'.prod (hd.snd'.fst'.prod hgates)).of_enc_eq fun f => ?_
-  change encTopoData (f.val.n, f.val.m, f.val.topo.gateList) = encTopoData (f.val.n, f.val.m, _)
-  simp only [Topo.gateList, ConventionalCircuit.gateList, ConventionalCircuit.topo, List.map_ofFn]
+  have := circuitData_polyTime.fst'
+  have := circuitData_polyTime.snd'.fst'
+  have := circuitData_polyTime.snd'.snd'
+  refine (by polytime : ComputableInPolyTime (fun f : ValidCircuit =>
+      (f.val.n, f.val.m, f.val.gateList.map fun t => (t.1, t.2.1))) encValidCircuit
+      encTopoData).of_enc_eq fun f => ?_
+  simp only [encValidTopo_apply, Topo.gateList, ConventionalCircuit.gateList, List.map_ofFn]
   rfl
 
 /-- The encoding of a privacy view `(F, X, d)`: `F` and `X` framed, then `d`. -/
@@ -353,7 +329,7 @@ enc_structure encQuery (Fn : Type) (encFn : Fn ↪ List Bool) : Query Fn where
 stage: `((1^k, aux), (query, state))`. -/
 abbrev encPrvChosen {Fn σ : Type} (encFn : Fn ↪ List Bool) (encσ : σ ↪ List Bool) :
     ((ℕ × List Bool) × (Query Fn × σ)) ↪ List Bool :=
-  encPair (encPair encUnary encBits) (encPair (encQuery Fn encFn) encσ)
+  encProd (encProd encUnary encBits) (encProd (encQuery Fn encFn) encσ)
 
 /-- Library infrastructure (no cited result): uniform strict PPT combinator for a two-stage
 `prv.sim` reduction that runs `B.choose ()`, branches on a polynomial-time guard `guard`, delegates
@@ -372,16 +348,7 @@ theorem isOraclePPT_prvSimReduction_of_guard
       let (query, state) ← ProbOracleComp.sample ((B k).choose ())
       if guard k query then cont k query state
       else ProbOracleComp.sample ((B k).guess state none)) := by
-  have hnone := (hB.guess.preprocess
-    (((ComputableInPolyTime.fst (encPair encUnary encBits)
-      (encPair (encQuery Fn encFn) encσ)).fst').prod
-      (((ComputableInPolyTime.snd _ _).snd').prod
-        (ComputableInPolyTime.const (encIn := encPrvChosen encFn encσ)
-          (encOut := encOption encPrvView) none)))).isOraclePPTOn (Operation := Unit)
-  have hchoose := (hB.choose.preprocess (prepare := fun a : ℕ × List Bool => (a.1, ()))
-    ((ComputableInPolyTime.fst encUnary encBits).prod
-      (ComputableInPolyTime.const ()))).isOraclePPTOn (Operation := Unit)
-  exact hchoose.bind_with (Probability.IsOraclePPTOn.ite hguard hcont hnone)
+  ppt
 
 /-- Library infrastructure (no cited result): uniform strict PPT combinator for a two-stage
 `prv.sim` reduction that checks `query.input.length = n query.fn ∧ mult * q query.fn ≤ 2 ^ k`,
@@ -394,9 +361,9 @@ theorem isOraclePPT_prvSimReduction_of_bounded
     {n q : Fn → ℕ} (mult : ℕ) {coinLen : ℕ × Fn → ℕ}
     (hn : ComputableInPolyTime n encFn encUnary)
     (hq : ComputableInPolyTime q encFn encUnary)
-    (hlen : ComputableInPolyTime coinLen (encPair encUnary encFn) encUnary)
+    (hlen : ComputableInPolyTime coinLen (encProd encUnary encFn) encUnary)
     (cont : ℕ → Query Fn → σ → List Bool → Probability.WordOracleComp Unit Bool)
-    (hcont : Probability.IsOraclePPTOn (encPair (encPrvChosen encFn encσ) encBits) encBool
+    (hcont : Probability.IsOraclePPTOn (encProd (encPrvChosen encFn encσ) encBits) encBool
       (fun p => cont p.1.1.1 p.1.2.1 p.1.2.2 p.2)) :
     Probability.IsOraclePPT encBool (fun k _ => do
       let (query, state) ← ProbOracleComp.sample ((B k).choose ())
@@ -404,29 +371,15 @@ theorem isOraclePPT_prvSimReduction_of_bounded
         let coins ← ProbOracleComp.sample (BitString.sampleList (coinLen (k, query.fn)))
         cont k query state coins
       else ProbOracleComp.sample ((B k).guess state none)) := by
-  let E := encPrvChosen encFn encσ
-  have hk : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query Fn × σ) => p.1.1) E
-      encUnary := (ComputableInPolyTime.fst _ _).fst'
-  have hquery : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query Fn × σ) => p.2.1) E
-      (encQuery Fn encFn) := (ComputableInPolyTime.snd _ _).fst'
-  have hfn := encQuery_fn_polyTime Fn encFn hquery
-  have hx := encQuery_input_polyTime Fn encFn hquery
-  have hcond : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query Fn × σ) =>
-      decide (p.2.1.input.length = n p.2.1.fn ∧ mult * q p.2.1.fn ≤ 2 ^ p.1.1)) E encBool :=
-    ComputableInPolyTime.decide_and
-      (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_bits_comp hx) (hn.comp hfn))
-      (ComputableInPolyTime.binary_le'
-        (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.unary_mul.comp
-            ((ComputableInPolyTime.const mult).prod (hq.comp hfn))))
-        (ComputableInPolyTime.binary_two_pow.comp hk))
-  have hcoins := (Probability.isPPTOn_sampleList.preprocess
-    (hlen.comp (hk.prod hfn))).isOraclePPTOn (Operation := Unit)
   exact isOraclePPT_prvSimReduction_of_guard hB
     (fun k query => query.input.length = n query.fn ∧ mult * q query.fn ≤ 2 ^ k)
-    hcond (fun k query state => do
+    (ComputableInPolyTime.decide_and
+      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (by polytime))
+      (ComputableInPolyTime.binary_le' (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+        (by polytime)))
+    (fun k query state => do
       let coins ← ProbOracleComp.sample (BitString.sampleList (coinLen (k, query.fn)))
-      cont k query state coins) (hcoins.bind_with hcont)
+      cont k query state coins) (by ppt)
 
 /-- Library construction (no cited definition): one word-oracle step querying `req` and appending
 the reply truncated to `len` bits. -/
@@ -440,21 +393,10 @@ PPT whenever the request and length bound are computed in polynomial time. -/
 theorem isOraclePPTOn_replyStepWord {γ : Type} {encIn : γ ↪ List Bool}
     {len : γ → ℕ} {req : γ × List (List Bool) → List Bool}
     (hlen : ComputableInPolyTime len encIn encUnary)
-    (hreq : ComputableInPolyTime req (encPair encIn (encList encBits)) encBits) :
-    Probability.IsOraclePPTOn (encPair encIn (encList encBits)) (encList encBits)
+    (hreq : ComputableInPolyTime req (encProd encIn (encList encBits)) encBits) :
+    Probability.IsOraclePPTOn (encProd encIn (encList encBits)) (encList encBits)
       (fun p : γ × List (List Bool) => replyStepWord (len p.1) (req p) p.2) := by
-  let E := encPair encIn (encList encBits)
-  have hfst := ComputableInPolyTime.fst encIn (encList encBits)
-  have hrs := ComputableInPolyTime.snd encIn (encList encBits)
-  have hnil : ComputableInPolyTime (fun _ : (γ × List (List Bool)) × List Bool =>
-      ([] : List (List Bool))) (encPair E encBits) (encList encBits) := ComputableInPolyTime.const _
-  have hpost : ComputableInPolyTime (fun p : (γ × List (List Bool)) × List Bool =>
-      p.1.2 ++ [p.2]) (encPair E encBits) (encList encBits) :=
-    ComputableInPolyTime.listAppend' (hrs.comp (ComputableInPolyTime.fst E encBits))
-      (ComputableInPolyTime.cons' (ComputableInPolyTime.snd E encBits) hnil)
-  unfold replyStepWord
-  exact Probability.IsOraclePPTOn.map_with
-    (Probability.IsOraclePPTOn.query_take () hreq (hlen.comp hfst)) hpost
+  ppt [replyStepWord]
 
 /-- Library infrastructure (no cited result): a `replyStepWord len` step increases the encoded
 reply-list length by at most `2 * len + 2`. -/
@@ -462,12 +404,9 @@ theorem length_le_of_mem_support_replyStepWord {len : ℕ} {req : List Bool}
     {rs next : List (List Bool)}
     (hnext : next ∈ OracleComp.support (replyStepWord len req rs)) :
     (encList encBits next).length ≤ (encList encBits rs).length + (2 * len + 2) := by
-  unfold replyStepWord at hnext
-  obtain ⟨reply, hreply, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-  obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, encBits_apply, List.length_take]
-  omega
+  supp_cases hnext [replyStepWord]
+  enc_len [length_encList, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, List.length_take]
 
 /-- Library infrastructure (no cited result): iterating `replyStepWord len (req ·.length)` from
 `[]` for `c` steps against a pure-answering word oracle collects `(List.range c).map` of the
@@ -493,18 +432,15 @@ theorem isOraclePPTOn_iterate_replyStepWord {γ : Type} {encIn : γ ↪ List Boo
     {count len : γ → ℕ} {req : γ × List (List Bool) → List Bool}
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hlen : ComputableInPolyTime len encIn encUnary)
-    (hreq : ComputableInPolyTime req (encPair encIn (encList encBits)) encBits) :
+    (hreq : ComputableInPolyTime req (encProd encIn (encList encBits)) encBits) :
     Probability.IsOraclePPTOn encIn (encList encBits)
       (fun p : γ => OracleComp.iterate (count p)
-        (fun rs => replyStepWord (len p) (req (p, rs)) rs) []) := by
-  have hgrowth : ComputableInPolyTime (fun p => 2 * len p + 2) encIn encUnary :=
-    ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hlen)
-      (ComputableInPolyTime.const 2)
-  exact Probability.IsOraclePPTOn.iterateWith_of_bounded_growth (Operation := Unit)
-    (stateEncoding := encList encBits) hcount (ComputableInPolyTime.const [])
+        (fun rs => replyStepWord (len p) (req (p, rs)) rs) []) :=
+  Probability.IsOraclePPTOn.iterateWith_of_bounded_growth (Operation := Unit)
+    (stateEncoding := encList encBits) hcount (by polytime)
     (isOraclePPTOn_replyStepWord hlen hreq)
-    (hgrowth.polyBounded_length.mono fun _ => by simp)
-    (fun _ _ _ hnext => length_le_of_mem_support_replyStepWord hnext)
+    ((by polytime : ComputableInPolyTime (fun p => 2 * len p + 2) encIn encUnary)
+      |>.polyBounded_length.mono fun _ => by simp)
+    (fun _ _ _ => length_le_of_mem_support_replyStepWord)
 
 end Cslib.Crypto.Garbling

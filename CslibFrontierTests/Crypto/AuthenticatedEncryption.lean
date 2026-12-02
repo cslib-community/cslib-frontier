@@ -49,7 +49,7 @@ noncomputable def echoCipher : SymmetricCipher where
 /-- Runtime bounds cover off-domain messages without changing the sampler's security parameter. -/
 example : ∃ cap : ℕ → ℕ → ℕ,
     ComputableInPolyTime (fun p : ℕ × ℕ => cap p.1 p.2)
-      (encPair encUnary encUnary) encUnary ∧
+      (encProd encUnary encUnary) encUnary ∧
     ∀ n ℓ, ℓ ≤ cap n ℓ := by
   obtain ⟨cap, hcap, hbound⟩ := echoCipher.exists_ciphertext_length_bound
   refine ⟨cap, hcap, fun n ℓ => ?_⟩
@@ -120,11 +120,11 @@ theorem not_ciphertextIntegrity_echoCipher :
   intro hci
   let adversary : CIAdversary := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false))
-  have hadvBody : IsPPTOn (encPair encUnary encBits) encBits
+  have hadvBody : IsPPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false) : ProbComp (List Bool))) := by
     have hrep : ComputableInPolyTime
         (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encPair encUnary encBits) encBits := by polytime
+        (encProd encUnary encBits) encBits := by polytime
     exact hrep.isPPTOn
   have hadv : IsOraclePPT encBits adversary :=
     hadvBody.isOraclePPTOn.isOraclePPT
@@ -147,7 +147,7 @@ def zeroCCAAdversary : CCAAdversary :=
   fun _ _ => ProbOracleComp.sample (pure false)
 
 theorem isOraclePPT_zeroCCAAdversary : IsOraclePPT encBool zeroCCAAdversary := by
-  have hbody : IsPPTOn (encPair encUnary encBits) encBool
+  have hbody : IsPPTOn (encProd encUnary encBits) encBool
       (fun _ : ℕ × List Bool => (pure false : ProbComp Bool)) :=
     (ComputableInPolyTime.const false).isPPTOn
   exact hbody.isOraclePPTOn.isOraclePPT
@@ -333,10 +333,10 @@ example (n : ℕ) :
 -- second valid query returns `[]`.
 example :
     echoCipher.oneTimeCPAEncryptionOracle 2 [] false
-      ((), encPair encBits encBits ([true, false], [false, true])) false =
+      ((), encProd encBits encBits ([true, false], [false, true])) false =
       pure ([true, false], true) ∧
     echoCipher.oneTimeCPAEncryptionOracle 2 [] false
-      ((), encPair encBits encBits ([true, false], [false, true])) true =
+      ((), encProd encBits encBits ([true, false], [false, true])) true =
       pure ([], true) := by
   exact ⟨rfl, rfl⟩
 
@@ -353,10 +353,10 @@ example :
 -- rejected, and decryption of the challenge ciphertext is rejected while fresh ciphertexts decrypt.
 example :
     echoCipher.oneTimeCCAOracle 2 [] false
-      (false, encPair encBits encBits ([true, false], [false, true])) [] =
+      (false, encProd encBits encBits ([true, false], [false, true])) [] =
       pure ([true, false], [[true, false]]) ∧
     echoCipher.oneTimeCCAOracle 2 [] false
-      (false, encPair encBits encBits ([false, true], [true, false])) [[true, false]] =
+      (false, encProd encBits encBits ([false, true], [true, false])) [[true, false]] =
       pure ([], [[true, false]]) ∧
     echoCipher.oneTimeCCAOracle 2 [] false (true, [true, false]) [[true, false]] =
       pure ([], [[true, false]]) ∧
@@ -370,11 +370,11 @@ theorem not_oneTimeCiphertextIntegrity_echoCipher :
   intro hci
   let adversary : CIAdversary := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false))
-  have hadvBody : IsPPTOn (encPair encUnary encBits) encBits
+  have hadvBody : IsPPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false) : ProbComp (List Bool))) := by
     have hrep : ComputableInPolyTime
         (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encPair encUnary encBits) encBits := by polytime
+        (encProd encUnary encBits) encBits := by polytime
     exact hrep.isPPTOn
   have hadv : IsOraclePPT encBits adversary :=
     hadvBody.isOraclePPTOn.isOraclePPT
@@ -393,21 +393,21 @@ theorem not_oneTimeAuthenticatedEncryption_echoCipher :
 def firstBitCPAAdversary : OracleDistinguisher :=
   fun n _ => do
     let c ← List.take n <$> ProbOracleComp.query
-      ((), encPair encBits encBits (List.replicate n false, List.replicate n true))
+      ((), encProd encBits encBits (List.replicate n false, List.replicate n true))
     return c.headD false
 
 theorem isOraclePPT_firstBitCPAAdversary : IsOraclePPT encBool firstBitCPAAdversary := by
   have hq : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlim : ComputableInPolyTime
-      (fun p : ℕ × List Bool => p.1) (encPair encUnary encBits) encUnary := by
+      (fun p : ℕ × List Bool => p.1) (encProd encUnary encBits) encUnary := by
     fun_prop
   have hout : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => p.2.headD false)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold firstBitCPAAdversary
   exact ((IsOraclePPTOn.query_take () hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
@@ -422,7 +422,7 @@ theorem eval_cpaOneTimeGame_firstBitCPAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCPAEncryptionOracle
   dsimp only [StateT.run]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- **`echoCipher` is not one-time IND-CPA**: one query has advantage `1` at every positive
@@ -447,7 +447,7 @@ theorem eval_cpaOneTimeGame_detCPAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCPAEncryptionOracle
   dsimp only [StateT.run]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- The one-query attack sent through the encryption channel `(false, ·)` of the one-time CCA
@@ -455,21 +455,21 @@ oracle. -/
 def firstBitCCAAdversary : CCAAdversary :=
   fun n _ => do
     let c ← List.take n <$> ProbOracleComp.query
-      (false, encPair encBits encBits (List.replicate n false, List.replicate n true))
+      (false, encProd encBits encBits (List.replicate n false, List.replicate n true))
     return c.headD false
 
 theorem isOraclePPT_firstBitCCAAdversary : IsOraclePPT encBool firstBitCCAAdversary := by
   have hq : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlim : ComputableInPolyTime
-      (fun p : ℕ × List Bool => p.1) (encPair encUnary encBits) encUnary := by
+      (fun p : ℕ × List Bool => p.1) (encProd encUnary encBits) encUnary := by
     fun_prop
   have hout : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => p.2.headD false)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold firstBitCCAAdversary
   exact ((IsOraclePPTOn.query_take false hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
@@ -482,7 +482,7 @@ theorem eval_ccaOneTimeGame_firstBitCCAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCCAOracle
   dsimp only [StateT.run]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- **`echoCipher` is not one-time IND-CCA**: the same single encryption query has advantage `1`

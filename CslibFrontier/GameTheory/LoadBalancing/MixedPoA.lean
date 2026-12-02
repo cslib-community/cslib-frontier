@@ -41,14 +41,20 @@ identical machines are at most `optMakespan / log m` ([Vocking2007], Exercise 20
    `Pr[∑_{i ∈ S, A i = j} w_i / s_j ≥ t] ≤ exp ((t - μ - t * log (t / μ)) / z)` whenever
    `w_i / s_j ≤ z` on `S` (with `p i j > 0`), the subset's expected load is at most `μ > 0`, and
    `μ ≤ t`. This general form is shared by identical-machine bounds here and by the uniformly
-   related mixed PoA proof in `CslibFrontier.GameTheory.LoadBalancing.RelatedMixedPoA`.
-2. **Expected-load bound** (`IsIdentical.expectedLoad_le_two_mul_optMakespan`): every machine `j`
+   related mixed PoA proof in `CslibFrontier.GameTheory.LoadBalancing.RelatedMixedPoA`; its
+   power form `prob_subset_load_ge_le_one_div_pow` bounds the tail by `1 / m ^ k` once the
+   exponent is at least `k * log m`.
+2. **Expected maximum from per-coordinate tails** (`sum_mul_le_two_mul_of_coord_tail`): a union
+   bound over `m ≥ 2` coordinates with tails `1 / m ^ (2 * (r + 1))` at thresholds `(r + 1) * u`,
+   followed by a finite layer-cake sum, bounds the expected maximum by `2 * u`. It is shared by
+   `GeneralBallsIntoBins` and `RelatedMixedPoA`.
+3. **Expected-load bound** (`IsIdentical.expectedLoad_le_two_mul_optMakespan`): every machine `j`
    on identical machines satisfies `E[ℓ_j] ≤ 2 * OPT`.
-3. **Identical-machine mixed PoA** (`IsIdentical.expectedMakespan_le_log_div_log_log`,
+4. **Identical-machine mixed PoA** (`IsIdentical.expectedMakespan_le_log_div_log_log`,
    [Vocking2007], Theorem 20.13): setting `T = 12 * log m / log (log m)` with `z = OPT` gives
    `Pr[ℓ_j ≥ T * OPT] ≤ 1 / m ^ 2`, union bound `Pr[makespan ≥ T * OPT] ≤ 1 / m`, and hence
    `expectedMakespan p ≤ (12 * log m / log (log m) + 1) * OPT`.
-4. **Small-weight identical-machine mixed PoA**
+5. **Small-weight identical-machine mixed PoA**
    (`IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le`, [Vocking2007],
    Exercise 20.6(b)): when `w_i ≤ OPT / log m` for every job (`m ≥ 2`), setting `z = OPT / log m`
    and `T = 6` gives `Pr[ℓ_j ≥ 6 * OPT] ≤ exp ((4 - 6 * log 3) * log m) ≤ 1 / m ^ 2`, yielding
@@ -63,6 +69,10 @@ identical machines are at most `optMakespan / log m` ([Vocking2007], Exercise 20
 * `Cslib.GameTheory.LoadBalancingGame.prob_subset_load_ge_le_exp` ([Vocking2007], Lemma 20.14):
   weighted Chernoff upper tail on the load contributed to machine `j` by any subset `S` of jobs
   with per-job load cap `z > 0`.
+* `Cslib.GameTheory.LoadBalancingGame.prob_subset_load_ge_le_one_div_pow`: the same tail bounded
+  by `1 / m ^ k` when the Chernoff exponent is at least `k * log m`.
+* `Cslib.GameTheory.LoadBalancingGame.sum_mul_le_two_mul_of_coord_tail`: union bound plus finite
+  layer cake, bounding an expected maximum by `2 * u` from per-coordinate geometric tails.
 * `Cslib.GameTheory.LoadBalancingGame.IsIdentical.expectedLoad_le_two_mul_optMakespan`: every
   machine has expected load at most `2 * optMakespan` in any identical-machine mixed NE.
 * `Cslib.GameTheory.LoadBalancingGame.IsIdentical.prob_load_ge_le_exp_chernoff` ([Vocking2007],
@@ -181,7 +191,126 @@ theorem prob_subset_load_ge_le_exp (G : LoadBalancingGame ι M) {p : ι → M �
   simp only [Set.mem_ofPred_eq, hsum_score, div_le_div_iff_of_pos_right hz]
   rw [pi_mixedStrategyToPMF_toReal hp A]
 
+/-- Power form of `prob_subset_load_ge_le_exp`: if the Chernoff exponent
+`(t * log (t / μ) - t + μ) / z` is at least `k * log m` for some `m > 0`, then the tail is at most
+`1 / m ^ k`. -/
+theorem prob_subset_load_ge_le_one_div_pow (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
+    (hp : ∀ i, IsMixedStrategy (p i)) (j : M) (S : Finset ι) {z μ t m : ℝ} (k : ℕ)
+    (hz : 0 < z) (hμ_pos : 0 < μ) (ht : μ ≤ t)
+    (hcap : ∀ i ∈ S, 0 < p i j → G.weight i / G.speed j ≤ z)
+    (hmean : ∑ i ∈ S, p i j * (G.weight i / G.speed j) ≤ μ) (hm : 0 < m)
+    (hk : k * Real.log m ≤ (t * Real.log (t / μ) - t + μ) / z) :
+    (∑ A : ι → M,
+        if t ≤ ∑ i ∈ S with A i = j, G.weight i / G.speed j then productWeight p A else 0) ≤
+      1 / m ^ k := by
+  refine (G.prob_subset_load_ge_le_exp hp j S hz hμ_pos ht hcap hmean).trans ?_
+  rw [one_div, ← Real.exp_log (pow_pos hm k), ← Real.exp_neg, Real.log_pow, Real.exp_le_exp,
+    show (t - μ - t * Real.log (t / μ)) / z = -((t * Real.log (t / μ) - t + μ) / z) by ring]
+  exact neg_le_neg hk
+
 end WeightedChernoff
+
+section TailSums
+
+/-- Finite layer-cake upper bound: for any `x : ℝ`, `u > 0`, and `S : ℕ` with
+`x ≤ (S + 1) * u`, `x ≤ u + u * ∑ r ∈ range S, if (r + 1) * u ≤ x then 1 else 0`. -/
+private theorem le_layer_cake_sum {x u : ℝ} (hu : 0 < u) {S : ℕ}
+    (hx : x ≤ ((S + 1 : ℕ) : ℝ) * u) :
+    x ≤ u + u * ∑ r ∈ range S, if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 := by
+  induction S with
+  | zero => simpa using hx
+  | succ k ih =>
+    by_cases hge : ((k + 1 : ℕ) : ℝ) * u ≤ x
+    · have hall : ∑ r ∈ range (k + 1),
+          (if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0) = ((k + 1 : ℕ) : ℝ) := by
+        rw [sum_ite_of_true fun r hr =>
+          (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.succ_le_of_lt (mem_range.mp hr)))
+            hu.le).trans hge]
+        simp
+      rw [hall]
+      push_cast at hx ⊢
+      linarith
+    · rw [sum_range_succ, ite_eq_right hge, add_zero]
+      exact ih (le_of_not_ge hge)
+
+/-- Geometric sum bound `∑ r ∈ range S, (1 / 2) ^ (r + 1) ≤ 1`. -/
+private theorem sum_half_pow_succ_le_one (S : ℕ) :
+    ∑ r ∈ range S, (1 / 2 : ℝ) ^ (r + 1) ≤ 1 := by
+  have heq : ∀ k : ℕ, ∑ r ∈ range k, (1 / 2 : ℝ) ^ (r + 1) = 1 - (1 / 2 : ℝ) ^ k := by
+    intro k
+    induction k with
+    | zero => simp
+    | succ k ih => rw [sum_range_succ, ih]; ring
+  rw [heq]
+  exact sub_le_self _ (by positivity)
+
+variable {α M : Type*} [Fintype α] [Fintype M] {w : α → ℝ}
+
+/-- Union bound for a maximum: if each `F A` is dominated by some coordinate `f A j`, and for
+each `j` the `w`-mass of `{A | t ≤ f A j}` is at most `q`, then the `w`-mass of `{A | t ≤ F A}` is
+at most `|M| * q`. -/
+private theorem sum_ite_le_card_mul_of_exists_le (hw : ∀ A, 0 ≤ w A) {F : α → ℝ}
+    {f : α → M → ℝ} (hF : ∀ A, ∃ j, F A ≤ f A j) {t q : ℝ}
+    (htail : ∀ j, (∑ A, if t ≤ f A j then w A else 0) ≤ q) :
+    (∑ A, if t ≤ F A then w A else 0) ≤ Fintype.card M * q := calc
+  (∑ A, if t ≤ F A then w A else 0) ≤ ∑ A, ∑ j, if t ≤ f A j then w A else 0 :=
+      sum_le_sum fun A _ => by
+        obtain ⟨j, hj⟩ := hF A
+        split_ifs with h
+        · refine (single_le_sum (f := fun j => if t ≤ f A j then w A else 0)
+            (fun _ _ => ite_nonneg (hw A) le_rfl) (mem_univ j)).trans' ?_
+          rw [ite_eq_left (h.trans hj)]
+        · exact sum_nonneg fun _ _ => ite_nonneg (hw A) le_rfl
+  _ = ∑ j, ∑ A, if t ≤ f A j then w A else 0 := sum_comm
+  _ ≤ ∑ _j : M, q := sum_le_sum fun j _ => htail j
+  _ = Fintype.card M * q := by rw [sum_const, card_univ, nsmul_eq_mul]
+
+/-- Layer-cake expectation bound from geometric tails: if `w` is a probability weight and
+`F ≥ (r + 1) * u` has `w`-mass at most `(1 / 2) ^ (r + 1)` for every `r`, then
+`∑ A, w A * F A ≤ 2 * u`. -/
+private theorem sum_mul_le_two_mul_of_tail (hw0 : ∀ A, 0 ≤ w A) (hw1 : ∑ A, w A = 1)
+    {F : α → ℝ} {u : ℝ} (hu : 0 < u)
+    (htail : ∀ r : ℕ, (∑ A, if ((r + 1 : ℕ) : ℝ) * u ≤ F A then w A else 0) ≤ (1 / 2) ^ (r + 1)) :
+    ∑ A, w A * F A ≤ 2 * u := by
+  set S : ℕ := ⌈(∑ A, |F A|) / u⌉₊
+  have hS : ∀ A, F A ≤ ((S + 1 : ℕ) : ℝ) * u := fun A => calc
+    F A ≤ ∑ A, |F A| := (le_abs_self _).trans (single_le_sum (fun A _ => abs_nonneg (F A))
+        (mem_univ A))
+    _ ≤ S * u := (div_le_iff₀ hu).mp (Nat.le_ceil _)
+    _ ≤ ((S + 1 : ℕ) : ℝ) * u := by gcongr; exact_mod_cast S.le_succ
+  calc ∑ A, w A * F A
+      ≤ ∑ A, (w A * u + u * ∑ r ∈ range S,
+          if ((r + 1 : ℕ) : ℝ) * u ≤ F A then w A else 0) := sum_le_sum fun A _ => by
+        have h := mul_le_mul_of_nonneg_left (le_layer_cake_sum hu (hS A)) (hw0 A)
+        rw [mul_add, mul_left_comm, mul_sum] at h
+        simpa only [mul_boole] using h
+    _ = u + u * ∑ r ∈ range S, ∑ A, if ((r + 1 : ℕ) : ℝ) * u ≤ F A then w A else 0 := by
+        rw [sum_add_distrib, ← sum_mul, hw1, one_mul, ← mul_sum, sum_comm]
+    _ ≤ u + u * ∑ r ∈ range S, (1 / 2 : ℝ) ^ (r + 1) := by gcongr with r; exact htail r
+    _ ≤ u + u * 1 := by gcongr; exact sum_half_pow_succ_le_one S
+    _ = 2 * u := by ring
+
+/-- **Expected maximum from per-coordinate tails** (union bound plus layer cake): let `w` be a
+probability weight on `α` and `|M| ≥ 2`. If each `F A` is dominated by some coordinate `f A j`,
+and every coordinate satisfies `Pr[f · j ≥ (r + 1) * u] ≤ 1 / |M| ^ (2 * (r + 1))`, then
+`∑ A, w A * F A ≤ 2 * u`. -/
+theorem sum_mul_le_two_mul_of_coord_tail (hw0 : ∀ A, 0 ≤ w A) (hw1 : ∑ A, w A = 1)
+    (hm : 2 ≤ Fintype.card M) {F : α → ℝ} {f : α → M → ℝ} (hF : ∀ A, ∃ j, F A ≤ f A j)
+    {u : ℝ} (hu : 0 < u)
+    (htail : ∀ (r : ℕ) (j : M), (∑ A, if ((r + 1 : ℕ) : ℝ) * u ≤ f A j then w A else 0) ≤
+      1 / (Fintype.card M : ℝ) ^ (2 * (r + 1))) :
+    ∑ A, w A * F A ≤ 2 * u := by
+  have hm2 : (2 : ℝ) ≤ Fintype.card M := by exact_mod_cast hm
+  refine sum_mul_le_two_mul_of_tail hw0 hw1 hu fun r =>
+    (sum_ite_le_card_mul_of_exists_le hw0 hF (htail r)).trans ?_
+  have h1 : (Fintype.card M : ℝ) ≤ (Fintype.card M : ℝ) ^ (r + 1) :=
+    le_self_pow₀ (by linarith) (by omega)
+  have h2 : (2 : ℝ) ^ (r + 1) ≤ (Fintype.card M : ℝ) ^ (r + 1) := by gcongr
+  rw [mul_one_div, div_le_iff₀ (by positivity), pow_mul', sq, one_div_pow,
+    div_mul_eq_mul_div, one_mul, le_div_iff₀ (by positivity)]
+  exact mul_le_mul h1 h2 (by positivity) (by positivity)
+
+end TailSums
 
 section IdenticalMixedPoA
 
@@ -262,27 +391,10 @@ private theorem IsIdentical.expectedMakespan_le_add_one_of_machine_tail
   have hunion :
       (∑ A : ι → M, if T * G.optMakespan ≤ G.makespan A then productWeight p A else 0) ≤
         1 / (m : ℝ) := by
-    have hpt : ∀ A : ι → M,
-        (if T * G.optMakespan ≤ G.makespan A then productWeight p A else 0) ≤
-          ∑ j : M, if T * G.optMakespan ≤ G.load A j then productWeight p A else 0 := fun A => by
-      have hw_nn : 0 ≤ productWeight p A := productWeight_nonneg hp0 A
-      split_ifs with hms
-      · obtain ⟨jstar, hjstar⟩ := G.exists_load_eq_makespan A
-        refine single_le_sum (f := fun j =>
-            if T * G.optMakespan ≤ G.load A j then productWeight p A else 0)
-          (fun j _ => by split_ifs <;> linarith) (mem_univ jstar) |>.trans' ?_
-        rw [ite_eq_left (hjstar.symm ▸ hms)]
-      · exact sum_nonneg fun j _ => by split_ifs <;> linarith
-    calc (∑ A : ι → M, if T * G.optMakespan ≤ G.makespan A then productWeight p A else 0)
-        ≤ ∑ A : ι → M, ∑ j : M,
-            if T * G.optMakespan ≤ G.load A j then productWeight p A else 0 :=
-          sum_le_sum fun A _ => hpt A
-      _ = ∑ j : M, ∑ A : ι → M,
-            if T * G.optMakespan ≤ G.load A j then productWeight p A else 0 := sum_comm
-      _ ≤ ∑ _j : M, (1 / (m : ℝ) ^ 2) := sum_le_sum fun j _ => htail j
-      _ = (m : ℝ) * (1 / (m : ℝ) ^ 2) := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
-      _ = 1 / (m : ℝ) := by field_simp
+    refine (sum_ite_le_card_mul_of_exists_le (productWeight_nonneg hp0) (fun A => ?_)
+      htail).trans_eq (by field_simp; rfl)
+    obtain ⟨j, hj⟩ := G.exists_load_eq_makespan A
+    exact ⟨j, hj.ge⟩
   have hms_le_m : ∀ A : ι → M, G.makespan A ≤ (m : ℝ) * G.optMakespan := fun A => by
     refine ((G.makespan_le_iff A).mpr fun j => ?_).trans hId.sum_weight_le_card_mul_optMakespan
     rw [G.load_eq_sum_div, hId j, div_one]
@@ -398,68 +510,21 @@ theorem IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le
     have h7 : (7 : ℝ) = 6 + 1 := by norm_num
     rw [h7]
     refine hId.expectedMakespan_le_add_one_of_machine_tail hp.1 (by norm_num) fun j => ?_
-    have hch := G.prob_subset_load_ge_le_exp hp.1 j univ
+    have hk : ((2 : ℕ) : ℝ) * Real.log (m : ℝ) ≤
+        (6 * G.optMakespan * Real.log (6 * G.optMakespan / (2 * G.optMakespan)) -
+          6 * G.optMakespan + 2 * G.optMakespan) / (G.optMakespan / Real.log (m : ℝ)) := by
+      rw [show 6 * G.optMakespan / (2 * G.optMakespan) = 3 by field_simp; norm_num,
+        show (6 * G.optMakespan * Real.log 3 - 6 * G.optMakespan + 2 * G.optMakespan) /
+            (G.optMakespan / Real.log (m : ℝ)) = (6 * Real.log 3 - 4) * Real.log (m : ℝ) by
+          field_simp; ring]
+      push_cast
+      nlinarith
+    exact G.prob_subset_load_ge_le_one_div_pow hp.1 j univ 2
       (z := G.optMakespan / Real.log (m : ℝ)) (μ := 2 * G.optMakespan) (t := 6 * G.optMakespan)
       (div_pos hopt_pos hlogm_pos) (by linarith) (by linarith)
       (fun i _ _ => by rw [hId j, div_one]; exact hw i)
-      (hId.expectedLoad_le_two_mul_optMakespan hp j)
-    have hload : ∀ A : ι → M,
-        (∑ i ∈ (univ : Finset ι) with A i = j, G.weight i / G.speed j) = G.load A j :=
-      fun _ => rfl
-    have hexp_eq :
-        (6 * G.optMakespan - 2 * G.optMakespan -
-            6 * G.optMakespan * Real.log (6 * G.optMakespan / (2 * G.optMakespan))) /
-          (G.optMakespan / Real.log (m : ℝ)) =
-        (4 - 6 * Real.log 3) * Real.log (m : ℝ) := by
-      rw [show 6 * G.optMakespan / (2 * G.optMakespan) = 3 by field_simp [hopt_pos.ne']; norm_num]
-      field_simp [hopt_pos.ne', hlogm_pos.ne']
-      ring
-    simp only [hload, hexp_eq] at hch
-    calc (∑ A : ι → M, if 6 * G.optMakespan ≤ G.load A j then productWeight p A else 0)
-        ≤ Real.exp ((4 - 6 * Real.log 3) * Real.log (m : ℝ)) := hch
-      _ ≤ Real.exp (-(2 * Real.log (m : ℝ))) := Real.exp_le_exp.mpr (by nlinarith)
-      _ = 1 / (m : ℝ) ^ 2 := by
-          rw [Real.exp_neg,
-            show (2 : ℝ) * Real.log (m : ℝ) = ((2 : ℕ) : ℝ) * Real.log (m : ℝ) by norm_num,
-            Real.exp_natCast_mul, Real.exp_log hm_pos, one_div]
+      (hId.expectedLoad_le_two_mul_optMakespan hp j) hm_pos hk
 
 end IdenticalMixedPoA
-
-section LayerCake
-
-/-- Finite layer-cake upper bound shared by `GeneralBallsIntoBins` and `RelatedMixedPoA`: for any
-`x : ℝ`, `u > 0`, and `S : ℕ` with `x ≤ (S + 1) * u`,
-`x ≤ u + u * ∑ r ∈ range S, if (r + 1) * u ≤ x then 1 else 0`. -/
-theorem le_layer_cake_sum {x u : ℝ} (hu : 0 < u) {S : ℕ}
-    (hx : x ≤ ((S + 1 : ℕ) : ℝ) * u) :
-    x ≤ u + u * ∑ r ∈ range S, if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 := by
-  induction S with
-  | zero => simpa using hx
-  | succ k ih =>
-    by_cases hge : ((k + 1 : ℕ) : ℝ) * u ≤ x
-    · have hall : ∑ r ∈ range (k + 1),
-          (if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0) = ((k + 1 : ℕ) : ℝ) := by
-        rw [sum_ite_of_true fun r hr =>
-          (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.succ_le_of_lt (mem_range.mp hr)))
-            hu.le).trans hge]
-        simp
-      rw [hall]
-      push_cast at hx ⊢
-      linarith
-    · rw [sum_range_succ, ite_eq_right hge, add_zero]
-      exact ih (le_of_not_ge hge)
-
-/-- Geometric sum bound `∑ r ∈ range S, (1 / 2) ^ (r + 1) ≤ 1`. -/
-theorem sum_half_pow_succ_le_one (S : ℕ) :
-    ∑ r ∈ range S, (1 / 2 : ℝ) ^ (r + 1) ≤ 1 := by
-  have heq : ∀ k : ℕ, ∑ r ∈ range k, (1 / 2 : ℝ) ^ (r + 1) = 1 - (1 / 2 : ℝ) ^ k := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ih => rw [sum_range_succ, ih]; ring
-  rw [heq]
-  exact sub_le_self _ (by positivity)
-
-end LayerCake
 
 end Cslib.GameTheory.LoadBalancingGame

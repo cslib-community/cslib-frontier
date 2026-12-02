@@ -37,9 +37,9 @@ theorem parity : ComputableInO (fun w : List Bool => w.foldl Bool.xor false) enc
   have hinit : ComputableInO (fun _ : List Bool => false) encBits encBool
       List.length (fun _ => 0) := .constZero false
   have hstep : ComputableInO (fun p : Bool × Bool => Bool.xor p.1 p.2)
-      (encPair encBool encBool) encBool
-      (fun p => (encPair encBool encBool p).length)
-      (fun p => (encPair encBool encBool p).length) := .of_linear (.of_finite _)
+      (encProd encBool encBool) encBool
+      (fun p => (encProd encBool encBool p).length)
+      (fun p => (encProd encBool encBool p).length) := .of_linear (.of_finite _)
   apply ComputableInO.foldl hlist hinit hstep (R := fun _ => 4) (Q := fun _ => 4)
     (B := fun _ => 1)
   · intro w i _
@@ -50,7 +50,7 @@ theorem parity : ComputableInO (fun w : List Bool => w.foldl Bool.xor false) enc
     simp
 
 /-- The complete runtime input includes both the polarity flag and the word. -/
-def context : Bool × List Bool ↪ List Bool := encPair encBool encBits
+def context : Bool × List Bool ↪ List Bool := encProd encBool encBits
 
 def capturedStep (flag state bit : Bool) : Bool := state && if flag then bit else !bit
 
@@ -68,9 +68,9 @@ theorem captured : ComputableInO (fun p : Bool × List Bool => p.2.foldl (captur
   have hinit : ComputableInO (fun _ : Bool × List Bool => true) context encBool
       (fun p => (context p).length) (fun _ => 0) := .constZero true
   have hstep : ComputableInO (fun p : (Bool × Bool) × Bool => capturedStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encBool encBool) encBool) encBool
-      (fun p => (encPair (encPair encBool encBool) encBool p).length)
-      (fun p => (encPair (encPair encBool encBool) encBool p).length) := .of_linear (.of_finite _)
+      (encProd (encProd encBool encBool) encBool) encBool
+      (fun p => (encProd (encProd encBool encBool) encBool p).length)
+      (fun p => (encProd (encProd encBool encBool) encBool p).length) := .of_linear (.of_finite _)
   apply ComputableInO.foldlWith hpar hlist hinit hstep
     (R := fun _ => 10) (Q := fun _ => 10) (B := fun _ => 1)
   · intro p i _

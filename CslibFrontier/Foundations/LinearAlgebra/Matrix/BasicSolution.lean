@@ -37,9 +37,14 @@ bit length, which is all the complexity bounds need.
 ## Main results
 
 * `Matrix.exists_nonneg_mulVec_eq_forall_mulVec_eq_zero`: existence of basic solutions.
+* `Matrix.card_support_le_of_forall_mulVec_eq_zero`: a basic solution has at most `card m`
+  nonzero entries.
 * `Matrix.exists_int_nonneg_mulVec_eq`: an integer system `A *ᵥ x = b` with a nonnegative
   solution has one of the form `p / d` with `0 ≤ p`, `0 < d` and
   `p j, d ≤ (card n)! * (card m * B ^ 2 + 1) ^ card n`, `B` bounding the entries.
+* `Matrix.exists_int_nonneg_mulVec_eq_card_support_le`: such a solution `p / d` with at most
+  `card m` nonzero entries and `p j, d ≤ (card m)! * (card m * B ^ 2 + 1) ^ card m`, independent of
+  the number of columns.
 * `Matrix.exists_int_mulVec_le`: for `A *ᵥ x ≤ b`, a solution `p / d` with `|p j|` and `0 < d`
   at most `(2 * card n + card m)! * (card m * (B + 1) ^ 2 + 1) ^ (2 * card n + card m)`.
 * `Matrix.exists_int_farkas_certificate`: an infeasible integer system `A *ᵥ x ≤ b` has an integer
@@ -102,6 +107,24 @@ theorem exists_nonneg_mulVec_eq_forall_mulVec_eq_zero {A : Matrix m n K} {b : m 
   obtain ⟨y, hy, hAy, hxy, hymin⟩ := exists_nonneg_mulVec_eq_forall_mulVec_eq_zero hx' hAx'
   exact ⟨y, hy, hAy, fun j hj => hxy j (hsub j hj), hymin⟩
 termination_by #{j | x j ≠ 0}
+
+omit [LinearOrder K] [IsStrictOrderedRing K] in
+/-- **Basic solutions are sparse.** If no nonzero kernel vector of `A` is supported inside the
+support of `y`, the columns of `A` on that support are linearly independent, so the support has at
+most `card m` elements. -/
+theorem card_support_le_of_forall_mulVec_eq_zero [DecidableEq K] {A : Matrix m n K} {y : n → K}
+    (hy : ∀ w : n → K, (∀ j, y j = 0 → w j = 0) → A *ᵥ w = 0 → w = 0) :
+    #{j | y j ≠ 0} ≤ Fintype.card m := by
+  classical
+  have hinj : Function.Injective
+      (A.mulVecLin ∘ₗ Function.ExtendByZero.linearMap K K (Subtype.val : {j // y j ≠ 0} → n)) := by
+    rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
+    intro v hv
+    have h0 := hy (Function.extend Subtype.val v 0)
+      (fun j hj => Function.extend_apply' _ _ _ (by rintro ⟨i, rfl⟩; exact i.property hj)) hv
+    funext i
+    simpa [Subtype.val_injective.extend_apply] using congrFun h0 i
+  simpa [Fintype.card_subtype] using LinearMap.finrank_le_finrank_of_injective hinj
 
 /-- A sum of `card m` products of entries bounded by `B` is bounded by `card m * B ^ 2`. -/
 private theorem abs_sum_mul_le {u v : m → ℤ} {B : ℕ} (hu : ∀ i, |u i| ≤ B) (hv : ∀ i, |v i| ≤ B) :
@@ -213,6 +236,49 @@ theorem exists_int_nonneg_mulVec_eq {A : Matrix m n ℤ} {b : m → ℤ} {B : �
     apply Int.cast_injective (α := K)
     simpa [eq_intCast, Function.comp_def, hpy, mulVec_smul, hAy] using
       (Int.castRingHom K).map_mulVec A p i
+
+/-- **Small sparse basic solutions.** If an integer system `A *ᵥ x = b` with entries of absolute
+value at most `B` has a nonnegative solution over some linearly ordered field, then it has a
+nonnegative rational solution `p / d` supported on at most `card m` coordinates, with `p` and `d`
+integers bounded by `(card m)! * (card m * B ^ 2 + 1) ^ card m`. Unlike
+`Matrix.exists_int_nonneg_mulVec_eq`, the bound does not depend on the number of columns. -/
+theorem exists_int_nonneg_mulVec_eq_card_support_le {A : Matrix m n ℤ} {b : m → ℤ} {B : ℕ}
+    (hA : ∀ i j, |A i j| ≤ B) (hb : ∀ i, |b i| ≤ B)
+    {x : n → K} (hx : 0 ≤ x) (hAx : A.map (Int.cast : ℤ → K) *ᵥ x = fun i => (b i : K)) :
+    ∃ (d : ℤ) (p : n → ℤ), 0 < d ∧ 0 ≤ p ∧ A *ᵥ p = d • b ∧ #{j | p j ≠ 0} ≤ Fintype.card m ∧
+      d ≤ ((Fintype.card m)! * (Fintype.card m * B ^ 2 + 1) ^ Fintype.card m : ℕ) ∧
+      ∀ j, p j ≤ ((Fintype.card m)! * (Fintype.card m * B ^ 2 + 1) ^ Fintype.card m : ℕ) := by
+  classical
+  -- Restrict to the columns in the support `S` of a basic solution `y`; there are `≤ card m`.
+  obtain ⟨y, hy, hAy, -, hymin⟩ := exists_nonneg_mulVec_eq_forall_mulVec_eq_zero hx hAx
+  have hS := card_support_le_of_forall_mulVec_eq_zero hymin
+  let e : {j // y j ≠ 0} → n := Subtype.val
+  have he : Function.Injective e := Subtype.val_injective
+  have hext (j) (hj : y j = 0) : j ∉ Set.range e := by rintro ⟨i, rfl⟩; exact i.property hj
+  have hy_ext : Function.extend e (fun j => y j) 0 = y := funext fun j => by
+    by_cases hj : y j = 0
+    · rw [Function.extend_apply' _ _ _ (hext j hj), hj, Pi.zero_apply]
+    · exact he.extend_apply _ _ ⟨j, hj⟩
+  obtain ⟨d, p, hd, hp, hAp, hdN, hpN⟩ := exists_int_nonneg_mulVec_eq (A := A.submatrix id e)
+    (fun i j => hA i j) hb (fun j => hy j)
+    (by rw [← submatrix_map, ← mulVec_extend_zero he, hy_ext, hAy])
+  -- The bound for `card S` columns is at most the one for `card m` columns.
+  have hN : (Fintype.card {j // y j ≠ 0})! * (Fintype.card m * B ^ 2 + 1) ^
+      Fintype.card {j // y j ≠ 0} ≤ (Fintype.card m)! * (Fintype.card m * B ^ 2 + 1) ^
+        Fintype.card m := by
+    rw [← Fintype.card_subtype] at hS
+    exact Nat.mul_le_mul (Nat.factorial_le hS) (Nat.pow_le_pow_right (by omega) hS)
+  -- Extend `p` by zero off `S`.
+  have hp_ext (j : n) : Function.extend e p 0 j = if hj : y j = 0 then 0 else p ⟨j, hj⟩ := by
+    split_ifs with hj
+    exacts [Function.extend_apply' _ _ _ (hext j hj), he.extend_apply p 0 ⟨j, hj⟩]
+  refine ⟨d, Function.extend e p 0, hd, fun j => ?_, by rw [mulVec_extend_zero he, hAp],
+    (Finset.card_le_card fun j => ?_).trans hS, hdN.trans (Nat.cast_le.2 hN), fun j => ?_⟩
+  · rw [hp_ext]; split_ifs; exacts [le_rfl, hp _]
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, hp_ext]
+    exact fun h hj => h (by simp [hj])
+  · rw [hp_ext]; split_ifs
+    exacts [Nat.cast_nonneg _, (hpN _).trans (Nat.cast_le.2 hN)]
 
 /-- **Small solutions of integer inequality systems.** If `A *ᵥ x ≤ b`, with integer entries of
 absolute value at most `B`, has a solution over some linearly ordered field, then it has a

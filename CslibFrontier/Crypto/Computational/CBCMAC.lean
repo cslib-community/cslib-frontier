@@ -266,15 +266,15 @@ theorem length_lengthPrependedCbcMacFamily {family : List Bool → List Bool →
 private theorem computableInPolyTime_cbcMacWord_with
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {width : α → ℕ} {key msg : α → List Bool}
     (hwidth : ComputableInPolyTime width input encUnary)
     (hkey : ComputableInPolyTime key input encBits)
     (hmsg : ComputableInPolyTime msg input encBits) :
     ComputableInPolyTime (fun a => cbcMacWord family (width a) (key a) (msg a))
       input encBits := by
-  let EPar := encPair encUnary encBits
-  let EFold := encPair (encPair EPar encBits) encBits
+  let EPar := encProd encUnary encBits
+  let EFold := encProd (encProd EPar encBits) encBits
   have hblocks : ComputableInPolyTime
       (fun a => BitString.listRows ((msg a).length / width a) (width a) (msg a))
       input (encList encBits) :=
@@ -306,9 +306,9 @@ private theorem computableInPolyTime_cbcMacWord_with
 theorem computableInPolyTime_cbcMacFamily
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => cbcMacFamily family p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   computableInPolyTime_cbcMacWord_with hpoly
     (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encBits))
     (ComputableInPolyTime.fst encBits encBits)
@@ -328,10 +328,10 @@ private theorem computableInPolyTime_prependLengthWord_with
 theorem computableInPolyTime_lengthPrependedCbcMacFamily
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => lengthPrependedCbcMacFamily family p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   computableInPolyTime_cbcMacWord_with hpoly
     (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encBits))
     (ComputableInPolyTime.fst encBits encBits)
@@ -411,7 +411,7 @@ in unary. -/
 theorem computableInPolyTime_cbcBlockValid {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     ComputableInPolyTime (fun (n, msg) => cbcBlockValid ℓ n msg)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   polytime [cbcBlockValid]
 
 /-- `lpBlockValid L` is computable in polynomial time whenever `L` is computable in polynomial time
@@ -419,7 +419,7 @@ in unary. -/
 theorem computableInPolyTime_lpBlockValid {L : ℕ → ℕ}
     (hL : ComputableInPolyTime L encUnary encUnary) :
     ComputableInPolyTime (fun (n, msg) => lpBlockValid L n msg)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   polytime [lpBlockValid]
 
 /-! ### Section 3: Typed Codec Bridges to `CBCOracleSpec` and `LengthPrependedSpec` -/
@@ -782,11 +782,11 @@ theorem run_cbcMacQueries {n : ℕ} (g : List Bool → List Bool) (msg : List Bo
   rw [cbcMacQueries, ProbOracleComp.run_map, hloop, map_pure, cbcMacWord]
 
 private theorem isOraclePPTOn_cbcMacQueries :
-    IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) encBits
+    IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
       (fun (n, msg) => cbcMacQueries n msg) := by
-  let EIn := encPair encUnary encBits
-  let EState := encPair (encList encBits) encBits
-  let EStep := encPair EIn EState
+  let EIn := encProd encUnary encBits
+  let EState := encProd (encList encBits) encBits
+  let EStep := encProd EIn EState
   have hn : ComputableInPolyTime (fun a : ℕ × List Bool => a.1) EIn encUnary := by
     dsimp only [EIn]; fun_prop
   have hblocks : ComputableInPolyTime
@@ -817,7 +817,7 @@ private theorem isOraclePPTOn_cbcMacQueries :
       (fun p : (ℕ × List Bool) × (List (List Bool) × List Bool) => cbcMacStep p.1.1 p.2) :=
     hquery.map_with (f := fun p tag => (p.2.1.tail, tag))
       (by
-        have hp := ComputableInPolyTime.id' (encIn := encPair EStep encBits)
+        have hp := ComputableInPolyTime.id' (encIn := encProd EStep encBits)
         exact ((ComputableInPolyTime.tail (encA := encBits) (encL := encList encBits)).comp
           hp.fst'.snd'.fst').prod hp.snd')
   have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
@@ -832,9 +832,9 @@ private theorem isOraclePPTOn_cbcMacQueries :
       obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
       have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
-        ((List.tail_sublist blocks).flatMap (frame ∘ encBits)).length_le
+        ((List.tail_sublist blocks).flatMap (delimit ∘ encBits)).length_le
       have htake := List.length_take_le a.1 raw
-      simp only [EState, length_encPair, encBits_apply]
+      simp only [EState, length_encProd, encBits_apply]
       omega)
   exact IsOraclePPTOn.map hloop (f := Prod.snd) (by dsimp only [EState]; fun_prop)
 
@@ -896,9 +896,9 @@ def lengthPrependedToPrfDistinguisher (L : ℕ → ℕ) (adversary : OracleDisti
 private theorem isOraclePPT_interpret_wordGuard
     {valid : ℕ → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {call : ℕ × List Bool → WordOracleComp Unit (List Bool)}
-    (hcall : IsOraclePPTOn (encPair encUnary encBits) encBits call)
+    (hcall : IsOraclePPTOn (encProd encUnary encBits) encBits call)
     (hlen : ∀ n msg reply, reply ∈ OracleComp.support (call (n, msg)) → reply.length ≤ n)
     {handler : ℕ → Unit × List Bool → WordOracleComp Unit (List Bool)}
     (hdef : ∀ n req, handler n req = if valid n req.2 then call (n, req.2) else pure [])
@@ -908,10 +908,10 @@ private theorem isOraclePPT_interpret_wordGuard
         (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
           (handler n))
         (adversary n aux)) := by
-  let ECall := encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)
+  let ECall := encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)
   have hpair : ComputableInPolyTime
       (fun c : (ℕ × List Bool) × (Unit × List Bool) => (c.1.1, c.2.2))
-      ECall (encPair encUnary encBits) := by
+      ECall (encProd encUnary encBits) := by
     dsimp only [ECall]; fun_prop
   have hhandler : IsOraclePPTOn ECall encBits
       (fun c : (ℕ × List Bool) × (Unit × List Bool) => handler c.1.1 c.2) := by
@@ -939,10 +939,10 @@ theorem isOraclePPT_cbcMacToPrfDistinguisher {ℓ : ℕ → ℕ}
     (fun _ _ => rfl) hadversary
 
 private theorem isOraclePPTOn_cbcMacQueries_prependLengthWord :
-    IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) encBits
+    IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
       (fun a : ℕ × List Bool => cbcMacQueries a.1 (prependLengthWord a.1 a.2)) :=
   have hn : ComputableInPolyTime (fun a : ℕ × List Bool => a.1)
-      (encPair encUnary encBits) encUnary := by fun_prop
+      (encProd encUnary encBits) encUnary := by fun_prop
   isOraclePPTOn_cbcMacQueries.preprocess
     (hn.prod (computableInPolyTime_prependLengthWord_with hn (by fun_prop)))
 
@@ -1314,7 +1314,7 @@ private theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
     (handler := restrictLengthQuery inLen)
     (by
       have hin : ComputableInPolyTime (fun a : ℕ × List Bool => inLen a.1)
-          (encPair encUnary encBits) encUnary := hinLen.comp (by fun_prop)
+          (encProd encUnary encBits) encUnary := hinLen.comp (by fun_prop)
       polytime)
     (IsOraclePPTOn.query_take ()
       (request := fun a : ℕ × List Bool => a.2)
@@ -1325,39 +1325,15 @@ private theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
       exact List.length_take_le n raw)
     (fun _ _ => rfl) hadversary
 
-private theorem mem_wordQueryRunDist_restrictLengthQuery {α : Type} {inLen : ℕ → ℕ} {n : ℕ}
-    (oracle : List Bool → List Bool) :
-    ∀ (program : WordOracleComp Unit α) {res : α × List (List Bool)},
-      res ∈ (wordQueryRunDist oracle
-        (ProbOracleComp.simulate (restrictLengthQuery inLen n) program)).support →
-      ∀ w ∈ res.2, w.length = inLen n
-  | .pure a, _, hmem, w, hw => by
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem
-    cases hw
-  | .liftBind (.inl k) cont, _, hmem, w, hw => by
-    obtain ⟨c, _, hcont⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-    exact mem_wordQueryRunDist_restrictLengthQuery oracle (cont c) hcont w hw
-  | .liftBind (.inr ((), u)) cont, _, hmem, w, hw => by
-    change _ ∈ (wordQueryRunDist oracle
-      (ProbOracleComp.simulate (restrictLengthQuery inLen n)
-        (ProbOracleComp.query ((), u) >>= cont))).support at hmem
-    rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, restrictLengthQuery] at hmem
-    by_cases hu : (u.length == inLen n) = true
-    · simp only [hu, ↓reduceIte] at hmem
-      have hqStep : (List.take n <$> ProbOracleComp.query ((), u) >>= fun y =>
-            ProbOracleComp.simulate (restrictLengthQuery inLen n) (cont y)) =
-          .liftBind (.inr ((), u)) (fun raw =>
-            ProbOracleComp.simulate (restrictLengthQuery inLen n) (cont (raw.take n))) := by
-        simp only [ProbOracleComp.query, OracleComp.query, map_eq_bind_pure_comp,
-          Function.comp_def, bind_assoc, pure_bind]
-        rfl
-      rw [hqStep] at hmem
-      obtain ⟨⟨a, log⟩, hcont, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-      rcases List.mem_cons.mp hw with rfl | hw
-      · exact beq_iff_eq.mp hu
-      · exact mem_wordQueryRunDist_restrictLengthQuery oracle (cont ((oracle u).take n)) hcont w hw
-    · simp only [Bool.eq_false_iff.mpr hu, Bool.false_eq_true, ↓reduceIte, pure_bind] at hmem
-      exact mem_wordQueryRunDist_restrictLengthQuery oracle (cont []) hmem w hw
+private theorem queriesSatisfy_restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ)
+    (request : Unit × List Bool) :
+    (restrictLengthQuery inLen n request).QueriesSatisfy (fun q => q.2.length = inLen n) := by
+  unfold restrictLengthQuery
+  split
+  next hlen =>
+    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query (beq_iff_eq.mp hlen))
+  next => exact OracleComp.QueriesSatisfy.pure []
 
 private theorem restrictLengthDistinguisher_eq_simulate (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
@@ -1371,9 +1347,11 @@ private theorem isPrefixFreeOn_restrictLengthDistinguisher {valid : List Bool �
     IsPrefixFreeOn valid outLen (restrictLengthDistinguisher inLen adversary n []) := by
   rw [restrictLengthDistinguisher_eq_simulate]
   intro oracle _ _ res hres x hx _ y hy _ hxy hpre
+  have hQueries := ProbOracleComp.queriesSatisfy_simulate
+    (queriesSatisfy_restrictLengthQuery inLen n) (adversary n [])
   exact hxy (hpre.eq_of_length
-    ((mem_wordQueryRunDist_restrictLengthQuery oracle _ hres x hx).trans
-      (mem_wordQueryRunDist_restrictLengthQuery oracle _ hres y hy).symm))
+    ((mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hx).trans
+      (mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hy).symm))
 
 private theorem eval_prfRealGameOn_restrictLengthDistinguisher
     {valid : ℕ → List Bool → Bool} (inLen : ℕ → ℕ)
@@ -1569,7 +1547,7 @@ def MACSUFCMAOn (valid : ℕ → List Bool → Bool)
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (macSufCmaGameOn valid tagFamily adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Ordinary (fresh-message) existential unforgeability under adaptive chosen-message attack on
 message domain `valid` ([BonehShoup2023], Attack Game 6.1 and Definition 6.2, printed pp. 218–219,
@@ -1580,7 +1558,7 @@ def MACEUFCMAOn (valid : ℕ → List Bool → Bool)
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Because `tagFamily` is deterministic with a unique valid tag `tagFamily sk msg` per `(sk, msg)`,
 `macSufCmaGameOn` and `macEufCmaGameOn` have identical output distributions. -/
@@ -1637,8 +1615,8 @@ def macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (adversary : Fo
 computable in polynomial time on `(1ⁿ, msg)` and `adversary` is uniform strict oracle PPT. -/
 theorem isOraclePPT_macToPrfOnDistinguisher {valid : ℕ → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun (n, msg) => valid n msg)
-      (encPair encUnary encBits) encBool)
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+      (encProd encUnary encBits) encBool)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encBool (macToPrfOnDistinguisher valid adversary) := by
   have hrun := isOraclePPTOn_run_macLogHandlerOn hvalid hadversary
   ppt [macToPrfOnDistinguisher]
@@ -1912,7 +1890,7 @@ standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_p
 `MACSUFCMAOn valid`. -/
 theorem PseudorandomFunctionOn.macSufCmaOn {valid : ℕ → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {tagFamily : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunctionOn valid id tagFamily) :
     MACSUFCMAOn valid tagFamily := by
@@ -1934,7 +1912,7 @@ def lengthPrependedMacToPrfDistinguisher (L : ℕ → ℕ) (adversary : Forger) 
 unary polynomial-time and `adversary` is uniform strict oracle PPT. -/
 theorem isOraclePPT_lengthPrependedMacToPrfDistinguisher {L : ℕ → ℕ}
     (hL : ComputableInPolyTime L encUnary encUnary) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encBool (lengthPrependedMacToPrfDistinguisher L adversary) :=
   isOraclePPT_lengthPrependedToPrfDistinguisher hL
     (isOraclePPT_macToPrfOnDistinguisher (computableInPolyTime_lpBlockValid hL) hadversary)
@@ -1993,8 +1971,8 @@ def cbcExtensionForger : Forger := fun n _ =>
 
 /-- `cbcExtensionForger` is uniform strict oracle PPT. -/
 theorem isOraclePPT_cbcExtensionForger :
-    IsOraclePPT (encPair encBits encBits) cbcExtensionForger := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+    IsOraclePPT (encProd encBits encBits) cbcExtensionForger := by
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by polytime) (by fun_prop)
@@ -2096,7 +2074,7 @@ theorem not_prfOn_cbcMacFamily {family : List Bool → List Bool → List Bool}
 
 private theorem detVerify_polyTime {tagFamily : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => tagFamily p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool × List Bool => tagFamily p.1 p.2.1 == p.2.2)
       encBitsTriple encBool := by
   have hcall : ComputableInPolyTime
@@ -2140,7 +2118,7 @@ noncomputable def cbcFixedBlockMAC (ℓ : ℕ → ℕ)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) : MACScheme where
+      (encProd encBits encBits) encBits) : MACScheme where
   msgLen n := ℓ n * n
   msgLen_polyTime := by polytime
   keyGen := BitString.sampleList
@@ -2155,21 +2133,21 @@ noncomputable def cbcFixedBlockMAC (ℓ : ℕ → ℕ)
 theorem cbcFixedBlockMAC_msgLen (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (n : ℕ) :
+      (encProd encBits encBits) encBits) (n : ℕ) :
     (cbcFixedBlockMAC ℓ hℓ family hpoly).msgLen n = ℓ n * n := by rfl
 
 @[simp]
 theorem cbcFixedBlockMAC_sign (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (sk msg : List Bool) :
+      (encProd encBits encBits) encBits) (sk msg : List Bool) :
     (cbcFixedBlockMAC ℓ hℓ family hpoly).sign sk msg = pure (cbcMacFamily family sk msg) := by rfl
 
 @[simp]
 theorem cbcFixedBlockMAC_verify (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (sk msg tag : List Bool) :
+      (encProd encBits encBits) encBits) (sk msg tag : List Bool) :
     (cbcFixedBlockMAC ℓ hℓ family hpoly).verify sk msg tag =
       (cbcMacFamily family sk msg == tag) := by rfl
 
@@ -2184,7 +2162,7 @@ def cbcFixedBlockMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : Forger) 
 unary polynomial-time and `adversary` is uniform strict oracle PPT. -/
 theorem isOraclePPT_cbcFixedBlockMacToPrfDistinguisher {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encBool (cbcFixedBlockMacToPrfDistinguisher ℓ adversary) :=
   isOraclePPT_cbcMacToPrfDistinguisher hℓ
     (isOraclePPT_restrictLengthDistinguisher (by polytime)
@@ -2211,7 +2189,7 @@ theorem succProbability_sufCmaGame_cbcFixedBlockMAC_le (ℓ : ℕ → ℕ)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
     (adversary : Forger) {n Q : ℕ} (hn : 0 < n) (hpos : 0 < ℓ n)
@@ -2271,7 +2249,7 @@ noncomputable def lengthPrependedBlockMAC (k : ℕ → ℕ)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) : MACScheme where
+      (encProd encBits encBits) encBits) : MACScheme where
   msgLen n := k n * n
   msgLen_polyTime := by polytime
   keyGen := BitString.sampleList
@@ -2287,14 +2265,14 @@ noncomputable def lengthPrependedBlockMAC (k : ℕ → ℕ)
 theorem lengthPrependedBlockMAC_msgLen (k : ℕ → ℕ) (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (n : ℕ) :
+      (encProd encBits encBits) encBits) (n : ℕ) :
     (lengthPrependedBlockMAC k hk family hpoly).msgLen n = k n * n := by rfl
 
 @[simp]
 theorem lengthPrependedBlockMAC_sign (k : ℕ → ℕ) (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (sk msg : List Bool) :
+      (encProd encBits encBits) encBits) (sk msg : List Bool) :
     (lengthPrependedBlockMAC k hk family hpoly).sign sk msg =
       pure (lengthPrependedCbcMacFamily family sk msg) := by rfl
 
@@ -2302,7 +2280,7 @@ theorem lengthPrependedBlockMAC_sign (k : ℕ → ℕ) (hk : ComputableInPolyTim
 theorem lengthPrependedBlockMAC_verify (k : ℕ → ℕ) (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) (sk msg tag : List Bool) :
+      (encProd encBits encBits) encBits) (sk msg tag : List Bool) :
     (lengthPrependedBlockMAC k hk family hpoly).verify sk msg tag =
       (lengthPrependedCbcMacFamily family sk msg == tag) := by rfl
 

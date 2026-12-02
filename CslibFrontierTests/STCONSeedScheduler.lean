@@ -99,7 +99,7 @@ example {f g : SeedSchedulerFrame} {reply : Option ControllerVerdict}
 open ComputableInSpace in
 /-- Initialize a candidate and inspect its scan guard under the caller's input budget. -/
 example :
-    let E := encPair encSeedSearchSetup encNat
+    let E := encProd encSeedSearchSetup encNat
     ComputableInSpace (fun p => (seedSchedulerCandidate p.1 p.2).map
       SeedSchedulerFrame.needsScan) E (encOption encBool) (fun p => (E p).length) := by
   intro E
@@ -145,14 +145,14 @@ example (t : ℕ) :
     (fun _ _ _ _ _ _ => le_rfl) t
 
 example : ComputableInSpace seedScanRequest
-    (encPair encSeedSearchSetup (encPair encNat (encOption encNat))) encSeedScanRequest
-    (fun p => (encPair encSeedSearchSetup (encPair encNat (encOption encNat)) p).length) :=
+    (encProd encSeedSearchSetup (encProd encNat (encOption encNat))) encSeedScanRequest
+    (fun p => (encProd encSeedSearchSetup (encProd encNat (encOption encNat)) p).length) :=
   seedScanRequest_inSpace
 
 example (state : ℕ) :
     let frame := seedSchedulerFrame setup 1 none setup.sourceID
     frame.request = seedScanRequest (setup, 1, none) ∧
-      (encPair encSeedSchedulerFrame encNat (frame, state)).length ≤
+      (encProd encSeedSchedulerFrame encNat (frame, state)).length ≤
         24 * (encSeedSearchSetup setup).length + (encNat state).length + 19 :=
   ⟨seedSchedulerFrame_designated_request setup 1,
     length_seedSchedulerCall_le encNat setup rfl ⟨1, by decide⟩
@@ -161,7 +161,7 @@ example (state : ℕ) :
 example (state : ℕ) :
     let frame := seedSchedulerFrame setup 1 (some (1, false)) (setup.originalSourceID 1)
     frame.request = seedScanRequest (setup, 1, some 1) ∧
-      (encPair encSeedSchedulerFrame encNat (frame, state)).length ≤
+      (encProd encSeedSchedulerFrame encNat (frame, state)).length ≤
         24 * (encSeedSearchSetup setup).length + (encNat state).length + 19 :=
   ⟨seedSchedulerFrame_indexed_request setup 1 1 false,
     length_seedSchedulerCall_le encNat setup rfl ⟨1, by decide⟩
@@ -183,8 +183,8 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 open Cslib.Code.JustesenFamily ComputableInSpace in
 /-- The scheduler's binary request can feed the context adapter under the existing budget. -/
 example :
-    let encArgs := encPair encSeedSearchSetup (encPair encNat (encOption encNat))
-    let E := encPair encArgs encFieldContext
+    let encArgs := encProd encSeedSearchSetup (encProd encNat (encOption encNat))
+    let E := encProd encArgs encFieldContext
     ComputableInSpace (fun p => justesenSourceContextOfRequest (seedScanRequest p.1) p.2)
       E encJustesenSourceContext (fun p => (E p).length) := by
   intro encArgs E
@@ -214,8 +214,8 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 open Cslib.Code.JustesenFamily ComputableInSpace in
 /-- The scheduler's request and field can enter the concrete loop at the same budget. -/
 example :
-    let encArgs := encPair encSeedSearchSetup (encPair encNat (encOption encNat))
-    let E := encPair encArgs encFieldContext
+    let encArgs := encProd encSeedSearchSetup (encProd encNat (encOption encNat))
+    let E := encProd encArgs encFieldContext
     ComputableInSpace (fun p => justesenSourceLoopEntryOfRequest (seedScanRequest p.1) p.2)
       E encJustesenSourceLoopState (fun p => (E p).length) := by
   intro encArgs E

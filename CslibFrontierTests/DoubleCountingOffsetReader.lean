@@ -18,9 +18,9 @@ open OffsetReader
 
 -- Offset registers use binary encNat; the canonical ID word remains external and unchanged.
 example (r : Request) : encRequest r =
-    frame (encNat r.offset) ++ VertexParameters.encParameters r.parameters := rfl
+    delimit (encNat r.offset) ++ VertexParameters.encParameters r.parameters := rfl
 example (s : Context) : encContext s =
-    frame (encNat s.offset) ++ VertexReader.encState s.inner := rfl
+    delimit (encNat s.offset) ++ VertexReader.encState s.inner := rfl
 
 -- Runtime preparation validates width and does not copy the supplied word.
 example : load ⟨3, ⟨3, 2⟩⟩ = some ⟨3, ⟨3, 2, 0, 0, false⟩⟩ := rfl

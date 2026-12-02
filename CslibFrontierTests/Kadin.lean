@@ -16,17 +16,17 @@ open Cslib.Complexity Turing.MultiTapeTM Polynomial
 private abbrev sampleE : Set (List Bool × List Bool) :=
   {y | y.2.headD false = true}
 
-private theorem sampleE_mem_NP : sampleE ∈ NP (encPair encBits encBits) :=
+private theorem sampleE_mem_NP : sampleE ∈ NP (encProd encBits encBits) :=
   ⟨0, fun x => x.1.2.headD false, by fun_prop, fun _ => by simp [sampleE]⟩
 
 /-- The `kadinChain` built from a concrete `NP` language lies in `BH r` at every level `r`. -/
 example (r : ℕ) :
-    kadinChain encBits (1 : ℕ[X]) sampleE r ∈ BH (encPair encBits encBits) r :=
+    kadinChain encBits (1 : ℕ[X]) sampleE r ∈ BH (encProd encBits encBits) r :=
   kadinChain_mem_BH sampleE_mem_NP r
 
 /-- The `allWordsIn` block predicate built from a concrete `NP` language lies in `NP`. -/
 example (d : ℕ) :
-    allWordsIn encBits (1 : ℕ[X]) sampleE d ∈ NP (encPair encBits encBits) :=
+    allWordsIn encBits (1 : ℕ[X]) sampleE d ∈ NP (encProd encBits encBits) :=
   allWordsIn_mem_NP sampleE_mem_NP d
 
 /-- Concrete witness check: at level `2`, the two-bit word `[false, true]` belongs to
@@ -61,12 +61,12 @@ example : ([], [true, true]) ∈ allWordsIn encBits (1 : ℕ[X]) sampleE 2 := by
 `BH encBits`. -/
 example (r : ℕ) :
     ∃ B ∈ BH encBits r,
-      PolyTimeReducible (encPair encBits encBits) encBits
+      PolyTimeReducible (encProd encBits encBits) encBits
         (kadinChain encBits (1 : ℕ[X]) sampleE r) B :=
   exists_mem_BH_encBits_and_polyTimeReducible (kadinChain_mem_BH sampleE_mem_NP r)
 
 /-- Kadin's level-3 collapse at a fixed instance encoding. -/
-example {k : ℕ} (h : coBH (encPair encBits encBits) k ⊆ BH (encPair encBits encBits) k) :
+example {k : ℕ} (h : coBH (encProd encBits encBits) k ⊆ BH (encProd encBits encBits) k) :
     SigmaP 3 encBits = PiP 3 encBits :=
   SigmaP_three_eq_PiP_three_of_coBH_subset_BH h
 
@@ -86,7 +86,7 @@ example (h : DP encBits = coDP encBits) :
   PH_eq_SigmaP_three_of_DP_eq_coDP h
 
 /-- Kadin's collapse from `SATUNSAT ∈ coDP`. -/
-example (h : SATUNSAT ∈ coDP (encPair encCNF encCNF)) :
+example (h : SATUNSAT ∈ coDP (encProd encCNF encCNF)) :
     PH encBits = SigmaP 3 encBits :=
   PH_eq_SigmaP_three_of_SATUNSAT_mem_coDP h
 

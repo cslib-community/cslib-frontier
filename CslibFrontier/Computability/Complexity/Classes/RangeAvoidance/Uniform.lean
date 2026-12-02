@@ -61,7 +61,7 @@ polynomial circuit-size bound `p(|enc a|)`, and agreeing with `F` on every `n a`
 theorem exists_uniformRangeAvoidanceInstances {n m : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hm : ComputableInPolyTime m enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
     (hstretch : ∀ a, n a < m a)
     (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
     ∃ (f : α → RangeAvoidanceInstance) (p : Polynomial ℕ),
@@ -91,7 +91,7 @@ theorem exists_uniformRangeAvoidanceInstances {n m : α → ℕ} {F : α × List
 theorem avoidRel_searchReducible_RangeAvoidance {n m : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hm : ComputableInPolyTime m enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
     (hstretch : ∀ a, n a < m a)
     (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
     SearchReducible enc encRangeAvoidance (avoidRel n m F) RangeAvoidance := by
@@ -108,7 +108,7 @@ theorem avoidRel_searchReducible_RangeAvoidance {n m : α → ℕ} {F : α × Li
 theorem avoidRel_mem_APEPP {n m : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hm : ComputableInPolyTime m enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
     (hstretch : ∀ a, n a < m a)
     (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
     avoidRel n m F ∈ APEPP enc :=
@@ -124,7 +124,7 @@ theorem mem_APEPP_iff_exists_uniformStretchingFamily {R : α → List Bool → P
       ∃ (n m : α → ℕ) (F : α × List Bool → List Bool),
         ComputableInPolyTime n enc encUnary ∧
         ComputableInPolyTime m enc encUnary ∧
-        ComputableInPolyTime F (encPair enc encBits) encBits ∧
+        ComputableInPolyTime F (encProd enc encBits) encBits ∧
         (∀ a, n a < m a) ∧
         (∀ a u, u.length = n a → (F (a, u)).length = m a) ∧
         SearchReducible enc enc R (avoidRel n m F) := by

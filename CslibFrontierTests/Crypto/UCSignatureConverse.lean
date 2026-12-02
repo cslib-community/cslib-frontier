@@ -52,10 +52,10 @@ private def badSigForger : Forger := fun _ _ => pure ([true], [false])
 
 /-- Strict oracle-PPT certificate for `freshForger`. -/
 private theorem isOraclePPT_freshForger :
-    IsOraclePPT (encPair encBits encBits) freshForger :=
+    IsOraclePPT (encProd encBits encBits) freshForger :=
   ((IsOraclePPTOn.query_take () (ComputableInPolyTime.const [false])
     (ComputableInPolyTime.const 0)).map
-    (ComputableInPolyTime.const (encOut := encPair encBits encBits) ([true], [true]))).congr
+    (ComputableInPolyTime.const (encOut := encProd encBits encBits) ([true], [true]))).congr
     fun _ _ _ _ => by simp only [freshForger, map_eq_bind_pure_comp, bind_assoc]; rfl
 
 /-- Ideal adversary that registers `[true]`, answers every signing request with `[]`, and always

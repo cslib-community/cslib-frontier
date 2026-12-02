@@ -189,7 +189,7 @@ def encKind : QBF.Kind ↪ List Bool :=
   ⟨fun k => encUnary (kindIndex k), encUnary.injective.comp kindIndex_injective⟩
 
 /-- Tokens encoded as framed pairs of the kind in unary and the variable in binary. -/
-abbrev encToken : QBF.Kind × ℕ ↪ List Bool := encPair encKind encNat
+abbrev encToken : QBF.Kind × ℕ ↪ List Bool := encProd encKind encNat
 
 end TQBF
 

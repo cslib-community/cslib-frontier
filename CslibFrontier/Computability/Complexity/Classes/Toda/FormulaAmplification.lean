@@ -30,7 +30,7 @@ when `ψ ∈ ⊕SAT` and `0` modulo `2 ^ (m + 1)` otherwise
   necessarily in CNF. Here they are the quantifier-free formulas `QBF ℕ`, encoded by `encQBF`, and
   `ψ ∈ ⊕SAT` is `Odd ψ.modelCount`: an odd number of assignments of the free variables of `ψ`
   satisfy it (`Cslib.Logic.PL.QBF.modelCount`).
-* `1 ^ m` is `m` in unary (`encUnary`), paired with `ψ` by `encPair`.
+* `1 ^ m` is `m` in unary (`encUnary`), paired with `ψ` by `encProd`.
 * The output is a formula in conjunctive normal form, a special case of an unquantified Boolean
   formula, and `#(T (ψ, 1 ^ m))` is `Cslib.Complexity.SharpSAT`, the number of assignments of its
   occurring variables that satisfy it. The congruences are equations in `ZMod (2 ^ (m + 1))`.
@@ -121,30 +121,30 @@ theorem cast_acceptCount_amplifyVerifier {ψ : QBF ℕ} (hψ : ψ.QuantifierFree
 of the length of the encoded pair. -/
 private theorem amplifyCount_mem_SharpP :
     (fun a => acceptCount amplifyVerifier a (amplifyLength a)) ∈
-      SharpP (encPair encQBF encUnary) := by
+      SharpP (encProd encQBF encUnary) := by
   set p : Polynomial ℕ := 4 * (Polynomial.X + 1) * (Polynomial.X + 1)
   refine ⟨p, padVerifier amplifyLength amplifyVerifier, ?_, fun a => ?_⟩
   · have hF : ComputableInPolyTime (fun x : (QBF ℕ × List Bool) × List Bool =>
-        SharpFormula.verifier (x.1.1, x.2)) (encPair (encPair encQBF encBits) encBits) encBool := by
+        SharpFormula.verifier (x.1.1, x.2)) (encProd (encProd encQBF encBits) encBits) encBool := by
       fun_prop
     have hC : ComputableInPolyTime (fun y : (QBF ℕ × ℕ) × List Bool =>
         countingTest (fun r z => (fun x : (QBF ℕ × List Bool) × List Bool =>
           SharpFormula.verifier (x.1.1, x.2)) ((y.1.1, r), z)) (y.1.2 + 1) 0
           y.1.1.distinctFreeVars.length y.2)
-        (encPair (encPair encQBF encUnary) encBits) encBool :=
+        (encProd (encProd encQBF encUnary) encBits) encBool :=
       computableInPolyTime_countingTest hF (by fun_prop) (by fun_prop) (by fun_prop)
         (by fun_prop) (by fun_prop)
     have hV : ComputableInPolyTime amplifyVerifier
-        (encPair (encPair encQBF encUnary) encBits) encBool :=
+        (encProd (encProd encQBF encUnary) encBits) encBool :=
       computableInPolyTime_andVerifier (by fun_prop) (by fun_prop) hC
-    have hL : ComputableInPolyTime amplifyLength (encPair encQBF encUnary) encUnary := by
+    have hL : ComputableInPolyTime amplifyLength (encProd encQBF encUnary) encUnary := by
       unfold amplifyLength
       fun_prop
     fun_prop
   · refine (acceptCount_padVerifier_of_le _ _ ?_).symm
-    have hm := length_le_encPair_right encQBF encUnary a
+    have hm := length_le_encProd_right encQBF encUnary a
     have hZ := QBF.three_mul_length_distinctFreeVars_le a.1
-    have hQ := length_le_encPair_left encQBF encUnary a
+    have hQ := length_le_encProd_left encQBF encUnary a
     simp only [encUnary_apply, List.length_replicate] at hm
     simp only [amplifyLength, p, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_X,
       Polynomial.eval_one, Polynomial.eval_ofNat]
@@ -156,7 +156,7 @@ quantifier-free `ψ`, the number of satisfying assignments of `T (ψ, 1 ^ m)` is
 `2 ^ (m + 1)` when `ψ ∈ ⊕SAT` (an odd number of satisfying assignments) and `0` modulo
 `2 ^ (m + 1)` when `ψ ∉ ⊕SAT`. -/
 theorem exists_formulaAmplification :
-    ∃ T : QBF ℕ × ℕ → CNF ℕ, ComputableInPolyTime T (encPair encQBF encUnary) encCNF ∧
+    ∃ T : QBF ℕ × ℕ → CNF ℕ, ComputableInPolyTime T (encProd encQBF encUnary) encCNF ∧
       ∀ ψ : QBF ℕ, ψ.QuantifierFree → ∀ m : ℕ,
         (Odd ψ.modelCount → (SharpSAT (T (ψ, m)) : ZMod (2 ^ (m + 1))) = -1) ∧
         (¬Odd ψ.modelCount → (SharpSAT (T (ψ, m)) : ZMod (2 ^ (m + 1))) = 0) := by

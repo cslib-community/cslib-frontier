@@ -83,10 +83,10 @@ structure PrenexCNF where
   deriving DecidableEq
 
 /-- Encoding of `PrenexCNF`: the framed list of `(∃, ∀)` binary variable pairs
-(`encList (encPair encNat encNat)`) followed by `Cslib.Complexity.encCNF` of the matrix, preserving
-the exact encoded words of `encPair (encList (encPair encNat encNat)) encCNF`. -/
+(`encList (encProd encNat encNat)`) followed by `Cslib.Complexity.encCNF` of the matrix, preserving
+the exact encoded words of `encProd (encList (encProd encNat encNat)) encCNF`. -/
 enc_structure encPrenexCNF : PrenexCNF where
-  rounds : (encList (encPair encNat encNat)), matrix : encCNF
+  rounds : (encList (encProd encNat encNat)), matrix : encCNF
 
 /-- **True closed formulas in alternating prenex conjunctive normal form**: the instances
 `⟨rounds, ψ⟩ : PrenexCNF` such that `∃ x₁, ∀ y₁, ⋯, ∃ xₙ, ∀ yₙ, ψ` is a true closed formula. -/
@@ -112,7 +112,7 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 /-- Rounds of quantifiers are polynomial-time in the rounds and the body. -/
 @[fun_prop]
 theorem computableInPolyTime_rounds {ps : γ → List (ℕ × ℕ)} {φ : γ → QBF ℕ}
-    (hps : Turing.MultiTapeTM.ComputableInPolyTime ps encIn (encList (encPair encNat encNat)))
+    (hps : Turing.MultiTapeTM.ComputableInPolyTime ps encIn (encList (encProd encNat encNat)))
     (hφ : Turing.MultiTapeTM.ComputableInPolyTime φ encIn encQBF) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => QBF.rounds (ps x) (φ x)) encIn encQBF :=
   computableInPolyTime_of_tokens
@@ -210,7 +210,7 @@ variable {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
 private noncomputable def gameTableau {kV : ℕ} {StateV : Type} [Fintype StateV]
     [DecidableEq StateV] (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) (a : α) :
     CNF (CookLevin.Var kV StateV) :=
-  CookLevin.tableau tmV (frame (enc a)) (2 * p.eval (enc a).length)
+  CookLevin.tableau tmV (delimit (enc a)) (2 * p.eval (enc a).length)
     (cV * (2 * (enc a).length + 2 * p.eval (enc a).length + 2) ^ dV)
 
 /-- **The reduction of a game to `TQBFCNF`**: the formula of the game (`gameReduce`) in
@@ -240,29 +240,29 @@ theorem computableInPolyTime_prenexReduce {kV : ℕ} {StateV : Type} [Fintype St
   have hp : ComputableInPolyTime (fun a => p.eval (enc a).length) enc encUnary :=
     (unary_eval p).comp (encoding_length enc)
   have hvars : ComputableInPolyTime (CNF.vars (V := CookLevin.Var kV StateV))
-      (encList (encList (encPair CookLevin.encVar encBool))) (encList CookLevin.encVar) :=
+      (encList (encList (encProd CookLevin.encVar encBool))) (encList CookLevin.encVar) :=
     CNF.computableInPolyTime_vars _
   have htabVar := computableInPolyTime_tabVar (k := kV) (State := StateV)
   have hcertVar := CookLevin.computableInPolyTime_cert (k := kV) (State := StateV)
   have hcert : ComputableInPolyTime (fun q : ℕ × ℕ => certVar q.1 q.2)
-      (encPair encUnary encUnary) encNat :=
+      (encProd encUnary encUnary) encNat :=
     computableInPolyTime_certVar (.fst _ _) (.snd _ _)
   have htableau : ComputableInPolyTime (gameTableau enc p tmV cV dV) enc
-      (encList (encList (encPair CookLevin.encVar encBool))) := by
+      (encList (encList (encProd CookLevin.encVar encBool))) := by
     unfold gameTableau
     fun_prop
   have hbase : ComputableInPolyTime
       (fun q : CNF (CookLevin.Var kV StateV) × ℕ => baseVars q.1 q.2)
-      (encPair (encList (encList (encPair CookLevin.encVar encBool))) encUnary)
+      (encProd (encList (encList (encProd CookLevin.encVar encBool))) encUnary)
       (encList encNat) := by
     unfold baseVars
     fun_prop
   have hgamePairs : ComputableInPolyTime gamePairs encUnary
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
     unfold gamePairs
     fun_prop
   exact encPrenexCNF_mk_polyTime
-    ((listAppend (encPair encNat encNat)).comp ((hgamePairs.comp hp).prod
+    ((listAppend (encProd encNat encNat)).comp ((hgamePairs.comp hp).prod
       ((map ((id' (encIn := encNat)).prod (const (encOut := encNat) dummyVar))).comp
         (hbase.comp (htableau.prod hp)))))
     (computableInPolyTime_prenexMatrix htableau hp)

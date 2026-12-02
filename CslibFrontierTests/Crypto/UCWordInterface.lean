@@ -239,7 +239,7 @@ theorem partyTwoPort_roundtrip_one :
 party index, certified uniform strict oracle PPT by `WordInterface.isOraclePPTOn_lowerWith_query`.
 -/
 theorem protoInterface_isOraclePPTOn_partyQuery :
-    IsOraclePPTOn (encPair encBool encBool) encBits
+    IsOraclePPTOn (encProd encBool encBool) encBits
       (fun a : Bool × Bool =>
         let q : (Fin 2 × Bool) ⊕ Unit :=
           if a.1 then Sum.inl (⟨if a.2 then 1 else 0, by split_ifs <;> decide⟩, a.2)
@@ -252,14 +252,14 @@ theorem protoInterface_isOraclePPTOn_partyQuery :
       else Sum.inr ()
   have hchannel :
       ComputableInPolyTime (fun a => protoInterface.channel (q a))
-        (encPair encBool encBool) (encFinite protoInterface.Channel) :=
+        (encProd encBool encBool) (encFinite protoInterface.Channel) :=
     ComputableInPolyTime.of_finite _
   have hrequest :
       ComputableInPolyTime (fun a => protoInterface.request (q a))
-        (encPair encBool encBool) encBits :=
+        (encProd encBool encBool) encBits :=
     ComputableInPolyTime.of_finite _
   have hlimit :
-      ComputableInPolyTime (fun _ : Bool × Bool => 2) (encPair encBool encBool) encUnary :=
+      ComputableInPolyTime (fun _ : Bool × Bool => 2) (encProd encBool encBool) encUnary :=
     ComputableInPolyTime.const 2
   exact protoInterface.isOraclePPTOn_lowerWith_query hchannel hrequest hlimit
 

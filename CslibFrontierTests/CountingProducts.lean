@@ -25,8 +25,8 @@ open Turing.MultiTapeTM Finset
 /-- The certificate polynomial is quadratic in joint instance/index length. -/
 def variableCount (x : List Bool × ℕ) : ℕ := 2 ^ ((2 * x.1.length + 1 + x.2) ^ 2 + 1)
 
-private theorem variableCount_mem : variableCount ∈ SharpP (encPair encBits encUnary) := by
-  convert SharpP.two_pow_mem (enc := encPair encBits encUnary) (Polynomial.X ^ 2 + 1) using 1
+private theorem variableCount_mem : variableCount ∈ SharpP (encProd encBits encUnary) := by
+  convert SharpP.two_pow_mem (enc := encProd encBits encUnary) (Polynomial.X ^ 2 + 1) using 1
   ext x
   simp [variableCount, encBits_apply, encUnary_apply]
 
@@ -54,7 +54,7 @@ example : acceptCount (SharpP.indexedProductVerifier (fun _ : Unit => 2) (fun _ 
 /-- Factors may vary with the index and may be negative. -/
 def signedFactor (x : List Bool × ℕ) : ℤ := if x.2 = 0 then -2 else 3
 
-private theorem signedFactor_mem : signedFactor ∈ GapP (encPair encBits encUnary) :=
+private theorem signedFactor_mem : signedFactor ∈ GapP (encProd encBits encUnary) :=
   mem_GapP_of_polyTime (f := signedFactor) (by unfold signedFactor; fun_prop)
 
 example : (fun w : List Bool => ∏ i ∈ range w.length, signedFactor (w, i)) ∈ GapP encBits :=
@@ -66,11 +66,11 @@ example : (∏ i ∈ range 2, signedFactor ([], i)) = -6 := by decide
 /-- Positive and negative counts overlap at every index; all later factors cancel exactly. -/
 def cancelFactor (x : List Bool × ℕ) : ℤ := if x.2 = 0 then -1 else 0
 
-private theorem cancelFactor_mem : cancelFactor ∈ GapP (encPair encBits encUnary) := by
+private theorem cancelFactor_mem : cancelFactor ∈ GapP (encProd encBits encUnary) := by
   have h₁ : (fun x : List Bool × ℕ => if x.2 = 0 then (2 : ℕ) else 1) ∈
-      SharpP (encPair encBits encUnary) := mem_SharpP_of_polyTime (by fun_prop)
+      SharpP (encProd encBits encUnary) := mem_SharpP_of_polyTime (by fun_prop)
   have h₂ : (fun x : List Bool × ℕ => if x.2 = 0 then (3 : ℕ) else 1) ∈
-      SharpP (encPair encBits encUnary) := mem_SharpP_of_polyTime (by fun_prop)
+      SharpP (encProd encBits encUnary) := mem_SharpP_of_polyTime (by fun_prop)
   refine ⟨_, h₁, _, h₂, fun x => ?_⟩
   simp only [cancelFactor]
   split_ifs <;> norm_num

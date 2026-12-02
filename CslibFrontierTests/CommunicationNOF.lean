@@ -34,7 +34,7 @@ example : andProtocol.depth = 1 := rfl
 /-- Player `0` cannot see its own bit: the protocol ignores `x 0`. -/
 example (x : Fin 3 → Bool) (b : Bool) :
     andProtocol.run (Function.update x 0 b) = andProtocol.run x := by
-  simp only [andProtocol, NOF.Protocol.run_speak, NOF.Protocol.run_output, view_update_self]
+  simp only [andProtocol, ViewProtocol.run_speak, ViewProtocol.run_output, view_update_self]
 
 /-! ### The trivial protocol -/
 
@@ -49,12 +49,12 @@ example (n : ℕ) (f : (Fin 3 → BitString n) → Bool) : NOF.Protocol.ecomplex
 
 /-- The parity of three bits is not constant, so every protocol computing it writes a bit. -/
 example : 1 ≤ NOF.Protocol.ecomplexityFun fun x : Fin 3 → Bool => x 0 ^^ x 1 ^^ x 2 := by
-  refine NOF.Protocol.le_ecomplexityFun_iff.mpr fun p hp => ?_
+  refine ViewProtocol.le_ecomplexityFun_iff.mpr fun p hp => ?_
   cases p with
   | output z =>
     have h0 := congrFun hp ![false, false, false]
     have h1 := congrFun hp ![true, false, false]
-    simp only [NOF.Protocol.run_output] at h0 h1
+    simp only [ViewProtocol.run_output] at h0 h1
     exact absurd (h0.symm.trans h1) (by decide)
   | speak i send p₀ p₁ => simp
 
@@ -67,7 +67,7 @@ example : IsCylinderIntersection {x : Fin 3 → Bool | x 0 = x 1} := by
     ⟨fun i v => if h : i = 2 then v ⟨0, by rw [h]; decide⟩ == v ⟨1, by rw [h]; decide⟩ else true,
       ?_⟩
   ext x
-  simp only [Set.mem_ofPred_eq, mem_cylinderIntersection, Fin.forall_fin_succ, view_apply,
+  simp only [Set.mem_ofPred_eq, ViewProtocol.mem_viewCylinder, Fin.forall_fin_succ, view_apply,
     Fin.isValue, Fin.reduceEq, Fin.succ_zero_eq_one, Fin.succ_one_eq_two, dite_eq_right_iff,
     IsEmpty.forall_iff, and_true, true_and]
   simp
@@ -92,8 +92,8 @@ example : ¬IsCylinderIntersection {x : Fin 2 → Bool | x 0 = x 1} := by
 
 /-- A constant function has discrepancy one under every distribution. -/
 example (ν : PMF (Fin 3 → Bool)) : NOF.discrepancy ν (fun _ => false) = 1 := by
-  refine le_antisymm discrepancy_le_one ?_
-  have h := abs_sum_le_discrepancy ν (fun _ => false) fun _ _ => true
+  refine le_antisymm ViewProtocol.discrepancy_le_one ?_
+  have h := ViewProtocol.abs_sum_le_discrepancy NOF.view ν (fun _ => false) fun _ _ => true
   simpa [BitString.signVal_false, Cslib.Probability.PMF.sum_toReal] using h
 
 /-- Through the two-player bridge, the two-party bound on the discrepancy of the inner product

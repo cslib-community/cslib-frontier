@@ -358,7 +358,7 @@ private theorem computableInPolyTime_ecbValid {α : Type} {input : α ↪ List B
 /-- The encoding of the distinguisher's state after the coin and the adversary's choice. -/
 private abbrev ecbStateEnc : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) ↪
     List Bool :=
-  encPair (encPair (encPair encUnary encBits) encBool) (Encryption.encChoiceOut encBits)
+  encProd (encProd (encProd encUnary encBits) encBool) (Encryption.encChoiceOut encBits)
 
 /-- The challenge phase of the distinguisher is strict oracle PPT. -/
 private theorem isOraclePPTOn_ecbChallenge {ℓ : ℕ → ℕ}
@@ -378,16 +378,16 @@ private theorem isOraclePPTOn_ecbChallenge {ℓ : ℕ → ℕ}
   have hpad : ComputableInPolyTime
       (fun p => p.2.flatMap fun r =>
         (r ++ List.replicate (E.blockLen p.1.1.1.1) false).take (E.blockLen p.1.1.1.1))
-      (encPair ecbStateEnc (encList encBits)) encBits := by
+      (encProd ecbStateEnc (encList encBits)) encBits := by
     have hw' := hw.comp (ComputableInPolyTime.fst ecbStateEnc (encList encBits))
-    have hw'' := hw'.comp (ComputableInPolyTime.fst (encPair ecbStateEnc (encList encBits)) encBits)
+    have hw'' := hw'.comp (ComputableInPolyTime.fst (encProd ecbStateEnc (encList encBits)) encBits)
     exact ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.snd _ _)
       (((ComputableInPolyTime.snd _ _).bitsAppend
         ((ComputableInPolyTime.bitsReplicate false).comp hw'')).bitsTakeWithInput hw'')
   have hguessIn : ComputableInPolyTime
       (fun p => (p.1.1.1.1, p.1.2.2, p.2.flatMap fun r =>
         (r ++ List.replicate (E.blockLen p.1.1.1.1) false).take (E.blockLen p.1.1.1.1)))
-      (encPair ecbStateEnc (encList encBits)) Encryption.encGuessInput := by
+      (encProd ecbStateEnc (encList encBits)) Encryption.encGuessInput := by
     fun_prop
   have hguess := ((hA.guess.preprocess hguessIn).isOraclePPTOn (Operation := Unit)).map_with
     (f := fun p g => g == p.1.1.2) (by fun_prop)
@@ -403,14 +403,14 @@ theorem isOraclePPT_ecbToPrpDistinguisher {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {A : Encryption.AdversaryOf (List Bool)}
     (hA : A.IsPPT encBits) : IsOraclePPT encBool (E.ecbToPrpDistinguisher ℓ A) := by
   rw [← E.ecbToPrpWord_eq ℓ A]
-  have hchoose : IsOraclePPTOn (Operation := Unit) (encPair (encPair encUnary encBits) encBool)
+  have hchoose : IsOraclePPTOn (Operation := Unit) (encProd (encProd encUnary encBits) encBool)
       (Encryption.encChoiceOut encBits)
       (fun p : (ℕ × List Bool) × Bool => ProbOracleComp.sample (A.choose p.1.1 [])) :=
-    (hA.choose.on.preprocess (input := encPair (encPair encUnary encBits) encBool)
+    (hA.choose.on.preprocess (input := encProd (encProd encUnary encBits) encBool)
       (prepare := fun p => (p.1.1, [])) (by fun_prop)).isOraclePPTOn
   have hstage := hchoose.bind_with (second := fun p c => E.ecbChallenge ℓ A p.1.1 p.2 c)
     (E.isOraclePPTOn_ecbChallenge hℓ hA)
-  exact ((isPPTOn_uniform_bool (encPair encUnary encBits)).isOraclePPTOn.bind_with
+  exact ((isPPTOn_uniform_bool (encProd encUnary encBits)).isOraclePPTOn.bind_with
     (second := fun i b => do
       let c ← ProbOracleComp.sample (A.choose i.1 [])
       E.ecbChallenge ℓ A i.1 b c) hstage).isOraclePPT

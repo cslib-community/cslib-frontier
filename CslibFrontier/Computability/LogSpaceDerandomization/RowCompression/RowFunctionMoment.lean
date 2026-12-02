@@ -51,15 +51,11 @@ open Classical in
 /-- Fewer than `K` entries of a row have a nonzero output. -/
 theorem card_support_lt {ι : Type*} (s : Finset ι) (a : State ι) {K : ℕ} (hK : 0 < K) :
     #{y ∈ s | H (a.row y 0) (a.row y 1) (firstRank s K a.defaultValue a.row) ≠ 0} < K := by
-  by_contra hcard
-  have hq : e < kthLargest K s (fun y => a.row y 0) :=
-    (lt_kthLargest_iff hK (by linarith [h.margin, h.flat_pos, h.flat_lt])).mpr <|
-      (not_lt.mp hcard).trans <| card_le_card fun y hy => mem_filter.mpr
-        ⟨(mem_filter.mp hy).1, not_le.mp fun hx => (mem_filter.mp hy).2 (h.entry_zero hx)⟩
-  obtain ⟨y, hy⟩ := card_pos.mp (hK.trans_le (not_lt.mp hcard))
-  exact (mem_filter.mp hy).2 (h.gate_zero (by
-    linarith [h.margin, h.flat_pos, h.flat_lt,
-      kthLargest_le_firstRank (s := s) (K := K) (z := a.defaultValue) (w := a.row)]))
+  refine card_filter_lt_of_kthLargest (t := e) (h := fun y => a.row y 0) hK
+    (fun y _ hy => ?_) (fun hrank y _ => ?_)
+  · exact (lt_of_not_ge fun hx => hy (h.entry_zero hx)).le
+  · have he := hrank.trans (kthLargest_le_firstRank (z := a.defaultValue) (w := a.row))
+    exact not_not_intro (h.gate_zero (by linarith [h.margin, h.flat_pos, h.flat_lt]))
 
 open Classical in
 /-- The root error has support below `2 K`, independently of row width and defaults. -/

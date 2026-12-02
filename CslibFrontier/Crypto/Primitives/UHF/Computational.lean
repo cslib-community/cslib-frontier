@@ -125,7 +125,7 @@ hash family's recognition, sampling and evaluation requirements from Definition 
     (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
     (H : ℕ → (d : D) → K d → M → Y d) : Prop :=
   Game.Indistinguishable (collisionGame setup valid H) (fun _ _ => PMF.pure false)
-    (IsPPTOn (encPair encUnary encD) (encCollisionGuess encM))
+    (IsPPTOn (encProd encUnary encD) (encCollisionGuess encM))
 
 /-- Multi-query UHF security ([BonehShoup2023], Definition 7.3, printed p. 254) against uniform
 strict PPT adversaries, with the same public inputs and message domain as `IsComputationalUHF`.
@@ -135,7 +135,7 @@ arbitrary runtime. `IsComputationalUHF.isMultiQueryUHF` requires strict PPT setu
     (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
     (H : ℕ → (d : D) → K d → M → Y d) : Prop :=
   Game.Indistinguishable (multiQueryGame setup valid H) (fun _ _ => PMF.pure false)
-    (IsPPTOn (encPair encUnary encD) (encList encM))
+    (IsPPTOn (encProd encUnary encD) (encList encM))
 
 /-- The two-message batch and the original pair win on exactly the same guesses and keys. -/
 theorem multiQueryGame_collisionPairToBatch (setup : ℕ → ProbComp D)
@@ -218,7 +218,7 @@ theorem IsComputationalUHF.isMultiQueryUHF {encD : D ↪ List Bool} {encM : M �
       (ms : List M) (hms : ms ∈ (ProbComp.eval (A (n, d))).support) : ms.length ≤ Q n := by
     have hsetupLen := hs n d hd
     have houtputLen := ha (n, d) ms hms
-    simp only [length_encPair, encUnary_apply, List.length_replicate] at hsetupLen houtputLen
+    simp only [length_encProd, encUnary_apply, List.length_replicate] at hsetupLen houtputLen
     exact (length_le_length_encList _ _).trans (houtputLen.trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
   refine (succProbability_multiQueryGame_le_collisionPairReduction setup valid H

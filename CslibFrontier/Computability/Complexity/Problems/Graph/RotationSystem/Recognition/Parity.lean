@@ -58,7 +58,7 @@ abbrev Segment.target (segment : Segment) : ℕ := segment.endpoints.2
 abbrev Segment.frozen (segment : Segment) : Bool := segment.2
 
 /-- Two binary endpoints, framed together, then the frozen bit. -/
-abbrev encSegment := encPair (encPair encNat encNat) encBool
+abbrev encSegment := encProd (encProd encNat encNat) encBool
 
 /-- The total subdivided vertex count; only actual list lengths fund this unary count. -/
 @[expose] def subdivisionSize (I : FixedRotationInput) : ℕ :=

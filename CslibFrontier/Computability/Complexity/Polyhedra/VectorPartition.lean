@@ -46,18 +46,166 @@ open scoped BigOperators
 
 section RaySum
 
-/-- Integer ceiling of `n / d` for `d > 0`: `⌈n / d⌉ = -((-n) / d)` using Euclidean division. -/
-private def intCeilDiv (n d : ℤ) : ℤ := -((-n) / d)
+open PiecewiseQuasiPolynomial
 
-private theorem intCeilDiv_le_iff {n d m : ℤ} (hd : 0 < d) :
-    intCeilDiv n d ≤ m ↔ n ≤ d * m := by
-  unfold intCeilDiv
-  rw [neg_le, Int.le_ediv_iff_mul_le hd]
+/-- The inequality `p.1 · y ≤ p.2` has the same truth value at all points of `D`. -/
+private def PolyhedralChamber.Decides {k : ℕ} (D : PolyhedralChamber k)
+    (p : (Fin k → ℤ) × ℤ) : Prop :=
+  ∀ y₁ ∈ D.carrier, ∀ y₂ ∈ D.carrier, ((∑ i, p.1 i * y₁ i) ≤ p.2 ↔ (∑ i, p.1 i * y₂ i) ≤ p.2)
+
+/-- A function is piecewise quasi-polynomial once, on each residue class modulo `M` of each
+chamber deciding finitely many inequalities, it agrees with a piecewise quasi-polynomial. -/
+private theorem isPiecewiseQuasiPolynomial_of_decides {k M : ℕ} (hM : 0 < M)
+    {g : (Fin k → ℤ) → ℚ} (ineqs : List ((Fin k → ℤ) × ℤ))
+    (h : ∀ D : PolyhedralChamber k, (∀ p ∈ ineqs, D.Decides p) → ∀ b₀ ∈ D.carrier,
+      ∃ f : PiecewiseQuasiPolynomial k, ∀ b ∈ D.carrier,
+        (fun i ↦ (b i : ZMod M)) = (fun i ↦ (b₀ i : ZMod M)) → f.eval b = g b) :
+    IsPiecewiseQuasiPolynomial g := by
+  classical
+  let chambers := splitPartitionList [PolyhedralChamber.univ k] ineqs
+  have hcov := splitPartitionList_cover (chambers := [PolyhedralChamber.univ k])
+    (fun y ↦ ⟨PolyhedralChamber.univ k, by simp, by simp⟩) ineqs
+  have hdisj := splitPartitionList_disjoint (chambers := [PolyhedralChamber.univ k]) (by simp)
+    ineqs
+  have hpiece : ∀ D ∈ chambers, ∃ fD : PiecewiseQuasiPolynomial k,
+      ∀ b ∈ D.carrier, fD.eval b = g b := by
+    intro D hD
+    have hdec : ∀ p ∈ ineqs, D.Decides p := fun p hp y₁ h₁ y₂ h₂ ↦ by
+      rcases splitPartitionList_decides _ ineqs D hD p hp with h | h
+      · exact iff_of_true (h y₁ h₁) (h y₂ h₂)
+      · exact iff_of_false (h y₁ h₁) (h y₂ h₂)
+    have hres : ∀ z : Fin k → ZMod M, ∃ fz : PiecewiseQuasiPolynomial k,
+        ∀ b ∈ D.carrier, (fun i ↦ (b i : ZMod M)) = z → fz.eval b = g b := by
+      intro z
+      by_cases hex : ∃ b₀ ∈ D.carrier, (fun i ↦ (b₀ i : ZMod M)) = z
+      · obtain ⟨b₀, hb₀, rfl⟩ := hex
+        exact h D hdec b₀ hb₀
+      · exact ⟨zero k, fun b hb hbz ↦ (hex ⟨b, hb, hbz⟩).elim⟩
+    choose fz hfz using hres
+    have : NeZero M := ⟨hM.ne'⟩
+    obtain ⟨fD, hfD⟩ := isPiecewiseQuasiPolynomial_sum Finset.univ
+      (fun z b ↦ if (fun i ↦ (b i : ZMod M)) = z then (fz z).eval b else 0)
+      (fun z _ ↦ isPiecewiseQuasiPolynomial_mulPeriodicIndicator hM (· = z) ⟨fz z, fun _ ↦ rfl⟩)
+    refine ⟨fD, fun b hb ↦ ?_⟩
+    rw [hfD b]
+    beta_reduce
+    rw [Finset.sum_eq_single (fun i ↦ (b i : ZMod M))]
+    · simp [hfz _ b hb rfl]
+    · intro z _ hne; simp [hne.symm]
+    · simp
+  let fOf (D : PolyhedralChamber k) : PiecewiseQuasiPolynomial k :=
+    if hD : D ∈ chambers then (hpiece D hD).choose else zero k
+  have hfOf : ∀ D ∈ chambers, ∀ b ∈ D.carrier, (fOf D).eval b = g b := fun D hD ↦ by
+    simpa only [fOf, hD, ↓reduceDIte] using (hpiece D hD).choose_spec
+  let f : PiecewiseQuasiPolynomial k :=
+    { pieces := chambers.flatMap fun D ↦ (fOf D).pieces.map fun p ↦ (D.inter p.1, p.2)
+      cover := fun b ↦ by
+        obtain ⟨D, hD, hbD⟩ := hcov b
+        obtain ⟨p, hp, hbp⟩ := (fOf D).cover b
+        exact ⟨(D.inter p.1, p.2),
+          List.mem_flatMap.2 ⟨D, hD, List.mem_map_of_mem hp⟩, by simp [hbD, hbp]⟩
+      disjoint := by
+        refine List.pairwise_flatMap.2 ⟨fun D _ ↦ ?_, hdisj.imp fun {D₁ D₂} h a ha b hb ↦ ?_⟩
+        · refine List.pairwise_map.2 ((fOf D).disjoint.imp fun h ↦ ?_)
+          simp only [PolyhedralChamber.carrier_inter]
+          exact h.mono Set.inter_subset_right Set.inter_subset_right
+        · obtain ⟨p₁, _, rfl⟩ := List.mem_map.1 ha
+          obtain ⟨p₂, _, rfl⟩ := List.mem_map.1 hb
+          simp only [PolyhedralChamber.carrier_inter]
+          exact h.mono Set.inter_subset_left Set.inter_subset_left }
+  refine ⟨f, fun b ↦ ?_⟩
+  obtain ⟨D, hD, hbD⟩ := hcov b
+  obtain ⟨p, hp, hbp⟩ := (fOf D).cover b
+  rw [eval_eq_of_mem f (List.mem_flatMap.2 ⟨D, hD, List.mem_map_of_mem hp⟩)
+      (by simp [hbD, hbp]), ← eval_eq_of_mem (fOf D) hp hbp, hfOf D hD b hbD]
+
+/-- `s ⌊n₁ / d₁⌋ ≤ ⌊n₂ / d₂⌋` as a linear inequality in `n₁, n₂` offset by their remainders. -/
+private theorem mul_ediv_le_ediv_iff {s n₁ n₂ d₁ d₂ : ℤ} (h₁ : 0 < d₁) (h₂ : 0 < d₂) :
+    s * (n₁ / d₁) ≤ n₂ / d₂ ↔
+      s * d₂ * n₁ - d₁ * n₂ ≤ s * d₂ * (n₁ % d₁) - d₁ * (n₂ % d₂) := by
+  have key : s * d₂ * n₁ - d₁ * n₂ - (s * d₂ * (n₁ % d₁) - d₁ * (n₂ % d₂)) =
+      d₁ * d₂ * (s * (n₁ / d₁) - n₂ / d₂) := by
+    linear_combination d₁ * Int.mul_ediv_add_emod n₂ d₂ - s * d₂ * Int.mul_ediv_add_emod n₁ d₁
+  have hd := mul_pos h₁ h₂
   constructor <;> intro h <;> nlinarith
 
-private theorem le_intFloorDiv_iff {n d m : ℤ} (hd : 0 < d) :
-    m ≤ n / d ↔ d * m ≤ n := by
-  rw [Int.le_ediv_iff_mul_le hd, mul_comm]
+/-- A bound `⌊(a · b + c) / d⌋` on the parameter of an integer ray, with `d > 0`. -/
+private structure RayBound (k : ℕ) where
+  /-- Linear part. -/
+  a : Fin k → ℤ
+  /-- Constant part. -/
+  c : ℤ
+  /-- Denominator. -/
+  d : ℕ
+  pos : 0 < d
+
+namespace RayBound
+
+variable {k : ℕ}
+
+/-- The numerator `a · b + c` of a ray bound at `b`. -/
+private def num (p : RayBound k) (b : Fin k → ℤ) : ℤ := (∑ i, p.a i * b i) + p.c
+
+/-- The value `⌊(a · b + c) / d⌋` of a ray bound at `b`. -/
+private def val (p : RayBound k) (b : Fin k → ℤ) : ℤ := p.num b / p.d
+
+private theorem le_val_iff (p : RayBound k) {b : Fin k → ℤ} {x : ℤ} :
+    x ≤ p.val b ↔ p.d * x ≤ p.num b := by
+  rw [val, Int.le_ediv_iff_mul_le (by exact_mod_cast p.pos), mul_comm]
+
+/-- The remainder of the numerator modulo `d` only depends on `b` modulo a multiple of `d`. -/
+private theorem num_emod_eq (p : RayBound k) {M : ℕ} (hd : p.d ∣ M) {b₁ b₂ : Fin k → ℤ}
+    (hb : (fun i ↦ (b₁ i : ZMod M)) = fun i ↦ (b₂ i : ZMod M)) :
+    p.num b₁ % p.d = p.num b₂ % p.d := by
+  rw [← ZMod.intCast_eq_intCast_iff']
+  have h i : (b₁ i : ZMod p.d) = b₂ i := by
+    simpa using congrArg (ZMod.castHom hd (ZMod p.d)) (congrFun hb i)
+  simp only [num]
+  push_cast
+  simp only [h]
+
+/-- The bound on `t` induced by `p` along the reindexing `m = M t + r`. -/
+private def reindex (p : RayBound k) {M : ℕ} (hM : 0 < M) (r : ℤ) : RayBound k :=
+  ⟨p.a, p.c + p.d * r, M * p.d, Nat.mul_pos hM p.pos⟩
+
+private theorem le_reindex_val_iff (p : RayBound k) {M : ℕ} (hM : 0 < M) (r : ℤ)
+    {b : Fin k → ℤ} {x : ℤ} : x ≤ (p.reindex hM r).val b ↔ M * x - r ≤ p.val b := by
+  rw [le_val_iff, le_val_iff]
+  simp only [reindex, num, Nat.cast_mul]
+  constructor <;> intro <;> linarith
+
+/-- The inequalities `(s d₂ a₁ - d₁ a₂) · b ≤ d₁ c₂ - s d₂ c₁ + t`, `|t| ≤ 2 d₁ d₂`, which decide
+`s * p₁.val b ≤ p₂.val b` on each residue class of `b`. -/
+private noncomputable def pairIneqs (s : ℤ) (p₁ p₂ : RayBound k) : List ((Fin k → ℤ) × ℤ) :=
+  (Finset.Icc (-(2 * p₁.d * p₂.d : ℤ)) (2 * p₁.d * p₂.d)).toList.map fun t ↦
+    (fun i ↦ s * p₂.d * p₁.a i - p₁.d * p₂.a i, p₁.d * p₂.c - s * p₂.d * p₁.c + t)
+
+/-- On a chamber deciding `p₁.pairIneqs s p₂` (`s = ±1`), whether `s * p₁.val b ≤ p₂.val b`
+depends only on the residue of `b` modulo a common multiple `M` of the denominators. -/
+private theorem le_iff_of_modEq {s : ℤ} (hs : s = 1 ∨ s = -1) {M : ℕ} {p₁ p₂ : RayBound k}
+    (h₁ : p₁.d ∣ M) (h₂ : p₂.d ∣ M)
+    {D : PolyhedralChamber k} (hD : ∀ p ∈ p₁.pairIneqs s p₂, D.Decides p)
+    {b₁ b₂ : Fin k → ℤ} (hb₁ : b₁ ∈ D.carrier) (hb₂ : b₂ ∈ D.carrier)
+    (hb : (fun i ↦ (b₁ i : ZMod M)) = fun i ↦ (b₂ i : ZMod M)) :
+    s * p₁.val b₁ ≤ p₂.val b₁ ↔ s * p₁.val b₂ ≤ p₂.val b₂ := by
+  have hd₁ : (0 : ℤ) < p₁.d := by exact_mod_cast p₁.pos
+  have hd₂ : (0 : ℤ) < p₂.d := by exact_mod_cast p₂.pos
+  let t (b : Fin k → ℤ) : ℤ := s * p₂.d * (p₁.num b % p₁.d) - p₁.d * (p₂.num b % p₂.d)
+  have hchar b : s * p₁.val b ≤ p₂.val b ↔
+      (∑ i, (s * p₂.d * p₁.a i - p₁.d * p₂.a i) * b i) ≤ p₁.d * p₂.c - s * p₂.d * p₁.c + t b := by
+    rw [val, val, mul_ediv_le_ediv_iff hd₁ hd₂]
+    simp only [t, num, sub_mul, mul_assoc, Finset.sum_sub_distrib, ← Finset.mul_sum]
+    constructor <;> intro h <;> linarith
+  have ht : t b₂ = t b₁ := by simp only [t, p₁.num_emod_eq h₁ hb, p₂.num_emod_eq h₂ hb]
+  have hr₁ := Int.emod_nonneg (p₁.num b₁) hd₁.ne'
+  have hr₁' := Int.emod_lt_of_pos (p₁.num b₁) hd₁
+  have hr₂ := Int.emod_nonneg (p₂.num b₁) hd₂.ne'
+  have hr₂' := Int.emod_lt_of_pos (p₂.num b₁) hd₂
+  rw [hchar, hchar, ht]
+  refine hD _ (List.mem_map.2 ⟨t b₁, Finset.mem_toList.2 (Finset.mem_Icc.2 ⟨?_, ?_⟩), rfl⟩)
+    b₁ hb₁ b₂ hb₂ <;> rcases hs with rfl | rfl <;> simp only [t] <;> nlinarith
+
+end RayBound
 
 private theorem int_ediv_cast_rat (n : ℤ) {D : ℕ} (hD : 0 < D) :
     ((n / (D : ℤ) : ℤ) : ℚ) = ((n : ℚ) - ((n % (D : ℤ) : ℤ) : ℚ)) / (D : ℚ) := by
@@ -68,697 +216,214 @@ private theorem int_ediv_cast_rat (n : ℤ) {D : ℕ} (hD : 0 < D) :
   field_simp [hD']
   linarith
 
-private theorem intCeilDiv_cast_rat (n : ℤ) {D : ℕ} (hD : 0 < D) :
-    ((intCeilDiv n (D : ℤ) : ℤ) : ℚ) =
-      ((n : ℚ) + ((((-n) % (D : ℤ) : ℤ) : ℚ))) / (D : ℚ) := by
-  unfold intCeilDiv
-  rw [Int.cast_neg, int_ediv_cast_rat (-n) hD]
-  push_cast
-  ring
-
+/-- Summing a quasi-polynomial along the ray `b - m • v` over `-p₁.val b ≤ m ≤ p₂.val b` gives a
+piecewise quasi-polynomial in `b`. -/
 private theorem sum_ray_interval_quasiPoly {k : ℕ} (q : QuasiPolynomial k) (v : Fin k → ℤ)
-    (a₁ a₂ : Fin k → ℤ) (c₁ c₂ : ℤ) {D₁ D₂ : ℕ} (hD₁ : 0 < D₁) (hD₂ : 0 < D₂) :
-    PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial (fun b : Fin k → ℤ ↦
-      ∑ m ∈ Finset.Icc (intCeilDiv ((∑ i, a₁ i * b i) + c₁) D₁)
-          (((∑ i, a₂ i * b i) + c₂) / D₂), q.eval (b - m • v)) := by
+    (p₁ p₂ : RayBound k) :
+    IsPiecewiseQuasiPolynomial (fun b : Fin k → ℤ ↦
+      ∑ m ∈ Finset.Icc (-p₁.val b) (p₂.val b), q.eval (b - m • v)) := by
   obtain ⟨M, hM, hML⟩ := q.exists_pos_period
-  let P : ℕ := M * D₁ * D₂
-  have hP : 0 < P := by positivity
-  have hMP : M ∣ P := ⟨D₁ * D₂, by ring⟩
-  suffices hpart : ∀ r : Fin M, PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial
-      (fun b : Fin k → ℤ ↦
-        ∑ m ∈ (Finset.Icc (intCeilDiv ((∑ i, a₁ i * b i) + c₁) D₁)
-            (((∑ i, a₂ i * b i) + c₂) / D₂)).filter (fun m ↦ m % (M : ℤ) = (r.val : ℤ)),
-          q.eval (b - m • v)) by
-    have htot := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_sum
-      (Finset.univ : Finset (Fin M)) _ (fun r _ ↦ hpart r)
-    rcases htot with ⟨f, hf⟩
-    refine ⟨f, fun b ↦ ?_⟩
-    rw [hf b]
-    dsimp only
-    have hfib := Finset.sum_fiberwise_of_maps_to
-      (s := Finset.Icc (intCeilDiv ((∑ i, a₁ i * b i) + c₁) D₁)
-        (((∑ i, a₂ i * b i) + c₂) / D₂))
-      (t := (Finset.univ : Finset (Fin M)))
-      (g := fun m : ℤ ↦ (⟨(m % (M : ℤ)).toNat, by
-        have := Int.emod_lt_of_pos m (by positivity : (0 : ℤ) < M)
-        have := Int.emod_nonneg m (by positivity : (M : ℤ) ≠ 0)
-        omega⟩ : Fin M))
-      (fun _ _ ↦ Finset.mem_univ _)
-      (f := fun m ↦ q.eval (b - m • v))
-    rw [← hfib]
-    refine Finset.sum_congr rfl fun r _ ↦ ?_
-    congr 1
-    ext m
-    simp only [Finset.mem_filter, Fin.ext_iff]
-    have h0 := Int.emod_nonneg m (by positivity : (M : ℤ) ≠ 0)
-    constructor <;> rintro ⟨hm, hrm⟩ <;> exact ⟨hm, by omega⟩
-  intro r
-  let L₁ : ℕ := M * D₁
-  let L₂ : ℕ := M * D₂
-  have hL₁ : 0 < L₁ := by positivity
-  have hL₂ : 0 < L₂ := by positivity
-  let num₁ (b : Fin k → ℤ) : ℤ := (∑ i, a₁ i * b i) + (c₁ - (D₁ : ℤ) * (r.val : ℤ))
-  let num₂ (b : Fin k → ℤ) : ℤ := (∑ i, a₂ i * b i) + (c₂ - (D₂ : ℤ) * (r.val : ℤ))
-  have hrew : ∀ b : Fin k → ℤ,
-      (∑ m ∈ (Finset.Icc (intCeilDiv ((∑ i, a₁ i * b i) + c₁) D₁)
-          (((∑ i, a₂ i * b i) + c₂) / D₂)).filter (fun m ↦ m % (M : ℤ) = (r.val : ℤ)),
-        q.eval (b - m • v)) =
-      ∑ t ∈ Finset.Icc (intCeilDiv (num₁ b) L₁) (num₂ b / L₂),
-        q.eval (b - ((M : ℤ) * t + (r.val : ℤ)) • v) := by
-    intro b
-    refine Finset.sum_bij (fun m _ ↦ m / (M : ℤ)) ?_ ?_ ?_ ?_
-    · intro m hm
-      simp only [Finset.mem_filter, Finset.mem_Icc] at hm
-      rcases hm with ⟨⟨hlo, hhi⟩, hmod⟩
-      have hm_eq : m = (M : ℤ) * (m / (M : ℤ)) + (r.val : ℤ) := by
-        have := Int.mul_ediv_add_emod m (M : ℤ); omega
-      rw [intCeilDiv_le_iff (by positivity : (0 : ℤ) < D₁)] at hlo
-      rw [le_intFloorDiv_iff (by positivity : (0 : ℤ) < D₂)] at hhi
-      simp only [Finset.mem_Icc]
-      rw [intCeilDiv_le_iff (by positivity : (0 : ℤ) < L₁),
-        le_intFloorDiv_iff (by positivity : (0 : ℤ) < L₂)]
-      simp only [num₁, num₂, L₁, L₂, Nat.cast_mul]
-      constructor <;> nlinarith
-    · intro m₁ hm₁ m₂ hm₂ heq
-      simp only [Finset.mem_filter] at hm₁ hm₂
-      have h1 := Int.mul_ediv_add_emod m₁ (M : ℤ)
-      have h2 := Int.mul_ediv_add_emod m₂ (M : ℤ)
-      rw [hm₁.2] at h1
-      rw [hm₂.2] at h2
-      rw [heq] at h1
-      linarith
-    · intro t ht
-      simp only [Finset.mem_Icc] at ht
-      rcases ht with ⟨hlo, hhi⟩
-      rw [intCeilDiv_le_iff (by positivity : (0 : ℤ) < L₁)] at hlo
-      rw [le_intFloorDiv_iff (by positivity : (0 : ℤ) < L₂)] at hhi
-      refine ⟨(M : ℤ) * t + (r.val : ℤ), ?_, ?_⟩
-      · simp only [Finset.mem_filter, Finset.mem_Icc]
-        rw [intCeilDiv_le_iff (by positivity : (0 : ℤ) < D₁),
-          le_intFloorDiv_iff (by positivity : (0 : ℤ) < D₂)]
-        simp only [num₁, num₂, L₁, L₂, Nat.cast_mul] at hlo hhi
-        refine ⟨⟨by nlinarith, by nlinarith⟩, ?_⟩
-        rw [Int.mul_add_emod_self_left, Int.emod_eq_of_lt (by omega) (by omega)]
-      · rw [Int.mul_add_ediv_left _ _ (by positivity : (M : ℤ) ≠ 0),
-          Int.ediv_eq_zero_of_lt (by omega) (by omega), add_zero]
-    · intro m hm
-      simp only [Finset.mem_filter] at hm
-      have h1 := Int.mul_ediv_add_emod m (M : ℤ)
-      have : (M : ℤ) * (m / (M : ℤ)) + (r.val : ℤ) = m := by omega
-      rw [this]
-  let coeffDiff : Fin k → ℤ := fun i ↦ (D₂ : ℤ) * a₁ i - (D₁ : ℤ) * a₂ i
-  let baseConst : ℤ := (L₁ : ℤ) * (c₂ - (D₂ : ℤ) * (r.val : ℤ)) -
-    (L₂ : ℤ) * (c₁ - (D₁ : ℤ) * (r.val : ℤ))
-  let R : ℕ := 2 * L₁ * L₂ + 2
-  let threshIneqs : List ((Fin k → ℤ) × ℤ) :=
-    (List.range (2 * R + 1)).map fun (j : ℕ) ↦
-      ((M : ℤ) • coeffDiff, baseConst - (R : ℤ) + (j : ℤ))
-  let chambers := PiecewiseQuasiPolynomial.splitPartitionList [PolyhedralChamber.univ k] threshIneqs
-  have hcov := PiecewiseQuasiPolynomial.splitPartitionList_cover
-    (chambers := [PolyhedralChamber.univ k])
-    (fun y ↦ ⟨PolyhedralChamber.univ k, by simp, by simp⟩) threshIneqs
-  have hdisj := PiecewiseQuasiPolynomial.splitPartitionList_disjoint
-    (chambers := [PolyhedralChamber.univ k]) (by simp) threshIneqs
-  have hdec := PiecewiseQuasiPolynomial.splitPartitionList_decides
-    [PolyhedralChamber.univ k] threshIneqs
-  have : NeZero P := ⟨hP.ne'⟩
-  let zRep (z : Fin k → ZMod P) : Fin k → ℤ := fun i ↦ (ZMod.val (z i) : ℤ)
-  have hzRep_mod : ∀ (b : Fin k → ℤ) (i : Fin k),
-      (P : ℤ) ∣ (b i - zRep (fun i ↦ (b i : ZMod P)) i) := by
-    intro b i
-    have h0 : ((b i - zRep (fun i ↦ (b i : ZMod P)) i : ℤ) : ZMod P) = 0 := by
-      simp [zRep]
-    exact (ZMod.intCast_zmod_eq_zero_iff_dvd _ P).1 h0
-  have hnum₁_mod : ∀ (b : Fin k → ℤ),
-      ((-num₁ b) % (L₁ : ℤ)) = ((-num₁ (zRep (fun i ↦ (b i : ZMod P)))) % (L₁ : ℤ)) := by
-    intro b
-    have hdiv : (L₁ : ℤ) ∣ (-num₁ b) - (-num₁ (zRep (fun i ↦ (b i : ZMod P)))) := by
-      have hPdiv : (L₁ : ℤ) ∣ (P : ℤ) := ⟨D₂, by simp [P, L₁]⟩
-      have hdiff : (-num₁ b) - (-num₁ (zRep (fun i ↦ (b i : ZMod P)))) =
-          -(∑ i, a₁ i * (b i - zRep (fun i ↦ (b i : ZMod P)) i)) := by
-        have hsub : (∑ i, a₁ i * b i) - (∑ i, a₁ i * zRep (fun i ↦ (b i : ZMod P)) i) =
-            ∑ i, a₁ i * (b i - zRep (fun i ↦ (b i : ZMod P)) i) := by
-          rw [← Finset.sum_sub_distrib]
-          refine Finset.sum_congr rfl fun i _ ↦ (mul_sub _ _ _).symm
-        simp only [num₁]; linarith
-      rw [hdiff]
-      exact dvd_neg.2 (Finset.dvd_sum fun i _ ↦ dvd_mul_of_dvd_right
-        (dvd_trans hPdiv (hzRep_mod b i)) _)
-    exact (Int.modEq_iff_dvd.2 (by simpa using hdiv)).symm
-  have hnum₂_mod : ∀ (b : Fin k → ℤ),
-      (num₂ b % (L₂ : ℤ)) = (num₂ (zRep (fun i ↦ (b i : ZMod P))) % (L₂ : ℤ)) := by
-    intro b
-    have hdiv : (L₂ : ℤ) ∣ num₂ b - num₂ (zRep (fun i ↦ (b i : ZMod P))) := by
-      have hPdiv : (L₂ : ℤ) ∣ (P : ℤ) := ⟨D₁, by simp [P, L₂]; ring⟩
-      have hdiff : num₂ b - num₂ (zRep (fun i ↦ (b i : ZMod P))) =
-          ∑ i, a₂ i * (b i - zRep (fun i ↦ (b i : ZMod P)) i) := by
-        have hsub : (∑ i, a₂ i * b i) - (∑ i, a₂ i * zRep (fun i ↦ (b i : ZMod P)) i) =
-            ∑ i, a₂ i * (b i - zRep (fun i ↦ (b i : ZMod P)) i) := by
-          rw [← Finset.sum_sub_distrib]
-          refine Finset.sum_congr rfl fun i _ ↦ (mul_sub _ _ _).symm
-        simp only [num₂]; linarith
-      rw [hdiff]
-      exact Finset.dvd_sum fun i _ ↦ dvd_mul_of_dvd_right (dvd_trans hPdiv (hzRep_mod b i)) _
-    exact (Int.modEq_iff_dvd.2 (by simpa using hdiv)).symm
+  -- Split `m` by its residue `r` modulo the period `M` of `q` and write `m = M t + r`.
+  let I₁ (r : ℤ) := p₁.reindex hM r
+  let I₂ (r : ℤ) := p₂.reindex hM (-r)
+  let S (r : ℤ) (b : Fin k → ℤ) : ℚ :=
+    ∑ t ∈ Finset.Icc (-(I₁ r).val b) ((I₂ r).val b), q.eval (b - ((M : ℤ) * t + r) • v)
+  have hsplit (b : Fin k → ℤ) : ∑ m ∈ Finset.Icc (-p₁.val b) (p₂.val b), q.eval (b - m • v) =
+      ∑ r ∈ Finset.Ico (0 : ℤ) M, S r b := by
+    rw [← Finset.sum_fiberwise_of_maps_to (g := (· % (M : ℤ))) fun m _ ↦ Finset.mem_Ico.2
+      ⟨Int.emod_nonneg _ (by positivity), Int.emod_lt_of_pos _ (by positivity)⟩]
+    refine Finset.sum_congr rfl fun r hr ↦ ?_
+    rw [Finset.mem_Ico] at hr
+    have hdiv (m : ℤ) (hm : m % M = r) : M * (m / M) + r = m := hm ▸ Int.mul_ediv_add_emod m M
+    refine Finset.sum_nbij' (· / M) (M * · + r) (fun m hm ↦ ?_) (fun t ht ↦ ?_)
+      (fun m hm ↦ hdiv m (Finset.mem_filter.1 hm).2) (fun t _ ↦ ?_) (fun m hm ↦ ?_)
+    · simp only [Finset.mem_filter, Finset.mem_Icc] at hm
+      have := hdiv m hm.2
+      simp only [Finset.mem_Icc, neg_le, I₁, I₂, RayBound.le_reindex_val_iff]
+      constructor <;> linarith
+    · simp only [Finset.mem_Icc, neg_le, I₁, I₂, RayBound.le_reindex_val_iff] at ht
+      simp only [Finset.mem_filter, Finset.mem_Icc, Int.mul_add_emod_self_left,
+        Int.emod_eq_of_lt hr.1 hr.2, and_true]
+      constructor <;> linarith
+    · rw [Int.mul_add_ediv_left _ _ (by positivity), Int.ediv_eq_zero_of_lt hr.1 hr.2, add_zero]
+    · rw [hdiv m (Finset.mem_filter.1 hm).2]
+  suffices h : ∀ r ∈ Finset.Ico (0 : ℤ) M, IsPiecewiseQuasiPolynomial (S r) by
+    obtain ⟨f, hf⟩ := isPiecewiseQuasiPolynomial_sum _ _ h
+    exact ⟨f, fun b ↦ (hf b).trans (hsplit b).symm⟩
+  intro r hr
+  rw [Finset.mem_Ico] at hr
+  have := p₁.pos
+  have := p₂.pos
+  -- Work on residue classes modulo `N`, a multiple of `M` and of both denominators.
+  let N := M * p₁.d * p₂.d
+  have hN : 0 < N := by positivity
+  have hd₁ : (I₁ r).d ∣ N := Dvd.intro p₂.d rfl
+  have hd₂ : (I₂ r).d ∣ N := ⟨p₁.d, by simp only [I₂, RayBound.reindex, N]; ring⟩
+  refine isPiecewiseQuasiPolynomial_of_decides hN ((I₁ r).pairIneqs (-1) (I₂ r))
+    fun D hD b₀ hb₀ ↦ ?_
+  -- On `D ∩ (b₀ + N ℤ^k)` the remainders `ρⱼ` of the bounds and the coset of `b - m • v` are
+  -- those at `b₀`, so the sum is a polynomial in `b` by Faulhaber summation.
+  let ρ₁ := (I₁ r).num b₀ % (I₁ r).d
+  let ρ₂ := (I₂ r).num b₀ % (I₂ r).d
+  obtain ⟨Q, hQ⟩ := exists_mvPoly_sum_Icc_ray (q.poly (QuotientAddGroup.mk (b₀ - r • v)))
+    ((M : ℤ) • v)
+  let lin (p : RayBound k) (ρ : ℤ) : MvPolynomial (Fin k) ℚ :=
+    MvPolynomial.C ((p.d : ℚ)⁻¹) * ((∑ i, MvPolynomial.C (p.a i : ℚ) * MvPolynomial.X i) +
+      MvPolynomial.C ((p.c - ρ : ℤ) : ℚ))
+  let sub : Fin (k + 2) → MvPolynomial (Fin k) ℚ := fun j ↦
+    if h : j.val < k then MvPolynomial.X ⟨j, h⟩ - MvPolynomial.C ((r * v ⟨j, h⟩ : ℤ) : ℚ)
+    else if j.val = k then -lin (I₁ r) ρ₁ else lin (I₂ r) ρ₂
   classical
-  let mkPoly (C : PolyhedralChamber k) (z : Fin k → ZMod P) : MvPolynomial (Fin k) ℚ :=
-    let rem₁ : ℤ := (-num₁ (zRep z)) % (L₁ : ℤ)
-    let rem₂ : ℤ := num₂ (zRep z) % (L₂ : ℤ)
-    let thresh : ℤ := baseConst - (L₂ : ℤ) * rem₁ - (L₁ : ℤ) * rem₂
-    if ∃ b ∈ C.carrier, (∑ i, ((M : ℤ) • coeffDiff) i * b i) ≤ thresh then
-      let qPoly := q.poly (QuotientAddGroup.mk (zRep z - (r.val : ℤ) • v))
-      let Q := (exists_mvPoly_sum_Icc_ray qPoly ((M : ℤ) • v)).choose
-      let loPoly : MvPolynomial (Fin k) ℚ :=
-        MvPolynomial.C ((L₁ : ℚ)⁻¹) *
-          ((∑ i, MvPolynomial.C (a₁ i : ℚ) * MvPolynomial.X i) +
-            MvPolynomial.C ((c₁ - (D₁ : ℤ) * (r.val : ℤ) + rem₁ : ℤ) : ℚ))
-      let hiPoly : MvPolynomial (Fin k) ℚ :=
-        MvPolynomial.C ((L₂ : ℚ)⁻¹) *
-          ((∑ i, MvPolynomial.C (a₂ i : ℚ) * MvPolynomial.X i) +
-            MvPolynomial.C ((c₂ - (D₂ : ℤ) * (r.val : ℤ) - rem₂ : ℤ) : ℚ))
-      let subMap : Fin (k + 2) → MvPolynomial (Fin k) ℚ := fun j ↦
-        if h : j.val < k then
-          MvPolynomial.X ⟨j.val, h⟩ - MvPolynomial.C (((r.val : ℤ) * v ⟨j.val, h⟩ : ℤ) : ℚ)
-        else if j.val = k then loPoly else hiPoly
-      MvPolynomial.aeval subMap Q
-    else 0
-  let f : PiecewiseQuasiPolynomial k :=
-    { pieces := chambers.map fun C ↦ (C, QuasiPolynomial.ofPeriod hP (mkPoly C))
-      cover := fun b ↦ by
-        obtain ⟨C, hC, hb⟩ := hcov b
-        exact ⟨(C, QuasiPolynomial.ofPeriod hP (mkPoly C)), List.mem_map_of_mem hC, hb⟩
-      disjoint := List.pairwise_map.2 (hdisj.imp fun h ↦ h) }
-  refine ⟨f, fun b ↦ ?_⟩
-  dsimp only
-  rw [hrew b]
-  obtain ⟨C, hC, hb⟩ := hcov b
-  rw [PiecewiseQuasiPolynomial.eval_eq_of_mem f
-      (p := (C, QuasiPolynomial.ofPeriod hP (mkPoly C))) (List.mem_map_of_mem hC) hb,
-    QuasiPolynomial.eval_ofPeriod]
-  let z : Fin k → ZMod P := fun i ↦ (b i : ZMod P)
-  let rem₁ : ℤ := (-num₁ (zRep z)) % (L₁ : ℤ)
-  let rem₂ : ℤ := num₂ (zRep z) % (L₂ : ℤ)
-  let thresh : ℤ := baseConst - (L₂ : ℤ) * rem₁ - (L₁ : ℤ) * rem₂
-  have hrem₁ : (-num₁ b) % (L₁ : ℤ) = rem₁ := hnum₁_mod b
-  have hrem₂ : num₂ b % (L₂ : ℤ) = rem₂ := hnum₂_mod b
-  have hrem₁_bd : 0 ≤ rem₁ ∧ rem₁ < (L₁ : ℤ) :=
-    ⟨Int.emod_nonneg _ (by positivity), Int.emod_lt_of_pos _ (by positivity)⟩
-  have hrem₂_bd : 0 ≤ rem₂ ∧ rem₂ < (L₂ : ℤ) :=
-    ⟨Int.emod_nonneg _ (by positivity), Int.emod_lt_of_pos _ (by positivity)⟩
-  have hthresh_mem : ((M : ℤ) • coeffDiff, thresh) ∈ threshIneqs := by
-    simp only [threshIneqs, List.mem_map]
-    have hR_eq : (R : ℤ) = 2 * (L₁ : ℤ) * (L₂ : ℤ) + 2 := by
-      simp only [R, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-    have hbd1 : (L₂ : ℤ) * rem₁ + (L₁ : ℤ) * rem₂ ≤ 2 * (L₁ : ℤ) * (L₂ : ℤ) := by nlinarith
-    have hbd2 : 0 ≤ (L₂ : ℤ) * rem₁ + (L₁ : ℤ) * rem₂ := by nlinarith
-    refine ⟨((R : ℤ) - (L₂ : ℤ) * rem₁ - (L₁ : ℤ) * rem₂).toNat, ?_, ?_⟩
-    · rw [List.mem_range]; omega
-    · congr 1
-      have hcast : (((R : ℤ) - (L₂ : ℤ) * rem₁ - (L₁ : ℤ) * rem₂).toNat : ℤ) =
-          (R : ℤ) - (L₂ : ℤ) * rem₁ - (L₁ : ℤ) * rem₂ := by omega
-      rw [hcast]; linarith
-  have hlo_hi_iff : intCeilDiv (num₁ b) L₁ ≤ num₂ b / L₂ ↔
-      (∑ i, ((M : ℤ) • coeffDiff) i * b i) ≤ thresh := by
-    have h1 := Int.mul_ediv_add_emod (-num₁ b) (L₁ : ℤ)
-    have h2 := Int.mul_ediv_add_emod (num₂ b) (L₂ : ℤ)
-    have hsum_eq : (∑ i, ((M : ℤ) • coeffDiff) i * b i) =
-        (L₂ : ℤ) * (∑ i, a₁ i * b i) - (L₁ : ℤ) * (∑ i, a₂ i * b i) := by
-      have hterm : ∀ i : Fin k, ((M : ℤ) • coeffDiff) i * b i =
-          (L₂ : ℤ) * (a₁ i * b i) - (L₁ : ℤ) * (a₂ i * b i) := by
-        intro i
-        rw [Pi.smul_apply, zsmul_eq_mul, Int.cast_id]
-        simp only [coeffDiff, L₁, L₂, Nat.cast_mul]; ring
-      simp_rw [hterm]
-      rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-    unfold intCeilDiv
-    have hmul : -((-num₁ b) / (L₁ : ℤ)) ≤ num₂ b / (L₂ : ℤ) ↔
-        (L₁ : ℤ) * (L₂ : ℤ) * (-((-num₁ b) / (L₁ : ℤ))) ≤
-          (L₁ : ℤ) * (L₂ : ℤ) * (num₂ b / (L₂ : ℤ)) :=
-      ⟨fun h ↦ mul_le_mul_of_nonneg_left h (by positivity),
-        fun h ↦ le_of_mul_le_mul_left h (by positivity)⟩
-    rw [hmul]
-    have hlhs : (L₁ : ℤ) * (L₂ : ℤ) * (-((-num₁ b) / (L₁ : ℤ))) =
-        (L₂ : ℤ) * (num₁ b + rem₁) := by rw [← hrem₁]; nlinarith
-    have hrhs : (L₁ : ℤ) * (L₂ : ℤ) * (num₂ b / (L₂ : ℤ)) =
-        (L₁ : ℤ) * (num₂ b - rem₂) := by rw [← hrem₂]; nlinarith
-    rw [hlhs, hrhs, hsum_eq]
-    simp only [num₁, num₂, thresh, baseConst]
-    constructor <;> intro h <;> linarith
-  have hdec_b : (∃ b' ∈ C.carrier, (∑ i, ((M : ℤ) • coeffDiff) i * b' i) ≤ thresh) ↔
-      (∑ i, ((M : ℤ) • coeffDiff) i * b i) ≤ thresh := by
-    rcases hdec C hC ((M : ℤ) • coeffDiff, thresh) hthresh_mem with hall | hnone
-    · exact ⟨fun _ ↦ hall b hb, fun _ ↦ ⟨b, hb, hall b hb⟩⟩
-    · exact ⟨fun ⟨b', hb', hle⟩ ↦ (hnone b' hb' hle).elim, fun hle ↦ (hnone b hb hle).elim⟩
-  change MvPolynomial.eval (fun i ↦ (b i : ℚ)) (mkPoly C z) = _
-  simp only [mkPoly]
-  split_ifs with hex
-  · have hle_z : intCeilDiv (num₁ b) L₁ ≤ num₂ b / L₂ := hlo_hi_iff.2 (hdec_b.1 hex)
-    let Q := (exists_mvPoly_sum_Icc_ray
-      (q.poly (QuotientAddGroup.mk (zRep z - (r.val : ℤ) • v))) ((M : ℤ) • v)).choose
-    have hQspec := (exists_mvPoly_sum_Icc_ray
-      (q.poly (QuotientAddGroup.mk (zRep z - (r.val : ℤ) • v))) ((M : ℤ) • v)).choose_spec
-    have heval_aeval : MvPolynomial.eval (fun i ↦ (b i : ℚ))
-        (MvPolynomial.aeval (fun j : Fin (k + 2) ↦
-          if h : j.val < k then
-            MvPolynomial.X ⟨j.val, h⟩ - MvPolynomial.C (((r.val : ℤ) * v ⟨j.val, h⟩ : ℤ) : ℚ)
-          else if j.val = k then
-            MvPolynomial.C ((L₁ : ℚ)⁻¹) *
-              ((∑ i, MvPolynomial.C (a₁ i : ℚ) * MvPolynomial.X i) +
-                MvPolynomial.C ((c₁ - (D₁ : ℤ) * (r.val : ℤ) + rem₁ : ℤ) : ℚ))
-          else
-            MvPolynomial.C ((L₂ : ℚ)⁻¹) *
-              ((∑ i, MvPolynomial.C (a₂ i : ℚ) * MvPolynomial.X i) +
-                MvPolynomial.C ((c₂ - (D₂ : ℤ) * (r.val : ℤ) - rem₂ : ℤ) : ℚ))) Q) =
-        MvPolynomial.eval
-          (fun j : Fin (k + 2) ↦
-            if h : j.val < k then (((b - (r.val : ℤ) • v) ⟨j.val, h⟩ : ℤ) : ℚ)
-            else if j.val = k then (intCeilDiv (num₁ b) L₁ : ℚ)
-            else ((num₂ b / L₂ : ℤ) : ℚ)) Q := by
-      change (MvPolynomial.aeval (fun i ↦ (b i : ℚ))).comp (MvPolynomial.aeval _) Q =
-        MvPolynomial.aeval _ Q
-      congr 1
-      apply MvPolynomial.algHom_ext
-      intro j
-      simp only [AlgHom.comp_apply, MvPolynomial.aeval_X]
-      split_ifs with hj hjk
-      · simp
-      · simp only [map_mul, map_add, map_sum, MvPolynomial.aeval_C, MvPolynomial.aeval_X,
-          Algebra.algebraMap_self, RingHom.id_apply]
-        rw [intCeilDiv_cast_rat (num₁ b) hL₁, hrem₁]
-        simp only [num₁, Int.cast_add, Int.cast_sub, Int.cast_mul, Int.cast_sum]
-        ring
-      · simp only [map_mul, map_add, map_sum, MvPolynomial.aeval_C, MvPolynomial.aeval_X,
-          Algebra.algebraMap_self, RingHom.id_apply]
-        rw [int_ediv_cast_rat (num₂ b) hL₂, hrem₂]
-        simp only [num₂, Int.cast_add, Int.cast_sub, Int.cast_mul, Int.cast_sum]
-        ring
-    rw [heval_aeval, ← hQspec (b - (r.val : ℤ) • v) (intCeilDiv (num₁ b) L₁) (num₂ b / L₂)
-      (by omega)]
-    refine Finset.sum_congr rfl fun t _ ↦ ?_
-    have hcoset : QuotientAddGroup.mk (s := q.sublattice)
-        (b - ((M : ℤ) * t + (r.val : ℤ)) • v) =
-        QuotientAddGroup.mk (s := q.sublattice) (zRep z - (r.val : ℤ) • v) := by
-      rw [QuotientAddGroup.eq]
-      apply hML
-      rw [QuasiPolynomial.mem_mulSublattice_iff]
-      intro i
-      have hbi : (M : ℤ) ∣ b i - zRep z i :=
-        dvd_trans (Int.natCast_dvd_natCast.2 hMP) (hzRep_mod b i)
-      have hgoal : -(b - ((M : ℤ) * t + (r.val : ℤ)) • v) i + (zRep z - (r.val : ℤ) • v) i =
-          -(b i - zRep z i) + (M : ℤ) * (t * v i) := by
-        rw [Pi.sub_apply, Pi.sub_apply, Pi.smul_apply, Pi.smul_apply, zsmul_eq_mul, zsmul_eq_mul,
-          Int.cast_id, Int.cast_id]; ring
-      change (M : ℤ) ∣ -(b - ((M : ℤ) * t + (r.val : ℤ)) • v) i + (zRep z - (r.val : ℤ) • v) i
-      rw [hgoal]
-      exact dvd_add (dvd_neg.2 hbi) (dvd_mul_right _ _)
-    simp only [QuasiPolynomial.eval, hcoset]
-    refine congrArg (fun env ↦ MvPolynomial.eval env _) (funext fun i ↦ ?_)
-    rw [Pi.sub_apply, Pi.sub_apply, Pi.smul_apply, Pi.smul_apply, Pi.smul_apply,
-      zsmul_eq_mul, zsmul_eq_mul, zsmul_eq_mul, Int.cast_id, Int.cast_id, Int.cast_id]
+  refine ⟨if -1 * (I₁ r).val b₀ ≤ (I₂ r).val b₀ then
+      ofQuasiPolynomial (QuasiPolynomial.ofMvPolynomial (MvPolynomial.aeval sub Q)) else zero k,
+    fun b hb hbz ↦ ?_⟩
+  have hne := RayBound.le_iff_of_modEq (.inr rfl) hd₁ hd₂ hD hb hb₀ hbz
+  have hρ₁ : (I₁ r).num b % (I₁ r).d = ρ₁ := (I₁ r).num_emod_eq hd₁ hbz
+  have hρ₂ : (I₂ r).num b % (I₂ r).d = ρ₂ := (I₂ r).num_emod_eq hd₂ hbz
+  have hlin (p : RayBound k) (ρ : ℤ) (hρ : p.num b % p.d = ρ) :
+      MvPolynomial.eval (fun i ↦ (b i : ℚ)) (lin p ρ) = (p.val b : ℚ) := by
+    rw [RayBound.val, int_ediv_cast_rat _ p.pos, hρ]
+    simp only [lin, RayBound.num, map_mul, map_add, map_sum, MvPolynomial.eval_C,
+      MvPolynomial.eval_X]
     push_cast
     ring
-  · have hgt : num₂ b / L₂ < intCeilDiv (num₁ b) L₁ := by
-      have := mt hdec_b.2 hex
-      have := mt hlo_hi_iff.1 this
-      omega
-    rw [Finset.Icc_eq_empty (not_le.2 hgt), Finset.sum_empty, map_zero]
+  split_ifs with h₀
+  · have hcoset (t : ℤ) : (QuotientAddGroup.mk (b - ((M : ℤ) * t + r) • v) :
+        (Fin k → ℤ) ⧸ q.sublattice) = QuotientAddGroup.mk (b₀ - r • v) := by
+      refine (QuotientAddGroup.eq).2 (hML (QuasiPolynomial.mem_mulSublattice_iff.2 fun i ↦ ?_))
+      have hMN : (M : ℤ) ∣ N := ⟨p₁.d * p₂.d, by push_cast [N]; ring⟩
+      have hi : (-(b - ((M : ℤ) * t + r) • v) + (b₀ - r • v)) i = b₀ i - b i + M * (t * v i) := by
+        simp only [Pi.add_apply, Pi.neg_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+        ring
+      rw [hi]
+      exact dvd_add (hMN.trans ((ZMod.intCast_eq_intCast_iff_dvd_sub _ _ _).1 (congrFun hbz i)))
+        (dvd_mul_right _ _)
+    have hsub : (fun j ↦ MvPolynomial.eval (fun i ↦ (b i : ℚ)) (sub j)) = fun j : Fin (k + 2) ↦
+        if h : j.val < k then (((b - r • v) ⟨j, h⟩ : ℤ) : ℚ)
+        else if j.val = k then ((-(I₁ r).val b : ℤ) : ℚ) else (((I₂ r).val b : ℤ) : ℚ) := by
+      funext j
+      simp only [sub]
+      split_ifs
+      · simp
+      · rw [map_neg, hlin _ _ hρ₁, Int.cast_neg]
+      · exact hlin _ _ hρ₂
+    rw [eval_ofQuasiPolynomial, QuasiPolynomial.eval_ofMvPolynomial,
+      show MvPolynomial.eval (fun i ↦ (b i : ℚ)) (MvPolynomial.aeval sub Q) =
+        MvPolynomial.eval (fun j ↦ MvPolynomial.eval (fun i ↦ (b i : ℚ)) (sub j)) Q from
+        MvPolynomial.comp_aeval_apply sub (MvPolynomial.aeval fun i ↦ (b i : ℚ)) Q,
+      hsub, ← hQ _ _ _ (by linarith [hne.2 h₀])]
+    refine Finset.sum_congr rfl fun t _ ↦ ?_
+    rw [QuasiPolynomial.eval, hcoset]
+    congr 2 with i
+    simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+    congr 1
+    ring
+  · have hlt : ¬-(I₁ r).val b ≤ (I₂ r).val b := fun h ↦ h₀ (hne.1 (by linarith))
+    simp only [eval_zero, S, Finset.Icc_eq_empty hlt, Finset.sum_empty]
 
+/-- Summing a quasi-polynomial along the ray `b - m • v`, `0 ≤ m ≤ ℓ b / ℓ v`, over the parameters
+`m` with `b - m • v` in a chamber `C` gives a piecewise quasi-polynomial in `b`: the admissible
+`m` form an interval between the largest lower and smallest upper bound cut out by the
+inequalities of `C`, and which bounds are extremal is constant on the chambers and residue
+classes deciding all pairwise comparisons. -/
 private theorem sum_ray_chamber_quasiPoly {k : ℕ} (C : PolyhedralChamber k)
     (q : QuasiPolynomial k) (v : Fin k → ℤ)
     (ℓ : (Fin k → ℤ) →+ ℤ) (hℓv : 0 < ℓ v) :
     PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial (fun b : Fin k → ℤ ↦
       ∑ m ∈ (Finset.Icc (0 : ℤ) (ℓ b / ℓ v)).filter (fun m ↦ b - m • v ∈ C.carrier),
         q.eval (b - m • v)) := by
-  let lowerBounds : List ((Fin k → ℤ) × ℤ × ℕ) :=
-    ((0, 0, 1) :: C.ineqs.filterMap fun p ↦
-      let av := ∑ i, p.1 i * v i
-      if 0 < av then some (p.1, -p.2, av.toNat) else none)
+  classical
+  -- An inequality `p` of `C` holds at `b - m • v` iff `p.1 · b - m (p.1 · v) ≤ p.2`. When
+  -- `s (p.1 · v) > 0` for a sign `s`, this says `-s m ≤ (bnd s p).val b`.
+  let av (p : (Fin k → ℤ) × ℤ) : ℤ := ∑ i, p.1 i * v i
+  have hstep (p : (Fin k → ℤ) × ℤ) (b : Fin k → ℤ) (m : ℤ) :
+      ∑ i, p.1 i * (b - m • v) i = (∑ i, p.1 i * b i) - m * av p := by
+    simp [av, mul_sub, Finset.sum_sub_distrib, Finset.mul_sum, mul_left_comm]
+  let bnd (s : ℤ) (p : (Fin k → ℤ) × ℤ) : Option (RayBound k) :=
+    if h : 0 < s * av p then some ⟨-p.1, p.2, (s * av p).toNat, by omega⟩ else none
+  have hbnd_some {s : ℤ} {p : (Fin k → ℤ) × ℤ} (h : 0 < s * av p) : ∃ B, bnd s p = some B :=
+    ⟨⟨-p.1, p.2, (s * av p).toNat, by omega⟩, by simp only [bnd, h, ↓reduceDIte]⟩
+  have hbnd {s : ℤ} (hs : s = 1 ∨ s = -1) {p B} (hB : bnd s p = some B) (b : Fin k → ℤ) (m : ℤ) :
+      ∑ i, p.1 i * (b - m • v) i ≤ p.2 ↔ -s * m ≤ B.val b := by
+    simp only [bnd] at hB
+    split_ifs at hB with h
+    obtain rfl := Option.some.inj hB
+    rw [RayBound.le_val_iff, hstep]
+    simp only [RayBound.num, Int.toNat_of_nonneg h.le, Pi.neg_apply, neg_mul,
+      Finset.sum_neg_distrib]
+    rcases hs with rfl | rfl <;> constructor <;> intro <;> linarith
   let ℓvec : Fin k → ℤ := fun i ↦ ℓ (Pi.single i 1)
   have hℓ_eq : ∀ y : Fin k → ℤ, ℓ y = ∑ i, ℓvec i * y i :=
     Cslib.addMonoidHom_fin_to_int_apply ℓ
-  let upperBounds : List ((Fin k → ℤ) × ℤ × ℕ) :=
-    ((ℓvec, 0, (ℓ v).toNat) :: C.ineqs.filterMap fun p ↦
-      let av := ∑ i, p.1 i * v i
-      if av < 0 then some (-p.1, p.2, (-av).toNat) else none)
-  let zeroBounds : List ((Fin k → ℤ) × ℤ) :=
-    C.ineqs.filterMap fun p ↦ if (∑ i, p.1 i * v i) = 0 then some p else none
-  have hLpos : ∀ lb ∈ lowerBounds, 0 < lb.2.2 := by
-    intro lb hlb
-    simp only [lowerBounds, List.mem_cons, List.mem_filterMap] at hlb
-    rcases hlb with rfl | ⟨p, _, hp⟩
-    · simp
-    · split_ifs at hp with h
-      · injection hp with hp'; subst hp'; dsimp only; omega
-  have hUpos : ∀ ub ∈ upperBounds, 0 < ub.2.2 := by
-    intro ub hub
-    simp only [upperBounds, List.mem_cons, List.mem_filterMap] at hub
-    rcases hub with rfl | ⟨p, _, hp⟩
-    · dsimp only; omega
-    · split_ifs at hp with h
-      · injection hp with hp'; subst hp'; dsimp only; omega
-  have hmem_iff : ∀ (b : Fin k → ℤ) (m : ℤ),
-      (m ∈ (Finset.Icc (0 : ℤ) (ℓ b / ℓ v)).filter (fun m ↦ b - m • v ∈ C.carrier)) ↔
-      (∀ zb ∈ zeroBounds, (∑ i, zb.1 i * b i) ≤ zb.2) ∧
-      (∀ lb ∈ lowerBounds, intCeilDiv ((∑ i, lb.1 i * b i) + lb.2.1) lb.2.2 ≤ m) ∧
-      (∀ ub ∈ upperBounds, m ≤ ((∑ i, ub.1 i * b i) + ub.2.1) / ub.2.2) := by
-    intro b m
-    simp only [Finset.mem_filter, Finset.mem_Icc, PolyhedralChamber.mem_carrier_iff]
-    have hstep : ∀ p : (Fin k → ℤ) × ℤ,
-        (∑ i, p.1 i * (b - m • v) i) = (∑ i, p.1 i * b i) - m * (∑ i, p.1 i * v i) := by
-      intro p
-      have hterm : ∀ i : Fin k, p.1 i * (b - m • v) i = p.1 i * b i - m * (p.1 i * v i) := by
-        intro i
-        rw [Pi.sub_apply, Pi.smul_apply, zsmul_eq_mul, Int.cast_id]
-        ring
-      simp_rw [hterm]
-      rw [Finset.sum_sub_distrib, ← Finset.mul_sum]
+  -- `B₀` encodes `0 ≤ m`, `Bℓ` encodes `m ≤ ℓ b / ℓ v`.
+  let B₀ : RayBound k := ⟨0, 0, 1, one_pos⟩
+  let Bℓ : RayBound k := ⟨ℓvec, 0, (ℓ v).toNat, by omega⟩
+  let lo := B₀ :: C.ineqs.filterMap (bnd 1)
+  let up := Bℓ :: C.ineqs.filterMap (bnd (-1))
+  let zeroIneqs := C.ineqs.filter (av · = 0)
+  have hmem (b : Fin k → ℤ) (m : ℤ) :
+      m ∈ (Finset.Icc (0 : ℤ) (ℓ b / ℓ v)).filter (fun m ↦ b - m • v ∈ C.carrier) ↔
+        (∀ p ∈ zeroIneqs, ∑ i, p.1 i * b i ≤ p.2) ∧ (∀ B ∈ lo, -m ≤ B.val b) ∧
+          (∀ B ∈ up, m ≤ B.val b) := by
+    have h₀ : -m ≤ B₀.val b ↔ 0 ≤ m := by simp [RayBound.val, RayBound.num, B₀]
+    have hℓ : m ≤ Bℓ.val b ↔ m ≤ ℓ b / ℓ v := by
+      simp only [RayBound.val, RayBound.num, Bℓ, hℓ_eq b, add_zero, Int.toNat_of_nonneg hℓv.le]
+    simp only [Finset.mem_filter, Finset.mem_Icc, PolyhedralChamber.mem_carrier_iff, lo, up,
+      List.forall_mem_cons, h₀, hℓ, List.mem_filterMap, List.mem_filter, zeroIneqs,
+      decide_eq_true_eq, forall_exists_index, and_imp]
     constructor
-    · rintro ⟨⟨hm0, hmhi⟩, hC⟩
-      refine ⟨?_, ?_, ?_⟩
-      · intro zb hzb
-        simp only [zeroBounds, List.mem_filterMap] at hzb
-        obtain ⟨p, hp, hpeq⟩ := hzb
-        split_ifs at hpeq with h0
-        · injection hpeq with hp'; subst hp'
-          have := hC p hp; rw [hstep, h0, mul_zero, sub_zero] at this; exact this
-      · intro lb hlb
-        simp only [lowerBounds, List.mem_cons, List.mem_filterMap] at hlb
-        rcases hlb with rfl | ⟨p, hp, hpeq⟩
-        · dsimp only
-          rw [Nat.cast_one, intCeilDiv_le_iff (by omega)]; simpa using hm0
-        · split_ifs at hpeq with hpos
-          · injection hpeq with hp'; subst hp'; dsimp only
-            rw [intCeilDiv_le_iff (by omega)]
-            have := hC p hp; rw [hstep] at this
-            have hcast : ((∑ i, p.1 i * v i).toNat : ℤ) = ∑ i, p.1 i * v i := by omega
-            rw [hcast]; linarith
-      · intro ub hub
-        simp only [upperBounds, List.mem_cons, List.mem_filterMap] at hub
-        rcases hub with rfl | ⟨p, hp, hpeq⟩
-        · dsimp only
-          rw [le_intFloorDiv_iff (by omega)]
-          have hcast : ((ℓ v).toNat : ℤ) = ℓ v := by omega
-          rw [hcast, add_zero, ← hℓ_eq b]
-          exact (le_intFloorDiv_iff hℓv).1 hmhi
-        · split_ifs at hpeq with hneg
-          · injection hpeq with hp'; subst hp'; dsimp only
-            rw [le_intFloorDiv_iff (by omega)]
-            have := hC p hp; rw [hstep] at this
-            have hcast : ((-(∑ i, p.1 i * v i)).toNat : ℤ) = -(∑ i, p.1 i * v i) := by omega
-            have hns : (∑ i, (-p.1) i * b i) = -(∑ i, p.1 i * b i) := by
-              simp [Finset.sum_neg_distrib]
-            rw [hcast, hns]; linarith
-    · rintro ⟨hzb, hlb, hub⟩
-      refine ⟨⟨?_, ?_⟩, ?_⟩
-      · have h0 := hlb (0, 0, 1) (by simp [lowerBounds])
-        dsimp only at h0
-        rw [Nat.cast_one, intCeilDiv_le_iff (by omega)] at h0; simpa using h0
-      · have hhi := hub (ℓvec, 0, (ℓ v).toNat) (by simp [upperBounds])
-        dsimp only at hhi
-        rw [le_intFloorDiv_iff (by omega)] at hhi
-        rw [le_intFloorDiv_iff hℓv, hℓ_eq b]
-        have hcast : ((ℓ v).toNat : ℤ) = ℓ v := by omega
-        rw [hcast, add_zero] at hhi; exact hhi
-      · intro p hp
-        rw [hstep]
-        rcases lt_trichotomy (∑ i, p.1 i * v i) 0 with hneg | h0 | hpos
-        · have hubp := hub (-p.1, p.2, (-(∑ i, p.1 i * v i)).toNat)
-            (List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨p, hp, by simp [hneg]⟩))
-          dsimp only at hubp
-          rw [le_intFloorDiv_iff (by omega)] at hubp
-          have hcast : ((-(∑ i, p.1 i * v i)).toNat : ℤ) = -(∑ i, p.1 i * v i) := by omega
-          have hns : (∑ i, (-p.1) i * b i) = -(∑ i, p.1 i * b i) := by
-            simp [Finset.sum_neg_distrib]
-          rw [hcast, hns] at hubp; linarith
-        · have hzbp := hzb p (List.mem_filterMap.2 ⟨p, hp, by simp [h0]⟩)
-          rw [h0, mul_zero, sub_zero]; exact hzbp
-        · have hlbp := hlb (p.1, -p.2, (∑ i, p.1 i * v i).toNat)
-            (List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨p, hp, by simp [hpos]⟩))
-          dsimp only at hlbp
-          rw [intCeilDiv_le_iff (by omega)] at hlbp
-          have hcast : ((∑ i, p.1 i * v i).toNat : ℤ) = ∑ i, p.1 i * v i := by omega
-          rw [hcast] at hlbp; linarith
-  let M_all : ℕ := (lowerBounds.map fun lb ↦ lb.2.2).prod * (upperBounds.map fun ub ↦ ub.2.2).prod
-  have hM_all : 0 < M_all := by
-    refine Nat.mul_pos ?_ ?_
-    · exact List.prod_pos (fun d hd ↦ by
-        obtain ⟨lb, hlb, rfl⟩ := List.mem_map.1 hd; exact hLpos lb hlb)
-    · exact List.prod_pos (fun d hd ↦ by
-        obtain ⟨ub, hub, rfl⟩ := List.mem_map.1 hd; exact hUpos ub hub)
-  let pairIneqs (l : List ((Fin k → ℤ) × ℤ × ℕ)) : List ((Fin k → ℤ) × ℤ) :=
-    l.flatMap fun p₁ ↦ l.flatMap fun p₂ ↦
-      let D₁ : ℕ := p₁.2.2
-      let D₂ : ℕ := p₂.2.2
-      let R : ℕ := 2 * D₁ * D₂ + 2
-      let base : ℤ := (D₁ : ℤ) * p₂.2.1 - (D₂ : ℤ) * p₁.2.1
-      let a : Fin k → ℤ := fun i ↦ (D₂ : ℤ) * p₁.1 i - (D₁ : ℤ) * p₂.1 i
-      (List.range (2 * R + 1)).map fun (j : ℕ) ↦ (a, base - (R : ℤ) + (j : ℤ))
-  let allIneqs := zeroBounds ++ pairIneqs lowerBounds ++ pairIneqs upperBounds
-  let chambers := PiecewiseQuasiPolynomial.splitPartitionList [PolyhedralChamber.univ k] allIneqs
-  have hcov := PiecewiseQuasiPolynomial.splitPartitionList_cover
-    (chambers := [PolyhedralChamber.univ k])
-    (fun y ↦ ⟨PolyhedralChamber.univ k, by simp, by simp⟩) allIneqs
-  have hdisj := PiecewiseQuasiPolynomial.splitPartitionList_disjoint
-    (chambers := [PolyhedralChamber.univ k]) (by simp) allIneqs
-  have hdec := PiecewiseQuasiPolynomial.splitPartitionList_decides
-    [PolyhedralChamber.univ k] allIneqs
-  have hpair_pq : ∀ lb ∈ lowerBounds, ∀ ub ∈ upperBounds,
-      PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial (fun b : Fin k → ℤ ↦
-        ∑ m ∈ Finset.Icc (intCeilDiv ((∑ i, lb.1 i * b i) + lb.2.1) lb.2.2)
-          (((∑ i, ub.1 i * b i) + ub.2.1) / ub.2.2), q.eval (b - m • v)) :=
-    fun lb hlb ub hub ↦ sum_ray_interval_quasiPoly q v lb.1 ub.1 lb.2.1 ub.2.1
-      (hLpos lb hlb) (hUpos ub hub)
-  have hdvd_L : ∀ lb ∈ lowerBounds, (lb.2.2 : ℤ) ∣ (M_all : ℤ) := fun lb hlb ↦
-    Int.natCast_dvd_natCast.2 (dvd_mul_of_dvd_left (List.dvd_prod (List.mem_map_of_mem hlb)) _)
-  have hdvd_U : ∀ ub ∈ upperBounds, (ub.2.2 : ℤ) ∣ (M_all : ℤ) := fun ub hub ↦
-    Int.natCast_dvd_natCast.2 (dvd_mul_of_dvd_right (List.dvd_prod (List.mem_map_of_mem hub)) _)
-  have hbound_order_const : ∀ (isCeil : Bool) (bounds : List ((Fin k → ℤ) × ℤ × ℕ)),
-      (∀ p ∈ bounds, 0 < p.2.2) →
-      (∀ p ∈ bounds, (p.2.2 : ℤ) ∣ (M_all : ℤ)) →
-      (∀ p₁ ∈ bounds, ∀ p₂ ∈ bounds, ∀ t : ℤ,
-        -(2 * (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ)) ≤ t →
-        t ≤ 2 * (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ) →
-        (fun i ↦ (p₂.2.2 : ℤ) * p₁.1 i - (p₁.2.2 : ℤ) * p₂.1 i,
-          (p₁.2.2 : ℤ) * p₂.2.1 - (p₂.2.2 : ℤ) * p₁.2.1 + t) ∈ allIneqs) →
-      ∀ D ∈ chambers, ∀ b₁ ∈ D.carrier, ∀ b₂ ∈ D.carrier,
-      (fun i ↦ (b₁ i : ZMod M_all)) = (fun i ↦ (b₂ i : ZMod M_all)) →
-      ∀ p₁ ∈ bounds, ∀ p₂ ∈ bounds,
-        let f (p : (Fin k → ℤ) × ℤ × ℕ) (b : Fin k → ℤ) : ℤ :=
-          if isCeil then intCeilDiv ((∑ i, p.1 i * b i) + p.2.1) p.2.2
-          else ((∑ i, p.1 i * b i) + p.2.1) / p.2.2
-        (f p₁ b₁ ≤ f p₂ b₁) ↔ (f p₁ b₂ ≤ f p₂ b₂) := by
-    intro isCeil bounds hpos hdvd hmem_base D hD b₁ hb₁ b₂ hb₂ hz p₁ hp₁ p₂ hp₂
-    have hD₁ : 0 < p₁.2.2 := hpos p₁ hp₁
-    have hD₂ : 0 < p₂.2.2 := hpos p₂ hp₂
-    let sgn : ℤ := if isCeil then -1 else 1
-    let n₁ (b : Fin k → ℤ) := (∑ i, p₁.1 i * b i) + p₁.2.1
-    let n₂ (b : Fin k → ℤ) := (∑ i, p₂.1 i * b i) + p₂.2.1
-    have hrem : ∀ (p : (Fin k → ℤ) × ℤ × ℕ), p ∈ bounds →
-        (sgn * ((∑ i, p.1 i * b₁ i) + p.2.1)) % (p.2.2 : ℤ) =
-          (sgn * ((∑ i, p.1 i * b₂ i) + p.2.1)) % (p.2.2 : ℤ) := by
-      intro p hp
-      have hdiv : (p.2.2 : ℤ) ∣
-          sgn * ((∑ i, p.1 i * b₁ i) + p.2.1) - sgn * ((∑ i, p.1 i * b₂ i) + p.2.1) := by
-        have hdiff : sgn * ((∑ i, p.1 i * b₁ i) + p.2.1) - sgn * ((∑ i, p.1 i * b₂ i) + p.2.1) =
-            sgn * (∑ i, p.1 i * (b₁ i - b₂ i)) := by
-          simp only [mul_sub, Finset.sum_sub_distrib]; ring
-        rw [hdiff]
-        exact dvd_mul_of_dvd_right (Finset.dvd_sum fun i _ ↦ dvd_mul_of_dvd_right
-          (dvd_trans (hdvd p hp) ((ZMod.intCast_zmod_eq_zero_iff_dvd _ M_all).1
-            (by push_cast; exact sub_eq_zero.2 (congrFun hz i)))) _) _
-      exact (Int.modEq_iff_dvd.2 (by simpa using hdiv)).symm
-    let r₁ := (sgn * n₁ b₁) % (p₁.2.2 : ℤ)
-    let r₂ := (sgn * n₂ b₁) % (p₂.2.2 : ℤ)
-    let a : Fin k → ℤ := fun i ↦ (p₂.2.2 : ℤ) * p₁.1 i - (p₁.2.2 : ℤ) * p₂.1 i
-    let t : ℤ := -sgn * ((p₁.2.2 : ℤ) * r₂ - (p₂.2.2 : ℤ) * r₁)
-    let thresh : ℤ := (p₁.2.2 : ℤ) * p₂.2.1 - (p₂.2.2 : ℤ) * p₁.2.1 + t
-    have hchar : ∀ b, (sgn * n₁ b) % (p₁.2.2 : ℤ) = r₁ → (sgn * n₂ b) % (p₂.2.2 : ℤ) = r₂ →
-        ((if isCeil then intCeilDiv (n₁ b) p₁.2.2 else n₁ b / p₁.2.2) ≤
-          (if isCeil then intCeilDiv (n₂ b) p₂.2.2 else n₂ b / p₂.2.2) ↔
-          (∑ i, a i * b i) ≤ thresh) := by
-      intro b hr₁ hr₂
-      have hmul : ∀ x y : ℤ, x ≤ y ↔
-          (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ) * x ≤ (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ) * y := fun x y ↦
-        ⟨fun h ↦ mul_le_mul_of_nonneg_left h (by positivity),
-          fun h ↦ le_of_mul_le_mul_left h (by positivity)⟩
-      have h1 := Int.mul_ediv_add_emod (sgn * n₁ b) (p₁.2.2 : ℤ)
-      have h2 := Int.mul_ediv_add_emod (sgn * n₂ b) (p₂.2.2 : ℤ)
-      have hsum : (∑ i, a i * b i) =
-          (p₂.2.2 : ℤ) * (∑ i, p₁.1 i * b i) - (p₁.2.2 : ℤ) * (∑ i, p₂.1 i * b i) := by
-        simp only [a, sub_mul, Finset.sum_sub_distrib, mul_assoc, ← Finset.mul_sum]
-      rw [hsum]
-      cases isCeil
-      · simp only [Bool.false_eq_true, ↓reduceIte, sgn, one_mul] at hr₁ hr₂ h1 h2 ⊢
-        rw [hmul]
-        simp only [n₁, n₂, thresh, t, sgn, Bool.false_eq_true, ↓reduceIte] at hr₁ hr₂ h1 h2 ⊢
-        constructor <;> intro h <;> nlinarith
-      · simp only [↓reduceIte, sgn, neg_one_mul, intCeilDiv] at hr₁ hr₂ h1 h2 ⊢
-        rw [hmul]
-        simp only [n₁, n₂, thresh, t, sgn, ↓reduceIte] at hr₁ hr₂ h1 h2 ⊢
-        constructor <;> intro h <;> nlinarith
-    have hrem₁ : (sgn * n₁ b₁) % (p₁.2.2 : ℤ) = (sgn * n₁ b₂) % (p₁.2.2 : ℤ) := hrem p₁ hp₁
-    have hrem₂ : (sgn * n₂ b₁) % (p₂.2.2 : ℤ) = (sgn * n₂ b₂) % (p₂.2.2 : ℤ) := hrem p₂ hp₂
-    dsimp only
-    rw [hchar b₁ rfl rfl, hchar b₂ hrem₁.symm hrem₂.symm]
-    have hr₁_bd : 0 ≤ r₁ ∧ r₁ < (p₁.2.2 : ℤ) :=
-      ⟨Int.emod_nonneg _ (by positivity), Int.emod_lt_of_pos _ (by positivity)⟩
-    have hr₂_bd : 0 ≤ r₂ ∧ r₂ < (p₂.2.2 : ℤ) :=
-      ⟨Int.emod_nonneg _ (by positivity), Int.emod_lt_of_pos _ (by positivity)⟩
-    have hbd1 : -(2 * (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ)) ≤ t := by
-      cases isCeil <;> simp only [t, sgn, Bool.false_eq_true, ↓reduceIte] <;> nlinarith
-    have hbd2 : t ≤ 2 * (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ) := by
-      cases isCeil <;> simp only [t, sgn, Bool.false_eq_true, ↓reduceIte] <;> nlinarith
-    have hmem_ineq : (a, thresh) ∈ allIneqs := hmem_base p₁ hp₁ p₂ hp₂ t hbd1 hbd2
-    rcases hdec D hD (a, thresh) hmem_ineq with hall | hnone
-    · exact ⟨fun _ ↦ hall b₂ hb₂, fun _ ↦ hall b₁ hb₁⟩
-    · exact ⟨fun h ↦ (hnone b₁ hb₁ h).elim, fun h ↦ (hnone b₂ hb₂ h).elim⟩
-  have hmem_pairIneqs : ∀ (bounds : List ((Fin k → ℤ) × ℤ × ℕ)),
-      (∀ x, x ∈ pairIneqs bounds → x ∈ allIneqs) →
-      ∀ p₁ ∈ bounds, ∀ p₂ ∈ bounds, ∀ t : ℤ,
-        -(2 * (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ)) ≤ t →
-        t ≤ 2 * (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ) →
-        (fun i ↦ (p₂.2.2 : ℤ) * p₁.1 i - (p₁.2.2 : ℤ) * p₂.1 i,
-          (p₁.2.2 : ℤ) * p₂.2.1 - (p₂.2.2 : ℤ) * p₁.2.1 + t) ∈ allIneqs := by
-    intro bounds hsub p₁ hp₁ p₂ hp₂ t hbd1 hbd2
-    let R := 2 * p₁.2.2 * p₂.2.2 + 2
-    apply hsub
-    refine List.mem_flatMap.2 ⟨p₁, hp₁, List.mem_flatMap.2 ⟨p₂, hp₂, ?_⟩⟩
-    simp only [List.mem_map]
-    have hR_eq : (R : ℤ) = 2 * (p₁.2.2 : ℤ) * (p₂.2.2 : ℤ) + 2 := by
-      simp only [R, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-    refine ⟨((R : ℤ) + t).toNat, ?_, ?_⟩
-    · rw [List.mem_range]; omega
-    · congr 1
-      have hcast : (((R : ℤ) + t).toNat : ℤ) = (R : ℤ) + t := by omega
-      rw [hcast]; linarith
-  have hlb_order_const : ∀ D ∈ chambers, ∀ b₁ ∈ D.carrier, ∀ b₂ ∈ D.carrier,
-      (fun i ↦ (b₁ i : ZMod M_all)) = (fun i ↦ (b₂ i : ZMod M_all)) →
-      ∀ lb₁ ∈ lowerBounds, ∀ lb₂ ∈ lowerBounds,
-        (intCeilDiv ((∑ i, lb₁.1 i * b₁ i) + lb₁.2.1) lb₁.2.2 ≤
-          intCeilDiv ((∑ i, lb₂.1 i * b₁ i) + lb₂.2.1) lb₂.2.2) ↔
-        (intCeilDiv ((∑ i, lb₁.1 i * b₂ i) + lb₁.2.1) lb₁.2.2 ≤
-          intCeilDiv ((∑ i, lb₂.1 i * b₂ i) + lb₂.2.1) lb₂.2.2) := by
-    simpa only [↓reduceIte] using
-      hbound_order_const true lowerBounds hLpos hdvd_L
-        (hmem_pairIneqs lowerBounds fun x hx ↦
-          List.mem_append_left _ (List.mem_append_right _ hx))
-  have hub_order_const : ∀ D ∈ chambers, ∀ b₁ ∈ D.carrier, ∀ b₂ ∈ D.carrier,
-      (fun i ↦ (b₁ i : ZMod M_all)) = (fun i ↦ (b₂ i : ZMod M_all)) →
-      ∀ ub₁ ∈ upperBounds, ∀ ub₂ ∈ upperBounds,
-        (((∑ i, ub₁.1 i * b₁ i) + ub₁.2.1) / ub₁.2.2 ≤
-          ((∑ i, ub₂.1 i * b₁ i) + ub₂.2.1) / ub₂.2.2) ↔
-        (((∑ i, ub₁.1 i * b₂ i) + ub₁.2.1) / ub₁.2.2 ≤
-          ((∑ i, ub₂.1 i * b₂ i) + ub₂.2.1) / ub₂.2.2) := by
-    simpa only [Bool.false_eq_true, ↓reduceIte] using
-      hbound_order_const false upperBounds hUpos hdvd_U
-        (hmem_pairIneqs upperBounds fun x hx ↦ List.mem_append_right _ hx)
-  have hpiece : ∀ D ∈ chambers, ∃ fD : PiecewiseQuasiPolynomial k,
-      ∀ b ∈ D.carrier, fD.eval b =
-        ∑ m ∈ (Finset.Icc (0 : ℤ) (ℓ b / ℓ v)).filter (fun m ↦ b - m • v ∈ C.carrier),
-          q.eval (b - m • v) := by
-    intro D hD
-    classical
-    by_cases hzb_ok : ∀ zb ∈ zeroBounds, ∀ b ∈ D.carrier, (∑ i, zb.1 i * b i) ≤ zb.2
-    · have hres : ∀ z : Fin k → ZMod M_all, ∃ fz : PiecewiseQuasiPolynomial k,
-          ∀ b ∈ D.carrier, (fun i ↦ (b i : ZMod M_all)) = z →
-            fz.eval b =
-              ∑ m ∈ (Finset.Icc (0 : ℤ) (ℓ b / ℓ v)).filter (fun m ↦ b - m • v ∈ C.carrier),
-                q.eval (b - m • v) := by
-        intro z
-        by_cases hex : ∃ b₀ ∈ D.carrier, (fun i ↦ (b₀ i : ZMod M_all)) = z
-        · obtain ⟨b₀, hb₀D, hb₀z⟩ := hex
-          have hLne : lowerBounds.toFinset.Nonempty :=
-            ⟨(0, 0, 1), List.mem_toFinset.2 (by simp [lowerBounds])⟩
-          have hUne : upperBounds.toFinset.Nonempty :=
-            ⟨(ℓvec, 0, (ℓ v).toNat), List.mem_toFinset.2 (by simp [upperBounds])⟩
-          obtain ⟨lbStar, hlbStar_mem, hlbStar_max⟩ := Finset.exists_max_image
-            lowerBounds.toFinset
-            (fun lb ↦ intCeilDiv ((∑ i, lb.1 i * b₀ i) + lb.2.1) lb.2.2) hLne
-          obtain ⟨ubStar, hubStar_mem, hubStar_min⟩ := Finset.exists_min_image
-            upperBounds.toFinset
-            (fun ub ↦ ((∑ i, ub.1 i * b₀ i) + ub.2.1) / ub.2.2) hUne
-          rw [List.mem_toFinset] at hlbStar_mem hubStar_mem
-          obtain ⟨fp, hfp⟩ := hpair_pq lbStar hlbStar_mem ubStar hubStar_mem
-          refine ⟨fp, fun b hbD hbz ↦ ?_⟩
-          rw [hfp b]
-          dsimp only
-          congr 1
-          ext m
-          rw [hmem_iff b m, Finset.mem_Icc]
-          have hbz0 : (fun i ↦ (b i : ZMod M_all)) = (fun i ↦ (b₀ i : ZMod M_all)) :=
-            hbz.trans hb₀z.symm
-          constructor
-          · rintro ⟨hlo, hhi⟩
-            refine ⟨fun zb hzb ↦ hzb_ok zb hzb b hbD, fun lb hlb ↦ ?_, fun ub hub ↦ ?_⟩
-            · exact ((hlb_order_const D hD b hbD b₀ hb₀D hbz0 lb hlb lbStar hlbStar_mem).2
-                (hlbStar_max lb (List.mem_toFinset.2 hlb))).trans hlo
-            · exact hhi.trans ((hub_order_const D hD b hbD b₀ hb₀D hbz0 ubStar hubStar_mem ub hub).2
-                (hubStar_min ub (List.mem_toFinset.2 hub)))
-          · rintro ⟨_, hlbs, hubs⟩
-            exact ⟨hlbs lbStar hlbStar_mem, hubs ubStar hubStar_mem⟩
-        · refine ⟨PiecewiseQuasiPolynomial.zero k, fun b hbD hbz ↦ ?_⟩
-          exact (hex ⟨b, hbD, hbz⟩).elim
-      choose fz hfz using hres
-      have : NeZero M_all := ⟨hM_all.ne'⟩
-      let hsum := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_sum
-        (Finset.univ : Finset (Fin k → ZMod M_all))
-        (fun z b ↦ if (fun i ↦ (b i : ZMod M_all)) = z then (fz z).eval b else 0)
-        (fun z _ ↦ PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_mulPeriodicIndicator
-          hM_all (fun w ↦ w = z) ⟨fz z, fun _ ↦ rfl⟩)
-      obtain ⟨fD, hfD⟩ := hsum
-      refine ⟨fD, fun b hbD ↦ ?_⟩
-      rw [hfD b]
-      dsimp only
-      rw [Finset.sum_eq_single (fun i ↦ (b i : ZMod M_all))]
-      · simp [hfz _ b hbD rfl]
-      · intro z _ hne; simp [hne.symm]
-      · intro h; exact (h (Finset.mem_univ _)).elim
-    · push Not at hzb_ok
-      obtain ⟨zb, hzb, b₀, hb₀D, hgt⟩ := hzb_ok
-      have hzb_all : zb ∈ allIneqs := List.mem_append_left _ (List.mem_append_left _ hzb)
-      have hnone : ∀ b ∈ D.carrier, ¬ (∑ i, zb.1 i * b i) ≤ zb.2 := by
-        rcases hdec D hD zb hzb_all with hall | hnone
-        · exact (not_le.2 hgt (hall b₀ hb₀D)).elim
-        · exact hnone
-      refine ⟨PiecewiseQuasiPolynomial.zero k, fun b hbD ↦ ?_⟩
-      rw [PiecewiseQuasiPolynomial.eval_zero]
-      symm
-      refine Finset.sum_eq_zero fun m hm ↦ ?_
-      have hcontr := (hmem_iff b m).1 hm
-      exact (hnone b hbD (hcontr.1 zb hzb)).elim
-  classical
-  let fOf (D : PolyhedralChamber k) : PiecewiseQuasiPolynomial k :=
-    if hD : D ∈ chambers then (hpiece D hD).choose else PiecewiseQuasiPolynomial.zero k
-  let f : PiecewiseQuasiPolynomial k :=
-    { pieces := chambers.flatMap fun D ↦ (fOf D).pieces.map fun p ↦ (D.inter p.1, p.2)
-      cover := fun b ↦ by
-        obtain ⟨D, hD, hbD⟩ := hcov b
-        obtain ⟨p, hp, hbp⟩ := (fOf D).cover b
-        exact ⟨(D.inter p.1, p.2),
-          List.mem_flatMap.2 ⟨D, hD, List.mem_map_of_mem hp⟩, by simp [hbD, hbp]⟩
-      disjoint := by
-        refine List.pairwise_flatMap.2 ⟨?_, ?_⟩
-        · intro D _
-          refine List.pairwise_map.2 ((fOf D).disjoint.imp fun h ↦ ?_)
-          simp only [PolyhedralChamber.carrier_inter]
-          exact h.mono Set.inter_subset_right Set.inter_subset_right
-        · refine hdisj.imp fun {D₁ D₂} h a ha b hb ↦ ?_
-          obtain ⟨p₁, _, rfl⟩ := List.mem_map.1 ha
-          obtain ⟨p₂, _, rfl⟩ := List.mem_map.1 hb
-          simp only [PolyhedralChamber.carrier_inter]
-          exact h.mono Set.inter_subset_left Set.inter_subset_left }
-  refine ⟨f, fun b ↦ ?_⟩
-  obtain ⟨D, hD, hbD⟩ := hcov b
-  obtain ⟨p, hp, hbp⟩ := (fOf D).cover b
-  have hmem : (D.inter p.1, p.2) ∈ f.pieces :=
-    List.mem_flatMap.2 ⟨D, hD, List.mem_map_of_mem hp⟩
-  rw [PiecewiseQuasiPolynomial.eval_eq_of_mem f hmem (by simp [hbD, hbp]),
-    ← PiecewiseQuasiPolynomial.eval_eq_of_mem (fOf D) hp hbp]
-  change (if h : D ∈ chambers then (hpiece D h).choose
-    else PiecewiseQuasiPolynomial.zero k).eval b = _
-  rw [dite_eq_left_of_eq_true (eq_true hD)]
-  exact (hpiece D hD).choose_spec b hbD
+    · rintro ⟨⟨hm₀, hm⟩, hC⟩
+      exact ⟨fun p hp h ↦ by simpa only [hstep, h, mul_zero, sub_zero] using hC p hp,
+        ⟨hm₀, fun B p hp hB ↦ by simpa using (hbnd (.inl rfl) hB b m).1 (hC p hp)⟩,
+        ⟨hm, fun B p hp hB ↦ by simpa using (hbnd (.inr rfl) hB b m).1 (hC p hp)⟩⟩
+    · rintro ⟨hz, ⟨hm₀, hlo⟩, ⟨hm, hup⟩⟩
+      refine ⟨⟨hm₀, hm⟩, fun p hp ↦ ?_⟩
+      rcases lt_trichotomy (av p) 0 with h | h | h
+      · obtain ⟨B, hB⟩ := hbnd_some (s := -1) (p := p) (by linarith)
+        exact (hbnd (.inr rfl) hB b m).2 (by simpa using hup B p hp hB)
+      · rw [hstep, h, mul_zero, sub_zero]; exact hz p hp h
+      · obtain ⟨B, hB⟩ := hbnd_some (s := 1) (p := p) (by linarith)
+        exact (hbnd (.inl rfl) hB b m).2 (by simpa using hlo B p hp hB)
+  -- Split `ℤ^k` by `zeroIneqs` and by the inequalities comparing any two bounds, and by residues
+  -- modulo the product `M` of all denominators.
+  let bounds := lo ++ up
+  let M : ℕ := (bounds.map (·.d)).prod
+  have hM : 0 < M := List.prod_pos fun d hd ↦ by
+    obtain ⟨B, _, rfl⟩ := List.mem_map.1 hd
+    exact B.pos
+  let pairs := bounds.flatMap fun B₁ ↦ bounds.flatMap fun B₂ ↦ B₁.pairIneqs 1 B₂
+  refine isPiecewiseQuasiPolynomial_of_decides hM (zeroIneqs ++ pairs) fun D hD b₀ hb₀ ↦ ?_
+  have hord {B₁ B₂} (h₁ : B₁ ∈ bounds) (h₂ : B₂ ∈ bounds) {b} (hb : b ∈ D.carrier)
+      (hbz : (fun i ↦ (b i : ZMod M)) = fun i ↦ (b₀ i : ZMod M)) :
+      B₁.val b ≤ B₂.val b ↔ B₁.val b₀ ≤ B₂.val b₀ := by
+    simpa only [one_mul] using RayBound.le_iff_of_modEq (.inl rfl)
+      (List.dvd_prod (List.mem_map_of_mem h₁)) (List.dvd_prod (List.mem_map_of_mem h₂))
+      (fun p hp ↦ hD p (List.mem_append_right _
+        (List.mem_flatMap.2 ⟨B₁, h₁, List.mem_flatMap.2 ⟨B₂, h₂, hp⟩⟩))) hb hb₀ hbz
+  by_cases hz : ∀ p ∈ zeroIneqs, ∑ i, p.1 i * b₀ i ≤ p.2
+  · -- On `D ∩ (b₀ + M ℤ^k)` the range of `m` is `[-B₁.val b, B₂.val b]` for the minimisers
+    -- `B₁ ∈ lo`, `B₂ ∈ up` at `b₀`.
+    obtain ⟨B₁, hB₁, hmin₁⟩ := lo.toFinset.exists_min_image (·.val b₀) ⟨B₀, by simp [lo]⟩
+    obtain ⟨B₂, hB₂, hmin₂⟩ := up.toFinset.exists_min_image (·.val b₀) ⟨Bℓ, by simp [up]⟩
+    rw [List.mem_toFinset] at hB₁ hB₂
+    obtain ⟨f, hf⟩ := sum_ray_interval_quasiPoly q v B₁ B₂
+    refine ⟨f, fun b hb hbz ↦ ?_⟩
+    rw [hf b]
+    refine Finset.sum_congr (Finset.ext fun m ↦ ?_) fun _ _ ↦ rfl
+    rw [hmem, Finset.mem_Icc, neg_le]
+    refine ⟨fun ⟨h₁, h₂⟩ ↦ ⟨fun p hp ↦ (hD p (List.mem_append_left _ hp) b₀ hb₀ b hb).1 (hz p hp),
+      fun B hB ↦ h₁.trans ?_, fun B hB ↦ h₂.trans ?_⟩, fun ⟨_, hlo, hup⟩ ↦ ⟨hlo B₁ hB₁, hup B₂ hB₂⟩⟩
+    · exact (hord (List.mem_append_left _ hB₁) (List.mem_append_left _ hB) hb hbz).2
+        (hmin₁ B (List.mem_toFinset.2 hB))
+    · exact (hord (List.mem_append_right _ hB₂) (List.mem_append_right _ hB) hb hbz).2
+        (hmin₂ B (List.mem_toFinset.2 hB))
+  · -- Some inequality with `p.1 · v = 0` fails on all of `D`, so the range of `m` is empty.
+    push Not at hz
+    obtain ⟨p, hp, hp₀⟩ := hz
+    refine ⟨zero k, fun b hb _ ↦ (eval_zero b).trans
+      (Finset.sum_eq_zero fun m hm ↦ absurd ?_ (not_le.2 hp₀)).symm⟩
+    exact (hD p (List.mem_append_left _ hp) b hb b₀ hb₀).1 (((hmem b m).1 hm).1 p hp)
+
 
 private theorem sum_ray_piecewiseQuasiPoly {k : ℕ} {g : (Fin k → ℤ) → ℚ}
     (hg : PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial g) (v : Fin k → ℤ)
@@ -880,54 +545,29 @@ theorem vectorPartitionCount_isPiecewiseQuasiPolynomial {s k : ℕ}
             rw [this, map_zero] at hx; exact hb hx.symm⟩
         have : Fintype {x : Fin 0 → ℕ // A (fun i ↦ (x i : ℤ)) = b} := Fintype.ofIsEmpty
         rw [Nat.card_eq_fintype_card, Fintype.card_eq_zero]; simp [hb]
+    -- Chambers deciding `± yᵢ ≤ 0` for all `i` either are `{0}` or avoid `0`.
     let zeroIneqs : List ((Fin k → ℤ) × ℤ) :=
       (List.finRange k).flatMap fun i ↦ [(Pi.single i (1 : ℤ), 0), (Pi.single i (-1 : ℤ), 0)]
-    let chambers := PiecewiseQuasiPolynomial.splitPartitionList
-      [PolyhedralChamber.univ k] zeroIneqs
-    have hcov := PiecewiseQuasiPolynomial.splitPartitionList_cover
-      (chambers := [PolyhedralChamber.univ k])
-      (fun y ↦ ⟨PolyhedralChamber.univ k, by simp, by simp⟩) zeroIneqs
-    have hdisj := PiecewiseQuasiPolynomial.splitPartitionList_disjoint
-      (chambers := [PolyhedralChamber.univ k]) (by simp) zeroIneqs
-    have hdec := PiecewiseQuasiPolynomial.splitPartitionList_decides
-      [PolyhedralChamber.univ k] zeroIneqs
-    classical
-    let f : PiecewiseQuasiPolynomial k :=
-      { pieces := chambers.map fun C ↦
-          (C, if (0 : Fin k → ℤ) ∈ C.carrier then QuasiPolynomial.const k 1
-              else QuasiPolynomial.zero k)
-        cover := fun b ↦ by
-          obtain ⟨C, hC, hbC⟩ := hcov b
-          exact ⟨_, List.mem_map_of_mem hC, hbC⟩
-        disjoint := List.pairwise_map.2 (hdisj.imp fun h ↦ h) }
-    refine ⟨f, fun b ↦ ?_⟩
-    dsimp only
-    rw [heq b]
-    obtain ⟨C, hC, hbC⟩ := hcov b
-    rw [PiecewiseQuasiPolynomial.eval_eq_of_mem f (List.mem_map_of_mem hC) hbC]
-    have hzero_iff : (0 : Fin k → ℤ) ∈ C.carrier ↔ b = 0 := by
-      constructor
-      · intro h0C
-        ext i
-        have hi1 : (Pi.single i (1 : ℤ), (0 : ℤ)) ∈ zeroIneqs :=
-          List.mem_flatMap.2 ⟨i, List.mem_finRange i, by simp⟩
-        have hi2 : (Pi.single i (-1 : ℤ), (0 : ℤ)) ∈ zeroIneqs :=
-          List.mem_flatMap.2 ⟨i, List.mem_finRange i, by simp⟩
-        have hle1 : b i ≤ 0 := by
-          rcases hdec C hC _ hi1 with hall | hnone
-          · simpa [Pi.single_apply] using hall b hbC
-          · exact (hnone 0 h0C (by simp)).elim
-        have hle2 : -b i ≤ 0 := by
-          rcases hdec C hC _ hi2 with hall | hnone
-          · simpa [Pi.single_apply] using hall b hbC
-          · exact (hnone 0 h0C (by simp)).elim
-        rw [Pi.zero_apply]; omega
-      · rintro rfl; exact hbC
-    by_cases hb : b = 0
-    · have h0 : (0 : Fin k → ℤ) ∈ C.carrier := hzero_iff.2 hb
-      simp [hb, h0]
-    · have h0 : (0 : Fin k → ℤ) ∉ C.carrier := fun h ↦ hb (hzero_iff.1 h)
-      simp [hb, h0]
+    have hzero (y : Fin k → ℤ) : y = 0 ↔ ∀ p ∈ zeroIneqs, ∑ i, p.1 i * y i ≤ p.2 := by
+      refine ⟨?_, fun h ↦ funext fun i ↦ ?_⟩
+      · rintro rfl p hp
+        obtain ⟨i, -, hp⟩ := List.mem_flatMap.1 hp
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+        rcases hp with rfl | rfl <;> simp
+      · have h₁ := h (Pi.single i 1, 0) (List.mem_flatMap.2 ⟨i, List.mem_finRange i, by simp⟩)
+        have h₂ := h (Pi.single i (-1), 0) (List.mem_flatMap.2 ⟨i, List.mem_finRange i, by simp⟩)
+        simp only [Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
+          ↓reduceIte, Int.reduceNeg, neg_mul, Left.neg_nonpos_iff] at h₁ h₂
+        rw [Pi.zero_apply]
+        omega
+    simp only [heq]
+    refine isPiecewiseQuasiPolynomial_of_decides one_pos zeroIneqs fun C hC b₀ hb₀ ↦
+      ⟨PiecewiseQuasiPolynomial.ofQuasiPolynomial
+        (QuasiPolynomial.const k (if b₀ = 0 then 1 else 0)), fun b hb _ ↦ ?_⟩
+    have hb0 : b = 0 ↔ b₀ = 0 := by
+      rw [hzero, hzero]
+      exact forall₂_congr fun p hp ↦ hC p hp b hb b₀ hb₀
+    simp only [PiecewiseQuasiPolynomial.eval_ofQuasiPolynomial, QuasiPolynomial.eval_const, hb0]
   | succ s ih =>
     let A' : (Fin s → ℤ) →+ (Fin k → ℤ) :=
       A.comp
@@ -977,7 +617,7 @@ theorem vectorPartitionCount_isPiecewiseQuasiPolynomial {s k : ℕ}
             {y : Fin s → ℕ // A' (fun i ↦ (y i : ℤ)) = b - (m : ℤ) • v} :=
         { toFun := fun ⟨x, hx⟩ ↦
             ⟨⟨(x (Fin.last s) : ℤ), Finset.mem_Icc.2 ⟨Int.natCast_nonneg _, by
-              rw [le_intFloorDiv_iff hℓv]
+              rw [Int.le_ediv_iff_mul_le hℓv]
               have h1 := congrArg ℓ (hdecomp x)
               rw [hx, map_add, map_zsmul, zsmul_eq_mul, Int.cast_id] at h1
               have h2 := hℓ_nonneg (fun i ↦ x i.castSucc)

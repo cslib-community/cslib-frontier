@@ -25,7 +25,7 @@ or bridge participates in their statements or derivations.
 
 * `ComputableInPolyTime.comp`, `.trans`, `.pair`, `.ite`, `.foldl`: direct closure rules.
 * `ComputableInPolyTime.fst`, `.snd`: ordinary encoded-pair projections.
-* `ComputableInPolyTime.frame`, `.undelimit`, `.dropDelimited`: total word framing and parsers.
+* `ComputableInPolyTime.delimit`, `.undelimit`, `.dropDelimited`: total word framing and parsers.
 -/
 
 public section
@@ -59,8 +59,8 @@ private theorem of_computesPlain {f : α → β} {k : ℕ} {State : Type} [Finit
 
 /-- Frame a raw word with the existing streaming encoder. -/
 @[fun_prop]
-theorem frame : ComputableInPolyTime Turing.MultiTapeTM.frame encBits encBits :=
-  (ComputableInDegree.of_frame (fun _ => rfl)).computableInPolyTime
+theorem delimit : ComputableInPolyTime Cslib.Encoding.delimit encBits encBits :=
+  (ComputableInDegree.of_delimit (fun _ => rfl)).computableInPolyTime
 
 /-- Read the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]

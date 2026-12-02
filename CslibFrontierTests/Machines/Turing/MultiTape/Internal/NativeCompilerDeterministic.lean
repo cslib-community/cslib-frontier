@@ -41,7 +41,7 @@ example :
       (Universal.stepWith description cfg none).1.inputPos = 1 ∧
       (Universal.stepWith description cfg none).2 = some 3 ∧
       stepWithCompiler.outputBits (description, cfg, none) =
-        (encPair eCfg eSym (Universal.stepWith description cfg none)).length := by
+        (encProd eCfg eSym (Universal.stepWith description cfg none)).length := by
   decide
 
 /-- Complete stepping includes retained input-symbol lookup at both blank boundaries. -/
@@ -49,7 +49,7 @@ example :
     let cfg : SCfg := ⟨some 0, 0, []⟩
     let description : Desc := ⟨0, 0, []⟩
     stepCompiler.outputBits (description, [], cfg) =
-      (encPair eCfg eSym (Universal.step description [] cfg)).length :=
+      (encProd eCfg eSym (Universal.step description [] cfg)).length :=
   rfl
 
 end CslibFrontierTests.Machines.Turing.MultiTape.Internal.NativeCompilerDeterministic

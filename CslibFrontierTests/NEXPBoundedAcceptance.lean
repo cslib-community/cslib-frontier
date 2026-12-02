@@ -47,7 +47,7 @@ example : (⟨acceptDesc, [true], 1⟩ : NEXPBoundedAcceptanceInstance) ∈ NEXP
   NEXPBoundedAcceptance.mem_iff.mpr ⟨[false], by decide, by decide⟩
 
 example :
-    NEXPBoundedAcceptance.verifier (⟨acceptDesc, [true], 1⟩, frame [false] ++ [false]) = true :=
+    NEXPBoundedAcceptance.verifier (⟨acceptDesc, [true], 1⟩, delimit [false] ++ [false]) = true :=
   (NEXPBoundedAcceptance.verifier_eq_true_iff _).mpr (by decide)
 
 example (d : Desc) (x c : List Bool) :

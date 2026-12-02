@@ -98,7 +98,59 @@ class AssessTests(unittest.TestCase):
     def test_failed_required_check_is_refused(self) -> None:
         status, reasons = queue_pr.assess(pr(check_run(conclusion="FAILURE")), SHA)
         self.assertEqual(status, "refused")
+        self.assertEqual(len(reasons), 1)
         self.assertIn("ci-checks", reasons[0])
+
+    def test_failed_optional_check_refuses_until_newer_rerun_succeeds(self) -> None:
+        for conclusion in ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"):
+            with self.subTest(conclusion=conclusion):
+                status, reasons = queue_pr.assess(
+                    pr(check_run(), check_run("playground", conclusion=conclusion)), SHA)
+                self.assertEqual(status, "refused")
+                self.assertIn("playground", reasons[0])
+        # Non-required check with missing app ID is still refused.
+        no_app = {"name": "playground", "status": "COMPLETED", "conclusion": "FAILURE",
+                  "startedAt": "2026-11-07T10:00:00Z", "checkSuite": None}
+        self.assertEqual(queue_pr.assess(pr(check_run(), no_app), SHA)[0], "refused")
+        # A newer successful rerun of the same (name, app) clears the older failure.
+        failed = check_run("playground", conclusion="FAILURE", started="2026-11-07T10:00:00Z")
+        rerun_ok = check_run("playground", conclusion="SUCCESS", started="2026-11-07T11:00:00Z")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, rerun_ok), SHA), ("ready", []))
+        # A success from a different app does not clear app 15368's failure.
+        other_app_ok = check_run("playground", conclusion="SUCCESS",
+                                 started="2026-11-07T11:00:00Z", app=999)
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, other_app_ok), SHA)[0], "refused")
+        # An in-flight rerun (QUEUED or IN_PROGRESS) does not mask an older completed failure.
+        queued = check_run("playground", status="QUEUED", conclusion=None, started=None)
+        in_prog = check_run("playground", status="IN_PROGRESS", conclusion=None,
+                            started="2026-11-07T11:00:00Z")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, queued), SHA)[0], "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, in_prog), SHA)[0], "refused")
+        # A completed run with startedAt=None does not outrank a timestamped completed run.
+        unstarted_skip = check_run("playground", conclusion="SKIPPED", started=None)
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, unstarted_skip), SHA)[0],
+                         "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), unstarted_skip, failed), SHA)[0],
+                         "refused")
+        # A startedAt=None STARTUP_FAILURE still refuses until a later timestamped SUCCESS arrives.
+        startup_fail = check_run("playground", conclusion="STARTUP_FAILURE", started=None)
+        self.assertEqual(queue_pr.assess(pr(check_run(), startup_fail), SHA)[0], "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), startup_fail, rerun_ok), SHA),
+                         ("ready", []))
+        # An optional failure refuses immediately even while the required check is still running.
+        running_req = check_run(status="IN_PROGRESS", conclusion=None)
+        self.assertEqual(queue_pr.assess(pr(running_req, failed), SHA)[0], "refused")
+
+    def test_skipped_neutral_cancelled_and_running_optional_checks_do_not_block(self) -> None:
+        extras = [
+            check_run("lean-checks", conclusion="SKIPPED"),
+            check_run("pr-notices", conclusion="NEUTRAL"),
+            check_run("playground", conclusion="CANCELLED"),
+            check_run("docs", conclusion="STALE"),
+            check_run("guide", status="IN_PROGRESS", conclusion=None),
+            {},  # non-CheckRun StatusContext placeholder
+        ]
+        self.assertEqual(queue_pr.assess(pr(check_run(), *extras), SHA), ("ready", []))
 
     def test_running_or_missing_required_check_is_pending(self) -> None:
         self.assertEqual(queue_pr.assess(pr(check_run(status="IN_PROGRESS", conclusion=None)),
@@ -228,6 +280,14 @@ class PaginationTests(unittest.TestCase):
             first_page(check_run(conclusion="FAILURE", started="2026-11-07T11:00:00Z")),
             later_page(check_run()))
         self.assertEqual(status, 1)
+        self.assertEqual(len(calls), 2)
+
+    def test_later_page_optional_check_failure_is_refused(self) -> None:
+        status, out, calls = self.run_main(
+            first_page(check_run()),
+            later_page(check_run("playground", conclusion="FAILURE")))
+        self.assertEqual(status, 1, out)
+        self.assertIn("playground", out)
         self.assertEqual(len(calls), 2)
 
     def test_wrong_or_missing_commit_cannot_supply_a_later_page(self) -> None:
@@ -538,8 +598,15 @@ NOW = queue_pr.datetime.datetime(2026, 11, 25, 5, 0, tzinfo=queue_pr.datetime.ti
 HEAD_TIME = "2026-11-25T03:00:00Z"
 
 
-def post(body: str, posted: str = "2026-11-25T04:00:00Z", url: str = "c") -> queue_pr.ReviewPost:
-    return queue_pr.ReviewPost(url, posted, body)
+def post(body: str, posted: str = "2026-11-25T04:00:00Z", url: str = "c", *,
+         author: str = "fleet-account", writer: bool = True) -> queue_pr.ReviewPost:
+    return queue_pr.ReviewPost(url, posted, body, author, writer)
+
+
+def outside(body: str, posted: str = "2026-11-25T04:00:00Z",
+            url: str = "outside") -> queue_pr.ReviewPost:
+    """A post from an account without write access."""
+    return post(body, posted, url, author="mallory", writer=False)
 
 
 def approve(posted: str = "2026-11-25T04:00:00Z", sha: str = SHA, by: str = "rev-a",
@@ -578,12 +645,38 @@ class ReviewRecordTests(unittest.TestCase):
     def test_a_hold_named_in_the_approval_itself_refuses(self) -> None:
         named = post(f"**APPROVE** at {SHA} by rev-a\n\nHOLD owner=maintainer "
                      "until=2026-11-26T00:00Z reason=migration first", "2026-11-25T04:00:00Z")
-        self.assertRefused(self.check(named), "HOLD owner=maintainer", "migration first")
+        self.assertRefused(self.check(named), "HOLD owner=maintainer", "migration first",
+                           "posted from the `SamuelSchlesinger` account")
         for by in ("maintainer", "SamuelSchlesinger"):
-            self.assertEqual(self.check(named, post(f"HOLD-RELEASED by={by} reason=done",
-                                                    "2026-11-25T04:10:00Z"))[0], [])
+            for account in ("SamuelSchlesinger", "samuelschlesinger"):
+                released = post(f"HOLD-RELEASED by={by} reason=done", "2026-11-25T04:10:00Z",
+                                author=account)
+                self.assertEqual(self.check(named, released)[0], [])
         self.assertRefused(self.check(named, post("HOLD-RELEASED by=rev-a reason=done",
-                                                  "2026-11-25T04:10:00Z")), "owner=maintainer")
+                                                  "2026-11-25T04:10:00Z",
+                                                  author="SamuelSchlesinger")),
+                           "owner=maintainer")
+
+    def test_the_maintainers_hold_is_released_only_from_the_maintainers_account(self) -> None:
+        for owner in ("maintainer", "SamuelSchlesinger"):
+            hold = post(f"HOLD owner={owner} until=2026-11-26T00:00Z reason=statement review",
+                        "2026-11-25T03:30:00Z", "hold")
+            for by in ("maintainer", "SamuelSchlesinger"):
+                line = f"HOLD-RELEASED by={by} reason=reviewed"
+                with self.subTest(owner=owner, by=by):
+                    # Typing the maintainer's name from another account, with or without write
+                    # access, releases nothing.
+                    for other in (post(line, "2026-11-25T04:10:00Z", author="other-fleet"),
+                                  post(line, "2026-11-25T04:10:00Z", author=""),
+                                  outside(line, "2026-11-25T04:10:00Z")):
+                        self.assertRefused(self.check(hold, approve(), other), f"owner={owner}")
+                    own = post(line, "2026-11-25T04:10:00Z", author="SamuelSchlesinger")
+                    self.assertEqual(self.check(hold, approve(), own)[0], [])
+        # Another owner's hold is still released by its id, from any account with write access.
+        hold = post("HOLD owner=rev-b until=2026-11-26T00:00Z reason=x", "2026-11-25T03:30:00Z")
+        release = post("HOLD-RELEASED by=rev-b reason=done", "2026-11-25T04:10:00Z",
+                       author="other-fleet")
+        self.assertEqual(self.check(hold, approve(), release)[0], [])
 
     def test_records_in_fenced_code_blocks_are_examples_not_records(self) -> None:
         example = post("Use this form:\n```\nHOLD owner=rev-b until=2026-11-25T08:00Z reason=x\n"
@@ -640,18 +733,109 @@ class ReviewRecordTests(unittest.TestCase):
                 claims = [r for r in self.check(*posts)[0] if "claims review" in r]
                 self.assertEqual(claims == [], ends, claims)
 
+    def test_claim_released_ends_only_the_matching_reviewers_earlier_claim_at_the_head(self) -> None:
+        claim = post(f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z",
+                     "2026-11-25T04:40:00Z", "claim")
+        released = post(f"CLAIM-RELEASED head={SHA} by=rev-b reason=already reviewed",
+                        "2026-11-25T04:45:00Z")
+        self.assertEqual(self.check(approve(), claim, released), ([], []))
+        bold_with_hold_word = post(
+            f"  **CLAIM-RELEASED head={SHA} by=rev-b reason=holding off for another reviewer**",
+            "2026-11-25T04:45:00Z")
+        self.assertEqual(self.check(approve(), claim, bold_with_hold_word), ([], []))
+        same_post = post(
+            f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z\n"
+            f"CLAIM-RELEASED head={SHA} by=rev-b reason=yielded to earlier claim",
+            "2026-11-25T04:40:00Z")
+        self.assertEqual(self.check(approve(), same_post), ([], []))
+        by_other = post(f"CLAIM-RELEASED head={SHA} by=rev-c reason=impatient",
+                        "2026-11-25T04:45:00Z")
+        self.assertRefused(self.check(approve(), claim, by_other),
+                           "`rev-b` claims review", f"CLAIM-RELEASED head={SHA} by=rev-b")
+        other_head = post(f"CLAIM-RELEASED head={'b' * 40} by=rev-b reason=stale",
+                          "2026-11-25T04:45:00Z")
+        self.assertRefused(self.check(approve(), claim, other_head), "`rev-b` claims review")
+        fenced = post(f"```\nCLAIM-RELEASED head={SHA} by=rev-b reason=example\n```",
+                      "2026-11-25T04:45:00Z")
+        self.assertRefused(self.check(approve(), claim, fenced), "`rev-b` claims review")
+        reclaimed = post(f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:35Z",
+                         "2026-11-25T04:50:00Z")
+        self.assertRefused(self.check(approve(), claim, released, reclaimed),
+                           "`rev-b` claims review")
+
     def test_request_changes_after_the_newest_approval_at_the_head_refuses(self) -> None:
         changes = post(f"**REQUEST_CHANGES** at `{SHA[:12]}` by `rev-b`\n\nThe name overclaims.",
                        "2026-11-25T04:30:00Z", "changes")
         self.assertRefused(self.check(approve(), changes), "**REQUEST_CHANGES**", "changes")
         self.assertRefused(self.check(changes), "**REQUEST_CHANGES**")
-        self.assertEqual(self.check(changes, approve("2026-11-25T04:40:00Z"))[0], [])
+        self.assertEqual(
+            self.check(changes, approve("2026-11-25T04:40:00Z", by="rev-b"))[0], [])
         at_old_head = post(f"**REQUEST_CHANGES** at {'b' * 40}", "2026-11-25T04:30:00Z")
         self.assertEqual(self.check(approve(), at_old_head)[0], [])
         not_first_line = post(f"Note\n**REQUEST_CHANGES** at {SHA}", "2026-11-25T04:30:00Z")
         self.assertEqual(self.check(approve(), not_first_line)[0], [])
         short = post("**REQUEST_CHANGES** at aaaaaa", "2026-11-25T04:30:00Z")
         self.assertEqual(self.check(approve(), short)[0], [])
+
+    def test_cross_reviewer_override_requires_supersedes_with_reason(self) -> None:
+        changes = post(f"**REQUEST_CHANGES** at `{SHA[:12]}` by `rev-b`\n\nThe name overclaims.",
+                       "2026-11-25T04:30:00Z", "https://example.test/rc1")
+        # Plain approval from a different reviewer is refused with URL, reviewer ID and format.
+        self.assertRefused(
+            self.check(changes, approve("2026-11-25T04:40:00Z", by="rev-a")),
+            "https://example.test/rc1", "rev-b", "Supersedes: rev-b — <reason>")
+        # Empty/punctuation reasons, wrong IDs, partial token matches and fenced lines fail.
+        for extra in (
+                "Supersedes: rev-b",
+                "Supersedes: rev-b —",
+                "Supersedes: rev-b — . — - :",
+                "Supersedes: rev-b -   ",
+                "Supersedes: rev-b: ...",
+                "Supersedes: rev-b — ,",
+                "Supersedes: rev-b — \t , ; \t",
+                "**Supersedes: rev-b —**",
+                "Supersedes: rev-c — addressed",
+                "Supersedes: rev-b2 — addressed",
+                "Supersedes: rev-b-2 — addressed",
+                "Supersedes: rev-b.1 — addressed",
+                "Supersedes: old-rev-b — addressed",
+                "Supersedes: rev-c — disagrees with rev-b",
+                "```\nSupersedes: rev-b — addressed\n```",
+                "~~~text\nSupersedes: rev-b — addressed\n~~~"):
+            with self.subTest(rejected=extra):
+                override = post(f"**APPROVE** at {SHA} by rev-a\n\n{extra}",
+                                "2026-11-25T04:40:00Z", "app")
+                self.assertRefused(self.check(changes, override),
+                                   "https://example.test/rc1", "rev-b")
+        # Valid unfenced Supersedes lines (with —, -, :, backticks, bullet/bold) clear it.
+        for extra in (
+                "Supersedes: rev-b — name matches cited theorem",
+                "Supersedes: rev-b - name matches cited theorem",
+                "Supersedes: rev-b: name matches cited theorem",
+                "Supersedes: `rev-b` — name matches cited theorem",
+                "- **Supersedes:** rev-b — name matches cited theorem",
+                "1. **Supersedes**: rev-b — name matches cited theorem"):
+            with self.subTest(accepted=extra):
+                override = post(f"**APPROVE** at {SHA} by rev-a\n\n{extra}",
+                                "2026-11-25T04:40:00Z", "app")
+                self.assertEqual(self.check(changes, override)[0], [])
+
+    def test_unlabelled_request_changes_requires_supersedes_reason(self) -> None:
+        changes = post(f"**REQUEST_CHANGES** at {SHA}\n\nMissing check.",
+                       "2026-11-25T04:30:00Z", "https://example.test/rc-anon")
+        for body in (
+                f"**APPROVE** at {SHA}\n\nLooks fine.",
+                f"**APPROVE** at {SHA} by rev-a\n\nLooks fine.",
+                f"**APPROVE** at {SHA} by rev-a\n\nSupersedes:  .—-:",
+                f"**APPROVE** at {SHA} by rev-a\n\nSupersedes: \t,\t",
+                f"**APPROVE** at {SHA} by rev-a\n\n```\nSupersedes: fixed\n```"):
+            with self.subTest(rejected=body):
+                self.assertRefused(
+                    self.check(changes, post(body, "2026-11-25T04:40:00Z")),
+                    "https://example.test/rc-anon", "Supersedes: <reason>")
+        cleared = post(f"**APPROVE** at {SHA} by rev-a\n\nSupersedes: check already present",
+                       "2026-11-25T04:40:00Z")
+        self.assertEqual(self.check(changes, cleared)[0], [])
 
     def test_free_text_holds_since_the_approval_are_advisories_not_refusals(self) -> None:
         before = post("Hold until #10 lands.", "2026-11-25T03:30:00Z", "before")
@@ -670,6 +854,100 @@ class ReviewRecordTests(unittest.TestCase):
         structured = post("HOLD owner=rev-b until=2026-11-25T04:10Z reason=expired",
                           "2026-11-25T04:05:00Z")
         self.assertEqual(self.check(approve(), structured), ([], []))
+
+
+class RecordAuthorTests(unittest.TestCase):
+    """Records and verdicts count only from accounts with write access."""
+
+    def check(self, *posts: queue_pr.ReviewPost, reviewer: str | None = None):
+        return queue_pr.review_record_check(list(posts), SHA, now=NOW, since=HEAD_TIME,
+                                            reviewer=reviewer)
+
+    def assertRefused(self, result, *fragments: str) -> None:
+        self.assertTrue(any(all(f in r for f in fragments) for r in result[0]),
+                        f"no refusal mentions {fragments}: {result[0]}")
+
+    def test_an_outside_release_does_not_release_a_hold(self) -> None:
+        hold = post("HOLD owner=rev-b until=2026-11-25T08:00Z reason=lower PR",
+                    "2026-11-25T03:30:00Z", "hold")
+        release = "HOLD-RELEASED by=rev-b reason=landed"
+        self.assertRefused(self.check(hold, approve(), outside(release, "2026-11-25T04:30:00Z")),
+                           "HOLD owner=rev-b")
+        self.assertEqual(self.check(hold, approve(), post(release, "2026-11-25T04:30:00Z"))[0], [])
+
+    def test_an_outside_hold_claim_or_request_for_changes_blocks_nothing(self) -> None:
+        for body in ("HOLD owner=mallory until=2026-11-26T00:00Z reason=never",
+                     f"CLAIM review head={SHA} by=mallory until=2026-11-25T05:30Z",
+                     f"**REQUEST_CHANGES** at {SHA} by mallory\n\nNo."):
+            with self.subTest(body=body.splitlines()[0]):
+                self.assertEqual(self.check(approve(), outside(body, "2026-11-25T04:50:00Z")),
+                                 ([], []))
+                self.assertNotEqual(self.check(approve(), post(body, "2026-11-25T04:50:00Z"))[0],
+                                    [])
+
+    def test_an_outside_verdict_or_release_does_not_end_a_claim(self) -> None:
+        claim = post(f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z",
+                     "2026-11-25T04:40:00Z", "claim")
+        for body in (f"**REQUEST_CHANGES** at {SHA} by rev-b\n\nNo.",
+                     f"CLAIM-RELEASED head={SHA} by=rev-b reason=done"):
+            with self.subTest(body=body.splitlines()[0]):
+                self.assertRefused(self.check(approve(), claim,
+                                              outside(body, "2026-11-25T04:50:00Z")),
+                                   "`rev-b` claims review")
+        ended = post(f"CLAIM-RELEASED head={SHA} by=rev-b reason=done", "2026-11-25T04:50:00Z")
+        self.assertEqual(self.check(approve(), claim, ended)[0], [])
+
+    def test_an_outside_approval_does_not_clear_a_request_for_changes(self) -> None:
+        changes = post(f"**REQUEST_CHANGES** at {SHA} by rev-b\n\nThe name overclaims.",
+                       "2026-11-25T04:30:00Z", "changes")
+        for body in (f"**APPROVE** at {SHA} by rev-b\n\nFixed.",
+                     f"**APPROVE** at {SHA} by rev-c\n\nSupersedes: rev-b — not blocking"):
+            with self.subTest(body=body.splitlines()[-1]):
+                self.assertRefused(
+                    self.check(approve("2026-11-25T04:00:00Z"), changes,
+                               outside(body, "2026-11-25T04:40:00Z")),
+                    "**REQUEST_CHANGES**", "(changes)", "not followed by a later **APPROVE**")
+                self.assertEqual(self.check(changes, post(body, "2026-11-25T04:40:00Z"))[0], [])
+
+    def test_an_approval_that_does_not_count_refuses_while_it_is_the_only_one(self) -> None:
+        forged = outside(f"**APPROVE** at {SHA} by rev-a\n\nScope: whole", url="forged")
+        self.assertRefused(self.check(forged), "the only **APPROVE** at aaaaaaaaaaaa",
+                           "`mallory`", "forged", "write access")
+        self.assertRefused(self.check(approve(sha="b" * 40), forged), "the only **APPROVE**")
+        self.assertRefused(
+            self.check(post(f"**APPROVE** at {SHA}", author="", writer=False)), "`no account`")
+        # With an approval that counts, or with none claimed at this head, it has no say.
+        self.assertEqual(self.check(approve(), forged)[0], [])
+        self.assertEqual(self.check(outside(f"**APPROVE** at {'b' * 40} by rev-a"))[0], [])
+        self.assertEqual(self.check(outside("Looks approved to me."))[0], [])
+
+    def test_free_text_from_any_account_is_still_an_advisory(self) -> None:
+        note = outside("Please hold this until I push the fix.\n"
+                       "HOLD owner=mallory until=2026-11-26T00:00Z reason=mine",
+                       "2026-11-25T04:30:00Z", "note")
+        self.assertEqual(self.check(approve(), note),
+                         ([], ["note: Please hold this until I push the fix."]))
+
+    def test_ignored_records_lists_what_did_not_count(self) -> None:
+        long_hold = f"HOLD owner=m until=2026-11-26T00:00Z reason={'x' * 200}"
+        posts = [
+            approve(),
+            outside(f"**APPROVE** at {SHA} by rev-a (agent)\n\nSupersedes: rev-b — fine\n"
+                    "```\nHOLD owner=example until=2026-11-26T00:00Z reason=quoted\n```",
+                    url="u1"),
+            outside("Thanks!\n  **HOLD-RELEASED by=maintainer reason=ok\n"
+                    f"CLAIM review head={'b' * 40} by=m until=2026-11-25T05:30Z", url="u2"),
+            post(long_hold, url="u3", author="", writer=False),
+            outside("No records here, only a hold in prose.", url="u4"),
+        ]
+        self.assertEqual(queue_pr.ignored_records(posts), [
+            f"u1 (`mallory`): **APPROVE** at {SHA} by rev-a (agent)",
+            "u2 (`mallory`): **HOLD-RELEASED by=maintainer reason=ok",
+            f"u2 (`mallory`): CLAIM review head={'b' * 40} by=m until=2026-11-25T05:30Z",
+            f"u3 (`no account`): {long_hold[:97]}...",
+        ])
+        self.assertEqual(queue_pr.ignored_records([approve(), post("HOLD-RELEASED by=x reason=y")]),
+                         [])
 
 
 class ReviewRecordMainTests(unittest.TestCase):
@@ -709,6 +987,57 @@ class ReviewRecordMainTests(unittest.TestCase):
         self.assertIn("nit: Holding off on a nit; not blocking.", out)
         api.assert_called_once_with(queue_pr.ENQUEUE, id="PR_1", sha=SHA)
 
+    def test_ignored_records_are_printed_and_alone_do_not_block(self) -> None:
+        noise = [outside(f"HOLD-RELEASED by=rev-{n} reason=x", f"2026-11-25T04:{n:02}:00Z",
+                         f"n{n}") for n in range(12)]
+        result, out, _, _, api = self.run_main([[approve(), *noise]])
+        self.assertEqual(result, 0, out)
+        self.assertIn("Advisory: review records count only from accounts with write access", out)
+        self.assertIn("  n11 (`mallory`): HOLD-RELEASED by=rev-11 reason=x\n", out)
+        self.assertIn("  n2 (`mallory`)", out)
+        self.assertNotIn("  n1 (`mallory`)", out)
+        self.assertIn("  ... and 2 earlier\n", out)
+        api.assert_called_once_with(queue_pr.ENQUEUE, id="PR_1", sha=SHA)
+        result, out, _, _, api = self.run_main([[approve()]])
+        self.assertEqual(result, 0, out)
+        self.assertNotIn("Advisory", out)
+
+    def test_an_approval_from_an_account_without_write_access_is_not_queued_on(self) -> None:
+        forged = outside(f"**APPROVE** at {SHA} by rev-a\n\nLooks right.", url="forged")
+        release = outside("HOLD-RELEASED by=maintainer reason=fine", "2026-11-25T04:10:00Z", "r")
+        result, out, _, _, api = self.run_main([[forged]])
+        self.assertEqual(result, 1, out)
+        self.assertIn("#12 not queued: the only **APPROVE** at aaaaaaaaaaaa is from `mallory`", out)
+        self.assertIn(f"  forged (`mallory`): **APPROVE** at {SHA} by rev-a", out)
+        api.assert_not_called()
+        hold = post("HOLD owner=maintainer until=2026-11-26T00:00Z reason=statement review",
+                    "2026-11-25T03:30:00Z", "hold")
+        result, out, _, _, api = self.run_main([[hold, approve(), release]])
+        self.assertEqual(result, 1, out)
+        self.assertIn("#12 not queued: HOLD owner=maintainer", out)
+        self.assertIn("  r (`mallory`): HOLD-RELEASED by=maintainer reason=fine", out)
+        api.assert_not_called()
+
+    def test_a_404_for_a_permission_stops_without_enqueuing(self) -> None:
+        # A hold whose account answers 404 for its permission, as GitHub does for a token that
+        # may not read it as well as for a name it does not know. Either way the hold must not
+        # be dropped and the head queued, and no further lookup is tried.
+        hold = [{"id": 1, "html_url": "hold", "created_at": "2026-11-25T04:10:00Z",
+                 "user": {"login": "fleet-account"},
+                 "body": "HOLD owner=rev-b until=2026-11-26T00:00Z reason=lower PR"}]
+        pages = [subprocess.CompletedProcess([], 0, json.dumps(hold), ""),
+                 subprocess.CompletedProcess([], 0, "[]", "")]
+        for answer in (NOT_FOUND, NOT_A_USER):
+            with self.subTest(answer=answer.stderr), \
+                 patch.object(queue_pr.subprocess, "run",
+                              side_effect=[*pages, answer, NOT_FOUND]) as run:
+                result, out, _, _, api = self.run_main(REAL_FETCH_REVIEW_POSTS)
+            self.assertEqual(result, 2, out)
+            self.assertIn("queue_pr: cannot read the repository permission of `fleet-account`",
+                          out)
+            self.assertEqual(run.call_count, 3)
+            api.assert_not_called()
+
     def test_unreadable_records_stop_without_enqueuing(self) -> None:
         result, out, _, _, api = self.run_main(queue_pr.GhError("HTTP 502"))
         self.assertEqual(result, 2, out)
@@ -725,9 +1054,11 @@ class RecordRefusalTests(unittest.TestCase):
     AFTER = "2026-12-08T04:00:00Z"
     ANSWERS = "\n".join(f"{label}: checked `x`" for label in queue_pr.RECORD_LABELS)
 
-    def verdict(self, sha: str, text: str, kind: str = "APPROVE", posted: str = AFTER):
+    def verdict(self, sha: str, text: str, kind: str = "APPROVE", posted: str = AFTER,
+                writer: bool = True):
         return queue_pr.ReviewPost(f"u-{sha[0]}", posted,
-                                   f"**{kind}** at {sha} by rev-a\n\n{text}")
+                                   f"**{kind}** at {sha} by rev-a\n\n{text}",
+                                   "fleet-account" if writer else "mallory", writer)
 
     def check(self, *posts: queue_pr.ReviewPost) -> str | None:
         return queue_pr.record_refusal(list(posts), SHA)
@@ -774,6 +1105,19 @@ class RecordRefusalTests(unittest.TestCase):
             self.verdict(SHA, f"Scope: delta from {self.OLD}"),
             self.verdict(self.OLD, f"Scope: delta from {SHA}")))
 
+    def test_a_record_from_an_account_without_write_access_does_not_count(self) -> None:
+        whole = f"Scope: whole\n{self.ANSWERS}"
+        self.assertIsNone(self.check(self.verdict(SHA, whole)))
+        self.assertIn(f"no **APPROVE** at {SHA[:12]}",
+                      self.check(self.verdict(SHA, whole, writer=False)))
+        # Nor does one that a counted verdict's scope leads to.
+        delta = self.verdict(SHA, f"Scope: delta from {self.OLD}")
+        self.assertIsNone(self.check(self.verdict(self.OLD, whole), delta))
+        self.assertIn(f"no verdict at {self.OLD[:12]}",
+                      self.check(self.verdict(self.OLD, whole, writer=False), delta))
+        before = "2026-12-06T23:59:59Z"
+        self.assertIsNotNone(self.check(self.verdict(SHA, "Fine.", posted=before, writer=False)))
+
     def test_verdicts_before_the_rule_are_accepted(self) -> None:
         before = "2026-12-06T23:59:59Z"
         self.assertIsNone(self.check(self.verdict(SHA, "Fine.", posted=before)))
@@ -812,25 +1156,165 @@ class RecordRefusalTests(unittest.TestCase):
             REAL_CHANGES_LIBRARY("o", "r", 12)
 
 
+    def test_the_proofs_answers_on_the_way_name_each_long_proof(self) -> None:
+        late = "2026-12-14T00:00:00Z"
+        whole = self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}", posted=late)
+        delta = self.verdict(SHA, f"Scope: delta from {self.OLD}\nProofs: `Foo.b'` by induction")
+        problem, answers = queue_pr.read_record([whole, delta], SHA)
+        self.assertIsNone(problem)
+        rows = [{"full_name": name, "body_lines": 70} for name in ("N.x", "Foo.b'", "Foo.b", "Bar.y")]
+        with patch.object(queue_pr, "pr_long_proofs", return_value=rows):
+            refusal = queue_pr.unnamed_proofs_refusal("o", "r", 12, SHA, answers)
+        self.assertIn("does not name `Foo.b` (70 lines), `Bar.y` (70 lines); see", refusal)
+        # Another verdict at the same head, outside the chain, does not supply a missing name.
+        stray = self.verdict(SHA, "Scope: partly\nProofs: `Foo.b` and `Bar.y`", posted=late)
+        self.assertEqual(queue_pr.read_record([whole, stray, delta], SHA), (None, answers))
+        early = self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}")
+        self.assertEqual(queue_pr.read_record([early, delta], SHA), (None, None))
+        with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
+             patch.object(queue_pr, "fetch_review_posts", return_value=[whole, delta]), \
+             patch.object(queue_pr, "check_queue_prefix", return_value=None), \
+             patch.object(queue_pr, "pr_long_proofs", return_value=rows), \
+             patch.object(queue_pr, "utc_now", return_value=datetime.datetime(
+                 2026, 12, 15, tzinfo=datetime.timezone.utc)), \
+             patch.object(queue_pr, "gh_graphql") as api, \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(queue_pr.main(["12", SHA]), 1)
+        api.assert_not_called()
+        self.assertIn("does not name `Foo.b`", out.getvalue())
+
+
+    def test_names_denote_one_listed_proof(self) -> None:
+        for listed, text, expected in (
+                ("A.step B.C.step", "`B.C.step`", "B.C.step"),
+                ("A.step B.A.step", "`B.A.step`", "B.A.step"),
+                ("A.step B.A.step", "A.step, step", "A.step"),
+                ("A.step B.C.step", "`step` and `C.step`.", "B.C.step"),
+                ("T.loopWith", "`_root_.T.loopWith`", "T.loopWith"),
+                ("N.ces N.other", "ces.{u}: by cases; another", "N.ces"),
+                ("N.b N.b'", "b' by induction", "N.b'")):
+            with self.subTest(listed=listed, text=text):
+                self.assertEqual(queue_pr._named(set(listed.split()), text), {expected})
+
+    def test_pr_long_proofs_reads_the_changed_modules(self) -> None:
+        def proof(name: str, lines: int) -> str:
+            return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines
+
+        sources = {
+            ("New.lean", SHA): proof("fresh", 70), ("Mod.lean", "base"): proof("grown", 61),
+            ("Mod.lean", SHA): proof("grown", 72), ("Old.lean", "base"): proof("moved", 80),
+            ("Ren.lean", SHA): proof("moved", 81), ("Gone.lean", "base"): proof("gone", 90)}
+
+        def run(command: list[str], **_: object) -> subprocess.CompletedProcess:
+            if "compare" in command[2]:
+                return subprocess.CompletedProcess(command, 0, "base\n", "")
+            path, ref = command[-1].split("/contents/CslibFrontier/")[1].split("?ref=")
+            return subprocess.CompletedProcess(command, 0, sources[path, ref], "")
+
+        items = [{"filename": f"CslibFrontier/{path}", "status": status, "changes": changes, **more}
+                 for path, status, changes, more in (
+                     ("New.lean", "added", 71, {}), ("Mod.lean", "modified", 11, {}),
+                     ("Ren.lean", "renamed", 2, {"previous_filename": "CslibFrontier/Old.lean"}),
+                     ("Same.lean", "renamed", 0, {"previous_filename": "CslibFrontier/Was.lean"}),
+                     ("Gone.lean", "removed", 91, {}), ("notes.md", "added", 5, {}))]
+        with patch.object(queue_pr, "gh_rest_items", return_value=items), \
+             patch.object(queue_pr.subprocess, "run", side_effect=run):
+            rows = queue_pr.pr_long_proofs("o", "r", 12, SHA)
+            self.assertEqual([(row["full_name"], row["body_lines"]) for row in rows],
+                             [("grown", 72), ("fresh", 70)])
+            with patch.dict(sys.modules, {"proof_lengths": None}), \
+                 self.assertRaisesRegex(queue_pr.GhError, "without `scripts/proof_lengths.py`"):
+                queue_pr.pr_long_proofs("o", "r", 12, SHA)
+        for item in ({}, None, {"filename": None, "status": "modified", "changes": 1},
+                     {**items[0], "changes": 1, "status": "modified", "previous_filename": 3}):
+            with self.subTest(item=item), self.assertRaisesRegex(queue_pr.GhError, "malformed"), \
+                 patch.object(queue_pr, "gh_rest_items", return_value=[item]):
+                queue_pr.pr_long_proofs("o", "r", 12, SHA)
+
+
+# GitHub answers 404 to a token that may not read a permission, and for a name it does not know.
+NOT_FOUND = subprocess.CompletedProcess([], 1, '{"message": "Not Found"}',
+                                        "gh: Not Found (HTTP 404)")
+NOT_A_USER = subprocess.CompletedProcess([], 1, '{"message": "x is not a user"}',
+                                         "gh: x is not a user (HTTP 404)")
+
+
+def permission(level: str) -> subprocess.CompletedProcess:
+    """GitHub's answer to a permission lookup."""
+    return subprocess.CompletedProcess(
+        [], 0, json.dumps({"permission": level, "role_name": level, "user": {"login": "x"}}), "")
+
+
 class FetchReviewPostsTests(unittest.TestCase):
-    def test_comments_and_submitted_reviews_are_read_over_rest_oldest_first(self) -> None:
-        comments = [{"id": 1, "html_url": "u1", "created_at": "2026-11-25T04:10:00Z",
-                     "body": "late"}]
-        reviews = [{"id": 2, "html_url": "u2", "submitted_at": "2026-11-25T04:00:00Z",
-                    "state": "APPROVED", "body": "early"},
-                   {"id": 3, "state": "PENDING", "body": "draft"},
-                   {"id": 4, "html_url": "u4", "submitted_at": "2026-11-25T04:20:00Z",
-                    "state": "COMMENTED", "body": None}]
-        outputs = [json.dumps(comments), json.dumps(reviews[:2]) + json.dumps(reviews[2:])]
+    COMMENTS = [{"id": 1, "html_url": "u1", "created_at": "2026-11-25T04:10:00Z",
+                 "body": "late", "user": {"login": "writer"}},
+                {"id": 5, "html_url": "u5", "created_at": "2026-11-25T04:30:00Z",
+                 "body": "again", "user": {"login": "writer"}},
+                {"id": 6, "html_url": "u6", "created_at": "2026-11-25T04:40:00Z",
+                 "body": "no account", "user": None}]
+    REVIEWS = [{"id": 2, "html_url": "u2", "submitted_at": "2026-11-25T04:00:00Z",
+                "state": "APPROVED", "body": "early", "user": {"login": "app[bot]"}},
+               {"id": 3, "state": "PENDING", "body": "draft", "user": {"login": "drafter"}},
+               {"id": 4, "html_url": "u4", "submitted_at": "2026-11-25T04:20:00Z",
+                "state": "COMMENTED", "body": None, "user": {"login": "reader"}}]
+
+    def fetch(self, *lookups: subprocess.CompletedProcess):
+        pages = [json.dumps(self.COMMENTS),
+                 json.dumps(self.REVIEWS[:2]) + json.dumps(self.REVIEWS[2:])]
         with patch.object(queue_pr.subprocess, "run", side_effect=[
-                subprocess.CompletedProcess([], 0, output, "") for output in outputs]) as run:
-            posts = REAL_FETCH_REVIEW_POSTS("o", "r", 12)
-        self.assertEqual(posts, [queue_pr.ReviewPost("u2", "2026-11-25T04:00:00Z", "early"),
-                                 queue_pr.ReviewPost("u1", "2026-11-25T04:10:00Z", "late"),
-                                 queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "")])
+                *(subprocess.CompletedProcess([], 0, page, "") for page in pages),
+                *lookups]) as run:
+            return REAL_FETCH_REVIEW_POSTS("o", "r", 12), run
+
+    def test_comments_and_submitted_reviews_are_read_over_rest_oldest_first(self) -> None:
+        posts, run = self.fetch(permission("none"), permission("read"), permission("write"))
+        self.assertEqual(posts, [
+            queue_pr.ReviewPost("u2", "2026-11-25T04:00:00Z", "early", "app[bot]", False),
+            queue_pr.ReviewPost("u1", "2026-11-25T04:10:00Z", "late", "writer", True),
+            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "", "reader", False),
+            queue_pr.ReviewPost("u5", "2026-11-25T04:30:00Z", "again", "writer", True),
+            queue_pr.ReviewPost("u6", "2026-11-25T04:40:00Z", "no account", "", False)])
+        # One lookup for each account that posted; none for a draft review or a missing account.
         self.assertEqual([c.args[0] for c in run.call_args_list], [
             ["gh", "api", "--paginate", "repos/o/r/issues/12/comments?per_page=100"],
-            ["gh", "api", "--paginate", "repos/o/r/pulls/12/reviews?per_page=100"]])
+            ["gh", "api", "--paginate", "repos/o/r/pulls/12/reviews?per_page=100"],
+            ["gh", "api", "repos/o/r/collaborators/app%5Bbot%5D/permission"],
+            ["gh", "api", "repos/o/r/collaborators/reader/permission"],
+            ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
+
+    def test_an_unreadable_permission_is_an_error_not_a_refusal_to_count(self) -> None:
+        # A 404 is no exception: it does not show that the account is gone, so its records must
+        # not be dropped.
+        for lookup in (
+                NOT_FOUND, NOT_A_USER,
+                subprocess.CompletedProcess(
+                    [], 1, "", "gh: Must have push access to view collaborator permission. "
+                    "(HTTP 403)"),
+                subprocess.CompletedProcess([], 1, "", "gh: Bad Gateway (HTTP 502)"),
+                subprocess.CompletedProcess([], 1, "HTTP 404", ""),
+                subprocess.CompletedProcess([], 0, "not JSON", ""),
+                subprocess.CompletedProcess([], 0, "[]", ""),
+                subprocess.CompletedProcess([], 0, "{}", ""),
+                subprocess.CompletedProcess([], 0, '{"permission": null}', ""),
+                subprocess.CompletedProcess([], 0, '{"permission": "maintain"}', "")):
+            with self.subTest(lookup=lookup), self.assertRaises(queue_pr.GhError):
+                self.fetch(lookup, permission("read"), permission("write"))
+
+    def test_write_access_is_githubs_base_role_for_the_account(self) -> None:
+        for level, expected in (("admin", True), ("write", True), ("read", False),
+                                ("none", False)):
+            with self.subTest(level=level), patch.object(
+                    queue_pr.subprocess, "run", return_value=permission(level)) as run:
+                self.assertIs(queue_pr.has_write_access("o", "r", "a b/c"), expected)
+                run.assert_called_once_with(
+                    ["gh", "api", "repos/o/r/collaborators/a%20b%2Fc/permission"],
+                    capture_output=True, text=True)
+        for answer in (NOT_FOUND, NOT_A_USER):
+            with self.subTest(answer=answer.stderr), patch.object(
+                    queue_pr.subprocess, "run", return_value=answer) as run, \
+                 self.assertRaisesRegex(queue_pr.GhError, r"\(HTTP 404\)"):
+                queue_pr.has_write_access("o", "r", "x")
+            run.assert_called_once()  # no second question can settle it
 
     def test_concatenated_pages_from_gh_paginate_are_decoded(self) -> None:
         for stdout, items in (('[{"a": 1}][{"a": 2}]', [{"a": 1}, {"a": 2}]),

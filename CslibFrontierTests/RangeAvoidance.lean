@@ -131,7 +131,7 @@ private def appendFalse (p : ℕ × List Bool) : List Bool :=
   p.2 ++ [false]
 
 private theorem appendFalse_polytime :
-    ComputableInPolyTime appendFalse (encPair encUnary encBits) encBits :=
+    ComputableInPolyTime appendFalse (encProd encUnary encBits) encBits :=
   ComputableInPolyTime.bitsAppend (.snd encUnary encBits) (.const [false])
 
 private theorem succ_polytime :
@@ -188,7 +188,7 @@ example :
     ∃ (n m : RangeAvoidanceInstance → ℕ) (F : RangeAvoidanceInstance × List Bool → List Bool),
       ComputableInPolyTime n encRangeAvoidance encUnary ∧
       ComputableInPolyTime m encRangeAvoidance encUnary ∧
-      ComputableInPolyTime F (encPair encRangeAvoidance encBits) encBits ∧
+      ComputableInPolyTime F (encProd encRangeAvoidance encBits) encBits ∧
       (∀ a, n a < m a) ∧
       (∀ a u, u.length = n a → (F (a, u)).length = m a) ∧
       SearchReducible encRangeAvoidance encRangeAvoidance RangeAvoidance (avoidRel n m F) :=

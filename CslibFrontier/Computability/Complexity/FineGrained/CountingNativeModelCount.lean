@@ -71,7 +71,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
         (((encA x).length : ℝ) + 1) ^ e) + c) ∧
       (∀ x, S x ≤ a * ((encA x).length + 1) ^ b) := by
   let g' (x : α) : ℕ × CNF ℕ := ((g x).numVars, (g x).formula)
-  have hg' : ComputableInPolyTime g' encA (encPair encUnary encCNF) :=
+  have hg' : ComputableInPolyTime g' encA (encProd encUnary encCNF) :=
     (encDeclaredCNF_numVars_polyTime hg).prod (encDeclaredCNF_formula_polyTime hg)
   obtain ⟨count₀, T₀, S₀, A, c₀, e₀, a₀, b₀, hcount₀, hspec₀, hT₀, hS₀⟩ :=
     exists_declaredCounter k
@@ -85,7 +85,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
   let S (x : α) := P x + S₀ (g' x)
   -- Shared by the time and space bounds: the reduced instance has polynomial length, and the
   -- guard and reduction overhead `P x` is below `3 (|x| + 1) ^ E` for every `E > dv + dg`.
-  have hpow : ∀ x k, ((encPair encUnary encCNF (g' x)).length + 1) ^ k ≤
+  have hpow : ∀ x k, ((encProd encUnary encCNF (g' x)).length + 1) ^ k ≤
       (p + 1) ^ k * ((encA x).length + 1) ^ (q * k) := fun x =>
     Nat.add_one_pow_le_of_le_mul_pow (Nat.succ_pos _) (hp x)
   have hP_le (x : α) (E : ℕ) (hE : dv + dg + 1 ≤ E) : P x ≤ 3 * ((encA x).length + 1) ^ E := by
@@ -107,7 +107,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
   · have hY1 : 1 ≤ (encA x).length + 1 := Nat.le_add_left 1 _
     have hX1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((A : ℝ) * interpolationScale (g x).numVars) :=
       Real.one_le_rpow (by norm_num) (mul_nonneg (Nat.cast_nonneg A) (interpolationScale_nonneg _))
-    have hW : (((encPair encUnary encCNF (g' x)).length : ℝ) + 1) ^ e₀ ≤
+    have hW : (((encProd encUnary encCNF (g' x)).length : ℝ) + 1) ^ e₀ ≤
         ((p : ℝ) + 1) ^ e₀ * (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by
       exact_mod_cast (hpow x e₀).trans
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left _ _)))
@@ -129,9 +129,9 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
 /-- Dense relabeling followed by declaring the number of variables. -/
 private theorem computableInPolyTime_declareDense :
     ComputableInPolyTime (fun φ : CNF ℕ => (φ.denseRelabel.numVars, φ.denseRelabel)) encCNF
-      (encPair encUnary encCNF) := by
+      (encProd encUnary encCNF) := by
   exact (by fun_prop : ComputableInPolyTime (fun ψ : CNF ℕ => (ψ.numVars, ψ)) encCNF
-    (encPair encUnary encCNF)).comp SAT.computableInPolyTime_denseRelabel
+    (encProd encUnary encCNF)).comp SAT.computableInPolyTime_denseRelabel
 
 /-- **Subexponential bounded-width model counting.** For each width `k`, one machine computes
 `φ.modelCount` on every formula `φ` whose clauses have at most `k` literals, in time
@@ -166,9 +166,9 @@ public theorem exists_modelCounter (k : ℕ) :
     have hN1 : 1 ≤ N := Nat.one_le_ceil_iff.mpr (Real.rpow_pos_of_pos (by norm_num) _)
     have hTg : T (g φ) ≤ c * (p + 1) ^ e * (N * Y ^ (q * e)) + c := by
       have h : (T (g φ) : ℝ) ≤
-          c * (X * (((encPair encUnary encCNF (g φ)).length : ℝ) + 1) ^ e) + c := by
+          c * (X * (((encProd encUnary encCNF (g φ)).length : ℝ) + 1) ^ e) + c := by
         simpa only [g, CNF.numVars_denseRelabel, X] using hT (g φ)
-      have hpowR : (((encPair encUnary encCNF (g φ)).length : ℝ) + 1) ^ e ≤
+      have hpowR : (((encProd encUnary encCNF (g φ)).length : ℝ) + 1) ^ e ≤
           (p + 1) ^ e * Y ^ (q * e) := by exact_mod_cast hpow e
       have hmul := mul_le_mul_of_nonneg_left
         (mul_le_mul hXN hpowR (by positivity) (by positivity)) (Nat.cast_nonneg c)
@@ -243,7 +243,7 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
       have h3 := (hφ_pow b₀).trans
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left _ (d₁ + d₂))))
       nlinarith [hB₁ (Nat.le_add_left d₂ d₁), hB₁ (Nat.le_add_right d₁ d₂)]
-    have hpair_d₃ : ((encPair encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
+    have hpair_d₃ : ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
         M ^ d₃ * Y ^ (B₁ * d₃) := by
       have h1 := (hpair_len x).trans
         (Nat.mul_le_mul_left c_pair (Nat.add_le_add hSpair_le (Nat.one_le_pow B₁ Y hY1)))
@@ -263,7 +263,7 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
     have hd₃ := hpair_d₃.trans (Nat.mul_le_mul_left _ (hle _ (by dsimp only [e]; omega)))
     change Y ^ d₂ + (Y ^ d₁ + ⌈(2 : ℝ) ^ ((A₀ : ℝ) * interpolationScale (fCNF x).numVars)⌉₊ *
       ((encCNF (fCNF x)).length + 1) ^ e₀) +
-      ((encPair encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
+      ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
       C_bound * (N * Y ^ e + 1)
     dsimp only [C_bound]
     calc _ ≤ N * Y ^ e + (N * Y ^ e + K * N * ((p + 1) ^ e₀ * Y ^ e)) + M ^ d₃ * (N * Y ^ e) :=
@@ -275,11 +275,11 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
     have hs1 := hSpair_le.trans (Nat.mul_le_mul_left _ (hle (Nat.le_add_right _ _)))
     have hs2 := hpair_d₃.trans (Nat.mul_le_mul_left _ (hle (Nat.le_add_left _ _)))
     change Y ^ d₂ + (Y ^ d₁ + ((encCNF (fCNF x)).length + 1) ^ b₀) +
-      ((encPair encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
+      ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃ ≤
       C_bound * (Y ^ b + 1)
     dsimp only [C_bound]
     calc Y ^ d₂ + (Y ^ d₁ + ((encCNF (fCNF x)).length + 1) ^ b₀) +
-          ((encPair encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃
+          ((encProd encNat encNat (fPow x, countCNF (fCNF x))).length + 1) ^ d₃
         ≤ (2 + (p + 1) ^ b₀) * Y ^ b + M ^ d₃ * Y ^ b := Nat.add_le_add hs1 hs2
       _ = (2 + (p + 1) ^ b₀ + M ^ d₃) * Y ^ b := by ring
       _ ≤ (2 + K * (p + 1) ^ e₀ + (p + 1) ^ b₀ + M ^ d₃ + 1) * (Y ^ b + 1) :=

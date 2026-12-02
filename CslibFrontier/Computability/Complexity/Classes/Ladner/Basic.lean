@@ -229,11 +229,11 @@ theorem universal_desc_of_halted {k : ℕ} {State : Type} [Fintype State] (eS : 
 /-- **Every description is the description of machines with arbitrarily large indices.** -/
 theorem exists_index_ge (d : Desc) (B : ℕ) :
     ∃ i, B ≤ i ∧ decodeDesc (undelimit (word i)) = d := by
-  refine ⟨index (frame (eDesc d) ++ List.replicate B false), ?_, by
+  refine ⟨index (delimit (eDesc d) ++ List.replicate B false), ?_, by
     rw [word_index, decodeDesc_undelimit_delimit_append]⟩
-  have h₁ := two_pow_length_word_le (index (frame (eDesc d) ++ List.replicate B false))
+  have h₁ := two_pow_length_word_le (index (delimit (eDesc d) ++ List.replicate B false))
   rw [word_index, List.length_append, List.length_replicate] at h₁
-  have h₂ : B < 2 ^ ((frame (eDesc d)).length + B) :=
+  have h₂ : B < 2 ^ ((delimit (eDesc d)).length + B) :=
     Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
   omega
 

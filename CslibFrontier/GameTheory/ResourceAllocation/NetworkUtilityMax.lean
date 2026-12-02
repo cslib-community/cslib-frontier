@@ -14,7 +14,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -22,6 +22,7 @@ import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.LinearAlgebra.Basis.VectorSpace
@@ -158,87 +159,6 @@ namespace Cslib.GameTheory
 
 /-! ### Private analysis helpers (concavity, Barbalat) -/
 
-theorem strictAntiOn_derivWithin_of_strictConcaveOn {u : ℝ → ℝ}
-    (hstrict : StrictConcaveOn ℝ (Ici 0) u) (hdiff : DifferentiableOn ℝ u (Ici 0)) :
-    StrictAntiOn (derivWithin u (Ici 0)) (Ici 0) := by
-  intro x hx y hy hxy
-  have hdx : HasDerivWithinAt u (derivWithin u (Ici 0) x) (Ici 0) x := (hdiff x hx).hasDerivWithinAt
-  have hdy : HasDerivWithinAt u (derivWithin u (Ici 0) y) (Ici 0) y := (hdiff y hy).hasDerivWithinAt
-  have h1 := hstrict.neg.add_lt_of_hasFDerivWithinAt hx hy hxy.ne' hdx.neg.hasFDerivWithinAt
-  have h2 := hstrict.neg.add_lt_of_hasFDerivWithinAt hy hx hxy.ne hdy.neg.hasFDerivWithinAt
-  simp only [Pi.neg_apply, ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at h1 h2
-  nlinarith
-
-theorem continuousWithinAt_derivWithin_of_admissible {u : ℝ → ℝ}
-    (hu : IsAdmissibleUtility u) {x₀ : ℝ} (hx₀ : 0 ≤ x₀) :
-    ContinuousWithinAt (derivWithin u (Ici 0)) (Ici 0) x₀ := by
-  set g : ℝ → ℝ := derivWithin u (Ici 0)
-  have hanti : AntitoneOn g (Ici 0) := hu.derivWithin_antitoneOn
-  have hd_pos : ∀ z > 0, HasDerivAt u (g z) z := fun z hz =>
-    (hu.hasDerivWithinAt hz.le).hasDerivAt (Ici_mem_nhds hz)
-  rw [Metric.continuousWithinAt_iff]
-  intro ε hε
-  -- Right control: find `cR > x₀` with `g x₀ - ε < g cR`.
-  have hR_lim : Tendsto (slope u x₀) (𝓝[>] x₀) (𝓝 (g x₀)) := by
-    have h1 := hasDerivWithinAt_iff_tendsto_slope.mp
-      ((hu.hasDerivWithinAt hx₀).mono (Ioi_subset_Ici hx₀))
-    simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.mpr le_rfl)] using h1
-  have hR_ev : ∀ᶠ y in 𝓝[>] x₀, g x₀ - ε < slope u x₀ y :=
-    hR_lim.eventually (Ioi_mem_nhds (by linarith))
-  obtain ⟨yR, hyR_lt, hyR_gt⟩ := (hR_ev.and self_mem_nhdsWithin).exists
-  have hR_cont : ContinuousOn u (Icc x₀ yR) :=
-    hu.continuousOn.mono fun z hz => hx₀.trans hz.1
-  have hR_deriv : ∀ z ∈ Ioo x₀ yR, HasDerivAt u (g z) z := fun z hz =>
-    hd_pos z (lt_of_le_of_lt hx₀ hz.1)
-  obtain ⟨cR, hcR, hcR_eq⟩ := exists_hasDerivAt_eq_slope u g hyR_gt hR_cont hR_deriv
-  have hgR : g x₀ - ε < g cR := by
-    rw [hcR_eq]
-    simpa only [slope_def_field] using hyR_lt
-  rcases eq_or_lt_of_le hx₀ with rfl | hx₀_pos
-  · refine ⟨cR, hcR.1, fun x hx hdist => ?_⟩
-    have hx0 : 0 ≤ x := mem_Ici.mp hx
-    rw [Real.dist_eq] at hdist ⊢
-    have hxc : x < cR := by
-      rw [sub_zero, abs_of_nonneg hx0] at hdist
-      exact hdist
-    have hle : g x ≤ g 0 := hanti le_rfl hx0 hx0
-    have hge : g cR ≤ g x := hanti hx0 (mem_Ici.mpr hcR.1.le) hxc.le
-    rw [abs_lt]
-    exact ⟨by linarith, by linarith⟩
-  · -- Left control when `x₀ > 0`: find `cL ∈ (0, x₀)` with `g cL < g x₀ + ε`.
-    have hL_lim : Tendsto (slope u x₀) (𝓝[<] x₀) (𝓝 (g x₀)) := by
-      have h1 := hasDerivWithinAt_iff_tendsto_slope.mp
-        ((hd_pos x₀ hx₀_pos).hasDerivWithinAt (s := Iio x₀))
-      simpa only [Set.sdiff_singleton_eq_self (notMem_Iio.mpr le_rfl)] using h1
-    have hL_ev : ∀ᶠ y in 𝓝[<] x₀, slope u x₀ y < g x₀ + ε :=
-      hL_lim.eventually (Iio_mem_nhds (by linarith))
-    have hL_pos : ∀ᶠ y in 𝓝[<] x₀, 0 < y :=
-      nhdsWithin_le_nhds (Ioi_mem_nhds hx₀_pos)
-    obtain ⟨yL, ⟨hyL_lt, hyL_pos⟩, hyL_gt⟩ := ((hL_ev.and hL_pos).and self_mem_nhdsWithin).exists
-    have hL_cont : ContinuousOn u (Icc yL x₀) :=
-      hu.continuousOn.mono fun z hz => hyL_pos.le.trans hz.1
-    have hL_deriv : ∀ z ∈ Ioo yL x₀, HasDerivAt u (g z) z := fun z hz =>
-      hd_pos z (hyL_pos.trans hz.1)
-    obtain ⟨cL, hcL, hcL_eq⟩ := exists_hasDerivAt_eq_slope u g hyL_gt hL_cont hL_deriv
-    have hgL : g cL < g x₀ + ε := by
-      rw [hcL_eq]
-      have hslope : (u x₀ - u yL) / (x₀ - yL) = slope u x₀ yL := by
-        rw [slope_def_field]
-        have hne : x₀ - yL ≠ 0 := sub_ne_zero.mpr hyL_gt.ne'
-        have hne' : yL - x₀ ≠ 0 := sub_ne_zero.mpr hyL_gt.ne
-        field_simp [hne, hne']
-        ring
-      rwa [hslope]
-    refine ⟨min (cR - x₀) (x₀ - cL), lt_min (sub_pos.mpr hcR.1) (sub_pos.mpr hcL.2),
-      fun x hx hdist => ?_⟩
-    have hx0 : 0 ≤ x := mem_Ici.mp hx
-    rw [Real.dist_eq, abs_lt] at hdist ⊢
-    have hlt_R : x < cR := by linarith [min_le_left (cR - x₀) (x₀ - cL)]
-    have hgt_L : cL < x := by linarith [min_le_right (cR - x₀) (x₀ - cL)]
-    have h1 : g cR ≤ g x := hanti hx0 (hx₀.trans hcR.1.le) hlt_R.le
-    have h2 : g x ≤ g cL := hanti (hyL_pos.trans hcL.1).le hx0 hgt_L.le
-    exact ⟨by linarith, by linarith⟩
-
 /-- Uniform continuity of the inverse of any strictly antitone function on a bounded interval
 `[0, X]`: small changes in `f a` force small changes in `a`. -/
 theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (Ici 0))
@@ -327,18 +247,6 @@ theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (
       rw [abs_sub_comm] at hlt
       linarith [hordered b hb a ha hba hge]
 
-private theorem continuousOn_Ici_of_uc {φ : ℝ → ℝ}
-    (huc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |s - t| ≤ δ → |φ s - φ t| ≤ ε) :
-    ContinuousOn φ (Ici 0) := by
-  intro t ht
-  rw [Metric.continuousWithinAt_iff]
-  intro ε hε
-  obtain ⟨δ, hδ, hδ_uc⟩ := huc (ε / 2) (half_pos hε)
-  refine ⟨δ, hδ, fun s hs hdist => ?_⟩
-  rw [Real.dist_eq] at hdist ⊢
-  exact (hδ_uc s hs t ht hdist.le).trans_lt (half_lt_self hε)
-
 /-- Integral Barbalat lemma: if `V ≥ 0` on `[0, ∞)` satisfies `V b - V a ≤ ∫ s in a..b, -φ s`
 for all `0 ≤ a ≤ b` with `φ ≥ 0` uniformly continuous on `[0, ∞)`, then `φ t → 0` as `t → ∞`. -/
 private theorem tendsto_zero_of_integral_le_neg {V φ : ℝ → ℝ}
@@ -346,10 +254,9 @@ private theorem tendsto_zero_of_integral_le_neg {V φ : ℝ → ℝ}
     (hφ0 : ∀ t ∈ Ici (0 : ℝ), 0 ≤ φ t)
     (hdecay : ∀ a ∈ Ici (0 : ℝ), ∀ b ∈ Ici (0 : ℝ), a ≤ b →
       V b - V a ≤ ∫ s in a..b, -φ s)
-    (huc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |s - t| ≤ δ → |φ s - φ t| ≤ ε) :
+    (huc : UniformContinuousOn φ (Ici 0)) :
     Tendsto φ atTop (𝓝 0) := by
-  have hφ_cont : ContinuousOn φ (Ici 0) := continuousOn_Ici_of_uc huc
+  have hφ_cont : ContinuousOn φ (Ici 0) := huc.continuousOn
   have hanti : AntitoneOn V (Ici 0) := by
     intro a ha b hb hab
     have hneg_cont : ContinuousOn (fun s => -φ s) (uIcc a b) :=
@@ -363,7 +270,7 @@ private theorem tendsto_zero_of_integral_le_neg {V φ : ℝ → ℝ}
   intro ε hε
   by_contra hnot
   push Not at hnot
-  obtain ⟨δ, hδ, hδ_uc⟩ := huc (ε / 2) (half_pos hε)
+  obtain ⟨δ, hδ, hδ_uc⟩ := Metric.uniformContinuousOn_iff_le.mp huc (ε / 2) (half_pos hε)
   have hdrop : ∀ u : ℝ, 0 ≤ u → ε ≤ φ u → V (u + δ) ≤ V u - (ε / 2) * δ := by
     intro u hu hφu
     have hle_u : u ≤ u + δ := by linarith
@@ -373,11 +280,11 @@ private theorem tendsto_zero_of_integral_le_neg {V φ : ℝ → ℝ}
     have hint_le : ∫ s in u..(u + δ), -φ s ≤ ∫ _s in u..(u + δ), -(ε / 2) := by
       refine intervalIntegral.integral_mono_on hle_u hneg_cont.intervalIntegrable
         intervalIntegrable_const fun s hs => ?_
-      have hdiff : |s - u| ≤ δ := by
-        rw [abs_of_nonneg (sub_nonneg.mpr hs.1)]
+      have hdiff : dist s u ≤ δ := by
+        rw [Real.dist_eq, abs_of_nonneg (sub_nonneg.mpr hs.1)]
         linarith [hs.2]
       have h1 := hδ_uc s (hu.trans hs.1) u hu hdiff
-      rw [abs_le] at h1
+      rw [Real.dist_eq, abs_le] at h1
       linarith
     rw [intervalIntegral.integral_const, smul_eq_mul] at hint_le
     have hmul : (u + δ - u) * -(ε / 2) = -((ε / 2) * δ) := by ring
@@ -624,10 +531,9 @@ private theorem tendsto_zero_of_lyapunov_pointwise_le_neg {L : Type*} [Fintype L
         p t l = p 0 l + ∫ s in (0 : ℝ)..t, d s l)
     (hφ0 : ∀ t ∈ Ici (0 : ℝ), 0 ≤ φ t)
     (hdecay : ∀ s ∈ Ici (0 : ℝ), ∑ l, (p s l - pStar l) * d s l ≤ -φ s)
-    (huc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |s - t| ≤ δ → |φ s - φ t| ≤ ε) :
+    (huc : UniformContinuousOn φ (Ici 0)) :
     Tendsto φ atTop (𝓝 0) := by
-  have hφ_cont : ContinuousOn φ (Ici 0) := continuousOn_Ici_of_uc huc
+  have hφ_cont : ContinuousOn φ (Ici 0) := huc.continuousOn
   refine tendsto_zero_of_integral_le_neg (fun t _ => lyapunov_nonneg pStar (p t)) hφ0 ?_ huc
   intro a ha b hb hab
   obtain ⟨hint, heq⟩ := lyapunov_sub_eq_integral (pStar := pStar) hp ha hb
@@ -635,6 +541,23 @@ private theorem tendsto_zero_of_lyapunov_pointwise_le_neg {L : Type*} [Fintype L
   have hneg_int : IntervalIntegrable (fun s => -φ s) volume a b :=
     (hφ_cont.mono fun s (hs : s ∈ uIcc a b) => (le_min ha hb).trans hs.1).neg.intervalIntegrable
   exact intervalIntegral.integral_mono_on hab hint hneg_int fun s hs => hdecay s (ha.trans hs.1)
+
+/-- Uniform continuity on `s` of a map into a product follows from that of each coordinate. -/
+private theorem uniformContinuousOn_pi {ι α : Type*} {β : ι → Type*} [UniformSpace α]
+    [∀ i, UniformSpace (β i)] {f : α → ∀ i, β i} {s : Set α}
+    (h : ∀ i, UniformContinuousOn (fun a => f a i) s) : UniformContinuousOn f s := by
+  simp only [uniformContinuousOn_iff_restrict] at h ⊢
+  exact uniformContinuous_pi.mpr h
+
+/-- If `f` eventually stays in a compact set `K` on which `Φ` is continuous and vanishes only at
+`a`, then `Φ ∘ f → 0` forces `f → a`. -/
+private theorem tendsto_of_tendsto_comp_zero {ι E : Type*} [TopologicalSpace E] {l : Filter ι}
+    {f : ι → E} {Φ : E → ℝ} {K : Set E} {a : E} (hK : IsCompact K) (hΦ : ContinuousOn Φ K)
+    (hzero : ∀ y ∈ K, Φ y = 0 → y = a) (hf : ∀ᶠ t in l, f t ∈ K)
+    (hlim : Tendsto (fun t => Φ (f t)) l (𝓝 0)) : Tendsto f l (𝓝 a) :=
+  hK.tendsto_nhds_of_unique_mapClusterPt hf fun y hy hclus => hzero y hy <| eq_of_nhds_neBot <|
+    (hclus.tendsto_comp' ((hΦ y hy).mono_left
+      (inf_le_inf_left _ (tendsto_principal.mpr hf)))).clusterPt.mono hlim
 
 /-! ### Part 1: Multi-link Network Utility Maximization (`NUM`, Eqs. (22.1)–(22.7)) -/
 
@@ -764,6 +687,22 @@ theorem isSocialOptimum_of_priceTaking [Fintype R] [Finite L] [DecidableEq L]
   change ∑ r, M.utility r (y r) ≤ ∑ r, M.utility r (x r)
   linarith
 
+/-- Price-taking optimality from the KKT stationarity conditions for one source: a concave utility
+`u` differentiable on `[0, ∞)` with `u'(x) ≤ q`, and `u'(x) = q` when `x > 0`, has
+`u t - q t ≤ u x - q x` for all `t ≥ 0`. -/
+private theorem priceTaking_optimal_of_derivWithin {u : ℝ → ℝ} {x q t : ℝ}
+    (hconc : ConcaveOn ℝ (Ici 0) u) (hdiff : DifferentiableOn ℝ u (Ici 0)) (hx : 0 ≤ x)
+    (hle : derivWithin u (Ici 0) x ≤ q) (heq : 0 < x → derivWithin u (Ici 0) x = q)
+    (ht : 0 ≤ t) :
+    u t - q * t ≤ u x - q * x := by
+  have htan := hconc.le_add_mul_of_hasDerivWithinAt hx ht (hdiff x hx).hasDerivWithinAt
+  have hprod : (derivWithin u (Ici 0) x - q) * (t - x) ≤ 0 := by
+    rcases eq_or_lt_of_le hx with hx0 | hxpos
+    · rw [← hx0, sub_zero]
+      exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hle)) ht
+    · rw [heq hxpos, sub_self, zero_mul]
+  linarith
+
 /-- **Price-taking decentralization** ([OzdaglarSrikant2007], §22.1, Eqs. (22.6)–(22.7),
 pp. 573–574): at any KKT pair `(x, p)` for concave utilities differentiable on `[0, ∞)`, each
 source `r` maximizes its price-taking net utility `U_r(t) - q_r t` over `t ≥ 0` at `t = x_r`. -/
@@ -772,15 +711,9 @@ theorem IsKKT.priceTaking_optimal [Fintype R] [DecidableEq L] {M : NetworkUtilit
     (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (M.utility r))
     (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0))
     (r : R) {t : ℝ} (ht : 0 ≤ t) :
-    M.utility r t - M.routePrice p r * t ≤ M.utility r (x r) - M.routePrice p r * x r := by
-  have htan := (hconc r).le_add_mul_of_hasDerivWithinAt (hkkt.feasible.1 r) ht
-    ((hdiff r (x r) (hkkt.feasible.1 r)).hasDerivWithinAt)
-  have hprod : (derivWithin (M.utility r) (Ici 0) (x r) - M.routePrice p r) * (t - x r) ≤ 0 := by
-    rcases eq_or_lt_of_le (hkkt.feasible.1 r) with hx0 | hxpos
-    · rw [← hx0, sub_zero]
-      exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hkkt.deriv_le r)) ht
-    · rw [hkkt.deriv_eq_of_pos r hxpos, sub_self, zero_mul]
-  linarith
+    M.utility r t - M.routePrice p r * t ≤ M.utility r (x r) - M.routePrice p r * x r :=
+  priceTaking_optimal_of_derivWithin (hconc r) (hdiff r) (hkkt.feasible.1 r) (hkkt.deriv_le r)
+    (hkkt.deriv_eq_of_pos r) ht
 
 /-- **KKT sufficiency** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5), p. 573): every KKT pair
 `(x, p)` for concave differentiable utilities is socially optimal. -/
@@ -792,115 +725,62 @@ theorem IsKKT.isSocialOptimum [Fintype R] [Finite L] [DecidableEq L] {M : Networ
   M.isSocialOptimum_of_priceTaking hkkt.feasible hkkt.price_nonneg hkkt.comp_slack
     fun r _ ht => hkkt.priceTaking_optimal hconc hdiff r ht
 
-/-- Core Farkas' lemma step for polyhedral KKT multipliers on `{x ≥ 0 | R x ≤ c}`: if every
-feasible first-order direction `d` has nonpositive directional derivative `∑_r g_r d_r ≤ 0`, then
-nonnegative link prices `p` exist satisfying complementary slackness and `g_r ≤ q_r` (with equality
-whenever `x_r > 0`). -/
-private theorem exists_prices_of_no_improving_dir [Fintype R] [Finite L] [DecidableEq L]
-    {x g : R → ℝ}
-    (hno : ∀ d : R → ℝ,
-      (∀ r, x r = 0 → 0 ≤ d r) →
-      (∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) →
-      ∑ r, g r * d r ≤ 0) :
+/-- The constraints `R x ≤ c` and `x ≥ 0` of multi-link NUM as one linear map: the link loads
+`R x` followed by the negated rates `-x`, so that `M.IsFeasible x ↔ M.constraintMap x ≤ (c, 0)`. -/
+private def constraintMap [Fintype R] [DecidableEq L] : (R → ℝ) →ₗ[ℝ] (L ⊕ R → ℝ) where
+  toFun x := Sum.elim (M.linkLoad x) (-x)
+  map_add' x y := by ext (l | r) <;> simp [linkLoad, Finset.sum_add_distrib, add_comm]
+  map_smul' c x := by ext (l | r) <;> simp [linkLoad, Finset.mul_sum]
+
+private theorem isFeasible_iff_constraintMap_le [Fintype R] [DecidableEq L] {x : R → ℝ} :
+    M.IsFeasible x ↔ M.constraintMap x ≤ Sum.elim M.capacity 0 := by
+  simp [IsFeasible, constraintMap, Pi.le_def, and_comm]
+
+/-- Rate stationarity read off a multiplier identity `p ⬝ᵥ R d - ν ⬝ᵥ d = g ⬝ᵥ d` (tested on
+the unit directions `d = Pi.single r 1`): with `ν ≥ 0` and `ν r * x r = 0`, `g r ≤ q_r`, with
+equality when `x r > 0`. -/
+private theorem le_routePrice_of_forall_dotProduct [Fintype R] [Fintype L] [DecidableEq L]
+    {x g ν : R → ℝ} {p : L → ℝ} (hν : ∀ r, 0 ≤ ν r) (hνx : ∀ r, ν r * x r = 0)
+    (h : ∀ d, ∑ l, p l * M.linkLoad d l - ν ⬝ᵥ d = g ⬝ᵥ d) :
+    (∀ r, g r ≤ M.routePrice p r) ∧ ∀ r, 0 < x r → g r = M.routePrice p r := by
+  classical
+  have hg : ∀ r, g r = M.routePrice p r - ν r := fun r => by
+    simpa [← M.sum_routePrice_mul_eq_sum_price_mul_linkLoad, dotProduct_single, Pi.single_apply]
+      using (h (Pi.single r 1)).symm
+  exact ⟨fun r => by linarith [hg r, hν r], fun r hr => by
+    rw [hg r, (mul_eq_zero.1 (hνx r)).resolve_right hr.ne', sub_zero]⟩
+
+/-- Polyhedral KKT multipliers on `{x ≥ 0 | R x ≤ c}`: if every direction `d` keeping `x + t • d`
+feasible for small `t ≥ 0` has `g ⬝ᵥ d ≤ 0`, then nonnegative link prices `p` exist satisfying
+complementary slackness and `g_r ≤ q_r` (with equality whenever `x_r > 0`). -/
+private theorem exists_prices_of_forall_eventually_le [Fintype R] [Finite L] [DecidableEq L]
+    {x g : R → ℝ} (hx : M.IsFeasible x)
+    (h : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), M.IsFeasible (x + t • d)) → g ⬝ᵥ d ≤ 0) :
     ∃ p : L → ℝ, (∀ l, 0 ≤ p l) ∧
       (∀ l, p l * (M.linkLoad x l - M.capacity l) = 0) ∧
       (∀ r, g r ≤ M.routePrice p r) ∧
       (∀ r, 0 < x r → g r = M.routePrice p r) := by
-  classical
   let : Fintype L := Fintype.ofFinite L
-  let A : Matrix R (L ⊕ R) ℝ := Matrix.of fun r j =>
-    match j with
-    | Sum.inl l => if l ∈ M.route r ∧ M.linkLoad x l = M.capacity l then 1 else 0
-    | Sum.inr r' => if r' = r ∧ x r = 0 then -1 else 0
-  have hfarkas : ∀ y : R → ℝ, 0 ≤ y ᵥ* A → 0 ≤ y ⬝ᵥ g := by
-    intro y hy
-    have hd_nonneg : ∀ r, x r = 0 → 0 ≤ -y r := by
-      intro r hr0
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr r) := hy (Sum.inr r)
-      have hcalc : (y ᵥ* A) (Sum.inr r) = -y r := by
-        simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply]
-        rw [Finset.sum_eq_single r]
-        · simp [hr0]
-        · intro r' _ hne; simp [hne.symm]
-        · intro h; exact absurd (Finset.mem_univ r) h
-      rw [hcalc] at h1
-      exact h1
-    have hd_cap : ∀ l, M.linkLoad x l = M.capacity l → M.linkLoad (fun r => -y r) l ≤ 0 := by
-      intro l hl
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inl l) := hy (Sum.inl l)
-      have hcalc : (y ᵥ* A) (Sum.inl l) = M.linkLoad y l := by
-        simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply, hl, and_true]
-        rw [linkLoad, Finset.sum_filter]
-        refine Finset.sum_congr rfl fun r _ => ?_
-        by_cases hmem : l ∈ M.route r <;> simp [hmem]
-      rw [hcalc] at h1
-      have hneg : M.linkLoad (fun r => -y r) l = -M.linkLoad y l := by
-        simp only [linkLoad, Finset.sum_neg_distrib]
-      linarith
-    have hdir := hno (fun r => -y r) hd_nonneg hd_cap
-    have hdot : y ⬝ᵥ g = -(∑ r, g r * (-y r)) := by
-      simp only [dotProduct, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun r _ => by ring
-    linarith
-  obtain ⟨u, hu0, hAu⟩ := (Matrix.exists_nonneg_mulVec_eq_iff A g).mpr hfarkas
-  let p : L → ℝ := fun l => if M.linkLoad x l = M.capacity l then u (Sum.inl l) else 0
-  have hp0 : ∀ l, 0 ≤ p l := fun l => by
-    dsimp only [p]; split_ifs
-    · exact hu0 (Sum.inl l)
-    · exact le_rfl
-  have hcs : ∀ l, p l * (M.linkLoad x l - M.capacity l) = 0 := fun l => by
-    dsimp only [p]; split_ifs with hl
-    · rw [hl, sub_self, mul_zero]
-    · rw [zero_mul]
-  have hrow : ∀ r, M.routePrice p r - (if x r = 0 then u (Sum.inr r) else 0) = g r := by
-    intro r
-    have h1 := congrFun hAu r
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply] at h1
-    have hL : (∑ l : L, (if l ∈ M.route r ∧ M.linkLoad x l = M.capacity l then (1 : ℝ) else 0) *
-        u (Sum.inl l)) = M.routePrice p r := by
-      have hfilt : M.routePrice p r = ∑ l : L, if l ∈ M.route r then p l else 0 := by
-        rw [routePrice, ← Finset.sum_filter (s := Finset.univ) (p := fun l => l ∈ M.route r)
-          (f := p)]
-        congr 1
-        ext l
-        simp
-      rw [hfilt]
-      refine Finset.sum_congr rfl fun l _ => ?_
-      dsimp only [p]
-      by_cases h1l : l ∈ M.route r <;> by_cases h2l : M.linkLoad x l = M.capacity l <;>
-        simp [h1l, h2l]
-    have hR : (∑ r' : R, (if r' = r ∧ x r = 0 then (-1 : ℝ) else 0) * u (Sum.inr r')) =
-        -(if x r = 0 then u (Sum.inr r) else 0) := by
-      rw [Finset.sum_eq_single r]
-      · by_cases hr0 : x r = 0 <;> simp [hr0]
-      · intro r' _ hne; simp [hne]
-      · intro h; exact absurd (Finset.mem_univ r) h
-    rw [hL, hR] at h1
-    linarith
-  refine ⟨p, hp0, hcs, fun r => ?_, fun r hr => ?_⟩
-  · have h1 := hrow r
-    by_cases hr0 : x r = 0
-    · simp only [hr0, ↓reduceIte] at h1
-      have hu_r : 0 ≤ u (Sum.inr r) := hu0 (Sum.inr r)
-      linarith
-    · simp only [hr0, ↓reduceIte, sub_zero] at h1
-      exact h1.ge
-  · have h1 := hrow r
-    simp only [hr.ne', ↓reduceIte, sub_zero] at h1
-    exact h1.symm
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := M.constraintMap.exists_kkt_of_forall_eventually_le
+    (M.isFeasible_iff_constraintMap_le.1 hx) fun d hd =>
+      h d (hd.mono fun _ => M.isFeasible_iff_constraintMap_le.2)
+  refine ⟨μ ∘ Sum.inl, fun l => hμ0 _, fun l => hcs (.inl l),
+    M.le_routePrice_of_forall_dotProduct (fun r => hμ0 (.inr r))
+      (fun r => by simpa [constraintMap] using hcs (.inr r)) fun d => ?_⟩
+  simpa [constraintMap, dotProduct, Fintype.sum_sum_type, sub_eq_add_neg] using hμ d
 
-private theorem eventually_isFeasible_add_mul [Fintype R] [Finite L] [DecidableEq L]
-    {x d : R → ℝ} (hx : M.IsFeasible x) (hd_r : ∀ r, x r = 0 → 0 ≤ d r)
-    (hd_l : ∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) :
-    ∀ᶠ t in 𝓝[≥] (0 : ℝ), M.IsFeasible (fun r => x r + t * d r) := by
-  have h1 : ∀ r : R, ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 ≤ x r + t * d r :=
-    fun r => eventually_add_mul_nonneg_nhdsGE (hx.1 r) (hd_r r)
-  have h2 : ∀ l : L, ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-      M.linkLoad (fun r => x r + t * d r) l ≤ M.capacity l := fun l =>
-    (eventually_add_mul_le_nhdsGE (hx.2 l) (hd_l l)).mono fun t ht => by
-      rwa [M.linkLoad_add, M.linkLoad_smul]
-  filter_upwards [eventually_all.mpr h1, eventually_all.mpr h2] with t ht1 ht2
-  exact ⟨ht1, ht2⟩
+/-- First-order condition for welfare maximization along a direction `d` keeping the rates
+nonnegative: if `x + t • d` is nonnegative and no better than `x` for small `t ≥ 0`, then the
+directional derivative `∑_r U'_r(x_r) d_r` is nonpositive. -/
+private theorem derivWithin_dotProduct_nonpos [Fintype R] {x d : R → ℝ}
+    (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) (hx : ∀ r, 0 ≤ x r)
+    (hev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
+      (∀ r, 0 ≤ (x + t • d) r) ∧ M.welfare (x + t • d) ≤ M.welfare x) :
+    (fun r => derivWithin (M.utility r) (Ici 0) (x r)) ⬝ᵥ d ≤ 0 :=
+  hasDerivWithinAt_nonpos_of_eventually_le
+    (HasDerivWithinAt.fun_sum fun r _ => hasDerivWithinAt_comp_add_mul
+      (hdiff r (x r) (hx r)).hasDerivWithinAt (hev.mono fun t ht => by simpa using ht.1 r))
+    (hev.mono fun t ht => by simpa [welfare] using ht.2)
 
 /-- **KKT necessity** ([OzdaglarSrikant2007], §22.1, Eqs. (22.2)–(22.5), p. 573): every socially
 optimal rate vector `x` for utilities differentiable on `[0, ∞)` admits nonnegative link Lagrange
@@ -909,24 +789,8 @@ theorem IsSocialOptimum.exists_isKKT [Fintype R] [Finite L] [DecidableEq L]
     {M : NetworkUtilityModel R L} {x : R → ℝ} (hopt : M.IsSocialOptimum x)
     (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) :
     ∃ p : L → ℝ, M.IsKKT x p := by
-  have hno : ∀ d : R → ℝ,
-      (∀ r, x r = 0 → 0 ≤ d r) →
-      (∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) →
-      ∑ r, derivWithin (M.utility r) (Ici 0) (x r) * d r ≤ 0 := by
-    intro d hd_r hd_l
-    have hfeas_ev := M.eventually_isFeasible_add_mul hopt.1 hd_r hd_l
-    have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        M.welfare (fun r => x r + t * d r) ≤ M.welfare (fun r => x r + 0 * d r) :=
-      hfeas_ev.mono fun t ht => by simpa only [zero_mul, add_zero] using hopt.2 _ ht
-    have hderiv_r : ∀ r : R, HasDerivWithinAt (fun t => M.utility r (x r + t * d r))
-        (derivWithin (M.utility r) (Ici 0) (x r) * d r) (Ici 0) 0 := fun r =>
-      hasDerivWithinAt_comp_add_mul ((hdiff r (x r) (hopt.1.1 r)).hasDerivWithinAt)
-        (hfeas_ev.mono fun t ht => ht.1 r)
-    have hderiv_sum : HasDerivWithinAt (fun t => M.welfare (fun r => x r + t * d r))
-        (∑ r, derivWithin (M.utility r) (Ici 0) (x r) * d r) (Ici 0) 0 :=
-      HasDerivWithinAt.fun_sum fun r _ => hderiv_r r
-    exact hasDerivWithinAt_nonpos_of_eventually_le hderiv_sum hmax_ev
-  obtain ⟨p, hp0, hcs, hle, heq⟩ := M.exists_prices_of_no_improving_dir hno
+  obtain ⟨p, hp0, hcs, hle, heq⟩ := M.exists_prices_of_forall_eventually_le hopt.1 fun d hd =>
+    M.derivWithin_dotProduct_nonpos hdiff hopt.1.1 (hd.mono fun _ ht => ⟨ht.1, hopt.2 _ ht⟩)
   exact ⟨p, hopt.1, hp0, hcs, hle, heq⟩
 
 /-- **KKT characterization of multi-link NUM** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5),
@@ -938,28 +802,26 @@ theorem isSocialOptimum_iff_exists_isKKT [Fintype R] [Finite L] [DecidableEq L]
     M.IsSocialOptimum x ↔ ∃ p : L → ℝ, M.IsKKT x p :=
   ⟨fun hopt => hopt.exists_isKKT hdiff, fun ⟨_, hkkt⟩ => hkkt.isSocialOptimum hconc hdiff⟩
 
+/-- On nonempty routes with nonnegative capacities, a nonnegative rate vector within the link
+capacities sends at most `∑_{l ∈ r} c_l` on each route `r`. -/
+private theorem le_sum_capacity_of_linkLoad_le [Fintype R] [DecidableEq L]
+    (hroute : ∀ r, (M.route r).Nonempty) (hcap : ∀ l, 0 ≤ M.capacity l) {x : R → ℝ}
+    (hx0 : ∀ r, 0 ≤ x r) (hload : ∀ l, M.linkLoad x l ≤ M.capacity l) (r : R) :
+    x r ≤ ∑ l ∈ M.route r, M.capacity l := by
+  obtain ⟨l, hl⟩ := hroute r
+  have h1 : x r ≤ M.linkLoad x l :=
+    Finset.single_le_sum (f := x) (fun r' _ => hx0 r')
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
+  exact (h1.trans (hload l)).trans (Finset.single_le_sum (fun l' _ => hcap l') hl)
+
 private theorem isCompact_isFeasible [Fintype R] [DecidableEq L]
     (hroute : ∀ r, (M.route r).Nonempty) (hcap : ∀ l, 0 ≤ M.capacity l) :
-    IsCompact {x : R → ℝ | M.IsFeasible x} := by
-  have hbound : ∀ x, M.IsFeasible x → ∀ r, x r ≤ ∑ l ∈ M.route r, M.capacity l := by
-    intro x hx r
-    obtain ⟨l, hl⟩ := hroute r
-    have h1 : x r ≤ M.linkLoad x l :=
-      Finset.single_le_sum (f := x) (fun r' _ => hx.1 r')
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
-    have h2 : M.capacity l ≤ ∑ l' ∈ M.route r, M.capacity l' :=
-      Finset.single_le_sum (fun l' _ => hcap l') hl
-    exact (h1.trans (hx.2 l)).trans h2
-  refine (isCompact_univ_pi fun r : R => isCompact_Icc (a := (0 : ℝ))
-    (b := ∑ l ∈ M.route r, M.capacity l)).of_isClosed_subset ?_
-    (fun x hx r _ => ⟨hx.1 r, hbound x hx r⟩)
-  have h1 : IsClosed {x : R → ℝ | ∀ r, 0 ≤ x r} := by
-    simpa only [Set.ofPred_forall] using
-      isClosed_iInter fun r => isClosed_le continuous_const (continuous_apply r)
-  have h2 : IsClosed {x : R → ℝ | ∀ l, M.linkLoad x l ≤ M.capacity l} := by
-    simpa only [Set.ofPred_forall, linkLoad] using isClosed_iInter fun l =>
-      isClosed_le (continuous_finsetSum _ fun r _ => continuous_apply r) continuous_const
-  exact h1.inter h2
+    IsCompact {x : R → ℝ | M.IsFeasible x} :=
+  (isCompact_univ_pi fun r : R => isCompact_Icc (a := (0 : ℝ))
+    (b := ∑ l ∈ M.route r, M.capacity l)).of_isClosed_subset
+    (by simpa only [M.isFeasible_iff_constraintMap_le] using
+      isClosed_le M.constraintMap.continuous_of_finiteDimensional continuous_const)
+    fun x hx r _ => ⟨hx.1 r, M.le_sum_capacity_of_linkLoad_le hroute hcap hx.1 hx.2 r⟩
 
 /-- Existence of a socially optimal rate allocation when every source uses at least one link, link
 capacities are nonnegative, and utilities are continuous on `[0, ∞)`. -/
@@ -1147,23 +1009,22 @@ theorem isWeightedPropFair_iff_exists_kkt [Fintype R] [Finite L] [DecidableEq L]
   let : Fintype L := Fintype.ofFinite L
   constructor
   · intro hpf
-    have hno : ∀ d : R → ℝ,
-        (∀ r, x r = 0 → 0 ≤ d r) →
-        (∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) →
-        ∑ r, (w r / x r) * d r ≤ 0 := by
-      intro d hd_r hd_l
-      have hfeas_ev := M.eventually_isFeasible_add_mul hpf.1 hd_r hd_l
+    have hno : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), M.IsFeasible (x + t • d)) →
+        (fun r => w r / x r) ⬝ᵥ d ≤ 0 := by
+      intro d hfeas_ev
       obtain ⟨t, ht_feas, ht_pos⟩ :=
         ((hfeas_ev.filter_mono (nhdsWithin_mono 0 Ioi_subset_Ici_self)).and
           self_mem_nhdsWithin).exists
-      have hpf_t := hpf.2.2 (fun r => x r + t * d r) ht_feas
-      have hfactor : ∑ r, w r * (x r + t * d r - x r) / x r =
+      have hpf_t := hpf.2.2 _ ht_feas
+      have hfactor : ∑ r, w r * ((x + t • d) r - x r) / x r =
           t * ∑ r, (w r / x r) * d r := by
         rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun r _ => by ring
+        refine Finset.sum_congr rfl fun r _ => ?_
+        simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+        ring
       rw [hfactor] at hpf_t
       exact nonpos_of_mul_nonpos_right hpf_t (mem_Ioi.mp ht_pos)
-    obtain ⟨p, hp0, hcs, _, heq⟩ := M.exists_prices_of_no_improving_dir hno
+    obtain ⟨p, hp0, hcs, _, heq⟩ := M.exists_prices_of_forall_eventually_le hpf.1 hno
     exact ⟨p, hpf.1, hpf.2.1, hp0, hcs, fun r => heq r (hpf.2.1 r)⟩
   · rintro ⟨p, hkkt⟩
     refine ⟨hkkt.feasible, hkkt.rate_pos, fun y hy => ?_⟩
@@ -1380,9 +1241,9 @@ theorem routePrice_ge_of_barrier [Fintype R] [DecidableEq L]
     exact hexcess.trans (le_projDrift _ _)
   linarith [hs₀_mem.2]
 
-/-- Shared Lipschitz bound for `t ↦ M.routePrice (p t) r` when rates and service rates are
-uniformly bounded on `[0, ∞)`. -/
-private theorem lipschitz_routePrice_of_bounded [Fintype R] [Finite L] [DecidableEq L]
+/-- Route prices `t ↦ M.routePrice (p t) r` are uniformly continuous (indeed Lipschitz) on
+`[0, ∞)` when rates and service rates are uniformly bounded there. -/
+private theorem uniformContinuousOn_routePrice_of_bounded [Fintype R] [Finite L] [DecidableEq L]
     {x : ℝ → R → ℝ} {svc : ℝ → L → ℝ} {p : ℝ → L → ℝ}
     (hp : ∀ l, ∀ t ∈ Ici (0 : ℝ),
       IntervalIntegrable (fun s => projDrift (M.linkLoad (x s) l - svc s l) (p s l)) volume 0 t ∧
@@ -1390,8 +1251,7 @@ private theorem lipschitz_routePrice_of_bounded [Fintype R] [Finite L] [Decidabl
           ∫ s in (0 : ℝ)..t, projDrift (M.linkLoad (x s) l - svc s l) (p s l))
     {X : R → ℝ} (hx : ∀ t ∈ Ici (0 : ℝ), ∀ r, 0 ≤ x t r ∧ x t r ≤ X r)
     (hsvc : ∀ t ∈ Ici (0 : ℝ), ∀ l, 0 ≤ svc t l ∧ svc t l ≤ M.capacity l) :
-    ∃ K ≥ 0, ∀ r, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |M.routePrice (p s) r - M.routePrice (p t) r| ≤ K * |s - t| := by
+    ∀ r, UniformContinuousOn (fun t => M.routePrice (p t) r) (Ici 0) := by
   let : Fintype L := Fintype.ofFinite L
   let B : ℝ := (∑ r : R, max (X r) 0) + ∑ l : L, max (M.capacity l) 0
   have hB0 : 0 ≤ B := add_nonneg (Finset.sum_nonneg fun _ _ => le_max_right _ _)
@@ -1419,8 +1279,10 @@ private theorem lipschitz_routePrice_of_bounded [Fintype R] [Finite L] [Decidabl
       exact ⟨by linarith [(hsvc u hu0 l).1], by linarith [(hsvc u hu0 l).1]⟩
     rw [Real.norm_eq_abs]
     exact (abs_projDrift_le _ _).trans habs_le
-  refine ⟨(Fintype.card L : ℝ) * B, mul_nonneg (Nat.cast_nonneg _) hB0, fun r s hs t ht => ?_⟩
-  rw [← M.routePrice_sub, routePrice]
+  refine fun r => (LipschitzOnWith.of_dist_le_mul
+    (K := ⟨(Fintype.card L : ℝ) * B, mul_nonneg (Nat.cast_nonneg _) hB0⟩)
+    fun s hs t ht => ?_).uniformContinuousOn
+  rw [Real.dist_eq, Real.dist_eq, ← M.routePrice_sub, routePrice]
   calc |∑ l ∈ M.route r, (p s l - p t l)|
       ≤ ∑ l ∈ M.route r, |p s l - p t l| := Finset.abs_sum_le_sum_abs _ _
     _ ≤ ∑ _l ∈ M.route r, B * |s - t| := Finset.sum_le_sum fun l _ => hlink_lip l s hs t ht
@@ -1462,6 +1324,16 @@ private theorem myopic_derivWithin_eq_min {u : ℝ → ℝ} (hu : IsAdmissibleUt
     · exact min_le_right _ _
     · rw [heq hxpos]; exact min_le_left _ _
 
+/-- Monotonicity of an admissible utility's marginal: `(U'(x) - U'(y)) (x - y) ≤ 0` on `[0, ∞)`. -/
+private theorem derivWithin_sub_mul_sub_nonpos {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
+    {x y : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) :
+    (derivWithin u (Ici 0) x - derivWithin u (Ici 0) y) * (x - y) ≤ 0 := by
+  rcases le_total x y with h | h
+  · exact mul_nonpos_of_nonneg_of_nonpos
+      (sub_nonneg.mpr (hu.derivWithin_antitoneOn hx hy h)) (sub_nonpos.mpr h)
+  · exact mul_nonpos_of_nonpos_of_nonneg
+      (sub_nonpos.mpr (hu.derivWithin_antitoneOn hy hx h)) (sub_nonneg.mpr h)
+
 theorem myopic_rate_term_le {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
     {x xStar q qStar : ℝ} (hx : 0 ≤ x) (hxStar : 0 ≤ xStar)
     (hle : derivWithin u (Ici 0) x ≤ q) (heq : 0 < x → derivWithin u (Ici 0) x = q)
@@ -1482,13 +1354,7 @@ theorem myopic_rate_term_le {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
     mul_nonneg (sub_nonneg.mpr hle) hxStar
   have hnn2 : 0 ≤ (qStar - derivWithin u (Ici 0) xStar) * x :=
     mul_nonneg (sub_nonneg.mpr hleStar) hx
-  constructor
-  · linarith
-  · rcases le_total x xStar with hle_x | hge_x
-    · exact mul_nonpos_of_nonneg_of_nonpos
-        (sub_nonneg.mpr (hu.derivWithin_antitoneOn hx hxStar hle_x)) (sub_nonpos.mpr hle_x)
-    · exact mul_nonpos_of_nonpos_of_nonneg
-        (sub_nonpos.mpr (hu.derivWithin_antitoneOn hxStar hx hge_x)) (sub_nonneg.mpr hge_x)
+  exact ⟨by linarith, derivWithin_sub_mul_sub_nonpos hu hx hxStar⟩
 
 /-- Shared global convergence engine for myopic price-taking rate control (`U'_r(x_r(t)) ≤ q_r(t)`
 with equality whenever `0 < x_r(t)`) under any Carathéodory projected price trajectory satisfying
@@ -1521,7 +1387,7 @@ private theorem tendsto_of_myopic_drift [Fintype R] [Fintype L] [DecidableEq L]
         Tendsto (fun t => M.routePrice (p t) r) atTop (𝓝 (M.routePrice pStar r))) ∧
       ((∀ r, 0 < xStar r) → Function.Injective M.routePrice → Tendsto p atTop (𝓝 pStar)) := by
   have hanti : ∀ r, StrictAntiOn (derivWithin (M.utility r) (Ici 0)) (Ici 0) :=
-    fun r => strictAntiOn_derivWithin_of_strictConcaveOn (hstrict r) (hU r).differentiableOn
+    fun r => (hstrict r).strictAntiOn_derivWithin (hU r).differentiableOn
   -- Step 1: automatic uniform upper bound `X r` on `x t r` via the route-price barrier.
   let X : R → ℝ := fun r => max (x 0 r) ((∑ l ∈ M.route r, M.capacity l) + 1)
   have hX_nonneg : ∀ r, 0 ≤ X r := fun r =>
@@ -1537,280 +1403,74 @@ private theorem tendsto_of_myopic_drift [Fintype R] [Fintype L] [DecidableEq L]
       have hderiv_lt : derivWithin (M.utility r) (Ici 0) (x s r) <
           derivWithin (M.utility r) (Ici 0) (X r) :=
         (hctrl_le s hs r).trans_lt hlt
-      have hX_lt : X r < x s r := by
-        by_contra hle
-        push Not at hle
-        have := (hU r).derivWithin_antitoneOn (hx0 s hs r) (hX_nonneg r) hle
-        linarith
+      have hX_lt : X r < x s r := ((hanti r).lt_iff_gt (hx0 s hs r) (hX_nonneg r)).mp hderiv_lt
       have hcap_le : M.capacity l ≤ ∑ l' ∈ M.route r, M.capacity l' :=
         Finset.single_le_sum (fun l' _ => hcap l') hl
-      have hcap_lt_X : M.capacity l < X r :=
-        lt_of_lt_of_le (by linarith) (le_max_right _ _)
-      exact hcap_lt_X.trans hX_lt
+      exact ((hcap_le.trans_lt (lt_add_one _)).trans_le (le_max_right _ _)).trans hX_lt
     by_contra hgt
     push Not at hgt
-    have hxpos : 0 < x t r := lt_of_le_of_lt (hX_nonneg r) hgt
-    have heq := hctrl_eq t ht r hxpos
-    have hlt := hanti r (hX_nonneg r) (hx0 t ht r) hgt
-    linarith
-  -- Step 2: Lipschitz route prices `q_r`, Lipschitz marginal utilities `U'_r(x_r)`, and
-  -- uniformly continuous rates `x_r`.
-  obtain ⟨K, hK0, hq_lip⟩ := M.lipschitz_routePrice_of_bounded hp
+    linarith [hctrl_eq t ht r ((hX_nonneg r).trans_lt hgt), hanti r (hX_nonneg r) (hx0 t ht r) hgt]
+  -- Step 2: uniformly continuous route prices `q_r`, marginal utilities
+  -- `U'_r(x_r) = min q_r (U'_r 0)`, and hence rates `x_r` (inverting `U'_r` on `[0, X r]`).
+  have hq_uc := M.uniformContinuousOn_routePrice_of_bounded hp
     (fun t ht r => ⟨hx0 t ht r, hx_le_X t ht r⟩) hsvc
-  have hg_lip : ∀ r, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |derivWithin (M.utility r) (Ici 0) (x s r) - derivWithin (M.utility r) (Ici 0) (x t r)| ≤
-        K * |s - t| := by
-    intro r s hs t ht
-    rw [myopic_derivWithin_eq_min (hU r) (hx0 s hs r) (hctrl_le s hs r) (hctrl_eq s hs r),
-      myopic_derivWithin_eq_min (hU r) (hx0 t ht r) (hctrl_le t ht r) (hctrl_eq t ht r)]
-    have hmin_lip : ∀ a b c : ℝ, |min a c - min b c| ≤ |a - b| := fun a b c => by
-      rcases le_total a c with hac | hca <;> rcases le_total b c with hbc | hcb
-      · rw [min_eq_left hac, min_eq_left hbc]
-      · rw [min_eq_left hac, min_eq_right hcb, abs_le]
-        exact ⟨by linarith [neg_abs_le (a - b)], by linarith [abs_nonneg (a - b)]⟩
-      · rw [min_eq_right hca, min_eq_left hbc, abs_le]
-        exact ⟨by linarith [abs_nonneg (a - b)], by linarith [le_abs_self (a - b)]⟩
-      · rw [min_eq_right hca, min_eq_right hcb, sub_self, abs_zero]
-        exact abs_nonneg _
-    exact (hmin_lip _ _ _).trans (hq_lip r s hs t ht)
-  have hx_uc : ∀ r, ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |s - t| ≤ δ → |x s r - x t r| ≤ ε := by
-    intro r ε hε
-    obtain ⟨η, hη, hmod⟩ := uniform_modulus_of_strictAntiOn (hanti r) (hX_nonneg r) hε
-    refine ⟨η / (2 * (K + 1)), by positivity, fun s hs t ht hst => ?_⟩
-    have hq_lt : |derivWithin (M.utility r) (Ici 0) (x s r) -
-        derivWithin (M.utility r) (Ici 0) (x t r)| < η := by
-      have h1 := hg_lip r s hs t ht
-      have h2 : K * |s - t| ≤ K * (η / (2 * (K + 1))) :=
-        mul_le_mul_of_nonneg_left hst hK0
-      have h3 : K * (η / (2 * (K + 1))) < η := by
-        have hpos : 0 < 2 * (K + 1) := by linarith
-        rw [mul_div_assoc', div_lt_iff₀ hpos]
-        nlinarith
-      exact h1.trans_lt (h2.trans_lt h3)
-    exact (hmod (x s r) ⟨hx0 s hs r, hx_le_X s hs r⟩
-      (x t r) ⟨hx0 t ht r, hx_le_X t ht r⟩ hq_lt).le
-  -- Step 3: apply integral Barbalat to
-  -- `φ(t) = ∑_r (U'_r(x_r(t)) - U'_r(x*_r)) (x*_r - x_r(t)) ≥ 0`.
-  let φ : ℝ → ℝ := fun t =>
-    ∑ r, (derivWithin (M.utility r) (Ici 0) (x t r) -
-      derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x t r)
-  have hterm_nn : ∀ t ∈ Ici (0 : ℝ), ∀ r,
-      0 ≤ (derivWithin (M.utility r) (Ici 0) (x t r) -
-        derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x t r) := by
-    intro t ht r
-    have hle := (myopic_rate_term_le (hU r) (hx0 t ht r) (hxStar0 r) (hctrl_le t ht r)
-      (hctrl_eq t ht r) (hxStar_le r) (hxStar_eq r)).2
-    linarith
-  have hφ0 : ∀ t ∈ Ici (0 : ℝ), 0 ≤ φ t :=
-    fun t ht => Finset.sum_nonneg fun r _ => hterm_nn t ht r
-  have hφ_uc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |s - t| ≤ δ → |φ s - φ t| ≤ ε := by
+  have hx_uc : UniformContinuousOn x (Ici 0) := uniformContinuousOn_pi fun r => by
+    have hg_uc : UniformContinuousOn (fun t => derivWithin (M.utility r) (Ici 0) (x t r))
+        (Ici 0) :=
+      ((LipschitzWith.id.min_const _).uniformContinuous.comp_uniformContinuousOn
+        (hq_uc r)).congr fun t ht =>
+          (myopic_derivWithin_eq_min (hU r) (hx0 t ht r) (hctrl_le t ht r) (hctrl_eq t ht r)).symm
+    rw [Metric.uniformContinuousOn_iff] at hg_uc ⊢
     intro ε hε
-    by_cases hR : Nonempty R
-    · have : Nonempty R := hR
-      have hcard : (0 : ℝ) < (Fintype.card R : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-      have hterm_uc : ∀ r : R, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ), |s - t| ≤ δ →
-          |(derivWithin (M.utility r) (Ici 0) (x s r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x s r) -
-            (derivWithin (M.utility r) (Ici 0) (x t r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x t r)| ≤
-            ε / (Fintype.card R : ℝ) := by
-        intro r
-        let Mq : ℝ := max (|derivWithin (M.utility r) (Ici 0) 0 -
-            derivWithin (M.utility r) (Ici 0) (xStar r)|)
-          (|derivWithin (M.utility r) (Ici 0) (X r) -
-            derivWithin (M.utility r) (Ici 0) (xStar r)|) + 1
-        let Mx : ℝ := max (xStar r) (X r) + 1
-        have hMq : 0 < Mq := by
-          dsimp only [Mq]
-          have h0 : 0 ≤ |derivWithin (M.utility r) (Ici 0) 0 -
-              derivWithin (M.utility r) (Ici 0) (xStar r)| := abs_nonneg _
-          have h1 := le_max_left (|derivWithin (M.utility r) (Ici 0) 0 -
-              derivWithin (M.utility r) (Ici 0) (xStar r)|)
-            (|derivWithin (M.utility r) (Ici 0) (X r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r)|)
-          linarith
-        have hMx : 0 < Mx := by
-          dsimp only [Mx]
-          linarith [hxStar0 r, le_max_left (xStar r) (X r)]
-        have hq_bdd : ∀ u ∈ Ici (0 : ℝ),
-            |derivWithin (M.utility r) (Ici 0) (x u r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r)| ≤ Mq := by
-          intro u hu
-          have h1 := (hU r).derivWithin_antitoneOn (le_rfl : (0 : ℝ) ≤ 0) (hx0 u hu r) (hx0 u hu r)
-          have h2 := (hU r).derivWithin_antitoneOn (hx0 u hu r) (hX_nonneg r) (hx_le_X u hu r)
-          rw [abs_le]
-          constructor
-          · have := neg_abs_le (derivWithin (M.utility r) (Ici 0) (X r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r))
-            have := le_max_right (|derivWithin (M.utility r) (Ici 0) 0 -
-                derivWithin (M.utility r) (Ici 0) (xStar r)|)
-              (|derivWithin (M.utility r) (Ici 0) (X r) -
-                derivWithin (M.utility r) (Ici 0) (xStar r)|)
-            linarith
-          · have := le_abs_self (derivWithin (M.utility r) (Ici 0) 0 -
-              derivWithin (M.utility r) (Ici 0) (xStar r))
-            have := le_max_left (|derivWithin (M.utility r) (Ici 0) 0 -
-                derivWithin (M.utility r) (Ici 0) (xStar r)|)
-              (|derivWithin (M.utility r) (Ici 0) (X r) -
-                derivWithin (M.utility r) (Ici 0) (xStar r)|)
-            linarith
-        have hx_bdd : ∀ u ∈ Ici (0 : ℝ), |xStar r - x u r| ≤ Mx := by
-          intro u hu
-          rw [abs_le]
-          constructor
-          · linarith [hxStar0 r, hx_le_X u hu r, le_max_right (xStar r) (X r)]
-          · linarith [hx0 u hu r, le_max_left (xStar r) (X r)]
-        let εr : ℝ := ε / (2 * (Fintype.card R : ℝ))
-        have hεr : 0 < εr := by positivity
-        obtain ⟨δx, hδx, hδx_uc⟩ := hx_uc r (εr / Mq) (div_pos hεr hMq)
-        let δq : ℝ := εr / ((K + 1) * Mx)
-        have hδq : 0 < δq := by positivity
-        refine ⟨min δx δq, lt_min hδx hδq, fun s hs t ht hst => ?_⟩
-        have h1 : |derivWithin (M.utility r) (Ici 0) (x s r) -
-            derivWithin (M.utility r) (Ici 0) (x t r)| * |xStar r - x t r| ≤ εr := by
-          have ha := hg_lip r s hs t ht
-          have hb := hx_bdd t ht
-          have hstq : |s - t| ≤ δq := hst.trans (min_le_right _ _)
-          have hmul : K * |s - t| * Mx ≤ (K + 1) * δq * Mx := by
-            have hK1 : K * |s - t| ≤ (K + 1) * δq := by nlinarith [abs_nonneg (s - t)]
-            exact mul_le_mul_of_nonneg_right hK1 hMx.le
-          have hcancel : (K + 1) * δq * Mx = εr := by
-            dsimp only [δq]
-            have hK1 : (K + 1 : ℝ) ≠ 0 := by linarith
-            field_simp [hK1, hMx.ne']
-          exact (mul_le_mul ha hb (abs_nonneg _) (mul_nonneg hK0 (abs_nonneg _))).trans
-            (hmul.trans hcancel.le)
-        have h2 : |derivWithin (M.utility r) (Ici 0) (x s r) -
-            derivWithin (M.utility r) (Ici 0) (xStar r)| * |x s r - x t r| ≤ εr := by
-          have ha := hq_bdd s hs
-          have hb := hδx_uc s hs t ht (hst.trans (min_le_left _ _))
-          have hcancel : Mq * (εr / Mq) = εr := mul_div_cancel₀ _ hMq.ne'
-          exact (mul_le_mul ha hb (abs_nonneg _) hMq.le).trans hcancel.le
-        have hsplit : (derivWithin (M.utility r) (Ici 0) (x s r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x s r) -
-            (derivWithin (M.utility r) (Ici 0) (x t r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x t r) =
-            (derivWithin (M.utility r) (Ici 0) (x s r) -
-              derivWithin (M.utility r) (Ici 0) (x t r)) * (xStar r - x t r) -
-            (derivWithin (M.utility r) (Ici 0) (x s r) -
-              derivWithin (M.utility r) (Ici 0) (xStar r)) * (x s r - x t r) := by ring
-        rw [hsplit]
-        have htri := abs_sub
-          ((derivWithin (M.utility r) (Ici 0) (x s r) -
-            derivWithin (M.utility r) (Ici 0) (x t r)) * (xStar r - x t r))
-          ((derivWithin (M.utility r) (Ici 0) (x s r) -
-            derivWithin (M.utility r) (Ici 0) (xStar r)) * (x s r - x t r))
-        rw [abs_mul, abs_mul] at htri
-        have hε2 : εr + εr = ε / (Fintype.card R : ℝ) := by dsimp only [εr]; ring
-        linarith
-      choose δr hδr_pos hδr_uc using hterm_uc
-      obtain ⟨r₀⟩ := hR
-      have huniv : (Finset.univ : Finset R).Nonempty := ⟨r₀, Finset.mem_univ r₀⟩
-      refine ⟨Finset.univ.inf' huniv δr, (Finset.lt_inf'_iff huniv).mpr fun r _ => hδr_pos r,
-        fun s hs t ht hst => ?_⟩
-      dsimp only [φ]
-      rw [← Finset.sum_sub_distrib]
-      calc |∑ r, ((derivWithin (M.utility r) (Ici 0) (x s r) -
-                derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x s r) -
-              (derivWithin (M.utility r) (Ici 0) (x t r) -
-                derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x t r))|
-          ≤ ∑ r, |(derivWithin (M.utility r) (Ici 0) (x s r) -
-                derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x s r) -
-              (derivWithin (M.utility r) (Ici 0) (x t r) -
-                derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x t r)| :=
-            Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ _r : R, ε / (Fintype.card R : ℝ) :=
-            Finset.sum_le_sum fun r _ => hδr_uc r s hs t ht
-              (hst.trans (Finset.inf'_le δr (Finset.mem_univ r)))
-        _ = ε := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hcard.ne']
-    · have : IsEmpty R := not_nonempty_iff.mp hR
-      refine ⟨1, zero_lt_one, fun _ _ _ _ _ => ?_⟩
-      simp [φ, hε.le]
-  have hφ_lim : Tendsto φ atTop (𝓝 0) := by
-    refine tendsto_zero_of_lyapunov_pointwise_le_neg (pStar := pStar) hp hφ0 (fun s hs0 => ?_) hφ_uc
-    have hsum_le : ∑ r, (M.routePrice (p s) r - M.routePrice pStar r) * (x s r - xStar r) ≤
-        -φ s := by
-      have hneg : -φ s = ∑ r, (derivWithin (M.utility r) (Ici 0) (x s r) -
-          derivWithin (M.utility r) (Ici 0) (xStar r)) * (x s r - xStar r) := by
-        simp only [φ, ← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun r _ => by ring
-      rw [hneg]
-      exact Finset.sum_le_sum fun r _ =>
-        (myopic_rate_term_le (hU r) (hx0 s hs0 r) (hxStar0 r) (hctrl_le s hs0 r)
-          (hctrl_eq s hs0 r) (hxStar_le r) (hxStar_eq r)).1
-    exact (hdrift s hs0).trans hsum_le
+    obtain ⟨η, hη, hmod⟩ := uniform_modulus_of_strictAntiOn (hanti r) (hX_nonneg r) hε
+    obtain ⟨δ, hδ, hδg⟩ := hg_uc η hη
+    exact ⟨δ, hδ, fun s hs t ht hst => hmod (x s r) ⟨hx0 s hs r, hx_le_X s hs r⟩
+      (x t r) ⟨hx0 t ht r, hx_le_X t ht r⟩ (hδg s hs t ht hst)⟩
+  -- Step 3: apply integral Barbalat to `φ = Φ ∘ x`, where
+  -- `Φ(y) = ∑_r (U'_r(y_r) - U'_r(x*_r)) (x*_r - y_r) ≥ 0` vanishes on `y ≥ 0` only at `x*`.
+  let Φ : (R → ℝ) → ℝ := fun y =>
+    ∑ r, (derivWithin (M.utility r) (Ici 0) (y r) -
+      derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - y r)
+  have hterm_nn : ∀ r, ∀ y, 0 ≤ y →
+      0 ≤ (derivWithin (M.utility r) (Ici 0) y -
+        derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - y) := fun r y hy => by
+    linarith [derivWithin_sub_mul_sub_nonpos (hU r) hy (hxStar0 r)]
+  have hK : IsCompact (Icc 0 X) := isCompact_Icc
+  have hxK : MapsTo x (Ici 0) (Icc 0 X) := fun t ht =>
+    ⟨fun r => hx0 t ht r, fun r => hx_le_X t ht r⟩
+  have hΦ_cont : ContinuousOn Φ (Icc 0 X) := continuousOn_finsetSum _ fun r _ =>
+    (((hU r).continuousOn_derivWithin.comp (continuous_apply r).continuousOn
+      fun _ (hy : _ ∈ Icc 0 X) => hy.1 r).sub continuousOn_const).mul (by fun_prop)
+  have hΦ_zero : ∀ y ∈ Icc 0 X, Φ y = 0 → y = xStar := by
+    intro y hy hΦy
+    funext r
+    have hr := (Finset.sum_eq_zero_iff_of_nonneg fun r _ => hterm_nn r (y r) (hy.1 r)).mp hΦy r
+      (Finset.mem_univ r)
+    rcases mul_eq_zero.mp hr with h | h
+    · exact (hanti r).injOn (hy.1 r) (hxStar0 r) (sub_eq_zero.mp h)
+    · exact (sub_eq_zero.mp h).symm
+  have hφ_lim : Tendsto (fun t => Φ (x t)) atTop (𝓝 0) := by
+    refine tendsto_zero_of_lyapunov_pointwise_le_neg (pStar := pStar) hp
+      (fun t ht => Finset.sum_nonneg fun r _ => hterm_nn r _ (hx0 t ht r)) (fun s hs0 => ?_)
+      ((hK.uniformContinuousOn_of_continuous hΦ_cont).comp hx_uc hxK)
+    refine (hdrift s hs0).trans ?_
+    simp only [Φ, ← Finset.sum_neg_distrib]
+    refine Finset.sum_le_sum fun r _ => ?_
+    have h := (myopic_rate_term_le (hU r) (hx0 s hs0 r) (hxStar0 r) (hctrl_le s hs0 r)
+      (hctrl_eq s hs0 r) (hxStar_le r) (hxStar_eq r)).1
+    linarith
   -- Step 4: deduce `x t → xStar`, `routePrice (p t) r → routePrice pStar r` for `0 < xStar r`,
   -- and `p t → pStar` when `0 < xStar` and `M.routePrice` is injective.
-  have hx_lim : Tendsto x atTop (𝓝 xStar) := by
-    rw [tendsto_pi_nhds]
-    intro r
-    have hterm_lim : Tendsto
-        (fun t => (derivWithin (M.utility r) (Ici 0) (x t r) -
-          derivWithin (M.utility r) (Ici 0) (xStar r)) * (xStar r - x t r))
-        atTop (𝓝 0) :=
-      squeeze_zero' (eventually_atTop.mpr ⟨0, fun t ht => hterm_nn t ht r⟩)
-        (eventually_atTop.mpr ⟨0, fun t ht =>
-          Finset.single_le_sum (f := fun r' =>
-            (derivWithin (M.utility r') (Ici 0) (x t r') -
-              derivWithin (M.utility r') (Ici 0) (xStar r')) * (xStar r' - x t r'))
-            (fun r' _ => hterm_nn t ht r') (Finset.mem_univ r)⟩)
-        hφ_lim
-    rw [Metric.tendsto_atTop] at hterm_lim ⊢
-    intro ε hε
-    set g := derivWithin (M.utility r) (Ici 0)
-    have hxStar_add : 0 ≤ xStar r + ε := by linarith [hxStar0 r]
-    have hgapR : 0 < (g (xStar r) - g (xStar r + ε)) * ε :=
-      mul_pos (sub_pos.mpr (hanti r (hxStar0 r) hxStar_add (by linarith))) hε
-    let η : ℝ := if h : ε ≤ xStar r then
-        min ((g (xStar r) - g (xStar r + ε)) * ε) ((g (xStar r - ε) - g (xStar r)) * ε)
-      else (g (xStar r) - g (xStar r + ε)) * ε
-    have hη_pos : 0 < η := by
-      dsimp only [η]
-      split_ifs with h
-      · exact lt_min hgapR (mul_pos
-          (sub_pos.mpr (hanti r (sub_nonneg.mpr h) (hxStar0 r) (by linarith))) hε)
-      · exact hgapR
-    obtain ⟨T, hT⟩ := hterm_lim η hη_pos
-    refine ⟨max T 0, fun t ht => ?_⟩
-    have ht0 : 0 ≤ t := (le_max_right T 0).trans ht
-    have hsmall := hT t ((le_max_left T 0).trans ht)
-    rw [Real.dist_eq, sub_zero, abs_of_nonneg (hterm_nn t ht0 r)] at hsmall
-    change (g (x t r) - g (xStar r)) * (xStar r - x t r) < η at hsmall
-    rw [Real.dist_eq, abs_lt]
-    constructor
-    · by_contra hle
-      push Not at hle
-      have hε_le : ε ≤ xStar r := by linarith [hx0 t ht0 r]
-      have hg_ge : g (xStar r - ε) ≤ g (x t r) :=
-        (hU r).derivWithin_antitoneOn (hx0 t ht0 r) (sub_nonneg.mpr hε_le) (by linarith)
-      have hprod : (g (xStar r - ε) - g (xStar r)) * ε ≤
-          (g (x t r) - g (xStar r)) * (xStar r - x t r) := by
-        nlinarith [sub_pos.mpr (hanti r (sub_nonneg.mpr hε_le) (hxStar0 r) (by linarith))]
-      have hη_le : η ≤ (g (xStar r - ε) - g (xStar r)) * ε := by
-        simp only [η, hε_le, ↓reduceDIte, min_le_right]
-      linarith
-    · by_contra hge
-      push Not at hge
-      have hg_le : g (x t r) ≤ g (xStar r + ε) :=
-        (hU r).derivWithin_antitoneOn hxStar_add (hx0 t ht0 r) (by linarith)
-      have hprod : (g (xStar r) - g (xStar r + ε)) * ε ≤
-          (g (x t r) - g (xStar r)) * (xStar r - x t r) := by
-        nlinarith [sub_pos.mpr (hanti r (hxStar0 r) hxStar_add (by linarith))]
-      have hη_le : η ≤ (g (xStar r) - g (xStar r + ε)) * ε := by
-        dsimp only [η]; split_ifs
-        · exact min_le_left _ _
-        · exact le_rfl
-      linarith
+  have hx_lim : Tendsto x atTop (𝓝 xStar) :=
+    tendsto_of_tendsto_comp_zero hK hΦ_cont hΦ_zero
+      (eventually_atTop.mpr ⟨0, fun t ht => hxK ht⟩) hφ_lim
   have hq_lim : ∀ r, 0 < xStar r →
       Tendsto (fun t => M.routePrice (p t) r) atTop (𝓝 (M.routePrice pStar r)) := by
     intro r hxStar_pos
     have hxr : Tendsto (fun t => x t r) atTop (𝓝[Ici 0] (xStar r)) :=
       tendsto_nhdsWithin_iff.mpr
         ⟨tendsto_pi_nhds.mp hx_lim r, eventually_atTop.mpr ⟨0, fun t ht => hx0 t ht r⟩⟩
-    have hcomp := (continuousWithinAt_derivWithin_of_admissible (hU r) (hxStar0 r)).tendsto.comp hxr
+    have hcomp := ((hU r).continuousOn_derivWithin _ (hxStar0 r)).tendsto.comp hxr
     rw [hxStar_eq r hxStar_pos] at hcomp
     have hxpos_ev : ∀ᶠ t in atTop, 0 < x t r :=
       (tendsto_pi_nhds.mp hx_lim r).eventually (Ioi_mem_nhds hxStar_pos)
@@ -1901,6 +1561,28 @@ theorem IsDualPriceTrajectory.lyapunov_sub_le_integral [Fintype R] [Fintype L] [
   M.lyapunov_sub_le_integral_of_pointwise ha hab htraj.2 hx_int fun s hs =>
     M.dual_lyapunov_integrand_le hxStar (htraj.1 s (ha.trans hs.1)) hpStar hcs
 
+private theorem IsWeightedPropFairKKT.routePrice_pos [Fintype R] [DecidableEq L]
+    {M : NetworkUtilityModel R L} {w xStar : R → ℝ} {pStar : L → ℝ} (hw : ∀ r, 0 < w r)
+    (hkkt : M.IsWeightedPropFairKKT w xStar pStar) (r : R) : 0 < M.routePrice pStar r := by
+  rw [← hkkt.rate_eq r]; exact div_pos (hw r) (hkkt.rate_pos r)
+
+private theorem IsWeightedPropFairKKT.rate_eq_div [Fintype R] [DecidableEq L]
+    {M : NetworkUtilityModel R L} {w xStar : R → ℝ} {pStar : L → ℝ} (hw : ∀ r, 0 < w r)
+    (hkkt : M.IsWeightedPropFairKKT w xStar pStar) (r : R) :
+    xStar r = w r / M.routePrice pStar r := by
+  rw [← hkkt.rate_eq r, div_div_cancel₀ (hw r).ne']
+
+/-- Per-route Lyapunov drift term under fixed bids `x_r = w_r / q_r`:
+`(q_r - q*_r) (w_r / q_r - x*_r) = -(w_r / (q_r q*_r)) (q_r - q*_r)^2`. -/
+private theorem IsWeightedPropFairKKT.fixedBid_drift_eq [Fintype R] [DecidableEq L]
+    {M : NetworkUtilityModel R L} {w xStar : R → ℝ} {pStar : L → ℝ} (hw : ∀ r, 0 < w r)
+    (hkkt : M.IsWeightedPropFairKKT w xStar pStar) {q : ℝ} (hq : 0 < q) (r : R) :
+    (q - M.routePrice pStar r) * (w r / q - xStar r) =
+      -(w r / (q * M.routePrice pStar r) * (q - M.routePrice pStar r) ^ 2) := by
+  rw [hkkt.rate_eq_div hw r]
+  field_simp [hq.ne', (hkkt.routePrice_pos hw r).ne']
+  ring
+
 /-- **Lyapunov stability for fixed-bid dual congestion control** ([OzdaglarSrikant2007], §22.1,
 Eqs. (22.13)–(22.14), pp. 575–576): under `x_r(t) = w_r / q_r(t)`, `lyapunov pStar ∘ p` is
 nonincreasing on `[0, ∞)`. -/
@@ -1915,20 +1597,9 @@ theorem IsDualPriceTrajectory.antitoneOn_lyapunov_of_fixedBids [Fintype R] [Fint
   refine antitoneOn_lyapunov_of_pointwise_nonpos htraj.2 fun t ht => ?_
   refine (M.dual_lyapunov_integrand_le hkkt.feasible (htraj.1 t ht) hkkt.price_nonneg
     hkkt.comp_slack).trans (Finset.sum_nonpos fun r _ => ?_)
-  have hqStar : 0 < M.routePrice pStar r := by
-    rw [← hkkt.rate_eq r]; exact div_pos (hw r) (hkkt.rate_pos r)
-  have hxStar_eq : xStar r = w r / M.routePrice pStar r := by
-    rw [← hkkt.rate_eq r, div_div_cancel₀ (hw r).ne']
-  rw [hctrl t ht r, hxStar_eq]
-  have hid : (M.routePrice (p t) r - M.routePrice pStar r) *
-      (w r / M.routePrice (p t) r - w r / M.routePrice pStar r) =
-      -((M.routePrice (p t) r - M.routePrice pStar r) ^ 2 *
-        (w r / (M.routePrice (p t) r * M.routePrice pStar r))) := by
-    field_simp [(hqpos t ht r).ne', hqStar.ne']
-    ring
-  rw [hid]
-  exact neg_nonpos.mpr (mul_nonneg (sq_nonneg _)
-    (div_nonneg (hw r).le (mul_nonneg (hqpos t ht r).le hqStar.le)))
+  rw [hctrl t ht r, hkkt.fixedBid_drift_eq hw (hqpos t ht r)]
+  exact neg_nonpos.mpr (mul_nonneg (div_nonneg (hw r).le
+    (mul_nonneg (hqpos t ht r).le (hkkt.routePrice_pos hw r).le)) (sq_nonneg _))
 
 /-- **Global asymptotic convergence of fixed-bid dual congestion control** ([OzdaglarSrikant2007],
 §22.1, Eqs. (22.13)–(22.14), pp. 575–576): along any Carathéodory trajectory of
@@ -1947,8 +1618,7 @@ theorem IsDualPriceTrajectory.tendsto_of_fixedBids [Fintype R] [Finite L] [Decid
       Tendsto x atTop (𝓝 xStar) ∧
       (Function.Injective M.routePrice → Tendsto p atTop (𝓝 pStar)) := by
   let : Fintype L := Fintype.ofFinite L
-  have hqStar_pos : ∀ r, 0 < M.routePrice pStar r := fun r => by
-    rw [← hkkt.rate_eq r]; exact div_pos (hw r) (hkkt.rate_pos r)
+  have hqStar_pos := hkkt.routePrice_pos hw
   have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r, 0 ≤ x t r := fun t ht r => by
     rw [hctrl t ht r]; exact div_nonneg (hw r).le (hqpos t ht r).le
   -- Step 1: automatic positive lower bound on `q_r(t)` and hence upper bound on `x_r(t)`.
@@ -1989,111 +1659,45 @@ theorem IsDualPriceTrajectory.tendsto_of_fixedBids [Fintype R] [Finite L] [Decid
   have hq_le : ∀ t ∈ Ici (0 : ℝ), ∀ r, M.routePrice (p t) r ≤ Qmax r := fun t ht r =>
     Finset.sum_le_sum fun l _ => hp_le t ht l
   have hQmax_pos : ∀ r, 0 < Qmax r := fun r => lt_of_lt_of_le (hqpos 0 le_rfl r) (hq_le 0 le_rfl r)
-  -- Step 3: Lipschitz bound on `q_r` and integral Barbalat on `φ(t) = ∑_r c_r (q_r(t) - q*_r)^2`.
-  obtain ⟨K, hK0, hq_lip⟩ := M.lipschitz_routePrice_of_bounded htraj.2
-    (fun t ht r => ⟨hx0 t ht r, hx_le t ht r⟩) (fun _ _ l => ⟨(hcap l).le, le_rfl⟩)
+  -- Step 3: uniformly continuous route prices `q` and integral Barbalat on `φ = Ψ ∘ q`, where
+  -- `Ψ(z) = ∑_r c_r (z_r - q*_r)^2` vanishes only at `q*`.
+  have hq_uc : UniformContinuousOn (fun t => M.routePrice (p t)) (Ici 0) :=
+    uniformContinuousOn_pi (M.uniformContinuousOn_routePrice_of_bounded htraj.2
+      (fun t ht r => ⟨hx0 t ht r, hx_le t ht r⟩) (fun _ _ l => ⟨(hcap l).le, le_rfl⟩))
   let c : R → ℝ := fun r => w r / (Qmax r * M.routePrice pStar r)
   have hc_pos : ∀ r, 0 < c r := fun r => div_pos (hw r) (mul_pos (hQmax_pos r) (hqStar_pos r))
-  let φ : ℝ → ℝ := fun t => ∑ r, c r * (M.routePrice (p t) r - M.routePrice pStar r) ^ 2
-  have hφ0 : ∀ t ∈ Ici (0 : ℝ), 0 ≤ φ t := fun t _ =>
-    Finset.sum_nonneg fun r _ => mul_nonneg (hc_pos r).le (sq_nonneg _)
-  have hφ_uc : ∀ ε > 0, ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ),
-      |s - t| ≤ δ → |φ s - φ t| ≤ ε := by
-    intro ε hε
-    let Lφ : ℝ := ∑ r, c r * (2 * (Qmax r + M.routePrice pStar r) * K)
-    have hLφ0 : 0 ≤ Lφ := Finset.sum_nonneg fun r _ =>
-      mul_nonneg (hc_pos r).le (mul_nonneg (by linarith [hQmax_pos r, hqStar_pos r]) hK0)
-    refine ⟨ε / (Lφ + 1), by positivity, fun s hs t ht hst => ?_⟩
-    have hlip : |φ s - φ t| ≤ Lφ * |s - t| := by
-      dsimp only [φ, Lφ]
-      rw [← Finset.sum_sub_distrib, Finset.sum_mul]
-      calc |∑ r, (c r * (M.routePrice (p s) r - M.routePrice pStar r) ^ 2 -
-              c r * (M.routePrice (p t) r - M.routePrice pStar r) ^ 2)|
-          ≤ ∑ r, |c r * (M.routePrice (p s) r - M.routePrice pStar r) ^ 2 -
-              c r * (M.routePrice (p t) r - M.routePrice pStar r) ^ 2| :=
-            Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ r, c r * (2 * (Qmax r + M.routePrice pStar r) * K) * |s - t| := by
-            refine Finset.sum_le_sum fun r _ => ?_
-            have hfac : c r * (M.routePrice (p s) r - M.routePrice pStar r) ^ 2 -
-                c r * (M.routePrice (p t) r - M.routePrice pStar r) ^ 2 =
-                c r * ((M.routePrice (p s) r - M.routePrice pStar r) +
-                  (M.routePrice (p t) r - M.routePrice pStar r)) *
-                (M.routePrice (p s) r - M.routePrice (p t) r) := by ring
-            rw [hfac, abs_mul, abs_mul, abs_of_pos (hc_pos r)]
-            have hsum_bdd : |(M.routePrice (p s) r - M.routePrice pStar r) +
-                (M.routePrice (p t) r - M.routePrice pStar r)| ≤
-                2 * (Qmax r + M.routePrice pStar r) := by
-              rw [abs_le]
-              constructor <;> linarith [hqpos s hs r, hqpos t ht r, hq_le s hs r, hq_le t ht r,
-                hqStar_pos r]
-            have hdiff_bdd := hq_lip r s hs t ht
-            calc c r * |(M.routePrice (p s) r - M.routePrice pStar r) +
-                    (M.routePrice (p t) r - M.routePrice pStar r)| *
-                    |M.routePrice (p s) r - M.routePrice (p t) r|
-                ≤ c r * (2 * (Qmax r + M.routePrice pStar r)) * (K * |s - t|) :=
-                  mul_le_mul (mul_le_mul_of_nonneg_left hsum_bdd (hc_pos r).le)
-                    hdiff_bdd (abs_nonneg _)
-                    (mul_nonneg (hc_pos r).le (by linarith [hQmax_pos r, hqStar_pos r]))
-              _ = c r * (2 * (Qmax r + M.routePrice pStar r) * K) * |s - t| := by ring
-    have hbound : Lφ * |s - t| ≤ ε := by
-      have h1 : Lφ * |s - t| ≤ (Lφ + 1) * (ε / (Lφ + 1)) := by nlinarith [abs_nonneg (s - t)]
-      have hcancel : (Lφ + 1) * (ε / (Lφ + 1)) = ε := mul_div_cancel₀ _ (by linarith)
-      linarith
-    exact hlip.trans hbound
-  have hφ_lim : Tendsto φ atTop (𝓝 0) := by
-    refine tendsto_zero_of_lyapunov_pointwise_le_neg (pStar := pStar) htraj.2 hφ0
-      (fun s hs0 => ?_) hφ_uc
+  let Ψ : (R → ℝ) → ℝ := fun z => ∑ r, c r * (z r - M.routePrice pStar r) ^ 2
+  have hΨ_cont : Continuous Ψ := by fun_prop
+  have hK : IsCompact (Icc 0 Qmax) := isCompact_Icc
+  have hqK : MapsTo (fun t => M.routePrice (p t)) (Ici 0) (Icc 0 Qmax) := fun t ht =>
+    ⟨fun r => (hqpos t ht r).le, fun r => hq_le t ht r⟩
+  have hΨ_zero : ∀ z ∈ Icc 0 Qmax, Ψ z = 0 → z = M.routePrice pStar := by
+    intro z _ hz
+    funext r
+    have hr := (Finset.sum_eq_zero_iff_of_nonneg fun r _ =>
+      mul_nonneg (hc_pos r).le (sq_nonneg _)).mp hz r (Finset.mem_univ r)
+    exact sub_eq_zero.mp (pow_eq_zero_iff two_ne_zero |>.mp
+      ((mul_eq_zero.mp hr).resolve_left (hc_pos r).ne'))
+  have hφ_lim : Tendsto (fun t => Ψ (M.routePrice (p t))) atTop (𝓝 0) := by
+    refine tendsto_zero_of_lyapunov_pointwise_le_neg (pStar := pStar) htraj.2
+      (fun t _ => Finset.sum_nonneg fun r _ => mul_nonneg (hc_pos r).le (sq_nonneg _))
+      (fun s hs0 => ?_) ((hK.uniformContinuousOn_of_continuous hΨ_cont.continuousOn).comp hq_uc hqK)
     refine (M.dual_lyapunov_integrand_le hkkt.feasible (htraj.1 s hs0) hkkt.price_nonneg
       hkkt.comp_slack).trans ?_
-    rw [show -φ s = ∑ r, -(c r * (M.routePrice (p s) r - M.routePrice pStar r) ^ 2) by
-      simp only [φ, Finset.sum_neg_distrib]]
+    simp only [Ψ, ← Finset.sum_neg_distrib]
     refine Finset.sum_le_sum fun r _ => ?_
-    have hxStar_eq : xStar r = w r / M.routePrice pStar r := by
-      rw [← hkkt.rate_eq r, div_div_cancel₀ (hw r).ne']
-    rw [hctrl s hs0 r, hxStar_eq]
-    have hid : (M.routePrice (p s) r - M.routePrice pStar r) *
-        (w r / M.routePrice (p s) r - w r / M.routePrice pStar r) =
-        -(w r / (M.routePrice (p s) r * M.routePrice pStar r) *
-          (M.routePrice (p s) r - M.routePrice pStar r) ^ 2) := by
-      field_simp [(hqpos s hs0 r).ne', (hqStar_pos r).ne']
-      ring
-    rw [hid]
+    rw [hctrl s hs0 r, hkkt.fixedBid_drift_eq hw (hqpos s hs0 r)]
     have hcoef : c r ≤ w r / (M.routePrice (p s) r * M.routePrice pStar r) :=
       div_le_div_of_nonneg_left (hw r).le (mul_pos (hqpos s hs0 r) (hqStar_pos r))
         (mul_le_mul_of_nonneg_right (hq_le s hs0 r) (hqStar_pos r).le)
     nlinarith [sq_nonneg (M.routePrice (p s) r - M.routePrice pStar r)]
-  have hq_lim : Tendsto (fun t => M.routePrice (p t)) atTop (𝓝 (M.routePrice pStar)) := by
-    rw [tendsto_pi_nhds]
-    intro r
-    have hsq_lim : Tendsto (fun t => c r * (M.routePrice (p t) r - M.routePrice pStar r) ^ 2)
-        atTop (𝓝 0) :=
-      squeeze_zero (fun t => mul_nonneg (hc_pos r).le (sq_nonneg _))
-        (fun t => Finset.single_le_sum
-          (f := fun r' => c r' * (M.routePrice (p t) r' - M.routePrice pStar r') ^ 2)
-          (fun r' _ => mul_nonneg (hc_pos r').le (sq_nonneg _))
-          (Finset.mem_univ r))
-        hφ_lim
-    rw [Metric.tendsto_atTop] at hsq_lim ⊢
-    intro ε hε
-    obtain ⟨T, hT⟩ := hsq_lim (c r * ε ^ 2) (mul_pos (hc_pos r) (sq_pos_of_pos hε))
-    refine ⟨T, fun t ht => ?_⟩
-    have h1 := hT t ht
-    rw [Real.dist_eq, sub_zero, abs_of_nonneg (mul_nonneg (hc_pos r).le (sq_nonneg _))] at h1
-    have h2 : (M.routePrice (p t) r - M.routePrice pStar r) ^ 2 < ε ^ 2 :=
-      lt_of_mul_lt_mul_left h1 (hc_pos r).le
-    rw [Real.dist_eq]
-    nlinarith [sq_abs (M.routePrice (p t) r - M.routePrice pStar r),
-      abs_nonneg (M.routePrice (p t) r - M.routePrice pStar r)]
-  have hx_lim : Tendsto x atTop (𝓝 xStar) := by
-    rw [tendsto_pi_nhds]
-    intro r
-    have hlim : Tendsto (fun t => w r / M.routePrice (p t) r) atTop
-        (𝓝 (w r / M.routePrice pStar r)) :=
-      tendsto_const_nhds.div (tendsto_pi_nhds.mp hq_lim r) (hqStar_pos r).ne'
-    have hxStar_eq : w r / M.routePrice pStar r = xStar r := by
-      rw [← hkkt.rate_eq r, div_div_cancel₀ (hw r).ne']
-    rw [hxStar_eq] at hlim
-    exact hlim.congr' (eventually_atTop.mpr ⟨0, fun t ht => (hctrl t ht r).symm⟩)
+  have hq_lim : Tendsto (fun t => M.routePrice (p t)) atTop (𝓝 (M.routePrice pStar)) :=
+    tendsto_of_tendsto_comp_zero hK hΨ_cont.continuousOn hΨ_zero
+      (eventually_atTop.mpr ⟨0, fun t ht => hqK ht⟩) hφ_lim
+  have hx_lim : Tendsto x atTop (𝓝 xStar) := tendsto_pi_nhds.mpr fun r => by
+    rw [hkkt.rate_eq_div hw r]
+    exact (tendsto_const_nhds.div (tendsto_pi_nhds.mp hq_lim r) (hqStar_pos r).ne').congr'
+      (eventually_atTop.mpr ⟨0, fun t ht => (hctrl t ht r).symm⟩)
   exact ⟨hq_lim, hx_lim, fun hinj => M.tendsto_price_of_tendsto_routePrice hinj hq_lim⟩
 
 /-- **Lyapunov stability for myopic dual congestion control** ([OzdaglarSrikant2007], §22.1,
@@ -2336,16 +1940,9 @@ theorem IsWirelessKKT.isWirelessOptimum [Fintype R] [Fintype L] [Fintype S] [Dec
     W.IsWirelessOptimum x f := by
   refine ⟨hkkt.feasible, fun x' f' hfeas' => ?_⟩
   have hpt : ∀ r, W.utility r (x' r) - W.routePrice p r * x' r ≤
-      W.utility r (x r) - W.routePrice p r * x r := fun r => by
-    have htan := (hconc r).le_add_mul_of_hasDerivWithinAt (hkkt.feasible.1 r) (hfeas'.1 r)
-      ((hdiff r (x r) (hkkt.feasible.1 r)).hasDerivWithinAt)
-    have hprod : (derivWithin (W.utility r) (Ici 0) (x r) - W.routePrice p r) *
-        (x' r - x r) ≤ 0 := by
-      rcases eq_or_lt_of_le (hkkt.feasible.1 r) with hx0 | hxpos
-      · rw [← hx0, sub_zero]
-        exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hkkt.deriv_le r)) (hfeas'.1 r)
-      · rw [hkkt.deriv_eq_of_pos r hxpos, sub_self, zero_mul]
-    linarith
+      W.utility r (x r) - W.routePrice p r * x r := fun r =>
+    NetworkUtilityModel.priceTaking_optimal_of_derivWithin (hconc r) (hdiff r) (hkkt.feasible.1 r)
+      (hkkt.deriv_le r) (hkkt.deriv_eq_of_pos r) (hfeas'.1 r)
   have hsum := Finset.sum_le_sum fun r (_ : r ∈ Finset.univ) => hpt r
   simp only [Finset.sum_sub_distrib] at hsum
   rw [W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad p x',
@@ -2361,6 +1958,28 @@ theorem IsWirelessKKT.isWirelessOptimum [Fintype R] [Fintype L] [Fintype S] [Dec
   change ∑ r, W.utility r (x' r) ≤ ∑ r, W.utility r (x r)
   linarith
 
+/-- The wireless constraints on `z = (x, f)` as one linear map: the link slack `R x - C f`, the
+total schedule time `∑_s f_s`, and the negated coordinates `-z`, so that
+`W.IsWirelessFeasible x f ↔ W.constraintMap (x, f) ≤ (0, 1, 0)`. -/
+private def constraintMap [Fintype R] [Fintype S] [DecidableEq L] :
+    (R ⊕ S → ℝ) →ₗ[ℝ] (L ⊕ Unit ⊕ (R ⊕ S) → ℝ) where
+  toFun z := Sum.elim (fun l => W.linkLoad (z ∘ Sum.inl) l - W.scheduledCapacity (z ∘ Sum.inr) l)
+    (Sum.elim (fun _ => ∑ s, z (Sum.inr s)) (-z))
+  map_add' z z' := by
+    ext (l | _ | i) <;>
+      simp [NetworkUtilityModel.linkLoad, scheduledCapacity, Finset.sum_add_distrib, add_mul] <;>
+      ring
+  map_smul' c z := by
+    ext (l | _ | i) <;>
+      simp [NetworkUtilityModel.linkLoad, scheduledCapacity, Finset.mul_sum, mul_assoc, mul_sub]
+
+private theorem isWirelessFeasible_iff_constraintMap_le [Fintype R] [Fintype S] [DecidableEq L]
+    {x : R → ℝ} {f : S → ℝ} :
+    W.IsWirelessFeasible x f ↔
+      W.constraintMap (Sum.elim x f) ≤ (Sum.elim 0 (Sum.elim 1 0) : L ⊕ Unit ⊕ (R ⊕ S) → ℝ) := by
+  simp [IsWirelessFeasible, IsScheduleDist, constraintMap, Pi.le_def]
+  tauto
+
 /-- **Wireless KKT necessity via Farkas' lemma** ([OzdaglarSrikant2007], §22.1,
 Eqs. (22.16)–(22.20), pp. 577–578): every wireless optimum `(x, f)` for utilities differentiable on
 `[0, ∞)` admits nonnegative link prices `p` satisfying `W.IsWirelessKKT x f p`. -/
@@ -2370,241 +1989,39 @@ theorem IsWirelessOptimum.exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype 
     (hdiff : ∀ r, DifferentiableOn ℝ (W.utility r) (Ici 0)) :
     ∃ p : L → ℝ, W.IsWirelessKKT x f p := by
   classical
-  let g : R → ℝ := fun r => derivWithin (W.utility r) (Ici 0) (x r)
-  have hsched_add : ∀ a b : S → ℝ, ∀ l,
-      W.scheduledCapacity (fun s => a s + b s) l =
-        W.scheduledCapacity a l + W.scheduledCapacity b l := fun a b l => by
-    simp only [scheduledCapacity, add_mul, Finset.sum_add_distrib]
-  have hsched_smul : ∀ c : ℝ, ∀ a : S → ℝ, ∀ l,
-      W.scheduledCapacity (fun s => c * a s) l = c * W.scheduledCapacity a l := fun c a l => by
-    simp only [scheduledCapacity, mul_assoc, Finset.mul_sum]
-  have hno : ∀ (dx : R → ℝ) (df : S → ℝ),
-      (∀ r, x r = 0 → 0 ≤ dx r) →
-      (∀ s, f s = 0 → 0 ≤ df s) →
-      (∑ s, f s = 1 → ∑ s, df s ≤ 0) →
-      (∀ l, W.linkLoad x l = W.scheduledCapacity f l →
-        W.linkLoad dx l ≤ W.scheduledCapacity df l) →
-      ∑ r, g r * dx r ≤ 0 := by
-    intro dx df hdx hdf hsum_f hcap_l
-    have hfeas_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        W.IsWirelessFeasible (fun r => x r + t * dx r) (fun s => f s + t * df s) := by
-      have h1 : ∀ r : R, ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 ≤ x r + t * dx r :=
-        fun r => eventually_add_mul_nonneg_nhdsGE (hopt.1.1 r) (hdx r)
-      have h2 : ∀ s : S, ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 ≤ f s + t * df s :=
-        fun s => eventually_add_mul_nonneg_nhdsGE (hopt.1.2.1.1 s) (hdf s)
-      have h3 : ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∑ s, (f s + t * df s) ≤ 1 :=
-        (eventually_add_mul_le_nhdsGE hopt.1.2.1.2 hsum_f).mono fun t ht => by
-          rwa [Finset.sum_add_distrib, ← Finset.mul_sum]
-      have h4 : ∀ l : L, ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-          W.linkLoad (fun r => x r + t * dx r) l ≤
-            W.scheduledCapacity (fun s => f s + t * df s) l := fun l =>
-        (eventually_add_mul_le_nhdsGE (a := W.linkLoad x l - W.scheduledCapacity f l)
-          (b := W.linkLoad dx l - W.scheduledCapacity df l) (c := 0)
-          (sub_nonpos.mpr (hopt.1.2.2 l))
-          (fun h0 => sub_nonpos.mpr (hcap_l l (sub_eq_zero.mp h0)))).mono fun t ht => by
-            rw [W.toNetworkUtilityModel.linkLoad_add, W.toNetworkUtilityModel.linkLoad_smul,
-              hsched_add, hsched_smul]
-            linarith
-      filter_upwards [eventually_all.mpr h1, eventually_all.mpr h2, h3, eventually_all.mpr h4]
-        with t ht1 ht2 ht3 ht4
-      exact ⟨ht1, ⟨ht2, ht3⟩, ht4⟩
-    have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        W.welfare (fun r => x r + t * dx r) ≤ W.welfare (fun r => x r + 0 * dx r) :=
-      hfeas_ev.mono fun t ht => by simpa only [zero_mul, add_zero] using hopt.2 _ _ ht
-    have hderiv_r : ∀ r : R, HasDerivWithinAt (fun t => W.utility r (x r + t * dx r))
-        (g r * dx r) (Ici 0) 0 := fun r =>
-      hasDerivWithinAt_comp_add_mul ((hdiff r (x r) (hopt.1.1 r)).hasDerivWithinAt)
-        (hfeas_ev.mono fun t ht => ht.1 r)
-    exact hasDerivWithinAt_nonpos_of_eventually_le
-      (HasDerivWithinAt.fun_sum fun r _ => hderiv_r r) hmax_ev
-  -- Encode KKT multipliers `(p : L → ℝ, lam : Unit → ℝ, sx : R → ℝ, sf : S → ℝ) ≥ 0` via Farkas.
-  let A : Matrix (R ⊕ S) (L ⊕ Unit ⊕ R ⊕ S) ℝ := Matrix.of fun i j =>
-    match i, j with
-    | Sum.inl r, Sum.inl l =>
-        if l ∈ W.route r ∧ W.linkLoad x l = W.scheduledCapacity f l then 1 else 0
-    | Sum.inl _, Sum.inr (Sum.inl ()) => 0
-    | Sum.inl r, Sum.inr (Sum.inr (Sum.inl r')) => if r' = r ∧ x r = 0 then -1 else 0
-    | Sum.inl _, Sum.inr (Sum.inr (Sum.inr _)) => 0
-    | Sum.inr s, Sum.inl l =>
-        if l ∈ W.schedule s ∧ W.linkLoad x l = W.scheduledCapacity f l then -W.capacity l else 0
-    | Sum.inr _, Sum.inr (Sum.inl ()) => if ∑ s', f s' = 1 then 1 else 0
-    | Sum.inr _, Sum.inr (Sum.inr (Sum.inl _)) => 0
-    | Sum.inr s, Sum.inr (Sum.inr (Sum.inr s')) => if s' = s ∧ f s = 0 then -1 else 0
-  let b : R ⊕ S → ℝ := Sum.elim g 0
-  have hfarkas : ∀ y : R ⊕ S → ℝ, 0 ≤ y ᵥ* A → 0 ≤ y ⬝ᵥ b := by
-    intro y hy
-    let dx : R → ℝ := fun r => -y (Sum.inl r)
-    let df : S → ℝ := fun s => -y (Sum.inr s)
-    have hdx : ∀ r, x r = 0 → 0 ≤ dx r := fun r hr0 => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inl r))) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inl r))) = dx r := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          mul_zero, Finset.sum_const_zero, add_zero, dx]
-        rw [Finset.sum_eq_single r]
-        · simp [hr0]
-        · intro r' _ hne; simp [hne.symm]
-        · intro h; exact absurd (Finset.mem_univ r) h
-      rwa [hcalc] at h1
-    have hdf : ∀ s, f s = 0 → 0 ≤ df s := fun s hs0 => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inr s))) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inr s))) = df s := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          mul_zero, Finset.sum_const_zero, zero_add, df]
-        rw [Finset.sum_eq_single s]
-        · simp [hs0]
-        · intro s' _ hne; simp [hne.symm]
-        · intro h; exact absurd (Finset.mem_univ s) h
-      rwa [hcalc] at h1
-    have hsum_f : ∑ s, f s = 1 → ∑ s, df s ≤ 0 := fun hfeq => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (Sum.inl ())) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inr (Sum.inl ())) = -(∑ s, df s) := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          mul_zero, Finset.sum_const_zero, zero_add, hfeq, ↓reduceIte, mul_one, df,
-          Finset.sum_neg_distrib, neg_neg]
-      rw [hcalc] at h1
-      linarith
-    have hcap_l : ∀ l, W.linkLoad x l = W.scheduledCapacity f l →
-        W.linkLoad dx l ≤ W.scheduledCapacity df l := fun l hleq => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inl l) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inl l) = W.scheduledCapacity df l - W.linkLoad dx l := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          hleq, and_true]
-        have hL : (∑ r : R, y (Sum.inl r) * if l ∈ W.route r then (1 : ℝ) else 0) =
-            -W.linkLoad dx l := by
-          rw [NetworkUtilityModel.linkLoad, Finset.sum_filter, ← Finset.sum_neg_distrib]
-          refine Finset.sum_congr rfl fun r _ => ?_
-          dsimp only [dx]
-          by_cases hmem : l ∈ W.route r <;> simp [hmem]
-        have hS : (∑ s : S, y (Sum.inr s) * if l ∈ W.schedule s then -W.capacity l else 0) =
-            W.scheduledCapacity df l := by
-          rw [scheduledCapacity, Finset.sum_filter]
-          refine Finset.sum_congr rfl fun s _ => ?_
-          dsimp only [df]
-          by_cases hmem : l ∈ W.schedule s <;> simp [hmem]
-        rw [hL, hS]
-        ring
-      rw [hcalc] at h1
-      linarith
-    have hdir := hno dx df hdx hdf hsum_f hcap_l
-    have hdot : y ⬝ᵥ b = -(∑ r, g r * dx r) := by
-      simp only [dotProduct, Fintype.sum_sum_type, b, Sum.elim_inl, Sum.elim_inr,
-        Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero, ← Finset.sum_neg_distrib, dx]
-      refine Finset.sum_congr rfl fun r _ => by ring
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := W.constraintMap.exists_kkt_of_forall_eventually_le
+    (g := Sum.elim (fun r => derivWithin (W.utility r) (Ici 0) (x r)) 0)
+    (W.isWirelessFeasible_iff_constraintMap_le.1 hopt.1) fun d hd => by
+      rw [← Sum.elim_comp_inl_inr d, sumElim_dotProduct_sumElim, zero_dotProduct, add_zero]
+      refine W.derivWithin_dotProduct_nonpos hdiff hopt.1.1 (hd.mono fun t ht => ?_)
+      have hfeas : W.IsWirelessFeasible (x + t • (d ∘ Sum.inl)) (f + t • (d ∘ Sum.inr)) :=
+        W.isWirelessFeasible_iff_constraintMap_le.2 <| by
+          convert ht using 2
+          ext (r | s) <;> rfl
+      exact ⟨hfeas.1, hopt.2 _ _ hfeas⟩
+  -- `μ = (p, λ, ν)`: link prices `p`, total-time multiplier `λ`, nonnegativity multipliers `ν`
+  have hcs_s : ∀ s, μ (.inr (.inr (.inr s))) * f s = 0 := fun s => by
+    simpa [constraintMap] using hcs (.inr (.inr (.inr s)))
+  have hlam : μ (.inr (.inl ())) * ∑ s, f s = μ (.inr (.inl ())) := by
+    linarith [show μ (.inr (.inl ())) * (∑ s, f s - 1) = 0 by
+      simpa [constraintMap] using hcs (.inr (.inl ()))]
+  -- testing the multiplier identity on schedule directions `(0, f')`
+  have hsched : ∀ f' : S → ℝ, ∑ l, μ (.inl l) * W.scheduledCapacity f' l =
+      μ (.inr (.inl ())) * ∑ s, f' s - ∑ s, μ (.inr (.inr (.inr s))) * f' s := fun f' => by
+    have := hμ (Sum.elim 0 f')
+    simp [constraintMap, dotProduct, Fintype.sum_sum_type, NetworkUtilityModel.linkLoad] at this
     linarith
-  obtain ⟨u, hu0, hAu⟩ := (Matrix.exists_nonneg_mulVec_eq_iff A b).mpr hfarkas
-  let p : L → ℝ := fun l =>
-    if W.linkLoad x l = W.scheduledCapacity f l then u (Sum.inl l) else 0
-  let lam : ℝ := if ∑ s, f s = 1 then u (Sum.inr (Sum.inl ())) else 0
-  have hp0 : ∀ l, 0 ≤ p l := fun l => by
-    dsimp only [p]; split_ifs
-    · exact hu0 (Sum.inl l)
-    · exact le_rfl
-  have hlam0 : 0 ≤ lam := by
-    dsimp only [lam]; split_ifs
-    · exact hu0 (Sum.inr (Sum.inl ()))
-    · exact le_rfl
-  have hcs : ∀ l, p l * (W.linkLoad x l - W.scheduledCapacity f l) = 0 := fun l => by
-    dsimp only [p]; split_ifs with hl
-    · rw [hl, sub_self, mul_zero]
-    · rw [zero_mul]
-  have hcs_lam : lam * (∑ s, f s - 1) = 0 := by
-    dsimp only [lam]; split_ifs with hf1
-    · rw [hf1, sub_self, mul_zero]
-    · rw [zero_mul]
-  have hrow_r : ∀ r, W.routePrice p r - (if x r = 0 then u (Sum.inr (Sum.inr (Sum.inl r))) else 0) =
-      g r := by
-    intro r
-    have h1 := congrFun hAu (Sum.inl r)
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply, b,
-      Sum.elim_inl, zero_mul, Finset.sum_const_zero, add_zero] at h1
-    have hL : (∑ l : L, (if l ∈ W.route r ∧ W.linkLoad x l = W.scheduledCapacity f l
-        then (1 : ℝ) else 0) * u (Sum.inl l)) = W.routePrice p r := by
-      have hfilt : W.routePrice p r = ∑ l : L, if l ∈ W.route r then p l else 0 := by
-        rw [NetworkUtilityModel.routePrice,
-          ← Finset.sum_filter (s := Finset.univ) (p := fun l => l ∈ W.route r) (f := p)]
-        congr 1; ext l; simp
-      rw [hfilt]
-      refine Finset.sum_congr rfl fun l _ => ?_
-      dsimp only [p]
-      by_cases h1l : l ∈ W.route r <;> by_cases h2l : W.linkLoad x l = W.scheduledCapacity f l <;>
-        simp [h1l, h2l]
-    have hR : (∑ r' : R, (if r' = r ∧ x r = 0 then (-1 : ℝ) else 0) *
-        u (Sum.inr (Sum.inr (Sum.inl r')))) =
-        -(if x r = 0 then u (Sum.inr (Sum.inr (Sum.inl r))) else 0) := by
-      rw [Finset.sum_eq_single r]
-      · by_cases hr0 : x r = 0 <;> simp [hr0]
-      · intro r' _ hne; simp [hne]
-      · intro h; exact absurd (Finset.mem_univ r) h
-    rw [hL, hR] at h1
-    linarith
-  have hrow_s : ∀ s, lam - W.scheduleWeight p s -
-      (if f s = 0 then u (Sum.inr (Sum.inr (Sum.inr s))) else 0) = 0 := by
-    intro s
-    have h1 := congrFun hAu (Sum.inr s)
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, A,
-      Matrix.of_apply, b, Sum.elim_inr, Pi.zero_apply, zero_mul, Finset.sum_const_zero,
-      zero_add] at h1
-    have hL : (∑ l : L, (if l ∈ W.schedule s ∧ W.linkLoad x l = W.scheduledCapacity f l
-        then -W.capacity l else 0) * u (Sum.inl l)) = -W.scheduleWeight p s := by
-      have hfilt : -W.scheduleWeight p s =
-          ∑ l : L, if l ∈ W.schedule s then -(p l * W.capacity l) else 0 := by
-        rw [scheduleWeight, ← Finset.sum_neg_distrib, ← Finset.sum_filter]
-        congr 1; ext l; simp
-      rw [hfilt]
-      refine Finset.sum_congr rfl fun l _ => ?_
-      dsimp only [p]
-      by_cases h1l : l ∈ W.schedule s <;>
-        by_cases h2l : W.linkLoad x l = W.scheduledCapacity f l <;>
-        simp [h1l, h2l, mul_comm]
-    have hU : (if ∑ s', f s' = 1 then (1 : ℝ) else 0) * u (Sum.inr (Sum.inl ())) = lam := by
-      dsimp only [lam]; split_ifs <;> simp
-    have hS : (∑ s' : S, (if s' = s ∧ f s = 0 then (-1 : ℝ) else 0) *
-        u (Sum.inr (Sum.inr (Sum.inr s')))) =
-        -(if f s = 0 then u (Sum.inr (Sum.inr (Sum.inr s))) else 0) := by
-      rw [Finset.sum_eq_single s]
-      · by_cases hs0 : f s = 0 <;> simp [hs0]
-      · intro s' _ hne; simp [hne]
-      · intro h; exact absurd (Finset.mem_univ s) h
-    rw [hL, hU, hS] at h1
-    linarith
-  have hsched_opt : ∀ f', IsScheduleDist f' →
-      ∑ l, p l * W.scheduledCapacity f' l ≤ ∑ l, p l * W.scheduledCapacity f l := by
-    intro f' hf'
-    rw [W.sum_price_mul_scheduledCapacity_eq p f', W.sum_price_mul_scheduledCapacity_eq p f]
-    have hle_lam : ∀ s, W.scheduleWeight p s ≤ lam := fun s => by
-      have h1 := hrow_s s
-      by_cases hs0 : f s = 0
-      · simp only [hs0, ↓reduceIte] at h1
-        have hu_s : 0 ≤ u (Sum.inr (Sum.inr (Sum.inr s))) := hu0 _
-        linarith
-      · simp only [hs0, ↓reduceIte, sub_zero] at h1
-        linarith
-    have heq_lam : ∀ s, f s * W.scheduleWeight p s = f s * lam := fun s => by
-      rcases eq_or_lt_of_le (hopt.1.2.1.1 s) with hs0 | hspos
-      · rw [← hs0, zero_mul, zero_mul]
-      · have h1 := hrow_s s
-        simp only [hspos.ne', ↓reduceIte, sub_zero] at h1
-        rw [show W.scheduleWeight p s = lam by linarith]
-    calc ∑ s, f' s * W.scheduleWeight p s
-        ≤ ∑ s, f' s * lam :=
-          Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hle_lam s) (hf'.1 s)
-      _ = (∑ s, f' s) * lam := (Finset.sum_mul ..).symm
-      _ ≤ 1 * lam := mul_le_mul_of_nonneg_right hf'.2 hlam0
-      _ = (∑ s, f s) * lam := by linarith [hcs_lam]
-      _ = ∑ s, f s * lam := Finset.sum_mul ..
-      _ = ∑ s, f s * W.scheduleWeight p s := Finset.sum_congr rfl fun s _ => (heq_lam s).symm
-  refine ⟨p, hopt.1, hp0, hcs, fun r => ?_, fun r hr => ?_, hsched_opt⟩
-  · have h1 := hrow_r r
-    by_cases hr0 : x r = 0
-    · simp only [hr0, ↓reduceIte] at h1
-      have hu_r : 0 ≤ u (Sum.inr (Sum.inr (Sum.inl r))) := hu0 _
-      change g r ≤ W.routePrice p r
-      linarith
-    · simp only [hr0, ↓reduceIte, sub_zero] at h1
-      exact h1.ge
-  · have h1 := hrow_r r
-    simp only [hr.ne', ↓reduceIte, sub_zero] at h1
-    exact h1.symm
+  obtain ⟨hle, heq⟩ := W.le_routePrice_of_forall_dotProduct (fun r => hμ0 (.inr (.inr (.inl r))))
+    (fun r => by simpa [constraintMap] using hcs (.inr (.inr (.inl r)))) fun dx => by
+      simpa [constraintMap, dotProduct, Fintype.sum_sum_type, scheduledCapacity, sub_eq_add_neg]
+        using hμ (Sum.elim dx 0)
+  refine ⟨fun l => μ (.inl l), hopt.1, fun l => hμ0 _,
+    fun l => by simpa [constraintMap] using hcs (.inl l), hle, heq,
+    fun f' hf' => ?_⟩
+  have hν : 0 ≤ ∑ s, μ (.inr (.inr (.inr s))) * f' s :=
+    Finset.sum_nonneg fun s _ => mul_nonneg (hμ0 _) (hf'.1 s)
+  rw [hsched f', hsched f, Finset.sum_eq_zero fun s _ => hcs_s s, hlam]
+  linarith [mul_le_mul_of_nonneg_left hf'.2 (hμ0 (.inr (.inl ())))]
 
 /-- Existence of a wireless KKT primal-dual optimal triple `(x, f, p)` when every route is
 nonempty, capacities are nonnegative, and utilities are differentiable on `[0, ∞)`
@@ -2613,64 +2030,28 @@ theorem exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype S] [DecidableEq L]
     (hroute : ∀ r, (W.route r).Nonempty) (hcap : ∀ l, 0 ≤ W.capacity l)
     (hdiff : ∀ r, DifferentiableOn ℝ (W.utility r) (Ici 0)) :
     ∃ x f p, W.IsWirelessKKT x f p ∧ W.IsWirelessOptimum x f := by
-  let K : Set ((R → ℝ) × (S → ℝ)) := {z | W.IsWirelessFeasible z.1 z.2}
-  have hK_compact : IsCompact K := by
-    have hbox : IsCompact ((Set.pi Set.univ fun r : R =>
-        Icc (0 : ℝ) (∑ l ∈ W.route r, W.capacity l)) ×ˢ
-        (Set.pi Set.univ fun _ : S => Icc (0 : ℝ) 1)) :=
-      (isCompact_univ_pi fun _ => isCompact_Icc).prod (isCompact_univ_pi fun _ => isCompact_Icc)
-    refine hbox.of_isClosed_subset ?_ ?_
-    · have hcont_fst : ∀ r : R, Continuous fun z : (R → ℝ) × (S → ℝ) => z.1 r := fun r =>
-        (continuous_apply r).comp continuous_fst
-      have hcont_snd : ∀ s : S, Continuous fun z : (R → ℝ) × (S → ℝ) => z.2 s := fun s =>
-        (continuous_apply s).comp continuous_snd
-      have h1 : IsClosed {z : (R → ℝ) × (S → ℝ) | ∀ r, 0 ≤ z.1 r} := by
-        simpa only [Set.ofPred_forall] using isClosed_iInter fun r =>
-          isClosed_le continuous_const (hcont_fst r)
-      have h2 : IsClosed {z : (R → ℝ) × (S → ℝ) | ∀ s, 0 ≤ z.2 s} := by
-        simpa only [Set.ofPred_forall] using isClosed_iInter fun s =>
-          isClosed_le continuous_const (hcont_snd s)
-      have h3 : IsClosed {z : (R → ℝ) × (S → ℝ) | ∑ s, z.2 s ≤ 1} :=
-        isClosed_le (continuous_finsetSum _ fun s _ => hcont_snd s) continuous_const
-      have hcont_mul : ∀ s l, Continuous fun z : (R → ℝ) × (S → ℝ) => z.2 s * W.capacity l :=
-        fun s l => (hcont_snd s).mul continuous_const
-      have h4 : IsClosed {z : (R → ℝ) × (S → ℝ) |
-          ∀ l, W.linkLoad z.1 l ≤ W.scheduledCapacity z.2 l} := by
-        simpa only [Set.ofPred_forall, NetworkUtilityModel.linkLoad, scheduledCapacity] using
-          isClosed_iInter fun l => isClosed_le
-            (continuous_finsetSum _ fun r _ => hcont_fst r)
-            (continuous_finsetSum _ fun s _ => hcont_mul s l)
-      have hKeq : K = {z : (R → ℝ) × (S → ℝ) | ∀ r, 0 ≤ z.1 r} ∩
-          (({z : (R → ℝ) × (S → ℝ) | ∀ s, 0 ≤ z.2 s} ∩ {z : (R → ℝ) × (S → ℝ) | ∑ s, z.2 s ≤ 1}) ∩
-            {z : (R → ℝ) × (S → ℝ) | ∀ l, W.linkLoad z.1 l ≤ W.scheduledCapacity z.2 l}) := by
-        ext ⟨x, f⟩
-        simp only [K, IsWirelessFeasible, IsScheduleDist, mem_inter_iff, mem_ofPred_eq,
-          and_assoc]
-      rw [hKeq]
-      exact h1.inter ((h2.inter h3).inter h4)
-    · rintro ⟨x, f⟩ ⟨hx0, hf, hcap_l⟩
-      refine ⟨fun r _ => ⟨hx0 r, ?_⟩, fun s _ => ⟨hf.1 s, ?_⟩⟩
-      · obtain ⟨l, hl⟩ := hroute r
-        have h1 : x r ≤ W.linkLoad x l :=
-          Finset.single_le_sum (f := x) (fun r' _ => hx0 r')
-            (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
-        have h2 : W.capacity l ≤ ∑ l' ∈ W.route r, W.capacity l' :=
-          Finset.single_le_sum (fun l' _ => hcap l') hl
-        exact ((h1.trans (hcap_l l)).trans (W.scheduledCapacity_le_capacity hcap hf l)).trans h2
-      · exact (Finset.single_le_sum (fun s' _ => hf.1 s') (Finset.mem_univ s)).trans hf.2
-  have hK_ne : K.Nonempty := ⟨(0, 0), fun _ => le_rfl, ⟨fun _ => le_rfl, by simp⟩, fun l => by
-    simp [NetworkUtilityModel.linkLoad, scheduledCapacity]⟩
-  have hcont : ContinuousOn (fun z : (R → ℝ) × (S → ℝ) => W.welfare z.1) K :=
-    continuousOn_finsetSum _ fun r _ =>
-      (hdiff r).continuousOn.comp
-        ((continuous_apply r).comp
-          (continuous_fst : Continuous fun z : (R → ℝ) × (S → ℝ) => z.1)).continuousOn
-        fun z hz => hz.1 r
-  obtain ⟨⟨x, f⟩, hxf_mem, hxf_max⟩ := hK_compact.exists_isMaxOn hK_ne hcont
-  have hopt : W.IsWirelessOptimum x f :=
-    ⟨hxf_mem, fun x' f' h' => hxf_max (show (x', f') ∈ K from h')⟩
+  let K := {z : R ⊕ S → ℝ |
+    W.constraintMap z ≤ (Sum.elim 0 (Sum.elim 1 0) : L ⊕ Unit ⊕ (R ⊕ S) → ℝ)}
+  have hfeas : ∀ z ∈ K, W.IsWirelessFeasible (z ∘ Sum.inl) (z ∘ Sum.inr) := fun z hz =>
+    W.isWirelessFeasible_iff_constraintMap_le.2 (by rwa [Sum.elim_comp_inl_inr])
+  have hK : IsCompact K := by
+    refine (isCompact_univ_pi fun i => isCompact_Icc (a := 0)
+      (b := Sum.elim (fun r => ∑ l ∈ W.route r, W.capacity l) 1 i)).of_isClosed_subset
+      (isClosed_le W.constraintMap.continuous_of_finiteDimensional continuous_const)
+      fun z hz => ?_
+    obtain ⟨hx0, hf, hload⟩ := hfeas z hz
+    rintro (r | s) -
+    · exact ⟨hx0 r, W.le_sum_capacity_of_linkLoad_le hroute hcap hx0
+        (fun l => (hload l).trans (W.scheduledCapacity_le_capacity hcap hf l)) r⟩
+    · exact ⟨hf.1 s, (Finset.single_le_sum (fun s' _ => hf.1 s') (Finset.mem_univ s)).trans hf.2⟩
+  obtain ⟨z, hz, hmax⟩ := hK.exists_isMaxOn (f := fun z => W.welfare (z ∘ Sum.inl))
+    ⟨0, by simp [K, Pi.le_def]⟩ <| continuousOn_finsetSum _ fun r _ =>
+      (hdiff r).continuousOn.comp (continuous_apply (Sum.inl r)).continuousOn
+        fun z hz => (hfeas z hz).1 r
+  have hopt : W.IsWirelessOptimum (z ∘ Sum.inl) (z ∘ Sum.inr) := ⟨hfeas z hz, fun x' f' h' =>
+    hmax (show Sum.elim x' f' ∈ K from W.isWirelessFeasible_iff_constraintMap_le.1 h')⟩
   obtain ⟨p, hkkt⟩ := hopt.exists_isWirelessKKT hdiff
-  exact ⟨x, f, p, hkkt, hopt⟩
+  exact ⟨_, _, p, hkkt, hopt⟩
 
 private theorem wireless_lyapunov_integrand_le [Fintype R] [Fintype L] [Fintype S]
     [DecidableEq L] {x xStar : R → ℝ} {f fStar : S → ℝ} {p pStar : L → ℝ}

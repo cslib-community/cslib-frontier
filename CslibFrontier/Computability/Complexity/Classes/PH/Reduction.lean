@@ -39,6 +39,8 @@ under universal quantification (`Cslib.Complexity.mem_PiP_of_forall_length`).
   quantification of computed unary polynomial-time length.
 * `Cslib.Complexity.mem_PiP_of_forall_length`: `Πₖ` (`k ≥ 1`) is closed under universal
   quantification of computed unary polynomial-time length.
+* `Cslib.Complexity.mem_PH_of_exists_length`, `Cslib.Complexity.mem_PH_of_forall_length`: `PH` is
+  closed under existential and universal quantification of computed unary polynomial-time length.
 * `Cslib.Complexity.mem_SigmaP_of_exists_append`, `Cslib.Complexity.mem_PiP_of_forall_append`: the
   same quantifiers on pairs `(a, s)`, extending the word `s` in place, so that nested quantifier
   blocks stay on one pair type.
@@ -73,7 +75,7 @@ theorem PolyTimeReducible.mem_SigmaP (h : PolyTimeReducible enc encB A B) (hB : 
   refine ⟨ps.map (·.comp q),
     fun x => V (f x.1, truncateBlocks ps (encB (f x.1)).length (q.eval (enc x.1).length) x.2),
     by simp [hps], ?_, fun a => ?_⟩
-  · have hfst : ComputableInPolyTime (fun x : α × List Bool => f x.1) (encPair enc encBits) encB :=
+  · have hfst : ComputableInPolyTime (fun x : α × List Bool => f x.1) (encProd enc encBits) encB :=
       hf.comp (fst enc encBits)
     exact hV.comp (hfst.prod (computableInPolyTime_truncateBlocks ps
       ((encoding_length encB).comp hfst)
@@ -99,7 +101,7 @@ for `k ≥ 1`. Cutting certificates to `N y.1` reduces to a fixed polynomial blo
 `Cslib.Complexity.mem_SigmaP_of_exists` merges the quantifier with the first block of `B`. -/
 theorem mem_SigmaP_of_exists_length (hk : 1 ≤ k) {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {C : Set (α × List Bool)}
-    (hC : C ∈ SigmaP k (encPair enc encBits)) :
+    (hC : C ∈ SigmaP k (encProd enc encBits)) :
     {a | ∃ w : List Bool, w.length = N a ∧ (a, w) ∈ C} ∈ SigmaP k enc := by
   obtain ⟨p, hp⟩ := hN.polyBounded.exists_polynomial
   convert mem_SigmaP_of_exists hk ((polyTimeReducible_take hN C).mem_SigmaP hC) p using 1
@@ -110,7 +112,7 @@ theorem mem_SigmaP_of_exists_length (hk : 1 ≤ k) {N : α → ℕ}
 for `k ≥ 1`, by quantifier duality from `Cslib.Complexity.mem_SigmaP_of_exists_length`. -/
 theorem mem_PiP_of_forall_length (hk : 1 ≤ k) {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {C : Set (α × List Bool)}
-    (hC : C ∈ PiP k (encPair enc encBits)) :
+    (hC : C ∈ PiP k (encProd enc encBits)) :
     {a | ∀ w : List Bool, w.length = N a → (a, w) ∈ C} ∈ PiP k enc := by
   have hex := mem_SigmaP_of_exists_length hk hN (compl_mem_SigmaP_of_mem_PiP hC)
   convert compl_mem_PiP_of_mem_SigmaP hex using 1
@@ -121,21 +123,37 @@ theorem mem_PiP_of_forall_length (hk : 1 ≤ k) {N : α → ℕ}
 `Σₖ`, so is the set of `(a, s)` with some `u` of computed length `N (a, s)` and
 `(a, s ++ u) ∈ C`. -/
 theorem mem_SigmaP_of_exists_append (hk : 1 ≤ k) {N : α × List Bool → ℕ}
-    (hN : ComputableInPolyTime N (encPair enc encBits) encUnary) {C : Set (α × List Bool)}
-    (hC : C ∈ SigmaP k (encPair enc encBits)) :
+    (hN : ComputableInPolyTime N (encProd enc encBits) encUnary) {C : Set (α × List Bool)}
+    (hC : C ∈ SigmaP k (encProd enc encBits)) :
     {x : α × List Bool | ∃ u : List Bool, u.length = N x ∧ (x.1, x.2 ++ u) ∈ C} ∈
-      SigmaP k (encPair enc encBits) :=
+      SigmaP k (encProd enc encBits) :=
   mem_SigmaP_of_exists_length hk hN ((polyTimeReducible_append C).mem_SigmaP hC)
 
 /-- **`Πₖ` on pairs is closed under universally extending the word**, for `k ≥ 1`: if `C` is in
 `Πₖ`, so is the set of `(a, s)` with `(a, s ++ u) ∈ C` for every `u` of computed length
 `N (a, s)`. -/
 theorem mem_PiP_of_forall_append (hk : 1 ≤ k) {N : α × List Bool → ℕ}
-    (hN : ComputableInPolyTime N (encPair enc encBits) encUnary) {C : Set (α × List Bool)}
-    (hC : C ∈ PiP k (encPair enc encBits)) :
+    (hN : ComputableInPolyTime N (encProd enc encBits) encUnary) {C : Set (α × List Bool)}
+    (hC : C ∈ PiP k (encProd enc encBits)) :
     {x : α × List Bool | ∀ u : List Bool, u.length = N x → (x.1, x.2 ++ u) ∈ C} ∈
-      PiP k (encPair enc encBits) :=
+      PiP k (encProd enc encBits) :=
   mem_PiP_of_forall_length hk hN ((polyTimeReducible_append C).mem_PiP hC)
+
+/-- **`PH` is closed under existential quantification of computed unary polynomial-time length.** -/
+theorem mem_PH_of_exists_length {N : α → ℕ} (hN : ComputableInPolyTime N enc encUnary)
+    {C : Set (α × List Bool)} (hC : C ∈ PH (encProd enc encBits)) :
+    {a | ∃ w : List Bool, w.length = N a ∧ (a, w) ∈ C} ∈ PH enc := by
+  obtain ⟨k, hk⟩ := Complexity.mem_PH.mp hC
+  exact SigmaP_subset_PH (k + 1)
+    (mem_SigmaP_of_exists_length (Nat.le_add_left 1 k) hN (SigmaP_subset_SigmaP_succ k hk))
+
+/-- **`PH` is closed under universal quantification of computed unary polynomial-time length.** -/
+theorem mem_PH_of_forall_length {N : α → ℕ} (hN : ComputableInPolyTime N enc encUnary)
+    {C : Set (α × List Bool)} (hC : C ∈ PH (encProd enc encBits)) :
+    {a | ∀ w : List Bool, w.length = N a → (a, w) ∈ C} ∈ PH enc := by
+  obtain ⟨k, hk⟩ := Complexity.mem_PH.mp hC
+  exact PiP_subset_PH (k + 1)
+    (mem_PiP_of_forall_length (Nat.le_add_left 1 k) hN (SigmaP_subset_PiP_succ k hk))
 
 /-! ### Hardness and completeness for `Σₖ`, `Πₖ` and `PH` -/
 

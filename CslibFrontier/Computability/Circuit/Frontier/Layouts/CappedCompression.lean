@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Card
 import Mathlib.SetTheory.Cardinal.NatCard
@@ -19,8 +19,8 @@ import Mathlib.Tactic.Positivity
 # Weight-capped compressions of multigraphs
 
 `CslibFrontier/Computability/Circuit/Frontier/Layouts/Compression.lean` compresses a multigraph of
-maximum degree `d` into connected blocks with at most `d` edges leaving each block, without
-bounding the size or weight of a block. When a partition of the quotient must also balance vertex
+maximum degree `d` by merging adjacent blocks while bounding the cuts and their ordered prefixes.
+The merge does not constrain block weights. Some quotient partitions also need to balance vertex
 weights—such as input reads in a 3-way tensor cut, or vertex and boundary counts in recursive
 carving bisections—blocks cannot be allowed to absorb a macroscopic fraction of the total weight.
 
@@ -43,7 +43,7 @@ counts on connected blocks, this bounds the number of degree-three quotient bloc
 * `Cslib.Circuits.Frontier.Multigraph.CappedCompression`: a partition into nonempty connected
   blocks of cut at most `d` and weight at most `M`.
 * `Cslib.Circuits.Frontier.Multigraph.CappedCompression.Saturated`: no weight-valid merge applies.
-* `Cslib.Circuits.Frontier.Multigraph.CappedCompression.quotient`: the loopless quotient multigraph
+* `Cslib.Circuits.Frontier.Multigraph.CompressionBlocks.quotient`: the loopless quotient multigraph
   on the blocks.
 
 ## Main results
@@ -71,38 +71,26 @@ variable {V E : Type*}
 /-- A *weight-capped compression* of `G` with vertex weights `w`, cut budget `d`, and block-weight
 cap `M`. Each block lists its vertices without duplicates, induces a connected subgraph, has at
 most `d` edges leaving it, and has total weight at most `M`. -/
-structure CappedCompression (G : Multigraph V E) (w : V → ℕ) (d M : ℕ) where
-  /-- The blocks of vertices. -/
-  blocks : Finset (List V)
-  /-- Every vertex belongs to a block. -/
-  exists_mem : ∀ v, ∃ B ∈ blocks, v ∈ B
-  /-- Blocks sharing a vertex are equal. -/
-  eq_of_mem : ∀ B ∈ blocks, ∀ B' ∈ blocks, ∀ v ∈ B, v ∈ B' → B = B'
-  /-- Each block lists its vertices without duplicates. -/
-  nodup : ∀ B ∈ blocks, B.Nodup
-  /-- Each block is nonempty. -/
-  ne_nil : ∀ B ∈ blocks, B ≠ []
+structure CappedCompression (G : Multigraph V E) (w : V → ℕ) (d M : ℕ)
+    extends CompressionBlocks G d where
   /-- Each block induces a connected subgraph of `G`. -/
   connected : ∀ B ∈ blocks, (G.induce {v | v ∈ B}).toSimpleGraph.Connected
-  /-- At most `d` edges leave each block. -/
-  ncard_edgeCut_le : ∀ B ∈ blocks, (G.edgeCut {v | v ∈ B}).ncard ≤ d
   /-- Each block has total `w`-weight at most `M`. -/
   weight_le : ∀ B ∈ blocks, (B.map w).sum ≤ M
 
 namespace CappedCompression
+
+open CompressionBlocks
 
 variable {G : Multigraph V E} {w : V → ℕ} {d M : ℕ}
 
 /-- Singletons form a valid weight-capped compression when `G.MaxDegreeLE d` and `w v ≤ M`. -/
 private def singletons [Fintype V] [DecidableEq V] [Finite E] (hG : G.MaxDegreeLE d)
     (hw : ∀ v, w v ≤ M) : CappedCompression G w d M where
-  blocks := Finset.univ.image fun v => [v]
-  exists_mem v := ⟨[v], Finset.mem_image_of_mem _ (Finset.mem_univ v), List.mem_singleton_self v⟩
-  eq_of_mem := by simp
-  nodup := by simp
-  ne_nil := by simp
+  toCompressionBlocks := CompressionBlocks.singletons hG
   connected := by
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, forall_exists_index,
+    simp only [CompressionBlocks.blocks_singletons, Finset.mem_image, Finset.mem_univ, true_and,
+      forall_exists_index,
       forall_apply_eq_imp_iff]
     intro v
     exact { preconnected := fun ⟨_, ha⟩ ⟨_, hb⟩ => by
@@ -110,16 +98,9 @@ private def singletons [Fintype V] [DecidableEq V] [Finite E] (hG : G.MaxDegreeL
               subst ha hb
               exact .refl _
             nonempty := ⟨⟨v, List.mem_singleton_self v⟩⟩ }
-  ncard_edgeCut_le := by
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, forall_exists_index,
-      forall_apply_eq_imp_iff, List.mem_singleton]
-    intro v
-    refine (ncard_le_ncard fun e he => ?_).trans (hG v)
-    simp only [mem_edgeCut, mem_ofPred_eq] at he
-    rw [mem_incidenceSet]
-    tauto
   weight_le := by
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, forall_exists_index,
+    simp only [CompressionBlocks.blocks_singletons, Finset.mem_image, Finset.mem_univ, true_and,
+      forall_exists_index,
       forall_apply_eq_imp_iff, List.map_singleton, List.sum_singleton]
     exact hw
 
@@ -181,60 +162,23 @@ private theorem exists_merge {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈
     (hwt : (B.map w).sum + (B'.map w).sum ≤ M) :
     ∃ c' : CappedCompression G w d M, c'.blocks.card < c.blocks.card := by
   classical
-  have hd (v : V) (hv : v ∈ B) : v ∉ B' := fun hv' => hne (c.eq_of_mem B hB B' hB' v hv hv')
-  have hrest (C : List V) (hC : C ∈ c.blocks) (hCB : C ≠ B) (hCB' : C ≠ B') (v : V)
-      (hv : v ∈ C) : v ∉ B ∧ v ∉ B' :=
-    ⟨fun h => hCB (c.eq_of_mem C hC B hB v hv h),
-      fun h => hCB' (c.eq_of_mem C hC B' hB' v hv h)⟩
-  have hmem {C : List V} : C ∈ insert (B ++ B') ((c.blocks.erase B).erase B') ↔
-      C = B ++ B' ∨ (C ≠ B' ∧ C ≠ B ∧ C ∈ c.blocks) := by
-    simp only [Finset.mem_insert, Finset.mem_erase]
-  have hcard : (insert (B ++ B') ((c.blocks.erase B).erase B')).card + 1 = c.blocks.card := by
-    have hnot : B ++ B' ∉ (c.blocks.erase B).erase B' := by
-      intro h
-      simp only [Finset.mem_erase] at h
-      obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil B (c.ne_nil B hB)
-      exact h.2.1 (c.eq_of_mem _ h.2.2 B hB v (List.mem_append_left _ hv) hv)
-    rw [Finset.card_insert_of_notMem hnot, Finset.card_erase_of_mem
-      (Finset.mem_erase.2 ⟨hne.symm, hB'⟩), Finset.card_erase_of_mem hB]
-    have := Finset.one_lt_card.2 ⟨B, hB, B', hB', hne⟩
-    omega
-  have happ (L L' : List V) : {v | v ∈ L ++ L'} = {v | v ∈ L} ∪ {v | v ∈ L'} :=
-    Set.ext fun _ => List.mem_append
+  let merged := c.toCompressionBlocks.merge hB hB' hne hcut
   have hall {P : List V → Prop} (h₁ : P (B ++ B')) (h₂ : ∀ C ∈ c.blocks, P C) :
-      ∀ C ∈ insert (B ++ B') ((c.blocks.erase B).erase B'), P C := by
-    simp only [hmem]
+      ∀ C ∈ merged.blocks, P C := by
+    simp only [merged, CompressionBlocks.blocks_merge, Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨-, -, hC⟩)
     exacts [h₁, h₂ C hC]
-  refine ⟨{ blocks := insert (B ++ B') ((c.blocks.erase B).erase B')
-            exists_mem := ?_, eq_of_mem := ?_
-            nodup := hall (List.nodup_append.2 ⟨c.nodup B hB, c.nodup B' hB',
-              fun a ha b hb hab => hd a ha (hab ▸ hb)⟩) c.nodup
-            ne_nil := hall (List.append_ne_nil_of_left_ne_nil (c.ne_nil B hB) _) c.ne_nil
-            connected := hall (by
-              rw [happ]
-              exact connected_union_of_edgeCut_inter (c.connected B hB) (c.connected B' hB') hjoin)
-              c.connected
-            ncard_edgeCut_le := hall (by rwa [happ]) c.ncard_edgeCut_le
+  have hconnected : (G.induce {v | v ∈ B ++ B'}).toSimpleGraph.Connected := by
+    rw [show {v | v ∈ B ++ B'} = {v | v ∈ B} ∪ {v | v ∈ B'} by
+      simp only [List.mem_append, Set.ofPred_or]]
+    exact connected_union_of_edgeCut_inter (c.connected B hB) (c.connected B' hB') hjoin
+  refine ⟨{ toCompressionBlocks := merged
+            connected := hall hconnected c.connected
             weight_le := hall (by simpa [List.map_append, List.sum_append] using hwt) c.weight_le },
-    Nat.lt_of_succ_le hcard.le⟩
-  · intro v
-    obtain ⟨C, hC, hv⟩ := c.exists_mem v
-    by_cases h : C = B ∨ C = B'
-    · refine ⟨B ++ B', Finset.mem_insert_self _ _, ?_⟩
-      rcases h with rfl | rfl <;> simp [hv]
-    · rw [not_or] at h
-      exact ⟨C, hmem.2 (Or.inr ⟨h.2, h.1, hC⟩), hv⟩
-  · simp only [hmem]
-    rintro C (rfl | ⟨hC₁, hC₂, hC⟩) C' (rfl | ⟨hC₁', hC₂', hC'⟩) v hv hv'
-    · rfl
-    · rw [List.mem_append] at hv
-      have := hrest C' hC' hC₂' hC₁' v hv'
-      tauto
-    · rw [List.mem_append] at hv'
-      have := hrest C hC hC₂ hC₁ v hv
-      tauto
-    · exact c.eq_of_mem C hC C' hC' v hv hv'
+    ?_⟩
+  change merged.blocks.card < c.blocks.card
+  rw [show merged.blocks = _ from c.toCompressionBlocks.blocks_merge hB hB' hne hcut]
+  exact Nat.lt_of_succ_le (c.card_insert_append_erase_add_one hB hB' hne).le
 
 /-- A weight-capped compression is *saturated* when any two distinct blocks joined by an edge
 either exceed the cut budget `d` or exceed the weight cap `M` upon merging. -/
@@ -259,37 +203,6 @@ theorem exists_saturated [Finite V] [Finite E] (hG : G.MaxDegreeLE d) (hw : ∀ 
 
 /-! ### The quotient and block weights -/
 
-/-- The block containing a vertex `v`. -/
-noncomputable def blockOf (v : V) : c.blocks :=
-  ⟨(c.exists_mem v).choose, (c.exists_mem v).choose_spec.1⟩
-
-/-- Every vertex belongs to its assigned block. -/
-theorem mem_blockOf (v : V) : v ∈ (c.blockOf v).val :=
-  (c.exists_mem v).choose_spec.2
-
-/-- A vertex belongs to a block `B` if and only if `c.blockOf v = B`. -/
-theorem mem_iff_blockOf_eq {v : V} {B : c.blocks} : v ∈ B.val ↔ c.blockOf v = B :=
-  ⟨fun h => Subtype.ext (c.eq_of_mem _ (c.blockOf v).property _ B.property v (c.mem_blockOf v) h),
-    fun h => h ▸ c.mem_blockOf v⟩
-
-private theorem preimage_blockOf_singleton (B : c.blocks) :
-    c.blockOf ⁻¹' {B} = {v | v ∈ B.val} := by
-  ext v
-  simp [c.mem_iff_blockOf_eq]
-
-/-- There are at most as many blocks as vertices. -/
-theorem card_blocks_le [Finite V] : c.blocks.card ≤ Nat.card V := by
-  calc c.blocks.card = Nat.card c.blocks := by simp
-    _ ≤ Nat.card V := Nat.card_le_card_of_surjective c.blockOf fun B =>
-      let ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil B.val B.property)
-      ⟨v, c.mem_iff_blockOf_eq.mp hv⟩
-
-/-- Distinct blocks are disjoint. -/
-theorem disjoint_of_ne {B B' : c.blocks} (h : B ≠ B') :
-    Disjoint {v | v ∈ B.val} {v | v ∈ B'.val} :=
-  disjoint_left.mpr fun _ hv hv' =>
-    h ((c.mem_iff_blockOf_eq.mp hv).symm.trans (c.mem_iff_blockOf_eq.mp hv'))
-
 /-- The total `w`-weight of a block. -/
 @[expose] def blockWeight (B : c.blocks) : ℕ :=
   (B.val.map w).sum
@@ -297,12 +210,6 @@ theorem disjoint_of_ne {B B' : c.blocks} (h : B ≠ B') :
 /-- Every block has `blockWeight` at most `M`. -/
 theorem blockWeight_le (B : c.blocks) : c.blockWeight B ≤ M :=
   c.weight_le B.val B.property
-
-/-- The cardinality of `{v | v ∈ B.1}` equals `B.1.length`. -/
-theorem ncard_block_eq_length (B : c.blocks) : {v | v ∈ B.val}.ncard = B.val.length := by
-  classical
-  have : {v | v ∈ B.val} = (B.val.toFinset : Set V) := by ext; simp
-  rw [this, ncard_coe_finset, List.toFinset_card_of_nodup (c.nodup B.val B.property)]
 
 /-- Summing `blockWeight` over a set of blocks equals summing `w` over the vertices in their
 preimage. -/
@@ -330,73 +237,6 @@ theorem sum_blockWeight_univ [Fintype V] :
     ∑ B : c.blocks, c.blockWeight B = ∑ v : V, w v := by
   classical
   simpa using c.sum_blockWeight_eq Finset.univ
-
-/-- The *external* edges: those between distinct blocks. -/
-@[expose] def external : Set E :=
-  {e | c.blockOf (G.src e) ≠ c.blockOf (G.tgt e)}
-
-/-- The *quotient* multigraph on `c.blocks`, whose edges are `c.external`. -/
-@[expose] noncomputable def quotient : Multigraph c.blocks c.external where
-  src e := c.blockOf (G.src e.val)
-  tgt e := c.blockOf (G.tgt e.val)
-
-@[simp] theorem quotient_src (e : c.external) : c.quotient.src e = c.blockOf (G.src e.val) :=
-  rfl
-
-@[simp] theorem quotient_tgt (e : c.external) : c.quotient.tgt e = c.blockOf (G.tgt e.val) :=
-  rfl
-
-/-- The quotient multigraph is loopless. -/
-theorem quotient_loopless : c.quotient.Loopless :=
-  fun e => e.property
-
-private theorem edgeCut_preimage (T : Set c.blocks) :
-    G.edgeCut (c.blockOf ⁻¹' T) = Subtype.val '' c.quotient.edgeCut T := by
-  ext e
-  simp only [mem_edgeCut, mem_preimage, mem_image, Subtype.exists, exists_and_right,
-    exists_eq_right, quotient_src, quotient_tgt]
-  exact ⟨fun h => ⟨fun h' => h (by rw [h']), h⟩, fun ⟨_, h⟩ => h⟩
-
-/-- Cuts of unions of whole blocks equal the corresponding cuts in the quotient. -/
-theorem ncard_edgeCut_preimage (T : Set c.blocks) :
-    (G.edgeCut (c.blockOf ⁻¹' T)).ncard = (c.quotient.edgeCut T).ncard := by
-  rw [c.edgeCut_preimage, ncard_image_of_injective _ Subtype.val_injective]
-
-/-- Pairs of disjoint block-unions have the same cross-edges in `G` as in `c.quotient`. -/
-theorem ncard_crossEdges_preimage [Finite E] {S T : Set c.blocks} (hST : Disjoint S T) :
-    (G.edgeCut (c.blockOf ⁻¹' S) ∩ G.edgeCut (c.blockOf ⁻¹' T)).ncard =
-      (c.quotient.edgeCut S ∩ c.quotient.edgeCut T).ncard := by
-  have h1 := G.ncard_edgeCut_union_add (hST.preimage c.blockOf) (toFinite _) (toFinite _)
-  have h2 := c.quotient.ncard_edgeCut_union_add hST (toFinite _) (toFinite _)
-  rw [← preimage_union, c.ncard_edgeCut_preimage, c.ncard_edgeCut_preimage,
-    c.ncard_edgeCut_preimage] at h1
-  omega
-
-/-- The degree of a block in the quotient is the number of edges leaving it in `G`. -/
-theorem ncard_incidenceSet_quotient (B : c.blocks) :
-    (c.quotient.incidenceSet B).ncard = (G.edgeCut {v | v ∈ B.val}).ncard := by
-  rw [← edgeCut_singleton _ c.quotient_loopless, ← c.ncard_edgeCut_preimage,
-    c.preimage_blockOf_singleton]
-
-/-- Every block in the quotient has degree at most `d`. -/
-theorem quotient_maxDegreeLE [Finite E] : c.quotient.MaxDegreeLE d := fun B =>
-  (c.ncard_incidenceSet_quotient B).trans_le (c.ncard_edgeCut_le _ B.property)
-
-/-- In a connected multigraph with at least two blocks, every block has positive degree in the
-quotient. -/
-theorem incidenceSet_quotient_nonempty [Finite E] (hG : G.toSimpleGraph.Connected)
-    (two : 1 < Nat.card c.blocks) (B : c.blocks) :
-    (c.quotient.incidenceSet B).Nonempty := by
-  have := Finite.one_lt_card_iff_nontrivial.mp two
-  obtain ⟨B', hB'⟩ := exists_ne B
-  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ B.property)
-  obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ B'.property)
-  have hne : (G.edgeCut {z | z ∈ B.val}).Nonempty := by
-    refine Multigraph.edgeCut_nonempty hG (S := {z | z ∈ B.val}) (v := v) hu fun h => hB' ?_
-    rw [mem_ofPred_eq, c.mem_iff_blockOf_eq] at h
-    exact (c.mem_iff_blockOf_eq.mp hv).symm.trans h
-  rw [← ncard_pos (toFinite _), c.ncard_incidenceSet_quotient]
-  exact hne.ncard_pos
 
 /-! ### Euler and degree counts for budget three -/
 
@@ -434,12 +274,8 @@ theorem Saturated.card_deg_one_two_mul_le [Fintype V] [Finite E] (hc : c.Saturat
       refine ⟨e, he, B', ?_, heB'⟩
       simp only [H, Finset.mem_filter, Finset.mem_univ, true_and]
       have hmemCut (B₀ : c.blocks) (h : e ∈ c.quotient.incidenceSet B₀) :
-          e.val ∈ G.edgeCut {v | v ∈ B₀.val} := by
-        simp only [mem_edgeCut, mem_ofPred_eq, c.mem_iff_blockOf_eq, ← c.quotient_src e,
-          ← c.quotient_tgt e]
-        rcases h with hs | ht
-        · exact fun h => hloop (hs.trans (h.mp hs).symm)
-        · exact fun h => hloop ((h.mpr ht).trans ht.symm)
+          e.val ∈ G.edgeCut {v | v ∈ B₀.val} :=
+        (c.edgeCut_block B₀).symm ▸ mem_image_of_mem Subtype.val h
       have hjoin : (G.edgeCut {v | v ∈ B.val} ∩ G.edgeCut {v | v ∈ B'.val}).Nonempty :=
         ⟨e.val, hmemCut B he, hmemCut B' heB'⟩
       rcases hc B.val B.property B'.val B'.property
@@ -524,12 +360,12 @@ private theorem sum_internal_edges_ge [Finite V] [Finite E] (hloop : G.Loopless)
     simp only [intEdges, Finset.mem_filter, Finset.mem_univ, true_and] at he₁ he₂
     exact hne ((c.mem_iff_blockOf_eq.mp he₁.1).symm.trans (c.mem_iff_blockOf_eq.mp he₂.1))
   have hunion : (Finset.univ.biUnion intEdges : Set E) = c.externalᶜ := by
+    rw [c.compl_external]
     ext e
     simp only [Finset.mem_coe, Finset.mem_biUnion, Finset.mem_univ, true_and, intEdges,
-      Finset.mem_filter, external, mem_compl_iff, mem_ofPred_eq, not_not]
-    exact ⟨fun ⟨B, hs, ht⟩ => (c.mem_iff_blockOf_eq.mp hs).trans
-      (c.mem_iff_blockOf_eq.mp ht).symm,
-      fun h => ⟨c.blockOf (G.src e), c.mem_blockOf _, h ▸ c.mem_blockOf _⟩⟩
+      Finset.mem_filter, mem_ofPred_eq]
+    exact ⟨fun ⟨B, hs, ht⟩ => ⟨B.val, B.property, hs, ht⟩,
+      fun ⟨B, hB, hs, ht⟩ => ⟨⟨B, hB⟩, hs, ht⟩⟩
   have hint_card : ∑ B : c.blocks, (intEdges B).card = Nat.card E - Nat.card c.external := by
     rw [← Finset.card_biUnion hdisj, ← ncard_coe_finset, hunion]
     have h1 := ncard_add_ncard_compl c.external
