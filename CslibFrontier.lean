@@ -1832,6 +1832,7 @@ public import CslibFrontier.Algorithms.WordRAM.LRAT.Propagate
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeEvaluator
 public import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
 public import CslibFrontier.Algorithms.Lean.Query.Select.Correctness
+public import CslibFrontier.Crypto.Protocols.UndeniableSig
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearityDiagonal
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquares
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime
