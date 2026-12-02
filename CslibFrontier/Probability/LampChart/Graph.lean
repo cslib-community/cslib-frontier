@@ -46,8 +46,11 @@ negative) when the reports are typical. In the paper `cf = log₂(1/δ)`, `cb = 
 * `Cslib.Probability.LampChart.adj_symm`, `Cslib.Probability.LampChart.cost_symm`: the graph is
   undirected.
 * `Cslib.Probability.LampChart.reflTransGen_adj`: the graph is connected.
-* `Cslib.Probability.LampChart.cost_le_of_batch`, `Cslib.Probability.LampChart.cost_le_cS`,
-  `Cslib.Probability.LampChart.cost_list`: the costs of the moves used in the proof.
+* `Cslib.Probability.LampChart.cost_le_cS_of_fst_eq` and
+  `Cslib.Probability.LampChart.cost_le_cS_of_lamp` bound chart and lamp moves by the chart cost.
+* `Cslib.Probability.LampChart.cost_le_cb_of_agreeOff` bounds a change within one batch.
+* `Cslib.Probability.LampChart.cost_of_oneBit` and `Cslib.Probability.LampChart.cost_of_list`
+  give the exact costs of a single report bit and a listed lamp increment.
 
 ## References
 
