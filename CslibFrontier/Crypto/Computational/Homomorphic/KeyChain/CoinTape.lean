@@ -154,23 +154,23 @@ and unary per-encryption seed budget. -/
 @[fun_prop] theorem computableInPolyTime_encryptKeyLinksCoins
     {evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool}
     (hevaluate : ComputableInPolyTime (fun (input, tape) => evaluate input tape)
-      (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits)
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {n encCoins capacity : α → ℕ}
     (zero : Bool) {keys : α → List (List Bool × List Bool)} {tape : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hcoins : ComputableInPolyTime encCoins input encUnary)
     (hcapacity : ComputableInPolyTime capacity input encUnary)
-    (hkeys : ComputableInPolyTime keys input (encList (encPair encBits encBits)))
+    (hkeys : ComputableInPolyTime keys input (encList (encProd encBits encBits)))
     (htape : ComputableInPolyTime tape input encBits) :
     ComputableInPolyTime (fun a => encryptKeyLinksCoins evaluate (n a) (encCoins a)
       (capacity a) zero (keys a) (tape a)) input (encList (encList encBits)) := by
   have hadjacent : ComputableInPolyTime (fun a => (keys a).zip (keys a).tail)
-      input (encList (encPair (encPair encBits encBits) (encPair encBits encBits))) :=
-    (ComputableInPolyTime.zip (encPair encBits encBits) (encPair encBits encBits)).comp
-      (hkeys.prod ((ListEncoding.tail (enc₁ := encPair encBits encBits)
-        (enc := encList (encPair encBits encBits))).computableInPolyTime.comp hkeys))
+      input (encList (encProd (encProd encBits encBits) (encProd encBits encBits))) :=
+    (ComputableInPolyTime.zip (encProd encBits encBits) (encProd encBits encBits)).comp
+      (hkeys.prod ((ListEncoding.tail (enc₁ := encProd encBits encBits)
+        (enc := encList (encProd encBits encBits))).computableInPolyTime.comp hkeys))
   have hpairs := (ComputableInPolyTime.zip
-    (encPair (encPair encBits encBits) (encPair encBits encBits)) encBits).comp
+    (encProd (encProd encBits encBits) (encProd encBits encBits)) encBits).comp
       (hadjacent.prod (by fun_prop : ComputableInPolyTime (fun a =>
         BitString.listRows ((keys a).zip (keys a).tail).length (capacity a * encCoins a) (tape a))
         input (encList encBits)))
@@ -187,17 +187,17 @@ The certificate holds on every input; the smaller seed law additionally needs a 
 @[fun_prop] theorem computableInPolyTime_spliceEncryptedKeyLinkCoins
     {evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool}
     (hevaluate : ComputableInPolyTime (fun (input, tape) => evaluate input tape)
-      (encPair (encPair encUnary (encPair encBits encBool)) encBits) encBits)
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {n encCoins capacity cut : α → ℕ}
     {before after : α → List (List Bool × List Bool)}
     {predecessor next : α → List Bool × List Bool} {challenge tape : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hcoins : ComputableInPolyTime encCoins input encUnary)
     (hcapacity : ComputableInPolyTime capacity input encUnary)
-    (hbefore : ComputableInPolyTime before input (encList (encPair encBits encBits)))
-    (hpredecessor : ComputableInPolyTime predecessor input (encPair encBits encBits))
-    (hnext : ComputableInPolyTime next input (encPair encBits encBits))
-    (hafter : ComputableInPolyTime after input (encList (encPair encBits encBits)))
+    (hbefore : ComputableInPolyTime before input (encList (encProd encBits encBits)))
+    (hpredecessor : ComputableInPolyTime predecessor input (encProd encBits encBits))
+    (hnext : ComputableInPolyTime next input (encProd encBits encBits))
+    (hafter : ComputableInPolyTime after input (encList (encProd encBits encBits)))
     (hcut : ComputableInPolyTime cut input encUnary)
     (hchallenge : ComputableInPolyTime challenge input encBits)
     (htape : ComputableInPolyTime tape input encBits) :

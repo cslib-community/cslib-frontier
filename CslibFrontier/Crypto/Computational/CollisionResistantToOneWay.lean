@@ -88,7 +88,7 @@ def keyDigest (H : List Bool → List Bool → List Bool) (word : List Bool) : L
 @[fun_prop]
 theorem polyTime_keyDigest {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (keyDigest H) encBits encBits := by
   have hsplit := (ComputableInPolyTime.unary_div_const 3).comp
     ComputableInPolyTime.length_bits
@@ -110,20 +110,20 @@ strict PPT. -/
 @[program_certificate]
 theorem isPPT_finder {H : List Bool → List Bool → List Bool} {adversary : Inverter}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hadversary : IsPPT encBits adversary) (r : ℕ) :
-    IsPPT (encPair encBits encBits) (finder H adversary r) := by
-  change IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPT (encProd encBits encBits) (finder H adversary r) := by
+  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
     (fun p => finder H adversary r p.1 p.2)
-  have hp := ComputableInPolyTime.id' (encIn := encPair encUnary encBits)
+  have hp := ComputableInPolyTime.id' (encIn := encProd encUnary encBits)
   have hsample := ComputableInPolyTime.sampleList
     (.unary_add' (.unary_mul' (.const 2) hp.fst') (.const r))
-  let middle := encPair (encPair encUnary encBits) encBits
+  let middle := encProd (encProd encUnary encBits) encBits
   have hm := ComputableInPolyTime.id' (encIn := middle)
   have hprepare := (ComputableInPolyTime.unary_add'
     (.unary_mul' (.const 3) hm.fst'.fst') (.const r)).prod
     (.bitsAppend hm.fst'.snd' (hH.comp (hm.fst'.snd'.prod hm.snd')))
-  have hq := ComputableInPolyTime.id' (encIn := encPair middle encBits)
+  have hq := ComputableInPolyTime.id' (encIn := encProd middle encBits)
   have hreturn := hq.fst'.snd'.prod (hq.snd'.bitsDropWithInput
     ((ComputableInPolyTime.unary_div_const 3).comp (ComputableInPolyTime.length_bits.comp hq.snd')))
   simpa only [finder, bind_pure_comp] using

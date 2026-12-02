@@ -42,7 +42,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 
 /-- A framed unary channel number followed by the raw block bits. -/
-abbrev encCascadeChildRequest : (ℕ × List Bool) ↪ List Bool := encPair encUnary encBits
+abbrev encCascadeChildRequest : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
 
 /-- State of the adaptive router. A parent's position in `parents` is its channel number. -/
 structure CascadeChildRouterState where
