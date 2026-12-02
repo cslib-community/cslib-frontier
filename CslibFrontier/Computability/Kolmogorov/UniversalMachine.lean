@@ -57,21 +57,35 @@ namespace Turing.MultiTapeTM
 
 open Universal Cslib.Kolmogorov DescriptionMethod
 
-/-- **Universal machines** [Goldreich, Definition 1.8][Goldreich2006DraftR1]: on the pair of the
-description of a machine `M` and an input `x`, the machine `U` halts with output `o` exactly when
-`M` halts on `x` with output `o`. So it returns `M(x)` if `M` halts on `x`, and does not halt
-otherwise (`Turing.MultiTapeTM.halts_iff_exists_computes`). Machines range over the deterministic
-multi-tape machines over the binary alphabet with finitely many states, described by
-`eDesc (desc eS eBit M)` for any numbering `eS` of their states; pairs are encoded by
-`encProd encBits encBits`. Nothing is required of `U` on other inputs. -/
+/-- **Universal machines** [Goldreich, Definition 1.8][Goldreich2006DraftR1]: `U` has a finite
+state space (`Finite S`) and, on the pair of the description of a finite-state machine `M` and an
+input `x`, `U` halts with output `o` exactly when `M` halts on `x` with output `o`. So it returns
+`M(x)` if `M` halts on `x`, and does not halt otherwise
+(`Turing.MultiTapeTM.halts_iff_exists_computes`).
+Machines range over the deterministic multi-tape machines over the binary alphabet with finitely
+many states, described by `eDesc (desc eS eBit M)` for any numbering `eS` of their states; pairs
+are encoded by `encProd encBits encBits`. Nothing is required of `U` on other inputs. -/
 def IsUniversal {k : ℕ} {S : Type*} (U : MultiTapeTM k Bool S) : Prop :=
-  ∀ ⦃k' : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k' Bool State)
-    (x o : List Bool),
-    U.Computes (encProd encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o
+  Finite S ∧
+    ∀ ⦃k' : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k' Bool State)
+      (x o : List Bool),
+      U.Computes (encProd encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o
 
 namespace IsUniversal
 
 variable {k : ℕ} {S : Type*} {U : MultiTapeTM k Bool S}
+
+theorem finite (hU : U.IsUniversal) : Finite S := hU.1
+
+theorem computes_iff (hU : U.IsUniversal) {k' : ℕ} {State : Type} [Fintype State]
+    (eS : State ↪ ℕ) (M : MultiTapeTM k' Bool State) (x o : List Bool) :
+    U.Computes (encProd encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o :=
+  hU.2 eS M x o
+
+/-- An infinite-state `MultiTapeTM` cannot satisfy `IsUniversal`. -/
+theorem not_of_infinite [Infinite S] (U : MultiTapeTM k Bool S) : ¬ U.IsUniversal := fun hU => by
+  have := hU.finite
+  exact not_finite S
 
 /-- **Complexity with respect to a universal machine**
 [Goldreich, Theorem 1.10][Goldreich2006DraftR1]. For every machine `M` there is a constant `c`
@@ -89,8 +103,24 @@ theorem exists_ecomplexity_le (hU : U.IsUniversal) {k' : ℕ} {State : Type} [Fi
     (fun p => encProd encBits encBits (w, p))
     (fun p => by rw [length_encProd]; simp [encBits]; omega)
     fun {p x} h => ofMultiTapeTM_produces_iff.mpr
-      ((hU eS M _ _).mpr (ofMultiTapeTM_produces_iff.mp h))
+      ((hU.computes_iff eS M _ _).mpr (ofMultiTapeTM_produces_iff.mp h))
   exact ⟨_, S.ecomplexity_le⟩
+
+/-- **Invariance between universal machines**: any two universal machines `U₁` and `U₂` have
+Kolmogorov complexities within an additive constant of each other (requiring no external
+`[Finite S]` assumptions since `IsUniversal` enforces finite state space). -/
+theorem exists_ecomplexity_sub_le {k₁ k₂ : ℕ} {S₁ S₂ : Type}
+    {U₁ : MultiTapeTM k₁ Bool S₁} {U₂ : MultiTapeTM k₂ Bool S₂}
+    (hU₁ : U₁.IsUniversal) (hU₂ : U₂.IsUniversal) :
+    ∃ c : ℕ, ∀ s : List Bool,
+      (ofMultiTapeTM U₁).ecomplexity s ≤ (ofMultiTapeTM U₂).ecomplexity s + c ∧
+        (ofMultiTapeTM U₂).ecomplexity s ≤ (ofMultiTapeTM U₁).ecomplexity s + c := by
+  have := hU₁.finite
+  have := hU₂.finite
+  obtain ⟨c₁, h₁⟩ := hU₁.exists_ecomplexity_le U₂
+  obtain ⟨c₂, h₂⟩ := hU₂.exists_ecomplexity_le U₁
+  refine ⟨max c₁ c₂, fun s => ⟨(h₁ s).trans ?_, (h₂ s).trans ?_⟩⟩ <;> gcongr
+  exacts [le_max_left _ _, le_max_right _ _]
 
 end IsUniversal
 
