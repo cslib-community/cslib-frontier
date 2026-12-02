@@ -43,10 +43,10 @@ theorem clampState_row_eq_default {a : State ι} {r : ℝ} (hr : 0 ≤ r)
 
 /-- A nonnegative initial default stays nonnegative under nonnegative clamp radii. -/
 theorem clampedIterate_default_nonneg {a : State ι} (ha : 0 ≤ a.defaultValue)
-    (hR : ∀ j, 0 ≤ R j) (j : ℕ) : 0 ≤ (clampedIterate s n K ρ R Δ a j).defaultValue := by
+    {j : ℕ} (hR : ∀ i < j, 0 ≤ R i) : 0 ≤ (clampedIterate s n K ρ R Δ a j).defaultValue := by
   cases j with
   | zero => exact ha
-  | succ j => exact le_min (hR j) newDefault_nonneg
+  | succ j => exact le_min (hR j j.lt_succ_self) newDefault_nonneg
 
 private theorem advance_eq_default {s : Finset ι} {n K : ℕ} {ρ : ℝ} {a : State ι}
     {Δ : ι → Fin 2 → ℝ} {y : ι} (hz : 0 ≤ a.defaultValue)
@@ -57,7 +57,7 @@ private theorem advance_eq_default {s : Finset ι} {n K : ℕ} {ρ : ℝ} {a : S
   exact le_trans le_threshold (le_mul_of_one_le_left threshold_nonneg (by norm_num))
 
 /-- A row that starts at zero and receives no increments stays at its current default. -/
-theorem iterate_off {y : ι} (hΔ : ∀ j, Δ j y = 0) (j : ℕ) :
+theorem iterate_off {y : ι} {j : ℕ} (hΔ : ∀ i < j, Δ i y = 0) :
     (iterate s n K ρ Δ ⟨0, 0⟩ j).row y =
       defaultEntry (iterate s n K ρ Δ ⟨0, 0⟩ j).defaultValue := by
   induction j with
@@ -65,17 +65,21 @@ theorem iterate_off {y : ι} (hΔ : ∀ j, Δ j y = 0) (j : ℕ) :
     funext ν
     simp [iterate, defaultEntry]
   | succ j ih =>
-    exact advance_eq_default (iterate_defaultValue_nonneg le_rfl j) ih (hΔ j)
+    exact advance_eq_default (iterate_defaultValue_nonneg le_rfl j)
+      (ih fun i hi => hΔ i (hi.trans j.lt_succ_self)) (hΔ j j.lt_succ_self)
 
-private theorem clampedIterate_off (hR : ∀ j, 0 ≤ R j) {y : ι} (hΔ : ∀ j, Δ j y = 0) (j : ℕ) :
+private theorem clampedIterate_off {j : ℕ} (hR : ∀ i < j, 0 ≤ R i) {y : ι}
+    (hΔ : ∀ i < j, Δ i y = 0) :
     (clampedIterate s n K ρ R Δ ⟨0, 0⟩ j).row y =
       defaultEntry (clampedIterate s n K ρ R Δ ⟨0, 0⟩ j).defaultValue := by
   induction j with
   | zero => simpa only [clampedIterate, iterate_zero] using
-      iterate_off (s := s) (n := n) (K := K) (ρ := ρ) hΔ 0
+      iterate_off (s := s) (n := n) (K := K) (ρ := ρ) hΔ
   | succ j ih =>
-    exact clampState_row_eq_default (hR j) newDefault_nonneg
-      (advance_eq_default (clampedIterate_default_nonneg le_rfl hR j) ih (hΔ j))
+    have hprevious i (hi : i < j) : 0 ≤ R i := hR i (hi.trans j.lt_succ_self)
+    exact clampState_row_eq_default (hR j j.lt_succ_self) newDefault_nonneg
+      (advance_eq_default (clampedIterate_default_nonneg le_rfl hprevious)
+        (ih hprevious fun i hi => hΔ i (hi.trans j.lt_succ_self)) (hΔ j j.lt_succ_self))
 
 /-- Where the row is the default, a row function vanishes. -/
 theorem RowFunction.default_eq_zero {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ Lip : ℝ}
@@ -88,22 +92,25 @@ theorem RowFunction.default_eq_zero {H : ℝ → ℝ → ℝ → ℝ} {e g η₀
 /-- **Clamping does not change the outputs**, at any position: see
 `Cslib.RowCompression.RowFunction.clamped_eq`. -/
 theorem RowFunction.clamped_eq_all {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ Lip L : ℝ} {m : ℕ}
-    (h : RowFunction H e g η₀ T R₀ Lip) (hgL : 3 * g ≤ L) (hTL : T ≤ L)
+    (h : RowFunction H e g η₀ T R₀ Lip) (hTL : T ≤ L)
     (hsat : ∀ x v v' q, (L ≤ v ∧ L ≤ v') ∨ (v ≤ -L ∧ v' ≤ -L) → H x v q = H x v' q)
-    (hn : ∀ j, 0 < n j) (hK : ∀ j, 0 < K j) (hδ0 : ∀ j < m, 0 ≤ δ j)
+    (hn : ∀ j < m, 0 < n j) (hK : ∀ j < m, 0 < K j) (hδ0 : ∀ j < m, 0 ≤ δ j)
     (hδ : ∀ j < m, ∀ y ∈ s, ∀ ν, |Δ j y ν| ≤ δ j)
-    (hR : ∀ j < m, L + ∑ i ∈ Ico (j + 1) m, δ i ≤ R j) (hR0 : ∀ j, 0 ≤ R j)
-    (hΔ : ∀ j, ∀ y ∉ s, Δ j y = 0) {k : ℕ} (hk : 0 < k) (y : ι) :
+    (hR : ∀ j < m, L + ∑ i ∈ Ico (j + 1) m, δ i ≤ R j)
+    (hΔ : ∀ j < m, ∀ y ∉ s, Δ j y = 0) {k : ℕ} (hk : 0 < k) (y : ι) :
     let b := iterate s n K ρ Δ ⟨0, 0⟩ m
     let c := clampedIterate s n K ρ R Δ ⟨0, 0⟩ m
     H (c.row y 0) (c.row y 1) (firstRank s k c.defaultValue c.row) =
       H (b.row y 0) (b.row y 1) (firstRank s k b.defaultValue b.row) := by
   intro b c
   by_cases hy : y ∈ s
-  · exact h.clamped_eq hgL hTL hsat (fun j _ => hn j) (fun j _ => hK j) hδ0 hδ hR hk hy
-  · have hb : b.row y = defaultEntry b.defaultValue := iterate_off (fun j => hΔ j y hy) m
+  · exact h.clamped_eq hTL hsat hn hK hδ0 hδ hR hk hy
+  · have hL : 0 ≤ L := by linarith [h.flat_pos, h.flat_lt, h.margin, h.entry_le]
+    have hR0 j (hj : j < m) : 0 ≤ R j :=
+      (add_nonneg hL (sum_nonneg fun i hi => hδ0 i (mem_Ico.mp hi).2)).trans (hR j hj)
+    have hb : b.row y = defaultEntry b.defaultValue := iterate_off (fun j hj => hΔ j hj y hy)
     have hc : c.row y = defaultEntry c.defaultValue :=
-      clampedIterate_off hR0 (fun j => hΔ j y hy) m
+      clampedIterate_off hR0 (fun j hj => hΔ j hj y hy)
     rw [hb, hc]
     simp only [defaultEntry, ↓reduceIte]
     rw [h.default_eq_zero default_le_firstRank, h.default_eq_zero default_le_firstRank]

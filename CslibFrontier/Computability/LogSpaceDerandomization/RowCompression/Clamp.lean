@@ -229,7 +229,7 @@ private theorem iterate_corr (hn : ∀ j < m, 0 < n j) (hK : ∀ j < m, 0 < K j)
 `L` on and up to `-L`, and let `R j` be at least `L` plus the increments after group `j`. Then the
 iterations with and without clamped states have the same outputs. -/
 theorem RowFunction.clamped_eq {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ Lip : ℝ}
-    (h : RowFunction H e g η₀ T R₀ Lip) (hgL : 3 * g ≤ L) (hTL : T ≤ L)
+    (h : RowFunction H e g η₀ T R₀ Lip) (hTL : T ≤ L)
     (hsat : ∀ x v v' q, (L ≤ v ∧ L ≤ v') ∨ (v ≤ -L ∧ v' ≤ -L) → H x v q = H x v' q)
     (hn : ∀ j < m, 0 < n j) (hK : ∀ j < m, 0 < K j) (hδ0 : ∀ j < m, 0 ≤ δ j)
     (hδ : ∀ j < m, ∀ y ∈ s, ∀ ν, |Δ j y ν| ≤ δ j)
@@ -240,6 +240,7 @@ theorem RowFunction.clamped_eq {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R�
       H (b.row y 0) (b.row y 1) (firstRank s k b.defaultValue b.row) := by
   have hg : 0 < g := h.flat_pos.trans h.flat_lt
   have he : 0 < e := by linarith [h.margin]
+  have hgL : 3 * g ≤ L := h.margin.le.trans (h.entry_le.trans hTL)
   intro b c
   rcases iterate_corr (ρ := ρ) (a := a) hn hK hg hgL hδ hR hδ0 m le_rfl with
     ⟨h₁, h₂⟩ | ⟨hz, hrow⟩
