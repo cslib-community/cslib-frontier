@@ -35,7 +35,7 @@ open scoped NNReal
 /-- Lemma 13.5 on Definition 8.6's domain `X = {0,1}ⁿ`, with `2n` instances. -/
 theorem repeatedInversion_negligible_two_mul {f : List Bool → List Bool}
     (hf : OneWayOn f fun n w => decide (w.length = n)) (adversary : RevealInverter)
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval
         (repeatedInversionGameOn f (fun n w => decide (w.length = n)) (fun n => 2 * n)
@@ -46,7 +46,7 @@ theorem repeatedInversion_negligible_two_mul {f : List Bool → List Bool}
 /-- From `OneWay`, the game that accepts answers of any length, with `n² + 1` instances. -/
 theorem repeatedInversion_negligible_sq_add_one {f : List Bool → List Bool} (hf : OneWay f)
     (adversary : RevealInverter)
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval
         (repeatedInversionGameOn f (fun _ _ => true) (fun n => n * n + 1) adversary n)) :=

@@ -13,6 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 open Turing.MultiTapeTM
 
 example :
-    ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2) (encPair encBool encBool) encBool ∧
+    ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2) (encProd encBool encBool) encBool ∧
     ComputableInPolyTime Bool.not encBool encBool :=
   ⟨by fun_prop, by fun_prop⟩

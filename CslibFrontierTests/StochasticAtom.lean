@@ -114,7 +114,7 @@ example : denseAtom Y Y k (fun _ => 1) ρ 2 1 G false 0 1 = 2 ∧
 
 -- Row support: on every draw, row `0` has fewer than `K = 2` nonzero atoms.
 example (s : Bool) : #{y | denseAtom Y Y k (fun _ => 1) ρ 2 1 G s 0 y ≠ 0} < 2 :=
-  card_filter_denseAtom_ne_zero_lt (fun _ _ h => h) (by norm_num) (by norm_num : (0 : ℝ) ≤ 1 / 2)
+  card_filter_denseAtom_ne_zero_lt (fun _ _ h => h) (by norm_num)
     k_eq_zero (by norm_num : (1 / 1000 : ℝ) ≤ 1 / 2) ρ_eq_zero s 0
 
 /-! ### The identity with all hypotheses discharged -/

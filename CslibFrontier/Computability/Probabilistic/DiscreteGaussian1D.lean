@@ -34,8 +34,8 @@ import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.DDGTree.Rejection
-import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -227,7 +227,7 @@ private theorem sampleZShift_bound (tail prec : ℕ) :
 
 private theorem computableInPolyTime_sampleZShift :
     ComputableInPolyTime (fun p : ℕ × ℕ => sampleZShift p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold sampleZShift
   have hT := binary_clog_two.comp
     (unary_to_binary.comp (unary_add' (fst encUnary encUnary) (const 3)))
@@ -245,7 +245,7 @@ attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 @[local fun_prop]
 private theorem computableInPolyTime_sampleZRatArg :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZRatArg p.1 p.2)
-      (encPair SampleZInput.enc encIntBin) encRat := by
+      (encProd SampleZInput.enc encIntBin) encRat := by
   fun_prop [sampleZRatArg]
 
 /-- Fixed-point scaled exponent `zFp = ⌊piApprox qBits * r / K⌋` for `sampleZWeightNum`. -/
@@ -274,7 +274,7 @@ private theorem computableInPolyTime_sampleZQBits :
 
 private theorem computableInPolyTime_sampleZZFp :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZZFp p.1 p.2)
-      (encPair SampleZInput.enc encIntBin) encNat := by
+      (encProd SampleZInput.enc encIntBin) encNat := by
   have hpi := computableInPolyTime_piApprox.comp
     (computableInPolyTime_sampleZQBits.comp (fst SampleZInput.enc encIntBin))
   have hK := unary_to_binary.comp
@@ -302,7 +302,7 @@ private theorem sampleZWeightNum_le (inp : SampleZInput) (x : ℤ) :
 
 private theorem computableInPolyTime_sampleZWeightNum :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZWeightNum p.1 p.2)
-      (encPair SampleZInput.enc encIntBin) encNat := by
+      (encProd SampleZInput.enc encIntBin) encNat := by
   have hfst := fst SampleZInput.enc encIntBin
   have hshift := computableInPolyTime_sampleZShiftOfInput.comp hfst
   have hqBits := computableInPolyTime_sampleZQBits.comp hfst
@@ -311,7 +311,7 @@ private theorem computableInPolyTime_sampleZWeightNum :
       (fun p : SampleZInput × ℤ =>
         expNegPow (p.1.prec + sampleZShift p.1.tail p.1.prec) (sampleZZFp p.1 p.2)
           (4 * (p.1.tail + 3) ^ 2))
-      (encPair SampleZInput.enc encIntBin) encNat :=
+      (encProd SampleZInput.enc encIntBin) encNat :=
     ((hqBits.prod computableInPolyTime_sampleZZFp).prod hK).trans computableInPolyTime_expNegPow
   exact ite_decide (condition := fun p : SampleZInput × ℤ => p.1.sSq ≤ 0) (by fun_prop) (const 0)
     (binary_min' (by fun_prop) (binary_div' (binary_add' hraw (by fun_prop)) (by fun_prop)))
@@ -330,25 +330,22 @@ private theorem finToInt_injective (cFloor : ℤ) (R : ℕ) :
   ext
   omega
 
+/-- The floor `⌊c⌋` of the center satisfies `⌊c⌋ ≤ c < ⌊c⌋ + 1` over `ℝ`. -/
+private theorem center_floor_bounds (inp : SampleZInput) :
+    ((inp.center.floor : ℤ) : ℝ) ≤ inp.center ∧ (inp.center : ℝ) < inp.center.floor + 1 :=
+  ⟨by exact_mod_cast Int.floor_le inp.center, by exact_mod_cast Int.lt_floor_add_one inp.center⟩
+
 private theorem finToInt_abs_sub_le (inp : SampleZInput) (hsSq : 0 < inp.sSq)
     (i : Fin (2 * sampleZRadius inp + 1)) :
     |(finToInt inp.center.floor (sampleZRadius inp) i : ℝ) - (inp.center : ℝ)| ≤
       (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) + 3 := by
   have hR := sampleZRadius_le inp hsSq
-  have hfl1 : ((inp.center.floor : ℤ) : ℝ) ≤ (inp.center : ℝ) := by
-    exact_mod_cast (Int.floor_le inp.center : ((inp.center.floor : ℤ) : ℚ) ≤ inp.center)
-  have hfl2 : (inp.center : ℝ) < ((inp.center.floor : ℤ) : ℝ) + 1 := by
-    exact_mod_cast
-      (Int.lt_floor_add_one inp.center : inp.center < ((inp.center.floor : ℤ) : ℚ) + 1)
-  have hx_eq : (finToInt inp.center.floor (sampleZRadius inp) i : ℝ) =
-      (inp.center.floor : ℝ) - (sampleZRadius inp : ℝ) + (i.val : ℝ) := by
-    dsimp only [finToInt]; push_cast; rfl
+  have hfl := center_floor_bounds inp
   have hi_le : (i.val : ℝ) ≤ 2 * (sampleZRadius inp : ℝ) := by
-    have : i.val ≤ 2 * sampleZRadius inp := by omega
-    exact_mod_cast this
-  have hi_ge : (0 : ℝ) ≤ (i.val : ℝ) := Nat.cast_nonneg _
-  rw [hx_eq, abs_le]
-  constructor <;> linarith only [hR, hfl1, hfl2, hi_le, hi_ge]
+    exact_mod_cast (by omega : i.val ≤ 2 * sampleZRadius inp)
+  rw [finToInt, abs_le]
+  push_cast
+  constructor <;> linarith only [hR, hfl.1, hfl.2, hi_le, (Nat.cast_nonneg i.val : (0 : ℝ) ≤ _)]
 
 private theorem abs_sampleZWeightNum_div_sub_gaussianWeight_le
     (inp : SampleZInput) (hsSq : 0 < inp.sSq) (hs1 : 1 ≤ Real.sqrt (inp.sSq : ℝ))
@@ -514,7 +511,7 @@ private theorem computableInPolyTime_sampleZBitWidth :
 private theorem computableInPolyTime_sampleZAttempt :
     ComputableInPolyTime
       (fun p : SampleZInput × List Bool => (sampleZIntSpec p.1).attempt p.2)
-      (encPair SampleZInput.enc encBits) (encOption encIntBin) := by
+      (encProd SampleZInput.enc encBits) (encOption encIntBin) := by
   have hfst := fst SampleZInput.enc encBits
   have hsnd := snd SampleZInput.enc encBits
   have hk := computableInPolyTime_sampleZBitWidth.comp hfst
@@ -524,7 +521,7 @@ private theorem computableInPolyTime_sampleZAttempt :
       (fun p : SampleZInput × List Bool =>
         p.1.center.floor - (sampleZRadius p.1 : ℤ) + (Cslib.BitString.binaryValue
           (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))) : ℤ))
-      (encPair SampleZInput.enc encBits) encIntBin := by
+      (encProd SampleZInput.enc encBits) encIntBin := by
     fun_prop
   have hw := (hfst.prod hx).trans computableInPolyTime_sampleZWeightNum
   exact ite_decide (by fun_prop) (ite_decide (by fun_prop) (by fun_prop) (const none))
@@ -559,17 +556,7 @@ private theorem eval_sampleZ_eq_map_runCapped (inp : SampleZInput) :
   have hdec := BlockRejectionSpec.decodeTrials_map (sampleZFinSpec inp)
     (finToInt (inp.center.floor) (sampleZRadius inp)) (sampleZIntSpec inp) rfl (fun bits => by
       dsimp only [sampleZIntSpec, sampleZFinSpec, finToInt]
-      by_cases h1 : Cslib.BitString.binaryValue
-          (bits.take (Nat.clog 2 (2 * sampleZRadius inp + 1))) < 2 * sampleZRadius inp + 1
-      · simp only [h1, ↓reduceIte, ↓reduceDIte]
-        by_cases h2 : Cslib.BitString.binaryValue
-            (bits.drop (Nat.clog 2 (2 * sampleZRadius inp + 1))) <
-            sampleZWeightNum inp (inp.center.floor - (sampleZRadius inp : ℤ) +
-              (Cslib.BitString.binaryValue
-                (bits.take (Nat.clog 2 (2 * sampleZRadius inp + 1))) : ℤ))
-        · simp only [h2, ↓reduceIte, Option.map_some]; rfl
-        · simp only [h2, ↓reduceIte, Option.map_none]
-      · simp only [h1, ↓reduceIte, ↓reduceDIte, Option.map_none])
+      split_ifs <;> simp [*, finToInt])
   rw [sampleZ, eval_sampleBlockCapped, BlockRejectionSpec.runCapped,
     BlockRejectionSpec.runCapped, BlockRejectionSpec.runTrials, BlockRejectionSpec.runTrials]
   rw [PMF.map_comp, PMF.map_comp, PMF.map_comp]
@@ -578,181 +565,103 @@ private theorem eval_sampleZ_eq_map_runCapped (inp : SampleZInput) :
   congr 1
   funext bits
   simp only [Function.comp_apply, hdec]
-  cases (sampleZFinSpec inp).decodeTrials inp.maxTrials bits with
-  | none =>
-    simp only [Option.map_none, Option.getD_none, finToInt]
-    omega
-  | some i =>
-    simp only [Option.map_some, Option.getD_some]
+  cases (sampleZFinSpec inp).decodeTrials inp.maxTrials bits <;> simp [finToInt]
 
+/-- A single trial accepts proposal `i` with probability `w_i / 2^prec / 2^k`, where `w_i` is the
+dyadic weight numerator of `i` and `k` is the index width. -/
 private theorem sampleZFinSpec_singleLaw_some (inp : SampleZInput)
     (i : Fin (2 * sampleZRadius inp + 1)) :
-    let R := sampleZRadius inp
-    let k := Nat.clog 2 (2 * R + 1)
     (sampleZFinSpec inp).singleLaw (some i) =
-      (sampleZWeightNum inp (finToInt (inp.center.floor) R i) : ℝ≥0∞) /
-        ((2 : ℝ≥0∞) ^ k * (2 : ℝ≥0∞) ^ inp.prec) := by
-  intro R k
+      ENNReal.ofReal ((sampleZWeightNum inp (finToInt inp.center.floor (sampleZRadius inp) i) : ℝ) /
+        2 ^ inp.prec / 2 ^ Nat.clog 2 (2 * sampleZRadius inp + 1)) := by
   classical
-  have hi_lt : i.val < 2 ^ k := lt_of_lt_of_le i.isLt (Nat.le_pow_clog (by omega) _)
-  let iK : Fin (2 ^ k) := ⟨i.val, hi_lt⟩
-  let w : ℕ := sampleZWeightNum inp (finToInt (inp.center.floor) R i)
-  have hw_le : w ≤ 2 ^ inp.prec := sampleZWeightNum_le inp _
+  set k := Nat.clog 2 (2 * sampleZRadius inp + 1)
+  set w := sampleZWeightNum inp (finToInt inp.center.floor (sampleZRadius inp) i)
+  -- The trial decodes an index value and a coin value from the two halves of its block.
+  let g : ℕ → ℕ → Option (Fin (2 * sampleZRadius inp + 1)) := fun idx coin =>
+    if h : idx < 2 * sampleZRadius inp + 1 then
+      if coin < sampleZWeightNum inp (finToInt inp.center.floor (sampleZRadius inp) ⟨idx, h⟩)
+      then some ⟨idx, h⟩ else none
+    else none
   have hlaw : (sampleZFinSpec inp).singleLaw =
       (PMF.uniformOfFintype (Fin (2 ^ k))).bind fun idx =>
-        (PMF.uniformOfFintype (Fin (2 ^ inp.prec))).map fun coin =>
-          if h : idx.val < 2 * R + 1 then
-            let j : Fin (2 * R + 1) := ⟨idx.val, h⟩
-            if coin.val < sampleZWeightNum inp (finToInt (inp.center.floor) R j) then some j
-            else none
-          else none := by
-    unfold BlockRejectionSpec.singleLaw
-    have hsplit : (sampleZFinSpec inp).width = k + inp.prec := rfl
-    rw [hsplit]
-    have h1 := Cslib.BitString.uniformList_bind_split k inp.prec
-      (fun b1 b2 => PMF.pure (
-        let idx := Cslib.BitString.binaryValue b1
-        let coin := Cslib.BitString.binaryValue b2
-        if h : idx < 2 * R + 1 then
-          let j : Fin (2 * R + 1) := ⟨idx, h⟩
-          if coin < sampleZWeightNum inp (finToInt (inp.center.floor) R j) then some j else none
-        else none))
-    change (Cslib.BitString.uniformList (k + inp.prec)).map _ = _
-    rw [PMF.map]
-    change (Cslib.BitString.uniformList (k + inp.prec)).bind
-      (fun tape => PMF.pure (
-        let idx := Cslib.BitString.binaryValue (tape.take k)
-        let coin := Cslib.BitString.binaryValue (tape.drop k)
-        if h : idx < 2 * R + 1 then
-          let j : Fin (2 * R + 1) := ⟨idx, h⟩
-          if coin < sampleZWeightNum inp (finToInt (inp.center.floor) R j) then some j else none
-        else none)) = _
-    rw [h1]
-    have hmap_bin {α : Type} (m : ℕ) (f : ℕ → PMF α) :
-        (Cslib.BitString.uniformList m).bind (fun b => f (Cslib.BitString.binaryValue b)) =
-          (PMF.uniformOfFintype (Fin (2 ^ m))).bind (fun idx => f idx.val) := by
-      change (Cslib.BitString.uniformList m).bind (f ∘ Cslib.BitString.binaryValue) =
-        (PMF.uniformOfFintype (Fin (2 ^ m))).bind (f ∘ Fin.val)
-      rw [← PMF.bind_map, Cslib.BitString.uniformList_binaryValue, PMF.bind_map]
-    dsimp only
-    rw [hmap_bin (α := Option (Fin (2 * R + 1))) k (fun idx =>
-      (Cslib.BitString.uniformList inp.prec).bind fun b2 => PMF.pure
-        (if h : idx < 2 * R + 1 then
-          let j : Fin (2 * R + 1) := ⟨idx, h⟩
-          if Cslib.BitString.binaryValue b2 <
-              sampleZWeightNum inp (finToInt (inp.center.floor) R j)
-          then some j else none else none))]
-    congr 1; funext idx
-    simpa only [PMF.map, Function.comp_def] using
-      hmap_bin (α := Option (Fin (2 * R + 1))) inp.prec (fun coin => PMF.pure (
-        if h : idx.val < 2 * R + 1 then
-          let j : Fin (2 * R + 1) := ⟨idx.val, h⟩
-          if coin < sampleZWeightNum inp (finToInt (inp.center.floor) R j)
-          then some j else none else none))
-  rw [hlaw, PMF.bind_apply, tsum_eq_single iK]
-  · simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
-      PMF.map_apply]
-    have hiK : iK.val < 2 * R + 1 := i.isLt
-    simp only [hiK, ↓reduceDIte]
-    have hcoin : (∑' coin : Fin (2 ^ inp.prec),
-        if some i = (if coin.val < w then some i else none) then
-          ((2 : ℝ≥0∞) ^ inp.prec)⁻¹
-        else 0) = (w : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ inp.prec)⁻¹ := by
-      rw [tsum_fintype]
-      have hite : ∀ coin : Fin (2 ^ inp.prec),
-          (if some i = (if coin.val < w then some i else none) then ((2 : ℝ≥0∞) ^ inp.prec)⁻¹
-            else 0) = if coin.val < w then ((2 : ℝ≥0∞) ^ inp.prec)⁻¹ else 0 := by
-        intro coin
-        by_cases hcw : coin.val < w <;> simp [hcw]
-      simp_rw [hite, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul,
-        Fin.card_filter_val_lt, Nat.min_eq_right hw_le]
-    have hrew : (⟨iK.val, hiK⟩ : Fin (2 * R + 1)) = i := Fin.ext rfl
-    rw [hrew]
-    change ((2 : ℝ≥0∞) ^ k)⁻¹ * (∑' coin : Fin (2 ^ inp.prec),
-      if some i = (if coin.val < w then some i else none) then ((2 : ℝ≥0∞) ^ inp.prec)⁻¹ else 0) = _
-    rw [hcoin, div_eq_mul_inv, ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (by simp))]
-    ring
+        (PMF.uniformOfFintype (Fin (2 ^ inp.prec))).map fun coin => g idx.val coin.val := by
+    rw [BlockRejectionSpec.singleLaw, show (sampleZFinSpec inp).width = k + inp.prec from rfl,
+      show (sampleZFinSpec inp).attempt = fun tape =>
+        g (BitString.binaryValue (tape.take k)) (BitString.binaryValue (tape.drop k)) from rfl,
+      BitString.uniformList_map_split k inp.prec fun a b =>
+        g (BitString.binaryValue a) (BitString.binaryValue b)]
+    refine (PMF.bind_map _ BitString.binaryValue fun idx =>
+      (BitString.uniformList inp.prec).map fun b => g idx (BitString.binaryValue b)).symm.trans ?_
+    rw [BitString.uniformList_binaryValue, PMF.bind_map]
+    congr 1 with idx : 1
+    refine (PMF.map_comp BitString.binaryValue _ (g idx)).symm.trans ?_
+    rw [BitString.uniformList_binaryValue, PMF.map_comp]
+    rfl
+  have hi_lt : i.val < 2 ^ k := i.isLt.trans_le (Nat.le_pow_clog (by omega) _)
+  rw [hlaw, PMF.bind_apply, tsum_eq_single ⟨i.val, hi_lt⟩]
+  · -- Only the index of `i` contributes, and its coin accepts exactly below `w`.
+    have hmap : (fun coin : Fin (2 ^ inp.prec) => g i.val coin.val) =
+        (fun b : Bool => if b then some i else none) ∘ fun coin => decide (coin.val < w) := by
+      funext coin
+      simp only [g, i.isLt, ↓reduceDIte, Function.comp_apply, decide_eq_true_eq]
+      rfl
+    have hinj : Function.Injective fun b : Bool => if b then some i else none := by
+      intro a b h; cases a <;> cases b <;> simp_all
+    rw [hmap, ← PMF.map_comp]
+    refine (congrArg _ (PMF.map_apply_of_injective _ hinj true)).trans ?_
+    rw [uniformFin_decide_lt, min_eq_right (sampleZWeightNum_le inp _),
+      PMF.uniformOfFintype_apply, Fintype.card_fin,
+      ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity)]
+    simp only [ENNReal.ofReal_natCast, ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat,
+      Nat.cast_pow, Nat.cast_ofNat, ENNReal.div_eq_inv_mul]
+    rfl
   · intro idx hne
-    rw [PMF.map_apply]
-    refine mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun coin => ?_)
+    refine mul_eq_zero_of_right _ ((PMF.map_apply _ _ _).trans
+      (tsum_eq_zero_iff.mpr fun coin => ?_))
     have hne_val : i.val ≠ idx.val := fun h => hne (Fin.ext h.symm)
-    by_cases hlt : idx.val < 2 * R + 1
-    · by_cases hc : coin.val < sampleZWeightNum inp (finToInt (inp.center.floor) R ⟨idx.val, hlt⟩)
-        <;> simp [hlt, hc, Fin.ext_iff, hne_val]
-    · simp [hlt]
+    simp only [g]
+    split_ifs <;> simp_all [Fin.ext_iff]
 
-/-- Elementary `dist` bound between two finite normalized PMFs from unnormalized weights. -/
-private theorem dist_normalize_fin_le {n : ℕ} {u v : Fin n → ℝ}
-    (hu : ∀ i, 0 ≤ u i)
-    (hU : 0 < ∑ i, u i) (hV : 0 < ∑ i, v i)
-    (pu pv : PMF (Fin n))
-    (hpu : ∀ i, (pu i).toReal = u i / ∑ j, u j)
-    (hpv : ∀ i, (pv i).toReal = v i / ∑ j, v j) :
-    dist pu pv ≤ (∑ i, |u i - v i|) / ∑ i, v i := by
+/-- The law on `Fin n` proportional to nonnegative real weights `w` with positive total. -/
+private noncomputable def finWeightLaw {n : ℕ} (w : Fin n → ℝ) (hw : ∀ i, 0 ≤ w i)
+    (hW : 0 < ∑ i, w i) : PMF (Fin n) :=
+  PMF.ofFintype (fun i => ENNReal.ofReal (w i / ∑ j, w j)) (by
+    rw [← ENNReal.ofReal_sum_of_nonneg fun i _ => div_nonneg (hw i) hW.le, ← Finset.sum_div,
+      div_self hW.ne', ENNReal.ofReal_one])
+
+private theorem finWeightLaw_apply {n : ℕ} (w : Fin n → ℝ) (hw : ∀ i, 0 ≤ w i)
+    (hW : 0 < ∑ i, w i) (i : Fin n) :
+    finWeightLaw w hw hW i = ENNReal.ofReal (w i / ∑ j, w j) :=
+  rfl
+
+/-- Elementary `dist` bound between the normalized laws of two finite weight vectors. -/
+private theorem dist_finWeightLaw_le {n : ℕ} {u v : Fin n → ℝ}
+    (hu : ∀ i, 0 ≤ u i) (hv : ∀ i, 0 ≤ v i) (hU : 0 < ∑ i, u i) (hV : 0 < ∑ i, v i) :
+    dist (finWeightLaw u hu hU) (finWeightLaw v hv hV) ≤ (∑ i, |u i - v i|) / ∑ i, v i := by
   set U := ∑ i, u i
   set V := ∑ i, v i
   rw [PMF.dist_eq]
   have hterm (i : Fin n) :
-      |(pu i).toReal - (pv i).toReal| ≤ |u i - v i| / V + (u i / U) * (|V - U| / V) := by
-    rw [hpu i, hpv i]
+      |(finWeightLaw u hu hU i).toReal - (finWeightLaw v hv hV i).toReal| ≤
+        |u i - v i| / V + (u i / U) * (|V - U| / V) := by
+    rw [finWeightLaw_apply, finWeightLaw_apply, ENNReal.toReal_ofReal (div_nonneg (hu i) hU.le),
+      ENNReal.toReal_ofReal (div_nonneg (hv i) hV.le)]
     have hsplit : u i / U - v i / V = (u i - v i) / V + (u i / U) * ((V - U) / V) := by
-      have hU0 : U ≠ 0 := hU.ne'
-      have hV0 : V ≠ 0 := hV.ne'
       field_simp; ring
     rw [hsplit]
-    calc
-      |(u i - v i) / V + (u i / U) * ((V - U) / V)| ≤
-          |(u i - v i) / V| + |(u i / U) * ((V - U) / V)| := abs_add_le _ _
-      _ = |u i - v i| / V + (u i / U) * (|V - U| / V) := by
-          rw [abs_div, abs_mul, abs_div, abs_div, abs_of_pos hV, abs_of_nonneg (hu i),
-            abs_of_pos hU]
-  have hsum_le : ∑ i, |(pu i).toReal - (pv i).toReal| ≤
-      (∑ i, |u i - v i|) / V + |V - U| / V := by
-    calc
-      ∑ i, |(pu i).toReal - (pv i).toReal| ≤
-          ∑ i, (|u i - v i| / V + (u i / U) * (|V - U| / V)) := Finset.sum_le_sum fun i _ => hterm i
-      _ = (∑ i, |u i - v i|) / V + ((∑ i, u i) / U) * (|V - U| / V) := by
-          rw [Finset.sum_add_distrib, ← Finset.sum_div, ← Finset.sum_mul, ← Finset.sum_div]
-      _ = (∑ i, |u i - v i|) / V + |V - U| / V := by
-          rw [div_self hU.ne', one_mul]
+    refine (abs_add_le _ _).trans_eq ?_
+    rw [abs_div, abs_mul, abs_div, abs_div, abs_of_pos hV, abs_of_nonneg (hu i), abs_of_pos hU]
   have hVU : |V - U| ≤ ∑ i, |u i - v i| := by
-    rw [abs_sub_comm]
-    calc
-      |U - V| = |∑ i, (u i - v i)| := by rw [Finset.sum_sub_distrib]
-      _ ≤ ∑ i, |u i - v i| := Finset.abs_sum_le_sum_abs _ _
-  have hdiv : |V - U| / V ≤ (∑ i, |u i - v i|) / V := div_le_div_of_nonneg_right hVU hV.le
-  linarith only [hsum_le, hdiv]
-
-/-- Truncating any `PMF α` to a subset `S` incurs `CloseTo` error at most `μ.toOuterMeasure Sᶜ`. -/
-private theorem closeTo_map_restrict_of_finset {α : Type} (μ : PMF α) (S : Finset α)
-    (hS : μ.toOuterMeasure (S : Set α) ≠ 0)
-    (μS : PMF S)
-    (hμS : ∀ x : S, μS x = μ x.val / μ.toOuterMeasure (S : Set α)) :
-    CloseTo (μS.map Subtype.val) μ (μ.toOuterMeasure (S : Set α)ᶜ) := by
-  classical
-  refine CloseTo.symm fun E => ?_
-  set p := μ.toOuterMeasure (S : Set α)
-  have hp1 : p ≤ 1 := PMF.toOuterMeasure_le_one μ _
-  have hcompl : μ.toOuterMeasure E ≤
-      μ.toOuterMeasure (E ∩ (S : Set α)) + μ.toOuterMeasure (S : Set α)ᶜ := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← tsum_add]
-    refine tsum_le_tsum fun x => ?_
-    by_cases hxS : x ∈ (S : Set α) <;> by_cases hxE : x ∈ E <;> simp [hxE, hxS]
-  have hle_map : μ.toOuterMeasure (E ∩ (S : Set α)) ≤ (μS.map Subtype.val).toOuterMeasure E := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun x => ?_
-    by_cases hx : x ∈ E ∩ (S : Set α)
-    · rw [Set.indicator_of_mem hx, Set.indicator_of_mem hx.1]
-      rw [PMF.map_apply, tsum_eq_single ⟨x, hx.2⟩]
-      · simp only [↓reduceIte, hμS]
-        exact ENNReal.le_div_iff_mul_le (Or.inl hS) (Or.inl (PMF.toOuterMeasure_ne_top μ _)) |>.mpr
-          (mul_le_of_le_one_right zero_le hp1)
-      · intro y hy
-        have hne : x ≠ y.val := fun h => hy (Subtype.ext h.symm)
-        simp [hne]
-    · rw [Set.indicator_of_notMem hx]
-      exact zero_le
-  exact hcompl.trans (add_le_add hle_map le_rfl)
+    rw [abs_sub_comm, ← Finset.sum_sub_distrib]
+    exact Finset.abs_sum_le_sum_abs _ _
+  have hsum : ∑ i, |(finWeightLaw u hu hU i).toReal - (finWeightLaw v hv hV i).toReal| ≤
+      (∑ i, |u i - v i|) / V + |V - U| / V := calc
+    _ ≤ ∑ i, (|u i - v i| / V + (u i / U) * (|V - U| / V)) := Finset.sum_le_sum fun i _ => hterm i
+    _ = (∑ i, |u i - v i|) / V + |V - U| / V := by
+      rw [Finset.sum_add_distrib, ← Finset.sum_div, ← Finset.sum_mul, ← Finset.sum_div,
+        div_self hU.ne', one_mul]
+  linarith only [hsum, div_le_div_of_nonneg_right hVU hV.le]
 
 /-- Finite-parameter strict-PPT `CloseTo` step for `sampleZ` against `discreteGaussianInt` under
 the 1-D dual-mass premise `ρ_{1/s}(ℤ* \ {0}) ≤ ε ≤ 1 / 2`, after
@@ -779,20 +688,37 @@ theorem closeTo_eval_sampleZ_discreteGaussian
   set cF : ℤ := inp.center.floor
   set R : ℕ := sampleZRadius inp
   set k : ℕ := Nat.clog 2 (2 * R + 1)
+  set T : ℝ := 2 * (inp.tail : ℝ) + 6
   set μ : PMF ℤ := discreteGaussianInt s hs c
+  set M : ℝ := ZLattice.gaussianMass intLatticeReal s c
+  have hM : 0 < M := ZLattice.gaussianMass_pos intLatticeReal s hs c
+  have hμ (x : ℤ) : μ x = ENNReal.ofReal (gaussianWeight s ((x : ℝ) - c) / M) := by
+    rw [ENNReal.ofReal_div_of_pos hM]
+    exact discreteGaussianInt_apply s hs c x
   set tailErr : ℝ := (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2))
   have htail := ZLattice.discreteGaussian_real_abs_sub_ge_le_of_dual_mass_le intLatticeReal
     s hs c (Nat.cast_nonneg inp.tail) ε (by linarith only [hε]) hdual
   have htailErr0 : 0 ≤ tailErr := by
-    dsimp only [tailErr]
     have : 0 < 1 - ε := by linarith only [hε]
     positivity
-  -- 1. Support finset `S = image (finToInt cF R) univ` contains `{x | |x - c| < t * s}`.
-  let S : Finset ℤ := Finset.univ.image (finToInt cF R)
-  have hfloor : (cF : ℝ) ≤ c ∧ c < (cF : ℝ) + 1 := by
-    dsimp only [cF, c]
-    exact ⟨by exact_mod_cast Int.floor_le inp.center,
-      by exact_mod_cast Int.lt_floor_add_one inp.center⟩
+  have htailErr_le_half : tailErr ≤ 1 / 2 := by
+    have ht1 : (1 : ℝ) ≤ (inp.tail : ℝ) := by exact_mod_cast ht
+    have hpi := mul_le_mul Real.pi_gt_three.le (one_le_pow₀ ht1 (n := 2)) zero_le_one
+      Real.pi_pos.le
+    have hexp : Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2) ≤ 1 / 16 := calc
+      _ ≤ Real.exp (-1) ^ 3 := by
+        rw [← Real.exp_natCast_mul]
+        exact Real.exp_le_exp.mpr (by push_cast; linarith only [hpi])
+      _ ≤ 0.3678794412 ^ 3 := by gcongr; exact Real.exp_neg_one_lt_d9.le
+      _ ≤ 1 / 16 := by norm_num
+    have hrat : (1 + ε) / (1 - ε) ≤ 3 :=
+      (div_le_iff₀ (by linarith only [hε])).mpr (by linarith only [hε])
+    calc tailErr ≤ 3 * (2 * (1 / 16)) := by dsimp only [tailErr]; gcongr
+      _ ≤ 1 / 2 := by norm_num
+  -- 1. The proposal window `S = image (finToInt cF R) univ` contains `{x | |x - c| < t * s}`.
+  let f := finToInt cF R
+  let S : Finset ℤ := Finset.univ.image f
+  have hfloor := center_floor_bounds inp
   have hnotS_tail : ∀ x : ℤ, x ∉ (S : Set ℤ) → (inp.tail : ℝ) * s ≤ |(x : ℝ) - c| := by
     intro x hx
     by_contra hlt
@@ -802,280 +728,123 @@ theorem closeTo_eval_sampleZ_discreteGaussian
       push_cast; linarith only [hfloor.1, hR, (abs_lt.mp hlt).1]
     have hhigh : x < cF + (R : ℤ) + 1 := Int.cast_lt (R := ℝ) |>.mp <| by
       push_cast; linarith only [hfloor.2, hR, (abs_lt.mp hlt).2]
-    have hmem : x ∈ S := by
-      refine Finset.mem_image.mpr
-        ⟨⟨(x - (cF - (R : ℤ))).toNat, by omega⟩, Finset.mem_univ _, ?_⟩
-      dsimp only [finToInt]
-      rw [Int.toNat_of_nonneg (by omega)]
-      omega
-    exact hx hmem
+    refine hx (Finset.mem_image.mpr ⟨⟨(x - (cF - (R : ℤ))).toNat, by omega⟩, Finset.mem_univ _, ?_⟩)
+    dsimp only [f, finToInt]
+    omega
   have hcompl_le : μ.toOuterMeasure (S : Set ℤ)ᶜ ≤ ENNReal.ofReal tailErr := by
-    have hpre : ZLattice.intLatticeRealEquiv.symm ⁻¹' (S : Set ℤ)ᶜ ⊆
-        {z : intLatticeReal | (inp.tail : ℝ) * s ≤ |(z : ℝ) - c|} := by
-      intro z hz
-      have hnot : ZLattice.intLatticeRealEquiv.symm z ∉ (S : Set ℤ) := hz
-      have hval := hnotS_tail (ZLattice.intLatticeRealEquiv.symm z) hnot
-      have hcast : ((ZLattice.intLatticeRealEquiv.symm z : ℤ) : ℝ) = (z : ℝ) :=
-        ZLattice.coe_intLatticeRealEquiv_symm z
-      rwa [hcast] at hval
-    have hmap : μ.toOuterMeasure (S : Set ℤ)ᶜ =
-        (ZLattice.discreteGaussian intLatticeReal s hs c).toOuterMeasure
-          (ZLattice.intLatticeRealEquiv.symm ⁻¹' (S : Set ℤ)ᶜ) := by
-      dsimp only [μ]
-      rw [ZLattice.discreteGaussianInt_eq_map]
-      exact PMF.toOuterMeasure_map_apply _ _ _
-    rw [hmap]
-    exact ((ZLattice.discreteGaussian intLatticeReal s hs c).toOuterMeasure.mono hpre).trans htail
-  -- 2. Total mass `gaussianMass intLatticeReal s c ≥ s / 2` and truncated mass `V ≥ s / 4`.
-  have hcov := ZLattice.covolume_intLatticeReal
-  have hmass_ge : s / 2 ≤ ZLattice.gaussianMass intLatticeReal s c := by
-    have hIcc := (ZLattice.gaussianMass_mem_Icc_of_dual_mass_le intLatticeReal s hs ε hdual c).1
-    rw [Module.finrank_self, pow_one, hcov, div_one] at hIcc
-    linarith only [hIcc, mul_le_mul_of_nonneg_right hε hs.le]
-  have htailErr_le_half : tailErr ≤ 1 / 2 := by
-    dsimp only [tailErr]
-    have ht1 : (1 : ℝ) ≤ (inp.tail : ℝ) := by exact_mod_cast ht
-    have hpi : Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2) ≤ 1 / 16 := by
-      have h1 : -Real.pi * (inp.tail : ℝ) ^ 2 ≤ -3 := by
-        linarith only [mul_le_mul Real.pi_gt_three.le (one_le_pow₀ ht1 (n := 2))
-          zero_le_one Real.pi_pos.le]
-      have hlog : 4 * Real.log 2 < 3 := by linarith only [Real.log_two_lt_d9]
-      have hval : Real.exp (-4 * Real.log 2) = 1 / 16 := by
-        rw [show (-4 : ℝ) * Real.log 2 = -((4 : ℕ) * Real.log 2) by ring, Real.exp_neg,
-          Real.exp_natCast_mul, Real.exp_log two_pos]
-        norm_num
-      exact (Real.exp_le_exp.mpr h1).trans
-        ((Real.exp_lt_exp.mpr (by linarith only [hlog])).le.trans hval.le)
-    have hrat : (1 + ε) / (1 - ε) ≤ 3 :=
-      (div_le_iff₀ (by linarith only [hε])).mpr (by linarith only [hε])
-    calc
-      (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2)) ≤ 3 * (2 * (1 / 16)) :=
-        mul_le_mul hrat (by linarith only [hpi]) (by positivity) (by norm_num)
-      _ ≤ 1 / 2 := by norm_num
-  -- Unnormalized weights `v i = ρ_s(x_i - c)` and `u i = w_i / 2^prec`
-  let v : Fin (2 * R + 1) → ℝ := fun i => gaussianWeight s ((finToInt cF R i : ℝ) - c)
-  let u : Fin (2 * R + 1) → ℝ := fun i =>
-    (sampleZWeightNum inp (finToInt cF R i) : ℝ) / (2 : ℝ) ^ inp.prec
+    rw [show μ = _ from discreteGaussianInt_eq_map s hs c, PMF.toOuterMeasure_map_apply]
+    refine (MeasureTheory.measure_mono fun z hz => ?_).trans htail
+    simpa only [Set.mem_ofPred_eq, coe_intLatticeRealEquiv_symm] using hnotS_tail _ hz
+  -- 2. Truncated weights `v i = ρ_s(x_i - c)` and approximate weights `u i = w_i / 2^prec`.
+  let v : Fin (2 * R + 1) → ℝ := fun i => gaussianWeight s ((f i : ℝ) - c)
+  let u : Fin (2 * R + 1) → ℝ := fun i => (sampleZWeightNum inp (f i) : ℝ) / 2 ^ inp.prec
+  have hv (i : Fin (2 * R + 1)) : 0 ≤ v i := (gaussianWeight_pos _ _).le
+  have hu (i : Fin (2 * R + 1)) : 0 ≤ u i := by positivity
   set V : ℝ := ∑ i, v i
   set U : ℝ := ∑ i, u i
-  have hS_mass_eq : μ.toOuterMeasure (S : Set ℤ) =
-      ENNReal.ofReal V / ENNReal.ofReal (ZLattice.gaussianMass intLatticeReal s c) := by
-    rw [PMF.toOuterMeasure_apply,
-      tsum_eq_sum (s := S) (fun x hx => Set.indicator_of_notMem hx μ)]
-    have hsum1 : ∑ x ∈ S, (S : Set ℤ).indicator μ x = ∑ x ∈ S, μ x :=
-      Finset.sum_congr rfl fun x hx => Set.indicator_of_mem hx μ
-    rw [hsum1, Finset.sum_image (fun a _ b _ h => finToInt_injective cF R h)]
-    simp_rw [μ, discreteGaussianInt_apply]
-    rw [← ENNReal.sum_div, ← ENNReal.ofReal_sum_of_nonneg (fun i _ => (gaussianWeight_pos _ _).le)]
-  have hS_ge_half : (1 / 2 : ℝ) ≤ (μ.toOuterMeasure (S : Set ℤ)).toReal := by
-    have hadd := PMF.toOuterMeasure_add_compl_ennreal μ (S : Set ℤ)
-    have h1 := ENNReal.toReal_mono ENNReal.ofReal_ne_top hcompl_le
-    rw [ENNReal.toReal_ofReal htailErr0] at h1
-    have h2 :
-        (μ.toOuterMeasure (S : Set ℤ)).toReal + (μ.toOuterMeasure (S : Set ℤ)ᶜ).toReal = 1 := by
-      rw [← ENNReal.toReal_add (PMF.toOuterMeasure_ne_top μ _) (PMF.toOuterMeasure_ne_top μ _),
-        hadd, ENNReal.toReal_one]
-    linarith only [h1, h2, htailErr_le_half]
+  -- The window carries mass `V / M ≥ 1 - tailErr`, and `M ≥ s / 2`, so `V ≥ s / 4`.
+  have hVM : 1 - tailErr ≤ V / M := by
+    have hS_mass : μ.toOuterMeasure (S : Set ℤ) = ENNReal.ofReal (V / M) := by
+      rw [PMF.toOuterMeasure_apply_finset, Finset.sum_image (finToInt_injective cF R).injOn,
+        Finset.sum_div, ENNReal.ofReal_sum_of_nonneg fun i _ => div_nonneg (hv i) hM.le]
+      exact Finset.sum_congr rfl fun i _ => hμ _
+    have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (V / M + tailErr) := by
+      rw [ENNReal.ofReal_add (div_nonneg (Finset.sum_nonneg fun i _ => hv i) hM.le) htailErr0,
+        ← hS_mass, ← PMF.toOuterMeasure_add_compl_ennreal μ S]
+      gcongr
+    linarith only [ENNReal.one_le_ofReal.mp h1]
   have hV_ge : s / 4 ≤ V := by
-    have hm_pos := ZLattice.gaussianMass_pos intLatticeReal s hs c
-    have hV0 : 0 ≤ V := Finset.sum_nonneg fun i _ => (gaussianWeight_pos _ _).le
-    have htoReal :
-        (μ.toOuterMeasure (S : Set ℤ)).toReal = V / ZLattice.gaussianMass intLatticeReal s c := by
-      rw [hS_mass_eq, ENNReal.toReal_div, ENNReal.toReal_ofReal hV0,
-        ENNReal.toReal_ofReal hm_pos.le]
-    rw [htoReal, le_div_iff₀ hm_pos] at hS_ge_half
-    linarith only [hS_ge_half, hmass_ge]
+    have hIcc := (ZLattice.gaussianMass_mem_Icc_of_dual_mass_le intLatticeReal s hs ε hdual c).1
+    rw [Module.finrank_self, pow_one, ZLattice.covolume_intLatticeReal, div_one] at hIcc
+    have := (le_div_iff₀ hM).mp (by linarith only [hVM, htailErr_le_half] : 1 / 2 ≤ V / M)
+    linarith only [this, hIcc, mul_le_mul_of_nonneg_right hε hs.le]
   have hV_pos : 0 < V := by linarith only [hs, hV_ge]
-  have hS_ne_zero : μ.toOuterMeasure (S : Set ℤ) ≠ 0 := by
-    rw [hS_mass_eq]
-    exact (ENNReal.div_pos (ENNReal.ofReal_pos.mpr hV_pos).ne' ENNReal.ofReal_ne_top).ne'
-  -- Bound `∑ |u i - v i|` and `U ≥ s / 8`
-  have hdiff_i (i : Fin (2 * R + 1)) : |u i - v i| ≤ 1 / (2 : ℝ) ^ inp.prec := by
-    have h := abs_sampleZWeightNum_div_sub_gaussianWeight_le inp hsSq hs1 i
-    rwa [zpow_neg, zpow_natCast, ← one_div] at h
-  have hsum_diff : ∑ i, |u i - v i| ≤ (2 * (inp.tail : ℝ) + 6) * s / (2 : ℝ) ^ inp.prec := by
-    calc
-      ∑ i : Fin (2 * R + 1), |u i - v i| ≤
-          ∑ _i : Fin (2 * R + 1), (1 / (2 : ℝ) ^ inp.prec) :=
-        Finset.sum_le_sum fun i _ => hdiff_i i
-      _ = ((2 * R + 1 : ℕ) : ℝ) / (2 : ℝ) ^ inp.prec := by
-          simp [Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-      _ ≤ (2 * (inp.tail : ℝ) + 6) * s / (2 : ℝ) ^ inp.prec :=
-          div_le_div_of_nonneg_right (two_mul_sampleZRadius_add_one_le inp hsSq hs1) (by positivity)
+  -- `∑ |u i - v i| ≤ T * s / 2^prec ≤ s / 8`, so `U ≥ s / 8`.
+  have hsum_diff : ∑ i, |u i - v i| ≤ T * s / 2 ^ inp.prec := calc
+    _ ≤ ∑ _i : Fin (2 * R + 1), 1 / (2 : ℝ) ^ inp.prec := Finset.sum_le_sum fun i _ => by
+        simpa only [zpow_neg, zpow_natCast, ← one_div] using
+          abs_sampleZWeightNum_div_sub_gaussianWeight_le inp hsSq hs1 i
+    _ = ((2 * R + 1 : ℕ) : ℝ) / 2 ^ inp.prec := by simp [div_eq_mul_inv]
+    _ ≤ T * s / 2 ^ inp.prec := by gcongr; exact two_mul_sampleZRadius_add_one_le inp hsSq hs1
   have hU_ge : s / 8 ≤ U := by
-    have hprec_r : 8 * (2 * (inp.tail : ℝ) + 6) ≤ (2 : ℝ) ^ inp.prec := by exact_mod_cast hprec
-    have hdiff_le : (2 * (inp.tail : ℝ) + 6) * s / (2 : ℝ) ^ inp.prec ≤ s / 8 := by
+    have hprec_r : 8 * T ≤ (2 : ℝ) ^ inp.prec := by dsimp only [T]; exact_mod_cast hprec
+    have hdiff_le : T * s / 2 ^ inp.prec ≤ s / 8 := by
       rw [div_le_div_iff₀ (by positivity) (by norm_num)]
       linarith only [mul_le_mul_of_nonneg_right hprec_r hs.le]
     have hsub : V - U ≤ ∑ i, |u i - v i| := by
-      calc
-        V - U = ∑ i, (v i - u i) := (Finset.sum_sub_distrib _ _).symm
-        _ ≤ ∑ i, |u i - v i| := Finset.sum_le_sum fun i _ => by
-            rw [abs_sub_comm]; exact le_abs_self _
+      rw [← Finset.sum_sub_distrib]
+      exact Finset.sum_le_sum fun i _ => (le_abs_self _).trans_eq (abs_sub_comm _ _)
     linarith only [hV_ge, hsub, hsum_diff, hdiff_le]
   have hU_pos : 0 < U := by linarith only [hs, hU_ge]
-  let pApprox : PMF (Fin (2 * R + 1)) :=
-    PMF.ofFintype (fun i => ENNReal.ofReal (u i) / ENNReal.ofReal U) (by
-      rw [← ENNReal.sum_div,
-        ← ENNReal.ofReal_sum_of_nonneg (fun i _ => by dsimp only [u]; positivity),
-        ENNReal.div_self (ENNReal.ofReal_pos.mpr hU_pos).ne' ENNReal.ofReal_ne_top])
-  let pTrunc : PMF (Fin (2 * R + 1)) :=
-    PMF.ofFintype (fun i => ENNReal.ofReal (v i) / ENNReal.ofReal V) (by
-      rw [← ENNReal.sum_div,
-        ← ENNReal.ofReal_sum_of_nonneg (fun i _ => (gaussianWeight_pos _ _).le),
-        ENNReal.div_self (ENNReal.ofReal_pos.mpr hV_pos).ne' ENNReal.ofReal_ne_top])
-  -- 3. Step 1 (Timeout): `runCapped` vs `pApprox`
-  have haccept_eq : (sampleZFinSpec inp).acceptProb = ENNReal.ofReal (U / (2 : ℝ) ^ k) := by
-    have hsum_some : (∑' i : Fin (2 * R + 1), (sampleZFinSpec inp).singleLaw (some i)) =
-        ENNReal.ofReal (U / (2 : ℝ) ^ k) := by
-      rw [tsum_fintype]
-      simp_rw [sampleZFinSpec_singleLaw_some]
-      rw [← ENNReal.sum_div]
-      have hnum_eq : (∑ i : Fin (2 * R + 1),
-            (sampleZWeightNum inp (finToInt cF R i) : ℝ≥0∞)) =
-          ENNReal.ofReal (U * (2 : ℝ) ^ inp.prec) := by
-        rw [Finset.sum_mul]
-        have hterm (i : Fin (2 * R + 1)) : u i * (2 : ℝ) ^ inp.prec =
-            (sampleZWeightNum inp (finToInt cF R i) : ℝ) := by
-          dsimp only [u]; field_simp
-        simp_rw [hterm]
-        rw [ENNReal.ofReal_sum_of_nonneg (fun i _ => Nat.cast_nonneg _)]
-        exact Finset.sum_congr rfl fun i _ => (ENNReal.ofReal_natCast _).symm
-      rw [hnum_eq, ENNReal.ofReal_div_of_pos (by positivity)]
-      have hden : (2 : ℝ≥0∞) ^ k * (2 : ℝ≥0∞) ^ inp.prec =
-          ENNReal.ofReal ((2 : ℝ) ^ k) * ENNReal.ofReal ((2 : ℝ) ^ inp.prec) := by
-        simp [ENNReal.ofReal_pow]
-      rw [hden, ENNReal.ofReal_mul hU_pos.le,
-        ENNReal.mul_div_mul_right _ _ (ENNReal.ofReal_pos.mpr (by positivity)).ne'
-          ENNReal.ofReal_ne_top]
-    have htsum := (sampleZFinSpec inp).singleLaw.tsum_coe
-    rw [tsum_option_eq] at htsum
-    have hrej : (sampleZFinSpec inp).rejectProb = (sampleZFinSpec inp).singleLaw none := rfl
-    rw [← hrej, hsum_some] at htsum
-    rw [BlockRejectionSpec.acceptProb]
-    exact ENNReal.sub_eq_of_eq_add_rev (PMF.apply_ne_top _ _) htsum.symm
+  let pApprox := finWeightLaw u hu hU_pos
+  let pTrunc := finWeightLaw v hv hV_pos
+  -- 3. Step 1 (Timeout): a trial accepts with probability `U / 2^k ≥ 1 / (16 T)`.
+  have hsingle (i : Fin (2 * R + 1)) :
+      (sampleZFinSpec inp).singleLaw (some i) = ENNReal.ofReal (u i / 2 ^ k) :=
+    sampleZFinSpec_singleLaw_some inp i
+  have haccept_eq : (sampleZFinSpec inp).acceptProb = ENNReal.ofReal (U / 2 ^ k) := by
+    rw [BlockRejectionSpec.acceptProb_eq_tsum_some, tsum_fintype, Finset.sum_div,
+      ENNReal.ofReal_sum_of_nonneg fun i _ => by positivity]
+    exact Finset.sum_congr rfl fun i _ => hsingle i
   have hsingle_factor (i : Fin (2 * R + 1)) :
       (sampleZFinSpec inp).singleLaw (some i) = (sampleZFinSpec inp).acceptProb * pApprox i := by
-    rw [sampleZFinSpec_singleLaw_some, haccept_eq]
-    change _ = ENNReal.ofReal (U / (2 : ℝ) ^ k) * (ENNReal.ofReal (u i) / ENNReal.ofReal U)
-    have hU0 : ENNReal.ofReal U ≠ 0 := (ENNReal.ofReal_pos.mpr hU_pos).ne'
-    have h2k : ENNReal.ofReal ((2 : ℝ) ^ k) = (2 : ℝ≥0∞) ^ k := by
-      rw [ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
-    have hnum : ENNReal.ofReal (u i) =
-        (sampleZWeightNum inp (finToInt cF R i) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ inp.prec := by
-      dsimp only [u]
-      rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
-        ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
-    rw [ENNReal.ofReal_div_of_pos (by positivity), h2k, hnum]
-    have hcancel :
-        ENNReal.ofReal U / (2 : ℝ≥0∞) ^ k *
-          (((sampleZWeightNum inp (finToInt cF R i) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ inp.prec) /
-            ENNReal.ofReal U) =
-        ((sampleZWeightNum inp (finToInt cF R i) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ inp.prec) /
-          (2 : ℝ≥0∞) ^ k := by
-      rw [div_eq_mul_inv, div_eq_mul_inv, mul_comm (ENNReal.ofReal U), mul_assoc,
-        ← mul_assoc (ENNReal.ofReal U), mul_comm (ENNReal.ofReal U),
-        mul_assoc (_ / _), ENNReal.mul_inv_cancel hU0 ENNReal.ofReal_ne_top,
-        mul_one, mul_comm, ← div_eq_mul_inv]
-    rw [hcancel, div_eq_mul_inv, div_eq_mul_inv, div_eq_mul_inv, mul_assoc,
-      ← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (by simp)),
-      mul_comm ((2 : ℝ≥0∞) ^ inp.prec)]
-  have h2k_lt : (2 : ℝ) ^ k < 2 * (2 * (inp.tail : ℝ) + 6) * s := by
+    rw [hsingle, haccept_eq, finWeightLaw_apply, ← ENNReal.ofReal_mul (by positivity)]
+    change _ = ENNReal.ofReal (U / 2 ^ k * (u i / U))
+    congr 1
+    field_simp
+  have h2k_lt : (2 : ℝ) ^ k < 2 * T * s := by
     have hR1 : 1 < 2 * R + 1 := by have := sampleZRadius_ge_two inp; omega
     have hclog_lt : 2 ^ k < 2 * (2 * R + 1) := by
-      have hk_pos : 0 < k := Nat.clog_pos Nat.one_lt_two hR1
       have h2 : 2 ^ k.pred < 2 * R + 1 := Nat.pow_pred_clog_lt_self 2 hR1
+      have hk_pos : 0 < k := Nat.clog_pos Nat.one_lt_two hR1
       rw [← Nat.succ_pred_eq_of_pos hk_pos, pow_succ]
       omega
     have hclog_r : (2 : ℝ) ^ k < 2 * ((2 * R + 1 : ℕ) : ℝ) := by exact_mod_cast hclog_lt
     linarith only [hclog_r, two_mul_sampleZRadius_add_one_le inp hsSq hs1]
-  have haccept_ge : 1 / (16 * (2 * (inp.tail : ℝ) + 6)) ≤ U / (2 : ℝ) ^ k := by
-    have h1 :
-        1 / (16 * (2 * (inp.tail : ℝ) + 6)) = (s / 8) / (2 * (2 * (inp.tail : ℝ) + 6) * s) := by
-      have hs0 : s ≠ 0 := hs.ne'
-      have ht0 : 2 * (inp.tail : ℝ) + 6 ≠ 0 := by positivity
-      field_simp; ring
-    rw [h1]
-    exact div_le_div₀ (by positivity) hU_ge (by positivity) h2k_lt.le
+  have haccept_ge : 1 / (16 * T) ≤ U / 2 ^ k := calc
+    1 / (16 * T) = (s / 8) / (2 * T * s) := by field_simp; ring
+    _ ≤ U / 2 ^ k := div_le_div₀ (by positivity) hU_ge (by positivity) h2k_lt.le
   have hrej_le : ((sampleZFinSpec inp).rejectProb ^ inp.maxTrials).toReal ≤
-      (1 - 1 / (16 * (2 * (inp.tail : ℝ) + 6))) ^ inp.maxTrials := by
-    have hacc_le1 : U / (2 : ℝ) ^ k ≤ 1 := by
-      have : (sampleZFinSpec inp).acceptProb ≤ 1 := tsub_le_self
-      rw [haccept_eq] at this
-      exact (ENNReal.ofReal_le_one).mp this
-    have hrej_eq : (sampleZFinSpec inp).rejectProb = ENNReal.ofReal (1 - U / (2 : ℝ) ^ k) := by
-      have hadd := (sampleZFinSpec inp).acceptProb_add_rejectProb
-      rw [haccept_eq] at hadd
-      have hsub := ENNReal.sub_eq_of_eq_add_rev ENNReal.ofReal_ne_top hadd.symm
-      rw [← hsub, ← ENNReal.ofReal_one, ENNReal.ofReal_sub _ (by positivity)]
-    rw [hrej_eq, ← ENNReal.ofReal_pow (by linarith only [hacc_le1]),
-      ENNReal.toReal_ofReal (by positivity)]
-    exact pow_le_pow_left₀ (by linarith only [hacc_le1]) (by linarith only [haccept_ge]) _
+      (1 - 1 / (16 * T)) ^ inp.maxTrials := by
+    have hadd := (sampleZFinSpec inp).acceptProb_add_rejectProb
+    rw [haccept_eq] at hadd
+    have hadd_r := congrArg ENNReal.toReal hadd
+    rw [ENNReal.toReal_add ENNReal.ofReal_ne_top (BlockRejectionSpec.rejectProb_ne_top _),
+      ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_one] at hadd_r
+    rw [ENNReal.toReal_pow]
+    exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith only [hadd_r, haccept_ge]) _
   have hstep1 : CloseTo ((sampleZFinSpec inp).runCapped ⟨R, by omega⟩ inp.maxTrials) pApprox
-      (ENNReal.ofReal ((1 - 1 / (16 * (2 * (inp.tail : ℝ) + 6))) ^ inp.maxTrials)) :=
+      (ENNReal.ofReal ((1 - 1 / (16 * T)) ^ inp.maxTrials)) :=
     closeTo_of_dist_le_ofReal
       ((BlockRejectionSpec.dist_runCapped_le hsingle_factor ⟨R, by omega⟩ inp.maxTrials).trans
         hrej_le)
-  -- 4. Step 2 (Approximation): `pApprox` vs `pTrunc`
+  -- 4. Step 2 (Approximation): `pApprox` vs `pTrunc`.
   have hstep2 : CloseTo pApprox pTrunc
       (ENNReal.ofReal ((8 * (inp.tail : ℝ) + 24) / (2 : ℝ) ^ inp.prec)) := by
-    apply closeTo_of_dist_le_ofReal
-    have hd := dist_normalize_fin_le
-      (u := u) (v := v) (fun i => by dsimp only [u]; positivity)
-      hU_pos hV_pos pApprox pTrunc
-      (fun i => by
-        change (ENNReal.ofReal (u i) / ENNReal.ofReal U).toReal = u i / U
-        rw [ENNReal.toReal_div, ENNReal.toReal_ofReal (by dsimp only [u]; positivity),
-          ENNReal.toReal_ofReal hU_pos.le])
-      (fun i => by
-        change (ENNReal.ofReal (v i) / ENNReal.ofReal V).toReal = v i / V
-        rw [ENNReal.toReal_div, ENNReal.toReal_ofReal (gaussianWeight_pos _ _).le,
-          ENNReal.toReal_ofReal hV_pos.le])
-    refine hd.trans ?_
+    refine closeTo_of_dist_le_ofReal ((dist_finWeightLaw_le hu hv hU_pos hV_pos).trans ?_)
     calc
-      (∑ i, |u i - v i|) / V ≤
-          ((2 * (inp.tail : ℝ) + 6) * s / (2 : ℝ) ^ inp.prec) / (s / 4) :=
+      (∑ i, |u i - v i|) / V ≤ (T * s / 2 ^ inp.prec) / (s / 4) :=
         div_le_div₀ (by positivity) hsum_diff (by positivity) hV_ge
-      _ = (8 * (inp.tail : ℝ) + 24) / (2 : ℝ) ^ inp.prec := by
-        have hs0 : s ≠ 0 := hs.ne'
-        field_simp; ring
-  -- 5. Step 3 (Truncation): `pTrunc.map (finToInt cF R)` vs `μ`
-  have hstep3 : CloseTo (pTrunc.map (finToInt cF R)) μ (ENNReal.ofReal tailErr) := by
-    let e : Fin (2 * R + 1) ≃ S :=
-      Equiv.ofBijective (fun i => ⟨finToInt cF R i, Finset.mem_image_of_mem _ (Finset.mem_univ i)⟩)
-        ⟨fun a b h => finToInt_injective cF R (congrArg Subtype.val h),
-         fun ⟨x, hx⟩ => by
-           obtain ⟨i, _, hi⟩ := Finset.mem_image.mp hx
-           exact ⟨i, Subtype.ext hi⟩⟩
-    have hmap_eq : pTrunc.map (finToInt cF R) = (pTrunc.map e).map Subtype.val := by
-      rw [PMF.map_comp]; rfl
-    rw [hmap_eq]
-    refine (closeTo_map_restrict_of_finset μ S hS_ne_zero (pTrunc.map e) fun y => ?_).mono hcompl_le
-    rw [PMF.map_apply, tsum_eq_single (e.symm y)]
-    · simp only [Equiv.apply_symm_apply, ↓reduceIte]
-      change ENNReal.ofReal (v (e.symm y)) / ENNReal.ofReal V =
-        μ y.val / μ.toOuterMeasure (S : Set ℤ)
-      rw [hS_mass_eq]
-      have hy : finToInt cF R (e.symm y) = y.val := congrArg Subtype.val (e.apply_symm_apply y)
-      have hv_eq : v (e.symm y) = gaussianWeight s ((y.val : ℝ) - c) := by
-        dsimp only [v]; rw [hy]
-      rw [hv_eq, discreteGaussianInt_apply]
-      have hm0 := (ENNReal.ofReal_pos.mpr (ZLattice.gaussianMass_pos intLatticeReal s hs c)).ne'
-      symm
-      rw [← ENNReal.mul_div_mul_right _ _ hm0 ENNReal.ofReal_ne_top,
-        ENNReal.div_mul_cancel hm0 ENNReal.ofReal_ne_top,
-        ENNReal.div_mul_cancel hm0 ENNReal.ofReal_ne_top]
-    · intro i hi
-      have hne : y ≠ e i := fun h => hi (by rw [h, Equiv.symm_apply_apply])
-      simp [hne]
-  -- Combine all 3 steps via `CloseTo.map` and `CloseTo.trans`
+      _ = (8 * (inp.tail : ℝ) + 24) / (2 : ℝ) ^ inp.prec := by field_simp; ring
+  -- 5. Step 3 (Truncation): `pTrunc.map f` is `μ` conditioned on `S`, of mass `≥ 1 - tailErr`.
+  have hstep3 : CloseTo (pTrunc.map f) μ (ENNReal.ofReal tailErr) := by
+    refine (CloseTo.of_le_apply htailErr0 fun x => ?_).symm
+    by_cases hx : x ∈ S
+    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hx
+      rw [PMF.map_apply_of_injective _ (finToInt_injective cF R), finWeightLaw_apply, hμ,
+        ← ENNReal.ofReal_mul (by linarith only [htailErr_le_half])]
+      refine ENNReal.ofReal_le_ofReal (calc
+        (1 - tailErr) * (v i / V) ≤ V / M * (v i / V) :=
+          mul_le_mul_of_nonneg_right hVM (div_nonneg (hv i) hV_pos.le)
+        _ = v i / M := by field_simp)
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hx' => hx ?_, mul_zero]
+      · exact zero_le
+      obtain ⟨i, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx'
+      exact Finset.mem_image_of_mem _ (Finset.mem_univ i)
+  -- Combine all 3 steps via `CloseTo.map` and `CloseTo.trans`.
   rw [eval_sampleZ_eq_map_runCapped]
-  have h12 := (hstep1.trans hstep2).map (finToInt cF R)
-  have h123 := h12.trans hstep3
-  have ht1 : 0 ≤ (1 - 1 / (16 * (2 * (inp.tail : ℝ) + 6))) ^ inp.maxTrials := by
-    have hle1 : (1 : ℝ) / (16 * (2 * (inp.tail : ℝ) + 6)) ≤ 1 :=
-      (div_le_one (by positivity)).mpr (by linarith only [Nat.cast_nonneg (α := ℝ) inp.tail])
-    exact pow_nonneg (by linarith only [hle1]) _
+  have h123 := ((hstep1.trans hstep2).map f).trans hstep3
+  have ht1 : 0 ≤ (1 - 1 / (16 * T)) ^ inp.maxTrials := ENNReal.toReal_nonneg.trans hrej_le
   have ht2 : 0 ≤ (8 * (inp.tail : ℝ) + 24) / (2 : ℝ) ^ inp.prec := by positivity
   rwa [← ENNReal.ofReal_add ht1 ht2, ← ENNReal.ofReal_add (add_nonneg ht1 ht2) htailErr0] at h123
 

@@ -468,7 +468,7 @@ inductive OnlinePhase where
   | parsing
   /-- Convert between retained encoded representations. -/
   | codec
-  /-- Frame, unframe or otherwise marshal an online word. -/
+  /-- Frame, undelimit or otherwise marshal an online word. -/
   | marshalling
   /-- Encode, decode or validate an operation or sum tag. -/
   | tags
@@ -812,7 +812,7 @@ theorem totalTime_fairBitOnline (input : Alpha) :
   online := fairBitOnline
   computes := fun input => by
     rw [totalTime_fairBitOnline]
-    exact computesTidily_coinMachine (encIn input)
+    exact (runsWords_coinMachine (encIn input) []).computesTidily_map
 
 /-- Explicit enumeration of the four native states of the bounded-prefix query primitive. -/
 instance : Fintype QueryTakeState where
@@ -864,7 +864,7 @@ machine term. -/
   online := queryTakeOnline
   computes := fun input => by
     rw [totalTime_queryTakeOnline]
-    exact computesTidily_queryTakePTM operation input.1 input.2
+    exact (runsWords_queryTakePTM operation input.1 input.2 []).computesTidily_map
 
 /-! #### Retained preprocessing and postprocessing -/
 

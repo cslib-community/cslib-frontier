@@ -77,8 +77,8 @@ example (gen : ℕ → ProbComp KeyDesc) : ¬ INDCCA2 (keyGen gen) encrypt decry
 -- A concrete flip modulo `21` with public nonresidue `20 = -1`: the ciphertexts of both bits with
 -- randomness `2` flip to ciphertexts of the negated bits.
 example : ∀ b : Bool,
-    decrypt (encPair encNat encNat (3, 7))
-      (flipCiphertext (encPair encNat encNat (21, 20)) (encNat (ciphertext 21 20 b 2))) = !b := by
+    decrypt (encProd encNat encNat (3, 7))
+      (flipCiphertext (encProd encNat encNat (21, 20)) (encNat (ciphertext 21 20 b 2))) = !b := by
   decide
 
 end GoldwasserMicali
@@ -128,7 +128,7 @@ example (n : ℕ) :
 -- A concrete increment modulo `143 ^ 2`: the encryption of `5` with randomness `2` increments to
 -- a ciphertext that decrypts to `6` under the secret key `⟨143, φ(143) = 120⟩`.
 example :
-    decrypt (encPair encNat encNat (143, 120))
+    decrypt (encProd encNat encNat (143, 120))
       (incrementCiphertext (encNat 143) (encNat (ciphertext 143 5 2))) = encNat 6 := by
   decide
 

@@ -30,7 +30,7 @@ distributional reductions (`Cslib.Complexity.DistReduction`).
 Let `(L, D) ∈ DistNP`, with an `NP` verifier `V` for `L` and a cumulative distribution `num / den`
 of `D`. The reduction maps `x` of length `n` to the instance `(c, C(x), 1^{t(x)})`, where
 
-* `C(x) = frame (lenWord n) ++ compress x` (`Cslib.Complexity.BoundedHalting.code`) is the code of
+* `C(x) = delimit (lenWord n) ++ compress x` (`Cslib.Complexity.BoundedHalting.code`) is the code of
   Claim 20 (`Cslib.Complexity.Compression.compress`) prefixed with the length of `x`. The prefix
   makes `C` injective on all words, so a program can recover `x` from `C(x)` without knowing `n`.
 * `c` is the program of a polynomial-time machine for the verifier
@@ -38,7 +38,7 @@ of `D`. The reduction maps `x` of length `n` to the instance `(c, C(x), 1^{t(x)}
   `w` from `v`, checks `z = C(x)` and `|w| = q(|x|)`, and runs `V (x, w)`.
 * `t(x) = N(n) - |header c (C x)|`, where the polynomial `N` makes every instance have length
   exactly `N(n)` and leaves a clock of at least the running time of the machine on
-  `(C(x), frame x ++ w)`.
+  `(C(x), delimit x ++ w)`.
 
 Correctness holds for every `x`. For domination, the reduction is injective and
 `U^BH_{N(n)}(f x) = 2^{-|header c (C x)|}`, and Claim 20 bounds `2^{|C x|} D_n(x) ≤ 2`, so
@@ -73,16 +73,16 @@ variable {num den : List Bool → ℕ}
 
 /-- The code of `x`: its length in binary, framed, followed by the compression of `x`. -/
 def code (num den : List Bool → ℕ) (x : List Bool) : List Bool :=
-  frame (lenWord x.length) ++ Compression.compress num den x
+  delimit (lenWord x.length) ++ Compression.compress num den x
 
 /-- The verifier simulated by the program of the reduction: on `(z, v)`, decode `x` and a
 certificate `w` from `v`, check that `z` is the code of `x` and `w` has the right length, and run
 the verifier `V` of the source problem. -/
 def codeVerifier (num den : List Bool → ℕ) (q : Polynomial ℕ)
     (V : List Bool × List Bool → Bool) (zv : List Bool × List Bool) : Bool :=
-  decide (zv.1 = code num den (unframe zv.2)) &&
-    decide ((dropFrame zv.2).length = q.eval (unframe zv.2).length) &&
-    V (unframe zv.2, dropFrame zv.2)
+  decide (zv.1 = code num den (undelimit zv.2)) &&
+    decide ((dropDelimited zv.2).length = q.eval (undelimit zv.2).length) &&
+    V (undelimit zv.2, dropDelimited zv.2)
 
 /-- The code is computable in polynomial time. -/
 theorem code_polyTime (hnum : ComputableInPolyTime num encBits encNat)
@@ -97,10 +97,10 @@ theorem code_polyTime (hnum : ComputableInPolyTime num encBits encNat)
 theorem codeVerifier_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) (q : Polynomial ℕ)
     {V : List Bool × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair encBits encBits) encBool) :
-    ComputableInPolyTime (codeVerifier num den q V) (encPair encBits encBits) encBool := by
-  have hx := ComputableInPolyTime.unframe.comp (.snd encBits encBits)
-  have hw := ComputableInPolyTime.dropFrame.comp (.snd encBits encBits)
+    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
+    ComputableInPolyTime (codeVerifier num den q V) (encProd encBits encBits) encBool := by
+  have hx := ComputableInPolyTime.undelimit.comp (.snd encBits encBits)
+  have hw := ComputableInPolyTime.dropDelimited.comp (.snd encBits encBits)
   exact ComputableInPolyTime.bool_and'
     (.bool_and' (.decide_eq' (.fst encBits encBits) ((code_polyTime hnum hden).comp hx))
       (.decide_eq' (ComputableInPolyTime.length_bits.comp hw)
@@ -128,7 +128,7 @@ theorem length_header_code_le (c x : List Bool) :
 
 /-- The code is injective. -/
 theorem code_injective {x x' : List Bool} (h : code num den x = code num den x') : x = x' := by
-  obtain ⟨h1, h2⟩ := frame_append_inj h
+  obtain ⟨h1, h2⟩ := delimit_append_inj h
   exact Compression.compress_injective hcdf hden
     (by simpa using congrArg BitString.binaryValue h1) h2
 
@@ -193,13 +193,13 @@ theorem distHard_problem : DistHard DistNP problem := by
   obtain ⟨⟨q, V, hVpoly, hVer⟩, num, den, hnum, hden, hden0, hcdf⟩ := mem_DistNP.mp hL
   obtain ⟨T, s, hT, -, k, State, hfin, tm, htm⟩ := codeVerifier_polyTime hnum hden q hVpoly
   obtain ⟨c, hc⟩ : ∃ c : List Bool, ∀ w t,
-      universalTMRunFor (frame c ++ w) t = tm.runFor w t := by
+      universalTMRunFor (delimit c ++ w) t = tm.runFor w t := by
     have := Fintype.ofFinite State
     let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
     exact ⟨Universal.eDesc (Universal.desc eS Universal.eBit tm),
-      universalTMRunFor_frame_eDesc_append eS tm⟩
+      universalTMRunFor_delimit_eDesc_append eS tm⟩
   obtain ⟨cT, dT, hTle⟩ := polynomiallyBounded_iff_le.mp hT
-  -- the clock: enough for the verifier on `(code x, frame x ++ w)`
+  -- the clock: enough for the verifier on `(code x, delimit x ++ w)`
   obtain ⟨R, hR⟩ : ∃ R : Polynomial ℕ, ∀ n, R.eval n =
       cT * (8 * n + 7 + q.eval n) ^ dT + (2 * n + 1 + q.eval n) :=
     ⟨Polynomial.C cT * (Polynomial.C 8 * Polynomial.X + Polynomial.C 7 + q) ^ dT +
@@ -236,31 +236,31 @@ theorem distHard_problem : DistHard DistNP problem := by
       rw [hN]
       omega
     have hpair (v : List Bool) :
-        frame (code num den x) ++ v = encPair encBits encBits (code num den x, v) := by
-      simp [encPair_apply]
+        delimit (code num den x) ++ v = encProd encBits encBits (code num den x, v) := by
+      simp [encProd_apply]
     constructor
     · intro hx
       obtain ⟨w, hw, hVw⟩ := (hVer x).mp hx
       simp only [encBits_apply] at hw
-      have hlen : (encPair encBits encBits (code num den x, frame x ++ w)).length ≤
+      have hlen : (encProd encBits encBits (code num den x, delimit x ++ w)).length ≤
           8 * x.length + 6 + q.eval x.length := by
         have := length_code_le hcdf hden0 x
         enc_len
-      have hTb : T (encPair encBits encBits (code num den x, frame x ++ w)).length ≤
+      have hTb : T (encProd encBits encBits (code num den x, delimit x ++ w)).length ≤
           R.eval x.length := by
         rw [hR]
         calc T _
-            ≤ cT * ((encPair encBits encBits (code num den x, frame x ++ w)).length + 1) ^ dT :=
+            ≤ cT * ((encProd encBits encBits (code num den x, delimit x ++ w)).length + 1) ^ dT :=
               hTle _
           _ ≤ cT * (8 * x.length + 7 + q.eval x.length) ^ dT :=
             Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
           _ ≤ _ := Nat.le_add_right _ _
       have hwR : 2 * x.length + 1 + q.eval x.length ≤ R.eval x.length :=
         hR x.length ▸ Nat.le_add_left _ _
-      refine ⟨frame x ++ w, by enc_len, ?_⟩
-      · rw [hc, hpair, runFor_eq_of_computesInTimeAndSpace (htm (code num den x, frame x ++ w))
+      refine ⟨delimit x ++ w, by enc_len, ?_⟩
+      · rw [hc, hpair, runFor_eq_of_computesInTimeAndSpace (htm (code num den x, delimit x ++ w))
           (hTb.trans hRle)]
-        simp only [codeVerifier, unframe_frame_append, dropFrame_frame_append, hw, hVw,
+        simp only [codeVerifier, undelimit_delimit_append, dropDelimited_delimit_append, hw, hVw,
           decide_true, Bool.and_self, encBool_apply]
     · rintro ⟨v, -, hrun⟩
       rw [hc, hpair] at hrun
@@ -268,7 +268,7 @@ theorem distHard_problem : DistHard DistNP problem := by
       simp only [encBool_apply, List.cons.injEq, and_true, codeVerifier, Bool.and_eq_true,
         decide_eq_true_eq] at hv
       rw [code_injective hcdf hden0 hv.1.1]
-      exact (hVer _).mpr ⟨dropFrame v, by simpa only [encBits_apply] using hv.1.2, hv.2⟩
+      exact (hVer _).mpr ⟨dropDelimited v, by simpa only [encBits_apply] using hv.1.2, hv.2⟩
   · -- domination
     by_cases hy : ∃ x ∈ (L.ens.dist n).support, f x = y
     · obtain ⟨x, hx, rfl⟩ := hy

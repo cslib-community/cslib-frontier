@@ -87,27 +87,6 @@ theorem Geometry.reframe {L m t N Q : ℕ} {μ ν : ℕ → ℕ} (h : Geometry L
   · unfold valueBase recordBase
     omega
 
-/-- Extending a low-bank execution leaves every higher caller register untouched. -/
-theorem boxBank_extend_high (z : Data 64) (x : Data 160) (i : Fin 160) (hi : 64 ≤ i.val) :
-    (z.extend boxBank x).regs i = x.regs i := by
-  have hnot : ¬∃ j, boxBank j = i := by
-    rintro ⟨j, hj⟩
-    have hv := congrArg (fun r : Fin 160 => r.val) hj
-    change j.val = i.val at hv
-    omega
-  exact Function.extend_apply' _ _ _ hnot
-
-/-- The scalar protocol survives any low-bank native execution. -/
-theorem Parameters.extend {L m t N Q : ℕ} {x : Data 160}
-    (h : Parameters L m t N Q x) (z : Data 64) :
-    Parameters L m t N Q (z.extend boxBank x) :=
-  ⟨(boxBank_extend_high z x _ (by decide)).trans h.threshold,
-    (boxBank_extend_high z x _ (by decide)).trans h.directory,
-    (boxBank_extend_high z x _ (by decide)).trans h.records,
-    (boxBank_extend_high z x _ (by decide)).trans h.values,
-    (boxBank_extend_high z x _ (by decide)).trans h.count,
-    (boxBank_extend_high z x _ (by decide)).trans h.results⟩
-
 /-- The full allocation and one-past-end cursor values fit the original envelope. -/
 theorem allocated_fits {w L m t N Q n : ℕ} (hfit : Fits w (wordBudget L m t N Q))
     (hn : n ≤ memoryEnd L m t N Q) : Fits w n :=

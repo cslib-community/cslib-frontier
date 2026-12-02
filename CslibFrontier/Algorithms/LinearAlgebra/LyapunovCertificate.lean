@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
+import CslibFrontier.Foundations.Analysis.ODE.LyapunovInertia
 
 /-!
 # Kernel-checked Lyapunov certificates prove exponential stability
@@ -79,18 +80,23 @@ A stability certificate for the rows `shiftRows n σ A` of `A - σ • 1` gives 
 (`LyapunovCert.re_lt_of_check_shiftRows`), so the two certificates together bracket the spectral
 abscissa, `ε ≤ α(A) < σ`.
 
-**Converse (not formalized here, tracked in #8940).** For `ε > 0` the certificate exists iff
-`α(A) > 0`. If `A` has an eigenvalue with `re λ > 0`, choose a rational `ε` with `0 < ε < re λ`
-that is not the real part of any eigenvalue. Then `A - ε • 1` has no eigenvalue on the imaginary
-axis and at least one in the right half-plane, and the main inertia theorem of Ostrowski and
-Schneider gives a symmetric `P` with `(A - ε • 1)ᵀ P + P (A - ε • 1) ≺ 0` whose number of negative
-eigenvalues is the number of eigenvalues of `A - ε • 1` with positive real part, so some
-`x₀ᵀ P x₀ < 0`. Both conditions are strict, so a rational perturbation of `P` and a rational `x₀`
-still satisfy them, and the rational residual, being positive definite, has exact `LDLᵀ` factors.
-Only the soundness direction is proved here.
+**Completeness.** For a given `P` and rate `ε`, some certificate is accepted exactly when `A` and
+`P` are both lists of `n` rows of `n` entries, `P` is symmetric, `xᵀ P x < 0` for some real `x`
+and the shifted residual is `⪰ 0` over `ℝ` (`InstabilityCert.exists_check_iff`). With `P` free and
+`ε > 0`, a rational `A` of `n` rows of `n` entries has an accepted certificate exactly when
+`α(A) > 0`
+(`InstabilityCert.exists_check_iff_exists_re_pos`). If `A` has an eigenvalue with `re μ > 0`, a
+rational `ε ∈ (0, re μ)` that avoids the finitely many values `re (μ₁ + μ₂) / 2` makes the
+Lyapunov map of `A - ε • 1` injective, so `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` has a unique
+solution, which is rational and symmetric, and `P` has negative energy somewhere because
+`A - ε • 1` is not Hurwitz (`Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`). No
+rounding is needed.
 
-**The boundary `α(A) = 0` is not decided.** The stability certificate needs `α(A) < 0` and the
-instability certificate with `ε > 0` needs `α(A) ≥ ε > 0`, since both rest on open conditions.
+**The boundary `α(A) = 0` is not decided.** The stability certificate exists iff `α(A) < 0` and
+the instability certificate with `ε > 0` iff `α(A) > 0`, since both rest on open conditions: a
+rational `A` of `n` rows of `n` entries has neither a stability certificate nor a positive-rate
+instability certificate exactly when `α(A) = 0`
+(`InstabilityCert.not_exists_check_and_not_exists_check_iff`).
 Neither applies to the ideal LC matrix `!![0, 1; -1, 0]`, which is Lyapunov stable but not
 asymptotically stable, nor to the double integrator `!![0, 1; 0, 0]`, which is unstable with linear
 growth. With `ε = 0` the instability certificate still refutes asymptotic stability, as for the LC
@@ -104,6 +110,12 @@ matrix with `P = -1`, but it never proves an unbounded trajectory.
   rational `A` has an accepted certificate iff it is Hurwitz.
 * `Cslib.LinearAlgebra.InstabilityCert.exists_mem_spectrum_le_re_of_check`: an accepted
   instability certificate gives an eigenvalue `μ` of `A` with `ε ≤ re μ`.
+* `Cslib.LinearAlgebra.InstabilityCert.exists_check_iff`,
+  `Cslib.LinearAlgebra.InstabilityCert.exists_check_iff_exists_re_pos`: completeness, for a given
+  `P` and rate, and with a positive rate for some `P` iff `α(A) > 0`.
+* `Cslib.LinearAlgebra.InstabilityCert.not_exists_check_and_not_exists_check_iff`: for a
+  rational `A` of `n` rows of `n` entries, neither a Lyapunov certificate nor a positive-rate
+  instability certificate exists iff `α(A) = 0`.
 * `Cslib.LinearAlgebra.InstabilityCert.sqrt_mul_exp_le_norm_of_check`: the explicit growth bound
   `‖exp (t • A) *ᵥ x₀‖ ≥ C exp (ε t)`, for a rate of any sign, with `C > 0`
   (`Cslib.LinearAlgebra.InstabilityCert.sqrt_pos_of_check`).
@@ -245,5 +257,88 @@ theorem tendsto_norm_of_check (h : c.check n A P = true) (hε : 0 < c.rate) :
       Filter.atTop Filter.atTop :=
   have ⟨hx, hQ⟩ := sound_of_check h
   tendsto_norm_exp_smul_mulVec_atTop (Rat.cast_pos.2 hε) hQ hx
+
+
+/-- **Completeness for a given `P` and rate.** Some certificate with rate `ε` is accepted for the
+rows `A` and `P` exactly when both list `n` rows of `n` entries, `P` is symmetric, `xᵀ P x < 0`
+at some real `x`, and `-((A - ε • 1)ᵀ * P + P * (A - ε • 1)) ⪰ 0` over `ℝ`. These are the
+conditions `InstabilityCert.check` tests: a rational `x₀` exists by density
+(`Matrix.exists_dotProduct_mulVec_neg_of_map_ratCast`), and the semidefinite residual has exact
+`LDLᵀ` factors (`LDLCert.exists_factorsLyapunovResidual_iff_posSemidef`). -/
+theorem exists_check_iff {ε : ℚ} :
+    (∃ c : InstabilityCert, c.rate = ε ∧ c.check n A P = true) ↔
+      isShape n n A = true ∧ isShape n n P = true ∧ (ofLists n n P)ᵀ = ofLists n n P ∧
+        (∃ x : Fin n → ℝ, x ⬝ᵥ (ofLists n n P).map ((↑) : ℚ → ℝ) *ᵥ x < 0) ∧
+        (-((((ofLists n n A).map ((↑) : ℚ → ℝ)) - (ε : ℝ) • 1)ᵀ *
+            (ofLists n n P).map ((↑) : ℚ → ℝ) +
+          (ofLists n n P).map ((↑) : ℚ → ℝ) *
+            (((ofLists n n A).map ((↑) : ℚ → ℝ)) - (ε : ℝ) • 1))).PosSemidef := by
+  constructor
+  · rintro ⟨c, rfl, h⟩
+    have hc := h
+    simp only [check, Bool.and_eq_true, beq_iff_eq] at hc
+    obtain ⟨⟨⟨⟨⟨⟨hA, hP⟩, hPs⟩, -⟩, -⟩, -⟩, -⟩ := hc
+    exact ⟨hA, hP, (transpose_eq_self_iff hP).1 hPs, ⟨_, (sound_of_check h).1⟩,
+      (sound_of_check h).2⟩
+  · rintro ⟨hA, hP, hPs, ⟨x, hx⟩, hR⟩
+    obtain ⟨y, hy⟩ := exists_dotProduct_mulVec_neg_of_map_ratCast hx
+    rw [← map_ratCast_sub_smul_one, ← ofLists_shiftRows] at hR
+    obtain ⟨cQ, hQ, hd⟩ := (LDLCert.exists_factorsLyapunovResidual_iff_posSemidef hPs).2 hR
+    have hy' : ofList n (List.ofFn y) = y := by
+      ext i
+      simp [ofList_apply, List.getD_eq_getElem?_getD]
+    refine ⟨⟨ε, List.ofFn y, cQ⟩, rfl, ?_⟩
+    simp only [check, hA, hP, (transpose_eq_self_iff hP).2 hPs, List.length_ofFn, quadForm_eq,
+      hy', hy, hQ, hd, beq_self_eq_true, decide_true, Bool.and_self]
+
+/-- **Soundness and completeness with a positive rate.** A rational `A`, given by its rows, has
+an accepted instability certificate with positive rate, for some `P`, exactly when it lists `n`
+rows of `n` entries and, read over `ℝ`, has an eigenvalue `μ` with `re μ > 0`: its spectral
+abscissa is positive. The certificate is built from the rational shift `ε`, the rational solution
+`P` of `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` and the rational `x₀` of
+`Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`. Completeness is a statement of
+existence: no solver is formalized. -/
+theorem exists_check_iff_exists_re_pos :
+    (∃ (P : List (List ℚ)) (c : InstabilityCert), c.check n A P = true ∧ 0 < c.rate) ↔
+      isShape n n A = true ∧
+        ∃ μ ∈ spectrum ℂ (((ofLists n n A).map ((↑) : ℚ → ℝ)).map (algebraMap ℝ ℂ)), 0 < μ.re := by
+  constructor
+  · rintro ⟨P, c, h, hr⟩
+    obtain ⟨μ, hμ, hle⟩ := exists_mem_spectrum_le_re_of_check h
+    exact ⟨(exists_check_iff.1 ⟨c, rfl, h⟩).1, μ, hμ, (Rat.cast_pos.2 hr).trans_le hle⟩
+  · rintro ⟨hA, μ, hμ, hre⟩
+    obtain ⟨ε, hε, -, P, hPt, hP, x₀, hx₀⟩ := exists_shift_lyapunov_eq_neg_one_of_map_ratCast hμ hre
+    obtain ⟨rows, hshape, rfl⟩ := exists_isShape_ofLists_eq P
+    have hR : ((ofLists n n A).map ((↑) : ℚ → ℝ) - (ε : ℝ) • 1)ᵀ *
+          (ofLists n n rows).map ((↑) : ℚ → ℝ) +
+        (ofLists n n rows).map ((↑) : ℚ → ℝ) * ((ofLists n n A).map ((↑) : ℚ → ℝ) - (ε : ℝ) • 1)
+          = -1 := by
+      rw [← map_ratCast_sub_smul_one]
+      simpa only [map_add, map_mul, map_neg, map_one, RingHom.mapMatrix_apply, Rat.coe_castHom,
+        transpose_map] using congrArg (Rat.castHom ℝ).mapMatrix hP
+    obtain ⟨c, rfl, h⟩ := exists_check_iff.2 ⟨hA, hshape, hPt,
+      ⟨_, dotProduct_mulVec_ratCast_neg hx₀⟩, by rw [hR, neg_neg]; exact PosSemidef.one⟩
+    exact ⟨rows, c, h, hε⟩
+
+/-- **The rational classification away from the boundary.** A rational `A` of `n` rows of `n`
+entries has neither an accepted Lyapunov certificate nor an accepted instability certificate
+with positive rate exactly when its spectral abscissa is `0`: every eigenvalue has `re μ ≤ 0`
+and some has `re μ = 0`. So for `α(A) < 0` a stability certificate exists
+(`LyapunovCert.exists_check_iff_isHurwitz`), for `α(A) > 0` an instability certificate does
+(`InstabilityCert.exists_check_iff_exists_re_pos`), and the boundary `α(A) = 0` admits neither. -/
+theorem not_exists_check_and_not_exists_check_iff (hA : isShape n n A = true) :
+    ((¬∃ (P : List (List ℚ)) (c : LyapunovCert), c.check n A P = true) ∧
+        ¬∃ (P : List (List ℚ)) (c : InstabilityCert), c.check n A P = true ∧ 0 < c.rate) ↔
+      (∀ μ ∈ spectrum ℂ (((ofLists n n A).map ((↑) : ℚ → ℝ)).map (algebraMap ℝ ℂ)),
+          μ.re ≤ 0) ∧
+        ∃ μ ∈ spectrum ℂ (((ofLists n n A).map ((↑) : ℚ → ℝ)).map (algebraMap ℝ ℂ)),
+          μ.re = 0 := by
+  rw [LyapunovCert.exists_check_iff_isHurwitz, exists_check_iff_exists_re_pos]
+  simp only [hA, true_and, IsHurwitz, not_forall, not_lt, not_exists, not_and]
+  constructor
+  · rintro ⟨⟨μ, hμ, h0⟩, hle⟩
+    exact ⟨hle, μ, hμ, le_antisymm (hle μ hμ) h0⟩
+  · rintro ⟨hle, μ, hμ, h0⟩
+    exact ⟨⟨μ, hμ, h0.ge⟩, hle⟩
 
 end Cslib.LinearAlgebra.InstabilityCert

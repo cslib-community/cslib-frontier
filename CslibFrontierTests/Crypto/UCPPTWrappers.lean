@@ -53,7 +53,7 @@ open CslibFrontierTests.Crypto.UCPPT
 public theorem computable_normalize_unary (n : ℕ) :
     ComputableInPolyTime
       (fun x : PPTParam n × List Bool => unaryCodec.enc (unaryCodec.decode x.2))
-      (encPair (encPPTParam n) encBits) encBits :=
+      (encProd (encPPTParam n) encBits) encBits :=
   (ComputableInPolyTime.of_eq (encIn := encUnary) (encOut := encBits) (fun _ => rfl)).comp
     (Decoder.unary.computableInPolyTime.comp (ComputableInPolyTime.snd _ _))
 
@@ -63,7 +63,7 @@ public theorem isOraclePPTOn_forwardAndIncUnary {n : ℕ} {ι : Type} {I : ι �
     {chOut : Type} [Finite chOut] (iN : WordInterface I) (cN : iN.Channel) :
     IsOraclePPTOn
       (encHandlerCall (encPPTParam n) (encFinite chOut) encBits)
-      (encPair encBits encBits)
+      (encProd encBits encBits)
       (fun x : PPTParam n × (chOut × List Bool) × List Bool =>
         (fun r => (r, encUnary (Decoder.unary.decode x.2.2 + 1))) <$>
           (iN.reply (iN.decodeQuery cN x.2.1.2) <$>
@@ -80,11 +80,11 @@ public theorem isOraclePPTOn_forwardAndIncUnary {n : ℕ} {ι : Type} {I : ι �
   have hsucc : ComputableInPolyTime
       (fun pair : (PPTParam n × (chOut × List Bool) × List Bool) × List Bool =>
         (pair.2, encUnary (Decoder.unary.decode pair.1.2.2 + 1)))
-      (encPair EIn encBits) (encPair encBits encBits) := by
+      (encProd EIn encBits) (encProd encBits encBits) := by
     have hsw : ComputableInPolyTime
         (fun pair : (PPTParam n × (chOut × List Bool) × List Bool) × List Bool =>
           Decoder.unary.decode pair.1.2.2)
-        (encPair EIn encBits) encUnary := by
+        (encProd EIn encBits) encUnary := by
       refine Decoder.unary.computableInPolyTime.comp ?_
       unfold EIn encHandlerCall; fun_prop
     have hinc := (ComputableInPolyTime.of_eq (encIn := encUnary) (encOut := encBits)

@@ -252,7 +252,7 @@ theorem readBit_classicalRun_andCodes {cs : List ℕ} {w : ℕ} (hc : ∀ c ∈ 
 /-- NOT gates on the qubits `cs`, then `andCodes`: computes into qubit `w` whether all the qubits
 `cs` are zero. -/
 @[expose] def zeroTestCodes (cs : List ℕ) (w : ℕ) : List GateCode :=
-  cs.map (fun c => (false, c, [])) ++ andCodes cs w
+  flipCodes cs ++ andCodes cs w
 
 private theorem andCodes_eq_zipIdx (cs : List ℕ) (w : ℕ) :
     andCodes cs w = (false, w + cs.length, []) ::
@@ -274,17 +274,15 @@ generator of the elementary gates testing those controls for zero. -/
     (hw : ComputableInPolyTime w enc encUnary) :
     ComputableInPolyTime (fun a => zeroTestCodes (cs a) (w a)) enc (encList encGateCode) := by
   have hz : ComputableInPolyTime (fun a => (cs a).zipIdx) enc
-      (encList (encPair encUnary encUnary)) := (ComputableInPolyTime.zipIdx encUnary).comp hcs
-  simp only [zeroTestCodes, andCodes_eq_zipIdx, List.zipIdx_eq_map_add (i := w _), List.map_map,
-    Function.comp_def]
+      (encList (encProd encUnary encUnary)) := (ComputableInPolyTime.zipIdx encUnary).comp hcs
+  simp only [zeroTestCodes, flipCodes, andCodes_eq_zipIdx, List.zipIdx_eq_map_add (i := w _),
+    List.map_map, Function.comp_def]
   fun_prop
 
 theorem isClassical_zeroTestCodes {cs : List ℕ} {w : ℕ} (hc : ∀ c ∈ cs, c < w)
-    (hw : w + cs.length < m) : IsClassical m (zeroTestCodes cs w) := by
-  refine IsClassical.append.mpr ⟨fun g hg => ?_, isClassical_andCodes hc hw⟩
-  obtain ⟨c, hc', rfl⟩ := List.mem_map.mp hg
-  have := hc c hc'
-  exact ⟨rfl, by simp, by simp, by simp only [List.mem_cons, List.not_mem_nil, or_false]; omega⟩
+    (hw : w + cs.length < m) : IsClassical m (zeroTestCodes cs w) :=
+  IsClassical.append.mpr ⟨isClassical_flipCodes fun c hc' => by have := hc c hc'; omega,
+    isClassical_andCodes hc hw⟩
 
 /-- **`zeroTestCodes cs w` computes into qubit `w` whether the qubits `cs` are all zero**, when the
 scratch qubits `w, …, w + |cs|` start at zero. -/
@@ -292,28 +290,10 @@ theorem readBit_classicalRun_zeroTestCodes {cs : List ℕ} (hnd : cs.Nodup) {w :
     (hc : ∀ c ∈ cs, c < w) (hw : w + cs.length < m) (x : Fin m → Bool)
     (hx : ∀ i, w ≤ i → i ≤ w + cs.length → readBit x i = false) :
     readBit (classicalRun (zeroTestCodes cs w) x) w = cs.all fun c => !readBit x c := by
-  have hflip (i : ℕ) : readBit (classicalRun (cs.map fun c => ((false, c, []) : GateCode)) x) i =
-      (readBit x i ^^ decide (i ∈ cs)) := by
-    by_cases hi : i ∈ cs
-    · simpa [hi] using readBit_classicalRun_of_mem
-        (fun g hg => by
-          obtain ⟨c, hc', rfl⟩ := List.mem_map.mp hg
-          have := hc c hc'
-          exact show c < m by omega)
-        (by simpa [List.map_map, Function.comp_def] using hnd)
-        (fun _ _ _ hg => by
-          obtain ⟨_, -, rfl⟩ := List.mem_map.mp hg
-          simp) x
-        (List.mem_map_of_mem (f := fun c => ((false, c, []) : GateCode)) hi)
-    · rw [readBit_classicalRun_of_forall_ne fun g hg h => by
-        obtain ⟨c, hc', rfl⟩ := List.mem_map.mp hg
-        exact hi (h ▸ hc')]
-      simp [hi]
+  have hflip := readBit_classicalRun_flipCodes hnd (fun c hc' => by have := hc c hc'; omega) x
   rw [zeroTestCodes, classicalRun_append, readBit_classicalRun_andCodes hc hw _ fun i h₁ h₂ => by
     rw [hflip, hx i h₁ h₂, Bool.false_xor, decide_eq_false_iff_not]
-    intro hi
-    have := hc i hi
-    omega]
+    exact fun hi => absurd (hc i hi) (by omega)]
   rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
   exact forall₂_congr fun c hc => by simp [hflip, hc]
 

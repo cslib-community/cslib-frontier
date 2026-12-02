@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Convex
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.ThreeLeafTree
-public import CslibFrontier.GameTheory.SocialChoice.Ranking
-import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Card
+public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Core
 import Mathlib.MeasureTheory.Constructions.BorelSpace.Metric
 import Mathlib.Tactic.Linarith
 
@@ -25,24 +22,23 @@ posed in [SchummerVohra2007], Exercise 10.5 (p. 265), and lifting the `TreeEMVS`
 of [SchummerVohra2002], Theorem 1 (and `ThreeLeafTree.lean`) from symmetric path-distance utilities
 to arbitrary ordinal tree-single-peaked weak orders.
 
-Each agent holds a complete preorder `WeakRanking (MetricGraph W)` with a unique most-preferred
-point `peak` such that moving strictly along the unique shortest path toward `peak` strictly
-improves preference (`y ∈ interval peak x → y ≠ x → y ≻ x`, matching [SchummerVohra2007],
-Exercise 10.5, p. 265, with strict decrease as in §10.2, p. 245 footnote 4).
+Building on the shared peaked-preference axioms and update-induction lemmas in
+`CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Core.lean`, each agent holds a
+`PeakedRanking (MetricGraph W)` such that moving strictly along the unique shortest path toward
+`peak` strictly improves preference (`y ∈ interval peak x → y ≠ x → y ≻ x`, matching
+[SchummerVohra2007], Exercise 10.5, p. 265, with strict decrease as in §10.2, p. 245 footnote 4).
 
 ## Main definitions
 
-* `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.Preference`: an ordinal single-peaked weak order
+* `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.IsTreeSinglePeaked`,
+  `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.Preference`: an ordinal single-peaked weak order
   on `MetricGraph W` with its unique `peak`.
 * `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.Preference.symmetric`,
   `Preference.preferStar`: symmetric path-distance and star-shaped-set-prioritizing ordinal
   single-peaked preference constructors.
 * `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.Profile`,
-  `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.Rule`: profiles and social choice rules on
-  `MetricGraph W`.
-* `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.Rule.IsStrategyProof`,
-  `Rule.IsGroupStrategyProof`, `Rule.IsAnonymous`, `Rule.IsUnanimous`, `Rule.IsParetoOptimal`,
-  `Rule.IsStrongParetoOptimal`, `Rule.IsPeaksOnly`, `Rule.optionSet`: axioms and option sets.
+  `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.Rule`: profiles and social choice rules
+  specializing `PeakedProfile` and `PeakedRule`.
 * `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.ofTreeEMVS`,
   `Cslib.GameTheory.SocialChoice.SinglePeaked.Tree.ofThreeLeafScheme`: lifts of `TreeEMVS` and
   `ThreeLeafScheme` to ordinal tree-single-peaked rules.
@@ -52,10 +48,11 @@ Exercise 10.5, p. 265, with strict decrease as in §10.2, p. 245 footnote 4).
 * `Tree.Rule.isParetoOptimal_iff_no_branch_all_peaks`,
   `Tree.Rule.isParetoOptimal_iff_isStrongParetoOptimal`: Pareto-optimality on trees characterizes
   outcomes with no branch containing all peaks, and coincides with strong Pareto-optimality.
-* `Tree.Rule.IsStrategyProof.surjective_iff_isUnanimous`,
-  `Tree.Rule.IsStrategyProof.surjective_iff_isParetoOptimal`,
+* `Tree.Rule.IsStrategyProof.surjective_iff_isParetoOptimal`,
   `Tree.Rule.IsStrategyProof.isUnanimous_iff_isParetoOptimal`: tree generalization of Lemma 10.1
-  ([SchummerVohra2007], §10.2, pp. 245–246).
+  ([SchummerVohra2007], §10.2, pp. 245–246, together with
+  `PeakedRule.IsStrategyProof.surjective_iff_isUnanimous` in
+  `CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Core.lean`).
 * `Tree.Rule.IsStrategyProof.isClosed_optionSet`,
   `Tree.Rule.IsStrategyProof.isConvex_optionSet`,
   `Tree.Rule.IsStrategyProof.apply_eq_gate_optionSet`: option sets of strategy-proof onto rules on
@@ -81,296 +78,129 @@ public section
 
 open SimpleGraph SimpleGraph.MetricGraph Cslib.GameTheory.FacilityLocation
 
-namespace Cslib.GameTheory.SocialChoice.SinglePeaked.Tree
+namespace Cslib.GameTheory.SocialChoice.SinglePeaked
+
+namespace Tree
 
 /-! ### Ordinal single-peaked preferences on a tree metric graph -/
 
-/-- An ordinal **single-peaked preference** on a tree metric graph `MetricGraph W`
-([SchummerVohra2007], Exercise 10.5, p. 265, with strict decrease away from the peak as in §10.2,
-p. 245 footnote 4): a complete preorder (`WeakRanking`) with a unique most-preferred point `peak`
-such that every point strictly between `peak` and `x` along the unique geodesic is strictly
-preferred to `x`. -/
-structure Preference {V : Type*} (W : WeightedGraph V) [Finite V] where
-  /-- The underlying complete preorder on `MetricGraph W`. -/
-  ranking : WeakRanking (MetricGraph W)
-  /-- The unique most-preferred point (peak) of the preference relation. -/
-  peak : MetricGraph W
-  /-- Moving strictly toward `peak` along a shortest path strictly improves preference. -/
-  prefers_of_mem_interval : ∀ {x y : MetricGraph W},
-    y ∈ interval peak x → y ≠ x → ranking.Prefers y x
+/-- The tree single-peakedness condition on `MetricGraph W` ([SchummerVohra2007], Exercise 10.5,
+p. 265, with strict decrease away from the peak as in §10.2, p. 245 footnote 4): every point
+strictly between `peak` and `x` along the unique geodesic is strictly preferred to `x`. -/
+@[expose] def IsTreeSinglePeaked {V : Type*} (W : WeightedGraph V) [Finite V]
+    (R : PeakedRanking (MetricGraph W)) : Prop :=
+  ∀ {x y : MetricGraph W}, y ∈ interval R.peak x → y ≠ x → R.Prefers y x
 
-namespace Preference
+/-- An ordinal **single-peaked preference** on a tree metric graph `MetricGraph W`
+([SchummerVohra2007], Exercise 10.5, p. 265). -/
+abbrev Preference {V : Type*} (W : WeightedGraph V) [Finite V] :=
+  PeakedPreference (IsTreeSinglePeaked W)
+
+end Tree
+
+namespace PeakedPreference
 
 variable {V : Type*} {W : WeightedGraph V} [Finite V]
 
-/-- Weak preference `x ⪰ y` under `R`. -/
-@[expose] def AtLeast (R : Preference W) (x y : MetricGraph W) : Prop :=
-  R.ranking.AtLeast x y
-
-/-- Strict preference `x ≻ y` under `R`. -/
-@[expose] def Prefers (R : Preference W) (x y : MetricGraph W) : Prop :=
-  R.ranking.Prefers x y
-
-theorem refl (R : Preference W) (x : MetricGraph W) : R.AtLeast x x :=
-  R.ranking.refl x
-
-theorem total (R : Preference W) (x y : MetricGraph W) : R.AtLeast x y ∨ R.AtLeast y x :=
-  R.ranking.total x y
-
-theorem trans (R : Preference W) {x y z : MetricGraph W}
-    (hxy : R.AtLeast x y) (hyz : R.AtLeast y z) : R.AtLeast x z :=
-  R.ranking.trans x y z hxy hyz
-
-theorem atLeast_of_prefers (R : Preference W) {x y : MetricGraph W} (h : R.Prefers x y) :
-    R.AtLeast x y :=
-  R.ranking.atLeast_of_prefers h
-
-theorem prefers_irrefl (R : Preference W) (x : MetricGraph W) : ¬ R.Prefers x x :=
-  R.ranking.prefers_irrefl x
-
-theorem prefers_asymm (R : Preference W) {x y : MetricGraph W} (h : R.Prefers x y) :
-    ¬ R.Prefers y x :=
-  R.ranking.prefers_asymm h
-
-theorem prefers_trans (R : Preference W) {x y z : MetricGraph W}
-    (hxy : R.Prefers x y) (hyz : R.Prefers y z) : R.Prefers x z :=
-  R.ranking.prefers_trans hxy hyz
-
-theorem prefers_iff_not_atLeast (R : Preference W) {x y : MetricGraph W} :
-    R.Prefers x y ↔ ¬ R.AtLeast y x :=
-  Iff.rfl
-
-theorem atLeast_iff_not_prefers (R : Preference W) {x y : MetricGraph W} :
-    R.AtLeast x y ↔ ¬ R.Prefers y x :=
-  not_not.symm
+/-- Moving strictly toward `R.peak` along a shortest path strictly improves preference. -/
+theorem prefers_of_mem_interval (R : Tree.Preference W) {x y : MetricGraph W}
+    (hy : y ∈ interval R.peak x) (hne : y ≠ x) : R.Prefers y x :=
+  R.admissible hy hne
 
 /-- Weak betweenness monotonicity ([SchummerVohra2007], Exercise 10.5, p. 265): any point `y` on
 the shortest path between `R.peak` and `x` is weakly preferred to `x`. -/
-theorem atLeast_of_mem_interval (R : Preference W) {x y : MetricGraph W}
+theorem atLeast_of_mem_interval (R : Tree.Preference W) {x y : MetricGraph W}
     (hy : y ∈ interval R.peak x) : R.AtLeast y x := by
   by_cases h : y = x
   · subst h; exact R.refl _
   · exact R.atLeast_of_prefers (R.prefers_of_mem_interval hy h)
 
-/-- The peak is strictly preferred to every other point of `MetricGraph W`. -/
-theorem prefers_peak (R : Preference W) {x : MetricGraph W} (hx : x ≠ R.peak) :
-    R.Prefers R.peak x :=
-  R.prefers_of_mem_interval (left_mem_interval R.peak x) hx.symm
+end PeakedPreference
 
-theorem atLeast_peak (R : Preference W) (x : MetricGraph W) : R.AtLeast R.peak x :=
-  R.atLeast_of_mem_interval (left_mem_interval R.peak x)
+namespace Tree
 
-theorem eq_peak_of_atLeast_peak (R : Preference W) {x : MetricGraph W}
-    (h : R.AtLeast x R.peak) : x = R.peak := by
-  by_contra hx
-  exact R.prefers_peak hx h
+namespace Preference
 
-/-- Two tree-single-peaked preferences with the same underlying weak ranking are equal. -/
-@[ext] theorem ext {R₁ R₂ : Preference W} (h : R₁.ranking = R₂.ranking) : R₁ = R₂ := by
-  have hpeak : R₁.peak = R₂.peak := by_contra fun hne =>
-    R₁.ranking.prefers_asymm (R₁.prefers_peak (Ne.symm hne)) (h ▸ R₂.prefers_peak hne)
-  cases R₁
-  cases R₂
-  simp only at h hpeak
-  subst h hpeak
-  rfl
+variable {V : Type*} {W : WeightedGraph V} [Finite V]
+
+private def mkOfInterval (ranking : WeakRanking (MetricGraph W)) (peak : MetricGraph W)
+    (h : ∀ {x y : MetricGraph W}, y ∈ interval peak x → y ≠ x → ranking.Prefers y x) :
+    Preference W where
+  ranking := ranking
+  peak := peak
+  prefers_peak {x} hx := h (left_mem_interval peak x) hx.symm
+  admissible := h
 
 /-! ### Standard tree-single-peaked preference constructors -/
 
 /-- The **symmetric** (path-distance) single-peaked preference with peak `p`: `x ⪰ y` iff
 `dist x p ≤ dist y p`. -/
-noncomputable def symmetric (p : MetricGraph W) : Preference W where
-  ranking :=
-    { AtLeast := fun x y => dist x p ≤ dist y p
-      total := fun _ _ => le_total _ _
-      trans := fun _ _ _ h1 h2 => h1.trans h2 }
-  peak := p
-  prefers_of_mem_interval := fun {x y} hy hne => by
-    change ¬ dist x p ≤ dist y p
-    rw [mem_interval_iff, _root_.dist_comm p y, _root_.dist_comm p x] at hy
-    linarith [dist_pos.mpr hne]
+noncomputable def symmetric (p : MetricGraph W) : Preference W :=
+  mkOfInterval (WeakRanking.ofPreorder fun x : MetricGraph W => dist x p) p
+    fun {x y} hy hne => (WeakRanking.ofPreorder_prefers _).mpr <| by
+      rw [mem_interval_iff, _root_.dist_comm p y, _root_.dist_comm p x] at hy
+      linarith [dist_pos.mpr hne]
 
 @[simp] theorem symmetric_peak (p : MetricGraph W) : (symmetric p).peak = p := by
-  unfold symmetric; rfl
+  unfold symmetric mkOfInterval; rfl
 
 @[simp] theorem symmetric_atLeast_iff (p x y : MetricGraph W) :
-    (symmetric p).AtLeast x y ↔ dist x p ≤ dist y p := by
-  unfold symmetric AtLeast; rfl
+    (symmetric p).AtLeast x y ↔ dist x p ≤ dist y p :=
+  WeakRanking.ofPreorder_atLeast _
 
 @[simp] theorem symmetric_prefers_iff (p x y : MetricGraph W) :
-    (symmetric p).Prefers x y ↔ dist x p < dist y p := by
-  unfold symmetric Prefers WeakRanking.Prefers; exact not_le
+    (symmetric p).Prefers x y ↔ dist x p < dist y p :=
+  WeakRanking.ofPreorder_prefers _
+
+instance : HasAllPeaks (IsTreeSinglePeaked W) :=
+  ⟨fun p => ⟨symmetric p, symmetric_peak p⟩⟩
 
 /-- An asymmetric ordinal single-peaked preference with peak `p` that ranks every point in a
 star-shaped set `C` (satisfying `∀ x ∈ C, interval p x ⊆ C`) strictly above every point outside
 `C`, ordered by path distance from `p` within each tier. -/
 noncomputable def preferStar (p : MetricGraph W) (C : Set (MetricGraph W))
-    (hC : ∀ x ∈ C, interval p x ⊆ C) : Preference W where
-  ranking :=
-    { AtLeast := fun x y =>
-        (x ∈ C ∧ y ∉ C) ∨
-        (x ∈ C ∧ y ∈ C ∧ dist p x ≤ dist p y) ∨
-        (x ∉ C ∧ y ∉ C ∧ dist p x ≤ dist p y)
-      total := fun x y => by
-        by_cases hx : x ∈ C <;> by_cases hy : y ∈ C
-        · rcases le_total (dist p x) (dist p y) with h | h
-          · exact Or.inl (Or.inr (Or.inl ⟨hx, hy, h⟩))
-          · exact Or.inr (Or.inr (Or.inl ⟨hy, hx, h⟩))
-        · exact Or.inl (Or.inl ⟨hx, hy⟩)
-        · exact Or.inr (Or.inl ⟨hy, hx⟩)
-        · rcases le_total (dist p x) (dist p y) with h | h
-          · exact Or.inl (Or.inr (Or.inr ⟨hx, hy, h⟩))
-          · exact Or.inr (Or.inr (Or.inr ⟨hy, hx, h⟩))
-      trans := fun x y z hxy hyz => by
-        rcases hxy with ⟨hx, hy⟩ | ⟨hx, hy, h1⟩ | ⟨hx, hy, h1⟩ <;>
-          rcases hyz with ⟨hy', hz⟩ | ⟨hy', hz, h2⟩ | ⟨hy', hz, h2⟩
-        · exact absurd hy' hy
-        · exact absurd hy' hy
-        · exact Or.inl ⟨hx, hz⟩
-        · exact Or.inl ⟨hx, hz⟩
-        · exact Or.inr (Or.inl ⟨hx, hz, h1.trans h2⟩)
-        · exact absurd hy hy'
-        · exact absurd hy' hy
-        · exact absurd hy' hy
-        · exact Or.inr (Or.inr ⟨hx, hz, h1.trans h2⟩) }
-  peak := p
-  prefers_of_mem_interval := fun {x y} hy hne => by
-    have hlt : dist p y < dist p x := by
-      rw [mem_interval_iff] at hy
-      linarith [dist_pos.mpr hne]
-    change ¬ ((x ∈ C ∧ y ∉ C) ∨
-      (x ∈ C ∧ y ∈ C ∧ dist p x ≤ dist p y) ∨
-      (x ∉ C ∧ y ∉ C ∧ dist p x ≤ dist p y))
-    rintro (⟨hxC, hyC⟩ | ⟨_, _, hle⟩ | ⟨_, _, hle⟩)
-    · exact hyC (hC x hxC hy)
-    · exact hlt.not_ge hle
-    · exact hlt.not_ge hle
+    (hC : ∀ x ∈ C, interval p x ⊆ C) : Preference W :=
+  mkOfInterval ((symmetric p).ranking.toTopSet C) p fun hy hne =>
+    WeakRanking.toTopSet_prefers_of_prefers _ (fun hx => hC _ hx hy)
+      ((symmetric p).prefers_of_mem_interval hy hne)
 
 @[simp] theorem preferStar_peak (p : MetricGraph W) (C : Set (MetricGraph W))
     (hC : ∀ x ∈ C, interval p x ⊆ C) : (preferStar p C hC).peak = p := by
-  unfold preferStar; rfl
+  unfold preferStar mkOfInterval; rfl
 
 theorem preferStar_prefers_of_mem_of_notMem {p : MetricGraph W} {C : Set (MetricGraph W)}
     {hC : ∀ x ∈ C, interval p x ⊆ C} {x y : MetricGraph W} (hx : x ∈ C) (hy : y ∉ C) :
-    (preferStar p C hC).Prefers x y := by
-  change ¬ ((y ∈ C ∧ x ∉ C) ∨
-    (y ∈ C ∧ x ∈ C ∧ dist p y ≤ dist p x) ∨
-    (y ∉ C ∧ x ∉ C ∧ dist p y ≤ dist p x))
-  rintro (⟨hyC, _⟩ | ⟨hyC, _, _⟩ | ⟨_, hxC, _⟩)
-  · exact hy hyC
-  · exact hy hyC
-  · exact hxC hx
+    (preferStar p C hC).Prefers x y :=
+  WeakRanking.toTopSet_prefers_of_mem_of_notMem _ hx hy
 
 theorem preferStar_mem_of_atLeast {p : MetricGraph W} {C : Set (MetricGraph W)}
     {hC : ∀ x ∈ C, interval p x ⊆ C} {x y : MetricGraph W}
     (hy : y ∈ C) (hxy : (preferStar p C hC).AtLeast x y) : x ∈ C :=
-  by_contra fun hx => preferStar_prefers_of_mem_of_notMem (hC := hC) hy hx hxy
+  WeakRanking.toTopSet_mem_of_atLeast _ hy hxy
 
 theorem preferStar_dist_le_of_atLeast {p : MetricGraph W} {C : Set (MetricGraph W)}
     {hC : ∀ x ∈ C, interval p x ⊆ C} {x y : MetricGraph W}
     (hy : y ∈ C) (hxy : (preferStar p C hC).AtLeast x y) : dist p x ≤ dist p y := by
-  rcases hxy with ⟨_, hny⟩ | ⟨_, _, hle⟩ | ⟨_, hny, _⟩
-  · exact absurd hy hny
-  · exact hle
-  · exact absurd hy hny
+  have h := ((symmetric p).ranking.toTopSet_atLeast_iff_of_mem
+    (preferStar_mem_of_atLeast hy hxy) hy).mp hxy
+  rw [_root_.dist_comm p x, _root_.dist_comm p y]
+  exact (symmetric_atLeast_iff p x y).mp h
 
 end Preference
 
-/-! ### Profiles, rules, and axioms -/
+/-! ### Profiles, rules, and tree geometry helpers -/
 
 /-- A profile of ordinal tree-single-peaked preferences over `MetricGraph W`. -/
 abbrev Profile {V : Type*} (W : WeightedGraph V) [Finite V] (ι : Type*) :=
-  ι → Preference W
+  PeakedProfile ι (IsTreeSinglePeaked W)
 
 /-- A social choice rule on ordinal tree-single-peaked profiles over `MetricGraph W`. -/
 abbrev Rule {V : Type*} (W : WeightedGraph V) [Finite V] (ι : Type*) :=
-  Profile W ι → MetricGraph W
+  PeakedRule ι (IsTreeSinglePeaked W)
 
 namespace Rule
 
-variable {V : Type*} {W : WeightedGraph V} [Finite V] {ι : Type*} (f : Rule W ι)
-
-/-- `f` is **strategy-proof**: no agent can obtain a strictly preferred outcome by misreporting
-its preference relation ([SchummerVohra2007], Exercise 10.5, p. 265). -/
-@[expose] def IsStrategyProof : Prop :=
-  ∀ (P Q : Profile W ι) (i : ι), (∀ j, j ≠ i → P j = Q j) → (P i).AtLeast (f P) (f Q)
-
-/-- `f` is **strongly group strategy-proof**: no coalition `A` can jointly misreport so that
-every member of `A` is weakly better off and at least one member is strictly better off. -/
-@[expose] def IsGroupStrategyProof : Prop :=
-  ∀ (P Q : Profile W ι) (A : Set ι), (∀ j, j ∉ A → P j = Q j) →
-    ¬ ((∀ i ∈ A, (P i).AtLeast (f Q) (f P)) ∧ ∃ i ∈ A, (P i).Prefers (f Q) (f P))
-
-/-- `f` is **anonymous**: permuting the agents leaves the outcome unchanged
-([SchummerVohra2007], Exercise 10.5, p. 265). -/
-@[expose] def IsAnonymous : Prop :=
-  ∀ (σ : Equiv.Perm ι) (P : Profile W ι), f (P ∘ σ) = f P
-
-/-- `f` is **unanimous**: whenever every agent has peak `x`, the outcome is `x`. -/
-@[expose] def IsUnanimous : Prop :=
-  ∀ (P : Profile W ι) (x : MetricGraph W), (∀ i, (P i).peak = x) → f P = x
-
-/-- `f` is **Pareto-optimal** (weak Pareto): at no profile is there an outcome strictly preferred
-to `f P` by every agent. -/
-@[expose] def IsParetoOptimal : Prop :=
-  ∀ (P : Profile W ι) (x : MetricGraph W), ¬ ∀ i, (P i).Prefers x (f P)
-
-/-- `f` is **strongly Pareto-optimal**: at no profile is there an outcome weakly preferred by
-every agent and strictly preferred by at least one agent. -/
-@[expose] def IsStrongParetoOptimal : Prop :=
-  ∀ (P : Profile W ι) (x : MetricGraph W),
-    ¬ ((∀ i, (P i).AtLeast x (f P)) ∧ ∃ i, (P i).Prefers x (f P))
-
-/-- `f` is **peaks-only**: its outcome depends only on the profile of peaks. -/
-@[expose] def IsPeaksOnly : Prop :=
-  ∀ P Q : Profile W ι, (∀ i, (P i).peak = (Q i).peak) → f P = f Q
-
-/-- The **option set** of agent `i` at profile `P`: the outcomes obtainable by varying agent `i`'s
-preference while keeping all other agents fixed. -/
-@[expose] def optionSet (P : Profile W ι) (i : ι) : Set (MetricGraph W) :=
-  { x | ∃ Q : Profile W ι, (∀ j, j ≠ i → P j = Q j) ∧ f Q = x }
-
-variable {f}
-
-theorem mem_optionSet_iff_update [DecidableEq ι] (P : Profile W ι) (i : ι) (x : MetricGraph W) :
-    x ∈ f.optionSet P i ↔ ∃ R' : Preference W, f (Function.update P i R') = x :=
-  ⟨fun ⟨Q, hQ, h⟩ => ⟨Q i, h ▸ congrArg f (funext fun j => by
-    by_cases hj : j = i <;> simp [hj, hQ])⟩,
-   fun ⟨R', h⟩ => ⟨Function.update P i R', fun _ hji => (Function.update_of_ne hji R' P).symm, h⟩⟩
-
-theorem IsGroupStrategyProof.isStrategyProof (hf : f.IsGroupStrategyProof) : f.IsStrategyProof :=
-  fun P Q i hPQ => by_contra fun hnot =>
-    hf P Q {i} (fun j hj => hPQ j hj) ⟨fun _ hj =>
-      Set.mem_singleton_iff.mp hj ▸ (P i).atLeast_of_prefers hnot, i, Set.mem_singleton i, hnot⟩
-
-theorem IsStrategyProof.atLeast_update [DecidableEq ι] (hf : f.IsStrategyProof)
-    (P : Profile W ι) (i : ι) (R' : Preference W) :
-    (P i).AtLeast (f P) (f (Function.update P i R')) :=
-  hf P (Function.update P i R') i fun _ hji => (Function.update_of_ne hji R' P).symm
-
-theorem IsStrategyProof.atLeast_of_mem_optionSet (hf : f.IsStrategyProof)
-    (P : Profile W ι) (i : ι) {x : MetricGraph W} (hx : x ∈ f.optionSet P i) :
-    (P i).AtLeast (f P) x := by
-  rcases hx with ⟨Q, hQ, rfl⟩
-  exact hf P Q i hQ
-
-private theorem IsStrategyProof.atLeast_update_rev [DecidableEq ι] (hf : f.IsStrategyProof)
-    (P : Profile W ι) (i : ι) (R' : Preference W) :
-    R'.AtLeast (f (Function.update P i R')) (f P) := by
-  simpa only [Function.update_self] using
-    hf (Function.update P i R') P i fun _ hji => Function.update_of_ne hji R' P
-
-private theorem IsStrategyProof.eq_of_update_comparisons [Finite ι] (hf : f.IsStrategyProof)
-    {P Q : Profile W ι} {x : MetricGraph W} (hx : f P = x)
-    (h : ∀ i, P i ≠ Q i → ∀ y, (P i).AtLeast x y → (Q i).AtLeast y x → y = x) :
-    f Q = x := by
-  classical
-  refine Function.update_induction (P := fun R => f R = x) hx ?_
-  intro R _ hR i hRi hne
-  exact h i (hRi ▸ hne) _
-    (hR ▸ hRi ▸ hf.atLeast_update R i (Q i)) (hR ▸ hf.atLeast_update_rev R i (Q i))
-
-/-! ### Tree geometry helpers for star-shaped sets and branch stems -/
+variable {V : Type*} {W : WeightedGraph V} [Finite V] {ι : Type*} {f : Rule W ι}
 
 private lemma star_interval (hT : W.graph.IsTree) (p y : MetricGraph W) :
     ∀ x ∈ interval p y, interval p x ⊆ interval p y :=
@@ -483,38 +313,12 @@ theorem isParetoOptimal_iff_no_branch_all_peaks [Finite ι] [Nonempty ι] (hT : 
 Pareto-optimality coincide. -/
 theorem isParetoOptimal_iff_isStrongParetoOptimal [Finite ι] [Nonempty ι] (hT : W.graph.IsTree) :
     f.IsParetoOptimal ↔ f.IsStrongParetoOptimal := by
-  constructor
-  · intro hPO P x ⟨hatLeast, i₀, hpref⟩
-    have hxne : x ≠ f P := fun h => (P i₀).prefers_irrefl (f P) (h ▸ hpref)
-    refine (isParetoOptimal_iff_no_branch_all_peaks hT).mp hPO P x hxne fun i =>
-      by_contra fun hnot => ?_
-    simp only [branch, Set.mem_ofPred_eq, Classical.not_not] at hnot
-    exact (P i).prefers_of_mem_interval (interval_comm x (P i).peak ▸ hnot) hxne.symm (hatLeast i)
-  · intro hSPO P x hpref
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    exact hSPO P x ⟨fun i => (P i).atLeast_of_prefers (hpref i), i₀, hpref i₀⟩
-
-theorem IsParetoOptimal.isUnanimous [Finite ι] [Nonempty ι] (hT : W.graph.IsTree)
-    (hPO : f.IsParetoOptimal) : f.IsUnanimous := by
-  intro P x hpeaks
-  by_contra hne
-  refine (isParetoOptimal_iff_no_branch_all_peaks hT).mp hPO P x (Ne.symm hne) fun i => ?_
-  rw [hpeaks i]
-  exact mem_branch_self (Ne.symm hne)
-
-theorem IsUnanimous.surjective (hU : f.IsUnanimous) : Function.Surjective f :=
-  fun x => ⟨fun _ => Preference.symmetric x, hU _ x fun _ => rfl⟩
-
-/-- Strategy-proofness and surjectivity imply unanimity on ordinal tree-single-peaked
-preferences. -/
-theorem IsStrategyProof.isUnanimous_of_surjective [Finite ι]
-    (hf : f.IsStrategyProof) (hsurj : Function.Surjective f) : f.IsUnanimous := by
-  intro Q x hpeaks
-  obtain ⟨P, hP⟩ := hsurj x
-  apply hf.eq_of_update_comparisons hP
-  intro i _ y _ hy
-  rw [← hpeaks i] at hy ⊢
-  exact (Q i).eq_peak_of_atLeast_peak hy
+  refine ⟨fun hPO P x ⟨hatLeast, i₀, hpref⟩ => ?_, PeakedRule.IsStrongParetoOptimal.isParetoOptimal⟩
+  have hxne : x ≠ f P := fun h => (P i₀).prefers_irrefl (f P) (h ▸ hpref)
+  refine (isParetoOptimal_iff_no_branch_all_peaks hT).mp hPO P x hxne fun i =>
+    by_contra fun hnot => ?_
+  simp only [branch, Set.mem_ofPred_eq, Classical.not_not] at hnot
+  exact (P i).prefers_of_mem_interval (interval_comm x (P i).peak ▸ hnot) hxne.symm (hatLeast i)
 
 /-- Strategy-proofness and unanimity imply Pareto-optimality on ordinal tree-single-peaked
 preferences. -/
@@ -539,11 +343,12 @@ theorem IsStrategyProof.isParetoOptimal_of_isUnanimous [Finite ι] [Nonempty ι]
   exact hzne (hfQ_eq_z.symm.trans hfQ_eq_fP)
 
 /-- Tree generalization of Lemma 10.1 ([SchummerVohra2007], §10.2, pp. 245–246): for a
-strategy-proof rule on ordinal tree-single-peaked preferences, surjectivity is equivalent to
-unanimity. -/
-theorem IsStrategyProof.surjective_iff_isUnanimous [Finite ι] (hf : f.IsStrategyProof) :
-    Function.Surjective f ↔ f.IsUnanimous :=
-  ⟨hf.isUnanimous_of_surjective, IsUnanimous.surjective⟩
+strategy-proof rule on ordinal tree-single-peaked preferences, unanimity is equivalent to
+Pareto-optimality. -/
+theorem IsStrategyProof.isUnanimous_iff_isParetoOptimal [Finite ι] [Nonempty ι]
+    (hT : W.graph.IsTree) (hf : f.IsStrategyProof) :
+    f.IsUnanimous ↔ f.IsParetoOptimal :=
+  ⟨IsStrategyProof.isParetoOptimal_of_isUnanimous hT hf, PeakedRule.IsParetoOptimal.isUnanimous⟩
 
 /-- Tree generalization of Lemma 10.1 ([SchummerVohra2007], §10.2, pp. 245–246): for a
 strategy-proof rule on ordinal tree-single-peaked preferences, surjectivity is equivalent to
@@ -551,16 +356,7 @@ Pareto-optimality. -/
 theorem IsStrategyProof.surjective_iff_isParetoOptimal [Finite ι] [Nonempty ι]
     (hT : W.graph.IsTree) (hf : f.IsStrategyProof) :
     Function.Surjective f ↔ f.IsParetoOptimal :=
-  ⟨fun hs => hf.isParetoOptimal_of_isUnanimous hT (hf.isUnanimous_of_surjective hs),
-    fun hPO => (hPO.isUnanimous hT).surjective⟩
-
-/-- Tree generalization of Lemma 10.1 ([SchummerVohra2007], §10.2, pp. 245–246): for a
-strategy-proof rule on ordinal tree-single-peaked preferences, unanimity is equivalent to
-Pareto-optimality. -/
-theorem IsStrategyProof.isUnanimous_iff_isParetoOptimal [Finite ι] [Nonempty ι]
-    (hT : W.graph.IsTree) (hf : f.IsStrategyProof) :
-    f.IsUnanimous ↔ f.IsParetoOptimal :=
-  ⟨hf.isParetoOptimal_of_isUnanimous hT, IsParetoOptimal.isUnanimous hT⟩
+  hf.surjective_iff_isUnanimous.trans (IsStrategyProof.isUnanimous_iff_isParetoOptimal hT hf)
 
 /-! ### Closed convex option sets and the tree peaks-only theorem -/
 
@@ -569,26 +365,19 @@ finite tree metric graph is closed. -/
 theorem IsStrategyProof.isClosed_optionSet (hT : W.graph.IsTree) (hf : f.IsStrategyProof)
     (P : Profile W ι) (i : ι) : IsClosed (f.optionSet P i) := by
   classical
-  let _ := Fintype.ofFinite V
   rw [← closure_subset_iff_isClosed]
   intro z hz
   by_contra hz_not
   let piece (v : V) : Set (MetricGraph W) :=
     f.optionSet P i ∩ if (vertex v : MetricGraph W) = z then ∅ else branch z (vertex v)
-  have hcov : f.optionSet P i = ⋃ v ∈ (Finset.univ : Finset V), piece v := by
+  have hcov : f.optionSet P i = ⋃ v ∈ (Set.univ : Set V), piece v := by
     ext x
-    simp only [Set.mem_iUnion₂, Finset.mem_univ, piece, Set.mem_inter_iff]
+    simp only [Set.mem_iUnion₂, Set.mem_univ, piece, Set.mem_inter_iff]
     refine ⟨fun hx => ?_, fun ⟨_, _, hx, _⟩ => hx⟩
     have hxz : x ≠ z := fun h => hz_not (h ▸ hx)
     obtain ⟨v, hvz, hxv⟩ := exists_vertex_branch_of_ne hT hxz
     exact ⟨v, trivial, hx, by rw [ite_eq_right hvz]; exact hxv⟩
-  have hcl_biUnion : ∀ s : Finset V,
-      closure (⋃ v ∈ s, piece v) = ⋃ v ∈ s, closure (piece v) := fun s => by
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih =>
-      simp only [Finset.mem_insert, Set.iUnion_iUnion_eq_or_left, closure_union, ih]
-  rw [hcov, hcl_biUnion] at hz
+  rw [hcov, (Set.finite_univ (α := V)).closure_biUnion] at hz
   obtain ⟨v, _, hv_cl⟩ := Set.mem_iUnion₂.mp hz
   dsimp only [piece] at hv_cl
   by_cases hvz : (vertex v : MetricGraph W) = z
@@ -597,18 +386,13 @@ theorem IsStrategyProof.isClosed_optionSet (hT : W.graph.IsTree) (hf : f.IsStrat
   let C : Set (MetricGraph W) := insert z (branch z (vertex v))
   let R : Preference W := Preference.preferStar z C (star_insert_branch hT z (vertex v))
   let w : MetricGraph W := f (Function.update P i R)
-  have hw_opt : w ∈ f.optionSet P i := (mem_optionSet_iff_update P i w).mpr ⟨R, rfl⟩
-  have hopt_upd : ∀ {y : MetricGraph W}, y ∈ f.optionSet P i → R.AtLeast w y := by
-    rintro y ⟨Q, hQ, rfl⟩
-    have h := hf (Function.update P i R) Q i fun j hji => by
-      rw [Function.update_of_ne hji, hQ j hji]
-    simpa only [Function.update_self] using h
+  have hw_opt : w ∈ f.optionSet P i := (f.mem_optionSet_iff_update P i w).mpr ⟨R, rfl⟩
   have hw_ne_z : w ≠ z := fun h => hz_not (h ▸ hw_opt)
   have hdw_pos : 0 < dist z w := dist_pos.mpr hw_ne_z.symm
   obtain ⟨y, ⟨hy_opt, hy_br⟩, hy_lt⟩ := Metric.mem_closure_iff.mp hv_cl (dist z w) hdw_pos
-  have hy_C : y ∈ C := Or.inr hy_br
   have hw_le : dist z w ≤ dist z y :=
-    Preference.preferStar_dist_le_of_atLeast hy_C (hopt_upd hy_opt)
+    Preference.preferStar_dist_le_of_atLeast (Or.inr hy_br)
+      (hf.atLeast_update_of_mem_optionSet P i R hy_opt)
   linarith
 
 /-- For a strategy-proof surjective rule on ordinal tree-single-peaked preferences, every
@@ -618,7 +402,8 @@ theorem IsStrategyProof.isConvex_optionSet [Finite ι] (hT : W.graph.IsTree)
     IsConvex (f.optionSet P i) := by
   classical
   have : Nonempty ι := ⟨i⟩
-  have hPO : f.IsParetoOptimal := (hf.surjective_iff_isParetoOptimal hT).mp hsurj
+  have hPO : f.IsParetoOptimal :=
+    (IsStrategyProof.surjective_iff_isParetoOptimal hT hf).mp hsurj
   intro a b ha hb z hz
   by_cases hza : z = a
   · exact hza ▸ ha
@@ -628,91 +413,51 @@ theorem IsStrategyProof.isConvex_optionSet [Finite ι] (hT : W.graph.IsTree)
   let C_R : Set (MetricGraph W) := insert z (branch z b)
   let R_L : Preference W := Preference.preferStar z C_L (star_compl_branch hT z b)
   let R_R : Preference W := Preference.preferStar z C_R (star_insert_branch hT z b)
-  let P_L : Profile W ι := Function.update P i R_L
-  let P_R : Profile W ι := Function.update P i R_R
-  have hopt_upd : ∀ {R' : Preference W} {y : MetricGraph W}, y ∈ f.optionSet P i →
-      R'.AtLeast (f (Function.update P i R')) y := by
-    rintro R' y ⟨Q, hQ, rfl⟩
-    have h := hf (Function.update P i R') Q i fun j hji => by
-      rw [Function.update_of_ne hji, hQ j hji]
-    simpa only [Function.update_self] using h
   have ha_CL : a ∈ C_L := fun ha_br =>
     Set.disjoint_left.mp (branch_disjoint_of_mem_interval hT hz)
       (mem_branch_self (Ne.symm hza)) ha_br
   have hb_CR : b ∈ C_R := Or.inr (mem_branch_self (Ne.symm hzb))
-  have hfPL_CL : f P_L ∈ C_L := Preference.preferStar_mem_of_atLeast ha_CL (hopt_upd ha)
-  have hfPR_CR : f P_R ∈ C_R := Preference.preferStar_mem_of_atLeast hb_CR (hopt_upd hb)
-  by_cases hEq : f P_R = z
-  · exact (mem_optionSet_iff_update P i z).mpr ⟨R_R, hEq⟩
-  exfalso
-  set xR := f P_R
-  have hxR_br : xR ∈ branch z b := hfPR_CR.resolve_left hEq
-  let R'_R : Preference W := Preference.preferStar z (interval z xR) (star_interval hT z xR)
-  let Q_L : Profile W ι := fun j => if j = i ∨ (P j).peak ∈ C_L then R_L else P j
-  let Q_R : Profile W ι :=
-    fun j => if j = i then R_R else if (P j).peak ∈ C_L then R'_R else P j
-  have hfQL_CL : f Q_L ∈ C_L := Function.update_induction (x := P_L) (y := Q_L)
-    (P := fun R => f R ∈ C_L) hfPL_CL fun R _ hR j hjP hjne => by
-    have hj_cond : j = i ∨ (P j).peak ∈ C_L := by_contra fun hnot => hjne <| by
-      rw [hjP]
-      dsimp only [P_L, Q_L]
-      rw [Function.update_of_ne fun h => hnot (.inl h), ite_eq_right hnot]
-    have hQLj : Q_L j = R_L := ite_eq_left hj_cond
-    have hsp : R_L.AtLeast (f (Function.update R j (Q_L j))) (f R) :=
-      Eq.mp (congrArg (fun S : Preference W => S.AtLeast _ _) hQLj)
-        (hf.atLeast_update_rev R j (Q_L j))
-    exact Preference.preferStar_mem_of_atLeast hR hsp
-  have hfQL_CR : f Q_L ∈ C_R := by
-    by_contra hnot
-    have hw_ne : z ≠ f Q_L := fun h => hnot (Or.inl h.symm)
-    refine (isParetoOptimal_iff_no_branch_all_peaks hT).mp hPO Q_L z hw_ne fun j => ?_
-    have hj_CR : (Q_L j).peak ∈ C_R := by
-      dsimp only [Q_L]
-      split_ifs with hc
-      · exact Or.inl (Preference.preferStar_peak _ _ _)
-      · push Not at hc
-        exact Or.inr (Classical.not_not.mp hc.2)
-    intro hmem
-    exact hnot (star_insert_branch hT z b (Q_L j).peak hj_CR hmem)
-  have hfQL_eq_z : f Q_L = z := hfQL_CR.resolve_right hfQL_CL
-  have hfQR_eq_z : f Q_R = z := hf.eq_of_update_comparisons hfQL_eq_z fun j hjne y _ h => by
-    have hpeak : (Q_R j).peak = z := by
-      dsimp only [Q_L, Q_R] at hjne ⊢
-      by_cases hji : j = i
-      · simp [hji, R_R]
-      · by_cases hCL : (P j).peak ∈ C_L
-        · simp [hji, hCL, R'_R]
-        · exact absurd (by simp [hji, hCL]) hjne
-    exact ((Q_R j).eq_peak_of_atLeast_peak (hpeak.symm ▸ h)).trans hpeak
-  have hfQR_eq_xR : f Q_R = xR := hf.eq_of_update_comparisons (P := P_R) (Q := Q_R) rfl
-    fun j hjne y hsp1 hsp2 => by
-      have hji : j ≠ i := fun h => hjne <| by subst h; simp [P_R, Q_R]
-      have hCL : (P j).peak ∈ C_L := by_contra fun hnot => hjne <| by
-        dsimp only [P_R, Q_R]
-        rw [Function.update_of_ne hji, ite_eq_right hji, ite_eq_right hnot]
-      rw [show P_R j = P j from Function.update_of_ne hji _ _] at hsp1
-      rw [show Q_R j = R'_R from by
-        dsimp only [Q_R]; rw [ite_eq_right hji, ite_eq_left hCL]] at hsp2
-      have hy_int : y ∈ interval z xR :=
-        Preference.preferStar_mem_of_atLeast (right_mem_interval z xR) hsp2
-      have hz_pj_xR : z ∈ interval (P j).peak xR := by
-        have hnot_br : (P j).peak ∉ branch z xR := by
-          rw [branch_eq_of_mem hT hxR_br]
-          exact hCL
-        simpa only [branch, Set.mem_ofPred_eq, Classical.not_not, interval_comm xR] using hnot_br
-      by_contra hyne
-      have hy_pj : y ∈ interval (P j).peak xR :=
-        interval_subset_of_mem hT hz_pj_xR (right_mem_interval _ _) hy_int
-      exact (P j).prefers_of_mem_interval hy_pj hyne hsp1
-  exact hEq (hfQR_eq_xR.symm.trans hfQR_eq_z)
+  refine hf.mem_optionSet_of_split P i z C_L R_L R_R (Preference.preferStar_peak _ _ _)
+    (fun hy hxy => Preference.preferStar_mem_of_atLeast hy hxy)
+    (Preference.preferStar_mem_of_atLeast ha_CL (hf.atLeast_update_of_mem_optionSet P i R_L ha))
+    (fun Q_L hQ hfQL_CL => by
+      by_contra hne
+      refine (isParetoOptimal_iff_no_branch_all_peaks hT).mp hPO Q_L z (Ne.symm hne)
+        fun j hmem => ?_
+      have hj_CR : (Q_L j).peak ∈ C_R := by
+        by_cases hc : j = i ∨ (P j).peak ∈ C_L
+        · exact Or.inl (by rw [(hQ j).1 hc, Preference.preferStar_peak])
+        · push Not at hc
+          rw [(hQ j).2 hc.1 hc.2]
+          exact Or.inr (Classical.not_not.mp hc.2)
+      exact (fun h => hne (h.resolve_right hfQL_CL))
+        (star_insert_branch hT z b (Q_L j).peak hj_CR hmem))
+    (fun hne => by
+      set xR := f (Function.update P i R_R)
+      have hxR_br : xR ∈ branch z b :=
+        (Preference.preferStar_mem_of_atLeast hb_CR
+          (hf.atLeast_update_of_mem_optionSet P i R_R hb)).resolve_left hne
+      refine ⟨Preference.preferStar z (interval z xR) (star_interval hT z xR),
+        Preference.preferStar_peak _ _ _, fun j _ hCL y hsp1 hsp2 => by
+          have hy_int : y ∈ interval z xR :=
+            Preference.preferStar_mem_of_atLeast (right_mem_interval z xR) hsp2
+          have hz_pj_xR : z ∈ interval (P j).peak xR := by
+            have hnot_br : (P j).peak ∉ branch z xR := by
+              rw [branch_eq_of_mem hT hxR_br]
+              exact hCL
+            simpa only [branch, Set.mem_ofPred_eq, Classical.not_not, interval_comm xR] using
+              hnot_br
+          by_contra hyne
+          exact (P j).prefers_of_mem_interval
+            (interval_subset_of_mem hT hz_pj_xR (right_mem_interval _ _) hy_int) hyne hsp1⟩)
 
 /-- For a strategy-proof surjective rule on ordinal tree-single-peaked preferences, the outcome at
 `P` is the metric gate of agent `i`'s peak in agent `i`'s option set. -/
 theorem IsStrategyProof.apply_eq_gate_optionSet [Finite ι] (hT : W.graph.IsTree)
     (hf : f.IsStrategyProof) (hsurj : Function.Surjective f) (P : Profile W ι) (i : ι) :
     f P = gate (f.optionSet P i) (P i).peak := by
-  have hconv := hf.isConvex_optionSet hT hsurj P i
-  have hcl := hf.isClosed_optionSet hT P i
+  have hconv := IsStrategyProof.isConvex_optionSet hT hf hsurj P i
+  have hcl := IsStrategyProof.isClosed_optionSet hT hf P i
   have hfP_mem : f P ∈ f.optionSet P i := ⟨P, fun _ _ => rfl, rfl⟩
   have hg_mem : gate (f.optionSet P i) (P i).peak ∈ f.optionSet P i :=
     hconv.gate_mem hT hcl ⟨f P, hfP_mem⟩ (P i).peak
@@ -725,23 +470,11 @@ theorem IsStrategyProof.apply_eq_gate_optionSet [Finite ι] (hT : W.graph.IsTree
 /-- **Tree peaks-only theorem**: every strategy-proof surjective rule on ordinal tree-single-peaked
 preferences depends only on the profile of peaks. -/
 theorem IsStrategyProof.isPeaksOnly_of_surjective [Finite ι] (hT : W.graph.IsTree)
-    (hf : f.IsStrategyProof) (hsurj : Function.Surjective f) : f.IsPeaksOnly := by
-  classical
-  intro P Q hpeaks
-  symm
-  refine Function.update_induction (P := fun R => f R = f P) rfl ?_
-  intro R hR_eq hRec i _ _
-  have hopt : f.optionSet (Function.update R i (Q i)) i = f.optionSet R i := by
-    ext x
-    rw [mem_optionSet_iff_update, mem_optionSet_iff_update]
-    simp only [Function.update_idem]
-  have hpk : (Function.update R i (Q i) i).peak = (R i).peak := by
-    rw [Function.update_self]
-    rcases hR_eq i with hRi | hRi
-    · rw [hRi, hpeaks i]
-    · rw [hRi]
-  rw [hf.apply_eq_gate_optionSet hT hsurj (Function.update R i (Q i)) i, hopt, hpk,
-    ← hf.apply_eq_gate_optionSet hT hsurj R i, hRec]
+    (hf : f.IsStrategyProof) (hsurj : Function.Surjective f) : f.IsPeaksOnly :=
+  PeakedRule.isPeaksOnly_of_update_eq fun P i R' hpk => by
+    rw [IsStrategyProof.apply_eq_gate_optionSet hT hf hsurj (Function.update P i R') i,
+      f.optionSet_update_self P i R', Function.update_self, hpk,
+      ← IsStrategyProof.apply_eq_gate_optionSet hT hf hsurj P i]
 
 end Rule
 
@@ -827,16 +560,12 @@ private lemma symmetricRestrict_spec {ι : Type*} [Finite ι] [DecidableEq ι]
       f (fun i => Preference.symmetric (x i))).IsStrategyProof ∧
     Function.Surjective (fun x : ι → MetricGraph W =>
       f (fun i => Preference.symmetric (x i))) := by
-  have hg_eq : ∀ P : Profile W ι, f P = f (fun i => Preference.symmetric (P i).peak) := fun P =>
-    hf_sp.isPeaksOnly_of_surjective hT hf_onto P (fun i => Preference.symmetric (P i).peak)
-      fun i => (Preference.symmetric_peak (P i).peak).symm
-  refine ⟨hg_eq, (Mechanism.isStrategyProof_deterministic_iff _).mpr fun x i z => ?_,
-    fun y => let ⟨P, hP⟩ := hf_onto y; ⟨fun i => (P i).peak, (hg_eq P).symm.trans hP⟩⟩
-  have hsp := hf_sp.atLeast_update (fun j => Preference.symmetric (x j)) i (Preference.symmetric z)
-  rw [show Function.update (fun j => Preference.symmetric (x j)) i (Preference.symmetric z) =
-    fun j => Preference.symmetric (Function.update x i z j) from
-      funext fun j => (Function.apply_update (fun _ => Preference.symmetric) x i z j).symm] at hsp
-  simpa only [Preference.symmetric_atLeast_iff, _root_.dist_comm] using hsp
+  have hpo := Rule.IsStrategyProof.isPeaksOnly_of_surjective hT hf_sp hf_onto
+  refine ⟨hpo.eq_comp_embed Preference.symmetric Preference.symmetric_peak,
+    (Mechanism.isStrategyProof_deterministic_iff _).mpr fun x i z => by
+      simpa only [Preference.symmetric_atLeast_iff, _root_.dist_comm] using
+        hf_sp.atLeast_comp_embed Preference.symmetric x i z,
+    hpo.surjective_comp_embed hf_onto Preference.symmetric Preference.symmetric_peak⟩
 
 /-- **Ordinal tree characterization** (lifting [SchummerVohra2002], Theorem 1, to ordinal
 tree-single-peaked preferences): on any finite tree metric graph `MetricGraph W` (`W.graph.IsTree`),
@@ -922,4 +651,6 @@ theorem isStrategyProof_surjective_anonymous_iff_threeLeafScheme {T : Tripod W}
 
 end Characterization
 
-end Cslib.GameTheory.SocialChoice.SinglePeaked.Tree
+end Tree
+
+end Cslib.GameTheory.SocialChoice.SinglePeaked

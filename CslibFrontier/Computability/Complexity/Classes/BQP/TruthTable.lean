@@ -74,7 +74,7 @@ theorem resources_le_encoding_length (D : TruthTableCircuitDescription) :
   have hpre := length_le_length_encList encPhaseGateCode D.preQuery
   have hpost := length_le_length_encList encPhaseGateCode D.postQuery
   simp only [encTruthTableCircuitDescription_apply, encTruthTableCircuitDescriptionFields,
-    length_encPair, encUnary_apply, List.length_replicate]
+    length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 /-- The input, address blocks and measured wire fit, and every elementary gate is valid.
@@ -96,7 +96,7 @@ are padding. On arbitrary basis strings the same total decoder defines the oracl
 @[expose] def queryWord (D : TruthTableCircuitDescription)
     (h : D.queryCount * D.queryWidth ≤ D.width)
     (z : Fin D.width → Bool) (i : Fin D.queryCount) : List Bool :=
-  unframe (List.ofFn (fun j : Fin D.queryWidth => z
+  undelimit (List.ofFn (fun j : Fin D.queryWidth => z
     ⟨i.val * D.queryWidth + j.val,
       calc
         i.val * D.queryWidth + j.val < (i.val + 1) * D.queryWidth := by
@@ -141,7 +141,7 @@ execute the post-query circuit. The returned state includes all active qubits. -
     (h : D.WellFormed x.length a.length)
     (A : Set (List Bool)) : Qubits (D.width + D.queryCount) :=
   let prepared := (Circuit.ofPhaseCodes D.width D.preQuery).run
-    (inputState D.width (encPair encBits encBits (x, a)))
+    (inputState D.width (encProd encBits encBits (x, a)))
   let withAnswers := embedState (Fin.castLEEmb (Nat.le_add_right D.width D.queryCount))
     (fun _ => false) prepared
   (Circuit.ofPhaseCodes (D.width + D.queryCount) D.postQuery).eval
@@ -162,7 +162,7 @@ structure UniformTruthTableCircuitFamily where
   /-- One generator on the framed pair of unary lengths computes the complete description. -/
   computableInPolyTime_description : ComputableInPolyTime
     (fun s : ℕ × ℕ => description s.1 s.2)
-    (encPair encUnary encUnary) encTruthTableCircuitDescription
+    (encProd encUnary encUnary) encTruthTableCircuitDescription
   /-- The resulting circuits are valid at every instance and advice length. -/
   wellFormed : ∀ n k, (description n k).WellFormed n k
 

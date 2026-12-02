@@ -154,13 +154,13 @@ theorem computableInPolyTime_schnorrForkOutput :
     ComputableInPolyTime
       (fun (d, answers, answers', first, second) =>
         F.schnorrForkOutput d answers answers' first second)
-      (encPair F.encDesc (encPair (encList encBits) (encPair (encList encBits)
-        (encPair (encPair encUnary (encPair encBits encBits))
-          (encPair encUnary (encPair encBits encBits))))))
+      (encProd F.encDesc (encProd (encList encBits) (encProd (encList encBits)
+        (encProd (encProd encUnary (encProd encBits encBits))
+          (encProd encUnary (encProd encBits encBits))))))
       encBits := by
-  let E := encPair F.encDesc (encPair (encList encBits) (encPair (encList encBits)
-    (encPair (encPair encUnary (encPair encBits encBits))
-      (encPair encUnary (encPair encBits encBits)))))
+  let E := encProd F.encDesc (encProd (encList encBits) (encProd (encList encBits)
+    (encProd (encProd encUnary (encProd encBits encBits))
+      (encProd encUnary (encProd encBits encBits)))))
   have h : (fun x : F.Desc × List (List Bool) × List (List Bool) ×
       (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool) =>
       match x with
@@ -205,9 +205,9 @@ polynomial time. The forger enters only through its replay machine, whose full-i
 theorem isPPTOn_schnorrForkingAdversary {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => F.schnorrForkingAdversary machine c e keyC keyD width input.1 input.2) := by
-  let E := encPair encUnary (encPair F.encDesc encBits)
+  let E := encProd encUnary (encProd F.encDesc encBits)
   have hn : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool => a.1) E encUnary := by fun_prop
   have hd : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool => a.2.1) E F.encDesc := by
     fun_prop
@@ -244,7 +244,7 @@ theorem isPPTOn_schnorrForkingAdversary {k : ℕ} {Control : Type} [Finite Contr
       savedCoinBudget c e keyC keyD p.1.1 + savedCoinBudget c e keyC keyD p.1.1)
     (by have := hbudget.comp (.fst E encBits); fun_prop)
   refine htr.bind_with ?_
-  let E₂ := encPair (encPair E encBits) (encList encTranscript)
+  let E₂ := encProd (encProd E encBits) (encList encTranscript)
   have hfst₂ : ComputableInPolyTime
       (fun p : ((ℕ × F.Desc × List Bool) × List Bool) ×
         List (List Bool × List Bool × List Bool) => p.1.1) E₂ E := by fun_prop
@@ -252,7 +252,7 @@ theorem isPPTOn_schnorrForkingAdversary {k : ℕ} {Control : Type} [Finite Contr
     (count := fun p => savedCoinBudget c e keyC keyD p.1.1.1 + 1)
     (by have := hbudget.comp hfst₂; fun_prop)
   refine hans.bind_with ?_
-  let E₃ := encPair E₂ (encList encBits)
+  let E₃ := encProd E₂ (encList encBits)
   have hfst₃ : ComputableInPolyTime
       (fun p : (((ℕ × F.Desc × List Bool) × List Bool) ×
         List (List Bool × List Bool × List Bool)) × List (List Bool) => p.1.1.1) E₃ E := by
@@ -261,19 +261,19 @@ theorem isPPTOn_schnorrForkingAdversary {k : ℕ} {Control : Type} [Finite Contr
     (count := fun p => savedCoinBudget c e keyC keyD p.1.1.1.1 + 1)
     (by have := hbudget.comp hfst₃; fun_prop)
   refine hans'.bind_with ?_
-  have hpass : IsPPTOn (encPair F.encDesc encSchnorrForkPassInput)
-      (encPair encUnary (encPair encBits encBits))
+  have hpass : IsPPTOn (encProd F.encDesc encSchnorrForkPassInput)
+      (encProd encUnary (encProd encBits encBits))
       (fun x : F.Desc × SchnorrForkPassInput => F.schnorrForkPass machine c e keyC keyD x.1 x.2) :=
     (F.isPPTOn_schnorrForkPass machine c e keyC keyD).congr fun _ => rfl
-  let E₄ := encPair E₃ (encList encBits)
+  let E₄ := encProd E₃ (encList encBits)
   have hprep₁ : ComputableInPolyTime
       (fun p : ((((ℕ × F.Desc × List Bool) × List Bool) ×
         List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool) =>
         (p.1.1.1.1.2.1, (⟨p.1.1.1.1.1, p.1.1.1.1.2.2, p.1.1.1.2, ⟨p.1.1.2, p.1.2⟩⟩ :
           SchnorrForkPassInput)))
-      E₄ (encPair F.encDesc encSchnorrForkPassInput) := by fun_prop
+      E₄ (encProd F.encDesc encSchnorrForkPassInput) := by fun_prop
   refine (hpass.preprocess hprep₁).bind_with ?_
-  let E₅ := encPair E₄ (encPair encUnary (encPair encBits encBits))
+  let E₅ := encProd E₄ (encProd encUnary (encProd encBits encBits))
   have hindex : ComputableInPolyTime
       (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) ×
         List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool)) ×
@@ -294,17 +294,17 @@ theorem isPPTOn_schnorrForkingAdversary {k : ℕ} {Control : Type} [Finite Contr
           (ℕ × List Bool × List Bool) =>
         (p.1.1.1.1.1.2.1, (⟨p.1.1.1.1.1.1, p.1.1.1.1.1.2.2, p.1.1.1.1.2, ⟨p.1.1.1.2,
           p.1.1.2.take (p.2.1 - 1) ++ p.1.2.drop (p.2.1 - 1)⟩⟩ : SchnorrForkPassInput)))
-      E₅ (encPair F.encDesc encSchnorrForkPassInput) := by fun_prop
+      E₅ (encProd F.encDesc encSchnorrForkPassInput) := by fun_prop
   refine (hpass.preprocess hprep₂).bind_with ?_
   have hprep₃ : ComputableInPolyTime
       (fun p : ((((((ℕ × F.Desc × List Bool) × List Bool) ×
         List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool)) ×
           (ℕ × List Bool × List Bool)) × (ℕ × List Bool × List Bool) =>
         (p.1.1.1.1.1.1.2.1, p.1.1.1.2, p.1.1.2, p.1.2, p.2))
-      (encPair E₅ (encPair encUnary (encPair encBits encBits)))
-      (encPair F.encDesc (encPair (encList encBits) (encPair (encList encBits)
-        (encPair (encPair encUnary (encPair encBits encBits))
-          (encPair encUnary (encPair encBits encBits)))))) := by fun_prop
+      (encProd E₅ (encProd encUnary (encProd encBits encBits)))
+      (encProd F.encDesc (encProd (encList encBits) (encProd (encList encBits)
+        (encProd (encProd encUnary (encProd encBits encBits))
+          (encProd encUnary (encProd encBits encBits)))))) := by fun_prop
   exact (F.computableInPolyTime_schnorrForkOutput.comp hprep₃).isPPTOn
 
 /-! ### The adversary's law -/
@@ -319,21 +319,21 @@ private theorem forkingAlgorithm_challenge {m q : ℕ} (d : F.Desc) (hm : 2 ^ m 
     (s : F.Carrier d × A.Coins × List (List Bool × BitString m × List Bool))
     (answers : Fin q → BitString m) (default : BitString m) {j : Fin q}
     (hj : (OracleComp.forkingAlgorithm default q (FiatShamir.forkingProgram
-      (encPair encBits encBits) (F.schnorrWordSigma d hm) A) s answers).1 = some j) :
+      (encProd encBits encBits) (F.schnorrWordSigma d hm) A) s answers).1 = some j) :
     (OracleComp.forkingAlgorithm default q (FiatShamir.forkingProgram
-      (encPair encBits encBits) (F.schnorrWordSigma d hm) A) s answers).2.1.2.challenge =
+      (encProd encBits encBits) (F.schnorrWordSigma d hm) A) s answers).2.1.2.challenge =
       answers j := by
   obtain ⟨y, coins, transcripts⟩ := s
   simp only [OracleComp.forkingAlgorithm] at hj ⊢
   generalize hrun : OracleComp.runWithAnswers default (FiatShamir.forkingProgram
-    (encPair encBits encBits) (F.schnorrWordSigma d hm) A (y, coins, transcripts))
+    (encProd encBits encBits) (F.schnorrWordSigma d hm) A (y, coins, transcripts))
     (List.ofFn answers) = run at hj ⊢
   obtain ⟨⟨position, outcome⟩, queries⟩ := run
   obtain ⟨hposition, -⟩ := OracleComp.validIndex_eq_some hj
   have h := (ForkingReduction.runWithAnswers_program default
-    (FiatShamir.signer (Z := List Bool) (encPair encBits encBits))
-    (FiatShamir.check (encPair encBits encBits) (F.schnorrWordSigma d hm) y)
-    (FiatShamir.rejectsProgrammed (encPair encBits encBits) _ y) (A.forge y coins) transcripts
+    (FiatShamir.signer (Z := List Bool) (encProd encBits encBits))
+    (FiatShamir.check (encProd encBits encBits) (F.schnorrWordSigma d hm) y)
+    (FiatShamir.rejectsProgrammed (encProd encBits encBits) _ y) (A.forge y coins) transcripts
     (List.ofFn answers) hrun).2 j hposition
   rw [← h.2.1, List.getD_ofFn]
 
@@ -365,7 +365,7 @@ theorem map_eval_schnorrForkingAdversary {k : ℕ} {Control : Type}
     (width : ℕ → ℕ) (n : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d) (u : F.Carrier d) :
     (ProbComp.eval (F.schnorrForkingAdversary machine c e keyC keyD width n (d, F.encode d u))).map
         (fun guess => (ofBits guess : ZMod (F.order d))) =
-      FiatShamir.reduction (encPair encBits encBits) (F.schnorrWordSigma d hm)
+      FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
         (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0
         (F.schnorrDecodedForger d (savedCoinForger machine (encBitString (width n))
           c e keyC keyD n))
@@ -393,7 +393,7 @@ theorem map_eval_schnorrForkingAdversary {k : ℕ} {Control : Type}
   set A := F.schnorrDecodedForger d
     (savedCoinForger machine (encBitString (width n)) c e keyC keyD n) with hA
   rcases hidx : (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-      (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encPair encBits encBits)
+      (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encProd encBits encBits)
         (F.schnorrWordSigma d hm) A) (u, tape, List.ofFn transcripts) answers).1 with _ | j
   · simp [forkIndexCode, ofBits]
   · have hc₁ := hchal answers j hidx
@@ -405,7 +405,7 @@ theorem map_eval_schnorrForkingAdversary {k : ℕ} {Control : Type}
         Option.getD_some]
     simp only [hget]
     rcases hidx₂ : (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-        (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encPair encBits encBits)
+        (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encProd encBits encBits)
           (F.schnorrWordSigma d hm) A) (u, tape, List.ofFn transcripts)
           (Probability.Forking.splice j answers answers')).1 with _ | j'
     · simp [forkIndexCode, ofBits]
@@ -424,10 +424,10 @@ theorem map_eval_schnorrForkingAdversary {k : ℕ} {Control : Type}
         rw [ite_eq_left_of_eq_true _ _ (eq_true hlhs), ite_eq_left_of_eq_true _ _ (eq_true hrhs)]
         simp only [ofBits_bits]
         generalize OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-          (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encPair encBits encBits)
+          (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encProd encBits encBits)
             (F.schnorrWordSigma d hm) A) (u, tape, List.ofFn transcripts) answers = r₁ at hc₁ ⊢
         generalize OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-          (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encPair encBits encBits)
+          (savedCoinBudget c e keyC keyD n + 1) (FiatShamir.forkingProgram (encProd encBits encBits)
             (F.schnorrWordSigma d hm) A) (u, tape, List.ofFn transcripts)
             (Probability.Forking.splice j' answers answers') = r₂ at hc₂ ⊢
         obtain ⟨_, ⟨_, outcome₁⟩, _⟩ := r₁
@@ -470,7 +470,7 @@ theorem closeTo_schnorrWordROMSchemeReduction (n : ℕ) (d : F.Desc) {m : ℕ}
     (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString m))
     (Qs Qro : ℕ) (u : F.Carrier d) :
     CloseTo (F.schnorrWordROMSchemeReduction d hm A Qs Qro u)
-      (FiatShamir.reduction (encPair encBits encBits) (F.schnorrWordSigma d hm)
+      (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
         (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0 A Qs Qro u)
       ((Qs + Qro : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
   unfold schnorrWordROMSchemeReduction FiatShamir.reduction Probability.Forking.fork
@@ -491,13 +491,13 @@ theorem succProbability_oneWayGame_schnorrWordROMSchemeReduction_le (n : ℕ) (d
         (fun α u => α • F.generator d = u) (F.schnorrWordROMSchemeReduction d hm A Qs Qro)) : ℝ) ≤
       Game.succProbability (oneWayGame (schnorrKeyGen (F.generator d))
         (fun α u => α • F.generator d = u)
-        (FiatShamir.reduction (encPair encBits encBits) (F.schnorrWordSigma d hm)
+        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
           (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0 A Qs Qro)) +
         (Qs + Qro) / 2 ^ n := by
   have h : CloseTo (oneWayGame (schnorrKeyGen (F.generator d))
       (fun α u => α • F.generator d = u) (F.schnorrWordROMSchemeReduction d hm A Qs Qro))
       (oneWayGame (schnorrKeyGen (F.generator d)) (fun α u => α • F.generator d = u)
-        (FiatShamir.reduction (encPair encBits encBits) (F.schnorrWordSigma d hm)
+        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
           (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0 A Qs Qro))
       ((((Qs + Qro : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
     unfold oneWayGame
@@ -522,7 +522,7 @@ theorem discreteLogGame_schnorrForkingAdversary {k : ℕ} {Control : Type}
         (F.schnorrForkingAdversary machine c e keyC keyD width) n =
       oneWayGame (schnorrKeyGen (F.generator (description n)))
         (fun α u => α • F.generator (description n) = u)
-        (FiatShamir.reduction (encPair encBits encBits) (F.schnorrWordSigma (description n) hm)
+        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma (description n) hm)
           (schnorrSampledSimulate n (description n)) (F.schnorrWordExtract (description n) hm) 0
           (F.schnorrDecodedForger (description n)
             (savedCoinForger machine (encBitString (width n)) c e keyC keyD n))

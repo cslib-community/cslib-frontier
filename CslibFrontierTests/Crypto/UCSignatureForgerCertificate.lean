@@ -75,11 +75,11 @@ example (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2)) (pk msg sig : 
 every state. -/
 example (slots : SigSlots) (pk : List Bool) (forge : ForgeState) :
     sigForgeCodec.enc (slots, (pk, forge)) =
-      encPair
-        (encPair encBool (encPair (encOption encBits) (encPair (encOption encBits)
-          (encPair (encOption (encPair encBits (encPair encBits encBits))) (encOption encBool)))))
-        (encPair encBits (encPair encBool (encPair (encList encBits)
-          (encOption (encPair encBits encBits)))))
+      encProd
+        (encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
+          (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool)))))
+        (encProd encBits (encProd encBool (encProd (encList encBits)
+          (encOption (encProd encBits encBits)))))
         ((slots.keyGenPending, slots.pendingSign, slots.sigOut, slots.pendingVerify,
           slots.verifyOut), (pk, forge.reg, forge.signed, forge.latch)) :=
   sigForgeCodec_enc slots pk forge
@@ -104,7 +104,7 @@ example (S : WordSignatureScheme) (C : Finset (Fin 2)) (draw : Computational.Sam
 /-- The forger for the environment that stops at once is strict oracle polynomial time, with the
 reply bound of the parameter as both bounds. -/
 example (S : WordSignatureScheme) (C : Finset (Fin 2)) :
-    IsOraclePPT (encPair encBits encBits)
+    IsOraclePPT (encProd encBits encBits)
       (sigCutForger S C (fun _ _ => pure true) (fun _ => pure [])
         (fun e => e.replyBound) (fun e => e.replyBound)) :=
   isOraclePPT_sigCutForger S C (Z := fun _ _ => pure true)

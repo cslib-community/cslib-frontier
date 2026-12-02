@@ -502,24 +502,24 @@ private theorem computableInPolyTime_vertex {γ : Type} {encIn : γ ↪ List Boo
 private theorem computableInPolyTime_verticesOfBound :
     ComputableInPolyTime
       (fun p : (ℕ × CNF ℕ) × ℕ => GroupClique.verticesOfBound p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encCNF) encUnary) (encList encNat) := by
+      (encProd (encProd encUnary encCNF) encUnary) (encList encNat) := by
   polytime [GroupClique.verticesOfBound]
 
 @[local program_certificate]
 private theorem computableInPolyTime_edgesOfBound :
     ComputableInPolyTime
       (fun p : (ℕ × CNF ℕ) × ℕ => GroupClique.edgesOfBound p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encCNF) encUnary) (encList (encPair encNat encNat)) := by
+      (encProd (encProd encUnary encCNF) encUnary) (encList (encProd encNat encNat)) := by
   polytime [GroupClique.edgesOfBound]
 
 private theorem computableInPolyTime_graphOfBound :
     ComputableInPolyTime
       (fun p : (ℕ × CNF ℕ) × ℕ => GroupClique.graphOfBound p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encCNF) encUnary) encCliqueInstance := by
+      (encProd (encProd encUnary encCNF) encUnary) encCliqueInstance := by
   unfold GroupClique.graphOfBound
   have h3 : ComputableInPolyTime
       (fun p : (ℕ × CNF ℕ) × ℕ => !p.1.2.all fun c => decide (c.length ≤ 3))
-      (encPair (encPair encUnary encCNF) encUnary) encBool :=
+      (encProd (encProd encUnary encCNF) encUnary) encBool :=
     ComputableInPolyTime.bool_not.comp ((computableInPolyTime_all_length_le 3).comp (by polytime))
   refine ComputableInPolyTime.ite_decide
     (by simpa only [Bool.decide_eq_true] using
@@ -537,12 +537,12 @@ of `r`. -/
 theorem exists_computableInO_groupClique :
     ∃ C D : ℕ,
       ComputableInO (fun p : ℕ × CNF ℕ => groupClique p.1 p.2)
-        (encPair encUnary encCNF) encCliqueInstance
+        (encProd encUnary encCNF) encCliqueInstance
         (fun p => C * 2 ^ (D * (3 * GroupClique.blockSize p.2 p.1)) *
-          ((encPair encUnary encCNF p).length + 1) ^ D)
+          ((encProd encUnary encCNF p).length + 1) ^ D)
         (fun p => C * 2 ^ (D * (3 * GroupClique.blockSize p.2 p.1)) *
-          ((encPair encUnary encCNF p).length + 1) ^ D) := by
-  let encBase := encPair encUnary encCNF
+          ((encProd encUnary encCNF p).length + 1) ^ D) := by
+  let encBase := encProd encUnary encCNF
   have hν :
       ComputableInPolyTime (fun p : ℕ × CNF ℕ => 3 * GroupClique.blockSize p.2 p.1)
         encBase encUnary :=
@@ -563,7 +563,7 @@ end SAT
 /-- A graph instance has no more declared vertices than the length of its encoding. -/
 private lemma length_vertices_le_encCliqueInstance (x : CliqueInstance) :
     x.graph.vertices.length ≤ (encCliqueInstance x).length := by
-  have h := length_le_encPair_left encGraph encNat (x.graph, x.m)
+  have h := length_le_encProd_left encGraph encNat (x.graph, x.m)
   rw [encCliqueInstance_apply]
   exact x.graph.length_vertices_le_encGraph.trans h
 
@@ -601,20 +601,20 @@ private theorem length_enc_prepareCliqueCNF_le (φ : CNF ℕ) :
     have hv := φ.numVars_le_length_vars.trans (CNF.length_vars_le_mul_length hwidth)
     let n := φ.length + 1
     have hclause (c : Clause ℕ) (hc : c ∈ φ.denseRelabel) :
-        (encList (encPair encNat encBool) c).length ≤ 51 * n := by
+        (encList (encProd encNat encBool) c).length ≤ 51 * n := by
       have hlen := (CNF.all_length_le_denseRelabel φ).mpr hwidth c hc
-      have henc := length_encList_le (encPair encNat encBool) c (b := 6 * n + 2)
+      have henc := length_encList_le (encProd encNat encBool) c (b := 6 * n + 2)
         fun l hl => by
           have hvar := φ.mem_vars_denseRelabel_lt (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩)
           have hbits := (Nat.size_le_self l.1).trans (hvar.le.trans hv)
-          rw [length_encPair, length_encNat_eq_size, encBool_apply, List.length_singleton]
+          rw [length_encProd, length_encNat_eq_size, encBool_apply, List.length_singleton]
           omega
       exact henc.trans (by
         have := Nat.mul_le_mul_right (2 * (6 * n + 2) + 1) hlen
         dsimp only [n] at *
         omega)
-    have henc := length_encList_le (encList (encPair encNat encBool)) φ.denseRelabel hclause
-    change (encList (encList (encPair encNat encBool)) φ.denseRelabel).length + 1 ≤ _
+    have henc := length_encList_le (encList (encProd encNat encBool)) φ.denseRelabel hclause
+    change (encList (encList (encProd encNat encBool)) φ.denseRelabel).length + 1 ≤ _
     rw [CNF.length_denseRelabel] at henc
     dsimp only [n] at henc
     nlinarith only [henc, Nat.zero_le φ.length, Nat.zero_le (φ.length ^ 2)]
@@ -699,7 +699,7 @@ private theorem powerGroupingInput_blockSize_le {d : ℕ} (hd : 2 ≤ d) (φ : C
   exact h₁.trans (by linarith)
 
 private theorem length_powerGroupingInput_le {d : ℕ} (hd : 2 ≤ d) (φ : CNF ℕ) :
-    ((encPair encUnary encCNF (powerGroupingInput d φ)).length + 1 : ℝ) ≤
+    ((encProd encUnary encCNF (powerGroupingInput d φ)).length + 1 : ℝ) ≤
       134 * (φ.length + 1 : ℝ) ^ 2 := by
   have hx : (1 : ℝ) ≤ φ.length + 1 := le_add_of_nonneg_left (Nat.cast_nonneg _)
   have hd' : (2 : ℝ) ≤ d := by exact_mod_cast hd
@@ -709,7 +709,7 @@ private theorem length_powerGroupingInput_le {d : ℕ} (hd : 2 ≤ d) (φ : CNF 
       ((Real.rpow_le_rpow_of_exponent_le hx hδ).trans_eq (Real.rpow_one _)) (by norm_num))
   have hcnf : ((encCNF (prepareCliqueCNF φ)).length : ℝ) + 1 ≤
       128 * (φ.length + 1 : ℝ) ^ 2 := by exact_mod_cast length_enc_prepareCliqueCNF_le φ
-  have hlen : (encPair encUnary encCNF (powerGroupingInput d φ)).length =
+  have hlen : (encProd encUnary encCNF (powerGroupingInput d φ)).length =
       2 * powerBlockCount d φ.length + 1 + (encCNF (prepareCliqueCNF φ)).length := by
     enc_len [powerGroupingInput]
   rw [hlen]
@@ -745,7 +745,7 @@ private theorem powerGrouping_resources {d : ℕ} (hd : 2 ≤ d) :
   have hq : 0 < q := by
     unfold q
     exact sub_pos.mpr ((div_lt_iff₀ (by linarith)).mpr (by linarith))
-  have hprep : ComputableInPolyTime (powerGroupingInput d) encCNF (encPair encUnary encCNF) :=
+  have hprep : ComputableInPolyTime (powerGroupingInput d) encCNF (encProd encUnary encCNF) :=
     (computableInPolyTime_powerBlockCount d).prod computableInPolyTime_prepareCliqueCNF
   obtain ⟨e, _, hprep⟩ := hprep.exists_degree
   obtain ⟨C, D, hgroup⟩ := exists_computableInO_groupClique
@@ -761,12 +761,12 @@ private theorem powerGrouping_resources {d : ℕ} (hd : 2 ≤ d) :
   let groupTime (φ : CNF ℕ) : ℕ :=
     let input := powerGroupingInput d φ
     C * 2 ^ (D * (3 * GroupClique.blockSize input.2 input.1)) *
-      ((encPair encUnary encCNF input).length + 1) ^ D
+      ((encProd encUnary encCNF input).length + 1) ^ D
   have hGroupTime (φ : CNF ℕ) :
       (groupTime φ : ℝ) ≤ C * (2 : ℝ) ^ (Y * (φ.length + 1 : ℝ) ^ q) := by
     let x : ℝ := φ.length + 1
     let input := powerGroupingInput d φ
-    let N := (encPair encUnary encCNF input).length
+    let N := (encProd encUnary encCNF input).length
     let s := GroupClique.blockSize input.2 input.1
     have hx : 1 ≤ x := le_add_of_nonneg_left (Nat.cast_nonneg _)
     have hlog₁ := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)

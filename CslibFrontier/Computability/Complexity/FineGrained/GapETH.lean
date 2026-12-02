@@ -272,7 +272,7 @@ theorem computableInPolyTime_leafAccepts :
   have hbit : ComputableInPolyTime
       (fun p : (Leaf × Clause ℕ) × ℕ =>
         p.1.1.index.bits.getD (p.1.1.varsList.idxOf p.2) false)
-      (encPair (encPair encLeaf (encClause encNat)) encNat) encBool := by fun_prop
+      (encProd (encProd encLeaf (encClause encNat)) encNat) encBool := by fun_prop
   have hcnt : ComputableInPolyTime
       (fun q : Leaf =>
         q.formula.countP fun c =>
@@ -300,7 +300,7 @@ theorem MaxKSATThreshold_decidableInExpTime_one (k : ℕ) :
       cutoff := p.1.cutoff
       index := p.2 }
   have := SAT.computableInPolyTime_distinctVars
-  have hf : ComputableInPolyTime f (encPair encMaxSATThresholdInput encNat)
+  have hf : ComputableInPolyTime f (encProd encMaxSATThresholdInput encNat)
       MaxSATThresholdSearch.encLeaf := by
     open MaxSATThresholdSearch in
     dsimp only [f]; fun_prop

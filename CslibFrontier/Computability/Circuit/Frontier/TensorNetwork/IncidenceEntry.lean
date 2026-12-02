@@ -203,19 +203,19 @@ variables selected by no incidence. -/
 
 /-- The encoding of a list of incidences `(t, v)`, each the position `t` of a test in its group
 and a variable `v` of its scope: the framed pairs, both numbers in binary. -/
-abbrev encIncidences : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encNat)
+abbrev encIncidences : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encNat)
 
 /-- The encoding of a block: its incidences (`encIncidences`) and its selected number in unary. -/
-abbrev encBlock : Block ↪ List Bool := encPair encIncidences encUnary
+abbrev encBlock : Block ↪ List Bool := encProd encIncidences encUnary
 
 /-- The encoding of a row descriptor: `P` and `ℓ` in unary, then the tests and the blocks. -/
 abbrev encRowDesc : RowDesc ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair (encList (encList (encList encNat)))
+  encProd encUnary (encProd encUnary (encProd (encList (encList (encList encNat)))
     (encList encBlock)))
 
 /-- The encoding of a column descriptor: `P` in unary, then the variables and the blocks. -/
 abbrev encColDesc : ColDesc ↪ List Bool :=
-  encPair encUnary (encPair (encList encNat) (encList encBlock))
+  encProd encUnary (encProd (encList encNat) (encList encBlock))
 
 /-- **The encoding of the descriptors**: a tag, then a row, a column or a table. -/
 abbrev encDesc : Desc ↪ List Bool := encSum encRowDesc (encSum encColDesc (encList encNat))

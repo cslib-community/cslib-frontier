@@ -44,7 +44,7 @@ noncomputable def respond (caller : List Bool) (_ : Unit × List Bool)
 
 -- Preparation, initial state and allowance are plain certificates; the invariant and both
 -- resource inequalities are proved for every supported handler result.
-example : IsPPTOn encBits (encPair encBits encBits) (fun word =>
+example : IsPPTOn encBits (encProd encBits encBits) (fun word =>
     (OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (respond word))
         (requestHead word)).run word) := by
@@ -87,9 +87,9 @@ noncomputable def cached (n : ℕ) (request : Unit × List Bool)
   memoize (fun key => List.take n <$> ProbOracleComp.query ((), key)) request.2 cache
 
 theorem cached_isOraclePPTOn : IsOraclePPTOn
-    (encPair encUnary
-      (encPair (encPair (encFinEnum Unit) encBits) (encList (encPair encBits encBits))))
-    (encPair encBits (encList (encPair encBits encBits)))
+    (encProd encUnary
+      (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encBits encBits))))
+    (encProd encBits (encList (encProd encBits encBits)))
     (fun pair => cached pair.1 pair.2.1 pair.2.2) := by
   unfold cached
   fun_prop
@@ -100,7 +100,7 @@ noncomputable def twoLevel (n : ℕ) :
     (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
       (cached n)) (client n)).run []
 
-example : IsOraclePPTOn encUnary (encPair encBits (encList (encPair encBits encBits)))
+example : IsOraclePPTOn encUnary (encProd encBits (encList (encProd encBits encBits)))
     twoLevel := by
   unfold twoLevel
   apply client_isOraclePPTOn.run_interpret_preprocess_open
@@ -130,7 +130,7 @@ example :
   simp [client, cached, memoize, StateT.run, firstOnes, List.lookup]
 
 -- No query is made at all, so a handler returning no bits and unchanged state has allowance 0.
-example : IsPPTOn encBits (encPair encBits encBits) (fun word =>
+example : IsPPTOn encBits (encProd encBits encBits) (fun word =>
     (OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
         (fun (_ : Unit × List Bool) (state : List Bool) =>

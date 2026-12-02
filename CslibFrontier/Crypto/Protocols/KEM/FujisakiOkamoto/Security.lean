@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -19,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # ROM IND-CCA Games, Eager/Lazy Equivalence, and CPA Reduction for HHK17 `FO-notbot`
@@ -156,9 +159,14 @@ On top of those definitions, this module formalizes:
   bound averages over the adversary's coins.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.eval_cpaExperiment_romFilterCpaReduction_true`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.succProbability_romFilterCpaReduction_false_le`,
-  `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.succProbability_simFilterOwExperiment_le`: the two
-  sides of the reduction's IND-CPA experiment, and the bound
-  `Pr[OW] ≤ Adv^{IND-CPA}(romFilterCpaReduction d A) + (qG + qH) / |M|`.
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.succProbability_simFilterOwExperiment_le`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.indCcaAdvantage_le_of_simFilter`: the two
+  sides of the reduction's IND-CPA experiment, the bound
+  `Pr[OW] ≤ Adv^{IND-CPA}(romFilterCpaReduction d A) + (qG + qH) / |M|`, and the shared final
+  assembly for `FO-notbot` and `FO^⊥`.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.mem_support_simHashG`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.simHashG_support`: support characterizations of
+  lazy `G` transitions on `SimState`.
 
 ## References
 
@@ -826,23 +834,43 @@ theorem indCcaRomAdvantage_eq_eager [Fintype M] [Finite R] [Fintype CT] [Finite 
 /-! ### Section 3: The One-Wayness Experiment and the IND-CPA Reduction -/
 
 omit [DecidableEq CT] in
+/-- Forward support implication for `simHashG`: either a cache hit leaving `st` unchanged, or a
+fresh supported coin prepended to `gCache`. -/
+theorem mem_support_simHashG {sampleCoins : ProbComp R} {m : M} {st : SimState M R CT K}
+    {z : R × SimState M R CT K} (hz : z ∈ (ProbComp.eval (simHashG sampleCoins m st)).support) :
+    (st.gCache.lookup m = some z.1 ∧ z.2 = st) ∨
+    (st.gCache.lookup m = none ∧ z.1 ∈ (ProbComp.eval sampleCoins).support ∧
+      z.2 = { st with gCache := (m, z.1) :: st.gCache }) := by
+  supp_cases hz [simHashG, RandomOracle.eval_zoomStateT_memoize] with ⟨⟨r, c'⟩, hc', rfl⟩
+  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hc' with ⟨h1, h2⟩ | ⟨h1, h2, h3⟩
+  · left; dsimp only at h1 h2 ⊢; subst h2; exact ⟨h1, rfl⟩
+  · right; dsimp only at h1 h2 h3 ⊢; subst h3; exact ⟨h1, h2, rfl⟩
+
+omit [DecidableEq CT] in
+/-- A supported transition of `simHashG` records its answer, keeps old `gCache` entries, and leaves
+`hqCache` unchanged. -/
+theorem simHashG_support {sampleCoins : ProbComp R} {m : M} {st : SimState M R CT K}
+    {z : R × SimState M R CT K} (hz : z ∈ (ProbComp.eval (simHashG sampleCoins m st)).support) :
+    (m, z.1) ∈ z.2.gCache ∧ st.gCache ⊆ z.2.gCache ∧ z.2.hqCache = st.hqCache := by
+  rcases mem_support_simHashG hz with ⟨hl, hst⟩ | ⟨-, -, hst⟩
+  · obtain ⟨l₁, l₂, hlist, -⟩ := List.lookup_eq_some_iff.mp hl
+    exact ⟨by simp [hst, hlist], by simp [hst], by simp [hst]⟩
+  · exact ⟨by simp [hst], by simp [hst], by simp [hst]⟩
+
+omit [DecidableEq CT] in
 /-- A supported transition of `simHashG` adds at most one entry to `gCache`. -/
 theorem simHashG_gCache_length_le (sampleCoins : ProbComp R) (m : M)
     (st : SimState M R CT K) (z : R × SimState M R CT K)
     (hz : z ∈ (ProbComp.eval (simHashG sampleCoins m st)).support) :
     z.snd.gCache.length ≤ st.gCache.length + 1 := by
-  rw [simHashG, RandomOracle.eval_zoomStateT_memoize, PMF.mem_support_map_iff] at hz
-  obtain ⟨⟨r, c'⟩, hc', rfl⟩ := hz
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hc' with ⟨-, hnext⟩ | ⟨-, -, hnext⟩ <;>
-    · dsimp only at hnext; simp [hnext]
+  rcases mem_support_simHashG hz with ⟨-, hst⟩ | ⟨-, -, hst⟩ <;> simp [hst]
 
 /-- A supported transition of `simHashHRaw` preserves `gCache`. -/
 theorem simHashHRaw_gCache_eq (sampleKey : ProbComp K) (x : Bool × M × CT)
     (st : SimState M R CT K) (z : K × SimState M R CT K)
     (hz : z ∈ (ProbComp.eval (simHashHRaw sampleKey x st)).support) :
     z.snd.gCache = st.gCache := by
-  rw [simHashHRaw, RandomOracle.eval_zoomStateT_memoize, PMF.mem_support_map_iff] at hz
-  obtain ⟨⟨_, _⟩, -, rfl⟩ := hz
+  supp_cases hz [simHashHRaw, RandomOracle.eval_zoomStateT_memoize] with ⟨_, -, rfl⟩
   rfl
 
 omit [DecidableEq M] in
@@ -851,8 +879,7 @@ theorem simHashHq_gCache_eq (sampleKey : ProbComp K) (c : CT)
     (st : SimState M R CT K) (z : K × SimState M R CT K)
     (hz : z ∈ (ProbComp.eval (simHashHq sampleKey c st)).support) :
     z.snd.gCache = st.gCache := by
-  rw [simHashHq, RandomOracle.eval_zoomStateT_memoize, PMF.mem_support_map_iff] at hz
-  obtain ⟨⟨_, _⟩, -, rfl⟩ := hz
+  supp_cases hz [simHashHq, RandomOracle.eval_zoomStateT_memoize] with ⟨_, -, rfl⟩
   rfl
 
 /-- Each query `q` to `S.simFilterHandler d pk cStar` increases `gCache.length` by at most
@@ -863,30 +890,24 @@ theorem simFilterHandler_gCache_length_le (S : Scheme PK SK M R CT K)
     (hmem : (res, st') ∈ (ProbComp.eval (S.simFilterHandler d pk cStar q st)).support) :
     st'.gCache.length ≤ st.gCache.length + q.ghCost := by
   rcases q with m | ⟨false | true, m, c⟩ | c <;>
-    dsimp only [simFilterHandler, simFilterDispatch, simHashH, ROQuery.ghCost, ROQuery.dispatch,
-      filterDecaps] at hmem ⊢
+    dsimp only [simFilterHandler, simFilterDispatch, simHashH, ROQuery.ghCost, ROQuery.dispatch]
+      at hmem ⊢
   · exact simHashG_gCache_length_le S.pke.sampleCoins m st (res, st') hmem
-  · erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨r, z_st⟩, hz, hmem₂⟩ := hmem
-    dsimp only at hmem₂
+  · supp_cases hmem [StateT.bind_apply] with ⟨⟨r, z_st⟩, hz, hmem₂⟩
     have hst : st'.gCache = z_st.gCache := by
       split_ifs at hmem₂
-      · exact simHashHq_gCache_eq S.sampleKey c z_st (res, st') hmem₂
-      · exact simHashHRaw_gCache_eq S.sampleKey (false, m, c) z_st (res, st') hmem₂
+      exacts [simHashHq_gCache_eq S.sampleKey c z_st (res, st') hmem₂,
+        simHashHRaw_gCache_eq S.sampleKey (false, m, c) z_st (res, st') hmem₂]
     exact hst ▸ simHashG_gCache_length_le S.pke.sampleCoins m st (r, z_st) hz
   · rw [simHashHRaw_gCache_eq S.sampleKey (true, m, c) st (res, st') hmem]
     exact Nat.le_add_right _ 1
-  · split_ifs at hmem
-    · erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
-      exact (Prod.mk.inj hmem).2 ▸ le_rfl
-    · cases hd : d st.gCache c <;> simp only [filterDecaps, hd, Bool.cond_false, Bool.cond_true]
-        at hmem
-      · erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
-        exact (Prod.mk.inj hmem).2 ▸ le_rfl
-      · erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-        obtain ⟨z, hz, hmem₂⟩ := hmem
-        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem₂
-        rw [(Prod.mk.inj hmem₂).2, simHashHq_gCache_eq S.sampleKey c st z hz]; omega
+  · by_cases hc : c = cStar
+    · supp_cases hmem [hc, StateT.pure_apply]; exact le_rfl
+    · cases hd : d st.gCache c
+      · supp_cases hmem [hc, filterDecaps, hd, Bool.cond_false, StateT.pure_apply]; exact le_rfl
+      · supp_cases hmem [hc, filterDecaps, hd, Bool.cond_true, StateT.bind_apply, StateT.pure_apply]
+          with ⟨z, hz, ⟨-, rfl⟩⟩
+        rw [simHashHq_gCache_eq S.sampleKey c st z hz]; omega
 
 /-- Each query `q` to `S.simHandler pk cStar` increases `gCache.length` by at most
 `ROQuery.ghCost q`. -/
@@ -950,19 +971,17 @@ theorem succProbability_romFilterCpaReduction_false_le [Fintype M] [Nonempty M]
     rfl
   have hcard (x) (hx : x ∈ runDist.support) :
       (Finset.univ.filter fun m => (x.2.gCache.lookup m).isSome = true).card ≤ qG + qH := by
-    simp only [runDist, PMF.mem_support_bind_iff] at hx
-    obtain ⟨keys, -, m₀, -, cStar, -, ω, -, kStar, -, hrun⟩ := hx
+    supp_cases hx [runDist] with ⟨keys, -, m₀, -, cStar, -, ω, -, kStar, -, hrun⟩
     have hlen := ((hq ω).ghCost ⟨keys.1, cStar, kStar⟩).measure_le
       (fun q st => ProbComp.eval (S.simFilterHandler (d keys.1) keys.1 cStar q st))
       (fun st : SimState M R CT K => st.gCache.length)
       (S.simFilterHandler_gCache_length_le (d keys.1) keys.1 cStar) hrun
     exact (RandomOracle.card_filter_lookup_isSome_le x.2.gCache).trans (by simpa using hlen)
   nth_rewrite 1 [hmsg]
-  rw [PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun _ _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  simp only [heq, ENNReal.toReal_mul, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, ← Finset.mul_sum]
-  rw [inv_mul_eq_div, ← Nat.cast_add]
+  rw [PMF.bind_apply, tsum_fintype]
+  ennreal_to_real
+  simp only [heq, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    inv_mul_eq_div, ← Finset.sum_div, ← Nat.cast_add]
   gcongr
   exact sum_toReal_indicator_le runDist (fun x m => (x.2.gCache.lookup m).isSome) (qG + qH) hcard
 
@@ -985,6 +1004,32 @@ theorem succProbability_simFilterOwExperiment_le [Fintype M] [Nonempty M]
     neg_abs_le (Pr[S.pke.toPKE.cpaExperiment (fun _ _ _ => true)
         (S.romFilterCpaReduction d A) false] -
       Pr[S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romFilterCpaReduction d A) true])]
+
+/-- **Final FO IND-CCA assembly from per-coin game hops and one-wayness**: if for each coin value
+`ω`, `game (A.run ω) b` is within `e₁` of `mid (A.run ω) b` for both bits `b`, and the challenge
+hop on `mid` is bounded by `e₂ + 2 · Pr[simFilterOwExperiment d (A.run ω)]`, then averaging over
+`A.coins` and applying `succProbability_simFilterOwExperiment_le` yields the IND-CCA bound in terms
+of `cpaAdvantage (romFilterCpaReduction d A)`. -/
+theorem indCcaAdvantage_le_of_simFilter [Fintype M] [Nonempty M]
+    (S : Scheme PK SK M R CT K) (game : ROAdversary PK M R CT K → Bool → ProbComp Bool)
+    (mid : ROAdversary PK M R CT K → Bool → Game) (d : PK → List (M × R) → CT → Bool)
+    (A : RandomizedROAdversary PK M R CT K) {qG qH : ℕ} (hq : A.QueryBounds qG qH)
+    (hmsg : ProbComp.eval S.sampleMsg = PMF.uniformOfFintype M) {e₁ e₂ : ℝ}
+    (hside : ∀ ω b, (Game.advantage (ProbComp.eval (game (A.run ω) b)) (mid (A.run ω) b) : ℝ) ≤ e₁)
+    (hmid : ∀ ω, (Game.advantage (mid (A.run ω) false) (mid (A.run ω) true) : ℝ) ≤
+      e₂ + 2 * Pr[S.simFilterOwExperiment d (A.run ω)])
+    (he : 0 ≤ 2 * e₁ + e₂) :
+    (Experiment.advantage (A.play game false) (A.play game true) : ℝ) ≤
+      2 * (S.pke.cpaAdvantage (S.romFilterCpaReduction d A) : ℝ) +
+        2 * ((qG : ℝ) + qH) / Fintype.card M + (2 * e₁ + e₂) := by
+  have hcoin (ω : A.Coins) :
+      (Experiment.advantage (game (A.run ω) false) (game (A.run ω) true) : ℝ) ≤
+        (2 * e₁ + e₂) + 2 * Pr[S.simFilterOwExperiment d (A.run ω)] :=
+    (Game.advantage_four_le (fun b => ProbComp.eval (game (A.run ω) b)) (mid (A.run ω))
+      (hside ω false) (hmid ω) (hside ω true)).trans_eq (by ring)
+  have hmix := A.advantage_play_le game (S.simFilterOwExperiment d) he hcoin
+  have how := S.succProbability_simFilterOwExperiment_le d A hq hmsg
+  linarith [mul_div_assoc (2 : ℝ) ((qG : ℝ) + qH) (Fintype.card M)]
 
 end Scheme
 

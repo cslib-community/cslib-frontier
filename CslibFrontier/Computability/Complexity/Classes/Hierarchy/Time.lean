@@ -39,7 +39,7 @@ of
 its input `x` on `x` for `J x.length` steps with the universal function, and negates the verdict;
 the diagonal function `Cslib.Complexity.diagonal` has the clock `2 ^ n`.
 `Cslib.Complexity.timeDiagonal J` applies it only when the framed description is short,
-`2 ^ |unframe x| ≤ |x|` (`Cslib.Complexity.Diagonal.shortDesc`, in
+`2 ^ |undelimit x| ≤ |x|` (`Cslib.Complexity.Diagonal.shortDesc`, in
 `CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc`), and answers `false`
 otherwise.
 Decoding a description of `L` bits takes time polynomial in `L`, of a degree fixed by the decoder,
@@ -239,8 +239,8 @@ theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) 
       (fun x => (x.length + 1) ^ 5 * (J x.length + 1) ^ 3)
       fun x => (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
-  have hu : ComputableInO unframe encBits encBits (fun x => x.length) fun x => x.length :=
-    ComputableInO.of_linear (.of_unframe fun _ => rfl)
+  have hu : ComputableInO undelimit encBits encBits (fun x => x.length) fun x => x.length :=
+    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
   have hdesc := hdec.inO.comp hu
   have hU := computableInO_universal.comp
     (hdesc.prod (Universal.computableInO_map_eBit.prod hJ.computableInO))
@@ -256,9 +256,9 @@ theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) 
     have hD := hcD x
     have hE := hcO x
     dsimp only [Function.comp_apply, encBits_apply] at hD hE
-    exact hK (D := descLen (decodeDesc (unframe x)))
+    exact hK (D := descLen (decodeDesc (undelimit x)))
       ((hcA _).trans (Nat.mul_le_mul_left _ ((of_decide_eq_true hs).trans (Nat.le_succ _))))
-      hD (length_encList_map_eBit_le x) (hC₂ _) (by rw [length_encPair, length_encPair]) hE
+      hD (length_encList_map_eBit_le x) (hC₂ _) (by rw [length_encProd, length_encProd]) hE
   have hW (x : List Bool) : x.length + 1 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
     (Nat.le_self_pow (by norm_num) _).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega)))
   have hW2 (x : List Bool) : (x.length + 1) ^ 2 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
@@ -289,21 +289,21 @@ theorem setOf_timeDiagonal_notMem_DTIME_of_frequently_le {f J : ℕ → ℕ}
   have hbase : 2 * code.length + 1 ≤ n := (Nat.le_add_right _ _).trans hn
   have hcode : 2 ^ code.length ≤ n := (Nat.le_add_left _ _).trans hn
   let pad := List.replicate (n - (2 * code.length + 1)) false
-  have hlen : (frame code ++ pad).length = n := by
-    simp only [List.length_append, length_frame, pad, List.length_replicate]; omega
-  have hshort : Diagonal.shortDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true := by
-    grind [Diagonal.shortDesc, unframe_frame_append]
-  have htime : c₁ * f (frame (eDesc (desc eS eBit tm)) ++ pad).length + c₂ ≤
-      J (frame (eDesc (desc eS eBit tm)) ++ pad).length := by
+  have hlen : (delimit code ++ pad).length = n := by
+    simp only [List.length_append, length_delimit, pad, List.length_replicate]; omega
+  have hshort : Diagonal.shortDesc (delimit (eDesc (desc eS eBit tm)) ++ pad) = true := by
+    grind [Diagonal.shortDesc, undelimit_delimit_append]
+  have htime : c₁ * f (delimit (eDesc (desc eS eBit tm)) ++ pad).length + c₂ ≤
+      J (delimit (eDesc (desc eS eBit tm)) ++ pad).length := by
     rw [hlen]
     exact (Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _))
       (le_max_right _ _)).trans htime
   obtain ⟨hhalt, hout⟩ := (htm _).runFrom_of_le htime
   have hd := clockedDiagonal_desc eS tm pad J hhalt hout
-  have hgx := hg (frame (eDesc (desc eS eBit tm)) ++ pad)
+  have hgx := hg (delimit (eDesc (desc eS eBit tm)) ++ pad)
   simp only [Set.mem_ofPred_eq, timeDiagonal, hshort, ↓reduceIte, hd] at hgx
   revert hgx
-  cases g (frame (eDesc (desc eS eBit tm)) ++ pad) <;> decide
+  cases g (delimit (eDesc (desc eS eBit tm)) ++ pad) <;> decide
 
 /-- **The diagonal argument for time.** Eventual domination of every linear time bound is a
 sufficient special case of diagonalization at arbitrarily large favorable lengths. -/

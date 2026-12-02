@@ -46,19 +46,19 @@ deterministic exponential-padding lemma
 
 A nondeterministic machine `ntm` decides `A` within time `t`. The padded problem
 `Turing.MultiTapeNTM.padded ntm c` consists of the bit words `x` such that some `c * |x|` coins
-encode an accepting computation of `ntm` on the word `unframe x` framed at the start of `x`, read
+encode an accepting computation of `ntm` on the word `undelimit x` framed at the start of `x`, read
 as coins of the choice table (`Turing.MultiTapeNTM.checkChoices`). The general certificate
 characterization `Turing.MultiTapeNTM.DecidesInTime.mem_iff_exists_checkChoices` lives with
 `checkChoices` in `CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic`. The padded
 problem is in `NP` with respect to `encBits` by definition: checking the coins is polynomial-time.
 If every computation path on
 `enc a` with at least `t a` steps has halted, and `c * |x|` is at least `M * t a` for the number
-`M` of actions, the padded word `x = frame (enc a) ++ u` is in the padded problem exactly when
-`a ∈ A` (`Turing.MultiTapeNTM.DecidesInTime.frame_append_mem_padded_iff`). So every problem in
-`NTIME t` is decided by a problem in `NP` on the words `frame (enc a) ++ u` with `t |enc a| ≤ |u|`
-(`Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`), and for exponential padding
+`M` of actions, the padded word `x = delimit (enc a) ++ u` is in the padded problem exactly when
+`a ∈ A` (`Turing.MultiTapeNTM.DecidesInTime.delimit_append_mem_padded_iff`). So every problem in
+`NTIME t` is decided by a problem in `NP` on the words `delimit (enc a) ++ u` with `t |enc a| ≤ |u|`
+(`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`), and for exponential padding
 `u = 1^{2 ^ f n}` the padded word is written within time `2 ^ O(f n)`
-(`Cslib.Complexity.exists_computableInO_frame_append_two_pow`).
+(`Cslib.Complexity.exists_computableInO_delimit_append_two_pow`).
 
 ## The translation lemma
 
@@ -78,7 +78,7 @@ problems on any type, under any encoding.
 
 The proof only uses the `P` decider of a padded problem on padded instances. So the translation
 lemma holds under the weaker hypothesis that every problem in `NP` agrees with some problem in `P`
-on the padded words `frame u ++ 1^{t |u|}`
+on the padded words `delimit u ++ 1^{t |u|}`
 (`Cslib.Complexity.NTIME_subset_iUnion_DTIME_of_agree_padded`). For exponential padding this is
 `Cslib.Complexity.ExpPaddedNPEasy`, the hypothesis that `NP` is easy on exponentially padded
 instances. It gives `NE ⊆ E` and `NEXP ⊆ EXP`, and it also follows from easiness of `NP` on
@@ -104,11 +104,11 @@ exponential padding yields an `NEXP` decider without a collapse hypothesis.
   `Cslib.Complexity.preimage_pad_prod_two_pow_mem_EXP`:
   unconditional exponential-padding pullback of `P` on paired inputs into `EXP`.
 * `Turing.MultiTapeNTM.padded_mem_NP`,
-  `Turing.MultiTapeNTM.DecidesInTime.frame_append_mem_padded_iff`: the padded problem is in `NP`,
+  `Turing.MultiTapeNTM.DecidesInTime.delimit_append_mem_padded_iff`: the padded problem is in `NP`,
   and decides the original problem on padded instances.
-* `Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`: every problem in `NTIME t`
+* `Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`: every problem in `NTIME t`
   is decided on instances padded by at least `t n` bits by a problem in `NP`.
-* `Cslib.Complexity.exists_computableInO_frame_append_two_pow`: exponentially padded instances
+* `Cslib.Complexity.exists_computableInO_delimit_append_two_pow`: exponentially padded instances
   are written within time `2 ^ O(f n)`.
 * `Cslib.Complexity.NTIME_subset_iUnion_DTIME_of_NP_subset_P`: the translation lemma;
   `Cslib.Complexity.NTIME_subset_iUnion_DTIME_of_agree_padded`: the same from agreement on padded
@@ -140,17 +140,17 @@ choice table, replays a computation path of `ntm` on the word framed at the star
 that halts with output `[true]`; the rest of the instance is padding. -/
 noncomputable def checkPadded (ntm : MultiTapeNTM k Bool State) (x : List Bool × List Bool) :
     Bool :=
-  ntm.checkChoices encBits (unframe x.1, x.2)
+  ntm.checkChoices encBits (undelimit x.1, x.2)
 
 /-- Checking a padded instance is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkPadded (ntm : MultiTapeNTM k Bool State) :
-    ComputableInPolyTime ntm.checkPadded (encPair encBits encBits) encBool := by
+    ComputableInPolyTime ntm.checkPadded (encProd encBits encBits) encBool := by
   exact ntm.computableInPolyTime_checkChoices.comp
-    ((ComputableInPolyTime.unframe.comp (.fst encBits encBits)).prod (.snd encBits encBits))
+    ((ComputableInPolyTime.undelimit.comp (.fst encBits encBits)).prod (.snd encBits encBits))
 
 /-- **The padded problem** of `ntm`: the bit words `x` such that some `c * |x|` coins encode an
-accepting computation of `ntm` on the word `unframe x` framed at the start of `x`. -/
+accepting computation of `ntm` on the word `undelimit x` framed at the start of `x`. -/
 def padded (ntm : MultiTapeNTM k Bool State) (c : ℕ) : Set (List Bool) :=
   {x | ∃ w : List Bool, w.length = c * x.length ∧ ntm.checkPadded (x, w) = true}
 
@@ -161,14 +161,15 @@ theorem padded_mem_NP (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     fun x => by simp [padded]⟩
 
 /-- **Padded instances.** If `ntm` decides `A` within `t`, then the padded word
-`frame (enc a) ++ u` is in the padded problem of `ntm` with `c` coins per bit exactly when `a ∈ A`,
-as soon as `c * |frame (enc a) ++ u|` is at least `M * t a`, for the number `M` of actions. -/
-theorem DecidesInTime.frame_append_mem_padded_iff {ntm : MultiTapeNTM k Bool State} {A : Set α}
+`delimit (enc a) ++ u` is in the padded problem of `ntm` with `c` coins per bit exactly when
+`a ∈ A`, as soon as `c * |delimit (enc a) ++ u|` is at least `M * t a`, for the number `M` of
+actions. -/
+theorem DecidesInTime.delimit_append_mem_padded_iff {ntm : MultiTapeNTM k Bool State} {A : Set α}
     {t : α → ℕ} (h : ntm.DecidesInTime enc A t) {a : α} {c : ℕ} {u : List Bool}
-    (hc : Nat.card (Turing.Action k Bool State) * t a ≤ c * (frame (enc a) ++ u).length) :
-    frame (enc a) ++ u ∈ ntm.padded c ↔ a ∈ A := by
+    (hc : Nat.card (Turing.Action k Bool State) * t a ≤ c * (delimit (enc a) ++ u).length) :
+    delimit (enc a) ++ u ∈ ntm.padded c ↔ a ∈ A := by
   rw [h.mem_iff_exists_checkChoices hc]
-  simp only [padded, checkPadded, unframe_frame_append, Set.mem_ofPred_eq]
+  simp only [padded, checkPadded, undelimit_delimit_append, Set.mem_ofPred_eq]
   rfl
 
 end Turing.MultiTapeNTM
@@ -182,14 +183,14 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
 /-! ### The translation lemma -/
 
 /-- **`NP` is easy on exponentially padded instances**: every problem `B ∈ NP` agrees with some
-problem `B' ∈ P` on the words `frame u ++ 1^m` with `2 ^ |u| ≤ m`. This holds if `NP ⊆ P`
+problem `B' ∈ P` on the words `delimit u ++ 1^m` with `2 ^ |u| ≤ m`. This holds if `NP ⊆ P`
 (`Cslib.Complexity.expPaddedNPEasy_of_NP_subset_P`), and also if every distributional `NP` problem
 with a polynomial-time computable ensemble has a polynomial-time heuristic scheme
 (`Cslib.Complexity.expPaddedNPEasy_of_DistNP_subset_HeurP`). It suffices for the padding
 arguments below. -/
 def ExpPaddedNPEasy : Prop :=
   ∀ B ∈ NP encBits, ∃ B' ∈ P encBits, ∀ (u : List Bool) (m : ℕ), 2 ^ u.length ≤ m →
-    (frame u ++ List.replicate m true ∈ B' ↔ frame u ++ List.replicate m true ∈ B)
+    (delimit u ++ List.replicate m true ∈ B' ↔ delimit u ++ List.replicate m true ∈ B)
 
 /-- If `NP ⊆ P`, then `NP` is easy on exponentially padded instances. -/
 theorem expPaddedNPEasy_of_NP_subset_P (hNP : NP encBits ⊆ P encBits) : ExpPaddedNPEasy :=
@@ -199,11 +200,11 @@ theorem expPaddedNPEasy_of_NP_subset_P (hNP : NP encBits ⊆ P encBits) : ExpPad
 
 /-- Framing an instance and appending `t |x|` ones costs linear time plus the cost of writing
 `t |x|` in unary. -/
-private theorem computableInO_frame_append_replicate {t : ℕ → ℕ} {T S : List Bool → ℕ}
+private theorem computableInO_delimit_append_replicate {t : ℕ → ℕ} {T S : List Bool → ℕ}
     (hpad : ComputableInO (fun x : List Bool => t x.length) encBits encUnary T S) :
-    ComputableInO (fun a => frame (enc a) ++ List.replicate (t (enc a).length) true) enc encBits
+    ComputableInO (fun a => delimit (enc a) ++ List.replicate (t (enc a).length) true) enc encBits
       (fun a => (enc a).length + T (enc a)) fun a => (enc a).length + S (enc a) :=
-  (ComputableInO.of_linear (.of_frame (f := id) (encMid := encFramed enc) fun _ => rfl)).append
+  (ComputableInO.of_linear (.of_delimit (f := id) (encMid := encDelimited enc) fun _ => rfl)).append
     (hpad.comp_enc enc) fun _ => rfl
 
 /-- Writing `2 ^ f |x|` in unary, for `f` polynomial-time in unary: compute `f |x|`, then double
@@ -234,15 +235,16 @@ private theorem padTime_add_one_le {n m d M : ℕ} (hn : n ≤ M) (hm : m ≤ M)
   omega
 
 /-- **Writing an exponentially padded instance.** If `f` is computable in unary in polynomial time
-and `n ≤ f n`, then `a ↦ frame (enc a) ++ 1^{2 ^ f |enc a|}` is computable within time
+and `n ≤ f n`, then `a ↦ delimit (enc a) ++ 1^{2 ^ f |enc a|}` is computable within time
 `O(2 ^ (d * f n))` for some `d`. -/
-theorem exists_computableInO_frame_append_two_pow {f : ℕ → ℕ}
+theorem exists_computableInO_delimit_append_two_pow {f : ℕ → ℕ}
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f encUnary encUnary) (hn : ∀ n, n ≤ f n) :
     ∃ (d : ℕ) (S : α → ℕ), ComputableInO
-      (fun a => frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true) enc encBits
+      (fun a => delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true) enc encBits
       (fun a => 2 ^ (d * f (enc a).length)) S := by
   obtain ⟨d, hpad⟩ := exists_computableInO_two_pow_length hf
-  refine ⟨d + 2, _, (computableInO_frame_append_replicate (t := fun n => 2 ^ f n) hpad).mono_time 4
+  refine ⟨d + 2, _,
+    (computableInO_delimit_append_replicate (t := fun n => 2 ^ f n) hpad).mono_time 4
     fun a => ?_⟩
   have := padTime_add_one_le (d := d) (hn (enc a).length) le_rfl
   rw [pow_add] at this
@@ -258,41 +260,41 @@ private theorem pow_le_two_pow_mul_of_add_one_le {L X d e : ℕ} (hL : L + 1 ≤
 
 /-- **Padding into `NP`.** A problem `A` decidable by a nondeterministic machine within time
 `O(t n)` is decided on padded instances by a problem in `NP`: some `B ∈ NP` contains
-`frame (enc a) ++ u`, for every padding `u` of length at least `t |enc a|`, exactly when `a ∈ A`.
+`delimit (enc a) ++ u`, for every padding `u` of length at least `t |enc a|`, exactly when `a ∈ A`.
 The problem `B` is the padded problem of the machine (`Turing.MultiTapeNTM.padded`). -/
-theorem exists_mem_NP_frame_append_mem_iff_of_mem_NTIME {A : Set α} {t : ℕ → ℕ}
+theorem exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME {A : Set α} {t : ℕ → ℕ}
     (hA : A ∈ NTIME enc t) :
     ∃ B ∈ NP encBits, ∀ (a : α) (u : List Bool), t (enc a).length ≤ u.length →
-      (frame (enc a) ++ u ∈ B ↔ a ∈ A) := by
+      (delimit (enc a) ++ u ∈ B ↔ a ∈ A) := by
   obtain ⟨c₁, c₂, k, State, hfinite, ntm, hA⟩ := hA
   refine ⟨ntm.padded (Nat.card (Turing.Action k Bool State) * (c₁ + c₂)), ntm.padded_mem_NP _,
-    fun a u hu => hA.frame_append_mem_padded_iff ?_⟩
-  simp only [List.length_append, length_frame, Nat.mul_assoc]
+    fun a u hu => hA.delimit_append_mem_padded_iff ?_⟩
+  simp only [List.length_append, length_delimit, Nat.mul_assoc]
   exact Nat.mul_le_mul_left _ (by nlinarith)
 
 /-- **The translation lemma on padded instances.** Suppose every problem in `NP` agrees with some
-problem in `P` on the words `frame u ++ 1^{t |u|}`, and `t n` is computable in unary from any word
+problem in `P` on the words `delimit u ++ 1^{t |u|}`, and `t n` is computable in unary from any word
 of length `n` within time `O(T n)`. Then every problem decidable by a nondeterministic machine
 within time `O(t n)` is decidable deterministically within time `O((n + T n + 1) ^ d)` for some
 `d`: the padded problem with padding `t n` agrees with a problem in `P` on padded instances, and
 the padding is written within time `O(n + T n)`. -/
 theorem NTIME_subset_iUnion_DTIME_of_agree_padded {t T : ℕ → ℕ}
     (hNP : ∀ B ∈ NP encBits, ∃ B' ∈ P encBits, ∀ u : List Bool,
-      (frame u ++ List.replicate (t u.length) true ∈ B' ↔
-        frame u ++ List.replicate (t u.length) true ∈ B))
+      (delimit u ++ List.replicate (t u.length) true ∈ B' ↔
+        delimit u ++ List.replicate (t u.length) true ∈ B))
     {S : List Bool → ℕ}
     (hpad : Turing.MultiTapeTM.ComputableInO (fun x : List Bool => t x.length) encBits encUnary
       (fun x => T x.length) S) :
     NTIME enc t ⊆ ⋃ d, DTIME enc fun n => (n + T n + 1) ^ d := by
   intro A hA
-  obtain ⟨B, hB, hAB⟩ := exists_mem_NP_frame_append_mem_iff_of_mem_NTIME hA
+  obtain ⟨B, hB, hAB⟩ := exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME hA
   obtain ⟨B', hB', hagree⟩ := hNP B hB
   obtain ⟨d, hd⟩ := mem_P_iff_exists_mem_DTIME.mp hB'
   -- the reduction: frame the instance and append `t n` ones
-  let g (a : α) : List Bool := frame (enc a) ++ List.replicate (t (enc a).length) true
+  let g (a : α) : List Bool := delimit (enc a) ++ List.replicate (t (enc a).length) true
   have hg : ComputableInO g enc encBits (fun a => (enc a).length + T (enc a).length)
       fun a => (enc a).length + S (enc a) :=
-    computableInO_frame_append_replicate hpad
+    computableInO_delimit_append_replicate hpad
   obtain ⟨c', hc'⟩ := hpad.length_le_time
   have hlen (a : α) : (g a).length = 2 * (enc a).length + 1 + t (enc a).length := by simp [g]
   have ht (a : α) : t (enc a).length ≤ c' * (T (enc a).length + 1) := by
@@ -500,13 +502,13 @@ theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool
     _ = (2 * c₀ + 4 + c₁ * (c₀ + 1) ^ d₁) * X ^ (d₁ + 1) + 0 := by ring
 
 /-- Pulling back `B ∈ NP encBits` along the exponential-padding map
-`a ↦ frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true`, where `f` is polynomial-time in
+`a ↦ delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true`, where `f` is polynomial-time in
 unary with `n ≤ f n`, gives a problem in `NEXP enc`. -/
 theorem preimage_pad_mem_NEXP {B : Set (List Bool)} (hB : B ∈ NP encBits) {f : ℕ → ℕ}
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f encUnary encUnary) (hn : ∀ n, n ≤ f n) :
-    (fun a : α => frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true) ⁻¹' B ∈
+    (fun a : α => delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true) ⁻¹' B ∈
       NEXP enc := by
-  obtain ⟨d, S, hg⟩ := exists_computableInO_frame_append_two_pow (enc := enc) hf hn
+  obtain ⟨d, S, hg⟩ := exists_computableInO_delimit_append_two_pow (enc := enc) hf hn
   obtain ⟨D, hD⟩ := preimage_mem_NTIME_of_mem_NP hB (T₀ := fun n => 2 ^ (d * f n)) hg
   -- the padded instance is written within time `2 ^ O(f n)`, and `f` is polynomially bounded
   have := hf.polynomiallyBounded
@@ -535,25 +537,25 @@ theorem preimage_append_two_pow_mem_NEXP {B : Set (List Bool)} (hB : B ∈ NP en
   have := padTime_add_one_le (d := 0) (le_refl n) (le_refl n)
   simp only [pow_zero, zero_add, T₀] at this ⊢; omega
 
-/-- Pulling back `B ∈ P (encPair encBits encBits)` along
-`(a, y) ↦ (frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true, y)`, where `f` is
-polynomial-time in unary, gives a problem in `EXP (encPair enc encBits)`. -/
+/-- Pulling back `B ∈ P (encProd encBits encBits)` along
+`(a, y) ↦ (delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true, y)`, where `f` is
+polynomial-time in unary, gives a problem in `EXP (encProd enc encBits)`. -/
 theorem preimage_pad_prod_id_mem_EXP {B : Set (List Bool × List Bool)}
-    (hB : B ∈ P (encPair encBits encBits)) {f : ℕ → ℕ}
+    (hB : B ∈ P (encProd encBits encBits)) {f : ℕ → ℕ}
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f encUnary encUnary) :
     (fun p : α × List Bool =>
-      (frame (enc p.1) ++ List.replicate (2 ^ f (enc p.1).length) true, p.2)) ⁻¹' B ∈
-      EXP (encPair enc encBits) := by
+      (delimit (enc p.1) ++ List.replicate (2 ^ f (enc p.1).length) true, p.2)) ⁻¹' B ∈
+      EXP (encProd enc encBits) := by
   obtain ⟨d, hd⟩ := mem_P_iff_exists_mem_DTIME.mp hB
   obtain ⟨d₀, hpad⟩ := exists_computableInO_two_pow_length hf
-  have hg := ((computableInO_frame_append_replicate (t := fun n => 2 ^ f n) hpad).comp
+  have hg := ((computableInO_delimit_append_replicate (t := fun n => 2 ^ f n) hpad).comp
     (ComputableInO.fst enc encBits)).prod (ComputableInO.snd enc encBits)
   -- `f` is bounded by a monotone polynomial
   obtain ⟨c, e, hce⟩ := polynomiallyBounded_iff_le.mp hf.polynomiallyBounded
   refine DTIME_two_pow_subset_EXP (h := fun N => (d₀ + d + 2) * (N + c * (N + 1) ^ e + 3))
     (by fun_prop) (preimage_mem_DTIME (C := 4) hd hg fun p => ?_)
   set n := (enc p.1).length
-  set N := (encPair enc encBits p).length
+  set N := (encProd enc encBits p).length
   have hnN : 2 * n + 1 + p.2.length = N := by simp [N, n]
   set X := N + c * (N + 1) ^ e with hX
   have hfX : f n ≤ X := (hce n).trans
@@ -564,29 +566,29 @@ theorem preimage_pad_prod_id_mem_EXP {B : Set (List Bool × List Bool)}
   have hXE : 2 ^ X ≤ 2 ^ E := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
   have hT := (padTime_add_one_le (n := n) (d := d₀) (by omega) hfX).trans
     (Nat.pow_le_pow_right (by norm_num) (by nlinarith : (d₀ + 2) * X + 2 ≤ E))
-  have hlen : (encPair encBits encBits
-      (frame (enc p.1) ++ List.replicate (2 ^ f n) true, p.2)).length + 1 ≤ 2 ^ (X + 3) := by
+  have hlen : (encProd encBits encBits
+      (delimit (enc p.1) ++ List.replicate (2 ^ f n) true, p.2)).length + 1 ≤ 2 ^ (X + 3) := by
     have h2f : 2 ^ f n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) hfX
-    simp only [length_encPair, encBits_apply, List.length_append, length_frame,
+    simp only [length_encProd, encBits_apply, List.length_append, length_delimit,
       List.length_replicate, pow_add]
     omega
   have hpow := pow_le_two_pow_mul_of_add_one_le (d := d) (e := d₀ + d + 2) hlen (by omega)
   rw [← hE] at hpow; omega
 
-/-- Pulling back `B ∈ P (encPair encBits encUnary)` along
-`a ↦ (frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true, 2 ^ g (enc a).length)`, where
+/-- Pulling back `B ∈ P (encProd encBits encUnary)` along
+`a ↦ (delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true, 2 ^ g (enc a).length)`, where
 `f` and `g` are polynomial-time in unary with `n ≤ f n`, gives a problem in `EXP enc`. -/
 theorem preimage_pad_prod_two_pow_mem_EXP {B : Set (List Bool × ℕ)}
-    (hB : B ∈ P (encPair encBits encUnary)) {f g : ℕ → ℕ}
+    (hB : B ∈ P (encProd encBits encUnary)) {f g : ℕ → ℕ}
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f encUnary encUnary) (hnf : ∀ n, n ≤ f n)
     (hg : Turing.MultiTapeTM.ComputableInPolyTime g encUnary encUnary) :
     (fun a : α =>
-      (frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true,
+      (delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true,
         2 ^ g (enc a).length)) ⁻¹' B ∈ EXP enc := by
   obtain ⟨d, hd⟩ := mem_P_iff_exists_mem_DTIME.mp hB
   obtain ⟨d₀, hpad_f⟩ := exists_computableInO_two_pow_length hf
   obtain ⟨d₁, hpad_g⟩ := exists_computableInO_two_pow_length hg
-  have hφ := (computableInO_frame_append_replicate (t := fun n => 2 ^ f n) hpad_f).prod
+  have hφ := (computableInO_delimit_append_replicate (t := fun n => 2 ^ f n) hpad_f).prod
     (hpad_g.comp_enc enc)
   have := hf.polynomiallyBounded
   have := hg.polynomiallyBounded
@@ -602,11 +604,11 @@ theorem preimage_pad_prod_two_pow_mem_EXP {B : Set (List Bool × ℕ)}
     (Nat.pow_le_pow_right (by norm_num) (by nlinarith : (d₀ + 2) * X + 2 ≤ E))
   have hT_g := (padTime_add_one_le (d := d₁) hnX (Nat.le_add_left (g n) (f n))).trans
     (Nat.pow_le_pow_right (by norm_num) (by nlinarith : (d₁ + 2) * X + 2 ≤ E))
-  have hlen : (encPair encBits encUnary
-      (frame (enc a) ++ List.replicate (2 ^ f n) true, 2 ^ g n)).length + 1 ≤ 2 ^ (X + 3) := by
+  have hlen : (encProd encBits encUnary
+      (delimit (enc a) ++ List.replicate (2 ^ f n) true, 2 ^ g n)).length + 1 ≤ 2 ^ (X + 3) := by
     have h2f : 2 ^ f n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_right _ _)
     have h2g : 2 ^ g n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_left _ _)
-    simp only [length_encPair, encBits_apply, encUnary_apply, List.length_append, length_frame,
+    simp only [length_encProd, encBits_apply, encUnary_apply, List.length_append, length_delimit,
       List.length_replicate, pow_add]
     omega
   have hpow := pow_le_two_pow_mul_of_add_one_le (d := d) (e := d₀ + d₁ + d + 2) hlen (by omega)

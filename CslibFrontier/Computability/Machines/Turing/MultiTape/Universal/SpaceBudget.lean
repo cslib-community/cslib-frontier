@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -67,8 +66,8 @@ The fold reuses the parts of the in-place fold (`Turing.MultiTapeTM.Universal.fo
 `Turing.MultiTapeTM.Universal.stepAt`, `Turing.MultiTapeTM.Universal.foldEnd`) on the state of the
 in-place fold, and its proof of computability adapts that of
 `Turing.MultiTapeTM.Universal.computableInTimeAndSpace_universal_inPlace`, by Christian
-Reitwiessner. The events of the input (`Turing.MultiTapeTM.Universal.inTr_events_frame`) and the
-parts the initial state reads (`Turing.MultiTapeTM.Universal.extractT_run_frame`) are those of the
+Reitwiessner. The events of the input (`Turing.MultiTapeTM.Universal.inTr_events_delimit`) and the
+parts the initial state reads (`Turing.MultiTapeTM.Universal.extractT_run_delimit`) are those of the
 in-place fold, since the encoding `Turing.MultiTapeTM.Universal.eInS` only appends a budget to the
 number of steps.
 
@@ -248,7 +247,7 @@ private theorem passState_foldS (t i : ℕ) :
 
 /-- The events of the encoded input of `budgetedUniversal` are the events of the symbols of `x`. -/
 private theorem events_eInS (t : ℕ) : inTr.events (eInS (d, x, t, b)) = events x :=
-  inTr_events_frame _ _ _
+  inTr_events_delimit _ _ _
 
 /-! ### The size of the states -/
 
@@ -318,7 +317,7 @@ private lemma foldInitS_inO : ComputableInO foldInitS eInS eSSt
     fun i => (encPair eDesc (encPair encNat encUnary) (i.1, i.2.2)).length + 1 := by
   have hext := ComputableInO.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ × ℕ =>
     (i.1, i.2.2)) (encIn := eInS) (encOut := encPair eDesc (encPair encNat encUnary)) fun i =>
-    (extractT_run_frame (eDesc i.1) (encList encUnary i.2.1) (encPair encNat encUnary i.2.2)).symm
+    (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encPair encNat encUnary i.2.2)).symm
   have hd := fst eDesc (encPair encNat encUnary)
   have hr := snd eDesc (encPair encNat encUnary)
   have hg := ((hd.prod (init_inO.comp hd)).prod
@@ -498,7 +497,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
     ComputableInTimeAndSpace budgetedUniversal eInS eOut
       (fun i => c * ((i.2.2.1 + 1) * ((eInS i).length + 1) ^ 2 * (budgetSpace i + 1) ^ 3))
       (fun i => c * (budgetSpace i + 1)) := by
-  refine Exists.elim (ComputableTidilyInTimeAndSpace.multiPassFold_translate inTr
+  refine Exists.elim (ComputableInTimeAndSpace.multiPassFold_translate inTr
     (encQ := encFinEnum InState) foldInitS_inO foldNextS_inO
     (const (encIn := eSSt) (encMid := encBits) ([] : List Bool)) foldEndS_inO foldContS_inO
     foldFinishS_inO (passes := fun i => i.2.2.1 - 1) (g := budgetedUniversal) (encOut := eOut) ?_ ?_
@@ -550,7 +549,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_8 =>
     rintro ⟨d, x, t, b⟩
     simpa only [streamState_zero] using length_eSSt_le' d x b t (t - 1 + 1) 0
-  refine ⟨20 * c, (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono
+  refine ⟨20 * c, h.mono
     (fun i => ?_) fun i => ?_⟩
   all_goals
     obtain ⟨d, x, t, b⟩ := i

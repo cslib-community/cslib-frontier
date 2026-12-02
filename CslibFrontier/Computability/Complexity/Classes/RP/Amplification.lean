@@ -73,13 +73,13 @@ theorem decidesWithOneSidedError_repeatAny_of_inv_bound {α : Type} (enc : α �
 (`Cslib.Complexity.repeatAny`) remains computable in polynomial time with the same oracle. -/
 theorem computableInPolyTimeWithOracle_repeatAny {α : Type} {enc : α ↪ List Bool}
     {X : Set (List Bool)} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTimeWithOracle X V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTimeWithOracle X V (encProd enc encBits) encBool)
     (q p : Polynomial ℕ) :
     ComputableInPolyTimeWithOracle X (Cslib.Complexity.repeatAny enc q p V)
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   obtain ⟨progV, hprogV_ppt, hprogV_eq⟩ := hV
-  let encX := encPair enc encBits
-  let encS := encPair encUnary encBool
+  let encX := encProd enc encBits
+  let encS := encProd encUnary encBool
   let count (x : α × List Bool) : ℕ := q.eval (enc x.1).length
   let width (x : α × List Bool) : ℕ := p.eval (enc x.1).length
   let rows (x : α × List Bool) : List (List Bool) :=
@@ -96,37 +96,37 @@ theorem computableInPolyTimeWithOracle_repeatAny {α : Type} {enc : α ↪ List 
     ComputableInPolyTime.const (0, false)
   have harg_pt : ComputableInPolyTime
       (fun pair : (α × List Bool) × (ℕ × Bool) => (pair.1.1, (rows pair.1).getD pair.2.1 []))
-      (encPair encX encS) (encPair enc encBits) := by
+      (encProd encX encS) (encProd enc encBits) := by
     have h1 : ComputableInPolyTime (fun pair : (α × List Bool) × (ℕ × Bool) => pair.1.1)
-        (encPair encX encS) enc :=
+        (encProd encX encS) enc :=
       (ComputableInPolyTime.fst enc encBits).comp (.fst _ _)
     have h2 : ComputableInPolyTime
         (fun pair : (α × List Bool) × (ℕ × Bool) => (rows pair.1).getD pair.2.1 [])
-        (encPair encX encS) encBits := by
+        (encProd encX encS) encBits := by
       have hr : ComputableInPolyTime (fun pair : (α × List Bool) × (ℕ × Bool) => rows pair.1)
-          (encPair encX encS) (encList encBits) := hrows_pt.comp (.fst _ _)
+          (encProd encX encS) (encList encBits) := hrows_pt.comp (.fst _ _)
       have hi : ComputableInPolyTime (fun pair : (α × List Bool) × (ℕ × Bool) => pair.2.1)
-          (encPair encX encS) encUnary :=
+          (encProd encX encS) encUnary :=
         (ComputableInPolyTime.fst encUnary encBool).comp (.snd _ _)
       exact (ComputableInPolyTime.listGetD (encA := encBits) ([] : List Bool)).comp (hr.prod hi)
     exact h1.prod h2
   have hpost_pt : ComputableInPolyTime
       (fun pair : ((α × List Bool) × (ℕ × Bool)) × Bool => (pair.1.2.1 + 1, pair.1.2.2 || pair.2))
-      (encPair (encPair encX encS) encBool) encS := by
+      (encProd (encProd encX encS) encBool) encS := by
     have hs1 : ComputableInPolyTime
         (fun pair : ((α × List Bool) × (ℕ × Bool)) × Bool => pair.1.2.1 + 1)
-        (encPair (encPair encX encS) encBool) encUnary :=
+        (encProd (encProd encX encS) encBool) encUnary :=
       ComputableInPolyTime.unary_add'
         ((ComputableInPolyTime.fst encUnary encBool).comp
           ((ComputableInPolyTime.snd encX encS).comp (.fst _ _))) (.const 1)
     have hs2 : ComputableInPolyTime
         (fun pair : ((α × List Bool) × (ℕ × Bool)) × Bool => pair.1.2.2 || pair.2)
-        (encPair (encPair encX encS) encBool) encBool :=
+        (encProd (encProd encX encS) encBool) encBool :=
       ComputableInPolyTime.bool_or.comp
         (((ComputableInPolyTime.snd encUnary encBool).comp
           ((ComputableInPolyTime.snd encX encS).comp (.fst _ _))).prod (.snd _ _))
     exact hs1.prod hs2
-  have hstep_ppt : Probability.IsOraclePPTOn (encPair encX encS) encS
+  have hstep_ppt : Probability.IsOraclePPTOn (encProd encX encS) encS
       (fun pair => OracleComp.interpret ProbOracleComp.query
         (step pair.1 pair.2)) := by
     have h1 := (hprogV_ppt.preprocess harg_pt).map_with
@@ -139,7 +139,7 @@ theorem computableInPolyTimeWithOracle_repeatAny {α : Type} {enc : α ↪ List 
     refine ⟨fun n => 2 * q.eval n + 10, by fun_prop, fun x => ?_⟩
     dsimp only [count]
     have hmono : q.eval (enc x.1).length ≤ q.eval (encX x).length :=
-      Polynomial.eval_mono q (length_le_encPair_left enc encBits x)
+      Polynomial.eval_mono q (length_le_encProd_left enc encBits x)
     omega
   have hiter := (Probability.IsOraclePPTOn.iterateWith_spec
     (step := fun x s => OracleComp.interpret ProbOracleComp.query (step x s))
@@ -152,8 +152,8 @@ theorem computableInPolyTimeWithOracle_repeatAny {α : Type} {enc : α ↪ List 
       exact congrArg (· + 1) hs)
     hsize_poly
     (fun x i s hi hs => by
-      simp only [encS, encPair_apply, encUnary_apply, encBool_apply, List.length_append,
-        length_frame, List.length_replicate, List.length_cons, List.length_nil]
+      simp only [encS, encProd_apply, encUnary_apply, encBool_apply, List.length_append,
+        length_delimit, List.length_replicate, List.length_cons, List.length_nil]
       omega)).1
   refine ⟨fun x => Prod.snd <$> OracleComp.iterate (count x) (step x) (0, false),
     ?_, fun x => ?_⟩

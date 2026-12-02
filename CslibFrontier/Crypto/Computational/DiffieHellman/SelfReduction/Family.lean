@@ -143,7 +143,7 @@ variable (F : PrimeOrderGroupFamily)
 unary and the group parameters, each framed, then the instance word. It is the input encoding in
 `DiscreteLog`. -/
 abbrev encDiscreteLogInput : ℕ × F.Desc × List Bool ↪ List Bool :=
-  encPair encUnary (encPair F.encDesc encBits)
+  encProd encUnary (encProd F.encDesc encBits)
 
 /-- One masked call of a word-level discrete-logarithm adversary on the input word `x.2`: draw
 `σ` with `sampleExp`, run the adversary on `x.2 + σ • g` computed with `F.add` and `F.smul`, and
@@ -224,13 +224,13 @@ theorem isPPTOn_dlSelfReduceAdversary
   · have hbits : ComputableInPolyTime Nat.bits encNat encBits := .of_eq fun _ => rfl
     have hq : ComputableInPolyTime
         (fun pair : ((ℕ × F.Desc × List Bool) × ℕ) × List Bool => F.order pair.1.1.2.1)
-        (encPair (encPair F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
+        (encProd (encProd F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
     have hσ : ComputableInPolyTime
         (fun pair : ((ℕ × F.Desc × List Bool) × ℕ) × List Bool => pair.1.2)
-        (encPair (encPair F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
+        (encProd (encProd F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
     have hguess : ComputableInPolyTime
         (fun pair : ((ℕ × F.Desc × List Bool) × ℕ) × List Bool => ofBits pair.2)
-        (encPair (encPair F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
+        (encProd (encProd F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
     exact hbits.comp (hguess.binary_add' (hq.binary_sub' (hσ.binary_mod' hq)))
   · simp
 
@@ -243,7 +243,7 @@ theorem isPPTOn_dlSelfReduceRetryAdversary
     {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary encUnary) :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun input => F.dlSelfReduceRetryAdversary adversary k input.1 input.2) := by
-  have hattempt : IsPPTOn F.encDiscreteLogInput (encPair encBool encBits)
+  have hattempt : IsPPTOn F.encDiscreteLogInput (encProd encBool encBits)
       (fun input => F.dlSelfReduceAttempt adversary input.1 input.2) :=
     ((F.isPPTOn_dlSelfReduceAdversary hA).map_with
       (f := fun input out => (decide (F.smul (input.2.1, ofBits out,
@@ -283,7 +283,7 @@ theorem isPPT_cdhSelfReduceAdversary {adversary : F.CDHAdversary} (hA : adversar
       (hx : ComputableInPolyTime x enc F.encCDHInput) :
       IsPPTOn enc encNat fun a => F.sampleExp (x a).secParam (x a).groupParameters :=
     F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  let E := encPair (encPair F.encCDHInput encNat) encNat
+  let E := encProd (encProd F.encCDHInput encNat) encNat
   have hx : ComputableInPolyTime (fun p : (F.CDHInput × ℕ) × ℕ => p.1.1) E F.encCDHInput := by
     fun_prop
   have hd := F.encCDHInput_groupParameters_polyTime hx
@@ -301,9 +301,9 @@ theorem isPPT_cdhSelfReduceAdversary {adversary : F.CDHAdversary} (hA : adversar
     (computableInPolyTime_encode_natCast_smul hd hρ hv))
     (computableInPolyTime_encode_natCast_smul hd (hρ.binary_mul' hτ) hg)
   have hfst : ComputableInPolyTime (fun pair : ((F.CDHInput × ℕ) × ℕ) × List Bool => pair.1)
-      (encPair E encBits) E := by fun_prop
+      (encProd E encBits) E := by fun_prop
   have hsnd : ComputableInPolyTime (fun pair : ((F.CDHInput × ℕ) × ℕ) × List Bool => pair.2)
-      (encPair E encBits) encBits := by fun_prop
+      (encProd E encBits) encBits := by fun_prop
   have key : IsPPTOn F.encCDHInput encBits fun x : F.CDHInput =>
       F.sampleExp x.secParam x.groupParameters >>= fun ρ =>
       F.sampleExp x.secParam x.groupParameters >>= fun τ =>

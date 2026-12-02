@@ -160,7 +160,7 @@ open Turing MultiTapeTM Reader Iter in
 /-- `Reader.encCtlTuple` preserves the right-nested 4-tuple wire layout `(tag, n₁, n₂, acc)`. -/
 example (tag : Fin 7) (n₁ n₂ : ℕ) (acc : List ℕ) :
     encCtlTuple ⟨tag, n₁, n₂, acc⟩ =
-      encPair (encFinEnum (Fin 7)) (encPair encNat (encPair encNat (encList encNat)))
+      encProd (encFinEnum (Fin 7)) (encProd encNat (encProd encNat (encList encNat)))
         (tag, n₁, n₂, acc) :=
   rfl
 
@@ -170,9 +170,9 @@ open Turing MultiTapeTM Reader Iter in
 example (ell height p : ℕ) (regs : Regs) (stack : List Frame) (mode : Mode)
     (tag : Fin 7) (n₁ n₂ : ℕ) (acc : List ℕ) :
     encTuple ⟨ell, height, p, regs, stack, mode, ⟨tag, n₁, n₂, acc⟩⟩ =
-      encPair (encPair (encPair encNat (encPair encNat encNat)) encRegs)
-        (encPair (encPair (encList encFrame) encMode)
-          (encPair (encFinEnum (Fin 7)) (encPair encNat (encPair encNat (encList encNat)))))
+      encProd (encProd (encProd encNat (encProd encNat encNat)) encRegs)
+        (encProd (encProd (encList encFrame) encMode)
+          (encProd (encFinEnum (Fin 7)) (encProd encNat (encProd encNat (encList encNat)))))
         (((ell, height, p), regs), (stack, mode), (tag, n₁, n₂, acc)) :=
   rfl
 

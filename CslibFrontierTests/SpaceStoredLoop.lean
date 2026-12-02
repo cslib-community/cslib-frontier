@@ -48,7 +48,7 @@ example : step (⟨2, 4⟩, [true, false, true]) = none := rfl
 /-- The body within its budget: the leaves are the registers and the counting routine on the
 input, and `space` composes the rest. -/
 theorem step_inSpace :
-    ComputableInSpace step (encPair encPow encBits) (encOption encPow) budget := by
+    ComputableInSpace step (encProd encPow encBits) (encOption encPow) budget := by
   have hreg := ComputableInSpace.budget_registers (encR := encPow) (encA := encBits)
     (Bs := budget) (.refl _)
   have hcount := ComputableInSpace.budget_ofInput (encR := encPow) (Bs := budget)
@@ -61,7 +61,7 @@ theorem length_encPow_le {j ℓ : ℕ} (hj : j ≤ ℓ + 1) :
     (length_encNat_le_log2 le_rfl).trans (Nat.add_le_add_right (Nat.log2_le_self j) 1)
   have h₂ : (encNat (2 ^ j)).length = j + 1 := by
     rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_pow]
-  simp only [encPow_apply, encPowFields, length_encPair, h₂]
+  simp only [encPow_apply, encPowFields, length_encProd, h₂]
   omega
 
 /-- **The binary length of the number of ones of a word** is computable within logarithmic

@@ -54,39 +54,39 @@ example (n s : ℕ) : 2 * CyclotomicRing.degree (Parameters.exponent n s) =
 -- The registered certificates compose under `fun_prop`, here on the shifted input of the final
 -- generator.
 example : ComputableInPolyTime (fun p : ℕ × ℕ => generatorParameters (p.1 + 1) (p.2 + 1))
-    (encPair encUnary encUnary)
-    (encPair encUnary (encPair encUnary (encPair encUnary (encPair encUnary
-      (encPair encUnary encUnary))))) :=
+    (encProd encUnary encUnary)
+    (encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
+      (encProd encUnary encUnary))))) :=
   computableInPolyTime_generatorParameters.comp (g := fun p : ℕ × ℕ => (p.1 + 1, p.2 + 1))
     (by fun_prop)
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => (hittingList (p.1 + 1) (p.2 + 1)).dimension)
-    (encPair encUnary encUnary) encUnary :=
+    (encProd encUnary encUnary) encUnary :=
   computableInPolyTime_hittingList_dimension.comp (g := fun p : ℕ × ℕ => (p.1 + 1, p.2 + 1))
     (by fun_prop)
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => (hittingList (p.1 + 1) (p.2 + 1)).dimension + 1)
-    (encPair encUnary encUnary) encNat :=
+    (encProd encUnary encUnary) encNat :=
   (ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)).comp
     (computableInPolyTime_hittingList_dimension_binary.comp
       (g := fun p : ℕ × ℕ => (p.1 + 1, p.2 + 1)) (by fun_prop))
 
 example : ComputableInPolyTime
-    (fun p : ℕ × ℕ => Parameters.gridSize (p.1 + 1) (p.2 + 1)) (encPair encUnary encUnary)
+    (fun p : ℕ × ℕ => Parameters.gridSize (p.1 + 1) (p.2 + 1)) (encProd encUnary encUnary)
     encUnary := by
   apply computableInPolyTime_gridSize <;> fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ => Parameters.truncation (p.1 + 1) (p.2 + 1) *
       CyclotomicRing.degree (Parameters.exponent (p.1 + 1) (p.2 + 1)))
-    (encPair encUnary encUnary) encUnary := by
+    (encProd encUnary encUnary) encUnary := by
   have ht : ComputableInPolyTime
       (fun p : ℕ × ℕ => Parameters.truncation (p.1 + 1) (p.2 + 1))
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
     apply computableInPolyTime_truncation <;> fun_prop
   have hd : ComputableInPolyTime
       (fun p : ℕ × ℕ => CyclotomicRing.degree (Parameters.exponent (p.1 + 1) (p.2 + 1)))
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
     apply computableInPolyTime_degree <;> fun_prop
   fun_prop
 

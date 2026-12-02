@@ -255,7 +255,7 @@ theorem computableInPolyTime_encryptEntry
   have hterm : ComputableInPolyTime
       (fun p : α × ℕ => if (coins p.1).getD p.2 false
         then Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (publicWord p.1) p.2 (j p.1) else 0)
-      (encPair input encUnary) encNat :=
+      (encProd input encUnary) encNat :=
     ((bitsGetD false).comp ((hcoins.comp (fst input encUnary)).prod (snd input encUnary))).ite'
       (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop)
         (snd input encUnary) (by fun_prop)) (const 0)

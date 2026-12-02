@@ -120,7 +120,7 @@ abbrev TaggedHistory := List TaggedEntry
 
 /-- Encoding of a tagged transcript entry, with the channel index in unary. -/
 abbrev encTaggedEntry : TaggedEntry ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 /-- Encoding of multi-channel tagged transcripts. -/
 abbrev encTaggedHistory : TaggedHistory ↪ List Bool := encList encTaggedEntry
@@ -146,7 +146,7 @@ theorem projHistory_cons_of_ne {i j : ℕ} (hne : j ≠ i) (my : List Bool × Li
 @[fun_prop]
 theorem computableInPolyTime_projHistory :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : ℕ × TaggedHistory => projHistory p.1 p.2)
-      (encPair encUnary encTaggedHistory) encHistory := by
+      (encProd encUnary encTaggedHistory) encHistory := by
   unfold projHistory
   fun_prop
 
@@ -195,31 +195,31 @@ theorem consistentHistStep_suffix {h₂ : History} {s : History × Bool × Bool}
 @[fun_prop]
 theorem computableInPolyTime_consistentHist :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : History × History => consistentHist p.1 p.2)
-      (encPair encHistory encHistory) encBool := by
+      (encProd encHistory encHistory) encBool := by
   have hstep : ComputableInPolyTime
       (fun q : (History × Bool × Bool) × (List Bool × List Bool) => consistentHistStep q.1 q.2)
-      (encPair (encPair encHistory (encPair encBool encBool)) (encPair encBits encBits))
-      (encPair encHistory (encPair encBool encBool)) := by
+      (encProd (encProd encHistory (encProd encBool encBool)) (encProd encBits encBits))
+      (encProd encHistory (encProd encBool encBool)) := by
     unfold consistentHistStep
     fun_prop
-  have hfold := (foldl_spec (encIn := encPair encHistory encHistory)
-    (encA := encPair encBits encBits) (encL := encHistory)
-    (encB := encPair encHistory (encPair encBool encBool))
+  have hfold := (foldl_spec (encIn := encProd encHistory encHistory)
+    (encA := encProd encBits encBits) (encL := encHistory)
+    (encB := encProd encHistory (encProd encBool encBool))
     (list := Prod.fst) (init := fun p => (p.2, true, true)) (step := consistentHistStep)
     (by fun_prop) (by fun_prop) hstep
     (fun p _ s => s.1 <:+ p.2)
     (fun p => List.suffix_refl p.2)
     (fun _ _ s e₁ _ hs => consistentHistStep_suffix hs e₁)
-    (size := fun p => 2 * (encPair encHistory encHistory p).length + 6)
+    (size := fun p => 2 * (encProd encHistory encHistory p).length + 6)
     (PolyBounded.of_forall_le 8 1 fun p => by simp only [pow_one]; lia)
     (fun p _ s _ hs => by
-      have hlen := length_encList_sublist (encPair encBits encBits) hs.sublist
-      have hp := length_le_encPair_right encHistory encHistory p
-      simp only [length_encPair, encBool_apply, List.length_singleton]
+      have hlen := length_encList_sublist (encProd encBits encBits) hs.sublist
+      have hp := length_le_encProd_right encHistory encHistory p
+      simp only [length_encProd, encBool_apply, List.length_singleton]
       lia)).1
   have hres : ComputableInPolyTime
       (fun p : History × History => (p.1.foldl consistentHistStep (p.2, true, true)).2.2)
-      (encPair encHistory encHistory) encBool := by fun_prop
+      (encProd encHistory encHistory) encBool := by fun_prop
   exact hres.of_enc_eq fun p => by
     rw [foldl_consistentHistStep_true, Bool.true_and]
 
@@ -253,7 +253,7 @@ abbrev accepts (x r : List Bool) (th : TaggedHistory) : Bool :=
 theorem computableInPolyTime_accepts [Finite Control] :
     Turing.MultiTapeTM.ComputableInPolyTime (fun q : List Bool × List Bool × TaggedHistory =>
       accepts M q.1 q.2.1 q.2.2)
-      (encPair encBits (encPair encBits encTaggedHistory)) encBool :=
+      (encProd encBits (encProd encBits encTaggedHistory)) encBool :=
   (Interaction.computableInPolyTime_accepts matchTaggedOp Prod.snd M
     (fun op => by unfold matchTaggedOp; fun_prop) (.snd _ _))
 
@@ -539,7 +539,7 @@ abbrev Cert := List (List Bool × TaggedHistory)
 
 /-- Encoding of a single `(coinString, taggedHistory)` certificate entry. -/
 abbrev encCertEntry : (List Bool × TaggedHistory) ↪ List Bool :=
-  encPair encBits encTaggedHistory
+  encProd encBits encTaggedHistory
 
 /-- Encoding of multiprover certificates. -/
 abbrev encCert : Cert ↪ List Bool := encList encCertEntry
@@ -569,9 +569,9 @@ def checkCert (c d : ℕ) (x : List Bool) (cert : Cert) : Bool :=
   decide (2 ^ t < 2 * cert.length)
 
 /-- Check a certificate on a padded instance `w`: require `(encCert cert).length ≤ w.length` and
-run `checkCert` on the unframed prefix `unframe w`. -/
+run `checkCert` on the unframed prefix `undelimit w`. -/
 def checkPaddedCert (c d : ℕ) (q : List Bool × Cert) : Bool :=
-  decide ((encCert q.2).length ≤ q.1.length) && checkCert M c d (unframe q.1) q.2
+  decide ((encCert q.2).length ≤ q.1.length) && checkCert M c d (undelimit q.1) q.2
 
 /-- The padded `NP` language associated to `M` and clock polynomial `c * (n + 1) ^ d`. -/
 def paddedMIP (c d : ℕ) : Set (List Bool) :=
@@ -583,17 +583,17 @@ variable [Finite Control]
 @[fun_prop]
 theorem computableInPolyTime_checkCert (c d : ℕ) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun q : List Bool × Cert => checkCert M c d q.1 q.2)
-      (encPair encBits encCert) encBool := by
+      (encProd encBits encCert) encBool := by
   dsimp only [checkCert]
   have ht : ComputableInPolyTime (fun q : List Bool × Cert => c * (q.1.length + 1) ^ d)
-      (encPair encBits encCert) encUnary := by fun_prop
+      (encProd encBits encCert) encUnary := by fun_prop
   refine ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
     (ComputableInPolyTime.bool_and' ?_ ?_) ?_) ?_ <;> fun_prop
 
 /-- `checkPaddedCert` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkPaddedCert (c d : ℕ) :
-    Turing.MultiTapeTM.ComputableInPolyTime (checkPaddedCert M c d) (encPair encBits encCert)
+    Turing.MultiTapeTM.ComputableInPolyTime (checkPaddedCert M c d) (encProd encBits encCert)
       encBool := by
   unfold checkPaddedCert
   have := computableInPolyTime_checkCert M c d
@@ -763,7 +763,7 @@ theorem exists_checkCert_of_detProver {c d : ℕ} (x : List Bool) (D : Fin p →
       have htag : ∀ te ∈ traceOf (List.ofFn f), (encTaggedEntry te).length ≤ 3 * B := by
         intro te hte
         obtain ⟨h1, h2, h3⟩ := hbounds.2 te hte
-        simp only [encTaggedEntry, length_encPair, encUnary_apply, List.length_replicate,
+        simp only [encTaggedEntry, length_encProd, encUnary_apply, List.length_replicate,
           encBits_apply]
         simp only [B]
         lia
@@ -771,7 +771,7 @@ theorem exists_checkCert_of_detProver {c d : ℕ} (x : List Bool) (D : Fin p →
         refine (length_encList_le encTaggedEntry _ htag).trans ?_
         have hlen_th : (traceOf (List.ofFn f)).length ≤ B := hbounds.1.trans (by simp [B]; lia)
         exact Nat.mul_le_mul_right (2 * (3 * B) + 1) hlen_th
-      simp only [encCertEntry, length_encPair, encBits_apply, hlen_r]
+      simp only [encCertEntry, length_encProd, encBits_apply, hlen_r]
       have hB1 : 1 ≤ B := by simp [B]
       have htB : t + 1 ≤ B := by simp [B]
       have hsq : 2 * t + 1 + B * (2 * (3 * B) + 1) ≤ 9 * B ^ 2 := by nlinarith
@@ -809,13 +809,13 @@ theorem MIP_subset_NEXP : MIP enc ⊆ NEXP enc := by
       Nat.le_self_pow (by norm_num) _
     simp only [f]
     lia
-  let g (a : α) : List Bool := frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true
+  let g (a : α) : List Bool := delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true
   have hNP : MIP.paddedMIP M c d ∈ NP encBits := MIP.paddedMIP_mem_NP M c d
   have hpre : A = g ⁻¹' MIP.paddedMIP M c d := by
     ext a
     simp only [Set.mem_preimage, MIP.paddedMIP, Set.mem_ofPred_eq, MIP.checkPaddedCert,
       Bool.and_eq_true, decide_eq_true_eq]
-    have hunf : unframe (g a) = enc a := by simp [g, unframe_frame_append]
+    have hunf : undelimit (g a) = enc a := by simp [g, undelimit_delimit_append]
     rw [hunf]
     set x := enc a
     set t := c * (x.length + 1) ^ d

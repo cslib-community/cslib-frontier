@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import Mathlib.Analysis.Normed.Group.AddCircle
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -127,95 +128,59 @@ section CircleDist
 @[expose] noncomputable def circleDist (L s t : ℝ) : ℝ :=
   min (Int.fract ((t - s) / L) * L) ((1 - Int.fract ((t - s) / L)) * L)
 
-theorem circleDist_nonneg {L : ℝ} (hL : 0 < L) (s t : ℝ) : 0 ≤ circleDist L s t :=
-  le_min (mul_nonneg (Int.fract_nonneg _) hL.le)
-    (mul_nonneg (sub_nonneg.mpr (Int.fract_lt_one _).le) hL.le)
+private theorem circleDist_eq_dist {L : ℝ} (hL : 0 < L) (s t : ℝ) :
+    circleDist L s t = Dist.dist (s : AddCircle L) (t : AddCircle L) := by
+  rw [_root_.dist_comm, dist_eq_norm, ← AddCircle.coe_sub, AddCircle.norm_eq' L hL,
+    ← div_eq_inv_mul, abs_sub_round_eq_min, mul_min_of_nonneg _ _ hL.le]
+  simp only [circleDist, mul_comm L]
 
-theorem circleDist_le_half {L : ℝ} (_hL : 0 < L) (s t : ℝ) : circleDist L s t ≤ L / 2 := by
-  dsimp only [circleDist]
-  have h1 := min_le_left (Int.fract ((t - s) / L) * L) ((1 - Int.fract ((t - s) / L)) * L)
-  have h2 : min (Int.fract ((t - s) / L) * L) ((1 - Int.fract ((t - s) / L)) * L) ≤
-      L - Int.fract ((t - s) / L) * L :=
-    (min_le_right _ _).trans_eq (by ring)
-  linarith
+private theorem coe_add_int_mul_period (L t : ℝ) (k : ℤ) :
+    ((t + (k : ℝ) * L : ℝ) : AddCircle L) = (t : AddCircle L) := by
+  rw [← zsmul_eq_mul, AddCircle.coe_add, AddCircle.coe_zsmul, AddCircle.coe_period,
+    smul_zero, add_zero]
+
+theorem circleDist_nonneg {L : ℝ} (hL : 0 < L) (s t : ℝ) : 0 ≤ circleDist L s t :=
+  (circleDist_eq_dist hL s t).symm ▸ _root_.dist_nonneg
+
+theorem circleDist_le_half {L : ℝ} (hL : 0 < L) (s t : ℝ) : circleDist L s t ≤ L / 2 := by
+  rw [circleDist_eq_dist hL, dist_eq_norm]
+  simpa only [abs_of_pos hL] using (AddCircle.norm_le_half_period L hL.ne')
 
 @[simp]
 theorem circleDist_self {L : ℝ} (hL : 0 < L) (s : ℝ) : circleDist L s s = 0 := by
-  simp [circleDist, hL.le]
+  rw [circleDist_eq_dist hL, _root_.dist_self]
 
 theorem circleDist_add_int_right {L : ℝ} (hL : 0 < L) (s t : ℝ) (k : ℤ) :
     circleDist L s (t + (k : ℝ) * L) = circleDist L s t := by
-  have hdiv : ((t + (k : ℝ) * L) - s) / L = (t - s) / L + (k : ℝ) := by
-    rw [add_sub_right_comm, add_div, mul_div_cancel_right₀ _ hL.ne']
-  simp only [circleDist, hdiv, Int.fract_add_intCast]
+  simp only [circleDist_eq_dist hL, coe_add_int_mul_period]
 
 theorem circleDist_symm {L : ℝ} (hL : 0 < L) (s t : ℝ) :
     circleDist L s t = circleDist L t s := by
-  by_cases hf : Int.fract ((t - s) / L) = 0
-  · obtain ⟨k, hk⟩ := Int.fract_eq_zero_iff.mp hf
-    have hts : (s - t) / L = ((-k : ℤ) : ℝ) := by
-      rw [← neg_sub t s, neg_div, ← hk, Int.cast_neg]
-    have hf' : Int.fract ((s - t) / L) = 0 := hts ▸ Int.fract_intCast (-k)
-    simp only [circleDist, hf, hf', zero_mul, sub_zero, one_mul, min_eq_left hL.le]
-  · have hneg : (s - t) / L = -((t - s) / L) := by rw [← neg_sub t s, neg_div]
-    simp only [circleDist, hneg, Int.fract_neg hf, sub_sub_cancel]
-    exact min_comm _ _
+  simpa only [circleDist_eq_dist hL] using (_root_.dist_comm (s : AddCircle L) (t : AddCircle L))
 
 theorem circleDist_add_int_left {L : ℝ} (hL : 0 < L) (s t : ℝ) (k : ℤ) :
     circleDist L (s + (k : ℝ) * L) t = circleDist L s t := by
-  rw [circleDist_symm hL, circleDist_add_int_right hL, circleDist_symm hL]
+  simp only [circleDist_eq_dist hL, coe_add_int_mul_period]
 
 theorem circleDist_eq_abs_of_abs_le {L : ℝ} (hL : 0 < L) {s t : ℝ} (hst : |s - t| ≤ L / 2) :
     circleDist L s t = |s - t| := by
-  wlog hle : s ≤ t generalizing s t
-  · rw [circleDist_symm hL, abs_sub_comm]
-    exact this (abs_sub_comm s t ▸ hst) (le_of_not_ge hle)
-  have hts : 0 ≤ t - s := sub_nonneg.mpr hle
-  have hab : t - s ≤ L / 2 := by rwa [abs_sub_comm, abs_of_nonneg hts] at hst
-  have hf : Int.fract ((t - s) / L) = (t - s) / L := Int.fract_eq_self.mpr
-    ⟨div_nonneg hts hL.le, (div_lt_one hL).mpr (by linarith)⟩
-  rw [circleDist, hf, div_mul_cancel₀ _ hL.ne', one_sub_mul, div_mul_cancel₀ _ hL.ne',
-    abs_sub_comm, abs_of_nonneg hts]
-  exact min_eq_left (by linarith)
+  rw [circleDist_eq_dist hL, dist_eq_norm, ← AddCircle.coe_sub]
+  exact (AddCircle.norm_coe_eq_abs_iff L hL.ne').mpr (by simpa only [abs_of_pos hL] using hst)
 
 theorem circleDist_le_abs {L : ℝ} (hL : 0 < L) (s t : ℝ) : circleDist L s t ≤ |s - t| := by
-  rcases le_or_gt |s - t| (L / 2) with h | h
-  · exact (circleDist_eq_abs_of_abs_le hL h).le
-  · exact (circleDist_le_half hL s t).trans h.le
+  rw [circleDist_eq_dist hL, dist_eq_norm, ← AddCircle.coe_sub, ← Real.norm_eq_abs]
+  exact QuotientAddGroup.le_norm_iff.mp le_rfl (s - t) rfl
 
 theorem exists_eq_add_int_mul_dist {L : ℝ} (hL : 0 < L) (s t : ℝ) :
     ∃ k : ℤ, |s - (t + (k : ℝ) * L)| = circleDist L s t := by
-  let n : ℤ := ⌊(t - s) / L⌋
-  have hfract : Int.fract ((t - s) / L) * L = t - (n : ℝ) * L - s := by
-    dsimp only [n]
-    rw [Int.fract, sub_mul, div_mul_cancel₀ _ hL.ne']
-    ring
-  rcases le_or_gt (Int.fract ((t - s) / L)) (1 / 2) with h | h
-  · refine ⟨-n, ?_⟩
-    have hcd : circleDist L s t = Int.fract ((t - s) / L) * L :=
-      min_eq_left (by nlinarith)
-    have heq : t + ((-n : ℤ) : ℝ) * L - s = Int.fract ((t - s) / L) * L := by
-      rw [hfract, Int.cast_neg]
-      ring
-    rw [abs_sub_comm, heq, abs_of_nonneg (mul_nonneg (Int.fract_nonneg _) hL.le), hcd]
-  · refine ⟨-(n + 1), ?_⟩
-    have hcd : circleDist L s t = (1 - Int.fract ((t - s) / L)) * L :=
-      min_eq_right (by nlinarith)
-    have heq : s - (t + ((-(n + 1) : ℤ) : ℝ) * L) = (1 - Int.fract ((t - s) / L)) * L := by
-      rw [one_sub_mul, hfract, Int.cast_neg, Int.cast_add, Int.cast_one]
-      ring
-    rw [heq, abs_of_nonneg (mul_nonneg (sub_nonneg.mpr (Int.fract_lt_one _).le) hL.le), hcd]
+  refine ⟨round (L⁻¹ * (s - t)), ?_⟩
+  rw [circleDist_eq_dist hL, dist_eq_norm, ← AddCircle.coe_sub, AddCircle.norm_eq]
+  rw [sub_add_eq_sub_sub]
 
 theorem circleDist_triangle {L : ℝ} (hL : 0 < L) (r s t : ℝ) :
     circleDist L r t ≤ circleDist L r s + circleDist L s t := by
-  obtain ⟨k₁, hk₁⟩ := exists_eq_add_int_mul_dist hL r s
-  obtain ⟨k₂, hk₂⟩ := exists_eq_add_int_mul_dist hL (s + (k₁ : ℝ) * L) t
-  have hr : circleDist L r t = circleDist L r (t + (k₂ : ℝ) * L) :=
-    (circleDist_add_int_right hL r t k₂).symm
-  have hs : circleDist L s t = circleDist L (s + (k₁ : ℝ) * L) t :=
-    (circleDist_add_int_left hL s t k₁).symm
-  rw [hr, hs, ← hk₁, ← hk₂]
-  exact (circleDist_le_abs hL r (t + (k₂ : ℝ) * L)).trans (abs_sub_le _ (s + (k₁ : ℝ) * L) _)
+  simpa only [circleDist_eq_dist hL] using
+    (_root_.dist_triangle (r : AddCircle L) (s : AddCircle L) (t : AddCircle L))
 
 /-- `s` is its representative `Int.fract (s / L) * L ∈ [0, L)` plus an integer multiple of `L`. -/
 private lemma eq_fract_mul_add_floor_mul {L : ℝ} (hL : 0 < L) (s : ℝ) :
@@ -1043,16 +1008,11 @@ theorem circleMap_injOn [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀}
   have hL : 0 < walkLength W.weight c := walkLength_pos_of_not_nil hs.1.not_nil
   have hcd0 : circleDist (walkLength W.weight c) s₁ s₂ = 0 := by
     rw [← circleMap_dist_eq_circleDist hs s₁ s₂, heq, _root_.dist_self]
-  wlog hle : s₁ ≤ s₂ generalizing s₁ s₂
-  · exact (this hs₂ hs₁ heq.symm ((circleDist_symm hL s₁ s₂).symm.trans hcd0)
-      (le_of_not_ge hle)).symm
-  have hf : Int.fract ((s₂ - s₁) / walkLength W.weight c) =
-      (s₂ - s₁) / walkLength W.weight c := Int.fract_eq_self.mpr
-    ⟨div_nonneg (sub_nonneg.mpr hle) hL.le, (div_lt_one hL).mpr (by linarith [hs₁.1, hs₂.2])⟩
-  dsimp only [circleDist] at hcd0
-  rw [hf, div_mul_cancel₀ _ hL.ne', one_sub_mul, div_mul_cancel₀ _ hL.ne'] at hcd0
-  rcases min_choice (s₂ - s₁) (walkLength W.weight c - (s₂ - s₁)) with hm | hm <;>
-    linarith [hs₁.1, hs₂.2]
+  rw [circleDist_eq_dist hL] at hcd0
+  let _ : Fact (0 < walkLength W.weight c) := ⟨hL⟩
+  apply AddCircle.injOn_coe_Ico (walkLength W.weight c) 0
+    (by simpa only [zero_add] using hs₁) (by simpa only [zero_add] using hs₂)
+  exact eq_of_dist_eq_zero hcd0
 
 end ShortestCycleIsometry
 

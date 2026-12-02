@@ -24,7 +24,7 @@ private def reader : QueryMachine Bool where
 
 -- The shared encoding keeps the formerly application-local words unchanged.
 theorem encoded_words_unchanged (q : Located Bool) :
-    encLocated Bool encBool q = encPair encNat encBool (q.offset, q.inner) := rfl
+    encLocated Bool encBool q = encProd encNat encBool (q.offset, q.inner) := rfl
 
 example : reader.withOffset.runFrom [false, true] ⟨1, false⟩ 7 = ⟨1, true⟩ := by rfl
 example : reader.withOffset.runFrom [true] ⟨3, false⟩ 7 = ⟨3, false⟩ := by rfl

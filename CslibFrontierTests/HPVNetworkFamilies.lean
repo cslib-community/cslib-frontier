@@ -45,7 +45,7 @@ example : (blockNetworkFamily emitCoin (Equiv.ofUnique Unit (Fin 1))).heads = 1 
 
 -- The class containments assume only a contraction algorithm.
 example {α : Type} {enc : α ↪ List Bool} {T : ℕ → ℕ}
-    (A : ContractionAlgorithm (encPair encNat ExplicitTensorNetwork.encExplicitNetwork)
+    (A : ContractionAlgorithm (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)
       (fun G => G.2.contraction) ExplicitAdmissible)
     (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) :
     NTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=

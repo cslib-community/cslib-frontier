@@ -326,6 +326,51 @@ theorem sbtw_arg_ends_iff_of_disjoint_annular_paths {a b : Fin 3 → ℂ} {r R :
     (fun i j hij => hdisj i.rev j.rev (Fin.rev_involutive.injective.ne hij)) hrev
   exact h.not_sbtw hb_rev
 
+/-- On three paths that meet only at their common source, the last contacts
+with an inner circle have the same order as the first contacts with an outer
+circle whenever the inner contacts precede the outer ones. -/
+theorem sbtw_arg_last_contacts_iff_first_contacts {z : ℂ} {b : Fin 3 → ℂ} {r R : ℝ}
+    (p : ∀ i, Path z (b i)) (hr : 0 < r) (hrR : r < R) (t v : Fin 3 → unitInterval)
+    (htv : ∀ i, t i < v i)
+    (ht : ∀ i, dist (p i (t i)) z = r) (hv : ∀ i, dist (p i (v i)) z = R)
+    (hpost : ∀ i (u : unitInterval), t i < u → r < dist (p i u) z)
+    (hpre : ∀ i (u : unitInterval), u < v i → dist (p i u) z < R)
+    (hdisj : ∀ i j, i ≠ j → ∀ (s u : unitInterval), s ≠ 0 → u ≠ 0 → p i s ≠ p j u) :
+    sbtw ((p 0 (t 0) - z).arg : Real.Angle) ((p 1 (t 1) - z).arg : Real.Angle)
+      ((p 2 (t 2) - z).arg : Real.Angle) ↔
+    sbtw ((p 0 (v 0) - z).arg : Real.Angle) ((p 1 (v 1) - z).arg : Real.Angle)
+      ((p 2 (v 2) - z).arg : Real.Angle) := by
+  have ht₀ (i : Fin 3) : t i ≠ 0 := by
+    intro he
+    have h := ht i
+    rw [he, (p i).source, dist_self] at h
+    exact hr.ne' h.symm
+  let q (i : Fin 3) := ((p i).subpath (t i) (v i)).map
+    (continuous_id.sub (continuous_const (y := z)))
+  have hmid (i : Fin 3) (u : unitInterval) (hu₀ : u ≠ 0) (hu₁ : u ≠ 1) :
+      ‖q i u‖ ∈ Set.Ioo r R := by
+    let w := Set.Icc.convexComb (t i) (v i) u
+    have hw := Set.Icc.strictMono_convexComb (htv i)
+    have hu₀' : (0 : unitInterval) < u := bot_lt_iff_ne_bot.mpr hu₀
+    have hu₁' : u < (1 : unitInterval) := lt_top_iff_ne_top.mpr hu₁
+    have htw : t i < w := by
+      simpa only [Set.Icc.convexComb_zero] using hw hu₀'
+    have hwv : w < v i := by
+      simpa only [Set.Icc.convexComb_one] using hw hu₁'
+    change ‖p i w - z‖ ∈ Set.Ioo r R
+    rw [← dist_eq_norm]
+    exact ⟨hpost i w htw, hpre i w hwv⟩
+  have hqdisj (i j : Fin 3) (he : i ≠ j) (s u : unitInterval) : q i s ≠ q j u := by
+    have hne (a : Fin 3) (x : unitInterval) :
+        Set.Icc.convexComb (t a) (v a) x ≠ 0 := by
+      intro h
+      exact ht₀ a (le_antisymm (h ▸ Set.Icc.le_convexComb (htv a).le x) (t a).property.1)
+    intro h
+    exact hdisj i j he _ _ (hne i s) (hne j u) (sub_left_injective h)
+  exact sbtw_arg_ends_iff_of_disjoint_annular_paths q hr hrR
+    (fun i => (dist_eq_norm _ _).symm.trans (ht i))
+    (fun i => (dist_eq_norm _ _).symm.trans (hv i)) hmid hqdisj
+
 /-- The strict angular order of the last contacts of three outgoing paths is
 constant for sufficiently small circles. The reference points are their first
 contacts with a fixed outer circle. The paths can return across that circle later. -/
@@ -343,27 +388,10 @@ theorem exists_stable_sbtw_last_contacts {b : Fin 3 → ℂ} {R : ℝ}
           ((p 2 (v 2)).arg : Real.Angle)) := by
   have first (i : Fin 3) : ∃ v : unitInterval, v ≠ 0 ∧ ‖p i v‖ = R ∧
       ∀ u : unitInterval, u < v → ‖p i u‖ < R := by
-    let f (t : ℝ) := ‖(p i).extend t‖
-    have hf : Continuous f := (p i).continuous_extend.norm
-    have hzero : f 0 = 0 := by simp [f]
-    have hone : f 1 = ‖b i‖ := by simp [f]
-    obtain ⟨s, hs, hge, hpre⟩ := hf.exists_first_mem_closed zero_le_one
-      (K := Set.Ici R) isClosed_Ici (by rw [hzero]; exact hR.not_ge)
-      (by rw [hone]; exact (hfar i).le)
-    have hse : f s = R := by
-      apply le_antisymm _ hge
-      by_contra! hh
-      obtain ⟨w, hw, hwe⟩ := intermediate_value_Icc hs.1.le hf.continuousOn
-        ⟨by rw [hzero]; exact hR.le, hh.le⟩
-      have hws : w < s := hw.2.lt_of_ne (fun he => hh.ne' (he ▸ hwe))
-      exact hpre w ⟨hw.1, hws⟩ hwe.ge
-    let v : unitInterval := ⟨s, hs.1.le, hs.2⟩
-    have hv : v ≠ 0 := fun h => hs.1.ne' (congrArg Subtype.val h)
-    refine ⟨v, hv, ?_, fun u hu => ?_⟩
-    · have he : f s = ‖p i v‖ := congrArg norm ((p i).extend_apply v.property)
-      exact he.symm.trans hse
-    · have h := hpre (u : ℝ) ⟨u.property.1, hu⟩
-      simpa only [f, (p i).extend_apply u.property, Set.mem_Ici, not_le] using h
+    obtain ⟨v, hv, he, hpre⟩ := (p i).exists_first_sphere_contact (c := (0 : ℂ))
+      (by simpa only [dist_self] using hR) (by simpa only [dist_zero_right] using (hfar i).le)
+    exact ⟨v, hv, (dist_zero_right _).symm.trans he, fun u hu =>
+      (dist_zero_right _).symm.trans_lt (hpre u hu)⟩
   choose v hv₀ hv hpre using first
   have tailMin (i : Fin 3) : ∃ m : ℝ, 0 < m ∧
       ∀ u : unitInterval, v i ≤ u → m ≤ ‖p i u‖ := by
@@ -384,35 +412,9 @@ theorem exists_stable_sbtw_last_contacts {b : Fin 3 → ℂ} {R : ℝ}
   have hrR := hrδ.trans_le ((hδ 0).trans ((hm 0 (v 0) le_rfl).trans_eq (hv 0)))
   have htv (i : Fin 3) : t i < v i := lt_of_not_ge fun h =>
     (hrδ.trans_le ((hδ i).trans (hm i (t i) h))).ne' (ht i)
-  have ht₀ (i : Fin 3) : t i ≠ 0 := by
-    intro he
-    have h := ht i
-    rw [he, (p i).source, norm_zero] at h
-    exact hr.ne' h.symm
-  let q (i : Fin 3) := (p i).subpath (t i) (v i)
-  have hmid (i : Fin 3) (u : unitInterval) (hu₀ : u ≠ 0) (hu₁ : u ≠ 1) :
-      ‖q i u‖ ∈ Set.Ioo r R := by
-    let w := Set.Icc.convexComb (t i) (v i) u
-    have hlo : (0 : ℝ) < u := u.property.1.lt_of_ne
-      (fun h => hu₀ (Subtype.ext h.symm))
-    have hhi : (u : ℝ) < 1 := u.property.2.lt_of_ne
-      (fun h => hu₁ (Subtype.ext h))
-    have hlt : (t i : ℝ) < (v i : ℝ) := htv i
-    have htw : t i < w := by
-      change (t i : ℝ) < (w : ℝ)
-      rw [Set.Icc.coe_convexComb]
-      nlinarith [mul_pos hlo (sub_pos.mpr hlt)]
-    have hwv : w < v i := by
-      change (w : ℝ) < (v i : ℝ)
-      rw [Set.Icc.coe_convexComb]
-      nlinarith [mul_pos (sub_pos.mpr hhi) (sub_pos.mpr hlt)]
-    exact ⟨hpost i w htw, hpre i w hwv⟩
-  have hqdisj (i j : Fin 3) (he : i ≠ j) (s u : unitInterval) : q i s ≠ q j u := by
-    have hne (a : Fin 3) (x : unitInterval) :
-        Set.Icc.convexComb (t a) (v a) x ≠ 0 := by
-      intro h
-      exact ht₀ a (le_antisymm (h ▸ Set.Icc.le_convexComb (htv a).le x) (t a).property.1)
-    exact hdisj i j he _ _ (hne i s) (hne j u)
-  exact sbtw_arg_ends_iff_of_disjoint_annular_paths q hr hrR ht hv hmid hqdisj
+  simpa only [sub_zero] using sbtw_arg_last_contacts_iff_first_contacts p hr hrR t v htv
+    (fun i => (dist_zero_right _).trans (ht i)) (fun i => (dist_zero_right _).trans (hv i))
+    (fun i u hu => (hpost i u hu).trans_eq (dist_zero_right _).symm)
+    (fun i u hu => (dist_zero_right _).trans_lt (hpre i u hu)) hdisj
 
 end Cslib.Polygonal

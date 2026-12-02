@@ -71,16 +71,16 @@ open Classical in
 /-- **The witness bit is polynomial time relative to `encCNF '' SAT`**: run the self-reduction,
 asking the oracle, and read the bit of the variable. -/
 theorem computableInPolyTimeWithOracle_witnessBit :
-    ComputableInPolyTimeWithOracle (encCNF '' SAT) witnessBit (encPair encCNF encNat) encBool := by
+    ComputableInPolyTimeWithOracle (encCNF '' SAT) witnessBit (encProd encCNF encNat) encBool := by
   have hsearch := (computableInPolyTimeWithOracle_search (encCNF '' SAT)).preprocess
     (ComputableInPolyTime.fst encCNF encNat)
   have hread : ComputableInPolyTime
       (fun q : (CNF ℕ × ℕ) × List Bool => assignment q.1.1 q.2 q.1.2)
-      (encPair (encPair encCNF encNat) encBits) encBool :=
+      (encProd (encProd encCNF encNat) encBits) encBool :=
     computableInPolyTime_assignment.comp
-      (((ComputableInPolyTime.fst (encPair encCNF encNat) encBits).fst').prod
-        (ComputableInPolyTime.snd (encPair encCNF encNat) encBits) |>.prod
-        ((ComputableInPolyTime.fst (encPair encCNF encNat) encBits).snd'))
+      (((ComputableInPolyTime.fst (encProd encCNF encNat) encBits).fst').prod
+        (ComputableInPolyTime.snd (encProd encCNF encNat) encBits) |>.prod
+        ((ComputableInPolyTime.fst (encProd encCNF encNat) encBits).snd'))
   exact hsearch.map_with (g := fun p w => assignment p.1 w p.2) hread
 
 end SAT
@@ -91,7 +91,7 @@ prepared variable has witness bit `true` form a problem in `E ^ NP`: prepare, th
 self-reduction against the oracle `encCNF '' SAT`, which is in `NP`. -/
 theorem preimage_witnessBit_mem_ENP {α : Type} {enc : α ↪ List Bool} {prepare : α → CNF ℕ × ℕ}
     {S : α → ℕ} {d : ℕ}
-    (hprepare : ComputableInO prepare enc (encPair encCNF encNat)
+    (hprepare : ComputableInO prepare enc (encProd encCNF encNat)
       (fun a => 2 ^ (d * (enc a).length)) S) :
     {a | SAT.witnessBit (prepare a) = true} ∈ ENP enc :=
   mem_ENP.mpr ⟨encCNF '' SAT, image_SAT_mem_NP,

@@ -141,32 +141,32 @@ simulation on an input `x` with clock `t` runs within time
 contraction workspace and an accumulator. -/
 theorem exists_computableInO_simulate (F : NetworkFamily encN value Admissible count)
     (A : ContractionAlgorithm encN value Admissible) :
-    ∃ k : ℕ, ComputableInO (simulate F) (encPair encBits encUnary) encNat
+    ∃ k : ℕ, ComputableInO (simulate F) (encProd encBits encUnary) encNat
       (fun p => k * (p.1.length + p.2 + 1) ^ k * scheduleCount F.heads p.2 *
         2 ^ (k * p.2 / Nat.sqrt (Nat.log 2 p.2)))
       (fun p => k * (p.1.length + p.2 + 1) ^ k) := by
   classical
   -- The polynomial-time pieces.
   have hP : ComputableInPolyTime (fun p : (List Bool × ℕ) × ℕ => paddedTime p.1.2 + 1)
-      (encPair (encPair encBits encUnary) encNat) encNat :=
+      (encProd (encProd encBits encUnary) encNat) encNat :=
     computableInPolyTime_paddedTime_succ.comp (by fun_prop)
   have hPc : ComputableInPolyTime (fun p : List Bool × ℕ => paddedTime p.2 + 1)
-      (encPair encBits encUnary) encNat :=
+      (encProd encBits encUnary) encNat :=
     computableInPolyTime_paddedTime_succ.comp (by fun_prop)
   have hnet : ComputableInPolyTime (fun p : (List Bool × ℕ) × ℕ => F.net (p.1.1, p.1.2, p.2))
-      (encPair (encPair encBits encUnary) encNat) encN :=
+      (encProd (encProd encBits encUnary) encNat) encN :=
     F.polyTime.comp (by fun_prop)
   have hmod : ComputableInPolyTime (fun p : List Bool × ℕ => 2 ^ (paddedTime p.2 + 1))
-      (encPair encBits encUnary) encNat :=
+      (encProd encBits encUnary) encNat :=
     computableInPolyTime_two_pow_paddedTime.comp (by fun_prop)
   have hcnt : ComputableInPolyTime (fun p : List Bool × ℕ => scheduleCount F.heads p.2)
-      (encPair encBits encUnary) encNat :=
+      (encProd encBits encUnary) encNat :=
     (computableInPolyTime_scheduleCount F.heads).comp (by fun_prop)
   have hguard : ComputableInPolyTime
       (fun p : List Bool × ℕ => decide (p.1.length ≤ p.2 ∧ 2 ≤ p.2))
-      (encPair encBits encUnary) encBool := by fun_prop
+      (encProd encBits encUnary) encBool := by fun_prop
   -- The residue of one schedule: the contraction of its network at the precision.
-  let cr : NativeCertificate (scheduleResidue F) (encPair (encPair encBits encUnary) encNat)
+  let cr : NativeCertificate (scheduleResidue F) (encProd (encProd encBits encUnary) encNat)
       encNat :=
     A.certificate.comp ((NativeCertificate.ofPolyTime hP).prod (NativeCertificate.ofPolyTime hnet))
   let R : List Bool × ℕ → ℕ := fun c =>
@@ -178,8 +178,8 @@ theorem exists_computableInO_simulate (F : NetworkFamily encN value Admissible c
     (fun c i hi => Finset.le_sup (f := fun i => cr.time (c, i)) (Finset.mem_range.mpr hi))
     (fun c i hi => Finset.le_sup (f := fun i => cr.space (c, i)) (Finset.mem_range.mpr hi))
   let cms : NativeCertificate (modSum (scheduleResidue F) (fun p => 2 ^ (paddedTime p.2 + 1))
-      (fun p => scheduleCount F.heads p.2)) (encPair encBits encUnary) encNat := ⟨_, _, hms⟩
-  let csim : NativeCertificate (simulate F) (encPair encBits encUnary) encNat :=
+      (fun p => scheduleCount F.heads p.2)) (encProd encBits encUnary) encNat := ⟨_, _, hms⟩
+  let csim : NativeCertificate (simulate F) (encProd encBits encUnary) encNat :=
     (NativeCertificate.branch (NativeCertificate.ofPolyTime hguard) cms
       (NativeCertificate.const 0)).congr fun p => by simp only [simulate, decide_eq_true_eq]
   -- Bounds on the pieces.
@@ -188,7 +188,7 @@ theorem exists_computableInO_simulate (F : NetworkFamily encN value Admissible c
   obtain ⟨pN, hpN, mN, bN⟩ := exists_mono_poly_cert hnet
   obtain ⟨pG, hpG, -, bG⟩ := exists_mono_poly_cert hguard
   obtain ⟨an, dn, hnl⟩ := hnet.polyBounded_length.exists_le
-  set sz : List Bool × ℕ → ℕ := fun c => (encPair encBits encUnary c).length with hsz
+  set sz : List Bool × ℕ → ℕ := fun c => (encProd encBits encUnary c).length with hsz
   let Z : List Bool × ℕ → ℕ := fun c => 2 * sz c + 1 + (encNat (scheduleCount F.heads c.2)).length
   let Y : List Bool × ℕ → ℕ := fun c =>
     2 * (encNat (paddedTime c.2 + 1)).length + 1 + an * (Z c + 1) ^ dn
@@ -200,13 +200,13 @@ theorem exists_computableInO_simulate (F : NetworkFamily encN value Admissible c
   have hone (c : List Bool × ℕ) (hc : c.1.length ≤ c.2 ∧ 2 ≤ c.2) (i : ℕ)
       (hi : i < scheduleCount F.heads c.2) :
       cr.time (c, i) ≤ U c * E c ∧ cr.space (c, i) ≤ U c := by
-    have hZ : (encPair (encPair encBits encUnary) encNat (c, i)).length ≤ Z c := by
+    have hZ : (encProd (encProd encBits encUnary) encNat (c, i)).length ≤ Z c := by
       have := (length_encNat_mono hi.le)
       enc_len [Z, sz] at this ⊢
-    have hY : (encPair encNat encN (paddedTime c.2 + 1, F.net (c.1, c.2, i))).length ≤ Y c := by
+    have hY : (encProd encNat encN (paddedTime c.2 + 1, F.net (c.1, c.2, i))).length ≤ Y c := by
       have hG' := (hnl (c, i)).trans
         (Nat.mul_le_mul_left an (Nat.pow_le_pow_left (Nat.add_le_add_right hZ 1) dn))
-      simpa only [length_encPair, Y] using Nat.add_le_add_left hG' _
+      simpa only [length_encProd, Y] using Nat.add_le_add_left hG' _
     have hA := hK c.2 (paddedTime c.2 + 1) (F.net (c.1, c.2, i)) hc.2 (by omega)
       (paddedTime_add_one_le hc.2) (F.admissible c.1 c.2 i hc.1 hc.2 hi)
     have hKY := Nat.mul_le_mul_left K (Nat.pow_le_pow_left (Nat.add_le_add_right hY 1) K)
@@ -215,7 +215,7 @@ theorem exists_computableInO_simulate (F : NetworkFamily encN value Admissible c
     simp only [cr, NativeCertificate.comp_time, NativeCertificate.comp_space,
       NativeCertificate.prod_time, NativeCertificate.prod_space]
     constructor
-    · have hmul : K * ((encPair encNat encN (paddedTime c.2 + 1, F.net (c.1, c.2, i))).length +
+    · have hmul : K * ((encProd encNat encN (paddedTime c.2 + 1, F.net (c.1, c.2, i))).length +
           1) ^ K * E c ≤ K * (Y c + 1) ^ K * E c := Nat.mul_le_mul_right _ hKY
       have hpe : pP (Z c) + pN (Z c) ≤ (pP (Z c) + pN (Z c)) * E c :=
         Nat.le_mul_of_pos_right _ (hE c)
@@ -272,14 +272,14 @@ theorem exists_computableInO_countPair (F : NetworkFamily encN value Admissible 
     ∃ C d : ℕ, ComputableInO
       (fun x : List Bool =>
         (paddedTime (c * T x.length), count x (paddedTime (c * T x.length))))
-      encBits (encPair encUnary encNat)
+      encBits (encProd encUnary encNat)
       (fun x => 2 ^ (C * T x.length / Nat.sqrt (Nat.log 2 (T x.length))))
       (fun x => T x.length ^ d) := by
   obtain ⟨k, hsim⟩ := exists_computableInO_simulate F A
   -- Preparing the context `(x, c * T |x|)`, with the clock in unary.
   have hmul : ComputableInPolyTime (fun n : ℕ => c * n) encUnary encUnary := by fun_prop
   have htau : ComputableInPolyTime (fun p : List Bool × ℕ => paddedTime p.2)
-      (encPair encBits encUnary) encUnary := computableInPolyTime_paddedTime.comp (by fun_prop)
+      (encProd encBits encUnary) encUnary := computableInPolyTime_paddedTime.comp (by fun_prop)
   let cT : NativeCertificate (fun x : List Bool => T x.length) encBits encNat :=
     ⟨_, _, hT.computableInO⟩
   let cU : NativeCertificate (fun n : ℕ => n) encNat encUnary :=
@@ -287,9 +287,9 @@ theorem exists_computableInO_countPair (F : NetworkFamily encN value Admissible 
   let cX : NativeCertificate (fun x : List Bool => x) encBits encBits :=
     NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)
   let cpre : NativeCertificate (fun x : List Bool => (x, c * T x.length)) encBits
-      (encPair encBits encUnary) :=
+      (encProd encBits encUnary) :=
     cX.prod ((NativeCertificate.ofPolyTime hmul).comp (cU.comp cT))
-  let csim : NativeCertificate (simulate F) (encPair encBits encUnary) encNat := ⟨_, _, hsim⟩
+  let csim : NativeCertificate (simulate F) (encProd encBits encUnary) encNat := ⟨_, _, hsim⟩
   let ctotal := ((NativeCertificate.ofPolyTime htau).prod csim).comp cpre
   -- Monotone polynomial bounds of the polynomial-time pieces.
   obtain ⟨pm, hpm, mm, bm⟩ := exists_mono_poly_cert hmul
@@ -315,7 +315,7 @@ theorem exists_computableInO_countPair (F : NetworkFamily encN value Admissible 
     have hTt : T n ≤ t := Nat.le_mul_of_pos_left _ hc
     have hcnt1 : 1 ≤ scheduleCount F.heads t := Nat.one_le_pow _ _ (by norm_num)
     have hE : 1 ≤ 2 ^ (k * t / Nat.sqrt (Nat.log 2 t)) := Nat.one_le_two_pow
-    have hctx : (encPair encBits encUnary (x, t)).length ≤ 3 * t + 1 := by enc_len
+    have hctx : (encProd encBits encUnary (x, t)).length ≤ 3 * t + 1 := by enc_len
     have hTu : (encUnary (T n)).length ≤ t := by simpa [encUnary_apply] using hTt
     have hm' := (bm (T n)).imp (·.trans (mm hTu)) (·.trans (mm hTu))
     have ht' := (bt (x, t)).imp (·.trans (mt hctx)) (·.trans (mt hctx))
@@ -334,7 +334,7 @@ theorem exists_computableInO_countPair (F : NetworkFamily encN value Admissible 
   -- Absorb the cost into `2 ^ O(T / √(log T))` and `T ^ O(1)`.
   obtain ⟨C, hC⟩ := Nat.exists_three_pow_mul_le_two_pow_div_sqrt_log_two F.heads c e k
   refine ⟨(a + 1) * (C + 1), a * c ^ e + 2 * e,
-    (ctotal.computes.of_enc_eq fun x => congrArg (encPair encUnary encNat) ?_).mono_le
+    (ctotal.computes.of_enc_eq fun x => congrArg (encProd encUnary encNat) ?_).mono_le
       (fun x => ?_) fun x => ?_⟩
   · simp only [Function.comp_apply,
       simulate_eq F (hclock x.length).1 (hclock x.length).2 (hcount x _)]
@@ -368,7 +368,7 @@ theorem exists_computableInO_countWith (F : NetworkFamily encN value Admissible 
     (A : ContractionAlgorithm encN value Admissible) (hcount : ∀ x τ, count x τ ≤ 2 ^ τ)
     {T : ℕ → ℕ} (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) {c : ℕ} (hc : 1 ≤ c)
     {β : Type} {encβ : β ↪ List Bool} {rule : ℕ × ℕ → β}
-    (hrule : ComputableInPolyTime rule (encPair encUnary encNat) encβ) :
+    (hrule : ComputableInPolyTime rule (encProd encUnary encNat) encβ) :
     ∃ C d : ℕ, ComputableInO
       (fun x : List Bool =>
         rule (paddedTime (c * T x.length), count x (paddedTime (c * T x.length))))
@@ -379,7 +379,7 @@ theorem exists_computableInO_countWith (F : NetworkFamily encN value Admissible 
   let ⟨K, _, hlen⟩ := h
   let g : List Bool → ℕ × ℕ := fun x =>
     (paddedTime (c * T x.length), count x (paddedTime (c * T x.length)))
-  let cg : NativeCertificate g encBits (encPair encUnary encNat) := ⟨_, _, h⟩
+  let cg : NativeCertificate g encBits (encProd encUnary encNat) := ⟨_, _, h⟩
   let cr := NativeCertificate.ofPolyTime hrule
   let ctotal := cr.comp cg
   obtain ⟨p, hp, mp, bp⟩ := exists_mono_poly_cert hrule

@@ -822,13 +822,13 @@ private theorem edgeEquations_eq_map_templates {β γ : Type} [Fintype β] {m : 
 
 private theorem isPolyTime_rightVar :
     ComputableInPolyTime (fun p : ℕ × ℕ => rightVar p.1 p.2)
-      (encPair encUnary encUnary) encNat :=
+      (encProd encUnary encUnary) encNat :=
   ComputableInPolyTime.unary_to_binary.comp
     (ComputableInPolyTime.unary_mul' (.const 2) ComputableInPolyTime.unary_pair)
 
 private theorem isPolyTime_leftVar :
     ComputableInPolyTime (fun p : ℕ × ℕ => leftVar p.1 p.2)
-      (encPair encUnary encUnary) encNat :=
+      (encProd encUnary encUnary) encNat :=
   ComputableInPolyTime.unary_to_binary.comp
     (ComputableInPolyTime.unary_add'
       (ComputableInPolyTime.unary_mul' (.const 2) ComputableInPolyTime.unary_pair) (.const 1))
@@ -838,7 +838,7 @@ time. -/
 private theorem isPolyTime_instantiateTemplate {C : Type} (encC : C ↪ List Bool) :
     ComputableInPolyTime
       (fun p : Edge C × EqTemplate => instantiateTemplate p.1 p.2)
-      (encPair (Edge.encoding encC) encEqTemplate)
+      (encProd (Edge.encoding encC) encEqTemplate)
       (encConstraint encBool encNat) := by
   have hright := isPolyTime_rightVar
   have hleft := isPolyTime_leftVar

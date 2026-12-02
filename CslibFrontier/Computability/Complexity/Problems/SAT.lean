@@ -68,7 +68,7 @@ theorem compl_SAT : SATᶜ = UNSAT := rfl
 
 /-- Formulas encoded as lists of clauses, clauses as lists of literals, and a literal `(v, b)` as
 the framed binary digits of `v` followed by `b`. -/
-def encCNF : CNF ℕ ↪ List Bool := encList (encList (encPair encNat encBool))
+def encCNF : CNF ℕ ↪ List Bool := encList (encList (encProd encNat encBool))
 
 namespace SAT
 
@@ -100,7 +100,7 @@ def verifier (x : CNF ℕ × List Bool) : Bool := x.1.eval (assignment x.1 x.2)
 theorem length_vars_le (φ : CNF ℕ) : φ.vars.length ≤ (encCNF φ).length := by
   rw [CNF.length_vars]
   calc (φ.map List.length).sum
-      ≤ (φ.map fun c => (encList (encPair encNat encBool) c).length).sum :=
+      ≤ (φ.map fun c => (encList (encProd encNat encBool) c).length).sum :=
         List.sum_le_sum fun c _ => length_le_length_encList _ c
     _ ≤ (encCNF φ).length := sum_length_le_length_encList _ φ
 
