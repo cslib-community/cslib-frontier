@@ -172,6 +172,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replac
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Regs
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalTime
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalRootLabelEvaluation
+public import CslibFrontier.Crypto.Protocols.ForwardSecureSig
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Labeling
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
