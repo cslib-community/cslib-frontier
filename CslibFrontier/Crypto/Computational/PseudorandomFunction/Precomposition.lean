@@ -281,12 +281,14 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
   precompose hF.polyTime hF.length_eq hF.secure hencode ht hi
     (fun _ => isOraclePPT_reduction hvalid hencode houtLen)
 
-/-- **Deterministic prefix-free encoding composition** ([BonehShoup2023], Version 0.6, §6.6,
-Theorem 6.8, printed p. 235) in the domain-restricted word model. Encode each valid message
-into a nonempty word in the target domain, representing a block sequence by its concatenated
-bits. The reduction forwards only encodings of valid messages, so its oracle queries are
-prefix-free. The real and ideal game laws are preserved exactly, including repeated valid
-queries and empty replies to malformed queries. -/
+/-- Word-model composition lemma toward [BonehShoup2023], v0.6, §6.6, Theorem 6.8
+(printed p. 235). The independent source check and registration of the cited result are tracked
+in #5801.
+
+Encode each valid message into a nonempty word in the target domain, representing a block
+sequence by its concatenated bits. The reduction forwards only encodings of valid messages, so
+its oracle queries are prefix-free. The real and ideal game laws are preserved exactly,
+including repeated valid queries and empty replies to malformed queries. -/
 theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding
     {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
