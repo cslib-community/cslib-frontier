@@ -4618,6 +4618,7 @@ public import CslibFrontier.Probability.Forking
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Interfaces
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Sublinear
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Machine
 public import CslibFrontier.Crypto.Protocols.FAEST.Challenge
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic

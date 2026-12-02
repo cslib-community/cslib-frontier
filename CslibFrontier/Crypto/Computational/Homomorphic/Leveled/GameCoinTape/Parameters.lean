@@ -43,6 +43,19 @@ enc_structure encModLeveledPrimitiveParameters : ModLeveledPrimitiveParameters w
   n : encUnary, indexCoins : encUnary, depth : encUnary, capacity : encUnary,
   keyCoins : encUnary, encCoins : encUnary
 
+/-- A choice subcomputation after removing the adversary suffix. -/
+structure ModLeveledChoiceJob where
+  /-- Parameters read by the modular selector and the primitive algorithms. -/
+  primitive : ModLeveledPrimitiveParameters
+  /-- The base game's target public key. -/
+  pk : List Bool
+  /-- Primitive seed slice for this branch. -/
+  seed : List Bool
+
+/-- Framed primitive parameters and public key, followed by the raw seed slice. -/
+enc_structure encModLeveledChoiceJob : ModLeveledChoiceJob where
+  primitive : encModLeveledPrimitiveParameters, pk : encBits, seed : encBits
+
 /-- Runtime metadata retained by the sampler. The preparer also computes the padded
 choice length so the replay can cut the challenge and guessing suffix in a linear pass. -/
 structure ModLeveledGameParameters where

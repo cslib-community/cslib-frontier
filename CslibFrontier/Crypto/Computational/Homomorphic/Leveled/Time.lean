@@ -782,10 +782,10 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
     dsimp only [Function.comp_apply]
     nlinarith
 
--- The input here is the primitive job, after the outer caller has removed the adversary tape.
--- Intermediate serialized sizes remain explicit so the final supported-input proof can bound
--- them without replacing callback clocks by a polynomial in those clocks.
-private theorem zeroArtifact_time_bound
+/-- Generate the zero-link public artifact on a primitive-only payload. The bound keeps the
+serialized generated keys, ciphertext lengths and clock of each participating component explicit.
+The three preparation polynomials precede the native component evaluators. -/
+public theorem exists_zeroLinkArtifact_time_bound
     {α : Type} {input : α ↪ List Bool} {n depth capacity keyCoins encCoins : α → ℕ}
     {challengePk tape : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
