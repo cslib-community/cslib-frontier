@@ -60,6 +60,8 @@ bound queries and calls, not time.
 * `qExecMachine_host_party_of_notMem`, `qExecMachine_host_party_of_mem`, `qExecMachine_host_adv`:
   one environment call at a time, as `execMachine_handle_inl_of_notMem` and
   `execMachine_handle_inr`.
+* `QProtocol.compose_polyBounded`: subroutine replacement preserves budgets, as
+  `compose_polyBounded`.
 -/
 
 public section
@@ -201,6 +203,21 @@ theorem QEnvironmentOn.PolyBounded.mono {ι : Type} {L : ℕ → ι → Type} {S
     {Z : QEnvironmentOn L S} {p q : Polynomial ℕ} (h : Z.PolyBounded p)
     (hpq : ∀ κ, p.eval κ ≤ q.eval κ) : Z.PolyBounded q :=
   fun κ z => (h κ z).mono (hpq _)
+
+/-- Call budget of every hybrid-protocol activation, as `HybridProtocol.PolyBounded`. -/
+@[expose] def QHybridProtocol.PolyBounded {SubIn SubOut : Type} {LS : ℕ → Fin n × SubIn → Type}
+    (ρ : QHybridProtocol n In Out NetQ NetR SubIn SubOut O LS LP LN) (p : Polynomial ℕ) : Prop :=
+  ∀ κ C, (ρ κ C).IsBounded (p.eval κ)
+
+/-- **Subroutine replacement preserves budgets**, with the overhead of `compose_polyBounded`. -/
+theorem QProtocol.compose_polyBounded {SubIn SubOut NQ NR : Type} {Oρ Oσ : ℕ → Type}
+    {LS : ℕ → Fin n × SubIn → Type} {LNσ : ℕ → NQ → Type}
+    {ρ : QHybridProtocol n In Out NetQ NetR SubIn SubOut Oρ LS LP LN}
+    {σ : QProtocol n SubIn SubOut NQ NR Oσ LS LNσ} {pρ pσ : Polynomial ℕ}
+    (hρ : ρ.PolyBounded pρ) (hσ : σ.PolyBounded pσ) :
+    (QProtocol.compose ρ σ).PolyBounded ((pρ + 1) * (pσ + 1) + pσ) := fun κ C => by
+  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
+  exact (QMachine.isBounded_hybridWrap (hρ κ C)).comp (QMachine.isBounded_routeCorrupt C (hσ κ C))
 
 end Budgets
 

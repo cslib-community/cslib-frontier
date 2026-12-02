@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Device
 public import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
 # Quantum machines
@@ -57,6 +58,14 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
   the wires of the closed register commutes with running a program on it.
 * `QMachine.run_wires_irrel`: the placement `Wires O` of a machine's register does not change what
   runs against it.
+* `runWith_closedHandler_wireMap_fst`, `relabelState_sumAssoc_zeroExtend`: the closed device does
+  not see a bijection of its wires, and appending fresh wires in two steps is appending them at
+  once.
+* `QMachine.host_link_comp`, `QMachine.run_comp`: linking against and running against a
+  composition, as `Machine.link_comp` and `Machine.run_comp`.
+* `QMachine.isQueryBounded_host_handle`, `QMachine.isQueryBounded_host_runFrom`,
+  `QMachine.isQueryBounded_host_link`, `QMachine.IsBounded.comp`: budgets of the hosted machine and
+  of compositions, as those of `UC/Linking.lean`.
 -/
 
 public section
@@ -839,5 +848,223 @@ theorem run_wires_irrel {WZ : Type} [Wires WZ] (w₁ w₂ : Wires O)
   rfl
 
 end QMachine
+
+/-! ### Running a composition
+
+Classically a program run against a closed composition is its link against the outer machine, run
+against the inner one (`Machine.run_comp`). Quantumly the same holds at the level of the output
+law: the hosted outer machine is linked into the program, and the inner machine runs below the
+program's wires and the outer register. The two runs place the registers in different orders,
+`WZ ⊕ (OA ⊕ OP)` and `(WZ ⊕ OA) ⊕ OP`; the bijection `Equiv.sumAssoc` between them moves the fresh
+wires to fresh wires (`relabelState_sumAssoc_zeroExtend`), and the closed device does not see it
+(`runWith_closedHandler_wireMap_fst`). -/
+
+section RunComp
+
+open Matrix
+
+variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+
+/-- **The closed device does not see a bijection of its wires**: running a program renamed along
+`f : V ≃ V'` from the moved state has the output law of running the program. -/
+theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
+    (f : V ≃ V') (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
+    (s : DeviceState (Wires.card V) Ref Unit) :
+    (ProbOracleComp.runWith (closedHandler V')
+        (ProbOracleComp.simulate (wireMap f.toEmbedding) p) (relabelState f s)).map Prod.fst =
+      (ProbOracleComp.runWith (closedHandler V) p s).map Prod.fst := by
+  rw [← runWith_closedHandler_wireMap, PMF.map_comp]
+  rfl
+
+/-- The `0/1` matrices of maps compose as the maps do. -/
+theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [DecidableEq Y']
+    (g : Y → Y') (f : X → Y) : embedMatrix g * embedMatrix f = embedMatrix (g ∘ f) := by
+  ext z x
+  simp only [embedMatrix, Matrix.mul_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
+    Finset.mem_univ, ↓reduceIte, Function.comp_apply]
+
+/-- **Fresh wires in two steps**: appending the fresh wires of `O₁` and then those of `O₂` is
+appending the fresh wires of `O₁ ⊕ O₂` at once, once the wires are moved along `Equiv.sumAssoc`.
+This is `zeroExtend (zeroExtend ρ a) b = zeroExtend ρ (a + b)` across `Nat.add_assoc`, in the form
+`runWith_closedHandler_wireMap_fst` consumes. -/
+theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ] [Wires O₁] [Wires O₂]
+    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    relabelState (Equiv.sumAssoc WZ O₁ O₂)
+        (zeroExtend (zeroExtend ρ (Wires.card O₁)) (Wires.card O₂)) =
+      zeroExtend ρ (Wires.card (O₁ ⊕ O₂)) := by
+  have hpos : ∀ x : Fin (Wires.card WZ) → Bool,
+      zeroIndex (Wires.card (O₁ ⊕ O₂)) x ∘ posEquiv (Equiv.sumAssoc WZ O₁ O₂) =
+        zeroIndex (Wires.card O₂) (zeroIndex (Wires.card O₁) x) := by
+    intro x
+    funext j
+    obtain ⟨v, rfl⟩ := (Wires.equiv (W := (WZ ⊕ O₁) ⊕ O₂)).surjective j
+    rw [Function.comp_apply, posEquiv_apply]
+    rcases v with (w | o) | o
+    · change Fin.append x (fun _ => false) (Fin.castAdd _ (Wires.equiv w)) =
+        Fin.append (Fin.append x (fun _ => false)) (fun _ => false)
+          (Fin.castAdd _ (Fin.castAdd _ (Wires.equiv w)))
+      rw [Fin.append_left, Fin.append_left, Fin.append_left]
+    · change Fin.append x (fun _ => false) (Fin.natAdd _ (Fin.castAdd _ (Wires.equiv o))) =
+        Fin.append (Fin.append x (fun _ => false)) (fun _ => false)
+          (Fin.castAdd _ (Fin.natAdd _ (Wires.equiv o)))
+      rw [Fin.append_right, Fin.append_left, Fin.append_right]
+    · change Fin.append x (fun _ => false) (Fin.natAdd _ (Fin.natAdd _ (Wires.equiv o))) =
+        Fin.append (Fin.append x (fun _ => false)) (fun _ => false) (Fin.natAdd _ (Wires.equiv o))
+      rw [Fin.append_right, Fin.append_right]
+  have hE : embedMatrix (Prod.map (zeroIndex (Wires.card (O₁ ⊕ O₂))) (id : Ref → Ref)) =
+      (embedMatrix (Prod.map (zeroIndex (Wires.card O₂)) (id : Ref → Ref)) *
+        embedMatrix (Prod.map (zeroIndex (Wires.card O₁)) (id : Ref → Ref))).submatrix
+        (bitsEquiv (posEquiv (Equiv.sumAssoc WZ O₁ O₂)) Ref) id := by
+    rw [embedMatrix_mul]
+    ext ⟨y, r⟩ ⟨x, r'⟩
+    have hb : (zeroIndex (Wires.card O₂) (zeroIndex (Wires.card O₁) x), r') =
+        bitsEquiv (posEquiv (Equiv.sumAssoc WZ O₁ O₂)) Ref
+          (zeroIndex (Wires.card (O₁ ⊕ O₂)) x, r') := by
+      rw [bitsEquiv_apply, hpos]
+    simp only [embedMatrix, Matrix.submatrix_apply, id, Prod.map_apply, Function.comp_apply]
+    simp only [hb, Equiv.apply_eq_iff_eq]
+  apply DeviceState.ext
+  · rw [relabelState_density]
+    change (densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O₂)) (id : Ref → Ref)))
+        (densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O₁)) (id : Ref → Ref)))
+          ρ.density)).submatrix _ _ =
+      densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card (O₁ ⊕ O₂))) (id : Ref → Ref)))
+        ρ.density
+    rw [← densityConj_mul, hE, densityConj_submatrix_left]
+  · rfl
+
+namespace QMachine
+
+/-- Linking a program against a hosted composition, as `Machine.link_comp`: link it against the
+hosted outer machine, then against the inner machine hosted below the program's wires and the outer
+register, and reassociate the wires. -/
+theorem host_link_comp (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J) (WC : Type)
+    (Z : ProbOracleComp (QPorts WC LE E) α) :
+    ((A.comp P).host WC).link Z =
+      ProbOracleComp.simulate (wireMap (Equiv.sumAssoc WC OA OP).toEmbedding)
+        ((P.host (WC ⊕ OA)).link ((A.host WC).link Z)) := by
+  rw [host_comp_link, Machine.link_comp]
+
+/-- **Running against a closed composition**, as `Machine.run_comp`: running a program against
+`A.comp P` has the law of running its link against the hosted `A` against `P`, from the program's
+state with `A`'s register appended in `|0⟩`. -/
+theorem run_comp {WZ : Type} [Wires WZ] [Wires OA] [Wires OP] (A : QMachine OA LJ J LE E)
+    (P : QMachine OP (fun _ : Empty => Empty) OracleSpec.empty LJ J)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    (A.comp P).run Z ρ = P.run ((A.host WZ).link Z) (zeroExtend ρ (Wires.card OA)) := by
+  unfold QMachine.run
+  rw [host_link_comp, ← relabelState_sumAssoc_zeroExtend, runWith_closedHandler_wireMap_fst]
+
+end QMachine
+
+end RunComp
+
+/-! ### Budgets
+
+The budgets of the hosted machine and of compositions, as those of `UC/Linking.lean`, for
+`QMachine.IsBounded`: its activations count the device operations and the port calls, while their
+private samples are free (`ProbOracleComp.IsQueryBounded`). A device call of the caller passes
+through a hosted machine as one call, so a call of a program run against a hosted machine with
+budget `t` costs at most `t + 1` calls, as a call against a classical machine does
+(`QMachine.isQueryBounded_host_runFrom`, the twin of `Machine.isQueryBounded_runFrom`). -/
+
+section Budgets
+
+/-- A substitution whose handlers make at most one call each keeps a program's call budget. -/
+theorem isQueryBounded_simulate {ι ι' β : Type} {spec : ι → Type} {spec' : ι' → Type}
+    {h : (q : ι) → ProbOracleComp spec' (spec q)} (hh : ∀ q, (h q).IsQueryBounded 1)
+    {p : ProbOracleComp spec β} {m : ℕ} (hp : p.IsQueryBounded m) :
+    (ProbOracleComp.simulate h p).IsQueryBounded m := by
+  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
+  rcases q with k | q
+  · exact ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k)
+  · exact hh q
+
+/-- Renaming wires makes one call per call. -/
+theorem isQueryBounded_wireMap {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
+    (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) : (wireMap (L := L) (Q := Q) f q).IsQueryBounded 1 := by
+  rcases q with op | ⟨g, e⟩ <;> exact ProbOracleComp.IsQueryBounded.query _
+
+/-- A machine each of whose activations makes at most `t` calls answers a program with at most `m`
+calls with at most `m * t` calls; private samples are free. -/
+private theorem isQueryBounded_runFrom_of_handle {ιI ιE β : Type} {I : ιI → Type} {E : ιE → Type}
+    (M : Machine I E) {t m : ℕ} (hM : ∀ q s, ((M.handle q).run s).IsQueryBounded t)
+    {Y : ProbOracleComp E β} (hY : Y.IsQueryBounded m) (s : M.State) :
+    (M.runFrom Y s).IsQueryBounded (m * t) := by
+  refine OracleComp.IsCostBounded.run_interpret
+    (cost := Sum.elim (fun _ => 0) (fun _ => t)) (fun q s => ?_)
+    (hY.mul_of_le (c := t) fun q => ?_) s
+  · cases q with
+    | inl k =>
+      change ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s).IsQueryBounded _
+      rw [StateT.run_lift, bind_pure_comp]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k))
+    | inr q => exact hM q s
+  · cases q with
+    | inl k => exact Nat.zero_le _
+    | inr q => exact (Nat.one_mul t).ge
+
+namespace QMachine
+
+/-- **The hosted machine's budget**: every activation of a hosted machine with budget `t` makes at
+most `t + 1` calls, as `Machine.isBounded_liftRight`; a device call of the caller passes through as
+one call. -/
+theorem isQueryBounded_host_handle {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
+    (WC : Type) (q : QOp WC ⊕ (Σ i : ιE, LE i ↪ WC)) (s : M.State) :
+    (((M.host WC).handle q).run s).IsQueryBounded (t + 1) := by
+  rcases q with op | ⟨q, e⟩
+  · rw [host_handle_inl]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_add_left 1 t))
+  · rw [host_handle_inr]
+    exact (isQueryBounded_simulate (isQueryBounded_wireMap _) (hM.2 q s)).mono (Nat.le_succ t)
+
+/-- A program with at most `m` calls, run against a hosted machine with at most `t` calls per
+activation, makes at most `m * (t + 1)` calls, as `Machine.isQueryBounded_runFrom`. -/
+theorem isQueryBounded_host_runFrom {M : QMachine O LI I LE E} {t m : ℕ} (hM : M.IsBounded t)
+    {WC β : Type} {Y : ProbOracleComp (QPorts WC LE E) β} (hY : Y.IsQueryBounded m)
+    (s : M.State) : ((M.host WC).runFrom Y s).IsQueryBounded (m * (t + 1)) :=
+  isQueryBounded_runFrom_of_handle (M.host WC) (isQueryBounded_host_handle hM WC) hY s
+
+/-- A program with at most `m` calls, linked against a hosted machine with at most `t` calls per
+activation and at initialization, makes at most `t + m * (t + 1)` calls, as
+`Machine.isQueryBounded_link`. -/
+theorem isQueryBounded_host_link {M : QMachine O LI I LE E} {t m : ℕ} (hM : M.IsBounded t)
+    {WC β : Type} {Y : ProbOracleComp (QPorts WC LE E) β} (hY : Y.IsQueryBounded m) :
+    ((M.host WC).link Y).IsQueryBounded (t + m * (t + 1)) :=
+  ((ProbOracleComp.isCostBounded_sample _ M.init).bind fun s =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_host_runFrom hM hY s)).mono
+    (by omega)
+
+/-- Every activation of the inner machine placed below an outer activation (`below`) makes at most
+`t + 1` calls, when the inner machine's budget is `t`. -/
+theorem isQueryBounded_below_handle {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded t)
+    (OA : Type) {L V : Type} (ρ : (OA ⊕ OP) ⊕ L ↪ V)
+    (q : QOp (OA ⊕ L) ⊕ (Σ j : ιJ, LJ j ↪ OA ⊕ L)) (s : P.State) :
+    (((P.below OA ρ).handle q).run s).IsQueryBounded (t + 1) := by
+  rcases q with op | ⟨j, f⟩
+  · rw [below_handle_inl]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((ProbOracleComp.IsQueryBounded.query _).mono (Nat.le_add_left 1 t))
+  · rw [below_handle_inr]
+    exact (isQueryBounded_simulate (isQueryBounded_wireMap _) (hP.2 j s)).mono (Nat.le_succ t)
+
+/-- **The budget of a composition**, as `Machine.IsBounded.comp`: a machine with at most `u` calls
+per activation on top of a machine with at most `t` makes at most `u * (t + 1) + t` calls per
+activation. -/
+theorem IsBounded.comp {A : QMachine OA LJ J LE E} {P : QMachine OP LI I LJ J} {u t : ℕ}
+    (hA : A.IsBounded u) (hP : P.IsBounded t) : (A.comp P).IsBounded (u * (t + 1) + t) :=
+  ⟨(hP.1.bind fun _ => hA.1.bind fun _ => .pure _ 0).mono (by rw [Nat.mul_succ]; omega),
+    fun q s => by
+      rw [comp_handle_run_below]
+      exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (isQueryBounded_runFrom_of_handle (P.below OA (Function.Embedding.refl _))
+          (isQueryBounded_below_handle hP OA _) (hA.2 q s.1) s.2)).mono (Nat.le_add_right _ _)⟩
+
+end QMachine
+
+end Budgets
 
 end Cslib.Crypto.Protocols.UC.Quantum
