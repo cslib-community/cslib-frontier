@@ -14,12 +14,11 @@ import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Algebra.Order.Ring.Unbundled.Rat
 
 /-!
-# Properties of integer quotients `Rat.divInt`, and rational height bounds
+# Properties of integer quotients `Rat.divInt`
 
 Elementary properties of `Rat.divInt a b`: the reduced numerator magnitude in terms of
 `Nat.gcd a.natAbs b.natAbs`, the numerator sign bit, and magnitude bounds on numerator and
-denominator. The predicate `Rat.HeightLe q K` packages the two bounds `|q.num| ≤ K` and
-`q.den ≤ K`, with its bound for quotients of integers.
+denominator.
 
 ## Main results
 
@@ -34,8 +33,6 @@ denominator. The predicate `Rat.HeightLe q K` packages the two bounds `|q.num| �
   `Rat.natAbs_num_div_le`, `Rat.den_div_le`, `Rat.natAbs_num_intCast_div_le`,
   `Rat.den_intCast_div_le`: numerator magnitude and denominator bounds for rational arithmetic
   operations.
-* `Rat.HeightLe`: numerator magnitude and denominator both at most `K`, with
-  `Rat.HeightLe.intCast_div` for quotients of integers.
 -/
 
 public section
@@ -150,31 +147,11 @@ theorem den_div_le (a b : ℚ) : (a / b).den ≤ a.den * max b.num.natAbs 1 := b
 
 /-- Reduced numerator magnitude of `(m : ℚ) / n` is bounded by `|m|`. -/
 theorem natAbs_num_intCast_div_le (m n : ℤ) : ((m : ℚ) / n).num.natAbs ≤ m.natAbs := by
-  rcases eq_or_ne n 0 with rfl | hn
-  · simp
-  · rw [← Rat.divInt_eq_div]
-    exact natAbs_num_divInt_le m n hn
+  simpa only [Rat.num_intCast, Rat.den_intCast, mul_one] using natAbs_num_div_le (m : ℚ) (n : ℚ)
 
 /-- Reduced denominator of `(m : ℚ) / n` is bounded by `|n|` for `n ≠ 0`. -/
 theorem den_intCast_div_le (m : ℤ) {n : ℤ} (hn : n ≠ 0) : ((m : ℚ) / n).den ≤ n.natAbs := by
   rw [← Rat.divInt_eq_div]
   exact den_divInt_le m n hn
-
-/-- `q.HeightLe K`: the reduced numerator magnitude `|q.num|` and the denominator `q.den` of `q`
-are both at most `K`. -/
-@[expose] def HeightLe (q : ℚ) (K : ℕ) : Prop :=
-  q.num.natAbs ≤ K ∧ q.den ≤ K
-
-namespace HeightLe
-
-variable {K : ℕ}
-
-/-- The quotient `(m : ℚ) / n` of integers with `|m|, |n| ≤ K` and `n ≠ 0` has height at most
-`K`. -/
-theorem intCast_div {m n : ℤ} (hn : n ≠ 0) (hm : m.natAbs ≤ K) (hnK : n.natAbs ≤ K) :
-    ((m : ℚ) / n).HeightLe K :=
-  ⟨(natAbs_num_intCast_div_le m n).trans hm, (den_intCast_div_le m hn).trans hnK⟩
-
-end HeightLe
 
 end Rat

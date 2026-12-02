@@ -56,8 +56,10 @@ open Cslib.Algorithms.Lean.MaxFlow Cslib.WeightedCut
 private theorem fin_two_cases (x : Fin 2) : x = 0 ∨ x = 1 := by omega
 
 private theorem rat_num_den_le {a b B : ℕ} (hb : 0 < b) (haB : a ≤ B) (hbB : b ≤ B) :
-    ((a : ℚ) / (b : ℚ)).HeightLe B := by
-  simpa using Rat.HeightLe.intCast_div (m := a) (n := b) (by omega) (by simpa) (by simpa)
+    ((a : ℚ) / (b : ℚ)).num.natAbs ≤ B ∧ ((a : ℚ) / (b : ℚ)).den ≤ B := by
+  refine ⟨le_trans ?_ haB, le_trans ?_ hbB⟩
+  · simpa using Rat.natAbs_num_intCast_div_le a b
+  · simpa using Rat.den_intCast_div_le a (Int.natCast_ne_zero.2 hb.ne')
 
 /-! ### 1. Base `2 × 2` market and Lemma 5.2 -/
 

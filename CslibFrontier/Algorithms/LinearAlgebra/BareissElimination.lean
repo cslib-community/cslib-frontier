@@ -1031,27 +1031,30 @@ theorem bareissInv_entry_bound {T : IntTable} {c : ℕ} {st : BareissState}
     refine (Matrix.abs_pivotDet_le T.toMatrix hB _ _).trans (Int.ofNat_le.mpr (le_trans ?_ hmono))
     gcongr <;> omega
 
+private theorem divInt_bounds_of_le {a Δ : ℤ} {M : ℕ} (hΔ : Δ ≠ 0)
+    (ha : |a| ≤ (M : ℤ)) (hΔle : |Δ| ≤ (M : ℤ)) :
+    (Rat.divInt a Δ).num.natAbs ≤ M ∧ (Rat.divInt a Δ).den ≤ M := by
+  have ha' : a.natAbs ≤ M := Int.ofNat_le.mp (by simpa only [Int.natCast_natAbs] using ha)
+  have hΔ' : Δ.natAbs ≤ M := Int.ofNat_le.mp (by simpa only [Int.natCast_natAbs] using hΔle)
+  exact ⟨(Rat.natAbs_num_divInt_le a Δ hΔ).trans ha', (Rat.den_divInt_le a Δ hΔ).trans hΔ'⟩
+
 private theorem find?_zip_divInt_bounds {T : IntTable} {colLimit : ℕ} {st : BareissState}
     (hinv : BareissInv T colLimit st) {M : ℕ}
     (hbd : (∀ i : Fin T.numRows, ∀ j : Fin T.numCols, |st.table.entry i.val j.val| ≤ (M : ℤ)) ∧
       |st.pivotDet| ≤ (M : ℤ))
     {c : ℕ} {j : Fin T.numCols} (sgn : ℤ) (hsgn : |sgn| = 1) {d : ℚ}
-    (hd : d.HeightLe M) :
+    (hd : d.num.natAbs ≤ M ∧ d.den ≤ M) :
     let q : ℚ := match (st.pivotRows.zip st.pivotCols).find? (fun pc : ℕ × ℕ => pc.2 == c) with
       | some (p, _) => Rat.divInt (sgn * st.table.entry p j.val) st.pivotDet
       | none => d
-    q.HeightLe M := by
+    q.num.natAbs ≤ M ∧ q.den ≤ M := by
   dsimp only
   rcases hmatch : (st.pivotRows.zip st.pivotCols).find? (fun pc : ℕ × ℕ => pc.2 == c) with
     _ | ⟨p, y⟩
   · exact hd
-  · dsimp only
-    rw [Rat.divInt_eq_div]
-    refine .intCast_div hinv.pivotDet_ne_zero (Int.ofNat_le.mp ?_) (Int.ofNat_le.mp ?_) <;>
-      rw [Int.natCast_natAbs]
-    · rw [abs_mul, hsgn, one_mul]
-      exact hbd.1 ⟨p, hinv.row_lt p (List.of_mem_zip (List.mem_of_find?_eq_some hmatch)).1⟩ j
-    · exact hbd.2
+  · refine divInt_bounds_of_le hinv.pivotDet_ne_zero ?_ hbd.2
+    rw [abs_mul, hsgn, one_mul]
+    exact hbd.1 ⟨p, hinv.row_lt p (List.of_mem_zip (List.mem_of_find?_eq_some hmatch)).1⟩ j
 
 /-- Every rational entry produced in `(rationalElim M).rref` and `(rationalElim M).kernelBasis` has
 magnitude and denominator bounded by `stageEntryBound M.numRows M.numCols (2^((n+1)*b))`. -/
@@ -1070,19 +1073,17 @@ theorem rationalElim_entry_bounds (M : RatTable) {b : ℕ}
     simp only [rationalElim, List.mem_append, List.mem_map, List.mem_replicate] at hr
     rcases hr with ⟨p, hp, rfl⟩ | ⟨_, rfl⟩
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hq
-      rw [Rat.divInt_eq_div]
-      refine Rat.HeightLe.intCast_div hinv.pivotDet_ne_zero (Int.ofNat_le.mp ?_)
-        (Int.ofNat_le.mp ?_) <;> rw [Int.natCast_natAbs]
-      exacts [hbd.1 ⟨p, hinv.row_lt p hp⟩ ⟨j, hinv.dims.2 ▸ List.mem_range.mp hj⟩, hbd.2]
+      exact divInt_bounds_of_le hinv.pivotDet_ne_zero
+        (hbd.1 ⟨p, hinv.row_lt p hp⟩ ⟨j, hinv.dims.2 ▸ List.mem_range.mp hj⟩) hbd.2
     · obtain ⟨_, rfl⟩ := List.mem_replicate.mp hq
       simpa using h1B
   · intro v hv q hq
     simp only [rationalElim, List.mem_map] at hv
     obtain ⟨j, hj, rfl⟩ := hv
     obtain ⟨c, _, rfl⟩ := List.mem_map.mp hq
-    simpa only [neg_one_mul, Rat.HeightLe] using find?_zip_divInt_bounds hinv (M := B) hbd (c := c)
+    simpa only [neg_one_mul] using find?_zip_divInt_bounds hinv (M := B) hbd (c := c)
       (j := ⟨j, (mem_computeNonPivotCols.1 hj).1⟩) (-1) (by decide)
-      (d := if c = j then 1 else 0) (by split_ifs <;> simpa [Rat.HeightLe] using h1B)
+      (d := if c = j then 1 else 0) (by split_ifs <;> simpa using h1B)
 
 /-- Every entry of the canonical solution returned by `ratSolve sys` has numerator magnitude and
 denominator bounded by `stageEntryBound m (n + 1) (2 ^ ((n + 2) * b))`. -/
@@ -1110,8 +1111,7 @@ theorem ratSolve_entry_bounds (sys : LinearSystemInput) {b : ℕ}
   split_ifs at hx with hcons
   cases hx
   obtain ⟨c, _, rfl⟩ := List.mem_map.mp hq
-  simpa only [one_mul, Rat.HeightLe] using find?_zip_divInt_bounds hinv (M := B) hbd (c := c)
-    (j := ⟨sys.matrix.numCols, Nat.lt_succ_self _⟩) 1 (by decide) (d := 0)
-    (by simpa [Rat.HeightLe] using h1B)
+  simpa only [one_mul] using find?_zip_divInt_bounds hinv (M := B) hbd (c := c)
+    (j := ⟨sys.matrix.numCols, Nat.lt_succ_self _⟩) 1 (by decide) (d := 0) (by simpa using h1B)
 
 end Cslib.LinearAlgebra
