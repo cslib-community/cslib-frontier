@@ -51,6 +51,8 @@ instances need no hypothesis that the group is cyclic or that the given elements
   `SigmaProtocol.linear_specialHVZK`: Theorem 19.12 for groups of prime order `q`.
 * The same three properties for each instance, with the instance's own relation
   (Theorems 19.9–19.11 and Examples 19.2–19.3).
+* `SigmaProtocol.chaumPedersen_eq_smul_of_accepts`: for `g ≠ 0`, two accepting Chaum–Pedersen
+  conversations for `(u, x • g, w)` with one commitment and distinct challenges give `w = x • u`.
 
 ## References
 
@@ -240,6 +242,18 @@ theorem chaumPedersen_specialHVZK :
       (linearSimulate (fun s => (LinearMap.toSpanSingleton (ZMod q) G g).prod
         (LinearMap.toSpanSingleton (ZMod q) G s.1)) Prod.snd ι) :=
   (linear_specialHVZK _ _ ι).mono fun _ _ h => by simpa [Prod.ext_iff] using h
+
+/-- A Chaum–Pedersen fork pins the third component of the statement. For `g ≠ 0` and the second
+component `x • g`, two accepting conversations for `(u, x • g, w)` with one commitment and
+distinct challenges give `w = x • u`: the extracted witness `β` has `β • g = x • g`, so `β = x`.
+The holder of `x` need not take part. -/
+theorem chaumPedersen_eq_smul_of_accepts [Fact q.Prime] (hg : g ≠ 0) {x : ZMod q} {u w : G}
+    {t : G × G} {c c' : C} {z z' : ZMod q} (hc : c ≠ c')
+    (h : (chaumPedersen ι g).Accepts (u, x • g, w) t c z)
+    (h' : (chaumPedersen ι g).Accepts (u, x • g, w) t c' z') : w = x • u := by
+  obtain ⟨hv, hw⟩ := chaumPedersen_specialSoundness (ι := ι) (g := g) (u, x • g, w) t c z c' z'
+    hc h h'
+  rw [← hw, smul_left_injective (ZMod q) hg hv]
 
 /-! ### Systems of linear equations -/
 

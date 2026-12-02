@@ -138,6 +138,13 @@ example (t : ZMod 11 × ZMod 11) (c c' z z' : ZMod 11) (hc : c ≠ c')
   revert β
   decide
 
+/-- With the second component `8 = 4 • 2`, a fork on `(3, 8, w)` pins `w` to `4 • 3 = 1`. -/
+example (w : ZMod 11) (t : ZMod 11 × ZMod 11) (c c' z z' : ZMod 11) (hc : c ≠ c')
+    (hz : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, (4 : ZMod 11) • (2 : ZMod 11), w) t c z)
+    (hz' : (chaumPedersen ι (2 : ZMod 11)).Accepts (3, (4 : ZMod 11) • (2 : ZMod 11), w) t c' z') :
+    w = 1 :=
+  (chaumPedersen_eq_smul_of_accepts (by decide) hc hz hz').trans (by decide)
+
 /-! ### A system of two equations in two unknowns
 
 The rows `(2, 5)` and `(1, 0)` with targets `(4, 3)` have the solution `(3, 4)`. Randomness

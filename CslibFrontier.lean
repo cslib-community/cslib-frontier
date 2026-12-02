@@ -10138,6 +10138,7 @@ public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Computability.WordRAM.Realization.While
 public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Polynomial
+public import CslibFrontier.Crypto.Protocols.DLEQVRF
 public import CslibFrontier.Computability.Circuit.Descending
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Record
 public import CslibFrontier.Probability.DDGTree.Rejection
