@@ -1262,11 +1262,6 @@ private noncomputable def nonRootEdgeEquiv {G : SimpleGraph ι} (hT : G.IsTree) 
       · exact ⟨⟨x, hx⟩, rfl⟩
       · exact ⟨⟨y, hy⟩, Subtype.ext Sym2.eq_swap⟩⟩
 
-/-- An upstream neighbour `c` of `v` is adjacent to `v`. -/
-private theorem UpstreamNeighbors.adj {G : SimpleGraph ι} {hT : G.IsTree} {r v : ι}
-    (c : UpstreamNeighbors hT r v) : G.Adj c.val v := by
-  simpa only [c.parent_eq] using hT.adj_parent r c.property.1
-
 /-- A closed neighbour `j` of `v` lying in the subtree of an upstream neighbour `c` is `c`. -/
 private theorem eq_of_mem_treeSide_of_mem_closedNbhd {G : SimpleGraph ι} {hT : G.IsTree}
     {r v j : ι} (c : UpstreamNeighbors hT r v) (hj : j = v ∨ G.Adj v j)
@@ -1277,15 +1272,6 @@ private theorem eq_of_mem_treeSide_of_mem_closedNbhd {G : SimpleGraph ι} {hT : 
   · exact absurd (c.treeSide_subset hv hjc) (hT.not_mem_treeSide_other (hT.adj_parent r hv))
   · exact congrArg Subtype.val (upstream_unique_of_mem_treeSide (c := ⟨j, hj⟩)
       (hT.self_mem_treeSide_of_adj (UpstreamNeighbors.adj ⟨j, hj⟩)) hjc)
-
-/-- Below a non-root vertex `v`, its subtree is `v` together with its upstream subtrees. -/
-private theorem mem_treeSide_parent_iff {G : SimpleGraph ι} (hT : G.IsTree) {r v z : ι}
-    (hv : v ≠ r) :
-    z ∈ hT.treeSide v (hT.parent r v) ↔
-      z = v ∨ ∃ c : UpstreamNeighbors hT r v, z ∈ hT.treeSide c.val v := by
-  rw [hT.treeSide_eq_insert_biUnion (hT.adj_parent r hv)]
-  simp only [Set.mem_insert_iff, Set.mem_iUnion, Set.mem_ofPred_eq, exists_prop, Subtype.exists,
-    upstream_neighbor_iff hT r hv]
 
 /-- Summing over reassignments of a region `P = Q ⊔ R` is summing over `Q`, then over `R`. -/
 private theorem sum_override_split [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)]
