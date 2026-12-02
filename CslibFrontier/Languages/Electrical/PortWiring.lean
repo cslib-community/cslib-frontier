@@ -946,8 +946,10 @@ theorem dcPortBehavior_eq_cascade (h : D.check N = true) (hN : N.netlist.check =
     have k₃ := hkcl ⟨x₃ - 1, by omega⟩
     simp only [show x₁ - 1 + 1 = x₁ by omega, show x₂ - 1 + 1 = x₂ by omega,
       show x₃ - 1 + 1 = x₃ by omega, injection_two] at k₁ k₂ k₃
-    simp [h₁₂, h₁₃, h₂₃, Ne.symm h₁, Ne.symm h₂, Ne.symm h₃, Ne.symm h₁₂,
-      Ne.symm h₁₃, Ne.symm h₂₃] at k₁ k₂ k₃
+    simp only [Nat.succ_eq_add_one, Nat.reduceAdd, Fin.isValue, cons_val_zero, ↓reduceIte,
+      Ne.symm h₁, sub_zero, one_mul, cons_val_one, cons_val_fin_one, Ne.symm h₁₂, sub_self,
+      zero_mul, add_zero, Ne.symm h₁₃, h₁₂, Ne.symm h₂, zero_add, Ne.symm h₂₃, h₁₃, Ne.symm h₃,
+      h₂₃] at k₁ k₂ k₃
     refine ⟨potential Φ x₂, JA 1, ?_, ?_⟩
     · convert hJA using 1
       · ext j; fin_cases j <;> simp [hV, potential_zero]
@@ -1011,7 +1013,9 @@ theorem dcPortBehavior_eq_parallelConn (h : D.check N = true) (hN : N.netlist.ch
     have k₂ := hkcl ⟨x₂ - 1, by omega⟩
     simp only [show x₁ - 1 + 1 = x₁ by omega, show x₂ - 1 + 1 = x₂ by omega,
       injection_two] at k₁ k₂
-    simp [h₁₂, Ne.symm h₁, Ne.symm h₂, Ne.symm h₁₂] at k₁ k₂
+    simp only [Nat.succ_eq_add_one, Nat.reduceAdd, Fin.isValue, cons_val_zero, ↓reduceIte,
+      Ne.symm h₁, sub_zero, one_mul, cons_val_one, cons_val_fin_one, Ne.symm h₁₂, sub_self,
+      zero_mul, add_zero, h₁₂, Ne.symm h₂, zero_add] at k₁ k₂
     have hV' : (fun j => potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).pos -
         potential Φ ((![⟨x₁, 0⟩, ⟨x₂, 0⟩] : Fin 2 → Port) j).neg) = V := by
       ext j; fin_cases j <;> simp [hV, potential_zero]
@@ -1072,9 +1076,11 @@ theorem dcPortBehavior_eq_seriesConn (h : D.check N = true) (hN : N.netlist.chec
     simp only [show x₁ - 1 + 1 = x₁ by omega, show x₂ - 1 + 1 = x₂ by omega,
       show y₁ - 1 + 1 = y₁ by omega, show y₂ - 1 + 1 = y₂ by omega, injection_two]
       at k₁ k₂ k₃ k₄
-    simp [hxx, hyy, h₁₁, h₁₂, h₂₁, h₂₂, Ne.symm hx₁, Ne.symm hx₂,
-      Ne.symm hy₁, Ne.symm hy₂, Ne.symm hxx, Ne.symm hyy, Ne.symm h₁₁, Ne.symm h₁₂,
-      Ne.symm h₂₁, Ne.symm h₂₂] at k₁ k₂ k₃ k₄
+    simp only [Nat.succ_eq_add_one, Nat.reduceAdd, Fin.isValue, cons_val_zero, ↓reduceIte,
+      Ne.symm hx₁, sub_zero, one_mul, cons_val_one, cons_val_fin_one, Ne.symm hxx, sub_self,
+      zero_mul, add_zero, Ne.symm h₁₁, Ne.symm h₁₂, hxx, Ne.symm hx₂, zero_add, Ne.symm h₂₁,
+      Ne.symm h₂₂, h₁₁, Ne.symm hy₁, h₂₁, zero_sub, neg_mul, Ne.symm hyy, neg_inj, h₁₂,
+      Ne.symm hy₂, h₂₂, hyy] at k₁ k₂ k₃ k₄
     have eA : JA = I := by ext j; fin_cases j <;> simp <;> linarith
     have eB : JB = I := by ext j; fin_cases j <;> simp <;> linarith
     refine ⟨_, _, eA ▸ hJA, eB ▸ hJB, ?_⟩
