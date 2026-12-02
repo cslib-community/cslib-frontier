@@ -30,8 +30,8 @@ Namprempre, Pointcheval, and Semanko, 2003) over any commutative group `G` and c
    `∀ x : G, x ^ (e * d) = x` (proved from `e * d ≡ 1 [MOD Fintype.card G]` for finite `G`, and
    specializing to `e * d ≡ 1 [MOD n.totient]` on `(ZMod n)ˣ` and `(p - 1) * (q - 1)` on
    `(ZMod (p * q))ˣ`), unblinding an honest blind signature deterministically yields `m ^ d` and
-   passes verification. Against an arbitrary signer returning `s'` with `verify e (blind e m r) s'`,
-   unblinding yields `m ^ d` (`eq_blindSign_of_verify`).
+   passes verification. Valid signatures are also unique: any `s` with `verify e m s` equals
+   `m ^ d` (`eq_blindSign_of_verify`).
 3. **Unconditional blindness & 2-message malicious-signer unlinkability (`blindDist`,
    `BlindnessView`, `blindnessView`)**: when `G` is finite and `Nat.Coprime e (Fintype.card G)`,
    `blindDist e m` equals `PMF.uniformOfFintype G` regardless of `m` (`blindDist_eq_uniform`). In
@@ -80,14 +80,13 @@ Namprempre, Pointcheval, and Semanko, 2003) over any commutative group `G` and c
   modular inverses modulo `|G|`, `n.totient`, and `(p - 1) * (q - 1)`.
 * `Cslib.Crypto.Protocols.ChaumBlindRSA.unblind_blindSign_blind`,
   `Cslib.Crypto.Protocols.ChaumBlindRSA.verify_unblind_blindSign_blind`,
-  `Cslib.Crypto.Protocols.ChaumBlindRSA.eq_blindSign_of_verify`: deterministic unblinding and
-  correctness.
+  `Cslib.Crypto.Protocols.ChaumBlindRSA.eq_blindSign_of_verify`: deterministic unblinding,
+  correctness, and signature uniqueness.
 * `Cslib.Crypto.Protocols.ChaumBlindRSA.blindDist_eq_uniform`: unconditional uniform blinding.
 * `Cslib.Crypto.Protocols.ChaumBlindRSA.blindnessView_eq`,
   `Cslib.Crypto.Protocols.ChaumBlindRSA.blindnessAdvantage_eq_zero`: exact information-theoretic
   2-message unlinkability under `ValidKey` against any unbounded, stateful signer strategy.
-* `Cslib.Crypto.Protocols.ChaumBlindRSA.verify_mul`: multiplicative homomorphism / existential
-  combination property.
+* `Cslib.Crypto.Protocols.ChaumBlindRSA.verify_mul`: multiplicative closure of `verify`.
 -/
 
 public section
