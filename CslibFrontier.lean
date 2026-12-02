@@ -7326,6 +7326,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.SourceRelease
 public import CslibFrontier.Crypto.Computational.MLDSA.SignedMatrix
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.PCR
 public import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
+public import CslibFrontier.Crypto.Protocols.DHPSI
 public import CslibFrontier.Computability.Complexity.Fagin.Tableau.Semantics
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorBounds
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.PolyTime
@@ -12300,4 +12301,3 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.Crypto.Protocols.DHPSI
