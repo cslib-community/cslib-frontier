@@ -268,7 +268,7 @@ With the repository variable `NAMESPACE_CACHE_VOLUME` set to `merge-group`
 
 1. Before the packages restore, the job bind-mounts
    `/cache/cslib-frontier/lake-packages/<packages key>` on `.lake/packages` and deletes the
-   directories of other keys, so the volume holds one set of packages (about 2.3 GB of the
+   directories of other keys, so the volume holds one set of packages (8.3 GB unpacked, of the
    volume's 20 GB).
 2. When an earlier job sealed that directory, the Actions cache restore is skipped.
 3. Otherwise the directory starts empty and the Actions cache restore fills it through the mount.
@@ -277,9 +277,12 @@ With the repository variable `NAMESPACE_CACHE_VOLUME` set to `merge-group`
    group cloned or compiled itself.
 
 Namespace commits a job's writes only when the job succeeds, starts each job from a private copy
-of some committed state, and does not promise the newest one: of three probe jobs on December 2,
-2026 that started after another job had written to the volume, one saw those contents and two
-started empty. A job without a volume, on another runner or with an empty volume runs the same
+of some committed state, and does not promise the newest one. In probes on December 2, 2026, jobs
+that started within seconds of the job that sealed the volume got an empty one, and jobs that
+started six minutes later got the packages: they skipped a 42 to 44 second download and built no
+module. Lake's artifact cache stays on the runner's own disk and cannot hard-link files on the
+volume, so a job with attached packages copies about 4 GB of dependency outputs into it during
+`lake build`; the build step took 20 and 26 seconds against 14 and 28 without the volume. A job without a volume, on another runner or with an empty volume runs the same
 steps as with the variable unset. Pushes to `main`, pull requests and manual runs never use the
 volume. The volume belongs to the runner profile in the Namespace dashboard; restrict its commits
 there to the merge-queue branches. Delete the variable to stop using it without a commit.
