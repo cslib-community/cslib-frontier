@@ -11993,6 +11993,7 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContractionGenus
 public import CslibFrontier.Foundations.Geometry.CAT0.NestedBarycenter
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Partrec
+public import CslibFrontier.Logics.Propositional.DNF.LiteralSets
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Robust
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Arborescence
 public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate

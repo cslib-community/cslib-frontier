@@ -23,30 +23,18 @@ the depth-`d` forcing integral `qbar k d` of
 * `pi_sq_div_six_mul_le_mu_div`: `π ^ 2 / (6 k) ≤ mu k / (k - 1)` for `k ≥ 2`, by termwise
   comparison of `mu_div_eq_tsum` with `∑_{j ≥ 1} 1 / j ^ 2 = π ^ 2 / 6` [Paturi, Pudlák, Saks,
   and Zane, Section 5, proof of Theorem 6 (p. 363)][PaturiPudlakSaksZane2005].
-* `mu_div_sub_qbar_le_three_div_mul`: `mu k / (k - 1) - qbar k d ≤ 3 / (d (k - 1))` for `k ≥ 3`
-  and `d ≥ 1` (original sharper constant), obtained by splitting `∫₀¹ (R k - Q k d)` at the
-  critical threshold `r_c = (k - 2) / (k - 1)` with exponential decay
-  `exp (-(d (k - 1) / 2) (r_c - r))` on `[0, r_c)` and Bernoulli decay `((k - 1) (1 - r)) ^ d` on
-  `[r_c, 1]`.
 * `mu_div_sub_qbar_le_eps`: `mu k / (k - 1) - qbar k d ≤ 3 / ((d - 1) (k - 2) + 2)` for `k ≥ 3`
   and `d ≥ 1`, the exact quantitative rate `ε_k^(d)` of
-  [Paturi, Pudlák, Saks, and Zane, Section 3, Lemma 8 (p. 351)][PaturiPudlakSaksZane2005].
-* `mu_div_sub_qbar_le` and `pi_sq_sub_le_qbar`: the uniform `k ≥ 2`, `d ≥ 1` bounds
-  `mu k / (k - 1) - qbar k d ≤ 6 / (d k)` and `π ^ 2 / (6 k) - 6 / (d k) ≤ qbar k d` (including
-  `k = 2`, where `mu 2 = 1` and `qbar 2 d = 1 - 1 / (d + 1)`; the explicit constant `6 / (d k)` is
-  original).
+  [Paturi, Pudlák, Saks, and Zane, Section 3, Lemma 8 (p. 351)][PaturiPudlakSaksZane2005], proved
+  via the intermediate bound `3 / (d (k - 1))` by splitting `∫₀¹ (R k - Q k d)` at the critical
+  threshold `r_c = (k - 2) / (k - 1)` with exponential decay `exp (-(d (k - 1) / 2) (r_c - r))` on
+  `[0, r_c)` and Bernoulli decay `((k - 1) (1 - r)) ^ d` on `[r_c, 1]`.
 
 ## Main results
 
 * `Cslib.Complexity.PPSZ.pi_sq_div_six_mul_le_mu_div`: `π ^ 2 / (6 k) ≤ mu k / (k - 1)` for `k ≥ 2`.
-* `Cslib.Complexity.PPSZ.mu_div_sub_qbar_le_three_div_mul`:
-  `mu k / (k - 1) - qbar k d ≤ 3 / (d (k - 1))` for `k ≥ 3`, `d ≥ 1`.
 * `Cslib.Complexity.PPSZ.mu_div_sub_qbar_le_eps`:
   `mu k / (k - 1) - qbar k d ≤ 3 / ((d - 1) (k - 2) + 2)` for `k ≥ 3`, `d ≥ 1` (PPSZ Lemma 8).
-* `Cslib.Complexity.PPSZ.mu_div_sub_qbar_le`: `mu k / (k - 1) - qbar k d ≤ 6 / (d k)` for `k ≥ 2`,
-  `d ≥ 1`.
-* `Cslib.Complexity.PPSZ.pi_sq_sub_le_qbar`: `π ^ 2 / (6 k) - 6 / (d k) ≤ qbar k d` for `k ≥ 2`,
-  `d ≥ 1`.
 
 ## References
 
@@ -258,7 +246,7 @@ private theorem integral_mul_one_sub_pow {a c : ℝ} (hc : 0 < c) (d : ℕ) :
 /-- **Sharper quantitative rate for `qbar k d` (`k ≥ 3`)** (original constant `3 / (d (k - 1))`,
 strengthening [Paturi, Pudlák, Saks, and Zane, Lemma 8 (p. 351)][PaturiPudlakSaksZane2005]):
 for all `k ≥ 3` and `d ≥ 1`, `mu k / (k - 1) - qbar k d ≤ 3 / (d (k - 1))`. -/
-theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
+private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
     mu k / ((k : ℝ) - 1) - qbar k d ≤ 3 / (d * ((k : ℝ) - 1)) := by
   have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
   have hd_pos : (0 : ℝ) < d := by exact_mod_cast hd
@@ -333,58 +321,5 @@ theorem mu_div_sub_qbar_le_eps (hk : 3 ≤ k) (hd : 1 ≤ d) :
   gcongr
   · nlinarith
   · linarith
-
-/-- Closed form `Q 2 d r = 1 - (1 - r) ^ d`. -/
-private theorem Q_two (d : ℕ) (r : ℝ) : Q 2 d r = 1 - (1 - r) ^ d := by
-  induction d with
-  | zero => simp [Q_zero]
-  | succ d ih => rw [Q_succ, ih]; norm_num; ring
-
-/-- Exact value `mu 2 = 1`. -/
-private theorem mu_two : mu 2 = 1 := by
-  have hint := integral_R (k := 2) le_rfl
-  norm_num at hint
-  rw [← hint]
-  have hcongr : ∫ r in (0 : ℝ)..1, R 2 r = ∫ _r in (0 : ℝ)..1, (1 : ℝ) := by
-    refine intervalIntegral.integral_congr_ae ?_
-    have hne : ∀ᵐ r ∂volume, r ≠ (0 : ℝ) := by rw [ae_iff]; simp
-    filter_upwards [hne] with r hr0 hr
-    rw [uIoc_of_le zero_le_one] at hr
-    have hlim : Tendsto (fun d => Q 2 d r) atTop (nhds (1 - 0)) := by
-      simp_rw [Q_two]
-      exact tendsto_const_nhds.sub
-        (tendsto_pow_atTop_nhds_zero_of_lt_one (by linarith [hr.2]) (by linarith [hr.1]))
-    rw [sub_zero] at hlim
-    exact tendsto_nhds_unique (tendsto_Q ⟨hr.1.le, hr.2⟩) hlim
-  simpa using hcongr
-
-/-- **Uniform quantitative convergence rate for `qbar k d` (`k ≥ 2`)** (original explicit constant
-`6 / (d k)`, extending `mu_div_sub_qbar_le_three_div_mul` to `k = 2`): for all `k ≥ 2` and `d ≥ 1`,
-`mu k / (k - 1) - qbar k d ≤ 6 / (d k)`. -/
-theorem mu_div_sub_qbar_le (hk : 2 ≤ k) (hd : 1 ≤ d) :
-    mu k / ((k : ℝ) - 1) - qbar k d ≤ 6 / ((d : ℝ) * k) := by
-  have hd_pos : (0 : ℝ) < d := by exact_mod_cast hd
-  rcases eq_or_lt_of_le hk with rfl | hk3
-  · have hq2 : qbar 2 d = 1 - 1 / ((d : ℝ) + 1) := by
-      rw [qbar, funext (Q_two d), intervalIntegral.integral_sub intervalIntegrable_const
-        (Continuous.intervalIntegrable (by fun_prop) 0 1)]
-      simpa using integral_mul_one_sub_pow (a := 0) (c := 1) zero_lt_one d
-    rw [mu_two, hq2, show ((2 : ℕ) : ℝ) - 1 = 1 by norm_num, div_one, sub_sub_cancel,
-      Nat.cast_ofNat]
-    exact (one_div_le_one_div_of_le hd_pos (by linarith)).trans
-      ((div_le_div_iff₀ hd_pos (by positivity)).mpr (by linarith))
-  · have hk3' : 3 ≤ k := hk3
-    have hk3R : (3 : ℝ) ≤ k := by exact_mod_cast hk3'
-    have hk_pos : (0 : ℝ) < k := by linarith
-    refine (mu_div_sub_qbar_le_three_div_mul hk3' hd).trans ?_
-    rw [div_le_div_iff₀ (mul_pos hd_pos (by linarith)) (mul_pos hd_pos hk_pos)]
-    nlinarith
-
-/-- **Explicit lower bound on `qbar k d` (`k ≥ 2`)** (original explicit form combining
-`pi_sq_div_six_mul_le_mu_div` and `mu_div_sub_qbar_le`): for all `k ≥ 2` and `d ≥ 1`,
-`π ^ 2 / (6 k) - 6 / (d k) ≤ qbar k d`. -/
-theorem pi_sq_sub_le_qbar (hk : 2 ≤ k) (hd : 1 ≤ d) :
-    Real.pi ^ 2 / (6 * k) - 6 / ((d : ℝ) * k) ≤ qbar k d := by
-  linarith [pi_sq_div_six_mul_le_mu_div hk, mu_div_sub_qbar_le hk hd]
 
 end Cslib.Complexity.PPSZ

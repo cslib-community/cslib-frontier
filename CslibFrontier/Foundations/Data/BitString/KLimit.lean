@@ -9,30 +9,31 @@ module
 
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpExpect
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
-import Mathlib.Analysis.Convex.Jensen
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
 # `k`-limits of sets of bitstrings
 
 A bitstring `y` is a `k`-limit of a set `S ⊆ {0, 1}^n` (`IsKLimit k S y`) if every set of at most
 `k` positions admits a member of `S` agreeing with `y` on those positions, after
-[Håstad, Jukna, and Pudlák][HastadJuknaPudlak1995] (who define a `q`-limit of `S` to be a point
-`y ∉ S` satisfying `IsKLimit (q + 1) S y`; see also [Jukna, Sections 1.3 and 11.1][Jukna2012]).
+[Håstad, Jukna, and Pudlák, Section 2][HastadJuknaPudlak1995] and
+[Jukna, Sections 1.3 and 11.1][Jukna2012] (who additionally require the witness `x ∈ S` to differ
+from `y`, a condition that is automatic whenever `y ∉ S`).
 
 For `x ∈ S` and a coordinate `i`, the neighbor `Function.update x i (!x i)` fails to be a `k`-limit
 of `S` (for `k = q + 1`) precisely when some set `Q ⊆ univ.erase i` of at most `q` coordinates
-certifies the value `x i` among all members of `S`. In a uniformly random order `σ` of `Fin n`, a
-witness set of size at most `k` containing `i` places `i` last with probability at least `1 / k`,
-forcing `i` from the earlier positions (`Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`).
-For each fixed order `σ`, the subcubes agreeing with distinct members of `S` outside their forced
-coordinates are pairwise disjoint, giving `∑ x ∈ S, 2 ^ |forced| ≤ 2 ^ n`, and Jensen's inequality
-yields at most `k · |S| · (n - log₂ |S|)` non-`k`-limit pairs `(x, i)`
-(`card_not_kLimit_neighbors_le`). This is the deterministic (`ε = 1`), uniform-distribution special
-case of [Smal and Talebanfard, Theorem 2][SmalTalebanfard2018] (with `q = k - 1`), refining the
-certificate bound of [Meir and Wigderson, Corollary 1.6][MeirWigderson2019] for uniform `X`.
+certifies the value `x i` among all members of `S` (so `insert i Q` has size at most `k`). In a
+uniformly random order `σ` of `Fin n`, a witness set of size at most `k` containing `i` places `i`
+last with probability at least `1 / k`, forcing `i` from the earlier positions
+(`Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`). For each fixed order `σ`, the subcubes
+agreeing with distinct members of `S` outside their forced coordinates are pairwise disjoint, giving
+`∑ x ∈ S, 2 ^ |forced| ≤ 2 ^ n`, and Jensen's inequality (`Real.exp_expect_le`) yields at most
+`k · |S| · (n - log₂ |S|)` non-`k`-limit pairs `(x, i)` (`card_not_kLimit_neighbors_le`). This is
+the deterministic (`ε = 1`), uniform-distribution special case of
+[Smal and Talebanfard, Theorem 2][SmalTalebanfard2018] (with witness length `q = k - 1`), refining
+the certificate bound of [Meir and Wigderson, Corollary 1.6][MeirWigderson2019] for uniform `X`.
 
 ## Main definitions
 
@@ -61,13 +62,14 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open scoped BigOperators
 
 variable {n : ℕ}
 
 /-- A bitstring `y` is a `k`-limit of `S` if for every subset `Q` of at most `k` coordinates, some
 member of `S` agrees with `y` on `Q`, after [Håstad, Jukna, and Pudlák,
-Section 2][HastadJuknaPudlak1995] (where a `q`-limit of `S` is a point `y ∉ S` satisfying
-`IsKLimit (q + 1) S y`). -/
+Section 2][HastadJuknaPudlak1995] and [Jukna, Sections 1.3 and 11.1][Jukna2012] (omitting the
+side condition `x ≠ y`, which holds automatically when `y ∉ S`). -/
 @[expose]
 def IsKLimit (k : ℕ) (S : Finset (BitString n)) (y : BitString n) : Prop :=
   ∀ Q : Finset (Fin n), #Q ≤ k → ∃ x ∈ S, ∀ j ∈ Q, x j = y j
@@ -145,37 +147,32 @@ theorem card_not_kLimit_neighbors_le {k : ℕ} (S : Finset (BitString n)) (hS : 
           exact hpre j (lt_of_le_of_ne (hlast j hjQ) (σ.injective.ne hji)))
     have hlast_eq : #Q * #(univ.filter fun σ : Equiv.Perm (Fin n) => ∀ u ∈ Q, σ u ≤ σ i) =
         n.factorial := by
-      simpa only [Fintype.card_fin] using
-        (by convert Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial hiQ :
-          #Q * #(univ.filter fun σ : Equiv.Perm (Fin n) => ∀ u ∈ Q, σ u ≤ σ i) =
-            (Fintype.card (Fin n)).factorial)
+      convert Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial hiQ
+      exact (Fintype.card_fin n).symm
     exact hlast_eq ▸ Nat.mul_le_mul hQle (card_le_card hsub)
   -- for each order `σ`, Jensen on `exp` bounds `∑ x ∈ S, |forced|` by `|S| (n - log₂ |S|)`
   have hjensen (σ : Equiv.Perm (Fin n)) :
       ∑ x ∈ S, (#(forcedCoords S σ x) : ℝ) ≤ #S * (n - Real.logb 2 #S) := by
-    have hpow : ∑ x ∈ S, (2 : ℝ) ^ #(forcedCoords S σ x) ≤ 2 ^ n := by
-      exact_mod_cast sum_two_pow_card_forcedCoords_le S σ
-    have hmap := convexOn_exp.map_sum_le (t := S) (w := fun _ => (#S : ℝ)⁻¹)
-      (p := fun x => (#(forcedCoords S σ x) : ℝ) * Real.log 2)
-      (fun _ _ => inv_nonneg.mpr hSpos.le)
-      (by rw [sum_const, nsmul_eq_mul, mul_inv_cancel₀ hSpos.ne'])
-      (fun _ _ => Set.mem_univ _)
-    have hexp : ∑ x ∈ S, (#S : ℝ)⁻¹ • Real.exp ((#(forcedCoords S σ x) : ℝ) * Real.log 2) ≤
-        2 ^ n / #S := by
-      simp only [smul_eq_mul, ← mul_sum, div_eq_inv_mul]
-      gcongr
-      refine (sum_congr rfl fun x _ => ?_).trans_le hpow
+    have : Nonempty S := hS.to_subtype
+    have hmap := Real.exp_expect_le fun x : S => (#(forcedCoords S σ x.val) : ℝ) * Real.log 2
+    have hexp : (𝔼 x : S, Real.exp ((#(forcedCoords S σ x.val) : ℝ) * Real.log 2)) ≤
+        (2 : ℝ) ^ n / #S := by
+      rw [Fintype.expect_eq_sum_div_card, Fintype.card_coe]
+      refine div_le_div_of_nonneg_right ?_ hSpos.le
+      rw [sum_coe_sort S fun x => Real.exp ((#(forcedCoords S σ x) : ℝ) * Real.log 2)]
+      refine (sum_congr rfl (g := fun x => (2 : ℝ) ^ #(forcedCoords S σ x)) fun x _ => ?_).trans_le
+        (by exact_mod_cast sum_two_pow_card_forcedCoords_le S σ)
       rw [mul_comm, Real.exp_mul, Real.exp_log two_pos, Real.rpow_natCast]
     have hlog := Real.log_le_log (Real.exp_pos _) (hmap.trans hexp)
-    rw [Real.log_exp, Real.log_div (by positivity) hSpos.ne', Real.log_pow] at hlog
-    simp only [smul_eq_mul, ← mul_sum, ← sum_mul] at hlog
+    rw [Real.log_exp, Fintype.expect_eq_sum_div_card, Fintype.card_coe, ← sum_mul,
+      sum_coe_sort S fun x => (#(forcedCoords S σ x) : ℝ),
+      Real.log_div (by positivity) hSpos.ne', Real.log_pow] at hlog
     have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-    have hdiv : (#S : ℝ)⁻¹ * ∑ x ∈ S, (#(forcedCoords S σ x) : ℝ) ≤ n - Real.logb 2 #S := by
-      rw [Real.logb]
-      have hlog' := (le_div_iff₀ hlog2).mpr ((mul_assoc ..).trans_le hlog)
-      linarith [sub_div ((n : ℝ) * Real.log 2) (Real.log #S) (Real.log 2),
-        mul_div_cancel_right₀ (n : ℝ) hlog2.ne']
-    rwa [inv_mul_eq_div, div_le_iff₀ hSpos, mul_comm] at hdiv
+    rw [Real.logb, ← div_le_iff₀' hSpos]
+    have hdiv : (∑ x ∈ S, (#(forcedCoords S σ x) : ℝ)) / #S ≤
+        ((n : ℝ) * Real.log 2 - Real.log #S) / Real.log 2 :=
+      (le_div_iff₀ hlog2).mpr (by rwa [div_mul_eq_mul_div])
+    exact hdiv.trans_eq (by rw [sub_div, mul_div_cancel_right₀ _ hlog2.ne'])
   -- double-count triples `(x, i, σ)` with `i ∈ forcedCoords S σ x`
   have hcount : #B * n.factorial ≤
       k * ∑ σ : Equiv.Perm (Fin n), ∑ x ∈ S, #(forcedCoords S σ x) := by

@@ -6,29 +6,9 @@ Authors: Edward Lockhart
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Logics.Propositional.DepthThree.KLimit
 import CslibFrontier.Logics.Propositional.DepthThree.SatisfiabilityCoding
 
-/-! # Depth-three circuit lower bounds from sensitivity and error-correcting codes -/
-
-register_result "meir-wigderson-depth-three-sensitivity" where
-  title := "Top-down depth-three circuit lower bound from high sensitivity"
-  topic := "circuit complexity"
-  sources := [
-    { paper := MeirWigderson2019, theorem := "Theorem 1.9",
-      locator := "Section 1.1.3 and Section 4 (also ECCC TR17-149, pp. 4, 20–21)" },
-    { paper := SmalTalebanfard2018, theorem := "Theorem 2",
-      locator := "pp. 102–104 (deterministic case ε = 1 tightening the exponent constant)" }
-  ]
-  theorems := [
-    Cslib.Logic.PL.DNF.div_mul_two_rpow_sqrt_div_two_le_of_all_eval_eq,
-    Cslib.Logic.PL.CNF.div_mul_two_rpow_sqrt_div_two_le_of_any_eval_eq
-  ]
-  scope := "Proves both the top-AND (Π₃) and top-OR (Σ₃) bounds for n ≥ 1 and 0 < α ≤ 1 with \
-    explicit exponent constant γ = 1 / 2 (via Smal and Talebanfard's tightened certificate \
-    bound). Depth-three formulas are represented as lists of DNF (respectively CNF) formulas, \
-    counting middle gates plus distinct bottom terms (respectively clauses) as sets of literals, \
-    which lower-bounds total circuit size even when bottom gates are shared across middle gates."
+/-! # Quantitative PPSZ forcing-rate bound and `Σ₃^k` lower bounds for error-correcting codes -/
 
 register_result "ppsz-forcing-rate-bound" where
   title := "Quantitative convergence rate of the PPSZ forcing probability"
@@ -50,7 +30,6 @@ register_result "ppsz-sigma-three-code-lower-bound" where
       locator := "Section 1, p. 344 and Section 5, pp. 362–363" }
   ]
   theorems := [
-    Cslib.Logic.PL.IsSigmaThree.two_rpow_le_length_of_code,
     Cslib.Logic.PL.two_rpow_le_sigmaThreeSize_of_code,
     Cslib.Logic.PL.IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le
   ]
