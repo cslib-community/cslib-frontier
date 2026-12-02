@@ -5828,8 +5828,9 @@ register_result "mahler-mignotte-root-separation" where
     Polynomial.mignotte_sep_sqNorm_real,
     Polynomial.mignotte_sep_sqNorm_rat
   ]
-  scope := "Hadamard's determinant inequality over ℂ and Mahler–Mignotte root-separation lower \
-    bounds 3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for distinct roots of \
+  scope := "Hadamard's determinant inequality over ℝ and ℂ ([RCLike K]) and Mahler–Mignotte \
+    root-separation lower bounds 3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for \
+    distinct roots of \
     separable integer and cleared-denominator rational polynomials of degree d >= 2, combining \
     Mahler's discriminant/Mahler-measure inequality with |discr p| >= 1 and Landau's l^2 bound."
 
@@ -10655,13 +10656,19 @@ register_result "one-time-mac-from-pairwise-unpredictable-hash" where
     { paper := BonehShoup2023, theorem := "Theorem 7.12",
       locator := "v0.6, Section 7.6.3, printed p. 276" }
   ]
-  theorems := [Cslib.Crypto.oneTimeForgeExperiment_hash_le]
-  scope := "One signing response under a private uniform key from a finite key space. \
-    Signing returns the hash digest and verification checks equality. The forgery pair must \
-    be fresh. A valid pair with the queried message would repeat the correct tag, so a \
-    successful forgery gives a prediction for a distinct message. The bound covers all \
-    two-stage adversaries with arbitrary private state and no runtime restriction. \
-    Source check: outside-fleet agent review (coord-6b6b1583) on PR #6949 at 269b724487."
+  theorems := [
+    Cslib.Crypto.oneTimeForgeExperiment_hash_le,
+    Cslib.Crypto.forgeExperiment_hash_freshPair_le
+  ]
+  scope := "Under a private uniform key from a finite key space, signing returns the hash digest \
+    and verification checks equality. Covers both the mandatory-query two-stage \
+    oneTimeForgeExperiment (oneTimeForgeExperiment_hash_le) and, over any nontrivial message \
+    space [Nontrivial M], arbitrary 0-query, 1-query, and multi-query oracle adversaries against \
+    Signer.oneTime in forgeExperiment under freshPair (forgeExperiment_hash_freshPair_le), with \
+    no runtime restriction on the adversary. Source check: outside-fleet agent review \
+    (coord-6b6b1583) on PR #6949 at 269b724487 for oneTimeForgeExperiment_hash_le; agent review \
+    (reviewer-neon-6a8b-pr10322) on PR #10322 against BonehShoup_0_6.pdf (SHA-256 67bc4507...) \
+    for forgeExperiment_hash_freshPair_le."
 
 register_result "xpoly-hash-prediction" where
   title := "One revealed Hxpoly digest lets the adversary predict another"

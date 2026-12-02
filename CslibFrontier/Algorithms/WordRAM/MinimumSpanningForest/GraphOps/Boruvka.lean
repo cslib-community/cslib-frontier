@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Fits
@@ -447,101 +447,97 @@ private theorem boruvkaMin_iter_spec {w n edgeBase minIdxBase : ℕ}
   let inv (k st : ℕ) (t : Memory.State) : Prop :=
     st = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
     HoldsIndexedEdges edgeBase es t.mem ∧ ∀ x : Fin n, vertOpt minIdxBase k es t.mem x
-  obtain ⟨hsafe, hvh, hcost, hmod, hinv⟩ :=
-    iterate_potential_spec boruvkaMinStep boruvkaMinStepSafe w ⟨edgeBase, minIdxBase, es.length⟩ 9
-      es.length inv (fun _ _ _ => 0) S (fun k hk st t ⟨hst_eq, htfr, hwt, hin_t, hopt⟩ => by
-        subst st
-        obtain ⟨hu, hv, hw, _⟩ := hin_t k hk
-        let ek := es[k]'hk
-        have hcur_bound : ∀ x : Fin n, t.mem (minIdxBase + x.val) ≠ es.length →
-            edgeBase + 4 * t.mem (minIdxBase + x.val) + 2 < t.frontier := fun x hne => by
-          rcases hopt x with ⟨heq, _⟩ | ⟨i, _, _, heq, _⟩
-          · exact absurd heq hne
-          · rw [heq, htfr]; omega
-        have hsafe : boruvkaMinStepSafe w (⟨edgeBase, minIdxBase, es.length⟩, k) t := by
-          dsimp only [boruvkaMinStepSafe]
-          refine ⟨h16, hfit_m1.of_le (by omega), hfit_m1.of_le (by omega),
-            by rw [htfr]; omega, fun _ => ?_⟩
-          rw [hu, hv]
-          exact ⟨by rw [htfr]; omega, by rw [htfr]; omega, hcur_bound ek.u, hcur_bound ek.v⟩
-        have hft : Memory.FramedTriple w t (boruvkaMinStep (⟨edgeBase, minIdxBase, es.length⟩, k))
-            9 S fun r t' => r = k + 1 ∧ t'.frontier = t.frontier ∧ Memory.WellFormed w t' ∧
-              HoldsIndexedEdges edgeBase es t'.mem ∧
-              ∀ x : Fin n, vertOpt minIdxBase (k + 1) es t'.mem x := by
-          dsimp only [boruvkaMinStep]
-          refine (Memory.FramedTriple.read_bind (c := 8) (by rw [htfr]; omega)
-            (Memory.FramedTriple.read_bind (c := 7) (by rw [htfr]; omega) ?_)).mono
-            (by decide) fun _ _ h => h
-          by_cases heq_uv : ek.u = ek.v
-          · simp only [show t.mem (edgeBase + 4 * k) = t.mem (edgeBase + 4 * k + 1) by
-              rw [hu, hv]; exact congrArg Fin.val heq_uv, ↓reduceIte]
-            refine (Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl, hwt, hin_t, fun x =>
-              (hopt x).elim (fun ⟨hm, hn⟩ => .inl ⟨hm, fun j hj _ hne => by
-                by_cases hjk : j = k
-                · subst j; exact absurd heq_uv hne
-                · exact hn j hj (by omega) hne⟩)
-              fun ⟨i, _, hl, heq, hne, hinc, hb⟩ => .inr ⟨i, by omega, hl, heq, hne, hinc,
-                fun j hj _ hnej hincj => by
-                  by_cases hjk : j = k
-                  · subst j; exact absurd heq_uv hnej
-                  · exact hb j hj (by omega) hnej hincj⟩⟩).mono (by decide) fun _ _ h => h
-          · simp only [show t.mem (edgeBase + 4 * k) ≠ t.mem (edgeBase + 4 * k + 1) by
-              rw [hu, hv]; exact fun h => heq_uv (Fin.ext h), ↓reduceIte]
-            refine Memory.FramedTriple.read_bind (c := 6) (by rw [htfr]; omega) ?_
-            rw [hu, hv, hw]
-            have hwt_fit : Fits w ek.weight := by rw [← hw]; exact hwt.mem_fits _
-            have sub_S (z : Fin n) : Set.Ico (minIdxBase + z.val) (minIdxBase + z.val + 1) ⊆ S :=
-              fun _ ⟨h1, h2⟩ => ⟨by omega, by omega⟩
-            refine Memory.FramedTriple.bind_same (c₂ := 3)
-              (((FramedTriple.with_modifies (boruvkaUpdateEnd_ft (m := es.length) (k := k) h16 hwt
-                (hfit_m1.of_le (by omega)) (hfit_m1.of_le (by omega)) hwt_fit (by rw [htfr]; omega)
-                (hcur_bound ek.u)).2).frame_mono (sub_S ek.u)).mono le_rfl fun _ t₁
-                ⟨hmod1, ⟨hfr1, hu1_m, hu1_lt⟩, hwf1⟩ => ?_)
-            have ht1_ne {a} (ha : a < t.frontier) (hne : a ≠ minIdxBase + ek.u.val) :
-                t₁.mem a = t.mem a :=
-              hmod1.mem_eq_of_not_mem ha (by simp only [Set.mem_Ico]; omega)
-            have hv_keep : t₁.mem (minIdxBase + ek.v.val) = t.mem (minIdxBase + ek.v.val) :=
-              ht1_ne (by rw [htfr]; omega) (fun h => heq_uv (Fin.ext (by omega)))
-            refine Memory.FramedTriple.bind_same (c₂ := 0)
-              (((FramedTriple.with_modifies (boruvkaUpdateEnd_ft (m := es.length) (k := k) h16
-                hwf1 (hfit_m1.of_le (by omega)) (hfit_m1.of_le (by omega)) hwt_fit
-                (by rw [hfr1, htfr]; omega) (by rw [hv_keep, hfr1]; exact hcur_bound ek.v)).2
-                ).frame_mono (sub_S ek.v)).mono le_rfl fun _ t₂
-                ⟨hmod2, ⟨hfr2, hu2_m, hu2_lt⟩, hwf2⟩ => ?_)
-            have ht2_ne {a} (ha : a < t₁.frontier) (hne : a ≠ minIdxBase + ek.v.val) :
-                t₂.mem a = t₁.mem a :=
-              hmod2.mem_eq_of_not_mem ha (by simp only [Set.mem_Ico]; omega)
-            refine Memory.FramedTriple.pure ⟨rfl, hfr2.trans hfr1, hwf2,
-              hin_t.congr (fun a _ ha => (ht2_ne (by rw [hfr1, htfr]; omega) (by omega)).trans
-                (ht1_ne (by rw [htfr]; omega) (by omega))), fun x => ?_⟩
-            by_cases hxu : x = ek.u
-            · subst x
-              have hku : t₂.mem (minIdxBase + ek.u.val) = t₁.mem (minIdxBase + ek.u.val) :=
-                ht2_ne (by rw [hfr1, htfr]; omega) (fun h => heq_uv (Fin.ext (by omega)))
-              exact vertOpt_step_upd hk heq_uv hin_t (hopt ek.u) (.inl rfl)
-                (fun hm => hku.trans (hu1_m hm)) (fun hm =>
-                  ⟨fun h => hku.trans ((hu1_lt hm).1 h), fun h => hku.trans ((hu1_lt hm).2 h)⟩)
-            · by_cases hxv : x = ek.v
-              · subst x
-                have hwc : t.mem (minIdxBase + ek.v.val) ≠ es.length →
-                    t₁.mem (edgeBase + 4 * t₁.mem (minIdxBase + ek.v.val) + 2) =
-                      t.mem (edgeBase + 4 * t.mem (minIdxBase + ek.v.val) + 2) := fun hmv =>
-                  (hopt ek.v).elim (fun h => absurd h.1 hmv) fun ⟨_, _, _, heq, _⟩ => by
-                    rw [hv_keep, heq]; exact ht1_ne (by rw [htfr]; omega) (by omega)
-                exact vertOpt_step_upd hk heq_uv hin_t (hopt ek.v) (.inr rfl)
-                  (fun hm => hu2_m (hv_keep ▸ hm))
-                  (fun hm => ⟨fun h => (hu2_lt (hv_keep ▸ hm)).1 (by rw [hwc hm]; exact h),
-                    fun h => ((hu2_lt (hv_keep ▸ hm)).2 (by rw [hwc hm]; exact h)).trans hv_keep⟩)
-              · exact vertOpt_step_other hk hxu hxv
-                  ((ht2_ne (by rw [hfr1, htfr]; omega) (fun h => hxv (Fin.ext (by omega)))).trans
-                    (ht1_ne (by rw [htfr]; omega) (fun h => hxu (Fin.ext (by omega))))) (hopt x)
-        obtain ⟨hvh, hcost, hmod, hres, hfr', hwf', hin', hopt'⟩ :=
-          framedTriple_iff_realization.mp hft
-        exact ⟨hsafe, hvh, hcost, hmod, ⟨hres, hfr'.trans htfr, hwf', hin', hopt'⟩⟩)
-      0 s ⟨rfl, rfl, hwf, hin, fun x => .inl ⟨hinit x, fun _ _ h0 => absurd h0 (Nat.not_lt_zero _)⟩⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr
-    ⟨hvh, by simpa only [Nat.add_zero, Nat.zero_add] using hcost,
-      hmod, hinv.2.1, hinv.2.2.1, hinv.2.2.2.2⟩⟩
+  refine Memory.FramedTriple.iterate (S := S) (c := 9) inv
+    ⟨rfl, rfl, hwf, hin, fun x => .inl ⟨hinit x, fun _ _ h0 => absurd h0 (Nat.not_lt_zero _)⟩⟩
+    (fun k hk st t ⟨hst_eq, htfr, hwt, hin_t, hopt⟩ _ => ?_)
+    fun _ _ ⟨_, hfr, hwf', _, hopt'⟩ _ => ⟨hfr, hwf', hopt'⟩
+  subst st
+  obtain ⟨hu, hv, hw, _⟩ := hin_t k hk
+  let ek := es[k]'hk
+  have hcur_bound : ∀ x : Fin n, t.mem (minIdxBase + x.val) ≠ es.length →
+      edgeBase + 4 * t.mem (minIdxBase + x.val) + 2 < t.frontier := fun x hne => by
+    rcases hopt x with ⟨heq, _⟩ | ⟨i, _, _, heq, _⟩
+    · exact absurd heq hne
+    · rw [heq, htfr]; omega
+  have hsafe : boruvkaMinStepSafe w (⟨edgeBase, minIdxBase, es.length⟩, k) t := by
+    dsimp only [boruvkaMinStepSafe]
+    refine ⟨h16, hfit_m1.of_le (by omega), hfit_m1.of_le (by omega),
+      by rw [htfr]; omega, fun _ => ?_⟩
+    rw [hu, hv]
+    exact ⟨by rw [htfr]; omega, by rw [htfr]; omega, hcur_bound ek.u, hcur_bound ek.v⟩
+  have hft : Memory.FramedTriple w t (boruvkaMinStep (⟨edgeBase, minIdxBase, es.length⟩, k))
+      9 S fun r t' => r = k + 1 ∧ t'.frontier = t.frontier ∧ Memory.WellFormed w t' ∧
+        HoldsIndexedEdges edgeBase es t'.mem ∧
+        ∀ x : Fin n, vertOpt minIdxBase (k + 1) es t'.mem x := by
+    dsimp only [boruvkaMinStep]
+    refine (Memory.FramedTriple.read_bind (c := 8) (by rw [htfr]; omega)
+      (Memory.FramedTriple.read_bind (c := 7) (by rw [htfr]; omega) ?_)).mono
+      (by decide) fun _ _ h => h
+    by_cases heq_uv : ek.u = ek.v
+    · simp only [show t.mem (edgeBase + 4 * k) = t.mem (edgeBase + 4 * k + 1) by
+        rw [hu, hv]; exact congrArg Fin.val heq_uv, ↓reduceIte]
+      refine (Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl, hwt, hin_t, fun x =>
+        (hopt x).elim (fun ⟨hm, hn⟩ => .inl ⟨hm, fun j hj _ hne => by
+          by_cases hjk : j = k
+          · subst j; exact absurd heq_uv hne
+          · exact hn j hj (by omega) hne⟩)
+        fun ⟨i, _, hl, heq, hne, hinc, hb⟩ => .inr ⟨i, by omega, hl, heq, hne, hinc,
+          fun j hj _ hnej hincj => by
+            by_cases hjk : j = k
+            · subst j; exact absurd heq_uv hnej
+            · exact hb j hj (by omega) hnej hincj⟩⟩).mono (by decide) fun _ _ h => h
+    · simp only [show t.mem (edgeBase + 4 * k) ≠ t.mem (edgeBase + 4 * k + 1) by
+        rw [hu, hv]; exact fun h => heq_uv (Fin.ext h), ↓reduceIte]
+      refine Memory.FramedTriple.read_bind (c := 6) (by rw [htfr]; omega) ?_
+      rw [hu, hv, hw]
+      have hwt_fit : Fits w ek.weight := by rw [← hw]; exact hwt.mem_fits _
+      have sub_S (z : Fin n) : Set.Ico (minIdxBase + z.val) (minIdxBase + z.val + 1) ⊆ S :=
+        fun _ ⟨h1, h2⟩ => ⟨by omega, by omega⟩
+      refine Memory.FramedTriple.bind_same (c₂ := 3)
+        (((FramedTriple.with_modifies (boruvkaUpdateEnd_ft (m := es.length) (k := k) h16 hwt
+          (hfit_m1.of_le (by omega)) (hfit_m1.of_le (by omega)) hwt_fit (by rw [htfr]; omega)
+          (hcur_bound ek.u)).2).frame_mono (sub_S ek.u)).mono le_rfl fun _ t₁
+          ⟨hmod1, ⟨hfr1, hu1_m, hu1_lt⟩, hwf1⟩ => ?_)
+      have ht1_ne {a} (ha : a < t.frontier) (hne : a ≠ minIdxBase + ek.u.val) :
+          t₁.mem a = t.mem a :=
+        hmod1.mem_eq_of_not_mem ha (by simp only [Set.mem_Ico]; omega)
+      have hv_keep : t₁.mem (minIdxBase + ek.v.val) = t.mem (minIdxBase + ek.v.val) :=
+        ht1_ne (by rw [htfr]; omega) (fun h => heq_uv (Fin.ext (by omega)))
+      refine Memory.FramedTriple.bind_same (c₂ := 0)
+        (((FramedTriple.with_modifies (boruvkaUpdateEnd_ft (m := es.length) (k := k) h16
+          hwf1 (hfit_m1.of_le (by omega)) (hfit_m1.of_le (by omega)) hwt_fit
+          (by rw [hfr1, htfr]; omega) (by rw [hv_keep, hfr1]; exact hcur_bound ek.v)).2
+          ).frame_mono (sub_S ek.v)).mono le_rfl fun _ t₂
+          ⟨hmod2, ⟨hfr2, hu2_m, hu2_lt⟩, hwf2⟩ => ?_)
+      have ht2_ne {a} (ha : a < t₁.frontier) (hne : a ≠ minIdxBase + ek.v.val) :
+          t₂.mem a = t₁.mem a :=
+        hmod2.mem_eq_of_not_mem ha (by simp only [Set.mem_Ico]; omega)
+      refine Memory.FramedTriple.pure ⟨rfl, hfr2.trans hfr1, hwf2,
+        hin_t.congr (fun a _ ha => (ht2_ne (by rw [hfr1, htfr]; omega) (by omega)).trans
+          (ht1_ne (by rw [htfr]; omega) (by omega))), fun x => ?_⟩
+      by_cases hxu : x = ek.u
+      · subst x
+        have hku : t₂.mem (minIdxBase + ek.u.val) = t₁.mem (minIdxBase + ek.u.val) :=
+          ht2_ne (by rw [hfr1, htfr]; omega) (fun h => heq_uv (Fin.ext (by omega)))
+        exact vertOpt_step_upd hk heq_uv hin_t (hopt ek.u) (.inl rfl)
+          (fun hm => hku.trans (hu1_m hm)) (fun hm =>
+            ⟨fun h => hku.trans ((hu1_lt hm).1 h), fun h => hku.trans ((hu1_lt hm).2 h)⟩)
+      · by_cases hxv : x = ek.v
+        · subst x
+          have hwc : t.mem (minIdxBase + ek.v.val) ≠ es.length →
+              t₁.mem (edgeBase + 4 * t₁.mem (minIdxBase + ek.v.val) + 2) =
+                t.mem (edgeBase + 4 * t.mem (minIdxBase + ek.v.val) + 2) := fun hmv =>
+            (hopt ek.v).elim (fun h => absurd h.1 hmv) fun ⟨_, _, _, heq, _⟩ => by
+              rw [hv_keep, heq]; exact ht1_ne (by rw [htfr]; omega) (by omega)
+          exact vertOpt_step_upd hk heq_uv hin_t (hopt ek.v) (.inr rfl)
+            (fun hm => hu2_m (hv_keep ▸ hm))
+            (fun hm => ⟨fun h => (hu2_lt (hv_keep ▸ hm)).1 (by rw [hwc hm]; exact h),
+              fun h => ((hu2_lt (hv_keep ▸ hm)).2 (by rw [hwc hm]; exact h)).trans hv_keep⟩)
+        · exact vertOpt_step_other hk hxu hxv
+            ((ht2_ne (by rw [hfr1, htfr]; omega) (fun h => hxv (Fin.ext (by omega)))).trans
+              (ht1_ne (by rw [htfr]; omega) (fun h => hxu (Fin.ext (by omega))))) (hopt x)
+  exact ⟨hsafe, hft.mono le_rfl fun _ _ ⟨hres, hfr', hwf', hin', hopt'⟩ =>
+    ⟨hres, hfr'.trans htfr, hwf', hin', hopt'⟩⟩
 
 /-- Computes for each vertex `x < g.numVertices` the index `< g.numEdges` of its lightest
 incident non-loop edge (tie-broken by smallest index), or `g.numEdges` if none exists. -/
@@ -756,132 +752,128 @@ private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBas
       (∀ idx ∈ selIdxs, ∃ x < k, s.mem (minIdxBase + x) = idx.val) ∧
       ∀ x < k, ∀ hlt : s.mem (minIdxBase + x) < m,
         (⟨s.mem (minIdxBase + x), hlt⟩ : Fin m) ∈ selIdxs
-  obtain ⟨hsafe, hvh, hcost, hmod, hvert, hle, _, hfr, hwf', _, _, selIdxs, hsl_len, hnd, hvals, _,
-      hsrc, hcov⟩ :=
-    iterate_potential_spec boruvkaCollectStep boruvkaCollectStepSafe w cfg 11 n inv (fun _ _ _ => 0)
-      S (fun k hk st t ⟨hk_eq, hsl_le, _, htfr, hwt, hrange, hbelow,
-          selIdxs, hsl_len, hnd, hsel_vals, hused_iff, hsrc, hcov⟩ => by
-        rcases st with ⟨u_st, selLen⟩
-        dsimp only at hk_eq hsl_le hsl_len; subst u_st
-        have hidx_eq : t.mem (minIdxBase + k) = s.mem (minIdxBase + k) := hbelow _ (by omega)
-        let idx := s.mem (minIdxBase + k)
-        have hkeep_inv (hk_cov : ∀ hlt : s.mem (minIdxBase + k) < m,
-            (⟨s.mem (minIdxBase + k), hlt⟩ : Fin m) ∈ selIdxs) :
-            inv (k + 1) ⟨k + 1, selLen⟩ t := by
-          dsimp only [inv]
-          refine ⟨rfl, by omega, hk, htfr, hwt, hrange, hbelow, selIdxs, hsl_len, hnd, hsel_vals,
-            hused_iff, fun id' hid' => let ⟨x, hx, hmx⟩ := hsrc id' hid'; ⟨x, by omega, hmx⟩,
-            fun x hx hlt => ?_⟩
-          by_cases hxk : x = k
-          · rcases hxk with rfl; exact hk_cov hlt
-          · exact hcov x (by omega) hlt
-        have hsafe : boruvkaCollectStepSafe w (cfg, ⟨k, selLen⟩) t := by
-          dsimp only [boruvkaCollectStepSafe, cfg]
-          refine ⟨h16, hfit_m1.of_le (by omega), hfit_n1.of_le (by omega), hfit_n1.of_le (by omega),
-            by rw [htfr]; omega, fun hlt => ?_⟩
-          rw [hidx_eq] at hlt ⊢
-          exact ⟨by rw [htfr]; omega, fun _ => ⟨by rw [htfr]; omega, by rw [htfr]; omega⟩⟩
-        have hft : Memory.FramedTriple w t (boruvkaCollectStep (cfg, ⟨k, selLen⟩)) 11 S
-            fun st' t' => inv (k + 1) st' t' := by
-          dsimp only [boruvkaCollectStep, cfg]
-          refine (Memory.FramedTriple.read_bind (c := 10) (by rw [htfr]; omega) ?_).mono
-            (by decide) fun _ _ h => h
-          rw [hidx_eq]
-          by_cases hlt_m : idx < m
-          · have hlt_m' : s.mem (minIdxBase + k) < m := hlt_m
-            split_ifs
-            refine (Memory.FramedTriple.read_bind (c := 9) (by rw [htfr]; omega) ?_).mono
-              (by decide) fun _ _ h => h
-            let idxFin : Fin m := ⟨idx, hlt_m⟩
-            by_cases hflag0 : t.mem (usedBase + idx) = 0
-            · have hflag0' : t.mem (usedBase + s.mem (minIdxBase + k)) = 0 := hflag0
-              split_ifs
-              refine (Memory.FramedTriple.write_bind_of_mem (c := 8) (by rw [htfr]; omega)
-                (h16.of_le (by omega)) (by dsimp only [S]; exact Or.inl ⟨by omega, by omega⟩)
-                ?_).mono (by decide) fun _ _ h => h
-              let t₁ : Memory.State := ⟨Function.update t.mem (usedBase + idx) 1, t.frontier⟩
-              have hwf_t1 : Memory.WellFormed w t₁ := ⟨hwt.frontier_fits, fun a => by
-                dsimp only [t₁]; by_cases ha : a = usedBase + idx
-                · rw [ha, Function.update_self]; exact h16.of_le (by omega)
-                · rw [Function.update_of_ne ha]; exact hwt.mem_fits a⟩
-              have hcopy_raw : Memory.FramedTriple w t₁
-                  (Memory.copy (edgeBase + 4 * idx) (selBase + 4 * selLen) 4) 8
-                  (Set.Ico (selBase + 4 * selLen) (selBase + 4 * selLen + 4)) fun _ s' =>
-                    s'.frontier = t₁.frontier ∧ Memory.WellFormed w s' ∧
-                    ∀ q < 4, s'.mem (selBase + 4 * selLen + q) = t₁.mem (edgeBase + 4 * idx + q) :=
-                ((Memory.FramedTriple.copy (.inl (by omega)) (by dsimp only [t₁]; rw [htfr]; omega)
-                  (by dsimp only [t₁]; rw [htfr]; omega) (fun _ _ => hwf_t1.mem_fits _)
-                  (Q := fun _ s' => s'.frontier = t₁.frontier ∧ ∀ q < 4,
-                    s'.mem (selBase + 4 * selLen + q) = t₁.mem (edgeBase + 4 * idx + q))
-                  ⟨rfl, fun q hq => ArrayCopy.copyPrefix_read hq⟩).wellFormed hwf_t1).mono
-                  (by decide) fun _ _ ⟨⟨hfr_c, hvals_c⟩, hwf_c⟩ => ⟨hfr_c, hwf_c, hvals_c⟩
-              refine Memory.FramedTriple.bind_same (c₂ := 0)
-                (((FramedTriple.with_modifies hcopy_raw).frame_mono
-                  (show Set.Ico (selBase + 4 * selLen) (selBase + 4 * selLen + 4) ⊆ S from
-                    fun _ ⟨h1, h2⟩ => Or.inr ⟨by omega, by omega⟩)).mono le_rfl fun _ t₂
-                    ⟨hmod_c, htfr₂, hwf₂, hvals₂⟩ => ?_)
-              have ht2_t1 {a} (ha : a < selBase + 4 * selLen) : t₂.mem a = t₁.mem a :=
-                hmod_c.mem_eq_of_not_mem (by dsimp only [t₁]; rw [htfr]; omega)
-                  (by simp only [Set.mem_Ico]; omega)
-              have ht2_s {a} (ha : a < selBase + 4 * selLen) (hne : a ≠ usedBase + idx) :
-                  t₂.mem a = t.mem a :=
-                (ht2_t1 ha).trans (Function.update_of_ne hne _ _)
-              have hnd' : (selIdxs ++ [idxFin]).Nodup := List.nodup_append.mpr
-                ⟨hnd, List.nodup_singleton _, fun _ ha _ hb hab => by
-                  rcases List.mem_singleton.mp hb
-                  have := (hused_iff idxFin).mp (hab ▸ ha); dsimp only [idxFin, idx] at this; omega⟩
-              refine Memory.FramedTriple.pure ⟨rfl, by dsimp only; omega, by omega,
-                htfr₂.trans htfr, hwf₂, fun j hj => by
-                  by_cases hji : j = idx
-                  · rw [hji, ht2_t1 (by omega)]; dsimp only [t₁]
-                    rw [Function.update_self]; exact .inr rfl
-                  · rw [ht2_s (by omega) (by omega)]; exact hrange j hj,
-                fun a ha => (ht2_s (by omega) (by omega)).trans (hbelow a ha),
-                selIdxs ++ [idxFin], by simp only [List.length_append, List.length_singleton,
-                  hsl_len], hnd', fun i hi q hq => by
-                  rw [List.length_append, List.length_singleton, hsl_len] at hi
-                  by_cases hil : i < selLen
-                  · rw [List.getElem_append_left (hsl_len ▸ hil), ht2_s (by omega) (by omega)]
-                    exact hsel_vals i (hsl_len ▸ hil) q hq
-                  · obtain rfl : i = selLen := by omega
-                    rw [List.getElem_append_right hsl_len.le]
-                    simp only [hsl_len, Nat.sub_self, List.getElem_singleton]
-                    exact (hvals₂ q hq).trans ((Function.update_of_ne (by omega) _ _).trans
-                      (hbelow _ (by omega))),
-                fun id' => by
-                  rw [List.mem_append, List.mem_singleton]
-                  by_cases hji : id'.val = idx
-                  · have : id' = idxFin := Fin.ext hji
-                    subst this; rw [ht2_t1 (by omega)]; dsimp only [t₁]
-                    rw [Function.update_self]; exact ⟨fun _ => rfl, fun _ => .inr rfl⟩
-                  · rw [ht2_s (by omega) (by omega)]
-                    exact ⟨fun h => (hused_iff id').mp (h.resolve_right (Fin.ext_iff.not.mpr hji)),
-                      fun h => .inl ((hused_iff id').mpr h)⟩,
-                fun id' hid' => (List.mem_append.mp hid').elim
-                  (fun h1 => let ⟨x, hx, hmx⟩ := hsrc id' h1; ⟨x, by omega, hmx⟩)
-                  fun h2 => by rcases List.mem_singleton.mp h2; exact ⟨k, Nat.lt_succ_self k, rfl⟩,
-                fun x hx hlt => by
-                  by_cases hxk : x = k
-                  · rcases hxk with rfl
-                    exact List.mem_append.mpr (.inr (List.mem_singleton.mpr (Fin.ext rfl)))
-                  · exact List.mem_append.mpr (.inl (hcov x (by omega) hlt))⟩
-            · have hflag0' : ¬ t.mem (usedBase + s.mem (minIdxBase + k)) = 0 := hflag0; split_ifs
-              exact (Memory.FramedTriple.pure (c := 0) (hkeep_inv fun hlt =>
-                (hused_iff ⟨idx, hlt⟩).mpr ((hrange idx hlt_m).resolve_left hflag0))).mono
-                (by decide) fun _ _ h => h
-          · have hlt_m' : ¬ s.mem (minIdxBase + k) < m := hlt_m; split_ifs
-            exact (Memory.FramedTriple.pure (c := 0) (hkeep_inv fun hlt =>
-              absurd hlt hlt_m)).mono (by decide) fun _ _ h => h
-        obtain ⟨hvh, hcost, hmod, hinv'⟩ := framedTriple_iff_realization.mp hft
-        exact ⟨hsafe, hvh, hcost, hmod, hinv'⟩)
-      ⟨0, 0⟩ s ⟨rfl, Nat.zero_le 0, Nat.zero_le n, rfl, hwf, fun j hj => .inl (hused_init j hj),
-        fun _ _ => rfl, [], rfl, List.nodup_nil, fun _ hi => absurd hi (Nat.not_lt_zero _),
-        fun idx => ⟨fun h => (by cases h), fun h => by
-          have := hused_init idx.val idx.isLt; omega⟩,
-        fun _ h => (by cases h), fun _ h0 => absurd h0 (Nat.not_lt_zero _)⟩
-  exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hvh, by
-    simpa only [Nat.add_zero, Nat.zero_add] using hcost,
-    hmod, hvert, hle, hfr, hwf', selIdxs, hsl_len, hnd, hvals, hsrc, hcov⟩⟩
+  refine Memory.FramedTriple.iterate (S := S) (c := 11) inv
+    ⟨rfl, Nat.zero_le 0, Nat.zero_le n, rfl, hwf, fun j hj => .inl (hused_init j hj),
+      fun _ _ => rfl, [], rfl, List.nodup_nil, fun _ hi => absurd hi (Nat.not_lt_zero _),
+      fun idx => ⟨fun h => (by cases h), fun h => by
+        have := hused_init idx.val idx.isLt; omega⟩,
+      fun _ h => (by cases h), fun _ h0 => absurd h0 (Nat.not_lt_zero _)⟩
+    (fun k hk st t ⟨hk_eq, hsl_le, _, htfr, hwt, hrange, hbelow,
+      selIdxs, hsl_len, hnd, hsel_vals, hused_iff, hsrc, hcov⟩ _ => ?_)
+    fun _ _ ⟨hvert, hle, _, hfr, hwf', _, _, selIdxs, hsl_len, hnd, hvals, _, hsrc, hcov⟩ _ =>
+      ⟨hvert, hle, hfr, hwf', selIdxs, hsl_len, hnd, hvals, hsrc, hcov⟩
+  rcases st with ⟨u_st, selLen⟩
+  dsimp only at hk_eq hsl_le hsl_len; subst u_st
+  have hidx_eq : t.mem (minIdxBase + k) = s.mem (minIdxBase + k) := hbelow _ (by omega)
+  let idx := s.mem (minIdxBase + k)
+  have hkeep_inv (hk_cov : ∀ hlt : s.mem (minIdxBase + k) < m,
+      (⟨s.mem (minIdxBase + k), hlt⟩ : Fin m) ∈ selIdxs) :
+      inv (k + 1) ⟨k + 1, selLen⟩ t := by
+    dsimp only [inv]
+    refine ⟨rfl, by omega, hk, htfr, hwt, hrange, hbelow, selIdxs, hsl_len, hnd, hsel_vals,
+      hused_iff, fun id' hid' => let ⟨x, hx, hmx⟩ := hsrc id' hid'; ⟨x, by omega, hmx⟩,
+      fun x hx hlt => ?_⟩
+    by_cases hxk : x = k
+    · rcases hxk with rfl; exact hk_cov hlt
+    · exact hcov x (by omega) hlt
+  have hsafe : boruvkaCollectStepSafe w (cfg, ⟨k, selLen⟩) t := by
+    dsimp only [boruvkaCollectStepSafe, cfg]
+    refine ⟨h16, hfit_m1.of_le (by omega), hfit_n1.of_le (by omega), hfit_n1.of_le (by omega),
+      by rw [htfr]; omega, fun hlt => ?_⟩
+    rw [hidx_eq] at hlt ⊢
+    exact ⟨by rw [htfr]; omega, fun _ => ⟨by rw [htfr]; omega, by rw [htfr]; omega⟩⟩
+  have hft : Memory.FramedTriple w t (boruvkaCollectStep (cfg, ⟨k, selLen⟩)) 11 S
+      fun st' t' => inv (k + 1) st' t' := by
+    dsimp only [boruvkaCollectStep, cfg]
+    refine (Memory.FramedTriple.read_bind (c := 10) (by rw [htfr]; omega) ?_).mono
+      (by decide) fun _ _ h => h
+    rw [hidx_eq]
+    by_cases hlt_m : idx < m
+    · have hlt_m' : s.mem (minIdxBase + k) < m := hlt_m
+      split_ifs
+      refine (Memory.FramedTriple.read_bind (c := 9) (by rw [htfr]; omega) ?_).mono
+        (by decide) fun _ _ h => h
+      let idxFin : Fin m := ⟨idx, hlt_m⟩
+      by_cases hflag0 : t.mem (usedBase + idx) = 0
+      · have hflag0' : t.mem (usedBase + s.mem (minIdxBase + k)) = 0 := hflag0
+        split_ifs
+        refine (Memory.FramedTriple.write_bind_of_mem (c := 8) (by rw [htfr]; omega)
+          (h16.of_le (by omega)) (by dsimp only [S]; exact Or.inl ⟨by omega, by omega⟩)
+          ?_).mono (by decide) fun _ _ h => h
+        let t₁ : Memory.State := ⟨Function.update t.mem (usedBase + idx) 1, t.frontier⟩
+        have hwf_t1 : Memory.WellFormed w t₁ := ⟨hwt.frontier_fits, fun a => by
+          dsimp only [t₁]; by_cases ha : a = usedBase + idx
+          · rw [ha, Function.update_self]; exact h16.of_le (by omega)
+          · rw [Function.update_of_ne ha]; exact hwt.mem_fits a⟩
+        have hcopy_raw : Memory.FramedTriple w t₁
+            (Memory.copy (edgeBase + 4 * idx) (selBase + 4 * selLen) 4) 8
+            (Set.Ico (selBase + 4 * selLen) (selBase + 4 * selLen + 4)) fun _ s' =>
+              s'.frontier = t₁.frontier ∧ Memory.WellFormed w s' ∧
+              ∀ q < 4, s'.mem (selBase + 4 * selLen + q) = t₁.mem (edgeBase + 4 * idx + q) :=
+          ((Memory.FramedTriple.copy (.inl (by omega)) (by dsimp only [t₁]; rw [htfr]; omega)
+            (by dsimp only [t₁]; rw [htfr]; omega) (fun _ _ => hwf_t1.mem_fits _)
+            (Q := fun _ s' => s'.frontier = t₁.frontier ∧ ∀ q < 4,
+              s'.mem (selBase + 4 * selLen + q) = t₁.mem (edgeBase + 4 * idx + q))
+            ⟨rfl, fun q hq => ArrayCopy.copyPrefix_read hq⟩).wellFormed hwf_t1).mono
+            (by decide) fun _ _ ⟨⟨hfr_c, hvals_c⟩, hwf_c⟩ => ⟨hfr_c, hwf_c, hvals_c⟩
+        refine Memory.FramedTriple.bind_same (c₂ := 0)
+          (((FramedTriple.with_modifies hcopy_raw).frame_mono
+            (show Set.Ico (selBase + 4 * selLen) (selBase + 4 * selLen + 4) ⊆ S from
+              fun _ ⟨h1, h2⟩ => Or.inr ⟨by omega, by omega⟩)).mono le_rfl fun _ t₂
+              ⟨hmod_c, htfr₂, hwf₂, hvals₂⟩ => ?_)
+        have ht2_t1 {a} (ha : a < selBase + 4 * selLen) : t₂.mem a = t₁.mem a :=
+          hmod_c.mem_eq_of_not_mem (by dsimp only [t₁]; rw [htfr]; omega)
+            (by simp only [Set.mem_Ico]; omega)
+        have ht2_s {a} (ha : a < selBase + 4 * selLen) (hne : a ≠ usedBase + idx) :
+            t₂.mem a = t.mem a :=
+          (ht2_t1 ha).trans (Function.update_of_ne hne _ _)
+        have hnd' : (selIdxs ++ [idxFin]).Nodup := List.nodup_append.mpr
+          ⟨hnd, List.nodup_singleton _, fun _ ha _ hb hab => by
+            rcases List.mem_singleton.mp hb
+            have := (hused_iff idxFin).mp (hab ▸ ha); dsimp only [idxFin, idx] at this; omega⟩
+        refine Memory.FramedTriple.pure ⟨rfl, by dsimp only; omega, by omega,
+          htfr₂.trans htfr, hwf₂, fun j hj => by
+            by_cases hji : j = idx
+            · rw [hji, ht2_t1 (by omega)]; dsimp only [t₁]
+              rw [Function.update_self]; exact .inr rfl
+            · rw [ht2_s (by omega) (by omega)]; exact hrange j hj,
+          fun a ha => (ht2_s (by omega) (by omega)).trans (hbelow a ha),
+          selIdxs ++ [idxFin], by simp only [List.length_append, List.length_singleton,
+            hsl_len], hnd', fun i hi q hq => by
+            rw [List.length_append, List.length_singleton, hsl_len] at hi
+            by_cases hil : i < selLen
+            · rw [List.getElem_append_left (hsl_len ▸ hil), ht2_s (by omega) (by omega)]
+              exact hsel_vals i (hsl_len ▸ hil) q hq
+            · obtain rfl : i = selLen := by omega
+              rw [List.getElem_append_right hsl_len.le]
+              simp only [hsl_len, Nat.sub_self, List.getElem_singleton]
+              exact (hvals₂ q hq).trans ((Function.update_of_ne (by omega) _ _).trans
+                (hbelow _ (by omega))),
+          fun id' => by
+            rw [List.mem_append, List.mem_singleton]
+            by_cases hji : id'.val = idx
+            · have : id' = idxFin := Fin.ext hji
+              subst this; rw [ht2_t1 (by omega)]; dsimp only [t₁]
+              rw [Function.update_self]; exact ⟨fun _ => rfl, fun _ => .inr rfl⟩
+            · rw [ht2_s (by omega) (by omega)]
+              exact ⟨fun h => (hused_iff id').mp (h.resolve_right (Fin.ext_iff.not.mpr hji)),
+                fun h => .inl ((hused_iff id').mpr h)⟩,
+          fun id' hid' => (List.mem_append.mp hid').elim
+            (fun h1 => let ⟨x, hx, hmx⟩ := hsrc id' h1; ⟨x, by omega, hmx⟩)
+            fun h2 => by rcases List.mem_singleton.mp h2; exact ⟨k, Nat.lt_succ_self k, rfl⟩,
+          fun x hx hlt => by
+            by_cases hxk : x = k
+            · rcases hxk with rfl
+              exact List.mem_append.mpr (.inr (List.mem_singleton.mpr (Fin.ext rfl)))
+            · exact List.mem_append.mpr (.inl (hcov x (by omega) hlt))⟩
+      · have hflag0' : ¬ t.mem (usedBase + s.mem (minIdxBase + k)) = 0 := hflag0; split_ifs
+        exact (Memory.FramedTriple.pure (c := 0) (hkeep_inv fun hlt =>
+          (hused_iff ⟨idx, hlt⟩).mpr ((hrange idx hlt_m).resolve_left hflag0))).mono
+          (by decide) fun _ _ h => h
+    · have hlt_m' : ¬ s.mem (minIdxBase + k) < m := hlt_m; split_ifs
+      exact (Memory.FramedTriple.pure (c := 0) (hkeep_inv fun hlt =>
+        absurd hlt hlt_m)).mono (by decide) fun _ _ h => h
+  exact ⟨hsafe, hft⟩
 
 /-- Allocates and materializes deduplicated Borůvka-selected edges in `O(m + n)` time. -/
 def boruvkaSelectProg (a : BoruvkaSelectArgs) : Memory.Prog BoruvkaSelectResult := do

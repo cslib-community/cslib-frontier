@@ -63,9 +63,9 @@ local macro "linear_rule " n:ident " : " f:term " from " e₁:term " to " e₂:t
   `(@[fun_prop] theorem $n : ComputableInO $f $e₁ $e₂
       (fun a => ($e₁ a).length) fun a => ($e₁ a).length := ComputableInDegree.inO_one $h)
 
-linear_rule cons' : (fun p : α × List α => p.1 :: p.2) from (encPair enc (encList enc))
+linear_rule cons' : (fun p : α × List α => p.1 :: p.2) from (encProd enc (encList enc))
   to (encList enc) := ComputableInDegree.cons enc
-linear_rule snoc' : (fun p : List α × α => p.1 ++ [p.2]) from (encPair (encList enc) enc)
+linear_rule snoc' : (fun p : List α × α => p.1 ++ [p.2]) from (encProd (encList enc) enc)
   to (encList enc) := ComputableInDegree.snoc enc
 linear_rule tail' : (fun l : List α => l.tail) from (encList enc) to (encList enc) :=
   ComputableInDegree.listTail enc
@@ -103,8 +103,8 @@ theorem unaryPred' : ComputableInO (fun n : ℕ => n - 1) encUnary encUnary
 theorem take' {l : γ → List α} {n : γ → ℕ} (hl : ComputableInO l encIn (encList enc) T₁ S₁)
     (hn : ComputableInO n encIn encUnary T₂ S₂) :
     ComputableInO (fun x => (l x).take (n x)) encIn (encList enc)
-      (fun x => T₁ x + T₂ x + (encPair (encList enc) encUnary (l x, n x)).length)
-      fun x => S₁ x + S₂ x + (encPair (encList enc) encUnary (l x, n x)).length :=
+      (fun x => T₁ x + T₂ x + (encProd (encList enc) encUnary (l x, n x)).length)
+      fun x => S₁ x + S₂ x + (encProd (encList enc) encUnary (l x, n x)).length :=
   ComputableInO.comp' (f := fun p : List α × ℕ => p.1.take p.2)
     (ComputableInDegree.takeUnary enc).inO_one (hl.prod hn)
 
@@ -113,8 +113,8 @@ theorem take' {l : γ → List α} {n : γ → ℕ} (hl : ComputableInO l encIn 
 theorem drop' {l : γ → List α} {n : γ → ℕ} (hl : ComputableInO l encIn (encList enc) T₁ S₁)
     (hn : ComputableInO n encIn encUnary T₂ S₂) :
     ComputableInO (fun x => (l x).drop (n x)) encIn (encList enc)
-      (fun x => T₁ x + T₂ x + (encPair (encList enc) encUnary (l x, n x)).length)
-      fun x => S₁ x + S₂ x + (encPair (encList enc) encUnary (l x, n x)).length :=
+      (fun x => T₁ x + T₂ x + (encProd (encList enc) encUnary (l x, n x)).length)
+      fun x => S₁ x + S₂ x + (encProd (encList enc) encUnary (l x, n x)).length :=
   ComputableInO.comp' (f := fun p : List α × ℕ => p.1.drop p.2)
     (ComputableInDegree.dropUnary enc).inO_one (hl.prod hn)
 
@@ -132,7 +132,7 @@ theorem and' {a b : γ → Bool} (ha : ComputableInO a encIn encBool T₁ S₁)
     (hb : ComputableInO b encIn encBool T₂ S₂) :
     ComputableInO (fun x => a x && b x) encIn encBool (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
-  (ComputableInDegree.of_finite (encIn := encPair encBool encBool) (encMid := encBool)
+  (ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
     fun q : Bool × Bool => q.1 && q.2).inO_one.comp_linear (ha.prod hb)
 
 /-- The disjunction of two computed Booleans. -/
@@ -141,7 +141,7 @@ theorem or' {a b : γ → Bool} (ha : ComputableInO a encIn encBool T₁ S₁)
     (hb : ComputableInO b encIn encBool T₂ S₂) :
     ComputableInO (fun x => a x || b x) encIn encBool (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
-  (ComputableInDegree.of_finite (encIn := encPair encBool encBool) (encMid := encBool)
+  (ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
     fun q : Bool × Bool => q.1 || q.2).inO_one.comp_linear (ha.prod hb)
 
 /-- Whether two computed values agree. This is not a global `fun_prop` rule, since it would also
@@ -151,7 +151,7 @@ theorem eq' [DecidableEq α] {a b : γ → α} (ha : ComputableInO a encIn enc T
     ComputableInO (fun x => decide (a x = b x)) encIn encBool
       (fun x => T₁ x + T₂ x +
         ((enc (a x)).length + 1) * ((enc (a x)).length + (enc (b x)).length + 1))
-      fun x => S₁ x + S₂ x + (encPair enc enc (a x, b x)).length :=
+      fun x => S₁ x + S₂ x + (encProd enc enc (a x, b x)).length :=
   (eq enc).comp' (ha.prod hb)
 
 /-- Whether a computed option is empty, within the bounds of the option. -/

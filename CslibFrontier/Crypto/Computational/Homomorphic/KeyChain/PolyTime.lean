@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
 public import CslibFrontier.Crypto.Computational.Homomorphic.Efficiency
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Uniform polynomial-time key-chain generation
@@ -80,7 +77,7 @@ theorem isPPTOn_generateKeys
     (hn : ComputableInPolyTime n input encUnary)
     (hdepth : ComputableInPolyTime depth input encUnary) :
     IsPPTOn input encKeyChainKeys (fun a => E.generateKeys (n a) (depth a)) := by
-  exact (hkeyGen.preprocess hn).replicate (by fun_prop)
+  ppt [generateKeys]
 
 include hencrypt in
 /-- Encrypt every adjacent secret-key link, including all copied public keys and key bits. -/
@@ -89,20 +86,7 @@ theorem isPPTOn_encryptKeyLinks
     (hn : ComputableInPolyTime n input encUnary)
     (hkeys : ComputableInPolyTime keys input encKeyChainKeys) :
     IsPPTOn input encKeyChainLinks (fun a => E.encryptKeyLinks (n a) (keys a)) := by
-  -- Pair each input with every adjacent key pair.
-  have hpairs : ComputableInPolyTime
-      (fun a => ((keys a).zip (keys a).tail).map fun b => (a, b))
-      input (encList (encProd input
-        (encProd (encProd encBits encBits) (encProd encBits encBits)))) := by
-    fun_prop
-  have hstep : IsPPTOn
-      (encProd input (encProd (encProd encBits encBits) (encProd encBits encBits)))
-      (encList encBits)
-      (fun p => E.encryptBits (n p.1) p.2.2.1 p.2.1.2) := by
-    apply isPPTOn_encryptBits hencrypt <;> fun_prop
-  apply (hstep.mapM.preprocess hpairs).congr
-  intro a
-  simp only [encryptKeyLinks, List.mapM_map, Function.comp_def]
+  ppt [encryptKeyLinks]
 
 include hkeyGen hencrypt in
 /-- Generate the keys and their encrypted links with one uniform polynomial clock in the full
@@ -114,14 +98,6 @@ theorem isPPTOn_generateKeyChain
     IsPPTOn input
       (encProd encKeyChainKeys encKeyChainLinks)
       (fun a => E.generateKeyChain (n a) (depth a)) := by
-  apply (isPPTOn_generateKeys hkeyGen hn hdepth).bind_with
-  have hlinks := isPPTOn_encryptKeyLinks hencrypt
-    (show ComputableInPolyTime
-      (fun p : α × List (List Bool × List Bool) => n p.1)
-      (encProd input (encList (encProd encBits encBits))) encUnary by fun_prop)
-    (ComputableInPolyTime.snd _ _)
-  simpa only [bind_pure_comp] using hlinks.map_with
-    (((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _))
+  ppt [generateKeyChain]
 
 end Cslib.Crypto.Homomorphic.Scheme

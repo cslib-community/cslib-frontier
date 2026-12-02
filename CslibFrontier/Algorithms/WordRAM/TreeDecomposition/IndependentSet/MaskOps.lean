@@ -77,26 +77,20 @@ private structure SelMemArgs where
   len : ℕ
   mask : ℕ
 
-private def SelMemArgs.equiv : SelMemArgs ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun a := (((a.target, a.ptr), a.len), a.mask)
-  invFun := fun (((t, p), l), m) => ⟨t, p, l, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encSelMemArgs : SelMemArgs where
+  target : wordWords, ptr : wordWords, len : wordWords, mask : wordWords
 
-private instance : WordEncoding SelMemArgs := .ofEquiv SelMemArgs.equiv
+private instance : WordEncoding SelMemArgs := ⟨4, encSelMemArgs⟩
 
 private structure SelMemState where
   cur : ℕ
   curM : ℕ
   found : ℕ
 
-private def SelMemState.equiv : SelMemState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.cur, s.curM), s.found)
-  invFun := fun ((c, m), f) => ⟨c, m, f⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encSelMemState : SelMemState where
+  cur : wordWords, curM : wordWords, found : wordWords
 
-private instance : WordEncoding SelMemState := .ofEquiv SelMemState.equiv
+private instance : WordEncoding SelMemState := ⟨3, encSelMemState⟩
 
 private def selMemStep (p : ℕ × SelMemState) : Memory.Prog SelMemState := do
   let target := p.1
@@ -185,40 +179,32 @@ structure MaskTransArgs where
   `restrictMaskProg`). -/
   mask : ℕ
 
-/-- Tuple equivalence encoding `MaskTransArgs` into Word-RAM registers. -/
-@[expose] def MaskTransArgs.equiv : MaskTransArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((a.bagBPtr, a.bagBLen), a.bagPPtr), a.bagPLen), a.mask)
-  invFun := fun ((((bp, bl), pp), pl), m) => ⟨bp, bl, pp, pl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `MaskTransArgs`. -/
+word_enc_structure encMaskTransArgs : MaskTransArgs where
+  bagBPtr : wordWords, bagBLen : wordWords, bagPPtr : wordWords, bagPLen : wordWords,
+  mask : wordWords
 
-instance : WordEncoding MaskTransArgs := .ofEquiv MaskTransArgs.equiv
+instance : WordEncoding MaskTransArgs := ⟨5, encMaskTransArgs⟩
 
 private structure KeyMaskEnv where
   bagBPtr : ℕ
   bagBLen : ℕ
   mask : ℕ
 
-private def KeyMaskEnv.equiv : KeyMaskEnv ≃ (ℕ × ℕ) × ℕ where
-  toFun e := ((e.bagBPtr, e.bagBLen), e.mask)
-  invFun := fun ((bp, bl), m) => ⟨bp, bl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encKeyMaskEnv : KeyMaskEnv where
+  bagBPtr : wordWords, bagBLen : wordWords, mask : wordWords
 
-private instance : WordEncoding KeyMaskEnv := .ofEquiv KeyMaskEnv.equiv
+private instance : WordEncoding KeyMaskEnv := ⟨3, encKeyMaskEnv⟩
 
 private structure KeyMaskState where
   curP : ℕ
   pow2 : ℕ
   acc : ℕ
 
-private def KeyMaskState.equiv : KeyMaskState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.curP, s.pow2), s.acc)
-  invFun := fun ((c, p), a) => ⟨c, p, a⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encKeyMaskState : KeyMaskState where
+  curP : wordWords, pow2 : wordWords, acc : wordWords
 
-private instance : WordEncoding KeyMaskState := .ofEquiv KeyMaskState.equiv
+private instance : WordEncoding KeyMaskState := ⟨3, encKeyMaskState⟩
 
 private def keyMaskStep (p : KeyMaskEnv × KeyMaskState) : Memory.Prog KeyMaskState := do
   let env := p.1
@@ -339,13 +325,10 @@ private structure RestrictEnv where
   bagBPtr : ℕ
   bagBLen : ℕ
 
-private def RestrictEnv.equiv : RestrictEnv ≃ ℕ × ℕ where
-  toFun e := (e.bagBPtr, e.bagBLen)
-  invFun := fun (bp, bl) => ⟨bp, bl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encRestrictEnv : RestrictEnv where
+  bagBPtr : wordWords, bagBLen : wordWords
 
-private instance : WordEncoding RestrictEnv := .ofEquiv RestrictEnv.equiv
+private instance : WordEncoding RestrictEnv := ⟨2, encRestrictEnv⟩
 
 private structure RestrictState where
   curP : ℕ
@@ -353,13 +336,10 @@ private structure RestrictState where
   pow2 : ℕ
   acc : ℕ
 
-private def RestrictState.equiv : RestrictState ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun s := (((s.curP, s.curS), s.pow2), s.acc)
-  invFun := fun (((cp, cs), p2), a) => ⟨cp, cs, p2, a⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encRestrictState : RestrictState where
+  curP : wordWords, curS : wordWords, pow2 : wordWords, acc : wordWords
 
-private instance : WordEncoding RestrictState := .ofEquiv RestrictState.equiv
+private instance : WordEncoding RestrictState := ⟨4, encRestrictState⟩
 
 private def restrictStep (p : RestrictEnv × RestrictState) : Memory.Prog RestrictState := do
   let env := p.1

@@ -1690,7 +1690,7 @@ private theorem computableInO_hkStep :
     have := hP st do_ (listMax (fun r => (encRow r).length) st.2 +
       (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length + 1) (by omega)
       (by simp only [M] at hodd ⊢; omega)
-    dsimp only [Function.comp_def, encPair] at *
+    dsimp only [Function.comp_def, encProd] at *
     omega
 
 private theorem computableInO_tmOptCost :

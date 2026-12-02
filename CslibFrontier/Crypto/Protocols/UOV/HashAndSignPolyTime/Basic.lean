@@ -29,7 +29,6 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -550,86 +549,14 @@ theorem WordPreimageSimulatable.negligible {sys : WordTrapdoorPreimageSystem}
 
 /-! ### Shared polynomial-time word cache, reply decoding, and query-domain helpers -/
 
-private theorem computableInPolyTime_listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
-    {encIn : γ ↪ List Bool} (encK : K ↪ List Bool) (encV : V ↪ List Bool)
-    {key : γ → K} {list : γ → List (K × V)}
-    (hkey : ComputableInPolyTime key encIn encK)
-    (hlist : ComputableInPolyTime list encIn (encList (encProd encK encV))) :
-    ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encOption encV) :=
-  (Turing.MultiTapeTM.ComputableInPolyTime.listLookup encK encV).comp (hkey.prod hlist)
-
-private theorem polyBounded_unary_and_bits {Caller : Type} {input : Caller ↪ List Bool}
-    {param : Caller → ℕ} {f : ℕ → ℕ} {g : Caller → ℕ} {kConst kParam kBase : ℕ}
-    (hparam : ∀ a, param a ≤ (input a).length)
-    (hf : PolynomiallyBounded f)
-    (hg : ∀ a, g a ≤ kConst * (input a).length) :
-    PolyBounded (fun pair : Caller × List Bool => (encProd input encBits pair).length)
-      fun x => kConst * x.2.length + kParam * f (param x.1) + g x.1 + kBase := by
-  obtain ⟨c, d, hfc⟩ := polynomiallyBounded_iff_le.mp hf
-  let bound : ℕ → ℕ :=
-    fun m => kConst * m + kParam * (c * (m + 1) ^ d) + kConst * m + kBase
-  refine ⟨bound, by dsimp [bound]; fun_prop, fun ⟨a, w⟩ => ?_⟩
-  have hlen : (encProd input encBits (a, w)).length = 2 * (input a).length + 1 + w.length :=
-    length_encProd _ _ (a, w)
-  have hpa : param a ≤ (encProd input encBits (a, w)).length := (hparam a).trans (by omega)
-  have hfp : f (param a) ≤ c * ((encProd input encBits (a, w)).length + 1) ^ d :=
-    (hfc (param a)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hpa) d))
-  have hga : g a ≤ kConst * (encProd input encBits (a, w)).length :=
-    (hg a).trans (Nat.mul_le_mul_left kConst (by omega))
-  have hwa : w.length ≤ (encProd input encBits (a, w)).length := by omega
-  dsimp only [bound]
-  nlinarith
-
-private theorem polyBounded_two_unary_bits {Caller : Type} {input : Caller ↪ List Bool}
-    {param : Caller → ℕ} {f₁ f₂ : ℕ → ℕ} {kConst k₁ k₂ kBase : ℕ}
-    (hparam : ∀ a, param a ≤ (input a).length)
-    (hf₁ : PolynomiallyBounded f₁) (hf₂ : PolynomiallyBounded f₂) :
-    PolyBounded (fun pair : Caller × List Bool => (encProd input encBits pair).length)
-      fun x => kConst * x.2.length + k₁ * f₁ (param x.1) + k₂ * f₂ (param x.1) + kBase := by
-  have h₁ := polyBounded_unary_and_bits (input := input) (param := param) (f := f₁)
-    (g := fun _ => 0) (kConst := kConst) (kParam := k₁) (kBase := kBase)
-    hparam hf₁ (fun _ => Nat.zero_le _)
-  have h₂ := polyBounded_unary_and_bits (input := input) (param := param) (f := f₂)
-    (g := fun _ => 0) (kConst := 0) (kParam := k₂) (kBase := 0)
-    hparam hf₂ (fun _ => Nat.zero_le _)
-  obtain ⟨b₁, hb₁Poly, hb₁⟩ := h₁
-  obtain ⟨b₂, hb₂Poly, hb₂⟩ := h₂
-  refine ⟨fun m => b₁ m + b₂ m, hb₁Poly.add hb₂Poly, fun ⟨a, w⟩ => ?_⟩
-  have h1 := hb₁ (a, w)
-  have h2 := hb₂ (a, w)
-  dsimp only at h1 h2 ⊢
-  omega
-
-private theorem computableInPolyTime_wordPSReplayProjs {Entry : Type}
-    (entryEnc : Entry ↪ List Bool) :
-    let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
-      encProd (encProd encUnary encBits) encBits
-    let stateEnc : List (List Bool × Entry) × List (List Bool) ↪ List Bool :=
-      encProd (encList (encProd encBits entryEnc)) (encList encBits)
-    let resEnc :=
-      encProd callerEnc (encProd (encProd encBits encBits) stateEnc)
-    ComputableInPolyTime (fun q => q.1.1.1) resEnc encUnary ∧
-      ComputableInPolyTime (fun q => q.1.1.2) resEnc encBits ∧
-      ComputableInPolyTime (fun q => q.2.1.1) resEnc encBits ∧
-      ComputableInPolyTime (fun q => q.2.1.2) resEnc encBits ∧
-      ComputableInPolyTime (fun q => q.2.2.1) resEnc (encList (encProd encBits entryEnc)) ∧
-      ComputableInPolyTime (fun q => q.2.2.2) resEnc (encList encBits) := by
-  intro callerEnc stateEnc resEnc
-  have hCaller := ComputableInPolyTime.fst callerEnc (encProd (encProd encBits encBits) stateEnc)
-  have hN := ((ComputableInPolyTime.fst encUnary encBits).comp
-    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)).comp hCaller
-  have hPK0 := ((ComputableInPolyTime.snd encUnary encBits).comp
-    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)).comp hCaller
-  have hRes := ComputableInPolyTime.snd callerEnc (encProd (encProd encBits encBits) stateEnc)
-  have hOutPair := (ComputableInPolyTime.fst (encProd encBits encBits) stateEnc).comp hRes
-  have hMsg := (ComputableInPolyTime.fst encBits encBits).comp hOutPair
-  have hSig := (ComputableInPolyTime.snd encBits encBits).comp hOutPair
-  have hSt := (ComputableInPolyTime.snd (encProd encBits encBits) stateEnc).comp hRes
-  have hCache := (ComputableInPolyTime.fst (encList (encProd encBits entryEnc))
-    (encList encBits)).comp hSt
-  have hSigned := (ComputableInPolyTime.snd (encList (encProd encBits entryEnc))
-    (encList encBits)).comp hSt
-  exact ⟨hN, hPK0, hMsg, hSig, hCache, hSigned⟩
+private theorem computableInPolyTime_wordCheck_comp (sys : WordTrapdoorPreimageSystem)
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {pk y : γ → List Bool}
+    {xOpt : γ → Option (List Bool)}
+    (hn : ComputableInPolyTime n encIn encUnary) (hpk : ComputableInPolyTime pk encIn encBits)
+    (hy : ComputableInPolyTime y encIn encBits)
+    (hx : ComputableInPolyTime xOpt encIn (encOption encBits)) :
+    ComputableInPolyTime (fun a => sys.wordCheck (n a) (pk a) (y a) (xOpt a)) encIn encBool :=
+  sys.computableInPolyTime_wordCheck.comp ((hn.prod (hpk.prod hy)).prod hx)
 
 /-- Decode a word-level `(y, xOpt)` oracle reply preserving raw target bits bounded by `tLen`. -/
 @[expose] def decodeWordPSReplyList (tLen : ℕ) (w : List Bool) : List Bool × Option (List Bool) :=
@@ -1002,21 +929,6 @@ theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : �
         (encBitString (saltLen n) r, (tbl y).map Subtype.val))).2 = true
   rw [hdec_eq, ← hclip, hclip_eq, Option.map_some]
   simp [WordTrapdoorPreimageSystem.wordCheck, heval_bits]
-
-private theorem isCostBounded_sample_zero {Query : Type} {spec : Query → Type}
-    {cost : _ → ℕ} {α : Type} (p : ProbComp α) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (ProbOracleComp.sample (spec := spec) p) 0 := by
-  dsimp only [ProbOracleComp.sample]
-  induction p with
-  | pure a => simpa using OracleComp.IsCostBounded.pure a 0
-  | liftBind q cont ih =>
-    simpa [OracleComp.substitute, PFunctor.FreeM.bind_eq_bind] using
-      OracleComp.IsCostBounded.liftBind (spec := probOracleSpec spec)
-        (cost := Sum.elim (fun _ => 0) cost) (Sum.inl q)
-        (fun r => OracleComp.substitute (fun n => OracleComp.query (Sum.inl n)) (cont r))
-        0 ih
-
 
 private theorem decodePreimageWord_length_le (w : List Bool) {s : List Bool}
     (h : decodePreimageWord w = some s) : s.length ≤ w.length := by
