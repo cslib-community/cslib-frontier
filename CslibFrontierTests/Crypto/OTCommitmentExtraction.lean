@@ -24,7 +24,7 @@ example : extractPairs [] = false := by decide
 example : extractPairs [(false, false), (false, true)] = false := by decide
 example : extractPairs [(false, false), (false, true), (true, false)] = true := by decide
 
-example : ComputableInPolyTime extractPairs (encList (encPair encBool encBool)) encBool :=
+example : ComputableInPolyTime extractPairs (encList (encProd encBool encBool)) encBool :=
   extractPairs_polyTime
 
 /-- On two calls the sender submits one parity-zero row followed by one parity-one row. -/

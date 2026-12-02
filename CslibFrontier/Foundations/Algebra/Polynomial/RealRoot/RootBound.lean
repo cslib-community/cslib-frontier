@@ -23,10 +23,10 @@ import Mathlib.Analysis.Polynomial.CauchyBound
 /-!
 # Root Magnitude and Separation Bounds
 
-This module proves Hadamard's determinant inequality over `ℂ`, connects Cauchy's root magnitude
-bound to explicit rational coefficient bounds on `ℚ[X]`, relates polynomial discriminants to
-squared Vandermonde determinants, and establishes Mignotte-type root-separation lower bounds for
-squarefree integer and rational polynomials.
+This module proves Hadamard's determinant inequality over `ℝ` and `ℂ` (`[RCLike K]`), connects
+Cauchy's root magnitude bound to explicit rational coefficient bounds on `ℚ[X]`, relates
+polynomial discriminants to squared Vandermonde determinants, and establishes Mignotte-type
+root-separation lower bounds for squarefree integer and rational polynomials.
 
 ## Main definitions
 
@@ -35,7 +35,7 @@ squarefree integer and rational polynomials.
 ## Main results
 
 * `Matrix.hadamard_det_sq_le`: Hadamard's inequality `‖A.det‖ ^ 2 ≤ ∏ i, ∑ j, ‖A i j‖ ^ 2` for a
-  complex square matrix `A`.
+  square matrix `A` over `[RCLike K]`.
 * `Polynomial.norm_lt_cauchyBound_of_forall_coeff_le` and
   `Polynomial.abs_lt_cauchyBound_of_forall_coeff_le`: rational Cauchy root-magnitude bounds for
   complex and real roots of `p : ℚ[X]`.
@@ -61,28 +61,27 @@ open scoped Matrix
 
 namespace Matrix
 
-/-- Hadamard's determinant inequality for a complex square matrix `A`: the squared modulus of
-`A.det` is bounded by the product of the squared Euclidean norms of the rows of `A`. -/
-theorem hadamard_det_sq_le {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
+/-- Hadamard's determinant inequality for a square matrix `A` over `ℝ` or `ℂ` (`[RCLike K]`): the
+squared norm of `A.det` is bounded by the product of the squared Euclidean norms of the rows of
+`A`. -/
+theorem hadamard_det_sq_le {K : Type*} [RCLike K] {n : ℕ} (A : Matrix (Fin n) (Fin n) K) :
     ‖A.det‖ ^ 2 ≤ ∏ i : Fin n, ∑ j : Fin n, ‖A i j‖ ^ 2 := by
-  let v : Fin n → EuclideanSpace ℂ (Fin n) := fun i => WithLp.toLp 2 (A i)
-  have hgram : Matrix.gram ℂ v = (A * Aᴴ)ᵀ := by
+  let v : Fin n → EuclideanSpace K (Fin n) := fun i => WithLp.toLp 2 (A i)
+  have hgram : Matrix.gram K v = (A * Aᴴ)ᵀ := by
     ext i j
     simp only [Matrix.gram_apply, PiLp.inner_apply, RCLike.inner_apply, Matrix.transpose_apply,
       Matrix.mul_apply, Matrix.conjTranspose_apply]
     rfl
-  have hdet_eq : (Matrix.gram ℂ v).det = ((‖A.det‖ ^ 2 : ℝ) : ℂ) := by
-    rw [hgram, Matrix.det_transpose, Matrix.det_mul, Matrix.det_conjTranspose]
-    change A.det * (starRingEnd ℂ) A.det = _
-    rw [Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_pow]
-  have hgs := InnerProductSpace.det_gram_eq_prod_norm_gramSchmidt_sq (𝕜 := ℂ) v
+  have hdet_eq : (Matrix.gram K v).det = ((‖A.det‖ ^ 2 : ℝ) : K) := by
+    rw [hgram, Matrix.det_transpose, Matrix.det_mul, Matrix.det_conjTranspose,
+      RCLike.star_def, RCLike.mul_conj, RCLike.ofReal_pow]
+  have hgs := InnerProductSpace.det_gram_eq_prod_norm_gramSchmidt_sq (𝕜 := K) v
   rw [hdet_eq] at hgs
-  have hreal : ‖A.det‖ ^ 2 = ∏ i : Fin n, ‖InnerProductSpace.gramSchmidt ℂ v i‖ ^ 2 := by
-    norm_cast at hgs
-    exact Complex.ofReal_inj.mp hgs
+  have hreal : ‖A.det‖ ^ 2 = ∏ i : Fin n, ‖InnerProductSpace.gramSchmidt K v i‖ ^ 2 := by
+    exact_mod_cast hgs
   rw [hreal]
   refine Finset.prod_le_prod₀ (fun i _ => sq_nonneg _) fun i _ =>
-    (pow_le_pow_left₀ (norm_nonneg _) (InnerProductSpace.norm_gramSchmidt_le ℂ v i) 2).trans_eq
+    (pow_le_pow_left₀ (norm_nonneg _) (InnerProductSpace.norm_gramSchmidt_le K v i) 2).trans_eq
       (EuclideanSpace.norm_sq_eq (v i))
 
 end Matrix

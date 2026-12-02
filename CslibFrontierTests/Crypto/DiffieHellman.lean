@@ -37,7 +37,7 @@ def d23 : schnorrGroups.Desc :=
 elements, in field order. -/
 example (F : PrimeOrderGroupFamily) (x : F.CDHInput) :
     F.encCDHInput x =
-      encPair encUnary (encPair F.encDesc (encPair encBits encBits))
+      encProd encUnary (encProd F.encDesc (encProd encBits encBits))
         (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
           F.encode x.groupParameters x.rightPublic) :=
   rfl
@@ -46,7 +46,7 @@ example (F : PrimeOrderGroupFamily) (x : F.CDHInput) :
 elements, in field order. -/
 example (F : PrimeOrderGroupFamily) (x : F.DDHInput) :
     F.encDDHInput x =
-      encPair encUnary (encPair F.encDesc (encPair encBits (encPair encBits encBits)))
+      encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))
         (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
           F.encode x.groupParameters x.rightPublic,
           F.encode x.groupParameters x.candidateShared) :=
@@ -56,7 +56,7 @@ example (F : PrimeOrderGroupFamily) (x : F.DDHInput) :
 candidate shared element. -/
 example (F : PrimeOrderGroupFamily) (x : F.KDFInput) :
     F.encKDFInput x =
-      encPair encUnary (encPair F.encDesc (encPair encBits (encPair encBits encBits)))
+      encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))
         (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
           F.encode x.groupParameters x.rightPublic, x.key) :=
   rfl
@@ -141,17 +141,17 @@ theorem schnorrGroups_encode_zero (d : schnorrGroups.Desc) :
   rw [Subgroup.coe_one, Units.val_one, ZMod.val_one_eq_one_mod,
     Nat.mod_eq_of_lt d.property.prime_modulus.one_lt]
 
-/-- From an encoded public key `encPair schnorrGroups.encDesc encBits (d, u)`,
+/-- From an encoded public key `encProd schnorrGroups.encDesc encBits (d, u)`,
 `dropDelimited (dropDelimited (undelimit pk))` extracts the encoded generator
 `d.1.2.2.bits = schnorrGroups.encode d (generator d)`.
 -/
-theorem dropDelimited_dropDelimited_undelimit_encPair_encDesc (d : schnorrGroups.Desc)
+theorem dropDelimited_dropDelimited_undelimit_encProd_encDesc (d : schnorrGroups.Desc)
     (u : List Bool) :
-    dropDelimited (dropDelimited (undelimit (encPair schnorrGroups.encDesc encBits (d, u)))) =
+    dropDelimited (dropDelimited (undelimit (encProd schnorrGroups.encDesc encBits (d, u)))) =
       schnorrGroups.encode d (schnorrGroups.generator d) := by
   change dropDelimited (dropDelimited (undelimit
-    (encPair (encPair encNat (encPair encNat encNat)) encBits (d.val, u)))) = _
-  rw [undelimit_encPair, dropDelimited_encPair, dropDelimited_encPair]
+    (encProd (encProd encNat (encProd encNat encNat)) encBits (d.val, u)))) = _
+  rw [undelimit_encProd, dropDelimited_encProd, dropDelimited_encProd]
   exact (SchnorrGroup.encode_generator d).symm
 
 /-- An admissibility predicate for group-element ElGamal over Schnorr groups: both challenge words
@@ -166,11 +166,11 @@ def twoElements (_ : ℕ) (pk m₀ m₁ : List Bool) : Bool :=
 theorem admitsGroupElements_twoElements :
     schnorrGroups.AdmitsGroupElements (fun _ m => m) twoElements := by
   intro n d u m₀ m₁ h
-  have hg := dropDelimited_dropDelimited_undelimit_encPair_encDesc d u
+  have hg := dropDelimited_dropDelimited_undelimit_encProd_encDesc d u
   have hmem (m : List Bool)
       (hm : decide (m = (1 : ℕ).bits) ||
         decide (m = dropDelimited (dropDelimited
-          (undelimit (encPair schnorrGroups.encDesc encBits (d, u)))))
+          (undelimit (encProd schnorrGroups.encDesc encBits (d, u)))))
           = true) :
       ∃ x : schnorrGroups.Carrier d, m = schnorrGroups.encode d x := by
     rw [hg] at hm
@@ -185,7 +185,7 @@ theorem admitsGroupElements_twoElements :
 theorem computableInPolyTime_twoElements :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool => twoElements p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool := by
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by
   unfold twoElements
   polytime
 
@@ -205,7 +205,7 @@ theorem groupWordAdversary_isPPT : groupWordAdversary.IsPPT where
       ComputableInPolyTime.dropDelimited
     have hg : ComputableInPolyTime
         (fun p : ℕ × List Bool => dropDelimited (dropDelimited (undelimit p.2)))
-        (encPair encUnary encBits) encBits :=
+        (encProd encUnary encBits) encBits :=
       hdrop.comp (hdrop.comp (hunf.comp (ComputableInPolyTime.snd _ _)))
     exact (((ComputableInPolyTime.const (1 : ℕ).bits).prod hg).prod
       (ComputableInPolyTime.const ([] : List Bool))).isPPTOn
@@ -214,7 +214,7 @@ theorem groupWordAdversary_isPPT : groupWordAdversary.IsPPT where
       ComputableInPolyTime.dropDelimited
     have hct : ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => dropDelimited p.2.2)
-        (encPair encUnary (encPair encBits encBits)) encBits :=
+        (encProd encUnary (encProd encBits encBits)) encBits :=
       hdrop.comp ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
     exact (ComputableInPolyTime.decide_eq' (encB := encBits) hct
       (ComputableInPolyTime.const (1 : ℕ).bits)).isPPTOn
@@ -574,9 +574,9 @@ example (setup : ℕ → PMF schnorrGroups.Desc)
     ∃ (seedLen : ℕ → schnorrGroups.Desc → ℕ)
       (H : schnorrGroups.withSeed.Desc × List Bool → List Bool),
       ComputableInPolyTime (fun p => seedLen p.1 p.2)
-        (encPair encUnary schnorrGroups.encDesc) encUnary ∧
+        (encProd encUnary schnorrGroups.encDesc) encUnary ∧
       ComputableInPolyTime H
-        (encPair schnorrGroups.withSeed.encDesc encBits) encBits ∧
+        (encProd schnorrGroups.withSeed.encDesc encBits) encBits ∧
       (∀ ds : schnorrGroups.withSeed.Desc, ∀ w : List Bool, (H (ds, w)).length = 4) ∧
       schnorrGroups.withSeed.SecureKDF
         (schnorrGroups.seededSetup setup seedLen) H (fun _ => 4) :=
@@ -674,7 +674,7 @@ example (d : ℕ → schnorrGroups.Desc)
     (hDDH : schnorrGroups.DDH (fun n => PMF.pure (d n)))
     (H : schnorrGroups.Desc × List Bool → List Bool)
     (hKDF : schnorrGroups.SecureKDF (fun n => PMF.pure (d n)) H (fun n => 2 * n))
-    (hH : ComputableInPolyTime H (encPair schnorrGroups.encDesc encBits) encBits) :
+    (hH : ComputableInPolyTime H (encProd schnorrGroups.encDesc encBits) encBits) :
     Encryption.KEMINDCPA (fun n => 2 * n) (schnorrGroups.elGamalKeyGenProb d)
       (schnorrGroups.hashedElGamalEncapsProb H d) ∧
     Encryption.WordINDCPA (schnorrGroups.elGamalKeyGenProb d)
@@ -704,18 +704,18 @@ theorem computableInPolyTime_equalLengthWords :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool =>
         equalLengthWords p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool := by
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by
   unfold equalLengthWords
   have h1 : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool => (p.2.2.1).length)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encUnary :=
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encUnary :=
     (ComputableInPolyTime.encoding_length encBits).comp (by fun_prop)
   have h2 : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool => (p.2.2.2).length)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encUnary :=
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encUnary :=
     (ComputableInPolyTime.encoding_length encBits).comp (by fun_prop)
   have hbeq : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 == q.2)
-      (encPair encUnary encUnary) encBool := by fun_prop
+      (encProd encUnary encUnary) encBool := by fun_prop
   exact hbeq.comp (h1.prod h2)
 
 /-- Every encoded element of `schnorrGroups.Carrier d` has bit-length bounded by the description
@@ -729,8 +729,8 @@ theorem schnorrGroups_encode_length_le (d : schnorrGroups.Desc) (x : schnorrGrou
   have hsize : (schnorrGroups.encode d x).length ≤ (encNat d.val.1).length :=
     hbits _ _ (le_of_lt (ZMod.val_lt _))
   have hdesc : (encNat d.val.1).length ≤ (schnorrGroups.encDesc d).length := by
-    change (encNat d.val.1).length ≤ (encPair encNat (encPair encNat encNat) d.val).length
-    simp only [encPair_apply, List.length_append, length_delimit]
+    change (encNat d.val.1).length ≤ (encProd encNat (encProd encNat encNat) d.val).length
+    simp only [encProd_apply, List.length_append, length_delimit]
     omega
   exact hsize.trans hdesc
 
@@ -811,7 +811,7 @@ theorem firstBitCipherAdversary_isPPT : firstBitCipherAdversary.IsPPT where
       by fun_prop
     have hct : ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => (dropDelimited p.2.2).headD false)
-        (encPair encUnary (encPair encBits encBits)) encBool :=
+        (encProd encUnary (encProd encBits encBits)) encBool :=
       hhead.comp (hdrop.comp (by fun_prop))
     exact hct.isPPTOn
 
@@ -899,7 +899,7 @@ theorem firstBitSymAdversary_isPPT : firstBitSymAdversary.IsPPT where
       by fun_prop
     have hct : ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => p.2.2.headD false)
-        (encPair encUnary (encPair encBits encBits)) encBool :=
+        (encProd encUnary (encProd encBits encBits)) encBool :=
       hhead.comp (by fun_prop)
     exact hct.isPPTOn
 

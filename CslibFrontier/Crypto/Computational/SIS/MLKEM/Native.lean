@@ -136,7 +136,7 @@ abbrev encMatrixResidues : List (List (List ℕ)) ↪ List Bool := encList encPo
 /-- The layout of ciphertext words: the residue lists of `c₁`, framed, then the residues of
 `c₂`. -/
 abbrev encCiphertextResidues : List (List ℕ) × List ℕ ↪ List Bool :=
-  encPair encPolyVecResidues (encList encNat)
+  encProd encPolyVecResidues (encList encNat)
 
 /-- Native K-PKE encryption on residue lists: `u = Aᵀ r + e₁` and
 `v = bᵀ r + e₂ + Decompress_1(m)`, compressed to `d_u` and `d_v` bits. -/

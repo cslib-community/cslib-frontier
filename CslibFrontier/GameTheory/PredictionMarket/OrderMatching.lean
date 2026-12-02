@@ -29,7 +29,6 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.List.GetD
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -71,17 +70,18 @@ the unconditional tautology `⊤`), together with rational quantity `q : ℚ` (`
 * **Small-support Farkas / Carathéodory characterization**
   (`not_hasDivisibleMatch_iff_exists_small_farkas`,
   `not_hasDivisibleMatch_iff_exists_small_subset`): by Farkas' lemma
-  (`Matrix.not_exists_mulVec_le_iff`) and basic solutions
-  (`Matrix.exists_nonneg_mulVec_eq_forall_mulVec_eq_zero`), `¬ HasDivisibleMatch O` holds iff there
+  (`Matrix.not_exists_mulVec_le_iff`) and sparse basic solutions
+  (`Matrix.exists_int_nonneg_mulVec_eq_card_support_le`), `¬ HasDivisibleMatch O` holds iff there
   exists a set `S` of **at most `O.length`** states (a fortiori `≤ O.length + 1`,
   [PennockSami2007, p. 661]) admitting a nonnegative rational Farkas dual certificate
   `w : (ℕ → Bool) → ℚ` with `∀ i, 0 < ∑ ω ∈ S, w ω * orderPayoff O[i] ω` (and equivalently
   `¬ HasDivisibleMatchOn O S`).
 * **Theorem 26.6(ii) native `coNP`-completeness** (`DivisibleOrderMatching_coNPComplete`):
   - **Upper bound (`DivisibleOrderMatching_mem_coNP`)**: clearing rational denominators order by
-    order and applying `Matrix.exists_int_nonneg_mulVec_eq` yields a polynomial-bit-size integer
-    Farkas certificate on at most `O.length` states, verified natively in polynomial time on
-    multi-tape Turing machines via `Cslib.Complexity.mem_NP_of_check`.
+    order and applying `Matrix.exists_int_nonneg_mulVec_eq_card_support_le` yields a
+    polynomial-bit-size integer Farkas certificate on at most `O.length` states, verified
+    natively in polynomial time on multi-tape Turing machines via
+    `Cslib.Complexity.mem_NP_of_check`.
   - **Lower bound (`DivisibleOrderMatching_coNPHard`)**: the single-order polynomial-time
     reduction `φ ↦ [⟨1, 1 / 2, φ, []⟩]` reduces `UNSAT` to `DivisibleOrderMatching`
     [PennockSami2007, p. 661].
@@ -283,6 +283,16 @@ theorem intOrderPayoff_cast_eq (o : CompoundOrder) (ω : ℕ → Bool) :
     ring
   · simp
 
+/-- The factor `q.den * p.den` relating `intOrderPayoff` to `orderPayoff` is at least `1`. -/
+theorem one_le_den_mul_den (o : CompoundOrder) :
+    (1 : ℝ) ≤ (o.quantity.den : ℝ) * (o.price.den : ℝ) := by
+  exact_mod_cast Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero o.quantity.den_nz o.price.den_nz)
+
+/-- A real number whose `q.den * p.den` multiple is a positive integer is positive. -/
+private theorem pos_of_den_mul_den_mul_eq {o : CompoundOrder} {x : ℝ} {z : ℤ}
+    (h : (o.quantity.den : ℝ) * (o.price.den : ℝ) * x = z) (hz : 0 < z) : 0 < x :=
+  pos_of_mul_pos_right (h ▸ Int.cast_pos.2 hz) (zero_le_one.trans (one_le_den_mul_den o))
+
 theorem orderPayoff_congr {o : CompoundOrder} {ω₁ ω₂ : ℕ → Bool}
     (h : ∀ v ∈ o.event.vars ++ o.condition.vars, ω₁ v = ω₂ v) :
     orderPayoff o ω₁ = orderPayoff o ω₂ := by
@@ -328,7 +338,7 @@ theorem length_orderVars_le (O : List CompoundOrder) :
       2 * (encRat o.quantity).length + 1 +
         (2 * (encRat o.price).length + 1 +
           (2 * (encCNF o.event).length + 1 + (encCNF o.condition).length)) := by
-    simp only [encCompoundOrder_apply, length_encPair]
+    simp only [encCompoundOrder_apply, length_encProd]
   omega
 
 private theorem abs_intOrderPayoff_le {O : List CompoundOrder} {o : CompoundOrder} (ho : o ∈ O)
@@ -388,239 +398,74 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
   set N := (orderVars O).length
   set m := O.length
   set L := (encOrderList O).length
-  -- Step 1: Farkas' lemma on the finite state space `Fin N → Bool`.
-  let U : Matrix (Fin N → Bool) (Fin m) ℝ :=
-    Matrix.of fun s i => orderPayoff O[i] (evalState O s)
-  let A : Matrix ((Fin N → Bool) ⊕ Fin m ⊕ Unit) (Fin m) ℝ :=
-    Matrix.of fun r i =>
-      match r with
-      | .inl s => U s i
-      | .inr (.inl j) => if j = i then -1 else 0
-      | .inr (.inr ()) => -1
-  let b : (Fin N → Bool) ⊕ Fin m ⊕ Unit → ℝ :=
-    Sum.elim 0 (Sum.elim 0 (fun _ => -1))
-  have hsys_infeas : ¬ ∃ α : Fin m → ℝ, A *ᵥ α ≤ b := by
-    rintro ⟨α, hα⟩
-    apply hno
-    have hnn : ∀ i : Fin m, 0 ≤ α i := fun i => by
-      have h := hα (.inr (.inl i))
-      simp only [A, b, mulVec, dotProduct, Matrix.of_apply, Sum.elim_inr, Sum.elim_inl,
-        Pi.zero_apply, ite_mul, neg_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ,
-        ↓reduceIte] at h
-      linarith
-    have hsum1 : 1 ≤ ∑ i : Fin m, α i := by
-      have h := hα (.inr (.inr ()))
-      simp only [A, b, mulVec, dotProduct, Matrix.of_apply, Sum.elim_inr, neg_mul, one_mul,
-        Finset.sum_neg_distrib] at h
-      linarith
-    have hsum_pos : 0 < ∑ i : Fin m, α i := by linarith
-    rw [hasDivisibleMatch_iff_exists_unit_sum]
-    refine ⟨fun i => α i / ∑ j, α j, fun i => div_nonneg (hnn i) hsum_pos.le,
-      by rw [← sum_div, div_self hsum_pos.ne'], fun ω => ?_⟩
+  -- Step 1: by Farkas' lemma over the simplex, as no acceptance distribution keeps the auctioneer
+  -- solvent on every state `s : Fin N → Bool`, some `lam ≥ 0` gives every order payoff `≥ 1`.
+  let U : Matrix (Fin N → Bool) (Fin m) ℝ := of fun s i => orderPayoff O[i] (evalState O s)
+  obtain ⟨lam, hlam_nn, hlam⟩ : ∃ lam, 0 ≤ lam ∧ ∀ i, 1 ≤ (lam ᵥ* U) i := by
+    by_contra h
+    obtain ⟨α, hα0, hα1, hUα⟩ := (exists_prob_mulVec_le_zero_iff U).2 h
+    refine hno ((hasDivisibleMatch_iff_exists_unit_sum O).2 ⟨α, hα0, hα1, fun ω => ?_⟩)
     obtain ⟨s, hs⟩ := exists_evalState_eq_orderPayoff O ω
-    have hU : (U *ᵥ α) s ≤ 0 := by
-      simpa only [A, b, mulVec, dotProduct, Matrix.of_apply, Sum.elim_inl, Pi.zero_apply] using
-        hα (.inl s)
-    have hpay : auctioneerPayoff O (fun i => α i / ∑ j, α j) ω = -((U *ᵥ α) s) / ∑ j, α j := by
-      simp only [auctioneerPayoff, U, mulVec, dotProduct, Matrix.of_apply, neg_div,
-        ← Finset.sum_neg_distrib, sum_div]
-      refine sum_congr rfl fun i _ => ?_
-      rw [← hs O[i] (List.getElem_mem i.isLt)]
-      ring
+    have hpay : auctioneerPayoff O α ω = -(U *ᵥ α) s := by
+      simp only [auctioneerPayoff, U, mulVec, dotProduct, of_apply, ← sum_neg_distrib]
+      exact sum_congr rfl fun i _ => by rw [hs O[i] (List.getElem_mem i.isLt)]; ring
     rw [hpay]
-    exact div_nonneg (neg_nonneg.mpr hU) hsum_pos.le
-  obtain ⟨y, hy, hyA, hyb⟩ := (Matrix.not_exists_mulVec_le_iff A b).mp hsys_infeas
-  set t : ℝ := y (.inr (.inr ()))
-  have ht_pos : 0 < t := by
-    have hdot : y ⬝ᵥ b = -t := by
-      simp only [dotProduct, Fintype.sum_sum_type, b, Sum.elim_inl, Sum.elim_inr, Pi.zero_apply,
-        mul_zero, Finset.sum_const_zero, zero_add, Fintype.sum_unique, mul_neg, mul_one, t]
-    linarith
-  let lam : (Fin N → Bool) → ℝ := fun s => y (.inl s) / t
-  have hlam_nn : ∀ s, 0 ≤ lam s := fun s => div_nonneg (hy (.inl s)) ht_pos.le
-  have hlam_ge : ∀ i : Fin m, 1 ≤ ∑ s : Fin N → Bool, U s i * lam s := fun i => by
-    have hcol := congrFun hyA i
-    simp only [vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply, Pi.zero_apply,
-      mul_ite, mul_neg, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-      Fintype.sum_unique] at hcol
-    have hmu : 0 ≤ y (.inr (.inl i)) := hy (.inr (.inl i))
-    have hsum_eq : ∑ s : Fin N → Bool, U s i * lam s = (∑ s, y (.inl s) * U s i) / t := by
-      rw [sum_div]
-      exact sum_congr rfl fun s _ => by simp only [lam]; ring
-    rw [hsum_eq, le_div_iff₀ ht_pos]
-    linarith
-  -- Step 2: Basic solution shrinks support from `2^N` states to `T.card ≤ m`.
-  let M : Matrix (Fin m) ((Fin N → Bool) ⊕ Fin m) ℝ :=
-    Matrix.of fun i k =>
-      match k with
-      | .inl s => U s i
-      | .inr j => if i = j then -1 else 0
-  let x₀ : (Fin N → Bool) ⊕ Fin m → ℝ :=
-    Sum.elim lam fun i => (∑ s : Fin N → Bool, U s i * lam s) - 1
-  have hx₀_nn : 0 ≤ x₀ := by
-    rintro (s | i)
-    · exact hlam_nn s
-    · exact sub_nonneg.mpr (hlam_ge i)
-  have hMx₀ : M *ᵥ x₀ = fun _ => 1 := by
-    funext i
-    simp only [M, x₀, mulVec, dotProduct, Fintype.sum_sum_type, Matrix.of_apply, Sum.elim_inl,
-      Sum.elim_inr, ite_mul, neg_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ,
-      ↓reduceIte]
-    ring
-  obtain ⟨z, hz_nn, hMz, -, hz_min⟩ :=
-    Matrix.exists_nonneg_mulVec_eq_forall_mulVec_eq_zero hx₀_nn hMx₀
-  set T : Finset (Fin N → Bool) := Finset.univ.filter fun s => z (.inl s) ≠ 0
-  have hT_card : T.card ≤ m := by
-    let φ : (T → ℝ) →ₗ[ℝ] (Fin m → ℝ) :=
-      { toFun := fun v i => ∑ s : T, U s.val i * v s
-        map_add' := fun u v => funext fun i => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
-        map_smul' := fun r v => funext fun i => by
-          simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_left_comm _ r, ← mul_sum] }
-    have hinj : Function.Injective φ := by
-      rw [injective_iff_map_eq_zero]
-      intro v hv
-      let w : (Fin N → Bool) ⊕ Fin m → ℝ := fun
-        | .inl s => if h : s ∈ T then v ⟨s, h⟩ else 0
-        | .inr _ => 0
-      have hw_supp : ∀ k, z k = 0 → w k = 0 := by
-        rintro (s | j) hk
-        · have hsT : s ∉ T := by simp [T, hk]
-          simp [w, hsT]
-        · rfl
-      have hMw : M *ᵥ w = 0 := by
-        funext i
-        have hvi : ∑ s : T, U s.val i * v s = 0 := congrFun hv i
-        simp only [M, w, mulVec, dotProduct, Fintype.sum_sum_type, Matrix.of_apply, mul_zero,
-          Finset.sum_const_zero, add_zero, Pi.zero_apply]
-        calc ∑ s : Fin N → Bool, U s i * (if h : s ∈ T then v ⟨s, h⟩ else 0)
-            = ∑ s ∈ T, U s i * (if h : s ∈ T then v ⟨s, h⟩ else 0) :=
-              (Finset.sum_subset (Finset.subset_univ T) fun s _ hs => by simp [hs]).symm
-          _ = ∑ s : T, U s.val i * v s := by
-              rw [← Finset.sum_attach T]
-              exact sum_congr rfl fun s _ => by simp [s.property]
-          _ = 0 := hvi
-      have hw0 := hz_min w hw_supp hMw
-      funext s
-      have := congrFun hw0 (.inl s.val)
-      simpa [w, s.property] using this
-    calc T.card = Fintype.card T := (Fintype.card_coe T).symm
-      _ = Module.finrank ℝ (T → ℝ) := (Module.finrank_fintype_fun_eq_card ℝ).symm
-      _ ≤ Module.finrank ℝ (Fin m → ℝ) := LinearMap.finrank_le_finrank_of_injective hinj
-      _ = m := Module.finrank_fin_fun ℝ
-  -- Step 3: Clear denominators to an `m × (|T| + m)` integer system for a small integer solution.
-  let Aint : Matrix (Fin m) (T ⊕ Fin m) ℤ :=
-    Matrix.of fun i k =>
-      match k with
-      | .inl s => intOrderPayoff O[i] (evalState O s.val)
-      | .inr j => if i = j then -1 else 0
-  let bint : Fin m → ℤ := fun _ => 1
-  have hT_ge : ∀ i : Fin m,
-      1 ≤ ∑ s : T, (intOrderPayoff O[i] (evalState O s.val) : ℝ) * z (.inl s.val) := fun i => by
-    have hrow := congrFun hMz i
-    simp only [M, mulVec, dotProduct, Fintype.sum_sum_type, Matrix.of_apply, ite_mul, neg_mul,
-      one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte] at hrow
-    have hge1 : 1 ≤ ∑ s : Fin N → Bool, U s i * z (.inl s) := by
-      have hzi : 0 ≤ z (.inr i) := hz_nn (.inr i)
-      linarith
-    have hsub : ∑ s : Fin N → Bool, U s i * z (.inl s) = ∑ s : T, U s.val i * z (.inl s.val) := by
-      rw [← Finset.sum_subset (Finset.subset_univ T) fun s _ hs => by
-        have h0 : z (.inl s) = 0 := by simpa [T] using hs
-        simp [h0]]
-      exact (Finset.sum_attach T (fun s => U s i * z (.inl s))).symm
-    have hD_ge : (1 : ℝ) ≤ (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) := by
-      have h1 : (1 : ℝ) ≤ O[i].quantity.den := by exact_mod_cast O[i].quantity.pos
-      have h2 : (1 : ℝ) ≤ O[i].price.den := by exact_mod_cast O[i].price.pos
-      nlinarith
-    have hscale : ∑ s : T, (intOrderPayoff O[i] (evalState O s.val) : ℝ) * z (.inl s.val) =
-        (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) * ∑ s : T, U s.val i * z (.inl s.val) := by
-      rw [Finset.mul_sum]
-      refine sum_congr rfl fun s _ => ?_
-      simp only [U, Matrix.of_apply, intOrderPayoff_cast_eq]
-      ring
-    rw [hsub] at hge1
-    rw [hscale]
-    nlinarith
-  let xint : T ⊕ Fin m → ℝ :=
-    Sum.elim (fun s => z (.inl s.val))
-      fun i => (∑ s : T, (intOrderPayoff O[i] (evalState O s.val) : ℝ) * z (.inl s.val)) - 1
-  have hxint_nn : 0 ≤ xint := by
-    rintro (s | i)
-    · exact hz_nn (.inl s.val)
-    · exact sub_nonneg.mpr (hT_ge i)
-  have hAxint : Aint.map (Int.cast : ℤ → ℝ) *ᵥ xint = fun i => (bint i : ℝ) := by
-    funext i
-    simp only [Aint, bint, xint, mulVec, dotProduct, Fintype.sum_sum_type, Matrix.map_apply,
-      Matrix.of_apply, Sum.elim_inl, Sum.elim_inr, Int.cast_one]
-    have hdiag : ∑ j : Fin m, ((if i = j then (-1 : ℤ) else 0 : ℤ) : ℝ) *
-        ((∑ s : T, (intOrderPayoff O[j] (evalState O s.val) : ℝ) * z (.inl s.val)) - 1) =
-        -((∑ s : T, (intOrderPayoff O[i] (evalState O s.val) : ℝ) * z (.inl s.val)) - 1) := by
-      have h1 : ∀ j : Fin m, ((if i = j then (-1 : ℤ) else 0 : ℤ) : ℝ) =
-          if i = j then -1 else 0 := fun j => by split_ifs <;> simp
-      simp only [h1, ite_mul, neg_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ,
-        ↓reduceIte]
-    linarith
+    exact neg_nonneg.2 (hUα s)
+  -- Step 2: clear denominators order by order; the integer system `V z ≥ 1`, `z ≥ 0` has a
+  -- small solution supported on at most `m` coordinates.
+  let V : Matrix (Fin m) (Fin N → Bool) ℤ := of fun i s => intOrderPayoff O[i] (evalState O s)
+  let Aint : Matrix (Fin m) ((Fin N → Bool) ⊕ Fin m) ℤ := fromCols V (-1)
+  have hV (i) : 1 ≤ (V.map (Int.cast : ℤ → ℝ) *ᵥ lam) i := by
+    have h : (V.map (Int.cast : ℤ → ℝ) *ᵥ lam) i =
+        (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) * (lam ᵥ* U) i := by
+      simp only [V, U, mulVec, vecMul, dotProduct, map_apply, of_apply, intOrderPayoff_cast_eq,
+        mul_sum]
+      exact sum_congr rfl fun s _ => by ring
+    rw [h]
+    exact one_le_mul_of_one_le_of_one_le (one_le_den_mul_den O[i]) (hlam i)
   set B : ℕ := 2 ^ (2 * L + 1)
   have hB1 : 1 ≤ B := Nat.one_le_two_pow
-  have hAint_le : ∀ i k, |Aint i k| ≤ (B : ℤ) := by
-    intro i k
+  have hAint (i k) : |Aint i k| ≤ (B : ℤ) := by
     rcases k with s | j
-    · exact abs_intOrderPayoff_le (List.getElem_mem i.isLt) (evalState O s.val)
-    · simp only [Aint, Matrix.of_apply]
-      split_ifs
-      · rw [abs_neg, abs_one]; exact_mod_cast hB1
-      · rw [abs_zero]; exact Nat.cast_nonneg _
-  have hbint_le : ∀ i, |bint i| ≤ (B : ℤ) := fun i => by
-    simp only [bint, abs_one]; exact_mod_cast hB1
-  obtain ⟨d, p, hd, hp_nn, hAp, -, hp_le⟩ :=
-    Matrix.exists_int_nonneg_mulVec_eq hAint_le hbint_le hxint_nn hAxint
-  -- Step 4: Bound `p (.inl s)` by `2 ^ ((5 * L + 3) * (4 * L))`.
+    · exact abs_intOrderPayoff_le (List.getElem_mem i.isLt) (evalState O s)
+    · simp only [Aint, fromCols_apply_inr, Matrix.neg_apply, abs_neg, Matrix.one_apply]
+      split_ifs <;> simp [hB1]
+  obtain ⟨d, p, hd, hp_nn, hAp, hp_card, -, hp_le⟩ :=
+    exists_int_nonneg_mulVec_eq_card_support_le (b := 1) hAint (fun _ => by simp [hB1])
+      (x := Sum.elim lam (V.map (Int.cast : ℤ → ℝ) *ᵥ lam - 1))
+      (by rintro (s | i); exacts [hlam_nn s, sub_nonneg.2 (hV i)])
+      (by ext i; simp [Aint, fromCols_map, Matrix.map_neg, Matrix.map_one, neg_mulVec])
+  rw [Fintype.card_fin] at hp_card hp_le
+  -- Step 3: the support `T` of the state part of `p`, with weights `p`, is the certificate.
   have hm_le : m ≤ L := length_le_length_encList encCompoundOrder O
-  have hcard_col : Fintype.card (T ⊕ Fin m) ≤ 2 * L := by
-    rw [Fintype.card_sum, Fintype.card_coe, Fintype.card_fin]
-    omega
-  have hbound_nat :
-      Nat.factorial (Fintype.card (T ⊕ Fin m)) *
-          (Fintype.card (Fin m) * B ^ 2 + 1) ^ Fintype.card (T ⊕ Fin m) ≤
-        2 ^ ((5 * L + 3) * (4 * L)) := by
-    set K := Fintype.card (T ⊕ Fin m)
-    set R := 2 ^ (5 * L + 3)
-    have hR1 : 1 ≤ R := Nat.one_le_two_pow
-    have hKR : K ≤ R :=
-      (by omega : K ≤ 5 * L + 3).trans Nat.lt_two_pow_self.le
-    have hbase : Fintype.card (Fin m) * B ^ 2 + 1 ≤ R := by
-      rw [Fintype.card_fin]
-      have hBsq : B ^ 2 = 2 ^ (4 * L + 2) := by
-        simp only [B, ← pow_mul]
-        congr 1; omega
-      have h1 : m * B ^ 2 + 1 ≤ (m + 1) * B ^ 2 := by
-        have : 1 ≤ B ^ 2 := Nat.one_le_pow _ _ (by omega)
-        nlinarith
-      have h2 : m + 1 ≤ 2 ^ (L + 1) :=
-        (by omega : m + 1 ≤ L + 1).trans Nat.lt_two_pow_self.le
-      calc m * B ^ 2 + 1 ≤ (m + 1) * B ^ 2 := h1
-        _ ≤ 2 ^ (L + 1) * 2 ^ (4 * L + 2) := by rw [hBsq]; exact Nat.mul_le_mul_right _ h2
-        _ = R := by simp only [R, ← pow_add]; congr 1; omega
-    calc Nat.factorial K * (Fintype.card (Fin m) * B ^ 2 + 1) ^ K
-        ≤ R ^ K * R ^ K :=
-          Nat.mul_le_mul ((Nat.factorial_le_pow K).trans (Nat.pow_le_pow_left hKR K))
-            (Nat.pow_le_pow_left hbase K)
-      _ = R ^ (2 * K) := by rw [← pow_add, two_mul]
-      _ ≤ R ^ (4 * L) := Nat.pow_le_pow_right hR1 (by omega)
-      _ = 2 ^ ((5 * L + 3) * (4 * L)) := by simp only [R, ← pow_mul]
-  let w : (Fin N → Bool) → ℤ := fun s => if h : s ∈ T then p (.inl ⟨s, h⟩) else 0
-  refine ⟨T, w, hT_card, fun s hs => ?_, fun i => ?_⟩
-  · simp only [w, hs, ↓reduceDIte]
-    exact ⟨hp_nn (.inl ⟨s, hs⟩), (hp_le (.inl ⟨s, hs⟩)).trans (by exact_mod_cast hbound_nat)⟩
-  · have hrow := congrFun hAp i
-    simp only [Aint, bint, mulVec, dotProduct, Fintype.sum_sum_type, Matrix.of_apply,
-      Pi.smul_apply, smul_eq_mul, mul_one, ite_mul, neg_mul, one_mul, zero_mul, Finset.sum_ite_eq,
-      Finset.mem_univ, ↓reduceIte] at hrow
-    have hpi : 0 ≤ p (.inr i) := hp_nn (.inr i)
-    have hsum_eq : ∑ s ∈ T, w s * intOrderPayoff O[i] (evalState O s) =
-        ∑ s : T, intOrderPayoff O[i] (evalState O s.val) * p (.inl s) := by
-      rw [← Finset.sum_attach T]
-      exact sum_congr rfl fun s _ => by simp only [w, s.property, ↓reduceDIte, mul_comm]
-    linarith
+  have hbound : m.factorial * (m * B ^ 2 + 1) ^ m ≤ 2 ^ ((5 * L + 3) * (4 * L)) := by
+    have hB2 : B ^ 2 = 2 ^ (4 * L + 2) := by rw [← pow_mul]; ring_nf
+    have hB2_pos : 1 ≤ B ^ 2 := Nat.one_le_pow 2 B hB1
+    have hm : m + 1 ≤ 2 ^ (L + 1) := (by omega : m + 1 ≤ L + 1).trans Nat.lt_two_pow_self.le
+    have hX : m * B ^ 2 + 1 ≤ 2 ^ (5 * L + 3) :=
+      calc m * B ^ 2 + 1 ≤ (m + 1) * B ^ 2 := by nlinarith
+        _ ≤ 2 ^ (L + 1) * 2 ^ (4 * L + 2) := by rw [hB2]; exact Nat.mul_le_mul_right _ hm
+        _ = 2 ^ (5 * L + 3) := by rw [← pow_add]; ring_nf
+    have hmX : m ≤ m * B ^ 2 + 1 := by nlinarith
+    calc m.factorial * (m * B ^ 2 + 1) ^ m ≤ (m * B ^ 2 + 1) ^ m * (m * B ^ 2 + 1) ^ m :=
+          Nat.mul_le_mul_right _ ((Nat.factorial_le_pow m).trans (Nat.pow_le_pow_left hmX m))
+      _ ≤ (2 ^ (5 * L + 3)) ^ (4 * L) := by
+          rw [← pow_add]
+          exact (Nat.pow_le_pow_left hX _).trans
+            (Nat.pow_le_pow_right Nat.one_le_two_pow (by omega))
+      _ = 2 ^ ((5 * L + 3) * (4 * L)) := by rw [← pow_mul]
+  refine ⟨({s | p (.inl s) ≠ 0} : Finset _), fun s => p (.inl s), ?_,
+    fun s _ => ⟨hp_nn _, (hp_le _).trans (by exact_mod_cast hbound)⟩, fun i => ?_⟩
+  · refine (card_le_card_of_injOn Sum.inl (fun s hs => ?_) Sum.inl_injective.injOn).trans
+      hp_card
+    simpa using hs
+  · have h := congrFun hAp i
+    simp only [Aint, fromCols_mulVec, neg_mulVec, one_mulVec, Pi.add_apply, Pi.neg_apply,
+      Pi.smul_apply, Pi.one_apply, smul_eq_mul, mul_one] at h
+    simp only [V, mulVec, dotProduct, of_apply, Function.comp_apply] at h
+    rw [sum_filter_of_ne fun s _ (hs : p (.inl s) * _ ≠ 0) => left_ne_zero_of_mul hs]
+    simp only [mul_comm (p _)]
+    linarith [show 0 ≤ p (.inr i) from hp_nn _]
 
 /-! ### Small-support Farkas & subset-infeasibility characterizations (p. 661) -/
 
@@ -660,8 +505,6 @@ theorem not_hasDivisibleMatch_iff_exists_small_farkas (O : List CompoundOrder) :
       ∑ s ∈ T.filter fun s => evalState O s = ω, (wint s : ℚ)
     refine ⟨S, w, Finset.card_image_le.trans hTcard, fun ω _ =>
       sum_nonneg fun s hs => by exact_mod_cast (hw_nn s (mem_filter.mp hs).1).1, fun i => ?_⟩
-    have hD_pos : (0 : ℝ) < (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) :=
-      mul_pos (Nat.cast_pos.mpr O[i].quantity.pos) (Nat.cast_pos.mpr O[i].price.pos)
     have hsum_eq : ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω =
         (∑ s ∈ T, (wint s : ℝ) * orderPayoff O[i] (evalState O s)) := by
       have hfib : ∑ ω ∈ S, ∑ s ∈ T.filter (fun s => evalState O s = ω),
@@ -680,10 +523,7 @@ theorem not_hasDivisibleMatch_iff_exists_small_farkas (O : List CompoundOrder) :
       refine sum_congr rfl fun s _ => ?_
       rw [intOrderPayoff_cast_eq]
       ring
-    have hpos_int :
-        (0 : ℝ) < ((∑ s ∈ T, wint s * intOrderPayoff O[i] (evalState O s) : ℤ) : ℝ) := by
-      exact_mod_cast hw_pos i
-    nlinarith
+    exact pos_of_den_mul_den_mul_eq hmul_eq (hw_pos i)
   · rintro ⟨S, w, -, hw_nn, hw_pos⟩ ⟨α, hbounds, hpos, hpay⟩
     exact not_hasDivisibleMatchOn_of_farkas hw_nn hw_pos ⟨α, hbounds, hpos, fun ω _ => hpay ω⟩
 
@@ -707,7 +547,7 @@ theorem not_hasDivisibleMatch_iff_exists_small_subset (O : List CompoundOrder) :
 /-- Encoding of an integer Farkas certificate `List (List Bool × ℤ)` pairing raw assignment bit
 lists with signed-binary integer weights. -/
 private abbrev encFarkasCert : List (List Bool × ℤ) ↪ List Bool :=
-  encList (encPair encBits encIntBin)
+  encList (encProd encBits encIntBin)
 
 /-- The `coNP` check for `DivisibleOrderMatchingᶜ`: every certificate weight is nonnegative and
 every order has strictly positive integer-scaled weighted payoff across the certified states. -/
@@ -749,15 +589,8 @@ private theorem notMem_of_farkasCertCheck {O : List CompoundOrder}
   obtain ⟨hnn, hpos⟩ := h
   rintro ⟨α, hbounds, ⟨i₀, hi₀⟩, hpay⟩
   have hord_pos (i : Fin O.length) :
-      0 < (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum := by
-    have hi := hpos O[i] (List.getElem_mem i.isLt)
-    have hD_pos : (0 : ℝ) < (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) :=
-      mul_pos (Nat.cast_pos.mpr O[i].quantity.pos) (Nat.cast_pos.mpr O[i].price.pos)
-    have hscale := cert_scale_eq O O[i] cert
-    have hiR : (0 : ℝ) <
-        ((cert.map fun p => p.2 * intOrderPayoff O[i] (orderAssignment O p.1)).sum : ℝ) := by
-      exact_mod_cast hi
-    nlinarith
+      0 < (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum :=
+    pos_of_den_mul_den_mul_eq (cert_scale_eq O O[i] cert) (hpos O[i] (List.getElem_mem i.isLt))
   have hsum_pos :
       0 < ∑ i : Fin O.length, α i *
         (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum :=
@@ -820,11 +653,11 @@ private theorem exists_farkasCertCheck_of_notMem {O : List CompoundOrder}
         _ = T.card := Finset.length_toList T
         _ ≤ O.length := hTcard
         _ ≤ L := length_le_length_encList encCompoundOrder O
-    refine (length_encList_le (encPair encBits encIntBin) cert (b := E + 2 * L + 3) ?_).trans ?_
+    refine (length_encList_le (encProd encBits encIntBin) cert (b := E + 2 * L + 3) ?_).trans ?_
     · intro p hp
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hp
       have hsT : s ∈ T := Finset.mem_toList.mp hs
-      rw [length_encPair, encBits_apply, List.length_ofFn]
+      rw [length_encProd, encBits_apply, List.length_ofFn]
       dsimp only
       have hw_len : (encIntBin (w s)).length ≤ E + 2 :=
         length_encIntBin_le_of_le (hw_bound s hsT).1 (hw_bound s hsT).2
@@ -841,12 +674,12 @@ theorem computableInPolyTime_orderVars :
 theorem computableInPolyTime_orderAssignment :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × ℕ => orderAssignment p.1.1 p.1.2 p.2)
-      (encPair (encPair encOrderList encBits) encNat) encBool := by
+      (encProd (encProd encOrderList encBits) encNat) encBool := by
   have hvars :
       ComputableInPolyTime (fun p : (List CompoundOrder × List Bool) × ℕ => orderVars p.1.1)
-        (encPair (encPair encOrderList encBits) encNat) (encList encNat) := by fun_prop
+        (encProd (encProd encOrderList encBits) encNat) (encList encNat) := by fun_prop
   have hidx := ComputableInPolyTime.idxOfWithInput hvars
-    (ComputableInPolyTime.snd (encPair encOrderList encBits) encNat)
+    (ComputableInPolyTime.snd (encProd encOrderList encBits) encNat)
   exact ComputableInPolyTime.bitsGetDWithInput (by fun_prop) hidx false
 
 @[fun_prop]
@@ -854,42 +687,42 @@ theorem computableInPolyTime_intOrderPayoff :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × CompoundOrder =>
         intOrderPayoff p.2 (orderAssignment p.1.1 p.1.2))
-      (encPair (encPair encOrderList encBits) encCompoundOrder) encIntBin := by
+      (encProd (encProd encOrderList encBits) encCompoundOrder) encIntBin := by
   have hassign : ComputableInPolyTime
       (fun q : ((List CompoundOrder × List Bool) × CompoundOrder) × ℕ =>
         orderAssignment q.1.1.1 q.1.1.2 q.2)
-      (encPair (encPair (encPair encOrderList encBits) encCompoundOrder) encNat) encBool :=
+      (encProd (encProd (encProd encOrderList encBits) encCompoundOrder) encNat) encBool :=
     computableInPolyTime_orderAssignment.comp
       (by fun_prop : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × CompoundOrder) × ℕ => (q.1.1, q.2))
-        (encPair (encPair (encPair encOrderList encBits) encCompoundOrder) encNat)
-        (encPair (encPair encOrderList encBits) encNat))
+        (encProd (encProd (encProd encOrderList encBits) encCompoundOrder) encNat)
+        (encProd (encProd encOrderList encBits) encNat))
   have heval (sel : CompoundOrder → CNF ℕ)
       (hsel : ComputableInPolyTime
         (fun p : (List CompoundOrder × List Bool) × CompoundOrder => sel p.2)
-        (encPair (encPair encOrderList encBits) encCompoundOrder) encCNF) :
+        (encProd (encProd encOrderList encBits) encCompoundOrder) encCNF) :
       ComputableInPolyTime
         (fun p : (List CompoundOrder × List Bool) × CompoundOrder =>
           (sel p.2).eval (orderAssignment p.1.1 p.1.2))
-        (encPair (encPair encOrderList encBits) encCompoundOrder) encBool :=
+        (encProd (encProd encOrderList encBits) encCompoundOrder) encBool :=
     CNF.computableInPolyTime_eval (encV := encNat) hsel hassign
   have heval_cond := heval CompoundOrder.condition (by fun_prop)
   have heval_event := heval CompoundOrder.event (by fun_prop)
   have hqnum : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × CompoundOrder => p.2.quantity.num)
-      (encPair (encPair encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
   have hpden : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × CompoundOrder => (p.2.price.den : ℤ))
-      (encPair (encPair encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
   have hpnum : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × CompoundOrder => p.2.price.num)
-      (encPair (encPair encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
   have hinner := intBin_mul' hqnum (intBin_sub' (ite' heval_event hpden (const 0)) hpnum)
   exact (ite' heval_cond hinner (const 0)).of_enc_eq fun p => congrArg encIntBin (by
     simp only [intOrderPayoff])
 
 private theorem computableInPolyTime_farkasCertCheck :
-    ComputableInPolyTime farkasCertCheck (encPair encOrderList encFarkasCert) encBool := by
+    ComputableInPolyTime farkasCertCheck (encProd encOrderList encFarkasCert) encBool := by
   have hdef : farkasCertCheck = fun x =>
       x.2.all (fun p => decide (0 ≤ p.2)) &&
         x.1.all fun o =>
@@ -903,20 +736,20 @@ private theorem computableInPolyTime_farkasCertCheck :
     have hmap : ComputableInPolyTime
         (fun q : (List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder =>
           q.1.2.map fun p => p.2 * intOrderPayoff q.2 (orderAssignment q.1.1 p.1))
-        (encPair (encPair encOrderList encFarkasCert) encCompoundOrder) (encList encIntBin) := by
+        (encProd (encProd encOrderList encFarkasCert) encCompoundOrder) (encList encIntBin) := by
       apply mapWithInput (by fun_prop)
       have harg : ComputableInPolyTime
           (fun r : ((List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder) ×
               (List Bool × ℤ) => ((r.1.1.1, r.2.1), r.1.2))
-          (encPair (encPair (encPair encOrderList encFarkasCert) encCompoundOrder)
-            (encPair encBits encIntBin))
-          (encPair (encPair encOrderList encBits) encCompoundOrder) := by fun_prop
+          (encProd (encProd (encProd encOrderList encFarkasCert) encCompoundOrder)
+            (encProd encBits encIntBin))
+          (encProd (encProd encOrderList encBits) encCompoundOrder) := by fun_prop
       have hpay := computableInPolyTime_intOrderPayoff.comp harg
       have hwt : ComputableInPolyTime
           (fun r : ((List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder) ×
               (List Bool × ℤ) => r.2.2)
-          (encPair (encPair (encPair encOrderList encFarkasCert) encCompoundOrder)
-            (encPair encBits encIntBin)) encIntBin := by fun_prop
+          (encProd (encProd (encProd encOrderList encFarkasCert) encCompoundOrder)
+            (encProd encBits encIntBin)) encIntBin := by fun_prop
       exact intBin_mul' hwt hpay
     exact intBin_lt' (const 0) (intBin_sum.comp hmap)
 

@@ -100,13 +100,13 @@ example (degree : ℕ) : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool =>
       wordDecode id (fun query => BitString.listDot p.2.1 query)
         degree p.1 p.2.1 p.2.2)
-    (encPair encUnary (encPair encBits encBits)) encBits := by polytime
+    (encProd encUnary (encProd encBits encBits)) encBits := by polytime
 
 -- Runtime fallback and captured-predicate search compose without exposing a machine.
 example : ComputableInPolyTime
     (fun p : ℕ × List (List Bool) =>
       (p.2.find? (fun word => word.length == p.1)).getD (List.replicate p.1 false))
-    (encPair encUnary (encList encBits)) encBits := by fun_prop
+    (encProd encUnary (encList encBits)) encBits := by fun_prop
 
 -- Output-size bounds cannot be silently discarded to certify exponential enumeration.
 example : True := by
@@ -137,10 +137,10 @@ example (c d degree : ℕ) : IsPPT encBits
 
 -- The budget uses the actual framing, including the unary parameter and arbitrary image length.
 example (c d n : ℕ) (image : List Bool) (query : BitString n) :
-    c * ((encPair encUnary encBits (n, image ++ List.ofFn query)).length + 1) ^ d =
+    c * ((encProd encUnary encBits (n, image ++ List.ofFn query)).length + 1) ^ d =
       coinBudget c d n image.length := by
   congr 2
-  simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
     List.length_append, List.length_ofFn]
   lia
 

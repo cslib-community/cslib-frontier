@@ -25,7 +25,7 @@ open Turing MultiTapeTM Cslib.TreeEval.Ary.Packed
 open Cslib.TreeEval.Ary.Packed.QueryGate
 
 abbrev Entry := ℕ × Bool × ℕ
-abbrev encEntry : Entry ↪ List Bool := encPair encNat (encPair encBool encNat)
+abbrev encEntry : Entry ↪ List Bool := encProd encNat (encProd encBool encNat)
 
 /-- Return the requested original-input bit in a numeric accumulator. -/
 def supplier : QueryMachine Entry where
@@ -51,16 +51,16 @@ example (p s n : ℕ) :
 
 example {γ : Type} (encG : γ ↪ List Bool) (ctx : γ) (p s n : ℕ) (pt : List ℕ) (lim : ℕ) :
     encParams encG ⟨ctx, ⟨p, s, n⟩, pt, lim⟩ =
-      encPair encG (encPair encNat3 (encPair (encList encNat) encNat))
+      encProd encG (encProd encNat3 (encProd (encList encNat) encNat))
         (ctx, (p, s, n), pt, lim) := rfl
 
 example {γ : Type} (encG : γ ↪ List Bool) (q : Params γ) (c a : ℕ) :
     encState encG ⟨q, c, a⟩ =
-      encPair (encParams encG) (encPair encNat encNat) (q, c, a) := rfl
+      encProd (encParams encG) (encProd encNat encNat) (q, c, a) := rfl
 
 example {γ : Type} (encG : γ ↪ List Bool) (ctx : γ) (p s n : ℕ) (pt : List ℕ) :
     encInput encG ⟨ctx, ⟨p, s, n⟩, pt⟩ =
-      encPair encG (encPair encNat3 (encList encNat)) (ctx, (p, s, n), pt) := rfl
+      encProd encG (encProd encNat3 (encList encNat)) (ctx, (p, s, n), pt) := rfl
 
 example : input.grid.alphabet = 2 ∧ input.grid.coords = 1 ∧ params.limit = 2 :=
   ⟨rfl, rfl, rfl⟩
@@ -99,11 +99,11 @@ private theorem query_native :
 
 private theorem halt_native :
     ComputableInSpace supplier.halted encEntry encBool (fun t => (encEntry t).length) :=
-  ComputableInSpace.fst' (ComputableInSpace.snd encNat (encPair encBool encNat))
+  ComputableInSpace.fst' (ComputableInSpace.snd encNat (encProd encBool encNat))
 
 private theorem next_native :
-    ComputableInSpace supplier.next (encPair encEntry (encOption encBool)) encEntry
-      (fun t => (encPair encEntry (encOption encBool) t).length) := by
+    ComputableInSpace supplier.next (encProd encEntry (encOption encBool)) encEntry
+      (fun t => (encProd encEntry (encOption encBool) t).length) := by
   open ComputableInSpace in
     exact budget_prod (fst' (fst encEntry (encOption encBool)))
       (budget_prod (budget_const true)
@@ -119,12 +119,12 @@ private theorem start_native :
 
 private theorem answer_native :
     ComputableInSpace answer encEntry encNat (fun t => (encEntry t).length) :=
-  ComputableInSpace.snd' (ComputableInSpace.snd encNat (encPair encBool encNat))
+  ComputableInSpace.snd' (ComputableInSpace.snd encNat (encProd encBool encNat))
 
 example : ComputableInSpace loop.next
-    (encPair (encMachineState encUnit encEntry) (encOption encBool))
+    (encProd (encMachineState encUnit encEntry) (encOption encBool))
     (encMachineState encUnit encEntry)
-    (fun t => (encPair (encMachineState encUnit encEntry) (encOption encBool) t).length) :=
+    (fun t => (encProd (encMachineState encUnit encEntry) (encOption encBool) t).length) :=
   machine_next_inSpace encUnit encEntry params supplier start answer
     next_native halt_native start_native answer_native
 

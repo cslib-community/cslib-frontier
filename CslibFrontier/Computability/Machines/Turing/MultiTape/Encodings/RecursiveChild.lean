@@ -79,14 +79,14 @@ private theorem forestAt?_polyTime {encToken : τ ↪ List Bool} {arity : τ →
   induction index with
   | zero =>
     exact hsplit.optionMapWithInput
-      ((fst encTokens encTokens).comp (snd encTokens (encPair encTokens encTokens)))
+      ((fst encTokens encTokens).comp (snd encTokens (encProd encTokens encTokens)))
   | succ index ih =>
     change ComputableInPolyTime
       (fun tokens => (splitTree arity tokens).bind fun parts => forestAt? arity index parts.2)
       (encList encToken) (encOption (encList encToken))
     option_match_to_elim
     exact optionElimWithInput (encC := encOption encTokens) hsplit (const none)
-      (ih.comp ((snd encTokens encTokens).comp (snd encTokens (encPair encTokens encTokens))))
+      (ih.comp ((snd encTokens encTokens).comp (snd encTokens (encProd encTokens encTokens))))
 
 /-- For any fixed recursive-field index, subtree extraction has a native polynomial-time
 certificate. Token arities need a native certificate and a fixed bound; token decoding is not

@@ -323,7 +323,7 @@ end Bridge
 /-- The parameters `((a, r), incidences)` of the pass: `a` in unary, `r` and the incidences in
 binary. -/
 @[expose] def encLabelParams : LabelParams ↪ List Bool :=
-  encPair (encPair encUnary encNat) (encList (encPair encNat encNat))
+  encProd (encProd encUnary encNat) (encList (encProd encNat encNat))
 
 /-- The inputs `((nR, nC, a), (r, edges))` of the packing: the numbers of rows and columns and the
 label length `a` in unary, the alphabet size `r` and the `(row, column)` edges in binary. -/
@@ -331,7 +331,7 @@ abbrev PackingInput : Type := (ℕ × ℕ × ℕ) × ℕ × List (ℕ × ℕ)
 
 /-- The encoding of `PackingInput`. -/
 @[expose] def encPackingInput : PackingInput ↪ List Bool :=
-  encPair (encPair encUnary (encPair encUnary encUnary)) (encPair encNat (encList (encPair encNat
+  encProd (encProd encUnary (encProd encUnary encUnary)) (encProd encNat (encList (encProd encNat
     encNat)))
 
 /-- The capped label length, in unary. -/
@@ -356,7 +356,7 @@ private def bestLabelIn (q : (LabelParams × PartialWords) × (Bool × ℕ)) : S
 
 /-- The encoding of the arguments of `bestLabel` and `labelStep`. -/
 abbrev encStepIn : (LabelParams × PartialWords) × (Bool × ℕ) ↪ List Bool :=
-  encPair (encPair encLabelParams encPartialSchedules) (encPair encBool encUnary)
+  encProd (encProd encLabelParams encPartialSchedules) (encProd encBool encUnary)
 
 private theorem computableInPolyTime_bestLabelIn :
     ComputableInPolyTime bestLabelIn encStepIn encStreamSlotIn := by
@@ -385,7 +385,7 @@ theorem computableInPolyTime_bestLabel :
       q.1.1.1.2 ^ cappedLength q.1.1.1.1 q.1.1.1.2 q.1.1.2.length + 1 ≤
         (encStepIn q).length + 2 := by
     have hm : q.1.1.2.length ≤ (encStepIn q).length := by
-      refine (length_le_length_encList (enc := encPair encNat encNat) q.1.1.2).trans ?_
+      refine (length_le_length_encList (enc := encProd encNat encNat) q.1.1.2).trans ?_
       enc_len [encStepIn, encLabelParams]
     unfold cappedLength
     split_ifs with h
@@ -417,7 +417,7 @@ theorem computableInPolyTime_labelStep :
   have hupd := computableInPolyTime_updateSlotSchedules.comp
     (show ComputableInPolyTime (fun q : (LabelParams × PartialWords) × (Bool × ℕ) =>
         ((q.2, some (bestLabel q.1.1 q.1.2 q.2)), q.1.2)) encStepIn
-        (encPair (encPair (encPair encBool encUnary) (encOption (encList encNat)))
+        (encProd (encProd (encProd encBool encUnary) (encOption (encList encNat)))
           encPartialSchedules) by
       refine ((ComputableInPolyTime.snd _ _).prod ?_).prod (by fun_prop)
       exact (ComputableInPolyTime.optionSome (encList encNat)).comp computableInPolyTime_bestLabel)
@@ -469,14 +469,14 @@ theorem computableInPolyTime_labelPass :
       encPackingInput encLabelParams := by
     unfold encPackingInput encLabelParams
     have h1 : ComputableInPolyTime (fun x : PackingInput => (x.1.2.2, x.2.1))
-        (encPair (encPair encUnary (encPair encUnary encUnary))
-          (encPair encNat (encList (encPair encNat encNat)))) (encPair encUnary encNat) := by
+        (encProd (encProd encUnary (encProd encUnary encUnary))
+          (encProd encNat (encList (encProd encNat encNat)))) (encProd encUnary encNat) := by
       fun_prop
     refine h1.prod ?_
     refine ComputableInPolyTime.mapWithInput (f := fun _ e => Prod.swap e) (by fun_prop) ?_
     exact (ComputableInPolyTime.snd _ _).snd'.prod (ComputableInPolyTime.snd _ _).fst'
   have hlist : ComputableInPolyTime (fun x : PackingInput => labelSlots x.1.1 x.1.2.1)
-      encPackingInput (encList (encPair encBool encUnary)) := by
+      encPackingInput (encList (encProd encBool encUnary)) := by
     unfold labelSlots encPackingInput
     exact ComputableInPolyTime.listAppend'
       (ComputableInPolyTime.mapWithInput (by fun_prop) (by fun_prop))
@@ -516,7 +516,7 @@ theorem computableInPolyTime_labelPass :
 theorem computableInPolyTime_labelWords :
     ComputableInPolyTime
       (fun (((nR, nC, a), r, edges) : PackingInput) => labelWords nR nC a r edges)
-      encPackingInput (encPair (encList (encList encNat)) (encList (encList encNat))) := by
+      encPackingInput (encProd (encList (encList encNat)) (encList (encList encNat))) := by
   have hpass := computableInPolyTime_labelPass
   unfold encPartialSchedules at hpass
   have ha : ComputableInPolyTime (fun x : PackingInput => x.1.2.2) encPackingInput encUnary := by
@@ -738,17 +738,17 @@ abbrev WordsInput : Type := ((ℕ × ℕ) × (List (List ℕ) × List (List ℕ)
 
 /-- The encoding of `WordsInput`. -/
 @[expose] def encWordsInput : WordsInput ↪ List Bool :=
-  encPair (encPair (encPair encUnary encNat) (encPair (encList (encList encNat))
-    (encList (encList encNat)))) (encList (encPair encNat encNat))
+  encProd (encProd (encProd encUnary encNat) (encProd (encList (encList encNat))
+    (encList (encList encNat)))) (encList (encProd encNat encNat))
 
 /-- The output encoding of `packingOfWords`: the number of packets and the `(packet, slot)` pairs,
 in binary. -/
 @[expose] def encPlacements : ℕ × List (ℕ × ℕ) ↪ List Bool :=
-  encPair encNat (encList (encPair encNat encNat))
+  encProd encNat (encList (encProd encNat encNat))
 
 /-- The inputs `((a, r), (ρ, κ), c)` of `slotOf` and `packetOf`, with `c` in unary. -/
 private abbrev encEdgeIn : ((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ ↪ List Bool :=
-  encPair (encPair (encPair encUnary encNat) (encPair (encList encNat) (encList encNat))) encUnary
+  encProd (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat))) encUnary
 
 private theorem computableInPolyTime_slotOf :
     ComputableInPolyTime (fun q : ((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ =>
@@ -756,7 +756,7 @@ private theorem computableInPolyTime_slotOf :
   unfold slotOf
   refine (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
     (ComputableInPolyTime.mapWithInput (by fun_prop) ?_)
-  let encI := encPair encEdgeIn encUnary
+  let encI := encProd encEdgeIn encUnary
   have hx : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ =>
       p.1.1.2.1.getD p.2 0) encI encNat := by fun_prop
   have hy : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ =>
@@ -787,7 +787,7 @@ private theorem computableInPolyTime_packetOf :
       (q.1.1.2 * q.1.1.2) ^ q.1.1.1 * (q.2 / 2 ^ q.1.1.1)) encEdgeIn encNat :=
     ComputableInPolyTime.binary_mul' (ComputableInPolyTime.binary_pow' hrr ha)
       (ComputableInPolyTime.binary_div' hc (ComputableInPolyTime.binary_two_pow.comp ha))
-  let encI := encPair encEdgeIn encUnary
+  let encI := encProd encEdgeIn encUnary
   have hx : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ =>
       p.1.1.2.1.getD p.2 0) encI encNat := by fun_prop
   have hy : ComputableInPolyTime (fun p : (((ℕ × ℕ) × (List ℕ × List ℕ)) × ℕ) × ℕ =>
@@ -820,31 +820,31 @@ private theorem mem_classIndices_lt {pairs : List (List ℕ × List ℕ)} {c : �
 
 private theorem computableInPolyTime_edgeWordPairs :
     ComputableInPolyTime (fun y : WordsInput => edgeWordPairs y.1.2.1 y.1.2.2 y.2) encWordsInput
-      (encList (encPair (encList encNat) (encList encNat))) := by
+      (encList (encProd (encList encNat) (encList encNat))) := by
   unfold edgeWordPairs encWordsInput
   refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
   exact (ComputableInPolyTime.listGetD_binary [] (by fun_prop) (by fun_prop)).prod
     (ComputableInPolyTime.listGetD_binary [] (by fun_prop) (by fun_prop))
 
 private theorem computableInPolyTime_classIndices :
-    ComputableInPolyTime classIndices (encList (encPair (encList encNat) (encList encNat)))
+    ComputableInPolyTime classIndices (encList (encProd (encList encNat) (encList encNat)))
       (encList encUnary) := by
   unfold classIndices
-  let encP := encList (encPair (encList encNat) (encList encNat))
+  let encP := encList (encProd (encList encNat) (encList encNat))
   refine ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp ((ComputableInPolyTime.length_list _).comp
       (ComputableInPolyTime.id' (encIn := encP)))) ?_
   refine ComputableInPolyTime.countPWithInput (ComputableInPolyTime.range.comp
     (ComputableInPolyTime.snd _ _)) ?_
-  have hget := ComputableInPolyTime.listGetD (encA := encPair (encList encNat) (encList encNat))
+  have hget := ComputableInPolyTime.listGetD (encA := encProd (encList encNat) (encList encNat))
     (encL := encP) ([], [])
   exact ComputableInPolyTime.decide_eq'
     (hget.comp ((by fun_prop :
       ComputableInPolyTime (fun q : (List (List ℕ × List ℕ) × ℕ) × ℕ => q.1.1)
-        (encPair (encPair encP encUnary) encUnary) encP).prod (ComputableInPolyTime.snd _ _)))
+        (encProd (encProd encP encUnary) encUnary) encP).prod (ComputableInPolyTime.snd _ _)))
     (hget.comp ((by fun_prop :
       ComputableInPolyTime (fun q : (List (List ℕ × List ℕ) × ℕ) × ℕ => q.1.1)
-        (encPair (encPair encP encUnary) encUnary) encP).prod (by fun_prop)))
+        (encProd (encProd encP encUnary) encUnary) encP).prod (by fun_prop)))
 
 private theorem computableInPolyTime_maxLoadOf :
     ComputableInPolyTime (fun y : WordsInput =>
@@ -852,11 +852,11 @@ private theorem computableInPolyTime_maxLoadOf :
   have hcs := computableInPolyTime_classIndices.comp computableInPolyTime_edgeWordPairs
   unfold maxLoadOf
   have h1 : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2)
-      (encPair (encPair encUnary encUnary) encUnary) encUnary := by fun_prop
+      (encProd (encProd encUnary encUnary) encUnary) encUnary := by fun_prop
   have h2 : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.2)
-      (encPair (encPair encUnary encUnary) encUnary) encUnary := by fun_prop
+      (encProd (encProd encUnary encUnary) encUnary) encUnary := by fun_prop
   have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => max p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encUnary) encUnary := by
+      (encProd (encProd encUnary encUnary) encUnary) encUnary := by
     refine (ComputableInPolyTime.unary_add' h1 (ComputableInPolyTime.unary_sub' h2 h1)).of_enc_eq
       fun p => ?_
     congr 1
@@ -875,7 +875,7 @@ private theorem computableInPolyTime_maxLoadOf :
   have hlt := mem_classIndices_lt hc
   have hlen : (edgeWordPairs y.1.2.1 y.1.2.2 y.2).length ≤ (encWordsInput y).length := by
     refine (le_of_eq (List.length_map _)).trans ((length_le_length_encList
-      (enc := encPair encNat encNat) y.2).trans ?_)
+      (enc := encProd encNat encNat) y.2).trans ?_)
     enc_len [encWordsInput]
   enc_len
 
@@ -904,7 +904,7 @@ theorem computableInPolyTime_packingOfWords :
   have hpairs := computableInPolyTime_edgeWordPairs
   have hcs := computableInPolyTime_classIndices.comp hpairs
   have hzip := (ComputableInPolyTime.zip _ _).comp (hpairs.prod hcs)
-  let encQ := encPair encWordsInput (encPair (encPair (encList encNat) (encList encNat)) encUnary)
+  let encQ := encProd encWordsInput (encProd (encProd (encList encNat) (encList encNat)) encUnary)
   have hin : ComputableInPolyTime
       (fun p : WordsInput × ((List ℕ × List ℕ) × ℕ) => ((p.1.1.1, p.2.1), p.2.2))
       encQ encEdgeIn := by unfold encQ encWordsInput encEdgeIn; fun_prop
@@ -917,7 +917,7 @@ theorem computableInPolyTime_packingOfWords :
 /-- The output encoding of `nativePacking`. -/
 @[expose] def encNativePacking :
     (List (List ℕ) × List (List ℕ)) × ℕ × List (ℕ × ℕ) ↪ List Bool :=
-  encPair (encPair (encList (encList encNat)) (encList (encList encNat))) encPlacements
+  encProd (encProd (encList (encList encNat)) (encList (encList encNat))) encPlacements
 
 /-- **The native packing is polynomial-time.** With `nativePacking_eq`, Lemma D.3's packing is
 computable in polynomial time whenever `r ^ a` is at most the number of edges. -/
@@ -927,9 +927,9 @@ theorem computableInPolyTime_nativePacking :
       encPackingInput encNativePacking := by
   have hW := computableInPolyTime_labelWords
   have har : ComputableInPolyTime (fun x : PackingInput => (x.1.2.2, x.2.1)) encPackingInput
-      (encPair encUnary encNat) := by unfold encPackingInput; fun_prop
+      (encProd encUnary encNat) := by unfold encPackingInput; fun_prop
   have hedges : ComputableInPolyTime (fun x : PackingInput => x.2.2) encPackingInput
-      (encList (encPair encNat encNat)) := by unfold encPackingInput; fun_prop
+      (encList (encProd encNat encNat)) := by unfold encPackingInput; fun_prop
   have hin : ComputableInPolyTime (fun x : PackingInput =>
       (((x.1.2.2, x.2.1), labelWords x.1.1 x.1.2.1 x.1.2.2 x.2.1 x.2.2), x.2.2))
       encPackingInput encWordsInput := by
@@ -944,7 +944,7 @@ theorem computableInPolyTime_packetSymbols {γ : Type} {encIn : γ ↪ List Bool
     (hr : ComputableInPolyTime r encIn encNat) (hp : ComputableInPolyTime p encIn encNat)
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => packetSymbols (a x) (r x) (p x) (i x)) encIn
-      (encPair encNat encNat) := by
+      (encProd encNat encNat) := by
   have hrr := ComputableInPolyTime.binary_mul' hr hr
   have hd : ComputableInPolyTime (fun x => p x % (r x * r x) ^ a x / (r x * r x) ^ i x %
       (r x * r x)) encIn encNat :=

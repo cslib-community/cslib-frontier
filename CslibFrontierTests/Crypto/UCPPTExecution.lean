@@ -166,7 +166,7 @@ private def relayHybridCert :
         EIn (encFinite iP.Channel) := by
       unfold EIn encHandlerCall; fun_prop
     have hparty : IsOraclePPTOn (Operation := (WordInterface.net coinPartyPort).Channel)
-        EIn (encPair encBits encBits)
+        EIn (encProd encBits encBits)
         (fun x => wordHandle relayHybrid (WordInterface.net coinPartyPort) iP
           (fun _ _ => unaryCodec) x.1 (.inl (), x.2.1.2) x.2.2) := by
       refine (isOraclePPTOn_forwardAndIncUnary (n := 2) (chOut := iP.Channel)
@@ -174,12 +174,12 @@ private def relayHybridCert :
       rcases x with ⟨p, ⟨_, w⟩, sw⟩
       rw [relayHybrid_wordHandle_inl]
     have hnet : IsOraclePPTOn (Operation := (WordInterface.net coinPartyPort).Channel)
-        EIn (encPair encBits encBits)
+        EIn (encProd encBits encBits)
         (fun x => wordHandle relayHybrid (WordInterface.net coinPartyPort) iP
           (fun _ _ => unaryCodec) x.1 (.inr (), x.2.1.2) x.2.2) := by
       have hpair : ComputableInPolyTime
           (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool => (x.1, x.2.2))
-          EIn (encPair (encPPTParam 2) encBits) := by
+          EIn (encProd (encPPTParam 2) encBits) := by
         unfold EIn encHandlerCall; fun_prop
       refine ((ComputableInPolyTime.const (unitPort.reply ())).prod
         ((computable_normalize_unary 2).comp hpair)).isPPTOn.isOraclePPTOn.congr

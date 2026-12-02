@@ -122,10 +122,10 @@ private theorem eval_ofStep_threeStep (kl : ℕ → ℕ)
       let _ ← List.take 0 <$> ProbOracleComp.query (.registerHonest, [])
       let _ ← List.take 0 <$> ProbOracleComp.query (.init .left, [])
       let reply ← List.take (m i) <$>
-        ProbOracleComp.query (.deliver, encPair encBits encBits ([], msg))
+        ProbOracleComp.query (.deliver, encProd encBits encBits ([], msg))
       pure (k i reply)) n) =
       (ProbComp.eval (challenger (Protocol.ofStep kl step hkl hstep_ppt hlen hstate) n ideal
-        (.deliver, encPair encBits encBits ([], msg))
+        (.deliver, encProd encBits encBits ([], msg))
         ⟨[], [⟨[], []⟩], [], [⟨[], [], .left, [], .running, [], [], none, none⟩],
           [LogEntry.init 0 .left]⟩)).map (fun res => k n (res.1.take (m n))) := by
   simp only [Protocol.run, Protocol.ofStep, interp_norm, ProbComp.eval_bind, ProbComp.eval_map,
@@ -229,7 +229,7 @@ def echoAttack : Adversary := fun _ _ => do
   let _ ← List.take 0 <$> ProbOracleComp.query (.registerHonest, [])
   let _ ← List.take 0 <$> ProbOracleComp.query (.init .left, [])
   let reply ← List.take (echoErrorReply.length + 1) <$>
-    ProbOracleComp.query (.deliver, encPair encBits encBits ([], [true]))
+    ProbOracleComp.query (.deliver, encProd encBits encBits ([], [true]))
   pure (reply != echoErrorReply)
 
 /-- `echoAttack` is uniformly strict oracle-PPT. -/
@@ -243,10 +243,10 @@ theorem eval_run_none_echoAttack (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [undelimit_encPair_encBits]; rfl) rfl
-    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind,
     PMF.pure_bind, ↓reduceIte, PMF.map_bind, PMF.pure_map]
   trans (BitString.uniformList n).bind (fun _ => PMF.pure true)
@@ -262,10 +262,10 @@ theorem eval_run_some_echoAttack (pf : PartnerFunction) (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [undelimit_encPair_encBits]; rfl) rfl
-    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind,
     PMF.pure_bind, ↓reduceIte, PMF.map_bind, PMF.pure_map]
   trans (BitString.uniformList n).bind (fun _ => PMF.pure false)
@@ -329,7 +329,7 @@ def constKeyAttack : Adversary := fun n _ => do
   let _ ← List.take 0 <$> ProbOracleComp.query (.registerHonest, [])
   let _ ← List.take 0 <$> ProbOracleComp.query (.init .left, [])
   let reply ← List.take (zeroReplyPrefix.length + n + 1) <$>
-    ProbOracleComp.query (.deliver, encPair encBits encBits ([], []))
+    ProbOracleComp.query (.deliver, encProd encBits encBits ([], []))
   pure (reply == zeroReplyExpected n)
 
 /-- `constKeyAttack` is uniformly strict oracle-PPT. -/
@@ -353,10 +353,10 @@ theorem eval_run_none_constKeyAttack (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [undelimit_encPair_encBits]; rfl) rfl
-    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, ↓reduceIte,
     zeroReplyExpected, zeroReplyPrefix_append_eq, zeroReplyPrefix_length_add]
   simp [List.take_of_length_le]
@@ -370,10 +370,10 @@ theorem eval_run_some_constKeyAttack_le (pf : PartnerFunction) (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [undelimit_encPair_encBits]; rfl) rfl
-    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.map_bind, PMF.pure_map,
     ↓reduceIte, List.singleton_append, zeroReplyExpected, zeroReplyPrefix_append_eq,
     zeroReplyPrefix_length_add]
@@ -495,10 +495,10 @@ theorem staticAdvantage_constKeyAttack_zero :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [undelimit_encPair_encBits]; rfl) rfl
-    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map,
     ↓reduceIte, effectiveKey, id, Challenger.isRegistered, Challenger.isHonest,
     Challenger.findHonest, List.find?_cons_of_pos, beq_self_eq_true, Option.isSome_some,

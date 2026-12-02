@@ -48,7 +48,7 @@ theorem retainedRoundEntry_inSpace (encContext : κ ↪ List Bool) (encCallee : 
     (hsize : ComputableInSpace size encContext encNat (fun c => (encContext c).length))
     (hsource : ComputableInSpace source encContext encNat (fun c => (encContext c).length)) :
     ComputableInSpace (retainedRoundEntry size source)
-      (encRegisters encContext) (encPair encContext (SourceRound.encMachineState τ encCallee))
+      (encRegisters encContext) (encProd encContext (SourceRound.encMachineState τ encCallee))
       (fun r => (encRegisters encContext r).length) :=
   budget_prod (encRegisters_context_budget encContext (budget_id (.refl _)))
     (roundEntry_inSpace size source encContext encCallee hsize hsource)
@@ -67,18 +67,18 @@ variable (callee : NondeterministicQueryMachine τ)
 theorem retainedRound_next_inSpace (r : Registers κ) (encContext : κ ↪ List Bool)
     (encCallee : τ ↪ List Bool)
     (hs : ComputableInSpace (fun (k, q) => calleeStart k q.context (SourceRound.request q))
-      (encPair encContext SourceRound.encState) encCallee
-      (fun p => (encPair encContext SourceRound.encState p).length))
+      (encProd encContext SourceRound.encState) encCallee
+      (fun p => (encProd encContext SourceRound.encState p).length))
     (hf : ComputableInSpace calleeReply encCallee (encOption encBool)
       (fun s => (encCallee s).length))
     (hh : ComputableInSpace callee.halted encCallee encBool (fun s => (encCallee s).length))
-    (hn : ComputableInSpace callee.next (encPair encCallee encReadChoice) encCallee
-      (fun p => (encPair encCallee encReadChoice p).length)) :
-    let encRound := encPair encContext (SourceRound.encMachineState τ encCallee)
-    let encStep := encPair encRound encReadChoice
+    (hn : ComputableInSpace callee.next (encProd encCallee encReadChoice) encCallee
+      (fun p => (encProd encCallee encReadChoice p).length)) :
+    let encRound := encProd encContext (SourceRound.encMachineState τ encCallee)
+    let encStep := encProd encRound encReadChoice
     ComputableInSpace (retainedRound size source callee calleeStart calleeReply r).next
       encStep encRound (fun p => (encStep p).length) := by
-  let encRound := encPair encContext (SourceRound.encMachineState τ encCallee)
+  let encRound := encProd encContext (SourceRound.encMachineState τ encCallee)
   exact budget_prod (fst' (fst encRound encReadChoice))
     (SourceRound.machine_next_withParameter_inSpace encContext encCallee
       (roundContext size source r) callee calleeStart calleeReply hs hf hh hn)
@@ -138,10 +138,10 @@ theorem retainedRound_length_run_le (r : Registers κ) (encContext : κ ↪ List
     (hcallee : ∀ req, req.InRange (size r.context) → ∀ choices,
       (encCallee (callee.replay input choices
         (calleeStart r.context (roundContext size source r) req))).length ≤ calleeBound) :
-    (encPair encContext (SourceRound.encMachineState τ encCallee)
+    (encProd encContext (SourceRound.encMachineState τ encCallee)
       ((retainedRound size source callee calleeStart calleeReply r).run input bits)).length ≤
       retainedRoundStateBound size source encContext r calleeBound := by
-  rw [retainedRound_run, length_encPair, retainedRoundStateBound]
+  rw [retainedRound_run, length_encProd, retainedRoundStateBound]
   exact Nat.add_le_add_left
     (SourceRound.length_encMachineState_run_le encCallee (roundContext size source r)
       callee (calleeStart r.context) calleeReply input bits calleeBound hcallee) _

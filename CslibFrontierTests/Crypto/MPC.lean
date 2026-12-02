@@ -813,7 +813,7 @@ example {res : List Bool × Unit}
         (fun _ _ => []) (fun _ b => [b]) ![(true, true), (false, false)]) ()).support) :
     ∃ b : Bool,
       res.1 =
-        Turing.MultiTapeTM.encPair
+        Cslib.Encoding.encProd
           (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits)
           (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits)
           ([[], []], [[b], [!b]]) := by
@@ -899,7 +899,7 @@ example :
 
 example {α : Type} (enc : α ↪ List Bool) (m : ℕ) (n : α → ℕ) (inp : FamilyRunInput α m n) :
     encFamilyRunInput enc m n inp =
-      Turing.MultiTapeTM.encPair enc Turing.MultiTapeTM.encBits
+      Cslib.Encoding.encProd enc Turing.MultiTapeTM.encBits
         (inp.index, List.ofFn
           ((BitString.blocksEquiv (α := Bool) (m := m) (k := n inp.index)).symm inp.inputs)) :=
   rfl
@@ -907,8 +907,8 @@ example {α : Type} (enc : α ↪ List Bool) (m : ℕ) (n : α → ℕ) (inp : F
 example {α : Type} (enc : α ↪ List Bool) (m : ℕ) (n k : α → ℕ) (I : Finset (Fin m))
     (inp : FamilySimInput α m n k I) :
     encFamilySimInput enc m n k I inp =
-      Turing.MultiTapeTM.encPair enc
-        (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+      Cslib.Encoding.encProd enc
+        (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
         (inp.index, (extendCoalitionBits I inp.inputs, extendCoalitionBits I inp.outputs)) :=
   rfl
 

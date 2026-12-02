@@ -86,7 +86,7 @@ theorem computableInPolyTime_prgFromPRF
     {family : List Bool → List Bool → List Bool} {ℓ inLen : ℕ → ℕ}
     {x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)}
     (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hx : ComputableInPolyTime
       (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)) encUnary (encList encBits)) :
     ComputableInPolyTime (prgFromPRF family ℓ inLen x) encBits encBits :=
@@ -159,15 +159,15 @@ theorem isOraclePPT_prgFromPRFReduction {ℓ inLen outLen : ℕ → ℕ}
   rw [← prgFromPRFReductionWord_eq]
   have hreplies := IsOraclePPTOn.mapM_query_take () hx hout
   have hw' := (hout.comp (ComputableInPolyTime.fst encUnary (encList encBits))).comp
-    (ComputableInPolyTime.fst (encPair encUnary (encList encBits)) encBits)
+    (ComputableInPolyTime.fst (encProd encUnary (encList encBits)) encBits)
   have hpad : ComputableInPolyTime
       (fun p : ℕ × List (List Bool) => p.2.flatMap fun r =>
         (r ++ List.replicate (outLen p.1) false).take (outLen p.1))
-      (encPair encUnary (encList encBits)) encBits :=
+      (encProd encUnary (encList encBits)) encBits :=
     ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.snd _ _)
       (((ComputableInPolyTime.snd _ _).bitsAppend
         ((ComputableInPolyTime.bitsReplicate false).comp hw')).bitsTakeWithInput hw')
-  have hsample : IsOraclePPTOn (Operation := Unit) (encPair encUnary (encList encBits)) encBool
+  have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary (encList encBits)) encBool
       (fun p : ℕ × List (List Bool) => ProbOracleComp.sample (A p.1 (p.2.flatMap fun r =>
         (r ++ List.replicate (outLen p.1) false).take (outLen p.1)))) :=
     hA.on.isOraclePPTOn.preprocess ((ComputableInPolyTime.fst _ _).prod hpad)

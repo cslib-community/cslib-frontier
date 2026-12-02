@@ -137,11 +137,6 @@ CI_ONLY = {
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
         "merge groups and main pushes only; reports and always succeeds",
-    "Security premise report":
-        "main pushes only; reports and always succeeds",
-    "Reduction witness report":
-        "main pushes only; reports and always succeeds",
-    "Named assumptions report": "main pushes only; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
     "Long-proof notice (advisory)":
@@ -178,8 +173,6 @@ CI_ONLY = {
     "Restore validated merge-group build outputs":
         "main pushes only; downloads a merge-group artifact through the GitHub API",
     "Save .lake/build to the Actions cache": "main pushes only; CI cache",
-    "Build the lint driver for the packages entry":
-        "main pushes only; links `runLinter` into the packages entry before it is saved",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",
     "Upload early Lean advisory notices":

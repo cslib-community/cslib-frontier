@@ -33,7 +33,7 @@ namespace CslibFrontierTests.Crypto.DDHOTSimulators
 -- and the words of the coalition's inputs and outputs, all but the last framed.
 example (F : PrimeOrderGroupFamily) (x : SimInput F.ddhOTProbFamily {1}) :
     encSimInput F.ddhOTEncoding x =
-      encPair encUnary (encPair F.encDesc (encPair encBits encBits))
+      encProd encUnary (encProd F.encDesc (encProd encBits encBits))
         (x.secParam, x.desc, F.ddhOTEncoding.input.encCoalition x.secParam x.desc {1} x.inputs,
           F.ddhOTEncoding.output.encCoalition x.secParam x.desc {1} x.outputs) :=
   encSimInput_apply _ x
@@ -41,8 +41,8 @@ example (F : PrimeOrderGroupFamily) (x : SimInput F.ddhOTProbFamily {1}) :
 -- The encoded words of a receiver's view, with `coinBits` encoded directly via `encBits`.
 example (w : DDHOTReceiverViewWords) :
     encDDHOTReceiverViewWords w =
-      encPair encBool (encPair encBits (encPair encBits (encPair encBits (encPair encBits
-        (encPair encBits encBits)))))
+      encProd encBool (encProd encBits (encProd encBits (encProd encBits (encProd encBits
+        (encProd encBits encBits)))))
         (w.choiceBit, w.coinBits, w.firstMessage, w.ephemeral₀, w.body₀, w.ephemeral₁, w.body₁) :=
   encDDHOTReceiverViewWords_apply w
 

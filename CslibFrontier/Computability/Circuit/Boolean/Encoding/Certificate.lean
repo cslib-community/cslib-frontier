@@ -264,17 +264,17 @@ open ComputableInPolyTime
 /-- Reading a gate from a row is polynomial-time, for the field width in unary. -/
 private theorem computableInPolyTime_readRow :
     ComputableInPolyTime (fun p : ℕ × List Bool => readRow p.1 p.2)
-      (encPair encUnary encBits) encGate := by
+      (encProd encUnary encBits) encGate := by
   have hc₀ : ComputableInPolyTime (fun p : ℕ × List Bool => ((p.2.drop 3).take p.1).count true)
-      (encPair encUnary encBits) encNat := unary_to_binary.comp (by fun_prop)
+      (encProd encUnary encBits) encNat := unary_to_binary.comp (by fun_prop)
   have hc₁ : ComputableInPolyTime (fun p : ℕ × List Bool =>
-      ((p.2.drop (3 + p.1)).take p.1).count true) (encPair encUnary encBits) encNat :=
+      ((p.2.drop (3 + p.1)).take p.1).count true) (encProd encUnary encBits) encNat :=
     unary_to_binary.comp (by fun_prop)
   unfold readRow
   exact finite_cases (tagEncoding := encOp) (branch := fun op (p : ℕ × List Bool) => (op,
     [((p.2.drop 3).take p.1).count true, ((p.2.drop (3 + p.1)).take p.1).count true].take
       (signature.Arity op)))
-    ((of_finite (encIn := encPair encBool (encPair encBool encBool)) Op.ofBits).comp
+    ((of_finite (encIn := encProd encBool (encProd encBool encBool)) Op.ofBits).comp
       (show ComputableInPolyTime (fun p : ℕ × List Bool =>
         (p.2.getD 0 false, p.2.getD 1 false, p.2.getD 2 false)) _ _ by fun_prop))
     fun op => (const op).prod <| match op with
@@ -299,12 +299,12 @@ theorem computableInPolyTime_readCertificate {γ : Type} {encIn : γ ↪ List Bo
     (hs : ComputableInPolyTime s encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => readCertificate (n a) (s a) (w a)) encIn
-      (encPair (encList encGate) encNat) :=
+      (encProd (encList encGate) encNat) :=
   (mapWithInput (bitsRowsWithInput (bitsCountWithInput (bitsTakeWithInput hw hs) (const true))
       (by fun_prop) (bitsDropWithInput hw (by fun_prop)))
     (computableInPolyTime_readRow.comp (show ComputableInPolyTime
-      (fun p : γ × List Bool => (n p.1 + s p.1, p.2)) (encPair encIn encBits)
-      (encPair encUnary encBits) by fun_prop))).prod
+      (fun p : γ × List Bool => (n p.1 + s p.1, p.2)) (encProd encIn encBits)
+      (encProd encUnary encBits) by fun_prop))).prod
     (unary_to_binary.comp (bitsCountWithInput
       (bitsTakeWithInput (bitsDropWithInput hw hs) (by fun_prop)) (const true)))
 

@@ -1132,7 +1132,7 @@ private def colorFun (p : (ℕ × CircuitCode × CircuitCode) × List Bool) : Li
   colorToBits (graphInteriorColor (2 ^ n) (evalNat n pCode) (evalNat n sCode) x y)
 
 private theorem computableInPolyTime_colorFun :
-    ComputableInPolyTime colorFun (encPair encEndOfLine encBits) encBits := by
+    ComputableInPolyTime colorFun (encProd encEndOfLine encBits) encBits := by
   unfold colorFun graphInteriorColor tileKind marginTailColor
   dsimp only
   fun_prop
@@ -1142,7 +1142,7 @@ private def decodeSol (p : (ℕ × CircuitCode × CircuitCode) × List Bool) : L
   if t.x < 16 ∨ t.y < 16 then zeroVertex p.1.1 else lowBits p.1.1 (t.x / 16 - 1)
 
 private theorem computableInPolyTime_decodeSol :
-    ComputableInPolyTime decodeSol (encPair encEndOfLine encBits) encBits := by
+    ComputableInPolyTime decodeSol (encProd encEndOfLine encBits) encBits := by
   unfold decodeSol Sperner2D.decodeTriangle
   dsimp only
   fun_prop

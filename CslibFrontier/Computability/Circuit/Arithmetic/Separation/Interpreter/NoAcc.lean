@@ -164,11 +164,8 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
     · obtain ⟨c, hc⟩ := hq.lk
       rw [List.nil_append, hc, hc, hred]
     · exact hq.inB (lt_of_lt_of_le (hM i) (le_max_right _ _))
-  have hqs : ∀ q ∈ (K.expand B').budg J, q.1.ht ≤ K.ht + B' + J + 1 ∧ q.1.nds ≤ nB * (J + 1) := by
-    intro q hq
-    have h1 := KT.ht_budg hq
-    have h2 := KT.ht_expand B' K
-    exact ⟨by omega, KT.nds_budg hq⟩
+  have hqs : ∀ q ∈ (K.expand B').budg J, q.1.ht ≤ K.ht + B' + J + 1 ∧ q.1.nds ≤ nB * (J + 1) :=
+    fun _ hq => budg_expand_bounds hq
   have hn4 : 4 * (nB * (J + 1)) ≤ 2 * v ^ 2 := by
     have := hnBX 4 (by omega)
     calc 4 * (nB * (J + 1)) ≤ 4 * (nB * X) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hJX)
@@ -176,7 +173,7 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
       _ ≤ _ := this
   have hsz : ∀ q ∈ (K.expand B').budg J, (zq p p q.1).size ≤ v ^ (16 * h - 32) := by
     intro q hq
-    have h1 := Bt.size_enc q.1
+    have h1 := size_zq_le p p q.1
     have h2 := (hqs q hq).2
     have s1 : v ^ 2 ≤ v ^ (4 * h + 1) := Nat.pow_le_pow_right hv1 (by omega)
     have s2 : sW + 10 ≤ v ^ (4 * h + 1) := by
@@ -184,8 +181,7 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
         _ ≤ _ := Nat.pow_le_pow_right hv1 (by omega)
     have s3 := pbig (4 * h + 1)
     have s4 : v ^ (4 * h + 1 + 1) ≤ v ^ (16 * h - 32) := Nat.pow_le_pow_right hv1 (by omega)
-    simp only [zq, Tree.size]
-    rw [← hsW]
+    rw [← hsW] at h1
     omega
   -- its runs
   obtain ⟨lg, eg, rg⟩ := hgev p

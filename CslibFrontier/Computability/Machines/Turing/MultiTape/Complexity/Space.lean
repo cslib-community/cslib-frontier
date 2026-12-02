@@ -120,7 +120,7 @@ theorem viewStepB_iff {finite next : FiniteCfg k Bool State} :
 
 /-- **The step test is polynomial-time** in the encoded pair of views. -/
 theorem computableInPolyTime_viewStepB :
-    ComputableInPolyTime ntm.viewStepB (encPair encFiniteCfg encFiniteCfg) encBool := by
+    ComputableInPolyTime ntm.viewStepB (encProd encFiniteCfg encFiniteCfg) encBool := by
   classical
   -- branch on the finite key of the first view
   let key (views : FiniteCfg k Bool State × FiniteCfg k Bool State) :
@@ -141,7 +141,7 @@ theorem computableInPolyTime_viewStepB :
     (encFiniteCfg (k := k) (State := State))
   rw [heq]
   refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encPair (encFinite _) (encPair (encFinEnum _) (encFinEnum _))) ?_ fun tag => ?_
+    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _))) ?_ fun tag => ?_
   · exact (ComputableInPolyTime.finiteCfg_state.comp hfst).prod
       ((ComputableInPolyTime.finiteCfg_inputSymbol.comp hfst).prod
         (ComputableInPolyTime.finiteCfg_workTapeSymbols.comp hfst))

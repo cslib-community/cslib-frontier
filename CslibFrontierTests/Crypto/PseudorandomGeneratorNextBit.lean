@@ -87,10 +87,10 @@ private noncomputable def twoStageLastFalse (n : ℕ) :
 private theorem isPPT_twoStageLastFalse :
     TwoStage.IsPPT encUnit encNat encBits encBool encUnit twoStageLastFalse where
   choose := by
-    change IsPPTOn (encPair encUnary encUnit) (encPair encNat encUnit) fun x => pure (x.1, ())
+    change IsPPTOn (encProd encUnary encUnit) (encProd encNat encUnit) fun x => pure (x.1, ())
     ppt
   guess := by
-    change IsPPTOn (encPair encUnary (encPair encUnit encBits)) encBool fun _ => pure false
+    change IsPPTOn (encProd encUnary (encProd encUnit encBits)) encBool fun _ => pure false
     ppt
 
 private theorem eval_nextBitExperiment_appendFalse_twoStageLastFalse (n : ℕ) :

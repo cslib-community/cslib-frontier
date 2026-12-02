@@ -120,7 +120,7 @@ example : Nat.Coprime (rsaEval 33 3 5) 33 ∧ ¬ Nat.Coprime (rsaEval 33 3 6) 33
 
 example : ComputableInPolyTime
     (fun a : ℕ × ℕ × ℕ => rsaNonUnitRoot (a.1 + 1) a.2.1 a.2.2)
-    (encPair encNat (encPair encNat encNat)) encNat :=
+    (encProd encNat (encProd encNat encNat)) encNat :=
   computableInPolyTime_rsaNonUnitRoot (by fun_prop) (by fun_prop) (by fun_prop)
     fun _ => Nat.succ_pos _
 

@@ -30,12 +30,12 @@ open NativeBlockCodec
 
 -- Named records retain the former binary field order and all framing exactly.
 example (a : Supplier.Args) : Supplier.encArgs a =
-    encPair encNat (encPair encNat (encPair encNat (encPair encNat
-      (encPair encNat (encPair encNat encNat)))))
+    encProd encNat (encProd encNat (encProd encNat (encProd encNat
+      (encProd encNat (encProd encNat encNat)))))
       (a.inputLength, a.blockWidth, a.schedule, a.interval, a.limit, a.counter, a.stride) := rfl
 
 example {k : ℕ} (a : Supplier.WordArgs k) : Supplier.encWordArgs a =
-    encPair encNat (encPair encNat (encPair encNat (encPair encNat
+    encProd encNat (encProd encNat (encProd encNat (encProd encNat
       (Assignments.encWords (k := k)))))
       (a.inputLength, a.blockWidth, a.schedule, a.interval, a.words) := rfl
 

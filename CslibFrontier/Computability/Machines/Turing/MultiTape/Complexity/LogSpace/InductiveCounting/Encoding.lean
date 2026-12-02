@@ -69,9 +69,9 @@ theorem stateData_injective : Function.Injective stateData := by
 
 /-- The encoded finite phase, binary registers and flags. -/
 def encState : State ↪ List Bool :=
-  ⟨fun s => encPair encNat (encPair (encList encNat) (encPair encBool encBool)) (stateData s),
+  ⟨fun s => encProd encNat (encProd (encList encNat) (encProd encBool encBool)) (stateData s),
     fun _ _ h => stateData_injective
-      ((encPair encNat (encPair (encList encNat) (encPair encBool encBool))).injective h)⟩
+      ((encProd encNat (encProd (encList encNat) (encProd encBool encBool))).injective h)⟩
 
 @[simp] theorem length_registers (s : State) : (registers s).length = 10 := rfl
 
@@ -91,9 +91,9 @@ theorem length_encState_le {s : State} {L : ℕ}
     (length_encNat_le_log2 hphase).trans (by decide)
   have hregs := length_encList_le encNat (registers s) h
   rw [length_registers] at hregs
-  change (encPair encNat (encPair (encList encNat) (encPair encBool encBool))
+  change (encProd encNat (encProd (encList encNat) (encProd encBool encBool))
     (stateData s)).length ≤ _
-  simp only [stateData, length_encPair, encBool_apply, List.length_singleton]
+  simp only [stateData, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- Every bounded controller state has logarithmic size in its register bound. -/

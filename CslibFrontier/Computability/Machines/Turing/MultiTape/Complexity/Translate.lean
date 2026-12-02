@@ -15,7 +15,6 @@ import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 
 /-!
 # Folds behind a finite-state translator
@@ -232,7 +231,7 @@ parts computable within the given bounds. Each pass reads every bit, so its time
 the input times the bounds on a round; the space is that of the fold on the events. The bounds
 `tMax`, `sMax` and `lMax` bound the time and space of a round and of the end of a pass, and the
 lengths of the states. -/
-public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' φ ω : Type}
+public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' φ ω : Type}
     [Finite Q] [Inhabited E] {encQ : Q ↪ List Bool} {encE : E ↪ List Bool}
     {encS : σ ↪ List Bool} {encE' : ε' ↪ List Bool} {encF : φ ↪ List Bool}
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} (tr : Translator Q E)
@@ -275,7 +274,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ
         (tr.events (encIn x)) j)).length ≤ lMax x)
     (hSlast : ∀ x, (encS (passState (init x) next passEnd (tr.events (encIn x))
       (passes x + 1))).length ≤ lMax x) :
-    ∃ c, ComputableTidilyInTimeAndSpace g encIn encOut
+    ∃ c, ComputableInTimeAndSpace g encIn encOut
       (fun x => c * (TI x + TF (passState (init x) next passEnd (tr.events (encIn x))
         (passes x + 1)) + (passes x + 1) * ((encIn x).length +
           ((encIn x).length + 1) * (tMax x + lMax x + 1))))
@@ -293,20 +292,20 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ
       (.of_linear (.const (encMid := encDelimited encQ) tr.q₀)) (.of_linear (.of_eq fun _ => rfl))
       fun s => by simp
   have hsnd := ComputableInO.snd encQ encS
-  obtain ⟨cI, hI : ComputableTidilyInTimeAndSpace (fun x => (tr.q₀, init x)) encIn
-    (encPair encQ encS) _ _, -⟩ := Internal.NormalForm.inO (hpre.comp hinit)
-  obtain ⟨cN, hN, -⟩ := Internal.NormalForm.inO (ComputableInO.lift (encQ := encQ) tr hnext)
-  obtain ⟨cE, hE⟩ := Internal.NormalForm.linear <| ComputableInDegree.const (α := (Q × σ) × Bool)
-    (encIn := encPair (encPair encQ encS) encBool) (encMid := encBits) []
-  obtain ⟨cPE, hPE : ComputableTidilyInTimeAndSpace (fun p : Q × σ => passEmit p.2)
-    (encPair encQ encS) encE' _ _, -⟩ := Internal.NormalForm.inO (hpassEmit.comp hsnd)
-  obtain ⟨cPN, hPN : ComputableTidilyInTimeAndSpace (fun p : Q × σ => (tr.q₀, passEnd p.2))
+  obtain ⟨cI, hI : ComputableInTimeAndSpace (fun x => (tr.q₀, init x)) encIn
+    (encProd encQ encS) _ _, -⟩ := hpre.comp hinit
+  obtain ⟨cN, hN, -⟩ := ComputableInO.lift (encQ := encQ) tr hnext
+  obtain ⟨cE, hE, -⟩ := ComputableInO.const (α := (Q × σ) × Bool)
+    (encIn := encProd (encProd encQ encS) encBool) (encMid := encBits) ([] : List Bool)
+  obtain ⟨cPE, hPE : ComputableInTimeAndSpace (fun p : Q × σ => passEmit p.2)
+    (encProd encQ encS) encE' _ _, -⟩ := hpassEmit.comp hsnd
+  obtain ⟨cPN, hPN : ComputableInTimeAndSpace (fun p : Q × σ => (tr.q₀, passEnd p.2))
     (encPair encQ encS) (encPair encQ encS) _ _, -⟩ :=
-    Internal.NormalForm.inO (hpre.comp (hpassEnd.comp hsnd))
-  obtain ⟨cC, hC : ComputableTidilyInTimeAndSpace (fun p : Q × σ => cont p.2)
-    (encPair encQ encS) encBool _ _, -⟩ := Internal.NormalForm.inO (hcont.comp hsnd)
-  obtain ⟨cF, hF : ComputableTidilyInTimeAndSpace (fun p : Q × σ => finish p.2)
-    (encPair encQ encS) encF _ _, -⟩ := Internal.NormalForm.inO (hfinish.comp hsnd)
+    hpre.comp (hpassEnd.comp hsnd)
+  obtain ⟨cC, hC : ComputableInTimeAndSpace (fun p : Q × σ => cont p.2)
+    (encProd encQ encS) encBool _ _, -⟩ := hcont.comp hsnd
+  obtain ⟨cF, hF : ComputableInTimeAndSpace (fun p : Q × σ => finish p.2)
+    (encProd encQ encS) encF _ _, -⟩ := hfinish.comp hsnd
   -- the bounds of the fold on bits
   set K := cN + cE + cPE + cPN + cC + 1 with hK
   let B (x : γ) : ℕ := 4 * cQ + 4 * lMax x + 6
@@ -367,7 +366,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ
       (Nat.mul_le_mul_left cC (m := fMax x + (4 * cQ + 4 * lMax x + 6) + 1) (by omega))).trans ?_
     rw [← Nat.add_mul, ← Nat.add_mul]
     exact Nat.mul_le_mul_right _ (by omega)
-  obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.multiPassFold (r := bitReader)
+  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.multiPassFold (r := bitReader)
     (tok := fun b => [b]) (encA := encBool) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [bitReader, InputReader.read]) (fun x => encIn x) (fun x => by simp)
     hI hN hE hPE hPN hC hF (passes := passes) (g := g) (encOut := encOut)
@@ -397,7 +396,8 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ
       simpa only [Translator.passState_lift, B] using (hlen x tr.q₀ _ (hSlast x)).trans (by omega))
     (fun _ _ _ => by simp [B])
   refine ⟨c * (3 * cI + cF * (2 * cQ + 3) + (2 * K + 1) * (4 * cQ + 7) + 1),
-    h.mono (fun x => Translator.passState_lift .. ▸ time_le c cI cF cQ K _ _ _ _ _ _ _ _
+    h.mono
+      (fun x => Translator.passState_lift .. ▸ time_le c cI cF cQ K _ _ _ _ _ _ _ _
         (by omega) (hps x 0 (Nat.zero_le _)) (hlen x tr.q₀ _ (hps x _ le_rfl)))
       (fun x => Translator.passState_lift .. ▸ space_le c cI cF cQ K _ _ _ _ _ _
         (hps x 0 (Nat.zero_le _)) (hlen x tr.q₀ _ (hps x _ le_rfl)))⟩

@@ -55,13 +55,13 @@ abbrev StartArgs := ℕ × ℕ × ℕ × ℕ
 
 /-- Binary input length, block width and horizon. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair encNat (encPair encNat encNat)
+  encProd encNat (encProd encNat encNat)
 /-- Binary input length, block width, schedule number and horizon. -/
 @[expose] noncomputable def encStartArgs : StartArgs ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat encNat))
+  encProd encNat (encProd encNat (encProd encNat encNat))
 /-- Binary schedule counter and decision beside the actual arguments. -/
 @[expose] noncomputable def encCaller : CallerState ↪ List Bool :=
-  encPair encArgs (encPair encNat (encOption encBool))
+  encProd encArgs (encProd encNat (encOption encBool))
 
 /-- A fixed query machine evaluating one numeric movement schedule on the original input.
 `start (N, b, σ, q)` enters schedule `σ`; `outcome ((N, b, q), s)` reads an optional decision
@@ -82,8 +82,8 @@ structure Evaluator where
   machine_query_inSpace : ComputableInSpace machine.query encState encNat
     (fun a => (encState a).length)
   /-- Native evaluator transitions. -/
-  machine_next_inSpace : ComputableInSpace machine.next (encPair encState (encOption encBool))
-    encState (fun a => (encPair encState (encOption encBool) a).length)
+  machine_next_inSpace : ComputableInSpace machine.next (encProd encState (encOption encBool))
+    encState (fun a => (encProd encState (encOption encBool) a).length)
   /-- Native evaluator halting test. -/
   machine_halted_inSpace : ComputableInSpace machine.halted encState encBool
     (fun a => (encState a).length)
@@ -91,8 +91,8 @@ structure Evaluator where
   start_inSpace : ComputableInSpace start encStartArgs encState
     (fun a => (encStartArgs a).length)
   /-- Native outcome extraction from the returned state. -/
-  outcome_inSpace : ComputableInSpace outcome (encPair encArgs encState) (encOption encBool)
-    (fun a => (encPair encArgs encState a).length)
+  outcome_inSpace : ComputableInSpace outcome (encProd encArgs encState) (encOption encBool)
+    (fun a => (encProd encArgs encState a).length)
 
 variable (E : Evaluator)
 
@@ -137,7 +137,7 @@ variable {E} in
 
 /-- Actual search payloads and suspended evaluator states are charged explicitly. -/
 @[expose] noncomputable def encState : State E ↪ List Bool :=
-  encSum encCaller (encPair encCaller E.encState)
+  encSum encCaller (encProd encCaller E.encState)
 
 /-- Native initialization stores only arguments, a zero counter and no decision. -/
 theorem initial_inSpace : ComputableInSpace (initial E) encArgs (encState E)
@@ -147,13 +147,13 @@ theorem initial_inSpace : ComputableInSpace (initial E) encArgs (encState E)
   have hc := budget_prod hid (budget_prod (budget_const (encB := encNat) 0)
     (budget_const (encB := encOption encBool) none))
   exact (budget_comp_linear (of_inO (ComputableInO.inl encCaller
-    (encPair encCaller E.encState))) hc).of_enc_eq fun _ => rfl
+    (encProd encCaller E.encState))) hc).of_enc_eq fun _ => rfl
 
 /-- The native guard tests only actual counters and the stored decision. -/
 theorem pending_inSpace (k : ℕ) : ComputableInSpace (pending k) encCaller encBool
     (fun a => (encCaller a).length) := by
-  have ha := fst encArgs (encPair encNat (encOption encBool))
-  have hr := snd encArgs (encPair encNat (encOption encBool))
+  have ha := fst encArgs (encProd encNat (encOption encBool))
+  have hr := snd encArgs (encProd encNat (encOption encBool))
   have hvalid := budget_comp_linear (ScheduleCounter.valid_inSpace k)
     (budget_prod hr.fst' ha.snd'.snd')
   have hsome := budget_finite (encC := encBool) (Option.isSome : Option Bool → Bool) hr.snd'
@@ -163,8 +163,8 @@ theorem pending_inSpace (k : ℕ) : ComputableInSpace (pending k) encCaller encB
 /-- The request charges the complete actual runtime arguments. -/
 theorem request_inSpace (k : ℕ) : ComputableInSpace (request E k) encCaller
     (encOption E.encState) (fun a => (encCaller a).length) := by
-  have ha := fst encArgs (encPair encNat (encOption encBool))
-  have hr := snd encArgs (encPair encNat (encOption encBool))
+  have ha := fst encArgs (encProd encNat (encOption encBool))
+  have hr := snd encArgs (encProd encNat (encOption encBool))
   have hargs := budget_prod ha.fst'
     (budget_prod ha.snd'.fst' (budget_prod hr.fst' ha.snd'.snd'))
   have hstart := budget_comp_linear E.start_inSpace hargs
@@ -175,8 +175,8 @@ theorem request_inSpace (k : ℕ) : ComputableInSpace (request E k) encCaller
 
 /-- Native resumption retains arguments and either a decision or the incremented counter. -/
 theorem resume_inSpace : ComputableInSpace (fun a : CallerState × E.State => resume E a.1 a.2)
-    (encPair encCaller E.encState) encCaller
-    (fun a => (encPair encCaller E.encState a).length) := by
+    (encProd encCaller E.encState) encCaller
+    (fun a => (encProd encCaller E.encState a).length) := by
   have hc := fst encCaller E.encState
   have ht := snd encCaller E.encState
   have ha := hc.fst'
@@ -186,22 +186,22 @@ theorem resume_inSpace : ComputableInSpace (fun a : CallerState × E.State => re
   have hσ' := budget_ite hisSome hσ (budget_natSucc hσ)
   refine (budget_prod ha (budget_prod hσ' hout)).of_enc_eq ?_
   rintro ⟨⟨args, σ, result⟩, returned⟩
-  cases ho : E.outcome (args, returned) <;> simp [resume, ho, encCaller, encPair_apply]
+  cases ho : E.outcome (args, returned) <;> simp [resume, ho, encCaller, encProd_apply]
 
 /-- Extract the stored caller decision without constructing an output word. -/
 theorem answer_inSpace : ComputableInSpace (answer (E := E)) (encState E)
     (encOption encBool) (fun a => (encState E a).length) :=
-  sumElim (snd encArgs (encPair encNat (encOption encBool))).snd'
-    (budget_const (encIn := encPair encCaller E.encState) none)
+  sumElim (snd encArgs (encProd encNat (encOption encBool))).snd'
+    (budget_const (encIn := encProd encCaller E.encState) none)
 
 private theorem caller_query_inSpace (k : ℕ) : ComputableInSpace (caller k).query encCaller
     encNat (fun a => (encCaller a).length) := budget_const 0
 private theorem caller_next_inSpace (k : ℕ) : ComputableInSpace (caller k).next
-    (encPair encCaller (encOption encBool)) encCaller
-    (fun a => (encPair encCaller (encOption encBool) a).length) := fst _ _
+    (encProd encCaller (encOption encBool)) encCaller
+    (fun a => (encProd encCaller (encOption encBool) a).length) := fst _ _
 private theorem caller_emit_inSpace (k : ℕ) : ComputableInSpace (caller k).emit
-    (encPair encCaller (encOption encBool)) encBits
-    (fun a => (encPair encCaller (encOption encBool) a).length) := budget_const []
+    (encProd encCaller (encOption encBool)) encBits
+    (fun a => (encProd encCaller (encOption encBool) a).length) := budget_const []
 private theorem caller_halted_inSpace (k : ℕ) : ComputableInSpace (caller k).halted encCaller
     encBool (fun a => (encCaller a).length) :=
   budget_finite Bool.not (pending_inSpace k)
@@ -216,16 +216,16 @@ theorem machine_query_inSpace (k : ℕ) : ComputableInSpace (machine E k).query 
 
 /-- Native transitions cover actual candidate execution and resumption. -/
 theorem machine_next_inSpace (k : ℕ) : ComputableInSpace (machine E k).next
-    (encPair (encState E) (encOption encBool)) (encState E)
-    (fun a => (encPair (encState E) (encOption encBool) a).length) :=
+    (encProd (encState E) (encOption encBool)) (encState E)
+    (fun a => (encProd (encState E) (encOption encBool) a).length) :=
   QueryMachine.withCalls_next_inSpace (caller k) E.machine (request E k) (resume E) encCaller
     E.encState (caller_next_inSpace k) E.machine_next_inSpace E.machine_halted_inSpace
     (request_inSpace E k) (resume_inSpace E)
 
 /-- Candidate output streams are discarded. -/
 theorem machine_emit_inSpace (k : ℕ) : ComputableInSpace (machine E k).emit
-    (encPair (encState E) (encOption encBool)) encBits
-    (fun a => (encPair (encState E) (encOption encBool) a).length) :=
+    (encProd (encState E) (encOption encBool)) encBits
+    (fun a => (encProd (encState E) (encOption encBool) a).length) :=
   QueryMachine.withCalls_emit_inSpace (caller k) E.machine (request E k) (resume E) encCaller
     E.encState (caller_emit_inSpace k) (request_inSpace E k)
 

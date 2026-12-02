@@ -186,9 +186,8 @@ theorem income_smul (c : ℝ) (p : G → ℝ) (y : J → G → ℝ) (i : I) :
 /-- Aggregate consumer wealth equals the market value of total resources `E.totalSupply y`. -/
 theorem sum_income (p : G → ℝ) (y : J → G → ℝ) :
     ∑ i : I, E.income p y i = expenditure p (E.totalSupply y) := by
-  have hend : ∑ i : I, expenditure p (E.endowment i) = expenditure p E.totalEndowment := by
-    simp only [expenditure_eq_sum, totalEndowment, Finset.mul_sum]
-    exact Finset.sum_comm
+  have hend : ∑ i : I, expenditure p (E.endowment i) = expenditure p E.totalEndowment :=
+    (expenditure_sum p Finset.univ E.endowment).symm
   have hprod : ∑ i : I, ∑ j : J, E.share i j * expenditure p (y j) =
       expenditure p (totalProduction y) := by
     calc
@@ -197,9 +196,7 @@ theorem sum_income (p : G → ℝ) (y : J → G → ℝ) :
             rw [Finset.sum_comm]
             exact Finset.sum_congr rfl fun j _ => (Finset.sum_mul _ _ _).symm
       _ = ∑ j : J, expenditure p (y j) := by simp only [E.share_sum, one_mul]
-      _ = expenditure p (totalProduction y) := by
-            simp only [expenditure_eq_sum, totalProduction_eq_sum, Finset.mul_sum]
-            exact Finset.sum_comm
+      _ = expenditure p (totalProduction y) := (expenditure_sum p Finset.univ y).symm
   calc
     ∑ i : I, E.income p y i
       = (∑ i : I, expenditure p (E.endowment i)) +
@@ -287,16 +284,8 @@ variable {I J G : Type*} [Fintype I] [Fintype J] [Fintype G] (E : ProductionEcon
 
 theorem expenditure_excessDemand (p : G → ℝ) (x : I → G → ℝ) (y : J → G → ℝ) :
     expenditure p (E.excessDemand x y) = ∑ i : I, (expenditure p (x i) - E.income p y i) := by
-  calc
-    expenditure p (E.excessDemand x y)
-      = (∑ g : G, p g * ∑ i : I, x i g) - expenditure p (E.totalSupply y) := by
-          simp only [expenditure_eq_sum, excessDemand, mul_sub, Finset.sum_sub_distrib]
-    _ = (∑ i : I, expenditure p (x i)) - ∑ i : I, E.income p y i := by
-          rw [E.sum_income p y]
-          congr 1
-          simp only [expenditure_eq_sum, Finset.mul_sum]
-          exact Finset.sum_comm
-    _ = ∑ i : I, (expenditure p (x i) - E.income p y i) := (Finset.sum_sub_distrib _ _).symm
+  rw [Finset.sum_sub_distrib, E.sum_income, ← expenditure_sum, ← expenditure_sub]
+  rfl
 
 /-- **Weak Walras inequality** for production economies. -/
 theorem expenditure_excessDemand_le_zero {p : G → ℝ} {x : I → G → ℝ} {y : J → G → ℝ}
@@ -383,21 +372,13 @@ private theorem sum_expenditure_le_sum_income_of_supplySet {E : ProductionEconom
     ∑ i ∈ S, expenditure p (x' i) ≤ ∑ i ∈ S, E.income p yj i := by
   calc
     ∑ i ∈ S, expenditure p (x' i)
-      = ∑ g : G, p g * ∑ i ∈ S, x' i g := by
-          simp only [expenditure_eq_sum, Finset.mul_sum]
-          exact Finset.sum_comm
-    _ ≤ ∑ g : G, p g *
-          ((∑ i ∈ S, E.endowment i g) + ∑ j : J, (∑ i ∈ S, E.share i j) * y' j g) :=
-        Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hclear g) (hp g)
+      ≤ expenditure p fun g =>
+          (∑ i ∈ S, E.endowment i g) + ∑ j : J, (∑ i ∈ S, E.share i j) * y' j g :=
+        sum_expenditure_le hp hclear
     _ = (∑ i ∈ S, expenditure p (E.endowment i)) +
           ∑ j : J, (∑ i ∈ S, E.share i j) * expenditure p (y' j) := by
-        simp only [mul_add, Finset.sum_add_distrib]
-        congr 1
-        · simp only [expenditure_eq_sum, Finset.mul_sum]
-          exact Finset.sum_comm
-        · simp only [expenditure_eq_sum, Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun g _ => by ring
+        simp only [← expenditure_smul_right, ← expenditure_sum, ← expenditure_add]
+        rfl
     _ ≤ (∑ i ∈ S, expenditure p (E.endowment i)) +
           ∑ j : J, (∑ i ∈ S, E.share i j) * expenditure p (yj j) := by
         gcongr with j _
