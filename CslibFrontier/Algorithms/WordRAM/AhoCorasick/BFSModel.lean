@@ -348,6 +348,8 @@ structure RootLoopInv (P : List (List ℕ)) (σ : ℕ) (T : PTrie) (a : ℕ) (B 
   delta_zero : ∀ c < a, B.delta 0 c ∈ B.disc ∧ T.strOf (B.delta 0 c) = nextMove P [] c
   tables : TablesInv P T B
 
+/-- Inserting the next transition `v ∈ D'` at symbol `a` preserves the transition-row invariant
+from `c < a` over `D` to `c < a + 1` over the enlarged discovered set `D' ⊇ D`. -/
 theorem delta_row_update {P : List (List ℕ)} {T : PTrie} {D D' : Finset ℕ}
     {word : List ℕ} {row : ℕ → ℕ} {a v : ℕ} (hsub : D ⊆ D')
     (hv : v ∈ D' ∧ T.strOf v = nextMove P word a)
