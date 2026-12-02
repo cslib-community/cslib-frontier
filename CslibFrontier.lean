@@ -369,6 +369,7 @@ public import CslibFrontier.Algorithms.WordRAM.DFS.ForwardDFS
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionLeaf
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.Probability.HashFamily.PolynomialBirthday
+public import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 public import CslibFrontier.Computability.Circuit.Linear.AffineComplexity
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Steiner
 public import CslibFrontier.Algorithms.PlantedClique.Directional
