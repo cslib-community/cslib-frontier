@@ -62,37 +62,15 @@ namespace Cslib.RealRoot
 open Polynomial Matrix
 open scoped BigOperators
 
-/-! ### Part 1: Rational numerator/denominator, integer determinant, and Cramer bounds -/
-
-/-- `q` has height at most `K`: numerator magnitude and denominator are both at most `K`. -/
-private def HeightLe (K : ℕ) (q : ℚ) : Prop :=
-  Int.natAbs q.num ≤ K ∧ q.den ≤ K
-
-private theorem HeightLe.mono {K L : ℕ} {q : ℚ} (h : HeightLe K q) (hKL : K ≤ L) :
-    HeightLe L q :=
-  ⟨h.1.trans hKL, h.2.trans hKL⟩
-
-private theorem HeightLe.int_div {K : ℕ} {a b : ℤ} (hb : b ≠ 0) (ha : Int.natAbs a ≤ K)
-    (hbK : Int.natAbs b ≤ K) : HeightLe K ((a : ℚ) / (b : ℚ)) := by
-  rw [← Rat.divInt_eq_div]
-  exact ⟨(Rat.natAbs_num_divInt_le a b hb).trans ha, (Rat.den_divInt_le a b hb).trans hbK⟩
-
-private theorem HeightLe.mul {K L : ℕ} {q r : ℚ} (hq : HeightLe K q) (hr : HeightLe L r) :
-    HeightLe (K * L) (q * r) :=
-  ⟨(Rat.natAbs_num_mul_le q r).trans (Nat.mul_le_mul hq.1 hr.1),
-    (Rat.den_mul_le q r).trans (Nat.mul_le_mul hq.2 hr.2)⟩
-
-private theorem HeightLe.div {K L : ℕ} {q r : ℚ} (hq : HeightLe K q) (hr : HeightLe L r) :
-    HeightLe (K * L) (q / r) :=
-  ⟨(Rat.natAbs_num_div_le q r).trans (Nat.mul_le_mul hq.1 hr.2),
-    (Rat.den_div_le q r).trans (Nat.mul_le_mul hq.2 (max_le hr.1 (r.den_pos.trans_le hr.2)))⟩
+/-! ### Part 1: Rational height, integer determinant, and Cramer bounds -/
 
 /-- Coefficients of an integer polynomial with entries bounded by `H ≥ 1` have height `≤ H`
 over `ℚ`. -/
-private theorem heightLe_coeff_map {F : ℤ[X]} {H : ℕ} (hF : ∀ m, Int.natAbs (F.coeff m) ≤ H)
-    (hH : 1 ≤ H) (m : ℕ) : HeightLe H ((F.map (algebraMap ℤ ℚ)).coeff m) := by
+private theorem height_coeff_map_le {F : ℤ[X]} {H : ℕ} (hF : ∀ m, Int.natAbs (F.coeff m) ≤ H)
+    (hH : 1 ≤ H) (m : ℕ) : ((F.map (algebraMap ℤ ℚ)).coeff m).height ≤ H := by
   rw [coeff_map, eq_intCast]
-  exact ⟨by simpa only [Rat.num_intCast] using hF m, by simpa only [Rat.den_intCast] using hH⟩
+  exact max_le (by simpa only [Rat.num_intCast] using hF m)
+    (by simpa only [Rat.den_intCast] using hH)
 
 private theorem int_det_natAbs_le {ι : Type*} [Fintype ι] [DecidableEq ι] {H : ℕ}
     (K : Matrix ι ι ℤ) (hK : ∀ i j, Int.natAbs (K i j) ≤ H) :
@@ -446,8 +424,8 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
     let ci := ti.1.leadingCoeff
     let n := FQ₀.natDegree + 1
     let M := (2 * n * H) ^ (2 * n)
-    HeightLe M (ti.2.2.leadingCoeff / ci) ∧
-      ∀ r, HeightLe (2 * n * M * H) ((C ci⁻¹ * ti.1).coeff r) := by
+    (ti.2.2.leadingCoeff / ci).height ≤ M ∧
+      ∀ r, ((C ci⁻¹ * ti.1).coeff r).height ≤ 2 * n * M * H := by
   dsimp only
   obtain ⟨hu0, hu_deg, hv0, hv_deg, -⟩ := bezoutSturm_uv_props hd10 hpos i hi2 hik
   obtain ⟨-, hbez, hdet_prev⟩ :=
@@ -563,15 +541,16 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
       nums (Sum.inr ⟨d₀ - δ, by omega⟩) / dDet := by
     rw [div_eq_inv_mul, ← coeff_natDegree (p := ti.2.2), hv_deg, ← coeff_C_mul]
     exact hxSol_rep (Sum.inr ⟨d₀ - δ, by omega⟩)
-  refine ⟨hvT ▸ HeightLe.int_div hdDet0 ((hnums_le _).trans hNM) (hdDet_le.trans hNM), fun r => ?_⟩
+  refine ⟨(hvT.trans (Rat.divInt_eq_div _ _).symm) ▸ (Rat.height_divInt_le _ _ hdDet0).trans
+    (max_le ((hnums_le _).trans hNM) (hdDet_le.trans hNM)), fun r => ?_⟩
   have hrep : (C ti.1.leadingCoeff⁻¹ * ti.1).coeff r =
       ((∑ j, C (nums j) * B j).coeff r : ℚ) / dDet := by
     rw [← show _ = C ti.1.leadingCoeff⁻¹ * ti.1 from hxSol, ← hcomb]
     simp only [hxSol_rep, finsetSum_coeff, coeff_C_mul, Int.cast_sum, Int.cast_mul,
       Finset.sum_div]
     exact Finset.sum_congr rfl fun j _ => by rw [eq_intCast]; ring
-  rw [hrep]
-  refine HeightLe.int_div hdDet0 ?_ ((hdDet_le.trans hNM).trans ?_)
+  rw [hrep, ← Rat.divInt_eq_div]
+  refine (Rat.height_divInt_le _ _ hdDet0).trans (max_le ?_ ((hdDet_le.trans hNM).trans ?_))
   · simp only [finsetSum_coeff, coeff_C_mul]
     refine (Int.natAbs_sum_le _ _).trans ((Finset.sum_le_card_nsmul _ _ (M * H) fun j _ => ?_).trans
       ?_)
@@ -599,7 +578,7 @@ private theorem bezoutSturm_leadingCoeff_bound {F₀ F₁ : ℤ[X]} {H : ℕ} (h
     let FQ₁ := F₁.map (algebraMap ℤ ℚ)
     let n := FQ₀.natDegree + 1
     let M := (2 * n * H) ^ (2 * n)
-    ∀ i ≤ k, HeightLe (H * M ^ i) (bezoutSturm FQ₀ FQ₁ i).1.leadingCoeff := by
+    ∀ i ≤ k, (bezoutSturm FQ₀ FQ₁ i).1.leadingCoeff.height ≤ H * M ^ i := by
   dsimp only
   set FQ₀ := F₀.map (algebraMap ℤ ℚ)
   set FQ₁ := F₁.map (algebraMap ℤ ℚ)
@@ -611,8 +590,8 @@ private theorem bezoutSturm_leadingCoeff_bound {F₀ F₁ : ℤ[X]} {H : ℕ} (h
   | ind i ih =>
     intro hik
     rcases i with _ | _ | j
-    · exact (heightLe_coeff_map hF₀ hH _).mono (by rw [pow_zero, mul_one])
-    · exact (heightLe_coeff_map hF₁ hH _).mono
+    · rw [pow_zero, mul_one]; exact height_coeff_map_le hF₀ hH _
+    · exact (height_coeff_map_le hF₁ hH _).trans
         (Nat.le_mul_of_pos_right H (Nat.one_le_pow _ _ (hH.trans hHM)))
     · obtain ⟨_, _, hv_ne, _, hlc_rel⟩ := bezoutSturm_uv_props hd10 hpos (j + 2) (by omega) hik
       set tj := bezoutSturm FQ₀ FQ₁ j
@@ -628,23 +607,23 @@ private theorem bezoutSturm_leadingCoeff_bound {F₀ F₁ : ℤ[X]} {H : ℕ} (h
             (tj2.2.2.leadingCoeff / tj2.1.leadingCoeff)) := by
         field_simp [hcj1_ne, hcj2_ne, leadingCoeff_ne_zero.mpr hv_ne]
         linear_combination hlc
-      have hvT1 : HeightLe M (tj1.2.2.leadingCoeff / tj1.1.leadingCoeff) := by
+      have hvT1 : (tj1.2.2.leadingCoeff / tj1.1.leadingCoeff).height ≤ M := by
         rcases j with _ | j'
-        · change HeightLe M ((1 : ℚ[X]).leadingCoeff / FQ₁.coeff FQ₁.natDegree)
-          rw [leadingCoeff_one]
-          exact ((show HeightLe 1 1 from ⟨le_rfl, le_rfl⟩).div (heightLe_coeff_map hF₁ hH _)).mono
-            (by omega)
+        · rw [show tj1.2.2 = 1 from rfl, leadingCoeff_one, one_div, Rat.height_inv hcj1_ne]
+          exact (height_coeff_map_le hF₁ hH _).trans hHM
         · exact (normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos (by omega : 2 ≤ j' + 2)
             (by omega)).1
       rw [hratio]
-      refine (ih j (by omega) (by omega) |>.mul (hvT1.div
-        (normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos (by omega : 2 ≤ j + 2) hik).1)).mono
-        (le_of_eq (by ring))
+      exact (Rat.height_mul_le _ _).trans <|
+        (Nat.mul_le_mul (ih j (by omega) (by omega))
+          ((Rat.height_div_le _ _).trans (Nat.mul_le_mul hvT1
+            (normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos
+              (by omega : 2 ≤ j + 2) hik).1))).trans_eq (by ring)
 
 /-- Every coefficient of every remainder `E_k` of the extended Sturm sequence of `(F₀, F₁)` has
 height at most `2 n H² M ^ n`: `E_k = c_k Ẽ_k`, with `c_k` bounded by telescoping and `Ẽ_k` by
 Cramer's rule. -/
-private theorem bezoutSturm_coeff_heightLe {F₀ F₁ : ℤ[X]} {H : ℕ} (hH : 1 ≤ H)
+private theorem bezoutSturm_coeff_height_le {F₀ F₁ : ℤ[X]} {H : ℕ} (hH : 1 ≤ H)
     (hF₀ : ∀ m, Int.natAbs (F₀.coeff m) ≤ H) (hF₁ : ∀ m, Int.natAbs (F₁.coeff m) ≤ H)
     (h0 : F₀.map (algebraMap ℤ ℚ) ≠ 0) {k : ℕ}
     (hd10 : 1 ≤ k →
@@ -654,8 +633,8 @@ private theorem bezoutSturm_coeff_heightLe {F₀ F₁ : ℤ[X]} {H : ℕ} (hH : 
     let FQ₀ := F₀.map (algebraMap ℤ ℚ)
     let n := FQ₀.natDegree + 1
     let M := (2 * n * H) ^ (2 * n)
-    HeightLe (2 * n * H ^ 2 * M ^ n)
-      ((bezoutSturm FQ₀ (F₁.map (algebraMap ℤ ℚ)) k).1.coeff r) := by
+    ((bezoutSturm FQ₀ (F₁.map (algebraMap ℤ ℚ)) k).1.coeff r).height ≤
+      2 * n * H ^ 2 * M ^ n := by
   dsimp only
   set n := (F₀.map (algebraMap ℤ ℚ)).natDegree + 1 with hn
   set M := (2 * n * H) ^ (2 * n)
@@ -666,16 +645,17 @@ private theorem bezoutSturm_coeff_heightLe {F₀ F₁ : ℤ[X]} {H : ℕ} (hH : 
           (Nat.mul_pos hH (Nat.one_le_pow _ _ hM))
       _ = _ := by ring
   rcases k with _ | _ | j
-  · exact (heightLe_coeff_map hF₀ hH r).mono hHK
-  · exact (heightLe_coeff_map hF₁ hH r).mono hHK
+  · exact (height_coeff_map_le hF₀ hH r).trans hHK
+  · exact (height_coeff_map_le hF₁ hH r).trans hHK
   · have hd10 := hd10 (by omega)
     have hj := bezoutSturm_index_le_natDegree hd10 hpos (j + 2) le_rfl
     set E := (bezoutSturm (F₀.map (algebraMap ℤ ℚ)) (F₁.map (algebraMap ℤ ℚ)) (j + 2)).1
     have hc0 : E.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.mpr (hpos (j + 2) le_rfl)
     rw [show E.coeff r = E.leadingCoeff * (C E.leadingCoeff⁻¹ * E).coeff r by
       rw [coeff_C_mul, mul_inv_cancel_left₀ hc0]]
-    refine ((bezoutSturm_leadingCoeff_bound hH hF₀ hF₁ h0 hd10 hpos (j + 2) le_rfl).mul
-      ((normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos (by omega) le_rfl).2 r)).mono ?_
+    refine (Rat.height_mul_le _ _).trans <|
+      (Nat.mul_le_mul (bezoutSturm_leadingCoeff_bound hH hF₀ hF₁ h0 hd10 hpos (j + 2) le_rfl)
+        ((normalized_bezoutSturm_cramer hH hF₀ hF₁ h0 hd10 hpos (by omega) le_rfl).2 r)).trans ?_
     calc H * M ^ (j + 2) * (2 * n * M * H) = 2 * n * H ^ 2 * M ^ (j + 3) := by ring
       _ ≤ _ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM (by omega))
 
@@ -750,9 +730,9 @@ theorem hasCoeffBitBound_of_mem_sturmSeqList {B : ℕ} {cs : List ℚ} (hB : Has
     rw [hFQ₁_der]
     exact natDegree_derivative_lt fun h =>
       hpos 1 hi (hFQ₁_der.trans (derivative_of_natDegree_zero h))
-  have hE : ∀ r, HeightLe (2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0)
-      ((bezoutSturm FQ₀ FQ₁ i).1.coeff r) :=
-    bezoutSturm_coeff_heightLe hH hF₀_H hF₁_H hFQ₀_ne hd10 hpos
+  have hE : ∀ r, ((bezoutSturm FQ₀ FQ₁ i).1.coeff r).height ≤
+      2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 :=
+    bezoutSturm_coeff_height_le hH hF₀_H hF₁_H hFQ₀_ne hd10 hpos
   -- Bit-length arithmetic: everything is a power of `2 n₀ H ≤ 2 ^ (2 (n + 1) (B + 1))`.
   have hT : 2 * n0 * H ≤ 2 ^ (2 * (n + 1) * (B + 1)) := by
     rw [← hH_def]
@@ -780,9 +760,11 @@ theorem hasCoeffBitBound_of_mem_sturmSeqList {B : ℕ} {cs : List ℚ} (hB : Has
   have hfr : f[r] = (bezoutSturm FQ₀ FQ₁ i).1.coeff r / D := by
     rw [← hsi, coeff_C_mul, mul_div_cancel_left₀ _ hDQ_ne, coeff_ofCoeffList,
       List.getD_eq_getElem _ _ hr_lt]
-  rw [hfr]
-  exact ((hE r).div (q := _) (r := (D : ℚ))
-    ⟨by simpa only [Rat.num_natCast, Int.natAbs_natCast] using hD_H, by simpa using hH⟩).mono hK
+  have hD_height : (D : ℚ).height ≤ H :=
+    max_le (by simpa only [Rat.num_natCast, Int.natAbs_natCast] using hD_H)
+      (by simpa only [Rat.den_natCast] using hH)
+  exact max_le_iff.mp <| hfr ▸
+    (Rat.height_div_le _ _).trans ((Nat.mul_le_mul (hE r) hD_height).trans hK)
 
 /-! ### Part 5: Unconditional active Sturm-interval count bound -/
 
