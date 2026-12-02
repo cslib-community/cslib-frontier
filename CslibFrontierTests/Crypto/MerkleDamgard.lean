@@ -32,7 +32,7 @@ theorem length_xorCompress (k x : List Bool) : (xorCompress k x).length = k.leng
 
 theorem computableInPolyTime_xorCompress :
     ComputableInPolyTime (fun p : List Bool × List Bool => xorCompress p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold xorCompress padOrTake
   polytime
 
@@ -40,26 +40,26 @@ theorem computableInPolyTime_xorCompress :
 -- `padOrTake`, `mdBlocks`, `merkleDamgard`, `extractMerkleDamgardCollision`,
 -- `validCompressionInput`, and `isCollision` directly:
 example : ComputableInPolyTime (fun p : ℕ × List Bool => mdBlocks p.1 (padOrTake p.1 p.2))
-    (encPair encUnary encBits) (encList encBits) :=
+    (encProd encUnary encBits) (encList encBits) :=
   computableInPolyTime_mdBlocks.comp
     ((ComputableInPolyTime.fst _ _).prod computableInPolyTime_padOrTake)
 
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool × List Bool =>
       isCollision xorCompress validCompressionInput p.1 p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool :=
+    (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool :=
   computableInPolyTime_isCollision computableInPolyTime_xorCompress
     computableInPolyTime_validCompressionInput
 
 example : ComputableInPolyTime (fun p : List Bool × List Bool => merkleDamgard xorCompress p.1 p.2)
-    (encPair encBits encBits) encBits :=
+    (encProd encBits encBits) encBits :=
   computableInPolyTime_merkleDamgard computableInPolyTime_xorCompress
     (fun k x _ => length_xorCompress k x)
 
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool × List Bool =>
       extractMerkleDamgardCollision xorCompress p.1 p.2.1 p.2.2)
-    (encPair encBits (encPair encBits encBits)) (encPair encBits encBits) :=
+    (encProd encBits (encProd encBits encBits)) (encProd encBits encBits) :=
   computableInPolyTime_extractMerkleDamgardCollision computableInPolyTime_xorCompress
     (fun k x _ => length_xorCompress k x)
 
@@ -113,8 +113,8 @@ def constHash (k _ : List Bool) : List Bool := k
 probability `1` at every security parameter. -/
 theorem not_collisionResistant_constHash : ¬ CollisionResistant constHash := by
   let finder : CollisionFinder := fun _ _ => pure ([false], [true])
-  have hPPT : IsPPT (encPair encBits encBits) finder := by
-    change IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+  have hPPT : IsPPT (encProd encBits encBits) finder := by
+    change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun _ => pure ([false], [true]))
     exact (ComputableInPolyTime.const ([false], [true])).isPPTOn
   refine not_collisionResistantOn_of_le_succProbability one_ne_zero finder hPPT fun n => ?_

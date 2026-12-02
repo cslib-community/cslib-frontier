@@ -119,7 +119,7 @@ private noncomputable def zeroCountCert :
 example :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × ℕ => materializeTestRow p.1.1 (decodeTestTuple p.1.1 p.1.2 p.2))
-      (encPair (encPair encUnary encUnary) encNat) encBits ∧
+      (encProd (encProd encUnary encUnary) encNat) encBits ∧
     (∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       ComputableInO
         (fun a : ℕ × ℕ × List (List Bool) => selectBestTestRow (fun _ => 0) a.1 a.2.1 a.2.2)
@@ -135,6 +135,6 @@ example :
   change (encList encBits (a.2.2 ++ [materializeTestRow a.1 (decodeTestTuple a.1 a.2.1 j)])).length
     ≤ _
   simp only [encList_append, List.length_append, encList_cons, encList_nil, List.append_nil,
-    length_frame, encBits_apply, length_materializeTestRow]; omega
+    length_delimit, encBits_apply, length_materializeTestRow]; omega
 
 end CslibFrontierTests.CNFGreedyParitySearch

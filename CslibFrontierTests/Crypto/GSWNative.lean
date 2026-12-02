@@ -141,12 +141,12 @@ example :
   encryptWithCoinsSerialized_eq 1 1 3 [true, false, true, false] false [[[true]]]
 
 -- Every dimension grows. Key generation includes all sampled errors, matrix arithmetic and words.
-example : IsPPTOn encUnary (encPair encBits encBits)
+example : IsPPTOn encUnary (encProd encBits encBits)
     (fun size => LWE.keyGenSerialized size size (size + 1) size) :=
   LWE.isPPTOn_keyGenSerialized (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 -- Arbitrary public words are charged in full; there is no canonical-word or length premise.
-example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+example : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => encryptSerialized p.1 p.1 (p.1 + 1) p.2.1 p.2.2) :=
   isPPTOn_encryptSerialized (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop) (by fun_prop)
@@ -155,12 +155,12 @@ example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
 example : ComputableInPolyTime
     (fun p : ℕ × (List Bool × (Bool × SerializedCoins)) =>
       encryptWithCoinsSerialized p.1 p.1 (p.1 + 1) p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encUnary (encPair encBits (encPair encBool encSerializedCoins))) encBits :=
+    (encProd encUnary (encProd encBits (encProd encBool encSerializedCoins))) encBits :=
   computableInPolyTime_encryptWithCoinsSerialized
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 -- The joint client preserves the sampled keys while encrypting under the generated public key.
-example : IsPPTOn (encPair encUnary encBool) (encPair (encPair encBits encBits) encBits)
+example : IsPPTOn (encProd encUnary encBool) (encProd (encProd encBits encBits) encBits)
     (fun p => do
       let keys ← LWE.keyGenSerialized p.1 p.1 (p.1 + 1) p.1
       let ciphertext ← encryptSerialized p.1 p.1 (p.1 + 1) keys.1 p.2

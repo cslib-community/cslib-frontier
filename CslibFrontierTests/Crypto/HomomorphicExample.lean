@@ -122,34 +122,34 @@ theorem tagged_bootstrappable : Scheme.Bootstrappable decryptionCircuits where
   nand_mem _ := trivial
 
 theorem decode_poly : ComputableInPolyTime
-    (fun p : List Bool × List Bool => decode p.1 p.2) (encPair encBits encBits) encBool := by
+    (fun p : List Bool × List Bool => decode p.1 p.2) (encProd encBits encBits) encBool := by
   unfold decode
   fun_prop
 
 theorem evaluatedBit_poly : ComputableInPolyTime
     (fun p : List Bool × (Σ n, Circuit Boolean.signature n 1) × List (List Bool) =>
       evaluatedBit p.1 p.2.1 p.2.2)
-    (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))) encBool := by
+    (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))) encBool := by
   have hdecoded : ComputableInPolyTime
       (fun p : List Bool × (Σ n, Circuit Boolean.signature n 1) × List (List Bool) =>
         p.2.2.map (decode p.1))
-      (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))) encBits := by
+      (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))) encBits := by
     apply ComputableInPolyTime.mapToBitsWithInput
     · fun_prop
     · exact decode_poly.comp (show ComputableInPolyTime
         (fun p : (List Bool × (Σ n, Circuit Boolean.signature n 1) × List (List Bool)) ×
           List Bool => (p.1.1, p.2))
-        (encPair (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))) encBits)
-        (encPair encBits encBits) by fun_prop)
+        (encProd (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))) encBits)
+        (encProd encBits encBits) by fun_prop)
   have heval : ComputableInPolyTime
       (fun p : List Bool × (Σ n, Circuit Boolean.signature n 1) × List (List Bool) =>
         p.2.1.2.eval Boolean.interpretation (BitString.ofList p.2.1.1 (p.2.2.map (decode p.1))) 0)
-      (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))) encBool :=
+      (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))) encBool :=
     Boolean.computableInPolyTime_evalCircuit (by fun_prop) hdecoded
   unfold evaluatedBit
   fun_prop
 
-theorem encrypt_ppt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+theorem encrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => tagged.encrypt p.1 p.2.1 p.2.2) := by
   apply ComputableInPolyTime.isPPTOn
   change ComputableInPolyTime
@@ -157,7 +157,7 @@ theorem encrypt_ppt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBi
   fun_prop
 
 theorem evaluate_ppt : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => tagged.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2) := by
   apply ComputableInPolyTime.isPPTOn
   change ComputableInPolyTime
@@ -165,7 +165,7 @@ theorem evaluate_ppt : IsPPTOn
       [evaluatedBit p.2.1 p.2.2.1 p.2.2.2 ^^ p.2.1.getD 0 false, true]) _ _
   have heval := evaluatedBit_poly.comp
     (ComputableInPolyTime.snd encUnary
-      (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
   fun_prop
 
 theorem circuits_poly : ComputableInPolyTime
@@ -175,7 +175,7 @@ theorem circuits_poly : ComputableInPolyTime
     (⟨3, xorCircuit⟩ : Σ n, Circuit Boolean.signature n 1)
 
 -- The key sampler is one fair bit followed by finite deterministic processing.
-theorem keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) tagged.keyGen :=
+theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) tagged.keyGen :=
   (isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite _)
 
 end CslibFrontierTests.HomomorphicExample

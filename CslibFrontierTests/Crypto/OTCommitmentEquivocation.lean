@@ -90,7 +90,7 @@ example : equivocatePairs true [(3, false), (2, false)] =
 
 example : ComputableInPolyTime
     (fun input : Bool × List (Fin 4 × Bool) => equivocatePairs input.1 input.2)
-    (encPair encBool (encList (encPair (encFinEnum (Fin 4)) encBool)))
-    (encList (encPair encBool encBool)) := equivocatePairs_polyTime
+    (encProd encBool (encList (encProd (encFinEnum (Fin 4)) encBool)))
+    (encList (encProd encBool encBool)) := equivocatePairs_polyTime
 
 end CslibFrontierTests.Crypto.OTCommitmentEquivocation

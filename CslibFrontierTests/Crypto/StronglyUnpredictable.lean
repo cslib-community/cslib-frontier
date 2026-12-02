@@ -187,10 +187,10 @@ theorem not_stronglyUnpredictable_schnorr_d23 :
         some <$> schnorrGroups.elGamalEncryptProb (fun _ x => x) (fun _ => d23) n pk m) := by
   rintro ⟨ε, hε, hbound⟩
   let u := schnorrGroups.encode d23 (schnorrGroups.generator d23)
-  let c0 := encPair encBits encBits
+  let c0 := encProd encBits encBits
     (schnorrGroups.encodeElGamalEncrypt (d23, u, u, 0))
   have hconst : ∀ n, ((1 : ℝ≥0) / 11) ≤ ε n + 1 / 2 ^ n := fun n => by
-    have hhit := hbound n (encPair encBits encBits ([], u)) u c0
+    have hhit := hbound n (encProd encBits encBits ([], u)) u c0
     rw [ProbComp.eval_map,
       Cslib.Probability.PMF.map_apply_of_injective _ (Option.some_injective _)] at hhit
     let gReal : Game := (ProbComp.eval (schnorrGroups.sampleExp n d23)).bind fun b =>
@@ -199,16 +199,16 @@ theorem not_stronglyUnpredictable_schnorr_d23 :
       fun β => PMF.pure (decide (β = 0))
     have h0 : gReal true ≤
         (ProbComp.eval (schnorrGroups.elGamalEncryptProb (fun _ x => x) (fun _ => d23) n
-          (encPair encBits encBits ([], u)) u)) c0 := by
+          (encProd encBits encBits ([], u)) u)) c0 := by
       dsimp only [gReal]
       unfold PrimeOrderGroupFamily.elGamalEncryptProb
       rw [ProbComp.eval_bind, PMF.bind_apply, PMF.bind_apply]
       refine tsum_le_tsum fun b => ?_
       by_cases hb : (b : ZMod (schnorrGroups.order d23)) = 0
       · have heq : schnorrGroups.encodeElGamalEncrypt
-            (d23, dropFrame (encPair encBits encBits ([], u)), u, b) =
+            (d23, dropDelimited (encProd encBits encBits ([], u)), u, b) =
             schnorrGroups.encodeElGamalEncrypt (d23, u, u, 0) := by
-          simp only [dropFrame_encPair_encBits, encodeElGamalEncrypt, encRand, encPk, encMsg, u]
+          simp only [dropDelimited_encProd_encBits, encodeElGamalEncrypt, encRand, encPk, encMsg, u]
           rw [schnorrGroups.smul_encode, schnorrGroups.smul_encode, hb]
           simp
         dsimp only [c0]

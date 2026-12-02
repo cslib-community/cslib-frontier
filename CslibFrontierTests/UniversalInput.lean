@@ -38,6 +38,6 @@ example : ComputableInO (fun p : ℕ => inputSymbol [0, 17, 0] p) encNat (encOpt
     change (encNat p).length + (encNat p).length + 38 * ((encNat p).length + 1) ^ 2 ≤
       256 * (((encNat p).length + 1) ^ 2 + 1)
     omega
-  · simp only [length_encPair,
+  · simp only [length_encProd,
       show (encList encUnary [0, 17, 0]).length = 37 from rfl]
     omega

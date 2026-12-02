@@ -16,17 +16,17 @@ example {α β γ : Type} (enc : α ↪ List Bool) {a : α ↪ List Bool} {b : �
     {valueE : α → Option Empty} (hvalueE : ComputableInPolyTime valueE a (encOption e))
     {fallbackB _ufallbackB : α → β} (hfallbackB : ComputableInPolyTime fallbackB a b)
     {fallbackC : α → γ} (hfallbackC : ComputableInPolyTime fallbackC a c)
-    {fallbackP : α → α × β} (hfallbackP : ComputableInPolyTime fallbackP a (encPair a b))
+    {fallbackP : α → α × β} (hfallbackP : ComputableInPolyTime fallbackP a (encProd a b))
     {body _ubody : α → β → γ}
-    (hbody : ComputableInPolyTime (fun p : α × β => body p.1 p.2) (encPair a b) c)
+    (hbody : ComputableInPolyTime (fun p : α × β => body p.1 p.2) (encProd a b) c)
     {bodyE : α → Empty → γ}
-    (hbodyE : ComputableInPolyTime (fun p : α × Empty => bodyE p.1 p.2) (encPair a e) c) :
+    (hbodyE : ComputableInPolyTime (fun p : α × Empty => bodyE p.1 p.2) (encProd a e) c) :
     ComputableInPolyTime (some (α := α)) enc (encOption enc) ∧
     ComputableInPolyTime (fun x => (value x).isSome) a encBool ∧
     ComputableInPolyTime (fun p : Option α × α => p.1.getD p.2)
-      (encPair (encOption enc) enc) enc ∧
+      (encProd (encOption enc) enc) enc ∧
     ComputableInPolyTime (fun p : Option Empty × Empty => p.1.getD p.2)
-      (encPair (encOption e) e) e ∧
+      (encProd (encOption e) e) e ∧
     (none : Option Bool).getD false = false ∧
     (some true : Option Bool).getD false = true ∧
     (some false : Option Bool).getD true = false ∧
@@ -34,7 +34,7 @@ example {α β γ : Type} (enc : α ↪ List Bool) {a : α ↪ List Bool} {b : �
     ComputableInPolyTime (fun x => (value x).getD (fallbackB x)) a b ∧
     ComputableInPolyTime (fun x => (value x).elim (fallbackC x) (body x)) a c ∧
     ComputableInPolyTime (fun x => (value x).elim (fallbackP x) (fun y => (x, y)))
-      a (encPair a b) ∧
+      a (encProd a b) ∧
     ComputableInPolyTime (fun x => (valueE x).elim (fallbackC x) (bodyE x)) a c := by
   fail_if_success
     have : ComputableInPolyTime (fun x => (value x).getD (_ufallbackB x)) a b := by fun_prop
@@ -48,7 +48,7 @@ example {α β γ : Type} (enc : α ↪ List Bool) {a : α ↪ List Bool} {b : �
 example {α β γ : Type} {a : α ↪ List Bool} {b : β ↪ List Bool} {c : γ ↪ List Bool}
     {value : α → Option β} (hvalue : ComputableInPolyTime value a (encOption b))
     {f _missing : α → β → γ}
-    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encPair a b) c) :
+    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd a b) c) :
     ComputableInPolyTime (fun x => (value x).map (f x)) a (encOption c) := by
   fail_if_success
     have : ComputableInPolyTime (fun x => (value x).map (_missing x)) a (encOption c) := by

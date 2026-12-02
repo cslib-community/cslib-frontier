@@ -32,12 +32,12 @@ private def andCount (a : Bool) : ℕ := if a then 2 else 1
 private def andQuery (p : Bool × ℕ) : Bool := if p.1 then decide (p.2 = 0) else true
 
 private theorem orQuery_logspace :
-    ComputableInLogSpace orQuery (encPair encBool encUnary) encBool := by
+    ComputableInLogSpace orQuery (encProd encBool encUnary) encBool := by
   unfold orQuery
   fun_prop
 
 private theorem andQuery_logspace :
-    ComputableInLogSpace andQuery (encPair encBool encUnary) encBool := by
+    ComputableInLogSpace andQuery (encProd encBool encUnary) encBool := by
   unfold andQuery
   fun_prop
 
@@ -132,11 +132,11 @@ example : activeSelfQuery encBits (fun _ => 1) Prod.fst [] = true ∧
 
 /-- The generic equality certificate handles variable words, not only a finite domain. -/
 example : ComputableInLogSpace (fun p : List Bool × List Bool => decide (p.1 = p.2))
-    (encPair encBits encBits) encBool := by fun_prop
+    (encProd encBits encBits) encBool := by fun_prop
 
 /-- Equality also supports a framed-list encoding, without changing its certificate API. -/
 example : ComputableInLogSpace (fun p : List Bool × List Bool => decide (p.1 = p.2))
-    (encPair (encList encBool) (encList encBool)) encBool := by fun_prop
+    (encProd (encList encBool) (encList encBool)) encBool := by fun_prop
 
 /-- The Boolean singleton is one-query disjunctive complete for `L`. -/
 theorem singleton_kdtt_complete :

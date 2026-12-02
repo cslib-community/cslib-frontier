@@ -31,7 +31,7 @@ noncomputable def respond (caller : List Bool) (_ : Unit × List Bool) :
 
 -- The run against the accumulating oracle is PPT, with the final state returned. Replies grow
 -- with the caller, and the invariant that the state is at least as long survives every call.
-example : IsPPTOn encBits (encPair encBits encBits)
+example : IsPPTOn encBits (encProd encBits encBits)
     (fun word => ((requestHead word).runState (respond word)).run word) := by
   apply requestHead_isOraclePPTOn.isPPTOn_runState (operationEncoding := encFinEnum Unit)
     (resources := fun caller _ => caller.length + 1)
@@ -53,7 +53,7 @@ noncomputable def oneTime (caller : ℕ × List Bool) (_ : Unit × List Bool) :
 
 -- The parameterized form: the security parameter and word are the caller, and the one-time
 -- oracle's state records whether it has answered.
-example : IsPPTOn (encPair encUnary encBits) (encPair encBits encBool)
+example : IsPPTOn (encProd encUnary encBits) (encProd encBits encBool)
     (fun caller => ((requestHead caller.2).runState (oneTime caller)).run false) := by
   apply IsOraclePPT.isPPTOn_runState (program := fun _ word => requestHead word)
     (operationEncoding := encFinEnum Unit) (prepare := fun caller => caller)
