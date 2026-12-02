@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -324,6 +325,26 @@ The separate width schedule allows blocks to differ in length from keys. -/
 @[expose] def boundedBlockWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
     (word : List Bool) : Bool :=
   (word.length % blockWidth n == 0) && decide (word.length ≤ maxBlocks n * blockWidth n)
+
+/-- At positive width, concatenating at most `maxBlocks n` blocks gives exactly the valid
+block words. The inverse cuts a valid word into blocks. Both domains include the empty list. -/
+@[expose] def boundedBlockWordsEquiv {blockWidth maxBlocks : ℕ → ℕ} (n : ℕ)
+    (hwidth : 0 < blockWidth n) :
+    {blocks : List (BitString (blockWidth n)) // blocks.length ≤ maxBlocks n} ≃
+      {word : List Bool // boundedBlockWordValid blockWidth maxBlocks n word = true} where
+  toFun blocks := ⟨blocks.val.flatMap List.ofFn, by
+    simpa [boundedBlockWordValid, List.length_flatMap] using
+      Nat.mul_le_mul_right (blockWidth n) blocks.property⟩
+  invFun word := ⟨BitString.toBlocks (blockWidth n) word.val, by
+    have hw := word.property
+    simp only [boundedBlockWordValid, Bool.and_eq_true, decide_eq_true_eq] at hw
+    rw [BitString.length_toBlocks]
+    exact Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using hw.2)⟩
+  left_inv blocks := Subtype.ext (BitString.toBlocks_flatMap_ofFn hwidth blocks.val)
+  right_inv word := Subtype.ext (BitString.flatMap_ofFn_toBlocks (by
+    have hw := word.property
+    simp only [boundedBlockWordValid, Bool.and_eq_true, beq_iff_eq] at hw
+    exact Nat.dvd_of_mod_eq_zero hw.1))
 
 private theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
     {word : List Bool} (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :

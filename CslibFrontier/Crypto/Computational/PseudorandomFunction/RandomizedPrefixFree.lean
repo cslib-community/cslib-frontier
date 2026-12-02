@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -35,7 +36,7 @@ program's query budget. An independent encoding key therefore makes a pair of ca
 prefix-compatible with probability at most `choose(Q, 2) * ε`. This is the ideal-game
 bound toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 238, equation (6.26).
 The asymptotic word-model composition theorem applies this bound and two certified prefix-free
-reductions. The comparison with the textbook domains and the CMAC instance are tracked in #5801.
+reductions. The CMAC instance is tracked in #5801.
 
 ## Main definitions
 
@@ -47,6 +48,8 @@ reductions. The comparison with the textbook domains and the CMAC instance are t
   conflict among the valid messages cached by an ideal PRF.
 * `randomizedPrecomposition_indistinguishable`: asymptotic PRF security for randomized
   precomposition in the strict oracle-PPT word model.
+* `randomizedBlockPrecomposition_indistinguishable`: the specialization for encoders whose
+  outputs are bounded lists of positive-width bit blocks.
 -/
 
 public section
@@ -1016,5 +1019,40 @@ theorem randomizedPrecomposition_indistinguishable
   exact advantage_randomizedPrecomposition_le seed valid targetValid encode outLen F A n (Q n)
     (ε n) (hencode n) (htarget n) hF.length_eq (by simpa only [Q, List.length_nil, Nat.add_zero]
       using (hbudget n []).1)
+
+/-- Asymptotic randomized precomposition for the bounded bit-block domains in
+[BonehShoup2023], v0.6, Theorem 6.9, pp. 237–238. The encoder produces at most `maxBlocks n`
+positive-width blocks and its randomized prefix-free property includes nonempty output.
+The word evaluator agrees with their concatenation on valid messages. The target PRF accepts
+every aligned word within the cap, including the empty word. The seed is sampled independently
+of the uniform PRF key, and both games reject malformed source messages. -/
+theorem randomizedBlockPrecomposition_indistinguishable
+    {seed : ℕ → ProbComp (List Bool)} {valid : ℕ → List Bool → Bool}
+    {blockWidth maxBlocks outLen : ℕ → ℕ} (hwidth : ∀ n, 0 < blockWidth n)
+    {rpf : ∀ n, List Bool → {w : List Bool // valid n w = true} →
+      {blocks : List (BitString (blockWidth n)) // blocks.length ≤ maxBlocks n}}
+    {encode : ℕ → List Bool → List Bool → List Bool}
+    {F : List Bool → List Bool → List Bool} {ε : ℕ → ℝ≥0}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (heval : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hrpf : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
+      (fun key msg => (rpf n key msg).val) (ε n : ℝ≥0∞))
+    (hencode : ∀ n key msg, encode n key msg.val =
+      ((boundedBlockWordsEquiv n (hwidth n)) (rpf n key msg)).val)
+    (hε : Negligible ε)
+    (hF : PrefixFreePseudorandomFunctionOn (boundedBlockWordValid blockWidth maxBlocks) outLen F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
+      (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
+      (IsOraclePPT (Operation := Unit) encBool) := by
+  refine randomizedPrecomposition_indistinguishable hseed hvalid heval houtLen ?_ ?_ hε hF
+  · simpa only [hencode, boundedBlockWordsEquiv, Equiv.coe_fn_mk] using
+      fun n => (hrpf n).flatMap_ofFn (hwidth n)
+  · intro n key _ msg hmsg
+    rw [hencode n key ⟨msg, hmsg⟩]
+    exact ((boundedBlockWordsEquiv n (hwidth n)) (rpf n key ⟨msg, hmsg⟩)).property
 
 end Cslib.Crypto.PRF
