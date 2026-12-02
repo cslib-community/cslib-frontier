@@ -4,29 +4,44 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
 
+module
+-- upstream: local-only (test)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE
 import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.PPT.Link
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Tests for Ideal Symmetric AE (`fae`) and `aeProtocol` Endpoints
+# Tests for Ideal Symmetric AE (`fae`) and UC Realization (`aeProtocol`)
 
-Private client exercising `faeFixedLen`, `aeProtocol`, `aeSim`, and the standalone
-endpoint certificates on a concrete deterministic tagged cipher (`taggedCipher`):
+Strict private `module` client exercising `faeFixedLen`, `aeProtocol`, `aeSim`, `ucToAEAdversary`,
+strict-PPT and reply-bound certificates, dummy and non-dummy adversary admission, and the unified
+`UC.Computational.EmulatesOn` headlines:
 * honest (`C = ∅`) length-only leakage, replay tolerance, first-write-wins collision immutability,
-  and immediate-poll rejection of an unknown ciphertext (`some (.received none)`);
-* late-registration freshness under `C = ∅`: delivering an initially unknown ciphertext and
-  registering it before `poll` opens to the registered plaintext (poll-time lookup semantics);
-* corrupted-party (`C = {0}`, `C = {1}`) key exposure, plaintext leakage, valid-length delivery,
-  invalid-length `deliverRecv` filtering, and exact distribution equality via
+  immediate-poll rejection of unknown ciphertexts, and late-registration freshness;
+* corrupted-party (`C = {0}`, `C = {1}`, `C = {0, 1}`) key exposure, plaintext leakage, valid-length
+  delivery, invalid-length `deliverRecv` filtering, and exact distribution equality via
   `eval_exec_aeProtocol_of_nonempty`;
-* standalone endpoint strict-PPT certificates `fae_isPPT` and `aeProtocol_isPPT`.
+* tight `1:1` honest-case reduction `advantage_uc_ae_eq_realIdealAE` witnessing unit advantage `1`
+  on the non-hiding `taggedCipher`;
+* strict-PPT and reply-bound certificates (`fae_isPPT`, `aeProtocol_isPPT`, `aeSim_isPPT`,
+  `aeSim_isReplyBounded`, `compSim_aeSim_isPPT`), admission of both `dummyAdversary` and a concrete
+  non-dummy strict-PPT adversary `keyProbeAdv` (with custom control port and `AdversaryCap`), and
+  witness extraction from `emulatesOn_aeProtocol`,
+  `emulatesOn_aeProtocol_of_authenticatedEncryption`, `emulatesOn_aeProtocol_of_indcca_encForge`,
+  `emulatesOn_encryptThenMAC`, and `emulatesOn_prfEncryptThenMAC`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.UCSymmetricAE
 
@@ -60,6 +75,10 @@ private theorem taggedCipher_encrypt (κ : ℕ) (k msg : List Bool) :
     taggedCipher.encrypt κ k msg = pure (true :: msg) := rfl
 private theorem taggedCipher_decrypt (κ : ℕ) (k ct : List Bool) :
     taggedCipher.decrypt κ k ct = match ct with | true :: msg => some msg | _ => none := rfl
+private theorem taggedCipher_ctLenLE (n : ℕ) : taggedCipher.CiphertextLengthLE n (n + 1) := by
+  intro _ _ msg hmsg ct hct
+  rw [taggedCipher_encrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+  subst hct; simp [hmsg]
 private theorem taggedCipher_keyLenBound_two : 2 ≤ keyLenBound taggedCipher 2 := by
   simpa using keyLenBound_ge taggedCipher 2 [true, true]
     (by simp [taggedCipher_keyGen, ProbComp.eval_pure])
@@ -187,6 +206,48 @@ example :
     AEState.input, AEState.backdoor, AEReady1.resolve, insertTableIfAbsent, StateT.run,
     StateT.lift, stateT_map_apply, taggedCipher_keyLenBound_two]
 
+/-! ### Honest-case `1:1` reduction bridge and unit-advantage separation -/
+
+private def distinguishEnv :
+    Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (.inl (0, .send [true, false]))
+    let c? ← ProbOracleComp.query (.inr (.inr .deliverSend))
+    return decide (c? = Sum.inr (some [true, true, false]))
+
+/-- Distinguisher checking whether the emitted ciphertext equals `true :: [true, false]` achieves
+advantage `1` on the non-hiding `taggedCipher`, matched identically by `ucToAEAdversary` via
+`advantage_uc_ae_eq_realIdealAE`. -/
+example :
+    Game.advantage
+      (ProbComp.eval (taggedCipher.aeRealGame
+        (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
+          (fun _ => pure [])) 2))
+      (ProbComp.eval (taggedCipher.aeIdealGame
+        (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
+          (fun _ => pure [])) 2)) = 1 := by
+  rw [← advantage_uc_ae_eq_realIdealAE taggedCipher (fun n => n + 1) taggedCipher_ctLenLE]
+  have hReal : Computational.sampled
+      (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) ∅ distinguishEnv)
+      (fun _ => pure []) 2 = PMF.pure true := by
+    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+    unfold distinguishEnv; run_real_ae
+  have hIdeal : Computational.sampled
+      (exec faeFixedLen.toProtocol (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _)) ∅
+        distinguishEnv) (fun _ => pure []) 2 = PMF.pure false := by
+    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+    simp only [exec, execMachine, compSim, dummyAdversary, Machine.run_comp,
+      Machine.liftRight_comp, Machine.liftRight_id, Machine.link_comp, Machine.link_id]
+    simp only [Machine.link, Machine.liftRight, distinguishEnv, aeSim, aeSimOf,
+      taggedCipher_keyGen, taggedCipher_encrypt, Machine.runFrom_bind, Machine.runFrom_query,
+      Machine.runFrom_pure, ProbOracleComp.sample_pure]
+    simp [Machine.run, Machine.link, corruptRouter, IdealFunctionality.toProtocol, faeFixedLen, fae,
+      AEState.input, AEState.backdoor, AEReady1.resolve, insertTableIfAbsent, StateT.run,
+      StateT.lift, stateT_map_apply, taggedCipher_keyLenBound_two]
+  rw [hReal, hIdeal]; simp [Game.advantage, Game.succProbability]
+
+/-! ### Corrupted-party exact equality (`C = {0}` and `C = {1}`) -/
+
 private def corrupt0Schedule :
     Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR) :=
   fun _ _ => do
@@ -211,9 +272,218 @@ example :
   rw [← eval_exec_aeProtocol_of_nonempty taggedCipher (dummyAdversary 2 _ _)
     (by simp : ({0} : Finset (Fin 2)).Nonempty) corrupt0Schedule 2 []]; exact hReal
 
-/-- Standalone endpoint strict-PPT certificates on `faeFixedLen` and `aeProtocol taggedCipher`. -/
-example : faeFixedLen.IsPPT aePartyPort aeBackPort ∧
-    (aeProtocol taggedCipher).IsPPT aePartyPort aeNetPort :=
-  ⟨fae_isPPT (fun κ m => m.length == κ) (by polytime), aeProtocol_isPPT taggedCipher⟩
+/-- Corrupted-receiver (`C = {1}`) and both-corrupted (`C = {0, 1}`) exact distribution equality
+via `eval_exec_aeProtocol_of_nonempty`. -/
+example (Z : Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ)
+    (RoutedNetR AEOutput AENetR)) (κ : ℕ) (z : List Bool) :
+    (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) {1} Z κ z).eval =
+      (exec faeFixedLen.toProtocol (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _)) {1}
+        Z κ z).eval ∧
+    (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) {0, 1} Z κ z).eval =
+      (exec faeFixedLen.toProtocol (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _)) {0, 1}
+        Z κ z).eval :=
+  ⟨eval_exec_aeProtocol_of_nonempty taggedCipher (dummyAdversary 2 _ _)
+      (by simp : ({1} : Finset (Fin 2)).Nonempty) Z κ z,
+   eval_exec_aeProtocol_of_nonempty taggedCipher (dummyAdversary 2 _ _)
+      (by simp : ({0, 1} : Finset (Fin 2)).Nonempty) Z κ z⟩
+
+/-! ### Non-dummy strict-PPT adversary admission and `AdversaryCap` -/
+
+private def unitNetControlPort : WordPort Unit AENetR where
+  query := encUnit
+  queryDecoder := Decoder.unit
+  reply := encOption encBits
+  replyDecoder := Decoder.option Decoder.bits
+
+private def keyProbeAdv :
+    ExecAdversary 2 AEInput AEOutput AENetQ AENetR Unit AENetR :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle := fun () () => do
+      match ← ProbOracleComp.query (spec := netSpec _ _) (.inr .getKey) with
+      | .inr r => pure (r, ())
+      | .inl _ => pure (none, ())
+  }
+
+private def unitCodec : WordCodec Unit where
+  enc := encUnit
+  decode _ := ()
+  decode_enc _ := rfl
+
+private theorem keyProbeAdv_isPPT : keyProbeAdv.IsPPT aeRealNetPort unitNetControlPort := by
+  let Call := PPTParam 2 × ((WordInterface.net unitNetControlPort).Channel × List Bool) × List Bool
+  let encC : Call ↪ List Bool :=
+    encHandlerCall (encPPTParam 2)
+      (encFinite (WordInterface.net unitNetControlPort).Channel) encBits
+  have hRb : ComputableInPolyTime (fun x : Call => x.1.replyBound) encC encUnary :=
+    (by fun_prop : ComputableInPolyTime (fun p : PPTParam 2 => p.replyBound)
+      (encPPTParam 2) encUnary).comp (ComputableInPolyTime.fst _ _)
+  have hDec :
+      ComputableInPolyTime (fun z : Call × List Bool => aeRealNetPort.replyDecoder.decode z.2)
+      (encProd encC encBits) (encSum aePartyPort.reply (encOption encBits)) :=
+    (aeRealNetPort.replyDecoder.computableInPolyTime.comp
+      (ComputableInPolyTime.snd encC encBits)).of_enc_eq fun _ => by
+        simp [aeRealNetPort, WordPort.sum, aeNetPort]
+  have hPost : ComputableInPolyTime (fun z : Call × List Bool =>
+      match aeRealNetPort.replyDecoder.decode z.2 with
+      | .inr r => (unitNetControlPort.reply r, encUnit ())
+      | .inl _ => (unitNetControlPort.reply none, encUnit ()))
+      (encProd encC encBits) (encProd encBits encBits) :=
+    (ComputableInPolyTime.sumElimWithInput
+      (left := fun _ (_ : Option AEOutput) => (unitNetControlPort.reply none, encUnit ()))
+      (right := fun _ (r : Option (List Bool)) => (unitNetControlPort.reply r, encUnit ()))
+      hDec (ComputableInPolyTime.const (unitNetControlPort.reply none, encUnit ()))
+      ((ComputableInPolyTime.snd (encProd encC encBits) (encOption encBits)).encoding_comp.prod
+        (ComputableInPolyTime.const (encUnit ())))).of_enc_eq fun z => by
+          cases aeRealNetPort.replyDecoder.decode z.2 <;> rfl
+  have hHandle : IsOraclePPTOn (Operation := (WordInterface.net aeRealNetPort).Channel)
+      encC (encProd encBits encBits)
+      (fun x => wordHandle keyProbeAdv (WordInterface.net aeRealNetPort)
+        (WordInterface.net unitNetControlPort) (fun _ _ => unitCodec) x.1 x.2.1 x.2.2) :=
+    ((IsOraclePPTOn.query_take () (ComputableInPolyTime.const (aeRealNetPort.query (.inr .getKey)))
+      hRb).map_with (f := fun _ w => match aeRealNetPort.replyDecoder.decode w with
+        | .inr r => (unitNetControlPort.reply r, encUnit ())
+        | .inl _ => (unitNetControlPort.reply none, encUnit ())) hPost).congr
+      fun ⟨p, ⟨⟨⟩, req⟩, st⟩ _ oracle s => by
+        dsimp only [wordHandle, keyProbeAdv, unitCodec, WordInterface.net, StateT.run]
+        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_bind, Functor.map_map,
+          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+          PMF.bind_map, Function.comp_def, Prod.map, id_eq]
+        rw [PMF.map]; congr 1; funext ⟨w, s'⟩
+        dsimp only [Function.comp_def, Prod.map, id_eq]
+        cases aeRealNetPort.replyDecoder.decode (List.take p.replyBound w) <;>
+          simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, PMF.pure_map,
+            Prod.map, id_eq] <;> rfl
+  refine ⟨{
+    codec := fun _ _ => unitCodec
+    init := (ComputableInPolyTime.const (encUnit ())).isPPTOn.congr fun _ => by
+      simp [keyProbeAdv, unitCodec]; rfl
+    handle := hHandle
+    normalize := ComputableInPolyTime.const (encUnit ())
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := fun p ⟨⟨⟩, req⟩ () ⟨r, s'⟩ hres => by
+      dsimp only [wordHandle] at hres
+      obtain ⟨⟨_, ⟨⟩⟩, _, hEq⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      cases (Prod.mk.inj hEq).2; simp [unitCodec] }⟩
+
+private theorem keyProbeAdv_isReplyBounded :
+    Machine.IsReplyBounded keyProbeAdv
+      (WordInterface.net aeRealNetPort) (WordInterface.net unitNetControlPort) := by
+  obtain ⟨bTake, hbTake_poly, hbTake⟩ :=
+    WordInterface.exists_polyBounded_reply_take (n := 2) (WordInterface.net aeRealNetPort)
+  refine ⟨bTake, hbTake_poly, fun p () () x hx => ?_⟩
+  dsimp only [keyProbeAdv, StateT.run] at hx
+  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    WordInterface.lowerQuery, WordInterface.net] at hx
+  obtain ⟨r, hr, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
+  obtain ⟨t, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+  obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
+  cases hr' : aeRealNetPort.replyDecoder.decode (List.take p.replyBound w) with
+  | inl _ =>
+    simp only [hr', ProbOracleComp.simulate_pure] at hx'
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+    simp [WordInterface.net, unitNetControlPort]
+  | inr o =>
+    simp only [hr', ProbOracleComp.simulate_pure] at hx'
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+    have h1 := hbTake p (.inr .getKey) w
+    dsimp only [WordInterface.net] at h1; rw [hr'] at h1
+    simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, unitNetControlPort,
+      encSum_inr, List.length_cons] at h1 ⊢; omega
+
+private theorem keyProbeAdv_cap (C : Finset (Fin 2))
+    (Z : Environment 2 AEInput AEOutput Unit AENetR) :
+    Computational.AdversaryCap aePartyPort aeRealNetPort unitNetControlPort keyProbeAdv C Z :=
+  Computational.ReplyCap.of_global Z C keyProbeAdv_isReplyBounded.liftRight
+
+private theorem dummyAdv_cap (C : Finset (Fin 2))
+    (Z : Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ)
+      (RoutedNetR AEOutput AENetR)) :
+    Computational.AdversaryCap aePartyPort aeRealNetPort aeRealNetPort
+      (dummyAdversary 2 _ _) C Z :=
+  Computational.ReplyCap.of_global Z C
+    (Machine.isReplyBounded_id (WordInterface.net aeRealNetPort)).liftRight
+
+/-! ### Strict-PPT certificates and unified `UC.Computational.EmulatesOn` headlines -/
+
+/-- Endpoint and simulator strict-PPT and reply-bound certificates on `taggedCipher` for both
+`dummyAdversary` and the non-dummy `keyProbeAdv`. -/
+example :
+    faeFixedLen.IsPPT aePartyPort aeBackPort ∧
+    (aeProtocol taggedCipher).IsPPT aePartyPort aeNetPort ∧
+    (aeSim taggedCipher).IsPPT aeIdealNetPort aeRealNetPort ∧
+    Machine.IsReplyBounded (aeSim taggedCipher)
+      (WordInterface.net aeIdealNetPort) (WordInterface.net aeRealNetPort) ∧
+    (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _)).IsPPT aeIdealNetPort aeRealNetPort ∧
+    (compSim (aeSim taggedCipher) keyProbeAdv).IsPPT aeIdealNetPort unitNetControlPort :=
+  ⟨fae_isPPT (fun κ m => m.length == κ) (by polytime), aeProtocol_isPPT taggedCipher,
+    aeSim_isPPT taggedCipher, aeSim_isReplyBounded taggedCipher,
+    compSim_aeSim_isPPT taggedCipher aeRealNetPort (dummyAdversary 2 _ _)
+      (Adversary.isPPT_dummyAdversary 2 aeRealNetPort),
+    compSim_aeSim_isPPT taggedCipher unitNetControlPort keyProbeAdv keyProbeAdv_isPPT⟩
+
+/-- Unified `emulatesOn_aeProtocol` witness extraction and tester admission (`AdversaryCap`) for
+the non-dummy strict-PPT adversary `keyProbeAdv` on custom control port `unitNetControlPort`. -/
+example (E : SymmetricCipher) (hAE : E.RealIdealAE)
+    (C : Finset (Fin 2)) (Z : Environment 2 AEInput AEOutput Unit AENetR)
+    (hZ : Z.IsPPT aePartyPort unitNetControlPort) :
+    ∃ S, Computational.Close (exec (aeProtocol E) keyProbeAdv C Z)
+      (exec faeFixedLen.toProtocol S C Z) := by
+  obtain ⟨S, hW⟩ := emulatesOn_aeProtocol E unitNetControlPort hAE keyProbeAdv
+    ⟨keyProbeAdv_isPPT, trivial⟩
+  exact ⟨S, hW.close C Z ⟨hZ, keyProbeAdv_cap C Z⟩⟩
+
+/-- Independent instantiation of `emulatesOn_aeProtocol_of_authenticatedEncryption` under
+`E.AuthenticatedEncryption` alone. -/
+example (E : SymmetricCipher) (hAE : E.AuthenticatedEncryption)
+    (C : Finset (Fin 2)) (Z : Environment 2 AEInput AEOutput Unit AENetR)
+    (hZ : Z.IsPPT aePartyPort unitNetControlPort) :
+    ∃ S, Computational.Close (exec (aeProtocol E) keyProbeAdv C Z)
+      (exec faeFixedLen.toProtocol S C Z) := by
+  obtain ⟨S, hW⟩ := emulatesOn_aeProtocol_of_authenticatedEncryption E unitNetControlPort hAE
+    keyProbeAdv ⟨keyProbeAdv_isPPT, trivial⟩
+  exact ⟨S, hW.close C Z ⟨hZ, keyProbeAdv_cap C Z⟩⟩
+
+/-- Independent instantiation of `emulatesOn_aeProtocol_of_indcca_encForge` under `INDCCA ∧
+EncForge` alone. -/
+example (E : SymmetricCipher) (hcca : E.INDCCA) (hef : E.EncForge)
+    (C : Finset (Fin 2))
+    (Z : Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR))
+    (hZ : Z.IsPPT aePartyPort aeRealNetPort) :
+    ∃ S, Computational.Close (exec (aeProtocol E) (dummyAdversary 2 _ _) C Z)
+      (exec faeFixedLen.toProtocol S C Z) := by
+  obtain ⟨S, hW⟩ := emulatesOn_aeProtocol_of_indcca_encForge E aeRealNetPort hcca hef
+    (dummyAdversary 2 _ _) ⟨Adversary.isPPT_dummyAdversary 2 aeRealNetPort, trivial⟩
+  exact ⟨S, hW.close C Z ⟨hZ, dummyAdv_cap C Z⟩⟩
+
+/-- Concrete `emulatesOn_encryptThenMAC` instantiation yielding `Computational.Close`. -/
+example (E : SymmetricCipher) (M : MACScheme)
+    (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n)) (hcpa : E.INDCPA) (hmac : M.SUFCMA)
+    (C : Finset (Fin 2))
+    (Z : Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR))
+    (hZ : Z.IsPPT aePartyPort aeRealNetPort) :
+    ∃ S, Computational.Close
+      (exec (aeProtocol (encryptThenMAC E M hctLen)) (dummyAdversary 2 _ _) C Z)
+      (exec faeFixedLen.toProtocol S C Z) := by
+  obtain ⟨S, hW⟩ := emulatesOn_encryptThenMAC E M hctLen aeRealNetPort hcpa hmac
+    (dummyAdversary 2 _ _) ⟨Adversary.isPPT_dummyAdversary 2 aeRealNetPort, trivial⟩
+  exact ⟨S, hW.close C Z ⟨hZ, dummyAdv_cap C Z⟩⟩
+
+/-- Concrete `emulatesOn_prfEncryptThenMAC` instantiation from a PRF alone yielding
+`Computational.Close`. -/
+example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family)
+    (C : Finset (Fin 2))
+    (Z : Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AENetQ) (RoutedNetR AEOutput AENetR))
+    (hZ : Z.IsPPT aePartyPort aeRealNetPort) :
+    ∃ S, Computational.Close
+      (exec (aeProtocol (prfEncryptThenMAC family hprf.polyTime hprf.length_eq))
+        (dummyAdversary 2 _ _) C Z)
+      (exec faeFixedLen.toProtocol S C Z) := by
+  obtain ⟨S, hW⟩ := emulatesOn_prfEncryptThenMAC hprf aeRealNetPort
+    (dummyAdversary 2 _ _) ⟨Adversary.isPPT_dummyAdversary 2 aeRealNetPort, trivial⟩
+  exact ⟨S, hW.close C Z ⟨hZ, dummyAdv_cap C Z⟩⟩
 
 end CslibFrontierTests.Crypto.UCSymmetricAE

@@ -1608,6 +1608,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.FineSta
 public import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.AxisScore
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Covering
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.PPT
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.FibonacciStatement
 public import CslibFrontier.Tactic.WramOmega.Init
 public import CslibFrontier.Algorithms.Lean.StableMatching.Adachi
@@ -7729,6 +7730,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Eval
 public import CslibFrontier.Crypto.Primitives.PRG.ReadOnceBias
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.DepthTime
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction
 public import CslibFrontier.Probability.Freivalds
 public import CslibFrontier.Computability.Distributed.AtomicCommit.ThreePhaseCommit
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ReducedCost

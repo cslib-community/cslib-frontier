@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeFinitePrimitives
@@ -49,12 +49,16 @@ open ComputableInPolyTime (fst snd const id' ite ite_decide bool_and' optionSome
 
 attribute [local fun_prop] computable_decryptChecked
 
+namespace UCSymmetricAEInternal
+
 /-- Wire encoding of the associative ciphertext-to-plaintext table `List (List Bool × List Bool)`
 as a framed list of `(ciphertext, plaintext)` bit-string pairs. -/
-private abbrev encAETable : List (List Bool × List Bool) ↪ List Bool :=
+abbrev encAETable : List (List Bool × List Bool) ↪ List Bool :=
   encList (encProd encBits encBits)
 
-private theorem length_move_pending_to_table (table : List (List Bool × List Bool))
+/-- Moving a pending message `m` into `table` via `insertTableIfAbsent table c m` grows the
+combined encoded length by at most `4 * c.length + 1` bits. -/
+theorem length_move_pending_to_table (table : List (List Bool × List Bool))
     (c m : List Bool) (rLen : ℕ) :
     (delimit (encOption encBits none)).length + (rLen + (encAETable
       (insertTableIfAbsent table c m)).length) ≤
@@ -67,7 +71,8 @@ private theorem length_move_pending_to_table (table : List (List Bool × List Bo
   · simp only [encAETable, encOption_none, encOption_some, encBits_apply, encList_cons,
       List.length_append, length_delimit, length_encProd, List.length_nil, List.length_cons]; omega
 
-private theorem length_aePartyPort_send (req m : List Bool)
+/-- Decoded `.send m` payload length on `aePartyPort` is at most the raw request length. -/
+theorem length_aePartyPort_send (req m : List Bool)
     (hm : (aePartyPort.queryDecoder.decode req).2 = .send m) : m.length ≤ req.length := by
   dsimp only [aePartyPort, WordPort.party, aeInputPort, Decoder.mapEquiv, Decoder.map,
     Decoder.pair, Decoder.sum, Decoder.bits] at hm
@@ -75,6 +80,47 @@ private theorem length_aePartyPort_send (req m : List Bool)
   · cases hm
   · simp only [aeInputEquiv, Equiv.coe_fn_mk, Sum.inl.injEq, id_eq] at hm
     subst hm; have h1 := length_dropDelimited_le req; simp only [List.length_tail]; omega
+
+/-- Decoded `.deliverRecv c` payload length on `aeNetPort` is at most the raw request length. -/
+theorem length_aeNetPort_deliverRecv (req c : List Bool)
+    (hc : aeNetPort.queryDecoder.decode req = .deliverRecv c) : c.length ≤ req.length := by
+  dsimp only [aeNetPort, Decoder.mapEquiv, Decoder.map, Decoder.sum, Decoder.bits] at hc
+  rw [Equiv.symm_apply_eq] at hc; split_ifs at hc with h1 h2
+  · cases hc
+  · simp only [aeNetQEquiv, Equiv.coe_fn_mk, Sum.inr.injEq, Sum.inl.injEq, id_eq] at hc
+    subst hc; simp only [List.length_tail]; omega
+  · cases hc
+
+/-- Associative lookup on `encAETable` is computable in polynomial time. -/
+theorem computable_lookup_bits :
+    ComputableInPolyTime (fun p : List (List Bool × List Bool) × List Bool => p.1.lookup p.2)
+      (encProd encAETable encBits) (encOption encBits) :=
+  (ComputableInPolyTime.listLookup encBits encBits).comp
+    ((snd encAETable encBits).prod (fst encAETable encBits))
+
+/-- First-write-wins table insertion `insertTableIfAbsent` is computable in polynomial time. -/
+theorem computable_insertTableIfAbsent :
+    ComputableInPolyTime
+      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) =>
+        insertTableIfAbsent p.1 p.2.1 p.2.2)
+      (encProd encAETable (encProd encBits encBits)) encAETable := by
+  have hpair : ComputableInPolyTime
+      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) => (p.1, p.2.1))
+      (encProd encAETable (encProd encBits encBits)) (encProd encAETable encBits) := by polytime
+  exact ite (optionIsSome (computable_lookup_bits.comp hpair)) (by fun_prop) (by polytime)
+
+/-- Testing `Option.isNone` is computable in polynomial time. -/
+theorem computable_option_isNone {α : Type} {enc : α ↪ List Bool} :
+    ComputableInPolyTime (fun o : Option α => o.isNone) (encOption enc) encBool :=
+  (ComputableInPolyTime.bool_not.comp (optionIsSome (id' (encIn := encOption enc)))).of_enc_eq
+    fun o => by cases o <;> rfl
+
+end UCSymmetricAEInternal
+
+open UCSymmetricAEInternal
+
+attribute [local fun_prop] computable_lookup_bits computable_insertTableIfAbsent
+  computable_option_isNone
 
 private theorem length_aeBackPort_deliverSend (req c : List Bool)
     (hc : aeBackPort.queryDecoder.decode req = .deliverSend c) : c.length ≤ req.length := by
@@ -109,38 +155,6 @@ private theorem length_aeBackPort_deliverRecv (req c : List Bool) (m? : Option (
   · cases hc
   · cases hc
 
-private theorem length_aeNetPort_deliverRecv (req c : List Bool)
-    (hc : aeNetPort.queryDecoder.decode req = .deliverRecv c) : c.length ≤ req.length := by
-  dsimp only [aeNetPort, Decoder.mapEquiv, Decoder.map, Decoder.sum, Decoder.bits] at hc
-  rw [Equiv.symm_apply_eq] at hc; split_ifs at hc with h1 h2
-  · cases hc
-  · simp only [aeNetQEquiv, Equiv.coe_fn_mk, Sum.inr.injEq, Sum.inl.injEq, id_eq] at hc
-    subst hc; simp only [List.length_tail]; omega
-  · cases hc
-
-@[local fun_prop] private theorem computable_lookup_bits :
-    ComputableInPolyTime (fun p : List (List Bool × List Bool) × List Bool => p.1.lookup p.2)
-      (encProd encAETable encBits) (encOption encBits) :=
-  (ComputableInPolyTime.listLookup encBits encBits).comp
-    ((snd encAETable encBits).prod (fst encAETable encBits))
-
-@[local fun_prop] private theorem computable_insertTableIfAbsent :
-    ComputableInPolyTime
-      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) =>
-        insertTableIfAbsent p.1 p.2.1 p.2.2)
-      (encProd encAETable (encProd encBits encBits)) encAETable := by
-  have hpair : ComputableInPolyTime
-      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) => (p.1, p.2.1))
-      (encProd encAETable (encProd encBits encBits)) (encProd encAETable encBits) := by polytime
-  exact ite (optionIsSome (computable_lookup_bits.comp hpair)) (by fun_prop) (by polytime)
-
-@[local fun_prop] private theorem fp_option_isNone {α : Type} {enc : α ↪ List Bool} :
-    ComputableInPolyTime (fun o : Option α => o.isNone) (encOption enc) encBool :=
-  (ComputableInPolyTime.bool_not.comp (optionIsSome (id' (encIn := encOption enc)))).of_enc_eq
-    fun o => by cases o <;> rfl
-@[local fun_prop] private theorem fp_finset_nonempty :
-    ComputableInPolyTime (fun C : Finset (Fin 2) => decide C.Nonempty)
-      (encFinite (Finset (Fin 2))) encBool := ComputableInPolyTime.of_finite _
 @[local fun_prop] private theorem fp_aeOutput_received :
     ComputableInPolyTime AEOutput.received (encOption encBits) encAEOutput :=
   ComputableInPolyTime.of_eq fun _ => rfl
@@ -211,7 +225,7 @@ private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
   have hsend : ComputableInPolyTime (fun y : (Ctx × S) × List Bool => fSend y.1 y.2)
       (encProd encCS encBits) encOut :=
     ComputableInPolyTime.ite
-      (bool_and' (fp_option_isNone.comp (hpend.comp ((snd _ _).comp (fst _ _)))) hvalid)
+      (bool_and' (computable_option_isNone.comp (hpend.comp ((snd _ _).comp (fst _ _)))) hvalid)
       ((const none).prod
         (hsetP.comp (((snd _ _).comp (fst _ _)).prod ((optionSome encBits).comp (snd _ _)))))
       (hkeep.comp (fst encCS encBits))

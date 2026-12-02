@@ -336,19 +336,6 @@ theorem isOraclePPTOn_encaps (hP : P.IsEfficient)
   have ⟨hmsgLen, hcoinLen, _, _, hencDet, _⟩ := hP
   ppt [encaps]
 
-@[local fun_prop]
-private theorem isOraclePPTOn_optionElim {α β γ : Type} [Inhabited β]
-    {input : α ↪ List Bool} {encB : β ↪ List Bool} {output : γ ↪ List Bool}
-    {opt : α → Option β} {no : α → WordOracleComp RO γ} {yes : α → β → WordOracleComp RO γ}
-    (hopt : ComputableInPolyTime opt input (encOption encB))
-    (hno : IsOraclePPTOn input output no)
-    (hyes : IsOraclePPTOn (encProd input encB) output (fun p => yes p.1 p.2)) :
-    IsOraclePPTOn input output (fun a => (opt a).elim (no a) (yes a)) := by
-  refine (IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hopt)
-    (hyes.preprocess (ComputableInPolyTime.id'.prod
-      (hopt.optionGetDWithInput (.const default)))) hno).congr fun a _ _ _ => ?_
-  cases opt a <;> rfl
-
 /-- Decryption of the bundle, `dec` filtered to messages of length `msgLen n`, as an optional
 elimination. -/
 private noncomputable def toExplicitCoinDec (P : WordPKE) (n : ℕ) (sk c : List Bool) :
