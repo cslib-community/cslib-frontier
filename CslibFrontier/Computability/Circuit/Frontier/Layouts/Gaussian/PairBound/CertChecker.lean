@@ -13,8 +13,8 @@ public import CslibFrontier.Init
 # Exact fixed-point interval certificate checker for matched-pair Gaussian majorants
 
 This module defines the pure-integer fixed-point interval arithmetic (`Ival` at scale `10 ^ 8`),
-polynomial `arccos` majorant tables (`starQI`, `crossQI`), and balanced-tree stack-machine
-certificate verifier (`Prog`, `runProg`, `checkBox`) used to certify
+polynomial `arccos` majorant tables (`starQI`, `crossQI`), and a checker for subdivision trees
+(`Certificate`, `checkBox`) used to certify
 `pairCost u 0 ≤ 27735 / 100000` across the `6`-dimensional admissible Gram space. Splitting
 interval evaluations into short strict stages returning `Option` records pops intermediate WHNF
 reduction frames so kernel verification runs well within default recursion and heartbeat limits
@@ -71,9 +71,8 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.lookupSub`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.SubTreeAll`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarStep`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Step`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Prog`: `6`-dimensional fixed-point boxes,
-  balanced lookup trees, certificate instructions, and balanced binary step trees.
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certificate`: `6`-dimensional fixed-point boxes,
+  balanced sub-box lookup trees, planar witnesses, and subdivision certificates.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.calcSchurRhsHi`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.clampBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.isEmptyBox`,
@@ -84,12 +83,10 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bound1dPt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bound1dIv`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.chkPlanar`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.stepOne`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.runProg`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.checkBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified1`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified2`: staged leaf checkers and
-  balanced-tree stack-machine verifier.
+  subdivision-tree verifier.
 -/
 
 public section
@@ -422,22 +419,18 @@ structure PlanarStep where
   invSdetK : Int
   deriving DecidableEq, Repr
 
-/-- Certificate stack-machine instruction. -/
-inductive Step
-  | clamp
-  | split (d : Nat) (m : Int)
+/-- A subdivision proof for one box. A clamp certifies the tightened box, and a split supplies
+certificates for its left and right children in that order. A leaf discharges its box by a local
+inequality, emptiness, or a reference to a previously certified box. -/
+inductive Certificate
+  | clamp (child : Certificate)
+  | split (d : Nat) (m : Int) (left right : Certificate)
   | empty
   | schur (sigPos : Bool)
   | gram
   | shep (mode ia ib ic0 ic1 ic2 ic3 : Nat)
   | planar (p : PlanarStep)
   | subbox (idx : Nat)
-  deriving DecidableEq, Repr
-
-/-- Balanced binary tree of certificate instructions (`O(log N)` recursion depth). -/
-inductive Prog
-  | step (s : Step)
-  | seq (p1 p2 : Prog)
   deriving DecidableEq, Repr
 
 /-- Validated first stage of `calcSchurRhsHi`. -/
@@ -1661,7 +1654,7 @@ structure PlanarS5c where
           mDa + mDb + mDr + mDo1 + mDo2 + mDt) fun total =>
         ible total targetI
 
-/-- Full staged verifier for a planar-volume leaf (`Step.planar st`) on box `b`. -/
+/-- Full staged verifier for a planar-volume leaf (`Certificate.planar st`) on box `b`. -/
 @[expose] def chkPlanar (b : BoxI) (st : PlanarStep) : Bool :=
   match planarStage1 b st with
   | none => false
@@ -1679,64 +1672,38 @@ structure PlanarS5c where
           | none => false
           | some s4 => planarStage5 b st s1 s3 md s4
 
-/-- Execute one certificate step on the box stack, popping all intermediate WHNF frames. -/
-@[expose] def stepOne (subs : SubTree) (st : Step) : List BoxI → Option (List BoxI)
-  | [] => none
-  | cur :: stk =>
-    match st with
-    | .subbox idx =>
-      match lookupSub subs idx with
-      | some target => if boxEq cur target then some stk else none
-      | none => none
-    | .clamp =>
-      match clampBox cur with
-      | some cur' => some (cur' :: stk)
-      | none => none
-    | .empty => if isEmptyBox cur then some stk else none
-    | .split d m =>
-      if isEmptyBox cur then none
-      else
-        let (bL, bR) := splitBox cur d m
-        match evalBox bL, evalBox bR with
-        | some bL', some bR' => some (bL' :: bR' :: stk)
-        | _, _ => none
-    | .schur sigPos =>
-      if isEmptyBox cur then none
-      else if chkSchur cur sigPos then some stk else none
-    | .gram =>
-      if isEmptyBox cur then none
-      else if chkGram cur then some stk else none
-    | .shep mode ia ib ic0 ic1 ic2 ic3 =>
-      if isEmptyBox cur then none
-      else if chkShep cur mode ia ib ic0 ic1 ic2 ic3 then some stk else none
-    | .planar p =>
-      if isEmptyBox cur then none
-      else if chkPlanar cur p then some stk else none
-
-/-- Execute a balanced binary tree of certificate steps on the obligation stack. -/
-@[expose] def runProg (subs : SubTree) : Prog → List BoxI → Option (List BoxI)
-  | .step s, stk => stepOne subs s stk
-  | .seq p1 p2, stk =>
-    match runProg subs p1 stk with
-    | some stk2 => runProg subs p2 stk2
-    | none => none
-
-/-- Verify that `p` discharges `[b]` using only certified sub-boxes from `subs`. -/
-@[expose] def checkBox (subs : SubTree) (p : Prog) (b : BoxI) : Bool :=
-  match evalBox b with
-  | none => false
-  | some b' =>
-    match runProg subs p [b'] with
-    | some [] => true
-    | _ => false
+/-- Check a subdivision certificate on one box, using certified boxes from `subs` at references.
+For a split, force the two child boxes to literal endpoints before checking their subtrees. -/
+@[expose] def checkBox (subs : SubTree) : Certificate → BoxI → Bool
+  | .clamp child, b =>
+    match clampBox b with
+    | some b' => checkBox subs child b'
+    | none => false
+  | .split d m left right, b =>
+    if isEmptyBox b then false
+    else
+      let (bL, bR) := splitBox b d m
+      match evalBox bL, evalBox bR with
+      | some l, some r => checkBox subs left l && checkBox subs right r
+      | _, _ => false
+  | .empty, b => isEmptyBox b
+  | .schur sigPos, b => !isEmptyBox b && chkSchur b sigPos
+  | .gram, b => !isEmptyBox b && chkGram b
+  | .shep mode ia ib ic0 ic1 ic2 ic3, b =>
+    !isEmptyBox b && chkShep b mode ia ib ic0 ic1 ic2 ic3
+  | .planar p, b => !isEmptyBox b && chkPlanar b p
+  | .subbox idx, b =>
+    match lookupSub subs idx with
+    | some target => boxEq b target
+    | none => false
 
 /-- Direct certificate witness for `b` using no sub-boxes. -/
 @[expose] def Certified1 (b : BoxI) : Prop :=
-  ∃ p : Prog, checkBox .empty p b = true
+  ∃ p : Certificate, checkBox .empty p b = true
 
 /-- Two-level certificate witness for `b` discharging into `Certified1` sub-boxes. -/
 @[expose] def Certified2 (b : BoxI) : Prop :=
-  ∃ (subs : SubTree) (p : Prog),
+  ∃ (subs : SubTree) (p : Certificate),
     SubTreeAll Certified1 subs ∧ checkBox subs p b = true
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert
