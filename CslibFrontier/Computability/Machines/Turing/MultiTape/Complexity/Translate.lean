@@ -293,19 +293,19 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
       fun s => by simp
   have hsnd := ComputableInO.snd encQ encS
   obtain ⟨cI, hI : ComputableInTimeAndSpace (fun x => (tr.q₀, init x)) encIn
-    (encPair encQ encS) _ _, -⟩ := hpre.comp hinit
+    (encProd encQ encS) _ _, -⟩ := hpre.comp hinit
   obtain ⟨cN, hN, -⟩ := ComputableInO.lift (encQ := encQ) tr hnext
   obtain ⟨cE, hE, -⟩ := ComputableInO.of_linear <| ComputableInDegree.const (α := (Q × σ) × Bool)
-    (encIn := encPair (encPair encQ encS) encBool) (encMid := encBits) ([] : List Bool)
+    (encIn := encProd (encProd encQ encS) encBool) (encMid := encBits) ([] : List Bool)
   obtain ⟨cPE, hPE : ComputableInTimeAndSpace (fun p : Q × σ => passEmit p.2)
-    (encPair encQ encS) encE' _ _, -⟩ := hpassEmit.comp hsnd
+    (encProd encQ encS) encE' _ _, -⟩ := hpassEmit.comp hsnd
   obtain ⟨cPN, hPN : ComputableInTimeAndSpace (fun p : Q × σ => (tr.q₀, passEnd p.2))
     (encPair encQ encS) (encPair encQ encS) _ _, -⟩ :=
     hpre.comp (hpassEnd.comp hsnd)
   obtain ⟨cC, hC : ComputableInTimeAndSpace (fun p : Q × σ => cont p.2)
-    (encPair encQ encS) encBool _ _, -⟩ := hcont.comp hsnd
+    (encProd encQ encS) encBool _ _, -⟩ := hcont.comp hsnd
   obtain ⟨cF, hF : ComputableInTimeAndSpace (fun p : Q × σ => finish p.2)
-    (encPair encQ encS) encF _ _, -⟩ := hfinish.comp hsnd
+    (encProd encQ encS) encF _ _, -⟩ := hfinish.comp hsnd
   -- the bounds of the fold on bits
   set K := cN + cE + cPE + cPN + cC + 1 with hK
   let B (x : γ) : ℕ := 4 * cQ + 4 * lMax x + 6
