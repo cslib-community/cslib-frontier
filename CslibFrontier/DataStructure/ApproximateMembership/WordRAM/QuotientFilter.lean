@@ -102,13 +102,6 @@ private theorem fits_kwiseSpace {base w w₀ n k : ℕ} (hfit : Fits w (base + s
   have : ReducedKWise.space w w₀ (quotBits w₀ n) (quotBits w₀ n) 5 ≤ space w w₀ n k := by wram_omega
   fits [this]
 
-private theorem modifies_space_of_outside {base w w₀ n k : ℕ} {m₁ m₂ : ℕ → ℕ}
-    (h : ∀ a, a < base ∨ base + space w w₀ n k ≤ a → m₂ a = m₁ a) :
-    Modifies (Block.mk base (space w w₀ n k)).footprint m₁ m₂ := by
-  intro a ha
-  rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-  exact h a ha
-
 /-- Whenever `0 < w₀`, `2 * w₀ ≤ w`, and `Fits w (base + space w w₀ n k)`, the Four-Russians double
 limb width `2 * reducedChunkBits` is strictly less than `w`. -/
 theorem two_mul_reducedChunkBits_lt_of_fits_space {base w w₀ n k : ℕ}
@@ -398,7 +391,7 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
     have hγ : γ.val < 2 ^ (w₀ - 1) :=
       Nat.lt_of_lt_of_le γ.isLt (Nat.sub_add_cancel Nat.one_le_two_pow).le
     refine ⟨⟨hbdd_z, ?_, ?_, (tableRep_congr hmem_below).mpr htab1, ?_, ?_, ?_⟩,
-      modifies_space_of_outside fun a ha => hmem_out a (ha.imp_right fun h => by wram_omega [h]),
+      Modifies.block_iff.mpr fun a ha => hmem_out a (ha.imp_right fun h => by wram_omega [h]),
       by rw [hsteps1]⟩
     · wram_simp [y, remInitData,
         Data.extend_regs_of_eq injective_kwiseMap z1.1 x₂ 0 (qfReg 0) rfl, hz1_0]
@@ -577,7 +570,7 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
     exact ⟨⟨hy_bdd, hy_0, hy_fr.trans hframe_y.1, (tableRep_congr hbelow).mpr htab,
       (seedRep_congr p.1 hbelow).mpr hseed,
       (hy_mem ▸ hframe_y.2 _ (Or.inl (by wram_omega))).trans hrem_seed, hy_mem ▸ hinv'⟩,
-      hdec y.regs hy_1, modifies_space_of_outside fun a ha =>
+      hdec y.regs hy_1, Modifies.block_iff.mpr fun a ha =>
         hy_mem ▸ hframe_y.2 a (ha.imp_left fun h => by wram_omega [h])⟩
 
 /-! ## Section 5: Packaging as `SubroutineCode` and `ObliviousSequenceImpl` -/
