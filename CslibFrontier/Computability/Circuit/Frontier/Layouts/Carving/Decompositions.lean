@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Sum
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 
 /-!
 # Carving decompositions, branch decompositions, and binary partition trees
@@ -642,16 +640,12 @@ theorem exists_binTree_of_subcubicLeafTree {ι : Type*} [Finite ι] [Nonempty α
     let ch : Set ι := {c | D.tree.Adj t c ∧ c ≠ p}
     have hdeg : ch.ncard + 1 = (D.tree.neighborSet t).ncard :=
       ncard_sdiff_singleton_add_one (s := D.tree.neighborSet t) hq
-    have hside := D.isTree.treeSide_eq_insert_biUnion hq
     have hch {c : ι} (hc : c ∈ ch) : Good (D.cutSet c t) :=
-      ih (c, t) (ncard_lt_ncard ((ssubset_iff_of_subset fun w hw =>
-        hside ▸ mem_insert_of_mem _ (mem_biUnion hc hw)).2
-          ⟨t, D.isTree.self_mem_treeSide_of_adj hq, D.isTree.not_mem_treeSide_other hc.1.symm⟩))
-        hc.1.symm
+      ih (c, t) (ncard_lt_ncard (D.isTree.treeSide_ssubset_of_adj hq hc.1 hc.2)) hc.1.symm
     have hcut_eq : D.cutSet t p = {a | (D.leaf a).val = t} ∪ ⋃ c ∈ ch, D.cutSet c t := by
       ext a
-      simp only [SubcubicLeafTree.cutSet, mem_ofPred_eq, hside, mem_insert_iff, mem_iUnion,
-        mem_union, ch]
+      simp only [SubcubicLeafTree.cutSet, mem_ofPred_eq, D.isTree.treeSide_eq_insert_biUnion hq,
+        mem_insert_iff, mem_iUnion, mem_union, ch]
     -- An inner node carries no label.
     have hinner (hpos : 1 ≤ ch.ncard) : {a : α | (D.leaf a).val = t} = ∅ :=
       eq_empty_of_forall_notMem fun a hat => by
