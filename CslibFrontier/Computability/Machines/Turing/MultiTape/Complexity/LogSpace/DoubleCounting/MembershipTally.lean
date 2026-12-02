@@ -216,6 +216,11 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
       (fun p : State τ × π × Option Bool × Bool =>
         (machine ctx walk (enter p.2.1) result).next (p.1, p.2.2))
       encStep (encState encT) (fun p => (encStep p).length) := by
+  let recordState (r : Registers) (rem : ℕ) : State τ := .inl
+    ⟨r.context, r.cursor + 1,
+      ⟨⟨r.observed.tally.count + 1,
+        r.observed.tally.lengthSum + (r.context.radius - rem)⟩,
+       r.observed.hit || decide (r.cursor = r.context.target)⟩⟩
   refine of_enc_eq (encB := encState encT) (sumElimFst
     (f := fun p : Registers × π × Option Bool × Bool =>
       if p.1.cursor < p.1.context.size then
@@ -225,11 +230,7 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
       (f := fun p : (Registers × τ) × π × Option Bool × Bool =>
         if walk.halted p.1.2 then
           if p.2.2.2 then (.inr (.inr none) : State τ)
-          else (result p.1.2).elim (.inr (.inr none)) (fun rem => .inl
-            ⟨p.1.1.context, p.1.1.cursor + 1,
-              ⟨⟨p.1.1.observed.tally.count + 1,
-                p.1.1.observed.tally.lengthSum + (p.1.1.context.radius - rem)⟩,
-               p.1.1.observed.hit || decide (p.1.1.cursor = p.1.1.context.target)⟩⟩)
+          else (result p.1.2).elim (.inr (.inr none)) (recordState p.1.1)
         else .inr (.inl (p.1.1, walk.next (p.1.2, p.2.2))))
       (g := fun p : Option Bool × π × Option Bool × Bool => (.inr (.inr p.1) : State τ))
       ?_ ?_)) ?_
@@ -244,12 +245,8 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
     space [Registers.skip, Scan.Result.finish, encState]
   · have hfinish := optionElimSnd (encP := encRegisters) (encA := encNat) (encE := encState encT)
       (f := fun _ => (.inr (.inr none) : State τ))
-      (g := fun p : Registers × ℕ => (.inl
-        ⟨p.1.context, p.1.cursor + 1,
-          ⟨⟨p.1.observed.tally.count + 1,
-            p.1.observed.tally.lengthSum + (p.1.context.radius - p.2)⟩,
-           p.1.observed.hit || decide (p.1.cursor = p.1.context.target)⟩⟩ : State τ))
-      (by space [encState]) (by space [encState])
+      (g := fun p : Registers × ℕ => recordState p.1 p.2)
+      (by space [encState]) (by dsimp only [recordState]; space [encState])
     have := budget_comp_linear
       (encIn := encProd (encProd encRegisters encT) (encProd encParam encReadChoice))
       (f := fun p : (Registers × τ) × π × Option Bool × Bool => (p.1.1, result p.1.2))
@@ -259,7 +256,7 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
   · rintro ⟨r | (⟨r, t⟩ | b), param, read, choice⟩
     · cases choice <;> rfl
     · cases choice <;> cases h : result t <;>
-        simp [machine, Registers.record, Registers.skip, Scan.Result.recordWalk, h,
+        simp [machine, recordState, Registers.record, Registers.skip, Scan.Result.recordWalk, h,
           show (r.cursor == r.context.target) = decide (r.cursor = r.context.target) from
             Bool.eq_iff_iff.mpr (by simp)]
     · rfl

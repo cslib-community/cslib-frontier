@@ -679,18 +679,6 @@ end Replay
 
 section Native
 
-/-- Suspended controller registers paired with the active round callback state: `encRegisters
-encContext`, framed, followed by the unframed `encRound`. -/
-private abbrev encRoundFrame (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bool) :
-    Registers κ × ρ ↪ List Bool :=
-  encProd (encRegisters encContext) encRound
-
-/-- Suspended controller registers paired with the active membership callback state: `encRegisters
-encContext`, framed, followed by the unframed `encMember`. -/
-private abbrev encMemberFrame (encContext : κ ↪ List Bool) (encMember : μ ↪ List Bool) :
-    Registers κ × μ ↪ List Bool :=
-  encProd (encRegisters encContext) encMember
-
 variable (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bool) (encMember : μ ↪ List Bool)
 
 /-- Load a round-loop entry from encoded caller registers, rejecting exhausted fuel. -/
@@ -795,7 +783,7 @@ theorem next_inSpace
     (g := fun p : Option ControllerVerdict × Option Bool × Bool => (.inr p.1 : State κ ρ μ))
     ?_) ?_
   · have := budget_comp_linear
-      (encIn := encProd (encRoundFrame encContext encRound) encReadChoice)
+      (encIn := encProd (encProd (encRegisters encContext) encRound) encReadChoice)
       (f := fun p : (Registers κ × ρ) × Option Bool × Bool => (p.1.1, roundReply p.1.2))
       (returnRound_inSpace encContext encRound encMember _ _ hroundStart hmemberStart) (by space)
     space [encState]
