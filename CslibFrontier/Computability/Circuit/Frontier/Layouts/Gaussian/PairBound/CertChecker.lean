@@ -70,6 +70,8 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.SubTree`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.lookupSub`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.SubTreeAll`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarRegion`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ExpectationBound`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarStep`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certificate`: `6`-dimensional fixed-point boxes,
   balanced sub-box lookup trees, planar witnesses, and subdivision certificates.
@@ -387,6 +389,22 @@ inductive PlanarRegion
   | interior (invSdetK : Int)
   deriving DecidableEq, Repr
 
+/-- A bound for the correlated planar Gaussian expectation factor. Only the cubic correlation
+bound needs an enclosure of the absolute correlation. All parameters use `certScale`. -/
+inductive ExpectationBound
+  /-- Use the universal upper bound of one from Cauchy–Schwarz. -/
+  | unit
+  /-- Check the upper bound against a determinant lower bound. -/
+  | determinant (hi : Int)
+  /-- Check the upper bound on a certified interval for the absolute correlation. -/
+  | correlation (hi rhoLo rhoHi : Int)
+  deriving DecidableEq, Repr
+
+/-- The proposed fixed-point upper bound on the planar expectation factor. -/
+@[expose] def ExpectationBound.upper : ExpectationBound → Int
+  | .unit => certScale
+  | .determinant hi | .correlation hi _ _ => hi
+
 /-- Witness parameters for a planar-volume leaf (`volume_planarRectSet_le_out` or `_in`). -/
 structure PlanarStep where
   /-- The chosen planar volume bound and its region-specific witness. -/
@@ -403,8 +421,6 @@ structure PlanarStep where
   ic2 : Nat
   /-- Index in `crossQI` for `sbc`. -/
   ic3 : Nat
-  /-- Mode (`0`, `1`, or `2`) for bounding the planar Gaussian expectation factor `cex`. -/
-  cexMode : Nat
   /-- Nonnegative Lagrange multiplier for positive-sign Schur penalty. -/
   lam : Int
   /-- Nonnegative Lagrange multiplier for negative-sign Schur penalty. -/
@@ -417,12 +433,8 @@ structure PlanarStep where
   shi : Int
   /-- Midpoint expansion parameter `sm` for `D ^ (-3 / 2)`. -/
   sm : Int
-  /-- Certified upper bound `cex` on the planar Gaussian factor. -/
-  cex : Int
-  /-- Certified lower bound on `|ρ|` in `cexMode = 2`. -/
-  rhoLo : Int
-  /-- Certified upper bound on `|ρ|` in `cexMode = 2`. -/
-  rhoHi : Int
+  /-- The bound on the planar expectation factor and its supporting witness. -/
+  expectation : ExpectationBound
   deriving DecidableEq, Repr
 
 /-- A subdivision proof for one box. A clamp certifies the tightened box, and a split supplies
@@ -979,24 +991,24 @@ structure PlanarModel where
   /-- Quadratic curvature upper bound of `cEx` in `(o1, o2)`. -/
   cExCurv : Ival
 
-/-- Certify that `st.cex` upper-bounds the correlated planar Gaussian expectation factor. -/
-@[expose] def checkCexOk (st : PlanarStep) (absK01 kk : Ival) : Bool :=
+/-- Verify the proposed expectation bound against interval enclosures of `|K₀₁|` and `K₀₀ K₁₁`. -/
+@[expose] def checkCexOk (bound : ExpectationBound) (absK01 kk : Ival) : Bool :=
   let one := ivConst certScale
-  match st.cexMode with
-  | 0 => ible certScale st.cex
-  | 1 =>
+  match bound with
+  | .unit => true
+  | .determinant hi =>
     let kkLo := ivConst kk.lo
     bindIval (ivSub kkLo (ivConst (ivSq absK01).hi)) fun detKLo =>
     if ible detKLo.lo 0 then false
     else
       bindIval (ivMul (ivSq (ivDivPos (ivConst (2 * certScale)) ivPi)) kkLo) fun lhs =>
-      bindIval (ivMul (ivSq (ivConst st.cex)) detKLo) fun rhs =>
+      bindIval (ivMul (ivSq (ivConst hi)) detKLo) fun rhs =>
       ible lhs.hi rhs.lo
-  | 2 =>
-    if iblt st.rhoLo 0 || iblt st.rhoHi st.rhoLo || iblt certScale st.rhoHi ||
+  | .correlation hi rhoLo rhoHi =>
+    if iblt rhoLo 0 || iblt rhoHi rhoLo || iblt certScale rhoHi ||
        ible kk.lo 0 then false
-    else if iblt (ivSq absK01).lo (ivMul (ivSq (ivConst st.rhoLo)) kk).hi ||
-            iblt (ivMul (ivSq (ivConst st.rhoHi)) kk).lo (ivSq absK01).hi then false
+    else if iblt (ivSq absK01).lo (ivMul (ivSq (ivConst rhoLo)) kk).hi ||
+            iblt (ivMul (ivSq (ivConst rhoHi)) kk).lo (ivSq absK01).hi then false
     else
       bindIval (ivDivPos (ivConst (8 * certScale)) (ivScaleInt 3 ivPi)) fun c83pi =>
       let hCub (ri : Int) : Ival :=
@@ -1004,15 +1016,14 @@ structure PlanarModel where
         let omr := ivSub one r
         bindIval (ivAdd omr (ivDivInt (ivSq r) 2)) fun q =>
         ivAdd r (ivMul c83pi (ivMul omr q))
-      ible (hCub st.rhoLo).hi st.cex && ible (hCub st.rhoHi).hi st.cex
-  | _ => false
+      ible (hCub rhoLo).hi hi && ible (hCub rhoHi).hi hi
 
 /-- Stage 1a of `chkPlanar`: validate domain bounds, polynomial lookups, and `D` enclosure. -/
 @[expose] def planarStage1a (b : BoxI) (st : PlanarStep) : Option PlanarS1a :=
   if iblt b.o10 0 || iblt b.o20 0 || iblt b.r0 cminI || iblt certScale b.a1 ||
      iblt certScale b.b1 || iblt certScale b.r1 then none
   else if iblt st.lam 0 || iblt st.lamM 0 || ible st.rxy 0 || ible st.slo 0 ||
-          ible st.shi 0 || ible st.sm 0 || iblt st.cex 0 then none
+          ible st.shi 0 || ible st.sm 0 || iblt st.expectation.upper 0 then none
   else
     match starQI st.ia, starQI st.ib, crossQI st.ic0, crossQI st.ic1,
           crossQI st.ic2, crossQI st.ic3 with
@@ -1061,7 +1072,7 @@ structure PlanarModel where
     bindIval (ivAdd t (ivDivPos (ivMul (ivMul o1 o2) rb) s1a.dIv)) fun k01 =>
     bindIval (ivAbs k01) fun absK01 =>
     bindIval (ivMul k00 k11) fun kk =>
-    if checkCexOk st absK01 kk then
+    if checkCexOk st.expectation absK01 kk then
       some ⟨s1a.qa, s1a.qb, s1a.qc0, s1a.qc1, s1a.qc2, s1a.qc3,
         s1a.vx, s1a.vy, s1a.dIv, k00, k11, absK01, kk⟩
     else none
@@ -1450,7 +1461,7 @@ structure PlanarS4 where
   let rxyIv := ivConst st.rxy
   bindInt (ivDivPos one rxyIv).hi fun invRxy =>
   let invRxyIv := ivConst invRxy
-  bindInt (ivMul (ivConst md.cExM.hi) (ivConst st.cex)).hi fun cExP =>
+  bindInt (ivMul (ivConst md.cExM.hi) (ivConst st.expectation.upper)).hi fun cExP =>
   let cExProd := ivConst cExP
   bindInt (ivAdd md.bK0M (ivDivInt (ivMul cExProd rxyIv) 2)).hi fun ck0H =>
   bindInt (ivAdd md.bK1M (ivDivInt (ivMul cExProd invRxyIv) 2)).hi fun ck1H =>
@@ -1490,7 +1501,7 @@ structure PlanarS4 where
       md.bK0Rem + md.bK1Rem) fun remBilin =>
     bindInt (ivDivInt (ivAdd (ivMul rxyIv (ivConst s1.k00.hi))
       (ivMul s4a.invRxyIv (ivConst s1.k11.hi))) 2).hi fun sKKHi =>
-    bindInt (ivDivPos (ivMul (ivConst st.cex) (ivConst sKKHi))
+    bindInt (ivDivPos (ivMul (ivConst st.expectation.upper) (ivConst sKKHi))
       (ivMul fourPi (ivConst st.slo))).hi fun cSKK =>
     some ⟨s4a.ck0, s4a.ck1, s4a.rectM, s4a.cD, remBilin, ⟨0, cSKK⟩, ivConst cSKK⟩
 

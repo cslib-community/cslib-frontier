@@ -1609,28 +1609,23 @@ private theorem chkShep_sound {b : Cert.BoxI} {mode ia ib ic0 ic1 ic2 ic3 : Nat}
 
 /-! ### Part 3: Soundness of `chkPlanar` stages -/
 
-private theorem checkCexOk_sound {st : Cert.PlanarStep} {absK01 kk : Cert.Ival}
+private theorem checkCexOk_sound {bound : Cert.ExpectationBound} {absK01 kk : Cert.Ival}
     {K00 K11 K01 : ℝ}
-    (hcex_nn : 0 ≤ valI st.cex)
+    (hcex_nn : 0 ≤ valI bound.upper)
     (habs : MemI |K01| absK01) (hkk : MemI (K00 * K11) kk)
-    (hok : Cert.checkCexOk st absK01 kk = true) :
+    (hok : Cert.checkCexOk bound absK01 kk = true) :
     ∀ w_u w_v : E, ‖w_u‖ ^ 2 = K00 → ‖w_v‖ ^ 2 = K11 → ⟪w_u, w_v⟫ = K01 →
       ∫ x, |⟪w_u, x⟫| * |⟪w_v, x⟫| ∂stdGaussian E ≤
-        valI st.cex * √(‖w_u‖ ^ 2 * ‖w_v‖ ^ 2) := by
+        valI bound.upper * √(‖w_u‖ ^ 2 * ‖w_v‖ ^ 2) := by
   intro w_u w_v hwu hwv hwuv
-  unfold Cert.checkCexOk at hok
-  match hc : st.cexMode with
-  | 0 =>
-    rw [hc] at hok
-    change Cert.ible Cert.certScale st.cex = true at hok
-    rw [ible_iff] at hok
-    have h1 : (1 : ℝ) ≤ valI st.cex := by
-      simpa only [valI, Cert.certScale, Int.cast_ofNat,
-        div_self (by norm_num : (100000000 : ℝ) ≠ 0)] using valI_mono hok
-    exact (integral_abs_mul_abs_le_sqrt_prod w_u w_v).trans
-      (by simpa only [one_mul] using mul_le_mul_of_nonneg_right h1 (sqrt_nonneg _))
-  | 1 =>
-    rw [hc] at hok; dsimp only at hok
+  cases bound with
+  | unit =>
+    simpa only [Cert.ExpectationBound.upper, valI, Cert.certScale, Int.cast_ofNat,
+      div_self (by norm_num : (100000000 : ℝ) ≠ 0), one_mul] using
+      integral_abs_mul_abs_le_sqrt_prod w_u w_v
+  | determinant hi =>
+    dsimp only [Cert.ExpectationBound.upper] at hcex_nn ⊢
+    unfold Cert.checkCexOk at hok
     simp only [bindIval_eq] at hok
     split_ifs at hok with hdet_le
     rw [Bool.not_eq_true, ible_false_iff] at hdet_le
@@ -1652,55 +1647,56 @@ private theorem checkCexOk_sound {st : Cert.PlanarStep} {absK01 kk : Cert.Ival}
       rw [← h2_eq]
       exact memI_divPos (memI_const _) memI_pi (by decide)
     have hlhs_m := memI_mul (memI_sq h2pi_m) (memI_const kk.lo)
-    have hrhs_m := memI_mul (memI_sq (memI_const st.cex)) hdet_m
-    have hineq_A : (2 / π) ^ 2 * A ≤ (valI st.cex) ^ 2 * (A - B) :=
+    have hrhs_m := memI_mul (memI_sq (memI_const hi)) hdet_m
+    have hineq_A : (2 / π) ^ 2 * A ≤ (valI hi) ^ 2 * (A - B) :=
       hlhs_m.2.trans ((valI_mono hok).trans hrhs_m.1)
-    have hc_ge : (2 / π) ^ 2 ≤ (valI st.cex) ^ 2 := by
-      have : (2 / π) ^ 2 * A ≤ (valI st.cex) ^ 2 * A :=
+    have hc_ge : (2 / π) ^ 2 ≤ (valI hi) ^ 2 := by
+      have : (2 / π) ^ 2 * A ≤ (valI hi) ^ 2 * A :=
         hineq_A.trans (mul_le_mul_of_nonneg_left (by linarith) (sq_nonneg _))
       exact le_of_mul_le_mul_right this hA_pos
-    have hineq_KK : (2 / π) ^ 2 * (K00 * K11) ≤ (valI st.cex) ^ 2 * (K00 * K11 - K01 ^ 2) := by
-      have hdiff : (2 / π) ^ 2 * (K00 * K11 - A) ≤ (valI st.cex) ^ 2 * (K00 * K11 - A) :=
+    have hineq_KK : (2 / π) ^ 2 * (K00 * K11) ≤ (valI hi) ^ 2 * (K00 * K11 - K01 ^ 2) := by
+      have hdiff : (2 / π) ^ 2 * (K00 * K11 - A) ≤ (valI hi) ^ 2 * (K00 * K11 - A) :=
         mul_le_mul_of_nonneg_right hc_ge (by linarith [hkk.1])
-      have hsub_le : (valI st.cex) ^ 2 * (K00 * K11 - B) ≤
-          (valI st.cex) ^ 2 * (K00 * K11 - K01 ^ 2) :=
+      have hsub_le : (valI hi) ^ 2 * (K00 * K11 - B) ≤
+          (valI hi) ^ 2 * (K00 * K11 - K01 ^ 2) :=
         mul_le_mul_of_nonneg_left (by linarith) (sq_nonneg _)
       linarith
     refine (integral_abs_mul_abs_le_div_sqrt hdet_real).trans ?_
     rw [hwu, hwv, hwuv, div_le_iff₀ (sqrt_pos.mpr hdet_K)]
     have hsq_le : (2 / π * (K00 * K11)) ^ 2 ≤
-        (valI st.cex * √(K00 * K11) * √(K00 * K11 - K01 ^ 2)) ^ 2 := by
+        (valI hi * √(K00 * K11) * √(K00 * K11 - K01 ^ 2)) ^ 2 := by
       calc (2 / π * (K00 * K11)) ^ 2
           = (2 / π) ^ 2 * (K00 * K11) * (K00 * K11) := by ring
-        _ ≤ (valI st.cex) ^ 2 * (K00 * K11 - K01 ^ 2) * (K00 * K11) :=
+        _ ≤ (valI hi) ^ 2 * (K00 * K11 - K01 ^ 2) * (K00 * K11) :=
             mul_le_mul_of_nonneg_right hineq_KK hKK_pos.le
-        _ = (valI st.cex) ^ 2 * √(K00 * K11) ^ 2 * √(K00 * K11 - K01 ^ 2) ^ 2 := by
+        _ = (valI hi) ^ 2 * √(K00 * K11) ^ 2 * √(K00 * K11 - K01 ^ 2) ^ 2 := by
             rw [sq_sqrt hKK_pos.le, sq_sqrt hdet_K.le]; ring
-        _ = (valI st.cex * √(K00 * K11) * √(K00 * K11 - K01 ^ 2)) ^ 2 := by ring
+        _ = (valI hi * √(K00 * K11) * √(K00 * K11 - K01 ^ 2)) ^ 2 := by ring
     nlinarith [sqrt_nonneg (K00 * K11), sqrt_nonneg (K00 * K11 - K01 ^ 2),
       mul_nonneg (mul_nonneg hcex_nn (sqrt_nonneg (K00 * K11)))
         (sqrt_nonneg (K00 * K11 - K01 ^ 2))]
-  | 2 =>
-    rw [hc] at hok; dsimp only at hok
+  | correlation hi rhoLo rhoHi =>
+    dsimp only [Cert.ExpectationBound.upper] at hcex_nn ⊢
+    unfold Cert.checkCexOk at hok
     split_ifs at hok with g1 g2
     simp only [bindIval_eq, Bool.and_eq_true, ible_iff] at hok
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, iblt_false_iff, ible_false_iff] at g1 g2
-    have hr0_nn : 0 ≤ valI st.rhoLo := by
+    have hr0_nn : 0 ≤ valI rhoLo := by
       simpa only [valI, Int.cast_zero, zero_div] using valI_mono g1.1.1.1
-    have hr01 : valI st.rhoLo ≤ valI st.rhoHi := valI_mono g1.1.1.2
-    have hr1_le : valI st.rhoHi ≤ 1 := by
+    have hr01 : valI rhoLo ≤ valI rhoHi := valI_mono g1.1.1.2
+    have hr1_le : valI rhoHi ≤ 1 := by
       simpa only [valI, Cert.certScale, Int.cast_ofNat,
         div_self (by norm_num : (100000000 : ℝ) ≠ 0)] using valI_mono g1.1.2
     have hKK_pos : 0 < ‖w_u‖ ^ 2 * ‖w_v‖ ^ 2 := by
       rw [hwu, hwv]; exact lt_of_lt_of_le (valI_pos g1.2) hkk.1
-    have hlo_r : (valI st.rhoLo) ^ 2 * (‖w_u‖ ^ 2 * ‖w_v‖ ^ 2) ≤ ⟪w_u, w_v⟫ ^ 2 := by
+    have hlo_r : (valI rhoLo) ^ 2 * (‖w_u‖ ^ 2 * ‖w_v‖ ^ 2) ≤ ⟪w_u, w_v⟫ ^ 2 := by
       rw [hwu, hwv, hwuv, ← sq_abs K01]
-      exact (memI_mul (memI_sq (memI_const st.rhoLo)) hkk).2.trans
+      exact (memI_mul (memI_sq (memI_const rhoLo)) hkk).2.trans
         ((valI_mono g2.1).trans (memI_sq habs).1)
-    have hhi_r : ⟪w_u, w_v⟫ ^ 2 ≤ (valI st.rhoHi) ^ 2 * (‖w_u‖ ^ 2 * ‖w_v‖ ^ 2) := by
+    have hhi_r : ⟪w_u, w_v⟫ ^ 2 ≤ (valI rhoHi) ^ 2 * (‖w_u‖ ^ 2 * ‖w_v‖ ^ 2) := by
       rw [hwu, hwv, hwuv, ← sq_abs K01]
       exact (memI_sq habs).2.trans
-        ((valI_mono g2.2).trans (memI_mul (memI_sq (memI_const st.rhoHi)) hkk).1)
+        ((valI_mono g2.2).trans (memI_mul (memI_sq (memI_const rhoHi)) hkk).1)
     have h83pi_m : MemI (8 / (3 * π))
         (Cert.ivDivPos (Cert.ivConst (8 * Cert.certScale)) (Cert.ivScaleInt 3 Cert.ivPi)) := by
       have h8_eq : valI (8 * Cert.certScale) = 8 := by unfold valI Cert.certScale; norm_num
@@ -1713,20 +1709,19 @@ private theorem checkCexOk_sound {st : Cert.PlanarStep} {absK01 kk : Cert.Ival}
             (Cert.ivDivPos (Cert.ivConst (8 * Cert.certScale)) (Cert.ivScaleInt 3 Cert.ivPi))
             (Cert.ivMul (Cert.ivSub (Cert.ivConst Cert.certScale) (Cert.ivConst ri))
               (Cert.ivAdd (Cert.ivSub (Cert.ivConst Cert.certScale) (Cert.ivConst ri))
-                (Cert.ivDivInt (Cert.ivSq (Cert.ivConst ri)) 2))))).hi ≤ st.cex) :
-        hCub (valI ri) ≤ valI st.cex := by
+                (Cert.ivDivInt (Cert.ivSq (Cert.ivConst ri)) 2))))).hi ≤ hi) :
+        hCub (valI ri) ≤ valI hi := by
       have hm := memI_add (memI_const ri) (memI_mul h83pi_m
         (memI_mul (memI_sub memI_one (memI_const ri))
           (memI_add (memI_sub memI_one (memI_const ri)) (memI_divTwo (memI_sq (memI_const ri))))))
       have heq : hCub (valI ri) = valI ri + 8 / (3 * π) * ((1 - valI ri) *
           (1 - valI ri + (valI ri) ^ 2 / 2)) := by unfold hCub; ring
       rw [heq]; exact hm.2.trans (valI_mono hri)
-    have hmax_le : max (hCub (valI st.rhoLo)) (hCub (valI st.rhoHi)) ≤ valI st.cex :=
-      max_le (hcub_le st.rhoLo hok.1) (hcub_le st.rhoHi hok.2)
+    have hmax_le : max (hCub (valI rhoLo)) (hCub (valI rhoHi)) ≤ valI hi :=
+      max_le (hcub_le rhoLo hok.1) (hcub_le rhoHi hok.2)
     refine (integral_abs_mul_abs_le_cubic_corr hr0_nn hr01 hr1_le hKK_pos hlo_r hhi_r).trans ?_
     rw [mul_comm]
     exact mul_le_mul_of_nonneg_right hmax_le (sqrt_nonneg _)
-  | n + 3 => rw [hc] at hok; cases hok
 
 private theorem starQI_rmin_nonneg {ia : Nat} {q : Cert.QuadI} (hq : Cert.starQI ia = some q) :
     0 ≤ q.rmin := by
@@ -1748,7 +1743,7 @@ private structure PlanarS1Valid (u : Fin 4 → E) (b : Cert.BoxI) (st : Cert.Pla
   hslo_i : 0 < st.slo
   hshi : 0 < valI st.shi
   hsm : 0 < valI st.sm
-  hcex : 0 ≤ valI st.cex
+  hcex : 0 ≤ valI st.expectation.upper
   hrb_pos : 0 < pairRb u
   hvxy : (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) ≤ 2 * pairRb u ^ 2
   hdIv_pos : 0 < s1.dIv.lo
@@ -1790,7 +1785,7 @@ private structure PlanarS1Valid (u : Fin 4 → E) (b : Cert.BoxI) (st : Cert.Pla
     ⟪w_u, w_v⟫ = pairTau u + pairO1 u * pairO2 u * pairRb u /
         ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) →
     ∫ x, |⟪w_u, x⟫| * |⟪w_v, x⟫| ∂stdGaussian E ≤
-      valI st.cex * √(‖w_u‖ ^ 2 * ‖w_v‖ ^ 2)
+      valI st.expectation.upper * √(‖w_u‖ ^ 2 * ‖w_v‖ ^ 2)
 
 private theorem planarStage1_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {s1 : Cert.PlanarS1}
     (hs1 : Cert.planarStage1 b st = some s1)
@@ -1853,7 +1848,7 @@ private theorem planarStage1_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {s1 : 
     have hk01_m := memI_abs (memI_add ht
       (memI_divPos (memI_mul (memI_mul h_o1 h_o2) hr) hd_m g5.1.1.1))
     have hkk_m := memI_mul hk00_m hk11_m
-    have hcex_nn : 0 ≤ valI st.cex := valI_nonneg g2.2
+    have hcex_nn : 0 ≤ valI st.expectation.upper := valI_nonneg g2.2
     refine ⟨g1.1.1.1.1.1, g1.1.1.1.1.2, (starQI_rmin_nonneg hqa).trans g3.1.1.1.1.1,
       (starQI_rmin_nonneg hqb).trans g3.1.1.1.1.2,
       valI_nonneg g2.1.1.1.1.1.1, valI_nonneg g2.1.1.1.1.1.2,
@@ -2332,12 +2327,12 @@ private structure PlanarModelValid (u : Fin 4 → E) (b : Cert.BoxI) (st : Cert.
      let D := vx * vy - rb ^ 2
      let K00 := (1 - pairSab u) / 2 - pairO1 u ^ 2 * vx / D
      let K11 := (1 - pairScd u) / 2 - pairO2 u ^ 2 * vy / D
-     let W := valI st.cex * √(K00 * K11) / (4 * π * √D)
+     let W := valI st.expectation.upper * √(K00 * K11) / (4 * π * √D)
      pairCost u 0 ≤
        (arccos ⟪u 0, u 1⟫ + arccos ⟪u 2, u 3⟫) / (2 * π) +
        (arccos ⟪u 0, u 2⟫ + arccos ⟪u 1, u 3⟫ + arccos ⟪u 0, u 3⟫ + arccos ⟪u 1, u 2⟫) /
          (4 * π) +
-       (bK0_m * K00 + bK1_m * K11 + valI md.cExM.hi * (valI st.cex * √(K00 * K11))) /
+       (bK0_m * K00 + bK1_m * K11 + valI md.cExM.hi * (valI st.expectation.upper * √(K00 * K11))) /
          (4 * π * √D) +
        (bK0_sl + cEx_sl2 * W) * (pairO2 u - boxMid b.o20 b.o21) +
        (bK1_sl + cEx_sl1 * W) * (pairO1 u - boxMid b.o10 b.o11) +
@@ -2394,7 +2389,7 @@ private theorem planarModelOut_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
       set detM := (1 - x1) * (1 - x2) - P
       set K00 := (1 - pairSab u) / 2 - pairO1 u ^ 2 * vx / D
       set K11 := (1 - pairScd u) / 2 - pairO2 u ^ 2 * vy / D
-      set W := valI st.cex * √(K00 * K11) / (4 * π * √D)
+      set W := valI st.expectation.upper * √(K00 * K11) / (4 * π * √D)
       obtain ⟨_, _, _, _, _, _, _, hwu_sq, hwv_sq, _, _⟩ := pair_orth_residuals hadm.1 hv1.hD_pos
       have hK00_nn : 0 ≤ K00 := by
         dsimp only [K00, vx, vy, rb, D]; rw [← hwu_sq]; exact sq_nonneg _
@@ -2564,9 +2559,9 @@ private theorem planarModelOut_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
       have hsplit : (valI s2.cxU.hi * pairO2 u * K00 + valI s2.ceU.hi * pairO1 u * K11 +
             (vExM + cExSl1_r * (pairO1 u - o1_m) + cExSl2_r * (pairO2 u - o2_m) +
               cExCurv_r * ((pairO1 u - o1_m) ^ 2 + (pairO2 u - o2_m) ^ 2)) *
-              (valI st.cex * √(K00 * K11))) / (4 * π * √D) =
+              (valI st.expectation.upper * √(K00 * K11))) / (4 * π * √D) =
           (bK0_m * K00 + bK1_m * K11 +
-              vExM * (valI st.cex * √(K00 * K11))) / (4 * π * √D) +
+              vExM * (valI st.expectation.upper * √(K00 * K11))) / (4 * π * √D) +
             (bK0_sl + cExSl2_r * W) * (pairO2 u - o2_m) +
             (bK1_sl + cExSl1_r * W) * (pairO1 u - o1_m) +
             cExCurv_r * W * ((pairO1 u - o1_m) ^ 2 + (pairO2 u - o2_m) ^ 2) +
@@ -2580,13 +2575,13 @@ private theorem planarModelOut_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
                 cExSl2_r * (pairO2 u - boxMid b.o20 b.o21) +
                 cExCurv_r * ((pairO1 u - boxMid b.o10 b.o11) ^ 2 +
                   (pairO2 u - boxMid b.o20 b.o21) ^ 2)) *
-                (valI st.cex * √(K00 * K11))
-            = (bK0_m * K00 + bK1_m * K11 + vExM * (valI st.cex * √(K00 * K11))) +
-              ((valI s2.cxU.hi * valI mK0_i * √D + cExSl2_r * (valI st.cex * √(K00 * K11))) *
+                (valI st.expectation.upper * √(K00 * K11))
+            = (bK0_m * K00 + bK1_m * K11 + vExM * (valI st.expectation.upper * √(K00 * K11))) +
+              ((valI s2.cxU.hi * valI mK0_i * √D + cExSl2_r * (valI st.expectation.upper * √(K00 * K11))) *
                   (pairO2 u - boxMid b.o20 b.o21) +
-                (valI s2.ceU.hi * valI mK1_i * √D + cExSl1_r * (valI st.cex * √(K00 * K11))) *
+                (valI s2.ceU.hi * valI mK1_i * √D + cExSl1_r * (valI st.expectation.upper * √(K00 * K11))) *
                   (pairO1 u - boxMid b.o10 b.o11) +
-                cExCurv_r * (valI st.cex * √(K00 * K11)) *
+                cExCurv_r * (valI st.expectation.upper * √(K00 * K11)) *
                   ((pairO1 u - boxMid b.o10 b.o11) ^ 2 +
                     (pairO2 u - boxMid b.o20 b.o21) ^ 2) +
                 valI s2.cxU.hi * (pairO2 u - boxMid b.o20 b.o21) *
@@ -3287,7 +3282,7 @@ private theorem planarStage4_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
     set vy_m := (1 + b_m) / 2
     set K00 := (1 - pairSab u) / 2 - pairO1 u ^ 2 * vx / D
     set K11 := (1 - pairScd u) / 2 - pairO2 u ^ 2 * vy / D
-    set W := valI st.cex * √(K00 * K11) / (4 * π * √D)
+    set W := valI st.expectation.upper * √(K00 * K11) / (4 * π * √D)
     obtain ⟨hK00_nn, hK11_nn⟩ := pair_k00_k11_nonneg hadm hv1.hD_pos
     have hpi : 0 < π := pi_pos
     have hsD : 0 < √D := sqrt_pos.mpr hv1.hD_pos
@@ -3298,9 +3293,9 @@ private theorem planarStage4_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
     have hinvRxy_nn : 0 ≤ valI invRxy_i :=
       (show (0 : ℝ) ≤ 1 / valI st.rxy by have := hv1.hrxy; positivity).trans hinvRxy_ge
     have hamgm_KK := sqrt_mul_le_weighted_amgm hv1.hrxy hinvRxy_ge hK00_nn hK11_nn
-    set cExP_i := (Cert.ivMul (Cert.ivConst md.cExM.hi) (Cert.ivConst st.cex)).hi
-    have hcExP_ge : valI md.cExM.hi * valI st.cex ≤ valI cExP_i :=
-      (memI_mul (memI_const md.cExM.hi) (memI_const st.cex)).2
+    set cExP_i := (Cert.ivMul (Cert.ivConst md.cExM.hi) (Cert.ivConst st.expectation.upper)).hi
+    have hcExP_ge : valI md.cExM.hi * valI st.expectation.upper ≤ valI cExP_i :=
+      (memI_mul (memI_const md.cExM.hi) (memI_const st.expectation.upper)).2
     have hcExP_nn : 0 ≤ valI cExP_i := (mul_nonneg hcExM_nn hv1.hcex).trans hcExP_ge
     set ck0_i := (Cert.ivAdd md.bK0M
       (Cert.ivDivInt (Cert.ivMul (Cert.ivConst cExP_i) (Cert.ivConst st.rxy)) 2)).hi
@@ -3319,12 +3314,12 @@ private theorem planarStage4_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
       (add_nonneg hbK1_nn (div_nonneg (mul_nonneg hcExP_nn hinvRxy_nn) zero_le_two)).trans
         hck1_ge
     have hck_comb : bK0_m * K00 + bK1_m * K11 +
-        valI md.cExM.hi * (valI st.cex * √(K00 * K11)) ≤
+        valI md.cExM.hi * (valI st.expectation.upper * √(K00 * K11)) ≤
         valI ck0_i * K00 + valI ck1_i * K11 := by
-      have h1 : valI md.cExM.hi * (valI st.cex * √(K00 * K11)) ≤
+      have h1 : valI md.cExM.hi * (valI st.expectation.upper * √(K00 * K11)) ≤
           valI cExP_i * ((valI st.rxy * K00 + valI invRxy_i * K11) / 2) := by
-        calc valI md.cExM.hi * (valI st.cex * √(K00 * K11))
-            = (valI md.cExM.hi * valI st.cex) * √(K00 * K11) := by ring
+        calc valI md.cExM.hi * (valI st.expectation.upper * √(K00 * K11))
+            = (valI md.cExM.hi * valI st.expectation.upper) * √(K00 * K11) := by ring
           _ ≤ valI cExP_i * √(K00 * K11) :=
               mul_le_mul_of_nonneg_right hcExP_ge (sqrt_nonneg _)
           _ ≤ valI cExP_i * ((valI st.rxy * K00 + valI invRxy_i * K11) / 2) :=
@@ -3346,21 +3341,21 @@ private theorem planarStage4_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
       hamgm_KK.trans ((div_le_div_of_nonneg_right
         (add_le_add (mul_le_mul_of_nonneg_left hk00_hi hv1.hrxy.le)
           (mul_le_mul_of_nonneg_left hk11_hi hinvRxy_nn)) zero_le_two).trans hsKK_iv.2)
-    set cSKK_i := (Cert.ivDivPos (Cert.ivMul (Cert.ivConst st.cex) (Cert.ivConst sKKHi_i))
+    set cSKK_i := (Cert.ivDivPos (Cert.ivMul (Cert.ivConst st.expectation.upper) (Cert.ivConst sKKHi_i))
       (Cert.ivMul (Cert.ivScaleInt 4 Cert.ivPi) (Cert.ivConst st.slo))).hi
     have hW_mem : MemI W ⟨0, cSKK_i⟩ := by
       have hW_nn : valI 0 ≤ W := by
         rw [valI_zero]
         exact div_nonneg (mul_nonneg hv1.hcex (sqrt_nonneg _)) (by positivity)
       refine ⟨hW_nn, ?_⟩
-      calc W = valI st.cex * √(K00 * K11) / (4 * π * √D) := rfl
-        _ ≤ valI st.cex * valI sKKHi_i / (4 * π * valI st.slo) := by
+      calc W = valI st.expectation.upper * √(K00 * K11) / (4 * π * √D) := rfl
+        _ ≤ valI st.expectation.upper * valI sKKHi_i / (4 * π * valI st.slo) := by
             refine div_le_div₀ (mul_nonneg hv1.hcex ((sqrt_nonneg _).trans hsKK_ge))
               (mul_le_mul_of_nonneg_left hsKK_ge hv1.hcex)
               (by have := hv1.hslo; positivity)
               (mul_le_mul_of_nonneg_left hv1.hslo_sD (by positivity))
         _ ≤ valI cSKK_i :=
-            (memI_divPos (memI_mul (memI_const st.cex) (memI_const sKKHi_i))
+            (memI_divPos (memI_mul (memI_const st.expectation.upper) (memI_const sKKHi_i))
               (memI_mul memI_four_pi (memI_const st.slo))
               (four_pi_mul_const_lo_pos hv1.hslo_i)).2
     -- Step B: Bilinear expansion of `(ck0 * K00 + ck1 * K11) / (4 * π * √D)`!
