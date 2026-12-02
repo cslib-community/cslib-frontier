@@ -114,7 +114,7 @@ example : Cslib.Probability.IsPPT encBits
 -- The complete encoded query-list budget includes the zero-arity case.
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => KabanetsCai.tableQueries p.1 (KabanetsCai.tableArity 0 p.1))
-    (encPair encUnary encBits) (encList encBits) :=
+    (encProd encUnary encBits) (encList encBits) :=
   KabanetsCai.computableInPolyTime_tableQueries 0
 
 end CslibFrontierTests.OneWayMetacomplexity

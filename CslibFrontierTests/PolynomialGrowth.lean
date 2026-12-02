@@ -208,7 +208,7 @@ run_meta do
     let home := env.header.moduleNames[i.toNat]!
     unless home == l.module do throwError "{l.name} is proved in {home}, not {l.module}"
 
-/-! ### Multi-step unfolding, structure projections, `encList` element counts, and `encPair` -/
+/-! ### Multi-step unfolding, structure projections, `encList` element counts, and `encProd` -/
 
 private def innerStepCost (x y : ℕ) : ℕ :=
   let s := x + y
@@ -256,7 +256,7 @@ example {α : Type} {encIn : α ↪ List Bool} {fl : α → List ℕ} {rows : α
       (fun a => ((rows a).length + 1) * (2 * ((fl a).length * (2 * (p a + 1) + 1)) + 1)) := by
   growth_poly
 
--- `encPair` length expansion (including nested pairs) and direct `PolynomiallyBounded` leaf
+-- `encProd` length expansion (including nested pairs) and direct `PolynomiallyBounded` leaf
 -- matching at `size = id`.
 example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {f : ℕ → α} {g : ℕ → β} {h : ℕ → γ}
@@ -264,7 +264,7 @@ example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {e
     (hg : Cslib.PolynomiallyBounded fun n => (encB (g n)).length)
     (hh : Cslib.PolynomiallyBounded fun n => (encC (h n)).length) :
     PolyBounded id
-      (fun n => (encPair (encPair encA encB) encC ((f n, g n), h n)).length) := by
+      (fun n => (encProd (encProd encA encB) encC ((f n, g n), h n)).length) := by
   growth_poly
 
 -- Soundness: element-count derivation bounds `(fl a).length`, NOT individual element values
@@ -360,7 +360,7 @@ example {β γ : Type*} {size : (ℕ × β) × (NestedProdCtx × γ) → ℕ}
     PolyBounded size (fun a => cost (a.1.2, a.2.1) + 1) := by
   growth_poly
 
--- Automatic decomposition of `enc_structure` + `encPair` + `encList` + `encUnary` + `encBits`
+-- Automatic decomposition of `enc_structure` + `encProd` + `encList` + `encUnary` + `encBits`
 -- input components, and goal-side `encNat` / `encBool` / `enc_structure` lengths.
 private structure GrowthSample where
   items : List ℕ

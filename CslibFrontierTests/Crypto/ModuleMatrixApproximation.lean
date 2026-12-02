@@ -73,7 +73,7 @@ private theorem ideal_zero_mass :
 /-- Four fair bits modulo three produce a genuinely biased two-coefficient matrix law. -/
 example : ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool),
     IsPPTOn
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
       encBits sample ∧
     CloseTo ((PMF.uniformOfFintype Matrix3).map ModuleSIS.encodeMatrix)
       (eval (sample (((1, 1), 2), 4, 3))) (3 / 8) ∧
@@ -99,14 +99,14 @@ modulus and complete supplied signed secret/error words. The concrete conditiona
 its `3/8` error against the existing ideal structured key-generation law. -/
 example : ∃ sample run,
     IsPPTOn
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
       encBits sample ∧
     ComputableInPolyTime run
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair encBits (encPair encBits encBits))) encBits ∧
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) encBits ∧
     IsPPTOn
-      (encPair (encPair (encPair (encPair encUnary encUnary) encUnary) encNat)
-        (encPair encBits encBits)) encBits
+      (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
+        (encProd encBits encBits)) encBits
       (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × List Bool × List Bool => do
         let word ← sample (((p.1.1.1.1, p.1.1.1.1), p.1.1.1.2), p.1.1.2, p.1.2)
         return run ((p.1.1.1, p.1.2), (word, p.2.1, p.2.2))) ∧
@@ -125,18 +125,18 @@ example : ∃ sample run,
   have hprepare : ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × List Bool × List Bool =>
         (((p.1.1.1.1, p.1.1.1.1), p.1.1.1.2), p.1.1.2, p.1.2))
-      (encPair (encPair (encPair (encPair encUnary encUnary) encUnary) encNat)
-        (encPair encBits encBits))
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat)) := by
+      (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
+        (encProd encBits encBits))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat)) := by
     fun_prop
   have hcallback : ComputableInPolyTime
       (fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × List Bool × List Bool) × List Bool =>
         ((p.1.1.1.1, p.1.1.2), (p.2, p.1.2.1, p.1.2.2)))
-      (encPair
-        (encPair (encPair (encPair (encPair encUnary encUnary) encUnary) encNat)
-          (encPair encBits encBits)) encBits)
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair encBits (encPair encBits encBits))) := by fun_prop
+      (encProd
+        (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
+          (encProd encBits encBits)) encBits)
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) := by fun_prop
   refine ⟨sample, run, hppt, hnative, ?_, ?_⟩
   · simpa only [bind_pure_comp] using
       (hppt.preprocess hprepare).map_with (hnative.comp hcallback)
@@ -163,7 +163,7 @@ example : ∃ sample run,
 /-- The precision schedule is native for large binary moduli, including modulus one. -/
 example : ∃ sample,
     IsPPTOn
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
       encBits sample ∧
     CloseTo
       ((PMF.uniformOfFintype (Matrix (Fin 2) (Fin 1) (Fin 3 → ZMod (2 ^ 128 + 1)))).map
@@ -194,7 +194,7 @@ private theorem width_zero_scalar :
 /-- Width zero, modulus one, and both empty expanded shapes have their actual degenerate laws. -/
 example : ∃ sample,
     IsPPTOn
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
       encBits sample ∧
     eval (sample (((1, 1), 2), 0, 3)) =
       PMF.pure (ModuleSIS.encodeMatrix (0 : Matrix3)) ∧

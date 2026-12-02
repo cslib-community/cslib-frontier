@@ -78,13 +78,13 @@ example (tape : List Bool) : Scheme.chooseModLinkCoins evaluateKey 0 2 1 3 0 [] 
 
 -- The key generator inhabits the native efficiency premise, and its replay has a native
 -- certificate jointly in the supplied parameter, public key, and tape.
-private theorem fixture_keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) fixture.keyGen := by
+private theorem fixture_keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) fixture.keyGen := by
   unfold fixture evaluateKey
   ppt
 
 example : ComputableInPolyTime (fun ((n, pk), tape) =>
     Scheme.chooseModLinkCoins evaluateKey n 2 1 (n + 1) 1 pk tape)
-    (encPair (encPair encUnary encBits) encBits) (encPair (encPair encBool encBool) encBits) := by
+    (encProd (encProd encUnary encBits) encBits) (encProd (encProd encBool encBool) encBits) := by
   apply Scheme.computableInPolyTime_chooseModLinkCoins
   · unfold evaluateKey
     fun_prop

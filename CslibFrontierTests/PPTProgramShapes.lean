@@ -50,7 +50,7 @@ example (count : List Bool → ℕ) (initial : List Bool → List Bool)
     (step : List Bool → List Bool → ProbComp (List Bool)) (growth : List Bool → ℕ)
     (hc : ComputableInPolyTime count encBits encUnary)
     (hi : ComputableInPolyTime initial encBits encBits)
-    (hs : IsPPTOn (encPair encBits encBits) encBits (fun p => step p.1 p.2))
+    (hs : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
     (hp : PolyBounded (fun word => (encBits word).length) growth)
     (hg : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
       (encBits next).length ≤ (encBits state).length + growth word) :

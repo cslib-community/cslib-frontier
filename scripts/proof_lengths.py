@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """Count handwritten theorem/lemma body lines in the library's Lean sources.
 
-Usage: python3 scripts/proof_lengths.py [--ref REV] [--json OUTPUT] [--top N]
-       python3 scripts/proof_lengths.py --base REF [--github]
+Usage: python3 scripts/proof_lengths.py [--ref REV] [--path PATH ...] [--json OUTPUT] [--top N]
+       python3 scripts/proof_lengths.py --base REF [--ref REV] [--github]
+       python3 scripts/proof_lengths.py --file-totals REF [--ref REV] [--path PATH ...] [--top N]
 
 With `--base`, it lists only the proofs with more than `LONG_PROOF` lines that the change since
 the merge base of REF adds, or lengthens by more than `LONG_GROWTH` lines; a proof moved or renamed
 with the same body is not listed. Reviewers name these in the review record (policy/review.md,
 "Review record"). The list is advisory: it always exits 0. With `--github` it also writes the job
 summary.
+
+With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
+`CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
+it reports before/after proof-body line totals per changed file (including untracked files in the
+working tree) and the largest declaration-level deltas since the merge base of REF. A comparison
+path must name a Lean file or directory on at least one side of the comparison.
 
 This is a source-layout metric, not proof-term size or elaboration cost. Blank
 lines, comments, statements, and the initial "by" are excluded. Term proofs are
@@ -388,19 +395,9 @@ def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
     return sorted(found, key=lambda row: (-row["body_lines"], row["file"], row["line"]))
 
 
-def report_changes(ref: str, github: bool) -> None:
-    def git(*args: str) -> str:
-        return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
-
-    merge_base = subprocess.run(["git", "merge-base", ref, "HEAD"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-    base = merge_base or git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
-    changed = git("diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base, "--",
-                  "CslibFrontier/").split("\0")
-    files = [(status, path) for status, path in zip(changed[0::2], changed[1::2])
-             if path.endswith(".lean")]
-    rows = long_proofs({path: git("show", f"{base}:{path}") for status, path in files if status != "A"},
-                       {path: (ROOT / path).read_text() for status, path in files if status != "D"})
+def report_changes(ref: str, github: bool, head_ref: str | None = None) -> None:
+    _, _, old, new = comparison_sources(ref, head_ref, [])
+    rows = long_proofs(old, new)
     lines = [f"### Long-proof notice (advisory)\n\n{len(rows)} added or lengthened proofs over "
              f"{LONG_PROOF} lines. The review record's *Proofs* answer names each of them "
              "(policy/review.md, \"Review record\").\n"]
@@ -411,6 +408,148 @@ def report_changes(ref: str, github: bool) -> None:
     if github and os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
             summary.write(report)
+
+
+def normalize_path_filters(raw_paths: list[str]) -> list[str]:
+    """Normalize `--path` arguments to repository-relative paths under `CslibFrontier`."""
+    filters: list[str] = []
+    for raw in raw_paths:
+        candidate = Path(raw)
+        if candidate.is_absolute():
+            try:
+                rel = candidate.resolve().relative_to(ROOT.resolve())
+            except ValueError as error:
+                raise ValueError(f"path outside repository: {raw}") from error
+        else:
+            rel = Path(os.path.normpath(raw))
+        posix = rel.as_posix().rstrip("/")
+        if posix == "." or posix.startswith("..") or not (
+                posix == "CslibFrontier" or posix.startswith("CslibFrontier/")):
+            raise ValueError(f"path must lie under CslibFrontier/: {raw}")
+        if posix not in filters:
+            filters.append(posix)
+    return filters
+
+
+def matches_paths(rel_path: str, filters: list[str]) -> bool:
+    """Whether a repository-relative path matches any `--path` filter (or all if empty)."""
+    return not filters or any(rel_path == f or rel_path.startswith(f + "/") for f in filters)
+
+
+def file_totals(old: dict[str, str], new: dict[str, str]) -> tuple[list[dict], list[dict]]:
+    """Per-file and per-declaration proof-body line deltas between `old` and `new` sources."""
+    per_file: list[dict] = []
+    changed_decls: list[dict] = []
+    for path in sorted(set(old) | set(new)):
+        old_rows = scan(old[path], path) if path in old else []
+        new_rows = scan(new[path], path) if path in new else []
+        before_lines = sum(row["body_lines"] for row in old_rows)
+        after_lines = sum(row["body_lines"] for row in new_rows)
+        per_file.append({
+            "file": path,
+            "before_proofs": len(old_rows),
+            "after_proofs": len(new_rows),
+            "before_lines": before_lines,
+            "after_lines": after_lines,
+            "delta": after_lines - before_lines,
+        })
+        old_by_name: dict[str, int] = defaultdict(int)
+        new_by_name: dict[str, int] = defaultdict(int)
+        for row in old_rows:
+            old_by_name[row["full_name"]] += row["body_lines"]
+        for row in new_rows:
+            new_by_name[row["full_name"]] += row["body_lines"]
+        for name in sorted(set(old_by_name) | set(new_by_name)):
+            before_n, after_n = old_by_name[name], new_by_name[name]
+            if before_n != after_n:
+                changed_decls.append({
+                    "file": path,
+                    "full_name": name,
+                    "before_lines": before_n,
+                    "after_lines": after_n,
+                    "delta": after_n - before_n,
+                })
+    changed_decls.sort(key=lambda row: (-abs(row["delta"]), row["file"], row["full_name"]))
+    return per_file, changed_decls
+
+
+def comparison_path_exists(path: str, base: str, head: str | None) -> bool:
+    """Accept existing directories and Lean files, including those added or removed."""
+    revisions = (base, head) if head is not None else (base,)
+    for revision in revisions:
+        kind = subprocess.run(["git", "cat-file", "-t", f"{revision}:{path}"], cwd=ROOT,
+                              capture_output=True, text=True).stdout.strip()
+        if kind == "tree" or (kind == "blob" and path.endswith(".lean")):
+            return True
+    local = ROOT / path
+    return head is None and (local.is_dir() or (local.is_file() and local.suffix == ".lean"))
+
+
+def comparison_sources(
+    base_ref: str, head_ref: str | None, filters: list[str], *, include_untracked: bool = False,
+) -> tuple[str, str | None, dict[str, str], dict[str, str]]:
+    """Return the comparison revisions and changed Lean sources on each side."""
+    def git(*args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
+
+    target = head_ref or "HEAD"
+    merge_base = subprocess.run(["git", "merge-base", base_ref, target], cwd=ROOT,
+                                capture_output=True, text=True).stdout.strip()
+    base = merge_base or git("rev-parse", "--verify", "--end-of-options",
+                             base_ref + "^{commit}").strip()
+    diff_args = ["diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base]
+    if head_ref:
+        head_commit = git("rev-parse", "--verify", "--end-of-options",
+                          head_ref + "^{commit}").strip()
+        diff_args.append(head_commit)
+    else:
+        head_commit = None
+    for path in filters:
+        if not comparison_path_exists(path, base, head_commit):
+            raise ValueError(f"no Lean file or directory at comparison path: {path}")
+    diff_args += ["--", "CslibFrontier/"]
+    changed = git(*diff_args).split("\0")
+    files = [(status, path) for status, path in zip(changed[0::2], changed[1::2])
+             if path.endswith(".lean") and matches_paths(path, filters)]
+    old = {path: git("show", f"{base}:{path}") for status, path in files if status != "A"}
+    if head_commit:
+        new = {path: git("show", f"{head_commit}:{path}")
+               for status, path in files if status != "D"}
+    else:
+        new = {path: (ROOT / path).read_text() for status, path in files if status != "D"}
+    if head_commit is None and include_untracked:
+        untracked = git("ls-files", "--others", "--exclude-standard", "-z", "--",
+                        "CslibFrontier/").split("\0")
+        for path in untracked:
+            if path.endswith(".lean") and matches_paths(path, filters) and path not in new:
+                new[path] = (ROOT / path).read_text()
+    return base, head_commit, old, new
+
+
+def report_file_totals(base_ref: str, head_ref: str | None, top: int, filters: list[str]) -> None:
+    base, head_commit, old, new = comparison_sources(
+        base_ref, head_ref, filters, include_untracked=True)
+    source = f"commit {head_commit[:10]}" if head_commit else "working tree"
+    per_file, changed_decls = file_totals(old, new)
+    print(f"Proof-body lines vs {base[:10]} ({source})")
+    if not per_file:
+        print("No changed Lean files under CslibFrontier/.")
+        return
+    print("File\tProofs (before -> after)\tBody lines (before -> after)\tDelta")
+    for row in per_file:
+        print(f'{row["file"]}\t{row["before_proofs"]} -> {row["after_proofs"]}\t'
+              f'{row["before_lines"]} -> {row["after_lines"]}\t{row["delta"]:+d}')
+    tot_bp = sum(r["before_proofs"] for r in per_file)
+    tot_ap = sum(r["after_proofs"] for r in per_file)
+    tot_bl = sum(r["before_lines"] for r in per_file)
+    tot_al = sum(r["after_lines"] for r in per_file)
+    print(f"TOTAL\t{tot_bp} -> {tot_ap}\t{tot_bl} -> {tot_al}\t{tot_al - tot_bl:+d}")
+    if changed_decls:
+        print(f"\nChanged theorem bodies (top {min(top, len(changed_decls))} of "
+              f"{len(changed_decls)} by |delta|)")
+        for row in changed_decls[:top]:
+            print(f'{row["delta"]:+5d} ({row["before_lines"]:4d} -> {row["after_lines"]:4d}) '
+                  f'{row["full_name"]} ({row["file"]})')
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -528,27 +667,61 @@ end Sample
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref", help="measure a committed revision instead of the working tree")
+    parser.add_argument("--path", action="append", default=[],
+                        help="restrict scan to a file or directory under CslibFrontier/ (repeatable)")
     parser.add_argument("--json", type=Path, help="write full per-declaration data")
     parser.add_argument("--top", type=int, default=20)
     parser.add_argument("--base", help="list only long proofs added or lengthened since this revision")
+    parser.add_argument("--file-totals", metavar="REF",
+                        help="report per-file and per-declaration body-line deltas since this revision")
     parser.add_argument("--github", action="store_true", help="with --base, write the job summary")
     args = parser.parse_args()
     self_check()
+    if args.base and args.file_totals:
+        parser.error("--base and --file-totals cannot be combined")
+    try:
+        filters = normalize_path_filters(args.path)
+    except ValueError as error:
+        parser.error(str(error))
     if args.base:
-        report_changes(args.base, args.github)
+        if filters:
+            parser.error("--path cannot be combined with --base")
+        report_changes(args.base, args.github, args.ref)
+        return
+    if args.file_totals:
+        try:
+            report_file_totals(args.file_totals, args.ref, args.top, filters)
+        except ValueError as error:
+            parser.error(str(error))
         return
     commit = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", (args.ref or "HEAD") + "^{commit}"],
         cwd=ROOT, text=True,
     ).strip()
     if args.ref:
-        archive = subprocess.check_output(["git", "archive", commit, "CslibFrontier"], cwd=ROOT)
+        archive = subprocess.check_output(
+            ["git", "archive", commit, "--", *(filters or ["CslibFrontier"])], cwd=ROOT
+        )
         with tarfile.open(fileobj=io.BytesIO(archive)) as source:
             files = [
                 (member.name, source.extractfile(member).read().decode())
                 for member in source.getmembers()
                 if member.isfile() and member.name.endswith(".lean")
+                and matches_paths(member.name, filters)
             ]
+    elif filters:
+        selected: set[Path] = set()
+        for rel in filters:
+            target = ROOT / rel
+            if target.is_file():
+                if target.suffix != ".lean":
+                    parser.error(f"not a Lean file: {rel}")
+                selected.add(target)
+            elif target.is_dir():
+                selected.update(target.rglob("*.lean"))
+            else:
+                parser.error(f"path not found: {rel}")
+        files = [(str(path.relative_to(ROOT)), path.read_text()) for path in sorted(selected)]
     else:
         files = [
             (str(path.relative_to(ROOT)), path.read_text())

@@ -13,6 +13,7 @@ import CslibFrontierResults.Entries.PermanentXorGadget
 import CslibFrontierResults.Entries.GraphicalMarkovCE
 import CslibFrontierResults.Entries.KellyMechanism
 import CslibFrontierResults.Entries.ODonnellMajorityStability
+import CslibFrontierResults.Entries.IncidenceCNFUpperBound
 import CslibFrontierResults.Entries.DictionaryLowerBound
 import CslibFrontierResults.Entries.MarkovInversion
 import CslibFrontierResults.Entries.VeriPBSubgraphIso
@@ -20,6 +21,8 @@ import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.Frugality
+import CslibFrontierResults.Entries.FDivergence
+import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
@@ -28,6 +31,7 @@ import CslibFrontierResults.Entries.ODonnellBribery
 import CslibFrontierResults.Entries.NetworkFormation
 import CslibFrontierResults.Entries.SaksZhouLogSpace
 import CslibFrontierResults.Entries.SubmodularOptimization
+import CslibFrontierResults.Entries.ParseTables
 import CslibFrontierResults.Entries.DeterminantalUniversality
 import CslibFrontierResults.Entries.StatisticalDifference
 import CslibFrontierResults.Entries.RoutingBeckmann
@@ -74,6 +78,7 @@ import CslibFrontierResults.Entries.Roberts
 import CslibFrontierResults.Entries.SecurityEconomics
 import CslibFrontierResults.Entries.HittingSet
 import CslibFrontierResults.Entries.ODonnellLowDegreeGranularity
+import CslibFrontierResults.Entries.HananiTutte
 import CslibFrontierResults.Entries.ODonnellMonotoneCoefficient
 import CslibFrontierResults.Entries.VeriPBClique
 import CslibFrontierResults.Entries.SingleMinded
@@ -116,6 +121,7 @@ import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.ACC0Simulation
+import CslibFrontierResults.Entries.KleeneTree
 import CslibFrontierResults.Entries.SecondSmallest
 import CslibFrontierResults.Entries.KellyMarketClearing
 import CslibFrontierResults.Entries.SelfClosingDoor
@@ -144,6 +150,8 @@ import CslibFrontierResults.Entries.FiniteSampleEstimation
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BalancedFlow
+import CslibFrontierResults.Entries.PRFPrecomposition
+import CslibFrontierResults.Entries.ENPLinearSize
 import CslibFrontierResults.Entries.MarketEquilibria
 import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.BranchAndBound

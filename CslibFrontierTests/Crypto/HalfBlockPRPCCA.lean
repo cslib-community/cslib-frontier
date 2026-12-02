@@ -78,7 +78,7 @@ private def zeroCCAAdversary : CCAAdversary :=
   fun _ _ => pure false
 
 theorem isOraclePPT_zeroCCAAdversary : IsOraclePPT encBool zeroCCAAdversary := by
-  have h : IsOraclePPTOn (encPair encUnary encBits) encBool
+  have h : IsOraclePPTOn (encProd encUnary encBits) encBool
       (fun p : ℕ × List Bool => zeroCCAAdversary p.1 p.2) := by
     ppt [zeroCCAAdversary]
   exact h.isOraclePPT
@@ -128,7 +128,7 @@ same `ct` to the decryption oracle, testing whether the reply is non-empty (`ct 
 private def replayChallengeCCAAdversary : CCAAdversary :=
   fun n _ => do
     let ct ← List.take (2 * n) <$> ProbOracleComp.query
-      (false, encPair encBits encBits (List.replicate n false, List.replicate n true))
+      (false, encProd encBits encBits (List.replicate n false, List.replicate n true))
     let dec ← List.take (n + 1) <$> ProbOracleComp.query (true, ct)
     return !dec.isEmpty
 
@@ -153,7 +153,7 @@ theorem eval_ccaGame_idHalfBlock_replayChallengeCCAAdversary (bit : Bool) (n : �
     Function.comp_def]
   dsimp only [SymmetricCipher.ccaOracle, idHalfBlock, idCipher, BlockCipher.halfBlockCipher,
     StateT.run]
-  simp only [encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+  simp only [encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun k _ => ?_).trans
@@ -177,7 +177,7 @@ challenge-replay guard while preserving the `n`-bit message suffix under `idCiph
 private def flipNonceCCAAdversary : CCAAdversary :=
   fun n _ => do
     let ct ← List.take (2 * n) <$> ProbOracleComp.query
-      (false, encPair encBits encBits (List.replicate n false, List.replicate n true))
+      (false, encProd encBits encBits (List.replicate n false, List.replicate n true))
     let dec ← List.take (n + 1) <$> ProbOracleComp.query (true, (!ct.headD false) :: ct.tail)
     return dec == encOption encBits (some (List.replicate n true))
 
@@ -192,7 +192,7 @@ theorem isQueryBounded_flipNonceCCAAdversary (n : ℕ) :
     exact ProbOracleComp.IsQueryBounded.query _
 
 theorem isOraclePPT_flipNonceCCAAdversary : IsOraclePPT encBool flipNonceCCAAdversary := by
-  have h : IsOraclePPTOn (encPair encUnary encBits) encBool
+  have h : IsOraclePPTOn (encProd encUnary encBits) encBool
       (fun p : ℕ × List Bool => flipNonceCCAAdversary p.1 p.2) := by
     ppt [flipNonceCCAAdversary]
   exact h.isOraclePPT
@@ -212,7 +212,7 @@ theorem eval_ccaGame_idHalfBlock_flipNonceCCAAdversary (bit : Bool) (n : ℕ) :
     Function.comp_def]
   dsimp only [SymmetricCipher.ccaOracle, idHalfBlock, idCipher, BlockCipher.halfBlockCipher,
     StateT.run]
-  simp only [encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+  simp only [encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit) fun k _ => ?_).trans

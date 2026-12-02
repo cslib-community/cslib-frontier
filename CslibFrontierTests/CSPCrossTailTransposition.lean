@@ -124,8 +124,8 @@ theorem arbitraryRel_runtime {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List
   computableInPolyTime_transposeTail g w encRel
 
 example (encRel : Unit ↪ List Bool) (I : State Unit) :
-    encState encRel I = encPair (encCSP encRel encNat)
-      (encPair (encList encNat) Graph.encRotationCertificate) (I.body, I.ports, I.rotation) := rfl
+    encState encRel I = encProd (encCSP encRel encNat)
+      (encProd (encList encNat) Graph.encRotationCertificate) (I.body, I.ports, I.rotation) := rfl
 
 example (encRel : Unit ↪ List Bool) :
     ComputableInPolyTime (fun I : State Unit => (transposeTail g w I).ports)

@@ -28,7 +28,7 @@ example (d : Desc) (x : List ℕ) (t : ℕ) : budgetedUniversal (d, x, t, 0) = (
     | succ i ih =>
       rw [Function.iterate_succ_apply', ih, budgetStep]
       split_ifs with hb
-      · rw [eCfg_apply, length_encPair] at hb
+      · rw [eCfg_apply, length_encProd] at hb
         omega
       · rfl
   simp only [budgetedUniversal, h]
@@ -74,7 +74,7 @@ example (b : Bool) (pad : List Bool)
     spaceDiagonal (fun n => (n + 1) ^ 2) (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad) =
       !b := by
   have hD : 2 ≤ (eDesc (desc unitNum eBit (answer b))).length := by
-    simp only [eDesc_apply, length_encPair]
+    simp only [eDesc_apply, length_encProd]
     omega
   have hlen : (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad).length =
       2 * (eDesc (desc unitNum eBit (answer b))).length + 1 + pad.length := by

@@ -32,10 +32,10 @@ example (seed : List Bool) : PRGStretch.stretch expand (fun _ => 0) seed = seed 
 example : ComputableInPolyTime
     (fun p : (ℕ × Bool) × List Bool =>
       PRGStretch.iterate (fun seed => seed ++ [p.1.2]) p.1.1 (p.1.1 ^ 2 + 1) p.2)
-    (encPair (encPair encUnary encBool) encBits) encBits := by polytime
+    (encProd (encProd encUnary encBool) encBits) encBits := by polytime
 
 -- The entire randomized hybrid test composes, including its captured randomized distinguisher.
-example : IsPPTOn (encPair (encPair encUnary encBool) encBits) encBool
+example : IsPPTOn (encProd (encProd encUnary encBool) encBits) encBool
     (fun p : (ℕ × Bool) × List Bool =>
       PRGStretch.test (fun seed => seed ++ [p.1.2]) p.1.1 (p.1.1 ^ 2 + 1)
         (fun word => do
@@ -151,7 +151,7 @@ private theorem shiftIn_degree :
 example : ∃ (tGen : List Bool → ℕ) (csG c : ℕ),
     ComputableInTimeAndSpace
       (fun p : List Bool × ℕ => PRGStretch.forwardIterate expand p.2 p.1)
-      (encPair encBits encUnary) encBits
+      (encProd encBits encUnary) encBits
       (fun p => c * (p.1.length + p.2 +
         (∑ i ∈ Finset.range p.2, (tGen (PRGStretch.seedAt expand p.1 i) + p.1.length + 1)) + 1))
       (fun p => c * (csG * (p.1.length + 1) + p.1.length + 1)) := by
@@ -167,7 +167,7 @@ example : ∃ (tGen : List Bool → ℕ) (csG c : ℕ),
 example : ∃ (tGen : List Bool → ℕ) (csG c : ℕ),
     ComputableInTimeAndSpace
       (fun p : List Bool × ℕ => PRGStretch.iterate expand p.1.length p.2 p.1)
-      (encPair encBits encUnary) encBits
+      (encProd encBits encUnary) encBits
       (fun p => c * (p.1.length + p.2 +
         (∑ i ∈ Finset.range p.2, (tGen (PRGStretch.seedAt expand p.1 i) + p.1.length + 1)) + 1))
       (fun p => c * (csG * (p.1.length + 1) + p.1.length + p.2 + 1)) := by
@@ -248,17 +248,17 @@ example : ∃ (tGen : Bool × List Bool → ℕ) (csG c : ℕ),
     ComputableInTimeAndSpace
       (fun x : (Bool × List Bool) × ℕ =>
         PRGStretch.iterate (fun s => s ++ [x.1.1]) x.1.2.length x.2 x.1.2)
-      (encPair (encPair encBool encBits) encUnary) encBits
+      (encProd (encProd encBool encBits) encUnary) encBits
       (fun x => c * ((encBool x.1.1).length + x.1.2.length + x.2 +
         (∑ i ∈ Finset.range x.2,
           (tGen (x.1.1, PRGStretch.seedAt (fun s => s ++ [x.1.1]) x.1.2 i) +
             (encBool x.1.1).length + x.1.2.length + 1)) + 1))
-      (fun x => c * (csG * ((encPair encBool encBits x.1).length + 1) +
+      (fun x => c * (csG * ((encProd encBool encBits x.1).length + 1) +
         (encBool x.1.1).length + x.1.2.length + x.2 + 1)) := by
   have hgen_deg : ComputableInDegree
-      (fun p : Bool × List Bool => p.2 ++ [p.1]) (encPair encBool encBits) encBits 1 1 := by
+      (fun p : Bool × List Bool => p.2 ++ [p.1]) (encProd encBool encBits) encBits 1 1 := by
     have hsingleton : ComputableInDegree
-        (fun p : Bool × List Bool => [p.1]) (encPair encBool encBits) encBits 1 0 :=
+        (fun p : Bool × List Bool => [p.1]) (encProd encBool encBits) encBits 1 0 :=
       (ComputableInDegree.of_finite (fun b : Bool => [b])).comp
         (ComputableInDegree.fst encBool encBits) |>.mono
     exact (ComputableInDegree.snd encBool encBits).append hsingleton (fun _ => rfl) |>.mono
@@ -270,7 +270,7 @@ example : ∃ (tGen : Bool × List Bool → ℕ) (csG c : ℕ),
   have hlen_seed : (PRGStretch.seedAt (fun s => s ++ [b]) seed i).length = seed.length :=
     PRGStretch.length_seedAt_of_forall (fun _ => by simp) seed i
   have h := hcsG (b, PRGStretch.seedAt (fun s => s ++ [b]) seed i)
-  simp only [length_encPair, encBits_apply, hlen_seed, pow_one] at h ⊢
+  simp only [length_encProd, encBits_apply, hlen_seed, pow_one] at h ⊢
   exact h
 
 
@@ -311,10 +311,10 @@ example {generator : List Bool → List Bool}
     ComputableInPolyTime
       (fun p : List Bool × List Bool => List.zipWith Bool.xor
         ((PRGStretch.forwardIterate generator p.2.length p.1).take p.2.length) p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   have hinput : ComputableInPolyTime
       (fun p : List Bool × List Bool => (p.1, p.2.length))
-      (encPair encBits encBits) (encPair encBits encUnary) := by fun_prop
+      (encProd encBits encBits) (encProd encBits encUnary) := by fun_prop
   have hpad := (PRGStretch.polyTime_take_forwardIterate hgenerator hlen).comp hinput
   exact ComputableInPolyTime.bitsZipWithInput Bool.xor hpad (by fun_prop)
 

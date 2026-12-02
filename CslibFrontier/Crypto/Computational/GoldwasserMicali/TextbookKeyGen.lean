@@ -208,7 +208,7 @@ theorem isNonresidueModPrime_eq_true_iff {p : ℕ} [Fact p.Prime] (hp : 2 < p) (
 /-- Encoded Goldwasser–Micali public key `⟨p * q, crtCombine p q (z_p % p) z_q (modInv p q)⟩` built
 from prime factors `(p, q)` and per-prime residues `(z_p, z_q)`. -/
 @[expose] def textbookPublicKey (p q z_p z_q : ℕ) : List Bool :=
-  encPair encNat encNat (p * q, crtCombine p q (z_p % p) z_q (BinaryGcd.modInv p q))
+  encProd encNat encNat (p * q, crtCombine p q (z_p % p) z_q (BinaryGcd.modInv p q))
 
 /-- Textbook Goldwasser–Micali key generation (after [KatzLindell2020], Section 15.4.4,
 Construction 15.28, locator not verified, #5578): draw `d ← gen n`, independently sample `z_p` and
@@ -219,7 +219,7 @@ noncomputable def textbookKeyGen (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) 
   let d ← gen n
   let z_p ← sampleNonresidueModPrime n d.p
   let z_q ← sampleNonresidueModPrime n d.q
-  return (textbookPublicKey d.p d.q z_p z_q, encPair encNat encNat (d.p, d.q))
+  return (textbookPublicKey d.p d.q z_p z_q, encProd encNat encNat (d.p, d.q))
 
 /-- Key pairs in the support of `textbookKeyGen gen n` arise from a supported `ModulusDesc` and
 per-prime residues `(z_p, z_q)`. -/
@@ -227,7 +227,7 @@ theorem exists_of_mem_support_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc
     {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (textbookKeyGen gen n)).support) :
     ∃ d ∈ (ProbComp.eval (gen n)).support, ∃ z_p z_q : ℕ,
-      keys = (textbookPublicKey d.p d.q z_p z_q, encPair encNat encNat (d.p, d.q)) := by
+      keys = (textbookPublicKey d.p d.q z_p z_q, encProd encNat encNat (d.p, d.q)) := by
   supp_cases hkeys [textbookKeyGen] with ⟨d, hd, z_p, _, z_q, _, rfl⟩
   exact ⟨d, hd, z_p, z_q, rfl⟩
 
@@ -330,30 +330,30 @@ theorem isPPTOn_sampleNonresidueModPrime {α : Type} {input : α ↪ List Bool}
   have hwidth : ComputableInPolyTime (fun x => (qnrRejectionSpec (p x)).width) input encUnary :=
     (ComputableInPolyTime.encoding_length encNat).comp hp
   have ha : ComputableInPolyTime (fun pair : α × List Bool => BitString.binaryValue pair.2)
-      (encPair input encBits) encNat :=
+      (encProd input encBits) encNat :=
     ComputableInPolyTime.bitsBinaryValue.comp (ComputableInPolyTime.snd input encBits)
   have hp1 := hp.comp (ComputableInPolyTime.fst input encBits)
   have hcond := computableInPolyTime_isNonresidueModPrime hp1 ha
   have hyes : ComputableInPolyTime
       (fun pair : α × List Bool => (some (BitString.binaryValue pair.2) : Option ℕ))
-      (encPair input encBits) (encOption encNat) :=
+      (encProd input encBits) (encOption encNat) :=
     (ComputableInPolyTime.optionSome encNat).comp ha
   have hattempt : ComputableInPolyTime
       (fun pair : α × List Bool => (qnrRejectionSpec (p pair.1)).attempt pair.2)
-      (encPair input encBits) (encOption encNat) :=
+      (encProd input encBits) (encOption encNat) :=
     ComputableInPolyTime.ite hcond hyes (.const none)
   exact isPPTOn_sampleBlockCapped htrials hwidth hattempt (.const 1)
 
 /-- `textbookKeyGen gen` is uniformly strict PPT whenever the modulus sampler `gen` is. -/
 theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
-    IsPPTOn encUnary (encPair encBits encBits) (textbookKeyGen gen) := by
-  let E₁ := encPair encUnary encModulusDesc
-  let E₂ := encPair E₁ encNat
-  let E₃ := encPair E₂ encNat
+    IsPPTOn encUnary (encProd encBits encBits) (textbookKeyGen gen) := by
+  let E₁ := encProd encUnary encModulusDesc
+  let E₂ := encProd E₁ encNat
+  let E₃ := encProd E₂ encNat
   have hn₁ := ComputableInPolyTime.fst encUnary encModulusDesc
   have hd₁ := (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair)
-    (encIn := encModulusDesc) (encOut := encPair encNat encNat) fun _ => rfl).comp
+    (encIn := encModulusDesc) (encOut := encProd encNat encNat) fun _ => rfl).comp
     (ComputableInPolyTime.snd encUnary encModulusDesc)
   have hp₁ := hd₁.fst'
   have hq₁ := hd₁.snd'
@@ -378,7 +378,7 @@ theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hN₃.prod hcrt₃).encoding_comp
   have hsk₃ : ComputableInPolyTime
       (fun w : ((ℕ × ModulusDesc) × ℕ) × ℕ =>
-        encPair encNat encNat (w.1.1.2.p, w.1.1.2.q)) E₃ encBits :=
+        encProd encNat encNat (w.1.1.2.p, w.1.1.2.q)) E₃ encBits :=
     (hp₃.prod hq₃).encoding_comp
   unfold textbookKeyGen
   exact IsPPTOn.bind_with hgen
@@ -611,7 +611,7 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
           (ProbComp.eval (sampleNonresidueModPrime n d.q)).map fun z_q =>
             textbookPublicKey d.p d.q z_p z_q)
         ((PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map fun z =>
-          encPair encNat encNat (d.p * d.q, z.val.val.val))
+          encProd encNat encNat (d.p * d.q, z.val.val.val))
         ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     have : Nonempty (primeNonresidues d.p) := (primeNonresidues_nonempty d.two_lt_p).to_subtype
     have : Nonempty (primeNonresidues d.q) := (primeNonresidues_nonempty d.two_lt_q).to_subtype
@@ -638,18 +638,18 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
           (primeNonresidueLaw d.q d.two_lt_q).map fun z_q =>
             textbookPublicKey d.p d.q z_p z_q) =
         ((PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map fun z =>
-          encPair encNat encNat (d.p * d.q, z.val.val.val)) := by
+          encProd encNat encNat (d.p * d.q, z.val.val.val)) := by
       simp only [primeNonresidueLaw, PMF.bind_map, PMF.map_comp, Function.comp_def,
         textbookPublicKey]
       have hbody :
           (fun u_p : primeNonresidues d.p =>
             (PMF.uniformOfFintype (primeNonresidues d.q)).map fun u_q : primeNonresidues d.q =>
-              encPair encNat encNat
+              encProd encNat encNat
                 (d.p * d.q, crtCombine d.p d.q (u_p.val.val.val % d.p) u_q.val.val.val
                   (BinaryGcd.modInv d.p d.q))) =
           (fun u_p : primeNonresidues d.p =>
             (PMF.uniformOfFintype (primeNonresidues d.q)).bind fun u_q : primeNonresidues d.q =>
-              PMF.pure (encPair encNat encNat (d.p * d.q, (e (u_p, u_q)).val.val.val))) := by
+              PMF.pure (encProd encNat encNat (d.p * d.q, (e (u_p, u_q)).val.val.val))) := by
         funext u_p
         rw [PMF.map]
         congr 1; funext u_q
@@ -657,7 +657,7 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
           crtCombine_modInv_eq_unitsChineseRemainder_symm_val d hcop u_p.val u_q.val]
         rfl
       rw [hbody, Probability.PMF.uniformOfFintype_bind_bind_equiv e
-        (fun z => PMF.pure (encPair encNat encNat (d.p * d.q, z.val.val.val)))]
+        (fun z => PMF.pure (encProd encNat encNat (d.p * d.q, z.val.val.val)))]
       rfl
     rw [← hideal_eq, ← one_div_two_pow_succ_add n]
     exact CloseTo.bind (closeTo_sampleNonresidueModPrime d.two_lt_p n) fun z_p _ =>
@@ -671,7 +671,7 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
   have hpub : publicKeyLaw (fun k => ProbComp.eval (gen k)) n =
       (ProbComp.eval (gen n)).bind fun d =>
         (PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map fun z =>
-          encPair encNat encNat (d.p * d.q, z.val.val.val) := rfl
+          encProd encNat encNat (d.p * d.q, z.val.val.val) := rfl
   rw [hrew, hpub]
   exact CloseTo.bind_right (ProbComp.eval (gen n)) fun d _ => hperModulus d
 
@@ -684,10 +684,10 @@ theorem decrypt_encrypt_of_isNonresidueModPrime (d : ModulusDesc) {z_p z_q n : �
     (hp : isNonresidueModPrime d.p z_p = true) (hq : isNonresidueModPrime d.q z_q = true)
     (m : Bool) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n (textbookPublicKey d.p d.q z_p z_q) m)).support) :
-    decrypt (encPair encNat encNat (d.p, d.q)) ct = m := by
+    decrypt (encProd encNat encNat (d.p, d.q)) ct = m := by
   let k := KeyDesc.ofNonresidues d hp hq
-  have hpk : textbookPublicKey d.p d.q z_p z_q = encPair encNat encNat (k.modulus, k.z) := rfl
-  have hsk : encPair encNat encNat (d.p, d.q) = encPair encNat encNat (k.p, k.q) := rfl
+  have hpk : textbookPublicKey d.p d.q z_p z_q = encProd encNat encNat (k.modulus, k.z) := rfl
+  have hsk : encProd encNat encNat (d.p, d.q) = encProd encNat encNat (k.p, k.q) := rfl
   rw [hpk] at hct
   rw [hsk]
   exact k.decrypt_encrypt m hct
@@ -699,7 +699,7 @@ theorem decryptWord_encryptWord_of_isNonresidueModPrime (d : ModulusDesc) {z_p z
     (hp : isNonresidueModPrime d.p z_p = true) (hq : isNonresidueModPrime d.q z_q = true)
     (bits : List Bool) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encryptWord n (textbookPublicKey d.p d.q z_p z_q) bits)).support) :
-    decryptWord (encPair encNat encNat (d.p, d.q)) ct = bits :=
+    decryptWord (encProd encNat encNat (d.p, d.q)) ct = bits :=
   Encryption.bitwiseDecrypt_bitwiseEncrypt
     (fun b _ h => decrypt_encrypt_of_isNonresidueModPrime d hp hq b h) bits hct
 
@@ -711,15 +711,15 @@ theorem toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le
     (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
     (ProbComp.eval (textbookKeyGen gen n)).toOuterMeasure
       {keys | ¬ ∃ k : KeyDesc,
-        keys = (encPair encNat encNat (k.modulus, k.z), encPair encNat encNat (k.p, k.q))} ≤
+        keys = (encProd encNat encNat (k.modulus, k.z), encProd encNat encNat (k.p, k.q))} ≤
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   let bad : Set (List Bool × List Bool) :=
     {keys | ¬ ∃ k : KeyDesc,
-      keys = (encPair encNat encNat (k.modulus, k.z), encPair encNat encNat (k.p, k.q))}
+      keys = (encProd encNat encNat (k.modulus, k.z), encProd encNat encNat (k.p, k.q))}
   have hper (d : ModulusDesc) :
       (((ProbComp.eval (sampleNonresidueModPrime n d.p)).bind fun z_p =>
         (ProbComp.eval (sampleNonresidueModPrime n d.q)).bind fun z_q =>
-          PMF.pure (textbookPublicKey d.p d.q z_p z_q, encPair encNat encNat (d.p, d.q)))
+          PMF.pure (textbookPublicKey d.p d.q z_p z_q, encProd encNat encNat (d.p, d.q)))
         ).toOuterMeasure bad ≤ ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     rw [← one_div_two_pow_succ_add n]
     refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
@@ -731,7 +731,7 @@ theorem toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le
       {z_q | isNonresidueModPrime d.q z_q = false} bad 0 ?_).trans ?_
     · intro z_q _ hzq_good
       have hnot_bad :
-          (textbookPublicKey d.p d.q z_p z_q, encPair encNat encNat (d.p, d.q)) ∉ bad :=
+          (textbookPublicKey d.p d.q z_p z_q, encProd encNat encNat (d.p, d.q)) ∉ bad :=
         fun hbad => hbad ⟨KeyDesc.ofNonresidues d (Bool.eq_true_of_not_eq_false hzp_good)
           (Bool.eq_true_of_not_eq_false hzq_good), rfl⟩
       rw [PMF.toOuterMeasure_pure_apply, ite_eq_right hnot_bad]
@@ -746,8 +746,8 @@ private theorem closeTo_roundTrip_textbookKeyGen {Msg : Type}
     (decFn : List Bool → List Bool → Msg)
     (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) (msg : Msg)
     (hcorrect : ∀ (k : KeyDesc) {ct : List Bool},
-      ct ∈ (ProbComp.eval (encProg n (encPair encNat encNat (k.modulus, k.z)) msg)).support →
-      decFn (encPair encNat encNat (k.p, k.q)) ct = msg) :
+      ct ∈ (ProbComp.eval (encProg n (encProd encNat encNat (k.modulus, k.z)) msg)).support →
+      decFn (encProd encNat encNat (k.p, k.q)) ct = msg) :
     CloseTo
       (ProbComp.eval (do
         let keys ← textbookKeyGen gen n
@@ -756,7 +756,7 @@ private theorem closeTo_roundTrip_textbookKeyGen {Msg : Type}
       (PMF.pure msg) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   let good : Set (List Bool × List Bool) :=
     {keys | ∃ k : KeyDesc,
-      keys = (encPair encNat encNat (k.modulus, k.z), encPair encNat encNat (k.p, k.q))}
+      keys = (encProd encNat encNat (k.modulus, k.z), encProd encNat encNat (k.p, k.q))}
   rw [ProbComp.eval_bind, closeTo_pure_iff]
   refine (Probability.PMF.toOuterMeasure_bind_failure_le
     (ProbComp.eval (textbookKeyGen gen n))
@@ -866,7 +866,7 @@ theorem length_textbookPublicKey_le {p q B : ℕ} (hp_pos : 0 < p) (hq_pos : 0 <
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr hmul
   have hsizeZ : (crtCombine p q (z_p % p) z_q (BinaryGcd.modInv p q)).bits.length ≤ 2 * B :=
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr (lt_trans hlt hmul)
-  simp only [textbookPublicKey, encPair_apply, List.length_append, length_delimit, encNat_apply]
+  simp only [textbookPublicKey, encProd_apply, List.length_append, length_delimit, encNat_apply]
   omega
 
 /-- Quantitative multi-bit IND-CPA step for `(textbookKeyGen gen, encryptWord)` on bounded-length

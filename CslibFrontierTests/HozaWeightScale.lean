@@ -21,7 +21,7 @@ open Cslib.Reachability.Hoza Turing.MultiTapeTM
 /-- A caller can retain the layer and accumulator as binary fields for the native scaling. -/
 example :
     ComputableInSpace (fun p : ℕ × ℕ => scaleAccumulatedWeight p.1 p.2)
-      (encPair encNat encNat) encNat (fun p => (encPair encNat encNat p).length) :=
+      (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) :=
   scaleAccumulatedWeight_inSpace
 
 /-- An even layer with an odd part uses two factors of six. -/

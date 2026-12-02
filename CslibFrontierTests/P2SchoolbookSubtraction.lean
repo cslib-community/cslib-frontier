@@ -56,7 +56,7 @@ example : (65536 : ℕ) - 1 = 65535 ∧ (3 : ℕ) - 10 = 0 := by
 
 -- Pair framing is asymmetric. Large values still have short encoded budgets.
 example :
-    let L (p : ℕ × ℕ) := (encPair encNat encNat p).length;
+    let L (p : ℕ × ℕ) := (encProd encNat encNat p).length;
     L (3, 10) = 9 ∧ L (10, 3) = 11 ∧
     (L (3, 10) + 1) ^ 2 = 100 ∧ (L (10, 3) + 1) ^ 2 = 144 ∧
     (encNat (10 - 3)).length = 3 ∧ (encNat (3 - 10)).length = 0 ∧
@@ -66,25 +66,28 @@ example :
 -- The client reserves one unit after a-b. It consumes the linear-time certificate and the
 -- ordinary arithmetic facade.
 example :
-    let L (p : ℕ × ℕ) := (encPair encNat encNat p).length;
+    let L (p : ℕ × ℕ) := (encProd encNat encNat p).length;
     let remaining (p : ℕ × ℕ) := p.1 - p.2 - 1;
-    ComputableInO remaining (encPair encNat encNat) encNat
+    ComputableInO remaining (encProd encNat encNat) encNat
       (fun p => (L p + 1) ^ 2) (fun p => L p + 1) ∧
-    ComputableInSpace remaining (encPair encNat encNat) encNat (fun p => L p + 1) ∧
-    ComputableInPolyTime remaining (encPair encNat encNat) encNat ∧
+    ComputableInSpace remaining (encProd encNat encNat) encNat (fun p => L p + 1) ∧
+    ComputableInPolyTime remaining (encProd encNat encNat) encNat ∧
     remaining (10, 3) = 6 ∧ remaining (3, 10) = 0 ∧ remaining (65537, 65536) = 0 := by
   dsimp only
-  have h := ComputableInO.natPred.comp (ComputableInO.of_linear ComputableInDegree.natSub)
+  have hsub : ComputableInO (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length) (fun p => (encProd encNat encNat p).length) :=
+    .of_linear ComputableInDegree.natSub
+  have h := ComputableInO.natPred.comp hsub
   have hlen (p : ℕ × ℕ) :
-      (encNat (p.1 - p.2)).length ≤ (encPair encNat encNat p).length := by
+      (encNat (p.1 - p.2)).length ≤ (encProd encNat encNat p).length := by
     have hsize : (encNat (p.1 - p.2)).length ≤ (encNat p.1).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.sub_le p.1 p.2)
-    exact hsize.trans (length_le_encPair_left encNat encNat p)
+    exact hsize.trans (length_le_encProd_left encNat encNat p)
   have hremaining : ComputableInO (fun p : ℕ × ℕ => p.1 - p.2 - 1)
-      (encPair encNat encNat) encNat
-      (fun p => ((encPair encNat encNat p).length + 1) ^ 2)
-      (fun p => (encPair encNat encNat p).length + 1) := by
+      (encProd encNat encNat) encNat
+      (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
+      (fun p => (encProd encNat encNat p).length + 1) := by
     refine h.mono 2 (fun p => ?_) (fun p => ?_)
     · have hpow := Nat.pow_le_pow_left (Nat.succ_le_succ (hlen p)) 2
       nlinarith

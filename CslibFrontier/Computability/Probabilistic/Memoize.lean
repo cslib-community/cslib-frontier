@@ -60,7 +60,7 @@ open Turing.MultiTapeTM
 not import this one. -/
 abbrev encMemoCache {Key Value : Type} (keyEncoding : Key ↪ List Bool)
     (valueEncoding : Value ↪ List Bool) : List (Key × Value) ↪ List Bool :=
-  encList (encPair keyEncoding valueEncoding)
+  encList (encProd keyEncoding valueEncoding)
 
 /-- Cache a certified sampler's results using an ordinary list. Runtime query data, captured
 inputs and the complete returned cache are included in the certificate. No default key or value
@@ -73,18 +73,18 @@ theorem IsPPTOn.memoize {α Key Value : Type} [BEq Key] [LawfulBEq Key] {input :
     (hquery : ComputableInPolyTime query input keyEncoding)
     (hcache : ComputableInPolyTime cache input
       (encMemoCache keyEncoding valueEncoding)) :
-    IsPPTOn input (encPair valueEncoding (encMemoCache keyEncoding valueEncoding))
+    IsPPTOn input (encProd valueEncoding (encMemoCache keyEncoding valueEncoding))
       (fun a => memoize (compute a) (query a) (cache a)) := by
   let found (a : α) := (cache a).find? (fun entry => query a == entry.1)
   have hfound : ComputableInPolyTime found input
-      (encOption (encPair keyEncoding valueEncoding)) := by
+      (encOption (encProd keyEncoding valueEncoding)) := by
     exact ComputableInPolyTime.findWithInput hcache (by fun_prop)
   let finish (a : α) (value : Value) :=
     if (found a).isSome then ((found a).getD (query a, value) |>.2, cache a)
     else (value, (query a, value) :: cache a)
   have hpost : ComputableInPolyTime (fun p : α × Value => finish p.1 p.2)
-      (encPair input valueEncoding)
-      (encPair valueEncoding (encMemoCache keyEncoding valueEncoding)) := by
+      (encProd input valueEncoding)
+      (encProd valueEncoding (encMemoCache keyEncoding valueEncoding)) := by
     have hinput := ComputableInPolyTime.fst input valueEncoding
     have hvalue := ComputableInPolyTime.snd input valueEncoding
     have hkey := hquery.comp hinput
@@ -156,7 +156,7 @@ theorem memoize_cache_size_le {α Key Value : Type} [BEq Key]
       (cache.length + calls) * (4 * maxKey + 2 * maxValue + 3) := by
   obtain ⟨hcount, hentries⟩ := RandomOracle.memoize_cache_bounds_prob distribution program
     (fun key => (keyEncoding key).length) calls maxKey hcalls hkeys cache cache' result h
-  have hentry : ∀ entry ∈ cache', (encPair keyEncoding valueEncoding entry).length ≤
+  have hentry : ∀ entry ∈ cache', (encProd keyEncoding valueEncoding entry).length ≤
       2 * maxKey + maxValue + 1 := by
     intro entry hentry
     have hbounds : (keyEncoding entry.1).length ≤ maxKey ∧

@@ -33,7 +33,8 @@ records, each a whole line outside fenced code blocks:
   posts a later `HOLD-RELEASED by=ID reason=TEXT` (for `owner=maintainer`, `by=maintainer` or
   `by=SamuelSchlesinger`);
 - `CLAIM review head=SHA by=ID until=YYYY-MM-DDTHH:MMZ`, a review lease of at most 45 minutes after
-  it is posted, which the same reviewer's verdict at SHA ends;
+  it is posted, which the same reviewer's verdict at SHA or a later
+  `CLAIM-RELEASED head=SHA by=ID reason=TEXT` ends;
 - verdicts: posts whose first non-empty line begins `**APPROVE** at SHA` or
   `**REQUEST_CHANGES** at SHA`, naming the reviewer as ` by ID`.
 It refuses while a hold is in force, while another reviewer's claim on the head is unexpired, or
@@ -486,6 +487,7 @@ HOLD_LINE = re.compile(rf"HOLD owner=(\S+) until=({RECORD_TIME}) reason=(.*)")
 RELEASE_LINE = re.compile(r"HOLD-RELEASED by=(\S+) reason=(.*)")
 CLAIM_LINE = re.compile(rf"CLAIM review head=([0-9a-f]{{40}}) by=(\S+) until=({RECORD_TIME})"
                         r"(?:\*\*)?")
+CLAIM_RELEASE_LINE = re.compile(r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) reason=(.*)")
 VERDICT_LINE = re.compile(r"\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})`?"
                           r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = datetime.timedelta(minutes=45)  # the longest lease a claim line can hold
@@ -627,7 +629,8 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
 
     Refuses while a hold is in force (no later `HOLD-RELEASED` by its owner, `until` not passed);
     while another reviewer's claim on `sha` is unexpired (at most `CLAIM_LEASE` after it was
-    posted) and that reviewer has posted no verdict at `sha` since; and when a `**REQUEST_CHANGES**`
+    posted) and that reviewer has posted no verdict at `sha` or `CLAIM-RELEASED` for `sha` since;
+    and when a `**REQUEST_CHANGES**`
     at `sha` is not cleared by a strictly later `**APPROVE**` at `sha` from the same labelled
     reviewer or containing an unfenced `Supersedes:` line naming that reviewer with a non-empty
     reason (or any non-empty `Supersedes: <reason>` when unlabelled). A verdict names its reviewer
@@ -667,7 +670,8 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
 
     holds: list[tuple[tuple[int, int], str, str, str, ReviewPost]] = []
     releases: list[tuple[tuple[int, int], str]] = []
-    claims: list[tuple[int, str, str, ReviewPost]] = []
+    claims: list[tuple[tuple[int, int], str, str, ReviewPost]] = []
+    claim_releases: list[tuple[tuple[int, int], str]] = []
     advisories: list[str] = []
     for index, post in enumerate(posts):
         free_text = []
@@ -679,7 +683,10 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                 releases.append(((index, number), release[1]))
             elif claim := CLAIM_LINE.fullmatch(line):
                 if claim[1] == sha:
-                    claims.append((index, claim[2], claim[3], post))
+                    claims.append(((index, number), claim[2], claim[3], post))
+            elif claim_release := CLAIM_RELEASE_LINE.fullmatch(line):
+                if claim_release[1] == sha:
+                    claim_releases.append(((index, number), claim_release[2]))
             elif LEGACY_HOLD.search(raw):
                 free_text.append(raw.strip())
         start = posts[newest_approval].posted if newest_approval is not None else since
@@ -693,12 +700,15 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             refusals.append(f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
                             f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`")
 
-    for index, by, until, post in claims:
+    for position, by, until, post in claims:
         if by == reviewer:
+            continue
+        if any(release_by == by and later > position for later, release_by in claim_releases):
             continue
         expires = min(_record_time(until), _posted_time(post) + CLAIM_LEASE)
         if expires <= now:
             continue
+        index = position[0]
         mention = re.compile(rf"(?<![\w-]){re.escape(by)}(?![\w-])")
         if any(later >= index and (verdict[2] == by if verdict[2] else
                                    bool(mention.search(verdict_post.body)))
@@ -707,7 +717,8 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
         hint = "" if reviewer else " (pass --reviewer ID if the claim is yours)"
         refusals.append(f"`{by}` claims review of {sha[:12]} until "
                         f"{expires.strftime('%Y-%m-%dT%H:%MZ')} with no verdict yet ({post.url}); "
-                        f"wait for its verdict or for the claim to expire{hint}")
+                        f"wait for its verdict, for `CLAIM-RELEASED head={sha} by={by} reason=...`, "
+                        f"or for the claim to expire{hint}")
     return refusals, advisories
 
 

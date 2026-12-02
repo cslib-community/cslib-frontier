@@ -64,7 +64,7 @@ theorem bool_toUnary : ComputableInPolyTime Bool.toNat encBool encUnary := of_fi
 indices. Selecting an index does not require a computable choice. -/
 theorem indexed_polynomial_bound {f : ℕ → ℕ → ℕ} {count : ℕ → ℕ}
     (hf : ComputableInPolyTime (fun input => f input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hcount : Cslib.PolynomiallyBounded count) :
     ∃ c d : ℕ, ∀ n i, i < count n → f n i ≤ c * (n + 1) ^ d := by
   obtain ⟨c, d, hf⟩ := hf.polyBounded_length.exists_le
@@ -78,7 +78,7 @@ theorem indexed_polynomial_bound {f : ℕ → ℕ → ℕ} {count : ℕ → ℕ}
 /-- Addition of unary naturals, by concatenating their encodings. -/
 @[fun_prop]
 theorem unary_add : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)
-    (encPair encUnary encUnary) encUnary :=
+    (encProd encUnary encUnary) encUnary :=
   ((ComputableInDegree.fst encUnary encUnary).append
     (ComputableInDegree.snd encUnary encUnary)
     (fun _ => by simp only [encUnary_apply, List.replicate_add])).computableInPolyTime
@@ -86,8 +86,8 @@ theorem unary_add : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)
 /-- Multiplication of unary naturals, by repeated addition. -/
 @[fun_prop]
 theorem unary_mul : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
-    (encPair encUnary encUnary) encUnary := by
-  have hq := fst (encPair encUnary encUnary) encBool
+    (encProd encUnary encUnary) encUnary := by
+  have hq := fst (encProd encUnary encUnary) encBool
   have h := foldlWith_of_bounded_growth (encA := encBool) (encL := encBits) (encB := encUnary)
     (par := fun p : ℕ × ℕ => p.1) (list := fun p => List.replicate p.2 true)
     (step := fun a n _ => n + a) (fst encUnary encUnary)
@@ -100,7 +100,7 @@ theorem unary_mul : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
 /-- The sum of a list of unary naturals, by a left fold of unary additions. -/
 @[fun_prop]
 theorem unary_sum : ComputableInPolyTime List.sum (encList encUnary) encUnary := by
-  have hq := fst (encPair (encList encUnary) encUnary) encUnary
+  have hq := fst (encProd (encList encUnary) encUnary) encUnary
   have h := foldlWith_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
     (encB := encUnary) (par := fun l : List ℕ => l) (list := fun l => l)
     (step := fun _ s a => s + a) id' id' (const 0) (unary_add.comp (hq.snd'.prod (snd _ _)))
@@ -114,15 +114,15 @@ theorem unary_sum : ComputableInPolyTime List.sum (encList encUnary) encUnary :=
 /-- Take the smaller of two unary naturals. -/
 @[fun_prop]
 theorem unary_min : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-    (encPair encUnary encUnary) encUnary :=
+    (encProd encUnary encUnary) encUnary :=
   ComputableInDegree.unary_min.computableInPolyTime
 
 /-- Take the larger of two unary naturals. -/
 @[fun_prop]
 theorem unary_max : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2)
-    (encPair encUnary encUnary) encUnary := by
+    (encProd encUnary encUnary) encUnary := by
   have h : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + (p.2 - p.1))
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   convert h using 1
   funext p
   omega
@@ -138,11 +138,11 @@ theorem unary_beq {α : Type} {input : α ↪ List Bool} {left right : α → �
 /-- The natural-number pairing function, with both arguments and the result in unary. -/
 @[fun_prop]
 theorem unary_pair : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.pair p.1 p.2)
-    (encPair encUnary encUnary) encUnary := by
+    (encProd encUnary encUnary) encUnary := by
   have hleft : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 * p.2 + p.1)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   have hright : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.1 + p.1 + p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   simpa [Nat.pair] using unary_lt.ite' hleft hright
 
 /-- A fixed power of a unary natural. -/

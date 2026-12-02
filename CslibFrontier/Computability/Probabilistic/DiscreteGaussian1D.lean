@@ -227,7 +227,7 @@ private theorem sampleZShift_bound (tail prec : ℕ) :
 
 private theorem computableInPolyTime_sampleZShift :
     ComputableInPolyTime (fun p : ℕ × ℕ => sampleZShift p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   unfold sampleZShift
   have hT := binary_clog_two.comp
     (unary_to_binary.comp (unary_add' (fst encUnary encUnary) (const 3)))
@@ -245,7 +245,7 @@ attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 @[local fun_prop]
 private theorem computableInPolyTime_sampleZRatArg :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZRatArg p.1 p.2)
-      (encPair SampleZInput.enc encIntBin) encRat := by
+      (encProd SampleZInput.enc encIntBin) encRat := by
   fun_prop [sampleZRatArg]
 
 /-- Fixed-point scaled exponent `zFp = ⌊piApprox qBits * r / K⌋` for `sampleZWeightNum`. -/
@@ -274,7 +274,7 @@ private theorem computableInPolyTime_sampleZQBits :
 
 private theorem computableInPolyTime_sampleZZFp :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZZFp p.1 p.2)
-      (encPair SampleZInput.enc encIntBin) encNat := by
+      (encProd SampleZInput.enc encIntBin) encNat := by
   have hpi := computableInPolyTime_piApprox.comp
     (computableInPolyTime_sampleZQBits.comp (fst SampleZInput.enc encIntBin))
   have hK := unary_to_binary.comp
@@ -302,7 +302,7 @@ private theorem sampleZWeightNum_le (inp : SampleZInput) (x : ℤ) :
 
 private theorem computableInPolyTime_sampleZWeightNum :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZWeightNum p.1 p.2)
-      (encPair SampleZInput.enc encIntBin) encNat := by
+      (encProd SampleZInput.enc encIntBin) encNat := by
   have hfst := fst SampleZInput.enc encIntBin
   have hshift := computableInPolyTime_sampleZShiftOfInput.comp hfst
   have hqBits := computableInPolyTime_sampleZQBits.comp hfst
@@ -311,7 +311,7 @@ private theorem computableInPolyTime_sampleZWeightNum :
       (fun p : SampleZInput × ℤ =>
         expNegPow (p.1.prec + sampleZShift p.1.tail p.1.prec) (sampleZZFp p.1 p.2)
           (4 * (p.1.tail + 3) ^ 2))
-      (encPair SampleZInput.enc encIntBin) encNat :=
+      (encProd SampleZInput.enc encIntBin) encNat :=
     ((hqBits.prod computableInPolyTime_sampleZZFp).prod hK).trans computableInPolyTime_expNegPow
   exact ite_decide (condition := fun p : SampleZInput × ℤ => p.1.sSq ≤ 0) (by fun_prop) (const 0)
     (binary_min' (by fun_prop) (binary_div' (binary_add' hraw (by fun_prop)) (by fun_prop)))
@@ -511,7 +511,7 @@ private theorem computableInPolyTime_sampleZBitWidth :
 private theorem computableInPolyTime_sampleZAttempt :
     ComputableInPolyTime
       (fun p : SampleZInput × List Bool => (sampleZIntSpec p.1).attempt p.2)
-      (encPair SampleZInput.enc encBits) (encOption encIntBin) := by
+      (encProd SampleZInput.enc encBits) (encOption encIntBin) := by
   have hfst := fst SampleZInput.enc encBits
   have hsnd := snd SampleZInput.enc encBits
   have hk := computableInPolyTime_sampleZBitWidth.comp hfst
@@ -521,7 +521,7 @@ private theorem computableInPolyTime_sampleZAttempt :
       (fun p : SampleZInput × List Bool =>
         p.1.center.floor - (sampleZRadius p.1 : ℤ) + (Cslib.BitString.binaryValue
           (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))) : ℤ))
-      (encPair SampleZInput.enc encBits) encIntBin := by
+      (encProd SampleZInput.enc encBits) encIntBin := by
     fun_prop
   have hw := (hfst.prod hx).trans computableInPolyTime_sampleZWeightNum
   exact ite_decide (by fun_prop) (ite_decide (by fun_prop) (by fun_prop) (const none))

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Composition
 public import Cslib.Computability.Circuit.Simulation
+public import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Program
 
 /-!
@@ -52,7 +53,10 @@ arguments of a decomposable gate have disjoint scopes
 
 * `Cslib.Circuits.Program.isDecomposableAt_gate_iff`: decomposability of a program with one more
   gate.
-* `Cslib.Circuits.Program.isDecomposableAt_append_iff`: decomposability of a continued program.
+* `Cslib.Circuits.Program.isDecomposableAt_append_iff`,
+  `Cslib.Circuits.Program.decomposesOver_append_iff`: decomposability of a continued program.
+* `Cslib.Circuits.Program.IsDecomposableAt.decomposesOver`: a decomposable program decomposes over
+  pairwise disjoint input supports.
 * `Cslib.Circuits.Program.isDecomposableAt_simulateProgram`: replacing gates by decomposable
   circuits keeps a program decomposable.
 
@@ -260,6 +264,55 @@ theorem Program.isDecomposableAt_append_iff (p : Program σ n g) (feed : Fin k �
   | gate q line ih =>
     rw [append, isDecomposableAt_gate_iff, ih, decomposesOver_gate_iff, and_assoc]
     simp [Line.mapWires, wireSupport_append_appendedWire]
+
+/-- **Decomposability over supports of a continued program.** Continuing `p` by `q` decomposes over
+`S` exactly when `p` does and `q` decomposes over the supports, measured by `S`, of the wires
+feeding it. -/
+theorem Program.decomposesOver_append_iff {j : ℕ} (p : Program σ k g) (feed : Fin j → Wire k g)
+    (q : Program σ j m) (product : σ.Op → Prop) (S : Fin k → Finset (Fin n)) :
+    (p.append feed q).DecomposesOver product S ↔
+      p.DecomposesOver product S ∧
+        q.DecomposesOver product fun i => (p.wireSupport (feed i)).biUnion S := by
+  induction q with
+  | empty => simp [append]
+  | gate q line ih =>
+    rw [append, decomposesOver_gate_iff, ih, decomposesOver_gate_iff, and_assoc]
+    simp [Line.mapWires, wireSupport_append_appendedWire, Finset.biUnion_biUnion]
+
+/-- A decomposable program decomposes over input supports that are pairwise disjoint. -/
+theorem Program.IsDecomposableAt.decomposesOver {q : Program σ k g} {product : σ.Op → Prop}
+    (hq : q.IsDecomposableAt product) {S : Fin k → Finset (Fin n)}
+    (hS : Pairwise fun a b => Disjoint (S a) (S b)) : q.DecomposesOver product S :=
+  fun _ hj _ _ hab => hq.disjoint_scope hS hj hab
+
+/-- One gate decomposes over `S` when, if it is of the given kind, its distinct arguments have
+disjoint supports. -/
+theorem Circuit.decomposesOver_oneGate (op : σ.Op) (args : Fin (σ.Arity op) → Fin k)
+    (product : σ.Op → Prop) (S : Fin k → Finset (Fin n)) :
+    (Circuit.oneGate op args).program.DecomposesOver product S ↔
+      (product op → Pairwise fun a b => Disjoint (S (args a)) (S (args b))) := by
+  simp [Circuit.oneGate, Program.decomposesOver_gate_iff]
+
+/-- Circuits on shared inputs decompose over `S` together exactly when each does. -/
+theorem Circuit.decomposesOver_pi (product : σ.Op → Prop) (S : Fin k → Finset (Fin n)) :
+    ∀ {m : ℕ} (cs : Fin m → Circuit σ k 1),
+      (Circuit.pi cs).program.DecomposesOver product S ↔
+        ∀ j, (cs j).program.DecomposesOver product S
+  | 0, _ => by simp [Circuit.pi]
+  | m + 1, cs => by
+    change ((Circuit.pi fun i => cs i.castSucc).program.append Wire.input
+      (cs (Fin.last m)).program).DecomposesOver _ _ ↔ _
+    rw [Program.decomposesOver_append_iff, decomposesOver_pi product S, Fin.forall_fin_succ']
+    simp
+
+/-- A composition decomposes over `S` exactly when the inner circuit does and the outer one
+decomposes over the supports, measured by `S`, of the inner outputs. -/
+theorem Circuit.decomposesOver_comp {p : ℕ} (d : Circuit σ m p) (c : Circuit σ k m)
+    (product : σ.Op → Prop) (S : Fin k → Finset (Fin n)) :
+    (d.comp c).program.DecomposesOver product S ↔
+      c.program.DecomposesOver product S ∧
+        d.program.DecomposesOver product fun i => (c.program.wireSupport (c.outputs i)).biUnion S :=
+  Program.decomposesOver_append_iff _ _ _ _ _
 
 end Over
 

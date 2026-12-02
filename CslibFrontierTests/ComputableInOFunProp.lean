@@ -38,11 +38,11 @@ example (enc : ℕ ↪ List Bool) (d : ℕ) :
   fun_prop
 
 /-- The encoding of the test inputs. -/
-abbrev eIn : (ℕ × Option ℕ) × ℕ ↪ List Bool := encPair (encPair enc (encOption enc)) enc
+abbrev eIn : (ℕ × Option ℕ) × ℕ ↪ List Bool := encProd (encProd enc (encOption enc)) enc
 
 -- Projections of nested pairs keep the bounds of the projected pair.
 example : ComputableInO (fun p : (ℕ × Option ℕ) × ℕ => (p.2, p.1.1)) (eIn (enc := enc))
-    (encPair enc enc) (fun p => (eIn (enc := enc) p).length + (eIn (enc := enc) p).length)
+    (encProd enc enc) (fun p => (eIn (enc := enc) p).length + (eIn (enc := enc) p).length)
     fun p => (eIn (enc := enc) p).length + (eIn (enc := enc) p).length := by
   fun_prop
 
@@ -54,7 +54,7 @@ example (d : ℕ) : ComputableInO (fun p : (ℕ × Option ℕ) × ℕ => p.1.2.g
 -- A case distinction adds the bounds of the test and of the branch taken.
 example (d : ℕ) : ComputableInO
     (fun p : (ℕ × Option ℕ) × ℕ => if p.1.2.isSome then (p.1.2.getD d, p.2) else (p.2, d))
-    (eIn (enc := enc)) (encPair enc enc)
+    (eIn (enc := enc)) (encProd enc enc)
     (fun p => (eIn (enc := enc) p).length + if p.1.2.isSome then
       (eIn (enc := enc) p).length + (eIn (enc := enc) p).length
       else (eIn (enc := enc) p).length + (eIn (enc := enc) p).length)
@@ -66,7 +66,7 @@ example (d : ℕ) : ComputableInO
 -- With unknown bounds, `fun_prop` assembles them, and one `mono` step reaches linear bounds.
 example (d : ℕ) : ComputableInO
     (fun p : (ℕ × Option ℕ) × ℕ => if p.1.2.isSome then (p.1.2.getD d, p.2) else (p.2, d))
-    (eIn (enc := enc)) (encPair enc enc) (fun p => (eIn (enc := enc) p).length)
+    (eIn (enc := enc)) (encProd enc enc) (fun p => (eIn (enc := enc) p).length)
     fun p => (eIn (enc := enc) p).length := by
   refine .mono (by fun_prop) 3 (fun p => ?_) fun p => ?_ <;> split_ifs <;> omega
 
@@ -74,12 +74,12 @@ example (d : ℕ) : ComputableInO
 theorem square_inO {g : ℕ → ℕ} (h : ComputableInO g enc enc
     (fun n => (enc n).length * (enc n).length) fun n => (enc n).length) :
     ComputableInO (fun p : (ℕ × Option ℕ) × ℕ => (g p.1.1, p.2)) (eIn (enc := enc))
-      (encPair enc enc) (fun p => ((eIn (enc := enc) p).length + 1) ^ 2)
+      (encProd enc enc) (fun p => ((eIn (enc := enc) p).length + 1) ^ 2)
       fun p => (eIn (enc := enc) p).length := by
   refine .mono (by fun_prop) 4 (fun p => ?_) fun p => ?_
   all_goals
     have h₁ : (enc p.1.1).length ≤ (eIn (enc := enc) p).length := by
-      simp only [eIn, length_encPair]; omega
+      simp only [eIn, length_encProd]; omega
   · have := Nat.mul_le_mul h₁ h₁
     nlinarith
   · omega

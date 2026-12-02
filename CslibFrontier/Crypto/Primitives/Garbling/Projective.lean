@@ -68,14 +68,14 @@ is projective in the sense of [BellareHoangRogaway2012], §3.2, in one fixed lay
 
 /-- `En` runs in polynomial time. -/
 theorem projectiveEncode_polyTime :
-    ComputableInPolyTime (fun (e, x) => projectiveEncode e x) (encPair encBits encBits)
+    ComputableInPolyTime (fun (e, x) => projectiveEncode e x) (encProd encBits encBits)
       encBits := by
   have htoken : ComputableInPolyTime
       (fun p : (List Bool × List Bool) × ℕ =>
         projectiveToken p.1.1 p.1.2.length p.2 (p.1.2.getD p.2 false))
-      (encPair (encPair encBits encBits) encUnary) encBits := by
+      (encProd (encProd encBits encBits) encUnary) encBits := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair (encPair encBits encBits) encUnary)
+      (encIn := encProd (encProd encBits encBits) encUnary)
     have he := hp.fst'.fst'
     have hx := hp.fst'.snd'
     have hn := ComputableInPolyTime.length_bits.comp hx
@@ -87,9 +87,9 @@ theorem projectiveEncode_polyTime :
     exact ComputableInPolyTime.bitsRowWithInput hwidth
       (hbit.ite (ComputableInPolyTime.unary_add' hrow (.const 1)) hrow) he
   have htokens := ComputableInPolyTime.mapWith htoken
-    (ComputableInPolyTime.id' (encIn := encPair encBits encBits))
+    (ComputableInPolyTime.id' (encIn := encProd encBits encBits))
     (show ComputableInPolyTime (fun p : List Bool × List Bool => List.range p.2.length)
-      (encPair encBits encBits) (encList encUnary) from by fun_prop)
+      (encProd encBits encBits) (encList encUnary) from by fun_prop)
   exact ComputableInPolyTime.bitsFlatten htokens
 
 /-- The projective encoding of `x` is the concatenation of the tokens of its bits. -/

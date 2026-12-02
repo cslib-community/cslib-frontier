@@ -468,7 +468,7 @@ theorem uniform_bool [Finite Operation] (input : α ↪ List Bool) :
 /-- One bounded-prefix external query `(op, q)` reading at most `limit` reply bits runs in
 `4 * q.length + 2 * limit + 6` steps. -/
 theorem query_take_pair [Finite Operation] (op : Operation) :
-    ComputesOracleInTimeOn (encPair encBits encUnary) encBits
+    ComputesOracleInTimeOn (encProd encBits encUnary) encBits
       (fun request : List Bool × ℕ => 4 * request.1.length + 2 * request.2 + 6)
       (fun request => List.take request.2 <$>
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool)
@@ -797,7 +797,7 @@ theorem ComputesOracleInTimeOn.query_take {Operation α : Type} [DecidableEq Ope
     [Finite Operation] (op : Operation) {input : α ↪ List Bool}
     {request : α → List Bool} {limit : α → ℕ} {tf sf : α → ℕ}
     (hprepare : ComputableInTimeAndSpace (fun a => (request a, limit a))
-      input (encPair encBits encUnary) tf sf) :
+      input (encProd encBits encUnary) tf sf) :
     ComputesOracleInTimeOn input encBits
       (fun a => 2 * tf a + (4 * (request a).length + 2 * limit a + 6) + 4)
       (fun a => List.take (limit a) <$>
@@ -898,9 +898,9 @@ namespace ComputesOracleInTime
 variable {Operation β : Type} [DecidableEq Operation] {output : β ↪ List Bool}
   {t t₁ t₂ : ℕ → ℕ → ℕ} {program program' : ℕ → List Bool → WordOracleComp Operation β}
 
-/-- Expose the underlying `ComputesOracleInTimeOn` certificate on `encPair encUnary encBits`. -/
+/-- Expose the underlying `ComputesOracleInTimeOn` certificate on `encProd encUnary encBits`. -/
 theorem on (h : ComputesOracleInTime output t program) :
-    ComputesOracleInTimeOn (encPair encUnary encBits) output
+    ComputesOracleInTimeOn (encProd encUnary encBits) output
       (fun input => t input.1 input.2.length) (fun input => program input.1 input.2) := h
 
 /-- Enlarging a parameterized step schedule preserves halting oracle realization unconditionally. -/
@@ -955,10 +955,10 @@ theorem isOraclePPT_iff_exists_polyBounded_computesOracleInTime
     refine ⟨fun n m => c * 2 ^ d * (n + m + 1) ^ d,
       PolyBounded.of_forall_le (c * 2 ^ d) d (fun p => le_rfl), ?_⟩
     refine hcomp.mono fun input => (hle input).trans ?_
-    have hsize : (encPair encUnary encBits input).length + 1 ≤
+    have hsize : (encProd encUnary encBits input).length + 1 ≤
         2 * (input.1 + input.2.length + 1) := by
       enc_len
-    calc c * ((encPair encUnary encBits input).length + 1) ^ d
+    calc c * ((encProd encUnary encBits input).length + 1) ^ d
         ≤ c * (2 * (input.1 + input.2.length + 1)) ^ d :=
           Nat.mul_le_mul_left c (Nat.pow_le_pow_left hsize d)
       _ = c * 2 ^ d * (input.1 + input.2.length + 1) ^ d := by

@@ -63,7 +63,7 @@ theorem probeParent_ppt {observe : Result → Bool}
   have assemble := (((ComputableInPolyTime.optionSome encBool).comp
     (hobs.comp serviceParty.replyDecoder.computableInPolyTime)).encoding_comp).prod
     (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) ([] : Word))
-  have hc : IsOraclePPTOn eX (encPair encBits encBits) call := hq.map assemble
+  have hc : IsOraclePPTOn eX (encProd encBits encBits) call := hq.map assemble
   let branches : iE.Channel → X → WordOracleComp iI.Channel (Word × Word) := fun c =>
     match c with
     | .inl _ => call
@@ -73,12 +73,12 @@ theorem probeParent_ppt {observe : Result → Bool}
   have h := IsOraclePPTOn.finite_cases (branch := branches) htag (by
     rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
     · exact hc
-    · exact (ComputableInPolyTime.const (encIn := eX) (encOut := encPair encBits encBits)
+    · exact (ComputableInPolyTime.const (encIn := eX) (encOut := encProd encBits encBits)
         (raw.reply (), ([] : Word))).isPPTOn.isOraclePPTOn)
   refine ⟨{ codec := fun _ _ => punitWordCodec
             init := (ComputableInPolyTime.const (encIn := encPPTParam 1)
                (encOut := encBits) []).isPPTOn
-            normalize := ComputableInPolyTime.const (encIn := encPair (encPPTParam 1) encBits) []
+            normalize := ComputableInPolyTime.const (encIn := encProd (encPPTParam 1) encBits) []
             growth _ _ := 0
             growth_poly := PolyBounded.const 0
             handle := ?_
@@ -114,7 +114,7 @@ theorem combine {channel : Type} [DecidableEq channel]
       let x ← f e
       let y ← g e
       return op x y) := by
-  let D := encPair encEnvParam encBool
+  let D := encProd encEnvParam encBool
   have keep := (ComputableInPolyTime.snd encEnvParam encBool).comp
     (ComputableInPolyTime.fst D encBool)
   have finish := (ComputableInPolyTime.of_finite (encOut := encBool)
@@ -160,7 +160,7 @@ abbrev parent (checkWord : Bool) := Caller.probeParent (observe checkWord)
 
 private theorem observe_ppt (checkWord : Bool) :
     ComputableInPolyTime (observe checkWord) Child.party.reply encBool := by
-  let pair := encPair encBits encBits
+  let pair := encProd encBits encBits
   have val : ComputableInPolyTime (fun r : Option Result => r.getD ([],[])) (encOption pair) pair :=
     ComputableInPolyTime.id'.optionGetDWithInput (.const ([],[]))
   have head := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false

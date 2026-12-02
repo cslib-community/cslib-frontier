@@ -63,7 +63,7 @@ def chunkResidues (k n : ℕ) (flat : List ℕ) : List (List ℕ) :=
 
 /-- The decoder of sample words `encodeSample (A, b)`: the expanded rows of `A` and the flattened
 residues of `b`. -/
-def sampleDecoder : Decoder (encPair encBits (encList encNat)) :=
+def sampleDecoder : Decoder (encProd encBits (encList encNat)) :=
   Decoder.pair Decoder.bits (Decoder.list Decoder.nat)
 
 /-- Reading the entries of the expanded rows of an encoded module matrix gives the residue lists of
@@ -120,12 +120,12 @@ theorem entryResidues {d k n : α → ℕ} {rows : α → List (List ℕ)}
     ComputableInPolyTime (fun x => Cslib.Crypto.ModuleLWE.entryResidues (d x) (k x) (n x) (rows x))
       input (encList Cslib.Crypto.encPolyVecResidues) := by
   unfold Cslib.Crypto.ModuleLWE.entryResidues
-  let I := encPair (encPair input encUnary) encUnary
+  let I := encProd (encProd input encUnary) encUnary
   have hn' : ComputableInPolyTime (fun p : ((α × ℕ) × ℕ) × ℕ => n p.1.1.1)
-      (encPair I encUnary) encUnary := hn.comp (by fun_prop)
+      (encProd I encUnary) encUnary := hn.comp (by fun_prop)
   have hcoeff : ComputableInPolyTime (fun p : ((α × ℕ) × ℕ) × ℕ =>
       ((rows p.1.1.1).getD (p.2 + n p.1.1.1 * p.1.1.2) []).getD (n p.1.1.1 * p.1.2) 0)
-      (encPair I encUnary) encNat :=
+      (encProd I encUnary) encNat :=
     listGetDWithInput (listGetDWithInput (hrows.comp (by fun_prop))
       (unary_add' (by fun_prop) (unary_mul' hn' (by fun_prop))) [])
       (unary_mul' hn' (by fun_prop)) 0
@@ -134,7 +134,7 @@ theorem entryResidues {d k n : α → ℕ} {rows : α → List (List ℕ)}
     mapWithInput (range.comp (hn.comp (by fun_prop))) hcoeff
   have hrow : ComputableInPolyTime (fun p : α × ℕ => (List.range (k p.1)).map fun j =>
       (List.range (n p.1)).map fun t => ((rows p.1).getD (t + n p.1 * p.2) []).getD (n p.1 * j) 0)
-      (encPair input encUnary) Cslib.Crypto.encPolyVecResidues :=
+      (encProd input encUnary) Cslib.Crypto.encPolyVecResidues :=
     mapWithInput (range.comp (hk.comp (by fun_prop))) hpoly
   exact mapWithInput (range.comp hd) hrow
 
@@ -148,11 +148,11 @@ theorem chunkResidues {k n : α → ℕ} {flat : α → List ℕ}
   unfold Cslib.Crypto.ModuleLWE.chunkResidues
   have hcoeff : ComputableInPolyTime
       (fun p : (α × ℕ) × ℕ => (flat p.1.1).getD (p.2 + n p.1.1 * p.1.2) 0)
-      (encPair (encPair input encUnary) encUnary) encNat :=
+      (encProd (encProd input encUnary) encUnary) encNat :=
     listGetDWithInput (hflat.comp (by fun_prop))
       (unary_add' (by fun_prop) (unary_mul' (hn.comp (by fun_prop)) (by fun_prop))) 0
   have hpoly : ComputableInPolyTime (fun p : α × ℕ => (List.range (n p.1)).map fun t =>
-      (flat p.1).getD (t + n p.1 * p.2) 0) (encPair input encUnary) (encList encNat) :=
+      (flat p.1).getD (t + n p.1 * p.2) 0) (encProd input encUnary) (encList encNat) :=
     mapWithInput (range.comp (hn.comp (by fun_prop))) hcoeff
   exact mapWithInput (range.comp hk) hpoly
 

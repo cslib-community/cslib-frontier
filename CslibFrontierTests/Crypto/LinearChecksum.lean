@@ -37,7 +37,7 @@ def xorFamily (key query : List Bool) : List Bool :=
 
 theorem xorFamily_polyTime :
     ComputableInPolyTime (fun pair : List Bool × List Bool => xorFamily pair.1 pair.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.bitsZipWithInput xor (by fun_prop) (by fun_prop)
 
 theorem xorFamily_length (key query : List Bool) (h : query.length = key.length) :

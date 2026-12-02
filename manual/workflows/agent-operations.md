@@ -94,7 +94,7 @@ force (`until` has not passed and its owner has posted no later `HOLD-RELEASED b
 reason=<text>` line; `by=maintainer` or `by=SamuelSchlesinger` releases an `owner=maintainer`
 hold); while another reviewer's `CLAIM review head=<approved-head> by=<id> until=<time>` is
 unexpired (never more than 45 minutes after it was posted) and that reviewer has posted no
-verdict at the head since; and when a `**REQUEST_CHANGES** at <approved-head>` verdict is not
+verdict at the head or `CLAIM-RELEASED head=<approved-head> by=<id> reason=<text>` since; and when a `**REQUEST_CHANGES** at <approved-head>` verdict is not
 cleared by a later `**APPROVE**` at that head from the same reviewer or with an unfenced
 `Supersedes: <reviewer-id> — <reason>` line (`-` and `:` separators also accepted, or
 `Supersedes: <reason>` when the `**REQUEST_CHANGES**` is unlabelled). A verdict is a post whose first non-empty line

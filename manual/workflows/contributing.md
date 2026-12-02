@@ -122,6 +122,18 @@ preserve the mathematical claim and resource bounds, and complete the cleanup af
 contribution before approval. Deferral requires the exceptional disposition described in
 [Improving library ergonomics](../../AGENTS.md#improving-library-ergonomics).
 
+For proactive improvement work, run a read-only triage pass over candidates from
+`python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30` (checking open PRs with
+`gh pr list --state open --limit 300 --json number,isDraft,title,files` and recent refactors with
+`git log -n 30 --grep='^refactor' --oneline -- <dir>` first so fleets do not collide or re-triage
+the same files). Group sibling declarations in the same file or directory, classify each candidate
+as substantial incidental length, essential length or API-blocked length, skip the essential and
+API-blocked proofs, and assign or start refactors only on those long for bad reasons
+([targeting long proofs](../../policy/workflow.md#targeting-long-proofs)). Fix the underlying cause
+and sibling proofs that share it, remove helpers and imports left unused, and report the diagnosis,
+before/after proof-body lines (`python3 scripts/proof_lengths.py --file-totals origin/main`),
+elaboration cost and what remains long.
+
 Write the PR for a contributor who has not followed the task. Introduce the setting, central
 idea and what the change enables, using the
 [PR-writing guidance](../../AGENTS.md#writing-in-issues-and-prs). Explain important
