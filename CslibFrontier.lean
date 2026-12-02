@@ -6341,6 +6341,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingQuantitative
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 public import CslibFrontier.Computability.Communication.Equality
+public import CslibFrontier.Languages.Electrical.TwoPort
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
 public import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Parity
@@ -11441,6 +11442,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncat
 public import CslibFrontier.Foundations.Data.Option
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.StepDispatch
 public import CslibFrontier.Algorithms.PlantedClique.Encoding
+public import CslibFrontier.Languages.Electrical.Port
 public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Iteration
