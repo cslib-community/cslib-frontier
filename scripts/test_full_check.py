@@ -283,6 +283,20 @@ class WorkflowParityTests(unittest.TestCase):
         report = steps["Open or update the failure issue"]
         self.assertEqual(report["if"], "failure() && github.event_name == 'schedule'")
         self.assertGreater(names.index(report["name"]), names.index("lake lint"))
+        self.assertEqual(steps["lake build"]["id"], "build")
+        reports = {
+            "Security premise report": "python3 -B scripts/check_security_premises.py --report",
+            "Reduction witness report": "python3 -B scripts/check_reduction_witnesses.py --report",
+            "Named assumptions report": "python3 -B scripts/check_hardness_assumptions.py --report",
+        }
+        for name, command in reports.items():
+            with self.subTest(report=name):
+                self.assertEqual(steps[name]["run"], command)
+                self.assertEqual(steps[name]["continue-on-error"], "true")
+                self.assertEqual(steps[name]["if"],
+                                 "${{ !cancelled() && steps.build.outcome == 'success' }}")
+                self.assertGreater(names.index(name), names.index("lake lint"))
+                self.assertLess(names.index(name), names.index(report["name"]))
 
     def test_fused_build_tooling_gates_and_push_only_advisory_reports(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
