@@ -35,7 +35,7 @@ existing programs, with native deterministic replay certificates stated separate
 
 * `Cslib.Crypto.Homomorphic.Scheme.eval_encryptBits_eq_map_coins`: exact bit-encryption law.
 * `Cslib.Crypto.Homomorphic.Scheme.eval_spliceEncryptedBit_eq_map_coins`: exact splice law on the
-  actual plaintext bits. The padded law permits a longer allocated block.
+  actual plaintext bits.
 -/
 
 public section
@@ -105,21 +105,6 @@ theorem eval_spliceEncryptedBit_eq_map_coins (E : Scheme)
     List.length_replicate, PMF.bind_map, Function.comp_def, Nat.add_mul]
   simpa only [spliceEncryptedBitCoins, PMF.map, Function.comp_def] using
     (BitString.uniformList_map_split _ _ _).symm
-
-/-- Padding the complete splice tape preserves its exact law. -/
-theorem eval_spliceEncryptedBit_eq_map_coins_of_le (E : Scheme)
-    (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (n encCoins budget : ℕ) (pk : List Bool) (before : ℕ) (after challenge : List Bool)
-    (hencrypt : ∀ bit ∈ List.replicate before false ++ after, ProbComp.eval (E.encrypt n pk bit) =
-      (BitString.uniformList encCoins).map (evaluate (n, pk, bit)))
-    (hbudget : (before + after.length) * encCoins ≤ budget) :
-    ProbComp.eval (E.spliceEncryptedBit n pk before after challenge) =
-      (BitString.uniformList budget).map (fun tape =>
-        spliceEncryptedBitCoins evaluate n encCoins pk before after challenge
-          (tape.take ((before + after.length) * encCoins))) := by
-  rw [E.eval_spliceEncryptedBit_eq_map_coins evaluate n encCoins pk before after challenge hencrypt,
-    ← BitString.uniformList_take hbudget, PMF.map_comp]
-  rfl
 
 /-- Native replay charges all supplied words and the unary component budget. -/
 @[fun_prop] theorem computableInPolyTime_encryptBitsCoins

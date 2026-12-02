@@ -181,14 +181,17 @@ private theorem splice_bit_law (E : Scheme)
     ProbComp.eval (E.spliceEncryptedBit n pk cut suffix challenge) =
       (BitString.uniformList budget).map fun t => Scheme.spliceEncryptedBitCoins evalE n w pk
         cut suffix challenge (t.take ((cut + suffix.length) * w)) := by
-  apply E.eval_spliceEncryptedBit_eq_map_coins_of_le evalE n w budget pk cut suffix challenge
-    _ hbudget
-  intro b hb
-  rcases List.mem_append.mp hb with hf | hs
-  · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hf
-    exact h _ (List.mem_append_left _ ht)
-  · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hs
-    exact h _ (List.mem_append_right _ ht)
+  trans (BitString.uniformList ((cut + suffix.length) * w)).map
+    (spliceEncryptedBitCoins evalE n w pk cut suffix challenge)
+  · apply E.eval_spliceEncryptedBit_eq_map_coins
+    intro b hb
+    rcases List.mem_append.mp hb with hf | hs
+    · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hf
+      exact h _ (List.mem_append_left _ ht)
+    · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hs
+      exact h _ (List.mem_append_right _ ht)
+  · rw [← BitString.uniformList_take hbudget, PMF.map_comp]
+    rfl
 
 /-- The exact splice law from the primitive encryptions reached before and after the supplied
 challenge, with one fresh block for each executed bit. -/
