@@ -185,37 +185,6 @@ theorem circuitData_polyTime :
       encValidCircuit encCircuitData :=
   .of_eq fun _ => rfl
 
-@[local fun_prop]
-private theorem validCircuit_val_polyTime :
-    ComputableInPolyTime (Subtype.val : ValidCircuit → ConventionalCircuit) encValidCircuit
-      encConventionalCircuit :=
-  .of_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem conventionalCircuit_n_polyTime :
-    ComputableInPolyTime ConventionalCircuit.n encConventionalCircuit encUnary :=
-  (ComputableInPolyTime.of_eq (encIn := encConventionalCircuit) (encOut := encCircuitData)
-    fun _ => rfl).fst'
-
-@[local fun_prop]
-private theorem conventionalCircuit_m_polyTime :
-    ComputableInPolyTime ConventionalCircuit.m encConventionalCircuit encUnary :=
-  (ComputableInPolyTime.of_eq (encIn := encConventionalCircuit) (encOut := encCircuitData)
-    fun _ => rfl).snd'.fst'
-
-@[local fun_prop]
-private theorem conventionalCircuit_gateList_polyTime :
-    ComputableInPolyTime ConventionalCircuit.gateList encConventionalCircuit
-      (encList (encProd encNat (encProd encNat encBits))) :=
-  (ComputableInPolyTime.of_eq (encIn := encConventionalCircuit) (encOut := encCircuitData)
-    fun _ => rfl).snd'.snd'
-
-@[local fun_prop]
-private theorem conventionalCircuit_q_polyTime :
-    ComputableInPolyTime ConventionalCircuit.q encConventionalCircuit encUnary := by
-  simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp conventionalCircuit_gateList_polyTime
-
 /-! ### Evaluating conventional circuits -/
 
 /-- The truth table of a gate read from its four bits, listed as in
@@ -260,17 +229,24 @@ theorem wires_polyTime :
     simp only [wires_eq_foldl _ _ le_rfl,
       List.take_of_length_le (show f.val.gateList.length ≤ f.val.q by simp)]
   rw [heq]
+  have hd := circuitData_polyTime.comp (ComputableInPolyTime.fst encValidCircuit encBits)
+  have := hd.fst'
   refine ComputableInPolyTime.foldl_of_bounded_growth
     (encL := encList (encProd encNat (encProd encNat encBits)))
     (encA := encProd encNat (encProd encNat encBits)) (growth := 1)
-    (by polytime) (by polytime) (by polytime [wireStep]) fun _ _ => by simp [wireStep]
+    hd.snd'.snd' (by polytime) (by polytime [wireStep]) fun _ _ => by simp [wireStep]
 
 /-- **The semantics** `evalCirc` of a valid circuit on an input, the semantics `ev` of the
 garbling schemes over conventional circuits, is computed in polynomial time. -/
 theorem evalCirc_polyTime :
     ComputableInPolyTime (fun (f, x) => f.val.evalCirc x) (encProd encValidCircuit encBits)
       encBits := by
+  have hd := circuitData_polyTime.comp (ComputableInPolyTime.fst encValidCircuit encBits)
   have := wires_polyTime
+  have := hd.fst'
+  have := hd.snd'.fst'
+  have hq := (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
+  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
   polytime [ConventionalCircuit.evalCirc]
 
 namespace Topo
@@ -328,6 +304,9 @@ theorem topoData_polyTime :
 /-- The topology `Φ_topo(f)` of a valid circuit is computed in polynomial time from its word: drop
 the truth table of each gate. -/
 theorem phiTopo_polyTime : ComputableInPolyTime phiTopo.phi encValidCircuit encValidTopo := by
+  have := circuitData_polyTime.fst'
+  have := circuitData_polyTime.snd'.fst'
+  have := circuitData_polyTime.snd'.snd'
   refine (by polytime : ComputableInPolyTime (fun f : ValidCircuit =>
       (f.val.n, f.val.m, f.val.gateList.map fun t => (t.1, t.2.1))) encValidCircuit
       encTopoData).of_enc_eq fun f => ?_
