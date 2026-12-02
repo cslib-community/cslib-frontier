@@ -5,6 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Listing
 import Mathlib.Tactic.NormNum
@@ -15,6 +16,8 @@ import Mathlib.Tactic.NormNum
 Two distinct real positions can have equal values. A shorter list still supplies a rank
 above its length by using the stored default.
 -/
+
+set_option linter.privateModule false
 
 open Cslib.RowCompression Finset
 
