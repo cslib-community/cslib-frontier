@@ -33,6 +33,8 @@ one fewer seed because its challenge ciphertext is supplied by the caller.
 * `Cslib.Crypto.Homomorphic.Scheme.eval_encryptKeyLinks_eq_map_coins`: exact padded link law.
 * `Cslib.Crypto.Homomorphic.Scheme.eval_spliceEncryptedKeyLink_eq_map_coins`: one fewer
   component seed at the challenge.
+* `Cslib.Crypto.Homomorphic.Scheme.spliceEncryptedKeyLinkCoins_congr_of_calls`: replacing
+  encryption replies outside the executed calls preserves the replayed splice.
 -/
 
 public section
@@ -128,6 +130,46 @@ fewer component seed; extra capacity within any row is ignored. -/
     (remaining.drop middleSize)
   front ++ middle :: back
 
+variable {evalE altE : (ℕ × List Bool × Bool) → List Bool → List Bool}
+
+private theorem encryptBits_congr {n w : ℕ} {pk bits tape : List Bool}
+    (h : ∀ a ∈ bitEncryptionCalls n w pk bits tape, evalE a.1 a.2 = altE a.1 a.2) :
+    Scheme.encryptBitsCoins evalE n w pk bits tape =
+      Scheme.encryptBitsCoins altE n w pk bits tape := by
+  simp only [Scheme.encryptBitsCoins, ← List.map_uncurry_zip_eq_zipWith]
+  apply List.map_congr_left
+  intro pair hp
+  exact h _ (List.mem_map_of_mem hp)
+
+/-- Replace the bit encryptor on one key chain when its replies agree on that chain's actual
+plaintexts and seed slices. -/
+theorem encryptKeyLinksCoins_congr_of_calls {n w cap : ℕ} {zero : Bool}
+    {keys : List (List Bool × List Bool)} {tape : List Bool}
+    (h : ∀ a ∈ keyLinkEncryptionCalls n w cap zero keys tape, evalE a.1 a.2 = altE a.1 a.2) :
+    Scheme.encryptKeyLinksCoins evalE n w cap zero keys tape =
+      Scheme.encryptKeyLinksCoins altE n w cap zero keys tape := by
+  simp only [Scheme.encryptKeyLinksCoins, ← List.map_uncurry_zip_eq_zipWith]
+  apply List.map_congr_left
+  intro pair hp
+  apply encryptBits_congr
+  exact fun a ha => h a (List.mem_flatMap.mpr ⟨pair, hp, ha⟩)
+
+/-- A splice preserves its output when the replacement evaluator agrees on each actual
+encryption. The inserted challenge passes through unchanged in both executions. -/
+theorem spliceEncryptedKeyLinkCoins_congr_of_calls {n w cap cut : ℕ}
+    {before after : List (List Bool × List Bool)} {pred next : List Bool × List Bool}
+    {challenge tape : List Bool}
+    (h : ∀ a ∈ spliceEncryptionCalls n w cap before pred next after cut tape,
+      evalE a.1 a.2 = altE a.1 a.2) :
+    Scheme.spliceEncryptedKeyLinkCoins evalE n w cap before pred next after cut challenge tape =
+      Scheme.spliceEncryptedKeyLinkCoins altE n w cap before pred next after cut
+        challenge tape := by
+  simp only [spliceEncryptionCalls, spliceBitEncryptionCalls, List.forall_mem_append] at h
+  obtain ⟨hf, ⟨hl, hr⟩, hb⟩ := h
+  simp only [Scheme.spliceEncryptedKeyLinkCoins, Scheme.spliceEncryptedBitCoins,
+    encryptKeyLinksCoins_congr_of_calls hf, encryptKeyLinksCoins_congr_of_calls hb,
+    encryptBits_congr hl, encryptBits_congr hr]
+
 private theorem splice_bit_law (E : Scheme)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (n w budget : ℕ) (pk : List Bool) (cut : ℕ)
@@ -139,17 +181,14 @@ private theorem splice_bit_law (E : Scheme)
     ProbComp.eval (E.spliceEncryptedBit n pk cut suffix challenge) =
       (BitString.uniformList budget).map fun t => Scheme.spliceEncryptedBitCoins evalE n w pk
         cut suffix challenge (t.take ((cut + suffix.length) * w)) := by
-  trans (BitString.uniformList ((cut + suffix.length) * w)).map
-    (spliceEncryptedBitCoins evalE n w pk cut suffix challenge)
-  · apply E.eval_spliceEncryptedBit_eq_map_coins_of_mem
-    intro b hb
-    rcases List.mem_append.mp hb with hf | hs
-    · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hf
-      exact h _ (List.mem_append_left _ ht)
-    · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hs
-      exact h _ (List.mem_append_right _ ht)
-  · rw [← BitString.uniformList_take hbudget, PMF.map_comp]
-    rfl
+  apply E.eval_spliceEncryptedBit_eq_map_coins_of_le evalE n w budget pk cut suffix challenge
+    _ hbudget
+  intro b hb
+  rcases List.mem_append.mp hb with hf | hs
+  · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hf
+    exact h _ (List.mem_append_left _ ht)
+  · obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hs
+    exact h _ (List.mem_append_right _ ht)
 
 /-- The exact splice law from the primitive encryptions reached before and after the supplied
 challenge, with one fresh block for each executed bit. -/

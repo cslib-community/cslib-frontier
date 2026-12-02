@@ -27,44 +27,6 @@ variable {evalE altE : (ℕ × List Bool × Bool) → List Bool → List Bool}
   {evalCh altCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
   (evalK : ℕ → List Bool → List Bool × List Bool)
 
-private theorem encryptBits_congr {n w : ℕ} {pk bits tape : List Bool}
-    (h : ∀ a ∈ bitEncryptionCalls n w pk bits tape, evalE a.1 a.2 = altE a.1 a.2) :
-    Scheme.encryptBitsCoins evalE n w pk bits tape =
-      Scheme.encryptBitsCoins altE n w pk bits tape := by
-  simp only [Scheme.encryptBitsCoins, ← List.map_uncurry_zip_eq_zipWith]
-  apply List.map_congr_left
-  intro pair hp
-  exact h _ (List.mem_map_of_mem hp)
-
-/-- Replace the bit encryptor on one key chain when its replies agree on that chain's actual
-plaintexts and seed slices. -/
-theorem encryptKeyLinksCoins_congr_of_calls {n w cap : ℕ} {zero : Bool}
-    {keys : List (List Bool × List Bool)} {tape : List Bool}
-    (h : ∀ a ∈ keyLinkEncryptionCalls n w cap zero keys tape, evalE a.1 a.2 = altE a.1 a.2) :
-    Scheme.encryptKeyLinksCoins evalE n w cap zero keys tape =
-      Scheme.encryptKeyLinksCoins altE n w cap zero keys tape := by
-  simp only [Scheme.encryptKeyLinksCoins, ← List.map_uncurry_zip_eq_zipWith]
-  apply List.map_congr_left
-  intro pair hp
-  apply encryptBits_congr
-  exact fun a ha => h a (List.mem_flatMap.mpr ⟨pair, hp, ha⟩)
-
-/-- A splice preserves its output when the replacement evaluator agrees on each actual
-encryption. The inserted challenge passes through unchanged in both executions. -/
-theorem spliceEncryptedKeyLinkCoins_congr_of_calls {n w cap cut : ℕ}
-    {before after : List (List Bool × List Bool)} {pred next : List Bool × List Bool}
-    {challenge tape : List Bool}
-    (h : ∀ a ∈ spliceEncryptionCalls n w cap before pred next after cut tape,
-      evalE a.1 a.2 = altE a.1 a.2) :
-    Scheme.spliceEncryptedKeyLinkCoins evalE n w cap before pred next after cut challenge tape =
-      Scheme.spliceEncryptedKeyLinkCoins altE n w cap before pred next after cut
-        challenge tape := by
-  simp only [spliceEncryptionCalls, spliceBitEncryptionCalls, List.forall_mem_append] at h
-  obtain ⟨hf, ⟨hl, hr⟩, hb⟩ := h
-  simp only [Scheme.spliceEncryptedKeyLinkCoins, Scheme.spliceEncryptedBitCoins,
-    encryptKeyLinksCoins_congr_of_calls hf, encryptKeyLinksCoins_congr_of_calls hb,
-    encryptBits_congr hl, encryptBits_congr hr]
-
 /-- The public key, secret key, ciphertext and saved state length bounds for the output of an
 actual native component call. A Boolean guess requires no variable-length envelope. -/
 @[expose] def GameCall.outputBound (evalK : ℕ → List Bool → List Bool × List Bool)
@@ -98,7 +60,7 @@ private theorem zero_congr (p : ModLeveledGameParameters) (pk tape)
       p.zeroChoiceArg evalK evalE pk tape = p.zeroChoiceArg evalK altE pk tape := by
   let j := p.zeroChoiceJob pk tape
   have hlen := sizeMax_congr h
-  have hout := encryptKeyLinksCoins_congr_of_calls h
+  have hout := Scheme.encryptKeyLinksCoins_congr_of_calls h
   constructor
   · simp only [ModLeveledChoiceJob.zeroSize, ModLeveledChoiceJob.zeroLinkMax, hlen]
   · simp only [zeroChoiceArg, ModLeveledChoiceJob.zeroArtifact, hout]
@@ -169,7 +131,8 @@ private theorem guess_congr (P D : ℕ → ℕ) (time : Bool) (charge : GameCall
         List.forall_mem_append, List.forall_mem_map] at h
       have he : ∀ a ∈ (job x).encryptionCalls, evalE a.1 a.2 = altE a.1 a.2 := h.1
       have hs := sizeMax_congr he
-      have ha := spliceEncryptedKeyLinkCoins_congr_of_calls (challenge := (job x).challenge) he
+      have ha := Scheme.spliceEncryptedKeyLinkCoins_congr_of_calls
+        (challenge := (job x).challenge) he
       have args : testArg evalE x = testArg altE x := by
         simp only [testArg, ModLinkGuessJob.artifact, ha]
       have ht := test_congr (x.2.1.tail.headD true) (testArg evalE x) charge h.2

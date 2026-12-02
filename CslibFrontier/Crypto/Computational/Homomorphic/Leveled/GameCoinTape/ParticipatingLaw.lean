@@ -182,7 +182,8 @@ private abbrev metadata (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) :=
   (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1
 
 /-- The complete original modular choice law from fresh sampler identities on the selected
-branch of exactly allocated choice tapes. This includes the empty-range zero fallback. -/
+branch of exactly allocated choice tapes, including the empty-range zero fallback. The key
+sampler identity and the secret-key capacity bound apply to every exact-width key seed. -/
 theorem choice_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : List Bool)
     (hkey : ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n))
     (hcap : ∀ s : List Bool, s.length = qK n → (evalK n s).2.length ≤ C n)
@@ -198,7 +199,7 @@ theorem choice_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : 
   let pad := List.replicate (i n) false
   have hpad : pad.length = i n := List.length_replicate
   have hzPad : BitString.binaryValue pad = 0 := BitString.binaryValue_replicate_false _
-  apply eval_modLeveledAdversary_choose_eq_map_coins_of_reachable_zero E adv i D C evalK
+  apply eval_modLeveledAdversary_choose_eq_map_coins E adv i D C evalK
     (fun a seed => zeroLinkChooseCoins evalK evalE evalCh a.1 (D a.1) (C a.1) (qK a.1) (qE a.1)
       a.2 seed) n (qK n) (D n * qK n + (D n * C n * qE n + qCh n)) pk hkey
   · intro enabled
