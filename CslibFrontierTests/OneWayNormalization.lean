@@ -17,7 +17,7 @@ open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 -- Use exactly the existing pair encoding; there is no second framing convention.
 example (bound : ℕ) (word : List Bool) :
     BitString.padWord bound word =
-      encPair encBits encBits (word, List.replicate (2 * (bound - word.length)) false) := rfl
+      encProd encBits encBits (word, List.replicate (2 * (bound - word.length)) false) := rfl
 
 example (word : List Bool) : BitString.padWord 0 word = delimit word := by
   simp [BitString.padWord]

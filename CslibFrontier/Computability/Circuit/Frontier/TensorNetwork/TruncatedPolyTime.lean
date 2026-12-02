@@ -85,23 +85,23 @@ variable {T : Type} (encT : T ↪ List Bool)
 /-- The encoding of the data `(P, ℓ, fl, ζ)` of a specialization: `P` and `ℓ` in unary, the
 coefficients of the modulus and the point in binary. -/
 abbrev encSpecData : ℕ × ℕ × List ℕ × List ℕ ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair (encList encNat) (encList encNat)))
+  encProd encUnary (encProd encUnary (encProd (encList encNat) (encList encNat)))
 
 /-- The encoding of a specialized descriptor: the original descriptor, then the data of the
 specialization. -/
-abbrev encSpecDesc : SpecDesc T ↪ List Bool := encPair encT encSpecData
+abbrev encSpecDesc : SpecDesc T ↪ List Bool := encProd encT encSpecData
 
 variable {encT}
 
 /-- The first `ℓ` coefficients as constant coefficient lists, from `ℓ` in unary. -/
 theorem constCoeffs_polyTime :
     ComputableInPolyTime (fun q : ℕ × List ℕ => constCoeffs q.1 q.2)
-      (encPair encUnary (encList encNat)) encPoly :=
+      (encProd encUnary (encList encNat)) encPoly :=
   ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))
     (ComputableInPolyTime.cons'
       (computableInPolyTime_getD
-        (ComputableInPolyTime.fst (encPair encUnary (encList encNat)) encUnary).snd'
+        (ComputableInPolyTime.fst (encProd encUnary (encList encNat)) encUnary).snd'
         (ComputableInPolyTime.snd _ _))
       (ComputableInPolyTime.const []))
 
@@ -111,7 +111,7 @@ theorem horner_polyTime :
     ComputableInPolyTime
       (fun (((P, ℓ, fl, ζ), c) : (ℕ × ℕ × List ℕ × List ℕ) × List ℕ) =>
         peval P fl (constCoeffs ℓ c) ζ)
-      (encPair encSpecData (encList encNat)) (encList encNat) := by
+      (encProd encSpecData (encList encNat)) (encList encNat) := by
   have hd := ComputableInPolyTime.fst encSpecData (encList encNat)
   have h := computableInPolyTime_peval hd.fst' hd.snd'.snd'.fst'
     (constCoeffs_polyTime.comp
@@ -124,10 +124,10 @@ variable (entry : T → List Bool → List ℕ)
 /-- **The native evaluator of specialized entries**, from a native certificate of the entries:
 evaluate the original entry, then apply Horner's rule in `A_P`. -/
 @[expose] noncomputable def specEntryCertificate
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     NativeCertificate (fun q : SpecDesc T × List Bool => specEntry entry q.1 q.2)
-      (encPair (encSpecDesc encT) encBits) (encList encNat) :=
+      (encProd (encSpecDesc encT) encBits) (encList encNat) :=
   ((NativeCertificate.ofPolyTime horner_polyTime).comp
     ((NativeCertificate.ofPolyTime
         ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))).prod
@@ -143,19 +143,19 @@ theorem specNet_polyTime :
     ComputableInPolyTime
       (fun (((P, ℓ, fl, ζ), G) : (ℕ × ℕ × List ℕ × List ℕ) × DescribedNetwork T) =>
         specNet P ℓ fl ζ G)
-      (encPair encSpecData (encDescribed encT)) (encDescribed (encSpecDesc encT)) := by
-  let encIn := encPair encSpecData (encDescribed encT)
+      (encProd encSpecData (encDescribed encT)) (encDescribed (encSpecDesc encT)) := by
+  let encIn := encProd encSpecData (encDescribed encT)
   have hG := ComputableInPolyTime.snd encSpecData (encDescribed encT)
-  have hs := ComputableInPolyTime.snd encIn (encPair (encList encNat) encT)
-  have h := (ComputableInPolyTime.of_eq (encIn := encPair encUnary
-    (encList (encPair (encList encNat) (encSpecDesc encT))))
+  have hs := ComputableInPolyTime.snd encIn (encProd (encList encNat) encT)
+  have h := (ComputableInPolyTime.of_eq (encIn := encProd encUnary
+    (encList (encProd (encList encNat) (encSpecDesc encT))))
     (encOut := encDescribed (encSpecDesc encT))
     (f := fun p : ℕ × List (List ℕ × SpecDesc T) => (⟨p.1, p.2⟩ : DescribedNetwork (SpecDesc T)))
     fun _ => rfl).comp ((numEdges_polyTime.comp hG).prod
       (ComputableInPolyTime.mapWithInput (f := fun q v => (v.1, (v.2, q.1)))
         (vertices_polyTime.comp hG)
         (hs.fst'.prod (hs.snd'.prod
-          (ComputableInPolyTime.fst encIn (encPair (encList encNat) encT)).fst'))))
+          (ComputableInPolyTime.fst encIn (encProd (encList encNat) encT)).fst'))))
   exact h
 
 /-- **The binary-digit points are polynomial-time**, from the number of coordinates and the
@@ -163,11 +163,11 @@ number of points in unary. -/
 theorem digitPoints_polyTime :
     ComputableInPolyTime
       (fun q : ℕ × ℕ => (List.range q.2).map (FastContraction.digits q.1))
-      (encPair encUnary encUnary) encElems :=
+      (encProd encUnary encUnary) encElems :=
   ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp (ComputableInPolyTime.snd _ _))
     (FastContraction.digits_polyTime.comp
-      ((ComputableInPolyTime.fst (encPair encUnary encUnary) encUnary).fst'.prod
+      ((ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary).fst'.prod
         (ComputableInPolyTime.snd _ _)))
 
 end DescribedNetwork
@@ -177,17 +177,17 @@ theorem interpRecover_polyTime :
     ComputableInPolyTime
       (fun ((P, ℓ, fl, pts, ys) : ℕ × ℕ × List ℕ × List (List ℕ) × List (List ℕ)) =>
         interpRecover P ℓ fl pts ys)
-      (encPair encUnary (encPair encUnary (encPair (encList encNat) (encPair encElems encElems))))
+      (encProd encUnary (encProd encUnary (encProd (encList encNat) (encProd encElems encElems))))
       (encList encNat) := by
-  let encR := encPair encUnary (encPair (encList encNat) (encPair encElems encElems))
+  let encR := encProd encUnary (encProd (encList encNat) (encProd encElems encElems))
   have hP := ComputableInPolyTime.fst encUnary encR
   have hr := ComputableInPolyTime.snd encUnary encR
   have hI := computableInPolyTime_interp hP hr.snd'.fst' hr.snd'.snd'.fst' hr.snd'.snd'.snd'
-  have h1 := ComputableInPolyTime.fst (encPair encUnary encR) encUnary
+  have h1 := ComputableInPolyTime.fst (encProd encUnary encR) encUnary
   have hq : ComputableInPolyTime
       (fun q : (ℕ × ℕ × List ℕ × List (List ℕ) × List (List ℕ)) × ℕ =>
         ((interp q.1.1 q.1.2.2.1 q.1.2.2.2.1 q.1.2.2.2.2).getD q.2 []).getD 0 0 % 2 ^ q.1.1)
-      (encPair (encPair encUnary encR) encUnary) encNat :=
+      (encProd (encProd encUnary encR) encUnary) encNat :=
     computableInPolyTime_mod_two_pow
       (computableInPolyTime_getD
         ((ComputableInPolyTime.listGetD (encA := encList encNat) []).comp
@@ -200,18 +200,18 @@ theorem interpRecover_polyTime :
 /-- The encoding of an input `(P, ℓ, r, G)` of the truncated contraction: `P` and `ℓ` in unary,
 `r` in binary, then the network. -/
 abbrev encTrunc (encT : T ↪ List Bool) : ℕ × ℕ × ℕ × DescribedNetwork T ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair encNat (DescribedNetwork.encDescribed encT)))
+  encProd encUnary (encProd encUnary (encProd encNat (DescribedNetwork.encDescribed encT)))
 
 /-- The encoding of an input `(P, fl, r, G')` of a contraction over `A_P` of specialized
 networks: `P` in unary, the modulus, `r` in binary, then the specialized network. -/
 abbrev encCore (encT : T ↪ List Bool) :
     ℕ × List ℕ × ℕ × DescribedNetwork (SpecDesc T) ↪ List Bool :=
-  encPair encUnary (encPair (encList encNat)
-    (encPair encNat (DescribedNetwork.encDescribed (encSpecDesc encT))))
+  encProd encUnary (encProd (encList encNat)
+    (encProd encNat (DescribedNetwork.encDescribed (encSpecDesc encT))))
 
 /-- The input of the reduction: the modulus and the input `(P, ℓ, r, G)`. -/
 abbrev encEngine (encT : T ↪ List Bool) : List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T ↪ List Bool :=
-  encPair (encList encNat) (encTrunc encT)
+  encProd (encList encNat) (encTrunc encT)
 
 /-- The state `(k, (y, ys))` of the loop of the reduction: the index `k` in binary, framed, the
 input `y` of the reduction (`encEngine`), framed, then the values `ys` so far, each framed, an
@@ -220,7 +220,7 @@ layout of `encElems` but is spelled `encList (encList encNat)` so that the `omeg
 `TruncatedResources` see the expected encoding constructors after simplifying `encEngineState`. -/
 abbrev encEngineState (encT : T ↪ List Bool) :
     ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ)) ↪ List Bool :=
-  encPair encNat (encPair (encEngine encT) (encList (encList encNat)))
+  encProd encNat (encProd (encEngine encT) (encList (encList encNat)))
 
 /-- The input `(P, fl, r, G')` of the contraction at the `k`-th digit point, for a modulus `fl` and
 an input `(P, ℓ, r, G)`: `G'` is `G` specialized at that point. -/
@@ -265,12 +265,12 @@ theorem interpContract_eq_run (fl : List ℕ) (P ℓ r : ℕ) (G : DescribedNetw
 /-- The binary digits are polynomial-time from the number in binary. -/
 theorem digits_polyTime_binary :
     ComputableInPolyTime (fun q : ℕ × ℕ => FastContraction.digits q.1 q.2)
-      (encPair encUnary encNat) (encList encNat) :=
+      (encProd encUnary encNat) (encList encNat) :=
   ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))
     (ComputableInPolyTime.ite (encMid := encNat)
       (ComputableInPolyTime.binary_testBit
-        (ComputableInPolyTime.fst (encPair encUnary encNat) encUnary).snd'
+        (ComputableInPolyTime.fst (encProd encUnary encNat) encUnary).snd'
         (ComputableInPolyTime.snd _ _))
       (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0))
 
@@ -293,7 +293,7 @@ theorem coreInput_polyTime :
       (fun ((k, (y, _)) : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ))) =>
         coreInput y k)
       (encEngineState encT) (encCore encT) := by
-  let encRest := encPair (encEngine encT) (encList (encList encNat))
+  let encRest := encProd (encEngine encT) (encList (encList encNat))
   have hy := (ComputableInPolyTime.snd encNat encRest).fst'
   have hfl := hy.fst'
   have hx := hy.snd'
@@ -307,7 +307,7 @@ theorem coreInput_polyTime :
 @[expose] noncomputable def engineStepCertificate
     (cc : NativeCertificate core (encCore encT) (encList encNat)) :
     NativeCertificate (engineStep core) (encEngineState encT)
-      (encPair (encEngine encT) (encList (encList encNat))) :=
+      (encProd (encEngine encT) (encList (encList encNat))) :=
   (NativeCertificate.ofPolyTime (ComputableInPolyTime.snd _ _).fst').prod
     ((NativeCertificate.ofPolyTime (ComputableInPolyTime.snoc (encList encNat))).comp
       ((NativeCertificate.ofPolyTime (ComputableInPolyTime.snd _ _).snd').prod
@@ -319,7 +319,7 @@ theorem engineRecover_polyTime :
       (encEngineState encT) (encList encNat) := by
   let S := ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ))
   let encS := encEngineState encT
-  have hdata := ComputableInPolyTime.snd encNat (encPair (encEngine encT) encElems)
+  have hdata := ComputableInPolyTime.snd encNat (encProd (encEngine encT) encElems)
   have hy := hdata.fst'
   have hys := hdata.snd'
   have hfl : ComputableInPolyTime (fun p : S => p.2.1.1) encS (encList encNat) := hy.fst'
@@ -356,7 +356,7 @@ index, the input and the values so far, then recovery. On input `(fl, (P, ℓ, r
 /-- **Direct summation over a specialized network**, as a contraction over `A_P` with the input
 `(P, fl, r, G')`, from a native certificate of the entries. -/
 @[expose] noncomputable def directCoreCertificate
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     NativeCertificate
       (fun ((P, fl, _, G') : ℕ × List ℕ × ℕ × DescribedNetwork (SpecDesc T)) =>
@@ -403,7 +403,7 @@ theorem interpContract_direct_eq (P ℓ r : ℕ) (G : DescribedNetwork T) :
 `FastContraction.modulus n`, for `n = (ℓ - 1) k + 1` points. It is correct everywhere; its cost is
 that of direct summation, exponential in the number of edges. -/
 @[expose] noncomputable def truncDirectCertificate
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     NativeCertificate
       (fun ((P, ℓ, _, G) : ℕ × ℕ × ℕ × DescribedNetwork T) => G.truncContraction entry P ℓ)

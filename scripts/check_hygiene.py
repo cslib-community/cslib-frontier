@@ -49,9 +49,10 @@ Checks enforced by default (see AGENTS.md):
    after `CRLF`→`LF` normalization (matching the committed Git blob across LF and CRLF checkouts),
    since some agent clients load only that much of it.
 
-Opt-in heuristic checks:
-10. (`--check-simp`) Flag non-terminal bare `simp` tactics in `-- upstream: candidate` modules
-   under CslibFrontier/.
+10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
+   tactics in `-- upstream: candidate` modules under CslibFrontier/.
+
+Opt-in checks:
 11. (`--max-lines N`) Flag Lean files exceeding N lines.
 """
 
@@ -781,7 +782,7 @@ def check_paths(
     return errors
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "paths",
@@ -791,8 +792,9 @@ def main() -> int:
     )
     parser.add_argument(
         "--check-simp",
-        action="store_true",
-        help="Also flag non-terminal bare `simp` calls in candidate modules",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Flag non-terminal bare `simp` calls in candidate modules (default: on, as in CI)",
     )
     parser.add_argument(
         "--max-lines",
@@ -804,7 +806,11 @@ def main() -> int:
                         help="check bibliography and roadmaps, plus any explicitly selected sources")
     parser.add_argument("--jobs", type=int, default=None,
                         help="worker processes for large file batches (default: up to 8 CPUs)")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main() -> int:
+    args = parse_args()
 
     if args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]

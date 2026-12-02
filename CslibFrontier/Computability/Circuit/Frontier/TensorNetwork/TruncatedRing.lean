@@ -114,6 +114,11 @@ theorem root_pow_truncFl : (AdjoinRoot.root _ : Ring P (truncFl ℓ)) ^ ℓ = 0 
 noncomputable def truncNatHom (P ℓ : ℕ) : ℕ[X] →+* Ring P (truncFl ℓ) :=
   (truncRingHom P ℓ).comp (mapRingHom (Nat.castRingHom ℤ))
 
+/-- A natural polynomial maps through its coefficientwise lift to the integers. -/
+theorem truncNatHom_apply (p : ℕ[X]) :
+    truncNatHom P ℓ p = truncRingHom P ℓ (p.map (Nat.castRingHom ℤ)) := by
+  rw [truncNatHom, RingHom.comp_apply, coe_mapRingHom]
+
 /-- **Equality in `B_{P,ℓ}`** of the images of two natural polynomials is agreement of their
 coefficients below `ℓ` modulo `2 ^ P`. -/
 theorem truncNatHom_eq_iff {p q : ℕ[X]} :

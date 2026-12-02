@@ -18,7 +18,7 @@ namespace CslibFrontierTests.PCPProofWord
 
 open Cslib.Complexity Turing.MultiTapeTM
 
-private def π (q : List Bool) : Bool := q == encPair encBits encNat ([], 1)
+private def π (q : List Bool) : Bool := q == encProd encBits encNat ([], 1)
 
 example :
     (Prover.ofProof π).run (ProofWord.readValue [] 3) () = PMF.pure (2, ()) ∧
@@ -53,7 +53,7 @@ example :
 -- The first all-zero row accepts. The second row depends on the earlier challenge: after a 1
 -- its constant coefficient is 1, which fails the old claim of zero.
 private def prefixBit (q : List Bool) : Bool :=
-  q == encPair encBits encNat (MIP.SumcheckProof.coefficientKey ⟨[], [1], 0⟩, 0)
+  q == encProd encBits encNat (MIP.SumcheckProof.coefficientKey ⟨[], [1], 0⟩, 0)
 
 example :
     (Prover.ofProof prefixBit).run (MIP.SumcheckProof.verifyRounds 5 [] 0 1 [0, 1]) () =

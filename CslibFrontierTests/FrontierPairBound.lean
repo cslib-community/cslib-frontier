@@ -23,6 +23,19 @@ open Cslib.Circuits Cslib.Circuits.Frontier Matrix Real Filter Set
 
 namespace CslibFrontierTests.FrontierPairBound
 
+-- Fixed-point rounding keeps the executable values at zero and negative divisors.
+open Gaussian.PairBound.Cert in
+example : cdiv (-4) 3 = -1 ∧ cdiv 7 0 = 0 ∧ cdiv (-4) (-3) = 3 := by decide
+
+-- A root split must discharge each child with the reference to that child's box.
+open Gaussian.PairBound.Cert in
+example :
+    let (left, right) := splitBox rootBoxI 0 97000000
+    let subs := SubTree.node 1 (.leaf 0 left) (.leaf 1 right)
+    let check (i j : Nat) := checkBox subs (.split 0 97000000 (.subbox i) (.subbox j)) rootBoxI
+    check 0 1 = true ∧ check 0 0 = false ∧ check 1 1 = false := by
+  decide
+
 /-! ### 1. `@[expose]` definitional checks and strict numerical hierarchy -/
 
 example : Gaussian.PairBound.pairBoundCoefficient = 277773 / 2000000 := rfl

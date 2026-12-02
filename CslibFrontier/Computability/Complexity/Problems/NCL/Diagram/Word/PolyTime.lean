@@ -47,11 +47,11 @@ open scoped Slice
   (show Word.State ↪ (List ℕ × ℕ) × List (Vertex ℕ) from
     { toFun st := ((st.wires, st.next), st.verts)
       inj' := by rintro ⟨w, n, vs⟩ ⟨w', n', vs'⟩ h; cases h; rfl }).trans
-    (encPair (encPair (encList encUnary) encUnary) (encList (encVertex encNat)))
+    (encProd (encProd (encList encUnary) encUnary) (encList (encVertex encNat)))
 
 private theorem Word.State.computableInPolyTime_data :
     ComputableInPolyTime (fun st : Word.State => ((st.wires, st.next), st.verts)) Word.encState
-      (encPair (encPair (encList encUnary) encUnary) (encList (encVertex encNat))) :=
+      (encProd (encProd (encList encUnary) encUnary) (encList (encVertex encNat))) :=
   ComputableInPolyTime.of_eq (fun _ => rfl)
 
 /-- Read a compiler state's wire stack in polynomial time. -/
@@ -75,7 +75,7 @@ theorem Word.State.computableInPolyTime_verts :
 private theorem computableInPolyTime_stateData :
     ComputableInPolyTime
       (fun p : (List ℕ × ℕ) × List (Vertex ℕ) => Word.State.mk p.1.1 p.1.2 p.2)
-      (encPair (encPair (encList encUnary) encUnary) (encList (encVertex encNat))) Word.encState :=
+      (encProd (encProd (encList encUnary) encUnary) (encList (encVertex encNat))) Word.encState :=
   ComputableInPolyTime.of_eq (fun _ => rfl)
 
 /-- Assemble a compiler state from polynomial-time fields. -/
@@ -91,7 +91,7 @@ theorem Word.State.computableInPolyTime_mk {α : Type} {input : α ↪ List Bool
       fun x => ((w x, n x), vs x)) input Word.encState
   exact computableInPolyTime_stateData.comp ((hw.prod hn).prod hv)
 
-private abbrev stepInput := encPair encUnary Word.encState
+private abbrev stepInput := encProd encUnary Word.encState
 
 private theorem computableInPolyTime_run_swap :
     ComputableInPolyTime (fun p : ℕ × Word.State => (Slice.swap p.1).run p.2)
@@ -133,7 +133,7 @@ private theorem runData_data (sl : Slice) (st : Word.State) : runData sl.data st
       exact Vertex.map_comp_map fun e => by cases e <;> rfl
 
 
-private abbrev encDataState := encPair Slice.encData Word.encState
+private abbrev encDataState := encProd Slice.encData Word.encState
 
 private theorem computableInPolyTime_runData_vertices :
     ComputableInPolyTime (fun p : Slice.Data × Word.State => p.1.vertices.map
@@ -143,8 +143,8 @@ private theorem computableInPolyTime_runData_vertices :
       (fun p : ((Slice.Data × Word.State) × Vertex (Bool × ℕ)) × (Bool × ℕ) =>
         let ⟨⟨⟨data, state⟩, _⟩, edge⟩ := p
         if edge.1 then state.wires.getD (data.offset + edge.2) 0 else state.next + edge.2)
-      (encPair (encPair encDataState (encVertex (encPair encBool encUnary)))
-        (encPair encBool encUnary)) encUnary := by
+      (encProd (encProd encDataState (encVertex (encProd encBool encUnary)))
+        (encProd encBool encUnary)) encUnary := by
     fun_prop [encDataState, Slice.encData]
   exact ComputableInPolyTime.mapWithInput (by fun_prop [encDataState, Slice.encData])
     (Vertex.computableInPolyTime_mapWithInput (.snd _ _)
@@ -178,7 +178,7 @@ private theorem computableInPolyTime_runData :
 @[fun_prop]
 theorem Slice.computableInPolyTime_run :
     ComputableInPolyTime (fun p : Slice × Word.State => p.1.run p.2)
-      (encPair encSlice Word.encState) Word.encState := by
+      (encProd encSlice Word.encState) Word.encState := by
   simpa only [Function.comp_def, Prod.map, runData_data] using computableInPolyTime_runData.comp
     ((Slice.computableInPolyTime_data.comp (.fst _ _)).prod (.snd _ _))
 

@@ -48,27 +48,27 @@ variable (I : CMMSAInstance)
 /-- An instance has at most as many formulas as its encoding has bits. -/
 theorem length_formulas_le : I.formulas.length ≤ (encoding I).length :=
   (SizedListEncoding.length_le (encA := encDNFOver encNat) I.formulas).trans <|
-    (length_le_encPair_right encUnary (encList (encDNFOver encNat)) (I.threshold, I.formulas)).trans
-      (length_le_encPair_right (encList encUnary) _ (I.weights, I.threshold, I.formulas))
+    (length_le_encProd_right encUnary (encList (encDNFOver encNat)) (I.threshold, I.formulas)).trans
+      (length_le_encProd_right (encList encUnary) _ (I.weights, I.threshold, I.formulas))
 
 /-- An instance has at most as many variables as its encoding has bits. -/
 theorem length_weights_le : I.weights.length ≤ (encoding I).length :=
   (SizedListEncoding.length_le (encA := encUnary) I.weights).trans
-    (length_le_encPair_left (encList encUnary) _ (I.weights, I.threshold, I.formulas))
+    (length_le_encProd_left (encList encUnary) _ (I.weights, I.threshold, I.formulas))
 
 /-- Every weight, written in unary, is at most the length of the encoding. -/
 theorem le_of_mem_weights {w : ℕ} (hw : w ∈ I.weights) : w ≤ (encoding I).length := by
   have h : (encUnary w).length ≤ (encoding I).length :=
     (SizedListEncoding.length_elem_le (encL := encList encUnary) I.weights w hw).trans
-      (length_le_encPair_left (encList encUnary) (encPair encUnary (encList (encDNFOver encNat)))
+      (length_le_encProd_left (encList encUnary) (encProd encUnary (encList (encDNFOver encNat)))
         (I.weights, I.threshold, I.formulas))
   simpa using h
 
 /-- The threshold, written in unary, is at most the length of the encoding. -/
 theorem threshold_le : I.threshold ≤ (encoding I).length := by
   have h : (encUnary I.threshold).length ≤ (encoding I).length :=
-    (length_le_encPair_left encUnary (encList (encDNFOver encNat)) (I.threshold, I.formulas)).trans
-      (length_le_encPair_right (encList encUnary) _ (I.weights, I.threshold, I.formulas))
+    (length_le_encProd_left encUnary (encList (encDNFOver encNat)) (I.threshold, I.formulas)).trans
+      (length_le_encProd_right (encList encUnary) _ (I.weights, I.threshold, I.formulas))
   simpa using h
 
 end CMMSAInstance

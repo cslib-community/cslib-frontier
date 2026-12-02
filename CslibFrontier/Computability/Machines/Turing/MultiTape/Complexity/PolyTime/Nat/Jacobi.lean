@@ -260,7 +260,7 @@ theorem jacobiReadout_iterate_jacobiStep (p : ℕ × ℕ) :
 /-- Every reachable state has encoding length at most `4 * |(a, n)| + 4`. -/
 private theorem length_encState_iterate_jacobiStep_le (p : ℕ × ℕ) (i : ℕ) :
     (encState (jacobiStep^[i] (jacobiInit p))).length ≤
-      4 * (encPair encNat encNat p).length + 4 := by
+      4 * (encProd encNat encNat p).length + 4 := by
   obtain ⟨⟨-, hlt, hle⟩, -⟩ := invariant_iterate_jacobiStep p i
   set s := jacobiStep^[i] (jacobiInit p)
   have hm : (max p.2 1).size ≤ p.2.size + 1 := by
@@ -284,11 +284,11 @@ open BinaryJacobi
 binary signed integer, for every `a` and `n` (even `n` and `n = 0` included). -/
 @[fun_prop, program_certificate]
 theorem binary_jacobiSym : ComputableInPolyTime (fun p : ℕ × ℕ => J((p.1 : ℤ) | p.2))
-    (encPair encNat encNat) encIntBin := by
-  have hcount : ComputableInPolyTime jacobiCount (encPair encNat encNat) encUnary := by
+    (encProd encNat encNat) encIntBin := by
+  have hcount : ComputableInPolyTime jacobiCount (encProd encNat encNat) encUnary := by
     unfold jacobiCount
     fun_prop
-  have hinit : ComputableInPolyTime jacobiInit (encPair encNat encNat) encState := by
+  have hinit : ComputableInPolyTime jacobiInit (encProd encNat encNat) encState := by
     have hmod := binary_mod' (fst encNat encNat) (snd encNat encNat)
     unfold jacobiInit
     fun_prop
@@ -309,7 +309,7 @@ theorem binary_jacobiSym : ComputableInPolyTime (fun p : ℕ × ℕ => J((p.1 : 
     unfold jacobiReadout
     fun_prop
   have hiter := iterate hcount hinit hstep
-    (bound := fun p => 4 * (encPair encNat encNat p).length + 4)
+    (bound := fun p => 4 * (encProd encNat encNat p).length + 4)
     (((PolyBounded.const 4).mul .self).add (.const 4))
     (fun p i _ => length_encState_iterate_jacobiStep_le p i)
   simpa only [Function.comp_def, jacobiReadout_iterate_jacobiStep] using hread.comp hiter
@@ -327,7 +327,7 @@ theorem binary_jacobiSym' {α : Type} {input : α ↪ List Bool} {left right : �
 as `J(a % n | n)`. -/
 @[fun_prop, program_certificate]
 theorem intBin_jacobiSym : ComputableInPolyTime (fun p : ℤ × ℕ => J(p.1 | p.2))
-    (encPair encIntBin encNat) encIntBin := by
+    (encProd encIntBin encNat) encIntBin := by
   have h := binary_jacobiSym' (intBin_emodNat' (fst encIntBin encNat) (snd encIntBin encNat))
     (snd encIntBin encNat)
   refine h.of_enc_eq fun p => congrArg encIntBin ?_

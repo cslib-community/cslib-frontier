@@ -66,8 +66,8 @@ example :
     ComputableInPolyTime IndependentSet.toVertexCover encIndependentSetInstance
         encVertexCoverInstance ∧
       ComputableInPolyTime VertexCover.verifier
-        (encPair encVertexCoverInstance encBits) encBool ∧
-      ComputableInPolyTime (KColoring.verifier 3) (encPair encGraph encBits) encBool ∧
+        (encProd encVertexCoverInstance encBits) encBool ∧
+      ComputableInPolyTime (KColoring.verifier 3) (encProd encGraph encBits) encBool ∧
       ComputableInPolyTime SAT.toThreeColoring encCNF encGraph ∧
       ComputableInPolyTime (SAT.toKColoring 2) encCNF encGraph ∧
       ComputableInPolyTime SAT.toDirHamPath encCNF encPathInstance ∧

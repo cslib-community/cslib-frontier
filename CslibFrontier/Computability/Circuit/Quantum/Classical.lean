@@ -35,11 +35,13 @@ Bits of a basis string are read by their number (`Cslib.Quantum.readBit`), as in
 * `Cslib.Quantum.GateCode.IsClassical`: a list of well-formed classical gate codes.
 * `Cslib.Quantum.GateCode.classicalRun`, `Cslib.Quantum.GateCode.classicalUnrun`: the composed
   action of a list of classical codes and, for a list of well-formed classical codes, its inverse.
-* `Cslib.Quantum.GateCode.swapCodes`: three CNOT gates moving qubit `a ≠ 0` into qubit `0`.
+* `Cslib.Quantum.GateCode.swapCodes`, `Cslib.Quantum.GateCode.flipCodes`: three CNOT gates moving
+  qubit `a ≠ 0` into qubit `0`, and NOT gates on a list of wires.
 
 ## Main results
 
 * `Cslib.Quantum.GateCode.readBit_classicalStep`: a classical code changes only its target.
+* `Cslib.Quantum.GateCode.readBit_classicalRun_flipCodes`: distinct NOTs flip the selected wires.
 * `Cslib.Quantum.Circuit.eval_ofCodes_ket`, `Cslib.Quantum.Circuit.eval_ofCodes_apply`: classical
   circuits permute basis states.
 * `Cslib.Quantum.Circuit.measureProb_eval_ofCodes`: measuring after a classical circuit.
@@ -349,6 +351,41 @@ theorem readBit_classicalRun_swapCodes {N a : ℕ} (ha : 0 < a) (hN : a < N) (X 
     readBit (classicalRun (swapCodes a) X) 0 = readBit X a := by
   simpa [swapCodes, swapWireCodes] using
     readBit_classicalRun_swapWireCodes (left := 0) (right := a) (by omega) (by omega) hN X
+
+/-! ### Flipping a list of qubits -/
+
+/-- A NOT gate on each wire of `S`, in order. -/
+def flipCodes (S : List ℕ) : List GateCode := S.map fun j => (false, j, [])
+
+@[simp] theorem length_flipCodes (S : List ℕ) : (flipCodes S).length = S.length := by
+  simp [flipCodes]
+
+/-- Flipping valid wires is a well-formed classical circuit. -/
+theorem isClassical_flipCodes {S : List ℕ} (hS : ∀ j ∈ S, j < m) :
+    IsClassical m (flipCodes S) := by
+  intro g hg
+  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
+  exact ⟨rfl, by simpa [WellFormed] using hS j hj⟩
+
+/-- Appending NOT gates on valid wires keeps every gate well formed. -/
+theorem wellFormed_append_flipCodes {gs : List GateCode} (hgs : ∀ g ∈ gs, g.WellFormed m)
+    {S : List ℕ} (hS : ∀ j ∈ S, j < m) : ∀ g ∈ gs ++ flipCodes S, g.WellFormed m :=
+  List.forall_mem_append.mpr ⟨hgs, fun g hg => (isClassical_flipCodes hS g hg).2⟩
+
+/-- A list of distinct NOT gates flips exactly the selected bits. -/
+theorem readBit_classicalRun_flipCodes {S : List ℕ} (hS : S.Nodup)
+    (hvalid : ∀ j ∈ S, j < m) (x : Fin m → Bool) (c : ℕ) :
+    readBit (classicalRun (flipCodes S) x) c = (readBit x c ^^ decide (c ∈ S)) := by
+  induction S generalizing x with
+  | nil => simp [flipCodes]
+  | cons a S ih =>
+    obtain ⟨ha, hS⟩ := List.nodup_cons.mp hS
+    rw [show flipCodes (a :: S) = (false, a, []) :: flipCodes S from rfl, classicalRun_cons,
+      ih hS (fun j hj => hvalid j (List.mem_cons_of_mem a hj)), readBit_classicalStep]
+    by_cases hca : c = a
+    · subst hca
+      simp [ha, hvalid c List.mem_cons_self]
+    · simp [hca]
 
 end GateCode
 

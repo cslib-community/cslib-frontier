@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.Divergence
+public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.Product
@@ -19,7 +20,7 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.Renyi
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -53,8 +54,9 @@ Note that the reference/denominator distribution `q` is the **second** argument,
   `1 + χ²(p^{\otimes n} ‖ q^{\otimes n}) = (1 + χ²(p ‖ q)) ^ n`.
 * `Cslib.Probability.PMF.ofReal_four_mul_dist_sq_le_echiSquare`, `dist_le_sqrt_chiSquare_div_two`,
   `tvDist_le_sqrt_chiSquare`: `TV ≤ √(χ²) / 2` (for half-`L¹` `dist` and full-`L¹` `tvDist`).
+* `Cslib.Probability.PMF.echiSquare_eq_efDiv`: identification as a Csiszár `f`-divergence.
 * `Cslib.Probability.PMF.echiSquare_bind_le`, `chiSquare_bind_le`, `chiSquare_map_le`:
-  data processing under Markov kernels and deterministic maps.
+  data processing via `FDivergence`.
 * `Cslib.Probability.PMF.one_add_chiSquare_bind_eq`, `one_add_chiSquare_bind_iid_eq`:
   the mixture second-moment identity (`Ingster` / `Le Cam`).
 * `Cslib.Probability.PMF.exp_neg_half_sum_mul_log_div_le_bhattacharyya`:
@@ -208,29 +210,60 @@ theorem chiSquare_eq_zero_iff [Finite α] {p q : PMF α} (h : p.support ⊆ q.su
   · rintro rfl _ _
     simp
 
-theorem echiSquare_eq_zero_iff [Finite α] {p q : PMF α} : echiSquare p q = 0 ↔ p = q := by
-  exact ⟨fun h => (chiSquare_eq_zero_iff (echiSquare_ne_top_iff.mp (by simp [h]))).mp
-    (by simp [chiSquare, h]), fun h => h ▸ echiSquare_self p⟩
+/-- Identification of extended `χ²` divergence as a Csiszár `f`-divergence with generator
+`chiSquareGen` and recession slope `⊤`. -/
+theorem echiSquare_eq_efDiv (p q : PMF α) :
+    echiSquare p q = efDiv chiSquareGen ⊤ p q := by
+  rw [echiSquare, efDiv_eq_tsum]
+  refine tsum_congr fun a => ?_
+  rcases eq_or_ne (q a) 0 with hqa | hqa
+  · rcases eq_or_ne (p a) 0 with hpa | hpa
+    · simp [hqa, hpa]
+    · have hpos : 0 < (p a).toReal := ENNReal.toReal_pos hpa (p.apply_ne_top a)
+      rw [hqa, efDivTerm_zero_right, ENNReal.top_mul hpa, ENNReal.toReal_zero, sub_zero,
+        ENNReal.div_zero (ENNReal.ofReal_pos.mpr (sq_pos_of_pos hpos)).ne']
+  · rw [efDivTerm_of_ne_zero _ _ hqa, chiSquareGen]
+    have hq_pos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
+    have hsub : (q a).toReal * ((p a).toReal / (q a).toReal - 1) ^ 2 =
+        ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal := by
+      field_simp [hq_pos.ne']
+    conv_rhs => arg 1; rw [← ENNReal.ofReal_toReal (q.apply_ne_top a)]
+    rw [← ENNReal.ofReal_mul hq_pos.le, hsub, ENNReal.ofReal_div_of_pos hq_pos,
+      ENNReal.ofReal_toReal (q.apply_ne_top a)]
 
-theorem one_add_echiSquare_eq_tsum [Finite α] (p q : PMF α) :
+theorem echiSquare_eq_zero_iff {p q : PMF α} : echiSquare p q = 0 ↔ p = q := by
+  rw [echiSquare_eq_efDiv]
+  exact efDiv_eq_zero_iff isFDivGen_chiSquareGen.nonneg (by simp [chiSquareGen])
+    (fun t _ ht => by simpa [chiSquareGen, sub_eq_zero] using ht) p q
+
+theorem one_add_echiSquare_eq_tsum (p q : PMF α) :
     1 + echiSquare p q = ∑' a, p a ^ 2 / q a := by
-  let := Fintype.ofFinite α
-  rw [tsum_fintype]
-  by_cases h : p.support ⊆ q.support
-  · rw [echiSquare_eq_ofReal h, ← ENNReal.ofReal_one,
-      ← ENNReal.ofReal_add zero_le_one (chiSquare_nonneg p q), one_add_chiSquare_eq_sum h,
-      ENNReal.ofReal_sum_of_nonneg (fun _ _ => div_nonneg (sq_nonneg _) ENNReal.toReal_nonneg)]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    by_cases ha : q a = 0
-    · simp [ha, apply_eq_zero_of_support h ha]
-    · rw [ENNReal.ofReal_div_of_pos (ENNReal.toReal_pos ha (q.apply_ne_top a)),
-        ENNReal.ofReal_pow ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (p.apply_ne_top a),
-        ENNReal.ofReal_toReal (q.apply_ne_top a)]
-  · rw [echiSquare_eq_top_iff.mpr h, add_top, eq_comm, ENNReal.sum_eq_top]
-    rcases Set.not_subset.mp h with ⟨a, hap, haq⟩
-    exact ⟨a, Finset.mem_univ _, by
-      rw [(PMF.apply_eq_zero_iff q a).mpr haq,
-        ENNReal.div_zero (pow_ne_zero 2 ((PMF.mem_support_iff p a).mp hap))]⟩
+  have hpt (a : α) :
+      ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a + 2 * p a =
+        p a ^ 2 / q a + q a := by
+    rcases eq_or_ne (q a) 0 with hqa | hqa
+    · rcases eq_or_ne (p a) 0 with hpa | hpa
+      · simp [hqa, hpa]
+      · have hpos : 0 < (p a).toReal := ENNReal.toReal_pos hpa (p.apply_ne_top a)
+        rw [hqa, ENNReal.toReal_zero, sub_zero,
+          ENNReal.div_zero (ENNReal.ofReal_pos.mpr (sq_pos_of_pos hpos)).ne',
+          ENNReal.div_zero (pow_ne_zero 2 hpa), top_add, top_add]
+    · have hq_pos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
+      have hpa_top := p.apply_ne_top a
+      have hqa_top := q.apply_ne_top a
+      have halg : ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal + 2 * (p a).toReal =
+          (p a).toReal ^ 2 / (q a).toReal + (q a).toReal := by
+        field_simp [hq_pos.ne']
+        ring
+      ennreal_to_real using halg
+  have hsum : (1 + echiSquare p q) + 1 = (∑' a, p a ^ 2 / q a) + 1 := by
+    calc (1 + echiSquare p q) + 1
+        = echiSquare p q + 2 := by rw [add_comm 1 (echiSquare p q), add_assoc, one_add_one_eq_two]
+      _ = ∑' a, (ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a + 2 * p a) := by
+            rw [tsum_add, ENNReal.tsum_mul_left, p.tsum_coe, mul_one, echiSquare]
+      _ = ∑' a, (p a ^ 2 / q a + q a) := tsum_congr hpt
+      _ = (∑' a, p a ^ 2 / q a) + 1 := by rw [tsum_add, q.tsum_coe]
+  exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp hsum
 
 /-- Multiplicative tensorization of `1 + echiSquare` over finite independent products, valid
 without any support assumption. -/
@@ -321,34 +354,28 @@ theorem tvDist_le_sqrt_chiSquare [Finite α] [MeasurableSpace α] [MeasurableSin
   let := Fintype.ofFinite α
   linarith [dist_le_sqrt_chiSquare_div_two h, dist_eq_tvDist_toMeasure_div_two p q]
 
-private lemma one_add_echiSquare_eq_renyiMoment {γ : Type*} [Finite γ] (μ ν : PMF γ) :
-    1 + echiSquare μ ν = renyiMoment 2 μ ν := by
-  rw [one_add_echiSquare_eq_tsum, renyiMoment, show (2 : ℝ) - 1 = 1 by norm_num]
-  exact tsum_congr fun _ => by simp only [ENNReal.rpow_one, div_eq_mul_inv, sq, mul_assoc]
-
 /-- Unconditional data processing inequality for extended `χ²` divergence under a Markov kernel,
-specialized from `renyiMoment_bind_le` at order `α = 2` (`1 + χ²(p ‖ q) = renyiMoment 2 p q`). -/
-theorem echiSquare_bind_le [Finite α] [Finite β] (p q : PMF α) (kernel : α → PMF β) :
+specialized from `efDiv_bind_le`. -/
+theorem echiSquare_bind_le (p q : PMF α) (kernel : α → PMF β) :
     echiSquare (p.bind kernel) (q.bind kernel) ≤ echiSquare p q := by
-  have hle := renyiMoment_bind_le (by norm_num : (1 : ℝ) ≤ 2) p q kernel
-  rw [← one_add_echiSquare_eq_renyiMoment, ← one_add_echiSquare_eq_renyiMoment] at hle
-  exact (ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp hle
+  rw [echiSquare_eq_efDiv, echiSquare_eq_efDiv]
+  exact efDiv_bind_le isFDivGen_chiSquareGen p q kernel
 
 /-- Data processing inequality for `χ²` divergence under a Markov kernel (real-valued). -/
-theorem chiSquare_bind_le [Finite α] [Finite β] {p q : PMF α} (h : p.support ⊆ q.support)
+theorem chiSquare_bind_le [Finite α] {p q : PMF α} (h : p.support ⊆ q.support)
     (kernel : α → PMF β) :
     chiSquare (p.bind kernel) (q.bind kernel) ≤ chiSquare p q :=
   ENNReal.toReal_mono (echiSquare_ne_top_iff.mpr h) (echiSquare_bind_le p q kernel)
 
 /-- Data processing inequality for `χ²` divergence under a deterministic map. -/
-theorem chiSquare_map_le [Finite α] [Finite β] {p q : PMF α} (h : p.support ⊆ q.support)
+theorem chiSquare_map_le [Finite α] {p q : PMF α} (h : p.support ⊆ q.support)
     (f : α → β) :
     chiSquare (p.map f) (q.map f) ≤ chiSquare p q := by
   simpa only [PMF.map, Function.comp_def] using chiSquare_bind_le h (fun a => PMF.pure (f a))
 
 /-- Unconditional data processing inequality for extended `χ²` divergence under a
 deterministic map. -/
-theorem echiSquare_map_le [Finite α] [Finite β] (p q : PMF α) (f : α → β) :
+theorem echiSquare_map_le (p q : PMF α) (f : α → β) :
     echiSquare (p.map f) (q.map f) ≤ echiSquare p q := by
   simpa only [PMF.map, Function.comp_def] using echiSquare_bind_le p q (fun a => PMF.pure (f a))
 
@@ -434,15 +461,30 @@ theorem exp_neg_half_sum_mul_log_div_le_bhattacharyya [Fintype α] {p q : PMF α
             rw [← Real.sqrt_mul (sq_nonneg _)]
             exact congrArg Real.sqrt (by field_simp)
 
-/-- Comparison between squared Hellinger distance and KL divergence (natural log):
-`2 * hellingerSq p q ≤ (klDiv p.toMeasure q.toMeasure).toReal` when `p.support ⊆ q.support`. -/
+private lemma ofReal_two_mul_hellingerSq_le_efDiv {g : ℝ → ℝ}
+    (hg : ∀ t, 0 ≤ t → 2 * hellingerSqGen t ≤ g t) (p q : PMF α) :
+    ENNReal.ofReal (2 * hellingerSq p q) ≤ efDiv g ⊤ p q := by
+  have h := efDiv_mono_gen (f := hellingerSqGen) (g := g)
+    (recF := 1 / 2) (recG := ⊤) (c := 1 / 2) (by norm_num)
+    (fun t ht => by linarith [hg t ht])
+    (by
+      rw [ENNReal.mul_top (ENNReal.ofReal_pos.mpr (by norm_num : (0 : ℝ) < 1 / 2)).ne']
+      exact le_top) p q
+  rw [← ofReal_hellingerSq_eq_efDiv] at h
+  have h2 := mul_le_mul_right h (2 : ℝ≥0∞)
+  rw [← mul_assoc, ← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul zero_le_two,
+    ← ENNReal.ofReal_mul zero_le_two] at h2
+  simpa only [show (2 : ℝ) * (1 / 2) = 1 by norm_num, ENNReal.ofReal_one, one_mul] using h2
+
+/-- Comparison between squared Hellinger distance and KL divergence (natural log), derived via
+`efDiv_mono_gen`: `2 * hellingerSq p q ≤ (klDiv p.toMeasure q.toMeasure).toReal` when
+`p.support ⊆ q.support`. -/
 theorem two_mul_hellingerSq_le_toReal_klDiv [Finite α] [MeasurableSpace α]
     [MeasurableSingletonClass α] {p q : PMF α} (h : p.support ⊆ q.support) :
     2 * hellingerSq p q ≤ (klDiv p.toMeasure q.toMeasure).toReal := by
-  let := Fintype.ofFinite α
-  rw [toReal_klDiv_toMeasure h, hellingerSq_eq_one_sub_bhattacharyya]
-  linarith [exp_neg_half_sum_mul_log_div_le_bhattacharyya h,
-    Real.add_one_le_exp (-(∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)) / 2)]
+  have hle := ofReal_two_mul_hellingerSq_le_efDiv (fun _ => two_mul_hellingerSqGen_le_klFun) p q
+  rw [← klDiv_toMeasure_eq_efDiv, ← ENNReal.ofReal_toReal (klDiv_toMeasure_ne_top_iff.mpr h)] at hle
+  exact (ENNReal.ofReal_le_ofReal_iff ENNReal.toReal_nonneg).mp hle
 
 /-- KL divergence is bounded by `log (1 + χ²)`:
 `(klDiv p.toMeasure q.toMeasure).toReal ≤ Real.log (1 + chiSquare p q)`. -/
@@ -470,20 +512,37 @@ theorem toReal_klDiv_le_log_one_add_chiSquare [Finite α] [MeasurableSpace α]
   rw [div_self hcpos.ne', sub_self] at hsum
   linarith
 
+/-- Unconditional comparison between squared Hellinger distance and `χ²` divergence via
+`efDiv_mono_gen`: `ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q`. -/
+private theorem ofReal_two_mul_hellingerSq_le_echiSquare (p q : PMF α) :
+    ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q :=
+  echiSquare_eq_efDiv p q ▸
+    ofReal_two_mul_hellingerSq_le_efDiv
+      (fun _ ht => (two_mul_hellingerSqGen_le_klFun ht).trans (klFun_le_chiSquareGen ht)) p q
+
+/-- Unconditional extended KL-to-`χ²` bound via `efDiv_mono_gen`:
+`klDiv p.toMeasure q.toMeasure ≤ echiSquare p q`. -/
+private theorem klDiv_toMeasure_le_echiSquare [Finite α] [MeasurableSpace α]
+    [MeasurableSingletonClass α] (p q : PMF α) :
+    klDiv p.toMeasure q.toMeasure ≤ echiSquare p q := by
+  rw [klDiv_toMeasure_eq_efDiv, echiSquare_eq_efDiv]
+  simpa only [ENNReal.ofReal_one, one_mul] using
+    efDiv_mono_gen (recF := ⊤) (recG := ⊤) zero_le_one
+      (fun _ ht => (klFun_le_chiSquareGen ht).trans_eq (one_mul _).symm) (by simp) p q
+
 /-- KL divergence (natural log) is at most Pearson `χ²` divergence:
 `(klDiv p.toMeasure q.toMeasure).toReal ≤ chiSquare p q`. -/
 theorem toReal_klDiv_le_chiSquare [Finite α] [MeasurableSpace α] [MeasurableSingletonClass α]
     {p q : PMF α} (h : p.support ⊆ q.support) :
-    (klDiv p.toMeasure q.toMeasure).toReal ≤ chiSquare p q := by
-  linarith [toReal_klDiv_le_log_one_add_chiSquare h,
-    Real.log_le_sub_one_of_pos (by linarith [chiSquare_nonneg p q] : 0 < 1 + chiSquare p q)]
+    (klDiv p.toMeasure q.toMeasure).toReal ≤ chiSquare p q :=
+  ENNReal.toReal_mono (echiSquare_ne_top_iff.mpr h) (klDiv_toMeasure_le_echiSquare p q)
 
 /-- Comparison between squared Hellinger distance and `χ²` divergence:
 `2 * hellingerSq p q ≤ chiSquare p q` when `p.support ⊆ q.support`. -/
 theorem two_mul_hellingerSq_le_chiSquare [Finite α] {p q : PMF α} (h : p.support ⊆ q.support) :
     2 * hellingerSq p q ≤ chiSquare p q := by
-  let : MeasurableSpace α := ⊤
-  have : MeasurableSingletonClass α := ⟨fun _ => trivial⟩
-  exact (two_mul_hellingerSq_le_toReal_klDiv h).trans (toReal_klDiv_le_chiSquare h)
+  have hle := ofReal_two_mul_hellingerSq_le_echiSquare p q
+  rw [echiSquare_eq_ofReal h] at hle
+  exact (ENNReal.ofReal_le_ofReal_iff (chiSquare_nonneg p q)).mp hle
 
 end Cslib.Probability.PMF

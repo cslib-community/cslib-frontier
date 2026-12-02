@@ -90,12 +90,11 @@ an almost-everywhere lower bound.
 
 This file proves the counter application and uses checked integer arithmetic. The rescaling
 inequality and polynomial-time computation of `s(n)` are proved in their respective
-`SqrtLog.LowerBound` and `PolyTime.Nat.SqrtLog.Budget` modules. The full formal separation
-still requires the hierarchy language, framing and preparation of the witness language, uniform
-decoder/checker construction, and nondeterministic simulation to be connected. The existing
-`preimage_witnessBit_mem_ENP` supplies a generic witness-bit bridge, using the canonical SAT
-self-reduction assignment in place of the lexicographically first one; either choice suffices.
-These remaining connections are part of #1539.
+`SqrtLog.LowerBound` and `PolyTime.Nat.SqrtLog.Budget` modules. The full separation is proved by
+`Cslib.Complexity.exists_mem_ENP_frequently_lt_circuitComplexity` in
+`AlgorithmsToLowerBounds.Quantitative`. Its canonical SAT witness uses a variable framed length
+between `n` and `d * n` at positive sizes. The proof compares that length to `d * n` and then
+transfers the bound to the full binary basis.
 
 ## Main results
 

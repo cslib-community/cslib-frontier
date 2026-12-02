@@ -103,11 +103,11 @@ theorem isOraclePPTOn_step [Fintype Operation] {input : α ↪ List Bool}
     (machine : MultiTapePTM k Bool Control Operation)
     {handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
     (hhandler : IsOraclePPTOn
-      (encPair input (encPair (encPair operationEncoding encBits) stateEncoding))
-      (encPair encBits stateEncoding)
+      (encProd input (encProd (encProd operationEncoding encBits) stateEncoding))
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state)) :
-    IsOraclePPTOn (encPair input (encPair encFiniteConfig stateEncoding))
-      (encPair encFiniteConfig stateEncoding)
+    IsOraclePPTOn (encProd input (encProd encFiniteConfig stateEncoding))
+      (encProd encFiniteConfig stateEncoding)
       (fun pair => step machine handler pair.1 pair.2) := by
   have := hhandler.finite_operations
   unfold step
@@ -133,9 +133,9 @@ theorem isOraclePPTOn_step [Fintype Operation] {input : α ↪ List Bool}
         (tag := fun pair : (α × (FiniteConfig k Bool Control Operation × State)) × Bool =>
           (pair.1.2.1.tapes.inputSymbol, pair.1.2.1.tapes.workTapeSymbols,
             pair.1.2.1.answerSymbols, pair.2))
-        (tagEncoding := encPair (encFinEnum (Option Bool))
-          (encPair (encFinEnum (Fin k → Option Bool))
-            (encPair (encFinite (Operation → Option Bool)) encBool)))
+        (tagEncoding := encProd (encFinEnum (Option Bool))
+          (encProd (encFinEnum (Fin k → Option Bool))
+            (encProd (encFinite (Operation → Option Bool)) encBool)))
         (branch := fun symbols (pair : (α × (FiniteConfig k Bool Control Operation × State)) ×
             Bool) =>
           match machine.tr control symbols.1 symbols.2.1 symbols.2.2.1 symbols.2.2.2 with
@@ -149,7 +149,7 @@ theorem isOraclePPTOn_step [Fintype Operation] {input : α ↪ List Bool}
         cases machine.tr control inputSymbol workSymbols answerSymbols coin with
         | step action symbol move => fun_prop
         | query channel next =>
-          apply IsOraclePPTOn.bind_with (middle := encPair encBits stateEncoding) <;> fun_prop
+          apply IsOraclePPTOn.bind_with (middle := encProd encBits stateEncoding) <;> fun_prop
 
 /-- A bounded native run with an open stateful handler is strict oracle PPT. A local invariant,
 over every possible handler result under every external oracle, bounds reply length and
@@ -162,8 +162,8 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
     {initial : α → State} (hword : ComputableInPolyTime word input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
     (hhandler : IsOraclePPTOn
-      (encPair input (encPair (encPair operationEncoding encBits) stateEncoding))
-      (encPair encBits stateEncoding)
+      (encProd input (encProd (encProd operationEncoding encBits) stateEncoding))
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : α → State → Prop) (hinit : ∀ a, invariant a (initial a))
@@ -174,7 +174,7 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
         result.1.length ≤ resources ((input a).length + request.2.length) ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length +
           resources ((input a).length + request.2.length)) :
-    IsOraclePPTOn input (encPair encBits stateEncoding) (fun a =>
+    IsOraclePPTOn input (encProd encBits stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
@@ -194,7 +194,7 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
       resources ((input a).length + word.length) ≤ budget a :=
     (hresourceSize _).trans (Nat.mul_le_mul_left cr (Nat.pow_le_pow_left
       (by lia) dr))
-  have hstart : ComputableInPolyTime start input (encPair encFiniteConfig stateEncoding) := by
+  have hstart : ComputableInPolyTime start input (encProd encFiniteConfig stateEncoding) := by
     dsimp only [start]
     fun_prop
   have hloop := (IsOraclePPTOn.iterateWith_spec hcount hstart (isOraclePPTOn_step machine hhandler)
@@ -227,13 +227,13 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
     (by
       rintro a i ⟨cfg, state⟩ hi ⟨hcfg, _, hstate⟩
       have hf := hconfigurationSize _ _ _ cfg hcfg
-      simp only [length_encPair]
+      simp only [length_encProd]
       dsimp only at hstate ⊢
       nlinarith)).1
   have hproject : ComputableInPolyTime
       (fun pair : FiniteConfig k Bool Control Operation × State =>
         (pair.1.tapes.output, pair.2))
-      (encPair encFiniteConfig stateEncoding) (encPair encBits stateEncoding) := by fun_prop
+      (encProd encFiniteConfig stateEncoding) (encProd encBits stateEncoding) := by fun_prop
   refine (hloop.map hproject).congr fun a _ _ _ => ?_
   congr 2
   rw [MultiTapePTM.runOracle]

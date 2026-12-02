@@ -31,17 +31,17 @@ variable {Operation α β : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {output : β ↪ List Bool}
 
 /-- **Closed uniform strict PPT clocked in the primary input.** One finite fair-coin machine runs
-on the pair encoding `encPair input encBits (a, z) = delimit (input a) ++ z`, clocked by a
+on the pair encoding `encProd input encBits (a, z) = delimit (input a) ++ z`, clocked by a
 polynomial `c * ((input a).length + 1) ^ d` in the primary input length `(input a).length` alone. -/
 def IsPPTWithAux {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
     (program : α → List Bool → ProbComp β) : Prop :=
   ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : Turing.MultiTapePTM k Bool State)
     (c d : ℕ), ∀ a z, (ProbComp.eval (program a z)).map output =
       ProbComp.eval (machine.runClosed (c * ((input a).length + 1) ^ d)
-        (encPair input encBits (a, z)))
+        (encProd input encBits (a, z)))
 
 /-- **Oracle uniform strict PPT clocked in the primary input.** One finite oracle fair-coin machine
-runs on `encPair input encBits (a, z) = delimit (input a) ++ z`, clocked by a polynomial
+runs on `encProd input encBits (a, z) = delimit (input a) ++ z`, clocked by a polynomial
 `c * ((input a).length + 1) ^ d` in `(input a).length` alone, preserving the full joint output and
 external oracle state for every stateful handler. -/
 def IsOraclePPTWithAux {Operation α β : Type} [DecidableEq Operation]
@@ -52,7 +52,7 @@ def IsOraclePPTWithAux {Operation α β : Type} [DecidableEq Operation]
     ∀ a z (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (output <$> program a z) s =
       ProbOracleComp.runWith oracle
-          (machine.runOracle (c * ((input a).length + 1) ^ d) (encPair input encBits (a, z))) s
+          (machine.runOracle (c * ((input a).length + 1) ^ d) (encProd input encBits (a, z))) s
 
 /-- A fixed finite-control closed machine and polynomial clock in the primary input supply an
 `IsPPTWithAux` certificate directly. -/
@@ -60,7 +60,7 @@ theorem IsPPTWithAux.of_machine {k : ℕ} {State : Type} [Finite State]
     (machine : Turing.MultiTapePTM k Bool State) (c d : ℕ) :
     IsPPTWithAux input encBits
       (fun a z =>
-        machine.runClosed (c * ((input a).length + 1) ^ d) (encPair input encBits (a, z))) := by
+        machine.runClosed (c * ((input a).length + 1) ^ d) (encProd input encBits (a, z))) := by
   refine ⟨k, State, inferInstance, machine, c, d, fun a z => ?_⟩
   simp only [encBits, Function.Embedding.coe_refl, PMF.map_id]
 
@@ -79,7 +79,7 @@ theorem IsOraclePPTWithAux.of_machine [Finite Operation] {k : ℕ} {Control : Ty
     (machine : Turing.MultiTapePTM k Bool Control Operation) (c d : ℕ) :
     IsOraclePPTWithAux input encBits
       (fun a z =>
-        machine.runOracle (c * ((input a).length + 1) ^ d) (encPair input encBits (a, z))) := by
+        machine.runOracle (c * ((input a).length + 1) ^ d) (encProd input encBits (a, z))) := by
   refine ⟨inferInstance, k, Control, inferInstance, machine, c, d, fun a z State oracle s => ?_⟩
   simp only [encBits, Function.Embedding.coe_refl, id_map]
 

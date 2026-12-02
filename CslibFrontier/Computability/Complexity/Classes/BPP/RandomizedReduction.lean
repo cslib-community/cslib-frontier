@@ -76,7 +76,7 @@ length `p(|a|)` satisfies: the test `f (a, r) ∈ B` decides `A` with bounded er
 theorem bpReducible_iff :
     BPReducible encA encB A B ↔
       ∃ (p : Polynomial ℕ) (f : α × List Bool → β),
-        ComputableInPolyTime f (encPair encA encBits) encB ∧
+        ComputableInPolyTime f (encProd encA encBits) encB ∧
         DecidesWithBoundedError encA p (fun x => decide (f x ∈ B)) A := by
   simp only [decidesWithBoundedError_iff_card]
   constructor

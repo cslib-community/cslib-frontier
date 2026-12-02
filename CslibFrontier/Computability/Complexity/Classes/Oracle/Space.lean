@@ -84,10 +84,10 @@ polynomial space and certificates of polynomial length is in `PSPACE`, by closur
 polynomially bounded existential quantification (`Cslib.Complexity.setOf_exists_mem_PSPACE`). -/
 theorem mem_PSPACE_of_isVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} {L : Set α}
     {T S : α × List Bool → ℕ}
-      (hV : Turing.MultiTapeTM.ComputableInO V (encPair enc encBits) encBool T S)
-    (hS : PolyBounded (fun x => (encPair enc encBits x).length) S) (hL : IsVerifier enc p V L) :
+      (hV : Turing.MultiTapeTM.ComputableInO V (encProd enc encBits) encBool T S)
+    (hS : PolyBounded (fun x => (encProd enc encBits x).length) S) (hL : IsVerifier enc p V L) :
     L ∈ PSPACE enc := by
-  have hB : {x | V x = true} ∈ PSPACE (encPair enc encBits) :=
+  have hB : {x | V x = true} ∈ PSPACE (encProd enc encBits) :=
     mem_PSPACE_of_computableInO hV hS fun _ => Iff.rfl
   have hℓ : Turing.MultiTapeTM.ComputableInPolyTime (fun a : α => p.eval (enc a).length) enc
       encUnary :=

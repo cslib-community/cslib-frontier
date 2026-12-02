@@ -561,8 +561,7 @@ theorem IsEquilibrium.isMaxOn_eisenbergObjective [Fintype G] {M : FisherMarket I
         = ∑ g : G, π g * ∑ i : I, x i g :=
             (expenditure_eq_sum π M.supply).trans
               (sum_congr rfl fun g _ => by linarith [heq.2.2.2 g])
-      _ = ∑ i : I, expenditure π (x i) := by
-            simp only [expenditure_eq_sum, mul_sum]; exact sum_comm
+      _ = ∑ i : I, expenditure π (x i) := by rw [← expenditure_eq_sum, expenditure_sum]
       _ = M.totalBudget := (sum_congr rfl fun i _ => hexp_eq i).trans M.totalBudget_eq_sum.symm
   rw [isMaxOn_iff]
   intro y hy
@@ -608,14 +607,10 @@ theorem IsEquilibrium.isMaxOn_eisenbergObjective [Fintype G] {M : FisherMarket I
                   expenditure π (y i) - M.budget i := by
                 rw [mul_sub, mul_one, mul_div_cancel₀ _ (hbudget i).ne']
               exact h1.trans_eq h2
-      _ = (∑ g : G, π g * ∑ i : I, y i g) - M.totalBudget := by
+      _ = (∑ i : I, expenditure π (y i)) - M.totalBudget := by
             rw [sum_sub_distrib, ← M.totalBudget_eq_sum]
-            congr 1
-            simp only [expenditure_eq_sum, mul_sum]
-            exact sum_comm
       _ ≤ expenditure π M.supply - M.totalBudget :=
-            sub_le_sub_right ((expenditure_eq_sum π M.supply).symm ▸
-              sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hy.1.2 g) (heq.1 g)) _
+            sub_le_sub_right (sum_expenditure_le heq.1 hy.1.2) _
       _ = 0 := by rw [hsup_eq, sub_self]
   linarith
 

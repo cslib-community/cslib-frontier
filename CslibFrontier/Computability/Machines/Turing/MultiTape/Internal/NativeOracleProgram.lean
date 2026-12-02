@@ -631,7 +631,7 @@ phases, while the framing and composition clock overhead is charged to marshalli
     {encRight : Gamma ↪ List Bool}
     (left : ClassifiedCompiler f encIn encLeft)
     (right : ClassifiedCompiler g encIn encRight) :
-    ClassifiedCompiler (fun input => (f input, g input)) encIn (encPair encLeft encRight) where
+    ClassifiedCompiler (fun input => (f input, g input)) encIn (encProd encLeft encRight) where
   compiler := left.compiler.pair right.compiler
   online := (left.online.seq right.online).addTime .marshalling
     fun input => 8 * (encLeft (f input)).length + 17
@@ -812,7 +812,7 @@ theorem totalTime_fairBitOnline (input : Alpha) :
   online := fairBitOnline
   computes := fun input => by
     rw [totalTime_fairBitOnline]
-    exact computesTidily_coinMachine (encIn input)
+    exact (runsWords_coinMachine (encIn input) []).computesTidily_map
 
 /-- Explicit enumeration of the four native states of the bounded-prefix query primitive. -/
 instance : Fintype QueryTakeState where
@@ -855,7 +855,7 @@ theorem totalTime_queryTakeOnline (input : List Bool × ℕ) :
 machine term. -/
 @[expose] noncomputable def queryTake (operation : Fin r) :
     NativeOracleProgram r (queryTakeProgram operation)
-      (encPair encBits encUnary) encBits where
+      (encProd encBits encUnary) encBits where
   tapeCount := 0
   State := QueryTakeState ⊕ RewindState
   machine := queryTakePTM operation
@@ -864,7 +864,7 @@ machine term. -/
   online := queryTakeOnline
   computes := fun input => by
     rw [totalTime_queryTakeOnline]
-    exact computesTidily_queryTakePTM operation input.1 input.2
+    exact (runsWords_queryTakePTM operation input.1 input.2 []).computesTidily_map
 
 /-! #### Retained preprocessing and postprocessing -/
 
@@ -1220,7 +1220,7 @@ private theorem computes_sequenceCaptured {Alpha Middle Beta : Type}
     (first : NativeOracleProgram r firstProgram encIn encMiddle)
     {secondProgram : Alpha × Middle →
       ProbOracleComp (fun _ : Fin r × List Bool => List Bool) Beta}
-    (second : NativeOracleProgram r secondProgram (encPair encIn encMiddle) encOut)
+    (second : NativeOracleProgram r secondProgram (encProd encIn encMiddle) encOut)
     (secondOnline : OnlineAccounting Alpha)
     (hsecond : ∀ input (OracleState : Type)
       (oracle : Fin r × List Bool → StateT OracleState PMF (List Bool))
@@ -1244,11 +1244,11 @@ private theorem computes_sequenceCaptured {Alpha Middle Beta : Type}
     (first.computes input)
   have hcaptureTyped : captureMachine.ComputesTidily (encIn input)
       (framing.time input + first.time input)
-      ((encPair encIn encMiddle) <$>
+      ((encProd encIn encMiddle) <$>
         ((fun middle => (input, middle)) <$> firstProgram input)) := by
     simpa only [captureMachine, time, encBits_apply, Functor.map_map,
-      Function.comp_apply, encPair_apply] using hcapture
-  have hcomp := hcaptureTyped.comp_encoded (encPair encIn encMiddle)
+      Function.comp_apply, encProd_apply] using hcapture
+  have hcomp := hcaptureTyped.comp_encoded (encProd encIn encMiddle)
       (prog₂ := fun captured => encOut <$> secondProgram captured) true
       fun captured OracleState oracle state state' hcaptured => by
     rw [ProbOracleComp.runWith_map] at hcaptured
@@ -1275,7 +1275,7 @@ noncomputable def sequenceCaptured {Alpha Middle Beta : Type}
     (first : NativeOracleProgram r firstProgram encIn encMiddle)
     {secondProgram : Alpha × Middle →
       ProbOracleComp (fun _ : Fin r × List Bool => List Bool) Beta}
-    (second : NativeOracleProgram r secondProgram (encPair encIn encMiddle) encOut)
+    (second : NativeOracleProgram r secondProgram (encProd encIn encMiddle) encOut)
     (secondOnline : OnlineAccounting Alpha)
     (hsecond : ∀ input (OracleState : Type)
       (oracle : Fin r × List Bool → StateT OracleState PMF (List Bool))
@@ -1308,7 +1308,7 @@ theorem time_sequenceCaptured {Alpha Middle Beta : Type}
     (first : NativeOracleProgram r firstProgram encIn encMiddle)
     {secondProgram : Alpha × Middle →
       ProbOracleComp (fun _ : Fin r × List Bool => List Bool) Beta}
-    (second : NativeOracleProgram r secondProgram (encPair encIn encMiddle) encOut)
+    (second : NativeOracleProgram r secondProgram (encProd encIn encMiddle) encOut)
     (secondOnline : OnlineAccounting Alpha)
     (hsecond : ∀ input (OracleState : Type)
       (oracle : Fin r × List Bool → StateT OracleState PMF (List Bool))

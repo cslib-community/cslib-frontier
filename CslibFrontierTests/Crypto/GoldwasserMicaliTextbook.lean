@@ -99,7 +99,7 @@ theorem blumKeyGen_fails_decrypt_65 (n : ℕ) {ct : List Bool}
   rw [hpk] at hct
   obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt rfl hct
   change decrypt (encProd encNat encNat (5, 13)) (encNat (ciphertext 65 64 true r)) = false
-  rw [decrypt_encPair]
+  rw [decrypt_encProd]
   have h64 : ((64 : ℕ) : ZMod 65) = (8 : ZMod 65) ^ 2 := by decide
   have h8_cop : Nat.Coprime 8 65 := by decide
   let u : (ZMod 65)ˣ := ZMod.unitOfCoprime (8 * r) (h8_cop.mul_left hr)

@@ -47,8 +47,8 @@ private def consume (p : RowCursor × ℕ) : Option RowCursor :=
   else some ⟨p.1.width, p.1.column + 1, p.1.remaining - p.2⟩
 
 private theorem consume_inSpace :
-    ComputableInSpace consume (encPair encRowCursor encNat) (encOption encRowCursor)
-      (fun p => (encPair encRowCursor encNat p).length) := by
+    ComputableInSpace consume (encProd encRowCursor encNat) (encOption encRowCursor)
+      (fun p => (encProd encRowCursor encNat p).length) := by
   have hc := fst encRowCursor encNat
   have hw := snd encRowCursor encNat
   have hr := encRowCursor_remaining_budget hc
@@ -62,7 +62,7 @@ counter and the original read-only input. The budget covers the logarithm of the
 theorem scanWeightedRow_inSpace {α : Type} {enc : α ↪ List Bool}
     {width label : α → ℕ} {weight : ℕ × α → ℕ} {S : α → ℕ}
     (hn : ComputableInSpace width enc encNat S) (hx : ComputableInSpace label enc encNat S)
-    (hw : ComputableInSpace weight (encPair encNat enc) encNat
+    (hw : ComputableInSpace weight (encProd encNat enc) encNat
       fun p => (encNat p.1).length + S p.2)
     (hlog : ∀ a, Nat.log2 (enc a).length ≤ S a) :
     ComputableInSpace (fun a => scanWeightedRow (width a) (fun i => weight (i, a)) (label a))
@@ -70,16 +70,16 @@ theorem scanWeightedRow_inSpace {α : Type} {enc : α ↪ List Bool}
   let T (q : RowCursor × α) := (encRowCursor q.1).length + S q.2
   let step (q : RowCursor × α) : Option RowCursor :=
     if decide (q.1.column < q.1.width) then consume (q.1, weight (q.1.column, q.2)) else none
-  have hreg : ComputableInSpace (fun q : RowCursor × α => q.1) (encPair encRowCursor enc)
+  have hreg : ComputableInSpace (fun q : RowCursor × α => q.1) (encProd encRowCursor enc)
       encRowCursor T :=
     ((ComputableInLogSpace.fst encRowCursor enc).inSpace_context
       (.of_le fun _ => Nat.le_add_right _ _)).mono_le fun q => Nat.add_le_add_left (hlog q.2) _
   have hweight : ComputableInSpace (fun q : RowCursor × α => weight (q.1.column, q.2))
-      (encPair encRowCursor enc) encNat T :=
+      (encProd encRowCursor enc) encNat T :=
     hw.comp_logSpace_context (f := fun q : RowCursor × α => (q.1.column, q.2))
     (by fun_prop) (.of_le fun q => by
-      simp only [encRowCursor_apply, encRowCursorFields, length_encPair]; omega) hlog
-  have hstep : ComputableInSpace step (encPair encRowCursor enc) (encOption encRowCursor) T :=
+      simp only [encRowCursor_apply, encRowCursorFields, length_encProd]; omega) hlog
+  have hstep : ComputableInSpace step (encProd encRowCursor enc) (encOption encRowCursor) T :=
     budget_ite (budget_natLt (encRowCursor_column_budget hreg) (encRowCursor_width_budget hreg))
       (budget_comp_linear consume_inSpace (budget_prod hreg hweight)) (budget_const none)
   let before (a : α) (j : ℕ) := ∑ i ∈ range j, weight (i, a)
@@ -115,7 +115,7 @@ theorem scanWeightedRow_inSpace {α : Type} {enc : α ↪ List Bool}
   · have hj' : j ≤ width a := hj.trans (hspec a).1
     have hi := (length_encNat_mono hj').trans (hcn a)
     have hr := (length_encNat_mono (Nat.sub_le (label a) (before a j))).trans (hcx a)
-    simp only [T, cursor, encRowCursor_apply, encRowCursorFields, length_encPair]
+    simp only [T, cursor, encRowCursor_apply, encRowCursorFields, length_encProd]
     nlinarith [hcn a]
 
 end Turing.MultiTapeTM.ComputableInSpace
