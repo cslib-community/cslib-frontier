@@ -252,7 +252,7 @@ theorem formulaSize_slice_lower_bound
     simpa only [hPow3, a] using
       expect_formulaSize_comp_hashFill_le
         (isKWiseIndependentHash_polynomialRestriction_words (d := d) hm0)
-        hd decode hP hn hdeg hfree hfixed f
+        decode hP hn hdeg hfree hfixed f
   have ha : a ≤ 1 / 2 := by
     change 19 / (2 : ℚ≥0) ^ (3 * k) ≤ _
     apply (div_le_iff₀ (by positivity)).mpr
