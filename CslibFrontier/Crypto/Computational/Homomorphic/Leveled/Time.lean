@@ -170,6 +170,13 @@ public theorem linkChoice_time_bound
     List ((ℕ × List Bool × Bool) × List Bool) :=
   (bits.zip (BitString.listRows bits.length width tape)).map fun (b, seed) => ((n, pk, b), seed)
 
+private theorem bitEncryptionCalls_input {n width : ℕ} {pk bits tape : List Bool} {arg}
+    (h : arg ∈ bitEncryptionCalls n width pk bits tape) :
+    ∃ b ∈ bits, ∃ seed : List Bool, seed.length = width ∧ arg = ((n, pk, b), seed) := by
+  obtain ⟨⟨b, seed⟩, hr, rfl⟩ := List.mem_map.mp h
+  obtain ⟨hb, hs⟩ := List.of_mem_zip hr
+  exact ⟨b, hb, seed, BitString.length_of_mem_listRows hs, rfl⟩
+
 /-- Primitive encryption arguments on the adjacent key links, with their allocated seed slices. -/
 @[expose] public def keyLinkEncryptionCalls (n width capacity : ℕ) (zero : Bool)
     (keys : List (List Bool × List Bool)) (tape : List Bool) :
@@ -179,6 +186,17 @@ public theorem linkChoice_time_bound
     fun ((source, target), edgeSeed) =>
       let bits := if zero then List.replicate source.2.length false else source.2
       bitEncryptionCalls n width target.1 bits (edgeSeed.take (bits.length * width))
+
+/-- Every actual call is addressed to the next key, with a bit from the corresponding
+plaintext row and a seed of the prescribed width. -/
+public theorem keyLinkEncryptionCalls_input {n width capacity : ℕ} {zero : Bool}
+    {keys : List (List Bool × List Bool)} {tape : List Bool} {arg}
+    (h : arg ∈ keyLinkEncryptionCalls n width capacity zero keys tape) :
+    ∃ edge ∈ keys.zip keys.tail,
+      ∃ b ∈ (if zero then List.replicate edge.1.2.length false else edge.1.2),
+        ∃ seed : List Bool, seed.length = width ∧ arg = ((n, edge.2.1, b), seed) := by
+  obtain ⟨⟨edge, chunk⟩, hedge, hc⟩ := List.mem_flatMap.mp h
+  exact ⟨edge, (List.of_mem_zip hedge).1, bitEncryptionCalls_input hc⟩
 
 -- The outer traversal receives only primitive keys and its encryption slice. In particular,
 -- neither an adversary coin tape nor an adversary saved state is part of its captured parameter.
@@ -587,6 +605,37 @@ private theorem spliceBits_time_bound
     (spliceBitEncryptionCalls n width next.1 cut suffix
       ((rest.take midSize).take ((cut + suffix.length) * width)) ++
     keyLinkEncryptionCalls n width capacity true (next :: after) (rest.drop midSize))
+
+/-- The active splice uses only the participating keys and correctly sized primitive seeds.
+A challenge ciphertext inserted at the cut generates no primitive encryption call. -/
+public theorem spliceEncryptionCalls_input {n width capacity cut : ℕ}
+    {before after : List (List Bool × List Bool)} {predecessor next : List Bool × List Bool}
+    {tape : List Bool} {arg}
+    (h : arg ∈ spliceEncryptionCalls n width capacity before predecessor next after cut tape) :
+    ∃ key ∈ before ++ predecessor :: next :: after,
+      ∃ b, ∃ seed : List Bool, seed.length = width ∧ arg = ((n, key.1, b), seed) := by
+  let all := before ++ predecessor :: next :: after
+  have linked {keys : List (List Bool × List Bool)} {zero : Bool} {word : List Bool}
+      (hc : arg ∈ keyLinkEncryptionCalls n width capacity zero keys word)
+      (hk : ∀ k ∈ keys, k ∈ all) :
+      ∃ key ∈ all, ∃ b, ∃ seed : List Bool, seed.length = width ∧ arg = ((n, key.1, b), seed) := by
+    obtain ⟨edge, he, b, _, seed, hs, ha⟩ := keyLinkEncryptionCalls_input hc
+    exact ⟨edge.2, hk _ (List.mem_of_mem_tail (List.of_mem_zip he).2), b, seed, hs, ha⟩
+  rcases List.mem_append.mp h with hf | hrest
+  · apply linked hf
+    intro k hk
+    rcases List.mem_append.mp hk with hk | hk
+    · exact List.mem_append_left _ hk
+    · rw [List.mem_singleton.mp hk]
+      simp [all]
+  rcases List.mem_append.mp hrest with hm | hb
+  · have middle {bits word : List Bool} (hc : arg ∈ bitEncryptionCalls n width next.1 bits word) :
+        ∃ key ∈ all, ∃ b, ∃ seed : List Bool,
+          seed.length = width ∧ arg = ((n, key.1, b), seed) := by
+      obtain ⟨b, _, seed, hs, ha⟩ := bitEncryptionCalls_input hc
+      exact ⟨next, by simp [all], b, seed, hs, ha⟩
+    exact (List.mem_append.mp hm).elim middle middle
+  · exact linked hb fun k hk => List.mem_append_right _ (List.mem_cons_of_mem _ hk)
 
 /-- The native active splice retains the callback clocks on the keys of its surrounding links,
 the supplied challenge and all participating ciphertexts. Its preparation polynomial only
