@@ -6001,6 +6001,7 @@ public import CslibFrontier.Languages.SQL.Schema
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LongTime
 public import CslibFrontier.Logics.Polymorphism.BooleanClone
+public import CslibFrontier.Crypto.Computational.OkamotoUchiyama
 public import CslibFrontier.DataStructure.KServer.LowerBound
 public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible
