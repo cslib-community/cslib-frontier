@@ -24,8 +24,6 @@ prove execution of the actual body, including its word fits and memory semantics
   and the final test/exit. No one-past-end word-fit premise is required.
 * `prefix_write_step`: advance a written-prefix and outside-prefix memory invariant across a
   single store at `d + j`.
-* `ExecWithin.loop_prefixWrite`: a counting loop from `0` to `N` whose iteration `j` stores `e j`
-  at `d + j`, from a per-iteration body specification alone.
 
 This is an original specialization of `ExecWithin.loop_invariant`.
 -/
