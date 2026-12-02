@@ -263,29 +263,39 @@ and pull requests from forks keep the default order.
 A Namespace runner whose profile has a cache volume mounts it at `/cache` (`NSC_CACHE_PATH`): a
 local disk that starts with what an earlier job left on it, so nothing is downloaded or unpacked.
 With the repository variable `NAMESPACE_CACHE_VOLUME` set to `merge-group`
-(`gh variable set NAMESPACE_CACHE_VOLUME --body merge-group`), a merge-group job keeps
-`.lake/packages` there (`scripts/ci/cache_volume.py`, #10370):
+(`gh variable set NAMESPACE_CACHE_VOLUME --body merge-group`), a merge-group job reads
+`.lake/packages` from a copy there, `/cache/cslib-frontier/lake-packages/<packages key>`
+(`scripts/ci/cache_volume.py`, #10370):
 
-1. Before the packages restore, the job bind-mounts
-   `/cache/cslib-frontier/lake-packages/<packages key>` on `.lake/packages` and deletes the
-   directories of other keys, so the volume holds one set of packages (8.3 GB unpacked, of the
-   volume's 20 GB).
-2. When an earlier job sealed that directory, the Actions cache restore is skipped.
-3. Otherwise the directory starts empty and the Actions cache restore fills it through the mount.
-   After a successful build the job seals it, and only when the Actions cache supplied the
-   packages: the volume holds a copy of an entry that `main` saved, never packages that a merge
-   group cloned or compiled itself.
+1. Before the packages restore, the job deletes the copies of other keys, so the volume holds one
+   set of packages (8.3 GB unpacked).
+2. A sealed copy whose file listing (paths, sizes, modification times) still matches the seal is
+   mounted as the read-only lower layer of an overlay on `.lake/packages`, and the Actions cache
+   restore is skipped. What the job writes to `.lake/packages` goes to a tmpfs and ends with the
+   job. A copy that does not match is discarded with a warning.
+3. Otherwise the copy is emptied and bind-mounted, the Actions cache restore unpacks onto it, and
+   the next step unmounts it before any step runs repository code. If the restore found the exact
+   entry, that step seals the copy and mounts it as in step 2; if not, it deletes the copy and
+   the job continues with a local `.lake/packages`.
+
+So the copy is written only by the Actions cache restore of an entry that `main` saved, never by
+a build, and never holds packages that a merge group cloned or compiled itself. This is not a
+barrier against a job that sets out to write to `/cache`: job steps can use `sudo`. The listing
+check catches a copy that changed after its seal, short of a change that preserves every size and
+modification time.
 
 Namespace commits a job's writes only when the job succeeds, starts each job from a private copy
 of some committed state, and does not promise the newest one. In probes on December 2, 2026, jobs
-that started within seconds of the job that sealed the volume got an empty one, and jobs that
-started six minutes later got the packages: they skipped a 42 to 44 second download and built no
-module. Lake's artifact cache stays on the runner's own disk and cannot hard-link files on the
-volume, so a job with attached packages copies about 4 GB of dependency outputs into it during
-`lake build`; the build step took 20 and 26 seconds against 14 and 28 without the volume. A job without a volume, on another runner or with an empty volume runs the same
-steps as with the variable unset. Pushes to `main`, pull requests and manual runs never use the
-volume. The volume belongs to the runner profile in the Namespace dashboard; restrict its commits
-there to the merge-queue branches. Delete the variable to stop using it without a commit.
+that started within minutes of the job that sealed the volume got an empty one and sealed their
+own copy; jobs that started six minutes later got the packages. A job without a volume or on
+another runner runs the same steps as with the variable unset. Pushes to `main`, pull requests
+and manual runs never use the volume.
+
+`lake build` links or re-marks about 73,000 dependency outputs for Lake's artifact cache. The
+overlay is mounted with `metacopy=on`, so the tmpfs takes their metadata (144 MB in a probe) and
+not their 4.9 GB of data. The runner profile in the Namespace dashboard owns the volume and its
+size (Cache Volumes, with "Protected branches" under its advanced features limiting which
+branches may commit). Delete the variable to stop using the volume without a commit.
 
 The Guide and daily-lint workflows restore both entries and save neither. The cold-cache gate
 waits for the packages entry. `DISABLE_CACHE_RESTORE` disables all of these steps, and

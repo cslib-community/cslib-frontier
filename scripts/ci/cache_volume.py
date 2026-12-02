@@ -95,13 +95,17 @@ class Mounts:
         subprocess.run(["cp", "-a", f"{source}/.", str(target)], check=True)
 
     def overlay(self, lower: Path, target: Path) -> None:
-        """`lower` read-only under `target`, with the job's writes in a tmpfs."""
+        """`lower` read-only under `target`, with the job's writes in a tmpfs.
+
+        `lake build` links or re-marks about 73,000 dependency outputs. With `metacopy=on` the
+        tmpfs takes only their metadata (144 MB in a probe); without it, 4.9 GB of file data."""
         sudo("mkdir", "-p", SCRATCH)
         sudo("mount", "-t", "tmpfs", "-o", "size=50%", "tmpfs", SCRATCH)
         sudo("install", "-d", "-o", os.getuid(), "-g", os.getgid(),
              SCRATCH / "upper", SCRATCH / "work")
         sudo("mount", "-t", "overlay", "overlay", "-o",
-             f"lowerdir={lower},upperdir={SCRATCH / 'upper'},workdir={SCRATCH / 'work'}", target)
+             f"lowerdir={lower},upperdir={SCRATCH / 'upper'},workdir={SCRATCH / 'work'},metacopy=on",
+             target)
 
 
 def remove(path: Path) -> None:
