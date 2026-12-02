@@ -285,12 +285,12 @@ private theorem computableInPolyTime_xorWithStream {α : Type} {input : α ↪ L
 theorem computableInPolyTime_encrypt_nonceCTRCipher {family : List Bool → List Bool → List Bool}
     {nonceLen : ℕ → ℕ}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hnonceLen : ComputableInPolyTime nonceLen encUnary encUnary) :
     ComputableInPolyTime
       (fun ((n, k, msg, nonce) : ℕ × List Bool × List Bool × List Bool) =>
         (nonceCTRCipher family n (nonceLen n)).encrypt k msg () nonce)
-      (encKeyedInput (encPair encBits encBits)) encBits := by
+      (encKeyedInput (encProd encBits encBits)) encBits := by
   simp only [nonceCTRCipher, nonceStreamCipher_encrypt_eq]
   refine computableInPolyTime_xorWithStream (by polytime) ?_
   exact computableInPolyTime_ctrWordKeystream hpoly (by polytime) (by polytime)
@@ -301,12 +301,12 @@ theorem computableInPolyTime_encrypt_nonceCTRCipher {family : List Bool → List
 theorem computableInPolyTime_decrypt_nonceCTRCipher {family : List Bool → List Bool → List Bool}
     {nonceLen : ℕ → ℕ}
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hnonceLen : ComputableInPolyTime nonceLen encUnary encUnary) :
     ComputableInPolyTime
       (fun ((n, k, ct, nonce) : ℕ × List Bool × List Bool × List Bool) =>
         (nonceCTRCipher family n (nonceLen n)).decrypt k ct () nonce)
-      (encKeyedInput (encPair encBits encBits)) (encOption encBits) := by
+      (encKeyedInput (encProd encBits encBits)) (encOption encBits) := by
   have henc := computableInPolyTime_encrypt_nonceCTRCipher hpoly hnonceLen
   exact (ComputableInPolyTime.optionSome encBits).comp henc
 
@@ -413,12 +413,12 @@ private abbrev HandlerCall :=
   ((ℕ × List Bool) × Bool) × ((Unit × List Bool) × (Bool × List (List Bool)))
 
 private abbrev encHandlerCallNonceCTR : HandlerCall ↪ List Bool :=
-  encPair (encPair (encPair encUnary encBits) encBool)
-    (encPair (encPair (encFinEnum Unit) encBits) (encPair encBool (encList encBits)))
+  encProd (encProd (encProd encUnary encBits) encBool)
+    (encProd (encProd (encFinEnum Unit) encBits) (encProd encBool (encList encBits)))
 
 private theorem isOraclePPTOn_nonceCTRHandler {nonceLen : ℕ → ℕ}
     (hnonceLen : ComputableInPolyTime nonceLen encUnary encUnary) :
-    IsOraclePPTOn encHandlerCallNonceCTR (encPair encBits (encPair encBool (encList encBits)))
+    IsOraclePPTOn encHandlerCallNonceCTR (encProd encBits (encProd encBool (encList encBits)))
       (fun x : HandlerCall => nonceCTRHandler nonceLen x.1.1.1 x.1.2 x.2.1 x.2.2) := by
   simp_rw [nonceCTRHandler_eq_ite]
   have hm₀ : ComputableInPolyTime (fun x : HandlerCall => undelimit x.2.1.2)
@@ -437,7 +437,7 @@ private theorem isOraclePPTOn_nonceCTRHandler {nonceLen : ℕ → ℕ}
           delimit (undelimit x.2.1.2) ++ delimit (undelimit (dropDelimited x.2.1.2)) ++
             dropDelimited (dropDelimited x.2.1.2))
         encHandlerCallNonceCTR encBits := by
-      simpa only [encPair_apply, encBits_apply, List.append_assoc] using
+      simpa only [encProd_apply, encBits_apply, List.append_assoc] using
         ComputableInPolyTime.encoding_comp (hm₀.prod (hm₁.prod hnonce))
     simpa only [beq_eq_decide] using ComputableInPolyTime.decide_eq' henc3 (by fun_prop)
   have hvalid := computableInPolyTime_nonceCTRValid hnonceLen (n := fun x : HandlerCall => x.1.1.1)
@@ -459,8 +459,8 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (nonceCTRToPRF nonceLen adversary) := by
   have hhandler := isOraclePPTOn_nonceCTRHandler hnonceLen
-  have hrun : IsOraclePPTOn (encPair (encPair encUnary encBits) encBool)
-      (encPair encBool (encPair encBool (encList encBits)))
+  have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBool)
+      (encProd encBool (encProd encBool (encList encBits)))
       (fun cb : (ℕ × List Bool) × Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler

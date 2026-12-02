@@ -217,7 +217,7 @@ theorem computableInPolyTime_cnfToPermanentTable :
   have hwf := computableInPolyTime_wellFormed
   have hrow : ComputableInPolyTime
       (fun p : CNF ℕ × ℕ => (List.range (size p.1)).map fun l => matrixEntry p.1 p.2 l)
-      (encPair encCNF encUnary) (encList encIntBin) := by
+      (encProd encCNF encUnary) (encList encIntBin) := by
     fun_prop
   have h : cnfToPermanentTable = fun φ => if decide (WellFormed φ) then
       (List.range (size φ)).map (fun k => (List.range (size φ)).map fun l => matrixEntry φ k l)

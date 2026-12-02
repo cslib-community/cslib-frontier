@@ -59,21 +59,21 @@ variable {α : Type} {input : α ↪ List Bool}
 theorem computableInPolyTime_keyPair {depth : α → ℕ}
     {keys : α → List (List Bool × List Bool)} {links : α → List (List (List Bool))}
     (hdepth : ComputableInPolyTime depth input encUnary)
-    (hkeys : ComputableInPolyTime keys input (encList (encPair encBits encBits)))
+    (hkeys : ComputableInPolyTime keys input (encList (encProd encBits encBits)))
     (hlinks : ComputableInPolyTime links input (encList (encList encBits))) :
     ComputableInPolyTime (fun a => keyPair (depth a) (keys a) (links a))
-      input (encPair encBits encBits) := by
+      input (encProd encBits encBits) := by
   have hpublic := ((ComputableInPolyTime.fst encBits encBits).map.comp hkeys).prod hlinks
   have hfirst := (ComputableInPolyTime.listGetD
-    (encA := encPair encBits encBits) ([], [])).comp
+    (encA := encProd encBits encBits) ([], [])).comp
       (hkeys.prod (ComputableInPolyTime.const 0))
   have hlast := (ComputableInPolyTime.listGetD
-    (encA := encPair encBits encBits) ([], [])).comp (hkeys.prod hdepth)
+    (encA := encProd encBits encBits) ([], [])).comp (hkeys.prod hdepth)
   exact hpublic.encoding_comp.prod (hfirst.snd'.prod hlast.snd').encoding_comp
 
 variable {E : Scheme}
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {n budget : α → ℕ} {pk sk ciphertext : α → List Bool}
 
@@ -83,7 +83,7 @@ include hkeyGen hencrypt in
 theorem isPPTOn_keyGen
     (hn : ComputableInPolyTime n input encUnary)
     (hbudget : ComputableInPolyTime budget input encUnary) :
-    IsPPTOn input (encPair encBits encBits) (fun a => keyGen E (n a) (budget a)) := by
+    IsPPTOn input (encProd encBits encBits) (fun a => keyGen E (n a) (budget a)) := by
   apply (Scheme.isPPTOn_generateKeyChain hkeyGen hencrypt hn
     (show ComputableInPolyTime (fun a => 2 * budget a) input encUnary by
       fun_prop)).map_with
@@ -124,7 +124,7 @@ theorem computableInPolyTime_decrypt
     (hsecret.bitsAppend (ComputableInPolyTime.bitsTail.comp hc))
 
 variable (hevaluate : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
 
 include hencrypt hevaluate hD in
@@ -230,14 +230,14 @@ include hkeyGen hencrypt in
 @[fun_prop]
 theorem isPPTOn_scheme_keyGen (budget : ℕ → ℕ)
     (hbudget : ComputableInPolyTime budget encUnary encUnary) :
-    IsPPTOn encUnary (encPair encBits encBits) (scheme D budget).keyGen := by
+    IsPPTOn encUnary (encProd encBits encBits) (scheme D budget).keyGen := by
   exact isPPTOn_keyGen hkeyGen hencrypt (by fun_prop) hbudget
 
 include hencrypt in
 /-- The constructed scheme's encryption certificate does not depend on computing its budget. -/
 @[fun_prop]
 theorem isPPTOn_scheme_encrypt (budget : ℕ → ℕ) :
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => (scheme D budget).encrypt n pk bit) := by
   apply isPPTOn_encrypt hencrypt <;> fun_prop
 
@@ -247,7 +247,7 @@ include hD in
 theorem computableInPolyTime_scheme_decrypt (budget : ℕ → ℕ) :
     ComputableInPolyTime
       (fun ((n, sk, c) : ℕ × List Bool × List Bool) => (scheme D budget).decrypt n sk c)
-      (encPair encUnary (encPair encBits encBits)) encBool := by
+      (encProd encUnary (encProd encBits encBits)) encBool := by
   apply computableInPolyTime_decrypt D hD <;> fun_prop
 
 include hencrypt hevaluate hD in
@@ -256,7 +256,7 @@ include hencrypt hevaluate hD in
 theorem isPPTOn_scheme_evaluate (budget : ℕ → ℕ)
     (hbudget : ComputableInPolyTime budget encUnary encUnary) :
     IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => (scheme D budget).evaluate n pk C cts) := by
   apply isPPTOn_evaluate hencrypt D hD hevaluate <;> fun_prop
 

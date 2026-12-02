@@ -22,11 +22,11 @@ example {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
 
 example {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => f p.1 == f p.2)
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
   fail_if_success (clear hf; fun_prop)
   fun_prop
 
 -- Equality is uniform in both growing words, rather than a fixed finite-input shortcut.
 example : ComputableInPolyTime (fun p : List Bool × List Bool => p.1 == p.2)
-    (encPair encBits encBits) encBool := by
+    (encProd encBits encBits) encBool := by
   fun_prop

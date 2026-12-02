@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 -- vendored: `spaceUsed` is the space of a run path since cslib #1133 and #1122
+-- vendored: separate the binary input-position charge for the external-head transition
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
@@ -36,6 +37,8 @@ visited cells are those of the machine (`Turing.MultiTapeTM.Universal.simSpace_d
   zippers are covered by sets of positions, in their total size.
 * `Turing.MultiTapeTM.Universal.length_eCfg_le_space`: the size of the configuration, in the
   visited cells.
+* `Turing.MultiTapeTM.Universal.length_eCfg_set_inputPos_le_space`: the same zipper bound with
+  an independent bound on the stored input position.
 * `Turing.MultiTapeTM.Universal.simSpace_desc`: for descriptions of machines, the visited cells
   are the space of the machine.
 -/
@@ -298,14 +301,23 @@ public theorem length_eCfg_le_of_covered {D X j k S : ℕ} {c : SCfg} (hinv : In
   simp only [eCfg_apply, length_encPair, cfgSpaceBound]
   nlinarith [Nat.mul_le_mul_left (3 * (2 * D + 5)) hS]
 
+/-- Changing the stored input position leaves the space charge for every work-tape zipper
+unchanged. Only the binary field for the replacement position contributes to its charge. -/
+public theorem length_eCfg_set_inputPos_le_space (j p X : ℕ) (hp : p ≤ X + 1) :
+    (eCfg {run d x j with inputPos := p}).length ≤
+      cfgSpaceBound (descLen d) X d.tapes (simSpace d x j) := by
+  have h := (inv_iterate d x j).1
+  exact length_eCfg_le_of_covered (j := j) ⟨h.state, hp, h.tapes, h.workTapes⟩
+    (length_run_workTapes d x j) (fun i _ => covered d x j i)
+    (fun i _ => natAbs_headAt_lt d x j i) le_rfl
+
 /-- **The size of the configuration** after `j` steps, in the number of visited cells: linear in
 the visited cells and the number of work tapes, times the size of a symbol, plus the length of
 the position of the input head in binary. -/
 public theorem length_eCfg_le_space (j : ℕ) :
     (eCfg (run d x j)).length ≤ 2 * descLen d + 3 + 2 * (encNat (x.length + 1)).length + 1 +
       3 * (2 * (descLen d) + 5) * 2 * simSpace d x j + d.tapes :=
-  length_eCfg_le_of_covered (inv_iterate d x j).1 (length_run_workTapes d x j)
-    (fun i _ => covered d x j i) (fun i _ => natAbs_headAt_lt d x j i) le_rfl
+  length_eCfg_set_inputPos_le_space d x j _ _ (inv_iterate d x j).1.inputPos
 
 /-! ### Descriptions of machines -/
 

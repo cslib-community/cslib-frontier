@@ -34,8 +34,8 @@ example :
 
 /-- The certificate for the OR-gate split applies to any variable encoding. -/
 example : ComputableInPolyTime (CNF.toExact3CNF (V := ℕ))
-    (encList (encList (encPair encNat encBool)))
-    (encList (encList (encPair (encSum encNat (encPair encUnary encUnary)) encBool))) :=
+    (encList (encList (encProd encNat encBool)))
+    (encList (encList (encProd (encSum encNat (encProd encUnary encUnary)) encBool))) :=
   CNF.isPolyTime_toExact3CNF encNat
 
 /-- Hardness passes on: anything `#SAT` reduces to parsimoniously, `#3SAT-3` also receives. -/

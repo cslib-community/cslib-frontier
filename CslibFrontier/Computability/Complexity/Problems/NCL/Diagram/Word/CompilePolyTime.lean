@@ -47,7 +47,7 @@ namespace Cslib.Complexity.NCL.Word
 
 open _root_.Turing.MultiTapeTM
 
-private abbrev encCore := encPair (encList encUnary) encUnary
+private abbrev encCore := encProd (encList encUnary) encUnary
 private abbrev encVertices := encList (encVertex encNat)
 
 private instance : ListEncoding encSlice encWord := by unfold encWord; infer_instance
@@ -55,10 +55,10 @@ private instance : SizedListEncoding encSlice encWord := by unfold encWord; infe
 
 private theorem computableInPolyTime_step :
     ComputableInPolyTime (fun p : Word.State × Slice => p.2.run p.1)
-      (encPair Word.encState encSlice) Word.encState := by
+      (encProd Word.encState encSlice) Word.encState := by
   change ComputableInPolyTime
     ((fun p : Slice × Word.State => p.1.run p.2) ∘ (fun p : Word.State × Slice => (p.2, p.1)))
-    (encPair Word.encState encSlice) Word.encState
+    (encProd Word.encState encSlice) Word.encState
   exact Slice.computableInPolyTime_run.comp
     ((ComputableInPolyTime.snd Word.encState encSlice).prod
       (ComputableInPolyTime.fst Word.encState encSlice))
@@ -66,7 +66,7 @@ private theorem computableInPolyTime_step :
 private theorem computableInPolyTime_localVertices :
     ComputableInPolyTime (fun p : (List ℕ × ℕ) × Slice =>
       (p.2.run ⟨p.1.1, p.1.2, []⟩).verts)
-      (encPair encCore encSlice) encVertices := by
+      (encProd encCore encSlice) encVertices := by
   refine (Word.State.computableInPolyTime_verts.comp computableInPolyTime_step).comp
     ((Word.State.computableInPolyTime_mk ?_ ?_ (by fun_prop)).prod (ComputableInPolyTime.snd _ _))
   all_goals
@@ -79,7 +79,7 @@ private theorem core_length_le (w : List ℕ) (n B : ℕ) (hn : n ≤ B) (hw : w
     length_encList_le encUnary w (fun e he => by
       simpa only [encUnary_apply, List.length_replicate] using (hb e he).trans hn)
   have hm := Nat.mul_le_mul_right (2 * B + 1) hw
-  simp only [encCore, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [encCore, length_encProd, encUnary_apply, List.length_replicate]
   nlinarith
 
 private def coreBound (n : ℕ) : ℕ := 5 * (n + 1) ^ 2
@@ -102,7 +102,7 @@ private theorem runBound_core {c d : ℕ} {p consumed : Word} {st : Word.State}
 private theorem localVertices_le {c d : ℕ}
     (hcost : ∀ q : (List ℕ × ℕ) × Slice,
       (encVertices (q.2.run ⟨q.1.1, q.1.2, []⟩).verts).length ≤
-        c * ((encPair encCore encSlice q).length + 1) ^ d)
+        c * ((encProd encCore encSlice q).length + 1) ^ d)
     {p consumed : Word} {st : Word.State} {i : Slice}
     (hp : consumed <+: p) (hi : i ∈ p) (hs : RunBound c d p consumed st) :
     (encVertices (i.run ⟨st.wires, st.next, []⟩).verts).length ≤
@@ -110,14 +110,14 @@ private theorem localVertices_le {c d : ℕ}
   have hc := runBound_core hp hs
   have he := SizedListEncoding.length_elem_le (encA := encSlice) (encL := encWord) p i hi
   refine (hcost ((st.wires, st.next), i)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ _))
-  rw [length_encPair]
+  rw [length_encProd]
   dsimp only
   omega
 
 private theorem runBound_step {c d : ℕ}
     (hcost : ∀ q : (List ℕ × ℕ) × Slice,
       (encVertices (q.2.run ⟨q.1.1, q.1.2, []⟩).verts).length ≤
-        c * ((encPair encCore encSlice q).length + 1) ^ d)
+        c * ((encProd encCore encSlice q).length + 1) ^ d)
     (p consumed : Word) (st : Word.State) (i : Slice)
     (hp : consumed ++ [i] <+: p) (hs : RunBound c d p consumed st) :
     RunBound c d p (consumed ++ [i]) (i.run st) := by
@@ -151,8 +151,8 @@ private theorem runBound_length {c d : ℕ} {p consumed : Word} {st : Word.State
   have hn : consumed.length ≤ (encWord p).length := hp.length_le.trans
     (SizedListEncoding.length_le (encA := encSlice) (encL := encWord) p)
   have hv := hs.2.2.2.trans (Nat.mul_le_mul_right _ hn)
-  change (encPair encCore encVertices ((st.wires, st.next), st.verts)).length ≤ _
-  rw [length_encPair]
+  change (encProd encCore encVertices ((st.wires, st.next), st.verts)).length ≤ _
+  rw [length_encProd]
   dsimp only
   omega
 
@@ -170,7 +170,7 @@ private theorem runBound_nil (c d : ℕ) (p : Word) : RunBound c d p [] ⟨[], 0
 private theorem computableInPolyTime_run_of_bound (c d : ℕ)
     (hlocal : ∀ q : (List ℕ × ℕ) × Slice,
       (encVertices (q.2.run ⟨q.1.1, q.1.2, []⟩).verts).length ≤
-        c * ((encPair encCore encSlice q).length + 1) ^ d) :
+        c * ((encProd encCore encSlice q).length + 1) ^ d) :
     ComputableInPolyTime (fun p : Word => run p ⟨[], 0, []⟩) encWord Word.encState := by
   unfold run
   exact (ComputableInPolyTime.foldl_spec (encA := encSlice) (encL := encWord)

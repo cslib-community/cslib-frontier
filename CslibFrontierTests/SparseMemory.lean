@@ -66,7 +66,7 @@ example (q : (ℕ × ℕ) × SparseMemory ℕ ℕ) :
       (fun q : (ℕ × ℕ) × SparseMemory ℕ ℕ => read 0 q.1.1 (q.2.insert q.1.1 q.1.2))
       (writeEncoding encNat encNat) encNat T S) ∧
     read 0 q.1.1 (q.2.insert q.1.1 q.1.2) = q.1.2 := by
-  have hb := ComputableInO.fst (encPair encNat encNat) (encoding encNat encNat)
+  have hb := ComputableInO.fst (encProd encNat encNat) (encoding encNat encNat)
   have hw := insert_inO encNat encNat
   have hp := (hb.fst'.prod hw).prod
     (ComputableInO.const (encIn := writeEncoding encNat encNat) (encMid := encNat) 0)

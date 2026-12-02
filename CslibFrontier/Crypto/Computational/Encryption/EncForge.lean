@@ -117,7 +117,7 @@ noncomputable def encForgeGame (E : SymmetricCipher) (adversary : CIAdversary) (
 @[program_certificate]
 theorem isPPTOn_run_encForgeOracle (E : SymmetricCipher) {adversary : CIAdversary}
     (hadversary : IsOraclePPT encBits adversary) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits (encList encBits))
+    IsPPTOn (encProd encUnary encBits) (encProd encBits (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -130,8 +130,8 @@ private theorem computableInPolyTime_encForgePost (E : SymmetricCipher) :
       (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
         (E.decrypt pair.1.1 pair.1.2 pair.2.1).isSome &&
           !pair.2.2.contains ((E.decrypt pair.1.1 pair.1.2 pair.2.1).getD []))
-      (encPair (encPair encUnary encBits) (encPair encBits (encList encBits))) encBool := by
-  let EOut := encPair (encPair encUnary encBits) (encPair encBits (encList encBits))
+      (encProd (encProd encUnary encBits) (encProd encBits (encList encBits))) encBool := by
+  let EOut := encProd (encProd encUnary encBits) (encProd encBits (encList encBits))
   have hdec : ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
         E.decrypt pair.1.1 pair.1.2 pair.2.1)
@@ -139,7 +139,7 @@ private theorem computableInPolyTime_encForgePost (E : SymmetricCipher) :
     E.decrypt_polyTime.comp (show ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
         (pair.1.1, pair.1.2, pair.2.1))
-      EOut (encPair encUnary (encPair encBits encBits)) by fun_prop)
+      EOut (encProd encUnary (encProd encBits encBits)) by fun_prop)
   have hcontains := ComputableInPolyTime.contains
     (show ComputableInPolyTime (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
       pair.2.2) EOut (encList encBits) by fun_prop)
@@ -334,7 +334,7 @@ private noncomputable def etmForgeJointOracle (E : SymmetricCipher) (M : MACSche
     if request.2.length == n then do
       let c ← E.encrypt n ke request.2
       let tag ← M.sign km c
-      return (encPair encBits encBits (c, tag), (request.2, c) :: queriedPairs)
+      return (encProd encBits encBits (c, tag), (request.2, c) :: queriedPairs)
     else
       return ([], queriedPairs)
 
@@ -343,7 +343,7 @@ private theorem eval_run_encForgeOracle_encryptThenMAC_eq (E : SymmetricCipher) 
     (n : ℕ) (ke km : List Bool) (prog : WordOracleComp Unit (List Bool)) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        ((encryptThenMAC E M hctLen).encForgeOracle n (encPair encBits encBits (ke, km))))
+        ((encryptThenMAC E M hctLen).encForgeOracle n (encProd encBits encBits (ke, km))))
       prog).run []) =
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -354,13 +354,13 @@ private theorem eval_run_encForgeOracle_encryptThenMAC_eq (E : SymmetricCipher) 
     (oracle := fun q s => ProbComp.eval (etmForgeJointOracle E M n ke km q s))
     (oracle' := fun q s =>
       ProbComp.eval ((encryptThenMAC E M hctLen).encForgeOracle n
-        (encPair encBits encBits (ke, km)) q s))
+        (encProd encBits encBits (ke, km)) q s))
     (represent := List.map Prod.fst)
     (step := by
       intro ⟨⟨⟩, msg⟩ queriedPairs
       unfold etmForgeJointOracle SymmetricCipher.encForgeOracle
       dsimp only [encryptThenMAC]
-      rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+      rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
       split_ifs <;> simp [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
         PMF.map_comp, Function.comp_def])
     prog []).symm
@@ -475,7 +475,7 @@ theorem succProbability_encForgeGame_encryptThenMAC_le (E : SymmetricCipher) (M 
         (do
           let ke ← ProbOracleComp.sample (E.keyGen n)
           (fun out : List Bool × Unit =>
-            if (encPair encBits encBits (undelimit out.1, dropDelimited out.1) == out.1) &&
+            if (encProd encBits encBits (undelimit out.1, dropDelimited out.1) == out.1) &&
                 (E.decrypt n ke (undelimit out.1)).isSome then
               (undelimit out.1, dropDelimited out.1)
             else
@@ -499,7 +499,7 @@ theorem succProbability_encForgeGame_encryptThenMAC_le (E : SymmetricCipher) (M 
             (adversary n [])).run ())).run []).bind
           (fun out => PMF.pure
             (let pair :=
-              if (encPair encBits encBits (undelimit out.1.1, dropDelimited out.1.1) == out.1.1) &&
+              if (encProd encBits encBits (undelimit out.1.1, dropDelimited out.1.1) == out.1.1) &&
                   (E.decrypt n ke (undelimit out.1.1)).isSome then
                 (undelimit out.1.1, dropDelimited out.1.1)
               else
@@ -516,7 +516,7 @@ theorem succProbability_encForgeGame_encryptThenMAC_le (E : SymmetricCipher) (M 
   have hkg : (encryptThenMAC E M hctLen).keyGen n = (do
       let ke ← E.keyGen n
       let km ← M.keyGen n
-      return encPair encBits encBits (ke, km)) := rfl
+      return encProd encBits encBits (ke, km)) := rfl
   rw [PMF.bind_comm (ProbComp.eval (M.keyGen n)), hkg]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
@@ -536,10 +536,10 @@ theorem succProbability_encForgeGame_encryptThenMAC_le (E : SymmetricCipher) (M 
       refine Probability.PMF.map_true_mono _ fun out hout hwin => ?_
       have hinv := mem_support_etmForgeJointOracle E M n ke km (adversary n []) out.1 out.2 hout
       dsimp only [Function.comp_def, encryptThenMAC] at hwin ⊢
-      rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits] at hwin
+      rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hwin
       split_ifs at hwin with hcond
       · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwin hcond
-        have hpairCond : ((encPair encBits encBits (undelimit out.1, dropDelimited out.1) ==
+        have hpairCond : ((encProd encBits encBits (undelimit out.1, dropDelimited out.1) ==
             out.1) &&
             (E.decrypt n ke (undelimit out.1)).isSome) = true :=
           (Bool.and_eq_true _ _).mpr ⟨hcond.1.1, hwin.1⟩

@@ -24,7 +24,7 @@ example : ComputableInPolyTime (fun w : List Bool => w) encBits encBits := by
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool =>
       if p.1 == p.2 then (p.1, p.2) else (p.2, p.1))
-    (encPair encBits encBits) (encPair encBits encBits) := by
+    (encProd encBits encBits) (encProd encBits encBits) := by
   have hl := ComputableInPolyTime.fst encBits encBits
   have hr := ComputableInPolyTime.snd encBits encBits
   exact (hl.beq hr).ite' (hl.prod hr) (hr.prod hl)

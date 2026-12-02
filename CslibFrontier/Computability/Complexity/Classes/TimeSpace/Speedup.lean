@@ -152,7 +152,7 @@ private lemma honest_cost {π : Type} {encP : π ↪ List Bool} {look : π × �
         (p, (lookStep (desc eS eBit M) look p)^[j] (init (desc eS eBit M), [])) ≤
       honestK (descLen (desc eS eBit M)) *
         (s + (encP p).length + L + ((encNat y.length).length + 1) ^ 2) ∧
-    (encPair encP (encPair eCfg (encList encUnary))
+    (encProd encP (encProd eCfg (encList encUnary))
         (p, (lookStep (desc eS eBit M) look p)^[j] (init (desc eS eBit M), []))).length ≤
       honestK (descLen (desc eS eBit M)) *
         (s + (encP p).length + L + ((encNat y.length).length + 1) ^ 2) := by
@@ -201,7 +201,7 @@ private lemma honest_cost {π : Type} {encP : π ↪ List Bool} {look : π × �
   have h₀ : 0 ≤ (4 * (12 * descLen d + 40) + 2 * descLen d) * W := Nat.zero_le _
   have h₁ := Nat.mul_le_mul_left (12 * descLen d + 40) hsW
   unfold honestK
-  simp only [lookStepTime, length_encPair]
+  simp only [lookStepTime, length_encProd]
   exact ⟨by linarith, by linarith⟩
 
 end Honest
@@ -269,7 +269,7 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
     {g : α → Bool} {T S : α → ℕ} (hM : ∀ a, M.ComputesInTimeAndSpace (ι a) [g a] (T a) (S a))
     {P : α → π} (hP : ComputableInO P enc eP (fun a => (enc a).length) (fun a => (enc a).length))
     {look : π × ℕ → Option ℕ} {TL SL : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encPair eP encNat) eSym TL SL)
+    (hlook : ComputableInO look (encProd eP encNat) eSym TL SL)
     (hlookEq : ∀ a q, q ≤ (ι a).length + 1 → look (P a, q) = inputSymbol ((ι a).map eBit) q)
     {L : α → ℕ} (hL : ∀ a q, q ≤ (ι a).length + 1 → TL (P a, q) + SL (P a, q) ≤ L a)
     {τ : ℕ → ℕ}
@@ -287,32 +287,32 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
       lookStepTime d look TL SL (q.1, (lookStep d look q.1)^[k] q.2.1)
   let B : π × (SCfg × List ℕ) × List Bool → ℕ := fun q =>
     (Finset.range (ofBits q.2.2 + 1)).sup fun k =>
-      (encPair eP (encPair eCfg (encList encUnary)) (q.1, (lookStep d look q.1)^[k] q.2.1)).length
+      (encProd eP (encProd eCfg (encList encUnary)) (q.1, (lookStep d look q.1)^[k] q.2.1)).length
   have hrun := lookRun_inO d look (R := R) (B := B) hlook
     (fun q k hk => Finset.le_sup (f := fun k =>
       lookStepTime d look TL SL (q.1, (lookStep d look q.1)^[k] q.2.1))
       (Finset.mem_range.mpr (Nat.lt_succ_of_le hk)))
     (fun q k hk => Finset.le_sup (f := fun k =>
-      (encPair eP (encPair eCfg (encList encUnary)) (q.1, (lookStep d look q.1)^[k] q.2.1)).length)
+      (encProd eP (encProd eCfg (encList encUnary)) (q.1, (lookStep d look q.1)^[k] q.2.1)).length)
       (Finset.mem_range.mpr (Nat.lt_succ_of_le hk)))
   have hnext := hrun.prod (ComputableInO.const (encMid := encBool) true)
   -- the test: the output is the bit `1`
   have hgoal : ComputableInO (fun x : π × (SCfg × List ℕ) => decide ([1] = x.2.2))
-      (encPair eP (encPair eCfg (encList encUnary))) encBool
-      (fun x => (encPair eP (encPair eCfg (encList encUnary)) x).length)
-      (fun x => (encPair eP (encPair eCfg (encList encUnary)) x).length) := by
-    have h := (ComputableInO.const (encIn := encPair eP (encPair eCfg (encList encUnary)))
+      (encProd eP (encProd eCfg (encList encUnary))) encBool
+      (fun x => (encProd eP (encProd eCfg (encList encUnary)) x).length)
+      (fun x => (encProd eP (encProd eCfg (encList encUnary)) x).length) := by
+    have h := (ComputableInO.const (encIn := encProd eP (encProd eCfg (encList encUnary)))
       (encMid := encList encUnary) [1]).eq'
-      (ComputableInO.snd eP (encPair eCfg (encList encUnary))).snd'
+      (ComputableInO.snd eP (encProd eCfg (encList encUnary))).snd'
     have h1 : (encList encUnary [1]).length ≤ 4 := by decide
     have h2 (x : π × (SCfg × List ℕ)) : (encList encUnary x.2.2).length ≤
-        (encPair eP (encPair eCfg (encList encUnary)) x).length := by
-      simp only [length_encPair]; omega
+        (encProd eP (encProd eCfg (encList encUnary)) x).length := by
+      simp only [length_encProd]; omega
     refine h.mono 64 (fun x => ?_) (fun x => ?_)
     · nlinarith [h2 x]
     · have hx := h2 x
       enc_len at hx ⊢
-  refine mem_SigmaTwoTIME_of_chain (eS := encPair eCfg (encList encUnary)) (t := τ)
+  refine mem_SigmaTwoTIME_of_chain (eS := encProd eCfg (encList encUnary)) (t := τ)
     (s₀ := (init d, [])) (next := lookRun d look) hP hnext hgoal ?_ ?_
   · intro a bw m h
     rw [iterate_lookRun] at h
@@ -349,17 +349,17 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
       have := Nat.one_le_pow 2 ((T a).size + 1) (Nat.succ_pos _); omega
     have hcost : ∀ j, lookStepTime d look TL SL
           (P a, (lookStep d look (P a))^[j] (init d, [])) ≤ K * W ∧
-        (encPair eP (encPair eCfg (encList encUnary))
+        (encProd eP (encProd eCfg (encList encUnary))
           (P a, (lookStep d look (P a))^[j] (init d, []))).length ≤ K * W := by
       intro j
       obtain ⟨h₁, h₂⟩ := honest_cost eS M (encP := eP) (hM a) (hlookEq a) (hL a) j
       have h₃ : K * (S a + (eP (P a)).length + L a + ((encNat (ι a).length).length + 1) ^ 2) ≤
           K * W := Nat.mul_le_mul_left _ (by omega)
       exact ⟨h₁.trans h₃, h₂.trans h₃⟩
-    have hcfg : ∀ j, (encPair eCfg (encList encUnary)
+    have hcfg : ∀ j, (encProd eCfg (encList encUnary)
         ((lookStep d look (P a))^[j] (init d, []))).length ≤ K * W := fun j => by
       have := (hcost j).2
-      rw [length_encPair] at this
+      rw [length_encProd] at this
       dsimp only at this
       omega
     set b := Nat.sqrt (T a) + 1 with hb
@@ -408,10 +408,10 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
         change lookStepTime d look TL SL (P a, (lookStep d look (P a))^[k] c) ≤ K * W
         rw [← Function.iterate_add_apply]; exact (hcost _).1
       have hB : B (P a, (c, b.bits)) ≤ K * W := Finset.sup_le fun k _ => by
-        change (encPair eP (encPair eCfg (encList encUnary))
+        change (encProd eP (encProd eCfg (encList encUnary))
           (P a, (lookStep d look (P a))^[k] c)).length ≤ K * W
         rw [← Function.iterate_add_apply]; exact (hcost _).2
-      have hX : (encPair eCfg (encList encUnary) c).length ≤ K * W := hcfg (b * i)
+      have hX : (encProd eCfg (encList encUnary) c).length ≤ K * W := hcfg (b * i)
       have hblk := block_arith (K := K) (b := b) (p := (eP (P a)).length) hW1 (by omega) hX hz
       have hmul : (b + 1) * (R (P a, (c, b.bits)) + B (P a, (c, b.bits)) +
           (b.bits.length + 1) ^ 2) ≤ (b + 1) * (2 * (K * W) + (b.bits.length + 1) ^ 2) :=
@@ -420,13 +420,13 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
     · -- the final test
       apply hfin
       refine le_trans ?_ hKW
-      change (encPair eP (encPair eCfg (encList encUnary)) (P a, _)).length ≤ K * W
+      change (encProd eP (encProd eCfg (encList encUnary)) (P a, _)).length ≤ K * W
       rw [hiter]
       exact (hcost _).2
     · -- the certificate
       apply hfin
-      rw [length_encPair, encBits_apply]
-      have hl := length_encList_le (encPair eCfg (encList encUnary))
+      rw [length_encProd, encBits_apply]
+      have hl := length_encList_le (encProd eCfg (encList encUnary))
         ((List.range b).map fun i => (fun s => lookRun d look (P a, (s, b.bits)))^[i + 1]
           (init d, [])) (b := K * W) fun x hx => by
         obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
@@ -490,7 +490,7 @@ theorem TISP_subset_SigmaTwoTIME {t s τ : ℕ → ℕ}
       have := (length_encNat_mono hq).trans
         (length_encNat_add_le (enc a).length 1)
       rwa [length_encNat_eq_size (enc a).length] at this
-    simp only [length_encPair]
+    simp only [length_encProd]
     generalize (encList encUnary ((enc a).map eBit)).length = e at he ⊢
     generalize (encNat q).length = m at hm ⊢
     generalize (enc a).length = n at he hm ⊢

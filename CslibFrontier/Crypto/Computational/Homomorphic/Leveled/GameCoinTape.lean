@@ -175,13 +175,13 @@ adversary's running time. -/
     {evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
     {evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     (hguess : ComputableInPolyTime (fun (input, tape) => evaluateGuess input tape)
-      (encPair Encryption.encGuessInput encBits) encBool)
+      (encProd Encryption.encGuessInput encBits) encBool)
     {coins depth capacity keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ}
     (hcoins : ComputableInPolyTime coins encUnary encUnary)
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
@@ -192,7 +192,7 @@ adversary's running time. -/
     (hguessCoins : ComputableInPolyTime guessCoins encUnary encUnary) (bit : Bool) :
     ComputableInPolyTime (fun (n, tape) => modLeveledGameCoins evaluateKey evaluateEncrypt
       evaluateChoose evaluateGuess coins depth capacity keyCoins encCoins chooseCoins guessCoins
-        bit n tape) (encPair encUnary encBits) encBool := by
+        bit n tape) (encProd encUnary encBits) encBool := by
   let evaluateZero := fun (input : ℕ × List Bool) seed => zeroLinkChooseCoins evaluateKey
     evaluateEncrypt evaluateChoose input.1 (depth input.1) (capacity input.1)
       (keyCoins input.1) (encCoins input.1) input.2 seed
@@ -214,7 +214,7 @@ adversary's running time. -/
   have hremaining := htape.bitsDropWithInput (hkeyCoins.comp hn)
   have hrest := hremaining.bitsDropWithInput (hchoiceBudget.comp hn)
   -- Explicit replay arguments avoid unfolding the whole selector while inferring its inputs.
-  have hchosen : ComputableInPolyTime chosen (encPair encUnary encBits)
+  have hchosen : ComputableInPolyTime chosen (encProd encUnary encBits)
       (Encryption.encChoiceOut encBool) :=
     computableInPolyTime_modLeveledChooseCoins
       (evaluateKey := evaluateKey) (evaluateZero := evaluateZero)
@@ -228,7 +228,7 @@ adversary's running time. -/
       (hremaining.bitsTakeWithInput (hchoiceBudget.comp hn))
   have hmessage : ComputableInPolyTime
       (fun p => if bit then (chosen p).1.2 else (chosen p).1.1)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
     cases bit
     · exact hchosen.fst'.fst'
     · exact hchosen.fst'.snd'

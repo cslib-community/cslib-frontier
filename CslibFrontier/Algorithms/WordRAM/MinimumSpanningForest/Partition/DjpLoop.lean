@@ -981,7 +981,7 @@ private theorem partDjpPopped_addVert_spec
     partExpandVertex_spec L cid ic0 nc0 C.vOut C.hpop_h C.roots₁ W.created C.s3
       edgeState0 S3.s3_fr (C.hpop_props.1.trans W.hib) (C.hpop_props.2.1.trans W.hnb)
       C.hpop_props.2.2.1 S3.s3_sh S3.hcsr3 S3.hin3 S3.s3_edgeState
-      (fun p hp => S3.s3_sh.origKey_le_ckey p hp) C.hsimp hnd1 (fun p hp => by
+      C.hsimp hnd1 (fun p hp => by
         obtain ⟨c₀, hc₀, -⟩ := C.hent1 p hp
         obtain ⟨e', he', -, -, -, hold⟩ := W.hent_prop _ hc₀
         refine ⟨e', he', fun hinc => ?_⟩
@@ -1400,8 +1400,8 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
       rw [hic₀_eq]; have := hcap_rem₀
       change ic0 + remDeg n L.offBase s₀.mem deadSet ≤ 2 * m at this; omega
     have hexp := partExpandVertex_spec L cid ic0 nc0 u h₀ [] (fun _ => 0) s₁ edgeState0 hfr₀
-      hib₀ hnb₀ hrt₀ hs1_sh hcsr₁ hin₁ hs1_hedge (fun _ h => by simp [forestEntries] at h)
-      hsimp (by dsimp only [forestItems, forestEntries]; simp)
+      hib₀ hnb₀ hrt₀ hs1_sh hcsr₁ hin₁ hs1_hedge hsimp
+      (by dsimp only [forestItems, forestEntries]; simp)
       (fun _ h => by simp [forestEntries] at h) hcap_exp
     set h' := (Memory.spec 0).clientResult s₁ (partExpandVertex d)
     set s' := (Memory.spec 0).clientState s₁ (partExpandVertex d)

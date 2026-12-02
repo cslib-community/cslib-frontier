@@ -30,10 +30,10 @@ private theorem tagged_growth (p : List Bool × List Bool) (state : List Bool) (
     (p.1 ++ bit :: state).length ≤ state.length + (p.1.length + 1) := by
   simp [Nat.add_left_comm]
 
-example : ComputableInPolyTime tagged (encPair encBits encBits) encBits := by
+example : ComputableInPolyTime tagged (encProd encBits encBits) encBits := by
   have hpoly : PolyBounded (fun p : List Bool × List Bool =>
-      (encPair encBits encBits p).length) (fun p => p.1.length + 1) :=
-    ComputableInPolyTime.polyBounded (input := encPair encBits encBits) (by fun_prop)
+      (encProd encBits encBits p).length) (fun p => p.1.length + 1) :=
+    ComputableInPolyTime.polyBounded (input := encProd encBits encBits) (by fun_prop)
   have hgrowth := tagged_growth
   unfold tagged
   polytime

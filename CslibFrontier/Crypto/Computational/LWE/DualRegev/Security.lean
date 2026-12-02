@@ -474,7 +474,7 @@ theorem computableInPolyTime_syndromeEntry {inputs : α → SerializedKeyInputs}
     (hinputs : ComputableInPolyTime inputs input encSerializedKeyInputs)
     (hj : ComputableInPolyTime j input encUnary) :
     ComputableInPolyTime (fun a => syndromeEntry (m a) (w a) (inputs a) (j a)) input encNat := by
-  have hp := id' (encIn := encPair input encUnary)
+  have hp := id' (encIn := encProd input encUnary)
   have hrow := listGetDWithInput ((encSerializedKeyInputs_publicPart_polyTime hinputs).comp hp.fst')
     hp.snd' []
   have hbit := ((encSerializedKeyInputs_bits_polyTime hinputs).comp hp.fst').bitsGetDWithInput
@@ -504,8 +504,8 @@ theorem computableInPolyTime_publicKeySerialized {inputs : α → SerializedKeyI
     have hrow := listGetDWithInput
       ((encSerializedKeyInputs_publicPart_polyTime hinputs).comp (fst input encUnary))
       (snd input encUnary) []
-    have hentry := listGetDWithInput (hrow.comp (fst (encPair input encUnary) encUnary))
-      (snd (encPair input encUnary) encUnary) 0
+    have hentry := listGetDWithInput (hrow.comp (fst (encProd input encUnary) encUnary))
+      (snd (encProd input encUnary) encUnary) 0
     exact bitsLow (by fun_prop) (binary_mod' hentry (by fun_prop))
 
 /-- Normalize the binary secret list to length `m` in polynomial time. -/
@@ -522,7 +522,7 @@ theorem isPPTOn_keyGenSerialized
     (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime m input encUnary)
     (hw : ComputableInPolyTime w input encUnary) :
-    IsPPTOn input (encPair encBits encBits)
+    IsPPTOn input (encProd encBits encBits)
       (fun a => keyGenSerialized (n a) (m a) (w a)) := by
   have hsample := isPPTOn_sampleKeyInputsSerialized hn hm hw
   unfold keyGenSerialized
@@ -560,7 +560,7 @@ theorem computableInPolyTime_encryptEntry
   have hterm : ComputableInPolyTime
       (fun p : α × ℕ =>
         Cslib.Matrix.binaryEntry (n p.1) (w p.1) (publicWord p.1) (idx p.1) p.2 *
-          (coins p.1).secret.getD p.2 0) (encPair input encUnary) encNat :=
+          (coins p.1).secret.getD p.2 0) (encProd input encUnary) encNat :=
     binary_mul' (by fun_prop) (listGetDWithInput
       ((encSerializedEncCoins_secret_polyTime hcoins).comp (fst input encUnary))
       (snd input encUnary) 0)
@@ -730,7 +730,7 @@ theorem computableInPolyTime_lweExtractPublicKey {lweWord : α → List Bool}
   unfold lweExtractPublicKey
   apply flatMapToBitsWithInput (range.comp (by fun_prop))
   apply flatMapToBitsWithInput (range.comp (hn.comp (fst input encUnary)))
-  apply bitsLow (hw.comp ((fst input encUnary).comp (fst (encPair input encUnary) encUnary)))
+  apply bitsLow (hw.comp ((fst input encUnary).comp (fst (encProd input encUnary) encUnary)))
   exact matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- Extract the serialized dual-Regev challenge ciphertext from column `0` in polynomial time. -/

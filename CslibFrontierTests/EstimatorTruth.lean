@@ -3,7 +3,7 @@ Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
-import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Estimates
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NarrowTruth
 
 /-! # Boundary examples for the exact estimator tables -/
@@ -15,6 +15,17 @@ open Finset Matrix Matrix.HierarchyParams.H4RankEnvironment Cslib.Probability
 private instance : Fact (Nat.Prime 3) := ⟨by decide⟩
 
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
+
+-- A positive budget reads the base reward even when the precision guard is closed.
+example (σ : Environment 3 3) (x : ZMod 3) :
+    let v : VecTask 3 := ⟨0, 0, [], 0, .reward⟩
+    ¬ Open 1 1 (v.rank HP.k) v.stage v.u ∧
+      vecEst ⟨1, 0, 0, 1, 0, 0⟩ (fun _ => 1)
+        (fun _ => (⟨0, 0⟩ : Estimates 3 HP)) 1 v σ x = 1 := by
+  constructor
+  · change ¬ Open 1 1 1 0 0
+    decide
+  · rfl
 
 /-- The only transition is from vertex zero to the last represented vertex. -/
 private noncomputable def base : HierarchyBase HP where

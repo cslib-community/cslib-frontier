@@ -346,6 +346,26 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual(claims[0].expires, T0 + timedelta(hours=1, minutes=45))
         self.assertFalse(claims[1].lease_too_long)
 
+    def test_claim_released_ends_only_the_matching_claim_and_is_a_record_line(self):
+        release = f"CLAIM-RELEASED head={HEAD} by=rev-1 reason=yielded to earlier claim"
+        self.assertTrue(gr.is_record_line(release))
+        [ended] = gr.claims(thread(self.claim(), release))
+        self.assertEqual(ended.ended_by.seq, 2)
+        [wrong_by] = gr.claims(thread(self.claim(),
+                                      f"CLAIM-RELEASED head={HEAD} by=rev-2 reason=nope"))
+        self.assertIsNone(wrong_by.ended_by)
+        [wrong_head] = gr.claims(thread(self.claim(),
+                                        f"CLAIM-RELEASED head={OLD} by=rev-1 reason=stale"))
+        self.assertIsNone(wrong_head.ended_by)
+        [fenced] = gr.claims(thread(self.claim(), f"```\n{release}\n```"))
+        self.assertIsNone(fenced.ended_by)
+        [reclaimed] = gr.claims(thread(self.claim(), release, self.claim(until="2026-11-20T13:40Z")))
+        self.assertIsNone(reclaimed.ended_by)
+        self.assertEqual(reclaimed.post.seq, 3)
+        items = thread(f"**APPROVE** at {HEAD}",
+                       f"CLAIM-RELEASED head={HEAD} by=rev-1 reason=HOLD not needed")
+        self.assertEqual(gr.free_text_holds(items, items[1]), [])
+
 
 class FreeTextHoldTests(unittest.TestCase):
     def test_strong_wording_anywhere_weak_wording_only_from_the_approval(self):

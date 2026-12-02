@@ -91,7 +91,7 @@ private theorem state_bound {I : Instance} {s : State}
   have hl := location_bound hr
   have hv : s.bits.length = I.doors.length := hr.valid I.initial_valid
   have hm := (length_le_length_encList encDoor I.doors).trans (encInstance_doors_length_le I)
-  simp only [encState_apply, encStateFields, length_encPair, encBits_apply, budget]; omega
+  simp only [encState_apply, encStateFields, length_encProd, encBits_apply, budget]; omega
 
 private theorem length_stateWord {I : Instance} {s : State}
     (hr : Reachable I.doors I.initial s) : (stateWord I s).length = width I := by
@@ -179,7 +179,7 @@ private theorem width_polyTime : ComputableInPolyTime width encInstance encUnary
 
 private theorem code_polyTime :
     ComputableInPolyTime (fun p : Instance × State => stateWord p.1 p.2)
-      (encPair encInstance encState) encBits :=
+      (encProd encInstance encState) encBits :=
   .bitsCons (.const false) (.bitsPadWord (budget_polyTime.comp (.fst _ _))
     ((ComputableInPolyTime.of_eq (f := encState) fun _ => rfl).comp (.snd _ _)))
 
@@ -189,9 +189,9 @@ private theorem accept_polyTime : ComputableInPolyTime accept encInstance encBit
 
 private theorem wordEdge_polyTime :
     ComputableInPolyTime (fun q : (List Bool × List Bool) × Instance =>
-      wordEdge q.2 q.1.1 q.1.2) (encPair (encPair encBits encBits) encInstance) encBool := by
-  have hi := ComputableInPolyTime.snd (encPair encBits encBits) encInstance
-  have hwords := ComputableInPolyTime.fst (encPair encBits encBits) encInstance
+      wordEdge q.2 q.1.1 q.1.2) (encProd (encProd encBits encBits) encInstance) encBool := by
+  have hi := ComputableInPolyTime.snd (encProd encBits encBits) encInstance
+  have hwords := ComputableInPolyTime.fst (encProd encBits encBits) encInstance
   have ha := (ComputableInPolyTime.fst encBits encBits).comp hwords
   have hb := (ComputableInPolyTime.snd encBits encBits).comp hwords
   have hsa := decode_polyTime.comp ha

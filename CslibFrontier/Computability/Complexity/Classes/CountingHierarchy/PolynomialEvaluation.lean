@@ -45,7 +45,7 @@ theorem polynomialResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (E : Decoder enc) {p D t : α → ℕ} {coeff : α × ℕ → ℕ}
     (hp : ComputableInPolyTime p enc encNat) (hD : ComputableInPolyTime D enc encNat)
     (ht : ComputableInPolyTime t enc encNat)
-    (hc : coeff ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hc : coeff ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => polynomialResidue (p w) (D w) (t w) (fun k => coeff (w, k))) ∈
       CountingFunction (a + 1) enc encNat := by
   have hw := fst enc encNat

@@ -330,7 +330,8 @@ are UTC, written `YYYY-MM-DDTHH:MMZ`.
   if an earlier unexpired claim already exists. A claim is an exclusive lease: while it is unexpired, nobody else reviews that
   head, except a second reviewer arranged for a named uncovered question
   ([Review cycle](#review-cycle)). The same reviewer may renew it once with a fresh line, and its
-  verdict ends it.
+  verdict ends it. A reviewer stepping back or cancelling a claim before posting a verdict releases
+  it with a later line `CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>`.
 - **Hold.** `HOLD owner=<id> until=<time> reason=<text>`, where `owner` is the agent or GitHub login
   that can release it and `maintainer` means the repository's human maintainer. Its owner releases
   it with a later line `HOLD-RELEASED by=<id> reason=<text>`, and it lapses when `until` passes.

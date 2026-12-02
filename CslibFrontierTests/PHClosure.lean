@@ -37,7 +37,7 @@ example (ps : List (Polynomial ℕ × Polynomial ℕ)) :
     ComputableInPolyTime
       (fun w : List Bool =>
         splitAlternatingBlocks (ps.map fun pq => (pq.1.eval w.length, pq.2.eval w.length)) w)
-      encBits (encPair encBits encBits) :=
+      encBits (encProd encBits encBits) :=
   computableInPolyTime_splitAlternatingBlocks ps (.encoding_length encBits) .id'
 
 private theorem true_in_P : ({true} : Set Bool) ∈ P encBool :=

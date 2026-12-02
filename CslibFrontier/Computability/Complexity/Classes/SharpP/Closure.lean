@@ -249,7 +249,7 @@ end GapP
 
 /-- A polynomial-time unary certificate length can be padded without changing the count. -/
 theorem mem_SharpP_of_polyTime_length {V : α × List Bool → Bool} {r : α → ℕ}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => acceptCount V a (r a)) ∈ SharpP enc := by
   rw [← SharpPWithOracle_eq_SharpP (A := ∅) empty_mem_P enc]

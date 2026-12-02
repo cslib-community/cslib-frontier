@@ -386,7 +386,7 @@ private theorem computableInPolyTime_distinctVerticesLength :
 private theorem computableInPolyTime_properEdgesLength :
     ComputableInPolyTime (fun G : Graph => (VertexCover.properEdges G).length)
       encGraph encUnary :=
-  (length_list (encPair encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
+  (length_list (encProd encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
 
 private theorem computableInPolyTime_vcDistinctVerticesLength :
     ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.distinctVertices.length)
@@ -404,26 +404,26 @@ private theorem computableInPolyTime_bipartiteEdgesUW :
   have hvs : ComputableInPolyTime Graph.distinctVertices encGraph (encList encNat) :=
     Graph.computableInPolyTime_distinctVertices
   have hzip : ComputableInPolyTime (fun G : Graph => (VertexCover.properEdges G).zipIdx)
-      encGraph (encList (encPair (encPair encNat encNat) encUnary)) :=
-    (zipIdx (encPair encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
+      encGraph (encList (encProd (encProd encNat encNat) encUnary)) :=
+    (zipIdx (encProd encNat encNat)).comp VertexCover.computableInPolyTime_properEdges
   refine flatMapWithInput hzip ?_
   have hidx (proj : (ℕ × ℕ) → ℕ)
-      (hproj : ComputableInPolyTime proj (encPair encNat encNat) encNat) :
+      (hproj : ComputableInPolyTime proj (encProd encNat encNat) encNat) :
       ComputableInPolyTime (fun q : Graph × ((ℕ × ℕ) × ℕ) =>
         q.1.distinctVertices.idxOf (proj q.2.1))
-      (encPair encGraph (encPair (encPair encNat encNat) encUnary)) encNat :=
+      (encProd encGraph (encProd (encProd encNat encNat) encUnary)) encNat :=
     unary_to_binary.comp (idxOfWithInput (hvs.comp (fst _ _))
       (hproj.comp ((fst _ _).comp (snd _ _))))
   have hidx1 := hidx Prod.fst (fst encNat encNat)
   have hidx2 := hidx Prod.snd (snd encNat encNat)
   have hdst : ComputableInPolyTime
       (fun q : Graph × ((ℕ × ℕ) × ℕ) => q.1.distinctVertices.length + q.2.2)
-      (encPair encGraph (encPair (encPair encNat encNat) encUnary)) encNat :=
+      (encProd encGraph (encProd (encProd encNat encNat) encUnary)) encNat :=
     unary_to_binary.comp (unary_add.comp
       ((computableInPolyTime_distinctVerticesLength.comp (fst _ _)).prod
         ((snd _ _).comp (snd _ _))))
-  exact (cons (encPair encNat encNat)).comp
-    ((hidx1.prod hdst).prod ((cons (encPair encNat encNat)).comp
+  exact (cons (encProd encNat encNat)).comp
+    ((hidx1.prod hdst).prod ((cons (encProd encNat encNat)).comp
       ((hidx2.prod hdst).prod (const []))))
 
 private theorem properEdge_fst_mem {G : Graph} {j : ℕ}
@@ -1238,36 +1238,36 @@ theorem countP_detFinalBits_seedMask (N : SharpThresholdNetwork) (l : List ℕ) 
 
 private theorem computableInPolyTime_fst_numVertices {β : Type} (encβ : β ↪ List Bool) :
     ComputableInPolyTime (fun p : SharpThresholdNetwork × β => p.1.numVertices)
-      (encPair encSharpThresholdNetwork encβ) encUnary :=
+      (encProd encSharpThresholdNetwork encβ) encUnary :=
   encSharpThresholdNetwork_numVertices_polyTime (fst _ _)
 
 @[local fun_prop]
 private theorem computableInPolyTime_detStepBits :
     ComputableInPolyTime (fun p : SharpThresholdNetwork × List Bool => p.1.detStepBits p.2)
-      (encPair encSharpThresholdNetwork (encList encBool)) (encList encBool) := by
+      (encProd encSharpThresholdNetwork (encList encBool)) (encList encBool) := by
   refine mapWithInput (range.comp (computableInPolyTime_fst_numVertices (encList encBool))) ?_
   -- Body takes `q = ((N, state), v)` with `v : encUnary`.
   have hqN : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.1)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary)
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary)
       encSharpThresholdNetwork := (fst _ _).comp (fst _ _)
   have hqS : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary)
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary)
       (encList encBool) := (snd _ _).comp (fst _ _)
   have hqvU : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary := snd _ _
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary := snd _ _
   have hqvB : ComputableInPolyTime (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
     unary_to_binary.comp hqvU
   have hcur : ComputableInPolyTime
       (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.2.getD q.2 false)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encBool :=
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encBool :=
     listGetDWithInput hqS hqvU false
   have hthr : ComputableInPolyTime
       (fun q : (SharpThresholdNetwork × List Bool) × ℕ => max 1 (q.1.1.thresholds.getD q.2 1))
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
     have hget : ComputableInPolyTime
         (fun q : (SharpThresholdNetwork × List Bool) × ℕ => q.1.1.thresholds.getD q.2 1)
-        (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
+        (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat :=
       listGetDWithInput ((encSharpThresholdNetwork_thresholds_polyTime .id').comp hqN) hqvU 1
     exact (ite' (binary_le' (const 1) hget) hget (const 1)).of_enc_eq fun q =>
       congrArg encNat (by
@@ -1277,29 +1277,29 @@ private theorem computableInPolyTime_detStepBits :
       (fun q : (SharpThresholdNetwork × List Bool) × ℕ =>
         (List.range q.1.1.numVertices).countP fun u =>
           q.1.2.getD u false && q.1.1.edges.any fun e => e.1 == u && e.2 == q.2)
-      (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
+      (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encNat := by
     refine unary_to_binary.comp (countPWithInput
       (range.comp ((encSharpThresholdNetwork_numVertices_polyTime .id').comp hqN)) ?_)
     have hrq : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.1)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
-        (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) := fst _ _
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) := fst _ _
     have hruU : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.2)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encUnary := snd _ _
     have hruB : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.2)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encNat := unary_to_binary.comp hruU
     have hsU : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ => r.1.1.2.getD r.2 false)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encBool := listGetDWithInput (hqS.comp hrq) hruU false
     have hedge : ComputableInPolyTime
         (fun r : ((SharpThresholdNetwork × List Bool) × ℕ) × ℕ =>
           r.1.1.1.edges.any fun e => e.1 == r.2 && e.2 == r.1.2)
-        (encPair (encPair (encPair encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
+        (encProd (encProd (encProd encSharpThresholdNetwork (encList encBool)) encUnary) encUnary)
         encBool := by
       refine anyWithInput (((encSharpThresholdNetwork_edges_polyTime .id').comp hqN).comp hrq) ?_
       exact bool_and'
@@ -1314,20 +1314,20 @@ theorem computableInPolyTime_detFinalCount :
     ComputableInPolyTime
       (fun p : SharpThresholdNetwork × List ℕ =>
         (p.1.detFinalBits (seedMask p.1.numVertices p.2)).countP id)
-      (encPair encSharpThresholdNetwork (encList encNat)) encUnary := by
+      (encProd encSharpThresholdNetwork (encList encNat)) encUnary := by
   have hn := computableInPolyTime_fst_numVertices (encList encNat)
   have hinit : ComputableInPolyTime
       (fun p : SharpThresholdNetwork × List ℕ => seedMask p.1.numVertices p.2)
-      (encPair encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
+      (encProd encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
     mapWithInput (range.comp hn)
       (decide_mem ((snd _ _).comp (fst _ _)) (unary_to_binary.comp (snd _ _)))
   have hB : PolyBounded (fun p : SharpThresholdNetwork × List ℕ =>
-      (encPair encSharpThresholdNetwork (encList encNat) p).length)
+      (encProd encSharpThresholdNetwork (encList encNat) p).length)
       (fun p => 3 * p.1.numVertices) :=
     (PolyBounded.const 3).mul hn.polyBounded
   have hfinal : ComputableInPolyTime
       (fun p : SharpThresholdNetwork × List ℕ => p.1.detFinalBits (seedMask p.1.numVertices p.2))
-      (encPair encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
+      (encProd encSharpThresholdNetwork (encList encNat)) (encList encBool) :=
     iterateWith (fst _ _) hn hinit computableInPolyTime_detStepBits hB (fun p i _ => by
       rw [length_encList_encBool]
       cases i with
@@ -1362,7 +1362,7 @@ theorem SharpThresholdInfluence_mem_NP :
     range.comp ((encSharpThresholdNetwork_numVertices_polyTime .id').comp
       (encSharpThresholdInstance_network_polyTime .id'))
   have hcheck : ComputableInPolyTime check
-      (encPair encSharpThresholdInstance (encList encUnary)) encBool := by
+      (encProd encSharpThresholdInstance (encList encUnary)) encBool := by
     have hnet := (encSharpThresholdInstance_network_polyTime .id').comp
       (fst encSharpThresholdInstance (encList encUnary))
     have hbud := (encSharpThresholdInstance_budget_polyTime .id').comp
@@ -1371,7 +1371,7 @@ theorem SharpThresholdInfluence_mem_NP :
       (fst encSharpThresholdInstance (encList encUnary))
     have hlU := snd encSharpThresholdInstance (encList encUnary)
     have hlB : ComputableInPolyTime (fun q : SharpThresholdInstance × List ℕ => q.2)
-        (encPair encSharpThresholdInstance (encList encUnary)) (encList encNat) :=
+        (encProd encSharpThresholdInstance (encList encUnary)) (encList encNat) :=
       reencodeList hlU unary_to_binary
     have h1 := SharpThresholdNetwork.computableInPolyTime_isValidBool.comp hnet
     have h2 := binary_le' (unary_to_binary.comp ((length_list encUnary).comp hlU)) hbud
@@ -2010,14 +2010,14 @@ private theorem computableInPolyTime_sharpThresholdMain (d : ℕ) :
     have hsrc : ComputableInPolyTime
         (fun s : (VertexCoverInstance × ℕ) × ℕ =>
           s.1.1.graph.distinctVertices.length + s.2)
-        (encPair (encPair encVertexCoverInstance encUnary) encUnary) encNat :=
+        (encProd (encProd encVertexCoverInstance encUnary) encUnary) encNat :=
       unary_to_binary.comp
         (unary_add.comp ((hmV.comp (fst _ _)).comp (fst _ _) |>.prod (snd _ _)))
     have hdst : ComputableInPolyTime
         (fun s : (VertexCoverInstance × ℕ) × ℕ =>
           s.1.1.graph.distinctVertices.length + (VertexCover.properEdges s.1.1.graph).length +
             s.1.2)
-        (encPair (encPair encVertexCoverInstance encUnary) encUnary) encNat :=
+        (encProd (encProd encVertexCoverInstance encUnary) encUnary) encNat :=
       unary_to_binary.comp (unary_add.comp
         ((hmV_add_mE.comp (fst _ _)).comp (fst _ _) |>.prod ((snd _ _).comp (fst _ _))))
     exact hsrc.prod hdst
@@ -2026,7 +2026,7 @@ private theorem computableInPolyTime_sharpThresholdMain (d : ℕ) :
   exact encSharpThresholdInstance_mk_polyTime
     (encSharpThresholdNetwork_mk_polyTime
       (unary_add.comp (hmV_add_mE.prod hM))
-      ((listAppend (encPair encNat encNat)).comp (hedgesUW.prod hedgesWZ))
+      ((listAppend (encProd encNat encNat)).comp (hedgesUW.prod hedgesWZ))
       hthrs)
     (encVertexCoverInstance_k_polyTime .id') (unary_to_binary.comp hM)
 
