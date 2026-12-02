@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.Uniform
-public import CslibFrontier.Probability.PMF.Uniform
+public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # BBS+ multi-message bilinear signatures
@@ -41,8 +42,8 @@ This module formalizes:
    uniform `s : ZMod q` (`map_msgCommit_eq`), and exact uniform mass `((q - 1) * q)⁻¹` over valid
    `(e, s)` nonces (`signDist`, `card_validNonce`, `signDist_apply_signVal`,
    `verify_of_mem_support_signDist`).
-3. **Randomized verification rewrite**: scalar blinding `r₁ • sig.A` satisfies
-   `pair_smul_verify_eq` and the split pairing identity `pair_smul_split`.
+3. **Randomized verification rewrite**: scalar blinding `r₁ • sig.A` satisfies the split pairing
+   identity `pair_smul_split`.
 
 ## Scope
 
@@ -51,8 +52,8 @@ This module formalizes:
 * This module covers the algebraic and finite-`PMF` core in fixed additive `ZMod q`-modules.
   Computational `q`-SDH unforgeability, interactive zero-knowledge proofs of knowledge / selective
   disclosure protocols, and PPT security reductions are outside the scope of this module.
-* `pair_smul_verify_eq` and `pair_smul_split` establish the algebraic verification rewrite for
-  blinded signatures without formalizing a zero-knowledge proof protocol.
+* `pair_smul_split` establishes the algebraic verification rewrite for blinded signatures without
+  formalizing a zero-knowledge proof protocol.
 
 ## Main definitions
 
@@ -79,16 +80,18 @@ This module formalizes:
 * `Cslib.Crypto.BBSPlusSig.map_msgCommit_eq`: uniform `s` makes `msgCommit params s m` uniformly
   distributed over `G₁`, independent of `m`.
 * `Cslib.Crypto.BBSPlusSig.card_validNonce`, `Cslib.Crypto.BBSPlusSig.signDist_apply_signVal`,
-  `Cslib.Crypto.BBSPlusSig.verify_of_mem_support_signDist`: exact `((q - 1) * q)⁻¹` mass and full
-  support validity of `signDist`.
-* `Cslib.Crypto.BBSPlusSig.pair_smul_verify_eq`, `Cslib.Crypto.BBSPlusSig.pair_smul_split`:
-  algebraic verification identities for scalar-blinded signature elements `r₁ • sig.A`.
+  `Cslib.Crypto.BBSPlusSig.mem_support_signDist_iff`,
+  `Cslib.Crypto.BBSPlusSig.verify_of_mem_support_signDist`: exact `((q - 1) * q)⁻¹` mass, support
+  characterization, and full support validity of `signDist`.
+* `Cslib.Crypto.BBSPlusSig.pair_smul_split`: algebraic verification identity for scalar-blinded
+  signature elements `r₁ • sig.A`.
 -/
 
 public section
 
 namespace Cslib.Crypto.BBSPlusSig
 
+open Cslib.Probability
 open scoped ENNReal
 
 /-- Public parameters for BBS+ signatures on `r`-message vectors over `ZMod q`-modules
@@ -203,14 +206,6 @@ theorem not_verify_of_add_eq_zero (params : Params G₁ G₂ GT q r) (x : ZMod q
   rw [Verify, hzero, map_zero] at hver
   exact hver.symm
 
-/-- **Randomized verification scaling**: for any valid signature `sig` and blinding scalar `r₁`,
-`pair (r₁ • sig.A) (pk + sig.e • g₂) = r₁ • pair (msgCommit params sig.s m) g₂`. -/
-theorem pair_smul_verify_eq (params : Params G₁ G₂ GT q r) (pk : G₂) (m : Fin r → ZMod q)
-    (sig : Sig G₁ q) (hver : Verify params pk m sig) (r₁ : ZMod q) :
-    params.pair (r₁ • sig.A) (pk + sig.e • params.g₂) =
-      r₁ • params.pair (msgCommit params sig.s m) params.g₂ := by
-  rw [map_smul, LinearMap.smul_apply, hver]
-
 /-- **Split presentation identity**: for any valid signature `sig` and blinding scalar `r₁`,
 `pair (r₁ • sig.A) pk = pair (r₁ • msgCommit params sig.s m - (r₁ * sig.e) • sig.A) g₂`.
 This is an algebraic rewrite of the verification equation without a ZK proof. -/
@@ -218,7 +213,9 @@ theorem pair_smul_split (params : Params G₁ G₂ GT q r) (pk : G₂) (m : Fin 
     (sig : Sig G₁ q) (hver : Verify params pk m sig) (r₁ : ZMod q) :
     params.pair (r₁ • sig.A) pk =
       params.pair (r₁ • msgCommit params sig.s m - (r₁ * sig.e) • sig.A) params.g₂ := by
-  have hscaled := pair_smul_verify_eq params pk m sig hver r₁
+  have hscaled : params.pair (r₁ • sig.A) (pk + sig.e • params.g₂) =
+      r₁ • params.pair (msgCommit params sig.s m) params.g₂ := by
+    rw [map_smul, LinearMap.smul_apply, hver]
   simp only [map_add, map_smul, LinearMap.smul_apply] at hscaled
   rw [smul_comm sig.e r₁] at hscaled
   simp only [map_sub, map_smul, LinearMap.sub_apply, LinearMap.smul_apply, mul_smul]
@@ -274,47 +271,25 @@ theorem eq_signVal_of_verify (params : Params G₁ G₂ GT q r)
     rwa [← mul_smul, inv_mul_cancel₀ hxe, one_smul, smul_zero] at hsmul
   exact sub_eq_zero.mp (hnd _ hker)
 
-private theorem smul_surjective_of_ne_zero [Fintype G₁] (h₀ : G₁) (hh₀ : h₀ ≠ 0)
-    (hcard : Fintype.card G₁ = q) :
-    Function.Surjective (fun s : ZMod q => s • h₀) := by
-  let f : ZMod q →+ G₁ :=
-    { toFun := fun s => s • h₀
-      map_zero' := zero_smul (ZMod q) h₀
-      map_add' := fun a b => add_smul a b h₀ }
-  have hinj : Function.Injective f := by
-    intro a b hab
-    change a • h₀ = b • h₀ at hab
-    have hsub : (a - b) • h₀ = 0 := by rw [sub_smul, hab, sub_self]
-    by_contra hne
-    have hinv := congrArg ((a - b)⁻¹ • ·) hsub
-    rw [← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hne), one_smul, smul_zero] at hinv
-    exact hh₀ hinv
-  have hcards : Fintype.card (ZMod q) = Fintype.card G₁ := by
-    rw [ZMod.card, hcard]
-  exact ((Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, hcards⟩).surjective
-
 /-- **Pedersen message commitment hiding**: when `h₀ ≠ 0` and `Fintype.card G₁ = q`, sampling
-`s ← Cslib.Probability.PMF.uniformOfFintype (ZMod q)` makes `msgCommit params s m` uniformly
-distributed over `G₁`, completely independent of the message vector `m`. -/
+`s ← PMF.uniformOfFintype (ZMod q)` makes `msgCommit params s m` uniformly distributed over `G₁`,
+completely independent of the message vector `m`. -/
 theorem map_msgCommit_eq [Fintype G₁] (params : Params G₁ G₂ GT q r) (hh₀ : params.h₀ ≠ 0)
     (hcard : Fintype.card G₁ = q) (m : Fin r → ZMod q) :
-    (Cslib.Probability.PMF.uniformOfFintype (ZMod q)).map (fun s => msgCommit params s m) =
-      Cslib.Probability.PMF.uniformOfFintype G₁ := by
-  let f : ZMod q →+ G₁ :=
-    { toFun := fun s => s • params.h₀
-      map_zero' := zero_smul (ZMod q) params.h₀
-      map_add' := fun a b => add_smul a b params.h₀ }
-  have hf_surj : Function.Surjective f := smul_surjective_of_ne_zero params.h₀ hh₀ hcard
-  have h1 : (Cslib.Probability.PMF.uniformOfFintype (ZMod q)).map f =
-      Cslib.Probability.PMF.uniformOfFintype G₁ :=
-    Cslib.Probability.PMF.uniformOfFintype_map_addHom f hf_surj
+    (PMF.uniformOfFintype (ZMod q)).map (fun s => msgCommit params s m) =
+      PMF.uniformOfFintype G₁ := by
+  have hinj : Function.Injective (fun s : ZMod q => s • params.h₀) :=
+    smul_left_injective (ZMod q) hh₀
+  have hbij : Function.Bijective (fun s : ZMod q => s • params.h₀) :=
+    (Fintype.bijective_iff_injective_and_card _).mpr ⟨hinj, by rw [ZMod.card, hcard]⟩
   have hfun : (fun s => msgCommit params s m) =
-      (fun u => u + (params.g₀ + ∑ i : Fin r, m i • params.h i)) ∘ f := by
-    funext s
-    simp only [Function.comp_apply, msgCommit, f, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+      (Equiv.ofBijective _ hbij).trans
+        (Equiv.addRight (params.g₀ + ∑ i : Fin r, m i • params.h i)) := by
+    ext s
+    simp only [Equiv.trans_apply, Equiv.coe_ofBijective, Equiv.coe_addRight, msgCommit]
     abel
-  rw [hfun, ← PMF.map_comp, h1]
-  exact Cslib.Probability.PMF.uniformOfFintype_map_add_right _
+  rw [hfun]
+  exact PMF.uniformOfFintype_map_equiv _
 
 /-- Valid BBS+ signing nonces `e : ZMod q` avoiding `-x` (`x + e ≠ 0`). -/
 abbrev ValidNonce (q : ℕ) (x : ZMod q) : Type :=
@@ -330,24 +305,17 @@ instance instNonemptyValidNonce (x : ZMod q) : Nonempty (ValidNonce q x) :=
 theorem card_validNonce (x : ZMod q) :
     Fintype.card (ValidNonce q x) = q - 1 := by
   classical
-  have hcard : Fintype.card (ValidNonce q x) + Fintype.card { e : ZMod q // ¬ (x + e ≠ 0) } =
-      Fintype.card (ZMod q) := by
-    rw [← Fintype.card_sum]
-    exact Fintype.card_congr (Equiv.sumCompl (fun e : ZMod q => x + e ≠ 0))
-  have h1 : Fintype.card { e : ZMod q // ¬ (x + e ≠ 0) } = 1 := by
-    have huniq : ({ e : ZMod q // ¬ (x + e ≠ 0) }) ≃ Unit :=
-      { toFun := fun _ => ()
-        invFun := fun _ => ⟨-x, not_not.mpr (add_neg_cancel x)⟩
-        left_inv := fun ⟨e, he⟩ => Subtype.ext (eq_neg_of_add_eq_zero_right (not_not.mp he)).symm
-        right_inv := fun () => rfl }
-    rw [Fintype.card_congr huniq, Fintype.card_unit]
-  rw [h1, ZMod.card] at hcard
-  omega
+  have hcompl := Fintype.card_subtype_compl (fun e : ZMod q => x + e = 0)
+  have hneg : Fintype.card { e : ZMod q // x + e = 0 } = 1 := by
+    simp_rw [add_comm x, add_eq_zero_iff_eq_neg]
+    exact Fintype.card_subtype_eq (-x)
+  have heq : Fintype.card (ValidNonce q x) = Fintype.card { e : ZMod q // ¬ (x + e = 0) } := rfl
+  rw [heq, hcompl, hneg, ZMod.card]
 
 /-- Uniform distribution of honest BBS+ signatures over `(e, s) : ValidNonce q x × ZMod q`. -/
 @[expose] noncomputable def signDist (params : Params G₁ G₂ GT q r) (x : ZMod q)
     (m : Fin r → ZMod q) : PMF (Sig G₁ q) :=
-  (Cslib.Probability.PMF.uniformOfFintype (ValidNonce q x × ZMod q)).map
+  (PMF.uniformOfFintype (ValidNonce q x × ZMod q)).map
     (fun ⟨⟨e, _⟩, s⟩ => signVal params x m e s)
 
 /-- Every valid signature `signVal params x m e s` with `x + e ≠ 0` has exact probability
@@ -355,25 +323,16 @@ theorem card_validNonce (x : ZMod q) :
 theorem signDist_apply_signVal (params : Params G₁ G₂ GT q r) (x : ZMod q)
     (m : Fin r → ZMod q) (e s : ZMod q) (hxe : x + e ≠ 0) :
     signDist params x m (signVal params x m e s) = (((q - 1) * q : ℕ) : ℝ≥0∞)⁻¹ := by
-  classical
-  let f : ValidNonce q x × ZMod q → Sig G₁ q := fun ⟨⟨e', _⟩, s'⟩ => signVal params x m e' s'
-  let p₀ : ValidNonce q x × ZMod q := (⟨e, hxe⟩, s)
-  have hinj : ∀ p : ValidNonce q x × ZMod q, f p = signVal params x m e s → p = p₀ := by
-    rintro ⟨⟨e', he'⟩, s'⟩ hEq
-    have heEq : e' = e := congrArg Sig.e hEq
-    have hsEq : s' = s := congrArg Sig.s hEq
+  have hinj : Function.Injective (α := ValidNonce q x × ZMod q)
+      (fun ⟨⟨e', _⟩, s'⟩ => signVal params x m e' s') := by
+    rintro ⟨⟨e₁, _⟩, s₁⟩ ⟨⟨e₂, _⟩, s₂⟩ hEq
+    have heEq : e₁ = e₂ := congrArg Sig.e hEq
+    have hsEq : s₁ = s₂ := congrArg Sig.s hEq
     subst heEq hsEq
     rfl
-  change (Cslib.Probability.PMF.uniformOfFintype (ValidNonce q x × ZMod q)).map f
-      (signVal params x m e s) =
-    (((q - 1) * q : ℕ) : ℝ≥0∞)⁻¹
-  rw [PMF.map_apply, tsum_eq_single p₀ (fun p hp => by
-    simp only [ite_eq_right_iff]
-    intro hEq
-    exact absurd (hinj p hEq.symm) hp)]
-  rw [Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_prod,
-    card_validNonce, ZMod.card]
-  simp [f, p₀]
+  have hmap := PMF.map_apply_of_injective (PMF.uniformOfFintype (ValidNonce q x × ZMod q))
+    hinj (⟨e, hxe⟩, s)
+  rw [signDist, hmap, PMF.uniformOfFintype_apply, Fintype.card_prod, card_validNonce, ZMod.card]
 
 /-- Support characterization for `signDist`: `sig` is in the support iff it equals
 `signVal params x m e s` for some `e, s` with `x + e ≠ 0`. -/
@@ -382,7 +341,7 @@ theorem mem_support_signDist_iff (params : Params G₁ G₂ GT q r) (x : ZMod q)
     sig ∈ (signDist params x m).support ↔
       ∃ e s, x + e ≠ 0 ∧ sig = signVal params x m e s := by
   simp only [signDist, PMF.support_map, Set.mem_image,
-    Cslib.Probability.PMF.mem_support_uniformOfFintype, true_and, Prod.exists, Subtype.exists]
+    PMF.mem_support_uniformOfFintype, true_and, Prod.exists, Subtype.exists]
   constructor
   · rintro ⟨e, hxe, s, rfl⟩
     exact ⟨e, s, hxe, rfl⟩

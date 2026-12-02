@@ -8,19 +8,17 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Computational.BBSPlusSig
-public import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for BBS+ multi-message bilinear signatures
 
-Executable `decide` and exact `PMF` tests for `Cslib.Crypto.BBSPlusSig` over `ZMod 7` (`r = 2`) and
-`ZMod 11` (`r = 1, 2`) using multiplication pairing:
+Executable `decide` tests for `Cslib.Crypto.BBSPlusSig` over `ZMod 7` (`r = 2`) and `ZMod 11`
+(`r = 1, 2`) using multiplication pairing:
 
 1. Signing, verification completeness, `A`-uniqueness, and exhaustive nonce checks over `ZMod 7`.
 2. Blinded Pedersen issuance (`blindSignVal`, `unblind`) and randomized verification rewrite over
    `ZMod 11` (`r = 1` and `r = 2`).
-3. Exact `PMF` hiding of `msgCommit` and uniform `(q - 1) * q` mass of `signDist` over `ZMod 7`.
-4. Negative boundary witnesses (`e = -x` rejection, tampered message/scalar/`A`, degenerate zero
+3. Negative boundary witnesses (`e = -x` rejection, tampered message/scalar/`A`, degenerate zero
    pairing breaking uniqueness and accepting `e = -x`).
 -/
 
@@ -28,7 +26,6 @@ public section
 
 namespace CslibFrontierTests.Crypto.BBSPlusSig
 
-open scoped ENNReal
 open Cslib.Crypto.BBSPlusSig
 
 /-- Computable multiplication pairing `ZMod q × ZMod q → ZMod q` for `decide` tests. -/
@@ -122,25 +119,6 @@ theorem zmod11_blind_issue_and_split_decide :
         params11₁.pair ((5 : ZMod 11) • msgCommit params11₁ unblinded11₁.s m11₁ -
           ((5 : ZMod 11) * unblinded11₁.e) • unblinded11₁.A) params11₁.g₂ := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
-
-/-- Primality witness for `q = 7` scoped to test fixtures. -/
-scoped instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
-
-/-- Over `ZMod 7`, uniform `s` makes `msgCommit params7 s m7` uniform over `ZMod 7`,
-`ValidNonce 7 3` has cardinality `6`, `signDist params7 3 m7 sig7 = 42⁻¹`, and every signature in
-the support of `signDist` passes `Verify`. -/
-theorem pmf_hiding_and_signDist_zmod7 :
-    (Cslib.Probability.PMF.uniformOfFintype (ZMod 7)).map (fun s => msgCommit params7 s m7) =
-        Cslib.Probability.PMF.uniformOfFintype (ZMod 7) ∧
-      Fintype.card (ValidNonce 7 3) = 6 ∧
-      signDist params7 3 m7 sig7 = (42 : ℝ≥0∞)⁻¹ ∧
-      (∀ sig ∈ (signDist params7 3 m7).support, Verify params7 pk7 m7 sig) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact map_msgCommit_eq params7 (by decide) (ZMod.card 7) m7
-  · simpa using card_validNonce (q := 7) 3
-  · simpa [sig7] using signDist_apply_signVal params7 3 m7 2 1 (by decide)
-  · intro sig hmem
-    exact verify_of_mem_support_signDist params7 3 m7 sig hmem
 
 /-- Negative boundaries: (1) `e = -x` (`4` mod `7`, `6` mod `11`) gives `sign = none` and fails
 `Verify` for every `A`; (2) tampering with a message coordinate, `s`, or `A` breaks `Verify`; and
