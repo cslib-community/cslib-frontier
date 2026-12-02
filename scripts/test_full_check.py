@@ -557,23 +557,26 @@ class SplitLakeRestoreTests(unittest.TestCase):
                          "github.event_name == 'merge_group' && "
                          f"vars.NAMESPACE_CACHE_VOLUME == 'merge-group' && {self.ENABLED}")
         self.assertEqual(attach["run"], "python3 -B scripts/ci/cache_volume.py attach")
-        seal = self.step("Keep .lake/packages on the cache volume")
+        self.assertEqual(attach["env"], [f"PACKAGES_KEY: {self.PACKAGES_KEY}"])
+        seal = self.step("Seal .lake/packages on the cache volume")
+        self.assertEqual(seal["if"], "steps.packages-volume.outputs.attached == 'true' && "
+                                     "steps.packages-volume.outputs.hit != 'true'")
         self.assertEqual(seal["run"], "python3 -B scripts/ci/cache_volume.py seal")
         for step in (attach, seal):
             self.assertEqual(step["continue-on-error"], "true")
-            self.assertEqual(step["env"], [f"PACKAGES_KEY: {self.PACKAGES_KEY}"])
-        self.assertLess(self.at("Attach .lake/packages from the runner's cache volume"),
-                        self.at("Restore .lake/packages from the Actions cache"))
-        self.assertLess(self.at("lake build (merge group, fail fast)"),
-                        self.at("Keep .lake/packages on the cache volume"))
 
-    def test_the_volume_keeps_only_packages_that_the_actions_cache_supplied(self):
-        """A merge group that cloned or compiled its dependencies must not pass them on (#9983)."""
-        self.assertEqual(self.step("Keep .lake/packages on the cache volume")["if"],
-                         "steps.packages-volume.outputs.attached == 'true' && "
-                         "steps.packages-volume.outputs.hit != 'true' && "
-                         "steps.packages-cache.outputs.cache-hit == 'true' && "
-                         "steps.build-fail-fast.outcome == 'success'")
+    def test_the_volume_copy_is_closed_before_any_other_step_can_write_to_it(self):
+        """The copy is writable through `.lake/packages` only while the Actions cache restore
+        unpacks onto it, and is kept only when that restore found the exact entry, which only
+        `main` saves (#9983)."""
+        attach = self.at("Attach .lake/packages from the runner's cache volume")
+        self.assertEqual(self.names[attach + 1:attach + 3],
+                         ["Restore .lake/packages from the Actions cache",
+                          "Seal .lake/packages on the cache volume"])
+        self.assertEqual(self.step("Seal .lake/packages on the cache volume")["env"],
+                         [f"PACKAGES_KEY: {self.PACKAGES_KEY}",
+                          "RESTORED: ${{ steps.packages-cache.outputs.cache-hit }}"])
+        self.assertEqual(self.text.count("cache_volume.py"), 3)
 
     def test_handoff_first_order_needs_the_variable_and_a_usable_handoff(self):
         step = self.step("Choose the restore order")

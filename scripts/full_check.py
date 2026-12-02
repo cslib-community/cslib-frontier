@@ -165,7 +165,7 @@ CI_ONLY = {
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Attach .lake/packages from the runner's cache volume":
         "merge groups only; CI cache on the runner's volume (NAMESPACE_CACHE_VOLUME, #10370)",
-    "Keep .lake/packages on the cache volume":
+    "Seal .lake/packages on the cache volume":
         "merge groups only; CI cache on the runner's volume (NAMESPACE_CACHE_VOLUME, #10370)",
     "Restore .lake/build after a build handoff miss":
         "CI cache, SPLIT_LAKE_RESTORE (#9913); check.sh runs scripts/cache/ensure.sh",
