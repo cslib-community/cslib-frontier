@@ -193,8 +193,9 @@ public theorem keyLinkEncryptionCalls_input {n width capacity : ℕ} {zero : Boo
     {keys : List (List Bool × List Bool)} {tape : List Bool} {arg}
     (h : arg ∈ keyLinkEncryptionCalls n width capacity zero keys tape) :
     ∃ edge ∈ keys.zip keys.tail,
-      ∃ b ∈ (if zero then List.replicate edge.1.2.length false else edge.1.2),
-        ∃ seed : List Bool, seed.length = width ∧ arg = ((n, edge.2.1, b), seed) := by
+      let ((_, secret), pk, _) := edge
+      ∃ b ∈ (if zero then List.replicate secret.length false else secret),
+        ∃ seed : List Bool, seed.length = width ∧ arg = ((n, pk, b), seed) := by
   obtain ⟨⟨edge, chunk⟩, hedge, hc⟩ := List.mem_flatMap.mp h
   exact ⟨edge, (List.of_mem_zip hedge).1, bitEncryptionCalls_input hc⟩
 

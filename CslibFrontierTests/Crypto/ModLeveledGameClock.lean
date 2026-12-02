@@ -93,7 +93,7 @@ example :
       (fun a => ((encChooseCoinsInput a).length + 1)^dc)
       (fun a => ((encBitEncryptionSeed a).length + 1)^de)
       (fun a => ((encProd Encryption.encGuessInput encBits a).length + 1)^dg) := by
-    constructor
+    refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_⟩
     · intro k hk
       obtain rfl : k = ([false], []) := by simpa [scheme, key] using hk
       simp [primitive]
