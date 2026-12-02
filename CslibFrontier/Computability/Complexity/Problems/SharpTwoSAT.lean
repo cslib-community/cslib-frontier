@@ -943,15 +943,9 @@ theorem countingTuringReducible_SharpSAT_SharpTwoSAT :
     (List.range (φ.length + 1)).map (clauseWeightTwoSAT φ)
   let bound (φ : CNF ℕ) : ℕ :=
     φ.vars.length + φ.length * (φ.length + 1) + 1
-  have hqueries : ComputableInPolyTime queries encCNF (encList encCNF) := by
-    have := computableInPolyTime_clauseWeightTwoSAT
-    polytime
-  have hbound : ComputableInPolyTime bound encCNF encUnary := by
-    have hv := SAT.computableInPolyTime_vars_length ComputableInPolyTime.id'
-    have hm := SAT.computableInPolyTime_length ComputableInPolyTime.id'
-    fun_prop
+  have := computableInPolyTime_clauseWeightTwoSAT
   refine PolyTimeOracleProgram.of_batchNatBits queries bound clauseWeightCombine
-    hqueries hbound (by polytime [clauseWeightCombine]) ?_
+    (by polytime) (by polytime) (by polytime [clauseWeightCombine]) ?_
     (fun φ => by
       simpa only [queries, List.map_map, Function.comp_def] using clauseWeightCombine_spec φ)
   intro φ ψ hψ
@@ -975,8 +969,7 @@ theorem SharpTwoSAT_polyTime_implies_SAT_mem_P
     SAT ∈ P encCNF := by
   have hSS : ComputableInPolyTime SharpSAT encCNF encNat :=
     countingTuringReducible_SharpSAT_SharpTwoSAT.computableInPolyTime_of_decoder cnfDecoder h
-  refine ⟨fun φ => decide (0 < SharpSAT φ),
-    ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0) hSS, fun φ => ?_⟩
+  refine ⟨fun φ => decide (0 < SharpSAT φ), by polytime, fun φ => ?_⟩
   rw [decide_eq_true_eq, SharpSAT, CNF.modelCount_pos_iff]
   rfl
 
