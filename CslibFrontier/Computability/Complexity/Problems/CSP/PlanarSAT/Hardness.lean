@@ -50,13 +50,7 @@ private theorem rotation_reduces (encRel : Rel ↪ List Bool) (arity : Rel → �
     (sem : Rel → List Bool → Bool) (r₀ : Rel) :
     PolyTimeReducible (CSP.encRotationInstance encRel) (encCSP encRel encNat)
       (RotationCSPSAT arity sem) (OrderedPolygonalCSPSAT arity sem) := by
-  let bad : CSP Rel ℕ := [⟨r₀, List.replicate (arity r₀ + 1) 0⟩]
-  have hbad : ¬ bad.WellFormed arity := by
-    intro hw
-    have hlen := hw ⟨r₀, List.replicate (arity r₀ + 1) 0⟩ (List.mem_singleton_self _)
-    change (List.replicate (arity r₀ + 1) (0 : ℕ)).length = arity r₀ at hlen
-    rw [List.length_replicate] at hlen
-    omega
+  let bad := CSP.malformedReject arity r₀
   let check (I : CSP.RotationInstance Rel) := CSP.verifyRotationCertificate I.constraints I.rotation
   refine ⟨fun I => if check I then I.constraints else bad,
     guardedConstraints_polyTime encRel bad, fun I => ?_⟩
@@ -66,11 +60,12 @@ private theorem rotation_reduces (encRel : Rel ↪ List Bool) (arity : Rel → �
   · rw [ite_eq_left hc]
     exact mem_rotationCSPSAT_iff_of_verified I hc
   · rw [ite_eq_right hc]
-    exact ⟨fun ⟨_, h, _⟩ => (hc h).elim, fun ⟨_, h, _⟩ => (hbad h).elim⟩
+    exact ⟨fun ⟨_, h, _⟩ => (hc h).elim,
+      fun ⟨_, h, _⟩ => (CSP.not_wellFormed_malformedReject arity r₀ h).elim⟩
 
 /-- For a fixed finite language outside the six Schaefer cases and common complement,
 ordered polygonal CSP is NP-complete on the ordinary encoding with binary variable names. -/
-theorem npComplete_of_not_hasSchaeferPolymorphism_of_not_hasComplement [Finite Rel]
+private theorem npComplete_of_not_hasSchaeferPolymorphism_of_not_hasComplement [Finite Rel]
     (encRel : Rel ↪ List Bool) (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (h : ¬ HasSchaeferPolymorphism arity sem)
     (hn : ¬ HasPolymorphism arity sem (fun a : Fin 1 → Bool => !(a 0))) :
@@ -88,7 +83,7 @@ theorem npComplete_of_not_hasSchaeferPolymorphism_of_not_hasComplement [Finite R
 non-even-delta-matroid cyclic differences imply native NP-completeness on the ordinary
 encoding. The CROSS program builds the certificate internally and outputs only the
 constraint list. Malformed input scopes stay malformed. -/
-theorem npComplete_of_hasComplement_of_badCyclicDifference [Finite Rel]
+private theorem npComplete_of_hasComplement_of_badCyclicDifference [Finite Rel]
     (encRel : Rel ↪ List Bool) (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (h : ¬HasSchaeferPolymorphism arity sem)
     (hnot : HasPolymorphism arity sem (fun a : Fin 1 → Bool => !(a 0)))

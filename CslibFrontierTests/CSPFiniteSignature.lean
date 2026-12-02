@@ -36,11 +36,17 @@ private theorem oneHot_missing : ¬HasSchaeferPolymorphism OneHot3.arity OneHot3
 open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM in
 example : NPComplete (encCSP encUnit encNat)
     (OrderedPolygonalCSPSAT OneHot3.arity OneHot3.sem) := by
-  apply OrderedPolygonalCSPSAT.npComplete_of_not_hasSchaeferPolymorphism_of_not_hasComplement
-    encUnit _ _ oneHot_missing
-  unfold HasPolymorphism IsPolymorphism booleanRelation OneHot3.arity
-  simp only [Set.mem_ofPred_eq]
-  decide +kernel
+  apply (OrderedPolygonalCSPSAT.dichotomy encUnit OneHot3.arity OneHot3.sem).2
+  rintro (hs | hp)
+  · exact oneHot_missing hs
+  · let x : Fin 3 → Bool := fun i => decide (i = 0)
+    have hx : x ∈ booleanRelation OneHot3.arity OneHot3.sem () := by
+      unfold booleanRelation
+      decide +kernel
+    have hneg : (fun i => !x i) ∉ booleanRelation OneHot3.arity OneHot3.sem () := by
+      unfold booleanRelation
+      decide +kernel
+    exact hneg (((hp () ⟨x, hx⟩).1 x).mp hx)
 
 example : OneHot3.sem () [true, false, false] = true ∧
     OneHot3.sem () [false, false, false] = false := by decide
