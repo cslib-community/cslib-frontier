@@ -190,7 +190,7 @@ theorem bitRel_mem_IP : language bitRel ∈ IP encBool := by
     cases b <;> rfl
   have hDecide : ComputableInPolyTime
       (fun p : Bool × Transcript [] => (zeroRoundReduction.verifier.outputOn p.1 p.2).isSome)
-      (encPair encBool (RoundEncodings.transcript (s := []) ())) encBool := by
+      (encProd encBool (RoundEncodings.transcript (s := []) ())) encBool := by
     rw [heq]
     exact by fun_prop
   exact zeroRoundReduction.mem_IP

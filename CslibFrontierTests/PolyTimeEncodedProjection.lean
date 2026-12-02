@@ -19,7 +19,7 @@ open Turing.MultiTapeTM
 
 example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {input : γ ↪ List Bool} {output : α ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f input (encPair encA encB))
+    (hf : ComputableInPolyTime f input (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encA output) :
     ComputableInPolyTime (fun x => (f x).1) input output := by
   fail_if_success (clear h; fun_prop)
@@ -27,7 +27,7 @@ example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
 
 example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {input : γ ↪ List Bool} {output : β ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f input (encPair encA encB))
+    (hf : ComputableInPolyTime f input (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encB output) :
     ComputableInPolyTime (fun x => (f x).2) input output := by
   fail_if_success (clear hf; fun_prop)
@@ -36,14 +36,14 @@ example {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
 -- The conversion is an ordinary supplied certificate; no change of the input encoding is hidden.
 example : ComputableInPolyTime
     (fun p : List Bool × ℕ => p.1.take (p.2 + 1))
-    (encPair (encList encBool) encUnary) encBits := by
+    (encProd (encList encBool) encUnary) encBits := by
   have hconvert : ComputableInPolyTime (fun l => l) (encList encBool) encBits :=
     ComputableInPolyTime.listToBits
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => p.2.take (p.1 + 1))
-    (encPair encUnary (encList encBool)) encBits := by
+    (encProd encUnary (encList encBool)) encBits := by
   have hconvert : ComputableInPolyTime (fun l => l) (encList encBool) encBits :=
     ComputableInPolyTime.listToBits
   fun_prop

@@ -58,7 +58,7 @@ module certifies its resources.
   Proposition 6.4 (pp. 43–44) and Appendix A (pp. 44–47).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -92,22 +92,23 @@ private theorem computableInPolyTime_innerWith
     (hθ : ComputableInPolyTime (fun x : C × ℕ × ℕ => decide (θ x.1 x.2.1 ≤ x.2.2))
       (encPair encC (encPair encUnary encUnary)) encBool) (K : ℕ) :
     ComputableInPolyTime (fun x : C × State =>
-      (x.1, (x.2.1, (countingNext (θ x.1) K (x.2.2.1.headD []) false ::
-        countingNext (θ x.1) K (x.2.2.1.headD []) true :: x.2.2.1.tail, x.2.2.2))))
+      (x.1, ⟨x.2.numVars,
+        countingNext (θ x.1) K (x.2.stack.headD []) false ::
+          countingNext (θ x.1) K (x.2.stack.headD []) true :: x.2.stack.tail,
+        x.2.acc⟩))
       (encPair encC encState) (encPair encC encState) := by
   have h := computableInPolyTime_countingNextWith encNat hθ K
-  have hH : ComputableInPolyTime (fun x : C × State => x.2.2.1.headD [])
+  have hH : ComputableInPolyTime (fun x : C × State => x.2.stack.headD [])
       (encPair encC encState) encCNF := by
     unfold encCNF
     fun_prop
   have hb (b : Bool) : ComputableInPolyTime
-      (fun x : C × State => countingNext (θ x.1) K (x.2.2.1.headD []) b) (encPair encC encState)
+      (fun x : C × State => countingNext (θ x.1) K (x.2.stack.headD []) b) (encPair encC encState)
       (encList (encList (encPair encNat encBool))) := by
     simpa only [Function.comp_def] using
       h.comp ((fst encC _).prod (hH.prod (const b : ComputableInPolyTime _ _ encBool)))
   have h₀ := hb false
   have h₁ := hb true
-  unfold encState encCNF
   fun_prop
 
 /-- **The time and space of a context step**: a polynomial in the length of the encoded context
@@ -121,35 +122,40 @@ theorem exists_computableInO_stepWith
     (hg : ComputableInO g (encPair encC encCNF) encNat t s) :
     ∃ d, ComputableInO (stepWith θ K g) (encPair encC encState) (encPair encC encState)
       (fun x => ((encPair encC encState x).length + 1) ^ d +
-        if x.2.2.1.isEmpty = false ∧ isSparse (θ x.1) K (x.2.2.1.headD []) = true then
-          t (x.1, x.2.2.1.headD []) +
-            ((encPair encC encState x).length + (encNat (g (x.1, x.2.2.1.headD []))).length + 1) ^ d
+        if x.2.stack.isEmpty = false ∧ isSparse (θ x.1) K (x.2.stack.headD []) = true then
+          t (x.1, x.2.stack.headD []) +
+            ((encPair encC encState x).length + (encNat (g (x.1, x.2.stack.headD []))).length + 1) ^
+              d
         else 0)
       (fun x => ((encPair encC encState x).length + 1) ^ d +
-        if x.2.2.1.isEmpty = false ∧ isSparse (θ x.1) K (x.2.2.1.headD []) = true then
-          s (x.1, x.2.2.1.headD []) +
-            ((encPair encC encState x).length + (encNat (g (x.1, x.2.2.1.headD []))).length + 1) ^ d
+        if x.2.stack.isEmpty = false ∧ isSparse (θ x.1) K (x.2.stack.headD []) = true then
+          s (x.1, x.2.stack.headD []) +
+            ((encPair encC encState x).length + (encNat (g (x.1, x.2.stack.headD []))).length + 1) ^
+              d
         else 0) := by
-  have hH : ComputableInPolyTime (fun x : C × State => (x.1, x.2.2.1.headD []))
+  have hH : ComputableInPolyTime (fun x : C × State => (x.1, x.2.stack.headD []))
       (encPair encC encState) (encPair encC encCNF) := by
     unfold encCNF
     fun_prop
   have hS : ComputableInPolyTime
-      (fun x : C × State => isSparse (θ x.1) K (x.2.2.1.headD []))
+      (fun x : C × State => isSparse (θ x.1) K (x.2.stack.headD []))
       (encPair encC encState) encBool := by
     simpa only [Function.comp_def] using (computableInPolyTime_isSparseWith encNat hθ K).comp hH
   have h := exists_computableInO_searchStep
-    (by unfold encState encCNF; fun_prop :
-      ComputableInPolyTime (fun x : C × State => x.2.2.1.isEmpty) (encPair encC encState) encBool)
+    (by fun_prop :
+      ComputableInPolyTime (fun x : C × State => x.2.stack.isEmpty)
+        (encPair encC encState) encBool)
     hS hH (computableInPolyTime_innerWith hθ K) computableInPolyTime_leafUpdateWith hg
   -- the context step pulls its case split out of the context pair
   have heq : stepWith θ K g = fun x =>
-      if x.2.2.1.isEmpty then x
-      else if isSparse (θ x.1) K (x.2.2.1.headD []) then
-        (x.1, leafUpdate x.2 (g (x.1, x.2.2.1.headD [])))
+      if x.2.stack.isEmpty then x
+      else if isSparse (θ x.1) K (x.2.stack.headD []) then
+        (x.1, leafUpdate x.2 (g (x.1, x.2.stack.headD [])))
       else
-        (x.1, (x.2.1, (countingNext (θ x.1) K (x.2.2.1.headD []) false ::
-          countingNext (θ x.1) K (x.2.2.1.headD []) true :: x.2.2.1.tail, x.2.2.2))) := by
+        (x.1, ⟨x.2.numVars,
+          countingNext (θ x.1) K (x.2.stack.headD []) false ::
+            countingNext (θ x.1) K (x.2.stack.headD []) true :: x.2.stack.tail,
+          x.2.acc⟩) := by
     funext x
     unfold stepWith
     split_ifs <;> rfl

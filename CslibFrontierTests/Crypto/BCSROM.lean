@@ -612,32 +612,32 @@ theorem computableInPolyTime_decSym : ComputableInPolyTime decSym encBits encBoo
 
 theorem computableInPolyTime_traceKSExtract :
     ComputableInPolyTime (fun p : Bool × (Fin 1 → OracleTable 1 Bool) => traceKSExtract p.1 p.2)
-      (encPair encBool (encFinFn 1 (encOracleTable 1 encBool))) encBool :=
+      (encProd encBool (encFinFn 1 (encOracleTable 1 encBool))) encBool :=
   ComputableInPolyTime.of_finite _
 
 theorem computableInPolyTime_keyProjHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => keyProjHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.fst encBits encBits
 
 theorem computableInPolyTime_traceKSIOP_queries :
     ComputableInPolyTime (fun p : Bool × (Fin 1 → Bool) => traceKSIOP.queries p.1 p.2)
-      (encPair encBool (encFinFn 1 encBool))
-      (encList (encPair (encFinEnum (Fin 1)) (encFinEnum (Fin 2)))) :=
+      (encProd encBool (encFinFn 1 encBool))
+      (encList (encProd (encFinEnum (Fin 1)) (encFinEnum (Fin 2)))) :=
   ComputableInPolyTime.const _
 
 theorem computableInPolyTime_constTraceFS :
     ComputableInPolyTime (fun p : Bool × List (List Bool) => constTraceFS p.1 p.2)
-      (encPair encBool (encList encBits)) encBool :=
+      (encProd encBool (encList encBits)) encBool :=
   ComputableInPolyTime.const false
 
 /-- Input-dependent conflicting trace-recording output for `traceKSIOP` under `keyProjHash`:
-records the internal-node query `(encPair encBits encBits (k, k), k)` before the leaf query
+records the internal-node query `(encProd encBits encBits (k, k), k)` before the leaf query
 `([false], k)`, claims statement `false`, and opens position `0` to `false` with sibling path `[k]`.
-For any nonempty key `k`, `encPair encBits encBits (k, k)` starts with `true`, so
+For any nonempty key `k`, `encProd encBits encBits (k, k)` starts with `true`, so
 `bcsExtractOracles` extracts `true` at `(0, 0)` while `bcsVerify` accepts the opening `false`. -/
 def cheatingTraceOutput (k : List Bool) : BCSTraceOutput 1 Bool Bool where
-  trace := [(encPair encBits encBits (k, k), k), ([false], k)]
+  trace := [(encProd encBits encBits (k, k), k), ([false], k)]
   stmt := false
   proof := { roots := fun _ => k, openings := [⟨false, [k]⟩] }
 
@@ -649,10 +649,10 @@ theorem computableInPolyTime_cheatingTraceOutput :
     ComputableInPolyTime cheatingTraceOutput encBits
       (encBCSTraceOutput 1 Bool Bool encBool encBool) := by
   have hdup :
-      ComputableInPolyTime (fun k : List Bool => (k, k)) encBits (encPair encBits encBits) :=
+      ComputableInPolyTime (fun k : List Bool => (k, k)) encBits (encProd encBits encBits) :=
     ComputableInPolyTime.id'.pair ComputableInPolyTime.id'
   have hpair :
-      ComputableInPolyTime (fun k : List Bool => encPair encBits encBits (k, k)) encBits encBits :=
+      ComputableInPolyTime (fun k : List Bool => encProd encBits encBits (k, k)) encBits encBits :=
     hdup.of_enc_eq (fun _ => rfl)
   exact encBCSTraceOutput_mk_polyTime 1 Bool Bool encBool encBool
     ((hpair.pair ComputableInPolyTime.id').cons'
@@ -668,7 +668,7 @@ theorem computableInPolyTime_cheatingTraceOutput :
         (ComputableInPolyTime.const [])))
 
 theorem isPPTOn_cheatingTraceAdversary :
-    IsPPTOn (encPair encUnary encBits) (encBCSTraceOutput 1 Bool Bool encBool encBool)
+    IsPPTOn (encProd encUnary encBits) (encBCSTraceOutput 1 Bool Bool encBool encBool)
       (fun ⟨n, k⟩ => cheatingTraceAdversary n k) :=
   (computableInPolyTime_cheatingTraceOutput.comp
     (ComputableInPolyTime.snd encUnary encBits)).isPPTOn
@@ -701,7 +701,7 @@ example :
     ComputableInPolyTime
       (fun p : List (List Bool × List Bool) × List Bool =>
         bcsExtractTable decSym false p.1 1 p.2)
-      (encPair encMerkleTrace encBits) (encOracleTable 1 encBool) :=
+      (encProd encMerkleTrace encBits) (encOracleTable 1 encBool) :=
   computableInPolyTime_bcsExtractTable 1 false computableInPolyTime_decSym
     (ComputableInPolyTime.fst encMerkleTrace encBits)
     (ComputableInPolyTime.snd encMerkleTrace encBits)
@@ -710,7 +710,7 @@ example :
     ComputableInPolyTime
       (fun p : List (List Bool × List Bool) × (Fin 1 → List Bool) =>
         bcsExtractOracles decSym false p.1 1 p.2)
-      (encPair encMerkleTrace (encFinFn 1 encBits)) (encFinFn 1 (encOracleTable 1 encBool)) :=
+      (encProd encMerkleTrace (encFinFn 1 encBits)) (encFinFn 1 (encOracleTable 1 encBool)) :=
   computableInPolyTime_bcsExtractOracles 1 1 false computableInPolyTime_decSym
     (ComputableInPolyTime.fst encMerkleTrace _)
     (ComputableInPolyTime.snd encMerkleTrace _)
@@ -719,22 +719,22 @@ example :
     ComputableInPolyTime
       (fun p : (List (List Bool × List Bool) × Bool) × (Fin 1 → List Bool) =>
         bcsExtractWitness traceKSExtract decSym false p.1.1 p.1.2 p.2)
-      (encPair (encPair encMerkleTrace encBool) (encFinFn 1 encBits)) encBool :=
+      (encProd (encProd encMerkleTrace encBool) (encFinFn 1 encBits)) encBool :=
   computableInPolyTime_bcsExtractWitness 1 1 false computableInPolyTime_traceKSExtract
     computableInPolyTime_decSym
     ((ComputableInPolyTime.fst encMerkleTrace encBool).comp
-      (ComputableInPolyTime.fst (encPair encMerkleTrace encBool) (encFinFn 1 encBits)))
+      (ComputableInPolyTime.fst (encProd encMerkleTrace encBool) (encFinFn 1 encBits)))
     ((ComputableInPolyTime.snd encMerkleTrace encBool).comp
-      (ComputableInPolyTime.fst (encPair encMerkleTrace encBool) (encFinFn 1 encBits)))
-    (ComputableInPolyTime.snd (encPair encMerkleTrace encBool) (encFinFn 1 encBits))
+      (ComputableInPolyTime.fst (encProd encMerkleTrace encBool) (encFinFn 1 encBits)))
+    (ComputableInPolyTime.snd (encProd encMerkleTrace encBool) (encFinFn 1 encBits))
 
 example :
     ComputableInPolyTime
       (fun p : List Bool × BCSTraceOutput 1 Bool Bool =>
         bcsExtractTraceCollision traceKSIOP keyProjHash p.1 (fun b => encBool b)
           constTraceFS p.2.trace p.2.stmt p.2.proof)
-      (encPair encBits (encBCSTraceOutput 1 Bool Bool encBool encBool))
-      (encPair encBits encBits) :=
+      (encProd encBits (encBCSTraceOutput 1 Bool Bool encBool encBool))
+      (encProd encBits encBits) :=
   computableInPolyTime_bcsExtractTraceCollision computableInPolyTime_keyProjHash
     (fun _ _ => rfl) computableInPolyTime_traceKSIOP_queries computableInPolyTime_constTraceFS
     (ComputableInPolyTime.fst encBits _)
@@ -746,7 +746,7 @@ example :
       (ComputableInPolyTime.snd encBits _))
 
 example :
-    IsPPT (encPair encBits encBits)
+    IsPPT (encProd encBits encBits)
       (bcsTraceCollisionFinder traceKSIOP keyProjHash (fun b => encBool b) constTraceFS
         cheatingTraceAdversary) :=
   isPPT_bcsTraceCollisionFinder computableInPolyTime_keyProjHash (fun _ _ => rfl)
@@ -771,10 +771,10 @@ example (n : ℕ) :
 -- `adversary`.
 example (H : List Bool → List Bool → List Bool) (hCR : CollisionResistant H)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (adversary : BCSTraceAdversary 1 Bool Bool)
-    (hadv : IsPPTOn (encPair encUnary encBits) (encBCSTraceOutput 1 Bool Bool encBool encBool)
+    (hadv : IsPPTOn (encProd encUnary encBits) (encBCSTraceOutput 1 Bool Bool encBool encBool)
       (fun ⟨n, k⟩ => adversary n k)) :
     Negligible (fun n => Game.succProbability (ProbComp.eval
       (bcsTraceBindingGame traceKSIOP H (fun b => encBool b) decSym false constTraceFS
@@ -784,7 +784,7 @@ example (H : List Bool → List Bool → List Bool) (hCR : CollisionResistant H)
 
 example (H : List Bool → List Bool → List Bool) (hf : HashFamily H)
     (adversary : BCSTraceAdversary 1 Bool Bool)
-    (hadv : IsPPTOn (encPair encUnary encBits) (encBCSTraceOutput 1 Bool Bool encBool encBool)
+    (hadv : IsPPTOn (encProd encUnary encBits) (encBCSTraceOutput 1 Bool Bool encBool encBool)
       (fun ⟨n, k⟩ => adversary n k)) :
     Negligible (fun n => Game.succProbability (ProbComp.eval
       (bcsTraceBindingGame traceKSIOP H (fun b => encBool b) decSym false constTraceFS

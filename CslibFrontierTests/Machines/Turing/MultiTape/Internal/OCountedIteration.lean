@@ -82,9 +82,9 @@ theorem growingOutput : ComputableInO (fun n : ℕ => List.replicate n true) enc
 example (T : ℕ → ℕ) :
     (¬ ComputableInO (fun n : ℕ => List.replicate n true) encNat encBits T (fun _ => 0)) ∧
     ComputableInO (fun p : ℕ × ℕ => decide (p.1 < p.2))
-      (encPair encNat encNat) encBool
-      (fun p => ((encPair encNat encNat p).length + 1) ^ 2)
-      (fun p => (encPair encNat encNat p).length + 1) := by
+      (encProd encNat encNat) encBool
+      (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
+      (fun p => (encProd encNat encNat p).length + 1) := by
   refine ⟨?_, .natLt⟩
   rintro ⟨c, _, hlen⟩
   have h := hlen (c + 1)

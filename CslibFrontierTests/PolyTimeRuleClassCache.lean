@@ -78,7 +78,7 @@ example : True := by
 -- A local `fun_prop` registration of an imported rule takes effect, and ends with its section.
 example {list : α → List β} {f : α → β → List Bool}
     (_hlist : ComputableInPolyTime list input (encList enc))
-    (_hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encPair input enc) encBits) :
+    (_hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd input enc) encBits) :
     True := by
   fail_if_success
     have : ComputableInPolyTime (fun a => (list a).flatMap (f a)) input encBits := by polytime
@@ -90,7 +90,7 @@ attribute [local fun_prop] ComputableInPolyTime.flatMapToBitsWithInput
 
 example {list : α → List β} {f : α → β → List Bool}
     (hlist : ComputableInPolyTime list input (encList enc))
-    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encPair input enc) encBits) :
+    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd input enc) encBits) :
     ComputableInPolyTime (fun a => (list a).flatMap (f a)) input encBits := by
   expect_shared_classifications
   polytime
@@ -104,7 +104,7 @@ attribute [local program_certificate] ComputableInPolyTime.flatMapToBitsWithInpu
 
 example {list : α → List β} {f : α → β → List Bool}
     (hlist : ComputableInPolyTime list input (encList enc))
-    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encPair input enc) encBits) :
+    (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd input enc) encBits) :
     ComputableInPolyTime (fun a => (list a).flatMap (f a)) input encBits := by
   polytime
 
@@ -112,16 +112,16 @@ end
 
 example {list : α → List β} {f : α → β → List Bool}
     (_hlist : ComputableInPolyTime list input (encList enc))
-    (_hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encPair input enc) encBits) :
+    (_hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd input enc) encBits) :
     True := by
   fail_if_success
     have : ComputableInPolyTime (fun a => (list a).flatMap (f a)) input encBits := by polytime
   trivial
 
--- Making the `Prop`-valued predicate irreducible keeps the shared classifications and outcomes.
+-- Making an imported `Prop`-valued definition irreducible keeps the shared classifications.
 section
 
-attribute [local irreducible] ComputableInPolyTime
+attribute [local irreducible] ComputableInTimeAndSpace
 
 example (f g : List Bool → List Bool)
     (hf : ComputableInPolyTime f encBits encBits)

@@ -36,7 +36,7 @@ noncomputable def guessZero : ℕ → F.Desc × List Bool → ProbComp (List Boo
   fun _ _ => pure []
 
 /-- Guessing `0` is uniform strict PPT: it is a constant. -/
-theorem guessZero_isPPT : IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+theorem guessZero_isPPT : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
     (fun input => guessZero F input.1 input.2) :=
   (ComputableInPolyTime.const _).isPPTOn
 

@@ -34,7 +34,7 @@ example : modulusBitsScan 0 = [] := by
 
 /-- Native modulus search can retain the degree in the same linear space bound. -/
 example :
-    ComputableInSpace (fun w => (w, modulusBitsScan w)) encNat (encPair encNat encBits)
+    ComputableInSpace (fun w => (w, modulusBitsScan w)) encNat (encProd encNat encBits)
       (fun w => w + 1) := by
   have hin : (fun w => (encNat w).length) ≼ fun w => w + 1 :=
     .of_le fun w => (length_encNat_le_self w).trans (Nat.le_succ w)

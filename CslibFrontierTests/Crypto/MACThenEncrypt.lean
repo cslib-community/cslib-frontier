@@ -53,18 +53,18 @@ noncomputable def echoMtEExt : SymmetricCipher :=
 
 /-- Valid `(msg, msg)` pairs decrypt to `some msg`, whereas mismatched tags are rejected. -/
 example :
-    echoMtE.decrypt 2 (encPair encBits encBits ([], []))
-        (encPair encBits encBits ([false, true], [false, true])) = some [false, true] ∧
-    echoMtE.decrypt 2 (encPair encBits encBits ([], []))
-        (encPair encBits encBits ([false, true], [false, false])) = none := by
+    echoMtE.decrypt 2 (encProd encBits encBits ([], []))
+        (encProd encBits encBits ([false, true], [false, true])) = some [false, true] ∧
+    echoMtE.decrypt 2 (encProd encBits encBits ([], []))
+        (encProd encBits encBits ([false, true], [false, false])) = none := by
   simp only [echoMtE, macThenEncrypt, echoCipher, echoMAC]
   decide
 
 /-- Under `echoMtEExt`, flipping the appended trailing `false` bit to `true` yields a distinct
 ciphertext with the exact same plaintext decryption. -/
 example :
-    let k := encPair encBits encBits ([], [])
-    let c := encPair encBits encBits ([false, true], [false, true])
+    let k := encProd encBits encBits ([], [])
+    let c := encProd encBits encBits ([false, true], [false, true])
     c ++ [false] ≠ c ++ [true] ∧
     echoMtEExt.decrypt 2 k (c ++ [false]) = some [false, true] ∧
     echoMtEExt.decrypt 2 k (c ++ [true]) = some [false, true] := by
@@ -96,9 +96,9 @@ theorem echoMtEExt_ctBound (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff] at hct
   obtain ⟨tag, rfl, c, rfl, rfl⟩ := hct
-  rw [List.length_append, List.length_singleton, encPair_apply]
+  rw [List.length_append, List.length_singleton, encProd_apply]
   dsimp only
-  rw [length_frame_append, encBits_apply, hmsg]
+  rw [length_delimit_append, encBits_apply, hmsg]
   omega
 
 /-- Concrete `ciOneTimeGame` win (`1`) and `ccaOneTimeGame` advantage `1` at `n = 2`. -/
