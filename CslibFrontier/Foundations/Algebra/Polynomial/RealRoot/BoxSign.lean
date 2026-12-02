@@ -239,7 +239,8 @@ private theorem length_mulLinAux (a b : ℚ) (prev : List ℚ) (h : List (List �
   | nil => rfl
   | cons h t ih => simp [mulLinAux, ih]
 
-private theorem length_mulLin (a b : ℚ) (h : List (List ℚ)) : (mulLin a b h).length = h.length + 1 :=
+private theorem length_mulLin (a b : ℚ) (h : List (List ℚ)) :
+    (mulLin a b h).length = h.length + 1 :=
   length_mulLinAux a b [] h
 
 private theorem homEval_mulLinAux (a b : ℚ) (prev : List ℚ) (h : List (List ℚ)) :

@@ -212,12 +212,6 @@ theorem le_norm_of_gainGeBox {B : FreqBand} {k₁ k₂ γ : ℚ} {tD tP : BoxTre
   push_cast at this
   exact (pow_le_pow_iff_left₀ (by exact_mod_cast hγ) (norm_nonneg _) two_ne_zero).1 this
 
-private theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
-  rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-  congr 1
-  push_cast
-  ring
-
 /-- **Upper gain bound in decibels**: `‖H_κ (i ω)‖ ≤ 10 ^ (L / 20)` on the box, from
 `gainLeBox` with a rational `γ²` accepted by `dbLe γ² L`. -/
 theorem norm_le_db_of_gainLeBox {B : FreqBand} {k₁ k₂ γsq L : ℚ} {tD tP : BoxTree}
