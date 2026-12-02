@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 public import CslibFrontier.Computability.QueryComplexity.SpectralSensitivity
-import CslibFrontier.Foundations.Data.BitString.Flip
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.Permutation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -31,9 +28,10 @@ The proof proceeds in three steps:
    degree at most `D` (M. Riesz, "Formule d'interpolation pour la dérivée d'un polynôme
    trigonométrique", *C. R. Acad. Sci. Paris* 158 (1914), pp. 1152–1154), giving an explicit
    `ℓ¹`-norm-`D` quadrature representation of the derivative.
-2. Apply Riesz's identity to the one-parameter family of single-coordinate hypercube rotations to
-   bound the bilinear commutator form of the hypercube adjacency operator with any degree-`D`
-   polynomial `p` by `2 D ‖p‖_∞`, giving `λ(f) ≤ ((1 + 2 ε) / (1 - 2 ε)) · adeg_ε(f)`.
+2. Diagonalize the hypercube adjacency operator `K` in the Walsh–Hadamard eigenbasis and apply
+   Riesz's identity to the Hamming-weight phase rotations `e^{-i t N}` to bound the operator norm
+   `‖K P - P K‖ ≤ 2 D ‖p‖_∞` for any degree-`D` polynomial `p`, giving
+   `λ(f) ≤ ((1 + 2 ε) / (1 - 2 ε)) · adeg_ε(f)`.
 3. Combine with Huang's spectral sensitivity theorem `deg(f) ≤ λ(f)²` to conclude
    `deg(f) ≤ ((1 + 2 ε) / (1 - 2 ε))² · adeg_ε(f)²`, and in particular
    `deg(f) ≤ 4 · adeg_{1/6}(f)²`.
@@ -76,172 +74,122 @@ section RieszIdentity
 private noncomputable def rieszAngle (D : ℕ) (m : Fin (2 * D)) : ℝ :=
   ((2 * m.val + 1 : ℕ) : ℝ) * Real.pi / (2 * (D : ℝ))
 
+/-- Primitive `(2D)`-th root of `-1` at sample angle `t_m`: `z_m = e^{i t_m}`. -/
+private noncomputable def rieszRoot (D : ℕ) (m : Fin (2 * D)) : ℂ :=
+  Complex.exp (Complex.I * (rieszAngle D m : ℂ))
+
 /-- M. Riesz interpolation weights `w_m = (-1)^m / (4 D sin²(t_m / 2))`. -/
 private noncomputable def rieszWeight (D : ℕ) (m : Fin (2 * D)) : ℝ :=
   (-1 : ℝ) ^ m.val / (4 * (D : ℝ) * Real.sin (rieszAngle D m / 2) ^ 2)
 
 private theorem sin_rieszAngle_half_pos {D : ℕ} (hD : 1 ≤ D) (m : Fin (2 * D)) :
     0 < Real.sin (rieszAngle D m / 2) := by
-  apply Real.sin_pos_of_pos_of_lt_pi
-  · unfold rieszAngle
-    have hDpos : (0 : ℝ) < D := by exact_mod_cast hD
-    positivity
-  · unfold rieszAngle
-    have hDpos : (0 : ℝ) < D := by exact_mod_cast hD
-    have hm : ((2 * m.val + 1 : ℕ) : ℝ) < 4 * (D : ℝ) := by
-      have : m.val < 2 * D := m.isLt
-      exact_mod_cast (show 2 * m.val + 1 < 4 * D by omega)
-    rw [div_div, div_lt_iff₀ (by positivity)]
-    nlinarith [Real.pi_pos]
+  have hDpos : (0 : ℝ) < D := by exact_mod_cast hD
+  have hm : ((2 * m.val + 1 : ℕ) : ℝ) < 4 * (D : ℝ) := by
+    exact_mod_cast (show 2 * m.val + 1 < 4 * D by omega)
+  refine Real.sin_pos_of_pos_of_lt_pi (by unfold rieszAngle; positivity) ?_
+  unfold rieszAngle
+  rw [div_div, div_lt_iff₀ (by positivity)]
+  calc ((2 * m.val + 1 : ℕ) : ℝ) * Real.pi < 4 * (D : ℝ) * Real.pi :=
+        mul_lt_mul_of_pos_right hm Real.pi_pos
+    _ = Real.pi * (2 * (D : ℝ) * 2) := by ring
 
-private theorem exp_rieszAngle_ne_one {D : ℕ} (hD : 1 ≤ D) (m : Fin (2 * D)) :
-    Complex.exp (Complex.I * (rieszAngle D m : ℂ)) ≠ 1 := by
-  intro h
-  have hre := congrArg Complex.re h
-  rw [show Complex.I * (rieszAngle D m : ℂ) = (rieszAngle D m : ℂ) * Complex.I by ring,
-    Complex.exp_ofReal_mul_I_re, Complex.one_re] at hre
-  have hsin := sin_rieszAngle_half_pos hD m
-  have hcos : Real.cos (rieszAngle D m) = 1 - 2 * Real.sin (rieszAngle D m / 2) ^ 2 := by
-    have := Real.cos_two_mul' (rieszAngle D m / 2)
-    rw [show 2 * (rieszAngle D m / 2) = rieszAngle D m by ring] at this
-    nlinarith [Real.sin_sq_add_cos_sq (rieszAngle D m / 2)]
-  nlinarith
-
-private theorem exp_D_mul_rieszAngle {D : ℕ} (hD : 1 ≤ D) (m : Fin (2 * D)) :
-    Complex.exp (Complex.I * (D : ℂ) * (rieszAngle D m : ℂ)) =
-      Complex.I * ((-1 : ℂ) ^ m.val) := by
-  have hDne : (D : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have harg : (D : ℝ) * rieszAngle D m = (m.val : ℝ) * Real.pi + Real.pi / 2 := by
-    unfold rieszAngle
-    push_cast
-    field_simp [hDne]
-  have hargC : Complex.I * (D : ℂ) * (rieszAngle D m : ℂ) =
+private theorem rieszRoot_pow_D {D : ℕ} (hD : 1 ≤ D) (m : Fin (2 * D)) :
+    rieszRoot D m ^ D = Complex.I * (-1 : ℂ) ^ m.val := by
+  have hDne : (D : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  rw [rieszRoot, ← Complex.exp_natCast_mul]
+  have harg : (D : ℂ) * (Complex.I * (rieszAngle D m : ℂ)) =
       (m.val : ℂ) * ((Real.pi : ℂ) * Complex.I) + ((Real.pi : ℂ) / 2) * Complex.I := by
-    have : ((D : ℝ) * rieszAngle D m : ℂ) =
-        (((m.val : ℝ) * Real.pi + Real.pi / 2 : ℝ) : ℂ) := by exact_mod_cast harg
-    push_cast at this
-    linear_combination Complex.I * this
-  rw [hargC, Complex.exp_add, Complex.exp_natCast_mul, Complex.exp_pi_mul_I,
+    unfold rieszAngle; push_cast; field_simp [hDne]
+  rw [harg, Complex.exp_add, Complex.exp_natCast_mul, Complex.exp_pi_mul_I,
     Complex.exp_pi_div_two_mul_I, mul_comm]
 
-private theorem normSq_exp_sub_one (θ : ℝ) :
-    Complex.normSq (Complex.exp ((θ : ℂ) * Complex.I) - 1) = 4 * Real.sin (θ / 2) ^ 2 := by
-  rw [Complex.normSq_apply]
-  simp only [Complex.sub_re, Complex.exp_ofReal_mul_I_re, Complex.one_re,
-    Complex.sub_im, Complex.exp_ofReal_mul_I_im, Complex.one_im, sub_zero]
-  have hcos : Real.cos θ = 1 - 2 * Real.sin (θ / 2) ^ 2 := by
-    have := Real.cos_two_mul' (θ / 2)
-    rw [show 2 * (θ / 2) = θ by ring] at this
-    nlinarith [Real.sin_sq_add_cos_sq (θ / 2)]
-  nlinarith [Real.sin_sq_add_cos_sq θ]
-
-private theorem fejer_double_sum_riesz {D : ℕ} (hD : 1 ≤ D) (m : Fin (2 * D)) :
-    ((2 * Real.sin (rieszAngle D m / 2) ^ 2)⁻¹ : ℂ) =
-      ∑ a : Fin D, ∑ b : Fin D,
-        Complex.exp (Complex.I * (((a.val : ℤ) - (b.val : ℤ) : ℤ) : ℂ) * (rieszAngle D m : ℂ)) := by
+private theorem rieszWeight_eq_double_sum {D : ℕ} (hD : 1 ≤ D) (m : Fin (2 * D)) :
+    (rieszWeight D m : ℂ) =
+      (-Complex.I / (2 * (D : ℂ))) *
+        ∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D, rieszRoot D m ^ (a + b + 1) := by
   set θ := rieszAngle D m
-  set z : ℂ := Complex.exp ((θ : ℂ) * Complex.I)
-  have hz1 : z ≠ 1 := by
-    simpa only [z, mul_comm Complex.I] using exp_rieszAngle_ne_one hD m
-  have hconj : starRingEnd ℂ z = Complex.exp (-(θ : ℂ) * Complex.I) := by
-    rw [show z = Complex.exp ((θ : ℂ) * Complex.I) from rfl, ← Complex.exp_conj]
-    simp [mul_comm]
-  have hprod : (∑ a : Fin D, z ^ a.val) * (∑ b : Fin D, (starRingEnd ℂ z) ^ b.val) =
-      ∑ a : Fin D, ∑ b : Fin D,
-        Complex.exp (Complex.I * (((a.val : ℤ) - (b.val : ℤ) : ℤ) : ℂ) * (θ : ℂ)) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [hconj, ← Complex.exp_natCast_mul, ← Complex.exp_natCast_mul, ← Complex.exp_add]
-    congr 1
-    push_cast
+  set z := rieszRoot D m
+  have hDne : (D : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hsin : (Real.sin (θ / 2) : ℂ) ≠ 0 :=
+    Complex.ofReal_ne_zero.mpr (sin_rieszAngle_half_pos hD m).ne'
+  have h2 : z = Complex.exp (Complex.I * ((θ / 2 : ℝ) : ℂ)) ^ 2 := by
+    dsimp only [z]; rw [rieszRoot, ← Complex.exp_natCast_mul]; congr 1; push_cast; ring
+  have hhalf : z - 1 =
+      2 * Complex.I * (Real.sin (θ / 2) : ℂ) * Complex.exp (Complex.I * ((θ / 2 : ℝ) : ℂ)) := by
+    have he : Complex.exp (Complex.I * ((θ / 2 : ℝ) : ℂ)) =
+        (Real.cos (θ / 2) : ℂ) + (Real.sin (θ / 2) : ℂ) * Complex.I := by
+      rw [mul_comm, Complex.exp_mul_I, Complex.ofReal_cos, Complex.ofReal_sin]
+    have hsc : (Real.sin (θ / 2) : ℂ) ^ 2 + (Real.cos (θ / 2) : ℂ) ^ 2 = 1 := by
+      exact_mod_cast Real.sin_sq_add_cos_sq (θ / 2)
+    rw [h2, he]
+    linear_combination hsc - (Real.sin (θ / 2) : ℂ) ^ 2 * Complex.I_sq
+  have hz1 : z ≠ 1 := sub_ne_zero.mp <| by
+    rw [hhalf]
+    exact mul_ne_zero (mul_ne_zero (mul_ne_zero two_ne_zero Complex.I_ne_zero) hsin)
+      (Complex.exp_ne_zero _)
+  have hsq_den : (z - 1) ^ 2 = -4 * (Real.sin (θ / 2) : ℂ) ^ 2 * z := by
+    rw [hhalf, h2]
+    linear_combination 4 * (Real.sin (θ / 2) : ℂ) ^ 2 *
+      Complex.exp (Complex.I * ((θ / 2 : ℝ) : ℂ)) ^ 2 * Complex.I_sq
+  have hsq_num : (z ^ D - 1) ^ 2 = -2 * Complex.I * (-1 : ℂ) ^ m.val := by
+    have hm2 : ((-1 : ℂ) ^ m.val) ^ 2 = 1 := by
+      rw [← pow_mul, mul_comm, pow_mul, neg_one_sq, one_pow]
+    rw [rieszRoot_pow_D hD m, sub_sq, mul_pow, Complex.I_sq, hm2]
     ring
-  rw [← hprod, Fin.sum_univ_eq_sum_range (fun k => z ^ k),
-    Fin.sum_univ_eq_sum_range (fun k => (starRingEnd ℂ z) ^ k)]
-  have hbar : ∑ k ∈ Finset.range D, (starRingEnd ℂ z) ^ k =
-      starRingEnd ℂ (∑ k ∈ Finset.range D, z ^ k) := by
-    simp [map_sum]
-  rw [hbar, Complex.mul_conj, geom_sum_eq hz1, map_div₀]
-  have hpow : z ^ D = Complex.I * ((-1 : ℂ) ^ m.val) := by
-    rw [show z ^ D = Complex.exp ((D : ℂ) * ((θ : ℂ) * Complex.I)) by
-      rw [← Complex.exp_natCast_mul]]
-    have hmul : (D : ℂ) * ((θ : ℂ) * Complex.I) = Complex.I * (D : ℂ) * (θ : ℂ) := by ring
-    rw [hmul]
-    exact exp_D_mul_rieszAngle hD m
-  have hnum : Complex.normSq (z ^ D - 1) = 2 := by
-    rw [hpow, Complex.normSq_apply]
-    rcases Nat.even_or_odd m.val with ⟨k, hk⟩ | ⟨k, hk⟩
-    · have : (-1 : ℂ) ^ m.val = 1 := by rw [hk, ← two_mul, pow_mul]; norm_num
-      rw [this]; norm_num
-    · have : (-1 : ℂ) ^ m.val = -1 := by rw [hk, pow_add, pow_mul]; norm_num
-      rw [this]; norm_num
-  rw [hnum, normSq_exp_sub_one θ]
-  have hsin : Real.sin (θ / 2) ≠ 0 := (sin_rieszAngle_half_pos hD m).ne'
-  push_cast
-  field_simp [hsin]
-  ring
+  have hsum : ∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D, z ^ (a + b + 1) =
+      z * (∑ a ∈ Finset.range D, z ^ a) ^ 2 := by
+    rw [sq, Finset.sum_mul, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    rw [Finset.mul_sum, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun b _ => by rw [pow_add, pow_add, pow_one]; ring
+  rw [hsum, geom_sum_eq hz1, div_pow, hsq_num, hsq_den]
+  have hz0 : z ≠ 0 := Complex.exp_ne_zero _
+  simp only [rieszWeight, Complex.ofReal_div, Complex.ofReal_pow, Complex.ofReal_neg,
+    Complex.ofReal_one, Complex.ofReal_mul, Complex.ofReal_ofNat, Complex.ofReal_natCast]
+  change (-1 : ℂ) ^ m.val / (4 * (D : ℂ) * (Real.sin (θ / 2) : ℂ) ^ 2) = _
+  field_simp [hDne, hsin, hz0]
+  linear_combination Complex.I_sq
 
-private theorem sum_exp_int_mul_rieszAngle {D : ℕ} (hD : 1 ≤ D) (r : ℤ) :
-    ∑ m : Fin (2 * D), Complex.exp (Complex.I * (r : ℂ) * (rieszAngle D m : ℂ)) =
-      if (2 * (D : ℤ)) ∣ r then (2 * (D : ℂ)) * (-1 : ℂ) ^ (r / (2 * (D : ℤ))).natAbs else 0 := by
+private theorem sum_rieszRoot_pow {D : ℕ} (hD : 1 ≤ D) {r : ℕ} (hr0 : 1 ≤ r) (hr : r < 4 * D) :
+    ∑ m : Fin (2 * D), rieszRoot D m ^ r = if r = 2 * D then -(2 * (D : ℂ)) else 0 := by
   have hDne : (D : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hDneC : (D : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hterm (m : Fin (2 * D)) :
-      Complex.exp (Complex.I * (r : ℂ) * (rieszAngle D m : ℂ)) =
-        Complex.exp (Complex.I * (r : ℂ) * ((Real.pi / (2 * (D : ℝ)) : ℝ) : ℂ)) *
-          (Complex.exp (Complex.I * (r : ℂ) * ((Real.pi / (D : ℝ) : ℝ) : ℂ))) ^ m.val := by
-    rw [← Complex.exp_natCast_mul, ← Complex.exp_add]
-    congr 1
-    unfold rieszAngle
-    push_cast
-    field_simp [hDneC]
-    ring
-  simp_rw [hterm, ← Finset.mul_sum, Fin.sum_univ_eq_sum_range]
-  set ω : ℂ := Complex.exp (Complex.I * (r : ℂ) * ((Real.pi / (D : ℝ) : ℝ) : ℂ))
-  split_ifs with hdiv
-  · obtain ⟨q, rfl⟩ := hdiv
-    have hω : ω = 1 := by
-      have harg : Complex.I * ((2 * (D : ℤ) * q : ℤ) : ℂ) * ((Real.pi / (D : ℝ) : ℝ) : ℂ) =
-          (q : ℂ) * (2 * Real.pi * Complex.I) := by
-        push_cast; field_simp [hDneC]
-      dsimp only [ω]
-      rw [harg, Complex.exp_int_mul_two_pi_mul_I]
-    have hpref : Complex.exp (Complex.I * ((2 * (D : ℤ) * q : ℤ) : ℂ) *
-        ((Real.pi / (2 * (D : ℝ)) : ℝ) : ℂ)) = (-1 : ℂ) ^ q.natAbs := by
-      have harg : Complex.I * ((2 * (D : ℤ) * q : ℤ) : ℂ) *
-          ((Real.pi / (2 * (D : ℝ)) : ℝ) : ℂ) = (q : ℂ) * (Real.pi * Complex.I) := by
-        push_cast; field_simp [hDneC]
-      rw [harg, Complex.exp_intCast_mul, Complex.exp_pi_mul_I]
-      rcases q with k | k
-      · simp
-      · simp only [zpow_negSucc, Int.natAbs_negSucc, ← inv_pow, inv_neg, inv_one]
-    have hqdiv : 2 * (D : ℤ) * q / (2 * (D : ℤ)) = q :=
-      Int.mul_ediv_cancel_left q (by omega)
-    rw [hω, hpref, hqdiv]
-    simp [mul_comm]
-  · have hω1 : ω ≠ 1 := by
+  split_ifs with hr2
+  · subst hr2
+    have hterm (m : Fin (2 * D)) : rieszRoot D m ^ (2 * D) = -1 := by
+      rw [mul_comm, pow_mul, rieszRoot_pow_D hD m, mul_pow, Complex.I_sq, ← pow_mul,
+        mul_comm m.val 2, pow_mul, neg_one_sq, one_pow, mul_one]
+    simp [hterm]
+  · set ω : ℂ := Complex.exp (Complex.I * (r : ℂ) * ((Real.pi / (D : ℝ) : ℝ) : ℂ))
+    have hterm (m : Fin (2 * D)) :
+        rieszRoot D m ^ r =
+          Complex.exp (Complex.I * (r : ℂ) * ((Real.pi / (2 * (D : ℝ)) : ℝ) : ℂ)) *
+            ω ^ m.val := by
+      rw [rieszRoot, ← Complex.exp_natCast_mul, ← Complex.exp_natCast_mul, ← Complex.exp_add]
+      congr 1; unfold rieszAngle; push_cast; field_simp [hDneC]; ring
+    simp_rw [hterm, ← Finset.mul_sum, Fin.sum_univ_eq_sum_range]
+    have hω1 : ω ≠ 1 := by
       intro h1
       rw [show ω = Complex.exp ((((r : ℝ) * Real.pi / (D : ℝ) : ℝ) : ℂ) * Complex.I) by
-        dsimp only [ω]; congr 1; push_cast; ring] at h1
-      rw [Complex.exp_eq_one_iff] at h1
+        dsimp only [ω]; congr 1; push_cast; ring, Complex.exp_eq_one_iff] at h1
       obtain ⟨k, hk⟩ := h1
-      have hre : (r : ℝ) * Real.pi / (D : ℝ) = (k : ℝ) * (2 * Real.pi) := by
-        have him := congrArg Complex.im hk
-        simp only [Complex.mul_im, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-          Complex.I_re, Complex.I_im, mul_one, mul_zero, add_zero, zero_mul, Complex.intCast_re,
-          Complex.intCast_im, Complex.re_ofNat, Complex.im_ofNat, sub_zero] at him
-        linarith
-      have hr : (r : ℝ) = 2 * (D : ℝ) * (k : ℝ) := by
+      have hre : (((r : ℝ) * Real.pi / (D : ℝ) : ℝ) : ℂ) = (((k : ℝ) * (2 * Real.pi) : ℝ) : ℂ) :=
+        mul_right_cancel₀ Complex.I_ne_zero (by rw [hk]; push_cast; ring)
+      have hR : (r : ℝ) * Real.pi / (D : ℝ) = (k : ℝ) * (2 * Real.pi) :=
+        Complex.ofReal_inj.mp hre
+      have hrk : (r : ℤ) = 2 * (D : ℤ) * k := by
         have hpi : Real.pi ≠ 0 := Real.pi_ne_zero
-        field_simp [hDne] at hre
-        nlinarith
-      have hrz : r = 2 * (D : ℤ) * k := by exact_mod_cast hr
-      exact hdiv ⟨k, hrz⟩
+        have : (r : ℝ) = 2 * (D : ℝ) * (k : ℝ) := by field_simp [hDne, hpi] at hR; linarith
+        exact_mod_cast this
+      have hk0 : 0 < k := by nlinarith
+      have hk2 : k < 2 := by nlinarith
+      have : k = 1 := by omega
+      subst this; omega
     have hωpow : ω ^ (2 * D) = 1 := by
       rw [show ω ^ (2 * D) = Complex.exp ((r : ℂ) * (2 * Real.pi * Complex.I)) by
         dsimp only [ω]; rw [← Complex.exp_natCast_mul]; congr 1; push_cast; field_simp [hDneC]]
-      exact Complex.exp_int_mul_two_pi_mul_I r
+      exact Complex.exp_nat_mul_two_pi_mul_I r
     rw [geom_sum_eq hω1, hωpow, sub_self, zero_div, mul_zero]
 
 /-- **M. Riesz's interpolation identity**: for `D ≥ 1` and every integer `k ∈ [-D, D]`,
@@ -252,186 +200,84 @@ private theorem sum_rieszWeight_mul_exp {D : ℕ} (hD : 1 ≤ D) {k : ℤ}
         (rieszWeight D m : ℂ) * Complex.exp (Complex.I * (k : ℂ) * (rieszAngle D m : ℂ)) =
       Complex.I * (k : ℂ) := by
   have hDne : (D : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hterm (m : Fin (2 * D)) :
-      (rieszWeight D m : ℂ) * Complex.exp (Complex.I * (k : ℂ) * (rieszAngle D m : ℂ)) =
-        (-Complex.I / (2 * (D : ℂ))) *
-          ∑ a : Fin D, ∑ b : Fin D,
-            Complex.exp (Complex.I * (((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k : ℤ) : ℂ) *
-              (rieszAngle D m : ℂ)) := by
-    have hm1 : ((-1 : ℂ) ^ m.val) =
-        -Complex.I * Complex.exp (Complex.I * (D : ℂ) * (rieszAngle D m : ℂ)) := by
-      rw [exp_D_mul_rieszAngle hD m, ← mul_assoc]
-      simp
-    have hcast : (rieszWeight D m : ℂ) =
-        ((-1 : ℂ) ^ m.val) / (2 * (D : ℂ)) * ((2 * Real.sin (rieszAngle D m / 2) ^ 2)⁻¹ : ℂ) := by
-      simp only [rieszWeight, Complex.ofReal_div, Complex.ofReal_pow, Complex.ofReal_neg,
-        Complex.ofReal_one, Complex.ofReal_mul, Complex.ofReal_ofNat, Complex.ofReal_natCast]
+  have hnat (j : ℕ) (hj : j ≤ D) :
+      ∑ m : Fin (2 * D), (rieszWeight D m : ℂ) * rieszRoot D m ^ j = Complex.I * (j : ℂ) := by
+    have hterm (m : Fin (2 * D)) :
+        (rieszWeight D m : ℂ) * rieszRoot D m ^ j =
+          (-Complex.I / (2 * (D : ℂ))) *
+            ∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D, rieszRoot D m ^ (a + b + 1 + j) := by
+      rw [rieszWeight_eq_double_sum hD m, mul_assoc, Finset.sum_mul]
+      congr 1
+      refine Finset.sum_congr rfl fun a _ => ?_
+      rw [Finset.sum_mul]
+      exact Finset.sum_congr rfl fun b _ => (pow_add _ _ _).symm
+    simp_rw [hterm, ← Finset.mul_sum]
+    rw [Finset.sum_comm, Finset.sum_congr rfl fun _ _ => Finset.sum_comm]
+    have heval :
+        (∑ a ∈ Finset.range D, ∑ b ∈ Finset.range D,
+            ∑ m : Fin (2 * D), rieszRoot D m ^ (a + b + 1 + j)) = -(2 * (D : ℂ)) * (j : ℂ) := by
+      have hinner (a : ℕ) (ha : a ∈ Finset.range D) :
+          (∑ b ∈ Finset.range D, ∑ m : Fin (2 * D), rieszRoot D m ^ (a + b + 1 + j)) =
+            if D - j ≤ a then -(2 * (D : ℂ)) else 0 := by
+        have haD : a < D := Finset.mem_range.mp ha
+        trans ∑ b ∈ Finset.range D, if b = 2 * D - 1 - j - a then -(2 * (D : ℂ)) else 0
+        · refine Finset.sum_congr rfl fun b hb => ?_
+          have hbD : b < D := Finset.mem_range.mp hb
+          rw [sum_rieszRoot_pow hD (by omega) (by omega)]
+          exact if_congr (by omega) rfl rfl
+        · rw [Finset.sum_ite_eq']
+          exact if_congr (by simp only [Finset.mem_range]; omega) rfl rfl
+      rw [Finset.sum_congr rfl hinner, Finset.sum_ite, Finset.sum_const_zero, add_zero,
+        Finset.sum_const, nsmul_eq_mul, mul_comm]
+      congr 1
+      have hfilt : (Finset.range D).filter (fun a => D - j ≤ a) = Finset.Ico (D - j) D := by
+        ext a; simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_Ico]; omega
+      rw [hfilt, Nat.card_Ico, show D - (D - j) = j by omega]
+    rw [heval]
+    field_simp [hDne]
+  have hpow (j : ℕ) (m : Fin (2 * D)) :
+      Complex.exp (Complex.I * (j : ℂ) * (rieszAngle D m : ℂ)) = rieszRoot D m ^ j := by
+    rw [rieszRoot, ← Complex.exp_natCast_mul]; congr 1; ring
+  rcases le_or_gt 0 k with hk0 | hkneg
+  · have hk : k = (k.toNat : ℤ) := (Int.toNat_of_nonneg hk0).symm
+    rw [hk]
+    simpa only [Int.cast_natCast, hpow] using hnat k.toNat (by omega)
+  · set j : ℕ := (-k).toNat
+    have hk : k = -(j : ℤ) := by omega
+    have hconj := congrArg (starRingEnd ℂ) (hnat j (by omega))
+    simp only [map_sum, map_mul, Complex.conj_ofReal, Complex.conj_I, map_natCast] at hconj
+    rw [hk]
+    have hterm (m : Fin (2 * D)) :
+        Complex.exp (Complex.I * ((-(j : ℤ) : ℤ) : ℂ) * (rieszAngle D m : ℂ)) =
+          starRingEnd ℂ (rieszRoot D m ^ j) := by
+      rw [← hpow j m, ← Complex.exp_conj]
+      congr 1
+      simp only [map_mul, Complex.conj_I, map_natCast, Complex.conj_ofReal, Int.cast_neg,
+        Int.cast_natCast]
       ring
-    rw [hcast, fejer_double_sum_riesz hD m, hm1, Finset.mul_sum, Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.mul_sum, Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    have hexp : Complex.exp (Complex.I * (D : ℂ) * (rieszAngle D m : ℂ)) *
-        Complex.exp (Complex.I * (((a.val : ℤ) - (b.val : ℤ) : ℤ) : ℂ) * (rieszAngle D m : ℂ)) *
-        Complex.exp (Complex.I * (k : ℂ) * (rieszAngle D m : ℂ)) =
-        Complex.exp (Complex.I * (((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k : ℤ) : ℂ) *
-          (rieszAngle D m : ℂ)) := by
-      rw [← Complex.exp_add, ← Complex.exp_add]
-      congr 1; push_cast; ring
-    linear_combination (-Complex.I / (2 * (D : ℂ))) * hexp
-  simp_rw [hterm, ← Finset.mul_sum]
-  rw [Finset.sum_comm]
-  have hswap : (∑ a : Fin D, ∑ m : Fin (2 * D), ∑ b : Fin D,
-      Complex.exp (Complex.I * (((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k : ℤ) : ℂ) *
-        (rieszAngle D m : ℂ))) =
-      ∑ a : Fin D, ∑ b : Fin D, ∑ m : Fin (2 * D),
-        Complex.exp (Complex.I * (((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k : ℤ) : ℂ) *
-          (rieszAngle D m : ℂ)) :=
-    Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-  rw [hswap]
-  simp_rw [sum_exp_int_mul_rieszAngle hD]
-  -- Evaluate the inner count by cases on `k < 0`, `k = 0`, `k > 0`.
-  have hcount :
-      (∑ a : Fin D, ∑ b : Fin D,
-        if (2 * (D : ℤ)) ∣ ((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k) then
-          (2 * (D : ℂ)) *
-            (-1 : ℂ) ^ (((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k) / (2 * (D : ℤ))).natAbs
-        else 0) = -(2 * (D : ℂ)) * (k : ℂ) := by
-    have hcases (a b : Fin D) :
-        (if (2 * (D : ℤ)) ∣ ((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k) then
-          (2 * (D : ℂ)) *
-            (-1 : ℂ) ^ (((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k) / (2 * (D : ℤ))).natAbs
-        else 0) =
-        (if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 0 then (2 * (D : ℂ)) else 0) +
-        (if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ) then -(2 * (D : ℂ)) else 0) := by
-      have ha : (0 : ℤ) ≤ a.val ∧ (a.val : ℤ) < D := ⟨by omega, by omega⟩
-      have hb : (0 : ℤ) ≤ b.val ∧ (b.val : ℤ) < D := ⟨by omega, by omega⟩
-      by_cases h0 : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 0
-      · have hne : (0 : ℤ) ≠ 2 * (D : ℤ) := by omega
-        simp only [h0, dvd_zero, Int.zero_ediv, Int.natAbs_zero, pow_zero, mul_one, ↓reduceIte,
-          hne, add_zero]
-      · by_cases h2 : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ)
-        · have hq : (2 * (D : ℤ)) / (2 * (D : ℤ)) = 1 := Int.ediv_self (by omega)
-          simp only [h2, dvd_refl, hq, Int.natAbs_one, pow_one, mul_neg, mul_one, ↓reduceIte]
-          simp only [h2] at h0
-          simp [h0]
-        · have hndiv : ¬ (2 * (D : ℤ)) ∣ ((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k) := by
-            rintro ⟨q, hq⟩
-            have hq0 : 0 ≤ q := by nlinarith
-            have hq1 : q ≤ 1 := by nlinarith
-            have : q = 0 ∨ q = 1 := by omega
-            rcases this with rfl | rfl <;> omega
-          simp [h0, h2, hndiv]
-    simp_rw [hcases, Finset.sum_add_distrib]
-    have hsum_zero (r : ℤ) (hrlo : -(D : ℤ) ≤ r) (hrhi : r ≤ D) :
-        (∑ a : Fin D, ∑ b : Fin D,
-          if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r = 0 then (2 * (D : ℂ)) else 0) =
-        if r < 0 then (2 * (D : ℂ)) * (-r : ℂ) else 0 := by
-      split_ifs with hr
-      · have hinner (a : Fin D) :
-            (∑ b : Fin D,
-              if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r = 0 then (2 * (D : ℂ)) else 0) =
-              if a.val < (-r).toNat then (2 * (D : ℂ)) else 0 := by
-          split_ifs with ha
-          · have hbval : a.val + (D - (-r).toNat) < D := by omega
-            rw [Finset.sum_eq_single ⟨a.val + (D - (-r).toNat), hbval⟩]
-            · have heq : (D : ℤ) + (a.val : ℤ) - ((a.val + (D - (-r).toNat) : ℕ) : ℤ) + r = 0 := by
-                omega
-              dsimp only
-              rw [heq]; simp
-            · intro b _ hbne
-              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r ≠ 0 := by
-                intro heq
-                apply hbne; apply Fin.ext; dsimp; omega
-              simp [this]
-            · intro h; exact absurd (Finset.mem_univ _) h
-          · exact Finset.sum_eq_zero fun b _ => by
-              have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r ≠ 0 := by omega
-              simp [this]
-        simp_rw [hinner]
-        rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-        have hcard :
-            (Finset.univ.filter fun a : Fin D => a.val < (-r).toNat).card = (-r).toNat := by
-          have hle : (-r).toNat ≤ D := by omega
-          have heq : (Finset.univ.filter fun a : Fin D => a.val < (-r).toNat) =
-              (Finset.range (-r).toNat).attach.map
-                ⟨fun x => ⟨x.val, lt_of_lt_of_le (Finset.mem_range.mp x.property) hle⟩,
-                 fun _ _ h => Subtype.ext (congrArg Fin.val h)⟩ := by
-            ext a
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-              Finset.mem_attach, Fin.ext_iff]
-            constructor
-            · intro ha; exact ⟨⟨a.val, Finset.mem_range.mpr ha⟩, rfl⟩
-            · rintro ⟨⟨v, hv⟩, rfl⟩; exact Finset.mem_range.mp hv
-          rw [heq, Finset.card_map, Finset.card_attach, Finset.card_range]
-        rw [hcard, mul_comm]
-        congr 1
-        have : ((-r).toNat : ℤ) = -r := Int.toNat_of_nonneg (by omega)
-        exact_mod_cast this
-      · exact Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => by
-          have : (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + r ≠ 0 := by omega
-          simp [this]
-    have hsum0 := hsum_zero k hklo hkhi
-    have hsum2 : (∑ a : Fin D, ∑ b : Fin D,
-        if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ) then -(2 * (D : ℂ)) else 0) =
-        if 0 < k then -(2 * (D : ℂ)) * (k : ℂ) else 0 := by
-      have hneg : (∑ a : Fin D, ∑ b : Fin D,
-          if (D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ) then -(2 * (D : ℂ)) else 0) =
-          -(∑ b : Fin D, ∑ a : Fin D,
-            if (D : ℤ) + (b.val : ℤ) - (a.val : ℤ) + (-k) = 0 then (2 * (D : ℂ)) else 0) := by
-        rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun b _ => ?_
-        rw [← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        have hiff : ((D : ℤ) + (a.val : ℤ) - (b.val : ℤ) + k = 2 * (D : ℤ)) ↔
-            ((D : ℤ) + (b.val : ℤ) - (a.val : ℤ) + (-k) = 0) := by omega
-        by_cases h : (D : ℤ) + (b.val : ℤ) - (a.val : ℤ) + (-k) = 0 <;>
-          simp [hiff, h]
-      rw [hneg, hsum_zero (-k) (by omega) (by omega)]
-      by_cases hk : 0 < k
-      · have hnk : -k < 0 := by omega
-        simp only [hk, hnk, ↓reduceIte, Int.cast_neg, neg_neg, neg_mul]
-      · simp [hk]
-    rw [hsum0, hsum2]
-    rcases lt_trichotomy k 0 with hklt | rfl | hkgt
-    · have hnot : ¬ 0 < k := by omega
-      simp only [hklt, hnot, ↓reduceIte, add_zero]
-      ring
-    · simp
-    · have hnot : ¬ k < 0 := by omega
-      simp only [hnot, hkgt, ↓reduceIte, zero_add]
-  rw [hcount]
-  field_simp [hDne]
+    simp_rw [hterm]
+    simpa only [Int.cast_neg, Int.cast_natCast, mul_neg, neg_mul] using hconj
 
 private theorem sum_abs_rieszWeight {D : ℕ} (hD : 1 ≤ D) :
     ∑ m : Fin (2 * D), |rieszWeight D m| = (D : ℝ) := by
   have h := sum_rieszWeight_mul_exp hD (k := D) (by omega) le_rfl
   have hterm (m : Fin (2 * D)) :
-      (rieszWeight D m : ℂ) * Complex.exp (Complex.I * (D : ℂ) * (rieszAngle D m : ℂ)) =
+      (rieszWeight D m : ℂ) * Complex.exp (Complex.I * ((D : ℤ) : ℂ) * (rieszAngle D m : ℂ)) =
         Complex.I * ((|rieszWeight D m| : ℝ) : ℂ) := by
-    rw [exp_D_mul_rieszAngle hD m]
     have hsin : 0 < 4 * (D : ℝ) * Real.sin (rieszAngle D m / 2) ^ 2 := by
       have hDpos : (0 : ℝ) < D := by exact_mod_cast hD
-      have hs := sin_rieszAngle_half_pos hD m
-      positivity
-    have habs : |rieszWeight D m| = (4 * (D : ℝ) * Real.sin (rieszAngle D m / 2) ^ 2)⁻¹ := by
-      unfold rieszWeight
-      rw [abs_div, abs_pow, abs_neg, abs_one, one_pow, abs_of_pos hsin, one_div]
-    rw [habs]
-    simp only [rieszWeight, Complex.ofReal_div, Complex.ofReal_pow, Complex.ofReal_neg,
-      Complex.ofReal_one, Complex.ofReal_mul, Complex.ofReal_ofNat, Complex.ofReal_natCast,
-      Complex.ofReal_inv]
-    have hsq : (-1 : ℂ) ^ m.val * (-1 : ℂ) ^ m.val = 1 := by
-      rw [← mul_pow]; norm_num
-    linear_combination
-      (Complex.I / (4 * (D : ℂ) * (Real.sin (rieszAngle D m / 2) : ℂ) ^ 2)) * hsq
-  simp only [Int.cast_natCast] at h
-  simp_rw [hterm] at h
-  rw [← Finset.mul_sum] at h
+      have := sin_rieszAngle_half_pos hD m; positivity
+    have habs : |rieszWeight D m| = (-1 : ℝ) ^ m.val * rieszWeight D m := by
+      rw [rieszWeight, abs_div, abs_pow, abs_neg, abs_one, one_pow, abs_of_pos hsin,
+        mul_div_assoc', ← sq, ← pow_mul, mul_comm m.val 2, pow_mul, neg_one_sq, one_pow]
+    have hexp : Complex.exp (Complex.I * ((D : ℤ) : ℂ) * (rieszAngle D m : ℂ)) =
+        Complex.I * (-1 : ℂ) ^ m.val := by
+      rw [← rieszRoot_pow_D hD m, rieszRoot, ← Complex.exp_natCast_mul]; congr 1; push_cast; ring
+    rw [hexp, habs]; push_cast; ring
+  simp_rw [hterm, ← Finset.mul_sum] at h
   have hcancel : (∑ m : Fin (2 * D), ((|rieszWeight D m| : ℝ) : ℂ)) = (D : ℂ) :=
-    mul_left_cancel₀ Complex.I_ne_zero h
-  have hre := congrArg Complex.re hcancel
-  simpa [Complex.re_sum] using hre
+    mul_left_cancel₀ Complex.I_ne_zero (by simpa using h)
+  simpa [Complex.re_sum] using congrArg Complex.re hcancel
 
 end RieszIdentity
 
@@ -441,724 +287,243 @@ section HypercubeCommutator
 
 variable {n : ℕ}
 
-/-- Single-coordinate bit-flip permutation bundled from `BitString.flipOn_involutive`. -/
-private def flipPerm (j : Fin n) : Equiv.Perm (BitString n) :=
-  (BitString.flipOn_involutive {j}).toPerm
+/-- Coordinate support of a bit string as a finset. -/
+private def toFinset (x : BitString n) : Finset (Fin n) :=
+  Finset.univ.filter fun j => x j = true
 
-private theorem flipPerm_apply (j : Fin n) (x : BitString n) :
-    flipPerm j x = Function.update x j (!x j) :=
-  BitString.flipOn_singleton j x
+private theorem toFinset_injective : Function.Injective (toFinset (n := n)) := fun x y h =>
+  funext fun j => by simpa [toFinset] using Finset.ext_iff.mp h j
 
-private theorem flipPerm_mul_self (j : Fin n) : flipPerm j * flipPerm j = 1 :=
-  Equiv.ext fun x => BitString.flipOn_flipOn {j} x
+/-- Normalized Walsh–Hadamard unitary matrix `H_{x, y} = 2^{-n/2} χ_{supp(y)}(x)`. -/
+private noncomputable def walshMat (n : ℕ) : Matrix (BitString n) (BitString n) ℂ :=
+  fun x y => (√((2 : ℝ) ^ n) : ℂ)⁻¹ * (chi ℝ (toFinset y) x : ℂ)
 
-private theorem flipPerm_inv (j : Fin n) : (flipPerm j)⁻¹ = flipPerm j :=
-  inv_eq_of_mul_eq_one_right (flipPerm_mul_self j)
-
-private theorem flipPerm_comm (j k : Fin n) :
-    flipPerm j * flipPerm k = flipPerm k * flipPerm j := by
-  refine Equiv.ext fun x => funext fun i => ?_
-  simp only [Equiv.Perm.mul_apply, flipPerm, Function.Involutive.coe_toPerm, BitString.flipOn]
-  by_cases hij : i = j <;> by_cases hik : i = k
-  · subst hij; subst hik; simp
-  · subst hij; simp [hik]
-  · subst hik; simp [hij]
-  · simp [hij, hik]
-
-/-- Bit-flip unitary `F_j` on `ℂ^{{0, 1}^n}` as the permutation matrix of `BitString.flipOn {j}`. -/
-private def flipMat (j : Fin n) : Matrix (BitString n) (BitString n) ℂ :=
-  (flipPerm j).permMatrix ℂ
-
-private theorem flipMat_apply (j : Fin n) (x y : BitString n) :
-    flipMat j x y = if y = Function.update x j (!x j) then 1 else 0 := by
-  simp only [flipMat, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply, Equiv.toPEquiv_apply,
-    Option.mem_def, Option.some.injEq, flipPerm_apply, eq_comm]
-
-/-- Diagonal coordinate sign matrix `X_j = diag((-1)^{x_j})`. -/
-private def signMat (j : Fin n) : Matrix (BitString n) (BitString n) ℂ :=
-  Matrix.diagonal fun x => (signVal (x j) : ℂ)
-
-/-- Character diagonal matrix `X_S = diag(χ_S(x))`. -/
-private def chiMat (S : Finset (Fin n)) : Matrix (BitString n) (BitString n) ℂ :=
-  Matrix.diagonal fun x => (chi ℝ S x : ℂ)
-
-/-- Hypercube adjacency matrix `K = ∑_j F_j`. -/
+/-- Hypercube adjacency matrix `K_{x, y} = ∑_j 1_{y = x^{⊕ j}}`. -/
 private def cubeAdjMat (n : ℕ) : Matrix (BitString n) (BitString n) ℂ :=
-  ∑ j : Fin n, flipMat j
+  fun x y => ∑ j : Fin n, if y = Function.update x j (!x j) then 1 else 0
 
-/-- Single-coordinate rotation unitary `V_j(θ) = cos(θ) I + i sin(θ) F_j`. -/
-private noncomputable def rotMat (j : Fin n) (θ : ℝ) : Matrix (BitString n) (BitString n) ℂ :=
-  (Real.cos θ : ℂ) • (1 : Matrix (BitString n) (BitString n) ℂ) +
-    (Complex.I * (Real.sin θ : ℂ)) • flipMat j
+/-- Diagonal Hamming-weight phase unitary `U(θ) = diag(e^{i |supp(y)| θ})`. -/
+private noncomputable def phaseDiag (n : ℕ) (θ : ℝ) : Matrix (BitString n) (BitString n) ℂ :=
+  Matrix.diagonal fun y => Complex.exp (Complex.I * ((toFinset y).card : ℂ) * (θ : ℂ))
 
-private theorem flipMat_mul_self (j : Fin n) : flipMat j * flipMat j = 1 := by
-  rw [flipMat, ← Matrix.permMatrix_mul, flipPerm_mul_self, Matrix.permMatrix_one]
-
-private theorem flipMat_conjTranspose (j : Fin n) : (flipMat j)ᴴ = flipMat j := by
-  rw [flipMat, Matrix.conjTranspose_permMatrix, flipPerm_inv]
-
-private theorem flipMat_comm (j k : Fin n) : flipMat j * flipMat k = flipMat k * flipMat j := by
-  rw [flipMat, flipMat, ← Matrix.permMatrix_mul, flipPerm_comm, Matrix.permMatrix_mul]
-
-private theorem flipMat_mul_signMat_self (j : Fin n) :
-    flipMat j * signMat j = -(signMat j * flipMat j) := by
-  ext x y
-  simp only [Matrix.mul_apply, flipMat_apply, signMat, Matrix.diagonal_apply, Matrix.neg_apply]
-  rw [Finset.sum_eq_single (Function.update x j (!x j)), Finset.sum_eq_single x]
-  · by_cases h : y = Function.update x j (!x j)
-    · subst h; simp [signVal_not]
-    · simp [h, Ne.symm h]
-  · intro z _ hz; simp [hz.symm]
-  · intro h; exact absurd (Finset.mem_univ _) h
-  · intro z _ hz; simp [hz]
-  · intro h; exact absurd (Finset.mem_univ _) h
-
-private theorem flipMat_mul_signMat_ne {j k : Fin n} (hjk : j ≠ k) :
-    flipMat j * signMat k = signMat k * flipMat j := by
-  ext x y
-  simp only [Matrix.mul_apply, flipMat_apply, signMat, Matrix.diagonal_apply]
-  rw [Finset.sum_eq_single (Function.update x j (!x j)), Finset.sum_eq_single x]
-  · by_cases h : y = Function.update x j (!x j)
-    · subst h; simp [Function.update_of_ne hjk.symm]
-    · simp [h, Ne.symm h]
-  · intro z _ hz; simp [hz.symm]
-  · intro h; exact absurd (Finset.mem_univ _) h
-  · intro z _ hz; simp [hz]
-  · intro h; exact absurd (Finset.mem_univ _) h
-
-private theorem rotMat_conjTranspose (j : Fin n) (θ : ℝ) :
-    (rotMat j θ)ᴴ = (Real.cos θ : ℂ) • (1 : Matrix (BitString n) (BitString n) ℂ) -
-      (Complex.I * (Real.sin θ : ℂ)) • flipMat j := by
-  unfold rotMat
-  rw [Matrix.conjTranspose_add, Matrix.conjTranspose_smul, Matrix.conjTranspose_smul,
-    Matrix.conjTranspose_one, flipMat_conjTranspose]
-  simp only [Complex.star_def, Complex.conj_ofReal, map_mul, Complex.conj_I, neg_mul, neg_smul,
-    sub_eq_add_neg]
-
-private theorem rotMat_mul_conjTranspose (j : Fin n) (θ : ℝ) :
-    rotMat j θ * (rotMat j θ)ᴴ = 1 := by
-  rw [rotMat_conjTranspose]
-  unfold rotMat
-  simp only [Matrix.add_mul, Matrix.mul_sub, Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul,
-    Matrix.mul_one, flipMat_mul_self]
-  have hsc : (Real.cos θ : ℂ) * (Real.cos θ : ℂ) -
-      (Complex.I * (Real.sin θ : ℂ)) * (Complex.I * (Real.sin θ : ℂ)) = 1 := by
-    have h1C : ((Real.sin θ : ℂ) ^ 2 + (Real.cos θ : ℂ) ^ 2) = 1 := by
-      exact_mod_cast Real.sin_sq_add_cos_sq θ
-    linear_combination h1C - (Real.sin θ : ℂ) ^ 2 * Complex.I_sq
-  ext x y
-  simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul]
-  linear_combination (1 : Matrix (BitString n) (BitString n) ℂ) x y * hsc
-
-private theorem rotMat_comm (j k : Fin n) (θ : ℝ) :
-    rotMat j θ * rotMat k θ = rotMat k θ * rotMat j θ := by
-  unfold rotMat
-  simp only [Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul,
-    Matrix.mul_one, smul_add, smul_smul, flipMat_comm j k]
-  ext x y
-  simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
+private theorem walshMat_conj_diagonal (p : BitString n → ℝ) (y z : BitString n) :
+    ((walshMat n)ᴴ * Matrix.diagonal (fun x => (p x : ℂ)) * walshMat n) y z =
+      (fourierCoeff p (symmDiff (toFinset y) (toFinset z)) : ℂ) := by
+  have hsq : (√((2 : ℝ) ^ n) : ℂ) ^ 2 = (2 : ℂ) ^ n := by
+    exact_mod_cast Real.sq_sqrt (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ n)
+  have hfc := fourierCoeff_eq_sum p (symmDiff (toFinset y) (toFinset z))
+  simp only [Fintype.card_fin] at hfc
+  rw [Matrix.mul_assoc, Matrix.mul_apply, hfc]
+  simp only [Matrix.diagonal_mul, Matrix.conjTranspose_apply, walshMat, star_mul', star_inv₀,
+    Complex.star_def, Complex.conj_ofReal, Complex.ofReal_div, Complex.ofReal_sum,
+    Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_ofNat, ← chi_mul_chi, Finset.sum_div]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [← hsq, div_eq_mul_inv, ← inv_pow]
   ring
 
-private theorem rotMat_conj_signMat_ne {j k : Fin n} (hjk : j ≠ k) (θ : ℝ) :
-    rotMat j θ * signMat k * (rotMat j θ)ᴴ = signMat k := by
-  have hcomm : rotMat j θ * signMat k = signMat k * rotMat j θ := by
-    unfold rotMat
-    simp only [Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul,
-      Matrix.mul_one, flipMat_mul_signMat_ne hjk]
-  rw [hcomm, Matrix.mul_assoc, rotMat_mul_conjTranspose, Matrix.mul_one]
+private theorem walshMat_conjTranspose_mul (n : ℕ) : (walshMat n)ᴴ * walshMat n = 1 := by
+  ext y z
+  have h := walshMat_conj_diagonal (fun _ : BitString n => (1 : ℝ)) y z
+  simp only [Complex.ofReal_one, Matrix.diagonal_one, Matrix.mul_one, fourierCoeff_const,
+    ← bot_eq_empty, symmDiff_eq_bot, toFinset_injective.eq_iff, Matrix.one_apply] at h ⊢
+  split_ifs at h ⊢ <;> simpa using h
 
-private theorem rotMat_conj_signMat_self (j : Fin n) (t : ℝ) :
-    rotMat j (t / 2) * signMat j * (rotMat j (t / 2))ᴴ =
-      Complex.exp (Complex.I * (t : ℂ)) •
-          (((2⁻¹ : ℂ) • (1 + flipMat j)) * signMat j) +
-      Complex.exp (-(Complex.I * (t : ℂ))) •
-          (((2⁻¹ : ℂ) • (1 - flipMat j)) * signMat j) := by
-  have hswap : signMat j * (rotMat j (t / 2))ᴴ = rotMat j (t / 2) * signMat j := by
-    rw [rotMat_conjTranspose]
-    unfold rotMat
-    rw [Matrix.mul_sub, Matrix.add_mul, Matrix.mul_smul, Matrix.mul_smul, Matrix.smul_mul,
-      Matrix.smul_mul, Matrix.mul_one, Matrix.one_mul, flipMat_mul_signMat_self, smul_neg,
-      sub_eq_add_neg]
-  rw [Matrix.mul_assoc, hswap, ← Matrix.mul_assoc]
-  unfold rotMat
-  simp only [Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul,
-    Matrix.mul_one, flipMat_mul_self, smul_smul]
-  have hcos : (Real.cos (t / 2) : ℂ) * (Real.cos (t / 2) : ℂ) +
-      (Complex.I * (Real.sin (t / 2) : ℂ)) * (Complex.I * (Real.sin (t / 2) : ℂ)) =
-      (Real.cos t : ℂ) := by
-    have h := Real.cos_two_mul (t / 2)
-    rw [show 2 * (t / 2) = t by ring] at h
-    have hC : (Real.cos t : ℂ) = 2 * (Real.cos (t / 2) : ℂ) ^ 2 - 1 := by
-      exact_mod_cast h
-    have hsc : (Real.sin (t / 2) : ℂ) ^ 2 + (Real.cos (t / 2) : ℂ) ^ 2 = 1 := by
-      exact_mod_cast Real.sin_sq_add_cos_sq (t / 2)
-    linear_combination -hC - hsc + (Real.sin (t / 2) : ℂ) ^ 2 * Complex.I_sq
-  have hsin : (Real.cos (t / 2) : ℂ) * (Complex.I * (Real.sin (t / 2) : ℂ)) +
-      (Complex.I * (Real.sin (t / 2) : ℂ)) * (Real.cos (t / 2) : ℂ) =
-      Complex.I * (Real.sin t : ℂ) := by
-    have h := Real.sin_two_mul (t / 2)
-    rw [show 2 * (t / 2) = t by ring] at h
-    have hC : (Real.sin t : ℂ) = 2 * (Real.sin (t / 2) : ℂ) * (Real.cos (t / 2) : ℂ) := by
-      exact_mod_cast h
-    linear_combination -Complex.I * hC
-  have he1 : Complex.exp (Complex.I * (t : ℂ)) =
-      (Real.cos t : ℂ) + Complex.I * (Real.sin t : ℂ) := by
-    rw [mul_comm, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin,
-      mul_comm Complex.I]
-  have he2 : Complex.exp (-(Complex.I * (t : ℂ))) =
-      (Real.cos t : ℂ) - Complex.I * (Real.sin t : ℂ) := by
-    rw [show -(Complex.I * (t : ℂ)) = ((-t : ℝ) : ℂ) * Complex.I by push_cast; ring,
-      Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin, Real.cos_neg, Real.sin_neg]
-    push_cast; ring
-  rw [he1, he2]
-  simp only [Matrix.sub_mul, Matrix.one_mul, smul_add, smul_sub, smul_smul]
-  ext x y
-  simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul]
-  linear_combination signMat j x y * hcos + (flipMat j * signMat j) x y * hsin
+private theorem walshMat_mem_unitary (n : ℕ) :
+    walshMat n ∈ unitary (Matrix (BitString n) (BitString n) ℂ) :=
+  ⟨walshMat_conjTranspose_mul n,
+    (Matrix.mul_eq_one_comm_of_equiv (Equiv.refl _)).mp (walshMat_conjTranspose_mul n)⟩
 
-private theorem pairwise_commute_rotMat (S : Finset (Fin n)) (θ : ℝ) :
-    (S : Set (Fin n)).Pairwise (Function.onFun Commute fun j => rotMat j θ) :=
-  fun a _ b _ _ => rotMat_comm a b θ
+private theorem phaseDiag_mem_unitary (n : ℕ) (θ : ℝ) :
+    phaseDiag n θ ∈ unitary (Matrix (BitString n) (BitString n) ℂ) := by
+  have hmul : (phaseDiag n θ)ᴴ * phaseDiag n θ = 1 := by
+    ext y z
+    by_cases hyz : y = z
+    · subst hyz
+      simp only [phaseDiag, Matrix.diagonal_conjTranspose, Matrix.diagonal_mul_diagonal,
+        Matrix.diagonal_apply_eq, Matrix.one_apply_eq, Pi.star_apply, Complex.star_def,
+        ← Complex.exp_conj, ← Complex.exp_add]
+      simp [Complex.conj_I]
+    · simp [phaseDiag, Matrix.diagonal_conjTranspose, hyz]
+  exact ⟨hmul, (Matrix.mul_eq_one_comm_of_equiv (Equiv.refl _)).mp hmul⟩
 
-/-- Product of the commuting rotations `V_S(θ) = ∏_{j ∈ S} V_j(θ)`. -/
-private noncomputable def prodRotMat (S : Finset (Fin n)) (θ : ℝ) :
-    Matrix (BitString n) (BitString n) ℂ :=
-  S.noncommProd (fun j => rotMat j θ) (pairwise_commute_rotMat S θ)
+private theorem norm_conj_of_mem_unitary {α : Type*} [Fintype α] [DecidableEq α]
+    {U : Matrix α α ℂ} (hU : U ∈ unitary (Matrix α α ℂ)) (A : Matrix α α ℂ) :
+    ‖Uᴴ * A * U‖ = ‖A‖ := by
+  let u : unitary (Matrix α α ℂ) := ⟨U, hU⟩
+  change ‖((star u : unitary _) : Matrix α α ℂ) * A * (u : Matrix α α ℂ)‖ = ‖A‖
+  rw [CStarRing.norm_mul_coe_unitary, CStarRing.norm_coe_unitary_mul]
 
-private theorem prodRotMat_mul_conjTranspose (S : Finset (Fin n)) (θ : ℝ) :
-    prodRotMat S θ * (prodRotMat S θ)ᴴ = 1 := by
-  induction S using Finset.induction_on with
-  | empty => simp [prodRotMat]
-  | insert j S hj ih =>
-    have hstep : prodRotMat (insert j S) θ = rotMat j θ * prodRotMat S θ :=
-      Finset.noncommProd_insert_of_notMem _ _ _ _ hj
-    rw [hstep, Matrix.conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (prodRotMat S θ),
-      ih, Matrix.one_mul, rotMat_mul_conjTranspose]
-
-private theorem prodRotMat_conj_signMat_of_notMem {S : Finset (Fin n)} {k : Fin n}
-    (hk : k ∉ S) (θ : ℝ) :
-    prodRotMat S θ * signMat k * (prodRotMat S θ)ᴴ = signMat k := by
-  induction S using Finset.induction_on with
-  | empty => simp [prodRotMat]
-  | insert j S hj ih =>
-    have hjk : j ≠ k := fun h => hk (h ▸ Finset.mem_insert_self j S)
-    have hkS : k ∉ S := fun h => hk (Finset.mem_insert_of_mem h)
-    unfold prodRotMat
-    rw [Finset.noncommProd_insert_of_notMem _ _ _ _ hj, Matrix.conjTranspose_mul]
-    calc rotMat j θ * prodRotMat S θ * signMat k * ((prodRotMat S θ)ᴴ * (rotMat j θ)ᴴ)
-        = rotMat j θ * (prodRotMat S θ * signMat k * (prodRotMat S θ)ᴴ) * (rotMat j θ)ᴴ := by
-          simp only [Matrix.mul_assoc]
-      _ = rotMat j θ * signMat k * (rotMat j θ)ᴴ := by rw [ih hkS]
-      _ = signMat k := rotMat_conj_signMat_ne hjk θ
-
-private theorem prodRotMat_conj_signMat_of_mem {S : Finset (Fin n)} {k : Fin n}
-    (hk : k ∈ S) (θ : ℝ) :
-    prodRotMat S θ * signMat k * (prodRotMat S θ)ᴴ =
-      rotMat k θ * signMat k * (rotMat k θ)ᴴ := by
-  have hsplit : prodRotMat S θ = rotMat k θ * prodRotMat (S.erase k) θ := by
-    conv_lhs => rw [← Finset.insert_erase hk]
-    unfold prodRotMat
-    exact Finset.noncommProd_insert_of_notMem _ _ _ _ (Finset.notMem_erase k S)
-  rw [hsplit, Matrix.conjTranspose_mul]
-  calc rotMat k θ * prodRotMat (S.erase k) θ * signMat k *
-        ((prodRotMat (S.erase k) θ)ᴴ * (rotMat k θ)ᴴ)
-      = rotMat k θ * (prodRotMat (S.erase k) θ * signMat k * (prodRotMat (S.erase k) θ)ᴴ) *
-          (rotMat k θ)ᴴ := by simp only [Matrix.mul_assoc]
-    _ = rotMat k θ * signMat k * (rotMat k θ)ᴴ := by
-        rw [prodRotMat_conj_signMat_of_notMem (Finset.notMem_erase k S) θ]
-
-private theorem signMat_comm (j k : Fin n) : signMat j * signMat k = signMat k * signMat j := by
-  simp only [signMat, Matrix.diagonal_mul_diagonal]
-  congr 1; funext x; exact mul_comm _ _
-
-private theorem pairwise_commute_signMat (S : Finset (Fin n)) :
-    (S : Set (Fin n)).Pairwise (Function.onFun Commute signMat) :=
-  fun a _ b _ _ => signMat_comm a b
-
-private theorem chiMat_eq_prod_signMat (S : Finset (Fin n)) :
-    chiMat S = S.noncommProd signMat (pairwise_commute_signMat S) := by
-  induction S using Finset.induction_on with
-  | empty =>
-    rw [Finset.noncommProd_empty]
+private theorem walshMat_conj_cubeAdjMat (n : ℕ) :
+    (walshMat n)ᴴ * cubeAdjMat n * walshMat n =
+      Matrix.diagonal fun y : BitString n => (n : ℂ) - 2 * ((toFinset y).card : ℂ) := by
+  have hmul : cubeAdjMat n * walshMat n =
+      walshMat n * Matrix.diagonal fun y => (n : ℂ) - 2 * ((toFinset y).card : ℂ) := by
     ext x y
-    simp [chiMat, Matrix.diagonal_apply, Matrix.one_apply]
-  | insert j S hj ih =>
-    rw [Finset.noncommProd_insert_of_notMem _ _ _ _ hj, ← ih]
-    ext x y
-    by_cases hxy : x = y
-    · subst hxy
-      simp [chiMat, signMat, chi_eq_prod_signVal, Finset.prod_insert hj]
-    · simp [chiMat, signMat, hxy]
+    rw [Matrix.mul_apply, Matrix.mul_diagonal]
+    simp only [cubeAdjMat, Finset.sum_mul, ite_mul, one_mul, zero_mul]
+    rw [Finset.sum_comm]
+    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, walshMat, ← Finset.mul_sum]
+    set S := toFinset y
+    have hflip (j : Fin n) :
+        chi ℝ S (Function.update x j (!x j)) = (if j ∈ S then (-1 : ℝ) else 1) * chi ℝ S x := by
+      by_cases hj : j ∈ S
+      · have hnot : (-1 : ℝ) ^ (!x j).toNat = -((-1 : ℝ) ^ (x j).toNat) := by
+          cases x j <;> norm_num
+        have hxe : chi ℝ S x = (-1 : ℝ) ^ (x j).toNat * chi ℝ (S.erase j) x := by
+          rw [chi, ← Finset.mul_prod_erase S _ hj, ← chi]
+        rw [chi_update_of_mem hj, hnot, hxe]; simp [hj]
+      · simp [hj, chi_update_of_notMem hj]
+    have hsum_sign : (∑ j : Fin n, if j ∈ S then (-1 : ℝ) else 1) = (n : ℝ) - 2 * (S.card : ℝ) := by
+      have hrew (j : Fin n) : (if j ∈ S then (-1 : ℝ) else 1) = 1 - if j ∈ S then 2 else 0 := by
+        split_ifs <;> ring
+      simp [hrew, Finset.sum_sub_distrib, Finset.sum_ite_mem, mul_comm]
+    simp_rw [hflip, Complex.ofReal_mul, ← Finset.sum_mul]
+    have hsumC : (∑ j : Fin n, ((if j ∈ S then (-1 : ℝ) else 1 : ℝ) : ℂ)) =
+        (n : ℂ) - 2 * (S.card : ℂ) := by exact_mod_cast hsum_sign
+    rw [hsumC]; ring
+  rw [Matrix.mul_assoc, hmul, ← Matrix.mul_assoc, walshMat_conjTranspose_mul, Matrix.one_mul]
 
-/-- The full hypercube rotation `V(θ) = ∏_j V_j(θ)`. -/
-private noncomputable def fullRotMat (n : ℕ) (θ : ℝ) : Matrix (BitString n) (BitString n) ℂ :=
-  prodRotMat Finset.univ θ
+/-- **Hypercube commutator operator-norm bound**: for any real polynomial `p` of degree at most
+`D ≥ 1` bounded by `M`, `‖K P - P K‖ ≤ 2 D M`. -/
+private theorem norm_cubeAdjMat_comm_le {p : BitString n → ℝ} {D : ℕ} (hD : 1 ≤ D)
+    (hp : p ∈ lowDegree ℝ (Fin n) D) {M : ℝ} (hM : 0 ≤ M) (hpM : ∀ x, |p x| ≤ M) :
+    ‖cubeAdjMat n * Matrix.diagonal (fun x => (p x : ℂ)) -
+      Matrix.diagonal (fun x => (p x : ℂ)) * cubeAdjMat n‖ ≤ 2 * (D : ℝ) * M := by
+  set H := walshMat n
+  set P : Matrix (BitString n) (BitString n) ℂ := Matrix.diagonal fun x => (p x : ℂ)
+  set Phat := Hᴴ * P * H
+  set Λ := Hᴴ * cubeAdjMat n * H
+  have hH_unit := walshMat_mem_unitary n
+  have hH_mul : H * Hᴴ = 1 := hH_unit.2
+  have hcomm_conj : Hᴴ * (cubeAdjMat n * P - P * cubeAdjMat n) * H = Λ * Phat - Phat * Λ := by
+    simp only [Λ, Phat, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc]
+    simp only [← Matrix.mul_assoc H, hH_mul, Matrix.one_mul]
+  have hriesz : (Complex.I / 2) • (Λ * Phat - Phat * Λ) =
+      ∑ m : Fin (2 * D), (rieszWeight D m : ℂ) •
+        ((phaseDiag n (rieszAngle D m))ᴴ * Phat * phaseDiag n (rieszAngle D m)) := by
+    ext y z
+    set A := toFinset y
+    set B := toFinset z
+    set k : ℤ := (B.card : ℤ) - (A.card : ℤ)
+    have hlhs : ((Complex.I / 2) • (Λ * Phat - Phat * Λ)) y z =
+        Complex.I * (k : ℂ) * Phat y z := by
+      simp only [Λ, H, walshMat_conj_cubeAdjMat, Matrix.smul_apply, Matrix.sub_apply,
+        Matrix.diagonal_mul, Matrix.mul_diagonal, smul_eq_mul, A, B, k]
+      push_cast; ring
+    have hrhs : (∑ m : Fin (2 * D), (rieszWeight D m : ℂ) •
+        ((phaseDiag n (rieszAngle D m))ᴴ * Phat * phaseDiag n (rieszAngle D m))) y z =
+        (∑ m : Fin (2 * D), (rieszWeight D m : ℂ) *
+          Complex.exp (Complex.I * (k : ℂ) * (rieszAngle D m : ℂ))) * Phat y z := by
+      simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, phaseDiag,
+        Matrix.diagonal_conjTranspose, Matrix.diagonal_mul, Matrix.mul_diagonal, Pi.star_apply,
+        Complex.star_def, ← Complex.exp_conj, Finset.sum_mul]
+      refine Finset.sum_congr rfl fun m _ => ?_
+      have hexp :
+          Complex.exp (starRingEnd ℂ (Complex.I * (A.card : ℂ) * (rieszAngle D m : ℂ))) *
+            Complex.exp (Complex.I * (B.card : ℂ) * (rieszAngle D m : ℂ)) =
+          Complex.exp (Complex.I * (k : ℂ) * (rieszAngle D m : ℂ)) := by
+        rw [← Complex.exp_add]
+        congr 1
+        simp only [map_mul, Complex.conj_I, map_natCast, Complex.conj_ofReal, k]
+        push_cast; ring
+      linear_combination (rieszWeight D m : ℂ) * Phat y z * hexp
+    rw [hlhs, hrhs]
+    by_cases hS : (symmDiff A B).card ≤ D
+    · have hcard_le (X Y : Finset (Fin n)) : X.card ≤ Y.card + (symmDiff X Y).card :=
+        (Finset.card_le_card fun i hi => by
+          simp only [Finset.mem_union, Finset.mem_symmDiff]; tauto).trans
+          (Finset.card_union_le _ _)
+      have hAB := hcard_le A B
+      have hBA : B.card ≤ A.card + (symmDiff A B).card := by
+        simpa only [symmDiff_comm] using hcard_le B A
+      rw [sum_rieszWeight_mul_exp hD (by omega) (by omega)]
+    · have h0 : Phat y z = 0 := by
+        dsimp only [Phat, H, P]
+        rw [walshMat_conj_diagonal, fourierCoeff_eq_zero_of_mem_lowDegree hp (not_le.mp hS),
+          Complex.ofReal_zero]
+      simp [h0]
+  have hPhat_le : ‖Phat‖ ≤ M := by
+    rw [show ‖Phat‖ = ‖P‖ from norm_conj_of_mem_unitary hH_unit P, Matrix.l2_opNorm_diagonal]
+    exact (pi_norm_le_iff_of_nonneg hM).mpr fun x => by
+      simpa [Complex.norm_real, Real.norm_eq_abs] using hpM x
+  have hnorm_lhs : ‖(Complex.I / 2) • (Λ * Phat - Phat * Λ)‖ =
+      (1 / 2 : ℝ) * ‖cubeAdjMat n * P - P * cubeAdjMat n‖ := by
+    rw [← hcomm_conj, norm_smul, norm_div, Complex.norm_I, Complex.norm_ofNat,
+      norm_conj_of_mem_unitary hH_unit]
+  have hbound : (1 / 2 : ℝ) * ‖cubeAdjMat n * P - P * cubeAdjMat n‖ ≤ (D : ℝ) * M := by
+    rw [← hnorm_lhs, hriesz]
+    calc ‖∑ m : Fin (2 * D), (rieszWeight D m : ℂ) •
+            ((phaseDiag n (rieszAngle D m))ᴴ * Phat * phaseDiag n (rieszAngle D m))‖
+        ≤ ∑ m : Fin (2 * D), ‖(rieszWeight D m : ℂ) •
+            ((phaseDiag n (rieszAngle D m))ᴴ * Phat * phaseDiag n (rieszAngle D m))‖ :=
+          norm_sum_le _ _
+      _ ≤ ∑ m : Fin (2 * D), |rieszWeight D m| * M := Finset.sum_le_sum fun m _ => by
+          rw [norm_smul, Complex.norm_real, Real.norm_eq_abs,
+            norm_conj_of_mem_unitary (phaseDiag_mem_unitary n _) Phat]
+          exact mul_le_mul_of_nonneg_left hPhat_le (abs_nonneg _)
+      _ = (∑ m : Fin (2 * D), |rieszWeight D m|) * M := (Finset.sum_mul _ _ _).symm
+      _ = (D : ℝ) * M := by rw [sum_abs_rieszWeight hD]
+  linarith
 
-private theorem fullRotMat_mul_conjTranspose (n : ℕ) (θ : ℝ) :
-    fullRotMat n θ * (fullRotMat n θ)ᴴ = 1 :=
-  prodRotMat_mul_conjTranspose Finset.univ θ
-
-private theorem fullRotMat_conjTranspose_mul (n : ℕ) (θ : ℝ) :
-    (fullRotMat n θ)ᴴ * fullRotMat n θ = 1 :=
-  (Matrix.mul_eq_one_comm_of_equiv (Equiv.refl _)).mp (fullRotMat_mul_conjTranspose n θ)
-
-private noncomputable def rieszE (j : Fin n) (b : Bool) :
-    Matrix (BitString n) (BitString n) ℂ :=
-  if b then ((2⁻¹ : ℂ) • (1 + flipMat j)) * signMat j
-  else ((2⁻¹ : ℂ) • (1 - flipMat j)) * signMat j
-
-private theorem rieszE_comm (a b : Fin n) (hab : a ≠ b) (sa sb : Bool) :
-    Commute (rieszE a sa) (rieszE b sb) := by
-  change rieszE a sa * rieszE b sb = rieszE b sb * rieszE a sa
-  have hff : flipMat a * flipMat b = flipMat b * flipMat a := flipMat_comm a b
-  have hss : signMat a * signMat b = signMat b * signMat a := signMat_comm a b
-  have hfs1 : flipMat a * signMat b = signMat b * flipMat a := flipMat_mul_signMat_ne hab
-  have hfs2 : flipMat b * signMat a = signMat a * flipMat b := flipMat_mul_signMat_ne hab.symm
-  have h_fs_comm : (flipMat a * signMat a) * (flipMat b * signMat b) =
-      (flipMat b * signMat b) * (flipMat a * signMat a) := by
-    calc flipMat a * signMat a * (flipMat b * signMat b)
-        = (flipMat a * flipMat b) * (signMat a * signMat b) := by
-          simp only [Matrix.mul_assoc]; rw [← Matrix.mul_assoc (signMat a), ← hfs2]
-          simp only [Matrix.mul_assoc]
-      _ = (flipMat b * flipMat a) * (signMat b * signMat a) := by rw [hff, hss]
-      _ = (flipMat b * signMat b) * (flipMat a * signMat a) := by
-          simp only [Matrix.mul_assoc]; rw [← Matrix.mul_assoc (flipMat a), hfs1]
-          simp only [Matrix.mul_assoc]
-  have h_s_fs : signMat a * (flipMat b * signMat b) = (flipMat b * signMat b) * signMat a := by
-    rw [← Matrix.mul_assoc, ← hfs2, Matrix.mul_assoc, hss, ← Matrix.mul_assoc]
-  have h_fs_s : (flipMat a * signMat a) * signMat b = signMat b * (flipMat a * signMat a) := by
-    rw [Matrix.mul_assoc, hss, ← Matrix.mul_assoc, hfs1, Matrix.mul_assoc]
-  cases sa <;> cases sb <;>
-    simp only [rieszE, ↓reduceIte, Bool.false_eq_true, Matrix.smul_mul, Matrix.mul_smul,
-      Matrix.add_mul, Matrix.mul_add, Matrix.sub_mul, Matrix.mul_sub, Matrix.one_mul,
-      smul_add, smul_sub, smul_smul, hss, h_fs_comm, h_s_fs, h_fs_s]
-  all_goals abel
-
-private theorem rieszE_add (j : Fin n) : rieszE j true + rieszE j false = signMat j := by
-  ext x y
-  simp only [rieszE, ↓reduceIte, Bool.false_eq_true, Matrix.add_apply, Matrix.mul_apply,
-    Matrix.smul_apply, Matrix.sub_apply, smul_eq_mul, ← Finset.sum_add_distrib]
-  trans ∑ k, (1 : Matrix (BitString n) (BitString n) ℂ) x k * signMat j k y
-  · exact Finset.sum_congr rfl fun _ _ => by ring
-  · rw [← Matrix.mul_apply, Matrix.one_mul]
-
-private theorem rieszE_sub (j : Fin n) :
-    rieszE j true - rieszE j false = flipMat j * signMat j := by
-  ext x y
-  simp only [rieszE, ↓reduceIte, Bool.false_eq_true, Matrix.sub_apply, Matrix.mul_apply,
-    Matrix.smul_apply, Matrix.add_apply, Matrix.one_apply, smul_eq_mul, ← Finset.sum_sub_distrib]
-  exact Finset.sum_congr rfl fun _ _ => by ring
-
-private noncomputable def rieszProdE (U : Finset (Fin n)) (σ : ↥U → Bool) :
-    Matrix (BitString n) (BitString n) ℂ :=
-  U.noncommProd (fun k => rieszE k (if hk : k ∈ U then σ ⟨k, hk⟩ else false))
-    (fun a _ b _ hab => rieszE_comm a b hab _ _)
-
-private theorem rieszProdE_empty (σ : ↥(∅ : Finset (Fin n)) → Bool) : rieszProdE ∅ σ = 1 := by
-  simp [rieszProdE]
-
-private theorem rieszProdE_insert (a : Fin n) (U : Finset (Fin n)) (ha : a ∉ U)
-    (σ : ↥(insert a U) → Bool) :
-    rieszProdE (insert a U) σ =
-      rieszE a (σ ⟨a, Finset.mem_insert_self a U⟩) *
-        rieszProdE U (fun k => σ ⟨k.val, Finset.mem_insert_of_mem k.property⟩) := by
-  unfold rieszProdE
-  rw [Finset.noncommProd_insert_of_notMem U a
-    (fun k => rieszE k (if hk : k ∈ insert a U then σ ⟨k, hk⟩ else false))
-    (fun x _ y _ hxy => rieszE_comm x y hxy _ _) ha]
-  simp only [Finset.mem_insert_self, ↓reduceDIte]
-  congr 1
-  refine Finset.noncommProd_congr rfl (fun k hk => ?_) _
-  simp [hk, Finset.mem_insert_of_mem hk]
-
-private def insertBoolEquiv {j : Fin n} {T : Finset (Fin n)} (hj : j ∉ T) :
-    (↥(insert j T) → Bool) ≃ Bool × (↥T → Bool) where
-  toFun σ := (σ ⟨j, Finset.mem_insert_self j T⟩,
-    fun k => σ ⟨k.val, Finset.mem_insert_of_mem k.property⟩)
-  invFun p k := if h : k.val = j then p.1
-    else p.2 ⟨k.val, (Finset.mem_insert.mp k.property).resolve_left h⟩
-  left_inv σ := by
-    funext k
-    by_cases h : k.val = j
-    · have hk : k = ⟨j, Finset.mem_insert_self j T⟩ := Subtype.ext h
-      subst hk; simp
-    · simp [h]
-  right_inv p := by
-    ext
-    · simp
-    · rename_i k
-      have hk : k.val ≠ j := fun h => hj (h ▸ k.property)
-      simp [hk]
-
-private theorem rieszProdE_insert_symm {j : Fin n} {T : Finset (Fin n)} (hj : j ∉ T)
-    (b : Bool) (τ : ↥T → Bool) :
-    rieszProdE (insert j T) ((insertBoolEquiv hj).symm (b, τ)) = rieszE j b * rieszProdE T τ := by
-  rw [rieszProdE_insert j T hj]
-  have hhead : (insertBoolEquiv hj).symm (b, τ) ⟨j, Finset.mem_insert_self j T⟩ = b := by
-    simp [insertBoolEquiv]
-  have htail :
-      (fun k : ↥T =>
-        (insertBoolEquiv hj).symm (b, τ) ⟨k.val, Finset.mem_insert_of_mem k.property⟩) = τ := by
-    funext k
-    have hk : k.val ≠ j := fun h => hj (h ▸ k.property)
-    simp [insertBoolEquiv, hk]
-  rw [hhead, htail]
-
-/-- Exact Riesz-weighted rotation formula for a single character `χ_S` (`|S| ≤ D`, `D ≥ 1`). -/
-private theorem sum_rieszWeight_conj_chiMat {D : ℕ} (hD : 1 ≤ D)
-    {S : Finset (Fin n)} (hS : S.card ≤ D) :
-    ∑ m : Fin (2 * D), (rieszWeight D m : ℂ) •
-        (fullRotMat n (rieszAngle D m / 2) * chiMat S * (fullRotMat n (rieszAngle D m / 2))ᴴ) =
-      (Complex.I / 2) • (cubeAdjMat n * chiMat S - chiMat S * cubeAdjMat n) := by
-  -- Expand `V(t/2) X_S V(t/2)ᴴ` over `σ : S → Bool` of `e^{i (∑ (±1)) t} ∏ E_j(σ_j)`.
-  have hexpand : ∀ (T : Finset (Fin n)) (t : ℝ),
-      fullRotMat n (t / 2) * chiMat T * (fullRotMat n (t / 2))ᴴ =
-        ∑ σ : T → Bool,
-          Complex.exp (Complex.I * ((∑ j : T, if σ j then (1 : ℤ) else -1 : ℤ) : ℂ) * (t : ℂ)) •
-            rieszProdE T σ := by
-    intro T t
-    induction T using Finset.induction_on with
-    | empty =>
-      simp [chiMat, rieszProdE_empty, Matrix.diagonal_one, fullRotMat_mul_conjTranspose]
-    | insert j T hj ih =>
-      have hchi : chiMat (insert j T) = signMat j * chiMat T := by
-        rw [chiMat_eq_prod_signMat, Finset.noncommProd_insert_of_notMem _ _ _ _ hj,
-          ← chiMat_eq_prod_signMat]
-      have hconj_mul : fullRotMat n (t / 2) * (signMat j * chiMat T) * (fullRotMat n (t / 2))ᴴ =
-          (fullRotMat n (t / 2) * signMat j * (fullRotMat n (t / 2))ᴴ) *
-            (fullRotMat n (t / 2) * chiMat T * (fullRotMat n (t / 2))ᴴ) := by
-        calc fullRotMat n (t / 2) * (signMat j * chiMat T) * (fullRotMat n (t / 2))ᴴ
-            = fullRotMat n (t / 2) * signMat j * ((fullRotMat n (t / 2))ᴴ * fullRotMat n (t / 2)) *
-                chiMat T * (fullRotMat n (t / 2))ᴴ := by
-              rw [fullRotMat_conjTranspose_mul, Matrix.mul_one]
-              simp only [Matrix.mul_assoc]
-          _ = _ := by simp only [Matrix.mul_assoc]
-      rw [hchi, hconj_mul, ih]
-      have hsingle : fullRotMat n (t / 2) * signMat j * (fullRotMat n (t / 2))ᴴ =
-          Complex.exp (Complex.I * (t : ℂ)) • rieszE j true +
-            Complex.exp (-(Complex.I * (t : ℂ))) • rieszE j false := by
-        rw [fullRotMat, prodRotMat_conj_signMat_of_mem (Finset.mem_univ j),
-          rotMat_conj_signMat_self]
-        rfl
-      rw [hsingle, ← Fintype.sum_equiv (insertBoolEquiv hj).symm _ _ (fun _ => rfl),
-        Fintype.sum_prod_type, Fintype.sum_bool, Matrix.add_mul, Finset.mul_sum, Finset.mul_sum]
-      have hbranch (b : Bool) (c : ℂ)
-          (hc : c = if b then Complex.I * (t : ℂ) else -(Complex.I * (t : ℂ))) :
-          (∑ τ : ↥T → Bool, (c.exp • rieszE j b) *
-            (Complex.exp (Complex.I *
-                ((∑ k : ↥T, if τ k then (1 : ℤ) else -1 : ℤ) : ℂ) * (t : ℂ)) •
-              rieszProdE T τ)) =
-          ∑ τ : ↥T → Bool,
-            Complex.exp (Complex.I *
-                ((∑ k : ↥(insert j T),
-                  if (insertBoolEquiv hj).symm (b, τ) k then (1 : ℤ) else -1 : ℤ) : ℂ) *
-                (t : ℂ)) •
-            rieszProdE (insert j T) ((insertBoolEquiv hj).symm (b, τ)) := by
-        refine Finset.sum_congr rfl fun τ _ => ?_
-        rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← Complex.exp_add]
-        have hsum_ins : (∑ k : ↥(insert j T),
-            if (insertBoolEquiv hj).symm (b, τ) k then (1 : ℤ) else -1) =
-            (if b then (1 : ℤ) else -1) + ∑ k : ↥T, if τ k then (1 : ℤ) else -1 := by
-          let f : Fin n → ℤ := fun k =>
-            if hk : k ∈ insert j T then
-              if (insertBoolEquiv hj).symm (b, τ) ⟨k, hk⟩ then 1 else -1
-            else 0
-          have h1 : (∑ k : ↥(insert j T),
-              if (insertBoolEquiv hj).symm (b, τ) k then (1 : ℤ) else -1) =
-              ∑ k ∈ insert j T, f k := by
-            rw [← Finset.sum_coe_sort (insert j T) f]
-            refine Finset.sum_congr rfl fun k _ => ?_
-            have hk' : k.val ∈ insert j T := k.property
-            simp only [f, hk', ↓reduceDIte]
-          rw [h1, Finset.sum_insert hj]
-          congr 1
-          · simp [f, insertBoolEquiv]
-          · rw [← Finset.sum_coe_sort T f]
-            refine Finset.sum_congr rfl fun k _ => ?_
-            have hk : k.val ≠ j := fun h => hj (h ▸ k.property)
-            have hk' : k.val ∈ insert j T := Finset.mem_insert_of_mem k.property
-            have hval : (insertBoolEquiv hj).symm (b, τ) ⟨k.val, hk'⟩ = τ k := by
-              simp [insertBoolEquiv, hk]
-            simp only [f, hk', ↓reduceDIte, hval]
-        have hexp_eq :
-            (if b then Complex.I * (t : ℂ) else -(Complex.I * (t : ℂ))) +
-              Complex.I * ((∑ k : ↥T, if τ k then (1 : ℤ) else -1 : ℤ) : ℂ) * (t : ℂ) =
-            Complex.I *
-              (((if b then (1 : ℤ) else -1) +
-                ∑ k : ↥T, if τ k then (1 : ℤ) else -1 : ℤ) : ℂ) * (t : ℂ) := by
-          cases b <;> simp <;> ring
-        rw [rieszProdE_insert_symm hj b τ, hsum_ins, hc, hexp_eq]
-      exact congrArg₂ (· + ·) (hbranch true _ rfl) (hbranch false _ rfl)
-  -- Now apply Riesz's identity term by term in the sum over `σ : S → Bool`!
-  simp_rw [hexpand S, Finset.smul_sum, smul_smul]
-  rw [Finset.sum_comm]
-  have hriesz_term (σ : S → Bool) :
-      (∑ m : Fin (2 * D), ((rieszWeight D m : ℂ) *
-        Complex.exp (Complex.I * ((∑ j : S, if σ j then (1 : ℤ) else -1 : ℤ) : ℂ) *
-          (rieszAngle D m : ℂ))) • rieszProdE S σ) =
-      (Complex.I * ((∑ j : S, if σ j then (1 : ℤ) else -1 : ℤ) : ℂ)) • rieszProdE S σ := by
-    rw [← Finset.sum_smul]
-    congr 1
-    set k : ℤ := ∑ j : S, if σ j then (1 : ℤ) else -1
-    have hlo : -(D : ℤ) ≤ k := by
-      calc -(D : ℤ) ≤ -(S.card : ℤ) := by omega
-        _ = ∑ _j : S, (-1 : ℤ) := by simp
-        _ ≤ k := Finset.sum_le_sum fun j _ => by cases σ j <;> norm_num
-    have hhi : k ≤ D := by
-      calc k ≤ ∑ _j : S, (1 : ℤ) := Finset.sum_le_sum fun j _ => by cases σ j <;> norm_num
-        _ = (S.card : ℤ) := by simp
-        _ ≤ D := by omega
-    exact sum_rieszWeight_mul_exp hD hlo hhi
-  simp_rw [hriesz_term]
-  -- Evaluate the sum over `σ : S → Bool` algebraically as `i • ∑_{j ∈ S} F_j X_S`.
-  have hsum_sig :
-      (∑ σ : S → Bool, (Complex.I * ((∑ j : S, if σ j then (1 : ℤ) else -1 : ℤ) : ℂ)) •
-        rieszProdE S σ) = Complex.I • ∑ j ∈ S, flipMat j * chiMat S := by
-    simp_rw [Int.cast_sum, Finset.mul_sum, Finset.sum_smul]
-    rw [Finset.sum_comm, ← Finset.sum_attach S, Finset.smul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have hsum_all : ∀ (U : Finset (Fin n)), (∑ τ : ↥U → Bool, rieszProdE U τ) = chiMat U := by
-      intro U
-      induction U using Finset.induction_on with
-      | empty => simp [chiMat, rieszProdE_empty, Matrix.diagonal_one]
-      | insert a U ha ihU =>
-        rw [← Fintype.sum_equiv (insertBoolEquiv ha).symm _ _ (fun _ => rfl),
-          Fintype.sum_prod_type, Fintype.sum_bool]
-        simp_rw [rieszProdE_insert_symm ha, ← Finset.mul_sum, ihU, ← Matrix.add_mul,
-          rieszE_add a, chiMat_eq_prod_signMat, Finset.noncommProd_insert_of_notMem _ _ _ _ ha]
-    have hpull_ins : ∀ (j₀ : Fin n) (T' : Finset (Fin n)) (hj₀' : j₀ ∉ T'),
-        (∑ σ : ↥(insert j₀ T') → Bool,
-          (Complex.I * ((if σ ⟨j₀, Finset.mem_insert_self j₀ T'⟩ then (1 : ℤ) else -1 : ℤ) : ℂ)) •
-          rieszProdE (insert j₀ T') σ) =
-        Complex.I • (flipMat j₀ * chiMat (insert j₀ T')) := by
-      intro j₀ T' hj₀'
-      rw [← Fintype.sum_equiv (insertBoolEquiv hj₀').symm _ _ (fun _ => rfl),
-        Fintype.sum_prod_type, Fintype.sum_bool]
-      have hhead (b : Bool) (τ : ↥T' → Bool) :
-          (insertBoolEquiv hj₀').symm (b, τ) ⟨j₀, Finset.mem_insert_self j₀ T'⟩ = b := by
-        simp [insertBoolEquiv]
-      simp_rw [rieszProdE_insert_symm hj₀', hhead]
-      simp only [↓reduceIte, Bool.false_eq_true, Int.cast_neg, Int.cast_one, mul_neg, mul_one,
-        neg_smul, Finset.sum_neg_distrib, ← Finset.smul_sum, ← Finset.mul_sum, hsum_all T',
-        ← sub_eq_add_neg, ← smul_sub, ← Matrix.sub_mul, rieszE_sub j₀, Matrix.mul_assoc]
-      congr 2
-      rw [chiMat_eq_prod_signMat (insert j₀ T'),
-        Finset.noncommProd_insert_of_notMem _ _ _ _ hj₀', ← chiMat_eq_prod_signMat]
-    have hT : S = insert j.val (S.erase j.val) := (Finset.insert_erase j.property).symm
-    have hpull_S : ∀ (T : Finset (Fin n)) (hT : T = insert j.val (S.erase j.val)) (hjT : j.val ∈ T),
-        (∑ σ : ↥T → Bool, (Complex.I * ((if σ ⟨j.val, hjT⟩ then (1 : ℤ) else -1 : ℤ) : ℂ)) •
-          rieszProdE T σ) =
-        Complex.I • (flipMat j.val * chiMat T) := by
-      rintro _ rfl _
-      exact hpull_ins j.val (S.erase j.val) (Finset.notMem_erase j.val S)
-    exact hpull_S S hT j.property
-  rw [hsum_sig]
-  -- Finally, `K X_S - X_S K = 2 ∑_{j ∈ S} F_j X_S`.
-  have hcomm_chi (j : Fin n) :
-      flipMat j * chiMat S - chiMat S * flipMat j =
-        if j ∈ S then (2 : ℂ) • (flipMat j * chiMat S) else 0 := by
-    have hanticomm : flipMat j * chiMat S =
-        (if j ∈ S then (-1 : ℂ) else 1) • (chiMat S * flipMat j) := by
-      ext x y
-      simp only [Matrix.mul_apply, flipMat_apply, chiMat, Matrix.diagonal_apply,
-        Matrix.smul_apply, smul_eq_mul, mul_ite, mul_zero, ite_mul, zero_mul]
-      rw [Finset.sum_eq_single (Function.update x j (!x j)), Finset.sum_eq_single x]
-      · by_cases h : y = Function.update x j (!x j)
-        · subst h
-          have hnot (b : Bool) : (-1 : ℝ) ^ (!b).toNat = -((-1 : ℝ) ^ b.toNat) := by
-            cases b <;> norm_num
-          by_cases hjS : j ∈ S
-          · simp only [hjS, ↓reduceIte, chi_update_of_mem hjS, hnot]
-            have hxe : chi ℝ S x = (-1 : ℝ) ^ (x j).toNat * chi ℝ (S.erase j) x := by
-              rw [chi, ← Finset.mul_prod_erase S _ hjS, ← chi]
-            rw [hxe]; push_cast; ring
-          · simp [hjS, chi_update_of_notMem hjS]
-        · simp [h, Ne.symm h]
-      · intro z _ hz; simp [Ne.symm hz]
-      · intro h; exact absurd (Finset.mem_univ _) h
-      · intro z _ hz; simp [hz]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    split_ifs with hjS
-    · simp only [hjS, ↓reduceIte, neg_smul, one_smul] at hanticomm
-      have h2 : chiMat S * flipMat j = -(flipMat j * chiMat S) := by
-        rw [hanticomm, neg_neg]
-      rw [h2, sub_neg_eq_add, two_smul]
-    · simp only [hjS, ↓reduceIte, one_smul] at hanticomm
-      rw [hanticomm, sub_self]
-  unfold cubeAdjMat
-  rw [Finset.sum_mul, Finset.mul_sum, ← Finset.sum_sub_distrib]
-  simp_rw [hcomm_chi]
-  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.filter_mem_eq_inter,
-    Finset.univ_inter, ← Finset.smul_sum, smul_smul, div_mul_cancel₀ _ two_ne_zero]
-
-/-- **Hypercube commutator norm bound**: for any real polynomial `p` of degree at most `D`,
-`‖K P - P K‖ ≤ 2 D ‖p‖_∞`, where `K` is the hypercube adjacency matrix and `P = diag(p)`. -/
+/-- **Hypercube commutator bilinear bound**: for any real polynomial `p` of degree at most `D`
+bounded by `M`, `|⟨u, (K P - P K) v⟩| ≤ 2 D M ‖u‖₂ ‖v‖₂`. -/
 private theorem abs_bilinear_commutator_le {p : BitString n → ℝ} {D : ℕ}
     (hp : p ∈ lowDegree ℝ (Fin n) D) {M : ℝ} (hM : 0 ≤ M) (hpM : ∀ x, |p x| ≤ M)
-    (u v : BitString n → ℝ) (hu : ∑ x, u x ^ 2 = 1) (hv : ∑ x, v x ^ 2 = 1) :
+    (u v : BitString n → ℝ) :
     |∑ x : BitString n, ∑ j : Fin n, u x * v (Function.update x j (!x j)) *
-        (p (Function.update x j (!x j)) - p x)| ≤ 2 * (D : ℝ) * M := by
+        (p (Function.update x j (!x j)) - p x)| ≤
+      2 * (D : ℝ) * M * √(∑ x, u x ^ 2) * √(∑ y, v y ^ 2) := by
   rcases Nat.eq_zero_or_pos D with rfl | hD
-  · -- Degree 0: `p` is constant, so `p (update x j (!x j)) - p x = 0`.
-    have hconst : ∀ x y, p x = p y := fun x y => by
+  · have hconst (x y : BitString n) : p x = p y := by
       rw [← sum_fourierCoeff_mul_chi p x, ← sum_fourierCoeff_mul_chi p y]
       refine Finset.sum_congr rfl fun S _ => ?_
       rcases Finset.eq_empty_or_nonempty S with rfl | hne
       · simp
-      · rw [fourierCoeff_eq_zero_of_mem_lowDegree hp (Finset.card_pos.mpr hne)]
-        simp
+      · simp [fourierCoeff_eq_zero_of_mem_lowDegree hp (Finset.card_pos.mpr hne)]
     have h0 (x : BitString n) (j : Fin n) : p (Function.update x j (!x j)) - p x = 0 :=
       sub_eq_zero.mpr (hconst _ _)
-    simp [h0]
+    simp only [h0, mul_zero, Finset.sum_const_zero, abs_zero]
+    positivity
   · let P : Matrix (BitString n) (BitString n) ℂ := Matrix.diagonal fun x => (p x : ℂ)
-    have hP_exp : P = ∑ S : Finset (Fin n), (fourierCoeff p S : ℂ) • chiMat S := by
-      ext x y
-      simp only [P, Matrix.sum_apply, Matrix.smul_apply, chiMat, Matrix.diagonal_apply, smul_eq_mul]
-      by_cases hxy : x = y
-      · subst hxy
-        simp only [↓reduceIte]
-        have := (sum_fourierCoeff_mul_chi p x).symm
-        exact_mod_cast this
-      · simp [hxy]
-    -- Apply the Riesz rotation identity to `P`.
-    have hriesz_P :
-        (Complex.I / 2) • (cubeAdjMat n * P - P * cubeAdjMat n) =
-          ∑ m : Fin (2 * D), (rieszWeight D m : ℂ) •
-            (fullRotMat n (rieszAngle D m / 2) * P * (fullRotMat n (rieszAngle D m / 2))ᴴ) := by
-      rw [hP_exp]
-      simp only [Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_smul, Matrix.smul_mul,
-        ← Finset.sum_sub_distrib, ← smul_sub, Finset.smul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun S _ => ?_
-      by_cases hS : S.card ≤ D
-      · rw [smul_comm (Complex.I / 2), sum_rieszWeight_conj_chiMat hD hS |> Eq.symm,
-          Finset.smul_sum]
-        refine Finset.sum_congr rfl fun m _ => ?_
-        rw [smul_comm]
-      · have h0 : fourierCoeff p S = 0 := fourierCoeff_eq_zero_of_mem_lowDegree hp (not_le.mp hS)
-        simp [h0]
-    -- Bound each rotated bilinear form `|⟨u, V(θ) P V(θ)ᴴ v⟩| ≤ M` via the L2 operator norm.
-    have hrot_le (θ : ℝ) :
-        ‖∑ x, ∑ y, (u x : ℂ) * (fullRotMat n θ * P * (fullRotMat n θ)ᴴ) x y * (v y : ℂ)‖ ≤ M := by
-      let A : Matrix (BitString n) (BitString n) ℂ :=
-        fullRotMat n θ * P * (fullRotMat n θ)ᴴ
-      let uE : EuclideanSpace ℂ (BitString n) := WithLp.toLp 2 fun x => (u x : ℂ)
-      let vE : EuclideanSpace ℂ (BitString n) := WithLp.toLp 2 fun y => (v y : ℂ)
-      have hnorm_vec (z : BitString n → ℝ) (hz : ∑ x, z x ^ 2 = 1) :
-          ‖(WithLp.toLp 2 fun x => (z x : ℂ) : EuclideanSpace ℂ (BitString n))‖ = 1 := by
-        have hsq :
-            ‖(WithLp.toLp 2 fun x => (z x : ℂ) : EuclideanSpace ℂ (BitString n))‖ ^ 2 = 1 := by
-          rw [EuclideanSpace.norm_sq_eq]
-          simpa [Complex.norm_real, Real.norm_eq_abs, sq_abs] using hz
-        nlinarith [norm_nonneg (WithLp.toLp 2 fun x => (z x : ℂ) : EuclideanSpace ℂ (BitString n))]
-      have hinner :
-          (∑ x, ∑ y, (u x : ℂ) * A x y * (v y : ℂ)) =
-            inner ℂ uE (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE) := by
-        rw [EuclideanSpace.inner_eq_star_dotProduct]
-        have hmul (x : BitString n) :
-            (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE).ofLp x = ∑ y, A x y * (v y : ℂ) := rfl
-        simp only [dotProduct, hmul, uE, Pi.star_apply, Complex.star_def, Complex.conj_ofReal,
-          Finset.sum_mul]
-        refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by ring
-      have hU_mem : fullRotMat n θ ∈ unitary (Matrix (BitString n) (BitString n) ℂ) :=
-        ⟨fullRotMat_conjTranspose_mul n θ, fullRotMat_mul_conjTranspose n θ⟩
-      have hA_norm : ‖A‖ ≤ M := by
-        have hconj : ‖A‖ = ‖P‖ := by
-          change ‖(⟨fullRotMat n θ, hU_mem⟩ : unitary _) * P *
-              (star (⟨fullRotMat n θ, hU_mem⟩ : unitary _))‖ = ‖P‖
-          rw [CStarRing.norm_mul_coe_unitary, CStarRing.norm_coe_unitary_mul]
-        rw [hconj, Matrix.l2_opNorm_diagonal]
-        exact (pi_norm_le_iff_of_nonneg hM).mpr fun x => by
-          simpa [Complex.norm_real, Real.norm_eq_abs] using hpM x
-      rw [hinner]
-      calc ‖inner ℂ uE (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE)‖
-          ≤ ‖uE‖ * ‖Matrix.toEuclideanCLM (𝕜 := ℂ) A vE‖ := norm_inner_le_norm _ _
-        _ ≤ ‖uE‖ * (‖Matrix.toEuclideanCLM (𝕜 := ℂ) A‖ * ‖vE‖) :=
-            mul_le_mul_of_nonneg_left (ContinuousLinearMap.le_opNorm _ _) (norm_nonneg _)
-        _ = ‖A‖ := by
-            rw [hnorm_vec u hu, hnorm_vec v hv, one_mul, mul_one]
-            rfl
-        _ ≤ M := hA_norm
-    -- Compute the LHS bilinear form of `K P - P K`.
-    have hlhs :
-        (∑ x, ∑ y, (u x : ℂ) * (cubeAdjMat n * P - P * cubeAdjMat n) x y * (v y : ℂ)) =
+    let A : Matrix (BitString n) (BitString n) ℂ := cubeAdjMat n * P - P * cubeAdjMat n
+    let uE : EuclideanSpace ℂ (BitString n) := WithLp.toLp 2 fun x => (u x : ℂ)
+    let vE : EuclideanSpace ℂ (BitString n) := WithLp.toLp 2 fun y => (v y : ℂ)
+    have hnorm_vec (z : BitString n → ℝ) :
+        ‖(WithLp.toLp 2 fun x => (z x : ℂ) : EuclideanSpace ℂ (BitString n))‖ =
+          √(∑ x, z x ^ 2) := by
+      rw [EuclideanSpace.norm_eq]
+      simp [Complex.norm_real, Real.norm_eq_abs]
+    have hinner :
+        inner ℂ uE (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE) =
           ((∑ x : BitString n, ∑ j : Fin n, u x * v (Function.update x j (!x j)) *
             (p (Function.update x j (!x j)) - p x) : ℝ) : ℂ) := by
-      have hentry (x y : BitString n) :
-          (cubeAdjMat n * P - P * cubeAdjMat n) x y =
-            (∑ j : Fin n, if y = Function.update x j (!x j) then (1 : ℂ) else 0) *
-              ((p y : ℂ) - (p x : ℂ)) := by
-        simp only [Matrix.sub_apply, Matrix.mul_apply, P, Matrix.diagonal_apply, mul_ite, mul_zero,
-          ite_mul, zero_mul, Finset.sum_ite_eq, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-          cubeAdjMat, Matrix.sum_apply, flipMat_apply]
-        ring
-      simp_rw [hentry]
-      push_cast
+      rw [EuclideanSpace.inner_eq_star_dotProduct]
+      have hmul (x : BitString n) :
+          (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE).ofLp x = ∑ y, A x y * (v y : ℂ) := rfl
+      simp only [dotProduct, hmul, uE, Pi.star_apply, Complex.star_def, Complex.conj_ofReal,
+        A, P, Matrix.sub_apply, Matrix.mul_diagonal, Matrix.diagonal_mul, cubeAdjMat,
+        Complex.ofReal_sum, Complex.ofReal_mul, Complex.ofReal_sub]
       refine Finset.sum_congr rfl fun x _ => ?_
-      simp only [Finset.sum_mul, Finset.mul_sum]
+      simp only [Finset.sum_mul, Finset.mul_sum, sub_mul, mul_sub, ← Finset.sum_sub_distrib]
       rw [Finset.sum_comm]
       refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_zero, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte]
+      simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_zero, Finset.sum_sub_distrib,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
       ring
-    -- Apply `hriesz_P` inside the bilinear form.
-    have hform :
-        (Complex.I / 2) *
-          (∑ x, ∑ y, (u x : ℂ) * (cubeAdjMat n * P - P * cubeAdjMat n) x y * (v y : ℂ)) =
-        ∑ m : Fin (2 * D), (rieszWeight D m : ℂ) *
-          (∑ x, ∑ y, (u x : ℂ) *
-            (fullRotMat n (rieszAngle D m / 2) * P * (fullRotMat n (rieszAngle D m / 2))ᴴ) x y *
-            (v y : ℂ)) := by
-      have h1 : ∀ x y, ((Complex.I / 2) • (cubeAdjMat n * P - P * cubeAdjMat n)) x y =
-          (∑ m : Fin (2 * D), (rieszWeight D m : ℂ) •
-            (fullRotMat n (rieszAngle D m / 2) * P * (fullRotMat n (rieszAngle D m / 2))ᴴ)) x y :=
-        fun x y => congrFun (congrFun hriesz_P x) y
-      calc (Complex.I / 2) *
-            (∑ x, ∑ y, (u x : ℂ) * (cubeAdjMat n * P - P * cubeAdjMat n) x y * (v y : ℂ))
-          = ∑ x, ∑ y, (u x : ℂ) * ((Complex.I / 2) • (cubeAdjMat n * P - P * cubeAdjMat n)) x y *
-              (v y : ℂ) := by
-            simp only [Finset.mul_sum, Matrix.smul_apply, smul_eq_mul]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-        _ = ∑ x, ∑ y, (u x : ℂ) *
-              (∑ m : Fin (2 * D), (rieszWeight D m : ℂ) *
-                (fullRotMat n (rieszAngle D m / 2) * P *
-                  (fullRotMat n (rieszAngle D m / 2))ᴴ) x y) *
-              (v y : ℂ) := by
-            refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-            rw [h1 x y]
-            simp [Matrix.sum_apply, Matrix.smul_apply]
-        _ = _ := by
-            simp_rw [Finset.mul_sum, Finset.sum_mul]
-            rw [Finset.sum_comm]
-            conv_lhs => enter [2, x]; rw [Finset.sum_comm]
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun m _ => ?_
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-    have hnorm := congrArg (‖·‖) hform
-    rw [hlhs, norm_mul, norm_div, Complex.norm_I, Complex.norm_ofNat, Complex.norm_real,
-      Real.norm_eq_abs] at hnorm
-    have hbound :
-        (1 / 2 : ℝ) * |∑ x : BitString n, ∑ j : Fin n, u x * v (Function.update x j (!x j)) *
-          (p (Function.update x j (!x j)) - p x)| ≤ (D : ℝ) * M := by
-      rw [hnorm]
-      calc ‖∑ m : Fin (2 * D), (rieszWeight D m : ℂ) *
-              (∑ x, ∑ y, (u x : ℂ) *
-                (fullRotMat n (rieszAngle D m / 2) * P *
-                  (fullRotMat n (rieszAngle D m / 2))ᴴ) x y *
-                (v y : ℂ))‖
-          ≤ ∑ m : Fin (2 * D), ‖(rieszWeight D m : ℂ) *
-              (∑ x, ∑ y, (u x : ℂ) *
-                (fullRotMat n (rieszAngle D m / 2) * P *
-                  (fullRotMat n (rieszAngle D m / 2))ᴴ) x y *
-                (v y : ℂ))‖ := norm_sum_le _ _
-        _ ≤ ∑ m : Fin (2 * D), |rieszWeight D m| * M := Finset.sum_le_sum fun m _ => by
-            rw [norm_mul, Complex.norm_real, Real.norm_eq_abs]
-            exact mul_le_mul_of_nonneg_left (hrot_le (rieszAngle D m / 2)) (abs_nonneg _)
-        _ = (∑ m : Fin (2 * D), |rieszWeight D m|) * M := (Finset.sum_mul _ _ _).symm
-        _ = (D : ℝ) * M := by rw [sum_abs_rieszWeight hD]
-    linarith
-
+    calc |∑ x : BitString n, ∑ j : Fin n, u x * v (Function.update x j (!x j)) *
+            (p (Function.update x j (!x j)) - p x)|
+        = ‖inner ℂ uE (Matrix.toEuclideanCLM (𝕜 := ℂ) A vE)‖ := by
+            rw [hinner, Complex.norm_real, Real.norm_eq_abs]
+      _ ≤ ‖uE‖ * ‖Matrix.toEuclideanCLM (𝕜 := ℂ) A vE‖ := norm_inner_le_norm _ _
+      _ ≤ ‖uE‖ * (‖Matrix.toEuclideanCLM (𝕜 := ℂ) A‖ * ‖vE‖) :=
+            mul_le_mul_of_nonneg_left (ContinuousLinearMap.le_opNorm _ _) (norm_nonneg _)
+      _ = ‖A‖ * √(∑ x, u x ^ 2) * √(∑ y, v y ^ 2) := by
+            rw [hnorm_vec u, hnorm_vec v]
+            change _ = ‖Matrix.toEuclideanCLM (𝕜 := ℂ) A‖ * _ * _
+            ring
+      _ ≤ 2 * (D : ℝ) * M * √(∑ x, u x ^ 2) * √(∑ y, v y ^ 2) := by
+            gcongr
+            exact norm_cubeAdjMat_comm_le hD hp hM hpM
 
 /-- Spectral sensitivity is bounded linearly by approximate degree: for any Boolean function
 `f : BooleanFunction n` and error budget `ε : ℝ≥0` with `(ε : ℝ) < 1 / 2`,
@@ -1170,181 +535,92 @@ theorem spectralSensitivity_le_approxDegree {n : ℕ} (f : BooleanFunction n)
         (Cslib.QueryComplexity.approxDegree ε f : ℝ) := by
   set D := Cslib.QueryComplexity.approxDegree ε f
   set δ : ℝ := 2 * (ε : ℝ)
-  have hδ0 : 0 ≤ δ := by positivity
-  have hδ1 : δ < 1 := by simp only [δ]; linarith
+  have h1e : 0 < 1 - δ := by simp only [δ]; linarith
+  have hK : 0 ≤ ((1 + δ) / (1 - δ)) * (D : ℝ) := by positivity
   obtain ⟨p₀, hp₀, hp₀f⟩ :=
     Cslib.QueryComplexity.exists_mem_lowDegree_approxDegree (ε := ε) (f := f)
   let p : BitString n → ℝ := fun x => 1 - 2 * p₀ x
-  have hp : p ∈ lowDegree ℝ (Fin n) D := by
-    have heq : p = (fun _ => (1 : ℝ)) - (2 : ℝ) • p₀ := by funext x; simp [p]
-    rw [heq]
-    exact Submodule.sub_mem _ (const_mem_lowDegree D 1) (Submodule.smul_mem _ _ hp₀)
-  have hpf : ∀ x : BitString n, |signVal (f x) - p x| ≤ δ := by
-    intro x
-    have hx := hp₀f x
-    rw [signVal_eq_one_sub_two_mul_bitVal]
-    have hrew : (1 - 2 * bitVal ℝ (f x)) - p x = 2 * (p₀ x - bitVal ℝ (f x)) := by
-      simp only [p]; ring
-    rw [hrew, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-    simp only [δ]; linarith
+  have hp : p ∈ lowDegree ℝ (Fin n) D :=
+    Submodule.sub_mem _ (const_mem_lowDegree D 1) (Submodule.smul_mem _ (2 : ℝ) hp₀)
+  have hpf (x : BitString n) : |signVal (f x) - p x| ≤ δ := by
+    have hrew : signVal (f x) - p x = 2 * (p₀ x - bitVal ℝ (f x)) := by
+      rw [signVal_eq_one_sub_two_mul_bitVal]; simp only [p]; ring
+    rw [hrew, abs_mul, abs_of_pos two_pos]
+    linarith [hp₀f x]
   have hpM (x : BitString n) : |p x| ≤ 1 + δ := by
-    have h1 := abs_le.mp (hpf x)
-    cases hx : f x
-    · simp only [hx, signVal_false] at h1
-      rw [abs_le]; constructor <;> linarith
-    · simp only [hx, signVal_true] at h1
-      rw [abs_le]; constructor <;> linarith
-  have h1e : 0 < 1 - δ := by linarith
-  have hK : 0 ≤ ((1 + δ) / (1 - δ)) * (D : ℝ) := by positivity
+    have := abs_sub_abs_le_abs_sub (p x) (signVal (f x))
+    rw [abs_signVal, abs_sub_comm (p x)] at this
+    linarith [hpf x]
   refine BitString.spectralSensitivity_le_of_forall_sum_le hK fun u w hu0 hw0 hu1 hw1 => ?_
-  -- Shared fiber restriction `z ↦ if f x = b then z x else 0` and unit-norm helpers.
   let fiber (z : BitString n → ℝ) (b : Bool) (x : BitString n) : ℝ := if f x = b then z x else 0
-  have hfiber_nonneg (z : BitString n → ℝ) (hz : ∀ x, 0 ≤ z x) (b : Bool) (x : BitString n) :
-      0 ≤ fiber z b x := by
-    dsimp only [fiber]; split_ifs <;> [exact hz x; exact le_rfl]
-  have hfiber_supp (z : BitString n → ℝ) (b : Bool) (x : BitString n) (hx : fiber z b x ≠ 0) :
-      f x = b := by
-    dsimp only [fiber] at hx; split_ifs at hx with h <;> [exact h; exact absurd rfl hx]
   have hfiber_sum (z : BitString n → ℝ) (hz : ∑ x, z x ^ 2 = 1) :
       (∑ x, fiber z false x ^ 2) + (∑ x, fiber z true x ^ 2) = 1 := by
     rw [← Finset.sum_add_distrib, ← hz]
-    refine Finset.sum_congr rfl fun x _ => by cases h : f x <;> simp [fiber, h]
-  have hzero_of_sqrt (g : BitString n → ℝ) (hg : √(∑ x, g x ^ 2) = 0) : ∀ x, g x = 0 := fun x => by
-    have hsq0 : ∑ y, g y ^ 2 = 0 :=
-      (Real.sqrt_eq_zero (Finset.sum_nonneg fun y _ => sq_nonneg (g y))).mp hg
-    exact sq_eq_zero_iff.mp ((Finset.sum_eq_zero_iff_of_nonneg
-      (fun _ _ => sq_nonneg _)).mp hsq0 x (Finset.mem_univ x))
-  have hunit_of_sqrt (g : BitString n → ℝ) (hg : 0 < √(∑ x, g x ^ 2)) :
-      ∑ x, (g x / √(∑ y, g y ^ 2)) ^ 2 = 1 := by
-    simp only [div_pow, ← Finset.sum_div, Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
-    have hpos : 0 < ∑ x, g x ^ 2 := by
-      by_contra hle; push Not at hle
-      have h0 : ∑ x, g x ^ 2 = 0 := le_antisymm hle (Finset.sum_nonneg fun _ _ => sq_nonneg _)
-      rw [h0, Real.sqrt_zero] at hg; exact lt_irrefl _ hg
-    exact div_self hpos.ne'
-  let u₀ := fiber u false
-  let u₁ := fiber u true
-  let w₀ := fiber w false
-  let w₁ := fiber w true
-  have hcross (a b : BitString n → ℝ) (ha : ∀ x, 0 ≤ a x) (hb : ∀ x, 0 ≤ b x)
-      (hsupp : ∀ x, a x ≠ 0 → f x = false) (hsupp' : ∀ y, b y ≠ 0 → f y = true) :
-      ∑ x, ∑ j ∈ BitString.sensitiveCoords f x, a x * b (Function.update x j (!x j)) ≤
-        ((1 + δ) / (1 - δ)) * (D : ℝ) * √(∑ x, a x ^ 2) * √(∑ y, b y ^ 2) := by
-    set na := √(∑ x, a x ^ 2)
-    set nb := √(∑ y, b y ^ 2)
-    rcases (Real.sqrt_nonneg (∑ x, a x ^ 2)).eq_or_lt with hna0 | hna
-    · simp only [hzero_of_sqrt a hna0.symm, zero_mul, Finset.sum_const_zero]; positivity
-    rcases (Real.sqrt_nonneg (∑ y, b y ^ 2)).eq_or_lt with hnb0 | hnb
-    · simp only [hzero_of_sqrt b hnb0.symm, mul_zero, Finset.sum_const_zero]; positivity
-    have hcomm := abs_bilinear_commutator_le hp (by linarith) hpM
-      (fun x => a x / na) (fun y => b y / nb) (hunit_of_sqrt a hna) (hunit_of_sqrt b hnb)
-    -- If `a x ≠ 0` and `b (x^{⊕ j}) ≠ 0`, then `j` is sensitive and `p x - p(x^{⊕j}) ≥ 2(1 - δ)`.
+    exact Finset.sum_congr rfl fun x _ => by cases h : f x <;> simp [fiber, h]
+  have hcross (a b : BitString n → ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
+      ∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
+          fiber a false x * fiber b true (Function.update x j (!x j)) ≤
+        ((1 + δ) / (1 - δ)) * (D : ℝ) *
+          √(∑ x, fiber a false x ^ 2) * √(∑ y, fiber b true y ^ 2) := by
     have hlow :
         2 * (1 - δ) * (∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
-            (a x / na) * (b (Function.update x j (!x j)) / nb)) ≤
+            fiber a false x * fiber b true (Function.update x j (!x j))) ≤
           -(∑ x : BitString n, ∑ j : Fin n,
-            (a x / na) * (b (Function.update x j (!x j)) / nb) *
+            fiber a false x * fiber b true (Function.update x j (!x j)) *
               (p (Function.update x j (!x j)) - p x)) := by
       rw [← Finset.sum_neg_distrib, Finset.mul_sum]
       refine Finset.sum_le_sum fun x _ => ?_
-      rw [← Finset.sum_neg_distrib, Finset.mul_sum]
-      have hfilt : (∑ j ∈ BitString.sensitiveCoords f x,
-          2 * (1 - δ) * ((a x / na) * (b (Function.update x j (!x j)) / nb))) =
-          ∑ j : Fin n,
-            if BitString.IsSensitiveCoord f x j then
-              2 * (1 - δ) * ((a x / na) * (b (Function.update x j (!x j)) / nb))
-            else 0 := by
-        simp [BitString.sensitiveCoords, Finset.sum_filter]
-      rw [hfilt]
+      rw [← Finset.sum_neg_distrib, Finset.mul_sum, BitString.sensitiveCoords, Finset.sum_filter]
       refine Finset.sum_le_sum fun j _ => ?_
-      by_cases hax : a x = 0
-      · simp [hax]
-      by_cases hby : b (Function.update x j (!x j)) = 0
-      · simp [hby]
-      have hfx : f x = false := hsupp x hax
-      have hfy : f (Function.update x j (!x j)) = true := hsupp' _ hby
-      have hsens : BitString.IsSensitiveCoord f x j := by
-        simp [BitString.IsSensitiveCoord, hfx, hfy]
-      have hpx : 1 - δ ≤ p x := by
-        have := (abs_le.mp (hpf x)).2
-        simp [hfx] at this; linarith
-      have hpy : p (Function.update x j (!x j)) ≤ -1 + δ := by
-        have := (abs_le.mp (hpf (Function.update x j (!x j)))).1
-        simp [hfy] at this; linarith
-      have hprod_nn : 0 ≤ (a x / na) * (b (Function.update x j (!x j)) / nb) :=
-        mul_nonneg (div_nonneg (ha x) hna.le) (div_nonneg (hb _) hnb.le)
-      simp only [hsens, ↓reduceIte]
-      nlinarith
-    have hbound1 :
-        2 * (1 - δ) * (∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
-            (a x / na) * (b (Function.update x j (!x j)) / nb)) ≤ 2 * (D : ℝ) * (1 + δ) :=
-      hlow.trans ((neg_le_abs _).trans hcomm)
-    have hfactor :
-        (∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
-          (a x / na) * (b (Function.update x j (!x j)) / nb)) =
-        (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, a x * b (Function.update x j (!x j))) /
-          (na * nb) := by
-      simp_rw [div_mul_div_comm, ← Finset.sum_div]
-    rw [hfactor] at hbound1
-    have hnab : 0 < na * nb := mul_pos hna hnb
-    have hdiv :
-        (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, a x * b (Function.update x j (!x j))) /
-          (na * nb) ≤ ((1 + δ) / (1 - δ)) * (D : ℝ) := by
-      rw [div_mul_eq_mul_div, le_div_iff₀ h1e]
-      linarith
-    have hfin := (div_le_iff₀ hnab).mp hdiv
-    linarith
-  -- Apply `hcross` to `(u₀, w₁)` and `(w₀, u₁)`.
-  have h1 := hcross u₀ w₁ (hfiber_nonneg u hu0 false) (hfiber_nonneg w hw0 true)
-    (hfiber_supp u false) (hfiber_supp w true)
-  have h2 := hcross w₀ u₁ (hfiber_nonneg w hw0 false) (hfiber_nonneg u hu0 true)
-    (hfiber_supp w false) (hfiber_supp u true)
-  -- Relate the sum for `(u, w)` to `(u₀, w₁)` plus `(w₀, u₁)`.
+      by_cases hfx : f x = false
+      · by_cases hfy : f (Function.update x j (!x j)) = true
+        · have hsens : BitString.IsSensitiveCoord f x j := by
+            simp [BitString.IsSensitiveCoord, hfx, hfy]
+          have hgap : 2 * (1 - δ) ≤ -(p (Function.update x j (!x j)) - p x) := by
+            have h1 := (abs_le.mp (hpf x)).2
+            have h2 := (abs_le.mp (hpf (Function.update x j (!x j)))).1
+            simp only [hfx, hfy, signVal_false, signVal_true] at h1 h2
+            linarith
+          simp only [hsens, ↓reduceIte, fiber, hfx, hfy]
+          rw [mul_comm (2 * (1 - δ)), ← mul_neg]
+          exact mul_le_mul_of_nonneg_left hgap (mul_nonneg (ha x) (hb _))
+        · simp [fiber, hfy]
+      · simp [fiber, hfx]
+    have hbound := hlow.trans ((neg_le_abs _).trans
+      (abs_bilinear_commutator_le hp (by positivity) hpM (fiber a false) (fiber b true)))
+    refine le_of_mul_le_mul_left ?_ (by linarith : (0 : ℝ) < 2 * (1 - δ))
+    calc 2 * (1 - δ) * _ ≤ _ := hbound
+      _ = _ := by field_simp [h1e.ne']
   have hsplit :
       (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, u x * w (Function.update x j (!x j))) =
-      (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, u₀ x * w₁ (Function.update x j (!x j))) +
-      (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, w₀ x * u₁ (Function.update x j (!x j))) := by
-    have hsym : (∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
-          w₀ x * u₁ (Function.update x j (!x j))) =
-        ∑ x, ∑ j ∈ BitString.sensitiveCoords f x, u₁ x * w₀ (Function.update x j (!x j)) := by
-      have h' := BitString.sum_sum_sensitiveCoords_update f
-        (fun j y => u₁ (Function.update y j (!y j)) * w₀ y)
-      simp only [Function.update_self, Bool.not_not, Function.update_idem,
-        Function.update_eq_self] at h'
-      rw [h']
-      refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun j _ => mul_comm _ _
-    rw [hsym, ← Finset.sum_add_distrib]
+      (∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
+        fiber u false x * fiber w true (Function.update x j (!x j))) +
+      (∑ x, ∑ j ∈ BitString.sensitiveCoords f x,
+        fiber w false x * fiber u true (Function.update x j (!x j))) := by
+    have hsym := BitString.sum_sum_sensitiveCoords_update f
+      (fun j y => fiber w false y * fiber u true (Function.update y j (!y j)))
+    simp only [Function.update_self, Bool.not_not, Function.update_idem,
+      Function.update_eq_self] at hsym
+    rw [← hsym, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun x _ => ?_
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun j hj => ?_
-    have hsens : f (Function.update x j (!x j)) ≠ f x := (BitString.mem_sensitiveCoords.mp hj)
+    have hsens : f (Function.update x j (!x j)) ≠ f x := BitString.mem_sensitiveCoords.mp hj
     cases hfx : f x <;> cases hfy : f (Function.update x j (!x j)) <;>
-      simp [u₀, u₁, w₀, w₁, fiber, hfx, hfy] at hsens ⊢
-  -- Combine via Cauchy–Schwarz on `√(‖u₀‖²)` and `√(‖u₁‖²)`.
-  have hu_sum : (∑ x, u₀ x ^ 2) + (∑ x, u₁ x ^ 2) = 1 := hfiber_sum u hu1
-  have hw_sum : (∑ x, w₀ x ^ 2) + (∑ x, w₁ x ^ 2) = 1 := hfiber_sum w hw1
-  have hcs : √(∑ x, u₀ x ^ 2) * √(∑ y, w₁ y ^ 2) + √(∑ x, w₀ x ^ 2) * √(∑ y, u₁ y ^ 2) ≤ 1 := by
-    have hnn1 : 0 ≤ ∑ x, u₀ x ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hnn2 : 0 ≤ ∑ x, u₁ x ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hnn3 : 0 ≤ ∑ x, w₀ x ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hnn4 : 0 ≤ ∑ x, w₁ x ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have ham1 : 2 * (√(∑ x, u₀ x ^ 2) * √(∑ y, w₁ y ^ 2)) ≤ (∑ x, u₀ x ^ 2) + (∑ y, w₁ y ^ 2) := by
-      have := sq_nonneg (√(∑ x, u₀ x ^ 2) - √(∑ y, w₁ y ^ 2))
-      nlinarith [Real.sq_sqrt hnn1, Real.sq_sqrt hnn4]
-    have ham2 : 2 * (√(∑ x, w₀ x ^ 2) * √(∑ y, u₁ y ^ 2)) ≤ (∑ x, w₀ x ^ 2) + (∑ y, u₁ y ^ 2) := by
-      have := sq_nonneg (√(∑ x, w₀ x ^ 2) - √(∑ y, u₁ y ^ 2))
-      nlinarith [Real.sq_sqrt hnn3, Real.sq_sqrt hnn2]
-    linarith
+      simp [fiber, hfx, hfy, mul_comm] at hsens ⊢
+  have ham (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) : 2 * √a * √b ≤ a + b := by
+    simpa [Real.sq_sqrt ha, Real.sq_sqrt hb] using two_mul_le_add_sq (√a) (√b)
+  have hnn (z : BitString n → ℝ) (b : Bool) : 0 ≤ ∑ x, fiber z b x ^ 2 :=
+    Finset.sum_nonneg fun _ _ => sq_nonneg _
+  have hcs :
+      √(∑ x, fiber u false x ^ 2) * √(∑ y, fiber w true y ^ 2) +
+      √(∑ x, fiber w false x ^ 2) * √(∑ y, fiber u true y ^ 2) ≤ 1 := by
+    linarith [hfiber_sum u hu1, hfiber_sum w hw1,
+      ham _ _ (hnn u false) (hnn w true), ham _ _ (hnn w false) (hnn u true)]
   rw [hsplit]
-  calc (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, u₀ x * w₁ (Function.update x j (!x j))) +
-        (∑ x, ∑ j ∈ BitString.sensitiveCoords f x, w₀ x * u₁ (Function.update x j (!x j)))
-      ≤ ((1 + δ) / (1 - δ)) * (D : ℝ) * √(∑ x, u₀ x ^ 2) * √(∑ y, w₁ y ^ 2) +
-        ((1 + δ) / (1 - δ)) * (D : ℝ) * √(∑ x, w₀ x ^ 2) * √(∑ y, u₁ y ^ 2) := add_le_add h1 h2
-    _ = ((1 + δ) / (1 - δ)) * (D : ℝ) *
-        (√(∑ x, u₀ x ^ 2) * √(∑ y, w₁ y ^ 2) + √(∑ x, w₀ x ^ 2) * √(∑ y, u₁ y ^ 2)) := by ring
-    _ ≤ ((1 + δ) / (1 - δ)) * (D : ℝ) * 1 := mul_le_mul_of_nonneg_left hcs hK
-    _ = ((1 + δ) / (1 - δ)) * (D : ℝ) := mul_one _
-
+  have h12 := add_le_add (hcross u w hu0 hw0) (hcross w u hw0 hu0)
+  have h3 := mul_le_mul_of_nonneg_left hcs hK
+  linarith
 
 /-- Quadratic upper bound on exact degree in terms of approximate degree: for any Boolean function
 `f : BooleanFunction n` and error budget `ε : ℝ≥0` with `(ε : ℝ) < 1 / 2`,

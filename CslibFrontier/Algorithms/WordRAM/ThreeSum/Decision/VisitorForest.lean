@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorRoot
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoad
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Frame
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
 
 /-!
@@ -188,10 +189,8 @@ theorem forest_body_exec {r κ n w U : ℕ} {a : Arena} {l : Frontend.Layout}
   let s' : ForestCursor := ⟨s.index + 1, s.nodes ++ e.task.output (Nat.primesLE a.m) a.Λ⟩
   refine ⟨s', z, rootTime a.fuel a.n a.m a.N + 15 +
     (e.task.output (Nat.primesLE a.m) a.Λ).length * T, ?_, ?_, ?_⟩
-  · obtain ⟨t, ht, he⟩ := he
-    cases he with
-    | seq hload hroot =>
-      exact (hload.seq (hroot.seq hz)).within.mono (by dsimp only [e, T] at *; omega)
+  · obtain ⟨_, _, _, hload, hroot, ht⟩ := ExecWithin.seq_iff.mp he
+    exact (hload.seq (hroot.seq hz.within)).mono (by dsimp only [e, T] at *; omega)
   · refine {
       bounded := hz.bounded hy.bounded
       controls := hy.controls.of_regs_71_96 (fun i _ hi => zreg i (by

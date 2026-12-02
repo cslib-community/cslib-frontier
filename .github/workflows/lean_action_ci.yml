@@ -738,10 +738,14 @@ jobs:
     needs: ci-checks
     # No PR/merge-group job can mint an OIDC token. This job only consumes a successful
     # main-push run's exact staged publication, verified before cloud authentication.
+    # `lean-checks` needs `cold-cache-gate`, which a push skips, and a job whose condition has no
+    # status function is skipped when a job in its dependency chain was skipped. `!cancelled()`
+    # keeps this job, as it does the HTTPS publisher below; the aggregator's success is still
+    # required explicitly.
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      vars.LAKE_CACHE_BUCKET != '' && needs.ci-checks.result == 'success' &&
-      needs.ci-checks.outputs.publication != ''
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          vars.LAKE_CACHE_BUCKET != '' && needs.ci-checks.result == 'success' &&
+          needs.ci-checks.outputs.publication != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

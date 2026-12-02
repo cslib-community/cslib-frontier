@@ -39,6 +39,8 @@ queries with `[]` without modifying the cache.
 * `Cslib.Probability.cachedSamplerOracle_cache_of_mem_support`,
   `Cslib.Probability.cachedSamplerOracle_support`: per-call cache characterization (hit/invalid
   retention or fresh-query prepend), length growth (`≤ +1`), and key-validity preservation.
+* `Cslib.Probability.length_le_of_mem_runState_cachedSamplerOracle`: the final cache length is
+  bounded by the query budget for a run from an empty cache.
 * `Cslib.Probability.valid_of_mem_runState_cachedSamplerOracle`: every key stored in the final
   cache of a run from `[]` satisfies `valid`.
 * `Cslib.Probability.isPPTOn_cachedSamplerOracle`,
@@ -104,6 +106,20 @@ theorem cachedSamplerOracle_support {valid : List Bool → Bool}
   rcases cachedSamplerOracle_cache_of_mem_support hres with hsame | ⟨hvalid, _, hnext⟩
   · exact hsame ▸ ⟨Nat.le_succ _, id⟩
   · exact hnext ▸ ⟨by simp, fun hcache _ h => (List.mem_cons.mp h).elim (· ▸ hvalid) (hcache _)⟩
+
+/-- Starting with an empty cache, a supported run against `cachedSamplerOracle` records at most
+as many entries as the program's query budget. -/
+theorem length_le_of_mem_runState_cachedSamplerOracle {α : Type}
+    {valid : List Bool → Bool} {sampleReply : ProbComp (List Bool)}
+    {program : WordOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q)
+    {result : α × List (List Bool × List Bool)}
+    (hresult : result ∈ (ProbComp.eval ((program.runState fun req =>
+      cachedSamplerOracle valid sampleReply req.2).run [])).support) :
+    result.2.length ≤ Q := by
+  simpa only [List.length_nil, Nat.zero_add] using
+    ProbOracleComp.measure_runState_le (cost := fun _ => 1) hQ
+      (fun req => cachedSamplerOracle valid sampleReply req.2) List.length
+      (fun _ _ _ hreply => (cachedSamplerOracle_support hreply).1) [] result hresult
 
 /-- Every key recorded in the final cache of a `runState` execution against `cachedSamplerOracle`
 from `[]` satisfies `valid`. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalConstruct
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalDeliver
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
@@ -85,16 +86,10 @@ theorem visit_exec {w : ℕ} (x : Data 128) (values : Fin 3 → ℕ → ℤ)
     exact (Signed.unsigned_fits_of_signed (hnode M hMpos hMle)).of_le (recordLayout x M).bounds.1
   have hd := deliver_exec b (by regs_frame) hbTable hEnd
   refine ⟨M, u, b, ?_, hu, hus, hprefix, hout, hpb, hMpos, hMle, hM⟩
-  obtain ⟨tk, htk, hek⟩ := he
-  cases hek with
-  | seq hm hn =>
-    cases hm with
-    | seq hpM hkM =>
-      cases hn with
-      | seq hcopy hn =>
-        cases hn with
-        | seq hpN hkN =>
-          have he := hpM.seq (hkM.seq (hcopy.seq (hpN.seq (hkN.seq hd))))
-          exact he.within.mono (by omega)
+  obtain ⟨_, _, _, hm, hn, htotal⟩ := ExecWithin.seq_iff.mp he
+  obtain ⟨_, _, _, hpM, hkM, hmodulus⟩ := ExecWithin.seq_iff.mp hm
+  obtain ⟨_, _, _, hcopy, hn, hrest⟩ := ExecWithin.seq_iff.mp hn
+  obtain ⟨_, _, _, hpN, hkN, hnodeTime⟩ := ExecWithin.seq_iff.mp hn
+  exact (hpM.seq (hkM.seq (hcopy.seq (hpN.seq (hkN.seq hd.within))))).mono (by omega)
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal

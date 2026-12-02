@@ -918,7 +918,7 @@ variable {I G : Type*} [Fintype I]
 
 /-- Equality-subgraph neighborhood `Γ(S)` of a set of goods `S ⊆ G`: buyers having an equality edge
 to at least one good in `S` ([Vazirani2007], Section 5.6, p. 111). -/
-noncomputable def buyerNeighborhood (M : LinearFisherMarket I G) (p : G → ℝ)
+@[expose] noncomputable def buyerNeighborhood (M : LinearFisherMarket I G) (p : G → ℝ)
     (S : Finset G) : Finset I :=
   bipNbr Finset.univ (fun g i => M.IsEqualityEdge p i g) S
 

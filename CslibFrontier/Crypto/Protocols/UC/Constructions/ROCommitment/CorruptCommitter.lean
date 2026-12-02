@@ -103,12 +103,150 @@ private noncomputable def c0Step (isReal : Bool) (outBits : ℕ → ℕ) (κ : �
       (c0Eval outBits κ q s).map fun (v, cache', bad) =>
         (.inr (.inr (.inr v)), ({ s with cache := cache' }, bad))
 
-private def C0Inv (st : C0Base × Bool) : Prop :=
-  let s := st.1
+private def C0Inv (s : C0Base) : Prop :=
   (s.cache.map Prod.snd).Nodup ∧
   (∀ h, s.recState = .committed h → s.extracted = none → h ∉ s.cache.map Prod.snd) ∧
   (∀ h b₀, s.recState = .committed h → s.extracted = some b₀ →
     ∃ e ∈ s.cache, e.2 = h ∧ e.1.1 = b₀)
+
+/-- Every step of `c0Step` either answers purely, leaving the state unchanged or recording a
+delivered commitment, or post-processes one evaluation of `c0Eval` by a map that keeps the
+evaluation's cache and bad indicator and either keeps the receiver state or opens the commitment
+to the sampled digest. -/
+private theorem c0Step_cases (isReal : Bool) (outBits : ℕ → ℕ) (κ : ℕ)
+    (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+    (s : C0Base) :
+    (∃ a s', c0Step isReal outBits κ q s = PMF.pure (a, (s', false)) ∧
+      (s' = s ∨ s.recState = .waiting ∧
+        ∃ c, s' = { s with recState := .committed c, extracted := findPreimageBit s.cache c })) ∨
+    ∃ q₀ f, c0Step isReal outBits κ q s = (c0Eval outBits κ q₀ s).map f ∧ ∀ t,
+      (f t).2.2 = t.2.2 ∧ ((f t).2.1 = { s with cache := t.2.1 } ∨
+        (f t).2.1 = { s with cache := t.2.1, recState := .opened q₀.1 } ∧
+          s.recState = .committed t.1 ∧ (isReal = true ∨ s.extracted = some q₀.1)) := by
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+  · by_cases hi : i = 0 <;> simp only [c0Step, hi, ↓reduceIte] <;>
+      exact .inl ⟨_, _, rfl, .inl rfl⟩
+  · exact .inl ⟨_, _, rfl, .inl rfl⟩
+  · obtain ⟨cache, rec, ext⟩ := s
+    cases q with
+    | readCommit | readOpen => exact .inl ⟨_, _, rfl, .inl rfl⟩
+    | deliverCommit c =>
+      cases rec
+      · exact .inl ⟨_, _, rfl, .inr ⟨rfl, c, rfl⟩⟩
+      all_goals exact .inl ⟨_, _, rfl, .inl rfl⟩
+    | deliverOpen o =>
+      cases rec with
+      | committed h =>
+        refine .inr ⟨o, _, rfl, fun ⟨v, cache', bad⟩ => ⟨rfl, ?_⟩⟩
+        by_cases hv : v = h <;> cases isReal <;> by_cases he : ext = some o.1 <;> simp [hv, he]
+      | _ => exact .inl ⟨_, _, rfl, .inl rfl⟩
+  · by_cases hi : i = 0 <;> simp only [c0Step, hi, ↓reduceIte]
+    · exact .inr ⟨q, _, rfl, fun _ => ⟨rfl, .inl rfl⟩⟩
+    · exact .inl ⟨_, _, rfl, .inl rfl⟩
+  · exact .inr ⟨q, _, rfl, fun _ => ⟨rfl, .inl rfl⟩⟩
+
+/-- The support form of `c0Step_cases`. -/
+private theorem c0Step_support {isReal : Bool} {outBits : ℕ → ℕ} {κ : ℕ}
+    {q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ}
+    {s s' : C0Base} {a : ROExecSpec q} {b : Bool}
+    (h : (a, (s', b)) ∈ (c0Step isReal outBits κ q s).support) :
+    (s' = s ∧ b = false) ∨
+    (s.recState = .waiting ∧
+      ∃ c, s' = { s with recState := .committed c, extracted := findPreimageBit s.cache c }) ∨
+    ∃ q₀ v cache', (v, cache', b) ∈ (c0Eval outBits κ q₀ s).support ∧
+      (s' = { s with cache := cache' } ∨
+        s' = { s with cache := cache', recState := .opened q₀.1 } ∧
+          s.recState = .committed v ∧ (isReal = true ∨ s.extracted = some q₀.1)) := by
+  rcases c0Step_cases isReal outBits κ q s with ⟨a', s'', he, hs⟩ | ⟨q₀, f, he, hf⟩
+  · rw [he, PMF.mem_support_pure_iff] at h
+    cases h
+    exact hs.elim (fun hs => .inl ⟨hs, rfl⟩) fun hs => .inr (.inl hs)
+  · rw [he, PMF.mem_support_map_iff] at h
+    obtain ⟨⟨v, cache', b'⟩, ht, hft⟩ := h
+    obtain ⟨hb, hst⟩ := hf (v, cache', b')
+    rw [hft] at hb hst
+    dsimp only at hb hst
+    subst hb
+    exact .inr (.inr ⟨q₀, v, cache', ht, hst⟩)
+
+/-- A fresh `c0Eval` sample that does not raise the bad flag preserves `C0Inv`. -/
+private theorem C0Inv.eval {outBits : ℕ → ℕ} {κ : ℕ} {q₀ : ROCommitQuery} {s : C0Base} {v : ℕ}
+    {cache' : List (ROCommitQuery × ℕ)} (hinv : C0Inv s)
+    (hv : (v, cache', false) ∈ (c0Eval outBits κ q₀ s).support) :
+    C0Inv { s with cache := cache' } := by
+  obtain ⟨hnd, hnone, hsome⟩ := hinv
+  unfold c0Eval at hv
+  cases hlook : s.cache.lookup q₀ with
+  | some v₀ =>
+    rw [hlook, PMF.mem_support_pure_iff] at hv
+    cases hv
+    exact ⟨hnd, hnone, hsome⟩
+  | none =>
+    rw [hlook, PMF.mem_support_map_iff] at hv
+    obtain ⟨v', _, heq⟩ := hv
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨rfl, rfl, hbd⟩ := heq
+    have hnotmem : v' ∉ c0Forbidden s := by
+      simpa [c0IsBadDigest, decide_eq_false_iff_not] using hbd
+    refine ⟨List.nodup_cons.mpr ⟨fun hm => hnotmem (List.mem_append_right _ hm), hnd⟩, ?_, ?_⟩
+    · intro h (hrec : s.recState = _) (hext : s.extracted = none) hm
+      rcases List.mem_cons.mp hm with rfl | hm
+      · exact hnotmem (List.mem_append_left _ (by simp [hrec, hext]))
+      · exact hnone h hrec hext hm
+    · intro h b₀ hrec hext
+      obtain ⟨e, he, he2, he1⟩ := hsome h b₀ hrec hext
+      exact ⟨e, List.mem_cons_of_mem _ he, he2, he1⟩
+
+/-- Under `C0Inv`, an unflagged oracle answer on `o` that hits the pending commitment `h` means
+the bit of `o` was already extracted. -/
+private theorem C0Inv.extracted_eq {outBits : ℕ → ℕ} {κ : ℕ} {o : ROCommitQuery} {s : C0Base}
+    {h : ℕ} {cache' : List (ROCommitQuery × ℕ)} (hinv : C0Inv s) (hr : s.recState = .committed h)
+    (hv : (h, cache', false) ∈ (c0Eval outBits κ o s).support) : s.extracted = some o.1 := by
+  obtain ⟨hnd, hnone, hsome⟩ := hinv
+  unfold c0Eval at hv
+  cases hlook : s.cache.lookup o with
+  | some v =>
+    rw [hlook, PMF.mem_support_pure_iff] at hv
+    obtain rfl : h = v := congrArg Prod.fst hv
+    have hmem : (o, h) ∈ s.cache := List.mem_of_lookup_eq_some hlook
+    cases he : s.extracted with
+    | none => exact absurd (List.mem_map.mpr ⟨(o, h), hmem, rfl⟩) (hnone h hr he)
+    | some b₀ =>
+      obtain ⟨e, hemem, he2, he1⟩ := hsome h b₀ hr he
+      rw [← he1, ← List.inj_on_of_nodup_map hnd hmem hemem he2.symm]
+  | none =>
+    rw [hlook, PMF.mem_support_map_iff] at hv
+    obtain ⟨v', -, heq⟩ := hv
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨rfl, -, hbd⟩ := heq
+    have hnotmem : v' ∉ c0Forbidden s := by simpa [c0IsBadDigest] using hbd
+    exfalso
+    cases he : s.extracted with
+    | none => exact hnotmem (List.mem_append_left _ (by simp [hr, he]))
+    | some b₀ =>
+      obtain ⟨e, hemem, he2, _⟩ := hsome v' b₀ hr he
+      exact hnotmem (List.mem_append_right _ (List.mem_map.mpr ⟨e, hemem, he2⟩))
+
+/-- Opening the commitment preserves `C0Inv`. -/
+private theorem C0Inv.opened {s : C0Base} (hinv : C0Inv s) (b : Bool) :
+    C0Inv { s with recState := .opened b } :=
+  ⟨hinv.1, (fun _ h => by cases h), (fun _ _ h => by cases h)⟩
+
+/-- Delivering a commitment `c`, with the bit extracted from the cache, preserves `C0Inv`. -/
+private theorem C0Inv.deliverCommit {s : C0Base} (hinv : C0Inv s) (c : ℕ) :
+    C0Inv { s with recState := .committed c, extracted := findPreimageBit s.cache c } := by
+  refine ⟨hinv.1, ?_, ?_⟩
+  · rintro h hrec hext hm
+    obtain rfl := ROReceiverState.committed.inj hrec
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hm
+    have hfind : s.cache.find? (fun p => p.2 == e.2) = none := by
+      simpa [findPreimageBit] using hext
+    simpa using List.find?_eq_none.mp hfind e he
+  · intro h b₀ hrec hext
+    obtain rfl := ROReceiverState.committed.inj hrec
+    simp only [findPreimageBit, Option.map_eq_some_iff] at hext
+    obtain ⟨e, hfind, rfl⟩ := hext
+    exact ⟨e, List.mem_of_find?_eq_some hfind, by simpa using List.find?_some hfind, rfl⟩
 
 /-- Dropping the bad flag of the flagged game: its output marginal is that of the unflagged
 steps, in the real game (`isReal = true`) and in the ideal game (`isReal = false`) alike. -/
@@ -153,56 +291,24 @@ private theorem c0_real_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       · rw [corruptRouter_handle_inl_of_mem _ _ h0]
         erw [StateT.run_pure, Machine.closeEval_pure]
         simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
-      · have hhyb : ((roCommitHybrid saltBits κ {0}).handle (.inl (1, x))).run (.idle, s.recState) =
-            pure (match x, s.recState with
-              | .query, .committed _ => some .receipt
-              | .query, .opened b => some (.opened b)
-              | _, _ => none, (.idle, s.recState)) := by
-          cases x <;> cases s.recState <;> simp [roCommitHybrid, h1, StateT.run]
-        erw [closeEval_real_inl_pure saltBits outBits κ {0} h1 x (.idle, s.recState)
-          (.idle, s.recState) { secParam := κ, cache := s.cache } _ hhyb]
-        simp [c0Step, PMF.pure_map]
+      · cases x <;> cases hr : s.recState <;>
+        refine Eq.trans ?_
+          (closeEval_real_inl_pure saltBits outBits κ {0} h1 _ _ _ _ _ (by exact rfl)).symm <;>
+        simp [c0Step, hr, PMF.pure_map]
     · erw [closeEval_real_inr_inl]
       simp [c0Step, PMF.pure_map]
-    · cases q with
-      | readCommit =>
-        erw [closeEval_real_plainNet_pure saltBits outBits κ {0} _ (.idle, s.recState)
-          (.idle, s.recState) _ (.commitMsg none) (by simp [roCommitHybrid, StateT.run])]
-        simp [c0Step, PMF.pure_map]
-      | readOpen =>
-        erw [closeEval_real_plainNet_pure saltBits outBits κ {0} _ (.idle, s.recState)
-          (.idle, s.recState) _ (.openMsg none) (by simp [roCommitHybrid, StateT.run])]
-        simp [c0Step, PMF.pure_map]
-      | deliverCommit c =>
-        cases hr : s.recState with
-        | waiting =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ {0} _ (.idle, .waiting)
-            (.idle, .committed c) _ .ack (by simp [roCommitHybrid, h0, h1, StateT.run])]
-          simp [c0Step, hr, PMF.pure_map]
-        | committed h =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ {0} _ (.idle, .committed h)
-            (.idle, .committed h) _ .ack (by simp [roCommitHybrid, h1, StateT.run])]
-          simp [c0Step, hr, PMF.pure_map]
-        | opened b =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ {0} _ (.idle, .opened b)
-            (.idle, .opened b) _ .ack (by simp [roCommitHybrid, h1, StateT.run])]
-          simp [c0Step, hr, PMF.pure_map]
-      | deliverOpen o =>
-        cases hr : s.recState with
-        | waiting =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ {0} _ (.idle, .waiting)
-            (.idle, .waiting) _ .ack (by simp [roCommitHybrid, h1, StateT.run])]
-          simp [c0Step, hr, PMF.pure_map]
-        | committed h =>
-          erw [closeEval_real_deliverOpen_query saltBits outBits κ {0} h1 .idle h o
-            { secParam := κ, cache := s.cache } rfl (Or.inl h0)]
-          simp only [c0Step, hr, ↓reduceIte, decide_eq_true_eq, PMF.map_comp]
-          rw [← c0Eval_map_fst outBits κ o s, PMF.map_comp]
-          rfl
-        | opened b =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ {0} _ (.idle, .opened b)
-            (.idle, .opened b) _ .ack (by simp [roCommitHybrid, h1, StateT.run])]
-          simp [c0Step, hr, PMF.pure_map]
+    · cases q <;> cases hr : s.recState
+      case deliverOpen.committed o h =>
+        erw [closeEval_real_deliverOpen_query saltBits outBits κ {0} h1 .idle h o
+          { secParam := κ, cache := s.cache } rfl (Or.inl h0)]
+        simp only [c0Step, hr, ↓reduceIte, decide_eq_true_eq, PMF.map_comp]
+        rw [← c0Eval_map_fst outBits κ o s, PMF.map_comp]
+        rfl
+      -- Every other network message is a pure step of the receiver.
+      all_goals
+        refine Eq.trans ?_
+          (closeEval_real_plainNet_pure saltBits outBits κ {0} _ _ _ _ _ (by exact rfl)).symm
+        simp [c0Step, hr, PMF.pure_map]
     · erw [closeEval_real_roParty]
       rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · simp only [c0Step, h0, ↓reduceIte, PMF.map_comp]
@@ -246,56 +352,15 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
   have hpres : ∀ q s, inv s → ∀ a s',
       (a, s') ∈ ((c0Step false outBits κ q s).map (Prod.map id Prod.fst)).support → inv s' := by
     intro q s hs a s' hm
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
-        (simp only [c0Step, ↓reduceIte, one_ne_zero, PMF.pure_map, PMF.mem_support_pure_iff] at hm
-         obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs)
-    · simp only [c0Step, PMF.pure_map, PMF.mem_support_pure_iff] at hm
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-    · cases q with
-      | readCommit | readOpen =>
-        simp only [c0Step, PMF.pure_map, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-      | deliverCommit c =>
-        cases hr : s.recState with
-        | waiting =>
-          simp only [c0Step, hr, PMF.pure_map, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; intro b hb; cases hb
-        | committed h | opened b₀ =>
-          simp only [c0Step, hr, PMF.pure_map, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-      | deliverOpen o =>
-        cases hr : s.recState with
-        | waiting | opened b₀ =>
-          simp only [c0Step, hr, PMF.pure_map, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-        | committed h =>
-          simp only [c0Step, hr, Bool.false_eq_true, ↓reduceIte, PMF.map_comp,
-            PMF.mem_support_map_iff] at hm
-          obtain ⟨⟨v, cache', bad⟩, _, heq⟩ := hm
-          have hs' : s' = { s with
-              cache := cache'
-              recState := if decide (v = h ∧ s.extracted = some o.1) then .opened o.1
-                     else .committed h } := (congrArg Prod.snd heq).symm
-          rw [hs']
-          intro b hb
-          dsimp only at hb
-          by_cases hcond : v = h ∧ s.extracted = some o.1
-          · simp only [decide_eq_true hcond, ↓reduceIte, ROReceiverState.opened.injEq] at hb
-            rw [← hb]; exact hcond.2
-          · simp only [decide_eq_false hcond, Bool.false_eq_true, ↓reduceIte] at hb
-            cases hb
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · simp only [c0Step, ↓reduceIte, PMF.map_comp, PMF.mem_support_map_iff] at hm
-        obtain ⟨⟨v, cache', bad⟩, _, heq⟩ := hm
-        have hs' : s' = { s with cache := cache' } := (congrArg Prod.snd heq).symm
-        rw [hs']; exact hs
-      · simp only [c0Step, one_ne_zero, ↓reduceIte, PMF.pure_map, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-    · simp only [c0Step, PMF.map_comp, PMF.mem_support_map_iff] at hm
-      obtain ⟨⟨v, cache', bad⟩, _, heq⟩ := hm
-      have hs' : s' = { s with cache := cache' } := (congrArg Prod.snd heq).symm
-      rw [hs']; exact hs
+    obtain ⟨⟨a, s', b⟩, hm', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+    cases heq
+    rcases c0Step_support hm' with
+      ⟨rfl, -⟩ | ⟨-, c, rfl⟩ | ⟨q₀, v, cache', -, rfl | ⟨rfl, -, h | h⟩⟩
+    · exact hs
+    · intro b hb; cases hb
+    · exact hs
+    · cases h
+    · intro b hb; cases hb; exact h
   have hstep : ∀ q s, inv s →
       ((c0Step false outBits κ q s).map (Prod.map id Prod.fst)).map (fun (a, s') => (a, rep s')) =
       Machine.closeEval (((execMachine fcom.toProtocol (roCommitSim saltBits outBits) κ {0}).handle
@@ -308,83 +373,57 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
         erw [StateT.run_pure, Machine.closeEval_pure]
         simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
       · erw [closeEval_ideal_inl saltBits outBits κ {0} h1 x]
-        cases hr : s.recState with
-        | waiting =>
-          cases x <;> (simp [c0Step, hr, one_ne_zero, fcom, fcomVal, ValComState.stepInput,
-            ValComState.receiverView, StateT.run, ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
-        | committed h =>
-          cases x <;> (simp [c0Step, hr, one_ne_zero, fcom, fcomVal, ValComState.stepInput,
-            ValComState.receiverView, StateT.run, ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
-        | opened b =>
-          have hext : s.extracted = some b := hs b hr
-          cases x <;> (simp [c0Step, hr, hext, one_ne_zero, fcom, fcomVal, ValComState.stepInput,
-            ValComState.receiverView, StateT.run, ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
+        obtain ⟨cache, rec, ext⟩ := s
+        cases rec
+        case' opened b => obtain rfl := hs b rfl
+        all_goals cases x <;> (simp [c0Step, one_ne_zero, fcom, fcomVal, ValComState.stepInput,
+          ValComState.receiverView, StateT.run, ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
     · erw [closeEval_ideal_inr_inl]
       simp only [c0Step, PMF.pure_map]; rfl
-    · cases q with
-      | readCommit =>
+    · cases q <;> cases hr : s.recState
+      case deliverCommit.waiting c =>
         erw [Machine.closeEval_comp_handle]
-        simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, ↓reduceIte, StateT.run,
-          Machine.liftRightProgram_pure, c0Step]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map,
-          PMF.pure_map]; rfl
-      | readOpen =>
+        simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
+          StateT.run, c0Step, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
+        erw [Machine.runFrom_bind, Machine.closeEval_bind,
+          closeEval_ideal_queryNet_inl fcom κ {0} 0 _ .idle]
+        simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, StateT.run, eq_self,
+          ProbComp.eval_pure, PMF.pure_map]
+        erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+          closeEval_ideal_queryNet_inr fcom κ {0} .deliverCommit]
+        simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
+          ValComState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
+        erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+      case deliverOpen.committed o h =>
         erw [Machine.closeEval_comp_handle]
-        simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, ↓reduceIte, StateT.run,
-          Machine.liftRightProgram_pure, c0Step]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map,
-          PMF.pure_map]; rfl
-      | deliverCommit c =>
-        cases hr : s.recState with
-        | waiting =>
-          erw [Machine.closeEval_comp_handle]
-          simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
-            StateT.run, c0Step, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
+        simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
+          StateT.run, c0Step, Bool.false_eq_true, Machine.liftRightProgram_bind]
+        erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_simROEval]
+        simp only [PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.map_comp]
+        rw [← c0Eval_map_fst outBits κ o s, PMF.bind_map, PMF.map]
+        refine congrArg (PMF.bind _) (funext fun ⟨v, cache', bad⟩ => ?_)
+        dsimp only [Function.comp_apply, Prod.map]
+        by_cases hcond : v = h ∧ s.extracted = some o.1
+        · simp only [hcond.1, hcond.2, and_self, decide_true, ↓reduceIte,
+            Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
           erw [Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_ideal_queryNet_inl fcom κ {0} 0 _ .idle]
-          simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, StateT.run, eq_self,
-            ProbComp.eval_pure, PMF.pure_map]
+            closeEval_ideal_queryNet_inl fcom κ {0} 0 .openCom]
+          simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, ValComState.applyOpen,
+            StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_ideal_queryNet_inr fcom κ {0} .deliverCommit]
-          simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
-            ValComState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
+            closeEval_ideal_queryNet_inr fcom κ {0} .deliverOpen]
+          simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverOpen,
+            StateT.run, Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-        | committed h | opened b =>
-          erw [Machine.closeEval_comp_handle]
-          simp only [liftAdversary, Machine.liftRight, roCommitSim, h1, hr, ↓reduceIte, StateT.run,
-            Machine.liftRightProgram_pure, c0Step, PMF.pure_map, Prod.map]
+        · simp only [hcond, decide_false, Bool.false_eq_true, ↓reduceIte,
+            Machine.liftRightProgram_pure]
           erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-      | deliverOpen o =>
-        cases hr : s.recState with
-        | waiting | opened b =>
-          erw [Machine.closeEval_comp_handle]
-          simp only [liftAdversary, Machine.liftRight, roCommitSim, h1, hr, ↓reduceIte, StateT.run,
-            Machine.liftRightProgram_pure, c0Step, PMF.pure_map, Prod.map]
-          erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-        | committed h =>
-          erw [Machine.closeEval_comp_handle]
-          simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
-            StateT.run, c0Step, Bool.false_eq_true, Machine.liftRightProgram_bind]
-          erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_simROEval]
-          simp only [PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.map_comp]
-          rw [← c0Eval_map_fst outBits κ o s, PMF.bind_map, PMF.map]
-          refine congrArg (PMF.bind _) (funext fun ⟨v, cache', bad⟩ => ?_)
-          dsimp only [Function.comp_apply, Prod.map]
-          by_cases hcond : v = h ∧ s.extracted = some o.1
-          · simp only [hcond.1, hcond.2, and_self, decide_true, ↓reduceIte,
-              Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
-            erw [Machine.runFrom_bind, Machine.closeEval_bind,
-              closeEval_ideal_queryNet_inl fcom κ {0} 0 .openCom]
-            simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, ValComState.applyOpen,
-              StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
-            erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-              closeEval_ideal_queryNet_inr fcom κ {0} .deliverOpen]
-            simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverOpen,
-              StateT.run, Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
-            erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-          · simp only [hcond, decide_false, Bool.false_eq_true, ↓reduceIte,
-              Machine.liftRightProgram_pure]
-            erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+      -- The remaining network messages leave the simulator idle.
+      all_goals
+        erw [Machine.closeEval_comp_handle]
+        simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
+          StateT.run, Machine.liftRightProgram_pure, c0Step, PMF.pure_map, Prod.map]
+        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
     · erw [closeEval_ideal_roParty]
       rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · simp only [c0Step, h0, ↓reduceIte, PMF.map_comp]
@@ -414,131 +453,25 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
   let s₀ : C0Base × Bool := ({ cache := [], recState := .waiting, extracted := none }, false)
   let h₁ := OracleComp.withBadFlag (c0Step true outBits κ)
   let h₂ := OracleComp.withBadFlag (c0Step false outBits κ)
-  have hinv₁ : ∀ q st, C0Inv st → ¬OracleComp.FlagBad st → ∀ a st',
-      (a, st') ∈ (h₁ q st).support → ¬OracleComp.FlagBad st' → C0Inv st' := by
-    intro q ⟨s, flag⟩ hinv hnf a ⟨s', flag'⟩ hmem hnf'
-    have hfl : flag = false := Bool.eq_false_iff.mpr hnf
-    have hfl' : flag' = false := Bool.eq_false_iff.mpr hnf'
-    subst hfl; subst hfl'
-    have hstep_mem : (a, (s', false)) ∈ (c0Step true outBits κ q s).support := by
-      simpa [h₁, OracleComp.withBadFlag] using hmem
-    obtain ⟨hnd, hnone, hsome⟩ := hinv
-    have hc0 : ∀ {q₀ : ROCommitQuery} {v : ℕ} {cache' : List (ROCommitQuery × ℕ)},
-        (v, cache', false) ∈ (c0Eval outBits κ q₀ s).support →
-        (cache'.map Prod.snd).Nodup ∧
-        (∀ h, s.recState = .committed h → s.extracted = none → h ∉ cache'.map Prod.snd) ∧
-        (∀ h b₀, s.recState = .committed h → s.extracted = some b₀ →
-          ∃ e ∈ cache', e.2 = h ∧ e.1.1 = b₀) := by
-      intro q₀ v cache' hv
-      unfold c0Eval at hv
-      cases hlook : s.cache.lookup q₀ with
-      | some v₀ =>
-        rw [hlook, PMF.mem_support_pure_iff] at hv
-        obtain ⟨_, rfl, _⟩ := Prod.mk.inj hv
-        exact ⟨hnd, hnone, hsome⟩
-      | none =>
-        rw [hlook, PMF.mem_support_map_iff] at hv
-        obtain ⟨v', _, heq⟩ := hv
-        obtain ⟨rfl, h2⟩ := Prod.mk.inj heq
-        obtain ⟨rfl, hbd⟩ := Prod.mk.inj h2
-        have hnotmem : v' ∉ c0Forbidden s := by
-          simpa [c0IsBadDigest, decide_eq_false_iff_not] using hbd
-        refine ⟨?_, ?_, ?_⟩
-        · rw [List.map_cons, List.nodup_cons]
-          exact ⟨fun hmem' => hnotmem (List.mem_append_right _ hmem'), hnd⟩
-        · intro h hrec hext hmem'
-          rw [List.map_cons, List.mem_cons] at hmem'
-          rcases hmem' with rfl | hmem'
-          · exact hnotmem (List.mem_append_left _ (by simp [hrec, hext]))
-          · exact hnone h hrec hext hmem'
-        · intro h b₀ hrec hext
-          obtain ⟨e, he, he2, he1⟩ := hsome h b₀ hrec hext
-          exact ⟨e, List.mem_cons_of_mem _ he, he2, he1⟩
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
-        (simp only [c0Step, ↓reduceIte, one_ne_zero, PMF.mem_support_pure_iff] at hstep_mem
-         obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem
-         obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-         exact ⟨hnd, hnone, hsome⟩)
-    · simp only [c0Step, PMF.mem_support_pure_iff] at hstep_mem
-      obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-      exact ⟨hnd, hnone, hsome⟩
-    · cases q with
-      | readCommit | readOpen =>
-        simp only [c0Step, PMF.mem_support_pure_iff] at hstep_mem
-        obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-        exact ⟨hnd, hnone, hsome⟩
-      | deliverCommit c =>
-        cases hr : s.recState with
-        | waiting =>
-          simp only [c0Step, hr, PMF.mem_support_pure_iff] at hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-          refine ⟨hnd, ?_, ?_⟩
-          · intro h hrec hext hmem'
-            obtain rfl := ROReceiverState.committed.inj hrec
-            obtain ⟨e, he, rfl⟩ := List.mem_map.mp hmem'
-            have hfind : s.cache.find? (fun p => p.2 == e.2) = none := by
-              simpa [findPreimageBit] using hext
-            have hne := List.find?_eq_none.mp hfind e he
-            simp at hne
-          · intro h b₀ hrec hext
-            obtain rfl := ROReceiverState.committed.inj hrec
-            simp only [findPreimageBit, Option.map_eq_some_iff] at hext
-            obtain ⟨e, hfind, rfl⟩ := hext
-            exact ⟨e, List.mem_of_find?_eq_some hfind, by simpa using List.find?_some hfind, rfl⟩
-        | committed h | opened b =>
-          simp only [c0Step, hr, PMF.mem_support_pure_iff] at hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-          exact ⟨hnd, hnone, hsome⟩
-      | deliverOpen o =>
-        cases hr : s.recState with
-        | waiting | opened b =>
-          simp only [c0Step, hr, PMF.mem_support_pure_iff] at hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-          exact ⟨hnd, hnone, hsome⟩
-        | committed h =>
-          simp only [c0Step, hr, ↓reduceIte, PMF.mem_support_map_iff] at hstep_mem
-          obtain ⟨⟨v, cache', bad⟩, hv, heq⟩ := hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj heq
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs'
-          obtain ⟨hnd', hnone', hsome'⟩ := hc0 hv
-          refine ⟨hnd', ?_, ?_⟩
-          · intro h' hrec hext
-            by_cases hvh : v = h
-            · simp [hvh] at hrec
-            · simp only [hvh, decide_false, Bool.false_eq_true, ↓reduceIte,
-                ROReceiverState.committed.injEq] at hrec
-              subst hrec; exact hnone' h hr hext
-          · intro h' b₀ hrec hext
-            by_cases hvh : v = h
-            · simp [hvh] at hrec
-            · simp only [hvh, decide_false, Bool.false_eq_true, ↓reduceIte,
-                ROReceiverState.committed.injEq] at hrec
-              subst hrec; exact hsome' h b₀ hr hext
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · simp only [c0Step, ↓reduceIte, PMF.mem_support_map_iff] at hstep_mem
-        obtain ⟨⟨v, cache', bad⟩, hv, heq⟩ := hstep_mem
-        obtain ⟨_, hs'⟩ := Prod.mk.inj heq
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs'
-        exact hc0 hv
-      · simp only [c0Step, one_ne_zero, ↓reduceIte, PMF.mem_support_pure_iff] at hstep_mem
-        obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-        exact ⟨hnd, hnone, hsome⟩
-    · simp only [c0Step, PMF.mem_support_map_iff] at hstep_mem
-      obtain ⟨⟨v, cache', bad⟩, hv, heq⟩ := hstep_mem
-      obtain ⟨_, hs'⟩ := Prod.mk.inj heq
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs'
-      exact hc0 hv
+  have hinv₁ : ∀ q st, C0Inv st.1 → ¬OracleComp.FlagBad st → ∀ a st',
+      (a, st') ∈ (h₁ q st).support → ¬OracleComp.FlagBad st' → C0Inv st'.1 := by
+    rintro q ⟨s, flag⟩ hinv hnf a ⟨s', flag'⟩ hmem hnf'
+    obtain rfl := Bool.eq_false_iff.mpr hnf
+    obtain rfl := Bool.eq_false_iff.mpr hnf'
+    simp only [h₁, OracleComp.withBadFlag_false] at hmem
+    rcases c0Step_support hmem with ⟨rfl, -⟩ | ⟨-, c, rfl⟩ | ⟨q₀, v, cache', hv, rfl | ⟨rfl, -⟩⟩
+    · exact hinv
+    · exact hinv.deliverCommit c
+    · exact hinv.eval hv
+    · exact (hinv.eval hv).opened q₀.1
   have habsorb₁ : ∀ q st, OracleComp.FlagBad st → ∀ x ∈ (h₁ q st).support,
       OracleComp.FlagBad x.2 := (OracleComp.isFlagMonotone_withBadFlag _).absorb
-  have hagree : ∀ q st, C0Inv st → ¬OracleComp.FlagBad st → ∀ a st',
+  have hagree : ∀ q st, C0Inv st.1 → ¬OracleComp.FlagBad st → ∀ a st',
       ¬OracleComp.FlagBad st' → h₁ q st (a, st') = h₂ q st (a, st') := by
-    intro q ⟨s, flag⟩ hinv hnf a ⟨s', flag'⟩ hnf'
-    have hfl : flag = false := Bool.eq_false_iff.mpr hnf
-    have hfl' : flag' = false := Bool.eq_false_iff.mpr hnf'
-    subst hfl; subst hfl'
-    dsimp only [h₁, h₂]
-    rw [OracleComp.withBadFlag_false, OracleComp.withBadFlag_false]
+    rintro q ⟨s, flag⟩ hinv hnf a ⟨s', flag'⟩ hnf'
+    obtain rfl := Bool.eq_false_iff.mpr hnf
+    obtain rfl := Bool.eq_false_iff.mpr hnf'
+    simp only [h₁, h₂, OracleComp.withBadFlag_false]
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
     · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> rfl
     · rfl
@@ -549,178 +482,71 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
         cases hr : s.recState with
         | waiting | opened _ => simp [c0Step, hr]
         | committed h =>
-          obtain ⟨hnd, hnone, hsome⟩ := hinv
+          -- The two openings differ only on an unflagged answer `h`, where `C0Inv` has already
+          -- extracted the opened bit.
           dsimp only [c0Step]
-          rw [hr]
-          unfold c0Eval
-          cases hlook : s.cache.lookup o with
-          | some v =>
-            simp only [PMF.pure_map]
-            by_cases hvh : v = h
-            · subst hvh
-              have hmem : (o, v) ∈ s.cache := List.mem_of_lookup_eq_some hlook
-              have hvalmem : v ∈ s.cache.map Prod.snd := List.mem_map.mpr ⟨(o, v), hmem, rfl⟩
-              have hext : s.extracted = some o.1 := by
-                cases he : s.extracted with
-                | none => exact False.elim (hnone v hr he hvalmem)
-                | some b₀ =>
-                  obtain ⟨e, hemem, he2, he1⟩ := hsome v b₀ hr he
-                  have heq := List.inj_on_of_nodup_map hnd hmem hemem he2.symm
-                  rw [← he1, ← heq]
-              simp [hext]
-            · simp [hvh]
-          | none =>
-            simp only [PMF.map_comp, PMF.map_apply]
-            refine tsum_congr fun v => ?_
-            by_cases hbd : c0IsBadDigest s v = true
-            · have hne : ∀ (r₁ : ROReceiverState),
-                  (a, (s', false)) ≠ (.inr (.inl .ack),
-                    ({ s with cache := (o, v) :: s.cache, recState := r₁ },
-                      c0IsBadDigest s v)) := by
-                intro r₁ hEq
-                have hflagEq := congrArg (fun p : ROExecSpec _ × (C0Base × Bool) => p.2.2) hEq
-                simp [hbd] at hflagEq
-              simp [hne]
-            · have hnotmem : v ∉ c0Forbidden s := by
-                simpa [c0IsBadDigest, decide_eq_true_eq] using hbd
-              have hvh : v ≠ h := by
-                intro rfl
-                cases he : s.extracted with
-                | none => exact hnotmem (List.mem_append_left _ (by simp [hr, he]))
-                | some b₀ =>
-                  obtain ⟨e, hemem, he2, _⟩ := hsome v b₀ hr he
-                  exact hnotmem (List.mem_append_right _ (List.mem_map.mpr ⟨e, hemem, he2⟩))
-              simp [hvh]
+          rw [hr, PMF.map_apply, PMF.map_apply]
+          refine tsum_congr fun ⟨v, cache', bad⟩ => ?_
+          by_cases ht : (v, cache', bad) ∈ (c0Eval outBits κ o s).support
+          · cases bad
+            · by_cases hv : v = h
+              · subst hv
+                have he : s.extracted = some o.1 := hinv.extracted_eq hr ht
+                simp [he]
+              · simp [hv]
+            · simp
+          · simp [(PMF.apply_eq_zero_iff _ _).mpr ht]
     · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> rfl
     · rfl
-  have hinv0 : C0Inv s₀ := ⟨List.nodup_nil, (fun _ h => by cases h), (fun _ _ h => by cases h)⟩
-  have hclose := ProbOracleComp.closeTo_runWith_of_untilBad_inv h₁ h₂ C0Inv OracleComp.FlagBad
-    hinv₁ habsorb₁ hagree (Z κ z) hinv0 (by simp [OracleComp.FlagBad, s₀])
+  have hinv0 : C0Inv s₀.1 :=
+    ⟨List.nodup_nil, (fun _ h => by cases h), (fun _ _ h => by cases h)⟩
+  have hclose := ProbOracleComp.closeTo_runWith_of_untilBad_inv h₁ h₂ (fun st => C0Inv st.1)
+    OracleComp.FlagBad hinv₁ habsorb₁ hagree (Z κ z) hinv0 (by simp [OracleComp.FlagBad, s₀])
   let size : C0Base × Bool → ℕ := fun st => (c0Forbidden st.1).length
   have hstep_bad : ∀ q st, ¬OracleComp.FlagBad st →
       (h₁ q st).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤
         size st * ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := by
-    intro q ⟨s, flag⟩ hnf
-    have hfl : flag = false := Bool.eq_false_iff.mpr hnf
-    subst hfl
-    have heval : ∀ (q₀ : ROCommitQuery) (f : ℕ × List (ROCommitQuery × ℕ) × Bool →
-        ROExecSpec q × (C0Base × Bool)),
-        (∀ t, (f t).2.2 = t.2.2) →
-        ((c0Eval outBits κ q₀ s).map f).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤
-          size (s, false) * ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := by
-      intro q₀ f hf
-      unfold c0Eval
-      cases hlook : s.cache.lookup q₀ with
-      | some v =>
-        rw [PMF.pure_map, PMF.toOuterMeasure_pure_apply]
-        simp [OracleComp.FlagBad, hf]
-      | none =>
-        rw [PMF.map_comp, PMF.toOuterMeasure_map_apply]
-        have hset : (f ∘ fun v => (v, (q₀, v) :: s.cache, c0IsBadDigest s v)) ⁻¹'
-            {x | OracleComp.FlagBad x.2} = {v | v ∈ c0Forbidden s} := by
-          ext v; simp [OracleComp.FlagBad, hf, c0IsBadDigest]
-        rw [hset]
-        exact toOuterMeasure_dyadicSample_mem_list_le outBits κ (c0Forbidden s)
-    have hpure : ∀ (a : ROExecSpec q) (s' : C0Base),
-        (PMF.pure (a, (s', false))).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤
-          size (s, false) * ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := fun a s' => by
-      rw [PMF.toOuterMeasure_pure_apply]; simp [OracleComp.FlagBad]
-    dsimp only [h₁, OracleComp.withBadFlag]
-    simp only [Bool.false_or]
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
-        (dsimp only [c0Step]; simp only [↓reduceIte, one_ne_zero, PMF.pure_map]; exact hpure _ _)
-    · dsimp only [c0Step]; rw [PMF.pure_map]; exact hpure _ _
-    · cases q with
-      | readCommit | readOpen => dsimp only [c0Step]; rw [PMF.pure_map]; exact hpure _ _
-      | deliverCommit c =>
-        cases hr : s.recState <;> (dsimp only [c0Step]; rw [hr, PMF.pure_map]; exact hpure _ _)
-      | deliverOpen o =>
-        cases hr : s.recState with
-        | waiting | opened _ => dsimp only [c0Step]; rw [hr, PMF.pure_map]; exact hpure _ _
-        | committed h =>
-          dsimp only [c0Step]; rw [hr, PMF.map_comp]
-          exact heval o _ (fun _ => rfl)
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · dsimp only [c0Step]; simp only [↓reduceIte, PMF.map_comp]
-        exact heval q _ (fun _ => rfl)
-      · dsimp only [c0Step]; simp only [one_ne_zero, ↓reduceIte, PMF.pure_map]
-        exact hpure _ _
-    · dsimp only [c0Step]; rw [PMF.map_comp]
-      exact heval q _ (fun _ => rfl)
+    rintro q ⟨s, flag⟩ hnf
+    obtain rfl := Bool.eq_false_iff.mpr hnf
+    simp only [h₁, OracleComp.withBadFlag_false]
+    rcases c0Step_cases true outBits κ q s with ⟨a, s', he, -⟩ | ⟨q₀, f, he, hf⟩
+    · rw [he, PMF.toOuterMeasure_pure_apply]
+      simp [OracleComp.FlagBad]
+    rw [he]
+    unfold c0Eval
+    cases s.cache.lookup q₀ with
+    | some v =>
+      rw [PMF.pure_map, PMF.toOuterMeasure_pure_apply]
+      simp [OracleComp.FlagBad, (hf _).1]
+    | none =>
+      rw [PMF.map_comp, PMF.toOuterMeasure_map_apply]
+      have hset : (f ∘ fun v => (v, (q₀, v) :: s.cache, c0IsBadDigest s v)) ⁻¹'
+          {x | OracleComp.FlagBad x.2} = {v | v ∈ c0Forbidden s} := by
+        ext v; simp [OracleComp.FlagBad, (hf _).1, c0IsBadDigest]
+      rw [hset]
+      exact toOuterMeasure_dyadicSample_mem_list_le outBits κ (c0Forbidden s)
   have hgrow : ∀ q st, ¬OracleComp.FlagBad st → ∀ x ∈ (h₁ q st).support,
       ¬OracleComp.FlagBad x.2 → size x.2 ≤ size st + 1 := by
-    intro q ⟨s, flag⟩ hnf ⟨a, ⟨s', flag'⟩⟩ hmem hnf'
-    have hfl : flag = false := Bool.eq_false_iff.mpr hnf
-    have hfl' : flag' = false := Bool.eq_false_iff.mpr hnf'
-    subst hfl; subst hfl'
-    have hstep_mem : (a, (s', false)) ∈ (c0Step true outBits κ q s).support := by
-      simpa [h₁, OracleComp.withBadFlag] using hmem
-    have hlen_eval : ∀ {q₀ : ROCommitQuery} {v : ℕ} {cache' : List (ROCommitQuery × ℕ)} {b : Bool},
-        (v, cache', b) ∈ (c0Eval outBits κ q₀ s).support → cache'.length ≤ s.cache.length + 1 := by
-      intro q₀ v cache' b hv
-      unfold c0Eval at hv
-      cases hlook : s.cache.lookup q₀ with
-      | some v₀ =>
-        rw [hlook, PMF.mem_support_pure_iff] at hv
-        obtain ⟨_, rfl, _⟩ := Prod.mk.inj hv; omega
-      | none =>
-        rw [hlook, PMF.mem_support_map_iff] at hv
-        obtain ⟨v', _, heq⟩ := hv
-        obtain ⟨_, rfl, _⟩ := Prod.mk.inj heq; simp
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
-        (simp only [c0Step, ↓reduceIte, one_ne_zero, PMF.mem_support_pure_iff] at hstep_mem
-         obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem
-         obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-         exact Nat.le_succ _)
-    · simp only [c0Step, PMF.mem_support_pure_iff] at hstep_mem
-      obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem
-      obtain ⟨rfl, _⟩ := Prod.mk.inj hs'; exact Nat.le_succ _
-    · cases q with
-      | readCommit | readOpen =>
-        simp only [c0Step, PMF.mem_support_pure_iff] at hstep_mem
-        obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem
-        obtain ⟨rfl, _⟩ := Prod.mk.inj hs'; exact Nat.le_succ _
-      | deliverCommit c =>
-        cases hr : s.recState with
-        | waiting =>
-          simp only [c0Step, hr, PMF.mem_support_pure_iff] at hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-          dsimp only [size, c0Forbidden]
-          cases findPreimageBit s.cache c <;> simp [hr]
-        | committed h | opened b =>
-          simp only [c0Step, hr, PMF.mem_support_pure_iff] at hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem
-          obtain ⟨rfl, _⟩ := Prod.mk.inj hs'; exact Nat.le_succ _
-      | deliverOpen o =>
-        cases hr : s.recState with
-        | waiting | opened b =>
-          simp only [c0Step, hr, PMF.mem_support_pure_iff] at hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem
-          obtain ⟨rfl, _⟩ := Prod.mk.inj hs'; exact Nat.le_succ _
-        | committed h =>
-          simp only [c0Step, hr, ↓reduceIte, PMF.mem_support_map_iff] at hstep_mem
-          obtain ⟨⟨v, cache', bad⟩, hv, heq⟩ := hstep_mem
-          obtain ⟨_, hs'⟩ := Prod.mk.inj heq
-          obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-          have hl := hlen_eval hv
-          dsimp only [size, c0Forbidden]
-          by_cases hvh : v = h <;> cases s.extracted <;> simp [hr, hvh] <;> omega
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · simp only [c0Step, ↓reduceIte, PMF.mem_support_map_iff] at hstep_mem
-        obtain ⟨⟨v, cache', bad⟩, hv, heq⟩ := hstep_mem
-        obtain ⟨_, hs'⟩ := Prod.mk.inj heq; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-        have hl := hlen_eval hv
-        dsimp only [size, c0Forbidden]; simp; omega
-      · simp only [c0Step, one_ne_zero, ↓reduceIte, PMF.mem_support_pure_iff] at hstep_mem
-        obtain ⟨_, hs'⟩ := Prod.mk.inj hstep_mem
-        obtain ⟨rfl, _⟩ := Prod.mk.inj hs'; exact Nat.le_succ _
-    · simp only [c0Step, PMF.mem_support_map_iff] at hstep_mem
-      obtain ⟨⟨v, cache', bad⟩, hv, heq⟩ := hstep_mem
-      obtain ⟨_, hs'⟩ := Prod.mk.inj heq; obtain ⟨rfl, _⟩ := Prod.mk.inj hs'
-      have hl := hlen_eval hv
-      dsimp only [size, c0Forbidden]; simp; omega
+    rintro q ⟨s, flag⟩ hnf ⟨a, ⟨s', flag'⟩⟩ hmem hnf'
+    obtain rfl := Bool.eq_false_iff.mpr hnf
+    obtain rfl := Bool.eq_false_iff.mpr hnf'
+    simp only [h₁, OracleComp.withBadFlag_false] at hmem
+    rcases c0Step_support hmem with ⟨rfl, -⟩ | ⟨hr, c, rfl⟩ | ⟨q₀, v, cache', hv, rfl | ⟨rfl, -⟩⟩
+    · exact Nat.le_succ _
+    · dsimp only [size, c0Forbidden]
+      cases findPreimageBit s.cache c <;> simp [hr]
+    all_goals
+      have hl : cache'.length ≤ s.cache.length + 1 := by
+        unfold c0Eval at hv
+        cases hlook : s.cache.lookup q₀ <;> simp only [hlook, PMF.mem_support_pure_iff,
+          PMF.mem_support_map_iff] at hv
+        · obtain ⟨_, -, h⟩ := hv
+          simp only [Prod.mk.injEq] at h
+          obtain ⟨-, rfl, -⟩ := h
+          simp
+        · cases hv; omega
+      dsimp only [size, c0Forbidden]
+      cases s.recState <;> cases s.extracted <;> simp <;> omega
   have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le size (((2 : ℝ≥0∞) ^ outBits κ)⁻¹)
     hstep_bad hgrow ((hZ κ z).of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl)
     (s := s₀)

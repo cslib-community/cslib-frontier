@@ -117,6 +117,11 @@ variable {α : Type*}
 @[expose] def Connects (T : List (α × α)) (R : List α) : Prop :=
   ∀ a ∈ R, ∀ b ∈ R, Relation.EqvGen (fun x y => (x, y) ∈ T) a b
 
+/-- `T` connects `R` as soon as every terminal is connected to a common hub `c`. -/
+theorem connects_of_forall_eqvGen {T : List (α × α)} {R : List α} {c : α}
+    (h : ∀ a ∈ R, Relation.EqvGen (fun x y => (x, y) ∈ T) a c) : Connects T R :=
+  fun a ha b hb => .trans _ _ _ (h a ha) (.symm _ _ (h b hb))
+
 /-- The cost of an edge list. -/
 @[expose] def edgeCost (δ : α → α → ℕ) (T : List (α × α)) : ℕ :=
   (T.map fun e => δ e.1 e.2).sum
@@ -332,13 +337,8 @@ theorem eqvGen_filter_of_invariant {T : List (α × α)} {P : α → Bool}
     (hinv : ∀ e ∈ T, P e.1 = P e.2) {a b : α}
     (hab : Relation.EqvGen (fun x y => (x, y) ∈ T) a b) (ha : P a = true) :
     Relation.EqvGen (fun x y => (x, y) ∈ T.filter fun e => P e.1) a b := by
-  have hP : ∀ u v, Relation.EqvGen (fun x y => (x, y) ∈ T) u v → P u = P v := by
-    intro u v huv
-    induction huv with
-    | rel x y hxy => exact hinv (x, y) hxy
-    | refl => rfl
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  have hP : ∀ u v, Relation.EqvGen (fun x y => (x, y) ∈ T) u v → P u = P v := fun _ _ huv =>
+    congrArg (Quot.lift P fun x y h => hinv (x, y) h) (Quot.eqvGen_sound huv)
   induction hab with
   | rel x y hxy => exact .rel _ _ (List.mem_filter.mpr ⟨hxy, ha⟩)
   | refl => exact .refl _

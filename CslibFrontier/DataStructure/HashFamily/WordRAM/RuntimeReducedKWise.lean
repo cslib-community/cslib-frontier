@@ -675,7 +675,8 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
     have hcode : RCode.ofCode (resampleHashCode9.rename f9) =
         resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal := by
       dsimp only [resampleHashCode9, resampleHashCode, randFillRLoop, randFillRBody,
-        Tabulation.randFillLoop, Tabulation.randFillBody, Code.rename, Cond.rename, RCode.ofCode]
+        Tabulation.randFillLoop, Tabulation.randFillBody, Code.rename, Cslib.Program.Code.map,
+        GenericOp.rename, Sum.map_inl, Sum.map_inr, Cond.rename, RCode.ofCode]
       simp only [hop]
       rfl
     exact hcode ▸ ExecRCodeDist.of_execRandBounded_rename_le hf9 hL (by omega) hb9

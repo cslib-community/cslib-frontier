@@ -552,6 +552,21 @@ theorem Occupied.of_mem_children {c : BPlusTree α β} (h : Occupied t tr)
   mem_children_cases hc (fun _ _ htr hc => hc ▸ (htr ▸ h).first)
     fun _ _ _ htr he hc => hc ▸ (htr ▸ h).of_mem_rest he
 
+/-- Every leaf of an occupied tree has at least `t - 1` entries. -/
+theorem Occupied.le_length_of_mem_leaves (h : Occupied t tr) :
+    ∀ l ∈ tr.leaves, t - 1 ≤ l.length := by
+  induction tr with
+  | leaf entries =>
+    have := h.le_width
+    simp only [leaves_leaf, List.mem_singleton, width_leaf] at this ⊢
+    rintro _ rfl
+    exact this
+  | node first rest ih₁ ih₂ =>
+    simp only [leaves_node, leavesRest_eq_flatMap, List.mem_append, List.mem_flatMap]
+    rintro l (hl | ⟨e, he, hl⟩)
+    · exact ih₁ h.first l hl
+    · exact ih₂ e he (h.of_mem_rest he) l hl
+
 end Inversion
 
 section LinearOrder

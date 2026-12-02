@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.PadBlocks
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Foundations.Data.List.ModifyLast
 public import Cslib.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Randomized prefix-free encodings
@@ -20,8 +23,8 @@ Boneh and Shoup turn a PRF that is secure only on prefix-free query sets into a 
 by encoding its inputs with a keyed encoding that is prefix-free with high probability
 ([BonehShoup2023], §6.7, pp. 236–237, and §6.10, p. 242). This file defines the notion and proves
 collision bounds for last-block masking, CMAC's encoding, and a uniform appended block. The
-appended-block lemma is a step toward Exercise 6.15. The exercise's source check and registration
-are tracked in #5801 along with the PRF composition theorem, Theorem 6.9.
+appended-block lemma is Exercise 6.15. The PRF composition theorem (Theorem 6.9) remains
+tracked in #5801.
 
 ## Main definitions
 
@@ -36,13 +39,18 @@ are tracked in #5801 along with the PRF composition theorem, Theorem 6.9.
 
 ## Main results
 
+* `IsRandPrefixFreeEncoding.prob_prefixCompatible_of_independent_messages_le`: for at most
+  `Q` distinct messages drawn independently of the key, a prefix-compatible pair occurs with
+  probability at most `(Q.choose 2) * ε`.
 * `isRandPrefixFreeEncoding_modifyLast_add`: adding a uniform key to the last block of a
   non-empty message, `rpf(k, (a₁, …, aᵥ)) = (a₁, …, aᵥ₋₁, aᵥ ⊕ k)`, is a randomized
   `1/|X|`-prefix-free encoding (§6.7, "A simple rpf").
 * `isRandPrefixFreeEncoding_append_singleton`: appending a uniform block is randomized
-  `1/|X|`-prefix-free, including for the empty message. This is a step toward Exercise 6.15.
+  `1/|X|`-prefix-free, including for the empty message (Exercise 6.15).
 * `isRandPrefixFreeEncoding_cmacRpf`: for `0 < n` and two independent uniform keys, CMAC's
   encoding is randomized `2⁻ⁿ`-prefix-free.
+* `IsRandPrefixFreeEncoding.flatMap_ofFn`: concatenating positive-width output blocks preserves
+  the randomized prefix-free bound.
 * `length_cmacRpf_le`: for `0 < n` and `1 ≤ ℓ`, CMAC's encoding of a message of at most `nℓ` bits
   has at most `ℓ` blocks, the book's codomain.
 
@@ -106,6 +114,17 @@ theorem comp_injective (h : IsRandPrefixFreeEncoding seed rpf ε) {e : M' → M}
     (he : Function.Injective e) : IsRandPrefixFreeEncoding seed (fun k m => rpf k (e m)) ε :=
   ⟨fun k m => h.ne_nil k (e m), fun _ _ hm => h.prob_le (he.ne hm)⟩
 
+/-- Concatenating positive-width output blocks preserves randomized prefix-freeness. -/
+theorem flatMap_ofFn {n : ℕ} {rpf : K → M → List (BitString n)}
+    (h : IsRandPrefixFreeEncoding seed rpf ε) (hn : 0 < n) :
+    IsRandPrefixFreeEncoding seed (fun k m => (rpf k m).flatMap List.ofFn) ε := by
+  refine ⟨fun k m hnil => h.ne_nil k m ?_, fun _ _ hne => ?_⟩
+  · apply List.prefix_nil.mp
+    apply (BitString.flatMap_ofFn_prefix_iff hn).mp
+    rw [hnil]
+    exact List.nil_prefix
+  · simpa only [PrefixCompatible, BitString.flatMap_ofFn_prefix_iff hn] using h.prob_le hne
+
 /-- For a uniform key on a finite type, it suffices to count: if at most `c` keys make the
 encodings of any two distinct messages prefix-compatible, the encoding is `c / |K|`-prefix-free. -/
 theorem of_card_le [Fintype K] [Nonempty K] [DecidableEq X] (hne : ∀ k m, rpf k m ≠ []) {c : ℕ}
@@ -116,6 +135,27 @@ theorem of_card_le [Fintype K] [Nonempty K] [DecidableEq X] (hne : ∀ k m, rpf 
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, div_eq_mul_inv]
   gcongr
   exact_mod_cast hc m₀ m₁ hm
+
+/-- Union-bound step toward the ideal game in [BonehShoup2023], v0.6, equation (6.26),
+printed p. 238. Draw a set of at most `Q` distinct messages and independently draw the encoding
+key. The probability that some pair has prefix-compatible encodings is at most
+`(Q.choose 2) * ε`. The transcript law may be arbitrary. This bounds the event once independence
+has been established in the PRF game (tracked in issue #5801). -/
+theorem prob_prefixCompatible_of_independent_messages_le (h : IsRandPrefixFreeEncoding seed rpf ε)
+    (messages : PMF (Finset M)) (Q : ℕ) (hQ : ∀ s ∈ messages.support, s.card ≤ Q) :
+    (messages.bind fun s => seed.map (s, ·)).toOuterMeasure
+      {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
+        PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
+  rw [PMF.toOuterMeasure_bind_apply]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_support messages fun s hs => ?_
+  rw [PMF.toOuterMeasure_map_apply]
+  refine (Cslib.Probability.PMF.toOuterMeasure_exists_pair_le seed s
+    (fun k a b => PrefixCompatible (rpf k a) (rpf k b))
+    (fun k a b => (prefixCompatible_comm (rpf k a) (rpf k b)).mp)
+    (fun _ _ _ _ hne => h.prob_le hne)).trans ?_
+  have hcard : (s.card.choose 2 : ℝ≥0∞) ≤ Q.choose 2 := by
+    exact_mod_cast Nat.choose_le_choose 2 (hQ s hs)
+  exact mul_le_mul_left hcard ε
 
 end IsRandPrefixFreeEncoding
 
@@ -195,9 +235,8 @@ theorem isRandPrefixFreeEncoding_modifyLast_add (X : Type*) [Fintype X] [Nonempt
 
 /-! ### Appending a uniform block -/
 
-/-- Appending a uniform block gives randomized `1/|X|`-prefix-freeness, a library step toward
-[BonehShoup2023], v0.6, Exercise 6.15 (printed p. 250). Independent source verification and
-registration of the exercise are tracked in #5801.
+/-- Appending a uniform block gives randomized `1/|X|`-prefix-freeness
+([BonehShoup2023], v0.6, Exercise 6.15, printed p. 250).
 
 The lemma holds on all lists over a nonempty finite block alphabet `X`, including the book's
 lists of length at most `ℓ`. Appending one block makes each encoding nonempty and increases
