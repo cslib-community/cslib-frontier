@@ -73,7 +73,7 @@ bounds all prefixes of the composed machine. The bounded component laws imply th
 distribution and cover correlated choices and challenges in either world. -/
 theorem modLeveledGameMachine_spec {kp kr : ℕ} {P R : Type}
     (preparer : MultiTapeTM kp Bool P) (replay : MultiTapeTM kr Bool R) (world : Bool)
-    {n pkBound tp sp tr sr : ℕ}
+    {n pkBound ctBound stateBound tp sp tr sr : ℕ}
     (hp : preparer.ComputesInTimeAndSpace (encUnary n)
       (encModLeveledSamplerInput
         (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n)) tp sp)
@@ -87,14 +87,14 @@ theorem modLeveledGameMachine_spec {kp kr : ℕ} {P R : Type}
     (hencrypt : ∀ pk, pk.length ≤ pkBound → ∀ message,
       ProbComp.eval (E.encrypt n pk message) =
         (BitString.uniformList (qE n)).map (evalE (n, pk, message)) ∧
-      ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support, ciphertext.length ≤ qE n)
+      ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support, ciphertext.length ≤ ctBound)
     (hchoose : ∀ artifact, (encPublicKey artifact).length ≤
-        publicKeyLengthBound (D n) (C n) pkBound (qE n) →
+        publicKeyLengthBound (D n) (C n) pkBound ctBound →
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList (qCh n)).map (evalCh (n, encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        chosen.2.length ≤ qCh n)
-    (hguess : ∀ state ciphertext, state.length ≤ qCh n → ciphertext.length ≤ qE n + 1 →
+        chosen.2.length ≤ stateBound)
+    (hguess : ∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
       ProbComp.eval (adversary.guess n state ciphertext) =
         (BitString.uniformList (qGu n)).map (evalGu (n, state, ciphertext))) :
     let data := ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n

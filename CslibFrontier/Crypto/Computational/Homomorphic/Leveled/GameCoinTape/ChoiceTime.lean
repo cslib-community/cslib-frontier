@@ -391,8 +391,11 @@ theorem exists_choose_dispatch_bound :
     apply Nat.pow_le_pow_left
     simp only [encModLeveledSelectorInput, selectorInput, length_encProd]
     omega
-  refine (hraw.mono 64 (fun x => ?_) (fun x => ?_)).of_enc_eq fun x => ?_
-  · have h := hwle x
+  refine (hraw.mono 64 ?_ ?_).of_enc_eq (fun x =>
+    congrArg (Encryption.encChoiceOut encBool) (choose_eq_dispatch evalK evalE evalCh x))
+  all_goals
+    intro x
+    have h := hwle x
     by_cases h₁ : (selectorTag (selectorInput x)).1 = true <;>
       by_cases h₂ : (selectorTag (selectorInput x)).2 = true <;>
       dsimp only [Function.comp_apply, ChoiceInput.targetKey, ChoiceInput.tape, choiceBranchCost,
@@ -400,15 +403,6 @@ theorem exists_choose_dispatch_bound :
         encModLeveledChoiceReplay] at h h₁ h₂ ⊢ <;>
       simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ <;>
       simp only [h₁, h₂, Bool.false_eq_true, ite_true, ite_false] <;> omega
-  · have h := hwle x
-    by_cases h₁ : (selectorTag (selectorInput x)).1 = true <;>
-      by_cases h₂ : (selectorTag (selectorInput x)).2 = true <;>
-      dsimp only [Function.comp_apply, ChoiceInput.targetKey, ChoiceInput.tape, choiceBranchCost,
-        P, selectorInput, linkJob, zeroInput,
-        encModLeveledChoiceReplay] at h h₁ h₂ ⊢ <;>
-      simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ <;>
-      simp only [h₁, h₂, Bool.false_eq_true, ite_true, ite_false] <;> omega
-  · exact congrArg (Encryption.encChoiceOut encBool) (choose_eq_dispatch evalK evalE evalCh x)
 
 end ModLeveledGameParameters
 

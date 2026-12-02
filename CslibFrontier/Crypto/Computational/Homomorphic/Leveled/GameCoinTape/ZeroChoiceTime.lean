@@ -85,7 +85,7 @@ theorem ModLeveledGameParameters.exists_zeroChoice_comp :
       (TA SA : ModLeveledChoiceJob → ℕ) (TC SC : (ℕ × List Bool) × List Bool → ℕ),
       ComputableInO (fun j => j.zeroArtifact evalK evalE) encModLeveledChoiceJob
         (encProd encUnary encPublicKey) TA SA →
-      ComputableInO (fun x => evalCh x.1 x.2) (encProd (encProd encUnary encBits) encBits)
+      ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
       let cost := fun x : ModLeveledGameParameters × List Bool × List Bool =>
         (encModLeveledChoiceReplay x).length +
@@ -136,14 +136,16 @@ theorem ModLeveledGameParameters.exists_zeroChoice_comp :
 /-- Maximum secret width on the adjacent pairs. -/
 @[expose] def ModLeveledChoiceJob.zeroWidth (j : ModLeveledChoiceJob)
     (keys : List (List Bool × List Bool)) : ℕ :=
-  listMax (fun edge => edge.1.2.length) (j.zeroEdges keys)
+  listMax (fun ((_, secret), _) => secret.length) (j.zeroEdges keys)
 
 /-- Maximum cost on an actual encrypted bit and a seed of the allocated width. Edges with an
 empty source secret execute no encryption. -/
 @[expose] noncomputable def ModLeveledChoiceJob.zeroLinkMax (j : ModLeveledChoiceJob)
     (keys : List (List Bool × List Bool)) (f : (ℕ × List Bool × Bool) × List Bool → ℕ) : ℕ :=
-  listMax (fun edge => listMax (fun bit => (BitString.wordsOfLength j.primitive.encCoins).sup
-    (fun seed => f ((j.primitive.n, edge.2.1, bit), seed))) (List.replicate edge.1.2.length false))
+  listMax (fun ((_, secret), pk, _) => listMax (fun bit =>
+    (BitString.wordsOfLength j.primitive.encCoins).sup
+      (fun seed => f ((j.primitive.n, pk, bit), seed)))
+    (List.replicate secret.length false))
     (j.zeroEdges keys)
 
 private theorem le_zeroLinkMax (j : ModLeveledChoiceJob) (keys : List (List Bool × List Bool))
@@ -184,7 +186,7 @@ theorem exists_zeroLinkChoose_time_bound :
         TK SK →
       ComputableInO (fun x => evalE x.1 x.2) (encProd (encKeyedInput encBool) encBits)
         encBits TE SE →
-      ComputableInO (fun x => evalCh x.1 x.2) (encProd (encProd encUnary encBits) encBits)
+      ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
       let job := fun x : ModLeveledGameParameters × List Bool × List Bool =>
         x.1.zeroChoiceJob x.2.1 x.2.2
@@ -423,10 +425,11 @@ theorem ModLeveledGameParameters.zeroChoice_bounds_of_allocated (p : ModLeveledG
     let m := p.primitive
     let j := p.zeroChoiceJob target.1 payload
     let keys := j.zeroKeys evalK
-    let arg := p.zeroChoiceArg evalK evalE target.1 payload
+    let ((_, artifact), suffix) := p.zeroChoiceArg evalK evalE target.1 payload
     j.zeroSize evalK evalE ≤
         100 * (m.n + m.indexCoins + m.depth + m.capacity + m.keyCoins + m.encCoins + K + L + 1)^3 ∧
-      arg.1.2.length ≤ publicKeyLengthBound m.depth m.capacity K L ∧ arg.2.length = p.chooseCoins ∧
+      artifact.length ≤ publicKeyLengthBound m.depth m.capacity K L ∧
+      suffix.length = p.chooseCoins ∧
       ∀ (f : (ℕ × List Bool × Bool) × List Bool → ℕ) (bound : ℕ),
         (∀ pk : List Bool, pk.length ≤ K → ∀ b (seed : List Bool), seed.length = m.encCoins →
           f ((m.n, pk, b), seed) ≤ bound) →

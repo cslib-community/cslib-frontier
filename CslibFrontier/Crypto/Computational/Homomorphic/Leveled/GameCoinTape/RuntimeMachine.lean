@@ -45,20 +45,18 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
     ComputableInO (fun x => evalK x.1 x.2) (encProd encUnary encBits) (encProd encBits encBits)
       TK SK →
     ComputableInO (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun x => evalCh x.1 x.2) (encProd (encProd encUnary encBits) encBits)
+    ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
     ComputableInO (fun x => evalGu x.1 x.2) (encProd (encKeyedInput encBits) encBits)
       encBool TG SG →
     (∀ n, ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n)) →
     (∀ n (seed : List Bool), seed.length = qK n →
       TK (n, seed) ≤ tK n ∧ SK (n, seed) ≤ sK n) →
-    (∀ n (pk : List Bool), pk.length ≤ K n → ∀ b,
-      ∀ ct ∈ (ProbComp.eval (E.encrypt n pk b)).support, ct.length ≤ L n) →
-    (∀ n, ModLeveledGuessInput.ComponentBounds E adv (m n) (K n) (qCh n) (qGu n)
-      (min (V n) (qCh n)) (tCh n) (tE n) (tGu n) evalCh evalE TC TE TG) →
-    (∀ n, ModLeveledGuessInput.ComponentBounds E adv (m n) (K n) (qCh n) (qGu n)
-      (min (V n) (qCh n)) (sCh n) (sE n) (sGu n) evalCh evalE SC SE SG) →
-    (∀ n (state ct : List Bool), state.length ≤ qCh n → ct.length ≤ qE n + 1 →
+    (∀ n, ModLeveledGuessInput.ComponentBounds E adv (m n) (K n) (L n) (qCh n) (qGu n)
+      (V n) (tCh n) (tE n) (tGu n) evalCh evalE TC TE TG) →
+    (∀ n, ModLeveledGuessInput.ComponentBounds E adv (m n) (K n) (L n) (qCh n) (qGu n)
+      (V n) (sCh n) (sE n) (sGu n) evalCh evalE SC SE SG) →
+    (∀ n (state ct : List Bool), state.length ≤ V n → ct.length ≤ L n + 1 →
       ProbComp.eval (adv.guess n state ct) = (BitString.uniformList (qGu n)).map
         (evalGu (n, state, ct))) →
     ∃ (cp kp : ℕ) (P : Type) (_ : Finite P) (preparer : MultiTapeTM kp Bool P),
@@ -86,14 +84,14 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
   obtain ⟨F, hF, replayBound⟩ := exists_modLeveledGame_replay_bound
   refine ⟨F, hF, ?_⟩
   intro E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V TK SK TE SE TC SC TG SG
-    tK sK tE sE tCh sCh tGu sGu tp sp m prep key encrypt choose guess keyLaw keyClock ctSize
+    tK sK tE sE tCh sCh tGu sGu tp sp m prep key encrypt choose guess keyLaw keyClock
     timeBounds spaceBounds guessLaw
   obtain ⟨cp, ⟨kp, P, hP, preparer, hprep⟩, _⟩ := prep
   refine ⟨cp, kp, P, hP, preparer, hprep, ?_⟩
   intro world
   have hr := replayBound E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
     TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu key encrypt choose guess
-    keyLaw keyClock ctSize timeBounds spaceBounds world
+    keyLaw keyClock timeBounds spaceBounds world
   obtain ⟨cr, kr, R, hR, replay, run⟩ := exists_modLeveledGameMachine_of_allocated
     (E := E) (adversary := adv)
     (T := fun n => allocatedCost F true (m n) (qCh n) (qGu n) (K n) (L n) (V n)
@@ -103,9 +101,6 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
   refine ⟨cr, kr, R, hR, replay, ?_⟩
   intro n
   have h := timeBounds n
-  apply run n (K n) _ _ (hprep n) (keyLaw n) h.keys h.encrypt _ (guessLaw n)
-  intro artifact ha
-  have hc := h.choose artifact ha
-  exact ⟨hc.1, fun chosen hs => (hc.2 chosen hs).trans (Nat.min_le_right _ _)⟩
+  exact run n (K n) _ _ (hprep n) (keyLaw n) h.keys h.encrypt h.choose (guessLaw n)
 
 end Cslib.Crypto.Homomorphic.Leveled

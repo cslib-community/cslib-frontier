@@ -61,7 +61,7 @@ theorem exists_modLeveledGameMachine_of_allocated {kp : ℕ} {P : Type}
         modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world a.n a.tape)
       (encModLeveledAllocatedTape i D C qK qE qCh qGu) encBool (fun a => T a.n) (fun a => S a.n)) :
     ∃ (c kr : ℕ) (R : Type) (_ : Finite R) (replay : MultiTapeTM kr Bool R),
-      ∀ (n pkBound tp sp : ℕ),
+      ∀ (n pkBound tp sp : ℕ) {ctBound stateBound : ℕ},
       preparer.ComputesInTimeAndSpace (encUnary n)
         (encModLeveledSamplerInput (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n))
         tp sp →
@@ -71,14 +71,15 @@ theorem exists_modLeveledGameMachine_of_allocated {kp : ℕ} {P : Type}
       (∀ pk, pk.length ≤ pkBound → ∀ message,
         ProbComp.eval (E.encrypt n pk message) =
           (BitString.uniformList (qE n)).map (evalE (n, pk, message)) ∧
-        ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support, ciphertext.length ≤ qE n) →
+        ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support,
+          ciphertext.length ≤ ctBound) →
       (∀ artifact, (encPublicKey artifact).length ≤
-          publicKeyLengthBound (D n) (C n) pkBound (qE n) →
+          publicKeyLengthBound (D n) (C n) pkBound ctBound →
         ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
           (BitString.uniformList (qCh n)).map (evalCh (n, encPublicKey artifact)) ∧
         ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-          chosen.2.length ≤ qCh n) →
-      (∀ state ciphertext, state.length ≤ qCh n → ciphertext.length ≤ qE n + 1 →
+          chosen.2.length ≤ stateBound) →
+      (∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
         ProbComp.eval (adversary.guess n state ciphertext) =
           (BitString.uniformList (qGu n)).map (evalGu (n, state, ciphertext))) →
       let data := ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n
@@ -96,7 +97,7 @@ theorem exists_modLeveledGameMachine_of_allocated {kp : ℕ} {P : Type}
         ((kr + 2 + kp + 2) * (2 * max (max sp replaySpace) (width + 2) + 1)) := by
   obtain ⟨c, ⟨kr, R, hR, replay, hrun⟩, _⟩ := hr
   refine ⟨c, kr, R, hR, replay, ?_⟩
-  intro n pkBound tp sp hp hkey hkeys hencrypt hchoose hguess
+  intro n pkBound tp sp ctBound stateBound hp hkey hkeys hencrypt hchoose hguess
   apply modLeveledGameMachine_spec preparer replay world hp _ hkey hkeys hencrypt hchoose hguess
   dsimp only
   intro tape hlength

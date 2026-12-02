@@ -374,7 +374,7 @@ example (bit : Bool) (n : ℕ) (tape : List Bool) (htape : tape.length = 24) :
         (fun _ => 2) (fun _ => 2) adversary).choose n key.1)).support ∧
       paddedEncrypt (n, key.1, message) ((tape.drop 12).take 2) ∈
         (ProbComp.eval (fixture.encrypt n key.1 message)).support := by
-  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2) (stateBound := 1)
+  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2)
     fixture adversary
     (fun _ _ => key) paddedEncrypt evaluateChoose (fun _ => 1) (fun _ => 2) (fun _ => 2)
     (fun _ => 0) (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n 1 ?_ ?_ ?_ ?_ tape htape
@@ -392,13 +392,7 @@ example (bit : Bool) (n : ℕ) (tape : List Bool) (htape : tape.length = 24) :
         PMF.mem_support_map_iff] at hct
       obtain ⟨seed, hseed, rfl⟩ := hct
       simp [evaluateEncrypt, BitString.length_of_mem_support_uniformList hseed]
-  · intro artifact _
-    refine ⟨choose_law n artifact, ?_⟩
-    intro chosen hchosen
-    simp only [adversary, ProbComp.eval_map, BitString.eval_sampleList,
-      PMF.mem_support_map_iff] at hchosen
-    obtain ⟨seed, hseed, rfl⟩ := hchosen
-    exact (BitString.length_of_mem_support_uniformList hseed).le
+  · exact fun artifact _ => choose_law n artifact
 
 example : (List.take 0 ([] : List Bool)).length = 0 ∧
     (List.take 0 ([] : List Bool)).length = 0 ∧
@@ -424,7 +418,7 @@ example (D C : ℕ) (bit : Bool) (n : ℕ) (tape : List Bool)
         (fun _ => D) (fun _ => C) adversary).choose n [])).support ∧
       paddedEncrypt (n, [], message) ((tape.drop q).take 2) ∈
         (ProbComp.eval (emptyFixture.encrypt n [] message)).support := by
-  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2) (stateBound := 1)
+  refine Leveled.modLeveledGameCoins_intermediate_support (ctBound := 2)
     emptyFixture adversary
     (fun _ _ => ([], [])) paddedEncrypt evaluateChoose (fun _ => 1) (fun _ => D) (fun _ => C)
     (fun _ => 0) (fun _ => 2) (fun _ => 1) (fun _ => 1) bit n 0 ?_ ?_ ?_ ?_ tape htape
@@ -443,13 +437,7 @@ example (D C : ℕ) (bit : Bool) (n : ℕ) (tape : List Bool)
         PMF.mem_support_map_iff] at hct
       obtain ⟨seed, hseed, rfl⟩ := hct
       simp [evaluateEncrypt, BitString.length_of_mem_support_uniformList hseed]
-  · intro artifact _
-    refine ⟨choose_law n artifact, ?_⟩
-    intro chosen hchosen
-    simp only [adversary, ProbComp.eval_map, BitString.eval_sampleList,
-      PMF.mem_support_map_iff] at hchosen
-    obtain ⟨seed, hseed, rfl⟩ := hchosen
-    exact (BitString.length_of_mem_support_uniformList hseed).le
+  · exact fun artifact _ => choose_law n artifact
 
 -- The fallback consumes the first guess bit after the challenge; the final bit is padding.
 example (world : Bool) :

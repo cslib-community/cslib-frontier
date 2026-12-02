@@ -153,7 +153,7 @@ theorem exists_choiceCost :
     ComputableInO (fun a => evalK a.1 a.2) (encProd encUnary encBits) (encProd encBits encBits)
       TK SK →
     ComputableInO (fun a => evalE a.1 a.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun a => evalCh a.1 a.2) (encProd (encProd encUnary encBits) encBits)
+    ComputableInO (fun a => evalCh a.1 a.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
     ComputableInO (fun x : ChoiceInput => x.1.choose evalK evalE evalCh x.2.1 x.2.2)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)

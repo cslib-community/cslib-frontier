@@ -26,17 +26,6 @@ namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Turing.MultiTapeTM
 
-/-- The original guess's native splice and adaptive test costs in either resource. -/
-@[expose] noncomputable def ModLeveledGuessInput.componentCost (P D : ℕ → ℕ) (time : Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
-    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
-    (G : (ℕ × List Bool × List Bool) × List Bool → ℕ) (x : ModLeveledGuessInput) : ℕ :=
-  cost D (fun j => P (encModLinkGuessJob j).length *
-    (j.encryptionMax (fun p => (evalE p.1 p.2).length) + 1) +
-      if time then ModLinkGuessJob.countBound (Scheme.linkStateDecoder.decode j.saved) j.keyWidth *
-        j.encryptionMax E else j.encryptionMax E) G (testCost evalCh evalE C E G) evalE x
-
 namespace ModLeveledGameParameters
 
 /-- One resource of the outer game, following its actual sequence of component arguments. -/
@@ -76,7 +65,7 @@ theorem exists_replayCost :
     ComputableInO (fun a => evalK a.1 a.2) (encProd encUnary encBits) (encProd encBits encBits)
       TK SK →
     ComputableInO (fun a => evalE a.1 a.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun a => evalCh a.1 a.2) (encProd (encProd encUnary encBits) encBits)
+    ComputableInO (fun a => evalCh a.1 a.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
     ComputableInO (fun a => evalGu a.1 a.2) (encProd (encKeyedInput encBits) encBits)
       encBool TG SG →
@@ -113,11 +102,10 @@ theorem replayCost_le_of_supported (E : Scheme) (adv : Encryption.Adversary)
       key.1.length ≤ K ∧ key.2.length ≤ C n)
     (hencrypt : ∀ pk, pk.length ≤ K → ∀ b, ProbComp.eval (E.encrypt n pk b) =
       (BitString.uniformList (qE n)).map (evalE (n, pk, b)) ∧
-      ∀ ct ∈ (ProbComp.eval (E.encrypt n pk b)).support, ct.length ≤ qE n)
-    (hchoose : ∀ art, (encPublicKey art).length ≤ publicKeyLengthBound (D n) (C n) K (qE n) →
+      ∀ ct ∈ (ProbComp.eval (E.encrypt n pk b)).support, ct.length ≤ L)
+    (hchoose : ∀ art, (encPublicKey art).length ≤ publicKeyLengthBound (D n) (C n) K L →
       ProbComp.eval (adv.choose n (encPublicKey art)) =
-        (BitString.uniformList (qCh n)).map (evalCh (n, encPublicKey art)) ∧
-      ∀ c ∈ (ProbComp.eval (adv.choose n (encPublicKey art))).support, c.2.length ≤ qCh n)
+        (BitString.uniformList (qCh n)).map (evalCh (n, encPublicKey art)))
     (tape : List Bool) (hlen : tape.length = modLeveledGameCoinBudget (i n) (D n) (C n)
       (qK n) (qE n) (qCh n) (qGu n)) :
     let m : ModLeveledPrimitiveParameters := ⟨n, i n, D n, C n, qK n, qE n⟩

@@ -411,6 +411,22 @@ public-key test. -/
   let g := ((n, saved, false :: evalE e.1 e.2), rest.drop qE)
   (encModLeveledGuessTestInput p).length + C c + E e + G g
 
+/-- Time pays for the traversal; workspace only stores the largest individual primitive call. -/
+@[expose] def artifactCost (time : Bool) (P : ℕ → ℕ)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (E : (ℕ × List Bool × Bool) × List Bool → ℕ) (j : ModLinkGuessJob) : ℕ :=
+  P (encModLinkGuessJob j).length * (j.encryptionMax (fun p => (evalE p.1 p.2).length) + 1) +
+    if time then ModLinkGuessJob.countBound (Scheme.linkStateDecoder.decode j.saved) j.keyWidth *
+      j.encryptionMax E else j.encryptionMax E
+
+/-- The original guess's native splice and adaptive test costs in either resource. -/
+@[expose] noncomputable def componentCost (P D : ℕ → ℕ) (time : Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
+    (G : (ℕ × List Bool × List Bool) × List Bool → ℕ) (x : ModLeveledGuessInput) : ℕ :=
+  cost D (artifactCost time P evalE E) G (testCost evalCh evalE C E G) evalE x
+
 /-- The original tagged guessing stage has a native certificate from its three actual callbacks.
 The fixed polynomials take only primitive data, and the actual tape and adversary state enter
 the dispatch bound linearly. -/
@@ -422,21 +438,16 @@ theorem exists_guess_time_bound :
         (TC SC : (ℕ × List Bool) × List Bool → ℕ)
         (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
         (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evalCh p.1 p.2) (encProd (encProd encUnary encBits) encBits)
+      ComputableInO (fun p => evalCh p.1 p.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
       ComputableInO (fun p => evalE p.1 p.2) (encProd (encKeyedInput encBool) encBits)
         encBits TE SE →
       ComputableInO (fun p => evalGu p.1 p.2) (encProd (encKeyedInput encBits) encBits)
         encBool TG SG →
-      let overhead := fun j => P (encModLinkGuessJob j).length *
-        (j.encryptionMax (fun p => (evalE p.1 p.2).length) + 1)
       ComputableInO (fun x : ModLeveledGuessInput => x.1.guess evalCh evalE evalGu
         x.2.1 x.2.2.1 x.2.2.2) encModLeveledGuessReplay encBool
-        (cost D (fun j => overhead j + ModLinkGuessJob.countBound
-          (Scheme.linkStateDecoder.decode j.saved) j.keyWidth * j.encryptionMax TE) TG
-          (testCost evalCh evalE TC TE TG) evalE)
-        (cost D (fun j => overhead j + j.encryptionMax SE) SG
-          (testCost evalCh evalE SC SE SG) evalE) := by
+        (componentCost P D true evalCh evalE TC TE TG)
+        (componentCost P D false evalCh evalE SC SE SG) := by
   obtain ⟨P, hP, ha⟩ := ModLinkGuessJob.exists_artifact_time_bound
   obtain ⟨D, hD, hd⟩ := exists_dispatch_time_bound
   refine ⟨P, D, hP, hD, ?_⟩
