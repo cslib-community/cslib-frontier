@@ -53,7 +53,7 @@ noncomputable def flipHeadEnhancedAdversary : EnhancedTargetCollisionFinder wher
 theorem isPPT_flipHeadEnhancedAdversary : flipHeadEnhancedAdversary.IsPPT where
   choose := (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isPPTOn
   find := by
-    let E := encPair encUnary (encPair encBits encBits)
+    let E := encProd encUnary (encProd encBits encBits)
     have hk : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) E encBits := by
       polytime
     exact ((computableInPolyTime_flipHeadBit.comp hk).prod
@@ -93,7 +93,7 @@ noncomputable def zeroKeyedFinder : EnhancedTargetCollisionFinder where
 theorem isPPT_zeroKeyedFinder : zeroKeyedFinder.IsPPT where
   choose := (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isPPTOn
   find := by
-    let E := encPair encUnary (encPair encBits encBits)
+    let E := encProd encUnary (encProd encBits encBits)
     have hk : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) E encBits := by
       polytime
     exact (hk.prod (ComputableInPolyTime.const ([true] : List Bool))).isPPTOn

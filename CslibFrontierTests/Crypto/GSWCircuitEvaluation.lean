@@ -99,7 +99,7 @@ example (security : ℕ) (keys : List Bool × List Bool)
 -- The native evaluator composes with computed dimensions and a runtime list of ciphertexts.
 example : ComputableInPolyTime (fun p : ℕ × List (List Bool) =>
     evaluateCircuit (p.1 + 1) (2 * p.1) ⟨2, nandCircuit⟩ p.2)
-    (encPair encUnary (encList encBits)) encBits := by
+    (encProd encUnary (encList encBits)) encBits := by
   apply computableInPolyTime_evaluateCircuit <;> fun_prop
 
 end CslibFrontierTests.Crypto.GSWCircuitEvaluation

@@ -35,8 +35,8 @@ example : ComputableInPolyTime
     (fun security => (Parameters.dimension security, Parameters.noise security,
       Parameters.width security, Parameters.rows security, Parameters.samples security,
       Parameters.modulus security)) encUnary
-    (encPair encUnary (encPair encUnary (encPair encUnary
-      (encPair encUnary (encPair encUnary encUnary))))) := by
+    (encProd encUnary (encProd encUnary (encProd encUnary
+      (encProd encUnary (encProd encUnary encUnary))))) := by
   fun_prop
 
 -- A finite exceptional parameter does not defeat the eventual-margin theorem. The output bit

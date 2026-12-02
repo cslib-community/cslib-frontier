@@ -16,11 +16,13 @@ import CslibFrontier.Foundations.Data.List.OfFn
 
 Elementary properties of finite residues `ZMod m` for `[NeZero m]`: valuation preservation
 under `ZMod.finEquiv`, residue subtraction on values without truncated subtraction below zero,
-and equivalence of list range sums with residue sums.
+equivalence of list range sums with residue sums, and recovery of a unit from its residue
+(`ZMod.unitOfCoprime_val`).
 
 ## Main results
 
 * `ZMod.val_finEquiv`: valuation preservation under `ZMod.finEquiv`.
+* `ZMod.finEquiv_eq_natCast`: `ZMod.finEquiv m i = (i.val : ZMod m)`.
 * `ZMod.val_finEquiv_symm`: valuation preservation under `(ZMod.finEquiv m).symm`.
 * `ZMod.val_sub_eq_mod`: residue subtraction on values.
 * `ZMod.sum_range_eq_sum_zmod`: a sum over `List.range m` is a sum over `ZMod m`.
@@ -37,6 +39,10 @@ lemma val_finEquiv (i : Fin m) : (ZMod.finEquiv m i).val = i.val := by
   cases m with
   | zero => exact (NeZero.ne 0 rfl).elim
   | succ m => rfl
+
+/-- The equivalence from `Fin m` sends an index to its natural-number cast. -/
+lemma finEquiv_eq_natCast (i : Fin m) : ZMod.finEquiv m i = (i.val : ZMod m) := by
+  rw [← val_finEquiv i, natCast_zmod_val]
 
 /-- `(ZMod.finEquiv m).symm` preserves the underlying natural-number value. -/
 lemma val_finEquiv_symm (z : ZMod m) :
@@ -57,5 +63,11 @@ lemma val_sub_eq_mod (u v : ZMod m) :
   have hv := v.val_lt
   rw [← ZMod.val_natCast, Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self,
     ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, add_zero]
+
+/-- `ZMod.unitOfCoprime` recovers a unit from its canonical residue: the rewriting form of
+`ZMod.unitsEquivCoprime.left_inv`. -/
+lemma unitOfCoprime_val (u : (ZMod m)ˣ) :
+    unitOfCoprime (u : ZMod m).val (val_coe_unit_coprime u) = u :=
+  unitsEquivCoprime.left_inv u
 
 end ZMod

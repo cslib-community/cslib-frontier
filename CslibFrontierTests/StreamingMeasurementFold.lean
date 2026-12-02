@@ -62,9 +62,9 @@ example {α : Type} (enc : α ↪ List Bool) (_B _x _i : α → ℕ)
 
 private noncomputable def toggle :
     NativeCertificate (fun p : ((ℕ × ℕ) × List ℤ) × Bool => !p.2)
-      (encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encBool) encBool :=
+      (encProd (encProd (encProd encUnary encNat) (encList encIntBin)) encBool) encBool :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.snd (encPair (encPair encUnary encNat) (encList encIntBin)) encBool))
+    (ComputableInPolyTime.snd (encProd (encProd encUnary encNat) (encList encIntBin)) encBool))
 
 -- Signed tuple encoding lengths, all-prefix polynomial bound, `visitCertificate` polynomiality,
 -- and native machine computability.
@@ -72,20 +72,20 @@ example (body : ((ℕ × ℕ) × List ℤ) × Bool → Bool) (c D j : ℕ) (hj :
     (encList encIntBin (measurementValues 3 0 0)).length = 9 ∧
     ((encList encIntBin (measurementValues 2 2 20)).length = 14 ∧
       (encList encIntBin (measurementValues 2 2 20)).length ≤ 2 * (2 * ((2 : ℕ).size + 1) + 1)) ∧
-    (encPair encNat (encPair (encPair encUnary encNat) encBool)
+    (encProd encNat (encProd (encProd encUnary encNat) encBool)
       (runPrefix body (c, D) j false)).length ≤
       2 * (c * (D.size + 1) + 1) + 4 * c + 2 * D.size + 5 ∧
     -- Decoder/callback composition is polynomial per visit; whole-loop time is not claimed PT.
     (visitCertificate toggle).IsPolynomial ∧
     IsComputable (fun p : ℕ × ℕ =>
       run (fun q : ((ℕ × ℕ) × List ℤ) × Bool => !q.2) p false)
-      (encPair encUnary encNat) (encPair encNat (encPair (encPair encUnary encNat) encBool)) := by
+      (encProd encUnary encNat) (encProd encNat (encProd (encProd encUnary encNat) encBool)) := by
   refine ⟨by decide,
     ⟨by decide, length_values_le 2 2 20⟩,
     ?_,
     visitCertificate_isPolynomial toggle (NativeCertificate.ofPolyTime_isPolynomial _),
     (certificate (NativeCertificate.linear (ComputableInO.of_linear
-      (.of_eq (encIn := encPair encUnary encNat) (f := id) fun _ => rfl)))
+      (.of_eq (encIn := encProd encUnary encNat) (f := id) fun _ => rfl)))
       (NativeCertificate.const false) toggle).isComputable⟩
   simpa [Nat.add_assoc] using length_prefix_le (encB := encBool) body c D j 1 false hj
     (by simp [encBool_apply])

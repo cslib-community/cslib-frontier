@@ -99,7 +99,7 @@ theorem isPolyTime_query (coinsEncoding : (Fin 5 × Rand α) ↪ List Bool)
 theorem isPolyTime_accepts (coinsEncoding : (Fin 5 × Rand α) ↪ List Bool) :
     ComputableInPolyTime
       (fun p : (α → α → Bool) × (Fin 5 × Rand α) × (Fin 6 → Bool) ↦ accepts p.1 p.2.1 p.2.2)
-      (encPair encConstraintTable (encPair coinsEncoding (encPi encBool))) encBool :=
+      (encProd encConstraintTable (encProd coinsEncoding (encPi encBool))) encBool :=
   ComputableInPolyTime.of_finite _
 
 end Cslib.PCP.Encoded.SelectedHadamardTester

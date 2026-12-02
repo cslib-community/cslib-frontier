@@ -26,7 +26,7 @@ import CslibFrontier.Tactic.EncLen
 We define standard string encodings for instances of the Succinct Minimum Circuit Size Problem
 (`Cslib.SuccinctMCSP.Instance`) and prove that `SuccinctMCSP` belongs to `NP` under both encodings:
 * `Cslib.SuccinctMCSP.enc`: encodes the arity in unary (`encUnary`), the canonical list of
-  input-output samples using `encList (encPair encBits encBool)`, and the threshold in unary
+  input-output samples using `encList (encProd encBits encBool)`, and the threshold in unary
   (`encUnary`). Up to field order, list framing (`t` is implicit in `encList`) and the order and
   multiplicity of the samples, this is the encoding `⟨1^n, 1^s, 1^t, (x_1, b_1), …, (x_t, b_t)⟩`
   of [OliveiraPichSanthanam2019, Section 4.1, proof of Theorem 1.4]. Neither that encoding nor
@@ -153,11 +153,9 @@ def enumSamples (n : ℕ) : List (BitString n × Bool) :=
   simp [enumSamples, List.length_flatMap]
 
 theorem nodup_enumSamples (n : ℕ) : (enumSamples n).Nodup := by
-  rw [List.nodup_iff_length_dedup_eq, ← List.card_toFinset]
-  have hall : (enumSamples n).toFinset = Finset.univ := by
-    ext p
-    simp
-  rw [hall]
+  have hall : (enumSamples n).toFinset = Finset.univ :=
+    Finset.eq_univ_of_forall fun _ => List.mem_toFinset.mpr (mem_enumSamples _ _)
+  rw [List.nodup_iff_length_dedup_eq, ← List.card_toFinset, hall]
   simp [BitString]
 
 /-- The samples of an instance `x` listed canonically in the order of `enumSamples x.arity`, with
@@ -168,13 +166,7 @@ def rawSamples (x : Instance) : List (List Bool × Bool) :=
 theorem mem_rawSamples_iff {x : Instance} {p : List Bool × Bool} :
     p ∈ rawSamples x ↔ ∃ y : BitString x.arity, (y, p.2) ∈ x.samples ∧ List.ofFn y = p.1 := by
   rcases p with ⟨w, b⟩
-  simp only [rawSamples, List.mem_map, List.mem_filter, mem_enumSamples, true_and,
-    decide_eq_true_eq, Prod.exists, Prod.mk.injEq]
-  constructor
-  · rintro ⟨y, b', hmem, rfl, rfl⟩
-    exact ⟨y, hmem, rfl⟩
-  · rintro ⟨y, hmem, rfl⟩
-    exact ⟨y, b, hmem, rfl, rfl⟩
+  simp [rawSamples]
 
 @[simp] theorem ofFn_mem_rawSamples_iff (x : Instance) (y : BitString x.arity) (b : Bool) :
     (List.ofFn y, b) ∈ rawSamples x ↔ (y, b) ∈ x.samples := by
@@ -194,7 +186,7 @@ theorem mem_rawSamples_iff {x : Instance} {p : List Bool × Bool} :
 framed) followed by the framed list (`encList`) of samples, each sample an input bit string
 (`encBits`, framed) followed by its output bit (`encBool`). The threshold is not included. -/
 abbrev encArityAndSamples : ℕ × List (List Bool × Bool) ↪ List Bool :=
-  encPair encUnary (encList (encPair encBits encBool))
+  encProd encUnary (encList (encProd encBits encBool))
 
 /-- Embedding a `SuccinctMCSP.Instance` into raw data `((arity, rawSamples), threshold)`. -/
 def toRaw : Instance ↪ (ℕ × List (List Bool × Bool)) × ℕ :=
@@ -217,21 +209,21 @@ this is `⟨1^n, 1^s, 1^t, (x_1, b_1), …, (x_t, b_t)⟩` in
 [OliveiraPichSanthanam2019, Section 4.1, proof of Theorem 1.4]. Neither that encoding nor the
 polynomial-time conversions between the two are formalized here. -/
 def enc : Instance ↪ List Bool :=
-  toRaw.trans (encPair encArityAndSamples encUnary)
+  toRaw.trans (encProd encArityAndSamples encUnary)
 
 theorem enc_apply (x : Instance) :
     enc x =
-      encPair encArityAndSamples encUnary (toRaw x) :=
+      encProd encArityAndSamples encUnary (toRaw x) :=
   rfl
 
 /-- Instances of `SuccinctMCSP` encoded by the arity in unary, the framed list of samples, and the
 threshold in binary. -/
 def encBinary : Instance ↪ List Bool :=
-  toRaw.trans (encPair encArityAndSamples encNat)
+  toRaw.trans (encProd encArityAndSamples encNat)
 
 theorem encBinary_apply (x : Instance) :
     encBinary x =
-      encPair encArityAndSamples encNat (toRaw x) :=
+      encProd encArityAndSamples encNat (toRaw x) :=
   rfl
 
 private theorem filter_flatMap_ofFunction {n : ℕ} (f : BooleanFunction n)
@@ -272,13 +264,13 @@ theorem ofFunctionEncLength_mono (n s : ℕ) :
 
 private theorem length_encList_rawSamples_ofFunction {n : ℕ} (f : BooleanFunction n)
     (S : Finset (BitString n)) (s : ℕ) :
-    (encList (encPair encBits encBool)
+    (encList (encProd encBits encBool)
       (rawSamples (Instance.ofFunction f S s))).length = S.card * (4 * n + 5) := by
   have hlen : ((BitString.enum n).filter (· ∈ S)).length = S.card := by
     have h := length_rawSamples (Instance.ofFunction f S s)
     rwa [rawSamples_ofFunction, List.length_map, card_samples_ofFunction] at h
   rw [rawSamples_ofFunction, length_encList, List.map_map]
-  have hconst : ((fun a => 2 * (encPair encBits encBool a).length + 1) ∘
+  have hconst : ((fun a => 2 * (encProd encBits encBool a).length + 1) ∘
       fun y : BitString n => (List.ofFn y, f y)) = fun _ => 4 * n + 5 := by
     funext y
     enc_len [Function.comp_apply, List.length_ofFn]
@@ -289,22 +281,20 @@ arity `n`, the sample count `S.card`, and the threshold `s`. -/
 @[simp] theorem length_enc_ofFunction {n : ℕ} (f : BooleanFunction n)
     (S : Finset (BitString n)) (s : ℕ) :
     (enc (Instance.ofFunction f S s)).length = ofFunctionEncLength n S.card s := by
-  rw [enc_apply, toRaw_apply, length_encPair, length_encPair,
+  rw [enc_apply, toRaw_apply, length_encProd, length_encProd,
     length_encList_rawSamples_ofFunction]
   simp only [Instance.ofFunction, encUnary_apply, List.length_replicate, ofFunctionEncLength]
   ring
 
 private theorem card_samples_le_length_encList (x : Instance) :
-    x.samples.card ≤ (encList (encPair encBits encBool) (rawSamples x)).length := by
-  have h := SizedListEncoding.length_le (encA := encPair encBits encBool)
-    (encL := encList (encPair encBits encBool)) (rawSamples x)
-  simpa using h
+    x.samples.card ≤ (encList (encProd encBits encBool) (rawSamples x)).length := by
+  simp
 
 private theorem arity_and_card_le_length_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
     x.arity ≤
-        (encPair encArityAndSamples encT (toRaw x)).length ∧
+        (encProd encArityAndSamples encT (toRaw x)).length ∧
       x.samples.card ≤
-        (encPair encArityAndSamples encT (toRaw x)).length := by
+        (encProd encArityAndSamples encT (toRaw x)).length := by
   have hcard := card_samples_le_length_encList x
   enc_len [toRaw_apply]
 
@@ -325,15 +315,12 @@ theorem verifier_eq (x : Instance) (w : List Bool) :
     verifier (x, w) =
       MCSP.checkCertificateOn (rawSamples x) Prod.fst (fun p out => out == p.2)
         x.arity (MCSP.sampleBudget x.arity x.samples.card x.threshold) w := by
-  change rawVerifier (((x.arity, rawSamples x), x.threshold), w) = _
-  unfold rawVerifier
-  dsimp only
-  rw [length_rawSamples]
+  simp [verifier, rawVerifier, toRaw_apply]
 
 private theorem certLength_le_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
     certLength x.arity (MCSP.sampleBudget x.arity x.samples.card x.threshold) ≤
       MCSP.certPolynomial.eval
-        (encPair encArityAndSamples encT (toRaw x)).length := by
+        (encProd encArityAndSamples encT (toRaw x)).length := by
   obtain ⟨hn, hcard⟩ := arity_and_card_le_length_enc_of_encT encT x
   exact MCSP.certLength_sampleBudget_le hn hcard
 
@@ -377,79 +364,55 @@ theorem isVerifier_encBinary : IsVerifier encBinary MCSP.certPolynomial verifier
 /-- The raw verifier for `SuccinctMCSP` is computable in polynomial time. -/
 theorem computableInPolyTime_rawVerifier :
     ComputableInPolyTime rawVerifier
-      (encPair
-        (encPair encArityAndSamples encNat)
+      (encProd
+        (encProd encArityAndSamples encNat)
         encBits)
       encBool := by
-  let encSample := encPair encBits encBool
-  let encSamples := encList encSample
-  let encIn := encPair (encPair encArityAndSamples encNat) encBits
+  let encSample := encProd encBits encBool
+  let encIn := encProd (encProd encArityAndSamples encNat) encBits
   have hn : ComputableInPolyTime
       (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.1)
       encIn encUnary :=
     (ComputableInPolyTime.fst _ _).fst'.fst'
   have hsamples : ComputableInPolyTime
       (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.2)
-      encIn encSamples :=
+      encIn (encList encSample) :=
     (ComputableInPolyTime.fst _ _).fst'.snd'
-  have hlen : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.2.length)
-      encIn encUnary :=
-    (ComputableInPolyTime.length_list encSample).comp hsamples
-  have hs : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.2)
-      encIn encNat :=
+  have hS := MCSP.computableInPolyTime_sampleBudget hn
+    ((ComputableInPolyTime.length_list encSample).comp hsamples)
     (ComputableInPolyTime.fst _ _).snd'
-  have hS : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool =>
-        MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2)
-      encIn encUnary :=
-    MCSP.computableInPolyTime_sampleBudget hn hlen hs
-  have hw : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.2)
-      encIn encBits :=
-    ComputableInPolyTime.snd _ _
   have haccept : ComputableInPolyTime
       (fun q : ((((ℕ × List (List Bool × Bool)) × ℕ) × List Bool) × (List Bool × Bool)) × Bool =>
         q.2 == q.1.2.2)
-      (encPair (encPair encIn encSample) encBool) encBool :=
+      (encProd (encProd encIn encSample) encBool) encBool :=
     ComputableInPolyTime.beq (ComputableInPolyTime.snd _ _)
       (ComputableInPolyTime.fst _ _).snd'.snd'
-  have hfun : rawVerifier = fun r => MCSP.checkCertificateOn r.1.1.2 Prod.fst
-      (fun p out => out == p.2) r.1.1.1 (MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2) r.2 :=
-    funext fun _ => rfl
-  rw [hfun]
-  exact MCSP.computableInPolyTime_checkCertificateOn hn hS hw hsamples
-    (ComputableInPolyTime.fst encBits encBool) haccept
+  change ComputableInPolyTime
+    (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool =>
+      MCSP.checkCertificateOn r.1.1.2 Prod.fst (fun p out => out == p.2)
+        r.1.1.1 (MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2) r.2) _ _
+  exact MCSP.computableInPolyTime_checkCertificateOn hn hS (ComputableInPolyTime.snd _ _)
+    hsamples (ComputableInPolyTime.fst encBits encBool) haccept
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :
-    ComputableInPolyTime verifier (encPair encBinary encBits) encBool := by
-  have hraw : ComputableInPolyTime
-      (fun p : Instance × List Bool => (toRaw p.1, p.2))
-      (encPair encBinary encBits)
-      (encPair
-        (encPair encArityAndSamples encNat)
-        encBits) :=
-    .of_eq fun _ => rfl
-  exact computableInPolyTime_rawVerifier.comp hraw
+    ComputableInPolyTime verifier (encProd encBinary encBits) encBool :=
+  computableInPolyTime_rawVerifier.comp (.of_eq fun _ => rfl)
 
 /-- Re-encoding a `SuccinctMCSP.Instance` from unary threshold encoding (`enc`) to binary threshold
 encoding (`encBinary`) is computable in polynomial time. -/
 theorem computableInPolyTime_id_enc_encBinary :
     ComputableInPolyTime id enc encBinary := by
-  have hraw : ComputableInPolyTime toRaw enc (encPair encArityAndSamples encUnary) :=
-    .of_eq fun _ => rfl
   have hconv : ComputableInPolyTime
       (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
-      (encPair encArityAndSamples encUnary) (encPair encArityAndSamples encNat) :=
+      (encProd encArityAndSamples encUnary) (encProd encArityAndSamples encNat) :=
     (ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  exact (hconv.comp hraw).of_enc_eq fun _ => rfl
+  exact (hconv.comp (.of_eq (f := toRaw) fun _ => rfl)).of_enc_eq fun _ => rfl
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `enc` (unary threshold). -/
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair enc encBits) encBool :=
+    ComputableInPolyTime verifier (encProd enc encBits) encBool :=
   computableInPolyTime_verifier_encBinary.comp
     ((computableInPolyTime_id_enc_encBinary.comp (ComputableInPolyTime.fst enc encBits)).prod
       (ComputableInPolyTime.snd enc encBits))

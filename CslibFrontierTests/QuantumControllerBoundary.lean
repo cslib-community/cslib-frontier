@@ -89,7 +89,7 @@ theorem isOraclePPT_program : IsOraclePPT encUnit program := by
     (isOraclePPTOn_gate input _).bind (isOraclePPTOn_gate encUnit _)
   apply IsOraclePPTOn.isOraclePPT
   unfold program
-  apply (hprepare (encPair encUnary encBits)).bind
+  apply (hprepare (encProd encUnary encBits)).bind
   apply (isOraclePPTOn_requestBit encUnit (.inl .measure) (.const (encUnary 5))).bind
   apply (isOraclePPTOn_requestBit encBool (.inl .measure) (.const (encUnary 6))).bind
   exact (isOraclePPTOn_requestKey encBool).bind isOraclePPTOn_finish

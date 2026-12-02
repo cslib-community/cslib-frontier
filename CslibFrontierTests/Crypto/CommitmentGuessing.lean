@@ -32,7 +32,7 @@ private def receiver (guess : ℕ → List Bool → List Bool → ProbComp Bool)
 
 example {G : List Bool → List Bool} {length : ℕ → ℕ} (hG : NonuniformPRG G length)
     (guess : ℕ → List Bool → List Bool → ProbComp Bool)
-    (hguess : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBool
+    (hguess : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun ⟨n, z, c⟩ => guess n z c)) :
     ∃ predict : ℕ → List Bool → ProbComp Bool, IsPPT encBool predict ∧
       ∀ μ : ℕ → PMF (Bool × Bool), Negligible fun n => Game.advantage

@@ -6,8 +6,10 @@ Authors: Erik Demaine
 
 -- upstream: candidate
 
-import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Euler
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.GeneralFaces
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import CslibFrontier.Logics.Propositional.CSP.Boolean
 
 /-! # Actual occurrence-indexed polygon regressions
@@ -48,7 +50,7 @@ example : (Quotient.mk _ (polygonDart unaryOccurrence false) :
     (polygonRotation unaryRotation).Face) ≠ Quotient.mk _ (polygonDart unaryOccurrence true) :=
   polygon_edge_faces_distinct unaryRotation unaryOccurrence
 example : (polygonRotation unaryRotation).NumericalGenusZero :=
-  (numericalGenusZero_polygon_iff unaryRotation unary_order (by decide)).mpr
+  (numericalGenusZero_polygon_iff unaryRotation unary_order).mpr
     ((verifyEuler_eq_true_iff (by decide)).mp (by decide))
 
 -- The construction depends on actual scopes, regardless of a malformed declared arity.
@@ -66,7 +68,7 @@ example : polygonGraph repeated = ⟨[0], [(0, 0), (0, 0), (0, 0)]⟩ := by deci
 example : polygonDart (F := repeated) ⟨⟨0, by decide⟩, ⟨0, by decide⟩⟩ false ≠
     polygonDart (F := repeated) ⟨⟨0, by decide⟩, ⟨1, by decide⟩⟩ false := by decide
 example : (polygonRotation repeatedRotation).NumericalGenusZero :=
-  (numericalGenusZero_polygon_iff repeatedRotation repeated_order (by decide)).mpr
+  (numericalGenusZero_polygon_iff repeatedRotation repeated_order).mpr
     ((verifyEuler_eq_true_iff (by decide)).mp (by decide))
 
 private abbrev identical : CSP Unit ℕ := [⟨(), [7]⟩, ⟨(), [7]⟩]
@@ -93,11 +95,22 @@ private theorem disconnected_order : RespectsArgumentOrder disconnectedRotation 
 
 example : polygonGraph disconnected = ⟨[0, 1], [(0, 0), (1, 1)]⟩ := by decide
 example : (polygonRotation disconnectedRotation).NumericalGenusZero :=
-  (numericalGenusZero_polygon_iff disconnectedRotation disconnected_order (by decide)).mpr
+  (numericalGenusZero_polygon_iff disconnectedRotation disconnected_order).mpr
     ((verifyEuler_eq_true_iff (by decide)).mp (by decide))
 example : ¬ SameComponent (polygonGraph disconnected) 0 1 := by
   rw [← componentBool_eq_true_iff (by decide)]
   decide
+
+-- The two unary face walks admit a connected witness on exactly the two variables.
+example : ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
+    G.vertices = [0, 1] ∧ G.induced.Connected ∧
+      Nonempty (ScopeFaceWalks disconnected hD.rotation) := by
+  have h := (admitsScopeFaceDrawing_iff_ordered_incidence disconnected).mpr
+    ⟨disconnectedRotation, (verifyEuler_eq_true_iff (by decide)).mp (by decide), disconnected_order⟩
+  rcases (admitsScopeFaceDrawing_iff_connected_or_noVars disconnected).mp h with
+    hzero | ⟨G, D, hD, hV, hconn, _, hfaces⟩
+  · exact ((by decide : disconnected.numVars ≠ 0) hzero).elim
+  · exact ⟨G, D, hD, hV, hconn, hfaces⟩
 
 private abbrev emptyBody : CSP Unit ℕ := []
 private noncomputable def emptyRotation : Graph.RotationSystem (incidenceGraph emptyBody) :=
@@ -106,12 +119,25 @@ private theorem empty_order : RespectsArgumentOrder emptyRotation :=
   (verifyArgumentOrder_eq_true_iff (by decide)).mp (by decide)
 
 example : polygonGraph emptyBody = ⟨[], []⟩ := by decide
+example : AdmitsScopeFaceDrawing ([⟨(), []⟩] : CSP Unit ℕ) :=
+  (admitsScopeFaceDrawing_iff_connected_or_noVars _).mpr (.inl (by decide))
+
 example : (polygonRotation emptyRotation).NumericalGenusZero :=
-  (numericalGenusZero_polygon_iff emptyRotation empty_order (by decide)).mpr
+  (numericalGenusZero_polygon_iff emptyRotation empty_order).mpr
     ((verifyEuler_eq_true_iff (by decide)).mp (by decide))
--- A nullary constraint is explicitly outside the positive-scope face correspondence.
-example : ¬ (∀ i : Fin ([⟨(), []⟩] : CSP Unit ℕ).length,
-    0 < ([⟨(), []⟩] : CSP Unit ℕ)[i.val].scope.length) := by decide
+
+-- A nullary constraint has no face. The repeated arguments still have their own face darts.
+private abbrev mixed : CSP Unit ℕ := [⟨(), [7, 7, 7]⟩, ⟨(), []⟩]
+private noncomputable def mixedRotation : Graph.RotationSystem (incidenceGraph mixed) :=
+  decode _ ⟨[4, 3, 0, 5, 2, 1]⟩ (by decide)
+private theorem mixed_order : RespectsArgumentOrder mixedRotation :=
+  (verifyArgumentOrder_eq_true_iff (by decide)).mp (by decide)
+
+example : ∃ (D : Graph.PolygonalDrawing (polygonGraph mixed)) (hD : D.IsEmbedding),
+    ∀ o : mixed.Occurrence, hD.rotation.faceNext (polygonDart o false) =
+      polygonDart (argumentPermutation mixed o) false :=
+  (exists_polygonal_scope_faces_iff mixed).mpr
+    ⟨mixedRotation, (verifyEuler_eq_true_iff (by decide)).mp (by decide), mixed_order⟩
 
 private abbrev toroidal : CSP Unit ℕ := [⟨(), [0, 1, 2]⟩, ⟨(), [0, 1, 2]⟩]
 private abbrev toroidalCertificate : Graph.RotationCertificate :=
@@ -127,8 +153,35 @@ example : ¬ toroidalRotation.NumericalGenusZero := by
   rw [← verifyEuler_eq_true_iff (by decide)]
   decide
 example : ¬ (polygonRotation toroidalRotation).NumericalGenusZero := by
-  rw [numericalGenusZero_polygon_iff toroidalRotation toroidal_order (by decide),
+  rw [numericalGenusZero_polygon_iff toroidalRotation toroidal_order,
     toroidalRotation, ← verifyEuler_eq_true_iff (by decide)]
   decide
+
+private abbrev facialBody : CSP Bool ℕ := [⟨true, [0, 1]⟩, ⟨false, []⟩]
+private abbrev auxiliaryGraph : Graph := ⟨[4, 9, 17, 23], [(4, 9), (17, 23)]⟩
+
+private def auxiliaryRotation : Graph.RotationSystem auxiliaryGraph where
+  rotate := Equiv.refl _
+  sameCycle_iff := by decide +kernel
+
+private def auxiliaryWalks : ScopeFaceWalks facialBody auxiliaryRotation where
+  darts := ⟨fun o => (0, decide (o.2.val = 1)), by decide +kernel⟩
+  vertex_eq_iff := by decide +kernel
+  successor := by decide +kernel
+
+-- The binary scope walks both sides of one bridge. The auxiliary edge and the
+-- nullary scope have no designated darts. Variable labels differ from the graph labels.
+example : ∃ r : Graph.RotationSystem (incidenceGraph facialBody),
+    r.NumericalGenusZero ∧ RespectsArgumentOrder r := by
+  have hG : ∀ v ∈ auxiliaryGraph.incidenceVertices, v ∈ auxiliaryGraph.vertices := by decide
+  have hverify := verifyRotation_ofRotation auxiliaryRotation hG
+  have hz : auxiliaryRotation.NumericalGenusZero :=
+    decode_ofRotation auxiliaryRotation hG ▸
+      (verifyEuler_eq_true_iff hverify).mp (by decide)
+  obtain ⟨D, hD, hR⟩ := auxiliaryRotation.exists_polygonalDrawing hG hz
+  have he : hD.rotation = auxiliaryRotation :=
+    Graph.RotationSystem.ext_rotate (Equiv.ext (hD.realizes_rotation.rotate_eq hR))
+  exact (admitsScopeFaceDrawing_iff_ordered_incidence facialBody).mp
+    ⟨auxiliaryGraph, D, hD, hG, ⟨he.symm ▸ auxiliaryWalks⟩⟩
 
 end CSPPrimalRotationTests

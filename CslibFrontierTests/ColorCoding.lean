@@ -126,7 +126,7 @@ example : ComputableInPolyTime (fun x : ColorfulPathInstance => x.length)
 
 example : ComputableInPolyTime
     (fun x : ColorfulPathInstance × ℕ => (⟨x.1.graph, x.1.colors, x.2⟩ : ColorfulPathInstance))
-    (encPair encColorfulPathInstance encNat) encColorfulPathInstance := by
+    (encProd encColorfulPathInstance encNat) encColorfulPathInstance := by
   fun_prop
 
 open scoped Cslib.Complexity.ColorCoding in
@@ -141,11 +141,11 @@ open scoped Cslib.Complexity.ColorCoding in
 example : ComputableInPolyTime
     (fun x : ColorfulPathInstance × ℕ =>
       ColorCoding.table x.1.graph (colorOf x.1.graph x.1.colors) x.2)
-    (encPair encColorfulPathInstance encUnary) ColorCoding.encTable := by
+    (encProd encColorfulPathInstance encUnary) ColorCoding.encTable := by
   have ht : ComputableInPolyTime
       (fun x : ColorfulPathInstance × ℕ =>
         (⟨x.1.graph, x.1.colors, x.2⟩ : ColorCoding.TableInput))
-      (encPair encColorfulPathInstance encUnary) ColorCoding.encTableInput := by
+      (encProd encColorfulPathInstance encUnary) ColorCoding.encTableInput := by
     fun_prop
   change ComputableInPolyTime
     (fun x : ColorfulPathInstance × ℕ =>
