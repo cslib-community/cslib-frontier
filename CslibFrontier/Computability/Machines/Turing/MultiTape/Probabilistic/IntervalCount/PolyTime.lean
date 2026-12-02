@@ -559,7 +559,7 @@ structure IntervalData (k : ℕ) (State : Type) where
 
 /-- The encoding of a control record on plain data: the state and the track by their ranks, and
 the offsets in unary. -/
-@[expose] noncomputable def encControlData : ControlData k State ↪ List Bool :=
+noncomputable def encControlData : ControlData k State ↪ List Bool :=
   encProd (encFinite (Option State)) (encProd (encPi encUnary) (encFinite OutputTrack))
 
 /-- **The encoding of the arguments of an interval count**: the input, the block length in unary,

@@ -116,9 +116,11 @@ prefix `pref` and final committed oracle `πFinal`. -/
     friSmoothFinalPasses params (stmt.eval c₀.batchCoeffs) (friBatchTailTranscript rest) πFinal s
 
 omit [DecidableEq F] in
-/-- Smooth batched FRI commit-phase game ([BenSassonCarmonIshaiKoppartySaraf2020], Lemma 8.2 and
-Section 8.2.1): runs `m + 1` interactive commit rounds and samples `πFinal ← P pref`, returning
-`true` iff strictly more than `B` starting positions pass `friSmoothBatchFinalPasses`. -/
+/-- Smooth batched FRI commit-phase game (interactive commit-phase setting of
+[BenSassonCarmonIshaiKoppartySaraf2020], Lemma 8.2 on printed pp. 38–39 and Section 8.2.1 on
+printed pp. 41–43): runs `m + 1` interactive commit rounds (round `0` batching plus `m` smooth
+folding rounds) and samples `πFinal ← P pref`, returning `true` iff strictly more than `B`
+starting positions in `Fin (2 ^ d)` pass `friSmoothBatchFinalPasses`. -/
 @[expose] noncomputable def friSmoothBatchCommitGame (t B : ℕ) (stmt : FRIBatchStmt F params.d t)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) : PMF Bool :=
   (iopRunRounds P (params.m + 1) []).bind fun pref =>

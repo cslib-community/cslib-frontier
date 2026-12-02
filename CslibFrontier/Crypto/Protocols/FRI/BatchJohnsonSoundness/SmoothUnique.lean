@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothBridge
 import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.Helpers
+import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -129,9 +130,20 @@ theorem friSmoothBatchIOP_interactiveGame_proximity_le_of_unique :
 
 end ProximityIOP
 
+omit [Fintype F] [DecidableEq F] in
+private theorem smooth_two_mul_add_dim_le_of_div_le {e : ℕ}
+    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤ 1 - (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2) :
+    2 * e + params.dim 0 ≤ 2 ^ params.d := by
+  have hn : (0 : ℝ) < (2 ^ params.d : ℝ) := by positivity
+  field_simp at he
+  exact_mod_cast (by
+    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]; linarith :
+    ((2 * e + params.dim 0 : ℕ) : ℝ) ≤ ((2 ^ params.d : ℕ) : ℝ))
+
 omit [DecidableEq F] in
 /-- **Unconditional real-`α` unique-decoding smooth batched FRI commit-phase upper bound**
-(unique-decoding counterpart of [BenSassonCarmonIshaiKoppartySaraf2020], Lemma 8.2). -/
+(unique-decoding counterpart of [BenSassonCarmonIshaiKoppartySaraf2020], Lemma 8.2 on printed
+pp. 38–39, bridged via `friBatchFloorThreshold_bounds`). -/
 theorem friSmoothBatchCommitGame_le_of_unique {α : ℝ} {stmt : FRIBatchStmt F params.d t}
     (hagree_le : ∀ (D' : Finset (Fin (2 ^ params.d))) (v₀ : OracleTable params.d F),
       v₀ ∈ params.initialCode →
@@ -156,7 +168,8 @@ variable {α : ℝ} (hα : (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2
 include hα
 
 /-- **Unconditional real-`α` unique-decoding interactive smooth batched FRI soundness upper bound**
-(unique-decoding counterpart of [BenSassonCarmonIshaiKoppartySaraf2020], Theorem 8.3). -/
+(unique-decoding counterpart of [BenSassonCarmonIshaiKoppartySaraf2020], Theorem 8.3 on printed
+pp. 39–40). -/
 theorem friSmoothBatchIOP_interactiveGame_le_of_unique
     {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchCorrAgreeLang t α)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :

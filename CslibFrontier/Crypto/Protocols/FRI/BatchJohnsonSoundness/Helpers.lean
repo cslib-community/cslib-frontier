@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.SmoothBridge
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -28,11 +27,6 @@ namespace Cslib.Crypto.Protocols.FRI
 
 open scoped BigOperators ENNReal
 open Finset Cslib.Code Cslib.OracleComp Cslib.Crypto.Protocols.BCS Cslib.Probability
-
-/-- Internal notation for interactive batched FRI IOP provers. -/
-scoped[FRIBatchNotation] notation "BatchProver(" F ", " d ", " q ", " t ")" =>
-  Cslib.Crypto.Protocols.BCS.InteractiveIOPProver d F
-    (Cslib.Crypto.Protocols.FRI.FRIBatchChal F d q t)
 
 /-- Internal notation for adaptive two-channel batched BCS-ROM cheating provers. -/
 scoped[FRIBatchNotation] notation "BatchROMProver(" F ", " d ", " q ", " t ", " r ")" =>
@@ -149,25 +143,14 @@ theorem friSmoothBatchIOP_interactiveGame_le_of_corrAgree_le (t : ℕ) {α ε_C 
 
 omit [DecidableEq F] in
 /-- Upper-bound `friSmoothBatchRBRError` at ceiling threshold `2 ^ d - ⌈α * 2 ^ d⌉₊`. -/
-theorem friSmoothBatchRBRError_ceil_le (ε_batch : ℝ≥0∞) {α : ℝ} (hα_pos : 0 < α) (hα_le : α ≤ 1)
-    (B_commit : ℕ) :
+private theorem friSmoothBatchRBRError_ceil_le (ε_batch : ℝ≥0∞) {α : ℝ} (hα_pos : 0 < α)
+    (hα_le : α ≤ 1) (B_commit : ℕ) :
     friSmoothBatchRBRError params ε_batch (2 ^ params.d - ⌈α * (2 ^ params.d : ℝ)⌉₊) B_commit ≤
       max ε_batch
         (max ((B_commit : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) (ENNReal.ofReal (α ^ params.q))) := by
   obtain ⟨_, hq_lt, _⟩ := friBatchCeilThreshold_bounds params.d hα_pos hα_le
   simp only [friSmoothBatchRBRError, friSmoothRBRError]
   exact max_le_max le_rfl (max_le_max le_rfl (query_pow_le_ofReal_pow hq_lt))
-
-omit [Fintype F] [DecidableEq F] in
-/-- Convert `e / 2 ^ d ≤ 1 - (1 + dim 0 / 2 ^ d) / 2` into `2 * e + dim 0 ≤ 2 ^ d`. -/
-theorem smooth_two_mul_add_dim_le_of_div_le {e : ℕ}
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤ 1 - (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2) :
-    2 * e + params.dim 0 ≤ 2 ^ params.d := by
-  have hn : (0 : ℝ) < (2 ^ params.d : ℝ) := by positivity
-  field_simp at he
-  exact_mod_cast (by
-    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]; linarith :
-    ((2 * e + params.dim 0 : ℕ) : ℝ) ≤ ((2 ^ params.d : ℕ) : ℝ))
 
 omit [Fintype F] [DecidableEq F] in
 /-- Arithmetic slack helper converting `√ρ * (1 + 1 / (2 * mJ)) ≤ α` and `x ≤ 1 - α` into the
@@ -194,7 +177,7 @@ theorem friSmoothBatchCommitAndIOP_le_of_gapPerRound (t : ℕ) {e : ℕ} {ε_bat
     (hgap : WeightedCurveGapPerRound params (2 ^ params.d - e - 1) B_round)
     (hsum : ε_batch + (∑ i : Fin params.m, (B_round i : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) ≤ E_C)
     {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (P : BatchProver(F, params.d, params.q, t)) :
+    (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
     friSmoothBatchCommitGame params t (2 ^ params.d - e - 1) stmt P true ≤ E_C ∧
       iopInteractiveGame (friSmoothBatchIOP params t) stmt P true ≤
         E_C + (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0∞) / (2 ^ params.d : ℝ≥0∞)) ^ params.q := by

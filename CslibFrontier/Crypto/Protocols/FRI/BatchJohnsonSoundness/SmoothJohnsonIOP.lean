@@ -86,9 +86,11 @@ private theorem friSmoothBatchJohnsonCommitError_le_eta {mJ : ℕ} {η : ℝ} (h
   have hk₀R : (0 : ℝ) < (params.dim 0 : ℝ) := mod_cast params.one_le_dim 0
   have hFR : (0 : ℝ) < (Fintype.card F : ℝ) := mod_cast Fintype.card_pos
   refine mul_le_mul_of_nonneg_left ?_ (two_sub_inv_two_pow_nonneg params.totalLog)
-  exact (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right
-    (mul_le_mul_of_nonneg_left hpow (by norm_num)) (by positivity))
-    (by positivity)).trans_eq (by field_simp; ring)
+  calc 1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
+        (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))
+      ≤ 1800 * (64 / (η ^ 6)) * ((2 ^ params.d : ℝ) ^ 2) /
+          (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ)) := by gcongr
+    _ = _ := by field_simp; ring
 
 omit [DecidableEq F] in
 private theorem smooth_exists_mJ_and_commitError_le_of_eta {e : ℕ} {η : ℝ} (hη : 0 < η)
@@ -179,7 +181,9 @@ end ProximityEta
 
 omit [DecidableEq F] in
 /-- **Original explicit-constant real-`α` Johnson smooth batched FRI commit-phase upper bound**
-(in the setting of [BenSassonCarmonIshaiKoppartySaraf2020], Lemma 8.2 and Section 8.2.1). -/
+(in the setting of [BenSassonCarmonIshaiKoppartySaraf2020], Lemma 8.2 on printed pp. 38–39,
+Eq. (8.5), and Section 8.2.1 on printed pp. 41–43, bridged via
+`friBatchFloorThreshold_bounds`). -/
 theorem friSmoothBatchCommitGame_le_of_johnson {mJ : ℕ} (hmJ : 1 ≤ mJ) {α : ℝ}
     {stmt : FRIBatchStmt F params.d t}
     (hagree_le : ∀ (D' : Finset (Fin (2 ^ params.d))) (v₀ : OracleTable params.d F),
@@ -225,7 +229,8 @@ variable {mJ : ℕ} (hmJ : 1 ≤ mJ) {α : ℝ}
 include hmJ hα
 
 /-- **Original explicit-constant real-`α` Johnson interactive smooth batched FRI soundness upper
-bound** (in the setting of [BenSassonCarmonIshaiKoppartySaraf2020], Theorem 8.3). -/
+bound** (in the setting of [BenSassonCarmonIshaiKoppartySaraf2020], Theorem 8.3 on printed
+pp. 39–40). -/
 theorem friSmoothBatchIOP_interactiveGame_le_of_johnson
     {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchCorrAgreeLang t α)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
@@ -238,7 +243,8 @@ theorem friSmoothBatchIOP_interactiveGame_le_of_johnson
         (smooth_johnson_slack_of_le params hmJ hα he_le).2 hnot_e P
 
 /-- **Contrapositive original explicit-constant real-`α` Johnson interactive smooth batched FRI
-soundness** (in the setting of [BenSassonCarmonIshaiKoppartySaraf2020], Theorem 8.3). -/
+soundness** (in the setting of [BenSassonCarmonIshaiKoppartySaraf2020], Theorem 8.3 on printed
+pp. 39–40). -/
 theorem friSmoothBatchIOP_sound_of_johnson (stmt : FRIBatchStmt F params.d t)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t))
     (hacc : ENNReal.ofReal (friSmoothBatchJohnsonCommitError params mJ + α ^ params.q) <

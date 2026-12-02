@@ -131,15 +131,14 @@ theorem friBatchCommitGame_eq_friSmoothBatchCommitGame (t B : ℕ)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
     friBatchCommitGame params t B stmt P =
       friSmoothBatchCommitGame params.toSmooth t B stmt P := by
-  classical
-  have hfilt (pref πFinal) :
-      (@Finset.filter _ (friBatchFinalPasses params t stmt pref πFinal) (Classical.decPred _)
-        Finset.univ) =
-      @Finset.filter _ (friSmoothBatchFinalPasses params.toSmooth t stmt pref πFinal)
-        (Classical.decPred _) Finset.univ := by
-    convert Finset.filter_congr fun s _ => friBatchFinalPasses_iff_smooth params t stmt pref
-      πFinal s
-  simp only [friBatchCommitGame, friSmoothBatchCommitGame, hfilt]
+  unfold friBatchCommitGame friSmoothBatchCommitGame
+  congr 1
+  funext pref
+  congr 1
+  funext πFinal
+  congr 2
+  exact congrArg Finset.card <| Finset.ext fun s => by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, friBatchFinalPasses_iff_smooth]
 
 /-- **Conditional step (per-round batched folding escape bound assuming
 `WeightedLineEscapePerRound`)**. -/

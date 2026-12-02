@@ -108,10 +108,10 @@ namespace KleeMinty
 variable {K : Type*} [Field K]
 
 /-- `-1` if bit `k` of `N` is set, `1` otherwise. -/
-@[expose] def bitSign (N k : ℕ) : K := if N.testBit k then -1 else 1
+def bitSign (N k : ℕ) : K := if N.testBit k then -1 else 1
 
 /-- Pair `k` is flipped at vertex `N` when bits `k` and `k + 1` of `N` differ. -/
-@[expose] def flipped (N k : ℕ) : Bool := N.testBit k ^^ N.testBit (k + 1)
+def flipped (N k : ℕ) : Bool := N.testBit k ^^ N.testBit (k + 1)
 
 /-- The value at vertex `N` of `z_k = ∑_{j<k} 10^{k-1-j} x_j`. -/
 def zVal (N : ℕ) : ℕ → K
@@ -131,17 +131,16 @@ def cost (n N p : ℕ) : K := 10 ^ (n - 1 - p) * bitSign N p * bitSign N n
 variable {n : ℕ}
 
 /-- The pair of a variable: `x_k` and the slack `w_k` form pair `k`. -/
-@[expose] def pair : Fin (n + n) → Fin n := Fin.append id id
+def pair : Fin (n + n) → Fin n := Fin.append id id
 
 /-- Whether a variable is an original variable `x_k` rather than a slack `w_k`. -/
-@[expose] def isX : Fin (n + n) → Bool := Fin.append (fun _ => true) (fun _ => false)
+def isX : Fin (n + n) → Bool := Fin.append (fun _ => true) (fun _ => false)
 
 /-- The variable of pair `k` that is an original variable iff `b`. -/
-@[expose] def var (k : Fin n) (b : Bool) : Fin (n + n) :=
-  if b then Fin.castAdd n k else Fin.natAdd n k
+def var (k : Fin n) (b : Bool) : Fin (n + n) := if b then Fin.castAdd n k else Fin.natAdd n k
 
 /-- `v` is basic at vertex `N`: `x_k` is basic iff pair `k` is flipped. -/
-@[expose] def Basic (N : ℕ) (v : Fin (n + n)) : Prop := isX v = flipped N (pair v)
+def Basic (N : ℕ) (v : Fin (n + n)) : Prop := isX v = flipped N (pair v)
 
 instance (N : ℕ) : DecidablePred (Basic (n := n) N) :=
   fun v => inferInstanceAs (Decidable (isX v = flipped N (pair v)))

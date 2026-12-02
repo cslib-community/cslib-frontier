@@ -122,7 +122,7 @@ symbol, after the left end, and blank work tapes. -/
 /-! ### Cells of zippers -/
 
 /-- The cell of `t` at offset `i` from its head; the cells beyond the lists are blank. -/
-@[expose] def cellAt (t : Tape) (i : ℤ) : Option ℕ :=
+private def cellAt (t : Tape) (i : ℤ) : Option ℕ :=
   if 0 ≤ i then t.right.getD i.toNat none else t.left.getD (-i - 1).toNat none
 
 private lemma getD_tail' (l : List (Option ℕ)) (m : ℕ) :
@@ -297,7 +297,7 @@ private lemma wstep_eq (d : Desc) (q : Option ℕ) (i : Tape) (ts : List Tape) :
 
 /-- The coded input cell at position `z`: `some 0` at `0`, `some (a + 1)` for the input symbol `a`
 and blank elsewhere. -/
-@[expose] def inCell (x : List ℕ) (z : ℤ) : Option ℕ :=
+private def inCell (x : List ℕ) (z : ℤ) : Option ℕ :=
   if z = 0 then some 0 else if 0 < z then x[(z - 1).toNat]?.map (· + 1) else none
 
 private lemma inSym_inCell (x : List ℕ) (p : ℕ) : inSym (inCell x p) = inputSymbol x p := by

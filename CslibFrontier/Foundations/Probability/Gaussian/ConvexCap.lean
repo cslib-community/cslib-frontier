@@ -135,18 +135,14 @@ private local instance : NullSingletonClass (gaussianReal 0 1) :=
 private noncomputable abbrev P3Measure : Measure (Fin 3 → ℝ) :=
   Measure.pi fun _ : Fin 3 => gaussianReal 0 1
 
-/-- Standard Euclidean dot product on `Fin 3 → ℝ`. -/
-@[expose] def dot3 (u v : Fin 3 → ℝ) : ℝ := u 0 * v 0 + u 1 * v 1 + u 2 * v 2
+private def dot3 (u v : Fin 3 → ℝ) : ℝ := u 0 * v 0 + u 1 * v 1 + u 2 * v 2
 
-/-- Squared Euclidean norm on `Fin 3 → ℝ`. -/
-@[expose] def normSq3 (u : Fin 3 → ℝ) : ℝ := u 0 ^ 2 + u 1 ^ 2 + u 2 ^ 2
+private def normSq3 (u : Fin 3 → ℝ) : ℝ := u 0 ^ 2 + u 1 ^ 2 + u 2 ^ 2
 
-/-- Standard `3`-dimensional cross product on `Fin 3 → ℝ`. -/
-@[expose] def cross3 (a b : Fin 3 → ℝ) : Fin 3 → ℝ :=
+private def cross3 (a b : Fin 3 → ℝ) : Fin 3 → ℝ :=
   ![a 1 * b 2 - a 2 * b 1, a 2 * b 0 - a 0 * b 2, a 0 * b 1 - a 1 * b 0]
 
-/-- Normalization of a vector in `Fin 3 → ℝ` by its Euclidean norm. -/
-@[expose] noncomputable def unitVec3 (x : Fin 3 → ℝ) : Fin 3 → ℝ :=
+private noncomputable def unitVec3 (x : Fin 3 → ℝ) : Fin 3 → ℝ :=
   fun i => (√(normSq3 x))⁻¹ * x i
 
 private theorem dot3_comm (u v : Fin 3 → ℝ) : dot3 u v = dot3 v u := by
@@ -205,7 +201,7 @@ private theorem mul_sq_dot3_cross3_eq {c v a b : Fin 3 → ℝ} (hca : dot3 c a 
         rw [Fin.sum_univ_three]; dsimp [normSq3]; ring
 
 /-- Denominator-free Householder vector mapping a unit vector `u` to `(±1, 0, 0)`. -/
-@[expose] noncomputable def householderVec (u : Fin 3 → ℝ) : Fin 3 → ℝ :=
+private noncomputable def householderVec (u : Fin 3 → ℝ) : Fin 3 → ℝ :=
   if u 0 ≤ 0 then ![u 0 - 1, u 1, u 2] else ![u 0 + 1, u 1, u 2]
 
 private theorem two_le_normSq3_householderVec {u : Fin 3 → ℝ} (hu : normSq3 u = 1) :
@@ -214,7 +210,7 @@ private theorem two_le_normSq3_householderVec {u : Fin 3 → ℝ} (hu : normSq3 
   split_ifs <;> (dsimp; linarith)
 
 /-- Householder reflection across `householderVec u`. -/
-@[expose] noncomputable def householder (u x : Fin 3 → ℝ) : Fin 3 → ℝ :=
+private noncomputable def householder (u x : Fin 3 → ℝ) : Fin 3 → ℝ :=
   let w := householderVec u
   fun i => x i - 2 / normSq3 w * dot3 w x * w i
 

@@ -113,7 +113,7 @@ theorem moveCost_lazyNext_add_le (c a a' : Fin k → α) (r : α) (ha : ∃ j, a
 
 /-- Lazy normalization of an online strategy: simulate `A` and move at most one server per
 request, only when the request is uncovered. -/
-@[expose] noncomputable def lazify (A : DetStrategy (problem M k)) : DetStrategy (problem M k) where
+noncomputable def lazify (A : DetStrategy (problem M k)) : DetStrategy (problem M k) where
   Mem := A.Mem × (Fin k → α)
   ValidMem x := A.ValidMem x.1
   project x := x.2
@@ -152,12 +152,12 @@ section Shadow
 variable [DecidableEq α]
 
 /-- Move every server located at `x` to `y`. -/
-@[expose] def relocate (s : Fin k → α) (x y : α) : Fin k → α :=
+def relocate (s : Fin k → α) (x y : α) : Fin k → α :=
   fun i => if s i = x then y else s i
 
 /-- Shadow schedule: stay when the request is covered, otherwise move the server at the
 previous request `q` to the new request. -/
-@[expose] def shadowStates (s : Fin k → α) (q : α) : List α → List (Fin k → α)
+def shadowStates (s : Fin k → α) (q : α) : List α → List (Fin k → α)
   | [] => []
   | r :: rs =>
     let s' := if ∃ i, s i = r then s else relocate s q r
@@ -169,7 +169,7 @@ def holeCost (h q : α) : List α → Nat
   | r :: rs => if r = h then M.dist q r + holeCost q r rs else holeCost h r rs
 
 /-- Length of the path `q, r₁, r₂, …`. -/
-@[expose] def pathLen (q : α) : List α → Nat
+def pathLen (q : α) : List α → Nat
   | [] => 0
   | r :: rs => M.dist q r + pathLen r rs
 

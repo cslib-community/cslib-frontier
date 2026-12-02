@@ -85,7 +85,7 @@ private theorem eq_of_delimit_prefix {w X : List Bool}
 /-! ### Counting leading `true`s -/
 
 /-- The number of leading `true`s of a word. -/
-@[expose] def leadingTrues : List Bool → ℕ
+private def leadingTrues : List Bool → ℕ
   | true :: v => leadingTrues v + 1
   | _ => 0
 
