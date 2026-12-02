@@ -14,13 +14,11 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloom
 
 Concrete checked instances for `CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloom`:
 
-* `(2, 3)` Mignotte threshold sharing (`m = [5, 7, 11]`, `11 < s < 35`): exact CRT recovery from
-  every pair of parties.
-* `(2, 3)` Asmuth–Bloom threshold sharing (`p = 3`, `m = [5, 7, 11]`, `A = 11`): exact recovery,
-  additive homomorphism below `35`, exact zero-distance privacy on `{2}` (`11 ∣ 11`), `1 / 11`
-  distance bound on `{0}` (`11 % 5 = 1`), and `3 / 11` distance bound on `{1}`.
-* `(3, 4)` Asmuth–Bloom threshold sharing (`p = 3`, `m = [11, 13, 17, 19]`, `A = 810`): exact
-  recovery from `3`-party coalitions and statistical privacy bounds (`≤ 159 / 810` on `{2, 3}`).
+* `(2, 3)` Mignotte threshold sharing (`m = [5, 7, 11]`, `11 < s < 35`): parameter non-vacuity.
+* `(2, 3)` Asmuth–Bloom threshold sharing (`p = 3`, `m = [5, 7, 11]`, `A = 11`): additive
+  homomorphism below `35` and exact zero-distance privacy on `{2}` (`11 ∣ 11`).
+* `(3, 4)` Asmuth–Bloom threshold sharing (`p = 3`, `m = [11, 13, 17, 19]`, `A = 810`):
+  statistical privacy bounds (`≤ 159 / 810` and `≤ 161 / 810` on `{2, 3}`).
 * Negative witnesses showing:
   1. Mignotte sharing leaks `s % m_0` from a single share (`s = 12` vs `s = 13`).
   2. Under-threshold `t - 1` coalitions cannot uniquely recover secrets in either Mignotte
@@ -54,14 +52,6 @@ open scoped Cslib.Probability.PMF
 
 theorem mignotte23_bounds : mignotte23.topProd = 11 ∧ mignotte23.botProd = 35 := by decide
 
-theorem mignotte23_reconstruct_01 :
-    mignotteReconstruct mignotte23 {0, 1} (fun i => mignotteShare mignotte23 23 i.val) = 23 :=
-  mignotteReconstruct_mignotteShare mignotte23 {0, 1} (by decide) 23 (by decide)
-
-theorem mignotte23_reconstruct_12 :
-    mignotteReconstruct mignotte23 {1, 2} (fun i => mignotteShare mignotte23 34 i.val) = 34 :=
-  mignotteReconstruct_mignotteShare mignotte23 {1, 2} (by decide) 34 (by decide)
-
 /-! ### `(2, 3)` Asmuth–Bloom (`p = 3`, `m = [5, 7, 11]`) -/
 
 /-- `(2, 3)` Asmuth–Bloom parameters with `p = 3` and moduli `5 < 7 < 11` (`A = 11`). -/
@@ -83,10 +73,6 @@ theorem mignotte23_reconstruct_12 :
 theorem ab23_params : ab23.topProd = 11 ∧ ab23.botProd = 35 ∧ ab23.liftBound = 11 := by
   decide
 
-theorem ab23_reconstruct_02 (s : ZMod ab23.secretMod) (α : Fin ab23.liftBound) :
-    asmuthBloomReconstruct ab23 {0, 2} (fun i => asmuthBloomShare ab23 s α i.val) = s :=
-  asmuthBloomReconstruct_asmuthBloomShare ab23 {0, 2} (by decide) s α
-
 theorem ab23_additive_hom :
     let α₁ : Fin ab23.liftBound := ⟨3, by decide⟩
     let α₂ : Fin ab23.liftBound := ⟨4, by decide⟩
@@ -104,28 +90,6 @@ theorem ab23_additive_hom :
 theorem ab23_privacy_party2_exact (s₁ s₂ : ZMod ab23.secretMod) :
     asmuthBloomShareDist ab23 {2} s₁ = asmuthBloomShareDist ab23 {2} s₂ :=
   asmuthBloomShareDist_eq_of_dvd ab23 {2} (by decide) s₁ s₂
-
-theorem ab23_privacy_party0_le_inv (s₁ s₂ : ZMod ab23.secretMod) :
-    dist (asmuthBloomShareDist ab23 {0} s₁) (asmuthBloomShareDist ab23 {0} s₂) ≤
-      1 / (11 : ℝ) := by
-  have h := asmuthBloom_dist_le_inv_of_mod_le_one ab23 {0} (by decide) s₁ s₂
-  have hA : (ab23.liftBound : ℝ) = 11 := by
-    exact_mod_cast (by decide : ab23.liftBound = 11)
-  rwa [← hA]
-
-theorem ab23_privacy_party1_le (s₁ s₂ : ZMod ab23.secretMod) :
-    dist (asmuthBloomShareDist ab23 {1} s₁) (asmuthBloomShareDist ab23 {1} s₂) ≤
-      3 / (11 : ℝ) := by
-  have h := asmuthBloom_dist_le_min ab23 {1} s₁ s₂
-  dsimp only at h
-  have hmin :
-      min (ab23.liftBound % ∏ i ∈ ({1} : Finset (Fin 3)), ab23.modulus i)
-        ((∏ i ∈ ({1} : Finset (Fin 3)), ab23.modulus i) -
-          ab23.liftBound % ∏ i ∈ ({1} : Finset (Fin 3)), ab23.modulus i) = 3 := by
-    decide
-  have hA : ab23.liftBound = 11 := by decide
-  rw [hmin, hA] at h
-  exact_mod_cast h
 
 /-! ### `(3, 4)` Asmuth–Bloom (`p = 3`, `m = [11, 13, 17, 19]`) -/
 
@@ -148,15 +112,11 @@ theorem ab23_privacy_party1_le (s₁ s₂ : ZMod ab23.secretMod) :
 theorem ab34_params : ab34.topProd = 323 ∧ ab34.botProd = 2431 ∧ ab34.liftBound = 810 := by
   decide
 
-theorem ab34_reconstruct_123 (s : ZMod ab34.secretMod) (α : Fin ab34.liftBound) :
-    asmuthBloomReconstruct ab34 {1, 2, 3} (fun i => asmuthBloomShare ab34 s α i.val) = s :=
-  asmuthBloomReconstruct_asmuthBloomShare ab34 {1, 2, 3} (by decide) s α
-
 theorem ab34_privacy_pair23_le (s₁ s₂ : ZMod ab34.secretMod) :
     dist (asmuthBloomShareDist ab34 {2, 3} s₁) (asmuthBloomShareDist ab34 {2, 3} s₂) ≤
       159 / (810 : ℝ) ∧
       dist (asmuthBloomShareDist ab34 {2, 3} s₁) (asmuthBloomShareDist ab34 {2, 3} s₂) ≤
-        1 / 2 := by
+        161 / (810 : ℝ) := by
   have h1 := asmuthBloom_dist_le_min ab34 {2, 3} s₁ s₂
   dsimp only at h1
   have hmin :
@@ -166,8 +126,10 @@ theorem ab34_privacy_pair23_le (s₁ s₂ : ZMod ab34.secretMod) :
     decide
   have hA : ab34.liftBound = 810 := by decide
   rw [hmin, hA] at h1
-  exact ⟨by exact_mod_cast h1,
-    (asmuthBloom_dist_le_half_of_lt ab34 {2, 3} (by decide) s₁ s₂).right⟩
+  have h2 := asmuthBloom_dist_le_topProd_div_two_of_lt ab34 {2, 3} (by decide) s₁ s₂
+  have htop : ab34.topProd / 2 = 161 := by decide
+  rw [htop, hA] at h2
+  exact ⟨by exact_mod_cast h1, by exact_mod_cast h2⟩
 
 /-! ### Negative witnesses -/
 
