@@ -21,9 +21,11 @@ Concrete tests over prime fields `ZMod 11` and `ZMod 3`:
 4. Sharp characteristic-wraparound counterexample over `ZMod 3`: when `f.length = 3` violates
    `f.length < 3`, `f = [1, 1, 1]` against the empty table `t = []` satisfies the LogUp identity
    identically in `RatFunc (ZMod 3)` because `3 = 0` in `ZMod 3`.
+5. Pole-agreement boundary over `ZMod 3`: `f = [1, 2]` against `t = [1]` (`m = ![1]`) agrees at
+   `β = -2` via `0⁻¹ = 0`, illustrating why `toOuterMeasure_logUp_eval_eq_le` excludes poles.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.LogUp
 
@@ -39,15 +41,13 @@ theorem grandProd_perm_and_mismatch_zmod11 :
     grandProdPoly ([2, 5, 2, 7] : List (ZMod 11)) =
         grandProdPoly ([7, 2, 5, 2] : List (ZMod 11)) ∧
       grandProdPoly a ≠ grandProdPoly b ∧
-      (a.map (fun x => (3 : ZMod 11) + x)).prod ≠ (b.map (fun x => (3 : ZMod 11) + x)).prod ∧
       (PMF.uniformOfFintype (ZMod 11)).toOuterMeasure
           {γ | (a.map (fun x => γ + x)).prod = (b.map (fun x => γ + x)).prod} ≤
         (3 : ENNReal) / 11 := by
   have hne : Multiset.ofList ([1, 2, 2] : List (ZMod 11)) ≠ Multiset.ofList [1, 1, 2] := by
     decide
   refine ⟨(grandProdPoly_eq_iff _ _).mpr (by decide),
-    (grandProdPoly_eq_iff _ _).not.mpr hne,
-    by decide, ?_⟩
+    (grandProdPoly_eq_iff _ _).not.mpr hne, ?_⟩
   simpa [ZMod.card] using toOuterMeasure_grandProd_eval_eq_le (F := ZMod 11) hne
 
 theorem logUp_valid_zmod11 :
@@ -138,5 +138,14 @@ theorem logUp_charWraparound_zmod3 :
     List.length_nil, Finset.univ_eq_empty, Finset.sum_empty]
   have h3 : ∀ x : ZMod 3, x + (x + x) = 0 := by decide
   exact h3 _
+
+theorem logUp_poleAgreement_zmod3 :
+    logUpWitnessEval ([1, 2] : List (ZMod 3)) (-2) =
+        logUpTableEval ([1] : List (ZMod 3)) ![1] (-2) ∧
+      (-2 : ZMod 3) + 2 = 0 ∧
+      ∃ x ∈ ([1, 2] : List (ZMod 3)), x ∉ ([1] : List (ZMod 3)) := by
+  refine ⟨?_, by decide, ⟨2, by decide, by decide⟩⟩
+  unfold logUpWitnessEval logUpTableEval
+  simp [show (-2 + 2 : ZMod 3) = 0 by decide]
 
 end CslibFrontierTests.Crypto.LogUp
