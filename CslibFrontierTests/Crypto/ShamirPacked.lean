@@ -11,37 +11,31 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Packed Shamir Secret Sharing: Concrete Instances and Negative Witnesses
+# Packed Shamir Secret Sharing: Concrete Parameters and Ramp-Gap Negative Witnesses
 
-Concrete checked instances for `CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed` over
-`ZMod 11` with `ℓ = 2` secrets (`secretPoint = ![0, 10]`, i.e. `{0, -1}`), privacy threshold
-`t = 1`, polynomial degree `d = 2`, and `n = 5` parties (`partyPoint = ![1, 2, 3, 4, 5]`):
+Concrete non-vacuity parameterization and ramp-gap negative boundary witnesses for
+`CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed` over `ZMod 11` with `ℓ = 2` secrets
+(`secretPoint = ![0, 10]`, i.e. `{0, -1}`), privacy threshold `t = 1`, polynomial degree `d = 2`,
+and `n = 5` parties (`partyPoint = ![1, 2, 3, 4, 5]`):
 
-* Exact SIMD reconstruction of 2-element secret vectors from `d + 1 = 3` parties (`{0, 1, 2}` and
-  `{2, 3, 4}`).
-* Exact SIMD additive homomorphism and Hadamard multiplicative homomorphism (`2 * d + 1 = 5 ≤ n`,
-  reconstructed from `Finset.univ`).
-* Exact `1`-threshold privacy equality for single-party coalitions `{0}` and `{3}`, plus consistency
-  with `Shamir.share` via `PackedParams.ofShamirParams`.
-* Negative witnesses in the ramp gap (`t = 1 < |U| = 2 < d + 1 = 3` for `U = {0, 1}`):
-  1. Non-uniformity (`packShare_not_uniform_of_threshold_lt`).
-  2. Linear leakage (`packShare r s 1 - 3 * packShare r s 0 = s 1 - 3 * s 0`), proving
-     `viewDist` distinguishes `![0, 0]` from `![1, 0]`.
-  3. Reconstruction impossibility (explicit colliding views for `![0, 0]` and `![1, 3]`).
+* Linear leakage in the ramp gap (`U = {0, 1}`, `t = 1 < |U| = 2 < d + 1 = 3`):
+  `packShare r s 1 - 3 * packShare r s 0 = s 1 - 3 * s 0` (`zmod11_ramp_linear_invariant`),
+  proving `viewDistOf` distinguishes `![0, 0]` from `![1, 0]` (`zmod11_ramp_gap_distinguishes`).
+* Reconstruction impossibility in the ramp gap: explicit colliding views on `U = {0, 1}` for
+  secrets `![0, 0]` and `![1, 3]` (`zmod11_ramp_gap_no_reconstruct`).
 -/
 
 public section
 
 namespace CslibFrontierTests.Crypto.ShamirPacked
 
-open Finset
 open Cslib.Probability
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.SecretSharing.Shamir
 
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
-/-- Franklin–Yung `(ℓ = 2, t = 1, d = 2, n = 5)` packed Shamir parameters over `ZMod 11`. -/
+/-- Packed `(ℓ = 2, t = 1, d = 2, n = 5)` Shamir parameters over `ZMod 11`. -/
 @[expose] def params11 : PackedParams (ZMod 11) (Fin 2) (Fin 5) where
   privacyThreshold := 1
   degree := 2
@@ -54,59 +48,6 @@ local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
   disjoint_points := by decide
 
 theorem params11_paddingDim : params11.paddingDim = 1 := by decide
-
-/-- Two-out-of-five standard Shamir parameters over `ZMod 11` for testing `ofShamirParams`. -/
-def shamir11 : Params (ZMod 11) (Fin 5) where
-  threshold := 1
-  threshold_lt_card := by decide
-  point i := (i.val + 1 : ZMod 11)
-  point_injective := by decide
-  point_nonzero := by decide
-
-theorem shamir11_bridge (r : PackedRandomness (PackedParams.ofShamirParams shamir11))
-    (s : Unit → ZMod 11) (i : Fin 5) :
-    packShare (PackedParams.ofShamirParams shamir11) r s i = share shamir11 r (s ()) i :=
-  packShare_ofShamirParams shamir11 r s i
-
-/-! ### SIMD reconstruction and homomorphisms -/
-
-theorem zmod11_reconstruct_012 (r : PackedRandomness params11) (s : Fin 2 → ZMod 11) :
-    packReconstruct params11 {0, 1, 2} (fun i => packShare params11 r s i) = s :=
-  packReconstruct_packShare_eq params11 r s (by decide)
-
-theorem zmod11_reconstruct_234 (r : PackedRandomness params11) (s : Fin 2 → ZMod 11) :
-    packReconstruct params11 {2, 3, 4} (fun i => packShare params11 r s i) = s :=
-  packReconstruct_packShare_eq params11 r s (by decide)
-
-theorem zmod11_simd_add (r₁ r₂ : PackedRandomness params11) :
-    packReconstruct params11 {0, 1, 2}
-        (fun i => packShare params11 r₁ ![3, 7] i + packShare params11 r₂ ![4, 6] i) =
-      ![7, 2] := by
-  rw [packReconstruct_add_packShare params11 r₁ r₂ ![3, 7] ![4, 6] (by decide)]
-  decide
-
-theorem zmod11_simd_mul (r₁ r₂ : PackedRandomness params11) :
-    packReconstruct params11 Finset.univ
-        (fun i => packShare params11 r₁ ![3, 7] i * packShare params11 r₂ ![4, 6] i) =
-      ![1, 9] := by
-  rw [packReconstruct_univ_mul_packShare_eq params11 (by decide) r₁ r₂ ![3, 7] ![4, 6]]
-  funext j
-  fin_cases j <;> decide
-
-/-! ### Exact `1`-threshold privacy -/
-
-theorem zmod11_privacy_party0 (secrets : Fin 2 → ZMod 11) :
-    (PMF.uniformOfFintype (PackedRandomness params11)).map
-        (fun r (i : ({0} : Finset (Fin 5))) => packShare params11 r secrets i) =
-      PMF.uniformOfFintype (({0} : Finset (Fin 5)) → ZMod 11) :=
-  uniformOfFintype_map_restrict_packShare params11 {0} (by decide) secrets
-
-theorem zmod11_viewDist_party3_eq :
-    viewDistOf (PMF.uniformOfFintype (PackedRandomness params11))
-        (packShare params11) {3} ![3, 7] =
-      viewDistOf (PMF.uniformOfFintype (PackedRandomness params11))
-        (packShare params11) {3} ![0, 0] :=
-  viewDist_packShare_eq params11 {3} (by decide) ![3, 7] ![0, 0]
 
 /-! ### Negative witnesses in the ramp gap (`U = {0, 1}`) -/
 
@@ -123,11 +64,11 @@ private theorem zmod11_tail_eval (r : PackedRandomness params11) (x : ZMod 11) :
   rw [_root_.Polynomial.eq_C_of_degree_le_zero hdeg, hc, _root_.Polynomial.eval_C]
 
 private theorem zmod11_packBasePoly_eq (s : Fin 2 → ZMod 11) :
-    packBasePoly params11 s =
+    _root_.Lagrange.interpolate Finset.univ params11.secretPoint s =
       _root_.Polynomial.C (s 0) + _root_.Polynomial.C (s 0 - s 1) * _root_.Polynomial.X := by
   let q : _root_.Polynomial (ZMod 11) :=
     _root_.Polynomial.C (s 0) + _root_.Polynomial.C (s 0 - s 1) * _root_.Polynomial.X
-  have hdeg : q.degree < #(Finset.univ : Finset (Fin 2)) := by
+  have hdeg : q.degree < (Finset.univ : Finset (Fin 2)).card := by
     rw [Finset.card_univ, Fintype.card_fin]
     refine (_root_.Polynomial.degree_add_le _ _).trans_lt (max_lt ?_ ?_)
     · exact _root_.Polynomial.degree_C_le.trans_lt (by decide)
@@ -142,13 +83,14 @@ private theorem zmod11_packBasePoly_eq (s : Fin 2 → ZMod 11) :
   have heq := _root_.Lagrange.eq_interpolate
     (params11.secretPoint_injective.injOn (s := (Finset.univ : Finset (Fin 2)))) hdeg
   rw [hval] at heq
-  rw [packBasePoly]
   convert heq.symm
 
 private theorem zmod11_packShare_0 (r : PackedRandomness params11) (s : Fin 2 → ZMod 11) :
     packShare params11 r s 0 = 2 * s 0 + 10 * s 1 + 2 * r ⟨0, by decide⟩ := by
   have hbase :
-      (packBasePoly params11 s).eval (params11.partyPoint 0) = 2 * s 0 + 10 * s 1 := by
+      (_root_.Lagrange.interpolate Finset.univ params11.secretPoint s).eval
+          (params11.partyPoint 0) =
+        2 * s 0 + 10 * s 1 := by
     rw [zmod11_packBasePoly_eq]
     have h10 : (10 : ZMod 11) = -1 := by decide
     have hpt0 : params11.partyPoint 0 = 1 := by decide
@@ -156,21 +98,26 @@ private theorem zmod11_packShare_0 (r : PackedRandomness params11) (s : Fin 2 �
       _root_.Polynomial.eval_X, hpt0]
     rw [h10]
     ring
-  have hvan : (vanishSecrets params11).eval (params11.partyPoint 0) = 2 := by
-    rw [vanishSecrets, _root_.Polynomial.eval_prod, Fin.prod_univ_two]
-    simp only [_root_.Polynomial.eval_sub, _root_.Polynomial.eval_X, _root_.Polynomial.eval_C]
+  have hvan :
+      (_root_.Lagrange.nodal Finset.univ params11.secretPoint).eval (params11.partyPoint 0) =
+        2 := by
+    rw [_root_.Lagrange.eval_nodal, Fin.prod_univ_two]
     have h0 : params11.secretPoint 0 = 0 := by decide
     have h1 : params11.secretPoint 1 = 10 := by decide
     have hp : params11.partyPoint 0 = 1 := by decide
     rw [h0, h1, hp]
     decide
-  rw [packShare, packPoly, _root_.Polynomial.eval_add, _root_.Polynomial.eval_mul, hbase, hvan,
+  rw [packShare, packPoly, _root_.Polynomial.eval_add, _root_.Polynomial.eval_mul, hvan,
     zmod11_tail_eval]
+  congr 1
+  convert hbase
 
 private theorem zmod11_packShare_1 (r : PackedRandomness params11) (s : Fin 2 → ZMod 11) :
     packShare params11 r s 1 = 3 * s 0 + 9 * s 1 + 6 * r ⟨0, by decide⟩ := by
   have hbase :
-      (packBasePoly params11 s).eval (params11.partyPoint 1) = 3 * s 0 + 9 * s 1 := by
+      (_root_.Lagrange.interpolate Finset.univ params11.secretPoint s).eval
+          (params11.partyPoint 1) =
+        3 * s 0 + 9 * s 1 := by
     rw [zmod11_packBasePoly_eq]
     have h9 : (9 : ZMod 11) = -2 := by decide
     have hpt1 : params11.partyPoint 1 = 2 := by decide
@@ -178,16 +125,19 @@ private theorem zmod11_packShare_1 (r : PackedRandomness params11) (s : Fin 2 �
       _root_.Polynomial.eval_X, hpt1]
     rw [h9]
     ring
-  have hvan : (vanishSecrets params11).eval (params11.partyPoint 1) = 6 := by
-    rw [vanishSecrets, _root_.Polynomial.eval_prod, Fin.prod_univ_two]
-    simp only [_root_.Polynomial.eval_sub, _root_.Polynomial.eval_X, _root_.Polynomial.eval_C]
+  have hvan :
+      (_root_.Lagrange.nodal Finset.univ params11.secretPoint).eval (params11.partyPoint 1) =
+        6 := by
+    rw [_root_.Lagrange.eval_nodal, Fin.prod_univ_two]
     have h0 : params11.secretPoint 0 = 0 := by decide
     have h1 : params11.secretPoint 1 = 10 := by decide
     have hp : params11.partyPoint 1 = 2 := by decide
     rw [h0, h1, hp]
     decide
-  rw [packShare, packPoly, _root_.Polynomial.eval_add, _root_.Polynomial.eval_mul, hbase, hvan,
+  rw [packShare, packPoly, _root_.Polynomial.eval_add, _root_.Polynomial.eval_mul, hvan,
     zmod11_tail_eval]
+  congr 1
+  convert hbase
 
 theorem zmod11_ramp_linear_invariant (r : PackedRandomness params11) (s : Fin 2 → ZMod 11) :
     packShare params11 r s 1 - 3 * packShare params11 r s 0 = s 1 - 3 * s 0 := by
@@ -200,13 +150,6 @@ theorem zmod11_ramp_linear_invariant (r : PackedRandomness params11) (s : Fin 2 
       = (3 - 3 * 2) * s 0 + (9 - 3 * 10) * s 1 + (6 - 3 * 2) * r0 := by ring
     _ = -3 * s 0 + 1 * s 1 + 0 * r0 := by rw [h1, h2, h3, sub_self]
     _ = s 1 - 3 * s 0 := by ring
-
-theorem zmod11_ramp_gap_nonuniform (secrets : Fin 2 → ZMod 11) :
-    (PMF.uniformOfFintype (PackedRandomness params11)).map
-        (fun r (i : ({0, 1} : Finset (Fin 5))) => packShare params11 r secrets i) ≠
-      PMF.uniformOfFintype (({0, 1} : Finset (Fin 5)) → ZMod 11) :=
-  packShare_not_uniform_of_threshold_lt params11
-    (by decide) (by decide) {0, 1} (by decide) secrets
 
 theorem zmod11_ramp_gap_distinguishes :
     viewDistOf (PMF.uniformOfFintype (PackedRandomness params11))

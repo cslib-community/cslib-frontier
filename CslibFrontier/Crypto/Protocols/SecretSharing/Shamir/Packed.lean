@@ -13,18 +13,19 @@ import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
-# Packed Shamir Secret Sharing (Franklin–Yung Ramp Scheme)
+# Packed Shamir Secret Sharing (Algebraic and Exact-`PMF` Layer)
 
-This module formalizes Franklin–Yung (1992) packed Shamir secret sharing over a field `F`,
-generalizing Shamir's threshold scheme ([Shamir1979]) to share a vector `secrets : SecretIdx → F` of
-`ℓ = |SecretIdx|` secrets in a single degree-`d` polynomial with privacy threshold `t` and
-reconstruction threshold `d + 1` (`t + ℓ ≤ d + 1`, `d < |Party|`).
+This module formalizes the non-interactive algebraic and exact-`PMF` polynomial ramp
+secret-sharing layer over a field `F`, generalizing Shamir's threshold scheme ([Shamir1979]) to
+share a vector `secrets : SecretIdx → F` of `ℓ = |SecretIdx|` secrets in a single degree-`d`
+polynomial with privacy threshold `t` and reconstruction threshold `d + 1` (`t + ℓ ≤ d + 1`,
+`d < |Party|`).
 
 1. **Packed Polynomial Construction & SIMD Reconstruction:**
    - Given disjoint injective evaluation maps `params.secretPoint : SecretIdx → F` and
-     `params.partyPoint : Party → F`, `packPoly params r secrets` adds the Lagrange interpolant
-     `packBasePoly params secrets` (matching `secrets` at `params.secretPoint`) to
-     `vanishSecrets params * tailPolynomial params.paddingDim r`, where
+     `params.partyPoint : Party → F`, `packPoly params r secrets` adds
+     `Lagrange.interpolate Finset.univ params.secretPoint secrets` to
+     `Lagrange.nodal Finset.univ params.secretPoint * tailPolynomial params.paddingDim r`, where
      `params.paddingDim = params.degree + 1 - |SecretIdx|` (`≥ params.privacyThreshold`).
    - Every polynomial `packPoly params r secrets` has degree at most `params.degree` and evaluates
      to `secrets j` at `params.secretPoint j`.
@@ -38,24 +39,31 @@ reconstruction threshold `d + 1` (`t + ℓ ≤ d + 1`, `d < |Party|`).
    - `packPoly`, `packShare`, and `packReconstruct` are `F`-linear in both secrets and randomness
      (`packShare_add`, `packShare_smul`, `packReconstruct_add_packShare`).
    - Multiplying two degree-`≤ d` sharing polynomials yields a polynomial of degree at most `2 * d`
-     whose values at `secretPoint j` equal the coordinatewise Hadamard product `s₁ j * s₂ j`
-     (`eval_packPoly_mul_secretPoint`, `degree_packPoly_mul_lt`), so any coalition `S` with
-     `2 * params.degree + 1 ≤ S.card` reconstructs `fun j => s₁ j * s₂ j`
+     evaluating to `s₁ j * s₂ j` at `secretPoint j` (`degree_packPoly_mul_lt`), so any coalition
+     `S` with `2 * params.degree + 1 ≤ S.card` reconstructs `fun j => s₁ j * s₂ j`
      (`packReconstruct_mul_packShare_eq`).
 
 3. **Exact `t`-Threshold Privacy & Ramp-Gap Non-Uniformity:**
    - For every coalition `T` with `T.card ≤ params.privacyThreshold`, `packInterpRandomness`
      interpolates a padding vector matching arbitrary target shares `σ : T → F`
-     (`packShare_packInterpRandomness`), making the zero-secret restriction homomorphism
-     `packZeroRestrictHom params T` surjective.
+     (`packShare_packInterpRandomness`).
    - Over a finite field `F`, uniform sampling of `PackedRandomness params` induces the exact
      uniform distribution on `T → F`, independent of `secrets`
      (`uniformOfFintype_map_restrict_packShare`, `viewDist_packShare_eq`).
-   - At the tight ramp-parameter choice `t + ℓ = d + 1` over a finite field (`1 < |F|`), any larger
-     coalition `U` with `t < U.card` receives a non-uniform joint distribution
+   - Over a finite field `F`, any coalition `U` with `params.paddingDim < U.card` (in particular
+     `t < U.card` when `t + ℓ = d + 1`) receives a non-uniform joint distribution
      (`packShare_not_uniform_of_threshold_lt`), and mixed interpolation over `SecretIdx ⊕ Party`
      exposes a fixed linear relation on secrets and shares
      (`eval_secretPoint_eq_sum_eval_basis_mixed`).
+
+## Scope
+
+This module formalizes only the non-interactive algebraic and exact-`PMF` polynomial ramp
+secret-sharing layer after Franklin and Yung (*Communication complexity of secure computation*,
+STOC 1992), pending primary-source verification and registration. Interactive degree-reduction
+and resharing protocols, MPC communication-complexity theorems, and efficiency certificates are out
+of scope. No `references.bib` entry for Franklin–Yung (STOC 1992), checked primary-source locators,
+or `register_result` entry is claimed.
 
 ## Main definitions
 
@@ -67,9 +75,8 @@ reconstruction threshold `d + 1` (`t + ℓ ≤ d + 1`, `d < |Party|`).
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.packShare`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.packReconstruct`: packed polynomial, party share,
   and SIMD vector reconstruction.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.packInterpRandomness`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.packZeroRestrictHom`: Lagrange share interpolation
-  and zero-secret restriction homomorphism for `T.card ≤ params.privacyThreshold`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.packInterpRandomness`: Lagrange share interpolation
+  for `T.card ≤ params.privacyThreshold`.
 
 ## Main results
 
@@ -103,7 +110,7 @@ section Params
 /-- Parameters for packed Shamir secret sharing of `Fintype.card SecretIdx` secrets across
 `Fintype.card Party` parties, with privacy threshold `privacyThreshold` and sharing polynomial
 degree bound `degree`. -/
-structure PackedParams (F : Type*) [Zero F] (SecretIdx Party : Type*)
+structure PackedParams (F : Type*) (SecretIdx Party : Type*)
     [Fintype SecretIdx] [Fintype Party] where
   /-- Privacy threshold `t`: any coalition of at most `t` parties learns nothing. -/
   privacyThreshold : ℕ
@@ -126,13 +133,13 @@ structure PackedParams (F : Type*) [Zero F] (SecretIdx Party : Type*)
 
 namespace PackedParams
 
-variable {F SecretIdx Party : Type*} [Zero F] [Fintype SecretIdx] [Fintype Party]
+variable {F SecretIdx Party : Type*} [Fintype SecretIdx] [Fintype Party]
 
 /-- Number of random padding degrees of freedom: `params.degree + 1 - Fintype.card SecretIdx`. -/
 @[expose] def paddingDim (params : PackedParams F SecretIdx Party) : ℕ :=
   params.degree + 1 - Fintype.card SecretIdx
 
-theorem card_secretIdx_le_degree_succ (params : PackedParams F SecretIdx Party) :
+private theorem card_secretIdx_le_degree_succ (params : PackedParams F SecretIdx Party) :
     Fintype.card SecretIdx ≤ params.degree + 1 :=
   le_trans (Nat.le_add_left _ _) params.privacyThreshold_add_card_le
 
@@ -162,7 +169,7 @@ theorem allPoint_injective (params : PackedParams F SecretIdx Party) :
 
 /-- Embed standard Shamir parameters into packed parameters with a single secret (`Unit`)
 evaluated at `0`. -/
-@[expose] def ofShamirParams (params : Params F Party) : PackedParams F Unit Party where
+@[expose] def ofShamirParams [Zero F] (params : Params F Party) : PackedParams F Unit Party where
   privacyThreshold := params.threshold
   degree := params.threshold
   privacyThreshold_add_card_le := by simp
@@ -176,7 +183,7 @@ evaluated at `0`. -/
 end PackedParams
 
 /-- Padding coefficient vector in `Fin params.paddingDim → F`. -/
-abbrev PackedRandomness {F SecretIdx Party : Type*} [Zero F] [Fintype SecretIdx] [Fintype Party]
+abbrev PackedRandomness {F SecretIdx Party : Type*} [Fintype SecretIdx] [Fintype Party]
     (params : PackedParams F SecretIdx Party) :=
   Fin params.paddingDim → F
 
@@ -186,138 +193,47 @@ section Sharing
 
 variable {F SecretIdx Party : Type*} [Field F] [Fintype SecretIdx] [Fintype Party]
 
-/-- Base Lagrange interpolant matching `secrets` at `params.secretPoint`. -/
-@[expose] noncomputable def packBasePoly (params : PackedParams F SecretIdx Party)
-    (secrets : SecretIdx → F) : _root_.Polynomial F :=
-  open scoped Classical in
-  _root_.Lagrange.interpolate Finset.univ params.secretPoint secrets
-
-@[simp] theorem packBasePoly_eval (params : PackedParams F SecretIdx Party)
-    (secrets : SecretIdx → F) (j : SecretIdx) :
-    (packBasePoly params secrets).eval (params.secretPoint j) = secrets j := by
-  classical
-  simpa [packBasePoly] using
-    (_root_.Lagrange.eval_interpolate_at_node
-      (s := Finset.univ)
-      (v := params.secretPoint)
-      (r := secrets)
-      params.secretPoint_injective.injOn
-      (Finset.mem_univ j))
-
-theorem packBasePoly_degree_lt (params : PackedParams F SecretIdx Party)
-    (secrets : SecretIdx → F) :
-    (packBasePoly params secrets).degree < Fintype.card SecretIdx := by
-  classical
-  simpa [packBasePoly] using
-    (_root_.Lagrange.degree_interpolate_lt
-      (s := Finset.univ)
-      (v := params.secretPoint)
-      (r := secrets)
-      params.secretPoint_injective.injOn)
-
-@[simp] theorem packBasePoly_zero (params : PackedParams F SecretIdx Party) :
-    packBasePoly params 0 = 0 := by
-  classical
-  simp [packBasePoly, _root_.Lagrange.interpolate_apply]
-
-theorem packBasePoly_add (params : PackedParams F SecretIdx Party)
-    (s₁ s₂ : SecretIdx → F) :
-    packBasePoly params (s₁ + s₂) = packBasePoly params s₁ + packBasePoly params s₂ := by
-  classical
-  simp only [packBasePoly, _root_.Lagrange.interpolate_apply, map_add]
-
-theorem packBasePoly_smul (params : PackedParams F SecretIdx Party) (c : F)
-    (secrets : SecretIdx → F) :
-    packBasePoly params (c • secrets) = c • packBasePoly params secrets := by
-  classical
-  simp only [packBasePoly, _root_.Lagrange.interpolate_apply, Pi.smul_apply, smul_eq_mul, map_mul,
-    _root_.Polynomial.smul_eq_C_mul]
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  ring
-
-theorem packBasePoly_sum {ι : Type*} (S : Finset ι) (params : PackedParams F SecretIdx Party)
-    (s : ι → SecretIdx → F) :
-    packBasePoly params (∑ k ∈ S, s k) = ∑ k ∈ S, packBasePoly params (s k) := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih =>
-    rw [Finset.sum_insert hnot, packBasePoly_add, ih, Finset.sum_insert hnot]
-
-/-- Monic vanishing polynomial `∏ j, (X - C (params.secretPoint j))` over the secret evaluation
-points. -/
-@[expose] noncomputable def vanishSecrets (params : PackedParams F SecretIdx Party) :
-    _root_.Polynomial F :=
-  ∏ j : SecretIdx, (_root_.Polynomial.X - _root_.Polynomial.C (params.secretPoint j))
-
-@[simp] theorem vanishSecrets_eval_secretPoint (params : PackedParams F SecretIdx Party)
-    (j : SecretIdx) :
-    (vanishSecrets params).eval (params.secretPoint j) = 0 := by
-  rw [vanishSecrets, _root_.Polynomial.eval_prod]
-  exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp)
-
-theorem vanishSecrets_eval_partyPoint_ne_zero (params : PackedParams F SecretIdx Party)
-    (i : Party) :
-    (vanishSecrets params).eval (params.partyPoint i) ≠ 0 := by
-  rw [vanishSecrets, _root_.Polynomial.eval_prod, Finset.prod_ne_zero_iff]
-  intro j _
-  simp only [_root_.Polynomial.eval_sub, _root_.Polynomial.eval_X, _root_.Polynomial.eval_C]
-  exact sub_ne_zero.mpr (params.disjoint_points j i).symm
-
-theorem vanishSecrets_ne_zero (params : PackedParams F SecretIdx Party) :
-    vanishSecrets params ≠ 0 := by
-  rw [vanishSecrets, Finset.prod_ne_zero_iff]
-  intro j _
-  exact _root_.Polynomial.X_sub_C_ne_zero (params.secretPoint j)
-
-theorem vanishSecrets_natDegree (params : PackedParams F SecretIdx Party) :
-    (vanishSecrets params).natDegree = Fintype.card SecretIdx := by
-  rw [vanishSecrets,
-    _root_.Polynomial.natDegree_prod _ _
-      (fun j _ => _root_.Polynomial.X_sub_C_ne_zero (params.secretPoint j))]
-  simp
-
 /-- Packed Shamir sharing polynomial of degree at most `params.degree` encoding `secrets` at
 `params.secretPoint` using padding randomness `r`. -/
 @[expose] noncomputable def packPoly (params : PackedParams F SecretIdx Party)
     (r : PackedRandomness params) (secrets : SecretIdx → F) : _root_.Polynomial F :=
-  packBasePoly params secrets +
-    vanishSecrets params * Polynomial.tailPolynomial params.paddingDim r
+  open scoped Classical in
+  _root_.Lagrange.interpolate Finset.univ params.secretPoint secrets +
+    _root_.Lagrange.nodal Finset.univ params.secretPoint *
+      Polynomial.tailPolynomial params.paddingDim r
 
 @[simp] theorem eval_packPoly_secretPoint (params : PackedParams F SecretIdx Party)
     (r : PackedRandomness params) (secrets : SecretIdx → F) (j : SecretIdx) :
     (packPoly params r secrets).eval (params.secretPoint j) = secrets j := by
-  simp [packPoly]
+  classical
+  rw [packPoly, _root_.Polynomial.eval_add, _root_.Polynomial.eval_mul,
+    _root_.Lagrange.eval_interpolate_at_node (r := secrets) params.secretPoint_injective.injOn
+      (Finset.mem_univ j),
+    _root_.Lagrange.eval_nodal_at_node (Finset.mem_univ j), zero_mul, add_zero]
 
 theorem degree_packPoly_lt (params : PackedParams F SecretIdx Party)
     (r : PackedRandomness params) (secrets : SecretIdx → F) :
     (packPoly params r secrets).degree < ((params.degree + 1 : ℕ) : WithBot ℕ) := by
-  have hbase : (packBasePoly params secrets).degree < ((params.degree + 1 : ℕ) : WithBot ℕ) :=
-    (packBasePoly_degree_lt params secrets).trans_le
+  classical
+  have hbase :
+      (_root_.Lagrange.interpolate Finset.univ params.secretPoint secrets).degree <
+        ((params.degree + 1 : ℕ) : WithBot ℕ) :=
+    (_root_.Lagrange.degree_interpolate_lt (r := secrets)
+      params.secretPoint_injective.injOn).trans_le
       (by exact_mod_cast params.card_secretIdx_le_degree_succ)
-  have htailDeg :
-      (vanishSecrets params * Polynomial.tailPolynomial params.paddingDim r).degree <
-        ((params.degree + 1 : ℕ) : WithBot ℕ) := by
-    by_cases htail : Polynomial.tailPolynomial (F := F) params.paddingDim r = 0
-    · rw [htail, mul_zero, _root_.Polynomial.degree_zero]
-      exact WithBot.bot_lt_coe _
-    · have hmulNe :
-          vanishSecrets params * Polynomial.tailPolynomial params.paddingDim r ≠ 0 :=
-        mul_ne_zero (vanishSecrets_ne_zero params) htail
-      rw [_root_.Polynomial.degree_eq_natDegree hmulNe]
-      have htailLt :
-          (Polynomial.tailPolynomial (F := F) params.paddingDim r).natDegree <
-            params.paddingDim := by
-        have hd := Polynomial.tailPolynomial_degree_lt (F := F) params.paddingDim r
-        rw [_root_.Polynomial.degree_eq_natDegree htail] at hd
-        exact Nat.cast_lt.mp hd
-      refine Nat.cast_lt.mpr ((_root_.Polynomial.natDegree_mul_le).trans_lt ?_)
-      rw [vanishSecrets_natDegree]
-      have hcard := params.card_secretIdx_le_degree_succ
-      dsimp [PackedParams.paddingDim] at htailLt ⊢
-      omega
-  exact (_root_.Polynomial.degree_add_le _ _).trans_lt (max_lt hbase htailDeg)
+  have htail :
+      (_root_.Lagrange.nodal Finset.univ params.secretPoint *
+        Polynomial.tailPolynomial params.paddingDim r).degree <
+          ((params.degree + 1 : ℕ) : WithBot ℕ) := by
+    refine (_root_.Polynomial.degree_mul_le _ _).trans_lt ?_
+    rw [_root_.Lagrange.degree_nodal, Finset.card_univ]
+    refine (WithBot.add_lt_add_left WithBot.coe_ne_bot
+      (Polynomial.tailPolynomial_degree_lt (F := F) params.paddingDim r)).trans_eq ?_
+    change ((Fintype.card SecretIdx : ℕ) : WithBot ℕ) +
+        ((params.degree + 1 - Fintype.card SecretIdx : ℕ) : WithBot ℕ) =
+      ((params.degree + 1 : ℕ) : WithBot ℕ)
+    exact_mod_cast Nat.add_sub_of_le params.card_secretIdx_le_degree_succ
+  exact (_root_.Polynomial.degree_add_le _ _).trans_lt (max_lt hbase htail)
 
 theorem natDegree_packPoly_le (params : PackedParams F SecretIdx Party)
     (r : PackedRandomness params) (secrets : SecretIdx → F) :
@@ -337,15 +253,20 @@ theorem packPoly_ofShamirParams (params : Params F Party)
     (r : PackedRandomness (PackedParams.ofShamirParams params)) (s : Unit → F) :
     packPoly (PackedParams.ofShamirParams params) r s =
       Polynomial.sharingPolynomial (s ()) (Polynomial.tailPolynomial params.threshold r) := by
+  classical
+  rw [packPoly, Polynomial.sharingPolynomial]
+  dsimp only [PackedParams.paddingDim, PackedParams.ofShamirParams]
   have hbase :
-      packBasePoly (PackedParams.ofShamirParams params) s = _root_.Polynomial.C (s ()) := by
-    classical
-    simp [packBasePoly, _root_.Lagrange.interpolate_apply, _root_.Lagrange.basis,
-      PackedParams.ofShamirParams]
-  have hvan : vanishSecrets (PackedParams.ofShamirParams params) = _root_.Polynomial.X := by
-    simp [vanishSecrets, PackedParams.ofShamirParams]
-  rw [packPoly, hbase, hvan, Polynomial.sharingPolynomial]
-  rfl
+      _root_.Lagrange.interpolate (Finset.univ : Finset Unit) (fun _ => (0 : F)) s =
+        _root_.Polynomial.C (s ()) := by
+    simp [_root_.Lagrange.interpolate_apply, _root_.Lagrange.basis]
+  have hvan :
+      _root_.Lagrange.nodal (Finset.univ : Finset Unit) (fun _ : Unit => (0 : F)) =
+        _root_.Polynomial.X := by
+    simp [_root_.Lagrange.nodal_eq]
+  rw [hvan]
+  congr 1
+  convert hbase
 
 /-- Standard `Shamir.share` coincides with `packShare` at `PackedParams.ofShamirParams`. -/
 theorem packShare_ofShamirParams (params : Params F Party)
@@ -363,6 +284,7 @@ noncomputable def packReconstruct (params : PackedParams F SecretIdx Party)
   (_root_.Lagrange.interpolate S.attach (fun i : S => params.partyPoint i) σ).eval
     (params.secretPoint j)
 
+omit [Field F] in
 private theorem partyPoint_injOn_attach (params : PackedParams F SecretIdx Party)
     (S : Finset Party) :
     Set.InjOn (fun i : S => params.partyPoint i) (S.attach : Finset S) := by
@@ -391,14 +313,6 @@ theorem packReconstruct_packShare_eq (params : PackedParams F SecretIdx Party)
   exact (packReconstruct_eq_eval_of_degree_lt params S hdeg j).trans
     (eval_packPoly_secretPoint params r secrets j)
 
-/-- The full party set `Finset.univ` always reconstructs all packed secrets. -/
-theorem packReconstruct_univ_packShare_eq (params : PackedParams F SecretIdx Party)
-    (r : PackedRandomness params) (secrets : SecretIdx → F) :
-    packReconstruct params Finset.univ (fun i => packShare params r secrets i) = secrets :=
-  packReconstruct_packShare_eq params r secrets (by
-    rw [Finset.card_univ]
-    exact Nat.succ_le_of_lt params.degree_lt_card)
-
 end Sharing
 
 section Homomorphism
@@ -407,29 +321,29 @@ variable {F SecretIdx Party : Type*} [Field F] [Fintype SecretIdx] [Fintype Part
 
 @[simp] theorem packPoly_zero (params : PackedParams F SecretIdx Party) :
     packPoly params 0 0 = 0 := by
+  classical
   simp [packPoly]
 
 theorem packPoly_add (params : PackedParams F SecretIdx Party)
     (r₁ r₂ : PackedRandomness params) (s₁ s₂ : SecretIdx → F) :
     packPoly params (r₁ + r₂) (s₁ + s₂) =
       packPoly params r₁ s₁ + packPoly params r₂ s₂ := by
-  simp only [packPoly, packBasePoly_add, Polynomial.tailPolynomial_add, mul_add]
+  classical
+  simp only [packPoly, map_add, Polynomial.tailPolynomial_add, mul_add]
   ring
 
 theorem packPoly_smul (params : PackedParams F SecretIdx Party) (c : F)
     (r : PackedRandomness params) (secrets : SecretIdx → F) :
     packPoly params (c • r) (c • secrets) = c • packPoly params r secrets := by
-  simp only [packPoly, packBasePoly_smul, Polynomial.tailPolynomial_smul, smul_add,
-    mul_smul_comm]
+  classical
+  simp only [packPoly, map_smul, Polynomial.tailPolynomial_smul, smul_add, mul_smul_comm]
 
 theorem packPoly_sum {ι : Type*} (S : Finset ι) (params : PackedParams F SecretIdx Party)
     (r : ι → PackedRandomness params) (s : ι → SecretIdx → F) :
     packPoly params (∑ k ∈ S, r k) (∑ k ∈ S, s k) = ∑ k ∈ S, packPoly params (r k) (s k) := by
   classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih =>
-    rw [Finset.sum_insert hnot, Finset.sum_insert hnot, packPoly_add, ih, Finset.sum_insert hnot]
+  simp only [packPoly, map_sum, Polynomial.tailPolynomial_sum, Finset.mul_sum,
+    Finset.sum_add_distrib]
 
 @[simp] theorem packShare_zero (params : PackedParams F SecretIdx Party) (i : Party) :
     packShare params 0 0 i = 0 := by
@@ -472,21 +386,15 @@ theorem packReconstruct_smul (params : PackedParams F SecretIdx Party)
     packReconstruct params S (c • σ) = c • packReconstruct params S σ := by
   classical
   ext j
-  simp only [packReconstruct, _root_.Lagrange.interpolate_apply, _root_.Polynomial.eval_finsetSum,
-    _root_.Polynomial.eval_mul, _root_.Polynomial.eval_C, Pi.smul_apply, smul_eq_mul]
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  ring
+  simp [packReconstruct]
 
 theorem packReconstruct_sum {ι : Type*} (T : Finset ι)
     (params : PackedParams F SecretIdx Party) (S : Finset Party) (σ : ι → S → F) :
     packReconstruct params S (∑ k ∈ T, σ k) =
       ∑ k ∈ T, packReconstruct params S (σ k) := by
   classical
-  induction T using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih =>
-    rw [Finset.sum_insert hnot, packReconstruct_add, ih, Finset.sum_insert hnot]
+  ext j
+  simp [packReconstruct, map_sum, _root_.Polynomial.eval_finsetSum]
 
 /-- Reconstructing pointwise sums of packed shares recovers `s₁ + s₂`. -/
 theorem packReconstruct_add_packShare (params : PackedParams F SecretIdx Party)
@@ -495,29 +403,8 @@ theorem packReconstruct_add_packShare (params : PackedParams F SecretIdx Party)
     packReconstruct params S
         (fun i => packShare params r₁ s₁ i + packShare params r₂ s₂ i) =
       s₁ + s₂ := by
-  have hcongr :
-      (fun i : S => packShare params r₁ s₁ i + packShare params r₂ s₂ i) =
-        fun i : S => packShare params (r₁ + r₂) (s₁ + s₂) i := by
-    ext i
-    exact (packShare_add params r₁ r₂ s₁ s₂ i).symm
-  rw [hcongr]
+  simp_rw [← packShare_add params r₁ r₂ s₁ s₂]
   exact packReconstruct_packShare_eq params (r₁ + r₂) (s₁ + s₂) hS
-
-/-- The product of two packed sharing polynomials evaluates to the Hadamard product `s₁ j * s₂ j`
-at `params.secretPoint j`. -/
-theorem eval_packPoly_mul_secretPoint (params : PackedParams F SecretIdx Party)
-    (r₁ r₂ : PackedRandomness params) (s₁ s₂ : SecretIdx → F) (j : SecretIdx) :
-    (packPoly params r₁ s₁ * packPoly params r₂ s₂).eval (params.secretPoint j) =
-      s₁ j * s₂ j := by
-  simp [_root_.Polynomial.eval_mul]
-
-/-- The product of two packed sharing polynomials evaluates to the pointwise share product at each
-party's evaluation point `params.partyPoint i`. -/
-theorem eval_packPoly_mul_partyPoint (params : PackedParams F SecretIdx Party)
-    (r₁ r₂ : PackedRandomness params) (s₁ s₂ : SecretIdx → F) (i : Party) :
-    (packPoly params r₁ s₁ * packPoly params r₂ s₂).eval (params.partyPoint i) =
-      packShare params r₁ s₁ i * packShare params r₂ s₂ i := by
-  simp [packShare, _root_.Polynomial.eval_mul]
 
 /-- The product of two packed sharing polynomials has degree `< 2 * params.degree + 1`. -/
 theorem degree_packPoly_mul_lt (params : PackedParams F SecretIdx Party)
@@ -543,29 +430,11 @@ theorem packReconstruct_mul_packShare_eq (params : PackedParams F SecretIdx Part
         (fun i => packShare params r₁ s₁ i * packShare params r₂ s₂ i) =
       fun j => s₁ j * s₂ j := by
   ext j
-  have hcongr :
-      (fun i : S => packShare params r₁ s₁ i * packShare params r₂ s₂ i) =
-        fun i : S =>
-          (packPoly params r₁ s₁ * packPoly params r₂ s₂).eval (params.partyPoint i) := by
-    ext i
-    exact (eval_packPoly_mul_partyPoint params r₁ r₂ s₁ s₂ i).symm
-  rw [hcongr]
+  simp only [packShare]
+  simp_rw [← _root_.Polynomial.eval_mul]
   have hdeg : (packPoly params r₁ s₁ * packPoly params r₂ s₂).degree < S.card :=
     (degree_packPoly_mul_lt params r₁ r₂ s₁ s₂).trans_le (by exact_mod_cast hS)
-  exact (packReconstruct_eq_eval_of_degree_lt params S hdeg j).trans
-    (eval_packPoly_mul_secretPoint params r₁ r₂ s₁ s₂ j)
-
-/-- When `2 * params.degree < Fintype.card Party`, reconstructing pointwise share products over all
-parties recovers `fun j => s₁ j * s₂ j`. -/
-theorem packReconstruct_univ_mul_packShare_eq (params : PackedParams F SecretIdx Party)
-    (h2d : 2 * params.degree < Fintype.card Party)
-    (r₁ r₂ : PackedRandomness params) (s₁ s₂ : SecretIdx → F) :
-    packReconstruct params Finset.univ
-        (fun i => packShare params r₁ s₁ i * packShare params r₂ s₂ i) =
-      fun j => s₁ j * s₂ j :=
-  packReconstruct_mul_packShare_eq params r₁ r₂ s₁ s₂ (by
-    rw [Finset.card_univ]
-    exact Nat.succ_le_of_lt h2d)
+  simpa [_root_.Polynomial.eval_mul] using packReconstruct_eq_eval_of_degree_lt params S hdeg j
 
 end Homomorphism
 
@@ -578,37 +447,41 @@ private noncomputable def packInterpTailPolynomial (params : PackedParams F Secr
   open scoped Classical in
   _root_.Lagrange.interpolate T.attach (fun i : T => params.partyPoint i)
     (fun i : T =>
-      (σ i - (packBasePoly params secrets).eval (params.partyPoint i)) /
-        (vanishSecrets params).eval (params.partyPoint i))
+      (σ i - (_root_.Lagrange.interpolate Finset.univ params.secretPoint secrets).eval
+        (params.partyPoint i)) /
+        (_root_.Lagrange.nodal Finset.univ params.secretPoint).eval (params.partyPoint i))
 
+open scoped Classical in
 private theorem packInterpTailPolynomial_eval (params : PackedParams F SecretIdx Party)
     (T : Finset Party) (secrets : SecretIdx → F) (σ : T → F) (i : T) :
     (packInterpTailPolynomial params T secrets σ).eval (params.partyPoint i) =
-      (σ i - (packBasePoly params secrets).eval (params.partyPoint i)) /
-        (vanishSecrets params).eval (params.partyPoint i) := by
-  classical
+      (σ i - (_root_.Lagrange.interpolate Finset.univ params.secretPoint secrets).eval
+          (params.partyPoint i)) /
+        (_root_.Lagrange.nodal Finset.univ params.secretPoint).eval (params.partyPoint i) := by
   simpa [packInterpTailPolynomial] using
     (_root_.Lagrange.eval_interpolate_at_node
       (s := T.attach)
       (v := fun j : T => params.partyPoint j)
       (r := fun j : T =>
-        (σ j - (packBasePoly params secrets).eval (params.partyPoint j)) /
-          (vanishSecrets params).eval (params.partyPoint j))
+        (σ j - (_root_.Lagrange.interpolate Finset.univ params.secretPoint secrets).eval
+            (params.partyPoint j)) /
+          (_root_.Lagrange.nodal Finset.univ params.secretPoint).eval (params.partyPoint j))
       (partyPoint_injOn_attach params T)
       (Finset.mem_attach T i))
 
+open scoped Classical in
 private theorem packInterpTailPolynomial_degree_lt (params : PackedParams F SecretIdx Party)
     (T : Finset Party) (hT : T.card ≤ params.privacyThreshold)
     (secrets : SecretIdx → F) (σ : T → F) :
     (packInterpTailPolynomial params T secrets σ).degree < params.paddingDim := by
-  classical
   refine lt_of_lt_of_le
     (_root_.Lagrange.degree_interpolate_lt
       (s := T.attach)
       (v := fun i : T => params.partyPoint i)
       (r := fun i : T =>
-        (σ i - (packBasePoly params secrets).eval (params.partyPoint i)) /
-          (vanishSecrets params).eval (params.partyPoint i))
+        (σ i - (_root_.Lagrange.interpolate Finset.univ params.secretPoint secrets).eval
+            (params.partyPoint i)) /
+          (_root_.Lagrange.nodal Finset.univ params.secretPoint).eval (params.partyPoint i))
       (partyPoint_injOn_attach params T))
     ?_
   simpa using le_trans hT params.privacyThreshold_le_paddingDim
@@ -639,12 +512,13 @@ party `i : T`. -/
     packShare params (packInterpRandomness params T hT secrets σ) secrets i = σ i := by
   rw [packShare, packPoly, _root_.Polynomial.eval_add, _root_.Polynomial.eval_mul,
     tailPolynomial_packInterpRandomness, packInterpTailPolynomial_eval]
-  have hnz := vanishSecrets_eval_partyPoint_ne_zero params i
+  have hnz :
+      (_root_.Lagrange.nodal Finset.univ params.secretPoint).eval (params.partyPoint i) ≠ 0 :=
+    _root_.Lagrange.eval_nodal_not_at_node fun j _ => (params.disjoint_points j i).symm
   field_simp [hnz]
   ring
 
-/-- Additive group homomorphism restricting a zero-secret packed sharing to coalition `T`. -/
-noncomputable def packZeroRestrictHom (params : PackedParams F SecretIdx Party)
+private noncomputable def packZeroRestrictHom (params : PackedParams F SecretIdx Party)
     (T : Finset Party) : PackedRandomness params →+ (T → F) where
   toFun r i := packShare params r 0 i
   map_zero' := by ext i; exact packShare_zero params i
@@ -652,9 +526,7 @@ noncomputable def packZeroRestrictHom (params : PackedParams F SecretIdx Party)
     ext i
     simpa using packShare_add params r₁ r₂ 0 0 i
 
-/-- For any coalition `T` with `T.card ≤ params.privacyThreshold`, `packZeroRestrictHom params T`
-is surjective. -/
-theorem packZeroRestrictHom_surjective (params : PackedParams F SecretIdx Party)
+private theorem packZeroRestrictHom_surjective (params : PackedParams F SecretIdx Party)
     (T : Finset Party) (hT : T.card ≤ params.privacyThreshold) :
     Function.Surjective (packZeroRestrictHom params T) := by
   intro σ
@@ -695,15 +567,13 @@ theorem viewDist_packShare_eq [Fintype F] (params : PackedParams F SecretIdx Par
   rw [uniformOfFintype_map_restrict_packShare params T hT s₀,
     uniformOfFintype_map_restrict_packShare params T hT s₁]
 
-/-- **Ramp-Gap Non-Uniformity**: at the tight ramp choice `t + ℓ = d + 1` over a finite field
-with `1 < Fintype.card F`, no coalition `U` with `params.privacyThreshold < U.card` receives a
-uniform share distribution on `U → F`. -/
+/-- **Ramp-Gap Non-Uniformity**: over any finite field `F`, no coalition `U` of size exceeding
+`params.paddingDim` (in particular, `params.privacyThreshold < U.card` for tight parameters
+`t + ℓ = d + 1`) receives a uniform share distribution on `U → F`. -/
 theorem packShare_not_uniform_of_threshold_lt [Fintype F]
     [DecidableEq Party]
     (params : PackedParams F SecretIdx Party)
-    (htight : params.privacyThreshold + Fintype.card SecretIdx = params.degree + 1)
-    (hF : 1 < Fintype.card F) (U : Finset Party)
-    (hU : params.privacyThreshold < U.card) (secrets : SecretIdx → F) :
+    (U : Finset Party) (hU : params.paddingDim < U.card) (secrets : SecretIdx → F) :
     (PMF.uniformOfFintype (PackedRandomness params)).map
         (fun r (i : U) => packShare params r secrets i) ≠
       PMF.uniformOfFintype (U → F) := by
@@ -719,11 +589,8 @@ theorem packShare_not_uniform_of_threshold_lt [Fintype F]
     exact ⟨r, hr⟩
   have hle : Fintype.card (U → F) ≤ Fintype.card (PackedRandomness params) :=
     Fintype.card_le_of_surjective f hsurj
-  have hpad : params.paddingDim = params.privacyThreshold := by
-    dsimp [PackedParams.paddingDim]
-    omega
-  rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_coe, Fintype.card_fin, hpad] at hle
-  exact (Nat.pow_lt_pow_right hF hU).not_ge hle
+  rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_coe, Fintype.card_fin] at hle
+  exact (Nat.pow_lt_pow_right Fintype.one_lt_card hU).not_ge hle
 
 /-- **Mixed Secret–Party Linear Relation**: for any subsets `S_sec ⊆ SecretIdx` and `S_pty ⊆ Party`
 whose combined size is at least `params.degree + 1`, the packed polynomial's evaluation at any
@@ -737,34 +604,22 @@ theorem eval_packPoly_eq_sum_eval_basis_mixed [DecidableEq SecretIdx] [Decidable
     (r : PackedRandomness params) (secrets : SecretIdx → F) (x : F) :
     (packPoly params r secrets).eval x =
       ∑ j ∈ S_sec,
-        (_root_.Lagrange.basis
-          (S_sec.map Function.Embedding.inl ∪ S_pty.map Function.Embedding.inr)
-          params.allPoint (Sum.inl j)).eval x * secrets j +
+        (_root_.Lagrange.basis (S_sec.disjSum S_pty) params.allPoint
+          (Sum.inl j)).eval x * secrets j +
       ∑ i ∈ S_pty,
-        (_root_.Lagrange.basis
-          (S_sec.map Function.Embedding.inl ∪ S_pty.map Function.Embedding.inr)
-          params.allPoint (Sum.inr i)).eval x * packShare params r secrets i := by
+        (_root_.Lagrange.basis (S_sec.disjSum S_pty) params.allPoint
+          (Sum.inr i)).eval x * packShare params r secrets i := by
   classical
-  let M : Finset (SecretIdx ⊕ Party) :=
-    S_sec.map Function.Embedding.inl ∪ S_pty.map Function.Embedding.inr
-  have hdisj :
-      Disjoint (S_sec.map Function.Embedding.inl) (S_pty.map Function.Embedding.inr) := by
-    rw [Finset.disjoint_left]
-    intro a ha hb
-    rcases Finset.mem_map.mp ha with ⟨j, _, rfl⟩
-    rcases Finset.mem_map.mp hb with ⟨i, _, h⟩
-    cases h
-  have hMcard : params.degree + 1 ≤ M.card := by
-    dsimp [M]
-    rw [Finset.card_union_of_disjoint hdisj, Finset.card_map, Finset.card_map]
+  have hMcard : params.degree + 1 ≤ (S_sec.disjSum S_pty).card := by
+    rw [Finset.card_disjSum]
     exact hS
-  have hdeg : (packPoly params r secrets).degree < M.card :=
+  have hdeg : (packPoly params r secrets).degree < (S_sec.disjSum S_pty).card :=
     (degree_packPoly_lt params r secrets).trans_le (by exact_mod_cast hMcard)
   have hlin := Lagrange.eval_eq_sum_eval_basis_mul_eval
-    (params.allPoint_injective.injOn (s := (M : Set (SecretIdx ⊕ Party)))) hdeg x
-  dsimp [M] at hlin
-  rw [Finset.sum_union hdisj, Finset.sum_map, Finset.sum_map] at hlin
-  simpa [Function.Embedding.inl_apply, Function.Embedding.inr_apply, packShare] using hlin
+    (params.allPoint_injective.injOn (s := ((S_sec.disjSum S_pty : Finset _) : Set _)))
+    hdeg x
+  rw [Finset.sum_disjSum] at hlin
+  simpa [packShare] using hlin
 
 /-- Specialization of `eval_packPoly_eq_sum_eval_basis_mixed` at `params.secretPoint j₀`, exposing
 the exact linear relation between `secrets j₀`, the other secrets, and any coalition `U` with
@@ -776,13 +631,11 @@ theorem eval_secretPoint_eq_sum_eval_basis_mixed [DecidableEq SecretIdx] [Decida
     (r : PackedRandomness params) (secrets : SecretIdx → F) :
     secrets j₀ =
       ∑ j ∈ Finset.univ.erase j₀,
-        (_root_.Lagrange.basis
-          ((Finset.univ.erase j₀).map Function.Embedding.inl ∪ U.map Function.Embedding.inr)
-          params.allPoint (Sum.inl j)).eval (params.secretPoint j₀) * secrets j +
+        (_root_.Lagrange.basis ((Finset.univ.erase j₀).disjSum U) params.allPoint
+          (Sum.inl j)).eval (params.secretPoint j₀) * secrets j +
       ∑ i ∈ U,
-        (_root_.Lagrange.basis
-          ((Finset.univ.erase j₀).map Function.Embedding.inl ∪ U.map Function.Embedding.inr)
-          params.allPoint (Sum.inr i)).eval (params.secretPoint j₀) *
+        (_root_.Lagrange.basis ((Finset.univ.erase j₀).disjSum U) params.allPoint
+          (Sum.inr i)).eval (params.secretPoint j₀) *
           packShare params r secrets i := by
   simpa only [eval_packPoly_secretPoint] using
     eval_packPoly_eq_sum_eval_basis_mixed params (Finset.univ.erase j₀) U hU r secrets
