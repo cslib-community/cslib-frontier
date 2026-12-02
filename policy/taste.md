@@ -135,3 +135,6 @@ makes no claim about running time. Those are documented and need no issue.
 An arithmetic identity needed in a second file is a lemma in a shared module, not a second inline
 `have` (`((q - a % q : ℕ) : ZMod q) = -a` appeared in five files). A migration that makes helper
 lemmas into pass-throughs deletes them and tidies their call sites in the same change.
+The same rule applies to proof structure and construction families: parameterize a mirrored branch
+once over `Bool` or a direction (or use `wlog`) instead of copying it, and factor repeated
+wiring, induction or builder machinery into a shared module when a second module needs it.
