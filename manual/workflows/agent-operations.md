@@ -168,7 +168,11 @@ The issue owns scope and remaining work; the PR owns the final change, validatio
 Three maintenance scripts read the repository through the GitHub REST API with an authenticated
 `gh`, one call per page, and refuse to start when fewer than 500 calls remain on the account
 (`--min-remaining`). Each prints Markdown, or JSON with `--json`, and exits 2 when GitHub could not
-be read. Only the last two write, and only with `--apply`.
+be read. Only the last two write, and only with `--apply`. The first two count a verdict, hold,
+claim or release only in a post from a GitHub account with write access
+([Verdicts, claims and holds](../../policy/review.md#verdicts-claims-and-holds)). They look up each
+posting account's permission once per run, which GitHub answers only for a caller with write
+access.
 
 ```bash
 python3 scripts/tender_report.py

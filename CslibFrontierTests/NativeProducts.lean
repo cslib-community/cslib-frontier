@@ -96,7 +96,7 @@ theorem retained_inO : ComputableInO retained inputEncoding (encProd encUnary en
   have h := ComputableInO.optionElimWithInput
     (body := fun q n => (q.1, n)) hvalue (hfst.prod hfst) hbody.inO_one
   convert h using 1 <;> first | rfl |
-    (funext q; simp only [retainedCost, inputEncoding, length_encProd, two_mul]; omega)
+    (funext q; simp only [retainedCost, inputEncoding, two_mul]; omega)
 
 -- Concrete `retained` values and empty payload elimination on an inhabited input type.
 example (empty : Empty ↪ List Bool) :

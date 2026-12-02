@@ -296,7 +296,7 @@ theorem description_table_length {α β : Type*} {f : α → β}
 @[expose] def maxEntryBits {α β : Type*} {f : α → β}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     (compiler : NativeCompiler f encIn encOut) : ℕ :=
-  listMax (fun entry => (encPair eKey eAct entry).length) compiler.description.table
+  listMax (fun entry => (encProd eKey eAct entry).length) compiler.description.table
 
 /-- A concrete upper bound on the full unary-encoded description of a retained compiler.  It
 charges every transition row and every state code; clients can substitute exact row counts while
@@ -308,14 +308,14 @@ theorem staticBits_le {α β : Type*} {f : α → β}
       2 * compiler.tapeCount + 2 * compiler.stateBound + 2 +
         compiler.description.table.length *
           (2 * compiler.maxEntryBits + 1) := by
-  have htable := length_encList_le (encPair eKey eAct) compiler.description.table
+  have htable := length_encList_le (encProd eKey eAct) compiler.description.table
     (fun _ hentry => le_listMax
-      (f := fun entry : Key × Act => (encPair eKey eAct entry).length) hentry)
+      (f := fun entry : Key × Act => (encProd eKey eAct entry).length) hentry)
   have hinitial := compiler.stateEncoding_lt_stateBound compiler.table.initial
   have htapes : compiler.description.tapes = compiler.tapeCount := by rw [description]
   have hq₀ : compiler.description.q₀ = compiler.stateEncoding compiler.table.initial := by
     rw [description]
-  simp only [staticBits, descLen, eDesc_apply, length_encPair, encUnary_apply,
+  simp only [staticBits, descLen, eDesc_apply, length_encProd, encUnary_apply,
     List.length_replicate, htapes, hq₀]
   simp only [maxEntryBits] at htable ⊢
   omega
@@ -543,7 +543,7 @@ output is framed by `encodeFrame`, then the right output is appended. -/
     {f : α → β} {g : α → γ}
     {encIn : α ↪ List Bool} {encLeft : β ↪ List Bool} {encRight : γ ↪ List Bool}
     (left : NativeCompiler f encIn encLeft) (right : NativeCompiler g encIn encRight) :
-    NativeCompiler (fun a => (f a, g a)) encIn (encPair encLeft encRight) := by
+    NativeCompiler (fun a => (f a, g a)) encIn (encProd encLeft encRight) := by
   let framed := (encodeFrame encLeft).comp left
   letI := framed.stateFintype
   letI := right.stateFintype
@@ -557,7 +557,7 @@ output is framed by `encodeFrame`, then the right output is appended. -/
     workspace := fun a => framed.workspace a + right.workspace a +
       2 * max framed.tapeCount right.tapeCount
     computes := fun a => by
-      simpa only [encPair_apply, encBits_apply] using
+      simpa only [encProd_apply, encBits_apply] using
         MultiTapeMachine.computesTidilyInTimeAndSpace_append
           (framed.computes a) (right.computes a)
   }

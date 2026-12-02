@@ -54,7 +54,7 @@ theorem mapToBitsRange {α : Type} {enc : α ↪ List Bool}
     {r : α → ℕ} {f : α → ℕ → Bool} (k : ℕ)
     (hr : ComputableInLogSpace r enc encUnary) (hrk : ∀ a, r a ≤ k)
     (hf : ComputableInLogSpace (fun p : α × ℕ => f p.1 p.2)
-      (encPair enc encUnary) encBool) :
+      (encProd enc encUnary) encBool) :
     ComputableInLogSpace (fun a => (List.range (r a)).map (f a)) enc encBits :=
   ComputableInLogSpace.mapToBits_range_of_le k hr hrk hf
 

@@ -32,7 +32,7 @@ open Turing.MultiTapeTM
 theorem ModLeveledPrimitiveParameters.length_le_resourceSize (m : ModLeveledPrimitiveParameters)
     (K L : ℕ) : (encModLeveledPrimitiveParameters m).length ≤ 8 * m.resourceSize K L := by
   simp only [resourceSize, encModLeveledPrimitiveParameters_apply,
-    encModLeveledPrimitiveParametersFields, length_encPair, encUnary_apply, List.length_replicate]
+    encModLeveledPrimitiveParametersFields, length_encProd, encUnary_apply, List.length_replicate]
   omega
 
 namespace ModLeveledGameParameters
@@ -105,7 +105,7 @@ theorem linkJob_bounds_of_allocated
   have hmul : m.depth*m.keyCoins ≤ (s+1)*(s+1) := by
     apply Nat.mul_le_mul <;> dsimp only [s, ModLeveledPrimitiveParameters.resourceSize] <;> omega
   change (encModLeveledChoiceJob j).length + _ ≤ 32*(s+1)^2
-  simp only [encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields, length_encPair,
+  simp only [encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields, length_encProd,
     encBits_apply]
   change 2*(encModLeveledPrimitiveParameters m).length + 1 + (2*x.2.1.length + 1 + j.seed.length)
     + _ ≤ _

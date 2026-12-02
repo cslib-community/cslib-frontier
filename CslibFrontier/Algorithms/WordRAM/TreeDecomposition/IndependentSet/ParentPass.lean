@@ -131,16 +131,12 @@ structure ParentPassArgs where
   /-- Base memory address of the scratch `best` array of length `2 ^ |LP|`. -/
   bestPtr : ℕ
 
-/-- Tuple equivalence encoding `ParentPassArgs` into Word-RAM registers. -/
-@[expose] def ParentPassArgs.equiv :
-    ParentPassArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((a.bagBPtr, a.bagBLen), a.bagPPtr), a.bagPLen), a.tblPPtr), a.tblPLen), a.bestPtr)
-  invFun := fun ((((((bbp, bbl), bpp), bpl), tpp), tpl), bp) => ⟨bbp, bbl, bpp, bpl, tpp, tpl, bp⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `ParentPassArgs`. -/
+word_enc_structure encParentPassArgs : ParentPassArgs where
+  bagBPtr : wordWords, bagBLen : wordWords, bagPPtr : wordWords, bagPLen : wordWords,
+  tblPPtr : wordWords, tblPLen : wordWords, bestPtr : wordWords
 
-instance : WordEncoding ParentPassArgs := .ofEquiv ParentPassArgs.equiv
+instance : WordEncoding ParentPassArgs := ⟨7, encParentPassArgs⟩
 
 private def parentPassStep (p : ParentPassArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1

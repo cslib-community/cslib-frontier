@@ -120,11 +120,15 @@ theorem run_map (f : α → β) (program : WordOracleComp Operation α) (s : P.S
     P.run (ProbOracleComp.query q) s = (P.respond q).run s :=
   ProbOracleComp.runWith_query _ _ _
 
-/-- The deterministic prover answering every message with `reply`. -/
-noncomputable def const (reply : List Bool) : Prover Operation where
+/-- A deterministic prover whose answer depends only on the current word query. -/
+noncomputable def stateless (answer : Operation × List Bool → List Bool) : Prover Operation where
   State := Unit
   init := ()
-  respond _ s := PMF.pure (reply, s)
+  respond q s := PMF.pure (answer q, s)
+
+/-- The deterministic prover answering every message with `reply`. -/
+noncomputable def const (reply : List Bool) : Prover Operation :=
+  stateless fun _ => reply
 
 end Prover
 
@@ -236,8 +240,9 @@ the certificate. -/
 theorem acceptProb_npVerifier_const {p : Polynomial ℕ} {V : α × List Bool → Bool} {a : α}
     {w : List Bool} (hw : w.length = p.eval (enc a).length) :
     acceptProb (npVerifier enc p V a) (Prover.const w) = if V (a, w) then 1 else 0 := by
-  simp only [acceptProb, npVerifier, Prover.run_map, Prover.run_query, Prover.const, StateT.run,
-    PMF.pure_map, PMF.pure_apply, Prod.map_fst, List.take_of_length_le hw.le, hw, decide_true,
+  simp only [acceptProb, npVerifier, Prover.run_map, Prover.run_query, Prover.const,
+    Prover.stateless, StateT.run, PMF.pure_map, PMF.pure_apply, Prod.map_fst,
+    List.take_of_length_le hw.le, hw, decide_true,
     Bool.true_and, eq_comm (a := true)]
 
 /-- The one-message verifier of an `NP` verifier is an interactive proof with completeness `1` and

@@ -167,12 +167,9 @@ theorem totalDegree_coeff_relativeCriticalLower_le (hell : 1 ≤ ell)
       F.totalDegree + 1 := by
   rw [criticalLower, zero_pow (by omega : ell ≠ 0), C_0, zero_sub, AddMonoidAlgebra.coeff_neg,
     Finsupp.neg_apply, totalDegree_neg, coeff_C_mul, coeff_pderiv]
-  apply (totalDegree_mul _ _).trans
-  rw [totalDegree_X, Nat.add_comm 1]
-  apply Nat.add_le_add_right _ 1
-  apply (totalDegree_mul _ _).trans
-  rw [← Nat.cast_succ, ← C_eq_natCast, totalDegree_C, add_zero]
-  exact totalDegree_coeff_relativeSource_le F _
+  grw [totalDegree_mul, totalDegree_mul, totalDegree_X, ← Nat.cast_succ, ← C_eq_natCast,
+    totalDegree_C, totalDegree_coeff_relativeSource_le]
+  omega
 
 /-- Each coefficient of the zero-centered relative deformed objective has parameter degree
 at most the source degree plus one. The separated potential has constant coefficients.
@@ -188,16 +185,9 @@ theorem totalDegree_coeff_relativeDeformedPolynomial_le (ell : ℕ)
     simpa only [map_zero] using (potentialPolynomial_map C ell (fun _ : Fin n => (0 : ℤ))).symm
   simp only [deformedPolynomial, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
     hpotential, coeff_map, coeff_C_mul]
-  apply (totalDegree_add _ _).trans
-  rw [totalDegree_C, zero_max]
-  apply (totalDegree_mul _ _).trans
-  have hscale : (((ell + 1 : ℕ) : MvPolynomial (Option κ) ℤ) * X none).totalDegree ≤ 1 := by
-    apply (totalDegree_mul _ _).trans
-    rw [← C_eq_natCast, totalDegree_C, totalDegree_X, zero_add]
-  calc
-    _ ≤ 1 + F.totalDegree :=
-      Nat.add_le_add hscale (totalDegree_coeff_relativeSource_le F s)
-    _ = _ := Nat.add_comm _ _
+  grw [totalDegree_add, totalDegree_C, totalDegree_mul, totalDegree_mul, ← C_eq_natCast,
+    totalDegree_C, totalDegree_X, totalDegree_coeff_relativeSource_le]
+  omega
 
 /-- The relative critical-value polynomial with zero centers. Its coefficients retain
 the penalty variable at `none` and the original parameters at `some i`. -/
