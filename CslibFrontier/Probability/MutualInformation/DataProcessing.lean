@@ -65,29 +65,6 @@ theorem mutualInfo_map_swap [Finite α] [Finite β] (p : PMF (α × β)) :
     entropy_map_of_injective p Prod.swap_injective, PMF.map_comp, PMF.map_comp]
   exact sub_left_inj.mpr (add_comm _ _)
 
-/-- For `X ~ μ`, `Y ~ K(X)`, and `U = g(X)`, the mutual information `I(U; Y)` equals
-`H(g(X)) - H(g(X) | Y)`. -/
-theorem mutualInfo_bind_map_eq_entropy_sub_conditionalEntropy
-    [Finite β] [Finite γ] (μ : PMF α) (K : α → PMF β) (g : α → γ) :
-    mutualInfo ((μ.map fun x => (g x, x)).bind fun ux => (K ux.2).map (ux.1, ·)) =
-      entropy (μ.map g) - conditionalEntropy (μ.bind fun x => (K x).map (·, g x)) := by
-  have hswap :
-      ((μ.map fun x => (g x, x)).bind fun ux => (K ux.2).map (ux.1, ·)).map Prod.swap =
-        μ.bind fun x => (K x).map (·, g x) := by
-    rw [PMF.bind_map, PMF.map_bind]
-    congr 1
-    funext x
-    simp only [Function.comp_def, PMF.map_comp]
-    rfl
-  have hsnd : (μ.bind fun x => (K x).map (·, g x)).map Prod.snd = μ.map g := by
-    have hc : ∀ x, ((K x).map (·, g x)).map Prod.snd = PMF.pure (g x) := fun x => by
-      rw [PMF.map_comp]
-      exact PMF.map_const _ _
-    rw [PMF.map_bind]
-    simp_rw [hc]
-    rfl
-  rw [← mutualInfo_map_swap, hswap, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, hsnd]
-
 /-- Mutual information is at most the entropy of the first marginal: `I(A; B) ≤ H(A)`. -/
 theorem mutualInfo_le_entropy_map_fst [Finite α] [Finite β] (p : PMF (α × β)) :
     mutualInfo p ≤ entropy (p.map Prod.fst) := by

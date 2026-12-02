@@ -376,22 +376,4 @@ theorem conditionalSnd_map_prodMk_apply [DecidableEq β] (ν : PMF Ω) (f : Ω �
   rw [tsum_eq_single ω fun ω' hω' => by simp [Ne.symm hω']]
   simp only [Prod.mk.injEq, eq_self, and_true, eq_comm (a := c) (b := f ω)]
 
-/-- Pointwise evaluation of a mapped conditional distribution `conditionalSnd` on a projection. -/
-theorem map_conditionalSnd_map_prodMk_apply [Fintype Ω] [DecidableEq β] [DecidableEq γ]
-    (ν : PMF Ω) (f : Ω → β) {c : β} (hc : ν.map f c ≠ 0) (g : Ω → γ) (a : γ) :
-    ((conditionalSnd (ν.map fun ω => (f ω, ω)) c).map g) a =
-      (∑ ω : Ω, if f ω = c ∧ g ω = a then ν ω else 0) / ν.map f c := by
-  classical
-  rw [PMF.map_apply, tsum_fintype]
-  simp_rw [conditionalSnd_map_prodMk_apply ν f hc]
-  have hterm (ω : Ω) :
-      (if a = g ω then (if f ω = c then ν ω else 0) / ν.map f c else 0) =
-        (if f ω = c ∧ g ω = a then ν ω else 0) / ν.map f c := by
-    by_cases h1 : f ω = c <;> by_cases h2 : g ω = a
-    · simp [h1, h2]
-    · simp [h1, h2, Ne.symm h2]
-    · simp [h1, h2]
-    · simp [h1, h2, Ne.symm h2]
-  simp_rw [hterm, div_eq_mul_inv, ← Finset.sum_mul]
-
 end Cslib.Probability.PMF

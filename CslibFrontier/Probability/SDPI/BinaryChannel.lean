@@ -8,41 +8,46 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.BitString.BinarySymmetricChannel
 public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.PMF.Coin
-public import CslibFrontier.Probability.Product
-public import Mathlib.Analysis.Calculus.MeanValue
-public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
-public import Mathlib.Data.Fin.Tuple.Basic
 import CslibFrontier.Probability.Entropy.Fano
-import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
+import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
-# Strong Data Processing Inequality for the Binary Symmetric Channel
+# Single-Bit Strong Data Processing Inequality for the Binary Symmetric Channel
 
-Proves the single-bit KL strong data processing inequality for the binary symmetric channel,
-its chain-rule extension to `n`-bit inputs, and the conditional entropy comparison
-`H(f(X) | E_{ρ²}(X)) ≤ H(f(X) | N_ρ(X))`.
+Proves the single-bit KL strong data processing inequality for the binary symmetric channel (BSC),
+together with the resulting single-bit mutual-information contraction `I(U; N_ρ(X)) ≤ ρ² I(U; X)`
+and binary erasure channel (BEC) identity `I(U; E_η(X)) = η I(U; X)`.
 
-## Provenance and Source Correspondence
+These single-bit steps support the heterogeneous vector-channel tensorization in
+`CslibFrontier.Probability.SDPI.VectorChannel`, specializing the BSC/BEC case of
+[PolyanskiyWu2017], §6.2, Theorem 20.
 
-* Single-bit and `n`-bit mutual-information SDPI (`mutualInfo_noisyChannel_le_erasureChannel`):
-  specializes [PolyanskiyWu2017], §6.2, Theorem 20 (equation 72) — which already allows arbitrary
-  joint input laws and coordinate-specific retention probabilities — to homogeneous binary
-  symmetric channels `N_ρ` with correlation `ρ` and erasure channels `E_{ρ²}` with retention
-  probability `ρ²`.
-* Conditional-entropy comparison (`conditionalEntropy_erasureChannel_le_noisyChannel`):
-  an arbitrary-input-law consequence of the product-channel mutual-information bound above. For
-  the noisy-function inequality and its uniform-input Boolean mutual-information consequence, see
-  [Samorodnitsky2016], Theorem 1.7 and Corollary 1.10.
+## Main definitions
+
+* `Cslib.Probability.noisyBitChannel`: single-bit BSC `N_ρ` with flip probability `(1 - ρ) / 2`.
+* `Cslib.Probability.erasureBitChannel`: single-bit BEC `E_η` with retention probability `η`.
+
+## Main results
+
+* `Cslib.Probability.binaryKL_bsc_le`: 1-bit KL contraction
+  `D((1 - ρ)/2 + ρ q ‖ (1 - ρ)/2 + ρ p) ≤ ρ² D(q ‖ p)`.
+* `Cslib.Probability.mutualInfo_noisyBit_le`: 1-bit BSC SDPI `I(U; N_ρ(X)) ≤ ρ² I(U; X)`.
+* `Cslib.Probability.mutualInfo_erasureBit_eq`: 1-bit BEC identity `I(U; E_η(X)) = η I(U; X)`.
+
+## References
+
+* [Y. Polyanskiy and Y. Wu, *Strong Data-Processing Inequalities for Channels and Bayesian
+  Networks*, Convexity and Concentration, Springer, 2017, §6.2, Theorem 20][PolyanskiyWu2017]
 -/
 
 public section
@@ -256,11 +261,10 @@ end SingleBitSDPI
 section ChannelDefs
 
 /-- Noise flip probability `(1 - ρ) / 2` in `[0, 1]` for bias parameter `ρ ∈ [0, 1]`. -/
-@[expose] noncomputable def noisyFlipProb (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) : I :=
+private noncomputable def noisyFlipProb (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) : I :=
   ⟨(1 - ρ) / 2, by linarith [hρ.1, hρ.2], by linarith [hρ.1, hρ.2]⟩
 
-@[simp]
-lemma coe_noisyFlipProb (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
+private lemma coe_noisyFlipProb (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
     ((noisyFlipProb ρ hρ : I) : ℝ) = (1 - ρ) / 2 := rfl
 
 /-- Single-bit noisy channel `N_ρ`: flips bit `b` with probability `(1 - ρ) / 2`. -/
@@ -272,33 +276,11 @@ lemma noisyBitChannel_apply_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
   rw [noisyBitChannel, PMF.map_apply, tsum_fintype, Fintype.sum_bool]
   cases b <;> cases c <;> simp [coin_apply_toReal, coe_noisyFlipProb] <;> ring
 
-lemma noisyBitChannel_true_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) (b : Bool) :
+private lemma noisyBitChannel_true_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) (b : Bool) :
     (noisyBitChannel ρ hρ b true).toReal = (1 - ρ) / 2 + ρ * (if b then 1 else 0) := by
   rw [noisyBitChannel_apply_toReal]
   cases b <;> simp
   ring
-
-/-- `n`-bit noisy channel `N_ρ(x)`: flips each coordinate independently with probability
-`(1 - ρ) / 2`. This coincides with `Cslib.BitString.bsc (noisyFlipProb ρ hρ) x`. -/
-noncomputable def noisyChannel (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
-    (x : Fin n → Bool) : PMF (Fin n → Bool) :=
-  Cslib.BitString.bsc (noisyFlipProb ρ hρ) x
-
-lemma noisyChannel_eq_pi (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) (x : Fin n → Bool) :
-    noisyChannel n ρ hρ x = pi fun i => noisyBitChannel ρ hρ (x i) := by
-  rw [noisyChannel, Cslib.BitString.bsc_eq_map, Cslib.BitString.bscNoise_eq_pi]
-  ext y
-  rw [PMF.map_apply, tsum_fintype, pi_apply]
-  have hbool : ∀ a b c : Bool, a = b + c ↔ c = b + a := by decide
-  have huniq : ∀ e : Fin n → Bool, y = x + e ↔ e = x + y := fun e => by
-    constructor <;> intro h <;> funext i <;> exact (hbool _ _ _).mp (congrFun h i)
-  simp_rw [huniq]
-  rw [Fintype.sum_eq_single (x + y) (fun e he => ite_eq_right fun h => absurd h he)]
-  simp only [↓reduceIte, pi_apply]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  rw [noisyBitChannel, PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-  have hxyi : (x + y) i = xor (x i) (y i) := rfl
-  cases hx : x i <;> cases hy : y i <;> simp [hxyi, hx, hy]
 
 /-- Single-bit erasure channel `E_η`: outputs `some b` with probability `η` and `none` with
 probability `1 - η`. -/
@@ -318,11 +300,6 @@ lemma erasureBitChannel_apply_toReal (η : ℝ) (hη : η ∈ Set.Icc (0 : ℝ) 
     simp [coin_apply_toReal]
   | some c =>
     cases hb : b <;> cases hc : c <;> simp [coin_apply_toReal]
-
-/-- `n`-bit erasure channel `E_η(x)`: keeps each coordinate independently with probability `η`. -/
-noncomputable def erasureChannel (n : ℕ) (η : ℝ) (hη : η ∈ Set.Icc (0 : ℝ) 1)
-    (x : Fin n → Bool) : PMF (Fin n → Option Bool) :=
-  pi fun i => erasureBitChannel η hη (x i)
 
 end ChannelDefs
 
@@ -365,7 +342,7 @@ private lemma conditionalEntropy_bool_eq_sum [Fintype υ] (ν : PMF (υ × Bool)
   nth_rw 1 [← hrec]
   exact conditionalEntropy_bind_pair (ν.map Prod.fst) (conditionalSnd ν)
 
-lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
+private lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
     Real.log 2 * mutualInfo ν =
       ∑ u : υ, (ν.map Prod.fst u).toReal *
         binaryKL (conditionalSnd ν u true).toReal (ν.map Prod.snd true).toReal := by
@@ -775,676 +752,5 @@ theorem mutualInfo_erasureBit_eq [Finite υ] (ν : PMF (υ × Bool))
   exact hchain
 
 end SingleBitMutualInfo
-
-section NBitSDPI
-
-private def splitFun {α : Type*} {n : ℕ} : (Fin (n + 1) → α) ≃ α × (Fin n → α) where
-  toFun f := (f 0, Fin.tail f)
-  invFun p := Fin.cons p.1 p.2
-  left_inv := Fin.cons_self_tail
-  right_inv p := Prod.ext rfl (by ext i; simp [Fin.tail])
-
-private lemma noisyChannel_succ_apply (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
-    (x y : Fin (n + 1) → Bool) :
-    noisyChannel (n + 1) ρ hρ x y =
-      noisyBitChannel ρ hρ (x 0) (y 0) *
-        noisyChannel n ρ hρ (Fin.tail x) (Fin.tail y) := by
-  rw [noisyChannel_eq_pi, noisyChannel_eq_pi, pi_apply, pi_apply, Fin.prod_univ_succ]
-  rfl
-
-private lemma erasureChannel_succ_apply (n : ℕ) (η : ℝ) (hη : η ∈ Set.Icc (0 : ℝ) 1)
-    (x : Fin (n + 1) → Bool) (z : Fin (n + 1) → Option Bool) :
-    erasureChannel (n + 1) η hη x z =
-      erasureBitChannel η hη (x 0) (z 0) *
-        erasureChannel n η hη (Fin.tail x) (Fin.tail z) := by
-  rw [erasureChannel, erasureChannel, pi_apply, pi_apply, Fin.prod_univ_succ]
-  rfl
-
-lemma sq_mem_unit {ρ : ℝ} (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
-    ρ ^ 2 ∈ Set.Icc (0 : ℝ) 1 :=
-  ⟨sq_nonneg ρ, by nlinarith [hρ.1, hρ.2]⟩
-
-/-- Coupled joint distribution `(U, X, Y, Z)` with `Y ~ N_ρ(X)` and `Z ~ E_{ρ²}(X)`. -/
-noncomputable def coupledChannels (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) {υ : Type*}
-    (μ : PMF (υ × (Fin n → Bool))) :
-    PMF (υ × (Fin n → Bool) × (Fin n → Bool) × (Fin n → Option Bool)) :=
-  have hρ2 : ρ ^ 2 ∈ Set.Icc (0 : ℝ) 1 := sq_mem_unit hρ
-  μ.bind fun ux =>
-    (noisyChannel n ρ hρ ux.2).bind fun y =>
-      (erasureChannel n (ρ ^ 2) hρ2 ux.2).map fun z => (ux.1, ux.2, y, z)
-
-private lemma coupledChannels_apply (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) {υ : Type*}
-    (μ : PMF (υ × (Fin n → Bool)))
-    (u : υ) (x y : Fin n → Bool) (z : Fin n → Option Bool) :
-    have hρ2 : ρ ^ 2 ∈ Set.Icc (0 : ℝ) 1 := sq_mem_unit hρ
-    coupledChannels n ρ hρ μ (u, x, y, z) =
-      μ (u, x) * noisyChannel n ρ hρ x y * erasureChannel n (ρ ^ 2) hρ2 x z := by
-  classical
-  have hρ2 : ρ ^ 2 ∈ Set.Icc (0 : ℝ) 1 := sq_mem_unit hρ
-  rw [coupledChannels, PMF.bind_apply, tsum_eq_single (u, x)]
-  · rw [PMF.bind_apply, tsum_eq_single y]
-    · rw [PMF.map_apply, tsum_eq_single z]
-      · simp [mul_assoc]
-      · intro z' hz'; simp [Ne.symm hz']
-    · intro y' hy'
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun z' => by simp [hy'.symm], mul_zero]
-  · intro ux' hux'
-    rw [PMF.bind_apply]
-    have h0 : (∑' y', noisyChannel n ρ hρ ux'.2 y' *
-        ((erasureChannel n (ρ ^ 2) hρ2 ux'.2).map fun z' => (ux'.1, ux'.2, y', z')) (u, x, y, z)) =
-        0 := by
-      refine tsum_eq_zero_iff.mpr fun y' => ?_
-      rw [PMF.map_apply]
-      have h1 : (∑' a, if (u, x, y, z) = (ux'.1, ux'.2, y', a) then
-          erasureChannel n (ρ ^ 2) hρ2 ux'.2 a else 0) = 0 := by
-        refine tsum_eq_zero_iff.mpr fun z' => ?_
-        split_ifs with h
-        · exfalso
-          exact hux' (Prod.ext (congrArg Prod.fst h).symm (congrArg (Prod.fst ∘ Prod.snd) h).symm)
-        · rfl
-      convert mul_zero _
-      convert h1
-    rw [h0, mul_zero]
-
-private lemma coupledChannels_map_UY (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
-    (μ : PMF (υ × (Fin n → Bool))) :
-    (coupledChannels n ρ hρ μ).map (fun t => (t.1, t.2.2.1)) =
-      μ.bind fun ux => (noisyChannel n ρ hρ ux.2).map (ux.1, ·) := by
-  dsimp [coupledChannels]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-  refine bind_congr_on_support μ _ _ fun ux _ => ?_
-  have hc : ∀ (y : Fin n → Bool),
-      (erasureChannel n (ρ ^ 2) (sq_mem_unit hρ) ux.2).map (fun _ => (ux.1, y)) =
-        PMF.pure (ux.1, y) := fun y => PMF.map_const _ _
-  simp_rw [hc]
-  exact PMF.bind_pure_comp (ux.1, ·) (noisyChannel n ρ hρ ux.2)
-
-private lemma coupledChannels_map_UZ (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
-    (μ : PMF (υ × (Fin n → Bool))) :
-    have hρ2 : ρ ^ 2 ∈ Set.Icc (0 : ℝ) 1 := sq_mem_unit hρ
-    (coupledChannels n ρ hρ μ).map (fun t => (t.1, t.2.2.2)) =
-      μ.bind fun ux => (erasureChannel n (ρ ^ 2) hρ2 ux.2).map (ux.1, ·) := by
-  dsimp [coupledChannels]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-
-private lemma cond_Y'_law [Finite υ] (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
-    (μ : PMF (υ × (Fin (n + 1) → Bool))) (y' : Fin n → Bool)
-    (hy' : ((coupledChannels (n + 1) ρ hρ μ).map fun t => Fin.tail t.2.2.1) y' ≠ 0) :
-    let C := coupledChannels (n + 1) ρ hρ μ
-    let cond := conditionalSnd (C.map fun t => (Fin.tail t.2.2.1, t)) y'
-    cond.map (fun t => (t.1, t.2.2.1 0)) =
-      (cond.map fun t => (t.1, t.2.1 0)).bind (fun p => (noisyBitChannel ρ hρ p.2).map (p.1, ·)) ∧
-    cond.map (fun t => (t.1, t.2.2.2 0)) =
-      (cond.map fun t => (t.1, t.2.1 0)).bind
-        (fun p => (erasureBitChannel (ρ ^ 2) (sq_mem_unit hρ) p.2).map (p.1, ·)) := by
-  classical
-  let := Fintype.ofFinite υ
-  have hρ2 : ρ ^ 2 ∈ Set.Icc (0 : ℝ) 1 := sq_mem_unit hρ
-  set C := coupledChannels (n + 1) ρ hρ μ
-  set cond := conditionalSnd (C.map fun t => (Fin.tail t.2.2.1, t)) y'
-  let marg := (C.map fun t => Fin.tail t.2.2.1) y'
-  have hbase (u : υ) (x0 : Bool) :
-      (cond.map fun t => (t.1, t.2.1 0)) (u, x0) =
-        (∑ x' : Fin n → Bool, μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y') / marg := by
-    rw [map_conditionalSnd_map_prodMk_apply C (fun t => Fin.tail t.2.2.1) hy']
-    refine congrArg (· / marg) ?_
-    calc (∑ t, if Fin.tail t.2.2.1 = y' ∧ (t.1, t.2.1 0) = (u, x0) then C t else 0)
-        = ∑ u₁ : υ, ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-            ∑ z : Fin (n + 1) → Option Bool,
-              if Fin.tail y = y' ∧ (u₁, x 0) = (u, x0) then C (u₁, x, y, z) else 0 := by
-            simp only [Fintype.sum_prod_type]
-      _ = ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-            if Fin.tail y = y' ∧ x 0 = x0 then
-              ∑ z : Fin (n + 1) → Option Bool, C (u, x, y, z) else 0 := by
-            rw [Finset.sum_eq_single u]
-            · refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-              by_cases hcond : Fin.tail y = y' ∧ x 0 = x0
-              · simp [hcond]
-              · simp [hcond]
-            · intro u₁ _ hu₁
-              refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ =>
-                Finset.sum_eq_zero fun z _ => ?_
-              simp [hu₁]
-            · intro hu; exact absurd (Finset.mem_univ _) hu
-      _ = ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-            if Fin.tail y = y' ∧ x 0 = x0 then
-              μ (u, x) * noisyChannel (n + 1) ρ hρ x y else 0 := by
-            refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-            split_ifs
-            · simp_rw [C, coupledChannels_apply, ← Finset.mul_sum]
-              have hz : (∑ z : Fin (n + 1) →
-                Option Bool, erasureChannel (n + 1) (ρ ^ 2) hρ2 x z) = 1 := by
-                simpa [tsum_fintype] using (erasureChannel (n + 1) (ρ ^ 2) hρ2 x).tsum_coe
-              rw [hz, mul_one]
-            · rfl
-      _ = ∑ p : Bool × (Fin n → Bool), ∑ q : Bool × (Fin n → Bool),
-            if q.2 = y' ∧ p.1 = x0 then
-              μ (u, Fin.cons p.1 p.2) *
-                (noisyBitChannel ρ hρ p.1 q.1 * noisyChannel n ρ hρ p.2 q.2) else 0 := by
-            symm
-            refine Fintype.sum_equiv splitFun.symm _ _ fun p =>
-              Fintype.sum_equiv splitFun.symm _ _ fun q => ?_
-            have hq2 : Fin.tail (splitFun.symm q) = q.2 := by ext i; simp [splitFun, Fin.tail]
-            have hp1 : (splitFun.symm p) 0 = p.1 := rfl
-            rw [hq2, hp1]
-            split_ifs
-            · rw [noisyChannel_succ_apply]
-              rfl
-            · rfl
-      _ = ∑ x' : Fin n → Bool, μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y' := by
-            rw [Fintype.sum_prod_type, Finset.sum_eq_single x0]
-            · refine Finset.sum_congr rfl fun x' _ => ?_
-              rw [Fintype.sum_prod_type]
-              have hy0 : (∑ y₀ : Bool, ∑ q' : Fin n → Bool,
-                  if q' = y' ∧ x0 = x0 then
-                    μ (u, Fin.cons x0 x') * (noisyBitChannel ρ hρ x0 y₀ * noisyChannel n ρ hρ x' q')
-                  else 0) =
-                  (μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y') *
-                    ∑ y₀ : Bool, noisyBitChannel ρ hρ x0 y₀ := by
-                rw [Finset.mul_sum]
-                refine Finset.sum_congr rfl fun y₀ _ => ?_
-                rw [Finset.sum_eq_single y']
-                · split_ifs with h
-                  · ring
-                  · exact absurd ⟨rfl, rfl⟩ h
-                · intro q' _ hq'; simp [hq']
-                · intro hy'mem; exact absurd (Finset.mem_univ _) hy'mem
-              have hyb : (∑ y₀ : Bool, noisyBitChannel ρ hρ x0 y₀) = 1 := by
-                simpa [tsum_fintype] using (noisyBitChannel ρ hρ x0).tsum_coe
-              rw [hy0, hyb, mul_one]
-            · intro b _ hb
-              refine Finset.sum_eq_zero fun x' _ => Finset.sum_eq_zero fun q _ => ?_
-              exact ite_eq_right fun h => absurd h.2 hb
-            · intro hx0; exact absurd (Finset.mem_univ _) hx0
-  constructor
-  · ext ⟨u, y0⟩
-    rw [map_conditionalSnd_map_prodMk_apply C (fun t => Fin.tail t.2.2.1) hy',
-      PMF.bind_apply, tsum_fintype]
-    conv_rhs => rw [Fintype.sum_prod_type]
-    have hrhs : (∑ u₁ : υ, ∑ x0 : Bool, (cond.map fun t => (t.1, t.2.1 0)) (u₁, x0) *
-        ((noisyBitChannel ρ hρ x0).map (u₁, ·)) (u, y0)) =
-        ∑ x0 : Bool, ((∑ x' : Fin n → Bool, μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y') *
-          noisyBitChannel ρ hρ x0 y0) / marg := by
-      rw [Finset.sum_eq_single u]
-      · refine Finset.sum_congr rfl fun x0 _ => ?_
-        rw [hbase, PMF.map_apply, tsum_eq_single y0 (fun b hb => by simp [Ne.symm hb])]
-        simp [div_eq_mul_inv, mul_right_comm]
-      · intro u₁ _ hu₁
-        refine Finset.sum_eq_zero fun x0 _ => ?_
-        simp [PMF.map_apply, hu₁.symm]
-      · intro hu; exact absurd (Finset.mem_univ _) hu
-    rw [hrhs]
-    simp_rw [div_eq_mul_inv, ← Finset.sum_mul]
-    refine congrArg (· * marg⁻¹) ?_
-    calc (∑ t, if Fin.tail t.2.2.1 = y' ∧ (t.1, t.2.2.1 0) = (u, y0) then C t else 0)
-        = ∑ u₁ : υ, ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-            ∑ z : Fin (n + 1) → Option Bool,
-              if Fin.tail y = y' ∧ (u₁, y 0) = (u, y0) then C (u₁, x, y, z) else 0 := by
-            simp only [Fintype.sum_prod_type]
-      _ = ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-            if Fin.tail y = y' ∧ y 0 = y0 then
-              μ (u, x) * noisyChannel (n + 1) ρ hρ x y else 0 := by
-            rw [Finset.sum_eq_single u]
-            · refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-              simp only [Prod.mk.injEq, true_and]
-              split_ifs with h
-              · have hsum : (∑ z : Fin (n + 1) → Option Bool, C (u, x, y, z)) =
-                    (μ (u, x) * noisyChannel (n + 1) ρ hρ x y) *
-                      ∑ z : Fin (n + 1) → Option Bool, erasureChannel (n + 1) (ρ ^ 2) hρ2 x z := by
-                  rw [Finset.mul_sum]
-                  refine Finset.sum_congr rfl fun z _ => ?_
-                  dsimp only [C]
-                  rw [coupledChannels_apply]
-                have hz : (∑ z : Fin (n + 1) → Option Bool,
-                    erasureChannel (n + 1) (ρ ^ 2) hρ2 x z) = 1 := by
-                  simpa [tsum_fintype] using (erasureChannel (n + 1) (ρ ^ 2) hρ2 x).tsum_coe
-                rw [hsum, hz, mul_one]
-              · exact Finset.sum_const_zero
-            · intro u₁ _ hu₁
-              refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ =>
-                Finset.sum_eq_zero fun z _ => ?_
-              simp [hu₁]
-            · intro hu; exact absurd (Finset.mem_univ _) hu
-      _ = ∑ p : Bool × (Fin n → Bool), ∑ q : Bool × (Fin n → Bool),
-            if q.2 = y' ∧ q.1 = y0 then
-              μ (u, Fin.cons p.1 p.2) *
-                (noisyBitChannel ρ hρ p.1 q.1 * noisyChannel n ρ hρ p.2 q.2) else 0 := by
-            symm
-            refine Fintype.sum_equiv splitFun.symm _ _ fun p =>
-              Fintype.sum_equiv splitFun.symm _ _ fun q => ?_
-            have hq1 : (splitFun.symm q) 0 = q.1 := rfl
-            have hq2 : Fin.tail (splitFun.symm q) = q.2 := by ext i; simp [splitFun, Fin.tail]
-            rw [hq1, hq2]
-            split_ifs
-            · rw [noisyChannel_succ_apply]; rfl
-            · rfl
-      _ = ∑ x0 : Bool, (∑ x' : Fin n → Bool, μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y') *
-            noisyBitChannel ρ hρ x0 y0 := by
-            rw [Fintype.sum_prod_type]
-            refine Finset.sum_congr rfl fun x0 _ => ?_
-            rw [Finset.sum_comm, Fintype.sum_prod_type, Finset.sum_eq_single y0]
-            · rw [Finset.sum_eq_single y']
-              · rw [Finset.sum_mul]
-                refine Finset.sum_congr rfl fun x' _ => ?_
-                simp only [and_self, ↓reduceIte]
-                ring
-              · intro q' _ hq'; refine Finset.sum_eq_zero fun x' _ => by simp [hq']
-              · intro hy'm; exact absurd (Finset.mem_univ _) hy'm
-            · intro q₀ _ hq₀; refine Finset.sum_eq_zero fun q' _ => Finset.sum_eq_zero fun x' _ =>
-                by simp [hq₀]
-            · intro hy0m; exact absurd (Finset.mem_univ _) hy0m
-  · ext ⟨u, z0⟩
-    rw [map_conditionalSnd_map_prodMk_apply C (fun t => Fin.tail t.2.2.1) hy',
-      PMF.bind_apply, tsum_fintype]
-    conv_rhs => rw [Fintype.sum_prod_type]
-    have hrhs : (∑ u₁ : υ, ∑ x0 : Bool, (cond.map fun t => (t.1, t.2.1 0)) (u₁, x0) *
-        ((erasureBitChannel (ρ ^ 2) hρ2 x0).map (u₁, ·)) (u, z0)) =
-        ∑ x0 : Bool, ((∑ x' : Fin n → Bool, μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y') *
-          erasureBitChannel (ρ ^ 2) hρ2 x0 z0) / marg := by
-      rw [Finset.sum_eq_single u]
-      · refine Finset.sum_congr rfl fun x0 _ => ?_
-        rw [hbase, PMF.map_apply, tsum_eq_single z0 (fun b hb => by simp [Ne.symm hb])]
-        simp [div_eq_mul_inv, mul_right_comm]
-      · intro u₁ _ hu₁
-        refine Finset.sum_eq_zero fun x0 _ => ?_
-        simp [PMF.map_apply, hu₁.symm]
-      · intro hu; exact absurd (Finset.mem_univ _) hu
-    rw [hrhs]
-    simp_rw [div_eq_mul_inv, ← Finset.sum_mul]
-    refine congrArg (· * marg⁻¹) ?_
-    calc (∑ t, if Fin.tail t.2.2.1 = y' ∧ (t.1, t.2.2.2 0) = (u, z0) then C t else 0)
-        = ∑ u₁ : υ, ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-            ∑ z : Fin (n + 1) → Option Bool,
-              if Fin.tail y = y' ∧ (u₁, z 0) = (u, z0) then C (u₁, x, y, z) else 0 := by
-            simp only [Fintype.sum_prod_type]
-      _ = ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool, ∑ z : Fin (n + 1) → Option Bool,
-            if Fin.tail y = y' ∧ z 0 = z0 then
-              μ (u, x) * noisyChannel (n + 1) ρ hρ x y * erasureChannel (n +
-                1) (ρ ^ 2) hρ2 x z else 0 := by
-            rw [Finset.sum_eq_single u]
-            · refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ =>
-                Finset.sum_congr rfl fun z _ => ?_
-              by_cases hcond : Fin.tail y = y' ∧ z 0 = z0
-              · simp [hcond, C, coupledChannels_apply]
-              · simp [hcond]
-            · intro u₁ _ hu₁
-              refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ =>
-                Finset.sum_eq_zero fun z _ => ?_
-              simp [hu₁]
-            · intro hu; exact absurd (Finset.mem_univ _) hu
-      _ = ∑ p : Bool × (Fin n → Bool), ∑ q : Bool × (Fin n → Bool),
-            ∑ r : Option Bool × (Fin n → Option Bool),
-              if q.2 = y' ∧ r.1 = z0 then
-                μ (u, Fin.cons p.1 p.2) *
-                  (noisyBitChannel ρ hρ p.1 q.1 * noisyChannel n ρ hρ p.2 q.2) *
-                  (erasureBitChannel (ρ ^ 2) hρ2 p.1 r.1 *
-                    erasureChannel n (ρ ^ 2) hρ2 p.2 r.2) else 0 := by
-            symm
-            refine Fintype.sum_equiv splitFun.symm _ _ fun p =>
-              Fintype.sum_equiv splitFun.symm _ _ fun q =>
-                Fintype.sum_equiv splitFun.symm _ _ fun r => ?_
-            have hq2 : Fin.tail (splitFun.symm q) = q.2 := by ext i; simp [splitFun, Fin.tail]
-            have hr1 : (splitFun.symm r) 0 = r.1 := rfl
-            rw [hq2, hr1]
-            split_ifs
-            · rw [noisyChannel_succ_apply, erasureChannel_succ_apply]
-              rfl
-            · rfl
-      _ = ∑ x0 : Bool, (∑ x' : Fin n → Bool, μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y') *
-            erasureBitChannel (ρ ^ 2) hρ2 x0 z0 := by
-            rw [Fintype.sum_prod_type]
-            refine Finset.sum_congr rfl fun x0 _ => ?_
-            dsimp only
-            rw [Finset.sum_mul]
-            refine Finset.sum_congr rfl fun x' _ => ?_
-            rw [Fintype.sum_prod_type, Finset.sum_comm, Finset.sum_eq_single y']
-            · simp_rw [Fintype.sum_prod_type]
-              have hinner (q0 : Bool) :
-                  (∑ r0 : Option Bool, ∑ r' : Fin n → Option Bool,
-                    if True ∧ r0 = z0 then
-                      μ (u, Fin.cons x0 x') *
-                        (noisyBitChannel ρ hρ x0 q0 * noisyChannel n ρ hρ x' y') *
-                        (erasureBitChannel (ρ ^ 2) hρ2 x0 r0 *
-                          erasureChannel n (ρ ^ 2) hρ2 x' r') else 0) =
-                    (μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y' *
-                      erasureBitChannel (ρ ^ 2) hρ2 x0 z0) * noisyBitChannel ρ hρ x0 q0 *
-                        ∑ r' : Fin n → Option Bool, erasureChannel n (ρ ^ 2) hρ2 x' r' := by
-                rw [Finset.sum_eq_single z0]
-                · rw [Finset.mul_sum]
-                  refine Finset.sum_congr rfl fun r' _ => ?_
-                  split_ifs with h
-                  · ring
-                  · exact absurd ⟨trivial, rfl⟩ h
-                · intro r0 _ hr0; refine Finset.sum_eq_zero fun r' _ => by simp [hr0]
-                · intro hz0m; exact absurd (Finset.mem_univ _) hz0m
-              have hsum1 :
-                  (∑ q0 : Bool, ∑ r0 : Option Bool, ∑ r' : Fin n → Option Bool,
-                    if True ∧ r0 = z0 then
-                      μ (u, Fin.cons x0 x') *
-                        (noisyBitChannel ρ hρ x0 q0 * noisyChannel n ρ hρ x' y') *
-                        (erasureBitChannel (ρ ^ 2) hρ2 x0 r0 *
-                          erasureChannel n (ρ ^ 2) hρ2 x' r') else 0) =
-                    (μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y' *
-                      erasureBitChannel (ρ ^ 2) hρ2 x0 z0) *
-                      ((∑ q0 : Bool, noisyBitChannel ρ hρ x0 q0) *
-                        (∑ r' : Fin n → Option Bool, erasureChannel n (ρ ^ 2) hρ2 x' r')) := by
-                calc (∑ q0 : Bool, ∑ r0 : Option Bool, ∑ r' : Fin n → Option Bool,
-                        if True ∧ r0 = z0 then
-                          μ (u, Fin.cons x0 x') *
-                            (noisyBitChannel ρ hρ x0 q0 * noisyChannel n ρ hρ x' y') *
-                            (erasureBitChannel (ρ ^ 2) hρ2 x0 r0 *
-                              erasureChannel n (ρ ^ 2) hρ2 x' r') else 0)
-                    = ∑ q0 : Bool, (μ (u, Fin.cons x0 x') * noisyChannel n ρ hρ x' y' *
-                        erasureBitChannel (ρ ^ 2) hρ2 x0 z0) * noisyBitChannel ρ hρ x0 q0 *
-                        ∑ r' : Fin n → Option Bool, erasureChannel n (ρ ^ 2) hρ2 x' r' :=
-                      Finset.sum_congr rfl fun q0 _ => hinner q0
-                  _ = _ := by rw [← Finset.sum_mul, ← Finset.mul_sum, mul_assoc]
-              have hq0 : (∑ q0 : Bool, noisyBitChannel ρ hρ x0 q0) = 1 := by
-                simpa [tsum_fintype] using (noisyBitChannel ρ hρ x0).tsum_coe
-              have hr' : (∑ r' : Fin n → Option Bool, erasureChannel n (ρ ^ 2) hρ2 x' r') = 1 := by
-                simpa [tsum_fintype] using (erasureChannel n (ρ ^ 2) hρ2 x').tsum_coe
-              rw [hsum1, hq0, hr', mul_one, mul_one]
-            · intro q' _ hq'
-              refine Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by simp [hq']
-            · intro hy'm; exact absurd (Finset.mem_univ _) hy'm
-
-private lemma cond_Z0_law [Finite υ] (n : ℕ) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
-    (μ : PMF (υ × (Fin (n + 1) → Bool))) (z0 : Option Bool)
-    (hz0 : ((coupledChannels (n + 1) ρ hρ μ).map fun t => t.2.2.2 0) z0 ≠ 0) :
-    (conditionalSnd ((coupledChannels (n + 1) ρ hρ μ).map fun t => (t.2.2.2 0, t)) z0).map
-        (fun t => (t.1, Fin.tail t.2.1, Fin.tail t.2.2.1, Fin.tail t.2.2.2)) =
-      coupledChannels n ρ hρ
-        ((conditionalSnd ((coupledChannels (n + 1) ρ hρ μ).map fun t => (t.2.2.2 0, t)) z0).map
-          fun t => (t.1, Fin.tail t.2.1)) := by
-  classical
-  let := Fintype.ofFinite υ
-  have hρ2 : ρ ^ 2 ∈ Set.Icc (0 : ℝ) 1 := sq_mem_unit hρ
-  set C := coupledChannels (n + 1) ρ hρ μ
-  set cond := conditionalSnd (C.map fun t => (t.2.2.2 0, t)) z0
-  let marg := (C.map fun t => t.2.2.2 0) z0
-  have hbase (u : υ) (x' : Fin n → Bool) :
-      (cond.map fun t => (t.1, Fin.tail t.2.1)) (u, x') =
-        (∑ x0 : Bool, μ (u, Fin.cons x0 x') * erasureBitChannel (ρ ^ 2) hρ2 x0 z0) / marg := by
-    rw [map_conditionalSnd_map_prodMk_apply C (fun t => t.2.2.2 0) hz0]
-    refine congrArg (· / marg) ?_
-    calc (∑ t, if t.2.2.2 0 = z0 ∧ (t.1, Fin.tail t.2.1) = (u, x') then C t else 0)
-        = ∑ u₁ : υ, ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-            ∑ z : Fin (n + 1) → Option Bool,
-              if z 0 = z0 ∧ (u₁, Fin.tail x) = (u, x') then C (u₁, x, y, z) else 0 := by
-            simp only [Fintype.sum_prod_type]
-      _ = ∑ x : Fin (n + 1) → Bool, ∑ z : Fin (n + 1) → Option Bool,
-            if z 0 = z0 ∧ Fin.tail x = x' then
-              μ (u, x) * erasureChannel (n + 1) (ρ ^ 2) hρ2 x z else 0 := by
-            rw [Finset.sum_eq_single u]
-            · refine Finset.sum_congr rfl fun x _ => ?_
-              rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl fun z _ => ?_
-              simp only [Prod.mk.injEq, true_and]
-              split_ifs with h
-              · have hsum : (∑ y : Fin (n + 1) → Bool, C (u, x, y, z)) =
-                    (μ (u, x) * erasureChannel (n + 1) (ρ ^ 2) hρ2 x z) *
-                      ∑ y : Fin (n + 1) → Bool, noisyChannel (n + 1) ρ hρ x y := by
-                  rw [Finset.mul_sum]
-                  refine Finset.sum_congr rfl fun y _ => ?_
-                  dsimp only [C]
-                  rw [coupledChannels_apply]
-                  ring
-                have hy : (∑ y : Fin (n + 1) → Bool, noisyChannel (n + 1) ρ hρ x y) = 1 := by
-                  simpa [tsum_fintype] using (noisyChannel (n + 1) ρ hρ x).tsum_coe
-                rw [hsum, hy, mul_one]
-              · exact Finset.sum_const_zero
-            · intro u₁ _ hu₁
-              refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ =>
-                Finset.sum_eq_zero fun z _ => ?_
-              simp [hu₁]
-            · intro hu; exact absurd (Finset.mem_univ _) hu
-      _ = ∑ p : Bool × (Fin n → Bool), ∑ r : Option Bool × (Fin n → Option Bool),
-            if r.1 = z0 ∧ p.2 = x' then
-              μ (u, Fin.cons p.1 p.2) *
-                (erasureBitChannel (ρ ^ 2) hρ2 p.1 r.1 *
-                  erasureChannel n (ρ ^ 2) hρ2 p.2 r.2) else 0 := by
-            symm
-            refine Fintype.sum_equiv splitFun.symm _ _ fun p =>
-              Fintype.sum_equiv splitFun.symm _ _ fun r => ?_
-            have hr1 : (splitFun.symm r) 0 = r.1 := rfl
-            have hp2 : Fin.tail (splitFun.symm p) = p.2 := by ext i; simp [splitFun, Fin.tail]
-            rw [hr1, hp2]
-            split_ifs
-            · rw [erasureChannel_succ_apply]; rfl
-            · rfl
-      _ = ∑ x0 : Bool, μ (u, Fin.cons x0 x') * erasureBitChannel (ρ ^ 2) hρ2 x0 z0 := by
-            rw [Fintype.sum_prod_type]
-            refine Finset.sum_congr rfl fun x0 _ => ?_
-            rw [Finset.sum_eq_single x']
-            · rw [Fintype.sum_prod_type, Finset.sum_eq_single z0]
-              · have hsum : (∑ r' : Fin n → Option Bool, if z0 = z0 ∧ x' = x' then
-                    μ (u, Fin.cons x0 x') *
-                      (erasureBitChannel (ρ ^ 2) hρ2 x0 z0 *
-                        erasureChannel n (ρ ^ 2) hρ2 x' r') else 0) =
-                    (μ (u, Fin.cons x0 x') * erasureBitChannel (ρ ^ 2) hρ2 x0 z0) *
-                      ∑ r' : Fin n → Option Bool, erasureChannel n (ρ ^ 2) hρ2 x' r' := by
-                  rw [Finset.mul_sum]
-                  refine Finset.sum_congr rfl fun r' _ => ?_
-                  simp only [eq_self, and_self, ↓reduceIte]
-                  ring
-                have hr' : (∑ r' : Fin n → Option Bool,
-                    erasureChannel n (ρ ^ 2) hρ2 x' r') = 1 := by
-                  simpa [tsum_fintype] using (erasureChannel n (ρ ^ 2) hρ2 x').tsum_coe
-                rw [hsum, hr', mul_one]
-              · intro r0 _ hr0; refine Finset.sum_eq_zero fun r' _ => by simp [hr0]
-              · intro hz0m; exact absurd (Finset.mem_univ _) hz0m
-            · intro p' _ hp'; refine Finset.sum_eq_zero fun r _ => by simp [hp']
-            · intro hx'm; exact absurd (Finset.mem_univ _) hx'm
-  ext ⟨u, x', y', z'⟩
-  rw [coupledChannels_apply, hbase, map_conditionalSnd_map_prodMk_apply C (fun t => t.2.2.2 0) hz0]
-  simp only [div_eq_mul_inv, mul_right_comm _ marg⁻¹]
-  refine congrArg (· * marg⁻¹) ?_
-  calc (∑ t, if t.2.2.2 0 = z0 ∧ (t.1, Fin.tail t.2.1, Fin.tail t.2.2.1, Fin.tail t.2.2.2) =
-          (u, x', y', z') then C t else 0)
-      = ∑ u₁ : υ, ∑ x : Fin (n + 1) → Bool, ∑ y : Fin (n + 1) → Bool,
-          ∑ z : Fin (n + 1) → Option Bool,
-            if z 0 = z0 ∧ (u₁, Fin.tail x, Fin.tail y, Fin.tail z) = (u, x', y', z') then
-              C (u₁, x, y, z) else 0 := by
-          simp only [Fintype.sum_prod_type]
-    _ = ∑ p : Bool × (Fin n → Bool), ∑ q : Bool × (Fin n → Bool),
-          ∑ r : Option Bool × (Fin n → Option Bool),
-            if r.1 = z0 ∧ (p.2, q.2, r.2) = (x', y', z') then
-              μ (u, Fin.cons p.1 p.2) *
-                (noisyBitChannel ρ hρ p.1 q.1 * noisyChannel n ρ hρ p.2 q.2) *
-                (erasureBitChannel (ρ ^ 2) hρ2 p.1 r.1 *
-                  erasureChannel n (ρ ^ 2) hρ2 p.2 r.2) else 0 := by
-          rw [Finset.sum_eq_single u]
-          · symm
-            refine Fintype.sum_equiv splitFun.symm _ _ fun p =>
-              Fintype.sum_equiv splitFun.symm _ _ fun q =>
-                Fintype.sum_equiv splitFun.symm _ _ fun r => ?_
-            have hr1 : (splitFun.symm r) 0 = r.1 := rfl
-            have hp2 : Fin.tail (splitFun.symm p) = p.2 := by ext i; simp [splitFun, Fin.tail]
-            have hq2 : Fin.tail (splitFun.symm q) = q.2 := by ext i; simp [splitFun, Fin.tail]
-            have hr2 : Fin.tail (splitFun.symm r) = r.2 := by ext i; simp [splitFun, Fin.tail]
-            rw [hr1, hp2, hq2, hr2]
-            simp only [Prod.mk.injEq, true_and]
-            split_ifs
-            · dsimp only [C]
-              rw [coupledChannels_apply, noisyChannel_succ_apply, erasureChannel_succ_apply]
-              rfl
-            · rfl
-          · intro u₁ _ hu₁
-            refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ =>
-              Finset.sum_eq_zero fun z _ => by simp [hu₁]
-          · intro hu; exact absurd (Finset.mem_univ _) hu
-    _ = (∑ x0 : Bool, μ (u, Fin.cons x0 x') * erasureBitChannel (ρ ^ 2) hρ2 x0 z0) *
-          noisyChannel n ρ hρ x' y' * erasureChannel n (ρ ^ 2) hρ2 x' z' := by
-          rw [Fintype.sum_prod_type]
-          dsimp only
-          have hmain : (∑ x0 : Bool, ∑ p2 : Fin n → Bool, ∑ q : Bool × (Fin n → Bool),
-                ∑ r : Option Bool × (Fin n → Option Bool),
-                  if r.1 = z0 ∧ (p2, q.2, r.2) = (x', y', z') then
-                    μ (u, Fin.cons x0 p2) *
-                      (noisyBitChannel ρ hρ x0 q.1 * noisyChannel n ρ hρ p2 q.2) *
-                      (erasureBitChannel (ρ ^ 2) hρ2 x0 r.1 *
-                        erasureChannel n (ρ ^ 2) hρ2 p2 r.2) else 0) =
-              ∑ x0 : Bool, (μ (u, Fin.cons x0 x') * erasureBitChannel (ρ ^ 2) hρ2 x0 z0) *
-                noisyChannel n ρ hρ x' y' * erasureChannel n (ρ ^ 2) hρ2 x' z' := by
-            refine Finset.sum_congr rfl fun x0 _ => ?_
-            rw [Finset.sum_eq_single x']
-            · rw [Fintype.sum_prod_type]
-              have hinner (q0 : Bool) :
-                  (∑ q2 : Fin n → Bool, ∑ r : Option Bool × (Fin n → Option Bool),
-                    if r.1 = z0 ∧ (x', q2, r.2) = (x', y', z') then
-                      μ (u, Fin.cons x0 x') *
-                        (noisyBitChannel ρ hρ x0 q0 * noisyChannel n ρ hρ x' q2) *
-                        (erasureBitChannel (ρ ^ 2) hρ2 x0 r.1 *
-                          erasureChannel n (ρ ^ 2) hρ2 x' r.2) else 0) =
-                    (μ (u, Fin.cons x0 x') * erasureBitChannel (ρ ^ 2) hρ2 x0 z0 *
-                      noisyChannel n ρ hρ x' y' * erasureChannel n (ρ ^ 2) hρ2 x' z') *
-                      noisyBitChannel ρ hρ x0 q0 := by
-                rw [Finset.sum_eq_single y']
-                · rw [Fintype.sum_prod_type, Finset.sum_eq_single z0]
-                  · rw [Finset.sum_eq_single z']
-                    · simp only [and_self, ↓reduceIte]; ring
-                    · intro r2 _ hr2; simp [hr2]
-                    · intro hz'm; exact absurd (Finset.mem_univ _) hz'm
-                  · intro r0 _ hr0
-                    refine Finset.sum_eq_zero fun r2 _ => by simp [hr0]
-                  · intro hz0m; exact absurd (Finset.mem_univ _) hz0m
-                · intro q2 _ hq2
-                  refine Finset.sum_eq_zero fun r _ => by simp [hq2]
-                · intro hy'm; exact absurd (Finset.mem_univ _) hy'm
-              simp_rw [hinner, ← Finset.mul_sum]
-              have hq0 : (∑ q0 : Bool, noisyBitChannel ρ hρ x0 q0) = 1 := by
-                simpa [tsum_fintype] using (noisyBitChannel ρ hρ x0).tsum_coe
-              rw [hq0, mul_one]
-            · intro p2 _ hp2
-              refine Finset.sum_eq_zero fun q _ => Finset.sum_eq_zero fun r _ => by simp [hp2]
-            · intro hx'm; exact absurd (Finset.mem_univ _) hx'm
-          rw [hmain]
-          simp_rw [← Finset.sum_mul]
-
-/-- **Polyanskiy–Wu (BSC vs. erasure channel)**:
-for any joint distribution of `(U, X)` on `υ × (Fin n → Bool)`, `Y ~ N_ρ(X)`, and `Z ~ E_{ρ²}(X)`,
-we have `I(U; Y) ≤ I(U; Z)`.
--/
-theorem mutualInfo_noisyChannel_le_erasureChannel [Finite υ] (n : ℕ) (ρ : ℝ)
-    (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) (μ : PMF (υ × (Fin n → Bool))) :
-    mutualInfo (μ.bind fun ux => (noisyChannel n ρ hρ ux.2).map (ux.1, ·)) ≤
-      mutualInfo (μ.bind fun ux => (erasureChannel n (ρ ^ 2) (sq_mem_unit hρ) ux.2).map
-        (ux.1, ·)) := by
-  classical
-  let := Fintype.ofFinite υ
-  induction n with
-  | zero =>
-    have hL : mutualInfo (μ.bind fun ux => (noisyChannel 0 ρ hρ ux.2).map (ux.1, ·)) = 0 :=
-      mutualInfo_eq_zero_of_snd_const _ default fun p _ => Subsingleton.elim _ _
-    have hR : mutualInfo (μ.bind fun ux =>
-        (erasureChannel 0 (ρ ^ 2) (sq_mem_unit hρ) ux.2).map (ux.1, ·)) = 0 :=
-      mutualInfo_eq_zero_of_snd_const _ default fun p _ => Subsingleton.elim _ _
-    rw [hL, hR]
-  | succ n ih =>
-    let C := coupledChannels (n + 1) ρ hρ μ
-    rw [← coupledChannels_map_UY (n + 1) ρ hρ μ, ← coupledChannels_map_UZ (n + 1) ρ hρ μ]
-    have hsplitY :
-        mutualInfo (C.map fun t => (t.1, t.2.2.1)) =
-          mutualInfo (C.map fun t => (t.1, (t.2.2.1 0, Fin.tail t.2.2.1))) :=
-      (mutualInfo_map_congr C (fun t => t.1) splitFun.injective (fun _ _ => rfl)).symm
-    have hsplitZ :
-        mutualInfo (C.map fun t => (t.1, t.2.2.2)) =
-          mutualInfo (C.map fun t => (t.1, (t.2.2.2 0, Fin.tail t.2.2.2))) :=
-      (mutualInfo_map_congr C (fun t => t.1) splitFun.injective (fun _ _ => rfl)).symm
-    have hstep1 :
-        mutualInfo (C.map fun t => (t.1, (t.2.2.1 0, Fin.tail t.2.2.1))) ≤
-          mutualInfo (C.map fun t => (t.1, (t.2.2.2 0, Fin.tail t.2.2.1))) := by
-      have hchainY := mutualInfo_map_eq_add_sum C (fun t => t.1)
-        (fun t => (t.2.2.1 0, Fin.tail t.2.2.1)) (fun t => Fin.tail t.2.2.1) Prod.snd
-        (fun _ => rfl)
-      have hchainZ := mutualInfo_map_eq_add_sum C (fun t => t.1)
-        (fun t => (t.2.2.2 0, Fin.tail t.2.2.1)) (fun t => Fin.tail t.2.2.1) Prod.snd
-        (fun _ => rfl)
-      rw [hchainY, hchainZ]
-      refine add_le_add_right (Finset.sum_le_sum fun y' _ => ?_) _
-      by_cases hy' : (C.map fun t => Fin.tail t.2.2.1) y' = 0
-      · simp [hy']
-      refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      let cond := conditionalSnd (C.map fun t => (Fin.tail t.2.2.1, t)) y'
-      have hfix : ∀ t ∈ cond.support, Fin.tail t.2.2.1 = y' := fun t ht =>
-        eq_of_mem_support_conditionalSnd_map C (fun t => Fin.tail t.2.2.1) hy' ht
-      have hLHS : mutualInfo (cond.map fun t => (t.1, (t.2.2.1 0, Fin.tail t.2.2.1))) =
-          mutualInfo (cond.map fun t => (t.1, t.2.2.1 0)) :=
-        mutualInfo_map_congr cond (fun t => t.1) (e := fun b => (b, y'))
-          (fun _ _ h => (Prod.mk.inj h).1) (fun t ht => by rw [hfix t ht])
-      have hRHS : mutualInfo (cond.map fun t => (t.1, (t.2.2.2 0, Fin.tail t.2.2.1))) =
-          mutualInfo (cond.map fun t => (t.1, t.2.2.2 0)) :=
-        mutualInfo_map_congr cond (fun t => t.1) (e := fun z0 => (z0, y'))
-          (fun _ _ h => (Prod.mk.inj h).1) (fun t ht => by rw [hfix t ht])
-      rw [hLHS, hRHS]
-      obtain ⟨hY_law, hZ_law⟩ := cond_Y'_law n ρ hρ μ y' hy'
-      rw [hY_law, hZ_law, mutualInfo_erasureBit_eq]
-      exact mutualInfo_noisyBit_le _ ρ hρ
-    have hstep2 :
-        mutualInfo (C.map fun t => (t.1, (t.2.2.2 0, Fin.tail t.2.2.1))) ≤
-          mutualInfo (C.map fun t => (t.1, (t.2.2.2 0, Fin.tail t.2.2.2))) := by
-      have hswap1 :
-          mutualInfo (C.map fun t => (t.1, (t.2.2.2 0, Fin.tail t.2.2.1))) =
-            mutualInfo (C.map fun t => (t.1, (Fin.tail t.2.2.1, t.2.2.2 0))) :=
-        mutualInfo_map_congr C (fun t => t.1) Prod.swap_injective (fun _ _ => rfl)
-      have hswap2 :
-          mutualInfo (C.map fun t => (t.1, (t.2.2.2 0, Fin.tail t.2.2.2))) =
-            mutualInfo (C.map fun t => (t.1, (Fin.tail t.2.2.2, t.2.2.2 0))) :=
-        mutualInfo_map_congr C (fun t => t.1) Prod.swap_injective (fun _ _ => rfl)
-      rw [hswap1, hswap2]
-      have hchainY := mutualInfo_map_eq_add_sum C (fun t => t.1)
-        (fun t => (Fin.tail t.2.2.1, t.2.2.2 0)) (fun t => t.2.2.2 0) Prod.snd (fun _ => rfl)
-      have hchainZ := mutualInfo_map_eq_add_sum C (fun t => t.1)
-        (fun t => (Fin.tail t.2.2.2, t.2.2.2 0)) (fun t => t.2.2.2 0) Prod.snd (fun _ => rfl)
-      rw [hchainY, hchainZ]
-      refine add_le_add_right (Finset.sum_le_sum fun z0 _ => ?_) _
-      by_cases hz0 : (C.map fun t => t.2.2.2 0) z0 = 0
-      · simp [hz0]
-      refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      let cond := conditionalSnd (C.map fun t => (t.2.2.2 0, t)) z0
-      have hfix : ∀ t ∈ cond.support, t.2.2.2 0 = z0 := fun t ht =>
-        eq_of_mem_support_conditionalSnd_map C (fun t => t.2.2.2 0) hz0 ht
-      have hLHS : mutualInfo (cond.map fun t => (t.1, (Fin.tail t.2.2.1, t.2.2.2 0))) =
-          mutualInfo (cond.map fun t => (t.1, Fin.tail t.2.2.1)) :=
-        mutualInfo_map_congr cond (fun t => t.1) (e := fun y' => (y', z0))
-          (fun _ _ h => (Prod.mk.inj h).1) (fun t ht => by rw [hfix t ht])
-      have hRHS : mutualInfo (cond.map fun t => (t.1, (Fin.tail t.2.2.2, t.2.2.2 0))) =
-          mutualInfo (cond.map fun t => (t.1, Fin.tail t.2.2.2)) :=
-        mutualInfo_map_congr cond (fun t => t.1) (e := fun z' => (z', z0))
-          (fun _ _ h => (Prod.mk.inj h).1) (fun t ht => by rw [hfix t ht])
-      rw [hLHS, hRHS]
-      have hlaw := cond_Z0_law n ρ hρ μ z0 hz0
-      let C' := coupledChannels n ρ hρ (cond.map fun t => (t.1, Fin.tail t.2.1))
-      have hmY : cond.map (fun t => (t.1, Fin.tail t.2.2.1)) = C'.map fun q => (q.1, q.2.2.1) := by
-        calc cond.map (fun t => (t.1, Fin.tail t.2.2.1))
-            = (cond.map fun t => (t.1, Fin.tail t.2.1, Fin.tail t.2.2.1, Fin.tail t.2.2.2)).map
-                (fun q => (q.1, q.2.2.1)) := by rw [PMF.map_comp]; rfl
-          _ = C'.map fun q => (q.1, q.2.2.1) := by rw [hlaw]
-      have hmZ : cond.map (fun t => (t.1, Fin.tail t.2.2.2)) = C'.map fun q => (q.1, q.2.2.2) := by
-        calc cond.map (fun t => (t.1, Fin.tail t.2.2.2))
-            = (cond.map fun t => (t.1, Fin.tail t.2.1, Fin.tail t.2.2.1, Fin.tail t.2.2.2)).map
-                (fun q => (q.1, q.2.2.2)) := by rw [PMF.map_comp]; rfl
-          _ = C'.map fun q => (q.1, q.2.2.2) := by rw [hlaw]
-      rw [hmY, hmZ, coupledChannels_map_UY n ρ hρ _, coupledChannels_map_UZ n ρ hρ _]
-      exact ih (cond.map fun t => (t.1, Fin.tail t.2.1))
-    rw [hsplitY, hsplitZ]
-    exact hstep1.trans hstep2
-
-/-- Conditional-entropy SDPI (consequence of `mutualInfo_noisyChannel_le_erasureChannel`):
-for any function `f : (Fin n → Bool) → Option Bool`, any input distribution `μ`, and `0 ≤ ρ ≤ 1`,
-variables `X ~ μ`, `Y ~ N_ρ(X)`, `Z ~ E_{ρ²}(X)` satisfy `H(f(X) | Z) ≤ H(f(X) | Y)`. -/
-theorem conditionalEntropy_erasureChannel_le_noisyChannel (n : ℕ) (ρ : ℝ)
-    (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) (f : (Fin n → Bool) → Option Bool)
-    (μ : PMF (Fin n → Bool)) :
-    let jointZ := μ.bind fun x => (erasureChannel n (ρ ^ 2) (sq_mem_unit hρ) x).map (·, f x)
-    let jointY := μ.bind fun x => (noisyChannel n ρ hρ x).map (·, f x)
-    conditionalEntropy jointZ ≤ conditionalEntropy jointY := by
-  intro jointZ jointY
-  have hsdpi := mutualInfo_noisyChannel_le_erasureChannel n ρ hρ (μ.map fun x => (f x, x))
-  rw [mutualInfo_bind_map_eq_entropy_sub_conditionalEntropy,
-    mutualInfo_bind_map_eq_entropy_sub_conditionalEntropy] at hsdpi
-  linarith
-
-end NBitSDPI
 
 end Cslib.Probability
