@@ -3071,6 +3071,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.DataStructure.VanEmdeBoas.Impl
 public import CslibFrontier.Computability.Circuit.Frontier.NOFFormula
 public import CslibFrontier.Computability.Circuit.Rational
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Move
 public import CslibFrontier.Logics.Propositional.Resolution.ProverDelayer
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Algorithms.Lean.Huffman.Optimality
