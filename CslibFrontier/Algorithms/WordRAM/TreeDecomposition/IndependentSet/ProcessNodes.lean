@@ -337,9 +337,7 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
       fun r t' => r = k ∧ t' = t_p := by
     unfold processNodeStep
     dsimp only [a]
-    iterate 9 (eapply Memory.FramedTriple.read_bind; on_goal 1 => omega)
-    rw [hp_read, hj_len_m, hj_pow_m, hp_len_m, hp_pow_m]
-    framed_triple
+    framed_triple [hp_read, hj_len_m, hj_pow_m, hp_len_m, hp_pow_m]
   obtain ⟨hv_step, hc_step, -, hres, hst_eq⟩ := framedTriple_iff_realization.mp hft
   refine ⟨hv_step, hres, ?_, hst_eq ▸ hlay_p, hpfx_next, hc_step.trans (by omega), fun h4 => ?_⟩
   · rw [hst_eq, hfr_pp, hfr_cp]

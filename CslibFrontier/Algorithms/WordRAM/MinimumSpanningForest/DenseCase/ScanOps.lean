@@ -513,10 +513,7 @@ private theorem ftRelaxUpdate_spec {w K : ℕ} {ctx : FTCtx} {y eIdx ew touchedL
         (memoryCost (insertProg ctx.n ctx.fhBase y ew) s₃ + 2))
       (Q := fun r t => r = touchedLen + 1 ∧ t = s₄) (by
       rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]
-      refine FramedTriple.call_eq hft_gk subset_rfl ?_
-      dsimp only; framed_triple_step; framed_triple_step
-      exact FramedTriple.mono (FramedTriple.call_eq hft_ins subset_rfl
-        (FramedTriple.pure (c := 0) ⟨hfr_s4, rfl, rfl⟩)) (by omega) fun _ _ => id)
+      framed_triple)
     have hmem_s4 : ∀ a, a ∉ footprint ctx.n ctx.fhBase →
         a ≠ ctx.auxBase + ctx.n + y → a ≠ ctx.auxBase + 4 * ctx.n + touchedLen →
         s₄.mem a = s.mem a := by
@@ -560,10 +557,7 @@ private theorem ftRelaxUpdate_spec {w K : ℕ} {ctx : FTCtx} {y eIdx ew touchedL
           (memoryCost (decreaseKeyProg ctx.n ctx.fhBase y ew) s₂ + 1))
         (Q := fun r t => r = touchedLen ∧ t = s₃) (by
         rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]
-        refine FramedTriple.call_eq hft_gk subset_rfl ?_
-        simp only [hlt, ↓reduceIte]; framed_triple_step
-        exact FramedTriple.mono (FramedTriple.call_eq hft_dec subset_rfl
-          (FramedTriple.pure (c := 0) ⟨hfr_s3, rfl, rfl⟩)) (by omega) fun _ _ => id)
+        framed_triple [hlt])
       have hmem_s3 : ∀ a, a ∉ footprint ctx.n ctx.fhBase →
           a ≠ ctx.auxBase + ctx.n + y → a ≠ ctx.auxBase + 4 * ctx.n + touchedLen →
           s₃.mem a = s.mem a := by
@@ -585,8 +579,7 @@ private theorem ftRelaxUpdate_spec {w K : ℕ} {ctx : FTCtx} {y eIdx ew touchedL
         (c := memoryCost (getKeyProg ctx.n ctx.fhBase y) s + 0)
         (Q := fun r t => r = touchedLen ∧ t = s) (by
         rw [hcur_cases] at hft_gk; dsimp only [ftRelaxUpdate]
-        refine FramedTriple.call_eq hft_gk subset_rfl ?_
-        simp only [hlt, ↓reduceIte]; exact FramedTriple.pure ⟨hfr₁, rfl, hs1_eq⟩)
+        framed_triple [hlt])
       refine ⟨hsafe, hv_all, by rw [hst_all], by rw [hst_all]; exact hwf,
         by rw [hst_all]; exact hinv, fun _ _ _ _ => by rw [hst_all],
         fun _ _ => by rw [hst_all], fun _ _ => by rw [hst_all],
@@ -979,8 +972,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
       (s := s) (c := 3) (S := ∅) (p := ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩)
       (Q := fun r t' => r = (k + 1, tl) ∧ t' = s) (by
       have := hs.adjFr; have := hs.auxFr; have := y.isLt
-      dsimp only [ftRelaxOne]; framed_triple_step; framed_triple_step; framed_triple_step
-      rw [ite_eq_left (by rw [hy_val]; exact htrY)]; exact FramedTriple.pure ⟨rfl, rfl, rfl⟩)
+      dsimp only [ftRelaxOne]; framed_triple [hy_val, htrY])
     have hcov_fin : ScanStepCov hn hK ctx es t pStart (k + 1)
         ((Memory.spec 0).clientState s (ftRelaxOne ⟨⟨ctx, t.val, pStart⟩, k, tl⟩)) := by
       rw [hst]
@@ -1040,10 +1032,7 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
       (c := memoryCost (ftRelaxUpdate ⟨ctx, y.val, eIdx.val, es[eIdx.val].weight, tl⟩) s + 4)
       (Q := fun r t' => r = (k + 1, tl') ∧ t' = s') (by
       have := hs.adjFr; have := hs.auxFr; have := hs.edgeFr; have := y.isLt
-      dsimp only [ftRelaxOne]; framed_triple_step; framed_triple_step; framed_triple_step
-      rw [ite_eq_right (by rw [hy_val]; exact htrY)]; framed_triple_step
-      rw [hy_val, ← heIdx_eq, hew_eq]
-      exact FramedTriple.call_eq (c₂ := 0) hft_u subset_rfl (FramedTriple.pure ⟨hfr_u, rfl, rfl⟩))
+      dsimp only [ftRelaxOne]; framed_triple [hy_val, htrY, ← heIdx_eq, hew_eq])
     have hmod_s' : ∀ a, ¬scanMod ctx n a → s'.mem a = s.mem a := by
       intro a ha
       simp only [scanMod, not_or] at ha

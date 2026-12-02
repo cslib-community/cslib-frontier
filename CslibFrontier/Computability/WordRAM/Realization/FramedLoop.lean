@@ -444,10 +444,11 @@ primitive rule up to unfolding of definitions, which enters a sub-program that h
 context. Side conditions are tried with `region_omega` and left open otherwise.
 
 `framed_triple_step [h₁, …, hₙ]` first rewrites the program of a `Memory.FramedTriple` goal by
-`simp only [h₁, …, hₙ]` and counts that as the step when it changes the program; otherwise it takes
-the structural step. The facts rewrite a value read earlier into the form that a later call's
-triple or a later bound uses, and settle each conditional that they decide, so that the dead
-branch is not walked. Only the program is rewritten, never the state or the postcondition. -/
+`simp only [↓reduceIte, ↓reduceDIte, h₁, …, hₙ]` and counts that as the step when it changes the
+program; otherwise it takes the structural step. The facts rewrite a value read earlier into the
+form that a later call's triple or a later bound uses, and settle each conditional that they decide,
+so that the dead branch is not walked. Only the program is rewritten, never the state or the
+postcondition. -/
 syntax (name := framedTripleStep) "framed_triple_step" (" [" Lean.Parser.Tactic.simpLemma,* "]")? :
   tactic
 

@@ -456,9 +456,7 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
             exact hdisj i j hi_lt_k hj_lt_k hij
       unfold initNodeStep
       dsimp only
-      refine Memory.FramedTriple.read_bind (by omega) ?_
-      rw [hmem_len]
-      framed_walk
+      framed_walk [hmem_len]
       exact ⟨rfl, hfr_next_le, hrest_st₁, by dsimp only [bagPtr, bagLen] at *; omega, hinv₁⟩⟩)
     fun _ t ⟨_, hfr, _, _, hinv⟩ hmod => ⟨hmod.1, hfr, hinv⟩
   have hft : Memory.FramedTriple w s₀ (initNodesProg ⟨rawBagsPtr, count⟩)
