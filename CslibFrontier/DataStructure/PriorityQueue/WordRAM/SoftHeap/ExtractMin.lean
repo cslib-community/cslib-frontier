@@ -339,10 +339,7 @@ private theorem unlinkLinks_spec {w nodeBase : ℕ} {s : Memory.State}
     unfold unlinkLinks
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     framed_triple [hx9, hx10]
-    all_goals first
-      | exact .inl ⟨‹_›, rfl⟩
-      | exact .inr ⟨‹_›, rfl⟩
-      | refine ⟨rfl, Prod.ext ?_ (by omega), fun _ => ?_, fun _ => ?_⟩
+    all_goals refine ⟨rfl, Prod.ext ?_ (by omega), fun _ => ?_, fun _ => ?_⟩
     all_goals first
       | exact (hP_lt ‹_›).2
       | exact hP0 (by omega)

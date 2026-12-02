@@ -73,7 +73,7 @@ private theorem winProb_fixedBasis_le
   rw [SeededGame.commutingWinProb_eq_sum, SeededGame.commutingWinProb_eq_sum]
   refine sum_le_sum fun r _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   rw [pauliBraidingLinearityStrategy, S.sum_ite_prob_map]
-  have hq : game.query r = (.basis basis (sym.query r).1, .basis basis (sym.query r).2) := by
+  have hq : game.query r = (.basis basis (sym.query r).fst, .basis basis (sym.query r).snd) := by
     simp only [game, SeededGame.pullbackSeed, Function.comp_apply, pauliBraidingGame,
       pauliBraidingBranchGame, sym]
   rw [hq]
@@ -104,14 +104,14 @@ theorem rejection_pauliBraidingLinearityStrategy_le
   linarith
 
 variable [Module ℚ≥0 𝒜] [PosSMulMono ℚ≥0 𝒜]
+  (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
+  (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
+    ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜)
 
 /-- Either physical player's averaged point observables in either basis have triple-product
 correlation at least `1 - 24ε - 2√(48ε)` if the Pauli braiding linearity branch rejects with
 probability at most `ε`. The underlying measurements on basis questions are projective. -/
 theorem one_sub_le_expect_re_apply_mul_mul_of_pauliBraidingLinearity
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜)
     (hA : ∀ basis q, (S.alice (.basis basis q)).IsProjective)
     (hB : ∀ basis q, (S.bob (.basis basis q)).IsProjective)
     {ε : ℝ} (hwin : 1 - ε ≤ (pauliBraidingBranchGame n G special decode 0).commutingWinProb S)
@@ -137,14 +137,13 @@ uniform dummy and decoded in its original coordinate. -/
     (basis : Bool) (c : Fin n → Bool) : Measurement Bool 𝒜 :=
   Measurement.average fun d =>
     (M (.basis basis (cond (lexSwap c d) Prod.swap id (c, d)))).map
-      (Sum.elim (fun r => (cond (lexSwap c d) Prod.swap id r).1) fun _ => false)
+      (Sum.elim (fun r => (cond (lexSwap c d) Prod.swap id r).fst) fun _ => false)
 
 omit [Nonempty (Fin n)] in
 open BitString in
 /-- The observable in the asymmetrized strategy uses that same point measurement. -/
 theorem observable_asymmetricLinearity_eq_pointMeasurement
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜) (basis roles : Bool) (c : Fin n → Bool) :
+    (basis roles : Bool) (c : Fin n → Bool) :
     let R := pauliBraidingLinearityStrategy basis S
     ((cond roles R R.swap).asymmetricLinearity.alice c).observable =
       (pauliBraidingPointMeasurement (cond roles S.alice S.bob) basis c).observable := by
@@ -152,10 +151,12 @@ theorem observable_asymmetricLinearity_eq_pointMeasurement
   rw [CommutingStrategy.observable_asymmetricLinearity, pauliBraidingPointMeasurement,
     Measurement.observable_average]
   refine expect_congr rfl fun d _ => ?_
-  let read (r : Bool × Bool) := (cond (lexSwap c d) Prod.swap id r).1
+  let read (r : Bool × Bool) := (cond (lexSwap c d) Prod.swap id r).fst
   have hread : read ∘ Sum.elim id (fun _ : A => (false, false)) =
       Sum.elim read (fun _ => false) := funext fun a => by
-    cases a <;> cases h : lexSwap c d <;> simp [read, h]
+    cases a <;> cases h : lexSwap c d <;>
+      simp only [read, h, Function.comp_apply, Sum.elim_inl, Sum.elim_inr, id_eq,
+        Bool.cond_false, Bool.cond_true, Prod.swap_prod_mk]
   change (Measurement.map read ((cond roles R R.swap).alice _)).observable =
     (Measurement.map (Sum.elim read (fun _ => false)) _).observable
   cases roles <;>
@@ -167,9 +168,6 @@ open BitString in
 state-norm distance is controlled by the linearity rejection probability for general
 measurements. -/
 theorem expect_norm_asymmetricLinearity_sub_basis_sq_le
-    (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
-    (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
-      ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) 𝒜)
     (basis roles : Bool) :
     let R := pauliBraidingLinearityStrategy basis S
     let T := (cond roles R R.swap).asymmetricLinearity
@@ -183,7 +181,7 @@ theorem expect_norm_asymmetricLinearity_sub_basis_sq_le
   intro R T M
   let point (c d : Fin n → Bool) :=
     ((M (.basis basis (cond (lexSwap c d) Prod.swap id (c, d)))).map
-      (Sum.elim (fun r => (cond (lexSwap c d) Prod.swap id r).1) fun _ => false)).observable
+      (Sum.elim (fun r => (cond (lexSwap c d) Prod.swap id r).fst) fun _ => false)).observable
   let tie (c : Fin n → Bool) := M (.basis basis (c, c))
   let first : (Bool × Bool) ⊕ A → Bool := Sum.elim Prod.fst fun _ => false
   let second : (Bool × Bool) ⊕ A → Bool := Sum.elim Prod.snd fun _ => false
@@ -202,10 +200,11 @@ theorem expect_norm_asymmetricLinearity_sub_basis_sq_le
       · subst d
         change point c c -
           ((M (.basis true (cond (lexSwap c c) Prod.swap id (c, c)))).map
-            (Sum.elim (fun r => (cond (lexSwap c c) Prod.swap id r).2) fun _ => false)).observable =
+            (Sum.elim (fun r => (cond (lexSwap c c) Prod.swap id r).snd)
+              fun _ => false)).observable =
           if c = c then diff c else 0
-        have htie : lexSwap c c = false := by simp [lexSwap]
-        simp only [point, diff, tie, first, second, htie, Bool.cond_false, id_eq, ite_true, eq_self]
+        simp only [point, diff, tie, first, second, lexSwap_self, Bool.cond_false, id_eq, ite_true,
+          eq_self]
       · obtain ⟨hq, hbit⟩ :=
           PauliConsistencyQuestion.ofChecked_braiding (Q := Q) true c d (Or.inl h)
         simp only [point, pauliBraidingBasisObservable, pauliBraidingBasisBitMeasurement,
@@ -215,16 +214,19 @@ theorem expect_norm_asymmetricLinearity_sub_basis_sq_le
         if basis then (size : ℚ≥0)⁻¹ • diff c else 0 := by
     rw [hpoint, ← expect_sub_distrib]
     simp_rw [hcompare]
-    cases basis <;> simp [size]
+    cases basis
+    · simp only [Bool.false_eq_true, ite_false, Fintype.expect_const]
+    · simp only [ite_true, Fintype.expect_ite_eq', size]
   simp only [hdiff]
   cases basis
-  · simp [AlgState.norm_zero]
+  · simp only [Bool.false_eq_true, ite_false, AlgState.norm_zero, ne_eq, OfNat.ofNat_ne_zero,
+      not_false_eq_true, zero_pow, Fintype.expect_const, le_refl]
   · have hweighted : (𝔼 c, bad c) / size ≤
         12 * (1 - (pauliBraidingBranchGame n G special decode 0).commutingWinProb S) := by
       have h := expect_prob_mismatch_pauliBraidingDiagonal_le G special decode (!roles) true S
       dsimp only at h
       have hdecode : (fun a => first a ^^ second a) =
-          Sum.elim (fun bits : Bool × Bool => bits.1 ^^ bits.2) (fun _ => false) :=
+          Sum.elim (fun bits : Bool × Bool => bits.fst ^^ bits.snd) (fun _ => false) :=
         funext fun a => by cases a <;> rfl
       simp only [bad, tie, hdecode, size]
       cases roles <;> exact h

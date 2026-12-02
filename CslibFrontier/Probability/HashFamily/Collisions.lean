@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Expected collisions of universal hash families
@@ -180,22 +181,14 @@ probability at most `C(|S|, 2) · ε`. -/
 theorem IsUniversalHash.toOuterMeasure_not_injOn_le {seed : PMF ι} {hash : ι → X → Y}
     {ε : ℝ≥0∞} (hh : IsUniversalHash seed hash ε) (S : Finset X) :
     seed.toOuterMeasure {i | ¬ Set.InjOn (hash i) S} ≤ (S.card.choose 2 : ℕ) * ε := by
-  classical
-  have hsub : {i | ¬ Set.InjOn (hash i) S} ⊆
-      {i | (2 : ℝ≥0∞) ≤ (orderedCollisionCount (hash i) S : ℝ≥0∞)} := fun _ hi => by
-    exact_mod_cast two_le_orderedCollisionCount hi
-  have h2 : 2 * seed.toOuterMeasure {i | ¬ Set.InjOn (hash i) S} ≤
-      ((S.card * (S.card - 1) : ℕ) : ℝ≥0∞) * ε :=
-    calc 2 * seed.toOuterMeasure {i | ¬ Set.InjOn (hash i) S}
-        ≤ 2 * seed.toOuterMeasure
-            {i | (2 : ℝ≥0∞) ≤ (orderedCollisionCount (hash i) S : ℝ≥0∞)} := by gcongr
-      _ ≤ ∑' i, seed i * (orderedCollisionCount (hash i) S : ℝ≥0∞) :=
-          PMF.mul_toOuterMeasure_le_tsum seed _ 2
-      _ ≤ _ := hh.tsum_orderedCollisionCount_le S
-  have hch : S.card * (S.card - 1) = 2 * S.card.choose 2 := by
-    rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self _).two_dvd]
-  rw [hch, Nat.cast_mul, Nat.cast_ofNat, mul_assoc] at h2
-  exact (ENNReal.mul_le_mul_iff_right two_ne_zero ENNReal.ofNat_ne_top).mp h2
+  refine (MeasureTheory.measure_mono ?_).trans
+    (PMF.toOuterMeasure_exists_pair_le seed S (fun k x y => hash k x = hash k y)
+      (fun _ _ _ => Eq.symm) (fun x _ y _ hne => hh x y hne))
+  intro k hk
+  change ¬ Set.InjOn (hash k) S at hk
+  simp only [Set.InjOn, Finset.mem_coe, not_forall] at hk
+  obtain ⟨x, hx, y, hy, heq, hne⟩ := hk
+  exact ⟨x, hx, y, hy, hne, heq⟩
 
 omit [DecidableEq Y] in
 /-- **Perfect hashing into `n²` cells** ([CLRS2009], Section 11.5): a universal family into at
