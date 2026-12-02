@@ -9,18 +9,25 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.GroupTheory.OrderOfElement
 
 /-!
-# Aggregate Message Authentication Codes
+# Aggregate Message Authentication Codes: ideal random-function core
 
-Algebraic completeness, multi-query random-function unforgeability, and structural cancellation
-boundaries for Katz–Lindell aggregate MACs over an additive commutative group of tags.
+Algebraic completeness, ideal random-function unforgeability under static query sets, and
+structural cancellation boundaries for additive aggregate MACs over a finite additive commutative
+group of tags.
 
-In the aggregate MAC construction of Katz and Lindell (Journal of Cryptology, 2008), each entry
-consists of a key-or-sender identifier `key : K` and a message `msg : M`, and an aggregate tag for
-a batch of entries `Fin n → Entry K M` is the sum of the individual tags in a finite additive
-commutative group `T`.
+In additive tag aggregation (after Katz and Lindell, *Aggregate Message Authentication Codes*,
+CT-RSA 2008), each entry consists of a key-or-sender identifier `key : K` and a message `msg : M`,
+and an aggregate tag for a batch `Fin n → Entry K M` is the sum of individual tags in a finite
+additive commutative group `T`. Here the underlying MAC is idealized as a uniform random function
+`Entry K M → T`, and an adversary `A : ((q : queries) → T) → Forgery K M T` submits a forgery
+as a deterministic function of the oracle transcript on a static (non-adaptive) query set
+`queries : Finset (Entry K M)`.
 
 ## Main definitions
 
@@ -29,54 +36,56 @@ commutative group `T`.
 * `Cslib.Crypto.Primitives.AggregateMAC.aggVerify`: acceptance predicate checking whether a
   candidate tag equals `aggMac`.
 * `Cslib.Crypto.Primitives.AggregateMAC.entryCount`: multiplicity of an entry in a batch.
-* `Cslib.Crypto.Primitives.AggregateMAC.Forgery`: adaptive batch length, entry vector, and candidate
-  tag produced by an adversary.
+* `Cslib.Crypto.Primitives.AggregateMAC.Forgery`: forgery attempt specifying a batch size, entry
+  sequence, and candidate tag.
 * `Cslib.Crypto.Primitives.AggregateMAC.consistentFuns`: random-function family agreeing with a
   fixed transcript of oracle responses on a finite query set.
 
 ## Main results
 
-* `Cslib.Crypto.Primitives.AggregateMAC.aggVerify_sum_of_valid`: aggregating individually valid tags
-  satisfies `aggVerify`.
-* `Cslib.Crypto.Primitives.AggregateMAC.aggMac_append`: aggregation commutes with batch
-  concatenation via `Fin.addCases`.
-* `Cslib.Crypto.Primitives.AggregateMAC.aggMac_comp_equiv` and
-  `Cslib.Crypto.Primitives.AggregateMAC.aggVerify_comp_equiv`: aggregation and verification are
-  invariant under reordering batch entries.
 * `Cslib.Crypto.Primitives.AggregateMAC.aggMac_update`: updating a single oracle entry shifts
   `aggMac` by `entryCount` times the new tag while fixing all remaining entries.
 * `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_update_uniform`: resampling one entry with
   multiplicity coprime to `Fintype.card T` succeeds with probability `(Fintype.card T)⁻¹`.
-* `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_randomOracle_eq` and
-  `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_randomOracle_unique_eq`: adaptive
-  adversaries retaining an unqueried entry of coprime multiplicity (in particular, multiplicity
-  `1`) forge with exact probability `(Fintype.card T)⁻¹`.
-* `Cslib.Crypto.Primitives.AggregateMAC.consistentFuns_nonempty` and
-  `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_cond_randomOracle_eq`: conditioned on any
-  consistent query transcript, verifying a batch with an unqueried coprime-multiplicity entry has
-  exact probability `(Fintype.card T)⁻¹`.
-* `Cslib.Crypto.Primitives.AggregateMAC.aggMac_dup_eq_zero`,
-  `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_dup_eq_one`, and
+* `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_randomOracle_eq`: a deterministic adversary
+  with a static query set whose forged batch always retains an unqueried entry `pickFresh v` of
+  coprime multiplicity forges with exact probability `(Fintype.card T)⁻¹`.
+* `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_cond_randomOracle_eq`: conditioned on any
+  consistent static query transcript `(S, v)`, verifying a batch with an unqueried
+  coprime-multiplicity entry has exact probability `(Fintype.card T)⁻¹`.
+* `Cslib.Crypto.Primitives.AggregateMAC.eval_aggVerify_dup_eq_one` and
   `Cslib.Crypto.Primitives.AggregateMAC.aggVerify_cancel_middle`: negative boundaries in groups of
-  exponent two, where duplicating an unqueried entry produces tag `0`, forges with probability `1`,
-  and overlapping batches cancel their shared sub-batch.
+  exponent two, where duplicating an unqueried entry forges tag `0` with probability `1` and
+  overlapping batches cancel their shared sub-batch.
+
+Supporting algebraic and interface lemmas:
+`Cslib.Crypto.Primitives.AggregateMAC.aggVerify_sum_of_valid`,
+`Cslib.Crypto.Primitives.AggregateMAC.aggMac_append`, and
+`Cslib.Crypto.Primitives.AggregateMAC.consistentFuns_nonempty`.
 
 ## Scope
 
-This module formalizes algebraic correctness, single-point coprime resampling, unconditional
-random-function forgery probabilities (joint and transcript-conditioned), and structural
-characteristic-two cancellation attacks. Computational reductions from pseudorandom functions or
-base MAC EUF-CMA security are out of scope.
+This module models algebraic correctness, single-point coprime resampling, unconditional ideal
+random-function forgery probabilities for static query sets (joint and transcript-conditioned),
+and characteristic-two cancellation attacks. Interactive adaptive `ProbOracleComp` oracle queries,
+computational EUF-CMA reductions from pseudorandom functions or base MACs, multi-user key
+generation and corruption, and existential-freshness `≤ (Fintype.card T)⁻¹` bounds are out of
+scope. No `references.bib` entry is added here and no section or theorem locators are cited.
+
+## References
+
+* Jonathan Katz and Yehuda Lindell, *Aggregate Message Authentication Codes*, in *Topics in
+  Cryptology – CT-RSA 2008*, LNCS vol. 4964, Springer, 2008.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Crypto.Primitives.AggregateMAC
 
 open scoped ENNReal
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFinset uniformOfFintype_map_equiv
-  toOuterMeasure_uniformOfFintype uniformOfFintype_bind_bind_adaptiveUpdate
-  uniformOfFintype_bind_bind_fst_equiv uniformOfFintype_finset_map_val)
+  uniformOfFintype_bind_bind_adaptiveUpdate uniformOfFintype_bind_bind_fst_equiv
+  uniformOfFintype_finset_map_val)
 
 variable {K M T : Type*}
 
@@ -88,15 +97,7 @@ structure Entry (K M : Type*) where
   key : K
   /-- Authenticated message payload. -/
   msg : M
-
-instance [DecidableEq K] [DecidableEq M] : DecidableEq (Entry K M) :=
-  fun a b =>
-    match a, b with
-    | ⟨k₁, m₁⟩, ⟨k₂, m₂⟩ =>
-      if hk : k₁ = k₂ then
-        if hm : m₁ = m₂ then isTrue (by subst hk; subst hm; rfl)
-        else isFalse (fun h => hm (congrArg Entry.msg h))
-      else isFalse (fun h => hk (congrArg Entry.key h))
+  deriving DecidableEq
 
 instance [Fintype K] [Fintype M] : Fintype (Entry K M) :=
   Fintype.ofEquiv (K × M)
@@ -106,12 +107,12 @@ instance [Fintype K] [Fintype M] : Fintype (Entry K M) :=
       right_inv := fun _ => rfl }
 
 /-- Aggregate MAC tag obtained by summing individual tags over a batch of entries. -/
-@[expose] def aggMac [AddCommMonoid T] (eval : Entry K M → T) {n : ℕ}
+def aggMac [AddCommMonoid T] (eval : Entry K M → T) {n : ℕ}
     (entries : Fin n → Entry K M) : T :=
   ∑ i : Fin n, eval (entries i)
 
 /-- Verification predicate checking whether a candidate tag matches `aggMac`. -/
-@[expose] def aggVerify [AddCommMonoid T] (eval : Entry K M → T) {n : ℕ}
+def aggVerify [AddCommMonoid T] (eval : Entry K M → T) {n : ℕ}
     (entries : Fin n → Entry K M) (tag : T) : Prop :=
   aggMac eval entries = tag
 
@@ -120,7 +121,7 @@ instance [AddCommMonoid T] [DecidableEq T] (eval : Entry K M → T) {n : ℕ}
   inferInstanceAs (Decidable (aggMac eval entries = tag))
 
 /-- Multiplicity of an entry `e` inside a finite batch `entries`. -/
-@[expose] def entryCount [DecidableEq K] [DecidableEq M] {n : ℕ}
+def entryCount [DecidableEq K] [DecidableEq M] {n : ℕ}
     (entries : Fin n → Entry K M) (e : Entry K M) : ℕ :=
   (Finset.univ.filter fun i => entries i = e).card
 
@@ -136,18 +137,6 @@ theorem aggMac_append [AddCommMonoid T] (eval : Entry K M → T) {m n : ℕ}
     (lhs : Fin m → Entry K M) (rhs : Fin n → Entry K M) :
     aggMac eval (Fin.addCases lhs rhs) = aggMac eval lhs + aggMac eval rhs := by
   simp only [aggMac, Fin.sum_univ_add, Fin.addCases_left, Fin.addCases_right]
-
-/-- Reindexing a batch by an equivalence leaves its aggregate tag unchanged. -/
-theorem aggMac_comp_equiv [AddCommMonoid T] (eval : Entry K M → T) {m n : ℕ}
-    (e : Fin m ≃ Fin n) (entries : Fin n → Entry K M) :
-    aggMac eval (entries ∘ e) = aggMac eval entries :=
-  Equiv.sum_comp e (fun i => eval (entries i))
-
-/-- Verification is invariant under reordering a batch along an equivalence. -/
-theorem aggVerify_comp_equiv [AddCommMonoid T] (eval : Entry K M → T) {m n : ℕ}
-    (e : Fin m ≃ Fin n) (entries : Fin n → Entry K M) (tag : T) :
-    aggVerify eval (entries ∘ e) tag ↔ aggVerify eval entries tag := by
-  simp only [aggVerify, aggMac_comp_equiv]
 
 /-- Updating the oracle at `eStar` to `t` replaces its contribution by `entryCount • t` while
 keeping the sum over all entries distinct from `eStar` unchanged. -/
@@ -181,43 +170,6 @@ theorem aggMac_update [AddCommMonoid T] [DecidableEq K] [DecidableEq M]
 
 /-! ### Coprime Finite-Group Scaling and Single-Point Uniformity -/
 
-private theorem injective_nsmul_add [AddCommGroup T] [Fintype T]
-    (c : ℕ) (hc : Nat.Coprime c (Fintype.card T)) (offset : T) :
-    Function.Injective (fun t : T => c • t + offset) := by
-  intro t₁ t₂ h
-  have hmul : c • t₁ = c • t₂ := add_right_cancel h
-  have hcard : ∀ t : T, Fintype.card T • t = 0 := fun t => by
-    rw [← Nat.card_eq_fintype_card, card_nsmul_eq_zero']
-  have hbez : (1 : ℤ) = (c : ℤ) * c.gcdA (Fintype.card T) +
-      (Fintype.card T : ℤ) * c.gcdB (Fintype.card T) := by
-    have hg := Nat.gcd_eq_gcd_ab c (Fintype.card T)
-    rw [hc.gcd_eq_one] at hg
-    simpa using hg
-  have hrecon : ∀ t : T, t = c.gcdB (Fintype.card T) • (Fintype.card T • t) +
-      c.gcdA (Fintype.card T) • (c • t) := fun t => by
-    calc
-      t = (1 : ℤ) • t := (one_zsmul t).symm
-      _ = ((c : ℤ) * c.gcdA (Fintype.card T) +
-            (Fintype.card T : ℤ) * c.gcdB (Fintype.card T)) • t := by rw [hbez]
-      _ = ((c : ℤ) * c.gcdA (Fintype.card T)) • t +
-            ((Fintype.card T : ℤ) * c.gcdB (Fintype.card T)) • t := add_zsmul _ _ _
-      _ = (c.gcdA (Fintype.card T) * (c : ℤ)) • t +
-            (c.gcdB (Fintype.card T) * (Fintype.card T : ℤ)) • t := by
-            simp only [mul_comm]
-      _ = c.gcdA (Fintype.card T) • ((c : ℤ) • t) +
-            c.gcdB (Fintype.card T) • ((Fintype.card T : ℤ) • t) := by
-            simp only [mul_zsmul]
-      _ = c.gcdB (Fintype.card T) • (Fintype.card T • t) +
-            c.gcdA (Fintype.card T) • (c • t) := by
-            rw [add_comm]
-            simp only [natCast_zsmul]
-  rw [hrecon t₁, hrecon t₂, hcard t₁, hcard t₂, hmul]
-
-private noncomputable def coprimeAffineEquiv [AddCommGroup T] [Fintype T]
-    (c : ℕ) (hc : Nat.Coprime c (Fintype.card T)) (offset : T) : T ≃ T :=
-  Equiv.ofBijective (fun t => c • t + offset)
-    ((Fintype.bijective_iff_injective_and_card _).mpr ⟨injective_nsmul_add c hc offset, rfl⟩)
-
 private theorem map_aggMac_update_uniform [AddCommGroup T] [Fintype T]
     [DecidableEq K] [DecidableEq M]
     (eval : Entry K M → T) (eStar : Entry K M) {n : ℕ}
@@ -225,9 +177,15 @@ private theorem map_aggMac_update_uniform [AddCommGroup T] [Fintype T]
     (hc : Nat.Coprime (entryCount entries eStar) (Fintype.card T)) :
     (uniformOfFintype T).map (fun t => aggMac (Function.update eval eStar t) entries) =
       uniformOfFintype T := by
-  let offset := ∑ i ∈ Finset.univ.filter (fun i => entries i ≠ eStar), eval (entries i)
-  have hfn : (fun t => aggMac (Function.update eval eStar t) entries) =
-      coprimeAffineEquiv (entryCount entries eStar) hc offset := by
+  have hcard : Nat.Coprime (Nat.card T) (entryCount entries eStar) := by
+    rw [Nat.card_eq_fintype_card]
+    exact hc.symm
+  have hfn :
+      (fun t => aggMac (Function.update eval eStar t) entries) =
+        ((Equiv.ofBijective (fun t : T => entryCount entries eStar • t)
+            (Nat.Coprime.nsmul_right_bijective hcard)).trans
+          (Equiv.addRight
+            (∑ i ∈ Finset.univ.filter (fun i => entries i ≠ eStar), eval (entries i)))) := by
     funext t
     exact aggMac_update eval eStar t entries
   rw [hfn]
@@ -243,19 +201,15 @@ theorem eval_aggVerify_update_uniform [AddCommGroup T] [Fintype T]
     (uniformOfFintype T).toOuterMeasure
       {t | aggVerify (Function.update eval eStar t) entries tag} =
       (Fintype.card T : ℝ≥0∞)⁻¹ := by
-  classical
-  let g : T → T := fun t => aggMac (Function.update eval eStar t) entries
-  have hset : {t | aggVerify (Function.update eval eStar t) entries tag} = g ⁻¹' {tag} := rfl
+  have hset :
+      {t | aggVerify (Function.update eval eStar t) entries tag} =
+        (fun t => aggMac (Function.update eval eStar t) entries) ⁻¹' {tag} := rfl
   rw [hset, ← PMF.toOuterMeasure_map_apply, map_aggMac_update_uniform eval eStar entries hc,
-    toOuterMeasure_uniformOfFintype]
-  have hfilter : Finset.univ.filter (fun t : T => t ∈ ({tag} : Set T)) = {tag} := by
-    ext t
-    simp
-  rw [hfilter, Finset.card_singleton, Nat.cast_one, one_mul]
+    PMF.toOuterMeasure_apply_singleton, Cslib.Probability.PMF.uniformOfFintype_apply]
 
 /-! ### Unconditional Multi-Query Random-Function Security -/
 
-/-- Adaptive forgery attempt specifying a batch size, entry sequence, and candidate tag. -/
+/-- Forgery attempt specifying a batch size, entry sequence, and candidate tag. -/
 structure Forgery (K M T : Type*) where
   /-- Number of entries in the forged batch. -/
   size : ℕ
@@ -265,7 +219,7 @@ structure Forgery (K M T : Type*) where
   tag : T
 
 /-- Random functions agreeing with oracle responses `v` on all entries in `S`. -/
-@[expose] def consistentFuns [Fintype K] [Fintype M] [DecidableEq K] [DecidableEq M]
+def consistentFuns [Fintype K] [Fintype M] [DecidableEq K] [DecidableEq M]
     [Fintype T] [DecidableEq T] (S : Finset (Entry K M)) (v : (q : S) → T) :
     Finset (Entry K M → T) :=
   Finset.univ.filter fun f => S.restrict f = v
@@ -280,12 +234,12 @@ theorem consistentFuns_nonempty [Fintype K] [Fintype M] [DecidableEq K] [Decidab
   ext ⟨e, he⟩
   simp [Finset.restrict, he]
 
-private theorem toOuterMeasure_eq_map_decide_true {α : Type*} (p : PMF α)
-    (P : α → Prop) [DecidablePred P] :
-    p.toOuterMeasure {a | P a} = (p.map (fun a => decide (P a))) true := by
-  rw [PMF.toOuterMeasure_apply, PMF.map_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : P a <;> simp [ha]
+private theorem restrict_update_of_notMem [DecidableEq K] [DecidableEq M]
+    (S : Finset (Entry K M)) (f : Entry K M → T) {eStar : Entry K M} (heStar : eStar ∉ S)
+    (t : T) :
+    S.restrict (Function.update f eStar t) = S.restrict f := by
+  ext ⟨e, he⟩
+  exact Function.update_of_ne (ne_of_mem_of_not_mem he heStar) t f
 
 private theorem bind_update_verify_eq_inv [AddCommGroup T] [Fintype T] [DecidableEq T]
     [DecidableEq K] [DecidableEq M]
@@ -296,27 +250,14 @@ private theorem bind_update_verify_eq_inv [AddCommGroup T] [Fintype T] [Decidabl
     (p.bind fun f => (uniformOfFintype T).bind fun t =>
       PMF.pure (decide (aggVerify (Function.update f (pick f) t)
         (target f).entries (target f).tag))) true =
-      (Fintype.card T : ℝ≥0∞)⁻¹ := by
-  rw [PMF.bind_apply]
-  have hinner : ∀ f : Entry K M → T,
-      ((uniformOfFintype T).bind fun t =>
-        PMF.pure (decide (aggVerify (Function.update f (pick f) t)
-          (target f).entries (target f).tag))) true =
-        (Fintype.card T : ℝ≥0∞)⁻¹ := by
-    intro f
-    rw [show (fun t => PMF.pure (decide (aggVerify (Function.update f (pick f) t)
-        (target f).entries (target f).tag))) =
-        PMF.pure ∘ (fun t => decide (aggVerify (Function.update f (pick f) t)
-          (target f).entries (target f).tag)) from rfl,
-      PMF.bind_pure_comp,
-      ← toOuterMeasure_eq_map_decide_true (uniformOfFintype T)
-        (fun t => aggVerify (Function.update f (pick f) t) (target f).entries (target f).tag)]
+      (Fintype.card T : ℝ≥0∞)⁻¹ :=
+  Cslib.Probability.PMF.bind_apply_of_forall p fun f => by
+    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
     exact eval_aggVerify_update_uniform f (pick f) (target f).entries (target f).tag (hcop f)
-  simp only [hinner]
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-/-- Any adaptive adversary querying `queries` whose forged batch retains an unqueried entry
-`pickFresh` of multiplicity coprime to `Fintype.card T` forges with exact probability
+/-- For any deterministic adversary `A` evaluated on the oracle transcript over a static query set
+`queries`, if the forged batch always contains an unqueried entry `pickFresh v ∉ queries` of
+multiplicity coprime to `Fintype.card T`, then `aggVerify` holds with exact probability
 `(Fintype.card T)⁻¹` over a uniform random function `Entry K M → T`. -/
 theorem eval_aggVerify_randomOracle_eq [Fintype K] [Fintype M] [DecidableEq K] [DecidableEq M]
     [AddCommGroup T] [Fintype T]
@@ -329,53 +270,36 @@ theorem eval_aggVerify_randomOracle_eq [Fintype K] [Fintype M] [DecidableEq K] [
       {f | aggVerify f (A (queries.restrict f)).entries (A (queries.restrict f)).tag} =
       (Fintype.card T : ℝ≥0∞)⁻¹ := by
   classical
-  let p : (Entry K M → T) → Entry K M := fun f => pickFresh (queries.restrict f)
-  let target : (Entry K M → T) → Forgery K M T := fun f => A (queries.restrict f)
-  have hres : ∀ f t, queries.restrict (Function.update f (p f) t) = queries.restrict f := by
-    intro f t
-    ext ⟨e, he⟩
-    change Function.update f (pickFresh (queries.restrict f)) t e = f e
-    rw [Function.update_of_ne (ne_of_mem_of_not_mem he (hfresh _))]
-  have hp : ∀ f t, p (Function.update f (p f) t) = p f := fun f t => by
-    simp only [p, hres f t]
-  let g : (Entry K M → T) → PMF Bool := fun f =>
-    PMF.pure (decide (aggVerify f (target f).entries (target f).tag))
-  have hadapt := uniformOfFintype_bind_bind_adaptiveUpdate p hp g
-  rw [toOuterMeasure_eq_map_decide_true, ← PMF.bind_pure_comp]
-  change ((uniformOfFintype (Entry K M → T)).bind g) true = (Fintype.card T : ℝ≥0∞)⁻¹
-  rw [← hadapt]
-  have hsimp :
-      ((uniformOfFintype (Entry K M → T)).bind fun f =>
-        (uniformOfFintype T).bind fun t => g (Function.update f (p f) t)) =
-        (uniformOfFintype (Entry K M → T)).bind fun f =>
-          (uniformOfFintype T).bind fun t =>
-            PMF.pure (decide (aggVerify (Function.update f (p f) t)
-              (target f).entries (target f).tag)) := by
-    refine congrArg (PMF.bind _) (funext fun f => congrArg (PMF.bind _) (funext fun t => ?_))
-    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-    dsimp only [target]
-    rw [hres f t]
-  rw [hsimp]
-  exact bind_update_verify_eq_inv (uniformOfFintype (Entry K M → T)) p target
+  have hres : ∀ f : Entry K M → T, ∀ t : T,
+      queries.restrict (Function.update f (pickFresh (queries.restrict f)) t) =
+        queries.restrict f :=
+    fun f t => restrict_update_of_notMem queries f (hfresh _) t
+  have hp : ∀ f : Entry K M → T, ∀ t : T,
+      pickFresh (queries.restrict (Function.update f (pickFresh (queries.restrict f)) t)) =
+        pickFresh (queries.restrict f) :=
+    fun f t => by rw [hres f t]
+  have hagg : ∀ f : Entry K M → T, ∀ t : T,
+      aggVerify (Function.update f (pickFresh (queries.restrict f)) t)
+        (A (queries.restrict (Function.update f (pickFresh (queries.restrict f)) t))).entries
+        (A (queries.restrict (Function.update f (pickFresh (queries.restrict f)) t))).tag =
+      aggVerify (Function.update f (pickFresh (queries.restrict f)) t)
+        (A (queries.restrict f)).entries (A (queries.restrict f)).tag :=
+    fun f t => congrArg
+      (fun q => aggVerify (Function.update f (pickFresh (queries.restrict f)) t)
+        (A q).entries (A q).tag)
+      (hres f t)
+  rw [← Cslib.Probability.PMF.bind_pure_decide_apply_true]
+  rw [← uniformOfFintype_bind_bind_adaptiveUpdate (fun f => pickFresh (queries.restrict f)) hp
+    (fun f => PMF.pure (decide (aggVerify f (A (queries.restrict f)).entries
+      (A (queries.restrict f)).tag)))]
+  simp_rw [hagg]
+  exact bind_update_verify_eq_inv (uniformOfFintype (Entry K M → T))
+    (fun f => pickFresh (queries.restrict f)) (fun f => A (queries.restrict f))
     fun f => hcop (queries.restrict f)
 
-/-- Specialization of `eval_aggVerify_randomOracle_eq` when the unqueried entry occurs once. -/
-theorem eval_aggVerify_randomOracle_unique_eq [Fintype K] [Fintype M]
-    [DecidableEq K] [DecidableEq M] [AddCommGroup T] [Fintype T]
-    (queries : Finset (Entry K M))
-    (A : ((q : queries) → T) → Forgery K M T)
-    (pickFresh : ((q : queries) → T) → Entry K M)
-    (hfresh : ∀ v, pickFresh v ∉ queries)
-    (huniq : ∀ v, entryCount (A v).entries (pickFresh v) = 1) :
-    (uniformOfFintype (Entry K M → T)).toOuterMeasure
-      {f | aggVerify f (A (queries.restrict f)).entries (A (queries.restrict f)).tag} =
-      (Fintype.card T : ℝ≥0∞)⁻¹ :=
-  eval_aggVerify_randomOracle_eq queries A pickFresh hfresh fun v => by
-    rw [huniq v]
-    exact Nat.coprime_one_left _
-
-/-- Conditioned on any fixed query transcript `(S, v)`, verifying a batch containing an unqueried
-entry `eStar ∉ S` of coprime multiplicity succeeds with exact probability `(Fintype.card T)⁻¹`. -/
+/-- Conditioned on any fixed static query transcript `(S, v)`, verifying a batch containing an
+unqueried entry `eStar ∉ S` of coprime multiplicity succeeds with exact probability
+`(Fintype.card T)⁻¹`. -/
 theorem eval_aggVerify_cond_randomOracle_eq [Fintype K] [Fintype M]
     [DecidableEq K] [DecidableEq M] [AddCommGroup T] [Fintype T] [DecidableEq T]
     (S : Finset (Entry K M)) (v : (q : S) → T)
@@ -391,12 +315,8 @@ theorem eval_aggVerify_cond_randomOracle_eq [Fintype K] [Fintype M]
     intro f t
     have hf : S.restrict f.val = v := by
       simpa only [consistentFuns, Finset.mem_filter, Finset.mem_univ, true_and] using f.property
-    have hrest : S.restrict (Function.update f.val eStar t) = S.restrict f.val := by
-      ext ⟨e, he⟩
-      change Function.update f.val eStar t e = f.val e
-      rw [Function.update_of_ne (ne_of_mem_of_not_mem he heStar)]
     simp only [consistentFuns, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hrest.trans hf
+    exact (restrict_update_of_notMem S f.val heStar t).trans hf
   let swap : consistentFuns S v × T → consistentFuns S v × T := fun p =>
     match p with
     | (f, t) => (⟨Function.update f.val eStar t, hmem f t⟩, f.val eStar)
@@ -406,24 +326,21 @@ theorem eval_aggVerify_cond_randomOracle_eq [Fintype K] [Fintype M]
     · apply Subtype.ext
       simp [swap, Function.update_idem, Function.update_eq_self]
     · simp [swap, Function.update_self]
-  let g : consistentFuns S v → PMF Bool := fun f =>
-    PMF.pure (decide (aggVerify f.val attempt.entries attempt.tag))
-  have heq := uniformOfFintype_bind_bind_fst_equiv hswap.toPerm g
   have hmap := uniformOfFintype_finset_map_val (consistentFuns S v)
-  rw [toOuterMeasure_eq_map_decide_true, ← hmap, PMF.map_comp, ← PMF.bind_pure_comp]
-  change ((uniformOfFintype (consistentFuns S v)).bind g) true = (Fintype.card T : ℝ≥0∞)⁻¹
-  rw [← heq]
-  dsimp only [g, Function.Involutive.toPerm, Equiv.coe_fn_mk, swap]
+  rw [← Cslib.Probability.PMF.bind_pure_decide_apply_true, ← hmap, PMF.bind_map]
+  dsimp only [Function.comp_def]
+  rw [← uniformOfFintype_bind_bind_fst_equiv hswap.toPerm fun f : consistentFuns S v =>
+    PMF.pure (decide (aggVerify f.val attempt.entries attempt.tag))]
   have hlift := bind_update_verify_eq_inv
     (uniformOfFinset (consistentFuns S v) hne)
     (fun _ => eStar) (fun _ => attempt) (fun _ => hcop)
   rw [← hmap, PMF.bind_map] at hlift
+  dsimp only [Function.comp_def] at hlift
   exact hlift
 
 /-! ### Negative Structural Boundaries in Groups of Exponent Two -/
 
-/-- Duplicating any entry in a group where `∀ x, x + x = 0` produces a zero aggregate tag. -/
-theorem aggMac_dup_eq_zero [AddCommMonoid T] (htwo : ∀ x : T, x + x = 0)
+private theorem aggMac_dup_eq_zero [AddCommMonoid T] (htwo : ∀ x : T, x + x = 0)
     (eval : Entry K M → T) (e : Entry K M) :
     aggMac eval (fun _ : Fin 2 => e) = 0 := by
   simp only [aggMac, Fin.sum_univ_two]
@@ -435,19 +352,13 @@ theorem eval_aggVerify_dup_eq_one [Fintype K] [Fintype M] [DecidableEq K] [Decid
     [AddCommMonoid T] [Fintype T]
     (htwo : ∀ x : T, x + x = 0) (e : Entry K M) :
     (uniformOfFintype (Entry K M → T)).toOuterMeasure
-      {f | aggVerify f (fun _ : Fin 2 => e) 0} = 1 := by
-  classical
-  have hall : {f : Entry K M → T | aggVerify f (fun _ : Fin 2 => e) 0} = Set.univ := by
-    ext f
-    simp [aggVerify, aggMac_dup_eq_zero htwo f e]
-  rw [hall, toOuterMeasure_uniformOfFintype]
-  simp only [Set.mem_univ, Finset.filter_true, Finset.card_univ]
-  exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-    (ENNReal.natCast_ne_top _)
+      {f | aggVerify f (fun _ : Fin 2 => e) 0} = 1 :=
+  (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr fun f _ => by
+    simp only [Set.mem_ofPred_eq, aggVerify, aggMac_dup_eq_zero htwo f e]
 
 /-- In a group where `∀ x, x + x = 0`, valid tags `τ₁` for `lhs ++ shared` and `τ₂` for
 `shared ++ rhs` combine to `τ₁ + τ₂` as a valid tag for `lhs ++ rhs`. -/
-theorem aggVerify_cancel_middle [AddCommGroup T] (htwo : ∀ x : T, x + x = 0)
+theorem aggVerify_cancel_middle [AddCommMonoid T] (htwo : ∀ x : T, x + x = 0)
     (eval : Entry K M → T) {m k n : ℕ}
     (lhs : Fin m → Entry K M) (shared : Fin k → Entry K M) (rhs : Fin n → Entry K M)
     {τ₁ τ₂ : T}
@@ -465,6 +376,6 @@ theorem aggVerify_cancel_middle [AddCommGroup T] (htwo : ∀ x : T, x + x = 0)
     _ = aggMac eval lhs + ((aggMac eval shared + aggMac eval shared) + aggMac eval rhs) := by
           rw [htwo (aggMac eval shared)]
     _ = (aggMac eval lhs + aggMac eval shared) + (aggMac eval shared + aggMac eval rhs) := by
-          abel
+          rw [add_assoc (aggMac eval lhs), ← add_assoc (aggMac eval shared), add_assoc]
 
 end Cslib.Crypto.Primitives.AggregateMAC
