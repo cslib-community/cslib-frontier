@@ -1073,7 +1073,7 @@ theorem indepSetToCongestionCE_mem_iff (x : IndependentSetInstance) :
 /-- `indepEdgePairs` is computable in polynomial time. -/
 @[fun_prop]
 private theorem computableInPolyTime_indepEdgePairs :
-    ComputableInPolyTime indepEdgePairs encGraph (encList (encPair encUnary encUnary)) := by
+    ComputableInPolyTime indepEdgePairs encGraph (encList (encProd encUnary encUnary)) := by
   unfold indepEdgePairs
   fun_prop
 

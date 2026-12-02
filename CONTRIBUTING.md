@@ -467,9 +467,8 @@ the root checkout and, when `<branch>` exists only on `origin`, checks it out tr
 Run `python3 scripts/check_hygiene.py` to audit `-- upstream:` markers,
 forbidden proof tokens, `set_option` justifications, the key order of `references.bib`, that
 every docstring citation key has an entry there and that `ROADMAP.md` entries are short scope
-statements with inline links
-(pass `--check-simp` to also run the heuristic check for non-terminal bare `simp` calls in
-candidate modules). After a build,
+statements with inline links, and that candidate modules have no non-terminal bare `simp`
+(a heuristic CI also runs; `--no-check-simp` skips it locally). After a build,
 `python3 scripts/check_changed_files.py` checks the files your branch adds or changes: each name
 listed in a module docstring's "Main …" sections must exist, a new test file must do more
 than restate signatures with `example … := name`, and an `@[expose] … section` header must have a
@@ -505,8 +504,9 @@ comparisons. Reviewers inspect the notices and resolve relevant candidates befor
 [the review cycle](AGENTS.md#review-cycle); a successful advisory exit alone is not a clean audit.
 On pull requests CI also runs a third advisory notice, `python3 scripts/proof_copies.py`, which
 reads only the sources. It lists tactic blocks of four or more lines, on lines a change adds or
-modifies, that repeat a block of another proof, or of the same proof, in the same file or
-directory up to local names and at most two renamed constants
+modifies, that repeat a block of another proof, or of the same proof, across the library
+(`--scope repo` by default; pass `--scope dir` to restrict to the same file or directory) up to
+local names and at most two renamed constants
 ([#3725](https://github.com/cslib-community/cslib-frontier/issues/3725)). If both blocks make the
 same argument and a lemma would make both proofs clearer, prove it once and use it in both;
 otherwise leave them. Its candidates, and those that `--all` lists for the whole library, are not

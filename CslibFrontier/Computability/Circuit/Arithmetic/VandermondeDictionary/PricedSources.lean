@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
-public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
 
 /-!
 # The no-ports dictionary sources in a priced space
@@ -30,8 +29,8 @@ are split by their sources (`Cslib.Circuits.PricedDictionarySources`):
 
 The inequality of the parity correction [Anonymous, Lemma 15][Anonymous2026MonotoneCNF] is no
 longer a hypothesis: in a priced space it is `Cslib.Circuits.exteriorValue_le_weightedPrice_add`,
-and it turns the exterior value into the lower price at the cost `d log 2`
-(`Cslib.Circuits.PricedDictionarySources.toDictionarySources`). So the no-ports dictionary bound
+and it turns the exterior value into the lower price at the cost `d log 2`. So the no-ports
+dictionary bound
 follows from these sources (`Cslib.Circuits.noPortsDictionaryBound_of_pricedDictionarySources`).
 
 The three sources remain hypotheses: they are steps of the manuscript's proof in every
@@ -49,9 +48,8 @@ entry, and below a real number by the upper price at the displacement `0`.
 
 ## Main results
 
-* `Cslib.Circuits.PricedDictionarySources.toDictionarySources`: the abstract sources.
-* `Cslib.Circuits.noPortsDictionaryBound_of_pricedDictionarySources`: the no-ports dictionary
-  bound.
+* `Cslib.Circuits.noPortsDictionaryBound_of_pricedDictionarySources` derives the Section 9
+  bound assuming the pointwise certificate, exterior estimate and upper price in a priced space.
 
 ## References
 
@@ -67,7 +65,10 @@ namespace Cslib.Circuits
 
 open Finset Real Filter Cslib.PartyTensor
 
-/-- **The dictionary sources in a priced space**, over an infinite field. As
+/-- The three open hypotheses for the priced-space step of
+[Anonymous, Section 9][Anonymous2026MonotoneCNF] (#8623). The manuscript uses priced cones. Here
+the field is infinite and the hypotheses are
+stated in a priced space. As
 `Cslib.Circuits.DictionarySources`, with the pricing of each dictionary given by a priced space `X`,
 points `u i` within distance one of a tip `o` for the sites, the pairings `⟨u_i, Z_f⟩` and the
 norms `‖Z_f‖` of the suppliers, where `m = log (2 d)` and `Q = log (2 d D)`:
@@ -128,23 +129,23 @@ structure PricedDictionarySources (K : Type) [Field K] where
 private theorem exists_minorTable_ne_zero {K : Type} [Field K] {n : ℕ} (v : Fin n → K)
     (hv : Function.Injective v) :
     ∃ x, (Matrix.rectVandermonde v 1 (n / 2)).transpose.minorTable x ≠ 0 := by
-  obtain ⟨s, -, hs⟩ := Finset.exists_subset_card_eq
-    (show n / 2 ≤ (univ : Finset (Fin n)).card by simp only [card_univ, Fintype.card_fin]; omega)
-  refine ⟨fun l => decide (l ∈ s), ?_⟩
-  have hfilter : (univ.filter fun i => decide (i ∈ s) = true) = s := by
-    ext
-    simp
-  rw [Matrix.minorTable_rectVandermonde v _ (by rw [hfilter, hs])]
-  refine Finset.prod_ne_zero_iff.mpr fun q _ => ?_
-  split_ifs
-  · exact sub_ne_zero.mpr (hv.ne (ne_of_gt q.property))
-  · exact one_ne_zero
+  let f := Fin.castLEOrderEmb (Nat.div_le_self n 2)
+  let s := (univ : Finset (Fin (n / 2))).map f.toEmbedding
+  refine ⟨fun i => decide (i ∈ s), ?_⟩
+  rw [Matrix.minorTable_eq_det _ f (fun i => by simp [s]) (by
+    simp [s, Finset.card_image_of_injective _ f.injective])]
+  have hm : ((Matrix.rectVandermonde v 1 (n / 2)).transpose.submatrix id f) =
+      (Matrix.vandermonde (v ∘ f)).transpose := by
+    ext i j
+    simp [Matrix.rectVandermonde_apply]
+  rw [hm, Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
+  exact hv.comp f.injective
 
 /-- **The abstract sources.** The weighted price of the minor tables in the priced space prices
 every dictionary: the exterior near-star estimate and the inequality of the parity correction
 (Lemma 15) in the priced space give the lower price with the deficit constant `nearStar + log 2`.
 -/
-noncomputable def PricedDictionarySources.toDictionarySources {K : Type} [Field K]
+private noncomputable def PricedDictionarySources.toDictionarySources {K : Type} [Field K]
     (S : PricedDictionarySources K) : DictionarySources K where
   infinite := S.infinite
   certExponent := S.certExponent
@@ -186,26 +187,17 @@ noncomputable def PricedDictionarySources.toDictionarySources {K : Type} [Field 
         (binaryWeights (slotBias d a))
       -- The upper price at the displacement `0` makes the weighted price finite.
       have htop : W ≠ ⊤ := by
-        set c : Fin L → Fin (d * a) → ℝ := fun ℓ k => transportCost
-          (supplyDistance 0 (pairing (g ℓ k) (siteOf k)) (supplierNorm (g ℓ k))) (slotBias d a k)
-        have h := hup v₀ hv₀ 0 le_rfl (fun f => by norm_num) g hg (∑ ℓ, |∑ k, c ℓ k|)
-          fun ℓ => (le_abs_self _).trans (Finset.single_le_sum (fun ℓ _ => abs_nonneg (∑ k, c ℓ k))
-            (Finset.mem_univ ℓ))
+        have h := hup v₀ hv₀ 0 le_rfl (fun _ => by norm_num) g hg
+          (transportBudget (slotBias d a)) fun _ => by
+            simp [supplyDistance, Real.softplus_transportCost_one, transportBudget]
         exact ne_top_of_le_ne_top (EReal.coe_ne_top _) h
       have h15 := exteriorValue_le_weightedPrice_add P
         (Matrix.rectVandermonde v₀ 1 (d * a / 2)).transpose u o hu (slotBias d a)
-      have hlow : ((transportBudget (slotBias d a) - S.nearStar * ((1 + d / a) * log (d * a) ^ 2) -
-          d * log 2 : ℝ) : EReal) ≤ W := by
-        have h : ((transportBudget (slotBias d a) -
-            S.nearStar * ((1 + d / a) * log (d * a) ^ 2) : ℝ) : EReal) ≤
-            W + ((d * log 2 : ℝ) : EReal) := h14.trans h15
-        obtain ⟨w, hw⟩ : ∃ w : ℝ, W = w :=
-          ⟨W.toReal, (EReal.coe_toReal htop (hbot v₀ hv₀)).symm⟩
-        rw [hw, ← EReal.coe_add, EReal.coe_le_coe_iff] at h
-        rw [hw, EReal.coe_le_coe_iff]
-        linarith
-      refine le_trans ?_ ((EReal.toReal_coe _).symm.trans_le
-        (EReal.toReal_le_toReal hlow (EReal.coe_ne_bot _) htop))
+      have h : ((transportBudget (slotBias d a) -
+          S.nearStar * ((1 + d / a) * log (d * a) ^ 2) : ℝ) : EReal) ≤
+          W + ((d * log 2 : ℝ) : EReal) := h14.trans h15
+      rw [← EReal.coe_toReal htop (hbot v₀ hv₀), ← EReal.coe_add, EReal.coe_le_coe_iff] at h
+      change _ ≤ W.toReal
       have hY : 0 ≤ (1 + (d : ℝ) / a) * log (d * a) ^ 2 := by positivity
       have hd0 : (0 : ℝ) ≤ d := Nat.cast_nonneg d
       have := S.nearStar_nonneg
@@ -216,7 +208,9 @@ noncomputable def PricedDictionarySources.toDictionarySources {K : Type} [Field 
       exact (EReal.toReal_le_toReal (hup v hv τ hτ hτn g' hg' B hB) (hbot v hv)
         (EReal.coe_ne_top _)).trans_eq (EReal.toReal_coe _)
 
-/-- **The no-ports dictionary bound from the sources in a priced space.** -/
+/-- A conditional step of [Anonymous, Section 9][Anonymous2026MonotoneCNF]. The pointwise
+certificate, exterior near-star estimate and upper price in a priced space are open hypotheses
+in #8623. The parity correction gives the lower price needed for the dictionary bound. -/
 theorem noPortsDictionaryBound_of_pricedDictionarySources {K : Type} [Field K]
     (S : PricedDictionarySources K) : NoPortsDictionaryBound K :=
   noPortsDictionaryBound_of_dictionarySources S.toDictionarySources

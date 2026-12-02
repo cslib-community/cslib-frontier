@@ -715,18 +715,6 @@ theorem toOuterMeasure_memoize_not_traceCollisionFree_step (m : ℕ) (q : Query)
       _ = (tr.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by simp
 
 omit [LawfulBEq Query] in
-/-- Each call to `memoize` increases the trace length by at most one. -/
-theorem length_le_of_mem_support_memoize {Value : Type} (distribution : Query → PMF Value)
-    (q : Query) (tr : List (Query × Value)) {x : Value × List (Query × Value)}
-    (hx : x ∈ (memoize distribution q tr).support) :
-    x.2.length ≤ tr.length + 1 := by
-  rcases (RandomOracle.mem_support_memoize_iff distribution q tr x).mp hx with
-    ⟨_, hnext⟩ | ⟨_, _, hnext⟩
-  · rw [hnext]
-    exact Nat.le_succ _
-  · rw [hnext, List.length_cons]
-
-omit [LawfulBEq Query] in
 /-- **Accumulated collision bound for a query-bounded ROM program**: any `OracleComp` program
 making at most `Q` queries to a lazy uniform `m`-bit random oracle starting from the empty trace
 produces a collision in its final trace with probability at most `Q * (Q * (1 / 2 ^ m))`. -/
@@ -749,7 +737,7 @@ theorem toOuterMeasure_run_memoize_not_traceCollisionFree_le (m : ℕ)
       calc (x.2.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m)
           ≤ ((tr.length + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by
             gcongr
-            exact_mod_cast length_le_of_mem_support_memoize _ q tr hx
+            exact_mod_cast RandomOracle.length_le_of_mem_support_memoize _ q tr hx
         _ = (tr.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) + (1 : ℝ≥0∞) / 2 ^ m := by
             rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul])
     hQ hQ (s := []) (not_not.mpr traceCollisionFree_nil)

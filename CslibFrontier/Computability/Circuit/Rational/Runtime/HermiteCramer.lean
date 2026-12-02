@@ -516,7 +516,7 @@ private theorem computableInPolyTime_choose_intBin {α : Type} {encIn : α ↪ L
 /-- Hermite interpolation nodes `(nodes, J)`: the integer nodes as a list of binary integers
 (`encIntBin`), then their common jet order `J` in unary. The node list is framed, and so is each
 node within it; `J` is not. -/
-abbrev encHermiteNodes : List ℤ × ℕ ↪ List Bool := encPair (encList encIntBin) encUnary
+abbrev encHermiteNodes : List ℤ × ℕ ↪ List Bool := encProd (encList encIntBin) encUnary
 
 variable {α : Type} {encIn : α ↪ List Bool}
 
@@ -546,7 +546,7 @@ theorem computableInPolyTime_cramerColZeroRows
 /-- `cramerColZeroRows` is computable in polynomial time on pairs of integer matrix and RHS. -/
 theorem cramerColZeroRows_polytime :
     ComputableInPolyTime (fun p : List (List ℤ) × List ℤ => cramerColZeroRows p.1 p.2)
-      (encPair encIntTable (encList encIntBin)) encIntTable :=
+      (encProd encIntTable (encList encIntBin)) encIntTable :=
   computableInPolyTime_cramerColZeroRows (by fun_prop) (by fun_prop)
 
 /-- Confluent Hermite Cramer recovery `hermiteRecoverZero` is computable in polynomial time. -/
@@ -567,7 +567,7 @@ theorem hermiteRecoverZero_polytime :
     ComputableInPolyTime
       (fun q : ((List ℤ × ℕ) × ℤ) × List (List ℤ) =>
         hermiteRecoverZero q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encPair (encPair encHermiteNodes encIntBin) encIntTable) encIntBin := by
+      (encProd (encProd encHermiteNodes encIntBin) encIntTable) encIntBin := by
   fun_prop
 
 /-- Modular confluent Hermite Cramer recovery `hermiteRecoverModPowTwo` is computable in
@@ -590,7 +590,7 @@ theorem hermiteRecoverModPowTwo_polytime :
     ComputableInPolyTime
       (fun q : (((List ℤ × ℕ) × ℕ) × ℤ) × List (List ℤ) =>
         hermiteRecoverModPowTwo q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
-      (encPair (encPair (encPair encHermiteNodes encUnary) encIntBin) encIntTable) encIntBin := by
+      (encProd (encProd (encProd encHermiteNodes encUnary) encIntBin) encIntTable) encIntBin := by
   fun_prop
 
 /-- Recovering a coordinate sum `∑_s H_s(0) mod 2 ^ ℓ` across a list of scaled jet tables sharing

@@ -33,30 +33,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Polynomial Probability
 open scoped ENNReal NNReal
 
-/-! ### Private query-budget and advantage helpers -/
-
-/-- Forget the random-draw cost when converting `OracleComp.IsQueryBounded` to
-`ProbOracleComp.IsQueryBounded`. -/
-private theorem probIsQueryBounded_of_isQueryBounded {ι α : Type} {spec : ι → Type}
-    {prog : ProbOracleComp spec α} {n : ℕ} (h : OracleComp.IsQueryBounded prog n) :
-    ProbOracleComp.IsQueryBounded prog n :=
-  h.of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl
-
-/-- Convert a `CloseTo` bound of the form `m * (2 ^ k)⁻¹` in `ℝ≥0∞` to a `Game.advantage` bound
-`m / 2 ^ k` in `ℝ≥0`. -/
-private theorem advantage_le_of_closeTo_div_two_pow {σ : Type} {μ ν : PMF (Bool × σ)}
-    {m k : ℕ} (h : CloseTo μ ν ((m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹)) :
-    Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) ≤ (m : ℝ≥0) / (2 : ℝ≥0) ^ k := by
-  have h1 : (Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) : ℝ≥0∞) ≤
-      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ :=
-    Game.coe_advantage_map_le_of_closeTo h Prod.fst
-  have hpow : ((2 : ℝ≥0) ^ k : ℝ≥0) ≠ 0 := by positivity
-  have hcoe : (((m : ℝ≥0) / (2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) =
-      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ := by
-    rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_inv hpow, ENNReal.coe_pow]
-    simp
-  exact ENNReal.coe_le_coe.mp (hcoe ▸ h1)
-
 /-! ### Case `C = {0}`: corrupted committer (straight-line extraction) -/
 
 private structure C0Base : Type where
@@ -746,7 +722,8 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
       have hl := hlen_eval hv
       dsimp only [size, c0Forbidden]; simp; omega
   have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le size (((2 : ℝ≥0∞) ^ outBits κ)⁻¹)
-    hstep_bad hgrow (probIsQueryBounded_of_isQueryBounded (hZ κ z)) (s := s₀)
+    hstep_bad hgrow ((hZ κ z).of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl)
+    (s := s₀)
     (by simp [OracleComp.FlagBad, s₀])
   have hsz0 : size s₀ = 0 := rfl
   rw [hsz0, mul_zero, zero_add] at hbad

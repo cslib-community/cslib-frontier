@@ -311,14 +311,8 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
       decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
         fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
         fs.rebCollision = 0)
-    let rIdx := fs.rebSliceIdx b
-    let slices3 :=
-      if rebActiveB && decide (loc_del < fs.rebScanCursor ∧
-          (st_del = 1 ∨ st_del = 2 + fs.oldEp)) then
-        Function.update fs.slices rIdx
-          (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (fs.slices rIdx) (fpOfSalt c U n_max θ.2 fs.rebCandSalt u))
-      else fs.slices
+    let slices3 := fastDeleteRebuildSlice n_max b loc_del st_del
+      (fpOfSalt c U n_max θ.2 fs.rebCandSalt u) fs rebActiveB fs.slices
     memoryCost prog s ≤ hashEvalCostWhp c + 290 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ { fs with slices := slices3 } s s' := by
@@ -353,7 +347,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
       .bind ⟨hst_rc, hres_rc, hmc_rc.le, hvp_rc⟩ <|
       .bind ⟨hst_o, hres_o, hmc_o.le, hvp_o⟩ (by split_ifs <;> exact .pure _ _)) (by omega)
   unfold delRemRebGenProg
-  simp only [hwp1, pure_bind]
+  simp only [hwp1, fastDeleteRebuildSlice, pure_bind]
   by_cases hcond : (rebActiveB && decide (loc_del < fs.rebScanCursor ∧
       (st_del = 1 ∨ st_del = 2 + fs.oldEp))) = true
   · rw [ite_eq_left hcond]

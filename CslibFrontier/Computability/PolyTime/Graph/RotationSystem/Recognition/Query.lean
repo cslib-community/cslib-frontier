@@ -46,7 +46,7 @@ attribute [local fun_prop] encFrame_vertexCount_polyTime encFrame_segments_polyT
 /-- Binary-indexed endpoint fibers are computed from the actual edge count on all graphs. -/
 theorem fiber_polyTime :
     ComputableInPolyTime (fun p : Graph × ℕ => fiber p.1 p.2)
-      (encPair encGraph encNat) (encList encNat) := by
+      (encProd encGraph encNat) (encList encNat) := by
   unfold fiber
   apply ComputableInPolyTime.filterWithInput (encA := encNat) (by fun_prop)
   fun_prop
@@ -78,11 +78,11 @@ theorem subdivide_polyTime :
   apply ComputableInPolyTime.flatMapWithInput (by fun_prop)
   have ha : ComputableInPolyTime
       (fun p : FixedRotationInput × ((ℕ × ℕ) × ℕ) => p.1.graph.vertices.length + 2 * p.2.2)
-      (encPair encFixedRotationInput (encPair (encPair encNat encNat) encUnary)) encNat :=
+      (encProd encFixedRotationInput (encProd (encProd encNat encNat) encUnary)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hb : ComputableInPolyTime
       (fun p : FixedRotationInput × ((ℕ × ℕ) × ℕ) => p.1.graph.vertices.length + 2 * p.2.2 + 1)
-      (encPair encFixedRotationInput (encPair (encPair encNat encNat) encUnary)) encNat :=
+      (encProd encFixedRotationInput (encProd (encProd encNat encNat) encUnary)) encNat :=
     ComputableInPolyTime.binary_add' ha (ComputableInPolyTime.const 1)
   fun_prop
 
@@ -115,18 +115,18 @@ theorem frame_polyTime : ComputableInPolyTime frame encFixedRotationInput encFra
 
 private theorem independent_polyTime : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × (ℕ × ℕ) => independent p.1 p.2)
-    (encPair (encPair encNat encNat) (encPair encNat encNat)) encBool := by
+    (encProd (encProd encNat encNat) (encProd encNat encNat)) encBool := by
   unfold independent
   fun_prop
 
 private theorem moveLabels_polyTime : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × (Segment × (ℕ × ℕ)) => moveLabels p.1.1 p.1.2 p.2.1 p.2.2)
-    (encPair (encPair encUnary encUnary) (encPair encSegment (encPair encNat encNat)))
+    (encProd (encProd encUnary encUnary) (encProd encSegment (encProd encNat encNat)))
     (encList encNat) := by
   unfold moveLabels moveLabel encSegment
   have hprod : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (Segment × (ℕ × ℕ)) => p.1.2 * p.1.1)
-      (encPair (encPair encUnary encUnary) (encPair encSegment (encPair encNat encNat))) encNat :=
+      (encProd (encProd encUnary encUnary) (encProd encSegment (encProd encNat encNat))) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   exact ComputableInPolyTime.ite' (by fun_prop) (ComputableInPolyTime.const [])
     (ComputableInPolyTime.cons' (ComputableInPolyTime.binary_add' hprod (by fun_prop))
@@ -138,13 +138,13 @@ private theorem moveLabels_polyTime' {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hi : ComputableInPolyTime i enc encUnary)
     (he : ComputableInPolyTime e enc encSegment)
-    (hf : ComputableInPolyTime f enc (encPair encNat encNat)) :
+    (hf : ComputableInPolyTime f enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => moveLabels (n x) (i x) (e x) (f x)) enc (encList encNat) := by
   simpa only [Function.comp_def] using moveLabels_polyTime.comp ((hn.prod hi).prod (he.prod hf))
 
 private theorem crossing_polyTime : ComputableInPolyTime
     (fun p : (List ℕ × (ℕ × ℕ)) × (ℕ × ℕ) => crossing p.1.1 p.1.2 p.2)
-    (encPair (encPair (encList encNat) (encPair encNat encNat)) (encPair encNat encNat))
+    (encProd (encProd (encList encNat) (encProd encNat encNat)) (encProd encNat encNat))
     encBool := by
   unfold crossing between
   fun_prop
@@ -152,8 +152,8 @@ private theorem crossing_polyTime : ComputableInPolyTime
 private theorem crossing_polyTime' {α : Type} {enc : α ↪ List Bool}
     {order : α → List ℕ} {e f : α → ℕ × ℕ}
     (ho : ComputableInPolyTime order enc (encList encNat))
-    (he : ComputableInPolyTime e enc (encPair encNat encNat))
-    (hf : ComputableInPolyTime f enc (encPair encNat encNat)) :
+    (he : ComputableInPolyTime e enc (encProd encNat encNat))
+    (hf : ComputableInPolyTime f enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => crossing (order x) (e x) (f x)) enc encBool := by
   simpa only [Function.comp_def] using crossing_polyTime.comp ((ho.prod he).prod hf)
 
@@ -162,9 +162,9 @@ attribute [local fun_prop] independent_polyTime moveLabels_polyTime' crossing_po
 private theorem row_polyTime :
     ComputableInPolyTime (fun p : (Frame × (Segment × ℕ)) × (Segment × ℕ) =>
       row p.1.1 p.1.2 p.2)
-      (encPair (encPair encFrame (encPair encSegment encUnary)) (encPair encSegment encUnary))
+      (encProd (encProd encFrame (encProd encSegment encUnary)) (encProd encSegment encUnary))
       (encAffineEquation encNat) := by
-  refine ComputableInPolyTime.of_enc_eq (encMid := encPair (encList encNat) encBool)
+  refine ComputableInPolyTime.of_enc_eq (encMid := encProd (encList encNat) encBool)
     (f := fun p : (Frame × (Segment × ℕ)) × (Segment × ℕ) =>
       ((row p.1.1 p.1.2 p.2).vars, (row p.1.1 p.1.2 p.2).rhs)) ?_ fun _ => rfl
   unfold row encSegment
