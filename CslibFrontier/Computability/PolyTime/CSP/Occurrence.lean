@@ -32,9 +32,9 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 variable {Rel V : Type}
 
 /-- A record consists of a unary constraint index paired with a unary scope index and the source
-variable; the outer index and the inner index are framed by `encPair`. -/
+variable; the outer index and the inner index are framed by `encProd`. -/
 @[expose] def encOccurrenceRecord (encV : V ↪ List Bool) : (ℕ × ℕ × V) ↪ List Bool :=
-  encPair encUnary (encPair encUnary encV)
+  encProd encUnary (encProd encUnary encV)
 
 /-- Ordered occurrence enumeration is polynomial-time, with unary positions and binary (or any
 other fixed encoded) source variables. No bound on arity or degree is needed. -/

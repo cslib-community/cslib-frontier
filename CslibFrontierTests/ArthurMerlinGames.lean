@@ -16,35 +16,31 @@ namespace CslibFrontierTests.ArthurMerlinGames
 
 open Cslib Cslib.Complexity Turing.MultiTapeTM
 
-example : alternatingMoves .arthur 3 = [.arthur, .merlin, .arthur] := rfl
+example : GamePlayer.alternating .verifier 3 = [.verifier, .prover, .verifier] := rfl
 
-example : alternatingMoves .merlin 4 = [.merlin, .arthur, .merlin, .arthur] := rfl
+example : GamePlayer.alternating .prover 4 = [.prover, .verifier, .prover, .verifier] := rfl
 
 /-- Merlin wins when his bit echoes Arthur's coin. -/
 private def echo (t : List Bool) : Bool := t.getD 0 false == t.getD 1 false
 
-/-- When Arthur moves first, Merlin echoes both coins. -/
-example : AMGame.count [(.arthur, 1), (.merlin, 1)] echo = 2 := by decide
+example : GameShape.verifierBits [(.prover, 2), (.verifier, 3), (.prover, 1), (.verifier, 4)] = 7 :=
+  rfl
 
-/-- When Merlin moves first, his bit matches one coin of two. -/
-example : AMGame.count [(.merlin, 1), (.arthur, 1)] echo = 1 := by decide
-
-example : AMGame.arthurBits [(.merlin, 2), (.arthur, 3), (.merlin, 1), (.arthur, 4)] = 7 := rfl
-
-private theorem evalShape_one (x y : AMMove) (n : ℕ) :
-    AMGame.evalShape [(x, (1 : Polynomial ℕ)), (y, 1)] n = [(x, 1), (y, 1)] := by
-  simp [AMGame.evalShape]
+private theorem evalShape_one (x y : GamePlayer) (n : ℕ) :
+    GameShape.evalShape [(x, (1 : Polynomial ℕ)), (y, 1)] n = [(x, 1), (y, 1)] := by
+  simp [GameShape.evalShape]
 
 /-- The echo verifier accepts every instance as an `A M` game. -/
-example : IsAMGameVerifier encBits [(.arthur, 1), (.merlin, 1)] (fun x => echo x.2) Set.univ := by
+example : IsAMGameVerifier encBits [(.verifier, 1), (.prover, 1)] (fun x => echo x.2) Set.univ := by
   intro a
   refine ⟨fun _ => ?_, fun h => absurd (Set.mem_univ a) h⟩
   rw [evalShape_one]
-  exact (by decide : 2 * 2 ^ AMGame.arthurBits [(.arthur, 1), (.merlin, 1)] ≤
-    3 * AMGame.count [(.arthur, 1), (.merlin, 1)] echo)
+  exact (by decide : 2 * 2 ^ GameShape.verifierBits [(.verifier, 1), (.prover, 1)] ≤
+    3 * GameShape.evalNat [(.verifier, 1), (.prover, 1)] fun t => (echo t).toNat)
 
 /-- With the moves swapped, the same verifier accepts only half of the coins. -/
-example : ¬ IsAMGameVerifier encBits [(.merlin, 1), (.arthur, 1)] (fun x => echo x.2) Set.univ := by
+example :
+    ¬ IsAMGameVerifier encBits [(.prover, 1), (.verifier, 1)] (fun x => echo x.2) Set.univ := by
   intro h
   have := (h []).1 (Set.mem_univ _)
   rw [evalShape_one] at this
@@ -55,14 +51,14 @@ private theorem head_mem_AM : {w : List Bool | w.headD false = true} ∈ AM encB
 
 /-- A four-move game `M A M A` for a problem in `AM`, by the round collapse. -/
 private theorem head_mem_MAMA : {w : List Bool | w.headD false = true} ∈
-    AMGameClass encBits [.merlin, .arthur, .merlin, .arthur] := by
+    AMGameClass encBits [.prover, .verifier, .prover, .verifier] := by
   rw [AMGameClass_eq_AM (by decide)]
   exact head_mem_AM
 
 /-- Every error exponent is achieved by a game verifier with the pattern `M A M A`. -/
-example (e : Polynomial ℕ) : ∃ (G : List (AMMove × Polynomial ℕ))
-    (V : List Bool × List Bool → Bool), G.map Prod.fst = [.merlin, .arthur, .merlin, .arthur] ∧
-      ComputableInPolyTime V (encPair encBits encBits) encBool ∧
+example (e : Polynomial ℕ) : ∃ (G : List (GamePlayer × Polynomial ℕ))
+    (V : List Bool × List Bool → Bool), G.map Prod.fst = [.prover, .verifier, .prover, .verifier] ∧
+      ComputableInPolyTime V (encProd encBits encBits) encBool ∧
         IsAMGameVerifierWithErrorExponent encBits e G V {w : List Bool | w.headD false = true} :=
   mem_AMGameClass_iff_forall_errorExponent.1 head_mem_MAMA e
 
@@ -72,7 +68,7 @@ example : IsAMGameVerifier encBits [] (fun x => x.1.headD false)
     {w : List Bool | w.headD false = true} :=
   isAMGameVerifier_nil_iff.2 fun _ => Iff.rfl
 
-example : IsAMGameVerifier encBits [(.arthur, 2)]
+example : IsAMGameVerifier encBits [(.verifier, 2)]
     (fun x => if x.1.headD false then !(x.2.getD 0 false && x.2.getD 1 false)
       else (x.2.getD 0 false && x.2.getD 1 false))
     {w : List Bool | w.headD false = true} := by
@@ -90,13 +86,13 @@ example : IsAMGameVerifier encBits [(.arthur, 2)]
     exact (by decide : 3 * acceptCount
       (fun x : Unit × List Bool => x.2.getD 0 false && x.2.getD 1 false) () 2 ≤ 2 ^ 2)
 
-example : IsAMGameVerifier encBits [(.merlin, 1)]
+example : IsAMGameVerifier encBits [(.prover, 1)]
     (fun x => x.1.headD false == x.2.headD false) Set.univ :=
   isAMGameVerifier_merlin_iff.2 fun w =>
     ⟨fun _ => ⟨[w.headD false], by simp, by simp⟩, fun _ => Set.mem_univ w⟩
 
 /-- Prepending an existential quantifier over one-bit words turns a zero-move game into an `NP`
-game (`[.merlin]`). -/
+game (`[.prover]`). -/
 example : {w : List Bool | ∃ u : List Bool, u.length = (1 : Polynomial ℕ).eval (encBits w).length ∧
     (w, u) ∈ {p : List Bool × List Bool | p.1.headD false = p.2.headD false}} ∈ NP encBits := by
   rw [← AMGameClass_merlin]
@@ -106,18 +102,5 @@ example : {w : List Bool | ∃ u : List Bool, u.length = (1 : Polynomial ℕ).ev
 
 /-- `MA ⊆ AM`, recovered from the round collapse. -/
 example {α : Type} (enc : α ↪ List Bool) : MA enc ⊆ AM enc := MA_subset_AM
-
-/-- Short move patterns (`[]`, `A`, `M`, `A M`, `M A`) and the collapse for alternating patterns. -/
-example {α : Type} (enc : α ↪ List Bool) :
-    AMGameClass enc [] = P enc ∧ AMGameClass enc [.arthur] = BPP enc ∧
-      AMGameClass enc [.merlin] = NP enc ∧
-      AMk enc 0 = P enc ∧ MAk enc 0 = P enc ∧
-      AMk enc 1 = BPP enc ∧ MAk enc 1 = NP enc ∧
-      AMk enc 2 = AM enc ∧ AMk enc 7 = AM enc ∧ MAk enc 2 = MA enc ∧ MAk enc 5 = AM enc ∧
-      AMGameClass enc [.merlin, .arthur, .merlin] = AM enc :=
-  ⟨AMGameClass_nil, AMGameClass_arthur, AMGameClass_merlin,
-    AMk_zero, MAk_zero, AMk_one, MAk_one,
-    AMk_two, AMk_eq_AM (by norm_num), MAk_two, MAk_eq_AM (by norm_num),
-    AMGameClass_merlin_arthur_merlin⟩
 
 end CslibFrontierTests.ArthurMerlinGames

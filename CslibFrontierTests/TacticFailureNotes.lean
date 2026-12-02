@@ -76,14 +76,14 @@ Note: logspace composes `@[fun_prop]` rules and named `program_certificate`s for
 #guard_msgs (whitespace := lax, substring := true) in
 example (r : List Bool → ℕ) (g : List Bool → ℕ → Bool)
     (hr : ComputableInLogSpace r encBits encUnary)
-    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encPair encBits encUnary)
+    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encProd encBits encUnary)
       encBool) :
     ComputableInLogSpace (fun w => (List.range (r w)).map (g w)) encBits encBits := by
   logspace
 
 example (r : List Bool → ℕ) (g : List Bool → ℕ → Bool)
     (hr : ComputableInLogSpace r encBits encUnary) (hrk : ∀ w, r w ≤ 8)
-    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encPair encBits encUnary)
+    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encProd encBits encUnary)
       encBool) :
     ComputableInLogSpace (fun w => (List.range (r w)).map (g w)) encBits encBits := by
   logspace
@@ -119,8 +119,8 @@ variable {L : Language}
 
 /--
 Note: fo_qf proves quantifier-freeness from the rules of the Aesop rule set `FirstOrder` and
-  hypotheses. Unfold a local definition first, assume `IsQF` for an abstract formula or
-  interpretation, or register a lemma for a new combinator with `@[aesop safe apply (rule_sets :=
+  hypotheses. Use `fo_qf [defs]` to unfold a local definition, assume `IsQF` for an abstract formula
+  or interpretation, or register a lemma for a new combinator with `@[aesop safe apply (rule_sets :=
   [FirstOrder])]`.
 -/
 #guard_msgs (whitespace := lax, substring := true) in
@@ -162,14 +162,14 @@ Note: fo_definable composes the `Operator.Definable` rules of the Aesop rule set
 #guard_msgs (whitespace := lax, substring := true) in
 example (p : ∀ i, M i → Prop) (a : α) :
     Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty) (fun i v => p i (v a)) := by
+      (fun _ => ScopedEnv.empty) (fun i v => p i (v a)) := by
   fo_definable
 
 example (p : ∀ i, M i → Prop) (a : α)
     (hp : Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty) (fun i v => p i (v a))) :
+      (fun _ => ScopedEnv.empty) (fun i v => p i (v a))) :
     Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty) (fun i v => p i (v a)) := by
+      (fun _ => ScopedEnv.empty) (fun i v => p i (v a)) := by
   fo_definable
 
 end FirstOrder

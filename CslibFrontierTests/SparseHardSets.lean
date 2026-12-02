@@ -94,8 +94,8 @@ example :
 /-- `SAT` and its left/prefix sets reduce to each other, and `enc_structure` composes cleanly. -/
 example : PolyTimeReducible encCNF encLeftSAT SAT LeftSAT ∧
     LeftSAT ∈ NP encLeftSAT ∧
-    PolyTimeReducible (encPair encCNF encBits) encCNF SAT.witnessTree.leftSet SAT ∧
-    PolyTimeReducible (encPair encCNF encBits) encCNF SAT.witnessTree.prefixSet SAT ∧
+    PolyTimeReducible (encProd encCNF encBits) encCNF SAT.witnessTree.leftSet SAT ∧
+    PolyTimeReducible (encProd encCNF encBits) encCNF SAT.witnessTree.prefixSet SAT ∧
     ComputableInPolyTime
       (fun x : LeftSATInstance => (⟨x.formula, true :: x.word⟩ : LeftSATInstance))
       encLeftSAT encLeftSAT :=
@@ -221,7 +221,7 @@ private theorem isVerifier_twoTrue :
   exact hw.trans (List.count_le_length ..)
 
 private theorem computableInPolyTime_twoTrueVerify :
-    ComputableInPolyTime twoTrueVerify (encPair encUnary encBits) encBool := by
+    ComputableInPolyTime twoTrueVerify (encProd encUnary encBits) encBool := by
   unfold twoTrueVerify
   fun_prop
 

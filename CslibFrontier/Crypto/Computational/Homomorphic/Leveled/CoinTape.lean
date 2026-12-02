@@ -158,7 +158,7 @@ supplied tape whenever the component key evaluator is polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_chooseLinkAtCoins
     {evaluateKey : ℕ → List Bool → List Bool × List Bool}
     (hevaluate : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     {α : Type} {input : α ↪ List Bool}
     {n keyCoins beforeCount afterCount bitIndex : α → ℕ}
     {challengePk tape : α → List Bool}
@@ -173,7 +173,7 @@ supplied tape whenever the component key evaluator is polynomial time. -/
       (beforeCount a) (afterCount a) (bitIndex a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
   have hstep : ComputableInPolyTime (fun (a, row) => evaluateKey (n a) row)
-      (encPair input encBits) (encPair encBits encBits) :=
+      (encProd input encBits) (encProd encBits encBits) :=
     hevaluate.comp ((hn.comp (.fst _ _)).prod (.snd _ _))
   have hfront := ComputableInPolyTime.mapWithInput (f := fun a row => evaluateKey (n a) row)
     (by fun_prop : ComputableInPolyTime (fun a => BitString.listRows (beforeCount a) (keyCoins a)
@@ -200,7 +200,7 @@ supplied tape whenever the component key evaluator is polynomial time. -/
     ((by fun_prop : ComputableInPolyTime (fun a =>
       ((evaluateKey (n a) (((tape a).drop (beforeCount a * keyCoins a)).take
         (keyCoins a))).2.getD (bitIndex a) false, false))
-      input (encPair encBool encBool)).prod (hstate.of_enc_eq fun _ => rfl))
+      input (encProd encBool encBool)).prod (hstate.of_enc_eq fun _ => rfl))
     (.const _)
 
 /-- Modular replay uses binary division followed by a unary cap; its clock is polynomial in
@@ -208,7 +208,7 @@ all supplied unary parameters and words, including for a zero depth or capacity.
 @[fun_prop] theorem computableInPolyTime_chooseModLinkCoins
     {evaluateKey : ℕ → List Bool → List Bool × List Bool}
     (hevaluate : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     {α : Type} {input : α ↪ List Bool}
     {n indexCoins keyCoins depth capacity : α → ℕ}
     {challengePk tape : α → List Bool}
@@ -242,7 +242,7 @@ native evaluator realizes the original modular choice from a tape of
 `2 * coins n + depth n * (c * (n + 1) ^ d)` fair bits. This is a coin-realization theorem, not
 an explicit multiplicative machine-time comparison with the adversary. -/
 theorem exists_modLinkAdversary_choose_coin_evaluator {E : Scheme}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     {coins depth capacity : ℕ → ℕ}
     (hcoins : ComputableInPolyTime coins encUnary encUnary)
     (hdepth : ComputableInPolyTime depth encUnary encUnary)

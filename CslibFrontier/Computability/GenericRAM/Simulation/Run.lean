@@ -400,7 +400,7 @@ variable {α : Type} {ei : α ↪ List Bool}
 /-- Framed encoding of initialization arguments `(regs, default, memory)`. -/
 abbrev initEncoding (enc : M.Encoding) :
     ((Fin r → M.Value) × M.Value × SparseMemory M.Address M.Value) ↪ List Bool :=
-  encPair (encPi enc.value) (encPair enc.value (SparseMemory.encoding enc.address enc.value))
+  encProd (encPi enc.value) (encProd enc.value (SparseMemory.encoding enc.address enc.value))
 
 /-- Construct an initial finite configuration at `pc = 0` from certificates for its fields. -/
 def initCertificate (enc : M.Encoding)
@@ -450,8 +450,8 @@ def constRegsCertificate (enc : M.Encoding) {initRegFn : α → M.Value}
     | succ r =>
       have hone : ComputableInO (fun v : M.Value => fun _ : Unit => v)
           enc.value (encPi enc.value) (fun v => (enc.value v).length)
-          (fun v => (enc.value v).length) := .of_linear (.of_frame fun v => by
-            change frame (enc.value v) ++ [] = frame (enc.value v)
+          (fun v => (enc.value v).length) := .of_linear (.of_delimit fun v => by
+            change delimit (enc.value v) ++ [] = delimit (enc.value v)
             exact List.append_nil _)
       have hgather := ComputableInO.pi_gather enc.value (fun _ : Fin (r + 1) => ())
       have h := (hgather.comp_linear hone).comp_linear initReg.computes
@@ -495,7 +495,7 @@ def continuingCertificate (enc : M.Encoding) :
     linear (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
   let hleft : NativeCertificate
       (fun p : Result M r × (FiniteState M r ⊕ M.Value) => Sum.getLeft? p.2)
-      (encPair (resultEncoding enc) (encSum (encoding enc) enc.value))
+      (encProd (resultEncoding enc) (encSum (encoding enc) enc.value))
       (encOption (encoding enc)) :=
     post (payload (resultEncoding enc) (encSum (encoding enc) enc.value))
       (ComputableInO.getLeft? (encoding enc) enc.value)
@@ -522,7 +522,7 @@ def outputCertificate (enc : M.Encoding) :
     linear (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
   let hright : NativeCertificate
       (fun p : Result M r × (FiniteState M r ⊕ M.Value) => Sum.getRight? p.2)
-      (encPair (resultEncoding enc) (encSum (encoding enc) enc.value))
+      (encProd (resultEncoding enc) (encSum (encoding enc) enc.value))
       (encOption enc.value) :=
     post (payload (resultEncoding enc) (encSum (encoding enc) enc.value))
       (ComputableInO.getRight? (encoding enc) enc.value)
@@ -545,12 +545,12 @@ def outputCertificate (enc : M.Encoding) :
 /-- Encoding of the loop state `(k, res) : M.Config × Result M r`. -/
 abbrev loopEncoding (enc : M.Encoding) :
     (M.Config × Result M r) ↪ List Bool :=
-  encPair enc.config (resultEncoding enc)
+  encProd enc.config (resultEncoding enc)
 
 /-- Encoding of a clocked simulation input `(n, (k, s)) : ℕ × (M.Config × FiniteState M r)`. -/
 abbrev runInputEncoding (enc : M.Encoding) :
     (ℕ × (M.Config × FiniteState M r)) ↪ List Bool :=
-  encPair encNat (inputEncoding enc)
+  encProd encNat (inputEncoding enc)
 
 /-- One round of the clocked simulator, preserving the runtime configuration. -/
 def round (p : Program M r) (q : M.Config × Result M r) : M.Config × Result M r :=
@@ -573,7 +573,7 @@ def stepResultCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (p : P
       (loopEncoding enc) (resultEncoding enc) :=
   let idLoop := linear (ei := loopEncoding enc) (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
   let idBody := linear
-    (ei := encPair (loopEncoding enc) (encoding enc))
+    (ei := encProd (loopEncoding enc) (encoding enc))
     (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
   congr
     (option ((continuingCertificate enc).comp (snd idLoop))
@@ -924,10 +924,10 @@ theorem pcEquals_isPolynomial (enc : M.Encoding) (c : NativeCertificate s ei (en
     (pcEquals enc c pc).IsPolynomial := by
   have heq : (⟨fun p : ℕ × ℕ => ((encNat p.1).length + 1) *
       ((encNat p.1).length + (encNat p.2).length + 1),
-    fun p : ℕ × ℕ => (encPair encNat encNat p).length,
+    fun p : ℕ × ℕ => (encProd encNat encNat p).length,
     ComputableInO.eq encNat⟩ : NativeCertificate _ _ _).IsPolynomial := by
     refine ⟨.of_forall_le 1 2 fun p => ?_, .self⟩
-    simp only [length_encPair]
+    simp only [length_encProd]
     nlinarith
   exact comp_isPolynomial _ _ heq (prod_isPolynomial _ _ hc (const_isPolynomial pc))
 

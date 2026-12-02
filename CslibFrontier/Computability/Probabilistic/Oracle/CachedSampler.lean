@@ -39,6 +39,8 @@ queries with `[]` without modifying the cache.
 * `Cslib.Probability.cachedSamplerOracle_cache_of_mem_support`,
   `Cslib.Probability.cachedSamplerOracle_support`: per-call cache characterization (hit/invalid
   retention or fresh-query prepend), length growth (`≤ +1`), and key-validity preservation.
+* `Cslib.Probability.length_le_of_mem_runState_cachedSamplerOracle`: the final cache length is
+  bounded by the query budget for a run from an empty cache.
 * `Cslib.Probability.valid_of_mem_runState_cachedSamplerOracle`: every key stored in the final
   cache of a run from `[]` satisfies `valid`.
 * `Cslib.Probability.isPPTOn_cachedSamplerOracle`,
@@ -105,6 +107,20 @@ theorem cachedSamplerOracle_support {valid : List Bool → Bool}
   · exact hsame ▸ ⟨Nat.le_succ _, id⟩
   · exact hnext ▸ ⟨by simp, fun hcache _ h => (List.mem_cons.mp h).elim (· ▸ hvalid) (hcache _)⟩
 
+/-- Starting with an empty cache, a supported run against `cachedSamplerOracle` records at most
+as many entries as the program's query budget. -/
+theorem length_le_of_mem_runState_cachedSamplerOracle {α : Type}
+    {valid : List Bool → Bool} {sampleReply : ProbComp (List Bool)}
+    {program : WordOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q)
+    {result : α × List (List Bool × List Bool)}
+    (hresult : result ∈ (ProbComp.eval ((program.runState fun req =>
+      cachedSamplerOracle valid sampleReply req.2).run [])).support) :
+    result.2.length ≤ Q := by
+  simpa only [List.length_nil, Nat.zero_add] using
+    ProbOracleComp.measure_runState_le (cost := fun _ => 1) hQ
+      (fun req => cachedSamplerOracle valid sampleReply req.2) List.length
+      (fun _ _ _ hreply => (cachedSamplerOracle_support hreply).1) [] result hresult
+
 /-- Every key recorded in the final cache of a `runState` execution against `cachedSamplerOracle`
 from `[]` satisfies `valid`. -/
 theorem valid_of_mem_runState_cachedSamplerOracle {α : Type}
@@ -132,7 +148,7 @@ theorem isPPTOn_cachedSamplerOracle {α : Type} {input : α ↪ List Bool}
     (hsample : IsPPTOn input encBits sampleReply)
     (hquery : ComputableInPolyTime query input encBits)
     (hcache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
-    IsPPTOn input (encPair encBits (encMemoCache encBits encBits))
+    IsPPTOn input (encProd encBits (encMemoCache encBits encBits))
       (fun a => cachedSamplerOracle (valid a) (sampleReply a) (query a) (cache a)) := by
   unfold cachedSamplerOracle
   exact IsPPTOn.cond hvalid
@@ -149,9 +165,9 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hvalid : ComputableInPolyTime (fun p : Caller × List Bool => valid p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hsample : IsPPTOn input encBits sampleReply) :
-    IsPPTOn input (encPair output (encMemoCache encBits encBits)) (fun a =>
+    IsPPTOn input (encProd output (encMemoCache encBits encBits)) (fun a =>
       ((program (prepare a)).runState fun req =>
         cachedSamplerOracle (valid a) (sampleReply a) req.2).run []) := by
   obtain ⟨cS, dS, hlenS⟩ := hsample.length_le
@@ -165,7 +181,7 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
     (resources := fun a query => 4 * query.length + 2 * maxVal a + 3)
     hprepare ?_ (.const [])
     (fun a cache => ∀ entry ∈ cache, entry.2.length ≤ maxVal a) (by simp) (by fun_prop) ?_
-  · let encRC := encPair (encPair (encFinEnum Unit) encBits) (encMemoCache encBits encBits)
+  · let encRC := encProd (encProd (encFinEnum Unit) encBits) (encMemoCache encBits encBits)
     let hcaller := ComputableInPolyTime.fst input encRC
     let hrest := ComputableInPolyTime.snd input encRC
     exact isPPTOn_cachedSamplerOracle

@@ -62,7 +62,7 @@ example {α : Type} {input : α ↪ List Bool} {initial : α → ℕ}
     (hi : Turing.MultiTapeTM.ComputableInPolyTime initial input Turing.MultiTapeTM.encNat)
     (hs : Turing.MultiTapeTM.ComputableInPolyTime steps input
       (Turing.MultiTapeTM.encList
-        (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBool))) :
+        (Cslib.Encoding.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBool))) :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun a => PrimeOrderGroupFamily.naorReingoldProdNat (initial a) (steps a)) input
       Turing.MultiTapeTM.encNat := by
@@ -110,7 +110,7 @@ example :
       (fun p : List Bool × List Bool =>
         schnorrGroups.naorReingoldSeededPRF (fun _ => d23) (fun _ => 6)
           (fun n => n + 5) id p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   schnorrGroups.computableInPolyTime_naorReingoldSeededPRF
     (ComputableInPolyTime.const d23)
     (ComputableInPolyTime.const 6)
@@ -132,7 +132,7 @@ def singleQueryDistinguisher : OracleDistinguisher :=
       (List.take 1 <$> ProbOracleComp.query ((), [true, true]))
 
 theorem isOraclePPT_singleQueryDistinguisher : IsOraclePPT encBool singleQueryDistinguisher := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool => List.take 1 <$> ProbOracleComp.query ((), [true, true])) :=
     IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
   unfold singleQueryDistinguisher

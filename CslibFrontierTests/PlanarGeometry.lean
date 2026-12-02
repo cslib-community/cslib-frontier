@@ -20,9 +20,9 @@ open SAT.PlanarCompile (occurrencePath_nodup pathPorts_nodup pathMidpoints_nodup
 example :
     IsOrthogonal (access [] (-1, -2) (0, -2) 0) ∧
     IsSimple (access [(-1, -2)] (-1, -2) (-1, -3) 1) ∧
-    IsSimple (lastLiteral [(-1, -2)] [(-1, -2), (-1, -3)] true).2 ∧
+    IsSimple (lastLiteral [(-1, -2)] [(-1, -2), (-1, -3)] true).route ∧
     wireLength (access [(-1, -2)] (-1, -2) (-1, -3) 0) = 20 ∧
-    wireLength (lastLiteral [] [(-1, -2), (-1, -3)] true).2 = 150 ∧
+    wireLength (lastLiteral [] [(-1, -2), (-1, -3)] true).route = 150 ∧
     (∀ r ∈ routes [[(7, true)]], IsOrthogonal r ∧ IsSimple r) ∧
     (routes [[(7, true)]]).length =
       (SAT.incidenceGraph (formula [[(7, true)]])).edges.length ∧

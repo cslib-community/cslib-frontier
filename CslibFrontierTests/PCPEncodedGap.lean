@@ -17,19 +17,19 @@ open Cslib.Logic.PL Cslib.PCP.Encoded Turing.MultiTapeTM
 open Cslib.PCP.ConstraintGraph.Amplification.Arithmetic
 
 example : ComputableInPolyTime (gapGraph (V := ℕ))
-    (encList (encList (encPair encNat encBool)))
+    (encList (encList (encProd encNat encBool)))
     (Graph.encoding (encPi (encPi encBool))) := by polytime
 
 example : ComputableInPolyTime (gapGraph (V := List Bool))
-    (encList (encList (encPair encBits encBool)))
+    (encList (encList (encProd encBits encBool)))
     (Graph.encoding (encPi (encPi encBool))) := by polytime
 
 example : ComputableInPolyTime (gapGraph (V := List Bool))
-    (encList (encList (encPair (encList encBool) encBool)))
+    (encList (encList (encProd (encList encBool) encBool)))
     (Graph.encoding (encPi (encPi encBool))) := by fun_prop
 
 example (empty : Empty ↪ List Bool) : ComputableInPolyTime (gapGraph (V := Empty))
-    (encList (encList (encPair empty encBool)))
+    (encList (encList (encProd empty encBool)))
     (Graph.encoding (encPi (encPi encBool))) := by polytime
 
 section Captured
@@ -37,7 +37,7 @@ section Captured
 variable {V Input : Type} [DecidableEq V] {enc : V ↪ List Bool}
   {input : Input ↪ List Bool} {formula : Input → CNF V}
   (hformula : ComputableInPolyTime formula input
-    (encList (encList (encPair enc encBool))))
+    (encList (encList (encProd enc encBool))))
 
 example : ComputableInPolyTime (fun x => gapGraph (formula x)) input
     (Graph.encoding (encPi (encPi encBool))) := by

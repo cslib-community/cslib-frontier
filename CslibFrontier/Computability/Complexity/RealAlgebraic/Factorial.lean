@@ -43,14 +43,14 @@ open scoped BigOperators
 or exponentially long list is passed to the realizing machine. -/
 theorem factorialResidue_mem :
     (fun q : ℕ × ℕ => factorialResidue q.1 q.2) ∈
-      CountingFunction 3 (encPair encNat encNat) encNat := by
+      CountingFunction 3 (encProd encNat encNat) encNat := by
   have hf : (fun q : (ℕ × ℕ) × List Bool =>
       if BitString.binaryValue q.2 < q.1.2 then BitString.binaryValue q.2 + 1 else 1) ∈
-        CountingFunction 0 (encPair (encPair encNat encNat) encBits) encNat := by
+        CountingFunction 0 (encProd (encProd encNat encNat) encBits) encNat := by
     apply CountingFunction.of_polyTime
     have htest : ComputableInPolyTime
         (fun q : (ℕ × ℕ) × List Bool => decide (BitString.binaryValue q.2 < q.1.2))
-        (encPair (encPair encNat encNat) encBits) encBool := by fun_prop
+        (encProd (encProd encNat encNat) encBits) encBool := by fun_prop
     simpa only [decide_eq_true_eq] using
       ComputableInPolyTime.ite' htest (by fun_prop) (ComputableInPolyTime.const 1)
   exact CountingFunction.primeFieldProduct_mem (Decoder.pair Decoder.nat Decoder.nat) hf

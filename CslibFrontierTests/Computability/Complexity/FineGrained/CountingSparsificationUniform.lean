@@ -27,8 +27,8 @@ open Cslib.Logic.PL.CNF (normalizeDeclaredLeaf)
 namespace CountingSparsificationUniformTests
 
 private abbrev Context := Bool × ℕ
-private abbrev encContext : Context ↪ List Bool := encPair encBool encUnary
-private abbrev encInput := encPair encContext encCNF
+private abbrev encContext : Context ↪ List Bool := encProd encBool encUnary
+private abbrev encInput := encProd encContext encCNF
 
 /-- A declared-count diagnostic for an empty or unit formula, selected by the runtime context. -/
 def declaredProbe (x : (Bool × ℕ) × CNF ℕ) : ℕ :=
@@ -99,14 +99,14 @@ example :
 
 example (payload : Bool) (N : ℕ) (φ : CNF ℕ) :
     (encInput ((payload, N), φ)).length = 2 * N + 7 + (encCNF φ).length := by
-  simp only [encInput, encContext, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [encInput, encContext, length_encProd, encUnary_apply, List.length_replicate,
     encBool_apply, List.length_singleton]
   omega
 
 example (payload : Bool) (N : ℕ) (φ : CNF ℕ) :
-    (encPair encBool (encPair encUnary encCNF) (payload, N, φ)).length =
+    (encProd encBool (encProd encUnary encCNF) (payload, N, φ)).length =
       2 * N + 4 + (encCNF φ).length := by
-  simp only [length_encPair, encUnary_apply, List.length_replicate,
+  simp only [length_encProd, encUnary_apply, List.length_replicate,
     encBool_apply, List.length_singleton]
   omega
 
@@ -148,11 +148,11 @@ private theorem varying_leaf_input_bound (g : Context × CNF ℕ → ℕ)
     (x : Bool × ℕ × CNF ℕ) (i : ℕ)
     (hc : let p := (x.1, x.2.1)
       let st := (step (varyingM p) 2 (fun ψ => g (p, ψ)))^[i] (init 2 x.2.2)
-      st.2.1.isEmpty = false ∧
-        isSparse (countingThreshold (varyingM p)) 2 (st.2.1.headD []) = true) :
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (varyingM p)) 2 (st.stack.headD []) = true) :
     let p := (x.1, x.2.1)
     let st := (step (varyingM p) 2 (fun ψ => g (p, ψ)))^[i] (init 2 x.2.2)
-    (encInput ((x.1, x.2.1), st.2.1.headD [])).length + 1 ≤
+    (encInput ((x.1, x.2.1), st.stack.headD [])).length + 1 ≤
       2 * (encContext (x.1, x.2.1)).length + 2 + nodeBound 2 4 x.2.2 := by
   have hB : 1 ≤ varyingB (x.1, x.2.1) := by unfold varyingB; split <;> omega
   have hM2 := two_le_countingThresholdBase 2 (varyingB (x.1, x.2.1))
@@ -163,19 +163,19 @@ private theorem varying_leaf_input_bound (g : Context × CNF ℕ → ℕ)
   rw [show countingDepthCoeff 2 (countingThresholdBase 2 (varyingB (x.1, x.2.1))) = 4 from
     varying_depth (x.1, x.2.1)] at hlen
   dsimp only
-  simp only [encInput, varyingM, length_encPair]
+  simp only [encInput, varyingM, length_encProd]
   omega
 
 private theorem varying_leaf_allowance_poly (d : ℕ) :
     PolyBounded
-      (fun x : Bool × ℕ × CNF ℕ => (encPair encBool (encPair encUnary encCNF) x).length)
+      (fun x : Bool × ℕ × CNF ℕ => (encProd encBool (encProd encUnary encCNF) x).length)
       (fun x => (2 * (encContext (x.1, x.2.1)).length + 2 + nodeBound 2 4 x.2.2) ^ d) := by
   have hcontext : ComputableInPolyTime (fun x : Bool × ℕ × CNF ℕ => (x.1, x.2.1))
-      (encPair encBool (encPair encUnary encCNF)) encContext := by
+      (encProd encBool (encProd encUnary encCNF)) encContext := by
     unfold encContext
     fun_prop
   have hformula : ComputableInPolyTime (fun x : Bool × ℕ × CNF ℕ => x.2.2)
-      (encPair encBool (encPair encUnary encCNF)) encCNF := by fun_prop
+      (encProd encBool (encProd encUnary encCNF)) encCNF := by fun_prop
   exact PolyBounded.pow
     ((((PolyBounded.const 2).mul hcontext.polyBounded_length).add (.const 2)).add
       ((polyBounded_nodeBound 2 4).comp hformula.polyBounded_length)) d
@@ -185,7 +185,7 @@ def occurringProbe (x : (Bool × ℕ) × CNF ℕ) : ℕ := if x.1.1 then 1 else 
 
 private theorem varying_comparison : ComputableInPolyTime
     (fun x : Context × ℕ × ℕ => decide (countingThreshold (varyingM x.1) x.2.1 ≤ x.2.2))
-    (encPair encContext (encPair encUnary encUnary)) encBool := by
+    (encProd encContext (encProd encUnary encUnary)) encBool := by
   have hM : ComputableInPolyTime varyingM encContext encNat := by
     have heq : varyingM = fun p : Context =>
         if p.1 then countingThresholdBase 2 1 else countingThresholdBase 2 2 := by
@@ -195,8 +195,8 @@ private theorem varying_comparison : ComputableInPolyTime
     unfold encContext
     fun_prop
   exact computableInPolyTime_countingThreshold_le_binary.comp
-    ((hM.comp (ComputableInPolyTime.fst encContext (encPair encUnary encUnary))).prod
-      (ComputableInPolyTime.snd encContext (encPair encUnary encUnary)))
+    ((hM.comp (ComputableInPolyTime.fst encContext (encProd encUnary encUnary))).prod
+      (ComputableInPolyTime.snd encContext (encProd encUnary encUnary)))
 
 example :
     searchDeclaredWith Prod.snd varyingM varyingB 2 2 occurringProbe (true, 3) unitFormula = 4 ∧
@@ -209,21 +209,21 @@ example :
 example : ∃ d c e, ComputableInO
       (fun x : Bool × ℕ × CNF ℕ =>
         searchDeclaredWith Prod.snd varyingM varyingB 2 2 occurringProbe (x.1, x.2.1) x.2.2)
-      (encPair encBool (encPair encUnary encCNF)) encNat
+      (encProd encBool (encProd encUnary encCNF)) encNat
       (fun x =>
         let (context, declared, formula) := x
-        c * ((encPair encBool (encPair encUnary encCNF) x).length + 1) ^ e +
+        c * ((encProd encBool (encProd encUnary encCNF) x).length + 1) ^ e +
           if CNF.validDeclaredInput 2 declared formula then
             (rounds (varyingB (context, declared)) formula + 1) *
-              (c * ((encPair encBool (encPair encUnary encCNF) x).length + 1) ^ e +
+              (c * ((encProd encBool (encProd encUnary encCNF) x).length + 1) ^ e +
                 2 ^ declared *
                   (2 * (encContext (context, declared)).length + 2 + nodeBound 2 4 formula) ^ d)
           else 0)
-      (fun x => c * ((encPair encBool (encPair encUnary encCNF) x).length + 1) ^ e +
+      (fun x => c * ((encProd encBool (encProd encUnary encCNF) x).length + 1) ^ e +
         (2 * (encContext (x.1, x.2.1)).length + 2 + nodeBound 2 4 x.2.2) ^ d) ∧
     PolyBounded
-      (fun x : Bool × ℕ × CNF ℕ => (encPair encBool (encPair encUnary encCNF) x).length)
-      (fun x => c * ((encPair encBool (encPair encUnary encCNF) x).length + 1) ^ e +
+      (fun x : Bool × ℕ × CNF ℕ => (encProd encBool (encProd encUnary encCNF) x).length)
+      (fun x => c * ((encProd encBool (encProd encUnary encCNF) x).length + 1) ^ e +
         (2 * (encContext (x.1, x.2.1)).length + 2 + nodeBound 2 4 x.2.2) ^ d) := by
   have hp : ComputableInPolyTime occurringProbe encInput encNat := by
     unfold occurringProbe encInput encContext

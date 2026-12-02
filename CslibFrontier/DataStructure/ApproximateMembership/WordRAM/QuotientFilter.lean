@@ -16,7 +16,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
@@ -98,19 +97,21 @@ attribute [local wram_arith] ReducedKWise.seedWords ReducedKWise.tableWords
 
 /-! ## Section 1: Derived word-width bounds and representation invariant `Rep` -/
 
+private theorem fits_kwiseSpace {base w w₀ n k : ℕ} (hfit : Fits w (base + space w w₀ n k)) :
+    Fits w (base + ReducedKWise.space w w₀ (quotBits w₀ n) (quotBits w₀ n) 5) := by
+  have : ReducedKWise.space w w₀ (quotBits w₀ n) (quotBits w₀ n) 5 ≤ space w w₀ n k := by wram_omega
+  fits [this]
+
 /-- Whenever `0 < w₀`, `2 * w₀ ≤ w`, and `Fits w (base + space w w₀ n k)`, the Four-Russians double
 limb width `2 * reducedChunkBits` is strictly less than `w`. -/
 theorem two_mul_reducedChunkBits_lt_of_fits_space {base w w₀ n k : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     (hfit : Fits w (base + space w w₀ n k)) :
-    2 * reducedChunkBits (reducedTrinomialStep w₀ (quotBits w₀ n) (quotBits w₀ n)) < w := by
-  have hb_lt := quotBits_lt_w_of_fits_space hw₀ hw hfit
-  have hc_le :=
-    two_mul_reducedChunkBits_le (b := quotBits w₀ n) (by omega : w₀ ≤ w) hb_lt.le (by omega)
-  have hsp_le : ReducedKWise.space w w₀ (quotBits w₀ n) (quotBits w₀ n) 5 ≤ space w w₀ n k := by
-    wram_omega
-  exact ReducedKWise.two_mul_reducedChunkBits_lt_of_fits_space (base := base) (k := 5) hc_le
-    (by fits [hsp_le])
+    2 * reducedChunkBits (reducedTrinomialStep w₀ (quotBits w₀ n) (quotBits w₀ n)) < w :=
+  ReducedKWise.two_mul_reducedChunkBits_lt_of_fits_space (base := base) (k := 5)
+    (two_mul_reducedChunkBits_le (b := quotBits w₀ n) (by omega : w₀ ≤ w)
+      (quotBits_lt_w_of_fits_space hw₀ hw hfit).le (by omega))
+    (fits_kwiseSpace hfit)
 
 /-- `ReducedKWise.TableRep` depends only on memory below `base + ReducedKWise.space`. -/
 theorem tableRep_congr {base w w₀ b b' k : ℕ} {mem₁ mem₂ : ℕ → ℕ}
@@ -351,34 +352,27 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
         Modifies (Block.mk base (space w w₀ n k)).footprint x₁.mem t.data.mem := by
   let b := quotBits w₀ n
   have hc_lt := two_mul_reducedChunkBits_lt_of_fits_space hw₀_pos hw hfit_space
-  have hfit_kwise : Fits w (base + ReducedKWise.space w w₀ b b 5) := by
-    have : ReducedKWise.space w w₀ b b 5 ≤ space w w₀ n k := by wram_omega
-    fits [this]
+  have hfit_kwise := fits_kwiseSpace hfit_space
   obtain ⟨y_tab, he_tab_inner, hy_tab_0, htab, hframe_tab⟩ :=
     ReducedKWise.initTableCode_exec (k := 5) (x := x₁.comap kwiseMap) hb hc_lt.le hfit_kwise
   have he_tab := he_tab_inner.rename injective_kwiseMap
   set x₂ := y_tab.extend kwiseMap x₁
-  have hx₂_0 : (x₂.comap kwiseMap).regs 0 = base := by
-    rwa [Data.comap_extend injective_kwiseMap]
-  have hx₂_fr : x₂.regs (qfReg 240) = base + space w w₀ n k := by
-    rwa [extend_kwiseMap_regs (by decide : 240 ≤ (qfReg 240).val)]
-  have he_res := (ReducedKWise.resampleCode_execRand (base := base) (w := w) (w₀ := w₀)
-    (b := b) (b' := b) (k := 5) (x := x₂.comap kwiseMap) hx₂_0 (by omega) hc_lt.le
-    hfit_kwise).rename injective_kwiseMap
+  have hx₂_0 : (x₂.comap kwiseMap).regs 0 = base := by rwa [Data.comap_extend injective_kwiseMap]
+  have hx₂_fr : x₂.regs (qfReg 240) = base + space w w₀ n k :=
+    (extend_kwiseMap_regs (by decide : 240 ≤ (qfReg 240).val)).trans hfr
   have he_seeds : ExecRand w
       (.seq ((ReducedKWise.resampleCode w₀ b b 5).rename kwiseMap) (remInitCode w w₀ n))
       x₂ (sampleSeedsComp base w w₀ n x₂) := by
-    have hseq := ExecRand.seq (m₂ := remInitComp base w w₀ n) he_res fun x₃ hx₃ => by
-      supp_cases hx₃ with ⟨z1, hz1, rfl⟩
-      have hz1_0 := (ReducedKWise.mem_support_resampleComp hx₂_0 htab hz1).1
-      refine remInitCode_execRand (by omega) hfit_space ?_
-      change ((z1.1.extend kwiseMap x₂).comap kwiseMap).regs 0 = base
-      rwa [Data.comap_extend injective_kwiseMap]
+    have he_res := (ReducedKWise.resampleCode_execRand (base := base) (w := w) (w₀ := w₀)
+      (b := b) (b' := b) (k := 5) (x := x₂.comap kwiseMap) hx₂_0 (by omega) hc_lt.le
+      hfit_kwise).rename injective_kwiseMap
     simpa only [sampleSeedsComp, bind_assoc, pure_bind, map_eq_bind_pure_comp,
-      Function.comp_def] using hseq
+      Function.comp_def] using ExecRand.seq (m₂ := remInitComp base w w₀ n) he_res fun x₃ hx₃ => by
+      supp_cases hx₃ with ⟨z1, hz1, rfl⟩
+      exact remInitCode_execRand (by omega) hfit_space
+        ((Data.extend_regs_of_eq injective_kwiseMap z1.1 x₂ 0 (qfReg 0) rfl).trans
+          (ReducedKWise.mem_support_resampleComp hx₂_0 htab hz1).1)
   have hsupp : ∀ z ∈ (sampleSeedsComp base w w₀ n x₂).support,
-      z.1.Bounded w ∧
-      z.1.regs (qfReg 240) = base + space w w₀ n k ∧
       Rep U w base w₀ n k (extractFilterSeed base w w₀ n z.1.mem) ∅ z.1 ∧
       Modifies (Block.mk base (space w w₀ n k)).footprint x₁.mem z.1.mem ∧
       z.2 ≤ ReducedKWise.resampleSteps w₀ b b 5 + 5 := by
@@ -388,60 +382,41 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
     obtain ⟨hz1_0, htab1, hseed1, hframe1, hsteps1⟩ :=
       ReducedKWise.mem_support_resampleComp hx₂_0 htab hz1
     set y := remInitData base w w₀ n (z1.1.extend kwiseMap x₂) γ.val
-    have hmem_outside (a : ℕ) (ha : a < base ∨ fullBase base w w₀ n ≤ a) :
-        y.mem a = x₁.mem a := by
-      have hne : a ≠ remSeedAddr base w w₀ n := by rcases ha with h | h <;> wram_omega [h]
-      rw [show y.mem a = z1.1.mem a from Function.update_of_ne hne _ _]
-      exact (hframe1 a (ha.imp_right fun h => by wram_omega [h])).trans
-        (hframe_tab a (ha.imp (fun h => by wram_omega [h]) (fun h => by wram_omega [h])))
+    have hmem_out (a : ℕ) (ha : a < base ∨ fullBase base w w₀ n ≤ a) : y.mem a = x₁.mem a :=
+      (Function.update_of_ne (by rcases ha with h | h <;> wram_omega [h]) _ _).trans <|
+        (hframe1 a (ha.imp_right fun h => by wram_omega [h])).trans
+          (hframe_tab a (ha.imp (fun h => by wram_omega [h]) (fun h => by wram_omega [h])))
     have hmem_below : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = z1.1.mem a :=
       fun a ha => Function.update_of_ne (by wram_omega [ha]) _ _
-    have hy_0 : y.regs (qfReg 0) = base := by
-      wram_simp [y, remInitData]
-      change ((z1.1.extend kwiseMap x₂).comap kwiseMap).regs 0 = base
-      rwa [Data.comap_extend injective_kwiseMap]
-    have hy_fr : y.regs (qfReg 240) = base + space w w₀ n k := by
-      wram_simp [y, remInitData]
-      rwa [extend_kwiseMap_regs (by decide : 240 ≤ (qfReg 240).val)]
-    have hrem_y : y.mem (remSeedAddr base w w₀ n) = (extractRemSeed base w w₀ n y.mem).val := by
-      have hγ : γ.val < 2 ^ (w₀ - 1) := by
-        have := γ.isLt; have := Nat.one_le_two_pow (n := w₀ - 1); omega
-      simp [extractRemSeed, y, remInitData, Data.write, Data.set, Cslib.WordRAM.wordOfNat, hγ]
-    have hinv_y : FilterInv n (∅ : Finset (Fin U))
-        (quotHash U w₀ n (extractFilterSeed base w w₀ n y.mem).1)
-        (remHash U w₀ k (extractFilterSeed base w w₀ n y.mem).2)
-        (extractFilterState base w w₀ n k y.mem) := by
-      rw [extractFilterState_of_zero fun a hle hlt =>
-        (hmem_outside a (Or.inr hle)).trans
+    have hγ : γ.val < 2 ^ (w₀ - 1) :=
+      Nat.lt_of_lt_of_le γ.isLt (Nat.sub_add_cancel Nat.one_le_two_pow).le
+    refine ⟨⟨hbdd_z, ?_, ?_, (tableRep_congr hmem_below).mpr htab1, ?_, ?_, ?_⟩,
+      Modifies.block_iff.mpr fun a ha => hmem_out a (ha.imp_right fun h => by wram_omega [h]),
+      by rw [hsteps1]⟩
+    · wram_simp [y, remInitData,
+        Data.extend_regs_of_eq injective_kwiseMap z1.1 x₂ 0 (qfReg 0) rfl, hz1_0]
+    · wram_simp [y, remInitData, extend_kwiseMap_regs (by decide : 240 ≤ (qfReg 240).val), hx₂_fr]
+    · simpa only [extractFilterSeed, y, extractSeed_remInitData, Data.extend_mem] using
+        (seedRep_congr _ hmem_below).mpr hseed1
+    · simp [extractFilterSeed, extractRemSeed, y, remInitData, Data.write, Data.set,
+        Cslib.WordRAM.wordOfNat, hγ]
+    · rw [extractFilterState_of_zero fun a hle hlt =>
+        (hmem_out a (Or.inr hle)).trans
           (hzero a (Block.mem_footprint.mpr ⟨by wram_omega [hle], hlt⟩))]
       exact filterInv_empty n _ _
-    have hmod_y : Modifies (Block.mk base (space w w₀ n k)).footprint x₁.mem y.mem := by
-      intro a ha
-      rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-      exact hmem_outside a (ha.imp_right fun h => by wram_omega [h])
-    refine ⟨hbdd_z, hy_fr, ⟨hbdd_z, hy_0, hy_fr, (tableRep_congr hmem_below).mpr htab1, ?_,
-      hrem_y, hinv_y⟩, hmod_y, by rw [hsteps1]⟩
-    dsimp only [extractFilterSeed, y]
-    rw [extractSeed_remInitData]
-    exact (seedRep_congr _ hmem_below).mpr hseed1
   let ν₀ : PMF (LatentState (FilterSeed w₀ n) rQF) :=
     (sampleSeedsComp base w w₀ n x₂).eval.map fun z => ⟨extractFilterSeed base w w₀ n z.1.mem, z.1⟩
   refine ⟨ν₀, ?_, ⟨by rw [PMF.map_comp]; exact map_extractFilterSeed_eval_sampleSeedsComp ..,
       fun t ht => ?_⟩, fun t ht => ?_⟩
   · dsimp only [initSetup, setupSteps]; rw [Nat.cast_add]
-    refine (ExecCodeDist.of_execWithin he_tab.within).seq_pure
+    exact (ExecCodeDist.of_execWithin he_tab.within).seq_pure
       ((ExecCodeDist.of_execRand he_seeds).congr_dist
-        (by simp [ν₀, ProbComp.eval_map, PMF.map_comp]; rfl) ?_)
-    calc ProbComp.expect (sampleSeedsComp base w w₀ n x₂) (fun z => (z.2 : ℝ≥0∞))
-        ≤ ProbComp.expect (sampleSeedsComp base w w₀ n x₂)
-            (fun _ => ((ReducedKWise.resampleSteps w₀ b b 5 + 5 : ℕ) : ℝ≥0∞)) :=
-          ProbComp.expect_mono_on_support fun z hz => Nat.cast_le.mpr (hsupp z hz).2.2.2.2
-      _ = _ := ProbComp.expect_const _ _
+        (by simp only [ν₀, ProbComp.eval_map, PMF.map_comp]; rfl)
+        ((ProbComp.expect_mono_on_support fun z hz => Nat.cast_le.mpr (hsupp z hz).2.2).trans_eq
+          (ProbComp.expect_const _ _)))
+  · supp_cases ht [ν₀, ProbComp.support_eval] with ⟨z, hz, rfl⟩; exact (hsupp z hz).1
   · supp_cases ht [ν₀, ProbComp.support_eval] with ⟨z, hz, rfl⟩
-    exact (hsupp z hz).2.2.1
-  · supp_cases ht [ν₀, ProbComp.support_eval] with ⟨z, hz, rfl⟩
-    obtain ⟨hb, hf, _, hm, _⟩ := hsupp z hz
-    exact ⟨hb, hf, hm⟩
+    obtain ⟨hrep, hmod, _⟩ := hsupp z hz; exact ⟨hrep.1, hrep.2.2.1, hmod⟩
 
 /-! ## Section 4: Operation dispatcher `opCode` and single-step execution -/
 
@@ -494,6 +469,39 @@ the cluster around `quot u` has length `ℓ`. -/
 @[expose] noncomputable def charge : ℕ :=
   opStepBound 290
 
+/-- Unified `Memory.Prog` transition specification of `clusterOpProg` for any valid `Op U`:
+preserves `SlotFrame`, advances `FilterInv` to `stepSet S o`, and matches `simResult`. -/
+private theorem clusterOpProg_spec {U base w w₀ n k : ℕ} (hU : U ≤ 2 ^ w₀)
+    {S : Finset (Fin U)} (hS : #S ≤ n) {p : FilterSeed w₀ n} {o : Op U} (ho : ValidOp n S o)
+    (s₀ : Memory.State)
+    (hinv : FilterInv n S (quotHash U w₀ n p.1) (remHash U w₀ k p.2)
+      (extractFilterState base w w₀ n k s₀.mem))
+    (hS_lt : #S < 2 ^ quotBits w₀ n) :
+    let d := mkClusterInput base w w₀ n k
+      (quotHash U w₀ n p.1 (opKey o)) (remHash U w₀ k p.2 (opKey o)) (opTag o)
+    let s' := (Memory.spec 0).clientState s₀ (clusterOpProg d)
+    SlotFrame base w w₀ n k s₀ s' ∧
+    FilterInv n (stepSet S o) (quotHash U w₀ n p.1) (remHash U w₀ k p.2)
+      (extractFilterState base w w₀ n k s'.mem) ∧
+    ∀ regs : Fin rQF → ℕ, regs (qfReg 1) = (Memory.spec 0).clientResult s₀ (clusterOpProg d) →
+      decode o regs = some (simResult U w₀ n k p S o) := by
+  cases o with
+  | insert u' =>
+    obtain ⟨_, hst, hframe⟩ := clusterOpProg_mk_insert base w w₀ n k u' s₀ hinv hS_lt
+    have hcap' := card_stepSet_le hS ho
+    exact ⟨hframe, hst ▸ hinv.insertState_filterInv ho.1 hcap' (card_lt_two_pow_quotBits hU hcap'),
+      fun _ _ => rfl⟩
+  | delete u' =>
+    obtain ⟨_, hst, hframe⟩ := clusterOpProg_mk_delete base w w₀ n k ho s₀ hinv hS_lt
+    exact ⟨hframe, hst ▸ hinv.deleteState_filterInv ho hS_lt, fun _ _ => rfl⟩
+  | query u' =>
+    obtain ⟨hres, hst⟩ := clusterOpProg_mk_query base w w₀ n k u' s₀ hinv hS_lt
+    refine ⟨by dsimp only [opKey, opTag]; rw [hst]; exact SlotFrame.refl ..,
+      by dsimp only [opKey, opTag, stepSet]; rwa [hst], fun regs h1 => ?_⟩
+    simp only [decode, simResult, h1, opKey, opTag, hres]
+    cases decide (remHash U w₀ k p.2 u' ∈ bucketRun S (quotHash U w₀ n p.1)
+      (remHash U w₀ k p.2) (quotHash U w₀ n p.1 u')) <;> rfl
+
 theorem opCode_execWithin {U base w w₀ n k : ℕ}
     (hw₀_pos : 0 < w₀) (hw : 2 * w₀ ≤ w) (hU : U ≤ 2 ^ w₀)
     (hfit_space : Fits w (base + space w w₀ n k))
@@ -514,133 +522,56 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
   obtain ⟨hx_bdd, hx_0, hx_fr, htab, hseed, hrem_seed, hinv⟩ := hrep
   have hb_lt := quotBits_lt_w_of_fits_space hw₀_pos hw hfit_space
   have hc_lt := two_mul_reducedChunkBits_lt_of_fits_space hw₀_pos hw hfit_space
-  have hfit_kwise : Fits w (base + ReducedKWise.space w w₀ b b 5) := by
-    have : ReducedKWise.space w w₀ b b 5 ≤ space w w₀ n k := by wram_omega
-    fits [this]
   have hS_lt : #S < 2 ^ b := card_lt_two_pow_quotBits hU hS
-  have hk_ne (j : Fin 248) (hj : 240 ≤ j.val) : ∀ i, kwiseMap i ≠ qfReg j := by
-    intro i; fin_index [kwiseMap, qfReg]
   have hop_lt : opTag o < 4 := by cases o <;> simp [opTag]
+  have hfit_u : Fits w u.val := h1 ▸ hx_bdd.1 (qfReg 1)
   set s₀ : Memory.State := ⟨x.mem, base + space w w₀ n k⟩
-  have hwp : WP w (opCode w w₀ n k) x fun y T =>
-      T ≤ opStepBound (seedClusterBound U w₀ n S u p.1) ∧
-      Rep U w base w₀ n k p (stepSet S o) y ∧
-      decode o y.regs = some (simResult U w₀ n k p S o) ∧
-      Modifies (Block.mk base (space w w₀ n k)).footprint x.mem y.mem := by
-    wram_exec [opCode, h1]
-    have hs1_bdd : (x.set (qfReg 246) u.val).Bounded w := by
-      simpa [h1] using (Exec.copy (B := .exact) (w := w) (x := x)
-        (d := qfReg 246) (s := qfReg 1)).within.bounded hx_bdd
-    have hev_ex : ∃ y, ExecWithin w (ReducedKWise.evalCode w w₀ b b 5)
-        ((x.set (qfReg 246) u.val).comap kwiseMap) y (ReducedKWise.evalSteps w₀ b b 5) ∧
-        y.Bounded w ∧ y.regs 0 = base ∧ y.regs 2 = (quotHash U w₀ n p.1 u).val ∧
-          y.mem = x.mem := by
-      obtain ⟨y, he, h0, h2, hmem⟩ := ReducedKWise.evalCode_exec hw₀_pos (by omega) hU hb_lt.le
-        hc_lt hfit_kwise p.1 u ((x.set (qfReg 246) u.val).comap kwiseMap)
-        (by change (x.set (qfReg 246) u.val).regs (qfReg 0) = base; wram_simp [hx_0])
-        (by change (x.set (qfReg 246) u.val).regs (qfReg 1) = u.val; wram_simp [h1, u]) htab hseed
-      exact ⟨y, he.within, he.within.bounded (hs1_bdd.comap _), h0, h2, hmem⟩
-    wram_call hev_ex renamed injective_kwiseMap with s2 ⟨⟨hs2_bdd_in, hs2_0, hs2_2, hs2_mem⟩, hfr2⟩
-    have hs2_240 : s2.regs (qfReg 240) = base + space w w₀ n k := by
-      rw [hfr2 _ (hk_ne 240 (by decide))]; wram_simp [hx_fr]
-    have hs2_246 : s2.regs (qfReg 246) = u.val := by
-      rw [hfr2 _ (hk_ne 246 (by decide))]; wram_simp [u]
-    have hs2_247 : s2.regs (qfReg 247) = opTag o := by
-      rw [hfr2 _ (hk_ne 247 (by decide))]; wram_simp [h247]
-    have hs2_bdd : s2.Bounded w := by
-      refine ⟨fun i => ?_, fun a => hs2_bdd_in.2 a⟩
-      by_cases hi : ∃ j, kwiseMap j = i
-      · rcases hi with ⟨j, rfl⟩; exact hs2_bdd_in.1 j
-      · rw [hfr2 i fun j hj => hi ⟨j, hj⟩]; exact hs1_bdd.1 i
-    wram_exec [hs2_246, show s2.regs (qfReg 2) = (quotHash U w₀ n p.1 u).val from hs2_2]
-    have hs4_bdd :
-        ((s2.set (qfReg 1) u.val).set (qfReg 245) (quotHash U w₀ n p.1 u).val).Bounded w := by
-      have h1' : Fits w u.val := by rw [← hs2_246]; exact hs2_bdd.1 (qfReg 246)
-      have h2' : Fits w (quotHash U w₀ n p.1 u).val := by
-        rw [← show s2.regs (qfReg 2) = _ from hs2_2]; exact hs2_bdd.1 (qfReg 2)
-      exact (hs2_bdd.set h1').set h2'
-    have hrem_ex : ∃ s5, ExecWithin w (remEvalCode w w₀ n k)
-        ((s2.set (qfReg 1) u.val).set (qfReg 245) (quotHash U w₀ n p.1 u).val) s5 45 ∧
-        s5.Bounded w ∧ s5.mem = s2.mem ∧ s5.regs (qfReg 0) = base ∧
-        s5.regs (qfReg 3) = (remHash U w₀ k p.2 u).val ∧
-        ∀ j : Fin rQF, 240 ≤ j.val →
-          s5.regs j = ((s2.set (qfReg 1) u.val).set (qfReg 245)
-            (quotHash U w₀ n p.1 u).val).regs j := by
-      obtain ⟨s5, he5, h5⟩ := remEvalCode_exec hw₀_pos (by omega) hU hfit_space p.2 u
-        (x := (s2.set (qfReg 1) u.val).set (qfReg 245) (quotHash U w₀ n p.1 u).val)
-        (by wram_simp [show s2.regs (qfReg 0) = base from hs2_0])
-        (by wram_simp) (by simpa [hs2_mem] using hrem_seed)
-      exact ⟨s5, he5.within, he5.within.bounded hs4_bdd, h5⟩
-    wram_call hrem_ex with s5 ⟨hs5_bdd, hs5_mem, hs5_0, hs5_3, hfr5⟩
-    have hs5_240 : s5.regs (qfReg 240) = base + space w w₀ n k := by
-      rw [hfr5 _ (by decide)]; wram_simp [hs2_240]
-    have hs5_245 : s5.regs (qfReg 245) = (quotHash U w₀ n p.1 u).val := by
-      rw [hfr5 _ (by decide)]; wram_simp
-    have hs5_247 : s5.regs (qfReg 247) = opTag o := by
-      rw [hfr5 _ (by decide)]; wram_simp [hs2_247]
-    wram_exec [hs5_245]
-    have hs6_mem : s5.mem = x.mem := hs5_mem.trans hs2_mem
-    have hinv_s6 : FilterInv n S (quotHash U w₀ n p.1) (remHash U w₀ k p.2)
-        (extractFilterState base w w₀ n k s5.mem) := by rwa [hs6_mem]
-    have hs6_bdd : (s5.set (qfReg 2) (quotHash U w₀ n p.1 u).val).Bounded w :=
-      hs5_bdd.set (by rw [← hs5_245]; exact hs5_bdd.1 (qfReg 245))
-    wram_call (clusterCode_execWithin hw₀_pos hw hfit_space u hop_lt hs6_bdd
-        (by wram_simp [hs5_0]) (by wram_simp [hs5_240]) (by wram_simp)
-        (by wram_simp [hs5_3]) (by wram_simp [hs5_247]) hinv_s6 hS_lt)
-      with y ⟨hy_bdd, hy_0, hy_fr, hy_1, hy_mem⟩
-    refine ⟨?_, ?_⟩
-    · have hev := ReducedKWise.evalSteps_le w₀ (quotBits w₀ n) (quotBits w₀ n) 5
-      have hℓ := hinv_s6.clusterLen_le_seedClusterBound hS_lt u
-      dsimp only [ReducedKWise.evalBound] at hev
-      have hmul := Nat.mul_le_mul_left clusterFactor
-        (Nat.add_le_add_right (Nat.mul_le_mul_left 11 hℓ) 14)
-      exact (show 19 + clusterFactor *
-          (11 * hinv_s6.clusterLen hS_lt (quotHash U w₀ n p.1 u) + 14) +
-          1 + 45 + 1 + 1 + ReducedKWise.evalSteps w₀ (quotBits w₀ n) (quotBits w₀ n) 5 + 1 ≤
-          clusterFactor * (11 * seedClusterBound U w₀ n S u p.1 + 14) + 236909 by omega)
-    · simp only [Data.set_mem, hs6_mem] at hy_fr hy_1 hy_mem
-      have rep_of_frame {S' : Finset (Fin U)} {s' : Memory.State}
-          (hfr' : y.regs (qfReg 240) = s'.frontier) (hmem' : y.mem = s'.mem)
-          (hframe : SlotFrame base w w₀ n k s₀ s')
-          (hinv' : FilterInv n S' (quotHash U w₀ n p.1) (remHash U w₀ k p.2)
-            (extractFilterState base w w₀ n k y.mem)) :
-          Rep U w base w₀ n k p S' y ∧
-          Modifies (Block.mk base (space w w₀ n k)).footprint x.mem y.mem := by
-        have hbelow : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = x.mem a :=
-          fun a ha => hmem' ▸ hframe.2 a (Or.inl (by wram_omega [ha]))
-        refine ⟨⟨hy_bdd, hy_0, hfr'.trans hframe.1, (tableRep_congr hbelow).mpr htab,
-          (seedRep_congr p.1 hbelow).mpr hseed,
-          (hmem' ▸ hframe.2 _ (Or.inl (by wram_omega))).trans hrem_seed, hinv'⟩, fun a ha => ?_⟩
-        rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-        exact hmem' ▸ hframe.2 a (ha.imp_left fun h => by wram_omega [h])
-      cases o with
-      | insert u' =>
-        dsimp only [u, opKey, opTag] at hy_fr hy_1 hy_mem ho ⊢
-        obtain ⟨_, hst_y, hframe_y⟩ := clusterOpProg_mk_insert base w w₀ n k u' s₀ hinv hS_lt
-        have hcap' := card_stepSet_le hS ho
-        obtain ⟨hr, hm⟩ := rep_of_frame hy_fr hy_mem hframe_y (by
-          rw [hy_mem, hst_y]; exact hinv.insertState_filterInv ho.1 hcap'
-            (card_lt_two_pow_quotBits hU hcap'))
-        exact ⟨hr, rfl, hm⟩
-      | delete u' =>
-        dsimp only [u, opKey, opTag] at hy_fr hy_1 hy_mem ho ⊢
-        obtain ⟨_, hst_y, hframe_y⟩ := clusterOpProg_mk_delete base w w₀ n k ho s₀ hinv hS_lt
-        obtain ⟨hr, hm⟩ := rep_of_frame hy_fr hy_mem hframe_y (by
-          rw [hy_mem, hst_y]; exact hinv.deleteState_filterInv ho hS_lt)
-        exact ⟨hr, rfl, hm⟩
-      | query u' =>
-        dsimp only [u, opKey, opTag] at hy_fr hy_1 hy_mem ⊢
-        obtain ⟨hres_y, hst_y⟩ := clusterOpProg_mk_query base w w₀ n k u' s₀ hinv hS_lt
-        obtain ⟨hr, hm⟩ := rep_of_frame (hy_fr.trans (congrArg Memory.State.frontier hst_y))
-          (hy_mem.trans (congrArg Memory.State.mem hst_y)) (SlotFrame.refl ..)
-          (by rwa [hy_mem, hst_y])
-        refine ⟨hr, ?_, hm⟩
-        simp only [decode, simResult, hy_1]
-        rw [show (Memory.spec 0).clientResult s₀ _ = _ from hres_y]
-        cases decide (remHash U w₀ k p.2 u' ∈ bucketRun S (quotHash U w₀ n p.1)
-          (remHash U w₀ k p.2) (quotHash U w₀ n p.1 u')) <;> rfl
-  obtain ⟨y, T, hex, hT, hrep', hdec, hmod⟩ := hwp
-  exact ⟨y, hex.mono hT, hrep', hdec, hmod⟩
+  refine WP.exists_execWithin ?_
+  wram_exec [opCode, h1]
+  refine WP.bounded (hx_bdd.set hfit_u) ?_
+  wram_call (ReducedKWise.evalCode_execWithin hw₀_pos (by omega) hU hb_lt.le hc_lt
+      (fits_kwiseSpace hfit_space) p.1 u ((x.set (qfReg 246) u.val).comap kwiseMap)
+      (by regs_frame) (by regs_frame) htab hseed)
+    renamed injective_kwiseMap with s2 ⟨⟨hs2_mem, hs2_0, hs2_2⟩, hfr2⟩
+  intro hs2_bdd
+  have hfr2_hi : ∀ j : Fin rQF, 240 ≤ j.val → s2.regs j = (x.set (qfReg 246) u.val).regs j :=
+    fun j hj => hfr2 j fun i hi => by
+      have := i.isLt; have : i.val = j.val := congrArg Fin.val hi; omega
+  clear hfr2
+  have hfit_q : Fits w (quotHash U w₀ n p.1 u).val :=
+    (show s2.regs (qfReg 2) = _ from hs2_2) ▸ hs2_bdd.1 (qfReg 2)
+  wram_exec [show s2.regs (qfReg 246) = u.val by regs_frame,
+    show s2.regs (qfReg 2) = (quotHash U w₀ n p.1 u).val from hs2_2]
+  refine WP.bounded ((hs2_bdd.set hfit_u).set hfit_q) (WP.Exact.toWP ?_)
+  wram_call (remEvalCode_exec hw₀_pos (by omega) hU hfit_space p.2 u
+      (x := (s2.set (qfReg 1) u.val).set (qfReg 245) (quotHash U w₀ n p.1 u).val)
+      (by regs_frame) (by regs_frame) (by simpa [hs2_mem] using hrem_seed))
+    with s5 ⟨hs5_mem, hs5_0, hs5_3, hfr5⟩
+  intro hs5_bdd
+  wram_exec [show s5.regs (qfReg 245) = (quotHash U w₀ n p.1 u).val by regs_frame]
+  have hs6_mem : s5.mem = x.mem := hs5_mem.trans hs2_mem
+  have hinv_s6 : FilterInv n S (quotHash U w₀ n p.1) (remHash U w₀ k p.2)
+      (extractFilterState base w w₀ n k s5.mem) := by rwa [hs6_mem]
+  wram_call (clusterCode_execWithin hw₀_pos hw hfit_space u hop_lt (hs5_bdd.set hfit_q)
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+      hinv_s6 hS_lt)
+    with y ⟨hy_bdd, hy_0, hy_fr, hy_1, hy_mem⟩
+  refine ⟨?_, ?_⟩
+  · have hev := ReducedKWise.evalSteps_le w₀ (quotBits w₀ n) (quotBits w₀ n) 5
+    have hmul := Nat.mul_le_mul_left clusterFactor
+      (Nat.add_le_add_right (Nat.mul_le_mul_left 11
+        (hinv_s6.clusterLen_le_seedClusterBound hS_lt u)) 14)
+    dsimp only [ReducedKWise.evalBound, opStepBound, u, Data.set_mem] at hev hmul ⊢
+    omega
+  · simp only [Data.set_mem, hs6_mem] at hy_fr hy_1 hy_mem
+    obtain ⟨hframe_y, hinv', hdec⟩ := clusterOpProg_spec hU hS ho s₀ hinv hS_lt
+    have hbelow : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = x.mem a :=
+      fun a ha => hy_mem ▸ hframe_y.2 a (Or.inl (by wram_omega [ha]))
+    exact ⟨⟨hy_bdd, hy_0, hy_fr.trans hframe_y.1, (tableRep_congr hbelow).mpr htab,
+      (seedRep_congr p.1 hbelow).mpr hseed,
+      (hy_mem ▸ hframe_y.2 _ (Or.inl (by wram_omega))).trans hrem_seed, hy_mem ▸ hinv'⟩,
+      hdec y.regs hy_1, Modifies.block_iff.mpr fun a ha =>
+        hy_mem ▸ hframe_y.2 a (ha.imp_left fun h => by wram_omega [h])⟩
 
 /-! ## Section 5: Packaging as `SubroutineCode` and `ObliviousSequenceImpl` -/
 

@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
@@ -47,11 +45,11 @@ private def symbolReader : InputReader Bool Bool where
     | true, b => (some false, some b)
 
 private theorem read_symbolReader (w rest : List Bool) :
-    symbolReader.read false (frame w ++ rest) = (w, (frame w).length) := by
+    symbolReader.read false (delimit w ++ rest) = (w, (delimit w).length) := by
   induction w with
   | nil => rfl
   | cons b w ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
+    rw [delimit_cons, List.cons_append, List.cons_append,
       symbolReader.read_cons_of_some (q' := true) _ rfl,
       symbolReader.read_cons_of_some (q' := false) _ rfl, ih]
     simp [symbolReader, Nat.add_assoc]
@@ -124,20 +122,20 @@ private theorem inputSymbol_pair_inO :
       (encPair encNat (encList encUnary)) (encOption encUnary)
       (fun q => ((encList encUnary q.2).length + 1) * ((encNat q.1).length + 1) ^ 2)
       (fun q => (encPair encNat (encList encUnary) q).length) := by
-  obtain ⟨cN, hN, -⟩ := Internal.NormalForm.inO inputNext_inO
-  obtain ⟨cE, hE, -⟩ := Internal.NormalForm.inO inputEmit_inO
-  obtain ⟨cF, hF, -⟩ := Internal.NormalForm.inO (ComputableInO.const (encIn := encNat)
+  obtain ⟨cN, hN, -⟩ := inputNext_inO
+  obtain ⟨cE, hE, -⟩ := inputEmit_inO
+  obtain ⟨cF, hF, -⟩ := (ComputableInO.const (encIn := encNat)
     (encMid := encOption encUnary) none)
   let B (q : ℕ × List ℕ) := (encNat q.1).length
   let N (q : ℕ × List ℕ) := (encList encUnary q.2).length
   let K := 3 * cN + 3 * cE + 3
   let W (x : List ℕ) (j : ℕ) :=
-    ((x.map fun a => frame (encUnary a))[j]?.getD []).length
+    ((x.map fun a => delimit (encUnary a))[j]?.getD []).length
   have hW (x : List ℕ) (j : ℕ) (hj : j < x.length) : W x j = 2 * x[j] + 1 := by
     simp [W, hj, encUnary_apply]
   have hsum (x : List ℕ) : ∑ j ∈ Finset.range x.length, W x j = (encList encUnary x).length := by
     simpa [W, List.flatMap_def, encList, Function.comp_def] using
-      sum_length_getD (x.map fun a => frame (encUnary a))
+      sum_length_getD (x.map fun a => delimit (encUnary a))
   have hstate (q : ℕ × List ℕ) (j : ℕ) :
       (encNat (streamState q.1 inputNext q.2 j)).length ≤ B q := by
     rw [input_state]
@@ -145,9 +143,9 @@ private theorem inputSymbol_pair_inO :
   have helem (q : ℕ × List ℕ) (j : ℕ) (hj : j < q.2.length) : q.2[j] ≤ N q := by
     simpa only [encUnary_apply, List.length_replicate] using length_le_encList_of_mem encUnary
       (List.getElem_mem hj)
-  have hstream := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
+  have hstream := ComputableInTimeAndSpace.streamFold_pair_sum
     (encIn := encPair encNat (encList encUnary)) (encOut := encOption encUnary)
-    symbolReader (fun a => frame (encUnary a)) (fun a => frame_ne_nil _)
+    symbolReader (fun a => delimit (encUnary a)) (fun a => delimit_ne_nil _)
     (fun a rest => read_symbolReader _ _) Prod.fst Prod.snd (fun _ => rfl)
     hN hE hF
     (fun q => by simpa using (input_emission q.1 q.2).symm)
@@ -161,7 +159,7 @@ private theorem inputSymbol_pair_inO :
       rw [← Finset.mul_sum, ← Finset.mul_sum, hsum]
       ring
     let C := c * (cF + K + 2 * (cN + cE) + 16) + 1
-    refine ComputableInO.of_bounds (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h) C
+    refine ComputableInO.of_bounds h C
       (fun q => ?_) (fun q => ?_) (fun q => ?_)
     · let Z := (N q + 1) * (B q + 1) ^ 2
       have hb : B q + 1 ≤ (B q + 1) ^ 2 := Nat.le_self_pow two_ne_zero _

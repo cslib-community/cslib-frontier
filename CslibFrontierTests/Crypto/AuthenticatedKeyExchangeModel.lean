@@ -206,31 +206,31 @@ private def idlExposed : Idealization where
 honest partner returns the `error` (`none`) reply. -/
 theorem eval_deliver_exposed_false :
     (ProbComp.eval (challenger sampleProtocol 0 (some idlDefault)
-        (.deliver, encPair encBits encBits ([], [])) sRunning)).map Prod.fst =
+        (.deliver, encProd encBits encBits ([], [])) sRunning)).map Prod.fst =
       PMF.pure (encDeliverReply ⟨[], .finished, bob, none⟩) := by
   rw [challenger_deliver_of_running _ _ _ _ _ (mkInst alice bob .left .running [] none none)
-    (by rw [undelimit_encPair_encBits]; rfl) rfl
-    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, sampleProtocol])]
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, sampleProtocol])]
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   simp [sRunning, mkState, mkInst, sampleProtocol, idlDefault, effectiveKey, Challenger.isCorrupt]
 
 /-- Setting `Idealization.exposed` to a non-default predicate changes the returned `DeliverReply`
 from `none` (`error`) to `some [true, false]`. -/
 theorem eval_deliver_exposed_true :
     (ProbComp.eval (challenger sampleProtocol 0 (some idlExposed)
-        (.deliver, encPair encBits encBits ([], [])) sRunning)).map Prod.fst =
+        (.deliver, encProd encBits encBits ([], [])) sRunning)).map Prod.fst =
       PMF.pure (encDeliverReply ⟨[], .finished, bob, some [true, false]⟩) := by
   rw [challenger_deliver_of_running _ _ _ _ _ (mkInst alice bob .left .running [] none none)
-    (by rw [undelimit_encPair_encBits]; rfl) rfl
-    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, sampleProtocol])]
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, sampleProtocol])]
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   simp [sRunning, mkState, mkInst, sampleProtocol, idlExposed, effectiveKey]
 
 example :
     (ProbComp.eval (challenger sampleProtocol 0 (some idlExposed)
-        (.deliver, encPair encBits encBits ([], [])) sRunning)).map Prod.fst ≠
+        (.deliver, encProd encBits encBits ([], [])) sRunning)).map Prod.fst ≠
       (ProbComp.eval (challenger sampleProtocol 0 (some idlDefault)
-        (.deliver, encPair encBits encBits ([], [])) sRunning)).map Prod.fst := by
+        (.deliver, encProd encBits encBits ([], [])) sRunning)).map Prod.fst := by
   rw [eval_deliver_exposed_true, eval_deliver_exposed_false]
   intro h
   have hmem : encDeliverReply ⟨[], .finished, bob, some [true, false]⟩ ∈

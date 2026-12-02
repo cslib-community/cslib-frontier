@@ -25,12 +25,12 @@ example : listXor 0 [[true], [false, true]] = [] := by decide
 
 example : ComputableInPolyTime (fun p : ℕ × List (List Bool) =>
     listXor (p.1 + 1) (p.2.reverse ++ [[true]]))
-    (encPair encUnary (encList encBits)) encBits := by fun_prop
+    (encProd encUnary (encList encBits)) encBits := by fun_prop
 
 -- The same collection program accepts rows represented as framed Boolean lists.
 example : ComputableInPolyTime (fun p : ℕ × List (List Bool) =>
     listXor (p.1 + 1) (p.2.map fun row => row.reverse))
-    (encPair encUnary (encList (encList encBool))) encBits := by polytime
+    (encProd encUnary (encList (encList encBool))) encBits := by polytime
 
 private def candidate (index : ℕ) (seed : List Bool) : List Bool :=
   seed ++ [decide (index = 0)]
@@ -49,10 +49,10 @@ example : GeneratorXor.generate 2 2 0 candidate [true] = [] := by decide
 
 example (generator : ℕ → ℕ → List Bool → List Bool)
     (hgenerator : ComputableInPolyTime (fun p => generator p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits) :
+      (encProd (encProd encUnary encUnary) encBits) encBits) :
     ComputableInPolyTime (fun p : ℕ × List Bool =>
       GeneratorXor.generate (p.1 + 1) (p.1 + 2) (p.1 + 3) (generator p.1) p.2.reverse)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   fail_if_success (clear hgenerator; polytime)
   polytime
 
@@ -60,15 +60,15 @@ example (generator : ℕ → ℕ → List Bool → List Bool)
 example : ComputableInPolyTime (fun p : ℕ × List Bool =>
     listXor (p.1 + 3) ((List.range (p.1 + 1)).map fun i =>
       listRow (p.1 + 2) i p.2 ++ [decide (i = 0)]))
-    (encPair encUnary encBits) encBits := by fun_prop
+    (encProd encUnary encBits) encBits := by fun_prop
 
 example (generator : ℕ → ℕ → List Bool → List Bool)
     (adversary : ℕ → List Bool → ProbComp Bool)
     (hgenerator : ComputableInPolyTime (fun p => generator p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits)
-    (hadversary : IsPPTOn (encPair encUnary encBits) encBool
+      (encProd (encProd encUnary encUnary) encBits) encBits)
+    (hadversary : IsPPTOn (encProd encUnary encBits) encBool
       (fun p => adversary p.1 p.2)) :
-    IsPPTOn (encPair encUnary encBits) encBool (fun p : ℕ × List Bool =>
+    IsPPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
       GeneratorXor.test (p.1 + 1) (p.1 + 2) (p.1 + 3) (generator p.1) p.1
         (adversary p.1) p.2.reverse) := by
   fail_if_success (clear hgenerator; ppt)
@@ -77,9 +77,9 @@ example (generator : ℕ → ℕ → List Bool → List Bool)
 
 -- Framed challenges and nested preparation still use the public certificate.
 example (adversary : ℕ → List Bool → ProbComp Bool)
-    (hadversary : IsPPTOn (encPair encUnary encBits) encBool
+    (hadversary : IsPPTOn (encProd encUnary encBits) encBool
       (fun p => adversary p.1 p.2)) :
-    IsPPTOn (encPair encUnary (encList encBool)) encBool (fun p : ℕ × List Bool =>
+    IsPPTOn (encProd encUnary (encList encBool)) encBool (fun p : ℕ × List Bool =>
       GeneratorXor.test (p.1 + 1) 2 3 (fun i seed => seed ++ [decide (i = p.1)]) 0
         (adversary p.1) (p.2.reverse ++ [false])) := by ppt
 

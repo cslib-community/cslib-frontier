@@ -125,15 +125,15 @@ unary {name}`encUnary`:
 ([false, true, true], [true, true, true, true, true, true])
 ```
 
-Compound encodings are built from {name}`encPair`, {name}`encList`, {name}`encOption`,
+Compound encodings are built from {name}`encProd`, {name}`encList`, {name}`encOption`,
 {name}`encSum` and {name}`encBits` (the identity embedding on `List Bool`). To pair two words
-injectively without losing where the first ends, {name}`encPair` self-delimits its first argument
+injectively without losing where the first ends, {name}`encProd` self-delimits its first argument
 by prefixing each of its bits with `true` and appending a terminating `false` (here `[false]`
 becomes `[true, false, false]`), then appends the second argument unframed (`encNat 6 =
 [false, true, true]`):
 
 ```lean (name := evalPairLayout)
-#eval encPair encBool encNat (false, 6)
+#eval encProd encBool encNat (false, 6)
 ```
 ```leanOutput evalPairLayout
 [true, false, false, false, true, true]
@@ -159,7 +159,7 @@ enc_structure encThresholdQuery : ThresholdQuery where
 
 example (q : ThresholdQuery) :
     encThresholdQuery q =
-      encPair (encList encNat) encNat (q.items, q.bound) :=
+      encProd (encList encNat) encNat (q.items, q.bound) :=
   encThresholdQuery_apply q
 
 example : ComputableInPolyTime

@@ -433,12 +433,12 @@ variable (M)
 /-- The encoding of a Module-SIS input: the framed unary security parameter followed by the
 encoded module matrix (`encInput_apply`). -/
 def encInput : M.Input ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : M.Input ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : M.Input ↪ _).trans (encProd encUnary encBits)
 
 /-- The Module-SIS input layout. -/
 theorem encInput_apply (x : M.Input) :
-    M.encInput x = frame (encUnary x.secParam) ++ ModuleSIS.encodeMatrix x.matrix := by
-  simp [encInput, Input.words, encPair, encBits]
+    M.encInput x = delimit (encUnary x.secParam) ++ ModuleSIS.encodeMatrix x.matrix := by
+  simp [encInput, Input.words, encProd, encBits]
 
 /-- A Module-SIS solver for the family `M`: given the security parameter `κ` and a module matrix
 of the shape, degree and modulus of `M` at `κ`, it returns an integer polynomial vector.

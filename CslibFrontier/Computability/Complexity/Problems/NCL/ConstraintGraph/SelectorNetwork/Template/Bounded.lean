@@ -83,11 +83,11 @@ private theorem computableInPolyTime_boundaryPrefix (count : ℕ) :
     ComputableInPolyTime (fun bits : List Bool => fun i : Fin count => bits.getD i.val false)
       (encList encBool) (encFinFn count encBool) := by
   have hi : ComputableInPolyTime (fun p : List Bool × Fin count => p.2.val)
-      (encPair (encList encBool) (encFinEnum (Fin count))) encUnary :=
+      (encProd (encList encBool) (encFinEnum (Fin count))) encUnary :=
     (ComputableInPolyTime.of_finite (fun i : Fin count => i.val)).comp
       (ComputableInPolyTime.snd (encList encBool) (encFinEnum (Fin count)))
   have hread : ComputableInPolyTime (fun p : List Bool × Fin count => p.1.getD p.2.val false)
-      (encPair (encList encBool) (encFinEnum (Fin count))) encBool := by fun_prop
+      (encProd (encList encBool) (encFinEnum (Fin count))) encBool := by fun_prop
   exact (ComputableInPolyTime.mapWithInput (f := fun bits (i : Fin count) => bits.getD i.val false)
     (ComputableInPolyTime.const (List.finRange count)) hread).of_enc_eq
       fun bits => by simp only [encFinFn_apply, List.ofFn_eq_map]
@@ -99,7 +99,7 @@ private theorem boundary_length_le {budget : ℕ} (c : Bounded budget) :
 /-- Canonical private directions are polynomial-time at each fixed local arity budget. -/
 theorem computableInPolyTime_privateBits (budget : ℕ) :
     ComputableInPolyTime (fun p : Bounded budget × List Bool => p.1.val.privateBits p.2)
-      (encPair (encBounded budget) (encList encBool)) (encList encBool) := by
+      (encProd (encBounded budget) (encList encBool)) (encList encBool) := by
   let lookup : Bounded budget × (Fin (budget + 2) → Bool) → List Bool := fun p =>
     (Diagram.Replacement.innerList p.1.val.openSim).map fun e =>
       p.1.val.openSim.enc (fun x => p.2

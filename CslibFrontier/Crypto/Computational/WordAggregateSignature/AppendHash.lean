@@ -20,7 +20,7 @@ aggregate signature. This module defines that transform for `WordAggregateSignat
 keyed hash family `H`: the system parameter becomes the pair of the scheme's parameter and a hash
 key `d ← setupH n`, the aggregate signature becomes `(H d (pks, ms), sigAg)`, and verification
 also checks the hash. The pair `(pks, ms)` is hashed through the injective encoding
-`encPair (encList encBits) (encList encBits)`.
+`encProd (encList encBits) (encList encBits)`.
 
 Only correctness of the transform is proved here (`appendHash_correctOn`). Neither security
 statement of the exercise is proved: strong binding of `appendHash` from collision resistance of
@@ -55,7 +55,7 @@ private theorem computableInPolyTime_hash_comp {Param : Type} {Digest : Param �
     {encParam : Param ↪ List Bool} {encDigest : (d : Param) → Digest d ↪ List Bool}
     {H : (d : Param) → List Bool → Digest d}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
-      (encPair encParam encBits) encBits)
+      (encProd encParam encBits) encBits)
     {α : Type} {encIn : α ↪ List Bool} {key : α → Param} {word : α → List Bool}
     (hkey : ComputableInPolyTime key encIn encParam)
     (hword : ComputableInPolyTime word encIn encBits) :
@@ -73,23 +73,23 @@ def appendHash (S : WordAggregateSignatureScheme) {Param : Type} {Digest : Param
     (setupH : ℕ → ProbComp Param) (hsetupH : IsPPTOn encUnary encParam setupH)
     (H : (d : Param) → List Bool → Digest d)
     (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
-      (encPair encParam encBits) encBits) :
+      (encProd encParam encBits) encBits) :
     WordAggregateSignatureScheme where
   setup n := do
     let param ← S.setup n
     let d ← setupH n
-    return encPair encBits encParam (param, d)
+    return encProd encBits encParam (param, d)
   setup_ppt := by ppt
   base := S.base
   aggregate param' pks ms sigs := do
     let (param, d) := (Decoder.bits.pair decParam).decode param'
     let sigAg ← S.aggregate param pks ms sigs
-    let h := encDigest d (H d (encPair (encList encBits) (encList encBits) (pks, ms)))
-    return encPair encBits encBits (h, sigAg)
+    let h := encDigest d (H d (encProd (encList encBits) (encList encBits) (pks, ms)))
+    return encProd encBits encBits (h, sigAg)
   aggregate_ppt := by
     have hdec := (Decoder.bits.pair decParam).computableInPolyTime
-    let input := encPair encBits
-      (encPair (encList encBits) (encPair (encList encBits) (encList encBits)))
+    let input := encProd encBits
+      (encProd (encList encBits) (encProd (encList encBits) (encList encBits)))
     have hid := ComputableInPolyTime.id' (encIn := input)
     have hdecoded := hdec.comp hid.fst'
     have hprepare := hdecoded.fst'.prod hid.snd'
@@ -99,11 +99,11 @@ def appendHash (S : WordAggregateSignatureScheme) {Param : Type} {Digest : Param
     have hhash := hH.comp (hdecoded.snd'.prod hword)
     have hresult : ComputableInPolyTime
         (fun q : (List Bool × List (List Bool) × List (List Bool) × List (List Bool)) ×
-          List Bool => encPair encBits encBits
+          List Bool => encProd encBits encBits
             (encDigest ((Decoder.bits.pair decParam).decode q.1.1).2
               (H ((Decoder.bits.pair decParam).decode q.1.1).2
-                (encPair (encList encBits) (encList encBits) (q.1.2.1, q.1.2.2.1))), q.2))
-        (encPair input encBits) encBits := by
+                (encProd (encList encBits) (encList encBits) (q.1.2.1, q.1.2.2.1))), q.2))
+        (encProd input encBits) encBits := by
       exact ComputableInPolyTime.encoding_comp
         ((hhash.comp (ComputableInPolyTime.fst input encBits)).prod
           (ComputableInPolyTime.snd input encBits))
@@ -111,7 +111,7 @@ def appendHash (S : WordAggregateSignatureScheme) {Param : Type} {Digest : Param
   aggregateVerify param' pks ms sigAg' :=
     let (param, d) := (Decoder.bits.pair decParam).decode param'
     let (h, sigAg) := (Decoder.bits.pair Decoder.bits).decode sigAg'
-    (h == encDigest d (H d (encPair (encList encBits) (encList encBits) (pks, ms)))) &&
+    (h == encDigest d (H d (encProd (encList encBits) (encList encBits) (pks, ms)))) &&
       S.aggregateVerify param pks ms sigAg
   aggregateVerify_polyTime := by
     have hdecP := (Decoder.bits.pair decParam).computableInPolyTime
@@ -127,7 +127,7 @@ theorem appendHash_correctOn (S : WordAggregateSignatureScheme) {Param : Type}
     (setupH : ℕ → ProbComp Param) (hsetupH : IsPPTOn encUnary encParam setupH)
     (H : (d : Param) → List Bool → Digest d)
     (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
-      (encPair encParam encBits) encBits)
+      (encProd encParam encBits) encBits)
     {bound : ℕ → ℕ → Prop} (hS : S.CorrectOn bound) :
     (S.appendHash encParam decParam encDigest setupH hsetupH H hH).CorrectOn bound := by
   intro n param' hparam' pks ms sigs h₁ h₂ hb hv sigAg' hmem

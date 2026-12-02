@@ -83,7 +83,7 @@ theorem exists_runFrom_counterGate {p q r m : ℕ} (M : MultiTapeTM k Bool Q)
     let params := QueryGate.gateParams (s := 2 ^ m)
       (⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩ : Context) x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.counterGateExtension (by positivity : 0 < 2 ^ m)
         (Packed.packBits hb) (Packed.unpackBits hb) f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true := by
@@ -112,7 +112,7 @@ theorem exists_runFrom_gateExtension {p q r m : ℕ} [Fact p.Prime]
     let params := QueryGate.gateParams (s := 2 ^ m)
       (⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩ : Context) x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
         f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true := by

@@ -83,7 +83,7 @@ end
 -- Registered parameterized routines stay folded during composition in either tactic.
 example : IsPPT encBits (fun n input => sampleWithPrefix (n + 1) (input ++ input)) := by ppt
 
-example : IsPPTOn (encPair encUnary encBits) encBits
+example : IsPPTOn (encProd encUnary encBits) encBits
     (fun input => sampleWithPrefix (input.1 + 1) (input.2 ++ input.2)) := by fun_prop
 
 example : IsPPT encBits (fun n input => sampleWithPrefix (n + 1) (input ++ input)) := by fun_prop

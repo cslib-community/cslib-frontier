@@ -29,11 +29,15 @@ Checked finite examples for `CslibFrontier.GameTheory.Contract.CombinatorialAgen
   `POU ≤ 2` (`orTech_pou_le_two`), and explicit `19 / 13` lower bound at `n = 2`.
 * Anonymous non-convex/non-concave example (`Exercise 23.5`): first-best welfare skips `k = 1`
   everywhere while hidden-action agency strictly prefers `k = 1` at `v = 5`.
+* Noiseless strictly monotone boundary witness (`t = (0, 1 / 4, 1)` on `Fin 2`, `c = 1`):
+  `firstBestWelfare > 0` while `agencyPrincipalUtility = 0` at `v = 5 / 2`, so
+  `priceOfUnaccountability t (fun _ => 1) = ⊤`.
 -/
 
 namespace CslibFrontierTests.GameTheory.CombinatorialAgency
 
 open Cslib.GameTheory Cslib.GameTheory.Contract
+open scoped ENNReal
 
 /-! ### Noisy AND witnesses (`γ = 1 / 4`, `c = 1`) -/
 
@@ -93,8 +97,8 @@ example :
 
 /-- Exact Price of Unaccountability values for `n = 2` and `n = 3` at `γ = 1 / 4`. -/
 example :
-    priceOfUnaccountability (andTech 2 (1 / 4)) (fun _ => 1) = 11 / 3 ∧
-      priceOfUnaccountability (andTech 3 (1 / 4)) (fun _ => 1) = 29 / 3 := by
+    priceOfUnaccountability (andTech 2 (1 / 4)) (fun _ => 1) = ENNReal.ofReal (11 / 3) ∧
+      priceOfUnaccountability (andTech 3 (1 / 4)) (fun _ => 1) = ENNReal.ofReal (29 / 3) := by
   rw [andTech_pou_eq (by omega) (by norm_num) (by norm_num) zero_lt_one,
     andTech_pou_eq (by omega) (by norm_num) (by norm_num) zero_lt_one]
   norm_num
@@ -167,13 +171,9 @@ example :
 
 /-- Two-agent OR (`γ = 1 / 4`) satisfies `19 / 13 ≤ POU ≤ 2`. -/
 example :
-    19 / 13 ≤ priceOfUnaccountability (orTech 2 (1 / 4)) (fun _ => 1) ∧
+    ENNReal.ofReal (19 / 13) ≤ priceOfUnaccountability (orTech 2 (1 / 4)) (fun _ => 1) ∧
       priceOfUnaccountability (orTech 2 (1 / 4)) (fun _ => 1) ≤ 2 := by
-  have htpos : ∀ s, 0 < orTech 2 (1 / 4) s := fun s =>
-    orTech_pos (by omega) (by norm_num) (by norm_num) s
-  have hc_nn : ∀ _ : Fin 2, (0 : ℝ) ≤ 1 := fun _ => by norm_num
-  have hle := le_priceOfUnaccountability (orTech 2 (1 / 4)) (fun _ => 1) htpos hc_nn
-    (v := 52 / 9) (by norm_num)
+  have hle := le_priceOfUnaccountability (orTech 2 (1 / 4)) (fun _ => 1) (v := 52 / 9) (by norm_num)
   have hsw : (133 : ℝ) / 36 ≤ firstBestWelfare (orTech 2 (1 / 4)) (fun _ => 1) (52 / 9) := by
     rw [firstBestWelfare_anon (t := orTech 2 (1 / 4)) (f := orProb 2 (1 / 4)) (orTech_eq 2 (1 / 4))]
     calc
@@ -198,11 +198,13 @@ example :
   refine ⟨?_,
     orTech_pou_le_two (n := 2) (γ := 1 / 4) (by omega) (by norm_num) (by norm_num) zero_lt_one⟩
   calc
-    (19 : ℝ) / 13 = (133 / 36) / (91 / 36) := by norm_num
-    _ ≤ firstBestWelfare (orTech 2 (1 / 4)) (fun _ => 1) (52 / 9) /
-        agencyPrincipalUtility (orTech 2 (1 / 4)) (fun _ => 1) (52 / 9) := by
+    ENNReal.ofReal (19 / 13) = ENNReal.ofReal ((133 / 36) / (91 / 36)) := by norm_num
+    _ = ENNReal.ofReal (133 / 36) / ENNReal.ofReal (91 / 36) :=
+      ENNReal.ofReal_div_of_pos (by norm_num)
+    _ ≤ ENNReal.ofReal (firstBestWelfare (orTech 2 (1 / 4)) (fun _ => 1) (52 / 9)) /
+        ENNReal.ofReal (agencyPrincipalUtility (orTech 2 (1 / 4)) (fun _ => 1) (52 / 9)) := by
       rw [hu]
-      exact div_le_div_of_nonneg_right hsw (by norm_num)
+      exact ENNReal.div_le_div_right (ENNReal.ofReal_le_ofReal hsw) _
     _ ≤ priceOfUnaccountability (orTech 2 (1 / 4)) (fun _ => 1) := hle
 
 /-- Three-agent OR (`γ = 1 / 4`) uniquely optimizes each cardinality `0..3` at `v = 5..3000`. -/
@@ -249,5 +251,49 @@ example :
     · norm_num [mismatchProb, anonOptPayment_eq]
     · exact absurd rfl hne
     · norm_num [mismatchProb, anonOptPayment_eq]
+
+/-! ### Noiseless strictly monotone boundary witness (`POU = ⊤`) -/
+
+/-- A noiseless strictly monotone two-agent technology (`t(0) = 0`, `t(1) = 1 / 4`, `t(2) = 1`)
+with unit costs has positive first-best welfare (`1 / 2`) but zero hidden-action principal utility
+at `v = 5 / 2`, so `priceOfUnaccountability t (fun _ => 1) = ⊤`. -/
+example :
+    let noiselessProb : ℕ → ℝ := fun k => match k with | 0 => 0 | 1 => 1 / 4 | _ => 1
+    let noiselessTech : (Fin 2 → Bool) → ℝ := fun a => noiselessProb (countTrue a)
+    IsStrictlyMonotone noiselessTech ∧
+      (∀ a, 0 ≤ noiselessTech a ∧ noiselessTech a ≤ 1) ∧
+      priceOfUnaccountability noiselessTech (fun _ => 1) = ⊤ := by
+  intro noiselessProb noiselessTech
+  refine ⟨?_, ?_, ?_⟩
+  · rw [isStrictlyMonotone_iff_marginalContrib_pos]
+    intro i a
+    have hupd : Function.update a i true i = true := Function.update_self i true a
+    rw [← marginalContrib_update noiselessTech i a true,
+      anon_marginalContrib (t := noiselessTech) (f := noiselessProb) (fun _ => rfl) hupd]
+    have hpos : 0 < countTrue (Function.update a i true) := countTrue_pos_of_true hupd
+    have hle : countTrue (Function.update a i true) ≤ 2 := countTrue_le _
+    interval_cases countTrue (Function.update a i true) <;> norm_num [noiselessProb]
+  · intro a
+    have hle : countTrue a ≤ 2 := countTrue_le a
+    dsimp [noiselessTech]
+    interval_cases countTrue a <;> norm_num [noiselessProb]
+  · have hsw : (1 : ℝ) / 2 ≤ firstBestWelfare noiselessTech (fun _ => 1) (5 / 2) := by
+      rw [firstBestWelfare_anon (t := noiselessTech) (f := noiselessProb) (fun _ => rfl)]
+      calc
+        (1 : ℝ) / 2 = noiselessProb 2 * (5 / 2) - ((2 : ℕ) : ℝ) * 1 := by
+          norm_num [noiselessProb]
+        _ ≤ _ := Finset.le_sup'
+          (fun k => noiselessProb k * (5 / 2) - (k : ℝ) * 1)
+          (Finset.mem_range.mpr (by decide : 2 < 2 + 1))
+    have hu : agencyPrincipalUtility noiselessTech (fun _ => 1) (5 / 2) ≤ 0 := by
+      rw [agencyPrincipalUtility_anon (t := noiselessTech) (f := noiselessProb) (fun _ => rfl)]
+      refine Finset.sup'_le ⟨0, Finset.mem_range.mpr (by omega)⟩ _ fun k hk => ?_
+      have hkle : k ≤ 2 := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
+      interval_cases k <;> norm_num [noiselessProb, anonOptPayment_eq]
+    have htop : ENNReal.ofReal (firstBestWelfare noiselessTech (fun _ => 1) (5 / 2)) /
+        ENNReal.ofReal (agencyPrincipalUtility noiselessTech (fun _ => 1) (5 / 2)) = ⊤ := by
+      rw [ENNReal.ofReal_of_nonpos hu,
+        ENNReal.div_zero (ENNReal.ofReal_pos.mpr (by linarith)).ne']
+    exact top_le_iff.mp (htop ▸ le_priceOfUnaccountability noiselessTech (fun _ => 1) (by norm_num))
 
 end CslibFrontierTests.GameTheory.CombinatorialAgency

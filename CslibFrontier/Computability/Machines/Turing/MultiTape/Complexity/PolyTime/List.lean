@@ -249,7 +249,7 @@ private theorem length_encList_flatten_le (enc : α ↪ List Bool) (l : List (Li
   induction l with
   | nil => simp
   | cons a l ih =>
-    simp only [List.flatten_cons, encList_append, List.length_append, encList_cons, length_frame]
+    simp only [List.flatten_cons, encList_append, List.length_append, encList_cons, length_delimit]
     lia
 
 /-- Concatenating a list of lists is polynomial-time. -/

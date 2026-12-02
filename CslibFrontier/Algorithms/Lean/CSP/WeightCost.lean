@@ -725,7 +725,7 @@ theorem length_encIntFactorRecord_le (rec : IntFactorRecord) {VBits WBits : ℕ}
     (hw : ∀ z ∈ rec.entries, z.natAbs.size + 1 ≤ WBits) :
     (encIntFactorRecord rec).length ≤
       2 * (rec.scope.length * (2 * VBits + 1)) + 1 + rec.entries.length * (2 * WBits + 1) := by
-  rw [encIntFactorRecord_apply, length_encPair]
+  rw [encIntFactorRecord_apply, length_encProd]
   dsimp only
   have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
     length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)
@@ -740,7 +740,7 @@ theorem length_encRatFactorRecord_le (rec : RatFactorRecord) {VBits RBits : ℕ}
     (hq : ∀ q ∈ rec.entries, (encRat q).length ≤ RBits) :
     (encRatFactorRecord rec).length ≤
       2 * (rec.scope.length * (2 * VBits + 1)) + 1 + rec.entries.length * (2 * RBits + 1) := by
-  rw [encRatFactorRecord_apply, length_encPair]
+  rw [encRatFactorRecord_apply, length_encProd]
   dsimp only
   have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
     length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)
@@ -755,7 +755,7 @@ theorem length_encModFactorRecord_le (rec : ModFactorRecord) {VBits : ℕ}
     (encModFactorRecord rec).length ≤
       2 * rec.modulus.size + 1 + 2 * (rec.scope.length * (2 * VBits + 1)) + 1 +
         rec.entries.length * (2 * rec.modulus.size + 1) := by
-  rw [encModFactorRecord_apply, length_encPair, length_encPair]
+  rw [encModFactorRecord_apply, length_encProd, length_encProd]
   dsimp only
   have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
     length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)

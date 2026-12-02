@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import CslibFrontier.Probability.Minimax.Value
 public import Mathlib.Algebra.Order.Floor.Semiring
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
@@ -303,11 +304,7 @@ theorem sum_averageProb_mul_le_add_of_forall_exists_sum_le
     ∑ k, averageProb (prob (mwFactor (ε / 2)) (fun s i => M i (col s))) T k * M k j ≤ c + ε := by
   classical
   let q : StdSimplex ℝ J :=
-    { weights := Finsupp.equivFunOnFinite.symm (empirical col T)
-      nonneg := empirical_nonneg col T
-      total := by
-        rw [Finsupp.sum_fintype _ _ (by simp)]
-        exact sum_empirical col hT0 }
+    .ofFintype (empirical col T) (empirical_nonneg col T) (sum_empirical col hT0)
   obtain ⟨i, hi⟩ := h q
   have hi' : ∑ l, empirical col T l * M i l ≤ c := hi
   linarith [sum_averageProb_mul_le_sum_empirical_mul_add hM hε hε' hT0 hT hbr i j]

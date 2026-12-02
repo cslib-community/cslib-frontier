@@ -44,10 +44,10 @@ open ProbComp Turing.MultiTapeTM
 signed output. No fixed finite output type or finite-rank encoding is used. -/
 theorem isPPTOn_sampleCenteredBinomial :
     IsPPTOn encUnary encIntBin sampleCenteredBinomial :=
-  let e1 := encPair encUnary encUnary
+  let e1 := encProd encUnary encUnary
   let hcount := (isPPTOn_uniform_bool encUnary).countTrue .id'
   let hsub : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (p.1.2 : ℤ) - p.2)
-      (encPair e1 encUnary) encIntBin := by fun_prop
+      (encProd e1 encUnary) encIntBin := by fun_prop
   hcount.bind_with ((hcount.preprocess (.fst encUnary encUnary)).bind_with hsub.isPPTOn)
 
 end Cslib.Probability

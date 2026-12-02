@@ -92,7 +92,7 @@ private theorem exists_uniformCircuitFamily_bias_of_mem_GapP {g : α → ℤ} (h
   let W₁ := padVerifier (fun a => p.eval (enc a).length) V₁
   let W₂ := padVerifier (fun a => q.eval (enc a).length) V₂
   let V := selectVerifier (fun x => !W₁ x) W₂
-  have hV : ComputableInPolyTime V (encPair enc encBits) encBool := by
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by
     dsimp only [V, W₁, W₂]
     fun_prop
   obtain ⟨F, hF⟩ := exists_uniformCircuitFamily hV

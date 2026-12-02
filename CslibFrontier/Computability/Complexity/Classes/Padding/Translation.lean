@@ -134,7 +134,7 @@ theorem computableInO_guard (hG : ComputableInPolyTime G encNat encNat) :
     ComputableInO (fun y : List Bool => decide (G (unpad y).length ≤ y.length))
       encBits encBool (fun y => y.length) fun y => y.length := by
   have hle : ComputableInPolyTime (fun p : ℕ × ℕ => decide (G p.1 ≤ p.2))
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
     ComputableInPolyTime.binary_le.comp
       ((hG.comp (.fst encNat encNat)).prod (.snd encNat encNat))
   have hlens := (ComputableInO.lengthNat.comp computableInO_unpad).prod ComputableInO.lengthNat

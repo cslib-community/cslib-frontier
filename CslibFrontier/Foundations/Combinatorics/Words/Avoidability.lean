@@ -415,6 +415,21 @@ theorem deleteLetters_eq_filter (X : Set A) [DecidablePred (· ∈ X)] (w : List
     · rw [deleteLetters_cons_of_not_mem ha]
       simp [ha, ih]
 
+/-- `deleteLetters` distributes over `List.flatMap`. -/
+theorem deleteLetters_flatMap (X : Set A) (f : B → List A) (l : List B) :
+    deleteLetters X (l.flatMap f) = l.flatMap fun b ↦ deleteLetters X (f b) := by
+  classical simp only [deleteLetters_eq_filter, List.filter_flatMap]
+
+/-- Deleting letters before a `flatMap` is the same as sending deleted letters to `[]`. -/
+theorem flatMap_deleteLetters (X : Set A) [DecidablePred (· ∈ X)] (f : A → List B) (l : List A) :
+    (deleteLetters X l).flatMap f = l.flatMap fun z ↦ if z ∈ X then [] else f z := by
+  induction l with
+  | nil => simp
+  | cons z l ih =>
+    by_cases hz : z ∈ X
+    · simp [deleteLetters_cons_of_mem hz, hz, ih]
+    · simp [deleteLetters_cons_of_not_mem hz, hz, ih]
+
 /-- Deleting `X` then `Y` equals deleting `X ∪ Y`. -/
 theorem deleteLetters_deleteLetters (X Y : Set A) (w : List A) :
     deleteLetters Y (deleteLetters X w) = deleteLetters (X ∪ Y) w := by
@@ -720,19 +735,13 @@ theorem reflects_append_singleton_of_isFreeSet {w : List A} {X : Set A} (hX : Is
     simp [δL, δR, hSL_iff_SR y z hyz]
   have htel := flatMap_telescoping w hw hletter hadj
   have hflat_del : w.flatMap φ₀ = (deleteLetters X w).flatMap φ := by
-    have haux : ∀ l : List A, (∀ z ∈ l, z ∈ w) →
-        l.flatMap φ₀ = (deleteLetters X l).flatMap φ := by
-      intro l hl
-      induction l with
-      | nil => simp
-      | cons z zs ih =>
-        by_cases hzX : z ∈ X
-        · rw [deleteLetters_cons_of_mem hzX]
-          simp [φ₀, hzX, ih (fun u hu ↦ hl u (by simp [hu]))]
-        · rw [deleteLetters_cons_of_not_mem hzX]
-          simp only [List.flatMap_cons, φ₀, hzX, ↓reduceIte]
-          rw [hu_eq z (hl z (by simp)) hzX, ih (fun u hu ↦ hl u (by simp [hu]))]
-    exact haux w (fun _ hz ↦ hz)
+    classical
+    rw [flatMap_deleteLetters]
+    refine List.flatMap_congr fun z hz ↦ ?_
+    by_cases hzX : z ∈ X
+    · simp [φ₀, hzX]
+    · simp only [φ₀, hzX, ↓reduceIte]
+      exact (hu_eq z hz hzX).symm
   rw [hflat_del] at htel
   refine ⟨ψ, hψ_ne, ?_⟩
   let restTail : List B := if w.getLast hw ∈ SL then [] else [a]
@@ -1023,22 +1032,13 @@ theorem isFreeSetReducible_iff_exists_reflects_ziminWord {w : List A} :
         · have heq : (deleteLetters X w).flatMap (fun a ↦ unzeroWord (φ a)) =
               unzeroWord (w.flatMap φ) := by
             rw [unzeroWord, List.filterMap_flatMap]
-            have haux : ∀ l : List A,
-                (deleteLetters X l).flatMap (fun a ↦ unzeroWord (φ a)) =
-                  l.flatMap (fun a ↦ unzeroWord (φ a)) := by
-              intro l
-              induction l with
-              | nil => simp
-              | cons a as ihl =>
-                by_cases haX : a ∈ X
-                · rw [deleteLetters_cons_of_mem haX]
-                  have hz : unzeroWord (φ a) = [] := by
-                    have ha0 : φ a = [0] := haX
-                    rw [ha0]; rfl
-                  simp [List.flatMap_cons, hz, ihl]
-                · rw [deleteLetters_cons_of_not_mem haX]
-                  simp [List.flatMap_cons, ihl]
-            exact haux w
+            classical
+            rw [flatMap_deleteLetters]
+            refine List.flatMap_congr fun a _ ↦ ?_
+            split_ifs with haX
+            · have ha0 : φ a = [0] := haX
+              rw [ha0]; rfl
+            · rfl
           rw [heq, ← unzeroWord_ziminWord_succ]
           exact isInfix_unzeroWord hinf
       exact IsFreeSetReducible.delete_freeSet hX_free (ih href_del)

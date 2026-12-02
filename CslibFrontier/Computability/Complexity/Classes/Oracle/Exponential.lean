@@ -45,7 +45,7 @@ are sequenced by `Turing.MultiTapePTM.ComputesTidily.comp`, which charges the in
 
 In this way `NE ⊆ E ^ NP` (`Cslib.Complexity.NE_subset_ENP`): a problem in nondeterministic time
 `2 ^ O(n)` is decided on exponentially padded instances by a problem in `NP`
-(`Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`), so an exponential-time
+(`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`), so an exponential-time
 machine writes the padded instance and asks the `NP` oracle about it.
 
 ## Main definitions
@@ -188,17 +188,17 @@ theorem NP_subset_ENP : NP encBits ⊆ ENP encBits := fun A hA =>
 
 /-- **`NE ⊆ E ^ NP`**, by the standard padding argument. A problem decidable by a nondeterministic
 machine within time `O(2 ^ (k * n))` is decided on the padded instances
-`frame (enc a) ++ 1^{2 ^ ((k + 1) * n)}` by a problem `B ∈ NP`
-(`Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`). An exponential-time machine
+`delimit (enc a) ++ 1^{2 ^ ((k + 1) * n)}` by a problem `B ∈ NP`
+(`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`). An exponential-time machine
 writes the padded instance and asks `B` about it, with one request of length `2 ^ O(n)`
 (`Cslib.Complexity.preimage_mem_EWithOracle`). -/
 theorem NE_subset_ENP (enc : α ↪ List Bool) : NE enc ⊆ ENP enc := by
   intro A hA
   obtain ⟨k, hk⟩ := mem_NE_iff.mp hA
-  obtain ⟨B, hB, hAB⟩ := exists_mem_NP_frame_append_mem_iff_of_mem_NTIME hk
-  obtain ⟨d, S, hpad⟩ := exists_computableInO_frame_append_two_pow (enc := enc)
+  obtain ⟨B, hB, hAB⟩ := exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME hk
+  obtain ⟨d, S, hpad⟩ := exists_computableInO_delimit_append_two_pow (enc := enc)
     (f := fun n => (k + 1) * n) (by fun_prop) fun n => Nat.le_mul_of_pos_left n k.succ_pos
-  have hA_eq : A = (fun a => frame (enc a) ++
+  have hA_eq : A = (fun a => delimit (enc a) ++
       List.replicate (2 ^ ((k + 1) * (enc a).length)) true) ⁻¹' B :=
     Set.ext fun a => (hAB a _ (List.length_replicate.trans_ge (Nat.pow_le_pow_right two_pos
       (Nat.mul_le_mul_right _ k.le_succ)))).symm

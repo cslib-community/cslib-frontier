@@ -64,7 +64,7 @@ theorem isPPTOn_clippedTrial {α : Type} {input : α ↪ List Bool}
     {precision numerator : α → ℕ} {source : α → ProbComp (List Bool × Bool)}
     (hprecision : ComputableInPolyTime precision input encUnary)
     (hnumerator : ComputableInPolyTime numerator input encUnary)
-    (hsource : IsPPTOn input (encPair encBits encBool) source) :
+    (hsource : IsPPTOn input (encProd encBits encBool) source) :
     IsPPTOn input encBool (fun a => clippedTrial (precision a) (numerator a) (source a)) := by
   unfold clippedTrial
   ppt
@@ -77,7 +77,7 @@ theorem isPPTOn_selectSlope {α : Type} {input : α ↪ List Bool}
     (hconfidence : ComputableInPolyTime confidence input encUnary)
     (htolerance : ComputableInPolyTime inverseTolerance input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary)
-    (hsource : IsPPTOn input (encPair encBits encBool) source) :
+    (hsource : IsPPTOn input (encProd encBits encBool) source) :
     IsPPTOn input encUnary (fun a =>
       selectSlope (confidence a) (inverseTolerance a) (precision a) (source a)) :=
   IsPPTOn.selectBest

@@ -554,7 +554,7 @@ theorem computableInPolyTime_stepEntryRows {A F : α → List (List ℤ)} {i j :
 @[fun_prop]
 theorem computableInPolyTime_stepRows :
     ComputableInPolyTime (fun p : List (List ℤ) × List (List ℤ) => stepRows p.1 p.2)
-      (encPair encIntTable encIntTable) encIntTable :=
+      (encProd encIntTable encIntTable) encIntTable :=
   computableInPolyTime_tabulateTable (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- Iterating `k` Bird stages on a list of rows is polynomial-time for a unary stage count `k`. -/

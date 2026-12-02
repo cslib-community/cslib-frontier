@@ -56,18 +56,18 @@ theorem IsOraclePPTOn.run_interpret_preprocess {Operation α β Caller State : T
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hhandler : IsPPTOn
-      (encPair input (encPair (encPair operationEncoding encBits) stateEncoding))
-      (encPair encBits stateEncoding)
+      (encProd input (encProd (encProd operationEncoding encBits) stateEncoding))
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ (ProbComp.eval (handler a request state)).support,
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsPPTOn input (encPair output stateEncoding) (fun a =>
+    IsPPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (handler a))
           (program (prepare a))).run (initial a)) := by

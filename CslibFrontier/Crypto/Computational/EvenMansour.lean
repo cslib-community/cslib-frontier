@@ -320,7 +320,7 @@ theorem evenMansourDecryptWord_ofFn {n : ℕ} {P_inv : List Bool → List Bool}
 @[program_certificate]
 theorem computableInPolyTime_evenMansourPreKeyWord :
     ComputableInPolyTime (fun p : List Bool × List Bool => evenMansourPreKeyWord p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold evenMansourPreKeyWord
   polytime
 
@@ -328,14 +328,14 @@ theorem computableInPolyTime_evenMansourPreKeyWord :
 @[program_certificate]
 theorem computableInPolyTime_evenMansourPostKeyWord :
     ComputableInPolyTime (fun p : List Bool × List Bool => evenMansourPostKeyWord p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   computableInPolyTime_evenMansourPreKeyWord
 
 /-- Splitting a `2 * n`-bit key into two `n`-bit keys is computable in polynomial time. -/
 @[program_certificate]
 theorem computableInPolyTime_splitTwoKeys :
     ComputableInPolyTime (fun p : ℕ × List Bool => splitTwoKeys p.1 p.2)
-      (encPair encUnary encBits) (encPair encBits encBits) := by
+      (encProd encUnary encBits) (encProd encBits encBits) := by
   unfold splitTwoKeys keyBlock
   polytime
 
@@ -345,7 +345,7 @@ theorem computableInPolyTime_evenMansourEncryptWord {P : List Bool → List Bool
     (hP : ComputableInPolyTime P encBits encBits) :
     ComputableInPolyTime
       (fun t : List Bool × List Bool × List Bool => evenMansourEncryptWord P t.1 t.2.1 t.2.2)
-      (encPair encBits (encPair encBits encBits)) encBits :=
+      (encProd encBits (encProd encBits encBits)) encBits :=
   computableInPolyTime_evenMansourPostKeyWord.comp
     (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)).prod
       (hP.comp (computableInPolyTime_evenMansourPreKeyWord.comp
@@ -358,21 +358,21 @@ theorem computableInPolyTime_evenMansourDecryptWord {P_inv : List Bool → List 
     (hP_inv : ComputableInPolyTime P_inv encBits encBits) :
     ComputableInPolyTime
       (fun t : List Bool × List Bool × List Bool => evenMansourDecryptWord P_inv t.1 t.2.1 t.2.2)
-      (encPair encBits (encPair encBits encBits)) encBits :=
+      (encProd encBits (encProd encBits encBits)) encBits :=
   (computableInPolyTime_evenMansourEncryptWord hP_inv).comp (by polytime :
     ComputableInPolyTime (fun t : List Bool × List Bool × List Bool => (t.2.1, t.1, t.2.2))
-      (encPair encBits (encPair encBits encBits)) (encPair encBits (encPair encBits encBits)))
+      (encProd encBits (encProd encBits encBits)) (encProd encBits (encProd encBits encBits)))
 
 private theorem computableInPolyTime_keyedEvenMansourEncryptWord {P : ℕ → List Bool → List Bool}
     (sub₁ sub₂ : ℕ → List Bool → List Bool)
     (hP : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hsub₁ : ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool => sub₁ t.1 t.2.1)
-      (encPair encUnary (encPair encBits encBits)) encBits)
+      (encProd encUnary (encProd encBits encBits)) encBits)
     (hsub₂ : ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool => sub₂ t.1 t.2.1)
-      (encPair encUnary (encPair encBits encBits)) encBits) :
+      (encProd encUnary (encProd encBits encBits)) encBits) :
     ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool =>
         evenMansourEncryptWord (P t.1) (sub₁ t.1 t.2.1) (sub₂ t.1 t.2.1) t.2.2)
@@ -387,7 +387,7 @@ is. -/
 @[program_certificate]
 theorem computableInPolyTime_evenMansourEncrypt {P : ℕ → List Bool → List Bool}
     (hP : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (fun t : ℕ × List Bool × List Bool => evenMansourEncrypt P t.1 t.2.1 t.2.2)
       (encKeyedInput encBits) encBits :=
   computableInPolyTime_keyedEvenMansourEncryptWord
@@ -400,7 +400,7 @@ is. -/
 @[program_certificate]
 theorem computableInPolyTime_evenMansourDecrypt {P_inv : ℕ → List Bool → List Bool}
     (hP_inv : ComputableInPolyTime (fun p : ℕ × List Bool => P_inv p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool => evenMansourDecrypt P_inv t.1 t.2.1 t.2.2)
       (encKeyedInput encBits) encBits :=
@@ -414,7 +414,7 @@ is. -/
 @[program_certificate]
 theorem computableInPolyTime_singleKeyEvenMansourEncrypt {P : ℕ → List Bool → List Bool}
     (hP : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool => singleKeyEvenMansourEncrypt P t.1 t.2.1 t.2.2)
       (encKeyedInput encBits) encBits :=
@@ -426,7 +426,7 @@ theorem computableInPolyTime_singleKeyEvenMansourEncrypt {P : ℕ → List Bool 
 @[program_certificate]
 theorem computableInPolyTime_singleKeyEvenMansourDecrypt {P_inv : ℕ → List Bool → List Bool}
     (hP_inv : ComputableInPolyTime (fun p : ℕ × List Bool => P_inv p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool => singleKeyEvenMansourDecrypt P_inv t.1 t.2.1 t.2.2)
       (encKeyedInput encBits) encBits :=
@@ -458,9 +458,9 @@ from polynomial-time inverse word permutations `P` and `P_inv`
 ([EvenMansour1997]; [BonehShoup2023], Section 4.7). -/
 @[expose] def evenMansourCipher (P P_inv : ℕ → List Bool → List Bool)
     (hP_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_inv_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P_inv p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_len : ∀ n block, block.length = n → (P n block).length = n)
     (hP_inv_len : ∀ n block, block.length = n → (P_inv n block).length = n)
     (hleft : ∀ n block, block.length = n → P_inv n (P n block) = block)
@@ -491,9 +491,9 @@ from polynomial-time inverse word permutations `P` and `P_inv`
 from polynomial-time inverse word permutations `P` and `P_inv` ([DunkelmanKellerShamir2012]). -/
 @[expose] def singleKeyEvenMansourCipher (P P_inv : ℕ → List Bool → List Bool)
     (hP_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_inv_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P_inv p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_len : ∀ n (block : List Bool), block.length = n → (P n block).length = n)
     (hP_inv_len : ∀ n (block : List Bool), block.length = n → (P_inv n block).length = n)
     (hleft : ∀ n (block : List Bool), block.length = n → P_inv n (P n block) = block)
@@ -541,9 +541,9 @@ private theorem ofList_evenMansourEncryptWord_permOfWordFamily
 `EvenMansour.evenMansourEquiv` with the split `n`-bit subkeys. -/
 theorem permEquiv_evenMansourCipher (P P_inv : ℕ → List Bool → List Bool)
     (hP_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_inv_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P_inv p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_len : ∀ n block, block.length = n → (P n block).length = n)
     (hP_inv_len : ∀ n block, block.length = n → (P_inv n block).length = n)
     (hleft : ∀ n block, block.length = n → P_inv n (P n block) = block)
@@ -563,9 +563,9 @@ theorem permEquiv_evenMansourCipher (P P_inv : ℕ → List Bool → List Bool)
 `EvenMansour.singleKeyEvenMansourEquiv`. -/
 theorem permEquiv_singleKeyEvenMansourCipher (P P_inv : ℕ → List Bool → List Bool)
     (hP_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_inv_poly : ComputableInPolyTime (fun p : ℕ × List Bool => P_inv p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hP_len : ∀ n block, block.length = n → (P n block).length = n)
     (hP_inv_len : ∀ n block, block.length = n → (P_inv n block).length = n)
     (hleft : ∀ n block, block.length = n → P_inv n (P n block) = block)

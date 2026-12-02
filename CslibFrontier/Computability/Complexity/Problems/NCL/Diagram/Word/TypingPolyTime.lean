@@ -67,7 +67,7 @@ private theorem typeRunData_data (sl : Slice) (cs : List Color) :
 
 private theorem computableInPolyTime_typeRunData :
     ComputableInPolyTime (fun p : Slice.Data × List Color => typeRunData p.1 p.2)
-      (encPair Slice.encData (encList encColor)) (encOption (encList encColor)) := by
+      (encProd Slice.encData (encList encColor)) (encOption (encList encColor)) := by
   unfold typeRunData
   fun_prop
 
@@ -75,7 +75,7 @@ private theorem computableInPolyTime_typeRunData :
 @[fun_prop]
 theorem Slice.computableInPolyTime_typeRun :
     ComputableInPolyTime (fun p : Slice × List Color => p.1.typeRun p.2)
-      (encPair encSlice (encList encColor)) (encOption (encList encColor)) := by
+      (encProd encSlice (encList encColor)) (encOption (encList encColor)) := by
   simpa only [Function.comp_def, typeRunData_data] using computableInPolyTime_typeRunData.comp
     ((Slice.computableInPolyTime_data.comp (ComputableInPolyTime.fst _ _)).prod
       (ComputableInPolyTime.snd _ _))
@@ -89,11 +89,11 @@ private theorem typeRun_eq_fold (w : Word) (cs : List Color) :
 
 private theorem computableInPolyTime_typeStep :
     ComputableInPolyTime (fun p : Option (List Color) × Slice => typeStep p.1 p.2)
-      (encPair (encOption (encList encColor)) encSlice) (encOption (encList encColor)) := by
+      (encProd (encOption (encList encColor)) encSlice) (encOption (encList encColor)) := by
   have hbody := Slice.computableInPolyTime_typeRun.comp
     (show ComputableInPolyTime (fun p : (Option (List Color) × Slice) × List Color => (p.1.2, p.2))
-      (encPair (encPair (encOption (encList encColor)) encSlice) (encList encColor))
-      (encPair encSlice (encList encColor)) by fun_prop)
+      (encProd (encProd (encOption (encList encColor)) encSlice) (encList encColor))
+      (encProd encSlice (encList encColor)) by fun_prop)
   have he (p : Option (List Color) × Slice) :
       p.1.elim none (fun cs => p.2.typeRun cs) = typeStep p.1 p.2 := by cases p.1 <;> rfl
   simpa only [he] using ComputableInPolyTime.optionElimWithInput
@@ -149,7 +149,7 @@ private theorem computableInPolyTime_typeFold :
   let _ : SizedListEncoding encSlice encWord := by unfold encWord; infer_instance
   have hs := computableInPolyTime_typeStep.comp
     (show ComputableInPolyTime (fun p : (Bool × Option (List Color)) × Slice => (p.1.2, p.2))
-      (encPair (encPair encBool encTypes) encSlice) (encPair encTypes encSlice) by fun_prop)
+      (encProd (encProd encBool encTypes) encSlice) (encProd encTypes encSlice) by fun_prop)
   exact ComputableInPolyTime.foldlWith_of_bounded_growth
     (step := fun (_ : Bool) state sl => typeStep state sl)
     (ComputableInPolyTime.const false) ComputableInPolyTime.id'

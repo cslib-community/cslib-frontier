@@ -404,7 +404,7 @@ theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
       have hc_br : (Cond.eq rTmp1 rZero).Holds z1 := by
         simp only [Cond.holds_eq, hz1T1, hzT.vis_none e.src hs_lt hgs, hz1T.consts.zero]
       obtain ⟨z2, ⟨ts, hts, hexs⟩, hz2S, hz2Idx⟩ :=
-        startCode_spec (w := w) g S z1 e.src hz1T hz1S hs_lt hgs hw
+        startCode_spec (w := w) g S z1 e.src hz1T hz1S hs_lt hw
       obtain ⟨z3, te, hexe, hcred_e, hz3S, hz3Idx⟩ :=
         exploreCode_spec (w := w) g (start S e.src) z2 hz2S rfl hw
       obtain ⟨z4, ⟨tf, htf, hexf⟩, hz4T, hz4Idx⟩ :=

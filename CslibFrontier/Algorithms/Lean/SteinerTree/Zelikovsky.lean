@@ -296,18 +296,13 @@ private theorem combine_node_threeRestricted {x ul ur : α} {l r : BinTree α}
       · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s h
         exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
           List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-  · have hsub_l : Zl ⊆ Z := fun s hs => List.mem_cons_of_mem _ (List.mem_append_left _ hs)
-    have hsub_r : Zr ⊆ Z := fun s hs => List.mem_cons_of_mem _ (List.mem_append_right _ hs)
-    have hulr : Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) ul ur :=
-      .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-    intro a ha b hb
-    rcases List.mem_append.mp ha with ha | ha <;> rcases List.mem_append.mp hb with hb | hb
-    · exact eqvGen_terminalEdges_mono hsub_l (hZl_c a ha b hb)
-    · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_l (hZl_c a ha ul hul))
-        (.trans _ _ _ hulr (eqvGen_terminalEdges_mono hsub_r (hZr_c ur hur b hb)))
-    · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c a ha ur hur))
-        (.trans _ _ _ (.symm _ _ hulr) (eqvGen_terminalEdges_mono hsub_l (hZl_c ul hul b hb)))
-    · exact eqvGen_terminalEdges_mono hsub_r (hZr_c a ha b hb)
+  · exact connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_append.mp hw).elim
+      (fun h => .trans _ _ _
+        (eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_left _ hs))
+          (hZl_c w h ul hul))
+        (.rel _ _ (by simp [ThreeStar.terminalEdges])))
+      (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_right _ hs))
+        (hZr_c w h ur hur))
 
 private theorem exists_binOpt3 {δ : α → α → ℕ} (B : BinTree α) :
     ∃ Z : List (ThreeStar α),
@@ -407,18 +402,10 @@ private theorem binOpt3_node_le_expand_left {δ : α → α → ℕ} (hdiag : �
         exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
           List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
     have hZ_c : Connects (Z.flatMap ThreeStar.terminalEdges)
-        (BinTree.node x (.leaf a) r).leaves := by
-      have hsub_r : Zr ⊆ Z := fun s hs => List.mem_cons_of_mem _ hs
-      have har : Relation.EqvGen (fun u v => (u, v) ∈ Z.flatMap ThreeStar.terminalEdges) a ur :=
-        .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-      intro u hu v hv
-      simp only [BinTree.leaves, List.singleton_append, List.mem_cons] at hu hv
-      rcases hu with rfl | hu <;> rcases hv with rfl | hv
-      · exact .refl _
-      · exact .trans _ _ _ har (eqvGen_terminalEdges_mono hsub_r (hZr_c ur hur v hv))
-      · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c u hu ur hur))
-          (.symm _ _ har)
-      · exact eqvGen_terminalEdges_mono hsub_r (hZr_c u hu v hv)
+        (BinTree.node x (.leaf a) r).leaves :=
+      connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_cons.mp hw).elim
+        (fun h => h ▸ .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges]))
+        (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ hs) (hZr_c w h ur hur))
     have hle : binOpt3 δ (.node x (.leaf a) r) ≤ δ a ur + binOpt3 δ r := by
       have h1 := binOpt3_le (δ := δ) hZ_m hZ_c
       have hc : threeRestrictedCost δ Z = δ a ur + binOpt3 δ r := by
@@ -487,17 +474,13 @@ private theorem binOpt3_node_le_expand_left {δ : α → α → ℕ} (hdiag : �
         .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
       have he2 : Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) ulr ur :=
         .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-      have hto_ulr : ∀ w ∈ (BinTree.node x (.node u ll lr) r).leaves,
-          Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) w ulr := by
-        intro w hw
-        rcases List.mem_append.mp hw with h12 | hr
-        · rcases List.mem_append.mp h12 with h1 | h2
-          · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_ll (hZll_c w h1 ull hull)) he1
-          · exact eqvGen_terminalEdges_mono hsub_lr (hZlr_c w h2 ulr hulr)
-        · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c w hr ur hur))
-            (.symm _ _ he2)
-      intro a ha b hb
-      exact .trans _ _ _ (hto_ulr a ha) (.symm _ _ (hto_ulr b hb))
+      refine connects_of_forall_eqvGen (c := ulr) fun w hw => ?_
+      rcases List.mem_append.mp hw with h12 | hr
+      · rcases List.mem_append.mp h12 with h1 | h2
+        · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_ll (hZll_c w h1 ull hull)) he1
+        · exact eqvGen_terminalEdges_mono hsub_lr (hZlr_c w h2 ulr hulr)
+      · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c w hr ur hur))
+          (.symm _ _ he2)
     have hle : binOpt3 δ (.node x (.node u ll lr) r) ≤
         (δ u ull + δ u ulr + δ u ur) + binOpt3 δ ll + binOpt3 δ lr + binOpt3 δ r := by
       have h1 := binOpt3_le (δ := δ) hZ_m hZ_c
@@ -600,251 +583,134 @@ private theorem exists_binTree_of_connects {δ : α → α → ℕ} (hdiag : ∀
         δ r₀ B.root + B.cost δ ≤ edgeCost δ F := by
   classical
   intro F r₀ R hRne hconn
+  -- Vertices of a tree built from a sub-instance lift to the vertices allowed for `F`.
+  have hlift_v {G : List (α × α)} {S : List α} {r w : α} (hG : G ⊆ F) (hS : S ⊆ R)
+      (hr : r = r₀ ∨ ∃ g ∈ F, r = g.1 ∨ r = g.2) :
+      (w = r ∨ w ∈ S ∨ ∃ g ∈ G, w = g.1 ∨ w = g.2) →
+        w = r₀ ∨ w ∈ R ∨ ∃ g ∈ F, w = g.1 ∨ w = g.2
+    | .inl rfl => hr.imp_right .inr
+    | .inr (.inl hw) => .inr (.inl (hS hw))
+    | .inr (.inr ⟨g, hg, hgw⟩) => .inr (.inr ⟨g, hG hg, hgw⟩)
+  have herase_lt {e} (he : e ∈ F) : (F.erase e).length < F.length :=
+    (Nat.lt_succ_self _).trans_eq (List.length_erase_add_one he)
   -- First check if some edge `e ∈ F` is redundant for `Connects F (r₀ :: R)`.
   by_cases hred : ∃ e ∈ F, Connects (F.erase e) (r₀ :: R)
   · obtain ⟨e, heF, hconn'⟩ := hred
-    have hlt : (F.erase e).length < F.length := by
-      rw [List.length_erase_of_mem heF]
-      exact Nat.sub_lt (List.length_pos_of_mem heF) Nat.one_pos
+    have : (F.erase e).length < F.length := herase_lt heF
     obtain ⟨B, hBl, hRl, hBv, hBc⟩ :=
       exists_binTree_of_connects hdiag hsymm htri (F.erase e) r₀ R hRne hconn'
-    have hcost_le : edgeCost δ (F.erase e) ≤ edgeCost δ F :=
-      List.Sublist.sum_le_sum (List.erase_sublist.map _) fun _ _ => Nat.zero_le _
-    exact ⟨B, hBl, hRl, fun v hv => (hBv v hv).imp id (fun h => h.imp id
-      fun ⟨f, hf, hfv⟩ => ⟨f, List.mem_of_mem_erase hf, hfv⟩), hBc.trans hcost_le⟩
-  · push Not at hred
-    -- Check if every `x ∈ R` equals `r₀`.
-    by_cases hall : ∀ x ∈ R, x = r₀
-    · obtain ⟨r₁, hr₁⟩ := List.exists_mem_of_ne_nil R hRne
-      have hr1_eq : r₁ = r₀ := hall r₁ hr₁
-      refine ⟨.leaf r₀, fun x hx => ?_, fun x hx => ?_, fun v hv => ?_, ?_⟩
-      · rw [List.mem_singleton.mp hx, ← hr1_eq]; exact hr₁
-      · rw [hall x hx]; exact List.mem_cons_self
-      · exact Or.inl (List.mem_singleton.mp hv)
-      · simp [BinTree.root, BinTree.cost, hdiag r₀]
-    · -- Some `x ∈ R` differs from `r₀`, so some edge `e ∈ F` touches `r₀`.
-      push Not at hall
-      obtain ⟨r₁, hr₁, hr₁_ne⟩ := hall
-      have htouch : ∃ e ∈ F, e.1 = r₀ ∨ e.2 = r₀ := by
-        have hrel := hconn r₁ (List.mem_cons_of_mem _ hr₁) r₀ List.mem_cons_self
-        have hboth : ∀ s t, Relation.EqvGen (fun p q => (p, q) ∈ F) s t →
-            s ≠ t → (∃ e ∈ F, e.1 = s ∨ e.2 = s) ∧ (∃ e ∈ F, e.1 = t ∨ e.2 = t) := by
-          intro s t hst
-          induction hst with
-          | rel p q hpq =>
-            exact fun _ => ⟨⟨(p, q), hpq, Or.inl rfl⟩, ⟨(p, q), hpq, Or.inr rfl⟩⟩
-          | refl => intro h; exact absurd rfl h
-          | symm _ _ _ ih'' => intro h; exact (ih'' h.symm).symm
-          | trans a' b' c' _ _ ih1 ih2 =>
-            intro hac
-            by_cases hab : a' = b'
-            · exact hab ▸ ih2 (hab ▸ hac)
-            · by_cases hbc : b' = c'
-              · exact hbc ▸ ih1 (hbc ▸ hac)
-              · exact ⟨(ih1 hab).1, (ih2 hbc).2⟩
-        exact (hboth r₁ r₀ hrel hr₁_ne).2
-      obtain ⟨e, heF, he_r₀⟩ := htouch
-      let v : α := if e.1 = r₀ then e.2 else e.1
-      have he_cost : δ r₀ v = δ e.1 e.2 := by
-        rcases he_r₀ with h1 | h2
-        · simp [v, h1]
-        · by_cases h1 : e.1 = r₀
-          · simp [v, h1]
-          · simp [v, h1, h2, hsymm]
-      have he_ends : (e.1 = r₀ ∧ e.2 = v) ∨ (e.1 = v ∧ e.2 = r₀) := by
-        rcases he_r₀ with h1 | h2
-        · exact Or.inl ⟨h1, by simp [v, h1]⟩
-        · by_cases h1 : e.1 = r₀
-          · exact Or.inl ⟨h1, by simp [v, h1]⟩
-          · exact Or.inr ⟨by simp [v, h1], h2⟩
-      let F' := F.erase e
-      have hF'_len : F'.length < F.length := by
-        rw [List.length_erase_of_mem heF]
-        exact Nat.sub_lt (List.length_pos_of_mem heF) Nat.one_pos
-      -- `F'` disconnects `r₀` from `v` (otherwise `F'` would still connect `r₀ :: R`).
-      have hdisc : ¬ Relation.EqvGen (fun x y => (x, y) ∈ F') r₀ v := by
-        intro hrv
-        apply hred e heF
-        intro a ha b hb
-        have hlift : ∀ x y, Relation.EqvGen (fun p q => (p, q) ∈ F) x y →
-            Relation.EqvGen (fun p q => (p, q) ∈ F') x y := by
-          intro x y hxy
-          induction hxy with
-          | rel p q hpq =>
-            by_cases hpqe : (p, q) = e
-            · rcases he_ends with ⟨h1, h2⟩ | ⟨h1, h2⟩
-              · have hp : p = r₀ := (congrArg Prod.fst hpqe).trans h1
-                have hq : q = v := (congrArg Prod.snd hpqe).trans h2
-                rw [hp, hq]; exact hrv
-              · have hp : p = v := (congrArg Prod.fst hpqe).trans h1
-                have hq : q = r₀ := (congrArg Prod.snd hpqe).trans h2
-                rw [hp, hq]; exact .symm _ _ hrv
-            · exact .rel _ _ ((List.mem_erase_of_ne hpqe).mpr hpq)
-          | refl => exact .refl _
-          | symm _ _ _ ih' => exact .symm _ _ ih'
-          | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
-        exact hlift a b (hconn a ha b hb)
-      -- Every vertex connected to `r₀` in `F` is connected in `F'` to either `r₀` or `v`.
-      have hsplit_comp : ∀ x, Relation.EqvGen (fun p q => (p, q) ∈ F) x r₀ →
-          Relation.EqvGen (fun p q => (p, q) ∈ F') x r₀ ∨
-          Relation.EqvGen (fun p q => (p, q) ∈ F') x v := by
-        have hinv : ∀ x y, Relation.EqvGen (fun p q => (p, q) ∈ F) x y →
-            ((Relation.EqvGen (fun p q => (p, q) ∈ F') x r₀ ∨
-              Relation.EqvGen (fun p q => (p, q) ∈ F') x v) ↔
-             (Relation.EqvGen (fun p q => (p, q) ∈ F') y r₀ ∨
-              Relation.EqvGen (fun p q => (p, q) ∈ F') y v)) := by
-          intro x y hxy
-          induction hxy with
-          | rel p q hpq =>
-            by_cases hpqe : (p, q) = e
-            · rcases he_ends with ⟨h1, h2⟩ | ⟨h1, h2⟩
-              · have hp : p = r₀ := (congrArg Prod.fst hpqe).trans h1
-                have hq : q = v := (congrArg Prod.snd hpqe).trans h2
-                rw [hp, hq]; exact iff_of_true (Or.inl (.refl _)) (Or.inr (.refl _))
-              · have hp : p = v := (congrArg Prod.fst hpqe).trans h1
-                have hq : q = r₀ := (congrArg Prod.snd hpqe).trans h2
-                rw [hp, hq]; exact iff_of_true (Or.inr (.refl _)) (Or.inl (.refl _))
-            · have hpq' : (p, q) ∈ F' := (List.mem_erase_of_ne hpqe).mpr hpq
-              constructor
-              · rintro (h | h)
-                · exact Or.inl (.trans _ _ _ (.symm _ _ (.rel _ _ hpq')) h)
-                · exact Or.inr (.trans _ _ _ (.symm _ _ (.rel _ _ hpq')) h)
-              · rintro (h | h)
-                · exact Or.inl (.trans _ _ _ (.rel _ _ hpq') h)
-                · exact Or.inr (.trans _ _ _ (.rel _ _ hpq') h)
-          | refl => exact Iff.rfl
-          | symm _ _ _ ih' => exact ih'.symm
-          | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-        intro x hx
-        exact (hinv x r₀ hx).mpr (Or.inl (.refl _))
-      -- Split `F'` into `F₁` (`r₀`'s component) and `F₂` (the rest, containing `v`'s component).
-      let pComp : α → Bool := fun x => decide (Relation.EqvGen (fun a b => (a, b) ∈ F') x r₀)
-      let F₁ := F'.filter fun g => pComp g.1
-      let F₂ := F'.filter fun g => !pComp g.1
-      let R₁ := R.filter pComp
-      let R₂ := R.filter fun x => !pComp x
-      have hF_cost : δ r₀ v + edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F := by
-        have hperm : F.Perm (e :: F') := List.perm_cons_erase heF
-        have hcostF : edgeCost δ F = δ r₀ v + edgeCost δ F' := by
-          have := (hperm.map fun g => δ g.1 g.2).sum_eq
-          simpa [edgeCost, he_cost] using this
-        have hcostF' : edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F' := by
-          have hfilt : ∀ L : List (α × α),
-              edgeCost δ (L.filter fun g => pComp g.1) +
-              edgeCost δ (L.filter fun g => !pComp g.1) = edgeCost δ L := by
-            intro L
-            induction L with
-            | nil => simp [edgeCost]
-            | cons g gs ihg =>
-              cases hpg : pComp g.1 <;>
-                simp only [List.filter_cons, hpg, Bool.not_false, Bool.not_true,
-                  ↓reduceIte, Bool.false_eq_true, edgeCost, List.map_cons,
-                  List.sum_cons] at ihg ⊢ <;>
-                omega
-          exact hfilt F'
-        omega
-      have hlift_F₁ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
-          Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ →
-          Relation.EqvGen (fun x y => (x, y) ∈ F₁) a b :=
-        fun _ _ hab ha => eqvGen_filter_component hab ha
-      have hlift_F₂ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
-          Relation.EqvGen (fun x y => (x, y) ∈ F') a v →
-          Relation.EqvGen (fun x y => (x, y) ∈ F₂) a b := by
-        intro a b hab ha
-        have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') a r₀ := fun har =>
-          hdisc (.trans _ _ _ (.symm _ _ har) ha)
-        exact eqvGen_filter_of_invariant (P := fun x => !pComp x)
-          (fun _ hg => congrArg (!·) (decide_eq_decide.mpr
-            ⟨fun h => .trans _ _ _ (.symm _ _ (.rel _ _ hg)) h,
-             fun h => .trans _ _ _ (.rel _ _ hg) h⟩))
-          hab (by simp [pComp, hnot])
-      have hconn₁ : Connects F₁ (r₀ :: R₁) := by
-        have hto : ∀ a ∈ r₀ :: R₁, Relation.EqvGen (fun x y => (x, y) ∈ F₁) a r₀ := by
-          intro a ha
-          rcases List.mem_cons.mp ha with rfl | ha'
-          · exact .refl _
-          · have ha_rel := of_decide_eq_true (List.mem_filter.mp ha').2
-            exact hlift_F₁ a r₀ ha_rel ha_rel
-        intro a ha b hb
-        exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
-      have hconn₂ : Connects F₂ (v :: R₂) := by
-        have hto : ∀ a ∈ v :: R₂, Relation.EqvGen (fun x y => (x, y) ∈ F₂) a v := by
-          intro a ha
-          rcases List.mem_cons.mp ha with rfl | ha'
-          · exact .refl _
-          · have haR : a ∈ R := (List.mem_filter.mp ha').1
-            have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') a r₀ := by
-              have h := (List.mem_filter.mp ha').2
-              simpa [pComp] using h
-            have hav := (hsplit_comp a (hconn a (List.mem_cons_of_mem _ haR) r₀
-              List.mem_cons_self)).resolve_left hnot
-            exact hlift_F₂ a v hav hav
-        intro a ha b hb
-        exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
-      have hR₂_ne : R₂ ≠ [] := by
-        intro hR₂0
-        apply hred e heF
-        have hto : ∀ a ∈ r₀ :: R, Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ := by
-          intro a ha
-          rcases List.mem_cons.mp ha with rfl | ha'
-          · exact .refl _
-          · by_contra hnot
-            have hmem : a ∈ R₂ := List.mem_filter.mpr ⟨ha', by simp [pComp, hnot]⟩
-            rw [hR₂0] at hmem
-            cases hmem
-        intro a ha b hb
-        exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
-      have hF₁_lt : F₁.length < F.length :=
-        (List.length_filter_le _ F').trans_lt hF'_len
-      have hF₂_lt : F₂.length < F.length :=
-        (List.length_filter_le _ F').trans_lt hF'_len
-      have hv_memF : ∃ f ∈ F, v = f.1 ∨ v = f.2 :=
-        ⟨e, heF, he_ends.elim (fun h => Or.inr h.2.symm) (fun h => Or.inl h.1.symm)⟩
-      obtain ⟨B₂, hB₂l, hR₂l, hB₂v, hB₂c⟩ :=
-        exists_binTree_of_connects hdiag hsymm htri F₂ v R₂ hR₂_ne hconn₂
-      have hB₂v' (w : α) (hw : w ∈ B₂.verts) :
-          w = r₀ ∨ w ∈ R ∨ ∃ g ∈ F, w = g.1 ∨ w = g.2 := by
-        rcases hB₂v w hw with rfl | hwR | ⟨g, hg, hgw⟩
-        · exact Or.inr (Or.inr hv_memF)
-        · exact Or.inr (Or.inl (List.mem_filter.mp hwR).1)
-        · exact Or.inr (Or.inr ⟨g, List.mem_of_mem_erase (List.mem_filter.mp hg).1, hgw⟩)
-      have htr := htri r₀ v B₂.root
-      by_cases hR₁0 : R₁ = []
-      · -- Subcase 1: all terminals lie in `R₂`.
-        refine ⟨B₂, fun x hx => (List.mem_filter.mp (hB₂l x hx)).1, fun x hx => ?_,
-          hB₂v', ?_⟩
-        · refine hR₂l x (List.mem_filter.mpr ⟨hx, ?_⟩)
-          cases hpx : pComp x with
-          | false => rfl
-          | true =>
-            have hmem : x ∈ R₁ := List.mem_filter.mpr ⟨hx, hpx⟩
-            rw [hR₁0] at hmem; cases hmem
-        · omega
-      · -- Subcase 2: both `R₁` and `R₂` are nonempty; combine at root `r₀`.
-        obtain ⟨B₁, hB₁l, hR₁l, hB₁v, hB₁c⟩ :=
-          exists_binTree_of_connects hdiag hsymm htri F₁ r₀ R₁ hR₁0 hconn₁
-        refine ⟨.node r₀ B₁ B₂, ?_, ?_, ?_, ?_⟩
-        · intro x hx
-          rcases List.mem_append.mp hx with h1 | h2
-          · exact (List.mem_filter.mp (hB₁l x h1)).1
-          · exact (List.mem_filter.mp (hB₂l x h2)).1
-        · intro x hx
-          cases hpx : pComp x with
-          | true => exact List.mem_append_left _ (hR₁l x (List.mem_filter.mpr ⟨hx, hpx⟩))
-          | false =>
-            exact List.mem_append_right _ (hR₂l x (List.mem_filter.mpr ⟨hx, by simp [hpx]⟩))
-        · intro w hw
-          rcases List.mem_cons.mp hw with rfl | hw'
-          · exact Or.inl rfl
-          · rcases List.mem_append.mp hw' with h1 | h2
-            · rcases hB₁v w h1 with rfl | hwR | ⟨g, hg, hgw⟩
-              · exact Or.inl rfl
-              · exact Or.inr (Or.inl (List.mem_filter.mp hwR).1)
-              · exact Or.inr (Or.inr ⟨g, List.mem_of_mem_erase (List.mem_filter.mp hg).1, hgw⟩)
-            · exact hB₂v' w h2
-        · change δ r₀ r₀ + (δ r₀ B₁.root + δ r₀ B₂.root + B₁.cost δ + B₂.cost δ) ≤ edgeCost δ F
-          rw [hdiag r₀]
-          omega
+    exact ⟨B, hBl, hRl, fun w hw => hlift_v List.erase_subset (fun _ => id) (.inl rfl) (hBv w hw),
+      hBc.trans (List.Sublist.sum_le_sum (List.erase_sublist.map _) fun _ _ => Nat.zero_le _)⟩
+  push Not at hred
+  -- If every `x ∈ R` equals `r₀`, a single leaf suffices.
+  by_cases hall : ∀ x ∈ R, x = r₀
+  · obtain ⟨r₁, hr₁⟩ := List.exists_mem_of_ne_nil R hRne
+    refine ⟨.leaf r₀, fun x hx => ?_, fun x hx => ?_, fun w hw => .inl (List.mem_singleton.mp hw),
+      by simp [BinTree.root, BinTree.cost, hdiag r₀]⟩
+    · rw [List.mem_singleton.mp hx, ← hall r₁ hr₁]; exact hr₁
+    · rw [hall x hx]; exact List.mem_cons_self
+  push Not at hall
+  obtain ⟨r₁, hr₁, hr₁_ne⟩ := hall
+  -- The last step of an `F`-path from `r₁` to `r₀ ≠ r₁` is an edge `e ∈ F` joining `r₀` and `v`.
+  obtain ⟨e, heF, v, he⟩ : ∃ e ∈ F, ∃ v, e = (r₀, v) ∨ e = (v, r₀) := by
+    have h := hconn r₁ (List.mem_cons_of_mem _ hr₁) r₀ List.mem_cons_self
+    rw [← Relation.reflTransGen_symmGen] at h
+    rcases h.cases_tail with h | ⟨c, -, h | h⟩
+    · exact absurd h.symm hr₁_ne
+    · exact ⟨_, h, c, .inr rfl⟩
+    · exact ⟨_, h, c, .inl rfl⟩
+  have hv_memF : v = r₀ ∨ ∃ g ∈ F, v = g.1 ∨ v = g.2 :=
+    .inr ⟨e, heF, by rcases he with rfl | rfl; exacts [.inr rfl, .inl rfl]⟩
+  let F' := F.erase e
+  have hF'_len : F'.length < F.length := herase_lt heF
+  have hF_cost : edgeCost δ F = δ r₀ v + edgeCost δ F' := by
+    have := ((List.perm_cons_erase heF).map fun g => δ g.1 g.2).sum_eq
+    rcases he with rfl | rfl <;> simpa [edgeCost, hsymm v r₀] using this
+  -- Every edge of `F` is an edge of `F'` or the edge `e` between `r₀` and `v`.
+  have hedge (p q : α) (hpq : (p, q) ∈ F) : (p, q) ∈ F' ∨ (p = r₀ ∧ q = v ∨ p = v ∧ q = r₀) := by
+    by_cases hpe : (p, q) = e
+    · subst hpe; exact .inr (by simpa using he)
+    · exact .inl ((List.mem_erase_of_ne hpe).mpr hpq)
+  have hcomp {x y z : α} (h : Relation.EqvGen (fun a b => (a, b) ∈ F') x y) :
+      Relation.EqvGen (fun a b => (a, b) ∈ F') x z ↔ Relation.EqvGen (fun a b => (a, b) ∈ F') y z :=
+    ⟨.trans _ _ _ (.symm _ _ h), .trans _ _ _ h⟩
+  -- `F'` disconnects `r₀` from `v` (otherwise `F'` would still connect `r₀ :: R`).
+  have hdisc : ¬ Relation.EqvGen (fun x y => (x, y) ∈ F') r₀ v := fun hrv =>
+    hred e heF fun a ha b hb => (Relation.EqvGen.equivalence _).eqvGen_iff.mp <|
+      (hconn a ha b hb).mono fun p q hpq => by
+        rcases hedge p q hpq with h | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        exacts [.rel _ _ h, hrv, .symm _ _ hrv]
+  -- Every terminal is connected in `F'` to `r₀` or to `v`: this property is invariant along `F`.
+  have hsplit (a : α) (ha : a ∈ r₀ :: R) : Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ ∨
+      Relation.EqvGen (fun x y => (x, y) ∈ F') a v := by
+    let C : α → Prop := fun x => Relation.EqvGen (fun x y => (x, y) ∈ F') x r₀ ∨
+      Relation.EqvGen (fun x y => (x, y) ∈ F') x v
+    have hC (p q : α) (hpq : (p, q) ∈ F) : C p = C q := propext <| by
+      rcases hedge p q hpq with h | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact or_congr (hcomp (.rel _ _ h)) (hcomp (.rel _ _ h))
+      · exact iff_of_true (.inl (.refl _)) (.inr (.refl _))
+      · exact iff_of_true (.inr (.refl _)) (.inl (.refl _))
+    exact (congrArg (Quot.lift C hC)
+      (Quot.eqvGen_sound (hconn a ha r₀ List.mem_cons_self))).mpr (.inl (.refl _))
+  -- Split `F'` into `F₁` (`r₀`'s component) and `F₂` (the rest, containing `v`'s component).
+  let pComp : α → Bool := fun x => decide (Relation.EqvGen (fun a b => (a, b) ∈ F') x r₀)
+  let F₁ := F'.filter fun g => pComp g.1
+  let F₂ := F'.filter fun g => !pComp g.1
+  let R₁ := R.filter pComp
+  let R₂ := R.filter fun x => !pComp x
+  have hF_cost : δ r₀ v + edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F := by
+    have := ((List.filter_append_perm (fun g => pComp g.1) F').map fun g => δ g.1 g.2).sum_eq
+    simp only [List.map_append, List.sum_append] at this
+    change edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F' at this
+    omega
+  have hconn₁ : Connects F₁ (r₀ :: R₁) := connects_of_forall_eqvGen (c := r₀) <|
+    List.forall_mem_cons.2 ⟨.refl _, fun a ha =>
+      have h := of_decide_eq_true (List.mem_filter.mp ha).2
+      eqvGen_filter_component h h⟩
+  have hconn₂ : Connects F₂ (v :: R₂) := by
+    refine connects_of_forall_eqvGen (c := v) fun a ha => ?_
+    have hav : Relation.EqvGen (fun x y => (x, y) ∈ F') a v := by
+      rcases List.mem_cons.mp ha with rfl | ha
+      · exact .refl _
+      obtain ⟨haR, hna⟩ := List.mem_filter.mp ha
+      exact (hsplit a (List.mem_cons_of_mem _ haR)).resolve_left (by simpa [pComp] using hna)
+    exact eqvGen_filter_of_invariant (P := fun x => !pComp x)
+      (fun _ hg => congrArg (!·) (decide_eq_decide.mpr (hcomp (.rel _ _ hg)))) hav
+      (by simpa [pComp] using fun h => hdisc ((hcomp h).mp hav))
+  have hR₂_ne : R₂ ≠ [] := fun hR₂0 => hred e heF <|
+    connects_of_forall_eqvGen (c := r₀) <| List.forall_mem_cons.2 ⟨.refl _, fun a ha => by
+      simpa [pComp] using List.filter_eq_nil_iff.mp hR₂0 a ha⟩
+  have hF₁_lt : F₁.length < F.length := (List.length_filter_le _ F').trans_lt hF'_len
+  have hF₂_lt : F₂.length < F.length := (List.length_filter_le _ F').trans_lt hF'_len
+  have hF₁F : F₁ ⊆ F := fun _ hg => List.mem_of_mem_erase (List.mem_filter.mp hg).1
+  have hF₂F : F₂ ⊆ F := fun _ hg => List.mem_of_mem_erase (List.mem_filter.mp hg).1
+  obtain ⟨B₂, hB₂l, hR₂l, hB₂v, hB₂c⟩ :=
+    exists_binTree_of_connects hdiag hsymm htri F₂ v R₂ hR₂_ne hconn₂
+  have htr := htri r₀ v B₂.root
+  by_cases hR₁0 : R₁ = []
+  · -- Subcase 1: all terminals lie in `R₂`.
+    refine ⟨B₂, fun x hx => (List.mem_filter.mp (hB₂l x hx)).1, fun x hx => hR₂l x ?_,
+      fun w hw => hlift_v hF₂F List.filter_sublist.subset hv_memF (hB₂v w hw), by omega⟩
+    exact List.mem_filter.mpr ⟨hx, by simpa using List.filter_eq_nil_iff.mp hR₁0 x hx⟩
+  · -- Subcase 2: both `R₁` and `R₂` are nonempty; combine at root `r₀`.
+    obtain ⟨B₁, hB₁l, hR₁l, hB₁v, hB₁c⟩ :=
+      exists_binTree_of_connects hdiag hsymm htri F₁ r₀ R₁ hR₁0 hconn₁
+    refine ⟨.node r₀ B₁ B₂, fun x hx => ?_, fun x hx => ?_, fun w hw => ?_, ?_⟩
+    · rcases List.mem_append.mp hx with h | h
+      · exact (List.mem_filter.mp (hB₁l x h)).1
+      · exact (List.mem_filter.mp (hB₂l x h)).1
+    · cases hpx : pComp x with
+      | true => exact List.mem_append_left _ (hR₁l x (List.mem_filter.mpr ⟨hx, hpx⟩))
+      | false =>
+        exact List.mem_append_right _ (hR₂l x (List.mem_filter.mpr ⟨hx, by simp [hpx]⟩))
+    · rcases List.mem_cons.mp hw with rfl | hw
+      · exact .inl rfl
+      rcases List.mem_append.mp hw with h | h
+      · exact hlift_v hF₁F List.filter_sublist.subset (.inl rfl) (hB₁v w h)
+      · exact hlift_v hF₂F List.filter_sublist.subset hv_memF (hB₂v w h)
+    · change δ r₀ r₀ + (δ r₀ B₁.root + δ r₀ B₂.root + B₁.cost δ + B₂.cost δ) ≤ edgeCost δ F
+      rw [hdiag r₀]
+      omega
 termination_by F => F.length
 
 /-- **Structural `5/3` lemma** (with center tracking): for every edge list `T` connecting `R`,
@@ -968,6 +834,14 @@ private theorem partLe_antisymm {k : ℕ} {p q : Partition k} (h1 : PartLe p q) 
     p = q :=
   Partition.ext fun x y => Bool.eq_iff_iff.mpr ⟨h1 x y, h2 x y⟩
 
+private theorem PartLe.rel_eq_false {k : ℕ} {p q : Partition k} (h : PartLe p q) {x y : Fin k}
+    (hq : q.rel x y = false) : p.rel x y = false :=
+  Bool.eq_false_iff.mpr fun hp => by simp [h x y hp] at hq
+
+private theorem rel_merge_self {k : ℕ} (p : Partition k) (x y : Fin k) :
+    (p.merge x y).rel x y = true := by
+  simp
+
 private theorem partLe_merge_right {k : ℕ} (p : Partition k) (x y : Fin k) :
     PartLe p (p.merge x y) :=
   fun _ _ h => Partition.rel_merge_eq_true.mpr (Or.inl h)
@@ -1045,9 +919,7 @@ private theorem kruskalScan_sublist_of_partLe {k : ℕ} {W : Type} :
   | e :: es, p, q, hpq => by
     rw [kruskalScan_cons, kruskalScan_cons]
     cases hq : q.rel e.u e.v
-    · have hp : p.rel e.u e.v = false :=
-        Bool.eq_false_iff.mpr fun h => by rw [hpq _ _ h] at hq; cases hq
-      simp only [hp, Bool.not_false, ↓reduceIte]
+    · simp only [hpq.rel_eq_false hq, Bool.not_false, ↓reduceIte]
       exact (kruskalScan_sublist_of_partLe es (partLe_merge_mono hpq e.u e.v)).cons_cons e
     · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       cases hp : p.rel e.u e.v
@@ -1104,12 +976,66 @@ private theorem kruskalScan_merge_split {k : ℕ} {W : Type} :
             exact Partition.rel_merge_eq_true.mpr (Or.inr (Or.inr ⟨h2, h1⟩))
         refine ⟨[], e, kruskalScan (p.merge x y) es, by simp [heq_part], by simp, hxy, ?_⟩
         simp only [List.nil_append, edgePartitionFrom_cons, edgePartitionFrom_nil, heq_part]
-        exact Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl ⟨p.refl x, p.refl y⟩))
+        exact rel_merge_self p x y
     · have hm : (p.merge x y).rel e.u e.v = true := partLe_merge_right p x y _ _ hp
       simp only [hm, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       have hconn' : (edgePartitionFrom p es).rel x y = true := by
         simpa [edgePartitionFrom_cons, Partition.merge_of_rel hp] using hconn
       exact kruskalScan_merge_split es hxy hconn'
+
+/-- `kruskalScan_merge_split` on a weight-sorted list: the scan weight drops by exactly
+`f.weight`, and every edge of the prefix `L₁ ++ [f]` is a scanned edge no heavier than `f`. -/
+private theorem kruskalScan_merge_split_sorted {k : ℕ} {es : List (WeightedEdge k ℕ)}
+    (hes : es.Pairwise (fun a b => a.weight ≤ b.weight)) {p : Partition k} {x y : Fin k}
+    (hxy : p.rel x y = false) (hconn : (edgePartitionFrom p es).rel x y = true) :
+    ∃ L₁ f L₂,
+      kruskalScan p es = L₁ ++ f :: L₂ ∧
+      kruskalScan (p.merge x y) es = L₁ ++ L₂ ∧
+      (edgePartitionFrom p L₁).rel x y = false ∧
+      (edgePartitionFrom p (L₁ ++ [f])).rel x y = true ∧
+      totalWeight (kruskalScan p es) - totalWeight (kruskalScan (p.merge x y) es) = f.weight ∧
+      ∀ e ∈ L₁ ++ [f], e ∈ kruskalScan p es ∧ e.weight ≤ f.weight := by
+  obtain ⟨L₁, f, L₂, h1, h2, h3, h4⟩ := kruskalScan_merge_split es hxy hconn
+  refine ⟨L₁, f, L₂, h1, h2, h3, h4, ?_, fun e he => ⟨?_, ?_⟩⟩
+  · simp only [h1, h2, totalWeight_append, totalWeight_cons]
+    omega
+  · rw [h1]
+    simp only [List.mem_append, List.mem_cons] at he ⊢
+    tauto
+  have hpw := List.pairwise_append.mp (h1 ▸ hes.sublist (kruskalScan_sublist p es))
+  rcases List.mem_append.mp he with he | he
+  · exact hpw.2.2 e he f List.mem_cons_self
+  · rw [List.mem_singleton.mp he]
+
+/-- Cycle property of a sorted Kruskal scan: every edge of `L` strictly lighter than a scanned
+edge `f` is already spanned by the edges scanned before `f`. -/
+private theorem rel_edgePartitionFrom_of_weight_lt {k : ℕ} {L : List (WeightedEdge k ℕ)}
+    (hL : L.Pairwise (fun a b => a.weight ≤ b.weight)) {r : Partition k}
+    {M₁ M₂ : List (WeightedEdge k ℕ)} {f g : WeightedEdge k ℕ}
+    (hscan : kruskalScan r L = M₁ ++ f :: M₂) (hg : g ∈ L) (hgw : g.weight < f.weight) :
+    (edgePartitionFrom r M₁).rel g.u g.v = true := by
+  induction L generalizing r M₁ with
+  | nil => cases hg
+  | cons a as ih =>
+    obtain ⟨ha_le, has_sort⟩ := List.pairwise_cons.mp hL
+    rw [kruskalScan_cons] at hscan
+    cases hra : r.rel a.u a.v
+    · simp only [hra, Bool.not_false, ↓reduceIte] at hscan
+      cases M₁ with
+      | nil =>
+        obtain ⟨rfl, -⟩ := List.cons.inj hscan
+        rcases List.mem_cons.mp hg with rfl | hg
+        · omega
+        · have := ha_le g hg; omega
+      | cons m M₁ =>
+        obtain ⟨rfl, hscan'⟩ := List.cons.inj hscan
+        rcases List.mem_cons.mp hg with rfl | hg
+        · exact rel_edgePartitionFrom_of_mem r List.mem_cons_self
+        · exact ih (r := r.merge a.u a.v) has_sort hscan' hg
+    · simp only [hra, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hscan
+      rcases List.mem_cons.mp hg with rfl | hg
+      · exact partLe_edgePartitionFrom_self r M₁ _ _ hra
+      · exact ih has_sort hscan hg
 
 /-- Submodularity of a single merge on any weight-sorted list `es`. -/
 private theorem kruskalScan_merge_submodular {k : ℕ} :
@@ -1118,96 +1044,25 @@ private theorem kruskalScan_merge_submodular {k : ℕ} :
         (edgePartitionFrom p es).rel x y = true →
         totalWeight (kruskalScan q es) - totalWeight (kruskalScan (q.merge x y) es) ≤
           totalWeight (kruskalScan p es) - totalWeight (kruskalScan (p.merge x y) es)
-  | [], _, p, q, x, y, hpq, hconn => by simp
-  | e :: es, hsort, p, q, x, y, hpq, hconn => by
-    obtain ⟨he_le, hes_sort⟩ := List.pairwise_cons.mp hsort
+  | es, hsort, p, q, x, y, hpq, hconn => by
     cases hq_xy : q.rel x y
-    · have hp_xy : p.rel x y = false :=
-        Bool.eq_false_iff.mpr fun h => by rw [hpq _ _ h] at hq_xy; cases hq_xy
-      have hconn_q : (edgePartitionFrom q (e :: es)).rel x y = true :=
-        partLe_edgePartitionFrom_mono hpq (e :: es) _ _ hconn
-      obtain ⟨Lq1, fq, Lq2, hq1, hq2, hq3, hq4⟩ := kruskalScan_merge_split (e :: es) hq_xy hconn_q
-      obtain ⟨Lp1, fp, Lp2, hp1, hp2, hp3, hp4⟩ := kruskalScan_merge_split (e :: es) hp_xy hconn
-      have hq_diff : totalWeight (kruskalScan q (e :: es)) -
-          totalWeight (kruskalScan (q.merge x y) (e :: es)) = fq.weight := by
-        rw [hq1, hq2, totalWeight_append, totalWeight_cons, totalWeight_append]; omega
-      have hp_diff : totalWeight (kruskalScan p (e :: es)) -
-          totalWeight (kruskalScan (p.merge x y) (e :: es)) = fp.weight := by
-        rw [hp1, hp2, totalWeight_append, totalWeight_cons, totalWeight_append]; omega
+    · have hconn_q : (edgePartitionFrom q es).rel x y = true :=
+        partLe_edgePartitionFrom_mono hpq es _ _ hconn
+      obtain ⟨Lq1, fq, _, hq1, -, hq3, -, hq_diff, -⟩ :=
+        kruskalScan_merge_split_sorted hsort hq_xy hconn_q
+      obtain ⟨Lp1, fp, -, -, -, -, hp4, hp_diff, hp_le⟩ :=
+        kruskalScan_merge_split_sorted hsort (hpq.rel_eq_false hq_xy) hconn
       rw [hq_diff, hp_diff]
-      -- Show `fq.weight ≤ fp.weight`: every edge of `Lp1 ++ [fp]` has weight `≤ fp.weight`,
-      -- and `Lp1 ++ [fp]` connects `x, y` over `p`, hence over `q`.
-      -- Since `kruskalScan q (e :: es)` is sorted and `Lq1` does NOT connect `x, y` over `q`,
-      -- `fq` cannot be strictly heavier than `fp`!
+      -- Show `fq.weight ≤ fp.weight`: otherwise every edge of `Lp1 ++ [fp]` is lighter than `fq`,
+      -- hence spanned by `q`'s prefix `Lq1` before `fq`; but `Lp1 ++ [fp]` connects `x, y` over
+      -- `p ≤ q`, while `Lq1` does not connect them over `q`.
       by_contra hlt
       push Not at hlt
-      -- Every edge `g ∈ Lp1 ++ [fp]` has `g.weight ≤ fp.weight < fq.weight`, so `g` appears
-      -- before `fq` in `e :: es`, hence in `q`'s prefix before `fq` (`edgePartitionFrom q Lq1`)!
-      have hsub_p : (Lp1 ++ [fp]).Sublist (e :: es) :=
-        ((List.sublist_append_left (Lp1 ++ [fp]) Lp2).trans (by simp [List.append_assoc])).trans
-          (hp1 ▸ kruskalScan_sublist p (e :: es))
-      -- Split `e :: es` at `fq` using `kruskalScan_sublist q`:
-      have hbefore : ∀ L : List (WeightedEdge k ℕ),
-          L.Pairwise (fun a b => a.weight ≤ b.weight) →
-          ∀ (r : Partition k), r.rel x y = false →
-          (edgePartitionFrom r L).rel x y = true →
-          ∀ {M₁ f M₂}, kruskalScan r L = M₁ ++ f :: M₂ →
-          (edgePartitionFrom r M₁).rel x y = false →
-          ∀ (g : WeightedEdge k ℕ), g ∈ L → g.weight < f.weight →
-            (edgePartitionFrom r M₁).rel g.u g.v = true := by
-        intro L
-        induction L with
-        | nil => intro _ _ _ _ _ _ _ _ _ _ hg; cases hg
-        | cons a as ihL =>
-          intro hLs r hr_xy hr_conn M₁ f M₂ hscan hM₁ g hg hgw
-          obtain ⟨ha_le, has_sort⟩ := List.pairwise_cons.mp hLs
-          rw [kruskalScan_cons] at hscan
-          cases hra : r.rel a.u a.v
-          · simp only [hra, Bool.not_false, ↓reduceIte] at hscan
-            cases M₁ with
-            | nil =>
-              simp only [List.nil_append, List.cons.injEq] at hscan
-              obtain ⟨rfl, _⟩ := hscan
-              rcases List.mem_cons.mp hg with rfl | hg'
-              · omega
-              · have := ha_le g hg'; omega
-            | cons m M₁' =>
-              simp only [List.cons_append, List.cons.injEq] at hscan
-              obtain ⟨rfl, hscan'⟩ := hscan
-              rcases List.mem_cons.mp hg with rfl | hg'
-              · exact rel_edgePartitionFrom_of_mem r List.mem_cons_self
-              · exact ihL has_sort (r.merge a.u a.v)
-                  (by
-                    refine Bool.eq_false_iff.mpr fun h => ?_
-                    have := partLe_edgePartitionFrom_self (r.merge a.u a.v) M₁' x y h
-                    rw [← edgePartitionFrom_cons] at this
-                    rw [hM₁] at this; cases this)
-                  hr_conn hscan' hM₁ g hg' hgw
-          · simp only [hra, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hscan
-            rcases List.mem_cons.mp hg with rfl | hg'
-            · exact partLe_edgePartitionFrom_self r M₁ _ _ hra
-            · have hr_conn' : (edgePartitionFrom r as).rel x y = true := by
-                simpa [edgePartitionFrom_cons, Partition.merge_of_rel hra] using hr_conn
-              exact ihL has_sort r hr_xy hr_conn' hscan hM₁ g hg' hgw
-      have hfp_sorted : (Lp1 ++ fp :: Lp2).Pairwise (fun a b => a.weight ≤ b.weight) :=
-        hp1 ▸ hsort.sublist (kruskalScan_sublist p (e :: es))
-      have hLp_lt : ∀ g ∈ Lp1 ++ [fp], g.weight < fq.weight := by
-        intro g hg
-        rcases List.mem_append.mp hg with hg1 | hg2
-        · have hle_g : g.weight ≤ fp.weight := by
-            have := List.pairwise_append.mp hfp_sorted
-            exact this.2.2 g hg1 fp List.mem_cons_self
-          omega
-        · rw [List.mem_singleton.mp hg2]; exact hlt
-      have hLp_rel_q : ∀ g ∈ Lp1 ++ [fp], (edgePartitionFrom q Lq1).rel g.u g.v = true :=
-        fun g hg => hbefore (e :: es) hsort q hq_xy hconn_q hq1 hq3 g (hsub_p.subset hg)
-          (hLp_lt g hg)
       have hfold_le : PartLe (edgePartitionFrom p (Lp1 ++ [fp])) (edgePartitionFrom q Lq1) :=
-        partLe_edgePartitionFrom_of_forall
-          (partLe_trans hpq (partLe_edgePartitionFrom_self q Lq1)) hLp_rel_q
-      have hxy_true := hfold_le x y hp4
-      rw [hq3] at hxy_true
-      cases hxy_true
+        partLe_edgePartitionFrom_of_forall (partLe_trans hpq (partLe_edgePartitionFrom_self q Lq1))
+          fun g hg => rel_edgePartitionFrom_of_weight_lt hsort hq1
+            ((kruskalScan_sublist p es).subset (hp_le g hg).1) (by have := (hp_le g hg).2; omega)
+      simpa [hq3] using hfold_le x y hp4
     · rw [Partition.merge_of_rel hq_xy, Nat.sub_self]
       exact Nat.zero_le _
 
@@ -1218,6 +1073,20 @@ private theorem rel_edgePartitionFrom_sortedTerminalEdges (δ : α → α → �
   rw [sortedTerminalEdges, Perm.edgePartitionFrom_eq (sortEdges_perm _) p]
   exact rel_edgePartitionFrom_of_mem p
     (e := ⟨x, y, terminalCost δ R x y⟩) (mem_completeEdges.mpr rfl)
+
+/-- Merging a separated pair `(u, v)` deletes one edge `f` of the terminal MST `T_p`, lowers
+`mstCost` by `f.weight`, and every edge of `T_p` up to `f` is no heavier than `f`. -/
+private theorem mstCost_merge_split (δ : α → α → ℕ) (R : List α) {p : Partition R.length}
+    {u v : Fin R.length} (huv : p.rel u v = false) :
+    ∃ L₁ f L₂,
+      kruskalScan p (sortedTerminalEdges δ R) = L₁ ++ f :: L₂ ∧
+      kruskalScan (p.merge u v) (sortedTerminalEdges δ R) = L₁ ++ L₂ ∧
+      (edgePartitionFrom p (L₁ ++ [f])).rel u v = true ∧
+      mstCost δ R p - mstCost δ R (p.merge u v) = f.weight ∧
+      ∀ e ∈ L₁ ++ [f], e ∈ kruskalScan p (sortedTerminalEdges δ R) ∧ e.weight ≤ f.weight := by
+  obtain ⟨L₁, f, L₂, h1, h2, -, h4, h5, h6⟩ := kruskalScan_merge_split_sorted (sortEdges_sorted _)
+    huv (rel_edgePartitionFrom_sortedTerminalEdges δ R p u v)
+  exact ⟨L₁, f, L₂, h1, h2, h4, h5, h6⟩
 
 /-- `mstCost` is antitone in the partition refinement order. -/
 private theorem mstCost_le_of_partLe (δ : α → α → ℕ) (R : List α) {p q : Partition R.length}
@@ -1258,9 +1127,8 @@ private theorem mstCost_sub_merge_le (δ : α → α → ℕ) (R : List α) (p :
       have hacyc := kruskalScan_isAcyclicFrom (p.merge u v) (sortedTerminalEdges δ R)
       have hperm := List.perm_cons_erase hmem
       have hfalse := (isAcyclicFrom_cons.mp ((Perm.isAcyclicFrom_iff hperm).mp hacyc)).1
-      have htrue : (p.merge u v).rel u v = true :=
-        Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl ⟨p.refl u, p.refl v⟩))
-      rw [htrue] at hfalse; cases hfalse
+      rw [show (p.merge u v).rel e0.u e0.v = true from rel_merge_self p u v] at hfalse
+      cases hfalse
     have hsub : (e0 :: T').Subperm (sortedTerminalEdges δ R) := by
       have hT'_sub := kruskalScan_sublist (p.merge u v) (sortedTerminalEdges δ R)
       have hperm_s : (sortedTerminalEdges δ R).Perm (e0 :: (sortedTerminalEdges δ R).erase e0) :=
@@ -1310,8 +1178,7 @@ private theorem win_eq_zero_of_dup {δ : α → α → ℕ} (hsymm : ∀ x y, δ
       rw [hmerge]; have := hbound s.a s.b; omega
     · have hcomm : (p.merge s.a s.b).merge s.b s.c = p.merge s.a s.b := by
         rw [← hac]
-        exact Partition.merge_of_rel (Partition.rel_merge_eq_true.mpr
-          (Or.inr (Or.inr ⟨p.refl _, p.refl _⟩)))
+        exact Partition.merge_of_rel (by simp)
       rw [hcomm]; have := hbound s.a s.b; omega
   simp only [win]
   omega
@@ -1335,19 +1202,7 @@ private theorem contract_eq_of_subset {k : ℕ} (p : Partition k) {a₁ b₁ c�
   have hrel : ∀ (a b c x y : Fin k),
       (x = a ∨ x = b ∨ x = c) → (y = a ∨ y = b ∨ y = c) →
       ((p.merge a b).merge b c).rel x y = true := by
-    intro a b c x y hx hy
-    let q := (p.merge a b).merge b c
-    have hab : q.rel a b = true :=
-      Partition.rel_merge_eq_true.mpr (Or.inl
-        (Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl ⟨p.refl a, p.refl b⟩))))
-    have hbc : q.rel b c = true :=
-      Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl ⟨Partition.refl _ b, Partition.refl _ c⟩))
-    have hto : ∀ z, (z = a ∨ z = b ∨ z = c) → q.rel z b = true := by
-      rintro z (rfl | rfl | rfl)
-      · exact hab
-      · exact q.refl z
-      · exact q.symm hbc
-    exact q.trans (hto x hx) (q.symm (hto y hy))
+    rintro a b c x y (rfl | rfl | rfl) (rfl | rfl | rfl) <;> simp
   have hle : ∀ (u₁ v₁ w₁ u₂ v₂ w₂ : Fin k),
       (∀ x, (x = u₁ ∨ x = v₁ ∨ x = w₁) → (x = u₂ ∨ x = v₂ ∨ x = w₂)) →
       PartLe ((p.merge u₁ v₁).merge v₁ w₁) ((p.merge u₂ v₂).merge v₂ w₂) := by
@@ -1427,55 +1282,29 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
           (Z.map (ThreeStarIdx.cost δ R)).sum + win δ R p z) := by
   classical
   cases hxy : p.rel x y
-  · -- `p.rel x y = false`, so merging `(x, y)` deletes a unique edge `f*` from `T_p`.
-    have hconn_xy := rel_edgePartitionFrom_sortedTerminalEdges δ R p x y
-    obtain ⟨L₁, f, L₂, hTp, hTp', hL1_false, hL1f_true⟩ :=
-      kruskalScan_merge_split (sortedTerminalEdges δ R) hxy hconn_xy
-    have hΔ : mstCost δ R p - mstCost δ R (p.merge x y) = f.weight := by
-      simp only [mstCost, hTp, hTp', totalWeight_append, totalWeight_cons]; omega
-    -- Define the 2-component cut partition `Q := edgePartitionFrom p (L₁ ++ L₂)`.
+  · -- `p.rel x y = false`: merging `(x, y)` deletes one edge `f` of `T_p`, and `Δ = f.weight`.
+    obtain ⟨L₁, f, L₂, hTp, hTp', -, hΔ, -⟩ := mstCost_merge_split δ R hxy
+    -- `Q := T_p - f` is the 2-component cut separating `x` from `y`.
     let Q := edgePartitionFrom p (L₁ ++ L₂)
+    have hpQ : PartLe p Q := partLe_edgePartitionFrom_self p (L₁ ++ L₂)
     have hQ_merge_one : (Q.merge x y).numComponents = 1 := by
-      have hqm : Q.merge x y = edgePartitionFrom (p.merge x y) (L₁ ++ L₂) :=
-        (edgePartitionFrom_merge p x y (L₁ ++ L₂)).symm
-      rw [hqm, ← hTp', edgePartitionFrom_kruskalScan]
-      have hpos : 0 < R.length := x.pos
-      have hall : ∀ a b : Fin R.length,
-          (edgePartitionFrom (p.merge x y) (sortedTerminalEdges δ R)).rel a b = true :=
-        rel_edgePartitionFrom_sortedTerminalEdges δ R (p.merge x y)
-      have hcomp : (edgePartitionFrom (p.merge x y) (sortedTerminalEdges δ R)).components =
-          {(edgePartitionFrom (p.merge x y) (sortedTerminalEdges δ R)).classOf ⟨0, hpos⟩} := by
-        ext c
-        simp only [Partition.mem_components, Finset.mem_singleton]
-        exact ⟨fun ⟨a, ha⟩ => ha.symm.trans (Partition.classOf_eq_iff.mpr (hall a _)),
-          fun hc => ⟨⟨0, hpos⟩, hc.symm⟩⟩
-      rw [Partition.numComponents, hcomp, Finset.card_singleton]
+      rw [← edgePartitionFrom_merge, ← hTp', edgePartitionFrom_kruskalScan]
+      exact numComponents_eq_one_of_forall_rel x.pos
+        (rel_edgePartitionFrom_sortedTerminalEdges δ R _)
     have hQ_xy : Q.rel x y = false := by
       refine Bool.eq_false_iff.mpr fun h => ?_
-      have hacyc_p := kruskalScan_isAcyclicFrom p (sortedTerminalEdges δ R)
-      rw [IsAcyclicFrom, edgePartitionFrom_kruskalScan, hTp] at hacyc_p
-      have hpart_one : (edgePartitionFrom p (sortedTerminalEdges δ R)).numComponents = 1 :=
-        numComponents_eq_one_of_forall_rel x.pos (rel_edgePartitionFrom_sortedTerminalEdges δ R p)
-      have hQ_eq : (edgePartitionFrom p (L₁ ++ L₂)).numComponents = 1 := by
-        change Q.numComponents = 1
-        rw [← Partition.numComponents_merge_of_rel h]
-        exact hQ_merge_one
-      have hle_Q := numComponents_le_edgePartitionFrom_add_length p (L₁ ++ L₂)
-      simp only [List.length_append, List.length_cons, hpart_one, hQ_eq] at hacyc_p hle_Q
+      have hacyc := kruskalScan_isAcyclicFrom p (sortedTerminalEdges δ R)
+      rw [IsAcyclicFrom, edgePartitionFrom_kruskalScan, hTp, numComponents_eq_one_of_forall_rel
+        x.pos (rel_edgePartitionFrom_sortedTerminalEdges δ R p)] at hacyc
+      have hle : p.numComponents ≤ Q.numComponents + (L₁ ++ L₂).length :=
+        numComponents_le_edgePartitionFrom_add_length p _
+      rw [← Partition.numComponents_merge_of_rel h, hQ_merge_one] at hle
+      simp only [List.length_append, List.length_cons] at hacyc hle
       omega
-    have hQ_two : Q.numComponents = 2 := by
-      have hm := Partition.numComponents_merge_of_not_rel hQ_xy
-      omega
-    have hQ_cover : ∀ a : Fin R.length, Q.rel a x = true ∨ Q.rel a y = true := by
-      intro a
-      have hall_m : ∀ b c : Fin R.length, (Q.merge x y).rel b c = true := fun b c =>
-        Partition.classOf_eq_iff.mp (Finset.card_le_one.mp hQ_merge_one.le _
-          ((Q.merge x y).classOf_mem_components b) _ ((Q.merge x y).classOf_mem_components c))
-      have hax := hall_m a x
-      rcases Partition.rel_merge_eq_true.mp hax with h1 | ⟨h1, _⟩ | ⟨h1, _⟩
-      · exact Or.inl h1
-      · exact Or.inl h1
-      · exact Or.inr h1
+    have hQ_cover : ∀ a : Fin R.length, Q.rel a x = true ∨ Q.rel a y = true := fun a => by
+      rcases Partition.rel_merge_eq_true.mp
+        (rel_eq_true_of_numComponents_eq_one hQ_merge_one a x) with h | ⟨h, -⟩ | ⟨h, -⟩
+      exacts [.inl h, .inl h, .inr h]
     -- For every 3-star `z`, orient its 3 indices as `(u, v, w)` with `Q.rel u v = true`.
     let orient (z : ThreeStarIdx R.length α) : Fin R.length × Fin R.length × Fin R.length :=
       if Q.rel z.a z.b then (z.a, z.b, z.c)
@@ -1488,16 +1317,12 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
       split_ifs with h1 h2
       · exact h1
       · exact h2
-      · rcases hQ_cover z.a with hax | hay <;> rcases hQ_cover z.b with hbx | hby <;>
-          rcases hQ_cover z.c with hcx | hcy
-        · exact absurd (Q.trans hax (Q.symm hbx)) h1
-        · exact absurd (Q.trans hax (Q.symm hbx)) h1
-        · exact Q.trans hax (Q.symm hcx)
-        · exact absurd (Q.trans hby (Q.symm hcy)) h2
-        · exact absurd (Q.trans hbx (Q.symm hcx)) h2
-        · exact Q.trans hay (Q.symm hcy)
-        · exact absurd (Q.trans hay (Q.symm hby)) h1
-        · exact absurd (Q.trans hay (Q.symm hby)) h1
+      · rcases hQ_cover z.a with ha | ha <;> rcases hQ_cover z.b with hb | hb <;>
+          rcases hQ_cover z.c with hc | hc <;>
+          first
+          | exact Q.trans ha (Q.symm hc)
+          | exact absurd (Q.trans ha (Q.symm hb)) h1
+          | exact absurd (Q.trans hb (Q.symm hc)) h2
     have horient_contract : ∀ (q : Partition R.length) (z : ThreeStarIdx R.length α),
         ThreeStarIdx.contract q z = (q.merge (orient z).1 (orient z).2.1).merge
           (orient z).2.1 (orient z).2.2 := by
@@ -1507,225 +1332,112 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
       · rfl
       · exact (contract_perm_abc q z.a z.b z.c).2
       · exact (contract_perm_abc q z.a z.b z.c).1
-    -- Build `sameEdges` (all `Q`-internal edges of `Z`, weight `0`) and `crossEdges` (only edges
-    -- of `Z` crossing the 2-component cut `Q`, weight `1`), then scan `sameEdges ++ crossEdges`.
-    let f1 (z : ThreeStarIdx R.length α) : WeightedEdge R.length ℕ :=
-      ⟨(orient z).1, (orient z).2.1, 0⟩
-    let f2 (z : ThreeStarIdx R.length α) : WeightedEdge R.length ℕ :=
-      ⟨(orient z).2.1, (orient z).2.2, 0⟩
-    let f3 (z : ThreeStarIdx R.length α) : WeightedEdge R.length ℕ :=
-      ⟨(orient z).2.1, (orient z).2.2, 1⟩
+    -- Each star contributes the `Q`-internal edge `uv` and the edge `vw`, which is either
+    -- `Q`-internal (`isSame2`) or crosses the cut `Q`.
+    let e₁ (z : ThreeStarIdx R.length α) : WeightedEdge R.length Unit :=
+      ⟨(orient z).1, (orient z).2.1, ()⟩
+    let e₂ (z : ThreeStarIdx R.length α) : WeightedEdge R.length Unit :=
+      ⟨(orient z).2.1, (orient z).2.2, ()⟩
     let isSame2 (z : ThreeStarIdx R.length α) : Bool := Q.rel (orient z).2.1 (orient z).2.2
-    let sameEdges : List (WeightedEdge R.length ℕ) :=
-      Z.map f1 ++ (Z.filter isSame2).map f2
-    let crossEdges : List (WeightedEdge R.length ℕ) :=
-      (Z.filter fun z => !isSame2 z).map f3
-    have hZ_eq_edges : edgePartitionFrom p (sameEdges ++ crossEdges) =
+    let sameEdges := Z.map e₁ ++ (Z.filter isSame2).map e₂
+    let crossEdges := (Z.filter fun z => !isSame2 z).map e₂
+    have hZ_eq_edges : edgePartitionFrom (edgePartitionFrom p sameEdges) crossEdges =
         ThreeStarIdx.contractAll p Z := by
-      have hpull : ∀ (r : Partition R.length) (A B : List (WeightedEdge R.length ℕ))
-          (e : WeightedEdge R.length ℕ),
-          edgePartitionFrom r (A ++ e :: B) = edgePartitionFrom (r.merge e.u e.v) (A ++ B) := by
-        intro r A B e
-        rw [edgePartitionFrom_append, edgePartitionFrom_cons, ← edgePartitionFrom_merge,
-          ← edgePartitionFrom_append]
-      have haux : ∀ (L : List (ThreeStarIdx R.length α)) (q : Partition R.length),
-          edgePartitionFrom q
-            ((L.map f1 ++ (L.filter isSame2).map f2) ++ (L.filter fun z => !isSame2 z).map f3) =
-          ThreeStarIdx.contractAll q L := by
+      have key : ∀ (L : List (ThreeStarIdx R.length α)) (q : Partition R.length),
+          edgePartitionFrom q (L.map e₁ ++ L.map e₂) = ThreeStarIdx.contractAll q L := by
         intro L
         induction L with
         | nil => intro q; rfl
-        | cons z L ihL =>
+        | cons z L ih =>
           intro q
-          cases hP : isSame2 z
-          · simp only [List.map_cons, List.filter_cons, hP, Bool.not_false, Bool.false_eq_true,
-              ↓reduceIte, List.cons_append, edgePartitionFrom_cons,
-              ThreeStarIdx.contractAll, List.foldl_cons]
-            rw [hpull, ← horient_contract q z]
-            exact ihL _
-          · simp only [List.map_cons, List.filter_cons, hP, Bool.not_true, Bool.false_eq_true,
-              ↓reduceIte, List.cons_append, edgePartitionFrom_cons,
-              ThreeStarIdx.contractAll, List.foldl_cons]
-            rw [List.append_assoc, List.cons_append, hpull, ← List.append_assoc,
-              ← horient_contract q z]
-            exact ihL _
-      exact haux Z p
-    have hZ_xy : (edgePartitionFrom p (sameEdges ++ crossEdges)).rel x y = true := by
-      rw [hZ_eq_edges]
-      exact rel_eq_true_of_numComponents_eq_one hZconn x y
-    obtain ⟨S₁, g, S₂, hS, hS', hS1_false, hS1g_true⟩ :=
-      kruskalScan_merge_split (sameEdges ++ crossEdges) hxy hZ_xy
-    have hsame_prop : ∀ e ∈ sameEdges, e.weight = 0 ∧ Q.rel e.u e.v = true := by
-      intro e he
-      rcases List.mem_append.mp he with h1 | h2
-      · obtain ⟨z, _, rfl⟩ := List.mem_map.mp h1
-        exact ⟨rfl, horient_same z⟩
-      · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp h2
-        exact ⟨rfl, (List.mem_filter.mp hz).2⟩
-    have hcross_prop : ∀ e ∈ crossEdges,
-        e.weight = 1 ∧ ∃ z ∈ Z, Q.rel (orient z).2.1 (orient z).2.2 = false ∧ f3 z = e := by
-      intro e he
-      obtain ⟨z, hz, rfl⟩ := List.mem_map.mp he
-      obtain ⟨hzZ, hzP⟩ := List.mem_filter.mp hz
-      exact ⟨rfl, z, hzZ, Bool.not_eq_true' _ |>.mp hzP, rfl⟩
-    have hg_mem : g ∈ crossEdges := by
-      have hg_in := (kruskalScan_sublist p (sameEdges ++ crossEdges)).subset
-        (hS ▸ List.mem_append_right _ List.mem_cons_self)
-      rcases List.mem_append.mp hg_in with hgs | hgc
-      · have hS1g_le : PartLe (edgePartitionFrom p (S₁ ++ [g])) Q := by
-          have hsub : (S₁ ++ [g]).Sublist (sameEdges ++ crossEdges) :=
-            ((List.sublist_append_left (S₁ ++ [g]) S₂).trans (by simp [List.append_assoc])).trans
-              (hS ▸ kruskalScan_sublist p _)
-          have hgw : g.weight = 0 := (hsame_prop g hgs).1
-          have hsort_sc : (sameEdges ++ crossEdges).Pairwise (fun a b => a.weight ≤ b.weight) := by
-            refine List.pairwise_append.mpr ⟨?_, ?_, ?_⟩
-            · exact List.pairwise_iff_getElem.mpr fun i j hi hj _ => by
-                have hi' := (hsame_prop _ (List.getElem_mem hi)).1
-                have hj' := (hsame_prop _ (List.getElem_mem hj)).1
-                omega
-            · exact List.pairwise_iff_getElem.mpr fun i j hi hj _ => by
-                have hi' := (hcross_prop _ (List.getElem_mem hi)).1
-                have hj' := (hcross_prop _ (List.getElem_mem hj)).1
-                omega
-            · intro a ha b hb
-              rw [(hsame_prop a ha).1, (hcross_prop b hb).1]
-              exact Nat.zero_le 1
-          have hS1g_pw := hsort_sc.sublist hsub
-          have hall0 : ∀ e ∈ S₁ ++ [g], Q.rel e.u e.v = true := by
-            intro e he
-            have hew : e.weight = 0 := by
-              rcases List.mem_append.mp he with he1 | he2
-              · have := (List.pairwise_append.mp hS1g_pw).2.2 e he1 g List.mem_cons_self
-                omega
-              · rw [List.mem_singleton.mp he2]; exact hgw
-            rcases List.mem_append.mp (hsub.subset he) with hs | hc
-            · exact (hsame_prop e hs).2
-            · have := (hcross_prop e hc).1; omega
-          exact partLe_edgePartitionFrom_of_forall
-            (partLe_edgePartitionFrom_self p (L₁ ++ L₂)) hall0
-        have hfalse := hS1g_le x y hS1g_true
-        rw [hQ_xy] at hfalse; cases hfalse
-      · exact hgc
-    obtain ⟨_, z, hzZ, hvw_Q, hzg⟩ := hcross_prop g hg_mem
+          rw [List.map_cons, List.map_cons, List.cons_append,
+            Perm.edgePartitionFrom_eq (List.perm_middle.cons _)]
+          exact (ih _).trans (congrArg (ThreeStarIdx.contractAll · L) (horient_contract q z).symm)
+      rw [← edgePartitionFrom_append, ← key Z p]
+      refine Perm.edgePartitionFrom_eq ?_ p
+      simpa only [sameEdges, crossEdges, List.append_assoc, List.map_append] using
+        ((List.filter_append_perm isSame2 Z).map e₂).append_left (Z.map e₁)
+    have hPQ : PartLe (edgePartitionFrom p sameEdges) Q := by
+      refine partLe_edgePartitionFrom_of_forall hpQ fun e he => ?_
+      rcases List.mem_append.mp he with he | he
+      · obtain ⟨z, -, rfl⟩ := List.mem_map.mp he
+        exact horient_same z
+      · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp he
+        exact (List.mem_filter.mp hz).2
+    -- Over the `Q`-internal edges the crossing edges connect `x` to `y`; merging `(x, y)` deletes
+    -- one crossing edge `g = vw` of some star `z ∈ Z` from their Kruskal forest.
+    obtain ⟨S₁, g, S₂, hS, hS', -, -⟩ := kruskalScan_merge_split crossEdges
+      (hPQ.rel_eq_false hQ_xy) (hZ_eq_edges ▸ rel_eq_true_of_numComponents_eq_one hZconn x y)
+    obtain ⟨z, hz, rfl⟩ := List.mem_map.mp
+      ((kruskalScan_sublist _ crossEdges).subset (hS ▸ List.mem_append_right _ List.mem_cons_self))
+    obtain ⟨hzZ, hvw⟩ := List.mem_filter.mp hz
     let u := (orient z).1
     let v := (orient z).2.1
     let w := (orient z).2.2
-    have huv_Q : Q.rel u v = true := horient_same z
-    -- Key MST weight bound: `f.weight ≤ mstCost (p.merge u v) - mstCost (contract p z)`.
-    have hf_le : f.weight ≤
-        mstCost δ R (p.merge u v) - mstCost δ R ((p.merge u v).merge v w) := by
-      let p' := p.merge u v
-      have hp'Q : PartLe p' Q :=
-        merge_le_of_le_of_rel (partLe_edgePartitionFrom_self p (L₁ ++ L₂)) huv_Q
-      have hp'_vw : p'.rel v w = false :=
-        Bool.eq_false_iff.mpr fun h => by rw [hp'Q _ _ h] at hvw_Q; cases hvw_Q
-      obtain ⟨M₁, e_vw, M₂, hTp'_scan, hTp''_scan, _, hM1e_true⟩ :=
-        kruskalScan_merge_split (sortedTerminalEdges δ R) hp'_vw
-          (rel_edgePartitionFrom_sortedTerminalEdges δ R p' v w)
-      have hM_diff : mstCost δ R p' - mstCost δ R (p'.merge v w) = e_vw.weight := by
-        simp only [mstCost, hTp'_scan, hTp''_scan, totalWeight_append, totalWeight_cons]; omega
+    have hvw_Q : Q.rel v w = false := by simpa [isSame2] using hvw
+    -- Key MST weight bound: `f.weight ≤ mstCost (p.merge u v) - mstCost (contract p z)`, since the
+    -- `T_{p+uv}`-cycle closed by the deleted edge `vw` crosses `Q`, hence contains `f`.
+    have hf_le :
+        f.weight ≤ mstCost δ R (p.merge u v) - mstCost δ R ((p.merge u v).merge v w) := by
+      have hp'Q : PartLe (p.merge u v) Q := merge_le_of_le_of_rel hpQ (horient_same z)
+      obtain ⟨M₁, e_vw, M₂, hM, -, hM_true, hM_diff, hM_le⟩ :=
+        mstCost_merge_split δ R (hp'Q.rel_eq_false hvw_Q)
       rw [hM_diff]
-      have hM_sub_L : (M₁ ++ [e_vw]).Sublist (L₁ ++ f :: L₂) := by
-        have h1 : (M₁ ++ [e_vw]).Sublist (M₁ ++ e_vw :: M₂) :=
-          (List.sublist_append_left (M₁ ++ [e_vw]) M₂).trans (by simp [List.append_assoc])
-        have h2 : (M₁ ++ e_vw :: M₂).Sublist (L₁ ++ f :: L₂) :=
-          hTp'_scan ▸ hTp ▸ kruskalScan_sublist_of_partLe (sortedTerminalEdges δ R)
-            (partLe_merge_right p u v)
-        exact h1.trans h2
-      have hf_in_M : f ∈ M₁ ++ [e_vw] := by
+      have hf_in : f ∈ M₁ ++ [e_vw] := by
         by_contra hf_not
-        have hall_Q : ∀ e' ∈ M₁ ++ [e_vw], Q.rel e'.u e'.v = true := by
-          intro e' he'
-          have hmem_L : e' ∈ L₁ ++ L₂ := by
-            rcases List.mem_append.mp (hM_sub_L.subset he') with h1 | h2
-            · exact List.mem_append_left _ h1
-            · rcases List.mem_cons.mp h2 with rfl | h2'
-              · exact absurd he' hf_not
-              · exact List.mem_append_right _ h2'
-          exact rel_edgePartitionFrom_of_mem p hmem_L
-        have hvw_true := partLe_edgePartitionFrom_of_forall hp'Q hall_Q v w hM1e_true
-        rw [hvw_Q] at hvw_true; cases hvw_true
-      have hM_pw : (M₁ ++ e_vw :: M₂).Pairwise (fun a b => a.weight ≤ b.weight) :=
-        hTp'_scan ▸ (sortEdges_sorted _).sublist (kruskalScan_sublist p' _)
-      rcases List.mem_append.mp hf_in_M with h1 | h2
-      · exact (List.pairwise_append.mp hM_pw).2.2 f h1 e_vw List.mem_cons_self
-      · rw [List.mem_singleton.mp h2]
-    -- Deleting `z` from `Z` leaves `R_part := contractAll (p.merge x y) (Z.erase z)` whose merge
-    -- with `(u, v)` has `1` component.
+        refine absurd (partLe_edgePartitionFrom_of_forall hp'Q (fun e he => ?_) v w hM_true)
+          (by simp [hvw_Q])
+        have hT : e ∈ L₁ ++ f :: L₂ := hTp ▸ (kruskalScan_sublist_of_partLe _
+          (partLe_merge_right p u v)).subset (hM_le e he).1
+        have hne : e ≠ f := fun h => hf_not (h ▸ he)
+        simp only [List.mem_append, List.mem_cons, hne, false_or] at hT
+        exact rel_edgePartitionFrom_of_mem p (List.mem_append.mpr hT)
+      exact (hM_le f hf_in).2
+    -- Deleting `z` from `Z` leaves `R_part` whose merge with `(u, v)` has `1` component.
     let R_part := ThreeStarIdx.contractAll (p.merge x y) (Z.erase z)
+    have hpR : PartLe (p.merge x y) R_part := partLe_contractAll_self _ _
     have hR_merge_one : (R_part.merge u v).numComponents = 1 := by
-      have hg_not_S : g ∉ S₁ ++ S₂ := by
+      have hg_not_S : e₂ z ∉ S₁ ++ S₂ := by
         intro hmem
-        have hacyc := kruskalScan_isAcyclicFrom p (sameEdges ++ crossEdges)
-        rw [hS] at hacyc
-        have hperm1 : (S₁ ++ g :: S₂).Perm (g :: (S₁ ++ S₂)) := List.perm_middle
-        have hperm2 : (S₁ ++ S₂).Perm (g :: (S₁ ++ S₂).erase g) := List.perm_cons_erase hmem
-        have hacyc2 := (Perm.isAcyclicFrom_iff (hperm1.trans (hperm2.cons g))).mp hacyc
-        have hfalse := (isAcyclicFrom_cons.mp (isAcyclicFrom_cons.mp hacyc2).2).1
-        have htrue : (p.merge g.u g.v).rel g.u g.v = true :=
-          Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl ⟨p.refl _, p.refl _⟩))
-        rw [htrue] at hfalse; cases hfalse
-      have hrel_erase : ∀ z' ∈ Z.erase z,
+        have hacyc := (Perm.isAcyclicFrom_iff (List.perm_middle.trans
+          ((List.perm_cons_erase hmem).cons _))).mp (hS ▸ kruskalScan_isAcyclicFrom _ crossEdges)
+        simp [isAcyclicFrom_cons] at hacyc
+      have hrel_erase : ∀ z' ∈ Z, z' ≠ z →
           R_part.rel (orient z').1 (orient z').2.1 = true ∧
           R_part.rel (orient z').2.1 (orient z').2.2 = true := by
-        intro z' hz'
-        have hperm := List.perm_cons_erase hz'
-        have heq : R_part =
-            ThreeStarIdx.contractAll (ThreeStarIdx.contract (p.merge x y) z')
-              ((Z.erase z).erase z') := by
-          change ThreeStarIdx.contractAll (p.merge x y) (Z.erase z) = _
-          rw [contractAll_perm hperm (p.merge x y)]
-          rfl
-        have hle := partLe_contractAll_self (ThreeStarIdx.contract (p.merge x y) z')
-          ((Z.erase z).erase z')
-        rw [← heq] at hle
+        intro z' hz' hzz
+        have hle : PartLe (ThreeStarIdx.contract (p.merge x y) z') R_part := by
+          rw [show R_part = _ from contractAll_perm
+            (List.perm_cons_erase ((List.mem_erase_of_ne hzz).mpr hz')) (p.merge x y)]
+          exact partLe_contractAll_self _ _
         rw [horient_contract] at hle
-        refine ⟨hle _ _ ?_, hle _ _ ?_⟩
-        · exact Partition.rel_merge_eq_true.mpr (Or.inl
-            (Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl
-              ⟨Partition.refl _ _, Partition.refl _ _⟩))))
-        · exact Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl
-            ⟨Partition.refl _ _, Partition.refl _ _⟩))
-      have hall_S : ∀ e ∈ S₁ ++ S₂, (R_part.merge u v).rel e.u e.v = true := by
-        intro e he
-        have he_in : e ∈ sameEdges ++ crossEdges :=
-          (kruskalScan_sublist (p.merge x y) (sameEdges ++ crossEdges)).subset (hS' ▸ he)
-        rcases List.mem_append.mp he_in with hs | hc
-        · rcases List.mem_append.mp hs with hs1 | hs2
-          · obtain ⟨z', hz'Z, rfl⟩ := List.mem_map.mp hs1
-            by_cases hzz' : z' = z
-            · subst hzz'
-              exact Partition.rel_merge_eq_true.mpr
-                (Or.inr (Or.inl ⟨R_part.refl _, R_part.refl _⟩))
-            · exact partLe_merge_right R_part u v _ _
-                (hrel_erase z' ((List.mem_erase_of_ne hzz').mpr hz'Z)).1
-          · obtain ⟨z', hz'f, rfl⟩ := List.mem_map.mp hs2
-            obtain ⟨hz'Z, hz'Q⟩ := List.mem_filter.mp hz'f
-            have hzz' : z' ≠ z := fun h => by
-              subst h; simp only [isSame2] at hz'Q; rw [hvw_Q] at hz'Q; cases hz'Q
-            exact partLe_merge_right R_part u v _ _
-              (hrel_erase z' ((List.mem_erase_of_ne hzz').mpr hz'Z)).2
-        · obtain ⟨_, z', hz'Z, _, hfz'⟩ := hcross_prop e hc
-          have hzz' : z' ≠ z := fun h => by
-            subst h; rw [← hfz', hzg] at he; exact hg_not_S he
-          rw [← hfz']
-          exact partLe_merge_right R_part u v _ _
-            (hrel_erase z' ((List.mem_erase_of_ne hzz').mpr hz'Z)).2
-      have hle_R : PartLe (edgePartitionFrom (p.merge x y) (S₁ ++ S₂)) (R_part.merge u v) :=
-        partLe_edgePartitionFrom_of_forall
-          (partLe_trans (partLe_contractAll_self (p.merge x y) (Z.erase z))
-            (partLe_merge_right R_part u v))
-          hall_S
-      have hS_one : (edgePartitionFrom (p.merge x y) (S₁ ++ S₂)).numComponents = 1 := by
-        rw [← hS', edgePartitionFrom_kruskalScan, edgePartitionFrom_merge, hZ_eq_edges]
-        exact numComponents_eq_one_of_forall_rel x.pos fun a b =>
-          partLe_merge_right _ x y a b (rel_eq_true_of_numComponents_eq_one hZconn a b)
-      exact numComponents_eq_one_of_forall_rel x.pos fun a b =>
-        hle_R a b (rel_eq_true_of_numComponents_eq_one hS_one a b)
+        exact ⟨hle _ _ (by simp), hle _ _ (rel_merge_self _ _ _)⟩
+      have hle : PartLe (edgePartitionFrom (p.merge x y) (sameEdges ++ (S₁ ++ S₂)))
+          (R_part.merge u v) := by
+        refine partLe_edgePartitionFrom_of_forall (partLe_trans hpR (partLe_merge_right _ u v))
+          fun e he => ?_
+        rcases List.mem_append.mp he with he | he
+        · rcases List.mem_append.mp he with he | he
+          · obtain ⟨z', hz', rfl⟩ := List.mem_map.mp he
+            by_cases hzz : z' = z
+            · subst hzz
+              exact rel_merge_self _ _ _
+            · exact partLe_merge_right _ u v _ _ (hrel_erase z' hz' hzz).1
+          · obtain ⟨z', hz', rfl⟩ := List.mem_map.mp he
+            obtain ⟨hz', hsame⟩ := List.mem_filter.mp hz'
+            have hzz : z' ≠ z := by rintro rfl; simp [hsame] at hvw
+            exact partLe_merge_right _ u v _ _ (hrel_erase z' hz' hzz).2
+        · obtain ⟨z', hz', rfl⟩ :=
+            List.mem_map.mp ((kruskalScan_sublist _ crossEdges).subset (hS' ▸ he))
+          have hzz : z' ≠ z := by rintro rfl; exact hg_not_S he
+          exact partLe_merge_right _ u v _ _ (hrel_erase z' (List.mem_filter.mp hz').1 hzz).2
+      refine numComponents_eq_one_of_forall_rel x.pos fun a b => hle a b ?_
+      rw [edgePartitionFrom_append, edgePartitionFrom_merge, ← hS', edgePartitionFrom_kruskalScan,
+        edgePartitionFrom_merge, hZ_eq_edges]
+      exact partLe_merge_right _ x y a b (rel_eq_true_of_numComponents_eq_one hZconn a b)
     have hcost_Z : (Z.map (ThreeStarIdx.cost δ R)).sum =
         z.cost δ R + ((Z.erase z).map (ThreeStarIdx.cost δ R)).sum := by
-      have hperm := (List.perm_cons_erase hzZ).map (ThreeStarIdx.cost δ R)
-      simpa using hperm.sum_eq
+      simpa using ((List.perm_cons_erase hzZ).map (ThreeStarIdx.cost δ R)).sum_eq
     have hsave_split : save δ R p z =
         (mstCost δ R p - mstCost δ R (p.merge u v)) +
         (mstCost δ R (p.merge u v) - mstCost δ R ((p.merge u v).merge v w)) := by
@@ -1736,65 +1448,34 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
       omega
     -- Split on whether `R_part` already merges `(u, v)`.
     cases hRuv : R_part.rel u v
-    · -- `R_part` has 2 components separated by `(u, v)`: repair with a single 2-star from `T_p`.
-      have hp_uv : p.rel u v = false := by
-        refine Bool.eq_false_iff.mpr fun h => ?_
-        have hpR : PartLe p R_part :=
-          partLe_trans (partLe_merge_right p x y) (partLe_contractAll_self (p.merge x y) _)
-        rw [hpR u v h] at hRuv; cases hRuv
-      obtain ⟨K₁, e_uv, K₂, hTp_K, hTp'_K, _, hK1e_true⟩ :=
-        kruskalScan_merge_split (sortedTerminalEdges δ R) hp_uv
-          (rel_edgePartitionFrom_sortedTerminalEdges δ R p u v)
-      have hK_diff : mstCost δ R p - mstCost δ R (p.merge u v) = e_uv.weight := by
-        simp only [mstCost, hTp_K, hTp'_K, totalWeight_append, totalWeight_cons]; omega
-      have hex_e : ∃ e ∈ K₁ ++ [e_uv], R_part.rel e.u e.v = false := by
-        by_contra h
-        push Not at h
-        have hall : ∀ e ∈ K₁ ++ [e_uv], R_part.rel e.u e.v = true := fun e he =>
-          Bool.eq_true_of_not_eq_false (h e he)
-        have hpR : PartLe p R_part :=
-          partLe_trans (partLe_merge_right p x y) (partLe_contractAll_self (p.merge x y) _)
-        have htrue := partLe_edgePartitionFrom_of_forall hpR hall u v hK1e_true
-        rw [hRuv] at htrue; cases htrue
-      obtain ⟨e, heK, heR⟩ := hex_e
-      let Z₁ := twoStarIdx R e.u e.v :: Z.erase z
-      refine ⟨Z₁, ?_, ?_, Or.inr ⟨z, hzZ, ?_⟩⟩
-      · change (ThreeStarIdx.contractAll
-            (ThreeStarIdx.contract (p.merge x y) (twoStarIdx R e.u e.v))
-            (Z.erase z)).numComponents = 1
+    · -- `R_part` has 2 components separated by `(u, v)`: repair with a single 2-star on an edge
+      -- `e` of the `T_p`-path from `u` to `v`, no heavier than the edge `e_uv` merging `(u, v)`.
+      have hpR' : PartLe p R_part := partLe_trans (partLe_merge_right p x y) hpR
+      obtain ⟨K₁, e_uv, K₂, -, -, hK_true, hK_diff, hK_le⟩ :=
+        mstCost_merge_split δ R (hpR'.rel_eq_false hRuv)
+      obtain ⟨e, heK, heR⟩ : ∃ e ∈ K₁ ++ [e_uv], R_part.rel e.u e.v = false := by
+        by_contra! h
+        simpa [hRuv] using partLe_edgePartitionFrom_of_forall hpR'
+          (fun e he => Bool.eq_true_of_not_eq_false (h e he)) u v hK_true
+      refine ⟨twoStarIdx R e.u e.v :: Z.erase z, ?_, ?_, Or.inr ⟨z, hzZ, ?_⟩⟩
+      · change (ThreeStarIdx.contractAll (ThreeStarIdx.contract (p.merge x y)
+          (twoStarIdx R e.u e.v)) (Z.erase z)).numComponents = 1
         rw [contract_twoStarIdx, contractAll_merge]
-        have hnc_R : R_part.numComponents = 2 := by
-          have := Partition.numComponents_merge_of_not_rel hRuv
-          omega
-        have hnc_e := Partition.numComponents_merge_of_not_rel heR
+        have := Partition.numComponents_merge_of_not_rel hRuv
+        have := Partition.numComponents_merge_of_not_rel heR
         change (R_part.merge e.u e.v).numComponents = 1
         omega
       · intro z' hz'
-        rcases List.mem_cons.mp hz' with rfl | hz'e
-        · exact Or.inr rfl
-        · exact Or.inl (List.mem_of_mem_erase hz'e)
-      · have hK_sub : (K₁ ++ [e_uv]).Sublist (sortedTerminalEdges δ R) :=
-          ((List.sublist_append_left (K₁ ++ [e_uv]) K₂).trans (by simp [List.append_assoc])).trans
-            (hTp_K ▸ kruskalScan_sublist p _)
-        have he_wt : e.weight = δ R[e.u] R[e.v] :=
-          mem_completeEdges.mp ((sortEdges_perm _).mem_iff.mp (hK_sub.subset heK))
-        have he_le : e.weight ≤ e_uv.weight := by
-          have hK_pw : (K₁ ++ e_uv :: K₂).Pairwise (fun a b => a.weight ≤ b.weight) :=
-            hTp_K ▸ (sortEdges_sorted _).sublist (kruskalScan_sublist p _)
-          rcases List.mem_append.mp heK with h1 | h2
-          · exact (List.pairwise_append.mp hK_pw).2.2 e h1 e_uv List.mem_cons_self
-          · rw [List.mem_singleton.mp h2]
-        have hZ1_cost : (Z₁.map (ThreeStarIdx.cost δ R)).sum =
-            e.weight + ((Z.erase z).map (ThreeStarIdx.cost δ R)).sum := by
-          simp only [Z₁, List.map_cons, List.sum_cons, cost_twoStarIdx hdiag, he_wt]
-        simp only [hZ1_cost, hcost_Z, hΔ, win]
+        rcases List.mem_cons.mp hz' with rfl | hz'
+        exacts [Or.inr rfl, Or.inl (List.mem_of_mem_erase hz')]
+      · obtain ⟨heT, he_le⟩ := hK_le e heK
+        have he_wt : e.weight = δ R[e.u] R[e.v] := mem_completeEdges.mp
+          ((sortEdges_perm _).mem_iff.mp ((kruskalScan_sublist p _).subset heT))
+        simp only [List.map_cons, List.sum_cons, cost_twoStarIdx hdiag, hcost_Z, hΔ, win]
         omega
-    · -- `R_part` already merges `(u, v)`, so `Z₁ := Z.erase z` already connects `p.merge x y`!
+    · -- `R_part` already merges `(u, v)`, so `Z₁ := Z.erase z` already connects `p.merge x y`.
       refine ⟨Z.erase z, ?_, fun _ h => Or.inl (List.mem_of_mem_erase h), Or.inr ⟨z, hzZ, ?_⟩⟩
-      · have heq : R_part = R_part.merge u v := (Partition.merge_of_rel hRuv).symm
-        change R_part.numComponents = 1
-        rw [heq]
-        exact hR_merge_one
+      · rwa [Partition.merge_of_rel hRuv] at hR_merge_one
       · simp only [hcost_Z, hΔ, win]
         omega
   · -- `p.rel x y = true`: `Δ = 0`, keep `Z₁ = Z`.

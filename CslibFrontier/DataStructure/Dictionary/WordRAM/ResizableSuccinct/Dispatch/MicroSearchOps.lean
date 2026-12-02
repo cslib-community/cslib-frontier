@@ -1376,35 +1376,56 @@ theorem clientResult_compReadPhysQuot_slotOf {metaBase itemBase U V w N m_items 
       j < bCount N (compGmAt metaBase U w N s.mem) b ∧
       phys = slotOf N (compGmAt metaBase U w N s.mem) b j
 
+private theorem compReadPhysItemPre_resolve {w : ℕ}
+    {d : (CompParams × (ℕ × ℕ)) × ℕ} {s : Memory.State} (h : CompReadPhysItemPre w d s) :
+    let resolve := denseOfPhysGenProg ((d.1.1, d.1.2.1), d.2)
+    DenseOfPhysPre w ((d.1.1, d.1.2.1), d.2) s ∧
+    ReadCompQuotPre w ((d.1.1, d.1.2.2), (Memory.spec 0).clientResult s resolve) s := by
+  rcases d with ⟨⟨cp, metaBase, itemBase⟩, phys⟩
+  obtain ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items, hb, hj, rfl⟩ := h
+  refine ⟨hcpl.denseOfPhysPre_slotOf henv hslot hb hj, ?_⟩
+  dsimp only
+  rw [clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj]
+  obtain ⟨hd_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj
+  exact ⟨m_items, henv.compItemEnv, hd_lt.trans_le hm_items⟩
+
+private theorem realizesBounded_compReadPhysItem
+    {readItem : (CompParams × ℕ) × ℕ → Memory.Prog ℕ}
+    (hread : RealizesBounded .exact readItem WordEncoding.encode WordEncoding.encode
+      ReadCompQuotPre (fun _ _ => 0)) :
+    RealizesBounded .exact (fun d : (CompParams × (ℕ × ℕ)) × ℕ => do
+      let dense ← denseOfPhysGenProg ((d.1.1, d.1.2.1), d.2)
+      readItem ((d.1.1, d.1.2.2), dense))
+      WordEncoding.encode WordEncoding.encode CompReadPhysItemPre (fun _ _ => 0) := by
+  have hresolve := realizesBounded_denseOfPhysGen
+  realize
+  · exact (compReadPhysItemPre_resolve h).1
+  · rw [clientState_denseOfPhysGenProg]
+    exact (compReadPhysItemPre_resolve h).2
+
+private theorem validProg_compReadPhysItem {readItem : (CompParams × ℕ) × ℕ → Memory.Prog ℕ}
+    (hread : ∀ {w d s}, ReadCompQuotPre w d s → ValidProg w 0 s (readItem d))
+    {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ} {s : Memory.State}
+    (h : CompReadPhysItemPre w d s) :
+    ValidProg w 0 s (do
+      let dense ← denseOfPhysGenProg ((d.1.1, d.1.2.1), d.2)
+      readItem ((d.1.1, d.1.2.2), dense)) := by
+  obtain ⟨hresolve, hitem⟩ := compReadPhysItemPre_resolve h
+  refine validProg_bind (validProg_denseOfPhysGen hresolve) ?_
+  rw [clientState_denseOfPhysGenProg]
+  exact hread hitem
+
 theorem realizesBounded_compReadPhysQuotGen :
     RealizesBounded .exact compReadPhysQuotGenProg
       (WordEncoding.encode (α := (CompParams × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      CompReadPhysItemPre (fun _ _ => 0) := by
-  have hdp := realizesBounded_denseOfPhysGen
-  have hrq := realizesBounded_readCompQuotGen
-  realize
-  all_goals (
-    rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, phys⟩
-    obtain ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items,
-      hb, hj, rfl⟩ := h
-    simp only [StateTransitionSpec.clientState, runClient_state_denseOfPhysGenProg] at *)
-  · exact hcpl.denseOfPhysPre_slotOf henv hslot hb hj
-  · rw [clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj]
-    obtain ⟨hd_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj
-    exact ⟨m_items, henv.compItemEnv, lt_of_lt_of_le hd_lt hm_items⟩
+      CompReadPhysItemPre (fun _ _ => 0) :=
+  realizesBounded_compReadPhysItem realizesBounded_readCompQuotGen
 
 theorem validProg_compReadPhysQuotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
     {s : Memory.State} (h : CompReadPhysItemPre w d s) :
-    ValidProg w 0 s (compReadPhysQuotGenProg d) := by
-  rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, phys⟩
-  obtain ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items,
-    hb, hj, rfl⟩ := h
-  dsimp only [compReadPhysQuotGenProg]
-  refine validProg_bind (validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj)) ?_
-  rw [clientState_denseOfPhysGenProg, clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj]
-  obtain ⟨hd_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj
-  exact validProg_readCompQuotGen ⟨m_items, henv.compItemEnv, lt_of_lt_of_le hd_lt hm_items⟩
+    ValidProg w 0 s (compReadPhysQuotGenProg d) :=
+  validProg_compReadPhysItem validProg_readCompQuotGen h
 
 /-- Resolve physical slot `phys` through `denseOfPhysGenProg` and read its dense value. -/
 private def compReadPhysValGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
@@ -1458,31 +1479,13 @@ private theorem realizesBounded_compReadPhysValGen :
     RealizesBounded .exact compReadPhysValGenProg
       (WordEncoding.encode (α := (CompParams × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      CompReadPhysItemPre (fun _ _ => 0) := by
-  have hdp := realizesBounded_denseOfPhysGen
-  have hrv := realizesBounded_readCompValGen
-  realize
-  all_goals (
-    rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, phys⟩
-    obtain ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items,
-      hb, hj, rfl⟩ := h
-    simp only [StateTransitionSpec.clientState, runClient_state_denseOfPhysGenProg] at *)
-  · exact hcpl.denseOfPhysPre_slotOf henv hslot hb hj
-  · rw [clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj]
-    obtain ⟨hd_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj
-    exact ⟨m_items, henv.compItemEnv, lt_of_lt_of_le hd_lt hm_items⟩
+      CompReadPhysItemPre (fun _ _ => 0) :=
+  realizesBounded_compReadPhysItem realizesBounded_readCompValGen
 
 private theorem validProg_compReadPhysValGen {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
     {s : Memory.State} (h : CompReadPhysItemPre w d s) :
-    ValidProg w 0 s (compReadPhysValGenProg d) := by
-  rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, phys⟩
-  obtain ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items,
-    hb, hj, rfl⟩ := h
-  dsimp only [compReadPhysValGenProg]
-  refine validProg_bind (validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj)) ?_
-  rw [clientState_denseOfPhysGenProg, clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj]
-  obtain ⟨hd_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj
-  exact validProg_readCompValGen ⟨m_items, henv.compItemEnv, lt_of_lt_of_le hd_lt hm_items⟩
+    ValidProg w 0 s (compReadPhysValGenProg d) :=
+  validProg_compReadPhysItem validProg_readCompValGen h
 
 private def compMicroFetchProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((cp, metaBase), b), j) => do
@@ -2040,6 +2043,24 @@ private def CompOvfStepPre (w : ℕ) : CompOvfCtx × CompOvfAcc → Memory.State
       (j < compGmAt metaBase U w N s.mem (gmQIdx b) * slabSize N →
         p_cur = slabPtrOf N (compGmAt metaBase U w N s.mem) b (j / slabSize N))
 
+private theorem compResolveOvfStep_slotOf
+    {metaBase U V w N b j p_cur : ℕ} {s_fix s : Memory.State}
+    (hgm : compGmAt metaBase U w N s.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
+    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (hj_bc : j < bCount N (compGmAt metaBase U w N s.mem) b)
+    (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
+    (hp : j < compGmAt metaBase U w N s.mem (gmQIdx b) * slabSize N →
+      p_cur = slabPtrOf N (compGmAt metaBase U w N s.mem) b (j / slabSize N)) :
+    ((Memory.spec 0).clientResult s
+      (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
+    slotOf N (compGmAt metaBase U w N s.mem) b j := by
+  rw [clientResult_compResolveOvfStepGenProg_eq hgm hb_pos hb hj_bc hslot hp,
+    (clientResult_resolveOvfStepProg (U := U) (V := V) (w := ghostW w) (n_max := N)
+      (h_space := epochHashSpace U (ghostW w) N) (d := ((0, b), (j, p_cur))) s_fix
+      hb_pos hb (hgm ▸ hj_bc) (hgm ▸ hslot) (hgm ▸ hp)).1,
+    hgm]
+
 private theorem clientResult_compOvfStepGenProg_eq
     {metaBase itemBase U V w N m_items b q_target : ℕ} {acc : CompOvfAcc}
     {s_fix s : Memory.State}
@@ -2069,26 +2090,20 @@ private theorem clientResult_compOvfStepGenProg_eq
   rcases acc with ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩
   obtain ⟨hj_bc, hp⟩ := hstep
   have hslot_fix : SlotStoreInv N
-      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := by
-    rw [← hcpl.gm_eq]; exact hslot
+      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := hcpl.gm_eq ▸ hslot
   have hj_bc_fix : j <
-      bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := by
-    rw [← hcpl.gm_eq]; exact hj_bc
+      bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b :=
+    hcpl.gm_eq ▸ hj_bc
   have hp_fix : j < gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem (gmQIdx b) *
       slabSize N →
       p_cur = slabPtrOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-        (j / slabSize N) := by
-    rw [← hcpl.gm_eq]; exact hp
+        (j / slabSize N) := hcpl.gm_eq ▸ hp
   have hres_ovf_eq := clientResult_compResolveOvfStepGenProg_eq hcpl.gm_eq hb_pos hb hj_bc hslot hp
-  obtain ⟨hphys_eq, hp_next⟩ := clientResult_resolveOvfStepProg
+  obtain ⟨_, hp_next⟩ := clientResult_resolveOvfStepProg
     (U := U) (V := V) (w := ghostW w) (n_max := N) (h_space := epochHashSpace U (ghostW w) N)
     (d := ((0, b), (j, p_cur))) s_fix hb_pos hb hj_bc_fix hslot_fix hp_fix
-  dsimp only [ovfBucketBase, ovfBucketIdx, ovfResolveIdx] at hphys_eq hp_next
-  have hphys_comp :
-      ((Memory.spec 0).clientResult s
-        (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
-      slotOf N (compGmAt metaBase U w N s.mem) b j := by
-    rw [hres_ovf_eq, hphys_eq, hcpl.gm_eq]
+  dsimp only [ovfBucketBase, ovfBucketIdx, ovfResolveIdx] at hp_next
+  have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
   obtain ⟨hovf_fix, _⟩ := clientResult_ovfStepProg
     (x := (((0, b), q_target), ((((j, p_cur), found), j_found), phys_found))) s_fix
     hb_pos hb hj_bc_fix hslot_fix hp_fix
@@ -2131,26 +2146,7 @@ private theorem realizesBounded_compOvfStepGen :
       hb_pos, hb, hj_bc, hp⟩ := h
     have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
       lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits
-    have hslot_fix : SlotStoreInv N
-        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := by
-      rw [← hcpl.gm_eq]; exact hslot
-    have hj_bc_fix : j <
-        bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := by
-      rw [← hcpl.gm_eq]; exact hj_bc
-    have hp_fix : j < gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem (gmQIdx b) *
-        slabSize N →
-        p_cur = slabPtrOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-          (j / slabSize N) := by
-      rw [← hcpl.gm_eq]; exact hp
-    have hphys_comp :
-        ((Memory.spec 0).clientResult s
-          (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
-        slotOf N (compGmAt metaBase U w N s.mem) b j := by
-      rw [clientResult_compResolveOvfStepGenProg_eq hcpl.gm_eq hb_pos hb hj_bc hslot hp,
-        (clientResult_resolveOvfStepProg (U := U) (V := V) (w := ghostW w) (n_max := N)
-          (h_space := epochHashSpace U (ghostW w) N) (d := ((0, b), (j, p_cur))) s_fix
-          hb_pos hb hj_bc_fix hslot_fix hp_fix).1,
-        hcpl.gm_eq]
+    have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
     simp only [StateTransitionSpec.clientState,
       runClient_state_compResolveOvfStepGenProg, hphys_comp] at *)
   · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
@@ -2167,26 +2163,7 @@ private theorem validProg_compOvfStepGen {w : ℕ} {x : CompOvfCtx × CompOvfAcc
     ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩⟩
   obtain ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items,
     hb_pos, hb, hj_bc, hp⟩ := h
-  have hslot_fix : SlotStoreInv N
-      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := by
-    rw [← hcpl.gm_eq]; exact hslot
-  have hj_bc_fix : j <
-      bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := by
-    rw [← hcpl.gm_eq]; exact hj_bc
-  have hp_fix : j < gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem (gmQIdx b) *
-      slabSize N →
-      p_cur = slabPtrOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-        (j / slabSize N) := by
-    rw [← hcpl.gm_eq]; exact hp
-  have hphys_comp :
-      ((Memory.spec 0).clientResult s
-        (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
-      slotOf N (compGmAt metaBase U w N s.mem) b j := by
-    rw [clientResult_compResolveOvfStepGenProg_eq hcpl.gm_eq hb_pos hb hj_bc hslot hp,
-      (clientResult_resolveOvfStepProg (U := U) (V := V) (w := ghostW w) (n_max := N)
-        (h_space := epochHashSpace U (ghostW w) N) (d := ((0, b), (j, p_cur))) s_fix
-        hb_pos hb hj_bc_fix hslot_fix hp_fix).1,
-      hcpl.gm_eq]
+  have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
   dsimp only [compOvfStepGenProg]; simp only [pure_bind]
   refine validProg_bind
     (validProg_compResolveOvfStepGen

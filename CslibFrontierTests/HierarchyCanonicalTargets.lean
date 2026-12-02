@@ -96,7 +96,7 @@ example :
           (SingleRegression.identifier ())} : ℝ)) *
       correctionRequest 1 SingleRegression.identifier (SourceRegression.request HP)
         (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ HP.toHierarchyParams.atomCutoff
-        HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.γ HP.K HP.incomingCap
         (fun _ => stageRaw HP 1 SingleRegression.identifier (SourceRegression.request HP)
           (SourceRegression.admissible HP) (fun _ _ => rate 1) 0)
         (sourcePreparation HP 1 SingleRegression.identifier (SourceRegression.request HP)

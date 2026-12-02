@@ -186,12 +186,12 @@ private def tuple (ts : Array Term) : MacroM Term := do
     r ← `(($t, $r))
   return r
 
-/-- The right-nested `encPair` of `es`, or `encUnit` for none. -/
+/-- The right-nested `encProd` of `es`, or `encUnit` for none. -/
 private def tupleEnc (es : Array Term) : MacroM Term := do
   if es.isEmpty then return ← `(encUnit)
   let mut r := es.back!
   for e in es.pop.reverse do
-    r ← `(encPair $e $r)
+    r ← `(encProd $e $r)
   return r
 
 /-- Inject `t` as summand `i` of a right-nested sum of `n` summands. -/
@@ -394,7 +394,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
         (enc := encBits) false).comp $raw)
       let wanted ← if j < i then pure bit else
         `((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool) Bool.not).comp $bit)
-      test ← `((ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+      test ← `((ComputableInDegree.of_finite (encIn := encProd encBool encBool)
         (encMid := encBool) (fun p : Bool × Bool => p.1 && p.2)).comp (($test).prod $wanted))
       raw ← `((ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).comp $raw)
     if i == 0 && n > 1 then
@@ -520,7 +520,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     rb := rb.push (← `(bracketedBinder| {$(TN i) $(SN i) : π × $(argTys[i]!) → ℕ}))
   for i in [0:n] do
     rb := rb.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInO $(gN i) (encPair $encP $(payloads[i]!)) $encE $(TN i) $(SN i))))
+      ($(hN i) : ComputableInO $(gN i) (encProd $encP $(payloads[i]!)) $encE $(TN i) $(SN i))))
   let a := mkIdent `a
   let lam (F : Nat → Ident) (i : Nat) : CommandElabM Term := `(fun $a => $(F i) ($p.1, $a))
   let fs ← (Array.range n).mapM (lam gN)
@@ -535,15 +535,15 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     nested ← `(ComputableInO.sumElimSnd $(hN i) $nested)
   elabCommand (← `(public theorem $(app name "_elim_inO"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $rb* :
-      ComputableInO (fun $p : π × $T => $fnTerm) (encPair $encP $eT) $encE
-        (fun $p => $nLit * (encPair $encP $eT $p).length + $tTerm)
-        fun $p => $nLit * (encPair $encP $eT $p).length + $sTerm := by
+      ComputableInO (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
+        (fun $p => $nLit * (encProd $encP $eT $p).length + $tTerm)
+        fun $p => $nLit * (encProd $encP $eT $p).length + $sTerm := by
     refine (($nested).of_encIn_eq (fun q : π × $T => (q.1, $toSum q.2)) fun _ => rfl).mono_le
       ?_ ?_ <;>
     · rintro ⟨q, v⟩
       cases v <;>
       simp only [Function.comp_apply, $elim:ident, $toSum:ident, $applyName:ident, Sum.elim_inl,
-        Sum.elim_inr, length_encPair, encSum_inl, encSum_inr, List.length_cons] <;>
+        Sum.elim_inr, length_encProd, encSum_inl, encSum_inr, List.length_cons] <;>
       omega))
   -- The case space contract charges precisely the selected branch's workspace. Its time
   -- function is existential, independently for every branch.
@@ -554,13 +554,13 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     spaceBinders := spaceBinders.push (← `(bracketedBinder| {$(SN i) : π × $(argTys[i]!) → ℕ}))
   for i in [0:n] do
     spaceBinders := spaceBinders.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInSpace $(gN i) (encPair $encP $(payloads[i]!)) $encE $(SN i))))
+      ($(hN i) : ComputableInSpace $(gN i) (encProd $encP $(payloads[i]!)) $encE $(SN i))))
     unpack := unpack.push (← `(tactic| obtain ⟨$(TN i), $(hN i)⟩ := $(hN i).exists_inO))
   let hs : Array Term := (Array.range n).map fun i => hN i
   elabCommand (← `(public theorem $(app name "_elim_inSpace"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $spaceBinders* :
-      ComputableInSpace (fun $p : π × $T => $fnTerm) (encPair $encP $eT) $encE
-        (fun $p => $nLit * (encPair $encP $eT $p).length + $sTerm) := by
+      ComputableInSpace (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
+        (fun $p => $nLit * (encProd $encP $eT $p).length + $sTerm) := by
     $unpack:tactic*
     exact ComputableInSpace.of_inO ($(app name "_elim_inO") $hs*)))
   -- Polynomial elimination reuses the arbitrary-resource case machine. Each branch clock is
@@ -579,24 +579,24 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     pb := pb.push (← `(bracketedBinder| {$(gN i) : π × $(argTys[i]!) → ε}))
   for i in [0:n] do
     pb := pb.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInPolyTime $(gN i) (encPair $encP $(payloads[i]!)) $encE)))
+      ($(hN i) : ComputableInPolyTime $(gN i) (encProd $encP $(payloads[i]!)) $encE)))
     clocks := clocks.push (← `(tactic|
       obtain ⟨$(dN i), $(eN i), $(hN i)⟩ := $(hN i).exists_degree))
     proofs := proofs.push (← `($(hN i).inO))
     clockFs := clockFs.push (← `(fun $a =>
-      ((encPair $encP $(payloads[i]!) ($p.1, $a)).length + 1) ^ $(dN i)))
+      ((encProd $encP $(payloads[i]!) ($p.1, $a)).length + 1) ^ $(dN i)))
     let selectors ← (Array.range n).mapM fun j => do
       if i == j then
-        `(fun $a => ((encPair $encP $(payloads[j]!) ($p.1, $a)).length + 1) ^ $(dN i))
+        `(fun $a => ((encProd $encP $(payloads[j]!) ($p.1, $a)).length + 1) ^ $(dN i))
       else `(fun _ => (0 : ℕ))
     let selected := Syntax.mkApp elim (#[← `($p.2)] ++ selectors)
     estimates := estimates.push (← `(tactic|
       have $(bN i) : ∀ $p : π × $T, $selected ≤
-          ((encPair $encP $eT $p).length + 1) ^ $(dN i) := by
+          ((encProd $encP $eT $p).length + 1) ^ $(dN i) := by
         rintro ⟨q, v⟩
         cases v <;>
           simp only [$elim:ident, $toSum:ident, $applyName:ident, Sum.elim_inl,
-            Sum.elim_inr, length_encPair, encSum_inl, encSum_inr, List.length_cons] <;>
+            Sum.elim_inr, length_encProd, encSum_inl, encSum_inr, List.length_cons] <;>
           first | omega | (apply Nat.pow_le_pow_left; omega)))
     facts := facts.push (← `(tactic| have := $(bN i) (q, v)))
     envelope ← `(($envelope).add
@@ -604,17 +604,17 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
   let selectedClock := Syntax.mkApp elim (#[← `($p.2)] ++ clockFs)
   elabCommand (← `(public theorem $(app name "_elim_polyTime"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $pb* :
-      ComputableInPolyTime (fun $p : π × $T => $fnTerm) (encPair $encP $eT) $encE := by
+      ComputableInPolyTime (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE := by
     $clocks:tactic*
     $estimates:tactic*
-    have hb : PolyBounded (fun $p : π × $T => (encPair $encP $eT $p).length)
-        (fun $p => $nLit * (encPair $encP $eT $p).length + $selectedClock) :=
+    have hb : PolyBounded (fun $p : π × $T => (encProd $encP $eT $p).length)
+        (fun $p => $nLit * (encProd $encP $eT $p).length + $selectedClock) :=
       ($envelope).mono (by
       rintro ⟨q, v⟩
       $facts:tactic*
       cases v <;>
         simp only [$elim:ident, $toSum:ident, $applyName:ident, Sum.elim_inl,
-          Sum.elim_inr, length_encPair, encSum_inl, encSum_inr, List.length_cons] at * <;>
+          Sum.elim_inr, length_encProd, encSum_inl, encSum_inr, List.length_cons] at * <;>
         omega)
     exact ($(app name "_elim_inO") $proofs*).computableInPolyTime hb hb))
 
