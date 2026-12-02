@@ -369,7 +369,7 @@ theorem replayCoins_inSpace_context [Finite State] (machine : MultiTapePTM k Boo
         (machine.stepCoins (List.ofFn fun j : Fin (L q) => coin (j, q))
           (machine.toNTM.initCfg (enc q.2))).output = [true]))
       (encProd encNat enc) encBool fun q => (encNat q.1).length + S q.2 := by
-  have hlogP (q : ℕ × α) := log2_length_encPair_le encNat enc q
+  have hlogP (q : ℕ × α) := log2_length_encProd_le encNat enc q
   have hsnd : ComputableInLogSpace (fun q : ℕ × α => enc q.2) (encProd encNat enc) encBits :=
     (ComputableInLogSpace.of_eq (encMid := encBits) fun _ => rfl).comp'
       (ComputableInLogSpace.snd encNat enc)

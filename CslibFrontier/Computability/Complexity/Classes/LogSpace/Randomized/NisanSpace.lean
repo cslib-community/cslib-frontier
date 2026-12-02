@@ -156,7 +156,7 @@ private abbrev replayBudget {α : Type} (enc : α ↪ List Bool) (b : ℕ × α)
 
 private theorem log2_le_replayBudget {α : Type} (enc : α ↪ List Bool) (b : ℕ × α) :
     Nat.log2 (encProd encNat enc b).length ≤ replayBudget enc b :=
-  (log2_length_encPair_le encNat enc b).trans (by
+  (log2_length_encProd_le encNat enc b).trans (by
     have := log2_le_logSqBudget (enc b.2)
     simp only [replayBudget]
     omega)

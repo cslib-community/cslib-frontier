@@ -54,15 +54,6 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-private theorem ofDeterministic_halted {k : ℕ} {State : Type} (tm : MultiTapeTM k Bool State)
-    {t : ℕ} {input : List Bool} {cfg : MultiTapeMachine.Config k Bool State Empty input}
-    (h : (tm.runFrom cfg.tapes t).state = none) :
-    ∀ final ∈ (ProbComp.eval ((MultiTapePTM.ofDeterministic tm).runClosedConfigFrom t cfg)).support,
-      final.tapes.state = none := by
-  intro final hfinal
-  rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
-  exact hfinal ▸ h
-
 /-- **Sample and verify, within a per-instance bound.** If a verifier `V` is computable within
 time `T (a, w)` on encoded pairs, the length `ℓ a` of the random string is computable in unary
 within time `Tℓ a`, and `(enc a).length + Tℓ a + T (a, w) ≤ B a` for every string `w` of length
@@ -91,7 +82,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   -- the first phase writes the framed instance and the unary length of the random string
   let M₁ : MultiTapePTM k₁ Bool Q₁ := MultiTapePTM.ofDeterministic tm₁
   have hfirst₁ (a : α) :=
-    ofDeterministic_halted tm₁ (cfg := M₁.initialConfig (enc a)) (hrun₁ a).1
+    MultiTapePTM.ofDeterministic_halted tm₁ (cfg := M₁.initialConfig (enc a)) (hrun₁ a).1
   have hout₁ (a : α) : ProbComp.eval (M₁.runClosed (t₁ a) (enc a)) = PMF.pure (u a) := by
     rw [MultiTapePTM.eval_runClosed_ofDeterministic, (hrun₁ a).2]; rfl
   -- the sampler copies the framed instance and draws the random string
@@ -119,7 +110,8 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
       final.tapes.state = none := by
     rw [heval₁₂ a, PMF.support_map, Set.forall_mem_image]
     exact fun w hw =>
-      ofDeterministic_halted tm₃ (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw)).1
+      MultiTapePTM.ofDeterministic_halted tm₃
+        (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw)).1
   let P := M₃.comp P₁₂ false
   let total (a : α) : ℕ := t₁₂ a + (t₁₂ a + 4 + t₃ a)
   have hhalt (a : α) := MultiTapePTM.comp_halted P₁₂ M₃ false (enc a) (t₁₂ a) (t₃ a) (hhalt₁₂ a)

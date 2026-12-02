@@ -28,18 +28,18 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- Binary schedule, target interval and target port. -/
 @[expose] noncomputable def encSearchArgs : SearchArgs ↪ List Bool :=
-  encPair encNat (encPair encNat encNat)
+  encProd encNat (encProd encNat encNat)
 
 /-- Immutable search arguments, binary cursor and optional last matching interval. -/
 @[expose] noncomputable def encSearchState : SearchState ↪ List Bool :=
-  encPair encSearchArgs (encPair encNat (encOption encNat))
+  encProd encSearchArgs (encProd encNat (encOption encNat))
 
 /-- A search step uses native space linear in its actual encoded state. -/
 theorem searchStep_inSpace (k c : ℕ) :
     ComputableInSpace (searchStep k c) encSearchState encSearchState
       (fun a => (encSearchState a).length) := by
-  have ha := fst encSearchArgs (encPair encNat (encOption encNat))
-  have hr := snd encSearchArgs (encPair encNat (encOption encNat))
+  have ha := fst encSearchArgs (encProd encNat (encOption encNat))
+  have hr := snd encSearchArgs (encProd encNat (encOption encNat))
   have hj := hr.fst'
   have hlast := hr.snd'
   have hwargs := budget_prod ha.fst'
@@ -76,9 +76,9 @@ theorem search_inSpace (k c : ℕ) :
         have hv := searchIterate_latest_bound k c a j v hl
         have hb := length_encNat_mono (hv.le.trans hj)
         simpa only [encOption_some, List.length_cons] using Nat.add_le_add_right hb 1
-    simp only [encSearchState, length_encPair, hcontext, hcursor]
+    simp only [encSearchState, length_encProd, hcontext, hcursor]
     have harg : 2 * (encNat a.2.1).length ≤ (encSearchArgs a).length := by
-      simp only [encSearchArgs, length_encPair]
+      simp only [encSearchArgs, length_encProd]
       omega
     omega
   have hrun := budget_iterate hn hinit (searchStep_inSpace k c) hstates

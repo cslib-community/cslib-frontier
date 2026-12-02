@@ -313,12 +313,32 @@ example :
     simpa using h₂ x
   omega
 
--- Derived self-information `|I_K(x : x) - K(x)| ≤ O(1)` plus shortest program witnesses.
+-- Boundary witness: signed-rational `IsLowerSemicomputable` rejects strictly negative
+-- uncomputable functions (otherwise the slice at `-3 / 2` would recursively enumerate non-halting).
+example :
+    open Classical in
+    ¬ IsLowerSemicomputable
+      (fun c : Nat.Partrec.Code => if (c.eval (Encodable.encode c)).Dom then (-2 : ℝ) else -1) := by
+  classical
+  intro h
+  have hf : Computable fun c : Nat.Partrec.Code => (c, (0 : ℕ), (3 : ℕ), (1 : ℕ)) :=
+    Computable.pair Computable.id
+      (Computable.pair (Computable.const 0)
+        (Computable.pair (Computable.const 3) (Computable.const 1)))
+  have hre : REPred fun c : Nat.Partrec.Code => ¬ (c.eval (Encodable.encode c)).Dom :=
+    (h.comp hf).of_eq fun c => by
+      dsimp only
+      by_cases hc : (c.eval (Encodable.encode c)).Dom <;> simp only [hc, ↓reduceIte,
+        not_true_eq_false, not_false_eq_true] <;> norm_num
+  obtain ⟨c₀, hc₀⟩ := rePred_iff_exists_code.mp hre
+  exact not_iff_self (hc₀ c₀)
+
+-- Derived self-information `|I_K(x : x) - K(x)| ≤ O(1)` and `I_K(x : y) ≤ I_K(y : x) + O(1)`.
 example :
     (∀ x : ℕ, universalPrefix.Produces (shortestPrefixProgram x) x ∧
       (shortestPrefixProgram x).length = universalPrefix.complexity x) ∧
-      (∃ c : ℕ, ∀ x : ℕ, |prefixInformation x x - (universalPrefix.complexity x : ℤ)| ≤ c) ∧
-      (∃ c : ℕ, ∀ x y : ℕ, prefixInformation x y - prefixInformation y x ≤ c) := by
+    (∃ c : ℕ, ∀ x : ℕ, |prefixInformation x x - (universalPrefix.complexity x : ℤ)| ≤ c) ∧
+    (∃ c : ℕ, ∀ x y : ℕ, prefixInformation x y - prefixInformation y x ≤ c) := by
   refine
     ⟨fun x => ⟨universalPrefix_produces_shortestPrefixProgram x, length_shortestPrefixProgram x⟩,
       ?_, ?_⟩

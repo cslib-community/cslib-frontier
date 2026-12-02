@@ -17,7 +17,7 @@ import Mathlib.Tactic.Linarith
 /-!
 # Internal subroutines, realization, frames, and distance relation for Edmonds–Karp
 
-Cross-submodule internal subroutines (`capAddr`, `flowAddr`, `predAddr`, `readResCap`,
+Cross-submodule internal subroutines (`capAddr`, `flowAddr`, `readResCap`,
 `bfsInnerStep`..`cutOuterStep`), exact-basis realization proofs, state-preservation lemmas, and
 the `DistRel` distance invariant for `Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported privately
 by `Bounds`, `BfsSemantics`, `Spec`, and `UniformBipartite` so none of these helpers enter
@@ -41,9 +41,6 @@ abbrev capAddr (c : Ctx) (u v : ℕ) : ℕ := c.matBase + u * c.n + v
 
 /-- Address of the flow on the arc `(u, v)`. -/
 abbrev flowAddr (c : Ctx) (u v : ℕ) : ℕ := c.scratchBase + u * c.n + v
-
-/-- Address of the breadth-first-search parent of `x`. -/
-abbrev predAddr (c : Ctx) (x : ℕ) : ℕ := c.scratchBase + c.n * c.n + c.n + x
 
 /-- `omega` after unfolding the layout abbreviations and reducing projections. -/
 local macro "ek_omega" : tactic => `(tactic| (
@@ -240,7 +237,8 @@ private theorem bfsLayerStep_realizes :
   refine ⟨⟨⟨hlay, hws, hwb⟩, hl, by omega⟩, ?_⟩
   rw [clientResult_bfsMidStep]; omega
 
-private theorem bfsProg_realizes :
+/-- The dense residual search compiles to exact-basis RAM code with zero extra work grade. -/
+theorem bfsProg_realizes :
     Realizes .exact bfsProg (WordEncoding.encode (α := Ctx × ℕ))
       (WordEncoding.encode (α := Unit))
       (fun w d _ => CtxFits w d.1 ∧ d.2 < d.1.n) (fun _ _ => 0) := by

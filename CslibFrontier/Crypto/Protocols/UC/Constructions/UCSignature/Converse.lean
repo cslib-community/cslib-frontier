@@ -31,6 +31,11 @@ uniform strict word-level PPT. The emulation premise is the pull-based, profile-
 of the source premise, with the reduction proving that `sigForgerEnv forger` meets the reply-length
 cap (`SigReplyFit`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
 
+As documented in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature.lean`, the
+corrupted-signer branch (`0 ∈ C`) of `sigProtocol S` keeps the key pair sealed inside
+`sigResource S`, so a corrupted signer is controlled only through its inputs and neither learns the
+secret key nor chooses the public key (the converse reduction below instantiates `C = ∅`).
+
 Using the shared typed signing handler `sigForgerSignHandler`, the environment `sigForgerEnv`, and
 its strict-PPT certificate `isPPT_sigForgerEnv` from
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ConverseEnv.lean` at `C = ∅` with

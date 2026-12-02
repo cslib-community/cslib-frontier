@@ -11,15 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Preimage counting and self-reduction for constant-locality Boolean maps
@@ -358,12 +356,8 @@ private theorem list_contains_eq_any {α : Type*} [BEq α] [LawfulBEq α] (l : L
 theorem computableInPolyTime_localOutput_evalLocal :
     ComputableInPolyTime (fun p : LocalOutput × List Bool => p.1.evalLocal p.2)
       (encProd encLocalOutput (encList encBool)) encBool := by
-  have haccepts := encLocalOutput_accepts_polyTime (fst encLocalOutput (encList encBool))
-  have hany : ComputableInPolyTime
-      (fun p : LocalOutput × List Bool => p.1.accepts.any fun β => β == p.2)
-      (encProd encLocalOutput (encList encBool)) encBool :=
-    anyWithInput haccepts (beq (snd _ _) ((snd encLocalOutput (encList encBool)).comp (fst _ _)))
-  exact hany.of_enc_eq fun p => by simp only [LocalOutput.evalLocal, list_contains_eq_any]
+  simp only [LocalOutput.evalLocal, list_contains_eq_any]
+  polytime
 
 /-- `LocalMap.cspSem` is computable in polynomial time. -/
 @[fun_prop]
@@ -371,83 +365,43 @@ theorem computableInPolyTime_cspSem :
     ComputableInPolyTime (fun p : (List (List Bool) × Bool) × List Bool =>
       LocalMap.cspSem p.1 p.2)
       (encProd LocalMap.encCSPRel encBits) encBool := by
-  have hbits : ComputableInPolyTime
-      (fun p : (List (List Bool) × Bool) × List Bool => p.2)
-      (encProd LocalMap.encCSPRel encBits) (encList encBool) :=
-    (bits_encList_polyTime encBool).1.comp (snd LocalMap.encCSPRel encBits)
-  have hrel1 := (fst (encList (encList encBool)) encBool).comp (fst LocalMap.encCSPRel encBits)
-  have hrel2 := (snd (encList (encList encBool)) encBool).comp (fst LocalMap.encCSPRel encBits)
-  have hcontains : ComputableInPolyTime
-      (fun p : (List (List Bool) × Bool) × List Bool => p.1.1.any fun β => β == p.2)
-      (encProd LocalMap.encCSPRel encBits) encBool :=
-    anyWithInput hrel1 (beq (snd _ _) (hbits.comp (fst _ _)))
-  exact (beq hcontains hrel2).of_enc_eq fun p => by
-    simp only [LocalMap.cspSem, list_contains_eq_any, Function.comp_apply]
+  simp only [LocalMap.cspSem, list_contains_eq_any]
+  polytime
 
 /-- `LocalOutput.Valid k` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_localOutput_valid (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × LocalOutput => p.2.Valid k p.1)
       (encProd encUnary encLocalOutput) encBool := by
-  have hN : ComputableInPolyTime (fun p : ℕ × LocalOutput => p.1)
-      (encProd encUnary encLocalOutput) encNat :=
-    unary_to_binary.comp (fst encUnary encLocalOutput)
-  have hscope : ComputableInPolyTime (fun p : ℕ × LocalOutput => p.2.scope)
-      (encProd encUnary encLocalOutput) (encList encNat) :=
-    encLocalOutput_scope_polyTime (snd encUnary encLocalOutput)
-  have hall : ComputableInPolyTime
-      (fun p : ℕ × LocalOutput => p.2.scope.all fun v => decide (v < p.1))
-      (encProd encUnary encLocalOutput) encBool :=
-    allWithInput hscope (binary_lt.comp ((snd _ _).prod (hN.comp (fst _ _))))
-  unfold LocalOutput.Valid
-  fun_prop
+  polytime [LocalOutput.Valid]
 
 /-- `LocalMap.Valid k` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_localMap_valid (k : ℕ) :
-    ComputableInPolyTime (LocalMap.Valid k) encLocalMap encBool :=
-  allWithInput (encLocalMap_outputs_polyTime id')
-    ((computableInPolyTime_localOutput_valid k).comp
-      ((encLocalMap_numVars_polyTime (fst _ _)).prod (snd _ _)))
+    ComputableInPolyTime (LocalMap.Valid k) encLocalMap encBool := by
+  polytime [LocalMap.Valid]
 
 /-- `LocalMap.toCSP` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_localMap_toCSP :
     ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.toCSP q.2)
-      encLocalMapQuery (encCSP LocalMap.encCSPRel encNat) :=
-  have hout := encLocalMap_outputs_polyTime (fst encLocalMap encBits)
-  have hbits := (bits_encList_polyTime encBool).1.comp (snd encLocalMap encBits)
-  have hp1 := fst encLocalOutput encBool
-  have hentry : ComputableInPolyTime
-      (fun p : LocalOutput × Bool => (⟨(p.1.accepts, p.2), p.1.scope⟩ : Constraint _ ℕ))
-      (encProd encLocalOutput encBool) (encConstraint LocalMap.encCSPRel encNat) :=
-    encConstraint_mk_polyTime
-      ((encLocalOutput_accepts_polyTime hp1).prod (snd encLocalOutput encBool))
-      (encLocalOutput_scope_polyTime hp1)
-  (map hentry).comp ((zip encLocalOutput encBool).comp (hout.prod hbits))
+      encLocalMapQuery (encCSP LocalMap.encCSPRel encNat) := by
+  have : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.outputs.zip q.2)
+      encLocalMapQuery (encList (encProd encLocalOutput encBool)) :=
+    (zip encLocalOutput encBool).comp
+      (ComputableInPolyTime.prod (by polytime) (bitsToList.comp (by polytime)))
+  polytime [LocalMap.toCSP]
 
 /-- `LocalMap.evalBits` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_localMap_evalBits :
     ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.evalBits q.2)
       encLocalMapQuery (encList encBool) := by
-  have hget : ComputableInPolyTime
-      (fun p : (LocalMap × List Bool) × ℕ => p.1.2.getD p.2 false)
-      (encProd encLocalMapQuery encNat) encBool :=
-    listGetD_binary false ((snd encLocalMap encBits).comp (fst _ _)) (snd _ _)
-  have hscope : ComputableInPolyTime
-      (fun p : (LocalMap × List Bool) × LocalOutput =>
-        p.2.scope.map fun v => p.1.2.getD v false)
+  have : ComputableInPolyTime
+      (fun p : (LocalMap × List Bool) × LocalOutput => p.2.scope.map fun v => p.1.2.getD v false)
       (encProd encLocalMapQuery encLocalOutput) (encList encBool) :=
-    mapWithInput (encLocalOutput_scope_polyTime (snd _ _))
-      (hget.comp (((fst _ _).comp (fst _ _)).prod (snd _ _)))
-  have hcoord : ComputableInPolyTime
-      (fun p : (LocalMap × List Bool) × LocalOutput =>
-        p.2.evalLocal (p.2.scope.map fun v => p.1.2.getD v false))
-      (encProd encLocalMapQuery encLocalOutput) encBool :=
-    computableInPolyTime_localOutput_evalLocal.comp ((snd _ _).prod hscope)
-  exact mapWithInput (encLocalMap_outputs_polyTime (fst encLocalMap encBits))
-    hcoord
+    mapWithInput (by polytime) (listGetD_binary false (by polytime) (by polytime))
+  polytime [LocalMap.evalBits, LocalMap.eval, LocalOutput.eval]
 
 end PolyTime
 
@@ -464,23 +418,11 @@ namespace LocalMap
 def ValidQuery (k : ℕ) (q : LocalMap × List Bool) : Bool :=
   q.1.Valid k && decide (q.2.length = q.1.numOutputs)
 
-open ComputableInPolyTime in
 /-- `LocalMap.ValidQuery k` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_validQuery (k : ℕ) :
     ComputableInPolyTime (ValidQuery k) encLocalMapQuery encBool := by
-  have hval : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.Valid k)
-      encLocalMapQuery encBool :=
-    (computableInPolyTime_localMap_valid k).comp (fst encLocalMap encBits)
-  have hout : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.outputs)
-      encLocalMapQuery (encList encLocalOutput) :=
-    encLocalMap_outputs_polyTime (fst encLocalMap encBits)
-  have hlen : ComputableInPolyTime
-      (fun q : LocalMap × List Bool => decide (q.2.length = q.1.numOutputs))
-      encLocalMapQuery encBool :=
-    decide_eq' (length_bits.comp (snd encLocalMap encBits))
-      ((length_list encLocalOutput).comp hout)
-  exact bool_and' hval hlen
+  polytime [ValidQuery, LocalMap.numOutputs]
 
 /-- Convert a local map query `(G, target)` into a declared-variable CNF instance `DeclaredCNF` for
 width `k` by compiling `G.toCSP target` via `CSP.toCNFBounded k LocalMap.cspSem` when
@@ -541,21 +483,13 @@ theorem modelCountOn_toDeclaredCNF (k : ℕ) (q : LocalMap × List Bool) :
   · simp only [eval_toDeclaredCNF, hG, Bool.false_and, Bool.false_eq_true, Finset.filter_false,
       Finset.card_empty]
 
-open ComputableInPolyTime in
 /-- `LocalMap.toDeclaredCNF k` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_toDeclaredCNF (k : ℕ) :
     ComputableInPolyTime (toDeclaredCNF k) encLocalMapQuery encDeclaredCNF := by
-  have hn : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.numVars)
-      encLocalMapQuery encUnary :=
-    encLocalMap_numVars_polyTime (fst encLocalMap encBits)
-  have hcompile : ComputableInPolyTime
-      (fun q : LocalMap × List Bool => (q.1.toCSP q.2).toCNFBounded k LocalMap.cspSem)
-      encLocalMapQuery encCNF :=
-    (CSP.computableInPolyTime_toCNFBounded encCSPRel encNat k cspSem
-      computableInPolyTime_cspSem).comp computableInPolyTime_localMap_toCSP
-  exact encDeclaredCNF_mk_polyTime hn
-    ((computableInPolyTime_validQuery k).ite hcompile (const [[]]))
+  have :=
+    CSP.computableInPolyTime_toCNFBounded encCSPRel encNat k cspSem computableInPolyTime_cspSem
+  polytime [toDeclaredCNF]
 
 /-- Polynomial-time reduction from `LocalMapHasPreimage k` to `KSAT k`. -/
 def toKSAT (k : ℕ) (q : LocalMap × List Bool) : CNF ℕ :=
@@ -953,48 +887,23 @@ theorem findPreimage_eq_none_iff {k : ℕ} {G : LocalMap} (hG : G.Valid k = true
 
 section SelfReductionPolyTime
 
-open ComputableInPolyTime
-
+@[local fun_prop]
 private theorem computableInPolyTime_prefixUnits :
     ComputableInPolyTime prefixUnits encBits encCNF := by
-  have hrange : ComputableInPolyTime (fun u : List Bool => List.range u.length)
-      encBits (encList encUnary) := by fun_prop
-  have hj : ComputableInPolyTime (fun p : List Bool × ℕ => p.2)
-      (encProd encBits encUnary) encNat := by fun_prop
-  have hbit : ComputableInPolyTime (fun p : List Bool × ℕ => p.1.getD p.2 false)
-      (encProd encBits encUnary) encBool := by fun_prop
-  exact mapWithInput hrange (by fun_prop)
+  polytime [prefixUnits]
 
 private theorem computableInPolyTime_makePreimageQuery :
     ComputableInPolyTime makePreimageQuery encPreimageSearchState (encProd encUnary encCNF) := by
-  have hunits : ComputableInPolyTime
-      (fun st : PreimageSearchState => prefixUnits (st.prefixBits ++ [false]))
-      encPreimageSearchState encCNF :=
-    computableInPolyTime_prefixUnits.comp
-      (bitsAppend (encPreimageSearchState_prefixBits_polyTime id') (const [false]))
-  exact (encDeclaredCNF_numVars_polyTime (encPreimageSearchState_cnf_polyTime id')).prod
-    (by fun_prop)
+  polytime [makePreimageQuery]
 
 private theorem computableInPolyTime_finishPreimageSearch :
     ComputableInPolyTime finishPreimageSearch encPreimageSearchState (encOption encBits) := by
-  have hget : ComputableInPolyTime
-      (fun p : (PreimageSearchState × Clause ℕ) × Literal ℕ =>
-        (p.1.1.prefixBits.getD p.2.1 false) == p.2.2)
-      (encProd (encProd encPreimageSearchState (encList (encProd encNat encBool)))
-        (encProd encNat encBool))
-      encBool :=
-    beq (listGetD_binary false
-      (encPreimageSearchState_prefixBits_polyTime ((fst _ _).comp (fst _ _)))
-      ((fst encNat encBool).comp (snd _ _)))
-      ((snd encNat encBool).comp (snd _ _))
-  have heval : ComputableInPolyTime
-      (fun st : PreimageSearchState =>
-        st.cnf.formula.all fun cl => cl.any fun l => (st.prefixBits.getD l.1 false) == l.2)
+  have : ComputableInPolyTime
+      (fun st : PreimageSearchState => st.cnf.formula.eval fun v => st.prefixBits.getD v false)
       encPreimageSearchState encBool :=
-    allWithInput (encDeclaredCNF_formula_polyTime (encPreimageSearchState_cnf_polyTime id'))
-      (anyWithInput (snd _ _) hget)
-  exact heval.ite
-    ((optionSome encBits).comp (encPreimageSearchState_prefixBits_polyTime id')) (const none)
+    CNF.computableInPolyTime_eval (by polytime)
+      (ComputableInPolyTime.listGetD_binary false (by polytime) (by polytime))
+  polytime [finishPreimageSearch]
 
 end SelfReductionPolyTime
 

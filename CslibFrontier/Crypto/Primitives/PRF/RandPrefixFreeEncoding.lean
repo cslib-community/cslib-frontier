@@ -11,7 +11,9 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Foundations.Data.List.ModifyLast
 public import Cslib.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Randomized prefix-free encodings
@@ -19,8 +21,9 @@ import CslibFrontier.Probability.PMF.Uniform
 Boneh and Shoup turn a PRF that is secure only on prefix-free query sets into a fully secure one
 by encoding its inputs with a keyed encoding that is prefix-free with high probability
 ([BonehShoup2023], §6.7, pp. 236–237, and §6.10, p. 242). This file defines the notion and proves
-the collision bounds of the book's two examples. Theorem 6.9, the PRF built from such an encoding,
-is not proved here.
+collision bounds for last-block masking, CMAC's encoding, and a uniform appended block. The
+appended-block lemma is Exercise 6.15. The PRF composition theorem (Theorem 6.9) remains
+tracked in #5801.
 
 ## Main definitions
 
@@ -38,6 +41,8 @@ is not proved here.
 * `isRandPrefixFreeEncoding_modifyLast_add`: adding a uniform key to the last block of a
   non-empty message, `rpf(k, (a₁, …, aᵥ)) = (a₁, …, aᵥ₋₁, aᵥ ⊕ k)`, is a randomized
   `1/|X|`-prefix-free encoding (§6.7, "A simple rpf").
+* `isRandPrefixFreeEncoding_append_singleton`: appending a uniform block is randomized
+  `1/|X|`-prefix-free, including for the empty message (Exercise 6.15).
 * `isRandPrefixFreeEncoding_cmacRpf`: for `0 < n` and two independent uniform keys, CMAC's
   encoding is randomized `2⁻ⁿ`-prefix-free.
 * `length_cmacRpf_le`: for `0 < n` and `1 ≤ ℓ`, CMAC's encoding of a message of at most `nℓ` bits
@@ -57,7 +62,7 @@ for these hypotheses are in `CslibFrontierTests.Crypto.RandPrefixFreeEncoding`.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], version 0.6,
-  Definitions 6.5 and 6.6 and §6.7 (pp. 236–237), and §6.10 (p. 242).
+  Definitions 6.5 and 6.6 and §6.7 (pp. 236–237), §6.10 (p. 242), and Exercise 6.15 (p. 250).
 -/
 
 public section
@@ -113,6 +118,28 @@ theorem of_card_le [Fintype K] [Nonempty K] [DecidableEq X] (hne : ∀ k m, rpf 
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, div_eq_mul_inv]
   gcongr
   exact_mod_cast hc m₀ m₁ hm
+
+/-- Union-bound step toward the ideal game in [BonehShoup2023], v0.6, equation (6.26),
+printed p. 238. Draw a set of at most `Q` distinct messages and independently draw the encoding
+key. The probability that some pair has prefix-compatible encodings is at most
+`(Q.choose 2) * ε`. The transcript law may be arbitrary. This bounds the event once independence
+has been established in the PRF game. -/
+theorem prob_prefixCompatible_of_independent_messages_le (h : IsRandPrefixFreeEncoding seed rpf ε)
+    (messages : PMF (Finset M)) (Q : ℕ) (hQ : ∀ s ∈ messages.support, s.card ≤ Q) :
+    (messages.bind fun s => seed.map (s, ·)).toOuterMeasure
+      {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
+        PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
+  classical
+  rw [PMF.toOuterMeasure_bind_apply]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_support messages fun s hs => ?_
+  rw [PMF.toOuterMeasure_map_apply]
+  refine (Cslib.Probability.PMF.toOuterMeasure_exists_pair_le seed s
+    (fun k a b => PrefixCompatible (rpf k a) (rpf k b))
+    (fun k a b => (prefixCompatible_comm (rpf k a) (rpf k b)).mp)
+    (fun _ _ _ _ hne => h.prob_le hne)).trans ?_
+  have hcard : (s.card.choose 2 : ℝ≥0∞) ≤ Q.choose 2 := by
+    exact_mod_cast Nat.choose_le_choose 2 (hQ s hs)
+  exact mul_le_mul_left hcard ε
 
 end IsRandPrefixFreeEncoding
 
@@ -189,6 +216,41 @@ theorem isRandPrefixFreeEncoding_modifyLast_add (X : Type*) [Fintype X] [Nonempt
         refine (Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun k _ hk =>
           hm (Subtype.ext ((hd k k hk).2 rfl)))).trans_le zero_le_one
       · simpa only [prefixCompatible_comm] using key m₁ m₀ hgt
+
+/-! ### Appending a uniform block -/
+
+/-- Appending a uniform block gives randomized `1/|X|`-prefix-freeness
+([BonehShoup2023], v0.6, Exercise 6.15, printed p. 250).
+
+The lemma holds on all lists over a nonempty finite block alphabet `X`, including the book's
+lists of length at most `ℓ`. Appending one block makes each encoding nonempty and increases
+its length by one. -/
+theorem isRandPrefixFreeEncoding_append_singleton (X : Type*) [Fintype X] [Nonempty X] :
+    IsRandPrefixFreeEncoding (PMF.uniformOfFintype X) (fun k (m : List X) => m ++ [k])
+      (Fintype.card X : ℝ≥0∞)⁻¹ := by
+  classical
+  have shorter (xs ys : List X) (hlt : xs.length < ys.length) :
+      (Finset.univ.filter fun k => PrefixCompatible (xs ++ [k]) (ys ++ [k])).card ≤ 1 := by
+    have key (k : X) (hc : PrefixCompatible (xs ++ [k]) (ys ++ [k])) :
+        k = ys[xs.length] := by
+      rcases hc with hp | hp
+      · simpa [List.getElem_append_left hlt] using hp.getElem (i := xs.length) (by simp)
+      · have hle := hp.length_le
+        simp only [List.length_append, List.length_singleton] at hle
+        omega
+    exact Finset.card_le_one.mpr fun a ha b hb =>
+      (key a (Finset.mem_filter.mp ha).2).trans (key b (Finset.mem_filter.mp hb).2).symm
+  simpa using IsRandPrefixFreeEncoding.of_card_le (c := 1) (rpf := fun k (m : List X) => m ++ [k])
+    (fun k m => by simp) fun xs ys hne => by
+      rcases lt_trichotomy xs.length ys.length with hlt | heq | hgt
+      · exact shorter xs ys hlt
+      · refine Finset.card_le_one.mpr fun k hk _ _ => ?_
+        have hlen : (xs ++ [k]).length = (ys ++ [k]).length := by simp [heq]
+        have hc := (Finset.mem_filter.mp hk).2
+        have happ := hc.elim (fun hp => hp.eq_of_length hlen)
+          (fun hp => (hp.eq_of_length hlen.symm).symm)
+        exact (hne (List.append_cancel_right happ)).elim
+      · simpa only [prefixCompatible_comm] using shorter ys xs hgt
 
 /-! ### CMAC's encoding -/
 

@@ -51,6 +51,9 @@ instance : WordEncoding Ctx := .ofEquiv Ctx.equiv
 /-- Address of the breadth-first-search distance of `x` (`n` when `x` is not reached). -/
 abbrev distAddr (c : Ctx) (x : ℕ) : ℕ := c.scratchBase + c.n * c.n + x
 
+/-- Address of the breadth-first-search parent of `x`. -/
+abbrev predAddr (c : Ctx) (x : ℕ) : ℕ := c.scratchBase + c.n * c.n + c.n + x
+
 /-- Words of scratch memory used by the solver: the flow matrix, distances and parents. -/
 abbrev ekScratch (n : ℕ) : ℕ := n * n + 2 * n
 
