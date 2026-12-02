@@ -276,11 +276,6 @@ in the length of the encoded formula, on formulas with `n` variables. -/
 def SETH : Prop :=
   ∀ ε : ℝ, 0 < ε → ∃ k : ℕ, ¬DecidableInExpTime (KSAT k) encCNF CNF.numVars (1 - ε)
 
-/-- The exponential time hypothesis says that 3SAT is not decidable in subexponential time in the
-number of variables. -/
-theorem ETH_iff_not_decidableInSubexpTime :
-    ETH ↔ ¬DecidableInSubexpTime ThreeSAT encCNF CNF.numVars := Iff.rfl
-
 /-- ETH holds exactly when some positive exponential rate is unattainable for 3SAT. -/
 theorem ETH_iff_exists_not_decidableInExpTime :
     ETH ↔ ∃ δ : ℝ, 0 < δ ∧ ¬DecidableInExpTime ThreeSAT encCNF CNF.numVars δ := by

@@ -168,9 +168,7 @@ theorem DecidableInSubexpTime.length_of_numVars {k : ℕ}
 /-- **The exponential time hypothesis from clauses**: if 3SAT is not decidable in subexponential
 time in the number of clauses, then `ETH`. -/
 theorem ETH_of_not_decidableInSubexpTime_length
-    (h : ¬DecidableInSubexpTime ThreeSAT encCNF List.length) : ETH := by
-  rw [ETH_iff_not_decidableInSubexpTime]
-  rw [← KSAT_three] at h ⊢
-  exact fun h' => h h'.length_of_numVars
+    (h : ¬DecidableInSubexpTime ThreeSAT encCNF List.length) : ETH :=
+  fun hVars => h (DecidableInSubexpTime.length_of_numVars (k := 3) hVars)
 
 end Cslib.Complexity
