@@ -23,12 +23,12 @@ Every problem in `NP` has a quantum verifier with perfect completeness and sound
 trivial.
 
 The verifier (`Cslib.Quantum.UniformVerifierFamily.ofNP`) is built from a uniform family `F` of
-circuits that computes the NP relation on the words `frame x ++ w`, the pair encoding of an instance
-and a certificate (`Cslib.Complexity.exists_uniformCircuitFamily`). On an input `x` of length `n`
-and a witness of `p(n)` qubits, classical gates write `frame x ++ z` on a fresh block of qubits for
-each basis witness `z` (`Cslib.Quantum.NPVerifier.frameCodes`), `F` runs on that block, and three
-CNOT gates swap its answer into qubit `0`. The circuit is classical outside `F`, so on a basis
-witness `|z⟩` it accepts exactly as `F` does on `frame x ++ z`
+circuits that computes the NP relation on the words `delimit x ++ w`, the pair encoding of an
+instance and a certificate (`Cslib.Complexity.exists_uniformCircuitFamily`). On an input `x` of
+length `n` and a witness of `p(n)` qubits, classical gates write `delimit x ++ z` on a fresh block
+of qubits for each basis witness `z` (`Cslib.Quantum.NPVerifier.frameCodes`), `F` runs on that
+block, and three CNOT gates swap its answer into qubit `0`. The circuit is classical outside `F`, so
+on a basis witness `|z⟩` it accepts exactly as `F` does on `delimit x ++ z`
 (`Cslib.Quantum.UniformVerifierFamily.acceptProb_ofNP_ket`). A yes-instance has a certificate
 accepted with certainty; on a no-instance every basis witness is rejected with certainty, and then
 so is every witness state (`Cslib.Quantum.UniformVerifierFamily.acceptProb_eq_zero_of_forall_ket`).
@@ -53,14 +53,14 @@ namespace Cslib.Quantum
 
 open Finset Turing.MultiTapeTM GateCode
 
-/-- The bits of `frame x`: a marker `true` before each bit of `x`, and `false` at the end. -/
-private theorem getD_frame (x : List Bool) (k : ℕ) :
-    (frame x).getD k false =
+/-- The bits of `delimit x`: a marker `true` before each bit of `x`, and `false` at the end. -/
+private theorem getD_delimit (x : List Bool) (k : ℕ) :
+    (delimit x).getD k false =
       if k < 2 * x.length then (if k % 2 = 0 then true else x.getD (k / 2) false) else false := by
   induction x generalizing k with
-  | nil => cases k <;> simp [frame_nil]
+  | nil => cases k <;> simp [delimit_nil]
   | cons b x ih =>
-    rw [frame_cons]
+    rw [delimit_cons]
     match k with
     | 0 => simp
     | 1 => simp; omega
@@ -114,7 +114,7 @@ theorem measureProb_prep_shift_swap {N w o : ℕ} {pre gs : List GateCode}
 
 namespace NPVerifier
 
-/-- Classical codes writing `frame x ++ z` on the block of qubits from `o` on, for an input `x` of
+/-- Classical codes writing `delimit x ++ z` on the block of qubits from `o` on, for an input `x` of
 length `n` on qubits `0, …, n - 1` and a basis witness `z` of length `p` on qubits
 `n, …, n + p - 1`: NOT gates set the frame's markers, and CNOT gates copy the bits. -/
 def frameCodes (n p o : ℕ) : List GateCode :=
@@ -125,14 +125,7 @@ theorem mem_frameCodes {n p o : ℕ} {g : GateCode} :
     g ∈ frameCodes n p o ↔ (∃ i < n, g = (false, o + 2 * i, []) ∨
       g = (false, o + 2 * i + 1, [i])) ∨ ∃ j < p, g = (false, o + 2 * n + 1 + j, [n + j]) := by
   simp only [frameCodes, List.mem_append, List.mem_flatMap, List.mem_range, List.mem_cons,
-    List.not_mem_nil, or_false, List.mem_map]
-  constructor
-  · rintro (⟨i, hi, h⟩ | ⟨j, hj, rfl⟩)
-    · exact Or.inl ⟨i, hi, h⟩
-    · exact Or.inr ⟨j, hj, rfl⟩
-  · rintro (⟨i, hi, h⟩ | ⟨j, hj, rfl⟩)
-    · exact Or.inl ⟨i, hi, h⟩
-    · exact Or.inr ⟨j, hj, rfl⟩
+    List.not_mem_nil, or_false, List.mem_map, @eq_comm GateCode _ g]
 
 theorem nodup_frameCodes (n p o : ℕ) : ((frameCodes n p o).map fun g => g.2.1).Nodup := by
   rw [frameCodes, List.map_append, List.map_flatMap, List.map_map]
@@ -157,11 +150,11 @@ theorem isClassical_frameCodes (h : o + 2 * n + 1 + p ≤ M) (ho : n + p ≤ o) 
   · exact ⟨rfl, by simp, by simp; omega, by simp; omega⟩
   · exact ⟨rfl, by simp, by simp; omega, by simp; omega⟩
 
-/-- **The classical codes write `frame x ++ z`** on the block from `o` on. -/
+/-- **The classical codes write `delimit x ++ z`** on the block from `o` on. -/
 theorem readBit_classicalRun_frameCodes (h : o + 2 * n + 1 + p ≤ M) (ho : n + p ≤ o)
     {x : List Bool} (hx : x.length = n) (z : Fin p → Bool) (k : ℕ) :
     readBit (classicalRun (frameCodes n p o) (inputState M (x ++ List.ofFn z))) (o + k) =
-      (frame x ++ List.ofFn z).getD k false := by
+      (delimit x ++ List.ofFn z).getD k false := by
   set X := inputState M (x ++ List.ofFn z)
   have hX (q : ℕ) : readBit X q = (x ++ List.ofFn z).getD q false := by
     by_cases hq : q < M
@@ -178,51 +171,47 @@ theorem readBit_classicalRun_frameCodes (h : o + 2 * n + 1 + p ≤ M) (ho : n + 
         rcases mem_frameCodes.mp hg with ⟨i, hi, rfl | rfl⟩ | ⟨j, hj, rfl⟩ <;>
         rcases mem_frameCodes.mp hg' with ⟨i', hi', rfl | rfl⟩ | ⟨j', hj', rfl⟩ <;> simp <;> omega)
       X hg
-  have hfr (k : ℕ) : (frame x ++ List.ofFn z).getD k false =
+  have hnone (hk_out : k = 2 * n ∨ 2 * n + 1 + p ≤ k) :
+      readBit (classicalRun (frameCodes n p o) X) (o + k) = false := by
+    rw [readBit_classicalRun_of_forall_ne (fun g hg => ?_), hXo]
+    rcases mem_frameCodes.mp hg with ⟨i, hi, rfl | rfl⟩ | ⟨j, hj, rfl⟩ <;> simp <;> omega
+  have hfr : (delimit x ++ List.ofFn z).getD k false =
       if k < 2 * n then (if k % 2 = 0 then true else x.getD (k / 2) false)
       else if k = 2 * n then false
       else (List.ofFn z).getD (k - (2 * n + 1)) false := by
     by_cases hk : k < 2 * n + 1
-    · rw [List.getD_append _ _ _ _ (by simp [length_frame]; omega), getD_frame, hx]
+    · rw [List.getD_append _ _ _ _ (by simp [length_delimit]; omega), getD_delimit, hx]
       by_cases hk' : k < 2 * n
       · simp [hk']
       · simp [show k = 2 * n by omega]
-    · rw [List.getD_append_right _ _ _ _ (by simp [length_frame]; omega), length_frame, hx,
+    · rw [List.getD_append_right _ _ _ _ (by simp [length_delimit]; omega), length_delimit, hx,
         ite_eq_right (by omega), ite_eq_right (by omega)]
   rw [hfr]
   by_cases hk : k < 2 * n
   · rw [ite_eq_left hk]
     by_cases hpar : k % 2 = 0
-    · have hg : ((false, o + 2 * (k / 2), []) : GateCode) ∈ frameCodes n p o :=
-        mem_frameCodes.mpr (Or.inl ⟨k / 2, by omega, Or.inl rfl⟩)
-      have := hmem hg
+    · have := hmem (mem_frameCodes.mpr (Or.inl ⟨k / 2, by omega, Or.inl rfl⟩))
       simp only [List.all_nil, Bool.xor_true] at this
       rw [show o + 2 * (k / 2) = o + k by omega, hXo] at this
-      rw [this, ite_eq_left hpar]; rfl
-    · have hg : ((false, o + 2 * (k / 2) + 1, [k / 2]) : GateCode) ∈ frameCodes n p o :=
-        mem_frameCodes.mpr (Or.inl ⟨k / 2, by omega, Or.inr rfl⟩)
-      have := hmem hg
+      rw [this, ite_eq_left hpar]
+      rfl
+    · have := hmem (mem_frameCodes.mpr (Or.inl ⟨k / 2, by omega, Or.inr rfl⟩))
       simp only [List.all_cons, List.all_nil, Bool.and_true] at this
       rw [show o + 2 * (k / 2) + 1 = o + k by omega, hXo, hX,
         List.getD_append _ _ _ _ (by omega)] at this
-      rw [this, ite_eq_right hpar]; simp
+      simp [this, hpar]
   · rw [ite_eq_right hk]
     by_cases hk2 : k = 2 * n
-    · rw [ite_eq_left hk2, readBit_classicalRun_of_forall_ne (fun g hg => ?_), hXo]
-      rcases mem_frameCodes.mp hg with ⟨i, hi, rfl | rfl⟩ | ⟨j, hj, rfl⟩ <;> simp <;> omega
+    · rw [ite_eq_left hk2, hnone (Or.inl hk2)]
     · rw [ite_eq_right hk2]
       by_cases hkp : k < 2 * n + 1 + p
-      · have hg : ((false, o + 2 * n + 1 + (k - (2 * n + 1)), [n + (k - (2 * n + 1))]) : GateCode)
-            ∈ frameCodes n p o := mem_frameCodes.mpr (Or.inr ⟨k - (2 * n + 1), by omega, rfl⟩)
-        have := hmem hg
+      · have := hmem (mem_frameCodes.mpr (Or.inr ⟨k - (2 * n + 1), by omega, rfl⟩))
         simp only [List.all_cons, List.all_nil, Bool.and_true] at this
         rw [show o + 2 * n + 1 + (k - (2 * n + 1)) = o + k by omega, hXo, hX,
           List.getD_append_right _ _ _ _ (by omega), hx,
           show n + (k - (2 * n + 1)) - n = k - (2 * n + 1) by omega] at this
-        rw [this]; simp
-      · rw [readBit_classicalRun_of_forall_ne (fun g hg => ?_), hXo,
-          List.getD_eq_default _ _ (by simp; omega)]
-        rcases mem_frameCodes.mp hg with ⟨i, hi, rfl | rfl⟩ | ⟨j, hj, rfl⟩ <;> simp <;> omega
+        simp [this]
+      · rw [hnone (Or.inr (not_lt.mp hkp)), List.getD_eq_default _ _ (by simp; omega)]
 
 theorem computableInPolyTime_frameCodes {γ : Type} {enc : γ ↪ List Bool} {n p o : γ → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (hp : ComputableInPolyTime p enc encUnary)
@@ -236,8 +225,8 @@ and the register of `F` for words of length `2 n + 1 + p(n)`. -/
 def width (F : UniformCircuitFamily) (p : Polynomial ℕ) (n : ℕ) : ℕ :=
   n + p.eval n + 1 + F.width (2 * n + 1 + p.eval n)
 
-/-- The verifier's circuit: write `frame x ++ z` on the block from `n + p(n) + 1` on, run `F` there,
-and swap the block's first qubit into qubit `0`. -/
+/-- The verifier's circuit: write `delimit x ++ z` on the block from `n + p(n) + 1` on, run `F`
+there, and swap the block's first qubit into qubit `0`. -/
 def gates (F : UniformCircuitFamily) (p : Polynomial ℕ) (n : ℕ) : List GateCode :=
   frameCodes n (p.eval n) (n + p.eval n + 1) ++
     ((F.gates (2 * n + 1 + p.eval n)).map (shift (n + p.eval n + 1)) ++
@@ -250,8 +239,8 @@ namespace UniformVerifierFamily
 open NPVerifier
 
 /-- **The quantum verifier of an NP relation**: for a uniform family `F` of circuits on the
-words `frame x ++ w` (the pair encoding of `(x, w)`), the verifier reads a witness of `p(|x|)`
-qubits, writes `frame x ++ z` for each basis witness `z` and runs `F`. -/
+words `delimit x ++ w` (the pair encoding of `(x, w)`), the verifier reads a witness of `p(|x|)`
+qubits, writes `delimit x ++ z` for each basis witness `z` and runs `F`. -/
 def ofNP (F : UniformCircuitFamily) (p : Polynomial ℕ) : UniformVerifierFamily where
   width := NPVerifier.width F p
   gates := NPVerifier.gates F p
@@ -285,13 +274,13 @@ def ofNP (F : UniformCircuitFamily) (p : Polynomial ℕ) : UniformVerifierFamily
   add_witnessLength_le n := by unfold NPVerifier.width; omega
 
 /-- On a basis witness `|z⟩`, the verifier of an NP relation accepts as `F` does on
-`frame x ++ z`. -/
+`delimit x ++ z`. -/
 theorem acceptProb_ofNP_ket (F : UniformCircuitFamily) (p : Polynomial ℕ) (x : List Bool)
     (z : Fin ((ofNP F p).witnessLength x.length) → Bool) :
-    (ofNP F p).acceptProb x (ket z) = F.acceptProb (frame x ++ List.ofFn z) := by
+    (ofNP F p).acceptProb x (ket z) = F.acceptProb (delimit x ++ List.ofFn z) := by
   rw [acceptProb_ket]
-  have hlen : (frame x ++ List.ofFn z).length = 2 * x.length + 1 + p.eval x.length := by
-    rw [List.length_append, length_frame, List.length_ofFn]
+  have hlen : (delimit x ++ List.ofFn z).length = 2 * x.length + 1 + p.eval x.length := by
+    rw [List.length_append, length_delimit, List.length_ofFn]
     rfl
   have hw := F.le_width (2 * x.length + 1 + p.eval x.length)
   have hw0 := F.width_pos (2 * x.length + 1 + p.eval x.length)
@@ -305,7 +294,7 @@ theorem acceptProb_ofNP_ket (F : UniformCircuitFamily) (p : Polynomial ℕ) (x :
   have hstate :
       classicalRun (frameCodes x.length (p.eval x.length) (x.length + p.eval x.length + 1))
       (inputState (NPVerifier.width F p x.length) (x ++ List.ofFn z)) ∘ blockEmb _ hblock =
-      inputState _ (frame x ++ List.ofFn z) := by
+      inputState _ (delimit x ++ List.ofFn z) := by
     funext i
     rw [Function.comp_apply, ← readBit_fin (classicalRun _ _), blockEmb_apply_val,
       Nat.add_comm (i : ℕ)]
@@ -316,17 +305,15 @@ theorem acceptProb_ofNP_ket (F : UniformCircuitFamily) (p : Polynomial ℕ) (x :
   rfl
 
 /-- The NP verifier's circuit, run on the word `x ++ w` for a proof `w` of the right length,
-accepts as `F` does on `frame x ++ w`. -/
+accepts as `F` does on `delimit x ++ w`. -/
 theorem measureProb_ofNP_inputState (F : UniformCircuitFamily) (p : Polynomial ℕ) (x w : List Bool)
     (hw : w.length = p.eval x.length) :
     measureProb (Circuit.eval (Circuit.ofCodes (NPVerifier.width F p x.length)
       (NPVerifier.gates F p x.length)) (ket (inputState _ (x ++ w))))
-      (accepting (NPVerifier.width F p x.length)) = F.acceptProb (frame x ++ w) := by
-  have hofFn : List.ofFn (fun i : Fin ((ofNP F p).witnessLength x.length) => w.getD i false) =
-      w := List.ofFn_getD_eq_of_length false hw
-  have := acceptProb_ofNP_ket F p x fun i => w.getD i false
-  rw [acceptProb_ket, hofFn] at this
-  exact this
+      (accepting (NPVerifier.width F p x.length)) = F.acceptProb (delimit x ++ w) := by
+  have h := acceptProb_ofNP_ket F p x fun i => w.getD i false
+  rwa [acceptProb_ket,
+    List.ofFn_getD_eq_of_length (n := (ofNP F p).witnessLength x.length) false hw] at h
 
 end UniformVerifierFamily
 

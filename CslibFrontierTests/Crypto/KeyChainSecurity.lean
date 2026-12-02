@@ -163,17 +163,17 @@ example (n : ℕ) (bit : Bool) :
     (empty_secret_width n)]
   simp [Scheme.keyChainHybridGame]
 
-private theorem keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) fixture.keyGen := by
+private theorem keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) fixture.keyGen := by
   dsimp only [fixture]
   ppt
 
-private theorem encrypt_ppt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+private theorem encrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => fixture.encrypt p.1 p.2.1 p.2.2) := by
   dsimp only [fixture]
   ppt
 
 private theorem observe_ppt : IsPPTOn
-    (encPair encUnary (encPair (encList encBits) (encList (encList encBits)))) encBool
+    (encProd encUnary (encProd (encList encBits) (encList (encList encBits)))) encBool
     (fun p => observe p.1 p.2) := by
   unfold observe
   apply ComputableInPolyTime.isPPTOn
@@ -195,7 +195,7 @@ example : (fixture.linkAdversary (fun n => n + 2) (fun _ => 3) observe).IsPPT :=
   fixture.isPPT_linkAdversary keyGen_ppt encrypt_ppt observe_ppt (by fun_prop) (by fun_prop)
 
 -- Total decoding and guessing are charged on arbitrary complete saved words and ciphertexts.
-example : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBool
+example : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
     (fun p => fixture.guessLink observe p.1 p.2.1 p.2.2) :=
   Scheme.isPPTOn_guessLink encrypt_ppt observe_ppt (by fun_prop) (by fun_prop) (by fun_prop)
 

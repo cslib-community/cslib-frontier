@@ -23,13 +23,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from proof_lengths import masks  # noqa: E402
 
-ROOTS = ("CslibFrontier", "CslibFrontierTests")
-# The test target also imports this root-package library. It is an inventory prerequisite,
+ROOTS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests")
+# The test targets also import this root-package library. It is an inventory prerequisite,
 # not an additional declaration-analysis root. Keep library-only probes independent of it.
-ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults")}
+ROOT_OUTPUT_DEPENDENCIES = {
+    "CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults", "CslibFrontierKiCadTests"),
+    "CslibFrontierKiCadTests": ("CslibFrontier", "CslibFrontierResults")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
-GLOB_ROOTS = ("CslibFrontierTests",)
+GLOB_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
+# The test libraries; `CslibFrontierKiCadTests` holds the tests that read files (`lakefile.toml`).
+TEST_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"
 # The build outputs read here.
 OUTPUT_SUFFIXES = (".ilean", ".olean", ".olean.server", ".olean.private")
@@ -63,8 +67,8 @@ def root_modules(glob=glob_modules, roots: tuple[str, ...] | None = None) -> lis
 
 
 def module_role(module: str) -> str:
-    """`lib` or `test` for a module of one of the two libraries."""
-    if module.startswith("CslibFrontierTests."):
+    """`lib` or `test` for a module of the library or of a test library."""
+    if module.startswith(tuple(root + "." for root in TEST_ROOTS)):
         return "test"
     return "lib"
 
@@ -187,6 +191,25 @@ def check_outputs(build_dir: Path, skip: bool, current=None,
 
 # --- Loading ------------------------------------------------------------------------------------
 
+def constant_references(ilean: dict):
+    """`(name, defining module, info)` for each constant in an `.ilean` file's references.
+
+    Lean v4.37 writes `references` as a flat array alternating `[kind, module, name]` (kind `0`
+    for a constant, `1` for a local) with its info; earlier versions wrote an object keyed by
+    JSON-encoded `{"c": {"m": module, "n": name}}` identifiers. Both are read."""
+    refs = ilean["references"]
+    if isinstance(refs, dict):
+        for key, info in refs.items():
+            ident = json.loads(key).get("c")
+            if ident:
+                yield ident["n"], ident["m"], info
+        return
+    for ident, info in zip(refs[::2], refs[1::2]):
+        if ident[0] == 0:
+            yield ident[2], ident[1], info
+
+
+
 def load_ileans(build_dir: Path, glob=glob_modules,
                 roots: tuple[str, ...] = ROOTS) -> dict[str, dict]:
     """The `.ilean` data of the modules the requested `roots` import, by module name.
@@ -276,12 +299,10 @@ class Library:
 
     def references(self, module: str, definitions_only: bool = False):
         """`(name, defining module, info)` for each constant referenced in `module`."""
-        for key, info in self.ileans[module]["references"].items():
+        for name, defined_in, info in constant_references(self.ileans[module]):
             if definitions_only and not info["definition"]:
                 continue
-            ident = json.loads(key).get("c")
-            if ident:
-                yield ident["n"], ident["m"], info
+            yield name, defined_in, info
 
 
 def collect_declarations(lib: Library) -> tuple[dict[str, dict], dict[str, str]]:

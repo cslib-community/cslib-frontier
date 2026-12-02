@@ -120,7 +120,7 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
     unknown statement counts, since the root build does not elaborate the separate guide.
     """
     modules = sorted(m for m in lib.ileans if m.startswith(
-        ("CslibFrontier.", "CslibFrontierTests.")))
+        ("CslibFrontier.", "CslibFrontierTests.", "CslibFrontierKiCadTests.")))
     extra = [m for m in modules if m not in lib.modules]
     constants = dict(lib.constants)
     if extra:
@@ -175,7 +175,7 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
                   "dirty": bool(run(["git", "status", "--porcelain"],
                                     capture_output=True).stdout.strip()),
                   "source_dirty": bool(run(["git", "status", "--porcelain", "--",
-                      "CslibFrontier", "CslibFrontierTests", "guide",
+                      "CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests", "guide",
                       "CslibFrontier.lean"],
                       capture_output=True).stdout.strip()),
                   "scanned_source_sha256": source_hash.hexdigest(),

@@ -34,7 +34,7 @@ theorem isHalf_iff (n m : ℕ) : isHalf (n, m) = true ↔ m + m = n := by
   simp [isHalf]
 
 theorem computableInPolyTime_isHalf :
-    ComputableInPolyTime isHalf (encPair encUnary encUnary) encBool := by
+    ComputableInPolyTime isHalf (encProd encUnary encUnary) encBool := by
   unfold isHalf
   fun_prop
 
@@ -56,9 +56,10 @@ example : encUnary '' {n | ∃ m, m + m = n} ∈ NP encBits :=
 -- In: the framed witness `2` for `4`, padded to the certificate length `2 * 4 + 1`; bits after
 -- the framed witness are ignored.
 example :
-    (frame (encUnary 2) ++ List.replicate 4 false).length = 2 * 4 + 1 ∧
-    witnessVerifier Decoder.unary isHalf (4, frame (encUnary 2) ++ List.replicate 4 false) = true ∧
-    witnessVerifier Decoder.unary isHalf (4, frame (encUnary 2) ++ [true, true, false, true]) =
+    (delimit (encUnary 2) ++ List.replicate 4 false).length = 2 * 4 + 1 ∧
+    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ List.replicate 4 false) =
+      true ∧
+    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ [true, true, false, true]) =
       true :=
   ⟨rfl, rfl, rfl⟩
 
@@ -76,14 +77,14 @@ example : 3 ∉ {n | ∃ m, m + m = n} := by
 -- Malformed certificates are rejected. The unterminated frame of nine `true` bits reads as the
 -- witness `4` of `8`, but it is not a framed encoding followed by padding, so it is rejected.
 example :
-    unframe (List.replicate 9 true) = List.replicate 4 true ∧
+    undelimit (List.replicate 9 true) = List.replicate 4 true ∧
     isHalf (8, 4) = true ∧
     witnessVerifier Decoder.unary isHalf (8, List.replicate 9 true) = false :=
   ⟨rfl, rfl, rfl⟩
 
 -- In general a certificate is accepted only if it is a framed witness followed by any bits.
 example (n : ℕ) (w : List Bool) (h : witnessVerifier Decoder.unary isHalf (n, w) = true) :
-    ∃ m v, w = frame (encUnary m) ++ v ∧ m + m = n := by
+    ∃ m v, w = delimit (encUnary m) ++ v ∧ m + m = n := by
   obtain ⟨m, v, hw, hm⟩ := witnessVerifier_eq_true_iff.1 h
   exact ⟨m, v, hw, (isHalf_iff n m).1 hm⟩
 
@@ -105,15 +106,15 @@ def DistinctEntries : Set (List ℕ × ℕ) :=
 /-- Checks that the selected list has `k` entries. -/
 def hasCount (y : (List ℕ × ℕ) × List ℕ) : Bool := decide (y.2.length = y.1.2)
 
-theorem isVerifier_distinctEntries : IsVerifier (encPair (encList encNat) encNat) Polynomial.X
+theorem isVerifier_distinctEntries : IsVerifier (encProd (encList encNat) encNat) Polynomial.X
     (subsetVerifier (fun x => x.1) hasCount) DistinctEntries := by
   refine isVerifier_subsetVerifier (fun x => ?_) fun x l hl _ => ?_
   · have := length_le_length_encList encNat x.1
-    simp only [Polynomial.eval_X, length_encPair]
+    simp only [Polynomial.eval_X, length_encProd]
     omega
   · simp [hasCount, List.toFinset_card_of_nodup hl]
 
-example : DistinctEntries ∈ NP (encPair (encList encNat) encNat) :=
+example : DistinctEntries ∈ NP (encProd (encList encNat) encNat) :=
   mem_NP_of_subsetWitness (check := hasCount) (ComputableInPolyTime.fst _ _)
     (by unfold hasCount; fun_prop)
     fun x l hl _ => by simp [hasCount, List.toFinset_card_of_nodup hl]
@@ -137,7 +138,7 @@ example :
   ⟨rfl, rfl, rfl⟩
 
 -- Out: `[1, 1]` has a single distinct entry, so no certificate is accepted.
-example : ¬∃ w : List Bool, w.length = Polynomial.X.eval (encPair (encList encNat) encNat
+example : ¬∃ w : List Bool, w.length = Polynomial.X.eval (encProd (encList encNat) encNat
     ([1, 1], 2)).length ∧ subsetVerifier (fun x : List ℕ × ℕ => x.1) hasCount (([1, 1], 2), w) =
       true := by
   rw [← isVerifier_distinctEntries]

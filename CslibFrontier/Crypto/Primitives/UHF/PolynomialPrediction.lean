@@ -86,7 +86,7 @@ theorem isPPT_xpolyPrediction {p ℓ : ℕ} [Fact p.Prime] (hℓ : 1 ≤ ℓ) :
   · let empty : {m : List (ZMod p) // m.length ≤ ℓ} := ⟨[], by simp⟩
     exact (ComputableInPolyTime.const (empty, ())).isPPTOn
   · have htag := (ComputableInPolyTime.snd encUnit (encZMod p)).comp
-          (ComputableInPolyTime.snd encUnary (encPair encUnit (encZMod p)))
+          (ComputableInPolyTime.snd encUnary (encProd encUnit (encZMod p)))
     exact (encPredictionGuess_mk_polyTime (encXpolyMessage p ℓ) (encZMod p)
       (ComputableInPolyTime.const ⟨[0], hℓ⟩)
       ((squareZMod_polyTime p).comp htag)).isPPTOn

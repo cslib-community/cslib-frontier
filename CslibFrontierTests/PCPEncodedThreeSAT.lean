@@ -72,15 +72,15 @@ example : (3 : ℝ)⁻¹ ≤ ((Graph.ofCompactCNF ([[]] : CNF ℕ)).toGraph id).
     (by simp) (by simp [CNF.Satisfiable])
 
 example : ComputableInPolyTime (Graph.ofCompactCNF (V := ℕ))
-    (encList (encList (encPair encNat encBool)))
+    (encList (encList (encProd encNat encBool)))
     (Graph.encoding (encPi (encPi encBool))) := by polytime
 
 example : ComputableInPolyTime (Graph.ofCompactCNF (V := List Bool))
-    (encList (encList (encPair encBits encBool)))
+    (encList (encList (encProd encBits encBool)))
     (Graph.encoding (encPi (encPi encBool))) := by polytime
 
 example : ComputableInPolyTime (Graph.ofCompactCNF (V := List Bool))
-    (encList (encList (encPair (encList encBool) encBool)))
+    (encList (encList (encProd (encList encBool) encBool)))
     (Graph.encoding (encPi (encPi encBool))) := by fun_prop
 
 example : ComputableInPolyTime (fun names : List ℕ =>
@@ -90,7 +90,7 @@ example : ComputableInPolyTime (fun names : List ℕ =>
 
 example (algorithm : List Bool → CNF ℕ)
     (h : ComputableInPolyTime algorithm encBits
-      (encList (encList (encPair encNat encBool)))) :
+      (encList (encList (encProd encNat encBool)))) :
     ComputableInPolyTime (fun word => Graph.ofCompactCNF (algorithm word)) encBits
       (Graph.encoding (encPi (encPi encBool))) := by
   fail_if_success (clear h; polytime)

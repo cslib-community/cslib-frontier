@@ -21,10 +21,10 @@ private noncomputable def constantPair : SamplablePair :=
   pair (fun _ => []) (by fun_prop) (fun _ _ => ())
     (fun _ => ⟨fun _ => [], fun _ _ _ => Subsingleton.elim _ _⟩) (fun _ _ => rfl)
 
-example : IsPPTOn encUnary (encPair encBits encBool) constantPair.sample := constantPair.efficient
+example : IsPPTOn encUnary (encProd encBits encBool) constantPair.sample := constantPair.efficient
 
 -- Named programs compose with computed parameters under an alternative caller encoding.
-example : IsPPTOn (encPair (encList encBool) encUnary) (encPair encBits encBool)
+example : IsPPTOn (encProd (encList encBool) encUnary) (encProd encBits encBool)
     (fun input : List Bool × ℕ => sample List.reverse (input.2 + input.1.length)) := by ppt
 
 -- The five-sample inverter accepts a typed Boolean callback and an unbounded auxiliary word.
@@ -45,19 +45,19 @@ example : wordObservation [] 0 [false] [false] [true] ≠
 
 -- At dimension 8 the maximal index is 15. The old 2*n allowance misses four cells;
 -- small dimensions could hide this error in the additive slack.
-example : (encPair encUnary encBits (8,
+example : (encProd encUnary encBits (8,
     wordObservation [] 15 (List.replicate 128 false) (List.replicate 16 false)
       (List.replicate 8 false))).length + 1 = 348 := by
-  simp only [wordObservation, length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
+  simp only [wordObservation, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
   norm_num
 
 example : coinBudget 1 1 8 0 = 352 := by decide
 
-example : ¬ (encPair encUnary encBits (8,
+example : ¬ (encProd encUnary encBits (8,
     wordObservation [] 15 (List.replicate 128 false) (List.replicate 16 false)
       (List.replicate 8 false))).length + 1 ≤
       2 * (hashCount 8 * 8) + 4 * hashCount 8 + 2 * 8 + 8 := by
-  simp only [wordObservation, length_encPair, encBits_apply, encUnary_apply, List.length_replicate,
+  simp only [wordObservation, length_encProd, encBits_apply, encUnary_apply, List.length_replicate,
     show hashCount 8 = 16 from by decide]
   norm_num
 
@@ -65,7 +65,7 @@ example : ¬ (encPair encUnary encBits (8,
 example (c d n : ℕ) (image : List Bool) (index : Fin (hashCount n))
     (matrix : BitString (hashCount n * n)) (digest : BitString (index.val + 1))
     (query : BitString n) :
-    c * ((encPair encUnary encBits (n, wordObservation image index.val (List.ofFn matrix)
+    c * ((encProd encUnary encBits (n, wordObservation image index.val (List.ofFn matrix)
       (List.ofFn digest) (List.ofFn query))).length + 1) ^ d ≤
         coinBudget c d n image.length :=
   observation_coinBudget_le c d n image index matrix digest query

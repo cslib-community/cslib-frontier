@@ -102,7 +102,7 @@ abbrev GUOForger : Type := ℕ → GUOParams → ProbComp GUOForgery
 /-- An adversary of the accumulator is PPT when one uniform strict PPT machine reads the unary
 security parameter followed by `encGUOParams`, and writes its forgery on `encGUOForgery`. -/
 @[expose] def GUOForger.IsPPT (A : GUOForger) : Prop :=
-  IsPPTOn (encPair encUnary encGUOParams) encGUOForgery fun p => A p.1 p.2
+  IsPPTOn (encProd encUnary encGUOParams) encGUOForgery fun p => A p.1 p.2
 
 /-- A forgery is valid for the hash `H` and the public parameters `(N, g)` when its membership
 proof `a` passes Bob's membership check `a ^ H x = c` and its non-membership proof `(b, γ)` passes
@@ -133,7 +133,7 @@ theorem isPPT_guoToStrongRSA {H : List Bool → ℕ} (hH : ComputableInPolyTime 
   have hout : ComputableInPolyTime
       (fun q : (ℕ × GUOParams) × GUOForgery =>
         (guoForgeryRoot q.1.2.modulus q.2.member q.2.nonMember q.2.coeff, H q.2.element))
-      (encPair (encPair encUnary encGUOParams) encGUOForgery) (encPair encNat encNat) :=
+      (encProd (encProd encUnary encGUOParams) encGUOForgery) (encProd encNat encNat) :=
     (computableInPolyTime_guoForgeryRoot (by fun_prop) (by fun_prop) (by fun_prop)
       (by fun_prop)).prod (hH.comp (by fun_prop))
   exact IsPPTOn.map_with

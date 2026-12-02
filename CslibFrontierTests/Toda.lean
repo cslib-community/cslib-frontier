@@ -35,7 +35,7 @@ example : acceptCount (succVerifier fun x : Unit × List Bool => x.2.headD false
   decide
 
 /-- `BP·P` is `BPP`, so any problem in `BPP` lies in `BP·⊕P` via `P ⊆ ⊕P`. -/
-example : BPP encBits ⊆ BPOp encBits (ParityP (encPair encBits encBits)) :=
+example : BPP encBits ⊆ BPOp encBits (ParityP (encProd encBits encBits)) :=
   BPOp_P.symm.subset.trans (BPOp_mono P_subset_ParityP)
 
 /-- The words starting with `true`, through the parity operator with one certificate bit: the
@@ -43,7 +43,7 @@ pairs whose word and certificate both start with `true`. A word starting with `t
 with one of the two certificates `[false]` and `[true]`, an odd count, and any other word with
 none. -/
 theorem headD_mem_ParityOp : {w : List Bool | w.headD false = true} ∈
-    ParityOp encBits (P (encPair encBits encBits)) := by
+    ParityOp encBits (P (encProd encBits encBits)) := by
   refine mem_ParityOp.2 ⟨1, {x | (x.1.headD false && x.2.headD false) = true},
     ⟨fun x => x.1.headD false && x.2.headD false, by fun_prop, fun _ => Iff.rfl⟩, fun w => ?_⟩
   simp only [Set.mem_ofPred_eq, Polynomial.eval_one]
@@ -58,7 +58,7 @@ theorem headD_mem_ParityOp : {w : List Bool | w.headD false = true} ∈
 
 /-- The parity operator is monotone: the same problem is in `⊕·NP`. -/
 example : {w : List Bool | w.headD false = true} ∈
-    ParityOp encBits (NP (encPair encBits encBits)) :=
+    ParityOp encBits (NP (encProd encBits encBits)) :=
   ParityOp_mono P_subset_NP headD_mem_ParityOp
 
 /-! ### The Valiant–Vazirani test -/
@@ -110,9 +110,9 @@ example (e : Polynomial ℕ) : IsRandomParityRep encBits 1 e 0 0
 example {β : Type} (enc : β ↪ List Bool) (f : β → ℕ) :
     AnswersBits enc f (bitGraph enc f ∪ {[]}) := by
   intro b i
-  have hne : encPair enc encNat (b, i) ≠ [] := by
+  have hne : encProd enc encNat (b, i) ≠ [] := by
     intro h
-    have := length_encPair (enc₁ := enc) (enc₂ := encNat) (b, i)
+    have := length_encProd (enc₁ := enc) (enc₂ := encNat) (b, i)
     rw [h] at this
     simp only [List.length_nil] at this
     lia
@@ -140,7 +140,7 @@ example : (Set.univ : Set (List Bool)) ∈ PWithSharpPOracle encBits :=
 example : NP encBits ⊆ PWithSharpPOracle encBits := NP_subset_PH.trans PH_subset_PWithSharpPOracle
 
 /-- `coNP ⊆ BP·⊕P`. -/
-example : coNP encBits ⊆ BPOp encBits (ParityP (encPair encBits encBits)) :=
+example : coNP encBits ⊆ BPOp encBits (ParityP (encProd encBits encBits)) :=
   coNP_subset_PH.trans PH_subset_BPOp_ParityP
 
 end CslibFrontierTests.Toda
