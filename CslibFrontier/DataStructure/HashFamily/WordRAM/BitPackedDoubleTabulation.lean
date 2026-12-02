@@ -71,8 +71,9 @@ tabulation hashing with bit-packed lookup tables:
   `toOuterMeasure_not_injOn_multiplyShiftReduced_le` and `card_not_isKUnique_le`.
 * `resampleCode_execRand`, `map_extractSeed_eval_resampleComp`: exact `ExecRand` semantics and
   product uniformity of bit-packed seed resampling.
-* `realizes_evalGen`, `evalProg_spec`, `validHistory_evalProg`, `memoryCost_evalProg`:
-  `Realizes .exact` certificate, functional correctness, memory admissibility, and cost of
+* `realizes_evalGen`, `clientState_evalGenProg`, `memoryCost_evalGenProg`, `evalProg_spec`,
+  `validHistory_evalProg`, `memoryCost_evalProg`: `Realizes .exact` certificate, read-only state
+  preservation, functional correctness, memory admissibility, and cost of `evalGenProg` /
   `evalProg`.
 
 ## References
@@ -1340,6 +1341,19 @@ private theorem iterate_outerStep_eq {base w w₀ R c_tab d b_char M_out s_max :
     rw [iterate, StateTransitionSpec.clientResult_bind, clientState_outerStepGenProg, hstep]
     simpa only [Nat.add_assoc, Nat.add_comm 1 m] using ih (j + 1) (by omega)
 
+/-- `evalGenProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (evalGenProg d) = s := by
+  rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
+  unfold evalGenProg outerLoopGenProg
+  simp only [pure_bind]
+  rw [StateTransitionSpec.clientState_bind,
+    show (Memory.spec 0).clientState s (Memory.read base) = s from rfl,
+    StateTransitionSpec.clientState_bind,
+    clientState_iterate_eq_of outerStepGenProg _
+      (fun _ t => clientState_outerStepGenProg _ t) _ _ s]
+  rfl
+
 /-- **Exact functional correctness and state preservation of `evalProg`**:
 under `SeedRep`, `evalProg` leaves `s` unchanged and returns `(evalSalted ... θ (salt, u)).val`. -/
 theorem evalProg_spec {U w w₀ R c_tab d b_char M_out s_max base : ℕ}
@@ -1352,6 +1366,7 @@ theorem evalProg_spec {U w w₀ R c_tab d b_char M_out s_max base : ℕ}
       (evalSalted U w₀ R c_tab d b_char M_out s_max θ (salt, u)).val ∧
     (Memory.spec 0).clientState s
       (evalProg w w₀ R c_tab d b_char M_out ((base, salt.val), u.val)) = s := by
+  refine ⟨?_, clientState_evalGenProg _ s⟩
   have hrkey : oddMulModWord w₀ (s.mem base) u.val >>> (w₀ - R) =
       (multiplyShiftReduced U w₀ R θ.1 u).val := by
     rw [hrep.1]; exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ θ.1 u
@@ -1363,31 +1378,32 @@ theorem evalProg_spec {U w w₀ R c_tab d b_char M_out s_max base : ℕ}
     hpTwoHalfM_mk, hpShiftR_mk, hpD_mk]
   have hst : (Memory.spec 0).clientState s (Memory.read base) = s := rfl
   have hres : (Memory.spec 0).clientResult s (Memory.read base) = s.mem base := rfl
-  refine ⟨?_, ?_⟩
-  · rw [StateTransitionSpec.clientResult_bind, hst, hres,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
-    change ((Memory.spec 0).clientResult s (iterate outerStepGenProg
-      (mkHashParams w w₀ R c_tab d b_char M_out,
-        (base, (salt.val, oddMulModWord w₀ (s.mem base) u.val >>> (w₀ - R)))) d (0, 0))).2 = _
-    rw [hrkey, hout]; rfl
-  · rw [StateTransitionSpec.clientState_bind, hst,
-      StateTransitionSpec.clientState_bind,
-      clientState_iterate_eq_of outerStepGenProg _
-        (fun _ t => clientState_outerStepGenProg _ t) _ _ s]
-    rfl
+  rw [StateTransitionSpec.clientResult_bind, hst, hres,
+    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  change ((Memory.spec 0).clientResult s (iterate outerStepGenProg
+    (mkHashParams w w₀ R c_tab d b_char M_out,
+      (base, (salt.val, oddMulModWord w₀ (s.mem base) u.val >>> (w₀ - R)))) d (0, 0))).2 = _
+  rw [hrkey, hout]; rfl
+
+/-- Exact `memoryCost` of `evalGenProg`: `1 + 2 * hpD d.1 * (hpCTab d.1 + 2)` for any `HashParams`
+and memory state `s`. -/
+theorem memoryCost_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
+    memoryCost (evalGenProg d) s = 1 + 2 * hpD d.1 * (hpCTab d.1 + 2) := by
+  rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
+  unfold evalGenProg outerLoopGenProg
+  simp only [pure_bind, memoryCost_bind', memoryCost_pure]
+  rw [show memoryCost (Memory.read base) s = 1 from rfl,
+    show (Memory.spec 0).clientState s (Memory.read base) = s from rfl,
+    memoryCost_iterate_const s (2 * (hpCTab hp + 2))
+      (fun _ => clientState_outerStepGenProg _ s)
+      (fun a => memoryCost_outerStepGenProg _ _ _ _ a.1 a.2 s)]
+  ring
 
 /-- Exact `memoryCost` of `evalProg`: `1 + 2 * d * (c_tab + 2)` (`O(c_tab * d)`). -/
 theorem memoryCost_evalProg (w w₀ R c_tab d b_char M_out : ℕ) (d_in : (ℕ × ℕ) × ℕ)
     (s : Memory.State) :
-    memoryCost (evalProg w w₀ R c_tab d b_char M_out d_in) s = 1 + 2 * d * (c_tab + 2) := by
-  unfold evalProg evalGenProg outerLoopGenProg
-  simp only [pure_bind, memoryCost_bind', memoryCost_pure, hpD_mk]
-  rw [show memoryCost (Memory.read d_in.1.1) s = 1 from rfl,
-    show (Memory.spec 0).clientState s (Memory.read d_in.1.1) = s from rfl,
-    memoryCost_iterate_const s (2 * (c_tab + 2))
-      (fun _ => clientState_outerStepGenProg _ s)
-      (fun a => memoryCost_outerStepGenProg _ _ _ _ a.1 a.2 s)]
-  ring
+    memoryCost (evalProg w w₀ R c_tab d b_char M_out d_in) s = 1 + 2 * d * (c_tab + 2) :=
+  memoryCost_evalGenProg (mkHashParams w w₀ R c_tab d b_char M_out, d_in) s
 
 private theorem validHistory_iterate_const {δ σ : Type} {w : ℕ}
     {body : δ × σ → Memory.Prog σ} {safe : ℕ → δ × σ → Memory.State → Prop} {d : δ}

@@ -12,6 +12,7 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Data.BitString.Prefix
 
 /-!
 # Restriction-Fiber Cardinalities and Conditioning for `k`-Wise Independent Hash Families
@@ -23,6 +24,10 @@ This module provides exact natural-number fiber-cardinality identities for restr
 
 ## Main results
 
+* `Cslib.Probability.IsKWiseIndependentHash.curry`: currying a `(k * Fintype.card J)`-wise
+  independent family on `X × J → Y` yields a `k`-wise independent family on `X → (J → Y)`.
+* `Cslib.Probability.IsKWiseIndependentHash.mod_two_pow`: projecting a `k`-wise independent family
+  into `Fin (2 ^ m)` onto its low `b ≤ m` bits preserves `k`-wise independence.
 * `Cslib.Probability.IsKWiseIndependentHash.card_filter_restrict_eq`: for `#T ≤ k` and `y : T → Y`
   with `[Nonempty Y]`,
   `Fintype.card Y ^ #T * #{i : ι | T.restrict (h i) = y} = Fintype.card ι`.
@@ -43,6 +48,38 @@ public section
 namespace Cslib.Probability.IsKWiseIndependentHash
 
 open Finset Fintype
+
+/-- Currying a `(k * Fintype.card J)`-wise independent hash family on `X × J → Y` (with finite
+index type `J`) yields a `k`-wise independent hash family on `X → (J → Y)`. -/
+theorem curry {ι X J Y : Type*} [Fintype ι] [Fintype J] [DecidableEq J] [Fintype Y]
+    [DecidableEq Y] {k : ℕ} {h : ι → X × J → Y}
+    (hh : IsKWiseIndependentHash (k * Fintype.card J) h) :
+    IsKWiseIndependentHash k (fun θ x j => h θ (x, j)) where
+  dens_filter_restrict_eq {T} hT y := by
+    let Tp : Finset (X × J) := T ×ˢ (univ : Finset J)
+    let yp : Tp → Y := fun ⟨p, hp⟩ => y ⟨p.1, (mem_product.mp hp).1⟩ p.2
+    have hset : ({θ : ι | T.restrict (fun x j => h θ (x, j)) = y} : Finset ι) =
+        ({θ : ι | Tp.restrict (h θ) = yp} : Finset ι) := by
+      ext θ
+      simp only [mem_filter, mem_univ, true_and, funext_iff, Finset.restrict]
+      exact ⟨fun hθ ⟨⟨x, j⟩, hp⟩ => hθ ⟨x, (mem_product.mp hp).1⟩ j,
+        fun hθ ⟨x, hx⟩ j => hθ ⟨(x, j), mem_product.mpr ⟨hx, mem_univ j⟩⟩⟩
+    have hc : #Tp = #T * Fintype.card J := by simp [Tp]
+    rw [hset, hh.dens_filter_restrict_eq (hc ▸ Nat.mul_le_mul_right _ hT) yp,
+      hc, mul_comm #T, pow_mul, Fintype.card_fun, Nat.cast_pow]
+
+/-- Projecting a `k`-wise independent hash family into `Fin (2 ^ m)` onto its low `b ≤ m` bits
+(`· % 2 ^ b`) preserves `k`-wise independence. -/
+theorem mod_two_pow {ι X : Type*} [Fintype ι] {k b m : ℕ} (hbm : b ≤ m)
+    {h : ι → X → Fin (2 ^ m)} (hh : IsKWiseIndependentHash k h) :
+    IsKWiseIndependentHash k
+      (fun i x => (⟨(h i x).val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩ : Fin (2 ^ b))) := by
+  have hproj := ((hh.map_equiv (BitString.equivFin m).symm).comp_surjective_addMonoidHom
+    (BitString.restrictBitsAddHom hbm)
+    (BitString.restrictBitsAddHom_surjective hbm)).map_equiv (BitString.equivFin b)
+  convert hproj using 1
+  ext i x
+  simp [BitString.val_equivFin_restrictBitsAddHom hbm]
 
 variable {ι X Y : Type*} [Fintype ι] [Fintype Y] [DecidableEq Y] [Nonempty Y]
 

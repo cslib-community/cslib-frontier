@@ -8101,6 +8101,7 @@ public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.GameTheory.RationalCrypto.SecretSharing
 public import CslibFrontier.Computability.Complexity.Parameterized.Compression
 public import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence
+public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiLimbDoubleTabulation
 public import CslibFrontier.Tactic.WramOmega
 public import CslibFrontier.Crypto.Protocols.UOV.BlockKey
 public import CslibFrontier.Computability.Complexity.Problems.USAT
