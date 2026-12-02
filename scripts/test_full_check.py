@@ -333,6 +333,24 @@ class WorkflowParityTests(unittest.TestCase):
             self.assertEqual(self.text.count(f"scripts/{script}.py --report"), 0)
         self.assertEqual(self.text.count("queue-verified"), 0)
 
+    def test_publishers_run_after_a_skipped_ancestor(self):
+        # `lean-checks` needs `cold-cache-gate`, which a push to `main` skips. GitHub skips a job
+        # whose `if:` has no status function when any job in its dependency chain was skipped, so
+        # each publisher must name one and then require the aggregator's success itself (#10416).
+        for job in ("publish-gcs-cache", "publish-mit-cache"):
+            with self.subTest(job=job):
+                lines = job_lines(self.text, job)
+                header = " ".join(line.strip() for line in lines[:lines.index("    steps:")])
+                condition = header[header.index(" if: "):header.index(" runs-on: ")]
+                self.assertIn("!cancelled()", condition)
+                self.assertNotRegex(condition, r"always\(\)|failure\(\)")
+                for required in ("github.event_name == 'push'",
+                                 "github.ref == 'refs/heads/main'",
+                                 "needs.ci-checks.result == 'success'",
+                                 "needs.ci-checks.outputs.publication != ''"):
+                    self.assertIn(required, condition)
+                self.assertNotIn("||", condition)
+
     def test_merge_groups_build_the_same_targets_with_fail_fast(self):
         # The merge-group build must check exactly what the mirrored build checks; it may only
         # stop scheduling after the first failure. Exactly one of the two runs for every event.
