@@ -24,7 +24,8 @@ more index bits than free parameters. The hand-written states are not shown to s
 `State.Valid`: they test that the definitions agree. Three further fixtures are not valid terminal
 states and are marked where they occur: a pair next to an auxiliary output and a constant argument
 of the minimal gate (both checked not to be terminal), and a pair with a member outside the
-parameters, which is the one way to reach the `none` branch. The two sides still agree on them.
+parameters, which is the one way for `candidateFamily` to be `none` (the words then have no pin).
+The two sides agree on the other two.
 The run fixtures are states the theorem applies to: the terminal state of the run of the refuter
 on one XOR gate, packed by `pApplyStep` from `initialPacked` (two steps; the first two states of
 the run are checked not to be terminal), and the initial state of a circuit with no gate (no
@@ -60,24 +61,19 @@ def lhs {n : ℕ} (d : ℕ) (S : State n) : List ℕ :=
 
 /-- The words of the packed candidates of `P`. -/
 def rhs (N E d : ℕ) (P : PackedState) : List ℕ :=
-  match pCandidateFamily N E d P with
-  | some F => (List.range (2 ^ d)).map fun i => pCandidateWord N P (F.assign N d i)
-  | none => []
+  (List.range (2 ^ d)).map fun i => pCandidateWord N P ((pFamilyWords N E P).assign N d i)
 
 /-- The two sides of `Rep.candidates_eq` agree for `d = 0, …, 4`. -/
 def ok {n : ℕ} (N E : ℕ) (S : State n) (P : PackedState) : Bool :=
   (List.range 5).all fun d => lhs d S == rhs N E d P
 
-/-- The packed family is defined for `d = 0, …, 4`, with at most `d` free parameters, all below
-`N`, at most two pins with names below `N` and rows in `N + 1` bits, a bias mask in `N` bits, and
-assignment words in `N` bits. -/
+/-- The words of the family fit: the free and bias masks and the pins in `N` bits, the rows in
+`N + 1` bits, and the assignment words in `N` bits for `d = 0, …, 4`. -/
 def fits (N E : ℕ) (P : PackedState) : Bool :=
-  (List.range 5).all fun d =>
-    match pCandidateFamily N E d P with
-    | some F => F.free.length ≤ d && (F.free.all fun x => x < N) && F.pins.length ≤ 2 &&
-        F.fixed < 2 ^ N && (F.pins.all fun o => o.1 < N && o.2 < 2 ^ (N + 1)) &&
-        (List.range (2 ^ d)).all fun i => F.assign N d i < 2 ^ N
-    | none => false
+  let W := pFamilyWords N E P
+  W.free < 2 ^ N && W.fixed < 2 ^ N && W.pin₁ < 2 ^ N && W.pin₂ < 2 ^ N &&
+    W.row₁ < 2 ^ (N + 1) && W.row₂ < 2 ^ (N + 1) &&
+    (List.range 5).all fun d => (List.range (2 ^ d)).all fun i => W.assign N d i < 2 ^ N
 
 /-- A gate table entry for names that are not gates. -/
 def noGate : Gate := ⟨(· && ·), .const false, .const false⟩
@@ -107,13 +103,10 @@ def pConst : PackedState := pack 3 0 stConst [⟨0, true, 1, false⟩] rows3
 
 #guard (chooseStep? stConst).isNone
 #guard pFstMasks pConst == (0b001, 0b001)
-#guard pFreeParams 3 pConst == [1, 2]
-#guard pCandidateFamily 3 0 2 pConst == some ⟨[1, 2], 0b001, []⟩
-#guard pCandidateFamily 3 0 1 pConst == some ⟨[1], 0b001, []⟩
-#guard pCandidateFamily 3 0 0 pConst == some ⟨[], 0b001, []⟩
+#guard pFamilyWords 3 0 pConst == ⟨0b110, 0b001, 0, 0, 0, 0⟩
 /-! Index `i = 0b01` with `d = 2`: entry `0` (parameter `1`) reads bit `1`, entry `1`
 (parameter `2`) reads bit `0`; parameter `0` has its bias. -/
-#guard (List.range 4).map (PackedFamily.assign ⟨[1, 2], 0b001, []⟩ 3 2) ==
+#guard (List.range 4).map ((pFamilyWords 3 0 pConst).assign 3 2) ==
   [0b001, 0b101, 0b011, 0b111]
 #guard rhs 3 0 2 pConst == [pCandidateWord 3 pConst 0b001, pCandidateWord 3 pConst 0b101,
   pCandidateWord 3 pConst 0b011, pCandidateWord 3 pConst 0b111]
@@ -144,10 +137,10 @@ def stParamFst : State 3 := { stConst with out := ⟨.node 0, false⟩ }
 def pParamFst : PackedState := pack 3 0 stParamFst [⟨0, true, 1, false⟩] rows3
 
 #guard (chooseStep? stParam).isNone && (chooseStep? stParamFst).isNone
-#guard pCandidateFamily 3 0 2 pParam == some ⟨[2], 0b001, [(1, affRow 3 0 true)]⟩
-#guard (List.range 4).map (PackedFamily.assign ⟨[2], 0b001, [(1, affRow 3 0 true)]⟩ 3 2) ==
+#guard pFamilyWords 3 0 pParam == ⟨0b100, 0b001, 2 ^ 1, affRow 3 0 true, 0, 0⟩
+#guard (List.range 4).map ((pFamilyWords 3 0 pParam).assign 3 2) ==
   [0b011, 0b011, 0b111, 0b111]
-#guard pCandidateFamily 3 0 2 pParamFst == some ⟨[1, 2], 0b001, []⟩
+#guard (pFamilyWords 3 0 pParamFst).free == 0b110 && (pFamilyWords 3 0 pParamFst).pin₁ == 0
 #guard (lhs 1 stParam).eraseDups.length == 2
 #guard ok 3 0 stParam pParam
 #guard ok 3 0 stParamFst pParamFst
@@ -192,13 +185,13 @@ def pAuxPair : PackedState := pack 5 2 stAuxPair [⟨0, false, 2, true⟩] rows5
 #guard (chooseStep? stAux).isNone && (chooseStep? stAuxPair).isSome
 #guard findAffineRep stAux 3 == (true, {0, 2})
 #guard pFindAffineRep 5 2 3 pAux == (true, 0b00101)
-#guard pCandidateFamily 5 2 2 pAux == some ⟨[1, 2], 0, [(0, affRow 5 0b00100 true)]⟩
-#guard pCandidateFamily 5 2 1 pAux == some ⟨[1], 0, [(0, affRow 5 0b00100 true)]⟩
+#guard pFamilyWords 5 2 pAux == ⟨0b00110, 0, 1, affRow 5 0b00100 true, 0, 0⟩
 /-! The pivot `0` is `1 + x₂`: at index `0b01` (`x₁ = 0`, `x₂ = 1`) it is `0`. -/
-#guard (List.range 4).map (PackedFamily.assign ⟨[1, 2], 0, [(0, affRow 5 0b00100 true)]⟩ 5 2) ==
+#guard (List.range 4).map ((pFamilyWords 5 2 pAux).assign 5 2) ==
   [0b001, 0b100, 0b011, 0b110]
 #guard lhs 2 stAux == [0b001, 0b010, 0b011, 0b000]
-#guard pCandidateFamily 5 2 2 pAuxPair == some ⟨[1], 0, [(2, affRow 5 0b00001 false)]⟩
+#guard (pFamilyWords 5 2 pAuxPair).pin₁ == 2 ^ 2 &&
+  (pFamilyWords 5 2 pAuxPair).row₁ == affRow 5 0b00001 false
 #guard ok 5 2 stAux pAux
 #guard ok 5 2 stAuxPair pAuxPair
 #guard fits 5 2 pAux
@@ -254,21 +247,20 @@ def pAndNone : PackedState := pack 7 0 stAndNone [⟨0, false, 9, false⟩] rows
 #guard findAndOnPair stAnd == some (6, 0)
 #guard rowAndOnPair pAnd (pPairMasks 7 0 pAnd).1 (pAnd.gateRows.getD 6 ⟨0, 0, 0⟩)
 #guard pFindAndOnPair 7 pAnd (pPairMasks 7 0 pAnd).1 == some (6, 0)
-#guard pCandidateFamily 7 0 2 pAnd ==
-  some ⟨[2, 3], 0, [(0, affRow 7 0 (fixArg (stAnd.gate 6) 0).1), (1, affRow 7 0 false)]⟩
+#guard (pFamilyWords 7 0 pAnd).pin₁ == 1 &&
+  (pFamilyWords 7 0 pAnd).row₁ == affRow 7 0 (fixArg (stAnd.gate 6) 0).1 &&
+  (pFamilyWords 7 0 pAnd).pin₂ == 2 && (pFamilyWords 7 0 pAnd).row₂ == affRow 7 0 false
 #guard findAndOnPair stAndRight == some (6, 2)
 #guard rowAndOnPair pAndRight (pPairMasks 7 0 pAndRight).1 (pAndRight.gateRows.getD 6 ⟨0, 0, 0⟩)
 #guard pFindAndOnPair 7 pAndRight (pPairMasks 7 0 pAndRight).1 == some (6, 2)
-#guard (pCandidateFamily 7 0 2 pAndRight).map (·.pins.map (·.1)) == some [2, 1]
-#guard (pCandidateFamily 7 0 2 pAndRight).map (·.free) == some [0, 3]
+#guard (pFamilyWords 7 0 pAndRight).pin₁ == 2 ^ 2 && (pFamilyWords 7 0 pAndRight).pin₂ == 2 ^ 1
 #guard (lhs 2 stAnd).eraseDups.length == 4
 #guard ok 7 0 stAnd pAnd
 #guard ok 7 0 stAndRight pAndRight
 #guard fits 7 0 pAnd && fits 7 0 pAndRight
 #guard findAndOnPair stAndNone == some (6, 0) && (findPair stAndNone 0).isNone
-#guard (candidateFamily 2 stAndNone).isNone && pCandidateFamily 7 0 2 pAndNone == none
-#guard (lhs 2 stAndNone).isEmpty && (rhs 7 0 2 pAndNone).isEmpty
-#guard ok 7 0 stAndNone pAndNone
+#guard (candidateFamily 2 stAndNone).isNone && (lhs 2 stAndNone).isEmpty
+#guard (pFamilyWords 7 0 pAndNone).pin₁ == 0 && (pFamilyWords 7 0 pAndNone).pin₂ == 0
 
 /-! ### The minimal gate
 
@@ -308,9 +300,10 @@ def pMinConst : PackedState := pack 4 0 stMinConst [] rows4
 #guard (chooseStep? stMinConst).isSome
 #guard (findAndOnPair stMin).isNone
 #guard !rowAndOnPair pMin (pPairMasks 4 0 pMin).1 (pMin.gateRows.getD 3 ⟨0, 0, 0⟩)
-#guard pCandidateFamily 4 0 2 pMin == some ⟨[1, 2], 0, [(0, affRow 4 0 true)]⟩
-#guard pCandidateFamily 4 0 2 pMinLeft == some ⟨[0, 2], 0, [(1, affRow 4 0 false)]⟩
-#guard pCandidateFamily 4 0 2 pMinConst == some ⟨[1, 2], 0, [(0, affRow 4 0 false)]⟩
+#guard (pFamilyWords 4 0 pMin).pin₁ == 1 && (pFamilyWords 4 0 pMin).row₁ == affRow 4 0 true
+#guard (pFamilyWords 4 0 pMinLeft).pin₁ == 2 && (pFamilyWords 4 0 pMinLeft).row₁ == affRow 4 0 false
+#guard (pFamilyWords 4 0 pMinConst).pin₁ == 1 &&
+  (pFamilyWords 4 0 pMinConst).row₁ == affRow 4 0 false
 #guard (lhs 2 stMin).eraseDups.length == 4
 #guard ok 4 0 stMin pMin
 #guard ok 4 0 stMinLeft pMinLeft
@@ -346,7 +339,6 @@ def xorEnd : State 3 × PackedState :=
   | _ => false
 #guard (chooseStep? (stepBoth 4 22 (initialState xor3Circuit, initialPacked xor3Circuit)).1).isSome
 #guard (chooseStep? xorEnd.1).isNone
-#guard (pCandidateFamily 4 22 1 xorEnd.2).isSome
 #guard (lhs 2 xorEnd.1).eraseDups.length == 4
 #guard ok 4 22 xorEnd.1 xorEnd.2
 #guard fits 4 22 xorEnd.2
@@ -357,21 +349,20 @@ def projCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
   ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
 
 #guard (chooseStep? (initialState projCircuit)).isNone
-#guard pCandidateFamily 2 10 1 (initialPacked projCircuit) ==
-  some ⟨[1], 0, [(0, affRow 2 0 false)]⟩
+#guard (pFamilyWords 2 10 (initialPacked projCircuit)).pin₁ == 1 &&
+  (pFamilyWords 2 10 (initialPacked projCircuit)).row₁ == affRow 2 0 false
 #guard ok 2 10 (initialState projCircuit) (initialPacked projCircuit)
 #guard fits 2 10 (initialPacked projCircuit)
 
 /-! ### Words -/
 
-#guard (List.range 8).all fun w => (List.range 3).all fun y => [true, false].all fun b =>
-  (List.range 3).all fun z => (setBitTo w y b).testBit z == if y = z then b else w.testBit z
-#guard freeWord 3 0b110 [5, 7, 9] 0 == 2 ^ 5 ||| 2 ^ 7
-#guard freeWord 3 0b001 [5, 7, 9] 0 == 2 ^ 9
-#guard freeWord 2 0b11 [] 0 == 0
-/-! A list longer than `d`: positions from `d` on read bit `0` of the index (truncated
-subtraction). The families never have such a list (`fits`). -/
-#guard freeWord 1 0b1 [5, 7] 0 == 2 ^ 5 ||| 2 ^ 7 && freeWord 1 0b0 [5, 7] 0 == 0
+/-! The scan of the free mask `{5, 7, 9}` with `d = 3`: the first name reads bit `2` of the
+index; with `d = 1` only the first name is read. -/
+#guard freeScan 10 3 (2 ^ 5 ||| 2 ^ 7 ||| 2 ^ 9) 0b110 == 2 ^ 5 ||| 2 ^ 7
+#guard freeScan 10 3 (2 ^ 5 ||| 2 ^ 7 ||| 2 ^ 9) 0b001 == 2 ^ 9
+#guard freeScan 10 1 (2 ^ 5 ||| 2 ^ 7) 0b1 == 2 ^ 5 && freeScan 10 2 0 0b11 == 0
+#guard pinWord 3 0b001 0b001 (2 ^ 1) (affRow 3 0 true) == 0b011
+#guard pinWord 3 0b101 0b101 0 7 == 0b101
 #guard unitWord 4 2 true == affRow 4 (2 ^ 2) true
 #guard affRow 4 0b0101 true == 0b10101 && affRow 4 0b0101 false == 0b0101
 #guard fstStep (0b100, 0b100) (2 * 1 + 1, 2 * 0) == (0b110, 0b110)

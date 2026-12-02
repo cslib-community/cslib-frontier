@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
 import all CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
+import CslibFrontier.Foundations.Data.BitString.ListParity
 
 /-!
 # The refuter's final search finds a counterexample
@@ -38,7 +39,7 @@ enumerated points.
 
 Supporting declarations, not results, shared with the packed candidates of `Refuter4n`:
 `isFstOfAnyPair_eq_true_iff`, `terminalVal_fst`, `terminalVal_of_getElem`, `freeParams`,
-`nodup_freeParams`, `mem_freeParams`, `foldl_xor_eq_sum`, `terminal_andOnPair`, `terminal_gate`.
+`nodup_freeParams`, `mem_freeParams`, `terminal_andOnPair`, `terminal_gate`.
 -/
 
 public section
@@ -319,14 +320,6 @@ private theorem findSome_isSome_terminalVal {d : ℕ} (C : Circuit (fullSignatur
     (fun x hx => (mem_freeParams.1 (hL.2.1 x hx)).1) hL.2.2 (terminalVal_coord hL.1 hL.2.1)
     (fun A => locus_of_fst fun _ hpr => terminalVal_fst hS L A hpr) b hout
 
-/-- The XOR of `g` over the sorted elements of `T` is the sum of `g` over `T` in `Bool`, where
-addition is XOR. -/
-theorem foldl_xor_eq_sum (g : ℕ → Bool) (T : Finset ℕ) :
-    (T.sort (· ≤ ·)).foldl (fun acc y => acc ^^ g y) false = ∑ y ∈ T, g y := by
-  change (T.sort (· ≤ ·)).foldl (fun acc y => acc + g y) 0 = ∑ y ∈ T, g y
-  rw [← List.foldl_map, ← List.sum_eq_foldl, ← List.sum_toFinset _ (Finset.sort_nodup _ _)]
-  rw [Finset.sort_toFinset]
-
 private theorem filter_ne_take_props {f : BooleanFunction n} {S : State n} (hS : S.Valid f) {p : ℕ}
     (hp : p ∈ freeParams S) {d : ℕ} (hd : d < S.a) :
     ((((freeParams S).filter (fun x => decide (x ≠ p))).take d).Nodup ∧
@@ -511,7 +504,7 @@ theorem findCounterexample_isSome {d : ℕ} (C : Circuit (fullSignature 2 Bool) 
         refine findSome_isSome_pin C f hf hS hpF ha (fun A => c_out ^^ S.out.neg ^^
             List.foldl (fun acc y => acc ^^ terminalVal S L A y) false
               ({x ∈ T_out | x ≠ pivot}.sort (· ≤ ·))) ?_ false ?_
-        · simp only [foldl_xor_eq_sum]
+        · simp only [foldl_xor_sort_eq_sum]
           exact isAffine_const_add_sum
             (σ := fun u : BitString d => fun y => terminalVal S L (List.ofFn u) y)
             (fun a b c => funext fun y => isAffine_terminalVal S L y a b c)
@@ -519,7 +512,7 @@ theorem findCounterexample_isSome {d : ℕ} (C : Circuit (fullSignature 2 Bool) 
         · intro A val hcons hval
           simp only [Lit.eval, hu, Arg.eval, hAff.2 val hcons.1]
           rw [← Finset.add_sum_erase _ _ hpT, hval pivot (hAff.1 hpT), ite_eq_left rfl,
-            foldl_xor_eq_sum, Finset.filter_ne',
+            foldl_xor_sort_eq_sum, Finset.filter_ne',
             Finset.sum_congr rfl fun y hy => (hval y (hAff.1 (Finset.mem_of_mem_erase hy))).trans
               (ite_eq_right (Finset.ne_of_mem_erase hy))]
           cases c_out <;> cases S.out.neg <;>
