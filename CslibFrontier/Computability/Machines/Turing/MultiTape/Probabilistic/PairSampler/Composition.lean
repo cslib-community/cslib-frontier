@@ -20,6 +20,10 @@ A deterministic preparer writes a framed payload and a unary coin allocation. Th
 then consumes the framed payload and the sampled bits. Its time and space certificates are needed
 only for tapes with the allocated length.
 
+## Main definitions
+
+* `Turing.MultiTapePTM.sampleAndReplay` composes the preparer, sampler and replay machines.
+
 ## Main results
 
 * `Turing.MultiTapePTM.comp_pairSampler_of_computesInTimeAndSpace` gives the output law, a halting
@@ -31,6 +35,12 @@ public section
 namespace Turing.MultiTapePTM
 
 open Cslib MultiTapeTM
+
+/-- Run the deterministic preparer, replace its unary allocation by fresh coins after the frame,
+then feed the sampled input to the deterministic replay machine. -/
+noncomputable abbrev sampleAndReplay {kp kr : ℕ} {P R : Type}
+    (prepare : MultiTapeTM kp Bool P) (replay : MultiTapeTM kr Bool R) :=
+  ((ofDeterministic replay).comp pairSampler true).comp (ofDeterministic prepare) true
 
 /-- Preparing a framed payload, sampling its allocated tape, and replaying the resulting input
 produces the specified image of the uniform tape distribution. Both composition handoffs are
@@ -44,8 +54,7 @@ theorem comp_pairSampler_of_computesInTimeAndSpace {kp kr : ℕ} {P R : Type}
     let width := (delimit y).length + budget
     let time := 2 * tp + 4 + 2 * (width + 1) + 4 + tr
     let replaySpace := (kr + 2) * (2 * max sr (width + 2) + 1)
-    let machine := ((ofDeterministic replay).comp pairSampler true).comp
-      (ofDeterministic prepare) true
+    let machine := sampleAndReplay prepare replay
     (∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom time (machine.initialConfig x))).support,
       final.tapes.state = none) ∧
     ProbComp.eval (machine.runClosed time x) = (BitString.uniformList budget).map f ∧

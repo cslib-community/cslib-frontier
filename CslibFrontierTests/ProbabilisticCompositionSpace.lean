@@ -127,8 +127,7 @@ example : ((ofDeterministic (MultiTapeTM.copyInput (Symbol := Bool))).comp
 -- The preparer copies the empty frame and its unary allocation; the consumer copies the
 -- actual sampled bit after the frame. Both stages are ordinary deterministic tables.
 private noncomputable abbrev sampleAndCopy :=
-  ((ofDeterministic (MultiTapeTM.copyInput (Symbol := Bool))).comp pairSampler true).comp
-    (ofDeterministic MultiTapeTM.copyInput) true
+  sampleAndReplay (MultiTapeTM.copyInput (Symbol := Bool)) MultiTapeTM.copyInput
 
 private theorem sampleAndCopy_eval (budget : ℕ) :
     ProbComp.eval (sampleAndCopy.runClosed (5 * budget + 18)
