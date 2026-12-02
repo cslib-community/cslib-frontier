@@ -25,18 +25,19 @@ one-wayness of the subset-sum public key.
 
 * **Superincreasing chains (`Superincreasing`, `subsetSum`, `greedyDecode`):** a weight vector
   `w : Fin n → ℕ` with `∑ j < i, w j < w i` uniquely determines bit vectors from their subset sums
-  (`subsetSum_inj_of_superincreasing`) and admits exact top-down greedy decoding
+  (`subsetSum_inj_of_superincreasing`), is additive on bit-disjoint vectors
+  (`subsetSum_or_of_disjoint`), and admits exact top-down greedy decoding
   (`greedyDecode_subsetSum_eq`).
-* **Modular trapdoor (`pubKey`, `encrypt`, `decrypt`):** scaling `w` modulo `q` with
-  `Nat.Coprime r q` and `∑ i, w i < q` yields `pubKey q r w i := (r * w i) % q`,
-  `encrypt pk m := subsetSum pk m`, and `ZMod q`-inverse decoding `decrypt`, satisfying
+* **Modular trapdoor (`pubKey`, `decrypt`):** scaling `w` modulo `q` with `Nat.Coprime r q` and
+  `∑ i, w i < q` yields `pubKey q r w i := (r * w i) % q`, knapsack encryption via
+  `subsetSum (pubKey q r w) m`, and `ZMod q`-inverse decoding `decrypt`, satisfying
   `decrypt_encrypt_eq` for every `m` (and more generally `decrypt_encrypt_mod` modulo `q`).
 * **Bounded disjoint additive homomorphism:** for bit-disjoint messages `m₁, m₂` with combined sum
   `subsetSum w m₁ + subsetSum w m₂ < q`, ciphertext addition decrypts to pointwise `m₁ || m₂`
-  (`encrypt_or_of_disjoint`, `decrypt_encrypt_add_of_disjoint`).
-* **Failure boundaries:** wraparound at `subsetSum w m = q` collapses decryption to `fun _ => false`
-  (`decrypt_encrypt_wrap_eq_false`), and shared factors `q ∣ r * w i` when `¬ Nat.Coprime r q`
-  cause distinct plaintexts to collide (`encrypt_update_eq_of_dvd`).
+  (`subsetSum_or_of_disjoint`, `decrypt_encrypt_add_of_disjoint`).
+* **Non-coprime / divisibility collision boundary:** shared factors `q ∣ r * w i` when
+  `¬ Nat.Coprime r q` cause distinct plaintexts to collide under `subsetSum (pubKey q r w)`
+  (`subsetSum_pubKey_update_eq_of_dvd`).
 
 ## Main definitions
 
@@ -44,7 +45,6 @@ one-wayness of the subset-sum public key.
 * `Cslib.Crypto.MerkleHellman.subsetSum`: binary subset sum `∑ i, if b i then w i else 0`.
 * `Cslib.Crypto.MerkleHellman.greedyDecode`: top-down greedy decoder over `Fin n`.
 * `Cslib.Crypto.MerkleHellman.pubKey`: modular trapdoor public weights `(r * w i) % q`.
-* `Cslib.Crypto.MerkleHellman.encrypt`: knapsack public-key encryption `subsetSum pk m`.
 * `Cslib.Crypto.MerkleHellman.decrypt`: trapdoor decryption via `ZMod q` multiplication by
   `(r : ZMod q)⁻¹` followed by `greedyDecode`.
 
@@ -53,17 +53,16 @@ one-wayness of the subset-sum public key.
 * `Cslib.Crypto.MerkleHellman.greedyDecode_subsetSum_eq`: exact greedy decoding for every
   superincreasing weight vector.
 * `Cslib.Crypto.MerkleHellman.subsetSum_inj_of_superincreasing`: injectivity of `subsetSum w`.
+* `Cslib.Crypto.MerkleHellman.subsetSum_or_of_disjoint`: additivity of `subsetSum w` on
+  bit-disjoint Boolean vectors.
 * `Cslib.Crypto.MerkleHellman.decrypt_encrypt_mod`: general `subsetSum w m % q` decryption law for
   any weight vector whenever `Nat.Coprime r q`.
 * `Cslib.Crypto.MerkleHellman.decrypt_encrypt_eq`: exact decryption completeness under
   `Superincreasing w`, `∑ i, w i < q`, and `Nat.Coprime r q`.
-* `Cslib.Crypto.MerkleHellman.encrypt_or_of_disjoint`,
-  `Cslib.Crypto.MerkleHellman.decrypt_encrypt_add_of_disjoint`: disjoint ciphertext additivity and
-  homomorphic decryption when `subsetSum w m₁ + subsetSum w m₂ < q`.
-* `Cslib.Crypto.MerkleHellman.decrypt_encrypt_wrap_eq_false`: modulus-wraparound collapse to
-  all-`false` when `subsetSum w m = q`.
-* `Cslib.Crypto.MerkleHellman.encrypt_update_eq_of_dvd`: plaintext collision on coordinate `i`
-  whenever `q ∣ r * w i`.
+* `Cslib.Crypto.MerkleHellman.decrypt_encrypt_add_of_disjoint`: homomorphic decryption of summed
+  disjoint ciphertexts when `subsetSum w m₁ + subsetSum w m₂ < q`.
+* `Cslib.Crypto.MerkleHellman.subsetSum_pubKey_update_eq_of_dvd`: plaintext collision on
+  coordinate `i` whenever `q ∣ r * w i`.
 
 ## Scope
 
@@ -185,10 +184,20 @@ theorem greedyDecode_subsetSum_eq :
 
 /-- Unique subset-sum representation: `subsetSum w` is injective on `Fin n → Bool` whenever `w` is
 superincreasing. -/
-theorem subsetSum_inj_of_superincreasing {n : ℕ} {w : Fin n → ℕ} (hw : Superincreasing w)
-    {b₁ b₂ : Fin n → Bool} (h : subsetSum w b₁ = subsetSum w b₂) :
-    b₁ = b₂ := by
-  rw [← greedyDecode_subsetSum_eq hw b₁, h, greedyDecode_subsetSum_eq hw b₂]
+theorem subsetSum_inj_of_superincreasing {n : ℕ} {w : Fin n → ℕ} (hw : Superincreasing w) :
+    Function.Injective (subsetSum w) :=
+  fun b₁ b₂ h => by rw [← greedyDecode_subsetSum_eq hw b₁, h, greedyDecode_subsetSum_eq hw b₂]
+
+/-- Disjoint subset-sum additivity: for bit-disjoint vectors `m₁, m₂`, the subset sum of
+`m₁ || m₂` equals the sum of their individual subset sums. -/
+theorem subsetSum_or_of_disjoint {n : ℕ} (w : Fin n → ℕ) {m₁ m₂ : Fin n → Bool}
+    (hdisj : ∀ i, ¬(m₁ i = true ∧ m₂ i = true)) :
+    subsetSum w (fun i => m₁ i || m₂ i) = subsetSum w m₁ + subsetSum w m₂ := by
+  simp only [subsetSum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  by_cases hm₁ : m₁ i = true <;> by_cases hm₂ : m₂ i = true
+  · exact absurd ⟨hm₁, hm₂⟩ (hdisj i)
+  all_goals simp [hm₁, hm₂]
 
 end SubsetSumAndGreedy
 
@@ -198,18 +207,14 @@ section Trapdoor
 @[expose] def pubKey {n : ℕ} (q r : ℕ) (w : Fin n → ℕ) (i : Fin n) : ℕ :=
   (r * w i) % q
 
-/-- Merkle–Hellman public-key encryption as the subset sum of the public key weights. -/
-@[expose] def encrypt {n : ℕ} (pk : Fin n → ℕ) (m : Fin n → Bool) : ℕ :=
-  subsetSum pk m
-
 /-- Merkle–Hellman trapdoor decryption using the modular inverse of `r` in `ZMod q` followed by
 `greedyDecode`. -/
 @[expose] def decrypt {n : ℕ} (w : Fin n → ℕ) (q r c : ℕ) : Fin n → Bool :=
   greedyDecode w ((c : ZMod q) * (r : ZMod q)⁻¹).val
 
-private theorem natCast_encrypt_pubKey {n : ℕ} (q r : ℕ) (w : Fin n → ℕ) (m : Fin n → Bool) :
-    (encrypt (pubKey q r w) m : ZMod q) = (r : ZMod q) * (subsetSum w m : ZMod q) := by
-  simp only [encrypt, pubKey, subsetSum, Nat.cast_sum]
+private theorem natCast_subsetSum_pubKey {n : ℕ} (q r : ℕ) (w : Fin n → ℕ) (m : Fin n → Bool) :
+    (subsetSum (pubKey q r w) m : ZMod q) = (r : ZMod q) * (subsetSum w m : ZMod q) := by
+  simp only [pubKey, subsetSum, Nat.cast_sum]
   rw [Finset.mul_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   cases m i
@@ -220,10 +225,10 @@ private theorem natCast_encrypt_pubKey {n : ℕ} (q r : ℕ) (w : Fin n → ℕ)
 evaluates `greedyDecode w` at `subsetSum w m % q`. -/
 theorem decrypt_encrypt_mod {n q r : ℕ} (w : Fin n → ℕ) (m : Fin n → Bool)
     (hr : Nat.Coprime r q) :
-    decrypt w q r (encrypt (pubKey q r w) m) = greedyDecode w (subsetSum w m % q) := by
+    decrypt w q r (subsetSum (pubKey q r w) m) = greedyDecode w (subsetSum w m % q) := by
   have hcast :
-      (encrypt (pubKey q r w) m : ZMod q) * (r : ZMod q)⁻¹ = (subsetSum w m : ZMod q) := by
-    rw [natCast_encrypt_pubKey, mul_comm (r : ZMod q), mul_assoc, ZMod.coe_mul_inv_eq_one r hr,
+      (subsetSum (pubKey q r w) m : ZMod q) * (r : ZMod q)⁻¹ = (subsetSum w m : ZMod q) := by
+    rw [natCast_subsetSum_pubKey, mul_comm (r : ZMod q), mul_assoc, ZMod.coe_mul_inv_eq_one r hr,
       mul_one]
   rw [decrypt, hcast, ZMod.val_natCast]
 
@@ -231,24 +236,9 @@ theorem decrypt_encrypt_mod {n q r : ℕ} (w : Fin n → ℕ) (m : Fin n → Boo
 and `Nat.Coprime r q`, decryption strictly recovers every message `m : Fin n → Bool`. -/
 theorem decrypt_encrypt_eq {n q r : ℕ} (w : Fin n → ℕ) (m : Fin n → Bool)
     (hw : Superincreasing w) (hq : ∑ i : Fin n, w i < q) (hr : Nat.Coprime r q) :
-    decrypt w q r (encrypt (pubKey q r w) m) = m := by
+    decrypt w q r (subsetSum (pubKey q r w) m) = m := by
   have hlt : subsetSum w m < q := Nat.lt_of_le_of_lt (subsetSum_le_sum w m) hq
   rw [decrypt_encrypt_mod w m hr, Nat.mod_eq_of_lt hlt, greedyDecode_subsetSum_eq hw m]
-
-/-- Disjoint ciphertext additivity: for bit-disjoint messages `m₁, m₂`, encrypting `m₁ || m₂`
-equals the sum of their individual ciphertexts. -/
-theorem encrypt_or_of_disjoint {n : ℕ} (pk : Fin n → ℕ) {m₁ m₂ : Fin n → Bool}
-    (hdisj : ∀ i, ¬(m₁ i = true ∧ m₂ i = true)) :
-    encrypt pk (fun i => m₁ i || m₂ i) = encrypt pk m₁ + encrypt pk m₂ := by
-  simp only [encrypt, subsetSum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  by_cases hm₁ : m₁ i = true
-  · by_cases hm₂ : m₂ i = true
-    · exact absurd ⟨hm₁, hm₂⟩ (hdisj i)
-    · have hm₂' : m₂ i = false := Bool.eq_false_iff.mpr hm₂
-      simp only [hm₁, hm₂', Bool.true_or, Bool.false_eq_true, ↓reduceIte, add_zero]
-  · have hm₁' : m₁ i = false := Bool.eq_false_iff.mpr hm₁
-    simp only [hm₁', Bool.false_or, Bool.false_eq_true, ↓reduceIte, Nat.zero_add]
 
 /-- Bounded homomorphic decryption of disjoint ciphertexts: when `m₁, m₂` are bit-disjoint and
 their combined superincreasing sum `subsetSum w m₁ + subsetSum w m₂ < q`, decrypting the summed
@@ -257,32 +247,22 @@ theorem decrypt_encrypt_add_of_disjoint {n q r : ℕ} (w : Fin n → ℕ)
     {m₁ m₂ : Fin n → Bool} (hw : Superincreasing w) (hr : Nat.Coprime r q)
     (hdisj : ∀ i, ¬(m₁ i = true ∧ m₂ i = true))
     (hsum : subsetSum w m₁ + subsetSum w m₂ < q) :
-    decrypt w q r (encrypt (pubKey q r w) m₁ + encrypt (pubKey q r w) m₂) =
+    decrypt w q r (subsetSum (pubKey q r w) m₁ + subsetSum (pubKey q r w) m₂) =
       fun i => m₁ i || m₂ i := by
   have hor : subsetSum w (fun i => m₁ i || m₂ i) = subsetSum w m₁ + subsetSum w m₂ :=
-    encrypt_or_of_disjoint w hdisj
+    subsetSum_or_of_disjoint w hdisj
   have hlt : subsetSum w (fun i => m₁ i || m₂ i) < q := hor ▸ hsum
-  rw [← encrypt_or_of_disjoint (pubKey q r w) hdisj,
+  rw [← subsetSum_or_of_disjoint (pubKey q r w) hdisj,
     decrypt_encrypt_mod w (fun i => m₁ i || m₂ i) hr,
     Nat.mod_eq_of_lt hlt, greedyDecode_subsetSum_eq hw]
 
-/-- Wraparound collapse boundary: when `subsetSum w m = q`, modular reduction folds the unmasked
-sum to `0` so decryption collapses to the all-`false` vector regardless of `m`. -/
-theorem decrypt_encrypt_wrap_eq_false {n q r : ℕ} (w : Fin n → ℕ) (m : Fin n → Bool)
-    (hw : Superincreasing w) (hr : Nat.Coprime r q) (hwrap : subsetSum w m = q) :
-    decrypt w q r (encrypt (pubKey q r w) m) = fun _ => false := by
-  have hzero : subsetSum w (fun _ => false) = 0 := by
-    simp only [subsetSum, Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero]
-  rw [decrypt_encrypt_mod w m hr, hwrap, Nat.mod_self, ← hzero,
-    greedyDecode_subsetSum_eq hw (fun _ => false)]
-
 /-- Non-coprime / divisibility collision boundary: whenever `q ∣ r * w i`, public weight
 `pubKey q r w i` vanishes modulo `q`, so toggling coordinate `i` produces identical ciphertexts. -/
-theorem encrypt_update_eq_of_dvd {n : ℕ} {q r : ℕ} (w : Fin n → ℕ) (m : Fin n → Bool) {i : Fin n}
-    (hdvd : q ∣ r * w i) :
-    encrypt (pubKey q r w) (Function.update m i true) =
-      encrypt (pubKey q r w) (Function.update m i false) := by
-  simp only [encrypt, subsetSum]
+theorem subsetSum_pubKey_update_eq_of_dvd {n : ℕ} {q r : ℕ} (w : Fin n → ℕ) (m : Fin n → Bool)
+    {i : Fin n} (hdvd : q ∣ r * w i) :
+    subsetSum (pubKey q r w) (Function.update m i true) =
+      subsetSum (pubKey q r w) (Function.update m i false) := by
+  simp only [subsetSum]
   refine Finset.sum_congr rfl fun j _ => ?_
   by_cases hj : j = i
   · subst hj

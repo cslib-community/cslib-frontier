@@ -19,12 +19,12 @@ homomorphism, and structural failure boundaries for `Cslib.Crypto.MerkleHellman`
    `Superincreasing w4` holds computably (`∑ w4 = 41 < 45`, `Nat.Coprime 31 45`),
    `pubKey 45 31 w4 = ![17, 37, 26, 21]`, and brute-force evaluation via `decide` (with
    `(31 : ZMod 45)⁻¹ = 16`) checks `greedyDecode w4 (subsetSum w4 m) = m` and
-   `decrypt w4 45 31 (encrypt (pubKey 45 31 w4) m) = m` for all 16 messages `m : Fin 4 → Bool`.
-2. **Disjoint additive homomorphism vs overlap collision:** disjoint messages `msgA` (`encrypt =
-   43`) and `msgB` (`encrypt = 58`) satisfy `∀ i, ¬(msgA i = true ∧ msgB i = true)` and
-   `subsetSum w4 msgA + subsetSum w4 msgB < 45`; `encrypt pk msgA + encrypt pk msgB = 101`
-   decrypts to `![true, true, true, true]`, whereas overlapping `msgA + msgA` fails to recover
-   `msgA`.
+   `decrypt w4 45 31 (subsetSum (pubKey 45 31 w4) m) = m` for all 16 messages `m : Fin 4 → Bool`.
+2. **Disjoint additive homomorphism vs overlap collision:** disjoint messages `msgA` (`subsetSum =
+   43`) and `msgB` (`subsetSum = 58`) satisfy `∀ i, ¬(msgA i = true ∧ msgB i = true)` and
+   `subsetSum w4 msgA + subsetSum w4 msgB < 45`;
+   `subsetSum pk msgA + subsetSum pk msgB = 101` decrypts to `![true, true, true, true]`, whereas
+   overlapping `msgA + msgA` fails to recover `msgA`.
 3. **Failure boundaries:**
    - Non-superincreasing `![1, 2, 3]` fails `Superincreasing`, equates `subsetSum` of distinct
      messages `![true, true, false]` and `![false, false, true]`, breaks greedy recovery, and
@@ -79,19 +79,19 @@ and disjoint additive homomorphism vs overlap collision over composite modulus `
 theorem superincreasing_encrypt_decrypt_and_disjoint_add :
     (Superincreasing w4 ∧ ∑ i : Fin 4, w4 i < 45 ∧ Nat.Coprime 31 45) ∧
       pubKey 45 31 w4 = ![17, 37, 26, 21] ∧
-      encrypt (pubKey 45 31 w4) msgA = 43 ∧
-      encrypt (pubKey 45 31 w4) msgB = 58 ∧
-      encrypt (pubKey 45 31 w4) msgA + encrypt (pubKey 45 31 w4) msgB = 101 ∧
+      subsetSum (pubKey 45 31 w4) msgA = 43 ∧
+      subsetSum (pubKey 45 31 w4) msgB = 58 ∧
+      subsetSum (pubKey 45 31 w4) msgA + subsetSum (pubKey 45 31 w4) msgB = 101 ∧
       (∀ m : Fin 4 → Bool,
         greedyDecode w4 (subsetSum w4 m) = m ∧
-          decrypt w4 45 31 (encrypt (pubKey 45 31 w4) m) = m) ∧
+          decrypt w4 45 31 (subsetSum (pubKey 45 31 w4) m) = m) ∧
       (∀ i, ¬(msgA i = true ∧ msgB i = true)) ∧
       subsetSum w4 msgA + subsetSum w4 msgB < 45 ∧
-      encrypt (pubKey 45 31 w4) (fun i => msgA i || msgB i) =
-        encrypt (pubKey 45 31 w4) msgA + encrypt (pubKey 45 31 w4) msgB ∧
-      decrypt w4 45 31 (encrypt (pubKey 45 31 w4) msgA + encrypt (pubKey 45 31 w4) msgB) =
+      subsetSum (pubKey 45 31 w4) (fun i => msgA i || msgB i) =
+        subsetSum (pubKey 45 31 w4) msgA + subsetSum (pubKey 45 31 w4) msgB ∧
+      decrypt w4 45 31 (subsetSum (pubKey 45 31 w4) msgA + subsetSum (pubKey 45 31 w4) msgB) =
         ![true, true, true, true] ∧
-      decrypt w4 45 31 (encrypt (pubKey 45 31 w4) msgA + encrypt (pubKey 45 31 w4) msgA) ≠
+      decrypt w4 45 31 (subsetSum (pubKey 45 31 w4) msgA + subsetSum (pubKey 45 31 w4) msgA) ≠
         msgA := by
   have hsup : Superincreasing w4 := by
     rw [Superincreasing]
@@ -109,17 +109,17 @@ theorem negative_boundaries :
       (![true, true, false] : Fin 3 → Bool) ≠ ![false, false, true] ∧
       subsetSum wNonSuper ![true, true, false] = subsetSum wNonSuper ![false, false, true] ∧
       greedyDecode wNonSuper (subsetSum wNonSuper ![true, true, false]) ≠ ![true, true, false] ∧
-      decrypt wNonSuper 7 3 (encrypt (pubKey 7 3 wNonSuper) ![true, true, false]) =
+      decrypt wNonSuper 7 3 (subsetSum (pubKey 7 3 wNonSuper) ![true, true, false]) =
         ![false, false, true] ∧
       (Superincreasing wWrap ∧ Nat.Coprime 7 15 ∧ 15 ≤ ∑ i : Fin 3, wWrap i) ∧
-      decrypt wWrap 15 7 (encrypt (pubKey 15 7 wWrap) ![true, true, true]) =
+      decrypt wWrap 15 7 (subsetSum (pubKey 15 7 wWrap) ![true, true, true]) =
         ![false, false, false] ∧
-      decrypt wWrap 15 7 (encrypt (pubKey 15 7 wWrap) ![true, true, true]) ≠
+      decrypt wWrap 15 7 (subsetSum (pubKey 15 7 wWrap) ![true, true, true]) ≠
         ![true, true, true] ∧
       (Superincreasing wBadCoprime ∧ ∑ i : Fin 3, wBadCoprime i < 12 ∧ ¬ Nat.Coprime 6 12) ∧
       pubKey 12 6 wBadCoprime = ![0, 6, 0] ∧
-      encrypt (pubKey 12 6 wBadCoprime) (Function.update ![false, false, false] 0 true) =
-        encrypt (pubKey 12 6 wBadCoprime) (Function.update ![false, false, false] 0 false) := by
+      subsetSum (pubKey 12 6 wBadCoprime) (Function.update ![false, false, false] 0 true) =
+        subsetSum (pubKey 12 6 wBadCoprime) (Function.update ![false, false, false] 0 false) := by
   have hnotSup : ¬ Superincreasing wNonSuper := by
     rw [Superincreasing]
     decide
@@ -130,7 +130,7 @@ theorem negative_boundaries :
     rw [Superincreasing]
     decide
   have hwrap :
-      decrypt wWrap 15 7 (encrypt (pubKey 15 7 wWrap) ![true, true, true]) =
+      decrypt wWrap 15 7 (subsetSum (pubKey 15 7 wWrap) ![true, true, true]) =
         ![false, false, false] := by
     rw [decrypt, zmod_inv_eq (q := 15) (r := 7) (rInv := 13) (by decide) (by decide)]
     decide
