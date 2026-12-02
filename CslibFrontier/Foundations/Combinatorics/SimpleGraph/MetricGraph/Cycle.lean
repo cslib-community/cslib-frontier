@@ -40,6 +40,8 @@ arc-length parameterization `circleMap` of any cycle into `MetricGraph W`, prove
 * `SimpleGraph.MetricGraph.circleMap_dist_eq_circleDist`,
   `SimpleGraph.MetricGraph.circleMap_dist_eq_of_le`: `circleMap` of a shortest cycle preserves
   `circleDist L` globally and `|s - t|` on arcs of length `≤ L / 2`.
+* `SimpleGraph.MetricGraph.edgePoint_mem_range_circleMap`: every point on an edge of a cycle `c`
+  lies in `Set.range (circleMap hc)`.
 * `SimpleGraph.MetricGraph.circleMap_surjective_of_cycleGraph`: every cycle in a graph isomorphic
   to `cycleGraph (n + 3)` parameterizes all of `MetricGraph W`.
 * `SimpleGraph.MetricGraph.circleMap_local_dichotomy`: every parameter `s` lies either strictly
@@ -1139,6 +1141,18 @@ private lemma circleMap_rotate_eq [DecidableEq V] {v₀ v : V} {c : W.graph.Walk
     conv_rhs => arg 2; rw [show r = walkLength W.weight c₂ + (r - walkLength W.weight c₂) by ring]
     rw [walkPoint_append_of_ge c₂ c₁ hsub0]
 
+/-- Every point on an edge of a cycle `c` lies in the range of `circleMap hc`. -/
+theorem edgePoint_mem_range_circleMap {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc : c.IsCycle)
+    {d : W.graph.Dart} (hd : d.edge ∈ c.edges) (t : unitInterval) :
+    edgePoint d t ∈ Set.range (circleMap hc) := by
+  rw [Walk.edges, List.mem_map] at hd
+  obtain ⟨d', hd'_mem, hd'_edge⟩ := hd
+  obtain ⟨q₁, q₂, hadj, hd'_eq, hc_eq⟩ := mem_darts_iff_exists_append.mp hd'_mem
+  have hpt := circleMap_append_cons_mul hc q₁ q₂ hadj hd'_eq hc_eq
+  rcases (dart_edge_eq_iff d' d).mp hd'_edge with rfl | hsymm
+  · exact ⟨_, hpt t⟩
+  · exact ⟨_, (hpt (unitInterval.symm t)).trans (by rw [hsymm, edgePoint_symm])⟩
+
 theorem circleMap_surjective_of_cycleGraph {n : ℕ}
     (e : W.graph ≃g cycleGraph (n + 3)) {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc : c.IsCycle) :
     Function.Surjective (circleMap hc) := by
@@ -1149,15 +1163,8 @@ theorem circleMap_surjective_of_cycleGraph {n : ℕ}
   | vertex v =>
     refine ⟨cycCoord c v, ?_⟩
     rw [← add_zero (cycCoord c v), circleMap_rotate_eq hc (hsup v), circleMap_zero]
-  | edgePoint d t ht0 ht1 =>
-    have hed : d.edge ∈ c.edges := hedges d.adj
-    rw [Walk.edges, List.mem_map] at hed
-    obtain ⟨d', hd'_mem, hd'_edge⟩ := hed
-    obtain ⟨q₁, q₂, hadj, hd'_eq, hc_eq⟩ := mem_darts_iff_exists_append.mp hd'_mem
-    have hpt := circleMap_append_cons_mul hc q₁ q₂ hadj hd'_eq hc_eq
-    rcases (dart_edge_eq_iff d' d).mp hd'_edge with rfl | hsymm
-    · exact ⟨_, hpt t⟩
-    · exact ⟨_, (hpt (unitInterval.symm t)).trans (by rw [hsymm, edgePoint_symm])⟩
+  | edgePoint d t _ _ =>
+    exact edgePoint_mem_range_circleMap hc (hedges d.adj) t
 
 private lemma circleMap_local_vertex [DecidableEq V] {v₀ : V} {c : W.graph.Walk v₀ v₀}
     (hc : c.IsCycle) {s : ℝ} (v : V) (hv : v ∈ c.support) (k : ℤ)

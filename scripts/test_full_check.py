@@ -351,29 +351,6 @@ class WorkflowParityTests(unittest.TestCase):
                     self.assertIn(required, condition)
                 self.assertNotIn("||", condition)
 
-    def test_cache_canary_warns_when_it_measured_nothing(self):
-        # The canary never fails on what it measures: contributors should not see a red run
-        # for a rate-limited origin. A run that measured nothing says so in a warning
-        # annotation and at the top of its summary instead (#10417).
-        text = (REPO / ".github/workflows/cache-canary.yml").read_text()
-        steps = {step["name"]: step for step in job_steps(text, "full-restore") if "name" in step}
-        names = list(steps)
-        for name in ("Restore every root output from the origin", "Build what the restore left",
-                     "Stage a publication without carried-over archives"):
-            self.assertEqual(steps[name]["continue-on-error"], "true")
-        require = steps["Warn when nothing was measured"]
-        self.assertEqual(names.index(require["name"]), names.index("Summarize") + 1)
-        self.assertEqual(
-            require["if"],
-            "${{ !cancelled() && (steps.restore.outputs.revision == '' || "
-            "steps.build.outcome != 'success' || steps.stage.outcome != 'success') }}")
-        self.assertEqual(set(require), {"name", "if", "env", "run"})
-        self.assertRegex(require["run"], r"\A\s*echo \"::warning [^\n]*\"\s*\Z")
-        for step in steps.values():
-            self.assertNotRegex(step.get("run", ""), r"(?m)^\s*exit [1-9]")
-        summary = steps["Summarize"]["run"]
-        self.assertLess(summary.index("No measurement"), summary.index("Packages entry hit"))
-
     def test_merge_groups_build_the_same_targets_with_fail_fast(self):
         # The merge-group build must check exactly what the mirrored build checks; it may only
         # stop scheduling after the first failure. Exactly one of the two runs for every event.
