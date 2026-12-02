@@ -4,8 +4,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 
 - **Williams's NEXP ⊄ ACC⁰ and Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): some language in NEXP, then NQP, has no polynomial-size `ACC⁰` circuits (AND, OR, NOT and `MOD_m` gates).
   This needs the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` (Williams, Fact 3.1), nondeterministic `ACC⁰` compression of De Morgan circuits (Williams, Lemma 3.1), and the `E^NP` and NEXP lower bounds.
-- **Circuit lower bounds from refuting ETH** ([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539)): a language in `E^NP` whose fan-in-two circuits need more than `c n √log n` gates infinitely often (Corollary 1.4), by Williams's witness-circuit argument with #CircuitSAT counters. `E^NP ⊄ SIZE(O(n))` (Corollary C.1) is proved.
-  Corollary 1.4 needs the fixed-density bound of [#1538](https://github.com/cslib-community/cslib-frontier/issues/1538) and a succinct reduction whose clause index has `n + O(log n)` bits, instead of the linear-length one used for Corollary C.1.
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier.
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
 - **Monotone circuits versus P**: a monotone language in P whose monotone circuit complexity is exponential, the gap of É. Tardos (1988).
