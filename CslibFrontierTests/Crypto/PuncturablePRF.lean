@@ -20,9 +20,10 @@ exercising `CslibFrontier.Crypto.Primitives.PuncturablePRF`:
 1. **Exhaustive depth-`3` punctured correctness:** at punctured point `x* = ![true, false, true]`
    across all `8` inputs `x : BitString 3`, `ggmEvalPunc` yields `none` at `x*` and exact
    `some (GGM.evalBits toyPRG seed x)` at every `x ≠ x*`.
-2. **Concrete `3`-hop hybrid security instantiation:** instantiates `ggmPPRF_real_vs_sim_le`,
-   `ggmPPRF_privacy_le`, and `ggmPPRF_privacy_of_circuit_secure` for `toyPRG` and concrete
-   distinguishers.
+2. **Security statements at the boundary:** at depth `0` the two hybrid sums of
+   `ggmPPRF_privacy_le` are empty, so the challenge is perfectly hidden from every distinguisher;
+   at depth `3` the hypotheses of `ggmPPRF_privacy_of_circuit_secure` are discharged for a concrete
+   projection circuit of size `0`.
 3. **Negative subtree corruption witness:** flipping a single co-path sibling seed at depth `1`
    breaks `ggmEvalPunc` agreement across the entire subtree `![true, true, false]` and
    `![true, true, true]`.
@@ -71,51 +72,34 @@ theorem exhaustive_depth_three_decide :
         if x = testPuncturedPoint then none else some (GGM.evalBits toyPRG testSeed x) := by
   decide
 
-/-! ### 2. Concrete 3-hop hybrid security instantiation -/
+/-! ### 2. Security statements at the boundary -/
 
-private noncomputable def parityDist : PuncturedKey 3 3 × BitString 3 → PMF Bool :=
-  fun (_, y) => PMF.pure (y 0)
+/-- At depth `0` there is no co-path and the real challenge is the uniform seed itself, so no
+distinguisher has any advantage, for every generator: both sums of `ggmPPRF_privacy_le` are
+empty. -/
+theorem depth_zero_perfectly_hidden (G : PRG.Generator (BitString 3) (BitString 6))
+    (xStar : BitString 0) (dist : PuncturedKey 3 0 × BitString 3 → PMF Bool) :
+    Game.advantage ((pprfRealDist G xStar).bind dist) ((pprfIdealDist G xStar).bind dist) = 0 :=
+  le_antisymm ((ggmPPRF_privacy_le G xStar dist).trans_eq (by simp)) zero_le
 
 private def headCircuit : BitString ((3 + 1) * 3) → Bool :=
   fun v => v 0
 
-/-- Concrete `3`-hop instantiation of `ggmPPRF_real_vs_sim_le`, `ggmPPRF_privacy_le`, and
-`ggmPPRF_privacy_of_circuit_secure` for `toyPRG` (`ε = 1`). -/
-theorem concrete_hybrid_security_bounds :
-    Game.advantage ((pprfRealDist toyPRG testPuncturedPoint).bind parityDist)
-        ((pprfSimDist testPuncturedPoint).bind parityDist) ≤ (3 : ℕ) * (1 : ℝ≥0) ∧
-      Game.advantage ((pprfRealDist toyPRG testPuncturedPoint).bind parityDist)
-        ((pprfIdealDist toyPRG testPuncturedPoint).bind parityDist) ≤
-          (2 * (3 : ℕ)) * (1 : ℝ≥0) ∧
-      Game.advantage
-          ((pprfRealDist toyPRG testPuncturedPoint).bind
-            fun p => PMF.pure (headCircuit (packPPRF p.fst.copath p.snd)))
-          ((pprfIdealDist toyPRG testPuncturedPoint).bind
-            fun p => PMF.pure (headCircuit (packPPRF p.fst.copath p.snd))) ≤
-          (2 * (3 : ℝ≥0)) * (1 : ℝ≥0) := by
-  refine ⟨?_, ?_, ?_⟩
-  · apply NNReal.coe_le_coe.mp
-    refine (ggmPPRF_real_vs_sim_le toyPRG testPuncturedPoint parityDist).trans ?_
-    refine (Finset.sum_le_sum fun _ _ => toyPRG.advantage_le_one _).trans_eq ?_
-    simp
-  · apply NNReal.coe_le_coe.mp
-    refine (ggmPPRF_privacy_le toyPRG testPuncturedPoint parityDist).trans ?_
-    have hfalse :
-        ∑ j ∈ Finset.range 3,
-            toyPRG.advantage (pprfHopAdversaryWith toyPRG testPuncturedPoint false j parityDist) ≤
-          3 * ((1 : ℝ≥0) : ℝ) :=
-      (Finset.sum_le_sum fun _ _ => toyPRG.advantage_le_one _).trans_eq (by simp)
-    have htrue :
-        ∑ j ∈ Finset.range 3,
-            toyPRG.advantage (pprfHopAdversaryWith toyPRG testPuncturedPoint true j parityDist) ≤
-          3 * ((1 : ℝ≥0) : ℝ) :=
-      (Finset.sum_le_sum fun _ _ => toyPRG.advantage_le_one _).trans_eq (by simp)
-    refine (add_le_add hfalse htrue).trans_eq ?_
-    push_cast
-    ring
-  · refine ggmPPRF_privacy_of_circuit_secure (t := 0) toyPRG (toyPRG.secure_one _)
-      testPuncturedPoint headCircuit ?_
-    exact (Cslib.Circuits.complexity_single_proj (0 : Fin ((3 + 1) * 3))).le
+/-- `ggmPPRF_privacy_of_circuit_secure` applies at depth `3` to the projection circuit
+`headCircuit`, of size `0`. `toyPRG` is linear and has no security better than `ε = 1`
+(`secure_one`), so the resulting bound `6` says nothing about the advantage; the test checks that
+the size hypothesis on the distinguisher and the size parameter of the assumption are met by a
+concrete circuit. -/
+theorem circuit_hypotheses_at_depth_three :
+    Game.advantage
+        ((pprfRealDist toyPRG testPuncturedPoint).bind
+          fun p => PMF.pure (headCircuit (packPPRF p.fst.copath p.snd)))
+        ((pprfIdealDist toyPRG testPuncturedPoint).bind
+          fun p => PMF.pure (headCircuit (packPPRF p.fst.copath p.snd))) ≤
+      (2 * (3 : ℝ≥0)) * (1 : ℝ≥0) := by
+  refine ggmPPRF_privacy_of_circuit_secure (t := 0) toyPRG (toyPRG.secure_one _)
+    testPuncturedPoint headCircuit ?_
+  exact (Cslib.Circuits.complexity_single_proj (0 : Fin ((3 + 1) * 3))).le
 
 /-! ### 3. Negative witness: corrupting one co-path sibling breaks its entire subtree -/
 
