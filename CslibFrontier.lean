@@ -8709,6 +8709,7 @@ public import CslibFrontier.Computability.DecisionTree.Granularity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Computability.Complexity.Classes.FunctionTime.WordRAM
+public import CslibFrontier.Crypto.Protocols.ObliviousPolyEval
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Security
 public import CslibFrontier.Crypto.Protocols.VOLE.CircuitSound
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictionary
