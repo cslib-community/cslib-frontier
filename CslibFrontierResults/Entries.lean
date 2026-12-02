@@ -9389,7 +9389,9 @@ register_result "goldreich-proof-system-np-conp" where
   topic := "proof complexity"
   sources := [
     { paper := Goldreich2007DraftR6, theorem := "Theorem B.13 (with Definition B.12)",
-      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" }
+      locator := "May 2007 draft r6.pdf, PDF p. 19; printed p. 527" },
+    { paper := CookReckhow1979, theorem := "Propositions 1.1 and 1.4 (with Definition 1.3)",
+      locator := "Section 1, pp. 37–38" }
   ]
   theorems := [
     Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded
