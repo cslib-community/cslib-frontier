@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
+public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.ZMod.Basic
-public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -50,21 +50,24 @@ API (`Shamir.Params`, `Shamir.share`, `Shamir.authorized`,
   `partialSign`, `aggregate`, `verifyShare`, `verify`) take explicit weight vectors
   `lam : Party → ZMod q` and binding factors `ρ : Party → ZMod q` so they remain computable for
   executable `decide` checks and hold for every `q : ℕ` without primality assumptions.
-* Threshold aggregation (`verify_aggregate_shamir`) specializes `lam` to `shamirWeight`, which
-  delegates directly to `Shamir.Polynomial.lagrangeWeightAtZero` over `[Fact q.Prime]` and works
-  for every authorized quorum `S` (`params.threshold + 1 ≤ S.card`).
-* The `PMF` theorems cover exact uniformity of the aggregate effective nonce with at least one
-  honest participant `h ∈ S` (`map_aggEffectiveNonce_uniform`), single-signer partial-signature
-  uniformity (`map_partialSign_uniform`), and fixed-challenge single-signer SHVZK
-  (`map_realShareTranscript_eq_simShareTranscript`) for fixed binding factors `ρ`.
+* Threshold aggregation (`verify_aggregate_shamir`) takes arbitrary binding factors
+  `ρ : Party → ZMod q` and specializes `lam` to `shamirWeight`, which delegates directly to
+  `Shamir.Polynomial.lagrangeWeightAtZero` over `[Fact q.Prime]` and works for every authorized
+  quorum `S` (`params.threshold + 1 ≤ S.card`).
+* The `PMF` theorems sample `NoncePair q` uniformly over `ZMod q × ZMod q` (including `0`, rather
+  than restricting to `ℤ_q*`) and cover exact uniformity of the aggregate effective nonce with at
+  least one honest participant `h ∈ S` (`map_aggEffectiveNonce_uniform`), single-signer
+  partial-signature uniformity (`map_partialSign_uniform`), and fixed-challenge single-signer SHVZK
+  (`map_realShareTranscript_eq_simShareTranscript`) for fixed binding factors `ρ` and fixed
+  non-rushing `other`.
 * Computational EUF-CMA unforgeability, random-oracle forking and extraction, interactive DKG
   setup, Wagner / ROS parallel-session attacks, and PPT word-level encodings are outside the scope
   of this module.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.FROST.NoncePair`, `Cslib.Crypto.Protocols.FROST.noncePairEquiv`:
-  per-signer hiding and binding nonce pair `(d, e) : ZMod q` with equivalence to `ZMod q × ZMod q`.
+* `Cslib.Crypto.Protocols.FROST.NoncePair`: per-signer hiding and binding nonce pair
+  `(d, e) : ZMod q`.
 * `Cslib.Crypto.Protocols.FROST.CommitPair`: per-signer commitment pair `(D, E) : G`.
 * `Cslib.Crypto.Protocols.FROST.Sig`: standard Schnorr signature `(R, z)`.
 * `Cslib.Crypto.Protocols.FROST.ShareTranscript`: single-signer round-1/round-2 transcript
@@ -88,9 +91,8 @@ API (`Shamir.Params`, `Shamir.share`, `Shamir.authorized`,
   `Cslib.Crypto.Protocols.FROST.verifyShare_iff_eq_partialSign`: honest share verification and
   uniqueness when `g ≠ 0` over prime `q`.
 * `Cslib.Crypto.Protocols.FROST.verify_aggregate_of_verifyShare`,
-  `Cslib.Crypto.Protocols.FROST.exists_not_verifyShare_of_not_verify_aggregate`,
   `Cslib.Crypto.Protocols.FROST.verify_aggregate_iff_verifyShare_of_others`: sound aggregation of
-  verified shares and identifiable abort / blame attribution.
+  verified shares and single-fault blame equivalence.
 * `Cslib.Crypto.Protocols.FROST.recoverShare_of_effectiveNonce_eq`: algebraic recovery of a
   signer's secret share from two partial signatures with equal effective nonce `d + e * ρ` and
   distinct challenges `c₁ ≠ c₂` (covering nonce reuse and disabled binding `e = 0` or `ρ = 0`).
@@ -111,7 +113,6 @@ namespace Cslib.Crypto.Protocols.FROST
 
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Probability
-open scoped ENNReal
 
 /-! ### 1. Core data structures and operations -/
 
@@ -134,18 +135,12 @@ instance instDecidableEqNoncePair {q : ℕ} : DecidableEq (NoncePair q)
     else
       isFalse (fun h => hd (congrArg NoncePair.d h))
 
-/-- Explicit equivalence between `NoncePair q` and `ZMod q × ZMod q`. -/
-@[expose] def noncePairEquiv (q : ℕ) : NoncePair q ≃ ZMod q × ZMod q where
-  toFun np := (np.d, np.e)
-  invFun
-    | (d, e) => ⟨d, e⟩
-  left_inv
-    | ⟨_, _⟩ => rfl
-  right_inv
-    | (_, _) => rfl
-
 instance instFintypeNoncePair {q : ℕ} [NeZero q] : Fintype (NoncePair q) :=
-  Fintype.ofEquiv (ZMod q × ZMod q) (noncePairEquiv q).symm
+  Fintype.ofEquiv (ZMod q × ZMod q)
+    { toFun := fun (d, e) => ⟨d, e⟩
+      invFun := fun np => (np.d, np.e)
+      left_inv := fun (_, _) => rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
 
 instance instNonemptyNoncePair {q : ℕ} : Nonempty (NoncePair q) :=
   ⟨⟨0, 0⟩⟩
@@ -278,20 +273,6 @@ theorem verify_aggregate_of_verifyShare (g : G) (H_sig : G → G → M → ZMod 
   congr 1
   exact Finset.sum_congr rfl fun i _ => mul_smul _ _ _
 
-/-- **Identifiable abort / blame attribution**: if the verification shares interpolate to `pk` and
-the aggregated signature fails `verify`, then at least one participant `i ∈ S` fails
-`verifyShare`. -/
-theorem exists_not_verifyShare_of_not_verify_aggregate (g : G) (H_sig : G → G → M → ZMod q)
-    (pk : G) (m : M) (S : Finset Party) (commits : Party → CommitPair G)
-    (ρ lam z : Party → ZMod q) (vk : Party → G) (hvk : ∑ i ∈ S, lam i • vk i = pk)
-    (hfail : ¬ verify g H_sig pk m (aggregate S (groupCommit S commits ρ) z)) :
-    ∃ i ∈ S,
-      ¬ verifyShare g (commits i) (ρ i) (lam i) (H_sig (groupCommit S commits ρ) pk m)
-        (vk i) (z i) := by
-  by_contra hall
-  exact hfail <| verify_aggregate_of_verifyShare g H_sig pk m S commits ρ lam z vk hvk
-    fun i hi => by_contra fun hbad => hall ⟨i, hi, hbad⟩
-
 /-- **Single-fault equivalence**: when `j ∈ S` and every other participant `i ∈ S \ {j}` passes
 `verifyShare`, the aggregated signature passes `verify` if and only if signer `j` passes
 `verifyShare` (so a single invalid share always causes aggregate verification to fail). -/
@@ -306,35 +287,23 @@ theorem verify_aggregate_iff_verifyShare_of_others
       verifyShare g (commits j) (ρ j) (lam j) (H_sig (groupCommit S commits ρ) pk m)
         (vk j) (z j) := by
   classical
-  constructor
-  · intro hagg
-    set R := groupCommit S commits ρ with hR
-    set c := H_sig R pk m
-    have hRsplit : R = boundCommit (commits j) (ρ j) +
-        ∑ i ∈ S.erase j, boundCommit (commits i) (ρ i) := by
-      rw [hR, groupCommit, ← Finset.add_sum_erase _ _ hj]
-    have hpkSplit : c • pk = c • lam j • vk j + ∑ i ∈ S.erase j, c • lam i • vk i := by
-      rw [← hvk, Finset.smul_sum, ← Finset.add_sum_erase _ _ hj]
-    have herase : ∑ i ∈ S.erase j, z i • g =
-        ∑ i ∈ S.erase j, boundCommit (commits i) (ρ i) +
-          ∑ i ∈ S.erase j, c • lam i • vk i := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i hi => ?_
-      rcases Finset.mem_erase.mp hi with ⟨hne, hiS⟩
-      rw [hothers i hiS hne, mul_smul]
-    have hagg' : z j • g + ∑ i ∈ S.erase j, z i • g = R + c • pk := by
-      simpa only [verify, aggregate, ← Finset.add_sum_erase _ _ hj, add_smul,
-        Finset.sum_smul] using hagg
-    rw [hRsplit, hpkSplit] at hagg'
-    rw [verifyShare, mul_smul]
-    apply add_right_cancel (b := ∑ i ∈ S.erase j, z i • g)
-    rw [hagg', herase]
-    abel
-  · intro hjok
-    exact verify_aggregate_of_verifyShare g H_sig pk m S commits ρ lam z vk hvk fun i hi => by
-      by_cases hij : i = j
-      · subst hij; exact hjok
-      · exact hothers i hi hij
+  set c := H_sig (groupCommit S commits ρ) pk m
+  have herase : ∑ i ∈ S.erase j, z i • g =
+      ∑ i ∈ S.erase j, boundCommit (commits i) (ρ i) + ∑ i ∈ S.erase j, c • lam i • vk i := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i hi => ?_
+    rcases Finset.mem_erase.mp hi with ⟨hne, hiS⟩
+    rw [hothers i hiS hne, mul_smul]
+  simp only [verify, aggregate]
+  change (∑ i ∈ S, z i) • g = groupCommit S commits ρ + c • pk ↔ _
+  rw [← Finset.add_sum_erase S z hj, add_smul, Finset.sum_smul, groupCommit,
+    ← Finset.add_sum_erase _ _ hj, ← hvk, Finset.smul_sum, ← Finset.add_sum_erase _ _ hj,
+    herase, verifyShare, mul_smul, add_comm (z j • g),
+    show (boundCommit (commits j) (ρ j) + ∑ i ∈ S.erase j, boundCommit (commits i) (ρ i)) +
+        (c • lam j • vk j + ∑ i ∈ S.erase j, c • lam i • vk i) =
+      (∑ i ∈ S.erase j, boundCommit (commits i) (ρ i) + ∑ i ∈ S.erase j, c • lam i • vk i) +
+        (boundCommit (commits j) (ρ j) + c • lam j • vk j) by abel]
+  simp only [add_left_cancel_iff]
 
 end Algebraic
 
@@ -350,16 +319,10 @@ variable {q : ℕ} [Fact q.Prime] {G M Party : Type*} [AddCommGroup G] [Module (
 theorem verifyShare_iff_eq_partialSign {g : G} (hg : g ≠ 0) (np : NoncePair q)
     (ρ lam share c z : ZMod q) :
     verifyShare g (commitNonces g np) ρ lam c (share • g) z ↔
-      z = partialSign np ρ lam share c := by
-  constructor
-  · intro hv
-    have heq : z • g = partialSign np ρ lam share c • g :=
-      hv.trans (verifyShare_partialSign g np ρ lam share c).symm
-    have hsub : (z - partialSign np ρ lam share c) • g = 0 := by
-      rw [sub_smul, heq, sub_self]
-    exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hg)
-  · rintro rfl
-    exact verifyShare_partialSign g np ρ lam share c
+      z = partialSign np ρ lam share c :=
+  ⟨fun hv =>
+    smul_left_injective (ZMod q) hg (hv.trans (verifyShare_partialSign g np ρ lam share c).symm),
+    fun h => h ▸ verifyShare_partialSign g np ρ lam share c⟩
 
 /-- **Key-share recovery from effective-nonce reuse**: if a signer produces two partial signatures
 with the same effective nonce `effectiveNonce np₁ ρ₁ = effectiveNonce np₂ ρ₂` (covering exact
@@ -381,7 +344,7 @@ theorem recoverShare_of_effectiveNonce_eq {np₁ np₂ : NoncePair q}
 
 /-- Lagrange interpolation weight at `0` for party `i` in quorum `S` (`0` outside `S`), delegating
 directly to `Shamir.Polynomial.lagrangeWeightAtZero`. -/
-noncomputable def shamirWeight [Fintype Party] [DecidableEq Party]
+@[expose] noncomputable def shamirWeight [Fintype Party] [DecidableEq Party]
     (params : Shamir.Params (ZMod q) Party) (S : Finset Party) (i : Party) : ZMod q :=
   if hi : i ∈ S then
     Shamir.Polynomial.lagrangeWeightAtZero (fun j : S => params.point j) ⟨i, hi⟩
@@ -413,24 +376,22 @@ theorem sum_shamirWeight_smul_vk [Fintype Party] [DecidableEq Party]
   exact Shamir.sum_lagrangeWeightAtZero_smul_share_smul params r sk hs g
 
 /-- **FROST threshold aggregation completeness**: for any authorized Shamir quorum `S`
-(`params.threshold + 1 ≤ S.card`), any commitment list `bList`, any binding hash `H_bind`, and any
-signature hash `H_sig`, aggregating honest round-2 partial signatures yields a signature passing
-standard single-key Schnorr verification against the single group public key `sk • g`. -/
-theorem verify_aggregate_shamir [Fintype Party] [DecidableEq Party] {B : Type*}
+(`params.threshold + 1 ≤ S.card`), any binding factors `ρ : Party → ZMod q`, and any signature
+hash `H_sig`, aggregating honest round-2 partial signatures yields a signature passing standard
+single-key Schnorr verification against the single group public key `sk • g`. -/
+theorem verify_aggregate_shamir [Fintype Party] [DecidableEq Party]
     (params : Shamir.Params (ZMod q) Party) (r : Shamir.Randomness params) (sk : ZMod q)
     {S : Finset Party} (hs : Shamir.authorized params S) (g : G)
-    (nonces : Party → NoncePair q) (H_bind : Party → M → B → ZMod q) (bList : B)
+    (nonces : Party → NoncePair q) (ρ : Party → ZMod q)
     (H_sig : G → G → M → ZMod q) (m : M) :
     verify g H_sig (sk • g) m
       (aggregate S
-        (groupCommit S (fun i => commitNonces g (nonces i)) (fun i => H_bind i m bList))
-        (fun i => partialSign (nonces i) (H_bind i m bList) (shamirWeight params S i)
+        (groupCommit S (fun i => commitNonces g (nonces i)) ρ)
+        (fun i => partialSign (nonces i) (ρ i) (shamirWeight params S i)
           (Shamir.share params r sk i)
-          (H_sig
-            (groupCommit S (fun i => commitNonces g (nonces i)) (fun i => H_bind i m bList))
-            (sk • g) m))) :=
+          (H_sig (groupCommit S (fun i => commitNonces g (nonces i)) ρ) (sk • g) m))) :=
   verify_aggregate_of_verifyShare g H_sig (sk • g) m S
-    (fun i => commitNonces g (nonces i)) (fun i => H_bind i m bList) _ _
+    (fun i => commitNonces g (nonces i)) ρ _ _
     (fun i => Shamir.share params r sk i • g)
     (sum_shamirWeight_smul_vk params r sk hs g)
     fun i _ => verifyShare_partialSign g (nonces i) _ _ _ _
@@ -472,9 +433,10 @@ private def shvzkEquiv (ρ lam share c : ZMod q) : NoncePair q ≃ ZMod q × ZMo
       · rfl
 
 /-- **Aggregate effective nonce uniformity**: for any quorum `S` containing at least one honest
-participant `h ∈ S`, any fixed binding factors `ρ`, and arbitrary (possibly adversarial) nonces
-`other` for all other signers `i ≠ h`, sampling signer `h`'s `NoncePair q` uniformly makes the
-aggregate effective nonce `∑ i ∈ S, (d_i + e_i * ρ_i)` uniformly distributed over `ZMod q`. -/
+participant `h ∈ S`, any fixed binding factors `ρ`, and arbitrary fixed (non-rushing, possibly
+adversarial) nonces `other` for all other signers `i ≠ h`, sampling signer `h`'s `NoncePair q`
+uniformly makes the aggregate effective nonce `∑ i ∈ S, (d_i + e_i * ρ_i)` uniformly distributed
+over `ZMod q`. -/
 theorem map_aggEffectiveNonce_uniform {Party : Type*} [DecidableEq Party]
     (S : Finset Party) {h : Party} (hh : h ∈ S)
     (other : Party → NoncePair q) (ρ : Party → ZMod q) :

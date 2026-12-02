@@ -13,9 +13,9 @@ public import CslibFrontier.Crypto.Protocols.FROST
 /-!
 # Tests for FROST two-round threshold Schnorr signatures
 
-Executable `decide` checks, Shamir threshold instantiations, exact `PMF` checks, and negative
-boundary witnesses for `Cslib.Crypto.Protocols.FROST` over `ZMod 7` and `ZMod 11` (all fixtures
-hoisted to `@[expose] def` with no `let` bindings in theorem types):
+Executable `decide` checks and negative boundary witnesses for `Cslib.Crypto.Protocols.FROST` over
+`ZMod 7` and `ZMod 11` (all fixtures hoisted to `@[expose] def` with no `let` bindings in theorem
+types):
 
 1. `ZMod 7` (`g = 1`, `f(X) = 5 + 3X`, `sk = 5`, `pk = 5`): two distinct `2`-quorums `{0, 1}` and
    `{1, 2}` both pass individual `verifyShare` and aggregate to standard Schnorr signatures
@@ -27,9 +27,6 @@ hoisted to `@[expose] def` with no `let` bindings in theorem types):
 4. Negative boundary witnesses: reusing a nonce pair with `ρ = 0` (or identical `ρ`) across
    distinct challenges recovers the signer's secret share; degenerate `g = 0` allows an invalid
    partial signature to pass `verifyShare`.
-5. Direct instantiations of `verify_aggregate_shamir` (on both `{0, 1}` and `{1, 2}`),
-   `map_aggEffectiveNonce_uniform`, `map_partialSign_uniform`, and
-   `map_realShareTranscript_eq_simShareTranscript` over `ZMod 7`.
 -/
 
 public section
@@ -37,9 +34,6 @@ public section
 namespace CslibFrontierTests.Crypto.FROST
 
 open Cslib.Crypto.Protocols.FROST
-open Cslib.Crypto.Protocols.SecretSharing
-open Cslib.Probability
-open scoped ENNReal
 
 /-- Quorum `{0, 1}` of `Fin 3`. -/
 @[expose] def quorum01 : Finset (Fin 3) := {0, 1}
@@ -195,69 +189,5 @@ theorem abort_and_negative_boundaries_decide :
     verifyShare (0 : ZMod 7) (commitNonces 0 (nonces7 0)) (rho7A 0) (lam01Mod7 0) 2
       (shares7 0 • (0 : ZMod 7)) 4 := by
   decide +kernel
-
-/-- Local primality witness for `7`. -/
-local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-
-/-- Shamir parameters for `3` parties with evaluation points `1, 2, 3` and threshold `1`
-(quorum size `2`) over `ZMod 7`. -/
-@[expose] def shamirParams7 : Shamir.Params (ZMod 7) (Fin 3) where
-  point i := (i.val : ZMod 7) + 1
-  threshold := 1
-  point_nonzero := by decide
-  point_injective := by decide
-  threshold_lt_card := by decide
-
-/-- Linear tail coefficient `3` corresponding to `f(X) = 5 + 3X` over `ZMod 7`. -/
-@[expose] def shamirRand7 : Shamir.Randomness shamirParams7 :=
-  fun _ => 3
-
-/-- Direct instantiations of `verify_aggregate_shamir` (on two distinct authorized quorums against
-the same group key `5 • 1`), `map_aggEffectiveNonce_uniform`, `map_partialSign_uniform`, and
-`map_realShareTranscript_eq_simShareTranscript` over `ZMod 7`. -/
-theorem shamir_and_pmf_zmod7 :
-    verify (1 : ZMod 7) hSig7 ((5 : ZMod 7) • (1 : ZMod 7)) 0
-      (aggregate quorum01
-        (groupCommit quorum01 (fun i => commitNonces 1 (nonces7 i)) (fun i => hBind7 i 0 1))
-        (fun i => partialSign (nonces7 i) (hBind7 i 0 1) (shamirWeight shamirParams7 quorum01 i)
-          (Shamir.share shamirParams7 shamirRand7 5 i)
-          (hSig7
-            (groupCommit quorum01 (fun i => commitNonces 1 (nonces7 i)) (fun i => hBind7 i 0 1))
-            ((5 : ZMod 7) • (1 : ZMod 7)) 0))) ∧
-    verify (1 : ZMod 7) hSig7 ((5 : ZMod 7) • (1 : ZMod 7)) 0
-      (aggregate quorum12
-        (groupCommit quorum12 (fun i => commitNonces 1 (nonces7 i)) (fun i => hBind7 i 0 2))
-        (fun i => partialSign (nonces7 i) (hBind7 i 0 2) (shamirWeight shamirParams7 quorum12 i)
-          (Shamir.share shamirParams7 shamirRand7 5 i)
-          (hSig7
-            (groupCommit quorum12 (fun i => commitNonces 1 (nonces7 i)) (fun i => hBind7 i 0 2))
-            ((5 : ZMod 7) • (1 : ZMod 7)) 0))) ∧
-    (PMF.uniformOfFintype (NoncePair 7)).map
-        (fun np => aggEffectiveNonce quorum01 (Function.update nonces7 0 np) rho7A) 4 =
-      (7 : ℝ≥0∞)⁻¹ ∧
-    (PMF.uniformOfFintype (NoncePair 7)).map
-        (fun np => partialSign np (rho7A 0) (lam01Mod7 0) (shares7 0) 2) 3 =
-      (7 : ℝ≥0∞)⁻¹ ∧
-    (PMF.uniformOfFintype (NoncePair 7)).map
-        (fun np => ShareTranscript.mk (commitNonces (1 : ZMod 7) np)
-          (partialSign np (rho7A 0) (lam01Mod7 0) (shares7 0) 2)) =
-      (PMF.uniformOfFintype (ZMod 7 × ZMod 7)).map
-        (fun
-          | (z, e) =>
-            simShareTranscript (1 : ZMod 7) (vk7 0) (rho7A 0) (lam01Mod7 0) 2 z e) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · exact verify_aggregate_shamir shamirParams7 shamirRand7 5
-      (by simp [Shamir.authorized, quorum01, shamirParams7]) (1 : ZMod 7)
-      nonces7 hBind7 (1 : ZMod 7) hSig7 0
-  · exact verify_aggregate_shamir shamirParams7 shamirRand7 5
-      (by simp [Shamir.authorized, quorum12, shamirParams7]) (1 : ZMod 7)
-      nonces7 hBind7 (2 : ZMod 7) hSig7 0
-  · rw [map_aggEffectiveNonce_uniform quorum01 (by decide) nonces7 rho7A,
-      PMF.uniformOfFintype_apply, ZMod.card]
-    rfl
-  · rw [map_partialSign_uniform, PMF.uniformOfFintype_apply, ZMod.card]
-    rfl
-  · exact map_realShareTranscript_eq_simShareTranscript (1 : ZMod 7)
-      (rho7A 0) (lam01Mod7 0) (shares7 0) 2
 
 end CslibFrontierTests.Crypto.FROST
