@@ -1773,6 +1773,7 @@ public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Chain
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Listing
 public import CslibFrontier.Algorithms.PlantedClique.Final
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
 public import CslibFrontier.Computability.Circuit.Frontier.Unconditional
