@@ -158,7 +158,7 @@ public theorem exists_link_time_bound :
     by_cases h : valid j
     · rw [ite_eq_left h, Nat.mul_add]
       have := reduceTime j
-      simp only [linkSeeds, before, r, tape, K] at *
+      simp only [linkSeeds, before, r, tape, K, encGeneratedKeyRows] at *
       omega
     · rw [ite_eq_right h]
       have := reduceTime j
@@ -169,7 +169,7 @@ public theorem exists_link_time_bound :
       have := reduceTime j
       have hmul := Nat.le_mul_of_pos_left
         (j.linkSeeds.length*(K j+1)) (Nat.succ_pos j.linkSeeds.length)
-      simp only [linkSeeds, before, r, tape, K, Nat.succ_eq_add_one] at *
+      simp only [linkSeeds, before, r, tape, K, Nat.succ_eq_add_one, encGeneratedKeyRows] at *
       omega
     · rw [ite_eq_right h]
       have := reduceTime j

@@ -3329,6 +3329,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Copy
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalNumericEvaluation
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseTime
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.AllocatedMachine
 public import CslibFrontier.Computability.Circuit.Boolean.ShannonConstruction
 public import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.InterpretationBits
@@ -4750,6 +4751,7 @@ public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Binary
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Neighborhood
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceBounds
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackCertify
 public import CslibFrontier.Probability.CorrelatedSampling.SharedSeed
 public import CslibFrontier.Foundations.Combinatorics.ApproximateMajority

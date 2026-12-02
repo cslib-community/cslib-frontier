@@ -900,7 +900,7 @@ public theorem exists_zeroLinkArtifact_time_bound
   have hsecond := hpublic'.fst'.prod (hpublic'.snd'.prod hlinks')
   have hresult := hsecond.comp hfirst
   refine (hresult.mono 1 (fun a => ?_) (fun a => ?_)).of_enc_eq (fun _ => rfl)
-  all_goals dsimp only [Function.comp_apply, id_eq, encR, encK]
+  all_goals dsimp only [Function.comp_apply, id_eq, encR, encK, encGeneratedKeyRows]
   · simp only [List.tail_cons, List.length_zip, List.length_cons, List.length_map,
       BitString.length_listRows, Nat.min_eq_right (Nat.le_succ _)]
     omega
