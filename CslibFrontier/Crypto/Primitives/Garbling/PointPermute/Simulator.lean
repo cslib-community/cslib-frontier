@@ -388,31 +388,6 @@ theorem simLabel_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k v : γ → �
 
 attribute [local fun_prop] simLabel_polyTime
 
-@[local fun_prop]
-private theorem validTopo_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.n) encIn encUnary :=
-  (topoData_polyTime.comp ht).fst'
-
-@[local fun_prop]
-private theorem validTopo_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.m) encIn encUnary :=
-  (topoData_polyTime.comp ht).snd'.fst'
-
-@[local fun_prop]
-private theorem validTopo_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.gateList) encIn (encList (encProd encNat encNat)) :=
-  (topoData_polyTime.comp ht).snd'.snd'
-
-@[local fun_prop]
-private theorem validTopo_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.q) encIn encUnary := by
-  simpa only [Function.comp_def, Topo.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp (validTopo_gateList_polyTime ht)
-
 include hf in
 private theorem simViewWord_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List Bool × ValidTopo) × List Bool =>
@@ -442,11 +417,6 @@ private theorem simViewWord_polyTime :
     (row := fun p g a b i => simRowData (family := family) p.1.1 p.1.2.2.val.n
       p.1.2.2.val.gateList.length p.2 a b g i)
     (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd' hrow
-  have hinput : ComputableInPolyTime (fun p : (ℕ × List Bool × ValidTopo) × List Bool =>
-      ((List.range p.1.2.2.val.n).map (simLabel p.1.1 p.2)).flatten)
-      (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits) encBits := by
-    refine ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary) (by fun_prop) ?_
-    fun_prop
   polytime
 
 include hf in

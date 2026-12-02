@@ -94,12 +94,9 @@ theorem shapeData_polyTime :
 
 /-- The shape side information `Φ_size(f) = (n, m, q)` is computed in polynomial time from
 `encValidCircuit`. -/
-theorem phiSize_polyTime : ComputableInPolyTime phiSize.phi encValidCircuit encValidShape := by
-  have hd := circuitData_polyTime
-  have hq : ComputableInPolyTime (fun f : ValidCircuit => f.val.q) encValidCircuit encUnary :=
-    ((ComputableInPolyTime.length_list _).comp hd.snd'.snd').of_enc_eq fun f =>
-      congrArg encUnary (ConventionalCircuit.length_gateList f.val).symm
-  exact (hd.fst'.prod (hd.snd'.fst'.prod hq)).of_enc_eq fun _ => rfl
+theorem phiSize_polyTime : ComputableInPolyTime phiSize.phi encValidCircuit encValidShape :=
+  (by fun_prop : ComputableInPolyTime (fun f : ValidCircuit => (f.val.n, f.val.m, f.val.q))
+    encValidCircuit encShapeData).of_enc_eq fun _ => rfl
 
 /-- The full-circuit side information `Φ_circ(f) = f` is computed in polynomial time on
 `encValidCircuit`. -/
@@ -155,31 +152,6 @@ private theorem gateList_ofTopo_mTopoGates (t : Topo) (y : List Bool) :
     simp only [ConventionalCircuit.gateList, ofTopo, List.getElem_ofFn, List.getElem_map,
       List.getElem_zipIdx, Topo.gateList, Nat.zero_add, mTopoGateData, mTopoGates,
       List.getD_eq_getElem?_getD]
-
-@[local fun_prop]
-private theorem validTopo_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.n) encIn encUnary :=
-  (topoData_polyTime.comp ht).fst'
-
-@[local fun_prop]
-private theorem validTopo_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.m) encIn encUnary :=
-  (topoData_polyTime.comp ht).snd'.fst'
-
-@[local fun_prop]
-private theorem validTopo_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.gateList) encIn (encList (encProd encNat encNat)) :=
-  (topoData_polyTime.comp ht).snd'.snd'
-
-@[local fun_prop]
-private theorem validTopo_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {t : γ → ValidTopo} (ht : ComputableInPolyTime t encIn encValidTopo) :
-    ComputableInPolyTime (fun x => (t x).val.q) encIn encUnary := by
-  simpa only [Function.comp_def, Topo.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp (validTopo_gateList_polyTime ht)
 
 /-- Polynomial-time certificate for the `(Φ_topo, ev)`-inverter `mTopo` from the proof of
 [BellareHoangRogaway2012], Section 4.1, Proposition 1: it runs in strict polynomial time on

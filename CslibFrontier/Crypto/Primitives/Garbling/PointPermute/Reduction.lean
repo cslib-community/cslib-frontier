@@ -591,9 +591,8 @@ private theorem eval_idealExperiment_prvSimReduction {σ : Type}
   · have htw := slotTweak_injective k query.fn (by
       have := hP query state hmem hx
       omega)
-    rw [PMF.bind_comm]
-    exact congrArg _ (funext fun j => by
-      simp [← eval_idealExperiment_reduction _ _ _ _ htw, PRF.idealExperiment])
+    pmf_swap with j
+    simp [← eval_idealExperiment_reduction _ _ _ _ htw, PRF.idealExperiment]
   · rw [PMF.bind_const, PMF.bind_const]
 
 /-- **The `prv.sim` advantage against the simulator is the reduction's label advantage, times the
@@ -711,40 +710,6 @@ variable (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.
 attribute [local fun_prop] labelWord_polyTime tweak_polyTime wireWidth_polyTime permOf_polyTime
   keyOf_polyTime labelOf_polyTime simLabel_polyTime
 
-@[local fun_prop]
-private theorem validCircuit_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.n) encIn encUnary :=
-  (circuitData_polyTime.comp hf).fst'
-
-@[local fun_prop]
-private theorem validCircuit_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.m) encIn encUnary :=
-  (circuitData_polyTime.comp hf).snd'.fst'
-
-@[local fun_prop]
-private theorem validCircuit_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.gateList) encIn
-      (encList (encProd encNat (encProd encNat encBits))) :=
-  (circuitData_polyTime.comp hf).snd'.snd'
-
-@[local fun_prop]
-private theorem validCircuit_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.q) encIn encUnary := by
-  simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp (validCircuit_gateList_polyTime hf)
-
-@[local fun_prop]
-private theorem validCircuit_wires_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} {x : γ → List Bool}
-    (hf : ComputableInPolyTime f encIn encValidCircuit)
-    (hx : ComputableInPolyTime x encIn encBits) :
-    ComputableInPolyTime (fun p => (f p).val.wires (x p) (f p).val.q) encIn encBits :=
-  wires_polyTime.comp (hf.prod hx)
-
 include hf in
 /-- Hybrid view `j` on words is computed in polynomial time. -/
 private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -761,6 +726,8 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun p => hybViewWord family (k p) (f p).val (x p) (j p) (kc p) (sc p) (rs p))
       encIn encPrvView := by
   simp only [hybViewWord_eq_data]
+  have hws : ComputableInPolyTime (fun p => (f p).val.wires (x p) (f p).val.q) encIn encBits :=
+    wires_polyTime.comp (hf'.prod hx)
   have hgate : ComputableInPolyTime
       (fun p : γ × ℕ => (f p.1).val.gateList.getD p.2 (0, 0, []))
       (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) :=
@@ -772,6 +739,11 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
           p.2.2.1 p.2.2.2.1 ((f p.1).val.gateList.getD p.2.1 (0, 0, [])).2.2 p.2.1 p.2.2.2.2)
       (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
       encBits := by
+    have hws' : ComputableInPolyTime
+        (fun p : γ × ℕ × ℕ × ℕ × ℕ => (f p.1).val.wires (x p.1) (f p.1).val.q)
+        (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
+        encBits :=
+      hws.comp (ComputableInPolyTime.fst _ _)
     have ht : ComputableInPolyTime
         (fun p : γ × ℕ × ℕ × ℕ × ℕ => ((f p.1).val.gateList.getD p.2.1 (0, 0, [])).2.2)
         (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
@@ -789,11 +761,6 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         ((f p).val.wires (x p) (f p).val.q) (kc p) (sc p) (rs p) a b
         ((f p).val.gateList.getD g (0, 0, [])).2.2 g i)
     (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd'.fst' hrow
-  have hinput : ComputableInPolyTime (fun p => ((List.range (f p).val.n).map fun i =>
-      labelOf (k p) ((f p).val.n + (f p).val.gateList.length) (kc p) i
-        (permOf (x p) i ^^ permOf (kc p) i)).flatten) encIn encBits := by
-    refine ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary) (by fun_prop) ?_
-    fun_prop
   have hdec : ComputableInPolyTime (fun p => decInfoWord (f p).val (kc p)) encIn encBits :=
     decInfoWord_polyTime.comp (hf'.prod hkc)
   polytime

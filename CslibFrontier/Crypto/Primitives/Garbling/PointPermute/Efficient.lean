@@ -261,32 +261,6 @@ private theorem fnWord_eq (k : ℕ) (f : ConventionalCircuit) (coins : List Bool
     (fun g i => by simp only [hgate, rowCapped, rowWord, hcap, permOf_min, keyOf_min, getD_table])]
   rfl
 
-@[local fun_prop]
-private theorem validCircuit_n_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.n) encIn encUnary :=
-  (circuitData_polyTime.comp hf).fst'
-
-@[local fun_prop]
-private theorem validCircuit_m_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.m) encIn encUnary :=
-  (circuitData_polyTime.comp hf).snd'.fst'
-
-@[local fun_prop]
-private theorem validCircuit_gateList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.gateList) encIn
-      (encList (encProd encNat (encProd encNat encBits))) :=
-  (circuitData_polyTime.comp hf).snd'.snd'
-
-@[local fun_prop]
-private theorem validCircuit_q_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} (hf : ComputableInPolyTime f encIn encValidCircuit) :
-    ComputableInPolyTime (fun x => (f x).val.q) encIn encUnary := by
-  simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-    (ComputableInPolyTime.length_list _).comp (validCircuit_gateList_polyTime hf)
-
 include hf in
 private theorem fnWord_polyTime :
     ComputableInPolyTime (fun x : ℕ × ValidCircuit × List Bool => fnWord family x.1 x.2.1.val x.2.2)
