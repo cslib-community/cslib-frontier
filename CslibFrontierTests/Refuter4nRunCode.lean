@@ -246,17 +246,6 @@ def endsAt {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (S : RState n) (w 
 def allVals (k : ℕ) : List ℕ :=
   List.range (2 ^ k)
 
-/-! ### The entry block -/
-
--- from `n = 3` in cell `1` and `s = 2` in cell `2`, with junk registers
-#guard
-  let x₀ : Data 32 := ⟨fun i => 90 + i.val, fun a => if a = 1 then 3 else if a = 2 then 2 else 77⟩
-  match enterCode.eval 7 0 x₀ with
-  | some (y, t) => t == enterTime && y.regs Reg.numIn == 3 && y.regs Reg.argN == 5 &&
-      y.regs Reg.numE == 29 && y.regs Reg.base == 10 && (List.range 20).all fun a =>
-        y.mem a == x₀.mem a
-  | none => false
-
 /-! ### Runs with no step
 
 The last argument of `runCheck` is the instruction count of the execution; `runTime` is `227510`

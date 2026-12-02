@@ -36,10 +36,11 @@ the four registers that the step programs keep: `Reg.numIn = n`, `Reg.argN = n +
 in `Reg.argA` (below `11`) or the tag `11` when there is none, and `11` in `chooseLimit`, so the
 loop needs no counter.
 
-**Invariant.** `RunInv C k x` holds of the data `x` at the loop test after `k` steps: the memory
-holds the image of a packed state that represents the `k`-th state `loopStep^[k] (initialState C)`
-of the run, the four registers hold the sizes of the layout, the tag and argument registers hold
-the choice for the `k`-th state, the input is intact, and no cell from `runEnd C` on was written.
+**Invariant.** The private loop invariant holds of the data at the loop test after `k` steps: the
+memory holds the image of a packed state that represents the `k`-th state
+`loopStep^[k] (initialState C)` of the run, the four registers hold the sizes of the layout, the
+tag and argument registers hold the choice for the `k`-th state, the input is intact, and no cell
+from `runEnd C` on was written.
 
 **Workspace.** The run writes only the cells `[(layout C).base, runEnd C)`: the image and, past
 it, the scratch cells of `initCode` and of the step programs. At an admitted width (`FitsWidth`)
@@ -53,16 +54,12 @@ and the two instructions of the last loop test.
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.Refuter4n.enterCode`, `enterTime`: the entry block.
 * `Cslib.Algorithms.WordRAM.Refuter4n.runCode`: the program.
 * `Cslib.Algorithms.WordRAM.Refuter4n.runEnd`, `runTime`: the end of the workspace and the
   instruction bound.
-* `Cslib.Algorithms.WordRAM.Refuter4n.RunInv`: the loop invariant.
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.Refuter4n.exec_runCode_inv`: the run ends at a terminal iterate, with
-  the invariant.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_runCode`: the run ends with the image of a packed state
   that represents the terminal state of `refuterLoop`.
 
@@ -91,21 +88,17 @@ private abbrev eU : Fin 32 := 2
 /-- The entry block of the run: read `n` (cell `1`) and the number `s` of lines (cell `2`) from
 the input header and load the registers that the step programs keep: `Reg.numIn = n`,
 `Reg.argN = n + s`, `Reg.numE = 5 n + 7 s`, `Reg.base = 4 + 3 s`. -/
-def enterCode : Code .standard 32 := ram[
+private def enterCode : Code .standard 32 := ram[
   eT ← #1; Reg.numIn ← *eT; eT ← #2; eS ← *eT; Reg.argN ← Reg.numIn + eS;
   eT ← #5; Reg.numE ← Reg.numIn * eT; eT ← #7; eU ← eS * eT; Reg.numE ← Reg.numE + eU;
   eT ← #3; Reg.base ← eS * eT; eT ← #4; Reg.base ← Reg.base + eT ]
 
-/-- The number of instructions of `enterCode`. -/
-@[expose] def enterTime : ℕ := 14
-
 /-- **The entry block.** With `n` in cell `1` and `s` in cell `2`, at every width at which
 `5 n + 7 s` and `4 + 3 s` fit, `enterCode` loads `Reg.numIn = n`, `Reg.argN = n + s`,
-`Reg.numE = 5 n + 7 s` and `Reg.base = 4 + 3 s` in `enterTime = 14` instructions and keeps the
-memory. -/
+`Reg.numE = 5 n + 7 s` and `Reg.base = 4 + 3 s` in `14` instructions and keeps the memory. -/
 private theorem exec_enterCode {w n s : ℕ} (x : Data 32) (h1 : x.mem 1 = n) (h2 : x.mem 2 = s)
     (hE : Fits w (5 * n + 7 * s)) (hb : Fits w (4 + 3 * s)) :
-    ∃ y, ExecWithin w enterCode x y enterTime ∧ y.mem = x.mem ∧ y.regs Reg.numIn = n ∧
+    ∃ y, ExecWithin w enterCode x y 14 ∧ y.mem = x.mem ∧ y.regs Reg.numIn = n ∧
       y.regs Reg.argN = n + s ∧ y.regs Reg.numE = 5 * n + 7 * s ∧
       y.regs Reg.base = 4 + 3 * s := by
   -- `4 < 2 ^ w`, so `2 ^ w ≥ 8`
@@ -127,7 +120,7 @@ private theorem exec_enterCode {w n s : ℕ} (x : Data 32) (h1 : x.mem 1 = n) (h
   have g4 : Fits w (n * 5 + s * 7) := hE.of_le (by omega)
   have g5 : Fits w (s * 3) := hb.of_le (by omega)
   have g6 : Fits w (s * 3 + 4) := hb.of_le (by omega)
-  unfold enterCode enterTime
+  unfold enterCode
   refine WP.exists_execWithin ?_
   wram_exec [h1, h2, f1, f2, f3, f4, f5, f7, g1, g2, g3, g4, g5, g6]
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp; omega⟩
@@ -158,7 +151,7 @@ programs (`eqnBound C + nameBound C + 1` cells, at least `11`), which contain th
 entry block, one choice, and `5 n + 7 C.size` iterations of a step, a choice and the loop test,
 each at the largest number `nameBound C` of pair records, plus the last loop test. -/
 @[expose] def runTime (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
-  initTime C + enterTime + chooseTime (nameBound C) (eqnBound C) (nameBound C) +
+  initTime C + 14 + chooseTime (nameBound C) (eqnBound C) (nameBound C) +
     (5 * n + 7 * C.size) * (stepTimeBound (nameBound C) (eqnBound C) n (nameBound C) +
       chooseTime (nameBound C) (eqnBound C) (nameBound C) + 2) + 2
 
@@ -182,7 +175,7 @@ private theorem init_comap (l : List ℕ) :
 /-! ### The loop invariant -/
 
 /-- **The invariant of the run**, at the loop test after `k` steps. -/
-structure RunInv (C : Circuit (fullSignature 2 Bool) n 1) (k : ℕ) (x : Data 32) : Prop where
+private structure RunInv (C : Circuit (fullSignature 2 Bool) n 1) (k : ℕ) (x : Data 32) : Prop where
   /-- The memory holds the image of a packed state that represents the `k`-th state of the
   run. -/
   rep : ∃ P, Stored (layout C) P x.mem ∧
@@ -257,14 +250,15 @@ private theorem RunInv.step {C : Circuit (fullSignature 2 Bool) n 1} {w k : ℕ}
 `runCode` runs from the input `encode C` in at most `runTime C` instructions, in the library's
 Word-RAM cost model, and ends with the invariant `RunInv C k` at an iterate `k` of the run at
 which the refuter chooses no step. -/
-theorem exec_runCode_inv (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : FitsWidth C w) :
+private theorem exec_runCode_inv (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ}
+    (hw : FitsWidth C w) :
     ∃ k y, ExecWithin w runCode (.init (encode C)) y (runTime C) ∧ RunInv C k y ∧
       chooseStep? (loopStep^[k] (initialState C)) = none := by
   have hfe := fits_runEnd C hw
   have hre := runEnd_eq C
   have hwN := hw.1
   have hw7 := hw.2
-  obtain ⟨hn₀, hs₀, hz₀⟩ := init_encode_header C
+  obtain ⟨hn₀, hs₀, hz₀⟩ := init_encode_header (r := 32) C
   have hR₀ := rep_initialPacked C
   have hV₀ := (valid_iterate C 0).1
   have hbase : (layout C).base = 4 + 3 * C.size := rfl

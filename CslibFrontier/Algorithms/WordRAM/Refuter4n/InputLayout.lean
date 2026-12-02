@@ -340,12 +340,13 @@ private theorem length_flatMap_triple (l : List LineWords) :
   simp [List.length_flatMap, Nat.mul_comm]
 
 /-- **The header of the input in memory.** In the initial data of the input `encode C`: `n` in
-cell `1`, the number of lines in cell `2`, and zero from `4 + 3 C.size` on. -/
-theorem init_encode_header (C : Circuit (fullSignature 2 Bool) n 1) :
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem 1 = n ∧
-    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem 2 = C.size ∧
+cell `1`, the number of lines in cell `2`, and zero from `4 + 3 C.size` on, for every number `r`
+of registers. -/
+theorem init_encode_header {r : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
+    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem 1 = n ∧
+    (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem 2 = C.size ∧
     ∀ a, 4 + 3 * C.size ≤ a →
-      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data 24).mem a = 0 := by
+      (Cslib.WordRAM.Data.init (encode C) : Cslib.WordRAM.Data r).mem a = 0 := by
   have hf := length_flatMap_triple (progWords C.program)
   rw [(progWords_ok C.program).1] at hf
   refine ⟨rfl, rfl, fun a ha => ?_⟩
@@ -367,7 +368,7 @@ private theorem init_encode (C : Circuit (fullSignature 2 Bool) n 1) :
   have hl := (progWords_ok C.program).1
   have hf := length_flatMap_triple (progWords C.program)
   rw [hl] at hf
-  obtain ⟨h1, h2, h0⟩ := init_encode_header C
+  obtain ⟨h1, h2, h0⟩ := init_encode_header (r := 24) C
   refine ⟨h1, h2, fun j hj c hc => ?_, ?_, h0⟩
   · rw [show 3 + 3 * j + c = (3 * j + c + 1 + 1) + 1 by omega, Cslib.WordRAM.Data.init_mem_succ]
     simp only [encode_eq]
