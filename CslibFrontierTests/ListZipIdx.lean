@@ -22,12 +22,12 @@ example : [false, true, false].zipIdx = [(false, 0), (true, 1), (false, 2)] := r
 
 example (empty : Empty ↪ List Bool) : ComputableInPolyTime
     (fun list : List Empty => list.zipIdx) (encList empty)
-    (encList (encPair empty encUnary)) := by fun_prop
+    (encList (encProd empty encUnary)) := by fun_prop
 
 example {α Input : Type} (enc : α ↪ List Bool) (input : Input ↪ List Bool)
     (list : Input → List α) (hlist : ComputableInPolyTime list input (encList enc)) :
     ComputableInPolyTime (fun x => let values := list x; values.zipIdx)
-      input (encList (encPair enc encUnary)) := by
+      input (encList (encProd enc encUnary)) := by
   fail_if_success (clear hlist; fun_prop)
   fun_prop
 

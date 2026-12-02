@@ -82,7 +82,7 @@ theorem length_encScan_le {n : ℕ} {s : Scan} (hp : s.pos ≤ n) (ho : s.ones �
     (encScan s).length ≤ 7 * (0 + Nat.log2 n + 1) := by
   have h₁ := length_encNat_le_log2 hp
   have h₂ := length_encNat_le_log2 ho
-  simp only [encScan_apply, encScanFields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encScan_apply, encScanFields, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- The final state of the scan, in logarithmic space. -/
@@ -116,9 +116,6 @@ theorem majority_inSpace :
       fun w => Nat.log2 w.length :=
     (encScan_pos_budget scan_inSpace).mono_le fun w => by omega
   have hcount := count_inSpace
-  have htwo : ComputableInSpace (fun _ : List Bool => 2) encBits encNat
-      fun w => Nat.log2 w.length :=
-    (ComputableInSpace.constZero 2).mono_le fun _ => Nat.zero_le _
   space
 
 /-- Majority, in logarithmic space and in `DSPACE(log n)`. -/

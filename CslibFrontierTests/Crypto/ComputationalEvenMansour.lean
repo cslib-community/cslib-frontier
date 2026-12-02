@@ -59,7 +59,7 @@ private def idWordFamily (_ : ℕ) (block : List Bool) : List Bool := block
 
 private theorem computableInPolyTime_idWordFamily :
     ComputableInPolyTime (fun p : ℕ × List Bool => idWordFamily p.1 p.2)
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
   ComputableInPolyTime.snd encUnary encBits
 
 /-- Concrete two-key Even–Mansour `BlockCipher` built from `idWordFamily`. -/

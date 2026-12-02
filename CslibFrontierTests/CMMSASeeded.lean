@@ -21,7 +21,7 @@ open Cslib Cslib.Complexity Cslib.PartialMCSP.FromCMMSA Turing.MultiTapeTM
 string, the input shape of `rpReducible_of_seeded`. -/
 example (lam₀ : ℕ) :
     ComputableInPolyTime (fun p : CMMSAInstance × List Bool => seededTables lam₀ p.1 p.2)
-      (encPair CMMSAInstance.encoding encBits) (encList encBits) :=
+      (encProd CMMSAInstance.encoding encBits) (encList encBits) :=
   computableInPolyTime_seededTables lam₀ (ComputableInPolyTime.fst _ _)
     (ComputableInPolyTime.snd _ _)
 
@@ -30,7 +30,7 @@ context. -/
 example (lam₀ : ℕ) :
     ComputableInPolyTime
       (fun p : (CMMSAInstance × ℕ) × List Bool => seededTables lam₀ p.1.1 p.2)
-      (encPair (encPair CMMSAInstance.encoding encUnary) encBits) (encList encBits) := by
+      (encProd (encProd CMMSAInstance.encoding encUnary) encBits) (encList encBits) := by
   fun_prop
 
 /-- The computability hypothesis of `rpReducible_of_seeded` for the partial MCSP map
@@ -38,7 +38,7 @@ example (lam₀ : ℕ) :
 example (lam₀ Δ k P : ℕ) :
     ComputableInPolyTime (fun p : CMMSAInstance × List Bool =>
         toInstance p.1 Δ k (lamOf lam₀ p.1) P (seededFunctions lam₀ p.1 p.2))
-      (encPair CMMSAInstance.encoding encBits) PartialMCSP.enc := by
+      (encProd CMMSAInstance.encoding encBits) PartialMCSP.enc := by
   have hfst := ComputableInPolyTime.fst CMMSAInstance.encoding encBits
   exact computableInPolyTime_toInstance Δ k P hfst (computableInPolyTime_lamOf _ hfst)
     (computableInPolyTime_seededTables _ hfst (ComputableInPolyTime.snd _ _))

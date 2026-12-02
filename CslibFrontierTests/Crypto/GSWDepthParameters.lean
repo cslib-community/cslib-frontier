@@ -85,7 +85,7 @@ example (security : ℕ) (left right : Bool) :=
 example : ComputableInPolyTime
     (fun security => (DepthParameters.width security,
       DepthParameters.samples security, DepthParameters.depthBudget security))
-    encUnary (encPair encUnary (encPair encUnary encUnary)) := by fun_prop
+    encUnary (encProd encUnary (encProd encUnary encUnary)) := by fun_prop
 
 -- The much larger modulus is returned in binary, not unary.
 example : ComputableInPolyTime DepthParameters.modulus encUnary encNat := by fun_prop
@@ -94,7 +94,7 @@ example : PolynomiallyBounded (fun security => DepthParameters.rows security ^ 2
   have := DepthParameters.polynomiallyBounded_parameters.2.2.2.1
   fun_prop
 
-example : IsPPTOn encUnary (encPair encBits encBits)
+example : IsPPTOn encUnary (encProd encBits encBits)
     (fun security => LWE.keyGenSerialized (Parameters.dimension security)
       (DepthParameters.samples security) (DepthParameters.width security)
       (Parameters.noise security)) :=
@@ -103,7 +103,7 @@ example : IsPPTOn encUnary (encPair encBits encBits)
     DepthParameters.computableInPolyTime_width Parameters.computableInPolyTime_noise
 
 -- This certificate includes every raw public word and bit, including malformed input words.
-example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+example : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => encryptSerialized (Parameters.dimension p.1) (DepthParameters.samples p.1)
       (DepthParameters.width p.1) p.2.1 p.2.2) :=
   isPPTOn_encryptSerialized (by fun_prop) (by fun_prop) (by fun_prop)

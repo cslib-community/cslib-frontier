@@ -28,7 +28,7 @@ example :
 /-- The exact direct-kernel resource formulas remain visible. -/
 example :
     (wordEqBool encUnary).time (2, 3) =
-      2 * (3 * (encPair encUnary encUnary (2, 3)).length + 1) +
+      2 * (3 * (encProd encUnary encUnary (2, 3)).length + 1) +
         3 * ((encUnary 2).length + 2) + 2 * 1 + 4 ∧
       (wordEqBool encUnary).workspace (2, 3) =
         2 * ((encUnary 2).length + 2) +

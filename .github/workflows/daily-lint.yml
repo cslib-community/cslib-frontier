@@ -1,0 +1,95 @@
+name: Daily lint
+
+# Whole-library `lake lint` on `main`, once a day. Pull requests lint the modules they affect
+# (`lake lint (affected modules)` in lean_action_ci.yml); merge groups and pushes to `main` do not
+# lint, to keep the merge queue short. This run covers what scoped linting cannot see: non-local
+# linters (`simpNF`, `simpComm`) over the combined environment of changes that were linted apart.
+# A failed scheduled run opens an issue, or comments on the open one. A manual run lints the
+# branch it is started on and opens no issue.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CACHE_RECOVERY_GENERATION: ${{ vars.CACHE_RECOVERY_GENERATION || '0' }}
+  COMPLEXITYLIB_CACHE_URLS: ${{ vars.COMPLEXITYLIB_CACHE_URLS }}
+  DISABLE_CACHE_RESTORE: ${{ vars.DISABLE_CACHE_RESTORE }}
+  LAKE_NO_CACHE: ${{ vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1' }}
+  MATHLIB_NO_CACHE_ON_UPDATE: ${{ (vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1') && '1' || '0' }}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    # The standard runner is not billed. With `main`'s `.lake` snapshot restored, the build step
+    # compiles only what landed after the snapshot; the timeout covers a cold build.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Reclaim unused hosted-runner SDK space
+        continue-on-error: true
+        env:
+          SDK_CLEANUP_MIN_GIB: ${{ vars.SDK_CLEANUP_MIN_GIB }}
+        run: scripts/ci/prepare-runner.sh
+      # The same cache entries, in the same order, as `lean-checks` in lean_action_ci.yml. This
+      # job saves nothing: `main` pushes own the two `.lake` entries and the remote cache.
+      - name: Restore .lake/packages from the Actions cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - name: Restore .lake/build from the Actions cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/build
+          key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - uses: ./.github/actions/install-lean
+      - name: Restore Mathlib cache with retries
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 -B scripts/cache/get_mathlib.py --lean-action
+      - name: Restore build outputs from the remote cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: scripts/cache/get-missing.sh
+      # The linter reads the compiled default targets. Warnings are the business of
+      # lean_action_ci.yml, so this build does not pass `--wfail`.
+      - name: "lake build"
+        run: lake build @cslib-frontier
+      - name: "lake lint"
+        run: lake lint
+      # One open issue at a time: later failures comment on it until someone closes it.
+      - name: Open or update the failure issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "ci: daily whole-library lint failed on main"
+        run: |
+          set -e
+          body="The daily whole-library \`lake lint\` run failed at \`$GITHUB_SHA\`: $RUN_URL
+
+          Merge groups and pushes to \`main\` do not run \`lake lint\`, so a lint failure here is in code that has already landed. If the \`lake lint\` step failed, fix the reported declarations in a pull request; if an earlier step failed, rerun the workflow."
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi

@@ -29,6 +29,16 @@ open scoped NNReal
 def d23 : schnorrGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
 
+/-- Checked `rfl` layout equality confirming that migrating `PedersenKey` from `Σ` to a
+`structure` with `enc_structure` preserves the exact encoded key words. -/
+example {F : PrimeOrderGroupFamily} (d : F.Desc) (h : F.Carrier d) :
+    F.encPedersenKey ⟨d, h⟩ = encProd F.encDesc encBits (d, F.encode d h) :=
+  rfl
+
+example {F : PrimeOrderGroupFamily} (d : F.Desc) (h : F.Carrier d) :
+    F.pedersenScheme.encodeKey ⟨d, h⟩ = encProd F.encDesc encBits (d, F.encode d h) :=
+  rfl
+
 /-- With generator `g = 2` and commitment key `h = 2 ^ 3 mod 23 = 8`, committing to `m = 4` with
 randomness `r = 5` computes `2 ^ 4 · 8 ^ 5 = 2 ^ 19 ≡ 2 ^ 8 = 3 (mod 23)`. -/
 example : schnorrGroups.encodePedersenCommit (d23, Nat.bits 8, 4, 5) = Nat.bits 3 := by decide
@@ -126,8 +136,8 @@ def trivialBindingAdversary :
 
 /-- `trivialBindingAdversary` is uniform strict PPT. -/
 theorem isPPTOn_trivialBindingAdversary :
-    IsPPTOn (encPair encUnary encBits)
-      (encPair encBits (encPair (encPair encBits encBits) (encPair encBits encBits)))
+    IsPPTOn (encProd encUnary encBits)
+      (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
       (fun input => trivialBindingAdversary input.1 input.2) :=
   ComputableInPolyTime.isPPTOn (ComputableInPolyTime.const _)
 
@@ -176,8 +186,8 @@ def cheat : ℕ → List Bool →
 /-- `openScheme` is not binding (`¬ openScheme.Binding`). -/
 example : ¬ openScheme.Binding (fun _ => PMF.pure ()) := by
   intro h
-  have hA : IsPPTOn (encPair encUnary encBits)
-      (encPair encBits (encPair (encPair encBits encBits) (encPair encBits encBits)))
+  have hA : IsPPTOn (encProd encUnary encBits)
+      (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
       (fun input => cheat input.1 input.2) :=
     ComputableInPolyTime.isPPTOn (ComputableInPolyTime.const _)
   have hs : ∀ n, Game.succProbability

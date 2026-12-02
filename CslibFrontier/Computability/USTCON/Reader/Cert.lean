@@ -45,7 +45,7 @@ open Turing MultiTapeTM ComputableInSpace Cslib.RotationMap Cslib.Reachability.R
 
 /-- The encoding of the inputs of a step: the tuple and the bit read. -/
 abbrev encStepIn : Tuple × Bool ↪ List Bool :=
-  encPair encTuple encBool
+  encProd encTuple encBool
 
 /-- **The space budget of a step**: the length of the encoded tuple and bit. -/
 def stepBudget (y : Tuple × Bool) : ℕ :=
@@ -162,7 +162,7 @@ private theorem pairFalse_inSpace :
     ComputableInSpace (fun x : Tuple => (x, false)) encTuple encStepIn
       fun x => stepBudget (x, false) :=
   (budget_prod (of_inO (ComputableInO.of_eq (f := id) fun _ => rfl))
-    (budget_const (encB := encBool) false (.refl _))).weaken
+    (budget_const (encB := encBool) false)).weaken
     (.of_le fun x => by
       enc_len [stepBudget, encStepIn, List.length_singleton])
 
@@ -215,8 +215,8 @@ private theorem addrT_inSpace :
   have hc (k : Ctl) := hCtlFinite (encB := encBool) fun k' ↦ decide (k' = k)
   have hbase := atRootT_inSpace
   have none' := budget_const (encB := encOption encNat) (encIn := encStepIn) (Bs := stepBudget)
-    none (.refl _)
-  have hhdr := budget_natAdd (budget_natAdd (budget_natAdd hN hS) hT) (budget_const 3 (.refl _))
+    none
+  have hhdr := budget_natAdd (budget_natAdd (budget_natAdd hN hS) hT) (budget_const 3)
   have h := budget_ite (hc .hdrN) (budget_optionSome hCnt) (budget_ite (hc .hdrS)
     (budget_optionSome (budget_natAdd (budget_natSucc hN) hCnt)) (budget_ite (hc .hdrT)
       (budget_optionSome
@@ -285,7 +285,7 @@ private theorem evalStepT_eq (n : ℕ) (bit : Bool) (s : ReingoldEvalState (ℕ 
     slotRot, hl]
 
 private theorem hVert : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.1) encStepIn
-    (encPair encNat encNat) stepBudget :=
+    (encProd encNat encNat) stepBudget :=
   fst' (snd' (snd' (snd' hTup)))
 
 /-- The head label below the frames. -/
@@ -302,7 +302,7 @@ private theorem hTop :
 /-- **The step of the slot graph** on the slot, the head label and the bit read. -/
 private theorem slotRotN_inSpace : ComputableInSpace
     (fun y : Tuple × Bool => slotRotN y.1.2.1.1.1 y.1.2.2.2.1 (y.1.2.2.2.2.1.headD 0) y.2)
-    encStepIn (encPair (encPair encNat encNat) encLab) stepBudget := by
+    encStepIn (encProd (encProd encNat encNat) encLab) stepBudget := by
   space [slotRotN]
 
 /-- **The step of the evaluation** within the budget. -/
@@ -311,7 +311,7 @@ private theorem evalStepT_inSpace : ComputableInSpace
     encStepIn encEval stepBudget := by
   have hl := budget_tail hLower
   have hrest := budget_tail hFrames
-  have hH := budget_finite (encC := encPair encLab encLab)
+  have hH := budget_finite (encC := encProd encLab encLab)
     (fun p : (ReingoldPc × Label) × Label ↦ reingoldHStep base baseEquiv p.1.1 (p.2, p.1.2))
     (budget_prod hTop hHeadLab)
   have hnew := budget_finite (encC := encFrame)
@@ -341,14 +341,12 @@ private def stepT (y : Tuple × Bool) : Tuple × List Bool :=
   ((step (State.ofTuple y.1) y.2).1.toTuple, (step (State.ofTuple y.1) y.2).2)
 
 /-- **The step on tuples** within the budget. -/
-private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encPair encTuple encBits)
+private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encProd encTuple encBits)
     stepBudget := by
   have hc (k : Ctl) := hCtlFinite (encB := encBool) fun k' ↦ decide (k' = k)
   have cctl (k : Ctl) := budget_const (encB := encCtl) (encIn := encStepIn) (Bs := stepBudget) k
-    (.refl _)
   have cnat (a : ℕ) := budget_const (encB := encNat) (encIn := encStepIn) (Bs := stepBudget) a
-    (.refl _)
-  have nil := budget_const (encB := encBits) (encIn := encStepIn) (Bs := stepBudget) [] (.refl _)
+  have nil := budget_const (encB := encBits) (encIn := encStepIn) (Bs := stepBudget) []
   have T₁ := mkT hCtl (budget_natSucc hCnt) hN hS hT hDepth hLen hC hW hJ hV₁ hV₂ hLower hFrames
   have keep (k : Ctl) := mkT (cctl k) hCnt hN hS hT hDepth hLen hC hW hJ hV₁ hV₂ hLower hFrames
   have hdrN := budget_ite hBit (budget_prod T₁ nil) (budget_prod (mkT (cctl .hdrS) (cnat 0) hCnt
@@ -363,18 +361,18 @@ private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encPair encTu
     (budget_prod (mkT hCtl (budget_natDiv hCnt (cnat 2)) hN hS hT (budget_natAdd hDepth (cnat 16))
       (budget_natAdd hLen (cnat 4168)) hC hW hJ hV₁ hV₂ hLower hFrames) nil)
   have start := budget_prod (mkT (cctl .fill) hCnt hN hS hT hDepth hLen hC hC hLen hS hS
-    (budget_const (encB := encList encLab) [] (.refl _))
-    (budget_const (encB := encList encFrame) [] (.refl _))) nil
+    (budget_const (encB := encList encLab) [])
+    (budget_const (encB := encList encFrame) [])) nil
   have fill := budget_ite (budget_natEq (budget_length hLower) hDepth)
     (budget_prod (keep .next) nil)
     (budget_prod (mkT hCtl hCnt hN hS hT hDepth hLen hC hW hJ hV₁ hV₂
-      (budget_cons (budget_const (encB := encLab) (0 : Label) (.refl _)) hLower) hFrames) nil)
-  have hlab := budget_finite (encC := encLab) labelEquiv (budget_finMod numLabels_pos hW (.refl _))
+      (budget_cons (budget_const (encB := encLab) (0 : Label)) hLower) hFrames) nil)
+  have hlab := budget_finite (encC := encLab) labelEquiv (budget_finMod numLabels_pos hW)
   have next := budget_ite (budget_natIsZero hJ) (budget_prod (keep .check) nil)
     (budget_prod (mkT (cctl .eval) hCnt hN hS hT hDepth hLen hC (budget_natDiv hW (cnat numLabels))
       (budget_natPred hJ) hV₁ hV₂ hLower (budget_cons (budget_finite (encC := encFrame)
         (fun l : Label ↦ (ReingoldPc.zig₀, l)) hlab)
-        (budget_const (encB := encList encFrame) [] (.refl _)))) nil)
+        (budget_const (encB := encList encFrame) []))) nil)
   have eval := budget_ite (budget_isEmpty hFrames)
     (budget_prod (mkT (cctl .next) hCnt hN hS hT hDepth hLen hC hW hJ hV₁ hV₂ (budget_tail hLower)
       hFrames) nil)
@@ -382,9 +380,9 @@ private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encPair encTu
       (fst' (fst' evalStepT_inSpace)) (snd' (fst' evalStepT_inSpace))
       (fst' (snd' evalStepT_inSpace)) (snd' (snd' evalStepT_inSpace))) nil)
   have check := budget_ite (budget_finite (encC := encBool) not (budget_natIsZero hW))
-    (budget_prod (keep .done) (budget_const (encB := encBits) [false] (.refl _)))
+    (budget_prod (keep .done) (budget_const (encB := encBits) [false]))
     (budget_ite (budget_natEq hV₁ hT)
-      (budget_prod (keep .done) (budget_const (encB := encBits) [true] (.refl _)))
+      (budget_prod (keep .done) (budget_const (encB := encBits) [true]))
       (budget_prod (mkT (cctl .start) hCnt hN hS hT hDepth hLen (budget_natSucc hC) hW hJ hV₁ hV₂
         hLower hFrames) nil))
   have done := budget_prod hTup nil
@@ -394,26 +392,20 @@ private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encPair encTu
         done))))))))
   refine h.of_enc_eq fun y ↦ ?_
   obtain ⟨⟨⟨ctl, cnt⟩, ⟨⟨n, s, t⟩, d, l⟩, ⟨c, w, j⟩, v, low, fr⟩, b⟩ := y
-  apply congrArg (encPair encTuple encBits)
+  apply congrArg (encProd encTuple encBits)
   cases ctl
   case eval =>
-    by_cases hfr : fr = []
-    · simp [stepT, step, State.ofTuple, State.toTuple, hfr]
-    · have he := evalStepT_eq n b ⟨v, low, fr⟩
-      simp only at he
-      simp [stepT, step, State.ofTuple, State.toTuple, hfr, he]
+    by_cases hfr : fr = [] <;>
+      simp [stepT, step, State.ofTuple, State.toTuple, hfr, evalStepT_eq n b ⟨v, low, fr⟩]
   case size => by_cases h : cnt = 0 <;> simp [stepT, step, State.ofTuple, State.toTuple, h]
   case fill => by_cases h : low.length = d <;> simp [stepT, step, State.ofTuple, State.toTuple, h]
   case next =>
     by_cases h : j = 0 <;> simp [stepT, step, State.ofTuple, State.toTuple, h, labelOfNat]
   case check =>
     obtain ⟨v₁, v₂⟩ := v
-    by_cases hw : w = 0
-    · by_cases hv : v₁ = t
-      · subst hv
-        simp [stepT, step, State.ofTuple, State.toTuple, hw]
-      · simp [stepT, step, State.ofTuple, State.toTuple, hw, hv]
-    · simp [stepT, step, State.ofTuple, State.toTuple, hw]
+    by_cases hw : w = 0 <;>
+      by_cases hv : v₁ = t <;>
+      simp [stepT, step, State.ofTuple, State.toTuple, hw, hv]
   all_goals cases b <;> simp [stepT, step, State.ofTuple, State.toTuple]
 
 /-! ### On states -/
@@ -439,8 +431,8 @@ theorem addr_inSpace : ComputableInSpace machine.addr encState (encOption encNat
 the state. -/
 theorem step_inSpace :
     ComputableInSpace (fun p : State × Bool => machine.step p.1 p.2)
-      (encPair encState encBool) (encPair encState encBits) fun p => stateBudget p.1 := by
-  have h := stepT_inSpace.of_encIn_eq (α' := State × Bool) (encIn' := encPair encState encBool)
+      (encProd encState encBool) (encProd encState encBits) fun p => stateBudget p.1 := by
+  have h := stepT_inSpace.of_encIn_eq (α' := State × Bool) (encIn' := encProd encState encBool)
     (fun p ↦ (p.1.toTuple, p.2)) fun _ ↦ rfl
   refine (h.mono_le fun p ↦ ?_).of_enc_eq fun _ ↦ rfl
   rw [stateBudget, stepBudget_bool]
@@ -448,7 +440,7 @@ theorem step_inSpace :
 /-- The step machine simulating the read machine has a resource certificate within the space
 of its states together with the position of its head. -/
 theorem machine_resourceCertificate :
-    ∃ T, machine.toStepMachine.ResourceCertificate (encPair encState encNat)
+    ∃ T, machine.toStepMachine.ResourceCertificate (encProd encState encNat)
     (ReadMachine.stateT encState T stateBudget) (ReadMachine.stateS encState stateBudget) :=
   ReadMachine.exists_toStepMachine_resourceCertificate halt_inSpace addr_inSpace step_inSpace
 
