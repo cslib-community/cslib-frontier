@@ -37,7 +37,8 @@ to Mathlib's unbundled order API.
   `Ranking.top` is the top alternative of a ranking of a finite nonempty type.
 * `Ranking.restrict`, `Ranking.extend`: restrict a ranking to a set of alternatives, and extend a
   ranking of a set to all alternatives by ranking the set above its complement.
-* `WeakRanking`: a complete preorder, with strict part `WeakRanking.Prefers`.
+* `WeakRanking`: a complete preorder, with strict part `WeakRanking.Prefers`, score constructor
+  `WeakRanking.ofPreorder`, and set-prioritizing `WeakRanking.toTopSet`.
   `Ranking.toWeakRanking` views a ranking as a weak ranking with no ties.
 * `Profile V A`: one ranking for each voter.
 
@@ -146,21 +147,13 @@ theorem toTopSet_prefers_iff_of_mem {S : Set A} {x y : A} (hx : x ∈ S) (hy : y
 `y`. -/
 theorem toTopSet_prefers_of_mem {S : Set A} {x y : A} (hx : x ∈ S) :
     (r.toTopSet S).Prefers x y ↔ y ∉ S ∨ r.Prefers x y := by
-  by_cases hy : y ∈ S
-  · rw [r.toTopSet_prefers_iff_of_mem hx hy]
-    exact ⟨Or.inr, fun h => h.resolve_left (not_not.2 hy)⟩
-  · exact iff_of_true (r.toTopSet_prefers_of_mem_of_notMem hx hy) (Or.inl hy)
+  by_cases hy : y ∈ S <;> simp [toTopSet_prefers_iff, hx, hy]
 
 /-- If `x ∉ S`, `toTopSet S` ranks `x` above `y` exactly when `y ∉ S` and `r` ranks `x` above
 `y`. -/
 theorem toTopSet_prefers_of_notMem {S : Set A} {x y : A} (hx : x ∉ S) :
     (r.toTopSet S).Prefers x y ↔ y ∉ S ∧ r.Prefers x y := by
-  rw [toTopSet_prefers_iff]
-  constructor
-  · rintro (⟨hx', -⟩ | ⟨hxy, h⟩)
-    · exact absurd hx' hx
-    · exact ⟨fun hy => hx (hxy.2 hy), h⟩
-  · exact fun ⟨hy, h⟩ => Or.inr ⟨iff_of_false hx hy, h⟩
+  simp [toTopSet_prefers_iff, hx]
 
 /-- Move `b` to the top of `r`, keeping the order of the other alternatives: `toTopSet {b}`. -/
 def toTop (b : A) : Ranking A := r.toTopSet {b}
@@ -270,12 +263,7 @@ def extend {S : Set A} (s : Ranking S) : Ranking A where
 /-- On alternatives of `S`, the extension of `s` agrees with `s`. -/
 theorem extend_prefers_of_mem {S : Set A} (s : Ranking S) {x y : A} (hx : x ∈ S) (hy : y ∈ S) :
     (r.extend s).Prefers x y ↔ s.Prefers ⟨x, hx⟩ ⟨y, hy⟩ := by
-  constructor
-  · rintro (⟨hx₂, hy₂, h⟩ | ⟨-, hy'⟩ | ⟨hx', -⟩)
-    · exact h
-    · exact absurd hy hy'
-    · exact absurd hx hx'
-  · exact fun h => Or.inl ⟨hx, hy, h⟩
+  simp [extend, hx, hy]
 
 /-- The restriction of a ranking to the alternatives in `S`. -/
 def restrict (S : Set A) : Ranking S where
@@ -303,13 +291,7 @@ theorem extend_prefers_of_mem_of_notMem {S : Set A} (s : Ranking S) {x y : A} (h
 /-- Off `S`, the extension of a ranking of `S` agrees with `r`. -/
 theorem extend_prefers_of_notMem {S : Set A} (s : Ranking S) {x y : A} (hx : x ∉ S)
     (hy : y ∉ S) : (r.extend s).Prefers x y ↔ r.Prefers x y := by
-  rw [extend_prefers_iff]
-  constructor
-  · rintro (⟨hx', -, -⟩ | ⟨hx', -⟩ | ⟨-, -, h⟩)
-    · exact absurd hx' hx
-    · exact absurd hx' hx
-    · exact h
-  · exact fun h => Or.inr (Or.inr ⟨hx, hy, h⟩)
+  simp [extend_prefers_iff, hx, hy]
 
 /-- Two rankings that agree on whether `a` is above `b` also agree on whether `b` is above
 `a`. -/
@@ -353,6 +335,59 @@ theorem prefers_trans {a b c : A} (hab : R.Prefers a b) (hbc : R.Prefers b c) :
 
 /-- `b` is ranked strictly below every other alternative. -/
 @[expose] def IsBottom (b : A) : Prop := ∀ x, x ≠ b → R.Prefers x b
+
+/-- Move the alternatives of `S` strictly above `Sᶜ`, keeping `R`'s weak order within `S` and
+within `Sᶜ`. -/
+def toTopSet (S : Set A) : WeakRanking A where
+  AtLeast x y := (x ∈ S ∧ y ∉ S) ∨ ((x ∈ S ↔ y ∈ S) ∧ R.AtLeast x y)
+  total x y := by
+    by_cases hx : x ∈ S <;> by_cases hy : y ∈ S
+    · exact (R.total x y).imp (fun h => Or.inr ⟨iff_of_true hx hy, h⟩)
+        fun h => Or.inr ⟨iff_of_true hy hx, h⟩
+    · exact Or.inl (Or.inl ⟨hx, hy⟩)
+    · exact Or.inr (Or.inl ⟨hy, hx⟩)
+    · exact (R.total x y).imp (fun h => Or.inr ⟨iff_of_false hx hy, h⟩)
+        fun h => Or.inr ⟨iff_of_false hy hx, h⟩
+  trans x y z := by
+    rintro (⟨hx, hy⟩ | ⟨hxy, h1⟩) (⟨hy', hz⟩ | ⟨hyz, h2⟩)
+    · exact absurd hy' hy
+    · exact Or.inl ⟨hx, fun hz => hy (hyz.2 hz)⟩
+    · exact Or.inl ⟨hxy.2 hy', hz⟩
+    · exact Or.inr ⟨hxy.trans hyz, R.trans _ _ _ h1 h2⟩
+
+theorem toTopSet_atLeast_iff_of_mem {S : Set A} {x y : A} (hx : x ∈ S) (hy : y ∈ S) :
+    (R.toTopSet S).AtLeast x y ↔ R.AtLeast x y :=
+  ⟨fun h => h.elim (fun h => absurd hy h.2) And.right,
+    fun h => Or.inr ⟨iff_of_true hx hy, h⟩⟩
+
+theorem toTopSet_prefers_of_mem_of_notMem {S : Set A} {x y : A} (hx : x ∈ S) (hy : y ∉ S) :
+    (R.toTopSet S).Prefers x y :=
+  fun h => h.elim (fun ⟨hy', _⟩ => hy hy') fun ⟨hyx, _⟩ => hy (hyx.2 hx)
+
+theorem toTopSet_mem_of_atLeast {S : Set A} {x y : A}
+    (hy : y ∈ S) (h : (R.toTopSet S).AtLeast x y) : x ∈ S :=
+  by_contra fun hx => R.toTopSet_prefers_of_mem_of_notMem hy hx h
+
+theorem toTopSet_prefers_of_prefers {S : Set A} {x y : A}
+    (hS : x ∈ S → y ∈ S) (h : R.Prefers y x) : (R.toTopSet S).Prefers y x :=
+  fun hxy => hxy.elim (fun ⟨hx, hy⟩ => hy (hS hx)) fun ⟨_, h'⟩ => h h'
+
+/-- The weak ranking induced by a score function into a totally preordered type: smaller score is
+weakly preferred (`f x ≤ f y`). -/
+@[expose] def ofPreorder {β : Type*} [LE β] [IsTrans β (· ≤ ·)]
+    [Std.Total (· ≤ · : β → β → Prop)] (f : A → β) : WeakRanking A where
+  AtLeast x y := f x ≤ f y
+  total _ _ := Std.Total.total _ _
+  trans _ _ _ := _root_.trans
+
+@[simp] theorem ofPreorder_atLeast {β : Type*} [LE β] [IsTrans β (· ≤ ·)]
+    [Std.Total (· ≤ · : β → β → Prop)] (f : A → β) {x y : A} :
+    (ofPreorder f).AtLeast x y ↔ f x ≤ f y :=
+  Iff.rfl
+
+@[simp] theorem ofPreorder_prefers {β : Type*} [LinearOrder β] (f : A → β) {x y : A} :
+    (ofPreorder f).Prefers x y ↔ f x < f y :=
+  not_le
 
 end WeakRanking
 

@@ -194,18 +194,18 @@ def ksExtract (_ : Bool) (oracles : Fin 1 → OracleTable 1 Bool) : Bool :=
 
 theorem computableInPolyTime_constHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.fst encBits encBits
 
 theorem computableInPolyTime_ksIOP_queries :
     ComputableInPolyTime (fun p : Bool × (Fin 1 → Bool) => ksIOP.queries p.1 p.2)
-      (encPair encBool (encFinFn 1 encBool))
-      (encList (encPair (encFinEnum (Fin 1)) (encFinEnum (Fin 2)))) :=
+      (encProd encBool (encFinFn 1 encBool))
+      (encList (encProd (encFinEnum (Fin 1)) (encFinEnum (Fin 2)))) :=
   ComputableInPolyTime.const _
 
 theorem computableInPolyTime_constFS :
     ComputableInPolyTime (fun p : Bool × List (List Bool) => constFS p.1 p.2)
-      (encPair encBool (encList encBits)) encBool :=
+      (encProd encBool (encList encBits)) encBool :=
   ComputableInPolyTime.const false
 
 /-- Input-dependent conflicting table-committing output for `ksIOP` under `constHash`: commits to
@@ -234,7 +234,7 @@ theorem computableInPolyTime_cheatingTableOutput :
         (ComputableInPolyTime.const [])))
 
 theorem isPPTOn_cheatingTableAdversary :
-    IsPPTOn (encPair encUnary encBits) (encBCSTableCommitOutput 1 1 Bool Bool encBool encBool)
+    IsPPTOn (encProd encUnary encBits) (encBCSTableCommitOutput 1 1 Bool Bool encBool encBool)
       (fun ⟨n, k⟩ => cheatingTableAdversary n k) :=
   (computableInPolyTime_cheatingTableOutput.comp
     (ComputableInPolyTime.snd encUnary encBits)).isPPTOn
@@ -265,8 +265,8 @@ example :
       (fun p : List Bool × BCSTableCommitOutput 1 1 Bool Bool =>
         bcsExtractTableCollision ksIOP constHash p.1 (fun b => encBool b) constFS
           p.2.stmt p.2.oracles p.2.proof)
-      (encPair encBits (encBCSTableCommitOutput 1 1 Bool Bool encBool encBool))
-      (encPair encBits encBits) :=
+      (encProd encBits (encBCSTableCommitOutput 1 1 Bool Bool encBool encBool))
+      (encProd encBits encBits) :=
   computableInPolyTime_bcsExtractTableCollision computableInPolyTime_constHash (fun _ _ => rfl)
     computableInPolyTime_ksIOP_queries computableInPolyTime_constFS
     (ComputableInPolyTime.fst encBits _)
@@ -278,7 +278,7 @@ example :
       (ComputableInPolyTime.snd encBits _)))
 
 example :
-    IsPPT (encPair encBits encBits)
+    IsPPT (encProd encBits encBits)
       (bcsTableCollisionFinder ksIOP constHash (fun b => encBool b) constFS
         cheatingTableAdversary) :=
   isPPT_bcsTableCollisionFinder computableInPolyTime_constHash (fun _ _ => rfl)
@@ -302,10 +302,10 @@ example (n : ℕ) :
 -- `adversary`.
 example (H : List Bool → List Bool → List Bool) (hCR : CollisionResistant H)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     (adversary : BCSTableCommitAdversary 1 1 Bool Bool)
-    (hadv : IsPPTOn (encPair encUnary encBits)
+    (hadv : IsPPTOn (encProd encUnary encBits)
       (encBCSTableCommitOutput 1 1 Bool Bool encBool encBool)
       (fun ⟨n, k⟩ => adversary n k)) :
     Negligible (fun n => Game.succProbability (ProbComp.eval
@@ -315,7 +315,7 @@ example (H : List Bool → List Bool → List Bool) (hCR : CollisionResistant H)
 
 example (H : List Bool → List Bool → List Bool) (hf : HashFamily H)
     (adversary : BCSTableCommitAdversary 1 1 Bool Bool)
-    (hadv : IsPPTOn (encPair encUnary encBits)
+    (hadv : IsPPTOn (encProd encUnary encBits)
       (encBCSTableCommitOutput 1 1 Bool Bool encBool encBool)
       (fun ⟨n, k⟩ => adversary n k)) :
     Negligible (fun n => Game.succProbability (ProbComp.eval

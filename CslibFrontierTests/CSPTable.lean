@@ -81,6 +81,6 @@ example : (encTable (sample.contract [false, false, false] [0, 1])).length = 57 
 -- Client use of the native certificates does not require a finite relation alphabet.
 example : ComputableInPolyTime
     (fun p : Table × List Bool => p.1.sem p.2)
-    (encPair encTable (encList encBool)) encBool := computableInPolyTime_tableSem
+    (encProd encTable (encList encBool)) encBool := computableInPolyTime_tableSem
 example : ComputableInPolyTime (exactlyOne (V := ℕ)) (encList encNat) encTable :=
   computableInPolyTime_tableExactlyOne

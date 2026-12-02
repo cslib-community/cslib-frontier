@@ -31,8 +31,8 @@ example (Δ k : ℕ) :
     ComputableInPolyTime
       (fun p : ((CMMSAInstance × ℕ) × List (List Bool)) × (ℕ × ℕ) =>
         termParityN p.1.1.1 Δ k p.1.1.2 p.1.2 p.2.1 p.2.2)
-      (encPair (encPair (encPair CMMSAInstance.encoding encUnary) (encList encBits))
-        (encPair encNat encUnary)) encBool := by
+      (encProd (encProd (encProd CMMSAInstance.encoding encUnary) (encList encBits))
+        (encProd encNat encUnary)) encBool := by
   fun_prop
 
 /-- The same context gives the entries. -/
@@ -40,7 +40,7 @@ example (Δ k : ℕ) :
     ComputableInPolyTime
       (fun p : ((CMMSAInstance × ℕ) × List (List Bool)) × ℕ =>
         entryN p.1.1.1 Δ k p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair CMMSAInstance.encoding encUnary) (encList encBits)) encNat)
+      (encProd (encProd (encProd CMMSAInstance.encoding encUnary) (encList encBits)) encNat)
       (encOption encBool) := by
   fun_prop
 
@@ -54,7 +54,7 @@ example {γ : Type} {enc : γ ↪ List Bool} {I : γ → CMMSAInstance} {lam : �
     (hT : ComputableInPolyTime T enc (encList encBits)) :
     ComputableInPolyTime
       (fun p : γ × (ℕ × ℕ) => termParityN (I p.1) Δ k (lam p.1) (T p.1) p.2.1 p.2.2)
-      (encPair enc (encPair encUnary encUnary)) encBool := by
+      (encProd enc (encProd encUnary encUnary)) encBool := by
   fun_prop
 
 /-- The bound on the number of entries holds for every instance, here one with no formulas and a

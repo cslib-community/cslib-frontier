@@ -33,7 +33,7 @@ example : witnessBit (φ, 0) = true ∧ witnessBit (φ, 1) = false := by
   simpa [φ, CNF.eval, Clause.eval, Literal.eval] using h
 
 /-- The witness bit is polynomial time relative to `encCNF '' SAT`. -/
-example : ComputableInPolyTimeWithOracle (encCNF '' SAT) witnessBit (encPair encCNF encNat)
+example : ComputableInPolyTimeWithOracle (encCNF '' SAT) witnessBit (encProd encCNF encNat)
     encBool :=
   computableInPolyTimeWithOracle_witnessBit
 
@@ -41,7 +41,7 @@ example : ComputableInPolyTimeWithOracle (encCNF '' SAT) witnessBit (encPair enc
 prepared witness bit is `true` form a problem in `E ^ NP`; here it is every word. -/
 example : {_x : List Bool | witnessBit (φ, 0) = true} ∈ ENP encBits :=
   preimage_witnessBit_mem_ENP (d := 1)
-    ((ComputableInO.const (encIn := encBits) (encMid := encPair encCNF encNat) (φ, 0)).mono_le
+    ((ComputableInO.const (encIn := encBits) (encMid := encProd encCNF encNat) (φ, 0)).mono_le
       (fun x => by simpa using Nat.lt_two_pow_self.le) (fun _ => le_rfl))
 
 end CslibFrontierTests.OracleWitnessBit

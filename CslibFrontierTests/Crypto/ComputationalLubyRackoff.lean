@@ -27,7 +27,7 @@ open Cslib Cslib.Crypto Turing.MultiTapeTM
 def xorFamily (key query : List Bool) : List Bool := List.zipWith Bool.xor key query
 
 theorem xorFamily_polyTime : ComputableInPolyTime
-    (fun pair : List Bool × List Bool => xorFamily pair.1 pair.2) (encPair encBits encBits)
+    (fun pair : List Bool × List Bool => xorFamily pair.1 pair.2) (encProd encBits encBits)
       encBits := by
   unfold xorFamily
   polytime

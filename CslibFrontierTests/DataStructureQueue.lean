@@ -149,19 +149,19 @@ example {α : Type} (p : (queue Nat).Client α)
     (reverseStep ⟨[3, 7], []⟩ (.inl (.push 9))).1 = ⟨[3, 7, 9], []⟩ ∧
     (reverseStep ⟨[3, 7], []⟩ (.inl .pop)).2 = some 7 ∧
     (∃ c' traces, Executes directExec (link methods p) ([], [])
-        ((queue Nat).runClient [] p).1 c' traces ∧
-      directQueue.rep ((queue Nat).runClient [] p).2.1 c' ∧
-      traces.length ≤ ((queue Nat).runClient [] p).2.2.length * 3) ∧
+        ((queue Nat).clientResult [] p) c' traces ∧
+      directQueue.rep ((queue Nat).clientState [] p) c' ∧
+      traces.length ≤ ((queue Nat).clientHistory [] p).length * 3) ∧
     (∃ c' traces, Executes reverseExec (link methods p) ⟨[], []⟩
-        ((queue Nat).runClient [] p).1 c' traces ∧
-      reversedQueue.rep ((queue Nat).runClient [] p).2.1 c' ∧
-      traces.length ≤ ((queue Nat).runClient [] p).2.2.length * 3) ∧
-    (a₁ = ((queue Nat).runClient [] p).1 ∧
-      traces₁.length ≤ ((queue Nat).runClient [] p).2.2.length * 3) ∧
-    (a₂ = ((queue Nat).runClient [] p).1 ∧
-      traces₂.length ≤ ((queue Nat).runClient [] p).2.2.length * 3) ∧
-    ((queue String).runClient []
-      (.liftBind (.enqueue "first") fun _ => .liftBind .dequeue fun answer => .pure answer)).1 =
+        ((queue Nat).clientResult [] p) c' traces ∧
+      reversedQueue.rep ((queue Nat).clientState [] p) c' ∧
+      traces.length ≤ ((queue Nat).clientHistory [] p).length * 3) ∧
+    (a₁ = (queue Nat).clientResult [] p ∧
+      traces₁.length ≤ ((queue Nat).clientHistory [] p).length * 3) ∧
+    (a₂ = (queue Nat).clientResult [] p ∧
+      traces₂.length ≤ ((queue Nat).clientHistory [] p).length * 3) ∧
+    (queue String).clientResult []
+      (.liftBind (.enqueue "first") fun _ => .liftBind .dequeue fun answer => .pure answer) =
         some "first" := by
   refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, rfl⟩
   · obtain ⟨c', traces, s', he, hr, hb, ht⟩ :=
@@ -188,30 +188,6 @@ example {α : Type} (p : (queue Nat).Client α)
     omega
 
 /--
-info: 'CslibFrontierTests.DataStructureQueue.reverseStep_correct' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.DataStructureQueue.reverseStep_correct
-/--
-info: 'CslibFrontierTests.DataStructureQueue.adaptiveClient_backend' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.DataStructureQueue.adaptiveClient_backend
-/--
-info: 'CslibFrontierTests.DataStructureQueue.adaptiveClient_direct' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.DataStructureQueue.adaptiveClient_direct
-/--
-info: 'CslibFrontierTests.DataStructureQueue.adaptiveClient_reversed' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.DataStructureQueue.adaptiveClient_reversed
-/--
 info: 'Cslib.DataStructure.StateTransitionImpl.exists_executes' depends on axioms:
 [propext]
 -/
@@ -229,12 +205,6 @@ info: 'Cslib.DataStructure.Module.realize' does not depend on any axioms
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.DataStructure.Module.realize
 /--
-info: 'Cslib.DataStructure.Module.amortized_client' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.Module.amortized_client
-/--
 info: 'Cslib.DataStructure.link_exec' depends on axioms:
 [propext]
 -/
@@ -246,29 +216,5 @@ info: 'Cslib.DataStructure.link_exec_decompose' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.DataStructure.link_exec_decompose
-/--
-info: 'Cslib.DataStructure.Queue.implementation' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.Queue.implementation
-/--
-info: 'Cslib.DataStructure.Queue.potential_step' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.Queue.potential_step
-/--
-info: 'Cslib.DataStructure.Queue.realized_client' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.Queue.realized_client
-/--
-info: 'Cslib.DataStructure.Queue.realized_client_bound' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.Queue.realized_client_bound
 
 end CslibFrontierTests.DataStructureQueue

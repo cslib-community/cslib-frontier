@@ -3,7 +3,8 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or CslibFrontierTests/.
+2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test libraries
+   (CslibFrontierTests/, CslibFrontierKiCadTests/).
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -44,11 +45,14 @@ Checks enforced by default (see AGENTS.md):
    link, including each `[#N]`, is written inline. Each top-level entry has no nested bullets
    and at most `ROADMAP_ENTRY_MAX` characters of Markdown (a link counts as its text), which
    keeps status and progress notes on issues, where the file says they belong.
+9. (Default selection or `--check-metadata`.) `AGENTS.md` is at most `AGENTS_MAX_BYTES` bytes
+   after `CRLF`→`LF` normalization (matching the committed Git blob across LF and CRLF checkouts),
+   since some agent clients load only that much of it.
 
 Opt-in heuristic checks:
-9. (`--check-simp`) Flag non-terminal bare `simp` tactics in `-- upstream: candidate` modules
+10. (`--check-simp`) Flag non-terminal bare `simp` tactics in `-- upstream: candidate` modules
    under CslibFrontier/.
-10. (`--max-lines N`) Flag Lean files exceeding N lines.
+11. (`--max-lines N`) Flag Lean files exceeding N lines.
 """
 
 from __future__ import annotations
@@ -91,6 +95,7 @@ SET_OPTION_RE = re.compile(r"\bset_option\s+(maxHeartbeats|maxRecDepth)\b(?:\s+\
 HEARTBEAT_VALUE_RE = re.compile(r"\bset_option\s+maxHeartbeats\b\s*([^\s;,)]+)?")
 DEFAULT_MAX_HEARTBEATS = 200000
 HEARTBEAT_ALLOWLIST = ROOT / "scripts" / "heartbeat_allowlist.txt"
+AGENTS_MAX_BYTES = 32 * 1024
 # cslib pads some keys with spaces.
 BIB_KEY_RE = re.compile(r"^@\w+\s*\{\s*([^,\s]+)\s*,", re.M)
 
@@ -687,6 +692,19 @@ def check_roadmap(text: str, rel: str = "ROADMAP.md") -> list[str]:
 _WORKER_STATE: dict[str, object] = {}
 
 
+def check_agents_size(path: pathlib.Path = ROOT / "AGENTS.md") -> list[str]:
+    """Check 9: `AGENTS.md` fits in what the most limited agent clients load.
+
+    Line endings are normalized (`CRLF` to `LF`) before measuring so the check matches the
+    committed Git blob consistently across LF and CRLF checkouts.
+    """
+    size = len(path.read_bytes().replace(b"\r\n", b"\n"))
+    if size <= AGENTS_MAX_BYTES:
+        return []
+    return [f"AGENTS.md: {size} LF-normalized bytes exceeds the {AGENTS_MAX_BYTES}-byte limit; "
+            "shorten it and move detail to `policy/`"]
+
+
 def _init_worker(
     root: pathlib.Path,
     check_simp: bool,
@@ -793,7 +811,8 @@ def main() -> int:
     elif args.check_metadata:
         targets = []
     else:
-        targets = [ROOT / "CslibFrontier", ROOT / "CslibFrontierTests"]
+        targets = [ROOT / "CslibFrontier", ROOT / "CslibFrontierTests",
+                   ROOT / "CslibFrontierKiCadTests"]
 
     bibliography = (ROOT / "references.bib").read_text(encoding="utf-8")
     heartbeat_caps = load_heartbeat_allowlist()
@@ -810,6 +829,7 @@ def main() -> int:
         errors += check_heartbeat_allowlist_stale(heartbeat_caps)
     if not args.paths or args.check_metadata:
         errors += check_bibliography(bibliography)
+        errors += check_agents_size()
         for roadmap in roadmap_files():
             errors += check_roadmap(roadmap.read_text(encoding="utf-8"),
                                     roadmap.relative_to(ROOT).as_posix())

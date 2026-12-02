@@ -30,7 +30,7 @@ def echoFamily (_ x : List Bool) : List Bool := x
 
 theorem echoFamily_polyTime :
     ComputableInPolyTime (fun p : List Bool × List Bool => echoFamily p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   dsimp [echoFamily]
   polytime
 
@@ -61,7 +61,7 @@ def zeroCIAdversary : CIAdversary :=
 theorem isOraclePPT_zeroCIAdversary : IsOraclePPT encBits zeroCIAdversary := by
   have hrep : ComputableInPolyTime
       (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encPair encUnary encBits) encBits := by polytime
+      (encProd encUnary encBits) encBits := by polytime
   exact hrep.isPPTOn.isOraclePPTOn.isOraclePPT
 
 theorem isQueryBounded_zeroCIAdversary (n : ℕ) :
@@ -91,13 +91,13 @@ theorem echoPrfMAC_tag_length_le (n : ℕ) (km : List Bool)
 -- decrypt to the same plaintext under `echoPrfEtM.tailFallback`.
 example :
     echoPrfEtM.tailFallback.decrypt 2
-      (encPair encBits encBits ([true, false], [false, true, true, false]))
-      (encPair encBits encBits
+      (encProd encBits encBits ([true, false], [false, true, true, false]))
+      (encProd encBits encBits
         ([true, false, false, true], [true, false, false, true])) =
       some [true, true] ∧
     echoPrfEtM.tailFallback.decrypt 2
-      (encPair encBits encBits ([true, false], [false, true, true, false]))
-      (false :: encPair encBits encBits
+      (encProd encBits encBits ([true, false], [false, true, true, false]))
+      (false :: encProd encBits encBits
         ([true, false, false, true], [true, false, false, true])) =
       some [true, true] := by
   exact ⟨rfl, rfl⟩
@@ -119,17 +119,17 @@ example :
       [false, false, false, true] = false := by
   exact ⟨rfl, rfl, rfl⟩
 
--- `echoPrfEtMRedundant.decrypt` accepts both the honest ciphertext `encPair (c, tag)` and its
--- tag-prepended maul `encPair (c, false :: tag)`.
+-- `echoPrfEtMRedundant.decrypt` accepts both the honest ciphertext `encProd (c, tag)` and its
+-- tag-prepended maul `encProd (c, false :: tag)`.
 example :
     echoPrfEtMRedundant.decrypt 2
-      (encPair encBits encBits ([true, false], [false, true, true, false]))
-      (encPair encBits encBits
+      (encProd encBits encBits ([true, false], [false, true, true, false]))
+      (encProd encBits encBits
         ([true, false, false, true], [true, false, false, true])) =
       some [true, true] ∧
     echoPrfEtMRedundant.decrypt 2
-      (encPair encBits encBits ([true, false], [false, true, true, false]))
-      (encPair encBits encBits
+      (encProd encBits encBits ([true, false], [false, true, true, false]))
+      (encProd encBits encBits
         ([true, false, false, true], [false, true, false, false, true])) =
       some [true, true] := by
   exact ⟨rfl, rfl⟩
@@ -235,17 +235,17 @@ example (n : ℕ) :
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
     obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
     change ct ∈ (ProbComp.eval ((encryptThenMAC echoPrfCipher echoPrfMAC hctLen).encrypt n
-      (encPair encBits encBits (ke, km)) m)).support at hct
+      (encProd encBits encBits (ke, km)) m)).support at hct
     simp only [encryptThenMAC, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
     obtain ⟨c, hc, tag, htag, rfl⟩ := hct
-    rw [unframe_encPair_encBits] at hc
-    rw [dropFrame_encPair_encBits] at htag
+    rw [undelimit_encProd_encBits] at hc
+    rw [dropDelimited_encProd_encBits] at htag
     have hcLen : c.length = 2 * n :=
       prfCipher_ciphertext_length echoFamily echoFamily_polyTime echoFamily_length n ke hke m hm
         c hc
     have htagLen := echoPrfMAC_tag_length_le n km hkm c hcLen tag htag
-    simp only [length_encPair, encBits_apply, hcLen]
+    simp only [length_encProd, encBits_apply, hcLen]
     omega
   exact ⟨echoPrfEtM.eval_ciOneTimeGame_tailFallback_prependFalseBitCIAdversary
       false (fun m => 6 * m + 2) n hct,
@@ -297,15 +297,15 @@ example (n : ℕ) :
     obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
     change ct ∈ (ProbComp.eval
       ((encryptThenMAC echoPrfCipher echoPrfMAC.redundantTag hctLen).encrypt n
-        (encPair encBits encBits (ke, km)) m)).support at hct
+        (encProd encBits encBits (ke, km)) m)).support at hct
     simp only [encryptThenMAC, MACScheme.redundantTag, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
     obtain ⟨c, hc, tag, htag, rfl⟩ := hct
-    rw [unframe_encPair_encBits] at hc
-    rw [dropFrame_encPair_encBits] at htag
+    rw [undelimit_encProd_encBits] at hc
+    rw [dropDelimited_encProd_encBits] at htag
     have hcLen : c.length = 2 * n := hctLen n ke hke m hm c hc
     have htagLen : tag.length ≤ 2 * n := htag_le km hkm c hcLen tag htag
-    simp only [length_encPair, encBits_apply, hcLen]
+    simp only [length_encProd, encBits_apply, hcLen]
     omega
   exact ⟨echoPrfMAC.eval_sufOneTimeGame_redundantTag_redundantTagForger (fun m => 2 * m) n htag_le,
     echoPrfMAC.eval_sufCmaGame_redundantTag_redundantTagForger (fun m => 2 * m) n htag_le,

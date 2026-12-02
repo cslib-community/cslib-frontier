@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Stateful oracle substitution with bounded state growth
@@ -47,6 +48,9 @@ programs.
 
 ## Main results
 
+* `Cslib.Probability.IsOraclePPTOn.run_interpret_preprocess_open_of_budget`: open stateful
+  substitution under a caller-supplied query budget, with an invariant that may track the number
+  of calls so far and per-call state growth polynomial in the caller.
 * `Cslib.Probability.IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`,
   `Cslib.Probability.IsOraclePPTOn.run_interpret_preprocess_of_bounded_growth`: open and closed
   stateful substitution under polynomially bounded additive state growth, without a user-supplied
@@ -169,11 +173,10 @@ private theorem runWith_cappedHandler_eq {β : Type}
         OracleComp.interpret
           (OracleComp.sumHandler
             (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-            (budgetHandler handler cap a)) program := by
-    refine OracleComp.QueriesSatisfy.interpret_congr hsat fun q hq => ?_
-    cases q with
-    | inl n => rfl
-    | inr req => exact cappedHandler_eq_budgetHandler handler cap a hq
+            (budgetHandler handler cap a)) program :=
+    OracleComp.QueriesSatisfy.interpret_congr hsat fun
+      | .inl _, _ => rfl
+      | .inr _, hq => cappedHandler_eq_budgetHandler handler cap a hq
   rw [ProbOracleComp.runWith_map, hinterp, ProbOracleComp.runWith_run_interpret,
     ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_eq_run_interpret,
     ProbOracleComp.runWith_eq_run_interpret]
@@ -189,33 +192,113 @@ private theorem runWith_cappedHandler_eq {β : Type}
     h₁ h₂ (fun _ => PMF.pure ()) rep inv (fun r st h => by dsimp [inv] at h ⊢; omega)
     (fun rem q st hinv => by
       obtain ⟨⟨s, k⟩, ext'⟩ := st
-      have hk : k < cap a := by dsimp [inv] at hinv; omega
       have hbud : budgetHandler handler cap a q (s, k) =
-          (fun result => (result.1, (result.2, k + 1))) <$> handler a q s := by
-        simp [budgetHandler, hk]
+          (fun result => (result.1, (result.2, k + 1))) <$> handler a q s :=
+        ite_eq_left (by dsimp [inv] at hinv; omega)
       refine ⟨?_, fun ans st' hmem => ?_⟩
       · simp only [h₁, h₂, hbud, ProbOracleComp.runWith_map, PMF.map_comp, PMF.pure_bind,
           PMF.bind_map, PMF.pure_map, Prod.map, Function.comp_def, rep]
         exact PMF.bind_pure_comp _ _
       · simp only [h₁, hbud, ProbOracleComp.runWith_map, PMF.map_comp, Function.comp_def,
-          Prod.map] at hmem
-        simp only [PMF.mem_support_map_iff] at hmem
+          Prod.map, PMF.mem_support_map_iff] at hmem
         obtain ⟨⟨⟨r, s''⟩, ext''⟩, -, heq⟩ := hmem
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-        dsimp only [inv] at hinv ⊢
-        omega)
+        cases heq
+        dsimp only [inv] at hinv ⊢; omega)
     hq (s := ((init, 0), ext)) (by dsimp [inv]; omega)).1
   simp only [PMF.pure_bind, rep] at hsim
   have hmap := congrArg (PMF.map fun ⟨_, res, s', ext'⟩ => ((res, s'), ext')) hsim
   simp only [PMF.map_bind, PMF.pure_map, PMF.map_comp, Function.comp_def, h₁, h₂] at hmap
-  rw [show (fun x : β × (State × ℕ) × ExtState =>
-        PMF.pure ((x.1, x.2.1.1), x.2.2)) =
-      PMF.pure ∘ fun x : β × (State × ℕ) × ExtState => ((x.1, x.2.1.1), x.2.2) from rfl,
-    PMF.bind_pure_comp] at hmap
   simp only [PMF.map_comp, Function.comp_def, Prod.map, id_eq]
-  exact hmap
+  exact (PMF.bind_pure_comp _ _).symm.trans hmap
 
 end Helpers
+
+/-- Library infrastructure (no cited result): open stateful substitution under a caller-supplied
+budget. When `budget` bounds both the number and the length of the external queries of
+`program (prepare a)`, an invariant may track the number `k` of calls made so far and the
+precondition may use `k < budget a` and the request bound, so each call need only add encoded state
+polynomially bounded in the caller. Capping the handler at `budget` reduces the certificate to
+`Cslib.Probability.IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded`, and query-bounded
+simulation shows that the cap never triggers. -/
+theorem IsOraclePPTOn.run_interpret_preprocess_open_of_budget
+    {Operation External α β Caller State : Type} [DecidableEq Operation] [DecidableEq External]
+    {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
+    {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
+    {program : α → WordOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → State →
+      WordOracleComp External (List Bool × State)}
+    {prepare : Caller → α} {initial : Caller → State} {budget growth : Caller → ℕ}
+    (hprogram : IsOraclePPTOn source output program)
+    (hprepare : ComputableInPolyTime prepare input source)
+    (hhandler : IsOraclePPTOn (encHandlerCall input operationEncoding stateEncoding)
+      (encPair encBits stateEncoding)
+      (fun ⟨caller, request, state⟩ => handler caller request state))
+    (hinitial : ComputableInPolyTime initial input stateEncoding)
+    (hbudget : ComputableInPolyTime budget input encUnary)
+    (hbounded : ∀ a, (program (prepare a)).IsQueryBounded (budget a))
+    (hsatisfy : ∀ a, (program (prepare a)).QueriesSatisfy fun request =>
+      request.2.length ≤ budget a)
+    (invariant : Caller → ℕ → State → Prop) (hinit : ∀ a, invariant a 0 (initial a))
+    (hgrowth : PolyBounded (fun a => (input a).length) growth)
+    (hpreserve : ∀ a k request state, k < budget a → request.2.length ≤ budget a →
+      invariant a k state → ∀ result ∈ OracleComp.support (handler a request state),
+        invariant a (k + 1) result.2 ∧
+        (stateEncoding result.2).length ≤ (stateEncoding state).length + growth a) :
+    IsOraclePPTOn input (encPair output stateEncoding) (fun a =>
+      (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
+        (program (prepare a))).run (initial a)) := by
+  have : Finite Operation := hprogram.finite_operations
+  let _ : Fintype Operation := Fintype.ofFinite Operation
+  let opMax : ℕ := Finset.univ.sup fun op : Operation => (operationEncoding op).length
+  have hopMax (op : Operation) : (operationEncoding op).length ≤ opMax :=
+    Finset.le_sup (f := fun op : Operation => (operationEncoding op).length) (Finset.mem_univ op)
+  obtain ⟨rC, rD, hr_bound⟩ := hhandler.length_le
+  let maxState (a : Caller) : ℕ := (stateEncoding (initial a)).length + budget a * growth a
+  let R (a : Caller) : ℕ :=
+    rC * (2 * (input a).length + 4 * opMax + 2 * budget a + maxState a + 9) ^ rD
+  let resources' (a : Caller) (_ : List Bool) : ℕ := R a + (2 * growth a + 1)
+  have hres'_poly : PolyBounded (fun pair : Caller × List Bool =>
+      (encPair input encBits pair).length) (fun pair => resources' pair.1 pair.2) := by
+    growth_poly
+  let inv' (a : Caller) (sk : State × ℕ) : Prop :=
+    invariant a sk.2 sk.1 ∧ sk.2 ≤ budget a ∧
+      (stateEncoding sk.1).length ≤ (stateEncoding (initial a)).length + sk.2 * growth a
+  have hcapped := isOraclePPTOn_cappedHandler hhandler hbudget
+  have hsub := hprogram.run_interpret_preprocess_open_of_polyBounded hprepare hcapped
+    (hinitial.prod (.const 0)) inv'
+    (fun a => ⟨hinit a, Nat.zero_le _, by simp⟩)
+    hres'_poly
+    (fun a request ⟨s, k⟩ ⟨hinv, hkQ, hlen⟩ result hresult => by
+      by_cases hguard : k < budget a ∧ request.2.length ≤ budget a
+      · rw [cappedHandler, ite_eq_left hguard, OracleComp.mem_supportWith_map_iff] at hresult
+        obtain ⟨res, hres, rfl⟩ := hresult
+        obtain ⟨hinv', hgro⟩ := hpreserve a k request s hguard.1 hguard.2 hinv res hres
+        have hstepLen : (stateEncoding res.2).length ≤
+            (stateEncoding (initial a)).length + (k + 1) * growth a := by
+          simpa only [Nat.add_mul, Nat.one_mul, Nat.add_assoc] using
+            hgro.trans (Nat.add_le_add_right hlen _)
+        have hsBound : (stateEncoding s).length ≤ maxState a :=
+          hlen.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hkQ) _)
+        obtain ⟨ExtState, oracle, ext, ext', hmem⟩ := ProbOracleComp.mem_support_iff_exists.mp hres
+        rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
+        have hresLen := hr_bound (a, request, s) ExtState oracle ext ext' res hmem
+        have hop := hopMax request.1
+        have hrepBound : res.1.length ≤ R a := by
+          refine (le_trans ?_ hresLen).trans (Nat.mul_le_mul_left rC (Nat.pow_le_pow_left ?_ _)) <;>
+          · simp only [encHandlerCall, length_encPair, encBits_apply]; omega
+        have hstateEnc :
+            (encPair stateEncoding encUnary (res.2, k + 1)).length ≤
+              (encPair stateEncoding encUnary (s, k)).length + resources' a request.2 := by
+          simp only [length_encPair, encUnary_apply, List.length_replicate, resources']; omega
+        exact ⟨⟨hinv', hguard.1, hstepLen⟩, hrepBound.trans (Nat.le_add_right _ _), hstateEnc⟩
+      · rw [cappedHandler, ite_eq_right hguard] at hresult
+        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
+        exact ⟨⟨hinv, hkQ, hlen⟩, Nat.zero_le _, Nat.le_add_right _ _⟩)
+  exact (hsub.map (f := fun ⟨res, sk⟩ => (res, sk.1)) (by fun_prop)).congr
+    fun a ExtState oracle ext =>
+      runWith_cappedHandler_eq a (hbounded a) (hsatisfy a) oracle ext
 
 /-- Library infrastructure (no cited result): open stateful substitution when each call adds encoded
 state polynomially bounded in the caller and request alone. Because the outer program's query
@@ -223,7 +306,7 @@ bound caps both the number of calls and every request length, the handler's enco
 polynomially bounded in the caller's input along every execution, and `IsOraclePPTOn.length_le`
 together with `ProbOracleComp.mem_support_iff_exists` gives a uniform polynomial bound on all
 replies, reducing the certificate to
-`Cslib.Probability.IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded`. -/
+`Cslib.Probability.IsOraclePPTOn.run_interpret_preprocess_open_of_budget`. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     {Operation External α β Caller State : Type} [DecidableEq Operation] [DecidableEq External]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
@@ -255,94 +338,17 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
   let Q (a : Caller) : ℕ := qC * ((source (prepare a)).length + 1) ^ qD
   have hword : ComputableInPolyTime (fun a => source (prepare a)) input encBits :=
     hprepare.of_enc_eq (fun _ => rfl)
-  have hQ : ComputableInPolyTime Q input encUnary := by
-    have hclock : ComputableInPolyTime (fun n => qC * (n + 1) ^ qD) encUnary encUnary := by
-      fun_prop
-    exact hclock.comp (ComputableInPolyTime.length_bits.comp hword)
-  have hQ_poly : PolyBounded (fun a => (input a).length) Q := by
-    simpa only [encUnary_apply, List.length_replicate] using hQ.polyBounded_length
   obtain ⟨gC, gD, hg_bound⟩ := hgrowth.exists_le
   let G (a : Caller) : ℕ := gC * (2 * (input a).length + Q a + 2) ^ gD
-  have hG_poly : PolyBounded (fun a => (input a).length) G :=
-    (PolyBounded.const gC).mul
-      (((((PolyBounded.const 2).mul .self).add hQ_poly).add (.const 2)).pow gD)
-  have hG_le (a : Caller) {w : List Bool} (hw : w.length ≤ Q a) : growth a w ≤ G a := by
-    have h := hg_bound (a, w)
-    simp only [length_encPair, encBits_apply] at h
-    exact h.trans (Nat.mul_le_mul_left gC
-      (Nat.pow_le_pow_left (by omega) gD))
-  have : Finite Operation := hprogram.finite_operations
-  let _ : Fintype Operation := Fintype.ofFinite Operation
-  let opMax : ℕ := Finset.univ.sup fun op : Operation => (operationEncoding op).length
-  have hopMax (op : Operation) : (operationEncoding op).length ≤ opMax :=
-    Finset.le_sup (f := fun op : Operation => (operationEncoding op).length) (Finset.mem_univ op)
-  obtain ⟨rC, rD, hr_bound⟩ := hhandler.length_le
-  let maxState (a : Caller) : ℕ := (stateEncoding (initial a)).length + Q a * G a
-  have hmaxState_poly : PolyBounded (fun a => (input a).length) maxState :=
-    hinitial.polyBounded_length.add (hQ_poly.mul hG_poly)
-  let R (a : Caller) : ℕ :=
-    rC * (2 * (input a).length + 4 * opMax + 2 * Q a + maxState a + 9) ^ rD
-  have hR_poly : PolyBounded (fun a => (input a).length) R :=
-    (PolyBounded.const rC).mul
-      (((((((PolyBounded.const 2).mul .self).add (.const (4 * opMax))).add
-        ((PolyBounded.const 2).mul hQ_poly)).add hmaxState_poly).add (.const 9)).pow rD)
-  let resources' (a : Caller) (_ : List Bool) : ℕ := R a + (2 * G a + 1)
-  have hres'_caller : PolyBounded (fun a => (input a).length) (fun a => resources' a []) :=
-    hR_poly.add (((PolyBounded.const 2).mul hG_poly).add (.const 1))
-  have hres'_poly : PolyBounded (fun pair : Caller × List Bool =>
-      (encPair input encBits pair).length) (fun pair => resources' pair.1 pair.2) :=
-    (hres'_caller.comp (PolyBounded.self.mono fun pair => by
-      simp only [length_encPair, encBits_apply]
-      omega)).mono fun _ => le_rfl
-  let inv' (a : Caller) (sk : State × ℕ) : Prop :=
-    invariant a sk.1 ∧ sk.2 ≤ Q a ∧
-      (stateEncoding sk.1).length ≤ (stateEncoding (initial a)).length + sk.2 * G a
-  have hcapped := isOraclePPTOn_cappedHandler hhandler hQ
-  have hsub := hprogram.run_interpret_preprocess_open_of_polyBounded hprepare hcapped
-    (hinitial.prod (.const 0)) inv'
-    (fun a => ⟨hinit a, Nat.zero_le _, by simp⟩)
-    hres'_poly
-    (fun a request ⟨s, k⟩ ⟨hinv, hkQ, hlen⟩ result hresult => by
-      by_cases hguard : k < Q a ∧ request.2.length ≤ Q a
-      · rw [cappedHandler, ite_eq_left hguard, OracleComp.mem_supportWith_map_iff] at hresult
-        obtain ⟨res, hres, rfl⟩ := hresult
-        obtain ⟨hinv', hgro⟩ := hpreserve a request s hinv res hres
-        have hG := hG_le a hguard.2
-        have hstepLen : (stateEncoding res.2).length ≤
-            (stateEncoding (initial a)).length + (k + 1) * G a := by
-          simpa only [Nat.add_mul, Nat.one_mul, Nat.add_assoc] using
-            (hgro.trans (Nat.add_le_add_left hG _)).trans (Nat.add_le_add_right hlen _)
-        have hsBound : (stateEncoding s).length ≤ maxState a :=
-          hlen.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hkQ) _)
-        obtain ⟨ExtState, oracle, ext, ext', hmem⟩ := ProbOracleComp.mem_support_iff_exists.mp hres
-        rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-        have hresLen := hr_bound (a, request, s) ExtState oracle ext ext' res hmem
-        have hop := hopMax request.1
-        have hcallLen :
-            (encHandlerCall input operationEncoding stateEncoding (a, request, s)).length ≤
-              2 * (input a).length + 4 * opMax + 2 * Q a + maxState a + 8 := by
-          simp only [encHandlerCall, length_encPair, encBits_apply]
-          omega
-        have hrep : res.1.length ≤ (encPair encBits stateEncoding res).length := by
-          simp only [length_encPair, encBits_apply]
-          omega
-        have hrepBound : res.1.length ≤ R a :=
-          hrep.trans (hresLen.trans (Nat.mul_le_mul_left rC
-            (Nat.pow_le_pow_left (by omega) rD)))
-        have hstateEnc :
-            (encPair stateEncoding encUnary (res.2, k + 1)).length ≤
-              (encPair stateEncoding encUnary (s, k)).length + resources' a request.2 := by
-          simp only [length_encPair, encUnary_apply, List.length_replicate]
-          have hadd := hgro.trans (Nat.add_le_add_left hG _)
-          dsimp only [resources']
-          omega
-        exact ⟨⟨hinv', hguard.1, hstepLen⟩, hrepBound.trans (Nat.le_add_right _ _), hstateEnc⟩
-      · rw [cappedHandler, ite_eq_right hguard] at hresult
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
-        exact ⟨⟨hinv, hkQ, hlen⟩, Nat.zero_le _, Nat.le_add_right _ _⟩)
-  exact (hsub.map (f := fun ⟨res, sk⟩ => (res, sk.1)) (by fun_prop)).congr
-    fun a ExtState oracle ext =>
-      runWith_cappedHandler_eq a (hqb (prepare a)).1 (hqb (prepare a)).2 oracle ext
+  refine hprogram.run_interpret_preprocess_open_of_budget hprepare hhandler hinitial
+    (budget := Q) (growth := G) (by dsimp only [Q]; fun_prop) (fun a => (hqb (prepare a)).1)
+    (fun a => (hqb (prepare a)).2) (fun a _ => invariant a) hinit (by growth_poly)
+    fun a _ request state _ hw hinv result hresult => ?_
+  refine (hpreserve a request state hinv result hresult).imp_right fun h => h.trans ?_
+  refine Nat.add_le_add_left ((hg_bound (a, request.2)).trans ?_) _
+  dsimp only [G]
+  gcongr gC * ?_ ^ gD
+  simp only [length_encPair, encBits_apply]; omega
 
 section Wrappers
 
@@ -371,20 +377,13 @@ theorem IsOraclePPTOn.run_interpret_preprocess_of_bounded_growth
     IsPPTOn input (encPair output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (handler a))
-        (program (prepare a))).run (initial a)) := by
-  refine ((hprogram.run_interpret_preprocess_open_of_bounded_growth (External := Empty)
+        (program (prepare a))).run (initial a)) :=
+  ((hprogram.run_interpret_preprocess_open_of_bounded_growth (External := Empty)
     (handler := fun a req state => ProbOracleComp.sample (handler a req state))
     hprepare hhandler.isOraclePPTOn hinitial invariant hinit hgrowth
     fun a req state hstate result hresult => hpreserve a req state hstate result
-      ((ProbOracleComp.support_sample _).subset hresult)).congr fun a _ _ _ => ?_).isPPTOn
-  rw [ProbOracleComp.sample_run_interpret]
-
-private theorem polyBounded_caller {Caller : Type} {input : Caller ↪ List Bool}
-    {bound : Caller → ℕ} (hbound : PolyBounded (fun a => (input a).length) bound) :
-    PolyBounded (fun pair : Caller × List Bool => (encPair input encBits pair).length)
-      fun ⟨a, _⟩ => bound a :=
-  hbound.comp (PolyBounded.self.mono fun pair => by
-    simp only [length_encPair, encBits_apply]; omega)
+      ((ProbOracleComp.support_sample _).subset hresult)).congr
+    fun _ _ _ _ => by rw [ProbOracleComp.sample_run_interpret]).isPPTOn
 
 /-- Open stateful substitution when every encoded state is bounded by a polynomial `bound` in the
 caller alone, requiring no invariant, growth allowance, or support case split. -/
@@ -405,7 +404,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_state_le
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
         (program (prepare a))).run (initial a)) :=
   hprogram.run_interpret_preprocess_open_of_bounded_growth hprepare hhandler hinitial
-    (fun _ _ => True) (fun _ => trivial) (growth := fun a _ => bound a) (polyBounded_caller hbound)
+    (fun _ _ => True) (fun _ => trivial) (growth := fun a _ => bound a) (by growth_poly)
     fun a _ _ _ result _ => ⟨trivial, (hstate a result.2).trans (Nat.le_add_left _ _)⟩
 
 /-- Closed `ProbComp` stateful substitution when every encoded state is bounded by a polynomial
@@ -426,7 +425,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess_of_state_le
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) (handler a))
         (program (prepare a))).run (initial a)) :=
   hprogram.run_interpret_preprocess_of_bounded_growth hprepare hhandler hinitial
-    (fun _ _ => True) (fun _ => trivial) (growth := fun a _ => bound a) (polyBounded_caller hbound)
+    (fun _ _ => True) (fun _ => trivial) (growth := fun a _ => bound a) (by growth_poly)
     fun a _ _ _ result _ => ⟨trivial, (hstate a result.2).trans (Nat.le_add_left _ _)⟩
 
 /-- Running an oracle-PPT program via `ProbOracleComp.run` against an efficient memoryless

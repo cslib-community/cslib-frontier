@@ -7,8 +7,10 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.AcceptCount
 public import CslibFrontier.Computability.Complexity.FineGrained.Exponents
 public import CslibFrontier.Computability.Complexity.FineGrained.SparsificationRounds
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingSearch
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingPolyTime
@@ -41,9 +43,9 @@ p. 44) by *"repeatedly splitting a formula into two cases. Both children use the
 and every satisfying assignment of the parent satisfies exactly one child."*
 
 Given a formula `φ : CNF ℕ` with `n = φ.numVars` occurring variables, the search maintains a state
-`(n, (stk, acc))` (`CountingSparsify.State`, with `n` in unary and `acc` in binary capped at
+`⟨n, stk, acc⟩` (`CountingSparsify.State`, with `numVars = n` in unary and `acc` in binary capped at
 `2 ^ n`):
-* Starting from `init k φ = (φ.distinctVars.length, ([root k φ], 0))` (where `root k φ` is
+* Starting from `init k φ = ⟨φ.distinctVars.length, [root k φ], 0⟩` (where `root k φ` is
   `countingNormalize φ` if `φ` has clause width at most `k` and `[[]]` otherwise), each step
   (`CountingSparsify.step`) inspects the top formula `ψ` of `stk`.
 * If `ψ` is sparse (`isSparse (countingThreshold M) K ψ = true`), it pops `ψ`, runs a leaf model
@@ -101,6 +103,11 @@ parameter uniformity and the native subexponential counting endpoint remain sepa
   the same invariant-restricted correctness contract for declared-variable counting, with either
   occurring-variable or declared-variable leaf counts. These are semantic extensions; native
   totality and resource certificates remain separate requirements.
+* `Cslib.Complexity.CountingSparsify.acceptCount_search_error_le` and
+  `Cslib.Complexity.CountingSparsify.acceptCount_search_pos_error_le`: shared-seed error bounds
+  for exact model counting and for detecting satisfiability by testing the result for positivity.
+* `Cslib.Complexity.CountingSparsify.searchDeclaredWith_pos_iff_of_normalized`: search
+  positivity is a satisfiability test when the leaf routine only detects satisfiability.
 * `Cslib.Complexity.CountingSparsify.exists_computableInO_search`: native `ComputableInO ... T T`
   time-and-space transfer certificate for `CountingSparsify.search`.
 * `Cslib.Complexity.CountingSparsify.exists_computableInO_search_polySpace`: the same time envelope
@@ -114,6 +121,7 @@ parameter uniformity and the native subexponential counting endpoint remain sepa
 
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Section 6.4,
   Lemma 6.3 and Proposition 6.4 (pp. 43–44) and Appendix A (pp. 44–47).
+* [MITHardnessGroup2026SH], v2, §2.2, Corollary 2.3.
 -/
 
 @[expose] public section
@@ -130,14 +138,25 @@ open Sparsify (rounds computableInPolyTime_rounds length_encNat_rounds rounds_ad
 
 /-! ### The counting-sparsification search -/
 
-/-- The states of the counting-sparsification search: the declared variable count `n` (in unary),
-a stack of formulas, and a binary accumulator capped at `2 ^ n`. -/
-abbrev State : Type := ℕ × (List (CNF ℕ) × ℕ)
+/-- A state of the counting-sparsification search: the declared (occurring) variable count
+`numVars` (encoded in unary), the stack of formulas `stack`, and the binary accumulator `acc`
+capped at `2 ^ numVars`. -/
+structure State where
+  /-- Number of variables retained from the root formula (encoded in unary). -/
+  numVars : ℕ
+  /-- Active depth-first stack of formulas still to process. -/
+  stack : List (CNF ℕ)
+  /-- Accumulated model count, capped at `2 ^ numVars`. -/
+  acc : ℕ
+  deriving DecidableEq, Repr, Inhabited
 
-/-- States encoded as framed tuples, with the declared variable count in unary and the accumulator
-in binary. -/
-abbrev encState : State ↪ List Bool :=
-  encPair encUnary (encPair (encList encCNF) encNat)
+/-- Encodes `CountingSparsify.State` with `numVars` in unary, `stack` as a framed list of CNFs,
+and `acc` in binary; encoded words match
+`encPair encUnary (encPair (encList encCNF) encNat)`. -/
+enc_structure encState : State where
+  numVars : encUnary,
+  stack : (encList encCNF),
+  acc : encNat
 
 /-- Weight a leaf's occurring-variable model count `c` by `2 ^ (n - ψ.numVars)` for the unused
 declared variables. -/
@@ -145,21 +164,24 @@ def leafWeight (n : ℕ) (ψ : CNF ℕ) (c : ℕ) : ℕ :=
   2 ^ (n - ψ.distinctVars.length) * c
 
 /-- Update the search state when the top of the stack is a sparse leaf with occurring-variable
-count `c`, popping the leaf and adding its weighted count (capped at `2 ^ s.1`). -/
+count `c`, popping the leaf and adding its weighted count (capped at `2 ^ s.numVars`). -/
 def leafUpdate (s : State) (c : ℕ) : State :=
-  (s.1, (s.2.1.tail, min (2 ^ s.1) (s.2.2 + leafWeight s.1 (s.2.1.headD []) c)))
+  ⟨s.numVars, s.stack.tail,
+    min (2 ^ s.numVars) (s.acc + leafWeight s.numVars (s.stack.headD []) c)⟩
 
 /-- One step of the depth-first search of the counting-sparsification tree, for threshold base `M`
 and width `K`: a sparse formula on top of the stack is popped and weighted by `leafWeight` applied
 to the leaf counter `g`; any other formula on top is replaced by its two counting children
 (`countingNext`). -/
 def step (M K : ℕ) (g : CNF ℕ → ℕ) (s : State) : State :=
-  if s.2.1.isEmpty then s
-  else if isSparse (countingThreshold M) K (s.2.1.headD []) then
-    leafUpdate s (g (s.2.1.headD []))
+  if s.stack.isEmpty then s
+  else if isSparse (countingThreshold M) K (s.stack.headD []) then
+    leafUpdate s (g (s.stack.headD []))
   else
-    (s.1, (countingNext (countingThreshold M) K (s.2.1.headD []) false ::
-      countingNext (countingThreshold M) K (s.2.1.headD []) true :: s.2.1.tail, s.2.2))
+    ⟨s.numVars,
+      countingNext (countingThreshold M) K (s.stack.headD []) false ::
+        countingNext (countingThreshold M) K (s.stack.headD []) true :: s.stack.tail,
+      s.acc⟩
 
 /-- The root of the counting-sparsification search: the nontautological normal form
 (`countingNormalize`) of a formula of width `k`, and the unsatisfiable formula `[[]]` otherwise. -/
@@ -168,12 +190,12 @@ def root (k : ℕ) (φ : CNF ℕ) : CNF ℕ :=
 
 /-- The initial state of the counting-sparsification search on `φ`. -/
 def init (k : ℕ) (φ : CNF ℕ) : State :=
-  (φ.distinctVars.length, ([root k φ], 0))
+  ⟨φ.distinctVars.length, [root k φ], 0⟩
 
 /-- **The counting-sparsification search**: run `step M K g` for `rounds B φ` rounds from
 `init k φ`, and report the accumulated model count. -/
 def search (M K k B : ℕ) (g : CNF ℕ → ℕ) (φ : CNF ℕ) : ℕ :=
-  ((step M K g)^[rounds B φ] (init k φ)).2.2
+  ((step M K g)^[rounds B φ] (init k φ)).acc
 
 /-! ### Agreement with the depth-first tree search -/
 
@@ -186,41 +208,34 @@ abbrev rule : CountingBranchingRule (countingThreshold M) ℕ {ψ : CNF ℕ // C
 include hM hK in
 private theorem step_map (g : CNF ℕ → ℕ) (n : ℕ)
     (stk : List {ψ : CNF ℕ // CountingNormalized K ψ}) (acc : ℕ) :
-    step M K g (n, (stk.map Subtype.val, acc)) =
-      (n, Prod.map (List.map Subtype.val) id
-        ((rule hM hK).tree.searchStep (fun acc t => min (2 ^ n) (acc + leafWeight n t.1 (g t.1)))
-          (stk, acc))) := by
+    step M K g ⟨n, stk.map Subtype.val, acc⟩ =
+      let p := (rule hM hK).tree.searchStep
+        (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val)))
+        (stk, acc)
+      ⟨n, p.1.map Subtype.val, p.2⟩ := by
   cases stk with
   | nil => rfl
   | cons s rest =>
-    have hiff := isSparse_eq_true_iff (one_le_countingThreshold hM) s.2.toNormalized
-    by_cases hs : ClauseSet.Sparsification.Sparse (countingThreshold M) s.1.toClauseSet
-    · have hs' : isSparse (countingThreshold M) K s.1 = true := hiff.mpr hs
-      simp [step, leafUpdate, BinaryBranching.searchStep, hs, hs', rule,
-        CNF.Sparsification.countingRule]
-    · have hs' : isSparse (countingThreshold M) K s.1 = false := by
-        simpa using fun h => hs (hiff.mp h)
-      simp [step, BinaryBranching.searchStep, hs, hs', rule,
+    have hiff := isSparse_eq_true_iff (one_le_countingThreshold hM) s.property.toNormalized
+    cases hsp : isSparse (countingThreshold M) K s.val <;>
+      simp [step, leafUpdate, BinaryBranching.searchStep, ← hiff, hsp, rule,
         CNF.Sparsification.countingRule]
 
 include hM hK in
 private theorem iterate_step_map (g : CNF ℕ → ℕ) (r n : ℕ)
     (stk : List {ψ : CNF ℕ // CountingNormalized K ψ}) (acc : ℕ) :
-    (step M K g)^[r] (n, (stk.map Subtype.val, acc)) =
-      (n, Prod.map (List.map Subtype.val) id
-        (((rule hM hK).tree.searchStep
-          (fun acc t => min (2 ^ n) (acc + leafWeight n t.1 (g t.1))))^[r] (stk, acc))) := by
-  induction r generalizing stk acc with
-  | zero => rfl
-  | succ r ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, step_map hM hK]
-    obtain ⟨stk', acc'⟩ :=
-      (rule hM hK).tree.searchStep (fun acc t => min (2 ^ n) (acc + leafWeight n t.1 (g t.1)))
-        (stk, acc)
-    exact ih stk' acc'
+    (step M K g)^[r] ⟨n, stk.map Subtype.val, acc⟩ =
+      let p := ((rule hM hK).tree.searchStep
+        (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val))))^[r] (stk, acc)
+      ⟨n, p.1.map Subtype.val, p.2⟩ := by
+  have h : Function.Semiconj (fun p => (⟨n, p.1.map Subtype.val, p.2⟩ : State))
+      ((rule hM hK).tree.searchStep
+        (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val)))) (step M K g) :=
+    fun (stk, acc) => (step_map hM hK g n stk acc).symm
+  exact (h.iterate_right r (stk, acc)).symm
 
 private theorem iterate_step_nil (g : CNF ℕ → ℕ) (r n acc : ℕ) :
-    (step M K g)^[r] (n, ([], acc)) = (n, ([], acc)) :=
+    (step M K g)^[r] ⟨n, [], acc⟩ = ⟨n, [], acc⟩ :=
   Function.iterate_fixed rfl r
 
 /-! ### The root -/
@@ -241,9 +256,7 @@ private theorem length_le_of_mem_root (k : ℕ) (φ : CNF ℕ) {C : Clause ℕ} 
   split_ifs at hC with h
   · simp only [List.all_eq_true, decide_eq_true_eq] at h
     exact (countingNormalized_countingNormalize h).length_le C hC
-  · simp only [List.mem_singleton] at hC
-    subst hC
-    exact Nat.zero_le k
+  · simp_all
 
 private theorem length_root_le (k : ℕ) (φ : CNF ℕ) : (root k φ).length ≤ φ.length + 1 := by
   unfold root
@@ -262,9 +275,7 @@ private theorem mem_vars_of_mem_root {k : ℕ} {φ : CNF ℕ} :
   split_ifs at hC with h
   · exact mem_vars_of_mem_countingNormalize C.toFinset (mem_toClauseSet.mpr ⟨C, hC, rfl⟩)
       l (List.mem_toFinset.mpr hl)
-  · simp only [List.mem_singleton] at hC
-    subst hC
-    simp at hl
+  · simp_all
 
 /-! ### The states of the tree -/
 
@@ -278,53 +289,55 @@ variable {k : ℕ} (hkK : k ≤ K) {φ : CNF ℕ} {w : List Bool}
 include hM hK hkK
 
 private theorem mem_vars_of_mem_walk (w : List Bool) :
-    ∀ C ∈ ((rule hM hK).tree.walk (rootState hkK φ) w).1, ∀ l ∈ C, l.1 ∈ φ.vars.toFinset :=
+    ∀ C ∈ ((rule hM hK).tree.walk (rootState hkK φ) w).val, ∀ l ∈ C, l.1 ∈ φ.vars.toFinset :=
   support_walk_countingRule (one_le_countingThreshold hM) hK mem_vars_of_mem_root w
 
 theorem vars_walk_subset (w : List Bool) :
-    ((rule hM hK).tree.walk (rootState hkK φ) w).1.vars.toFinset ⊆ φ.vars.toFinset := by
+    ((rule hM hK).tree.walk (rootState hkK φ) w).val.vars.toFinset ⊆ φ.vars.toFinset := by
   intro v hv
   obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
   obtain ⟨C, hC, hlC⟩ := List.mem_flatten.mp hl
   exact mem_vars_of_mem_walk hM hK hkK w C hC l hlC
 
 theorem numVars_walk_le (w : List Bool) :
-    ((rule hM hK).tree.walk (rootState hkK φ) w).1.numVars ≤ φ.numVars :=
+    ((rule hM hK).tree.walk (rootState hkK φ) w).val.numVars ≤ φ.numVars :=
   Finset.card_le_card (vars_walk_subset hM hK hkK w)
 
 /-- Every state reached along a node word of length at most `h` has at most `φ.length + 1 + K * h`
 clauses. -/
 theorem length_walk_le (hw : (rule hM hK).tree.IsNodeWord (rootState hkK φ) w)
     {h : ℕ} (hwlen : w.length ≤ h) :
-    ((rule hM hK).tree.walk (rootState hkK φ) w).1.length ≤ φ.length + 1 + K * h := by
-  have hcard : (((rule hM hK).tree.walk (rootState hkK φ) w).1.toClauseSet).card ≤
-      (rootState hkK φ).1.toClauseSet.card + K * w.length :=
-    CountingBranchingRule.card_walk_le (one_le_countingThreshold hM) (rootState hkK φ).2.card_le hw
-  rw [((rule hM hK).tree.walk (rootState hkK φ) w).2.card_toClauseSet,
-    (rootState hkK φ).2.card_toClauseSet] at hcard
+    ((rule hM hK).tree.walk (rootState hkK φ) w).val.length ≤ φ.length + 1 + K * h := by
+  have hcard : (((rule hM hK).tree.walk (rootState hkK φ) w).val.toClauseSet).card ≤
+      (rootState hkK φ).val.toClauseSet.card + K * w.length :=
+    CountingBranchingRule.card_walk_le (one_le_countingThreshold hM)
+      (rootState hkK φ).property.card_le hw
+  rw [((rule hM hK).tree.walk (rootState hkK φ) w).property.card_toClauseSet,
+    (rootState hkK φ).property.card_toClauseSet] at hcard
   exact hcard.trans (Nat.add_le_add (length_root_le k φ) (Nat.mul_le_mul_left K hwlen))
 
 /-- **Sparse leaves are small.** The sparse states of the counting-sparsification tree have at most
 `occBound K M * φ.numVars + 1` clauses. -/
 theorem length_walk_le_of_isSparse
-    (hs : isSparse (countingThreshold M) K ((rule hM hK).tree.walk (rootState hkK φ) w).1 = true) :
-    ((rule hM hK).tree.walk (rootState hkK φ) w).1.length ≤ occBound K M * φ.numVars + 1 := by
+    (hs : isSparse (countingThreshold M) K
+      ((rule hM hK).tree.walk (rootState hkK φ) w).val = true) :
+    ((rule hM hK).tree.walk (rootState hkK φ) w).val.length ≤ occBound K M * φ.numVars + 1 := by
   set ψ := (rule hM hK).tree.walk (rootState hkK φ) w
-  have hsparse := (isSparse_eq_true_iff (one_le_countingThreshold hM) ψ.2.toNormalized).mp hs
-  rw [← ψ.2.card_toClauseSet]
+  have hsparse := (isSparse_eq_true_iff (one_le_countingThreshold hM) ψ.property.toNormalized).mp hs
+  rw [← ψ.property.card_toClauseSet]
   refine ClauseSet.Sparsification.card_le_of_sparse (one_le_countingThreshold hM) hsparse
-    ψ.2.card_le φ.vars.toFinset fun C' hC' l hl => ?_
+    ψ.property.card_le φ.vars.toFinset fun C' hC' l hl => ?_
   obtain ⟨C, hC, rfl⟩ := mem_toClauseSet.mp hC'
   exact mem_vars_of_mem_walk hM hK hkK w C hC l (List.mem_toFinset.mp hl)
 
 /-- Every state of the tree has clause width at most `k` (for every `φ : CNF ℕ` and every `k : ℕ`,
 including `k = 0`). -/
 theorem length_le_of_mem_walk (hw : (rule hM hK).tree.IsNodeWord (rootState hkK φ) w)
-    {C : Clause ℕ} (hC : C ∈ ((rule hM hK).tree.walk (rootState hkK φ) w).1) : C.length ≤ k := by
+    {C : Clause ℕ} (hC : C ∈ ((rule hM hK).tree.walk (rootState hkK φ) w).val) : C.length ≤ k := by
   set ψ := (rule hM hK).tree.walk (rootState hkK φ) w
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · have hsparse : ClauseSet.Sparsification.Sparse (countingThreshold M)
-        (rootState hkK φ).1.toClauseSet := by
+        (rootState hkK φ).val.toClauseSet := by
       intro c H hH
       obtain ⟨D', hD'⟩ := hH.flower_nonempty (one_le_countingThreshold hM)
       obtain ⟨hD'root, rfl, -⟩ := ClauseSet.Sparsification.mem_flower.mp hD'
@@ -343,7 +356,7 @@ theorem length_le_of_mem_walk (hw : (rule hM hK).tree.IsNodeWord (rootState hkK 
         (mem_toClauseSet.mpr ⟨C, hC, rfl⟩)
       obtain ⟨D, hD, rfl⟩ := mem_toClauseSet.mp hD'
       exact (List.toFinset_card_le D).trans (length_le_of_mem_root k φ hD)
-    rwa [List.toFinset_card_of_nodup (ψ.2.nodup C hC)] at hcard
+    rwa [List.toFinset_card_of_nodup (ψ.property.nodup C hC)] at hcard
 
 end Tree
 
@@ -360,7 +373,7 @@ most `2 ^ (N / B + 1)`. `countingTreeBound_of_budget` proves them with
 `M = countingThresholdBase K B` for every `1 ≤ B`. -/
 def CountingTreeBound (M K B L_coeff : ℕ) (hM : 1 ≤ M) (hK : 1 ≤ K) : Prop :=
   ∀ (ψ : {ψ : CNF ℕ // CountingNormalized K ψ}) (declared : Finset ℕ),
-    (∀ C ∈ ψ.1, ∀ l ∈ C, l.1 ∈ declared) →
+    (∀ C ∈ ψ.val, ∀ l ∈ C, l.1 ∈ declared) →
     (∀ w, (rule hM hK).tree.IsLeafWord ψ w → w.length ≤ L_coeff * declared.card) ∧
     ∀ W : Finset (List Bool), (∀ w ∈ W, (rule hM hK).tree.IsLeafWord ψ w) →
       W.card ≤ 2 ^ (declared.card / B + 1)
@@ -376,12 +389,12 @@ theorem iterate_step (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
     (∃ W : Finset (List Bool),
       (∀ w, w ∈ W ↔ (rule hM hK).tree.IsLeafWord (rootState hkK φ) w) ∧
       (step M K g)^[rounds B φ] (init k φ) =
-        (φ.distinctVars.length, ([], min (2 ^ φ.distinctVars.length)
+        ⟨φ.distinctVars.length, [], min (2 ^ φ.distinctVars.length)
           (∑ w ∈ W, leafWeight φ.distinctVars.length
-            ((rule hM hK).tree.walk (rootState hkK φ) w).1
-            (g ((rule hM hK).tree.walk (rootState hkK φ) w).1))))) ∧
+            ((rule hM hK).tree.walk (rootState hkK φ) w).val
+            (g ((rule hM hK).tree.walk (rootState hkK φ) w).val))⟩) ∧
     ∀ i, ∃ (stk : List {ψ : CNF ℕ // CountingNormalized K ψ}) (acc : ℕ),
-      (step M K g)^[i] (init k φ) = (φ.distinctVars.length, (stk.map Subtype.val, acc)) ∧
+      (step M K g)^[i] (init k φ) = ⟨φ.distinctVars.length, stk.map Subtype.val, acc⟩ ∧
       stk.length ≤ L_coeff * φ.numVars + 1 ∧
       acc ≤ 2 ^ φ.numVars ∧
       ∀ t ∈ stk, ∃ w, (rule hM hK).tree.IsNodeWord (rootState hkK φ) w ∧
@@ -393,7 +406,7 @@ theorem iterate_step (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
   obtain ⟨hlen, hWbound⟩ := hTB s₀ φ.vars.toFinset mem_vars_of_mem_root
   obtain ⟨L, hnd, hL, N, hN, h⟩ := R.tree.exists_iterate_searchStep
     (CountingBranchingRule.tree_terminating fun _ => two_le_countingThreshold hM2)
-    (fun acc t => min (2 ^ n) (acc + leafWeight n t.1 (g t.1))) s₀ hlen
+    (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val))) s₀ hlen
   have hW (w : List Bool) : w ∈ L.toFinset ↔ R.tree.IsLeafWord s₀ w := by
     rw [List.mem_toFinset, hL]
   have hWcard : L.length ≤ 2 ^ (φ.numVars / B + 1) := by
@@ -402,16 +415,16 @@ theorem iterate_step (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
   have hNr : N ≤ rounds B φ := by
     rw [rounds, CNF.length_distinctVars, pow_succ]
     omega
-  have hinit : init k φ = (n, ([s₀].map Subtype.val, 0)) := rfl
+  have hinit : init k φ = ⟨n, [s₀].map Subtype.val, 0⟩ := rfl
   obtain ⟨hfin, hmid⟩ := h [] 0
   have hsum : (L.map (R.tree.walk s₀)).foldl
-      (fun acc t => min (2 ^ n) (acc + leafWeight n t.1 (g t.1))) 0 =
+      (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val))) 0 =
       min (2 ^ n)
-        (∑ w ∈ L.toFinset, leafWeight n (R.tree.walk s₀ w).1 (g (R.tree.walk s₀ w).1)) := by
+        (∑ w ∈ L.toFinset, leafWeight n (R.tree.walk s₀ w).val (g (R.tree.walk s₀ w).val)) := by
     rw [List.foldl_min_add_eq _ _ (Nat.zero_le _), zero_add, List.sum_toFinset _ hnd, List.map_map]
     rfl
-  have hN' : (step M K g)^[N] (init k φ) = (n, ([], min (2 ^ n)
-      (∑ w ∈ L.toFinset, leafWeight n (R.tree.walk s₀ w).1 (g (R.tree.walk s₀ w).1)))) := by
+  have hN' : (step M K g)^[N] (init k φ) = ⟨n, [], min (2 ^ n)
+      (∑ w ∈ L.toFinset, leafWeight n (R.tree.walk s₀ w).val (g (R.tree.walk s₀ w).val))⟩ := by
     rw [hinit, iterate_step_map hM hK, hfin, hsum]
     simp
   refine ⟨⟨L.toFinset, hW, ?_⟩, fun i => ?_⟩
@@ -420,13 +433,13 @@ theorem iterate_step (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
   · by_cases hi : i ≤ N
     · obtain ⟨stk, L', -, heq, hstk, hmem⟩ := hmid i hi
       refine ⟨stk, (L'.map (R.tree.walk s₀)).foldl
-        (fun acc t => min (2 ^ n) (acc + leafWeight n t.1 (g t.1))) 0, ?_, hstk, ?_, hmem⟩
+        (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val))) 0, ?_, hstk, ?_, hmem⟩
       · rw [hinit, iterate_step_map hM hK, heq]
         simp
       · rw [List.foldl_min_add_eq _ _ (Nat.zero_le _), ← hn_eq]
         exact Nat.min_le_left _ _
     · refine ⟨[], min (2 ^ n)
-        (∑ w ∈ L.toFinset, leafWeight n (R.tree.walk s₀ w).1 (g (R.tree.walk s₀ w).1)),
+        (∑ w ∈ L.toFinset, leafWeight n (R.tree.walk s₀ w).val (g (R.tree.walk s₀ w).val)),
         ?_, by simp, hn_eq ▸ Nat.min_le_left _ _, by simp⟩
       rw [show i = (i - N) + N by omega, Function.iterate_add_apply, hN', iterate_step_nil]
       rfl
@@ -451,26 +464,24 @@ theorem search_eq_ite_modelCount_of_normalized (hM2 : 2 ≤ M) {k B L_coeff : �
   rw [search, hfin]
   dsimp only
   have hleaf (w : List Bool) (hw : R.tree.IsLeafWord s₀ w) :
-      leafWeight φ.distinctVars.length (R.tree.walk s₀ w).1 (g (R.tree.walk s₀ w).1) =
-        (R.tree.walk s₀ w).1.modelCountOn φ.vars.toFinset := by
+      leafWeight φ.distinctVars.length (R.tree.walk s₀ w).val (g (R.tree.walk s₀ w).val) =
+        (R.tree.walk s₀ w).val.modelCountOn φ.vars.toFinset := by
     set ψ := R.tree.walk s₀ w
-    have hsparse : isSparse (countingThreshold M) K ψ.1 = true :=
-      (isSparse_eq_true_iff (one_le_countingThreshold hM) ψ.2.toNormalized).mpr hw.isLeaf_walk
-    have hwidth : ∀ c ∈ ψ.1, c.length ≤ k :=
-      fun c hc => length_le_of_mem_walk hM hK hkK hw.isNodeWord hc
-    have hsub : ψ.1.vars.toFinset ⊆ φ.vars.toFinset :=
-      vars_walk_subset hM hK hkK w
-    have hlength : ψ.1.length ≤ occBound K M * φ.numVars + 1 :=
-      length_walk_le_of_isSparse hM hK hkK hsparse
-    rw [leafWeight, hg ψ.1 ψ.2 hwidth hsparse hsub hlength,
+    have hsparse : isSparse (countingThreshold M) K ψ.val = true :=
+      (isSparse_eq_true_iff (one_le_countingThreshold hM)
+        ψ.property.toNormalized).mpr hw.isLeaf_walk
+    have hsub := vars_walk_subset hM hK hkK (φ := φ) w
+    rw [leafWeight, hg ψ.val ψ.property
+      (fun _ hc => length_le_of_mem_walk hM hK hkK hw.isNodeWord hc)
+      hsparse hsub (length_walk_le_of_isSparse hM hK hkK hsparse),
       CNF.length_distinctVars, CNF.length_distinctVars]
-    exact (CNF.modelCountOn_eq_mul_modelCount ψ.1 φ.vars.toFinset hsub).symm
+    exact (CNF.modelCountOn_eq_mul_modelCount ψ.val φ.vars.toFinset hsub).symm
   have hsum : ∑ w ∈ W,
-      leafWeight φ.distinctVars.length (R.tree.walk s₀ w).1 (g (R.tree.walk s₀ w).1) =
+      leafWeight φ.distinctVars.length (R.tree.walk s₀ w).val (g (R.tree.walk s₀ w).val) =
       (root k φ).modelCountOn φ.vars.toFinset :=
     sum_leafWords_countingRule_modelCountOn (one_le_countingThreshold hM)
       (fun _ => two_le_countingThreshold hM2) hK φ.vars.toFinset
-      (f := fun t => leafWeight φ.distinctVars.length t.1 (g t.1)) s₀ hleaf hW
+      (f := fun t => leafWeight φ.distinctVars.length t.val (g t.val)) s₀ hleaf hW
   rw [hsum, CNF.length_distinctVars]
   unfold root
   split_ifs with hφ
@@ -519,33 +530,71 @@ theorem search_eq_modelCount (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
     ite_eq_left_iff.mpr fun h =>
       absurd (List.all_eq_true.mpr fun c hc => decide_eq_true (hφ c hc)) h]
 
+include hM hK in
+private theorem search_pos_iff_exists_leaf (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
+    (hTB : CountingTreeBound M K B L_coeff hM hK) (g : CNF ℕ → ℕ) (φ : CNF ℕ)
+    {W : Finset (List Bool)}
+    (hW : ∀ w, w ∈ W ↔ (rule hM hK).tree.IsLeafWord (rootState hkK φ) w) :
+    0 < search M K k B g φ ↔
+      ∃ w ∈ W, 0 < g ((rule hM hK).tree.walk (rootState hkK φ) w).val := by
+  obtain ⟨⟨U, hU, hfin⟩, -⟩ := iterate_step hM hK hM2 hkK hTB g φ
+  have hUW : U = W := Finset.ext fun w => (hU w).trans (hW w).symm
+  subst U
+  simp only [search, hfin, lt_min_iff, Nat.two_pow_pos, true_and, Finset.sum_pos_iff,
+    leafWeight, CanonicallyOrderedAdd.mul_pos]
+
+include hM hK in
+private theorem search_pos_iff_of_normalized (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
+    (hTB : CountingTreeBound M K B L_coeff hM hK) {g : CNF ℕ → ℕ} {φ : CNF ℕ}
+    (hφ : ∀ c ∈ φ, c.length ≤ k)
+    (hg : ∀ ψ : CNF ℕ, CountingNormalized K ψ → (∀ c ∈ ψ, c.length ≤ k) →
+      isSparse (countingThreshold M) K ψ = true →
+      ψ.vars.toFinset ⊆ φ.vars.toFinset →
+      ψ.length ≤ occBound K M * φ.numVars + 1 → (0 < g ψ ↔ ψ.Satisfiable)) :
+    0 < search M K k B g φ ↔ φ.Satisfiable := by
+  classical
+  have hcount : search M K k B CNF.modelCount φ = φ.modelCount :=
+    search_eq_modelCount hM hK hM2 hkK hTB (fun _ _ _ => rfl) hφ
+  rw [← CNF.modelCount_pos_iff, ← hcount]
+  obtain ⟨⟨W, hW, -⟩, -⟩ := iterate_step hM hK hM2 hkK hTB g φ
+  rw [search_pos_iff_exists_leaf hM hK hM2 hkK hTB g φ hW,
+    search_pos_iff_exists_leaf hM hK hM2 hkK hTB CNF.modelCount φ hW]
+  refine exists_congr fun w => and_congr_right fun hw => ?_
+  let ψ := (rule hM hK).tree.walk (rootState hkK φ) w
+  have hleaf := (hW w).mp hw
+  have hsp : isSparse (countingThreshold M) K ψ.val = true :=
+    (isSparse_eq_true_iff (one_le_countingThreshold hM)
+      ψ.property.toNormalized).mpr hleaf.isLeaf_walk
+  exact (hg ψ.val ψ.property (fun _ hc => length_le_of_mem_walk hM hK hkK hleaf.isNodeWord hc)
+    hsp (vars_walk_subset hM hK hkK w)
+    (length_walk_le_of_isSparse hM hK hkK hsp)).trans CNF.modelCount_pos_iff.symm
+
 /-! ### Polynomial-time parts -/
 
 section PolyTime
 
 open ComputableInPolyTime
 
-attribute [local irreducible] ComputableInPolyTime
-
 private theorem computableInPolyTime_headCNF :
-    ComputableInPolyTime (fun s : State => s.2.1.headD []) encState encCNF :=
-  (headD (encA := encCNF) []).comp (id' (encIn := encState)).snd'.fst'
+    ComputableInPolyTime (fun s : State => s.stack.headD []) encState encCNF :=
+  (headD (encA := encCNF) []).comp (encState_stack_polyTime id')
 
 private theorem computableInPolyTime_isSparse_head (M K : ℕ) :
     ComputableInPolyTime
-      (fun s : State => isSparse (countingThreshold M) K (s.2.1.headD []))
+      (fun s : State => isSparse (countingThreshold M) K (s.stack.headD []))
       encState encBool :=
   (computableInPolyTime_isSparse encNat
     (computableInPolyTime_countingThreshold_le M) K).comp computableInPolyTime_headCNF
 
 private theorem computableInPolyTime_inner (M K : ℕ) :
     ComputableInPolyTime (fun s : State =>
-      (s.1, (countingNext (countingThreshold M) K (s.2.1.headD []) false ::
-        countingNext (countingThreshold M) K (s.2.1.headD []) true :: s.2.1.tail, s.2.2)))
+      (⟨s.numVars,
+        countingNext (countingThreshold M) K (s.stack.headD []) false ::
+          countingNext (countingThreshold M) K (s.stack.headD []) true :: s.stack.tail,
+        s.acc⟩ : State))
       encState encState := by
   have h := computableInPolyTime_countingNext encNat
     (computableInPolyTime_countingThreshold_le M) K
-  unfold encState encCNF
   fun_prop
 
 /-- Popping a sparse leaf and adding its weighted count is polynomial-time. -/
@@ -554,24 +603,24 @@ theorem computableInPolyTime_leafUpdate :
       (encPair encState encNat) encState := by
   have hvars := SAT.computableInPolyTime_distinctVars
   have heq : (fun p : State × ℕ => leafUpdate p.1 p.2) = fun p =>
-      (p.1.1, (p.1.2.1.tail,
-        if !(decide (p.1.2.2 +
-            2 ^ (p.1.1 - (p.1.2.1.headD []).distinctVars.length) * p.2 < 2 ^ p.1.1)) then
-          2 ^ p.1.1
+      ⟨p.1.numVars, p.1.stack.tail,
+        if !(decide (p.1.acc +
+            2 ^ (p.1.numVars - (p.1.stack.headD []).distinctVars.length) * p.2 <
+            2 ^ p.1.numVars)) then
+          2 ^ p.1.numVars
         else
-          p.1.2.2 + 2 ^ (p.1.1 - (p.1.2.1.headD []).distinctVars.length) * p.2)) := by
+          p.1.acc + 2 ^ (p.1.numVars - (p.1.stack.headD []).distinctVars.length) * p.2⟩ := by
     funext p
     simp only [leafUpdate, leafWeight, min_def, Bool.not_eq_true', decide_eq_false_iff_not,
       not_lt]
   rw [heq]
-  unfold encState
   fun_prop
 
 private theorem computableInPolyTime_init (k : ℕ) :
     ComputableInPolyTime (init k) encCNF encState := by
   have hvars := SAT.computableInPolyTime_distinctVars
   have hnorm := computableInPolyTime_countingNormalize encNat
-  unfold init root encState encCNF
+  unfold init root encCNF
   fun_prop
 
 /-- Separate step time and workspace: a polynomial in the encoded state and counter-output
@@ -580,21 +629,20 @@ private theorem exists_computableInO_step (M K : ℕ) {g : CNF ℕ → ℕ} {t u
     (hg : ComputableInO g encCNF encNat t u) :
     ∃ d, ComputableInO (step M K g) encState encState
       (fun s => ((encState s).length + 1) ^ d +
-        if s.2.1.isEmpty = false ∧
-            isSparse (countingThreshold M) K (s.2.1.headD []) = true then
-          t (s.2.1.headD []) +
-            ((encState s).length + (encNat (g (s.2.1.headD []))).length + 1) ^ d
+        if s.stack.isEmpty = false ∧
+            isSparse (countingThreshold M) K (s.stack.headD []) = true then
+          t (s.stack.headD []) +
+            ((encState s).length + (encNat (g (s.stack.headD []))).length + 1) ^ d
         else 0)
       (fun s => ((encState s).length + 1) ^ d +
-        if s.2.1.isEmpty = false ∧
-            isSparse (countingThreshold M) K (s.2.1.headD []) = true then
-          u (s.2.1.headD []) +
-            ((encState s).length + (encNat (g (s.2.1.headD []))).length + 1) ^ d
+        if s.stack.isEmpty = false ∧
+            isSparse (countingThreshold M) K (s.stack.headD []) = true then
+          u (s.stack.headD []) +
+            ((encState s).length + (encNat (g (s.stack.headD []))).length + 1) ^ d
         else 0) := by
   -- Elaborate the instance first: unifying it directly against `step M K g` times out.
   have h := exists_computableInO_searchStep
-    (by unfold encState; fun_prop :
-      ComputableInPolyTime (fun s : State => s.2.1.isEmpty) encState encBool)
+    (by fun_prop : ComputableInPolyTime (fun s : State => s.stack.isEmpty) encState encBool)
     (computableInPolyTime_isSparse_head M K) computableInPolyTime_headCNF
     (computableInPolyTime_inner M K) computableInPolyTime_leafUpdate hg
   exact h
@@ -616,14 +664,22 @@ private theorem polyBounded_numVars :
     PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) CNF.numVars :=
   PolyBounded.self.mono fun φ => φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)
 
-/-- `nodeBound` is polynomial in the encoded length of the formula. -/
+/-- The encoded-node bound is polynomial in any input size that polynomially bounds both the
+encoded formula length and the tree-depth coefficient. -/
+theorem nodeBound_polyBounded {α : Type*} {size depth : α → ℕ} {φ : α → CNF ℕ} (K : ℕ)
+    (hφ : PolyBounded size (fun x => (encCNF (φ x)).length))
+    (hdepth : PolyBounded size depth) :
+    PolyBounded size (fun x => nodeBound K (depth x) (φ x)) := by
+  have hm := hφ.mono fun x => length_le_length_encList _ (φ x)
+  have hn := hφ.mono fun x => (φ x).numVars_le_length_vars.trans (SAT.length_vars_le (φ x))
+  exact ((hm.add (.const 1)).add ((PolyBounded.const K).mul (hdepth.mul hn))).mul
+    (((PolyBounded.const 2).mul ((PolyBounded.const K).mul
+      (((PolyBounded.const 2).mul hφ).add (.const 1)))).add (.const 1))
+
+/-- `nodeBound` is polynomial in the encoded length of the formula at fixed depth coefficient. -/
 theorem polyBounded_nodeBound (K L_coeff : ℕ) :
-    PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) (nodeBound K L_coeff) := by
-  have hn := polyBounded_numVars
-  have hm : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) List.length :=
-    PolyBounded.self.mono fun φ => length_le_length_encList _ φ
-  unfold nodeBound
-  with_reducible growth_poly
+    PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) (nodeBound K L_coeff) :=
+  nodeBound_polyBounded K PolyBounded.self (PolyBounded.const L_coeff)
 
 /-- `stateBound` is polynomial in the encoded length of the formula. -/
 theorem polyBounded_stateBound (K L_coeff : ℕ) :
@@ -646,10 +702,8 @@ private theorem length_encLiteral_le_of_mem_vars {φ : CNF ℕ} {l : Literal ℕ
     (hl : l.1 ∈ φ.vars.toFinset) : (encPair encNat encBool l).length ≤ (encCNF φ).length := by
   obtain ⟨l', hl'F, hl'eq⟩ := List.mem_map.mp (List.mem_toFinset.mp hl)
   obtain ⟨D, hD, hl'D⟩ := List.mem_flatten.mp hl'F
-  have hlen_eq : (encPair encNat encBool l).length = (encPair encNat encBool l').length := by
-    simp only [length_encPair, encBool_apply, List.length_singleton, hl'eq]
-  rw [hlen_eq]
-  exact (length_le_encList_of_mem _ hl'D).trans (length_le_encList_of_mem _ hD)
+  simpa only [encCNF, length_encPair, encBool_apply, List.length_singleton, hl'eq] using
+    (length_le_encList_of_mem (encPair encNat encBool) hl'D).trans (length_le_encList_of_mem _ hD)
 
 section Sizes
 
@@ -659,19 +713,19 @@ include hM hK hkK
 theorem length_encCNF_walk_le {w : List Bool}
     (hw : (rule hM hK).tree.IsNodeWord (rootState hkK φ) w)
     (hwlen : w.length ≤ L_coeff * φ.numVars) :
-    (encCNF ((rule hM hK).tree.walk (rootState hkK φ) w).1).length ≤ nodeBound K L_coeff φ := by
+    (encCNF ((rule hM hK).tree.walk (rootState hkK φ) w).val).length ≤ nodeBound K L_coeff φ := by
   set ψ := (rule hM hK).tree.walk (rootState hkK φ) w
-  refine (length_encList_le _ ψ.1 (b := K * (2 * (encCNF φ).length + 1)) fun C hC => ?_).trans
+  refine (length_encList_le _ ψ.val (b := K * (2 * (encCNF φ).length + 1)) fun C hC => ?_).trans
     (Nat.mul_le_mul_right _ (length_walk_le hM hK hkK hw hwlen))
   refine (length_encList_le _ C (b := (encCNF φ).length) fun l hl => ?_).trans
-    (Nat.mul_le_mul_right _ (ψ.2.length_le C hC))
+    (Nat.mul_le_mul_right _ (ψ.property.length_le C hC))
   exact length_encLiteral_le_of_mem_vars (mem_vars_of_mem_walk hM hK hkK w C hC l hl)
 
 theorem length_encState_le {stk : List {ψ : CNF ℕ // CountingNormalized K ψ}} {acc : ℕ}
     (hstk : stk.length ≤ L_coeff * φ.numVars + 1) (hacc : acc ≤ 2 ^ φ.numVars)
     (hmem : ∀ t ∈ stk, ∃ w, (rule hM hK).tree.IsNodeWord (rootState hkK φ) w ∧
       w.length ≤ L_coeff * φ.numVars ∧ (rule hM hK).tree.walk (rootState hkK φ) w = t) :
-    (encState (φ.distinctVars.length, (stk.map Subtype.val, acc))).length ≤
+    (encState ⟨φ.distinctVars.length, stk.map Subtype.val, acc⟩).length ≤
       stateBound K L_coeff φ := by
   have hlist := length_encList_le encCNF (stk.map Subtype.val)
     (b := nodeBound K L_coeff φ) fun ψ hψ => by
@@ -682,7 +736,8 @@ theorem length_encState_le {stk : List {ψ : CNF ℕ // CountingNormalized K ψ}
   have hlist' := hlist.trans (Nat.mul_le_mul_right _ hstk)
   have hacc' := length_encNat_le_of_le_two_pow hacc
   have hn := CNF.length_distinctVars φ
-  simp only [encState, length_encPair, encUnary_apply, List.length_replicate, hn, stateBound]
+  simp only [encState_apply, encStateFields, length_encPair, encUnary_apply, List.length_replicate,
+    hn, stateBound]
   omega
 
 end Sizes
@@ -690,8 +745,8 @@ end Sizes
 include hM hK in
 /-- **Packaged all-prefix invariants of `CountingSparsify.step`.**
 Under `CountingTreeBound M K B L_coeff hM hK`, for every round `i : ℕ`:
-1. the retained variable count `.1` is `φ.distinctVars.length` and the encoded state has length at
-   most `stateBound K L_coeff φ` (with `φ.numVars + 1 ≤ stateBound K L_coeff φ`);
+1. the retained variable count `.numVars` is `φ.distinctVars.length` and the encoded state has
+   length at most `stateBound K L_coeff φ` (with `φ.numVars + 1 ≤ stateBound K L_coeff φ`);
 2. whenever the stack is nonempty and its top formula `ψ` is `(countingThreshold M, K)`-sparse,
    `ψ` has clause width `≤ k`, variable support contained in `φ.vars.toFinset`,
    `ψ.numVars ≤ φ.numVars`, `ψ.length ≤ occBound K M * φ.numVars + 1`, and
@@ -699,11 +754,11 @@ Under `CountingTreeBound M K B L_coeff hM hK`, for every round `i : ℕ`:
 theorem iterate_step_prefix_bounds (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
     (hTB : CountingTreeBound M K B L_coeff hM hK) (g : CNF ℕ → ℕ) (φ : CNF ℕ) (i : ℕ) :
     let s := (step M K g)^[i] (init k φ)
-    s.1 = φ.distinctVars.length ∧
+    s.numVars = φ.distinctVars.length ∧
     (encState s).length ≤ stateBound K L_coeff φ ∧
     φ.numVars + 1 ≤ stateBound K L_coeff φ ∧
-    (s.2.1.isEmpty = false ∧ isSparse (countingThreshold M) K (s.2.1.headD []) = true →
-      let ψ := s.2.1.headD []
+    (s.stack.isEmpty = false ∧ isSparse (countingThreshold M) K (s.stack.headD []) = true →
+      let ψ := s.stack.headD []
       (∀ c ∈ ψ, c.length ≤ k) ∧
       ψ.vars.toFinset ⊆ φ.vars.toFinset ∧
       ψ.numVars ≤ φ.numVars ∧
@@ -724,6 +779,131 @@ theorem iterate_step_prefix_bounds (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k 
       numVars_walk_le hM hK hkK w,
       length_walk_le_of_isSparse hM hK hkK hc.2,
       length_encCNF_walk_le hM hK hkK hw hwlen⟩
+
+include hM hK in
+private theorem acceptCount_search_readout_error_le {γ : Type} [BEq γ] [LawfulBEq γ]
+    (readout : ℕ → γ) (hM2 : 2 ≤ M) {k B L_coeff : ℕ}
+    (hkK : k ≤ K) (hTB : CountingTreeBound M K B L_coeff hM hK)
+    {φ : CNF ℕ}
+    (hcombine : ∀ (g : CNF ℕ → ℕ) (W : Finset (List Bool)),
+      (∀ w, w ∈ W ↔ (rule hM hK).tree.IsLeafWord (rootState hkK φ) w) →
+      (∀ w ∈ W,
+        let ψ := ((rule hM hK).tree.walk (rootState hkK φ) w).val
+        readout (g ψ) = readout ψ.modelCount) →
+      readout (search M K k B g φ) = readout φ.modelCount)
+    (V : CNF ℕ × List Bool → ℕ) (width : CNF ℕ → ℕ) (n : ℕ) {ε : ℝ} (hε : 0 ≤ ε)
+    (hleaf : ∀ ψ : CNF ℕ, CountingNormalized K ψ → (∀ c ∈ ψ, c.length ≤ k) →
+      isSparse (countingThreshold M) K ψ = true → ψ.vars.toFinset ⊆ φ.vars.toFinset →
+      ψ.length ≤ occBound K M * φ.numVars + 1 → (encCNF ψ).length ≤ nodeBound K L_coeff φ →
+      width ψ ≤ n ∧ (acceptCount (fun p => readout (V p) != readout p.1.modelCount)
+        ψ (width ψ) : ℝ) ≤ ε * (2 : ℝ) ^ width ψ) :
+    (acceptCount (fun p => readout (search M K k B
+      (fun ψ => V (ψ, p.2.take (width ψ))) p.1) != readout p.1.modelCount) φ n : ℝ) ≤
+      (2 : ℝ) ^ (φ.numVars / B + 1) * (ε * (2 : ℝ) ^ n) := by
+  classical
+  obtain ⟨⟨W, hW, -⟩, -⟩ := iterate_step hM hK hM2 hkK hTB CNF.modelCount φ
+  obtain ⟨hlen, hcard⟩ := hTB (rootState hkK φ) φ.vars.toFinset mem_vars_of_mem_root
+  have hcardW : W.card ≤ 2 ^ (φ.numVars / B + 1) :=
+    hcard W fun w hw => (hW w).mp hw
+  let leaf (w : List Bool) := ((rule hM hK).tree.walk (rootState hkK φ) w).val
+  let bad (w : List Bool) (p : CNF ℕ × List Bool) :=
+    readout (V (leaf w, p.2)) != readout (leaf w).modelCount
+  have hbounds (w : List Bool) (hw : w ∈ W) :
+      width (leaf w) ≤ n ∧
+        (acceptCount (bad w) φ (width (leaf w)) : ℝ) ≤ ε * (2 : ℝ) ^ width (leaf w) := by
+    let ψ := (rule hM hK).tree.walk (rootState hkK φ) w
+    have hw' := (hW w).mp hw
+    have hs : isSparse (countingThreshold M) K ψ.val = true :=
+      (isSparse_eq_true_iff (one_le_countingThreshold hM)
+        ψ.property.toNormalized).mpr hw'.isLeaf_walk
+    exact hleaf ψ.val ψ.property (fun _ hc => length_le_of_mem_walk hM hK hkK hw'.isNodeWord hc)
+      hs (vars_walk_subset hM hK hkK w) (length_walk_le_of_isSparse hM hK hkK hs)
+      (length_encCNF_walk_le hM hK hkK hw'.isNodeWord (hlen w hw'))
+  let err (p : CNF ℕ × List Bool) := readout (search M K k B
+    (fun ψ => V (ψ, p.2.take (width ψ))) p.1) != readout p.1.modelCount
+  have hcover (seed : List Bool) (_ : seed.length = n) (herr : err (φ, seed) = true) :
+      ∃ w ∈ W, bad w (φ, seed.take (width (leaf w))) = true := by
+    by_contra hnone
+    let g (ψ : CNF ℕ) := V (ψ, seed.take (width ψ))
+    apply (bne_iff_ne.mp herr) (hcombine g W hW ?_)
+    intro w hw
+    by_contra hne
+    exact hnone ⟨w, hw, bne_iff_ne.mpr hne⟩
+  have hcount := acceptCount_le_sum_of_take_cover W bad (width ∘ leaf) err φ n
+    (fun w hw => (hbounds w hw).1) hcover
+  change (acceptCount err φ n : ℝ) ≤ _
+  calc
+    _ ≤ ∑ w ∈ W, (2 : ℝ) ^ (n - width (leaf w)) *
+        (acceptCount (bad w) φ (width (leaf w)) : ℝ) := by exact_mod_cast hcount
+    _ ≤ ∑ _w ∈ W, ε * (2 : ℝ) ^ n := by
+      refine Finset.sum_le_sum fun w hw => ?_
+      calc
+        _ ≤ (2 : ℝ) ^ (n - width (leaf w)) * (ε * (2 : ℝ) ^ width (leaf w)) :=
+          mul_le_mul_of_nonneg_left (hbounds w hw).2 (by positivity)
+        _ = ε * (2 : ℝ) ^ n := by
+          rw [mul_left_comm, ← pow_add, Nat.sub_add_cancel (hbounds w hw).1]
+    _ = (W.card : ℝ) * (ε * (2 : ℝ) ^ n) := by simp only [Finset.sum_const, nsmul_eq_mul]
+    _ ≤ _ := mul_le_mul_of_nonneg_right (by exact_mod_cast hcardW) (by positivity)
+
+include hM hK in
+/-- The counting-sparsification search detects satisfiability by testing its output for
+positivity. With a shared seed, its error fraction is at most
+`2 ^ (φ.numVars / B + 1) * ε` when each leaf routine has error fraction at most `ε`.
+The leaf contract includes the root's variable support, the leaf clause bound, and the
+encoded-length bound, so a shared seed can cover lengths that depend on the leaf encoding.
+For a valid declared input the same positivity test applies to `searchDeclaredWith` by
+`searchDeclaredWith_eq_ite_mul`. -/
+theorem acceptCount_search_pos_error_le (hM2 : 2 ≤ M) {k B L_coeff : ℕ}
+    (hkK : k ≤ K) (hTB : CountingTreeBound M K B L_coeff hM hK)
+    {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k)
+    (V : CNF ℕ × List Bool → ℕ) (width : CNF ℕ → ℕ) (n : ℕ) {ε : ℝ} (hε : 0 ≤ ε)
+    (hleaf : ∀ ψ : CNF ℕ, CountingNormalized K ψ → (∀ c ∈ ψ, c.length ≤ k) →
+      isSparse (countingThreshold M) K ψ = true → ψ.vars.toFinset ⊆ φ.vars.toFinset →
+      ψ.length ≤ occBound K M * φ.numVars + 1 → (encCNF ψ).length ≤ nodeBound K L_coeff φ →
+      width ψ ≤ n ∧ (acceptCount (fun p => decide (0 < V p) != decide (0 < p.1.modelCount))
+        ψ (width ψ) : ℝ) ≤ ε * (2 : ℝ) ^ width ψ) :
+    (acceptCount (fun p => decide (0 < search M K k B
+      (fun ψ => V (ψ, p.2.take (width ψ))) p.1) != decide (0 < p.1.modelCount)) φ n : ℝ) ≤
+      (2 : ℝ) ^ (φ.numVars / B + 1) * (ε * (2 : ℝ) ^ n) := by
+  refine acceptCount_search_readout_error_le hM hK (fun n => decide (0 < n)) hM2 hkK hTB
+    (fun g W hW heq => ?_) V width n hε hleaf
+  have hpos : 0 < search M K k B g φ ↔ 0 < search M K k B CNF.modelCount φ :=
+    (search_pos_iff_exists_leaf hM hK hM2 hkK hTB g φ hW).trans <|
+      (exists_congr fun w => and_congr_right fun hw => by
+        simpa only [decide_eq_true_eq] using Bool.eq_iff_iff.mp (heq w hw)).trans
+        (search_pos_iff_exists_leaf hM hK hM2 hkK hTB CNF.modelCount φ hW).symm
+  rw [search_eq_modelCount hM hK hM2 hkK hTB (fun _ _ _ => rfl) hφ] at hpos
+  exact Bool.eq_iff_iff.mpr (by simpa only [decide_eq_true_eq] using hpos)
+
+include hM hK in
+/-- Counting sparsification on a shared uniform seed returns the exact model count except
+with probability at most `2 ^ (φ.numVars / B + 1) * ε`. Each leaf reads a prefix of its
+own prescribed width and returns the count over its occurring variables. The search supplies
+the multiplicities for variables omitted from the leaf. -/
+theorem acceptCount_search_error_le (hM2 : 2 ≤ M) {k B L_coeff : ℕ}
+    (hkK : k ≤ K) (hTB : CountingTreeBound M K B L_coeff hM hK)
+    {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k)
+    (V : CNF ℕ × List Bool → ℕ) (width : CNF ℕ → ℕ) (n : ℕ) {ε : ℝ} (hε : 0 ≤ ε)
+    (hleaf : ∀ ψ : CNF ℕ, CountingNormalized K ψ → (∀ c ∈ ψ, c.length ≤ k) →
+      isSparse (countingThreshold M) K ψ = true → ψ.vars.toFinset ⊆ φ.vars.toFinset →
+      ψ.length ≤ occBound K M * φ.numVars + 1 → (encCNF ψ).length ≤ nodeBound K L_coeff φ →
+      width ψ ≤ n ∧ (acceptCount (fun p => V p != p.1.modelCount)
+        ψ (width ψ) : ℝ) ≤ ε * (2 : ℝ) ^ width ψ) :
+    (acceptCount (fun p => search M K k B
+      (fun ψ => V (ψ, p.2.take (width ψ))) p.1 != p.1.modelCount) φ n : ℝ) ≤
+      (2 : ℝ) ^ (φ.numVars / B + 1) * (ε * (2 : ℝ) ^ n) := by
+  refine acceptCount_search_readout_error_le hM hK id hM2 hkK hTB
+    (fun g W hW heq => ?_) V width n hε hleaf
+  obtain ⟨⟨U, hU, hrun⟩, -⟩ := iterate_step hM hK hM2 hkK hTB g φ
+  obtain ⟨⟨U', hU', hcount⟩, -⟩ := iterate_step hM hK hM2 hkK hTB CNF.modelCount φ
+  have hUW : U = W := Finset.ext fun w => (hU w).trans (hW w).symm
+  have hUW' : U' = W := Finset.ext fun w => (hU' w).trans (hW w).symm
+  rw [← search_eq_modelCount hM hK hM2 hkK hTB (fun _ _ _ => rfl) hφ]
+  simp only [id_eq, search, hrun, hcount, hUW, hUW']
+  congr 1
+  apply Finset.sum_congr rfl
+  intro w hw
+  exact congrArg (leafWeight φ.distinctVars.length _) (heq w hw)
 
 /-! ### Independent time and workspace of the counting-sparsification search -/
 
@@ -767,10 +947,10 @@ private theorem exists_computableInO_search_resources (hM2 : 2 ≤ M)
         ψ.length ≤ occBound K M * φ.numVars + 1 →
         (encCNF ψ).length ≤ nodeBound K L_coeff φ → v ψ ≤ V φ) : ∀ φ, ∀ i ≤ rounds B φ,
       (fun s : State => ((encState s).length + 1) ^ d +
-        if s.2.1.isEmpty = false ∧
-            isSparse (countingThreshold M) K (s.2.1.headD []) = true then
-          v (s.2.1.headD []) +
-            ((encState s).length + (encNat (g (s.2.1.headD []))).length + 1) ^ d
+        if s.stack.isEmpty = false ∧
+            isSparse (countingThreshold M) K (s.stack.headD []) = true then
+          v (s.stack.headD []) +
+            ((encState s).length + (encNat (g (s.stack.headD []))).length + 1) ^ d
         else 0) ((step M K g)^[i] (init k φ)) ≤
         2 * (2 * stateBound K L_coeff φ + 1) ^ d + V φ := by
     intro φ i _
@@ -780,7 +960,7 @@ private theorem exists_computableInO_search_resources (hM2 : 2 ≤ M)
         (2 * stateBound K L_coeff φ + 1) ^ d := Nat.pow_le_pow_left (by omega) d
     split_ifs with hc
     · obtain ⟨hwidth, -, hnv, hlen, henc⟩ := hsp hc
-      set ψ := ((step M K g)^[i] (init k φ)).2.1.headD []
+      set ψ := ((step M K g)^[i] (init k φ)).stack.headD []
       have hglen : (encNat (g ψ)).length ≤ φ.numVars + 1 :=
         length_encNat_le_of_le_two_pow
           ((hg_le ψ hwidth hc.2).trans (Nat.pow_le_pow_right (by decide) hnv))
@@ -794,8 +974,11 @@ private theorem exists_computableInO_search_resources (hM2 : 2 ≤ M)
       (encState ((step M K g)^[i] (init k φ))).length ≤ stateBound K L_coeff φ :=
     fun φ i _ => (iterate_step_prefix_bounds hM hK hM2 hkK hTB g φ i).2.1
   exact ⟨d, dn, di,
-    (ComputableInO.iterate hn.inO hi.inO hstep
-      (hround t R ht) (hround u Q hu) hstate).snd'.snd'⟩
+    ((ComputableInO.iterate hn.inO hi.inO hstep
+      (hround t R ht) (hround u Q hu) hstate).of_enc_eq
+      (encC := encStateFields)
+      (g := fun φ => let s := (step M K g)^[rounds B φ] (init k φ); (s.numVars, (s.stack, s.acc)))
+      fun _ => rfl).snd'.snd'⟩
 
 
 private theorem le_leafTime {K M L_coeff : ℕ} {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -959,28 +1142,15 @@ theorem exists_computableInO_search (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k
   obtain ⟨d, dn, di, h⟩ :=
     exists_computableInO_search_rounds hM hK hM2 hkK hTB hg hg_le hδ ht
   obtain ⟨C₀, E, hT⟩ := search_time_bound K M B L_coeff d dn di hδ c e
-  set T : CNF ℕ → ℕ := fun φ =>
-    ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-      (rounds B φ + 1) * (2 * (2 * stateBound K L_coeff φ + 1) ^ d +
-        leafTime K M L_coeff δ c e φ +
-        stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2)
-  have h_mono : ComputableInO (search M K k B g) encCNF encNat T T :=
-    h.mono_le (fun _ => le_rfl) fun φ => by
-      dsimp only [T]
-      have h1 : 2 * (2 * stateBound K L_coeff φ + 1) ^ d + leafTime K M L_coeff δ c e φ +
-          stateBound K L_coeff φ + (encNat (rounds B φ)).length ≤
-          2 * (2 * stateBound K L_coeff φ + 1) ^ d + leafTime K M L_coeff δ c e φ +
-            stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2 := by
-        have : (encNat (rounds B φ)).length ≤ ((encNat (rounds B φ)).length + 1) ^ 2 :=
-          (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
-        omega
-      have h2 := Nat.le_mul_of_pos_left
-        (2 * (2 * stateBound K L_coeff φ + 1) ^ d + leafTime K M L_coeff δ c e φ +
-          stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2)
-        (Nat.succ_pos (rounds B φ))
-      simp only [Nat.succ_eq_add_one] at h2
-      omega
-  exact ⟨T, C₀, E, h_mono, hT⟩
+  refine ⟨_, C₀, E, h.mono_le (fun _ => le_rfl) fun φ => ?_, hT⟩
+  have h1 : (encNat (rounds B φ)).length ≤ ((encNat (rounds B φ)).length + 1) ^ 2 :=
+    (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
+  have h2 := Nat.le_mul_of_pos_left
+    (2 * (2 * stateBound K L_coeff φ + 1) ^ d + leafTime K M L_coeff δ c e φ +
+      stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2)
+    (Nat.succ_pos (rounds B φ))
+  simp only [Nat.succ_eq_add_one] at h2
+  omega
 
 include hM hK in
 /-- **Independent polynomial workspace for counting sparsification.** A single total leaf machine
@@ -1038,12 +1208,14 @@ runtime context `p : P`, using threshold family `θ p` and context-aware leaf co
 (returning the occurring-variable count `ψ.modelCount` on sparse leaves). -/
 def stepWith (θ : P → ℕ → ℕ) (K : ℕ) (g : P × CNF ℕ → ℕ) (ps : P × State) : P × State :=
   (ps.1,
-    if ps.2.2.1.isEmpty then ps.2
-    else if isSparse (θ ps.1) K (ps.2.2.1.headD []) then
-      leafUpdate ps.2 (g (ps.1, ps.2.2.1.headD []))
+    if ps.2.stack.isEmpty then ps.2
+    else if isSparse (θ ps.1) K (ps.2.stack.headD []) then
+      leafUpdate ps.2 (g (ps.1, ps.2.stack.headD []))
     else
-      (ps.2.1, (countingNext (θ ps.1) K (ps.2.2.1.headD []) false ::
-        countingNext (θ ps.1) K (ps.2.2.1.headD []) true :: ps.2.2.1.tail, ps.2.2.2)))
+      ⟨ps.2.numVars,
+        countingNext (θ ps.1) K (ps.2.stack.headD []) false ::
+          countingNext (θ ps.1) K (ps.2.stack.headD []) true :: ps.2.stack.tail,
+        ps.2.acc⟩)
 
 @[simp]
 theorem stepWith_fst (θ : P → ℕ → ℕ) (K : ℕ) (g : P × CNF ℕ → ℕ) (ps : P × State) :
@@ -1051,10 +1223,8 @@ theorem stepWith_fst (θ : P → ℕ → ℕ) (K : ℕ) (g : P × CNF ℕ → �
 
 @[simp]
 theorem iterate_stepWith_fst (θ : P → ℕ → ℕ) (K : ℕ) (g : P × CNF ℕ → ℕ) (r : ℕ)
-    (ps : P × State) : ((stepWith θ K g)^[r] ps).1 = ps.1 := by
-  induction r generalizing ps with
-  | zero => rfl
-  | succ r ih => rw [Function.iterate_succ_apply, ih, stepWith_fst]
+    (ps : P × State) : ((stepWith θ K g)^[r] ps).1 = ps.1 :=
+  congrFun (Function.iterate_invariant (funext (stepWith_fst θ K g)) r) ps
 
 @[simp]
 theorem stepWith_countingThreshold (MOf : P → ℕ) (K : ℕ) (g : P × CNF ℕ → ℕ)
@@ -1067,17 +1237,17 @@ theorem iterate_stepWith_countingThreshold (MOf : P → ℕ) (K : ℕ) (g : P ×
     (r : ℕ) (p : P) (s : State) :
     (stepWith (fun q => countingThreshold (MOf q)) K g)^[r] (p, s) =
       (p, (step (MOf p) K (fun ψ => g (p, ψ)))^[r] s) := by
-  induction r generalizing s with
-  | zero => rfl
-  | succ r ih => rw [Function.iterate_succ_apply, stepWith_countingThreshold, ih,
-      Function.iterate_succ_apply]
+  have h : Function.Semiconj (Prod.mk p) (step (MOf p) K (fun ψ => g (p, ψ)))
+      (stepWith (fun q => countingThreshold (MOf q)) K g) :=
+    fun state => (stepWith_countingThreshold MOf K g p state).symm
+  exact (h.iterate_right r s).symm
 
 /-- **Runtime-context counting-sparsification search** (occurring-variable count): run
 `stepWith (fun q => countingThreshold (MOf q)) K g` for `rounds (BOf p) φ` steps from
 `(p, init k φ)` and return the accumulated occurring-variable count. -/
 def searchWith (MOf BOf : P → ℕ) (K k : ℕ) (g : P × CNF ℕ → ℕ) (p : P) (φ : CNF ℕ) : ℕ :=
-  (((stepWith (fun q => countingThreshold (MOf q)) K g)^[rounds (BOf p) φ]
-    (p, init k φ)).2).2.2
+  ((stepWith (fun q => countingThreshold (MOf q)) K g)^[rounds (BOf p) φ]
+    (p, init k φ)).2.acc
 
 @[simp]
 theorem searchWith_eq_search (MOf BOf : P → ℕ) (K k : ℕ) (g : P × CNF ℕ → ℕ)
@@ -1087,10 +1257,10 @@ theorem searchWith_eq_search (MOf BOf : P → ℕ) (K k : ℕ) (g : P × CNF ℕ
   rw [searchWith, iterate_stepWith_countingThreshold, search]
 
 /-- **Declared-variable counting-sparsification wrapper**: guards width `≤ k` and variable support
-`⊆ Finset.range (NOf p)`, runs `searchWith MOf BOf K k g p φ` (retaining `State.1 = φ.numVars`),
-and shifts left by `NOf p - φ.distinctVars.length` (`= * 2 ^ (NOf p - φ.numVars)`). Returns
-`φ.modelCountOn (Finset.range (NOf p))` on valid inputs (including `2 ^ NOf p` on the empty formula
-`[]`) and `0` otherwise. -/
+`⊆ Finset.range (NOf p)`, runs `searchWith MOf BOf K k g p φ` (retaining
+`State.numVars = φ.numVars`), and shifts left by `NOf p - φ.distinctVars.length`
+(`= * 2 ^ (NOf p - φ.numVars)`). Returns `φ.modelCountOn (Finset.range (NOf p))` on valid inputs
+(including `2 ^ NOf p` on the empty formula `[]`) and `0` otherwise. -/
 def searchDeclaredWith (NOf MOf BOf : P → ℕ) (K k : ℕ) (g : P × CNF ℕ → ℕ)
     (p : P) (φ : CNF ℕ) : ℕ :=
   if validDeclaredInput k (NOf p) φ then
@@ -1105,6 +1275,34 @@ theorem searchDeclaredWith_eq_ite_mul (NOf MOf BOf : P → ℕ) (K k : ℕ) (g :
       else 0 := by
   rw [searchDeclaredWith, searchWith_eq_search, Nat.shiftLeft_eq, CNF.length_distinctVars,
     Nat.mul_comm]
+
+/-- The declared search detects satisfiability if the leaf routine returns a positive value
+exactly on satisfiable normalized sparse leaves within the declared support and clause bound.
+An invalid width or support fails the test. This gives the semantic step for using a leaf
+decision routine toward the decision transfer in
+[MITHardnessGroup2026SH, v2, §2.2, Corollary 2.3], tracked in #8457. -/
+theorem searchDeclaredWith_pos_iff_of_normalized
+    {NOf MOf BOf : P → ℕ} {K k L_coeff : ℕ}
+    {p : P} (hM : 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : 2 ≤ MOf p) (hkK : k ≤ K)
+    (hTB : CountingTreeBound (MOf p) K (BOf p) L_coeff hM hK)
+    {g : P × CNF ℕ → ℕ}
+    (hg : ∀ ψ : CNF ℕ, CountingNormalized K ψ → (∀ c ∈ ψ, c.length ≤ k) →
+      isSparse (countingThreshold (MOf p)) K ψ = true →
+      ψ.vars.toFinset ⊆ Finset.range (NOf p) →
+      ψ.length ≤ occBound K (MOf p) * NOf p + 1 → (0 < g (p, ψ) ↔ ψ.Satisfiable))
+    (φ : CNF ℕ) :
+    0 < searchDeclaredWith NOf MOf BOf K k g p φ ↔
+      validDeclaredInput k (NOf p) φ = true ∧ φ.Satisfiable := by
+  rw [searchDeclaredWith_eq_ite_mul]
+  by_cases hvalid : validDeclaredInput k (NOf p) φ = true
+  · obtain ⟨hw, hsub⟩ := validDeclaredInput_eq_true_iff.mp hvalid
+    have hn : φ.numVars ≤ NOf p := by
+      simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsub
+    simp only [hvalid, ↓reduceIte, CanonicallyOrderedAdd.mul_pos, Nat.two_pow_pos, true_and]
+    exact search_pos_iff_of_normalized hM hK hM2 hkK hTB hw
+      (fun ψ hnorm hψw hsp hψsub hlen => hg ψ hnorm hψw hsp (hψsub.trans hsub)
+        (hlen.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hn) 1)))
+  · simp [hvalid]
 
 /-- **Declared-variable correctness from normalized bounded leaves.** The occurring-variable
 counter need only be exact on normalized sparse width-`≤ k` formulas supported on the declared
@@ -1126,14 +1324,12 @@ theorem searchDeclaredWith_eq_ite_modelCountOn_of_normalized
   · obtain ⟨hw, hsub⟩ := validDeclaredInput_eq_true_iff.mp hvalid
     have hn : φ.numVars ≤ NOf p := by
       simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsub
-    have hsearch : search (MOf p) K k (BOf p) (fun ψ => g (p, ψ)) φ = φ.modelCount := by
-      rw [search_eq_ite_modelCount_of_normalized hM hK hM2 hkK hTB
-        (fun ψ hnorm hψw hsp hψsub hlen => hg ψ hnorm hψw hsp (hψsub.trans hsub)
-          (hlen.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hn) 1))),
-        ite_eq_left_iff.mpr fun h =>
-          absurd (List.all_eq_true.mpr fun c hc => decide_eq_true (hw c hc)) h]
-    rw [hsearch, CNF.modelCountOn_eq_mul_modelCount φ (Finset.range (NOf p)) hsub,
-      Finset.card_range]
+    rw [search_eq_ite_modelCount_of_normalized hM hK hM2 hkK hTB
+      (fun ψ hnorm hψw hsp hψsub hlen => hg ψ hnorm hψw hsp (hψsub.trans hsub)
+        (hlen.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hn) 1))),
+      ite_eq_left_iff.mpr fun h =>
+        absurd (List.all_eq_true.mpr fun c hc => decide_eq_true (hw c hc)) h,
+      CNF.modelCountOn_eq_mul_modelCount φ (Finset.range (NOf p)) hsub, Finset.card_range]
   · rfl
 
 /-- Declared-variable correctness on valid inputs, from the invariants of sparse leaves. -/

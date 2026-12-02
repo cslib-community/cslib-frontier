@@ -91,8 +91,8 @@ distinction, and diagnostic vs. exact model-count comparison. -/
 example :
     search 2 1 1 1 leafProbe [[(7, true)], [(99, true), (99, false)]] = 0 ∧
     search 2 2 2 1 leafProbe [[(7, true)], [(99, true), (99, false)]] = 2 ∧
-    (step 2 2 leafProbe)^[3] (init 2 flowerWithTautology) = (3, ([], 5)) ∧
-    (step 2 2 leafProbe)^[4] (init 2 flowerWithTautology) = (3, ([], 5)) ∧
+    (step 2 2 leafProbe)^[3] (init 2 flowerWithTautology) = ⟨3, [], 5⟩ ∧
+    (step 2 2 leafProbe)^[4] (init 2 flowerWithTautology) = ⟨3, [], 5⟩ ∧
     search 2 2 2 2 leafProbe flowerWithTautology = 5 ∧
     search 2 1 0 1 leafProbe ([] : CNF ℕ) = 1 ∧
     search 2 1 0 1 leafProbe ([[]] : CNF ℕ) = 0 ∧

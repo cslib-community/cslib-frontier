@@ -49,25 +49,25 @@ all row lengths; arithmetic parameters are supplied at runtime. -/
 theorem computableInPolyTime_modulusSwitchRows :
     ComputableInPolyTime
       (fun a : (ℕ × ℕ) × List (List ℕ) => modulusSwitchRows a.1.1 a.1.2 a.2)
-      (encPair (encPair encNat encNat) (encList (encList encNat)))
+      (encProd (encProd encNat encNat) (encList (encList encNat)))
       (encList (encList encNat)) := by
   have hinput : ComputableInPolyTime
       (fun a : (((ℕ × ℕ) × List (List ℕ)) × List ℕ) × ℕ =>
         (a.1.1.1, (a.2 : ℤ)))
-      (encPair
-        (encPair (encPair (encPair encNat encNat) (encList (encList encNat)))
+      (encProd
+        (encProd (encProd (encProd encNat encNat) (encList (encList encNat)))
           (encList encNat)) encNat)
-      (encPair (encPair encNat encNat) encIntBin) := by fun_prop
+      (encProd (encProd encNat encNat) encIntBin) := by fun_prop
   have hcoeff := ComputableInPolyTime.modulusSwitchResidue.comp hinput
   have hrow := ComputableInPolyTime.mapWithInput
     (f := fun (a : ((ℕ × ℕ) × List (List ℕ)) × List ℕ) (x : ℕ) =>
       ZMod.modulusSwitchResidue a.1.1.1 a.1.1.2 (x : ℤ))
     (ComputableInPolyTime.snd
-      (encPair (encPair encNat encNat) (encList (encList encNat))) (encList encNat)) hcoeff
+      (encProd (encProd encNat encNat) (encList (encList encNat))) (encList encNat)) hcoeff
   have h := ComputableInPolyTime.mapWithInput
     (f := fun (a : (ℕ × ℕ) × List (List ℕ)) (row : List ℕ) => row.map fun (x : ℕ) =>
       ZMod.modulusSwitchResidue a.1.1 a.1.2 (x : ℤ))
-    (ComputableInPolyTime.snd (encPair encNat encNat) (encList (encList encNat))) hrow
+    (ComputableInPolyTime.snd (encProd encNat encNat) (encList (encList encNat))) hrow
   simpa only [modulusSwitchRows, Function.comp_def] using h
 
 /-- Applying the native row operation and existing binary encoding gives exactly the existing

@@ -96,7 +96,7 @@ example : countContextParity 0 0 2 (fun c : TestCtx => c.1.1) (fun c => c.1.2.1)
 
 -- 7. Compositional `ComputableInPolyTime`, `PolyBounded`, and `GreedyContext` certificate checks.
 example : ComputableInPolyTime prepareBranchEvalInput
-    (encPair encUnary (encList (encList (encList encNat)))) encBranchEvalInput := by fun_prop
+    (encProd encUnary (encList (encList (encList encNat)))) encBranchEvalInput := by fun_prop
 example : ComputableInPolyTime (checkTopFeasible 20) encSparseSystemInput encBool := by fun_prop
 private noncomputable def zeroBranchCert :
     NativeCertificate (fun _ : BranchEvalInput => 0) encBranchEvalInput encNat :=
@@ -106,10 +106,10 @@ example : PolyBounded (fun inp => (encSparseSystemInput inp).length)
   polyBounded_sparsePolyCounterCertificate_space 20 20 zeroBranchCert
     (fun _ _ _ => Nat.zero_le _) (NativeCertificate.ofPolyTime_isPolynomial _).2
 private def encTestCtx : TestCtx ↪ List Bool :=
-  encPair (encPair encUnary (encPair encNat encNat)) encCNF
+  encProd (encProd encUnary (encProd encNat encNat)) encCNF
 private noncomputable def ctxParityCert :
     NativeCertificate (countContextParity 20 20 3 (fun c : TestCtx => c.1.1) (fun c => c.1.2.1)
-      (fun c => c.1.2.2) Prod.snd (fun _ => 0)) (encPair encTestCtx (encList encBits)) encNat :=
+      (fun c => c.1.2.2) Prod.snd (fun _ => 0)) (encProd encTestCtx (encList encBits)) encNat :=
   contextParityCertificate (encC := encTestCtx) 20 20 3
     (by unfold encTestCtx; fun_prop) (by unfold encTestCtx; fun_prop)
     (by unfold encTestCtx; fun_prop) (by unfold encTestCtx; fun_prop)

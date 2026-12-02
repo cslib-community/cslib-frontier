@@ -84,21 +84,21 @@ example :
 -- fun_prop and polynomial-space checks.
 example :
     (∀ j ≤ 2 ^ 2,
-      (encPair encNat encSlotSelectAcc
+      (encProd encNat encSlotSelectAcc
         (IndexFold.run selectSlotStep j (((2, 2), (2, 4), [(0, 0), (0, 1)]),
           ((false, 1), (([some [0, 1], none], [none]), none))))).length ≤
         2 * (encStreamSlotIn (((2, 2), (2, 4), [(0, 0), (0, 1)]),
           ((false, 1), ([some [0, 1], none], [none])))).length + 96) ∧
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => decodeLabelWord (p.1.1 + 1) p.1.2 p.2)
-      (encPair (encPair encNat encUnary) encNat) (encList encNat) ∧
+      (encProd (encProd encNat encUnary) encNat) (encList encNat) ∧
     ComputableInPolyTime (fun p : ((Bool × ℕ) × Option (List ℕ)) ×
         (List (Option (List ℕ)) × List (Option (List ℕ))) =>
         readSlotSchedule p.1.1 (updateSlotSchedules p.1.1 p.1.2 p.2))
-      (encPair (encPair (encPair encBool encUnary) (encOption (encList encNat)))
+      (encProd (encProd (encProd encBool encUnary) (encOption (encList encNat)))
         encPartialSchedules) (encOption (encList encNat)) ∧
     ComputableInPolySpace (fun p : StreamSlotIn × ℕ =>
         streamBestSlotLabel p.1.1.1.1 p.1.1.1.2 p.1.1.2.1.1 p.1.1.2.1.2 p.1.1.2.2 p.1.2.2 p.1.2.1)
-      (encPair encStreamSlotIn encNat) (encList encNat) :=
+      (encProd encStreamSlotIn encNat) (encList encNat) :=
   ⟨fun _ hj => (length_encSlotSelectState_run_le 2 2 2 4 [(0, 0), (0, 1)]
      ([some [0, 1], none], [none]) (false, 1) hj).trans (by
        simp only [Nat.add_assoc]; exact Nat.add_le_add_left (by decide) _),

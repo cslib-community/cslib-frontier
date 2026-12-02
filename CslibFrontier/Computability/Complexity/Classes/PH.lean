@@ -21,7 +21,7 @@ The levels `Σₖ` and `Πₖ` of the polynomial hierarchy are defined like `NP`
 over certificates [Arora and Barak, Definition 5.3][AroraBarak09], [Wrathall][Wrathall1976]:
 `A ∈ SigmaP k enc` when there are polynomials `p₁, …, pₖ` and a function
 `V : α × List Bool → Bool`, computable in polynomial time on inputs
-`encPair enc encBits (a, w) = frame (enc a) ++ w`, such that
+`encPair enc encBits (a, w) = delimit (enc a) ++ w`, such that
 `a ∈ A ↔ ∃ w₁, ∀ w₂, ∃ w₃, …, V (a, w₁ ++ w₂ ++ ⋯ ++ wₖ) = true`, where `wᵢ` ranges over the
 strings of length `pᵢ (enc a).length`. `PiP k enc` is the same with a universal quantifier
 first, and `PH enc` is the union of the levels `SigmaP k enc` [Stockmeyer][Stockmeyer1976].
