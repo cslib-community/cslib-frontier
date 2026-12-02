@@ -90,18 +90,18 @@ private theorem mds42_dual_12 :
 theorem mds42_codeword_reconstruct_02 (u : Fin 2 → ZMod 5) :
     (4 : ZMod 5) * (u ᵥ* mds42) 1 + (2 : ZMod 5) * (u ᵥ* mds42) 3 = (u ᵥ* mds42) 0 := by
   have h := massey_codeword_reconstruct mds42 (A := {0, 2})
-    (fun i => if i.1 = 0 then (4 : ZMod 5) else 2) (by
+    (fun i => if i.val = 0 then (4 : ZMod 5) else 2) (by
       ext r
       fin_cases r <;> decide) u
   have hsum :
       ∑ i : ({0, 2} : Finset (Fin 3)),
-          (if i.1 = 0 then (4 : ZMod 5) else 2) * (u ᵥ* mds42) i.1.succ =
+          (if i.val = 0 then (4 : ZMod 5) else 2) * (u ᵥ* mds42) i.val.succ =
         4 * (u ᵥ* mds42) 1 + 2 * (u ᵥ* mds42) 3 := by
     have huniv :
         (Finset.univ : Finset ({0, 2} : Finset (Fin 3))) =
           {⟨0, by decide⟩, ⟨2, by decide⟩} := by decide
     change (Finset.univ.sum fun i : ({0, 2} : Finset (Fin 3)) =>
-        (if i.1 = 0 then (4 : ZMod 5) else 2) * (u ᵥ* mds42) i.1.succ) = _
+        (if i.val = 0 then (4 : ZMod 5) else 2) * (u ᵥ* mds42) i.val.succ) = _
     rw [huniv, Finset.sum_pair (by decide)]
     simp
   rwa [hsum] at h
@@ -181,15 +181,15 @@ theorem mds42_accessStructure_eq_threshold :
         by_cases h0 : (0 : Fin 3) ∈ A <;> by_cases h1 : (1 : Fin 3) ∈ A <;>
           by_cases h2 : (2 : Fin 3) ∈ A
         · exact absurd
-            (Finset.insert_subset_iff.mpr ⟨h0, Finset.singleton_subset_iff.mpr h1⟩) hnone.1
+            (Finset.insert_subset_iff.mpr ⟨h0, Finset.singleton_subset_iff.mpr h1⟩) hnone.left
         · exact absurd
-            (Finset.insert_subset_iff.mpr ⟨h0, Finset.singleton_subset_iff.mpr h1⟩) hnone.1
+            (Finset.insert_subset_iff.mpr ⟨h0, Finset.singleton_subset_iff.mpr h1⟩) hnone.left
         · exact absurd (Finset.insert_subset_iff.mpr ⟨h0, Finset.singleton_subset_iff.mpr h2⟩)
-            hnone.2.1
+            hnone.right.left
         · have : A = {0} := by ext x; fin_cases x <;> simp [h0, h1, h2]
           simp [this]
         · exact absurd (Finset.insert_subset_iff.mpr ⟨h1, Finset.singleton_subset_iff.mpr h2⟩)
-            hnone.2.2
+            hnone.right.right
         · have : A = {1} := by ext x; fin_cases x <;> simp [h0, h1, h2]
           simp [this]
         · have : A = {2} := by ext x; fin_cases x <;> simp [h0, h1, h2]
@@ -199,16 +199,16 @@ theorem mds42_accessStructure_eq_threshold :
       omega
     rcases hpair with h01 | h02 | h12
     · exact (massey_authorized_iff_exists_dualCodeword mds42 A).mpr
-        ⟨![1, 3, 1, 0], mds42_dual_01.1, mds42_dual_01.2 ▸ h01⟩
+        ⟨![1, 3, 1, 0], mds42_dual_01.left, mds42_dual_01.right ▸ h01⟩
     · exact (massey_authorized_iff_exists_dualCodeword mds42 A).mpr
-        ⟨![1, 1, 0, 3], mds42_dual_02.1, mds42_dual_02.2 ▸ h02⟩
+        ⟨![1, 1, 0, 3], mds42_dual_02.left, mds42_dual_02.right ▸ h02⟩
     · exact (massey_authorized_iff_exists_dualCodeword mds42 A).mpr
-        ⟨![1, 0, 2, 2], mds42_dual_12.1, mds42_dual_12.2 ▸ h12⟩
+        ⟨![1, 0, 2, 2], mds42_dual_12.left, mds42_dual_12.right ▸ h12⟩
 
 theorem mds42_msp_reconstruct_02 (ρ : LinearKey (masseyMSP mds42 mds42_target_ne_zero))
     (secret : ZMod 5) :
     linearReconstruct (masseyMSP mds42 mds42_target_ne_zero) {0, 2}
-        (fun i => linearShare (masseyMSP mds42 mds42_target_ne_zero) ρ secret i.1) =
+        (fun i => linearShare (masseyMSP mds42 mds42_target_ne_zero) ρ secret i.val) =
       secret := by
   refine massey_linearReconstruct mds42 mds42_target_ne_zero ρ secret ?_
   rw [mds42_accessStructure_eq_threshold]
@@ -245,13 +245,13 @@ theorem formulaMSP_authorized_iff (s : Finset (Fin 4)) :
     singleton_accessStructure_authorized_iff]
 
 theorem formulaMSP_reconstruct_01 (k : LinearKey formulaMSP) (secret : ZMod 5) :
-    linearReconstruct formulaMSP {0, 1} (fun i => linearShare formulaMSP k secret i.1) = secret :=
+    linearReconstruct formulaMSP {0, 1} (fun i => linearShare formulaMSP k secret i.val) = secret :=
   linearReconstruct_or_eq _ _ k secret
     (Or.inl ((and_accepts_iff _ _ _).mpr ⟨(singleton_accepts_iff 0 _).mpr (by decide),
       (singleton_accepts_iff 1 _).mpr (by decide)⟩))
 
 theorem formulaMSP_reconstruct_23 (k : LinearKey formulaMSP) (secret : ZMod 5) :
-    linearReconstruct formulaMSP {2, 3} (fun i => linearShare formulaMSP k secret i.1) = secret :=
+    linearReconstruct formulaMSP {2, 3} (fun i => linearShare formulaMSP k secret i.val) = secret :=
   linearReconstruct_or_eq _ _ k secret
     (Or.inr ((and_accepts_iff _ _ _).mpr ⟨(singleton_accepts_iff 2 _).mpr (by decide),
       (singleton_accepts_iff 3 _).mpr (by decide)⟩))

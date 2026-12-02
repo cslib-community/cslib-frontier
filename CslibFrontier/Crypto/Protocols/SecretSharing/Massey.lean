@@ -25,8 +25,8 @@ secret-sharing schemes (`Cslib.Crypto.Protocols.SecretSharing.linearAccessScheme
    coordinate and columns `1, …, n` (`i.succ` for `i : Fin n`) represent the `n` parties.
    - `masseyAccessStructure G` characterizes authorized coalitions `A : Finset (Fin n)` by
      `masseyTargetCol G ∈ span {masseyPartyCol G i | i ∈ A}`.
-   - `massey_codeword_reconstruct`: linear dependencies `∑ i : A, w i • masseyPartyCol G i.1 =
-     masseyTargetCol G` reconstruct `(u ᵥ* G) 0` from `{(u ᵥ* G) i.1.succ}_{i ∈ A}` for every
+   - `massey_codeword_reconstruct`: linear dependencies `∑ i : A, w i • masseyPartyCol G i.val =
+     masseyTargetCol G` reconstruct `(u ᵥ* G) 0` from `{(u ᵥ* G) i.val.succ}_{i ∈ A}` for every
      codeword `u ᵥ* G`.
    - `massey_authorized_iff_exists_dualCodeword` and
      `isMinimalAuthorized_iff_existsUnique_minimalDualCodeword`: coalition `A` is authorized iff
@@ -139,16 +139,16 @@ authorized iff `masseyTargetCol G` lies in the span of `{masseyPartyCol G i | i 
 @[expose] def masseyAccessStructure (G : Matrix (Fin k) (Fin (n + 1)) F) :
     AccessStructure (Fin n) where
   authorized A :=
-    masseyTargetCol G ∈ Submodule.span F (Set.range fun i : A => masseyPartyCol G i.1)
+    masseyTargetCol G ∈ Submodule.span F (Set.range fun i : A => masseyPartyCol G i.val)
   mono A B hAB hA := by
     refine Submodule.span_mono ?_ hA
     rintro v ⟨i, rfl⟩
-    exact ⟨⟨i.1, hAB i.2⟩, rfl⟩
+    exact ⟨⟨i.val, hAB i.property⟩, rfl⟩
 
 theorem masseyAccessStructure_authorized_iff (G : Matrix (Fin k) (Fin (n + 1)) F)
     (A : Finset (Fin n)) :
     (masseyAccessStructure G).authorized A ↔
-      masseyTargetCol G ∈ Submodule.span F (Set.range fun i : A => masseyPartyCol G i.1) :=
+      masseyTargetCol G ∈ Submodule.span F (Set.range fun i : A => masseyPartyCol G i.val) :=
   Iff.rfl
 
 /-- Authorized coalitions correspond to linear combinations of party columns summing to column `0`.
@@ -156,20 +156,20 @@ theorem masseyAccessStructure_authorized_iff (G : Matrix (Fin k) (Fin (n + 1)) F
 theorem masseyAccessStructure_authorized_iff_exists_weights
     (G : Matrix (Fin k) (Fin (n + 1)) F) (A : Finset (Fin n)) :
     (masseyAccessStructure G).authorized A ↔
-      ∃ w : A → F, ∑ i : A, w i • masseyPartyCol G i.1 = masseyTargetCol G :=
+      ∃ w : A → F, ∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G :=
   Submodule.mem_span_range_iff_exists_fun F
 
-/-- Any linear combination `∑ i : A, w i • masseyPartyCol G i.1 = masseyTargetCol G` reconstructs
-coordinate `0` of every codeword `u ᵥ* G` from party coordinates `{i.1.succ | i ∈ A}`. -/
+/-- Any linear combination `∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G` reconstructs
+coordinate `0` of every codeword `u ᵥ* G` from party coordinates `{i.val.succ | i ∈ A}`. -/
 theorem massey_codeword_reconstruct (G : Matrix (Fin k) (Fin (n + 1)) F) {A : Finset (Fin n)}
-    (w : A → F) (hw : ∑ i : A, w i • masseyPartyCol G i.1 = masseyTargetCol G)
+    (w : A → F) (hw : ∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G)
     (u : Fin k → F) :
-    ∑ i : A, w i * (u ᵥ* G) i.1.succ = (u ᵥ* G) 0 := by
+    ∑ i : A, w i * (u ᵥ* G) i.val.succ = (u ᵥ* G) 0 := by
   calc
-    ∑ i : A, w i * (u ᵥ* G) i.1.succ
-      = ∑ i : A, w i * dotProduct u (masseyPartyCol G i.1) := by
+    ∑ i : A, w i * (u ᵥ* G) i.val.succ
+      = ∑ i : A, w i * dotProduct u (masseyPartyCol G i.val) := by
           refine Finset.sum_congr rfl fun i _ => rfl
-    _ = dotProduct u (∑ i : A, w i • masseyPartyCol G i.1) := by
+    _ = dotProduct u (∑ i : A, w i • masseyPartyCol G i.val) := by
           simp only [dotProduct_sum, dotProduct_smul, smul_eq_mul]
     _ = dotProduct u (masseyTargetCol G) := by rw [hw]
     _ = (u ᵥ* G) 0 := rfl
@@ -211,7 +211,7 @@ theorem masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero [DecidableEq F]
     (hc : G *ᵥ c = 0) (hc0 : c 0 ≠ 0) :
     (masseyAccessStructure G).authorized (masseyDualSupport c) := by
   rw [masseyAccessStructure_authorized_iff_exists_weights]
-  refine ⟨fun i => -(c 0)⁻¹ * c i.1.succ, ?_⟩
+  refine ⟨fun i => -(c 0)⁻¹ * c i.val.succ, ?_⟩
   have hmul : c 0 • masseyTargetCol G + ∑ i : Fin n, c i.succ • masseyPartyCol G i = 0 := by
     rw [← mulVec_eq_target_add_partyCols, hc]
   have htarget :
@@ -252,10 +252,10 @@ theorem massey_authorized_iff_exists_dualCodeword [DecidableEq F]
           _ = ∑ i ∈ A, t i • masseyPartyCol G i := by
                 refine (Finset.sum_subset (Finset.subset_univ A) fun i _ hi => ?_).symm
                 simp [t, hi]
-          _ = ∑ i : A, (-w i) • masseyPartyCol G i.1 := by
+          _ = ∑ i : A, (-w i) • masseyPartyCol G i.val := by
                 rw [← Finset.sum_coe_sort A fun i => t i • masseyPartyCol G i]
-                refine Finset.sum_congr rfl fun i _ => by simp [t, i.2]
-          _ = -∑ i : A, w i • masseyPartyCol G i.1 := by
+                refine Finset.sum_congr rfl fun i _ => by simp [t, i.property]
+          _ = -∑ i : A, w i • masseyPartyCol G i.val := by
                 simp [neg_smul, Finset.sum_neg_distrib]
           _ = -masseyTargetCol G := by rw [hw]
       rw [hsum, add_neg_cancel]
@@ -312,7 +312,7 @@ theorem eq_of_isMasseyDualCodeword_of_isMinimalAuthorized [DecidableEq F]
   obtain ⟨j, hj⟩ := hex
   have hex_succ : ∃ i : Fin n, c₁ i.succ ≠ c₂ i.succ := by
     induction j using Fin.cases with
-    | zero => exact absurd hj (by simp [hc₁.2, hc₂.2])
+    | zero => exact absurd hj (by simp [hc₁.right, hc₂.right])
     | succ i => exact ⟨i, hj⟩
   obtain ⟨i₀, hi₀⟩ := hex_succ
   have hi₀_sub : c₁ i₀.succ - c₂ i₀.succ ≠ 0 := sub_ne_zero.mpr hi₀
@@ -329,8 +329,8 @@ theorem eq_of_isMasseyDualCodeword_of_isMinimalAuthorized [DecidableEq F]
   let c₃ : Fin (n + 1) → F := c₁ - α • (c₁ - c₂)
   have hc₃ : IsMasseyDualCodeword G c₃ := by
     refine ⟨?_, ?_⟩
-    · simp only [c₃, Matrix.mulVec_sub, Matrix.mulVec_smul, hc₁.1, hc₂.1, sub_zero, smul_zero]
-    · simp [c₃, hc₁.2, hc₂.2]
+    · simp only [c₃, Matrix.mulVec_sub, Matrix.mulVec_smul, hc₁.left, hc₂.left, sub_zero, smul_zero]
+    · simp [c₃, hc₁.right, hc₂.right]
   have hc₃_i₀ : c₃ i₀.succ = 0 := by
     simp only [c₃, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, α]
     rw [mul_assoc, inv_mul_cancel₀ hi₀_sub, mul_one, sub_self]
@@ -350,8 +350,8 @@ theorem eq_of_isMasseyDualCodeword_of_isMinimalAuthorized [DecidableEq F]
       exact hi (by simp [c₃, h1, h2])
   have hauth_erase : (masseyAccessStructure G).authorized (A.erase i₀) :=
     (masseyAccessStructure G).mono hc₃_sub
-      (masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc₃.1 (by simp [hc₃.2]))
-  exact hmin.2 (A.erase i₀) (Finset.erase_ssubset hi₀A) hauth_erase
+      (masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc₃.left (by simp [hc₃.right]))
+  exact hmin.right (A.erase i₀) (Finset.erase_ssubset hi₀A) hauth_erase
 
 /-- Support of any normalized dual codeword contained in a minimal authorized set `A` equals `A`. -/
 theorem masseyDualSupport_eq_of_isMinimalAuthorized [DecidableEq F]
@@ -361,7 +361,8 @@ theorem masseyDualSupport_eq_of_isMinimalAuthorized [DecidableEq F]
     masseyDualSupport c = A := by
   by_contra hne
   have hss : masseyDualSupport c ⊂ A := ssubset_iff_subset_ne.mpr ⟨hsub, hne⟩
-  exact hmin.2 _ hss (masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc.1 (by simp [hc.2]))
+  exact hmin.right _ hss
+    (masseyAuthorized_masseyDualSupport_of_mulVec_eq_zero G hc.left (by simp [hc.right]))
 
 /-- **Massey's Minimal-Access-Set Theorem (1993)**: minimal authorized coalitions of
 `masseyAccessStructure G` correspond bijectively to minimal-support normalized dual codewords
@@ -372,7 +373,7 @@ theorem isMinimalAuthorized_iff_existsUnique_minimalDualCodeword [DecidableEq F]
       ∃! c : Fin (n + 1) → F, IsMinimalDualCodeword G c ∧ masseyDualSupport c = A := by
   constructor
   · intro hmin
-    obtain ⟨c, hc, hsub⟩ := (massey_authorized_iff_exists_dualCodeword G A).mp hmin.1
+    obtain ⟨c, hc, hsub⟩ := (massey_authorized_iff_exists_dualCodeword G A).mp hmin.left
     have hsupp : masseyDualSupport c = A :=
       masseyDualSupport_eq_of_isMinimalAuthorized G hmin hc hsub
     have hcmin : IsMinimalDualCodeword G c := by
@@ -449,7 +450,7 @@ theorem masseyTargetEquiv_apply_self [NeZero k] (v₀ : Fin k → F) (r₀ : Fin
   ⟨r₀, Classical.choose_spec (Function.ne_iff.mp hv₀)⟩
 
 theorem massey_k_pos {v₀ : Fin k → F} (hv₀ : v₀ ≠ 0) : 0 < k :=
-  Fin.pos (masseyPivot v₀ hv₀).1
+  Fin.pos (masseyPivot v₀ hv₀).val
 
 /-- Index equivalence between `Fin ((k - 1) + 1)` and `Fin k` when `v₀ ≠ 0`. -/
 @[expose] noncomputable def masseyFinCongr (v₀ : Fin k → F) (hv₀ : v₀ ≠ 0) :
@@ -465,7 +466,7 @@ theorem massey_k_pos {v₀ : Fin k → F} (hv₀ : v₀ ≠ 0) : 0 < k :=
   matrix i _ j :=
     let _ : NeZero k := ⟨(massey_k_pos htarget).ne'⟩
     let p := masseyPivot (masseyTargetCol G) htarget
-    masseyTargetEquiv (masseyTargetCol G) p.1 p.2 (masseyPartyCol G i)
+    masseyTargetEquiv (masseyTargetCol G) p.val p.property (masseyPartyCol G i)
       (masseyFinCongr (masseyTargetCol G) htarget j)
 
 private noncomputable def masseyCoordEquiv (G : Matrix (Fin k) (Fin (n + 1)) F)
@@ -473,7 +474,7 @@ private noncomputable def masseyCoordEquiv (G : Matrix (Fin k) (Fin (n + 1)) F)
     (Fin k → F) ≃ₗ[F] (Fin ((masseyMSP G htarget).tailDim + 1) → F) :=
   let _ : NeZero k := ⟨(massey_k_pos htarget).ne'⟩
   let p := masseyPivot (masseyTargetCol G) htarget
-  (masseyTargetEquiv (masseyTargetCol G) p.1 p.2).trans
+  (masseyTargetEquiv (masseyTargetCol G) p.val p.property).trans
     (LinearEquiv.funCongrLeft F F (masseyFinCongr (masseyTargetCol G) htarget))
 
 private theorem masseyCoordEquiv_target (G : Matrix (Fin k) (Fin (n + 1)) F)
@@ -483,7 +484,7 @@ private theorem masseyCoordEquiv_target (G : Matrix (Fin k) (Fin (n + 1)) F)
   ext j
   simp only [masseyCoordEquiv, LinearEquiv.trans_apply]
   let p := masseyPivot (masseyTargetCol G) htarget
-  change (masseyTargetEquiv (masseyTargetCol G) p.1 p.2 (masseyTargetCol G))
+  change (masseyTargetEquiv (masseyTargetCol G) p.val p.property (masseyTargetCol G))
       (masseyFinCongr (masseyTargetCol G) htarget j) =
     (masseyMSP G htarget).target j
   rw [masseyTargetEquiv_apply_self]
@@ -514,7 +515,7 @@ private theorem massey_sum_univ_one {M : Type*} [AddCommMonoid M]
     ∑ r, f r = f ⟨0, Nat.zero_lt_one⟩ := by
   refine Finset.sum_eq_single (Fin.mk 0 Nat.zero_lt_one) (fun r _ hr => ?_) (fun hnot => ?_)
   · exact absurd (Fin.ext (by
-      have hlt : r.1 < 1 := r.isLt
+      have hlt : r.val < 1 := r.isLt
       omega)) hr
   · exact absurd (Finset.mem_univ _) hnot
 
@@ -534,13 +535,13 @@ theorem masseyMSP_accepts_iff (G : Matrix (Fin k) (Fin (n + 1)) F)
     rw [Matrix.vecMul_eq_sum, massey_sum_univ_one]
     rw [map_smul]
     exact congrArg (fun x => w i ⟨0, Nat.zero_lt_one⟩ • x)
-      (masseyCoordEquiv_partyCol G htarget i.1).symm
+      (masseyCoordEquiv_partyCol G htarget i.val).symm
   · rintro ⟨w, hw⟩
     refine ⟨fun i _ => w i, ?_⟩
     rw [← masseyCoordEquiv_target G htarget, ← hw, map_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [Matrix.vecMul_eq_sum, massey_sum_univ_one, map_smul]
-    exact congrArg (fun x => w i • x) (masseyCoordEquiv_partyCol G htarget i.1)
+    exact congrArg (fun x => w i • x) (masseyCoordEquiv_partyCol G htarget i.val)
 
 /-- The access structure of `masseyMSP G htarget` is equal to `masseyAccessStructure G`. -/
 theorem masseyMSP_accessStructure (G : Matrix (Fin k) (Fin (n + 1)) F)
@@ -630,7 +631,7 @@ theorem massey_linearReconstruct (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) (ρ : LinearKey (masseyMSP G htarget)) (secret : F)
     {A : Finset (Fin n)} (hA : (masseyAccessStructure G).authorized A) :
     linearReconstruct (masseyMSP G htarget) A
-        (fun i => linearShare (masseyMSP G htarget) ρ secret i.1) =
+        (fun i => linearShare (masseyMSP G htarget) ρ secret i.val) =
       secret :=
   (linearAccessScheme (masseyMSP G htarget)).correct ρ secret A
     ((masseyMSP_accepts_iff G htarget A).mpr hA)
@@ -682,14 +683,14 @@ theorem singleton_accepts_iff [Field F] [DecidableEq Party] (p : Party) (s : Fin
   constructor
   · rintro ⟨w, hw⟩
     by_contra hp
-    have hzero : ∑ i : s, w i ᵥ* (singleton F p).matrix i.1 = 0 := by
+    have hzero : ∑ i : s, w i ᵥ* (singleton F p).matrix i.val = 0 := by
       refine Finset.sum_eq_zero fun i _ => ?_
-      have hne : i.1 ≠ p := fun h => hp (h ▸ i.2)
-      have hdim : (singleton F p).rowDim i.1 = 0 := singleton_rowDim_of_ne hne
+      have hne : i.val ≠ p := fun h => hp (h ▸ i.property)
+      have hdim : (singleton F p).rowDim i.val = 0 := singleton_rowDim_of_ne hne
       ext j
       simp only [Matrix.vecMul_eq_sum, Finset.sum_apply]
-      exact Finset.sum_eq_zero fun (r : Fin ((singleton F p).rowDim i.1)) _ =>
-        False.elim (Nat.not_lt_zero r.1 (hdim ▸ r.2))
+      exact Finset.sum_eq_zero fun (r : Fin ((singleton F p).rowDim i.val)) _ =>
+        False.elim (Nat.not_lt_zero r.val (hdim ▸ r.isLt))
     rw [hzero] at hw
     exact (singleton F p).target_ne_zero hw.symm
   · intro hp
@@ -708,7 +709,7 @@ theorem singleton_accepts_iff [Field F] [DecidableEq Party] (p : Party) (s : Fin
         simp only [one_mul, Pi.single_eq_same]
       · intro (r : Fin ((singleton F p).rowDim p)) _ hr
         exact absurd (Fin.ext (by
-          have hlt : r.1 < 1 := hdim ▸ r.isLt
+          have hlt : r.val < 1 := hdim ▸ r.isLt
           omega)) hr
       · intro hnot
         exact absurd (Finset.mem_univ _) hnot
@@ -717,7 +718,7 @@ theorem singleton_accepts_iff [Field F] [DecidableEq Party] (p : Party) (s : Fin
       ext j
       simp only [Matrix.vecMul_eq_sum, Finset.sum_apply]
       exact Finset.sum_eq_zero fun (r : Fin ((singleton F p).rowDim i)) _ =>
-        False.elim (Nat.not_lt_zero r.1 (hdim ▸ r.2))
+        False.elim (Nat.not_lt_zero r.val (hdim ▸ r.isLt))
     · intro hnot
       exact absurd hp hnot
 
@@ -832,23 +833,25 @@ theorem or_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Par
   rw [accepts_iff_exists_vecMul, accepts_iff_exists_vecMul, accepts_iff_exists_vecMul]
   constructor
   · rintro ⟨w, hw⟩
-    let w₁ : (i : s) → Fin (P₁.rowDim i.1) → F := fun i r₁ => w i (finSumFinEquiv (Sum.inl r₁))
-    let w₂ : (i : s) → Fin (P₂.rowDim i.1) → F := fun i r₂ => w i (finSumFinEquiv (Sum.inr r₂))
+    let w₁ : (i : s) → Fin (P₁.rowDim i.val) → F :=
+      fun i r₁ => w i (finSumFinEquiv (Sum.inl r₁))
+    let w₂ : (i : s) → Fin (P₂.rowDim i.val) → F :=
+      fun i r₂ => w i (finSumFinEquiv (Sum.inr r₂))
     have h0 :
-        ∑ i : s, (w₁ i ᵥ* P₁.matrix i.1) 0 + ∑ i : s, (w₂ i ᵥ* P₂.matrix i.1) 0 = 1 := by
+        ∑ i : s, (w₁ i ᵥ* P₁.matrix i.val) 0 + ∑ i : s, (w₂ i ᵥ* P₂.matrix i.val) 0 = 1 := by
       have h := congrFun hw 0
       simp only [Finset.sum_apply, vecMul_or_zero, target, Pi.single_eq_same] at h
       simpa [w₁, w₂, Finset.sum_add_distrib] using h
     have hne :
-        (∑ i : s, (w₁ i ᵥ* P₁.matrix i.1) 0) ≠ 0 ∨
-          (∑ i : s, (w₂ i ᵥ* P₂.matrix i.1) 0) ≠ 0 := by
+        (∑ i : s, (w₁ i ᵥ* P₁.matrix i.val) 0) ≠ 0 ∨
+          (∑ i : s, (w₂ i ᵥ* P₂.matrix i.val) 0) ≠ 0 := by
       by_contra hboth
       push Not at hboth
-      rw [hboth.1, hboth.2, zero_add] at h0
+      rw [hboth.left, hboth.right, zero_add] at h0
       exact zero_ne_one h0
     rcases hne with ha | hb
     · left
-      let a := ∑ i : s, (w₁ i ᵥ* P₁.matrix i.1) 0
+      let a := ∑ i : s, (w₁ i ᵥ* P₁.matrix i.val) 0
       refine ⟨fun i => a⁻¹ • w₁ i, ?_⟩
       simp_rw [Matrix.smul_vecMul]
       rw [← Finset.smul_sum]
@@ -861,16 +864,16 @@ theorem or_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Par
         let idx : Fin ((P₁.or P₂).tailDim + 1) := (Fin.castAdd P₂.tailDim j₁).succ
         have hk := congrFun hw idx
         rw [Finset.sum_apply] at hk
-        change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.1) (Fin.castAdd P₂.tailDim j₁).succ) =
+        change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.val) (Fin.castAdd P₂.tailDim j₁).succ) =
           (P₁.or P₂).target idx at hk
         simp only [vecMul_or_left, target] at hk
         have hneIdx : idx ≠ 0 := Fin.ne_of_val_ne (Nat.succ_ne_zero _)
         rw [Pi.single_eq_of_ne hneIdx] at hk
-        have hzero : (∑ i : s, (w₁ i ᵥ* P₁.matrix i.1) j₁.succ) = 0 := hk
+        have hzero : (∑ i : s, (w₁ i ᵥ* P₁.matrix i.val) j₁.succ) = 0 := hk
         simp only [Pi.smul_apply, smul_eq_mul, Finset.sum_apply, target]
         rw [hzero, mul_zero, Pi.single_eq_of_ne (Fin.succ_ne_zero j₁)]
     · right
-      let b := ∑ i : s, (w₂ i ᵥ* P₂.matrix i.1) 0
+      let b := ∑ i : s, (w₂ i ᵥ* P₂.matrix i.val) 0
       refine ⟨fun i => b⁻¹ • w₂ i, ?_⟩
       simp_rw [Matrix.smul_vecMul]
       rw [← Finset.smul_sum]
@@ -883,32 +886,32 @@ theorem or_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Par
         let idx : Fin ((P₁.or P₂).tailDim + 1) := (Fin.natAdd P₁.tailDim j₂).succ
         have hk := congrFun hw idx
         rw [Finset.sum_apply] at hk
-        change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.1) (Fin.natAdd P₁.tailDim j₂).succ) =
+        change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.val) (Fin.natAdd P₁.tailDim j₂).succ) =
           (P₁.or P₂).target idx at hk
         simp only [vecMul_or_right, target] at hk
         have hneIdx : idx ≠ 0 := Fin.ne_of_val_ne (Nat.succ_ne_zero _)
         rw [Pi.single_eq_of_ne hneIdx] at hk
-        have hzero : (∑ i : s, (w₂ i ᵥ* P₂.matrix i.1) j₂.succ) = 0 := hk
+        have hzero : (∑ i : s, (w₂ i ᵥ* P₂.matrix i.val) j₂.succ) = 0 := hk
         simp only [Pi.smul_apply, smul_eq_mul, Finset.sum_apply, target]
         rw [hzero, mul_zero, Pi.single_eq_of_ne (Fin.succ_ne_zero j₂)]
   · rintro (⟨w₁, hw₁⟩ | ⟨w₂, hw₂⟩)
-    · let w : (i : s) → Fin ((P₁.or P₂).rowDim i.1) → F := fun i r =>
+    · let w : (i : s) → Fin ((P₁.or P₂).rowDim i.val) → F := fun i r =>
         match finSumFinEquiv.symm r with
         | Sum.inl r₁ => w₁ i r₁
         | Sum.inr _ => 0
       have hwL : ∀ i : s, (fun r₁ => w i (finSumFinEquiv (Sum.inl r₁))) = w₁ i := fun i => by
         ext r₁
         dsimp only [w]
-        change (match (finSumFinEquiv : Fin (P₁.rowDim i.1) ⊕ Fin (P₂.rowDim i.1) ≃
-            Fin (P₁.rowDim i.1 + P₂.rowDim i.1)).symm (finSumFinEquiv (Sum.inl r₁)) with
+        change (match (finSumFinEquiv : Fin (P₁.rowDim i.val) ⊕ Fin (P₂.rowDim i.val) ≃
+            Fin (P₁.rowDim i.val + P₂.rowDim i.val)).symm (finSumFinEquiv (Sum.inl r₁)) with
           | Sum.inl r₁ => w₁ i r₁
           | Sum.inr _ => 0) = w₁ i r₁
         rw [Equiv.symm_apply_apply]
       have hwR : ∀ i : s, (fun r₂ => w i (finSumFinEquiv (Sum.inr r₂))) = 0 := fun i => by
         ext r₂
         dsimp only [w]
-        change (match (finSumFinEquiv : Fin (P₁.rowDim i.1) ⊕ Fin (P₂.rowDim i.1) ≃
-            Fin (P₁.rowDim i.1 + P₂.rowDim i.1)).symm (finSumFinEquiv (Sum.inr r₂)) with
+        change (match (finSumFinEquiv : Fin (P₁.rowDim i.val) ⊕ Fin (P₂.rowDim i.val) ≃
+            Fin (P₁.rowDim i.val + P₂.rowDim i.val)).symm (finSumFinEquiv (Sum.inr r₂)) with
           | Sum.inl r₁ => w₁ i r₁
           | Sum.inr _ => 0) = 0
         rw [Equiv.symm_apply_apply]
@@ -923,9 +926,9 @@ theorem or_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Par
         dsimp only [or] at k
         refine Fin.addCases (fun j₁ => ?_) (fun j₂ => ?_) k
         · let idx : Fin ((P₁.or P₂).tailDim + 1) := (Fin.castAdd P₂.tailDim j₁).succ
-          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.1) idx = (P₁.or P₂).target idx
+          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.val) idx = (P₁.or P₂).target idx
           rw [Finset.sum_apply]
-          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.1)
+          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.val)
               (Fin.castAdd P₂.tailDim j₁).succ) =
             (P₁.or P₂).target idx
           simp_rw [vecMul_or_left, hwL]
@@ -933,30 +936,30 @@ theorem or_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Par
           simp only [Finset.sum_apply, target, Pi.single_eq_of_ne (Fin.succ_ne_zero j₁)] at h1
           rw [h1, target, Pi.single_eq_of_ne (Fin.ne_of_val_ne (Nat.succ_ne_zero _))]
         · let idx : Fin ((P₁.or P₂).tailDim + 1) := (Fin.natAdd P₁.tailDim j₂).succ
-          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.1) idx = (P₁.or P₂).target idx
+          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.val) idx = (P₁.or P₂).target idx
           rw [Finset.sum_apply]
-          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.1)
+          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.val)
               (Fin.natAdd P₁.tailDim j₂).succ) =
             (P₁.or P₂).target idx
           simp_rw [vecMul_or_right, hwR, Matrix.zero_vecMul, Pi.zero_apply, Finset.sum_const_zero]
           rw [target, Pi.single_eq_of_ne (Fin.ne_of_val_ne (Nat.succ_ne_zero _))]
-    · let w : (i : s) → Fin ((P₁.or P₂).rowDim i.1) → F := fun i r =>
+    · let w : (i : s) → Fin ((P₁.or P₂).rowDim i.val) → F := fun i r =>
         match finSumFinEquiv.symm r with
         | Sum.inl _ => 0
         | Sum.inr r₂ => w₂ i r₂
       have hwL : ∀ i : s, (fun r₁ => w i (finSumFinEquiv (Sum.inl r₁))) = 0 := fun i => by
         ext r₁
         dsimp only [w]
-        change (match (finSumFinEquiv : Fin (P₁.rowDim i.1) ⊕ Fin (P₂.rowDim i.1) ≃
-            Fin (P₁.rowDim i.1 + P₂.rowDim i.1)).symm (finSumFinEquiv (Sum.inl r₁)) with
+        change (match (finSumFinEquiv : Fin (P₁.rowDim i.val) ⊕ Fin (P₂.rowDim i.val) ≃
+            Fin (P₁.rowDim i.val + P₂.rowDim i.val)).symm (finSumFinEquiv (Sum.inl r₁)) with
           | Sum.inl _ => 0
           | Sum.inr r₂ => w₂ i r₂) = 0
         rw [Equiv.symm_apply_apply]
       have hwR : ∀ i : s, (fun r₂ => w i (finSumFinEquiv (Sum.inr r₂))) = w₂ i := fun i => by
         ext r₂
         dsimp only [w]
-        change (match (finSumFinEquiv : Fin (P₁.rowDim i.1) ⊕ Fin (P₂.rowDim i.1) ≃
-            Fin (P₁.rowDim i.1 + P₂.rowDim i.1)).symm (finSumFinEquiv (Sum.inr r₂)) with
+        change (match (finSumFinEquiv : Fin (P₁.rowDim i.val) ⊕ Fin (P₂.rowDim i.val) ≃
+            Fin (P₁.rowDim i.val + P₂.rowDim i.val)).symm (finSumFinEquiv (Sum.inr r₂)) with
           | Sum.inl _ => 0
           | Sum.inr r₂ => w₂ i r₂) = w₂ i r₂
         rw [Equiv.symm_apply_apply]
@@ -971,17 +974,17 @@ theorem or_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Par
         dsimp only [or] at k
         refine Fin.addCases (fun j₁ => ?_) (fun j₂ => ?_) k
         · let idx : Fin ((P₁.or P₂).tailDim + 1) := (Fin.castAdd P₂.tailDim j₁).succ
-          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.1) idx = (P₁.or P₂).target idx
+          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.val) idx = (P₁.or P₂).target idx
           rw [Finset.sum_apply]
-          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.1)
+          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.val)
               (Fin.castAdd P₂.tailDim j₁).succ) =
             (P₁.or P₂).target idx
           simp_rw [vecMul_or_left, hwL, Matrix.zero_vecMul, Pi.zero_apply, Finset.sum_const_zero]
           rw [target, Pi.single_eq_of_ne (Fin.ne_of_val_ne (Nat.succ_ne_zero _))]
         · let idx : Fin ((P₁.or P₂).tailDim + 1) := (Fin.natAdd P₁.tailDim j₂).succ
-          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.1) idx = (P₁.or P₂).target idx
+          change (∑ i : s, w i ᵥ* (P₁.or P₂).matrix i.val) idx = (P₁.or P₂).target idx
           rw [Finset.sum_apply]
-          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.1)
+          change (∑ i : s, (w i ᵥ* (P₁.or P₂).matrix i.val)
               (Fin.natAdd P₁.tailDim j₂).succ) =
             (P₁.or P₂).target idx
           simp_rw [vecMul_or_right, hwR]
@@ -1135,13 +1138,15 @@ theorem and_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Pa
   rw [accepts_iff_exists_vecMul, accepts_iff_exists_vecMul, accepts_iff_exists_vecMul]
   constructor
   · rintro ⟨w, hw⟩
-    let w₁ : (i : s) → Fin (P₁.rowDim i.1) → F := fun i r₁ => w i (finSumFinEquiv (Sum.inl r₁))
-    let w₂ : (i : s) → Fin (P₂.rowDim i.1) → F := fun i r₂ => w i (finSumFinEquiv (Sum.inr r₂))
-    have h10 : ∑ i : s, (w₁ i ᵥ* P₁.matrix i.1) 0 = 1 := by
+    let w₁ : (i : s) → Fin (P₁.rowDim i.val) → F :=
+      fun i r₁ => w i (finSumFinEquiv (Sum.inl r₁))
+    let w₂ : (i : s) → Fin (P₂.rowDim i.val) → F :=
+      fun i r₂ => w i (finSumFinEquiv (Sum.inr r₂))
+    have h10 : ∑ i : s, (w₁ i ᵥ* P₁.matrix i.val) 0 = 1 := by
       have h := congrFun hw 0
       simp only [Finset.sum_apply, vecMul_and_zero, target, Pi.single_eq_same] at h
       exact h
-    have h20 : ∑ i : s, (w₂ i ᵥ* P₂.matrix i.1) 0 = 1 := by
+    have h20 : ∑ i : s, (w₂ i ᵥ* P₂.matrix i.val) 0 = 1 := by
       have h := congrFun hw (1 : Fin ((P₁.and P₂).tailDim + 1))
       simp only [Finset.sum_apply, vecMul_and_one, Finset.sum_add_distrib, Finset.sum_neg_distrib,
         target] at h
@@ -1151,7 +1156,7 @@ theorem and_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Pa
         rw [Fin.val_one', Nat.mod_eq_of_lt (by omega)]
         exact one_ne_zero
       rw [Pi.single_eq_of_ne hne10] at h
-      have h' : -((1 : F)) + ∑ i : s, (w₂ i ᵥ* P₂.matrix i.1) 0 = 0 := by rwa [h10] at h
+      have h' : -((1 : F)) + ∑ i : s, (w₂ i ᵥ* P₂.matrix i.val) 0 = 0 := by rwa [h10] at h
       exact eq_of_sub_eq_zero (by simpa [sub_eq_add_neg, add_comm] using h')
     refine ⟨⟨w₁, ?_⟩, ⟨w₂, ?_⟩⟩
     · ext j
@@ -1163,7 +1168,7 @@ theorem and_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Pa
         let idx : Fin ((P₁.and P₂).tailDim + 1) := (Fin.castAdd P₂.tailDim j₁).succ.succ
         have hk := congrFun hw idx
         rw [Finset.sum_apply] at hk
-        change (∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.1)
+        change (∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.val)
             (Fin.castAdd P₂.tailDim j₁).succ.succ) = (P₁.and P₂).target idx at hk
         simp only [vecMul_and_left, target] at hk
         have hneIdx : idx ≠ 0 := Fin.ne_of_val_ne (Nat.succ_ne_zero _)
@@ -1178,37 +1183,37 @@ theorem and_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Pa
         let idx : Fin ((P₁.and P₂).tailDim + 1) := (Fin.natAdd P₁.tailDim j₂).succ.succ
         have hk := congrFun hw idx
         rw [Finset.sum_apply] at hk
-        change (∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.1)
+        change (∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.val)
             (Fin.natAdd P₁.tailDim j₂).succ.succ) = (P₁.and P₂).target idx at hk
         simp only [vecMul_and_right, target] at hk
         have hneIdx : idx ≠ 0 := Fin.ne_of_val_ne (Nat.succ_ne_zero _)
         rw [Pi.single_eq_of_ne hneIdx] at hk
         simpa [w₂, target, Pi.single_eq_of_ne (Fin.succ_ne_zero j₂)] using hk
   · rintro ⟨⟨w₁, hw₁⟩, ⟨w₂, hw₂⟩⟩
-    let w : (i : s) → Fin ((P₁.and P₂).rowDim i.1) → F := fun i r =>
+    let w : (i : s) → Fin ((P₁.and P₂).rowDim i.val) → F := fun i r =>
       match finSumFinEquiv.symm r with
       | Sum.inl r₁ => w₁ i r₁
       | Sum.inr r₂ => w₂ i r₂
     have hwL : ∀ i : s, (fun r₁ => w i (finSumFinEquiv (Sum.inl r₁))) = w₁ i := fun i => by
       ext r₁
       dsimp only [w]
-      change (match (finSumFinEquiv : Fin (P₁.rowDim i.1) ⊕ Fin (P₂.rowDim i.1) ≃
-          Fin (P₁.rowDim i.1 + P₂.rowDim i.1)).symm (finSumFinEquiv (Sum.inl r₁)) with
+      change (match (finSumFinEquiv : Fin (P₁.rowDim i.val) ⊕ Fin (P₂.rowDim i.val) ≃
+          Fin (P₁.rowDim i.val + P₂.rowDim i.val)).symm (finSumFinEquiv (Sum.inl r₁)) with
         | Sum.inl r₁ => w₁ i r₁
         | Sum.inr r₂ => w₂ i r₂) = w₁ i r₁
       rw [Equiv.symm_apply_apply]
     have hwR : ∀ i : s, (fun r₂ => w i (finSumFinEquiv (Sum.inr r₂))) = w₂ i := fun i => by
       ext r₂
       dsimp only [w]
-      change (match (finSumFinEquiv : Fin (P₁.rowDim i.1) ⊕ Fin (P₂.rowDim i.1) ≃
-          Fin (P₁.rowDim i.1 + P₂.rowDim i.1)).symm (finSumFinEquiv (Sum.inr r₂)) with
+      change (match (finSumFinEquiv : Fin (P₁.rowDim i.val) ⊕ Fin (P₂.rowDim i.val) ≃
+          Fin (P₁.rowDim i.val + P₂.rowDim i.val)).symm (finSumFinEquiv (Sum.inr r₂)) with
         | Sum.inl r₁ => w₁ i r₁
         | Sum.inr r₂ => w₂ i r₂) = w₂ i r₂
       rw [Equiv.symm_apply_apply]
     refine ⟨w, ?_⟩
-    have h10 : ∑ i : s, (w₁ i ᵥ* P₁.matrix i.1) 0 = 1 := by
+    have h10 : ∑ i : s, (w₁ i ᵥ* P₁.matrix i.val) 0 = 1 := by
       simpa [target] using congrFun hw₁ 0
-    have h20 : ∑ i : s, (w₂ i ᵥ* P₂.matrix i.1) 0 = 1 := by
+    have h20 : ∑ i : s, (w₂ i ᵥ* P₂.matrix i.val) 0 = 1 := by
       simpa [target] using congrFun hw₂ 0
     ext j
     induction j using Fin.cases with
@@ -1219,7 +1224,7 @@ theorem and_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Pa
       dsimp only [and] at k
       induction k using Fin.cases with
       | zero =>
-        change (∑ i : s, w i ᵥ* (P₁.and P₂).matrix i.1) (1 : Fin ((P₁.and P₂).tailDim + 1)) =
+        change (∑ i : s, w i ᵥ* (P₁.and P₂).matrix i.val) (1 : Fin ((P₁.and P₂).tailDim + 1)) =
           (P₁.and P₂).target (1 : Fin ((P₁.and P₂).tailDim + 1))
         rw [Finset.sum_apply]
         simp only [vecMul_and_one, hwL, hwR, Finset.sum_add_distrib, Finset.sum_neg_distrib, target]
@@ -1233,18 +1238,18 @@ theorem and_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Pa
       | succ m =>
         refine Fin.addCases (fun j₁ => ?_) (fun j₂ => ?_) m
         · let idx : Fin ((P₁.and P₂).tailDim + 1) := (Fin.castAdd P₂.tailDim j₁).succ.succ
-          change (∑ i : s, w i ᵥ* (P₁.and P₂).matrix i.1) idx = (P₁.and P₂).target idx
+          change (∑ i : s, w i ᵥ* (P₁.and P₂).matrix i.val) idx = (P₁.and P₂).target idx
           rw [Finset.sum_apply]
-          change ∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.1) (Fin.castAdd P₂.tailDim j₁).succ.succ =
+          change ∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.val) (Fin.castAdd P₂.tailDim j₁).succ.succ =
             (P₁.and P₂).target idx
           simp_rw [vecMul_and_left, hwL]
           have hj := congrFun hw₁ j₁.succ
           simp only [Finset.sum_apply, target, Pi.single_eq_of_ne (Fin.succ_ne_zero j₁)] at hj
           rw [hj, target, Pi.single_eq_of_ne (Fin.ne_of_val_ne (Nat.succ_ne_zero _))]
         · let idx : Fin ((P₁.and P₂).tailDim + 1) := (Fin.natAdd P₁.tailDim j₂).succ.succ
-          change (∑ i : s, w i ᵥ* (P₁.and P₂).matrix i.1) idx = (P₁.and P₂).target idx
+          change (∑ i : s, w i ᵥ* (P₁.and P₂).matrix i.val) idx = (P₁.and P₂).target idx
           rw [Finset.sum_apply]
-          change ∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.1) (Fin.natAdd P₁.tailDim j₂).succ.succ =
+          change ∑ i : s, (w i ᵥ* (P₁.and P₂).matrix i.val) (Fin.natAdd P₁.tailDim j₂).succ.succ =
             (P₁.and P₂).target idx
           simp_rw [vecMul_and_right, hwR]
           have hj := congrFun hw₂ j₂.succ
@@ -1365,7 +1370,8 @@ theorem linearShare_and_inr (P₁ P₂ : MonotoneSpanProgram F Party)
 theorem linearReconstruct_or_eq (P₁ P₂ : MonotoneSpanProgram F Party)
     (k : LinearKey (P₁.or P₂)) (secret : F) {s : Finset Party}
     (hs : P₁.Accepts s ∨ P₂.Accepts s) :
-    linearReconstruct (P₁.or P₂) s (fun i => linearShare (P₁.or P₂) k secret i.1) = secret :=
+    linearReconstruct (P₁.or P₂) s (fun i => linearShare (P₁.or P₂) k secret i.val) =
+      secret :=
   linearReconstruct_linearShare (P₁.or P₂) k secret
     ((MonotoneSpanProgram.or_accepts_iff P₁ P₂ s).mpr hs)
 
@@ -1385,7 +1391,8 @@ theorem linearView_or_eq_of_not_accepts (P₁ P₂ : MonotoneSpanProgram F Party
 theorem linearReconstruct_and_eq (P₁ P₂ : MonotoneSpanProgram F Party)
     (k : LinearKey (P₁.and P₂)) (secret : F) {s : Finset Party}
     (hs₁ : P₁.Accepts s) (hs₂ : P₂.Accepts s) :
-    linearReconstruct (P₁.and P₂) s (fun i => linearShare (P₁.and P₂) k secret i.1) = secret :=
+    linearReconstruct (P₁.and P₂) s (fun i => linearShare (P₁.and P₂) k secret i.val) =
+      secret :=
   linearReconstruct_linearShare (P₁.and P₂) k secret
     ((MonotoneSpanProgram.and_accepts_iff P₁ P₂ s).mpr ⟨hs₁, hs₂⟩)
 
