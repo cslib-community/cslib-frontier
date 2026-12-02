@@ -16,12 +16,15 @@ import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
-# Schoenmakers Publicly Verifiable Secret Sharing (PVSS)
+# Interactive algebraic lemmas for Schoenmakers' PVSS construction
 
-This module formalizes the `(t + 1)`-out-of-`n` publicly verifiable secret sharing scheme of
-Berry Schoenmakers, *A Simple Publicly Verifiable Secret Sharing Scheme and Its Application to
-Electronic Voting* (CRYPTO 1999), written additively in an arbitrary prime-order `ZMod q`-module
-`G` with two generators `g, h : G`.
+This module formalizes interactive algebraic distribution and reconstruction lemmas for the
+`(t + 1)`-out-of-`n` publicly verifiable secret sharing construction of Berry Schoenmakers, *A
+Simple Publicly Verifiable Secret Sharing Scheme and Its Application to Electronic Voting*
+(CRYPTO 1999), written additively in an arbitrary prime-order `ZMod q`-module `G` with two
+generators `g, h : G`. It does not establish that the construction is a publicly verifiable secret
+sharing scheme: the verification steps are interactive Chaum–Pedersen proofs, and soundness and
+reconstruction take the accepted proofs (as rewinding forks) as inputs.
 
 In Schoenmakers' protocol over a group of prime order `q`:
 * **Key setup**: each party `i` holds a nonzero secret key `sk i : ZMod q` and publishes
@@ -77,23 +80,31 @@ In Schoenmakers' protocol over a group of prime order `q`:
   extraction when `pk ≠ 0`, and explicit `sk = 0` degeneracy of share decryption.
 * `Cslib.Crypto.Protocols.SecretSharing.PVSS.reconstruct_eq_secret_smul`,
   `Cslib.Crypto.Protocols.SecretSharing.PVSS.reconstruct_verified_eq_secret_smul`: Lagrange
-  reconstruction over any `(t + 1)`-subset recovers `secret • h` / `a 0 • h` (robust against
-  malformed shares outside the subset).
-* `Cslib.Crypto.Protocols.SecretSharing.PVSS.pvss_coalition_shares_indist`,
-  `Cslib.Crypto.Protocols.SecretSharing.PVSS.pvss_algebraic_hiding`: information-theoretic
-  `t`-threshold share privacy from `Shamir.uniformOfFintype_map_restrict_share` and
-  `Shamir.interpCoeffs`.
+  reconstruction over any `(t + 1)`-subset recovers `secret • h`; given a polynomial `a` explaining
+  the commitments and accepted distribution and decryption forks for the subset as proof inputs,
+  it recovers `a 0 • h`, whatever the shares outside the subset.
+* `Cslib.Crypto.Protocols.SecretSharing.PVSS.pvss_algebraic_hiding`: a coalition-share realization
+  lemma: for a coalition of at most `t` parties, every secret has tail coefficients
+  (`Shamir.interpCoeffs`) that realize any prescribed coalition shares, together with the
+  matching share-commitment evaluations and encrypted shares at the coalition's points. Its
+  observations omit the published coefficient commitments, which reveal `secret • g`.
 
 ## Scope
 
 * No local copy of Schoenmakers (CRYPTO 1999) was checked for page, section, or theorem numbers;
   the formalization follows the standard additive two-generator formulation of the scheme.
 * Verification uses the interactive three-move Chaum–Pedersen Sigma protocol
-  (`SigmaProtocol.chaumPedersen`). The Fiat–Shamir non-interactive transformation in the random
-  oracle model and the computational DDH-based hiding reduction for encrypted shares `Y i` and
-  `C 0 = f(0) • g` are out of scope.
-* Information-theoretic `t`-threshold privacy is stated for raw coalition shares under uniform tail
-  randomness, prior to encryption with uncorrupted parties' public keys.
+  (`SigmaProtocol.chaumPedersen`). `reconstruct_verified_eq_secret_smul` proves that interpolation
+  yields `a 0 • h` given an explaining polynomial and accepted distribution and decryption forks as
+  proof inputs.
+* Open: independent generators `g` and `h` with unknown discrete-logarithm relation (nothing here
+  uses it), the parallel Fiat–Shamir non-interactive proofs that make the scheme publicly
+  verifiable, and computational (DDH-based) privacy of the published transcript (the encrypted
+  shares `Y i` and the commitments, including `C 0 = secret • g`).
+* `h = g` is allowed by `Setup` only as an algebraic boundary case: then `deal` discloses
+  `commit 0 = secret • g`, which is the reconstructed value `secret • h`.
+* The privacy statements concern the raw coalition shares (and their images at the coalition's
+  points), not the published transcript.
 -/
 
 public section
@@ -107,7 +118,9 @@ open Finset
 
 /-- Setup parameters for Schoenmakers `(t + 1)`-out-of-`n` PVSS in a prime-order `ZMod q`-module
 `G`, consisting of Shamir sharing parameters and generators `g` (commitments) and `h` (public keys
-and reconstructed secret `secret • h`). Setting `h = g` yields the single-generator variant. -/
+and reconstructed secret `secret • h`). The construction needs `g` and `h` with unknown
+discrete-logarithm relation; `h = g` is admitted only as an algebraic boundary case, in which the
+published `commit 0 = secret • g` already equals the reconstructed value `secret • h`. -/
 structure Setup (q : ℕ) (Party G : Type*)
     [Fintype Party] [AddCommMonoid G] [Module (ZMod q) G] where
   /-- Underlying Shamir `(t + 1)`-out-of-`n` sharing parameters over `ZMod q`. -/
@@ -441,24 +454,14 @@ theorem sk_zero_degeneracy {C : Type} {G₀ : Type} [AddCommGroup G₀] [Module 
   · refine chaumPedersen_complete _ _ ?_ c tz htz
     simp [decryptStatement]
 
-/-- **Threshold share indistinguishability**: under a uniformly random tail vector
-`r : Shamir.Randomness setup.shamir`, the vector of coalition shares `(i : I) ↦ evalPoly a i`
-for any unauthorized set `I` (`I.card ≤ t`) is uniformly distributed on `I → ZMod q`, independent
-of `secret`. -/
-theorem pvss_coalition_shares_indist (setup : Setup q Party G) (I : Finset Party)
-    (hI : I.card ≤ setup.shamir.threshold) (secret : ZMod q) :
-    (PMF.uniformOfFintype (Shamir.Randomness setup.shamir)).map
-        (fun r (i : I) => evalPoly setup.shamir (polyVec setup.shamir r secret) i.val) =
-      PMF.uniformOfFintype (I → ZMod q) := by
-  simp_rw [evalPoly_polyVec_eq_share]
-  exact Shamir.uniformOfFintype_map_restrict_share setup.shamir I hI secret
-
 omit [DecidableEq Party] in
-/-- **Exact algebraic `t`-hiding**: for any unauthorized set `I` (`I.card ≤ t`), any secret
-`secret : ZMod q`, and any prescribed coalition share tuple `σ : I → ZMod q`,
-`r := Shamir.interpCoeffs setup.shamir I hI secret σ` reproduces `σ` on `I`, so the coalition's
-raw shares, share-commitment evaluations `evalCommit`, and encrypted shares `dealEncShares` are
-identically realized for every candidate secret. -/
+/-- **Coalition-share realization**: for any set `I` of at most `t` parties, any secret
+`secret : ZMod q`, and any prescribed coalition share tuple `σ : I → ZMod q`, the tail coefficients
+`r := Shamir.interpCoeffs setup.shamir I hI secret σ` reproduce `σ` on `I`, so the coalition's raw
+shares, the share-commitment evaluations `evalCommit` at its points, and its encrypted shares are
+realized for every candidate secret. The published coefficient commitments are not among these
+observations (they reveal `secret • setup.g`), so this is not a privacy statement about the
+transcript. -/
 theorem pvss_algebraic_hiding (setup : Setup q Party G) (pk : Party → G) (I : Finset Party)
     (hI : I.card ≤ setup.shamir.threshold) (secret : ZMod q) (σ : I → ZMod q)
     (i : Party) (hi : i ∈ I) :
@@ -673,10 +676,11 @@ theorem decShare_eq_of_dleq [DecidableEq G] (ι : C ↪ ZMod q) (setup : Setup q
     _ = (sk'⁻¹ * sk') • (β • setup.h) := (mul_smul _ _ _).symm
     _ = β • setup.h := by rw [inv_mul_cancel₀ hsk'_ne, one_smul]
 
-/-- **End-to-end verified PVSS reconstruction**: if `setup.g ≠ 0`, `a` explains the commitments
+/-- **Reconstruction from accepted forks**: if `setup.g ≠ 0`, `a` explains the commitments
 `d.commit j = a j • setup.g` (e.g. extracted by `extract_poly_of_dleq`), and every party `i` in
-an authorized set `s` has `pk i ≠ 0` together with valid distribution and decryption DLEQ forks,
-then `reconstructShares setup s S = a 0 • setup.h`, regardless of arbitrary shares outside `s`. -/
+an authorized set `s` has `pk i ≠ 0` together with accepted distribution and decryption DLEQ forks
+(taken as proof inputs), then `reconstructShares setup s S = a 0 • setup.h`, regardless of
+arbitrary shares outside `s`. -/
 theorem reconstruct_verified_eq_secret_smul [DecidableEq Party] [DecidableEq G]
     (ι : C ↪ ZMod q) (setup : Setup q Party G)
     (hg : setup.g ≠ 0) (pk : Party → G) (d : Dealing setup)

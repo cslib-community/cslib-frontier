@@ -10,19 +10,21 @@ module
 public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS
 
 /-!
-# Tests for Schoenmakers Publicly Verifiable Secret Sharing
+# Tests for the interactive algebraic lemmas on Schoenmakers' PVSS construction
 
 Executable `decide` checks (zero `native_decide`) and theorem instantiations for
 `CslibFrontier.Crypto.Protocols.SecretSharing.PVSS`:
 
-1. **`(2, 3)` PVSS over `ZMod 11` with distinct generators (`g = 2`, `h = 3`) and single generator
-   (`h = g = 2`):** concrete `deal` / `evalCommit`, executable Chaum–Pedersen DLEQ checks
-   (`dealCheck`, `decryptCheck`) bridged to `SigmaProtocol.chaumPedersen.Accepts`, Lagrange
-   reconstruction across every 2-of-3 subset (`{0, 1}`, `{0, 2}`, `{1, 2}`), and immunity to a
-   corrupted third decrypted share outside `s`.
-2. **Concrete soundness extraction & privacy instantiations:** `DleqFork` witnesses on `{0, 1}`
+1. **`(2, 3)` over `ZMod 11` with distinct generators (`g = 2`, `h = 3`):** concrete `deal` /
+   `evalCommit`, executable Chaum–Pedersen DLEQ checks (`dealCheck`, `decryptCheck`) bridged to
+   `SigmaProtocol.chaumPedersen.Accepts`, Lagrange reconstruction across every 2-of-3 subset
+   (`{0, 1}`, `{0, 2}`, `{1, 2}`), and immunity to a corrupted third decrypted share outside `s`.
+   The same-generator setup `h = g = 2` is an algebraic boundary case, not a PVSS instance: there
+   `deal` discloses `commit 0 = secret • g`, which equals the reconstructed value.
+2. **Concrete soundness extraction and coalition shares:** `DleqFork` witnesses on `{0, 1}`
    driving `extract_poly_of_dleq`, `extract_poly_unique_of_ne_zero`, and
-   `reconstruct_verified_eq_secret_smul`, plus `pvss_coalition_shares_indist` and
+   `reconstruct_verified_eq_secret_smul`, plus the uniform coalition shares
+   (`Shamir.uniformOfFintype_map_restrict_share`) and the coalition-share realization
    `pvss_algebraic_hiding`.
 3. **`(3, 4)` PVSS over `ZMod 7` (`t = 2`, `g = 2`, `h = 3`):** three-party threshold
    reconstruction across distinct subsets and matching `(t = 2)`-coalition hiding views across
@@ -62,7 +64,8 @@ scoped instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
   g := 2
   h := 3
 
-/-- Single-generator `(2, 3)` PVSS setup (`h = g = 2`) over `ZMod 11`. -/
+/-- The same-generator boundary setup (`h = g = 2`) over `ZMod 11`: not a PVSS instance, since
+`deal` discloses `commit 0 = secret • g`, which is the reconstructed value `secret • h`. -/
 @[expose] def setup23Single : Setup 11 (Fin 3) (ZMod 11) where
   shamir := shamir23
   g := 2
@@ -84,13 +87,13 @@ scoped instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
 @[expose] def decShares23 : Fin 3 → ZMod 11 :=
   fun i => decryptShare (sk23 i) (dealing23.encShare i)
 
-/-- Party public keys under single-generator `setup23Single`. -/
+/-- Party public keys under the same-generator boundary setup `setup23Single`. -/
 @[expose] def pk23Single : Fin 3 → ZMod 11 := fun i => sk23 i • setup23Single.h
 
-/-- Concrete single-generator `(2, 3)` dealing of secret `4`. -/
+/-- Concrete same-generator boundary dealing of secret `4`. -/
 @[expose] def dealing23Single : Dealing setup23Single := deal setup23Single pk23Single rand23 4
 
-/-- Honest decrypted shares under single-generator `setup23Single`. -/
+/-- Honest decrypted shares under the same-generator boundary setup `setup23Single`. -/
 @[expose] def decShares23Single : Fin 3 → ZMod 11 :=
   fun i => decryptShare (sk23 i) (dealing23Single.encShare i)
 
@@ -164,7 +167,8 @@ theorem concrete23_transcripts_accept :
 @[expose] def badOuterDec23 : Fin 3 → ZMod 11 := fun i => if i = 2 then 9 else decShares23 i
 
 /-- All three 2-of-3 subsets reconstruct `4 • 3 = 1 : ZMod 11`, and replacing party `2`'s
-decrypted share with a malformed value `9` does not affect reconstruction on `{0, 1}`. -/
+decrypted share with a malformed value `9` does not affect reconstruction on `{0, 1}`. In the
+same-generator boundary case, the reconstructed value is the published `commit 0`. -/
 example :
     reconstructShares setup23 {0, 1} decShares23 = (4 : ZMod 11) • setup23.h ∧
       reconstructShares setup23 {0, 2} decShares23 = (4 : ZMod 11) • setup23.h ∧
@@ -229,8 +233,9 @@ theorem concrete23_soundness_and_verified_reconstruct :
   rw [hrec, ha_eq]
   rfl
 
-/-- Instantiation of `pvss_coalition_shares_indist` and `pvss_algebraic_hiding` for singleton
-coalition `{0}` of `setup23`. -/
+/-- For the singleton coalition `{0}` of `setup23`: its raw share has the same (uniform) law for
+any two secrets, and the coalition-share realization `pvss_algebraic_hiding` realizes any
+prescribed encrypted share. -/
 theorem concrete23_threshold_privacy (secret₁ secret₂ : ZMod 11)
     (σ : ({0} : Finset (Fin 3)) → ZMod 11) :
     (PMF.uniformOfFintype (Shamir.Randomness shamir23)).map
@@ -243,8 +248,9 @@ theorem concrete23_threshold_privacy (secret₁ secret₂ : ZMod 11)
           (Shamir.interpCoeffs shamir23 {0} (by decide) secret₁ σ) secret₁).encShare 0 =
         σ ⟨0, by decide⟩ • pk23 0 := by
   refine ⟨?_, ?_⟩
-  · exact (pvss_coalition_shares_indist setup23 {0} (by decide) secret₁).trans
-      (pvss_coalition_shares_indist setup23 {0} (by decide) secret₂).symm
+  · simp_rw [evalPoly_polyVec_eq_share]
+    exact (Shamir.uniformOfFintype_map_restrict_share shamir23 {0} (by decide) secret₁).trans
+      (Shamir.uniformOfFintype_map_restrict_share shamir23 {0} (by decide) secret₂).symm
   · exact (pvss_algebraic_hiding setup23 pk23 {0} (by decide) secret₁ σ 0 (by decide)).right.right
 
 /-! ### 2. Concrete `(3, 4)` PVSS over `ZMod 7` -/
