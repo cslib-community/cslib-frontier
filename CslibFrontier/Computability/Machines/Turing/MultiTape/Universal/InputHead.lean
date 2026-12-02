@@ -66,13 +66,9 @@ private theorem stepWith_clip (d : Desc) (c : SCfg) (a : Option ℕ) (n : ℕ)
         intro e he
         simp only [decide_eq_true_eq]
         intro heq
-        have hkey : (eSym e.1.input).length ≤ (eKey e.1).length := by
-          change _ ≤ (encProd encUnary (encProd eSym (encList eSym))
-            (e.1.state, e.1.input, e.1.work)).length
-          simp only [length_encProd]; omega
-        have hinput := (getD_le_length_eSym e.1.input).trans <| hkey.trans <|
+        have hinput := (getD_le_length_eSym e.1.input).trans <| (eKey_input_length_le e.1).trans <|
           (length_le_encProd_left eKey eAct e).trans <|
-          (length_le_encList_of_mem (encProd eKey eAct) he).trans (length_table_le_length_eDesc d)
+          (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
         rw [show e.1.input = some w from congrArg Key.input heq] at hinput
         exact (Nat.not_lt_of_le hinput) hw
       cases h : c.state with

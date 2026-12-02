@@ -473,7 +473,7 @@ lemma length_rest_le {r : List (Key × Act)} (h : r <:+ d.table) :
     (encL := encList (encPair eKey eAct)) d.table l.length
   rw [← hl, List.drop_left] at h₁
   rw [hl] at h₁
-  exact h₁.trans (length_table_le_length_eDesc d)
+  exact h₁.trans (eDesc_table_length_le d)
 
 /-- **The states of the recognizer are encoded within linear space** in the description and the
 budget. -/

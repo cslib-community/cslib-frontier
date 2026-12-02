@@ -55,7 +55,7 @@ public abbrev descLen : ℕ := (eDesc d).length
 public lemma length_act_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
     (eAct e.2).length ≤ descLen d := by
   exact (length_le_encProd_right eKey eAct e).trans <|
-    (length_le_encList_of_mem (encProd eKey eAct) he).trans (length_table_le_length_eDesc d)
+    (length_le_encList_of_mem (encProd eKey eAct) he).trans (eDesc_table_length_le d)
 
 /-- The next state of a transition of a description is within its length. -/
 public lemma state_le {d : Desc} {e : Key × Act} (he : e ∈ d.table) :
@@ -94,7 +94,7 @@ public lemma tapes_le : d.tapes ≤ descLen d := by
 
 /-- The number of transitions of a description is within its length. -/
 public lemma table_le : d.table.length ≤ descLen d :=
-  (length_le_length_encList (encProd eKey eAct) d.table).trans (length_table_le_length_eDesc d)
+  (length_le_length_encList (encProd eKey eAct) d.table).trans (eDesc_table_length_le d)
 
 /-! ### The invariant -/
 
