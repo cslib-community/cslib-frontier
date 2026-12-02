@@ -18,13 +18,38 @@ import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
-# Blakley Geometric Hyperplane Threshold Secret Sharing
+# Fixed-Normal Affine Variant of Blakley's Geometric Secret Sharing
 
-This module formalizes Blakley's geometric `(t + 1, n)` threshold secret-sharing scheme
-(G. R. Blakley, *Safeguarding cryptographic keys*, AFIPS National Computer Conference, pp. 313–317,
-1979) over a field `F`, using `(t + 1)`-dimensional points indexed by `Fin (t + 1)` where
-coordinate `0` stores the secret and coordinates `1, …, t` (`Fin.succ`) hold the `t` random
-coordinates.
+This module formalizes the **fixed-normal affine-hyperplane variant** of Blakley's geometric
+`(t + 1, n)` threshold secret-sharing idea (inspired by G. R. Blakley, *Safeguarding cryptographic
+keys*, AFIPS National Computer Conference, 1979, pp. 313–317) over a field `F`. A secret `s : F`
+is embedded in coordinate `0` of a point `Fin.cons s r : Fin (t + 1) → F` with `t` random tail
+coordinates `r : Fin t → F`, and each party receives the affine hyperplane offset determined by a
+fixed public normal vector.
+
+## Scope and source mapping
+
+This is **not** a verbatim formalization of Blakley's 1979 vector/projective-subspace scheme (in
+which a secret is encoded as a one-dimensional subspace and shares are randomly sampled larger
+subspaces containing it). The exact differences in this module are:
+
+* **Fixed public normals (`BlakleyParams`):** the hyperplane normal vectors
+  `params.normal : Fin n → Fin (t + 1) → F` are fixed parameters shared across deals rather than
+  sampled freshly as subspaces per sharing.
+* **Encoded and reconstructed object:** the secret is a field element `s : F` placed in coordinate
+  `0` of `blakleyMkPoint s r = Fin.cons s r : Fin (t + 1) → F` (reconstruction recovers `s` via the
+  unique intersection point of `t + 1` affine hyperplanes), rather than a 1D subspace.
+* **Shares:** party `i` receives the scalar affine offset
+  `dotProduct (params.normal i) (blakleyMkPoint s r) : F`, specifying the affine hyperplane
+  `{p | dotProduct (params.normal i) p = share i}` passing through `Fin.cons s r`.
+* **Privacy guarantee:** exact `t`-threshold privacy (`blakley_viewDist_eq_uniform`,
+  `blakley_viewDist_eq`) relies on uniform (or translation-invariant) tail coordinates
+  `r : Fin t → F` together with the explicit tail-rank condition `params.tail_linearIndependent`
+  (every `≤ t` truncated tail normals are linearly independent in `Fin t → F`). Unique recovery
+  relies on `params.det_isUnit` (every `t + 1` normals have unit determinant).
+* **Citation note:** the 1979 proceedings paper (pp. 313–317) was not inspected directly in a local
+  PDF while authoring this module, so this documentation records the relationship at the level of
+  the published scheme's subspace formulation vs. the fixed-normal affine variant proved here.
 
 ## Construction
 
