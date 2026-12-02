@@ -12,18 +12,24 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Int.GCD
 public import Mathlib.Data.Nat.Prime.Basic
+import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Nat.GCD.BigOperators
 import Mathlib.RingTheory.Coprime.Lemmas
 
 /-!
-# Catalano–Fiore vector commitments in a commutative group
+# Catalano–Fiore vector commitments: the fixed-group algebraic core
 
-The RSA-based vector commitment of Catalano and Fiore (PKC 2013) commits to a vector
-`m : Fin q → ℤ` in a group `G` with a base `a` and public exponents `e : Fin q → ℕ` (distinct
-primes in the paper). With `S i = a ^ ∏_{j ≠ i} e j` (`gen`), the commitment is
-`C = ∏_j S j ^ m j` (`commit`), the opening at position `i` is
+This module contains the algebraic identities behind the RSA-based vector commitment of Catalano
+and Fiore (PKC 2013), stated in an arbitrary commutative group `G`. It is an intermediate step:
+there is no instantiation in `(ZMod N)ˣ`, no RSA one-wayness assumption and no reduction from
+position binding to it, and no efficiency statement.
+
+The scheme commits to a vector `m : Fin q → ℤ` with a base `a : G` and public exponents
+`e : Fin q → ℕ` (distinct primes in the scheme). With `S i = a ^ ∏_{j ≠ i} e j` (`gen`), the
+commitment is `C = ∏_j S j ^ m j` (`commit`), the opening at position `i` is
 `Λ = ∏_{j ≠ i} (a ^ ∏_{k ≠ i, j} e k) ^ m j` (`openAt`), and the verifier checks
-`Λ ^ e i * S i ^ m i = C` (`Verify`, decided by `verifyBool`).
+`Λ ^ e i * S i ^ m i = C` (`Verify`, decided by `verifyBool`). In a fixed group:
 
 * `verify_openAt`: honest openings verify.
 * `updateCommit_commit`, `updateOpen_openAt`, `Verify.update`: changing position `j` by `δ`
@@ -32,18 +38,18 @@ primes in the paper). With `S i = a ^ ∏_{j ≠ i} e j` (`gen`), the commitment
   verification without knowledge of the rest of the vector.
 * `extractRoot_pow`: two openings of the same commitment at the same position `i` to messages
   `m₁` and `m₂` yield an explicit `e i`-th root of `a` (`extractRoot`), by Bézout's identity, when
-  `e i` is coprime to `∏_{j ≠ i} e j` and to `m₁ - m₂`. This is the algebraic step of position
-  binding under the RSA assumption. For pairwise coprime exponents, a prime `e i` and distinct
-  messages in `[0, e i)` the conditions hold (`extractRoot_pow_of_prime`).
+  `e i` is coprime to `∏_{j ≠ i} e j` and to `m₁ - m₂`. This is the algebraic step behind position
+  binding; turning it into a security statement needs a hardness assumption on roots, which is
+  not part of this module. For pairwise coprime exponents, a prime `e i` and distinct messages in
+  `[0, e i)` the conditions hold (`extractRoot_pow_of_prime`).
 * `commit_add`, `openAt_add`: commitments and openings are additively homomorphic in the vector.
 
 ## Scope
 
-The statements are exact identities in an arbitrary commutative group; no hardness assumption is
-stated and no security reduction or efficiency claim is made. The paper was not consulted for this
-file; no theorem or page numbers are cited. Messages are integers: the binding argument needs them
-to differ by an amount coprime to `e i`, which the message range `[0, e i)` guarantees for a prime
-`e i`.
+The statements are exact identities in an arbitrary commutative group. No hardness assumption is
+stated, and no security reduction or efficiency claim is made. No theorem or page numbers of the
+paper are cited. Messages are integers: the binding argument needs them to differ by an amount
+coprime to `e i`, which the message range `[0, e i)` guarantees for a prime `e i`.
 
 ## Main definitions
 
@@ -54,6 +60,8 @@ to differ by an amount coprime to `e i`, which the message range `[0, e i)` guar
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.extractRoot`: the root from an equivocation.
 
 ## Main results
+
+All are exact identities in a fixed commutative group, without hardness or efficiency content.
 
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.verify_openAt`.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.updateCommit_commit`, `updateOpen_openAt`,
@@ -70,7 +78,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.CatalanoFioreVC
 
-variable {G : Type} [CommGroup G] {q : ℕ}
+variable {G : Type*} [CommGroup G] {q : ℕ}
 
 /-! ### Definitions -/
 
@@ -110,21 +118,19 @@ multiplied by `(a ^ ∏_{k ≠ i, j} e k) ^ δ` otherwise. -/
 @[expose] def updateOpen (a : G) (e : Fin q → ℕ) (Λ : G) (i j : Fin q) (δ : ℤ) : G :=
   if i = j then Λ else Λ * (a ^ prodExceptTwo e i j) ^ δ
 
-/-- The exponent `∏_{j ≠ i} e j * (m₂ - m₁)` paired with `e i` in Bézout's identity. -/
-@[expose] def bindExponent (e : Fin q → ℕ) (i : Fin q) (m₁ m₂ : ℤ) : ℤ :=
-  (prodExcept e i : ℤ) * (m₂ - m₁)
-
 /-- The `e i`-th root of `a` from two openings `Λ₁`, `Λ₂` at position `i` to `m₁`, `m₂`:
-`a ^ gcdA (e i) d * (Λ₁ / Λ₂) ^ gcdB (e i) d` with `d = bindExponent e i m₁ m₂`. -/
+`a ^ gcdA (e i) d * (Λ₁ / Λ₂) ^ gcdB (e i) d` with `d = ∏_{j ≠ i} e j * (m₂ - m₁)`, the exponent
+paired with `e i` in Bézout's identity. -/
 @[expose] def extractRoot (a : G) (e : Fin q → ℕ) (i : Fin q) (m₁ m₂ : ℤ) (Λ₁ Λ₂ : G) : G :=
-  a ^ Int.gcdA (e i) (bindExponent e i m₁ m₂) * (Λ₁ / Λ₂) ^ Int.gcdB (e i) (bindExponent e i m₁ m₂)
+  a ^ Int.gcdA (e i) ((prodExcept e i : ℤ) * (m₂ - m₁)) *
+    (Λ₁ / Λ₂) ^ Int.gcdB (e i) ((prodExcept e i : ℤ) * (m₂ - m₁))
 
 /-! ### Completeness -/
 
 variable (a : G) (e : Fin q → ℕ)
 
 /-- `∏_{k ≠ i, j} e k * e i = ∏_{k ≠ j} e k` for `j ≠ i`. -/
-theorem prodExceptTwo_mul {i j : Fin q} (hji : j ≠ i) :
+private theorem prodExceptTwo_mul {i j : Fin q} (hji : j ≠ i) :
     prodExceptTwo e i j * e i = prodExcept e j := by
   rw [prodExceptTwo, prodExcept, Finset.erase_right_comm, mul_comm,
     Finset.mul_prod_erase _ _ (Finset.mem_erase.mpr ⟨hji.symm, Finset.mem_univ i⟩)]
@@ -139,7 +145,7 @@ private theorem pow_zpow_pow (x : G) (p : ℕ) (m : ℤ) (k : ℕ) :
   ring
 
 /-- The `e i`-th power of the opening is the commitment without position `i`. -/
-theorem openAt_pow (m : Fin q → ℤ) (i : Fin q) :
+private theorem openAt_pow (m : Fin q → ℤ) (i : Fin q) :
     openAt a e m i ^ e i = ∏ j ∈ Finset.univ.erase i, gen a e j ^ m j := by
   rw [openAt, ← Finset.prod_pow]
   refine Finset.prod_congr rfl fun j hj => ?_
@@ -158,20 +164,20 @@ theorem verifyBool_eq_true_iff [DecidableEq G] (C Λ : G) (i : Fin q) (mi : ℤ)
 
 /-! ### Incremental updates -/
 
+/-- Changing the exponent at `j ∈ s` from `m j` to `m'` multiplies a product of powers
+`∏ k ∈ s, b k ^ m k` by `b j ^ (m' - m j)`. -/
+private theorem prod_zpow_mul_zpow_sub {s : Finset (Fin q)} {j : Fin q} (hj : j ∈ s)
+    (b : Fin q → G) (m : Fin q → ℤ) (m' : ℤ) :
+    (∏ k ∈ s, b k ^ m k) * b j ^ (m' - m j) = ∏ k ∈ s, b k ^ Function.update m j m' k := by
+  have h := Finset.prod_apply_update_of_mem hj (fun k (x : ℤ) => b k ^ x) m m'
+  have h' := Finset.mul_prod_erase s (fun k => b k ^ m k) hj
+  rw [h, ← h', mul_right_comm, ← zpow_add, add_sub_cancel]
+
 /-- **Commitment update**: changing position `j` from `m j` to `m'` multiplies the commitment by
 `S j ^ (m' - m j)`. -/
 theorem updateCommit_commit (m : Fin q → ℤ) (j : Fin q) (m' : ℤ) :
-    updateCommit a e (commit a e m) j (m' - m j) = commit a e (Function.update m j m') := by
-  have hpt : ∀ k, gen a e k ^ Function.update m j m' k =
-      gen a e k ^ m k * (if k = j then gen a e j ^ (m' - m j) else 1) := fun k => by
-    by_cases hk : k = j
-    · subst hk
-      simp only [Function.update_self, ↓reduceIte]
-      rw [← zpow_add, add_sub_cancel]
-    · simp only [Function.update_of_ne hk, hk, ↓reduceIte, mul_one]
-  rw [commit, commit, Finset.prod_congr rfl fun k _ => hpt k, Finset.prod_mul_distrib,
-    Finset.prod_ite_eq' Finset.univ j]
-  simp only [Finset.mem_univ, ↓reduceIte, updateCommit]
+    updateCommit a e (commit a e m) j (m' - m j) = commit a e (Function.update m j m') :=
+  prod_zpow_mul_zpow_sub (Finset.mem_univ j) (gen a e) m m'
 
 /-- **Opening update**: changing position `j` from `m j` to `m'` turns the opening at `i` into
 `updateOpen` of it, whether `i = j` or not. -/
@@ -180,20 +186,10 @@ theorem updateOpen_openAt (m : Fin q → ℤ) (i j : Fin q) (m' : ℤ) :
   rw [updateOpen]
   split_ifs with hij
   · subst hij
-    refine Finset.prod_congr rfl fun k hk => ?_
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hk)]
-  · have hpt : ∀ k ∈ Finset.univ.erase i, (a ^ prodExceptTwo e i k) ^ Function.update m j m' k =
-        (a ^ prodExceptTwo e i k) ^ m k *
-          (if k = j then (a ^ prodExceptTwo e i j) ^ (m' - m j) else 1) := fun k _ => by
-      by_cases hk : k = j
-      · subst hk
-        simp only [Function.update_self, ↓reduceIte]
-        rw [← zpow_add, add_sub_cancel]
-      · simp only [Function.update_of_ne hk, hk, ↓reduceIte, mul_one]
-    have hj : j ∈ Finset.univ.erase i := Finset.mem_erase.mpr ⟨Ne.symm hij, Finset.mem_univ j⟩
-    rw [openAt, openAt, Finset.prod_congr rfl hpt, Finset.prod_mul_distrib,
-      Finset.prod_ite_eq' (Finset.univ.erase i) j]
-    simp only [hj, ↓reduceIte]
+    exact Finset.prod_congr rfl fun k hk => by
+      rw [Function.update_of_ne (Finset.ne_of_mem_erase hk)]
+  · exact prod_zpow_mul_zpow_sub (Finset.mem_erase.mpr ⟨Ne.symm hij, Finset.mem_univ j⟩)
+      (fun k => a ^ prodExceptTwo e i k) m m'
 
 /-- **Updates preserve verification**: if `Λ` opens `C` at `i` to `mi`, then after position `j`
 changes by `δ` the updated opening opens the updated commitment at `i` to `mi + δ` (if `i = j`)
@@ -213,34 +209,30 @@ theorem Verify.update {C Λ : G} {i : Fin q} {mi : ℤ} (h : Verify a e C Λ i m
 
 /-- **Root extraction from an equivocation**: if `Λ₁` and `Λ₂` open the same commitment at
 position `i` to `m₁` and `m₂`, `e i` is coprime to `∏_{j ≠ i} e j`, and `gcd(e i, m₁ - m₂) = 1`,
-then `extractRoot` is an `e i`-th root of `a`. -/
+then `extractRoot` is an `e i`-th root of `a`. The root identity is
+`Commute.zpow_mul_zpow_zpow_eq_right`. -/
 theorem extractRoot_pow {C Λ₁ Λ₂ : G} {i : Fin q} {m₁ m₂ : ℤ} (h₁ : Verify a e C Λ₁ i m₁)
     (h₂ : Verify a e C Λ₂ i m₂) (hP : (e i).Coprime (prodExcept e i))
     (hm : Int.gcd (e i) (m₁ - m₂) = 1) :
     extractRoot a e i m₁ m₂ Λ₁ Λ₂ ^ e i = a := by
   rw [Verify, gen] at h₁ h₂
-  have hX : a ^ bindExponent e i m₁ m₂ * (a ^ prodExcept e i) ^ m₁ =
+  have hX : a ^ ((prodExcept e i : ℤ) * (m₂ - m₁)) * (a ^ prodExcept e i) ^ m₁ =
       (a ^ prodExcept e i) ^ m₂ := by
-    rw [bindExponent, ← zpow_natCast a, ← zpow_mul, ← zpow_mul, ← zpow_add]
+    rw [← zpow_natCast a, ← zpow_mul, ← zpow_mul, ← zpow_add]
     congr 1
     ring
-  have hq : (Λ₁ / Λ₂) ^ (e i : ℤ) = a ^ bindExponent e i m₁ m₂ := by
+  have hq : (Λ₁ / Λ₂) ^ (e i : ℤ) = a ^ ((prodExcept e i : ℤ) * (m₂ - m₁)) := by
     rw [div_zpow, zpow_natCast, zpow_natCast, div_eq_iff_eq_mul]
     apply mul_right_cancel (b := (a ^ prodExcept e i) ^ m₁)
     rw [h₁, mul_right_comm, hX, mul_comm, h₂]
-  have hcop : IsCoprime (e i : ℤ) (bindExponent e i m₁ m₂) := by
-    rw [bindExponent]
+  have hcop : IsCoprime (e i : ℤ) ((prodExcept e i : ℤ) * (m₂ - m₁)) := by
     refine IsCoprime.mul_right (Nat.isCoprime_iff_coprime.mpr hP) ?_
     rw [← neg_sub, IsCoprime.neg_right_iff, Int.isCoprime_iff_gcd_eq_one]
     exact hm
-  have hbez := Int.gcd_eq_gcd_ab (e i : ℤ) (bindExponent e i m₁ m₂)
+  have hbez := Int.gcd_eq_gcd_ab (e i : ℤ) ((prodExcept e i : ℤ) * (m₂ - m₁))
   rw [Int.isCoprime_iff_gcd_eq_one.mp hcop, Nat.cast_one] at hbez
-  rw [extractRoot]
-  generalize bindExponent e i m₁ m₂ = d at hq hbez ⊢
-  have key : ((Λ₁ / Λ₂) ^ Int.gcdB (e i) d) ^ (e i : ℤ) = a ^ (d * Int.gcdB (e i) d) := by
-    rw [← zpow_mul, mul_comm, zpow_mul, hq, ← zpow_mul]
-  rw [← zpow_natCast, mul_zpow, key, ← zpow_mul, mul_comm (Int.gcdA _ _), ← zpow_add, ← hbez,
-    zpow_one]
+  rw [extractRoot, ← zpow_natCast]
+  exact (Commute.all _ _).zpow_mul_zpow_zpow_eq_right hbez.symm hq
 
 /-- **Position binding for prime exponents**: for pairwise coprime exponents with `e i` prime,
 two openings of the same commitment at position `i` to distinct messages in `[0, e i)` yield an

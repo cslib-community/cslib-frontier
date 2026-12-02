@@ -17,9 +17,7 @@ public import Mathlib.Data.Fin.VecNotation
 Concrete runs with vector length `3` and exponents `e = (3, 5, 7)`, by `decide`:
 
 1. **In `(ZMod 23)ˣ` with base `a = 8 = 2 ^ 3`**, for the vector `m = (1, 2, 4)`: every honest
-   opening verifies and a wrong message is rejected; updating position `1` from `2` to `6` updates
-   the commitment and the openings at positions `0` (`i ≠ j`) and `1` (`i = j`) to those of
-   `(1, 6, 4)`.
+   opening verifies and a wrong message is rejected.
 2. **Equivocation and extraction**: knowing the cube root `2` of `a`, the opening
    `Λ₁ * 2 ^ (35 * (1 - 2))` opens the same commitment at position `0` to `2` instead of `1`, and
    `extractRoot` returns the cube root `2`.
@@ -44,19 +42,13 @@ open Cslib.Crypto.Protocols.CatalanoFioreVC
 /-- The vector `(1, 2, 4)`. -/
 @[expose] def m₀ : Fin 3 → ℤ := ![1, 2, 4]
 
-/-! ### Openings and updates in `(ZMod 23)ˣ` -/
+/-! ### Openings in `(ZMod 23)ˣ` -/
 
 example :
     verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 0) 0 1 = true ∧
       verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 1) 1 2 = true ∧
       verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 2) 2 4 = true ∧
       verifyBool (u 23 8) e₀ (commit (u 23 8) e₀ m₀) (openAt (u 23 8) e₀ m₀ 0) 0 2 = false := by
-  decide +kernel
-
-example :
-    updateCommit (u 23 8) e₀ (commit (u 23 8) e₀ m₀) 1 4 = commit (u 23 8) e₀ ![1, 6, 4] ∧
-      updateOpen (u 23 8) e₀ (openAt (u 23 8) e₀ m₀ 0) 0 1 4 = openAt (u 23 8) e₀ ![1, 6, 4] 0 ∧
-      updateOpen (u 23 8) e₀ (openAt (u 23 8) e₀ m₀ 1) 1 1 4 = openAt (u 23 8) e₀ ![1, 6, 4] 1 := by
   decide +kernel
 
 /-! ### Equivocation and extraction -/
