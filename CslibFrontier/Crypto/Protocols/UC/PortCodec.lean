@@ -34,10 +34,7 @@ or projection chains, together with shared codec and lowered-call certificate he
 * `port_equiv%`, `port_equiv`: construct or declare an `Equiv` from a bijective pattern table.
 * `dec_structure`: invoke `enc_structure` and declare its matching total `Decoder`.
 * `dec_inductive`: invoke `enc_inductive` and declare its right-nested sum `Equiv`, matching total
-  `Decoder`, and `@[simp] *_toSum_symm` bridge (currently consumed across `UCSignature`; additional
-  UC constructions with multi-constructor sum ports include `JointStateSignature`, `DHKeyExchange`,
-  and `UCPKE`, whereas `CoinTossing` and `OTPSecureChannel` retain compact `Option`/`Bool` layouts
-  via `port_equiv`).
+  `Decoder`, and `@[simp] *_toSum_symm` bridge.
 
 ## Main results
 
@@ -140,11 +137,11 @@ private def freshIdent (base : Name) : CommandElabM Ident := do
   return mkIdent (← withFreshMacroScope <| MonadQuotation.addMacroScope base)
 
 /-- Declare `enc_structure encName` and its total `Decoder` `decName` from field decoders. -/
-syntax (name := decStructureCmd) (docComment)? (visibility)? ("protected")?
+syntax (name := decStructureCmd) (docComment)? (visibility)?
   "dec_structure " ident ident " : " term " where " (ident " : " term:max),+ : command
 /-- Elaborator for `dec_structure`. -/
 @[command_elab decStructureCmd] def elabDecStructure : CommandElab := fun stx => do
-  let `($[$doc:docComment]? $[$vis?:visibility]? $[protected%$prot?]?
+  let `($[$doc:docComment]? $[$vis?:visibility]?
       dec_structure $encName:ident $decName:ident : $S:term where
       $[$fs:ident : $ds:term],*) := stx | throwUnsupportedSyntax
   let (fs, ds) := (fs.map (⟨·⟩ : _ → Ident), ds.map (⟨·⟩ : _ → Term))
@@ -167,10 +164,6 @@ syntax (name := decStructureCmd) (docComment)? (visibility)? ("protected")?
     (fun $s => $toTuple) (fun _ => rfl) fun _ => rfl)
   if isPriv then
     elabCommand (← `($vis:visibility def $decName : Turing.MultiTapeTM.Decoder $encName := $body))
-  else if prot?.isSome then
-    elabCommand (← `(@[expose] $vis:visibility protected def $decName :
-      Turing.MultiTapeTM.Decoder $encName := $body))
-    addDocStringCore ((← getCurrNamespace) ++ decName.getId) s!"Total decoder for `{encName}`."
   else
     elabCommand (← `(@[expose] $vis:visibility def $decName :
       Turing.MultiTapeTM.Decoder $encName := $body))

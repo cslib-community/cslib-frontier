@@ -148,8 +148,7 @@ private theorem isOraclePPTOn_lowerWith_of_fairCoins {α : Type} {out : α ↪ L
     | inr req =>
       have hqPPT := coinTossIdealNetPort.isOraclePPTOn_netCall
         (ComputableInPolyTime.const (encIn := encUnary) req) ComputableInPolyTime.id'
-      exact (hbindFin hqPPT fun r => ih r (hcont r)).congr fun _ _ o s =>
-        congrArg (fun prog => ProbOracleComp.runWith o prog s) rfl
+      exact (hbindFin hqPPT fun r => ih r (hcont r)).congr fun _ _ _ _ => rfl
 
 private theorem fairCoins_ite {α : Type} {c : Prop} [Decidable c]
     {a b : ProbOracleComp FcoinRoutedSpec α}

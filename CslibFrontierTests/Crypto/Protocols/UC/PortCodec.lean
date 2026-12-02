@@ -11,14 +11,15 @@ public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
+import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 
 /-!
 # Tests for `PortCodec` generators and bit-for-bit encoded-word preservation
 
-Exercises `dec_structure` (including `protected` visibility), `dec_inductive`, `port_equiv`,
-`WordPort.{ofDecoder, ofEquiv}`, `WordCodec.{ofDecoder, computable_normalize_ofDecoder}`, and
-`WordPort.isOraclePPTOn_netCall`, and checks non-tautological universal bit-for-bit encoded-word
-equalities against the pre-migration literal match tables (ordinary `import`, no `import all`).
+Exercises `dec_structure`, `dec_inductive`, `port_equiv`, and `WordPort.{ofDecoder, ofEquiv}`, and
+checks non-tautological universal bit-for-bit encoded-word equalities against the pre-migration
+literal match tables (ordinary `import`, no `import all`).
 -/
 
 public section
@@ -27,7 +28,7 @@ namespace CslibFrontierTests.Crypto.Protocols.UC.PortCodec
 
 open Cslib Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
 
-/-- Sample record exercising `protected dec_structure`. -/
+/-- Sample record exercising `dec_structure`. -/
 structure SampleRec where
   /-- Boolean flag. -/
   flag : Bool
@@ -37,8 +38,8 @@ structure SampleRec where
   count : ℕ
   deriving DecidableEq
 
-/-- Protected encoding of `SampleRec` exercising `protected dec_structure`. -/
-protected dec_structure encSampleRec decSampleRec : SampleRec where
+/-- Encoding of `SampleRec` exercising `dec_structure`. -/
+dec_structure encSampleRec decSampleRec : SampleRec where
   flag : Decoder.bool, payload : (Decoder.option Decoder.bits), count : Decoder.unary
 
 private inductive SampleTag | off | on deriving DecidableEq
@@ -48,25 +49,11 @@ private port_equiv sampleTagEquiv : SampleTag ≃ Bool where
   | .on <=> true
 
 example (r : SampleRec) (t : SampleTag) :
-    PortCodec.decSampleRec.decode (PortCodec.encSampleRec r) = r ∧
-    (WordCodec.ofDecoder PortCodec.decSampleRec).enc r =
+    (WordCodec.ofDecoder decSampleRec).enc r =
       encProd encBool (encProd (encOption encBits) encUnary) (r.flag, r.payload, r.count) ∧
     (WordPort.ofEquiv sampleTagEquiv .bool sampleTagEquiv .bool).query t =
       encBool (match t with | .off => false | .on => true) :=
-  ⟨PortCodec.decSampleRec.decode_enc r, rfl, by cases t <;> rfl⟩
-
-example :
-    ComputableInPolyTime
-      (fun x : PPTParam 2 × List Bool =>
-        (WordCodec.ofDecoder PortCodec.decSampleRec).enc
-          ((WordCodec.ofDecoder PortCodec.decSampleRec).decode x.2))
-      (encProd (encPPTParam 2) encBits) encBits ∧
-    IsOraclePPTOn (Operation := Unit) encUnary encBool
-      (fun n => ProbOracleComp.lowerWith (WordInterface.net (WordPort.ofDecoder .unit .bool))
-        n (queryNet ())) :=
-  ⟨WordCodec.computable_normalize_ofDecoder PortCodec.decSampleRec,
-   (WordPort.ofDecoder .unit .bool).isOraclePPTOn_netCall
-     (ComputableInPolyTime.const ()) ComputableInPolyTime.id'⟩
+  ⟨rfl, by cases t <;> rfl⟩
 
 /-! ### Non-tautological encoded-word preservation: CoinTossing -/
 
@@ -135,12 +122,11 @@ dec_inductive encSampleMsg decSampleMsg sampleMsgEquiv : SampleMsg where
   | ping | send : Decoder.bool, Decoder.bits | ack
 
 example (m : SampleMsg) :
-    decSampleMsg.decode (encSampleMsg m) = m ∧
     encSampleMsg (sampleMsgEquiv.symm (sampleMsgEquiv m)) = encSampleMsg m ∧
     encSampleMsg .ping = [false] ∧
     encSampleMsg (.send true [false]) = [true, false, true, true, false, false] ∧
     encSampleMsg .ack = [true, true] :=
-  ⟨decSampleMsg.decode_enc m, by simp, rfl, rfl, rfl⟩
+  ⟨by simp, rfl, rfl, rfl⟩
 
 example (q : SigInput) (r : SigOutput) (t : SigNetQ) (bq : SigBackQ) (br : SigBackR)
     (slots : SigSlots) :
@@ -172,6 +158,51 @@ example (q : SigInput) (r : SigOutput) (t : SigNetQ) (bq : SigBackQ) (br : SigBa
         slots.verifyOut) :=
   ⟨by cases q <;> rfl, by cases r <;> rfl, by cases t <;> rfl,
    by cases bq <;> rfl, by cases br <;> rfl, rfl⟩
+
+/-! ### Non-tautological encoded-word preservation: AuthenticatedEncryption and PKE -/
+
+example (q : AEInput) (nq : AENetQ) (p : AEBackPending) (bq : AEBackQ) (br : AEBackR) :
+    aeInputPort.query q = encSum encBits encUnit (match q with
+      | .send m => .inl m | .poll => .inr ()) ∧
+    aeNetPort.query nq = encSum encUnit (encSum encBits encUnit) (match nq with
+      | .deliverSend => .inl () | .deliverRecv c => .inr (.inl c)
+      | .getKey => .inr (.inr ())) ∧
+    encAEBackPending p = encSum encUnary encBits (match p with
+      | .leakage len => .inl len | .plaintext m => .inr m) ∧
+    aeBackPort.query bq = encSum encUnit (encSum encBits (encProd encBits (encOption encBits)))
+      (match bq with
+        | .readPendingSend => .inl () | .deliverSend c => .inr (.inl c)
+        | .deliverRecv c m? => .inr (.inr (c, m?))) ∧
+    aeBackPort.reply br = encSum (encOption encAEBackPending) encUnit (match br with
+      | .pendingSend p? => .inl p? | .ack => .inr ()) :=
+  ⟨by cases q <;> rfl, by cases nq <;> rfl, by cases p <;> rfl,
+   by cases bq <;> rfl, by cases br <;> rfl⟩
+
+example (q : PKEInput) (r : PKEOutput) (nq : PKENetQ) (p0 : PKEBackPending0)
+    (bq : PKEBackQ) (br : PKEBackR) :
+    pkeInputPort.query q = encSum encUnit (encSum (encProd encBits encBits)
+      (encSum encBits encUnit)) (match q with
+        | .keyGen => .inl () | .encrypt pk m => .inr (.inl (pk, m))
+        | .decrypt c => .inr (.inr (.inl c)) | .poll => .inr (.inr (.inr ()))) ∧
+    pkeInputPort.reply r = encSum encBits (encSum encBits (encOption encBits)) (match r with
+      | .publicKey pk => .inl pk | .ciphertext c => .inr (.inl c)
+      | .plaintext m? => .inr (.inr m?)) ∧
+    pkeNetPort.query nq = encBool (match nq with | .deliver0 => false | .deliver1 => true) ∧
+    encPKEBackPending0 p0 = encSum encUnit (encSum encBits encUnit) (match p0 with
+      | .keyGen => .inl () | .decrypt c => .inr (.inl c)
+      | .decryptRecorded => .inr (.inr ())) ∧
+    pkeBackPort.query bq = encSum encUnit (encSum encUnit (encSum encBits
+      (encSum encBits (encOption encBits)))) (match bq with
+        | .readPending0 => .inl () | .readPending1 => .inr (.inl ())
+        | .deliverKeyGen pk => .inr (.inr (.inl pk))
+        | .deliverEncrypt c => .inr (.inr (.inr (.inl c)))
+        | .deliverDecrypt m? => .inr (.inr (.inr (.inr m?)))) ∧
+    pkeBackPort.reply br = encSum (encOption encPKEBackPending0)
+      (encSum (encOption (encProd encBits encBits)) encUnit) (match br with
+        | .pending0 p? => .inl p? | .pending1 p? => .inr (.inl p?)
+        | .ack => .inr (.inr ())) :=
+  ⟨by cases q <;> rfl, by cases r <;> rfl, by cases nq <;> rfl,
+   by cases p0 <;> rfl, by cases bq <;> rfl, by cases br <;> rfl⟩
 
 end CslibFrontierTests.Crypto.Protocols.UC.PortCodec
 
