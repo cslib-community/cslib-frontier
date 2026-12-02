@@ -55,4 +55,24 @@ example (signed : Bool) :
 example : guessCalls probeEncrypt probeChoose (input (false :: true :: Scheme.rejectLinkState)) =
     [] := by decide +kernel
 
+-- Over all tapes and both worlds, the exact peak excludes an arbitrarily expensive
+-- unreachable guess tag, even when the modular parameters and native evaluators vary.
+example (key : ℕ → List Bool → List Bool × List Bool)
+    (enc : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (ch : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (p : ModLeveledGameParameters) (width : ℕ) :
+    let penalty := fun ((n, _, ct), _) => if ct.headD true then 2^n else 0
+    ModLeveledGameParameters.peakCharge key enc ch p width (GameCall.charge 0 0 0 penalty) = 0 := by
+  intro penalty
+  apply Nat.eq_zero_of_le_zero
+  apply (ModLeveledGameParameters.peakCharge_le_iff key enc ch p width _ 0).mpr
+  intro world tape _ call h
+  cases call with
+  | key a | encrypt a | choose a => exact le_rfl
+  | guess a =>
+    obtain ⟨ct, hct⟩ := ModLeveledGameParameters.guess_tag_of_mem_replayCalls
+      key enc ch world (p, tape) h
+    change (if a.1.2.2.headD true then 2^a.1.1 else 0) ≤ 0
+    simp [hct]
+
 end Cslib.Crypto.Homomorphic.Leveled

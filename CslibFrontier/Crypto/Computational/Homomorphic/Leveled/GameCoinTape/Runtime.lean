@@ -55,6 +55,7 @@ private theorem cost_parts (time : Bool) (m : ModLeveledPrimitiveParameters) (K 
 end ModLeveledGameParameters
 
 open ModLeveledGameParameters
+open ModLeveledAllocatedTape (toReplay)
 
 private theorem exists_scalarCost_le (P Q R U W : ℕ → ℕ)
     (hP : PolynomiallyBounded P) (hmP : Monotone P) (hQ : PolynomiallyBounded Q) (hmQ : Monotone Q)
@@ -171,10 +172,9 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
   refine ⟨F, hF, ?_⟩
   intro E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
     TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu m hK hE hC hG hkey hkc ht hs world
-  let prep := fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
-    (prepare (m a.n) (qCh a.n) (qGu a.n), a.tape)
   have hr := (raw evalK evalE evalCh evalGu TK SK TE SE TC SC TG SG hK hE hC hG world).of_encIn_eq
-    (encD := encModLeveledAllocatedTape i D C qK qE qCh qGu) prep (fun _ => rfl)
+    (encD := encModLeveledAllocatedTape i D C qK qE qCh qGu)
+    toReplay (fun _ => rfl)
   exact hr.mono (66 + 256 + 2304)
     (fun a => major E adv evalK evalE evalCh i D C qK qE qCh qGu K L V world a true
       TK TE TC TG _ _ _ _ (hkey a.n) (fun seed hl => (hkc a.n seed hl).1) (ht a.n))
@@ -225,23 +225,22 @@ theorem exists_modLeveledGame_replay_bound :
   refine ⟨F, hF, ?_⟩
   intro E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
     TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu m hK hE hC hG hkey laws clocks world
-  let prep := fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
-    (prepare (m a.n) (qCh a.n) (qGu a.n), a.tape)
   have hr := (raw evalK evalE evalCh evalGu TK SK TE SE TC SC TG SG hK hE hC hG world).of_encIn_eq
-    (encD := encModLeveledAllocatedTape i D C qK qE qCh qGu) prep (fun _ => rfl)
+    (encD := encModLeveledAllocatedTape i D C qK qE qCh qGu)
+    toReplay (fun _ => rfl)
   have run (a : ModLeveledAllocatedTape i D C qK qE qCh qGu) (time : Bool)
       (rk : ℕ × List Bool → ℕ) (re : (ℕ × List Bool × Bool) × List Bool → ℕ)
       (rc : (ℕ × List Bool) × List Bool → ℕ) (rg : (ℕ × List Bool × List Bool) × List Bool → ℕ)
-      (k e ch gu : ℕ) (hc : ∀ call ∈ replayCalls evalK evalE evalCh world (prep a),
+      (k e ch gu : ℕ) (hc : ∀ call ∈ replayCalls evalK evalE evalCh world (toReplay a),
         GameCall.charge rk re rc rg call ≤ GameCall.ceiling k e ch gu call) :
       replayCost evalK evalE evalCh rk re (choiceCost P Q R time evalK evalE rk re rc)
-        (ModLeveledGuessInput.componentCost U W time evalCh evalE rc re rg) world (prep a) ≤
+        (ModLeveledGuessInput.componentCost U W time evalCh evalE rc re rg) world (toReplay a) ≤
       (66 + 256 + 2304) * (allocatedCost F time (m a.n) (qCh a.n) (qGu a.n)
         (K a.n) (L a.n) (V a.n) k e ch gu + 1) := by
     let original := GameCall.charge rk re rc rg
     let capped := fun c => min (original c) (GameCall.ceiling k e ch gu c)
     have same := replayCost_congr_of_mem evalK evalE evalCh (r := original) (s := capped)
-      P Q R U W time world (prep a) (fun c h => (Nat.min_eq_left (hc c h)).symm)
+      P Q R U W time world (toReplay a) (fun c h => (Nat.min_eq_left (hc c h)).symm)
     apply same.le.trans
     apply major E adv evalK evalE evalCh i D C qK qE qCh qGu K L V world a time
       (capped ∘ .key) (capped ∘ .encrypt) (capped ∘ .choose) (capped ∘ .guess)
