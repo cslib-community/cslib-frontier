@@ -50,20 +50,20 @@ open scoped NNReal
 /-! ### 1. Word-layout equalities and checked domain-separated decoders -/
 
 example (p : List Bool × Option (List Bool)) :
-    encWordOptPair p = encPair encBits (encOption encBits) p :=
+    encWordOptPair p = encProd encBits (encOption encBits) p :=
   rfl
 
 example (p : ℕ × List Bool × List Bool) :
-    encTrapdoorInput p = encPair encUnary (encPair encBits encBits) p :=
+    encTrapdoorInput p = encProd encUnary (encProd encBits encBits) p :=
   rfl
 
 example (p : (ℕ × List Bool) × List Bool × List Bool) :
     encVerifyQueryInput p =
-      encPair (encPair encUnary encBits) (encPair encBits encBits) p :=
+      encProd (encProd encUnary encBits) (encProd encBits encBits) p :=
   rfl
 
 example (p : ((ℕ × List Bool) × List Bool × List Bool) × List Bool) :
-    encVerifyCheckInput p = encPair encVerifyQueryInput encBits p :=
+    encVerifyCheckInput p = encProd encVerifyQueryInput encBits p :=
   rfl
 
 -- `wordDetScheme` and `wordSaltedScheme` bodies are exposed cleanly to ordinary-import clients.
@@ -82,34 +82,34 @@ example (xOpt : Option (List Bool)) :
 
 example (sLen : ℕ) (r : BitString sLen) (xOpt : Option (List Bool)) :
     decodeSaltedSig sLen (encWordOptPair (encBitString sLen r, xOpt)) = (r, xOpt) :=
-  decodeSaltedSig_encPair sLen r xOpt
+  decodeSaltedSig_encProd sLen r xOpt
 
 example (sLen : ℕ) (m : List Bool) (r : BitString sLen) :
-    parseSaltedQuery? sLen (encPair encBits encBits (m, encBitString sLen r)) = some (m, r) :=
-  parseSaltedQuery?_encPair sLen m r
+    parseSaltedQuery? sLen (encProd encBits encBits (m, encBitString sLen r)) = some (m, r) :=
+  parseSaltedQuery?_encProd sLen m r
 
 -- Salt words with wrong bit-length (`≠ sLen`) are rejected cleanly (`none`) by `parseSaltedQuery?`.
 example :
-    parseSaltedQuery? 2 (encPair encBits encBits ([true], [false])) = none := by
-  simp [parseSaltedQuery?, encPair, isValidWordPair, undelimit, dropDelimited, delimit]
+    parseSaltedQuery? 2 (encProd encBits encBits ([true], [false])) = none := by
+  simp [parseSaltedQuery?, encProd, isValidWordPair, undelimit, dropDelimited, delimit]
 
 example (tLen : ℕ) (y : BitString tLen) (xOpt : Option (List Bool)) :
-    decodeWordPSReply tLen (encPair encBits (encOption encBits) (encBitString tLen y, xOpt)) =
+    decodeWordPSReply tLen (encProd encBits (encOption encBits) (encBitString tLen y, xOpt)) =
       (y, xOpt) :=
-  decodeWordPSReply_encPair tLen y xOpt
+  decodeWordPSReply_encProd tLen y xOpt
 
 example (x : List Bool) :
     decodeWordPSReplyList 2
-        (encPair encBits (encOption encBits) ([true, false], some x)) =
+        (encProd encBits (encOption encBits) ([true, false], some x)) =
       ([true, false], some x) :=
-  decodeWordPSReplyList_encPair (p := ([true, false], some x)) rfl
+  decodeWordPSReplyList_encProd (p := ([true, false], some x)) rfl
 
 example (c : List Bool) (t : ℕ) :
     parseWordTag? (wordTag c t) = some (c, t) :=
   parseWordTag?_wordTag c t
 
 example (sLen : ℕ) (c : List Bool) (t : ℕ) (r : BitString sLen) :
-    parseSaltedTagQuery? sLen (encPair encBits encBits (wordTag c t, encBitString sLen r)) =
+    parseSaltedTagQuery? sLen (encProd encBits encBits (wordTag c t, encBitString sLen r)) =
       some ((c, t), r) :=
   (parseSaltedTagQuery?_eq_some_iff sLen _ c t r).mpr rfl
 
@@ -171,7 +171,7 @@ private noncomputable def idWordTrapdoorSys : WordTrapdoorPreimageSystem where
     exact hsnd.isPPTOn
   samplePreimage_ppt := by
     have hfst : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-        (encPair encUnary encBits) encUnary :=
+        (encProd encUnary encBits) encUnary :=
       ComputableInPolyTime.fst _ _
     exact hfst.sampleList
 
@@ -209,7 +209,7 @@ private def idWordInverter : WordPreimageInverter :=
 
 private theorem isPPT_idWordInverter : idWordInverter.IsPPT := by
   have hsnd : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => some p.2.2)
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
     fun_prop
   exact hsnd.isPPTOn
 
@@ -259,21 +259,21 @@ private def simSomeDistinguisher : WordPSDistinguisher :=
 private theorem isOraclePPT_simSomeDistinguisher :
     IsOraclePPT encBool simSomeDistinguisher := by
   unfold IsOraclePPT simSomeDistinguisher
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 2 <$>
           ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
             ((), ([] : List Bool))) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const ([] : List Bool))
       (ComputableInPolyTime.const 2)
-  have hpost : IsOraclePPTOn (encPair (encPair encUnary encBits) encBits) encBool
+  have hpost : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun p : (ℕ × List Bool) × List Bool =>
         (pure (decide (p.2 = [false, true])) : WordOracleComp Unit Bool)) := by
     have hf : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × List Bool => decide (p.2 = [false, true]))
-        (encPair (encPair encUnary encBits) encBits) encBool :=
+        (encProd (encProd encUnary encBits) encBits) encBool :=
       ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.snd (encPair encUnary encBits) encBits)
+        (ComputableInPolyTime.snd (encProd encUnary encBits) encBits)
         (ComputableInPolyTime.const [false, true])
     exact ComputableInPolyTime.isOraclePPTOn hf
   exact hq.bind_with hpost
@@ -295,13 +295,13 @@ private theorem not_wordPreimageSimulatable_noneSys :
     have hy_nil : y = [] :=
       List.eq_nil_of_length_eq_zero (BitString.length_of_mem_support_uniformList hy)
     subst hy_nil
-    simp [encPair, encOption, delimit]
+    simp [encProd, encOption, delimit]
   have hsim : ∀ n, ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n) =
       PMF.pure true := by
     intro n
     simp [wordPsGameSim, noneWordTrapdoorSys, simSomeDistinguisher,
       WordTrapdoorPreimageSystem.wordSampleSimPair, ProbComp.eval_pure, ProbOracleComp.run_query,
-      encPair, encOption, delimit]
+      encProd, encOption, delimit]
   have hadv : ∀ n, Game.advantage
       (ProbComp.eval (wordPsGameReal noneWordTrapdoorSys simSomeDistinguisher n))
       (ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n)) = 1 := by
@@ -367,7 +367,7 @@ example (sys : WordTrapdoorPreimageSystem)
     (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys)
     (H : List Bool → List Bool → List Bool)
     (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hCR : CollisionResistant H)
     (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) :
     Negligible (fun n => Game.succProbability
@@ -380,7 +380,7 @@ example (sys : WordTrapdoorPreimageSystem)
     (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys)
     (H : List Bool → List Bool → List Bool)
     (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hCR : CollisionResistant H)
     (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) :
     Negligible (fun n => Game.succProbability

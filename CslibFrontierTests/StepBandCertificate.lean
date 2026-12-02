@@ -775,7 +775,7 @@ theorem rlc_step :
       (∀ t, 0 ≤ t → y t ≤ 118/100) ∧ (∃ t, 0 ≤ t ∧ 114/100 ≤ y t) ∧
       ∀ t, 9/10000 ≤ t → |y t - 1| ≤ 1/50 := by
   have he := StepBandCert.encloses rlcBand_check
-  refine ⟨fun t ht => StepBandCert.lo_le_and_le_hi rlcBand_check ht, ?_,
+  refine ⟨fun t ht => he.lo_le_and_le_hi ht, ?_,
     fun t ht => by simpa using he.le_of_maxLe rlcBand_maxLe ht, ?_,
     fun t ht => by simpa using he.abs_sub_le_of_settles rlcBand_settles (by simpa using ht)⟩
   · simpa [rlc_yinf] using StepBandCert.tendsto_stepResponse rlcBand_check

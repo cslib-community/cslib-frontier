@@ -64,27 +64,27 @@ and `D p` bounds every state reached while streaming `p.2` from `p.1`, the strea
 `(|p.2| + 1) (D p + 1)^d` for a fixed `d`: the input is never copied, so a round costs a power of
 the state only. -/
 private theorem stream_inO {σ : Type} {enc : σ ↪ List Bool} {step : σ → Bool → σ}
-    (hstep : ComputableInPolyTime (fun p : σ × Bool => step p.1 p.2) (encPair enc encBool) enc)
+    (hstep : ComputableInPolyTime (fun p : σ × Bool => step p.1 p.2) (encProd enc encBool) enc)
     (D : σ × List Bool → ℕ)
     (hD : ∀ p : σ × List Bool, ∀ i ≤ p.2.length,
       (enc ((p.2.take i).foldl step p.1)).length ≤ D p) :
-    ∃ d, ComputableInO (fun p : σ × List Bool => p.2.foldl step p.1) (encPair enc encBits) enc
+    ∃ d, ComputableInO (fun p : σ × List Bool => p.2.foldl step p.1) (encProd enc encBits) enc
       (fun p => (p.2.length + 1) * (D p + 1) ^ d) (fun p => (D p + 1) ^ d) := by
   obtain ⟨d, e, ⟨⟨t, s, ⟨ct, ht⟩, ⟨cs, hs⟩, hf⟩, -⟩⟩ := hstep.exists_degree
   have hin : ∀ p : σ × List Bool, ∀ i (hi : i < p.2.length),
-      (encPair enc encBool ((p.2.take i).foldl step p.1, p.2[i])).length + 1 ≤ 3 * (D p + 1) := by
+      (encProd enc encBool ((p.2.take i).foldl step p.1, p.2[i])).length + 1 ≤ 3 * (D p + 1) := by
     intro p i hi
     have := hD p i hi.le
-    simp only [length_encPair, encBool_apply, List.length_singleton]
+    simp only [length_encProd, encBool_apply, List.length_singleton]
     omega
   obtain ⟨c, hc⟩ := hf.foldl_bits_pair_stream_sum
     (R := fun p _ => ct * (3 * (D p + 1)) ^ d + 2 * D p + 1)
     (Q := fun p => cs * (3 * (D p + 1)) ^ d) (B := D)
     (fun p i hi => by
       have h1 : t ((p.2.take i).foldl step p.1, p.2[i]) ≤
-          ct * ((encPair enc encBool ((p.2.take i).foldl step p.1, p.2[i])).length + 1) ^ d :=
+          ct * ((encProd enc encBool ((p.2.take i).foldl step p.1, p.2[i])).length + 1) ^ d :=
         ht _
-      have h2 : ct * ((encPair enc encBool ((p.2.take i).foldl step p.1, p.2[i])).length + 1) ^ d
+      have h2 : ct * ((encProd enc encBool ((p.2.take i).foldl step p.1, p.2[i])).length + 1) ^ d
           ≤ ct * (3 * (D p + 1)) ^ d :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hin p i hi) d)
       have h3 := hD p i hi.le
@@ -270,7 +270,7 @@ private theorem inO_of_polyTime {α β : Type} {f : α → β} {encIn : α ↪ L
 
 /-- The round of the stream is polynomial-time. -/
 private theorem polyTime_step :
-    ComputableInPolyTime (fun p : State × Bool => step p.1 p.2) (encPair encState encBool)
+    ComputableInPolyTime (fun p : State × Bool => step p.1 p.2) (encProd encState encBool)
       encState := by
   unfold step evalAt
   fun_prop
@@ -284,7 +284,7 @@ variable {s₁ : ℕ → ℕ}
 
 /-- The initial state from the length of the table (in binary) and the certificate. -/
 private theorem polyTime_init (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
-    ComputableInPolyTime (fun q : ℕ × List Bool => init s₁ q.1 q.2) (encPair encNat encBits)
+    ComputableInPolyTime (fun q : ℕ × List Bool => init s₁ q.1 q.2) (encProd encNat encBits)
       encState := by
   unfold init
   fun_prop
@@ -308,11 +308,11 @@ private def stateBound (q : State × List Bool) : ℕ :=
     2 * Nat.size (q.1.next + q.2.length) + 5
 
 /-- **The stream of the verifier**, within `|x| · stateBound^d` steps. -/
-private theorem run_inO : ∃ d, ComputableInO run (encPair encState encBits) encState
+private theorem run_inO : ∃ d, ComputableInO run (encProd encState encBits) encState
     (fun q => (q.2.length + 1) * (stateBound q + 1) ^ d) (fun q => (stateBound q + 1) ^ d) := by
   obtain ⟨d, h⟩ := stream_inO polyTime_step stateBound (fun q i hi => by
     rw [foldl_step]
-    simp only [stateBound, encState_apply, length_encPair, encNat_apply, Nat.size_eq_bits_len,
+    simp only [stateBound, encState_apply, length_encProd, encNat_apply, Nat.size_eq_bits_len,
       encBool_apply, List.length_singleton, encUnary_apply, List.length_replicate,
       encBits_apply]
     have := Nat.size_le_size (show q.1.next + (q.2.take i).length ≤ q.1.next + q.2.length by
@@ -384,10 +384,10 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     refine ⟨e * (dG + dI + dR + dF + 1), ?_⟩
     refine setOf_exists_mem_NTIME (V := streamVerifier s₁) (ℓ := certLen s₁) hℓ hV
       (C := 100 * (c ^ (dG + dI + dR + dF + 1) + 1)) fun a w hw => ?_
-    simp only [Function.comp_apply, length_encPair, encBits_apply]
+    simp only [Function.comp_apply, length_encProd, encBits_apply]
     have hrun : (encState (run (init s₁ a.length w, a))).length =
         stateBound (init s₁ a.length w, a) := by
-      simp only [run, foldl_step, stateBound, init, encState_apply, length_encPair,
+      simp only [run, foldl_step, stateBound, init, encState_apply, length_encProd,
         encUnary_apply, List.length_replicate, encNat_apply, Nat.size_eq_bits_len, encBool_apply,
         List.length_singleton, encBits_apply]
       omega

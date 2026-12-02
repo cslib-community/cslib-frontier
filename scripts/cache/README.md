@@ -111,7 +111,7 @@ handling that lean-action had: unset `MATHLIB_CACHE_GET_URL` selects
 `https://cache.mathlib.org/mathlib4`, an empty value selects the Mathlib client's default, and an
 explicit URL is retained. Local `get.sh` and the Guide workflow use the same retries while retaining
 their existing client-default/environment behavior. API docs also use the existing missing-only
-cslib-frontier restore before generation. The Guide workflow restores Lean CI's `.lake` entry from
+cslib-frontier restore before generation. The Guide workflow restores Lean CI's `.lake` entries from
 the Actions cache and then uses the same missing-only restore. Cache failures remain optional;
 installation and validation failures remain strict.
 
@@ -226,39 +226,44 @@ the runner group in the organization's settings for that.
 ## Cold-cache gate
 
 After a change of `lean-toolchain` or `lake-manifest.json`, the `cold-cache-gate` job holds
-pull-request and merge-group Lean builds until `main` has saved a `.lake` snapshot for the new
-pins, so that they do not compile from scratch. The limits and release conditions are in
+pull-request and merge-group Lean builds until `main` has saved the `.lake/packages` entry for
+the new pins, which it does after its first successful build on them, so that they do not compile
+from scratch. The limits and release conditions are in
 `scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
 `true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
 
-## Packages-first restore (experiment)
+## The two `.lake` entries in the Actions cache
 
-The `.lake` snapshot in the Actions cache holds the dependencies (`.lake/packages`, about 2.1 GB
-compressed in December 2026) and the root build (the rest of about 6.7 GB). A build handoff
-replaces the root build as a unit, so a job whose handoff restores has downloaded and unpacked
-the snapshot's root build for nothing
-([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)).
+Lean CI keeps `.lake` in the Actions cache as two entries, both written only by pushes to `main`
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)):
 
-Pushes to `main` save `.lake/packages` alone under a second key,
-`lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`, once for each toolchain and
-manifest: the key has no commit, and the entry is saved only when a lookup finds none. They still
-restore and save the whole snapshot.
+- **Packages**, `.lake/packages` (about 2.3 GB), under
+  `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`: saved once for each toolchain
+  and manifest, with Batteries' `runLinter` linked.
+- **Build snapshot**, `.lake/build` (an estimated 4.4 GB), under
+  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: saved by every push.
 
-The repository variable `SPLIT_LAKE_RESTORE` selects the jobs that read that entry: `pr` for pull
-requests, `all` for pull requests and merge groups (`gh variable set SPLIT_LAKE_RESTORE --body
-pr`). Such a job restores the packages entry, then its build handoff, and restores the whole
-snapshot only when the handoff did not install a build. When the packages entry is missing, as
-after a change of pins, or its restore fails, the job restores the snapshot first, as without the
-variable. Delete the variable (`gh variable delete SPLIT_LAKE_RESTORE`) to return every job to
-that order without a commit. Pushes to `main` and manual runs never read the packages entry.
-Jobs whose handoff step cannot run keep the snapshot-first order as well, since they would
-download the packages twice: pull requests that do not target `main`, every job while
-`DISABLE_BUILD_HANDOFF` is set, and pull requests while `DISABLE_PR_BUILD_HANDOFF` is set.
-`DISABLE_CACHE_RESTORE` disables these steps too, and `CACHE_RECOVERY_GENERATION` is part of the
-key.
+The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
+entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
+entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`). The deletion
+needs `actions: write`, so it runs in its own job, `prune-lake-caches`, which only a push to
+`main` starts; the job that builds pull requests and merge groups keeps `actions: read`. Between
+the save and the deletion the cache holds two snapshots, and GitHub may evict an entry in that
+time: a job that then misses the snapshot uses its build handoff or the remote cache, and the
+next push to `main` saves a missing packages entry again.
 
-The experiment changes neither the snapshot nor the handoffs, and the cold-cache gate still waits
-for the snapshot. It adds one entry to the Actions cache and so does not reduce eviction there.
+Every job restores the packages, then the build snapshot, then its handoff, which replaces that
+build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull
+requests and merge groups) makes those jobs try the handoff first and restore the snapshot only
+when the handoff installed no build. Jobs without a usable handoff, pushes to `main`, manual runs
+and pull requests from forks keep the default order.
+
+The Guide and daily-lint workflows restore both entries and save neither. The cold-cache gate
+waits for the packages entry. `DISABLE_CACHE_RESTORE` disables all of these steps, and
+`CACHE_RECOVERY_GENERATION` is part of both keys.
+
+During the transition, a job that finds no build snapshot restores the newest whole-`.lake`
+snapshot. The first push to `main` deletes those, and that step can then be removed.
 
 ## Merge-queue handoff
 

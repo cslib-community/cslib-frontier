@@ -72,7 +72,7 @@ open Turing.MultiTapeTM
 /-- The data of a valid circuit shape: `n`, `m`, and `q` all encoded in unary. Encoding `q` in
 unary ensures that the `q`-gate circuit built by `mSize` has length polynomial in the input. -/
 abbrev encShapeData : (ℕ × ℕ × ℕ) ↪ List Bool :=
-  encPair encUnary (encPair encUnary encUnary)
+  encProd encUnary (encProd encUnary encUnary)
 
 /-- Valid circuit shapes `(n, m, q)` encoded as words via `encShapeData`. -/
 def encValidShape : ValidShape ↪ List Bool :=
@@ -130,7 +130,7 @@ theorem outLen_polyTime (hG : G.IsCircuitScheme) :
 `(encValidCircuit, encBits)`. -/
 theorem ev_polyTime (hG : G.IsCircuitScheme) :
     ComputableInPolyTime (fun p : ValidCircuit × List Bool => G.ev p.1 p.2)
-      (encPair encValidCircuit encBits) encBits :=
+      (encProd encValidCircuit encBits) encBits :=
   evalCirc_polyTime.of_enc_eq fun ⟨f, x⟩ => congrArg encBits (hG.2 f x)
 
 end Scheme.IsCircuitScheme
@@ -151,13 +151,13 @@ private def mTopoGateData (par : (ℕ × ℕ × ℕ) × List Bool) (entry : (ℕ
 private theorem mTopoGateData_polyTime :
     ComputableInPolyTime (fun p : ((ℕ × ℕ × ℕ) × List Bool) × ((ℕ × ℕ) × ℕ) =>
         mTopoGateData p.1 p.2)
-      (encPair (encPair encShapeData encBits) (encPair (encPair encNat encNat) encUnary))
-      (encPair encNat (encPair encNat encBits)) := by
-  let E := encPair (encPair encShapeData encBits) (encPair (encPair encNat encNat) encUnary)
-  have hpar := ComputableInPolyTime.fst (encPair encShapeData encBits)
-    (encPair (encPair encNat encNat) encUnary)
-  have hentry := ComputableInPolyTime.snd (encPair encShapeData encBits)
-    (encPair (encPair encNat encNat) encUnary)
+      (encProd (encProd encShapeData encBits) (encProd (encProd encNat encNat) encUnary))
+      (encProd encNat (encProd encNat encBits)) := by
+  let E := encProd (encProd encShapeData encBits) (encProd (encProd encNat encNat) encUnary)
+  have hpar := ComputableInPolyTime.fst (encProd encShapeData encBits)
+    (encProd (encProd encNat encNat) encUnary)
+  have hentry := ComputableInPolyTime.snd (encProd encShapeData encBits)
+    (encProd (encProd encNat encNat) encUnary)
   have hn : ComputableInPolyTime (fun p => p.1.1.1) E encUnary := hpar.fst'.fst'
   have hm : ComputableInPolyTime (fun p => p.1.1.2.1) E encUnary := hpar.fst'.snd'.fst'
   have hq : ComputableInPolyTime (fun p => p.1.1.2.2) E encUnary := hpar.fst'.snd'.snd'
@@ -200,26 +200,26 @@ private theorem gateList_ofTopo_mTopoGates (t : Topo) (y : List Bool) :
 Proposition 1's linear-time bound, which remains open (#5293). -/
 theorem mTopo_polyTime :
     ComputableInPolyTime (fun p : ValidTopo × List Bool => mTopo p.1 p.2)
-      (encPair encValidTopo encBits) (encQuery ValidCircuit encValidCircuit) := by
-  let E := encPair encValidTopo encBits
+      (encProd encValidTopo encBits) (encQuery ValidCircuit encValidCircuit) := by
+  let E := encProd encValidTopo encBits
   have ht := topoData_polyTime.comp (ComputableInPolyTime.fst encValidTopo encBits)
   have hn : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.n) E encUnary := ht.fst'
   have hm : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.m) E encUnary :=
     ht.snd'.fst'
   have hgates : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.gateList) E
-      (encList (encPair encNat encNat)) := ht.snd'.snd'
+      (encList (encProd encNat encNat)) := ht.snd'.snd'
   have hq : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.1.val.q) E encUnary :=
     ((ComputableInPolyTime.length_list _).comp hgates).of_enc_eq fun p =>
       congrArg encUnary (Topo.length_gateList p.1.val).symm
   have hy : ComputableInPolyTime (fun p : ValidTopo × List Bool => p.2) E encBits :=
     ComputableInPolyTime.snd encValidTopo encBits
   have hpar := (hn.prod (hm.prod hq)).prod hy
-  have hzip := (ComputableInPolyTime.zipIdx (encPair encNat encNat)).comp hgates
+  have hzip := (ComputableInPolyTime.zipIdx (encProd encNat encNat)).comp hgates
   have hgateList : ComputableInPolyTime
       (fun p : ValidTopo × List Bool => (ofTopo p.1.val (mTopoGates p.1.val p.2)).gateList) E
-      (encList (encPair encNat (encPair encNat encBits))) :=
+      (encList (encProd encNat (encProd encNat encBits))) :=
     (ComputableInPolyTime.mapWith mTopoGateData_polyTime hpar hzip).of_enc_eq fun p =>
-      congrArg (encList (encPair encNat (encPair encNat encBits)))
+      congrArg (encList (encProd encNat (encProd encNat encBits)))
         (gateList_ofTopo_mTopoGates p.1.val p.2)
   have hcirc : ComputableInPolyTime
       (fun p : ValidTopo × List Bool => (mTopo p.1 p.2).fn) E encValidCircuit :=
@@ -237,9 +237,9 @@ theorem sizeTopo_polyTime :
       encValidShape encValidTopo := by
   have hd := shapeData_polyTime
   have hgates : ComputableInPolyTime (fun s : ValidShape => (sizeTopo s).gateList) encValidShape
-      (encList (encPair encNat encNat)) :=
+      (encList (encProd encNat encNat)) :=
     (ComputableInPolyTime.replicate hd.snd'.snd' (.const (1, 2))).of_enc_eq fun s => by
-      refine congrArg (encList (encPair encNat encNat)) ?_
+      refine congrArg (encList (encProd encNat encNat)) ?_
       simp [Topo.gateList, sizeTopo]
   exact (hd.fst'.prod (hd.snd'.fst'.prod hgates)).of_enc_eq fun s =>
     encValidTopo_apply ⟨sizeTopo s, sizeTopo_isValid s⟩
@@ -250,7 +250,7 @@ theorem sizeTopo_polyTime :
 1's linear-time bound, which remains open (#5293). -/
 theorem mSize_polyTime :
     ComputableInPolyTime (fun p : ValidShape × List Bool => mSize p.1 p.2)
-      (encPair encValidShape encBits) (encQuery ValidCircuit encValidCircuit) :=
+      (encProd encValidShape encBits) (encQuery ValidCircuit encValidCircuit) :=
   (mTopo_polyTime.comp
     ((sizeTopo_polyTime.comp (ComputableInPolyTime.fst encValidShape encBits)).prod
       (ComputableInPolyTime.snd encValidShape encBits))).of_enc_eq fun _ => rfl

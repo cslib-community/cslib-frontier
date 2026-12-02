@@ -17,8 +17,8 @@ A *universal machine* takes a description of a machine `M` and an input `x`, and
 if `M` halts on `x` and does not halt otherwise [Goldreich, Definition 1.8][Goldreich2006DraftR1].
 Here the machines are the library's deterministic multi-tape machines over the binary alphabet with
 finitely many states. The description of `M` is the word `eDesc (desc eS eBit M)`, for a numbering
-`eS` of its states, and the pair `(⟨M⟩, x)` is the word `encPair encBits encBits (⟨M⟩, x)`: every
-bit `b` of `⟨M⟩` written as `1 b`, then `0`, then `x` (`Turing.MultiTapeTM.encPair`,
+`eS` of its states, and the pair `(⟨M⟩, x)` is the word `encProd encBits encBits (⟨M⟩, x)`: every
+bit `b` of `⟨M⟩` written as `1 b`, then `0`, then `x` (`Cslib.Encoding.encProd`,
 `Cslib.Encoding.delimit`). Goldreich's proof of Theorem 1.10 asks for an adequate encoding of
 pairs and gives as an example `σ₁σ₁ ⋯ σₖσₖ 01 τ₁ ⋯ τₗ`; the encoding used here is of the same kind,
 with the first component self-delimiting and the second written as is, and it costs `2 |⟨M⟩| + 1`
@@ -63,11 +63,11 @@ description of a machine `M` and an input `x`, the machine `U` halts with output
 otherwise (`Turing.MultiTapeTM.halts_iff_exists_computes`). Machines range over the deterministic
 multi-tape machines over the binary alphabet with finitely many states, described by
 `eDesc (desc eS eBit M)` for any numbering `eS` of their states; pairs are encoded by
-`encPair encBits encBits`. Nothing is required of `U` on other inputs. -/
+`encProd encBits encBits`. Nothing is required of `U` on other inputs. -/
 def IsUniversal {k : ℕ} {S : Type*} (U : MultiTapeTM k Bool S) : Prop :=
   ∀ ⦃k' : ℕ⦄ ⦃State : Type⦄ [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k' Bool State)
     (x o : List Bool),
-    U.Computes (encPair encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o
+    U.Computes (encProd encBits encBits (eDesc (desc eS eBit M), x)) o ↔ M.Computes x o
 
 namespace IsUniversal
 
@@ -86,8 +86,8 @@ theorem exists_ecomplexity_le (hU : U.IsUniversal) {k' : ℕ} {State : Type} [Fi
   let w := eDesc (desc eS eBit M)
   obtain ⟨τ, ⟨S⟩⟩ := exists_simulation_of_produces (M := ofMultiTapeTM M)
     (N := ofMultiTapeTM U) (c := 2 * w.length + 1)
-    (fun p => encPair encBits encBits (w, p))
-    (fun p => by rw [length_encPair]; simp [encBits]; omega)
+    (fun p => encProd encBits encBits (w, p))
+    (fun p => by rw [length_encProd]; simp [encBits]; omega)
     fun {p x} h => ofMultiTapeTM_produces_iff.mpr
       ((hU eS M _ _).mpr (ofMultiTapeTM_produces_iff.mp h))
   exact ⟨_, S.ecomplexity_le⟩

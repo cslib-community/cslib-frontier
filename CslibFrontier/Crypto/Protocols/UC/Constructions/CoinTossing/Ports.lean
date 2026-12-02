@@ -219,7 +219,7 @@ and `some (.coin b) ↦ [true, true, b]`. -/
     right_inv := by rintro (_ | (_ | _) | (_ | _)) <;> rfl
   }
   let encSt := CoinTossStatus.equivProd.toEmbedding.trans
-    (encPair encBool (encPair encBool (encOption encBool)))
+    (encProd encBool (encProd encBool (encOption encBool)))
   let decSt : Decoder encSt :=
     (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool (Decoder.option Decoder.bool))).mapEquiv
       CoinTossStatus.equivProd

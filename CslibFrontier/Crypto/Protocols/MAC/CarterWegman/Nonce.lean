@@ -688,7 +688,7 @@ given a polynomial-time message-length schedule `msgLen : ℕ → ℕ`, a strict
 `hash : ℕ → List Bool → List Bool → List Bool`, and a polynomial-time PRF family
 `family : List Bool → List Bool → List Bool`:
 * `keyGen n` samples `k ← seed n` and `prfKey ← BitString.sampleList n`, returning the framed pair
-  `encPair encBits encBits (k, prfKey)`.
+  `encProd encBits encBits (k, prfKey)`.
 * `sign sk msg nonce` recovers `k := undelimit sk`, `prfKey := dropDelimited sk`, and
   `n := prfKey.length`; if `msg.length == msgLen n` and `nonce.length == n`, it returns the `n`-bit
   Carter–Wegman tag `BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n]`,
@@ -706,7 +706,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
       (encKeyedInput encBits) encBits)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) : NonceMACScheme where
+      (encProd encBits encBits) encBits) : NonceMACScheme where
   msgLen := msgLen
   nonceLen n := n
   msgLen_polyTime := hmsgLen
@@ -731,7 +731,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
     have hh : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool =>
           hash (dropDelimited p.1).length (undelimit p.1) p.2.1)
-        (encPair encBits (encPair encBits encBits)) encBits :=
+        (encProd encBits (encProd encBits encBits)) encBits :=
       hhash.comp (ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))
     apply ComputableInPolyTime.isPPTOn
@@ -740,7 +740,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
     have hh : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool × List Bool =>
           hash (dropDelimited p.1).length (undelimit p.1) p.2.1)
-        (encPair encBits (encPair encBits (encPair encBits encBits))) encBits :=
+        (encProd encBits (encProd encBits (encProd encBits encBits))) encBits :=
       hhash.comp (ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))
     dsimp only
@@ -751,7 +751,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
       BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsk
     rcases hsk with ⟨k, -, prfKey, hprfKey, rfl⟩
     have hprfLen : prfKey.length = n := BitString.length_of_mem_support_uniformList hprfKey
-    simp only [encPair_apply, encBits_apply, dropDelimited_delimit_append,
+    simp only [encProd_apply, encBits_apply, dropDelimited_delimit_append,
       hprfLen, hmsg, hnonce, beq_self_eq_true, Bool.and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag ⊢
     subst htag
@@ -794,12 +794,12 @@ theorem isOraclePPT_prfNonceToPrfDistinguisher
     (hhash : ComputableInPolyTime
       (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
       (encKeyedInput encBits) encBits)
-    (hadversary : IsOraclePPT (encPair (encPair encBits encBits) encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd (encProd encBits encBits) encBits) adversary) :
     IsOraclePPT encBool (prfNonceToPrfDistinguisher msgLen seed hash adversary) := by
   have hhandler : IsOraclePPTOn
       (encHandlerCall encLogCaller (encFinite Unit)
-        (encList (encPair (encPair encBits encBits) encBits)))
-      (encPair encBits (encList (encPair (encPair encBits encBits) encBits)))
+        (encList (encProd (encProd encBits encBits) encBits)))
+      (encProd encBits (encList (encProd (encProd encBits encBits) encBits)))
       (fun ⟨((n, _), k), request, log⟩ => cwNonceLogHandler msgLen hash n k request log) := by
     dsimp only [cwNonceLogHandler]
     exact IsOraclePPTOn.cond (by fun_prop)
@@ -833,7 +833,7 @@ theorem eval_prfRealGame_prfNonceToPrfDistinguisher
       (encKeyedInput encBits) encBits)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (adversary : NonceMACForger) (n : ℕ) :
     ProbComp.eval
         (prfRealGame id family (prfNonceToPrfDistinguisher msgLen seed hash adversary) n) =
@@ -851,11 +851,11 @@ theorem eval_prfRealGame_prfNonceToPrfDistinguisher
         M.verify sk msg nonce tag) n ?_ ?_
   · intro k prfKey hprfLen request state
     simp only [cwNonceLogHandler, NonceMACScheme.signingPairOracle, M, carterWegmanNonceMAC,
-      encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hprfLen]
+      encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hprfLen]
     split <;>
       simp [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm, Functor.map_map]
   · intro k prfKey hprfLen ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩
-    simp only [M, carterWegmanNonceMAC, encPair_apply, encBits_apply, undelimit_delimit_append,
+    simp only [M, carterWegmanNonceMAC, encProd_apply, encBits_apply, undelimit_delimit_append,
       dropDelimited_delimit_append, hprfLen]
     cases msg.length == msgLen n <;> cases nonce.length == n <;> simp
 
@@ -913,7 +913,7 @@ theorem polyTime_noncePredictWord {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
     ComputableInPolyTime
       (fun (n, out, log) => noncePredictWord (msgLen n) n out log)
-      (encPair encUnary (encPair encNonceTaggedMessage (encList encNonceTaggedMessage)))
+      (encProd encUnary (encProd encNonceTaggedMessage (encList encNonceTaggedMessage)))
       (UHF.encDifferenceGuess encBits encBits) := by
   unfold noncePredictWord
   refine ComputableInPolyTime.optionElimWithInput
@@ -971,12 +971,12 @@ private noncomputable def nonceSimulateForger (msgLen : ℕ → ℕ) (adversary 
 private theorem isPPTOn_nonceSimulateForger {msgLen : ℕ → ℕ} {adversary : NonceMACForger}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
-    IsPPTOn encUnary (encPair encNonceTaggedMessage (encList encNonceTaggedMessage))
+    IsPPTOn encUnary (encProd encNonceTaggedMessage (encList encNonceTaggedMessage))
       (nonceSimulateForger msgLen adversary) := by
   let encLog := encList encNonceTaggedMessage
   let encStep := encHandlerCall encUnary (encFinite Unit) encLog
   have hcount : ComputableInPolyTime Prod.fst encStep encUnary := .fst _ _
-  have hstep : IsPPTOn encStep (encPair encBits encLog) (fun ⟨n, request, log⟩ =>
+  have hstep : IsPPTOn encStep (encProd encBits encLog) (fun ⟨n, request, log⟩ =>
       cwNonceSimWordStep msgLen n request log) := by
     unfold cwNonceSimWordStep
     refine IsPPTOn.cond (by fun_prop) (hcount.sampleList.map_with (by fun_prop))
@@ -1288,7 +1288,7 @@ theorem sufCmaGame_carterWegmanNonceMAC_toReal_le
       (encKeyedInput encBits) encBits)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {n : ℕ} {ε : ℝ≥0∞}
     (hh : IsDeltaUniversalHash (ProbComp.eval (seed n))
       (fun k (m : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn m))) ε)
@@ -1321,7 +1321,7 @@ theorem sufCmaGame_carterWegmanNonceMAC_toReal_le_computationalDUF
       (encKeyedInput encBits) encBits)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {n : ℕ} (adversary : NonceMACForger)
     (hseedLaw : ProbComp.eval (seed n) = (PMF.uniformOfFintype (K n)).map (keyCode n)) :
     let duf := UHF.differenceGame (fun d => pure d) (fun sec _ msg => msg.length == msgLen sec)

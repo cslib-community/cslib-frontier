@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
@@ -196,30 +194,18 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
         have hcb := tabRow_hi_le_candBase (g := g) hv
         wram_exec [freezeCompBody, freezeLoadV, freezePrep, hC.one, hC.zero, hC.regL, hC.tabB,
           hC.compB, hC.visB, hS.comp_len, hrd, hvis, hch, hrc, hf]
-        wram_fold (fun rest z => z.regs rLabIdx + rest.length = L ∧
-            (∀ i < z.regs rLabIdx,
-              z.mem (tabBase g + S.comp[v' rRem] * L + i) = (fn chosen).val) ∧
-            ∀ a, ¬(tabBase g + S.comp[v' rRem] * L ≤ a ∧
-              a < tabBase g + S.comp[v' rRem] * L + z.regs rLabIdx) → z.mem a = m a)
-          over (List.replicate L ()) cost (fun _ => 3)
-        case init => wram_simp; simp
-        case exit => rintro v'' m' ⟨hk', -⟩; rw [hC.regL]; omega
-        case step =>
-          rintro _ as' v'' m' ⟨hk', hpre, hfr⟩
-          refine ⟨by rw [hC.regL]; omega, ?_⟩
-          wram_exec [freezeSlotBody, hC.one, hf]
-          exact ⟨by wram_simp; omega, prefix_write_step (e := fun _ => (fn chosen).val) hpre hfr
-            (by wram_simp)⟩
-        case post =>
-          rintro v'' m' ⟨hk', hpre, hfr⟩
-          wram_exec [hC.one, hf]
-          refine ⟨by simp; omega, _, by wram_simp [hdrop],
-            hT.freeze_slot chosen hv (by regs_frame) (fun f hf' a ha => ?_) (fun a _ ha => ?_),
-            hfold, ?_⟩ <;> wram_simp
-          · obtain rfl : f = fn := Option.some_inj.mp (hf'.symm.trans hgv)
-            exact hpre a (by omega)
-          · exact hfr a (hk' ▸ ha)
-          · exact hcm.frame fun a h1 h2 => hfr a (by wram_omega)
+        wram_call (guessLoop_fill (w := w) (T := 3) (body := freezeSlotBody)
+          (d := tabBase g + S.comp[v' rRem] * L) (fun (_ : Fin L) => (fn chosen).val)
+          (hL := by wram_simp [hC.regL]) (step := fun _ _ hk _ => by
+            wram_exec [freezeSlotBody, hC.one, hf]; wram_simp) ..) framed with v'' m' ⟨hrow, hfr⟩
+        wram_exec [hC.one, hf]
+        refine ⟨_, by wram_simp [hdrop],
+          hT.freeze_slot chosen hv (by wram_simp [hC]) (fun f hf' a ha => ?_) (fun a _ ha => ?_),
+          hfold, ?_⟩ <;> wram_simp
+        · obtain rfl : f = fn := Option.some_inj.mp (hf'.symm.trans hgv)
+          exact hrow a ha
+        · exact hfr a ha
+        · exact hcm.frame fun a h1 h2 => hfr a (by wram_omega)
     case post =>
       rintro v' m ⟨t, -, hT, rfl, -⟩
       wram_exec [hC.zero]

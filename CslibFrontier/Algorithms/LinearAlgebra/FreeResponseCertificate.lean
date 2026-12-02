@@ -205,7 +205,7 @@ theorem abs_sub_le (h : c.check G w = true) :
   have hout := abs_output_le_nrm hF hI (o := o) hγ hg (exp ((c.time : ℝ) • G.toSystem.A) *ᵥ
     realOfList n w - realOfList n (lastC w c.steps))
   have hmid : ((c.mid G w o : ℚ) : ℝ) = (G.toSystem.C *ᵥ realOfList n (lastC w c.steps)) o := by
-    have := congrFun (realOfList_rowsMulVec p n G.C (lastC w c.steps)) o
+    have := congrFun (realOfRows_mulVec p n G.C (lastC w c.steps)).symm o
     simp only [realOfList, ofList_apply] at this
     rw [mid]
     exact this

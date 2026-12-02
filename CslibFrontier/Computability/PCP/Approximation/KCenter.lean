@@ -322,14 +322,14 @@ theorem computableInPolyTime_domMatrix :
     Graph.computableInPolyTime_distinctVertices
   have hentry : ComputableInPolyTime
       (fun q : (Graph × ℕ) × ℕ => if q.1.2 = q.2 then 0 else if q.1.1.adjBool q.1.2 q.2 then 1
-        else 2) (encPair (encPair encGraph encNat) encNat) encNat :=
+        else 2) (encProd (encProd encGraph encNat) encNat) encNat :=
     ite_decide (decide_eq' ((snd _ _).comp (fst _ _)) (snd _ _)) (const 0)
       ((Graph.computableInPolyTime_adjBool_comp ((fst _ _).comp (fst _ _))
         ((snd _ _).comp (fst _ _)) (snd _ _)).ite (const 1) (const 2))
   have hrow : ComputableInPolyTime
       (fun p : Graph × ℕ => p.1.distinctVertices.map fun v =>
         if p.2 = v then 0 else if p.1.adjBool p.2 v then 1 else 2)
-      (encPair encGraph encNat) (encList encNat) :=
+      (encProd encGraph encNat) (encList encNat) :=
     mapWithInput (hV.comp (fst _ _)) hentry
   exact mapWithInput hV hrow
 
