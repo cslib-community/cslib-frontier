@@ -17,8 +17,8 @@ public import CslibFrontier.Computability.Communication.TopDown.Rectangle
 public import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Data.Nat.Choose.Sum
@@ -63,7 +63,7 @@ namespace Cslib.Communication
 
 open BitString
 open Finset
-open Filter Asymptotics
+open Filter
 
 /-- A common deficit and density-limit bound for the two majority boundary layers.
 The logarithmic term bounds their entropy deficit; `128` bounds the mask size. -/
@@ -79,23 +79,16 @@ the exponent `1/(d-1)` in a `d`-round communication lower bound.
 
 private theorem strictMajorityDeficitBound_eventually_le {r c : ℝ} (hr : 0 < r) (hc : 0 < c) :
     ∃ N : ℕ, ∀ n : ℕ, N ≤ n → strictMajorityDeficitBound n ≤ c * (n : ℝ) ^ r := by
-  have hlog := isLittleO_log_rpow_atTop hr
-  have hs := (Real.isLittleO_const_log_atTop (c := (130 : ℝ)).trans hlog).add
-    (hlog.const_mul_left (Real.log 2)⁻¹)
-  obtain ⟨N, hN⟩ := eventually_atTop.mp (tendsto_natCast_atTop_atTop.eventually (hs.def hc))
-  refine ⟨max N 1, fun n hn => ?_⟩
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by omega)
-  have hbound := hN n (by omega)
-  rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (by positivity),
-    abs_of_nonneg (by positivity)] at hbound
-  have hlogb : Real.logb 2 (2 * ((n : ℝ) + 1)) ≤ 2 + (Real.log 2)⁻¹ * Real.log n := by
-    calc Real.logb 2 (2 * ((n : ℝ) + 1))
-        ≤ Real.logb 2 (4 * (n : ℝ)) :=
-          Real.logb_le_logb_of_le (by norm_num) (by positivity) (by linarith)
-      _ = Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) + Real.logb 2 n := by
-          rw [Real.logb_mul (by norm_num) (by linarith)]; norm_num
-      _ = 2 + (Real.log 2)⁻¹ * Real.log n := by
-          rw [Real.logb_two_pow, Real.logb, div_eq_mul_inv, mul_comm]; norm_num
+  refine eventually_atTop.mp ?_
+  filter_upwards [Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 1 130 1 (inv_pos.2 hc) hr]
+    with n hn
+  have hpow : 2 * ((n : ℝ) + 1) ≤ (2 : ℝ) ^ (Nat.log 2 (n + 1) + 2) := by
+    exact_mod_cast show 2 * (n + 1) ≤ 2 ^ (Nat.log 2 (n + 1) + 2) by
+      have := Nat.lt_pow_succ_log_self one_lt_two (n + 1); rw [pow_succ']; omega
+  have hlogb : Real.logb 2 (2 * ((n : ℝ) + 1)) ≤ (Nat.log 2 (n + 1) : ℝ) + 2 :=
+    (Real.logb_le_logb_of_le one_lt_two (by positivity) hpow).trans_eq
+      (by rw [Real.logb_two_pow]; push_cast; rfl)
+  simp only [pow_one, Nat.cast_ofNat, inv_mul_le_iff₀ hc] at hn
   rw [strictMajorityDeficitBound]; linarith
 
 private theorem finite_budget_with_deficit_of_cost {n d : ℕ} (hd : 0 < d) {m k : ℝ}
