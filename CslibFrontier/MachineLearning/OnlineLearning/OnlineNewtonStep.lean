@@ -192,9 +192,8 @@ private theorem one_sub_le_exp_neg_sub_sq_div_four {u : ℝ} (hu : -(3 / 4 : ℝ
         _ = (Real.exp (u + u ^ 2 / 2))⁻¹ := one_mul _
     exact hle1.trans (Real.exp_le_exp.mpr (by nlinarith [sq_nonneg u]))
   · set v := -u
-    have hv0 : 0 ≤ v := by linarith
     have hv34 : v ≤ 3 / 4 := by linarith
-    have h1 := Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three hv0
+    have h1 := Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three v
     have h2 : v - v ^ 2 / 2 + v ^ 3 / 3 ≤ v - v ^ 2 / 4 := by
       nlinarith [sq_nonneg v]
     have h3 : 1 + v ≤ Real.exp (v - v ^ 2 / 4) := h1.trans (Real.exp_le_exp.mpr h2)
