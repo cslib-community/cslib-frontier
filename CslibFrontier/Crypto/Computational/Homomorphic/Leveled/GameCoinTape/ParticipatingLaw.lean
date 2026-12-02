@@ -8,6 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.AllocatedMachine
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Probability.BitString.UniformSplit
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Fair component laws for the modular leveled game
@@ -95,5 +100,302 @@ theorem eval_game_eq_map_of_sampler_laws (i D C qK qE qCh qGu : ℕ → ℕ) (wo
     exact (support_map_seed_bound (size := fun c => c.2.length) (hc artifact) _ hchosen).trans
       (hV _ ha)
   · exact fun state ct _ _ => hg state ct
+
+private theorem exists_seed_of_mem_zip_rows {α : Type*} {a : α} {l : List α} (ha : a ∈ l)
+    (width : ℕ) (tape : List Bool) :
+    ∃ t, (a, t) ∈ l.zip (BitString.listRows l.length width tape) := by
+  have h := List.map_fst_zip (l₁ := l) (l₂ := BitString.listRows l.length width tape) (by simp)
+  obtain ⟨⟨b, t⟩, ht, rfl⟩ := List.mem_map.mp (h.symm ▸ ha)
+  exact ⟨t, ht⟩
+
+private theorem bit_call_of_mem (n width : ℕ) (pk bits tape : List Bool) {b : Bool}
+    (hb : b ∈ bits) : ∃ seed, ((n, pk, b), seed) ∈ bitEncryptionCalls n width pk bits tape := by
+  obtain ⟨seed, hs⟩ := exists_seed_of_mem_zip_rows hb width tape
+  exact ⟨seed, List.mem_map.mpr ⟨(b, seed), hs, rfl⟩⟩
+
+private theorem keyLinks_law_of_calls (n w C : ℕ) (zero : Bool)
+    (keys : List (List Bool × List Bool)) (tape : List Bool)
+    (hcap : ∀ k ∈ keys, k.2.length ≤ C)
+    (h : ∀ a ∈ keyLinkEncryptionCalls n w C zero keys tape,
+      let ((k, pk, b), _) := a
+      ProbComp.eval (E.encrypt k pk b) = (BitString.uniformList w).map (evalE (k, pk, b))) :
+    ProbComp.eval (if zero then E.encryptZeroKeyLinks n keys else E.encryptKeyLinks n keys) =
+      (BitString.uniformList ((keys.zip keys.tail).length * (C * w))).map
+        (Scheme.encryptKeyLinksCoins evalE n w C zero keys) := by
+  have hp : (if zero then E.encryptZeroKeyLinks n keys else E.encryptKeyLinks n keys) =
+      (keys.zip keys.tail).mapM fun edge => E.encryptBits n edge.2.1
+        (if zero then List.replicate edge.1.2.length false else edge.1.2) := by
+    cases zero <;> rfl
+  rw [hp]
+  apply ProbComp.eval_mapM_of_uniformList
+  intro edge he
+  obtain ⟨row, hr⟩ := exists_seed_of_mem_zip_rows he (C * w) tape
+  apply E.eval_encryptBits_eq_map_coins_of_le
+  · intro b hb
+    obtain ⟨seed, hs⟩ := bit_call_of_mem n w edge.2.1 _ _ hb
+    exact h ((n, edge.2.1, b), seed) (List.mem_flatMap.mpr ⟨(edge, row), hr, hs⟩)
+  · exact Nat.mul_le_mul_right w (by cases zero <;> simpa using hcap _ (List.of_mem_zip he).1)
+
+private theorem selected_test_law (bit : Bool) (n : ℕ) (qK qE qCh qGu : ℕ → ℕ)
+    (artifact : List (List Bool) × List (List (List Bool)))
+    (law : ∀ tape : List Bool, tape.length = qCh n + (qE n + qGu n) →
+      ModLeveledGuessInput.withTestArgs evalCh evalE bit ((n, artifact), qCh n, qE n, tape)
+        fun c e g => ∀ call ∈ [GameCall.choose c, .encrypt e, .guess g],
+          call.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
+    ProbComp.eval (publicKeyGame E adv bit n artifact) =
+      (BitString.uniformList (qCh n + (qE n + qGu n))).map
+        (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n) (n, artifact)) := by
+  let pk := artifact.1.getD 0 []
+  let choose := evalCh (n, encPublicKey artifact)
+  let msg := fun s => if bit then (choose s).1.2 else (choose s).1.1
+  let enc := fun s => evalE (n, pk, msg s)
+  let result := fun s t => evalGu (n, (choose s).2, false :: enc s t)
+  have calls (s t u : List Bool) (hs : s.length = qCh n) (ht : t.length = qE n)
+      (hu : u.length = qGu n) :
+      ProbComp.eval (adv.choose n (encPublicKey artifact)) =
+        (BitString.uniformList (qCh n)).map choose ∧
+      ProbComp.eval (E.encrypt n pk (msg s)) = (BitString.uniformList (qE n)).map (enc s) ∧
+      ProbComp.eval (adv.guess n (choose s).2 (false :: enc s t)) =
+        (BitString.uniformList (qGu n)).map (result s t) := by
+    simpa [ModLeveledGuessInput.withTestArgs, List.take_left' hs, List.drop_left' hs,
+      List.take_left' ht, List.drop_left' ht, GameCall.samplerLaw, pk, choose, msg, enc, result]
+      using law (s ++ (t ++ u)) (by simp [hs, ht, hu])
+  let pad (w : ℕ) := List.replicate w false
+  have length_pad (w : ℕ) : (pad w).length = w := List.length_replicate
+  trans (BitString.uniformList (qCh n)).bind fun s =>
+    (BitString.uniformList (qE n)).bind fun t => (BitString.uniformList (qGu n)).map (result s t)
+  · simp only [publicKeyGame, ProbComp.eval_bind]
+    have hc := (calls (pad _) (pad _) (pad _) (length_pad _) (length_pad _) (length_pad _)).1
+    rw [hc, PMF.bind_map]
+    apply PMF.bind_congr_on_support
+    intro s hs
+    have hs' := BitString.length_of_mem_support_uniformList hs
+    have he := (calls s (pad _) (pad _) hs' (length_pad _) (length_pad _)).2.1
+    dsimp only [Function.comp_def]
+    have he' : ProbComp.eval (E.encrypt n pk (msg s)) =
+        (BitString.uniformList (qE n)).map (enc s) :=
+      he
+    rw [show ProbComp.eval (E.encrypt n _ _) = _ from he', PMF.bind_map]
+    apply PMF.bind_congr_on_support
+    intro t ht
+    exact (calls s t (pad _) hs' (BitString.length_of_mem_support_uniformList ht)
+      (length_pad _)).2.2
+  · exact (BitString.uniformList_map_split3 _ _ _ _).symm
+
+
+private theorem splice_bit_law (n w budget : ℕ) (pk : List Bool) (cut : ℕ)
+    (suffix challenge tape : List Bool)
+    (h : ∀ a ∈ spliceBitEncryptionCalls n w pk cut suffix tape,
+      let ((k, pk, b), _) := a
+      ProbComp.eval (E.encrypt k pk b) = (BitString.uniformList w).map (evalE (k, pk, b)))
+    (hbudget : (cut + suffix.length) * w ≤ budget) :
+    ProbComp.eval (E.spliceEncryptedBit n pk cut suffix challenge) =
+      (BitString.uniformList budget).map fun t => Scheme.spliceEncryptedBitCoins evalE n w pk
+        cut suffix challenge (t.take ((cut + suffix.length) * w)) := by
+  have front := E.eval_encryptBits_eq_map_coins evalE n w pk (List.replicate cut false)
+    (fun b hb => by
+      obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hb
+      exact h _ (List.mem_append_left _ ht))
+  have back := E.eval_encryptBits_eq_map_coins evalE n w pk suffix (fun b hb => by
+    obtain ⟨t, ht⟩ := bit_call_of_mem n w pk _ _ hb
+    exact h _ (List.mem_append_right _ ht))
+  trans (BitString.uniformList ((cut + suffix.length) * w)).map
+    (Scheme.spliceEncryptedBitCoins evalE n w pk cut suffix challenge)
+  · simp only [Scheme.spliceEncryptedBit, ProbComp.eval_bind, ProbComp.eval_pure, front, back,
+    List.length_replicate, PMF.bind_map, Function.comp_def, Nat.add_mul]
+    simpa only [Scheme.spliceEncryptedBitCoins, PMF.map, Function.comp_def] using
+      (BitString.uniformList_map_split _ _ _).symm
+  · rw [← BitString.uniformList_take hbudget, PMF.map_comp]
+    rfl
+
+private theorem splice_law_of_calls
+    (n encCoins capacity : ℕ) (before : List (List Bool × List Bool))
+    (predecessor next : List Bool × List Bool) (after : List (List Bool × List Bool))
+    (cut : ℕ) (challenge tape : List Bool)
+    (hcut : cut < predecessor.2.length)
+    (hwidth : ∀ key ∈ before ++ predecessor :: next :: after, key.2.length ≤ capacity)
+    (h : ∀ a ∈ spliceEncryptionCalls n encCoins capacity before predecessor next after cut tape,
+      let ((k, pk, b), _) := a
+      ProbComp.eval (E.encrypt k pk b) = (BitString.uniformList encCoins).map (evalE (k, pk, b))) :
+    ProbComp.eval (E.spliceEncryptedKeyLink n before predecessor next after cut challenge) =
+      (BitString.uniformList (((before.length + after.length + 1) * capacity - 1) * encCoins)).map
+        (Scheme.spliceEncryptedKeyLinkCoins evalE n encCoins capacity before predecessor next after
+          cut challenge) := by
+  have hpred := hwidth predecessor (by simp)
+  have hmemF {key} (hkey : key ∈ before ++ [predecessor]) :
+      key ∈ before ++ predecessor :: next :: after := by
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hkey ⊢
+    exact hkey.elim Or.inl (Or.inr ∘ Or.inl)
+  have hmemB {key} (hkey : key ∈ next :: after) :
+      key ∈ before ++ predecessor :: next :: after :=
+    List.mem_append_right _ (List.mem_cons_of_mem _ hkey)
+  have hfront := keyLinks_law_of_calls E evalE n encCoins capacity false
+    (before ++ [predecessor]) _ (fun key hk => hwidth key (hmemF hk))
+    (fun _ ha => h _ (List.mem_append_left _ ha))
+  have hback := keyLinks_law_of_calls E evalE n encCoins capacity true
+    (next :: after) _ (fun key hk => hwidth key (hmemB hk))
+    (fun _ ha => h _ (List.mem_append_right _ (List.mem_append_right _ ha)))
+  have hfrontLength : ((before ++ [predecessor]).zip (before ++ [predecessor]).tail).length =
+      before.length := by simp
+  have hbackLength : ((next :: after).zip (next :: after).tail).length = after.length := by simp
+  simp only [Bool.false_eq_true, ↓reduceIte, hfrontLength] at hfront
+  simp only [↓reduceIte, hbackLength] at hback
+  have hmiddle := splice_bit_law E evalE n encCoins
+    ((capacity - 1) * encCoins) next.1 cut (predecessor.2.drop (cut + 1)) challenge _
+    (fun _ ha => h _ (List.mem_append_right _ (List.mem_append_left _ ha)))
+    (Nat.mul_le_mul_right encCoins (by simp only [List.length_drop]; omega))
+  have hsize : ((before.length + after.length + 1) * capacity - 1) * encCoins =
+      before.length * (capacity * encCoins) +
+        ((capacity - 1) * encCoins + after.length * (capacity * encCoins)) := by
+    have : (before.length + after.length + 1) * capacity =
+        before.length * capacity + after.length * capacity + capacity := by ring
+    have hsub : (before.length + after.length + 1) * capacity - 1 =
+        before.length * capacity + (capacity - 1) + after.length * capacity := by omega
+    rw [hsub]
+    ring
+  simp only [pmf_norm, Scheme.spliceEncryptedKeyLink, hfront, hmiddle, hback]
+  rw [hsize]
+  unfold Scheme.spliceEncryptedKeyLinkCoins
+  simpa only [PMF.map, Function.comp_def] using
+    (BitString.uniformList_map_split3 _ _ _ _).symm
+
+private theorem zero_law_of_calls (p : ModLeveledGameParameters) (D : ℕ → ℕ)
+    (pk : List Bool) (hdepth : p.primitive.depth = D p.primitive.n)
+    (hkey : ProbComp.eval (E.keyGen p.primitive.n) =
+      (BitString.uniformList p.primitive.keyCoins).map (evalK p.primitive.n))
+    (hcap : ∀ s : List Bool, s.length = p.primitive.keyCoins →
+      (evalK p.primitive.n s).2.length ≤ p.primitive.capacity)
+    (law : ∀ t : List Bool, t.length = p.primitive.zeroLinkPrefix + p.chooseCoins →
+      let j := p.zeroChoiceJob pk t
+      (∀ a ∈ j.zeroEncryptionCalls (j.zeroKeys evalK),
+        let ((n, key, b), _) := a
+        ProbComp.eval (E.encrypt n key b) =
+          (BitString.uniformList p.primitive.encCoins).map (evalE (n, key, b))) ∧
+      (let ((n, artifact), _) := p.zeroChoiceArg evalK evalE pk t
+       ProbComp.eval (adv.choose n artifact) =
+         (BitString.uniformList p.chooseCoins).map (evalCh (n, artifact)))) :
+    let m := p.primitive
+    ProbComp.eval ((zeroLinkAdversary E D adv).choose m.n pk) =
+      (BitString.uniformList (m.depth * m.keyCoins +
+        (m.depth * m.capacity * m.encCoins + p.chooseCoins))).map
+        (zeroLinkChooseCoins evalK evalE evalCh m.n m.depth m.capacity m.keyCoins
+          m.encCoins pk) := by
+  dsimp only
+  let m := p.primitive
+  let K := m.depth * m.keyCoins
+  let L := m.depth * m.capacity * m.encCoins
+  let keys := fun s => (BitString.listRows m.depth m.keyCoins s).map (evalK m.n)
+  let all := fun s => (pk, ((keys s).headD ([], [])).2) :: keys s
+  let links := fun s => Scheme.encryptKeyLinksCoins evalE m.n m.encCoins m.capacity true (all s)
+  let art := fun s t => encPublicKey (pk :: (keys s).map Prod.fst, links s t)
+  have laws (s t u : List Bool) (hs : s.length = K) (ht : t.length = L)
+      (hu : u.length = p.chooseCoins) :
+      (∀ a ∈ keyLinkEncryptionCalls m.n m.encCoins m.capacity true (all s) t,
+        let ((k, key, b), _) := a
+        ProbComp.eval (E.encrypt k key b) = (BitString.uniformList m.encCoins).map
+          (evalE (k, key, b))) ∧
+      ProbComp.eval (adv.choose m.n (art s t)) =
+        (BitString.uniformList p.chooseCoins).map (evalCh (m.n, art s t)) := by
+    have hst : (s ++ t).length = m.zeroLinkPrefix := by simp [hs, ht, K, L,
+      ModLeveledPrimitiveParameters.zeroLinkPrefix]
+    have h := law ((s ++ t) ++ u) (by rw [List.length_append, hst, hu])
+    change s.length = p.primitive.depth * p.primitive.keyCoins at hs
+    change t.length = p.primitive.depth * p.primitive.capacity * p.primitive.encCoins at ht
+    simpa only [ModLeveledGameParameters.zeroChoiceJob, ModLeveledGameParameters.zeroChoiceArg,
+      ModLeveledChoiceJob.zeroEncryptionCalls, ModLeveledChoiceJob.zeroKeys,
+      ModLeveledChoiceJob.zeroKeySeeds, ModLeveledChoiceJob.zeroArtifact,
+      List.take_left' hst, List.take_left' hs, List.drop_left' hs,
+      List.take_of_length_le ht.le, all, keys, art, links, m] using h
+  trans (BitString.uniformList K).bind fun s => (BitString.uniformList L).bind fun t =>
+    (BitString.uniformList p.chooseCoins).map (evalCh (m.n, art s t))
+  · simp only [zeroLinkAdversary, ProbComp.eval_bind, ← hdepth,
+      ProbComp.eval_replicate_of_uniformList _ _ _ _ hkey, PMF.bind_map, Function.comp_def]
+    apply PMF.bind_congr_on_support
+    intro s hs
+    have hs' := BitString.length_of_mem_support_uniformList hs
+    have cap : ∀ k ∈ keys s, k.2.length ≤ m.capacity := by
+      intro k hk
+      obtain ⟨row, hr, rfl⟩ := List.mem_map.mp hk
+      exact hcap _ (BitString.length_of_mem_listRows hr)
+    have head : ((keys s).headD ([], [])).2.length ≤ m.capacity := by
+      generalize ht : keys s = ks at cap ⊢
+      cases ks with | nil => simp | cons k ks => exact cap k (by simp)
+    have hlaws := laws s (List.replicate L false) (List.replicate p.chooseCoins false) hs'
+      List.length_replicate List.length_replicate
+    have hlinks := keyLinks_law_of_calls E evalE m.n m.encCoins m.capacity true (all s) _
+      (List.forall_mem_cons.mpr ⟨head, cap⟩) hlaws.1
+    have hlen : ((all s).zip (all s).tail).length = m.depth := by simp [all, keys]
+    simp only [ite_true, hlen, ← Nat.mul_assoc] at hlinks
+    change ((ProbComp.eval (E.encryptZeroKeyLinks m.n (all s))).bind _) = _
+    rw [hlinks, PMF.bind_map]
+    apply PMF.bind_congr_on_support
+    intro t ht
+    exact (laws s t (List.replicate p.chooseCoins false) hs'
+      (BitString.length_of_mem_support_uniformList ht) List.length_replicate).2
+  · exact (BitString.uniformList_map_split3 _ _ _ _).symm
+
+private abbrev metadata (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) :=
+  (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1
+
+/-- The complete original modular choice law from fresh sampler identities on the selected
+branch of exactly allocated choice tapes. This includes the empty-range zero fallback. -/
+theorem choice_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (pk : List Bool)
+    (hkey : ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n))
+    (hcap : ∀ s : List Bool, s.length = qK n → (evalK n s).2.length ≤ C n)
+    (law : ∀ t : List Bool, 
+        t.length = (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1.choiceBudget →
+      ∀ a ∈ ModLeveledGameParameters.choiceCalls evalK evalE
+        ((ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1, pk, t),
+        a.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu) :
+    let p := (ModLeveledGameParameters.sampleInput i D C qK qE qCh qGu n).1
+    ProbComp.eval ((modLeveledAdversary E i D C adv).choose n pk) =
+      (BitString.uniformList p.choiceBudget).map (p.choose evalK evalE evalCh pk) := by
+  let p := metadata i D C qK qE qCh qGu n
+  let pad := List.replicate (i n) false
+  have hpad : pad.length = i n := List.length_replicate
+  have hzPad : BitString.binaryValue pad = 0 := BitString.binaryValue_replicate_false _
+  apply eval_modLeveledAdversary_choose_eq_map_coins_of_reachable_zero E adv i D C evalK
+    (fun a seed => zeroLinkChooseCoins evalK evalE evalCh a.1 (D a.1) (C a.1) (qK a.1) (qE a.1)
+      a.2 seed) n (qK n) (D n * qK n + (D n * C n * qE n + qCh n)) pk hkey
+  · intro enabled
+    obtain ⟨first, hf, htag⟩ : ∃ first : List Bool, first.length = i n ∧
+        ModLeveledGameParameters.selectorTag (p.primitive, first, pad, pad) = (true, false) := by
+      rcases enabled with h | ⟨first, hf, h₀, h₁⟩
+      · exact ⟨pad, hpad, by simp [ModLeveledGameParameters.selectorTag, p, metadata,
+          ModLeveledGameParameters.sampleInput, ModLeveledGameParameters.prepare, h]⟩
+      · exact ⟨first, hf, by simp [ModLeveledGameParameters.selectorTag, p, metadata,
+          ModLeveledGameParameters.sampleInput, ModLeveledGameParameters.prepare, h₀, h₁, hzPad]⟩
+    apply zero_law_of_calls E adv evalK evalE evalCh p D pk rfl hkey hcap
+    intro t ht
+    have hw : (first ++ (pad ++ (pad ++ t))).length = p.choiceBudget := by
+      change t.length = D n * qK n + D n * C n * qE n + qCh n at ht
+      change _ = 3 * i n + (D n * qK n + (D n * C n * qE n + qCh n))
+      simp only [List.length_append, hf, hpad, ht]
+      omega
+    have h := law (first ++ (pad ++ (pad ++ t))) hw
+    change ∀ a ∈ ModLeveledGameParameters.choiceCalls evalK evalE
+      (p, pk, first ++ (pad ++ (pad ++ t))), _ at h
+    have tag : ModLeveledGameParameters.selectorTag
+        (ModLeveledGameParameters.selectorInput (p, pk, first ++ (pad ++ (pad ++ t)))) =
+        (true, false) := by
+      change ModLeveledGameParameters.selectorTag
+        (p.primitive, (first ++ (pad ++ (pad ++ t))).take (i n),
+          (((first ++ (pad ++ (pad ++ t))).drop (i n)).take (i n)),
+          ((((first ++ (pad ++ (pad ++ t))).drop (i n)).drop (i n)).take (i n))) = _
+      simpa only [List.take_left' hf, List.drop_left' hf, List.take_left' hpad,
+        List.drop_left' hpad] using htag
+    have cut : ModLeveledGameParameters.zeroInput (p, pk, first ++ (pad ++ (pad ++ t))) =
+        (p, pk, t) := by
+      change (p, pk, (((first ++ (pad ++ (pad ++ t))).drop (i n)).drop (i n)).drop (i n)) = _
+      simp only [List.drop_left' hf, List.drop_left' hpad]
+    simp only [ModLeveledGameParameters.choiceCalls, tag, cut, ite_true, Bool.false_eq_true,
+      ite_false, List.forall_mem_append, List.forall_mem_map, List.forall_mem_singleton] at h
+    exact ⟨fun a ha => by
+      obtain ⟨⟨k, key, b⟩, seed⟩ := a
+      have he := h.1.2 ((k, key, b), seed) ha
+      obtain ⟨_, _, _, _, _, _, eq⟩ := keyLinkEncryptionCalls_input ha
+      obtain rfl : k = n := congrArg (fun x => x.1.1) eq
+      exact he, h.2⟩
+  · omega
 
 end Cslib.Crypto.Homomorphic.Leveled

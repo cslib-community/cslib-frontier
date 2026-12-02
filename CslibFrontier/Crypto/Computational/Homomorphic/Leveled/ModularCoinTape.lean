@@ -239,17 +239,19 @@ three-way selector replaces binary decoding modulo three. -/
       else rejectLeveledChoice
   else tagLeveledChoice true false (evaluateZero (n, challengePk) (tape.drop (3 * indexCoins)))
 
-/-- A common payload bounds the link key blocks and realizes the original zero-link choice.
-The unified modular selector adds three allocated index blocks. Unselected regions are ignored,
-including all selector blocks in the original zero-range fallback. -/
-theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
+/-- With positive depth and capacity, a zero-link sampler law is needed only if an allocated
+first selector block can select the third hop. An empty depth or capacity always selects it. -/
+theorem eval_modLeveledAdversary_choose_eq_map_coins_of_reachable_zero (E : Scheme)
     (adversary : Encryption.Adversary) (coins depth capacity : ℕ → ℕ)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateZero : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
     (n keyCoins zeroCoins : ℕ) (challengePk : List Bool)
     (hkey : ProbComp.eval (E.keyGen n) =
       (BitString.uniformList keyCoins).map (evaluateKey n))
-    (hzero : ProbComp.eval ((zeroLinkAdversary E depth adversary).choose n challengePk) =
+    (hzero : (¬(0 < depth n ∧ 0 < capacity n) ∨
+      ∃ s : List Bool, s.length = coins n ∧ min 3 (BitString.binaryValue s % 3) ≠ 0 ∧
+        min 3 (BitString.binaryValue s % 3) ≠ 1) →
+      ProbComp.eval ((zeroLinkAdversary E depth adversary).choose n challengePk) =
       (BitString.uniformList zeroCoins).map (evaluateZero (n, challengePk)))
     (hfits : depth n * keyCoins ≤ zeroCoins) :
     ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).choose n challengePk) =
@@ -289,11 +291,33 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
         have hlen3 := BitString.length_of_mem_support_uniformList hthird_mem
         simp only [PMF.map_comp, Function.comp_def, List.take_left' hlen2, List.drop_left' hlen2,
           List.take_left' hlen3, List.drop_left' hlen3]
-        split_ifs <;> simp [hzero, PMF.map, Function.comp_def]
-  · unfold modLeveledChooseCoins
-    simp only [modLeveledAdversary, hpos, ↓reduceIte, ProbComp.eval_map, hzero,
+        have hz := hzero (Or.inr ⟨first, hlen1, hfirst, hsecond⟩)
+        split_ifs <;> simp [hz, PMF.map, Function.comp_def]
+  · have hz := hzero (Or.inl hpos)
+    unfold modLeveledChooseCoins
+    simp only [modLeveledAdversary, hpos, ↓reduceIte, ProbComp.eval_map, hz,
       ← BitString.uniformList_drop (3 * coins n) zeroCoins, PMF.map_comp]
     rfl
+
+/-- A common payload bounds the link key blocks and realizes the original zero-link choice.
+The unified modular selector adds three allocated index blocks. Unselected regions are ignored,
+including all selector blocks in the original zero-range fallback. -/
+theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
+    (adversary : Encryption.Adversary) (coins depth capacity : ℕ → ℕ)
+    (evaluateKey : ℕ → List Bool → List Bool × List Bool)
+    (evaluateZero : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (n keyCoins zeroCoins : ℕ) (challengePk : List Bool)
+    (hkey : ProbComp.eval (E.keyGen n) =
+      (BitString.uniformList keyCoins).map (evaluateKey n))
+    (hzero : ProbComp.eval ((zeroLinkAdversary E depth adversary).choose n challengePk) =
+      (BitString.uniformList zeroCoins).map (evaluateZero (n, challengePk)))
+    (hfits : depth n * keyCoins ≤ zeroCoins) :
+    ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).choose n challengePk) =
+      (BitString.uniformList (3 * coins n + zeroCoins)).map
+        (modLeveledChooseCoins evaluateKey evaluateZero n (coins n) (depth n) (capacity n)
+          keyCoins challengePk) := by
+  exact eval_modLeveledAdversary_choose_eq_map_coins_of_reachable_zero E adversary coins depth
+    capacity evaluateKey evaluateZero n keyCoins zeroCoins challengePk hkey (fun _ => hzero) hfits
 
 /-- The original modular dispatch is native polynomial time using binary remainders and
 unary caps. The zero-link callback supplies its own already-certified actual replay. -/
