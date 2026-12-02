@@ -2809,34 +2809,33 @@ theorem CompSearchBucketPre.fits_one {w : ℕ}
   obtain ⟨U, V, N, _, _, _, rfl, henv, _⟩ := h
   exact fits_const_of_offCompItems (lt_of_le_of_lt henv.meta_le_frontier hfr) (by decide)
 
-/-- Under `CompSearchBucketPre w d s`, `compSearchBucketGenProg d` preserves `s`, and when
-the found flag is `1` its result yields a valid physical slot `slotOf N gm b j_found`. -/
+/-- Under `CompSearchBucketPre w (((cp, (metaBase, itemBase)), (b, q_target)), m) s`,
+`compSearchBucketGenProg` preserves `s`, and when the found flag is `1` its result yields a valid
+physical slot `slotOf N gm b j_found`. -/
 theorem CompSearchBucketPre.found_slotOf {w : ℕ}
-    {d : ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
-    (h : CompSearchBucketPre w d s) :
-    (Memory.spec 0).clientState s (compSearchBucketGenProg d) = s ∧
-    (((Memory.spec 0).clientResult s (compSearchBucketGenProg d)).1.1 = 1 →
-      let res := (Memory.spec 0).clientResult s (compSearchBucketGenProg d)
-      ∃ U V N m_items s_fix,
-        d.1.1.1 = mkCompParams U V w N ∧
-        CompEpochEnv U V w N d.1.1.2.1 d.1.1.2.2 m_items s ∧
-        FixedCoupled d.1.1.2.1 d.1.1.2.2 U V w N s_fix s ∧
-        SlotStoreInv N (compGmAt d.1.1.2.1 U w N s.mem) ∧
-        totalSlots N (compGmAt d.1.1.2.1 U w N s.mem) ≤ m_items ∧
-        d.1.2.1 < numBuckets N ∧
-        res.1.2 < bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 ∧
-        res.2 = slotOf N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 res.1.2) := by
-  rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, m⟩
+    {cp : CompParams} {metaBase itemBase b q_target m : ℕ} {s : Memory.State}
+    (h : CompSearchBucketPre w (((cp, (metaBase, itemBase)), (b, q_target)), m) s) :
+    let prog := compSearchBucketGenProg (((cp, (metaBase, itemBase)), (b, q_target)), m)
+    (Memory.spec 0).clientState s prog = s ∧
+    ∀ {found j_found phys_found : ℕ},
+      (Memory.spec 0).clientResult s prog = ((found, j_found), phys_found) →
+      found = 1 →
+        ∃ U V N m_items s_fix,
+          cp = mkCompParams U V w N ∧
+          CompEpochEnv U V w N metaBase itemBase m_items s ∧
+          FixedCoupled metaBase itemBase U V w N s_fix s ∧
+          SlotStoreInv N (compGmAt metaBase U w N s.mem) ∧
+          totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_items ∧
+          b < numBuckets N ∧
+          j_found < bCount N (compGmAt metaBase U w N s.mem) b ∧
+          phys_found = slotOf N (compGmAt metaBase U w N s.mem) b j_found := by
   obtain ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items,
     hb, hm_lt, hchain, hc_lt⟩ := h
   refine ⟨(compSearchBucketGenProg_spec (q_target := q_target)
-      henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1, fun hfound => ?_⟩
+      henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1, fun hres hfound => ?_⟩
   have hfnd := searchBucket_found_slotOf (q_target := q_target)
     henv hcpl hslot hm_items hb hm_lt hchain hc_lt
-  rcases hres : (Memory.spec 0).clientResult s
-      (compSearchBucketGenProg ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m)))
-    with ⟨⟨found, j_found⟩, phys_found⟩
-  rw [hres] at hfnd hfound
+  rw [hres] at hfnd
   obtain ⟨hj_bc, hphys⟩ := hfnd hfound
   exact ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩
 
@@ -2853,7 +2852,8 @@ theorem realizesBounded_compQueryBodyGen :
   · obtain ⟨hst_b, hfnd⟩ := h.found_slotOf
     change CompReadPhysItemPre w _ ((Memory.spec 0).clientState s (compSearchBucketGenProg d))
     rw [hst_b]
-    obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩ := hfnd hc
+    obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩ :=
+      hfnd rfl hc
     exact ⟨U, V, N, m_items, s_fix, d.1.2.1, _, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩
 
 theorem validProg_compQueryBodyGen {w : ℕ}
@@ -2864,7 +2864,8 @@ theorem validProg_compQueryBodyGen {w : ℕ}
   refine validProg_bind (validProg_compSearchBucketGen h) ?_
   rw [hst_sb]
   refine validProg_ite (fun hc => ?_) (fun _ => validProg_pure _)
-  obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩ := hfnd hc
+  obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩ :=
+    hfnd rfl hc
   refine validProg_bind
     (validProg_compReadPhysValGen
       ⟨U, V, N, m_items, s_fix, d.1.2.1, _, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, hphys⟩) ?_

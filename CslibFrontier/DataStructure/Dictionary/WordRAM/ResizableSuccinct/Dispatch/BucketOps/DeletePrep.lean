@@ -225,7 +225,7 @@ private theorem realizesBounded_compDeletePrepBodyGen :
   · obtain ⟨hst_b, hfnd⟩ := h.found_slotOf
     change CompDeletePrepFoundPre w _ ((Memory.spec 0).clientState s (compSearchBucketGenProg d))
     rw [hst_b]
-    obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ := hfnd hc
+    obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ := hfnd rfl hc
     exact ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, Nat.one_le_of_lt hj_bc⟩
 
 private theorem validProg_compDeletePrepBodyGen {w : ℕ}
@@ -236,7 +236,7 @@ private theorem validProg_compDeletePrepBodyGen {w : ℕ}
   refine validProg_bind (validProg_compSearchBucketGen h) ?_
   rw [hst_sb]
   refine validProg_ite (fun hc => ?_) (fun _ => validProg_pure _)
-  obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ := hfnd hc
+  obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ := hfnd rfl hc
   have hbc : 1 ≤ bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 := Nat.one_le_of_lt hj_bc
   refine validProg_bind
     (validProg_compLastSlotOfGen
