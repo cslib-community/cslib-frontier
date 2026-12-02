@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 module
 
-import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
+import CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 import Mathlib.Algebra.Field.Rat
 
@@ -42,5 +42,12 @@ example :
   intro h
   have hcoeff := congrArg (fun p : (ZMod 2)[X] => p.coeff 1) (sub_eq_zero.mp h)
   simp [BitString.bitEquiv_symm_true] at hcoeff
+
+-- Reduce X² modulo X² + 1 and discard the surplus coefficient of X³.
+example :
+    BinaryEvaluationInput.remainder
+      { modulusTail := [true, false], width := 3, tape := [false, false, true, true] } =
+        [true, false] := by
+  decide
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck
