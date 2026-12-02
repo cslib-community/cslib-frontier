@@ -170,6 +170,16 @@ theorem abs_dotProduct_mulVec_le (P : Matrix n n ℝ) (x : n → ℝ) :
     _ = _ := by rw [norm_toLp_sq]
 
 omit [DecidableEq n] in
+/-- An upper coercivity constant: `xᵀ P x ≤ M (x ⬝ᵥ x)` for some `M > 0`. -/
+private theorem exists_pos_dotProduct_mulVec_le_mul (P : Matrix n n ℝ) :
+    ∃ M > 0, ∀ y : n → ℝ, y ⬝ᵥ P *ᵥ y ≤ M * (y ⬝ᵥ y) := by
+  classical
+  exact ⟨‖toEuclideanCLM (𝕜 := ℝ) P‖ + 1, by positivity, fun y =>
+    (le_abs_self _).trans <| (abs_dotProduct_mulVec_le P y).trans <|
+      mul_le_mul_of_nonneg_right (le_add_of_nonneg_right zero_le_one)
+        (by rw [← norm_toLp_sq]; positivity)⟩
+
+omit [DecidableEq n] in
 /-- A positive definite matrix is coercive: `m (x ⬝ᵥ x) ≤ xᵀ P x` for some `m > 0`. -/
 private theorem exists_pos_mul_dotProduct_self_le {P : Matrix n n ℝ} (hP : P.PosDef) :
     ∃ m > 0, ∀ x : n → ℝ, m * (x ⬝ᵥ x) ≤ x ⬝ᵥ P *ᵥ x := by
@@ -195,12 +205,7 @@ theorem exists_norm_le_pow_of_posDef {P : Matrix n n ℝ} (hP : P.PosDef) :
       ∀ k, ‖WithLp.toLp 2 (x k)‖ ≤ C * ρ ^ k * ‖WithLp.toLp 2 (x 0)‖ := by
   classical
   obtain ⟨m, hm, hlow⟩ := exists_pos_mul_dotProduct_self_le hP
-  set M := ‖toEuclideanCLM (𝕜 := ℝ) P‖ + 1
-  have hM : 0 < M := by positivity
-  have hup : ∀ y : n → ℝ, y ⬝ᵥ P *ᵥ y ≤ M * (y ⬝ᵥ y) := fun y =>
-    (le_abs_self _).trans <| (abs_dotProduct_mulVec_le P y).trans <|
-      mul_le_mul_of_nonneg_right (le_add_of_nonneg_right zero_le_one)
-        (by rw [← norm_toLp_sq]; positivity)
+  obtain ⟨M, hM, hup⟩ := exists_pos_dotProduct_mulVec_le_mul P
   refine ⟨Real.sqrt (M / m), fun ρ Φ x hρ hΦ hx k => ?_⟩
   refine pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero |>.1 ?_
   rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), norm_toLp_sq, norm_toLp_sq, ← pow_mul,
@@ -293,12 +298,7 @@ theorem exists_lt_one_posSemidef_stein {Φ P : Matrix n n ℝ} (hP : P.PosDef)
     ∃ ρ : ℝ, 0 ≤ ρ ∧ ρ < 1 ∧ (ρ ^ 2 • P - Φᵀ * P * Φ).PosSemidef := by
   classical
   obtain ⟨m, hm, hlow⟩ := exists_pos_mul_dotProduct_self_le hQ
-  set M := ‖toEuclideanCLM (𝕜 := ℝ) P‖ + 1
-  have hM : 0 < M := by positivity
-  have hup : ∀ y : n → ℝ, y ⬝ᵥ P *ᵥ y ≤ M * (y ⬝ᵥ y) := fun y =>
-    (le_abs_self _).trans <| (abs_dotProduct_mulVec_le P y).trans <|
-      mul_le_mul_of_nonneg_right (le_add_of_nonneg_right zero_le_one)
-        (by rw [← norm_toLp_sq]; positivity)
+  obtain ⟨M, hM, hup⟩ := exists_pos_dotProduct_mulVec_le_mul P
   set δ := min (m / M) 1
   have hδ : 0 < δ := lt_min (div_pos hm hM) one_pos
   have hδ1 : δ ≤ 1 := min_le_right _ _
