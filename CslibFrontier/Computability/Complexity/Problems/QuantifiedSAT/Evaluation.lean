@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.QuantifierFree
 public import CslibFrontier.Computability.Complexity.Classes.PH.QBF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 
 /-!
 # Word assignments for quantified SAT
@@ -27,7 +28,7 @@ open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
 
 /-- The last value assigned to `v` by the zipped variables and word; `none` if unassigned. -/
 private def assigned (vs : List ℕ) (w : List Bool) (v : ℕ) : Option Bool :=
-  (((vs.zip w).reverse.find? fun p => p.1 == v).map Prod.snd)
+  (vs.zip w).reverse.lookup v
 
 private theorem updates_assigned (vs : List ℕ) (w : List Bool) (σ : ℕ → Bool) (v : ℕ) :
     QBF.updates σ vs w v = (assigned vs w v).getD (σ v) := by
@@ -38,14 +39,9 @@ private theorem updates_assigned (vs : List ℕ) (w : List Bool) (σ : ℕ → B
     | nil => simp [QBF.updates, assigned]
     | cons b w =>
       rw [QBF.updates, ih]
-      simp only [assigned, List.zip_cons_cons, List.reverse_cons, List.find?_append,
-        List.find?_cons, List.find?_nil]
-      cases (vs.zip w).reverse.find? (fun p => p.1 == v) with
-      | none =>
-        rcases eq_or_ne x v with rfl | h
-        · simp
-        · simp [Ne.symm h, beq_eq_false_iff_ne.mpr h]
-      | some _ => simp
+      simp only [assigned, List.zip_cons_cons, List.reverse_cons, List.lookup_append]
+      cases (vs.zip w).reverse.lookup v <;> by_cases h : v = x <;>
+        simp [List.lookup_cons, beq_eq_decide, h]
 
 /-- A list whose indicator is the assignment made by `w` along `vs`, starting with every
 variable false. Duplicate variable names obey the usual last-assignment convention. -/
@@ -54,7 +50,7 @@ def trueVars (vs : List ℕ) (w : List Bool) : List ℕ :=
 
 private theorem assigned_none_of_notMem {vs : List ℕ} {v : ℕ} (h : v ∉ vs) (w : List Bool) :
     assigned vs w v = none := by
-  simp only [assigned, Option.map_eq_none_iff, List.find?_eq_none, List.mem_reverse, beq_iff_eq]
+  simp only [assigned, List.lookup_eq_none_iff, List.mem_reverse, bne_iff_ne]
   rintro p hp rfl
   exact h (List.of_mem_zip hp).1
 
@@ -70,12 +66,8 @@ private theorem assigned_polyTime :
   unfold assigned
   have hzip := (ComputableInPolyTime.zip encNat encBool).comp
     ((fst _ _).prod ((bitsToList).comp (snd _ _)))
-  have hfind : ComputableInPolyTime
-      (fun p : (List ℕ × List Bool) × ℕ =>
-        ((p.1.1.zip p.1.2).reverse.find? fun q => q.1 == p.2))
-      (encPair (encPair (encList encNat) encBits) encNat) (encOption (encPair encNat encBool)) :=
-    findWithInput (listReverseWithInput (hzip.comp (fst _ _))) (by fun_prop)
-  fun_prop
+  exact (listLookup encNat encBool).comp
+    ((snd _ _).prod (listReverseWithInput (hzip.comp (fst _ _))))
 
 /-- Constructing the indicator list of a word assignment is polynomial-time. -/
 theorem trueVars_polyTime :

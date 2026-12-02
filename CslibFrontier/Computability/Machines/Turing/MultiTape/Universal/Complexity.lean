@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 
@@ -374,44 +374,41 @@ lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)} (hk : ComputableI
           ((encList (encPair eKey eAct) (t x)).length + (eKey (k x)).length + 1))
       fun x => (encIn x).length + S₁ x + S₂ x + (eKey (k x)).length +
         (encList (encPair eKey eAct) (t x)).length := by
-  have htest := (ComputableInO.eq eKey).comp ((snd eKey (encPair eKey eAct)).fst'.prod
-    (fst eKey (encPair eKey eAct)))
+  let rowEncoding := encPair eKey eAct
+  have htest := ComputableInO.eq' (snd eKey rowEncoding).fst' (fst eKey rowEncoding)
   refine (findWith htest hk ht).mono 64 (fun x => ?_) fun x => ?_
   all_goals
     dsimp only
-    have hentry {e : Key × Act} (he : e ∈ t x) :
-        (encPair eKey (encPair eKey eAct) (k x, e)).length + (eKey e.1).length ≤
-          4 * ((eKey (k x)).length + (encList (encPair eKey eAct) (t x)).length + 1) ∧
-        (eKey e.1).length ≤ (encList (encPair eKey eAct) (t x)).length := by
-      have h₁ := length_le_encList_of_mem (encPair eKey eAct) he
-      have h₂ := length_le_encPair_left eKey eAct e
-      simp only [length_encPair] at *
-      omega
-    generalize hE : (encList (encPair eKey eAct) (t x)).length = E at *
-    generalize hK : (eKey (k x)).length = K at *
-  · have h₁ : listMax (fun e => (encPair eKey (encPair eKey eAct) (k x, e)).length +
-        (encPair eKey (encPair eKey eAct) (k x, e)).length +
-        ((eKey e.1).length + 1) * ((eKey e.1).length + K + 1)) (t x) ≤
-        16 * ((E + 1) * (E + K + 1)) :=
-      listMax_le fun e he => by
-        obtain ⟨h₂, h₃⟩ := hentry he
-        have h₄ := Nat.mul_le_mul (show (eKey e.1).length + 1 ≤ E + 1 by omega)
-          (show (eKey e.1).length + K + 1 ≤ E + K + 1 by omega)
+    set tableSize := (encList (encPair eKey eAct) (t x)).length
+    set keySize := (eKey (k x)).length
+    have rowLengths (e : Key × Act) (he : e ∈ t x) :
+        (encPair eKey rowEncoding (k x, e)).length ≤ 2 * keySize + 1 + tableSize ∧
+        (eKey e.1).length ≤ tableSize := by
+      have hrow := length_le_encList_of_mem rowEncoding he
+      exact ⟨by enc_len [rowEncoding, tableSize] at hrow ⊢,
+        (length_le_encPair_left eKey eAct e).trans hrow⟩
+  · let comparisonBound := (tableSize + 1) * (tableSize + keySize + 1)
+    refine le_trans (Nat.add_le_add_left (Nat.mul_le_mul_left _
+      (Nat.add_le_add_left (listMax_le (b := 16 * comparisonBound) ?_) _)) _) ?_
+    · intro e he
+      obtain ⟨hinput, hkey⟩ := rowLengths e he
+      have hcompare := Nat.mul_le_mul (Nat.succ_le_succ hkey)
+        (Nat.add_le_add_right hkey (keySize + 1))
+      dsimp only [comparisonBound]
+      nlinarith
+    · have hround : keySize + tableSize + 16 * comparisonBound ≤ 17 * comparisonBound := by
+        dsimp only [comparisonBound]
         nlinarith
-    have h₂ := Nat.mul_le_mul_left ((t x).length + 1) (Nat.add_le_add
-      (show K + E ≤ (E + 1) * (E + K + 1) by nlinarith) h₁)
-    have h₃ : ((t x).length + 1) * ((E + 1) * (E + K + 1) + 16 * ((E + 1) * (E + K + 1))) =
-        17 * (((t x).length + 1) * ((E + 1) * (E + K + 1))) := by ring
-    rw [Nat.mul_assoc ((t x).length + 1)]
-    omega
-  · have h₁ : listMax (fun e => (encPair eKey (encPair eKey eAct) (k x, e)).length +
-        (encPair eKey (encPair eKey eAct) (k x, e)).length +
-        (encPair eKey eKey (e.1, k x)).length) (t x) ≤ 16 * (E + K + 1) :=
-      listMax_le fun e he => by
-        have h₂ := (hentry he).1
-        simp only [length_encPair, hK] at *
-        omega
-    omega
+      have htotal := Nat.mul_le_mul_left ((t x).length + 1) hround
+      rw [Nat.mul_left_comm _ 17] at htotal
+      rw [Nat.mul_assoc ((t x).length + 1)]
+      dsimp only [comparisonBound] at htotal ⊢
+      omega
+  · refine le_trans (Nat.add_le_add_left (listMax_le (b := 8 * (tableSize + keySize + 1)) ?_) _) ?_
+    · intro e he
+      obtain ⟨hinput, hkey⟩ := rowLengths e he
+      enc_len at hinput ⊢
+    · omega
 
 /-- Close an inequality between context lengths with `enc_len`, expanding the context projections
 and the local encodings everywhere. Products are atoms, bounded by facts in the context. -/

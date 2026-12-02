@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -28,30 +29,10 @@ theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
     (encK : K ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : K × List (K × V) => p.2.lookup p.1)
       (encPair encK (encList (encPair encK encV))) (encOption encV) := by
-  have heq : (fun p : K × List (K × V) => p.2.lookup p.1) =
-      fun p : K × List (K × V) => (p.2.find? fun e => e.1 == p.1).map Prod.snd := by
-    funext ⟨k, l⟩
-    induction l with
-    | nil => rfl
-    | cons kv rest ih =>
-      by_cases heq' : kv.1 = k
-      · subst heq'
-        simp [List.lookup, List.find?]
-      · have hb1 : (kv.1 == k) = false := beq_false_of_ne heq'
-        have hb2 : (k == kv.1) = false := beq_false_of_ne (Ne.symm heq')
-        simp [List.lookup, List.find?, hb1, hb2, ih]
-  rw [heq]
-  have hbeq : ComputableInPolyTime (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1)
-      (encPair (encPair encK (encList (encPair encK encV))) (encPair encK encV)) encBool := by
-    have hfun : (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1) =
-        fun p => decide (encK p.2.1 = encK p.1.1) := by
-      funext p
-      exact Bool.eq_iff_iff.mpr (by simp [beq_iff_eq, encK.injective.eq_iff])
-    rw [hfun]
-    exact decide_eq' (encoding_comp ((fst _ _).comp (snd _ _)))
-      (encoding_comp ((fst _ _).comp (fst _ _)))
-  have hfind := findWithInput (test := fun x e => e.1 == x.1)
-    (snd encK (encList (encPair encK encV))) hbeq
+  simp only [List.lookup_eq_map_find?]
+  have hfind := findWith
+    (beq (fst encK (encPair encK encV)) (snd encK (encPair encK encV)).fst')
+    (fst encK (encList (encPair encK encV))) (snd encK (encList (encPair encK encV)))
   fun_prop
 
 end Turing.MultiTapeTM.ComputableInPolyTime

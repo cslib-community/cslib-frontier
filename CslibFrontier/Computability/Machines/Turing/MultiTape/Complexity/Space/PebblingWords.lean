@@ -434,15 +434,9 @@ private theorem scan_le (q : List (ℕ × List Bool) × ℕ) :
   have h : listMax (fun a => (encPair encNat (encPair encNat encBits) (q.2, a)).length) q.1 ≤
       2 * (encNat q.2).length + 1 + (encTable q.1).length :=
     listMax_le fun a ha => by
-      have h₁ : (encPair encNat encBits a).length ≤ (encTable q.1).length :=
-        length_le_encList_of_mem _ ha
-      have h₂ : (encPair encNat (encPair encNat encBits) (q.2, a)).length =
-          2 * (encNat q.2).length + 1 + (encPair encNat encBits a).length := length_encPair _
-      change (encPair encNat (encPair encNat encBits) (q.2, a)).length ≤ _
-      omega
-  have h₂ : (encPair encTable encNat q).length = 2 * (encTable q.1).length + 1 +
-      (encNat q.2).length := length_encPair _
-  omega
+      have hrow := length_le_encList_of_mem (encPair encNat encBits) ha
+      enc_len [encTable] at hrow ⊢
+  enc_len at h ⊢
 
 /-- The test of an entry against an index, as `List.lookup` compares. -/
 private theorem keyEq_inSpace :
