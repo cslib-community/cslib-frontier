@@ -18,7 +18,8 @@ import CslibFrontier.Probability.PMF.Bind
 This module proves fuel-monotonicity, truncation-error, and halting-stability properties for the
 single-token push runtime in `CslibFrontier/Crypto/Protocols/UC/PushExecution.lean`, together with
 a 3-node pull-to-push execution bridge from `Cslib.Crypto.Protocols.UC.exec` to `PushSystem`
-(call-bounded, fixed 3-node set, non-PPT scheduler step; `#6043` and `#8720` remain open).
+(call-bounded, fixed 3-node set, non-PPT scheduler step; open typed-port push follow-up is
+tracked in `#8377`, with `#6043` and `#8720` closed).
 
 ## Main definitions
 
@@ -391,8 +392,8 @@ directed `(sender, recipient, tape)` edges of `ucPushSystem` (`0` = environment 
 sequential `UC.exec` execution (`0` = environment `Z`, `1` = adversary `A`, `2` = routed protocol
 `corruptRouter C (π κ C)`), with `ucPushControl` restricting external writes to the six allowed
 edges and each node handler checking `(e.sender, e.tape)` before accepting a delivered payload.
-Closed-world, call-bounded, fixed 3-node embedding with a non-PPT scheduler step (`#6043` and
-`#8720` remain open). -/
+Closed-world, call-bounded, fixed 3-node embedding with a non-PPT scheduler step (distinct from a
+general typed-port push redesign tracked in `#8377`; `#6043` and `#8720` are closed). -/
 def ucPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) :

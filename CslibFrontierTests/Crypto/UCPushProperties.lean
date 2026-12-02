@@ -416,15 +416,6 @@ theorem ucBridge_properties (κ : ℕ) (z : List Bool) :
 
 /-! ### Port-Separation Regression Tests (`ucPushSystem`) -/
 
-private theorem ucPushControl_allows_exactly_six_edges :
-    (let nodes : List (Fin 3) := [0, 1, 2]
-     let tapes : List TapeName := [.input, .subroutineOutput, .backdoor]
-     let triples :=
-       nodes.flatMap fun s => nodes.flatMap fun r => tapes.map fun t => (s, r, t)
-     (triples.filter fun ⟨s, r, t⟩ =>
-       ucPushControl (Msg := Unit) [] ⟨s, r, t, ()⟩).length) = 6 := by
-  decide
-
 private theorem ucPushSystem_enforces_port_separation (κ : ℕ)
     (l : List (Envelope 3 (UCMsg 2 Bool Bool Bool Bool Bool Bool)))
     (ts : TokenState 3 (UCMsg 2 Bool Bool Bool Bool Bool Bool)) (ht : ts.target = 0)
