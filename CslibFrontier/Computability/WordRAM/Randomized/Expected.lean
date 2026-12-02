@@ -1303,7 +1303,7 @@ private theorem elim_prim {P : Code B r → Data r → PMF (Data r) → ℝ≥0�
   | seq _ _ ih₁ ih₂ => exact h_seq ih₁ ih₂
   | branch_pos hc _ ih => exact h_branch_pos hc ih
   | branch_neg hc _ ih => exact h_branch_neg hc ih
-  | loop_iter hc _ _ ihb ihl => exact h_loop_iter hc ihb ihl
+  | loop_iter hc _ _ ihb ihl => exact h_loop_iter (RandLoopIteration.ofLoop hc) ihb ihl
   | loop_geometric I Q hp_pos hp_top _ hB hinv hp_exit hx ih_body =>
     exact h_loop_geom I Q hp_pos hp_top ih_body hB hinv hp_exit hx
 
@@ -1493,7 +1493,8 @@ theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'
       (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
       (Tl := fun y' => Tl (y'.comap f)) fun y' hy' => by
         supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-        simpa only [Code.rename, Data.comap_extend hf, Data.extend_extend hf] using
+        simpa only [Code.rename, Code.loop, Cslib.Program.Code.map, Data.comap_extend hf,
+          Data.extend_extend hf] using
           ihl y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x))
     refine hloop.congr_dist ?_ ?_
     · rw [PMF.map_bind, PMF.bind_map]
