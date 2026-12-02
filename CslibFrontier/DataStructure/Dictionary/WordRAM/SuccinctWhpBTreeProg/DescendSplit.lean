@@ -171,13 +171,6 @@ private def descendSplitStepGenProg
     else
       pure (d.2.1, childIdx)
 
-private theorem memoryCost_descendSplitStepGenProg_pos
-    (d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (descendSplitStepGenProg d) s := by
-  unfold descendSplitStepGenProg
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeGenProg]
-  omega
-
 private theorem realizes_descendSplitStepGen :
     Realizes .exact descendSplitStepGenProg
       (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)))
@@ -286,11 +279,9 @@ theorem realizes_descendSplitLoopGen :
       (WordEncoding.encode (α := ((((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       DescendSplitLoopGenPre
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_descendSplitStepGen memoryCost_descendSplitStepGenProg_pos
+      (fun _ _ => 0) := by
+  realize [realizes_descendSplitStepGen]
+  exact iterationSafe_imp h (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ### Runs of the descent step -/
 

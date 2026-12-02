@@ -29,7 +29,7 @@ linear in the encoded pair and in work space linear in the first operand.
 
 * `Turing.MultiTapeTM.ZipTransducer.computableInTimeAndSpace`: a function computed by a zip
   transducer with finitely many states on the encoded components of a pair is computable within
-  `3 * (encPair enc₁ enc₂ p).length + 1` steps and `(enc₁ p.1).length + 2` work-tape cells.
+  `3 * (encProd enc₁ enc₂ p).length + 1` steps and `(enc₁ p.1).length + 2` work-tape cells.
 * `Turing.MultiTapeTM.ZipTransducer.computableInTimeAndSpace_run`: the same on raw words.
 * `Turing.MultiTapeTM.ZipTransducer.computableInDegree`: its degree-1/1 certificate.
 -/
@@ -45,30 +45,30 @@ variable {Q : Type} [Finite Q] (τ : ZipTransducer Q) {α β γ : Type u}
 
 /-- **Two-operand functions computed by a zip transducer.** If the encoded value of `f p` is what
 `τ` emits on the encoded components of `p`, then `f` is computable within
-`3 * (encPair enc₁ enc₂ p).length + 1` steps and `(enc₁ p.1).length + 2` work-tape cells. -/
+`3 * (encProd enc₁ enc₂ p).length + 1` steps and `(enc₁ p.1).length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace
     (hf : ∀ p, encOut (f p) = τ.run τ.q₀ (enc₁ p.1) (enc₂ p.2)) :
-    ComputableInTimeAndSpace f (encPair enc₁ enc₂) encOut
-      (fun p => 3 * (encPair enc₁ enc₂ p).length + 1) (fun p => (enc₁ p.1).length + 2) :=
+    ComputableInTimeAndSpace f (encProd enc₁ enc₂) encOut
+      (fun p => 3 * (encProd enc₁ enc₂ p).length + 1) (fun p => (enc₁ p.1).length + 2) :=
   ⟨1, State Q, inferInstance, τ.toTM, fun p => by
-    rw [hf p, encPair_apply]
+    rw [hf p, encProd_apply]
     exact τ.computesInTimeAndSpace_toTM (enc₁ p.1) (enc₂ p.2)⟩
 
 /-- `τ` on raw words: on `delimit u ++ v` it emits `τ.run τ.q₀ u v` within
 `3 * (delimit u ++ v).length + 1` steps and `u.length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace_run :
     ComputableInTimeAndSpace (fun p : List Bool × List Bool => τ.run τ.q₀ p.1 p.2)
-      (encPair encBits encBits) encBits
-      (fun p => 3 * (encPair encBits encBits p).length + 1) (fun p => p.1.length + 2) :=
+      (encProd encBits encBits) encBits
+      (fun p => 3 * (encProd encBits encBits p).length + 1) (fun p => p.1.length + 2) :=
   τ.computableInTimeAndSpace fun _ => rfl
 
 /-- A function computed by a zip transducer has cost and output degree one. -/
 public theorem computableInDegree
     (hf : ∀ p, encOut (f p) = τ.run τ.q₀ (enc₁ p.1) (enc₂ p.2)) :
-    ComputableInDegree f (encPair enc₁ enc₂) encOut 1 1 :=
+    ComputableInDegree f (encProd enc₁ enc₂) encOut 1 1 :=
   ComputableInDegree.of_bounds ⟨3, fun _ => by simp only [pow_one]; omega⟩
     ⟨3, fun p => by
-      have := length_le_encPair_left enc₁ enc₂ p
+      have := length_le_encProd_left enc₁ enc₂ p
       simp only [pow_one]
       omega⟩ (τ.computableInTimeAndSpace hf)
 

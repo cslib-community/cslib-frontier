@@ -58,37 +58,19 @@ private def copySliceStep : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
 private def copySliceStepSafe (w : ℕ) (d : (ℕ × ℕ) × ℕ) (_ : Memory.State) : Prop :=
   Fits w (d.2 + 1)
 
-private theorem realizes_copySliceStep_history : Realizes .exact
-    copySliceStep WordEncoding.encode WordEncoding.encode
-    (fun w d s => copySliceStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (copySliceStep d)))
-    (fun _ _ => 0) := by
-  have hraw : Realizes .exact
-      (fun d : (ℕ × ℕ) × ℕ => do
-        let v ← Memory.read (d.1.1 + d.2)
-        Memory.write (d.1.2 + d.2) v
-        pure (d.2 + 1))
-      WordEncoding.encode WordEncoding.encode
-      (fun w d s => copySliceStepSafe w d s ∧
-        (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (copySliceStep d)))
-      (fun _ _ => 0) := by
-    realize
-    all_goals
-      rcases d with ⟨⟨_, _⟩, _⟩
-      obtain ⟨hfit, hv⟩ := h
-      have hfront := hmem.frontier_fits
-      dsimp only [StateTransitionSpec.clientHistory, copySliceStep] at hv
-      simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-        StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
-        Memory.valid] at hv
-      dsimp only
-      fits
-  exact hraw.congr (fun ⟨⟨_, _⟩, _⟩ => rfl)
-
 private theorem realizes_copySliceStep :
     Realizes .exact copySliceStep WordEncoding.encode WordEncoding.encode copySliceStepSafe
-      (fun _ _ => 0) :=
-  realizes_copySliceStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
+      (fun _ _ => 0) := by
+  realize with hv
+  all_goals
+    rcases d with ⟨⟨_, _⟩, _⟩
+    have hfront := hmem.frontier_fits
+    dsimp only [StateTransitionSpec.clientHistory, copySliceStep] at hv
+    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
+      StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
+      Memory.valid] at hv
+    dsimp only
+    fits
 
 private theorem iterate_succ_last {δ σ : Type} (body : δ × σ → Memory.Prog σ)
     (d : δ) (n : ℕ) (a : σ) :
@@ -171,23 +153,9 @@ theorem realizes_copy :
       WordEncoding.encode WordEncoding.encode
       (fun _ ((src, dst), count) s => src + count ≤ s.frontier ∧ dst + count ≤ s.frontier)
       (fun _ _ => 0) := by
-  let copyProg : (ℕ × ℕ) × ℕ → Memory.Prog Unit := fun d => do
-    let _ ← iterate copySliceStep (d.1.1, d.1.2) d.2 0
-    pure ()
-  have hraw : Realizes .exact copyProg
-      WordEncoding.encode WordEncoding.encode
-      (fun w d s => iterationSafe (fun x : ((ℕ × ℕ) × ℕ) × ℕ =>
-          copySliceStep ((x.1.1.1, x.1.1.2), x.2))
-        (fun w d s => copySliceStepSafe w ((d.1.1.1, d.1.1.2), d.2) s) w d d.2 0 s)
-      (fun _ _ => 0) := by
-    dsimp only [copyProg]
-    realize [realizes_copySliceStep]
-    exact h
-  refine (hraw.congr (fun ⟨⟨src, dst⟩, count⟩ =>
-    (copy_eq_iterate src dst count).symm)).consequence
-      (fun w d s hwords hmem hbound => ?_) (fun _ _ => le_rfl)
+  realize [realizes_copySliceStep] rewriting [copy_eq_iterate]
   rcases d with ⟨⟨src, dst⟩, count⟩
-  exact iterationSafe_imp (copySlice_iterationSafe hmem (hwords 2) hbound.1 hbound.2)
+  exact iterationSafe_imp (copySlice_iterationSafe hmem (hwords 2) h.1 h.2)
     (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ## In-place exclusive prefix sum (`prefixSumProg`) -/
@@ -201,37 +169,20 @@ private def prefixSumStep : ℕ × ℕ × ℕ → Memory.Prog (ℕ × ℕ)
 private def prefixSumStepSafe (w : ℕ) : ℕ × ℕ × ℕ → Memory.State → Prop
   | (base, idx, acc), s => Fits w (idx + 1) ∧ Fits w (acc + s.mem (base + idx))
 
-private theorem realizes_prefixSumStep_history : Realizes .exact
-    prefixSumStep WordEncoding.encode WordEncoding.encode
-    (fun w d s => prefixSumStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (prefixSumStep d)))
-    (fun _ _ => 0) := by
-  have hraw : Realizes .exact
-      (fun d : ℕ × ℕ × ℕ => do
-        let x ← Memory.read (d.1 + d.2.1)
-        Memory.write (d.1 + d.2.1) d.2.2
-        pure (d.2.1 + 1, d.2.2 + x))
-      WordEncoding.encode WordEncoding.encode
-      (fun w d s => prefixSumStepSafe w d s ∧
-        (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (prefixSumStep d)))
-      (fun _ _ => 0) := by
-    realize
-    all_goals
-      rcases d with ⟨_, _, _⟩
-      obtain ⟨⟨hfit1, hfit2⟩, hv⟩ := h
-      have hfront := hmem.frontier_fits
-      dsimp only [StateTransitionSpec.clientHistory, prefixSumStep] at hv
-      simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-        StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
-        Memory.valid] at hv
-      dsimp only
-      fits
-  exact hraw.congr (fun ⟨_, _, _⟩ => rfl)
-
 private theorem realizes_prefixSumStep :
     Realizes .exact prefixSumStep WordEncoding.encode WordEncoding.encode prefixSumStepSafe
-      (fun _ _ => 0) :=
-  realizes_prefixSumStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
+      (fun _ _ => 0) := by
+  realize with hv
+  all_goals
+    rcases d with ⟨_, _, _⟩
+    obtain ⟨hfit1, hfit2⟩ := h
+    have hfront := hmem.frontier_fits
+    dsimp only [StateTransitionSpec.clientHistory, prefixSumStep] at hv
+    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
+      StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
+      Memory.valid] at hv
+    dsimp only
+    fits
 
 /-- In-place exclusive prefix sum over `[base, base + count)`: overwrites `mem (base + j)` with
 `∑ i ∈ Finset.range j, mem (base + i)` for `j < count`, and returns the total sum
@@ -341,17 +292,9 @@ theorem realizes_prefixSumProg :
       (fun w d s => d.1 + d.2 ≤ s.frontier ∧
         Fits w (∑ i ∈ Finset.range d.2, s.mem (d.1 + i)))
       (fun _ _ => 0) := by
-  have hraw : Realizes .exact (fun d : ℕ × ℕ => prefixSumProg d.1 d.2)
-      WordEncoding.encode WordEncoding.encode
-      (fun w d s => iterationSafe (fun x : (ℕ × ℕ) × ℕ × ℕ => prefixSumStep (x.1.1, x.2))
-        (fun w d s => prefixSumStepSafe w (d.1.1, d.2.1, d.2.2) s) w d d.2 (0, 0) s)
-      (fun _ _ => 0) := by
-    unfold prefixSumProg
-    realize [realizes_prefixSumStep]
-    exact h
-  exact hraw.consequence (fun w d s hwords hmem ⟨hbound, hsum⟩ =>
-    iterationSafe_imp (prefixSum_loop_spec hmem (hwords 1) hbound hsum).1
-      (fun _ => rfl) (fun _ _ hs => hs)) (fun _ _ => le_rfl)
+  realize [realizes_prefixSumStep]
+  exact iterationSafe_imp (prefixSum_loop_spec hmem (hwords 1) h.1 h.2).1
+    (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ## Uniform realization and framed specs for `Memory.allocBlock` / `Memory.allocBlockDirty` -/
 

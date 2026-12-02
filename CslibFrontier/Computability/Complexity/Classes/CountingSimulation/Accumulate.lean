@@ -59,16 +59,18 @@ open Turing.MultiTapeTM Cslib.GenericRAM
 
 variable {C : Type}
 
-/-- One round of the streamed sum at index `p.1`, with context `p.2.1` and accumulator `p.2.2`:
+/-- One round of the streamed sum at index `i`, with context `c` and accumulator `acc`:
 below the number of terms, add the term and reduce modulo the modulus; otherwise leave the state
 unchanged. -/
 def modSumStep (r : C × ℕ → ℕ) (modulus count : C → ℕ) (p : ℕ × (C × ℕ)) : C × ℕ :=
-  if p.1 < count p.2.1 then (p.2.1, (p.2.2 + r (p.2.1, p.1)) % modulus p.2.1) else p.2
+  let ⟨i, c, acc⟩ := p
+  if i < count c then (c, (acc + r (c, i)) % modulus c) else (c, acc)
 
 /-- The terms `r (c, 0)`, …, `r (c, count c - 1)` summed one at a time from zero, reducing modulo
 `modulus c` after each addition, by a streaming fold over a binary index. -/
 def modSum (r : C × ℕ → ℕ) (modulus count : C → ℕ) (c : C) : ℕ :=
-  (IndexFold.run (modSumStep r modulus count) (count c) (c, 0)).2.2
+  let ⟨_, _, acc⟩ := IndexFold.run (modSumStep r modulus count) (count c) (c, 0)
+  acc
 
 variable {r : C × ℕ → ℕ} {modulus count : C → ℕ}
 

@@ -74,10 +74,11 @@ and lower-right entry `0`, so it is not negative semidefinite for any `P`.
 
 Only the soundness direction is proved here, for the possibly singular `P ⪰ 0`, without
 minimality, and on the imaginary axis (see above), so a failed search for `P` refutes nothing; a
-refutation is a frequency and input phasor with `‖H(i ω) v‖ > γ ‖v‖`. The converse (the
-Kalman–Yakubovich–Popov lemma: under the strict gain bound `‖H‖∞ < γ` for a stable, controllable
-`(A, B)`, or the nonstrict bound for a stable minimal realization, a real symmetric storage matrix
-`P` satisfying the LMI exists) is known but not formalized.
+refutation is a frequency and input phasor with `‖H(i ω) v‖ > γ ‖v‖`
+(`Cslib.LinearAlgebra.GainWitness`). The converse (the Kalman–Yakubovich–Popov lemma: under the
+strict gain bound `‖H‖∞ < γ` for a stable, controllable `(A, B)`, or the nonstrict bound for a
+stable minimal realization, a real symmetric storage matrix `P` satisfying the LMI exists) is
+known but not formalized.
 
 ## References
 
