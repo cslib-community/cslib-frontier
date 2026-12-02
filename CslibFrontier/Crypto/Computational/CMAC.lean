@@ -137,39 +137,33 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indis
         (cbcMacFamily F) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn (boundedBitWordValid id ℓ) id A n))
       (IsOraclePPT (Operation := Unit) encBool) := by
+  have hvalidPositive (n : ℕ) (msg : List Bool) (hm : boundedBitWordValid id ℓ n msg = true) :
+      0 < n := (of_decide_eq_true hm).1
+  let rpf (n : ℕ) (key : List Bool) (msg : {w : List Bool // boundedBitWordValid id ℓ n w = true}) :
+      {blocks : List (BitString n) // blocks.length ≤ ℓ n + 1} :=
+    ⟨cmacRpf n (BitString.ofList n key, BitString.ofList n (key.drop n)) msg.val,
+      length_cmacRpf_le (hvalidPositive n msg.val msg.property) (Nat.succ_pos (ℓ n)) _
+        ((of_decide_eq_true msg.property).2.trans
+          (Nat.mul_le_mul_left n (Nat.le_succ (ℓ n))))⟩
+  have hdomain : (fun n word => decide (0 < word.length) &&
+      boundedBlockWordValid id (fun i => ℓ i + 1) n word) = cbcBlockValid (fun i => ℓ i + 1) := by
+    funext n word
+    simp only [cbcBlockValid, boundedBlockWordValid, id_eq, Bool.and_assoc]
   have htarget := hF.prefixFreePRF_cbcMac (hℓ.unary_add' (ComputableInPolyTime.const 1))
-  refine randomizedPrecomposition_indistinguishable (ε := fun n => ((2 : ℝ≥0) ^ n)⁻¹)
+  refine randomizedBlockPrecomposition_indistinguishable (rpf := rpf)
+    (ε := fun n => ((2 : ℝ≥0) ^ n)⁻¹) hvalidPositive
     (isPPTOn_sampleList.preprocess (by fun_prop)) ?_ computableInPolyTime_cmacRpfWord
-    (by fun_prop) ?_ ?_ negligible_inv_two_pow htarget
+    (by fun_prop) ?_ (fun n key msg => cmacRpfWord_eq_ofList n key msg.val)
+    negligible_inv_two_pow (hdomain.symm ▸ htarget)
   · polytime [boundedBitWordValid]
   · intro n
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · have empty (msg : {w : List Bool // boundedBitWordValid id ℓ 0 w = true}) : False := by
-        simpa [boundedBitWordValid] using msg.property
-      exact ⟨fun _ msg => (empty msg).elim, fun {a _} _ => (empty a).elim⟩
-    have h := (isRandPrefixFreeEncoding_cmacRpf hn).flatMap_ofFn hn
-    refine ⟨?_, ?_⟩
-    · intro key msg
-      rw [cmacRpfWord_eq_ofList n]
-      exact h.ne_nil _ msg.val
-    · intro a b hab
-      rw [eval_sampleList_cmac_masks, PMF.toOuterMeasure_map_apply]
-      simpa only [Set.preimage_ofPred_eq, cmacRpfWord_eq_flatMap,
-        ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
-        h.prob_le (Subtype.val_injective.ne hab)
-  · intro n key _ msg hm
-    obtain ⟨hn, hm⟩ := of_decide_eq_true hm
-    change 0 < n at hn
-    change msg.length ≤ n * ℓ n at hm
-    let masks := (BitString.ofList n key, BitString.ofList n (key.drop n))
-    rw [cmacRpfWord_eq_ofList n]
-    change cbcBlockValid (fun i => ℓ i + 1) n ((cmacRpf n masks msg).flatMap List.ofFn) = true
-    have h := (isRandPrefixFreeEncoding_cmacRpf hn).flatMap_ofFn hn
-    simp only [cbcBlockValid, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-    refine ⟨⟨List.length_pos_iff.mpr (h.ne_nil masks msg), ?_⟩, ?_⟩
-    · simp [List.length_flatMap]
-    · have hcap := hm.trans (Nat.mul_le_mul_left n (Nat.le_succ (ℓ n)))
-      simpa [List.length_flatMap] using
-        Nat.mul_le_mul_right n (length_cmacRpf_le hn (Nat.succ_pos (ℓ n)) masks hcap)
+    refine ⟨fun key msg => (isRandPrefixFreeEncoding_cmacRpf
+      (hvalidPositive n msg.val msg.property)).ne_nil _ _, fun {a b} hab => ?_⟩
+    have hn := hvalidPositive n a.val a.property
+    rw [eval_sampleList_cmac_masks, PMF.toOuterMeasure_map_apply]
+    simpa only [Set.preimage_ofPred_eq, rpf, BitString.ofList_ofFn_append,
+      List.drop_left' List.length_ofFn, BitString.ofList_ofFn, ENNReal.coe_inv
+        (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
+      (isRandPrefixFreeEncoding_cmacRpf hn).prob_le (Subtype.val_injective.ne hab)
 
 end Cslib.Crypto.PRF
