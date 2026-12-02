@@ -244,6 +244,66 @@ private theorem card_selectedPins_of_not_badFlip {p : Program signature n g} {ro
   exact ⟨fun _ => op_selectedPins_nonempty (p.lines k).op hOp _,
     fun _ => op_selectedPins_nonempty (p.lines k).op hOp _⟩
 /-! ### Cleanliness cut sets: `HasRepeat`, `EnteredByOtherBad`, `CutNode`, `cutInputs` -/
+/-- Wire–value states requested at two or more distinct gates. -/
+noncomputable def repeatStates (p : Program signature n g) (root : Wire n g) :
+    Finset (Wire n g × Bool) := open scoped Classical in
+  (allArgs p root).filter fun key =>
+    2 ≤ (Finset.univ.filter fun k : Fin g => key ∈ req p root k).card
+/-- Membership criterion for `repeatStates`: requested by two distinct gates `k1 ≠ k2`. -/
+private theorem mem_repeatStates_of_ne {p : Program signature n g} {root : Wire n g}
+    {k1 k2 : Fin g} (hne : k1 ≠ k2) {key : Wire n g × Bool}
+    (h1 : key ∈ req p root k1) (h2 : key ∈ req p root k2) :
+    key ∈ repeatStates p root := by
+  classical
+  apply Finset.mem_filter.mpr
+  refine ⟨Finset.mem_biUnion.mpr ⟨k1, Finset.mem_univ _, h1⟩, ?_⟩
+  have hSub : ({k1, k2} : Finset (Fin g)) ⊆ Finset.univ.filter fun k => key ∈ req p root k := by
+    intro k hk
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hk
+    rcases hk with rfl | rfl <;> exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, ‹_›⟩
+  simpa [hne] using Finset.card_le_card hSub
+/-- Every repeated state contributes at least once to `shared p root`. -/
+private theorem card_repeatStates_le_shared (p : Program signature n g) (root : Wire n g) :
+    (repeatStates p root).card ≤ shared p root := by
+  classical
+  let count (key : Wire n g × Bool) := (Finset.univ.filter fun k : Fin g => key ∈ req p root k).card
+  have hSum : ∑ key ∈ allArgs p root, count key = ∑ k : Fin g, (req p root k).card := by
+    have h1 : ∑ key ∈ allArgs p root, count key =
+        ∑ key ∈ allArgs p root, ∑ k : Fin g, if key ∈ req p root k then 1 else 0 := by
+      refine Finset.sum_congr rfl fun key _ => ?_
+      dsimp only [count]
+      rw [Finset.card_filter]
+    rw [h1, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    have hSub : req p root k ⊆ allArgs p root :=
+      Finset.subset_biUnion_of_mem _ (Finset.mem_univ k)
+    rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, mul_one,
+      Finset.filter_mem_eq_inter, Finset.inter_eq_right.mpr hSub]
+  have hOne : ∀ key ∈ allArgs p root, 1 ≤ count key := by
+    intro key hKey
+    obtain ⟨k, _, hk⟩ := Finset.mem_biUnion.mp hKey
+    exact Finset.card_pos.mpr ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk⟩⟩
+  have hTwo : ∀ key ∈ repeatStates p root, 2 ≤ count key :=
+    fun key hKey => (Finset.mem_filter.mp hKey).2
+  have hSub : repeatStates p root ⊆ allArgs p root := Finset.filter_subset _ _
+  have hSplit := Finset.sum_sdiff hSub (f := count)
+  have hRest : (allArgs p root \ repeatStates p root).card ≤
+      ∑ key ∈ allArgs p root \ repeatStates p root, count key := by
+    calc
+      _ = ∑ _key ∈ allArgs p root \ repeatStates p root, 1 := by simp
+      _ ≤ _ := Finset.sum_le_sum fun key hKey => hOne key (Finset.mem_sdiff.mp hKey).1
+  have hRep : 2 * (repeatStates p root).card ≤ ∑ key ∈ repeatStates p root, count key := by
+    calc
+      2 * (repeatStates p root).card = ∑ _key ∈ repeatStates p root, 2 := by
+        simp [Finset.sum_const, smul_eq_mul, mul_comm]
+      _ ≤ _ := Finset.sum_le_sum hTwo
+  have hAllCard : (repeatStates p root).card + (allArgs p root \ repeatStates p root).card =
+      (allArgs p root).card := by
+    rw [add_comm]
+    exact Finset.card_sdiff_add_card_eq_card hSub
+  unfold shared
+  omega
+
 open scoped Classical in
 /-- Gate `k` requests a state belonging to `repeatStates p root`. -/
 @[expose] def HasRepeat (p : Program signature n g) (root : Wire n g) (k : Fin g) : Prop :=
@@ -397,7 +457,7 @@ theorem card_stopGate_le_unused_and_shared (p : Program signature n g) (root : W
     Finset.card_union_le ..
   have hCG : (CutGate p root).card ≤ (otherBad p root).card +
       (Finset.univ.filter (HasRepeat p root)).card := Finset.card_union_le ..
-  have hOther := card_otherBad_le p root h0 h1
+  have hOther := card_otherBad_le_tight p root h0 h1
   have hRepeat := card_hasRepeat_le p root
   have hBT := card_badGatesTargets_le p root
   have hBG := card_badGates_le p root
@@ -760,7 +820,7 @@ theorem segEdge_lt {p : Program signature n g} {root : Wire n g} {k j : Fin g}
   have hOp : (p.lines k).op = .and ∨ (p.lines k).op = .or := (not_bad_structure p root hnb).1
   have hPre := dualChild_precedes (p := p) (k := k) hOp
   rw [h.2.2.2.2.2] at hPre
-  exact Nat.succ_lt_succ_iff.mp hPre
+  simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
 /-- Monotone-forest declaration `dualAND_reqCorner_sideChild`. -/
 theorem dualAND_reqCorner_sideChild {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
@@ -2058,7 +2118,7 @@ private theorem exists_dualSteps_leaf {p : Program signature n g} {root : Wire n
             (not_badFlip_of_not_otherBad (goodDual_iff.mp hkG).2)).1
           have hPre := dualChild_precedes (p := p) (k := k) (not_bad_structure p root hnb).1
           rw [hChild] at hPre
-          exact Nat.succ_lt_succ_iff.mp hPre
+          simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
         obtain ⟨d, z, hds, hz⟩ := ih j.val (by omega) j le_rfl hjG hjC
         exact ⟨d + 1, z, DualSteps.succ hkG hkC hChild hds, hz⟩
 private theorem dualSteps_needCorner {p : Program signature n g} {root : Wire n g}

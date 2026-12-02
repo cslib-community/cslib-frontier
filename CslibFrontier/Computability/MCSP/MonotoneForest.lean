@@ -113,7 +113,8 @@ private theorem exists_segTopOR_of_goodDual {p : Program signature n g} {root : 
         (not_badFlip_of_not_otherBad (goodDual_iff.mp huk.1).2)).1
       have hPre := dualChild_precedes (p := p) (k := u) (not_bad_structure p root huNb).1
       rw [huk.2.2.2.2.2] at hPre
-      have hLt : k.val < u.val := Nat.succ_lt_succ_iff.mp hPre
+      have hLt : k.val < u.val := by
+        simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
       have hGu : u.val < g := u.isLt
       obtain ⟨t, htMem, htAnc⟩ := ih (g - u.val) (by omega) u (le_rfl)
         huk.1 (huk.2.2.2.2.1.trans hOp) huk.2.2.1
@@ -134,7 +135,8 @@ private theorem exists_segTopAND_of_goodDual {p : Program signature n g} {root :
         (not_badFlip_of_not_otherBad (goodDual_iff.mp huk.1).2)).1
       have hPre := dualChild_precedes (p := p) (k := u) (not_bad_structure p root huNb).1
       rw [huk.2.2.2.2.2] at hPre
-      have hLt : k.val < u.val := Nat.succ_lt_succ_iff.mp hPre
+      have hLt : k.val < u.val := by
+        simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
       have hGu : u.val < g := u.isLt
       obtain ⟨t, htMem, htAnc⟩ := ih (g - u.val) (by omega) u (le_rfl)
         huk.1 (huk.2.2.2.2.1.trans hOp) huk.2.2.1
@@ -163,7 +165,8 @@ private theorem segAnc_dualChild_input_eq {p : Program signature n g} {root : Wi
         (not_badFlip_of_not_otherBad (goodDual_iff.mp huv1.1).2)).1
       have hPre := dualChild_precedes (p := p) (k := u) (not_bad_structure p root huNb).1
       rw [huv1.2.2.2.2.2] at hPre
-      have hLt : v1.val < u.val := Nat.succ_lt_succ_iff.mp hPre
+      have hLt : v1.val < u.val := by
+        simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
       exact ih v1.val (by omega) v1 k1 k2 i1 i2 le_rfl hv1 hv2 hd1 hd2
 /-! #### Clean 1-corner leaves and `segTopOR` bound -/
 open scoped Classical in
@@ -1143,7 +1146,8 @@ private theorem card_segTopOR_exact {f : BooleanFunction n} {B : ℕ}
               (not_badFlip_of_not_otherBad (goodDual_iff.mp hkG).2)).1
             have hPre := dualChild_precedes (p := p) (k := k) (not_bad_structure p root hkNb).1
             rw [hChild] at hPre
-            have hLt : j.val < k.val := Nat.succ_lt_succ_iff.mp hPre
+            have hLt : j.val < k.val := by
+              simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
             omega
   choose botOf hBotProp using fun t (ht : t ∈ S1) => hExBot t ht
   have hS1Le : S1.card ≤ (A1.image Wire.gate ∪ leaves).card := by
@@ -1509,7 +1513,8 @@ private theorem card_segTopAND_exact {f : BooleanFunction n} {B : ℕ}
               (not_badFlip_of_not_otherBad (goodDual_iff.mp hkG).2)).1
             have hPre := dualChild_precedes (p := p) (k := k) (not_bad_structure p root hkNb).1
             rw [hChild] at hPre
-            have hLt : j.val < k.val := Nat.succ_lt_succ_iff.mp hPre
+            have hLt : j.val < k.val := by
+              simpa only [Wire.toNat_gate, Nat.add_lt_add_iff_left] using hPre
             omega
           · exact Finset.mem_union_left _ (Finset.mem_image.mpr
               ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hjClean, hjOr⟩, rfl⟩)
@@ -2218,12 +2223,12 @@ theorem andMember_rebuild_data {p : Program signature n g} {root : Wire n g}
 open scoped Classical in
 /-- Monotone-forest declaration `orMember_root_precedes_output`. -/
 theorem orMember_root_precedes_output {p : Program signature n g} {root : Wire n g} {r : Fin g}
-    (hr : r ∈ ORRoot p root) : wireOrder (.gate r : Wire n g) ≤ wireOrder root :=
+    (hr : r ∈ ORRoot p root) : (Wire.gate r : Wire n g).toNat ≤ root.toNat :=
   needCorner_precedes_root (orRoot_is_orGate hr).2.2
 open scoped Classical in
 /-- Monotone-forest declaration `andMember_root_precedes_output`. -/
 theorem andMember_root_precedes_output {p : Program signature n g} {root : Wire n g} {r : Fin g}
-    (hr : r ∈ ANDRoot p root) : wireOrder (.gate r : Wire n g) ≤ wireOrder root :=
+    (hr : r ∈ ANDRoot p root) : (Wire.gate r : Wire n g).toNat ≤ root.toNat :=
   needCorner_precedes_root (andRoot_is_andGate hr).2.2
 private theorem needCorner_parent_of_ne_pair {p : Program signature n g} {root : Wire n g}
     {b : Bool}
@@ -2782,14 +2787,14 @@ theorem eval_eq_of_cutInputs_and_roots {p : Program signature n g} {root : Wire 
       have hLt := (orMember_le hMem).2 hne
       have hPre := needCorner_precedes_root ((orRoot_is_orGate hr).2.2)
       rw [hRoot] at hPre
-      change r.val + 1 ≤ k0.val + 1 at hPre
+      simp only [Wire.toNat_gate, Nat.add_le_add_iff_left] at hPre
       omega
     have hk0NotSAND : ¬ StrictAND k0 := by
       rintro ⟨r', hr', hMem', hne'⟩
       have hLt := (andMember_le hMem').2 hne'
       have hPre := needCorner_precedes_root ((andRoot_is_andGate hr').2.2)
       rw [hRoot] at hPre
-      change r'.val + 1 ≤ k0.val + 1 at hPre
+      simp only [Wire.toNat_gate, Nat.add_le_add_iff_left] at hPre
       omega
     exact hMain k0.val k0 le_rfl hk0NotSOR hk0NotSAND
 open scoped Classical in
@@ -2954,14 +2959,14 @@ theorem stopReaders_perturbation_invariant {p : Program signature n g} {root : W
       have hLt := (orMember_le hMem).2 hne
       have hPre := needCorner_precedes_root ((orRoot_is_orGate hr).2.2)
       rw [hRoot] at hPre
-      change r.val + 1 ≤ k0.val + 1 at hPre
+      simp only [Wire.toNat_gate, Nat.add_le_add_iff_left] at hPre
       omega
     have hk0NotSAND : ¬ StrictAND k0 := by
       rintro ⟨r', hr', hMem', hne'⟩
       have hLt := (andMember_le hMem').2 hne'
       have hPre := needCorner_precedes_root ((andRoot_is_andGate hr').2.2)
       rw [hRoot] at hPre
-      change r'.val + 1 ≤ k0.val + 1 at hPre
+      simp only [Wire.toNat_gate, Nat.add_le_add_iff_left] at hPre
       omega
     exact hMain k0.val k0 le_rfl hk0NotSOR hk0NotSAND
 open scoped Classical in
