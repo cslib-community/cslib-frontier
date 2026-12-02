@@ -167,19 +167,21 @@ private meta def coreFoldedEncodings : Array Name := #[
   `Turing.MultiTapeTM.encSign]
 
 open Lean in
-/-- `@[simp]` lemmas that unfold encodings kept irreducible by `coreFoldedEncodings`.
-Erased during definition-preserving normalization so `simp_all` never rewrites a folded encoding
-into its body while `withEncodingGuard` prevents `isDefEq` from re-unifying the two forms (for
-instance when one copy sits behind a local `let`). -/
+/-- `@[simp]` lemmas that unfold encodings kept irreducible by `coreFoldedEncodings` (plus
+`Cslib.Encoding.length_encList`, which `Encodings.List` marks `simp low` beneath `encList_cons` so
+erasing `encList_cons` alone must not let `length_encList` rewrite hypotheses into an incompatible
+normal form on efficiency goals). Erased during definition-preserving normalization so `simp_all`
+never rewrites a folded encoding into its body while `withEncodingGuard` prevents `isDefEq` from
+re-unifying the two forms (for instance when one copy sits behind a local `let`). -/
 private meta def coreFoldedEncodingSimpLemmas : Array Name := #[
   `Cslib.Encoding.encDelimited_apply, `Cslib.Encoding.encBool_apply,
   `Cslib.Encoding.encBits_apply, `Cslib.Encoding.encNat_apply,
-  `Cslib.Encoding.encFin_apply, `Cslib.Encoding.encFin_eq_nil,
-  `Cslib.Encoding.encFintype_apply, `Cslib.Encoding.encFintype_eq_nil,
+  `Cslib.Encoding.encFin_eq_nil, `Cslib.Encoding.encFintype_eq_nil,
   `Cslib.Encoding.encSubsingleton_apply, `Cslib.Encoding.encProd_apply,
   `Cslib.Encoding.encSigma_apply, `Cslib.Encoding.encSum_inl, `Cslib.Encoding.encSum_inr,
   `Cslib.Encoding.encOption_none, `Cslib.Encoding.encOption_some,
   `Cslib.Encoding.encList_nil, `Cslib.Encoding.encList_cons, `Cslib.Encoding.encList_append,
+  `Cslib.Encoding.length_encList,
   `Turing.MultiTapeTM.encDelimited_apply, `Turing.MultiTapeTM.encBool_apply,
   `Turing.MultiTapeTM.encUnit_apply, `Turing.MultiTapeTM.encBits_apply,
   `Turing.MultiTapeTM.encNat_apply, `Turing.MultiTapeTM.encProd_apply,
