@@ -74,6 +74,22 @@ structure StartParams where
   roof := (1 + c.budget) * L
   pad := c.pad
 
+open Classical in
+/-- The constants give a `1 / 32` start estimate on at least three quarters of the retaining
+environments, for each primary start copy of each admissible hierarchy. The base potential is
+in the unit interval with nonnegative reward, and the prime is in the specified dyadic interval. -/
+@[expose] def StartParams.Valid (HP : FourthRootHierarchyParams 16 1 16 32 8)
+    (c : StartParams) : Prop :=
+  ∀ (L P : ℕ) [Fact P.Prime] (B : HierarchyBase HP), 3 ≤ L → B.n ≤ 2 ^ L →
+    2 ^ (c.field * L) < P → P ≤ 2 ^ (c.field * L + 1) →
+    ∃ (h0 : B.size 0 ≤ P) (hL : B.size L ≤ P), ∀ (q e : Fin (B.size 0) → ℝ),
+      (1 - B.matrix) *ᵥ q = e → 0 ≤ q → q ≤ 1 → 0 ≤ e → ∀ x : Fin (B.size 0),
+      let z := B.embed P L hL (primary B x L)
+      let R : Finset (Environment P 3) := {σ | (startTask P L).frame.X (copyBase P HP) σ z}
+      R.Nonempty ∧ (#{σ ∈ R | 1 / 32 < |q x - (estimates (c.toParams L) B
+        (Function.extend (B.embed P 0 h0) e 0) (8 * c.budget * L)).vec (startTask P L) σ z|} : ℝ) ≤
+          1 / 4 * #R
+
 /-- The right hand side is at most one if the solution is in the unit interval. -/
 private theorem le_one_of_sub_mulVec_eq {V : Type*} [Fintype V] [DecidableEq V]
     {S : Matrix V V ℝ} (hS : ∀ x y, 0 ≤ S x y) {q e : V → ℝ} (hq : (1 - S) *ᵥ q = e) (hq0 : 0 ≤ q)
@@ -89,16 +105,8 @@ let `3 ≤ L`, let `S` be a strictly upper triangular, nonnegative, substochasti
 the field, and for every vertex `x` some environment retains its primary copy at stage `L`, and at
 most a quarter of the environments that retain it have an estimate, at the budget
 `8 * c.budget * L`, that differs from `q x` by more than `1 / 32`. -/
-theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : ∃ c : StartParams,
-    ∀ (L P : ℕ) [Fact P.Prime] (B : HierarchyBase HP), 3 ≤ L → B.n ≤ 2 ^ L →
-      2 ^ (c.field * L) < P → P ≤ 2 ^ (c.field * L + 1) →
-      ∃ (h0 : B.size 0 ≤ P) (hL : B.size L ≤ P), ∀ (q e : Fin (B.size 0) → ℝ),
-        (1 - B.matrix) *ᵥ q = e → 0 ≤ q → q ≤ 1 → 0 ≤ e → ∀ x : Fin (B.size 0),
-        let z := B.embed P L hL (primary B x L)
-        let R : Finset (Environment P 3) := {σ | (startTask P L).frame.X (copyBase P HP) σ z}
-        R.Nonempty ∧ (#{σ ∈ R | 1 / 32 < |q x - (estimates (c.toParams L) B
-          (Function.extend (B.embed P 0 h0) e 0) (8 * c.budget * L)).vec (startTask P L) σ z|} :
-            ℝ) ≤ 1 / 4 * #R := by
+theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) :
+    ∃ c : StartParams, c.Valid HP := by
   obtain ⟨pad, ζBits, ηBits, Cb, A, hζ, hCb, hd, htr⟩ := exists_trusted (HP := HP)
   obtain ⟨walk, hwalk⟩ := exists_contraction_pow_le 3
     (show (0 : ℝ) < ((2 * 256 : ℝ)⁻¹) ^ 4 by norm_num)

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.PPT
@@ -117,17 +116,10 @@ the forger's bookkeeping. -/
 
 /-! ### The state as a word -/
 
-private enc_structure encForgeState : ForgeState where
-  reg : encBool,
-  signed : (encList encBits),
-  latch : (encOption (encProd encBits encBits))
-
-private def decForgeState : Decoder encForgeState :=
-  (Decoder.bool.pair ((Decoder.list Decoder.bits).pair
-    (Decoder.option (Decoder.bits.pair Decoder.bits)))).map
-    (fun p => ⟨p.1, p.2.1, p.2.2⟩)
-    (fun f => (f.reg, f.signed, f.latch))
-    (fun _ => rfl) fun _ => rfl
+private dec_structure encForgeState decForgeState : ForgeState where
+  reg : Decoder.bool,
+  signed : (Decoder.list Decoder.bits),
+  latch : (Decoder.option (Decoder.bits.pair Decoder.bits))
 
 private abbrev ForgeFull : Type := SigSlots × (List Bool × ForgeState)
 
@@ -140,10 +132,8 @@ private def decForgeFull : Decoder encForgeFull :=
 /-- Library construction (no cited definition): the state codec of `sigForgeFamily`. The slots
 come first and are framed; the signed messages and the pending message are framed alike, so that
 moving the pending message into the list of signed messages does not lengthen the word. -/
-def sigForgeCodec : WordCodec (SigSlots × (List Bool × ForgeState)) where
-  enc := encForgeFull
-  decode := decForgeFull.decode
-  decode_enc := decForgeFull.decode_enc
+def sigForgeCodec : WordCodec (SigSlots × (List Bool × ForgeState)) :=
+  WordCodec.ofDecoder decForgeFull
 
 /-- Library infrastructure (no cited result): `sigForgeCodec.enc` agrees with the framed
 slots-and-bookkeeping tuple encoding on every state. -/
@@ -249,16 +239,14 @@ private theorem computable_sigForgeOnInput :
   have hx := (ComputableInPolyTime.snd (encFinEnum (Fin 2)) sigIOPort.query).comp hq
   have hslots := (ComputableInPolyTime.fst encSigSlots (encProd encBits encForgeState)).comp hs
   have hres := (ComputableInPolyTime.snd encSigSlots (encProd encBits encForgeState)).comp hs
-  have hvk := computable_forgeState_getKey.comp hres
-  have h0 : ComputableInPolyTime (fun x : (Fin 2 × SigInput) × ForgeFull => decide (x.1.1 = 0))
-      E encBool :=
-    (ComputableInPolyTime.of_finite (fun i : Fin 2 => decide (i = 0))
-      (encIn := encFinEnum (Fin 2)) (encOut := encBool)).comp hi
   have hstep : ComputableInPolyTime
       (fun x : (Fin 2 × SigInput) × ForgeFull => x.2.1.onInput (x.2.2.2.getKey x.2.2.1) x.1.1 x.1.2)
       E (encProd sigPartyPort.reply encSigSlots) :=
-    ComputableInPolyTime.ite_decide h0
-      (computable_sigSlots_onSigner.comp ((hslots.prod hvk).prod hx))
+    ComputableInPolyTime.ite_decide
+      ((ComputableInPolyTime.of_finite (fun i : Fin 2 => decide (i = 0))
+        (encIn := encFinEnum (Fin 2)) (encOut := encBool)).comp hi)
+      (computable_sigSlots_onSigner.comp
+        ((hslots.prod (computable_forgeState_getKey.comp hres)).prod hx))
       (computable_sigSlots_onVerifier.comp (hslots.prod hx))
   exact hstep.fst'.prod (hstep.snd'.prod hres)
 
@@ -383,10 +371,8 @@ private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
     unfold encForgeCall encHandlerCall; fun_prop
   have hticktag : ComputableInPolyTime
       (fun x : ForgeCall => sigNetQEquiv (sigTickPort.queryDecoder.decode x.2.1.2)) encForgeCall
-      (encSum encUnit (encSum encUnit encUnit)) :=
-    (ComputableInPolyTime.of_eq (fun _ => rfl) :
-      ComputableInPolyTime (sigNetQEquiv : SigNetQ → Unit ⊕ Unit ⊕ Unit) sigTickPort.query
-        (encSum encUnit (encSum encUnit encUnit))).comp
+      encSigNetQPayload :=
+    encSigNetQ_toSum_deg.computableInPolyTime.comp
       (sigTickPort.queryDecoder.computableInPolyTime.comp computable_forgeCall_word)
   have hpure : ∀ {f : ForgeFull → ForgeFull},
       ComputableInPolyTime f encForgeFull encForgeFull →
@@ -516,9 +502,9 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
-          encOption_none, List.length_cons, List.length_nil, encBits_apply]
+        simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
+          encSum_inl, encOption_some, encOption_none, List.length_cons, List.length_nil,
+          encBits_apply]
         omega
       · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
@@ -532,9 +518,9 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
-          encOption_none, List.length_cons, List.length_nil, encBits_apply, length_encProd]
+        simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
+          encSum_inl, encOption_some, encOption_none, List.length_cons, List.length_nil,
+          encBits_apply, length_encProd]
         omega
       · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
@@ -626,8 +612,7 @@ private def sigForgeCertificate (S : WordSignatureScheme) :
   handle := (isOraclePPTOn_sigForgeWord S).congr fun ⟨p, request, state⟩ _ o t =>
     congrArg (fun prog => ProbOracleComp.runWith o prog t)
       (wordHandle_sigForge S p request state).symm
-  normalize := decForgeFull.computableInPolyTime.encoding_comp.comp
-    (ComputableInPolyTime.snd (encPPTParam 2) encBits)
+  normalize := WordCodec.computable_normalize_ofDecoder decForgeFull
   growth p w :=
     4 * (sigPartyPort.query (sigPartyPort.queryDecoder.decode w)).length + 4 * p.replyBound + 6
   growth_poly := by

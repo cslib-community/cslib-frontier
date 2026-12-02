@@ -243,15 +243,16 @@ private def setupCode : Code .standard 28 := ram[
   stkB ← ordB + nVerts; stkB ← stkB + nVerts;
   compB ← stkB + nVerts; compB ← compB + nVerts; compB ← compB + nVerts ]
 
+private abbrev SetupAt (G : Graph) (s : Data 28) : Prop :=
+  s.mem = (Data.init G.encodeCSR : Data 28).mem ∧ s.regs outReg = 0 ∧ s.regs nVerts = G.n ∧
+    DfsRegs (kOffAddr 3) (kEdgeAddr 3 G.n) (kVisAddr 3 G.n G.m) (kOrdAddr 3 G.n G.m)
+      (kStkAddr 3 G.n G.m) s ∧
+    s.regs curB = kCurAddr 3 G.n G.m ∧ s.regs revOffB = kRevOffAddr 3 G.n G.m ∧
+    s.regs revEdgeB = kRevEdgeAddr 3 G.n G.m ∧ s.regs ordB = kOrdAddr 3 G.n G.m ∧
+    s.regs compB = kCompAddr 3 G.n G.m
+
 private theorem setupCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
-    ∃ s, ExecWithin w setupCode (Data.init G.encodeCSR) s 23 ∧
-      s.mem = (Data.init G.encodeCSR : Data 28).mem ∧
-      s.regs outReg = 0 ∧ s.regs nVerts = G.n ∧
-      DfsRegs (kOffAddr 3) (kEdgeAddr 3 G.n) (kVisAddr 3 G.n G.m) (kOrdAddr 3 G.n G.m)
-        (kStkAddr 3 G.n G.m) s ∧
-      s.regs curB = kCurAddr 3 G.n G.m ∧ s.regs revOffB = kRevOffAddr 3 G.n G.m ∧
-      s.regs revEdgeB = kRevEdgeAddr 3 G.n G.m ∧ s.regs ordB = kOrdAddr 3 G.n G.m ∧
-      s.regs compB = kCompAddr 3 G.n G.m := by
+    ∃ s, ExecWithin w setupCode (Data.init G.encodeCSR) s 23 ∧ SetupAt G s := by
   have hm1 : (Data.init G.encodeCSR : Data 28).mem 1 = G.n := rfl
   have hm2 : (Data.init G.encodeCSR : Data 28).mem 2 = G.m := rfl
   wram_exec [setupCode, Data.init_regs, hm1, hm2]
@@ -340,24 +341,30 @@ def topoProgram : Program .standard 28 := topoCode.program outReg
 /-- Flat strongly-connected-component program returning `sccWords G` via `ExecutesList`. -/
 def sccProgram : Program .standard 28 := sccCode.program outReg
 
-private theorem n_eq_zero_branch {w : ℕ} {s : Data 28} (hs_out : s.regs outReg = 0)
-    (hs_n : s.regs nVerts = 0) (hs_0 : s.regs cZero = 0) (pos : Code .standard 28)
-    {words : List ℕ} (hwords : words = []) :
-    ∃ y, ExecWithin w (Code.branch (.eq nVerts cZero) (ram[ *cZero ← cZero ]) pos) s y 2 ∧
+private theorem setup_branch_spec (G : Graph) {w B : ℕ} (hfit : Fits w G.wordBound)
+    (pos : Code .standard 28) (words : List ℕ) (hB : 25 ≤ B)
+    (hnil : G.n = 0 → words = [])
+    (hpos : 0 < G.n → ∀ s : Data 28, SetupAt G s →
+      ∃ y, ExecWithin w pos s y (B - 25) ∧
+        outputList y.mem (y.regs outReg) = words ∧ Fits w (y.regs outReg + words.length)) :
+    ∃ y, ExecWithin w (setupCode.seq (Code.branch (.eq nVerts cZero) (ram[ *cZero ← cZero ]) pos))
+        (Data.init G.encodeCSR) y B ∧
       outputList y.mem (y.regs outReg) = words ∧ Fits w (y.regs outReg + words.length) := by
-  have hst : ExecWithin (B := .standard) w (ram[ *cZero ← cZero ]) s (s.write 0 0) 1 := by
-    wram_exec [hs_0]
-  have hout : (s.write 0 0).regs outReg = 0 := hs_out
-  refine ⟨s.write 0 0, hst.branch_pos (hs_n.trans hs_0.symm), ?_, ?_⟩
-  · rw [hout, hwords, outputList_eq_iff]
-    exact ⟨Data.write_mem_self _ _ _, Block.holdsList_nil _ _⟩
-  · simpa only [hout, hwords, List.length_nil, Nat.add_zero] using fits_zero w
-
-private theorem topoWords_eq_nil (G : Graph) (hn0 : G.n = 0) : topoWords G = [] :=
-  List.eq_nil_of_length_eq_zero (by simp [topoWords, length_topologicalSort_finRange, hn0])
-
-private theorem sccWords_eq_nil (G : Graph) (hn0 : G.n = 0) : sccWords G = [] := by
-  simp [sccWords, hn0]
+  obtain ⟨s, hs_ex, hs⟩ := setupCode_spec G hfit
+  obtain ⟨_, hs_out, hs_n, hs_r, _⟩ := id hs
+  by_cases hn0 : G.n = 0
+  · have hst : ExecWithin (B := .standard) w (ram[ *cZero ← cZero ]) s (s.write 0 0) 1 := by
+      wram_exec [hs_r.czero]
+    have hcond : (Cond.eq nVerts cZero).Holds s := hs_n.trans (hn0.trans hs_r.czero.symm)
+    refine ⟨s.write 0 0, (hs_ex.seq (hst.branch_pos hcond)).mono (by omega), ?_, ?_⟩
+    · rw [Data.write_regs, hs_out, hnil hn0, outputList_eq_iff]
+      exact ⟨Data.write_mem_self _ _ _, Block.holdsList_nil _ _⟩
+    · simpa only [Data.write_regs, hs_out, hnil hn0, List.length_nil, Nat.add_zero] using
+        fits_zero w
+  · have hncond : ¬ (Cond.eq nVerts cZero).Holds s := by
+      simpa only [Cond.holds_eq, hs_n, hs_r.czero] using hn0
+    obtain ⟨y, hy_ex, hy_list, hy_fit⟩ := hpos (Nat.pos_of_ne_zero hn0) s hs
+    exact ⟨y, (hs_ex.seq (hy_ex.branch_neg hncond)).mono (by omega), hy_list, hy_fit⟩
 
 private theorem fits_top (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     Fits w (kTopAddr 3 G.n G.m + G.m + 4) :=
@@ -372,15 +379,10 @@ theorem topoCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     ∃ y, ExecWithin w topoCode (Data.init G.encodeCSR) y (128 * (G.n + G.m + 1) - 1) ∧
       outputList y.mem (y.regs outReg) = topoWords G ∧
       Fits w (y.regs outReg + (topoWords G).length) := by
-  obtain ⟨s, hs_ex, hs_mem, hs_out, hs_n, hs_r, -, -, -, hs_ord, -⟩ :=
-    setupCode_spec G hfit
-  by_cases hn0 : G.n = 0
-  · obtain ⟨y, hy_ex, hy_list, hy_fit⟩ :=
-      n_eq_zero_branch hs_out (hs_n.trans hn0) hs_r.czero _ (topoWords_eq_nil G hn0)
-    exact ⟨y, (hs_ex.seq hy_ex).mono (by lia), hy_list, hy_fit⟩
-  have hN : 0 < G.n := Nat.pos_of_ne_zero hn0
-  have hncond : ¬ (Cond.eq nVerts cZero).Holds s := by
-    simpa only [Cond.holds_eq, hs_n, hs_r.czero] using hn0
+  refine setup_branch_spec G hfit _ (topoWords G) (by omega)
+    (fun hn0 => List.eq_nil_of_length_eq_zero
+      (by simp [topoWords, length_topologicalSort_finRange, hn0]))
+    fun hN s ⟨hs_mem, _, hs_n, hs_r, _, _, _, hs_ord, _⟩ => ?_
   obtain ⟨s₁, hs₁_ex, -, hs₁_omem, -, -, hs₁_fr⟩ :=
     forwardDFSCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n (hs_mem ▸ G.csrAt_init)
   set O := kOrdAddr 3 G.n G.m with hO_def
@@ -404,7 +406,7 @@ theorem topoCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
       (by wram_simp [x₂, hs₁_fr, hs_r.cone]) (by wram_simp [x₂, hs₁_fr, hs_n])
       (by wram_simp [x₂, hs₁_fr, hs_ord]) (by wram_simp [x₂]) (by wram_simp [x₂])
   have hy_out : y.regs outReg = P := (hy_fr outReg (by decide)).trans (by wram_simp [x₂])
-  refine ⟨y, (hs_ex.seq ((hs₁_ex.seq (hs₂_ex.seq hy_ex)).branch_neg hncond)).mono (by omega),
+  refine ⟨y, (hs₁_ex.seq (hs₂_ex.seq hy_ex)).mono (by omega),
     ?_, hlen ▸ hy_out ▸ hP_fit.of_le (by omega)⟩
   rw [hy_out, outputList_eq_iff]
   exact ⟨by simp [hy_low P le_rfl, hlen, x₂],
@@ -420,15 +422,9 @@ theorem sccCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     ∃ y, ExecWithin w sccCode (Data.init G.encodeCSR) y (256 * (G.n + G.m + 1) - 1) ∧
       outputList y.mem (y.regs outReg) = sccWords G ∧
       Fits w (y.regs outReg + (sccWords G).length) := by
-  obtain ⟨s, hs_ex, hs_mem, hs_out, hs_n, hs_r, hs_cur, hs_roff, hs_redge, hs_ord, hs_comp⟩ :=
-    setupCode_spec G hfit
-  by_cases hn0 : G.n = 0
-  · obtain ⟨y, hy_ex, hy_list, hy_fit⟩ :=
-      n_eq_zero_branch hs_out (hs_n.trans hn0) hs_r.czero _ (sccWords_eq_nil G hn0)
-    exact ⟨y, (hs_ex.seq hy_ex).mono (by lia), hy_list, hy_fit⟩
-  have hN : 0 < G.n := Nat.pos_of_ne_zero hn0
-  have hncond : ¬ (Cond.eq nVerts cZero).Holds s := by
-    simpa only [Cond.holds_eq, hs_n, hs_r.czero] using hn0
+  refine setup_branch_spec G hfit _ (sccWords G) (by omega)
+    (fun hn0 => by simp [sccWords, hn0])
+    fun hN s ⟨hs_mem, _, hs_n, hs_r, hs_cur, hs_roff, hs_redge, hs_ord, hs_comp⟩ => ?_
   obtain ⟨s₁, hs₁_ex, hs₁_comp, -, hs₁_fr⟩ :=
     sccIndexCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n hs_cur hs_roff hs_redge
       hs_ord hs_comp (hs_mem ▸ G.csrAt_init)
@@ -444,7 +440,7 @@ theorem sccCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     wram_exec [hs₁_fr, hs_comp, hs_r.cone, hs_n, hf_P]
   have hlen : (sccWords G).length = G.n := by simp [sccWords]
   have hy_out : y.regs outReg = P := by wram_simp [y]
-  refine ⟨y, (hs_ex.seq ((hs₁_ex.seq hs₂_ex).branch_neg hncond)).mono (by omega),
+  refine ⟨y, (hs₁_ex.seq hs₂_ex).mono (by omega),
     ?_, hlen ▸ hy_out ▸ hP_fit.of_le (by omega)⟩
   rw [hy_out, outputList_eq_iff]
   refine ⟨by simp [y, hlen], fun i => ?_⟩

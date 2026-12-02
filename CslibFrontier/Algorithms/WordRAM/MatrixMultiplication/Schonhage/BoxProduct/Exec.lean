@@ -137,7 +137,8 @@ theorem exec {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t ≤ m) (bit
       ss hX hY hbits hmag hfit
   refine ⟨y, ?_, yp, yt, ya, fun a ha => ?_⟩
   · exact match hs, hy with
-      | ⟨_, hhs, .seq hu (.seq hp (.seq hl hs))⟩, ⟨_, hhy, .seq (.seq hr hf) ht⟩ =>
+      | ⟨_, hhs, Cslib.Program.Exec.seq hu (.seq hp (.seq hl hs))⟩,
+        ⟨_, hhy, Cslib.Program.Exec.seq (.seq hr hf) ht⟩ =>
         ⟨_, by
             unfold timeBound snapshotTimeBound frontTime snapshotFrontTime
               QueriedProduct.routingTimeBound QueriedProduct.snapshotTime

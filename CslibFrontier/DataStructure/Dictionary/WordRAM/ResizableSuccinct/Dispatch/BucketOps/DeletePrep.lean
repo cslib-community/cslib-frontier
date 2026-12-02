@@ -220,67 +220,33 @@ private theorem realizesBounded_compDeletePrepBodyGen :
   have hsb := realizesBounded_compSearchBucketGen
   have hfd := realizesBounded_compDeletePrepFound
   realize
-  all_goals (
-    rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, m⟩
-    obtain ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items,
-      hb, hm_lt, hchain, hc_lt⟩ := h
-    have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
-      lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits)
-  · exact ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩
-  · exact fits_const_of_offCompItems hfit_meta (by decide)
-  · have hst_b := (compSearchBucketGenProg_spec (q_target := q_target)
-      henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1
-    have hfnd := searchBucket_found_slotOf (q_target := q_target)
-      henv hcpl hslot hm_items hb hm_lt hchain hc_lt
-    change CompDeletePrepFoundPre w _
-      ((Memory.spec 0).clientState s
-        (compSearchBucketGenProg
-          ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))))
+  · exact h
+  · exact h.fits_one
+  · obtain ⟨hst_b, hfnd⟩ := h.found_slotOf
+    change CompDeletePrepFoundPre w _ ((Memory.spec 0).clientState s (compSearchBucketGenProg d))
     rw [hst_b]
-    dsimp only at hc
-    rcases hres : (Memory.spec 0).clientResult s
-        (compSearchBucketGenProg
-          ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))) with
-      ⟨⟨found, j_found⟩, phys_found⟩
-    rw [hres] at hfnd hc
-    dsimp only [sbFound] at hc
-    obtain ⟨hj_bc, _⟩ := hfnd hc
-    exact ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items, hb,
-      Nat.one_le_of_lt hj_bc⟩
+    obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ := hfnd rfl hc
+    exact ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, Nat.one_le_of_lt hj_bc⟩
 
 private theorem validProg_compDeletePrepBodyGen {w : ℕ}
     {d : ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
     (h : CompSearchBucketPre w d s) : ValidProg w 0 s (compDeletePrepBodyGenProg d) := by
-  rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, m⟩
-  obtain ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items,
-    hb, hm_lt, hchain, hc_lt⟩ := h
-  have hst_sb := (compSearchBucketGenProg_spec (q_target := q_target)
-    henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1
-  have hfnd := searchBucket_found_slotOf (q_target := q_target)
-    henv hcpl hslot hm_items hb hm_lt hchain hc_lt
-  dsimp only [compDeletePrepBodyGenProg, compDeletePrepFoundProg]
-  simp only [pure_bind]
-  refine validProg_bind (validProg_compSearchBucketGen
-    ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩) ?_
+  obtain ⟨hst_sb, hfnd⟩ := h.found_slotOf
+  dsimp only [compDeletePrepBodyGenProg, compDeletePrepFoundProg]; simp only [pure_bind]
+  refine validProg_bind (validProg_compSearchBucketGen h) ?_
   rw [hst_sb]
-  rcases hres : (Memory.spec 0).clientResult s
-      (compSearchBucketGenProg
-        ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))) with
-    ⟨⟨found, j_found⟩, phys_found⟩
-  rw [hres] at hfnd
-  dsimp only [sbFound]
   refine validProg_ite (fun hc => ?_) (fun _ => validProg_pure _)
-  obtain ⟨hj_bc, _⟩ := hfnd hc
-  have hbc : 1 ≤ bCount N (compGmAt metaBase U w N s.mem) b := by omega
+  obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ := hfnd rfl hc
+  have hbc : 1 ≤ bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 := Nat.one_le_of_lt hj_bc
   refine validProg_bind
     (validProg_compLastSlotOfGen
       ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, hslot, hb, hbc⟩) ?_
-  rw [clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
+        hcp, henv.meta_le_frontier, hslot, hb, hbc⟩) ?_
+  rw [hcp, clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
   refine validProg_bind
     (validProg_compReadPhysQuotGen
-      ⟨U, V, N, m_items, s_fix, b, bCount N (compGmAt metaBase U w N s.mem) b - 1,
-        rfl, henv, hcpl, hslot, hm_items, hb, by omega, rfl⟩) ?_
+      ⟨U, V, N, m_items, s_fix, d.1.2.1, bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 - 1,
+        rfl, henv, hcpl, hslot, hm_items, hb, Nat.sub_lt hbc Nat.one_pos, rfl⟩) ?_
   exact validProg_pure _
 
 /-- Feistel-dispatched Phase 1 of compacted `delete` (`¬ReadsWidth`):
