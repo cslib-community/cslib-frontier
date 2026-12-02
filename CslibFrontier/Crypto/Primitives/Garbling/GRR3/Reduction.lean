@@ -1774,6 +1774,116 @@ private theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversar
       split_ifs <;> rfl
   · simp only [ProbOracleComp.run_sample]
 
+/-- Exact per-oracle decomposition linking `prvSimReduction` directly to the averaged typed
+reduction `reduction3`: on every valid query `(f, x)` in the support of `(B k).choose ()`, indices
+below `m = f.n + (toCircuit f).size` run `reduction3` with probability `m / dyadicSize (P k)`, and
+the remaining padding indices `m ≤ j < dyadicSize (P k)` run the oracle-independent tail steps. -/
+private theorem eval_run_prvSimReduction_eq_reduction3 {σ : Type}
+    (B : ℕ → PrvSimAdversary ValidCircuit σ) (P : ℕ → ℕ) (k : ℕ)
+    (T : BitString k → BitString (k + 1) × Bool) (b : Bool)
+    (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ P k) :
+    ProbComp.eval (((labelCodec k).adapt (prvSimReduction family B P k [])).run
+        fun t => pure (T t)) b =
+      ∑' p : Query ValidCircuit × σ, ProbComp.eval ((B k).choose ()) p *
+        if p.fst.input.length = p.fst.fn.val.n ∧ 8 * p.fst.fn.val.q ≤ 2 ^ k then
+          let m := p.fst.fn.val.n + (toCircuit p.fst.fn).size
+          let M := Probability.dyadicSize (P k)
+          letI : NeZero m := ⟨by
+            have h1 : 1 ≤ p.fst.fn.val.m := p.fst.fn.property.one_le_m
+            have h2 : p.fst.fn.val.m ≤ p.fst.fn.val.q := p.fst.fn.property.m_le_q
+            have h3 : (toCircuit p.fst.fn).size = p.fst.fn.val.q := size_toCircuit p.fst.fn
+            omega⟩
+          ((m : ENNReal) / (M : ENNReal)) *
+            ProbComp.eval ((reduction3 (toCircuit p.fst.fn) fullInterpretation
+              (PRF.label (PRF.atLevel family (k + 1))) (slotTweak (toCircuit p.fst.fn).topology k)
+              (BitString.ofList p.fst.fn.val.n p.fst.input)
+              (fun V => (B k).guess p.snd (some (viewWord3 k p.fst.fn V)))).run
+              fun t => pure (T t)) b +
+          (M : ENNReal)⁻¹ *
+            ∑ j ∈ Finset.univ.filter (fun j : Fin M => m ≤ j.val),
+              ProbComp.eval ((reduction3Step (toCircuit p.fst.fn) fullInterpretation
+                (PRF.label (PRF.atLevel family (k + 1))) (slotTweak (toCircuit p.fst.fn).topology k)
+                (BitString.ofList p.fst.fn.val.n p.fst.input)
+                (fun V => (B k).guess p.snd (some (viewWord3 k p.fst.fn V))) j.val).run
+                fun t => pure (T t)) b
+        else ProbComp.eval ((B k).guess p.snd none) b := by
+  rw [eval_run_prvSimReduction, PMF.bind_apply]
+  apply tsum_congr
+  rintro ⟨query, state⟩
+  by_cases hmem : (query, state) ∈ (ProbComp.eval ((B k).choose ())).support
+  · congr 1
+    dsimp only
+    split_ifs with h
+    · set m := query.fn.val.n + (toCircuit query.fn).size
+      set M := Probability.dyadicSize (P k)
+      have hm_pos : 0 < m := by
+        have h1 : 1 ≤ query.fn.val.m := query.fn.property.one_le_m
+        have h2 : query.fn.val.m ≤ query.fn.val.q := query.fn.property.m_le_q
+        have h3 : (toCircuit query.fn).size = query.fn.val.q := size_toCircuit query.fn
+        omega
+      have hle : m ≤ M := by
+        change query.fn.val.n + (toCircuit query.fn).size ≤ Probability.dyadicSize (P k)
+        rw [size_toCircuit]
+        exact (hP query state hmem h.left).trans (Probability.lt_dyadicSize _).le
+      have : NeZero m := ⟨Nat.ne_of_gt hm_pos⟩
+      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm_pos
+      have : Nonempty (Fin M) := Fin.pos_iff_nonempty.mp (lt_of_lt_of_le hm_pos hle)
+      set step : ℕ → ENNReal := fun j =>
+        ProbComp.eval ((reduction3Step (toCircuit query.fn) fullInterpretation
+          (PRF.label (PRF.atLevel family (k + 1))) (slotTweak (toCircuit query.fn).topology k)
+          (BitString.ofList query.fn.val.n query.input)
+          (fun V => (B k).guess state (some (viewWord3 k query.fn V))) j).run
+          fun t => pure (T t)) b
+      have hred :
+          ProbComp.eval ((reduction3 (toCircuit query.fn) fullInterpretation
+            (PRF.label (PRF.atLevel family (k + 1))) (slotTweak (toCircuit query.fn).topology k)
+            (BitString.ofList query.fn.val.n query.input)
+            (fun V => (B k).guess state (some (viewWord3 k query.fn V)))).run
+            fun t => pure (T t)) b =
+          (m : ENNReal)⁻¹ * ∑ i : Fin m, step i.val := by
+        simp only [reduction3, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+          ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply, PMF.uniformOfFintype_apply,
+          tsum_fintype, Fintype.card_fin, Finset.mul_sum]
+        rfl
+      have hlhs :
+          ((PMF.uniformOfFintype (Fin M)).bind fun j =>
+            ProbComp.eval ((reduction3Step (toCircuit query.fn) fullInterpretation
+              (PRF.label (PRF.atLevel family (k + 1))) (slotTweak (toCircuit query.fn).topology k)
+              (BitString.ofList query.fn.val.n query.input)
+              (fun V => (B k).guess state (some (viewWord3 k query.fn V))) j.val).run
+              fun t => pure (T t))) b =
+          (M : ENNReal)⁻¹ * ∑ j : Fin M, step j.val := by
+        simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_fin,
+          Finset.mul_sum]
+        rfl
+      have hlow : ∑ j ∈ Finset.univ.filter (fun j : Fin M => j.val < m), step j.val =
+          ∑ i : Fin m, step i.val := by
+        symm
+        refine Finset.sum_nbij (fun i : Fin m => ⟨i.val, lt_of_lt_of_le i.isLt hle⟩) ?_ ?_ ?_ ?_
+        · intro i _; simp [i.isLt]
+        · intro i₁ _ i₂ _ heq; exact Fin.ext (congrArg (Fin.val (n := M)) heq)
+        · intro j hj
+          simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hj
+          exact ⟨⟨j.val, hj⟩, Finset.mem_coe.mpr (Finset.mem_univ _), rfl⟩
+        · intro i _; rfl
+      have hhi : Finset.univ.filter (fun j : Fin M => ¬ j.val < m) =
+          Finset.univ.filter (fun j : Fin M => m ≤ j.val) := by
+        ext j; simp
+      have hcancel :
+          ((m : ENNReal) / (M : ENNReal)) * ((m : ENNReal)⁻¹ * ∑ i : Fin m, step i.val) =
+          (M : ENNReal)⁻¹ * ∑ i : Fin m, step i.val := by
+        rw [div_eq_mul_inv, mul_right_comm (m : ENNReal), ← mul_assoc,
+          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hm_pos))
+            (ENNReal.natCast_ne_top m), one_mul, mul_comm]
+      rw [hlhs, ← Finset.sum_filter_add_sum_filter_not Finset.univ (fun j : Fin M => j.val < m),
+        hlow, hhi, mul_add]
+      congr 1
+      rw [hred, hcancel]
+    · rfl
+  · rw [PMF.mem_support_iff, not_not] at hmem
+    simp [hmem]
+
 /-- The `j`-th global hybrid game for `prvSimAdvantage_simWord_eq`. -/
 private noncomputable def prvSimHybrid {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ)
     (k j : ℕ) : Game :=

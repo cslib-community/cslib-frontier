@@ -128,9 +128,9 @@ structure NonZeroRow (τ : Circuit.Topology n m s) where
 
 /-- Equivalence between `NonZeroRow τ` and the subtype of non-`00` rows in `Row τ`. -/
 def nonZeroRowSubtypeEquiv (τ : Circuit.Topology n m s) :
-    NonZeroRow τ ≃ { r : Row τ // r.2 ≠ fun _ => false } where
+    NonZeroRow τ ≃ { r : Row τ // r.snd ≠ fun _ => false } where
   toFun r := ⟨⟨r.gate, r.colours⟩, r.nonZero⟩
-  invFun r := ⟨r.val.1, r.val.2, r.property⟩
+  invFun r := ⟨r.val.fst, r.val.snd, r.property⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -145,7 +145,7 @@ theorem card_nonZeroRow (τ : Circuit.Topology n m s) (hτ : ∀ g, τ.arity g =
     refine Fintype.card_congr ?_
     exact
       { toFun := fun r => ⟨r.gate, ⟨r.colours, r.nonZero⟩⟩
-        invFun := fun p => ⟨p.1, p.2.val, p.2.property⟩
+        invFun := fun p => ⟨p.fst, p.snd.val, p.snd.property⟩
         left_inv := fun _ => rfl
         right_inv := fun _ => rfl }
   rw [h1, Fintype.card_sigma]
@@ -177,7 +177,7 @@ structure Garbled3 (τ : Circuit.Topology n m s) (K : Type) where
 /-- Expand a 3-row table to a full 4-row table by placing `0` at every `00` row. -/
 @[expose] def expandTable [Zero K] {τ : Circuit.Topology n m s}
     (t : NonZeroRow τ → K × Bool) (r : Row τ) : K × Bool :=
-  if h : r.2 = fun _ => false then 0 else t ⟨r.1, r.2, h⟩
+  if h : r.snd = fun _ => false then 0 else t ⟨r.fst, r.snd, h⟩
 
 /-- View a `Garbled3` as a full `Garbled` circuit (ignoring `outFlip`). -/
 @[expose] def Garbled3.toGarbled [Zero K] {τ : Circuit.Topology n m s}
@@ -208,7 +208,7 @@ structure Garbled3 (τ : Circuit.Topology n m s) (K : Type) where
       ∑ a : Fin (C.topology.arity g),
         F ((inSt a).key false) (tw ⟨⟨g, fun _ => false⟩, a⟩)
     let b00 : Bool := I (C.program.lines g).op fun a => (inSt a).perm
-    ⟨mask00.2 + b00, fun c => if c = mask00.2 then -mask00.1 else baseKey (.gate g, true)⟩
+    ⟨mask00.snd + b00, fun c => if c = mask00.snd then -mask00.fst else baseKey (.gate g, true)⟩
 
 /-- Topological fuel sufficient to reach wire `w`. -/
 @[expose] def wireFuel {n s : ℕ} : Wire n s → ℕ
@@ -294,7 +294,8 @@ theorem grr3WireState_gate [AddCommGroup K] (C : Circuit σ n m) (I : Interpreta
       let inSt := fun a => grr3WireState C I F tw permIn baseKey (C.topology.wires g a)
       let mask00 := ∑ a, F ((inSt a).key false) (tw ⟨⟨g, fun _ => false⟩, a⟩)
       let b00 := I (C.program.lines g).op fun a => (inSt a).perm
-      ⟨mask00.2 + b00, fun c => if c = mask00.2 then -mask00.1 else baseKey (.gate g, true)⟩ := by
+      ⟨mask00.snd + b00,
+        fun c => if c = mask00.snd then -mask00.fst else baseKey (.gate g, true)⟩ := by
   have hin : ∀ a, wireStateAux C I F tw permIn baseKey g.val (C.topology.wires g a) =
       grr3WireState C I F tw permIn baseKey (C.topology.wires g a) := fun a =>
     wireStateAux_indep C I F tw permIn baseKey g.val _ (wireFuel_input_lt C g a)
@@ -324,7 +325,7 @@ theorem grr3WireState_gate [AddCommGroup K] (C : Circuit σ n m) (I : Interpreta
 @[expose] def grr3Key [AddCommGroup K] (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (permIn : Fin n → Bool) (baseKey : Wire n C.size × Bool → K) (p : Wire n C.size × Bool) : K :=
-  (grr3WireState C I F tw permIn baseKey p.1).key p.2
+  (grr3WireState C I F tw permIn baseKey p.fst).key p.snd
 
 private theorem bool_add_self (b : Bool) : b + b = false := by cases b <;> rfl
 
@@ -354,11 +355,11 @@ theorem garbleTable_grr3_zero [AddCommGroup K] (C : Circuit σ n m) (I : Interpr
   have hcol : (I (C.program.lines g).op fun a =>
       (grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).perm) +
       ((∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
-        (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 +
+        (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd +
       I (C.program.lines g).op fun a =>
         (grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).perm) =
       (∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
-        (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 :=
+        (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd :=
     bool_add_cancel _ _
   ext
   · simp [hcol]
@@ -482,9 +483,9 @@ theorem decode_Garbled3_run [AddCommGroup K] (C : Circuit σ n m) (I : Interpret
   | _ + 1, .input i => actRand (.input i)
   | fuel + 1, .gate g =>
     let inLab := fun a => simActiveAux τ F tw actRand fuel (τ.wires g a)
-    if (fun a => (inLab a).2) = fun _ => false then
-      let m := ∑ a : Fin (τ.arity g), F (inLab a).1 (tw ⟨⟨g, fun _ => false⟩, a⟩)
-      (-m.1, m.2)
+    if (fun a => (inLab a).snd) = fun _ => false then
+      let m := ∑ a : Fin (τ.arity g), F (inLab a).fst (tw ⟨⟨g, fun _ => false⟩, a⟩)
+      (-m.fst, m.snd)
     else actRand (.gate g)
 
 private theorem simActiveAux_indep [AddCommGroup K] (C : Circuit σ n m)
@@ -533,9 +534,9 @@ theorem simActive_gate [AddCommGroup K] (C : Circuit σ n m) (F : K → T → K 
     (tw : Slot C.topology → T) (actRand : Wire n C.size → K × Bool) (g : Fin C.size) :
     simActive C.topology F tw actRand (.gate g) =
       let inLab := fun a => simActive C.topology F tw actRand (C.topology.wires g a)
-      if (fun a => (inLab a).2) = fun _ => false then
-        let m := ∑ a, F (inLab a).1 (tw ⟨⟨g, fun _ => false⟩, a⟩)
-        (-m.1, m.2)
+      if (fun a => (inLab a).snd) = fun _ => false then
+        let m := ∑ a, F (inLab a).fst (tw ⟨⟨g, fun _ => false⟩, a⟩)
+        (-m.fst, m.snd)
       else actRand (.gate g) := by
   have hin : ∀ a, simActiveAux C.topology F tw actRand g.val (C.topology.wires g a) =
       simActive C.topology F tw actRand (C.topology.wires g a) := fun a =>
@@ -551,11 +552,11 @@ theorem simActive_gate [AddCommGroup K] (C : Circuit σ n m) (F : K → T → K 
     (decCoin : Fin m → Bool) : View3 τ K :=
   let active := simActive τ F tw actRand
   { table := fun r =>
-      if r.colours = fun a => (active (τ.wires r.gate a)).2 then
+      if r.colours = fun a => (active (τ.wires r.gate a)).snd then
         active (.gate r.gate) +
-          ∑ a, F (active (τ.wires r.gate a)).1 (tw ⟨r.toRow, a⟩)
+          ∑ a, F (active (τ.wires r.gate a)).fst (tw ⟨r.toRow, a⟩)
       else filler r
-    outFlip := fun j => y j + (active (τ.outputs j)).2 + decCoin j
+    outFlip := fun j => y j + (active (τ.outputs j)).snd + decCoin j
     input := fun i => active (.input i)
     decoding := decCoin }
 
@@ -638,10 +639,10 @@ instance [Nonempty K] (C : Circuit σ n m) : Nonempty (HybCoins C K) :=
     let mask00 : K × Bool := ∑ a, slot00 a
     let b00 : Bool :=
       I (C.program.lines g).op fun a => trace (C.topology.wires g a) + (inSt a).actCol
-    let permOut := mask00.2 + b00
+    let permOut := mask00.snd + b00
     let actColOut := trace (.gate g) + permOut
-    if b00 = trace (.gate g) then ⟨actColOut, -mask00.1, coins.gateKey g⟩
-    else ⟨actColOut, coins.gateKey g, -mask00.1⟩
+    if b00 = trace (.gate g) then ⟨actColOut, -mask00.fst, coins.gateKey g⟩
+    else ⟨actColOut, coins.gateKey g, -mask00.fst⟩
 
 private theorem hybWireAux_indep [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
@@ -730,10 +731,10 @@ theorem hybWire_gate [AddCommGroup K] (C : Circuit σ n m) (I : Interpretation �
       let mask00 : K × Bool := ∑ a, slot00 a
       let b00 : Bool :=
         I (C.program.lines g).op fun a => trace (C.topology.wires g a) + (inSt a).actCol
-      let permOut := mask00.2 + b00
+      let permOut := mask00.snd + b00
       let actColOut := trace (.gate g) + permOut
-      if b00 = trace (.gate g) then ⟨actColOut, -mask00.1, coins.gateKey g⟩
-      else ⟨actColOut, coins.gateKey g, -mask00.1⟩ := by
+      if b00 = trace (.gate g) then ⟨actColOut, -mask00.fst, coins.gateKey g⟩
+      else ⟨actColOut, coins.gateKey g, -mask00.fst⟩ := by
   have hin : ∀ a, hybWireAux C I F tw x coins slot00Over g.val (C.topology.wires g a) =
       hybWire C I F tw x coins slot00Over (C.topology.wires g a) := fun a =>
     hybWireAux_indep C I F tw x coins slot00Over g.val _ (wireFuel_input_lt C g a)
@@ -888,7 +889,7 @@ private theorem hybWire_zero_eq_grr3 [AddCommGroup K] (C : Circuit σ n m)
           ∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
             (tw ⟨⟨g, fun _ => false⟩, a⟩) := by
         refine Finset.sum_congr rfl fun a _ => ?_
-        have hk := (hin a).2 false
+        have hk := (hin a).right false
         simp only [hybSlot00Over, Nat.not_lt_zero, ↓reduceIte, grr3Key] at hk ⊢
         cases hcol : (hybWire C I F tw x coins (hybSlot00Over C coins 0)
             (C.topology.wires g a)).actCol <;> simp_all
@@ -899,7 +900,7 @@ private theorem hybWire_zero_eq_grr3 [AddCommGroup K] (C : Circuit σ n m)
             (grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).perm := by
         congr 1
         funext a
-        exact (hin a).1
+        exact (hin a).left
       dsimp only [grr3Perm, grr3Key]
       rw [hybWire_gate, grr3WireState_gate]
       dsimp only
@@ -909,11 +910,11 @@ private theorem hybWire_zero_eq_grr3 [AddCommGroup K] (C : Circuit σ n m)
         dsimp only
         have hcol : C.program.trace I x (.gate g) +
             ((∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
-              (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 +
+              (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd +
               I (C.program.lines g).op fun a =>
                 (grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).perm) =
             (∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
-              (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 := by
+              (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd := by
           rw [heq]
           exact bool_add_cancel _ _
         simp only [hcol, baseKey]
@@ -921,17 +922,17 @@ private theorem hybWire_zero_eq_grr3 [AddCommGroup K] (C : Circuit σ n m)
         dsimp only
         have hdiff : C.program.trace I x (.gate g) +
             ((∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
-              (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 +
+              (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd +
               I (C.program.lines g).op fun a =>
                 (grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).perm) =
             !(∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
-              (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 := by
+              (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd := by
           have hbool : ∀ a b c : Bool, b ≠ a → a + (c + b) = !c := by decide
           exact hbool _ _ _ heq
         simp only [hdiff]
         cases c <;>
           cases (∑ a, F ((grr3WireState C I F tw permIn baseKey (C.topology.wires g a)).key false)
-            (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 <;> simp [baseKey]
+            (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd <;> simp [baseKey]
 
 /-- **Stage `0` of the typed hybrid equals `realGame3`.** -/
 theorem hybridGame3_zero [Fintype K] [Nonempty K] [AddCommGroup K]
@@ -940,7 +941,7 @@ theorem hybridGame3_zero [Fintype K] [Nonempty K] [AddCommGroup K]
     ProbComp.eval (hybridGame3 C I F tw x D 0) = ProbComp.eval (realGame3 C I F tw x D) := by
   have hr : ProbComp.eval (realGame3 C I F tw x D) =
       (PMF.uniformOfFintype ((Fin n → Bool) × (Wire n C.size × Bool → K) × (Fin m → Bool))).bind
-        fun p => ProbComp.eval (D ((garble3With C I F tw p.1 p.2.1 p.2.2).view x)) := by
+        fun p => ProbComp.eval (D ((garble3With C I F tw p.fst p.snd.fst p.snd.snd).view x)) := by
     simp only [realGame3, realView3, ProbComp.eval_bind, ProbComp.eval_uniform,
       bind_assoc, pure_bind]
     have hinner : ∀ a : Fin n → Bool,
@@ -948,16 +949,16 @@ theorem hybridGame3_zero [Fintype K] [Nonempty K] [AddCommGroup K]
           (PMF.uniformOfFintype (Fin m → Bool)).bind fun c =>
             ProbComp.eval (D ((garble3With C I F tw a b c).view x))) =
         (PMF.uniformOfFintype ((Wire n C.size × Bool → K) × (Fin m → Bool))).bind fun bc =>
-          ProbComp.eval (D ((garble3With C I F tw a bc.1 bc.2).view x)) := fun a =>
+          ProbComp.eval (D ((garble3With C I F tw a bc.fst bc.snd).view x)) := fun a =>
       by simpa only [Equiv.refl_apply] using
         PMF.uniformOfFintype_bind_bind_equiv
           (Equiv.refl ((Wire n C.size × Bool → K) × (Fin m → Bool)))
-          fun bc => ProbComp.eval (D ((garble3With C I F tw a bc.1 bc.2).view x))
+          fun bc => ProbComp.eval (D ((garble3With C I F tw a bc.fst bc.snd).view x))
     simp_rw [hinner]
     simpa only [Equiv.refl_apply] using
       PMF.uniformOfFintype_bind_bind_equiv
         (Equiv.refl ((Fin n → Bool) × (Wire n C.size × Bool → K) × (Fin m → Bool)))
-        fun p => ProbComp.eval (D ((garble3With C I F tw p.1 p.2.1 p.2.2).view x))
+        fun p => ProbComp.eval (D ((garble3With C I F tw p.fst p.snd.fst p.snd.snd).view x))
   let split : ((Fin n → Bool) × (Wire n C.size × Bool → K) × (Fin m → Bool)) ×
       (NonZeroRow C.topology → K × Bool) × (Slot C.topology → K × Bool) ≃
       HybCoins C K × (Fin C.size → K) :=
@@ -1002,29 +1003,29 @@ theorem hybridGame3_zero [Fintype K] [Nonempty K] [AddCommGroup K]
   rw [hhyb, hr]
   have h1 :
       ((PMF.uniformOfFintype ((Fin n → Bool) × (Wire n C.size × Bool → K) × (Fin m → Bool))).bind
-        fun p => ProbComp.eval (D ((garble3With C I F tw p.1 p.2.1 p.2.2).view x))) =
+        fun p => ProbComp.eval (D ((garble3With C I F tw p.fst p.snd.fst p.snd.snd).view x))) =
       (PMF.uniformOfFintype (HybCoins C K × (Fin C.size → K))).bind fun p =>
-        ProbComp.eval (D ((garble3With C I F tw (split.symm p).1.1 (split.symm p).1.2.1
-          (split.symm p).1.2.2).view x)) := by
+        ProbComp.eval (D ((garble3With C I F tw (split.symm p).fst.fst (split.symm p).fst.snd.fst
+          (split.symm p).fst.snd.snd).view x)) := by
     have hconst :
         ((PMF.uniformOfFintype
             ((Fin n → Bool) × (Wire n C.size × Bool → K) × (Fin m → Bool))).bind fun p =>
-          ProbComp.eval (D ((garble3With C I F tw p.1 p.2.1 p.2.2).view x))) =
+          ProbComp.eval (D ((garble3With C I F tw p.fst p.snd.fst p.snd.snd).view x))) =
         (PMF.uniformOfFintype
             ((Fin n → Bool) × (Wire n C.size × Bool → K) × (Fin m → Bool))).bind fun p =>
           (PMF.uniformOfFintype
             ((NonZeroRow C.topology → K × Bool) × (Slot C.topology → K × Bool))).bind fun _ =>
-              ProbComp.eval (D ((garble3With C I F tw p.1 p.2.1 p.2.2).view x)) := by
+              ProbComp.eval (D ((garble3With C I F tw p.fst p.snd.fst p.snd.snd).view x)) := by
       congr 1; funext p; exact (PMF.bind_const _ _).symm
     rw [hconst]
     simpa only [Equiv.symm_apply_apply] using PMF.uniformOfFintype_bind_bind_equiv split fun p =>
-      ProbComp.eval (D ((garble3With C I F tw (split.symm p).1.1 (split.symm p).1.2.1
-        (split.symm p).1.2.2).view x))
+      ProbComp.eval (D ((garble3With C I F tw (split.symm p).fst.fst (split.symm p).fst.snd.fst
+        (split.symm p).fst.snd.snd).view x))
   have h2 :
       ((PMF.uniformOfFintype (HybCoins C K)).bind fun coins =>
         ProbComp.eval (D (hybView3 C I F tw x 0 coins))) =
       (PMF.uniformOfFintype (HybCoins C K × (Fin C.size → K))).bind fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x 0 p.1)) := by
+        ProbComp.eval (D (hybView3 C I F tw x 0 p.fst)) := by
     have hconst :
         ((PMF.uniformOfFintype (HybCoins C K)).bind fun coins =>
           ProbComp.eval (D (hybView3 C I F tw x 0 coins))) =
@@ -1035,7 +1036,7 @@ theorem hybridGame3_zero [Fintype K] [Nonempty K] [AddCommGroup K]
     rw [hconst]
     simpa only [Equiv.refl_apply] using
       PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl (HybCoins C K × (Fin C.size → K)))
-        fun p => ProbComp.eval (D (hybView3 C I F tw x 0 p.1))
+        fun p => ProbComp.eval (D (hybView3 C I F tw x 0 p.fst))
   rw [h1, h2]
   congr 1
   funext ⟨coins, unused⟩
@@ -1048,8 +1049,8 @@ theorem hybridGame3_zero [Fintype K] [Nonempty K] [AddCommGroup K]
     simp only [isHiddenAt, Nat.not_lt_zero, and_false, exists_false, decide_false,
       Bool.false_eq_true, ↓reduceIte, garble3Table, garbleTable, plainRow, rowMask,
       NonZeroRow.toRow]
-    have hact := (hwire (.gate r.gate)).2
-    have hperm := (hwire (.gate r.gate)).1
+    have hact := (hwire (.gate r.gate)).right
+    have hperm := (hwire (.gate r.gate)).left
     have hbin : (I (C.program.lines r.gate).op fun a => r.colours a +
         (C.program.trace I x (C.topology.wires r.gate a) +
           (hybWire C I F tw x coins (hybSlot00Over C coins 0)
@@ -1061,15 +1062,15 @@ theorem hybridGame3_zero [Fintype K] [Nonempty K] [AddCommGroup K]
               | (.gate g, true) => coins.gateKey g
               | (.gate g, false) => unused g)
             ((C.program.lines r.gate).wires a) := by
-      congr 1; funext a; exact congrArg (r.colours a + ·) (hwire (C.topology.wires r.gate a)).1
+      congr 1; funext a; exact congrArg (r.colours a + ·) (hwire (C.topology.wires r.gate a)).left
     congr 1
     · congr 1
       · rw [hbin, hperm, hact]
       · rw [hbin, hperm]
     · refine Finset.sum_congr rfl fun a _ => ?_
-      rw [(hwire (C.topology.wires r.gate a)).2]
+      rw [(hwire (C.topology.wires r.gate a)).right]
   · funext j
-    simp only [(hwire (C.outputs j)).1]
+    simp only [(hwire (C.outputs j)).left]
   · funext i
     simp only [encode, inputEncoding, grr3Key, grr3Perm, grr3WireState_input,
       bool_add_left_cancel, ↓reduceIte]
@@ -1108,7 +1109,7 @@ private theorem run_querySlots_fold {τ : Circuit.Topology n m s} (tw : Slot τ 
     set s := (Fintype.equivFin (Slot τ)).symm idx
     rcases Bool.dichotomy (p s) with hp | hp
     · simp only [hp, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, pure_bind]
-      rw [ih hl.2]
+      rw [ih hl.right]
       congr 1
       funext s'
       by_cases hs : s' = s
@@ -1121,12 +1122,12 @@ private theorem run_querySlots_fold {τ : Circuit.Topology n m s} (tw : Slot τ 
         simp [hne, List.mem_cons]
     · simp only [hp, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_query, pure_bind,
         ProbOracleComp.run_pure]
-      rw [ih hl.2]
+      rw [ih hl.right]
       congr 1
       funext s'
       by_cases hs : s' = s
       · subst hs
-        simp [s, hp, hl.1]
+        simp [s, hp, hl.left]
       · have hne : Fintype.equivFin (Slot τ) s' ≠ idx := by
           intro h
           exact hs ((Fintype.equivFin (Slot τ)).injective
@@ -1275,8 +1276,8 @@ private noncomputable def keyFlipGateFn [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (x : Fin n → Bool) (j : ℕ) (g₀ : Fin C.size) (p : HybCoins C K × K) :
     HybCoins C K × K :=
-  let coins := p.1
-  let kStar := p.2
+  let coins := p.fst
+  let kStar := p.snd
   let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
   let inSt := fun a => hwPre (C.topology.wires g₀ a)
   let b00 := I (C.program.lines g₀).op fun a =>
@@ -1289,10 +1290,10 @@ private noncomputable def keyFlipGateFn [AddCommGroup K] (C : Circuit σ n m)
     let s₀ : Slot C.topology := ⟨⟨g₀, fun _ => false⟩, a₀⟩
     let rest1 : K := (∑ a ∈ Finset.univ.erase a₀,
       if !(inSt a).actCol then F (inSt a).activeKey (tw ⟨⟨g₀, fun _ => false⟩, a⟩)
-      else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).1
+      else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).fst
     let z₀ := coins.zeroSlot s₀
-    ({ coins with zeroSlot := Function.update coins.zeroSlot s₀ (-kStar - rest1, z₀.2) },
-      -(z₀.1 + rest1))
+    ({ coins with zeroSlot := Function.update coins.zeroSlot s₀ (-kStar - rest1, z₀.snd) },
+      -(z₀.fst + rest1))
 
 private theorem keyFlipGateFn_inv [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
@@ -1347,11 +1348,11 @@ private theorem keyFlipGateFn_inv [AddCommGroup K] (C : Circuit σ n m)
     let s₀ : Slot C.topology := ⟨⟨g₀, fun _ => false⟩, a₀⟩
     let rest1 : K := (∑ a ∈ Finset.univ.erase a₀,
       if !(inSt a).actCol then F (inSt a).activeKey (tw ⟨⟨g₀, fun _ => false⟩, a⟩)
-      else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).1
+      else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).fst
     let z₀ := coins.zeroSlot s₀
     let coins' : HybCoins C K :=
-      { coins with zeroSlot := Function.update coins.zeroSlot s₀ (-kStar - rest1, z₀.2) }
-    have h1 : keyFlipGateFn C I F tw x j g₀ (coins, kStar) = (coins', -(z₀.1 + rest1)) := by
+      { coins with zeroSlot := Function.update coins.zeroSlot s₀ (-kStar - rest1, z₀.snd) }
+    have h1 : keyFlipGateFn C I F tw x j g₀ (coins, kStar) = (coins', -(z₀.fst + rest1)) := by
       dsimp only [keyFlipGateFn]
       exact dite_eq_right hb
     rw [h1]
@@ -1404,22 +1405,22 @@ private theorem keyFlipGateFn_inv [AddCommGroup K] (C : Circuit σ n m)
           (C.topology.wires g₀ a)).actCol then
           F (hybWire C I F tw x coins' (hybSlot00Over C coins' j)
             (C.topology.wires g₀ a)).activeKey (tw ⟨⟨g₀, fun _ => false⟩, a⟩)
-        else coins'.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).1 = rest1 := by
+        else coins'.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).fst = rest1 := by
       congr 1
       refine Finset.sum_congr rfl fun a ha => ?_
       rw [hinSt_a a]
-      have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).1
+      have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).left
       have hsne : (⟨⟨g₀, fun _ => false⟩, a⟩ : Slot C.topology) ≠ s₀ := by
         intro heq
-        exact hane (eq_of_heq (Sigma.ext_iff.mp heq).2)
+        exact hane (eq_of_heq (Sigma.ext_iff.mp heq).right)
       simp only [coins', Function.update_of_ne hsne]
     rw [ha₀_eq, hrest]
     have hk : -((-kStar - rest1) + rest1) = kStar := by abel
-    have hz1 : -(-(z₀.1 + rest1)) - rest1 = z₀.1 := by abel
-    have hk_eq : -((coins'.zeroSlot s₀).1 + rest1) = kStar := by
+    have hz1 : -(-(z₀.fst + rest1)) - rest1 = z₀.fst := by abel
+    have hk_eq : -((coins'.zeroSlot s₀).fst + rest1) = kStar := by
       simp only [coins', s₀, Function.update_self]; exact hk
     refine Prod.ext ?_ hk_eq
-    have hzpair : (-(-(z₀.1 + rest1)) - rest1, z₀.2) = z₀ := Prod.ext hz1 rfl
+    have hzpair : (-(-(z₀.fst + rest1)) - rest1, z₀.snd) = z₀ := Prod.ext hz1 rfl
     have hs₀_eq : s₀ = ⟨⟨g₀, fun _ => false⟩, a₀⟩ := rfl
     cases coins
     simp only [HybCoins.mk.injEq, true_and, and_true, coins', hs₀_eq,
@@ -1431,8 +1432,8 @@ private noncomputable def keyFlipFn [AddCommGroup K] (C : Circuit σ n m)
     (x : Fin n → Bool) (j : ℕ) (hj : j < n + C.size) (p : HybCoins C K × K) :
     HybCoins C K × K :=
   if hjn : j < n then
-    ({ p.1 with inactKeyIn := Function.update p.1.inactKeyIn ⟨j, hjn⟩ p.2 },
-      p.1.inactKeyIn ⟨j, hjn⟩)
+    ({ p.fst with inactKeyIn := Function.update p.fst.inactKeyIn ⟨j, hjn⟩ p.snd },
+      p.fst.inactKeyIn ⟨j, hjn⟩)
   else
     keyFlipGateFn C I F tw x j ⟨j - n, by omega⟩ p
 
@@ -1440,8 +1441,8 @@ private theorem keyFlipFn_pos [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (x : Fin n → Bool) (j : ℕ) (hj : j < n + C.size) (hjn : j < n) (p : HybCoins C K × K) :
     keyFlipFn C I F tw x j hj p =
-      ({ p.1 with inactKeyIn := Function.update p.1.inactKeyIn ⟨j, hjn⟩ p.2 },
-        p.1.inactKeyIn ⟨j, hjn⟩) := dite_eq_left hjn
+      ({ p.fst with inactKeyIn := Function.update p.fst.inactKeyIn ⟨j, hjn⟩ p.snd },
+        p.fst.inactKeyIn ⟨j, hjn⟩) := dite_eq_left hjn
 
 private theorem keyFlipFn_neg [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
@@ -1478,8 +1479,8 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
       ProbComp.eval (hybridGame3 C I F tw x D j) := by
   have hr : ProbComp.eval (PRF.realExperiment F (reduction3Step C I F tw x D j)) =
       (PMF.uniformOfFintype (HybCoins C K × K)).bind fun p =>
-        let coins := p.1
-        let kStar := p.2
+        let coins := p.fst
+        let kStar := p.snd
         let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
         let target : Slot C.topology → Bool := fun ⟨⟨g, ρ⟩, a⟩ =>
           decide ((C.topology.wires g a).toNat = j ∧ ρ a ≠ (hwPre (C.topology.wires g a)).actCol)
@@ -1498,8 +1499,8 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
     rw [PMF.bind_comm]
     refine Eq.trans ?_ (PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl (HybCoins C K × K))
       fun p =>
-        let coins := p.1
-        let kStar := p.2
+        let coins := p.fst
+        let kStar := p.snd
         let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
         let target : Slot C.topology → Bool := fun ⟨⟨g, ρ⟩, a⟩ =>
           decide ((C.topology.wires g a).toNat = j ∧ ρ a ≠ (hwPre (C.topology.wires g a)).actCol)
@@ -1520,7 +1521,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
     rfl
   have hhyb : ProbComp.eval (hybridGame3 C I F tw x D j) =
       (PMF.uniformOfFintype (HybCoins C K × K)).bind fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x j p.1)) := by
+        ProbComp.eval (D (hybView3 C I F tw x j p.fst)) := by
     simp only [hybridGame3, ProbComp.eval_bind, ProbComp.eval_uniform]
     have hconst :
         ((PMF.uniformOfFintype (HybCoins C K)).bind fun coins =>
@@ -1532,21 +1533,21 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
     rw [hconst]
     simpa only [Equiv.refl_apply] using
       PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl (HybCoins C K × K)) fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x j p.1))
+        ProbComp.eval (D (hybView3 C I F tw x j p.fst))
   rw [hr, hhyb]
   have heq_equiv :
       ((PMF.uniformOfFintype (HybCoins C K × K)).bind fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x j p.1))) =
+        ProbComp.eval (D (hybView3 C I F tw x j p.fst))) =
       (PMF.uniformOfFintype (HybCoins C K × K)).bind fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x j (keyFlipEquiv C I F tw x j hj p).1)) :=
+        ProbComp.eval (D (hybView3 C I F tw x j (keyFlipEquiv C I F tw x j hj p).fst)) :=
     (PMF.uniformOfFintype_bind_equiv (keyFlipEquiv C I F tw x j hj) fun p =>
-      ProbComp.eval (D (hybView3 C I F tw x j p.1))).symm
+      ProbComp.eval (D (hybView3 C I F tw x j p.fst))).symm
   rw [heq_equiv]
   congr 1
   funext ⟨coins, kStar⟩
   refine congrArg (fun v => ProbComp.eval (D v)) ?_
   dsimp only
-  let coins' := (keyFlipFn C I F tw x j hj (coins, kStar)).1
+  let coins' := (keyFlipFn C I F tw x j hj (coins, kStar)).fst
   let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
   let target : Slot C.topology → Bool := fun ⟨⟨g, ρ⟩, a⟩ =>
     decide ((C.topology.wires g a).toNat = j ∧ ρ a ≠ (hwPre (C.topology.wires g a)).actCol)
@@ -1602,7 +1603,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
   have hwPre_eq : ∀ w, w.toNat < j → hw' w = hwPre w := by
     intro w hlt
     refine hybWire_congr_lt C I F tw x coins' coins _ _ j
-      (fun i hi => ⟨(hcoins_in i).1, (hcoins_in i).2, hcoins_inact i hi⟩)
+      (fun i hi => ⟨(hcoins_in i).left, (hcoins_in i).right, hcoins_inact i hi⟩)
       hcoins_gate ?_ w hlt
     intro s hs
     by_cases hjn : j < n
@@ -1617,7 +1618,8 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
         · have hne : ∀ a₀ : Fin (C.topology.arity ⟨j - n, by omega⟩),
               s ≠ ⟨⟨⟨j - n, by omega⟩, fun _ => false⟩, a₀⟩ := by
             intro a₀ heq
-            have h1 : s.1.1 = ⟨j - n, by omega⟩ := congrArg (fun x : Slot C.topology => x.1.1) heq
+            have h1 : s.fst.fst = ⟨j - n, by omega⟩ :=
+              congrArg (fun x : Slot C.topology => x.fst.fst) heq
             rw [h1] at hs
             simp only at hs
             omega
@@ -1675,7 +1677,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
     · have hw₀_def : w₀ = .input ⟨j, hjn⟩ := by simp [w₀, hjn]
       rw [hw₀_def]
       simp only [hw, hw', hybWire_input]
-      refine ⟨(hcoins_in _).1.symm, (hcoins_in _).2.symm, ?_⟩
+      refine ⟨(hcoins_in _).left.symm, (hcoins_in _).right.symm, ?_⟩
       simp only [coins', keyFlipFn_pos C I F tw x j hj hjn, Function.update_self]
     · have hw₀_def : w₀ = .gate ⟨j - n, by omega⟩ := by simp [w₀, hjn]
       let g₀ : Fin C.size := ⟨j - n, by omega⟩
@@ -1742,24 +1744,24 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
       · have hEx := exists_actCol_true_of_b00_ne C I x g₀ (fun w => (hwPre w).actCol) hb
         let a₀ := Classical.choose hEx
         let s₀ : Slot C.topology := ⟨⟨g₀, fun _ => false⟩, a₀⟩
-        have hcoins'_neg : coins' = (keyFlipGateFn C I F tw x j g₀ (coins, kStar)).1 := by
+        have hcoins'_neg : coins' = (keyFlipGateFn C I F tw x j g₀ (coins, kStar)).fst := by
           dsimp only [coins']
           rw [keyFlipFn_neg C I F tw x j hj hjn]
         have hgk_eq : coins'.gateKey g₀ = coins.gateKey g₀ := by
           rw [hcoins'_neg]; dsimp only [keyFlipGateFn]; rw [dite_eq_right hb]
         have ha₀_true : (hwPre (C.topology.wires g₀ a₀)).actCol = true :=
           Classical.choose_spec hEx
-        have hz_snd : (coins'.zeroSlot s₀).2 = (coins.zeroSlot s₀).2 := by
+        have hz_snd : (coins'.zeroSlot s₀).snd = (coins.zeroSlot s₀).snd := by
           rw [hcoins'_neg]; dsimp only [keyFlipGateFn]; rw [dite_eq_right hb]
-          change (Function.update coins.zeroSlot s₀ _ s₀).2 = (coins.zeroSlot s₀).2
+          change (Function.update coins.zeroSlot s₀ _ s₀).snd = (coins.zeroSlot s₀).snd
           rw [Function.update_self]
-        have hz_snd' : (coins'.zeroSlot ⟨⟨g₀, fun _ => false⟩, a₀⟩).2 =
-            (coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a₀⟩).2 := hz_snd
+        have hz_snd' : (coins'.zeroSlot ⟨⟨g₀, fun _ => false⟩, a₀⟩).snd =
+            (coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a₀⟩).snd := hz_snd
         have hz_ne : ∀ a, a ≠ a₀ →
             coins'.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩ =
               coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩ := fun a hane => by
           have hsne : (⟨⟨g₀, fun _ => false⟩, a⟩ : Slot C.topology) ≠ s₀ := fun h =>
-            hane (eq_of_heq (Sigma.ext_iff.mp h).2)
+            hane (eq_of_heq (Sigma.ext_iff.mp h).right)
           rw [hcoins'_neg]; dsimp only [keyFlipGateFn]; rw [dite_eq_right hb]
           change Function.update coins.zeroSlot s₀ _ ⟨⟨g₀, fun _ => false⟩, a⟩ =
             coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩
@@ -1770,15 +1772,15 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
             else match slot00 ⟨⟨g₀, fun _ => false⟩, a⟩ with
               | some v => v
               | none => F (hw (C.topology.wires g₀ a)).inactiveKey
-                (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).2 =
+                (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).snd =
             (∑ a, if !(hw' (C.topology.wires g₀ a)).actCol then
               F (hw' (C.topology.wires g₀ a)).activeKey (tw ⟨⟨g₀, fun _ => false⟩, a⟩)
             else match hybSlot00Over C coins' j ⟨⟨g₀, fun _ => false⟩, a⟩ with
               | some v => v
               | none => F (hw' (C.topology.wires g₀ a)).inactiveKey
-                (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).2 := by
+                (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).snd := by
           have hsum_snd : ∀ (f : Fin (C.topology.arity g₀) → K × Bool),
-              (∑ a, f a).2 = ∑ a, (f a).2 := fun _ => Prod.snd_sum
+              (∑ a, f a).snd = ∑ a, (f a).snd := fun _ => Prod.snd_sum
           rw [hsum_snd, hsum_snd]
           refine Finset.sum_congr rfl fun a _ => ?_
           rw [hin_hw a, hin_hw' a, hslot_g₀ a, hslot'_g₀ a]
@@ -1791,10 +1793,10 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
             else match hybSlot00Over C coins' j ⟨⟨g₀, fun _ => false⟩, a⟩ with
               | some v => v
               | none => F (hw' (C.topology.wires g₀ a)).inactiveKey
-                (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).1 = kStar := by
+                (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).fst = kStar := by
           have hsum_fst : ∀ (s : Finset (Fin (C.topology.arity g₀)))
               (f : Fin (C.topology.arity g₀) → K × Bool),
-              (∑ a ∈ s, f a).1 = ∑ a ∈ s, (f a).1 := fun _ _ => Prod.fst_sum
+              (∑ a ∈ s, f a).fst = ∑ a ∈ s, (f a).fst := fun _ _ => Prod.fst_sum
           rw [hsum_fst Finset.univ, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ a₀)]
           have hterm_a₀ :
               (if !(hw' (C.topology.wires g₀ a₀)).actCol then
@@ -1802,11 +1804,11 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
                 else match hybSlot00Over C coins' j ⟨⟨g₀, fun _ => false⟩, a₀⟩ with
                   | some v => v
                   | none => F (hw' (C.topology.wires g₀ a₀)).inactiveKey
-                    (tw ⟨⟨g₀, fun _ => false⟩, a₀⟩)).1 =
+                    (tw ⟨⟨g₀, fun _ => false⟩, a₀⟩)).fst =
                 -kStar - (∑ a ∈ Finset.univ.erase a₀,
                   if !(hwPre (C.topology.wires g₀ a)).actCol then
                     F (hwPre (C.topology.wires g₀ a)).activeKey (tw ⟨⟨g₀, fun _ => false⟩, a⟩)
-                  else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).1 := by
+                  else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).fst := by
             rw [hin_hw' a₀, hslot'_g₀ a₀]
             simp only [ha₀_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             rw [hcoins'_neg]; dsimp only [keyFlipGateFn]; rw [dite_eq_right hb]
@@ -1814,8 +1816,8 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
               (-kStar - (∑ a ∈ Finset.univ.erase a₀,
                 if !(hwPre (C.topology.wires g₀ a)).actCol then
                   F (hwPre (C.topology.wires g₀ a)).activeKey (tw ⟨⟨g₀, fun _ => false⟩, a⟩)
-                else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).1,
-                (coins.zeroSlot s₀).2) s₀).1 = _
+                else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).fst,
+                (coins.zeroSlot s₀).snd) s₀).fst = _
             rw [Function.update_self]
           have hterm_rest :
               (∑ a ∈ Finset.univ.erase a₀,
@@ -1824,15 +1826,15 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
                   else match hybSlot00Over C coins' j ⟨⟨g₀, fun _ => false⟩, a⟩ with
                     | some v => v
                     | none => F (hw' (C.topology.wires g₀ a)).inactiveKey
-                      (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).1) =
+                      (tw ⟨⟨g₀, fun _ => false⟩, a⟩)).fst) =
                 (∑ a ∈ Finset.univ.erase a₀,
                   if !(hwPre (C.topology.wires g₀ a)).actCol then
                     F (hwPre (C.topology.wires g₀ a)).activeKey (tw ⟨⟨g₀, fun _ => false⟩, a⟩)
-                  else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).1 := by
+                  else coins.zeroSlot ⟨⟨g₀, fun _ => false⟩, a⟩).fst := by
             rw [← hsum_fst (Finset.univ.erase a₀)]
             congr 1
             refine Finset.sum_congr rfl fun a ha => ?_
-            rw [hin_hw' a, hslot'_g₀ a, hz_ne a (Finset.mem_erase.mp ha).1]
+            rw [hin_hw' a, hslot'_g₀ a, hz_ne a (Finset.mem_erase.mp ha).left]
           rw [hterm_a₀, hterm_rest]
           abel
         rw [hb_eq, hb'_eq, ite_eq_right hb, ite_eq_right hb]
@@ -1854,7 +1856,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
             fun heq => hne (wire_toNat_injective heq)
           have hin_nat : (Wire.input i : Wire n C.size).toNat = i.val := by simp [Wire.toNat]
           have hgt : j < i.val := by rw [hw₀_toNat, hin_nat] at hne_nat; omega
-          simp only [hw, hw', hybWire_input, (hcoins_in i).1, (hcoins_in i).2]
+          simp only [hw, hw', hybWire_input, (hcoins_in i).left, (hcoins_in i).right]
           congr 1
           by_cases hjn : j < n
           · simp only [coins', keyFlipFn_pos C I F tw x j hj hjn]
@@ -1873,7 +1875,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
             fun heq => hne (wire_toNat_injective heq)
           have hin_nat : (Wire.input i : Wire n C.size).toNat = i.val := by simp [Wire.toNat]
           have hgt : j < i.val := by rw [hw₀_toNat, hin_nat] at hne_nat; omega
-          simp only [hw, hw', hybWire_input, (hcoins_in i).1, (hcoins_in i).2]
+          simp only [hw, hw', hybWire_input, (hcoins_in i).left, (hcoins_in i).right]
           congr 1
           by_cases hjn : j < n
           · simp only [coins', keyFlipFn_pos C I F tw x j hj hjn]
@@ -1893,7 +1895,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
               (hw (C.topology.wires g a)).activeKey = (hw' (C.topology.wires g a)).activeKey := by
             intro a
             by_cases ha : C.topology.wires g a = w₀
-            · rw [ha]; exact ⟨hw₀_eq.1, hw₀_eq.2.1⟩
+            · rw [ha]; exact ⟨hw₀_eq.left, hw₀_eq.right.left⟩
             · have hltf : wireFuel (C.topology.wires g a) ≤ fuel := by
                 have := wireFuel_input_lt C g a
                 simp only [wireFuel] at hwf
@@ -1923,7 +1925,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
                   | none => F (hw' (C.topology.wires g a)).inactiveKey
                     (tw ⟨⟨g, fun _ => false⟩, a⟩)) := by
             intro a
-            rw [(hin_col_act a).1, (hin_col_act a).2]
+            rw [(hin_col_act a).left, (hin_col_act a).right]
             cases hact : (hw' (C.topology.wires g a)).actCol
             · rfl
             · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, slot00, hybSlot00Over]
@@ -1939,17 +1941,17 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
                           ⟨⟨⟨j - n, by omega⟩, fun _ => false⟩, a₀⟩ := by
                       intro a₀ heq
                       have hge : g = ⟨j - n, by omega⟩ :=
-                        congrArg (fun x : Slot C.topology => x.1.1) heq
+                        congrArg (fun x : Slot C.topology => x.fst.fst) heq
                       rw [hge] at hgt; simp only at hgt; omega
                     exact (Function.update_of_ne (hsne _) _ _).symm
               · simp only [hlt_in, ↓reduceIte]
                 by_cases heq_in : C.topology.wires g a = w₀
                 · have htoNat : (C.topology.wires g a).toNat = j := by rw [heq_in, hw₀_toNat]
                   have hpre_act : (hwPre (C.topology.wires g a)).actCol = true := by
-                    rw [← hw_le _ (le_of_eq htoNat), (hin_col_act a).1, hact]
+                    rw [← hw_le _ (le_of_eq htoNat), (hin_col_act a).left, hact]
                   have htgt : target ⟨⟨g, fun _ => false⟩, a⟩ = true := by
                     simp [target, htoNat, hpre_act]
-                  simp only [htgt, ↓reduceIte, heq_in, hw₀_eq.2.2]
+                  simp only [htgt, ↓reduceIte, heq_in, hw₀_eq.right.right]
                 · have hne_toNat : (C.topology.wires g a).toNat ≠ j := fun h =>
                     heq_in (wire_toNat_injective (h.trans hw₀_toNat.symm))
                   have htgt : target ⟨⟨g, fun _ => false⟩, a⟩ = false := by
@@ -1980,15 +1982,15 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
               I (C.program.lines g).op fun a =>
                 C.program.trace I x (C.topology.wires g a) +
                   (hw' (C.topology.wires g a)).actCol := by
-            congr 1; funext a; rw [(hin_col_act a).1]
+            congr 1; funext a; rw [(hin_col_act a).left]
           rw [hmask, hb, hgk]
   have hall_col : ∀ w, (hw w).actCol = (hw' w).actCol := fun w => by
     by_cases h : w = w₀
-    · subst h; exact hw₀_eq.1
+    · subst h; exact hw₀_eq.left
     · exact congrArg HybWire.actCol (hw_gt w h)
   have hall_act : ∀ w, (hw w).activeKey = (hw' w).activeKey := fun w => by
     by_cases h : w = w₀
-    · subst h; exact hw₀_eq.2.1
+    · subst h; exact hw₀_eq.right.left
     · exact congrArg HybWire.activeKey (hw_gt w h)
   have hhidden : isHiddenAt C hwPre j = isHiddenAt C hw' j := by
     funext r
@@ -2076,7 +2078,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
               exact ⟨htoNat, by rw [hact_pre]; exact hmatch⟩
             have hmatch' : r.colours a ≠ (hw' w₀).actCol := by
               rw [← hw_eq]; exact hmatch
-            simp only [htgt, ↓reduceIte, hw_eq, hw₀_eq.2.2, ite_eq_right hmatch']
+            simp only [htgt, ↓reduceIte, hw_eq, hw₀_eq.right.right, ite_eq_right hmatch']
           · have htgt : target ⟨r.toRow, a⟩ = false := by
               simp [target, NonZeroRow.toRow, htoNat]
             have hw_ne : C.topology.wires r.gate a ≠ w₀ := fun h =>
@@ -2088,7 +2090,7 @@ theorem eval_realExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGrou
   · funext outIdx
     simp only [hybView3Of, hall_col, hcoins_dec]
   · funext i
-    simp only [hybView3Of, (hcoins_in i).1, (hcoins_in i).2]
+    simp only [hybView3Of, (hcoins_in i).left, (hcoins_in i).right]
   · simp only [hybView3Of, hcoins_dec]
 
 open Classical in
@@ -2096,8 +2098,8 @@ private noncomputable def idealSwapZeroSlotsFn [AddCommGroup K] (C : Circuit σ 
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (x : Fin n → Bool) (j : ℕ) (p : HybCoins C K × (T → K × Bool)) :
     HybCoins C K × (T → K × Bool) :=
-  let coins := p.1
-  let f := p.2
+  let coins := p.fst
+  let f := p.snd
   let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
   let tgt : Slot C.topology → Bool := fun s =>
     let ⟨⟨g, ρ⟩, a⟩ := s
@@ -2215,7 +2217,7 @@ private noncomputable def idealSwapZeroSlotsEquiv [AddCommGroup K] (C : Circuit 
       rw [hs_eq]
       by_cases hs : tgt s = true
       · have hex : ∃ s', tw s' = tw s ∧ tgt s' = true := ⟨s, rfl, hs⟩
-        have hch : hex.choose = s := htw hex.choose_spec.1
+        have hch : hex.choose = s := htw hex.choose_spec.left
         simp [hs, hex, hch]
       · simp [hs, coins']
     have hf :
@@ -2231,28 +2233,28 @@ private noncomputable def idealSwapZeroSlotsEquiv [AddCommGroup K] (C : Circuit 
       funext t
       dsimp only
       have htgt'_val : ∀ s : Slot C.topology,
-          decide ((s.1.snd = fun _ => false) ∧ (C.topology.wires s.1.fst s.snd).toNat = j ∧
+          decide ((s.fst.snd = fun _ => false) ∧ (C.topology.wires s.fst.fst s.snd).toNat = j ∧
             (hybWire C I F tw x coins' (hybSlot00Over C coins' j)
-              (C.topology.wires s.1.fst s.snd)).actCol = true) = tgt s :=
+              (C.topology.wires s.fst.fst s.snd)).actCol = true) = tgt s :=
         fun s => by simpa using congrFun htgt_eq s
       by_cases hex : ∃ s, tw s = t ∧ tgt s = true
       · have hex' : ∃ s : Slot C.topology, tw s = t ∧
-            decide ((s.1.snd = fun _ => false) ∧ (C.topology.wires s.1.fst s.snd).toNat = j ∧
+            decide ((s.fst.snd = fun _ => false) ∧ (C.topology.wires s.fst.fst s.snd).toNat = j ∧
               (hybWire C I F tw x coins' (hybSlot00Over C coins' j)
-                (C.topology.wires s.1.fst s.snd)).actCol = true) = true := by
+                (C.topology.wires s.fst.fst s.snd)).actCol = true) = true := by
           rcases hex with ⟨s, hs1, hs2⟩
           exact ⟨s, hs1, by rw [htgt'_val s]; exact hs2⟩
         rw [dite_eq_left hex']
-        have hch_tw : tw hex'.choose = t := hex'.choose_spec.1
+        have hch_tw : tw hex'.choose = t := hex'.choose_spec.left
         have hch_tgt : tgt hex'.choose = true := by
           rw [← htgt'_val hex'.choose]
-          exact hex'.choose_spec.2
+          exact hex'.choose_spec.right
         dsimp only [coins']
         rw [ite_eq_left hch_tgt, hch_tw]
       · have hnot' : ¬ ∃ s : Slot C.topology, tw s = t ∧
-            decide ((s.1.snd = fun _ => false) ∧ (C.topology.wires s.1.fst s.snd).toNat = j ∧
+            decide ((s.fst.snd = fun _ => false) ∧ (C.topology.wires s.fst.fst s.snd).toNat = j ∧
               (hybWire C I F tw x coins' (hybSlot00Over C coins' j)
-                (C.topology.wires s.1.fst s.snd)).actCol = true) = true := by
+                (C.topology.wires s.fst.fst s.snd)).actCol = true) = true := by
           rintro ⟨s, hs1, hs2⟩
           exact hex ⟨s, hs1, by rw [← htgt'_val s]; exact hs2⟩
         rw [dite_eq_right hnot', dite_eq_right hex]
@@ -2303,12 +2305,12 @@ private theorem hybWire_congr_00 [AddCommGroup K] (C : Circuit σ n m)
   | zero =>
     intro w hwf
     cases w with
-    | input i => simp only [hybWire_input, hIn.1, hIn.2.1, hIn.2.2]
+    | input i => simp only [hybWire_input, hIn.left, hIn.right.left, hIn.right.right]
     | gate g => simp [wireFuel] at hwf
   | succ fuel ih =>
     intro w hwf
     cases w with
-    | input i => simp only [hybWire_input, hIn.1, hIn.2.1, hIn.2.2]
+    | input i => simp only [hybWire_input, hIn.left, hIn.right.left, hIn.right.right]
     | gate g =>
       have hin : ∀ a, hybWire C I F tw x coins₁ s₁ (C.topology.wires g a) =
           hybWire C I F tw x coins₂ s₂ (C.topology.wires g a) := by
@@ -2353,13 +2355,13 @@ private noncomputable def rowWitness [AddCommGroup K] (C : Circuit σ n m)
         (C.topology.wires r.gate a).toNat = j := by
       have h1 : ∃ a, r.colours a ≠ (hwPre (C.topology.wires r.gate a)).actCol ∧
           (C.topology.wires r.gate a).toNat < j + 1 := by
-        simpa [isHiddenAt] using h.2
+        simpa [isHiddenAt] using h.right
       rcases h1 with ⟨a, ha1, ha2⟩
       have hnotlt : ¬ (C.topology.wires r.gate a).toNat < j := fun hlt => by
         have : isHiddenAt C hwPre j r = true := by
           simp only [isHiddenAt, decide_eq_true_eq]
           exact ⟨a, ha1, hlt⟩
-        rw [h.1] at this
+        rw [h.left] at this
         exact Bool.false_ne_true this
       exact ⟨a, ha1, by omega⟩
     some (Classical.choose hEx)
@@ -2415,7 +2417,7 @@ private theorem slot_snd_eq (C : Circuit σ n m)
     (hs : (⟨r₁.toRow, a₁⟩ : Slot C.topology) = ⟨r₂.toRow, a₂⟩) :
     HEq a₁ a₂ := by
   subst hr
-  exact (Sigma.ext_iff.mp hs).2
+  exact (Sigma.ext_iff.mp hs).right
 
 private noncomputable def fillerShiftSub [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
@@ -2423,7 +2425,7 @@ private noncomputable def fillerShiftSub [AddCommGroup K] (C : Circuit σ n m)
     (r : NonZeroRow C.topology) (a : Fin (C.topology.arity r.gate)) : K × Bool :=
   let d := rowRest C I F tw x j coins f r a
   let fl := coins.filler r
-  (fl.1 - d.1, fl.2 + d.2)
+  (fl.fst - d.fst, fl.snd + d.snd)
 
 private theorem fillerShiftSub_congr [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
@@ -2440,14 +2442,14 @@ private noncomputable def idealShiftFn [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (x : Fin n → Bool) (j : ℕ) (p : HybCoins C K × (T → K × Bool)) :
     HybCoins C K × (T → K × Bool) :=
-  let coins := p.1
-  let f := p.2
+  let coins := p.fst
+  let f := p.snd
   let filler' : NonZeroRow C.topology → K × Bool := fun r =>
     match rowWitness C I F tw x j coins r with
     | some a₀ =>
       let d := rowRest C I F tw x j coins f r a₀
       let v := f (tw ⟨r.toRow, a₀⟩)
-      (v.1 + d.1, v.2 + d.2)
+      (v.fst + d.fst, v.snd + d.snd)
     | none => coins.filler r
   let f' : T → K × Bool := fun t =>
     if h : ∃ r a₀, rowWitness C I F tw x j coins r = some a₀ ∧ tw ⟨r.toRow, a₀⟩ = t then
@@ -2455,7 +2457,7 @@ private noncomputable def idealShiftFn [AddCommGroup K] (C : Circuit σ n m)
       let a₀ := h.choose_spec.choose
       let d := rowRest C I F tw x j coins f r a₀
       let fl := coins.filler r
-      (fl.1 - d.1, fl.2 + d.2)
+      (fl.fst - d.fst, fl.snd + d.snd)
     else f t
   ({ coins with filler := filler' }, f')
 
@@ -2473,7 +2475,7 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
           | some a₀ =>
             let d := rowRest C I F tw x j coins f r a₀
             let v := f (tw ⟨r.toRow, a₀⟩)
-            (v.1 + d.1, v.2 + d.2)
+            (v.fst + d.fst, v.snd + d.snd)
           | none => coins.filler r }
     let f' : T → K × Bool := fun t =>
       if h : ∃ r a₀, rowWitness C I F tw x j coins r = some a₀ ∧ tw ⟨r.toRow, a₀⟩ = t then
@@ -2481,7 +2483,7 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
         let a₀ := h.choose_spec.choose
         let d := rowRest C I F tw x j coins f r a₀
         let fl := coins.filler r
-        (fl.1 - d.1, fl.2 + d.2)
+        (fl.fst - d.fst, fl.snd + d.snd)
       else f t
     have hhwPre_eq : hybWire C I F tw x coins' (hybSlot00Over C coins' j) =
         hybWire C I F tw x coins (hybSlot00Over C coins j) :=
@@ -2495,7 +2497,7 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
       by_cases hex : ∃ r a₀, rowWitness C I F tw x j coins r = some a₀ ∧
           tw ⟨r.toRow, a₀⟩ = tw ⟨⟨g, fun _ => false⟩, a⟩
       · exfalso
-        have hslot := htw hex.choose_spec.choose_spec.2
+        have hslot := htw hex.choose_spec.choose_spec.right
         have hrow : hex.choose.toRow = ⟨g, fun _ => false⟩ := congrArg Sigma.fst hslot
         exact absurd hrow (NonZeroRow.toRow_ne_zero _ _)
       · exact dite_eq_right hex
@@ -2528,7 +2530,7 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
         · by_cases h2 : (C.topology.wires g a).toNat = j ∧
               (hybWire C I F tw x coins (hybSlot00Over C coins j)
                 (C.topology.wires g a)).actCol = true
-          · simp [h2.1, h2.2, hf_non00 g a]
+          · simp [h2.left, h2.right, hf_non00 g a]
           · simp [h1, h2]
       have houtVal : (I (C.program.lines r.gate).op fun a => r.colours a +
             (C.program.trace I x (C.topology.wires r.gate a) +
@@ -2564,19 +2566,19 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
       rw [hplain]
       congr 1
       refine Finset.sum_congr rfl fun a ha => ?_
-      have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).1
+      have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).left
       have hhw_s : hybWire C I F tw x coins' (fun s =>
-          if (C.topology.wires s.1.fst s.snd).toNat < j then some (coins'.zeroSlot s)
-          else if decide ((C.topology.wires s.1.fst s.snd).toNat = j ∧ s.1.snd s.snd ≠
+          if (C.topology.wires s.fst.fst s.snd).toNat < j then some (coins'.zeroSlot s)
+          else if decide ((C.topology.wires s.fst.fst s.snd).toNat = j ∧ s.fst.snd s.snd ≠
               (hybWire C I F tw x coins' (hybSlot00Over C coins' j)
-                (C.topology.wires s.1.fst s.snd)).actCol) = true then
+                (C.topology.wires s.fst.fst s.snd)).actCol) = true then
             some (f' (tw s))
           else none) = hw := hhw_eq
       have hhw_r : hybWire C I F tw x coins (fun s =>
-          if (C.topology.wires s.1.fst s.snd).toNat < j then some (coins.zeroSlot s)
-          else if decide ((C.topology.wires s.1.fst s.snd).toNat = j ∧ s.1.snd s.snd ≠
+          if (C.topology.wires s.fst.fst s.snd).toNat < j then some (coins.zeroSlot s)
+          else if decide ((C.topology.wires s.fst.fst s.snd).toNat = j ∧ s.fst.snd s.snd ≠
               (hybWire C I F tw x coins (hybSlot00Over C coins j)
-                (C.topology.wires s.1.fst s.snd)).actCol) = true then
+                (C.topology.wires s.fst.fst s.snd)).actCol) = true then
             some (f (tw s))
           else none) = hw := rfl
       rw [hhw_s, hhw_r]
@@ -2590,11 +2592,11 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
             tw ⟨r'.toRow, a₀'⟩ = tw ⟨⟨r.gate, r.colours⟩, a⟩
         · exfalso
           have hslot : (⟨hex.choose.toRow, hex.choose_spec.choose⟩ : Slot C.topology) =
-              ⟨r.toRow, a⟩ := htw hex.choose_spec.choose_spec.2
+              ⟨r.toRow, a⟩ := htw hex.choose_spec.choose_spec.right
           have hr_eq : hex.choose = r :=
             NonZeroRow.toRow_injective (congrArg Sigma.fst hslot)
           have ha₀_heq : HEq hex.choose_spec.choose a₀ :=
-            rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.1 hwit
+            rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.left hwit
           have hfin_heq : HEq hex.choose_spec.choose a := slot_snd_eq C hr_eq hslot
           exact hane (eq_of_heq (hfin_heq.symm.trans ha₀_heq))
         · rw [dite_eq_right hex]
@@ -2604,7 +2606,7 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
           | some a₀ =>
             let d := rowRest C I F tw x j coins' f' r a₀
             let v := f' (tw ⟨r.toRow, a₀⟩)
-            (v.1 + d.1, v.2 + d.2)
+            (v.fst + d.fst, v.snd + d.snd)
           | none => coins'.filler r) = coins.filler := by
       funext r
       rw [hwit_eq]
@@ -2615,11 +2617,11 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
         have hex : ∃ r' a₀', rowWitness C I F tw x j coins r' = some a₀' ∧
             tw ⟨r'.toRow, a₀'⟩ = tw ⟨r.toRow, a₀⟩ := ⟨r, a₀, hwit, rfl⟩
         have hslot : (⟨hex.choose.toRow, hex.choose_spec.choose⟩ : Slot C.topology) =
-            ⟨r.toRow, a₀⟩ := htw hex.choose_spec.choose_spec.2
+            ⟨r.toRow, a₀⟩ := htw hex.choose_spec.choose_spec.right
         have hr_eq : hex.choose = r :=
           NonZeroRow.toRow_injective (congrArg Sigma.fst hslot)
         have ha₀_heq : HEq hex.choose_spec.choose a₀ :=
-          rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.1 hwit
+          rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.left hwit
         have hf'_val : f' (tw ⟨r.toRow, a₀⟩) =
             fillerShiftSub C I F tw x j coins f r a₀ := by
           dsimp only [f']
@@ -2639,24 +2641,24 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
           let a₀ := h.choose_spec.choose
           let d := rowRest C I F tw x j coins' f' r a₀
           let fl := coins'.filler r
-          (fl.1 - d.1, fl.2 + d.2)
+          (fl.fst - d.fst, fl.snd + d.snd)
         else f' t) = f t
       by_cases hex' : ∃ r a₀, rowWitness C I F tw x j coins' r = some a₀ ∧ tw ⟨r.toRow, a₀⟩ = t
       · rw [dite_eq_left hex']
         let r := hex'.choose
         let a₀ : Fin (C.topology.arity r.gate) := hex'.choose_spec.choose
-        have hwit' : rowWitness C I F tw x j coins' r = some a₀ := hex'.choose_spec.choose_spec.1
+        have hwit' : rowWitness C I F tw x j coins' r = some a₀ := hex'.choose_spec.choose_spec.left
         have hwit : rowWitness C I F tw x j coins r = some a₀ := by
           rw [← hwit_eq]; exact hwit'
-        have htw_eq : tw ⟨r.toRow, a₀⟩ = t := hex'.choose_spec.choose_spec.2
+        have htw_eq : tw ⟨r.toRow, a₀⟩ = t := hex'.choose_spec.choose_spec.right
         have hc' : (match rowWitness C I F tw x j coins r with
             | some a₀ =>
               let d := rowRest C I F tw x j coins f r a₀
               let v := f (tw ⟨r.toRow, a₀⟩)
-              (v.1 + d.1, v.2 + d.2)
+              (v.fst + d.fst, v.snd + d.snd)
             | none => coins.filler r) =
-            ((f t).1 + (rowRest C I F tw x j coins f r a₀).1,
-              (f t).2 + (rowRest C I F tw x j coins f r a₀).2) := by
+            ((f t).fst + (rowRest C I F tw x j coins f r a₀).fst,
+              (f t).snd + (rowRest C I F tw x j coins f r a₀).snd) := by
           simp [hwit, htw_eq]
         dsimp only [coins']
         rw [hc', hrest_eq r a₀ hwit]
@@ -2673,7 +2675,7 @@ private noncomputable def idealShiftFillerRowsEquiv [AddCommGroup K] (C : Circui
     right_inv := hinv }
 
 private lemma prod_add_sub_add_cancel [AddCommGroup K] (x y z : K × Bool) :
-    x + ((y.1 - (x + z).1, y.2 + (x + z).2) + z) = y := by
+    x + ((y.fst - (x + z).fst, y.snd + (x + z).snd) + z) = y := by
   rcases x with ⟨x1, x2⟩
   rcases y with ⟨y1, y2⟩
   rcases z with ⟨z1, z2⟩
@@ -2769,8 +2771,8 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
       ProbComp.eval (hybridGame3 C I F tw x D (j + 1)) := by
   have hi : ProbComp.eval (PRF.idealExperiment (reduction3Step C I F tw x D j)) =
       (PMF.uniformOfFintype (HybCoins C K × (T → K × Bool))).bind fun p =>
-        let coins := p.1
-        let f := p.2
+        let coins := p.fst
+        let f := p.snd
         let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
         let target : Slot C.topology → Bool := fun ⟨⟨g, ρ⟩, a⟩ =>
           decide ((C.topology.wires g a).toNat = j ∧ ρ a ≠ (hwPre (C.topology.wires g a)).actCol)
@@ -2789,8 +2791,8 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
     rw [PMF.bind_comm]
     refine Eq.trans ?_ (PMF.uniformOfFintype_bind_bind_equiv
       (Equiv.refl (HybCoins C K × (T → K × Bool))) fun p =>
-        let coins := p.1
-        let f := p.2
+        let coins := p.fst
+        let f := p.snd
         let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
         let target : Slot C.topology → Bool := fun ⟨⟨g, ρ⟩, a⟩ =>
           decide ((C.topology.wires g a).toNat = j ∧ ρ a ≠ (hwPre (C.topology.wires g a)).actCol)
@@ -2811,7 +2813,7 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
     rfl
   have hhyb : ProbComp.eval (hybridGame3 C I F tw x D (j + 1)) =
       (PMF.uniformOfFintype (HybCoins C K × (T → K × Bool))).bind fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x (j + 1) p.1)) := by
+        ProbComp.eval (D (hybView3 C I F tw x (j + 1) p.fst)) := by
     simp only [hybridGame3, ProbComp.eval_bind, ProbComp.eval_uniform]
     have hconst :
         ((PMF.uniformOfFintype (HybCoins C K)).bind fun coins =>
@@ -2823,13 +2825,13 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
     rw [hconst]
     simpa only [Equiv.refl_apply] using
       PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl (HybCoins C K × (T → K × Bool))) fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x (j + 1) p.1))
+        ProbComp.eval (D (hybView3 C I F tw x (j + 1) p.fst))
   let e1 := idealShiftFillerRowsEquiv C I F tw htw x j
   let e2 := idealSwapZeroSlotsEquiv C I F tw htw x j
   rw [hi, hhyb]
   rw [← PMF.uniformOfFintype_bind_equiv e1 fun p =>
-    let coins := p.1
-    let f := p.2
+    let coins := p.fst
+    let f := p.snd
     let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
     let target : Slot C.topology → Bool := fun ⟨⟨g, ρ⟩, a⟩ =>
       decide ((C.topology.wires g a).toNat = j ∧ ρ a ≠ (hwPre (C.topology.wires g a)).actCol)
@@ -2843,13 +2845,13 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
     let hw := hybWire C I F tw x coins slot00
     ProbComp.eval (D (hybView3Of C I F tw x coins hw slotOver (isHiddenAt C hwPre j)))]
   rw [← PMF.uniformOfFintype_bind_equiv e2 fun p =>
-    ProbComp.eval (D (hybView3 C I F tw x (j + 1) p.1))]
+    ProbComp.eval (D (hybView3 C I F tw x (j + 1) p.fst))]
   congr 1
   funext ⟨coins, f⟩
   refine congrArg (fun v => ProbComp.eval (D v)) ?_
-  let coins1 := (idealShiftFn C I F tw x j (coins, f)).1
-  let f1 := (idealShiftFn C I F tw x j (coins, f)).2
-  let coins2 := (idealSwapZeroSlotsFn C I F tw x j (coins, f)).1
+  let coins1 := (idealShiftFn C I F tw x j (coins, f)).fst
+  let f1 := (idealShiftFn C I F tw x j (coins, f)).snd
+  let coins2 := (idealSwapZeroSlotsFn C I F tw x j (coins, f)).fst
   let hwPre := hybWire C I F tw x coins (hybSlot00Over C coins j)
   let target : Slot C.topology → Bool := fun ⟨⟨g, ρ⟩, a⟩ =>
     decide ((C.topology.wires g a).toNat = j ∧ ρ a ≠ (hwPre (C.topology.wires g a)).actCol)
@@ -2869,9 +2871,9 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
   let hw2 := hybWire C I F tw x coins2 (hybSlot00Over C coins2 (j + 1))
   change hybView3Of C I F tw x coins1 hw1
       (fun s =>
-        if decide ((C.topology.wires s.1.fst s.snd).toNat = j ∧
-            s.1.snd s.snd ≠ (hybWire C I F tw x coins1 (hybSlot00Over C coins1 j)
-              (C.topology.wires s.1.fst s.snd)).actCol) = true then
+        if decide ((C.topology.wires s.fst.fst s.snd).toNat = j ∧
+            s.fst.snd s.snd ≠ (hybWire C I F tw x coins1 (hybSlot00Over C coins1 j)
+              (C.topology.wires s.fst.fst s.snd)).actCol) = true then
           some (f1 (tw s))
         else none)
       (isHiddenAt C (hybWire C I F tw x coins1 (hybSlot00Over C coins1 j)) j) =
@@ -2884,7 +2886,7 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
     by_cases hex : ∃ r a₀, rowWitness C I F tw x j coins r = some a₀ ∧
         tw ⟨r.toRow, a₀⟩ = tw ⟨⟨g, fun _ => false⟩, a⟩
     · exfalso
-      have hslot := htw hex.choose_spec.choose_spec.2
+      have hslot := htw hex.choose_spec.choose_spec.right
       have hrow : hex.choose.toRow = ⟨g, fun _ => false⟩ := congrArg Sigma.fst hslot
       exact absurd hrow (NonZeroRow.toRow_ne_zero _ _)
     · exact dite_eq_right hex
@@ -2896,7 +2898,7 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
     · simp [slot00, hlt, coins1, idealShiftFn]
     · by_cases htgt : (C.topology.wires g a).toNat = j ∧
           (hwPre (C.topology.wires g a)).actCol = true
-      · simp [slot00, htgt.1, htgt.2, target, hf1_non00 g a]
+      · simp [slot00, htgt.left, htgt.right, target, hf1_non00 g a]
       · simp [slot00, hlt, htgt, target]
   have hw_le_pre : ∀ w, w.toNat ≤ j → hw w = hwPre w := by
     intro w hle
@@ -3054,7 +3056,7 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
         rcases hwit_ex with ⟨a₀, ha₀, ha₀_spec⟩
         have htgt_a₀ : decide ((C.topology.wires r.gate a₀).toNat = j ∧
             r.colours a₀ ≠ (hwPre (C.topology.wires r.gate a₀)).actCol) = true := by
-          simp [ha₀_spec.1, ha₀_spec.2]
+          simp [ha₀_spec.left, ha₀_spec.right]
         have hcoins2_filler : coins2.filler r = coins.filler r := rfl
         have hf1_a₀ : f1 (tw ⟨r.toRow, a₀⟩) =
             fillerShiftSub C I F tw x j coins f r a₀ := by
@@ -3063,29 +3065,29 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
           dsimp only [f1, idealShiftFn]
           rw [dite_eq_left hex]
           have hslot : (⟨hex.choose.toRow, hex.choose_spec.choose⟩ : Slot C.topology) =
-              ⟨r.toRow, a₀⟩ := htw hex.choose_spec.choose_spec.2
+              ⟨r.toRow, a₀⟩ := htw hex.choose_spec.choose_spec.right
           have hr_eq : hex.choose = r :=
             NonZeroRow.toRow_injective (congrArg Sigma.fst hslot)
           have ha₀_heq : HEq hex.choose_spec.choose a₀ :=
-            rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.1 ha₀
+            rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.left ha₀
           exact fillerShiftSub_congr C I F tw x j coins f hr_eq ha₀_heq
         have hhid2 : isHiddenAt C hw (j + 1) r = true := by
           simp only [isHiddenAt, decide_eq_true_eq]
-          exact ⟨a₀, by rw [hw_le_pre _ (le_of_eq ha₀_spec.2)]; exact ha₀_spec.1, by omega⟩
+          exact ⟨a₀, by rw [hw_le_pre _ (le_of_eq ha₀_spec.right)]; exact ha₀_spec.left, by omega⟩
         have hf1_rest : ∀ a ∈ Finset.univ.erase a₀,
             target ⟨r.toRow, a⟩ = true → f1 (tw ⟨r.toRow, a⟩) = f (tw ⟨r.toRow, a⟩) := by
           intro a ha _
-          have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).1
+          have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).left
           dsimp only [f1, idealShiftFn]
           by_cases hex : ∃ r' a₀', rowWitness C I F tw x j coins r' = some a₀' ∧
               tw ⟨r'.toRow, a₀'⟩ = tw ⟨r.toRow, a⟩
           · exfalso
             have hslot : (⟨hex.choose.toRow, hex.choose_spec.choose⟩ : Slot C.topology) =
-                ⟨r.toRow, a⟩ := htw hex.choose_spec.choose_spec.2
+                ⟨r.toRow, a⟩ := htw hex.choose_spec.choose_spec.right
             have hr_eq : hex.choose = r :=
               NonZeroRow.toRow_injective (congrArg Sigma.fst hslot)
             have ha₀_heq : HEq hex.choose_spec.choose a₀ :=
-              rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.1 ha₀
+              rowWitness_snd_eq C I F tw x j coins hr_eq hex.choose_spec.choose_spec.left ha₀
             have hfin_heq : HEq hex.choose_spec.choose a := slot_snd_eq C hr_eq hslot
             exact hane (eq_of_heq (hfin_heq.symm.trans ha₀_heq))
           · exact dite_eq_right hex
@@ -3137,7 +3139,7 @@ theorem eval_idealExperiment_reduction3Step [Fintype K] [Nonempty K] [AddCommGro
           rw [decide_eq_true_eq] at h
           exact hhid1 (by
             simp only [isHiddenAt, decide_eq_true_eq]
-            exact ⟨a, h.2, Nat.lt_succ_iff.mpr h.1.le⟩)
+            exact ⟨a, h.right, Nat.lt_succ_iff.mpr h.left.le⟩)
         rw [ite_eq_right htgt_false]
   · funext outIdx
     change C.program.trace I x (C.outputs outIdx) + (hw1 (C.outputs outIdx)).actCol +
@@ -3159,14 +3161,14 @@ private theorem simActive_gate_eq_aux [AddCommGroup K] (C : Circuit σ n m)
     (g : Fin C.size) :
     simActive C.topology F tw actRand (.gate g) =
       let inLab := fun a => simActive C.topology F tw actRand (C.topology.wires g a)
-      if _h : ∃ a, (inLab a).2 = true then actRand (.gate g)
+      if _h : ∃ a, (inLab a).snd = true then actRand (.gate g)
       else
-        let m := ∑ a, F (inLab a).1 (tw ⟨⟨g, fun _ => false⟩, a⟩)
-        (-m.1, m.2) := by
+        let m := ∑ a, F (inLab a).fst (tw ⟨⟨g, fun _ => false⟩, a⟩)
+        (-m.fst, m.snd) := by
   rw [simActive_gate]
   dsimp only
-  by_cases h : ∃ a, (simActive C.topology F tw actRand (C.topology.wires g a)).2 = true
-  · have hne : (fun a => (simActive C.topology F tw actRand (C.topology.wires g a)).2) ≠
+  by_cases h : ∃ a, (simActive C.topology F tw actRand (C.topology.wires g a)).snd = true
+  · have hne : (fun a => (simActive C.topology F tw actRand (C.topology.wires g a)).snd) ≠
         fun _ => false := by
       intro heq
       rcases h with ⟨a, ha⟩
@@ -3174,7 +3176,7 @@ private theorem simActive_gate_eq_aux [AddCommGroup K] (C : Circuit σ n m)
       rw [ha] at this
       exact Bool.false_ne_true.symm this
     simp [h, hne]
-  · have heq : (fun a => (simActive C.topology F tw actRand (C.topology.wires g a)).2) =
+  · have heq : (fun a => (simActive C.topology F tw actRand (C.topology.wires g a)).snd) =
         fun _ => false := by
       funext a
       exact Bool.eq_false_iff.mpr fun ht => h ⟨a, ht⟩
@@ -3185,28 +3187,28 @@ private noncomputable def simCoinsToFn [AddCommGroup K] (C : Circuit σ n m)
     (x : Fin n → Bool) (p : HybCoins C K × (Fin C.size → K × Bool)) :
     ((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) × (Fin m → Bool)) ×
       ((Fin n → K) × (Fin C.size → K) × (Slot C.topology → K × Bool)) :=
-  let coins := p.1
-  let unusedSimGate := p.2
+  let coins := p.fst
+  let unusedSimGate := p.snd
   let hw := hybWire C I F tw x coins (fun s => some (coins.zeroSlot s))
   let actRand : Wire n C.size → K × Bool
     | .input i => (coins.actKeyIn i, coins.actIn i)
     | .gate g =>
       let inLab := fun a => ((hw (C.topology.wires g a)).activeKey,
         (hw (C.topology.wires g a)).actCol)
-      if _h : ∃ a, (inLab a).2 = true then
+      if _h : ∃ a, (inLab a).snd = true then
         ((hw (.gate g)).activeKey, (hw (.gate g)).actCol)
       else unusedSimGate g
   let unusedK : Fin C.size → K := fun g =>
     let inLab := fun a => ((hw (C.topology.wires g a)).activeKey,
       (hw (C.topology.wires g a)).actCol)
-    if _h : ∃ a, (inLab a).2 = true then (hw (.gate g)).inactiveKey
+    if _h : ∃ a, (inLab a).snd = true then (hw (.gate g)).inactiveKey
     else coins.gateKey g
   let unusedSlot : Slot C.topology → K × Bool := fun s =>
     let ⟨⟨g, ρ⟩, a⟩ := s
     if ρ = fun _ => false then
       let inLab := fun a' => ((hw (C.topology.wires g a')).activeKey,
         (hw (C.topology.wires g a')).actCol)
-      if h : ∃ a', (inLab a').2 = true then
+      if h : ∃ a', (inLab a').snd = true then
         if a = Classical.choose h then unusedSimGate g else coins.zeroSlot s
       else coins.zeroSlot s
     else coins.zeroSlot s
@@ -3222,34 +3224,34 @@ private noncomputable def simCoinsInvFn [AddCommGroup K] (C : Circuit σ n m)
   let inLab (g : Fin C.size) (a : Fin (C.topology.arity g)) : K × Bool :=
     simActive C.topology F tw actRand (C.topology.wires g a)
   let gateKey : Fin C.size → K := fun g =>
-    if _h : ∃ a, (inLab g a).2 = true then
+    if _h : ∃ a, (inLab g a).snd = true then
       let b00 := I (C.program.lines g).op fun a =>
-        C.program.trace I x (C.topology.wires g a) + (inLab g a).2
-      if b00 = C.program.trace I x (.gate g) then unusedK g else (actRand (.gate g)).1
+        C.program.trace I x (C.topology.wires g a) + (inLab g a).snd
+      if b00 = C.program.trace I x (.gate g) then unusedK g else (actRand (.gate g)).fst
     else unusedK g
   let zeroSlot : Slot C.topology → K × Bool := fun s =>
     let ⟨⟨g, ρ⟩, a⟩ := s
     if ρ = fun _ => false then
-      if h : ∃ a', (inLab g a').2 = true then
+      if h : ∃ a', (inLab g a').snd = true then
         let a₀ := Classical.choose h
         if a = a₀ then
           let rest := ∑ a' ∈ Finset.univ.erase a₀,
-            if !(inLab g a').2 then F (inLab g a').1 (tw ⟨⟨g, fun _ => false⟩, a'⟩)
+            if !(inLab g a').snd then F (inLab g a').fst (tw ⟨⟨g, fun _ => false⟩, a'⟩)
             else unusedSlot ⟨⟨g, fun _ => false⟩, a'⟩
           let b00 := I (C.program.lines g).op fun a' =>
-            C.program.trace I x (C.topology.wires g a') + (inLab g a').2
-          let z2 := C.program.trace I x (.gate g) + rest.2 + b00 + (actRand (.gate g)).2
+            C.program.trace I x (C.topology.wires g a') + (inLab g a').snd
+          let z2 := C.program.trace I x (.gate g) + rest.snd + b00 + (actRand (.gate g)).snd
           let z1 :=
-            if b00 = C.program.trace I x (.gate g) then -(actRand (.gate g)).1 - rest.1
-            else -unusedK g - rest.1
+            if b00 = C.program.trace I x (.gate g) then -(actRand (.gate g)).fst - rest.fst
+            else -unusedK g - rest.fst
           (z1, z2)
         else unusedSlot s
       else unusedSlot s
     else unusedSlot s
   let unusedSimGate : Fin C.size → K × Bool := fun g =>
-    if h : ∃ a, (inLab g a).2 = true then unusedSlot ⟨⟨g, fun _ => false⟩, Classical.choose h⟩
+    if h : ∃ a, (inLab g a).snd = true then unusedSlot ⟨⟨g, fun _ => false⟩, Classical.choose h⟩
     else actRand (.gate g)
-  (⟨fun i => (actRand (.input i)).2, fun i => (actRand (.input i)).1, gateKey,
+  (⟨fun i => (actRand (.input i)).snd, fun i => (actRand (.input i)).fst, gateKey,
     inactKeyIn, filler, zeroSlot, decCoin⟩, unusedSimGate)
 
 private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
@@ -3264,20 +3266,20 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
     | .gate g =>
       let inLab := fun a => ((hw (C.topology.wires g a)).activeKey,
         (hw (C.topology.wires g a)).actCol)
-      if _h : ∃ a, (inLab a).2 = true then
+      if _h : ∃ a, (inLab a).snd = true then
         ((hw (.gate g)).activeKey, (hw (.gate g)).actCol)
       else unusedSimGate g
   let unusedK : Fin C.size → K := fun g =>
     let inLab := fun a => ((hw (C.topology.wires g a)).activeKey,
       (hw (C.topology.wires g a)).actCol)
-    if _h : ∃ a, (inLab a).2 = true then (hw (.gate g)).inactiveKey
+    if _h : ∃ a, (inLab a).snd = true then (hw (.gate g)).inactiveKey
     else coins.gateKey g
   let unusedSlot : Slot C.topology → K × Bool := fun s =>
     let ⟨⟨g, ρ⟩, a⟩ := s
     if ρ = fun _ => false then
       let inLab := fun a' => ((hw (C.topology.wires g a')).activeKey,
         (hw (C.topology.wires g a')).actCol)
-      if h : ∃ a', (inLab a').2 = true then
+      if h : ∃ a', (inLab a').snd = true then
         if a = Classical.choose h then unusedSimGate g else coins.zeroSlot s
       else coins.zeroSlot s
     else coins.zeroSlot s
@@ -3329,9 +3331,9 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
                 exact harg.trans (Program.lines_eval C.program I x g)
               have hhw_g : hw (.gate g) =
                   { actCol := (∑ a, F (hw (C.topology.wires g a)).activeKey
-                        (tw ⟨⟨g, fun _ => false⟩, a⟩)).2
+                        (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd
                     activeKey := -(∑ a, F (hw (C.topology.wires g a)).activeKey
-                        (tw ⟨⟨g, fun _ => false⟩, a⟩)).1
+                        (tw ⟨⟨g, fun _ => false⟩, a⟩)).fst
                     inactiveKey := coins.gateKey g } := by
                 dsimp only [hw]
                 rw [hybWire_gate]
@@ -3349,20 +3351,20 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
                 ext
                 · cases C.program.trace I x (.gate g) <;>
                     cases (∑ a, F (hw (C.topology.wires g a)).activeKey
-                      (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 <;> rfl
+                      (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd <;> rfl
                 · rfl
                 · rfl
               rw [hhw_g]
-  have hagree_col : ∀ w, (simActive C.topology F tw actRand w).2 = (hw w).actCol :=
+  have hagree_col : ∀ w, (simActive C.topology F tw actRand w).snd = (hw w).actCol :=
     fun w => congrArg Prod.snd (hagree w)
-  have hagree_key : ∀ w, (simActive C.topology F tw actRand w).1 = (hw w).activeKey :=
+  have hagree_key : ∀ w, (simActive C.topology F tw actRand w).fst = (hw w).activeKey :=
     fun w => congrArg Prod.fst (hagree w)
   have hgate : (fun g =>
-        if _h : ∃ a, (simActive C.topology F tw actRand (C.topology.wires g a)).2 = true then
+        if _h : ∃ a, (simActive C.topology F tw actRand (C.topology.wires g a)).snd = true then
           let b00 := I (C.program.lines g).op fun a =>
             C.program.trace I x (C.topology.wires g a) +
-              (simActive C.topology F tw actRand (C.topology.wires g a)).2
-          if b00 = C.program.trace I x (.gate g) then unusedK g else (actRand (.gate g)).1
+              (simActive C.topology F tw actRand (C.topology.wires g a)).snd
+          if b00 = C.program.trace I x (.gate g) then unusedK g else (actRand (.gate g)).fst
         else unusedK g) = coins.gateKey := by
     funext g
     simp only [hagree_col]
@@ -3390,21 +3392,21 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
   have hzero : (fun s =>
         let ⟨⟨g, ρ⟩, a⟩ := s
         if ρ = fun _ => false then
-          if h : ∃ a', (simActive C.topology F tw actRand (C.topology.wires g a')).2 = true then
+          if h : ∃ a', (simActive C.topology F tw actRand (C.topology.wires g a')).snd = true then
             let a₀ := Classical.choose h
             if a = a₀ then
               let rest := ∑ a' ∈ Finset.univ.erase a₀,
-                if !(simActive C.topology F tw actRand (C.topology.wires g a')).2 then
-                  F (simActive C.topology F tw actRand (C.topology.wires g a')).1
+                if !(simActive C.topology F tw actRand (C.topology.wires g a')).snd then
+                  F (simActive C.topology F tw actRand (C.topology.wires g a')).fst
                     (tw ⟨⟨g, fun _ => false⟩, a'⟩)
                 else unusedSlot ⟨⟨g, fun _ => false⟩, a'⟩
               let b00 := I (C.program.lines g).op fun a' =>
                 C.program.trace I x (C.topology.wires g a') +
-                  (simActive C.topology F tw actRand (C.topology.wires g a')).2
-              let z2 := C.program.trace I x (.gate g) + rest.2 + b00 + (actRand (.gate g)).2
+                  (simActive C.topology F tw actRand (C.topology.wires g a')).snd
+              let z2 := C.program.trace I x (.gate g) + rest.snd + b00 + (actRand (.gate g)).snd
               let z1 :=
-                if b00 = C.program.trace I x (.gate g) then -(actRand (.gate g)).1 - rest.1
-                else -unusedK g - rest.1
+                if b00 = C.program.trace I x (.gate g) then -(actRand (.gate g)).fst - rest.fst
+                else -unusedK g - rest.fst
               (z1, z2)
             else unusedSlot s
           else unusedSlot s
@@ -3436,7 +3438,7 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
                 else unusedSlot ⟨⟨g, fun _ => false⟩, a'⟩) = rest := by
             dsimp only [rest]
             refine Finset.sum_congr rfl fun a' ha' => ?_
-            have hane : a' ≠ Classical.choose hEx := (Finset.mem_erase.mp ha').1
+            have hane : a' ≠ Classical.choose hEx := (Finset.mem_erase.mp ha').left
             dsimp only [unusedSlot]
             simp [hEx, hane]
           rw [hrest_eq]
@@ -3444,9 +3446,9 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
               let mask00 := coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩ + rest
               let b00 := I (C.program.lines g).op fun a' =>
                 C.program.trace I x (C.topology.wires g a') + (hw (C.topology.wires g a')).actCol
-              let actColOut := C.program.trace I x (.gate g) + (mask00.2 + b00)
-              if b00 = C.program.trace I x (.gate g) then ⟨actColOut, -mask00.1, coins.gateKey g⟩
-              else ⟨actColOut, coins.gateKey g, -mask00.1⟩ := by
+              let actColOut := C.program.trace I x (.gate g) + (mask00.snd + b00)
+              if b00 = C.program.trace I x (.gate g) then ⟨actColOut, -mask00.fst, coins.gateKey g⟩
+              else ⟨actColOut, coins.gateKey g, -mask00.fst⟩ := by
             dsimp only [hw]
             rw [hybWire_gate]
             dsimp only
@@ -3472,16 +3474,16 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
               set bVal := I (C.program.lines g).op fun a' =>
                 C.program.trace I x (C.topology.wires g a') + (hw (C.topology.wires g a')).actCol
               cases C.program.trace I x (.gate g) <;>
-                cases (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).2 <;>
-                cases rest.2 <;> cases bVal <;> decide
+                cases (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).snd <;>
+                cases rest.snd <;> cases bVal <;> decide
           · ext
             · simp only [Prod.fst_add]; abel
             · simp only [Prod.snd_add]
               set bVal := I (C.program.lines g).op fun a' =>
                 C.program.trace I x (C.topology.wires g a') + (hw (C.topology.wires g a')).actCol
               cases C.program.trace I x (.gate g) <;>
-                cases (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).2 <;>
-                cases rest.2 <;> cases bVal <;> decide
+                cases (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).snd <;>
+                cases rest.snd <;> cases bVal <;> decide
         · have ha' : a ≠ Classical.choose hEx := ha
           rw [dite_eq_left hEx, ite_eq_right ha']
           dsimp only [unusedSlot]
@@ -3495,7 +3497,7 @@ private theorem simCoinsToFn_left_inv [AddCommGroup K] (C : Circuit σ n m)
       dsimp only [unusedSlot]
       exact ite_eq_right hρ
   have hunused : (fun g =>
-        if h : ∃ a, (simActive C.topology F tw actRand (C.topology.wires g a)).2 = true then
+        if h : ∃ a, (simActive C.topology F tw actRand (C.topology.wires g a)).snd = true then
           unusedSlot ⟨⟨g, fun _ => false⟩, Classical.choose h⟩
         else actRand (.gate g)) = unusedSimGate := by
     funext g
@@ -3527,32 +3529,32 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
   let inLab (g : Fin C.size) (a : Fin (C.topology.arity g)) : K × Bool :=
     simActive C.topology F tw actRand (C.topology.wires g a)
   let gateKey : Fin C.size → K := fun g =>
-    if _h : ∃ a, (inLab g a).2 = true then
+    if _h : ∃ a, (inLab g a).snd = true then
       let b00 := I (C.program.lines g).op fun a =>
-        C.program.trace I x (C.topology.wires g a) + (inLab g a).2
-      if b00 = C.program.trace I x (.gate g) then unusedK g else (actRand (.gate g)).1
+        C.program.trace I x (C.topology.wires g a) + (inLab g a).snd
+      if b00 = C.program.trace I x (.gate g) then unusedK g else (actRand (.gate g)).fst
     else unusedK g
   let zeroSlot : Slot C.topology → K × Bool := fun s =>
     let ⟨⟨g, ρ⟩, a⟩ := s
     if ρ = fun _ => false then
-      if h : ∃ a', (inLab g a').2 = true then
+      if h : ∃ a', (inLab g a').snd = true then
         let a₀ := Classical.choose h
         if a = a₀ then
           let rest := ∑ a' ∈ Finset.univ.erase a₀,
-            if !(inLab g a').2 then F (inLab g a').1 (tw ⟨⟨g, fun _ => false⟩, a'⟩)
+            if !(inLab g a').snd then F (inLab g a').fst (tw ⟨⟨g, fun _ => false⟩, a'⟩)
             else unusedSlot ⟨⟨g, fun _ => false⟩, a'⟩
           let b00 := I (C.program.lines g).op fun a' =>
-            C.program.trace I x (C.topology.wires g a') + (inLab g a').2
-          let z2 := C.program.trace I x (.gate g) + rest.2 + b00 + (actRand (.gate g)).2
+            C.program.trace I x (C.topology.wires g a') + (inLab g a').snd
+          let z2 := C.program.trace I x (.gate g) + rest.snd + b00 + (actRand (.gate g)).snd
           let z1 :=
-            if b00 = C.program.trace I x (.gate g) then -(actRand (.gate g)).1 - rest.1
-            else -unusedK g - rest.1
+            if b00 = C.program.trace I x (.gate g) then -(actRand (.gate g)).fst - rest.fst
+            else -unusedK g - rest.fst
           (z1, z2)
         else unusedSlot s
       else unusedSlot s
     else unusedSlot s
   let coins : HybCoins C K :=
-    ⟨fun i => (actRand (.input i)).2, fun i => (actRand (.input i)).1, gateKey,
+    ⟨fun i => (actRand (.input i)).snd, fun i => (actRand (.input i)).fst, gateKey,
       inactKeyIn, filler, zeroSlot, decCoin⟩
   let hw := hybWire C I F tw x coins (fun s => some (coins.zeroSlot s))
   have hagree : ∀ w, ((hw w).activeKey, (hw w).actCol) = simActive C.topology F tw actRand w := by
@@ -3574,9 +3576,9 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
             (hw (C.topology.wires g a)).actCol) = inLab g a := by
           intro a
           exact ih _ (by have := wireFuel_input_lt C g a; simp only [wireFuel] at hwf; omega)
-        have hin_col : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).2 :=
+        have hin_col : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).snd :=
           fun a => congrArg Prod.snd (hin a)
-        have hin_act : ∀ a, (hw (C.topology.wires g a)).activeKey = (inLab g a).1 :=
+        have hin_act : ∀ a, (hw (C.topology.wires g a)).activeKey = (inLab g a).fst :=
           fun a => congrArg Prod.fst (hin a)
         rw [simActive_gate_eq_aux]
         dsimp only
@@ -3584,11 +3586,11 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
             (.gate g) := rfl
         rw [hhw_g, hybWire_gate]
         dsimp only
-        by_cases hEx : ∃ a, (inLab g a).2 = true
+        by_cases hEx : ∃ a, (inLab g a).snd = true
         · let a₀ := Classical.choose hEx
-          have ha₀_true : (inLab g a₀).2 = true := Classical.choose_spec hEx
+          have ha₀_true : (inLab g a₀).snd = true := Classical.choose_spec hEx
           let rest := ∑ a' ∈ Finset.univ.erase a₀,
-            if !(inLab g a').2 then F (inLab g a').1 (tw ⟨⟨g, fun _ => false⟩, a'⟩)
+            if !(inLab g a').snd then F (inLab g a').fst (tw ⟨⟨g, fun _ => false⟩, a'⟩)
             else unusedSlot ⟨⟨g, fun _ => false⟩, a'⟩
           have hmask : (∑ a, if !(hw (C.topology.wires g a)).actCol then
                 F (hw (C.topology.wires g a)).activeKey (tw ⟨⟨g, fun _ => false⟩, a⟩)
@@ -3601,7 +3603,7 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
             dsimp only [rest]
             congr 1
             refine Finset.sum_congr rfl fun a ha => ?_
-            have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).1
+            have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).left
             rw [hin_col a, hin_act a]
             have hzero_a : coins.zeroSlot ⟨⟨g, fun _ => false⟩, a⟩ =
                 unusedSlot ⟨⟨g, fun _ => false⟩, a⟩ := by
@@ -3612,52 +3614,52 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
                 C.program.trace I x (C.topology.wires g a) +
                   (hw (C.topology.wires g a)).actCol) =
               I (C.program.lines g).op fun a =>
-                C.program.trace I x (C.topology.wires g a) + (inLab g a).2 := by
+                C.program.trace I x (C.topology.wires g a) + (inLab g a).snd := by
             refine congrArg (I (C.program.lines g).op)
               (funext fun a : Fin (C.topology.arity g) => ?_)
             rw [hin_col a]
           rw [hmask, hb00_eq]
           have hact_col : C.program.trace I x (.gate g) +
-              ((coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩ + rest).2 +
+              ((coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩ + rest).snd +
                 (I (C.program.lines g).op fun a =>
-                  C.program.trace I x (C.topology.wires g a) + (inLab g a).2)) =
-              (actRand (.gate g)).2 := by
-            have hz2 : (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).2 =
-                C.program.trace I x (.gate g) + rest.2 +
+                  C.program.trace I x (C.topology.wires g a) + (inLab g a).snd)) =
+              (actRand (.gate g)).snd := by
+            have hz2 : (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).snd =
+                C.program.trace I x (.gate g) + rest.snd +
                   (I (C.program.lines g).op fun a =>
-                    C.program.trace I x (C.topology.wires g a) + (inLab g a).2) +
-                  (actRand (.gate g)).2 := by
+                    C.program.trace I x (C.topology.wires g a) + (inLab g a).snd) +
+                  (actRand (.gate g)).snd := by
               dsimp only [coins, zeroSlot]
               rw [ite_eq_left rfl, dite_eq_left hEx, ite_eq_left rfl]
             simp only [Prod.snd_add, hz2]
-            cases C.program.trace I x (.gate g) <;> cases rest.2 <;>
+            cases C.program.trace I x (.gate g) <;> cases rest.snd <;>
               cases (I (C.program.lines g).op fun a =>
-                C.program.trace I x (C.topology.wires g a) + (inLab g a).2) <;>
-              cases (actRand (.gate g)).2 <;> rfl
+                C.program.trace I x (C.topology.wires g a) + (inLab g a).snd) <;>
+              cases (actRand (.gate g)).snd <;> rfl
           rw [dite_eq_left hEx]
           split_ifs with hb
           · simp only [Prod.fst_add, neg_add_rev]
-            have hz1 : (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).1 =
-                -(actRand (.gate g)).1 - rest.1 := by
+            have hz1 : (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).fst =
+                -(actRand (.gate g)).fst - rest.fst := by
               dsimp only [coins, zeroSlot]
               rw [ite_eq_left rfl, dite_eq_left hEx, ite_eq_left rfl]
               exact ite_eq_left hb
             ext
             · dsimp only; rw [hz1]; abel
             · exact hact_col
-          · have hgk : coins.gateKey g = (actRand (.gate g)).1 := by
+          · have hgk : coins.gateKey g = (actRand (.gate g)).fst := by
               dsimp only [coins, gateKey]
               rw [dite_eq_left hEx]
               exact ite_eq_right hb
             ext
             · dsimp only; exact hgk
             · exact hact_col
-        · have hall_false : ∀ a, (inLab g a).2 = false := fun a =>
+        · have hall_false : ∀ a, (inLab g a).snd = false := fun a =>
             Bool.eq_false_iff.mpr fun ht => hEx ⟨a, ht⟩
           have hmask : (∑ a, if !(hw (C.topology.wires g a)).actCol then
                 F (hw (C.topology.wires g a)).activeKey (tw ⟨⟨g, fun _ => false⟩, a⟩)
               else coins.zeroSlot ⟨⟨g, fun _ => false⟩, a⟩) =
-              ∑ a, F (inLab g a).1 (tw ⟨⟨g, fun _ => false⟩, a⟩) := by
+              ∑ a, F (inLab g a).fst (tw ⟨⟨g, fun _ => false⟩, a⟩) := by
             refine Finset.sum_congr rfl fun a _ => ?_
             rw [hin_col a, hin_act a, hall_false a]
             rfl
@@ -3681,25 +3683,25 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
             else coins.zeroSlot ⟨⟨g, fun _ => false⟩, a⟩
           set b := I (C.program.lines g).op fun a =>
             C.program.trace I x (C.topology.wires g a) + (hw (C.topology.wires g a)).actCol
-          have hm : m = ∑ a, F (inLab g a).1 (tw ⟨⟨g, fun _ => false⟩, a⟩) := hmask
+          have hm : m = ∑ a, F (inLab g a).fst (tw ⟨⟨g, fun _ => false⟩, a⟩) := hmask
           have hb : b = C.program.trace I x (.gate g) := hb00_eq
           rw [hm, hb]
           simp only [↓reduceIte]
           ext
           · rfl
           · cases C.program.trace I x (.gate g) <;>
-              cases (∑ a, F (inLab g a).1 (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 <;> rfl
+              cases (∑ a, F (inLab g a).fst (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd <;> rfl
   have hinact : ∀ g : Fin C.size,
-      (∃ a, (inLab g a).2 = true) → (hw (.gate g)).inactiveKey = unusedK g := by
+      (∃ a, (inLab g a).snd = true) → (hw (.gate g)).inactiveKey = unusedK g := by
     intro g hEx
     let a₀ := Classical.choose hEx
-    have ha₀_true : (inLab g a₀).2 = true := Classical.choose_spec hEx
+    have ha₀_true : (inLab g a₀).snd = true := Classical.choose_spec hEx
     let rest := ∑ a' ∈ Finset.univ.erase a₀,
-      if !(inLab g a').2 then F (inLab g a').1 (tw ⟨⟨g, fun _ => false⟩, a'⟩)
+      if !(inLab g a').snd then F (inLab g a').fst (tw ⟨⟨g, fun _ => false⟩, a'⟩)
       else unusedSlot ⟨⟨g, fun _ => false⟩, a'⟩
-    have hin_col : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).2 :=
+    have hin_col : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).snd :=
       fun a => congrArg Prod.snd (hagree (C.topology.wires g a))
-    have hin_act : ∀ a, (hw (C.topology.wires g a)).activeKey = (inLab g a).1 :=
+    have hin_act : ∀ a, (hw (C.topology.wires g a)).activeKey = (inLab g a).fst :=
       fun a => congrArg Prod.fst (hagree (C.topology.wires g a))
     change (hybWire C I F tw x coins (fun s => some (coins.zeroSlot s)) (.gate g)).inactiveKey =
       unusedK g
@@ -3716,7 +3718,7 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
       dsimp only [rest]
       congr 1
       refine Finset.sum_congr rfl fun a ha => ?_
-      have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).1
+      have hane : a ≠ a₀ := (Finset.mem_erase.mp ha).left
       rw [hin_col a, hin_act a]
       have hzero_a : coins.zeroSlot ⟨⟨g, fun _ => false⟩, a⟩ =
           unusedSlot ⟨⟨g, fun _ => false⟩, a⟩ := by
@@ -3727,7 +3729,7 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
           C.program.trace I x (C.topology.wires g a) +
             (hw (C.topology.wires g a)).actCol) =
         I (C.program.lines g).op fun a =>
-          C.program.trace I x (C.topology.wires g a) + (inLab g a).2 := by
+          C.program.trace I x (C.topology.wires g a) + (inLab g a).snd := by
       refine congrArg (I (C.program.lines g).op)
         (funext fun a : Fin (C.topology.arity g) => ?_)
       rw [hin_col a]
@@ -3738,19 +3740,19 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
       else coins.zeroSlot ⟨⟨g, fun _ => false⟩, a⟩
     have hm : m = coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩ + rest := hmask
     have hb : b = I (C.program.lines g).op fun a =>
-      C.program.trace I x (C.topology.wires g a) + (inLab g a).2 := hb00_eq
+      C.program.trace I x (C.topology.wires g a) + (inLab g a).snd := hb00_eq
     rw [hm, hb]
     split_ifs with hbeq
     · dsimp only [coins, gateKey]
       rw [dite_eq_left hEx, ite_eq_left hbeq]
-    · have hz1 : (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).1 = -unusedK g - rest.1 := by
+    · have hz1 : (coins.zeroSlot ⟨⟨g, fun _ => false⟩, a₀⟩).fst = -unusedK g - rest.fst := by
         dsimp only [coins, zeroSlot]
         rw [ite_eq_left rfl, dite_eq_left hEx, ite_eq_left rfl]
         exact ite_eq_right hbeq
       simp only [Prod.fst_add, hz1]
       abel
   change simCoinsToFn C I F tw x (coins, fun g =>
-      if h : ∃ a, (inLab g a).2 = true then unusedSlot ⟨⟨g, fun _ => false⟩, Classical.choose h⟩
+      if h : ∃ a, (inLab g a).snd = true then unusedSlot ⟨⟨g, fun _ => false⟩, Classical.choose h⟩
       else actRand (.gate g)) =
     ((actRand, filler, decCoin), (inactKeyIn, unusedK, unusedSlot))
   dsimp only [simCoinsToFn]
@@ -3760,9 +3762,9 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
     | input i => rfl
     | gate g =>
       dsimp only
-      have hcol_g : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).2 :=
+      have hcol_g : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).snd :=
         fun a => congrArg Prod.snd (hagree (C.topology.wires g a))
-      by_cases hEx : ∃ a, (inLab g a).2 = true
+      by_cases hEx : ∃ a, (inLab g a).snd = true
       · have hEx' : ∃ a, (hw (C.topology.wires g a)).actCol = true := by
           rcases hEx with ⟨a, ha⟩
           exact ⟨a, by rw [hcol_g a]; exact ha⟩
@@ -3779,9 +3781,9 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
         rw [dite_eq_right hnot, dite_eq_right hEx]
   · funext g
     dsimp only
-    have hcol_g : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).2 :=
+    have hcol_g : ∀ a, (hw (C.topology.wires g a)).actCol = (inLab g a).snd :=
       fun a => congrArg Prod.snd (hagree (C.topology.wires g a))
-    by_cases hEx : ∃ a, (inLab g a).2 = true
+    by_cases hEx : ∃ a, (inLab g a).snd = true
     · have hEx' : ∃ a, (hw (C.topology.wires g a)).actCol = true := by
         rcases hEx with ⟨a, ha⟩
         exact ⟨a, by rw [hcol_g a]; exact ha⟩
@@ -3798,20 +3800,20 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
       rw [dite_eq_right hEx]
   · funext ⟨⟨g, ρ⟩, a⟩
     dsimp only
-    have hcol_g : ∀ a', (hw (C.topology.wires g a')).actCol = (inLab g a').2 :=
+    have hcol_g : ∀ a', (hw (C.topology.wires g a')).actCol = (inLab g a').snd :=
       fun a' => congrArg Prod.snd (hagree (C.topology.wires g a'))
     by_cases hρ : ρ = fun _ => false
     · subst hρ
       rw [ite_eq_left rfl]
-      by_cases hEx : ∃ a', (inLab g a').2 = true
+      by_cases hEx : ∃ a', (inLab g a').snd = true
       · have hp : (fun a' => (hw (C.topology.wires g a')).actCol) =
-            (fun a' => (inLab g a').2) := funext hcol_g
+            (fun a' => (inLab g a').snd) := funext hcol_g
         have hEx' : ∃ a', (hw (C.topology.wires g a')).actCol = true := by
           rcases hEx with ⟨a', ha'⟩
           exact ⟨a', by rw [hcol_g a']; exact ha'⟩
         change (if h : ∃ a', (hw (C.topology.wires g a')).actCol = true then
             if a = Classical.choose h then
-              if h' : ∃ a'', (inLab g a'').2 = true then
+              if h' : ∃ a'', (inLab g a'').snd = true then
                 unusedSlot ⟨⟨g, fun _ => false⟩, Classical.choose h'⟩
               else actRand (.gate g)
             else coins.zeroSlot ⟨⟨g, fun _ => false⟩, a⟩
@@ -3834,7 +3836,7 @@ private theorem simCoinsToFn_right_inv [AddCommGroup K] (C : Circuit σ n m)
           hEx ⟨a', by rw [← hcol_g a']; exact ha'⟩
         change (if h : ∃ a', (hw (C.topology.wires g a')).actCol = true then
             if a = Classical.choose h then
-              if h' : ∃ a'', (inLab g a'').2 = true then
+              if h' : ∃ a'', (inLab g a'').snd = true then
                 unusedSlot ⟨⟨g, fun _ => false⟩, Classical.choose h'⟩
               else actRand (.gate g)
             else coins.zeroSlot ⟨⟨g, fun _ => false⟩, a⟩
@@ -3861,7 +3863,7 @@ private noncomputable def simCoinsEquiv [AddCommGroup K] (C : Circuit σ n m)
 private theorem hybWire_end_eq_simCoins [AddCommGroup K] (C : Circuit σ n m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (x : Fin n → Bool) (coins : HybCoins C K) (unusedSimGate : Fin C.size → K × Bool) :
-    let actRand := (simCoinsEquiv C I F tw x (coins, unusedSimGate)).1.1
+    let actRand := (simCoinsEquiv C I F tw x (coins, unusedSimGate)).fst.fst
     let hw := hybWire C I F tw x coins (hybSlot00Over C coins (n + C.size))
     ∀ w, ((hw w).activeKey, (hw w).actCol) = simActive C.topology F tw actRand w := by
   intro actRand hw w
@@ -3897,7 +3899,7 @@ private theorem hybWire_end_eq_simCoins [AddCommGroup K] (C : Circuit σ n m)
       simp only [hin_eq]
       split_ifs with hEx
       · change ((hw0 (.gate g)).activeKey, (hw0 (.gate g)).actCol) =
-          (simCoinsToFn C I F tw x (coins, unusedSimGate)).1.1 (.gate g)
+          (simCoinsToFn C I F tw x (coins, unusedSimGate)).fst.fst (.gate g)
         dsimp only [simCoinsToFn]
         rw [dite_eq_left hEx]
       · have hall_false : ∀ a, (hw0 (C.topology.wires g a)).actCol = false := fun a =>
@@ -3920,9 +3922,9 @@ private theorem hybWire_end_eq_simCoins [AddCommGroup K] (C : Circuit σ n m)
           exact harg.trans (Program.lines_eval C.program I x g)
         have hhw_g : hw0 (.gate g) =
             { actCol := (∑ a, F (hw0 (C.topology.wires g a)).activeKey
-                  (tw ⟨⟨g, fun _ => false⟩, a⟩)).2
+                  (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd
               activeKey := -(∑ a, F (hw0 (C.topology.wires g a)).activeKey
-                  (tw ⟨⟨g, fun _ => false⟩, a⟩)).1
+                  (tw ⟨⟨g, fun _ => false⟩, a⟩)).fst
               inactiveKey := coins.gateKey g } := by
           dsimp only [hw0]
           rw [hybWire_gate]
@@ -3941,7 +3943,7 @@ private theorem hybWire_end_eq_simCoins [AddCommGroup K] (C : Circuit σ n m)
           ext
           · cases C.program.trace I x (.gate g) <;>
               cases (∑ a, F (hw0 (C.topology.wires g a)).activeKey
-                (tw ⟨⟨g, fun _ => false⟩, a⟩)).2 <;> rfl
+                (tw ⟨⟨g, fun _ => false⟩, a⟩)).snd <;> rfl
           · rfl
           · rfl
         rw [hhw_g]
@@ -3955,7 +3957,8 @@ theorem hybridGame3_end [Fintype K] [Nonempty K] [AddCommGroup K]
   have hs : ProbComp.eval (simGame3 C.topology F tw (C.eval I x) D) =
       (PMF.uniformOfFintype
         ((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) × (Fin m → Bool))).bind
-        fun p => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) p.1 p.2.1 p.2.2)) := by
+        fun p => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x)
+          p.fst p.snd.fst p.snd.snd)) := by
     simp only [simGame3, simulate3, ProbComp.eval_bind, ProbComp.eval_uniform,
       bind_assoc, pure_bind]
     have hinner : ∀ a : Wire n C.size → K × Bool,
@@ -3964,24 +3967,27 @@ theorem hybridGame3_end [Fintype K] [Nonempty K] [AddCommGroup K]
             ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) a b c))) =
         (PMF.uniformOfFintype ((NonZeroRow C.topology → K × Bool) × (Fin m → Bool))).bind
           fun bc =>
-            ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) a bc.1 bc.2)) := fun a => by
-      simpa only [Equiv.refl_apply] using
-        PMF.uniformOfFintype_bind_bind_equiv
-          (Equiv.refl ((NonZeroRow C.topology → K × Bool) × (Fin m → Bool)))
-          fun bc => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) a bc.1 bc.2))
+            ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) a bc.fst bc.snd)) :=
+      fun a => by
+        simpa only [Equiv.refl_apply] using
+          PMF.uniformOfFintype_bind_bind_equiv
+            (Equiv.refl ((NonZeroRow C.topology → K × Bool) × (Fin m → Bool)))
+            fun bc =>
+              ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) a bc.fst bc.snd))
     simp_rw [hinner]
     simpa only [Equiv.refl_apply] using
       PMF.uniformOfFintype_bind_bind_equiv
         (Equiv.refl ((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) ×
           (Fin m → Bool)))
-        fun p => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) p.1 p.2.1 p.2.2))
+        fun p =>
+          ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) p.fst p.snd.fst p.snd.snd))
   have h1 :
       ProbComp.eval (hybridGame3 C I F tw x D (n + C.size)) =
       (PMF.uniformOfFintype
         (((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) × (Fin m → Bool)) ×
           ((Fin n → K) × (Fin C.size → K) × (Slot C.topology → K × Bool)))).bind fun q =>
         let p := (simCoinsEquiv C I F tw x).symm q
-        ProbComp.eval (D (hybView3 C I F tw x (n + C.size) p.1)) := by
+        ProbComp.eval (D (hybView3 C I F tw x (n + C.size) p.fst)) := by
     simp only [hybridGame3, ProbComp.eval_bind, ProbComp.eval_uniform]
     have hconst :
         ((PMF.uniformOfFintype (HybCoins C K)).bind fun coins =>
@@ -3993,30 +3999,34 @@ theorem hybridGame3_end [Fintype K] [Nonempty K] [AddCommGroup K]
     rw [hconst]
     simpa only [Equiv.symm_apply_apply] using
       PMF.uniformOfFintype_bind_bind_equiv (simCoinsEquiv C I F tw x) fun p =>
-        ProbComp.eval (D (hybView3 C I F tw x (n + C.size) ((simCoinsEquiv C I F tw x).symm p).1))
+        ProbComp.eval (D (hybView3 C I F tw x (n + C.size) ((simCoinsEquiv C I F tw x).symm p).fst))
   have h2 :
       ProbComp.eval (simGame3 C.topology F tw (C.eval I x) D) =
       (PMF.uniformOfFintype
         (((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) × (Fin m → Bool)) ×
           ((Fin n → K) × (Fin C.size → K) × (Slot C.topology → K × Bool)))).bind fun q =>
-        ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) q.1.1 q.1.2.1 q.1.2.2)) := by
+        ProbComp.eval (D (simView3With C.topology F tw (C.eval I x)
+          q.fst.fst q.fst.snd.fst q.fst.snd.snd)) := by
     rw [hs]
     have hconst :
         ((PMF.uniformOfFintype
           ((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) × (Fin m → Bool))).bind
-          fun p => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) p.1 p.2.1 p.2.2))) =
+          fun p => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x)
+            p.fst p.snd.fst p.snd.snd))) =
         (PMF.uniformOfFintype
           ((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) × (Fin m → Bool))).bind
           fun p => (PMF.uniformOfFintype
             ((Fin n → K) × (Fin C.size → K) × (Slot C.topology → K × Bool))).bind fun _ =>
-              ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) p.1 p.2.1 p.2.2)) := by
+              ProbComp.eval (D (simView3With C.topology F tw (C.eval I x)
+                p.fst p.snd.fst p.snd.snd)) := by
       congr 1; funext p; exact (PMF.bind_const _ _).symm
     rw [hconst]
     simpa only [Equiv.refl_apply] using
       PMF.uniformOfFintype_bind_bind_equiv
         (Equiv.refl (((Wire n C.size → K × Bool) × (NonZeroRow C.topology → K × Bool) ×
           (Fin m → Bool)) × ((Fin n → K) × (Fin C.size → K) × (Slot C.topology → K × Bool))))
-        fun q => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x) q.1.1 q.1.2.1 q.1.2.2))
+        fun q => ProbComp.eval (D (simView3With C.topology F tw (C.eval I x)
+          q.fst.fst q.fst.snd.fst q.fst.snd.snd))
   rw [h1, h2]
   congr 1
   funext q
@@ -4028,59 +4038,59 @@ theorem hybridGame3_end [Fintype K] [Nonempty K] [AddCommGroup K]
       ((actRand, filler, decCoin), (inactKeyIn, unusedK, unusedSlot)) :=
     (simCoinsEquiv C I F tw x).apply_symm_apply _
   have hagree : ∀ w,
-      ((hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size)) w).activeKey,
-        (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size)) w).actCol) =
+      ((hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size)) w).activeKey,
+        (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size)) w).actCol) =
       simActive C.topology F tw actRand w := by
     intro w
-    have h := hybWire_end_eq_simCoins C I F tw x p.1 p.2 w
-    have hact : (simCoinsEquiv C I F tw x (p.1, p.2)).1.1 = actRand := by
-      simpa only [Prod.eta] using congrArg (fun z => z.1.1) hp_eq
+    have h := hybWire_end_eq_simCoins C I F tw x p.fst p.snd w
+    have hact : (simCoinsEquiv C I F tw x (p.fst, p.snd)).fst.fst = actRand := by
+      simpa only [Prod.eta] using congrArg (fun z => z.fst.fst) hp_eq
     simpa only [hact] using h
-  have hcol : ∀ w, (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size)) w).actCol =
-      (simActive C.topology F tw actRand w).2 := fun w => congrArg Prod.snd (hagree w)
-  have hkey : ∀ w, (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size)) w).activeKey =
-      (simActive C.topology F tw actRand w).1 := fun w => congrArg Prod.fst (hagree w)
-  have hfiller : p.1.filler = filler := rfl
-  have hdec : p.1.decCoin = decCoin := rfl
-  have hactIn : p.1.actIn = fun i => (actRand (.input i)).2 := rfl
-  have hactKeyIn : p.1.actKeyIn = fun i => (actRand (.input i)).1 := rfl
+  have hcol : ∀ w, (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size)) w).actCol =
+      (simActive C.topology F tw actRand w).snd := fun w => congrArg Prod.snd (hagree w)
+  have hkey : ∀ w, (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size)) w).activeKey =
+      (simActive C.topology F tw actRand w).fst := fun w => congrArg Prod.fst (hagree w)
+  have hfiller : p.fst.filler = filler := rfl
+  have hdec : p.fst.decCoin = decCoin := rfl
+  have hactIn : p.fst.actIn = fun i => (actRand (.input i)).snd := rfl
+  have hactKeyIn : p.fst.actKeyIn = fun i => (actRand (.input i)).fst := rfl
   simp only [hybView3, hybView3Of, simView3With]
   apply View3.ext
   · funext r
-    have hhid : isHiddenAt C (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size)))
+    have hhid : isHiddenAt C (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size)))
           (n + C.size) r =
         !(decide (r.colours = fun a => (simActive C.topology F tw actRand
-          (C.topology.wires r.gate a)).2)) := by
+          (C.topology.wires r.gate a)).snd)) := by
       by_cases hmatch : r.colours = fun a => (simActive C.topology F tw actRand
-          (C.topology.wires r.gate a)).2
+          (C.topology.wires r.gate a)).snd
       · simp only [hmatch, decide_true, Bool.not_true, isHiddenAt, decide_eq_false_iff_not,
           not_exists, not_and]
         intro a hne _
         exact False.elim (hne (by rw [hcol, ← congrFun hmatch a]))
       · have hex : ∃ a, r.colours a ≠ (simActive C.topology F tw actRand
-            (C.topology.wires r.gate a)).2 := by
+            (C.topology.wires r.gate a)).snd := by
           by_contra hall
           push Not at hall
           exact hmatch (funext hall)
         rcases hex with ⟨a, ha⟩
         simp only [hmatch, decide_false, Bool.not_false, isHiddenAt, decide_eq_true_eq]
         exact ⟨a, by rw [hcol]; exact ha, Wire.toNat_lt _⟩
-    change (if isHiddenAt C (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size)))
-        (n + C.size) r = true then p.1.filler r else _) = _
+    change (if isHiddenAt C (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size)))
+        (n + C.size) r = true then p.fst.filler r else _) = _
     rw [hhid]
     by_cases hmatch : r.colours = fun a => (simActive C.topology F tw actRand
-        (C.topology.wires r.gate a)).2
+        (C.topology.wires r.gate a)).snd
     · have hdec_true : decide (r.colours = fun a => (simActive C.topology F tw actRand
-          (C.topology.wires r.gate a)).2) = true := decide_eq_true hmatch
+          (C.topology.wires r.gate a)).snd) = true := decide_eq_true hmatch
       simp only [hdec_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       have houtVal : (I (C.program.lines r.gate).op fun a =>
           r.colours a + (C.program.trace I x (C.topology.wires r.gate a) +
-            (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size))
+            (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size))
               (C.topology.wires r.gate a)).actCol)) =
           C.program.trace I x (.gate r.gate) := by
         have harg : (I (C.program.lines r.gate).op fun a =>
             r.colours a + (C.program.trace I x (C.topology.wires r.gate a) +
-              (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size))
+              (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size))
                 (C.topology.wires r.gate a)).actCol)) =
             I (C.program.lines r.gate).op fun a =>
               C.program.trace I x ((C.program.lines r.gate).wires a) := by
@@ -4097,13 +4107,13 @@ theorem hybridGame3_end [Fintype K] [Nonempty K] [AddCommGroup K]
     · simp only [hmatch, decide_false, Bool.not_false, ↓reduceIte, hfiller]
   · funext j
     change C.program.trace I x (C.outputs j) +
-        (hybWire C I F tw x p.1 (hybSlot00Over C p.1 (n + C.size)) (C.outputs j)).actCol +
-        p.1.decCoin j =
-      C.eval I x j + (simActive C.topology F tw actRand (C.topology.outputs j)).2 + decCoin j
+        (hybWire C I F tw x p.fst (hybSlot00Over C p.fst (n + C.size)) (C.outputs j)).actCol +
+        p.fst.decCoin j =
+      C.eval I x j + (simActive C.topology F tw actRand (C.topology.outputs j)).snd + decCoin j
     simp only [Circuit.eval, hcol, hdec]
     rfl
   · funext i
-    change (p.1.actKeyIn i, p.1.actIn i) = simActive C.topology F tw actRand (.input i)
+    change (p.fst.actKeyIn i, p.fst.actIn i) = simActive C.topology F tw actRand (.input i)
     simp only [hactKeyIn, hactIn, simActive_input]
   · exact hdec
 
