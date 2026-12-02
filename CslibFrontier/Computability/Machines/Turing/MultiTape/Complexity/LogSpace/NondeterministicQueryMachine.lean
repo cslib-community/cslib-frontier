@@ -424,12 +424,12 @@ open MultiTapeTM
 theorem next_withChoice_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
     (choice : Bool) :
     ComputableInSpace (M.withChoice choice).next
-      (encPair encS (encOption encBool)) encS
-      fun p => (encPair encS (encOption encBool) p).length := by
+      (encProd encS (encOption encBool)) encS
+      fun p => (encProd encS (encOption encBool) p).length := by
   apply ComputableInSpace.budget_comp_linear hnext
   exact ComputableInSpace.budget_prod (.fst _ _)
     (ComputableInSpace.budget_prod (.snd _ _)
@@ -441,17 +441,17 @@ theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (choice : Bool) :
     ComputableInSpace (QueryMachine.Simulation.passNext (M.withChoice choice))
-      (encPair (QueryMachine.Simulation.encPass encS) encBool)
+      (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
-      fun p => (encPair (QueryMachine.Simulation.encPass encS) encBool p).length :=
+      fun p => (encProd (QueryMachine.Simulation.encPass encS) encBool p).length :=
   QueryMachine.Simulation.passNext_inSpace hquery
 
 /-- Either end-of-pass routine is computable in space linear in the encoded pass state. -/
 theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
     ComputableInSpace (QueryMachine.Simulation.passEnd (M.withChoice choice))

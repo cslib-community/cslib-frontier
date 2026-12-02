@@ -33,25 +33,25 @@ open Turing.MultiTapeTM.Universal
 
 private abbrev DescTail₂ := ℕ × List (Key × Act)
 private abbrev eDescTail₂ : DescTail₂ ↪ List Bool :=
-  encPair encUnary (encList (encPair eKey eAct))
+  encProd encUnary (encList (encProd eKey eAct))
 private abbrev CfgTail₂ := ℕ × List Tape
-private abbrev eCfgTail₂ : CfgTail₂ ↪ List Bool := encPair encNat (encList eTape)
+private abbrev eCfgTail₂ : CfgTail₂ ↪ List Bool := encProd encNat (encList eTape)
 
 private abbrev StepWithInput := Desc × (SCfg × Option ℕ)
 private abbrev eStepWithInput : StepWithInput ↪ List Bool :=
-  encPair eDesc (encPair eCfg eSym)
+  encProd eDesc (encProd eCfg eSym)
 private abbrev StepWithLookupInput := StepWithInput × Option Act
 private abbrev eStepWithLookupInput : StepWithLookupInput ↪ List Bool :=
-  encPair eStepWithInput (encOption eAct)
+  encProd eStepWithInput (encOption eAct)
 
 /-- Retained deterministic transition table projection. -/
 private noncomputable def descTable :
-    NativeCompiler Desc.table eDesc (encList (encPair eKey eAct)) := by
+    NativeCompiler Desc.table eDesc (encList (encProd eKey eAct)) := by
   let tail := (second encUnary eDescTail₂).ofInputEq
     (encIn := eDesc)
     (fun description : Desc => (description.tapes, description.q₀, description.table))
     fun _ => rfl
-  exact (second encUnary (encList (encPair eKey eAct))).comp tail
+  exact (second encUnary (encList (encProd eKey eAct))).comp tail
 
 /-- Retained deterministic configuration-state projection. -/
 private noncomputable def cfgState : NativeCompiler SCfg.state eCfg eSym :=
@@ -82,7 +82,7 @@ private noncomputable def stepWithKeyCompiler :
         let (_description, cfg, symbol) := input
         ⟨cfg.state.getD 0, symbol, cfg.workTapes.map Tape.read⟩)
       eStepWithInput eKey := by
-  let tail := second eDesc (encPair eCfg eSym)
+  let tail := second eDesc (encProd eCfg eSym)
   let cfg := (first eCfg eSym).comp tail
   let symbol := (second eCfg eSym).comp tail
   let state := (optionGetD 0 encUnary).comp (cfgState.comp cfg)
@@ -96,8 +96,8 @@ noncomputable def stepWithLookupCompiler :
         let (description, cfg, symbol) := input
         firstMatch (description.table,
           ⟨cfg.state.getD 0, symbol, cfg.workTapes.map Tape.read⟩))
-      (encPair eDesc (encPair eCfg eSym)) (encOption eAct) := by
-  let description := first eDesc (encPair eCfg eSym)
+      (encProd eDesc (encProd eCfg eSym)) (encOption eAct) := by
+  let description := first eDesc (encProd eCfg eSym)
   let table := descTable.comp description
   exact (firstMatchCompiler eKey eAct).comp (table.pair stepWithKeyCompiler)
 
@@ -109,9 +109,9 @@ private noncomputable def actApplyWithCompiler :
         ⟨action.state,
           Universal.moveInput cfg.inputPos symbol action.inputTape,
           Turing.MultiTapeTM.Universal.applyTapes cfg.workTapes action.workTapes⟩)
-      (encPair eAct (encPair eCfg eSym)) eCfg := by
-  let action := first eAct (encPair eCfg eSym)
-  let cfgSymbol := second eAct (encPair eCfg eSym)
+      (encProd eAct (encProd eCfg eSym)) eCfg := by
+  let action := first eAct (encProd eCfg eSym)
+  let cfgSymbol := second eAct (encProd eCfg eSym)
   let cfg := (first eCfg eSym).comp cfgSymbol
   let symbol := (second eCfg eSym).comp cfgSymbol
   let state := actState.comp action
@@ -135,10 +135,10 @@ private def stepWithFromLookup : StepWithLookupInput → SCfg × Option ℕ
 
 /-- Retained post-lookup deterministic action/missing-transition stage. -/
 private noncomputable def stepWithFromLookupCompiler :
-    NativeCompiler stepWithFromLookup eStepWithLookupInput (encPair eCfg eSym) := by
+    NativeCompiler stepWithFromLookup eStepWithLookupInput (encProd eCfg eSym) := by
   let original := first eStepWithInput (encOption eAct)
   let lookup := second eStepWithInput (encOption eAct)
-  let originalTail := (second eDesc (encPair eCfg eSym)).comp original
+  let originalTail := (second eDesc (encProd eCfg eSym)).comp original
   let cfg := (first eCfg eSym).comp originalTail
   let symbol := (second eCfg eSym).comp originalTail
   let hasAction := (optionIsSomeTest eAct).comp lookup
@@ -165,7 +165,7 @@ private noncomputable def stepWithActiveCompiler :
         let input := (description, cfg, symbol)
         stepWithFromLookup (input, firstMatch (description.table,
           ⟨cfg.state.getD 0, symbol, cfg.workTapes.map Tape.read⟩)))
-      eStepWithInput (encPair eCfg eSym) :=
+      eStepWithInput (encProd eCfg eSym) :=
   stepWithFromLookupCompiler.comp
     ((identity eStepWithInput).pair stepWithLookupCompiler)
 
@@ -176,8 +176,8 @@ noncomputable def stepWithCompiler :
       (fun input : Desc × (SCfg × Option ℕ) =>
         let (description, cfg, symbol) := input
         Universal.stepWith description cfg symbol)
-      (encPair eDesc (encPair eCfg eSym)) (encPair eCfg eSym) := by
-  let tail := second eDesc (encPair eCfg eSym)
+      (encProd eDesc (encProd eCfg eSym)) (encProd eCfg eSym) := by
+  let tail := second eDesc (encProd eCfg eSym)
   let cfg := (first eCfg eSym).comp tail
   let hasState := (optionIsSomeTest encUnary).comp (cfgState.comp cfg)
   let halted := cfg.pair (const eStepWithInput eSym none)
@@ -198,14 +198,14 @@ noncomputable def stepCompiler :
       (fun input : Desc × (List ℕ × SCfg) =>
         let (description, word, cfg) := input
         Universal.step description word cfg)
-      (encPair eDesc (encPair (encList encUnary) eCfg)) (encPair eCfg eSym) := by
-  let description := first eDesc (encPair (encList encUnary) eCfg)
-  let tail := second eDesc (encPair (encList encUnary) eCfg)
+      (encProd eDesc (encProd (encList encUnary) eCfg)) (encProd eCfg eSym) := by
+  let description := first eDesc (encProd (encList encUnary) eCfg)
+  let tail := second eDesc (encProd (encList encUnary) eCfg)
   let word := (first (encList encUnary) eCfg).comp tail
   let cfg := (second (encList encUnary) eCfg).comp tail
   let symbol := inputSymbol.comp (word.pair (cfgInputPos.comp cfg))
   refine (stepWithCompiler.comp (description.pair (cfg.pair symbol))).ofOutputEq ?_
   intro input
-  exact congrArg (encPair eCfg eSym) (Universal.step_eq_stepWith input.1 input.2.1 input.2.2)
+  exact congrArg (encProd eCfg eSym) (Universal.step_eq_stepWith input.1 input.2.1 input.2.2)
 
 end Turing.MultiTapeTM.Internal.NativeCompiler

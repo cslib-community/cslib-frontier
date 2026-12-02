@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Frame
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Leaf
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # The terminal case of the actual pruned-query controller
@@ -56,38 +57,22 @@ theorem exec_leafStep {w p : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
       y.regs mode = (if x.regs level = 0 then 0 else 2) ∧
       y.regs active = (if x.regs level = 0 then 0 else x.regs active) ∧
       (∀ i, ¬LeafStepLocal i → y.regs i = x.regs i) := by
-  obtain ⟨u, hu, humem, _, huc, hup, _, _, _, huv, _, _, _, hureg⟩ :=
-    exec_loadFrame x h1 h4 (hw.of_le (by omega))
-  have fixed (i : Fin registers) (hi : ¬LoadFrameLocal i) : u.regs i = x.regs i :=
-    hureg i hi
-  have hu0 := (fixed nil (by decide)).trans h0
-  have hu1 := (fixed one (by decide)).trans h1
-  have hud := fixed level (by decide)
-  have hum := (fixed mode (by decide)).trans hm
-  have hua := fixed active (by decide)
-  have huA := fixed arrayA (by decide)
-  have huB := fixed arrayB (by decide)
+  refine WP.exists_execWithin ?_
+  unfold step
+  wram_call (exec_loadFrame x ..) with u ⟨humem, _, huc, hup, _, _, _, huv, _, _, _, hureg⟩
+  have hud : u.regs level = x.regs level := by regs_frame
   have hup' : u.regs leafPrefix = p := hup.trans hpref
-  obtain ⟨y, hy, hymem, hyl, hym, hya, hyreg⟩ := exec_leaf ha hb hab u hu0 hu1
-    (by simpa only [humem, huA, hup'] using hleft)
-    (by simpa only [humem, huB, hup'] using hright)
-    (hw.of_le (by rw [huA, hup']; omega))
-    (hw.of_le (by rw [huB, hup']; omega))
-    (hw.of_le (by rw [hud]; omega))
-  have hentry : ExecWithin (w + 2) enter u y 25 :=
-    hy.branch_pos (by simpa only [Cond.holds_eq, hud, fixed inputDepth (by decide)] using hd)
-  have hbranch : ExecWithin (w + 2)
-      (ram[ if mode = nil then [ ⟪enter⟫ ] else [
-        if mode = one then [ ⟪dispatch⟫ ] else [ ⟪accumulate⟫ ] ] ]) u y 26 :=
-    hentry.branch_pos (by simp only [Cond.holds_eq, hum, hu0])
-  refine ⟨y, hu.seq hbranch, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa only [huc, huv, humem] using hymem
-  · simpa only [hud] using hyl
-  · simpa only [hud, hum] using hym
-  · simpa only [hud, hua] using hya
-  · intro i hi
-    exact (hyreg i (fun h => hi (Or.inr h))).trans
-      (hureg i (fun h => hi (Or.inl h)))
+  refine WP.branch_eq (by regs_frame : u.regs mode = 0) (by regs_frame : u.regs nil = 0)
+    (fun _ => ?_) (fun h => by omega)
+  unfold enter
+  refine WP.branch_eq (by regs_frame : u.regs level = x.regs level)
+    (by regs_frame : u.regs inputDepth = x.regs inputDepth) (fun _ => ?_) (fun h => absurd hd h)
+  wram_call (exec_leaf ha hb hab u ..) [humem, hup', hud, hleft, hright]
+    with y ⟨hymem, hyl, hym, hya, hyreg⟩
+  exact ⟨by omega, by simpa only [huc, huv, humem] using hymem,
+    by simpa only [hud] using hyl, by simpa only [hud, hureg mode (by decide), hm] using hym,
+    by simpa only [hud, hureg active (by decide)] using hya,
+    fun i hi => (hyreg i (mt Or.inr hi)).trans (hureg i (mt Or.inl hi))⟩
 
 /-- A terminal node is one actual iteration of the existing native loop. Its 43 body
 instructions plus the two loop instructions are charged before any continuation. -/

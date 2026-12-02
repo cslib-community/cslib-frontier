@@ -105,17 +105,17 @@ theorem commutingWinProb_pauliBraidingCHSHGame_le [Nonempty (Fin n)]
   let read : (Bool × Bool) ⊕ Bool → Bool := Sum.elim (fun _ => false) id
   change game.commutingWinProb S ≤ TwoProverGame.chsh.toSeeded.commutingWinProb _
   let : ∀ q a b, Decidable (TwoProverGame.chsh.toSeeded.accepts q a b) :=
-    fun q a b => inferInstanceAs (Decidable (TwoProverGame.chsh.accepts q.1 q.2 a b))
+    fun q a b => inferInstanceAs (Decidable (TwoProverGame.chsh.accepts q.fst q.snd a b))
   rw [SeededGame.commutingWinProb_eq_sum, SeededGame.commutingWinProb_eq_sum]
   refine sum_le_sum fun ⟨x, y⟩ _ =>
     mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   change (∑ a, ∑ b, if game.accepts (x, y) a b then
-    S.prob (game.query (x, y)).1 (game.query (x, y)).2 a b else 0) ≤
+    S.prob (game.query (x, y)).fst (game.query (x, y)).snd a b else 0) ≤
       (∑ a, ∑ b, if TwoProverGame.chsh.accepts x y a b then
         (logical.map q₁ q₂ (fun _ => read) (fun _ => read)).prob x y a b else 0)
   rw [logical.sum_ite_prob_map]
   have hswap : (∑ a, ∑ b, if game.accepts (x, y) a b then
-      S.prob (game.query (x, y)).1 (game.query (x, y)).2 a b else 0) =
+      S.prob (game.query (x, y)).fst (game.query (x, y)).snd a b else 0) =
       ∑ a, ∑ b, if game.accepts (x, y) (cond roles b a) (cond roles a b) then
         logical.prob (q₁ x) (q₂ y) a b else 0 := by
     cases roles
@@ -152,19 +152,21 @@ theorem commutingWinProb_pauliBraidingAnticommutation_eq_expect
   change ({ game with seed := (Probability.PMF.uniformOfFintype Bool).bind fun roles =>
     (Probability.PMF.uniformOfFintype ↥(oddPairs (Fin n))).bind fun p =>
       TwoProverGame.chsh.questions.map fun (q : Bool × Bool) =>
-        PauliBraidingSeed.anticommutation roles p q.1 q.2 }).answersWinProb S.answers = _
+        PauliBraidingSeed.anticommutation roles p q.fst q.snd }).answersWinProb S.answers = _
   rw [SeededGame.answersWinProb_bind_uniformSeed]
   refine Finset.expect_congr rfl fun roles _ => ?_
   rw [SeededGame.answersWinProb_bind_uniformSeed]
   exact Finset.expect_congr rfl fun p _ => (game.answersWinProb_pullbackSeed
     TwoProverGame.chsh.questions (fun (x, y) => .anticommutation roles p x y) S.answers).symm
 
+section CHSHScores
+
 variable [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜]
+  (S : CommutingStrategy (PauliBraidingQuestion n Bool) (PauliBraidingQuestion n Bool)
+    ((Bool × Bool) ⊕ Bool) ((Bool × Bool) ⊕ Bool) 𝒜)
 
 /-- The braiding anticommutation branch is bounded by the CHSH optimum. -/
-theorem commutingWinProb_pauliBraidingAnticommutation_le
-    (S : CommutingStrategy (PauliBraidingQuestion n Bool) (PauliBraidingQuestion n Bool)
-      ((Bool × Bool) ⊕ Bool) ((Bool × Bool) ⊕ Bool) 𝒜) :
+theorem commutingWinProb_pauliBraidingAnticommutation_le :
     (pauliBraidingBranchGame n TwoProverGame.chsh id (fun _ => id) 1).commutingWinProb S ≤
       Real.cos (π / 8) ^ 2 := by
   rw [commutingWinProb_pauliBraidingAnticommutation_eq_expect]
@@ -178,9 +180,7 @@ theorem commutingWinProb_pauliBraidingAnticommutation_le
 
 /-- At a fixed physical role assignment the mean CHSH deficit of the decoded strategies
 is at most twice the deficit of the full anticommutation branch against the CHSH optimum. -/
-theorem expect_chshDeficit_pauliBraiding_le
-    (S : CommutingStrategy (PauliBraidingQuestion n Bool) (PauliBraidingQuestion n Bool)
-      ((Bool × Bool) ⊕ Bool) ((Bool × Bool) ⊕ Bool) 𝒜) (roles : Bool) :
+theorem expect_chshDeficit_pauliBraiding_le (roles : Bool) :
     (𝔼 p : ↥(oddPairs (Fin n)),
       (Real.cos (π / 8) ^ 2 -
         TwoProverGame.chsh.commutingWinProb (pauliBraidingCHSHStrategy S roles p))) ≤
@@ -212,9 +212,7 @@ private theorem chsh_swap_score (S : CommutingStrategy Bool Bool Bool Bool 𝒜)
 
 /-- Averaged over the odd pairs, the logical second player's special observables
 nearly anticommute when the combined verifier's CHSH branch scores near the CHSH optimum. -/
-theorem expect_norm_pauliBraidingSpecial_anticomm_sq_le
-    (S : CommutingStrategy (PauliBraidingQuestion n Bool) (PauliBraidingQuestion n Bool)
-      ((Bool × Bool) ⊕ Bool) ((Bool × Bool) ⊕ Bool) 𝒜) (roles : Bool) :
+theorem expect_norm_pauliBraidingSpecial_anticomm_sq_le (roles : Bool) :
     let special := pauliBraidingSpecialObservable (cond roles S.alice S.bob)
     (𝔼 p : ↥(oddPairs (Fin n)),
       S.state.norm (special false id p * special true id p +
@@ -236,7 +234,9 @@ theorem expect_norm_pauliBraidingSpecial_anticomm_sq_le
   exact mul_le_mul_of_nonneg_left (expect_chshDeficit_pauliBraiding_le S roles)
     chshAnticommConst_nonneg
 
-variable [Module ℚ≥0 𝒜] [PosSMulMono ℚ≥0 𝒜]
+end CHSHScores
+
+variable [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [Module ℚ≥0 𝒜] [PosSMulMono ℚ≥0 𝒜]
 
 open Finset in
 /-- The uniformly averaged basis observables anticommute on odd pairs up to the
@@ -249,7 +249,7 @@ theorem expect_norm_pauliBraidingBasis_anticomm_sq_le
     let Z (z : Fin n → Bool) := 𝔼 d, pauliBraidingBasisObservable measure true z d
     let branch := pauliBraidingBranchGame n TwoProverGame.chsh id (fun _ => id)
     (𝔼 p : ↥(oddPairs (Fin n)),
-      S.state.norm (X p.val.1 * Z p.val.2 + Z p.val.2 * X p.val.1) ^ 2) ≤
+      S.state.norm (X p.val.fst * Z p.val.snd + Z p.val.snd * X p.val.fst) ^ 2) ≤
       9 * (4096 * (1 - (branch 2).commutingWinProb S) +
         2 * chshAnticommConst * (Real.cos (π / 8) ^ 2 - (branch 1).commutingWinProb S)) := by
   intro measure X Z branch
@@ -257,7 +257,7 @@ theorem expect_norm_pauliBraidingBasis_anticomm_sq_le
   let special := pauliBraidingSpecialObservable (cond roles S.alice S.bob)
   let P := ↥(oddPairs (Fin n))
   let basisQuestion (basis : Bool) (r : (Fin n → Bool) × (Fin n → Bool)) :=
-    PauliConsistencyQuestion.ofChecked basis r.1 r.2
+    PauliConsistencyQuestion.ofChecked basis r.fst r.snd
   let decoded (basis : Bool) (p : P) :=
     logical.map (fun r => (basisQuestion basis r).toBraidingQuestion)
       (fun q => .anticommutation true q p)
@@ -276,10 +276,11 @@ theorem expect_norm_pauliBraidingBasis_anticomm_sq_le
   let density : ℝ := (oddPairs (Fin n)).dens
   have hdensity : 0 < density := by
     obtain ⟨p⟩ := oddPairs_nonempty (ι := Fin n)
-    exact NNRat.cast_pos.2 (Finset.dens_pos.mpr ⟨p.val, p.property⟩)
+    exact NNRat.cast_pos.mpr (Finset.dens_pos.mpr ⟨p.val, p.property⟩)
   have hclose (basis : Bool) :
-      (𝔼 p : P, S.state.norm ((𝔼 d, (M basis (if basis then p.val.2 else p.val.1) d).observable) -
-        special basis id p) ^ 2) ≤ 2048 * (1 - (branch 2).commutingWinProb S) := by
+      (𝔼 p : P, S.state.norm
+        ((𝔼 d, (M basis (if basis then p.val.snd else p.val.fst) d).observable) -
+          special basis id p) ^ 2) ≤ 2048 * (1 - (branch 2).commutingWinProb S) := by
     have h := weighted_expect_norm_pauliBraidingAverage_sub_special_sq_le
       TwoProverGame.chsh id (fun _ => id) roles basis S
     dsimp only at h
@@ -287,15 +288,16 @@ theorem expect_norm_pauliBraidingBasis_anticomm_sq_le
     apply (mul_le_mul_iff_right₀ (show 0 < (1 / 2 : ℝ) * density by positivity)).mp
     convert h using 1 <;> first | rfl | ring
   have h := expect_norm_mul_sub_smul_mul_sq_le_of_consistent S.state
-    (fun p : P => X p.val.1) (fun p => Z p.val.2)
-    (special false id) (special true id) (fun _ => -1)
-    (fun p => star_pauliBraidingBasisObservable_average_mul_self_le_one measure false p.val.1)
-    (fun p => star_pauliBraidingBasisObservable_average_mul_self_le_one measure true p.val.2)
+    (fun p : P => X p.val.fst) (fun p => Z p.val.snd) (special false id) (special true id)
+    (fun _ => -1)
+    (fun p => star_pauliBraidingBasisObservable_average_mul_self_le_one measure false p.val.fst)
+    (fun p => star_pauliBraidingBasisObservable_average_mul_self_le_one measure true p.val.snd)
     (hspecial false) (hspecial true)
-    (fun p => hcomm false true p.val.1 p) (fun p => hcomm true false p.val.2 p) (by simp)
+    (fun p => hcomm false true p.val.fst p) (fun p => hcomm true false p.val.snd p)
+    (fun _ => by norm_num)
   simp only [neg_one_smul, sub_neg_eq_add, add_comm (Z _ * X _)] at h
-  have hx : (𝔼 p : P, S.state.norm (X p.val.1 - special false id p) ^ 2) ≤ _ := hclose false
-  have hz : (𝔼 p : P, S.state.norm (Z p.val.2 - special true id p) ^ 2) ≤ _ := hclose true
+  have hx : (𝔼 p : P, S.state.norm (X p.val.fst - special false id p) ^ 2) ≤ _ := hclose false
+  have hz : (𝔼 p : P, S.state.norm (Z p.val.snd - special true id p) ^ 2) ≤ _ := hclose true
   linarith only [h, hx, hz, expect_norm_pauliBraidingSpecial_anticomm_sq_le S roles]
 
 end Scores

@@ -571,11 +571,8 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       refine ⟨hcache', ?_, ?_⟩
       · rw [hchild, F.naorReingoldWordSuffix_encode]
         exact (hE d _).trans (by dsimp only [resources, d]; lia)
-      · replace hgrowth : (naorReingoldCacheEncoding cache').length ≤
-            (naorReingoldCacheEncoding cache).length +
-              4 * (encBits (request.2.take caller.1.2)).length + 2 * (3 * elemBound d + 2) + 3 :=
-          hgrowth
-        dsimp only [naorReingoldCacheEncoding, encBits_apply, resources, d] at hgrowth ⊢
+      · dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply, resources, d]
+          at hgrowth ⊢
         rw [List.length_take] at hgrowth
         lia
     · simp only [hq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult

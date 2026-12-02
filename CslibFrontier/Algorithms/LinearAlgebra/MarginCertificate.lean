@@ -281,7 +281,7 @@ theorem phaseSectorVerdict_holds (i : Fin p) (j : Fin m) (B : FreqBand) (t : ℚ
 
 /-- A nonzero value at `x ≠ 0` of the polynomial with the leading zero coefficients of `cs`
 removed is a nonzero value of `cs`. -/
-private theorem aeval_ne_zero_of_dropWhile {cs : List ℚ} {x : ℝ} (hx : x ≠ 0)
+theorem aeval_ne_zero_of_dropWhile {cs : List ℚ} {x : ℝ} (hx : x ≠ 0)
     (h : aeval x (ofCoeffList (cs.dropWhile (· == 0))) ≠ 0) : aeval x (ofCoeffList cs) ≠ 0 := by
   induction cs with
   | nil => simp at h

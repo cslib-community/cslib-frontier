@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Sched
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Foundations.Data.Nat.Power
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -770,11 +770,10 @@ private theorem canonical_window_contained {U V n R p_min q_min p_max q_max : �
   have hd_next_ge : 256 ^ 6 ≤ d_next := by
     rw [show d_next = Nat.nthRoot 3 (x ^ 2) from rfl, Nat.le_nthRoot_iff (by decide)]
     exact ((show (256 ^ 6) ^ 3 = (256 ^ 9) ^ 2 by decide) ▸ Nat.pow_le_pow_left hx_ge 2)
-  have hB1 : (1 : ℝ) ≤ B := by exact_mod_cast (Nat.two_pow_pos _ : 1 ≤ B)
+  have hB1 : 1 ≤ B := Nat.two_pow_pos _
   have hx_eq : x = y / B := nFloor_succ_eq_div (by omega)
-  have hy_lo : (B : ℝ) * x ≤ y := by exact_mod_cast (hx_eq ▸ Nat.mul_div_le y B)
-  have hy_hi : (y : ℝ) ≤ (B : ℝ) * (x + 1) := by
-    exact_mod_cast (hx_eq ▸ Nat.lt_mul_div_succ y (Nat.two_pow_pos _) : y < B * (x + 1)).le
+  have hy_lo : B * x ≤ y := hx_eq ▸ Nat.mul_div_le y B
+  have hy_hi : y < B * (x + 1) := hx_eq ▸ Nat.lt_mul_div_succ y hB1
   set μ : ℝ := (m : ℝ) / (B : ℝ)
   have hB_cast : (2 : ℝ) ^ P.branchBits ℓ = (B : ℝ) := (Nat.cast_pow 2 _).symm
   rw [hB_cast] at hb_lo hb_hi
@@ -785,41 +784,34 @@ private theorem canonical_window_contained {U V n R p_min q_min p_max q_max : �
     · change n - 1 ≤ m at hm_lo
       change m ≤ n at hm_hi
       have hy0 : y = n := by simp [y, nFloor, numNodes, cumBranchBits]
-      have hml : (y : ℝ) ≤ m + 1 := by exact_mod_cast (by omega : y ≤ m + 1)
-      have hmh : (m : ℝ) ≤ y := by exact_mod_cast (by omega : m ≤ y)
-      exact ⟨by linarith, by linarith⟩
+      exact ⟨by cast_linarith only [hy_lo, hB1, hdn, show y ≤ m + 1 by omega],
+        by cast_linarith only [hy_hi, hdn, show m ≤ y by omega]⟩
     · set δ := delta n U r k ℓ
       have hd_le_y : 2 * δ ≤ y := two_mul_delta_le_nFloor_of_eight_le
         ((by decide : 8 ≤ 256 ^ 9).trans (canonical_nFloor_ge_pow_256 h hlt.le))
       change (if ℓ = 0 then n - 1 else y - δ) ≤ m at hm_lo
       change m ≤ (if ℓ = 0 then n else y + δ) at hm_hi
       rw [ite_eq_right hpos.ne'] at hm_lo hm_hi
-      have h10r : (10 : ℝ) * δ ≤ B * d_next := by
-        exact_mod_cast ten_mul_delta_le_branchFactor_mul_delta_succ hS17 h8x
-      have hml : (y : ℝ) ≤ m + δ := by exact_mod_cast (by omega : y ≤ m + δ)
-      have hmh : (m : ℝ) ≤ y + δ := by exact_mod_cast hm_hi
-      exact ⟨by linarith, by linarith⟩
-  have hμ_lo : (x : ℝ) - d_next / 10 - 1 ≤ μ := (le_div_iff₀ (by positivity)).mpr (by linarith)
-  have hμ_hi : μ ≤ (x : ℝ) + d_next / 10 + 1 := (div_le_iff₀ (by positivity)).mpr (by linarith)
-  have hμ_pos : 0 < μ := by
-    have : (1 : ℝ) ≤ m := by exact_mod_cast (P.nLow_pos hlt.le).trans hm_lo
-    positivity
+      have h10 := ten_mul_delta_le_branchFactor_mul_delta_succ hS17 h8x
+      exact ⟨by cast_linarith only [hy_lo, hB1, h10, show y ≤ m + δ by omega],
+        by cast_linarith only [hy_hi, h10, hm_hi]⟩
+  have hμ_lo : (x : ℝ) - d_next / 10 - 1 ≤ μ :=
+    (le_div_iff₀ (by cast_linarith only [hB1])).mpr (by linarith)
+  have hμ_hi : μ ≤ (x : ℝ) + d_next / 10 + 1 :=
+    (div_le_iff₀ (by cast_linarith only [hB1])).mpr (by linarith)
+  have hμ_pos : 0 < μ :=
+    div_pos (by cast_linarith only [P.nLow_pos hlt.le, hm_lo]) (by cast_linarith only [hB1])
   have hdev_le : ((1 : ℝ) / 5) * μ ^ ((2 : ℝ) / 3) ≤ ((2 : ℝ) / 5) * (d_next + 1) := by
-    have hx_r : (10 : ℝ) ≤ x := by exact_mod_cast (by decide : 10 ≤ 256 ^ 9).trans hx_ge
-    have hd_r : (2 : ℝ) * d_next ≤ x := by exact_mod_cast hd_le_x
     have hx2 : (x : ℝ) ^ 2 ≤ ((d_next : ℝ) + 1) ^ 3 := by
       exact_mod_cast (Nat.lt_pow_nthRoot_add_one (by decide) (x ^ 2)).le
-    have hdev := rpow_two_thirds_le_two_mul_succ hμ_pos (by linarith) hx2
+    have hdev := rpow_two_thirds_le_two_mul_succ hμ_pos
+      (by cast_linarith only [hμ_hi, hx_ge, hd_le_x]) hx2
     linarith only [hdev]
-  have hd_big : (10 : ℝ) ≤ d_next := by exact_mod_cast (by decide : 10 ≤ 256 ^ 6).trans hd_next_ge
   change (if ℓ + 1 = 0 then n - 1 else x - d_next) ≤ b_load ∧
     b_load ≤ (if ℓ + 1 = 0 then n else x + d_next)
   rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  have hlo : (x : ℝ) < b_load + 1 + d_next := by linarith only [hb_lo, hμ_lo, hdev_le, hd_big]
-  have hhi : (b_load : ℝ) < x + d_next + 1 := by linarith only [hb_hi, hμ_hi, hdev_le, hd_big]
-  have hlo : x < b_load + 1 + d_next := by exact_mod_cast hlo
-  have hhi : b_load < x + d_next + 1 := by exact_mod_cast hhi
-  omega
+  exact ⟨Nat.sub_le_iff_le_add.mpr (by cast_linarith only [hb_lo, hμ_lo, hdev_le, hd_next_ge]),
+    by cast_linarith only [hb_hi, hμ_hi, hdev_le, hd_next_ge]⟩
 
 /-- **`canonicalSchedule` concentration readiness**: across the entire `ValidRegime`,
 `canonicalSchedule h` satisfies all six probabilistic concentration conditions in

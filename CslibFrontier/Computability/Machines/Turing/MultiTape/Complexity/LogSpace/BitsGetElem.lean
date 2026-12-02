@@ -198,9 +198,9 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
 
 /-- Looking up an optional bit of `w` at a binary index `i` is computable in logarithmic space. -/
 theorem computableInLogSpace_bitsGetElem? :
-    ComputableInLogSpace (fun (w, i) => w[i]?) (encPair encBits encNat) (encOption encBool) := by
+    ComputableInLogSpace (fun (w, i) => w[i]?) (encProd encBits encNat) (encOption encBool) := by
   refine bitsGetElemProgram.computableInLogSpace_of_reaches 1 fun ⟨w, i⟩ => ?_
-  rw [pow_one, encPair_apply, encBits_apply, encNat_apply]
+  rw [pow_one, encProd_apply, encBits_apply, encNat_apply]
   refine bitsGetElem_run w i ?_
   rw [List.length_append, length_delimit]
 

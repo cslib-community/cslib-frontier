@@ -45,7 +45,7 @@ before booting Aesop, falling back to Aesop without repeating an unchanged root 
 Goal preparation, shared with `ppt`, `logspace` and `space`, runs before the search.
 `polytime [f, g]` unfolds the hinted definitions in the goal and inlines the `let`s they expose.
 Every form replaces local encoding
-`let`s (`let E := encPair encUnary encBits`) by their values in the goal and the hypotheses, and
+`let`s (`let E := encProd encUnary encBits`) by their values in the goal and the hypotheses, and
 adds the certificates stored in fields of local structures (a scheme's `S.decrypt_polyTime`, an
 admissibility hypothesis's `h.guess`, a conjunction's components) as local facts.
 
@@ -985,7 +985,7 @@ theorem plain_foldl_bits_rule {γ β : Type} {encIn : γ ↪ List Bool} {encB : 
     (hlist : ComputableInPolyTime list encIn encBits)
     (hinit : ComputableInPolyTime init encIn encB)
     (hstep : ComputableInPolyTime (fun pair : β × Bool => step pair.1 pair.2)
-      (encPair encB encBool) encB) {growth : ℕ}
+      (encProd encB encBool) encB) {growth : ℕ}
     (hgrowth : ∀ state, (encB (step state false)).length ≤ (encB state).length + growth ∧
       (encB (step state true)).length ≤ (encB state).length + growth) :
     ComputableInPolyTime (fun x => (list x).foldl step (init x)) encIn encB :=
@@ -1285,7 +1285,7 @@ private meta def polytimeIterateAlternative : Lean.Elab.Tactic.TacticM Unit :=
 /-- Prove a polynomial-time certificate from known routines and controlled loop rules.
 
 `polytime [f, g]` first unfolds the definitions `f` and `g` in the goal. Before searching, every
-form also replaces local encoding `let`s (`let E := encPair encUnary encBits`) by their values
+form also replaces local encoding `let`s (`let E := encProd encUnary encBits`) by their values
 and adds the certificates stored in fields of local structures, such as `S.encrypt_ppt` for a
 scheme `S` or `h.guess` for an admissibility hypothesis `h`, as local facts. -/
 -- Unfold only reducible aliases when comparing assumptions. Ordinary program definitions may
