@@ -199,27 +199,20 @@ private theorem dist_map_restrict_pointerLaw_le {D : Type*} [Fintype D] [Decidab
     {z | address z = a ∧ z (.inr (key a)) = !target a}
   have hA : #A ≤ #S := Finset.card_le_card_of_injOn charge
     (fun a ha => (mem_filter.mp ha).2) hcharge.injOn
-  have hsub : {z | (S.restrict ∘ forcePointer key target) z ≠ (S.restrict ∘ compare) z} ⊆
-      ⋃ a ∈ A, B a := fun z hz => by
-    obtain ⟨hmem, hne⟩ := hbad z hz
-    refine Set.mem_iUnion₂.mpr ⟨address z, mem_filter.mpr ⟨mem_univ _, hmem⟩, rfl, ?_⟩
-    cases hv : z (point key z) <;> cases ht : target (address z) <;> simp_all [point]
   have hB (a : Fin m → Bool) : (U.toOuterMeasure (B a)).toReal = ((2 : ℝ) ^ (m + 1))⁻¹ := by
     let Q : Finset (Fin m ⊕ D) := insert (.inr (key a)) (univ.map ⟨Sum.inl, Sum.inl_injective⟩)
     have hBQ : B a = {z | ∀ i ∈ Q, z i = Sum.elim a (fun _ => !target a) i} :=
       Set.ext fun z => by simp [B, Q, address, funext_iff, and_comm]
     rw [hBQ, toOuterMeasure_uniformOfFintype_cube, card_insert_of_notMem (by simp), card_map,
       card_univ, Fintype.card_fin]
-  calc (U.toOuterMeasure
-        {z | (S.restrict ∘ forcePointer key target) z ≠ (S.restrict ∘ compare) z}).toReal
-      ≤ (U.toOuterMeasure (⋃ a ∈ A, B a)).toReal :=
-        ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-          (U.toOuterMeasure.mono hsub)
-    _ ≤ ∑ a ∈ A, (U.toOuterMeasure (B a)).toReal :=
-        Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le U A B
-    _ = (#A : ℝ) / 2 ^ (m + 1) := by
-        simp only [hB, sum_const, nsmul_eq_mul, div_eq_mul_inv]
-    _ ≤ (#S : ℝ) / 2 ^ (m + 1) := by gcongr
+  refine (Probability.PMF.toOuterMeasure_toReal_le_card_mul U A B
+    (c := ((2 : ℝ) ^ (m + 1))⁻¹) (fun z hz => by
+      obtain ⟨hmem, hne⟩ := hbad z hz
+      refine ⟨address z, mem_filter.mpr ⟨mem_univ _, hmem⟩, rfl, ?_⟩
+      cases hv : z (point key z) <;> cases ht : target (address z) <;> simp_all [point])
+    fun a _ => (hB a).le).trans ?_
+  rw [← div_eq_mul_inv]
+  gcongr
 
 private theorem forcePointer_eq_on {D : Type*} [DecidableEq D]
     (key : (Fin m → Bool) → D) (target : (Fin m → Bool) → Bool)

@@ -118,13 +118,6 @@ private theorem realizesBounded_copyRightStep :
     | omega
     | (refine hfit_fr.of_le ?_; omega))
 
-private theorem memoryCost_copyRightStep_ge_one (x : (ℕ × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (copyRightStepProg x) s := by
-  rcases x with ⟨⟨srcBase, ⟨dstBase, len⟩⟩, k⟩
-  dsimp only [copyRightStepProg]; simp only [pure_bind, Realization.memoryCost_bind',
-    prog_memoryCost_read, prog_runClient_state_read, prog_memoryCost_write,
-    prog_runClient_state_write, memoryCost_pure]; omega
-
 private theorem copyRightLoop_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
     (hle : srcBase ≤ dstBase) (hfr : dstBase + len ≤ s₀.frontier) (hfit1 : Fits w 1) :
@@ -194,12 +187,11 @@ theorem realizesBounded_copyRightward :
     RealizesBounded .exact copyRightwardProg
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       CopyRightwardPre (fun _ _ => 0) := by
-  have hcr := RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-    (WordEncoding.encode (α := ℕ)) realizesBounded_copyRightStep memoryCost_copyRightStep_ge_one
-  realize
+  realize [realizesBounded_copyRightStep]
   rcases d with ⟨⟨srcBase, dstBase⟩, len⟩
   obtain ⟨hle, hfr, hfit1⟩ := h
-  exact (copyRightLoop_spec (fun a _ => hmem.mem_fits a) hle hfr hfit1).1
+  exact iterationSafe_imp (copyRightLoop_spec (fun a _ => hmem.mem_fits a) hle hfr hfit1).1
+    (fun _ => rfl) (fun _ _ hs => hs)
 
 theorem copyRightwardProg_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
@@ -247,13 +239,6 @@ private theorem realizesBounded_copyLeftStep :
     dsimp only at *
     have hfit_fr : Fits w s.frontier := hmem.frontier_fits)
   all_goals (refine hfit_fr.of_le ?_; omega)
-
-private theorem memoryCost_copyLeftStep_ge_one (x : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (copyLeftStepProg x) s := by
-  rcases x with ⟨⟨srcBase, dstBase⟩, k⟩
-  dsimp only [copyLeftStepProg]; simp only [Realization.memoryCost_bind',
-    prog_memoryCost_read, prog_runClient_state_read, prog_memoryCost_write,
-    prog_runClient_state_write, memoryCost_pure]; omega
 
 private theorem copyLeftLoop_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
@@ -321,12 +306,11 @@ theorem realizesBounded_copyLeftward :
     RealizesBounded .exact copyLeftwardProg
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       CopyLeftwardPre (fun _ _ => 0) := by
-  have hcl := RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ × ℕ))
-    (WordEncoding.encode (α := ℕ)) realizesBounded_copyLeftStep memoryCost_copyLeftStep_ge_one
-  realize
+  realize [realizesBounded_copyLeftStep]
   rcases d with ⟨⟨srcBase, dstBase⟩, len⟩
   obtain ⟨hle, hfr, hfit1⟩ := h
-  exact (copyLeftLoop_spec (fun a _ => hmem.mem_fits a) hle hfr hfit1).1
+  exact iterationSafe_imp (copyLeftLoop_spec (fun a _ => hmem.mem_fits a) hle hfr hfit1).1
+    (fun _ => rfl) (fun _ _ hs => hs)
 
 theorem copyLeftwardProg_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
@@ -354,12 +338,6 @@ theorem copyLeftwardProg_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State
     rw [Realization.memoryCost_bind', memoryCost_pure]; omega
 
 /-! ## Section 2: New-Epoch Four-Russians Table and Zeroed Metadata Initializer -/
-
-private theorem memoryCost_zeroWordsStep_ge_one (x : ℕ × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (zeroWordsStepProg x) s := by
-  rcases x with ⟨baseAddr, i⟩
-  dsimp only [zeroWordsStepProg]
-  rw [Realization.memoryCost_bind', prog_memoryCost_write]; omega
 
 /-- Build the Four-Russians table at `newMetaBase + 225` and zero compacted metadata
 `[newMetaBase + offCompLM, newMetaBase + offCompItems)` (`¬ReadsWidth`). -/
@@ -419,10 +397,7 @@ theorem realizesBounded_initNewEpochMeta :
       (WordEncoding.encode (α := (HashParams × CompParams) × ℕ))
       (WordEncoding.encode (α := Unit))
       InitNewEpochMetaPre (fun _ _ => 0) := by
-  have htab := realizesBounded_initTableGen
-  have hzw := RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ))
-    (WordEncoding.encode (α := ℕ)) realizesBounded_zeroWordsStep memoryCost_zeroWordsStep_ge_one
-  realize
+  realize [realizesBounded_initTableGen, realizesBounded_zeroWordsStep]
   all_goals (
     rcases d with ⟨⟨newHp, newCp⟩, newMetaBase⟩
     obtain ⟨U, V, N, hw, hN, hNU, hU, _hV, rfl, rfl, hfr, hfit⟩ := h
@@ -435,10 +410,14 @@ theorem realizesBounded_initNewEpochMeta :
   all_goals try (refine hfit.of_le ?_; dsimp only [offCompLM, epochHdrWords] at hlm_le; omega)
   · exact (initTableGenProg_spec (k := 3) hc_lt hfr_h hfit_h).1
   · obtain ⟨_, _, _, hfr_tab, _, _⟩ := initTableGenProg_spec (k := 3) hc_lt hfr_h hfit_h
-    refine (zeroWordsLoop_spec (w := w) ?_).1
-    rw [hfr_tab]
-    dsimp only [offCompLM, epochHdrWords] at hlm_le
-    omega
+    have hzw := (zeroWordsLoop_spec (w := w)
+      (baseAddr := newMetaBase + (225 + epochHashSpace U w N))
+      (n := offCompItems U w N - (225 + epochHashSpace U w N))
+      (s₀ := (Memory.spec 0).clientState s (initTableGenProg
+        (mkHashParams w (qBits U N) (hashB N) (totalMicroBits N) 3, newMetaBase + 225)))
+      (by rw [hfr_tab]; dsimp only [offCompLM, epochHdrWords] at hlm_le; omega)).1
+    exact iterationSafe_imp hzw (fun _ => rfl) fun _ _ hs =>
+      ⟨hfit.of_le (by dsimp only [offCompLM, epochHdrWords] at hlm_le ⊢; omega), hs⟩
 
 theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
     {θ_new : QuotHashSeed U N} {s₀ : Memory.State}

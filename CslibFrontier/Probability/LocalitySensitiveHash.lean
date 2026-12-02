@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -136,13 +137,10 @@ theorem collisionProb_triangle (seed : PMF ι) (hash : ι → X → Y) (x y z : 
     rw [collisionProb]
     linarith
   rw [hcompl, hcompl, hcompl]
-  refine ENNReal.toReal_le_add ((MeasureTheory.measure_mono ?_).trans
-    (MeasureTheory.measure_union_le _ _))
-    (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _)
-  intro i hi
-  by_contra hno
-  simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_not] at hi hno
-  exact hi (hno.1.trans hno.2)
+  refine PMF.toOuterMeasure_toReal_le_add seed fun i hi => by
+    by_contra hno
+    simp only [Set.mem_ofPred_eq, not_or, not_not] at hi hno
+    exact hi (hno.1.trans hno.2)
 
 /-! ### Locality-sensitive families -/
 

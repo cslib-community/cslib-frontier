@@ -10,12 +10,8 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.Hastad
 public import CslibFrontier.Computability.PCP.Approximation.ThreeXOR
 public import CslibFrontier.Logics.Propositional.CSP.UnsatVal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.Filter
 import Mathlib.Tactic.FieldSimp
@@ -820,50 +816,6 @@ private theorem edgeEquations_eq_map_templates {β γ : Type} [Fintype β] {m : 
   simp only [edgeEquations, edgeTemplates, instantiateTemplate, List.map_flatMap, List.map_map,
     Function.comp_def]
 
-private theorem isPolyTime_rightVar :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rightVar p.1 p.2)
-      (encProd encUnary encUnary) encNat :=
-  ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.unary_mul' (.const 2) ComputableInPolyTime.unary_pair)
-
-private theorem isPolyTime_leftVar :
-    ComputableInPolyTime (fun p : ℕ × ℕ => leftVar p.1 p.2)
-      (encProd encUnary encUnary) encNat :=
-  ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (.const 2) ComputableInPolyTime.unary_pair) (.const 1))
-
-/-- Combining an edge with a template produces a binary-variable parity constraint in polynomial
-time. -/
-private theorem isPolyTime_instantiateTemplate {C : Type} (encC : C ↪ List Bool) :
-    ComputableInPolyTime
-      (fun p : Edge C × EqTemplate => instantiateTemplate p.1 p.2)
-      (encProd (Edge.encoding encC) encEqTemplate)
-      (encConstraint encBool encNat) := by
-  have hright := isPolyTime_rightVar
-  have hleft := isPolyTime_leftVar
-  have hcons := ComputableInPolyTime.cons encNat
-  unfold instantiateTemplate
-  fun_prop
-
-/-- Generating the equations for a single edge is polynomial-time for fixed finite `β, γ` and
-fixed `T`. -/
-private theorem isPolyTime_edgeEquations {β γ : Type} [Fintype β] [Finite γ]
-    {m : ℕ} (T : Tables β γ m) (encG : γ ↪ List Bool) :
-    ComputableInPolyTime (edgeEquations T)
-      (Edge.encoding (encPi encG)) (encCSP encBool encNat) := by
-  have htpl : ComputableInPolyTime (edgeTemplates T)
-      (encPi encG) (encList encEqTemplate) := .of_finite _
-  have hlist : ComputableInPolyTime (fun d : Edge (β → γ) => edgeTemplates T d.constraint)
-      (Edge.encoding (encPi encG)) (encList encEqTemplate) :=
-    htpl.comp (Edge.isPolyTime_constraint .id')
-  have hmap := ComputableInPolyTime.mapWithInput hlist (isPolyTime_instantiateTemplate (encPi encG))
-  have heq : edgeEquations T =
-      fun d => (edgeTemplates T d.constraint).map (instantiateTemplate d) :=
-    funext (edgeEquations_eq_map_templates T)
-  rw [heq]
-  exact hmap
-
 /-- **Håstad's folded Long Code reduction is polynomial-time** for fixed finite label sets `β, γ`,
 fixed noise denominator `m`, and fixed finite tables `T`, from `Graph.encoding (encPi encG)`
 (unary endpoints, complete projection tables) to `encCSP encBool encNat` (binary variable
@@ -873,17 +825,23 @@ theorem isPolyTime_reduce {β γ : Type} [Fintype β] [Finite γ]
     {m : ℕ} (T : Tables β γ m) (encG : γ ↪ List Bool) :
     ComputableInPolyTime (reduce T)
       (Graph.encoding (encPi encG)) (encCSP encBool encNat) := by
-  have hedges : ComputableInPolyTime (fun g : Graph (β → γ) => g.edges)
-      (Graph.encoding (encPi encG)) (encList (Edge.encoding (encPi encG))) :=
-    Graph.isPolyTime_edges .id'
+  have hright : ComputableInPolyTime (fun p : ℕ × ℕ => rightVar p.1 p.2)
+      (encProd encUnary encUnary) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have hleft : ComputableInPolyTime (fun p : ℕ × ℕ => leftVar p.1 p.2)
+      (encProd encUnary encUnary) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have htpl : ComputableInPolyTime (edgeTemplates T) (encPi encG) (encList encEqTemplate) :=
+    .of_finite _
+  have hedge : ComputableInPolyTime (edgeEquations T)
+      (Edge.encoding (encPi encG)) (encCSP encBool encNat) := by
+    rw [show edgeEquations T = fun d => (edgeTemplates T d.constraint).map (instantiateTemplate d)
+      from funext (edgeEquations_eq_map_templates T)]
+    polytime [instantiateTemplate]
   have hempty : ComputableInPolyTime (fun g : Graph (β → γ) => g.edges.isEmpty)
       (Graph.encoding (encPi encG)) encBool :=
-    (ComputableInPolyTime.listIsEmpty' (Edge.encoding (encPi encG))).comp hedges
-  have hflat : ComputableInPolyTime (fun g : Graph (β → γ) => g.edges.flatMap (edgeEquations T))
-      (Graph.encoding (encPi encG)) (encCSP encBool encNat) :=
-    ComputableInPolyTime.flatMapWithInput hedges
-      ((isPolyTime_edgeEquations T encG).comp (.snd _ _))
-  exact ComputableInPolyTime.ite hempty (.const [trivialEq]) hflat
+    (ComputableInPolyTime.listIsEmpty' _).comp (by polytime)
+  exact ComputableInPolyTime.ite hempty (.const [trivialEq]) (by polytime)
 
 end PolyTime
 

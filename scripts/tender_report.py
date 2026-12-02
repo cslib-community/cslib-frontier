@@ -45,12 +45,17 @@ REST API, and also checks open draft PRs for author-posted `RELEASED` lines, rep
   release.
 
 The approval, holds and claims are read from PR bodies, comments and review bodies, not inline
-review comments or linked issues. "Approved" means agent or human review recorded in the PR; the
+review comments or linked issues, and only in posts from GitHub accounts with write access to the
+repository: a verdict, hold, claim or release from any other account counts for nothing. A PR that
+is otherwise ready but carries such lines is listed under the human-readable check, naming the
+accounts. "Approved" means agent or human review recorded in the PR; the
 report does not judge whether the review was sufficient, and the queueing reviewer still rereads
 the discussion. Mergeability is GitHub's cached answer for the current base.
 
 Cost: about one REST call per open PR (two for long timelines), plus two per approved
-candidate. It refuses to start when the account has fewer than `--min-remaining` REST calls left.
+candidate and one per account that posted in the scanned PRs (GitHub answers that permission
+lookup only for a caller with write access). It refuses to start when the account has fewer than
+`--min-remaining` REST calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
 """
 
@@ -148,13 +153,15 @@ def other_approval(items: list[gr.Post], head: str) -> gr.Post | None:
     for post in reversed(items):
         if post.seq <= last_verdict or post.kind == "body":
             break
-        if APPROVED_WORD.search(post.body) and (head in post.body or head[:12] in post.body):
+        if (post.writer and APPROVED_WORD.search(post.body)
+                and (head in post.body or head[:12] in post.body)):
             return post
     return None
 
 
-def analyze(pr: dict, events: list[dict], maintainer: str = gr.MAINTAINER) -> Analysis:
-    items = gr.posts(pr, events)
+def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTAINER) -> Analysis:
+    """Read the PR's records; `can_write` says which accounts' records count (`gr.posts`)."""
+    items = gr.posts(pr, events, can_write)
     approval = gr.current_approval(items)
     head = pr["head"]["sha"]
     at_head = bool(approval and gr.sha_matches(approval.sha, head))
@@ -170,6 +177,12 @@ def analyze(pr: dict, events: list[dict], maintainer: str = gr.MAINTAINER) -> An
             analysis.notes.append(
                 f"HOLD by `{hold.owner}` was followed by a release from "
                 f"{', '.join(f'`{by}`' for by in hold.other_releases)}, not its owner")
+    if ignored := gr.ignored_records(items):
+        accounts = sorted({post.author or "no account" for post, _ in ignored})
+        analysis.notes.append(
+            f"{link(ignored[-1][0], 'review records')} from "
+            f"{', '.join(f'`{account}`' for account in accounts)}, without write access, do not "
+            f"count: {ignored[-1][1]}")
     if at_head and approval is not None:
         pr_author = ((pr.get("user") or {}).get("login") or "").strip()
         first_body = next((line for line in (pr.get("body") or "").splitlines() if line.strip()),
@@ -273,7 +286,8 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
     scan.sort(key=lambda p: p["number"])
     drafts.sort(key=lambda p: p["number"])
     timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan + drafts, jobs)
-    analyses = [analyze(p, events, maintainer) for p, events in zip(scan, timelines[:len(scan)])]
+    analyses = [analyze(p, events, gh.can_write, maintainer)
+                for p, events in zip(scan, timelines[:len(scan)])]
     draft_items = [(p, gr.posts(p, events)) for p, events in zip(drafts, timelines[len(scan):])]
 
     report = {"repo": gh.repo, "generated_at": gr.fmt_time(now),

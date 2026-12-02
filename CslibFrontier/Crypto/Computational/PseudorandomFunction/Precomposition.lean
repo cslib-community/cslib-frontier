@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -16,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
@@ -31,6 +33,8 @@ ideal oracle rekeys the memo table, preserving the answers to repeated queries.
 ## Main results
 
 * `Cslib.Crypto.PseudorandomFunctionOn.precompose_injective`: security over a general word domain.
+* `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding`:
+  deterministic prefix-free encoding composition.
 * `Cslib.Crypto.PseudorandomFunctionOn.toBitwise`: Theorem 6.10 ([BonehShoup2023], Version 0.6,
   §6.8, printed pp. 239–240) in the word model with bit blocks.
 
@@ -145,6 +149,17 @@ private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → Lis
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   ProbOracleComp.simulate (forward (valid n) (encode n) (outLen n)) (A n aux)
 
+private theorem queriesSatisfy_forward (valid : List Bool → Bool)
+    (encode : List Bool → List Bool) (width : ℕ) (request : Unit × List Bool) :
+    (forward valid encode width request).QueriesSatisfy
+      (fun q => ∃ input, valid input = true ∧ encode input = q.2) := by
+  unfold forward
+  split
+  next hvalid =>
+    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query ⟨request.2, hvalid, rfl⟩)
+  next => exact OracleComp.QueriesSatisfy.pure []
+
 private theorem eval_prfIdealGameOn_runWith (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
     (A : OracleDistinguisher) (n : ℕ) :
     ProbComp.eval (prfIdealGameOn valid outLen A n) =
@@ -223,6 +238,33 @@ private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
       · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
         simp [hreply])
 
+private theorem precompose {Admissible : OracleDistinguisher → Prop}
+    {valid targetValid : ℕ → List Bool → Bool}
+    {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
+    (hpolyTime : ComputableInPolyTime (fun pair => F pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, targetValid key.length query = true →
+      (F key query).length = outLen key.length)
+    (hsecure : Game.Indistinguishable
+      (fun adversary n => ProbComp.eval (prfRealGameOn targetValid F adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGameOn targetValid outLen adversary n))
+      Admissible)
+    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
+    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
+    (hi : ∀ n, Set.InjOn (encode n) {q | valid n q = true})
+    (hB : ∀ A, IsOraclePPT encBool A → Admissible (reduction valid encode outLen A)) :
+    PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) where
+  polyTime := hpolyTime.comp
+    ((ComputableInPolyTime.fst encBits encBits).prod (hencode.comp
+      ((ComputableInPolyTime.fst encBits encBits).length_bits_comp.prod
+        (ComputableInPolyTime.snd encBits encBits))))
+  length_eq key query hquery := hlen key _ (ht key.length query hquery)
+  secure := by
+    intro A hA
+    refine negligible_of_le (hsecure _ (hB A hA)) fun n => ?_
+    simp only [real_reduction valid targetValid encode outLen F ht hlen A n,
+      ideal_reduction valid targetValid encode outLen hi ht A n, le_refl]
+
 /-- An efficient injection from a recognized word domain to the valid query domain of a PRF
 preserves pseudorandomness. The strict oracle-PPT simulation rejects invalid queries with empty
 replies and gives repeated queries consistent answers. -/
@@ -235,18 +277,41 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
     (hi : ∀ n, Set.InjOn (encode n) {query | valid n query = true}) :
-    PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) where
-  polyTime := hF.polyTime.comp
-    ((ComputableInPolyTime.fst encBits encBits).prod (hencode.comp
-      ((ComputableInPolyTime.fst encBits encBits).length_bits_comp.prod
-        (ComputableInPolyTime.snd encBits encBits))))
-  length_eq key query hquery := hF.length_eq key _ (ht key.length query hquery)
-  secure := by
-    intro A hA
-    have hB := isOraclePPT_reduction hvalid hencode houtLen hA
-    refine negligible_of_le (hF.secure _ hB) fun n => ?_
-    simp only [real_reduction valid targetValid encode outLen F ht hF.length_eq A n,
-      ideal_reduction valid targetValid encode outLen hi ht A n, le_refl]
+    PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) :=
+  precompose hF.polyTime hF.length_eq hF.secure hencode ht hi
+    (fun _ => isOraclePPT_reduction hvalid hencode houtLen)
+
+/-- Word-model composition lemma toward [BonehShoup2023], v0.6, §6.6, Theorem 6.8
+(printed p. 235). The independent source check and registration of the cited result are tracked
+in #5801.
+
+Encode each valid message into a nonempty word in the target domain, representing a block
+sequence by its concatenated bits. The reduction forwards only encodings of valid messages, so
+its oracle queries are prefix-free. The real and ideal game laws are preserved exactly,
+including repeated valid queries and empty replies to malformed queries. -/
+theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding
+    {valid targetValid : ℕ → List Bool → Bool}
+    {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
+    (hF : PrefixFreePseudorandomFunctionOn targetValid outLen F)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
+    (hprefix : ∀ n, IsPrefixFreeEncoding (fun q : {q // valid n q = true} => encode n q.val)) :
+    PseudorandomFunctionOn valid outLen (fun key query => F key (encode key.length query)) := by
+  refine precompose hF.polyTime hF.length_eq hF.secure hencode ht ?_ ?_
+  · intro n x hx y hy heq
+    have hxy : (⟨x, hx⟩ : {q // valid n q = true}) = ⟨y, hy⟩ :=
+      (hprefix n).injective heq
+    exact congrArg Subtype.val hxy
+  · intro A hA
+    refine ⟨isOraclePPT_reduction hvalid hencode houtLen hA, ?_⟩
+    intro n oracle _ _ result hr x hx _ y hy _ hne hpre
+    have hQueries := ProbOracleComp.queriesSatisfy_simulate
+      (queriesSatisfy_forward (valid n) (encode n) (outLen n)) (A n [])
+    obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
+    obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
+    exact hne ((hprefix n).isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)
 
 /-- Test whether the bit length fits the block limit. At width zero all words are rejected. -/
 @[expose] def boundedBitWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)

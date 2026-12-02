@@ -4,6 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+
 import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Candidate
 import Mathlib.Data.Fin.Embedding
 
@@ -13,6 +15,8 @@ import Mathlib.Data.Fin.Embedding
 The sample callee reads the old and new candidate positions and writes its second answer
 outside the buffer. A read at the old position distinguishes the insertion and exchange cases.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.MatroidIntersectionCandidate
 

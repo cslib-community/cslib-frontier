@@ -336,13 +336,12 @@ theorem ladderZ_encloses {B : FreqBand} {lo hi : ℚ}
   have eC := Immittance.encloses_of_checkOn hC h0 hω
   exact ((((eL.inv h₁).add eC).inv h₂ |>.add eR).inv h₃ |>.add eC).inv h₄ |>.add eR
 
-/-- The element checks, the reciprocal conditions, the identity of `ladderZ` with the
-realization's impedance, and the denominator check, on the three bands. -/
+/-- The element checks, the reciprocal conditions, and the identity of `ladderZ` with the
+realization's impedance, on the three bands. -/
 theorem ladder_composed_checks :
     ladderZ.sameAs (portAdmittance ladderLTI)⁻¹ = true ∧
       (∀ B ∈ [band₁, band₂, band₃], (res 100).checkOn B (resBounds 100) = true ∧
         (res 1000).checkOn B (resBounds 1000) = true ∧
-        (portAdmittance ladderLTI)⁻¹.checkOn B {} = true ∧
         (cap (1 / 100000000)).checkOn B (capBounds (1 / 100000000) B.lo (B.hi.getD 0)) = true ∧
         (resBounds 1000).awayFromZero = true ∧
         ((resBounds 1000).inv.add (capBounds (1 / 100000000) B.lo (B.hi.getD 0))).awayFromZero =
@@ -360,12 +359,12 @@ impedance of the checked realization. -/
 theorem ladder_composed {B : FreqBand} (hB : B ∈ [band₁, band₂, band₃]) {ω : ℝ} (h0 : 0 ≤ ω)
     (hω : B.Mem ω) : (ladderBounds B.lo (B.hi.getD 0)).Holds (ladderZin ω) := by
   obtain ⟨hs, hb⟩ := ladder_composed_checks
-  obtain ⟨hR, hL, hden, hC, h₁, h₂, h₃, h₄⟩ := hb B hB
+  obtain ⟨hR, hL, hC, h₁, h₂, h₃, h₄⟩ := hb B hB
   have hG : poleFreeOn ladderLTI B = true := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hB
     rcases hB with rfl | rfl | rfl <;> decide +kernel
   rw [ladderZin, ladder_realization]
-  exact drivingPointImpedance_holds_of_sameAs hG hden hs h0 hω
+  exact drivingPointImpedance_holds_of_sameAs hG hs hω
     (ladderZ_encloses hR hL hC h₁ h₂ h₃ h₄ h0 hω)
 
 /-- **A violated bound**: `|Z| ≤ 1100 Ω` fails on `[0, 10⁵] rad/s`, at a rational `ω` found by

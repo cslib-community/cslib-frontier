@@ -275,11 +275,8 @@ private theorem serial_link_markup_ge_of_bestResponse [DecidableEq Path]
     simpa [effLat, hqi] using hpath.monotoneOn q
   have hcomp_cont : ∀ q, q ≠ i → ContinuousOn (effLat q) (Set.Ici 0) := fun q hqi => by
     simpa [effLat, hqi] using hpath.continuousOn q
-  have hlat0 : ∀ m, m = i → 0 ≤ effLat m 0 := fun m hmi => hmi ▸ by
-    simpa only [effLat, ↓reduceIte, hpath.zero_at_zero i, zero_add, restP] using
-      Finset.sum_nonneg fun k _ => hp i k
   simpa [effPrice] using markup_ge_mul_deriv_of_wardrop_bestResponse (own := fun m => m = i) rfl
-    hp_eff hw_eff hmono_i hderiv_i hcomp_mono hcomp_cont hlat0
+    hp_eff hw_eff hmono_i hderiv_i hcomp_mono hcomp_cont
     fun p' x' hp'0 hp'comp hchange hw' => by
       simp only [Finset.sum_filter, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, effPrice]
       have hw_upd : IsPricedWardrop d R (serialPathLatency latency)
