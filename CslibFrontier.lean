@@ -11376,6 +11376,7 @@ public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Defs
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Clipped
 public import CslibFrontier.Crypto.Computational.Paillier.Malleability
+public import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 public import CslibFrontier.Crypto.Computational.Encryption.CompositionCounterexamples
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Foundations.RelationAlgebra.Finite
