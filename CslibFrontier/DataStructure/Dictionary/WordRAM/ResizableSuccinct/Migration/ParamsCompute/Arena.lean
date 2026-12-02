@@ -83,11 +83,6 @@ private theorem div_ceil_le_div_add_one {a w : ℕ} (hw : 0 < w) :
   have hle : a + w - 1 ≤ a + 1 * w := by omega
   exact (Nat.div_le_div_right hle).trans_eq (Nat.add_mul_div_right a 1 hw)
 
-/-- Sum of floor divisions is at most floor division of the sum for `0 < w`. -/
-theorem div_add_div_le {a b w : ℕ} (hw : 0 < w) :
-    a / w + b / w ≤ (a + b) / w := by
-  exact (Nat.le_div_iff_mul_le hw).mpr (by nlinarith [Nat.mul_div_le a w, Nat.mul_div_le b w])
-
 /-- **Shared-Arena Non-Overlap (`newItemEnd_le_oldItemNextWord`):**
 For every `j ≤ n` (`j = i + 1` after inserting item `i`), the end word offset
 `compactedItemWords U V w N_new j` of the first `j` new items is at most the word offset
@@ -117,7 +112,7 @@ theorem newItemEnd_le_oldItemNextWord {U V w N_old N_new n j : ℕ}
     omega
   · have hconv : j * S_new + n * S_old ≤ n * S_new + j * S_old := by
       nlinarith [Nat.mul_le_mul_left (n - j) hge, Nat.add_sub_of_le hj]
-    have := (div_add_div_le hw).trans ((Nat.div_le_div_right hconv).trans
+    have := Nat.div_add_div_le_add_div.trans ((Nat.div_le_div_right hconv).trans
       (Nat.add_div_le_div_add_div_add_one _ _ w))
     omega
 
@@ -186,11 +181,6 @@ private theorem compactedItemWords_le_div_optBits (U V w : ℕ) {N n : ℕ}
   unfold compactedItemWords
   exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 2
 
-private theorem div_ceil_add_div_ceil_le {A B w : ℕ} (hw : 0 < w) :
-    (A + w - 1) / w + (B + w - 1) / w ≤ (A + B + w - 1) / w + 1 := by
-  exact (div_add_div_le hw).trans ((Nat.div_le_div_right (by omega)).trans_eq
-    (Nat.add_mul_div_right (A + B + w - 1) 1 hw))
-
 /-- **`1 · OPT` Migration Peak Word-Space Bound (`migratePeakWords_le_succinctWords`):**
 Whenever `EpochValid U n N_old` and `1 ≤ n`, single-tape streaming capacity migration uses at most
 `Dynamic.succinctWords 2699 888 U V w n` hardware words at peak — strictly `1 · OPT(U, V, n)` plus
@@ -209,8 +199,8 @@ theorem migratePeakWords_le_succinctWords {U V w N_old n : ℕ}
       (compactedItemWords_le_div_optBits U V w hn_new hN4_new)) 6
   set M := 1344 * n * Dynamic.logLogFactor n
   set I := Dynamic.optBits U V n + 11 * n * Dynamic.logLogFactor n
-  have hc1 := div_ceil_add_div_ceil_le (A := M) (B := M) hw
-  have hc2 := div_ceil_add_div_ceil_le (A := M + M) (B := I) hw
+  have hc1 := BitPackedArray.ceil_div_add_le M 0 M 0 w
+  have hc2 := BitPackedArray.ceil_div_add_le (M + M) 0 I 0 w
   have htot : M + M + I = Dynamic.optBits U V n + 2699 * n * Dynamic.logLogFactor n := by
     dsimp only [M, I]; ring
   rw [htot] at hc2
