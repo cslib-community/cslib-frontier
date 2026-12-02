@@ -13,12 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 import CslibFrontier.Computability.Complexity.FineGrained.BruteForce
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Gap `k`-SAT exponents and the Gap Exponential Time Hypotheses
@@ -226,8 +223,7 @@ formula consists solely of empty clauses `[]`, so it has value `1` (`unsatVal = 
 value `0` (`unsatVal = 1`) when nonempty. -/
 theorem GapKSAT_zero_mem_PromiseP {P : GapKSATSpec} (h0 : P.width = 0) :
     GapKSAT P ∈ PromiseP encCNF := by
-  have hlen := CNF.computableInPolyTime_length (encV := encNat) ComputableInPolyTime.id'
-  refine mem_PromiseP_iff.mpr ⟨fun φ => φ.length == 0, by fun_prop, fun φ hφ => ?_, fun φ hφ => ?_⟩
+  refine mem_PromiseP_iff.mpr ⟨fun φ => φ.length == 0, by polytime, fun φ hφ => ?_, fun φ hφ => ?_⟩
   · rw [mem_yes_GapKSAT, h0] at hφ
     rw [beq_iff_eq]
     by_contra hne
@@ -289,7 +285,6 @@ enc_structure encLeaf : Leaf where
 @[expose] def leafAccepts (q : Leaf) : Bool :=
   decide (q.cutoff ≤ q.formula.length - q.formula.countUnsat (bitsAssignment q.varsList q.index))
 
-open ComputableInPolyTime in
 theorem computableInPolyTime_leafAccepts :
     ComputableInPolyTime leafAccepts encLeaf encBool := by
   have heq : leafAccepts = fun q : Leaf => decide (q.cutoff ≤ q.formula.length -
@@ -298,20 +293,7 @@ theorem computableInPolyTime_leafAccepts :
     funext fun q => by
       simp only [leafAccepts, CNF.countUnsat, funext (bitsAssignment_eq_getD _ _)]
   rw [heq]
-  have hlen : ComputableInPolyTime (fun q : Leaf => q.formula.length) encLeaf encUnary :=
-    CNF.computableInPolyTime_length (encV := encNat) (by fun_prop)
-  have hbit : ComputableInPolyTime
-      (fun p : (Leaf × Clause ℕ) × ℕ =>
-        p.1.1.index.bits.getD (p.1.1.varsList.idxOf p.2) false)
-      (encProd (encProd encLeaf (encClause encNat)) encNat) encBool := by fun_prop
-  have hcnt : ComputableInPolyTime
-      (fun q : Leaf =>
-        q.formula.countP fun c =>
-          !Clause.eval (fun v => q.index.bits.getD (q.varsList.idxOf v) false) c)
-      encLeaf encUnary :=
-    countPWithInput (encA := encClause encNat) (by fun_prop)
-      (bool_not.comp (Clause.computableInPolyTime_eval (snd _ _) hbit))
-  fun_prop
+  polytime
 
 end MaxSATThresholdSearch
 
@@ -330,15 +312,12 @@ theorem MaxKSATThreshold_decidableInExpTime_one (k : ℕ) :
       varsList := p.1.formula.distinctVars
       cutoff := p.1.cutoff
       index := p.2 }
-  have := SAT.computableInPolyTime_distinctVars
   have hf : ComputableInPolyTime f (encProd encMaxSATThresholdInput encNat)
-      MaxSATThresholdSearch.encLeaf := by
-    open MaxSATThresholdSearch in
-    dsimp only [f]; fun_prop
+      MaxSATThresholdSearch.encLeaf :=
+    MaxSATThresholdSearch.encLeaf_mk_polyTime (by polytime)
+      (SAT.computableInPolyTime_distinctVars.comp (by polytime)) (by polytime) (by polytime)
   have hν : ComputableInPolyTime MaxSATThresholdInput.numVars encMaxSATThresholdInput encUnary := by
-    have heq : MaxSATThresholdInput.numVars = _ :=
-      funext fun x => x.formula.length_distinctVars.symm
-    exact heq ▸ by fun_prop
+    polytime [MaxSATThresholdInput.numVars]
   let Aunb : Set MaxSATThresholdInput :=
     {x | ∃ σ : ℕ → Bool, x.cutoff ≤ x.formula.length - x.formula.countUnsat σ}
   have hfA (x : MaxSATThresholdInput) :
@@ -357,16 +336,12 @@ theorem MaxKSATThreshold_decidableInExpTime_one (k : ℕ) :
     simpa only [Nat.cast_one, div_one, Nat.cast_zero, zero_mul, add_zero] using
       hB.of_exhaustiveSearch hf hν hfA (c := 0) (fun _ _ => Nat.zero_le _)
         (M := 1) (K := 0) (fun x => by simp) le_rfl
-  have hwidth : ComputableInPolyTime
-      (fun x : MaxSATThresholdInput => x.formula.all fun c => decide (c.length ≤ k))
-      encMaxSATThresholdInput encBool :=
-    (computableInPolyTime_all_length_le k).comp (by fun_prop)
   have hinter : MaxKSATThreshold k =
       {x | (x.formula.all fun c => decide (c.length ≤ k)) = true} ∩ Aunb :=
     Set.ext fun x => by
       simp only [MaxKSATThreshold, Aunb, Set.mem_inter_iff, Set.mem_ofPred_eq, List.all_eq_true,
         decide_eq_true_eq]
-  exact hinter ▸ hAunb.inter hwidth zero_le_one
+  exact hinter ▸ hAunb.inter (by polytime) zero_le_one
 
 /-- **Rational-midpoint reduction from `GapKSAT P` to `MaxKSATThreshold P.width`.**
 Choosing a rational `num / den` strictly inside `(P.soundness, P.completeness)` and setting
@@ -396,10 +371,7 @@ theorem exists_reduction_GapKSAT_to_MaxKSATThreshold (P : GapKSATSpec) :
   let f (φ : CNF ℕ) : MaxSATThresholdInput :=
     { formula := φ, cutoff := cutoff φ.length }
   have hf_poly : ComputableInPolyTime f encCNF encMaxSATThresholdInput := by
-    have hcut_u : ComputableInPolyTime cutoff encUnary encUnary := by
-      dsimp only [cutoff]; fun_prop
-    have := hcut_u.comp (CNF.computableInPolyTime_length (encV := encNat) .id')
-    dsimp only [f]; fun_prop
+    polytime [f, cutoff]
   refine ⟨f, hf_poly, fun _ => rfl, fun φ hφ => ?_, fun φ hφ hmem => ?_⟩
   · rw [mem_yes_GapKSAT] at hφ
     refine ⟨hφ.1, ?_⟩

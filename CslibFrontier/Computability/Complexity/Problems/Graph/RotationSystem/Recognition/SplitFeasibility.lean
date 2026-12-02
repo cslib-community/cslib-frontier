@@ -140,48 +140,48 @@ private theorem splitCoordinates_vertex {I : FixedRotationInput} (v : ℕ) (bloc
   · rw [splitCoordinates_old]
     exact edgeEndpoint_split_old I v block d.1.val d.1.isLt d.2
 
-private def blockDarts {I : FixedRotationInput} {v : ℕ} (block : List ℕ)
-    (hb : ∀ d ∈ block, d ∈ fiber I.graph v) : List (Dart I.graph) :=
-  block.attach.map fun d => (Dart.indexEquiv I.graph).symm
+private def blockDarts {G : Graph} {v : ℕ} (block : List ℕ)
+    (hb : ∀ d ∈ block, d ∈ fiber G v) : List (Dart G) :=
+  block.attach.map fun d => (Dart.indexEquiv G).symm
     ⟨d.val, (mem_fiber.mp (hb d.val d.property)).1⟩
 
-private theorem indices_blockDarts {I : FixedRotationInput} {v : ℕ} (block : List ℕ)
-    (hb : ∀ d ∈ block, d ∈ fiber I.graph v) :
+private theorem indices_blockDarts {G : Graph} {v : ℕ} (block : List ℕ)
+    (hb : ∀ d ∈ block, d ∈ fiber G v) :
     (blockDarts block hb).map Dart.index = block := by
   have hi (d : {d // d ∈ block}) :
-      ((Dart.indexEquiv I.graph).symm
+      ((Dart.indexEquiv G).symm
         ⟨d.val, (mem_fiber.mp (hb d.val d.property)).1⟩).index = d.val :=
-    congrArg Fin.val ((Dart.indexEquiv I.graph).apply_symm_apply _)
+    congrArg Fin.val ((Dart.indexEquiv G).apply_symm_apply _)
   simp only [blockDarts, List.map_map, Function.comp_def, hi, List.attach_map_subtype_val]
 
-private theorem blockDarts_spec {I : FixedRotationInput} {v : ℕ} {block : List ℕ}
-    (hne : block ≠ []) (hnd : block.Nodup) (hb : ∀ d ∈ block, d ∈ fiber I.graph v) :
+private theorem blockDarts_spec {G : Graph} {v : ℕ} {block : List ℕ}
+    (hne : block ≠ []) (hnd : block.Nodup) (hb : ∀ d ∈ block, d ∈ fiber G v) :
     (blockDarts block hb).length = block.length ∧
       0 < (blockDarts block hb).length ∧ (blockDarts block hb).Nodup := by
   have hlen : (blockDarts block hb).length = block.length := by simp [blockDarts]
   exact ⟨hlen, by rw [hlen]; exact List.length_pos_iff.mpr hne,
     List.Nodup.of_map Dart.index ((indices_blockDarts block hb).symm ▸ hnd)⟩
 
-private theorem mem_blockDarts {I : FixedRotationInput} {v : ℕ} (block : List ℕ)
-    (hb : ∀ d ∈ block, d ∈ fiber I.graph v) (d : Dart I.graph) :
+private theorem mem_blockDarts {G : Graph} {v : ℕ} (block : List ℕ)
+    (hb : ∀ d ∈ block, d ∈ fiber G v) (d : Dart G) :
     d ∈ blockDarts block hb ↔ d.index ∈ block := by
   rw [← List.mem_map_of_injective (f := Dart.index) fun e d h =>
-    (Dart.indexEquiv I.graph).injective (Fin.ext h), indices_blockDarts]
+    (Dart.indexEquiv G).injective (Fin.ext h), indices_blockDarts]
 
-private theorem vertex_blockDarts {I : FixedRotationInput} {v : ℕ} (block : List ℕ)
-    (hb : ∀ d ∈ block, d ∈ fiber I.graph v) {d : Dart I.graph}
+private theorem vertex_blockDarts {G : Graph} {v : ℕ} (block : List ℕ)
+    (hb : ∀ d ∈ block, d ∈ fiber G v) {d : Dart G}
     (hd : d ∈ blockDarts block hb) : d.vertex = v :=
   d.vertex_index ▸ (mem_fiber.mp (hb d.index ((mem_blockDarts block hb d).mp hd))).2
 
-private theorem get_blockDarts_index {I : FixedRotationInput} {v : ℕ} (block : List ℕ)
-    (hb : ∀ d ∈ block, d ∈ fiber I.graph v) (i : ℕ)
+private theorem get_blockDarts_index {G : Graph} {v : ℕ} (block : List ℕ)
+    (hb : ∀ d ∈ block, d ∈ fiber G v) (i : ℕ)
     (hi : i < (blockDarts block hb).length) :
     ((blockDarts block hb)[i]).index = block.getD i 0 := by
   have h := congrArg (fun L : List ℕ => L.getD i 0) (indices_blockDarts block hb)
   rwa [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map] at h
 
-private theorem successive_blockDarts {I : FixedRotationInput} {v : ℕ} (block : List ℕ)
-    (hb : ∀ d ∈ block, d ∈ fiber I.graph v) (r : RotationSystem I.graph)
+private theorem successive_blockDarts {G : Graph} {v : ℕ} (block : List ℕ)
+    (hb : ∀ d ∈ block, d ∈ fiber G v) (r : RotationSystem G)
     (hc : Consecutive r block) :
     ∀ i, (hi : i + 1 < (blockDarts block hb).length) →
       r.rotate (blockDarts block hb)[i] = (blockDarts block hb)[i + 1] := by
@@ -189,10 +189,100 @@ private theorem successive_blockDarts {I : FixedRotationInput} {v : ℕ} (block 
   have hmap := indices_blockDarts block hb
   have hlen : (blockDarts block hb).length = block.length := by
     simpa only [List.length_map] using congrArg List.length hmap
-  apply (Dart.indexEquiv I.graph).injective
+  apply (Dart.indexEquiv G).injective
   apply Fin.ext
   exact (hc i (by omega) _ (get_blockDarts_index block hb i (by omega))).trans
     (get_blockDarts_index block hb (i + 1) hi).symm
+
+/-- An incomplete nonempty consecutive block in a vertex rotation can be extended by
+the successor of its last dart. If that successor returned to the block, the block
+would be closed under rotation and would contain the whole vertex cycle. -/
+theorem Consecutive.exists_append {G : Graph} {r : RotationSystem G}
+    {v : ℕ} {block : List ℕ} (h : Consecutive r block) (hne : block ≠ [])
+    (hb : ∀ d ∈ block, d ∈ fiber G v)
+    (hmissing : ∃ d ∈ fiber G v, d ∉ block) :
+    ∃ d ∈ fiber G v, d ∉ block ∧ Consecutive r (block ++ [d]) := by
+  let L := blockDarts block hb
+  have hlen : L.length = block.length := by simp [L, blockDarts]
+  have hpos : 0 < L.length := hlen.symm ▸ List.length_pos_iff.mpr hne
+  have hl : L.length - 1 < L.length := Nat.sub_lt hpos (by decide)
+  let last := L[L.length - 1]'hl
+  let next := r.rotate last
+  have hlast : last ∈ L := List.getElem_mem hl
+  have hlastv : last.vertex = v := vertex_blockDarts block hb hlast
+  have hvertex : next.vertex = v := (r.vertex_rotate last).trans hlastv
+  have hstep := successive_blockDarts block hb r h
+  refine ⟨next.index, hvertex ▸ index_mem_fiber next, ?_, ?_⟩
+  · intro hinside
+    have hn : next ∈ L := (mem_blockDarts block hb next).mpr hinside
+    have hclosed (d : Dart G) (hd : d ∈ L) : r.rotate d ∈ L := by
+      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hd
+      by_cases hsucc : j + 1 < L.length
+      · rw [hstep j hsucc]
+        exact List.getElem_mem hsucc
+      · have hjlast : j = L.length - 1 := by omega
+        subst j
+        exact hn
+    obtain ⟨d, hdf, hdb⟩ := hmissing
+    let a := (Dart.indexEquiv G).symm ⟨d, (mem_fiber.mp hdf).1⟩
+    have ha : a.index = d := congrArg Fin.val ((Dart.indexEquiv G).apply_symm_apply _)
+    have hav : a.vertex = v := by rw [← Dart.vertex_index, ha]; exact (mem_fiber.mp hdf).2
+    have horbit (i : ℕ) : (r.rotate ^ i) last ∈ L := by
+      induction i with
+      | zero => exact hlast
+      | succ i ih => rw [pow_succ', Equiv.Perm.mul_apply]; exact hclosed _ ih
+    obtain ⟨i, hi⟩ := ((r.sameCycle_iff _ _).mpr (hlastv.trans hav.symm)).exists_nat_pow_eq
+    exact hdb (ha ▸ (mem_blockDarts block hb a).mp (hi ▸ horbit i))
+  · intro i hi a ha
+    simp only [List.length_append, List.length_singleton] at hi
+    have hindex : i < block.length := by omega
+    rw [List.getD_append _ _ _ _ hindex] at ha
+    by_cases hnext : i + 1 < block.length
+    · rw [List.getD_append _ _ _ _ hnext]
+      exact h i hnext a ha
+    have hlastIndex : i = L.length - 1 := by
+      rw [show L.length = block.length from hlen]
+      omega
+    have hlastGet : last.index = block.getD i 0 := by
+      rw [hlastIndex]
+      exact get_blockDarts_index block hb _ hl
+    have hae : a = last := (Dart.indexEquiv G).injective (Fin.ext (ha.trans hlastGet.symm))
+    have hi' : i + 1 = block.length := by omega
+    rw [hae, hi', List.getD_append_right _ _ _ _ (le_refl _), Nat.sub_self]
+    rfl
+
+/-- A consecutive block that enumerates its vertex fiber also has the prescribed closing step. -/
+theorem Consecutive.index_rotate_eq_nextInWord {G : Graph}
+    {r : RotationSystem G} {v : ℕ} {word : List ℕ}
+    (h : Consecutive r word) (hnd : word.Nodup)
+    (hwords : ∀ d, d ∈ word ↔ d ∈ fiber G v)
+    (i : ℕ) (hi : i < word.length) (d : Dart G) (hd : d.index = word.getD i 0) :
+    (r.rotate d).index = nextInWord word i := by
+  by_cases hnext : i + 1 < word.length
+  · simpa only [nextInWord, ite_eq_left hnext] using h i hnext d hd
+  let hb := fun a ha => (hwords a).mp ha
+  let L := blockDarts word hb
+  have hn : word ≠ [] := List.ne_nil_of_length_pos (Nat.zero_lt_of_lt hi)
+  have hspec := blockDarts_spec hn hnd hb
+  have hpos : 0 < L.length := hspec.2.1
+  have hlen : L.length = word.length := hspec.1
+  have hlast : L.length - 1 < L.length := Nat.sub_lt hpos (by decide)
+  let a := L[L.length - 1]'hlast
+  have hai : a.index = word.getD i 0 := by
+    have he : L.length - 1 = i := by omega
+    rw [← he]
+    exact get_blockDarts_index word hb _ hlast
+  have hda : d = a := (Dart.indexEquiv G).injective (Fin.ext (hd.trans hai.symm))
+  have hav : a.vertex = v := vertex_blockDarts word hb (List.getElem_mem hlast)
+  have hr : (r.rotate a).vertex = v := (r.vertex_rotate a).trans hav
+  have hm : r.rotate a ∈ L := (mem_blockDarts word hb _).mpr
+    ((hwords _).mpr (hr ▸ index_mem_fiber _))
+  have hc := (block_boundary r.rotate L hpos hspec.2.2
+    (successive_blockDarts word hb r h)).2.mp hm
+  have hclose : r.rotate a = L[0]'hpos :=
+    (congrArg r.rotate hc.symm).trans (r.rotate.apply_symm_apply _)
+  rw [hda, hclose, nextInWord, ite_eq_right hnext]
+  exact get_blockDarts_index word hb _ hpos
 
 private def cutPermutation {α : Type} [DecidableEq α] (f : Perm α)
     (first last : α) : Perm (Option (Option α)) :=

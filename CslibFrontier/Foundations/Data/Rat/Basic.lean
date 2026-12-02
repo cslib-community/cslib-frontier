@@ -30,8 +30,9 @@ denominator.
 * `Rat.decide_num_divInt_lt_zero`: unconditional numerator sign bit.
 * `Rat.natAbs_num_add_le`, `Rat.den_add_le`, `Rat.natAbs_num_sub_le`, `Rat.den_sub_le`,
   `Rat.natAbs_num_mul_le`, `Rat.den_mul_le`, `Rat.natAbs_num_inv_le`, `Rat.den_inv_le`,
-  `Rat.natAbs_num_div_le`, `Rat.den_div_le`: numerator magnitude and denominator bounds for
-  rational arithmetic operations.
+  `Rat.natAbs_num_div_le`, `Rat.den_div_le`, `Rat.natAbs_num_intCast_div_le`,
+  `Rat.den_intCast_div_le`: numerator magnitude and denominator bounds for rational arithmetic
+  operations.
 -/
 
 public section
@@ -143,5 +144,14 @@ theorem natAbs_num_div_le (a b : ℚ) : (a / b).num.natAbs ≤ a.num.natAbs * b.
 theorem den_div_le (a b : ℚ) : (a / b).den ≤ a.den * max b.num.natAbs 1 := by
   rw [div_eq_mul_inv]
   exact (den_mul_le a b⁻¹).trans (Nat.mul_le_mul_left _ (den_inv_le b))
+
+/-- Reduced numerator magnitude of `(m : ℚ) / n` is bounded by `|m|`. -/
+theorem natAbs_num_intCast_div_le (m n : ℤ) : ((m : ℚ) / n).num.natAbs ≤ m.natAbs := by
+  simpa only [Rat.num_intCast, Rat.den_intCast, mul_one] using natAbs_num_div_le (m : ℚ) (n : ℚ)
+
+/-- Reduced denominator of `(m : ℚ) / n` is bounded by `|n|` for `n ≠ 0`. -/
+theorem den_intCast_div_le (m : ℤ) {n : ℤ} (hn : n ≠ 0) : ((m : ℚ) / n).den ≤ n.natAbs := by
+  rw [← Rat.divInt_eq_div]
+  exact den_divInt_le m n hn
 
 end Rat

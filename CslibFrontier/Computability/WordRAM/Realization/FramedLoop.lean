@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 public import CslibFrontier.Tactic.Fits
 public import CslibFrontier.Tactic.WramOmega
 public meta import Lean.Elab.Tactic.Basic
+public meta import Lean.Elab.Tactic.Simp
 
 /-!
 # Loops, calls and a `do`-block driver for framed memory triples
@@ -40,9 +42,9 @@ final state, and by `FramedTriple.seq` otherwise. Side conditions are tried with
 which proves address, region and word-size bounds (`a < s.frontier`, `a ∈ S`, `a ∉ S` and
 `S ⊆ T` for regions built from `Set.Ico`, unions, insertions and set-builder intervals, and
 `Fits w v`) by linear arithmetic over the plain arithmetic hypotheses, unfolding the
-`@[wram_arith]` layout definitions and local definitions. The goals it cannot close remain in
-the order of the program: postconditions at each `pure`, and unsolved side conditions where they
-arise.
+`@[wram_arith]` layout definitions, the `@[region_simps]` region definitions and local
+definitions. The goals it cannot close remain in the order of the program: postconditions at each
+`pure`, and unsolved side conditions where they arise.
 
 ## Usage
 
@@ -108,7 +110,8 @@ cost, and leaves the postcondition of the step.
 ## Main definitions
 
 * `region_omega`: closes address, region and word-size side conditions; `region_prune` clears the
-  hypotheses that are not plain arithmetic before it calls the arithmetic closers.
+  hypotheses that are not plain arithmetic and `region_simp` rewrites membership with the simp set
+  `region_simps` before it calls the arithmetic closers.
 * `framed_triple_step`, `framed_triple`, `framed_walk`, `framed_close`: one structural step, the
   walk of a `do` block, the walk that leaves every postcondition to the author, and the closer of
   the goals the walk leaves.
@@ -376,36 +379,78 @@ elab (name := regionPrune) "region_prune" : tactic => liftMetaTactic1 fun g => g
       unless ← isPlainArith d.type do drop := drop.push d.fvarId
   g.tryClearMany drop
 
+/-- The local definitions that `region_simp` unfolds: all of them except a definition whose type
+is a structure other than `Set` and `Fin` (a memory state, a record) and whose value is neither a
+constructor application nor written out in `types` or in another local definition. Unfolding such
+a definition, as a `set t := …` naming the state after a call, copies a large term into every fact
+that names it, while `omega` reads `t.frontier` and the copy alike as an unknown. -/
+private def regionLets (types : Array Expr) : MetaM FVarIdSet := do
+  let env ← getEnv
+  let lets ← ((← getLCtx).foldl (init := #[]) fun acc d =>
+    if d.isImplementationDetail || !d.isLet then acc else acc.push d).mapM fun d =>
+    return (d, ← instantiateMVars d.value)
+  let mut out : FVarIdSet := {}
+  for (d, value) in lets do
+    let unfold ← do
+      let .const name _ := (← whnfR (← instantiateMVars d.type)).getAppFn | pure true
+      if !isStructure env name || isClass env name || name == ``Set || name == ``Fin then
+        pure true
+      else if ← isConstructorApp (← whnfCore value) then pure true
+      else
+        pure (types.any value.occurs ||
+          lets.any fun (d', v') => d'.fvarId != d.fvarId && value.occurs v')
+    if unfold then out := out.insert d.fvarId
+  return out
+
+/-- Rewrite the goal and the propositional hypotheses with the simp set `region_simps` (interval
+membership and the region definitions of a development), unfolding the local definitions that
+`regionLets` selects, with no default simprocs. It never fails. -/
+elab (name := regionSimp) "region_simp" : tactic => liftMetaTactic fun g => g.withContext do
+  let hyps ← g.getNondepPropHyps
+  let types ← (#[← g.getType] ++ (← hyps.mapM (·.getType))).mapM instantiateMVars
+  let lets ← regionLets types
+  let some ext ← getSimpExtension? `region_simps
+    | throwError "region_simp: the simp set `region_simps` is not registered"
+  let thms := lets.foldl (init := ({} : SimpTheorems)) fun thms x => thms.addLetDeclToUnfold x
+  let ctx ← Simp.mkContext (config := { failIfUnchanged := false })
+    (simpTheorems := #[thms, ← ext.getTheorems])
+    (congrTheorems := ← getSimpCongrTheorems)
+  let ctx := ctx.setZetaDeltaSet lets {}
+  match ← simpGoal g ctx #[] (fvarIdsToSimp := hyps) with
+  | (none, _) => return []
+  | (some (_, g), _) => return [g]
+
 end Cslib.WordRAM.Realization.FramedLoop
 
 end
+
+attribute [region_simps] Set.mem_Ico Set.mem_Iio Set.mem_Ici Set.mem_union Set.mem_insert_iff
+  Set.mem_singleton_iff Set.mem_ofPred_eq Set.mem_univ Set.mem_empty_iff_false or_true true_or
 
 namespace Cslib.WordRAM.Realization.FramedLoop
 
 /-- Close an address, region or word-size side condition: `a < s.frontier`, `a ∈ S`, `a ∉ S`,
 `S ⊆ T` for regions built from `Set.Ico`, `∪`, `insert`, singletons and set-builder intervals, or
 `Fits w v`. It keeps only the plain arithmetic hypotheses (`region_prune`), unfolds interval
-membership, structure projections and local `let` definitions (so a region may be named by a
-`let`), and closes the goal by `omega`, by `fits`, or by
-`wram_omega` over the `@[wram_arith]` layout definitions and the local definitions in context. -/
+membership, the region definitions tagged `@[region_simps]`, structure projections and local `let`
+definitions (so a region may be named by a `let`) other than a memory state or record named by a
+`set` (`region_simp`), and closes the goal by `omega`, by `fits`, or by `wram_omega` over the
+`@[wram_arith]` layout definitions and the local definitions in context. A goal `S ⊆ T` is
+introduced first. -/
 macro (name := regionOmega) "region_omega" : tactic => `(tactic|
   first
   | assumption
+  | (intro _ _
+     region_prune
+     region_simp <;>
+     first
+     | omega
+     | wram_omega_silent)
   | (region_prune
-     (try simp +zetaDelta only [Set.mem_Ico, Set.mem_Iio, Set.mem_Ici, Set.mem_union,
-       Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_ofPred_eq, Set.mem_univ,
-       Set.mem_empty_iff_false, or_true, true_or] at *) <;>
+     region_simp <;>
      first
      | omega
      | fits
-     | wram_omega_silent)
-  | (intro _ _
-     region_prune
-     (try simp +zetaDelta only [Set.mem_Ico, Set.mem_Iio, Set.mem_Ici, Set.mem_union,
-       Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_ofPred_eq, Set.mem_univ,
-       Set.mem_empty_iff_false, or_true, true_or] at *) <;>
-     first
-     | omega
      | wram_omega_silent))
 
 /-- A primitive step of `framed_triple_step`: a read, write, allocation or return, with its side

@@ -100,19 +100,6 @@ theorem posSemidef_lyapunov_of_mem_convexHull {P : Matrix n n ℝ} {α : ℝ}
   rw [h]
   exact (PosSemidef.smul hB ha).add (PosSemidef.smul hC hb)
 
-/-- The product rule for `xᵀ P x`, for a curve `x` with derivative `x'` within `s` at `t`. -/
-private theorem hasDerivWithinAt_dotProduct_mulVec_of {P : Matrix n n ℝ} {x : ℝ → n → ℝ}
-    {x' : n → ℝ} {s : Set ℝ} {t : ℝ} (hx : HasDerivWithinAt x x' s t) :
-    HasDerivWithinAt (fun τ => x τ ⬝ᵥ P *ᵥ x τ) (x' ⬝ᵥ P *ᵥ x t + x t ⬝ᵥ P *ᵥ x') s t := by
-  have hi : ∀ i, HasDerivWithinAt (fun τ => x τ i) (x' i) s t := fun i =>
-    hasDerivWithinAt_pi.1 hx i
-  have hPx : ∀ i, HasDerivWithinAt (fun τ => (P *ᵥ x τ) i) ((P *ᵥ x') i) s t := fun i => by
-    simp only [mulVec, dotProduct]
-    exact HasDerivWithinAt.fun_sum fun j _ => (hi j).const_mul (P i j)
-  have h := HasDerivWithinAt.fun_sum (u := Finset.univ) fun i _ => (hi i).fun_mul (hPx i)
-  rw [Finset.sum_add_distrib] at h
-  exact h
-
 omit [Fintype n] in
 private theorem dotProduct_mulVec_add [Fintype n] (A P : Matrix n n ℝ) (y : n → ℝ) :
     A *ᵥ y ⬝ᵥ P *ᵥ y + y ⬝ᵥ P *ᵥ (A *ᵥ y) = y ⬝ᵥ (Aᵀ * P + P * A) *ᵥ y := by
@@ -151,7 +138,7 @@ theorem dotProduct_mulVec_le_exp_of_posSemidef {P : Matrix n n ℝ} {α : ℝ}
       (2 * α * V τ + x τ ⬝ᵥ ((A τ)ᵀ * P + P * A τ) *ᵥ x τ)) (Ici τ) τ := fun τ hτ => by
     have he : HasDerivAt (fun τ : ℝ => Real.exp (2 * α * τ)) (Real.exp (2 * α * τ) * (2 * α)) τ :=
       by simpa using ((hasDerivAt_id τ).const_mul (2 * α)).exp
-    have hd := hasDerivWithinAt_dotProduct_mulVec_of (P := P) (hx τ hτ.1)
+    have hd := hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (P := P) (hx τ hτ.1)
     rw [dotProduct_mulVec_add] at hd
     convert he.hasDerivWithinAt.mul hd using 1
     ring
