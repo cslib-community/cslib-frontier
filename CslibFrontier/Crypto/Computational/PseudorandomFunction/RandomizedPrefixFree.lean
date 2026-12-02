@@ -48,11 +48,7 @@ theorem toOuterMeasure_prefixCompatible_cachedIdealQueries_le {K X : Type*} {α 
   intro s hs
   rw [PMF.mem_support_map_iff] at hs
   obtain ⟨result, hresult, rfl⟩ := hs
-  have hlen : result.2.length ≤ Q := by
-    simpa only [List.length_nil, zero_add] using
-      ProbOracleComp.measure_runState_le hQ
-        (fun req => cachedRandomFunctionOracle valid outLen req.2) List.length
-        (fun _ _ _ hreply => (cachedSamplerOracle_support hreply).1) [] result hresult
+  have hlen := length_le_of_mem_runState_cachedSamplerOracle hQ hresult
   exact (List.toFinset_card_le _).trans (by simpa only [List.length_map] using hlen)
 
 end Cslib.Crypto.PRF
