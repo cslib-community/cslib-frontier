@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -653,6 +654,20 @@ theorem natCast_litFactorNat {p : ℕ} [NeZero p] (b : Bool) (r : ℕ) :
 /-- Evaluate the multilinear indicator of a Boolean label at zero-padded modular coordinates. -/
 def evalIndicatorMod (p : ℕ) (a : List Bool) (z : List ℕ) : ℕ :=
   ((List.range a.length).map fun j => litFactorNat p (a.getD j false) (z.getD j 0)).prod % p
+
+theorem evalIndicatorMod_lt {p : ℕ} (hp : 0 < p) (a : List Bool) (z : List ℕ) :
+    evalIndicatorMod p a z < p := Nat.mod_lt _ hp
+
+/-- Only coordinates within the label width, reduced modulo the modulus, affect its indicator. -/
+theorem evalIndicatorMod_take_map_mod (p : ℕ) (a : List Bool) (z : List ℕ) :
+    evalIndicatorMod p a ((z.take a.length).map (· % p)) = evalIndicatorMod p a z := by
+  unfold evalIndicatorMod
+  congr 2
+  apply List.map_congr_left
+  intro j hj
+  have hj' := List.mem_range.mp hj
+  rw [show (0 : ℕ) = 0 % p by simp, List.getD_map]
+  simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hj', litFactorNat, subModNat]
 
 theorem natCast_evalIndicatorMod {p k : ℕ} [NeZero p] (a : Fin k → Bool) (z : List ℕ) :
     ((evalIndicatorMod p (List.ofFn a) z : ℕ) : ZMod p) =

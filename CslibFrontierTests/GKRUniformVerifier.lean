@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Computability.Interactive.GKR.Verifier
+meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.NormNum.Prime
@@ -35,6 +36,15 @@ namespace CslibFrontierTests.GKRUniformVerifier
 open Cslib Cslib.Interactive Cslib.Interactive.GKR Cslib.BitString Cslib.Complexity
   Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal
+
+-- Short tables and coordinates are zero-padded. Extra entries are ignored.
+run_cmd do
+  let short := evalTableMLEMod 7 2 [5, 9, 13] [3]
+  let long := evalTableMLEMod 7 2 [5, 9, 13, 81, 32] [10, 7, 95]
+  unless short == 1 && long == 1 do
+    throwError "expected both table representations to evaluate to 1"
+
+example : evalTableMLEMod 0 0 [123] [] = 0 := by decide
 
 /-! ### 1. Exponential internal width (`2 ^ 60` gates per layer) -/
 
