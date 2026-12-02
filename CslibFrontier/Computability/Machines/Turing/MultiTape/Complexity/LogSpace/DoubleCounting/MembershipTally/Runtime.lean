@@ -310,7 +310,7 @@ theorem retainedMachine_length_run_le (encK : κ ↪ List Bool) (encCallee : τ 
   rw [NondeterministicQueryMachine.run, retainedMachine_replay]
   let tally := withRuntimeWalk edge start verdict clock initialWalk context ctx
   change (encRetainedState encK encCallee ⟨context, tally.run input bits⟩).length ≤ _
-  simp only [encRetainedState_apply, encRetainedStateFields, length_encPair, retainedStateBound]
+  simp only [encRetainedState_apply, encRetainedStateFields, length_encProd, retainedStateBound]
   exact Nat.add_le_add_left h (2 * (encK context).length + 1)
 
 section RetainedSpace
@@ -361,10 +361,10 @@ theorem retainedReply_inSpace :
     (tally_inSpace encK encCallee)).of_enc_eq fun _ => rfl
 
 private theorem enterRuntimeWalk_inSpace :
-    let encIn := encPair encK encRegisters
+    let encIn := encProd encK encRegisters
     ComputableInSpace (fun p : κ × Registers => enterRuntimeWalk edge start verdict clock p.1 p.2)
       encIn (Runtime.encState encK encCallee) (fun p => (encIn p).length) := by
-  let encIn := encPair encK encRegisters
+  let encIn := encProd encK encRegisters
   let dimension (p : κ × Registers) :=
     if 0 < p.2.context.size then p.2.context.size else 1
   have hdpos (p : κ × Registers) : 0 < dimension p := by
@@ -409,7 +409,7 @@ theorem retainedMachine_next_inSpace (ctx : Context)
       (fun p => (QueryMachine.encStateRead encCallee p).length))
     (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
     (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     ComputableInSpace (retainedMachine edge start verdict clock initialWalk context ctx).next
       encStep E (fun p => (encStep p).length) := by
   let W := Runtime.machine edge start verdict clock initialWalk

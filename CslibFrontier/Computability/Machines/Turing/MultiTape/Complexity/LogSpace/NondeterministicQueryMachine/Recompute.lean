@@ -272,11 +272,11 @@ private theorem tickOpt_eq (p : ℕ × Bool) (o : Option ℕ) : tickOpt p o =
   cases o <;> simp [tickOpt, tick]
 
 private theorem tickOpt_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {p : γ → ℕ × Bool}
-    {o : γ → Option ℕ} (hp : ComputableInSpace p encIn (encPair encNat encBool) Bs)
+    {o : γ → Option ℕ} (hp : ComputableInSpace p encIn (encProd encNat encBool) Bs)
     (ho : ComputableInSpace o encIn eSym Bs) :
-    ComputableInSpace (fun x => tickOpt (p x) (o x)) encIn (encPair encNat encBool) Bs := by
+    ComputableInSpace (fun x => tickOpt (p x) (o x)) encIn (encProd encNat encBool) Bs := by
   have heq : ComputableInSpace (fun q : Option ℕ × Option ℕ => decide (q.1 = q.2))
-      (encPair eSym eSym) encBool fun q => (encPair eSym eSym q).length :=
+      (encProd eSym eSym) encBool fun q => (encProd eSym eSym q).length :=
     of_inO (ComputableInO.eq eSym)
   have hzero : ComputableInSpace (fun x => decide (o x ≠ some 0)) encIn encBool Bs :=
     (budget_finite (encC := encBool) Bool.not (budget_comp_linear heq
@@ -289,8 +289,8 @@ private theorem tickOpt_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ �
 
 variable (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
   (hnext : ComputableInSpace M.next
-    (encPair encS (encPair (encOption encBool) encBool)) encS
-    fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+    (encProd encS (encProd (encOption encBool) encBool)) encS
+    fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
   (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
   (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
 
@@ -324,10 +324,10 @@ private theorem recomputeStart_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs
 
 include hquery hnext in
 theorem recompute_next_inSpace : ComputableInSpace (recompute M d).next
-    (encPair (eRecompute σ encS) (encPair (encOption encBool) encBool)) (eRecompute σ encS)
-    fun p => (encPair (eRecompute σ encS) (encPair (encOption encBool) encBool) p).length := by
-  have hp := fst (eRecompute σ encS) (encPair (encOption encBool) encBool)
-  have hq := snd (eRecompute σ encS) (encPair (encOption encBool) encBool)
+    (encProd (eRecompute σ encS) (encProd (encOption encBool) encBool)) (eRecompute σ encS)
+    fun p => (encProd (eRecompute σ encS) (encProd (encOption encBool) encBool) p).length := by
+  have hp := fst (eRecompute σ encS) (encProd (encOption encBool) encBool)
+  have hq := snd (eRecompute σ encS) (encProd (encOption encBool) encBool)
   have hinner := eRecompute_inner_budget σ encS hp
   have hcfg := eRecompute_cfg_budget σ encS hp
   have hcount := eRecompute_count_budget σ encS hp
@@ -362,7 +362,7 @@ private theorem length_eRecompute_recomputeAt_le {encS : σ ↪ List Bool} (x : 
     rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     omega
   have := length_encNat_mono hc
-  simp only [eRecompute_apply, recomputeAt, length_encPair, encBool_apply, List.length_singleton]
+  simp only [eRecompute_apply, recomputeAt, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- **A nondeterministic query machine on the output of a logarithmic-space function is recognized
@@ -376,8 +376,8 @@ theorem exists_recognizesInSpace_recompute {α β : Type} {enc : α ↪ List Boo
     {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
     {f : α → β} (hf : ComputableInLogSpace f enc encB) (start : α → σ)

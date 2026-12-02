@@ -44,7 +44,7 @@ theorem classify_inSpace (k : ℕ) :
       (fun a => (ImplicitPath.encWalkArgs a).length) := by
   let c := budget_const (Bs := fun a => (ImplicitPath.encWalkArgs a).length)
     (encIn := ImplicitPath.encWalkArgs) (encB := encNat)
-  have hrest := snd encNat (encPair encNat (encList encNat))
+  have hrest := snd encNat (encProd encNat (encList encNat))
   have heq := budget_natEq (budget_length hrest.snd') hrest.fst'
   exact (budget_ite (ImplicitPath.valid_inSpace k) (budget_ite heq (c 1) (c 2))
     (c 0)).of_enc_eq fun ⟨σ, q, path⟩ => by simp only [classify, decide_eq_true_eq]
