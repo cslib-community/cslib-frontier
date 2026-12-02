@@ -149,12 +149,6 @@ end CoalitionAndMerge
 
 section GeometryHelpers
 
-/-- Two darts carrying the same edge and sharing their starting vertex are equal. -/
-private theorem dart_eq_of_edge_eq_of_fst_eq {V : Type*} {G : SimpleGraph V}
-    {d₁ d₂ : G.Dart} (he : d₁.edge = d₂.edge) (hfst : d₁.fst = d₂.fst) : d₁ = d₂ :=
-  ((dart_edge_eq_iff d₁ d₂).mp he).resolve_right fun hsym =>
-    d₂.adj.ne (by rw [← hfst, hsym]; rfl)
-
 /-- Re-orienting an `edgePoint` along an equal edge keeps interiority. -/
 private theorem exists_edgePoint_reorient {V : Type*} {W : WeightedGraph V}
     {d d' : W.graph.Dart} (he : d'.edge = d.edge) (t' : unitInterval)
@@ -171,63 +165,6 @@ private theorem edge_eq_of_edgePoint_interior_eq {V : Type*} {W : WeightedGraph 
   · exact absurd (congrArg Subtype.val h) ht0.ne'
   · exact absurd (congrArg Subtype.val h) ht1.ne
   · rcases h with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> simp only [Dart.edge_symm]
-
-/-- Point at arc-length offset `r` along dart `d` (clamped to `[0, W.weight d.edge]`). -/
-private noncomputable def rayPt {V : Type*} (W : WeightedGraph V) (d : W.graph.Dart) (r : ℝ) :
-    MetricGraph W :=
-  edgePoint d (Set.projIcc 0 1 zero_le_one (r / W.weight d.edge))
-
-private theorem rayPt_eq_edgePoint {V : Type*} (W : WeightedGraph V) (d : W.graph.Dart)
-    {r : ℝ} (h0 : 0 ≤ r / W.weight d.edge) (h1 : r / W.weight d.edge ≤ 1) :
-    rayPt W d r = edgePoint d ⟨r / W.weight d.edge, h0, h1⟩ := by
-  simp only [rayPt, Set.projIcc_of_mem zero_le_one ⟨h0, h1⟩]
-
-private theorem edgePoint_eq_rayPt {V : Type*} (W : WeightedGraph V) (d : W.graph.Dart)
-    (t : unitInterval) : edgePoint d t = rayPt W d ((t : ℝ) * W.weight d.edge) := by
-  have hm : (t : ℝ) * W.weight d.edge / W.weight d.edge = t :=
-    mul_div_cancel_right₀ _ (W.dart_weight_pos d).ne'
-  rw [rayPt_eq_edgePoint W d (by rw [hm]; exact t.property.1) (by rw [hm]; exact t.property.2)]
-  exact congrArg (edgePoint d) (Subtype.ext hm.symm)
-
-private theorem rayPt_eq_edgePoint_of_le_half {V : Type*} (W : WeightedGraph V) (d : W.graph.Dart)
-    {r : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ W.weight d.edge / 2) :
-    ∃ (h0 : 0 ≤ r / W.weight d.edge) (h1 : r / W.weight d.edge ≤ 1),
-      r / W.weight d.edge ≤ 1 / 2 ∧ rayPt W d r = edgePoint d ⟨r / W.weight d.edge, h0, h1⟩ := by
-  have hw := W.dart_weight_pos d
-  have hh : r / W.weight d.edge ≤ 1 / 2 := (div_le_iff₀ hw).mpr (by linarith)
-  exact ⟨div_nonneg hr0 hw.le, by linarith, hh,
-    rayPt_eq_edgePoint W d (div_nonneg hr0 hw.le) (by linarith)⟩
-
-private theorem dist_vertex_rayPt {V : Type*} (W : WeightedGraph V) [Finite V]
-    {v : V} {d : W.graph.Dart} (hfst : d.fst = v) {r : ℝ}
-    (hr0 : 0 ≤ r) (hr : r ≤ W.weight d.edge / 2) :
-    dist (vertex v : MetricGraph W) (rayPt W d r) = r := by
-  obtain ⟨_, _, _, hray⟩ := rayPt_eq_edgePoint_of_le_half W d hr0 hr
-  have hw := W.dart_weight_pos d
-  rw [hray, dist_vertex_edgePoint, hfst, vertexDist_self W.weight_nonneg, zero_add,
-    div_mul_cancel₀ _ hw.ne', sub_mul, one_mul, div_mul_cancel₀ _ hw.ne']
-  exact min_eq_left (by linarith [vertexDist_nonneg W.weight_nonneg (G := W.graph) v d.snd])
-
-private theorem dist_rayPt_of_edge_ne {V : Type*} (W : WeightedGraph V) [Finite V]
-    {d₁ d₂ : W.graph.Dart} (hfst : d₁.fst = d₂.fst) (hne : d₁.edge ≠ d₂.edge) {r₁ r₂ : ℝ}
-    (h10 : 0 ≤ r₁) (h1 : r₁ ≤ W.weight d₁.edge / 2)
-    (h20 : 0 ≤ r₂) (h2 : r₂ ≤ W.weight d₂.edge / 2) :
-    dist (rayPt W d₁ r₁) (rayPt W d₂ r₂) = r₁ + r₂ := by
-  obtain ⟨_, _, hh1, hray1⟩ := rayPt_eq_edgePoint_of_le_half W d₁ h10 h1
-  obtain ⟨_, _, hh2, hray2⟩ := rayPt_eq_edgePoint_of_le_half W d₂ h20 h2
-  rw [hray1, hray2, dist_edgePoint_edgePoint_of_fst_eq hne hfst hh1 hh2,
-    div_mul_cancel₀ _ (W.dart_weight_pos d₁).ne', div_mul_cancel₀ _ (W.dart_weight_pos d₂).ne']
-
-private theorem dist_rayPt_same {V : Type*} (W : WeightedGraph V) [Finite V]
-    (d : W.graph.Dart) {r₁ r₂ : ℝ} (h10 : 0 ≤ r₁) (h1 : r₁ ≤ W.weight d.edge / 2)
-    (h20 : 0 ≤ r₂) (h2 : r₂ ≤ W.weight d.edge / 2) :
-    dist (rayPt W d r₁) (rayPt W d r₂) = |r₁ - r₂| := by
-  obtain ⟨h1', _, hh1, hray1⟩ := rayPt_eq_edgePoint_of_le_half W d h10 h1
-  obtain ⟨h2', _, hh2, hray2⟩ := rayPt_eq_edgePoint_of_le_half W d h20 h2
-  have hw := W.dart_weight_pos d
-  rw [hray1, hray2, dist_edgePoint_edgePoint_of_abs_sub_le_half d
-      (abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩),
-    ← sub_div, abs_div, abs_of_pos hw, div_mul_cancel₀ _ hw.ne']
 
 /-- Along a shortest cycle, a parameter step of magnitude at most half the cycle length is
 isometric. -/
@@ -256,18 +193,18 @@ private theorem dist_third_dart_signed {V : Type*} (W : WeightedGraph V) [Finite
     (hd₁_fst : d₁.fst = v) (hd₂_fst : d₂.fst = v) (hd_fst : d.fst = v)
     (hd₁_ne : d₁.edge ≠ d.edge) (hd₂_ne : d₂.edge ≠ d.edge)
     {δ : ℝ} (hs₀_v : circleMap hc s₀ = vertex v)
-    (hfull₁ : ∀ r ∈ Set.Icc 0 δ, circleMap hc (s₀ - r) = rayPt W d₁ r)
-    (hfull₂ : ∀ r ∈ Set.Icc 0 δ, circleMap hc (s₀ + r) = rayPt W d₂ r)
+    (hfull₁ : ∀ r ∈ Set.Icc 0 δ, circleMap hc (s₀ - r) = dartPoint d₁ r)
+    (hfull₂ : ∀ r ∈ Set.Icc 0 δ, circleMap hc (s₀ + r) = dartPoint d₂ r)
     (hδ1 : δ ≤ W.weight d₁.edge / 2) (hδ2 : δ ≤ W.weight d₂.edge / 2)
     {s r_y : ℝ} (hs : s ∈ Set.Icc (-δ) δ)
     (hry0 : 0 ≤ r_y) (hry_le : r_y ≤ W.weight d.edge / 2) :
-    dist (circleMap hc (s₀ + s)) (rayPt W d r_y) = |s| + r_y := by
+    dist (circleMap hc (s₀ + s)) (dartPoint d r_y) = |s| + r_y := by
   rcases lt_trichotomy s 0 with hs_neg | rfl | hs_pos
   · rw [show s₀ + s = s₀ - (-s) by ring, hfull₁ (-s) ⟨by linarith, by linarith [hs.1]⟩,
-      dist_rayPt_of_edge_ne W (hd₁_fst.trans hd_fst.symm) hd₁_ne
+      dist_dartPoint_of_edge_ne (hd₁_fst.trans hd_fst.symm) hd₁_ne
         (by linarith) (by linarith [hs.1]) hry0 hry_le, abs_of_neg hs_neg]
-  · rw [add_zero, hs₀_v, abs_zero, zero_add, dist_vertex_rayPt W hd_fst hry0 hry_le]
-  · rw [hfull₂ s ⟨hs_pos.le, hs.2⟩, dist_rayPt_of_edge_ne W (hd₂_fst.trans hd_fst.symm) hd₂_ne
+  · rw [add_zero, hs₀_v, abs_zero, zero_add, dist_vertex_dartPoint hd_fst hry0 hry_le]
+  · rw [hfull₂ s ⟨hs_pos.le, hs.2⟩, dist_dartPoint_of_edge_ne (hd₂_fst.trans hd_fst.symm) hd₂_ne
       hs_pos.le (by linarith [hs.2]) hry0 hry_le, abs_of_pos hs_pos]
 
 /-- Open interval union-decomposition on a circle: if `R_left, R_right : Set ℝ` are disjoint open
@@ -377,48 +314,54 @@ private theorem half_step_third_dart_bound
     (hra_le : r_a ≤ δ) (hry_ra : r_y ≤ r_a) (hrb_le : r_b ≤ δ) (hry_rb : r_y ≤ r_b)
     {f : (Fin 2 → MetricGraph W) → MetricGraph W}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam_b' : f ![rayPt W d_b (3 / 4 * r_y), rayPt W d_b (3 / 4 * r_y)] =
-      rayPt W d_b (3 / 4 * r_y))
-    (hy_eq : f ![rayPt W d_a r_a, rayPt W d_b r_b] = rayPt W d r_y) :
-    dist (rayPt W d_a (3 / 4 * r_y))
-      (f ![rayPt W d_a (3 / 4 * r_y), rayPt W d_b (3 / 4 * r_y)]) ≤ 1 / 4 * r_y := by
-  set r' := 3 / 4 * r_y
+    (hf_unam_b' : f ![dartPoint d_b (3 / 4 * r_y), dartPoint d_b (3 / 4 * r_y)] =
+      dartPoint d_b (3 / 4 * r_y))
+    (hy_eq : f ![dartPoint d_a r_a, dartPoint d_b r_b] = dartPoint d r_y) :
+    dist (dartPoint d_a (3 / 4 * r_y))
+      (f ![dartPoint d_a (3 / 4 * r_y), dartPoint d_b (3 / 4 * r_y)]) ≤ 1 / 4 * r_y := by
+  set r' := 3 / 4 * r_y with hr'_def
   have hr'0 : 0 < r' := by positivity
-  have hr'_def : r' = 3 / 4 * r_y := rfl
-  let a := rayPt W d_a r_a; let b := rayPt W d_b r_b; let y := rayPt W d r_y
-  let a' := rayPt W d_a r'; let b' := rayPt W d_b r'
-  let y₂ := f ![a, b']; let y' := f ![a', b']
+  let a := dartPoint d_a r_a
+  let b := dartPoint d_b r_b
+  let y := dartPoint d r_y
+  let a' := dartPoint d_a r'
+  let b' := dartPoint d_b r'
+  let y₂ := f ![a, b']
+  let y' := f ![a', b']
   have hne_d {d₁ d₂ : W.graph.Dart} (h1 : d₁.fst = v) (h2 : d₂.fst = v) (hne : d₁.edge ≠ d₂.edge)
       {x₁ x₂ : ℝ} (hx10 : 0 ≤ x₁) (hx1 : x₁ ≤ 4 * δ) (hx20 : 0 ≤ x₂) (hx2 : x₂ ≤ 4 * δ) :
-      dist (rayPt W d₁ x₁) (rayPt W d₂ x₂) = x₁ + x₂ :=
-    dist_rayPt_of_edge_ne W (h1.trans h2.symm) hne hx10 (by linarith [hδ_w d₁]) hx20
+      dist (dartPoint d₁ x₁) (dartPoint d₂ x₂) = x₁ + x₂ :=
+    dist_dartPoint_of_edge_ne (h1.trans h2.symm) hne hx10 (by linarith [hδ_w d₁]) hx20
       (by linarith [hδ_w d₂])
   have hsame_d (d₁ : W.graph.Dart) {x₁ x₂ : ℝ} (hx10 : 0 ≤ x₁) (hx1 : x₁ ≤ 4 * δ)
       (hx20 : 0 ≤ x₂) (hx2 : x₂ ≤ 4 * δ) :
-      dist (rayPt W d₁ x₁) (rayPt W d₁ x₂) = |x₁ - x₂| :=
-    dist_rayPt_same W d₁ hx10 (by linarith [hδ_w d₁]) hx20 (by linarith [hδ_w d₁])
+      dist (dartPoint d₁ x₁) (dartPoint d₁ x₂) = |x₁ - x₂| :=
+    dist_dartPoint_same d₁ hx10 (by linarith [hδ_w d₁]) hx20 (by linarith [hδ_w d₁])
   have hby : dist b y = r_b + r_y :=
     hne_d hb_fst hd_fst hbd (by linarith) (by linarith) hry_pos.le (by linarith)
   have hb'y : dist b' y = r' + r_y :=
     hne_d hb_fst hd_fst hbd hr'0.le (by linarith) hry_pos.le (by linarith)
   have hbb' : dist b b' = r_b - r' := by
     rw [hsame_d d_b (by linarith) (by linarith) hr'0.le (by linarith), abs_of_nonneg (by linarith)]
-  have hsp_b : dist b y ≤ dist b y₂ := by have h := sp_pair_right hf_sp a b b'; rwa [hy_eq] at h
-  have hsp_b' : dist b' y₂ ≤ dist b' y := by have h := sp_pair_right hf_sp a b' b; rwa [hy_eq] at h
+  have hsp_b : dist b y ≤ dist b y₂ := by
+    simpa only [a, b, y, hy_eq] using sp_pair_right hf_sp a b b'
+  have hsp_b' : dist b' y₂ ≤ dist b' y := by
+    simpa only [a, b, y, hy_eq] using sp_pair_right hf_sp a b' b
   have hby2 : dist b y₂ = r_b + r_y := by linarith [dist_triangle b b' y₂]
   have hb'y2 : dist b' y₂ = r' + r_y := by linarith [dist_triangle b b' y₂]
   have hvb' : dist (vertex v : MetricGraph W) b' = r' :=
-    dist_vertex_rayPt W hb_fst hr'0.le (by linarith [hδ_w d_b])
+    dist_vertex_dartPoint hb_fst hr'0.le (by linarith [hδ_w d_b])
   have hvy2_le : dist (vertex v : MetricGraph W) y₂ ≤ 3 * δ := by
     linarith [dist_triangle (vertex v : MetricGraph W) b' y₂]
   rcases eq_vertex_or_edgePoint_of_dist_vertex_lt (v := v) (p := y₂)
       (fun u hu => by linarith [hδ_v v u hu.symm]) with
     hv_eq | ⟨d₂, t₂, hd₂_fst, ht20, _, hy2_eq, hvy2_eq⟩
-  · rw [hv_eq, _root_.dist_comm, hvb'] at hb'y2; linarith
+  · rw [hv_eq, _root_.dist_comm, hvb'] at hb'y2
+    linarith
   let r₂ := (t₂ : ℝ) * W.weight d₂.edge
   have hr2_pos : 0 < r₂ := mul_pos ht20 (W.dart_weight_pos d₂)
   have hr2_le : r₂ ≤ 3 * δ := hvy2_eq.symm.trans_le hvy2_le
-  have hy2_ray : y₂ = rayPt W d₂ r₂ := hy2_eq.trans (edgePoint_eq_rayPt W d₂ t₂)
+  have hy2_ray : y₂ = dartPoint d₂ r₂ := hy2_eq.trans (edgePoint_eq_dartPoint d₂ t₂)
   have hd2_ne_db : d₂.edge ≠ d_b.edge := fun heq => by
     obtain rfl := dart_eq_of_edge_eq_of_fst_eq heq (hd₂_fst.trans hb_fst.symm)
     have h1 : |r' - r₂| = r' + r_y := by
@@ -447,10 +390,11 @@ private theorem half_step_third_dart_bound
       rw [hsame_d d_a (by linarith) (by linarith) hr'0.le (by linarith),
         abs_of_nonneg (by linarith)]
     have ha'b' : dist a' b' = 3 / 2 * r_y := by
-      rw [hne_d ha_fst hb_fst hab hr'0.le (by linarith) hr'0.le (by linarith)]; linarith
+      rw [hne_d ha_fst hb_fst hab hr'0.le (by linarith) hr'0.le (by linarith)]
+      linarith
     have hsp_a : dist a y₂ ≤ dist a y' := sp_pair_left hf_sp a b' a'
     have hsp_a' : dist a' y' ≤ dist a' b' := by
-      have h := sp_pair_left hf_sp a' b' b'; rwa [hf_unam_b'] at h
+      simpa only [b', hf_unam_b'] using sp_pair_left hf_sp a' b' b'
     linarith [dist_triangle a a' y']
 
 /-- Two-agent strategyproofness and unanimity keep `f ![c (s₀ + sa), c (s₀ + sb)]` within
@@ -469,8 +413,10 @@ private theorem dist_outcome_le_circle
         (f ![circleMap hs.1 (s₀ + sa), circleMap hs.1 (s₀ + sb)]) ≤ |sa - sb| ∧
       dist (circleMap hs.1 s₀)
         (f ![circleMap hs.1 (s₀ + sa), circleMap hs.1 (s₀ + sb)]) ≤ 3 * δ := by
-  set a := circleMap hs.1 (s₀ + sa); set b := circleMap hs.1 (s₀ + sb)
-  have h1 := abs_le.mpr hsa; have h2 := abs_le.mpr hsb
+  set a := circleMap hs.1 (s₀ + sa)
+  set b := circleMap hs.1 (s₀ + sb)
+  have h1 := abs_le.mpr hsa
+  have h2 := abs_le.mpr hsb
   have hdab : dist a b = |sa - sb| := by
     rw [show b = circleMap hs.1 ((s₀ + sa) + (sb - sa)) by dsimp only [b]; congr 1; ring,
       dist_circleMap_add_eq_abs hs (s₀ + sa) (sb - sa)
@@ -499,7 +445,8 @@ private theorem mem_image_Icc_of_dist_le_circle
     rw [show s₀ + r = (s₀ + s) + (r - s) by ring]
     exact dist_circleMap_add_eq_abs hs (s₀ + s) (r - s)
       (by linarith [abs_le.mpr hs', abs_sub r s, abs_nonneg s, hr, hδL])
-  rw [hdist sa hsa, abs_le] at hay; rw [hdist sb hsb, abs_le] at hby
+  rw [hdist sa hsa, abs_le] at hay
+  rw [hdist sb hsb, abs_le] at hby
   rcases le_total sa sb with h | h
   · rw [abs_of_nonpos (sub_nonpos.mpr h)] at hay hby
     exact ⟨r, ⟨by linarith [hsa.1], by linarith [hsb.2]⟩, rfl⟩
@@ -555,19 +502,19 @@ private theorem third_dart_contra
     {δ r_y sa sb : ℝ}
     (hδ_w : ∀ d' : W.graph.Dart, 16 * δ ≤ W.weight d'.edge)
     (hδ_v : ∀ u w : V, u ≠ w → 16 * δ ≤ dist (vertex u : MetricGraph W) (vertex w))
-    (hfull₁ : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ - r) = rayPt W d₁ r)
-    (hfull₂ : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ + r) = rayPt W d₂ r)
+    (hfull₁ : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ - r) = dartPoint d₁ r)
+    (hfull₂ : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ + r) = dartPoint d₂ r)
     {g : (Fin 2 → MetricGraph W) → MetricGraph W}
     (hg_sp : (Mechanism.deterministic g).IsStrategyProof)
     (hg_unam : ∀ p ∈ Set.range (circleMap hs.1), g (fun _ => p) = p)
     (hry_pos : 0 < r_y) (hsa : sa ∈ Set.Icc (-δ) 0) (hsb : sb ∈ Set.Icc 0 δ)
     (hry_a : r_y ≤ -sa) (hry_b : r_y ≤ sb)
-    (hgy : g ![circleMap hs.1 (s₀ + sa), circleMap hs.1 (s₀ + sb)] = rayPt W d r_y) : False := by
+    (hgy : g ![circleMap hs.1 (s₀ + sa), circleMap hs.1 (s₀ + sb)] = dartPoint d r_y) : False := by
   have hry_le : r_y ≤ δ := by linarith [hsa.1]
-  have ha_eq : circleMap hs.1 (s₀ + sa) = rayPt W d₁ (-sa) := by
+  have ha_eq : circleMap hs.1 (s₀ + sa) = dartPoint d₁ (-sa) := by
     rw [show s₀ + sa = s₀ - (-sa) by ring]
     exact hfull₁ (-sa) ⟨by linarith [hsa.2], by linarith [hsa.1]⟩
-  have hy_eq : g ![rayPt W d₁ (-sa), rayPt W d₂ sb] = rayPt W d r_y := by
+  have hy_eq : g ![dartPoint d₁ (-sa), dartPoint d₂ sb] = dartPoint d r_y := by
     rwa [← ha_eq, ← hfull₂ sb hsb]
   have hb1 := half_step_third_dart_bound W hd₁_fst hd₂_fst hd_fst hd₁₂ hd₂_ne hδ_w hδ_v
     hry_pos hry_le (by linarith [hsa.1]) hry_a hsb.2 hry_b hg_sp
@@ -579,13 +526,14 @@ private theorem third_dart_contra
     hry_pos hry_le hsb.2 hry_b (by linarith [hsa.1]) hry_a (swap_isStrategyProof hg_sp)
     (by rw [pair_const, ← hfull₁ (3 / 4 * r_y) ⟨by positivity, by linarith⟩]
         exact swap_unam hg_unam _ ⟨_, rfl⟩) hy_eq
-  have h12 : dist (rayPt W d₁ (3 / 4 * r_y)) (rayPt W d₂ (3 / 4 * r_y)) = 3 / 2 * r_y := by
-    rw [dist_rayPt_of_edge_ne W (hd₁_fst.trans hd₂_fst.symm) hd₁₂ (by positivity)
-      (by linarith [hδ_w d₁]) (by positivity) (by linarith [hδ_w d₂])]; ring
+  have h12 : dist (dartPoint d₁ (3 / 4 * r_y)) (dartPoint d₂ (3 / 4 * r_y)) = 3 / 2 * r_y := by
+    rw [dist_dartPoint_of_edge_ne (hd₁_fst.trans hd₂_fst.symm) hd₁₂ (by positivity)
+      (by linarith [hδ_w d₁]) (by positivity) (by linarith [hδ_w d₂])]
+    ring
   dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hb2
-  rw [_root_.dist_comm (rayPt W d₂ (3 / 4 * r_y))] at hb2
-  linarith [dist_triangle (rayPt W d₁ (3 / 4 * r_y))
-    (g ![rayPt W d₁ (3 / 4 * r_y), rayPt W d₂ (3 / 4 * r_y)]) (rayPt W d₂ (3 / 4 * r_y))]
+  rw [_root_.dist_comm (dartPoint d₂ (3 / 4 * r_y))] at hb2
+  linarith [dist_triangle (dartPoint d₁ (3 / 4 * r_y))
+    (g ![dartPoint d₁ (3 / 4 * r_y), dartPoint d₂ (3 / 4 * r_y)]) (dartPoint d₂ (3 / 4 * r_y))]
 
 section LocalCycle
 
@@ -625,14 +573,12 @@ private theorem local_invariance_vertex
   have hδ_v (u w : V) (huw : u ≠ w) : 16 * δ ≤ dist (vertex u : MetricGraph W) (vertex w) := by
     linarith [(hδ_r.trans (min_le_right _ _)).trans (min_le_right _ _), hvmin u w huw]
   have hfull := circleMap_eq_edgePoint_of_vertex hs.1 hδ₁ hmap
-  have hr1 : ∀ r ∈ Set.Icc 0 (3 * δ), circleMap hs.1 (s₀ - r) = rayPt W d₁ r := fun r hr => by
-    obtain ⟨h0, h1, _, hray⟩ :=
-      rayPt_eq_edgePoint_of_le_half W d₁ hr.1 (by linarith [hδ_w d₁, hr.2])
-    simpa only [div_mul_cancel₀ _ (W.dart_weight_pos d₁).ne', ← hray] using hfull.1 ⟨_, h0, h1⟩
-  have hr2 : ∀ r ∈ Set.Icc 0 (3 * δ), circleMap hs.1 (s₀ + r) = rayPt W d₂ r := fun r hr => by
-    obtain ⟨h0, h1, _, hray⟩ :=
-      rayPt_eq_edgePoint_of_le_half W d₂ hr.1 (by linarith [hδ_w d₂, hr.2])
-    simpa only [div_mul_cancel₀ _ (W.dart_weight_pos d₂).ne', ← hray] using hfull.2 ⟨_, h0, h1⟩
+  have hr1 : ∀ r ∈ Set.Icc 0 (3 * δ), circleMap hs.1 (s₀ - r) = dartPoint d₁ r := fun r hr => by
+    rw [dartPoint_eq_edgePoint d₁ hr.1 (by linarith [hδ_w d₁, hr.2]), ← hfull.1]
+    simp only [div_mul_cancel₀ _ (W.dart_weight_pos d₁).ne']
+  have hr2 : ∀ r ∈ Set.Icc 0 (3 * δ), circleMap hs.1 (s₀ + r) = dartPoint d₂ r := fun r hr => by
+    rw [dartPoint_eq_edgePoint d₂ hr.1 (by linarith [hδ_w d₂, hr.2]), ← hfull.2]
+    simp only [div_mul_cancel₀ _ (W.dart_weight_pos d₂).ne']
   refine ⟨δ, hδ_pos, hδL, fun sa hsa sb hsb => ?_⟩
   obtain ⟨hda_y, hdb_y, hvy_3⟩ := dist_outcome_le_circle W hs hf_sp hf_unam hδL hsa hsb
   set y := f ![circleMap hs.1 (s₀ + sa), circleMap hs.1 (s₀ + sb)]
@@ -644,7 +590,7 @@ private theorem local_invariance_vertex
   let r_y := (t : ℝ) * W.weight d.edge
   have hry_pos : 0 < r_y := mul_pos ht0 (W.dart_weight_pos d)
   have hry_3 : r_y ≤ 3 * δ := hvy_eq.symm.trans_le hvy_3
-  have hy_ray : y = rayPt W d r_y := hy_eq.trans (edgePoint_eq_rayPt W d t)
+  have hy_ray : y = dartPoint d r_y := hy_eq.trans (edgePoint_eq_dartPoint d t)
   have on_cycle (r : ℝ) (hr : |r| ≤ 3 * δ) (hcm : y = circleMap hs.1 (s₀ + r)) :
       y ∈ (fun r => circleMap hs.1 (s₀ + r)) '' Set.Icc (-δ) δ :=
     hcm ▸ mem_image_Icc_of_dist_le_circle W hs hδL hsa hsb hr (hcm ▸ hda_y) (hcm ▸ hdb_y)
@@ -657,16 +603,17 @@ private theorem local_invariance_vertex
       exact on_cycle r_y (by rw [abs_of_pos hry_pos]; exact hry_3)
         (hy_ray.trans (hr2 r_y ⟨hry_pos.le, hry_3⟩).symm)
     · exfalso
-      have hfull1' : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ - r) = rayPt W d₁ r :=
+      have hfull1' : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ - r) = dartPoint d₁ r :=
         fun r hr => hr1 r ⟨hr.1, by linarith [hr.2]⟩
-      have hfull2' : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ + r) = rayPt W d₂ r :=
+      have hfull2' : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ + r) = dartPoint d₂ r :=
         fun r hr => hr2 r ⟨hr.1, by linarith [hr.2]⟩
       have hdist_r (s : ℝ) (hs' : s ∈ Set.Icc (-δ) δ) :
           dist (circleMap hs.1 (s₀ + s)) y = |s| + r_y :=
         hy_ray ▸ dist_third_dart_signed W hs.1 hd₁_fst hd₂_fst hd_fst (Ne.symm h1) (Ne.symm h2)
           hs₀_v hfull1' hfull2' (by linarith [hδ_w d₁]) (by linarith [hδ_w d₂]) hs'
           hry_pos.le (by linarith [hδ_w d])
-      rw [hdist_r sa hsa] at hda_y; rw [hdist_r sb hsb] at hdb_y
+      rw [hdist_r sa hsa] at hda_y
+      rw [hdist_r sb hsb] at hdb_y
       rcases le_or_gt 0 sa with hsa0 | hsa0 <;> rcases le_or_gt 0 sb with hsb0 | hsb0
       · rcases abs_cases (sa - sb) with ⟨_, _⟩ | ⟨_, _⟩ <;>
           linarith [abs_of_nonneg hsa0, abs_of_nonneg hsb0]
@@ -741,7 +688,8 @@ private theorem local_moulin_circle (s₀ : ℝ) :
       (by rw [hsub]; linarith [hδL, walkLength_pos_of_not_nil hs.1.not_nil]), hsub]
   have hrange : ∀ x : Fin 2 → MetricGraph W, (∀ i, x i ∈ Set.range φ) → f x ∈ Set.range φ := by
     intro x hx
-    obtain ⟨t0, h0⟩ := hx 0; obtain ⟨t1, h1⟩ := hx 1
+    obtain ⟨t0, h0⟩ := hx 0
+    obtain ⟨t1, h1⟩ := hx 1
     have hx_eq : x = ![circleMap hs.1 (s₀ + ((t0 : ℝ) - δ)),
         circleMap hs.1 (s₀ + ((t1 : ℝ) - δ))] := by
       ext i; fin_cases i
@@ -931,47 +879,6 @@ private theorem edgePoint_at_cycle_vertex_cases
         exact hs.dist_circleMap_lt_dist_edgePoint hv'_sup hd'_fst hnot t' ht'0
           (mul_lt_of_lt_one_left (W.dart_weight_pos d') ht'1) hsum
 
-/-- When two interior points `edgePoint d t` and `edgePoint d' t'` on distinct edges are closer
-than every distinct pair of vertices, they can be re-oriented as rays emerging from a shared
-endpoint `v` of `d` whose combined offsets are at most `η'`. -/
-private theorem exists_shared_vertex_of_dist_edgePoint_le
-    {d d' : W.graph.Dart} (hde : d.edge ≠ d'.edge) {t t' : unitInterval}
-    (ht'0 : 0 < (t' : ℝ)) (ht'1 : (t' : ℝ) < 1) {η' : ℝ}
-    (hη_v : ∀ u w : V, u ≠ w → η' < dist (vertex u : MetricGraph W) (vertex w))
-    (hd_le : dist (edgePoint d t) (edgePoint d' t') ≤ η') :
-    ∃ (d₀ d'' : W.graph.Dart) (t₀ t'' : unitInterval),
-      ((d₀ = d ∧ t₀ = t) ∨ (d₀ = d.symm ∧ t₀ = unitInterval.symm t)) ∧
-      d''.fst = d₀.fst ∧ d''.edge = d'.edge ∧
-      0 < (t'' : ℝ) ∧ (t'' : ℝ) < 1 ∧ edgePoint d'' t'' = edgePoint d' t' ∧
-      (t₀ : ℝ) * W.weight d₀.edge + (t'' : ℝ) * W.weight d''.edge ≤ η' := by
-  rw [dist_edgePoint_edgePoint_of_edge_ne hde, min_le_iff, min_le_iff, min_le_iff] at hd_le
-  have hwd' := (W.dart_weight_pos d').le
-  have hmatch {x x' : V} {p q : ℝ} (_ : 0 ≤ p) (_ : 0 ≤ q)
-      (h : p + W.graph.vertexDist W.weight x x' + q ≤ η') : x' = x ∧ p + q ≤ η' := by
-    obtain rfl : x = x' := by
-      by_contra hne; have hv := hη_v x x' hne; rw [dist_vertex] at hv; linarith
-    rw [vertexDist_self W.weight_nonneg, add_zero] at h; exact ⟨rfl, h⟩
-  suffices ∀ (d₀ : W.graph.Dart) (t₀ : unitInterval),
-      ((d₀ = d ∧ t₀ = t) ∨ (d₀ = d.symm ∧ t₀ = unitInterval.symm t)) →
-      ((t₀ : ℝ) * W.weight d₀.edge + W.graph.vertexDist W.weight d₀.fst d'.fst +
-          (t' : ℝ) * W.weight d'.edge ≤ η' ∨
-        (t₀ : ℝ) * W.weight d₀.edge + W.graph.vertexDist W.weight d₀.fst d'.snd +
-          (1 - (t' : ℝ)) * W.weight d'.edge ≤ η') → _ by
-    rcases hd_le with h | h
-    · exact this d t (Or.inl ⟨rfl, rfl⟩) h
-    · exact this d.symm (unitInterval.symm t) (Or.inr ⟨rfl, rfl⟩)
-        (by simpa only [unitInterval.coe_symm_eq, Dart.edge_symm,
-          show d.symm.fst = d.snd from rfl] using h)
-  intro d₀ t₀ hd₀ hdis
-  have h0 : 0 ≤ (t₀ : ℝ) * W.weight d₀.edge := mul_nonneg t₀.property.1 (W.dart_weight_pos d₀).le
-  rcases hdis with h | h
-  · obtain ⟨hfst, hsum⟩ := hmatch h0 (mul_nonneg ht'0.le hwd') h
-    exact ⟨d₀, d', t₀, t', hd₀, hfst, rfl, ht'0, ht'1, rfl, hsum⟩
-  · obtain ⟨hfst, hsum⟩ := hmatch h0 (mul_nonneg (sub_nonneg.mpr ht'1.le) hwd') h
-    exact ⟨d₀, d'.symm, t₀, unitInterval.symm t', hd₀, hfst, Dart.edge_symm d',
-      sub_pos.mpr ht'1, sub_lt_self 1 ht'0, edgePoint_symm d' t',
-      by simpa only [unitInterval.coe_symm_eq, Dart.edge_symm] using hsum⟩
-
 /-! ### Extension steps along vertices and edge interiors -/
 
 section ExtendDir
@@ -1036,8 +943,11 @@ private theorem extend_dir_interior_off_dart {η' s : ℝ} (hη' : η' ∈ Set.I
     (hdby : dist (circleMap hs.1 (s + σ * (R + η'))) (edgePoint d'' t'') ≤ R + η')
     (hdb0y : R ≤ dist (circleMap hs.1 (s + σ * R)) (edgePoint d'' t''))
     (hoff_sum : (t₀ : ℝ) * W.weight d₀.edge + (t'' : ℝ) * W.weight d''.edge ≤ η') : False := by
-  let off_a := (t₀ : ℝ) * W.weight d₀.edge; let r_y := (t'' : ℝ) * W.weight d''.edge
-  let r := R + η'; let a := circleMap hs.1 s; let b := circleMap hs.1 (s + σ * r)
+  let off_a := (t₀ : ℝ) * W.weight d₀.edge
+  let r_y := (t'' : ℝ) * W.weight d''.edge
+  let r := R + η'
+  let a := circleMap hs.1 s
+  let b := circleMap hs.1 (s + σ * r)
   have hpos_a : 0 < off_a := mul_pos ht0 (W.dart_weight_pos d₀)
   have hpos_y : 0 < r_y := mul_pos ht''0 (W.dart_weight_pos d'')
   have hdir : s_v = s + σ * off_a ∨ s = s_v + σ * off_a := by
@@ -1052,14 +962,15 @@ private theorem extend_dir_interior_off_dart {η' s : ℝ} (hη' : η' ∈ Set.I
       · exact hR_Icc (r - off_a) ⟨by linarith [hη'.1, hη'.2], hle⟩ s_v
       · simpa only [add_sub_cancel] using hvert s_v d₀.fst hs_v_cm (r - off_a - R)
           ⟨by linarith, by dsimp only [r]; linarith [hη'.2]⟩
-    have hsp := sp_pair_left hf_sp a b (vertex d₀.fst); rw [hfb_v, hy_eq] at hsp
+    have hsp := sp_pair_left hf_sp a b (vertex d₀.fst)
+    rw [hfb_v, hy_eq] at hsp
     have hda_v : dist a (vertex d₀.fst : MetricGraph W) = off_a := by
       rw [← hs_v_cm, h_fwd]
       exact dist_circleMap_add_mul_dir hs hσ s off_a hpos_a.le (by linarith [hη'.2])
     have hda_y : dist a (edgePoint d'' t'') = off_a + r_y := by
       change dist (circleMap hs.1 s) _ = off_a + r_y
-      rw [ha_ep, edgePoint_eq_rayPt W d₀ t₀, edgePoint_eq_rayPt W d'' t'',
-        dist_rayPt_of_edge_ne W hfst.symm hne hpos_a.le
+      rw [ha_ep, edgePoint_eq_dartPoint d₀ t₀, edgePoint_eq_dartPoint d'' t'',
+        dist_dartPoint_of_edge_ne hfst.symm hne hpos_a.le
           (by linarith [hη_w d₀, hη'.2]) hpos_y.le (by linarith [hη_w d'', hη'.2])]
     linarith
   · have hbv : dist (vertex d₀.fst : MetricGraph W) b = off_a + r := by
@@ -1148,16 +1059,19 @@ private theorem extend_dir_step_interior {η' s : ℝ}
         (by linarith [hη'.2]) (by rw [heq_cm, show s + (ρ + k * L) = (s + ρ) + k * L by ring,
           circleMap_add_int_mul hs.1]) hdby_ep hdb0y_ep
     · exfalso
-      obtain ⟨d₀, d'', t₀, t'', hd₀, hfst, hed, ht''0, ht''1, hd''_eq, hsum⟩ :=
-        exists_shared_vertex_of_dist_edgePoint_le W (Ne.symm hde)
-          (t := ⟨t, ht0.le, ht1.le⟩) (t' := t') ht'0 ht'1
+      obtain ⟨d₀, d'', t₀, t'', hd₀, hd'', _, hd''_eq, _, hed, hfst, hsum⟩ :=
+        exists_reorient_of_dist_edgePoint_le (Ne.symm hde)
+          (t₁ := ⟨t, ht0.le, ht1.le⟩) (t₂ := t')
           (fun u w huw => by linarith [hη_v u w huw, hη'.2]) (ha_ep ▸ hdu)
+      have ⟨ht''0, ht''1⟩ : 0 < (t'' : ℝ) ∧ (t'' : ℝ) < 1 := by
+        rcases hd'' with ⟨_, rfl⟩ | ⟨_, rfl⟩
+        exacts [⟨ht'0, ht'1⟩, ⟨sub_pos.mpr ht'1, sub_lt_self 1 ht'0⟩]
       rcases hd₀ with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact extend_dir_interior_off_dart W hs hσ hR_le hη_pos hη_R hη_L hf_sp hη_w hR_Icc
-          hvert hη' (hed ▸ Ne.symm hde) hfst ht0 ht1 ht''0 ht''1 hfst_cm ha_ep (Or.inr rfl)
+          hvert hη' (hed ▸ Ne.symm hde) hfst.symm ht0 ht1 ht''0 ht''1 hfst_cm ha_ep (Or.inr rfl)
           (hy_orig.trans hd''_eq.symm) (hd''_eq ▸ hdby_ep) (hd''_eq ▸ hdb0y_ep) hsum
       · exact extend_dir_interior_off_dart W hs hσ hR_le hη_pos hη_R hη_L hf_sp hη_w hR_Icc
-          hvert hη' (by simpa only [Dart.edge_symm, hed] using Ne.symm hde) hfst
+          hvert hη' (by simpa only [Dart.edge_symm, hed] using Ne.symm hde) hfst.symm
           (sub_pos.mpr ht1) (sub_lt_self 1 ht0) ht''0 ht''1 hsnd_cm
           (ha_ep.trans (edgePoint_symm d ⟨t, ht0.le, ht1.le⟩).symm)
           (Or.inl (by simp only [unitInterval.coe_symm_eq, Dart.edge_symm]))
@@ -1218,8 +1132,10 @@ private theorem extend_dir_half
         (f ![circleMap hs.1 s, circleMap hs.1 (s + σ * (R + η'))]) ≤ R + η' ∧
       R ≤ dist (circleMap hs.1 (s + σ * R))
         (f ![circleMap hs.1 s, circleMap hs.1 (s + σ * (R + η'))]) := by
-    let a := circleMap hs.1 s; let b := circleMap hs.1 (s + σ * (R + η'))
-    let a₁ := circleMap hs.1 (s + σ * η'); let b₀ := circleMap hs.1 (s + σ * R)
+    let a := circleMap hs.1 s
+    let b := circleMap hs.1 (s + σ * (R + η'))
+    let a₁ := circleMap hs.1 (s + σ * η')
+    let b₀ := circleMap hs.1 (s + σ * R)
     refine ⟨?_, ?_, ?_⟩
     · have hfa1 : f ![a₁, b] = a₁ := by
         dsimp only [b]; rw [← show (s + σ * η') + σ * R = s + σ * (R + η') by ring]
@@ -1460,7 +1376,8 @@ private theorem isDecisiveOn_inter {ι : Type*} [Finite ι] [DecidableEq ι] {f 
     IsDecisiveOn C f (S₁ ∩ S₂) := by
   let _ := Fintype.ofFinite ι
   intro a ha b hb
-  let P₂ := S₁ \ S₂; let P₃ := S₁ ∩ S₂
+  let P₂ := S₁ \ S₂
+  let P₃ := S₁ ∩ S₂
   let g (y : Fin 2 → G) := f fun i => if i ∈ P₂ then y 0 else if i ∈ P₃ then y 1 else b
   have hg_sp : (Mechanism.deterministic g).IsStrategyProof :=
     restrictTwo_isStrategyProof hf_sp
