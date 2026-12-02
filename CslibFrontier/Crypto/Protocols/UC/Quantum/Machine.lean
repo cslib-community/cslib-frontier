@@ -19,8 +19,8 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 A quantum machine `QMachine O LI I LE E` is a `Machine I E` with a private register of wires `O`
 and ports that lend wires. A call of the export `q` lends `LE q` wires of the caller; the activation
 acts on its own wires and the lent ones (`O ⊕ LE q`), and its call of the import `i` lends `LI i` of
-them. A classical port lends `Empty`, and a classical machine is a machine with `O = Empty` whose
-imports lend nothing (`QMachine.ofMachine`).
+them. A classical port lends `Empty`. A lifted classical machine (`QMachine.ofMachine`) has
+`O = Empty`, its imports lend nothing, and it ignores the wires it is lent.
 
 A quantum machine placed below a caller with wires `WC` is an ordinary cslib `Machine`
 (`QMachine.host`): the caller's device calls pass through, and a call lending `e` runs the

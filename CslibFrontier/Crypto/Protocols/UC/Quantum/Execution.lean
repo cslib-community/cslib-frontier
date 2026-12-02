@@ -136,7 +136,8 @@ variable (n : ℕ) (In Out NetQ NetR AdvQ AdvR : Type)
 /-- An `n`-party protocol, as `Protocol`: for every security parameter and set of corrupted
 parties, a closed quantum machine with register `O κ`, a party port and a network port. A call of
 the party port's `(i, x)` lends `LP κ (i, x)` wires, a call of the network port's `q` lends
-`LN κ q` wires. A classical protocol is the case `O = Empty` (`Protocol.toQ`).
+`LN κ q` wires. A lifted classical protocol (`Protocol.toQ`) has `O = Empty` and ignores the
+wires it is lent.
 
 The register `O κ` belongs to the protocol's machine as a whole, as the state of a `Protocol`
 does: every activation, whichever party or network query it answers, may act on all of `O κ`.
@@ -176,8 +177,8 @@ end Participants
 inputs and backdoor queries answered by programs over the device of the wires their calls lend. A
 call of party `i` with input `x` lends `LP κ (i, x)` wires, a backdoor query `q` lends `LB κ q`
 wires; the functionality may act on them during the call, by unitaries and computational-basis
-measurements. It has no register: it keeps no quantum state between calls. A classical ideal
-functionality is the case that never acts on the lent wires (`IdealFunctionality.toQ`). -/
+measurements. It has no register: it keeps no quantum state between calls. A lifted classical
+ideal functionality (`IdealFunctionality.toQ`) never acts on the lent wires. -/
 structure QIdealFunctionality (n : ℕ) (In Out BackQ BackR : Type) (LP : ℕ → Fin n × In → Type)
     (LB : ℕ → BackQ → Type) : Type 1 where
   /-- The private classical state. -/
