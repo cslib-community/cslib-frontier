@@ -122,11 +122,11 @@ example (left right : Bool) :
 -- Both dimensions and both entire raw words vary with the input.
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ × List Bool × List Bool => decryptSerialized p.1 p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encUnary (encPair encUnary (encPair encBits encBits))) encBool := by fun_prop
+    (encProd encUnary (encProd encUnary (encProd encBits encBits))) encBool := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ × List Bool × List Bool => nandSerialized p.1 p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encUnary (encPair encUnary (encPair encBits encBits))) encBits := by fun_prop
+    (encProd encUnary (encProd encUnary (encProd encBits encBits))) encBits := by fun_prop
 
 private noncomputable def completeClient (p : ℕ × ℕ × ℕ × ℕ × Bool × Bool) : ProbComp Bool := do
   let keys ← LWE.keyGenSerialized p.1 p.2.1 p.2.2.1 p.2.2.2.1
@@ -135,8 +135,8 @@ private noncomputable def completeClient (p : ℕ × ℕ × ℕ × ℕ × Bool �
   return decryptSerialized p.1 p.2.2.1 keys.2 (nandSerialized p.1 p.2.2.1 left right)
 
 example : IsPPTOn
-    (encPair encUnary (encPair encUnary (encPair encUnary
-      (encPair encUnary (encPair encBool encBool))))) encBool completeClient := by
+    (encProd encUnary (encProd encUnary (encProd encUnary
+      (encProd encUnary (encProd encBool encBool))))) encBool completeClient := by
   unfold completeClient
   ppt
 

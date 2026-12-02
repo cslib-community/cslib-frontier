@@ -44,8 +44,10 @@ Behavioral regressions and word-model boundary checks covering (#8377):
    that both real and ideal executions return the same `CRSTriple` across corrupted parties `0`,
    `1`, and the backdoor with probability `1`.
 
-Honest-committer DDH hiding (`0 ∉ C`), commitment-specific strict-PPT word-model certificates, and
-asymptotic `Computational.EmulatesOn` composition are follow-up work under #8377.
+The concrete honest-committer DDH advantage bound (`0 ∉ C`) and `fixedCRSRun` live in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security`; commitment-specific
+strict-PPT word-model certificates (including `fixedCRSRun`) and asymptotic
+`Computational.EmulatesOn` composition remain tracked under #5293 and #8377.
 -/
 
 public section

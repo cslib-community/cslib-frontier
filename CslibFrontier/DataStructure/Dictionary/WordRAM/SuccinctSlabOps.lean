@@ -331,15 +331,14 @@ theorem demoteSlabProg_tot_eq {U V w n_max h_space base b : ℕ}
 `slotOf n_max gm b (bCount n_max gm b - 1)` of the last item in a non-empty bucket `b = d.2.2`
 at `base = d.2.1` (`1 ≤ bCount n_max gm b`). -/
 @[expose]
-def lastSlotOfGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog ℕ :=
-  if dpBucketBits d.1 = 0 then do
-    let c ← readGMGenProg (d.1, (d.2.1, 0))
+def lastSlotOfGenProg : DictParams × (ℕ × ℕ) → Memory.Prog ℕ := fun (dp, (base, b)) =>
+  if dpBucketBits dp = 0 then do
+    let c ← readGMGenProg (dp, (base, 0))
     pure (c - 1)
   else do
-    let r_b ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2 + 1))
-    let t_last ← readGMGenProg
-      (d.1, (d.2.1, dpGmTailPtrBase d.1 + (d.2.2 * dpTailCap d.1 + (r_b - 1))))
-    pure (dpNMaxSubOne d.1 - t_last)
+    let r_b ← readGMGenProg (dp, (base, 4 + 3 * b + 1))
+    let t_last ← readGMGenProg (dp, (base, dpGmTailPtrBase dp + (b * dpTailCap dp + (r_b - 1))))
+    pure (dpNMaxSubOne dp - t_last)
 
 /-- `Memory.Prog` operation resolving the physical slot `slotOf n_max gm b (bCount n_max gm b - 1)`
 of the last item in a non-empty bucket `b = d.2` at `base = d.1` (`1 ≤ bCount n_max gm b`). -/
@@ -354,12 +353,11 @@ def lastSlotOfProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog �
 
 /-- Parameter-free precondition for `lastSlotOfGenProg`. -/
 @[expose]
-def LastSlotOfGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let gm := gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
-  DictEnvGen w d.1 d.2.1 ∧
-  SlotStoreInv (dpNMax d.1) gm ∧
-  d.2.2 < numBuckets (dpNMax d.1) ∧
-  1 ≤ bCount (dpNMax d.1) gm d.2.2
+def LastSlotOfGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, b)) s =>
+  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
+  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
+  1 ≤ bCount (dpNMax dp) gm b
 
 @[simp] theorem lastSlotOfGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     LastSlotOfGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
@@ -454,12 +452,8 @@ theorem realizes_lastSlotOfGen :
 
 /-- Parameter-free helper `Memory.Prog` for the multi-bucket prefix of `pushBackSlotGenProg`. -/
 @[expose]
-def pushBackTailWriteGenProg (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let dp := d.1.1.1
-  let base := d.1.1.2.1
-  let b := d.1.1.2.2
-  let q_val := d.1.2
-  let v_val := d.2
+def pushBackTailWriteGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ :=
+  fun (((dp, (base, b)), q_val), v_val) => do
   let t_new ← appendTailItemGenProg (dp, (base, b))
   let g_new := dpNMaxSubOne dp - t_new
   writeQuotGenProg (dp, ((base, g_new), q_val))
@@ -470,8 +464,9 @@ def pushBackTailWriteGenProg (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ) 
 to bucket `b = d.1.1.2` at `base = d.1.1.1`, writes `(q_val, v_val) = (d.1.2, d.2)` into its
 physical slot, and returns the updated tail count `r_b_new = gm' (gmRIdx b)`. -/
 @[expose]
-def pushBackTailWriteProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  pushBackTailWriteGenProg (((mkDictParams U V w n_max h_space, d.1.1), d.1.2), d.2)
+def pushBackTailWriteProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
+  fun ((loc, q_val), v_val) =>
+  pushBackTailWriteGenProg (((mkDictParams U V w n_max h_space, loc), q_val), v_val)
 
 @[simp] theorem pushBackTailWriteGenProg_mk (U V w n_max h_space : ℕ)
     (d1 : ℕ × ℕ) (d2 d3 : ℕ) :
@@ -605,35 +600,20 @@ theorem pushBackTailWriteProg_effect {U V w n_max h_space base b q_val v_val : �
 
 /-- Precondition for `pushBackSlotProg` in `Realizes`. -/
 @[expose]
-def PushBackSlotPre (U V w₀ n_max h_space w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ)
-    (s : Memory.State) : Prop :=
-  let base := d.1.1.1
-  let b := d.1.1.2
-  let q_val := d.1.2
-  let v_val := d.2
+def PushBackSlotPre (U V w₀ n_max h_space w : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.State → Prop :=
+  fun (((base, b), q_val), v_val) s =>
   let gm := gmAt base U V w₀ n_max h_space s.mem
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) base ∧
-  SlotStoreInv n_max gm ∧
-  b < numBuckets n_max ∧
-  totalSlots n_max gm < n_max ∧
-  q_val < 2 ^ quotientBits U n_max ∧
+  DictEnvGen w (mkDictParams U V w₀ n_max h_space) base ∧ SlotStoreInv n_max gm ∧
+  b < numBuckets n_max ∧ totalSlots n_max gm < n_max ∧ q_val < 2 ^ quotientBits U n_max ∧
   v_val < 2 ^ valBits V
 
 /-- Parameter-free precondition for `pushBackSlotGenProg`. -/
 @[expose]
-def PushBackSlotGenPre (w : ℕ) (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ)
-    (s : Memory.State) : Prop :=
-  let dp := d.1.1.1
-  let base := d.1.1.2.1
-  let b := d.1.1.2.2
-  let q_val := d.1.2
-  let v_val := d.2
+def PushBackSlotGenPre (w : ℕ) : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.State → Prop :=
+  fun (((dp, (base, b)), q_val), v_val) s =>
   let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧
-  SlotStoreInv (dpNMax dp) gm ∧
-  b < numBuckets (dpNMax dp) ∧
-  totalSlots (dpNMax dp) gm < dpNMax dp ∧
-  q_val < 2 ^ quotientBits (dpU dp) (dpNMax dp) ∧
+  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
+  totalSlots (dpNMax dp) gm < dpNMax dp ∧ q_val < 2 ^ quotientBits (dpU dp) (dpNMax dp) ∧
   v_val < 2 ^ valBits (dpV dp)
 
 @[simp] theorem pushBackSlotGenPre_mk (U V w₀ n_max h_space w : ℕ)
@@ -643,9 +623,9 @@ def PushBackSlotGenPre (w : ℕ) (d : ((DictParams × (ℕ × ℕ)) × ℕ) × �
 
 /-- Parameter-free precondition for `pushBackTailWriteGenProg`. -/
 @[expose]
-def PushBackTailWriteGenPre (w : ℕ) (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ)
-    (s : Memory.State) : Prop :=
-  PushBackSlotGenPre w d s ∧ 0 < bucketBits (dpNMax d.1.1.1)
+def PushBackTailWriteGenPre (w : ℕ) : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.State → Prop :=
+  fun (((dp, loc), q_val), v_val) s =>
+  PushBackSlotGenPre w (((dp, loc), q_val), v_val) s ∧ 0 < bucketBits (dpNMax dp)
 
 @[simp] theorem pushBackTailWriteGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d1 : ℕ × ℕ) (d2 d3 : ℕ) (s : Memory.State) :
@@ -692,29 +672,24 @@ theorem realizes_pushBackTailWriteGen :
 /-- Parameter-free `Memory.Prog` operation appending `(q_val, v_val) = (d.1.2, d.2)` at logical
 slot `bCount n_max gm b` of bucket `b = d.1.1.2.2` at `base = d.1.1.2.1`. -/
 @[expose]
-def pushBackSlotGenProg (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ) : Memory.Prog Unit :=
-  if dpBucketBits d.1.1.1 = 0 then do
-    let dp := d.1.1.1
-    let base := d.1.1.2.1
-    let q_val := d.1.2
-    let v_val := d.2
+def pushBackSlotGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog Unit :=
+  fun (((dp, (base, b)), q_val), v_val) =>
+  if dpBucketBits dp = 0 then do
     let c ← readGMGenProg (dp, (base, 0))
     writeQuotGenProg (dp, ((base, c), q_val))
     writeValGenProg (dp, ((base, c), v_val))
     writeGMGenProg (dp, ((base, 0), c + 1))
   else do
-    let r_b_new ← pushBackTailWriteGenProg d
-    if r_b_new = dpTwoSlabSize d.1.1.1 then
-      promoteSlabGenProg d.1.1
-    else
-      pure ()
+    let r_b_new ← pushBackTailWriteGenProg (((dp, (base, b)), q_val), v_val)
+    if r_b_new = dpTwoSlabSize dp then promoteSlabGenProg (dp, (base, b)) else pure ()
 
 /-- `Memory.Prog` operation appending `(q_val, v_val) = (d.1.2, d.2)` at logical slot
 `bCount n_max gm b` of bucket `b = d.1.1.2` at `base = d.1.1.1`, promoting `K` tail items into a
 new full slab when `r_b + 1 = 2 * K`. -/
 @[expose]
-def pushBackSlotProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit :=
-  pushBackSlotGenProg (((mkDictParams U V w n_max h_space, d.1.1), d.1.2), d.2)
+def pushBackSlotProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog Unit :=
+  fun ((loc, q_val), v_val) =>
+  pushBackSlotGenProg (((mkDictParams U V w n_max h_space, loc), q_val), v_val)
 
 @[simp] theorem pushBackSlotGenProg_mk (U V w n_max h_space : ℕ)
     (d1 : ℕ × ℕ) (d2 d3 : ℕ) :
@@ -998,19 +973,16 @@ theorem realizes_pushBackSlotGen :
 /-- Parameter-free `Memory.Prog` operation removing the last logical slot `bCount n_max gm b - 1`
 of a non-empty bucket `b = d.2.2` at `base = d.2.1`. -/
 @[expose]
-def popBackSlotGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit :=
-  if dpBucketBits d.1 = 0 then do
-    let c ← readGMGenProg (d.1, (d.2.1, 0))
-    writeGMGenProg (d.1, ((d.2.1, 0), c - 1))
+def popBackSlotGenProg : DictParams × (ℕ × ℕ) → Memory.Prog Unit := fun (dp, (base, b)) =>
+  if dpBucketBits dp = 0 then do
+    let c ← readGMGenProg (dp, (base, 0))
+    writeGMGenProg (dp, ((base, 0), c - 1))
   else do
-    removeLastTailItemGenProg d
-    let r_b_new ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2 + 1))
-    let q_b ← readGMGenProg (d.1, (d.2.1, 4 + 3 * d.2.2))
+    removeLastTailItemGenProg (dp, (base, b))
+    let r_b_new ← readGMGenProg (dp, (base, 4 + 3 * b + 1))
+    let q_b ← readGMGenProg (dp, (base, 4 + 3 * b))
     if r_b_new = 0 then
-      if 0 < q_b then
-        demoteSlabGenProg d
-      else
-        pure ()
+      if 0 < q_b then demoteSlabGenProg (dp, (base, b)) else pure ()
     else
       pure ()
 
@@ -1039,12 +1011,11 @@ def PopBackSlotPre (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory
 
 /-- Parameter-free precondition for `popBackSlotGenProg`. -/
 @[expose]
-def PopBackSlotGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let gm := gmAt d.2.1 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
-  DictEnvGen w d.1 d.2.1 ∧
-  SlotStoreInv (dpNMax d.1) gm ∧
-  d.2.2 < numBuckets (dpNMax d.1) ∧
-  1 ≤ bCount (dpNMax d.1) gm d.2.2
+def PopBackSlotGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, b)) s =>
+  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
+  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
+  1 ≤ bCount (dpNMax dp) gm b
 
 @[simp] theorem popBackSlotGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     PopBackSlotGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔

@@ -70,7 +70,7 @@ theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPTOn {pair
     (hash : ∀ n i, Seed n i → List Bool → Output n i)
     (test : ∀ (a : ℕ × List Bool) i,
       List (List Bool) × Seed a.1 i × Output a.1 i → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary)
+    (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary)
       encLabeledSamples) encBool
         (fun ((a, i), samples) => extractLabels (seed a.1 i) (hash a.1 i)
           samples >>= test a i))
@@ -78,7 +78,7 @@ theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPTOn {pair
     (hcandidates : ComputableInPolyTime candidates encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary)
     (hnumerator : ComputableInPolyTime (fun input => numerator input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
     (hchoose : ∀ᶠ n in atTop, choose n < candidates n)
     (hvalid : ∀ᶠ n in atTop, 0 < numerator n (choose n) ∧
@@ -175,7 +175,7 @@ theorem HasGapWithAdvice.extract_indexed_labels_of_isPPTOn {pair : SamplablePair
     (hash : ∀ n i, Seed n i → List Bool → BitString (outputBits n i))
     (test : ∀ (a : ℕ × List Bool) i,
       List (List Bool) × Seed a.1 i × BitString (outputBits a.1 i) → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary)
+    (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary)
       encLabeledSamples) encBool
         (fun ((a, i), samples) => extractLabels (seed a.1 i) (hash a.1 i)
           samples >>= test a i))
@@ -183,7 +183,7 @@ theorem HasGapWithAdvice.extract_indexed_labels_of_isPPTOn {pair : SamplablePair
     (hslack : ComputableInPolyTime inverseSlack encUnary encUnary)
     {numerator : ℕ → ℕ → ℕ} {densityBound : ℕ → ℕ}
     (hnumerator : ComputableInPolyTime (fun input => numerator input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
     (hchoose : ∀ᶠ n in atTop, choose n < candidates n)
     (hvalid : ∀ᶠ n in atTop, 0 < numerator n (choose n) ∧

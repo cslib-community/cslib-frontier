@@ -38,9 +38,9 @@ noncomputable def lengthIdxOne : IndexedSignatureScheme where
     (((ComputableInPolyTime.bitsReplicate false).prod
       (ComputableInPolyTime.bitsReplicate false)).of_enc_eq fun _ => rfl).isPPTOn
   sign_ppt := by
-    let encIn := encPair encBits (encPair encUnary encBits)
-    have hsk := ComputableInPolyTime.fst encBits (encPair encUnary encBits)
-    have hrest := ComputableInPolyTime.snd encBits (encPair encUnary encBits)
+    let encIn := encProd encBits (encProd encUnary encBits)
+    have hsk := ComputableInPolyTime.fst encBits (encProd encUnary encBits)
+    have hrest := ComputableInPolyTime.snd encBits (encProd encUnary encBits)
     have hu := hrest.fst'
     have hmsg := hrest.snd'
     have hcond := ComputableInPolyTime.unary_beq hu (.const 0)
@@ -48,7 +48,7 @@ noncomputable def lengthIdxOne : IndexedSignatureScheme where
     exact ((hcond.ite happ (.const (encIn := encIn) (encOut := encBits) [])).of_enc_eq
       fun _ => rfl).isPPTOn
   verify_polyTime := by
-    let encRest := encPair encUnary (encPair encBits encBits)
+    let encRest := encProd encUnary (encProd encBits encBits)
     have hpkLen :=
       (ComputableInPolyTime.fst encBits encRest).trans ComputableInPolyTime.length_bits
     have hrest := ComputableInPolyTime.snd encBits encRest
@@ -74,7 +74,7 @@ example (n : ℕ) : lengthIdxTwo.capacity n = 2 := rfl
 
 /-- Bundled public key pairing a 1-bit slot-`0` key with a 2-bit slot-`1` key. -/
 def sampleDoublePk : List Bool :=
-  encPair encBits encBits ([false], [false, false])
+  encProd encBits encBits ([false], [false, false])
 
 -- Slot 0 accepts length `1 + 1 = 2` and rejects slot 1's length `2 + 1 = 3`:
 example : lengthIdxTwo.verify sampleDoublePk 0 [true] [false, true] = true := by
@@ -107,7 +107,7 @@ noncomputable def lengthOneTime : SignatureScheme where
       (ComputableInPolyTime.bitsReplicate false)).of_enc_eq fun _ => rfl).isPPTOn
   sign_ppt := (ComputableInPolyTime.snd encBits encBits).isPPTOn
   verify_polyTime := by
-    let encRest := encPair encBits encBits
+    let encRest := encProd encBits encBits
     have hpkLen :=
       (ComputableInPolyTime.fst encBits encRest).trans ComputableInPolyTime.length_bits
     have hrest := ComputableInPolyTime.snd encBits encRest
@@ -131,14 +131,14 @@ example :
 
 /-- Sample public key at `n = 2` for `TCRSignature.scheme lengthOneTime zeroKeyedHashFamily`. -/
 def sampleTcrPk : List Bool :=
-  encPair encUnary encBits
+  encProd encUnary encBits
     (2, List.replicate (TCRSignature.otsParam zeroKeyedHashFamily 2) false)
 
 /-- Sample signature at `n = 2` with hash key `[true, false]` under `lengthOneTime` and
 `zeroKeyedHashFamily`. -/
 def sampleTcrSig : List Bool :=
   let m := TCRSignature.otsMsg zeroKeyedHashFamily 2 [true, false] [false, false, false]
-  encPair encBits encBits ([true, false], m)
+  encProd encBits encBits ([true, false], m)
 
 -- Messages `[]`, `[true]`, and `[true, false, true, true, false]` verify at `u = 0`:
 example :
@@ -165,7 +165,7 @@ example :
 -- Rejected when the hash key length differs from `zeroKeyedHashFamily.keyLen 2 = 2`:
 example :
     (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify sampleTcrPk 0 [true]
-      (encPair encBits encBits
+      (encProd encBits encBits
         ([true],
           TCRSignature.otsMsg zeroKeyedHashFamily 2 [true, false] [false, false, false])) =
       false := by
@@ -174,7 +174,7 @@ example :
 -- Rejected when the inner one-time signature is empty:
 example :
     (TCRSignature.scheme lengthOneTime zeroKeyedHashFamily).verify sampleTcrPk 0 [true]
-      (encPair encBits encBits ([true, false], [])) = false := by
+      (encProd encBits encBits ([true, false], [])) = false := by
   decide +kernel
 
 /-! ### Necessity of `H.TargetCollisionResistant` -/
@@ -185,23 +185,23 @@ that signature to forge `(0, [true], sig)`. -/
 def constHashForger (replyBound : ℕ → ℕ) : IndexedForger :=
   fun n _ => do
     let sig ← List.take (replyBound n) <$>
-      ProbOracleComp.query ((), encPair encUnary encBits (0, [false]))
+      ProbOracleComp.query ((), encProd encUnary encBits (0, [false]))
     return (0, [true], sig)
 
 theorem isOraclePPT_constHashForger {replyBound : ℕ → ℕ}
     (hbound : ComputableInPolyTime replyBound encUnary encUnary) :
-    IsOraclePPT (encPair encUnary (encPair encBits encBits)) (constHashForger replyBound) := by
+    IsOraclePPT (encProd encUnary (encProd encBits encBits)) (constHashForger replyBound) := by
   apply IsOraclePPTOn.isOraclePPT
   let In := ℕ × List Bool
-  let encIn : In ↪ List Bool := encPair encUnary encBits
+  let encIn : In ↪ List Bool := encProd encUnary encBits
   have hn : ComputableInPolyTime (fun p : In => p.1) encIn encUnary :=
     ComputableInPolyTime.fst _ _
   have hquery : IsOraclePPTOn (Operation := Unit) encIn encBits
       (fun p : In => List.take (replyBound p.1) <$>
-        ProbOracleComp.query ((), encPair encUnary encBits (0, [false]))) :=
-    IsOraclePPTOn.query_take () (.const (encPair encUnary encBits (0, [false]))) (hn.trans hbound)
+        ProbOracleComp.query ((), encProd encUnary encBits (0, [false]))) :=
+    IsOraclePPTOn.query_take () (.const (encProd encUnary encBits (0, [false]))) (hn.trans hbound)
   have hpost : ComputableInPolyTime (fun q : In × List Bool => (0, [true], q.2))
-      (encPair encIn encBits) (encPair encUnary (encPair encBits encBits)) :=
+      (encProd encIn encBits) (encProd encUnary (encProd encBits encBits)) :=
     ((ComputableInPolyTime.const 0).prod
       ((ComputableInPolyTime.const [true]).prod
         (ComputableInPolyTime.snd encIn encBits))).of_enc_eq fun _ => rfl
@@ -242,14 +242,14 @@ theorem not_indexedEUFCMA_tcrSignature_constHash (S : SignatureScheme) :
       have horacle : ∀ otsk : List Bool,
           ProbComp.eval
             (((TCRSignature.scheme S zeroKeyedHashFamily).indexedSigningOracle n
-              (encPair encUnary encBits (n, otsk))
-              ((), encPair encUnary encBits (0, [false]))).run []) =
+              (encProd encUnary encBits (n, otsk))
+              ((), encProd encUnary encBits (0, [false]))).run []) =
           (BitString.uniformList n).bind fun k =>
             (ProbComp.eval
               (S.sign otsk
                 (TCRSignature.otsMsg zeroKeyedHashFamily n k
                   (List.replicate (n + 1) false)))).bind
-              fun ots => PMF.pure (encPair encBits encBits (k, ots), [(0, [false])]) := by
+              fun ots => PMF.pure (encProd encBits encBits (k, ots), [(0, [false])]) := by
         intro otsk
         simp only [StateT.run, IndexedSignatureScheme.indexedSigningOracle,
           IndexedSignatureScheme.requestDecoder.decode_enc, TCRSignature.scheme_capacity,
@@ -283,12 +283,12 @@ theorem not_indexedEUFCMA_tcrSignature_constHash (S : SignatureScheme) :
                               have hotsLen : ots.length ≤ sigBound n :=
                                 hsigBoundLe n keys hkeys _ hmsgLen ots hots
                               have hsigLen :
-                                  (encPair encBits encBits (k, ots)).length ≤ replyBound n := by
-                                simp only [length_encPair, encBits_apply, hkLen, replyBound]
+                                  (encProd encBits encBits (k, ots)).length ≤ replyBound n := by
+                                simp only [length_encProd, encBits_apply, hkLen, replyBound]
                                 omega
                               have htake :
-                                  (encPair encBits encBits (k, ots)).take (replyBound n) =
-                                    encPair encBits encBits (k, ots) :=
+                                  (encProd encBits encBits (k, ots)).take (replyBound n) =
+                                    encProd encBits encBits (k, ots) :=
                                 List.take_of_length_le hsigLen
                               have hv :
                                   S.verify keys.1

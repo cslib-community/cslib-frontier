@@ -19,7 +19,7 @@ namespace CslibFrontierTests.PowModPlain
 open Turing.MultiTapeTM
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^ (p.2 + 1) % (2 * p.2 + 3))
-    (encPair encNat encNat) encNat :=
+    (encProd encNat encNat) encNat :=
   ComputableInPolyTime.binary_powMod (by fun_prop)
     (ComputableInPolyTime.binary_add' (by fun_prop) (.const 1))
     (ComputableInPolyTime.binary_add'
@@ -27,7 +27,7 @@ example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^ (p.2 + 1) % (2 * p.2
     fun _ => Nat.succ_pos _
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.2.2 p.1 p.2.1)
-    (encPair encNat (encPair encNat encNat)) encNat :=
+    (encProd encNat (encProd encNat encNat)) encNat :=
   computableInPolyTime_powMod (by fun_prop) (by fun_prop) (by fun_prop)
 
 example : powMod 0 7 5 = 1 := by decide +kernel

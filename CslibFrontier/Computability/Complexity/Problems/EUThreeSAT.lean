@@ -84,9 +84,9 @@ theorem mem_NP : EUThreeSAT ∈ NP encCNF :=
 /-- Read a literal position, supplying a fixed value outside the clause. -/
 theorem computableInPolyTime_literalAt (i : ℕ) :
     ComputableInPolyTime (fun c : Clause ℕ => c.getD i (0, false))
-      (encList (encPair encNat encBool)) (encPair encNat encBool) :=
+      (encList (encProd encNat encBool)) (encProd encNat encBool) :=
   ComputableInPolyTime.listGetDWithInput
-    (ComputableInPolyTime.id' (encIn := encList (encPair encNat encBool)))
+    (ComputableInPolyTime.id' (encIn := encList (encProd encNat encBool)))
     (ComputableInPolyTime.const i) (0, false)
 
 /-- Emit the five-clause truth table for the first three literal positions. -/
@@ -97,7 +97,7 @@ def clause (c : Clause ℕ) : CNF ℕ :=
 /-- The constant-size clause replacement is computed in native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_clause :
-    ComputableInPolyTime clause (encList (encPair encNat encBool)) encCNF := by
+    ComputableInPolyTime clause (encList (encProd encNat encBool)) encCNF := by
   unfold clause Clause.oneThreeEncoding encCNF
   fun_prop [computableInPolyTime_literalAt]
 

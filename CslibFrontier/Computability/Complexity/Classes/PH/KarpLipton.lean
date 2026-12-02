@@ -113,16 +113,16 @@ private theorem verifier_append {f : α × List Bool → CNF ℕ} {S W P : Polyn
   rw [verifier, ← hw₁, List.drop_left, List.take_left]
 
 private theorem computableInPolyTime_verifier {f : α × List Bool → CNF ℕ}
-    (hf : ComputableInPolyTime f (encPair enc encBits) encCNF) (S W P : Polynomial ℕ) :
-    ComputableInPolyTime (verifier enc f S W P) (encPair enc encBits) encBool := by
+    (hf : ComputableInPolyTime f (encProd enc encBits) encCNF) (S W P : Polynomial ℕ) :
+    ComputableInPolyTime (verifier enc f S W P) (encProd enc encBits) encBool := by
   have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := by fun_prop
+      (encProd enc encBits) encUnary := by fun_prop
   have hφ : ComputableInPolyTime (fun x : α × List Bool =>
-      f (x.1, x.2.drop (P.eval (enc x.1).length))) (encPair enc encBits) encCNF := by fun_prop
+      f (x.1, x.2.drop (P.eval (enc x.1).length))) (encProd enc encBits) encCNF := by fun_prop
   have hD : ComputableInPolyTime (fun p : (α × List Bool) × CNF ℕ =>
       evalAdvice (S.eval (enc p.1.1).length) (W.eval (enc p.1.1).length)
         (p.1.2.take (P.eval (enc p.1.1).length)) (encCNF p.2))
-      (encPair (encPair enc encBits) encCNF) encBool := by fun_prop
+      (encProd (encProd enc encBits) encCNF) encBool := by fun_prop
   exact SAT.computableInPolyTime_verifier.comp (hφ.prod (SAT.computableInPolyTime_search hD hφ))
 
 end KarpLipton
@@ -146,7 +146,7 @@ theorem PiP_two_subset_SigmaP_two_of_SAT (hSAT : SAT ∈ PPolyOn encCNF)
   have hF (a : α) (u : List Bool) (hu : u.length = p.eval (enc a).length) :
       (encCNF (f (a, u))).length ≤ F.eval (enc a).length := by
     refine (hf' (a, u)).trans (le_of_eq ?_)
-    simp only [length_encPair, encBits_apply, hu, F, Polynomial.eval_mul, Polynomial.eval_C,
+    simp only [length_encProd, encBits_apply, hu, F, Polynomial.eval_mul, Polynomial.eval_C,
       Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat]
     ring
   have hN (n : ℕ) : N.eval n = SAT.queryBound (F.eval n) := by

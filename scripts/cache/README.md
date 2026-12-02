@@ -239,7 +239,7 @@ Lean CI keeps `.lake` in the Actions cache as two entries, both written only by 
 
 - **Packages**, `.lake/packages` (about 2.3 GB), under
   `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`: saved once for each toolchain
-  and manifest, with Batteries' `runLinter` linked.
+  and manifest.
 - **Build snapshot**, `.lake/build` (an estimated 4.4 GB), under
   `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: saved by every push.
 

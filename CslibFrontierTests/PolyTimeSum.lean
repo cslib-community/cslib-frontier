@@ -47,8 +47,8 @@ example {α β Input : Type} (left : α ↪ List Bool) (right : β ↪ List Bool
 
 example : ComputableInPolyTime
     (fun s : ℕ ⊕ (ℕ × Bool) => (s.getLeft?, s.getRight?))
-    (encSum encNat (encPair encUnary encBool))
-    (encPair (encOption encNat) (encOption (encPair encUnary encBool))) := by
+    (encSum encNat (encProd encUnary encBool))
+    (encProd (encOption encNat) (encOption (encProd encUnary encBool))) := by
   fun_prop
 
 example : ComputableInPolyTime
@@ -60,7 +60,7 @@ example : ComputableInPolyTime
     (fun p : ℕ × (ℕ ⊕ (Bool ⊕ ℕ)) =>
       p.2.elim (fun n => p.1 + n)
         (fun rest => rest.elim (fun b => if b then p.1 else 0) (fun m => p.1 * m)))
-    (encPair encNat (encSum encNat (encSum encBool encNat))) encNat := by
+    (encProd encNat (encSum encNat (encSum encBool encNat))) encNat := by
   fun_prop
 
 -- Negative guard: `sumElimWithInput` must not conflate `encNat` and `encUnary` summand encodings.

@@ -39,7 +39,9 @@ latter, so that a new reduction costs only its semantic argument.
   the relations of interpreted structures to propositions about the input structure. The
   relation and domain formulas of concrete interpretations and projections are unfolded by the
   simprocs `reduceInterpretationDomain`, `reduceInterpretationRel`,
-  `reduceProjectionNumeric` and `reduceProjectionRel`. Composites `J.comp I` are not unfolded
+  `reduceProjectionNumeric` and `reduceProjectionRel`, and `reduceFunVecCons` expands finite-tuple
+  lambdas indexing into `Matrix.vecCons` into explicit tuple literals.
+  Composites `J.comp I` are not unfolded
   into raw pullback formulas: the domains, relations and input relations of composite
   interpretations and projections are rewritten through the iterated interpretation or projection
   (`Interpretation.realize_comp_domain`, `Interpretation.relMap_comp_model`,
@@ -67,7 +69,8 @@ definition of the relations are unaffected.
 
 * `fo_qf`, `fo_iso_closed`, `fo_reduction`: the tactics above.
 * `reduceInterpretationDomain`, `reduceInterpretationRel`, `reduceProjectionNumeric`,
-  `reduceProjectionRel`: simprocs unfolding concrete interpretations and projections.
+  `reduceProjectionRel`, `reduceFunVecCons`: simprocs unfolding concrete interpretations,
+  projections, and finite-tuple lambdas over `Matrix.vecCons`.
 
 ## Implementation notes
 
@@ -159,6 +162,61 @@ composite. -/
 simproc [fo_realize] reduceProjectionRel (Cslib.Logic.FO.Projection.rel _ _) :=
   reduceConcreteProjection
 
+attribute [fo_realize] Matrix.cons_val_succ
+
+/-- Check whether `body` applies `Matrix.vecCons` directly to `fvar`. -/
+private meta def hasVecAppTo (fvar : FVarId) (body : Expr) : Bool :=
+  (body.find? fun e =>
+    e.isAppOfArity ``Matrix.vecCons 5 && e.appArg!.isFVarOf fvar).isSome
+
+/-- Expand `e : Fin n → α` (with `α : Type u`) into an explicit tuple literal
+`![e 0, …, e (n - 1)]`, returning the resulting expression and a proof of `e = ![…]`. -/
+private meta def mkVecLiteralProof (n : Nat) (e : Expr) : MetaM (Expr × Expr) := do
+  match n with
+  | 0 =>
+    let proof ← mkAppM ``Matrix.empty_eq #[e]
+    return ((← inferType proof).appArg!, proof)
+  | k + 1 =>
+    let finSucc ← mkAppM ``Fin #[mkNatLit (k + 1)]
+    let zeroFin ← withDefault <| mkNumeral finSucc 0
+    let head := (mkApp e zeroFin).headBeta
+    let finK ← mkAppM ``Fin #[mkNatLit k]
+    let tailLam ← withLocalDecl `j .default finK fun j => do
+      let jSucc ← mkAppM ``Fin.succ #[j]
+      mkLambdaFVars #[j] ((mkApp e jSucc).headBeta)
+    let (tailRes, tailProof) ← mkVecLiteralProof k tailLam
+    let step1 ← mkEqSymm (← mkAppM ``Matrix.cons_head_tail #[e])
+    let step1 ← mkExpectedTypeHint step1 (← mkEq e (← mkAppM ``Matrix.vecCons #[head, tailLam]))
+    let consHead ← mkAppOptM ``Matrix.vecCons #[none, some (mkNatLit k), some head]
+    let step2 ← mkCongrArg consHead tailProof
+    let proof ← mkEqTrans step1 step2
+    return (← mkAppM ``Matrix.vecCons #[head, tailRes], proof)
+
+/-- Expand a non-dependent value-valued lambda `fun i : Fin n => … ![a₀, …, aₙ₋₁] i …`
+(`Fin n → α` with `α : Type u`, `α` not `Prop`) into an explicit tuple literal `![…, …]`, so
+relation arguments produced by `ProjectionFormula.realize_posLit` and `realize_negLit` simplify to
+concrete `![…]` tuples. -/
+simproc ↓ [fo_realize] reduceFunVecCons (fun _ : Fin _ => _) := fun e => do
+  let .lam name dom body bi := e | return .continue
+  let .forallE _ domTy bodyTy _ ← whnfR (← inferType e) | return .continue
+  if bodyTy.hasLooseBVars then return .continue
+  let .sort (.succ _) ← whnf (← inferType bodyTy) | return .continue
+  if (← whnf bodyTy).isProp then return .continue
+  let dom' ← whnfR domTy
+  unless dom'.isAppOfArity ``Fin 1 do return .continue
+  let some n ← (do
+    let nExpr ← withDefault <| whnfD dom'.appArg!
+    if let some k := nExpr.rawNatLit? then return some k
+    return nExpr.nat?) | return .continue
+  let matchesVec ← withLocalDecl name bi dom fun fvar =>
+    return hasVecAppTo fvar.fvarId! (body.instantiate1 fvar)
+  unless matchesVec do return .continue
+  try
+    let (res, proof) ← mkVecLiteralProof n e
+    return .visit { expr := res, proof? := some proof }
+  catch _ =>
+    return .continue
+
 /-! ### Quantifier-freeness -/
 
 open FirstOrder.Language in
@@ -173,15 +231,17 @@ attribute [aesop unsafe 50% apply (rule_sets := [FirstOrder])]
   FirstOrder.Language.BoundedFormula.IsAtomic.isQF
 
 /-- Unfold the domain and relation definitions of concrete interpretations and projections,
-composites included: their quantifier-freeness follows from that of the unfolded formulas. -/
+composites included, and reduce concrete `match` expressions exposed by unfolding hints: their
+quantifier-freeness follows from that of the unfolded formulas. -/
 @[aesop norm tactic (rule_sets := [FirstOrder])]
 private meta def unfoldDefinitions : TacticM Unit := liftMetaTactic1 fun goal => do
   let target ← instantiateMVars (← goal.getType)
   let target' ← Meta.transform target (post := fun e => do
-    unless isUnfoldedProjection e do return .continue
-    let some e ← reduceProjOfInstance? false e | return .continue
-    return .visit e)
-  if target' == target then throwError "no interpretation or projection to unfold"
+    if isUnfoldedProjection e then
+      if let some e ← reduceProjOfInstance? false e then return .visit e
+    if let .reduced e ← reduceMatcher? e then return .visit e
+    return .continue)
+  if target' == target then throwError "no interpretation, projection, or matcher to unfold"
   goal.replaceTargetDefEq target'
 
 /-- Split a relation symbol of a concrete vocabulary into its constructors. -/

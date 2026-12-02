@@ -280,12 +280,6 @@ private def mkVertex {n : ℕ} [Fact (2 ≤ n)] (t : ColorTag) (c x : Fin n) :
     Fin (4 + 2) → Fin n :=
   mkTagged (colorCode t) ![c, x]
 
-private theorem pair_arg1_pay {n : ℕ} (u v : Fin (4 + 2) → Fin n) :
-    (fun i : Fin 2 =>
-      (![u, v] (![((1 : Fin 2), cPay0), (1, cPay1)] i).1)
-        (![((1 : Fin 2), cPay0), (1, cPay1)] i).2) = ![v cPay0, v cPay1] :=
-  funext (Fin.cases rfl fun i => Subsingleton.elim i 0 ▸ rfl)
-
 private theorem simpleGraph_tupleStructure (M : Structure FO.cnf) :
     letI := satToColoringInterpretation.tupleStructure M
     (Fin (4 + 2) → Fin M.size) ⊨ Theory.simpleGraph := by
@@ -415,10 +409,7 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
         (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
       orGate0 (inp (P (u cPay0)) (L (u cPay0)) (u cPay1)) (act (L (u cPay0)) (u cPay1)) ≠
         out (P (v cPay0)) (L (v cPay0)) (v cPay1) := by
-    simp only [gateG0OutFormula, ProjectionFormula.realize_guardAnd,
-      ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_varEq,
-      QFNumeric.realize_varSucc, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Matrix.cons_val_fin_one, ProjectionFormula.realize_const_true, and_true] at hp
+    fo_simp [gateG0OutFormula] at hp
     rcases hp with ⟨hc, hsame | ⟨_, hsucc⟩⟩
     · rw [hc, hsame]
       exact (hgate _ _ _).2.2.1
@@ -457,10 +448,8 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
         ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
           (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
       tagCol t₁ (u cPay0) (u cPay1) ≠ tagCol t₂ (v cPay0) (v cPay1) := by
-    simp only [ProjectionFormula.realize_guardAnd, guardSameCell, Formula.realize_inf,
-      QFNumeric.realize_varEq, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Matrix.cons_val_fin_one] at hp
-    rw [hp.1.1, hp.1.2]
+    fo_simp [guardSameCell] at hp
+    rw [hp.1, hp.2]
     exact h _ _
   have horigBoth (t₁ t₂ : ColorTag) {u v : Fin (4 + 2) → Fin M.size}
       (hne : tagCol t₁ 0 0 ≠ tagCol t₂ 0 0)
@@ -468,10 +457,8 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
         ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
           (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
       tagCol t₁ (u cPay0) (u cPay1) ≠ tagCol t₂ (v cPay0) (v cPay1) := by
-    simp only [ProjectionFormula.realize_guardAnd, guardOriginBoth, guardOrigin0,
-      Formula.realize_inf, QFNumeric.realize_isZero, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Matrix.cons_val_fin_one] at hp
-    rcases hp with ⟨⟨⟨hu0, hu1⟩, hv0, hv1⟩, -⟩
+    fo_simp [guardOriginBoth, guardOrigin0] at hp
+    rcases hp with ⟨⟨hu0, hu1⟩, hv0, hv1⟩
     simpa only [hu0, hu1, hv0, hv1] using hne
   -- The palette vertex `pB` (color `2`) differs from every Boolean-colored gate vertex.
   have hpB {u v : Fin (4 + 2) → Fin M.size} {z : Fin 3}
@@ -479,10 +466,8 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
         ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
           (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) (hz : z ≠ 2) :
       tagCol .pB (u cPay0) (u cPay1) ≠ z := by
-    simp only [ProjectionFormula.realize_guardAnd, guardOrigin0, Formula.realize_inf,
-      QFNumeric.realize_isZero, Matrix.cons_val_zero] at hp
-    rcases hp with ⟨⟨hu0, hu1⟩, -⟩
-    simpa [tagCol, hu0, hu1] using hz.symm
+    fo_simp [guardOrigin0] at hp
+    simpa [tagCol, hp.1, hp.2] using hz.symm
   have hupper_proper : ∀ {u v : Fin (4 + 2) → Fin M.size},
       UpperTagEdge colorCode allColorTags upperColorEdge u v → col u ≠ col v := by
     rintro u v ⟨t₁, _, t₂, _, hm₁, hm₂, p, h12, hp⟩
@@ -491,43 +476,27 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
     all_goals cases h12
     · exact horigBoth .pT .pF (by simp [tagCol]) hp
     · exact horigBoth .pT .pB (by simp [tagCol]) hp
-    · simp only [ProjectionFormula.realize_guardAnd, guardOrigin0, Formula.realize_inf,
-        QFNumeric.realize_isZero, ProjectionFormula.realize_negLit, pair_arg1_pay,
-        Matrix.cons_val_zero] at hp
-      rcases hp with ⟨⟨hu0, hu1⟩, hnpos⟩
-      simp [tagCol, act, litPos, hnpos]
-    · simp only [ProjectionFormula.realize_guardAnd, guardOrigin0, Formula.realize_inf,
-        QFNumeric.realize_isZero, ProjectionFormula.realize_negLit, pair_arg1_pay,
-        Matrix.cons_val_zero] at hp
-      rcases hp with ⟨⟨hu0, hu1⟩, hnneg⟩
-      simp [tagCol, act, litNeg, hnneg]
+    · fo_simp [guardOrigin0] at hp
+      simp [tagCol, act, litPos, hp.2]
+    · fo_simp [guardOrigin0] at hp
+      simp [tagCol, act, litNeg, hp.2]
     · exact horigBoth .pF .pB (by simp [tagCol]) hp
-    · simp only [ProjectionFormula.realize_guardAnd, guardOriginToVar, guardOrigin0,
-        Formula.realize_inf, QFNumeric.realize_isZero, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨⟨hu0, hu1⟩, hv0⟩, -⟩
-      simp only [tagCol, hu0, hu1, hv0, and_self, ↓reduceIte]
+    · fo_simp [guardOriginToVar, guardOrigin0] at hp
+      simp only [tagCol, hp.1.1, hp.1.2, hp.2, and_self, ↓reduceIte]
       split_ifs <;> decide
-    · simp only [ProjectionFormula.realize_guardAnd, guardOriginToVar, guardOrigin0,
-        Formula.realize_inf, QFNumeric.realize_isZero, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨⟨hu0, hu1⟩, hv0⟩, -⟩
-      simp only [tagCol, hu0, hu1, hv0, and_self, ↓reduceIte]
+    · fo_simp [guardOriginToVar, guardOrigin0] at hp
+      simp only [tagCol, hp.1.1, hp.1.2, hp.2, and_self, ↓reduceIte]
       split_ifs <;> decide
-    · simp only [ProjectionFormula.realize_guardAnd, guardOriginToZero1, guardOrigin0,
-        Formula.realize_inf, QFNumeric.realize_isZero, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨⟨hu0, hu1⟩, hv1⟩, -⟩
+    · fo_simp [guardOriginToZero1, guardOrigin0] at hp
+      rcases hp with ⟨⟨hu0, hu1⟩, hv1⟩
       have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by rw [Fin.lt_def, hv1]; exact Nat.not_lt_zero _
       have hin0 : inp False (litPos (v cPay0)) (v cPay1) = 1 := by simp [inp, hnlt]
       have hv := orGate_in0_ne _ _ (hinp_ne2 False (litPos (v cPay0)) (v cPay1))
         (hact_ne2 (litPos (v cPay0)) (v cPay1))
       rw [hin0] at hv
       simpa [tagCol, hu0, hu1, hin0] using hv
-    · simp only [ProjectionFormula.realize_guardAnd, guardOriginToMax1, guardOrigin0,
-        Formula.realize_inf, QFNumeric.realize_isZero, QFNumeric.realize_isMax,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨⟨hu0, hu1⟩, hv1⟩, -⟩
+    · fo_simp [guardOriginToMax1, guardOrigin0] at hp
+      rcases hp with ⟨⟨hu0, hu1⟩, hv1⟩
       have hgoal : out (∃ y, litPos (v cPay0) y) (litNeg (v cPay0)) (v cPay1) = 0 := by
         obtain ⟨y, hy⟩ := hA (v cPay0)
         exact ite_eq_left (hy.imp (⟨y, ·⟩) fun hy => ⟨y, hv1 ▸ hle_max y, hy⟩)
@@ -536,25 +505,16 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
     · exact hpB hp (hact_ne2 _ _)
     · exact hpB hp (hout_ne2 _ _ _)
     · exact hpB hp (hout_ne2 _ _ _)
-    · simp only [ProjectionFormula.realize_guardAnd, guardSameVar0, Formula.realize_inf,
-        QFNumeric.realize_isZero, QFNumeric.realize_varEq, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨hu0, hv0, h1⟩, -⟩
-      simp only [tagCol, hu0, hv0, h1, ↓reduceIte]
+    · fo_simp [guardSameVar0] at hp
+      simp only [tagCol, hp.1, hp.2.1, hp.2.2, ↓reduceIte]
       split_ifs <;> decide
-    · simp only [ProjectionFormula.realize_guardAnd, guardVarToAct, Formula.realize_inf,
-        QFNumeric.realize_isZero, QFNumeric.realize_varEq, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨hu0, h1⟩, -⟩
-      simp only [tagCol, hu0, h1, ↓reduceIte, act, litPos]
+    · fo_simp [guardVarToAct] at hp
+      simp only [tagCol, hp.1, hp.2, ↓reduceIte, act, litPos]
       by_cases hAv : A (v cPay1)
       · simp only [hAv, ↓reduceIte, and_true]; split_ifs <;> decide
       · simp [hAv]
-    · simp only [ProjectionFormula.realize_guardAnd, guardVarToAct, Formula.realize_inf,
-        QFNumeric.realize_isZero, QFNumeric.realize_varEq, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨hu0, h1⟩, -⟩
-      simp only [tagCol, hu0, h1, ↓reduceIte, act, litNeg]
+    · fo_simp [guardVarToAct] at hp
+      simp only [tagCol, hp.1, hp.2, ↓reduceIte, act, litNeg]
       by_cases hAv : A (v cPay1)
       · simp [hAv]
       · simp only [hAv, ↓reduceIte, not_false_eq_true, and_true]; split_ifs <;> decide
@@ -563,10 +523,8 @@ private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Sat
     · exact hsameCell .posG0 .posG1 (fun c x => (hgate _ _ _).2.1) hp
     · exact hgateOut (fun _ => False) litPos hp
     · exact hsameCell .posG1 .posOut (fun c x => (hgate _ _ _).2.2.2.1) hp
-    · simp only [ProjectionFormula.realize_guardAnd, guardBridgeLink, Formula.realize_inf,
-        QFNumeric.realize_varEq, QFNumeric.realize_isMax, QFNumeric.realize_isZero,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one] at hp
-      rcases hp with ⟨⟨hc, hu1, hv1⟩, -⟩
+    · fo_simp [guardBridgeLink] at hp
+      rcases hp with ⟨hc, hu1, hv1⟩
       have hin0 : inp (∃ y, litPos (v cPay0) y) (litNeg (v cPay0)) (v cPay1) =
           out False (litPos (v cPay0)) (u cPay1) := by
         have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by
@@ -638,8 +596,7 @@ private theorem satisfiable_of_colorable (M : Structure FO.cnf)
       (ht : col (mkVertex t c x) = tCol) : RelMap (M := M) r ![c, x] := by
     by_contra hnr
     refine hedge he 0 0 c x ?_ ht.symm
-    rw [ProjectionFormula.realize_guardAnd, ProjectionFormula.realize_negLit, pair_arg1_pay]
-    exact ⟨by simp [guardOrigin0, mkVertex], by simpa [mkVertex] using hnr⟩
+    fo_simp [guardOrigin0, mkVertex, hnr]
   have hactPos_sound (c x : Fin M.size) (ht : col (mkVertex .actPos c x) = tCol) :
       RelMap (M := M) FO.cnf.pos ![c, x] ∧ A x :=
     ⟨hlit_sound rfl ht, Classical.byContradiction fun hnA =>
@@ -682,11 +639,8 @@ private theorem satisfiable_of_colorable (M : Structure FO.cnf)
       let x : Fin M.size := ⟨k, by omega⟩
       have hlink : col (mkVertex out c x) ≠ col (mkVertex g0 c ⟨k + 1, hk⟩) :=
         (hedge h0o c ⟨k + 1, hk⟩ c x (by
-          simp only [gateG0OutFormula, ProjectionFormula.realize_guardAnd,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_varEq,
-            QFNumeric.realize_varSucc, ProjectionFormula.realize_const_true, and_true, mkVertex,
-            mkTagged_payload, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
-          refine ⟨trivial, .inr ⟨fun h => ?_, rfl⟩⟩
+          fo_simp [gateG0OutFormula, mkVertex]
+          refine .inr ⟨fun h => ?_, rfl⟩
           have hv := congrArg Fin.val h
           change k + 1 = k at hv
           omega)).symm

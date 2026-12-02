@@ -98,8 +98,8 @@ theorem eval_padClause (σ : ℕ → Bool) (c : Clause ℕ) :
 /-- Padding a clause is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_padClause :
-    ComputableInPolyTime padClause (encList (encPair encNat encBool))
-      (encList (encPair encNat encBool)) := by
+    ComputableInPolyTime padClause (encList (encProd encNat encBool))
+      (encList (encProd encNat encBool)) := by
   unfold padClause
   fun_prop
 
@@ -119,7 +119,7 @@ theorem isVerifier : IsVerifier encCNF Polynomial.X verifier ExactThreeSAT := by
 /-- Checking the clause widths and evaluating the formula is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   unfold verifier
   fun_prop
 

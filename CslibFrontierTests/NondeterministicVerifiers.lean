@@ -226,7 +226,7 @@ example (input : List Bool) : ¬twice.toMultiTapeNTM.Accepts input := by
 /-- The verifier reading the first certificate bit. -/
 private theorem polyTime_headD :
     ComputableInPolyTime (fun x : List Bool × List Bool => x.2.headD false)
-      (encPair encBits encBits) encBool :=
+      (encProd encBits encBits) encBool :=
   (ComputableInPolyTime.headD (encA := encBool) false).comp
     (ComputableInPolyTime.snd encBits encBits)
 
@@ -270,17 +270,17 @@ example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePT
 
 /-- A verifier reading only its instance, under a pair encoding. -/
 example : MultiTapeNTM.DecidableInPolyTime {a : Bool × ℕ | a.1 = true}
-    (encPair encBool encNat) := by
+    (encProd encBool encNat) := by
   refine decidableInPolyTime_of_mem_NP ⟨0, fun x => x.1.1, ?_, fun a => by simp⟩
   exact (ComputableInPolyTime.fst encBool encNat).comp
-    (ComputableInPolyTime.fst (encPair encBool encNat) encBits)
+    (ComputableInPolyTime.fst (encProd encBool encNat) encBits)
 
 /-! ### Checking encoded accepting computations -/
 
 /-- A fixed machine's checker is inferred under any encoding of instances. -/
 example {k : ℕ} {State α : Type} [Finite State] (ntm : MultiTapeNTM k Bool State)
     (enc : α ↪ List Bool) :
-    ComputableInPolyTime (ntm.checkChoices enc) (encPair enc encBits) encBool := by
+    ComputableInPolyTime (ntm.checkChoices enc) (encProd enc encBits) encBool := by
   fun_prop
 
 /-- Checker inference composes with ordinary projections and a runtime guard. -/
@@ -288,7 +288,7 @@ example {k : ℕ} {State α : Type} [Finite State] (ntm : MultiTapeNTM k Bool St
     (enc : α ↪ List Bool) :
     ComputableInPolyTime
       (fun x : (α × List Bool) × Bool => if x.2 then ntm.checkChoices enc x.1 else false)
-      (encPair (encPair enc encBits) encBool) encBool := by
+      (encProd (encProd enc encBits) encBool) encBool := by
   fun_prop
 
 /-- The fair coin decides the universal problem within one step: some branch emits `[true]`. -/

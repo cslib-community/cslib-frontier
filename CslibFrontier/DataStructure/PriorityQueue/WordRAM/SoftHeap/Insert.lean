@@ -21,8 +21,6 @@ import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
--- Record writes use the private `Block.mem_writeList_of_not_mem` frame lemma.
-import all CslibFrontier.DataStructure.Memory.TripleFrame
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.IntervalCases
@@ -52,125 +50,25 @@ namespace Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 
-private theorem pure_unit_eq : (fun _ : Unit => (pure () : Memory.Prog Unit)) = pure :=
-  funext fun u => congrArg pure (Subsingleton.elim () u)
-
--- The item, singleton node, and combined parent occupy consecutive memory cells.
-private theorem writeRecord_spec (w base : ℕ) (words : List ℕ) (s : Memory.State)
-    (hbound : base + words.length ≤ s.frontier) (hfits : ∀ v ∈ words, Fits w v) :
-    let p := Block.writeList base words
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p) ∧
-    memoryCost p s = words.length ∧
-    let s' := (Memory.spec 0).clientState s p
-    s'.frontier = s.frontier ∧
-    (∀ a, s'.mem a ≠ s.mem a → ∃ j < words.length, a = base + j) ∧
-    Block.HoldsList base words s'.mem := by
-  refine ⟨Block.validHistory_writeList w base words s hbound hfits,
-    Block.totalCost_writeList 0 base words s, Block.clientState_writeList_frontier 0 base words s,
-    ?_, Block.holdsList_writeList 0 base words s⟩
-  intro a ha
-  have ha' : a ∈ Set.Ico base (base + words.length) :=
-    not_not.mp (fun h => ha (Block.mem_writeList_of_not_mem 0 base words s h))
-  obtain ⟨hlo, hhi⟩ := ha'
-  exact ⟨a - base, by lia, by lia⟩
-
+/-- `shInsertInit` writes the item record `[val, origKey, 0]` and a rank-0 node holding it. -/
 private theorem shInsertInit_spec {rt w itemBase nodeBase itemIdx nodeIdx val origKey : ℕ}
-    {s : Memory.State} (h16 : Fits w 16) (_hwf : Memory.WellFormed w s)
-    (hi_pos : 0 < itemIdx) (hn_pos : 0 < nodeIdx)
+    {s : Memory.State} (h16 : Fits w 16) (hi_pos : 0 < itemIdx) (hn_pos : 0 < nodeIdx)
     (hi_lt : itemBase + 3 * itemIdx + 2 < s.frontier)
     (hn_lt : nodeBase + 12 * nodeIdx + 11 < s.frontier)
-    (hdisj : ∀ j < 12, ∀ k < 3, nodeBase + 12 * nodeIdx + j ≠ itemBase + 3 * itemIdx + k)
+    (hdisj : itemBase + 3 * itemIdx + 3 ≤ nodeBase + 12 * nodeIdx ∨
+      nodeBase + 12 * nodeIdx + 12 ≤ itemBase + 3 * itemIdx)
     (hi_fit : Fits w itemIdx) (hn_fit : Fits w nodeIdx)
     (he_fit : Fits w val) (hk_fit : Fits w origKey) :
-    let d : Fin 6 → ℕ := ![itemBase, nodeBase, itemIdx, nodeIdx, val, origKey]
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (shInsertInit d)) ∧
-    memoryCost (shInsertInit d) s = 15 ∧
-    let s' := (Memory.spec 0).clientState s (shInsertInit d)
-    s'.frontier = s.frontier ∧
-    (∀ a, s'.mem a ≠ s.mem a →
-      (∃ j < 3, a = itemBase + 3 * itemIdx + j) ∨
-      (∃ j < 12, a = nodeBase + 12 * nodeIdx + j)) ∧
-    let newIt : SHItem := ⟨itemIdx, val, origKey⟩
-    let z₀ : SHTree := .node nodeIdx 0 origKey [newIt] none none
-    TreeMemRep rt itemBase nodeBase s'.mem z₀ ∧
-    s'.mem (nodeBase + 12 * nodeIdx + 8) = 0 ∧
-    s'.mem (nodeBase + 12 * nodeIdx + 9) = 0 ∧
-    s'.mem (nodeBase + 12 * nodeIdx + 10) = 0 ∧
-    s'.mem (nodeBase + 12 * nodeIdx + 11) = nodeIdx := by
-  have h0_fit : Fits w 0 := h16.of_le (by lia)
-  have h1_fit : Fits w 1 := h16.of_le (by lia)
-  let itWords := [val, origKey, 0]
-  let nodeWords := [origKey, 0, 1, 1, itemIdx, itemIdx, 0, 0, 0, 0, 0, nodeIdx]
-  let p_it := Block.writeList (itemBase + 3 * itemIdx) itWords
-  let p_nd := Block.writeList (nodeBase + 12 * nodeIdx) nodeWords
-  have hsplit : shInsertInit ![itemBase, nodeBase, itemIdx, nodeIdx, val, origKey] =
-      (p_it >>= fun _ => p_nd) := by
-    dsimp only [shInsertInit]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    simp only [p_it, p_nd, itWords, nodeWords, Block.writeList_cons, Block.writeList_nil,
-      bind_assoc, pure_unit_eq, bind_pure, Nat.add_assoc, Nat.reduceAdd]
-  have hi_bound : itemBase + 3 * itemIdx + itWords.length ≤ s.frontier := by
-    change itemBase + 3 * itemIdx + 3 ≤ s.frontier
-    lia
-  have hi_fits : ∀ v ∈ itWords, Fits w v := by
-    simp only [itWords, List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff,
-      implies_true, and_true, he_fit, hk_fit, h0_fit]
-  let s₁ := (Memory.spec 0).clientState s p_it
-  obtain ⟨hv_it, hm_it, hfr₁, hs₁_mem, hs₁_hold⟩ :=
-    writeRecord_spec w (itemBase + 3 * itemIdx) itWords s hi_bound hi_fits
-  have hn_bound : nodeBase + 12 * nodeIdx + nodeWords.length ≤ s₁.frontier := by
-    change nodeBase + 12 * nodeIdx + 12 ≤ s₁.frontier
-    rw [show s₁.frontier = s.frontier from hfr₁]
-    lia
-  have hn_fits : ∀ v ∈ nodeWords, Fits w v := by
-    simp only [nodeWords, List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff,
-      implies_true, and_true, hk_fit, h0_fit, h1_fit, hi_fit, hn_fit]
-  let s₂ := (Memory.spec 0).clientState s₁ p_nd
-  obtain ⟨hv_nd, hm_nd, hfr₂, hs₂_mem, hs₂_hold⟩ :=
-    writeRecord_spec w (nodeBase + 12 * nodeIdx) nodeWords s₁ hn_bound hn_fits
-  have hs₂_nd (j : ℕ) (hj : j < 12) : s₂.mem (nodeBase + 12 * nodeIdx + j) =
-      match j with
-      | 0 => origKey | 1 => 0 | 2 => 1 | 3 => 1 | 4 => itemIdx | 5 => itemIdx
-      | 6 => 0 | 7 => 0 | 8 => 0 | 9 => 0 | 10 => 0 | 11 => nodeIdx | _ => 0 := by
-    have hget := hs₂_hold.get j hj
-    interval_cases j <;> exact hget
-  have hs₂_item (k : ℕ) (hk : k < 3) :
-      s₂.mem (itemBase + 3 * itemIdx + k) = itWords[k]'hk := by
-    refine Eq.trans ?_ (hs₁_hold.get k hk)
-    by_contra hne
-    rcases hs₂_mem _ hne with ⟨j, hj, heq⟩
-    exact hdisj j hj k hk heq.symm
-  have hs_eq : (Memory.spec 0).clientState s
-      (shInsertInit ![itemBase, nodeBase, itemIdx, nodeIdx, val, origKey]) = s₂ := by
-    rw [hsplit, StateTransitionSpec.clientState_bind]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hsplit]
-    exact validHistory_bind_step hv_it hv_nd
-  · rw [hsplit, memoryCost_bind']
-    exact congrArg₂ (· + ·) hm_it hm_nd
-  · rw [hs_eq]; exact hfr₂.trans hfr₁
-  · intro a ha
-    rw [hs_eq] at ha
-    by_cases h21 : s₂.mem a = s₁.mem a
-    · rw [h21] at ha; exact Or.inl (hs₁_mem a ha)
-    · exact Or.inr (hs₂_mem a h21)
-  · rw [hs_eq]
-    refine TreeMemRep.node (by dsimp; omega)
-      (by simpa using hs₂_nd 0 (by decide))
-      (by simpa using hs₂_nd 1 (by decide))
-      (by simpa [targetSize] using hs₂_nd 2 (by decide))
-      (by simpa using hs₂_nd 3 (by decide))
-      ?_
-      (by simpa using hs₂_nd 6 (by decide))
-      (by simpa using hs₂_nd 7 (by decide))
-      (fun _ h => by cases h) (fun _ h => by cases h)
-    rw [hs₂_nd 4 (by decide), hs₂_nd 5 (by decide)]
-    exact ⟨rfl, rfl, by dsimp; lia, hs₂_item 0 (by decide), hs₂_item 1 (by decide),
-      hs₂_item 2 (by decide)⟩
-  · rw [hs_eq]; exact hs₂_nd 8 (by decide)
-  · rw [hs_eq]; exact hs₂_nd 9 (by decide)
-  · rw [hs_eq]; exact hs₂_nd 10 (by decide)
-  · rw [hs_eq]; exact hs₂_nd 11 (by decide)
+    Memory.FramedTriple w s (shInsertInit ![itemBase, nodeBase, itemIdx, nodeIdx, val, origKey]) 15
+      (Set.Ico (itemBase + 3 * itemIdx) (itemBase + 3 * itemIdx + 3) ∪
+        Set.Ico (nodeBase + 12 * nodeIdx) (nodeBase + 12 * nodeIdx + 12))
+      fun _ s' => s'.frontier = s.frontier ∧ TreeMemRep rt itemBase nodeBase s'.mem
+        (.node nodeIdx 0 origKey [⟨itemIdx, val, origKey⟩] none none) := by
+  unfold shInsertInit
+  simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  framed_triple
+  refine ⟨rfl, .node hn_pos.ne' ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ h => by cases h) fun _ h => by cases h⟩
+  all_goals simp (disch := omega) [Function.update_of_ne, ItemListRep, hi_pos.ne']
 
 private theorem combineWriteParent_spec {w nodeBase z y p rank target : ℕ} {s : Memory.State}
     (hp_lt : nodeBase + 12 * p + 11 < s.frontier)
@@ -250,131 +148,6 @@ private theorem combinePopFront_spec {w nodeBase : ℕ} {s : Memory.State}
       have hne : t.rootId ≠ r0.rootId := fun heq => hnd.2.1 (heq ▸ List.mem_map_of_mem ht)
       rcases hj with rfl | rfl | rfl <;> exact (Function.update_of_ne (by omega) _ _).symm
 
-private theorem combinePreInit_spec {rt w itemBase nodeBase nc fuel : ℕ} {s : Memory.State}
-    {z y : SHTree} {rest : List SHTree}
-    (hwf : Memory.WellFormed w s)
-    (hz_mem : TreeMemRep rt itemBase nodeBase s.mem z)
-    (hy_mem : TreeMemRep rt itemBase nodeBase s.mem y)
-    (hz_val : z.Valid rt 0) (hy_val : y.Valid rt 0)
-    (hrk_eq : y.rank = z.rank)
-    (hrep : RootListRep nodeBase s.mem 0 (y :: rest))
-    (hpos : ∀ t ∈ y :: rest, 0 < t.rootId)
-    (hlt_roots : ∀ t ∈ y :: rest, nodeBase + 12 * t.rootId + 11 < s.frontier)
-    (hnd_roots : ((y :: rest).map SHTree.rootId).Nodup)
-    (hz_lt : ∀ id ∈ z.nodeIds, nodeBase + 12 * id + 11 < s.frontier)
-    (hy_lt : ∀ id ∈ y.nodeIds, nodeBase + 12 * id + 11 < s.frontier)
-    (hp_lt : nodeBase + 12 * (nc + 1) + 11 < s.frontier)
-    (hp_fresh_z : nc + 1 ∉ z.nodeIds) (hp_fresh_y : nc + 1 ∉ y.nodeIds)
-    (hp_fresh_rest : ∀ t ∈ rest, nc + 1 ∉ t.nodeIds)
-    (_hp_fit : Fits w (nc + 1)) (hrk_fit : Fits w (z.rank + 1))
-    (htg_fit : Fits w (targetSize rt (z.rank + 1)))
-    (hdisj : ∀ nid, (nid = nc + 1 ∨ ∃ r0, rest.head? = some r0 ∧ nid = r0.rootId) →
-      ∀ it ∈ z.allItems ++ y.allItems, ∀ j < 12, ∀ k < 3,
-      nodeBase + 12 * nid + j ≠ itemBase + 3 * it.id + k) :
-    let d : Fin 7 → ℕ := ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (combinePreInit d)) ∧
-    memoryCost (combinePreInit d) s ≤ 16 ∧
-    (Memory.spec 0).clientResult s (combinePreInit d) = rest.head?.elim 0 SHTree.rootId ∧
-    let s' := (Memory.spec 0).clientState s (combinePreInit d)
-    s'.frontier = s.frontier ∧
-    (∀ a, s'.mem a ≠ s.mem a →
-      (∃ j < 12, a = nodeBase + 12 * (nc + 1) + j) ∨
-      (∃ r0, rest.head? = some r0 ∧ a = nodeBase + 12 * r0.rootId + 9)) ∧
-    let p : SHTree := .node (nc + 1) (z.rank + 1) 0 [] (some z) (some y)
-    TreeMemRep rt itemBase nodeBase s'.mem p ∧
-    ZipCurValid rt 0 p ∧
-    RootListRep nodeBase s'.mem 0 rest ∧
-    s'.mem (nodeBase + 12 * p.rootId + 8) = 0 := by
-  have hz_rlt : nodeBase + 12 * z.rootId + 11 < s.frontier := hz_lt z.rootId z.rootId_mem_nodeIds
-  have hz_rk := hz_mem.rank_eq
-  have hz_tgt := hz_mem.target_eq
-  have hpop := Memory.FramedTriple.realization_of_frontier_eq
-    (combinePopFront_spec (w := w) hrep hpos hlt_roots hnd_roots)
-  rcases hpop with ⟨hv_pop, hm_pop, hfr_pop, hmem_pop, hres_pop, hrest_pop⟩
-  obtain ⟨s₁, hs₁_eq⟩ : ∃ s₁, s₁ = (Memory.spec 0).clientState s
-      (combinePopFront ![nodeBase, y.rootId]) := ⟨_, rfl⟩
-  rw [← hs₁_eq] at hfr_pop hmem_pop hrest_pop
-  have hwf₁ : Memory.WellFormed w s₁ := by
-    rw [hs₁_eq]; exact wellFormed_clientState hwf hv_pop
-  have hz_fit : Fits w z.rootId := hwf₁.fits_of_lt_frontier (by omega)
-  have hy_lt0 := hy_lt y.rootId y.rootId_mem_nodeIds
-  have hy_fit : Fits w y.rootId := hwf₁.fits_of_lt_frontier (by omega)
-  have hinit := (combineInitParent_spec (w := w) (rt := rt)
-    (by rw [hfr_pop]; exact hp_lt) hz_fit hy_fit hrk_fit htg_fit).realization_of_frontier_eq
-  rcases hinit with ⟨hv_in, hm_in, hfr_in, hmem_in, hs2_fields⟩
-  obtain ⟨s₂, hs₂_eq⟩ : ∃ s₂, s₂ = (Memory.spec 0).clientState s₁
-      (combineInitParent
-        ![nodeBase, z.rootId, y.rootId, nc + 1, z.rank, targetSize rt z.rank, rt]) :=
-    ⟨_, rfl⟩
-  rw [← hs₂_eq] at hfr_in hmem_in hs2_fields
-  obtain ⟨hv, hm, -, hres, hs_eq⟩ := framedTriple_iff_realization.mp (show
-      Memory.FramedTriple w s
-        (combinePreInit ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) 16 Set.univ
-        fun r t => r = rest.head?.elim 0 SHTree.rootId ∧ t = s₂ by
-    have := FramedTriple.univ_of_realization hv_pop hm_pop hres_pop hs₁_eq.symm
-    have := FramedTriple.univ_of_realization hv_in hm_in rfl hs₂_eq.symm
-    unfold combinePreInit
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine .read_bind (by omega) (.read_bind (by omega) ?_)
-    rw [hz_rk, hz_tgt]
-    framed_triple)
-  have hframe : ∀ a, s₂.mem a ≠ s.mem a →
-      (∃ j < 12, a = nodeBase + 12 * (nc + 1) + j) ∨
-      (∃ r0, rest.head? = some r0 ∧ a = nodeBase + 12 * r0.rootId + 9) := by
-    intro a ha
-    by_cases h21 : s₂.mem a = s₁.mem a
-    · rw [h21] at ha; exact Or.inr (hmem_pop a ha)
-    · exact Or.inl (hmem_in a h21)
-  have hagree_node : ∀ nid, nid ≠ nc + 1 → ∀ j < 8,
-      s.mem (nodeBase + 12 * nid + j) = s₂.mem (nodeBase + 12 * nid + j) := by
-    intro nid hne j hj
-    symm
-    by_contra hdiff
-    rcases hframe _ hdiff with ⟨j', _, heq⟩ | ⟨r0, _, heq⟩ <;> omega
-  have hagree_item : ∀ it ∈ z.allItems ++ y.allItems, ∀ k < 3,
-      s.mem (itemBase + 3 * it.id + k) = s₂.mem (itemBase + 3 * it.id + k) := by
-    intro it hit k hk
-    symm
-    by_contra hdiff
-    rcases hframe _ hdiff with ⟨j, hj, heq⟩ | ⟨r0, hr0, heq⟩
-    · exact hdisj (nc + 1) (Or.inl rfl) it hit j hj k hk heq.symm
-    · exact hdisj r0.rootId (Or.inr ⟨r0, hr0, rfl⟩) it hit 9 (by decide) k hk heq.symm
-  have hz_mem₂ : TreeMemRep rt itemBase nodeBase s₂.mem z :=
-    TreeMemRep.congr (fun nid hnid => hagree_node nid (fun h => hp_fresh_z (h ▸ hnid)))
-      (fun it hit => hagree_item it (List.mem_append_left _ hit)) hz_mem
-  have hy_mem₂ : TreeMemRep rt itemBase nodeBase s₂.mem y :=
-    TreeMemRep.congr (fun nid hnid => hagree_node nid (fun h => hp_fresh_y (h ▸ hnid)))
-      (fun it hit => hagree_item it (List.mem_append_right _ hit)) hy_mem
-  have hp_mem : TreeMemRep rt itemBase nodeBase s₂.mem
-      (.node (nc + 1) (z.rank + 1) 0 [] (some z) (some y)) := by
-    refine TreeMemRep.node (by omega)
-      (by simpa using hs2_fields 0 (by decide))
-      (by simpa using hs2_fields 1 (by decide))
-      (by simpa using hs2_fields 2 (by decide))
-      (by simpa using hs2_fields 3 (by decide))
-      ⟨by simpa using hs2_fields 4 (by decide), by simpa using hs2_fields 5 (by decide)⟩
-      (by simpa using hs2_fields 6 (by decide))
-      (by simpa using hs2_fields 7 (by decide))
-      (fun c hc => by cases hc; exact hz_mem₂)
-      (fun c hc => by cases hc; exact hy_mem₂)
-  have hp_val : ZipCurValid rt 0 (.node (nc + 1) (z.rank + 1) 0 [] (some z) (some y)) := by
-    refine ⟨Nat.zero_le _, le_rfl, (fun _ h => by cases h), (fun _ _ h => by cases h),
-      (fun _ => Or.inl rfl), (fun c hc => by cases hc; exact ⟨rfl, hz_val⟩),
-      (fun c hc => by cases hc; exact ⟨by rw [hrk_eq]; rfl, hy_val⟩)⟩
-  have hrest₂ : RootListRep nodeBase s₂.mem 0 rest := by
-    refine RootListRep.congr (fun t ht j hj => ?_) hrest_pop
-    have hne : t.rootId ≠ nc + 1 := fun h => hp_fresh_rest t ht (h ▸ t.rootId_mem_nodeIds)
-    symm
-    by_contra hdiff
-    rcases hmem_in _ hdiff with ⟨j', hj', heq⟩
-    rcases hj with rfl | rfl | rfl <;> omega
-  refine ⟨hv, hm, hres, ?_, ?_, ?_, hp_val, ?_, ?_⟩
-  · rw [hs_eq]; exact hfr_in.trans hfr_pop
-  · intro a ha; rw [hs_eq] at ha; exact hframe a ha
-  · rw [hs_eq]; exact hp_mem
-  · rw [hs_eq]; exact hrest₂
-  · rw [hs_eq]; simpa [SHTree.rootId] using hs2_fields 8 (by decide)
-
 private structure CombineInv (rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ)
     (itemCount : ℕ) (origItems : List SHItem) (origEntries : List (SHItem × ℕ))
     (newIt : SHItem) (z : SHTree) (remRoots : List SHTree) (nc cont : ℕ)
@@ -415,6 +188,88 @@ private structure CombineInv (rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBa
   entries_mono : ∀ p ∈ forestEntries (z :: remRoots),
     (p.1 = newIt ∧ newIt.origKey ≤ p.2) ∨
     ∃ c₀, (p.1, c₀) ∈ origEntries ∧ c₀ ≤ p.2
+
+/-- A root of the combining forest has an id in the node pool slice `(nc₀, maxNodes]`, whose node
+slot lies below the frontier. -/
+private theorem CombineInv.root_slot {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
+    {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
+    {newIt : SHItem} {z : SHTree} {remRoots : List SHTree} {nc cont : ℕ}
+    {created : ℕ → ℕ} {s : Memory.State}
+    (hinv : CombineInv rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase itemCount origItems
+      origEntries newIt z remRoots nc cont created s) {t : SHTree} (ht : t ∈ z :: remRoots) :
+    nc₀ < t.rootId ∧ t.rootId ≤ maxNodes ∧ nodeBase + 12 * t.rootId + 11 < s.frontier := by
+  have := hinv.nodeIds_range t.rootId (mem_forestNodeIds ht t.rootId_mem_nodeIds)
+  have := hinv.nc_max; have := hinv.node_pool_lt; omega
+
+/-- `combinePreInit` pops the root `y` off the front of the remaining roots and writes the fresh
+parent `nc + 1` of `z` and `y`. It writes only the parent's record and the `+9` link of a live
+node of the pool slice. -/
+private theorem combinePreInit_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
+    {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
+    {newIt : SHItem} {z y : SHTree} {rest : List SHTree} {nc cont fuel : ℕ}
+    {created : ℕ → ℕ} {s : Memory.State}
+    (hinv : CombineInv rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase itemCount origItems
+      origEntries newIt z (y :: rest) nc cont created s)
+    (hrk_fit : Fits w (z.rank + 1)) (htg_fit : Fits w (targetSize rt (z.rank + 1))) :
+    Memory.FramedTriple w s (combinePreInit ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt])
+      16 (Set.Ico (nodeBase + 12 * (nc + 1)) (nodeBase + 12 * (nc + 1) + 12) ∪
+        {a | nodeBase + 12 * (nc₀ + 1) ≤ a ∧ a < nodeBase + 12 * (nc + 1) ∧
+          (a - nodeBase) % 12 = 9})
+      fun r s' => s'.frontier = s.frontier ∧ r = rest.head?.elim 0 SHTree.rootId ∧
+        TreeMemRep rt itemBase nodeBase s'.mem
+          (.node (nc + 1) (z.rank + 1) 0 [] (some z) (some y)) ∧
+        RootListRep nodeBase s'.mem 0 rest := by
+  have hroot := @hinv.root_slot
+  have hlive (t) (ht : t ∈ z :: y :: rest) : nc₀ < t.rootId ∧ t.rootId ≤ nc :=
+    hinv.nodeIds_range _ (mem_forestNodeIds ht t.rootId_mem_nodeIds)
+  have hnd := (map_rootId_sublist_forestNodeIds (y :: rest)).nodup
+    (list_nodup_append_disj hinv.nodeIds_nodup).2.1
+  have := hinv.nc_roots_le; have := hinv.ic_lt; have := hinv.pool_cap; have := hinv.nc_max
+  have := hinv.node_pool_lt; have := hinv.item_pool_lt; have := hinv.pools_disj
+  obtain ⟨hz_lo, -, hz_lt⟩ := hroot List.mem_cons_self
+  obtain ⟨hy_lo, -, hy_lt⟩ := hroot (t := y) (by simp)
+  have hz_fit : Fits w z.rootId := hinv.wf.fits_of_lt_frontier (by omega)
+  have hy_fit : Fits w y.rootId := hinv.wf.fits_of_lt_frontier (by omega)
+  unfold combinePreInit
+  simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  refine .read_bind (by omega) (.read_bind (by omega) ?_)
+  rw [hinv.z_mem.rank_eq, hinv.z_mem.target_eq]
+  refine .call (c₁ := 2) (c₂ := 12) (combinePopFront_spec hinv.rem_rootList
+    (fun t ht => by have := hroot (.tail _ ht); omega) (fun t ht => (hroot (.tail _ ht)).2.2) hnd)
+    (fun a ⟨r0, hr0, ha⟩ => ?_) fun r s₁ ⟨hfr₁, hr, hrest₁⟩ hm₁ => ?_
+  · have := hlive r0 (.tail _ (.tail _ (List.mem_of_head? hr0)))
+    simp only [Set.mem_union, Set.mem_Ico, Set.mem_ofPred_eq]; omega
+  refine .call (c₁ := 12) (c₂ := 0) (combineInitParent_spec (s := s₁) (by omega) hz_fit hy_fit
+    hrk_fit htg_fit) (fun a ⟨j, hj, ha⟩ => by simp only [Set.mem_union, Set.mem_Ico]; omega)
+    fun _ s₂ ⟨hfr₂, hcell⟩ hm₂ => .pure ⟨hfr₂.trans hfr₁, hr, ?_, ?_⟩
+  · -- Cells of the live nodes `≤ nc` other than `+9`, and of the items, are unchanged.
+    have hkeep (a : ℕ) (ha : a < s.frontier)
+        (h₁ : a < nodeBase + 12 * (nc + 1) ∨ nodeBase + 12 * (nc + 1) + 12 ≤ a)
+        (h₂ : a < nodeBase + 12 * (nc₀ + 1) ∨ nodeBase + 12 * (nc + 1) ≤ a ∨
+          (a - nodeBase) % 12 ≠ 9) : s₂.mem a = s.mem a :=
+      (hm₂.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_ofPred_eq]; omega)).trans
+        (hm₁.mem_eq_of_not_mem ha fun ⟨r0, hr0, he⟩ => by
+          have := hlive r0 (.tail _ (.tail _ (List.mem_of_head? hr0))); omega)
+    have hchild : ∀ t ∈ z :: y :: rest, t = z ∨ t = y →
+        TreeMemRep rt itemBase nodeBase s₂.mem t := fun t ht _ =>
+      TreeMemRep.congr (fun id hid j hj => by
+          have := hinv.nodeIds_range id (mem_forestNodeIds ht hid)
+          exact (hkeep _ (by omega) (by omega) (by omega)).symm)
+        (fun it hit k hk => by
+          have := hinv.itemIds_range it.id (mem_forestItemIds ht hit)
+          exact (hkeep _ (by omega) (by omega) (by omega)).symm)
+        ((List.forall_mem_cons.mpr ⟨hinv.z_mem, hinv.rem_mem⟩) t ht)
+    refine .node (by omega) (by simpa using hcell 0 (by decide))
+      (by simpa using hcell 1 (by decide)) (by simpa using hcell 2 (by decide))
+      (by simpa using hcell 3 (by decide))
+      ⟨by simpa using hcell 4 (by decide), by simpa using hcell 5 (by decide)⟩
+      (by simpa using hcell 6 (by decide)) (by simpa using hcell 7 (by decide))
+      (fun c hc => ?_) fun c hc => ?_
+    · cases hc; exact hchild _ (by simp) (.inl rfl)
+    · cases hc; exact hchild _ (by simp) (.inr rfl)
+  · refine RootListRep.congr (fun t ht j hj => ?_) hrest₁
+    have := hlive t (.tail _ (.tail _ ht))
+    exact (hm₂.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_ofPred_eq]; omega)).symm
 
 private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
     {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
@@ -477,65 +332,29 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
     hinv.fits_fuel.of_le (by have := Nat.lt_two_pow_self (n := z.rank + 1); omega)
   have htg_fit : Fits w (targetSize rt (z.rank + 1)) :=
     hinv.fits_fuel.of_le (by have := targetSize_le_two_pow rt (z.rank + 1); omega)
-  -- Live nodes of `z :: y :: rest` are at most `nc`, so the parent `nc + 1` is fresh.
-  have hnd_le : ∀ t ∈ z :: y :: rest, ∀ id ∈ t.nodeIds, nc₀ < id ∧ id ≤ nc :=
-    fun t ht id hid => hinv.nodeIds_range id (mem_forestNodeIds ht hid)
-  have hroot_le : ∀ t ∈ z :: y :: rest, nc₀ < t.rootId ∧ t.rootId ≤ nc :=
-    fun t ht => hnd_le t ht _ t.rootId_mem_nodeIds
-  have hp_fresh : ∀ t ∈ z :: y :: rest, nc + 1 ∉ t.nodeIds :=
-    fun t ht h => by have := (hnd_le t ht _ h).2; omega
-  have hit_le : ∀ t ∈ z :: y :: rest, ∀ it ∈ t.allItems, it.id ≤ maxItems := fun t ht it hit => by
-    have := (hinv.itemIds_range _ (mem_forestItemIds ht hit)).2; have := hinv.ic_lt; omega
-  have hnd_yr : (forestNodeIds (y :: rest)).Nodup :=
-    (list_nodup_append_disj hinv.nodeIds_nodup).2.1
-  have hnode_lt := hinv.node_pool_lt
-  obtain ⟨hv_pre, hm_pre, hres_pre, hfr_pre, hmem_pre, hp_mem, hp_val, hrest_pre, -⟩ :=
-    combinePreInit_spec (fuel := fuel) hwf hinv.z_mem (hinv.rem_mem y (by simp)) hinv.z_valid
-      (hinv.rem_valid y (by simp)) hrk_eq hinv.rem_rootList
-      (fun t ht => by have := hroot_le t (.tail _ ht); omega)
-      (fun t ht => by have := hroot_le t (.tail _ ht); omega)
-      ((map_rootId_sublist_forestNodeIds _).nodup hnd_yr)
-      (fun id hid => by have := hnd_le z (by simp) id hid; omega)
-      (fun id hid => by have := hnd_le y (by simp) id hid; omega)
-      hp_lt (hp_fresh z (by simp)) (hp_fresh y (by simp))
-      (fun t ht => hp_fresh t (by simp [ht])) hp_fit hrk_fit htg_fit
-      (fun nid hnid it hit j hj k hk => by
-        have hnid_le : nid ≤ maxNodes := by
-          rcases hnid with rfl | ⟨r0, hr0, rfl⟩
-          · exact hnc_succ_max
-          · have := hroot_le r0 (by simp [List.mem_of_head? hr0]); omega
-        have := (List.mem_append.mp hit).elim (hit_le z (by simp) it) (hit_le y (by simp) it)
-        rcases hinv.pools_disj with hd | hd <;> omega)
-  obtain ⟨s₁, hs₁_eq⟩ : ∃ s₁, s₁ = (Memory.spec 0).clientState s
-      (combinePreInit ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) := ⟨_, rfl⟩
-  rw [← hs₁_eq] at hfr_pre hmem_pre hp_mem hrest_pre
-  have hwf₁ : Memory.WellFormed w s₁ := by
-    rw [hs₁_eq]; exact wellFormed_clientState hwf hv_pre
-  -- `combinePreInit` writes only the parent record `nc + 1` and the `+9` link of a root of `rest`.
-  have hpre_cell : ∀ a, s₁.mem a ≠ s.mem a → ∃ id, nc₀ < id ∧ id ≤ nc + 1 ∧
-      ∃ j < 12, (id = nc + 1 ∨ j = 9) ∧ a = nodeBase + 12 * id + j := by
-    intro a ha
-    rcases hmem_pre a ha with ⟨j, hj, rfl⟩ | ⟨r0, hr0, rfl⟩
-    · exact ⟨nc + 1, by omega, le_rfl, j, hj, Or.inl rfl, rfl⟩
-    · have := hroot_le r0 (by simp [List.mem_of_head? hr0])
-      exact ⟨r0.rootId, this.1, by omega, 9, by decide, Or.inr rfl, rfl⟩
-  have hpre_node : ∀ id, id ≠ nc + 1 → ∀ j < 9,
-      s₁.mem (nodeBase + 12 * id + j) = s.mem (nodeBase + 12 * id + j) := by
-    intro id hne j hj
-    by_contra h
-    obtain ⟨id', -, -, j', hj', hor, heq⟩ := hpre_cell _ h
-    rcases hor with rfl | rfl <;> omega
-  have hpre_item : ∀ iid ≤ maxItems, ∀ k < 3,
-      s₁.mem (itemBase + 3 * iid + k) = s.mem (itemBase + 3 * iid + k) := by
-    intro iid hiid k hk
-    by_contra h
-    obtain ⟨id', -, hid', j', hj', -, heq⟩ := hpre_cell _ h
-    rcases hinv.pools_disj with hd | hd <;> omega
+  have := hinv.pools_disj; have := hinv.ic_lt; have := hinv.node_pool_lt
+  have hlive (t) (ht : t ∈ z :: y :: rest) (id) (hid : id ∈ t.nodeIds) : nc₀ < id ∧ id ≤ nc :=
+    hinv.nodeIds_range id (mem_forestNodeIds ht hid)
+  -- `combinePreInit` writes the parent `nc + 1` of `z` and `y`; the other live node records but
+  -- their `+9` links, and the items, are unchanged.
+  obtain ⟨hv_pre, hm_pre, hfr_pre, hmem_pre, hres_pre, hp_mem, hrest_pre⟩ :=
+    (combinePreInit_spec (fuel := fuel) hinv hrk_fit htg_fit).realization_of_frontier_eq
+  generalize hs₁ : (Memory.spec 0).clientState s
+    (combinePreInit ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) = s₁
+    at hfr_pre hmem_pre hp_mem hrest_pre
+  have hwf₁ : Memory.WellFormed w s₁ := hs₁ ▸ wellFormed_clientState hwf hv_pre
+  have hkeep₁ (a : ℕ) (h₁ : a < nodeBase + 12 * (nc + 1) ∨ nodeBase + 12 * (nc + 1) + 12 ≤ a)
+      (h₂ : a < nodeBase + 12 * (nc₀ + 1) ∨ nodeBase + 12 * (nc + 1) ≤ a ∨
+        (a - nodeBase) % 12 ≠ 9) : s₁.mem a = s.mem a := by_contra fun hne => by
+    have := hmem_pre a hne; simp only [Set.mem_union, Set.mem_Ico, Set.mem_ofPred_eq] at this
+    omega
   have hrest₁ : ∀ t ∈ [] ++ rest, TreeMemRep rt itemBase nodeBase s₁.mem t := fun t ht =>
-    TreeMemRep.congr
-      (fun id hid j hj => (hpre_node id (fun h => hp_fresh t (.tail _ (.tail _ ht)) (h ▸ hid)) j
-        (by omega)).symm)
-      (fun it hit k hk => (hpre_item it.id (hit_le t (.tail _ (.tail _ ht)) it hit) k hk).symm)
+    TreeMemRep.congr (fun id hid j hj => by
+        have := hlive t (.tail _ (.tail _ ht)) id hid
+        exact (hkeep₁ _ (by omega) (by omega)).symm)
+      (fun it hit k hk => by
+        have := hinv.itemIds_range it.id (mem_forestItemIds (.tail _ (.tail _ ht)) hit)
+        exact (hkeep₁ _ (by omega) (by omega)).symm)
       (hinv.rem_mem t (.tail _ ht))
   -- The parent `p` replaces `z` and `y`: the forest `p :: rest` has the old ids plus `nc + 1`.
   let p : SHTree := .node (nc + 1) (z.rank + 1) 0 [] (some z) (some y)
@@ -544,6 +363,10 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
   have hFi : forestItemIds ([] ++ [p] ++ rest) = forestItemIds (z :: y :: rest) := by
     simp [p, SHTree.itemIds_node]
   have hFe : forestEntries (p :: rest) = forestEntries (z :: y :: rest) := by simp [p]
+  have hp_val : ZipCurValid rt 0 p :=
+    ⟨Nat.zero_le _, le_rfl, (fun _ h => by cases h), (fun _ _ h => by cases h), fun _ => .inl rfl,
+      (fun c hc => by cases hc; exact ⟨rfl, hinv.z_valid⟩),
+      fun c hc => by cases hc; exact ⟨by rw [hrk_eq]; rfl, hinv.rem_valid y (by simp)⟩⟩
   have hids₁ : ForestPoolIds nc₀ (nc + 1) ic₀ (itemCount + 1) nodeBase ([] ++ [p] ++ rest)
       s₁.mem := by
     refine ⟨?_, ?_, hFi ▸ hinv.itemIds_nodup, fun id hid => hinv.itemIds_range id (hFi ▸ hid),
@@ -557,7 +380,7 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
       · omega
       · have := hinv.nodeIds_range id hid; omega
     · rw [hF, List.mem_cons, not_or] at hnot
-      rw [hpre_node idx hnot.1 4 (by omega)]
+      rw [hkeep₁ _ (by omega) (by omega)]
       exact hinv.dead_nodes_empty idx h1 (by omega) hnot.2
   obtain ⟨hv_def, hsafe_def, hfr_def, hframe_def, hlink_def, hrest_def, z', hz'_root, hz'_rk,
     hz'_val, hz'_pop, hz'_crk, hz'_mem, hids_def, hperm_def, hent_def, hz'_phi⟩ :=
@@ -569,18 +392,15 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
   rw [hp_rt] at hv_def hsafe_def hfr_def hframe_def hlink_def hrest_def hz'_root hz'_mem
   rw [hp_rt] at hids_def hz'_phi
   simp only [List.nil_append, List.singleton_append] at hrest_def hids_def hperm_def hent_def
-  obtain ⟨s₂, hs₂_eq⟩ : ∃ s₂, s₂ = (Memory.spec 0).clientState s₁
-      (defill ![itemBase, nodeBase, nc + 1, fuel]) := ⟨_, rfl⟩
-  rw [← hs₂_eq] at hfr_def hframe_def hlink_def hrest_def hz'_mem hids_def
-  have hwf₂ : Memory.WellFormed w s₂ := by
-    rw [hs₂_eq]; exact wellFormed_clientState hwf₁ hv_def
+  generalize hs₂ : (Memory.spec 0).clientState s₁ (defill ![itemBase, nodeBase, nc + 1, fuel]) = s₂
+    at hfr_def hframe_def hlink_def hrest_def hz'_mem hids_def
   obtain ⟨hv, hm, -, hres, hs_eq⟩ := framedTriple_iff_realization.mp (show Memory.FramedTriple w s
       (combineOne ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt])
       (memoryCost (combinePreInit ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) s +
         memoryCost (defill ![itemBase, nodeBase, nc + 1, fuel]) s₁) Set.univ
       fun r t => r = (nc + 1, rest.head?.elim 0 SHTree.rootId) ∧ t = s₂ by
-    have := FramedTriple.univ_of_realization hv_pre le_rfl hres_pre hs₁_eq.symm
-    have := FramedTriple.univ_of_realization hv_def le_rfl rfl hs₂_eq.symm
+    have := FramedTriple.univ_of_realization hv_pre le_rfl hres_pre hs₁
+    have := FramedTriple.univ_of_realization hv_def le_rfl rfl hs₂
     unfold combineOne
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     framed_triple)
@@ -591,21 +411,24 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
     have hrt_fit : Fits w rt := hinv.fits_fuel.of_le hrt_le_fb
     dsimp only [combineOneSafe]
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    rw [← hs₁_eq]
+    rw [hs₁]
     exact ⟨h16, hp_fit, hrt_fit, hsafe_def⟩
   have hframe : ∀ a, s₂.mem a ≠ s.mem a →
       InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a := by
     intro a ha
     by_cases h21 : s₂.mem a = s₁.mem a
-    · obtain ⟨id, h1, h2, j, hj, -, rfl⟩ := hpre_cell a (h21 ▸ ha)
+    · have := hmem_pre a (h21 ▸ ha)
+      simp only [Set.mem_union, Set.mem_Ico, Set.mem_ofPred_eq] at this
       exact Or.inr ⟨by omega, by omega⟩
     · exact hframe_def a h21
   have hrem_rl₂ : RootListRep nodeBase s₂.mem 0 rest :=
     RootListRep.congr (fun t ht j hj => (hlink_def t.rootId
-      (by have := (hroot_le t (by simp [ht])).2; omega) j (by omega) (by omega)).symm) hrest_pre
+      (by have := hlive t (by simp [ht]) _ t.rootId_mem_nodeIds; omega) j (by omega)
+      (by omega)).symm) hrest_pre
   have hinv' : CombineInv rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase itemCount origItems
       origEntries newIt z' rest (nc + 1) 1 created' s₂ := by
-    refine ⟨h16, hwf₂, hinv.ic_le, hinv.ic_lt, by omega, hnc_succ_max,
+    refine ⟨h16, hs₂ ▸ wellFormed_clientState hwf₁ hv_def, hinv.ic_le, hinv.ic_lt, by omega,
+      hnc_succ_max,
       hinv.pool_cap, hnc_succ_sub, hfr_def ▸ hfr_pre ▸ hinv.item_pool_lt,
       hfr_def ▸ hfr_pre ▸ hinv.node_pool_lt, hinv.pools_disj, hinv.fits_fuel,
       hz'_val, hz'_pop, hz'_mem, fun t ht => hinv.rem_valid t (by simp [ht]), hrest_def, hrem_rl₂,
@@ -643,11 +466,10 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
       simp [p, SHTree.phi, SHTree.itemPhiSum_node, SHTree.nodeCount_node]; ring
     push_cast at hmq
     linarith
-  refine ⟨hv, hsafe, hres, ?_, ?_, z', created', hz'_root, hz'_rk, ?_, ?_⟩
-  · rw [hs_eq]; exact hfr_def.trans hfr_pre
-  · intro a ha; rw [hs_eq] at ha; exact hframe a ha
-  · rw [hs_eq]; exact hinv'
-  · exact hcost_phi
+  refine ⟨hv, hsafe, hres, ?_⟩
+  dsimp only
+  rw [hs_eq]
+  exact ⟨hfr_def.trans hfr_pre, hframe, z', created', hz'_root, hz'_rk, hinv', hcost_phi⟩
 
 private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
     {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
@@ -676,114 +498,81 @@ private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase no
        (cont' = 0 ∧ z' = z ∧ remRoots' = remRoots ∧
          memoryCost (combineStep d) s ≤ 2 ∧ s' = s)) := by
   have h16 := hinv.fits16
-  have hwf := hinv.wf
-  have hz_lt : nodeBase + 12 * z.rootId + 11 < s.frontier := by
-    have := (hinv.nodeIds_range z.rootId (mem_forestNodeIds (by simp) z.rootId_mem_nodeIds)).2
-    have := hinv.nc_max; have := hinv.node_pool_lt; omega
+  have hz_lt := (hinv.root_slot List.mem_cons_self).2.2
   have hz_rk := hinv.z_mem.rank_eq
-  cases remRoots with
-  | nil =>
-    have hn0 : ([] : List SHTree).head?.elim 0 SHTree.rootId = 0 := rfl
-    simp only [hn0]
-    have hft : Memory.FramedTriple w s
-        (combineStep ((itemBase, nodeBase, rt, fuel), (z.rootId, 0, nc, cont))) 2 ∅
-        fun r t => r = (z.rootId, 0, nc, 0) ∧ t = s := by
-      dsimp only [combineStep, combineItemBase, combineNodeBase, combineRankThreshold,
-          combineFuel, combineZ, combineFirstRoot, combineNodeCount]
-      simp only [↓reduceIte]
-      framed_triple
-    obtain ⟨hv, hm, -, hres, hs'⟩ := framedTriple_iff_realization.mp hft
-    have hinv0 : CombineInv rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase itemCount origItems
-        origEntries newIt z [] nc 0 created s :=
-      { hinv with cont_zero_lt := fun _ u hu => by cases hu }
-    refine ⟨hv, ⟨h16, fun h => absurd rfl h⟩, ?_, ?_, z, [], nc, 0, created, ?_, le_rfl, ?_,
-      Or.inr ⟨rfl, rfl, rfl, hm, hs'⟩⟩
-    · simp [hs']
-    · intro a ha; rw [hs'] at ha; exact absurd rfl ha
-    · simp [hres]
-    · simp [hs', hinv0]
-  | cons y rest =>
-    have hy_pos : 0 < y.rootId := by
-      have := (hinv.nodeIds_range y.rootId (mem_forestNodeIds (by simp) y.rootId_mem_nodeIds)).1
-      omega
+  -- `combineStep` merges `z` with the first remaining root `y` when their ranks agree and stops
+  -- otherwise, when `z` is the last root or ranks below every remaining root.
+  by_cases hmerge : ∃ y rest, remRoots = y :: rest ∧ y.rank = z.rank
+  · obtain ⟨y, rest, rfl, hrk_eq⟩ := hmerge
+    obtain ⟨hy_pos, -, hy_lt⟩ := hinv.root_slot (t := y) (by simp)
     have hy_ne0 : y.rootId ≠ 0 := by omega
-    have hy_lt : nodeBase + 12 * y.rootId + 11 < s.frontier := by
-      have := (hinv.nodeIds_range y.rootId (mem_forestNodeIds (by simp) y.rootId_mem_nodeIds)).2
-      have := hinv.nc_max; have := hinv.node_pool_lt; omega
     have hy_rk := (hinv.rem_mem y (by simp)).rank_eq
-    have hy_ge_z : z.rank ≤ y.rank := hinv.rem_rk_ge y (by simp)
-    have hhd : (y :: rest).head?.elim 0 SHTree.rootId = y.rootId := rfl
-    by_cases hrk_eq : y.rank = z.rank
-    · have hone := combineOne_spec hinv hrk_eq hfuel_ge hf_fit
-      rcases hone with ⟨hv_one, hsafe_one, hres_one, hfr_one, hmem_one, z', created',
-        hz'_rt, hz'_rk, hinv', hcost_one⟩
-      have hone_ft := Memory.FramedTriple.of_realization
-        (S := {a | InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a}) hv_one hfr_one hmem_one
-      rw [hres_one] at hone_ft
-      have hft : Memory.FramedTriple w s
+    obtain ⟨hv_one, hsafe_one, hres_one, hfr_one, hmem_one, z', created', hz'_rt, hz'_rk, hinv',
+      hcost_one⟩ := combineOne_spec hinv hrk_eq hfuel_ge hf_fit
+    have hone_ft := FramedTriple.of_realization
+      (S := {a | InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a}) hv_one hfr_one hmem_one
+    rw [hres_one] at hone_ft
+    obtain ⟨hv, hm, -, hres, hs_eq⟩ := framedTriple_iff_realization.mp (show
+        Memory.FramedTriple w s
           (combineStep ((itemBase, nodeBase, rt, fuel), (z.rootId, y.rootId, nc, cont)))
           (memoryCost (combineOne ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) s + 2)
           {a | InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a} fun r t =>
             r = (nc + 1, rest.head?.elim 0 SHTree.rootId, nc + 1, 1) ∧
             t = (Memory.spec 0).clientState s
-              (combineOne ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) := by
-        dsimp only [combineStep, combineItemBase, combineNodeBase, combineRankThreshold,
-          combineFuel, combineZ, combineFirstRoot, combineNodeCount]
-        simp only [hy_ne0, ↓reduceIte]
-        refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)
-        simp only [hz_rk, hy_rk, hrk_eq, ne_eq, not_true_eq_false, ↓reduceIte]
-        exact FramedTriple.call_eq (c₂ := 0) hone_ft subset_rfl (FramedTriple.pure ⟨rfl, rfl⟩)
-      obtain ⟨hv, hm, -, hres, hs_eq⟩ := framedTriple_iff_realization.mp hft
-      have hphi_drop : (memoryCost (combineStep
-            ((itemBase, nodeBase, rt, fuel), (z.rootId, y.rootId, nc, cont))) s : ℚ) +
-          totalPhi rt (z' :: rest) ≤ totalPhi rt (z :: y :: rest) := by
-        refine le_trans (add_le_add (Nat.cast_le.mpr hm) le_rfl) ?_
-        simp only [totalPhi_cons rt, hz'_rk]
-        have hpop_z : popDeficit rt z = 0 := hinv.z_pop
-        have hpop_z' : popDeficit rt z' = 0 := hinv'.z_pop
-        have hpop_y : 0 ≤ popDeficit rt y := popDeficit_nonneg rt y
-        have hrc_z : rootCredit z.rank = 86 + 6 * (z.rank : ℚ) := rfl
-        have hrc_y : rootCredit y.rank = 86 + 6 * (z.rank : ℚ) := by rw [hrk_eq]; rfl
-        have hrc_z' : rootCredit (z.rank + 1) = 86 + 6 * ((z.rank + 1 : ℕ) : ℚ) := rfl
-        have hrk_q : (0 : ℚ) ≤ (z.rank : ℚ) := Nat.cast_nonneg _
-        rw [hpop_z, hpop_z', hrc_z, hrc_y, hrc_z']
-        push_cast
-        linarith
-      refine ⟨hv, ⟨h16, fun _ _ => hsafe_one⟩, ?_, ?_, z', rest, nc + 1, 1, created', ?_,
-        by omega, ?_, Or.inl ⟨rfl, by simp, ?_⟩⟩
-      · simpa [hhd, hs_eq] using hfr_one
-      · intro a ha; simp only [hhd, hs_eq] at ha; exact hmem_one a ha
-      · simpa [hhd, hz'_rt] using hres
-      · simpa [hhd, hs_eq] using hinv'
-      · simpa [hhd] using hphi_drop
-    · have hft : Memory.FramedTriple w s
-          (combineStep ((itemBase, nodeBase, rt, fuel), (z.rootId, y.rootId, nc, cont))) 2 ∅
-          fun r t => r = (z.rootId, y.rootId, nc, 0) ∧ t = s := by
-        dsimp only [combineStep, combineItemBase, combineNodeBase, combineRankThreshold,
-          combineFuel, combineZ, combineFirstRoot, combineNodeCount]
-        simp only [hy_ne0, ↓reduceIte]
-        framed_triple_step
-        framed_triple_step
-        simp only [hz_rk, hy_rk, hrk_eq, ne_eq, not_false_eq_true, ↓reduceIte]
+              (combineOne ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) by
+      dsimp only [combineStep, combineItemBase, combineNodeBase, combineRankThreshold,
+        combineFuel, combineZ, combineFirstRoot, combineNodeCount]
+      simp only [hy_ne0, ↓reduceIte]
+      refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)
+      simp only [hz_rk, hy_rk, hrk_eq, ne_eq, not_true_eq_false, ↓reduceIte]
+      exact FramedTriple.call_eq (c₂ := 0) hone_ft subset_rfl (FramedTriple.pure ⟨rfl, rfl⟩))
+    refine ⟨hv, ⟨h16, fun _ _ => hsafe_one⟩, ?_⟩
+    dsimp only [List.head?_cons, Option.elim_some]
+    rw [hs_eq, hres]
+    refine ⟨hfr_one, hmem_one, z', rest, nc + 1, 1, created', by rw [hz'_rt], by omega, hinv',
+      Or.inl ⟨rfl, by simp, le_trans (add_le_add (Nat.cast_le.mpr hm) le_rfl) ?_⟩⟩
+    -- Merging two roots of rank `r` into one of rank `r + 1` frees a root credit.
+    have hrc (r : ℕ) : rootCredit r = 86 + 6 * (r : ℚ) := rfl
+    simp only [totalPhi_cons rt, hz'_rk, hinv.z_pop, hinv'.z_pop, hrc, hrk_eq]
+    have := popDeficit_nonneg rt y
+    push_cast
+    linarith
+  · have hlt : ∀ u ∈ remRoots, z.rank < u.rank := by
+      rintro u hu
+      obtain ⟨y, rest, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem hu)
+      have := hinv.rem_rk_ge y (by simp)
+      have hne : y.rank ≠ z.rank := fun h => hmerge ⟨y, rest, rfl, h⟩
+      rcases List.mem_cons.mp hu with rfl | hu
+      · omega
+      · have := hinv.rem_rootList.1 u hu; omega
+    have hft : Memory.FramedTriple w s (combineStep ((itemBase, nodeBase, rt, fuel),
+        (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc, cont))) 2 ∅
+        fun r t => r = (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc, 0) ∧ t = s := by
+      dsimp only [combineStep, combineItemBase, combineNodeBase, combineRankThreshold,
+        combineFuel, combineZ, combineFirstRoot, combineNodeCount]
+      rcases remRoots with _ | ⟨y, rest⟩
+      · simp only [List.head?_nil, Option.elim_none, ↓reduceIte]
         framed_triple
-      obtain ⟨hv, hm, -, hres, hs'⟩ := framedTriple_iff_realization.mp hft
-      have hlt_all : ∀ u ∈ y :: rest, z.rank < u.rank := by
-        intro u hu
-        rcases List.mem_cons.mp hu with rfl | hu'
-        · omega
-        · have := hinv.rem_rootList.1 u hu'; omega
-      have hinv0 : CombineInv rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase itemCount origItems
-          origEntries newIt z (y :: rest) nc 0 created s :=
-        { hinv with cont_zero_lt := fun _ => hlt_all }
-      have hsafe : combineStepSafe w
-          ((itemBase, nodeBase, rt, fuel), (z.rootId, y.rootId, nc, cont)) s :=
-        ⟨h16, fun _ h => absurd (by rw [hz_rk, hy_rk] at h; exact h) hrk_eq⟩
-      refine ⟨hv, hsafe, ?_, ?_, z, y :: rest, nc, 0, created, ?_, le_rfl, ?_,
-        Or.inr ⟨rfl, rfl, rfl, hm, hs'⟩⟩
-      · simpa [hhd] using congrArg Memory.State.frontier hs'
-      · intro a ha; simp only [hhd, hs'] at ha; exact absurd rfl ha
-      · simpa [hhd] using hres
-      · simpa [hhd, hs'] using hinv0
+      · obtain ⟨hy_pos, -, hy_lt⟩ := hinv.root_slot (t := y) (by simp)
+        have hy_ne0 : y.rootId ≠ 0 := by omega
+        have hy_rk := (hinv.rem_mem y (by simp)).rank_eq
+        simp only [List.head?_cons, Option.elim_some, hy_ne0, ↓reduceIte]
+        framed_triple_step
+        framed_triple_step
+        simp only [hz_rk, hy_rk, (hlt y (by simp)).ne', ne_eq, not_false_eq_true, ↓reduceIte]
+        framed_triple
+    obtain ⟨hv, hm, -, hres, hs'⟩ := framedTriple_iff_realization.mp hft
+    refine ⟨hv, ⟨h16, fun h0 heq => ?_⟩, ?_⟩
+    · rcases remRoots with _ | ⟨y, rest⟩
+      · exact absurd rfl h0
+      · dsimp only [combineNodeBase, combineFirstRoot, combineZ, List.head?_cons,
+          Option.elim_some] at heq
+        rw [hz_rk, (hinv.rem_mem y (by simp)).rank_eq] at heq
+        exact absurd heq (hlt y (by simp)).ne'
+    dsimp only
+    rw [hs', hres]
+    exact ⟨rfl, fun a ha => absurd rfl ha, z, remRoots, nc, 0, created, rfl, le_rfl,
+      { hinv with cont_zero_lt := fun _ => hlt }, Or.inr ⟨rfl, rfl, rfl, hm, rfl⟩⟩
 
 private theorem combine_while_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
     {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
@@ -810,139 +599,81 @@ private theorem combine_while_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase 
         newIt z' remRoots' nc' 0 created' s' ∧
       (memoryCost (boundedWhile guard combineStep d kFuel a0) s : ℚ) +
         totalPhi rt (z' :: remRoots') ≤ totalPhi rt (z :: remRoots) + 2 := by
-  induction kFuel generalizing z remRoots nc cont created s with
-  | zero =>
-    have hc0 : cont = 0 := by
-      have : (if cont = 0 then 0 else 1) = 0 := by omega
-      split_ifs at this; assumption
-    subst hc0
-    dsimp only
-    rw [boundedWhile_of_not _ _ _ _ _ (by simp)]
-    refine ⟨validHistory_pure w _ _, whileSafe_of_not (by simp), rfl,
-      fun _ h => absurd rfl h, z, remRoots, nc, created, rfl, le_rfl, hinv, ?_⟩
-    simp [memoryCost_pure]
-  | succ k' ih =>
-    by_cases hc0 : cont = 0
-    · subst hc0
-      dsimp only
-      rw [boundedWhile_of_not _ _ _ _ _ (by simp)]
-      refine ⟨validHistory_pure w _ _, whileSafe_of_not (by simp), rfl,
-        fun _ h => absurd rfl h, z, remRoots, nc, created, rfl, le_rfl, hinv, ?_⟩
-      simp [memoryCost_pure]
-    · have hstep := combineStep_spec hinv hc0 hfuel_ge hf_fit
-      rcases hstep with ⟨hv_st, hsafe_st, hfr_st, hmem_st, z₁, rem₁, nc₁, cont₁, created₁,
-        hres_st, hnc_st, hinv₁, hbr⟩
-      obtain ⟨s₁, hs₁_eq⟩ : ∃ s₁, s₁ = (Memory.spec 0).clientState s
-          (combineStep ((itemBase, nodeBase, rt, fuel),
-            (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc, cont))) := ⟨_, rfl⟩
-      rw [← hs₁_eq] at hfr_st hmem_st hinv₁ hbr
-      have hbw : boundedWhile
-          (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
-          combineStep (itemBase, nodeBase, rt, fuel) (k' + 1)
-          (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc, cont) =
-          (combineStep ((itemBase, nodeBase, rt, fuel),
-            (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc, cont)) >>= fun a' =>
-            boundedWhile (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
-              combineStep (itemBase, nodeBase, rt, fuel) k' a') := by
-        simp [boundedWhile, hc0]
-      rcases hbr with ⟨h1, hlt, hphi_st⟩ | ⟨h1, hz1, hrem1, hm_st, _⟩
-      · have hmeas₁ : rem₁.length + (if cont₁ = 0 then 0 else 1) ≤ k' := by
-          rw [h1]; simp only [hc0, ↓reduceIte] at hmeas; norm_num; omega
-        have hih := ih hinv₁ hmeas₁
-        rcases hih with ⟨hv_ih, hsafe_ih, hfr_ih, hmem_ih, z', rem', nc', created',
-          hres_ih, hnc_ih, hinv', hphi_ih⟩
-        refine ⟨?_, ?_, ?_, ?_, z', rem', nc', created', ?_, hnc_st.trans hnc_ih, ?_, ?_⟩
-        · rw [hbw]
-          refine validHistory_bind_step hv_st ?_
-          rw [← hs₁_eq, hres_st]
-          exact hv_ih
-        · exact whileSafe_succ_pos hc0 hsafe_st (by rw [← hs₁_eq, hres_st]; exact hsafe_ih)
-        · rw [hbw, StateTransitionSpec.clientState_bind, ← hs₁_eq, hres_st]
-          exact hfr_ih.trans hfr_st
-        · intro a ha
-          rw [hbw, StateTransitionSpec.clientState_bind, ← hs₁_eq, hres_st] at ha
-          by_cases h_eq : ((Memory.spec 0).clientState s₁
-              (boundedWhile (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
-                combineStep (itemBase, nodeBase, rt, fuel) k'
-                (z₁.rootId, rem₁.head?.elim 0 SHTree.rootId, nc₁, cont₁))).mem a = s₁.mem a
-          · rw [h_eq] at ha; exact hmem_st a ha
-          · exact hmem_ih a h_eq
-        · rw [hbw, StateTransitionSpec.clientResult_bind, ← hs₁_eq, hres_st]
-          exact hres_ih
-        · rw [hbw, StateTransitionSpec.clientState_bind, ← hs₁_eq, hres_st]
-          exact hinv'
-        · rw [hbw, memoryCost_bind', ← hs₁_eq, hres_st]
-          push_cast at hphi_st hphi_ih ⊢; linarith
-      · subst h1
-        rw [hz1, hrem1] at hinv₁ hres_st
-        have hbw0 : boundedWhile
-            (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
-            combineStep (itemBase, nodeBase, rt, fuel) k'
-            (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc₁, 0) =
-            pure (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc₁, 0) :=
-          boundedWhile_of_not _ _ _ _ _ (by simp)
-        refine ⟨?_, ?_, ?_, ?_, z, remRoots, nc₁, created₁, ?_, hnc_st, ?_, ?_⟩
-        · rw [hbw]
-          refine validHistory_bind_step hv_st ?_
-          rw [← hs₁_eq, hres_st, hbw0]
-          exact validHistory_pure w _ _
-        · exact whileSafe_succ_pos hc0 hsafe_st
-            (by rw [← hs₁_eq, hres_st]; exact whileSafe_of_not (by simp))
-        · rw [hbw, StateTransitionSpec.clientState_bind, ← hs₁_eq, hres_st, hbw0]
-          exact hfr_st
-        · intro a ha
-          rw [hbw, StateTransitionSpec.clientState_bind, ← hs₁_eq, hres_st, hbw0] at ha
-          exact hmem_st a ha
-        · rw [hbw, StateTransitionSpec.clientResult_bind, ← hs₁_eq, hres_st, hbw0]
-          rfl
-        · rw [hbw, StateTransitionSpec.clientState_bind, ← hs₁_eq, hres_st, hbw0]
-          exact hinv₁
-        · rw [hbw, memoryCost_bind', ← hs₁_eq, hres_st, hbw0, memoryCost_pure, add_zero]
-          have hm_q : (memoryCost (combineStep ((itemBase, nodeBase, rt, fuel),
-              (z.rootId, remRoots.head?.elim 0 SHTree.rootId, nc, cont))) s : ℚ) ≤ 2 := by
-            exact_mod_cast hm_st
-          linarith
+  -- The witness `(z, remRoots, nc, cont, created)` of a loop state; each merge drops a root and
+  -- the final stop drops the potential `2` reserved for it while `cont ≠ 0`.
+  obtain ⟨hsafe, hv, hstop, hmod, ⟨z', rem', nc', cont', cr'⟩, ⟨hres, hnc, hfr, hinv'⟩, hphi⟩ :=
+    boundedWhile_rat_witness_spec (fun (_ : ℕ × ℕ × ℕ × ℕ) a => combineStateCont a ≠ 0)
+      combineStep combineStepSafe w (itemBase, nodeBase, rt, fuel) 0 le_rfl
+      (fun (x : SHTree × List SHTree × ℕ × ℕ × (ℕ → ℕ)) a t =>
+        a = (x.1.rootId, x.2.1.head?.elim 0 SHTree.rootId, x.2.2.1, x.2.2.2.1) ∧
+          nc ≤ x.2.2.1 ∧ t.frontier = s.frontier ∧
+          CombineInv rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase itemCount origItems
+            origEntries newIt x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2 t)
+      (fun x => x.2.1.length + if x.2.2.2.1 = 0 then 0 else 1)
+      (fun x => totalPhi rt (x.1 :: x.2.1) + if x.2.2.2.1 = 0 then 0 else 2)
+      {a | InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a}
+      (fun x _ _ ⟨ha, _⟩ h0 hg => by subst ha; split_ifs at h0 with h; exact hg h)
+      (fun ⟨z₁, rem₁, nc₁, cont₁, cr₁⟩ a t ⟨ha, hnc₁, hfr₁, hinv₁⟩ hg => by
+        subst ha
+        obtain ⟨hv, hsafe, hfr, hmem, z₂, rem₂, nc₂, cont₂, cr₂, hres, hnc, hinv₂, hbr⟩ :=
+          combineStep_spec hinv₁ hg hfuel_ge hf_fit
+        refine ⟨hsafe, hv, (z₂, rem₂, nc₂, cont₂, cr₂),
+          ⟨hres, hnc₁.trans hnc, hfr.trans hfr₁, hinv₂⟩,
+          ?_, ⟨hfr.ge, fun a _ ha => by_contra fun h => ha (hmem a h)⟩, ?_⟩ <;>
+        rcases hbr with ⟨rfl, hlt, hphi⟩ | ⟨rfl, rfl, rfl, hm, -⟩ <;>
+        dsimp only [combineStateCont] at hg ⊢ <;> simp only [hg, one_ne_zero, ↓reduceIte]
+        · linarith
+        · have := (Nat.cast_le (α := ℚ)).mpr hm; push_cast at this; linarith
+        · dsimp only at hlt; omega
+        · omega)
+      kFuel (z, remRoots, nc, cont, created) _ s ⟨rfl, le_rfl, rfl, hinv⟩ hmeas
+  obtain rfl : cont' = 0 := by simpa [hres] using hstop
+  obtain ⟨-, -, -, hmem, -⟩ := FramedTriple.realization_of_frontier_eq (Q := fun _ _ => True)
+    (framedTriple_iff_realization.mpr ⟨hv, le_rfl, hmod, hfr, trivial⟩)
+  refine ⟨hv, hsafe, hfr, hmem, z', rem', nc', cr', hres, hnc, hinv', ?_⟩
+  simp only [↓reduceIte, add_zero, zero_mul] at hphi
+  split_ifs at hphi <;> linarith
 
-private theorem shInsertLinkRoot_spec {w nodeBase : ℕ} {s : Memory.State}
-    {z : SHTree} {remRoots : List SHTree}
-    (hwf : Memory.WellFormed w s)
-    (hz_ck : s.mem (nodeBase + 12 * z.rootId) = z.ckey)
-    (hz_pos : 0 < z.rootId)
-    (hz_lt : nodeBase + 12 * z.rootId + 11 < s.frontier)
-    (hrk : ∀ u ∈ remRoots, z.rank < u.rank)
-    (hrep : RootListRep nodeBase s.mem 0 remRoots)
-    (hinfo : ∀ t ∈ remRoots, s.mem (nodeBase + 12 * t.rootId) = t.ckey ∧ 0 < t.rootId ∧
-      nodeBase + 12 * t.rootId + 11 < s.frontier)
-    (hnd : ((z :: remRoots).map SHTree.rootId).Nodup) :
+/-- `shInsertLinkRoot` links the final combined root `z` in front of the remaining roots and sets
+its suffix minimum; it writes only the links `+9..+11` of nodes of the pool slice. -/
+private theorem shInsertLinkRoot_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
+    {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
+    {newIt : SHItem} {z : SHTree} {remRoots : List SHTree} {nc : ℕ}
+    {created : ℕ → ℕ} {s : Memory.State}
+    (hinv : CombineInv rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase itemCount origItems
+      origEntries newIt z remRoots nc 0 created s) :
     Memory.FramedTriple w s
       (shInsertLinkRoot ![nodeBase, z.rootId, remRoots.head?.elim 0 SHTree.rootId]) 7
-      {a | a = nodeBase + 12 * z.rootId + 9 ∨ a = nodeBase + 12 * z.rootId + 10 ∨
-        a = nodeBase + 12 * z.rootId + 11 ∨
-        (∃ r0, remRoots.head? = some r0 ∧ a = nodeBase + 12 * r0.rootId + 9)}
+      {a | nodeBase + 12 * (nc₀ + 1) ≤ a ∧ a < nodeBase + 12 * (maxNodes + 1) ∧
+        9 ≤ (a - nodeBase) % 12}
       fun _ s' => s'.frontier = s.frontier ∧ RootListRep nodeBase s'.mem 0 (z :: remRoots) := by
-  have hz_fit : Fits w z.rootId := hwf.fits_of_lt_frontier (by omega)
+  obtain ⟨hz_lo, hz_hi, hz_lt⟩ := hinv.root_slot List.mem_cons_self
+  have hz_ck := hinv.z_mem.ckey_eq
+  have hz_fit : Fits w z.rootId := hinv.wf.fits_of_lt_frontier (by omega)
+  have hnd := (map_rootId_sublist_forestNodeIds _).nodup hinv.nodeIds_nodup
   unfold shInsertLinkRoot
   cases remRoots with
   | nil =>
     simp +decide only [List.head?_nil, Option.elim_none, Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val, ↓reduceIte]
     framed_triple
-    exact ⟨rfl, hrk, by simp, by simp, by simp [suffixMinTree], trivial⟩
+    exact ⟨rfl, hinv.cont_zero_lt rfl, by simp, by simp, by simp [suffixMinTree], trivial⟩
   | cons r0 rest =>
-    obtain ⟨hr0_ck, hr0_pos, hr0_lt⟩ := hinfo r0 (by simp)
+    obtain ⟨hr0_lo, hr0_hi, hr0_lt⟩ := hinv.root_slot (t := r0) (by simp)
     have hr0_ne0 : r0.rootId ≠ 0 := by omega
-    have hr0_fit : Fits w r0.rootId := hwf.fits_of_lt_frontier (by omega)
+    have hr0_fit : Fits w r0.rootId := hinv.wf.fits_of_lt_frontier (by omega)
     have hsm_spec := suffixMinTree_spec (r0 :: rest)
     cases hsm_eq : suffixMinTree (r0 :: rest) with
     | none => rw [hsm_eq] at hsm_spec; simp at hsm_spec
     | some sm =>
       rw [hsm_eq] at hsm_spec
-      obtain ⟨hsm_ck, hsm_pos, hsm_lt⟩ := hinfo sm hsm_spec.1
-      have hr0_11 : s.mem (nodeBase + 12 * r0.rootId + 11) = sm.rootId := by
-        rcases hrep with ⟨_, _, _, h11, _⟩
-        simpa [hsm_eq] using h11
+      obtain ⟨-, -, hsm_lt⟩ := hinv.root_slot (.tail _ hsm_spec.1)
+      have hsm_ck := (hinv.rem_mem sm hsm_spec.1).ckey_eq
+      rcases hinv.rem_rootList with ⟨hr0_rk, _, hr0_10, hr0_11, htail⟩
+      have hr0_sm : s.mem (nodeBase + 12 * r0.rootId + 11) = sm.rootId := by
+        simpa [hsm_eq] using hr0_11
       have hsm_fit : Fits w (s.mem (nodeBase + 12 * r0.rootId + 11)) :=
-        hr0_11 ▸ hwf.fits_of_lt_frontier (by omega)
+        hr0_sm ▸ hinv.wf.fits_of_lt_frontier (by omega)
       rw [List.map_cons, List.map_cons, List.nodup_cons, List.mem_cons, not_or,
         List.nodup_cons] at hnd
       have hpost : ∀ v, v = (suffixMinTree (z :: r0 :: rest)).elim 0 SHTree.rootId →
@@ -951,30 +682,19 @@ private theorem shInsertLinkRoot_spec {w nodeBase : ℕ} {s : Memory.State}
             (nodeBase + 12 * z.rootId + 10) r0.rootId) (nodeBase + 12 * r0.rootId + 9) z.rootId)
             (nodeBase + 12 * z.rootId + 11) v) 0 (z :: r0 :: rest) := by
         rintro v rfl
-        rcases hrep with ⟨hr0_rk, _, hr0_10, hr0_11', htail⟩
-        refine ⟨hrk, ?_, ?_, Function.update_self _ _ _, hr0_rk, ?_, ?_, ?_, ?_⟩
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega), Function.update_self]
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_self]; rfl
-        · rw [Function.update_of_ne (by omega), Function.update_self]
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega), Function.update_of_ne (by omega)]; exact hr0_10
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega), Function.update_of_ne (by omega)]; exact hr0_11'
-        · refine RootListRep.congr (fun t ht j hj => ?_) htail
-          have hne_zt : t.rootId ≠ z.rootId := fun h => hnd.1.2 (h ▸ List.mem_map_of_mem ht)
-          have hne_r0t : t.rootId ≠ r0.rootId := fun h => hnd.2.1 (h ▸ List.mem_map_of_mem ht)
-          rcases hj with rfl | rfl | rfl <;>
-            rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-              Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+        refine ⟨hinv.cont_zero_lt rfl, ?_, ?_, Function.update_self _ _ _, hr0_rk, ?_, ?_, ?_,
+          RootListRep.congr (fun t ht j hj => ?_) htail⟩
+        any_goals simp (disch := omega) only [Function.update_of_ne, Function.update_self, hr0_10,
+          hr0_11, List.head?_cons, Option.elim_some]
+        have hzt : t.rootId ≠ z.rootId := fun h => hnd.1.2 (h ▸ List.mem_map_of_mem ht)
+        have hr0t : t.rootId ≠ r0.rootId := fun h => hnd.2.1 (h ▸ List.mem_map_of_mem ht)
+        rcases hj with rfl | rfl | rfl <;> simp (disch := omega) only [Function.update_of_ne]
       simp +decide only [List.head?_cons, Option.elim_some, Matrix.cons_val_zero,
         Matrix.cons_val_one, Matrix.cons_val, hr0_ne0, ↓reduceIte]
       framed_triple
-      all_goals try (simp; done)
-      all_goals rename_i hle; rw [hr0_11, hz_ck, hsm_ck] at hle
+      all_goals rename_i hle; rw [hr0_sm, hz_ck, hsm_ck] at hle
       · exact ⟨rfl, hpost _ (by simp [suffixMinTree, hsm_eq, hle])⟩
-      · exact ⟨rfl, hpost _ (by simp [suffixMinTree, hsm_eq, hle, hr0_11])⟩
+      · exact ⟨rfl, hpost _ (by simp [suffixMinTree, hsm_eq, hle, hr0_sm])⟩
 
 /-- Insert `(val, origKey)` into the soft heap, maintaining `SHInv`, reporting entry keys and
 permutation of items, framing all writes inside `InSHPool`, and paying `O(h.rankThreshold + 1)`
@@ -1008,268 +728,143 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
         totalPhi h.rankThreshold roots + (240 * (h.rankThreshold : ℚ) + 520) := by
   have h16 := hinv.fits16
   have hwf := hinv.wf
-  have hic_pos : 0 < h.itemCount + 1 := Nat.succ_pos _
-  have hnc_pos : 0 < h.nodeCount + 1 := Nat.succ_pos _
-  have hnc_succ_le : h.nodeCount + 1 ≤ nc₀ + 2 * (maxItems - ic₀) := by
-    have := hinv.ic_le; have := hinv.nc_le; have := hinv.nc_roots_le; omega
-  have hnc_succ_max : h.nodeCount + 1 ≤ maxNodes := by have := hinv.pool_cap; omega
-  have hi_lt : h.itemBase + 3 * (h.itemCount + 1) + 2 < s.frontier := by
-    have := hinv.item_pool_lt; omega
-  have hn_lt : h.nodeBase + 12 * (h.nodeCount + 1) + 11 < s.frontier := by
-    have := hinv.node_pool_lt; omega
-  have hdisj : ∀ j < 12, ∀ k < 3,
-      h.nodeBase + 12 * (h.nodeCount + 1) + j ≠ h.itemBase + 3 * (h.itemCount + 1) + k :=
-    fun j hj k hk => hinv.pools_disj_node_item hnc_succ_max hcap hj hk
-  have hi_fit : Fits w (h.itemCount + 1) := hwf.fits_of_lt_frontier (by omega)
-  have hn_fit : Fits w (h.nodeCount + 1) := hwf.fits_of_lt_frontier (by omega)
-  have hinit := shInsertInit_spec (rt := h.rankThreshold) h16 hwf hic_pos hnc_pos hi_lt hn_lt
-    hdisj hi_fit hn_fit he_fit hk_fit
-  rcases hinit with ⟨hv_init, hm_init, hfr_init, hmem_init, hz₀_mem, _, _, _, _⟩
-  obtain ⟨s₁, hs₁_eq⟩ : ∃ s₁, s₁ = (Memory.spec 0).clientState s
-      (shInsertInit ![h.itemBase, h.nodeBase, h.itemCount + 1, h.nodeCount + 1,
-        val, origKey]) := ⟨_, rfl⟩
-  rw [← hs₁_eq] at hfr_init hmem_init hz₀_mem
-  have hwf₁ : Memory.WellFormed w s₁ := by
-    rw [hs₁_eq]; exact wellFormed_clientState hwf hv_init
+  have := hinv.ic_le; have := hinv.ic_max; have := hinv.nc_le; have := hinv.nc_max
+  have := hinv.pool_cap; have := hinv.nc_roots_le; have := hinv.pools_disj
+  have := hinv.item_pool_lt; have := hinv.node_pool_lt
+  have hnc_succ_max : h.nodeCount + 1 ≤ maxNodes := by omega
+  -- `shInsertInit` writes the item `h.itemCount + 1` and the rank-0 node `h.nodeCount + 1` that
+  -- holds it, beyond the live ids of `roots`.
   let newIt : SHItem := ⟨h.itemCount + 1, val, origKey⟩
   let z₀ : SHTree := .node (h.nodeCount + 1) 0 origKey [newIt] none none
-  have hagree_roots_node : ∀ t ∈ roots, ∀ nid ∈ t.nodeIds, ∀ j < 12,
-      s₁.mem (h.nodeBase + 12 * nid + j) = s.mem (h.nodeBase + 12 * nid + j) := by
-    intro t ht nid hnid j hj
-    by_contra hdiff
-    have hle := (hinv.nodeIds_range nid (mem_forestNodeIds ht hnid)).2
-    have := hinv.nc_max
-    rcases hmem_init _ hdiff with ⟨k, hk, heq⟩ | ⟨j', hj', heq⟩
-    · exact hinv.pools_disj_node_item (nid := nid) (iid := h.itemCount + 1)
-        (by omega) hcap hj hk heq
-    · omega
-  have hagree_roots_item : ∀ t ∈ roots, ∀ it ∈ t.allItems, ∀ k < 3,
-      s₁.mem (h.itemBase + 3 * it.id + k) = s.mem (h.itemBase + 3 * it.id + k) := by
-    intro t ht it hit k hk
-    by_contra hdiff
-    have hle := (hinv.itemIds_range it.id (mem_forestItemIds ht hit)).2
-    rcases hmem_init _ hdiff with ⟨k', hk', heq⟩ | ⟨j, hj, heq⟩
-    · omega
-    · exact hinv.pools_disj_node_item (nid := h.nodeCount + 1) (iid := it.id)
-        hnc_succ_max (by omega) hj hk heq.symm
-  have hrem_mem₁ : ∀ t ∈ roots, TreeMemRep h.rankThreshold h.itemBase h.nodeBase s₁.mem t := by
-    intro t ht
-    refine TreeMemRep.congr
-      (fun nid hnid j hj => (hagree_roots_node t ht nid hnid j (by omega)).symm)
-      (fun it hit k hk => (hagree_roots_item t ht it hit k hk).symm) (hinv.trees_mem t ht)
-  have hrem_rl₁ : RootListRep h.nodeBase s₁.mem 0 roots := by
-    refine RootListRep.congr (fun t ht j hj => ?_) hinv.rootList
-    exact (hagree_roots_node t ht t.rootId t.rootId_mem_nodeIds j (by
-      rcases hj with rfl | rfl | rfl <;> omega)).symm
+  have hi_fit : Fits w (h.itemCount + 1) := hwf.fits_of_lt_frontier (by omega)
+  have hn_fit : Fits w (h.nodeCount + 1) := hwf.fits_of_lt_frontier (by omega)
+  obtain ⟨hv_init, hm_init, hfr₁, hmem₁, hz₀_mem⟩ := (shInsertInit_spec (rt := h.rankThreshold)
+    (itemBase := h.itemBase) (nodeBase := h.nodeBase) (itemIdx := h.itemCount + 1)
+    (nodeIdx := h.nodeCount + 1) (s := s) h16 (by omega) (by omega) (by omega) (by omega)
+    (by omega) hi_fit hn_fit he_fit hk_fit).realization_of_frontier_eq
+  generalize hs₁ : (Memory.spec 0).clientState s (shInsertInit
+    ![h.itemBase, h.nodeBase, h.itemCount + 1, h.nodeCount + 1, val, origKey]) = s₁
+    at hfr₁ hmem₁ hz₀_mem
+  have hkeep₁ : ∀ a, (a < h.itemBase + 3 * (h.itemCount + 1) ∨
+      h.itemBase + 3 * (h.itemCount + 1) + 3 ≤ a) → (a < h.nodeBase + 12 * (h.nodeCount + 1) ∨
+      h.nodeBase + 12 * (h.nodeCount + 1) + 12 ≤ a) → s₁.mem a = s.mem a :=
+    fun a h1 h2 => by_contra fun hne => by
+      have := hmem₁ a hne; simp only [Set.mem_union, Set.mem_Ico] at this; omega
   let created₁ : ℕ → ℕ := fun k => created k + if k = 0 then 1 else 0
   have hinv_c : CombineInv h.rankThreshold w ic₀ nc₀ maxItems maxNodes h.itemBase h.nodeBase
-      h.itemCount
-      (forestItems roots) (forestEntries roots) newIt z₀ roots (h.nodeCount + 1) 1
+      h.itemCount (forestItems roots) (forestEntries roots) newIt z₀ roots (h.nodeCount + 1) 1
       created₁ s₁ := by
-    refine ⟨h16, hwf₁, hinv.ic_le, hcap, by have := hinv.nc_le; omega, hnc_succ_max,
-      hinv.pool_cap, by have := hinv.ic_le; have := hinv.nc_le; have := hinv.nc_roots_le; omega,
-      hfr_init ▸ hinv.item_pool_lt, hfr_init ▸ hinv.node_pool_lt, hinv.pools_disj,
-      hinv.fits_fuel, ?_, rfl, hz₀_mem, hinv.trees_valid, hrem_mem₁, hrem_rl₁,
-      fun _ _ => Nat.zero_le _, fun h => absurd h (by decide),
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · refine SHTree.Valid.node (by simp) (by simp [sizeCap]) (Nat.zero_le _)
-        (fun it hit => by rw [List.mem_singleton.mp hit])
-        (fun _ it hit => by rw [List.mem_singleton.mp hit])
-        (fun h => by simp at h) (fun _ h => by cases h) (fun _ h => by cases h)
-        (fun _ h => by cases h) (fun _ h => by cases h)
-    · exact List.nodup_cons.mpr
-        ⟨fun h => by have := (hinv.nodeIds_range _ h).2; omega, hinv.nodeIds_nodup⟩
+    refine ⟨h16, hs₁ ▸ wellFormed_clientState hwf hv_init, hinv.ic_le, hcap, by omega,
+      hnc_succ_max, hinv.pool_cap, by omega, hfr₁ ▸ hinv.item_pool_lt,
+      hfr₁ ▸ hinv.node_pool_lt, hinv.pools_disj, hinv.fits_fuel,
+      .node (by simp) (by simp [sizeCap]) (Nat.zero_le _) (by simp [newIt]) (by simp [newIt])
+        (by simp) (by simp) (by simp) (by simp) (by simp),
+      rfl, hz₀_mem, hinv.trees_valid, fun t ht => TreeMemRep.congr (fun id hid j hj => ?_)
+        (fun it hit k hk => ?_) (hinv.trees_mem t ht), RootListRep.congr (fun t ht j hj => ?_)
+        hinv.rootList, fun _ _ => Nat.zero_le _, fun h => absurd h one_ne_zero,
+      List.nodup_cons.mpr ⟨fun hm => by have := (hinv.nodeIds_range _ hm).2; omega,
+        hinv.nodeIds_nodup⟩, ?_,
+      List.nodup_cons.mpr ⟨fun hm => by have := (hinv.itemIds_range (h.itemCount + 1) hm).2; omega,
+        hinv.itemIds_nodup⟩, ?_, fun idx h1 h2 hnot => ?_, ?_, fun k => ?_, fun k => ?_,
+      fun t ht => ?_, by simp [z₀, SHTree.allItems_node], fun p hp => ?_⟩
+    · have := hinv.nodeIds_range id (mem_forestNodeIds ht hid)
+      exact (hkeep₁ _ (by omega) (by omega)).symm
+    · have := hinv.itemIds_range it.id (mem_forestItemIds ht hit)
+      exact (hkeep₁ _ (by omega) (by omega)).symm
+    · have := hinv.nodeIds_range t.rootId (mem_forestNodeIds ht t.rootId_mem_nodeIds)
+      exact (hkeep₁ _ (by omega) (by omega)).symm
     · intro id hid
-      rcases List.mem_cons.mp hid with rfl | h2
-      · have := hinv.nc_le; omega
-      · have := hinv.nodeIds_range id h2; omega
-    · exact List.nodup_cons.mpr
-        ⟨fun hmem => by have := (hinv.itemIds_range (h.itemCount + 1) hmem).2; omega,
-          hinv.itemIds_nodup⟩
+      rcases List.mem_cons.mp hid with rfl | hid
+      · omega
+      · have := hinv.nodeIds_range id hid; omega
     · intro id hid
-      rcases List.mem_cons.mp hid with rfl | h2
+      rcases List.mem_cons.mp hid with rfl | hid
       · exact ⟨Nat.lt_succ_of_le hinv.ic_le, le_rfl⟩
-      · have := hinv.itemIds_range id h2; omega
-    · intro idx h1 h2 hnot
-      have hne_last : idx ≠ h.nodeCount + 1 := fun heq => hnot (by simp [z₀, heq])
-      have h_not_r : idx ∉ forestNodeIds roots := fun h => hnot (by simp [h])
-      have hs0 := hinv.dead_nodes_empty idx h1 (by omega) h_not_r
-      have h10 : s₁.mem (h.nodeBase + 12 * idx + 4) = s.mem (h.nodeBase + 12 * idx + 4) := by
-        by_contra hdiff
-        rcases hmem_init _ hdiff with ⟨k, hk, heq⟩ | ⟨j, hj, heq⟩
-        · exact hinv.pools_disj_node_item (nid := idx) (iid := h.itemCount + 1) (j := 4)
-            (by have := hinv.nc_max; omega) hcap (by decide) hk heq
-        · omega
-      rw [h10, hs0]
-    · simp only [created₁, ↓reduceIte, hinv.created_zero]; have := hinv.ic_le; omega
-    · intro k
-      have hb := hinv.created_step k
+      · have := hinv.itemIds_range id hid; omega
+    · have hne : idx ≠ h.nodeCount + 1 := fun heq => hnot (by simp [z₀, heq])
+      rw [hkeep₁ _ (by omega) (by omega)]
+      exact hinv.dead_nodes_empty idx h1 (by omega) fun h => hnot (by simp [h])
+    · simp only [created₁, ↓reduceIte, hinv.created_zero]; omega
+    · have hb := hinv.created_step k
       simp only [created₁, List.countP_cons, show z₀.rank = 0 from rfl, decide_eq_true_eq,
         Nat.add_one_ne_zero, ↓reduceIte]
       split_ifs <;> omega
-    · intro k
-      have hb := hinv.live_rank_le k
+    · have hb := hinv.live_rank_le k
       simp only [created₁, List.map_cons, List.sum_cons, z₀, SHTree.countRank_node,
         Option.elim_none, add_zero]
       split_ifs <;> omega
-    · intro t ht
-      rcases List.mem_cons.mp ht with rfl | ht'
+    · rcases List.mem_cons.mp ht with rfl | ht'
       · exact Nat.zero_le _
       · have := hinv.rank_le t ht'; omega
-    · simp [z₀, SHTree.allItems_node]
-    · intro p hp
-      rcases List.mem_cons.mp hp with rfl | h2
+    · rcases List.mem_cons.mp hp with rfl | h2
       · exact Or.inl ⟨rfl, le_rfl⟩
       · exact Or.inr ⟨p.2, h2, le_rfl⟩
-  have hmeas : roots.length + 1 ≤ fuel := by
-    have := hinv.nc_roots_le
-    have hfb : 100 * (maxItems + 1) ≤ shFuelBound h.rankThreshold maxItems :=
+  -- The combining loop merges `z₀` with the leading roots of equal rank; it changes only cells
+  -- of the pool slice.
+  have hmeas : roots.length + (if 1 = 0 then 0 else 1) ≤ fuel := by
+    have : 100 * (maxItems + 1) ≤ shFuelBound h.rankThreshold maxItems :=
       Nat.mul_le_mul_right _ (by omega)
-    omega
-  have hbw := combine_while_spec hinv_c (kFuel := fuel) (by simpa using hmeas) hfuel_ge hf_fit
-  rcases hbw with ⟨hv_bw, hsafe_bw, hfr_bw, hmem_bw, z_end, rem_end, nc_end, created_end,
-    hres_bw, hnc_end, hinv_end, hphi_bw⟩
-  have hz0_rt : z₀.rootId = h.nodeCount + 1 := rfl
-  rw [hz0_rt, ← hinv.firstRoot_eq] at hv_bw hsafe_bw hres_bw hphi_bw
-  obtain ⟨s₂, hs₂_eq⟩ : ∃ s₂, s₂ = (Memory.spec 0).clientState s₁
-      (boundedWhile (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
-        combineStep (h.itemBase, h.nodeBase, h.rankThreshold, fuel) fuel
-        (h.nodeCount + 1, h.firstRoot, h.nodeCount + 1, 1)) := ⟨_, rfl⟩
-  have hs₂_rw : s₂ = (Memory.spec 0).clientState s₁
-      (boundedWhile (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
-        combineStep (h.itemBase, h.nodeBase, h.rankThreshold, fuel) fuel
-        (z₀.rootId, roots.head?.elim 0 SHTree.rootId, h.nodeCount + 1, 1)) := by
-    rw [hz0_rt, ← hinv.firstRoot_eq]; exact hs₂_eq
-  rw [← hs₂_rw] at hfr_bw hmem_bw hinv_end
-  have hlink_pos_z : 0 < z_end.rootId := by
-    have := (hinv_end.nodeIds_range z_end.rootId
-      (mem_forestNodeIds (by simp) z_end.rootId_mem_nodeIds)).1
-    omega
-  have hlink_lt_z : h.nodeBase + 12 * z_end.rootId + 11 < s₂.frontier := by
-    have := (hinv_end.nodeIds_range z_end.rootId
-      (mem_forestNodeIds (by simp) z_end.rootId_mem_nodeIds)).2
-    have := hinv_end.nc_max; have := hinv_end.node_pool_lt; omega
-  have hlink_info : ∀ t ∈ rem_end, s₂.mem (h.nodeBase + 12 * t.rootId) = t.ckey ∧
-      0 < t.rootId ∧ h.nodeBase + 12 * t.rootId + 11 < s₂.frontier := by
-    intro t ht
-    have hm := (hinv_end.rem_mem t ht).ckey_eq
-    have hrng := hinv_end.nodeIds_range t.rootId
-      (mem_forestNodeIds (by simp [ht]) t.rootId_mem_nodeIds)
-    have := hinv_end.nc_max; have := hinv_end.node_pool_lt
-    exact ⟨hm, by omega, by omega⟩
-  have hlink_nd : ((z_end :: rem_end).map SHTree.rootId).Nodup :=
-    (map_rootId_sublist_forestNodeIds _).nodup hinv_end.nodeIds_nodup
-  have hlink := Memory.FramedTriple.realization_of_frontier_eq (shInsertLinkRoot_spec hinv_end.wf
-    hinv_end.z_mem.ckey_eq hlink_pos_z hlink_lt_z (hinv_end.cont_zero_lt rfl)
-    hinv_end.rem_rootList hlink_info hlink_nd)
-  rcases hlink with ⟨hv_lk, hm_lk, hfr_lk, hmem_lk, hrep_lk⟩
-  obtain ⟨s₃, hs₃_eq⟩ : ∃ s₃, s₃ = (Memory.spec 0).clientState s₂
-      (shInsertLinkRoot ![h.nodeBase, z_end.rootId, rem_end.head?.elim 0 SHTree.rootId]) :=
-    ⟨_, rfl⟩
-  rw [← hs₃_eq] at hfr_lk hmem_lk hrep_lk
-  have hwf₃ : Memory.WellFormed w s₃ := by
-    rw [hs₃_eq]; exact wellFormed_clientState hinv_end.wf hv_lk
-  -- `shInsertLinkRoot` writes only the `+9..+11` links of live roots.
-  have hlk_cell : ∀ a, s₃.mem a ≠ s₂.mem a → ∃ id, nc₀ < id ∧ id ≤ maxNodes ∧
-      ∃ j, 9 ≤ j ∧ j < 12 ∧ a = h.nodeBase + 12 * id + j := by
-    have hroot : ∀ t ∈ z_end :: rem_end, nc₀ < t.rootId ∧ t.rootId ≤ maxNodes := fun t ht => by
-      have := hinv_end.nodeIds_range t.rootId (mem_forestNodeIds ht t.rootId_mem_nodeIds)
-      have := hinv_end.nc_max; omega
-    intro a ha
-    have hz := hroot z_end (by simp)
-    rcases hmem_lk a ha with rfl | rfl | rfl | ⟨r0, hr0, rfl⟩
-    · exact ⟨_, hz.1, hz.2, 9, by omega, by omega, rfl⟩
-    · exact ⟨_, hz.1, hz.2, 10, by omega, by omega, rfl⟩
-    · exact ⟨_, hz.1, hz.2, 11, by omega, by omega, rfl⟩
-    · have := hroot r0 (by simp [List.mem_of_head? hr0])
-      exact ⟨_, this.1, this.2, 9, by omega, by omega, rfl⟩
-  have hagree_lk_node : ∀ id, ∀ j < 9,
-      s₃.mem (h.nodeBase + 12 * id + j) = s₂.mem (h.nodeBase + 12 * id + j) := by
-    intro id j hj
-    by_contra hdiff
-    obtain ⟨_, -, -, _, _, _, heq⟩ := hlk_cell _ hdiff
-    omega
-  have hagree_lk_item : ∀ iid ≤ maxItems, ∀ k < 3,
-      s₃.mem (h.itemBase + 3 * iid + k) = s₂.mem (h.itemBase + 3 * iid + k) := by
-    intro iid hiid k hk
-    by_contra hdiff
-    obtain ⟨id, -, hid, j, -, hj, heq⟩ := hlk_cell _ hdiff
-    exact hinv.pools_disj_node_item hid hiid hj hk heq.symm
-  have hsafe_raw : shInsertRawSafe w ![h.itemBase, h.nodeBase, h.firstRoot, h.itemCount,
-      h.nodeCount, val, origKey, fuel, h.rankThreshold] s := by
-    dsimp only [shInsertRawSafe, combineStateCont]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine ⟨h16, hi_fit, hn_fit, ?_⟩
-    rw [← hs₁_eq]
-    exact hsafe_bw
+    simp only [one_ne_zero, ↓reduceIte]; omega
+  obtain ⟨hv_bw, hsafe_bw, hfr₂, hmem₂, z_end, rem_end, nc_end, created_end, hres_bw, hnc_end,
+    hinv_end, hphi_bw⟩ := combine_while_spec hinv_c hmeas hfuel_ge hf_fit
+  have hz₀_rt : z₀.rootId = h.nodeCount + 1 := rfl
+  rw [hz₀_rt, ← hinv.firstRoot_eq] at hv_bw hsafe_bw hres_bw hphi_bw hfr₂ hmem₂ hinv_end
+  generalize hs₂ : (Memory.spec 0).clientState s₁ (boundedWhile
+    (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0) combineStep
+    (h.itemBase, h.nodeBase, h.rankThreshold, fuel) fuel
+    (h.nodeCount + 1, h.firstRoot, h.nodeCount + 1, 1)) = s₂ at hfr₂ hmem₂ hinv_end
+  -- `shInsertLinkRoot` links `z_end` in front of `rem_end`, writing only links `+9..+11`.
+  obtain ⟨hv_lk, hm_lk, hfr₃, hmem₃, hrep₃⟩ :=
+    (shInsertLinkRoot_spec hinv_end).realization_of_frontier_eq
+  generalize hs₃ : (Memory.spec 0).clientState s₂ (shInsertLinkRoot
+    ![h.nodeBase, z_end.rootId, rem_end.head?.elim 0 SHTree.rootId]) = s₃ at hfr₃ hmem₃ hrep₃
+  have hkeep₃ : ∀ a, (a < h.nodeBase + 12 * (nc₀ + 1) ∨ h.nodeBase + 12 * (maxNodes + 1) ≤ a ∨
+      (a - h.nodeBase) % 12 < 9) → s₃.mem a = s₂.mem a :=
+    fun a ha => by_contra fun hne => by
+      have := hmem₃ a hne; simp only [Set.mem_ofPred_eq] at this; omega
   obtain ⟨hv_sh, hm_sh, -, hsh_res, hsh_state⟩ := framedTriple_iff_realization.mp (show
-      Memory.FramedTriple w s (shInsert (h, val, origKey, fuel))
-        (memoryCost (shInsertInit ![h.itemBase, h.nodeBase, h.itemCount + 1, h.nodeCount + 1,
-          val, origKey]) s +
-        (memoryCost (boundedWhile
-          (fun (_ : ℕ × ℕ × ℕ × ℕ) (a : ℕ × ℕ × ℕ × ℕ) => combineStateCont a ≠ 0)
-          combineStep (h.itemBase, h.nodeBase, h.rankThreshold, fuel) fuel
-          (h.nodeCount + 1, h.firstRoot, h.nodeCount + 1, 1)) s₁ +
-        memoryCost (shInsertLinkRoot
-          ![h.nodeBase, z_end.rootId, rem_end.head?.elim 0 SHTree.rootId]) s₂)) Set.univ
-        fun r t => r = ⟨h.itemBase, h.nodeBase, z_end.rootId, h.itemCount + 1, nc_end,
+      Memory.FramedTriple w s (shInsert (h, val, origKey, fuel)) (15 + (memoryCost _ s₁ + 7))
+        Set.univ fun r t => r = ⟨h.itemBase, h.nodeBase, z_end.rootId, h.itemCount + 1, nc_end,
           h.rankThreshold⟩ ∧ t = s₃ by
     unfold shInsert shInsertRaw
     dsimp only [shInsertVal, shInsertOrigKey, shInsertFuel, shInsertResItemCount,
       shInsertResNodeCount, combineStateCont, combineStateFirstRoot, combineStateNodeCount]
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, bind_assoc,
       pure_bind]
-    exact .call_eq (.univ_of_realization hv_init le_rfl rfl hs₁_eq.symm) subset_rfl
-      (.call_eq (.univ_of_realization hv_bw le_rfl hres_bw hs₂_eq.symm) subset_rfl
-        (.call_eq (c₂ := 0) (.univ_of_realization hv_lk le_rfl rfl hs₃_eq.symm) subset_rfl
+    exact .call_eq (.univ_of_realization hv_init hm_init rfl hs₁) subset_rfl
+      (.call_eq (.univ_of_realization hv_bw le_rfl hres_bw hs₂) subset_rfl
+        (.call_eq (c₂ := 0) (.univ_of_realization hv_lk hm_lk rfl hs₃) subset_rfl
           (.pure ⟨rfl, rfl⟩))))
-  have hmem_raw : ∀ a, s₃.mem a ≠ s.mem a → InSHPool ic₀ nc₀ maxItems maxNodes h a := by
-    intro a ha
-    by_cases h32 : s₃.mem a = s₂.mem a
+  refine ⟨hv_sh, ?_, ?_⟩
+  · dsimp only [shInsertSafe, shInsertRawSafe, combineStateCont]
+    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    exact ⟨h16, hi_fit, hn_fit, hs₁ ▸ hsafe_bw⟩
+  dsimp only
+  rw [hsh_res, hsh_state]
+  -- The final roots are `z_end :: rem_end`; the link writes keep every record cell below `+9`.
+  refine ⟨rfl, rfl, rfl, by dsimp only; omega, rfl, hfr₃.trans (hfr₂.trans hfr₁), fun a ha => ?_,
+    z_end :: rem_end, created_end, ⟨h16, hs₃ ▸ wellFormed_clientState hinv_end.wf hv_lk,
+      by dsimp; omega, hcap, hinv_end.nc_le, hinv_end.nc_max, hinv.pool_cap,
+      by have := hinv_end.nc_roots_le; dsimp; omega, hfr₃ ▸ hinv_end.item_pool_lt,
+      hfr₃ ▸ hinv_end.node_pool_lt, hinv.pools_disj, hinv.fits_fuel, hinv_end.nodeIds_nodup,
+      hinv_end.nodeIds_range, hinv_end.itemIds_nodup, hinv_end.itemIds_range,
+      fun idx h1 h2 hnot => ?_, List.forall_mem_cons.mpr ⟨hinv_end.z_valid, hinv_end.rem_valid⟩,
+      fun t ht => TreeMemRep.congr (fun id hid j hj => ?_) (fun it hit k hk => ?_)
+        (List.forall_mem_cons.mpr ⟨hinv_end.z_mem, hinv_end.rem_mem⟩ t ht),
+      hrep₃, rfl, hinv_end.created_zero, hinv_end.created_step, hinv_end.live_rank_le,
+      hinv_end.rank_le⟩, hinv_end.items_perm, hinv_end.entries_mono, ?_⟩
+  · by_cases h32 : s₃.mem a = s₂.mem a
     · by_cases h21 : s₂.mem a = s₁.mem a
-      · rcases hmem_init _ (by rwa [h32, h21] at ha) with ⟨k, hk, rfl⟩ | ⟨j, hj, rfl⟩
-        · left; have := hinv.ic_le; omega
-        · right; have := hinv.nc_le; omega
-      · exact hmem_bw a h21
-    · obtain ⟨id, h1, h2, j, hj1, hj2, rfl⟩ := hlk_cell a h32
-      right; omega
-  have hinv_final : SHInv w ic₀ nc₀ maxItems maxNodes
-      ⟨h.itemBase, h.nodeBase, z_end.rootId, h.itemCount + 1, nc_end, h.rankThreshold⟩
-      (z_end :: rem_end) created_end s₃ := by
-    refine ⟨h16, hwf₃, by have := hinv.ic_le; dsimp; omega, hcap,
-      hinv_end.nc_le, hinv_end.nc_max, hinv.pool_cap,
-      by have := hinv_end.nc_roots_le; dsimp; omega,
-      hfr_lk ▸ hfr_bw ▸ hinv_end.item_pool_lt, hfr_lk ▸ hfr_bw ▸ hinv_end.node_pool_lt,
-      hinv.pools_disj, hinv.fits_fuel, hinv_end.nodeIds_nodup, hinv_end.nodeIds_range,
-      hinv_end.itemIds_nodup, hinv_end.itemIds_range, ?_, ?_, ?_, hrep_lk, rfl,
-      hinv_end.created_zero, hinv_end.created_step, hinv_end.live_rank_le, hinv_end.rank_le⟩
-    · intro idx h1 h2 hnot
-      rw [hagree_lk_node idx 4 (by omega), hinv_end.dead_nodes_empty idx h1 h2 hnot]
-    · intro t ht
-      rcases List.mem_cons.mp ht with rfl | ht'
-      · exact hinv_end.z_valid
-      · exact hinv_end.rem_valid t ht'
-    · intro t ht
-      refine TreeMemRep.congr (fun id _ j hj => (hagree_lk_node id j (by omega)).symm)
-        (fun it hit k hk => (hagree_lk_item it.id (by
-          have := (hinv_end.itemIds_range it.id (mem_forestItemIds ht hit)).2; omega) k hk).symm) ?_
-      rcases List.mem_cons.mp ht with rfl | ht'
-      · exact hinv_end.z_mem
-      · exact hinv_end.rem_mem t ht'
-  refine ⟨hv_sh, hsafe_raw, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    z_end :: rem_end, created_end, ?_, ?_, ?_, ?_⟩
-  · simp [hsh_res]
-  · simp [hsh_res]
-  · simp [hsh_res]
-  · rw [hsh_res]; dsimp only; omega
-  · simp [hsh_res]
-  · rw [hsh_state]; exact hfr_lk.trans (hfr_bw.trans hfr_init)
-  · intro a ha; rw [hsh_state] at ha; exact hmem_raw a ha
-  · rw [hsh_res, hsh_state]; exact hinv_final
-  · exact hinv_end.items_perm
-  · exact hinv_end.entries_mono
+      · have := hmem₁ a (by rwa [h32, h21] at ha)
+        simp only [Set.mem_union, Set.mem_Ico] at this; unfold InSHPool; omega
+      · exact hmem₂ a h21
+    · have := hmem₃ a h32; simp only [Set.mem_ofPred_eq] at this; exact .inr ⟨by omega, by omega⟩
+  · dsimp only at h2 ⊢; rw [hkeep₃ _ (by omega)]; exact hinv_end.dead_nodes_empty idx h1 h2 hnot
+  · dsimp only; exact (hkeep₃ _ (by omega)).symm
+  · have := (hinv_end.itemIds_range it.id (mem_forestItemIds ht hit)).2
+    dsimp only; exact (hkeep₃ _ (by omega)).symm
   · have hmq := (Nat.cast_le (α := ℚ)).mpr hm_sh
-    have hz0_phi : totalPhi h.rankThreshold (z₀ :: roots) =
+    have hz₀_phi : totalPhi h.rankThreshold (z₀ :: roots) =
         totalPhi h.rankThreshold roots + (240 * (h.rankThreshold : ℚ) + 476) := by
       simp only [totalPhi_cons h.rankThreshold, z₀, SHTree.phi, SHTree.itemPhiSum_node,
         Option.elim_none, SHTree.nodeCount_node, List.length_singleton, Nat.cast_one, one_mul,
@@ -1277,10 +872,6 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
         SHTree.right, popDeficit, Option.isSome_none, or_self,
         Bool.false_eq_true, ↓reduceIte]
       ring
-    have hm_lk_q : (memoryCost (shInsertLinkRoot
-        ![h.nodeBase, z_end.rootId, rem_end.head?.elim 0 SHTree.rootId]) s₂ : ℚ) ≤ 7 := by
-      exact_mod_cast hm_lk
-    rw [hm_init] at hmq
     push_cast at hmq
     linarith
 

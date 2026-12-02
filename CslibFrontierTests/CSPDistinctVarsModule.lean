@@ -23,7 +23,7 @@ open Cslib.Logic.PL Cslib.Complexity Cslib.Complexity.CSP Turing.MultiTapeTM
 -- The moved rule composes with the existing occurrence rule through an ordinary import.
 example : ComputableInPolyTime
     (fun F : CSP Bool ℕ => (F.distinctVars, F.vars))
-    (encCSP encBool encNat) (encPair (encList encNat) (encList encNat)) := by
+    (encCSP encBool encNat) (encProd (encList encNat) (encList encNat)) := by
   fun_prop
 
 -- Kernel computation checks first occurrence rather than sorting or retaining the last copy.

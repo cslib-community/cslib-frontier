@@ -107,10 +107,10 @@ theorem formulaWordGateCoefficientResidue_mem {α : Type} {enc : α ↪ List Boo
     (hp : ComputableInPolyTime p enc encNat) (hpos : ∀ w, 0 < p w)
     (hradix : ComputableInPolyTime radix enc encNat)
     (hi : ComputableInPolyTime i enc encNat) (hj : ComputableInPolyTime j enc encNat)
-    (hpoint : point ∈ CountingFunction a (encPair enc encNat) (encList encNat)) :
+    (hpoint : point ∈ CountingFunction a (encProd enc encNat) (encList encNat)) :
     (fun w => formulaWordGateCoefficientResidue (word w) (gate w) (p w) (radix w)
       (i w) (j w) (fun z => point (w, z))) ∈ CountingFunction (a + 1) enc encNat := by
-  let query := encPair enc encNat
+  let query := encProd enc encNat
   let coords := encList encNat
   have hw := (ComputableInPolyTime.fst query coords).fst'
   have hgateValue := formulaWordGateResidue_polyTime (hword.comp hw) (hgate.comp hw) (hp.comp hw)

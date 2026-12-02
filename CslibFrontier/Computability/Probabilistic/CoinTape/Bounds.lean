@@ -36,7 +36,7 @@ theorem IsPPTOn.exists_total_seeded_evaluator_with_length
     {program : α → ProbComp β} (h : IsPPTOn input output program) :
     ∃ (c d : ℕ) (evaluate : α → List Bool → β),
       ComputableInPolyTime (fun (a, coins) => evaluate a coins)
-        (encPair input encBits) output ∧
+        (encProd input encBits) output ∧
       (∀ a coins, evaluate a coins ∈ (ProbComp.eval (program a)).support) ∧
       (∀ a length, c * ((input a).length + 1) ^ d ≤ length →
         ProbComp.eval (program a) = (BitString.uniformList length).map (evaluate a)) ∧

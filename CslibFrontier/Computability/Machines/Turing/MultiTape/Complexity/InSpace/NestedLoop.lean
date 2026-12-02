@@ -116,11 +116,11 @@ private def offset (a : α) : ℕ → ℕ
 /-- Framed current frame and optional reply, followed by the read-only input. -/
 abbrev encBodyInput (ea : α ↪ List Bool) (ej : J ↪ List Bool) (er : R ↪ List Bool)
     (eb : β ↪ List Bool) :=
-  encPair (encPair (encFrame J R ej er) (encOption eb)) ea
+  encProd (encProd (encFrame J R ej er) (encOption eb)) ea
 
 /-- One tag followed by a pair of saved and child frames, or by the returned value. -/
 abbrev encBodyOutput (ej : J ↪ List Bool) (er : R ↪ List Bool) (eb : β ↪ List Bool) :=
-  encSum (encPair (encFrame J R ej er) (encFrame J R ej er)) eb
+  encSum (encProd (encFrame J R ej er) (encFrame J R ej er)) eb
 
 /-- If the local body works within `B` bits on reachable invocations and every suspended frame
 is at most `F` bits long, a job at depth `D` takes space

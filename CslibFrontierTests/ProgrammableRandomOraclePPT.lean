@@ -54,33 +54,33 @@ theorem dist_ppt : IsPPTOn encBits encBits dist := by
   unfold dist
   fun_prop
 
-theorem inactive_ppt : IsPPTOn (encPair (encPair encBits encBits) encLog)
-    (encPair encBits encLog) (fun p => inactive p.1.1 p.1.2 p.2) := by
+theorem inactive_ppt : IsPPTOn (encProd (encProd encBits encBits) encLog)
+    (encProd encBits encLog) (fun p => inactive p.1.1 p.1.2 p.2) := by
   unfold inactive
   fun_prop
 
-theorem samplePre_ppt : IsPPTOn (encPair encBits encBits) encBits
+theorem samplePre_ppt : IsPPTOn (encProd encBits encBits) encBits
     (fun p => samplePre p.1 p.2) := by
   unfold samplePre
   fun_prop
 
 theorem point_polyTime : ComputableInPolyTime
     (fun p : (List Bool × List Bool) × List Bool => point p.1.1 p.1.2 p.2)
-    (encPair (encPair encBits encBits) encBits) encBits := by
+    (encProd (encProd encBits encBits) encBits) encBits := by
   unfold point
   fun_prop
 
 theorem finish_polyTime : ComputableInPolyTime
     (fun p : ((((List Bool × List Bool) × List Bool) × List Bool) × Log) =>
       finish p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-    (encPair (encPair (encPair (encPair encBits encBits) encBits) encBits) encLog)
-    (encPair encBits encLog) := by
+    (encProd (encProd (encProd (encProd encBits encBits) encBits) encBits) encLog)
+    (encProd encBits encLog) := by
   unfold finish Log encLog
   fun_prop
 
 theorem lazyHandler_ppt : IsPPTOn
     (encHandlerCall encBits encProgrammingOp (encProgrammingState Log encLog))
-    (encPair encBits (encProgrammingState Log encLog))
+    (encProd encBits (encProgrammingState Log encLog))
     (fun p => lazyProgramWordHandler dist active inactive samplePre point finish
       p.1 p.2.1 p.2.2) := by
   apply isPPTOn_lazyProgramWordHandler encBits encLog dist active inactive samplePre point finish
@@ -94,7 +94,7 @@ theorem lazyHandler_ppt : IsPPTOn
 
 theorem overwriteHandler_ppt : IsPPTOn
     (encHandlerCall encBits encProgrammingOp (encProgrammingState Log encLog))
-    (encPair encBits (encProgrammingState Log encLog))
+    (encProd encBits (encProgrammingState Log encLog))
     (fun p => overwriteProgramWordHandler dist active inactive samplePre point finish
       p.1 p.2.1 p.2.2) := by
   apply isPPTOn_overwriteProgramWordHandler encBits encLog dist active inactive samplePre point
@@ -141,7 +141,7 @@ private theorem finish_support (caller request coins : List Bool)
   rw [samplePre, BitString.eval_sampleList] at hcoins
   have hcoinsLength := BitString.length_of_mem_support_uniformList hcoins
   simp only [finish, replyBound, encLog, encMemoCache, encList_cons, List.length_append,
-    length_delimit, length_encPair, encBits_apply, logGrowth]
+    length_delimit, length_encProd, encBits_apply, logGrowth]
   constructor
   · trivial
   constructor <;> lia
@@ -151,10 +151,10 @@ example : ComputableInPolyTime (fun p : List Bool × List Bool =>
     max
       (programmingResources (fun _ => 1) pointBound replyBound logGrowth p.1 (false :: p.2))
       (programmingResources (fun _ => 1) pointBound replyBound logGrowth p.1 (true :: p.2)))
-    (encPair encBits encBits) encUnary := by
+    (encProd encBits encBits) encUnary := by
   have hshared : ComputableInPolyTime (fun p : List Bool × List Bool =>
       programmingResources (fun _ => 1) pointBound replyBound logGrowth p.1 p.2)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
     apply computableInPolyTime_programmingResources encBits (fun _ => 1) pointBound replyBound
       logGrowth
     · fun_prop
@@ -166,10 +166,10 @@ example : ComputableInPolyTime (fun p : List Bool × List Bool =>
       fun_prop
   have hfalse : ComputableInPolyTime
       (fun p : List Bool × List Bool => (p.1, false :: p.2))
-      (encPair encBits encBits) (encPair encBits encBits) := by fun_prop
+      (encProd encBits encBits) (encProd encBits encBits) := by fun_prop
   have htrue : ComputableInPolyTime
       (fun p : List Bool × List Bool => (p.1, true :: p.2))
-      (encPair encBits encBits) (encPair encBits encBits) := by fun_prop
+      (encProd encBits encBits) (encProd encBits encBits) := by fun_prop
   exact ComputableInPolyTime.unary_max' (hshared.comp hfalse) (hshared.comp htrue)
 
 -- The per-call contract is usable through an ordinary module without exposing its definitions.
@@ -192,7 +192,7 @@ example (caller : List Bool) (request : ProgrammingOp × List Bool)
     result hresult
 
 theorem lazyRun_ppt : IsPPTOn encBits
-    (encPair encBool (encProgrammingState Log encLog))
+    (encProd encBool (encProgrammingState Log encLog))
     (fun input => ((client input.length input).runState
       (lazyProgramWordHandler dist active inactive samplePre point finish input)).run
         (initial input)) := by
@@ -216,7 +216,7 @@ theorem lazyRun_ppt : IsPPTOn encBits
     trivial
 
 theorem overwriteRun_ppt : IsPPTOn encBits
-    (encPair encBool (encProgrammingState Log encLog))
+    (encProd encBool (encProgrammingState Log encLog))
     (fun input => ((client input.length input).runState
       (overwriteProgramWordHandler dist active inactive samplePre point finish input)).run
         (initial input)) := by

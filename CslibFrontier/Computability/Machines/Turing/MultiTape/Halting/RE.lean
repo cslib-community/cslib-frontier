@@ -62,7 +62,7 @@ def IsRE (L : Set α) (enc : α ↪ List Bool) : Prop :=
 /-- The projection of a polynomial-time predicate, with its witness in unary, is recursively
 enumerable: search for the least witness. -/
 theorem isRE_setOf_exists {α : Type} {encIn : α ↪ List Bool} {P : α → ℕ → Bool}
-    (hP : ComputableInPolyTime (fun p : α × ℕ => P p.1 p.2) (encPair encIn encUnary) encBool) :
+    (hP : ComputableInPolyTime (fun p : α × ℕ => P p.1 p.2) (encProd encIn encUnary) encBool) :
     IsRE {a | ∃ t, P a t = true} encIn := by
   obtain ⟨k, State, hfin, tm, _, _, -, h⟩ := exists_unboundedSearch (encOut := encBits)
     (f := fun a t => if P a t then some [] else none) (.ite' hP (.const _) (.const _))

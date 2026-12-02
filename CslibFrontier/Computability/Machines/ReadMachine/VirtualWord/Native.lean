@@ -118,10 +118,10 @@ theorem output_eq (d : Desc) (x : List Bool) (t : ℕ) :
 transition table is a fixed machine constant; it is not an oracle or a substitution premise. -/
 theorem components_inSpace (d : Desc) :
     ComputableInSpace (machine d).query eCfg encNat (fun s => (eCfg s).length) ∧
-    ComputableInSpace (machine d).next (encPair eCfg (encOption encBool)) eCfg
-      (fun p => (encPair eCfg (encOption encBool) p).length) ∧
-    ComputableInSpace (machine d).emit (encPair eCfg (encOption encBool)) encBits
-      (fun p => (encPair eCfg (encOption encBool) p).length) ∧
+    ComputableInSpace (machine d).next (encProd eCfg (encOption encBool)) eCfg
+      (fun p => (encProd eCfg (encOption encBool) p).length) ∧
+    ComputableInSpace (machine d).emit (encProd eCfg (encOption encBool)) encBits
+      (fun p => (encProd eCfg (encOption encBool) p).length) ∧
     ComputableInSpace (machine d).halted eCfg encBool (fun s => (eCfg s).length) ∧
     ComputableInSpace (machine d).finish eCfg encBits (fun s => (eCfg s).length) := by
   have hid := budget_id (enc := eCfg) (.refl _)
@@ -131,8 +131,8 @@ theorem components_inSpace (d : Desc) :
   have hzero := budget_natIsZero (budget_comp_linear hpos hp)
   have hsym := budget_finite (encC := eSym) (Option.map eBit) hb
   have hin : ComputableInSpace (fun p : SCfg × Option Bool => input p.1 p.2)
-      (encPair eCfg (encOption encBool)) eSym
-      (fun p => (encPair eCfg (encOption encBool) p).length) := by
+      (encProd eCfg (encOption encBool)) eSym
+      (fun p => (encProd eCfg (encOption encBool) p).length) := by
     simpa only [input, decide_eq_true_eq] using
       budget_ite hzero (budget_const none) hsym
   have hctx := budget_prod (budget_prod (budget_const (encB := eDesc) d) hp) hin

@@ -45,7 +45,7 @@ example : cascadeFamily (fun _ => 1) toggle [true, false] ([true] ++ [true, fals
 
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool => cascadeFamily (fun _ => 1) (fun key _ => key) p.1 p.2)
-    (encPair encBits encBits) encBits :=
+    (encProd encBits encBits) encBits :=
   computableInPolyTime_cascadeFamily (ComputableInPolyTime.const 1) (fun _ _ _ => rfl)
     (ComputableInPolyTime.fst encBits encBits)
 

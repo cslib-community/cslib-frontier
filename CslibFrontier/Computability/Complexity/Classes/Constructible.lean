@@ -205,7 +205,7 @@ theorem TimeConstructible.succ_mul_of_computableInO {f : ℕ → ℕ} {T : List 
     (s := fun n =>
     n + ((encNat n).length + 1) + S n + (2 * (encNat (n + 1)).length + 1 +
       (encNat (f n)).length + 1) ^ 3) fun x => ?_
-  · simp only [Function.comp_apply, length_encPair]
+  · simp only [Function.comp_apply, length_encProd]
     have hTx := hT x
     set n := x.length
     have hfn := hn n
@@ -225,7 +225,7 @@ theorem TimeConstructible.succ_mul_of_computableInO {f : ℕ → ℕ} {T : List 
           10 * ((n + 1) * f n) := by
       ring
     omega
-  · simp only [Function.comp_apply, length_encPair]
+  · simp only [Function.comp_apply, length_encProd]
     exact le_rfl
 
 /-- If `f` is time-constructible and `n ≤ f n`, then so is `(n + 1) * f n`. -/

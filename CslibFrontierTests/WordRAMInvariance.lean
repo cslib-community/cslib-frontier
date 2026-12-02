@@ -84,9 +84,9 @@ example {α : Type} {encIn : α ↪ List Bool} {A : Set α}
 the encoded pair, at polynomial word sizes. -/
 example : ∃ (r : ℕ) (p : Program .standard r) (T W : ℕ → ℕ), PolynomiallyBounded T ∧
     PolynomiallyBounded W ∧
-      p.ComputesInTime (fun _ x => (encPair encNat encNat x).map Bool.toNat)
-        (fun x _ => T (encPair encNat encNat x).length)
-        (fun x w => W (encPair encNat encNat x).length ≤ w) (fun x : ℕ × ℕ => x.1 + x.2) :=
+      p.ComputesInTime (fun _ x => (encProd encNat encNat x).map Bool.toNat)
+        (fun x _ => T (encProd encNat encNat x).length)
+        (fun x w => W (encProd encNat encNat x).length ≤ w) (fun x : ℕ × ℕ => x.1 + x.2) :=
   (turingComputableInPolyTime_iff_exists_computesInTime Basis.additiveHomStandard
     checkedOp_polyTime).1 ComputableInPolyTime.binary_add
 

@@ -50,8 +50,8 @@ example : IsOraclePPT encBits (fun n word =>
 
 -- Local encoding `let`s are unfolded in the goal and in the hypotheses that mention them.
 example {f : ℕ × List Bool → List Bool}
-    (hf : let E := encPair encUnary encBits; ComputableInPolyTime f E encBits) :
-    let E := encPair encUnary encBits
+    (hf : let E := encProd encUnary encBits; ComputableInPolyTime f E encBits) :
+    let E := encProd encUnary encBits
     IsOraclePPTOn E encBits (fun input => List.take input.1 <$>
       ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), f input)) := by
   intro E
@@ -63,9 +63,9 @@ The encryption certificate is the field `E.encrypt_ppt` of the scheme. -/
 example (E : SymmetricCipher) {tagBound : ℕ → ℕ}
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary) :
     IsOraclePPTOn
-      (encPair (encPair (encPair encUnary encBits) encBits)
-        (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit)))
-      (encPair encBits (encFinEnum Unit))
+      (encProd (encProd (encProd encUnary encBits) encBits)
+        (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
+      (encProd encBits (encFinEnum Unit))
       (fun pair : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit) =>
         etmToMACHandler E pair.1.1.1 (tagBound pair.1.1.1) pair.1.2 pair.2.1
           pair.2.2) := by
@@ -129,10 +129,10 @@ example {Op : Type} [DecidableEq Op]
 example (shared firstOnly secondOnly : ℕ ↪ List Bool)
     (first : (List Bool × ℕ) × List Bool → WordOracleComp Unit ℕ)
     (second : List Bool → ℕ → WordOracleComp Unit Bool)
-    (hfShared : IsOraclePPTOn (encPair (encPair encBits encUnary) encBits) shared first)
-    (_hfOther : IsOraclePPTOn (encPair (encPair encBits encUnary) encBits) firstOnly first)
-    (hsShared : IsOraclePPTOn (encPair encBits shared) encBool (fun p => second p.1 p.2))
-    (_hsOther : IsOraclePPTOn (encPair encBits secondOnly) encBool (fun p => second p.1 p.2)) :
+    (hfShared : IsOraclePPTOn (encProd (encProd encBits encUnary) encBits) shared first)
+    (_hfOther : IsOraclePPTOn (encProd (encProd encBits encUnary) encBits) firstOnly first)
+    (hsShared : IsOraclePPTOn (encProd encBits shared) encBool (fun p => second p.1 p.2))
+    (_hsOther : IsOraclePPTOn (encProd encBits secondOnly) encBool (fun p => second p.1 p.2)) :
     IsOraclePPTOn encBits encBool (fun word => do
       let k ← first ((word.reverse, word.length), word ++ word)
       second word k) := by
@@ -142,7 +142,7 @@ example (shared firstOnly secondOnly : ℕ ↪ List Bool)
 -- `List.take` reply prefixes intact inside branches, and combine with curried closed `IsPPTOn`
 -- sampling.
 example (test : ℕ → List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair encUnary encBits) encBool (fun p => test p.1 p.2)) :
+    (htest : IsPPTOn (encProd encUnary encBits) encBool (fun p => test p.1 p.2)) :
     IsOraclePPT encBool (fun n word =>
       if word.foldl (fun parity _ => !parity) true then do
         let reply ← List.take n <$>
@@ -169,7 +169,7 @@ example (step : List Bool → WordOracleComp Unit (List Bool))
     (hgrowth : ∀ state, ∀ next ∈ OracleComp.support (step state),
       next.length ≤ state.length + growth)
     (step2 : List Bool → List Bool → WordOracleComp Unit (List Bool))
-    (hstep2 : IsOraclePPTOn (encPair encBits encBits) encBits (fun pair => step2 pair.1 pair.2))
+    (hstep2 : IsOraclePPTOn (encProd encBits encBits) encBits (fun pair => step2 pair.1 pair.2))
     (growth2 : List Bool → ℕ) (hpoly2 : PolyBounded List.length growth2)
     (hgrowth2 : ∀ word state, ∀ next ∈ OracleComp.support (step2 word state),
       next.length ≤ state.length + growth2 word) :
@@ -231,7 +231,7 @@ example : True := by
 example (E : SymmetricCipher) :
     ComputableInPolyTime (fun input : ℕ × List Bool × List Bool =>
       (E.decrypt input.1 input.2.1 input.2.2).isSome)
-      (encPair encUnary (encPair encBits encBits)) encBool := by
+      (encProd encUnary (encProd encBits encBits)) encBool := by
   polytime
 
 /-- Whether a word has even length. -/

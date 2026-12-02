@@ -63,14 +63,14 @@ example : (LabelCoverRepetition.pow 2 (LabelCoverIncidence.contradiction false t
 
 -- The hardness at soundness `(1 - 2⁻¹⁸⁶ / 6000)^{k / 21}`, for one round.
 example : PromiseProblem.NPHard
-    (Graph.encoding (encPi (encPi (encPair encBool (encPi encBool)))))
+    (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
     (GapLabelCover (Fin 1 → (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
       (Fin 1 → Bool × (Fin 6 → Bool)) 1 ((1 - 1 / (6000 * 2 ^ 186)) ^ ((1 : ℝ) / 21))) := by
   simpa using GapLabelCover_npHard_pow (k := 1) one_pos
 
 -- Soundness `1/100` is reached by some number of rounds.
 example : ∃ k : ℕ, 0 < k ∧ PromiseProblem.NPHard
-    (Graph.encoding (encPi (encPi (encPair encBool (encPi encBool)))))
+    (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
     (GapLabelCover (Fin k → (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
       (Fin k → Bool × (Fin 6 → Bool)) 1 (1 / 100)) :=
   exists_GapLabelCover_npHard (by norm_num) (by norm_num)

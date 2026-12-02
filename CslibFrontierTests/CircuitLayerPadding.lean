@@ -57,7 +57,7 @@ example : eval [] (padTo 0 3 [[.copy (2 ^ 100)]]) = [false] := by decide +kernel
 -- The certificate is uniform in both unary parameters and the complete raw schedule.
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ × List (List Node) => padTo p.1 p.2.1 p.2.2)
-    (encPair encUnary (encPair encUnary (encList (encList encNode))))
+    (encProd encUnary (encProd encUnary (encList (encList encNode))))
     (encList (encList encNode)) := by fun_prop
 
 /--

@@ -50,7 +50,7 @@ theorem ComputableInSpace.budget_tag (k : κ) {f : α → Z k}
 theorem ComputableInSpace.budget_tagOf {f : α → Σ k, Z k}
     (hf : ComputableInSpace f encA (encSigma (encFinite κ) enc) S) :
     ComputableInSpace (fun a => (f a).1) encA (encFinite κ) S :=
-  (hf.of_enc_eq (encC := encPair (encFinite κ) encBits)
+  (hf.of_enc_eq (encC := encProd (encFinite κ) encBits)
     (g := fun a => ((f a).1, enc (f a).1 (f a).2)) fun _ => rfl).fst'
 
 open Classical in
@@ -65,7 +65,7 @@ theorem ComputableInSpace.budget_untag (k : κ) {f : α → Σ k, Z k}
     (hf : ComputableInSpace f encA (encSigma (encFinite κ) enc) S) :
     ComputableInSpace (fun a => untag k (f a)) encA (encOption (enc k)) S := by
   classical
-  have hpair := hf.of_enc_eq (encC := encPair (encFinite κ) encBits)
+  have hpair := hf.of_enc_eq (encC := encProd (encFinite κ) encBits)
     (g := fun a => ((f a).1, enc (f a).1 (f a).2)) fun _ => rfl
   have hsome := budget_optionSome hpair.snd'
   have hnone : ComputableInSpace (fun _ : α => (none : Option (List Bool))) encA

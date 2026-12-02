@@ -52,8 +52,8 @@ Specifically:
    yields `DecidableInSubexpTime (KSAT k) encCNF CNF.numVars` via polynomial-time dense relabeling
    and clause-width checking (`DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale`).
 3. Subexponential-time decidability of `KSAT k` is equivalent to `satExponent k = 0`
-   (`satExponent_eq_zero_iff_decidableInSubexpTime`), refutes `ETH` at `k = 3`
-   (`not_ETH_of_decidableInSubexpTime`), and refutes `SETH` when established for all `k`
+   (`satExponent_eq_zero_iff_decidableInSubexpTime`), refutes `ETH` at `k = 3`,
+   and refutes `SETH` when established for all `k`
    (`not_SETH_of_forall_decidableInSubexpTime`).
 
 ## Main results
@@ -66,8 +66,8 @@ Specifically:
   `DecidableInSubexpTime (KSAT k)` from a dense-variable model counter at `interpolationScale`.
 * `Cslib.Complexity.satExponent_eq_zero_of_decidableInSubexpTime`,
   `Cslib.Complexity.satExponent_eq_zero_iff_decidableInSubexpTime`: `satExponent k = 0`.
-* `Cslib.Complexity.not_ETH_of_decidableInSubexpTime`,
-  `Cslib.Complexity.not_SETH_of_forall_decidableInSubexpTime`: refutation of `ETH` and `SETH`.
+* `Cslib.Complexity.not_SETH_of_forall_decidableInSubexpTime`: refutation of `SETH` from
+  subexponential-time decidability at every fixed width.
 
 ## References
 
@@ -228,12 +228,6 @@ theorem satExponent_eq_zero_of_decidableInSubexpTime {k : ℕ}
     (h : DecidableInSubexpTime (KSAT k) encCNF CNF.numVars) :
     satExponent k = 0 :=
   satExponent_eq_zero_iff_decidableInSubexpTime.2 h
-
-/-- Subexponential-time decidability of 3-SAT refutes the Exponential Time Hypothesis (`¬ETH`). -/
-theorem not_ETH_of_decidableInSubexpTime
-    (h : DecidableInSubexpTime (KSAT 3) encCNF CNF.numVars) : ¬ETH := by
-  rw [ETH_iff_satExponent_pos, satExponent_eq_zero_of_decidableInSubexpTime h]
-  exact lt_irrefl 0
 
 /-- Subexponential-time decidability of `k`-SAT for all `k` refutes the Strong Exponential Time
 Hypothesis (`¬SETH`). -/

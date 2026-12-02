@@ -91,7 +91,7 @@ noncomputable def hybridKEMCCAHandler (E : SymmetricCipher)
     (F : ℕ → List Bool → List Bool) (decBound : ℕ → List Bool → ℕ)
     (n : ℕ) (key ctK : List Bool) (request : Unit × List Bool) :
     WordOracleComp Unit (List Bool) :=
-  if encPair encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
+  if encProd encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
       ctSpace n (undelimit request.2) then
     if undelimit request.2 == ctK then
       pure (encOption encBits (E.decrypt n key (dropDelimited request.2)))
@@ -116,7 +116,7 @@ noncomputable def hybridKEMCCAContinuation (E : SymmetricCipher)
   if (ChoiceOut.msg₀ choice).length == n && (ChoiceOut.msg₁ choice).length == n then
     let ctD ← ProbOracleComp.sample
       (E.encrypt n key (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))
-    let ct := encPair encBits encBits (ctK, ctD)
+    let ct := encProd encBits encBits (ctK, ctD)
     ProbOracleComp.simulate
       (fun request => if request.2 == ct then pure [] else handler request)
       (adversary.guess n (ChoiceOut.state choice) ct)
@@ -199,7 +199,7 @@ private theorem run_hybridKEMCCAContinuation (E : SymmetricCipher)
       pure result.1) =
       cca2GameOn (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits
         (fun _ => pure (pk, sk))
-        (fun n _ msg => (fun ct => encPair encBits encBits (ctK, ct)) <$> E.encrypt n key msg)
+        (fun n _ msg => (fun ct => encProd encBits encBits (ctK, ct)) <$> E.encrypt n key msg)
         (hybridDecrypt ctSpace (fun n sk ct =>
           if ct == ctK then some key else (decaps n sk ct).map (F n)) E.decrypt)
         adversary bit n := by
@@ -226,15 +226,15 @@ private theorem run_hybridKEMCCAContinuation (E : SymmetricCipher)
     have hguess := interpret_substituted_unit
       (cca2Phase2Oracle encBits
         (fun n sk q => if ctSpace n q then decaps n sk q else none) n sk ctK)
-      (fun request => if request.2 == encPair encBits encBits (ctK, ctD) then pure []
+      (fun request => if request.2 == encProd encBits encBits (ctK, ctD) then pure []
         else hybridKEMCCAHandler E ctSpace F decBound n key ctK request)
-      (fun request => if request.2 == encPair encBits encBits (ctK, ctD) then []
+      (fun request => if request.2 == encProd encBits encBits (ctK, ctD) then []
         else encOption encBits (decrypt n sk request.2))
       (fun request => by
         split_ifs
         · rfl
         · exact run_hybridKEMCCAHandler E ctSpace F decaps decBound n sk key ctK hbound request)
-      (adversary.guess n (ChoiceOut.state choice.1) (encPair encBits encBits (ctK, ctD)))
+      (adversary.guess n (ChoiceOut.state choice.1) (encProd encBits encBits (ctK, ctD)))
     simp only [ProbComp.unifFin] at hguess
     rw [hguess]
     cases choice.2
@@ -271,7 +271,7 @@ theorem eval_kemCCAIdealGame_hybridToKEMCCA (E : SymmetricCipher)
   rw [← hlaw, PMF.bind_map]
   simp only [BitString.eval_sampleList]
   congr 1 with raw : 1
-  simp only [kemCCAContinuation, hybridToKEMCCA, encPair_apply, encBits_apply,
+  simp only [kemCCAContinuation, hybridToKEMCCA, encProd_apply, encBits_apply,
     undelimit_delimit_append, dropDelimited_delimit_append]
   exact congrArg ProbComp.eval
     (run_hybridKEMCCAContinuation E ctSpace F decaps decBound adversary bit n keys.1 keys.2
@@ -306,12 +306,12 @@ theorem eval_kemCCARealGame_hybridToKEMCCA (E : SymmetricCipher)
       ProbComp.eval (cca2GameOn
         (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits
         (fun _ => pure keys)
-        (fun n _ msg => (fun ct => encPair encBits encBits (kc.2, ct)) <$>
+        (fun n _ msg => (fun ct => encProd encBits encBits (kc.2, ct)) <$>
           E.encrypt n (F n kc.1) msg)
         (hybridDecrypt ctSpace (fun n sk ct => (decaps n sk ct).map (F n)) E.decrypt)
         adversary bit n) := by
     intro kc hkc
-    simp only [kemCCAContinuation, hybridToKEMCCA, encPair_apply, encBits_apply,
+    simp only [kemCCAContinuation, hybridToKEMCCA, encProd_apply, encBits_apply,
       undelimit_delimit_append, dropDelimited_delimit_append]
     rw [run_hybridKEMCCAContinuation E ctSpace F decaps decBound adversary bit n keys.1 keys.2
       (F n kc.1) kc.2 (hbound keys keys_mem)]
@@ -359,12 +359,12 @@ theorem eval_kemCCARealGame_hybridToKEMCCA (E : SymmetricCipher)
 private theorem computableInPolyTime_hybridKEMReply (E : SymmetricCipher)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => encOption encBits
         (((Decoder.option Decoder.bits).decode p.2.2).elim none
           (fun k => E.decrypt p.1 (F p.1 k) p.2.1)))
-      (encPair encUnary (encPair encBits encBits)) encBits :=
+      (encProd encUnary (encProd encBits encBits)) encBits :=
   (ComputableInPolyTime.optionElimWithInput
     ((Decoder.option Decoder.bits).computableInPolyTime.comp (by polytime))
     (.const none) (by polytime)).encoding_comp
@@ -373,7 +373,7 @@ private theorem computableInPolyTime_hybridKEMReply (E : SymmetricCipher)
 private theorem computableInPolyTime_hybridKEMReply_comp (E : SymmetricCipher)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {dem reply : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hdem : ComputableInPolyTime dem input encBits)
@@ -392,13 +392,13 @@ replies. -/
 theorem isOraclePPTOn_hybridKEMCCAHandler (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {key ctK request : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hkey : ComputableInPolyTime key input encBits)
@@ -411,13 +411,13 @@ theorem isOraclePPTOn_hybridKEMCCAHandler (E : SymmetricCipher)
 private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
     {n : α → ℕ} {key ctK : α → List Bool} {program : α → WordOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
@@ -426,11 +426,11 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
     (hprogram : IsOraclePPTOn input output program)
     {reject : α → List Bool → Bool}
     (hreject : ComputableInPolyTime (fun p : α × List Bool => reject p.1 p.2)
-      (encPair input encBits) encBool) :
+      (encProd input encBits) encBool) :
     IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
       (fun request => if reject a request.2 then pure [] else
         hybridKEMCCAHandler E ctSpace F decBound (n a) (key a) (ctK a) request) (program a)) := by
-  have hhandler : IsOraclePPTOn (encPair input (encPair (encFinEnum Unit) encBits)) encBits
+  have hhandler : IsOraclePPTOn (encProd input (encProd (encFinEnum Unit) encBits)) encBits
       (fun p : α × (Unit × List Bool) => if reject p.1 p.2.2 then pure [] else
         hybridKEMCCAHandler E ctSpace F decBound (n p.1) (key p.1) (ctK p.1) p.2) :=
     IsOraclePPTOn.cond (by polytime) (ComputableInPolyTime.const ([] : List Bool)).isOraclePPTOn
@@ -442,7 +442,7 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
     (encOption encBits (E.decrypt (n a) (key a) (dropDelimited ct))).length +
       c * (2 * n a + 2 * (dropDelimited ct).length + decBound (n a) (undelimit ct) + 5) ^ d
   have hres : ComputableInPolyTime (fun p : α × List Bool => resources p.1 p.2)
-      (encPair input encBits) encUnary := by
+      (encProd input encBits) encUnary := by
     polytime [resources]
   simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
   apply IsOraclePPTOn.interpret_preprocess_open' hprogram ComputableInPolyTime.id' hhandler hres
@@ -460,7 +460,7 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
       have hlen := List.length_take_le (decBound (n a) (undelimit request.2)) full
       have h := hsize (n a, dropDelimited request.2,
         full.take (decBound (n a) (undelimit request.2)))
-      simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at h
+      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at h
       exact (h.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))).trans
         (Nat.le_add_left _ _)
     · cases OracleComp.eq_of_mem_supportWith_pure hreply
@@ -470,13 +470,13 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
 private theorem isOraclePPTOn_hybridKEMCCAInterpret_plain (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
     {n : α → ℕ} {key ctK : α → List Bool} {program : α → WordOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
@@ -493,13 +493,13 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret_plain (E : SymmetricCipher)
 private theorem isOraclePPTOn_hybridKEMCCAInterpret_reject (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
     {n : α → ℕ} {key ctK ct : α → List Bool} {program : α → WordOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
@@ -519,13 +519,13 @@ are charged. -/
 theorem isOraclePPTOn_hybridKEMCCAContinuation (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {adversary : WordCCA2Adversary} (hA : adversary.IsPPT)
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {pk key ctK : α → List Bool}
     {bit : α → Bool}
@@ -546,13 +546,13 @@ so its native certificate needs no efficiency assumption on the ideal key-length
 theorem isOraclePPT_hybridToKEMCCA (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {adversary : WordCCA2Adversary} (hA : adversary.IsPPT) (bit : Bool) :
     IsOraclePPT encBool (hybridToKEMCCA E ctSpace F decBound adversary bit) :=
   (isOraclePPTOn_hybridKEMCCAContinuation E hctSpace hF hdecBound hA
@@ -575,13 +575,13 @@ and answer complementation. -/
 theorem isOraclePPT_hybridToKEMCCAHiddenBit (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {adversary : WordCCA2Adversary} (hA : adversary.IsPPT) :
     IsOraclePPT encBool (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) := by
   ppt [hybridToKEMCCAHiddenBit, hybridToKEMCCA]
@@ -705,23 +705,23 @@ theorem advantage_hybridCCA_le_two_mul (E : SymmetricCipher)
 private theorem isPPTOn_postprocessed_encaps
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2)) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => (fun kc => (F p.1 kc.1, kc.2)) <$> encaps p.1 p.2) := by
   ppt
 
 private theorem computableInPolyTime_postprocessed_decaps
     {F : ℕ → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits)) :
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits)) :
     ComputableInPolyTime (fun ⟨n, sk, ct⟩ => (decaps n sk ct).map (F n))
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
   fun_prop
 
 /-- Adaptive CCA security of KEM–DEM encryption in the symmetric cipher's `n`-bit message model,
@@ -760,14 +760,14 @@ theorem hybrid_indcca2On (E : SymmetricCipher)
       (IsOraclePPT encBool))
     (hdem : E.OneTimeINDCCA)
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
       (encKeyedInput encBits) (encOption encBits))
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hlaw : ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n))
     (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
       ∀ kc ∈ (ProbComp.eval (encaps n keys.1)).support, decaps n keys.2 kc.2 = some kc.1) :
@@ -848,14 +848,14 @@ theorem exists_hybridCCA_reductions (E : SymmetricCipher)
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
       (encKeyedInput encBits) (encOption encBits))
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hlaw : ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n))
     (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
       ∀ kc ∈ (ProbComp.eval (encaps n keys.1)).support, decaps n keys.2 kc.2 = some kc.1)
@@ -887,14 +887,14 @@ theorem isPPTOn_hybridCCAGame (E : SymmetricCipher)
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
       (encKeyedInput encBits) (encOption encBits))
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     {adversary : WordCCA2Adversary} (hA : adversary.IsPPT) (bit : Bool) :
     IsPPTOn encUnary encBool (cca2GameOn
       (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen

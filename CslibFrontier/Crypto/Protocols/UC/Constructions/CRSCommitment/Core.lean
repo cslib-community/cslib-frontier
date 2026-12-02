@@ -27,9 +27,11 @@ and the fixed-CRS execution machine `fixedCRSMachine` (#8377).
 Honest completeness, exact both-corrupt simulation (`0 ∈ C ∧ 1 ∈ C`), and unconditional
 corrupt-committer statistical binding (`0 ∈ C ∧ 1 ∉ C`, advantage at most
 `(F.order (d κ))⁻¹ + 1 / 2 ^ κ`) are proved in
-`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding`. Honest-committer DDH
-hiding (`0 ∉ C`), the DDH distinguisher kernel, commitment-specific strict-PPT word-model
-certificates, and asymptotic `Computational.EmulatesOn` composition are follow-up work under #8377.
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding`. The concrete
+honest-committer DDH advantage bound (`0 ∉ C`) and its DDH distinguisher kernel `fixedCRSRun` are
+proved in `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security`; strict-PPT
+word-model certificates (including `fixedCRSRun`) and asymptotic `Computational.EmulatesOn`
+composition remain tracked under #5293 and #8377.
 
 ## Modelling notes
 

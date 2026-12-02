@@ -198,25 +198,25 @@ def twoBlockIdAttack : OracleDistinguisher :=
   fun n _ =>
     (fun reply => (reply.drop n).take n == reply.drop (2 * n)) <$>
       (List.take (3 * n) <$> ProbOracleComp.query
-        ((), encPair encBits encBits
+        ((), encProd encBits encBits
           (List.replicate (2 * n) false,
            List.replicate n false ++ List.replicate n true)))
 
 theorem isOraclePPT_twoBlockIdAttack : IsOraclePPT encBool twoBlockIdAttack := by
   have hrequest : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits
+        encProd encBits encBits
           (List.replicate (2 * p.1) false,
            List.replicate p.1 false ++ List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlimit : ComputableInPolyTime (fun p : ℕ × List Bool => 3 * p.1)
-      (encPair encUnary encBits) encUnary := by
+      (encProd encUnary encBits) encUnary := by
     polytime
   have hout : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool =>
         (p.2.drop p.1.1).take p.1.1 == p.2.drop (2 * p.1.1))
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold twoBlockIdAttack
   exact ((IsOraclePPTOn.query_take () hrequest hlimit).map_with hout).isOraclePPT
@@ -265,7 +265,7 @@ private theorem eval_cpaGame_id_twoBlockIdAttack {n : ℕ} (hn : 0 < n) (bit : B
         (cbcWordEncrypt fun _ x => x) twoBlockIdAttack bit n) =
       (BitString.uniformList n).bind fun iv =>
         PMF.pure (test (iv ++ cbcWordBody (fun _ x => x) n [] iv msg)) := by
-    simp only [symmetricCPAGameOn, symmetricCPAReplyOn, twoBlockIdAttack, encPair_apply,
+    simp only [symmetricCPAGameOn, symmetricCPAReplyOn, twoBlockIdAttack, encProd_apply,
       encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hvalid, ↓reduceIte,
       ProbOracleComp.run_map, ProbOracleComp.run_query, cbcWordEncrypt, ivModeEncrypt,
       hbody_indep, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
