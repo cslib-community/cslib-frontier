@@ -10,8 +10,9 @@ name: Cache canary
 # It reads the public caches anonymously, publishes nothing, and is not a required check. Each
 # run downloads a complete set of root outputs from each origin (about 775 MB in December 2026),
 # so it runs once a day. Results are in each job's summary and log (scripts/cache/README.md).
-# A job whose origin restored nothing, or whose build or staging did not finish, fails after
-# writing its summary, so a green run always carries both measurements (#10417).
+# The canary never fails on what it measures. A job whose origin restored nothing, or whose build
+# or staging did not finish, stays green and says "No measurement" in a warning annotation and at
+# the top of its summary (#10417): read the summary, not the status.
 on:
   schedule:
     - cron: '17 5 * * *'
@@ -177,13 +178,12 @@ jobs:
               echo '```'
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      # The measured steps above may fail without failing the job, so that the summary is always
-      # written. A run without both measurements must still not be green: its status is what
-      # people and the workflow list show.
-      - name: Require a measurement
+      # The measured steps above may fail without failing the job, and so may this one: a
+      # rate-limited origin is not a contributor's problem. The annotation appears on the run's
+      # page, where a green status alone would hide that nothing was measured.
+      - name: Warn when nothing was measured
         if: ${{ !cancelled() && (steps.restore.outputs.revision == '' || steps.build.outcome != 'success' || steps.stage.outcome != 'success') }}
         env:
           ORIGIN: ${{ matrix.origin.name }}
         run: |
-          echo "::error title=Cache canary ($ORIGIN)::No measurement: the restore, build or staging did not complete. See the job summary."
-          exit 1
+          echo "::warning title=Cache canary ($ORIGIN)::No measurement: the restore, build or staging did not complete. See the job summary."
