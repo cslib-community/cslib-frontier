@@ -23,7 +23,7 @@ reduction interpreter; the reverse direction uses the shared binary-search progr
 Both statements use native strict oracle computation, including query construction and reply
 access. The counting oracle is the existing bit graph, rather than a unit-cost unbounded
 integer reply. There are at most `p(|enc a|) + 1` relevant count bits, including when the
-upper bound is attained. The threshold query uses `encPair enc encNat`: framed instance,
+upper bound is attained. The threshold query uses `encProd enc encNat`: framed instance,
 then a binary natural. No #P assumption is needed beyond the stated bound; every #P function
 has such a bound by `SharpP.exists_le_two_pow`.
 
@@ -46,9 +46,9 @@ This is the forward direction of [Goldreich2007Draft], Proposition 6.15. The pos
 compares binary naturals; the oracle interpreter reads at most `p(|enc a|) + 1` count bits. -/
 theorem threshold_polyTimeOracleProgram
     (hp : ∀ a, f a ≤ 2 ^ p.eval (enc a).length) :
-    PolyTimeOracleProgram (encPair enc encNat) encBool (AnswersBits enc f)
+    PolyTimeOracleProgram (encProd enc encNat) encBool (AnswersBits enc f)
       (· = fun q : α × ℕ => decide (q.2 ≤ f q.1)) := by
-  have hred : MetricReducible (encPair enc encNat) enc encBool encNat
+  have hred : MetricReducible (encProd enc encNat) enc encBool encNat
       (fun q : α × ℕ => decide (q.2 ≤ f q.1)) f :=
     ⟨Prod.fst, fun q => decide (q.1.2 ≤ q.2), ComputableInPolyTime.fst _ _,
       ComputableInPolyTime.binary_le'
@@ -64,9 +64,9 @@ not just correct threshold answers. -/
 theorem computableInPolyTimeWithOracle_threshold
     (hp : ∀ a, f a ≤ 2 ^ p.eval (enc a).length) :
     ComputableInPolyTimeWithOracle
-      ((encPair enc encNat) '' {q : α × ℕ | q.2 ≤ f q.1}) f enc encNat := by
+      ((encProd enc encNat) '' {q : α × ℕ | q.2 ≤ f q.1}) f enc encNat := by
   classical
-  let A := (encPair enc encNat) '' {q : α × ℕ | q.2 ≤ f q.1}
+  let A := (encProd enc encNat) '' {q : α × ℕ | q.2 ≤ f q.1}
   refine ⟨fun a => BinarySearch.search (enc a) (p.eval (enc a).length + 1),
     BinarySearch.isOraclePPTOn_search ComputableInPolyTime.id'.encoding_comp
       (ComputableInPolyTime.unary_add'
@@ -74,8 +74,8 @@ theorem computableInPolyTimeWithOracle_threshold
         (ComputableInPolyTime.const 1)), fun a => ?_⟩
   apply BinarySearch.interpret_id_search
   · intro k
-    change encPair enc encNat (a, k) ∈ A ↔ k ≤ f a
-    exact (encPair enc encNat).injective.mem_set_image
+    change encProd enc encNat (a, k) ∈ A ↔ k ≤ f a
+    exact (encProd enc encNat).injective.mem_set_image
   · exact (hp a).trans_lt (Nat.pow_lt_pow_right (by norm_num) (by omega))
 
 end Cslib.Complexity

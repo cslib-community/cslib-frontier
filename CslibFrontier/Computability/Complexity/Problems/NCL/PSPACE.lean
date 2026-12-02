@@ -102,8 +102,8 @@ private theorem computableInPolySpace_search :
     fun_prop
   have hedge : ComputableInPolyTime
       (fun q : (List Bool × List Bool) × Input => q.2.graph.checkStep q.1.1 q.1.2)
-      (encPair (encPair encBits encBits) encAndOrNCL) encBool := by
-    have := hg.comp (ComputableInPolyTime.snd (encPair encBits encBits) encAndOrNCL)
+      (encProd (encProd encBits encBits) encAndOrNCL) encBool := by
+    have := hg.comp (ComputableInPolyTime.snd (encProd encBits encBits) encAndOrNCL)
     fun_prop
   exact ComputableInPolySpace.reach (edge := fun x => x.graph.checkStep) (.of_polyTime hn)
     (.of_polyTime hn) (.of_polyTime hs) (.of_polyTime hd) (.of_polyTime hedge)
@@ -148,7 +148,7 @@ private theorem decideConfig_eq_true_iff (x : Input) : decideConfig x = true ↔
 including graphs with loops. -/
 theorem AndOrNCL_mem_PSPACE : AndOrNCL ∈ PSPACE encAndOrNCL := by
   have hand : ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2)
-      (encPair encBool encBool) encBool := by fun_prop
+      (encProd encBool encBool) encBool := by fun_prop
   have hf : ComputableInPolySpace decideConfig encAndOrNCL encBool :=
     (ComputableInPolySpace.of_polyTime hand).comp
       ((ComputableInPolySpace.of_polyTime computableInPolyTime_guard).prod

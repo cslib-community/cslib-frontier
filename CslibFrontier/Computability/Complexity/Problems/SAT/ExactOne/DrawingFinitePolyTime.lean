@@ -51,19 +51,19 @@ namespace Cslib.Complexity.SAT.ExactOne.DrawingFinitePolyTime
 open Cslib.Logic.PL Orthogonal Turing.MultiTapeTM
 
 /-- The existing literal encoding, with binary natural variable labels. -/
-abbrev encClause : Clause ℕ ↪ List Bool := encList (encPair encNat encBool)
+abbrev encClause : Clause ℕ ↪ List Bool := encList (encProd encNat encBool)
 
 /-- Native encoding of an input formula and its supplied binary-coordinate drawing. -/
 abbrev encInput : CNF ℕ × Graph.OrthogonalDrawing ↪ List Bool :=
-  encPair encCNF Graph.encOrthogonalDrawing
+  encProd encCNF Graph.encOrthogonalDrawing
 
 /-- Unary local incidence indices and a binary-coordinate route. -/
 abbrev encLocalIncidence : LocalIncidence ↪ List Bool :=
-  encPair encUnary (encPair encUnary encRoute)
+  encProd encUnary (encProd encUnary encRoute)
 
 /-- Encodings of the two fixed finite dispatch tags. -/
 noncomputable abbrev encProfilePorts : ClauseProfile × PortAssignment ↪ List Bool :=
-  encPair (encFinite ClauseProfile) (encFinite PortAssignment)
+  encProd (encFinite ClauseProfile) (encFinite PortAssignment)
 
 /-- Structured logical variables retain the source's binary natural encoding. -/
 abbrev encRawVariable : CNF.PositiveExactOneCompile.Variable ℕ ↪ List Bool :=
@@ -101,11 +101,11 @@ private theorem clauseProfile_eq_tag (c : Clause ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_clauseProfile :
     ComputableInPolyTime clauseProfile encClause (encFinite ClauseProfile) := by
-  let tagEncoding := encPair (encFinite (Fin 4)) (encPair encBool (encPair encBool encBool))
+  let tagEncoding := encProd (encFinite (Fin 4)) (encProd encBool (encProd encBool encBool))
   have hget (i : ℕ) : ComputableInPolyTime
       (fun c : Clause ℕ => (c.getD i (0, true)).2) encClause encBool := by
     have hg := (ComputableInPolyTime.listGetD
-      (encA := encPair encNat encBool) (encL := encClause) (0, true)).comp
+      (encA := encProd encNat encBool) (encL := encClause) (0, true)).comp
       ((ComputableInPolyTime.id' (encIn := encClause)).prod
         (ComputableInPolyTime.const i))
     exact (ComputableInPolyTime.snd encNat encBool).comp hg
@@ -129,8 +129,8 @@ theorem computableInPolyTime_directionSide :
 theorem computableInPolyTime_choosePorts :
     ComputableInPolyTime
       (fun p : Fin 4 × Fin 4 × Fin 4 × Fin 4 => choosePorts p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair (encFinite (Fin 4)) (encPair (encFinite (Fin 4))
-        (encPair (encFinite (Fin 4)) (encFinite (Fin 4))))) (encFinite PortAssignment) :=
+      (encProd (encFinite (Fin 4)) (encProd (encFinite (Fin 4))
+        (encProd (encFinite (Fin 4)) (encFinite (Fin 4))))) (encFinite PortAssignment) :=
   .of_finite _
 
 /-- A fixed profile/port pair computes its placed local variable-position list. -/
@@ -164,7 +164,7 @@ theorem computableInPolyTime_profileVariables :
 @[fun_prop]
 theorem computableInPolyTime_profileFormula :
     ComputableInPolyTime profileFormula (encFinite ClauseProfile)
-      (encList (encList (encPair encRawVariable encBool))) := .of_finite _
+      (encList (encList (encProd encRawVariable encBool))) := .of_finite _
 
 /-- Classify a fixed profile variable, normalizing its source position to the three finite slots.
 -/
@@ -234,7 +234,7 @@ theorem computableInPolyTime_profileRoleTable :
 @[fun_prop]
 theorem computableInPolyTime_profileRole :
     ComputableInPolyTime (fun p : ClauseProfile × ℕ => profileRole p.1 p.2)
-      (encPair (encFinite ClauseProfile) encUnary) (encFinite (Option (Fin 3))) := by
+      (encProd (encFinite ClauseProfile) encUnary) (encFinite (Option (Fin 3))) := by
   have ht := computableInPolyTime_profileRoleTable.comp
     (ComputableInPolyTime.fst (encFinite ClauseProfile) encUnary)
   have hg := (ComputableInPolyTime.listGetD
@@ -248,13 +248,13 @@ The dynamic geometric computation is supplied by the caller, independently of fi
 theorem computableInPolyTime_clausePorts_of_literalSide
     (hside : ∀ j : ℕ, ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => literalSide p.1.1 p.1.2 p.2 j)
-      (encPair encInput encUnary) (encFinite (Fin 4))) :
+      (encProd encInput encUnary) (encFinite (Fin 4))) :
     ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => clausePorts p.1.1 p.1.2 p.2)
-      (encPair encInput encUnary) (encFinite PortAssignment) := by
+      (encProd encInput encUnary) (encFinite PortAssignment) := by
   have hc : ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => p.1.1.getD p.2 [])
-      (encPair encInput encUnary) encClause := by
+      (encProd encInput encUnary) encClause := by
     unfold encInput encCNF encClause
     fun_prop
   simpa only [Function.comp_def, clausePorts, boundedClauseLength_eq] using

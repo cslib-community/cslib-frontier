@@ -178,7 +178,7 @@ theorem computableInPolyTime_sum :
 
 @[fun_prop] private theorem coefficient_polyTime : ComputableInPolyTime
     (fun q : List ℕ × ℕ => coefficient q.1 q.2)
-      (encPair (encList encNat) encNat) encBool :=
+      (encProd (encList encNat) encNat) encBool :=
   computableInPolyTime_sum.comp (by fun_prop)
 
 section

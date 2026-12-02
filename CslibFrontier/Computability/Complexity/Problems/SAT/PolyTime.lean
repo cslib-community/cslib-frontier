@@ -98,7 +98,7 @@ theorem computableInPolyTime_occurrences :
 @[fun_prop]
 theorem computableInPolyTime_clause_length {α : Type} {input : α ↪ List Bool}
     {c : α → Clause ℕ}
-    (hc : ComputableInPolyTime c input (encList (encPair encNat encBool))) :
+    (hc : ComputableInPolyTime c input (encList (encProd encNat encBool))) :
     ComputableInPolyTime (fun a => (c a).length) input encUnary :=
   Clause.computableInPolyTime_length hc
 
@@ -121,11 +121,11 @@ theorem computableInPolyTime_vars_length {α : Type} {input : α ↪ List Bool}
 @[fun_prop]
 theorem computableInPolyTime_assignment :
     ComputableInPolyTime (fun p : (CNF ℕ × List Bool) × ℕ => assignment p.1.1 p.1.2 p.2)
-      (encPair (encPair encCNF encBits) encNat) encBool := by
+      (encProd (encProd encCNF encBits) encNat) encBool := by
   have hvars : ComputableInPolyTime (fun p : (CNF ℕ × List Bool) × ℕ => p.1.1.vars)
-      (encPair (encPair encCNF encBits) encNat) (encList encNat) := by fun_prop
+      (encProd (encProd encCNF encBits) encNat) (encList encNat) := by fun_prop
   have hindex := ComputableInPolyTime.idxOfWithInput hvars
-    (ComputableInPolyTime.snd (encPair encCNF encBits) encNat)
+    (ComputableInPolyTime.snd (encProd encCNF encBits) encNat)
   exact ComputableInPolyTime.bitsGetDWithInput (by fun_prop) hindex false
 
 /-- Evaluating a literal with the certificate assignment is polynomial-time. -/
@@ -133,34 +133,34 @@ theorem computableInPolyTime_assignment :
 theorem computableInPolyTime_literal :
     ComputableInPolyTime
       (fun p : (CNF ℕ × List Bool) × Literal ℕ => Literal.eval (assignment p.1.1 p.1.2) p.2)
-      (encPair (encPair encCNF encBits) (encPair encNat encBool)) encBool := by
+      (encProd (encProd encCNF encBits) (encProd encNat encBool)) encBool := by
   apply Literal.computableInPolyTime_eval (encV := encNat) (by fun_prop)
   have hinput : ComputableInPolyTime
       (fun p : ((CNF ℕ × List Bool) × Literal ℕ) × ℕ => (p.1.1, p.2))
-      (encPair (encPair (encPair encCNF encBits) (encPair encNat encBool)) encNat)
-      (encPair (encPair encCNF encBits) encNat) := by fun_prop
+      (encProd (encProd (encProd encCNF encBits) (encProd encNat encBool)) encNat)
+      (encProd (encProd encCNF encBits) encNat) := by fun_prop
   exact computableInPolyTime_assignment.comp
-    (encIn := encPair (encPair (encPair encCNF encBits) (encPair encNat encBool)) encNat) hinput
+    (encIn := encProd (encProd (encProd encCNF encBits) (encProd encNat encBool)) encNat) hinput
 
 /-- Evaluating a clause with the certificate assignment is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_clause :
     ComputableInPolyTime
       (fun p : (CNF ℕ × List Bool) × Clause ℕ => Clause.eval (assignment p.1.1 p.1.2) p.2)
-      (encPair (encPair encCNF encBits) (encList (encPair encNat encBool))) encBool := by
+      (encProd (encProd encCNF encBits) (encList (encProd encNat encBool))) encBool := by
   apply Clause.computableInPolyTime_eval (encV := encNat) (by fun_prop)
   have hinput : ComputableInPolyTime
       (fun p : ((CNF ℕ × List Bool) × Clause ℕ) × ℕ => (p.1.1, p.2))
-      (encPair (encPair (encPair encCNF encBits) (encList (encPair encNat encBool))) encNat)
-      (encPair (encPair encCNF encBits) encNat) := by fun_prop
+      (encProd (encProd (encProd encCNF encBits) (encList (encProd encNat encBool))) encNat)
+      (encProd (encProd encCNF encBits) encNat) := by fun_prop
   exact computableInPolyTime_assignment.comp
-    (encIn := encPair (encPair (encPair encCNF encBits)
-      (encList (encPair encNat encBool))) encNat) hinput
+    (encIn := encProd (encProd (encProd encCNF encBits)
+      (encList (encProd encNat encBool))) encNat) hinput
 
 /-- The SAT verifier is polynomial-time, including on certificates of arbitrary length. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   fun_prop [verifier]
 
 /-- Satisfiability is in NP, with certificates of length equal to the encoded formula length. -/

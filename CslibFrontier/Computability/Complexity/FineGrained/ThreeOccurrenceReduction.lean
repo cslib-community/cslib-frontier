@@ -186,7 +186,7 @@ theorem length_toThreeOccurrenceDense_le_mul_length {k : ℕ} {φ : CNF ℕ}
 @[fun_prop]
 theorem computableInPolyTime_toThreeOccurrenceDense :
     ComputableInPolyTime toThreeOccurrenceDense encCNF encCNF :=
-  (CNF.computableInPolyTime_denseRelabel (encPair encNat (encPair encUnary encUnary))).comp
+  (CNF.computableInPolyTime_denseRelabel (encProd encNat (encProd encUnary encUnary))).comp
     (CNF.computableInPolyTime_toThreeOccurrence encNat)
 
 /-! ### 2. Fine-grained `ThreeSATThree` reductions -/

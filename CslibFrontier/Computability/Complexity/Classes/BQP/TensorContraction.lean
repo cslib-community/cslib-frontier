@@ -201,7 +201,7 @@ theorem exists_expTimePolySpace_gapValue {S : α → List ℕ}
     unfold guard
     fun_prop
   have hinput : ComputableInPolyTime (fun a => contractionInput (S a) (gs a) (X a)) enc
-      (encPair encNat (encPair encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
+      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
     (unary_to_binary.comp (unary_add' hh (const 1))).prod (computableInPolyTime_network
       (binary_sub' (binary_pow' (const 2) (unary_add' hh (const 1))) (const 1)) hS hX hgs)
   have hfb : ComputableInPolyTime (fun a => fallback (S a) (X a)) enc encNat :=
@@ -251,7 +251,7 @@ theorem exists_computableInO_rule {S P : α → List ℕ}
     (hgs : ComputableInPolyTime gs enc (encList encGateCode))
     (hX : ComputableInPolyTime X enc encBits) (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length)
     {β : Type} {encβ : β ↪ List Bool} {rule : ℕ × ℕ → β}
-    (hrule : ComputableInPolyTime rule (encPair encNat encNat) encβ) :
+    (hrule : ComputableInPolyTime rule (encProd encNat encNat) encβ) :
     ∃ A e : ℕ, ComputableInO
       (fun a => rule (gapValue (S a) (gs a) (X a), gapValue (P a) (gs a) (X a))) enc encβ
       (fun a => 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
@@ -296,7 +296,7 @@ over a common power of two of the probabilities that the qubits of `S` and of `P
 theorem exists_decidableInTimeAndSpace_of_onesProb (hTn : ∀ n, max n 2 ≤ T n)
     {F : UniformCircuitFamily} {c₁ c₂ : ℕ} (hgates : ∀ n, (F.gates n).length ≤ c₁ * T n + c₂)
     (S P : List ℕ) {rule : ℕ × ℕ → Bool}
-    (hrule : ComputableInPolyTime rule (encPair encNat encNat) encBool) {L : Set α}
+    (hrule : ComputableInPolyTime rule (encProd encNat encNat) encBool) {L : Set α}
     (hL : ∀ a (g g' r : ℕ), F.onesProb S (enc a) = g / 2 ^ r →
       F.onesProb P (enc a) = g' / 2 ^ r → (a ∈ L ↔ rule (g, g') = true)) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc

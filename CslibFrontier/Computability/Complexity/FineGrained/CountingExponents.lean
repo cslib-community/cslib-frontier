@@ -268,7 +268,7 @@ private theorem computableInPolyTime_step : ComputableInPolyTime step encState e
       encState encBool := by
     have hpair : ComputableInPolyTime
         (fun s : State => ((s.formula, s.varsList), s.index))
-        encState (encPair (encPair encCNF (encList encNat)) encNat) := by fun_prop
+        encState (encProd (encProd encCNF (encList encNat)) encNat) := by fun_prop
     exact computableInPolyTime_eval_bitsAssignment.comp hpair
   unfold step
   fun_prop

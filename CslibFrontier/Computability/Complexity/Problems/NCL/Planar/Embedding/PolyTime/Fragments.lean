@@ -143,7 +143,7 @@ theorem computableInPolyTime_expand :
 private instance : Finite Color := Finite.of_injective (fun c : Color => c == .blue)
   (by intro c d h; cases c <;> cases d <;> simp_all)
 
-private abbrev encSignal := encPair encColor encBool
+private abbrev encSignal := encProd encColor encBool
 
 /-- Assemble a source instruction from computed colors and boundary directions. -/
 @[fun_prop]

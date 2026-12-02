@@ -95,7 +95,7 @@ structure LinearInequality where
 
 /-- Signed-binary encoding of `LinearInequality`: a framed signed-binary list of coefficients
 (`encList encIntBin`) followed by the signed-binary bound (`encIntBin`), preserving the exact
-encoded words of `encPair (encList encIntBin) encIntBin`. -/
+encoded words of `encProd (encList encIntBin) encIntBin`. -/
 enc_structure encLinearInequality : LinearInequality where
   coeffs : (encList encIntBin), bound : encIntBin
 
@@ -284,7 +284,7 @@ private theorem eval_witnessPoly (L : ℕ) :
 /-- **Small witnesses.** A feasible system has a witness accepted by `check` of polynomial
 size, by `Matrix.exists_int_mulVec_le`. -/
 private theorem exists_check_of_mem {C : List LinearInequality} (hC : C ∈ LPFeasibility) :
-    ∃ w : ℤ × List ℤ, check (C, w) = true ∧ (encPair encIntBin (encList encIntBin) w).length ≤
+    ∃ w : ℤ × List ℤ, check (C, w) = true ∧ (encProd encIntBin (encList encIntBin) w).length ≤
       witnessPoly.eval (encSystem C).length := by
   set L := (encSystem C).length with hL
   have hrow : ∀ c ∈ C, c.coeffs.length ≤ L := fun c hc => length_le_encLength hc
@@ -313,7 +313,7 @@ private theorem exists_check_of_mem {C : List LinearInequality} (hC : C ∈ LPFe
     rwa [Fin.sum_eq_sum_range_of_eq_zero (hrow _ hc)
       (fun j => C[i].coeffs.getD j 0 * (List.ofFn p).getD j 0)
       fun j hj => by rw [List.getD_eq_default _ _ hj, zero_mul]] at h'
-  · rw [length_encPair, eval_witnessPoly]
+  · rw [length_encProd, eval_witnessPoly]
     dsimp only
     have h1 : (encIntBin d).length ≤ E + 2 :=
       length_encIntBin_le (by rw [abs_of_pos hd]; exact hdN.trans hNE)
@@ -448,7 +448,7 @@ attribute [local fun_prop] listDotProduct_polyTime
 
 /-- The `NP` check is polynomial-time. -/
 theorem computableInPolyTime_check : ComputableInPolyTime check
-    (encPair encSystem (encPair encIntBin (encList encIntBin))) encBool := by
+    (encProd encSystem (encProd encIntBin (encList encIntBin))) encBool := by
   have h : check = fun x => decide (0 < x.2.1) &&
       x.1.all fun c =>
         decide (ListMatrix.dotProduct c.coeffs.length c.coeffs x.2.2 ≤ x.2.1 * c.bound) :=
@@ -458,7 +458,7 @@ theorem computableInPolyTime_check : ComputableInPolyTime check
 
 /-- The `coNP` check is polynomial-time. -/
 theorem computableInPolyTime_certCheck : ComputableInPolyTime certCheck
-    (encPair encSystem (encList encIntBin)) encBool := by
+    (encProd encSystem (encList encIntBin)) encBool := by
   have h : certCheck = fun x =>
       x.2.all (fun z => decide (0 ≤ z)) &&
         (x.1.all fun c => (List.range c.coeffs.length).all fun j =>
