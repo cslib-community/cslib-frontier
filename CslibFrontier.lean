@@ -10427,6 +10427,7 @@ public import CslibFrontier.Crypto.Computational.KeyExchange
 public import CslibFrontier.Computability.TreeEval.Space
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce
 public import CslibFrontier.Algorithms.Lean.Huffman.Entropy
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 public import CslibFrontier.Logics.Propositional.CNF.SparseDesignCounter
@@ -12065,6 +12066,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCo
 public import CslibFrontier.Computability.PropertyTesting.LinearityLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Replay
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Overmars
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerContraction
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CompressionPolyTime

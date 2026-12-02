@@ -9,15 +9,22 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Polynomial-time association-list lookup
+# Polynomial-time list lookup and binary-indexed update
 
-Provides `Turing.MultiTapeTM.ComputableInPolyTime.listLookup` and its `@[program_certificate]`
-composition rule `Turing.MultiTapeTM.ComputableInPolyTime.listLookup_with`, certifying
-`List.lookup` on a computed key and framed association list for any lawful `BEq` key type with a
-readable encoding.
+Provides:
+
+* `Turing.MultiTapeTM.ComputableInPolyTime.listLookup` and `.listLookup_with`: `List.lookup` on a
+  computed key and framed association list for any lawful `BEq` key type with a readable encoding.
+* `Turing.MultiTapeTM.ComputableInPolyTime.listGetElem?_binary` and `.listSet_binary`: clamped
+  binary-indexed optional lookup (`l[i]?`) and update (`l.set i x`) on framed lists.
+* `Turing.MultiTapeTM.length_encList_set_eq`: exact encoded-length balance when replacing a valid
+  entry of a framed list.
 -/
 
 public section
@@ -68,4 +75,67 @@ theorem listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
     ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encOption encV) :=
   (listLookup encK encV).comp (hkey.prod hlist)
 
+/-- Optional lookup at a binary-encoded index in a framed list, clamping the index to the list
+length before invoking unary lookup so out-of-bounds indices return `none` in polynomial time. -/
+theorem listGetElem?_binary {α : Type} (encA : α ↪ List Bool) :
+    ComputableInPolyTime (fun p : List α × ℕ => p.1[p.2]?)
+      (encProd (encList encA) encNat) (encOption encA) := by
+  have hlist : ComputableInPolyTime (fun p : List α × ℕ => p.1)
+      (encProd (encList encA) encNat) (encList encA) := fst _ _
+  have hlen : ComputableInPolyTime (fun p : List α × ℕ => p.1.length)
+      (encProd (encList encA) encNat) encUnary := (length_list encA).comp hlist
+  have hcap : ComputableInPolyTime (fun p : List α × ℕ => min p.1.length p.2)
+      (encProd (encList encA) encNat) encUnary := binary_min_unary' hlen (snd _ _)
+  refine (getElem? (encA := encA) hlist hcap).of_enc_eq fun p => ?_
+  by_cases h : p.2 < p.1.length
+  · simp [Nat.min_eq_right h.le]
+  · simp [Nat.min_eq_left (Nat.le_of_not_lt h), List.getElem?_eq_none (Nat.le_of_not_lt h)]
+
+/-- Replacing the element at a binary-encoded index in a framed list, clamping the index to the
+list length before invoking unary update so out-of-bounds indices leave the list unchanged in
+polynomial time. -/
+theorem listSet_binary {α : Type} (encA : α ↪ List Bool) :
+    ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.1.set p.1.2 p.2)
+      (encProd (encProd (encList encA) encNat) encA) (encList encA) := by
+  let encP := encProd (encProd (encList encA) encNat) encA
+  have hlist : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.1) encP (encList encA) := by
+    fun_prop
+  have hidx : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.2) encP encNat := by fun_prop
+  have hval : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.2) encP encA := by fun_prop
+  have hlen : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.1.length) encP encUnary :=
+    (length_list encA).comp hlist
+  have hlt : ComputableInPolyTime (fun p : (List α × ℕ) × α => decide (p.1.2 < p.1.1.length))
+      encP encBool := binary_lt' hidx (unary_to_binary.comp hlen)
+  have hcap : ComputableInPolyTime (fun p : (List α × ℕ) × α => min p.1.1.length p.1.2)
+      encP encUnary := binary_min_unary' hlen hidx
+  have hset := listSetWithInput encA hlist hcap hval
+  refine (ite_decide hlt hset hlist).of_enc_eq fun p => ?_
+  by_cases h : p.1.2 < p.1.1.length
+  · simp [h, Nat.min_eq_right h.le]
+  · simp [h, List.set_eq_of_length_le (Nat.le_of_not_lt h)]
+
 end Turing.MultiTapeTM.ComputableInPolyTime
+
+namespace Turing.MultiTapeTM
+
+/-- Exact encoded-length balance when replacing a valid entry `l[h]? = some e` of a framed list
+with `x`. -/
+theorem length_encList_set_eq {α : Type} (enc : α ↪ List Bool) (l : List α) (h : ℕ)
+    (e x : α) (he : l[h]? = some e) :
+    (encList enc (l.set h x)).length + 2 * (enc e).length =
+      (encList enc l).length + 2 * (enc x).length := by
+  induction l generalizing h with
+  | nil => simp at he
+  | cons a _ ih =>
+    cases h with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at he
+      subst he
+      simp only [List.set_cons_zero, length_encList, List.map_cons, List.sum_cons]
+      omega
+    | succ h =>
+      have hrec := ih h he
+      simp only [List.set_cons_succ, length_encList, List.map_cons, List.sum_cons] at hrec ⊢
+      omega
+
+end Turing.MultiTapeTM
