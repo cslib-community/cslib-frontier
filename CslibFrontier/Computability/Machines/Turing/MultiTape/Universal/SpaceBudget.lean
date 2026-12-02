@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -498,7 +497,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
     ComputableInTimeAndSpace budgetedUniversal eInS eOut
       (fun i => c * ((i.2.2.1 + 1) * ((eInS i).length + 1) ^ 2 * (budgetSpace i + 1) ^ 3))
       (fun i => c * (budgetSpace i + 1)) := by
-  refine Exists.elim (ComputableTidilyInTimeAndSpace.multiPassFold_translate inTr
+  refine Exists.elim (ComputableInTimeAndSpace.multiPassFold_translate inTr
     (encQ := encFinEnum InState) foldInitS_inO foldNextS_inO
     (const (encIn := eSSt) (encMid := encBits) ([] : List Bool)) foldEndS_inO foldContS_inO
     foldFinishS_inO (passes := fun i => i.2.2.1 - 1) (g := budgetedUniversal) (encOut := eOut) ?_ ?_
@@ -550,7 +549,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_8 =>
     rintro ⟨d, x, t, b⟩
     simpa only [streamState_zero] using length_eSSt_le' d x b t (t - 1 + 1) 0
-  refine ⟨20 * c, (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono
+  refine ⟨20 * c, h.mono
     (fun i => ?_) fun i => ?_⟩
   all_goals
     obtain ⟨d, x, t, b⟩ := i

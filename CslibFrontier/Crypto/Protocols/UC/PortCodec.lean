@@ -104,7 +104,7 @@ syntax (name := decEncTerm) "dec_enc%" term:max : term
   let dTy ← whnf (← instantiateMVars (← inferType dExpr))
   let some (_, enc) := dTy.app2? ``Turing.MultiTapeTM.Decoder |
     throwErrorAt d "dec_enc%: expected a `Turing.MultiTapeTM.Decoder`, got{indentExpr dTy}"
-  Core.betaReduce (← Meta.deltaExpand enc (· == ``Turing.MultiTapeTM.encPair))
+  Core.betaReduce enc
 
 /-- One bidirectional pattern arm `| lhs <=> rhs` of `port_equiv` / `port_equiv%`. -/
 syntax portEquivArm := " | " term " <=> " term

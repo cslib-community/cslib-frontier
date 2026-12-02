@@ -80,7 +80,7 @@ abbrev Var := ℕ ⊕ (ℕ × ℕ)
 
 /-- The encoding of the variables of the reduced formula: original variables in binary, auxiliary
 indices in unary. -/
-def encVar : Var ↪ List Bool := encSum encNat (encPair encUnary encUnary)
+def encVar : Var ↪ List Bool := encSum encNat (encProd encUnary encUnary)
 
 /-- Clauses forcing `next = prev ^^ (bit && x)`. -/
 def stepClauses (bit : Bool) (next prev x : Var) : CNF Var :=
@@ -123,7 +123,7 @@ def reduce (x : CNF ℕ × List Bool) : CNF ℕ :=
 theorem computableInPolyTime_stepClauses :
     ComputableInPolyTime (fun p : Bool × Var × Var × Var =>
       stepClauses p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encBool (encPair encVar (encPair encVar encVar))) (encCNFOver encVar) := by
+      (encProd encBool (encProd encVar (encProd encVar encVar))) (encCNFOver encVar) := by
   unfold stepClauses encVar
   fun_prop
 
@@ -132,7 +132,7 @@ theorem computableInPolyTime_stepClauses :
 theorem computableInPolyTime_rowClauses :
     ComputableInPolyTime (fun p : List ℕ × ℕ × List Bool × Bool =>
       rowClauses p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair (encList encNat) (encPair encUnary (encPair encBits encBool)))
+      (encProd (encList encNat) (encProd encUnary (encProd encBits encBool)))
       (encCNFOver encVar) := by
   unfold rowClauses encVar
   fun_prop
@@ -141,7 +141,7 @@ theorem computableInPolyTime_rowClauses :
 @[fun_prop]
 theorem computableInPolyTime_hashCNF :
     ComputableInPolyTime (fun p : List ℕ × ℕ × List Bool => hashCNF p.1 p.2.1 p.2.2)
-      (encPair (encList encNat) (encPair encUnary encBits)) (encCNFOver encVar) := by
+      (encProd (encList encNat) (encProd encUnary encBits)) (encCNFOver encVar) := by
   unfold hashCNF
   fun_prop
 
@@ -171,23 +171,23 @@ private theorem binaryValue_take_hashBits (φ : CNF ℕ) (r : List Bool) :
 followed by the raw random bits. -/
 @[fun_prop]
 theorem computableInPolyTime_reduce :
-    ComputableInPolyTime reduce (encPair encCNF encBits) encCNF := by
+    ComputableInPolyTime reduce (encProd encCNF encBits) encCNF := by
   have h : reduce = fun x : CNF ℕ × List Bool =>
       reduceWith x.1 (BitString.boundedBinaryValue (2 * x.1.vars.length + 5)
         (x.2.take (Nat.log 2 (x.1.vars.length + 2) + 1)))
         (x.2.drop (Nat.log 2 (x.1.vars.length + 2) + 1)) :=
     funext fun x => by rw [reduce, binaryValue_take_hashBits]; rfl
   have hvars : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.vars)
-      (encPair (encList (encList (encPair encNat encBool))) encBits) (encList encNat) :=
+      (encProd (encList (encList (encProd encNat encBool))) encBits) (encList encNat) :=
     (CNF.computableInPolyTime_vars encNat).comp (by fun_prop)
   have hinl : ComputableInPolyTime
       (fun x : CNF ℕ × List Bool => CNF.relabel (Sum.inl : ℕ → ℕ ⊕ ℕ × ℕ) x.1)
-      (encPair (encList (encList (encPair encNat encBool))) encBits)
-      (encList (encList (encPair (encSum encNat (encPair encUnary encUnary)) encBool))) :=
+      (encProd (encList (encList (encProd encNat encBool))) encBits)
+      (encList (encList (encProd (encSum encNat (encProd encUnary encUnary)) encBool))) :=
     (CNF.computableInPolyTime_relabel (by fun_prop)).comp (by fun_prop)
   have hsplit : ComputableInPolyTime (CNF.relabel splitVarToNat)
-      (encList (encList (encPair (encSum encNat (encPair encUnary encUnary)) encBool)))
-      (encList (encList (encPair encNat encBool))) :=
+      (encList (encList (encProd (encSum encNat (encProd encUnary encUnary)) encBool)))
+      (encList (encList (encProd encNat encBool))) :=
     CNF.computableInPolyTime_relabel computableInPolyTime_splitVarToNat
   rw [h]
   unfold reduceWith encCNF

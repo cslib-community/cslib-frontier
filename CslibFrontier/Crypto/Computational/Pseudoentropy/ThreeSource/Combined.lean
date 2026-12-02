@@ -63,10 +63,10 @@ theorem isPolyTime_combinedGenerate {pair : SamplablePair} (saved : pair.SeedRea
     ComputableInPolyTime (fun input =>
       combinedGenerate input.1 (saved.length input.1) (observationBound input.1)
         (densityBound input.1) (common input.1) (saved.evaluate input.1) input.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   have hsize := isPolyTime_size saved.length_isPolyTime hdensity
   have houtput := (hsize.unary_mul' hcommon).unary_add' (.const 1)
-  have h1 := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encUnary) encBits
+  have h1 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary) encBits
   have hgen := ((h1.fst'.fst'.prod h1.snd').prod (.snd _ encBits)).trans
     (isPolyTime_amplifiedGenerate saved hobservation hdensity hcommon)
   exact GeneratorXor.isPolyTime_generate (hsize.comp (.fst encUnary encBits))

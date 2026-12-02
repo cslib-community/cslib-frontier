@@ -39,7 +39,7 @@ private theorem poly_parity :
     (ComputableInPolyTime.id' (encIn := encList encBool))
     (ComputableInPolyTime.const false)
     (show ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-      (encPair encBool encBool) encBool from by fun_prop)
+      (encProd encBool encBool) encBool from by fun_prop)
     (growth := 0) (by decide)
 
 private theorem poly_parityWith {α : Type} {e : α ↪ List Bool} {f : α → List Bool}
@@ -66,8 +66,8 @@ private theorem poly_flipWith {α : Type} {e : α ↪ List Bool}
 attribute [local fun_prop] poly_lookupWith poly_flipWith
 
 /-- Table first, then the two framed Boolean rows in order. -/
-private abbrev encPairInput := encPair encTable
-  (encPair (encList encBool) (encList encBool))
+private abbrev encPairInput := encProd encTable
+  (encProd (encList encBool) (encList encBool))
 
 private theorem poly_checkPair : ComputableInPolyTime
     (fun p : Table × List Bool × List Bool => checkPair p.1 p.2.1 p.2.2)
@@ -104,11 +104,11 @@ binary names. Its count results are unary and bounded by the explicit occurrence
   unfold checkEdge
   have hnodup : ComputableInPolyTime
       (fun p : CSP Table ℕ × Constraint Table ℕ => decide p.2.scope.Nodup)
-      (encPair (encCSP encTable encNat) (encConstraint encTable encNat)) encBool :=
+      (encProd (encCSP encTable encNat) (encConstraint encTable encNat)) encBool :=
     ComputableInPolyTime.decide_nodup (by fun_prop)
   have hcount : ComputableInPolyTime
       (fun p : CSP Table ℕ × ℕ => p.1.vars.count p.2)
-      (encPair (encCSP encTable encNat) encNat) encUnary :=
+      (encProd (encCSP encTable encNat) encNat) encUnary :=
     ComputableInPolyTime.countWithInput (by fun_prop) (ComputableInPolyTime.snd _ _)
   fun_prop
 

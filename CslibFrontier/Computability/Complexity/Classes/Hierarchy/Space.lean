@@ -181,7 +181,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
   -- the input of the budgeted universal machine, recomputed and never charged
   obtain ⟨kF, hF⟩ := ComputableTidilyInTimeAndSpace.append hAB hCt
     (encOut := eInS) (g := universalInput G) fun x => by
-    simp only [universalInput, eInS, encPair_apply, encBits_apply, List.append_assoc]; rfl
+    simp only [universalInput, eInS, encProd_apply, encBits_apply, List.append_assoc]; rfl
   -- the budgeted universal run and the verdict
   obtain ⟨cV, hV, -⟩ := computableInO_verdict.comp computableInO_budgetedUniversal
   obtain ⟨cU, hU⟩ := hF.computableInTimeAndSpace.comp_space hV
@@ -228,7 +228,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
         cases c <;> decide
     have hlen : (eInS (universalInput G x)).length + 1 ≤
         (2 * (eDesc (decodeDesc (tinyCut x))).length + 3 * G x.length + 12) * (x.length + 1) := by
-      simp only [universalInput, eInS, length_encPair, encUnary_apply, List.length_replicate,
+      simp only [universalInput, eInS, length_encProd, encUnary_apply, List.length_replicate,
         length_encNat_two_pow (G x.length), List.length_map] at hS ⊢
       nlinarith
     have h₁ := (length_encNat_mono hlen).trans (length_encNat_mul_le _ _)

@@ -96,7 +96,7 @@ theorem criticalLabelDeterminantSign_mem {α : Type} {n : α → ℕ} {enc : α 
       (C.arity_computable.comp hf) (hd.comp hf) (C.mass_computable.comp hf)
       (he.comp hf) (hdata.comp hf)
       (CountingFunction.preprocess C.evaluate_mem
-        (input := encPair (encPair enc encNat) (encList encNat))
+        (input := encProd (encProd enc encNat) (encList encNat))
         (g := fun ((w, p), z) => (w, p, z)) (by fun_prop))
   simpa only [show max (a + 21) 5 = a + 21 by omega, Nat.add_assoc] using
     R.sign_mem_CountingFunction E hR

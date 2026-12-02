@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Lin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 public import Cslib.Computability.Encoding.Basic
 import Mathlib.Tactic.Linarith
+meta import Lean.Elab.Command
 
 /-!
 # The framed encoding of pairs
@@ -103,23 +104,25 @@ public instance : PairEncoding enc₁ enc₂ (encProd enc₁ enc₂) where
 
 /-! ### Former names -/
 
-/-- The former name of `Cslib.Encoding.encProd`. -/
-public abbrev encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) : α × β ↪ List Bool :=
-  encProd enc₁ enc₂
+/-! `encPair` is the former name of `Cslib.Encoding.encProd`. As with `export`, it is a second name
+of the same constant and not a declaration: statements in the two names are identical, also to
+tactics such as `omega` that compare terms syntactically. -/
 
-public lemma encPair_apply (p : α × β) : encPair enc₁ enc₂ p = delimit (enc₁ p.1) ++ enc₂ p.2 :=
+run_cmd Lean.modifyEnv (Lean.addAlias · `Turing.MultiTapeTM.encPair `Cslib.Encoding.encProd)
+
+public lemma encPair_apply (p : α × β) : encProd enc₁ enc₂ p = delimit (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
 
 public lemma length_encPair (p : α × β) :
-    (encPair enc₁ enc₂ p).length = 2 * (enc₁ p.1).length + 1 + (enc₂ p.2).length :=
+    (encProd enc₁ enc₂ p).length = 2 * (enc₁ p.1).length + 1 + (enc₂ p.2).length :=
   length_encProd enc₁ enc₂ p
 
 public lemma length_le_encPair_left (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
-    (enc₁ p.1).length ≤ (encPair enc₁ enc₂ p).length :=
+    (enc₁ p.1).length ≤ (encProd enc₁ enc₂ p).length :=
   length_le_encProd_left enc₁ enc₂ p
 
 public lemma length_le_encPair_right (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
-    (enc₂ p.2).length ≤ (encPair enc₁ enc₂ p).length :=
+    (enc₂ p.2).length ≤ (encProd enc₁ enc₂ p).length :=
   length_le_encProd_right enc₁ enc₂ p
 
 end Turing.MultiTapeTM

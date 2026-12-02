@@ -48,7 +48,7 @@ time `C 2 ^ (D L b) (|b| + 1) ^ D`
 (`Turing.MultiTapeTM.ComputableInPolyTime.exists_computableInO_pad`), with `L b` polynomial in
 `|b|`. -/
 theorem setOf_mem_EXP_of_computableInPolyTime_pad {β : Type} {encB : β ↪ List Bool}
-    {Ψ : β × ℕ → Bool} (hΨ : ComputableInPolyTime Ψ (encPair encB encUnary) encBool)
+    {Ψ : β × ℕ → Bool} (hΨ : ComputableInPolyTime Ψ (encProd encB encUnary) encBool)
     {L : β → ℕ} (hL : ComputableInPolyTime L encB encUnary) :
     {b | Ψ (b, 2 ^ L b) = true} ∈ EXP encB := by
   -- write the padding `2 ^ L b`, then run `Ψ`

@@ -552,20 +552,20 @@ private theorem entry_polyTime : ComputableInPolyTime entry encNat encNat := by
 
 private theorem input_polyTime :
     ComputableInPolyTime (fun q : ℕ × Bool => input q.1 q.2)
-      (encPair encNat encBool) encNat := by
+      (encProd encNat encBool) encNat := by
   fun_prop [input]
 
 private theorem output_polyTime :
     ComputableInPolyTime (fun q : ℕ × Bool => output q.1 q.2)
-      (encPair encNat encBool) encNat := by
+      (encProd encNat encBool) encNat := by
   have hi := input_polyTime
   fun_prop [output]
 
 private theorem registerDoor_polyTime :
     ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
-      (encPair encBool encUnary) encDoor := by
+      (encProd encBool encUnary) encDoor := by
   have hr : ComputableInPolyTime (fun q : Bool × ℕ => q.2)
-      (encPair encBool encUnary) encNat :=
+      (encProd encBool encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hi := input_polyTime
   have ho := output_polyTime
@@ -573,9 +573,9 @@ private theorem registerDoor_polyTime :
 
 private theorem markerDoor_polyTime :
     ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
-      (encPair encInstruction encUnary) encDoor := by
+      (encProd encInstruction encUnary) encDoor := by
   have hj : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
-      (encPair encInstruction encUnary) encNat :=
+      (encProd encInstruction encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have he := entry_polyTime
   have hx := external_polyTime
@@ -596,7 +596,7 @@ private theorem registerDoors_polyTime :
 private theorem markerDoors_polyTime :
     ComputableInPolyTime markerDoors encProgram (encList encDoor) := by
   have hz : ComputableInPolyTime (fun p : Program => p.instructions.zipIdx)
-      encProgram (encList (encPair encInstruction encUnary)) := by fun_prop
+      encProgram (encList (encProd encInstruction encUnary)) := by fun_prop
   have hm := markerDoor_polyTime
   fun_prop [markerDoors]
 
@@ -621,14 +621,14 @@ private theorem coreWiring_polyTime :
 private theorem instructionWiring_polyTime :
     ComputableInPolyTime instructionWiring encProgram (encList encTunnel) := by
   have hz : ComputableInPolyTime (fun p : Program => p.instructions.zipIdx)
-      encProgram (encList (encPair encInstruction encUnary)) := by fun_prop
+      encProgram (encList (encProd encInstruction encUnary)) := by fun_prop
   have hb : ComputableInPolyTime
       (fun q : Instruction × ℕ =>
         [Tunnel.mk (external q.1.source) (entry q.2),
           Tunnel.mk (entry q.2) (input q.1.register q.1.guard)])
-      (encPair encInstruction encUnary) (encList encTunnel) := by
+      (encProd encInstruction encUnary) (encList encTunnel) := by
     have hj : ComputableInPolyTime (fun q : Instruction × ℕ => q.2)
-        (encPair encInstruction encUnary) encNat :=
+        (encProd encInstruction encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     have hx := external_polyTime
     have he := entry_polyTime

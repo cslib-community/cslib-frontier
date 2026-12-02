@@ -822,7 +822,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Advisory only: tactic blocks on lines a pull request adds or changes that repeat a block
-      # of another proof in the same file or directory nearly verbatim (#3725).
+      # of another proof across the library nearly verbatim (#3725; --scope repo default).
       - name: "Repeated-proof-block notice (advisory)"
         continue-on-error: true
         timeout-minutes: 5

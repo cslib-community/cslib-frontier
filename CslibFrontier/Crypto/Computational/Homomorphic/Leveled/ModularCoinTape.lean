@@ -107,26 +107,27 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
     (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
-    (n pkBound encCoins chooseCoins guessCoins : ℕ) (target : List Bool × List Bool)
+    (n pkBound encCoins chooseCoins guessCoins : ℕ) {ctBound stateBound : ℕ}
+    (target : List Bool × List Bool)
     (choice : (Bool × Bool) × List Bool) (challenge : List Bool)
     (hkeys : ∀ key ∈ (ProbComp.eval (E.keyGen n)).support,
       key.1.length ≤ pkBound ∧ key.2.length ≤ capacity n)
     (htarget : target ∈ (ProbComp.eval (E.keyGen n)).support)
     (hchoice : choice ∈ (ProbComp.eval
       ((modLeveledAdversary E coins depth capacity adversary).choose n target.1)).support)
-    (hchallenge : challenge.length ≤ encCoins)
+    (hchallenge : challenge.length ≤ ctBound)
     (hencrypt : ∀ pk, pk.length ≤ pkBound → ∀ message,
       ProbComp.eval (E.encrypt n pk message) =
         (BitString.uniformList encCoins).map (evaluateEncrypt (n, pk, message)) ∧
       ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support,
-        ciphertext.length ≤ encCoins)
+        ciphertext.length ≤ ctBound)
     (hchoose : ∀ artifact, (encPublicKey artifact).length ≤
-        publicKeyLengthBound (depth n) (capacity n) pkBound encCoins →
+        publicKeyLengthBound (depth n) (capacity n) pkBound ctBound →
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList chooseCoins).map (evaluateChoose (n, encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        chosen.2.length ≤ chooseCoins)
-    (hguess : ∀ state ciphertext, state.length ≤ chooseCoins → ciphertext.length ≤ encCoins + 1 →
+        chosen.2.length ≤ stateBound)
+    (hguess : ∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
       ProbComp.eval (adversary.guess n state ciphertext) =
         (BitString.uniformList guessCoins).map (evaluateGuess (n, state, ciphertext))) :
     ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).guess n
@@ -154,7 +155,7 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
       List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, Scheme.modLinkAdversary,
       Scheme.linkAdversary] using hlink hchosen
   · have hstate := zeroLinkAdversary_choose_state_length_le E adversary depth n
-      (capacity n) pkBound encCoins chooseCoins target.1 (hkeys target htarget).1 hkeys
+      (capacity n) pkBound ctBound stateBound target.1 (hkeys target htarget).1 hkeys
       (fun pk hpk message => (hencrypt pk hpk message).2)
       (fun artifact hbound => (hchoose artifact hbound).2) hchosen
     have hlaw := hguess chosen.2 (false :: challenge) hstate (Nat.succ_le_succ hchallenge)

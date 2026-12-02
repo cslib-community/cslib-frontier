@@ -743,6 +743,12 @@ class CheckHygieneCLITests(unittest.TestCase):
             cwd=self.root, capture_output=True, text=True, check=False,
         )
 
+    def test_simp_check_is_on_by_default_like_ci(self) -> None:
+        # CI runs `--check-simp`; a bare local run must report the same failures.
+        self.assertTrue(check_hygiene.parse_args([]).check_simp)
+        self.assertTrue(check_hygiene.parse_args(["--check-simp"]).check_simp)
+        self.assertFalse(check_hygiene.parse_args(["--no-check-simp"]).check_simp)
+
     def test_empty_directory_fails_without_success_message(self) -> None:
         result = self.run_checker(self.empty)
         self.assertEqual(result.returncode, 1)
