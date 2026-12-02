@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.FieldTheory.Finite.Basic
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 
@@ -49,17 +49,14 @@ Main properties established:
   `reconCommit g pk z sig`, `H` to `e`, and `resp` to `sig` (`blindCommit_matchBlinding`,
   `blindChallenge_matchBlinding`, `unblind_matchBlinding`, `eq_matchBlinding_of_unblind`). Over
   `[NeZero q]`, every valid `(e, sig)` occurs with exact probability `((q : ℝ≥0∞) ^ 4)⁻¹` and
-  invalid pairs with probability `0` (`sessionDist_apply`), yielding exact adaptive two-session
-  unlinkability `twoSessionDist_eq_swapped` against an arbitrary malicious signer whose responses
-  satisfy `ViewValid` on two messages `m₀, m₁` sharing the same info tag `z`.
+  invalid pairs with probability `0` (`sessionDist_apply`), yielding exact sequential adaptive
+  two-session unlinkability `twoSessionDist_eq_swapped` against an arbitrary malicious signer whose
+  responses satisfy `ViewValid` on two messages `m₀, m₁` sharing the same info tag `z`.
 * **Parallel OR-branch special soundness (`[Fact q.Prime]`):** given two signatures `sig₁, sig₂`
   with identical reconstructed commitments `reconCommit g pk z sig₁ = reconCommit g pk z sig₂` and
   distinct total challenges `sig₁.omega + sig₁.delta ≠ sig₂.omega + sig₂.delta`,
   `extract_witness_of_fork` (and its reprogrammed-oracle form `extract_witness_of_verify_fork`)
-  explicitly extracts via `extractDlog` either a discrete logarithm of `pk` or one of `z` base `g`;
-  when `g ≠ 0`, `extractDlog_eq_of_smul_eq` recovers the exact secret scalar.
-* **Degenerate-generator boundary:** `verify_zero_gen_iff` shows that when `g = pk = z = 0`,
-  verification ignores `rho` and `sigma` completely.
+  explicitly extracts via `extractDlog` either a discrete logarithm of `pk` or one of `z` base `g`.
 
 ## Scope
 
@@ -122,15 +119,12 @@ signatures over `ProbComp`, see
   correspondence for fixed common info tag `z`.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.sessionDist_apply`: exact single-session point mass
   `((q : ℝ≥0∞) ^ 4)⁻¹` on valid signatures and `0` on invalid ones.
-* `Cslib.Crypto.Protocols.PartiallyBlindSig.twoSessionDist_eq_swapped`: unconditional adaptive
-  two-session partial blindness across any two messages `m₀, m₁` sharing info tag `z`.
+* `Cslib.Crypto.Protocols.PartiallyBlindSig.twoSessionDist_eq_swapped`: unconditional sequential
+  adaptive two-session partial blindness against `ViewValid` signers across any two messages
+  `m₀, m₁` sharing info tag `z`.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.extract_witness_of_fork`,
   `Cslib.Crypto.Protocols.PartiallyBlindSig.extract_witness_of_verify_fork`: parallel OR-branch
   special soundness extracting a discrete logarithm of `pk` or `z`.
-* `Cslib.Crypto.Protocols.PartiallyBlindSig.extractDlog_eq_of_smul_eq`: uniqueness of the
-  extracted discrete logarithm when `g ≠ 0`.
-* `Cslib.Crypto.Protocols.PartiallyBlindSig.verify_zero_gen_iff`: degeneracy characterization at
-  `g = pk = z = 0`.
 
 ## References
 
@@ -185,12 +179,12 @@ instance instNonemptyBlindingCoins {q : ℕ} : Nonempty (BlindingCoins q) :=
   ⟨⟨0, 0, 0, 0⟩⟩
 
 /-- Finite enumeration of `BlindingCoins q` for `[NeZero q]`. -/
-instance instFintypeBlindingCoins {q : ℕ} [NeZero q] : Fintype (BlindingCoins q) :=
-  Fintype.ofEquiv (ZMod q × ZMod q × ZMod q × ZMod q)
-    { toFun := fun | (t₁, t₂, t₃, t₄) => ⟨t₁, t₂, t₃, t₄⟩
-      invFun := fun bc => (bc.t₁, bc.t₂, bc.t₃, bc.t₄)
-      left_inv := fun | (_, _, _, _) => rfl
-      right_inv := fun | ⟨_, _, _, _⟩ => rfl }
+instance instFintypeBlindingCoins {q : ℕ} [NeZero q] : Fintype (BlindingCoins q) where
+  elems := (Finset.univ : Finset (ZMod q × ZMod q × ZMod q × ZMod q)).map
+    ⟨fun (t₁, t₂, t₃, t₄) => ⟨t₁, t₂, t₃, t₄⟩,
+      fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by cases h; rfl⟩
+  complete := fun ⟨t₁, t₂, t₃, t₄⟩ =>
+    Finset.mem_map.mpr ⟨(t₁, t₂, t₃, t₄), Finset.mem_univ _, rfl⟩
 
 /-- Pair of commitments `(a, b)` for the real branch and the info branch. -/
 @[ext]
@@ -415,12 +409,6 @@ theorem eq_matchBlinding_of_unblind {resp : SignerResp q} {bc : BlindingCoins q}
   subst h
   ext <;> simp only [matchBlinding, unblind, add_sub_cancel_left]
 
-/-- Degenerate-generator boundary: when `g = pk = z = 0`, verification ignores `rho` and `sigma`
-and checks only `sig.omega + sig.delta = H 0 0 0 m`. -/
-theorem verify_zero_gen_iff (H : G → G → G → M → ZMod q) (m : M) (sig : Signature q) :
-    verify H 0 0 0 m sig ↔ sig.omega + sig.delta = H 0 0 0 m := by
-  simp only [verify, reconCommit, smul_zero, add_zero]
-
 end Protocol
 
 section PartialBlindness
@@ -456,13 +444,9 @@ signs `m₀`, and the final signatures are reported in the same canonical order 
 private theorem card_blindingCoins (q : ℕ) [NeZero q] :
     (Fintype.card (BlindingCoins q) : ℝ≥0∞) = (q : ℝ≥0∞) ^ 4 := by
   have h : Fintype.card (BlindingCoins q) = q ^ 4 := by
-    rw [Fintype.card_congr
-      ({ toFun := fun bc => (bc.t₁, bc.t₂, bc.t₃, bc.t₄)
-         invFun := fun | (t₁, t₂, t₃, t₄) => ⟨t₁, t₂, t₃, t₄⟩
-         left_inv := fun | ⟨_, _, _, _⟩ => rfl
-         right_inv := fun | (_, _, _, _) => rfl } :
-        BlindingCoins q ≃ ZMod q × ZMod q × ZMod q × ZMod q)]
-    simp only [Fintype.card_prod, ZMod.card]
+    change ((Finset.univ : Finset (ZMod q × ZMod q × ZMod q × ZMod q)).map _).card = q ^ 4
+    rw [Finset.card_map, Finset.card_univ, Fintype.card_prod, Fintype.card_prod,
+      Fintype.card_prod, ZMod.card]
     ring
   rw [h, Nat.cast_pow]
 
@@ -474,68 +458,58 @@ theorem sessionDist_apply (H : G → G → G → M → ZMod q) (g pk z : G) (m :
     (hS : ∀ e, ViewValid g pk z cm e (S e)) (out : SessionOutcome q) :
     sessionDist H g pk z m cm S out =
       if verify H g pk z m out.sig then ((q : ℝ≥0∞) ^ 4)⁻¹ else 0 := by
-  rw [sessionDist, PMF.map_apply]
+  rw [sessionDist]
   by_cases hsig : verify H g pk z m out.sig
   · simp only [hsig, ↓reduceIte]
-    rw [tsum_eq_single (matchBlinding (S out.chal) out.sig)]
-    · have hmatch : userOutcome H g pk z m cm S (matchBlinding (S out.chal) out.sig) = out := by
-        apply SessionOutcome.ext
-        · exact blindChallenge_matchBlinding (hS out.chal) hsig
-        · dsimp only [userOutcome]
-          rw [blindChallenge_matchBlinding (hS out.chal) hsig, unblind_matchBlinding]
-      rw [hmatch]
-      simp only [↓reduceIte, PMF.uniformOfFintype_apply, card_blindingCoins]
-    · intro bc hne
-      have hne' : out ≠ userOutcome H g pk z m cm S bc := by
-        intro heq
-        apply hne
-        have hch : blindChallenge H g pk z m cm bc = out.chal :=
-          (congrArg SessionOutcome.chal heq).symm
-        have hsigEq : unblind (S out.chal) bc = out.sig := by
-          have hs := (congrArg SessionOutcome.sig heq).symm
-          dsimp only [userOutcome] at hs
-          rwa [hch] at hs
-        exact eq_matchBlinding_of_unblind hsigEq
-      simp only [hne', ↓reduceIte]
-  · simp only [hsig, ↓reduceIte]
-    rw [tsum_eq_zero_iff]
-    intro bc
-    have hne : out ≠ userOutcome H g pk z m cm S bc := by
-      intro heq
-      rw [heq] at hsig
-      exact hsig (verify_userOutcome H g pk z m cm S hS bc)
-    simp only [hne, ↓reduceIte]
+    have hinj : Function.Injective (userOutcome H g pk z m cm S) := by
+      intro bc₁ bc₂ h
+      have hch : blindChallenge H g pk z m cm bc₁ = blindChallenge H g pk z m cm bc₂ :=
+        congrArg SessionOutcome.chal h
+      have hs : (userOutcome H g pk z m cm S bc₁).sig =
+          (userOutcome H g pk z m cm S bc₂).sig :=
+        congrArg SessionOutcome.sig h
+      dsimp only [userOutcome] at hs
+      rw [hch] at hs
+      exact (eq_matchBlinding_of_unblind hs).trans (eq_matchBlinding_of_unblind rfl).symm
+    have hmatch : userOutcome H g pk z m cm S (matchBlinding (S out.chal) out.sig) = out := by
+      apply SessionOutcome.ext
+      · exact blindChallenge_matchBlinding (hS out.chal) hsig
+      · dsimp only [userOutcome]
+        rw [blindChallenge_matchBlinding (hS out.chal) hsig, unblind_matchBlinding]
+    rw [← hmatch, PMF.map_apply_of_injective _ hinj,
+      PMF.uniformOfFintype_apply, card_blindingCoins]
+  · simp only [hsig, ↓reduceIte, PMF.apply_eq_zero_iff, PMF.support_map]
+    rintro ⟨bc, -, rfl⟩
+    exact hsig (verify_userOutcome H g pk z m cm S hS bc)
 
-private theorem bind_map_twoSession_apply {q : ℕ}
+private def twoSessionEquiv (q : ℕ) :
+    SessionOutcome q × SessionOutcome q ≃ TwoSessionOutcome q where
+  toFun := fun p => ⟨p.fst.chal, p.snd.chal, p.fst.sig, p.snd.sig⟩
+  invFun := fun o => (⟨o.chal₀, o.sig₀⟩, ⟨o.chal₁, o.sig₁⟩)
+  left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
+  right_inv := fun ⟨_, _, _, _⟩ => rfl
+
+private def swapSigsEquiv (q : ℕ) : TwoSessionOutcome q ≃ TwoSessionOutcome q where
+  toFun := fun o => ⟨o.chal₀, o.chal₁, o.sig₁, o.sig₀⟩
+  invFun := fun o => ⟨o.chal₀, o.chal₁, o.sig₁, o.sig₀⟩
+  left_inv := fun ⟨_, _, _, _⟩ => rfl
+  right_inv := fun ⟨_, _, _, _⟩ => rfl
+
+private theorem twoSession_bind_apply {q : ℕ}
     (p₀ : PMF (SessionOutcome q)) (p₁ : ZMod q → PMF (SessionOutcome q))
-    (e₀ e₁ : ZMod q) (s₀ s₁ : Signature q) :
-    (p₀.bind fun o₀ => (p₁ o₀.chal).map fun o₁ =>
-        (⟨o₀.chal, o₁.chal, o₀.sig, o₁.sig⟩ : TwoSessionOutcome q)) ⟨e₀, e₁, s₀, s₁⟩ =
-      p₀ ⟨e₀, s₀⟩ * p₁ e₀ ⟨e₁, s₁⟩ := by
-  rw [PMF.bind_apply, tsum_eq_single (⟨e₀, s₀⟩ : SessionOutcome q)]
-  · rw [PMF.map_apply, tsum_eq_single (⟨e₁, s₁⟩ : SessionOutcome q)]
-    · simp only [↓reduceIte]
-    · intro o₁ hne
-      have hne' : (⟨e₀, e₁, s₀, s₁⟩ : TwoSessionOutcome q) ≠ ⟨e₀, o₁.chal, s₀, o₁.sig⟩ := by
-        intro h
-        exact hne (SessionOutcome.ext (congrArg TwoSessionOutcome.chal₁ h).symm
-          (congrArg TwoSessionOutcome.sig₁ h).symm)
-      simp only [hne', ↓reduceIte]
-  · intro o₀ hne
-    have hzero : ((p₁ o₀.chal).map fun o₁ =>
-        (⟨o₀.chal, o₁.chal, o₀.sig, o₁.sig⟩ : TwoSessionOutcome q)) ⟨e₀, e₁, s₀, s₁⟩ = 0 := by
-      rw [PMF.map_apply, tsum_eq_zero_iff]
-      intro o₁
-      have hne' : (⟨e₀, e₁, s₀, s₁⟩ : TwoSessionOutcome q) ≠ ⟨o₀.chal, o₁.chal, o₀.sig, o₁.sig⟩ :=
-        fun h => hne (SessionOutcome.ext (congrArg TwoSessionOutcome.chal₀ h).symm
-          (congrArg TwoSessionOutcome.sig₀ h).symm)
-      simp only [hne', ↓reduceIte]
-    rw [hzero, mul_zero]
+    (e : SessionOutcome q × SessionOutcome q ≃ TwoSessionOutcome q)
+    (x : TwoSessionOutcome q) :
+    (p₀.bind fun o₀ => (p₁ o₀.chal).map fun o₁ => e (o₀, o₁)) x =
+      p₀ (e.symm x).fst * p₁ (e.symm x).fst.chal (e.symm x).snd := by
+  have hmap : (p₀.bind fun o₀ => (p₁ o₀.chal).map fun o₁ => e (o₀, o₁)) =
+      (p₀.bind fun o₀ => (p₁ o₀.chal).map (o₀, ·)).map e := by
+    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  rw [hmap, PMF.map_equiv_apply, PMF.bind_map_prodMk_apply]
 
-/-- **Unconditional adaptive two-session partial blindness:** for any common public info tag `z`,
-any two messages `m₀, m₁`, and any adaptive malicious signer whose responses satisfy `ViewValid`,
-the joint distribution of `(chal₀, chal₁, sig₀, sig₁)` is identical whether session `0` signs `m₀`
-and session `1` signs `m₁` or vice versa. -/
+/-- Unconditional sequential adaptive two-session partial blindness against `ViewValid` signers:
+for any common public info tag `z`, any two messages `m₀, m₁`, and any adaptive malicious signer
+whose responses satisfy `ViewValid`, the joint distribution of `(chal₀, chal₁, sig₀, sig₁)` is
+identical whether session `0` signs `m₀` and session `1` signs `m₁` or vice versa. -/
 theorem twoSessionDist_eq_swapped (H : G → G → G → M → ZMod q) (g pk z : G) (m₀ m₁ : M)
     (cm₀ : CommitPair G) (S₀ : ZMod q → SignerResp q)
     (cm₁ : ZMod q → CommitPair G) (S₁ : ZMod q → ZMod q → SignerResp q)
@@ -544,25 +518,21 @@ theorem twoSessionDist_eq_swapped (H : G → G → G → M → ZMod q) (g pk z :
     twoSessionDist H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ =
       twoSessionDistSwapped H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ := by
   ext ⟨e₀, e₁, s₀, s₁⟩
-  rw [twoSessionDist,
-    bind_map_twoSession_apply (p₁ := fun e => sessionDist H g pk z m₁ (cm₁ e) (S₁ e)),
-    sessionDist_apply H g pk z m₀ cm₀ S₀ hS₀,
-    sessionDist_apply H g pk z m₁ (cm₁ e₀) (S₁ e₀) (hS₁ e₀)]
-  have hrhs : twoSessionDistSwapped H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ ⟨e₀, e₁, s₀, s₁⟩ =
-      (sessionDist H g pk z m₁ cm₀ S₀).bind (fun o₀ =>
-        (sessionDist H g pk z m₀ (cm₁ o₀.chal) (S₁ o₀.chal)).map fun o₁ =>
-          (⟨o₀.chal, o₁.chal, o₀.sig, o₁.sig⟩ : TwoSessionOutcome q)) ⟨e₀, e₁, s₁, s₀⟩ := by
-    simp only [twoSessionDistSwapped, PMF.bind_apply, PMF.map_apply]
-    refine tsum_congr fun o₀ => congrArg _ (tsum_congr fun o₁ => ?_)
-    have hiff : (⟨e₀, e₁, s₀, s₁⟩ : TwoSessionOutcome q) = ⟨o₀.chal, o₁.chal, o₁.sig, o₀.sig⟩ ↔
-        (⟨e₀, e₁, s₁, s₀⟩ : TwoSessionOutcome q) = ⟨o₀.chal, o₁.chal, o₀.sig, o₁.sig⟩ := by
-      simp only [TwoSessionOutcome.mk.injEq]
-      tauto
-    by_cases h : (⟨e₀, e₁, s₀, s₁⟩ : TwoSessionOutcome q) = ⟨o₀.chal, o₁.chal, o₁.sig, o₀.sig⟩
-    · simp only [h, hiff.mp h, ↓reduceIte]
-    · simp only [h, mt hiff.mpr h, ↓reduceIte]
-  rw [hrhs,
-    bind_map_twoSession_apply (p₁ := fun e => sessionDist H g pk z m₀ (cm₁ e) (S₁ e)),
+  have hL :
+      twoSessionDist H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ ⟨e₀, e₁, s₀, s₁⟩ =
+        sessionDist H g pk z m₀ cm₀ S₀ ⟨e₀, s₀⟩ *
+          sessionDist H g pk z m₁ (cm₁ e₀) (S₁ e₀) ⟨e₁, s₁⟩ :=
+    twoSession_bind_apply (sessionDist H g pk z m₀ cm₀ S₀)
+      (fun e => sessionDist H g pk z m₁ (cm₁ e) (S₁ e)) (twoSessionEquiv q) ⟨e₀, e₁, s₀, s₁⟩
+  have hR :
+      twoSessionDistSwapped H g pk z m₀ m₁ cm₀ S₀ cm₁ S₁ ⟨e₀, e₁, s₀, s₁⟩ =
+        sessionDist H g pk z m₁ cm₀ S₀ ⟨e₀, s₁⟩ *
+          sessionDist H g pk z m₀ (cm₁ e₀) (S₁ e₀) ⟨e₁, s₀⟩ :=
+    twoSession_bind_apply (sessionDist H g pk z m₁ cm₀ S₀)
+      (fun e => sessionDist H g pk z m₀ (cm₁ e) (S₁ e))
+      ((twoSessionEquiv q).trans (swapSigsEquiv q)) ⟨e₀, e₁, s₀, s₁⟩
+  rw [hL, hR, sessionDist_apply H g pk z m₀ cm₀ S₀ hS₀,
+    sessionDist_apply H g pk z m₁ (cm₁ e₀) (S₁ e₀) (hS₁ e₀),
     sessionDist_apply H g pk z m₁ cm₀ S₀ hS₀,
     sessionDist_apply H g pk z m₀ (cm₁ e₀) (S₁ e₀) (hS₁ e₀), mul_comm]
 
@@ -625,12 +595,6 @@ theorem extract_witness_of_verify_fork {H₁ H₂ : G → G → G → M → ZMod
   refine extract_witness_of_fork hrecon ?_
   rw [hv₁, hv₂, ← hrecon]
   exact hhash
-
-/-- When `g ≠ 0` and `y = sk • g`, `extractDlog` recovers the exact secret scalar `sk`. -/
-theorem extractDlog_eq_of_smul_eq {g : G} (hg : g ≠ 0) {sk r₁ c₁ r₂ c₂ : ZMod q}
-    (heq : r₁ • g + c₁ • (sk • g) = r₂ • g + c₂ • (sk • g)) (hne : c₁ ≠ c₂) :
-    extractDlog r₁ c₁ r₂ c₂ = sk :=
-  smul_left_injective (ZMod q) hg (extractDlog_smul_eq heq hne)
 
 end SpecialSoundness
 

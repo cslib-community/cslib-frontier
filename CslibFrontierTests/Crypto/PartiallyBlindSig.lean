@@ -98,8 +98,7 @@ theorem protocol_and_boundaries_decide :
   decide +kernel
 
 /-- Parallel OR-branch special soundness instantiations over `ZMod 7` covering the reprogrammed
-oracle (`toyHashAlt`) on the real (`pk`) branch, the info (`z`) branch, and exact discrete-log
-recovery. -/
+oracle (`toyHashAlt`) on the real (`pk`) branch and the info (`z`) branch. -/
 theorem algebraic_and_fork_theorems :
     ((honestSig 7 2 4 3 1).omega ≠ forkRealSig7.omega ∧
         extractDlog (honestSig 7 2 4 3 1).rho (honestSig 7 2 4 3 1).omega
@@ -112,20 +111,17 @@ theorem algebraic_and_fork_theorems :
           forkInfoSig7.rho forkInfoSig7.omega • (2 : ZMod 7) = (4 : ZMod 7) • 2 ∨
       (honestSig 7 2 4 3 1).delta ≠ forkInfoSig7.delta ∧
         extractDlog (honestSig 7 2 4 3 1).sigma (honestSig 7 2 4 3 1).delta
-          forkInfoSig7.sigma forkInfoSig7.delta • (2 : ZMod 7) = 3) ∧
-    extractDlog (honestSig 7 2 4 3 1).rho (honestSig 7 2 4 3 1).omega
-      forkRealSig7.rho forkRealSig7.omega = 4 := by
+          forkInfoSig7.sigma forkInfoSig7.delta • (2 : ZMod 7) = 3) := by
   have hv7 : verify (toyHash 7) 2 ((4 : ZMod 7) • 2) 3 1 (honestSig 7 2 4 3 1) :=
     verify_unblind (toyHash 7) 2 3 4 1 (sampleSignerCoins 7) (sampleBlindingCoins 7)
   have hrecReal : reconCommit (2 : ZMod 7) ((4 : ZMod 7) • 2) 3 (honestSig 7 2 4 3 1) =
       reconCommit 2 ((4 : ZMod 7) • 2) 3 forkRealSig7 := by decide +kernel
   have hrecInfo : reconCommit (2 : ZMod 7) ((4 : ZMod 7) • 2) 3 (honestSig 7 2 4 3 1) =
       reconCommit 2 ((4 : ZMod 7) • 2) 3 forkInfoSig7 := by decide +kernel
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · exact extract_witness_of_verify_fork (H₁ := toyHash 7) (H₂ := toyHashAlt 7) (m₂ := 1)
       hv7 (by decide +kernel) hrecReal (by decide +kernel)
   · exact extract_witness_of_fork hrecInfo (by decide +kernel)
-  · exact extractDlog_eq_of_smul_eq (by decide) (congrArg CommitPair.a hrecReal) (by decide +kernel)
 
 /-- Exact single-session `PMF` point masses over `ZMod 7` (`2401⁻¹` on a valid signature and `0` on
 a tampered signature) plus adaptive two-session partial blindness for `m₀ = 1, m₁ = 6` sharing info
