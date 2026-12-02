@@ -205,7 +205,7 @@ theorem Verify.update {C Λ : G} {i : Fin q} {mi : ℤ} (h : Verify a e C Λ i m
     rw [zpow_add, mul_assoc]
   · rw [mul_pow, pow_zpow_pow, prodExceptTwo_mul e (Ne.symm hij), ← gen, mul_right_comm]
 
-/-! ### Position binding: extracting a root from an equivocation -/
+/-! ### Root extraction from an equivocation -/
 
 /-- **Root extraction from an equivocation**: if `Λ₁` and `Λ₂` open the same commitment at
 position `i` to `m₁` and `m₂`, `e i` is coprime to `∏_{j ≠ i} e j`, and `gcd(e i, m₁ - m₂) = 1`,
@@ -234,8 +234,9 @@ theorem extractRoot_pow {C Λ₁ Λ₂ : G} {i : Fin q} {m₁ m₂ : ℤ} (h₁ 
   rw [extractRoot, ← zpow_natCast]
   exact (Commute.all _ _).zpow_mul_zpow_zpow_eq_right hbez.symm hq
 
-/-- **Position binding for prime exponents**: for pairwise coprime exponents with `e i` prime,
-two openings of the same commitment at position `i` to distinct messages in `[0, e i)` yield an
+/-- **Root extraction for prime exponents**: deterministic algebraic extraction step (not
+computational position binding): for pairwise coprime exponents with `e i` prime, two openings of
+the same commitment at position `i` to distinct messages in `[0, e i)` yield an
 `e i`-th root of `a`. -/
 theorem extractRoot_pow_of_prime (he : Pairwise fun j k => (e j).Coprime (e k)) {C Λ₁ Λ₂ : G}
     {i : Fin q} (hp : (e i).Prime) {m₁ m₂ : ℤ} (h₁ : Verify a e C Λ₁ i m₁)
