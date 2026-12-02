@@ -162,9 +162,9 @@ open ComputableInPolyTime in
 /-- `weight` in binary, from `m` in unary and the estimates in binary. -/
 private theorem computableInPolyTime_weight {m : β → ℕ} {e e₀ e₁ : β → ℕ × ℕ}
     (hm : ComputableInPolyTime m input encUnary)
-    (he : ComputableInPolyTime e input (encPair encNat encNat))
-    (he₀ : ComputableInPolyTime e₀ input (encPair encNat encNat))
-    (he₁ : ComputableInPolyTime e₁ input (encPair encNat encNat)) (c : Bool) :
+    (he : ComputableInPolyTime e input (encProd encNat encNat))
+    (he₀ : ComputableInPolyTime e₀ input (encProd encNat encNat))
+    (he₁ : ComputableInPolyTime e₁ input (encProd encNat encNat)) (c : Bool) :
     ComputableInPolyTime (fun b => weight (m b) (e b) (e₀ b) (e₁ b) c) input encNat := by
   have hm₁ : ComputableInPolyTime (fun b => m b - 1) input encNat :=
     binary_sub' (unary_to_binary.comp hm) (const 1)
@@ -176,9 +176,9 @@ open ComputableInPolyTime in
 /-- `total` in binary, from `m` in unary and the estimates in binary. -/
 private theorem computableInPolyTime_total {m : β → ℕ} {e e₀ e₁ : β → ℕ × ℕ}
     (hm : ComputableInPolyTime m input encUnary)
-    (he : ComputableInPolyTime e input (encPair encNat encNat))
-    (he₀ : ComputableInPolyTime e₀ input (encPair encNat encNat))
-    (he₁ : ComputableInPolyTime e₁ input (encPair encNat encNat)) :
+    (he : ComputableInPolyTime e input (encProd encNat encNat))
+    (he₀ : ComputableInPolyTime e₀ input (encProd encNat encNat))
+    (he₁ : ComputableInPolyTime e₁ input (encProd encNat encNat)) :
     ComputableInPolyTime (fun b => total (m b) (e b) (e₀ b) (e₁ b)) input encNat :=
   binary_mul' (binary_mul' (binary_mul' (unary_to_binary.comp hm) he.fst') he₀.snd') he₁.snd'
 
@@ -206,9 +206,9 @@ estimates in binary. -/
 private theorem isPPTOn_choose {m extra : β → ℕ} {e e₀ e₁ : β → ℕ × ℕ}
     (hm : ComputableInPolyTime m input encUnary)
     (hextra : ComputableInPolyTime extra input encUnary)
-    (he : ComputableInPolyTime e input (encPair encNat encNat))
-    (he₀ : ComputableInPolyTime e₀ input (encPair encNat encNat))
-    (he₁ : ComputableInPolyTime e₁ input (encPair encNat encNat)) :
+    (he : ComputableInPolyTime e input (encProd encNat encNat))
+    (he₀ : ComputableInPolyTime e₀ input (encProd encNat encNat))
+    (he₁ : ComputableInPolyTime e₁ input (encProd encNat encNat)) :
     IsPPTOn input (encOption encBool) (fun b => choose (m b) (extra b) (e b) (e₀ b) (e₁ b)) := by
   have htotal := computableInPolyTime_total hm he he₀ he₁
   have hwidth : ComputableInPolyTime (fun b => coinWidth (m b) (extra b) (e b) (e₀ b) (e₁ b))
@@ -228,34 +228,34 @@ private theorem isPPTOn_choose {m extra : β → ℕ} {e e₀ e₁ : β → ℕ 
 /-- The node estimate is strict PPT when the node and the counter parameters are computed in
 polynomial time, the parameters in unary. -/
 private theorem isPPTOn_nodeEstimate
-    (hA : IsPPTOn (encPair enc (encPair encUnary encUnary)) (encPair encNat encNat)
+    (hA : IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x)))
     {node : β → α} {p t : β → ℕ} (hnode : ComputableInPolyTime node input enc)
     (hp : ComputableInPolyTime p input encUnary) (ht : ComputableInPolyTime t input encUnary) :
-    IsPPTOn input (encPair encNat encNat) (fun b => R.nodeEstimate A (p b) (t b) (node b)) := by
+    IsPPTOn input (encProd encNat encNat) (fun b => R.nodeEstimate A (p b) (t b) (node b)) := by
   have hzero : ComputableInPolyTime (fun b => decide (R.len (node b) = 0)) input encBool :=
     ComputableInPolyTime.unary_decide_eq (R.len_polytime.comp hnode) (ComputableInPolyTime.const 0)
   have hnil : ComputableInPolyTime (fun b => decide ([] ∈ W (node b))) input encBool :=
     R.nil_mem_polytime.comp hnode
-  have hbase : IsPPTOn input (encPair encNat encNat)
+  have hbase : IsPPTOn input (encProd encNat encNat)
       (fun b => (pure (if decide ([] ∈ W (node b)) = true then 1 else 0, 1) :
         ProbComp (ℕ × ℕ))) :=
     ComputableInPolyTime.isPPTOn (by fun_prop)
-  have hcall : IsPPTOn input (encPair encNat encNat) (fun b => A (node b) (p b) (t b)) :=
+  have hcall : IsPPTOn input (encProd encNat encNat) (fun b => A (node b) (p b) (t b)) :=
     hA.preprocess (prepare := fun b => (node b, p b, t b)) (hnode.prod (hp.prod ht))
   refine (IsPPTOn.cond hzero hbase hcall).congr fun b => ?_
   simp only [nodeEstimate, decide_eq_true_eq]
 
 /-- The walk state encoding: node, estimate in binary, recorded bits, running flag. -/
 private abbrev encState (enc : α ↪ List Bool) : WalkState α ↪ List Bool :=
-  encPair enc (encPair (encPair encNat encNat) (encPair encBits encBool))
+  encProd enc (encProd (encProd encNat encNat) (encProd encBits encBool))
 
 open ComputableInPolyTime in
 /-- `advance` is polynomial-time. -/
 private theorem computableInPolyTime_advance {s : β → WalkState α} {e₀ e₁ : β → ℕ × ℕ}
     {o : β → Option Bool} (hs : ComputableInPolyTime s input (encState enc))
-    (he₀ : ComputableInPolyTime e₀ input (encPair encNat encNat))
-    (he₁ : ComputableInPolyTime e₁ input (encPair encNat encNat))
+    (he₀ : ComputableInPolyTime e₀ input (encProd encNat encNat))
+    (he₁ : ComputableInPolyTime e₁ input (encProd encNat encNat))
     (ho : ComputableInPolyTime o input (encOption encBool)) :
     ComputableInPolyTime (fun b => R.advance (s b) (e₀ b) (e₁ b) (o b)) input (encState enc) := by
   have hc : ComputableInPolyTime (fun b => (o b).getD false) input encBool :=
@@ -263,7 +263,7 @@ private theorem computableInPolyTime_advance {s : β → WalkState α} {e₀ e�
   have hchild : ComputableInPolyTime (fun b => R.child (s b).1 ((o b).getD false)) input enc :=
     R.child_polytime.comp (hs.fst'.prod hc)
   have hest : ComputableInPolyTime (fun b => cond ((o b).getD false) (e₁ b) (e₀ b)) input
-      (encPair encNat encNat) := by
+      (encProd encNat encNat) := by
     simp only [Bool.cond_eq_ite]
     exact ite hc he₁ he₀
   have hacc : ComputableInPolyTime (fun b => (o b).getD false :: (s b).2.2.1) input encBits :=
@@ -276,73 +276,73 @@ private theorem computableInPolyTime_advance {s : β → WalkState α} {e₀ e�
 /-- One loop step is strict PPT on a captured input and the walk state, when the counter
 parameters, the damping and the coin precision are computed from the captured input in unary. -/
 private theorem isPPTOn_walkStep
-    (hA : IsPPTOn (encPair enc (encPair encUnary encUnary)) (encPair encNat encNat)
+    (hA : IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x)))
     {p t m extra : β → ℕ} (hp : ComputableInPolyTime p input encUnary)
     (ht : ComputableInPolyTime t input encUnary) (hm : ComputableInPolyTime m input encUnary)
     (hextra : ComputableInPolyTime extra input encUnary) :
-    IsPPTOn (encPair input (encState enc)) (encState enc)
+    IsPPTOn (encProd input (encState enc)) (encState enc)
       (fun r : β × WalkState α => R.walkStep A (p r.1) (t r.1) (m r.1) (extra r.1) r.2) := by
   have hfst := ComputableInPolyTime.fst input (encState enc)
   have hsnd := ComputableInPolyTime.snd input (encState enc)
   have hchild (c : Bool) : ComputableInPolyTime (fun r : β × WalkState α => R.child r.2.1 c)
-      (encPair input (encState enc)) enc :=
+      (encProd input (encState enc)) enc :=
     R.child_polytime.comp (hsnd.fst'.prod (ComputableInPolyTime.const c))
-  have h₀ : IsPPTOn (encPair input (encState enc)) (encPair encNat encNat)
+  have h₀ : IsPPTOn (encProd input (encState enc)) (encProd encNat encNat)
       (fun r : β × WalkState α => R.nodeEstimate A (p r.1) (t r.1) (R.child r.2.1 false)) :=
     R.isPPTOn_nodeEstimate A hA (hchild false) (hp.comp hfst) (ht.comp hfst)
   -- the second estimate, with the first captured
-  have hfst₁ := ComputableInPolyTime.fst (encPair input (encState enc)) (encPair encNat encNat)
-  have hsnd₁ := ComputableInPolyTime.snd (encPair input (encState enc)) (encPair encNat encNat)
-  have h₁ : IsPPTOn (encPair (encPair input (encState enc)) (encPair encNat encNat))
-      (encPair encNat encNat) (fun v : (β × WalkState α) × (ℕ × ℕ) =>
+  have hfst₁ := ComputableInPolyTime.fst (encProd input (encState enc)) (encProd encNat encNat)
+  have hsnd₁ := ComputableInPolyTime.snd (encProd input (encState enc)) (encProd encNat encNat)
+  have h₁ : IsPPTOn (encProd (encProd input (encState enc)) (encProd encNat encNat))
+      (encProd encNat encNat) (fun v : (β × WalkState α) × (ℕ × ℕ) =>
         R.nodeEstimate A (p v.1.1) (t v.1.1) (R.child v.1.2.1 true)) :=
     R.isPPTOn_nodeEstimate A hA ((hchild true).comp hfst₁) ((hp.comp hfst).comp hfst₁)
       ((ht.comp hfst).comp hfst₁)
   -- the coin, with both estimates captured
   have hfst₂ := ComputableInPolyTime.fst
-    (encPair (encPair input (encState enc)) (encPair encNat encNat)) (encPair encNat encNat)
+    (encProd (encProd input (encState enc)) (encProd encNat encNat)) (encProd encNat encNat)
   have hsnd₂ := ComputableInPolyTime.snd
-    (encPair (encPair input (encState enc)) (encPair encNat encNat)) (encPair encNat encNat)
+    (encProd (encProd input (encState enc)) (encProd encNat encNat)) (encProd encNat encNat)
   have hcoin : IsPPTOn
-      (encPair (encPair (encPair input (encState enc)) (encPair encNat encNat))
-        (encPair encNat encNat)) (encOption encBool)
+      (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
+        (encProd encNat encNat)) (encOption encBool)
       (fun u : ((β × WalkState α) × (ℕ × ℕ)) × (ℕ × ℕ) =>
         choose (m u.1.1.1) (extra u.1.1.1) u.1.1.2.2.1 u.1.2 u.2) :=
     isPPTOn_choose ((hm.comp hfst).comp (hfst₁.comp hfst₂))
       ((hextra.comp hfst).comp (hfst₁.comp hfst₂)) (hsnd.snd'.fst'.comp (hfst₁.comp hfst₂))
       (hsnd₁.comp hfst₂) hsnd₂
   have hfst₃ := ComputableInPolyTime.fst
-    (encPair (encPair (encPair input (encState enc)) (encPair encNat encNat))
-      (encPair encNat encNat)) (encOption encBool)
+    (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
+      (encProd encNat encNat)) (encOption encBool)
   have hsnd₃ := ComputableInPolyTime.snd
-    (encPair (encPair (encPair input (encState enc)) (encPair encNat encNat))
-      (encPair encNat encNat)) (encOption encBool)
+    (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
+      (encProd encNat encNat)) (encOption encBool)
   have hadv : ComputableInPolyTime
       (fun w : (((β × WalkState α) × (ℕ × ℕ)) × (ℕ × ℕ)) × Option Bool =>
         R.advance w.1.1.1.2 w.1.1.2 w.1.2 w.2)
-      (encPair (encPair (encPair (encPair input (encState enc)) (encPair encNat encNat))
-        (encPair encNat encNat)) (encOption encBool)) (encState enc) :=
+      (encProd (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
+        (encProd encNat encNat)) (encOption encBool)) (encState enc) :=
     R.computableInPolyTime_advance (hsnd.comp (hfst₁.comp (hfst₂.comp hfst₃)))
       (hsnd₁.comp (hfst₂.comp hfst₃)) (hsnd₂.comp hfst₃) hsnd₃
   have h₂ : IsPPTOn
-      (encPair (encPair (encPair input (encState enc)) (encPair encNat encNat))
-        (encPair encNat encNat)) (encState enc)
+      (encProd (encProd (encProd input (encState enc)) (encProd encNat encNat))
+        (encProd encNat encNat)) (encState enc)
       (fun u : ((β × WalkState α) × (ℕ × ℕ)) × (ℕ × ℕ) =>
         R.advance u.1.1.2 u.1.2 u.2 <$> choose (m u.1.1.1) (extra u.1.1.1) u.1.1.2.2.1 u.1.2 u.2) :=
     hcoin.map_with hadv
-  have h₁₂ : IsPPTOn (encPair (encPair input (encState enc)) (encPair encNat encNat))
+  have h₁₂ : IsPPTOn (encProd (encProd input (encState enc)) (encProd encNat encNat))
       (encState enc) (fun v : (β × WalkState α) × (ℕ × ℕ) => do
         let e₁ ← R.nodeEstimate A (p v.1.1) (t v.1.1) (R.child v.1.2.1 true)
         R.advance v.1.2 v.2 e₁ <$> choose (m v.1.1) (extra v.1.1) v.1.2.2.1 v.2 e₁) :=
     IsPPTOn.bind_with h₁ h₂
-  have hyes : IsPPTOn (encPair input (encState enc)) (encState enc)
+  have hyes : IsPPTOn (encProd input (encState enc)) (encState enc)
       (fun r : β × WalkState α => do
         let e₀ ← R.nodeEstimate A (p r.1) (t r.1) (R.child r.2.1 false)
         let e₁ ← R.nodeEstimate A (p r.1) (t r.1) (R.child r.2.1 true)
         R.advance r.2 e₀ e₁ <$> choose (m r.1) (extra r.1) r.2.2.1 e₀ e₁) :=
     IsPPTOn.bind_with h₀ h₁₂
-  have hno : IsPPTOn (encPair input (encState enc)) (encState enc)
+  have hno : IsPPTOn (encProd input (encState enc)) (encState enc)
       (fun r : β × WalkState α => pure r.2) := hsnd.isPPTOn
   exact (IsPPTOn.cond hsnd.snd'.snd'.snd' hyes hno).congr fun r => rfl
 
@@ -388,17 +388,17 @@ private theorem mem_support_walkStep {p t m extra : ℕ} {s s' : WalkState α}
 /-- A bound on the encoded estimates returned at nodes no longer than `x`, from a length bound
 `c (n + 1) ^ d` for the counter. -/
 private def estBound (enc : α ↪ List Bool) (c d : ℕ) (x : α) (p t : ℕ) : ℕ :=
-  c * ((encPair enc (encPair encUnary encUnary) (x, p, t)).length + 1) ^ d +
-    (encPair encNat encNat (1, 1)).length
+  c * ((encProd enc (encProd encUnary encUnary) (x, p, t)).length + 1) ^ d +
+    (encProd encNat encNat (1, 1)).length
 
 private theorem length_estimate_le {c d : ℕ}
     (hcd : ∀ a result,
       result ∈ (ProbComp.eval ((Function.uncurry fun x => Function.uncurry (A x)) a)).support →
-        (encPair encNat encNat result).length ≤
-          c * ((encPair enc (encPair encUnary encUnary) a).length + 1) ^ d)
+        (encProd encNat encNat result).length ≤
+          c * ((encProd enc (encProd encUnary encUnary) a).length + 1) ^ d)
     {x y : α} {p t : ℕ} (hy : (enc y).length ≤ (enc x).length) {e : ℕ × ℕ}
     (he : e ∈ (ProbComp.eval (R.nodeEstimate A p t y)).support) :
-    (encPair encNat encNat e).length ≤ estBound enc c d x p t := by
+    (encProd encNat encNat e).length ≤ estBound enc c d x p t := by
   unfold estBound
   unfold nodeEstimate at he
   by_cases h0 : R.len y = 0
@@ -408,30 +408,30 @@ private theorem length_estimate_le {c d : ℕ}
     enc_len at h1 ⊢
   · simp only [h0, ↓reduceIte] at he
     have h := hcd (y, p, t) e he
-    have hle : (encPair enc (encPair encUnary encUnary) (y, p, t)).length ≤
-        (encPair enc (encPair encUnary encUnary) (x, p, t)).length := by
+    have hle : (encProd enc (encProd encUnary encUnary) (y, p, t)).length ≤
+        (encProd enc (encProd encUnary encUnary) (x, p, t)).length := by
       enc_len
     have := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hle 1) d)
     omega
 
 /-- The sampler input `(x, q)` with the root estimate. -/
 private abbrev encLoop (enc : α ↪ List Bool) : (α × ℕ) × (ℕ × ℕ) ↪ List Bool :=
-  encPair (encPair enc encUnary) (encPair encNat encNat)
+  encProd (encProd enc encUnary) (encProd encNat encNat)
 
 /-- **One trial is strict PPT** on the instance, the accuracy and the root estimate. The loop
 invariant: the current node is no longer than `x`, at most `i` bits are recorded, a running walk
 has `len x - i` levels left, and the estimate is the root estimate or one returned at a node no
 longer than `x`. -/
 private theorem isPPTOn_trial
-    (hA : IsPPTOn (encPair enc (encPair encUnary encUnary)) (encPair encNat encNat)
+    (hA : IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x))) :
     IsPPTOn (encLoop enc) (encOption encBits)
       (fun a : (α × ℕ) × (ℕ × ℕ) => R.trial A a.1.1 a.1.2 a.2) := by
   obtain ⟨c, d, hcd⟩ := hA.length_le
   have hx : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => a.1.1) (encLoop enc) enc :=
-    (ComputableInPolyTime.fst (encPair enc encUnary) (encPair encNat encNat)).fst'
+    (ComputableInPolyTime.fst (encProd enc encUnary) (encProd encNat encNat)).fst'
   have hq : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => a.1.2) (encLoop enc) encUnary :=
-    (ComputableInPolyTime.fst (encPair enc encUnary) (encPair encNat encNat)).snd'
+    (ComputableInPolyTime.fst (encProd enc encUnary) (encProd encNat encNat)).snd'
   have hlen : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => R.len a.1.1) (encLoop enc)
       encUnary := R.len_polytime.comp hx
   have hP := computableInPolyTime_counterAccuracy hlen
@@ -445,17 +445,17 @@ private theorem isPPTOn_trial
         (ComputableInPolyTime.const (encOut := encBool) true)))
   have hsize : PolyBounded (fun a => (encLoop enc a).length)
       (fun a : (α × ℕ) × (ℕ × ℕ) => 2 * (enc a.1.1).length + 1 +
-        (2 * ((encPair encNat encNat a.2).length + (c * ((encPair enc (encPair encUnary encUnary)
+        (2 * ((encProd encNat encNat a.2).length + (c * ((encProd enc (encProd encUnary encUnary)
           (a.1.1, counterAccuracy (R.len a.1.1), precision (R.len a.1.1) a.1.2)).length + 1) ^ d +
-            (encPair encNat encNat (1, 1)).length)) + 1 +
+            (encProd encNat encNat (1, 1)).length)) + 1 +
           (2 * (encUnary (R.len a.1.1)).length + 2))) := by
     have h1 := hx.polyBounded_length
-    have h2 := (ComputableInPolyTime.snd (encPair enc encUnary)
-      (encPair encNat encNat)).polyBounded_length
+    have h2 := (ComputableInPolyTime.snd (encProd enc encUnary)
+      (encProd encNat encNat)).polyBounded_length
     have h3 := (hx.prod (hP.prod hT)).polyBounded_length
     have h4 := hlen.polyBounded_length
     have hK := ((PolyBounded.const c).mul ((h3.add (PolyBounded.const 1)).pow d)).add
-      (PolyBounded.const (encPair encNat encNat (1, 1)).length)
+      (PolyBounded.const (encProd encNat encNat (1, 1)).length)
     exact (((PolyBounded.const 2).mul h1).add (PolyBounded.const 1)).add
       ((((PolyBounded.const 2).mul (h2.add hK)).add (PolyBounded.const 1)).add
         (((PolyBounded.const 2).mul h4).add (PolyBounded.const 2)))
@@ -466,7 +466,7 @@ private theorem isPPTOn_trial
     hlen hinitial hstep
     (fun a i s => (enc s.1).length ≤ (enc a.1.1).length ∧ s.2.2.1.length ≤ i ∧
       (s.2.2.2 = true → R.len s.1 + i = R.len a.1.1) ∧
-      (s.2.1 = a.2 ∨ (encPair encNat encNat s.2.1).length ≤
+      (s.2.1 = a.2 ∨ (encProd encNat encNat s.2.1).length ≤
         estBound enc c d a.1.1 (counterAccuracy (R.len a.1.1)) (precision (R.len a.1.1) a.1.2)))
     (fun a => ⟨le_rfl, by simp, fun _ => by simp, Or.inl rfl⟩)
     (fun a i s hi ⟨henc, hacc, hrun, hest⟩ s' hs' => by
@@ -487,13 +487,13 @@ private theorem isPPTOn_trial
           · change R.len (R.child s.1 b) + (i + 1) = R.len a.1.1
             rw [R.len_child s.1 hpos b]
             omega
-          · change (encPair encNat encNat (cond b e₁ e₀)).length ≤ _
+          · change (encProd encNat encNat (cond b e₁ e₀)).length ≤ _
             cases b
             · exact R.length_estimate_le A hcd ((R.length_child_le s.1 hpos false).trans henc) he₀
             · exact R.length_estimate_le A hcd ((R.length_child_le s.1 hpos true).trans henc) he₁)
     hsize
     (fun a i s hi ⟨henc, hacc, _, hest⟩ => by
-      have hE : (encPair encNat encNat s.2.1).length ≤ (encPair encNat encNat a.2).length +
+      have hE : (encProd encNat encNat s.2.1).length ≤ (encProd encNat encNat a.2).length +
           estBound enc c d a.1.1 (counterAccuracy (R.len a.1.1))
             (precision (R.len a.1.1) a.1.2) := by
         rcases hest with h | h
@@ -518,14 +518,14 @@ private theorem isPPTOn_trial
 `q`, when the counter is strict PPT on the instance and its unary parameters. It makes at most
 `1 + 2 ℓ · trials q` counter calls, with `ℓ = len x`, on instances no longer than `x`. -/
 theorem isPPTOn_sampler
-    (hA : IsPPTOn (encPair enc (encPair encUnary encUnary)) (encPair encNat encNat)
+    (hA : IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x))) :
-    IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry (R.sampler A)) := by
+    IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry (R.sampler A)) := by
   have hx := ComputableInPolyTime.fst enc encUnary
   have hq := ComputableInPolyTime.snd enc encUnary
-  have hlen : ComputableInPolyTime (fun a : α × ℕ => R.len a.1) (encPair enc encUnary) encUnary :=
+  have hlen : ComputableInPolyTime (fun a : α × ℕ => R.len a.1) (encProd enc encUnary) encUnary :=
     R.len_polytime.comp hx
-  have hroot : IsPPTOn (encPair enc encUnary) (encPair encNat encNat)
+  have hroot : IsPPTOn (encProd enc encUnary) (encProd encNat encNat)
       (fun a : α × ℕ => R.nodeEstimate A (counterAccuracy (R.len a.1)) (precision (R.len a.1) a.2)
         a.1) :=
     R.isPPTOn_nodeEstimate A hA hx (computableInPolyTime_counterAccuracy hlen)
@@ -533,7 +533,7 @@ theorem isPPTOn_sampler
   have hfuel : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => trials a.1.2) (encLoop enc)
       encUnary :=
     computableInPolyTime_trials
-      (ComputableInPolyTime.fst (encPair enc encUnary) (encPair encNat encNat)).snd'
+      (ComputableInPolyTime.fst (encProd enc encUnary) (encProd encNat encNat)).snd'
   have hgood : ComputableInPolyTime (fun o : Option (List Bool) => o.isSome) (encOption encBits)
       encBool :=
     ComputableInPolyTime.optionIsSome (ComputableInPolyTime.id' (encIn := encOption encBits))
@@ -551,7 +551,7 @@ theorem isPPTOn_sampler
       (fun a : (α × ℕ) × (ℕ × ℕ) => Option.join <$> OracleComp.retry
         (fun o : Option (List Bool) => o.isSome) (R.trial A a.1.1 a.1.2 a.2) (trials a.1.2)) :=
     hretry.map hjoin
-  have h : IsPPTOn (encPair enc encUnary) (encOption encBits) (fun a : α × ℕ => do
+  have h : IsPPTOn (encProd enc encUnary) (encOption encBits) (fun a : α × ℕ => do
       let e ← R.nodeEstimate A (counterAccuracy (R.len a.1)) (precision (R.len a.1) a.2) a.1
       Option.join <$> OracleComp.retry (fun o : Option (List Bool) => o.isSome)
         (R.trial A a.1 a.2 e) (trials a.2)) :=

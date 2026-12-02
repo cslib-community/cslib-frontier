@@ -115,18 +115,18 @@ theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
     {valid : ℕ → List Bool → Bool} {H : ℕ → List Bool → List Bool → List Bool}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encPair encUnary encBits) encBool)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     (hH : ComputableInPolyTime (fun p => H p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (hashThenPRFWordReduction keyLen outLen valid H A) := by
-  let E := encPair encUnary encBits
-  let ECaller := encPair E encBits
-  let ERequest := encPair (encFinEnum Unit) encBits
+  let E := encProd encUnary encBits
+  let ECaller := encProd E encBits
+  let ERequest := encProd (encFinEnum Unit) encBits
   let en := (ComputableInPolyTime.fst ECaller ERequest).fst'.fst'
   let ekey := (ComputableInPolyTime.fst ECaller ERequest).snd'
   let emsg := (ComputableInPolyTime.snd ECaller ERequest).snd'
-  have hhandler : IsOraclePPTOn (encPair ECaller ERequest) encBits
+  have hhandler : IsOraclePPTOn (encProd ECaller ERequest) encBits
       (fun p => hashThenPRFWordHandler (valid p.1.1.1) (H p.1.1.1 p.1.2)
         (outLen p.1.1.1) p.2) := by
     unfold hashThenPRFWordHandler
@@ -166,10 +166,10 @@ theorem computableInPolyTime_hashThenPRFWord
     {H : ℕ → List Bool → List Bool → List Bool} {F : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p => H p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits)
-    (hF : ComputableInPolyTime (fun p => F p.1 p.2) (encPair encBits encBits) encBits) :
+    (hF : ComputableInPolyTime (fun p => F p.1 p.2) (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun (n, keys, msg) => hashThenPRF (H n) F keys msg)
-      (encPair encUnary (encPair (encPair encBits encBits) encBits)) encBits := by
-  let payload := encPair (encPair encBits encBits) encBits
+      (encProd encUnary (encProd (encProd encBits encBits) encBits)) encBits := by
+  let payload := encProd (encProd encBits encBits) encBits
   let hn := ComputableInPolyTime.fst encUnary payload
   let hp := ComputableInPolyTime.snd encUnary payload
   exact hF.comp (hp.fst'.snd'.prod (hH.comp (hn.prod (hp.fst'.fst'.prod hp.snd'))))
@@ -224,11 +224,11 @@ Return the cache keys from the run against a fresh random function on the valid 
 polynomial-time and the adversary is uniform strict oracle PPT. -/
 theorem isPPTOn_hashThenPRFWordIdealQueries {outLen : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encPair encUnary encBits) encBool)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
-    IsPPTOn (encPair encUnary encBits) (encList encBits)
+    IsPPTOn (encProd encUnary encBits) (encList encBits)
       (hashThenPRFWordIdealQueries outLen valid A) := by
-  let input := encPair encUnary encBits
+  let input := encProd encUnary encBits
   let hparam := (ComputableInPolyTime.fst input encBits).fst'
   let hmsg := ComputableInPolyTime.snd input encBits
   have hrun := isPPTOn_runState_cachedSamplerOracle (prepare := id)
@@ -266,14 +266,7 @@ theorem length_le_of_mem_support_hashThenPRFWordIdealQueries {outLen : ℕ → �
     ms.length ≤ Q := by
   rw [hashThenPRFWordIdealQueries, ProbComp.eval_map, PMF.mem_support_map_iff] at hms
   obtain ⟨⟨result, cache⟩, hrun, rfl⟩ := hms
-  have hbound := ProbOracleComp.measure_runState_le (cost := fun _ => 1) hQ
-    (fun request => cachedRandomFunctionOracle (valid n) (outLen n) request.2) List.length
-    (fun _ s z hz => by
-      rcases cachedSamplerOracle_cache_of_mem_support hz with hsame | ⟨_, _, hcons⟩
-      · rw [hsame]
-        exact Nat.le_succ _
-      · rw [hcons, List.length_cons]) [] (result, cache) hrun
-  simpa only [List.length_map, List.length_nil, Nat.zero_add] using hbound
+  simpa only [List.length_map] using length_le_of_mem_runState_cachedSamplerOracle hQ hrun
 
 /-! ### The ideal-game comparison -/
 
@@ -463,7 +456,7 @@ theorem hashThenPRFWord_indistinguishable {keyLen inLen outLen : ℕ → ℕ}
     {F : List Bool → List Bool → List Bool}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hinLen : ComputableInPolyTime inLen encUnary encUnary)
-    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encPair encUnary encBits) encBool)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     (hH : ComputableInPolyTime (fun p => H p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits)
     (hwidth : ∀ n key msg, key.length = keyLen n → valid n msg = true →
@@ -478,7 +471,7 @@ theorem hashThenPRFWord_indistinguishable {keyLen inLen outLen : ℕ → ℕ}
   intro A hA
   have houtLen := hPRF.outLen_polyTime hinLen
   have hB := isOraclePPT_hashThenPRFWordReduction hkeyLen houtLen hvalid hH hA
-  have hC : IsPPTOn (encPair encUnary encUnary) (encList encBits)
+  have hC : IsPPTOn (encProd encUnary encUnary) (encList encBits)
       (fun p => hashThenPRFWordIdealQueries outLen valid A (p.1, [])) :=
     (isPPTOn_hashThenPRFWordIdealQueries houtLen hvalid hA).preprocess
       ((ComputableInPolyTime.fst _ _).prod (ComputableInPolyTime.const []))

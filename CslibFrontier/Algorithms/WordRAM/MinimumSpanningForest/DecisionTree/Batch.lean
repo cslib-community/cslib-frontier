@@ -1146,14 +1146,8 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
       exact congrArg (fun e => s(e.u, e.v)) hget
   refine ⟨hsafe_step, ?_⟩
   dsimp only [dtBatchCompStep, dtBatchEvalAndLift, batchEnv]
-  -- `framed_walk`, with the two words read from the component table rewritten in between.
-  eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-  on_goal 1 =>
-    repeat' framed_triple_step
-    rw [heb_val, hm_val]
-    repeat' framed_triple_step
-    exact hQ5
-  on_goal -1 => omega
+  framed_walk [heb_val, hm_val]
+  exact hQ5
 
 /-- Framed specification of `evalDecisionTreeBatchProg`: batch-evaluates the precomputed optimal
 decision tree over `k` uncompacted simple components `C_0..C_{k-1}` in `Fin n` (each with at

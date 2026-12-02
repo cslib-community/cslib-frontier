@@ -127,7 +127,7 @@ theorem computableInPolyTime_certificateQuery
     (hr : ComputableInPolyTime r enc encUnary)
     (hs : ComputableInPolyTime s enc encUnary)
     (hD : ComputableInPolyTime (fun x => (D x).code) enc encCode) :
-    ComputableInPolyTime (certificateQuery D s) (encPair enc encBits) (encCircuit 1) :=
+    ComputableInPolyTime (certificateQuery D s) (encProd enc encBits) (encCircuit 1) :=
   computableInPolyTime_certificateCircuit
     (hq.comp (.fst enc encBits)) (hr.comp (.fst enc encBits))
     (hs.comp (.fst enc encBits)) (hD.comp (.fst enc encBits)) (.snd enc encBits)
@@ -143,7 +143,7 @@ theorem smallWitnessLanguage_mem_NTIME
     {sat : (Σ n, Circuit signature n 1) → Bool}
     {TS SS : (Σ n, Circuit signature n 1) → ℕ} {C : ℕ}
     (hℓ : ComputableInO (fun x => certLength (r x) (s x)) enc encUnary Tℓ Sℓ)
-    (hbuild : ComputableInO (certificateQuery D s) (encPair enc encBits) (encCircuit 1) TB SB)
+    (hbuild : ComputableInO (certificateQuery D s) (encProd enc encBits) (encCircuit 1) TB SB)
     (hsat : ComputableInO sat (encCircuit 1) encBool TS SS)
     (hspec : ∀ c, sat c = true ↔ c ∈ CircuitSAT)
     (ht : ∀ x w, w.length = certLength (r x) (s x) →
@@ -196,14 +196,14 @@ theorem smallWitnessLanguage_mem_NTIME_of_polyTime
     smallWitnessLanguage_mem_NTIME (C := 1) hℓ.inO hbuild.inO hsat hspec fun x w hw => ?_⟩
   have hlength : certLength (r x) (s x) ≤ cℓ * ((enc x).length + 1) ^ eℓ := by
     simpa only [encUnary_apply, List.length_replicate] using hlen x
-  have hpair : (encPair enc encBits (x, w)).length + 1 ≤
+  have hpair : (encProd enc encBits (x, w)).length + 1 ≤
       2 * (enc x).length + cℓ * ((enc x).length + 1) ^ eℓ + 2 := by
-    simp only [length_encPair, encBits_apply, hw]
+    simp only [length_encProd, encBits_apply, hw]
     omega
   have hbuildTime := Nat.pow_le_pow_left hpair dB
   have hsatTime := ht x (certificateQuery D s (x, w)) rfl
     (size_certificateQuery_le D s (x, w))
-  simp only [p, encPair_apply, encBits_apply] at hbuildTime ⊢
+  simp only [p, encProd_apply, encBits_apply] at hbuildTime ⊢
   omega
 
 /-- **Algorithms-to-witness-circuit-lower-bounds transfer.** If the succinct satisfiability
@@ -218,7 +218,7 @@ theorem exists_hard_satisfyingAssignment_of_notMem_NTIME
     {TS SS : (Σ n, Circuit signature n 1) → ℕ} {C : ℕ}
     (hhard : {x | (toCNF (D x)).Satisfiable} ∉ NTIME enc t)
     (hℓ : ComputableInO (fun x => certLength (r x) (s x)) enc encUnary Tℓ Sℓ)
-    (hbuild : ComputableInO (certificateQuery D s) (encPair enc encBits) (encCircuit 1) TB SB)
+    (hbuild : ComputableInO (certificateQuery D s) (encProd enc encBits) (encCircuit 1) TB SB)
     (hsat : ComputableInO sat (encCircuit 1) encBool TS SS)
     (hspec : ∀ c, sat c = true ↔ c ∈ CircuitSAT)
     (ht : ∀ x w, w.length = certLength (r x) (s x) →
@@ -249,7 +249,7 @@ theorem exists_hard_satisfyingAssignment_of_expLazyDiagonal
     {TS SS : (Σ n, Circuit signature n 1) → ℕ} {C : ℕ}
     (hred : ∀ x, (toCNF (D x)).Satisfiable ↔ x ∈ expLazyDiagonal k)
     (hℓ : ComputableInO (fun x => certLength (r x) (s x)) encBits encUnary Tℓ Sℓ)
-    (hbuild : ComputableInO (certificateQuery D s) (encPair encBits encBits) (encCircuit 1) TB SB)
+    (hbuild : ComputableInO (certificateQuery D s) (encProd encBits encBits) (encCircuit 1) TB SB)
     (hsat : ComputableInO sat (encCircuit 1) encBool TS SS)
     (hspec : ∀ c, sat c = true ↔ c ∈ CircuitSAT)
     (ht : ∀ x w, w.length = certLength (r x) (s x) →

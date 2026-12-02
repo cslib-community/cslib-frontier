@@ -301,7 +301,7 @@ variable {α : Type} (enc : α ↪ List Bool)
 /-- The registers of an edge test in a round: two stored words, framed, and the registers of the
 search. -/
 abbrev encEdgeRegisters : (List Bool × List Bool) × SearchState ↪ List Bool :=
-  encPair (encPair encBits encBits) encSearch
+  encProd (encProd encBits encBits) encSearch
 
 attribute [local fun_prop] edgeWithSymbol_budget overflow_budget bad_budget
 
@@ -312,7 +312,7 @@ theorem inputEdge_inSpace (mode : Bool) :
     ComputableInSpace
       (fun q : ((List Bool × List Bool) × SearchState) × α =>
         inputEdge ntm mode q.1.2.radix (enc q.2) q.1.1.1 q.1.1.2)
-      (encPair encEdgeRegisters enc) encBool
+      (encProd encEdgeRegisters enc) encBool
       fun q => (encEdgeRegisters q.1).length + Nat.log2 (enc q.2).length := by
   have hreg := budget_registers (encR := encEdgeRegisters) (encA := enc) (.refl _)
   have hn := budget_inputLength (encR := encEdgeRegisters) (encA := enc) (.refl _)
@@ -332,7 +332,7 @@ the sink is computable within space `O((W + 1) * (W + log₂ B + log₂ n + 1))`
 (`Turing.MultiTapeTM.ComputableInSpace.reach`). -/
 theorem sinkReach_inSpace (mode : Bool) :
     ComputableInSpace (fun p : SearchState × α => sinkReach ntm mode p.1.radix (enc p.2))
-      (encPair encSearch enc) encBool (roundBudget (k := k) enc) := by
+      (encProd encSearch enc) encBool (roundBudget (k := k) enc) := by
   -- the width and the endpoints, from the stored radix
   let S (p : SearchState × α) : ℕ :=
     vertexWidth k p.1.radix + (encSearch p.1).length + Nat.log2 (enc p.2).length
@@ -340,15 +340,15 @@ theorem sinkReach_inSpace (mode : Bool) :
   have hB := encSearch_radix_budget (budget_registers hctx)
   have hN := vertexBound_budget (k := k) hB
   have hWu : ComputableInSpace (fun p : SearchState × α => vertexWidth k p.1.radix)
-      (encPair encSearch enc) encUnary S :=
+      (encProd encSearch enc) encUnary S :=
     (budget_comp_linear natSizeUnary hN).of_enc_eq fun _ => rfl
   have hWb : ComputableInSpace (fun p : SearchState × α => vertexWidth k p.1.radix)
-      (encPair encSearch enc) encNat S :=
+      (encProd encSearch enc) encNat S :=
     (budget_comp_linear natSize hN).of_enc_eq fun _ => rfl
   have hpair := budget_prod hWb (startID_budget ntm hB)
   have hsrc : ComputableInSpace
       (fun p : SearchState × α => lowBits (vertexWidth k p.1.radix) (startID ntm p.1.radix))
-      (encPair encSearch enc) encBits S :=
+      (encProd encSearch enc) encBits S :=
     budget_comp_linear listToBits ((lowBits_inSpace.comp hpair).weaken
       (.add (.refl _) (.add (.of_le fun p => by dsimp only [S]; omega) hpair.length_le)))
   have hreach := reach (S := S) (edge := fun p => inputEdge ntm mode p.1.radix (enc p.2))
@@ -356,11 +356,11 @@ theorem sinkReach_inSpace (mode : Bool) :
       2 * Nat.log2 (enc p.2).length + 8)
     hWu hWb hsrc (budget_bitsReplicate true hWu) (assoc_context (inputEdge_inSpace ntm enc mode))
     (fun p x y hx hy => by
-      simp only [length_encPair, encBits_apply, hx, hy]
+      simp only [length_encProd, encBits_apply, hx, hy]
       omega)
     fun p => ⟨length_lowBits _ _, List.length_replicate⟩
   refine (hreach.of_enc_eq fun _ => rfl).weaken ⟨16, fun p => ?_⟩
-  have h₁ := log2_length_encPair_le encSearch enc p
+  have h₁ := log2_length_encProd_le encSearch enc p
   have h₂ := Nat.log2_le_self (vertexWidth k p.1.radix)
   dsimp only [S, roundBudget]
   nlinarith
@@ -374,7 +374,7 @@ noncomputable def search (p : SearchState × α) : Option SearchState :=
   else some ⟨p.1.radix, some (sinkReach ntm false p.1.radix (enc p.2))⟩
 
 /-- A round of the search, within the budget of a round. -/
-theorem search_inSpace : ComputableInSpace (search ntm enc) (encPair encSearch enc)
+theorem search_inSpace : ComputableInSpace (search ntm enc) (encProd encSearch enc)
     (encOption encSearch) (roundBudget (k := k) enc) := by
   have hreg := budget_registers (encR := encSearch) (encA := enc) (Bs := roundBudget (k := k) enc)
     (.of_le fun p => by dsimp only [roundBudget]; nlinarith)
@@ -474,7 +474,7 @@ theorem exists_decidableInTimeAndSpace_sq {α : Type} {enc : α ↪ List Bool} {
       exact (roundRadix_le_two_pow (State := State) (enc a).length j').trans_lt
         (Nat.pow_lt_pow_right (by norm_num) (by omega))
     have ho : (encOption encBool o).length ≤ 2 := by rcases o with _ | b <;> simp
-    simp only [roundBudget, encSearch_apply, encSearchFields, length_encPair]
+    simp only [roundBudget, encSearch_apply, encSearchFields, length_encProd]
     unfold widthConst
     generalize Fintype.card (Register k) = R at *
     generalize Fintype.card (Option State) = q at *

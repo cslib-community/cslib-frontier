@@ -117,7 +117,7 @@ theorem isPPTOn_frontierOracle {α : Type} {input : α ↪ List Bool}
     (hdepth : ComputableInPolyTime depth input encUnary)
     (hquery : ComputableInPolyTime query input encBits)
     (hcache : ComputableInPolyTime cache input cacheEncoding) :
-    IsPPTOn input (encPair encBits cacheEncoding)
+    IsPPTOn input (encProd encBits cacheEncoding)
       (fun a => frontierOracle generator (parameter a) (depth a) (query a) (cache a)) := by
   unfold frontierOracle cacheEncoding
   exact isPPTOn_prefixHybridOracle (by fun_prop) (computableInPolyTime_eval hgenerator)
@@ -128,7 +128,7 @@ level. The local invariant accounts for every reply and all added encoded storag
 theorem isPPTOn_hybridGame {generator : List Bool → List Bool}
     (hgenerator : ComputableInPolyTime generator encBits encBits)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
-    IsPPTOn (encPair encUnary encUnary) encBool
+    IsPPTOn (encProd encUnary encUnary) encBool
       (fun pair => hybridGame generator adversary pair.1 pair.2) := by
   exact isPPTOn_prefixHybridGame (by fun_prop) (computableInPolyTime_eval hgenerator)
     (length_eval_le generator) hadversary

@@ -125,7 +125,7 @@ theorem computableInO_universal_polynomialBound : ComputableInO universal eIn eO
     let I := (eIn i).length
     have hI : I = 2 * descLen i.1 + 1 +
         (2 * (encList encUnary i.2.1).length + 1 + (encNat i.2.2).length) := by
-      simp only [I, length_encPair, descLen]
+      simp only [I, length_encProd, descLen]
     obtain ⟨ht, hs⟩ := universal_bounds_le
       (D := descLen i.1) (N := (encList encUnary i.2.1).length)
       (L := (encNat i.2.2).length) (J := i.2.2 + 1) (B := I)

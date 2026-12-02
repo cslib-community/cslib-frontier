@@ -250,33 +250,35 @@ initial reward `e`, it gives the stage-`l` reward `B l e`. -/
 
 variable {C E : ∀ l, Matrix (V l) (V l) R} {P : ∀ l, Matrix (V (l + 1)) (V l) R}
 
-/-- **The reward transport identity.** If each stage's transition matrix intertwines with the
-corrected matrix of the previous stage, `C (l + 1) * P l = P l * (C l - E l + E l * C l)`, then
+/-- **The reward transport identity.** If, up to stage `l`, each stage's transition matrix
+intertwines with the corrected matrix of the previous stage,
+`C (l' + 1) * P l' = P l' * (C l' - E l' + E l' * C l')`, then
 `C l * Pc l = Pc l - B l * (1 - C 0)` for the cumulative projection `Pc` and the transported
 reward matrix `B` [OpenAI2026LogSpace, Proposition 4.7]. -/
-theorem mul_copyProjection [Ring R]
-    (h : ∀ l, C (l + 1) * P l = P l * (C l - E l + E l * C l)) (l : ℕ) :
+theorem mul_copyProjection [Ring R] (l : ℕ)
+    (h : ∀ l' < l, C (l' + 1) * P l' = P l' * (C l' - E l' + E l' * C l')) :
     C l * copyProjection P l = copyProjection P l - rewardTransport P E l * (1 - C 0) := by
   induction l with
   | zero => simp [copyProjection, rewardTransport]
   | succ l ih =>
+    have ih := ih fun l' hl' => h l' (Nat.lt_succ_of_lt hl')
     have hD : C l - E l + E l * C l = 1 - (1 + E l) * (1 - C l) := by
       rw [one_add_mul_one_sub_eq_one_sub, sub_sub_cancel]
     have hB : (1 - C l) * copyProjection P l = rewardTransport P E l * (1 - C 0) := by
       rw [Matrix.sub_mul, Matrix.one_mul, ih, sub_sub_cancel]
-    rw [copyProjection, ← Matrix.mul_assoc, h, hD, Matrix.mul_sub, Matrix.mul_one, Matrix.sub_mul,
-      Matrix.mul_assoc (P l), Matrix.mul_assoc (1 + E l), hB]
+    rw [copyProjection, ← Matrix.mul_assoc, h l (Nat.lt_succ_self l), hD, Matrix.mul_sub,
+      Matrix.mul_one, Matrix.sub_mul, Matrix.mul_assoc (P l), Matrix.mul_assoc (1 + E l), hB]
     simp only [rewardTransport, Matrix.mul_assoc]
 
 /-- **The transported reward.** If `p` solves `(1 - C 0) p = e`, the stage-`l` reward is
 `B l e = Pc l p - C l (Pc l p)`: the projected solution minus what the remaining transitions
 still carry [OpenAI2026LogSpace, Proposition 4.7]. -/
-theorem rewardTransport_mulVec [Ring R]
-    (h : ∀ l, C (l + 1) * P l = P l * (C l - E l + E l * C l)) {p e : V 0 → R}
-    (hp : (1 - C 0) *ᵥ p = e) (l : ℕ) :
+theorem rewardTransport_mulVec [Ring R] (l : ℕ)
+    (h : ∀ l' < l, C (l' + 1) * P l' = P l' * (C l' - E l' + E l' * C l')) {p e : V 0 → R}
+    (hp : (1 - C 0) *ᵥ p = e) :
     rewardTransport P E l *ᵥ e =
       copyProjection P l *ᵥ p - C l *ᵥ (copyProjection P l *ᵥ p) := by
-  rw [mulVec_mulVec, mul_copyProjection h, sub_mulVec, ← mulVec_mulVec, hp, sub_sub_cancel]
+  rw [mulVec_mulVec, mul_copyProjection l h, sub_mulVec, ← mulVec_mulVec, hp, sub_sub_cancel]
 
 /-- The stage rewards are updated by adding the correction's contribution and projecting:
 `W (l + 1) = P l (W l + E l W l)`. -/
@@ -337,41 +339,42 @@ theorem rewardTransport_mulVec_nonneg (hP : ∀ l i j, 0 ≤ P l i j) (hE : ∀ 
     {e : V 0 → R} (he : 0 ≤ e) (l : ℕ) : 0 ≤ rewardTransport P E l *ᵥ e :=
   mulVec_nonneg (rewardTransport_nonneg hP hE l) he
 
-variable (hP : ∀ l i j, 0 ≤ P l i j) (hP1 : ∀ l, P l *ᵥ 1 ≤ 1)
-  (hC : ∀ l i j, 0 ≤ C l i j) (hstep : ∀ l, C (l + 1) * P l = P l * (C l - E l + E l * C l))
+variable (hP : ∀ l i j, 0 ≤ P l i j) (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) {l : ℕ}
+  (hC : ∀ i j, 0 ≤ C l i j)
+  (hstep : ∀ l' < l, C (l' + 1) * P l' = P l' * (C l' - E l' + E l' * C l'))
   {p e : V 0 → R}
   (hp : (1 - C 0) *ᵥ p = e) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
 include hP hP1 hC hstep hp hp0 hp1
 
 /-- The stage rewards are bounded by the projected solution, hence by one. For the lower bound
 see `Matrix.rewardTransport_mulVec_nonneg`. -/
-theorem rewardTransport_mulVec_le (l : ℕ) :
+theorem rewardTransport_mulVec_le :
     rewardTransport P E l *ᵥ e ≤ copyProjection P l *ᵥ p ∧
       copyProjection P l *ᵥ p ≤ 1 :=
-  ⟨by rw [rewardTransport_mulVec hstep hp]
-      exact sub_le_self _ (mulVec_nonneg (hC l) (mulVec_nonneg (copyProjection_nonneg hP l) hp0)),
+  ⟨by rw [rewardTransport_mulVec l hstep hp]
+      exact sub_le_self _ (mulVec_nonneg hC (mulVec_nonneg (copyProjection_nonneg hP l) hp0)),
     mulVec_le_one (copyProjection_nonneg hP l) (copyProjection_mulVec_one_le hP hP1 l) hp1⟩
 
 /-- **The stage error.** Along primary copies `z l`, the stage-`l` reward underestimates the
 solution at `z 0` by at most the row sum of `C l` at `z l`
 [OpenAI2026LogSpace, Proposition 4.7]. -/
 theorem sub_rewardTransport_mulVec_mem_Icc {z : ∀ l, V l}
-    (hz : ∀ l w, P l (z (l + 1)) w = if w = z l then 1 else 0) (l : ℕ) :
+    (hz : ∀ l w, P l (z (l + 1)) w = if w = z l then 1 else 0) :
     p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ∈ Set.Icc 0 (∑ y, C l (z l) y) := by
-  rw [rewardTransport_mulVec hstep hp, Pi.sub_apply, copyProjection_mulVec_primary hz,
+  rw [rewardTransport_mulVec l hstep hp, Pi.sub_apply, copyProjection_mulVec_primary hz,
     sub_sub_cancel]
-  exact ⟨mulVec_nonneg (hC l) (mulVec_nonneg (copyProjection_nonneg hP l) hp0) _,
-    Finset.sum_le_sum fun y _ => mul_le_of_le_one_right (hC l _ y)
-      ((rewardTransport_mulVec_le hP hP1 hC hstep hp hp0 hp1 l).2 y)⟩
+  exact ⟨mulVec_nonneg hC (mulVec_nonneg (copyProjection_nonneg hP l) hp0) _,
+    Finset.sum_le_sum fun y _ => mul_le_of_le_one_right (hC _ y)
+      ((rewardTransport_mulVec_le hP hP1 hC hstep hp hp0 hp1).2 y)⟩
 
 /-- **The stage error, by counting.** If the entries of `C l` are at most `ε` and its nonzero
 columns lie in `A`, the stage-`l` reward along primary copies underestimates the solution by at
 most `|A| ε`. -/
 theorem sub_rewardTransport_mulVec_le_card_mul {z : ∀ l, V l}
-    (hz : ∀ l w, P l (z (l + 1)) w = if w = z l then 1 else 0) (l : ℕ) {ε : R}
+    (hz : ∀ l w, P l (z (l + 1)) w = if w = z l then 1 else 0) {ε : R}
     (hε : ∀ x y, C l x y ≤ ε) {A : Finset (V l)} (hA : ∀ x y, C l x y ≠ 0 → y ∈ A) :
     p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ≤ A.card • ε := by
-  refine (sub_rewardTransport_mulVec_mem_Icc hP hP1 hC hstep hp hp0 hp1 hz l).2.trans ?_
+  refine (sub_rewardTransport_mulVec_mem_Icc hP hP1 hC hstep hp hp0 hp1 hz).2.trans ?_
   rw [← Finset.sum_subset (Finset.subset_univ A) fun y _ hy => by_contra fun h => hy (hA _ y h)]
   exact Finset.sum_le_card_nsmul _ _ _ fun y _ => hε _ y
 
@@ -383,22 +386,21 @@ nonzero columns lie in a set of at most `2 ^ l * n` vertices, then along primary
 this is the preprint's bound `|V₀| 2 ^ (-(H - 1) l)` for `H = c + 1`
 [OpenAI2026LogSpace, Proposition 4.7]. -/
 theorem sub_rewardTransport_mulVec_le_pow [Field R] [LinearOrder R] [IsStrictOrderedRing R]
-    (hP : ∀ l i j, 0 ≤ P l i j) (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) (hC : ∀ l i j, 0 ≤ C l i j)
-    (hstep : ∀ l, C (l + 1) * P l = P l * (C l - E l + E l * C l)) {p e : V 0 → R}
+    (hP : ∀ l i j, 0 ≤ P l i j) (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) {l : ℕ} (hC : ∀ i j, 0 ≤ C l i j)
+    (hstep : ∀ l' < l, C (l' + 1) * P l' = P l' * (C l' - E l' + E l' * C l')) {p e : V 0 → R}
     (hp : (1 - C 0) *ᵥ p = e) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) {z : ∀ l, V l}
     (hz : ∀ l w, P l (z (l + 1)) w = if w = z l then 1 else 0) {c n : ℕ}
-    (hε : ∀ l x y, C l x y ≤ ((2 : R) ^ (c + 1))⁻¹ ^ l) (A : ∀ l, Finset (V l))
-    (hA : ∀ l x y, C l x y ≠ 0 → y ∈ A l) (hAn : ∀ l, (A l).card ≤ 2 ^ l * n)
-    (l : ℕ) :
+    (hε : ∀ x y, C l x y ≤ ((2 : R) ^ (c + 1))⁻¹ ^ l) (A : Finset (V l))
+    (hA : ∀ x y, C l x y ≠ 0 → y ∈ A) (hAn : A.card ≤ 2 ^ l * n) :
     0 ≤ p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ∧
       p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ≤ n * ((2 : R) ^ c)⁻¹ ^ l := by
-  refine ⟨(sub_rewardTransport_mulVec_mem_Icc hP hP1 hC hstep hp hp0 hp1 hz l).1,
-    (sub_rewardTransport_mulVec_le_card_mul hP hP1 hC hstep hp hp0 hp1 hz l (hε l) (hA l)).trans <|
+  refine ⟨(sub_rewardTransport_mulVec_mem_Icc hP hP1 hC hstep hp hp0 hp1 hz).1,
+    (sub_rewardTransport_mulVec_le_card_mul hP hP1 hC hstep hp hp0 hp1 hz hε hA).trans <|
       ?_⟩
   rw [nsmul_eq_mul]
-  calc ((A l).card : R) * ((2 : R) ^ (c + 1))⁻¹ ^ l
+  calc (A.card : R) * ((2 : R) ^ (c + 1))⁻¹ ^ l
       ≤ (2 ^ l * n : ℕ) * ((2 : R) ^ (c + 1))⁻¹ ^ l :=
-        mul_le_mul_of_nonneg_right (by exact_mod_cast hAn l)
+        mul_le_mul_of_nonneg_right (by exact_mod_cast hAn)
           (pow_nonneg (inv_nonneg.mpr (pow_nonneg zero_le_two _)) _)
     _ = n * ((2 : R) ^ c)⁻¹ ^ l := by
         have h2 : (2 : R) ^ l ≠ 0 := pow_ne_zero _ two_ne_zero

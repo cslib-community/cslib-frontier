@@ -121,7 +121,7 @@ theorem toExactIndependentSet_mem_iff (p : CNF ℕ × CNF ℕ) :
   tauto
 
 private theorem computableInPolyTime_guardFormula :
-    ComputableInPolyTime guardFormula (encPair encCNF encCNF) encCNF := by
+    ComputableInPolyTime guardFormula (encProd encCNF encCNF) encCNF := by
   have hdouble : ComputableInPolyTime (fun v : ℕ => 2 * v) encNat encNat := by
     rw [show (fun v : ℕ => 2 * v) = fun v => v + v from funext two_mul]
     exact .binary_add' .id' .id'
@@ -136,7 +136,7 @@ private theorem computableInPolyTime_guardFormula :
 
 /-- The exact independent-set map is polynomial-time under the framed CNF-pair encoding. -/
 theorem computableInPolyTime_toExactIndependentSet :
-    ComputableInPolyTime toExactIndependentSet (encPair encCNF encCNF) encIndependentSetInstance :=
+    ComputableInPolyTime toExactIndependentSet (encProd encCNF encCNF) encIndependentSetInstance :=
   encIndependentSetInstance_mk_polyTime
     (encIndependentSetInstance_graph_polyTime
       (SAT.computableInPolyTime_toIndependentSet.comp computableInPolyTime_guardFormula))
@@ -148,7 +148,7 @@ end SATUNSAT
 
 /-- SAT–UNSAT reduces to exact independent set in polynomial time. -/
 theorem SATUNSAT_reducible_ExactIndependentSet :
-    PolyTimeReducible (encPair encCNF encCNF) encIndependentSetInstance SATUNSAT
+    PolyTimeReducible (encProd encCNF encCNF) encIndependentSetInstance SATUNSAT
       ExactIndependentSet :=
   ⟨SATUNSAT.toExactIndependentSet, SATUNSAT.computableInPolyTime_toExactIndependentSet,
     fun p => (SATUNSAT.toExactIndependentSet_mem_iff p).symm⟩

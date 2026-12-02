@@ -355,16 +355,16 @@ certificates `w` of length `p (enc a).length` with `V (a, w) = true`. -/
 theorem modelCount_reduce {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ}
     {V : α × List Bool → Bool} {c d : ℕ} (a : α)
     (hrun : ∀ w : List Bool, w.length = p.eval (enc a).length →
-      (tm.runFrom (tm.initCfg (encPair enc encBits (a, w)))
-          (c * ((encPair enc encBits (a, w)).length + 1) ^ d)).state = none ∧
-        (tm.runFrom (tm.initCfg (encPair enc encBits (a, w)))
-          (c * ((encPair enc encBits (a, w)).length + 1) ^ d)).output = [V (a, w)]) :
+      (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
+          (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).state = none ∧
+        (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
+          (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).output = [V (a, w)]) :
     (reduce tm p c d enc a).modelCount = acceptCount V a (p.eval (enc a).length) := by
   rw [reduce, parameters, CNF.modelCount_relabel Var.index_injective, modelCount_tableau,
     acceptCount]
   refine congrArg Finset.card (Finset.filter_congr fun w _ => ?_)
   obtain ⟨hhalt, hout⟩ := hrun _ List.length_ofFn
-  rw [length_encPair, encBits_apply, List.length_ofFn, encPair_apply, encBits_apply] at hhalt hout
+  rw [length_encProd, encBits_apply, List.length_ofFn, encProd_apply, encBits_apply] at hhalt hout
   rw [hhalt, hout]
   simp
 
