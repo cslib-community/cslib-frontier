@@ -7828,6 +7828,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Nat
+public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Reduction
 public import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 public import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
