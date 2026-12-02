@@ -8,25 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
-public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
+public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
-# Symmetric Bivariate Polynomial Secret Sharing (BGW VSS Core)
+# Symmetric Bivariate Polynomial Secret Sharing
 
-Symmetric bivariate polynomials `F(X, Y) = ∑ i ≤ t, ∑ j ≤ t, a_{i, j} X^i Y^j` with
-`a_{i, j} = a_{j, i}` over a field `F` form the core of Ben-Or–Goldwasser–Wigderson verifiable
-secret sharing and distributed key generation ([BenOrGoldwasserWigderson1988]; [Shamir1979]):
+This module formalizes algebraic and exact-`PMF` building blocks for symmetric bivariate
+polynomials `F(X, Y) = ∑ i ≤ t, ∑ j ≤ t, a_{i, j} X^i Y^j` with `a_{i, j} = a_{j, i}` over a
+field `F` as a step toward #5684 (background: [BenOrGoldwasserWigderson1988]; [Shamir1979]):
 
 1. **Symmetric Bivariate Polynomials and Univariate Sub-Share Polynomials:**
    `SymBivarPoly F t` stores the symmetric `(t + 1) × (t + 1)` coefficient matrix, with evaluation
-   `SymBivarPoly.eval`, symmetric evaluation `eval_symm`, univariate row and column sub-share
-   polynomials `SymBivarPoly.rowPoly` and `SymBivarPoly.colPoly` (`rowPoly_eq_colPoly`), degree
-   bound `natDegree_rowPoly_le`, secret `SymBivarPoly.secret`, and restriction at `0` to standard
-   Shamir shares (`rowPoly_eval_zero_eq_share`).
+   `SymBivarPoly.eval`, symmetric evaluation `eval_symm`, univariate row sub-share polynomials
+   `SymBivarPoly.rowPoly`, degree bound `natDegree_rowPoly_le`, secret `SymBivarPoly.secret`,
+   restriction at `x = 0` to Shamir sharing polynomials (`rowPoly_zero_eq_sharingPolynomial`),
+   and evaluation at `0` to standard Shamir shares (`rowPoly_eval_zero_eq_share`).
 2. **Pairwise Consistency, Global Consistency, and Missing-Share Recovery:**
    - Any symmetric `P : SymBivarPoly F t` produces pairwise consistent row polynomials
      `(P.rowPoly x).eval y = (P.rowPoly y).eval x` (`pairwise_consistent`).
@@ -37,12 +36,26 @@ secret sharing and distributed key generation ([BenOrGoldwasserWigderson1988]; [
    - For any party `k` (even `k ∉ H`), `P.rowPoly (α k)` is recovered by Lagrange interpolation from
      `{(α i, (f i).eval (α k)) : i ∈ H}` (`rowPoly_eq_lagrange_interpolate`), and its Shamir share
      at `0` is recovered by `Shamir.reconstruct` (`eval_zero_eq_reconstruct`).
-3. **Exact `t`-Threshold Information-Theoretic Privacy:**
+3. **Exact `t`-Threshold Sub-Share Polynomial Privacy:**
    Over a finite field, sampling a uniform symmetric degree-`(t, t)` bivariate polynomial
    conditioned on `secret = s` (`SymBivarPoly.ofSecret`) induces a joint distribution on the entire
    univariate sub-share polynomials `{rowPoly (params.point i) : i ∈ T}` for any `|T| ≤ t` that is
    independent of `s` (`uniformOfFintype_map_rowPoly_eq`) and equal to the marginal of an
    unconditioned uniform symmetric polynomial (`uniformOfFintype_map_rowPoly_eq_unconditioned`).
+
+## Scope
+
+This module supplies only the offline symmetric-bivariate polynomial algebra and exact-`PMF`
+sub-share coalition privacy building blocks toward #5684:
+
+* Interactive Ben-Or–Goldwasser–Wigderson (BGW) verifiable secret sharing (VSS) protocol rounds
+  (sharing, pairwise checks, complaint, qualification/disqualification, and broadcast rounds) and
+  `n > 3t` malicious-security theorems remain out of scope here (#5684).
+* General asymmetric bivariate polynomials (`F(X, Y)` without `a_{i, j} = a_{j, i}`) are out of
+  scope here (`SymBivarPoly` enforces symmetry by construction).
+* [BenOrGoldwasserWigderson1988] and [Shamir1979] are cited only as mathematical background; no
+  primary-source theorem locators in [BenOrGoldwasserWigderson1988] are claimed or registered in
+  `CslibFrontierResults/`.
 
 ## Main definitions
 
@@ -50,24 +63,20 @@ secret sharing and distributed key generation ([BenOrGoldwasserWigderson1988]; [
   polynomials over `F`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.eval`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.rowPoly`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.colPoly`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.secret`: evaluation, univariate
   sub-share polynomials, and constant term.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.SymBivarIndex`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.SymBivarRandomness`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.ofSecret`: upper-triangular non-secret
   coefficients and bivariate sharing conditioned on a secret.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.vanishSym`: normalized symmetric
-  polynomial vanishing at `params.point i` for every `i ∈ T` with constant term `1`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.rowPoly_eq_colPoly`: equality of row
-  and column univariate polynomials.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.rowPoly_eval_zero_eq_share`:
   restriction to Shamir shares.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.existsUnique_of_pairwiseConsistent`:
-  global consistency from pairwise consistent degree-`≤ t` polynomials on `|H| ≥ t + 1`.
+  symmetric-bivariate global-consistency building block from pairwise consistent degree-`≤ t`
+  polynomials on `|H| ≥ t + 1`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.rowPoly_eq_lagrange_interpolate`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.eval_zero_eq_reconstruct`: Lagrange
   recovery of any party's sub-share polynomial and Shamir share from `H`.
@@ -183,20 +192,6 @@ noncomputable def rowPoly [CommSemiring F] (P : SymBivarPoly F t) (x : F) : _roo
     _root_.Polynomial.C (∑ i : Fin (t + 1), P.coeff i j * x ^ i.val) *
       _root_.Polynomial.X ^ j.val
 
-/-- Univariate column polynomial `X ↦ P(X, y)` of degree at most `t`. -/
-noncomputable def colPoly [CommSemiring F] (P : SymBivarPoly F t) (y : F) : _root_.Polynomial F :=
-  ∑ i : Fin (t + 1),
-    _root_.Polynomial.C (∑ j : Fin (t + 1), P.coeff i j * y ^ j.val) *
-      _root_.Polynomial.X ^ i.val
-
-/-- By coefficient symmetry, the row polynomial at `x` equals the column polynomial at `x`. -/
-theorem rowPoly_eq_colPoly [CommSemiring F] (P : SymBivarPoly F t) (x : F) :
-    P.rowPoly x = P.colPoly x := by
-  refine Finset.sum_congr rfl fun j _ => ?_
-  congr 2
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [P.symm i j]
-
 theorem coeff_rowPoly [CommSemiring F] (P : SymBivarPoly F t) (x : F) (k : ℕ) :
     (P.rowPoly x).coeff k =
       if h : k < t + 1 then ∑ i : Fin (t + 1), P.coeff i ⟨k, h⟩ * x ^ i.val else 0 := by
@@ -220,12 +215,9 @@ theorem natDegree_rowPoly_le [CommSemiring F] (P : SymBivarPoly F t) (x : F) :
   rw [coeff_rowPoly, dite_eq_right (not_lt.mpr hn)]
 
 theorem degree_rowPoly_lt [CommSemiring F] (P : SymBivarPoly F t) (x : F) :
-    (P.rowPoly x).degree < t + 1 := by
-  by_cases h0 : P.rowPoly x = 0
-  · rw [h0, _root_.Polynomial.degree_zero]
-    exact WithBot.bot_lt_coe _
-  · exact (_root_.Polynomial.degree_eq_natDegree h0).symm ▸
-      WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (P.natDegree_rowPoly_le x))
+    (P.rowPoly x).degree < t + 1 :=
+  _root_.Polynomial.degree_le_natDegree.trans_lt
+    (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (P.natDegree_rowPoly_le x)))
 
 /-- Evaluating the row polynomial `P.rowPoly x` at `y` agrees with `P.eval x y`. -/
 theorem eval_rowPoly [CommSemiring F] (P : SymBivarPoly F t) (x y : F) :
@@ -235,11 +227,6 @@ theorem eval_rowPoly [CommSemiring F] (P : SymBivarPoly F t) (x y : F) :
     _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X,
     Finset.sum_mul]
   rw [Finset.sum_comm]
-
-/-- Evaluating the column polynomial `P.colPoly y` at `x` agrees with `P.eval x y`. -/
-theorem eval_colPoly [CommSemiring F] (P : SymBivarPoly F t) (x y : F) :
-    (P.colPoly y).eval x = P.eval x y := by
-  rw [← rowPoly_eq_colPoly, eval_rowPoly, eval_symm]
 
 @[simp] theorem rowPoly_zero [CommSemiring F] (x : F) :
     (0 : SymBivarPoly F t).rowPoly x = 0 := by
@@ -284,47 +271,30 @@ theorem pairwise_consistent [CommSemiring F] (P : SymBivarPoly F t) (x y : F) :
 theorem secret_eq_eval_zero_zero [CommSemiring F] (P : SymBivarPoly F t) :
     P.secret = P.eval 0 0 := by
   unfold secret eval
-  rw [Finset.sum_eq_single 0]
-  · rw [Finset.sum_eq_single 0]
-    · simp
-    · intro j _ hj; simp [Fin.val_eq_zero_iff.not.mpr hj]
-    · intro h0; exact absurd (Finset.mem_univ _) h0
-  · intro i _ hi
-    refine Finset.sum_eq_zero fun j _ => ?_
-    simp [Fin.val_eq_zero_iff.not.mpr hi]
-  · intro h0; exact absurd (Finset.mem_univ _) h0
+  simp [Fin.sum_univ_succ]
 
 /-- At `x = 0`, `P.rowPoly 0` is the Shamir sharing polynomial of `P.secret` with tail
 `fun j => P.coeff 0 j.succ`. -/
-theorem rowPoly_zero_eq_sharingPolynomial {Party : Type*} [Field F] [Fintype Party]
-    (params : Params F Party) (P : SymBivarPoly F params.threshold) :
+theorem rowPoly_zero_eq_sharingPolynomial [Field F] (P : SymBivarPoly F t) :
     P.rowPoly 0 =
       Polynomial.sharingPolynomial P.secret
-        (Polynomial.tailPolynomial params.threshold (fun j => P.coeff 0 j.succ)) := by
+        (Polynomial.tailPolynomial t (fun j => P.coeff 0 j.succ)) := by
+  have hsum0 : ∀ j : Fin (t + 1),
+      ∑ i : Fin (t + 1), P.coeff i j * (0 : F) ^ i.val = P.coeff 0 j := fun j => by
+    simp [Fin.sum_univ_succ]
   ext k
   rw [coeff_rowPoly]
-  simp only [Polynomial.sharingPolynomial, _root_.Polynomial.coeff_add]
-  by_cases hk0 : k = 0
-  · subst hk0
-    rw [mul_comm _root_.Polynomial.X]
-    simp only [Nat.zero_lt_succ, ↓reduceDIte, _root_.Polynomial.coeff_C_zero,
-      _root_.Polynomial.coeff_mul_X_zero, add_zero, secret]
-    rw [Finset.sum_eq_single 0]
-    · simp
-    · intro i _ hi; simp [Fin.val_eq_zero_iff.not.mpr hi]
-    · intro h0; exact absurd (Finset.mem_univ _) h0
-  · obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk0
+  simp only [Polynomial.sharingPolynomial, _root_.Polynomial.coeff_add,
+    mul_comm _root_.Polynomial.X]
+  cases k with
+  | zero => simp [hsum0, secret]
+  | succ k' =>
     rw [_root_.Polynomial.coeff_C_of_ne_zero (Nat.succ_ne_zero k'), zero_add,
-      mul_comm _root_.Polynomial.X, _root_.Polynomial.coeff_mul_X]
+      _root_.Polynomial.coeff_mul_X]
     split_ifs with hlt
-    · have hk' : k' < params.threshold := Nat.lt_of_succ_lt_succ hlt
-      rw [Polynomial.tailPolynomial_coeff params.threshold _ ⟨k', hk'⟩]
-      rw [Finset.sum_eq_single 0]
-      · simp [Fin.succ]
-      · intro i _ hi; simp [Fin.val_eq_zero_iff.not.mpr hi]
-      · intro h0; exact absurd (Finset.mem_univ _) h0
+    · rw [hsum0, Polynomial.tailPolynomial_coeff t _ ⟨k', Nat.lt_of_succ_lt_succ hlt⟩]; rfl
     · exact (_root_.Polynomial.coeff_eq_zero_of_degree_lt
-        ((Polynomial.tailPolynomial_degree_lt params.threshold _).trans_le
+        ((Polynomial.tailPolynomial_degree_lt t _).trans_le
           (WithBot.coe_le_coe.mpr (not_lt.mp fun h => hlt (Nat.succ_lt_succ h))))).symm
 
 /-- Evaluating `P.rowPoly (params.point i)` at `0` equals party `i`'s Shamir share of `P.secret`
@@ -341,21 +311,6 @@ section Consistency
 
 variable {F Party : Type*} [Field F]
 
-private theorem poly_eq_sum_fin {p : _root_.Polynomial F} {t : ℕ} (hp : p.natDegree ≤ t) :
-    p = ∑ i : Fin (t + 1), _root_.Polynomial.C (p.coeff i.val) * _root_.Polynomial.X ^ i.val := by
-  ext m
-  simp only [_root_.Polynomial.finsetSum_coeff, _root_.Polynomial.coeff_C_mul,
-    _root_.Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero]
-  by_cases hm : m < t + 1
-  · rw [Finset.sum_eq_single ⟨m, hm⟩]
-    · simp
-    · intro b _ hb
-      rw [ite_eq_right fun h => hb (Fin.ext h.symm)]
-    · intro hm'; exact absurd (Finset.mem_univ _) hm'
-  · rw [Finset.sum_eq_zero]
-    · exact _root_.Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hp (not_lt.mp hm))
-    · intro b _; simp [(Nat.ne_of_lt (lt_of_lt_of_le b.isLt (not_lt.mp hm))).symm]
-
 private noncomputable def lagrangeLift [DecidableEq Party] (S : Finset Party) (α : Party → F)
     (f : Party → _root_.Polynomial F) (a b : Fin (S.card)) : F :=
   ∑ k ∈ S, (_root_.Lagrange.basis S α k).coeff a.val * (f k).coeff b.val
@@ -367,50 +322,29 @@ private theorem lagrangeLift_symm [DecidableEq Party] {t : ℕ} {S : Finset Part
     (a b : Fin (S.card)) :
     lagrangeLift S α f a b = lagrangeLift S α f b a := by
   let Pb : _root_.Polynomial F :=
-    ∑ k ∈ S, _root_.Polynomial.C ((f k).coeff b.val) * _root_.Lagrange.basis S α k
+    _root_.Lagrange.interpolate S α (fun k => (f k).coeff b.val)
   let Qb : _root_.Polynomial F :=
     ∑ l ∈ S, _root_.Polynomial.C ((_root_.Lagrange.basis S α l).coeff b.val) * f l
-  have hPb_deg : Pb.degree < S.card := by
-    rw [hS]
-    refine (_root_.Polynomial.degree_sum_le S _).trans_lt ?_
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun k hk => ?_
-    rw [← _root_.Polynomial.smul_eq_C_mul]
-    refine (_root_.Polynomial.degree_smul_le _ _).trans_lt ?_
-    rw [_root_.Lagrange.degree_basis hα hk, hS]
-    exact WithBot.coe_lt_coe.mpr (Nat.sub_lt (Nat.succ_pos t) Nat.one_pos)
+  have hPb_deg : Pb.degree < S.card := _root_.Lagrange.degree_interpolate_lt _ hα
   have hQb_deg : Qb.degree < S.card := by
-    rw [hS]
-    refine (_root_.Polynomial.degree_sum_le S _).trans_lt ?_
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun l hl => ?_
+    refine (_root_.Polynomial.degree_sum_le S _).trans_lt
+      ((Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun l hl => ?_)
     rw [← _root_.Polynomial.smul_eq_C_mul]
     refine (_root_.Polynomial.degree_smul_le _ _).trans_lt ?_
-    by_cases hfl : f l = 0
-    · rw [hfl, _root_.Polynomial.degree_zero]; exact WithBot.bot_lt_coe _
-    · rw [_root_.Polynomial.degree_eq_natDegree hfl]
-      exact WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg l hl))
+    rw [hS]
+    exact _root_.Polynomial.degree_le_natDegree.trans_lt
+      (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg l hl)))
   have hagree : ∀ u ∈ S, Pb.eval (α u) = Qb.eval (α u) := by
     intro u hu
-    have hPb_eval : Pb.eval (α u) = (f u).coeff b.val := by
-      simp only [Pb, _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
-        _root_.Polynomial.eval_C]
-      rw [Finset.sum_eq_single u]
-      · rw [_root_.Lagrange.eval_basis_self hα hu, mul_one]
-      · intro k hk hku
-        rw [_root_.Lagrange.eval_basis_of_ne hku hu, mul_zero]
-      · intro hu'; exact absurd hu hu'
-    have hpoly : f u = ∑ l ∈ S, _root_.Polynomial.C ((f l).eval (α u)) *
-        _root_.Lagrange.basis S α l := by
-      have hfu_deg : (f u).degree < S.card := by
-        rw [hS]
-        by_cases hfu : f u = 0
-        · rw [hfu, _root_.Polynomial.degree_zero]; exact WithBot.bot_lt_coe _
-        · rw [_root_.Polynomial.degree_eq_natDegree hfu]
-          exact WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg u hu))
-      rw [_root_.Lagrange.eq_interpolate hα hfu_deg, _root_.Lagrange.interpolate_apply]
-      refine Finset.sum_congr rfl fun l hl => ?_
-      rw [hcons u hu l hl]
-    rw [hPb_eval]
-    conv_lhs => rw [hpoly]
+    have hfu_deg : (f u).degree < S.card := by
+      rw [hS]
+      exact _root_.Polynomial.degree_le_natDegree.trans_lt
+        (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg u hu)))
+    have hpoly : f u = _root_.Lagrange.interpolate S α (fun l => (f l).eval (α u)) := by
+      rw [_root_.Lagrange.eq_interpolate hα hfu_deg]
+      exact _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun l hl => hcons u hu l hl
+    rw [_root_.Lagrange.eval_interpolate_at_node _ hα hu]
+    conv_lhs => rw [hpoly, _root_.Lagrange.interpolate_apply]
     simp only [Qb, _root_.Polynomial.finsetSum_coeff, _root_.Polynomial.coeff_C_mul,
       _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul, _root_.Polynomial.eval_C]
     exact Finset.sum_congr rfl fun l _ => mul_comm _ _
@@ -418,11 +352,13 @@ private theorem lagrangeLift_symm [DecidableEq Party] {t : ℕ} {S : Finset Part
     rw [_root_.Lagrange.eq_interpolate hα hPb_deg, _root_.Lagrange.eq_interpolate hα hQb_deg]
     exact _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ hagree
   have hcoeff := congrArg (fun p : _root_.Polynomial F => p.coeff a.val) hPQ
-  simp only [Pb, Qb, _root_.Polynomial.finsetSum_coeff, _root_.Polynomial.coeff_C_mul] at hcoeff
+  simp only [Pb, Qb, _root_.Lagrange.interpolate_apply, _root_.Polynomial.finsetSum_coeff,
+    _root_.Polynomial.coeff_C_mul] at hcoeff
   simpa only [lagrangeLift, mul_comm] using hcoeff
 
-/-- **Global Consistency Theorem** ([BenOrGoldwasserWigderson1988]): given any subset `H` of size
-at least `t + 1` with injective evaluation points `α` and univariate degree-`≤ t` polynomials
+/-- Algebraic symmetric-bivariate global-consistency building block toward #5684 (background:
+[BenOrGoldwasserWigderson1988], not the full interactive BGW VSS theorem): given any subset `H` of
+size at least `t + 1` with injective evaluation points `α` and univariate degree-`≤ t` polynomials
 `f i` (`i ∈ H`) that are pairwise consistent on `H` (`(f i).eval (α j) = (f j).eval (α i)`),
 there exists a unique symmetric degree-`(t, t)` bivariate polynomial `P` whose row polynomials
 agree with `f` on all of `H`. -/
@@ -441,96 +377,58 @@ theorem existsUnique_of_pairwiseConsistent (t : ℕ) {H : Finset Party} {α : Pa
         (fun u hu v hv => hcons u (hSH hu) v (hSH hv)) (e a) (e b) }
   have hP_S : ∀ u ∈ S, P.rowPoly (α u) = f u := by
     intro u hu
-    rw [poly_eq_sum_fin (P.natDegree_rowPoly_le (α u)), poly_eq_sum_fin (hdeg u (hSH hu))]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    congr 2
-    rw [coeff_rowPoly, dite_eq_left b.isLt]
-    simp only [Fin.eta, P, lagrangeLift, e, Fin.val_cast]
-    have hswap :
-        ∑ a : Fin (t + 1),
-            (∑ k ∈ S, (_root_.Lagrange.basis S α k).coeff a.val * (f k).coeff b.val) *
-              (α u) ^ a.val =
-          ∑ k ∈ S, (∑ a : Fin (t + 1),
-            (_root_.Lagrange.basis S α k).coeff a.val * (α u) ^ a.val) * (f k).coeff b.val := by
-      simp only [Finset.sum_mul, mul_right_comm]
-      exact Finset.sum_comm
-    rw [hswap, Finset.sum_eq_single u]
-    · have hbu : (_root_.Lagrange.basis S α u).natDegree ≤ t := by
-        refine _root_.Polynomial.natDegree_le_of_degree_le ?_
-        rw [_root_.Lagrange.degree_basis hαS hu, hS]
-        exact WithBot.coe_le_coe.mpr (Nat.le_of_eq (Nat.succ_sub_one t))
-      have hev : ∑ a : Fin (t + 1), (_root_.Lagrange.basis S α u).coeff a.val * (α u) ^ a.val =
-          (_root_.Lagrange.basis S α u).eval (α u) := by
-        conv_rhs => rw [poly_eq_sum_fin hbu]
-        simp only [_root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
-          _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X]
-      rw [hev, _root_.Lagrange.eval_basis_self hαS hu, one_mul]
-    · intro k hk hku
-      have hbk : (_root_.Lagrange.basis S α k).natDegree ≤ t := by
-        refine _root_.Polynomial.natDegree_le_of_degree_le ?_
-        rw [_root_.Lagrange.degree_basis hαS hk, hS]
-        exact WithBot.coe_le_coe.mpr (Nat.le_of_eq (Nat.succ_sub_one t))
-      have hev : ∑ a : Fin (t + 1), (_root_.Lagrange.basis S α k).coeff a.val * (α u) ^ a.val =
-          (_root_.Lagrange.basis S α k).eval (α u) := by
-        conv_rhs => rw [poly_eq_sum_fin hbk]
-        simp only [_root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
-          _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X]
-      rw [hev, _root_.Lagrange.eval_basis_of_ne hku hu, zero_mul]
-    · intro hu'; exact absurd hu hu'
+    ext m
+    rw [coeff_rowPoly]
+    split_ifs with hm
+    · simp only [P, lagrangeLift, e, Fin.val_cast]
+      simp_rw [Finset.sum_mul, mul_right_comm]
+      rw [Finset.sum_comm]
+      trans ∑ k ∈ S, (_root_.Lagrange.basis S α k).eval (α u) * (f k).coeff m
+      · refine Finset.sum_congr rfl fun k hk => ?_
+        have hdegk : (_root_.Lagrange.basis S α k).natDegree < t + 1 := by
+          rw [_root_.Lagrange.natDegree_basis hαS hk, hS]; exact Nat.lt_succ_self t
+        rw [← Finset.sum_mul,
+          Fin.sum_univ_eq_sum_range (fun a => (_root_.Lagrange.basis S α k).coeff a * _),
+          ← _root_.Polynomial.eval_eq_sum_range' hdegk]
+      · rw [Finset.sum_eq_single u]
+        · rw [_root_.Lagrange.eval_basis_self hαS hu, one_mul]
+        · intro k _ hku; rw [_root_.Lagrange.eval_basis_of_ne hku hu, zero_mul]
+        · exact fun hu' => absurd hu hu'
+    · exact (_root_.Polynomial.coeff_eq_zero_of_natDegree_lt
+        (lt_of_le_of_lt (hdeg u (hSH hu)) (not_lt.mp hm))).symm
   have hP_H : ∀ i ∈ H, P.rowPoly (α i) = f i := by
     intro i hi
     have hpdeg : (P.rowPoly (α i)).degree < S.card := by
       rw [hS]; exact P.degree_rowPoly_lt (α i)
     have hfdeg : (f i).degree < S.card := by
       rw [hS]
-      by_cases hfi : f i = 0
-      · rw [hfi, _root_.Polynomial.degree_zero]; exact WithBot.bot_lt_coe _
-      · rw [_root_.Polynomial.degree_eq_natDegree hfi]
-        exact WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg i hi))
+      exact _root_.Polynomial.degree_le_natDegree.trans_lt
+        (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le (hdeg i hi)))
     rw [_root_.Lagrange.eq_interpolate hαS hpdeg, _root_.Lagrange.eq_interpolate hαS hfdeg]
     refine _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun u hu => ?_
     rw [P.pairwise_consistent, hP_S u hu, hcons u (hSH hu) i hi]
   refine ⟨P, hP_H, fun Q hQ => ?_⟩
   ext a b
-  let Pa : _root_.Polynomial F :=
-    ∑ i : Fin (t + 1), _root_.Polynomial.C (P.coeff i b) * _root_.Polynomial.X ^ i.val
   let Qa : _root_.Polynomial F :=
-    ∑ i : Fin (t + 1), _root_.Polynomial.C (Q.coeff i b) * _root_.Polynomial.X ^ i.val
-  have hPa_deg : Pa.degree < S.card := by
-    rw [hS]
-    refine (_root_.Polynomial.degree_sum_le _ _).trans_lt ?_
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun i _ => ?_
-    exact (_root_.Polynomial.degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.mpr i.isLt)
-  have hQa_deg : Qa.degree < S.card := by
-    rw [hS]
-    refine (_root_.Polynomial.degree_sum_le _ _).trans_lt ?_
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun i _ => ?_
-    exact (_root_.Polynomial.degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.mpr i.isLt)
-  have hPQa : Pa = Qa := by
-    rw [_root_.Lagrange.eq_interpolate hαS hPa_deg, _root_.Lagrange.eq_interpolate hαS hQa_deg]
-    refine _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun u hu => ?_
-    have hev := congrArg (fun p : _root_.Polynomial F => p.coeff b.val)
-      ((hP_H u (hSH hu)).trans (hQ u (hSH hu)).symm)
-    rw [coeff_rowPoly, coeff_rowPoly, dite_eq_left b.isLt, dite_eq_left b.isLt] at hev
-    simpa only [Pa, Qa, _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
-      _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X, Fin.eta]
-      using hev
-  have hc := congrArg (fun p : _root_.Polynomial F => p.coeff a.val) hPQa
-  simp only [Pa, Qa, _root_.Polynomial.finsetSum_coeff, _root_.Polynomial.coeff_C_mul,
-    _root_.Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero] at hc
-  rw [Finset.sum_eq_single a, Finset.sum_eq_single a] at hc
-  · simpa only [↓reduceIte] using hc.symm
-  · intro i _ hi
-    rw [ite_eq_right fun h => hi (Fin.ext h.symm)]
-  · intro ha; exact absurd (Finset.mem_univ _) ha
-  · intro i _ hi
-    rw [ite_eq_right fun h => hi (Fin.ext h.symm)]
-  · intro ha; exact absurd (Finset.mem_univ _) ha
+    ∑ i : Fin (t + 1), _root_.Polynomial.monomial i.val (Q.coeff i b)
+  have hQa_deg : Qa.natDegree < S.card := by
+    rw [hS, Nat.lt_succ_iff]
+    exact _root_.Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ =>
+      (_root_.Polynomial.natDegree_monomial_le _).trans (Nat.le_of_lt_succ i.isLt)
+  have hQa_coeff : Q.coeff a b = Qa.coeff a.val := by
+    simp only [Qa, _root_.Polynomial.finsetSum_coeff, _root_.Polynomial.coeff_monomial_apply,
+      Fin.val_inj, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [hQa_coeff, _root_.Lagrange.coeff_eq_sum_coeff_basis_smul_eval hαS hQa_deg a.val]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  have hev : Qa.eval (α k) = (f k).coeff b.val := by
+    rw [← hQ k (hSH hk), coeff_rowPoly, dite_eq_left b.isLt]
+    simp only [Qa, _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_monomial]
+  simp only [Algebra.algebraMap_self, RingHom.id_apply, smul_eq_mul, hev, e, Fin.val_cast]
 
-/-- **Missing-party sub-share recovery:** for any `P : SymBivarPoly F t` agreeing with `f` on
-`H` (`t + 1 ≤ H.card`), the full univariate sub-share polynomial `P.rowPoly (α k)` of any party
-`k` (whether `k ∈ H` or `k ∉ H`) is uniquely recovered by Lagrange interpolation from
-`{(α i, (f i).eval (α k)) : i ∈ H}`. -/
+/-- Missing-party sub-share recovery (building block toward #5684): for any `P : SymBivarPoly F t`
+agreeing with `f` on `H` (`t + 1 ≤ H.card`), the full univariate sub-share polynomial
+`P.rowPoly (α k)` of any party `k` (whether `k ∈ H` or `k ∉ H`) is uniquely recovered by Lagrange
+interpolation from `{(α i, (f i).eval (α k)) : i ∈ H}`. -/
 theorem rowPoly_eq_lagrange_interpolate [DecidableEq Party] {t : ℕ} (P : SymBivarPoly F t)
     {H : Finset Party} {α : Party → F} (hα : Set.InjOn α ↑H) (hH : t + 1 ≤ H.card)
     (f : Party → _root_.Polynomial F) (hfit : ∀ i ∈ H, P.rowPoly (α i) = f i) (k : Party) :
@@ -541,7 +439,7 @@ theorem rowPoly_eq_lagrange_interpolate [DecidableEq Party] {t : ℕ} (P : SymBi
   refine _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun i hi => ?_
   rw [P.pairwise_consistent, hfit i hi]
 
-/-- **Missing-party Shamir-share recovery:** under the hypotheses of
+/-- Missing-party Shamir-share recovery (building block toward #5684): under the hypotheses of
 `rowPoly_eq_lagrange_interpolate` with `H` authorized (`params.threshold + 1 ≤ H.card`), party
 `k`'s Shamir share `P.eval 0 (params.point k)` equals `Shamir.reconstruct` applied to the
 evaluation points `fun i : H => (f i).eval (params.point k)` (without dealer involvement). -/
@@ -649,9 +547,7 @@ private theorem ofSecret_secret_coeff {F : Type*} {t : ℕ} (P : SymBivarPoly F 
   · rfl
   · exact (P.symm i j).symm
 
-/-- Bijection between symmetric degree-`(t, t)` bivariate polynomials and pairs
-`(secret, randomness)`. -/
-def equivProd (F : Type*) (t : ℕ) :
+private def equivProd (F : Type*) (t : ℕ) :
     SymBivarPoly F t ≃ F × SymBivarRandomness F t where
   toFun P := (P.secret, fun idx => P.coeff idx.fst idx.snd)
   invFun sr := ofSecret sr.fst sr.snd
@@ -662,10 +558,18 @@ def equivProd (F : Type*) (t : ℕ) :
     · exact coeff_ofSecret_le sr.fst sr.snd _
 
 instance {F : Type*} [Fintype F] (t : ℕ) : Fintype (SymBivarPoly F t) :=
-  Fintype.ofEquiv (F × SymBivarRandomness F t) (equivProd F t).symm
+  Fintype.ofEquiv (F × SymBivarRandomness F t)
+    { toFun := fun sr => ofSecret sr.fst sr.snd
+      invFun := fun P => (P.secret, fun idx => P.coeff idx.fst idx.snd)
+      left_inv := fun sr => by ext <;> simp [secret_ofSecret, coeff_ofSecret_le]
+      right_inv := fun P => by exact ofSecret_secret_coeff P }
 
 instance {F : Type*} [DecidableEq F] (t : ℕ) : DecidableEq (SymBivarPoly F t) :=
-  Equiv.decidableEq (equivProd F t)
+  Equiv.decidableEq
+    { toFun := fun P => (P.secret, fun idx => P.coeff idx.fst idx.snd)
+      invFun := fun sr => ofSecret sr.fst sr.snd
+      left_inv := fun P => by exact ofSecret_secret_coeff P
+      right_inv := fun sr => by ext <;> simp [secret_ofSecret, coeff_ofSecret_le] }
 
 private noncomputable def vanishUnivar {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) (T : Finset Party) : _root_.Polynomial F :=
@@ -707,23 +611,19 @@ private theorem vanishUnivar_natDegree_le {F Party : Type*} [Field F] [Fintype P
   refine (_root_.Polynomial.natDegree_prod_le _ _).trans ?_
   simp
 
-/-- Normalized symmetric bivariate polynomial vanishing on all parties in `T` (`|T| ≤ threshold`)
-with constant term `1`. -/
-noncomputable def vanishSym {F Party : Type*} [Field F] [Fintype Party]
+private noncomputable def vanishSym {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) (T : Finset Party) :
     SymBivarPoly F params.threshold where
   coeff a b := (vanishUnivar params T).coeff a.val * (vanishUnivar params T).coeff b.val
   symm _ _ := mul_comm _ _
 
-@[simp] theorem secret_vanishSym {F Party : Type*} [Field F] [Fintype Party]
+private theorem secret_vanishSym {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) (T : Finset Party) :
     (vanishSym params T).secret = 1 := by
   change (vanishUnivar params T).coeff 0 * (vanishUnivar params T).coeff 0 = 1
   rw [_root_.Polynomial.coeff_zero_eq_eval_zero, vanishUnivar_eval_zero, mul_one]
 
-/-- Every party in `T` (`T.card ≤ params.threshold`) receives the zero sub-share polynomial under
-`vanishSym params T`. -/
-theorem rowPoly_vanishSym {F Party : Type*} [Field F] [Fintype Party]
+private theorem rowPoly_vanishSym {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) {T : Finset Party} (hT : T.card ≤ params.threshold)
     {i : Party} (hi : i ∈ T) :
     (vanishSym params T).rowPoly (params.point i) = 0 := by
@@ -741,21 +641,19 @@ theorem rowPoly_vanishSym {F Party : Type*} [Field F] [Fintype Party]
             ∑ a : Fin (params.threshold + 1),
               (vanishUnivar params T).coeff a.val * (params.point i) ^ a.val := by
       rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      ring
-    have hev : ∑ a : Fin (params.threshold + 1),
-        (vanishUnivar params T).coeff a.val * (params.point i) ^ a.val =
-        (vanishUnivar params T).eval (params.point i) := by
-      conv_rhs => rw [poly_eq_sum_fin ((vanishUnivar_natDegree_le params T).trans hT)]
-      simp only [_root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
-        _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X]
-    rw [hpull, hev, vanishUnivar_eval_mem params hi, mul_zero]
+      exact Finset.sum_congr rfl fun a _ => by ring
+    rw [hpull, Fin.sum_univ_eq_sum_range
+        (fun a => (vanishUnivar params T).coeff a * (params.point i) ^ a),
+      ← _root_.Polynomial.eval_eq_sum_range'
+        (Nat.lt_succ_of_le ((vanishUnivar_natDegree_le params T).trans hT)),
+      vanishUnivar_eval_mem params hi, mul_zero]
   · rfl
 
-/-- **Exact `t`-threshold information-theoretic privacy:** for any unauthorized coalition `T`
-(`T.card ≤ params.threshold`), sampling a uniform symmetric degree-`(t, t)` bivariate polynomial
-conditioned on `secret = s` produces a joint distribution on the entire univariate sub-share
-polynomials `{rowPoly (params.point i) : i ∈ T}` that is independent of `s`. -/
+/-- Exact `t`-threshold sub-share polynomial invariance under `ofSecret` (building block toward
+#5684): for any unauthorized coalition `T` (`T.card ≤ params.threshold`), sampling a uniform
+symmetric degree-`(t, t)` bivariate polynomial conditioned on `secret = s` produces a joint
+distribution on the entire univariate sub-share polynomials `{rowPoly (params.point i) : i ∈ T}`
+that is independent of `s`. -/
 theorem uniformOfFintype_map_rowPoly_eq {F Party : Type*} [Field F] [Fintype F]
     [Fintype Party] (params : Params F Party) (T : Finset Party)
     (hT : T.card ≤ params.threshold) (s₁ s₂ : F) :
@@ -784,10 +682,10 @@ theorem uniformOfFintype_map_rowPoly_eq {F Party : Type*} [Field F] [Fintype F]
   rw [← hshift, hcomp, ← PMF.map_comp,
     Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.addRight rΔ)]
 
-/-- **Ideal simulator equivalence for `t`-threshold bivariate privacy:** for any `s : F` and
-unauthorized coalition `T` (`T.card ≤ params.threshold`), the sub-share polynomial view when
-sharing `s` equals the marginal view of an unconditioned uniform `SymBivarPoly F params.threshold`.
--/
+/-- Unconditioned marginal equivalence for `ofSecret` on unauthorized coalitions (building block
+toward #5684): for any `s : F` and `T` with `T.card ≤ params.threshold`, the sub-share polynomial
+view when sharing `s` equals the marginal view of an unconditioned uniform
+`SymBivarPoly F params.threshold`. -/
 theorem uniformOfFintype_map_rowPoly_eq_unconditioned {F Party : Type*} [Field F] [Fintype F]
     [Fintype Party] (params : Params F Party) (T : Finset Party)
     (hT : T.card ≤ params.threshold) (s : F) :

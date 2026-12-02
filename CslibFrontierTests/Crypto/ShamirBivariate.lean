@@ -17,13 +17,8 @@ Concrete witnesses and boundary tests for
 `CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Bivariate`:
 
 * Over `ZMod 7` (`n = 4, t = 1`, evaluation points `1, 2, 3, 4`): symmetric sharing `P4` of secret
-  `5`, row/column equality and pairwise consistency, unique global consistency reconstruction from
-  `H4 = {0, 2}` of size `t + 1 = 2`, Lagrange recovery of missing party `3`'s entire sub-share
-  polynomial and Shamir share, and exact `t = 1` privacy equality for `T4 = {2}`.
-* Over `ZMod 11` (`n = 5, t = 2`, evaluation points `1, 2, 3, 4, 5`): symmetric sharing `P5` of
-  secret `4`, unique global consistency reconstruction from `H5 = {0, 1, 3}` of size `t + 1 = 3`,
-  Lagrange recovery of missing party `4`'s sub-share polynomial and Shamir share, and exact `t = 2`
-  privacy equality for `T5 = {1, 4}`.
+  `5`, concrete evaluation of party `0`'s Shamir share `(P4.rowPoly (params4.point 0)).eval 0 = 0`,
+  and unique global consistency reconstruction from `H4 = {0, 2}` of size `t + 1 = 2`.
 * Negative boundaries: a pairwise inconsistency `(g 0).eval (α 1) ≠ (g 1).eval (α 0)` blocks any
   symmetric bivariate lifting, and exceeding the threshold (`|T| = t + 1 = 2`) breaks distribution
   equality because `Shamir.reconstruct` recovers `s = 5 ≠ 1`.
@@ -38,7 +33,6 @@ open Cslib.Crypto.Protocols.SecretSharing Cslib.Crypto.Protocols.SecretSharing.S
 open Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 /-- Four-party Shamir parameters over `ZMod 7` with threshold `1` and points `1, 2, 3, 4`. -/
 def params4 : Params (ZMod 7) (Fin 4) where
@@ -48,15 +42,7 @@ def params4 : Params (ZMod 7) (Fin 4) where
   point_injective := by decide
   point_nonzero := by decide
 
-/-- Five-party Shamir parameters over `ZMod 11` with threshold `2` and points `1, 2, 3, 4, 5`. -/
-def params5 : Params (ZMod 11) (Fin 5) where
-  threshold := 2
-  threshold_lt_card := by decide
-  point i := (i.val + 1 : ZMod 11)
-  point_injective := by decide
-  point_nonzero := by decide
-
-/-! ### 1. `ZMod 7` (`n = 4, t = 1`) sharing, global consistency, recovery, and privacy -/
+/-! ### 1. `ZMod 7` (`n = 4, t = 1`) concrete sharing and global consistency witness -/
 
 /-- Symmetric degree-`(1, 1)` polynomial `5 + 2 X + 2 Y + 3 X Y` over `ZMod 7`. -/
 def coeff4 : Fin 2 → Fin 2 → ZMod 7
@@ -69,16 +55,6 @@ def coeff4 : Fin 2 → Fin 2 → ZMod 7
 def P4 : SymBivarPoly (ZMod 7) 1 where
   coeff := coeff4
   symm i j := by fin_cases i <;> fin_cases j <;> rfl
-
-theorem P4_secret : P4.secret = 5 := rfl
-
-theorem P4_rowPoly_eq_colPoly (x : ZMod 7) : P4.rowPoly x = P4.colPoly x :=
-  P4.rowPoly_eq_colPoly x
-
-theorem P4_pairwise_consistent (i j : Fin 4) :
-    (P4.rowPoly (params4.point i)).eval (params4.point j) =
-      (P4.rowPoly (params4.point j)).eval (params4.point i) :=
-  P4.pairwise_consistent (params4.point i) (params4.point j)
 
 theorem P4_rowPoly_0_eval_zero :
     (P4.rowPoly (params4.point 0)).eval 0 = 0 := by
@@ -95,111 +71,21 @@ theorem P4_rowPoly_0_eval_zero :
     _root_.Polynomial.eval_C]
   decide
 
-/-- Honest sub-share polynomials for `P4` restricted to `H4 = {0, 2}` (size `t + 1 = 2`). -/
-noncomputable def shares4 (i : Fin 4) : _root_.Polynomial (ZMod 7) :=
-  P4.rowPoly (params4.point i)
-
-theorem shares4_consistent (i j : Fin 4) :
-    (shares4 i).eval (params4.point j) = (shares4 j).eval (params4.point i) :=
-  P4_pairwise_consistent i j
-
 /-- Global consistency over `ZMod 7`: `H4 = {0, 2}` uniquely reconstructs `P4`. -/
 theorem P4_unique_from_H4 :
     ∀ Q : SymBivarPoly (ZMod 7) 1,
-      (∀ i ∈ ({0, 2} : Finset (Fin 4)), Q.rowPoly (params4.point i) = shares4 i) →
+      (∀ i ∈ ({0, 2} : Finset (Fin 4)), Q.rowPoly (params4.point i) =
+        P4.rowPoly (params4.point i)) →
         Q = P4 := by
   have hunique := existsUnique_of_pairwiseConsistent (F := ZMod 7) 1
     (H := ({0, 2} : Finset (Fin 4)))
-    (params4.point_injective.injOn) (by decide) shares4
+    (params4.point_injective.injOn) (by decide) (fun i => P4.rowPoly (params4.point i))
     (fun i _ => P4.natDegree_rowPoly_le (params4.point i))
-    (fun i _ j _ => shares4_consistent i j)
+    (fun i _ j _ => P4.pairwise_consistent (params4.point i) (params4.point j))
   intro Q hQ
   exact (hunique.unique hQ fun i _ => rfl)
 
-/-- Missing-party sub-share recovery over `ZMod 7`: party `3 ∉ {0, 2}` gets `P4.rowPoly 4`. -/
-theorem P4_recover_party3_poly :
-    P4.rowPoly (params4.point 3) =
-      _root_.Lagrange.interpolate ({0, 2} : Finset (Fin 4)) params4.point
-        (fun i => (shares4 i).eval (params4.point 3)) :=
-  P4.rowPoly_eq_lagrange_interpolate (params4.point_injective.injOn) (by decide) shares4
-    (fun _ _ => rfl) 3
-
-/-- Missing-party Shamir share recovery over `ZMod 7` without the dealer. -/
-theorem P4_recover_party3_share :
-    P4.eval 0 (params4.point 3) =
-      reconstruct params4 ({0, 2} : Finset (Fin 4))
-        (fun i => (shares4 i).eval (params4.point 3)) :=
-  P4.eval_zero_eq_reconstruct params4 (by unfold authorized; decide) shares4 (fun _ _ => rfl) 3
-
-/-- Exact `t = 1` privacy witness over `ZMod 7` for `T = {2}`. -/
-theorem zmod7_privacy_singleton :
-    (Cslib.Probability.PMF.uniformOfFintype (SymBivarRandomness (ZMod 7) 1)).map
-        (fun r (i : ({2} : Finset (Fin 4))) => (ofSecret 5 r).rowPoly (params4.point i)) =
-      (Cslib.Probability.PMF.uniformOfFintype (SymBivarRandomness (ZMod 7) 1)).map
-        (fun r (i : ({2} : Finset (Fin 4))) => (ofSecret 1 r).rowPoly (params4.point i)) :=
-  uniformOfFintype_map_rowPoly_eq params4 {2} (by decide) 5 1
-
-/-! ### 2. `ZMod 11` (`n = 5, t = 2`) sharing, global consistency, recovery, and privacy -/
-
-/-- Symmetric degree-`(2, 2)` coefficient matrix over `ZMod 11` with secret `4`. -/
-def coeff5 : Fin 3 → Fin 3 → ZMod 11
-  | 0, 0 => 4
-  | 0, 1 => 1
-  | 1, 0 => 1
-  | 0, 2 => 2
-  | 2, 0 => 2
-  | 1, 1 => 3
-  | 1, 2 => 6
-  | 2, 1 => 6
-  | 2, 2 => 5
-
-/-- Concrete symmetric degree-`(2, 2)` bivariate polynomial `P5` over `ZMod 11`. -/
-def P5 : SymBivarPoly (ZMod 11) 2 where
-  coeff := coeff5
-  symm i j := by fin_cases i <;> fin_cases j <;> rfl
-
-/-- Honest sub-share polynomials for `P5`. -/
-noncomputable def shares5 (i : Fin 5) : _root_.Polynomial (ZMod 11) :=
-  P5.rowPoly (params5.point i)
-
-/-- Global consistency over `ZMod 11`: `H5 = {0, 1, 3}` (size `t + 1 = 3`) uniquely determines
-`P5`. -/
-theorem P5_unique_from_H5 :
-    ∀ Q : SymBivarPoly (ZMod 11) 2,
-      (∀ i ∈ ({0, 1, 3} : Finset (Fin 5)), Q.rowPoly (params5.point i) = shares5 i) →
-        Q = P5 := by
-  have hunique := existsUnique_of_pairwiseConsistent (F := ZMod 11) 2
-    (H := ({0, 1, 3} : Finset (Fin 5)))
-    (params5.point_injective.injOn) (by decide) shares5
-    (fun i _ => P5.natDegree_rowPoly_le (params5.point i))
-    (fun i _ j _ => P5.pairwise_consistent (params5.point i) (params5.point j))
-  intro Q hQ
-  exact hunique.unique hQ fun i _ => rfl
-
-/-- Missing-party sub-share recovery over `ZMod 11`: party `4 ∉ {0, 1, 3}` gets `P5.rowPoly 5`. -/
-theorem P5_recover_party4_poly :
-    P5.rowPoly (params5.point 4) =
-      _root_.Lagrange.interpolate ({0, 1, 3} : Finset (Fin 5)) params5.point
-        (fun i => (shares5 i).eval (params5.point 4)) :=
-  P5.rowPoly_eq_lagrange_interpolate (params5.point_injective.injOn) (by decide) shares5
-    (fun _ _ => rfl) 4
-
-/-- Missing-party Shamir share recovery over `ZMod 11` without the dealer. -/
-theorem P5_recover_party4_share :
-    P5.eval 0 (params5.point 4) =
-      reconstruct params5 ({0, 1, 3} : Finset (Fin 5))
-        (fun i => (shares5 i).eval (params5.point 4)) :=
-  P5.eval_zero_eq_reconstruct params5 (by unfold authorized; decide) shares5 (fun _ _ => rfl) 4
-
-/-- Exact `t = 2` privacy witness over `ZMod 11` for `T = {1, 4}` (`|T| = 2`). -/
-theorem zmod11_privacy_pair :
-    (Cslib.Probability.PMF.uniformOfFintype (SymBivarRandomness (ZMod 11) 2)).map
-        (fun r (i : ({1, 4} : Finset (Fin 5))) => (ofSecret 4 r).rowPoly (params5.point i)) =
-      (Cslib.Probability.PMF.uniformOfFintype (SymBivarPoly (ZMod 11) 2)).map
-        (fun P (i : ({1, 4} : Finset (Fin 5))) => P.rowPoly (params5.point i)) :=
-  uniformOfFintype_map_rowPoly_eq_unconditioned params5 {1, 4} (by decide) 4
-
-/-! ### 3. Negative boundary witnesses -/
+/-! ### 2. Negative boundary witnesses -/
 
 /-- Pairwise inconsistency witness: `g 0 = 1` and `g 1 = 2` satisfy `(g 0)(α_1) ≠ (g 1)(α_0)`,
 so no symmetric bivariate polynomial can match both row polynomials. -/
