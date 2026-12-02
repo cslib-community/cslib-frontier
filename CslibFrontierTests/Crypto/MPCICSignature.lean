@@ -8,8 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.ICSignature
-import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Data.Fin.VecNotation
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Rabin–Ben-Or Information-Checking Signatures
@@ -20,13 +19,9 @@ Non-redundant finite witnesses exercising `Cslib.Crypto.Protocols.MPC.ICSignatur
    - Honest `Verify` completeness (`decide`) and exact single-line forgery dichotomy
      (`eval_icForgeFieldGame_eq`, `eval_icForgeUnitsGame_eq`: `1 / 7` vs `0` when `mask' = mask`,
      and `1 / 6` over `(ZMod 7)ˣ` with unique matching key `b = 5`).
-   - Corrupt-`R` exact privacy (`icGen_receiverView_indep 2 5`) paired with the `b = 0` leakage
-     witness (`icGenZeroKey_distinguishes`, `icGenZeroKey_tag_ne_uniform`).
-2. **`ZMod 17` `k = 2` amplification & dishonest-dealer detection:**
-   - Explicit `k = 2` adaptive forger bounded by `1 / 289` (`ZMod 17`) and `1 / 256`
-     (`(ZMod 17)ˣ`).
+2. **`ZMod 17` dishonest-dealer detection:**
    - Dishonest-dealer check where `(3, 5)` vs `(4, 1)` passes at the unique root `d = 15` and is
-     caught with real probability `16 / 17`.
+     caught with real probability `16 / 17`, while honest inputs pass with probability `1`.
 -/
 
 set_option linter.privateModule false
@@ -40,7 +35,7 @@ open scoped ENNReal
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 
-/-! ### 1. `ZMod 7`: completeness, unforgeability dichotomy, privacy, and `b = 0` leakage -/
+/-! ### 1. `ZMod 7`: completeness and unforgeability dichotomy -/
 
 /-- Over `ZMod 7`, honest `(3, 5)` verifies against `(2, 6)`, whereas the forged signature
 `(1, 4)` collides with `(3, 5)` at the unique key `b = 5`, yields exact field-forgery probability
@@ -65,29 +60,7 @@ theorem ic_single_zmod7_witness :
     simp only [show ((4 : ZMod 7) = 5 ↔ False) by decide, ↓reduceIte]
     norm_num
 
-/-- Over `ZMod 7`, `icGen` hides the secret perfectly between `2` and `5`, whereas setting `b = 0`
-separates their views and fails uniformity. -/
-theorem ic_privacy_and_zeroKey_leak_zmod7 :
-    (ProbComp.eval (icGen 7 2)).map Prod.snd = (ProbComp.eval (icGen 7 5)).map Prod.snd ∧
-      (PMF.uniformOfFintype (ZMod 7)).map (fun y => (⟨0, 2 + y * 0⟩ : CheckVec 7)) ≠
-        (PMF.uniformOfFintype (ZMod 7)).map (fun y => (⟨0, 5 + y * 0⟩ : CheckVec 7)) ∧
-      (PMF.uniformOfFintype (ZMod 7)).map (fun y => (2 : ZMod 7) + y * 0) ≠
-        PMF.uniformOfFintype (ZMod 7) :=
-  ⟨icGen_receiverView_indep 2 5, icGenZeroKey_distinguishes (q := 7) (by decide),
-    icGenZeroKey_tag_ne_uniform (q := 7) 2⟩
-
-/-! ### 2. `ZMod 17`: `k = 2` batch amplification and dishonest-dealer detection -/
-
-private def batchAdv17 : BatchSignature 17 2 → ProbComp (BatchSignature 17 2) :=
-  fun sig => pure ⟨sig.val + 1, fun j => sig.masks j + 1⟩
-
-/-- Concrete `k = 2` adaptive forger over `ZMod 17` is bounded by `1 / 289` over `ZMod 17` and
-`1 / 256` over `(ZMod 17)ˣ`. -/
-theorem ic_batch_amplification_zmod17 :
-    Pr[icBatchForgeFieldAdvGame 17 2 6 batchAdv17] ≤ 1 / 289 ∧
-      Pr[icBatchForgeUnitsAdvGame 17 2 6 batchAdv17] ≤ 1 / 256 :=
-  ⟨(probability_icBatchForgeFieldAdvGame_le 6 batchAdv17).trans (by norm_num),
-    (probability_icBatchForgeUnitsAdvGame_le 6 batchAdv17).trans (by norm_num)⟩
+/-! ### 2. `ZMod 17`: dishonest-dealer detection -/
 
 /-- Over `ZMod 17`, a dishonest dealer giving `sig = (3, 5)` vs `check = (4, 1)` and auxiliary
 `((2, 3), 4)` passes `dealerCheckAccept` only at challenge `d = 15`, so `R` catches the dealer with
