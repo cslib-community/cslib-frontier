@@ -61,38 +61,16 @@ private noncomputable def guardedOracleStep (valid : List Bool → Bool)
     memoize (guardedOracleReply encode outLen cache) query cache
   else pure ([], cache)
 
-private theorem queriesSatisfy_guardedOracleStep (valid : List Bool → Bool)
-    (encode : List Bool → List Bool) (outLen : ℕ) (query : List Bool) (cache : ReplyCache) :
-    (guardedOracleStep valid encode outLen query cache).QueriesSatisfy (fun req =>
-      valid query = true ∧ req.2 = encode query ∧
-        ∀ prior ∈ cache, ¬ PrefixCompatible req.2 (encode prior.1)) := by
-  unfold guardedOracleStep
-  split
-  next hvalid =>
-    rw [memoize]
-    split
-    · exact OracleComp.QueriesSatisfy.pure _
-    · refine OracleComp.QueriesSatisfy.bind ?_ (fun _ => OracleComp.QueriesSatisfy.pure _)
-      unfold guardedOracleReply
-      split
-      · exact ProbOracleComp.QueriesSatisfy.sample _
-      next hconflict =>
-        refine (OracleComp.queriesSatisfy_map_iff _ _).mpr
-          (ProbOracleComp.QueriesSatisfy.query ⟨hvalid, rfl, ?_⟩)
-        intro prior hprior hprefix
-        exact hconflict (List.any_eq_true.mpr
-          ⟨prior, hprior, (prefixConflict_eq_true _ _).mpr hprefix⟩)
-  next => exact OracleComp.QueriesSatisfy.pure _
-
 /-- The cache retains all earlier entries and records the original message for every forwarded
-word. A guarded call forwards at most one word. -/
+word. Forwarded words are pairwise incompatible and avoid every encoding in the initial cache. -/
 private theorem guardedOracleStep_log (valid : List Bool → Bool) (encode : List Bool → List Bool)
     (outLen : ℕ) (query : List Bool) (cache : ReplyCache) (oracle : List Bool → List Bool)
     {result : (List Bool × ReplyCache) × List (List Bool)}
     (hresult : result ∈ (wordQueryRunDist oracle
       (guardedOracleStep valid encode outLen query cache)).support) :
-    cache ⊆ result.1.2 ∧ result.2.length ≤ 1 ∧
-      ∀ word ∈ result.2, ∃ entry ∈ result.1.2, encode entry.1 = word := by
+    cache ⊆ result.1.2 ∧ result.2.Pairwise (fun a b => ¬ PrefixCompatible a b) ∧
+      ∀ word ∈ result.2, (∃ entry ∈ result.1.2, encode entry.1 = word) ∧
+        ∀ entry ∈ cache, ¬ PrefixCompatible (encode entry.1) word := by
   unfold guardedOracleStep at hresult
   split at hresult
   · rw [memoize] at hresult
@@ -106,17 +84,121 @@ private theorem guardedOracleStep_log (valid : List Bool → Bool) (encode : Lis
           PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
         obtain ⟨reply, _, rfl⟩ := hresult
         exact ⟨List.subset_cons_self _ _, by simp⟩
-      · simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind,
+      · rename_i hconflict
+        simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind,
           wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map,
           PMF.mem_support_pure_iff] at hresult
         subst result
-        refine ⟨List.subset_cons_self _ _, Nat.le_refl _, ?_⟩
+        refine ⟨List.subset_cons_self _ _, List.pairwise_singleton _ _, ?_⟩
         intro word hword
         rw [List.mem_singleton] at hword
-        exact ⟨(query, (oracle (encode query)).take outLen), List.mem_cons_self, hword.symm⟩
+        subst word
+        refine ⟨⟨(query, (oracle (encode query)).take outLen), List.mem_cons_self, rfl⟩, ?_⟩
+        intro entry hentry hprefix
+        exact hconflict (List.any_eq_true.mpr ⟨entry, hentry, (prefixConflict_eq_true _ _).mpr
+          ((prefixCompatible_comm _ _).mp hprefix)⟩)
   · simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
     subst result
     simp
+
+/-- Sequential execution appends the two chronological external query logs. -/
+private theorem wordQueryRunDist_bind {α β : Type} (oracle : List Bool → List Bool)
+    (first : WordOracleComp Unit α) (next : α → WordOracleComp Unit β) :
+    wordQueryRunDist oracle (first >>= next) =
+      (wordQueryRunDist oracle first).bind fun (a, earlier) =>
+        (wordQueryRunDist oracle (next a)).map fun (b, later) => (b, earlier ++ later) := by
+  induction first with
+  | pure a =>
+    change wordQueryRunDist oracle ((pure a : WordOracleComp Unit α) >>= next) = _
+    rw [pure_bind]
+    change _ = (PMF.pure (a, [])).bind _
+    rw [PMF.pure_bind]
+    exact (PMF.map_id _).symm
+  | liftBind op cont ih =>
+    cases op with
+    | inl k =>
+      change (ProbComp.unifOracle k).bind
+        (fun c => wordQueryRunDist oracle (cont c >>= next)) =
+        ((ProbComp.unifOracle k).bind (fun c => wordQueryRunDist oracle (cont c))).bind _
+      simp only [ih, PMF.bind_bind]
+    | inr request =>
+      change (wordQueryRunDist oracle (cont (oracle request.2) >>= next)).map
+        (fun (b, log) => (b, request.2 :: log)) =
+        ((wordQueryRunDist oracle (cont (oracle request.2))).map
+          (fun (a, log) => (a, request.2 :: log))).bind _
+      simp only [ih, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def,
+        List.cons_append]
+
+private noncomputable def guardedOracleRun {α : Type} (valid : List Bool → Bool)
+    (encode : List Bool → List Bool) (outLen : ℕ) (program : WordOracleComp Unit α) :
+    StateT ReplyCache (WordOracleComp Unit) α :=
+  OracleComp.interpret (OracleComp.sumHandler
+    (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+    (fun request => guardedOracleStep valid encode outLen request.2)) program
+
+/-- Across an adaptive run, every forwarded word avoids all earlier forwarded words and the
+encodings of messages already in the initial cache. -/
+private theorem guardedOracleRun_log {α : Type} (valid : List Bool → Bool)
+    (encode : List Bool → List Bool) (outLen : ℕ) (oracle : List Bool → List Bool)
+    (program : WordOracleComp Unit α) (cache : ReplyCache)
+    {result : (α × ReplyCache) × List (List Bool)}
+    (hresult : result ∈ (wordQueryRunDist oracle
+      ((guardedOracleRun valid encode outLen program).run cache)).support) :
+    result.2.Pairwise (fun a b => ¬ PrefixCompatible a b) ∧
+      ∀ word ∈ result.2, ∀ entry ∈ cache, ¬ PrefixCompatible (encode entry.1) word := by
+  induction program generalizing cache result with
+  | pure a =>
+    change result ∈ (wordQueryRunDist oracle (pure (a, cache))).support at hresult
+    simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
+    subst result
+    simp
+  | liftBind op cont ih =>
+    cases op with
+    | inl k =>
+      change result ∈ (wordQueryRunDist oracle (do
+        let (coin, state) ← (StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run cache
+        (guardedOracleRun valid encode outLen (cont coin)).run state)).support at hresult
+      simp only [StateT.run_lift, bind_assoc, pure_bind, wordQueryRunDist_sample_bind,
+        PMF.mem_support_bind_iff] at hresult
+      obtain ⟨coin, _, hrest⟩ := hresult
+      exact ih coin cache hrest
+    | inr request =>
+      change result ∈ (wordQueryRunDist oracle (do
+        let (reply, state) ← guardedOracleStep valid encode outLen request.2 cache
+        (guardedOracleRun valid encode outLen (cont reply)).run state)).support at hresult
+      simp only [wordQueryRunDist_bind, PMF.mem_support_bind_iff,
+        PMF.mem_support_map_iff] at hresult
+      obtain ⟨⟨⟨reply, middle⟩, earlier⟩, hfirst, ⟨later, hrest, rfl⟩⟩ := hresult
+      obtain ⟨hsub, hearlier, hentries⟩ :=
+        guardedOracleStep_log valid encode outLen request.2 cache oracle hfirst
+      obtain ⟨hlater, hnew⟩ := ih reply middle hrest
+      refine ⟨List.pairwise_append.mpr ⟨hearlier, hlater, ?_⟩, ?_⟩
+      · intro a ha b hb
+        obtain ⟨entry, hentry, rfl⟩ := (hentries a ha).1
+        exact hnew b hb entry hentry
+      · intro word hword entry hentry
+        obtain he | hl := List.mem_append.mp hword
+        · exact (hentries word he).2 entry hentry
+        · exact hnew word hl entry (hsub hentry)
+
+/-- Starting with an empty cache, the guarded reduction is admissible for the prefix-free game. -/
+private theorem isPrefixFreeOn_guardedOracleRun {α : Type} (valid targetValid : List Bool → Bool)
+    (encode : List Bool → List Bool) (outLen targetOutLen : ℕ)
+    (program : WordOracleComp Unit α) :
+    IsPrefixFreeOn targetValid targetOutLen
+      (Prod.fst <$> (guardedOracleRun valid encode outLen program).run []) := by
+  intro oracle _ _ result hresult
+  simp only [map_eq_bind_pure_comp, wordQueryRunDist_bind, wordQueryRunDist_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
+    Function.comp_def] at hresult
+  obtain ⟨first, hfirst, _, rfl, rfl⟩ := hresult
+  have hpair := (guardedOracleRun_log valid encode outLen oracle program [] hfirst).1
+  let : Std.Symm (fun a b : List Bool => ¬ PrefixCompatible a b) :=
+    ⟨fun a b h hprefix => h ((prefixCompatible_comm _ _).mp hprefix)⟩
+  change WordPrefixFree targetValid (first.2 ++ [])
+  rw [List.append_nil]
+  intro a ha _ b hb _ hne hprefix
+  exact hpair.forall ha hb hne (Or.inl hprefix)
 
 open Turing.MultiTapeTM in
 open Cslib.Encoding (encProd) in
