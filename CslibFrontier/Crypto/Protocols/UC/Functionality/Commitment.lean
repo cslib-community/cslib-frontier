@@ -378,7 +378,6 @@ abbrev FcomAdversary (AdvQ AdvR : Type) : Type 1 :=
   ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor (Option CommitmentOutput)
     AdvQ AdvR
 
-/-- `CommitmentInput` is finite, witnessed by `ValComInput.equivSum`. -/
 /-- Bijective payload representation of `CommitmentInput` as `Bool ⊕ Bool`,
 specializing `ValComInput.equivSum`. -/
 @[expose] abbrev CommitmentInput.equivSum : CommitmentInput ≃ Bool ⊕ Bool :=
@@ -389,6 +388,7 @@ specializing `ValComOutput.equivOption`. -/
 @[expose] abbrev CommitmentOutput.equivOptionBool : CommitmentOutput ≃ Option Bool :=
   ValComOutput.equivOption
 
+/-- `CommitmentInput` is finite, witnessed by `ValComInput.equivSum`. -/
 theorem finite_commitmentInput : Finite CommitmentInput :=
   Finite.of_equiv _ (ValComInput.equivSum (E := Bool)).symm
 
