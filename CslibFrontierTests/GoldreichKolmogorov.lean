@@ -31,15 +31,23 @@ example {k : ℕ} {S : Type*} {U : MultiTapeTM k Bool S} (hU : U.IsUniversal) :
     simpa [ecomplexity_literal] using L.ecomplexity_le s
   gcongr
 
-/-- Two universal machines give complexities within an additive constant of each other. -/
-example {k₁ k₂ : ℕ} {S₁ S₂ : Type} [Finite S₁] [Finite S₂] {U₁ : MultiTapeTM k₁ Bool S₁}
+/-- Two universal machines give complexities within an additive constant of each other (using the
+`Finite S` field of `IsUniversal` directly, with no external `[Finite S]` hypotheses). -/
+example {k₁ k₂ : ℕ} {S₁ S₂ : Type} {U₁ : MultiTapeTM k₁ Bool S₁}
     {U₂ : MultiTapeTM k₂ Bool S₂} (hU₁ : U₁.IsUniversal) (hU₂ : U₂.IsUniversal) :
     ∃ c : ℕ, ∀ s : List Bool,
       (ofMultiTapeTM U₁).ecomplexity s ≤ (ofMultiTapeTM U₂).ecomplexity s + c ∧
         (ofMultiTapeTM U₂).ecomplexity s ≤ (ofMultiTapeTM U₁).ecomplexity s + c := by
+  have := hU₁.finite
+  have := hU₂.finite
   obtain ⟨c₁, h₁⟩ := hU₁.exists_ecomplexity_le U₂
   obtain ⟨c₂, h₂⟩ := hU₂.exists_ecomplexity_le U₁
   refine ⟨max c₁ c₂, fun s => ⟨(h₁ s).trans ?_, (h₂ s).trans ?_⟩⟩ <;> gcongr
   exacts [le_max_left _ _, le_max_right _ _]
+
+/-- Infinite-state machines (such as `S = List Bool`) are rejected by `IsUniversal`. -/
+example (U : MultiTapeTM 1 Bool (List Bool)) : ¬ U.IsUniversal := fun hU => by
+  have := hU.finite
+  exact not_finite (List Bool)
 
 end CslibFrontierTests.GoldreichKolmogorov

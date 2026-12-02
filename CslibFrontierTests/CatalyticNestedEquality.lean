@@ -48,12 +48,12 @@ example : ComputableInSpace (fun w => value w 1) encBits encNat
   have hctx {ρ : Type} (encR : ρ ↪ List Bool) : CoversContext encR encBits
       fun q : ρ × List Bool => (encR q.1).length + S q.2 :=
     .of_le fun q => by dsimp only [S, encBits_apply]; omega
-  have hN : ComputableInSpace (fun q : ℕ × List Bool => q.2.length) (encPair encNat encBits) encNat
+  have hN : ComputableInSpace (fun q : ℕ × List Bool => q.2.length) (encProd encNat encBits) encNat
       fun q => (encNat q.1).length + S q.2 :=
     budget_inputLength (hctx encNat)
   have hk := budget_registers (hctx encNat)
   have hbit := budget_inputBit (budget_natSub hk hN) (hctx encNat)
-  have hregs := budget_registers (hctx (encPair encBool encNat))
+  have hregs := budget_registers (hctx (encProd encBool encNat))
   have h := nestedVertexEq_inSpace (encA := encBits) (encK := encNat) (S := S)
     (n := fun w => Nat.log2 w.length + 1)
     (leaf := leaf) (enter := enter) (leave := leave) (branch := branch) (value := value)

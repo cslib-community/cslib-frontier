@@ -180,7 +180,7 @@ def EUFCMA {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty 
   Game.Indistinguishable
     (fun forger n => wordEufCmaGame (digestEncoding n) (scheme n) (forger n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- **Strong existential unforgeability under adaptive chosen-message attack in the random-oracle
 model** (SUF-CMA) of a family of word-interface schemes. The fresh-pair condition and negligible
@@ -204,7 +204,7 @@ def SUFCMA {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty 
   Game.Indistinguishable
     (fun forger n => wordSufCmaGame (digestEncoding n) (scheme n) (forger n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 section EUFCMA
 
@@ -215,7 +215,7 @@ variable {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (D
 /-- EUF-CMA security gives negligible forgery probability for every oracle-PPT word forger. -/
 theorem EUFCMA.negligible (h : EUFCMA digestEncoding scheme)
     (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
-    (hforger : IsOraclePPT (encPair encBits encBits) forger) :
+    (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     Negligible fun n =>
       Game.succProbability (wordEufCmaGame (digestEncoding n) (scheme n) (forger n)) :=
   Game.Indistinguishable.negligible_succProbability h forger hforger
@@ -223,7 +223,7 @@ theorem EUFCMA.negligible (h : EUFCMA digestEncoding scheme)
 /-- Establish EUF-CMA security by bounding every oracle-PPT word forger's success probability. -/
 theorem EUFCMA.of_negligible
     (h : ∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
-      IsOraclePPT (encPair encBits encBits) forger →
+      IsOraclePPT (encProd encBits encBits) forger →
       Negligible fun n =>
         Game.succProbability (wordEufCmaGame (digestEncoding n) (scheme n) (forger n))) :
     EUFCMA digestEncoding scheme :=
@@ -241,7 +241,7 @@ variable {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (D
 forger. -/
 theorem SUFCMA.negligible (h : SUFCMA digestEncoding scheme)
     (forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool))
-    (hforger : IsOraclePPT (encPair encBits encBits) forger) :
+    (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     Negligible fun n =>
       Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) :=
   Game.Indistinguishable.negligible_succProbability h forger hforger
@@ -249,7 +249,7 @@ theorem SUFCMA.negligible (h : SUFCMA digestEncoding scheme)
 /-- Establish SUF-CMA security by bounding every oracle-PPT word forger's success probability. -/
 theorem SUFCMA.of_negligible
     (h : ∀ forger : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool),
-      IsOraclePPT (encPair encBits encBits) forger →
+      IsOraclePPT (encProd encBits encBits) forger →
       Negligible fun n =>
         Game.succProbability (wordSufCmaGame (digestEncoding n) (scheme n) (forger n))) :
     SUFCMA digestEncoding scheme :=
@@ -293,7 +293,7 @@ theorem SUFCMA.eufCma {Digest : ℕ → Type} [∀ n, Fintype (Digest n)]
 in unary, then the public key and the saved coin tape as bit words. The parameter and the public
 key are framed. -/
 abbrev encReplayInput : ℕ × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 /-- Guard the public input, truncate the saved tape, and decode the output, with the original
 external channels supplied explicitly. Malformed output uses the existing total pair decoder. -/
@@ -305,17 +305,17 @@ def savedWordReplay {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
     if pk.length ≤ keyC * (n + 1) ^ keyD then
       (Decoder.bits.pair Decoder.bits).decode <$>
         machine.runCoins query
-          (tape.take (c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d))
-          (encPair encUnary encBits (n, pk))
+          (tape.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
+          (encProd encUnary encBits (n, pk))
     else pure ([], [])
 
 /-- The complete guarded, truncated, decoded replay is strict oracle-PPT in its full input,
 including the security parameter, public key, and arbitrary saved tape. -/
 @[fun_prop] theorem isOraclePPTOn_savedWordReplay {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Bool) (c d keyC keyD : ℕ) :
-    IsOraclePPTOn encReplayInput (encPair encBits encBits)
+    IsOraclePPTOn encReplayInput (encProd encBits encBits)
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) := by
-  change IsOraclePPTOn encReplayInput (encPair encBits encBits) fun p : ℕ × List Bool × List Bool =>
+  change IsOraclePPTOn encReplayInput (encProd encBits encBits) fun p : ℕ × List Bool × List Bool =>
     savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD
       (p.1, p.2.1, p.2.2)
   simp only [savedWordReplay]
@@ -323,8 +323,8 @@ including the security parameter, public key, and arbitrary saved tape. -/
     (IsOraclePPTOn.map ?_ (Decoder.bits.pair Decoder.bits).computableInPolyTime) (by fun_prop)
   refine machine.isOraclePPTOn_runCoins.preprocess
     (prepare := fun p : ℕ × List Bool × List Bool =>
-      (p.2.2.take (c * ((encPair encUnary encBits (p.1, p.2.1)).length + 1) ^ d),
-        encPair encUnary encBits (p.1, p.2.1))) ?_
+      (p.2.2.take (c * ((encProd encUnary encBits (p.1, p.2.1)).length + 1) ^ d),
+        encProd encUnary encBits (p.1, p.2.1))) ?_
   exact (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)).prod
     (ComputableInPolyTime.encoding_comp (by fun_prop))
 
@@ -411,7 +411,7 @@ private theorem run_interpret_decode_mixture (digestEncoding : Digest ↪ List B
     (replay : List Bool → WordOracleComp Bool (List Bool))
     (h : ∀ (Store : Type)
       (handler : Bool × List Bool → StateT Store PMF (List Bool)) s,
-      ProbOracleComp.runWith handler (encPair encBits encBits <$> program) s =
+      ProbOracleComp.runWith handler (encProd encBits encBits <$> program) s =
         coins.bind (fun r => ProbOracleComp.runWith handler (replay r) s))
     (Store : Type) (handler : (q : List Bool ⊕ List Bool) →
       StateT Store PMF (ForgerSpec (List Bool) (List Bool) (List Bool) Digest q)) (s : Store) :
@@ -434,10 +434,10 @@ theorem exists_savedCoinForger
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
-      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+      IsOraclePPTOn encReplayInput (encProd encBits encBits)
         (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) ∧
       ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
         ∀ (Digest : Type) (digestEncoding : Digest ↪ List Bool) (Store : Type)
@@ -472,10 +472,10 @@ theorem exists_eufCmaGame_savedCoinForger
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
-      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+      IsOraclePPTOn encReplayInput (encProd encBits encBits)
         (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) ∧
       ∀ n (Digest : Type) [Fintype Digest] [Nonempty Digest]
         (digestEncoding : Digest ↪ List Bool)
@@ -516,10 +516,10 @@ theorem exists_sufCmaGame_savedCoinForger
     (hgen : ∀ n keys, keys ∈ (ProbComp.eval (gen n)).support →
       keys.1.length ≤ keyC * (n + 1) ^ keyD)
     {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hprogram : IsOraclePPT (encPair encBits encBits) program) :
+    (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c d : ℕ),
-      IsOraclePPTOn encReplayInput (encPair encBits encBits)
+      IsOraclePPTOn encReplayInput (encProd encBits encBits)
         (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c d keyC keyD) ∧
       ∀ n (Digest : Type) [Fintype Digest] [Nonempty Digest]
         (digestEncoding : Digest ↪ List Bool)

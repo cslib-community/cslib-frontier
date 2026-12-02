@@ -218,10 +218,6 @@ end RatLTI
 
 /-! ### Residual matrices, recomputed from the model and the certificate -/
 
-/-- The rows of `a • M - b • N` for `M`, `N` read as `k × k`. -/
-@[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
-  rowsMap₂ (fun x y => a * x - b * y) k k M N
-
 private theorem re_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
     re (ofLists k k (rowsLin k a b M N)) =
       (a : ℝ) • re (ofLists k k M) - (b : ℝ) • re (ofLists k k N) := by
@@ -278,8 +274,8 @@ private theorem mul_exp_neg_le {a b x : ℚ} {N : ℕ} (hx : 0 ≤ x) (hb : 0 �
 
 /-- A settling check `K ≤ ε² expLower N (2 α T)` gives `X exp (-2 α t) ≤ ε²` for `0 ≤ X ≤ K` and
 `t ≥ T ≥ 0`. -/
-private theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < α) (hT : 0 ≤ T)
-    (he : 0 < eps2) (hs : K ≤ eps2 * expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
+theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < α) (hT : 0 ≤ T)
+    (he : 0 ≤ eps2) (hs : K ≤ eps2 * expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
     (hX : X ≤ K) (ht : T ≤ t) : X * Real.exp (-(2 * α) * t) ≤ eps2 := by
   have hmono : Real.exp (-(2 * (α : ℝ)) * t) ≤ Real.exp (-(2 * (α : ℝ)) * T) :=
     Real.exp_le_exp.2 (by nlinarith [(by exact_mod_cast hα : (0 : ℝ) < α)])
@@ -288,7 +284,7 @@ private theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < �
         exact hX0.trans hX
     _ = (K : ℝ) * Real.exp (-((2 * α * T : ℚ) : ℝ)) := by
         push_cast; ring_nf
-    _ ≤ eps2 := mul_exp_neg_le (by positivity) he.le hs
+    _ ≤ eps2 := mul_exp_neg_le (by positivity) he hs
 
 /-! ### Decay inequalities and their consequences -/
 
@@ -430,7 +426,7 @@ theorem responseKernel_mulVec_sq_le_of_impulseSettles (h : DecayInequalities S P
   calc _ ≤ k.γ * k.β * Real.exp (-(2 * k.α) * t) * (v ⬝ᵥ v) :=
         h.responseKernel_mulVec_sq_le v ((by exact_mod_cast hT : (0 : ℝ) ≤ T).trans ht)
     _ = k.γ * k.β * (v ⬝ᵥ v) * Real.exp (-(2 * k.α) * t) := by ring
-    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he hs (by positivity)
+    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he.le hs (by positivity)
         (by push_cast; gcongr) ht
 
 /-- **Certified state settling from a declared initial-state set.** If
@@ -448,7 +444,7 @@ theorem dotProduct_self_le_of_stateSettles (h : DecayInequalities S P k τ) {r2 
   calc x t ⬝ᵥ x t ≤ k.hi / k.lo * Real.exp (-(2 * k.α) * t) * (x 0 ⬝ᵥ x 0) :=
         h.dotProduct_self_le hx ((by exact_mod_cast hT : (0 : ℝ) ≤ T).trans ht)
     _ = k.hi / k.lo * (x 0 ⬝ᵥ x 0) * Real.exp (-(2 * k.α) * t) := by ring
-    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he hs (by positivity)
+    _ ≤ eps2 := mul_exp_le_of_settles h.α_pos hT he.le hs (by positivity)
         (by push_cast; gcongr) ht
 
 /-- **Certified Frobenius envelope.** `‖h t‖_F² ≤ γ τ exp (-2 α t)` for `t ≥ 0`, where
@@ -557,6 +553,12 @@ recomputed from `G` and `P`, are accepted as positive semidefinite. -/
     c.inputW.checkPosSemidef m (rowsLin m c.β 1 (rowsOne m) (rowsCongr n m G.B c.P))
 
 variable {c G}
+
+/-- An accepted decay certificate certifies that the model `G` is well formed. -/
+theorem check_model_of_check (h : c.check G = true) : G.check = true := by
+  cases hG : G.check
+  · simp [check, hG] at h
+  · rfl
 
 /-- **Soundness of the dense decay checker.** If the kernel accepts `c` for `G`, the decay
 inequalities hold for the real system of `G` and the real matrix `P`, with `τ = tr (Bᵀ P B)`

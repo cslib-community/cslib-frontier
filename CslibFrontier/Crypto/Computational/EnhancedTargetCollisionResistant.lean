@@ -124,9 +124,9 @@ charging the full saved-state word passed from `choose` to `find`. -/
 structure EnhancedTargetCollisionFinder.IsPPT
     (adversary : EnhancedTargetCollisionFinder) : Prop where
   /-- Target selection is uniform strict PPT on unary `n`. -/
-  choose : IsPPTOn encUnary (encPair encBits encBits) adversary.choose
+  choose : IsPPTOn encUnary (encProd encBits encBits) adversary.choose
   /-- Enhanced collision search is uniform strict PPT on `(1^n, state, key)`. -/
-  find : IsPPTOn (encPair encUnary (encPair encBits encBits)) (encPair encBits encBits)
+  find : IsPPTOn (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits)
     (fun ⟨n, state, key⟩ => adversary.find n state key)
 
 /-- The two-stage enhanced target-collision experiment ([BonehShoup2023], Exercise 8.27, p. 354):

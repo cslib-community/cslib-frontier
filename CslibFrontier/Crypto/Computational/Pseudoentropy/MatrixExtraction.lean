@@ -93,11 +93,11 @@ theorem isPPTOn_extractMatrixLabels {α Observation Label : Type} {input : α �
     (hinput : ComputableInPolyTime inputBits input encUnary)
     (houtput : ComputableInPolyTime outputBits input encUnary)
     (hprepare : ComputableInPolyTime (fun pair => prepare pair.1 pair.2)
-      (encPair input (encList label)) encBits)
+      (encProd input (encList label)) encBits)
     (hsamples : ComputableInPolyTime samples input
-      (encList (encPair observation label))) :
+      (encList (encProd observation label))) :
     IsPPTOn input
-      (encPair (encList observation) (encPair encBits encBits))
+      (encProd (encList observation) (encProd encBits encBits))
       (fun a => extractMatrixLabels (inputBits a) (outputBits a) (prepare a) (samples a)) := by
   unfold extractMatrixLabels
   ppt

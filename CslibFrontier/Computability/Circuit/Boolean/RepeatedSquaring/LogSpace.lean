@@ -55,7 +55,7 @@ theorem computableInLogSpace_iterate_squareGateList
     {N rounds : ℕ → ℕ} {wire : ℕ → ℕ → ℕ}
     (hN : ComputableInLogSpace N encUnary encUnary)
     (hr : ComputableInLogSpace rounds encUnary encUnary)
-    (hw : ComputableInLogSpace (fun p : ℕ × ℕ => wire p.1 p.2) (encPair encUnary encUnary)
+    (hw : ComputableInLogSpace (fun p : ℕ × ℕ => wire p.1 p.2) (encProd encUnary encUnary)
       encNat) :
     ComputableInLogSpace (fun n =>
       (List.ofFn fun r : Fin (rounds n) =>
@@ -92,8 +92,8 @@ theorem computableInLogSpace_iterate_squareGateList
       ComputableInLogSpace (fun a => operand (n a) (r a) (o a) (k a)) enc encNat := by
     have h := hN.comp' hn
     exact hwire hn (by fun_prop)
-  let enc₁ := encPair encUnary encUnary
-  let enc₂ := encPair enc₁ encUnary
+  let enc₁ := encProd encUnary encUnary
+  let enc₂ := encProd enc₁ encUnary
   have n₁ := fst encUnary encUnary
   have r₁ := snd encUnary encUnary
   have n₂ := n₁.comp' (fst enc₁ encUnary)

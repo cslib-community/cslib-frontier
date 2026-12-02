@@ -89,7 +89,7 @@ def encFrame : ReingoldPc × Label ↪ List Bool :=
 
 /-- The state of the evaluation: the slot, the labels and the frames. -/
 abbrev encEval : (ℕ × ℕ) × List Label × List (ReingoldPc × Label) ↪ List Bool :=
-  encPair (encPair encNat encNat) (encPair (encList encLab) (encList encFrame))
+  encProd (encProd encNat encNat) (encProd (encList encLab) (encList encFrame))
 
 /-- The control, by its rank. -/
 def encCtl : Ctl ↪ List Bool :=
@@ -97,8 +97,8 @@ def encCtl : Ctl ↪ List Bool :=
 
 /-- The encoding of tuples. -/
 abbrev encTuple : Tuple ↪ List Bool :=
-  encPair (encPair encCtl encNat)
-    (encPair (encPair encNat3 (encPair encNat encNat)) (encPair encNat3 encEval))
+  encProd (encProd encCtl encNat)
+    (encProd (encProd encNat3 (encProd encNat encNat)) (encProd encNat3 encEval))
 
 /-- The encoding of the states, through their tuples. -/
 def encState : State ↪ List Bool :=
@@ -125,7 +125,7 @@ theorem length_encState_le (q : State) :
       (encNat q.len).length + (encNat q.c).length + (encNat q.w).length + (encNat q.j).length +
       (encNat q.ev.vertex.1).length + (encNat q.ev.vertex.2).length +
       (encList encLab q.ev.lower).length + (encList encFrame q.ev.frames).length + 1) := by
-  simp only [encState_apply, State.toTuple, length_encPair]
+  simp only [encState_apply, State.toTuple, length_encProd]
   exact framing_le _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 end Cslib.USTCON.Reader

@@ -146,6 +146,17 @@ theorem subdivisionEdgeIndex_subdivisionDart (I : FixedRotationInput) (d : Dart 
     (subdivisionDart I (i, b)).1 from Fin.ext (by cases b <;> rfl)] using
     subdivisionEdgeIndex_edge ⟨i, if b then 2 else 0⟩
 
+private theorem originalDart_leftInverse (I : FixedRotationInput) :
+    Function.LeftInverse (fun d : Dart (subdivisionGraph I) =>
+      ((subdivisionEdgeIndex I d.1).original, d.2)) (subdivisionDart I) :=
+  fun d => Prod.ext
+    (congrArg SubdivisionEdgeIndex.original (subdivisionEdgeIndex_subdivisionDart I d)) rfl
+
+/-- Subdivision keeps original dart ends distinct, including the two ends of a loop. -/
+theorem subdivisionDart_injective (I : FixedRotationInput) :
+    Function.Injective (subdivisionDart I) :=
+  (originalDart_leftInverse I).injective
+
 /-- The selected outgoing end has its original center and its own fresh occurrence leaf. -/
 theorem subdivisionDart_endpoints (I : FixedRotationInput) (d : Dart I.graph) :
     (subdivisionDart I d).vertex = d.vertex ∧
@@ -197,10 +208,7 @@ def subdivisionDartEquiv (I : FixedRotationInput) (v : ℕ) (hv : v < I.graph.ve
     have he : subdivisionDart I a = d.val := subdivisionDart_of_original_vertex I d.val hd
     ⟨a, (subdivisionDart_endpoints I a).1.symm.trans
       ((congrArg Dart.vertex he).trans d.property)⟩
-  left_inv d := by
-    apply Subtype.ext
-    exact Prod.ext
-      (congrArg SubdivisionEdgeIndex.original (subdivisionEdgeIndex_subdivisionDart I d.val)) rfl
+  left_inv d := Subtype.ext (originalDart_leftInverse I d.val)
   right_inv d := by
     apply Subtype.ext
     apply subdivisionDart_of_original_vertex

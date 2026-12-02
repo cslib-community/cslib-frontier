@@ -156,7 +156,7 @@ private theorem poly_rows : ComputableInPolyTime rows EdgeForest.encInput
   polytime [rows]
 
 private theorem poly_max : ComputableInPolyTime
-    (fun p : ℕ × ℕ => max p.1 p.2) (encPair encNat encNat) encNat := by
+    (fun p : ℕ × ℕ => max p.1 p.2) (encProd encNat encNat) encNat := by
   simp only [max_def]
   fun_prop
 
@@ -202,7 +202,7 @@ private theorem poly_freshBase : ComputableInPolyTime freshBase
 
 private theorem poly_positions : ComputableInPolyTime
     (fun p : List ℕ × List ℕ => Blossom.positions p.1 p.2)
-    (encPair (encList encNat) (encList encNat)) (encList encNat) := by
+    (encProd (encList encNat) (encList encNat)) (encList encNat) := by
   have hrange := ComputableInPolyTime.range.reencodeList ComputableInPolyTime.unary_to_binary
   unfold Blossom.positions
   simp only [List.contains_eq_mem]
@@ -210,7 +210,7 @@ private theorem poly_positions : ComputableInPolyTime
   have hl := ComputableInPolyTime.listGetD_binary (encA := encNat) 0
     (show ComputableInPolyTime
       (fun p : (List ℕ × List ℕ) × ℕ => p.1.2)
-      (encPair (encPair (encList encNat) (encList encNat)) encNat) (encList encNat)
+      (encProd (encProd (encList encNat) (encList encNat)) encNat) (encList encNat)
       from by fun_prop)
     (ComputableInPolyTime.snd _ _)
   fun_prop
@@ -267,7 +267,7 @@ attribute [local fun_prop] computableInPolyTime_nameReadWith computableInPolyTim
   poly_projectWith
 
 /-- Framed original body followed by the framed list of selected original binary names. -/
-abbrev encConnectorArgs := encPair (encCSP encTable encNat) (encList encNat)
+abbrev encConnectorArgs := encProd (encCSP encTable encNat) (encList encNat)
 
 /-- Fresh binary connector names are computed by bounded scans of actual scopes. -/
 theorem computableInPolyTime_connectors : ComputableInPolyTime
@@ -275,20 +275,20 @@ theorem computableInPolyTime_connectors : ComputableInPolyTime
   unfold connectors
   have hi : ComputableInPolyTime
       (fun p : (CSP Table ℕ × List ℕ) × (Constraint Table ℕ × ℕ) => p.2.2)
-      (encPair encConnectorArgs (encPair (encConstraint encTable encNat) encUnary)) encNat :=
+      (encProd encConnectorArgs (encProd (encConstraint encTable encNat) encUnary)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hs : ComputableInPolyTime
       (fun p : (CSP Table ℕ × List ℕ) × (Constraint Table ℕ × ℕ) => freshBase p.1.1 + p.2.2)
-      (encPair encConnectorArgs (encPair (encConstraint encTable encNat) encUnary)) encNat :=
+      (encProd encConnectorArgs (encProd (encConstraint encTable encNat) encUnary)) encNat :=
     (ComputableInPolyTime.binary_add'
       (show ComputableInPolyTime
         (fun p : (CSP Table ℕ × List ℕ) × (Constraint Table ℕ × ℕ) => freshBase p.1.1)
-        (encPair encConnectorArgs (encPair (encConstraint encTable encNat) encUnary))
+        (encProd encConnectorArgs (encProd (encConstraint encTable encNat) encUnary))
         encNat from by fun_prop) hi)
   apply ComputableInPolyTime.mapWithInput
     (show ComputableInPolyTime (fun p : CSP Table ℕ × List ℕ =>
       p.1.zipIdx.filter fun (c, _) => !(Blossom.positions p.2 c.scope).isEmpty)
-      encConnectorArgs (encList (encPair (encConstraint encTable encNat) encUnary))
+      encConnectorArgs (encList (encProd (encConstraint encTable encNat) encUnary))
       from by fun_prop)
   exact hs
 
@@ -304,9 +304,9 @@ attribute [local fun_prop] computableInPolyTime_connectorsWith
 
 /-- Original input and selected names are framed, then the current constraint and its unary
 position are framed. The stored relation's declared arity and scope names remain binary. -/
-private abbrev encConstraintArgs := encPair
-  (encPair EdgeForest.encInput (encList encNat))
-  (encPair (encConstraint encTable encNat) encUnary)
+private abbrev encConstraintArgs := encProd
+  (encProd EdgeForest.encInput (encList encNat))
+  (encProd (encConstraint encTable encNat) encUnary)
 
 private theorem poly_constraint : ComputableInPolyTime
     (fun p : (EdgeForest.Input × List ℕ) × (Constraint Table ℕ × ℕ) =>
@@ -323,7 +323,7 @@ private theorem poly_constraint : ComputableInPolyTime
 The certificate scans actual rows and scopes and includes binary fresh-name arithmetic. -/
 theorem computableInPolyTime_contract : ComputableInPolyTime
     (fun p : EdgeForest.Input × List ℕ => contract p.1 p.2)
-    (encPair EdgeForest.encInput (encList encNat)) (encCSP encTable encNat) := by
+    (encProd EdgeForest.encInput (encList encNat)) (encCSP encTable encNat) := by
   have hc := poly_constraint
   have hex := computableInPolyTime_tableExactlyOne
   polytime [contract]
@@ -340,7 +340,7 @@ private theorem poly_referenceRow : ComputableInPolyTime
 /-- The honest reference rows are native polynomial-time, including all row/list framing. -/
 theorem computableInPolyTime_referenceRows : ComputableInPolyTime
     (fun p : EdgeForest.Input × List ℕ => referenceRows p.1 p.2)
-    (encPair EdgeForest.encInput (encList encNat)) (encList (encList encBool)) := by
+    (encProd EdgeForest.encInput (encList encNat)) (encList (encList encBool)) := by
   have hr := poly_referenceRow
   have hhot := computableInPolyTime_tableOneHot
   polytime [referenceRows]

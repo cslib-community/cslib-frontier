@@ -90,7 +90,7 @@ example :
 /-! ### Static proof oracles and consistency checks -/
 
 example (st : Oracularize.CheckState) :
-    Oracularize.encCheckState st = encPair encNat encBool (st.count, st.disagreed) := rfl
+    Oracularize.encCheckState st = encProd encNat encBool (st.count, st.disagreed) := rfl
 
 example : {b : Bool | b = true} ∈ PCPPoly encBool := by
   refine ⟨fun b => pure b, ComputableInPolyTime.isOraclePPTOn (by fun_prop), ?_, ?_⟩
@@ -169,9 +169,9 @@ section
 open Cslib.Complexity.MIP
 
 private def correctionProof (q : List Bool) : Bool :=
-  decide (q ∈ [encPair encBits encNat (correctionKey [0] [0], 2),
-    encPair encBits encNat (pointTableKey [0], 1),
-    encPair encBits encNat (pointTableKey [0], 2)])
+  decide (q ∈ [encProd encBits encNat (correctionKey [0] [0], 2),
+    encProd encBits encNat (pointTableKey [0], 1),
+    encProd encBits encNat (pointTableKey [0], 2)])
 
 -- At direction zero both point queries use the same address. Its binary value six
 -- represents one over F₅, so the constant-one polynomial is accepted.

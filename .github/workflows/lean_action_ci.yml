@@ -155,9 +155,14 @@ jobs:
       # This reads only checked-in files: no Lean, network or `.lake`.
       - name: "Documentation pins"
         run: python3 -B scripts/check_docs.py --config-only
+      # Pure-Python check (~0.2 s) verifying every Lean declaration referenced by tools/playground/
+      # still exists in its target module so renames/exports fail on the PR rather than nightly docs.
+      - name: "Playground Lean declaration links"
+        run: python3 -B -m unittest discover -s tools/playground -p 'test_*.py'
 
   # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
-  # `main` has saved a `.lake` snapshot for the current pins (scripts/ci/cold_cache_gate.py).
+  # `main` has saved the `.lake/packages` entry for the current pins
+  # (scripts/ci/cold_cache_gate.py).
   # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
@@ -181,11 +186,11 @@ jobs:
         with:
           fetch-depth: 2
           sparse-checkout: scripts/ci
-      # The prefix is the `restore-keys` value of the `.lake` restore in `lean-checks`.
+      # The key of the `.lake/packages` entry; each push deletes the build snapshot.
       - name: Wait while main builds the first snapshot for these pins
         env:
           GH_TOKEN: ${{ github.token }}
-          LAKE_KEY_PREFIX: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          LAKE_KEY_PREFIX: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
         run: python3 -B scripts/ci/cold_cache_gate.py
 
   lean-checks:
@@ -198,6 +203,10 @@ jobs:
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
+      # For `prune-lake-caches`: the two entries to keep. The snapshot key is empty unless this
+      # job saved a snapshot.
+      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}
+      snapshot-key: ${{ steps.save-build.outcome == 'success' && steps.lake-cache.outputs.cache-primary-key || '' }}
     permissions:
       contents: read
       # Each consumer reads only successful main merge-group build artifacts.
@@ -214,10 +223,49 @@ jobs:
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py start
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
-      # restore and save `.lake` under the same Actions cache key, then build, test and lint.
-      - name: Restore .lake from the Actions cache
-        id: lake-cache
+      # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
+      # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
+      # and `.lake/build`, saved by every push to `main`.
+      - name: Restore .lake/packages from the Actions cache
+        id: packages-cache
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
+      # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
+      # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes
+      # to `main` always restore the snapshot first: staging needs its `.ltar` archives.
+      - name: Choose the restore order
+        id: restore-order
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
+          (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+             vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1' &&
+             (vars.SPLIT_LAKE_RESTORE == 'pr' || vars.SPLIT_LAKE_RESTORE == 'all') ||
+           github.event_name == 'merge_group' && vars.SPLIT_LAKE_RESTORE == 'all')
+        run: echo "handoff-first=true" >> "$GITHUB_OUTPUT"
+      - name: Restore .lake/build from the Actions cache
+        id: lake-cache
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.restore-order.outputs.handoff-first != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/build
+          key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      # Transition: remove this step once a push to `main` has deleted the whole-`.lake` snapshots.
+      - name: Restore the earlier whole .lake snapshot
+        id: legacy-lake-cache
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.restore-order.outputs.handoff-first != 'true' &&
+          steps.lake-cache.outputs.cache-matched-key == ''
+        continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ./.lake
@@ -326,6 +374,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore
+      # A job that tried its handoff first and got no build from it restores the build snapshot
+      # now. It runs after the handoff steps, never over a build that one of them installed.
+      - name: Restore .lake/build after a build handoff miss
+        id: lake-cache-fallback
+        if: >-
+          steps.restore-order.outputs.handoff-first == 'true' &&
+          steps.ancestor-handoff.outputs.restored != 'true' &&
+          steps.pr-handoff.outputs.restored != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/build
+          key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
       # Download the outputs that `main` CI uploaded for the nearest uploaded ancestor of this
       # commit, skipping modules that `.lake` already has (scripts/cache/README.md). Skip when an
       # exact PR-base or exact `main`-revision handoff already installed the newest `main` build.
@@ -356,9 +417,12 @@ jobs:
         run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
-      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups, pushes to
-      # `main`, and manual runs always run whole-library `lake lint` so non-local linters (`simpNF`,
-      # `simpComm`) check the combined `CslibFrontier` environment before changes land on `main`.
+      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
+      # to `main` do not lint: in November 2026 whole-library `lake lint` ran in about 5,000
+      # merge-group jobs, about 90 seconds each, and never failed. The non-local linters (`simpNF`,
+      # `simpComm`) check the combined `CslibFrontier` environment of `main` in the daily
+      # `Daily lint` workflow (daily-lint.yml), which opens an issue on failure. Manual runs of
+      # this workflow still run whole-library `lake lint`.
       - name: "lake lint (affected modules)"
         if: github.event_name == 'pull_request'
         env:
@@ -370,7 +434,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/quick_check.py --lint-only --base "$BASE"
       - name: "lake lint"
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         run: lake lint
       # Advisory only: public definitions that a pull request adds or changes and that share a
       # large anonymized subterm with an existing definition, or only rename one (AGENTS.md, "New
@@ -456,8 +520,9 @@ jobs:
       # reads the built .olean files and compares the flagged premises with the known ones in
       # scripts/security_premises_baseline.json. It is an advisory search for the reviewer, not a
       # gate: pull requests print the differences in the modules they change, or in every module
-      # when they change the checker or its baseline, with a notice, and pushes to `main` print
-      # them all. A difference never fails the step; a scan that cannot run and a malformed
+      # when they change the checker or its baseline, with a notice, and the `Daily lint` workflow
+      # prints them all for `main`. A difference never fails the step; a scan that cannot run and
+      # a malformed
       # baseline do. The base is the first parent of the merge commit, as for the changed-file
       # lints below.
       - name: "Security premise report (changed modules)"
@@ -470,10 +535,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_security_premises.py --base "$BASE" --advisory
-      - name: "Security premise report"
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: python3 -B scripts/check_security_premises.py --report
       # Each explicit reduction needs an efficiency witness (AGENTS.md, "Security theorems";
       # #5293, #9550). scripts/check_reduction_witnesses.py reads the built .olean files, finds the
       # reductions that public theorems state advantage bounds with, and compares those without an
@@ -481,7 +542,7 @@ jobs:
       # enforce the baseline in the modules they change (or across the library when the checker or
       # its baseline changes), dropping stale entries when reductions are certified so resolved
       # gaps do not regress; merge groups stay non-blocking so queued PRs do not collide on lowered
-      # entries, and pushes to `main` print the full report.
+      # entries, and the `Daily lint` workflow prints the full report for `main`.
       - name: "Reduction witness ratchet (changed modules)"
         if: github.event_name == 'pull_request'
         env:
@@ -492,10 +553,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_reduction_witnesses.py --base "$BASE"
-      - name: "Reduction witness report"
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: python3 -B scripts/check_reduction_witnesses.py --report
       # Named assumptions (AGENTS.md, "Security theorems"; #5578):
       # scripts/check_hardness_assumptions.py compares the assumptions that Crypto theorems take
       # with the inventory manual/programs-crypto-and-probability/assumptions.md and the gaps
@@ -504,7 +561,8 @@ jobs:
       # requests: two pull requests that each pass alone but conflict in meaning (both registering
       # one assumption, or one removing a row the other's theorem uses) fail their merge group, and
       # the queue ejects the later one instead of landing a break that would fail every open pull
-      # request. Pushes to `main`, which can no longer be ejected, only report. The step runs after
+      # request. Pushes to `main`, which can no longer be ejected, skip it; the `Daily lint`
+      # workflow prints the report for `main` once a day. The step runs after
       # an earlier check failed, so that one check's failure does not hide its output, but needs a
       # successful build (in a merge group, the fail-fast build).
       - name: "Named assumptions (whole library)"
@@ -514,10 +572,6 @@ jobs:
         run: |
           set -e
           python3 -B scripts/check_hardness_assumptions.py
-      - name: "Named assumptions report"
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: python3 -B scripts/check_hardness_assumptions.py --report
       - name: "Result registry references"
         run: python3 -B scripts/results_registry.py --compiled
       # Lints for the files a pull request adds or changes: names in module docstrings' "Main …"
@@ -584,10 +638,28 @@ jobs:
       - name: Stage cache publication
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
+      # The packages entry is saved once per toolchain and manifest, when its restore above found
+      # none. It is `.lake/packages` as the library build leaves it. A push to `main` does not run
+      # `lake lint`, so the entry lacks Batteries' `runLinter`, the lint driver, and a pull request
+      # links it before linting, which takes a few seconds. Optional.
+      - name: Save .lake/packages to the Actions cache
+        if: >-
+          ${{ !cancelled() &&
+              github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+              vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+              steps.packages-cache.outputs.cache-primary-key != '' &&
+              steps.packages-cache.outputs.cache-hit != 'true' &&
+              steps.build.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: ${{ steps.packages-cache.outputs.cache-primary-key }}
       # Retain archives produced by staging alongside the validated build outputs. A later
       # check or staging failure still leaves reusable outputs, but never authorizes publication.
       # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.
-      - name: Save .lake to the Actions cache
+      - name: Save .lake/build to the Actions cache
+        id: save-build
         if: >-
           ${{ !cancelled() &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -596,7 +668,7 @@ jobs:
               steps.build.outcome == 'success' }}
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ./.lake
+          path: ./.lake/build
           key: ${{ steps.lake-cache.outputs.cache-primary-key }}
       # Publishers consume this run's own package, never a PR/other-run artifact.
       - name: Hand off staged files to the enabled publishers
@@ -615,6 +687,31 @@ jobs:
           steps.disk-sample.outcome == 'success'
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py report
+  # Two build snapshots do not fit in the 10 GB Actions cache, and GitHub would evict entries that
+  # jobs are reading, so once a push to `main` has saved its snapshot, the other `lake-` entries
+  # of `main` are deleted (scripts/cache/README.md). This job holds the write access to Actions
+  # that the deletion needs; `lean-checks`, which also builds pull requests and merge groups,
+  # does not. Optional: a failure here fails neither the run nor the required check.
+  prune-lake-caches:
+    needs: lean-checks
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          needs.lean-checks.outputs.snapshot-key != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Delete superseded .lake entries from the Actions cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_KEY: ${{ needs.lean-checks.outputs.packages-key }}
+          SNAPSHOT_KEY: ${{ needs.lean-checks.outputs.snapshot-key }}
+        run: python3 -B scripts/ci/prune_lake_caches.py
+
   # Keep the existing required-check context while source-only and Lean validation overlap. The
   # Lean job may prepare an unused publication artifact when source validation fails, but no
   # publisher consumes it unless this aggregator succeeds.
@@ -715,7 +812,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Advisory only: tactic blocks on lines a pull request adds or changes that repeat a block
-      # of another proof in the same file or directory nearly verbatim (#3725).
+      # of another proof across the library nearly verbatim (#3725; --scope repo default).
       - name: "Repeated-proof-block notice (advisory)"
         continue-on-error: true
         timeout-minutes: 5
@@ -726,6 +823,18 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_copies.py --base "$BASE" --github
+      # Advisory only: proofs over 60 lines that a pull request adds or lengthens, which the review
+      # record names (policy/review.md).
+      - name: "Long-proof notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/proof_lengths.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"

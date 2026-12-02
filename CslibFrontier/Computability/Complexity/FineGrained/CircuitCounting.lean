@@ -125,7 +125,7 @@ variable {σ : Signature}
 private abbrev RawCode (σ : Signature) := ℕ × (List (σ.Op × List ℕ) × List ℕ)
 
 private abbrev encRaw (encOp : σ.Op ↪ List Bool) : RawCode σ ↪ List Bool :=
-  encPair encUnary (Circuit.encCode encOp)
+  encProd encUnary (Circuit.encCode encOp)
 
 private theorem computableInPolyTime_fanInCheck (encOp : σ.Op ↪ List Bool) (m k : ℕ) :
     ComputableInPolyTime (fanInCheck (σ := σ) (m := m) k)
@@ -137,7 +137,7 @@ private theorem computableInPolyTime_fanInCheck (encOp : σ.Op ↪ List Bool) (m
         (Circuit.computableInPolyTime_arity_code encOp m))
   have htest : ComputableInPolyTime
       (fun p : (Σ n, Circuit σ n m) × (σ.Op × List ℕ) => decide (p.2.2.length ≤ k))
-      (encPair (Circuit.encCircuit encOp m) (Circuit.encGate encOp)) encBool := by fun_prop
+      (encProd (Circuit.encCircuit encOp m) (Circuit.encGate encOp)) encBool := by fun_prop
   exact allWithInput hgates htest
 
 private theorem computableInPolyTime_linearSizeCheck (encOp : σ.Op ↪ List Bool) (m C : ℕ) :
@@ -160,10 +160,10 @@ private theorem computableInPolyTime_reachStep (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime
       (fun p : (ℕ × List ℕ) × ((σ.Op × List ℕ) × ℕ) =>
         Compiler.reachStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary (encList encNat)) (encPair (Circuit.encGate encOp) encUnary))
+      (encProd (encProd encUnary (encList encNat)) (encProd (Circuit.encGate encOp) encUnary))
       (encList encNat) := by
   let encS :=
-    encPair (encPair encUnary (encList encNat)) (encPair (Circuit.encGate encOp) encUnary)
+    encProd (encProd encUnary (encList encNat)) (encProd (Circuit.encGate encOp) encUnary)
   have hseen : ComputableInPolyTime
       (fun p : (ℕ × List ℕ) × ((σ.Op × List ℕ) × ℕ) => p.1.2) encS (encList encNat) := by fun_prop
   have htarget : ComputableInPolyTime
@@ -191,7 +191,7 @@ private theorem computableInPolyTime_reachWiresRaw (encOp : σ.Op ↪ List Bool)
       List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.mem_reverse.mp hmem))
     have hg_le := length_le_encList_of_mem (Circuit.encGate encOp) hmem_g
     have harg_le : (encList encNat gj.1.2).length ≤ (Circuit.encGate encOp gj.1).length := by
-      rw [Circuit.encGate, length_encPair]
+      rw [Circuit.encGate, length_encProd]
       omega
     omega
   · omega
@@ -203,9 +203,9 @@ private theorem computableInPolyTime_reachGateTest (encOp : σ.Op ↪ List Bool)
     ComputableInPolyTime
       (fun p : RawCode σ × ((σ.Op × List ℕ) × ℕ) =>
         (Compiler.reachWiresCode p.1.1 p.1.2).any (· == p.1.1 + p.2.2))
-      (encPair (encRaw encOp) (encPair (Circuit.encGate encOp) encUnary)) encBool := by
+      (encProd (encRaw encOp) (encProd (Circuit.encGate encOp) encUnary)) encBool := by
   have hreach := computableInPolyTime_reachWiresRaw encOp
-  let encRG := encPair (encRaw encOp) (encPair (Circuit.encGate encOp) encUnary)
+  let encRG := encProd (encRaw encOp) (encProd (Circuit.encGate encOp) encUnary)
   have hwireNat : ComputableInPolyTime
       (fun p : RawCode σ × ((σ.Op × List ℕ) × ℕ) => p.1.1 + p.2.2) encRG encNat := by fun_prop
   have hreachP : ComputableInPolyTime
@@ -217,7 +217,7 @@ private theorem computableInPolyTime_toCSPRaw (encOp : σ.Op ↪ List Bool) (m :
     ComputableInPolyTime (fun r : RawCode σ => Compiler.toCSPCode m r.1 r.2)
       (encRaw encOp) (encCSP (encCircuitRel encOp m) encNat) := by
   have hgates : ComputableInPolyTime (fun r : RawCode σ => r.2.1.zipIdx)
-      (encRaw encOp) (encList (encPair (Circuit.encGate encOp) encUnary)) := by fun_prop
+      (encRaw encOp) (encList (encProd (Circuit.encGate encOp) encUnary)) := by fun_prop
   have hpred := computableInPolyTime_reachGateTest encOp
   have hfilt := filterWithInput
     (test := fun (r : RawCode σ) gj => (Compiler.reachWiresCode r.1 r.2).any (· == r.1 + gj.2))
@@ -240,7 +240,7 @@ private theorem computableInPolyTime_reachGateCountRaw (encOp : σ.Op ↪ List B
     ComputableInPolyTime (fun r : RawCode σ => Compiler.reachGateCountCode r.1 r.2)
       (encRaw encOp) encUnary := by
   have hgates : ComputableInPolyTime (fun r : RawCode σ => r.2.1.zipIdx)
-      (encRaw encOp) (encList (encPair (Circuit.encGate encOp) encUnary)) := by fun_prop
+      (encRaw encOp) (encList (encProd (Circuit.encGate encOp) encUnary)) := by fun_prop
   exact countPWithInput hgates (computableInPolyTime_reachGateTest encOp)
 
 /-- Compiling a circuit over `σ` to its reachable-wire Boolean CSP `Compiler.toCSP c.2` takes

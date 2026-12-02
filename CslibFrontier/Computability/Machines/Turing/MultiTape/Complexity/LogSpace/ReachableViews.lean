@@ -252,7 +252,7 @@ theorem exists_computableInTimeAndSpace_reachableViews {α γ : Type} {enc : α 
     intro a n hn hnil
     rw [closeStep_iterate hn] at hnil
     exact List.ne_nil_of_mem (Cslib.Reachability.start_mem_search (succ := ntm.viewSucc) (n + 1)
-      (ntm.initView (enc a))) ((encList encFiniteCfg).injective (hnil.trans encList_nil.symm))
+      (ntm.initView (enc a))) ((encList encFiniteCfg).injective (hnil.trans (encList_nil _).symm))
   have hnil (a : α) : encList encFiniteCfg ((closeStep (ntm := ntm))^[
       Cslib.Reachability.closingRound ntm.viewSucc (ntm.initView (enc a)) + 1]
         [ntm.initView (enc a)]) = [] := by

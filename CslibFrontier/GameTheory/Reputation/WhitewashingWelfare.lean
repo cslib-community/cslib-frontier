@@ -1507,9 +1507,12 @@ namespace AnonymousNewcomerNorm
   (1 - q) ^ 2 * N.wVV + q ^ 2 * N.wNN + 2 * q * (1 - q) * N.welfareNV
 
 /-- Whitewashing deterrence condition for a 1-round probation stationary norm at discount factor
-`δ` (`V_vet - V_new = (1 - δ) * (u_vet - u_new) ≥ (1 - δ) / δ ↔ 1 / δ ≤ u_vet - u_new`). -/
+`δ`: `0 < δ` and `1 ≤ δ * (u_vet - u_new)` (equivalently, `0 < δ` and `1 / δ ≤ u_vet - u_new`,
+i.e. `V_vet - V_new = (1 - δ) * (u_vet - u_new) ≥ (1 - δ) / δ`). Requiring `0 < δ` in
+division-free form rejects myopic (`δ = 0`, where `1 / 0 = 0`) and negative (`δ < 0`) discount
+factors. -/
 @[expose] def IsWhitewashIC (N : AnonymousNewcomerNorm) (q δ : ℝ) : Prop :=
-  1 / δ ≤ N.vetStagePayoff q - N.newStagePayoff q
+  0 < δ ∧ 1 ≤ δ * (N.vetStagePayoff q - N.newStagePayoff q)
 
 /-- Pure Pay-Your-Dues represented as a stationary anonymous-newcomer norm (`wVV = 2`, `wNN = 2`,
 `pCD = 1`). -/
@@ -1555,11 +1558,12 @@ theorem purePYD_socialWelfare (q : ℝ) :
   simp only [socialWelfare, purePYD, welfareNV, pydSocialWelfare]
   ring
 
-theorem purePYD_isWhitewashIC_iff {q δ : ℝ} (hδ₀ : 0 < δ) :
-    purePYD.IsWhitewashIC q δ ↔ 1 ≤ δ * (2 - q) := by
-  simp only [IsWhitewashIC, vetStagePayoff, newStagePayoff, vetPayoffNV, newPayoffNV, purePYD,
-    div_le_iff₀ hδ₀]
-  constructor <;> intro h <;> nlinarith
+theorem purePYD_isWhitewashIC_iff {q δ : ℝ} :
+    purePYD.IsWhitewashIC q δ ↔ 0 < δ ∧ 1 ≤ δ * (2 - q) := by
+  have hgap : purePYD.vetStagePayoff q - purePYD.newStagePayoff q = 2 - q := by
+    simp only [vetStagePayoff, newStagePayoff, vetPayoffNV, newPayoffNV, purePYD]
+    ring
+  rw [IsWhitewashIC, hgap]
 
 /-- **Bridge between dynamic `pydDynamicMDP` optimality and 1-round stationary `IsWhitewashIC`**
 ([FriedmanResnickSami2007, §27.3–27.3.1, pp. 682–683]; [FriedmanResnick2001]):
@@ -1572,15 +1576,15 @@ theorem _root_.Cslib.GameTheory.Reputation.isOptimalPolicy_pydDynamic_zero_iff_i
       (stationaryPolicy pydDynamicAct) ↔
       ((1 - δ) / δ ≤ pydVetValue δ q 0 - pydNewValue δ q 0 ∧ purePYD.IsWhitewashIC q δ) := by
   rw [isOptimalPolicy_pydDynamic_iff hδ₀ hδ₁ hq₀ hq₁ le_rfl zero_lt_one,
-    pydVetValue_sub_pydNewValue, purePYD_isWhitewashIC_iff hδ₀, div_le_iff₀ hδ₀]
+    pydVetValue_sub_pydNewValue, purePYD_isWhitewashIC_iff, div_le_iff₀ hδ₀]
   have h1 : (1 - δ) * (2 - q) * (1 - 0) / (1 - δ * q * 0) = (1 - δ) * (2 - q) := by ring
   rw [h1]
   constructor
   · intro h
     have h2 : 1 ≤ δ * (2 - q) := by linarith
-    refine ⟨?_, h2⟩
+    refine ⟨?_, hδ₀, h2⟩
     nlinarith
-  · rintro ⟨_, h2⟩
+  · rintro ⟨_, _, h2⟩
     linarith
 
 /-- **Exact Friedman–Resnick welfare-loss identity** ([FriedmanResnickSami2007, §27.3–27.3.1,
@@ -1608,27 +1612,27 @@ private theorem welfare_loss_terms_nonneg (N : AnonymousNewcomerNorm) {q : ℝ}
 
 /-- **Mixed-norm social-welfare upper bound** ([FriedmanResnickSami2007, §27.3–27.3.1, pp. 682–683];
 [FriedmanResnick2001]): every whitewashing-deterrent 1-round stationary anonymous-newcomer norm at
-newcomer share `0 < q < 1` and discount factor `0 < δ` satisfies
+newcomer share `0 < q < 1` satisfies
 `N.socialWelfare q ≤ 2 - 2 * q * (1 - q) / ((2 - q) * δ)`. -/
 theorem socialWelfare_le_of_isWhitewashIC (N : AnonymousNewcomerNorm) {q δ : ℝ}
-    (hq₀ : 0 < q) (hq₁ : q < 1) (hδ₀ : 0 < δ) (hIC : N.IsWhitewashIC q δ) :
+    (hq₀ : 0 < q) (hq₁ : q < 1) (hIC : N.IsWhitewashIC q δ) :
     N.socialWelfare q ≤ 2 - 2 * q * (1 - q) / ((2 - q) * δ) := by
+  obtain ⟨hδ₀, hIC'⟩ := hIC
   have h2q : 0 < 2 - q := by linarith
   have hq1q : 0 < q * (1 - q) := mul_pos hq₀ (by linarith)
   obtain ⟨h1, h2, h3⟩ := N.welfare_loss_terms_nonneg hq₀ hq₁
   have hid := N.welfare_loss_identity q
-  have hloss : 2 * q * (1 - q) * (1 / δ) ≤ (2 - q) * (2 - N.socialWelfare q) := by
-    have hmul : 2 * q * (1 - q) * (1 / δ) ≤
-        2 * q * (1 - q) * (N.vetStagePayoff q - N.newStagePayoff q) :=
-      mul_le_mul_of_nonneg_left hIC (by linarith)
-    linarith
   have hdiv : 2 * q * (1 - q) / ((2 - q) * δ) ≤ 2 - N.socialWelfare q := by
     rw [div_le_iff₀ (mul_pos h2q hδ₀)]
-    have hrew : 2 * q * (1 - q) * (1 / δ) * δ = 2 * q * (1 - q) := by
-      field_simp [hδ₀.ne']
-    have hmul := mul_le_mul_of_nonneg_right hloss hδ₀.le
-    rw [hrew] at hmul
-    nlinarith
+    have hloss : 2 * q * (1 - q) * (N.vetStagePayoff q - N.newStagePayoff q) ≤
+        (2 - q) * (2 - N.socialWelfare q) := by linarith
+    have hmul : 2 * q * (1 - q) ≤
+        2 * q * (1 - q) * (δ * (N.vetStagePayoff q - N.newStagePayoff q)) := by nlinarith
+    have hlossδ := mul_le_mul_of_nonneg_right hloss hδ₀.le
+    have hrearr :
+        2 * q * (1 - q) * (δ * (N.vetStagePayoff q - N.newStagePayoff q)) =
+          2 * q * (1 - q) * (N.vetStagePayoff q - N.newStagePayoff q) * δ := by ring
+    linarith
   linarith
 
 /-- **Equality characterization of the mixed-norm welfare frontier**: a whitewashing-deterrent norm
@@ -1636,10 +1640,13 @@ achieves the upper bound `2 - 2 * q * (1 - q) / ((2 - q) * δ)` iff `(vet, vet)`
 achieve full welfare `2`, `(new, vet)` places zero mass on `(D, C)` and `(D, D)` (i.e., randomized
 Pay-Your-Dues), and the whitewashing constraint binds tightly. -/
 theorem socialWelfare_eq_bound_iff (N : AnonymousNewcomerNorm) {q δ : ℝ}
-    (hq₀ : 0 < q) (hq₁ : q < 1) (hδ₀ : 0 < δ) (hIC : N.IsWhitewashIC q δ) :
+    (hq₀ : 0 < q) (hq₁ : q < 1) (hIC : N.IsWhitewashIC q δ) :
     N.socialWelfare q = 2 - 2 * q * (1 - q) / ((2 - q) * δ) ↔
       N.wVV = 2 ∧ N.wNN = 2 ∧ N.pDC = 0 ∧ N.pDD = 0 ∧
         N.vetStagePayoff q - N.newStagePayoff q = 1 / δ := by
+  obtain ⟨hδ₀, hIC'⟩ := hIC
+  have hIC_div : 1 / δ ≤ N.vetStagePayoff q - N.newStagePayoff q :=
+    (div_le_iff₀ hδ₀).mpr (by linarith)
   have h2q : 0 < 2 - q := by linarith
   have hq1q : 0 < q * (1 - q) := mul_pos hq₀ (by linarith)
   have hid := N.welfare_loss_identity q
@@ -1649,7 +1656,7 @@ theorem socialWelfare_eq_bound_iff (N : AnonymousNewcomerNorm) {q δ : ℝ}
       rw [heq]; field_simp [h2q.ne', hδ₀.ne']; ring
     obtain ⟨h1, h2, h3⟩ := N.welfare_loss_terms_nonneg hq₀ hq₁
     have h4 : 0 ≤ 2 * q * (1 - q) * (N.vetStagePayoff q - N.newStagePayoff q - 1 / δ) :=
-      mul_nonneg (by linarith) (sub_nonneg.mpr hIC)
+      mul_nonneg (by linarith) (sub_nonneg.mpr hIC_div)
     have hsum0 :
         2 * (1 - q) ^ 2 * (2 - N.wVV) + q ^ 2 * (2 - N.wNN) +
           6 * q * (1 - q) * (N.pDC + N.pDD) +
@@ -1687,22 +1694,24 @@ theorem socialWelfare_eq_bound_iff (N : AnonymousNewcomerNorm) {q δ : ℝ}
 /-- Attainability of the mixed-norm welfare frontier: whenever `1 ≤ δ * (2 - q)`, setting
 `r = 1 / (δ * (2 - q)) ∈ (0, 1]` in `partialPYD` achieves exact whitewashing IC and exact maximum
 social welfare `2 - 2 * q * (1 - q) / ((2 - q) * δ)`. -/
-theorem partialPYD_attains_welfare_bound {q δ : ℝ} (hq₀ : 0 < q) (hq₁ : q < 1) (hδ₀ : 0 < δ)
+theorem partialPYD_attains_welfare_bound {q δ : ℝ} (hq₀ : 0 < q) (hq₁ : q < 1)
     (hfeas : 1 ≤ δ * (2 - q)) :
     let r : ℝ := 1 / (δ * (2 - q))
-    have hr₀ : 0 ≤ r := by positivity
-    have hr₁ : r ≤ 1 := (div_le_one (by nlinarith)).mpr hfeas
+    have hr₀ : 0 ≤ r := div_nonneg zero_le_one (by linarith)
+    have hr₁ : r ≤ 1 := (div_le_one (by linarith)).mpr hfeas
     (partialPYD hr₀ hr₁).IsWhitewashIC q δ ∧
       (partialPYD hr₀ hr₁).socialWelfare q = 2 - 2 * q * (1 - q) / ((2 - q) * δ) := by
   intro r hr₀ hr₁
   have h2q : 0 < 2 - q := by linarith
+  have hδ₀ : 0 < δ := by nlinarith
   have hgap : (partialPYD hr₀ hr₁).vetStagePayoff q - (partialPYD hr₀ hr₁).newStagePayoff q =
       1 / δ := by
     simp only [partialPYD, vetStagePayoff, newStagePayoff, vetPayoffNV, newPayoffNV, r]
     field_simp [hδ₀.ne', h2q.ne']
     ring
-  have hIC : (partialPYD hr₀ hr₁).IsWhitewashIC q δ := hgap.ge
-  refine ⟨hIC, ((partialPYD hr₀ hr₁).socialWelfare_eq_bound_iff hq₀ hq₁ hδ₀ hIC).mpr ?_⟩
+  have hIC : (partialPYD hr₀ hr₁).IsWhitewashIC q δ :=
+    ⟨hδ₀, by rw [hgap, mul_one_div_cancel hδ₀.ne']⟩
+  refine ⟨hIC, ((partialPYD hr₀ hr₁).socialWelfare_eq_bound_iff hq₀ hq₁ hIC).mpr ?_⟩
   exact ⟨rfl, rfl, rfl, rfl, hgap⟩
 
 end AnonymousNewcomerNorm
@@ -1750,30 +1759,29 @@ namespace PureAnonymousNewcomerNorm
 
 /-- **Unique social-welfare maximality of pure Pay-Your-Dues** ([FriedmanResnickSami2007,
 §27.3–27.3.1, pp. 682–683]; [FriedmanResnick2001]): for any newcomer fraction `0 < q < 1` and
-discount factor `0 < δ < 1`, every whitewashing-deterrent pure 1-round stationary norm satisfies
+discount factor `δ < 1`, every whitewashing-deterrent pure 1-round stationary norm satisfies
 `P.toNorm.socialWelfare q ≤ pydSocialWelfare q 0`, with equality **if and only if** `P = pyd`. -/
 theorem socialWelfare_le_pyd_and_eq_iff (P : PureAnonymousNewcomerNorm) {q δ : ℝ}
-    (hq₀ : 0 < q) (hq₁ : q < 1) (hδ₀ : 0 < δ) (hδ₁ : δ < 1)
+    (hq₀ : 0 < q) (hq₁ : q < 1) (hδ₁ : δ < 1)
     (hIC : P.toNorm.IsWhitewashIC q δ) :
     P.toNorm.socialWelfare q ≤ pydSocialWelfare q 0 ∧
       (P.toNorm.socialWelfare q = pydSocialWelfare q 0 ↔ P = pyd) := by
-  have h1gt : 1 < 1 / δ := (one_lt_div hδ₀).mpr hδ₁
+  obtain ⟨hδ₀, hIC'⟩ := hIC
   have hmust_nv : P.actNew = .cooperate ∧ P.actVet = .defect := by
     rcases P with ⟨aVV, aNN, aNew, aVet⟩
-    simp only [AnonymousNewcomerNorm.IsWhitewashIC, toNorm,
-      AnonymousNewcomerNorm.vetStagePayoff, AnonymousNewcomerNorm.newStagePayoff,
-      AnonymousNewcomerNorm.vetPayoffNV, AnonymousNewcomerNorm.newPayoffNV] at hIC
+    simp only [toNorm, AnonymousNewcomerNorm.vetStagePayoff, AnonymousNewcomerNorm.newStagePayoff,
+      AnonymousNewcomerNorm.vetPayoffNV, AnonymousNewcomerNorm.newPayoffNV] at hIC'
     cases aNew <;> cases aVet
     · cases aVV <;> cases aNN <;>
         simp only [pdWelfare, pdPayoff, ↓reduceIte, and_self, and_false, false_and,
-          reduceCtorEq] at hIC <;> nlinarith
+          reduceCtorEq] at hIC' <;> nlinarith
     · exact ⟨rfl, rfl⟩
     · cases aVV <;> cases aNN <;>
         simp only [pdWelfare, pdPayoff, ↓reduceIte, and_self, false_and,
-          reduceCtorEq] at hIC <;> nlinarith
+          reduceCtorEq] at hIC' <;> nlinarith
     · cases aVV <;> cases aNN <;>
         simp only [pdWelfare, pdPayoff, ↓reduceIte, and_self, and_false, false_and,
-          reduceCtorEq] at hIC <;> nlinarith
+          reduceCtorEq] at hIC' <;> nlinarith
   rcases P with ⟨aVV, aNN, aNew, aVet⟩
   rcases hmust_nv with ⟨rfl, rfl⟩
   have hle : (PureAnonymousNewcomerNorm.mk aVV aNN .cooperate .defect).toNorm.socialWelfare q ≤

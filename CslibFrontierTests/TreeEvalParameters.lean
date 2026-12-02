@@ -53,7 +53,7 @@ example : parameters 0 0 = (0, 0, 1, 2) := by
   rfl
 
 example : ComputableInSpace (fun q : ℕ × ℕ => parameters q.1 q.2)
-    (encPair encNat encNat) encParameters (fun q => (encPair encNat encNat q).length) :=
+    (encProd encNat encNat) encParameters (fun q => (encProd encNat encNat q).length) :=
   parameters_inSpace
 
 end CslibFrontierTests.TreeEvalParameters

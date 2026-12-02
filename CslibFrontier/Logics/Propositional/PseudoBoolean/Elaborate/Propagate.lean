@@ -21,12 +21,15 @@ VeriPB [Bogaerts, Gocht, McCreesh and Nordström][BogaertsGochtMcCreeshNordstrom
 hinted `rup C : hints;` of the kernel format (§5.2.1 of the VeriPB/CakePB documentation,
 22 June 2026 edition).
 
-The engine is untrusted: it has no correctness theorem. The kernel checker
-(`Cslib.Logic.PL.VeriPB.rup`) checks the hints that appear in the emitted kernel proof, but not
-all do: the elaborator trims the top-level `pol` and `rup` steps that the rest of the proof does
-not use, and a hintless `rup` so trimmed is accepted only because the engine reported a conflict.
-So a faithfulness theorem for the elaborator (`elaborate_faithful`, #8782) still needs a soundness
-proof of the engine's hints. It is written for compiled execution: its state
+The kernel checker (`Cslib.Logic.PL.VeriPB.rup`) checks the hints that appear in the emitted
+kernel proof, but not all do: the elaborator trims the top-level `pol` and `rup` steps that the
+rest of the proof does not use, and a hintless `rup` so trimmed is accepted only because the
+engine reported a conflict. So a faithfulness theorem for the elaborator (`elaborate_faithful`,
+#8782) needs the soundness of the engine's hints. That a conflict it reports is one is proved in
+`CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.PropagateSound`
+(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`): the negation and the constraints of the
+engine then reach a conflict by the kernel's propagation, along some list of hints. Its
+completeness is not proved. It is written for compiled execution: its state
 is one value, private to this module, updated in place by pure functions while it is uniquely
 referenced. The engine's interface is `Cslib.Logic.PL.VeriPB.Elab.Engine.new` and the
 operations `add`, `kill`, `rupHints` and `extend`, pure functions too. Its loops are total: those
@@ -434,6 +437,13 @@ private def checkFresh (s : EState) (c : ℕ) : EState × Option ℕ := Id.run d
     if sl < 0 then return (s, some c)
     return (s.propagatePB c sl, none)
 
+/-- Propagate the constraint `c` from scratch (`checkFresh`), then, without a conflict, the
+rest of the database. -/
+private def propagateFresh (s : EState) (c : ℕ) : EState × Option ℕ :=
+  match s.checkFresh c with
+  | (s, some k) => (s, some k)
+  | (s, none) => s.propagate
+
 /-- Push a constraint with the sorted terms `ts`, the degree `d` and the hint `h`, whether it
 propagates as a clause; returns its engine index. -/
 private def pushCons (s : EState) (ts : Array (ℕ × ℕ)) (d : ℕ) (slack0 : ℤ) (clause : Bool)
@@ -474,9 +484,7 @@ private def add (s : EState) (c : PBConstr) (h : Hint) : EState × ℕ := Id.run
     if s.rootConflict.isSome then s := { s with dirty := true }
     return (s, i)
   let n := s.asg.trail.size
-  let (s', confl) := match s.checkFresh i with
-    | (s, some k) => (s, some k)
-    | (s, none) => s.propagate
+  let (s', confl) := s.propagateFresh i
   s := s'.markRootReasons n
   s := { s with rootLen := s.asg.trail.size }
   if confl.isSome then s := { s with rootConflict := confl }
@@ -594,9 +602,7 @@ private def rupHints (s : EState) (neg : PBConstr) : EState × Option (Array Hin
   let (s, ts) := s.codes neg
   let (s, i) := s.pushCons ts neg.degree 0 false .neg
   let start := s.cons[i]!.start
-  let (s, confl) := match s.checkFresh i with
-    | (s, some k) => (s, some k)
-    | (s, none) => s.propagate
+  let (s, confl) := s.propagateFresh i
   let (s, res) := match confl with
     | some k => let (s, h) := s.analyze k; (s, some h)
     | none => (s, none)

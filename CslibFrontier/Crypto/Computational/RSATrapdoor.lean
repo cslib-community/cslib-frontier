@@ -347,7 +347,7 @@ inverter extends to all words by rerunning its machine and decoding its output
 (`IsPPTOn.exists_extension`). -/
 theorem rsaOneWay_iff_encoded (gen : RSAGen) :
     RSAOneWay gen ↔ ∀ W : ℕ → {pk : RSAPublicKey // 0 < pk.N} × ℕ → ProbComp ℕ,
-      IsPPTOn (encPair encUnary (encPair
+      IsPPTOn (encProd encUnary (encProd
           ((Function.Embedding.subtype fun pk : RSAPublicKey => 0 < pk.N).trans encRSAPublicKey)
           encNat)) encNat (fun x => W x.1 x.2) →
       Negligible fun n => Game.succProbability (do
@@ -381,7 +381,7 @@ theorem rsaOneWay_iff_encoded (gen : RSAGen) :
     · simp [hz]
   · intro h A hA
     obtain ⟨E, hEppt, hE⟩ := hA.exists_extension ComputableInPolyTime.bitsToNat ofBits_encNat
-    set E' := encPair encUnary (encPair
+    set E' := encProd encUnary (encProd
       ((Function.Embedding.subtype fun pk : RSAPublicKey => 0 < pk.N).trans encRSAPublicKey)
       encNat)
     have hold := h (fun n t => E (E' (n, t)))

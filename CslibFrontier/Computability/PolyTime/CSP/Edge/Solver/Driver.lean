@@ -56,7 +56,7 @@ private theorem poly_clock : ComputableInPolyTime clock EdgeForest.encInput encU
 
 private theorem poly_loop : ComputableInPolyTime
     (fun p : EdgeForest.Input × State => loop p.1 p.2)
-    (encPair EdgeForest.encInput encState) encState := by
+    (encProd EdgeForest.encInput encState) encState := by
   polytime [loop]
 
 private theorem poly_output : ComputableInPolyTime output encState

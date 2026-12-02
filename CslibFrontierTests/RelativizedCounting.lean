@@ -24,7 +24,7 @@ noncomputable def queryVerifier (A : Set (List Bool)) (x : List Bool × List Boo
   decide (x.1 ∈ A)
 
 theorem queryVerifier_polyTime (A : Set (List Bool)) :
-    ComputableInPolyTimeWithOracle A (queryVerifier A) (encPair encBits encBits) encBool :=
+    ComputableInPolyTimeWithOracle A (queryVerifier A) (encProd encBits encBits) encBool :=
   (computableInPolyTimeWithOracle_mem A).preprocess
     (ComputableInPolyTime.fst encBits encBits)
 
@@ -63,7 +63,7 @@ noncomputable def tieVerifier (A : Set (List Bool)) : List Bool × List Bool →
   selectVerifier (queryVerifier A) (fun x => !queryVerifier A x)
 
 theorem tieVerifier_polyTime (A : Set (List Bool)) :
-    ComputableInPolyTimeWithOracle A (tieVerifier A) (encPair encBits encBits) encBool :=
+    ComputableInPolyTimeWithOracle A (tieVerifier A) (encProd encBits encBits) encBool :=
   computableInPolyTimeWithOracle_selectVerifier (queryVerifier_polyTime A)
     ((queryVerifier_polyTime A).map ComputableInPolyTime.bool_not)
 

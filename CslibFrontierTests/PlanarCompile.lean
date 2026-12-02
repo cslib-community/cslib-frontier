@@ -30,9 +30,9 @@ example :
     signal [(0, 0)] (0, 0) (-1, 0) 0 =
       ((0, 0), Sum.inr (CNF.PairedCrossover.terminal 0 0)) ∧
     access [] (0, 0) (1, 0) 0 = [(240, 110), (220, 110)] ∧
-    (link [] (0, 0) (1, 0) 0).1 =
+    (link [] (0, 0) (1, 0) 0).clause =
       [(((0, 0), Sum.inl (1, 0)), false), (((1, 0), Sum.inl (0, 0)), true)] ∧
-    (link [] (0, 0) (1, 0) 1).1 =
+    (link [] (0, 0) (1, 0) 1).clause =
       [(((1, 0), Sum.inl (0, 1)), false), (((0, 0), Sum.inl (1, 1)), true)] ∧
     (SAT.incidenceGraph [[(5, true), (5, false)]]).incidenceVertices.count 0 = 2 ∧
     (SAT.incidenceGraph [[(5, true), (5, false)]]).incidenceVertices.count 1 = 2 ∧

@@ -208,10 +208,10 @@ private theorem cofactorFactor_mem {Y L p : α → ℕ}
     (hL : ComputableInPolyTime L enc encNat)
     (hp : ComputableInPolyTime p enc encNat) :
     (fun x : α × List Bool => cofactorFactor (Y x.1) (L x.1) (p x.1) x.2) ∈
-      CountingFunction 1 (encPair enc encBits) encNat := by
+      CountingFunction 1 (encProd enc encBits) encNat := by
   have hfst := ComputableInPolyTime.fst enc encBits
   have hq : ComputableInPolyTime (fun x : α × List Bool => BitString.binaryValue x.2)
-      (encPair enc encBits) encNat := by fun_prop
+      (encProd enc encBits) encNat := by fun_prop
   simpa only [cofactorFactor, decide_eq_true_eq, Function.comp_apply] using
     ite (primeWindowTest_mem (hY.comp hfst) (hL.comp hfst) hq)
       (ite (of_polyTime (a := 1) (.decide_ne hq (hp.comp hfst))) (of_polyTime hq)

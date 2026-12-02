@@ -38,19 +38,22 @@ abbrev State (k : ℕ) (Q : Type) := RawController.Reply ⊕ GateVector.State k 
 
 /-- Resolve interval metadata and normalize the retained field point. -/
 @[expose] def prepare (k : ℕ) : Args → GateVector.Params :=
-  fun (address, (context, (p, alphabet, n), point, limit), count) =>
+  fun (address, params, count) =>
     let (σ, _, _) := address
-    (({ context with schedule := σ, interval := ImplicitPath.walk k address - 1, chunk := 0 },
-      (p, alphabet, n), NormalizePoint.normalize p point, limit), count)
+    ({ params with
+      context := { params.context with
+        schedule := σ
+        interval := ImplicitPath.walk k address - 1
+        chunk := 0 }
+      point := NormalizePoint.normalize params.grid.modulus params.point }, count)
 
 /-- Immediate nongate rejection, paid source padding, or a fresh positive-interval vector. -/
 @[expose] def initial (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : Args → State k Q :=
   fun (address, params) =>
     let (gateParams, count) := params
-    let (context, _, _, limit) := gateParams
     if ImplicitNode.classify k address = 2 then
       if ImplicitPath.walk k address = 0 then
-        .inl (0, InitialVector.values M e (limit, context.chunkWidth, count))
+        .inl (0, InitialVector.values M e (gateParams.limit, gateParams.context.chunkWidth, count))
       else .inr (GateVector.initial (prepare k (address, params)))
     else .inl (0, [])
 
@@ -71,7 +74,7 @@ abbrev State (k : ℕ) (Q : Type) := RawController.Reply ⊕ GateVector.State k 
 
 /-- Both address storage and retained vector parameters are charged. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair ImplicitPath.encWalkArgs GateVector.encParams
+  encProd ImplicitPath.encWalkArgs GateVector.encParams
 
 variable [Finite Q]
 
@@ -85,25 +88,23 @@ theorem prepare_inSpace : ComputableInSpace (prepare k) encArgs GateVector.encPa
   have ha := fst ImplicitPath.encWalkArgs GateVector.encParams
   have hv := snd ImplicitPath.encWalkArgs GateVector.encParams
   have hpar := hv.fst'
-  have hc := hpar.fst'
-  have hrest := hpar.snd'
-  have hparameters := hrest.fst'
-  have hpoint := hrest.snd'.fst'
-  have hlimit := hrest.snd'.snd'
-  have hN := budget_comp_linear (of_inO Interpolation.encContext_inputLength_inO) hc
-  have hb := budget_comp_linear (of_inO Interpolation.encContext_blockWidth_inO) hc
-  have hm := budget_comp_linear (of_inO Interpolation.encContext_chunkWidth_inO) hc
-  have hstride := budget_comp_linear (of_inO Interpolation.encContext_stride_inO) hc
+  have hc := QueryGate.encParams_context_budget Interpolation.encContext hpar
+  have hgrid := QueryGate.encParams_grid_budget Interpolation.encContext hpar
+  have hpoint := QueryGate.encParams_point_budget Interpolation.encContext hpar
+  have hlimit := QueryGate.encParams_limit_budget Interpolation.encContext hpar
+  have hN := Interpolation.encContext_inputLength_budget hc
+  have hb := Interpolation.encContext_blockWidth_budget hc
+  have hm := Interpolation.encContext_chunkWidth_budget hc
+  have hstride := Interpolation.encContext_stride_budget hc
   have hindex := budget_natSub (budget_comp_linear (ImplicitPath.walk_inSpace k) ha)
     (budget_const (encB := encNat) 1)
   have hnorm := budget_comp_linear NormalizePoint.normalize_inSpace
-    (budget_prod hparameters.fst' hpoint)
+    (budget_prod (QueryGate.encGridParams_modulus_budget hgrid) hpoint)
   exact (budget_prod
-    (budget_prod
-      (budget_prod hN (budget_prod hb (budget_prod ha.fst' (budget_prod hindex
-        (budget_prod hm (budget_prod (budget_const (encB := encNat) 0) hstride))))))
-      (budget_prod hparameters (budget_prod hnorm hlimit))) hv.snd').of_enc_eq
-        fun _ => rfl
+    (QueryGate.encParams_mk_budget Interpolation.encContext
+      (Interpolation.encContext_mk_budget hN hb ha.fst' hindex hm
+        (budget_const (encB := encNat) 0) hstride)
+      hgrid hnorm hlimit) hv.snd').of_enc_eq fun _ => rfl
 
 /-- Dispatch and paid source construction use the actual encoded arguments. -/
 theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -111,9 +112,9 @@ theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
   have ha := fst ImplicitPath.encWalkArgs GateVector.encParams
   have hv := snd ImplicitPath.encWalkArgs GateVector.encParams
   have hpar := hv.fst'
-  have hc := hpar.fst'
-  have hlimit := hpar.snd'.snd'.snd'
-  have hm := budget_comp_linear (of_inO Interpolation.encContext_chunkWidth_inO) hc
+  have hc := QueryGate.encParams_context_budget Interpolation.encContext hpar
+  have hlimit := QueryGate.encParams_limit_budget Interpolation.encContext hpar
+  have hm := Interpolation.encContext_chunkWidth_budget hc
   have hsource := budget_comp_linear (InitialVector.values_inSpace M e)
     (budget_prod hlimit (budget_prod hm hv.snd'))
   have hinl := of_inO (ComputableInO.inl RawController.encReply
@@ -143,12 +144,12 @@ theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q)) encState
       RawController.encReply RawController.encReply
       (fun a => (RawController.encReply a).length) :=
     of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hvalues := (snd GateVector.encParams (encPair encNat (encList encNat))).snd'
+  have hvalues := (snd GateVector.encParams (encProd encNat (encList encNat))).snd'
   have hcaller := budget_prod
     (budget_const (encIn := GateVector.encCaller) (encB := encNat) 0) hvalues
   have hsuspended := budget_const
-    (encIn := encPair GateVector.encCaller (Interpolation.encState (k := k) (Q := Q)))
-    (Bs := fun a => (encPair GateVector.encCaller
+    (encIn := encProd GateVector.encCaller (Interpolation.encState (k := k) (Q := Q)))
+    (Bs := fun a => (encProd GateVector.encCaller
       (Interpolation.encState (k := k) (Q := Q)) a).length)
     (encB := RawController.encReply) (0, [])
   exact sumElim hid (sumElim hcaller hsuspended)
@@ -161,8 +162,8 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- One native transition preserves the immediate or active branch. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) := by
+    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
+      (fun a => (encProd encState (encOption encBool) a).length) := by
   have hleft := budget_comp_linear
     (of_inO (ComputableInO.inl RawController.encReply
       (GateVector.encState (k := k) (Q := Q))))
@@ -174,8 +175,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Replies emit no intermediate words. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
+      (fun a => (encProd encState (encOption encBool) a).length) :=
   budget_const []
 
 /-- Immediate replies halt; active vectors use their existing halt predicate. -/

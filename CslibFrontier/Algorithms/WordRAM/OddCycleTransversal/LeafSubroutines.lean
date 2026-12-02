@@ -299,8 +299,8 @@ theorem unpackGuessProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.Sta
   have hlow_all : ∀ a < guessBase n, t.mem a = s.mem a :=
     fun a ha => preservesAt_unpackGuessProg ha s
   refine ⟨hlow_all, ?_⟩
-  set s1 := (Memory.spec 0).clientState s (fillRange ((guessBase n, 0), n))
-  have hs1 := fillRange_spec (guessBase n) 0 n s
+  set s1 := (Memory.spec 0).clientState s (fillConstProg (guessBase n) 0 n)
+  have hs1 := fillConstProg_state (guessBase n) 0 n s
   have hiter := iterate_invariant_of unpackStep n
     (fun rem (j : ℕ) st =>
       j + rem = L ∧
@@ -549,10 +549,10 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
   have hlow_all : ∀ a < keepBase n, t.mem a = s.mem a :=
     fun a ha => preservesAt_buildTerminalsProg ha s
   refine ⟨hlow_all, ?_⟩
-  set s1 := (Memory.spec 0).clientState s (fillRange ((keepBase n, 0), n))
-  have hs1 := fillRange_spec (keepBase n) 0 n s
-  set s2 := (Memory.spec 0).clientState s1 (fillRange ((flipBase n, 0), n))
-  have hs2 := fillRange_spec (flipBase n) 0 n s1
+  set s1 := (Memory.spec 0).clientState s (fillConstProg (keepBase n) 0 n)
+  have hs1 := fillConstProg_state (keepBase n) 0 n s
+  set s2 := (Memory.spec 0).clientState s1 (fillConstProg (flipBase n) 0 n)
+  have hs2 := fillConstProg_state (flipBase n) 0 n s1
   have hs2_low : ∀ a < keepBase n, s2.mem a = s.mem a := fun a ha =>
     (hs2.2 a (Or.inl (by dsimp only [keepBase, flipBase] at ha ⊢; omega))).trans
       (hs1.2 a (Or.inl ha))

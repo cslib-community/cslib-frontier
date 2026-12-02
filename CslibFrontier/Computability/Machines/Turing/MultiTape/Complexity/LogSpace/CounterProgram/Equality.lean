@@ -48,25 +48,25 @@ private theorem bounded {a b B : ℕ} (ha : a ≤ B) (hb : b ≤ B) :
 
 private theorem equality_run (u v : List Bool) {B : ℕ}
     (hB : u.length + 1 ≤ B) :
-    ∃ s, equalityProgram.Reaches (frame u ++ v) (equalityProgram.Running B)
+    ∃ s, equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
       equalityProgram.init s ∧
       equalityProgram.instr s.1 = .halt (encBool (decide (u = v))) ∧
       ∀ r ∈ s.2, r ≤ B := by
   have scan : ∀ i ≤ u.length,
-      equalityProgram.Reaches (frame u ++ v) (equalityProgram.Running B)
+      equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
         (0, [i, 0]) (2, [u.length, 0]) := by
     intro i hi
     induction h : u.length - i generalizing i with
     | zero =>
       obtain rfl : i = u.length := by omega
-      cp_step [getElem?_frame_append_length]
+      cp_step [getElem?_delimit_append_length]
     | succ n ih =>
       have hiu : i < u.length := by omega
-      cp_step [(getElem?_frame_append u v hiu).1]
+      cp_step [(getElem?_delimit_append u v hiu).1]
       cp_step
       exact ih (i + 1) (by omega) (by omega)
   have loop : ∀ i ≤ u.length, ∃ s,
-      equalityProgram.Reaches (frame u ++ v) (equalityProgram.Running B)
+      equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
         (2, [u.length, i]) s ∧
       equalityProgram.instr s.1 = .halt (encBool (decide (u.drop i = v.drop i))) ∧
       ∀ r ∈ s.2, r ≤ B := by
@@ -77,32 +77,32 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
       have hregs := bounded (B := B) (a := u.length) (b := u.length) (by omega) (by omega)
       by_cases hv : u.length < v.length
       · refine ⟨(9, [u.length, u.length]), ?_, ?_, hregs⟩
-        · cp_step [getElem?_frame_append_length]
+        · cp_step [getElem?_delimit_append_length]
           cases hb : v[u.length] <;>
-            cp_step [getElem?_frame_append_boundary, List.getElem?_eq_getElem hv, hb]
+            cp_step [getElem?_delimit_append_boundary, List.getElem?_eq_getElem hv, hb]
         · have : v.drop u.length ≠ [] := by simp [List.drop_eq_nil_iff, hv.not_ge]
           simp [List.drop_length, this, equalityProgram, instr, Instr.reject, encBool_apply]
       · refine ⟨(8, [u.length, u.length]), ?_, ?_, hregs⟩
-        · cp_step [getElem?_frame_append_length]
-          cp_step [getElem?_frame_append_boundary,
+        · cp_step [getElem?_delimit_append_length]
+          cp_step [getElem?_delimit_append_boundary,
             List.getElem?_eq_none (by omega : v.length ≤ u.length)]
         · simp [List.drop_eq_nil_iff.mpr (by omega : v.length ≤ u.length), equalityProgram,
             instr, Instr.accept, encBool_apply]
     | succ n ih =>
       have hiu : i < u.length := by omega
       have hregs := bounded (B := B) (a := u.length) (b := i) (by omega) (by omega)
-      have hstep : equalityProgram.Reaches (frame u ++ v) (equalityProgram.Running B)
+      have hstep : equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
           (2, [u.length, i])
           (if u[i] then 4 else 5, [u.length, i]) := by
-        cp_step [(getElem?_frame_append u v hiu).1]
+        cp_step [(getElem?_delimit_append u v hiu).1]
         cases hu : u[i] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-          cp_step [(getElem?_frame_append u v hiu).2, hu]
+          cp_step [(getElem?_delimit_append u v hiu).2, hu]
       by_cases hv : i < v.length
       · by_cases heq : u[i] = v[i]
         · obtain ⟨s, hs, hout, hb⟩ := ih (i + 1) (by omega) (by omega)
           refine ⟨s, hstep.trans ?_, ?_, hb⟩
           · cases hu : u[i] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-              (cp_step [getElem?_frame_append_boundary, List.getElem?_eq_getElem hv, ← heq, hu]
+              (cp_step [getElem?_delimit_append_boundary, List.getElem?_eq_getElem hv, ← heq, hu]
                cp_step)
           · have hd : u.drop i = v.drop i ↔ u.drop (i + 1) = v.drop (i + 1) := by
               rw [← List.cons_getElem_drop_succ (l := u) (n := i) (h := hiu),
@@ -112,7 +112,7 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
         · refine ⟨(9, [u.length, i]), hstep.trans ?_, ?_, hregs⟩
           · have hvb : v[i] = !u[i] := Bool.eq_not_iff.mpr (Ne.symm heq)
             cases hu : u[i] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-              cp_step [getElem?_frame_append_boundary, List.getElem?_eq_getElem hv, hvb, hu,
+              cp_step [getElem?_delimit_append_boundary, List.getElem?_eq_getElem hv, hvb, hu,
                 Bool.not_false, Bool.not_true]
           · have hd : u.drop i ≠ v.drop i := by
               rw [← List.cons_getElem_drop_succ (l := u) (n := i) (h := hiu),
@@ -121,7 +121,7 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
             simp [hd, equalityProgram, instr, Instr.reject, encBool_apply]
       · refine ⟨(9, [u.length, i]), hstep.trans ?_, ?_, hregs⟩
         · cases hu : u[i] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-            cp_step [getElem?_frame_append_boundary,
+            cp_step [getElem?_delimit_append_boundary,
               List.getElem?_eq_none (by omega : v.length ≤ i)]
         · have hd : u.drop i ≠ v.drop i := by
             rw [List.drop_eq_nil_iff.mpr (by omega : v.length ≤ i)]
@@ -132,7 +132,7 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
 
 private theorem equality_logspace :
     ComputableInLogSpace (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
   apply equalityProgram.computableInLogSpace_of_reaches 1
   intro p
   apply equality_run p.1 p.2

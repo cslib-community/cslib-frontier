@@ -44,7 +44,7 @@ theorem of_transducer {Q : Type} [Finite Q] (τ : Transducer Bool Q) {f : α →
     exact τ.computesInTimeAndSpace_toTM (encIn a)⟩
 
 /-- Frame the encoded input using the shared streaming machine. -/
-theorem of_frame {f : α → β} (h : ∀ a, encMid (f a) = frame (encIn a)) :
+theorem of_delimit {f : α → β} (h : ∀ a, encMid (f a) = delimit (encIn a)) :
     ComputableInDegree f encIn encMid 1 1 :=
   of_transducer Encodings.frameT fun a => (h a).trans (Encodings.frameT_run _).symm
 

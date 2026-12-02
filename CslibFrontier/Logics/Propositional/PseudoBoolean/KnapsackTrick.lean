@@ -272,15 +272,9 @@ private def feasible (st : St) : Bool :=
   (livePos I.wDom).any (fun k => dval I.wDom k == st.1) &&
     (livePos I.pDom).any (fun k => dval I.pDom k == st.2)
 
-/-- The states of layer `i` with a feasible completion, by `k = n - i` backward layers. -/
-private def aliveAt : ℕ → ℕ → List St
-  | 0, i => (I.lay i).filter I.feasible
-  | k + 1, i =>
-    let A := aliveAt k (i + 1)
-    (I.lay i).filter fun st => (livePos (I.dom i)).any fun k => I.succ i st k ∈ A
-
 /-- The states of layer `i` with a feasible completion. -/
-private def alive (i : ℕ) : List St := I.aliveAt (I.n - i) i
+private def alive (i : ℕ) : List St :=
+  DynamicProgramming.liveStates I.lay (fun j => livePos (I.dom j)) I.succ I.feasible (I.n - i) i
 
 end Inst
 

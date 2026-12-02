@@ -57,9 +57,9 @@ open Probability OracleComp Protocols Turing.MultiTapeTM Cslib.Crypto.AnonymousT
 open scoped ENNReal NNReal
 
 private noncomputable def saltedQueryEnc (sLen : ℕ) : List Bool × BitString sLen ↪ List Bool where
-  toFun mr := encPair encBits encBits (mr.1, encBitString sLen mr.2)
+  toFun mr := encProd encBits encBits (mr.1, encBitString sLen mr.2)
   inj' a b h := by
-    rw [(encPair encBits encBits).injective.eq_iff, Prod.mk.injEq,
+    rw [(encProd encBits encBits).injective.eq_iff, Prod.mk.injEq,
       (encBitString sLen).injective.eq_iff] at h
     exact Prod.ext h.1 h.2
 
@@ -106,7 +106,7 @@ private theorem splitSaltedCache_cons_none (sLen tLen : ℕ) {w : List Bool}
 private theorem lookup_splitSaltedCache_good (sLen tLen : ℕ)
     (cW : List (List Bool × BitString tLen)) (m : List Bool) (r : BitString sLen) :
     (splitSaltedCache sLen tLen cW).1.lookup (m, r) =
-      cW.lookup (encPair encBits encBits (m, encBitString sLen r)) := by
+      cW.lookup (encProd encBits encBits (m, encBitString sLen r)) := by
   rw [splitSaltedCache, ← list_lookup_instBEqOfDecidableEq]
   simpa [saltedQueryEnc, Option.map_id] using
     lookup_filterGoodCache (parseSaltedQuery? sLen) (saltedQueryEnc sLen)
@@ -146,7 +146,7 @@ private theorem lookup_splitSaltedBitCache_good (sLen tLen : ℕ)
     (cW : List (List Bool × List Bool))
     (hlen : ∀ e ∈ cW, e.2.length = tLen) (m : List Bool) (r : BitString sLen) :
     ((splitSaltedBitCache sLen tLen cW).1.lookup (m, r)).map (encBitString tLen) =
-      cW.lookup (encPair encBits encBits (m, encBitString sLen r)) := by
+      cW.lookup (encProd encBits encBits (m, encBitString sLen r)) := by
   dsimp only [splitSaltedBitCache]
   rw [← list_lookup_instBEqOfDecidableEq,
     lookup_filterGoodCache (parseSaltedQuery? sLen) (saltedQueryEnc sLen)
@@ -478,9 +478,9 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
             (PMF.uniformOfFintype (BitString (saltLen n))).bind fun r =>
               (wordInvTable sys n sk).bind fun f =>
                 ((ROMSignature.oracle (BitString (sys.targetLen n))
-                    (encPair encBits encBits (m, encBitString (saltLen n) r))).run cW).map
+                    (encProd encBits encBits (m, encBitString (saltLen n) r))).run cW).map
                   fun (y, cW') =>
-                    let sigW := encPair encBits (encOption encBits)
+                    let sigW := encProd encBits (encOption encBits)
                       (encBitString (saltLen n) r, f y)
                     (sigW, ((m, sigW) :: pairsW, cW')) := by
         have hlog :
@@ -504,7 +504,7 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
                 ((ROMSignature.oracle (BitString (sys.targetLen n)) (m, r)).run
                     (splitSaltedCache (saltLen n) (sys.targetLen n) cW).1).map
                   fun (y, cT') =>
-                    let sigW := encPair encBits (encOption encBits)
+                    let sigW := encProd encBits (encOption encBits)
                       (encBitString (saltLen n) r, (fT y).map Subtype.val)
                     (sigW,
                       (((m, (r, fT y)) :: (repState (pairsW, cW)).1.1, cT'),
@@ -533,11 +533,11 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
       dsimp only [Function.comp_def]
       rw [PMF.map_comp]
       have hlu := lookup_splitSaltedCache_good (saltLen n) (sys.targetLen n) cW m r
-      cases hq : cW.lookup (encPair encBits encBits (m, encBitString (saltLen n) r)) with
+      cases hq : cW.lookup (encProd encBits encBits (m, encBitString (saltLen n) r)) with
       | some y =>
         have hqW : @List.lookup (List Bool) (BitString (sys.targetLen n))
             (@instBEqOfDecidableEq (List Bool) inferInstance)
-            (encPair encBits encBits (m, encBitString (saltLen n) r)) cW = some y := by
+            (encProd encBits encBits (m, encBitString (saltLen n) r)) cW = some y := by
           rw [list_lookup_instBEq_eq_dec]
           exact hq
         have hq' : @List.lookup (List Bool × BitString (saltLen n)) (BitString (sys.targetLen n))
@@ -548,11 +548,11 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
         rw [ROMSignature.run_oracle_of_lookup_eq_some hqW,
           ROMSignature.run_oracle_of_lookup_eq_some hq']
         simp only [PMF.pure_map, Function.comp_def, repState, List.map_cons,
-          decodeSaltedSig_encPair, clipPreimageWord_map_val_self]
+          decodeSaltedSig_encProd, clipPreimageWord_map_val_self]
       | none =>
         have hqW : @List.lookup (List Bool) (BitString (sys.targetLen n))
             (@instBEqOfDecidableEq (List Bool) inferInstance)
-            (encPair encBits encBits (m, encBitString (saltLen n) r)) cW = none := by
+            (encProd encBits encBits (m, encBitString (saltLen n) r)) cW = none := by
           rw [list_lookup_instBEq_eq_dec]
           exact hq
         have hq' : @List.lookup (List Bool × BitString (saltLen n)) (BitString (sys.targetLen n))
@@ -564,8 +564,8 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
           ROMSignature.run_oracle_of_lookup_eq_none hq']
         simp only [PMF.map_bind, PMF.pure_map, Function.comp_def]
         refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-        simp only [repState, List.map_cons, decodeSaltedSig_encPair, clipPreimageWord_map_val_self,
-          splitSaltedCache_cons_some _ _ (parseSaltedQuery?_encPair (saltLen n) m r)]
+        simp only [repState, List.map_cons, decodeSaltedSig_encProd, clipPreimageWord_map_val_self,
+          splitSaltedCache_cons_some _ _ (parseSaltedQuery?_encProd (saltLen n) m r)]
     | inr w =>
       have hinrL :
           innerL (Sum.inr w) (pairsW, cW) =
@@ -685,7 +685,7 @@ private theorem eufCmaGame_wordSaltedScheme_eq_worldGame (sys : WordTrapdoorPrei
   have hlu := lookup_splitSaltedCache_good (saltLen n) (sys.targetLen n) cW msig.1
     (decodeSaltedSig (saltLen n) msig.2).1
   cases hlook : cW.lookup
-      (encPair encBits encBits (msig.1, encBitString (saltLen n)
+      (encProd encBits encBits (msig.1, encBitString (saltLen n)
         (decodeSaltedSig (saltLen n) msig.2).1)) with
   | some y =>
     rw [ROMSignature.run_oracle_of_lookup_eq_some (by rw [list_lookup_instBEq_eq_dec]; exact hlook),
@@ -719,7 +719,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
     (hO_bound : ∀ yxWord ∈ (ProbComp.eval O_w).support, yxWord.length ≤ psBound n)
     (hO_eq : ProbComp.eval O_w =
       (ProbComp.eval (O_t ())).map
-        (fun yx => encPair encBits (encOption encBits)
+        (fun yx => encProd encBits (encOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) :
     ProbComp.eval
         ((saltedPSDistinguisherWord sys saltLen psBound keyC keyD c d k Control machine n pk).run
@@ -839,11 +839,11 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       obtain ⟨yx, _, rfl⟩ := hyxSup
       have hdec :
           decodeWordPSReplyList (sys.targetLen n)
-            (List.take (psBound n) (encPair encBits (encOption encBits)
+            (List.take (psBound n) (encProd encBits (encOption encBits)
               (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) =
             (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val) := by
         rw [List.take_of_length_le hlen,
-          decodeWordPSReplyList_encPair _ (by simp [encBitString_apply])]
+          decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
       intro e he
       rcases List.mem_cons.mp he with rfl | he
       · rw [hdec]
@@ -858,9 +858,9 @@ private theorem eval_saltedPSDistinguisher_of_oracle
           stepL q (cacheW, signedW) =
             (PMF.uniformOfFintype (BitString (saltLen n))).bind fun r =>
               (ProbComp.eval (O_t ())).map fun yx =>
-                (encPair encBits (encOption encBits)
+                (encProd encBits (encOption encBits)
                   (encBitString (saltLen n) r, yx.2.map Subtype.val),
-                  ((encPair encBits encBits (q.2, encBitString (saltLen n) r),
+                  ((encProd encBits encBits (q.2, encBitString (saltLen n) r),
                     encBitString (sys.targetLen n) yx.1) :: cacheW, q.2 :: signedW)) := by
         simp only [stepL, wordSaltedPSHandler, hop, Bool.false_eq_true, ↓reduceIte,
           ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_map,
@@ -870,20 +870,20 @@ private theorem eval_saltedPSDistinguisher_of_oracle
         rw [hO_eq, PMF.map_comp, PMF.bind_map, ← PMF.bind_pure_comp]
         dsimp only [Function.comp_def]
         refine PMF.bind_congr_on_support _ _ _ fun yx hyx => ?_
-        have hyxW : encPair encBits (encOption encBits)
+        have hyxW : encProd encBits (encOption encBits)
             (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val) ∈
             (ProbComp.eval O_w).support := by
           rw [hO_eq, PMF.mem_support_map_iff]
           exact ⟨yx, hyx, rfl⟩
         have hlen := hO_bound _ hyxW
         rw [List.take_of_length_le hlen,
-          decodeWordPSReplyList_encPair _ (by simp [encBitString_apply])]
+          decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
         rfl
       have hR :
           stepR q (repPS (cacheW, signedW)) =
             (PMF.uniformOfFintype (BitString (saltLen n))).bind fun r =>
               (ProbComp.eval (O_t ())).map fun yx =>
-                (encPair encBits (encOption encBits)
+                (encProd encBits (encOption encBits)
                   (encBitString (saltLen n) r, yx.2.map Subtype.val),
                   (((q.2, r), yx.1) :: (splitSaltedBitCache (saltLen n) (sys.targetLen n)
                     cacheW).1, q.2 :: signedW),
@@ -904,7 +904,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       rw [PMF.map_comp]
       refine PMF.map_congr_on_support _ _ _ fun yx _ => ?_
       dsimp only [repPS, Function.comp_def]
-      rw [splitSaltedBitCache_cons_some _ _ (parseSaltedQuery?_encPair (saltLen n) q.2 r)]
+      rw [splitSaltedBitCache_cons_some _ _ (parseSaltedQuery?_encProd (saltLen n) q.2 r)]
       simp [encBitString_apply, BitString.ofList_ofFn]
     | true =>
       have hStepL_some : ∀ y, cacheW.lookup q.2 = some (encBitString (sys.targetLen n) y) →
@@ -1003,7 +1003,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       (res.1, (decodeSaltedSig (saltLen n) res.2).1) with
   | some y =>
     have hlookW :
-        cacheW.lookup (encPair encBits encBits (res.1, (parseSaltedSigWord (saltLen n) res.2).1)) =
+        cacheW.lookup (encProd encBits encBits (res.1, (parseSaltedSigWord (saltLen n) res.2).1)) =
           some (encBitString (sys.targetLen n) y) := by
       rw [← hlu, hlook, Option.map_some]
     simp only [list_lookup_instBEqOfDecidableEq, list_contains_instBEq_eq_dec, hlook, hlookW,
@@ -1012,7 +1012,7 @@ private theorem eval_saltedPSDistinguisher_of_oracle
       toBoundedTyped_check_eq, parseSaltedSigWord_snd_eq_decode, hclip]
   | none =>
     have hlookW :
-        cacheW.lookup (encPair encBits encBits (res.1, (parseSaltedSigWord (saltLen n) res.2).1)) =
+        cacheW.lookup (encProd encBits encBits (res.1, (parseSaltedSigWord (saltLen n) res.2).1)) =
           none := by
       rw [← hlu, hlook, Option.map_none]
     simp only [list_lookup_instBEqOfDecidableEq, hlook, hlookW, Option.isSome_none,
@@ -1026,10 +1026,10 @@ private theorem eval_wordPsGame_saltedPSDistinguisherWord_eq
     (sys : WordTrapdoorPreimageSystem) (saltLen psBound : ℕ → ℕ) (n bound : ℕ)
     (hpsReal : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ p ∈ (ProbComp.eval (sys.wordSampleRealPair n keys.2)).support,
-        (encPair encBits (encOption encBits) p).length ≤ psBound n)
+        (encProd encBits (encOption encBits) p).length ≤ psBound n)
     (hpsSim : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ p ∈ (ProbComp.eval (sys.wordSampleSimPair n keys.1)).support,
-        (encPair encBits (encOption encBits) p).length ≤ psBound n)
+        (encProd encBits (encOption encBits) p).length ≤ psBound n)
     (hboundInv : sysInvBound sys n ≤ bound)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
@@ -1246,9 +1246,9 @@ private theorem eval_wordTargetGame_saltedInverterWord_eq
           stepL q (cacheW, hCount) =
             (PMF.uniformOfFintype (BitString (saltLen n))).bind fun r =>
               (ProbComp.eval ((toBoundedTyped sys n bound).sampleSimPair pk)).map fun yx =>
-                (encPair encBits (encOption encBits)
+                (encProd encBits (encOption encBits)
                   (encBitString (saltLen n) r, yx.2.map Subtype.val),
-                  ((encPair encBits encBits (q.2, encBitString (saltLen n) r),
+                  ((encProd encBits encBits (q.2, encBitString (saltLen n) r),
                     encBitString (sys.targetLen n) yx.1) :: cacheW, hCount)) := by
         simp only [stepL, wordSaltedInvHandler, hop, Bool.false_eq_true, ↓reduceIte,
           ProbComp.eval_bind, ProbComp.eval_pure]
@@ -1260,7 +1260,7 @@ private theorem eval_wordTargetGame_saltedInverterWord_eq
           stepR q (repInv (cacheW, hCount)) =
             (PMF.uniformOfFintype (BitString (saltLen n))).bind fun r =>
               (ProbComp.eval ((toBoundedTyped sys n bound).sampleSimPair pk)).map fun yx =>
-                (encPair encBits (encOption encBits)
+                (encProd encBits (encOption encBits)
                   (encBitString (saltLen n) r, yx.2.map Subtype.val),
                   (((q.2, r), yx.1) :: (splitSaltedBitCache (saltLen n) (sys.targetLen n)
                     cacheW).1, hCount),
@@ -1280,7 +1280,7 @@ private theorem eval_wordTargetGame_saltedInverterWord_eq
       rw [PMF.map_comp]
       refine PMF.map_congr_on_support _ _ _ fun yx _ => ?_
       dsimp only [repInv, Function.comp_def]
-      rw [splitSaltedBitCache_cons_some _ _ (parseSaltedQuery?_encPair (saltLen n) q.2 r)]
+      rw [splitSaltedBitCache_cons_some _ _ (parseSaltedQuery?_encProd (saltLen n) q.2 r)]
       simp [encBitString_apply, BitString.ofList_ofFn]
     | true =>
       have hStepL_some : ∀ y, cacheW.lookup q.2 = some (encBitString (sys.targetLen n) y) →

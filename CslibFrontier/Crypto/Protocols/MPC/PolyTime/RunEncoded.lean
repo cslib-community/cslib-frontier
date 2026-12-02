@@ -145,7 +145,7 @@ party outputs. -/
     (encView : (i : Fin m) → PartyView In Coins sc i → List Bool)
     (encOut : (i : Fin m) → Out i → List Bool)
     (vo : ((i : Fin m) → PartyView In Coins sc i) × ((i : Fin m) → Out i)) : List Bool :=
-  encPair (encList encBits) (encList encBits)
+  encProd (encList encBits) (encList encBits)
     ((List.finRange m).map (fun i => encView i (vo.1 i)),
      (List.finRange m).map (fun i => encOut i (vo.2 i)))
 

@@ -28,7 +28,7 @@ example : ModuleLWE.sample (!![![0, 1]] : Matrix (Fin 1) (Fin 1) (Fin 2 → ZMod
 -- followed by the encoded pair `(A, b)`, which is what `realEnsemble` samples.
 example (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (x : ModuleLWE.Input m d n q) :
     ModuleLWE.encInput m d n q x =
-      encPair encUnary encBits (x.secParam, ModuleLWE.encodeSample (x.matrix, x.target)) := rfl
+      encProd encUnary encBits (x.secParam, ModuleLWE.encodeSample (x.matrix, x.target)) := rfl
 
 -- A distinguisher that ignores its input has no advantage, for any secret and error laws.
 example (secretLaw : PMF (Fin 1 → Fin 2 → ZMod 5)) (errorLaw : PMF (Fin 2 → Fin 2 → ZMod 5)) :

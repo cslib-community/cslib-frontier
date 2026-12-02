@@ -37,22 +37,22 @@ namespace Cslib.TreeEval.Ary.Packed.RawController
 open Turing MultiTapeTM ComputableInSpace Reader
 
 /-- An external node or gate-vector reply. -/
-abbrev encReply : Reply ↪ List Bool := encPair encNat (encList encNat)
+abbrev encReply : Reply ↪ List Bool := encProd encNat (encList encNat)
 
 /-- Request tag, path, child-register point and first output chunk. -/
 abbrev encNeed : Need ↪ List Bool :=
-  encPair encNat (encPair (encList encNat) (encPair (encList encNat) encNat))
+  encProd encNat (encProd (encList encNat) (encProd (encList encNat) encNat))
 
 /-- Runtime parameters and state, together with one returned reply. -/
 abbrev encStepArgs : ((Params × State) × Reply) ↪ List Bool :=
-  encPair encFullState encReply
+  encProd encFullState encReply
 
 /-- The bank point is computed with binary slicing counters and linear retained output. -/
 theorem point_inSpace :
     ComputableInSpace (fun q : (ℕ × ℕ × ℕ) × List ℕ =>
       point q.1.1 q.1.2.1 q.1.2.2 q.2)
-      (encPair encNat3 (encList encNat)) (encList encNat)
-      (fun q => (encPair encNat3 (encList encNat) q).length) := by
+      (encProd encNat3 (encList encNat)) (encList encNat)
+      (fun q => (encProd encNat3 (encList encNat) q).length) := by
   have hpar := fst encNat3 (encList encNat)
   have hd := fst' hpar
   have hr := fst' (snd' hpar)
@@ -88,8 +88,8 @@ private theorem path_inSpace :
       (encList encFrame) (encList encNat) (fun st => (encList encFrame st).length) :=
     budget_const []
   have hstep : ComputableInSpace (fun q : List ℕ × Frame => q.2.2.1 :: q.1)
-      (encPair (encList encNat) encFrame) (encList encNat)
-      (fun q => (encPair (encList encNat) encFrame q).length) := by
+      (encProd (encList encNat) encFrame) (encList encNat)
+      (fun q => (encProd (encList encNat) encFrame q).length) := by
     have hfr := snd (encList encNat) encFrame
     exact budget_cons (fst' (snd' hfr)) (fst (encList encNat) encFrame)
   have hstate (st : List Frame) (i : ℕ) (_hi : i ≤ st.length) :
@@ -100,7 +100,7 @@ private theorem path_inSpace :
       ← List.map_reverse] at ⊢
     exact hpath.trans (length_encList_take_le encFrame st i)
   have hspace (st : List Frame) (i : ℕ) (hi : i < st.length) :
-      (encPair (encList encNat) encFrame
+      (encProd (encList encNat) encFrame
         ((st.take i).foldl (fun acc fr => fr.2.1 :: acc) [], st[i])).length ≤
           4 * ((encList encFrame st).length + 1) := by
     have hf := length_le_encList_of_mem encFrame (List.getElem_mem hi)
@@ -194,7 +194,7 @@ private theorem state_budget {α : Type} {encIn : α ↪ List Bool} {S : α → 
     {bank : α → List ℕ} {stack : α → List Frame} {mode : α → Option (ℕ × ℕ)}
     (hb : ComputableInSpace bank encIn (encList encNat) S)
     (hs : ComputableInSpace stack encIn (encList encFrame) S)
-    (hm : ComputableInSpace mode encIn (encOption (encPair encNat encNat)) S) :
+    (hm : ComputableInSpace mode encIn (encOption (encProd encNat encNat)) S) :
     ComputableInSpace (fun a => (bank a, stack a, mode a)) encIn encState S :=
   budget_prod hb (budget_prod hs hm)
 
@@ -203,10 +203,10 @@ private theorem scale_budget {α : Type} {encIn : α ↪ List Bool} {S : α → 
     (hp : ComputableInSpace p encIn encNat S) (hr : ComputableInSpace r encIn encNat S)
     (ht : ComputableInSpace t encIn encNat S) (hc : ComputableInSpace c encIn encNat S)
     (hb : ComputableInSpace bank encIn (encList encNat) S) :
-    ComputableInSpace (fun a => checkedScaleBank ((p a, r a, t a, c a), bank a))
+    ComputableInSpace (fun a => checkedScaleBank ⟨⟨p a, r a, t a, c a⟩, bank a⟩)
       encIn (encList encNat) S :=
   budget_comp_linear checkedScaleBank_inSpace
-    (budget_prod (budget_prod hp (budget_prod hr (budget_prod ht hc))) hb)
+    (encBankArgs_mk_budget (encBankParams_mk_budget hp hr ht hc) hb)
 
 private theorem add_budget {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
     {p r t c : α → ℕ} {values bank : α → List ℕ}
@@ -214,10 +214,10 @@ private theorem add_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
     (ht : ComputableInSpace t encIn encNat S) (hc : ComputableInSpace c encIn encNat S)
     (hv : ComputableInSpace values encIn (encList encNat) S)
     (hb : ComputableInSpace bank encIn (encList encNat) S) :
-    ComputableInSpace (fun a => checkedAddBank ((p a, r a, t a, c a), values a, bank a))
+    ComputableInSpace (fun a => checkedAddBank ⟨⟨p a, r a, t a, c a⟩, values a, bank a⟩)
       encIn (encList encNat) S :=
   budget_comp_linear checkedAddBank_inSpace
-    (budget_prod (budget_prod hp (budget_prod hr (budget_prod ht hc))) (budget_prod hv hb))
+    (encVectorBankArgs_mk_budget (encBankParams_mk_budget hp hr ht hc) hv hb)
 
 private theorem sub_budget {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
     {p r t c : α → ℕ} {values bank : α → List ℕ}
@@ -225,14 +225,14 @@ private theorem sub_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
     (ht : ComputableInSpace t encIn encNat S) (hc : ComputableInSpace c encIn encNat S)
     (hv : ComputableInSpace values encIn (encList encNat) S)
     (hb : ComputableInSpace bank encIn (encList encNat) S) :
-    ComputableInSpace (fun a => checkedSubBank ((p a, r a, t a, c a), values a, bank a))
+    ComputableInSpace (fun a => checkedSubBank ⟨⟨p a, r a, t a, c a⟩, values a, bank a⟩)
       encIn (encList encNat) S :=
   budget_comp_linear checkedSubBank_inSpace
-    (budget_prod (budget_prod hp (budget_prod hr (budget_prod ht hc))) (budget_prod hv hb))
+    (encVectorBankArgs_mk_budget (encBankParams_mk_budget hp hr ht hc) hv hb)
 
 private def checkedBeginRound (p d r round c t : ℕ) (bank : List ℕ)
     (stack : List Frame) : State :=
-  (checkedScaleBank ((p, r, reg d t 0, round + 1), bank),
+  (checkedScaleBank ⟨⟨p, r, reg d t 0, round + 1⟩, bank⟩,
     (round, 0, false, c, t) :: stack, some (1, reg d t 0))
 
 private theorem beginRound_budget {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
@@ -253,7 +253,7 @@ private theorem beginRound_budget {α : Type} {encIn : α ↪ List Bool} {S : α
 
 private def checkedCall (p d r : ℕ) (reply : Reply) (bank : List ℕ) (stack : List Frame)
     (ct : ℕ × ℕ) : State :=
-  if reply.1 = 1 then (checkedAddBank ((p, r, ct.2, ct.1), reply.2, bank), stack, none)
+  if reply.1 = 1 then (checkedAddBank ⟨⟨p, r, ct.2, ct.1⟩, reply.2, bank⟩, stack, none)
   else if reply.1 = 2 then
     if p - 1 = 0 then (bank, stack, none) else checkedBeginRound p d r 0 ct.1 ct.2 bank stack
   else (bank, stack, none)
@@ -272,7 +272,7 @@ private theorem call_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
   have hone := budget_const (encIn := encIn) (Bs := S) (encB := encNat) 1
   have htwo := budget_const (encIn := encIn) (Bs := S) (encB := encNat) 2
   have hnone :=
-    budget_const (encIn := encIn) (Bs := S) (encB := encOption (encPair encNat encNat)) none
+    budget_const (encIn := encIn) (Bs := S) (encB := encOption (encProd encNat encNat)) none
   have hreturn := state_budget hb hs hnone
   have hleaf := state_budget (add_budget hp hr ht hc hv hb) hs hnone
   have hbegin := beginRound_budget hp hd hr hz hc ht hb hs
@@ -286,8 +286,8 @@ private theorem call_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
 private def checkedReturn (p d r : ℕ) (reply : Reply) (bank : List ℕ) (fr : Frame)
     (st : List Frame) : State :=
   if fr.2.2.1 then
-    let scaled := checkedScaleBank ((p, r, reg d fr.2.2.2.2 fr.2.1,
-      unitInv p fr.1), bank)
+    let scaled := checkedScaleBank ⟨⟨p, r, reg d fr.2.2.2.2 fr.2.1,
+      unitInv p fr.1⟩, bank⟩
     if fr.2.1 + 1 < d then
       (scaled, (fr.1, fr.2.1 + 1, true, fr.2.2.2.1, fr.2.2.2.2) :: st,
         some (p - 1, reg d fr.2.2.2.2 (fr.2.1 + 1)))
@@ -296,11 +296,11 @@ private def checkedReturn (p d r : ℕ) (reply : Reply) (bank : List ℕ) (fr : 
     else (scaled, st, none)
   else
     if fr.2.1 + 1 < d then
-      (checkedScaleBank ((p, r, reg d fr.2.2.2.2 (fr.2.1 + 1), fr.1 + 1), bank),
+      (checkedScaleBank ⟨⟨p, r, reg d fr.2.2.2.2 (fr.2.1 + 1), fr.1 + 1⟩, bank⟩,
         (fr.1, fr.2.1 + 1, false, fr.2.2.2.1, fr.2.2.2.2) :: st,
         some (1, reg d fr.2.2.2.2 (fr.2.1 + 1)))
     else
-      (checkedSubBank ((p, r, fr.2.2.2.2, fr.2.2.2.1), reply.2, bank),
+      (checkedSubBank ⟨⟨p, r, fr.2.2.2.2, fr.2.2.2.1⟩, reply.2, bank⟩,
         (fr.1, 0, true, fr.2.2.2.1, fr.2.2.2.2) :: st,
         some (p - 1, reg d fr.2.2.2.2 0))
 
@@ -328,7 +328,7 @@ private theorem return_budget {α : Type} {encIn : α ↪ List Bool} {S : α →
   have htrue := budget_const (encIn := encIn) (Bs := S) (encB := encBool) true
   have hfalse := budget_const (encIn := encIn) (Bs := S) (encB := encBool) false
   have hnone :=
-    budget_const (encIn := encIn) (Bs := S) (encB := encOption (encPair encNat encNat)) none
+    budget_const (encIn := encIn) (Bs := S) (encB := encOption (encProd encNat encNat)) none
   have hnext := budget_natSucc hchild
   have hreg := reg_budget hd ht hchild
   have hregNext := reg_budget hd ht hnext
@@ -381,12 +381,12 @@ private theorem checkedStepCore_inSpace :
   have hret := return_budget hp hd hr hbank hvalues
     (budget_headD (0, 0, false, 0, 0) hstack) (budget_tail hstack)
   have hstop := budget_ite (budget_isEmpty hstack) hq hret
-  have hctx := fst encStepArgs (encPair encNat encNat)
+  have hctx := fst encStepArgs (encProd encNat encNat)
   have hctxFull := budget_comp_linear hfull hctx
   have hctxPar := fst' hctxFull
   have hctxState := snd' hctxFull
   have hctxReply := budget_comp_linear hreply hctx
-  have hct := snd encStepArgs (encPair encNat encNat)
+  have hct := snd encStepArgs (encProd encNat encNat)
   have hcall := call_budget (fst' hctxPar) (fst' (snd' hctxPar)) (snd' (snd' hctxPar))
     (fst' hct) (snd' hct) (fst' hctxReply)
     (fst' hctxState) (snd' hctxReply) (fst' (snd' hctxState))

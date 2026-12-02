@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
 import Mathlib.Analysis.Normed.Module.Connected
@@ -208,12 +209,7 @@ theorem IsEmbedding.exists_face_equiv_complement (hD : D.IsEmbedding)
       ∀ d (i : Fin (D.route d.1).segments),
         D.IsSegmentSideComponent ⟨d.1, i⟩ (if d.2 then 1 else -1) (f (Quotient.mk _ d)).val := by
   obtain ⟨f, hsurj, hside, horbit⟩ := hD.exists_face_map_complement hR hG hE
-  have hinj : Function.Injective f := by
-    intro a b
-    refine Quotient.inductionOn₂ a b fun d e h => ?_
-    have hc : RotationCertificate.SameComponent G d.vertex e.vertex :=
-      ⟨RotationSystem.vertex_mem hG d, RotationSystem.vertex_mem hG e, hconn _ _⟩
-    exact Quotient.sound ((horbit d e hc).mp h)
+  have hinj := r.injective_faceMap_of_preconnected hG hconn (fun d e h => (horbit d e h).mp)
   exact ⟨Equiv.ofBijective f ⟨hinj, hsurj⟩, hside⟩
 
 /-- A drawing with no edges has a path-connected complement, including when some

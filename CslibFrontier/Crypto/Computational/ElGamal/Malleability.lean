@@ -111,27 +111,27 @@ decryption algorithm of [BonehShoup2023], Exercise 11.5 (p. 459) is defined on a
   some (F.elGamalDecryptDet d n sk ct)
 
 /-- The word-level malleability map of multiplicative ElGamal: send an encoded ciphertext
-`encPair encBits encBits (v, e)` to `encPair encBits encBits (v, F.add (d, e, encode g))`. On
+`encProd encBits encBits (v, e)` to `encProd encBits encBits (v, F.add (d, e, encode g))`. On
 encoded group elements it maps `(v, e)` to `(v, e + g)`, combining the ciphertext with the
 randomness-free encryption `(0, g)` of `g` by the homomorphism of [BonehShoup2023],
 Exercise 11.5(c) (p. 459). -/
 @[expose] def elGamalMaulCiphertext (d : F.Desc) (ct : List Bool) : List Bool :=
-  encPair encBits encBits (undelimit ct, F.add (d, dropDelimited ct, F.encode d (F.generator d)))
+  encProd encBits encBits (undelimit ct, F.add (d, dropDelimited ct, F.encode d (F.generator d)))
 
 /-- On encoded group elements, `elGamalMaulCiphertext` maps `(v, e)` to `(v, e + g)`. -/
 theorem elGamalMaulCiphertext_encode (d : F.Desc) (v e : F.Carrier d) :
-    F.elGamalMaulCiphertext d (encPair encBits encBits (F.encode d v, F.encode d e)) =
-      encPair encBits encBits (F.encode d v, F.encode d (e + F.generator d)) := by
-  simp only [elGamalMaulCiphertext, undelimit_encPair_encBits, dropDelimited_encPair_encBits,
+    F.elGamalMaulCiphertext d (encProd encBits encBits (F.encode d v, F.encode d e)) =
+      encProd encBits encBits (F.encode d v, F.encode d (e + F.generator d)) := by
+  simp only [elGamalMaulCiphertext, undelimit_encProd_encBits, dropDelimited_encProd_encBits,
     F.add_encode]
 
 /-- The mauled ciphertext of an encoded ciphertext differs from it, since `g ≠ 0`. -/
 theorem elGamalMaulCiphertext_ne (d : F.Desc) (v e : F.Carrier d) :
-    F.elGamalMaulCiphertext d (encPair encBits encBits (F.encode d v, F.encode d e)) ≠
-      encPair encBits encBits (F.encode d v, F.encode d e) := by
+    F.elGamalMaulCiphertext d (encProd encBits encBits (F.encode d v, F.encode d e)) ≠
+      encProd encBits encBits (F.encode d v, F.encode d e) := by
   rw [elGamalMaulCiphertext_encode]
   intro h
-  have he := (F.encode_injective d) (congrArg Prod.snd ((encPair encBits encBits).injective h))
+  have he := (F.encode_injective d) (congrArg Prod.snd ((encProd encBits encBits).injective h))
   exact F.generator_ne_zero d (add_eq_left.mp he)
 
 /-- **Malleability of multiplicative ElGamal**: the mauled encryption of `m` decrypts to `m + g`
@@ -139,12 +139,12 @@ under the matching secret key. -/
 theorem elGamalDecryptDet_elGamalMaulCiphertext (d : ℕ → F.Desc) (n a b : ℕ)
     (m : F.Carrier (d n)) :
     F.elGamalDecryptDet d n (encNat a) (F.elGamalMaulCiphertext (d n)
-      (encPair encBits encBits
+      (encProd encBits encBits
         (F.encodeElGamalEncrypt (d n, F.encodeElGamalPublicKey (d n, a), F.encode (d n) m, b)))) =
       F.encode (d n) (m + F.generator (d n)) := by
   simp only [encodeElGamalPublicKey_eq_encode, encodeElGamalEncrypt_encode,
-    elGamalMaulCiphertext_encode, elGamalDecryptDet, ofBits_encNat, undelimit_encPair_encBits,
-    dropDelimited_encPair_encBits, decodeElGamal_encode, elGamalDecrypt, elGamalEncrypt, smul_smul,
+    elGamalMaulCiphertext_encode, elGamalDecryptDet, ofBits_encNat, undelimit_encProd_encBits,
+    dropDelimited_encProd_encBits, decodeElGamal_encode, elGamalDecrypt, elGamalEncrypt, smul_smul,
     mul_comm (b : ZMod (F.order (d n)))]
   congr 1
   abel
@@ -152,7 +152,7 @@ theorem elGamalDecryptDet_elGamalMaulCiphertext (d : ℕ → F.Desc) (n a b : �
 /-- `elGamalMaulCiphertext` is computable in polynomial time. -/
 theorem computableInPolyTime_elGamalMaulCiphertext :
     ComputableInPolyTime (fun p : F.Desc × List Bool => F.elGamalMaulCiphertext p.1 p.2)
-      (encPair F.encDesc encBits) encBits := by
+      (encProd F.encDesc encBits) encBits := by
   have hd := ComputableInPolyTime.fst F.encDesc encBits
   have hct := ComputableInPolyTime.snd F.encDesc encBits
   have hadd := F.computableInPolyTime_add.comp
@@ -177,19 +177,19 @@ def elGamalMaulAdversary {Msg : Type} (encodeMsg : F.Desc → Msg → List Bool)
 private theorem computableInPolyTime_elGamalMaulTarget {Msg : Type} {encMsg : Msg ↪ List Bool}
     {encodeMsg : F.Desc → Msg → List Bool} {d : ℕ → F.Desc} {msg₁ : ℕ → Msg}
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hmsg₁ : ComputableInPolyTime msg₁ encUnary encMsg) :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => encOption encBits (some (F.add (d p.1, encodeMsg (d p.1) (msg₁ p.1),
         F.encode (d p.1) (F.generator (d p.1))))))
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   have hn := ComputableInPolyTime.fst encUnary encBits
   have hdn := hd.comp hn
   have hw : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         F.add (d p.1, encodeMsg (d p.1) (msg₁ p.1), F.encode (d p.1) (F.generator (d p.1))))
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
     F.computableInPolyTime_add.comp (hdn.prod ((hencMsg.comp (hdn.prod (hmsg₁.comp hn))).prod
       (F.computableInPolyTime_generator.comp hdn)))
   fun_prop
@@ -213,7 +213,7 @@ and both message choices are computable in polynomial time. -/
 theorem isPPT_elGamalMaulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     {encodeMsg : F.Desc → Msg → List Bool} {d : ℕ → F.Desc} {msg₀ msg₁ : ℕ → Msg}
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hmsg₀ : ComputableInPolyTime msg₀ encUnary encMsg)
     (hmsg₁ : ComputableInPolyTime msg₁ encUnary encMsg) :
@@ -225,7 +225,7 @@ theorem isPPT_elGamalMaulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
 /-- Every honest public key of `elGamalKeyGenProb d n` frames the group description `d n`. -/
 private theorem valid_of_mem_support_elGamalKeyGenProb {Msg : Type}
     {valid : ℕ → List Bool → Msg → Msg → Bool} {d : ℕ → F.Desc} {msg₀ msg₁ : ℕ → Msg} {n : ℕ}
-    (hvalid : ∀ u, valid n (encPair F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
+    (hvalid : ∀ u, valid n (encProd F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
     {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (F.elGamalKeyGenProb d n)).support) :
     valid n keys.1 (msg₀ n) (msg₁ n) = true := by
@@ -263,7 +263,7 @@ private theorem elGamalMaul_conditions {Msg : Type} {encodeMsg : F.Desc → Msg 
       F.encode (d n) (xb + F.generator (d n)) := by
     supp_cases hkeys [elGamalKeyGenProb] with ⟨a, _, rfl⟩
     supp_cases hct' [elGamalEncryptProb] with ⟨b, _, rfl⟩
-    simp only [dropDelimited_encPair_encBits]
+    simp only [dropDelimited_encProd_encBits]
     exact F.elGamalDecryptDet_elGamalMaulCiphertext d n a b xb
   simp only [elGamalDecryptOpt, hmauldec, hdec, hx₁, F.add_encode, ne_eq, Option.some.injEq,
     EmbeddingLike.apply_eq_iff_eq, (F.encode_injective (d n)).eq_iff, add_left_inj, hiff,
@@ -277,7 +277,7 @@ bit with probability `1`. -/
 theorem eval_cca2GameOn_elGamalMaulAdversary {Msg : Type}
     {valid : ℕ → List Bool → Msg → Msg → Bool} {encodeMsg : F.Desc → Msg → List Bool}
     {d : ℕ → F.Desc} {msg₀ msg₁ : ℕ → Msg} {n : ℕ}
-    (hvalid : ∀ u, valid n (encPair F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
+    (hvalid : ∀ u, valid n (encProd F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
     {x₀ x₁ : F.Carrier (d n)} (hx₀ : encodeMsg (d n) (msg₀ n) = F.encode (d n) x₀)
     (hx₁ : encodeMsg (d n) (msg₁ n) = F.encode (d n) x₁) (hne : x₀ ≠ x₁) (bit : Bool) :
     ProbComp.eval (cca2GameOn valid encBits (F.elGamalKeyGenProb d)
@@ -294,7 +294,7 @@ theorem eval_cca2GameOn_elGamalMaulAdversary {Msg : Type}
 theorem advantage_cca2GameOn_elGamalMaulAdversary {Msg : Type}
     {valid : ℕ → List Bool → Msg → Msg → Bool} {encodeMsg : F.Desc → Msg → List Bool}
     {d : ℕ → F.Desc} {msg₀ msg₁ : ℕ → Msg} {n : ℕ}
-    (hvalid : ∀ u, valid n (encPair F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
+    (hvalid : ∀ u, valid n (encProd F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
     {x₀ x₁ : F.Carrier (d n)} (hx₀ : encodeMsg (d n) (msg₀ n) = F.encode (d n) x₀)
     (hx₁ : encodeMsg (d n) (msg₁ n) = F.encode (d n) x₁) (hne : x₀ ≠ x₁) :
     Game.advantage
@@ -318,11 +318,11 @@ theorem not_indcca2On_elGamalEncryptProb {Msg : Type} {encMsg : Msg ↪ List Boo
     {valid : ℕ → List Bool → Msg → Msg → Bool} {encodeMsg : F.Desc → Msg → List Bool}
     {d : ℕ → F.Desc} {msg₀ msg₁ : ℕ → Msg}
     (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encPair F.encDesc encMsg) encBits)
+      (encProd F.encDesc encMsg) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hmsg₀ : ComputableInPolyTime msg₀ encUnary encMsg)
     (hmsg₁ : ComputableInPolyTime msg₁ encUnary encMsg)
-    (hvalid : ∀ n u, valid n (encPair F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
+    (hvalid : ∀ n u, valid n (encProd F.encDesc encBits (d n, u)) (msg₀ n) (msg₁ n) = true)
     (hdistinct : ∀ n, ∃ x₀ x₁ : F.Carrier (d n), encodeMsg (d n) (msg₀ n) = F.encode (d n) x₀ ∧
       encodeMsg (d n) (msg₁ n) = F.encode (d n) x₁ ∧ x₀ ≠ x₁) :
     ¬ INDCCA2On valid encMsg encBits (F.elGamalKeyGenProb d) (F.elGamalEncryptProb encodeMsg d)
@@ -373,7 +373,7 @@ group elements, the message space of Exercise 11.5), the scheme
 `Encryption.INDCCA2On valid encBits encBits`. -/
 theorem not_indcca2On_elGamalGroupEncryptProb {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hvalid : ∀ n u, valid n (encPair F.encDesc encBits (d n, u)) (F.encode (d n) 0)
+    (hvalid : ∀ n u, valid n (encProd F.encDesc encBits (d n, u)) (F.encode (d n) 0)
       (F.encode (d n) (F.generator (d n))) = true) :
     ¬ INDCCA2On valid encBits encBits (F.elGamalKeyGenProb d)
       (F.elGamalEncryptProb (fun _ m => m) d) (F.elGamalDecryptOpt d) := by
@@ -394,7 +394,7 @@ theorem not_indcca2On_elGamalGroupEncryptProb {valid : ℕ → List Bool → Lis
 theorem not_indcca2InterleavedOn_elGamalGroupEncryptProb
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hvalid : ∀ n u, valid n (encPair F.encDesc encBits (d n, u)) (F.encode (d n) 0)
+    (hvalid : ∀ n u, valid n (encProd F.encDesc encBits (d n, u)) (F.encode (d n) 0)
       (F.encode (d n) (F.generator (d n))) = true) :
     ¬ INDCCA2InterleavedOn valid encBits encBits (F.elGamalKeyGenProb d)
       (F.elGamalEncryptProb (fun _ m => m) d) (F.elGamalDecryptOpt d) :=

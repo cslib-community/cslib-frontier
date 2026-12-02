@@ -87,7 +87,7 @@ abbrev State (τ : Type) := Registers ⊕ ((Registers × τ) ⊕ Option Bool)
 
 /-- Encode the phase and retain the complete suspended registers and callee state. -/
 def encState {τ : Type} (encT : τ ↪ List Bool) : State τ ↪ List Bool :=
-  encSum encRegisters (encSum (encPair encRegisters encT) (encOption encBool))
+  encSum encRegisters (encSum (encProd encRegisters encT) (encOption encBool))
 
 /-- Enter a query at the first candidate with an empty tally. -/
 @[expose] def initial {τ : Type} (ctx : Context) : State τ :=
@@ -130,8 +130,8 @@ private theorem skip_inSpace :
 
 private theorem record_inSpace :
     ComputableInSpace (fun p : Registers × ℕ => p.1.record p.2)
-      (encPair encRegisters encNat) encRegisters
-      (fun p => (encPair encRegisters encNat p).length) :=
+      (encProd encRegisters encNat) encRegisters
+      (fun p => (encProd encRegisters encNat p).length) :=
   let hr := fst encRegisters encNat
   let hc := encRegisters_context_budget hr
   let hi := encRegisters_cursor_budget hr
@@ -190,7 +190,7 @@ theorem initial_inSpace {τ : Type} (encT : τ ↪ List Bool) :
     ComputableInSpace (initial (τ := τ)) encContext (encState encT)
       (fun ctx => (encContext ctx).length) :=
   let htag := of_inO (ComputableInO.inl encRegisters
-    (encSum (encPair encRegisters encT) (encOption encBool)))
+    (encSum (encProd encRegisters encT) (encOption encBool)))
   (budget_comp_linear htag
     (encRegisters_mk_budget (budget_id (enc := encContext) (.refl _))
       (budget_const (encIn := encContext) (encB := encNat) 0)
@@ -214,7 +214,7 @@ theorem halted_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     ComputableInSpace (machine ctx walk enter result).halted (encState encT) encBool
       (fun s => (encState encT s).length) :=
   (sumElim (budget_const (encIn := encRegisters) (encB := encBool) false)
-    (sumElim (budget_const (encIn := encPair encRegisters encT) (encB := encBool) false)
+    (sumElim (budget_const (encIn := encProd encRegisters encT) (encB := encBool) false)
       (budget_const (encIn := encOption encBool) (encB := encBool) true))).of_enc_eq
     fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
 
@@ -224,7 +224,7 @@ theorem reply_inSpace {τ : Type} (encT : τ ↪ List Bool) :
       (fun s => (encState encT s).length) :=
   (sumElim (budget_const (encIn := encRegisters) (encB := encOption encBool) none)
     (sumElim
-      (budget_const (encIn := encPair encRegisters encT) (encB := encOption encBool) none)
+      (budget_const (encIn := encProd encRegisters encT) (encB := encOption encBool) none)
       (budget_id (enc := encOption encBool) (.refl _)))).of_enc_eq
     fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
 
@@ -241,18 +241,18 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
     (walk : NondeterministicQueryMachine τ) (enter : π → Registers → τ)
     (result : τ → Option ℕ)
     (he : ComputableInSpace (fun p : π × Registers => enter p.1 p.2)
-      (encPair encParam encRegisters) encT (fun p => (encPair encParam encRegisters p).length))
-    (hn : ComputableInSpace walk.next (encPair encT encReadChoice) encT
-      (fun p => (encPair encT encReadChoice p).length))
+      (encProd encParam encRegisters) encT (fun p => (encProd encParam encRegisters p).length))
+    (hn : ComputableInSpace walk.next (encProd encT encReadChoice) encT
+      (fun p => (encProd encT encReadChoice p).length))
     (hh : ComputableInSpace walk.halted encT encBool (fun t => (encT t).length))
     (hr : ComputableInSpace result encT (encOption encNat) (fun t => (encT t).length)) :
-    let encStep := encPair (encState encT) (encPair encParam encReadChoice)
+    let encStep := encProd (encState encT) (encProd encParam encReadChoice)
     ComputableInSpace
       (fun p : State τ × π × Option Bool × Bool =>
         (machine ctx walk (enter p.2.1) result).next (p.1, p.2.2))
       encStep (encState encT) (fun p => (encStep p).length) := by
-  let encTail := encPair encParam encReadChoice
-  let encWalk := encPair encRegisters encT
+  let encTail := encProd encParam encReadChoice
+  let encWalk := encProd encRegisters encT
   let encDone := encOption encBool
   let encInner := encSum encWalk encDone
   let select := of_inO (ComputableInO.inl encRegisters encInner)
@@ -265,8 +265,8 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
   let hctx := encRegisters_context_budget hr₀
   let hobs := encRegisters_observed_budget hr₀
   let hno₀ :=
-    budget_const (Bs := fun a => (encPair encRegisters encTail a).length)
-      (encIn := encPair encRegisters encTail) (encB := encDone) none
+    budget_const (Bs := fun a => (encProd encRegisters encTail a).length)
+      (encIn := encProd encRegisters encTail) (encB := encDone) none
   let hstop := budget_comp_linear finished (budget_ite hb₀ hno₀
     (budget_ite (budget_comp_linear matches_inSpace
       (budget_prod (encResult_tally_budget hobs) (encContext_expected_budget hctx)))
@@ -301,19 +301,19 @@ choice, given linear-space walk entry, step, halt, and result operations. -/
 theorem next_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ)
     (he : ComputableInSpace enter encRegisters encT (fun r => (encRegisters r).length))
-    (hn : ComputableInSpace walk.next (encPair encT encReadChoice) encT
-      (fun p => (encPair encT encReadChoice p).length))
+    (hn : ComputableInSpace walk.next (encProd encT encReadChoice) encT
+      (fun p => (encProd encT encReadChoice p).length))
     (hh : ComputableInSpace walk.halted encT encBool (fun t => (encT t).length))
     (hr : ComputableInSpace result encT (encOption encNat) (fun t => (encT t).length)) :
     ComputableInSpace (machine ctx walk enter result).next
-      (encPair (encState encT) encReadChoice) (encState encT)
-      (fun p => (encPair (encState encT) encReadChoice p).length) :=
+      (encProd (encState encT) encReadChoice) (encState encT)
+      (fun p => (encProd (encState encT) encReadChoice p).length) :=
   let E := encState encT
   let hnext := next_withParameter_inSpace encUnit encT ctx walk (fun _ => enter) result
     (budget_comp_linear he (snd encUnit encRegisters)) hn hh hr
   let hparam :=
-    budget_const (Bs := fun a => (encPair E encReadChoice a).length)
-      (encIn := encPair E encReadChoice) (encB := encUnit) ()
+    budget_const (Bs := fun a => (encProd E encReadChoice a).length)
+      (encIn := encProd E encReadChoice) (encB := encUnit) ()
   (budget_comp_linear hnext
     (budget_prod (fst E encReadChoice) (budget_prod hparam (snd E encReadChoice)))).of_enc_eq
     fun _ => rfl
@@ -755,7 +755,7 @@ private theorem length_registers_le (r : Registers) (h : r.Bounded) :
   have hcount := length_encNat_le_log2 (hc.trans hi)
   have hsum := length_encNat_le_log2 (hs.trans (Nat.mul_le_mul_right _ hi))
   simp only [encRegisters_apply, encRegistersFields, encResult_apply, encResultFields,
-    encTally_apply, encTallyFields, encBool_apply, List.length_singleton, length_encPair]
+    encTally_apply, encTallyFields, encBool_apply, List.length_singleton, length_encProd]
   omega
 
 /-- Bound the phase, retained tally registers, and a suspended walk of at most `walkBound` bits. -/
@@ -783,7 +783,7 @@ theorem length_replay_le {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
   · obtain ⟨hr, h, hlive, bits, rfl⟩ := hb
     have hreg := hr ▸ length_registers_le r h
     have ht := hwalk r hr h hlive bits
-    simp only [encState, encSum_inr, encSum_inl, List.length_cons, length_encPair]
+    simp only [encState, encSum_inr, encSum_inl, List.length_cons, length_encProd]
     omega
   · cases b <;> simp [encState, encSum_inr, encOption, encBool_apply]
 
@@ -1013,14 +1013,14 @@ theorem withBoundedWalk_halted_inSpace (ctx : Context) (encCallee : τ ↪ List 
 /-- Step the composed tally in linear workspace, using the supplied adjacency certificates. -/
 theorem withBoundedWalk_next_inSpace (ctx : Context) (encCallee : τ ↪ List Bool)
     (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
-      (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
-      (fun p => (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
+      (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
+      (fun p => (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
     (hn : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
     (hh : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
     (hv : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
     let E := encState (BoundedWalk.encState (N := N) encCallee)
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     ComputableInSpace (withBoundedWalk edge start verdict clock fallback ctx).next encStep E
       (fun p => (encStep p).length) :=
   next_inSpace _ ctx W enterWalk _
@@ -1038,8 +1038,8 @@ theorem withBoundedWalk_exists_routines {α : Type} (enc : α ↪ List Bool) (S 
     (hcontext : ComputableInSpace context enc encContext S)
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
-      (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
-      (fun p => (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
+      (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
+      (fun p => (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
     (hq : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length))
     (hn : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))

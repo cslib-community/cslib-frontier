@@ -62,9 +62,9 @@ example : ((triangles 2 2).filter (Trichromatic stripes)).card = 0 := by decide
 /-- The circuit code copying its first input bit, the low bit of `x`. -/
 private def firstBit : CircuitCode := ([], [0])
 
--- `encSperner2D` preserves the encoded words of `encPair encUnary encCode`.
+-- `encSperner2D` preserves the encoded words of `encProd encUnary encCode`.
 example (inst : Sperner2DInstance) :
-    encSperner2D inst = encPair encUnary encCode (inst.gridExp, inst.circuit) := rfl
+    encSperner2D inst = encProd encUnary encCode (inst.gridExp, inst.circuit) := rfl
 
 /-- On the `1 × 1` grid every point is a boundary point, and `start` is trichromatic. -/
 example : Sperner2D { gridExp := 0, circuit := firstBit } [false] := by decide

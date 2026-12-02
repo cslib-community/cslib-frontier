@@ -61,7 +61,7 @@ structure Frame where
 private enc_structure encFrame : Frame where height : encNat, index : encNat, second : encBool
 
 /-- A frame with the value just returned to it, if any. -/
-abbrev encConfig : Frame × Option Bool ↪ List Bool := encPair encFrame (encOption encBool)
+abbrev encConfig : Frame × Option Bool ↪ List Bool := encProd encFrame (encOption encBool)
 
 /-- The body: a leaf returns its bit; a node calls its first subtree, then its second one unless
 the first returned `false`, and returns the NAND of the two values. -/
@@ -86,13 +86,13 @@ the word. -/
 abbrev budget (p : (Frame × Option Bool) × List Bool) : ℕ :=
   (encConfig p.1).length + Nat.log2 (encBits p.2).length
 
-theorem body_inSpace : ComputableInSpace body (encPair encConfig encBits)
-    (encSum (encPair encFrame encFrame) encBool) budget := by
+theorem body_inSpace : ComputableInSpace body (encProd encConfig encBits)
+    (encSum (encProd encFrame encFrame) encBool) budget := by
   have hreg := ComputableInSpace.budget_registers (encR := encConfig) (encA := encBits)
     (Bs := budget) (.refl _)
   -- the bit of the word at the index of the frame
   have hbit : ComputableInSpace (fun p : (Frame × Option Bool) × List Bool => p.2[p.1.1.index]?)
-      (encPair encConfig encBits) (encOption encBool) budget :=
+      (encProd encConfig encBits) (encOption encBool) budget :=
     ComputableInSpace.budget_inputBit (encFrame_index_budget hreg.fst') (.refl _)
   space [body]
 
@@ -119,7 +119,7 @@ theorem length_encFrame_le {d : ℕ} {f : Frame} (hh : f.height ≤ d) (hi : f.i
     (encFrame f).length ≤ 4 * d + 6 := by
   have h₁ := length_encNat_le_of_lt_two_pow (hh.trans_lt Nat.lt_two_pow_self)
   have h₂ := length_encNat_le_of_lt_two_pow hi
-  simp only [encFrame_apply, encFrameFields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encFrame_apply, encFrameFields, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 theorem lt_two_pow_of_reach {d : ℕ} {c : Frame × Option Bool} (h : Reach d c) :
@@ -220,7 +220,7 @@ theorem tree_inSpace :
     (fun w c hc => by
       have hlen := length_encFrame_le hc.2.2.1 (lt_two_pow_of_reach hc)
       have ho : (encOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
-      simp only [budget, encConfig, length_encPair, encBits_apply]
+      simp only [budget, encConfig, length_encProd, encBits_apply]
       nlinarith)
     (fun w => le_rfl)
   exact hrec.weaken ⟨32, fun w => by

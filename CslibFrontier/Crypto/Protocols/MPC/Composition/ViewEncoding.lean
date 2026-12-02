@@ -230,9 +230,9 @@ subprotocol calls (`Schedule.subCoinsWords e₂`), one word for each call in whi
     {i : Fin m} (e₁ : Coins₁ i ↪ List Bool)
     (e₂ : (op : spec₁.Op) → (s : Fin (spec₁.arity op)) → Coins₂ op s ↪ List Bool) :
     Schedule.ComposedCoins Coins₂ Coins₁ sc₁ i ↪ List Bool where
-  toFun c := encPair encBits (encList encBits) (e₁ c.1, Schedule.subCoinsWords e₂ sc₁ c.2)
+  toFun c := encProd encBits (encList encBits) (e₁ c.1, Schedule.subCoinsWords e₂ sc₁ c.2)
   inj' c c' h := by
-    obtain ⟨h₁, h₂⟩ := Prod.ext_iff.mp ((encPair encBits (encList encBits)).injective h)
+    obtain ⟨h₁, h₂⟩ := Prod.ext_iff.mp ((encProd encBits (encList encBits)).injective h)
     exact Prod.ext (e₁.injective h₁) (Schedule.subCoinsWords_injective e₂ sc₁ h₂)
 
 end Cslib.Crypto.Protocols.MPC

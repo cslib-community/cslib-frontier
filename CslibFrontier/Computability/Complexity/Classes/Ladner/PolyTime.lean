@@ -117,15 +117,15 @@ def capPow (b e c : ℕ) : ℕ := min (b ^ e) c
 `e` times and capping at `c` never holds a number larger than the input. -/
 private theorem computableInPolyTime_capPow_pair :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => capPow p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encUnary encUnary)) encUnary := by
-  have h := iterateWith (encIn := encPair encUnary (encPair encUnary encUnary))
-    (encState := encUnary) (encPar := encPair encUnary encUnary)
+      (encProd encUnary (encProd encUnary encUnary)) encUnary := by
+  have h := iterateWith (encIn := encProd encUnary (encProd encUnary encUnary))
+    (encState := encUnary) (encPar := encProd encUnary encUnary)
     (par := fun p => (p.1, p.2.2)) (count := fun p => p.2.1) (init := fun p => min 1 p.2.2)
     (step := fun q x => min (x * q.1) q.2) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    (bound := fun p => (encPair encUnary (encPair encUnary encUnary) p).length) .self
+    (bound := fun p => (encProd encUnary (encProd encUnary encUnary) p).length) .self
     (fun p i _ => by
-      simp only [iterate_min_mul, encUnary_apply, List.length_replicate, encPair_apply,
-        List.length_append, length_frame]
+      simp only [iterate_min_mul, encUnary_apply, List.length_replicate, encProd_apply,
+        List.length_append, length_delimit]
       have := min_le_right (1 * p.1 ^ i) p.2.2
       omega)
   simpa only [iterate_min_mul, one_mul, capPow] using h
@@ -198,7 +198,7 @@ private theorem computableInPolyTime_idxOf_false_reverse :
 /-- Splitting a padded word is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_unpad :
-    ComputableInPolyTime unpad encBits (encPair encBits encUnary) := by
+    ComputableInPolyTime unpad encBits (encProd encBits encUnary) := by
   have hk : ComputableInPolyTime (fun y : List Bool => y.reverse.idxOf false) encBits encUnary :=
     computableInPolyTime_idxOf_false_reverse
   unfold unpad
@@ -207,7 +207,7 @@ theorem computableInPolyTime_unpad :
 /-- Reading the formula padded with a given exponent is polynomial-time. -/
 private theorem computableInPolyTime_padCheckAt :
     ComputableInPolyTime (fun p : List Bool × ℕ => padCheckAt p.1 p.2)
-      (encPair encBits encUnary) (encOption encCNF) := by
+      (encProd encBits encUnary) (encOption encCNF) := by
   have henc : ComputableInPolyTime (fun φ => encCNF φ) encCNF encBits := .of_eq fun _ => rfl
   have hdec := computableInPolyTime_decodeCNF
   unfold padCheckAt
@@ -218,7 +218,7 @@ exponent function may capture the input. -/
 @[fun_prop]
 theorem computableInPolyTime_padCheck {α : Type} {input : α ↪ List Bool}
     {e : α → ℕ → ℕ} {y : α → List Bool}
-    (he : ComputableInPolyTime (fun p : α × ℕ => e p.1 p.2) (encPair input encUnary)
+    (he : ComputableInPolyTime (fun p : α × ℕ => e p.1 p.2) (encProd input encUnary)
       encUnary)
     (hy : ComputableInPolyTime y input encBits) :
     ComputableInPolyTime (fun x => padCheck (e x) (y x)) input (encOption encCNF) := by
@@ -313,13 +313,13 @@ theorem computableInPolyTime_runIndexed {α : Type} {input : α ↪ List Bool}
 
 private theorem computableInPolyTime_memB :
     ComputableInPolyTime (fun p : List ℕ × List Bool => memB p.1 p.2)
-      (encPair (encList encUnary) encBits) encBool := by
+      (encProd (encList encUnary) encBits) encBool := by
   unfold memB
   fun_prop
 
 private theorem computableInPolyTime_agreesB :
     ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => agreesB p.1.1 p.1.2 p.2)
-      (encPair (encPair (encList encUnary) encUnary) encUnary) encBool := by
+      (encProd (encProd (encList encUnary) encUnary) encUnary) encBool := by
   have hm := computableInPolyTime_memB
   unfold agreesB
   fun_prop
@@ -330,7 +330,7 @@ private theorem computableInPolyTime_hstepB :
   have ha := computableInPolyTime_agreesB
   have hall : ComputableInPolyTime
       (fun p : List ℕ × ℕ => (List.range p.1.length).all fun j => agreesB p.1 p.2 j)
-      (encPair (encList encUnary) encUnary) encBool := by
+      (encProd (encList encUnary) encUnary) encBool := by
     fun_prop
   unfold hstepB
   fun_prop
@@ -361,9 +361,9 @@ noncomputable def verifier (x : List Bool × List Bool) : Bool :=
   (padCheck H x.1).elim false fun φ => SAT.verifier (φ, x.2)
 
 private theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encBits encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encBits encBits) encBool := by
   have hH : ComputableInPolyTime (fun p : (List Bool × List Bool) × ℕ => H p.2)
-      (encPair (encPair encBits encBits) encUnary) encUnary := by fun_prop
+      (encProd (encProd encBits encBits) encUnary) encUnary := by fun_prop
   unfold verifier
   fun_prop
 

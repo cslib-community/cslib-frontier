@@ -82,7 +82,7 @@ noncomputable def lyubashevskyKnowledgeExtractor (A : MaliciousProver Lyubashevs
 /-- **Lyubashevsky's knowledge extractor is uniform strict PPT** whenever the prover is. -/
 theorem isPPTOn_lyubashevskyKnowledgeExtractor {A : MaliciousProver LyubashevskyParams}
     (hA : A.IsPPT encLyubashevskyParams) :
-    IsPPTOn (encPair encLyubashevskyParams encBits) encBits
+    IsPPTOn (encProd encLyubashevskyParams encBits) encBits
       (lyubashevskyKnowledgeExtractor A) :=
   isPPTOn_knowledgeExtractor isPPTOn_lyubashevskySampleChallenge
     computableInPolyTime_lyubashevskyExtractorAdapter hA

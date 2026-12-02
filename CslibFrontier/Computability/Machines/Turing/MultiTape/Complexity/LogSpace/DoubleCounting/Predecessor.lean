@@ -86,7 +86,7 @@ enc_structure encState : State where
   context : encContext, cursor : encNat, count : encNat, memberPhase : encBool, rejected : encBool
 
 /-- A framed caller followed by an optional Boolean return value. -/
-abbrev encAdvance := encPair encState (encOption encBool)
+abbrev encAdvance := encProd encState (encOption encBool)
 
 /-- Start before the first adjacency query. -/
 @[expose] def initial (ctx : Context) : State := ⟨ctx, 0, 0, false, false⟩
@@ -232,7 +232,7 @@ theorem length_encState_le {q : State} (hq : Bounded q) :
       4 * (Nat.log2 q.context.size + 1) + 7 := by
   have hc := length_encNat_le_log2 (hq.1.trans hq.2)
   have hi := length_encNat_le_log2 hq.2
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply,
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
     List.length_singleton]
   omega
 
@@ -267,14 +267,14 @@ theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => adv
   have hxP := encState_memberPhase_budget hs
   have hxR := encState_rejected_budget hs
   have one :=
-    budget_const (Bs := fun a => (encPair encState encBool a).length)
-      (encIn := encPair encState encBool) (encB := encNat) 1
+    budget_const (Bs := fun a => (encProd encState encBool a).length)
+      (encIn := encProd encState encBool) (encB := encNat) 1
   have yes :=
-    budget_const (Bs := fun a => (encPair encState encBool a).length)
-      (encIn := encPair encState encBool) (encB := encBool) true
+    budget_const (Bs := fun a => (encProd encState encBool a).length)
+      (encIn := encProd encState encBool) (encB := encBool) true
   have no :=
-    budget_const (Bs := fun a => (encPair encState encBool a).length)
-      (encIn := encPair encState encBool) (encB := encBool) false
+    budget_const (Bs := fun a => (encProd encState encBool a).length)
+      (encIn := encProd encState encBool) (encB := encBool) false
   have pending := encState_mk_budget hx hxI hxC yes hxR
   have done := encState_mk_budget hx (budget_natAdd hxI one)
     (budget_ite hb (budget_natAdd hxC one) hxC) no hxR
@@ -306,7 +306,7 @@ private theorem request_inSpace {τ : Type} (encT : τ ↪ List Bool) (start : S
 private theorem resume_inSpace {τ : Type} (encT : τ ↪ List Bool) (answer : τ → Option Bool)
     (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length)) :
     ComputableInSpace (fun p : State × τ => resume answer p.1 p.2)
-      (encPair encState encT) encState (fun p => (encPair encState encT p).length) :=
+      (encProd encState encT) encState (fun p => (encProd encState encT p).length) :=
   (budget_comp_linear advance_inSpace
     (budget_prod (fst encState encT) (budget_comp_linear ha (snd encState encT)))).of_enc_eq
     fun _ => rfl

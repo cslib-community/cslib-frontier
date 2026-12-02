@@ -124,7 +124,7 @@ theorem prepared_metadata_le (k s : ℕ) : ∃ C, ∀ N b σ q : ℕ,
   refine ⟨4 * c, fun N b σ q => ?_⟩
   have h := hc (N, b, σ, q)
   simp only [Initializer.encState, Initializer.encArgs, Initializer.prepare,
-    length_encPair, length_encNat_eq_size] at h ⊢
+    length_encProd, length_encNat_eq_size] at h ⊢
   rw [Nat.mul_comm 4 c, Nat.mul_assoc]
   refine Nat.le_trans ?_ (h.trans (Nat.mul_le_mul_left c ?_)) <;> omega
 
@@ -142,8 +142,9 @@ theorem selected_metadataSpace_le (N b σ q d B : ℕ) (hd : 0 < d) (hB : 0 < B)
   have hpoint := Nat.size_mul_le d (chunkCount d B)
   have hp := fieldModulus_size_le hd hB
   have hlimit := assignment_limit_size_le hd hB
-  simp only [ConcreteSupplier.metadataSpace, QueryGate.encParams, Interpolation.encContext_apply,
-    Interpolation.encContextFields, encNat3, length_encPair, length_encNat_eq_size]
+  simp only [ConcreteSupplier.metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
+    QueryGate.encGridParams_apply, QueryGate.encGridParamsFields, Interpolation.encContext_apply,
+    Interpolation.encContextFields, length_encProd, length_encNat_eq_size]
   rw [Nat.size_pow (n := chunkWidth d B), show (encList encNat []).length = 0 from rfl,
     Nat.mul_assoc 100, Nat.add_mul d 1, one_mul]
   have hdB := Nat.mul_le_mul_left d (show B + chunkWidth d B ≤
@@ -153,9 +154,10 @@ theorem selected_metadataSpace_le (N b σ q d B : ℕ) (hd : 0 < d) (hB : 0 < B)
 private theorem context_le_metadataSpace (N b σ q m alphabet limit p d r : ℕ) :
     (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length ≤
       ConcreteSupplier.metadataSpace N b σ q m alphabet limit p d r := by
-  simp only [ConcreteSupplier.encContext, ConcreteSupplier.metadataSpace, QueryGate.encParams,
-    Interpolation.encContext_apply,
-    Interpolation.encContextFields, encNat3, length_encPair]
+  simp only [ConcreteSupplier.encContext, ConcreteSupplier.metadataSpace,
+    QueryGate.encParams_apply, QueryGate.encParamsFields,
+    QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
+    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd]
   omega
 
 /-- One selected candidate has linear bank storage and logarithmic storage per tree level. -/
@@ -228,7 +230,7 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
     have hrepR : replay * R = (4 * (M * R) + 3 * (A * R) + 8 * R + 2 * (row * R) + 10 * R) +
         1024 * (k + 1) * ((cards + 3) * R) := by
       simp only [replay, Nat.add_mul, Nat.mul_assoc]
-    simp only [ConcreteSupplier.replaySpace, SupplierChunk.encContext, length_encPair,
+    simp only [ConcreteSupplier.replaySpace, SupplierChunk.encContext, length_encProd,
       length_encNat_eq_size]
     dsimp only [B] at hBR ⊢
     rw [hrow_eq, Nat.add_assoc (b + N.log2), hcards_eq, hrepR,
